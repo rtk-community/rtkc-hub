@@ -19,6 +19,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     ecritures.push([req.method(),u.pathname,corps]);
     if(u.pathname===racine+'watch')Object.assign(api[u.pathname].config,corps);
     if (u.pathname.endsWith('/notify-owner')) return route.fulfill({json:{status:'sent'}});
+    if (u.pathname.endsWith('/network/adopt')) return route.fulfill({status:409,json:{error:'écart changé'}});
     if (u.pathname.endsWith('/moved-action') && corps.action==='notify') return route.fulfill({status:409,json:{error:'refus'}});
     await route.fulfill({json:{ok:true}});
   });
@@ -126,6 +127,20 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await bloc.locator('[data-mp=RETOUR][data-op=remettre]').count(),0);
   console.log('Un seul message simulé et choix de reprise conservé après relecture');
   assert.equal(await bloc.locator('.mdt-liste #vb-annonce[role=status]').count(),1);
+  // Une base adoptée depuis les voisines : l'écart montré part avec la demande ; un refus 409 ferme la question.
+  api[racine+'network'].stations=[{mountpoint:'POS2',identifiable:true,verdict:'moved',de:0.1,dn:-0.04,du:0.02,updated_at:new Date().toISOString()}];
+  await ouvrir('bases-moderation.html');
+  const voisines=bloc.locator('#bm-reseau');
+  await voisines.locator('summary').click();
+  await voisines.locator('[data-op=adopter]').click();
+  const adopte=page.waitForResponse(r=>r.url().endsWith('/network/adopt'));
+  await bloc.locator('[data-op=oui]').click();
+  await adopte;
+  assert.deepEqual(ecritures.at(-1),['POST','/api/v1/network/adopt',{mountpoints:['POS2'],expected_de:0.1,expected_dn:-0.04,expected_du:0.02}]);
+  await page.getByText('écart changé').first().waitFor();
+  await bloc.locator('#bm-question').waitFor({state:'detached'});
+  api[racine+'network'].stations=[];
+  console.log('Écart des voisines envoyé avec la demande, refus dit');
   const erreurs={
     'bases':'Les bases','bases-extras':'Les fiches','alerts':'Les alertes','watch':'La surveillance',
     'watch/bases':'La surveillance des bases','network':'Le contrôle entre voisines','moderation/base-rules':'Les règles',

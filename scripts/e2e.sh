@@ -890,7 +890,8 @@ if python3 -c "import json; d=json.load(open('$W/ppp-sim0.json')); exit(0 if d['
   # (elle résout alors ppp:offset), selon l'ordre des tâches (CI du 3/11, 13 h 30).
   api "/alerts?mountpoint=SIM0&limit=500" | json '[a["key"] for a in d]' | has 'ppp:offset:SIM0' || fail "alerte d'écart PPP absente"
   for _ in $(seq 1 30); do
-    api /ppp/bases/SIM0 | json '(d["mean_n"] or 0) >= 40' | has True && break
+    # Le hub C n'adopte que si la dernière solution est encore fixe au moment de la demande.
+    api /ppp/bases/SIM0 | json '(d["mean_n"] or 0) >= 40 and d["status"] == "fixed"' | has True && break
     sleep 5
   done
   # Hub C : minimum de solutions exigé par le serveur (60 par défaut, que min_n ne peut pas abaisser,

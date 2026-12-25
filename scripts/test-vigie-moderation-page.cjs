@@ -20,6 +20,8 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     auto_restore:true,auto_correct:false,notify_owner:false}};
   api['/api/v1/watch/bases']=ok?[]:[{mountpoint:'TEST0',verdict:'moved',confidence:0.9,
     evidence:{pos_source:'rtk',ppp_n:9,ppp_dh_med:0.31,ppp_du_med:0.03}},
+    // Surveillance bonne mais sans solution PPP : la vraie raison doit rester écrite sur la ligne.
+    ...(etat==='controle'?['TEST4','TEST6'].map(mountpoint=>({mountpoint,verdict:'ok',evidence:{ppp_n:0}})):[]),
     {mountpoint:'TEST2',verdict:'silent'},{mountpoint:'TEST3',verdict:'equipment',summary:'CRC'}];
   api['/api/v1/network']=etat==='controle'?{window_min:30,stations:[
     {mountpoint:'TEST9',verdict:'ambiguous',identifiable:true,de:0.03,dn:0.02,du:-0.01,n_links:3},
@@ -122,6 +124,11 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     assert.equal(await main.locator('.mo .jg').count(),3,await main.locator('.at .mo').allTextContents().then(l=>l.join(' / ')));
     assert.match(await main.locator('.m-dep .mo').first().innerText(),/31 cm/);
     if(anglais) for(const texte of ['Fix on its page','See the movement']) assert((await main.textContent()).includes(texte),texte);
+    for(const [nom,motifs] of [['TEST6',[/42/,/820/]],['TEST4',[/Signal/]]]) {
+      const ligne=main.locator('.at li').filter({has:page.locator('[data-mp='+nom+']')}).first();
+      const dit=(await ligne.locator('.mo').innerText())+' '+(await ligne.locator('.ef').innerText().catch(()=>''));
+      for(const motif of motifs) assert.match(await ligne.innerText(),motif,nom+' : '+dit);
+    }
     const reseau=main.locator('#bm-reseau');
     await reseau.locator('summary').click();
     assert.match(await reseau.innerText(),/30 min/);

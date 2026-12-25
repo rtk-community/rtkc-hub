@@ -204,6 +204,12 @@ class EcartsC(unittest.TestCase):
                 scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())
                 rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), s)
                 self.assertEqual(banc.ecart_c_requetes_controle(scen, rg), [], (s, e['requetes']))
+        # Préparation propre au C : sans sa remise en état, la suite du scénario serait faussée.
+        scen = {'nom': 's', 'requetes': [{'nom': 'r', 'chemin': '/'}]}
+        e = {'requetes': ['r'], 'rust': {'statut': 200}, 'c': {'statut': 200}, 'sql_avant': 'SELECT 1'}
+        self.assertEqual(len(banc.ecart_c_requetes_controle(scen, {'ecarts_c_requetes': [e]})), 1)
+        e['sql_apres'] = 'SELECT 2'
+        self.assertEqual(banc.ecart_c_requetes_controle(scen, {'ecarts_c_requetes': [e]}), [])
         for e in self.rg['ecarts_c_corps_tous']:
             for s in e['scenarios']:
                 scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())

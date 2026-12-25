@@ -21,7 +21,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   const base='/api/v1/ppp/bases/TEST01', solution=api[base], etatAdoption=api[base+'/adoption'];
   api['/api/v1/network']={stations:[]};
   const attendu=base+'/adopt?expected_generation=1&expected_x=6378137&expected_y=0.14&expected_z=0';
-  let conflit=false;
+  let conflit='', adoptees=1;
   const bouton=main.locator('#pos-adopter');
   async function charger() {
     await ouvrir('positions.html');
@@ -34,9 +34,10 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     const req=r.request(),u=new URL(req.url());
     if(req.method()!=='POST'||!u.pathname.endsWith('/adopt'))return r.fallback();
     calls.push([u.pathname+u.search,req.postData() && req.postDataJSON()]);
-    if(conflit) return r.fulfill({status:409,json:{error:'Position déjà modifiée'}});
+    if(conflit) return r.fulfill({status:409,json:{error:conflit}});
+    if(u.pathname.endsWith('/network/adopt'))return r.fulfill({json:{adopted:adoptees,mountpoints:adoptees?['TEST01']:[]}});
     etatAdoption.adoptions=[{etat:'diffusion_en_attente',detail:'TEST'}];
-    return r.fulfill({json:{adoption:{etat:'diffusion_en_attente'}}});
+    return r.fulfill({json:{adopted:true,adoption:{etat:'diffusion_en_attente'}}});
   });
   const maintenant=()=>new Date().toISOString();
   for (const [status,fixed,at] of [['up',true,new Date(Date.now()-3600000).toISOString()],
@@ -104,20 +105,68 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   solution.fixed=false;
   api['/api/v1/network'].stations=[{mountpoint:'TEST01',identifiable:true,verdict:'moved',updated_at:maintenant(),de:0.1,dn:0.04,du:0.01}];
   await charger();
+  assert.deepEqual(calls.length,1);
   await bouton.click();
   assert.match(await question.innerText(),/voisines/);
+  // Zéro base changée : jamais annoncé comme réussi.
+  adoptees=0;
+  await main.locator('#pos-oui').click();
+  await main.getByText(/Aucune position changée/).first().waitFor();
+  assert.doesNotMatch(await main.innerText(),/enregistrée/i);
+  const corpsVoisines={mountpoints:['TEST01'],expected_de:0.1,expected_dn:0.04,expected_du:0.01};
+  assert.deepEqual(calls.pop(),['/api/v1/network/adopt',corpsVoisines]);
+  adoptees=1;
+  // L'écart change pendant la question : rien n'est envoyé, le nouvel écart est montré.
+  await charger();
+  await bouton.click();
+  api['/api/v1/network'].stations[0].de=0.3;
+  await main.locator('#pos-oui').click();
+  await main.getByText(/La mesure vient de changer/).waitFor();
+  assert.match(await question.innerText(),/30[.,]3 cm/);
+  assert.equal(calls.length,1);
+  api['/api/v1/network'].stations[0].de=0.1;
+  await charger();
+  await bouton.click();
   await main.locator('#pos-oui').click();
   await question.waitFor({state:'detached',timeout:3000});
-  assert.deepEqual(calls[1],['/api/v1/network/adopt',{mountpoints:['TEST01']}]);
-  conflit=true;
+  assert.deepEqual(calls[1],['/api/v1/network/adopt',corpsVoisines]);
+  conflit='Position déjà modifiée';
   solution.fixed=true;
   await charger();
   await bouton.click();
   await main.locator('#pos-oui').click();
-  await main.getByText(/La position de cette base a changé entre-temps.*Position déjà modifiée/).waitFor();
+  await main.getByText(/Position déjà modifiée/).first().waitFor();
+  assert.doesNotMatch(await main.innerText(),/entre-temps/);
   assert.equal(await question.count(),0);
   assert.equal(calls.length,3);
   assert.deepEqual(calls[2],[attendu,null]);
+  // La moyenne PPP bouge pendant la question : même règle ; sous 5 mm, la demande part.
+  await charger();
+  await bouton.click();
+  solution.mean_y=0.2;
+  await main.locator('#pos-oui').click();
+  await main.getByText(/La mesure vient de changer/).waitFor();
+  assert.match(await question.innerText(),/20 cm/);
+  assert.equal(calls.length,3);
+  solution.mean_y=0.203;
+  await main.locator('#pos-oui').click();
+  await question.waitFor({state:'detached'});
+  assert.match(calls.pop()[0],/expected_y=0\.2&/);
+  // La solution n'est plus fixe pendant la question : refus sans envoi.
+  solution.mean_y=0.14;
+  await charger();
+  await bouton.click();
+  solution.fixed=false;
+  await main.locator('#pos-oui').click();
+  await main.getByText(/ne suffit plus/).first().waitFor();
+  assert.equal(calls.length,3);
+  solution.fixed=true;
+  // Le hub avance de deux minutes sur ce navigateur : la solution reste récente.
+  const avance=()=>new Date(Date.now()+120000).toISOString();
+  positions.generated_at=avance(); solution.at=avance();
+  await charger();
+  assert.equal(await bouton.isEnabled(),true);
+  positions.generated_at=maintenant(); solution.at=maintenant();
   await charger();
   assert.equal(await main.locator('.vue .tab h2').innerText(),'42 bases');
   assert.equal(await bouton.isEnabled(),true);
@@ -130,5 +179,30 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await main.locator('#pos-adopter:enabled, #pos-choix:enabled').count(),0);
   assert.equal(calls.length,3);
   console.log('Positions · après une erreur de lecture, relevé et âge conservés, commandes bloquées');
+  // Fiche d'une base : même règle. La moyenne lue au clic est montrée, puis envoyée avec la demande.
+  const FICHE='/api/v1/bases/TEST01';
+  Object.assign(api,{[FICHE]:{mountpoint:'TEST01',state:'active',origin:'local',lat:47.2,lon:-1.55,ref_x:4343000.1,ref_y:-117000.2,ref_z:4655000.3},
+    [FICHE+'/receivers']:{receivers:[]},[FICHE+'/events']:{events:[]},[FICHE+'/receiver']:{orders:[]},[FICHE+'/surveys']:{surveys:[]},
+    [FICHE+'/tropo']:{enabled:false},[FICHE+'/sky']:{series:[]},[FICHE+'/update-offers']:{offers:[]},[FICHE+'/survey-requests']:{requests:[]}});
+  conflit='';
+  solution.mean_y=0.14;
+  const textes=[];
+  let accepter=false;
+  page.on('dialog',async x=>{textes.push(x.message());await (accepter?x.accept():x.dismiss());});
+  await ouvrir('base.html#TEST01/acces');
+  const fiche=main.locator('[data-ad-adopter]');
+  await fiche.waitFor();
+  solution.mean_y=0.2;
+  for(const oui of [false,true]){
+    accepter=oui;
+    const n=textes.length;
+    const reponse=oui&&page.waitForResponse(r=>r.request().method()==='POST');
+    await fiche.click();
+    if(oui)await reponse; else await page.waitForFunction(()=>!document.querySelector('[data-ad-adopter]').disabled);
+    assert.equal(textes.length,n+1);
+    assert.match(textes.at(-1),/930 solutions.*à plat 20[.,]0 cm, hauteur 0[.,]0 cm/s);
+    assert.equal(calls.length,oui?4:3);
+  }
+  assert.equal(calls[3][0],attendu.replace('0.14','0.2'));
   console.log('Adoption · fraîcheur, projection, confirmation, suivi et voie des voisines vérifiés');
 }).catch(e=>{console.error(e);process.exitCode=1;});

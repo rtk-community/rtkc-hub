@@ -1910,6 +1910,10 @@ def ecarts_c_du_scenario(rg, nom):
 #     celle du Rust doit être celle qui est déclarée (ancien comportement), celle du C aussi (nouveau).
 #   - « contrat » : la réponse complète du C doit être celle du Rust après une transformation
 #     vérifiée et limitée à la requête nommée (voir ecart_c_contrat).
+#   - « sql_avant » et « sql_apres » (ensemble, en plus de l'un des précédents) : requêtes SQL posées
+#     dans la base du hub C seulement, juste avant et juste après la requête nommée, quand le C exige
+#     un état que le scénario figé ne donne pas ; la seconde remet l'état du scénario, et toute la
+#     base reste comparée ensuite.
 # Jamais appliquée quand c'est le Rust qui rejoue (témoin, pas à pas Rust contre Rust). Une entrée
 # dont une requête n'a pas servi pendant le scénario est un écart (déclaration en trop ou périmée).
 
@@ -1953,6 +1957,8 @@ def ecart_c_requetes_controle(scen, rg):
             out.append(f'ecarts_c.json, requetes : entrée sans chemin_c, remplacements, c ni contrat ({e["requetes"]})')
         if 'contrat' in e and any(k in e for k in ('c', 'rust', 'remplacements', 'chemin_c')):
             out.append('ecarts_c.json : contrat incompatible avec une autre transformation')
+        if ('sql_avant' in e) != ('sql_apres' in e):
+            out.append(f'ecarts_c.json, requetes : « sql_avant » et « sql_apres » vont ensemble ({e["requetes"]})')
         if ('c' in e) != ('rust' in e):
             out.append(f'ecarts_c.json, requetes : « c » et « rust » vont ensemble ({e["requetes"]})')
     return out
@@ -2203,6 +2209,8 @@ def ecart_c_dire(e):
     quoi = []
     if 'contrat' in e:
         quoi.append(e['contrat'])
+    if 'sql_avant' in e:
+        quoi.append(f'SQL posé dans la base du C pour cette requête : {e["sql_avant"]}')
     if 'chemin_c' in e:
         quoi.append(f'adresse du C : {e["chemin_c"]}')
     for r in e.get('remplacements', ()):
@@ -4216,6 +4224,9 @@ def un_scenario(st, args, n, f, rg):
                     corps_c_servis.add(nom_requete_c(req, i))
                     print(f'  écart voulu déclaré, requête {i + 1} : champ(s) {", ".join(corps_c["json"])} '
                           f'ajouté(s) au corps envoyé au C (corps_c de ecarts_c.json)')
+                sql_c = voulu_c if voulu_c and 'sql_avant' in voulu_c and not h.rust else None
+                if sql_c:
+                    psql(st, h.db, sql_c['sql_avant'])
                 avant_caster.append(len(ecritures_caster(h.caster)) if getattr(h, 'caster', None) else 0)
                 avant_ntrip = len(h.ntrip.recus) if getattr(h, 'ntrip', None) else 0
                 avant_ctl = {k: len(x.recus) for k, x in getattr(h, 'controles', {}).items()}
@@ -4243,6 +4254,8 @@ def un_scenario(st, args, n, f, rg):
                     # Suite vers le caster détachée de la réponse (bases::spawn_caster_followup) :
                     # on lui laisse le temps de finir avant de relever ce qu'elle a envoyé.
                     time.sleep(req['attente_caster_s'])
+                if sql_c:
+                    psql(st, h.db, sql_c['sql_apres'])
                 if lecteur_vbs:
                     rapport['ecarts'] += ecarts_lecteur_vbs(r['corps'], avant_vbs, durees_vbs(st, h.db))
                 if refus_ppp and (not avant_ppp.strip() or psql(st, h.db, sql_ppp) != avant_ppp):

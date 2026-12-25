@@ -746,6 +746,8 @@
       p.impact=x.b.state!=="quarantine" && x.b.clients_now>0;
       p.faits=recepteurs(x.b);
       if (a==="adopter") {
+        // Écart montré, renvoyé avec la demande : le hub refuse s'il a changé.
+        p.ecart=n&&{expected_de:n.de,expected_dn:n.dn,expected_du:n.du};
         p.faits+=" · "+tr("à plat ","horizontal ")+(Number.isFinite(n?.de)&&Number.isFinite(n?.dn)?decal(Math.hypot(n.de,n.dn),lg()):"?")+
           tr(" · hauteur "," · height ")+(Number.isFinite(n?.du)?decal(Math.abs(n.du),lg()):"?");
       }
@@ -810,7 +812,8 @@
       } else if (a==="mouvement") {
         await envoyer("moderation/bases/"+encodeURIComponent(mp)+"/motion-seen","POST");
       } else if (a==="aligner"||a==="adopter") {
-        var rep=await envoyer("network/adopt","POST",mp?{mountpoints:[mp]}:{});
+        if (mp&&!(p.ecart&&Object.values(p.ecart).every(Number.isFinite))) {throw Error(tr("Écart inconnu : rien n’est changé.","Unknown offset: nothing is changed."));}
+        var rep=await envoyer("network/adopt","POST",mp?Object.assign({mountpoints:[mp]},p.ecart):{});
         var refus=(rep.refused||[]).map(function(v){return v.mountpoint||v;}).join(", ");
         if (!rep.adopted) {throw Error(tr("Aucune position changée. Le calcul date de plus de 10 minutes ou ne sait pas placer cette base.",
           "No position changed. The calculation is over 10 minutes old or cannot place this base.")+" "+refus);}
@@ -843,6 +846,8 @@
         st.erreur+=tr(" · Allumées "," · Enabled ")+faits.join(", ");
         st.confirmation=null;CTX.outils.rafraichir();
       }
+      // L'écart montré n'est plus le bon : fermer la question et relire.
+      else if (a==="adopter"&&e.statut===409) {st.confirmation=null;CTX.outils.rafraichir();}
       st.attente=false;rendre();
       // Le bouton validé vient de disparaître du DOM. Échap doit rester utilisable après un refus.
       if (st.confirmation) { CTX.main.querySelector("#bm-question")?.focus(); }

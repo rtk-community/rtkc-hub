@@ -125,18 +125,51 @@ def exercice(binaire, racine, mode):
         choix = appel('GET', route, 200, jeton=op)
         adoption = route+'/adopt?expected_generation='+str(generation)
         triplet = ''.join(f'&expected_{a}='+str(choix['mean_'+a]) for a in 'xyz')
-        for champ, valeur in [('mean_x', '4627851.2'), ('mean_y', '119640.01'), ('mean_z', '4372993.2'),
-                              ('fixed', 'false'), ('status', "'down'"), ('at', "now()-interval '10 minutes'")]:
+        # Sans le triplet (ancienne page, script), les gardes de la solution valent aussi.
+        for champ, valeur, demandes in [
+                ('mean_x', 'mean_x+0.006', [triplet]), ('mean_y', 'mean_y-0.006', [triplet]),
+                ('mean_z', 'mean_z+0.006', [triplet]),
+                ('fixed', 'false', [triplet, '']), ('status', "'down'", [triplet, '']),
+                ('at', "now()-interval '10 minutes'", [triplet, ''])]:
             socle.psql(base, db, f"UPDATE base_ppp_state SET {champ}={valeur} WHERE mountpoint='P0001'")
-            appel('POST', adoption+triplet, 409, jeton=op)
-            verifier(position() == avant, champ+' modifié entre affichage et adoption, référence et historiques intacts')
+            for demande in demandes:
+                appel('POST', adoption+demande, 409, jeton=op)
+                verifier(position() == avant, f"{champ} modifié entre affichage et adoption, "
+                         f"{'avec' if demande else 'sans'} la moyenne affichée, référence et historiques intacts")
             socle.psql(base, db, "UPDATE base_ppp_state SET mean_x=4627851.1, mean_y=119639.95, mean_z=4372993.08, "
                                 "at=now(), status='fixed', fixed=true WHERE mountpoint='P0001'")
         appel('POST', adoption+'&expected_x=4627851.1', 400, jeton=op)
         verifier(position() == avant, 'aucune écriture avec une moyenne incomplète')
+        # Le calcul en marche déplace un peu sa moyenne toutes les quelques secondes : 0,01 mm n'est pas un refus.
+        socle.psql(base, db, "UPDATE base_ppp_state SET mean_x=mean_x+0.00001, mean_n=mean_n+1 WHERE mountpoint='P0001'")
+        en_base = appel('GET', route, 200, jeton=op)
+        verifier(en_base['mean_x'] != choix['mean_x'], 'la moyenne a bougé depuis son affichage')
         retour = appel('POST', adoption+triplet, 200, jeton=op)
-        verifier(retour['adopted'] and retour['ecef'] == [choix['mean_'+a] for a in 'xyz'] and
-                 list(map(float, position().split('|')[:3])) == retour['ecef'], 'seule la moyenne confirmée est écrite')
+        verifier(retour['adopted'] and retour['ecef'] == [en_base['mean_'+a] for a in 'xyz'] and
+                 list(map(float, position().split('|')[:3])) == retour['ecef'], 'la moyenne en vigueur est écrite, à 0,01 mm de celle confirmée')
+        # Voie des voisines : l'écart affiché est comparé à celui qui serait écrit.
+        socle.psql(base, db, """
+          INSERT INTO base_network (mountpoint, updated_at, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs,
+            component_size, identifiable) VALUES ('P0001', now(), 'moved', 0.10, 0.098, 0.01, 4627851.3, 119640.1, 4372993.1,
+            1, 3, 30, 4, true)""")
+        avant = position()
+        montre = {'mountpoints': ['P0001'], 'expected_de': 0.10, 'expected_dn': 0.098, 'expected_du': 0.01}
+        for champ in ('de', 'dn', 'du'):
+            socle.psql(base, db, f"UPDATE base_network SET {champ}={champ}+0.006 WHERE mountpoint='P0001'")
+            refus = appel('POST', 'network/adopt', 409, montre, jeton=op)
+            verifier(position() == avant and 'écart' in refus['error'], f'voisines, {champ} changé depuis l’affichage, rien d’écrit')
+            socle.psql(base, db, f"UPDATE base_network SET {champ}={champ}-0.006 WHERE mountpoint='P0001'")
+        for mauvais in [{k: v for k, v in montre.items() if k != 'expected_dn'},
+                        {k: v for k, v in montre.items() if k != 'mountpoints'},
+                        dict(montre, mountpoints=['P0001', 'P0002'])]:
+            appel('POST', 'network/adopt', 400, mauvais, jeton=op)
+        socle.psql(base, db, "UPDATE base_network SET updated_at=now()-interval '11 minutes' WHERE mountpoint='P0001'")
+        vide = appel('POST', 'network/adopt', 200, montre, jeton=op)
+        verifier(vide['adopted'] == 0 and position() == avant, 'voisines, mesure trop vieille, rien d’écrit et le hub le dit')
+        socle.psql(base, db, "UPDATE base_network SET updated_at=now(), de=de+0.00001 WHERE mountpoint='P0001'")
+        fait = appel('POST', 'network/adopt', 200, montre, jeton=op)
+        verifier(fait['adopted'] == 1 and fait['mountpoints'] == ['P0001'] and position() != avant,
+                 'voisines, écart confirmé à 0,01 mm près, position écrite')
     finally:
         rc = h.arreter()
         verifier(rc == 0, 'arrêt propre')

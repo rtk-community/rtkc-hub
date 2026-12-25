@@ -369,9 +369,9 @@ def preparer_base(base_url, mean=R1, n=120):
                 f"ref_point) VALUES ('{MP}', 'local', 'active', 43.6, 1.48, {R0[0]}, {R0[1]}, {R0[2]}, 'declared', "
                 f"'ETRF2000', 'arp') ON CONFLICT (mountpoint) DO UPDATE SET ref_x = {R0[0]}, ref_y = {R0[1]}, "
                 f"ref_z = {R0[2]}, ref_source = 'declared', ref_frame = 'ETRF2000', ref_point = 'arp'")
-    q(base_url, f"INSERT INTO base_ppp_state (mountpoint, status, at, mean_x, mean_y, mean_z, mean_n) "
-                f"VALUES ('{MP}', 'fixed', now() - interval '2 seconds', {mean[0]}, {mean[1]}, {mean[2]}, {n}) "
-                f"ON CONFLICT (mountpoint) DO UPDATE SET at = now() - interval '2 seconds', mean_x = {mean[0]}, "
+    q(base_url, f"INSERT INTO base_ppp_state (mountpoint, status, fixed, at, mean_x, mean_y, mean_z, mean_n) "
+                f"VALUES ('{MP}', 'fixed', true, now() - interval '2 seconds', {mean[0]}, {mean[1]}, {mean[2]}, {n}) "
+                f"ON CONFLICT (mountpoint) DO UPDATE SET fixed = true, at = now() - interval '2 seconds', mean_x = {mean[0]}, "
                 f"mean_y = {mean[1]}, mean_z = {mean[2]}, mean_n = {n}")
     noter_reglages(base_url)
 

@@ -1565,7 +1565,17 @@ var Vigie = (function () {
   });
 
   // Vigie.relire() : relecture périodique tout de suite ; Vigie.rafraichir() : relecture demandée (essais).
-  return { rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
+  // Écart entre la moyenne PPP d'une base (GET /ppp/bases/{mp}) et sa position de référence, à plat et en
+  // hauteur (m) ; null si l'un des deux manque. Montré avant toute adoption (Positions, fiche d'une base).
+  function ecartPPP(sol) {
+    if (!sol || ![sol.lat, sol.lon, sol.ref_x, sol.ref_y, sol.ref_z, sol.mean_x, sol.mean_y, sol.mean_z].every(Number.isFinite) ||
+        Math.abs(sol.lat) > 90 || Math.abs(sol.lon) > 180) { return null; }
+    var lat = sol.lat * Math.PI / 180, lon = sol.lon * Math.PI / 180;
+    var x = sol.mean_x - sol.ref_x, y = sol.mean_y - sol.ref_y, z = sol.mean_z - sol.ref_z;
+    var axe = x * Math.cos(lon) + y * Math.sin(lon), est = y * Math.cos(lon) - x * Math.sin(lon);
+    return { plan: Math.hypot(est, z * Math.cos(lat) - axe * Math.sin(lat)), haut: z * Math.sin(lat) + axe * Math.cos(lat) };
+  }
+  return { ecartPPP: ecartPPP, rendus: rendus, volet: volet, relire: relire, rafraichir: function () { return charger(); }, zoomBoutons: zoomBoutons, zoomer: zoomer, rendre: function () { rendre(); }, basesCompactes: basesCompactes, rayon: rayon, rond: rond, page: page, api: api, ecriture: ecriture, esc: esc, nombre: nombre, Muet: Muet, occupe: occupe, faite: function (n) { return !!FAITES[n]; },
     maj: function () { return maj.vue; }, majGel: majGel,
     fictif: fictif, attributionMeteo: attributionMeteo, heureUtc: heureUtc, demo: function () { return !!(etat.demo && etat.demo.active === true); } };
 })();

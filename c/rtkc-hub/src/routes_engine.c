@@ -495,14 +495,19 @@ out:
 
 /* POST /api/v1/network/adopt. Propre au hub C : une base dont la référence est au repère au sol est
  * écartée (« refused »), la solution du réseau ne disant pas si elle est au repère ou à l'antenne
- * (point_reference.h) ; 409 si toutes celles de la demande le sont. */
+ * (point_reference.h) ; 409 si toutes celles de la demande le sont. « expected_de », « expected_dn » et
+ * « expected_du » (mètres, une seule base) : l'écart montré avant l'accord ; 409, sans rien écrire, s'il a changé. */
 void mh_h_engine_network_adopt(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
-	mh_field f[1] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC}};
+	enum { MPS, DE, DN, DU, NF };
+	mh_field f[NF] = {[MPS] = {.name = "mountpoints", .type = MH_T_OPT_STRVEC},
+			  [DE] = {.name = "expected_de", .type = MH_T_OPT_F64},
+			  [DN] = {.name = "expected_dn", .type = MH_T_OPT_F64},
+			  [DU] = {.name = "expected_du", .type = MH_T_OPT_F64}};
 	mh_buf arr, names, msg, key;
 	mh_buf_init(&arr, 0);
 	mh_buf_init(&names, 0);
@@ -511,7 +516,7 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 	PGresult *r = nullptr, *ecartees = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body(c, "NetworkAdopt", f, 1) != 0)
+	if (mh_body(c, "NetworkAdopt", f, NF) != 0)
 		goto done;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto fields;
@@ -525,14 +530,26 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 			goto fields;
 		}
 	}
-	const char *v1[1] = {f[0].present ? arr.data : nullptr};
-	static const unsigned t1[1] = {MH_OID_TEXT_ARRAY};
+	bool montre = f[DE].present;
+	if (montre != f[DN].present || montre != f[DU].present || (montre && (!f[MPS].present || f[MPS].nsv != 1))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
+			     "écart attendu : expected_de, expected_dn et expected_du, pour une seule base", 0);
+		goto fields;
+	}
+	char de[40], dn[40], du[40], tol[40];
+	mh_f64s(f[DE].d, de);
+	mh_f64s(f[DN].d, dn);
+	mh_f64s(f[DU].d, du);
+	mh_f64s(MH_ADOPTION_ECART_VU_M, tol);
+	const char *v1[5] = {f[MPS].present ? arr.data : nullptr, montre ? de : nullptr, montre ? dn : nullptr,
+			     montre ? du : nullptr, tol};
+	static const unsigned t1[5] = {MH_OID_TEXT_ARRAY, MH_OID_FLOAT8, MH_OID_FLOAT8, MH_OID_FLOAT8, MH_OID_FLOAT8};
 	ecartees = mh_qt(db, SQL_RESEAU_ECARTEES, 1, v1, nullptr, t1);
 	if (!mh_db_ok(ecartees)) {
 		mh_db_error(c, ecartees);
 		goto fields;
 	}
-	r = mh_qt(db, SQL_RESEAU_ALIGNER_POINT, 1, v1, nullptr, t1);
+	r = mh_qt(db, SQL_RESEAU_ALIGNER_POINT, 5, v1, nullptr, t1);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		goto fields;
@@ -552,6 +569,17 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 		mh_warn("alignement sur le réseau : %s", msg.data);
 		if (n == 0) {
 			mh_api_error(c, MH_E_CONFLICT, nullptr, msg.data, 0);
+			goto fields;
+		}
+	}
+	if (n == 0 && montre) {
+		PGresult *reste = mh_qt(db, SQL_RESEAU_ALIGNABLE, 1, v1, nullptr, t1);
+		bool change = mh_db_ok(reste) && PQntuples(reste) == 1;
+		PQclear(reste);
+		if (change) {
+			mh_warn("alignement sur le réseau : refusé (409), écart changé depuis l'affichage");
+			mh_api_error(c, MH_E_CONFLICT, nullptr,
+				     "l'écart mesuré par les voisines a changé depuis l'affichage : relisez la position", 0);
 			goto fields;
 		}
 	}
@@ -620,7 +648,7 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 	}
 	mh_resp_json(c, 200, rep);
 fields:
-	mh_fields_free(f, 1);
+	mh_fields_free(f, NF);
 done:
 	mh_user_free(&u);
 out:

@@ -52,33 +52,32 @@
       h + "</svg><figcaption>" + leg + "</figcaption></figure>";
   }
   var suivi = "", diffusion = null, derniere = null, cibleAccord = "";
+  // Âge compté à l'heure du hub : l'horloge du navigateur peut avancer ou retarder.
+  var decalage = 0, mesureChangee = false;
   function recente(at) {
-    var age = Date.now() - Date.parse(at);
-    return age >= 0 && age < 600000;
+    var age = Date.now() + decalage - Date.parse(at);
+    return age > -30000 && age < 600000;
+  }
+  // Même tolérance que le hub (5 mm) : le calcul en marche déplace un peu sa moyenne à chaque solution.
+  function memeMesure(a,b) {
+    return !!b && b.pret && a.ppp === b.ppp && a.generation === b.generation &&
+      Math.hypot(a.valeur[0]-b.valeur[0],a.valeur[1]-b.valeur[1],a.valeur[2]-b.valeur[2]) <= 0.005;
   }
   function proposition(d,b) {
     if (!b || b.state !== "moved" || b.check_1005 || d.perime) { return null; }
     var sol = d.solution, m = d.adoption, seuil = d.pos.threshold_m;
-    if (sol && m && sol.fixed === true && recente(sol.at) && sol.status !== "down" &&
-        Number.isSafeInteger(sol.mean_n) && Number.isSafeInteger(m.generation) &&
-        Number.isSafeInteger(m.min_n_serveur) && m.min_n_serveur > 0 &&
-        [sol.lat,sol.lon,sol.ref_x,sol.ref_y,sol.ref_z,sol.mean_x,sol.mean_y,sol.mean_z,seuil].every(Number.isFinite) &&
-        Math.abs(sol.lat) <= 90 && Math.abs(sol.lon) <= 180 && seuil > 0) {
-      var lat = sol.lat * Math.PI / 180, lon = sol.lon * Math.PI / 180;
-      var x = sol.mean_x - sol.ref_x, y = sol.mean_y - sol.ref_y, z = sol.mean_z - sol.ref_z;
-      var axe = x*Math.cos(lon) + y*Math.sin(lon);
-      var est = y*Math.cos(lon) - x*Math.sin(lon);
-      var nord = z*Math.cos(lat) - axe*Math.sin(lat);
-      var haut = z*Math.sin(lat) + axe*Math.cos(lat);
-      var plan = Math.hypot(est,nord);
-      if (Number.isFinite(plan) && Number.isFinite(haut) && (plan > seuil || Math.abs(haut) > seuil)) {
-        return {ppp:true,pret:sol.mean_n >= m.min_n_serveur,plan:plan,haut:haut,
-          id:JSON.stringify([b.mountpoint,"ppp",m.generation,sol.mean_x,sol.mean_y,sol.mean_z,m.min_n_serveur])};
-      }
+    var ecart = sol && m && sol.fixed === true && recente(sol.at) && sol.status !== "down" &&
+      Number.isSafeInteger(sol.mean_n) && Number.isSafeInteger(m.generation) &&
+      Number.isSafeInteger(m.min_n_serveur) && m.min_n_serveur > 0 && seuil > 0 ? Vigie.ecartPPP(sol) : null;
+    if (ecart && (ecart.plan > seuil || Math.abs(ecart.haut) > seuil)) {
+      return {ppp:true,pret:sol.mean_n >= m.min_n_serveur,plan:ecart.plan,haut:ecart.haut,generation:m.generation,
+        valeur:[sol.mean_x,sol.mean_y,sol.mean_z],
+        id:JSON.stringify([b.mountpoint,"ppp",m.generation,sol.mean_x,sol.mean_y,sol.mean_z,m.min_n_serveur])};
     }
     var v = d.voisin;
-    if (v && v.mountpoint === b.mountpoint && v.identifiable === true && v.verdict && v.verdict !== "stable" && recente(v.updated_at)) {
-      return {ppp:false,pret:true,plan:[v.de,v.dn].every(Number.isFinite) ? Math.hypot(v.de,v.dn) : null,haut:v.du,
+    if (v && v.mountpoint === b.mountpoint && v.identifiable === true && v.verdict && v.verdict !== "stable" && recente(v.updated_at) &&
+        [v.de,v.dn,v.du].every(Number.isFinite)) {
+      return {ppp:false,pret:true,plan:Math.hypot(v.de,v.dn),haut:v.du,valeur:[v.de,v.dn,v.du],
         id:JSON.stringify([b.mountpoint,"network",v.updated_at,v.de,v.dn,v.du])};
     }
     return null;
@@ -178,6 +177,7 @@
         return d;
       }
       var p = d.pos;
+      decalage = Date.parse(p.generated_at) - Date.now() || 0;
       for (var j=1; j<pages && p.items.length < p.items_total; j++) {
         var suite = await lire("positions?" + query + "&points=0&offset=" + (200*j));
         if (!suite) { d.erreur = true; break; }
@@ -251,7 +251,7 @@
         remplacee:T("Remplacée depuis par une autre position.","Replaced by another position.")};
       h += '<div class="ver ' + (f.etat === "diffusee_verifiee" ? "ok" : "mut") + '" role="status"><p><b>' +
         esc(d.diffusion ? suivi : ouvert) + " · " + (Object.hasOwn(libelles,f.etat) ? libelles[f.etat] : inc(lg)) +
-        "</b><span>" + esc([f.detail,f.sourcetable].filter(Boolean).join(" · ")) + "</span></p></div>";
+        "</b><span>" + esc([f.enregistree_a ? T("Le ","On ") + VR.moment(f.enregistree_a,lg) : "",f.detail,f.sourcetable].filter(Boolean).join(" · ")) + "</span></p></div>";
     }
     var mesures = (d.deplacements || items).filter(function (b) { return b.state === "moved"; });
     var nomsBouges = liste(p.points).filter(function (pt) { return pt[4] === "moved"; })
@@ -372,7 +372,8 @@
           if (eligible && accord === b.mountpoint && cibleAccord === choix.id) {
             var question = T("Adopter la position mesurée de ","Adopt measured position of ") + nom + T(" ?","?");
             r += '<div role="alertdialog" aria-label="' + question + '" class="ap"><h3>' + VR.ico(VR.I.alerte) + question +
-              '</h3><ul class="faits"><li>' + mesure + "</li><li>" + deplacement +
+              '</h3>' + (mesureChangee ? '<p role="alert">' + T("La mesure vient de changer. Relisez l’écart avant d’accepter.",
+                "The measurement has just changed. Read the offset again before accepting.") + "</p>" : "") + '<ul class="faits"><li>' + mesure + "</li><li>" + deplacement +
               "</li><li>" + VR.nombre(b.rovers,lg) + " rovers</li></ul><p><strong>" + T("Par un relais du hub","Through a hub relay") +
               "</strong>" + T(", la référence publiée changera. ",", the published reference will change. ") +
               "<strong>" + T("En direct","Directly") + "</strong>" + T(", vérifiez la position sur la Station.",", check the position on the Station.") +
@@ -429,7 +430,7 @@
         (i ? T("Par satellite","By satellite") : T("Par les voisines","By neighbours")) + "</h2><p>" +
         (i?T("Mesure par satellite avec les corrections SSR","Satellite measurement with SSR corrections"):
           T("Les bases proches se contrôlent entre elles","Nearby bases check each other"))+"</p></div></div><p>"+precision+"</p>"+
-        VC.dem(T,m.requested + " bases",m.observed + T(" donnent une position"," reporting a position"),
+        VC.dem(T,m.requested + (m.requested===1 ? " base" : " bases"),m.observed + T(m.observed>1 ? " donnent une position" : " donne une position"," reporting a position"),
           !m.requested || i && !Number.isFinite(p.ssr_age_s) ? "mut" : recu ? "ok" : "warn",
           (m.requested-m.observed) + T(" sans résultat"," without results")) +
           '<a class="li" href="#'+(i?"ppp-bases":"ppp-voisines")+'">'+T("Choisir les bases","Choose bases")+VR.ico(VR.I.fleche,{taille:16})+'</a></section>';
@@ -470,9 +471,9 @@
       envoi = false; accord = "";
       var conflit = e && e.statut === 409;
       if (conflit) { cle = ""; }
-      retour = (conflit ? en ? "The base position has changed. Read it again and retry. " :
-        "La position de cette base a changé entre-temps. Relisez, puis recommencez. " : "") + VR.raison(e,lg);
+      retour = VR.raison(e,lg);
       o.rendre();
+      if (conflit) { o.rafraichir(); }
     }
     function ok(adoption) { envoi = false; retour = adoption === true ? "" : en ? "Saved" : "Enregistré"; cle = ""; reload(); }
     main.querySelectorAll("[data-etat]").forEach(function (b) {
@@ -537,36 +538,54 @@
       var choix = choixActuel();
       if (!choix || !choix.pret) { return; }
       if (cibleAccord !== choix.id) { cle = ""; }
-      cibleAccord = choix.id; accord = ouvert; o.rendre(); focus("pos-non");
+      mesureChangee = false; cibleAccord = choix.id; accord = ouvert; o.rendre(); focus("pos-non");
     });
     on("pos-non",annuler);
     var confirmation = main.querySelector('[role="alertdialog"]');
     if (confirmation) { confirmation.onkeydown = function (e) { if (e.key === "Escape" && !envoi) { e.preventDefault(); annuler(); } }; }
-    on("pos-oui",function () {
+    on("pos-oui",async function () {
       var choix = choixActuel();
       if (envoi) { return; }
       if (!choix || !choix.pret || accord !== ouvert || !accord || cibleAccord !== choix.id) { annuler(); return; }
-      var base = ouvert;
+      var base = ouvert, chemin = "/api/v1/ppp/bases/" + encodeURIComponent(base), lu = {}, r;
       cle = cle || crypto.randomUUID();
       envoi = true;
-      var envoiAdoption = choix.ppp ?
-        o.api("/api/v1/ppp/bases/" + encodeURIComponent(base) + "/adopt?expected_generation=" + d.adoption.generation +
-          "&expected_x=" + encodeURIComponent(d.solution.mean_x) + "&expected_y=" + encodeURIComponent(d.solution.mean_y) +
-          "&expected_z=" + encodeURIComponent(d.solution.mean_z),
-          {methode:"POST",entetes:{"Idempotency-Key":cle}}) :
-        o.api("/api/v1/network/adopt",{methode:"POST",corps:{mountpoints:[base]}});
-      envoiAdoption.then(function (r) {
-        var refus = liste(r && r.refused)[0];
-        if (refus) {
-          envoi = false; accord = ""; retour = refus.reason || refus.detail || String(refus); o.rendre(); return;
+      try {
+        // La page n'est pas redessinée pendant la question : relire la mesure juste avant l'envoi.
+        if (choix.ppp) { [lu.solution,lu.adoption] = await Promise.all([o.api(chemin),o.api(chemin + "/adoption")]); }
+        else { lu.voisin = liste((await o.api("/api/v1/network")).stations).find(function (x) { return x.mountpoint === base; }); }
+        var nouveau = proposition(Object.assign({},d,lu),p.items.find(function (b) { return b.mountpoint === base; }));
+        if (!memeMesure(choix,nouveau)) {
+          Object.assign(d,lu);
+          envoi = false; cle = ""; mesureChangee = true;
+          if (nouveau && nouveau.pret) { cibleAccord = nouveau.id; }
+          else {
+            accord = "";
+            retour = en ? "This measurement is no longer enough to adopt a position." : "Cette mesure ne suffit plus pour adopter une position.";
+          }
+          o.rendre(); focus("pos-non");
+          return;
         }
-        suivi = choix.ppp ? base : "";
-        var fiche = r && (r.adoption || r);
-        diffusion = suivi && fiche && fiche.etat ? Object.assign({},fiche,{sourcetable:r.sourcetable || fiche.sourcetable}) : null;
-        // Le prochain relevé peut tarder. Montrer tout de suite la réponse à la demande.
-        d.diffusion = diffusion;
-        ok(choix.ppp);
-      },echec);
+        r = choix.ppp ?
+          await o.api(chemin + "/adopt?expected_generation=" + choix.generation + "&" + ["x","y","z"].map(function (a,i) {
+            return "expected_" + a + "=" + encodeURIComponent(choix.valeur[i]);
+          }).join("&"),{methode:"POST",entetes:{"Idempotency-Key":cle}}) :
+          await o.api("/api/v1/network/adopt",{methode:"POST",corps:{mountpoints:[base],
+            expected_de:choix.valeur[0],expected_dn:choix.valeur[1],expected_du:choix.valeur[2]}});
+      } catch (e) { echec(e); return; }
+      if (choix.ppp ? !r || r.adopted !== true : !r || r.adopted !== 1 || !liste(r.mountpoints).includes(base)) {
+        envoi = false; accord = ""; cle = "";
+        retour = en ? "No position changed. The calculation is over 10 minutes old or cannot place this base." :
+          "Aucune position changée. Le calcul date de plus de 10 minutes ou ne sait pas placer cette base.";
+        o.rendre(); o.rafraichir();
+        return;
+      }
+      suivi = choix.ppp ? base : "";
+      var fiche = r.adoption || r;
+      diffusion = suivi && fiche.etat ? Object.assign({},fiche,{sourcetable:r.sourcetable || fiche.sourcetable}) : null;
+      // Le prochain relevé peut tarder. Montrer tout de suite la réponse à la demande.
+      d.diffusion = diffusion;
+      ok(choix.ppp);
     });
   }
   Vigie.page({onglet:"caster.html",sous:"positions.html",demo:true,titre:{fr:"SSR et PPP",en:"SSR and PPP"},
