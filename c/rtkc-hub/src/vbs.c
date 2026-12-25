@@ -48,7 +48,6 @@ extern char **environ;
 #define OID_TEXT 25u
 #define OID_FLOAT8 701u
 #define OID_JSONB 3802u
-#define OID_TSTZ 1184u
 
 /* io::Error de Rust : « <strerror> (os error N) ». */
 static void io_err(int e, char *err, size_t el)
@@ -1836,7 +1835,7 @@ int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double 
 	lat0 = fmax(lat0 - dlat, -85.0);
 	lat1 = fmin(lat1 + dlat, 85.0);
 	if (!isfinite(step_km) || step_km <= 0 || !isfinite(margin_km) || margin_km < 0)
-		return -1;
+		return -2;
 	double mid = fmax(cos(gc_to_radians((lat0 + lat1) / 2.0)), 0.1);
 	lon0 -= margin_km / (111.2 * mid);
 	double step_lat = step_km / 111.2;
@@ -1845,7 +1844,7 @@ int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double 
 	bande_vbs *bandes = calloc(npts, sizeof *bandes);
 	if (!bandes || 360.0 + step_lat == 360.0) {
 		free(bandes);
-		return -1;
+		return 360.0 + step_lat == 360.0 ? -2 : -1;
 	}
 	for (double la = lat0; la <= lat1; la += step_lat) {
 		double lat = round(la * 1e5) / 1e5;
@@ -1877,7 +1876,7 @@ int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double 
 					if (!nv) {
 						free(bandes);
 						free(v);
-						return -1;
+						return nc > 4000000 ? -3 : -1;
 					}
 					v = nv;
 					cap = nc;
@@ -1961,8 +1960,10 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 		pts[2 * np + 1] = l.lon;
 		np++;
 	}
-	if (mh_vbs_coverage_grid(pts, np, cfg->vbs_coverage_step_km, cfg->vbs_coverage_margin_km, &grid, &ng) != 0) {
-		snprintf(err, el, "mémoire (grille de couverture)");
+	int grille = mh_vbs_coverage_grid(pts, np, cfg->vbs_coverage_step_km, cfg->vbs_coverage_margin_km, &grid, &ng);
+	if (grille != 0) {
+		snprintf(err, el, "%s", grille == -3 ? "plafond de la grille de couverture atteint" :
+			 grille == -2 ? "pas ou marge de couverture invalide" : "mémoire (grille de couverture)");
 		goto out;
 	}
 	seen = calloc(ng ? ng : 1, sizeof *seen);
@@ -1970,16 +1971,7 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
-	char started[64];
-	{
-		struct timespec t;
-		clock_gettime(CLOCK_REALTIME, &t);
-		if (!mh_chrono_pg((int64_t)t.tv_sec, (int32_t)t.tv_nsec, started)) {
-			snprintf(err, el, "horloge");
-			goto out;
-		}
-	}
-	/* now() des écritures doit être postérieur au seuil de purge. */
+	/* Écriture et purge partagent la date de début de la transaction SQL. */
 	if (mh_db_begin(db) != 0) {
 		snprintf(err, el, "ouverture de la transaction de couverture impossible");
 		goto out;
@@ -2067,9 +2059,7 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 		nanosleep(&ts, nullptr);
 	}
 	{
-		const char *v[1] = {started};
-		static const unsigned t[1] = {OID_TSTZ};
-		PGresult *r = mh_qt(db, SQL_VBS_COVERAGE_PURGE, 1, v, nullptr, t);
+		PGresult *r = mh_q(db, "DELETE FROM vbs_coverage WHERE computed_at < now()", 0, nullptr, nullptr);
 		if (!mh_db_ok(r)) {
 			db_err(r, err, el);
 			PQclear(r);
@@ -2093,7 +2083,14 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 			if (ev && mh_json_dump(ev, &b) == 0 && !mh_buf_failed(&b)) {
 				const char *nv[2] = {"hub_events", b.data};
 				PGresult *n = mh_q(db, "SELECT pg_notify($1, $2)", 2, nv, nullptr);
+				bool notifie = mh_db_ok(n);
 				PQclear(n);
+				if (!notifie) {
+					mh_buf_free(&b);
+					json_decref(ev);
+					snprintf(err, el, "notification de couverture impossible");
+					goto out;
+				}
 			}
 			mh_buf_free(&b);
 			json_decref(ev);

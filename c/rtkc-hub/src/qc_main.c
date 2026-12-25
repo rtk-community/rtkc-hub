@@ -1862,8 +1862,7 @@ int main(void)
 		PQclear(res);
 		/* Interrupteur du VBS relu à chaque tour (cache de 10 s) : allumé ou éteint sans redémarrage. */
 		bool vbs = mh_vbs_actif_pool(pool, &cfg);
-		if (vbs || ptasks)
-			sync_probes(&ptasks, vbs);
+		sync_probes(&ptasks, vbs);
 		(void)sync_service(&stasks);
 	}
 	while (tasks) {

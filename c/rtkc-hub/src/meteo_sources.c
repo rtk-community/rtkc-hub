@@ -660,6 +660,10 @@ bool mh_meteo_reglage_de_json(const json_t *j, mh_meteo_reglage *g)
 	}
 	if (g->module[0] && mh_meteo_module_rang(g->module) < 0)
 		goto mauvais;
+	/* Compatibilité des anciens enregistrements. Les nouvelles écritures
+	 * passent directement par mh_meteo_reglage_ok. */
+	if (g->age_max_s < g->refresh_s)
+		g->age_max_s = g->refresh_s;
 	if (mh_meteo_reglage_ok(g, nullptr, 0))
 		return true;
 mauvais:
@@ -923,7 +927,9 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 	case MH_METEO_ISSUE_SANS_DONNEE:
 		e->sans_donnee++;
 		motif(e, "réponse sans aucune des grandeurs attendues");
-		(void)echec(e, now, -1);
+		e->echecs = 0;
+		e->attente_s = 0;
+		e->attente_jusqu = 0;
 		break;
 	case MH_METEO_ISSUE_REJETEE:
 		e->rejets++;
