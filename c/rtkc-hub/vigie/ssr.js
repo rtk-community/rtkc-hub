@@ -31,7 +31,7 @@
     fr: {
       titre: "SSR et PPP",
       phrase: "Le hub peut recevoir des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les comparer, les combiner et publier le résultat pour les rovers et pour le contrôle des bases.",
-      lireSt: "Aller au formulaire de sourcetable", ajouter: "Ajouter une source",
+      ajouter: "Ajouter une source",
       combi: { publishing: "Combinaison publiée", combining: "Combinaison en cours", waiting: "Combinaison en attente", error: "Combinaison en erreur", disabled: "Combinaison désactivée",
         eteinte: "Combinaison désactivée", sansEtat: "Aucun état du combiné", ancien: "État du combiné ancien" },
       flux: "Flux publié", fluxAucun: "aucun : combinaison éteinte", melees: "Sources mêlées", sur: function (a, b) { return a + " sur " + b; }, observateur: "Observateur", age: "Âge", utilise: "Utilisé par",
@@ -114,7 +114,7 @@
     en: {
       titre: "SSR and PPP",
       phrase: "The hub can receive satellite corrections (SSR: orbits, clocks, biases) from several providers, compare and combine them, and publish the result for rovers and for checking the bases.",
-      lireSt: "Go to the sourcetable form", ajouter: "Add a source",
+      ajouter: "Add a source",
       combi: { publishing: "Combination published", combining: "Combination running", waiting: "Combination waiting", error: "Combination in error", disabled: "Combination off",
         eteinte: "Combination off", sansEtat: "No combination state", ancien: "Combination state is old" },
       flux: "Published stream", fluxAucun: "none: combination off", melees: "Sources mixed", sur: function (a, b) { return a + " of " + b; }, observateur: "Observer", age: "Age", utilise: "Used by",
@@ -754,7 +754,7 @@
         var bs = b;
         bs.addEventListener("click", function () {
           var f = lire();
-          if (!f.host) { dire("warn", t.st.hoteVide); return; }
+          if (!f.host) { garder(); dire("warn", t.st.hoteVide); $("ssr-f-hote").focus(); return; }
           var corps = { host: f.host, tls: f.tls };
           if (f.port) { corps.port = Number(f.port); }
           garder();
