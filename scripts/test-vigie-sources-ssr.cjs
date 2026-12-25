@@ -2,7 +2,7 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('2-sources','ssr.html',['neuf','normal','panne','demo-illisible'],(api,etat)=>{
+verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisible'],(api,etat)=>{
   if(etat==='demo-illisible') delete api['/api/v1/demo/ssr'];
   else api['/api/v1/demo/ssr'] = {active:false};
   api['/api/v1/ssr/history'] = {enabled:false,sources:[]};
@@ -13,34 +13,56 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','demo-illisible'],(api,
       daily:[{day:recent.slice(0,10),rms_mean:[0.02,0.06,0.1,0.15]}],state:{status:panne?'down':'up',updated_at:recent,last_rx_at:recent,active:true}}],
     consumers:{sessions:2,ppp_bases:8},state:vide?null:{status:panne?'error':'publishing',
       last_combined_at:new Date(Date.now()-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
+  if (etat==='normal' || panne) {
+    const flux='SSRA00RTK0';
+    const sources = [
+      ['IGS','SSRA02IGS0',5,[1.8,3.1,2.7,4.4]],
+      ['CNES','SSRA00CNE0',6,[2.2,3.9,3.4,5.1]],
+      ['BKG','SSRA00BKG0',5,[1.6,2.8,3.0,4.0]],
+      ['GINAN','GINAN0',8,[3.1,6.2,5.8,7.7]],
+      ['BRDC','BCEP00BKG0',12,null],
+    ].map(([name,mountpoint,age,cm],i)=>({
+      id:i+1,name,mountpoint,weight:i===3?0:1,kind:i===4?'eph':'ssr',enabled:true,
+      host:i===3?'':i===0?'igs-ip.net':'products.igs-ip.net',port:2101,
+      daily:cm?[{day:recent.slice(0,10),rms_mean:cm.map(x=>x/100)}]:[],
+      state:{status:panne&&i===1?'down':panne&&i===2?'reserved':'up',updated_at:recent,
+        last_rx_at:new Date(Date.now()-age*1000).toISOString(),active:true}
+    }));
+    Object.assign(api['/api/v1/ssr'],{sources,consumers:{sessions:5,ppp_bases:12},
+      config:{output_mountpoint:flux,ppp_mountpoint:flux,enabled:true,min_providers:2}});
+  }
 },async ({main,etat,page,appels,photo})=>{
   assert.equal(await main.locator('[data-demo-illisible][role=alert]').count(),Number(etat==='demo-illisible'));
   if(etat==='demo-illisible') {
     assert.ok(appels.includes('/api/v1/ssr'));
     await main.locator('#ssr-ajouter').click({timeout:2000});
-    await main.locator('#ssr-f-hote:focus').waitFor({timeout:2000});
+    await main.locator('#ssr-f-nom:focus').waitFor({timeout:2000});
     return;
   }
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'ssr.html');
   assert.equal(await main.locator('#ssr-combinaison').count(),Number(etat!=='neuf'));
   assert.equal(await main.locator('#ssr-form').count(),0);
-  assert.equal(await main.locator('.reception input[role=switch]').count(),Number(etat!=='neuf'));
+  const seul=etat==='isolee', nombre=etat==='neuf'?0:seul?1:5;
+  assert.equal(await main.locator('.reception input[role=switch]').count(),nombre);
   if (etat!=='neuf') {
-    assert.equal(await main.locator('.c7 .bsl .bs').count(),1);
+    assert.equal(await main.locator('.c7 .bsl .bs').count(),nombre);
     assert.equal(await main.locator('.c5.moy.k-ssr #ssr-publier').count(),1);
     assert.equal(await main.locator('.plis > .plus').count(),4);
-    await main.locator('.reception .chb').click();
-    assert.equal(await main.locator('.reception .bd .ecs').isVisible(),true);
+    if(!seul)assert.deepEqual(await main.locator('.reception .bt > b').allTextContents(),['IGS','CNES','BKG','GINAN','BRDC']);
+    const rang=seul?0:etat==='normal'?1:2;
+    await main.locator('.reception .chb').nth(rang).click();
+    if(!seul) await photo('-reception');
+    assert.equal(await main.locator('.reception .bd .ecs').nth(rang).isVisible(),true);
     assert.equal(await main.locator('.c5 .p, #ssr-lire-st').count(),0);
     assert.deepEqual(await main.locator('.qui a').evaluateAll(l=>l.map(a=>a.getAttribute('href'))),['positions.html','sessions.html']);
-    assert.deepEqual(await main.locator('.qui b').allTextContents(),['0','2']);
-    assert.deepEqual(await main.locator('.ecs i u').evaluateAll(l=>l.map(u=>parseFloat(u.style.width))),[32,48,80,100]);
-    assert.deepEqual(await main.locator('.ecs div > span').allTextContents(),
+    assert.deepEqual(await main.locator('.qui b').allTextContents(),seul?['0','2']:['12','5']);
+    assert.deepEqual(await main.locator('.ecs').nth(rang).locator('i u').evaluateAll(l=>l.map(u=>Number(parseFloat(u.style.width).toFixed(2)))),seul?[32,48,80,100]:rang===1?[35.2,31.2,27.2,40.8]:[25.6,22.4,24,32]);
+    assert.deepEqual(await main.locator('.ecs').nth(rang).locator('div > span').allTextContents(),
       await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr'?
         ['Radial','Tangentiel','Normal','Horloge']:['Radial','Along-track','Cross-track','Clock']);
-    const inter=main.locator('.reception input[role=switch]');
+    const inter=main.locator('.reception input[role=switch]').first();
     await inter.click();
-    assert.match(await main.locator('[role=alertdialog]').innerText(),/0 bases PPP/);
+    assert.match(await main.locator('[role=alertdialog]').innerText(),seul?/0 bases PPP/:/12 bases PPP/);
     if(etat==='normal')await photo('-confirmation');
     await page.keyboard.press('Escape');
     assert.equal(await main.locator('[role=alertdialog]').count(),0);

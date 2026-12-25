@@ -7,18 +7,25 @@ verifier('2-positions','positions.html',['normal','grand','deplacement','ensembl
   api['/api/v1/ppp'] = {settings:{},bases:[]};
   api['/api/v1/ssr'] = {config:{},sources:[]};
   const moved = ['deplacement','ensemble'].includes(etat);
-  const a = etat==='neuf'?0:etat==='grand'?2000:42, n = etat==='sans-mesure'?a:Math.min(a,4);
-  const sol = {mountpoint:'TEST01',state:'moved',source:'rtk',horizontal_m:0.074,up_m:0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
-  const points = Array.from({length:a-n},(_,i)=>['TEST'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
-  if (moved) points[0] = ['TEST01',sol.de,sol.dn,sol.up_m,'moved'];
-  api['/api/v1/positions'] = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-Number(moved),moved:Number(moved),pending:0,stopped:0},
-    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items:moved?[sol]:[],items_total:Number(moved),
-    methods:{neighbours:{requested:a-n,observed:a-n},satellite:{requested:0,observed:0}}};
-  api['/api/v1/bases/TEST01/rtk'] = {points:etat==='deplacement'?Array.from({length:144},(_,i)=>({
+  const a = etat==='neuf'?0:etat==='grand'?2420:42;
+  const n = etat==='sans-mesure'?a:etat==='grand'?2011:Math.min(a,moved?3:4);
+  const sol = {mountpoint:'LAVAL',state:'moved',source:'rtk',horizontal_m:0.074,up_m:-0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
+  const items = moved ? [sol,{mountpoint:'MAYENNE',state:'stopped',reason:'offline'},
+    {mountpoint:'ERNEE',state:'stopped',reason:'no_position'},{mountpoint:'CRAON',state:'pending'}] : [];
+  const points = Array.from({length:a-n-items.length},(_,i)=>['B'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
+  if (moved) points.unshift(['LAVAL',sol.de,sol.dn,sol.up_m,'moved']);
+  const pos = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-items.length,moved:Number(moved),pending:Number(moved),stopped:2*Number(moved)},
+    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
+    methods:{neighbours:{requested:a-n-Number(moved),observed:a-n-3*Number(moved)},satellite:{requested:Math.min(a-n,12),observed:Math.min(a-n,12)-Number(moved)}}};
+  const noms = ['FERME','GORRON','LASSAY','VAIGES'].slice(moved?1:0);
+  const sans = Array.from({length:Math.min(200,n)},(_,i)=>({mountpoint:noms[i]||'NC'+i,state:'unchecked'}));
+  api['/api/v1/positions'] = (r,u) => r.fulfill({json:u.searchParams.get('state')==='unchecked'?
+    {...pos,items:sans,items_total:n,points:[]}:pos});
+  api['/api/v1/bases/LAVAL/rtk'] = {points:etat==='deplacement'?Array.from({length:144},(_,i)=>({
     at:new Date(Date.now()-(144-i)*600000).toISOString(),de:i<83?0.008:0.074,dn:0
   })):[]};
-  api['/api/v1/ppp/bases/TEST01/adoption'] = {generation:1,min_n_serveur:900};
-  api['/api/v1/ppp/bases/TEST01'] = {mean_n:830, fixed:true,at:new Date().toISOString(),lat:0,lon:0,ref_x:6378137,ref_y:0,ref_z:0,mean_x:6378137,mean_y:0.14,mean_z:0};
+  api['/api/v1/ppp/bases/LAVAL/adoption'] = {generation:1,min_n_serveur:900};
+  api['/api/v1/ppp/bases/LAVAL'] = {mean_n:830, fixed:true,at:new Date().toISOString(),lat:0,lon:0,ref_x:6378137,ref_y:0,ref_z:0,mean_x:6378137,mean_y:0.14,mean_z:0};
 },async ({main,appels,etat,lectures,photo})=>{
   assert.equal(appels.filter(x=>x.startsWith('/api/v1/positions?')).length,etat==='neuf'||etat==='grand'?1:2);
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'positions.html');
@@ -40,7 +47,11 @@ verifier('2-positions','positions.html',['normal','grand','deplacement','ensembl
   assert.equal(await main.locator('.pos-liens a').count(),2);
   assert.equal(await main.locator('.moy a[href^="#ppp-"]').count(),2);
   assert.doesNotMatch(await main.innerText(),/\? voisines/);
+  if (etat==='deplacement') {
+    for(const nom of ['LAVAL','MAYENNE','ERNEE','CRAON']) assert.equal(await main.locator('.bsl .bs').filter({hasText:nom}).count(),1);
+  }
   if (etat==='normal') {
+    assert.match(await main.locator('.pos-sans').textContent(),/FERME, GORRON, LASSAY, VAIGES/);
     const debut=lectures.length;
     assert.ok(!appels.includes('/api/v1/ppp'));
     const plis=main.locator('.plis details[data-pli]');
