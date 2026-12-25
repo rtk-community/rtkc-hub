@@ -170,6 +170,21 @@ int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, ch
 	return 0;
 }
 
+/* Marques de NEAR : posées dans la même lecture que la table (near.h). */
+static const char *marque_near = "";
+static bool marque_echec;
+
+int mh_near_marquer(mh_db *db, mh_buf *st, char *err, size_t el)
+{
+	(void)db;
+	if (marque_echec) {
+		snprintf(err, el, "marques illisibles");
+		return -1;
+	}
+	mh_buf_puts(st, marque_near);
+	return 0;
+}
+
 int mh_vbs_sync(mh_db *db, const mh_config *cfg, char *err, size_t el)
 {
 	(void)db; (void)cfg; (void)err; (void)el;
@@ -255,11 +270,11 @@ static void verifier_reprise(void)
 		assert(mh_caster_sync(nullptr, &conf, err, sizeof err) < 0);
 		assert(recharges == i + 1 && instantanes == i + 1);
 		assert(calculs_sources == (i ? 0u : 500u));
-		assert(!couvert_cfg && pending(&conf));
+		assert(!couvert_cfg && mh_caster_pending(&conf));
 	}
 	rechargement_indisponible = false;
 	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1);
-	assert(!calculs_sources && !pending(&conf));
+	assert(!calculs_sources && !mh_caster_pending(&conf));
 	/* Le calcul préparatoire reste utile si la lecture suivante échoue. */
 	valeur = "remplacement";
 	echec_suivant = true;
@@ -313,6 +328,20 @@ static void verifier_publication(void)
 	assert(corrige && m == n && !memcmp(original, corrige, n));
 	free(original);
 	free(corrige);
+	/* Une base retirée de NEAR est publiée, sources inchangées ; marques illisibles : rien d'écrit. */
+	calculs_sources = 0;
+	compteur = recharges;
+	marque_near = "essai-no-near\r\n";
+	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1 && recharges == compteur + 1 && !calculs_sources);
+	marque_near = "";
+	marque_echec = true;
+	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) < 0 && recharges == compteur + 1);
+	assert(!mh_prive_chemin(&conf, "sourcetable.dat", chemin, sizeof chemin));
+	corrige = read_text(chemin, &m);
+	assert(corrige && strstr(corrige, "essai-no-near"));
+	free(corrige);
+	marque_echec = false;
+	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1 && recharges == compteur + 2);
 	effectif = 0;
 	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1);
 	corrige = read_text(chemin, &m);
