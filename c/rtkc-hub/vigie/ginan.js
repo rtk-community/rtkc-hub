@@ -624,19 +624,19 @@
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
       // Mode démonstration montré : Ginan et PPP fictifs, et rien du vrai Ginan n'est lu.
-      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ginan"), VR.lireVbs(api)]).then(function (r0) {
+      return Promise.all([VR.lire(api, "/api/v1/me"), VC.lireDemo(api,"ginan"), VR.lireVbs(api)]).then(function (r0) {
         var x = r0[1];
-        if (!x) { return {me:r0[0]}; }
         if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
         return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources"),
           VR.lire(api, "/api/v1/ssr/ginan/observation")]).then(function (r) {
-          return { me: r0[0], ssr: r[0], ppp: r[1], bases: r[2] && Array.isArray(r[2].items) ? r[2].items : null, res: r[3], vbs: r0[2], gobs: r[4] };
+          return { demoIllisible:!x, me: r0[0], ssr: r[0], ppp: r[1], bases: r[2] && Array.isArray(r[2].items) ? r[2].items : null, res: r[3], vbs: r0[2], gobs: r[4] };
         });
       });
     },
     contenu: function (lg, d) {
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
       var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, '<a class="li" href="' + esc(t.aide) + '">' + (lg === "en" ? "Full guide" : "Guide complet") + "</a>") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
+      if (d.demoIllisible) { haut += VC.avisLecture(lg); }
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       if (!fx) { haut += bilanProgramme(lg,d); }
       var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = fx ? "" : BudgetGinan.contenu(lg,d);
