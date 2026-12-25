@@ -791,8 +791,8 @@
           tr("L’allumer dans Système","Turn it on in System")+'</a></span></p>':"")+'</section>';
       sils=sils.filter(function(x){return (!st.situation||x.sit===st.situation)&&(!st.pays||x.pays===st.pays);});
       sils.sort(function(a,b){return (b.depuis||0)-(a.depuis||0);});
-      if(!st.recherche.trim()&&(sils.length||part)) {h+='<section class="p c12">'+VR.tete("horloge",part?tr("Bases muettes · total inconnu","Silent bases · unknown total"):sils.length===1?tr("1 base muette","1 silent base"):sils.length+tr(" bases muettes"," silent bases"),
-        sils.filter(function(x){return x.depuis>2592000;}).length+tr(" depuis plus de 30 j"," for more than 30 days"))+
+      if(!st.recherche.trim()&&(sils.length||part)) {h+='<section class="p c12">'+VR.tete("horloge",part?tr("Bases muettes","Silent bases"):sils.length===1?tr("1 base muette","1 silent base"):sils.length+tr(" bases muettes"," silent bases"),
+        part?tr("total inconnu","unknown total"):sils.filter(function(x){return x.depuis>2592000;}).length+tr(" depuis plus de 30 j"," for more than 30 days"))+
         '<p class="nt">'+tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at mut3">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
         (sils.length>st.sil?bouton(tr("Afficher la suite","Show more"),"suite-s"):"")+'</section>';}
     }

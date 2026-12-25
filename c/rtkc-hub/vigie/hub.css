@@ -317,3 +317,6 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 :where(.vues) main summary{list-style:none;cursor:pointer}
 :where(.vues) main summary::-webkit-details-marker{display:none}
 :where(.vues) main summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
+:where(.vues) .avis [data-op="relire"]{flex:none;white-space:nowrap}
+@media(max-width:540px){:where(.vues) .avis:has([data-op="relire"]){flex-wrap:wrap}:where(.vues) .avis:has([data-op="relire"])>span{flex:1 1 70%}}
