@@ -10,7 +10,7 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   const grand = etat==='grand';
   const a = etat==='neuf'?0:grand?2431:etat==='stable'?2420:42;
   const n = etat==='sans-mesure'?a:a>200?2011:Math.min(a,moved?3:4);
-  const sol = {mountpoint:'LAVAL',state:'moved',source:'rtk',horizontal_m:0.074,up_m:-0.012,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
+  const sol = {mountpoint:'LAVAL',state:'moved',source:'rtk',horizontal_m:0.074,up_m:-0.012,rtk_sigma_u:0.009,ppp_horizontal_m:etat==='retard'?0.01:0.074,rtk_horizontal_m:0.074,de:0.059,dn:-0.045,rovers:6,satellite_on:true};
   const items = moved ? [sol,{mountpoint:'MAYENNE',state:'stopped',reason:'silent',last_seen_at:new Date(Date.now()-192*60000).toISOString()},
     {mountpoint:'ERNEE',state:'stopped',reason:'no_reference'},{mountpoint:'CRAON',state:'pending',reason:'computing',since:new Date(Date.now()-8*60000).toISOString()}] : [];
   if (grand) {
@@ -80,6 +80,16 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   if(etat==='deplacement') {
     assert.match(await main.locator('.tra').textContent(),/elle a bougé ici|it moved here/);
     assert.equal(await main.locator('.pos-action h3').count(),2);
+    const faits=main.locator('.bd .faits li');
+    assert.equal(await faits.count(),4);
+    assert.match(await faits.nth(0).innerText(),/7[.,]4 cm.*5[.,]9 cm.*4[.,]5 cm/s);
+    assert.match(await faits.nth(1).innerText(),/-1[.,]2 cm/);
+    assert.match(await faits.nth(2).innerText(),/0[.,]9 cm.*(précision en hauteur|vertical precision)/s);
+    assert.match(await faits.nth(3).innerText(),/2 (moyens|methods)/);
+    assert.equal(await main.locator('.tra svg text').filter({hasText:/^0$/}).count(),1);
+    assert.equal(await main.locator('.tra svg rect').count(),1);
+    assert.equal((await main.locator('.tra .dl').innerText()).match(/[0-9]{2}:[0-9]{2}/g).length,3);
+    assert.equal(await main.locator('.bs .act a[href="base.html#LAVAL"]').count(),1);
   }
   if(etat==='retard') {
     assert.ok(appels.includes('/api/v1/bases/LAVAL/rtk?hours=24'));
@@ -87,6 +97,8 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
     assert.equal(chemin.match(/M/g).length,2);
     const dernier=Number(chemin.split('L').at(-1).split(',')[0]);
     assert.ok(dernier>373 && dernier<374);
+    assert.doesNotMatch(await main.locator('.tra').textContent(),/elle a bougé ici|it moved here/);
+    assert.match(await main.locator('.bd .faits .mal').innerText(),/se contredisent|disagree/);
   }
   if(etat==='a-verifier') {
     assert.equal(await main.locator('.bs.e-arr').count(),1);
