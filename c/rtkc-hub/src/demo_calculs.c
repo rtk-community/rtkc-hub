@@ -226,7 +226,7 @@ static json_t *config_json(void)
 {
 	return json_pack("{s:b, s:s, s:f, s:f, s:f, s:i, s:s, s:i, s:i, s:n, s:f, s:f, s:f, s:b, s:b, s:b, s:b, s:s, s:b, s:s, "
 			 "s:s, s:b}",
-			 "enabled", 1, "output_mountpoint", "DEMO_SSR0", "update_interval_s", 5.0, "max_clock_dev_m", 0.3,
+			 "enabled", 1, "output_mountpoint", MH_DEMO_SSR_POINT, "update_interval_s", 5.0, "max_clock_dev_m", 0.3,
 			 "max_orbit_dev_m", 0.5, "min_providers", 2, "phase_bias_from", SOURCES[S_B].nom, "provider_id", 9100,
 			 "solution_id", 1, "ppp_mountpoint", "ppp_interval_s", 1.0, "ppp_log_interval_s", 30.0, "ppp_offset_warn_m",
 			 0.05, "ppp_ar", 1, "atmo_enabled", 1, "ppp_iono_constraint", 0, "eph_enabled", 1, "eph_mountpoint",
