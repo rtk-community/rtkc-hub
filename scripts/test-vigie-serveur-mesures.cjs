@@ -2,15 +2,16 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('3-serveur','serveur.html',['normal','probleme','neuf','grand','ancien','incomplet','vide','lecture','demande','mise-a-jour','inconnu'],(api,etat)=>{
+verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','neuf','grand','ancien','incomplet','vide','lecture','demande','mise-a-jour','inconnu'],(api,etat)=>{
   api['/api/v1/me'].role=etat==='lecture'?'viewer':'admin';
-  const date = s=>new Date(Date.now()-1000*s).toISOString();
-  const probleme = etat==='probleme';
+  const instant=Date.parse('2026-12-23T10:30:00Z');
+  const date = s=>new Date(instant-1000*s).toISOString();
+  const probleme = etat==='controle';
   const containers = ['caster','db','backoffice','vbsd','ginan','futur'].map((service,i)=>({
     service,state:i===3||i===4?'exited':'running',health:probleme&&i===0?'unhealthy':'healthy',
     image:'image-'+service,cpu_pct:3*i,mem_bytes:8000000*(i+1),restarts:0,started_at:date(300)}));
   if (etat==='inconnu') containers.push(null, {service:'incertain'}, {service:'nom invalide',state:'exited'});
-  const last = {at:date(etat==='ancien'?720:5),cpu_pct:probleme?70:17,mem_used_pct:probleme?92:58,
+  const last = {at:date(etat==='ancien'?8280:12),cpu_pct:probleme?70:17,mem_used_pct:probleme?92:58,
     disk_used_pct:probleme?90:etat==='incomplet'?null:21,temp_c:probleme?80:47,
     data:{clock:{synchronized:true},containers,uptime_s:5000}};
   const inventory = {cpus:4,hostname:'Relais Bocage',model:'Serveur démo',mem_total_bytes:4000000000};
@@ -31,9 +32,40 @@ verifier('3-serveur','serveur.html',['normal','probleme','neuf','grand','ancien'
   api['/api/v1/host/history']={bucket_s:240,points:Array.from({length:etat==='neuf'?8:360},(_,i)=>({
     at:date((359-i)*240),cpu_pct:i%31===0?null:i%40,mem_used_pct:50+i%10,temp_c:47,disk_used_pct:21}))};
   api['/api/v1/overview']={sessions_open:etat==='grand'?{source:2000,client:10000}:null};
+  if (['normal','probleme','grand','neuf','ancien','mise-a-jour'].includes(etat)) {
+    const grand=etat==='grand', neuf=etat==='neuf', panne=etat==='probleme';
+    const [cpu_pct,mem_used_pct,disk_used_pct,temp_c,swap_used_pct,load_1]=
+      grand?[38,46,57,null,1,6.1]:neuf?[7,21,9,44,0,0.4]:panne?[31,58,91,61,4,1.5]:[23,41,34,52,2,0.9];
+    Object.assign(last,{cpu_pct,mem_used_pct,disk_used_pct,temp_c,swap_used_pct,load_1});
+    Object.assign(inventory,{hostname:grand?'hub-principal':'hub-bocage',model:grand?'x86_64':'Raspberry Pi 5 Model B Rev 1.0',
+      os:'Debian GNU/Linux 13 (trixie)',mem_total_bytes:grand?64e9:8.32e9,cpus:grand?16:4});
+    const services=[
+      ['caster',grand?12.4:neuf?0.3:2.1,96],['backoffice',grand?6.2:1.4,148],['db',grand?9.8:3.2,690],
+      ['qc',grand?5.1:neuf?0.1:4.6,122],['ppp',neuf?0:5.2,210],['ssr',0.4,44],
+      ['transform',0.2,26],['backup',0,9],['host',0.6,11]
+    ];
+    if(!neuf)services.push(['vbsd',grand?4.4:3.1,grand?4340:310]);
+    if(grand)services.push(['ginan',21,9200],['ginan-mongo',1.1,1400],['frontal',0.9,38]);
+    last.data.uptime_s=neuf?1500:(grand?131:47)*86400;
+    last.data.containers=services.map(([service,cpu_pct,mo])=>{
+      const arret=panne&&service==='vbsd';
+      return {service,name:'hub-'+service+'-1',state:arret?'exited':'running',health:arret?'unhealthy':'healthy',
+        cpu_pct,mem_bytes:mo*1e6,restarts:arret?5:0,started_at:date(last.data.uptime_s)};
+    });
+    last.data.disks=[{total_bytes:grand?960e9:251e9,free_bytes:(grand?960e9:251e9)*(100-disk_used_pct)/100}];
+    api['/api/v1/vbs']={enabled:!neuf};
+    api['/api/v1/ssr']={config:{ginan_enabled:grand}};
+    api['/api/v1/overview']={bases:{active:grand?2431:neuf?0:42},sessions_open:{source:grand?2419:neuf?0:41,client:grand?2474:neuf?0:118}};
+  }
+  return {instant};
 },async ({main,etat,lg,appels})=>{
+  if(etat==='normal'||etat==='grand') {
+    const nom=etat==='normal'?'hub-bocage · Raspberry Pi 5 Model B Rev 1.0':'hub-principal · x86_64';
+    assert((await main.locator('details:has(.fic) summary').innerText()).includes(nom));
+    if(etat==='normal')assert.match(await main.innerText(),/va bien|is fine/);
+  }
   const texte=await main.innerText();
-  if (etat==='normal') {
+  if (etat==='modele') {
     const fiche=main.locator('details:has(.fic)');
     assert.match(await fiche.locator('summary').innerText(),/Relais Bocage · Serveur démo/);
     await fiche.locator('summary').click();
@@ -45,7 +77,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','neuf','grand','ancien'
     assert.match(await main.locator('.v-incertain').innerText(),/inconnu|unknown/);
     assert.doesNotMatch(texte,/compose .*nom invalide/);
   }
-  if (etat==='probleme') {
+  if (etat==='controle') {
     assert.match(texte,/b ?: 90 %/);
     assert.doesNotMatch(texte,/a ?: 90 %/);
   }
@@ -55,11 +87,11 @@ verifier('3-serveur','serveur.html',['normal','probleme','neuf','grand','ancien'
     for(const b of await d.all()) assert.equal(await b.evaluate(el=>getComputedStyle(el).cursor),'not-allowed');
   }
   assert.equal(await main.locator('button[data-m]').count(),etat==='vide'?0:4);
-  if (etat==='normal') assert.match(texte,/va bien|is fine/);
-  if (etat==='probleme') assert.match(texte,/Conseil inédit/);
+  if (etat==='modele') assert.match(texte,/va bien|is fine/);
+  if (etat==='controle') assert.match(texte,/Conseil inédit/);
   if (etat==='lecture') assert.doesNotMatch(texte,/Redémarrer…|Restart…/);
   assert.equal(appels.includes('/api/v1/vbs'),etat!=='vide');
-  if (etat==='probleme') {
+  if (etat==='controle') {
     await main.locator('[data-m="disk"]').click();
     await main.locator('[data-m="disk"][aria-expanded="true"]').waitFor();
   }
