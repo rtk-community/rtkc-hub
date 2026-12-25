@@ -46,7 +46,7 @@
       var etat = on == null ? (en?"Unreadable setting":"Réglage illisible") : on ? x.allumee : x.eteinte;
       if (on != null) { lus++; if (on) { actifs++; } }
       var lien = !url ? "" : on ? '<a href="'+url+'">'+url+'</a>' : '<code>'+url+'</code>';
-      return '<div class="reg" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 210px;overflow-wrap:anywhere">'+
+      return '<div class="reg" data-cle="'+esc(act)+'" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 210px;overflow-wrap:anywhere">'+
         '<b>'+esc(t)+'</b><div class="rgx">'+esc(r)+'</div>'+lien+'</div><span>'+etat+'</span>'+
         (on == null ? "" : S.interrupteur(on,t,ok?{act:"page",donnee:act}:null))+'</div>';
     }
@@ -59,13 +59,13 @@
       "/points-de-montage",d.points.setting_unreadable?null:d.points.enabled,"points") : panne;
     var total = actifs+(en?" on out of ":" allumées sur ")+lus+(lus===8?"":en?" read":" lues");
     var champs = noms.map(function(n,i){
-      var v = d.champs[i], id = "pp-"+i, nom = n[en?3:2];
+      var v = d.champs[i], id = i===2?"pp-exploitant":"pp-"+i, nom = n[en?3:2];
       if (!v || v.erreur) { return '<div>'+nom+panne+'</div>'; }
       var orig = v[n[1]] || "";
       return S.champ(id,nom,S.brouillon(id,orig),{etat:S.modifie(id,orig),attrs:' maxlength="'+n[4]+'"'+(ok?"":" disabled")});
     }).join("");
     return S.enTete(titres[lg],en?"Choose what visitors can see.":"Choisissez ce que les visiteurs peuvent voir.")+
-      '<div class="g"><section class="p c12">'+S.tete("oeil","Pages",total)+S.annonce("pages")+rows+'</section>'+
+      '<div class="g"><section class="p c12" id="pp-pages">'+S.tete("oeil","Pages",total)+S.annonce("pages")+rows+'</section>'+
       '<section class="p c12">'+S.tete("reglages",en?"Display names":"Noms affichés")+'<div class="fg">'+champs+'</div>'+
       (ok?S.rangee(S.bouton(x.enregistrer,{act:"noms",plein:true})):"")+S.annonce("noms")+'</section>'+
       '<details class="p c12" id="pp-avance"'+(avance?" open":"")+'><summary>'+(en?"Advanced":"Avancé")+'</summary>'+
@@ -104,7 +104,7 @@
         b.disabled = true;
         var modifie = false;
         for (var i=0;i<noms.length;i++) {
-          var n = noms[i], id = "pp-"+i, el = main.querySelector("#"+id);
+          var n = noms[i], id = i===2?"pp-exploitant":"pp-"+i, el = main.querySelector("#"+id);
           if (!el || el.value === (d.champs[i][n[1]] || "")) { continue; }
           var val = el.value;
           try {

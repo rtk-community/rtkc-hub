@@ -36,7 +36,7 @@ var Vigie = (function () {
     "caster": "caster.html", "monitoring/flux": "flux.html", "sessions": "sessions.html", "relais": "transformations.html",
     "vbs": "vbs.html", "moteur/ssr": "ssr.html", "moteur/sources": "ssr.html", "moteur/ginan": "ginan.html", "moteur/ppp": "positions.html",
     "serveur": "serveur.html", "serveur/bascule": "secours.html", "bases/maj": "mises-a-jour.html",
-    "serveur/casters": "casters-publics.html", "serveur/resources": "ressources.html", "serveur/storage": "disques.html",
+    "serveur/casters": "casters-publics.html", "serveur/resources": "serveur.html#services", "serveur/storage": "disques.html",
     "comptes": "comptes.html", "serveur/conservation": "systeme-donnees.html", "connexion": "compte.html"
   };
   (function () {
@@ -208,7 +208,8 @@ var Vigie = (function () {
     var s = G[lg].sous[onglet];
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
-    return s.liens.concat(en_plus).filter(function (l) { return permise(l[0]); });
+    return s.liens.concat(en_plus).filter(function (l) { return l[0]!=="ressources.html" && permise(l[0]); })
+      .map(function(l){return l[0]==="disques.html"?[l[0],lg==="en"?"Disks":"Disques"]:l;});
   }
   // Le menu lit la même liste que la navigation. La recherche d'une fiche
   // produit uniquement des liens locaux et ne télécharge aucun annuaire.
@@ -240,6 +241,10 @@ var Vigie = (function () {
       if (g[0] === "alertes.html" && permise("alertes-seuils.html")) { items.push(["alertes-seuils.html#escalade", fr ? "Escalade vers une deuxième personne" : "Escalation to a second person"]); }
       if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }
       if (role === "admin" && g[0] === "rovers.html") { items.push(["rovers-comptes.html#nouveau", fr ? "Nouveau compte NTRIP" : "New NTRIP account"]); }
+      if (g[0] === "serveur.html" && permise("serveur.html")) {
+        items.push(["serveur.html#services","Services"],
+          ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
+      }
       if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
       return section(g[1], items);
     }).join("");

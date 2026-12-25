@@ -62,3 +62,8 @@ hote-muette-check: $(B)/hote-muette-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $<
 hote-muette-valgrind: $(B)/hote-muette-vg
 	valgrind --error-exitcode=1 --leak-check=full $<
+
+.PHONY: vigie-budget-transfert-check
+check: vigie-budget-transfert-check
+vigie-budget-transfert-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-budget-transfert.cjs vigie $(B)/gen/vigie

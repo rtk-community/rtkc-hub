@@ -162,7 +162,12 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await index();
   const attendues = await page.evaluate(() => VIGIE_PAGES.filter(x => !['connexion.html', 'invitation.html', 'base.html'].includes(x)));
   const pages = await menu.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
-  for (const nom of attendues) assert(pages.includes(nom), nom);
+  for (const nom of attendues) {
+    if (nom === 'ressources.html') {
+      assert(!pages.includes(nom));
+      for (const cible of ['serveur.html#services','ginan.html#gn-budget','secours.html#etat']) assert(pages.includes(cible),cible);
+    } else assert(pages.includes(nom), nom);
+  }
   for (const href of ['positions.html#ppp-bases', 'positions.html#ppp-voisines', 'ssr.html#ssr-combinaison',
     'vbs.html#couverture', 'vbs.html#zones', 'vbs.html#decision', 'vbs-plus.html#vbsp-events', 'ssr.html#ssr-form',
     'transformations.html#tr-json', 'caster.html#sourcetable']) assert(pages.includes(href), href);

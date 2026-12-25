@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Vigie. Les anciens liens de Ressources ouvrent les services sur Serveur ou le budget dans Ginan.
+
 - Serveur. Un avertissement signale un agent déjà connu qui n’a plus envoyé de relevé depuis plus de dix minutes.
 
 - Vigie. Serveur distingue les relevés anciens et les mesures absentes, affiche quatre courbes sur 24 heures et précise les conséquences d’un redémarrage.
