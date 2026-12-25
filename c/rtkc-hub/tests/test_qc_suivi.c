@@ -135,10 +135,10 @@ static void changes(void)
 	mh_qc_window w = {.score = 7, .has_receiver = true};
 	memcpy(w.receiver.receiver.s, "xyz", 4);
 	w.receiver.receiver.len = 3;
-	snap_put("A", &w);
-	snap_put("B", &w);
+	snap_put("A", &w, mono_ms());
+	snap_put("B", &w, mono_ms());
 	w.score++;
-	snap_put("A", &w);
+	snap_put("A", &w, mono_ms());
 #ifdef SNAP_BUCKETS
 	assert((*snap_slot("A"))->score == 8 && !strcmp((*snap_slot("A"))->receiver, "xyz"));
 #endif
@@ -150,7 +150,7 @@ static void changes(void)
 	assert(!*snap_slot("A") && (*snap_slot("B"))->score == 7);
 #endif
 	/* L’ancien instantané ne doit pas survivre au démarrage raté du remplaçant. */
-	snap_put("A", &w);
+	snap_put("A", &w, mono_ms());
 	assert(*snap_slot("A"));
 	fail_start = true;
 	apply(&list, r, 1, 0);
@@ -180,7 +180,7 @@ static void pannes(void)
 	apply(&liste, initial, 1, 0);
 	target *ancien = liste;
 	mh_qc_window w = {.score = 9};
-	snap_put("A", &w);
+	snap_put("A", &w, mono_ms());
 	/* Deux tableaux et, pour chacune des deux lignes, la cible et trois chaînes. */
 	for (size_t i = 1; i <= 10; i++) {
 		rang = 0;
@@ -211,7 +211,7 @@ static void sample(int count, bool timing)
 	apply(&list, r, (size_t)count, 0);
 	mh_qc_window w = {.score = 42};
 	for (target *t = list; t; t = t->next)
-		snap_put(t->mp, &w);
+		snap_put(t->mp, &w, mono_ms());
 	comparisons = 0;
 	struct timespec a, b;
 	clock_gettime(CLOCK_MONOTONIC, &a);

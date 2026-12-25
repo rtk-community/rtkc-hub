@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Suivi GNSS. Le banc écarte les mesures périmées, la sélection SSR tient compte de l’âge des corrections d’horloge et un envoi bloqué rend la main après dix secondes.
 - Contrôle qualité. Le suivi garde l’heure de capture et continue à lire les flux pendant les écritures. Une base retardée laisse les autres avancer dans la limite de la mémoire réservée.
 - Contrôle qualité. Le suivi des bases retrouve les flux par leur nom dans un index et garde moins longtemps le verrou des instantanés. Si la mémoire manque pendant la préparation, le tour est abandonné. Les suivis en place continuent et le superviseur réessaie au tour suivant.
 
@@ -199,6 +200,7 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
+- Suivi GNSS. Le banc écarte les mesures périmées, la sélection SSR tient compte de l’âge des corrections d’horloge et un envoi bloqué rend la main après dix secondes.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 

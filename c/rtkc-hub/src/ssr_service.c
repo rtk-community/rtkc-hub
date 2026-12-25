@@ -4,6 +4,7 @@
  * Service de combinaison SSR : port de crates/hub/src/bin/gnss_ssr.rs (voir ssr_service.h).
  */
 #include "ssr_service.h"
+#include "choix_ssr.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -509,6 +510,21 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 			continue;
 		if (!strcmp(status, "up") && st.last_rx_ms > 0 && now_ms - st.last_rx_ms > silent_ms)
 			snprintf(status, sizeof status, "silent");
+		if (!strcmp(status, "up") && !strcmp(t->src.kind, "ssr") && st.last_rx_ms > 0) {
+			char key[512];
+			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
+			if (!horloge_recente(&st, t->feeder.ssr.opts.max_age_clock_s)) {
+				char motif[128] = "aucune correction d’horloge";
+				if (st.has_age_clock)
+					snprintf(motif, sizeof motif, "corrections périmées depuis %.0f s", fabs(st.age_clock_s));
+				snprintf(status, sizeof status, "stale");
+				alert(ctx, true, key, nullptr, motif);
+				t->perimee = true;
+			} else if (t->perimee) {
+				alert(ctx, false, key, nullptr, nullptr);
+				t->perimee = false;
+			}
+		}
 		mh_db *db = db_get(ctx);
 		if (db) {
 			mh_buf err;
@@ -652,15 +668,6 @@ static void set_state(const mh_ssr_ctx *x, const char *status, const char *detai
 		return;
 	mh_ssr_set_state(db, status, detail, st);
 	mh_db_release(x->pool, db);
-}
-
-/* Fraîcheur d'une source pour la bascule : données < 30 s et satellites connus. */
-static bool fresh(mh_ssr_task *t, int64_t now_ms)
-{
-	pthread_mutex_lock(&t->mu_stats);
-	bool f = t->stats.last_rx_ms > 0 && now_ms - t->stats.last_rx_ms < 30000 && t->stats.n_sats > 0;
-	pthread_mutex_unlock(&t->mu_stats);
-	return f;
 }
 
 /* f64::to_degrees */
@@ -1210,7 +1217,10 @@ static void sync_sources(const mh_ssr_ctx *ctx, mh_ssr_task **tasks, const mh_ss
 			pp = &t->next;
 		} else {
 			*pp = t->next;
+			char key[512];
+			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
 			mh_ssr_task_stop(t);
+			alert(ctx, false, key, nullptr, nullptr);
 		}
 	}
 	exec(ctx->pool, 1);
@@ -1328,7 +1338,7 @@ void mh_ssr_loop_step(const mh_ssr_ctx *ctx, mh_ssr_loop *lp, int64_t now_ms)
 {
 	/* Configuration et sources : toutes les 10 s (soustraction i64 du Rust, sans débordement ici :
 	 * heures de l'horloge du système). */
-	if (now_ms - lp->last_reload_ms >= 10000) {
+	if (recharger(lp, now_ms)) {
 		lp->last_reload_ms = now_ms;
 		if (!reload(ctx, lp))
 			return;

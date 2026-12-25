@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+.PHONY: check-choix-ssr
+check: check-choix-ssr
+check-choix-ssr: $(B)/test-choix-ssr-san $(B)/test-delai-envoi-san
+	$(B)/test-choix-ssr-san
+	timeout 15 $(B)/test-delai-envoi-san
+$(B)/test-choix-ssr-san: tests/test_choix_ssr.c src/choix_ssr.h $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(HUB_LIBS) -o $@
+$(B)/test-delai-envoi-san: tests/test_delai_envoi.c src/ntrip.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+check-choix-ssr: check-suivi-sources
+.PHONY: check-suivi-sources
+check-suivi-sources: $(B)/test-suivi-sources-san
+	$<
+$(B)/test-suivi-sources-san: tests/test_suivi_sources.c src/suivi_sources.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -o $@
