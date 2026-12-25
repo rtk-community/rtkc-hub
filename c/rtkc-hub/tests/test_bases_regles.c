@@ -68,14 +68,19 @@ int main(void)
 	CHECK(!strcmp(mh_br_action(true, true, true), "cut"));
 	CHECK(!strcmp(mh_br_action(true, false, true), "custom"));
 	mh_br_page page;
-	CHECK(mh_br_curseur("123.12.4142", 11, &page));
+	CHECK(mh_br_curseur("123.12.AB", 9, &page));
 	CHECK(!strcmp(page.us, "123") && !strcmp(page.seq, "12") && !strcmp(page.mp, "AB"));
-	CHECK(!mh_br_curseur("1.2.00", 6, &page));
+	CHECK(!mh_br_curseur("1.2.%%", 6, &page));
 	CHECK(!mh_br_curseur("1.2.4\0", 6, &page));
-	CHECK(!mh_br_curseur("1.2.z1", 6, &page));
+	CHECK(!mh_br_curseur("1.2.z/", 6, &page));
 	CHECK(!mh_br_curseur("1..41", 5, &page));
-	CHECK(!mh_br_curseur("1.2.4", 5, &page));
+	CHECK(!mh_br_curseur("1.2.", 4, &page));
 	CHECK(!mh_br_curseur("1.2.41", 0, &page));
+	char long_nom[105] = "1.2.";
+	memset(long_nom + 4, 'A', 100);
+	long_nom[37] = '.';
+	CHECK(mh_br_curseur(long_nom, 104, &page) && !strcmp(long_nom + 4, page.mp));
+	CHECK(!mh_br_curseur("1.2.a:b", 7, &page));
 	/* Mer : seules « en mer » (plateforme) et « mobile » (navire) déclarent la base. */
 	CHECK(mh_br_mer_declaree("offshore"));
 	CHECK(mh_br_mer_declaree("mobile"));

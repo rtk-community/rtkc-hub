@@ -351,6 +351,18 @@ def jouer(args, base_url, racine):
             suite = rep['next']
         verifier(suite is None and [it['reason'] for it in items] ==
                  [f'VIVA{j}{n}' for n in range(25,0,-1) for j in (1,2,3)], 'ni omission ni doublon entre deux pages')
+        q("DELETE FROM station_events WHERE seq=800000 AND mountpoint='VIVA1' AND type='state_changed'")
+        long_nom = 'Z.' + 'A' * 98
+        q(f"INSERT INTO bases (mountpoint,origin,state,country) VALUES ('{long_nom}','local','active','FRA')")
+        q(f"UPDATE station_events SET mountpoint='{long_nom}' WHERE type='state_changed' "
+          "AND mountpoint='VIVA3' AND seq=700016")
+        frontiere = lecture()
+        verifier(frontiere['history'][29]['mountpoint'] == long_nom and
+                 frontiere['history_next'].endswith('.' + long_nom), 'nom de cent caractères à la frontière')
+        st, rep = requete(h.port, 'GET', historique+'?before='+frontiere['history_next'],jeton=lect)
+        verifier(st == 200 and rep['items'][0]['reason'] == 'VIVA115', 'suite après le nom long')
+        q("INSERT INTO station_events(mountpoint,seq,at,type,severity,message) VALUES "
+          "('VIVA1',800000,'2026-01-01 10:00:00.123457+00','state_changed','info','nouveau')")
         for limite, nombre in [(0,1),(101,76)]:
             st, rep = requete(h.port,'GET',historique+f'?limit={limite}',jeton=lect)
             verifier(st == 200 and len(rep['items']) == nombre, 'limite bornée')

@@ -149,7 +149,7 @@
    {
     "ou": "version = 194 AND description = 'moderation mouvement vu'",
     "raison": "migration 0194 : conservation des constats de mouvement déjà lus. Seule la ligne de cette migration du hub C est supplémentaire.",
-    "commit": "0194_moderation_mouvement_vu.sql",
+    "commit": "4af1dc7",
     "requise": true
    }
   ],
