@@ -53,6 +53,9 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','zero','demo-i
     await main.locator('#ssr-f-genre:focus').waitFor({timeout:2000});
     assert.equal(await main.locator('#ssr-form input:visible, #ssr-form select:visible').count(),7);
     assert.equal(await main.locator('#ssr-f-avance').evaluate(e=>e.open),false);
+    await main.locator('#ssr-f-st').click();
+    await main.getByText(/Indiquez d’abord l’hôte|Enter the SSR caster host first/).waitFor();
+    assert.equal(await main.locator('#ssr-f-hote:focus').count(),1);
     await main.locator('#ssr-f-mp').fill('SOURCE1');
     assert.equal(await main.locator('#ssr-f-nom').inputValue(),'SOURCE1');
     await main.locator('#ssr-f-avance summary').click();
