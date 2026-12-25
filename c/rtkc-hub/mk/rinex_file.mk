@@ -11,3 +11,12 @@ check-rinex-file: $(B)/test-rinex-file-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $<
 $(B)/test-rinex-file-san: tests/test_rinex_file.c src/routes_rover_rinex.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+ALL_C += tests/rinex_sans_lancement.c
+.PHONY: essai-rinex-lancement
+check: essai-rinex-lancement
+essai-rinex-lancement: $(B)/mh-rinex-sans-lancement-san $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_rinex_file.py --refus --c $< --gnss $(B)/mh-gnss
+
+$(B)/mh-rinex-sans-lancement-san: tests/rinex_sans_lancement.c $(HUB_SRC) $(VIGIE_UI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(filter-out src/routes_rover_rinex.c,$(HUB_SRC)) $< $(VIGIE_UI_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
