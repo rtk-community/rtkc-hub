@@ -38,6 +38,8 @@ if (CAPTURES) fs.mkdirSync(CAPTURES, { recursive: true });
 // banc/scenarios/aide.json). /rover, /aide, /vie-privee : pages publiques Vigie du hub C, éteintes par défaut.
 const PAGES = ['/', '/rover', '/manuel', '/help', '/aide', '/vie-privee'];
 const ETEINTES = ['/rover', '/aide', '/vie-privee'];
+const CADREES = PAGES.concat(['/health']);
+const CADRES = Object.values(HUBS).flatMap((h) => CADREES.map((p) => h + p));
 // Une vraie police servie par « l'autre site » : sans la politique, elle se chargerait.
 const POLICE = fs.readFileSync(path.join(__dirname, '..', 'crates', 'charte', 'polices', 'BricolageGrotesque-variable.ttf'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -59,7 +61,9 @@ async function autreSite() {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/police.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'access-control-allow-origin': '*' }); res.end(POLICE); return; }
     if (u.pathname === '/mal.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' }); res.end('window.__ext = 1;'); return; }
-    if (u.pathname === '/cadre') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><title>autre site</title><iframe id="f" src="${u.searchParams.get('u')}" width="600" height="400"></iframe>`); return; }
+    // Seules les pages des hubs essayés sont mises en cadre : rien de la requête n'est recopié.
+    const cible = CADRES.find((c) => c === u.searchParams.get('u'));
+    if (u.pathname === '/cadre' && cible) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><title>autre site</title><iframe id="f" src="${cible}" width="600" height="400"></iframe>`); return; }
     res.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*' }); res.end(PNG);
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -294,7 +298,7 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
     // ---- 5. mise en cadre par un autre site
     console.log('-- mise en cadre par un autre site');
     for (const nom of ['bloquant', 'rapport', 'rust'].filter((n) => HUBS[n])) {
-      for (const p of nom === 'rust' ? ['/'] : PAGES.concat(['/health'])) {
+      for (const p of nom === 'rust' ? ['/'] : CADREES) {
         const { ctx, page } = await ouvrir(browser, HUBS[nom], [autre.origin]);
         await page.goto(`${autre.origin}/cadre?u=${encodeURIComponent(HUBS[nom] + p)}`, { waitUntil: 'load' });
         await sleep(600);
@@ -302,7 +306,7 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
         const url = f ? f.url() : '';
         const charge = url.startsWith(HUBS[nom]) && (await f.evaluate(() => document.documentElement.outerHTML.length).catch(() => 0)) > 200;
         if (nom === 'rust') check(charge, 'hub Rust : la page se laisse mettre en cadre (F-09 non corrigée dans le Rust)', url);
-        else check(!charge, `hub C ${nom} ${p} : mise en cadre par un autre site refusée`, url);
+        else check(!!f && !charge, `hub C ${nom} ${p} : mise en cadre par un autre site refusée`, url);
         await ctx.close();
       }
     }
