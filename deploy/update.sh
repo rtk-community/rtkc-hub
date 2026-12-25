@@ -2,7 +2,7 @@
 # Mise à jour du Hub de RTK Community : récupère la dernière version, reconstruit et redémarre.
 # Les données (base, configuration générée du caster, sauvegardes) sont conservées.
 #
-#   deploy/update.sh                      le code en place est une version publiée : la dernière version publiée ;
+#   deploy/update.sh                      une version publiée est installée : la dernière version publiée ;
 #                                         sinon : dernier code de la branche suivie, publié ou non
 #   deploy/update.sh BRANCHE              dernier code de cette branche (main…), publié ou non
 #                                         (rien à récupérer : « déjà à jour », ni construction ni coupure)
@@ -20,7 +20,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 trap '' HUP
 RECONSTRUIRE=
 if [ "${1:-}" = --reconstruire ]; then RECONSTRUIRE=1; shift; fi
-VERSION= EN_PLACE= SANS_OPTION=
+VERSION='' EN_PLACE='' SANS_OPTION=''
 [ $# -ne 0 ] || SANS_OPTION=1
 if [ "${1:-}" = --version ]; then
   VERSION=${2:-}
@@ -124,9 +124,23 @@ if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
   flock -w 5 9 || { # 5 s : l'agent de l'hôte le prend un instant à chaque passage
     echo "Mise à jour refusée : une autre mise à jour ou une autre opération est en cours." >&2; exit 75; }
 fi
+# Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
+if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
+  echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
+fi
+# Code pris sur une branche, même s'il a été publié depuis : dernier mouvement noté par git (avancer, « git
+# pull », clone d'une branche). Dans le doute (rien de noté, autre commande), non : main n'est pas prise en silence.
+suit_branche() {
+  case "$(git_depot . reflog -1 --format=%gs HEAD)" in
+    "merge origin/"*) ;;
+    clone:*|pull*) git_depot . symbolic-ref -q HEAD >/dev/null ;;
+    *) return 1 ;;
+  esac
+}
 # Sans option, sur un commit qui porte une étiquette de version : si c'est une version publiée, la suite est
 # celle de « --version » avec la dernière. Ailleurs, rien de ceci ne s'exécute : la branche est suivie.
-if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'refs/tags/v[0-9]*' 'refs/rtkc/etiquettes/v[0-9]*')" ]; then
+if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'refs/tags/v[0-9]*' 'refs/rtkc/etiquettes/v[0-9]*')" ] \
+  && ! suit_branche; then
   depot_recuperer . || {
     echo "Mise à jour refusée : dépôt distant injoignable, dernière version publiée inconnue. Rien n'a été changé." >&2; exit 1; }
   CHOIX=$(python3 -I deploy/host/versions_publiees.py derniere "$PWD")
@@ -170,10 +184,6 @@ if [ -n "$SUITE" ]; then
   MAINTENANCE_MOTIF=${RTKC_MAJ_MAINT_MOTIF:-}
 else
 maintenance_debut "mise à jour du hub (update.sh)"
-# Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
-if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
-  echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
-fi
 suivi etape=copie
 echo "==> Sauvegarde préalable de la base"
 (

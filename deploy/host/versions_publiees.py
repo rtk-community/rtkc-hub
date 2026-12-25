@@ -397,7 +397,8 @@ def derniere(dossier):
     if en_place["suspended"]:
         print("Attention : la version en place, %s, est suspendue par le projet." % en_place["tag"], file=sys.stderr)
     etats = _Etats(depot, depot.commit("HEAD"), None)
-    suite = [e["tag"] for e in entrees if not e["suspended"] and e["tag"] in etats.main
+    # Déjà contenue dans le code en place (numéros publiés dans le désordre) : rien à installer.
+    suite = [e["tag"] for e in entrees if not e["suspended"] and e["tag"] in etats.main and etats.de(e["tag"]) != "installee"
              and rang(e["tag"]) > rang(en_place["tag"]) and ("-rc." in en_place["tag"] or "-rc." not in e["tag"])]
     # Aucune installable telle quelle : la plus haute est rendue, et « installable » dit pourquoi elle est refusée.
     return en_place["tag"], max(suite, key=lambda t: (etats.de(t) == "disponible", rang(t)), default=en_place["tag"])

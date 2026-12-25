@@ -359,6 +359,14 @@ class Git(unittest.TestCase):
         self.relever("entretenu")
         self.assertEqual(derniere(str(self.t / "entretenu")), ("v1.0.1", "v1.0.2"))
 
+    def test_derniere_ignore_un_numero_plus_haut_deja_contenu(self):
+        self.publier("v2.0.0")
+        self.publier("v1.5.0")
+        self.avancer(entree("v2.0.0"), entree("v1.5.0"))
+        self.cloner("desordre", "--branch", "v1.5.0")
+        self.relever("desordre")
+        self.assertEqual(derniere(str(self.t / "desordre")), ("v1.5.0", "v1.5.0"))
+
     def test_derniere_dans_le_doute_ne_dit_pas_que_le_hub_suit_une_branche(self):
         for brut in (b"{", doc(entree("v1.0.0", publiee_le="hier")), doc(entree("v1.0.0"), entree("v1.0.0"))):
             self.avancer(brut=brut)

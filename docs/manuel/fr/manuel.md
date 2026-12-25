@@ -111,7 +111,7 @@ sudo ./deploy/update.sh
 ```
 
 Sauvegarde de la base de données, récupération du code, reconstruction, migrations, redémarrage.
-Si le code en place est une version publiée, la commande prend la dernière version publiée ; sinon, le
+Si une version publiée est installée, la commande prend la dernière version publiée ; sinon, le
 dernier code de la branche suivie. `sudo ./deploy/update.sh main` prend toujours le dernier code de `main`.
 Sans nouveau code : « Déjà à jour », rien n'est coupé. **N'éteignez pas et ne redémarrez pas la
 machine pendant ce temps** ; après une coupure, relancer la même commande.

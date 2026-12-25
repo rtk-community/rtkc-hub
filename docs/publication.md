@@ -463,7 +463,8 @@ sudo ./deploy/update.sh                    # la dernière version publiée
 sudo ./deploy/update.sh --version v1.0.1   # celle-ci
 ```
 
-Sans argument, `update.sh` ne reste sur les versions publiées que si le code en place en est une.
+Sans argument, `update.sh` ne reste sur les versions publiées que si une version publiée est installée
+([exploitation](exploitation.md#mises-à-jour)).
 
 La version doit être dans la liste des versions publiées et ne pas être suspendue ; un hub déjà
 plus récent n'est pas ramené en arrière. La signature de l'archive n'est pas vérifiée par cette
@@ -511,7 +512,7 @@ pas été essayé.
 - **La mise à jour ne vérifie aucune signature.** `deploy/update.sh` passe par `git` : avec
   `--version`, il installe le commit de l'étiquette, après avoir contrôlé qu'elle est dans la
   liste des versions publiées et dans `main` ; sans argument, il fait de même avec la dernière version
-  publiée si le code en place est une version publiée, et suit une branche sinon. Dans tous les
+  publiée si une version publiée est installée, et suit une branche sinon. Dans tous les
   cas, il fait confiance au dépôt. Un hub installé depuis l'archive, sans `git`, ne reçoit
   aucune annonce : Vigie y écrit « impossible à vérifier ».
 - **L'annonce d'une version n'a jamais servi pour de vrai.** Aucune version du hub n'est encore

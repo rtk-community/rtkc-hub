@@ -164,7 +164,7 @@ verifier '[ "$code" = 0 ] && sur rc v9.2.0-rc.1 && ! construit' "7. candidate en
 liste v9.0.0:false v9.1.0:true v9.2.0-rc.1:false
 # Reste d'une mise à jour coupée pendant la mise en place des fichiers, puis version suivante suspendue.
 git -C "$t/v" fetch -q; git -C "$t/v" update-ref refs/rtkc/maj-cible origin/main; git -C "$t/v" update-ref refs/rtkc/maj-avant HEAD
-echo "à moitié" > "$t/v/deploy/versions-publiees.json"
+echo "à moitié" > "$t/v/deploy/versions-publiees.json"; touch -d 2000-01-01 "$t/v/.git/index.lock"
 maj v
 verifier '[ "$code" = 0 ] && sur v v9.1.0 && ! construit && grep -q "v9.1.0, est suspendue" "$t/sortie"' "7. version en place suspendue, sans suite : dit, ni recul ni main"
 verifier '[ -z "$(git -C "$t/v" status --porcelain --untracked-files=no)" ] && ! git -C "$t/v" rev-parse -q --verify refs/rtkc/maj-cible && ! git -C "$t/v" rev-parse -q --verify refs/rtkc/maj-avant' "7. ... et les fichiers d'une mise à jour coupée sont remis en état"
@@ -179,6 +179,19 @@ verifier '[ "$code" = 0 ] && grep -q "Déjà à jour (main)" "$t/sortie"' "7. hu
 nouveau m "$L"; git -C "$t/m" checkout -q -B main; maj m
 verifier '[ "$code" = 0 ] && sur m main && construit' "7. hub suivi sur main : sans option, dernier code de main, comme avant"
 verifier '[ -z "$(git -C "$t/m" for-each-ref refs/rtkc/etiquettes)" ] && ! grep -q "ersion publiée\|en place" "$t/sortie"' "7. ... sans même chercher les versions publiées"
+# Hub qui suit main, arrêté pile sur un commit publié ensuite : main reste suivie, sur une branche ou détaché.
+nouveau s "$L"; git -C "$t/s" checkout -q -B main; nouveau sd "$L"
+etiqueter v9.4.0; git -C "$t/b" push -q origin main --tags; maj s; maj sd main
+git clone -q "$t/origine.git" "$t/c"; cp -r "$t/s/.env" "$t/s/data" "$t/c/"
+git clone -q "$t/origine.git" "$t/e" --branch v9.4.0 2>/dev/null; cp -r "$t/s/.env" "$t/s/data" "$t/e/"; git -C "$t/e" update-ref refs/rtkc/maj-faite HEAD
+verifier 'sur s v9.4.0 && sur sd v9.4.0 && sur c v9.4.0' "7. trois hubs qui suivent main, sur le futur commit de v9.4.0"
+liste v9.0.0:false v9.1.0:false v9.4.0:false
+maj e
+verifier '[ "$code" = 0 ] && sur e v9.4.0 && ! construit' "7. clone posé à la main sur l'étiquette (docs/publication.md) : main n'est pas prise"
+for d in s sd c; do
+  maj "$d"
+  verifier '[ "$code" = 0 ] && sur "$d" main && construit && ! grep -q "en place" "$t/sortie"' "7. commit publié après coup ($d) : main reste suivie"
+done
 nouveau x v9.3.0; maj x
 verifier '[ "$code" = 0 ] && sur x main' "7. étiquette jamais publiée (absente de la liste) : la branche est suivie, comme avant"
 
