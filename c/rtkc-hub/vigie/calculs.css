@@ -67,4 +67,4 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 .bs .mesure{display:block;width:100%;height:auto}.bs .bt{overflow-wrap:anywhere}
 
 /* Laisser la place de remonter le pli demandé sous le bandeau même en fin de page. */
-:is(#ppp-bases,#ppp-reglages,#ppp-voisines):target[open]{min-height:calc(100vh - 110px);scroll-margin-top:90px}
+:is(#ppp-bases,#ppp-reglages,#ppp-voisines)[tabindex="-1"][open]{min-height:calc(100vh - 110px);scroll-margin-top:90px}
