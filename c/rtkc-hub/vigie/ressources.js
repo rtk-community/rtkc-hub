@@ -12,11 +12,8 @@
   var S = Systeme;
   var T = {
     fr: {
-      actif: "En marche", service: "Service", indispoCatalogue: "Catalogue indisponible", inventaire: "Total issu de l’inventaire",
-      cpuService: "Processeur par service", quota: "Part du plafond CPU du service", releve: "Agent de la machine", ancien: "relevé ancien",
-      plafonds: "Plafonds du back-office", catalogue: "Besoins du catalogue", moteur: "Capacité de la machine du moteur",
-      estim: "Estimation", declare: "Mesure déclarée", lu: "Catalogue consulté le", unity: "millicœurs", unitm: "Mio",
-      distinction: "Les moteurs peuvent fonctionner sur une autre machine. Le contrôle utilise les plafonds visibles du back-office.",
+      actif: "En marche", service: "Service", libre: "sans plafond", inventaire: "Total issu de l’inventaire",
+      releve: "Agent de la machine", ancien: "relevé ancien",
       titre: "Ressources", desc: "Ce que la machine du hub peut donner, ce que chaque service consomme, et le budget réservé à Ginan. Une valeur inconnue est écrite « inconnue », jamais 0.",
       chargement: "Chargement…", memoire: "Mémoire par service", surTotal: function (t) { return "% de " + t; }, inconnue: "inconnue", inconnu: "inconnu",
       noms: { caster: "Caster", backoffice: "Back-office", "back-office": "Back-office", db: "Base de données", postgres: "Base de données", qc: "Contrôle qualité (gnss-qc)", "gnss-qc": "Contrôle qualité (gnss-qc)",
@@ -37,11 +34,8 @@
       revision: "révision", resultat: { applied: "appliqué", pending: "en cours", uncertain: "incertain", failed: "refusé" }
     },
     en: {
-      actif: "Running", service: "Service", indispoCatalogue: "Catalog unavailable", inventaire: "Total from inventory",
-      cpuService: "CPU per service", quota: "Share of each service CPU limit", releve: "Host agent", ancien: "stale reading",
-      plafonds: "Back-office limits", catalogue: "Catalog requirements", moteur: "Engine host capacity",
-      estim: "Estimate", declare: "Reported measurement", lu: "Catalog checked on", unity: "millicores", unitm: "MiB",
-      distinction: "Engines may run on a different host. The check uses limits visible to the back office.",
+      actif: "Running", service: "Service", libre: "unlimited", inventaire: "Total from inventory",
+      releve: "Host agent", ancien: "stale reading",
       titre: "Resources", desc: "What the hub machine can provide, what each service uses, and the budget reserved for Ginan. An unknown value is written “unknown”, never 0.",
       chargement: "Loading…", memoire: "Memory per service", surTotal: function (t) { return "% of " + t; }, inconnue: "unknown", inconnu: "unknown",
       noms: { caster: "Caster", backoffice: "Back-office", "back-office": "Back-office", db: "Database", postgres: "Database", qc: "Quality control (gnss-qc)", "gnss-qc": "Quality control (gnss-qc)",
@@ -77,43 +71,6 @@
   function provenance(lg, o) {
     var x = T[lg];
     return x.releve + " · " + horodatage(lg, o.at) + (o.fresh === false ? " · " + x.ancien : "");
-  }
-
-  function processeur(lg, o, svcs) {
-    if (!svcs.length) { return ""; }
-    var x = T[lg], esc = Vigie.esc;
-    var lignes = svcs.map(function (s) {
-      // L’agent exprime l’utilisation en % d’un cœur et le plafond en cœurs.
-      var connu = Number.isFinite(s.cpu_pct) && s.cpu_pct >= 0 && Number.isFinite(s.cpu_limit) && s.cpu_limit > 0;
-      var pct = connu ? s.cpu_pct / s.cpu_limit : null;
-      var nom = x.noms[s.service] || s.service || s.name || x.inconnu;
-      var barre = Number.isFinite(pct) ? '<span aria-hidden="true" style="height:8px;display:block;background:var(--line);border-radius:4px;overflow:hidden">' +
-        '<span style="display:block;height:100%;background:var(--G);width:' + Math.min(100, pct) + '%"></span></span>' : "<span></span>";
-      return '<div data-cpu-service style="display:grid;grid-template-columns:38% 1fr 78px;align-items:center;gap:12px;padding:7px 0;font-size:13px">' +
-        '<span style="overflow-wrap:anywhere">' + esc(nom) + "</span>" + barre +
-        '<span style="text-align:right">' + (Number.isFinite(pct) ? S.nb(pct, lg, 1) + " %" : x.inconnue) + "</span></div>";
-    }).join("");
-    return '<section class="p c6" data-cpu-limites>' + S.tete("puce", x.cpuService, "") +
-      '<p style="color:var(--mut);font-size:13px">' + x.quota + "</p>" + lignes +
-      '<p style="color:var(--mut);font-size:13px">' + esc(provenance(lg, o)) + "</p></section>";
-  }
-
-  function capacite(lg, d) {
-    if (!d.me || (d.me.role !== "operator" && !admin(d))) { return ""; }
-    var x = T[lg], b = d.moteurs || {};
-    function chiffre(v, unite) {
-      return Number.isFinite(v) && v >= 0 ? nbFr(v, lg) + " " + unite : x.inconnue;
-    }
-    function ligne(titre, cpu, mem) {
-      return "<dt>" + titre + '</dt><dd style="margin:3px 0 12px;font-weight:600">' +
-        (cpu === undefined && mem === undefined ? x.inconnue : chiffre(cpu, x.unity) + " · " + chiffre(mem, x.unitm)) + "</dd>";
-    }
-    var nature = b.estimated === false ? x.declare : x.estim;
-    var consultation = d.moteurs ? x.lu + " " + horodatage(lg, d.luCatalogue) : x.indispoCatalogue;
-    return '<section class="p c6" data-capacite-moteurs>' + S.tete("reglages", x.catalogue, "") +
-      (d.lu.moteurs ? '<dl style="font-size:14px">' + ligne(nature, b.cpu_milli, b.memory_mib) +
-        ligne(x.plafonds, b.cpu_limit_milli, b.memory_limit_mib) + ligne(x.moteur) + "</dl>" +
-        '<p style="color:var(--mut);font-size:13px">' + x.distinction + "<br>" + Vigie.esc(consultation) + "</p>" : '<p role="status">' + x.chargement + "</p>") + "</section>";
   }
 
   function contenu(lg, d) {
@@ -155,29 +112,29 @@
     var tableau = "";
     if (svcs.length) {
       var entetes = [x.service, x.etat, x.proc, x.limProc, x.mem, x.limMem];
-      var compact = window.matchMedia("(max-width: 760px)").matches;
       var lignes = svcs.map(function (s) {
         function valeur(v, suffixe) { return Number.isFinite(v) ? S.nb(v, lg, 3) + suffixe : x.inconnu; }
         var cellules = [esc(x.noms[s.service] || s.service || s.name || x.inconnu),
           s.state === "running" ? x.actif : esc(s.state || x.inconnu), valeur(s.cpu_pct, " %"),
-          valeur(s.cpu_limit, "") + (s.cpuset ? " (" + esc(s.cpuset) + ")" : ""),
+          (s.cpu_limit === null ? x.libre : Number.isFinite(s.cpu_limit) ? S.nb(s.cpu_limit, lg, 3) : x.inconnue) + (s.cpuset ? " (" + esc(s.cpuset) + ")" : ""),
           Number.isFinite(s.mem_bytes) ? S.octets(s.mem_bytes, lg) : x.inconnue,
           Number.isFinite(s.mem_limit_bytes) ? S.octets(s.mem_limit_bytes, lg) : x.inconnue];
-        if (compact) {
-          return '<div data-service-compact style="padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere"><strong>' +
-            cellules[0] + '</strong><dl style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0;font-size:13px">' +
-            cellules.slice(1).map(function (v, i) {
-              return '<dt style="color:var(--mut)">' + entetes[i + 1] + '</dt><dd style="margin:0;text-align:right">' + v + "</dd>";
-            }).join("") + "</dl></div>";
-        }
-        return "<tr><td>" + cellules.join("</td><td>") + "</td></tr>";
+        return "<tr>" + cellules.map(function (v, i) {
+          return '<td data-libelle="' + esc(entetes[i]) + '">' + v + '</td>';
+        }).join("") + "</tr>";
       }).join("");
       tableau = '<section class="p c12">' + S.tete("pouls", x.services, String(svcs.length)) +
-        (compact ? lignes : '<div class="tbl"><table><thead><tr><th>' + entetes.join("</th><th>") +
-          "</th></tr></thead><tbody>" + lignes + "</tbody></table></div>") + "</section>";
+        '<style>@media(max-width:760px){.r-services :is(table,tbody,tr){display:block;min-width:0}' +
+        '.r-services thead{position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}' +
+        '.r-services tr{padding:10px 0;border-top:1px solid var(--line)}' +
+        '.r-services td{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:none;padding:4px;' +
+        'text-align:right;white-space:normal;overflow-wrap:anywhere;border:0}' +
+        '.r-services td::before{content:attr(data-libelle);color:var(--mut);text-align:left}}</style>' +
+        '<div class="tbl r-services"><table><thead><tr><th>' + entetes.join("</th><th>") +
+        "</th></tr></thead><tbody>" + lignes + "</tbody></table></div></section>";
     }
     // Tableau des services (ajout) : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
-    return S.enTete(x.titre, x.desc, "") + '<div class="g">' + memoire + budget + "</div>" + S.ajouts(processeur(lg, o, svcs) + capacite(lg, d) + tableau);
+    return S.enTete(x.titre, x.desc, "") + '<div class="g">' + memoire + budget + "</div>" + S.ajouts(tableau);
   }
 
   // Ouverture : la page est dessinée dès que le compte est lu (titre, panneaux « Chargement… ») ; les
@@ -195,16 +152,6 @@
     derniere = d;
     var moi = api("/api/v1/me").then(function (me) {
       d.me = me;
-      if (admin(d) || (me && me.role === "operator")) {
-        // Cette lecture indépendante ne doit pas retarder la page ni son formulaire.
-        api("/api/v1/engines").then(function (r) {
-          d.moteurs = r && r.control && r.control.budget;
-          d.luCatalogue = new Date().toISOString();
-        }, function () { d.moteurs = null; }).then(function () {
-          d.lu.moteurs = true;
-          if (derniere === d) { arrive(d, outils); }
-        });
-      }
       return d;
     });
     var res = S.lire(api, "/api/v1/host/resources").then(function (r) {

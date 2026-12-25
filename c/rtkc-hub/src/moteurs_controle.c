@@ -360,11 +360,6 @@ json_t *mh_engine_assess(const json_t *contract, const char *enable_id, bool ove
 	const char *status = refused ? "refused" : incomplete ? "unknown" : warning ? "warning" : "ok";
 	if (!set_resource(budget, mem, "memory_mib", "memory_limit_mib", "memory_percent") ||
 	    !set_resource(budget, cpu, "cpu_milli", "cpu_limit_milli", "cpu_percent") ||
-	    /* Le catalogue chiffre le besoin. La capacité observée est celle du
-	     * processus de contrôle, pas nécessairement celle de chaque moteur. */
-	    json_object_set_new(budget, "capacity_source", json_string("backoffice")) ||
-	    json_object_set_new(budget, "cost_source", json_string("catalog")) ||
-	    json_object_set_new(budget, "engine_capacity", json_null()) ||
 	    json_object_set_new(budget, "estimated", json_boolean(estimated)) ||
 	    json_object_set_new(budget, "status", json_string(status)) ||
 	    json_object_set_new(budget, "overridden", json_boolean(overridden)))
