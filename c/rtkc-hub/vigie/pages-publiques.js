@@ -19,6 +19,9 @@
       S.cle(x.mode, (x.modes.filter(function (m) { return m[0] === s.mode; })[0] || [0, esc(s.mode)])[1].replace(/ \(.*$/, "") + " · " + (x.modeOrigine[s.origin] || x.modeOrigine.demarrage));
     var label = lg === "en" ? "Block unexpected content" : "Bloquer le contenu imprévu";
     c += '<div class="reg">'+label+S.interrupteur(s.mode === "bloquant",label,admin(d)?{act:"csp"}:null)+'</div>';
+    c += '<ul class="modes-pages">' + x.modes.map(function(mode){
+      return '<li>' + esc(mode[1]) + '</li>';
+    }).join("") + '</ul>';
     c += '<h3 style="margin:18px 0 8px;font-size:15px">' + x.violations + '</h3><p style="margin:0 0 10px;font-size:13px;color:var(--mut)">' + esc(x.violationsAide(s.retention_days)) +
       (s.ignored_since_start ? " " + esc(x.ignores(s.ignored_since_start)) : "") + "</p>";
     c += rows.length ? tableau([x.jour, x.page, x.regle, x.source, x.effet, x.nombre], rows.map(function (r) {
