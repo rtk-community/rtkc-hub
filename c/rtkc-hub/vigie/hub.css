@@ -270,6 +270,9 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 :where(.vues main) button.danger{background:var(--err);color:var(--onacc);border-color:transparent}
 :where(.vues main) button.gros{background:var(--ink);color:var(--onacc);border-color:transparent}
 .vues main button:disabled{background:var(--p2);color:var(--mut);border-color:var(--line);cursor:not-allowed}
+:where(.vues main) :where(input[type=checkbox]:not(.interrupteur),input[type=radio]){
+  accent-color:var(--n-dir);width:20px;height:20px;vertical-align:middle;flex:none
+}
 :where(.vues main) :where(input:not([type=checkbox],[type=radio],[type=range],[type=hidden]),select,textarea){
  display:block;min-width:0;max-width:100%;min-height:44px;border:1px solid var(--mut);border-radius:10px;
  background:var(--p2);color:var(--ink);padding:8px 12px;font:14px Verdana,sans-serif}

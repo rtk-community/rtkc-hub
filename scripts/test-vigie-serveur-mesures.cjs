@@ -77,7 +77,10 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   const texte=await main.innerText();
   if (etat==='modele') {
     const fiche=main.locator('details:has(.fic)');
-    assert.equal(await main.locator('.svs li:last-child.v-futur').count(),1);
+    assert.equal(await main.locator('.svs li.v-futur.ok').count(),1);
+    // Les services éteints viennent après ceux qui tournent, même inconnus du catalogue.
+    assert.deepEqual(await main.locator('.svs li').evaluateAll(l=>l.map(el=>el.classList[1]).slice(-3)),
+      ['v-futur','v-vbsd','v-ginan']);
     const jauge=await main.locator('.v-futur .jau i').evaluate(e=>({
       teinte:getComputedStyle(e).backgroundColor,largeur:e.getBoundingClientRect().width
     }));
