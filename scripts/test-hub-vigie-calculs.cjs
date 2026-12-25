@@ -865,6 +865,7 @@ function fauxCaster() {
       p.off('request', noter);
       eq(ecrits, [], '[ginan : interrupteurs] rien n\'est enregistré sans « Enregistrer »');
     }
+    await ouvrirPli(p,'ssr-contenu');
     eq([await p.locator('#ssr-combinaison-etat h2').first().textContent(), await p.locator('#ssr-combinaison h2').first().textContent()], ['État de la combinaison SSR', 'Réglages de la combinaison SSR'], '[combinaison] deux cartes, deux titres');
     t = await texte(p.locator('#ssr-combinaison-etat'));
     ok(/publication/.test(t) && /Satellites 41/.test(t) && /Atmosphère régionale : 3 bases · VTEC au centre 12,4 TECU ± 0,31/.test(t) && /ZWD 142 mm/.test(t), '[combinaison : état] ssr_state du service (' + t.slice(0, 100) + ')');
