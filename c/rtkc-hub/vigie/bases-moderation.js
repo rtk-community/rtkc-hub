@@ -942,6 +942,7 @@
     });
   }
   Vigie.page({
+    attente: function(l) { return '<h1>'+T[l].titre+'</h1><p>'+(l==="en"?"Loading bases…":"Chargement des bases…")+'</p>'; },
     onglet: "bases.html", sous: "bases-moderation.html", titre: { fr: "Modération des bases", en: "Base moderation" }, intervalle: 30000,
     charger: charger, contenu: contenu, brancher: brancher
   });

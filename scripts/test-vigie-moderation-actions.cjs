@@ -137,4 +137,9 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     api[racine+cle]=avant;
     console.log('Lecture manquante signalée : '+cle);
   }
+  for(const cle of Object.keys(erreurs))api[racine+cle]=r=>r.fulfill({status:503,json:{}});
+  await ouvrir('bases-moderation.html');
+  assert.match(await bloc.locator('main').innerText(),/Aucun relevé reçu/);
+  assert.equal(await bloc.locator('.mdt-liste, #bm-regles').count(),0);
+  console.log('Toutes les lectures de Modération muettes dès l’ouverture, aucun chiffre ni réglage');
 }).catch(e=>{console.error(e);process.exitCode=1;});
