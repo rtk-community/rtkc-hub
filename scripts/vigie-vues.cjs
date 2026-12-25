@@ -31,6 +31,7 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
           await page.screenshot({fullPage:true,animations:'disabled',
             path:path.join(process.env.VIGIE_CAPTURES,nom+'-'+etat+suite+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre')+'.png')});
         };
+        if (simulation?.preparer) await simulation.preparer(main);
         await require('./vigie-fidelite.cjs').relever(main,
           nom+'-'+etat+(lg==='en'?'-en':'')+'-'+largeur+'-'+(theme==='light'?'clair':'sombre'));
         await photo();
