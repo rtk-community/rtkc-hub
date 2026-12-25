@@ -789,7 +789,7 @@
               !await VC.confirmer(bo,lg,VC.effetSSR(d.ssr,x,lg),en ? "Save" : "Enregistrer")) { return; }
           if (f.enabled && f.kind === "ssr" && poids > 0 && (!x || !x.weight)) {
             var manque = x && VC.JOURS_MELER - VC.affilee(x.daily || []);
-            if (manque > 0) { garder(); dire("warn",manque + (en ? " days missing." : " jours manquants.")); return; }
+            if (manque > 0) { garder(); dire("warn",manque + (manque===1 ? (en ? " day missing." : " jour manquant.") : (en ? " days missing." : " jours manquants."))); return; }
             if (!await VC.confirmer(bo,lg,en ? "It will count in the corrections sent to rovers." :
               "Elle comptera dans les corrections envoyées aux rovers.",t.meler)) { return; }
           }
