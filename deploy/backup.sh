@@ -20,8 +20,7 @@ while true; do
   now=$(date +%s)
   # Le passage à l'heure d'été peut supprimer le prochain créneau.
   if ! next=$(date -d "today $AT" +%s 2>/dev/null) || [ "$next" -le "$now" ]; then
-    next=$(date -d "tomorrow $AT" +%s 2>/dev/null) ||
-      next=$(date -d "2 days $AT" +%s 2>/dev/null) || next=$((now + 86400))
+    next=$(date -d "tomorrow $AT" +%s 2>/dev/null) || next=$((now + 86400))
   fi
   sleep $((next - now))
   f="/backups/hub-$(date +%Y%m%d-%H%M).sql.gz"

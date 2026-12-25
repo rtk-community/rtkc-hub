@@ -31,7 +31,7 @@ while :; do
     certbot certonly $renouveler --expand --webroot -w "$WEBROOT" --cert-name rtkc \
       -d "$PUBLIC_NTRIP_NAME" -d "$PUBLIC_API_NAME" \
       --email "$ACME_EMAIL" --agree-tos --no-eff-email --non-interactive $STAGING \
-      || echo "certbot : obtention impossible (DNS vers ce serveur ? port 80 joignable ?) ; nouvel essai dans 1 h" >&2
+      || { echo "Certificat indisponible. Nouvel essai dans une heure." >&2; sleep 3600; continue; }
     [ -s /etc/letsencrypt/live/rtkc/fullchain.pem ] || { sleep 3600; continue; }
   fi
   certbot renew --webroot -w "$WEBROOT" --non-interactive $STAGING || true

@@ -46,7 +46,8 @@ class BackupPermissions(unittest.TestCase):
             root = pathlib.Path(dossier)
             self.boucle(root, 5, 'for f do :; done; echo "PostgreSQL database dump complete" | gzip > "$f"')
             archives = sorted(f.name for f in root.glob("hub-*.sql.gz"))
-            self.assertEqual(archives, [f"hub-202703{j}-0230.sql.gz" for j in (26, 27, 29, 30)])
+            self.assertEqual(archives, [
+                f"hub-202703{j}-0{3 if j in (28, 29) else 2}30.sql.gz" for j in range(26, 31)])
 
     def boucle(self, root, jours, copie):
         def date(j):
@@ -57,9 +58,13 @@ class BackupPermissions(unittest.TestCase):
             "date": """now=$(cat heure)
 case "$1" in
   -d) jour=$(/bin/date -d "@$now" +%F)
+      # Le changement d'heure rend 02:30 impossible le dimanche.
+      [ "$jour" != "2027-03-28" ] || exit 1
+      if [ "$jour" = "2027-03-27" ] && [ "$2" = "tomorrow 02:30" ]; then
+        exec /bin/date -d "2027-03-28 03:30" +%s
+      fi
       case "$2" in
         tomorrow*) jour=$(/bin/date -d "$jour +1 day" +%F);;
-        "2 days "*) jour=$(/bin/date -d "$jour +2 days" +%F);;
       esac
       /bin/date -d "$jour ${2##* }" +%s;;
   *) /bin/date -d "@$now" "$1";;

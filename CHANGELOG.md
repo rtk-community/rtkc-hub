@@ -197,7 +197,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
-- Exploitation. La purge suit une sauvegarde réussie et respecte le passage à l’heure d’été. Le frontal distingue le certificat d’essai et sert les ressources de la page rover.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 
