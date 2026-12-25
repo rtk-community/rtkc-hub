@@ -41,6 +41,8 @@
       '<path class="ax" d="M348 150h48"/><text x="150" y="309" text-anchor="middle">' + T("à plat","horizontal") +
       '</text><text x="372" y="309" text-anchor="middle">' + T("hauteur","height") +
       '</text><text class="cm" x="202" y="101">' + cm(seuil) + '</text><text class="cm" x="156" y="26">N</text>' +
+      '<text class="cm" text-anchor="end" x="342" y="91">+'+cm(seuil).split(" ")[0]+'</text>'+
+      '<text class="cm" text-anchor="end" x="342" y="218">−'+cm(seuil).split(" ")[0]+'</text>'+
       h + "</svg><figcaption>" + leg + "</figcaption></figure>";
   }
   var suivi = "", derniere = null, cibleAccord = "";
@@ -83,13 +85,20 @@
     if (pts.length < 2 || !seuil) { return T("Historique indisponible","History unavailable"); }
     var max = pts.reduce(function (a,p) { return Math.max(a,p[1]); },seuil);
     function y(v) { return 144 - v/max*128; }
+    var marque = "";
     var line = pts.map(function (p,i) {
-      return (!i || p[0] - pts[i-1][0] > 1800000 ? "M" : "L") + (640*(1-(end-p[0])/86400000)) + "," + y(p[1]);
+      var gap=!i || p[0] - pts[i-1][0] > 1800000, x=640*(1-(end-p[0])/86400000);
+      if (!gap && p[0]>pts[i-1][0] && pts[i-1][1]<=seuil && p[1]>seuil) {
+        marque='<circle cx="'+x+'" cy="'+y(p[1])+'" r="5" fill="var(--err)"/>'+
+          '<text x="'+Math.min(630,Math.max(10,x+(x<320?10:-10)))+'" y="'+(y(p[1])<40?y(p[1])+26:y(p[1])-12)+
+          '" text-anchor="'+(x<320?"start":"end")+'">'+T("elle a bougé ici","it moved here")+'</text>';
+      }
+      return (gap?"M":"L")+x+","+y(p[1]);
     }).join(" ");
     function heure(t) { return new Date(t).toISOString().slice(11,16); }
     return '<div class="tra"><b>' + T("Écart à plat, 24 heures","Horizontal offset, 24 hours") +
       '</b><svg class="mesure" role="img" aria-label="UTC" viewBox="0 0 640 160"><path stroke="var(--err)" stroke-dasharray="6 4" d="M0 ' + y(seuil) +
-      'h640"/><path fill="none" stroke="var(--ink)" stroke-width="2" d="' + line + '"/></svg><div class="dl"><span>' +
+      'h640"/><path fill="none" stroke="var(--ink)" stroke-width="2" d="' + line + '"/>'+marque+'</svg><div class="dl"><span>' +
       heure(end-86400000) + T(" hier"," yesterday") + "</span><span>" + T("Seuil ","Threshold ") +
       Number((100*seuil).toFixed(2)) + " cm</span><span>" + heure(end) + " UTC</span></div></div>";
   }
@@ -117,6 +126,10 @@
         p.items = p.items.concat(suite.items);
       }
       if (!d.erreur) { derniere = {pos:p,role:d.me && d.me.role,at:Date.now()}; }
+      if (filtre==="attention" && p.totals.unchecked>0 && p.totals.unchecked<=200) {
+        var sans=await lire("positions?state=unchecked&limit=200&points=0");
+        d.sans=sans&&liste(sans.items).filter(function(x){return x.state==="unchecked";});
+      }
       if (p.totals.moved && (filtre !== "attention" || recherche)) {
         var alertes = await lire("positions?state=moved&limit=3&points=0");
         d.deplacements = alertes && alertes.items;
@@ -196,9 +209,10 @@
       etats.map(function (k,i) { return '<li><button type="button" class="e-' + codes[i] + '" data-etat="' + k + '" aria-pressed="' +
         (filtre === k) + '"' + (n[k] ? "" : " disabled") + '><span class="ei">' + VR.ico(icones[i],{taille:20}) + "</span><b>" + VR.nombre(n[k],lg) +
         "</b><span>" + noms[i] + "</span></button></li>"; }).join("") + "</ul></div>" + cible(p,T,cm) + "</section>";
-    h += '<section class="p c12"><h2>' + (filtre === "attention" ? T("À regarder","Needs attention") : noms[etats.indexOf(filtre)]) + " · " + p.items_total + "</h2>" +
+    var seule=filtre==="attention"&&!items.length&&n.unchecked>0&&!recherche;
+    h += '<section class="p c12"><h2>' + (seule?T("Non contrôlées","Unchecked"):filtre === "attention" ? T("À regarder","Needs attention") : noms[etats.indexOf(filtre)]) + " · " + (seule?n.unchecked:p.items_total) + "</h2>" +
       (n.all > 200 ? '<form class="filt" id="pos-find"><label>'+T("Chercher une base","Find a base")+'<input maxlength="100" type="search" value="' + esc(recherche) + '"></label><button class="secondaire" type="submit">' + T("Rechercher","Search") + "</button></form>" : "");
-    if (!items.length) { h += "<p>" + T("Aucune base dans cet état.","No base in this state.") + "</p>"; }
+    if (!items.length&&!seule) { h += "<p>" + T("Aucune base dans cet état.","No base in this state.") + "</p>"; }
     h += '<ul class="bsl">' + items.map(function (b,i) {
       var index = b.check_1005 ? 3 : etats.indexOf(b.state), why = raisons[b.reason];
       var nom = esc(b.mountpoint), active = b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
@@ -218,6 +232,12 @@
         r += '<div class="bd"><p class="ex">' + lib + "</p>" + courbe(d.historique,p.threshold_m,T,p.generated_at) +
           '<ul class="faits">' + [[T("Est","East"),cm(b.de)],[T("Nord","North"),cm(b.dn)],[T("Hauteur","Height"),cm(b.up_m)],["Rovers",VR.nombre(b.rovers,lg)]]
             .map(function (a) { return "<li><span>" + a[0] + "</span><b>" + a[1] + "</b></li>"; }).join("") + "</ul>";
+        if (b.state==="moved") {
+          r+='<div class="deux pos-action"><section><h3>'+T("L’antenne a été bousculée ?","Was the antenna knocked?")+
+            '</h3><p>'+T("Remettez-la à sa place et vérifiez sa fixation. Attendez la prochaine mesure.",
+              "Put it back, check the mount and wait for the next measurement.")+'</p></section><section><h3>'+
+            T("C’est sa nouvelle place ?","Is this its new position?")+'</h3>';
+        }
         var m = d.adoption, sol = d.solution, choix = proposition(d,b);
         if (op && choix) {
           var eligible = !p.mass_move && !stop && choix.pret;
@@ -238,6 +258,7 @@
         } else if (op && b.state === "moved") {
           r += "<p>" + T("Cette mesure ne suffit pas pour adopter une position.","This measurement is not enough to adopt a position.") + "</p>";
         }
+        if (b.state==="moved") { r+="</section></div>"; }
         r += "</div>";
         r += '<div class="act"><a class="li" href="bases-moderation.html">' +
           T("Actions automatiques","Automatic actions") + VR.ico(VR.I.fleche,{taille:16}) + "</a></div>";
@@ -246,10 +267,15 @@
     }).join("") + "</ul>";
     if (items.length < p.items_total) { h += '<button class="secondaire" id="pos-suite">' + T("Afficher la suite","Load more") + "</button>"; }
     if (n.unchecked && filtre === "attention") {
-      h += "<p>" + n.unchecked + T(" bases non contrôlées"," unchecked bases") + "</p>";
+      var nomsSans = liste(d.sans).map(function(x){return esc(x.mountpoint);});
+      h += '<div class="act pos-sans"><span>'+VR.point("mut",n.unchecked+T(" bases non contrôlées"," unchecked bases"))+
+        (nomsSans.length?" · "+nomsSans.slice(0,6).join(", ")+(nomsSans.length>6?"…":""):"")+"</span>";
       if (op) {
         h += n.unchecked > 200 ? '<a class="li" href="bases.html">' + T("Choisir des bases","Choose bases") + "</a>" :
           '<button class="gros" id="pos-choix">' + T("Contrôler ces bases…","Check these bases…") + "</button>";
+      }
+      h+="</div>";
+      if (op) {
         if (selection) {
           h += '<form class="ap" id="pos-activer"><h3>' + T("Contrôler ","Check ") + selection.length + " bases</h3>" +
             VC.rg(VC.IC.vois,T("Par les voisines","By neighbours"),T("Comparer les bases du réseau.","Compare network bases."),
@@ -267,19 +293,27 @@
     ["neighbours","satellite"].forEach(function (k,i) {
       var m = p.methods[k];
       var recu = m.requested && m.observed === m.requested;
-      var precision = i ? T("Corrections : ","Corrections: ") + (Number.isFinite(p.ssr_age_s) ? p.ssr_age_s + " s" : T("âge inconnu","unknown age")) :
-        (Number.isFinite(p.rtk_neighbours) ? p.rtk_neighbours : "?") + T(" voisines"," neighbours");
-      h += '<section class="p c6 moy ' + (i ? "k-ssr" : "k-dir") + '"><h2><span class="nic">' + VR.ico(i ? VC.IC.sat : VC.IC.vois) + '</span>' +
-        (i ? T("Par satellite","By satellite") : T("Par les voisines","By neighbours")) + "</h2><p>" + precision + "</p>" +
+      var precision = i ? Number.isFinite(p.ssr_age_s) ?
+        T("Corrections reçues, il y a ","Corrections received ")+p.ssr_age_s+T(" s"," s ago") :
+        T("Âge des corrections inconnu","Unknown correction age") :
+        Number.isFinite(p.rtk_neighbours)&&Number.isFinite(p.rtk_max_km)?
+          T("Jusqu’à ","Up to ")+VR.nombre(p.rtk_max_km,lg)+" km, "+p.rtk_neighbours+
+            T(p.rtk_neighbours===1?" voisine par base":" voisines par base",p.rtk_neighbours===1?" neighbour per base":" neighbours per base"):
+          T("Réglages des voisines indisponibles","Neighbour settings unavailable");
+      h += '<section class="p c6 moy ' + (i ? "k-ssr" : "k-dir") + '"><div class="n1"><span class="nic">' + VR.ico(i ? VC.IC.sat : VC.IC.vois) + '</span><div><h2>' +
+        (i ? T("Par satellite","By satellite") : T("Par les voisines","By neighbours")) + "</h2><p>" +
+        (i?T("Mesure par satellite avec les corrections SSR","Satellite measurement with SSR corrections"):
+          T("Les bases proches se contrôlent entre elles","Nearby bases check each other"))+"</p></div></div><p>"+precision+"</p>"+
         VC.dem(T,m.requested + " bases",m.observed + T(" donnent une position"," reporting a position"),
           !m.requested || i && !Number.isFinite(p.ssr_age_s) ? "mut" : recu ? "ok" : "warn",
-          (m.requested-m.observed) + T(" sans résultat"," without results")) + "</section>";
+          (m.requested-m.observed) + T(" sans résultat"," without results")) +
+          '<a class="li" href="#'+(i?"ppp-bases":"ppp-voisines")+'">'+T("Choisir les bases","Choose bases")+VR.ico(VR.I.fleche,{taille:16})+'</a></section>';
     });
     var fleche=VR.ico(VR.I.fleche,{taille:16});
-    h += '<section class="p c12 act"><a class="li" href="bases-moderation.html#bm-regles">' +
+    var liens='<div class="act pos-liens"><a class="li" href="bases-moderation.html#bm-regles">' +
       T("Seuil de déplacement","Movement threshold") + " · " + cm(p.threshold_m) + fleche +
-      '</a><a class="li" href="bases-moderation.html#bm-reseau">' + T("Aligner les bases entre elles","Align the bases") + fleche + '</a></section>';
-    h += VC.reglagesPosition(lg,d,op);
+      '</a><a class="li" href="bases-moderation.html#bm-reseau">' + T("Aligner les bases entre elles","Align the bases") + fleche + '</a></div>';
+    h += VC.reglagesPosition(lg,d,op,liens);
     return h + "</div>";
   }
   function inc(lg) { return lg === "en" ? "Unknown" : "Inconnu"; }
