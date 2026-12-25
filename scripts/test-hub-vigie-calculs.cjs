@@ -111,7 +111,7 @@ function fauxCaster() {
     }, motif.source, { timeout: 40000 });
     return (await main(p).locator('.msg').first().textContent()).trim();
   }
-  const panneau = (p, titre) => main(p).locator('section.p').filter({ has: p.locator('h2', { hasText: titre }) }).first();
+  const panneau = (p, titre) => main(p).locator('section.p:not(.plis)').filter({ has: p.locator('h2', { hasText: titre }) }).first();
   const ligne = (p, nom) => main(p).locator('.reception .bs').filter({ has: p.locator('.bt > b', { hasText:new RegExp('^'+nom+'$') }) });
   async function deplier(p,nom) {
     const row=ligne(p,nom);
@@ -702,6 +702,7 @@ function fauxCaster() {
     await p.click('#gn-voir');
     ok(await p.evaluate(() => document.activeElement && document.activeElement.getAttribute('href') === 'base.html#GIN2'), '[ginan : « Voir les 3 bases »] mène à la liste, première base');
     eq(await p.locator('#gn-ecartees tbody tr').allInnerTexts().then((l) => l.map((x) => x.split('\t')[0].trim())), ['GIN2', 'GIN3', 'GIN4'], '[ginan : liste des bases écartées] GIN2, GIN3 (service), GIN4 (interrupteur)');
+    await ouvrirPli(p,'gn-orbites');
     t = await texte(panneau(p, 'Dernière génération'));
     ok(/fichiers écrits/.test(t) && /absent · vu il y a 3 min/.test(t) && /G001 GIN1 TRM59800\.00 NONE/.test(t), '[ginan : dernière génération] état, flux absent, récepteurs donnés (' + t.slice(0, 160) + ')');
     // Prête à mêler : 2 jours faibles, aujourd'hui en cours.
@@ -738,6 +739,7 @@ function fauxCaster() {
       /Flux Reçu GINANESS0/.test(await etatG());
     t = await texte(await ouvrirPli(p,'gn-config'));
     ok(await fluxRecu() && /Flux reçu il y a \d+ s/.test(t), '[ginan : bandeau] flux en direct : « Ginan en marche »');
+    await ouvrirPli(p,'gn-orbites');
     ok(/en service depuis/.test(await texte(panneau(p, 'Dernière génération'))), '[ginan : dernière génération] « en service depuis »');
     await ouvrirPli(p,'gn-publication');
     t = await texte(panneau(p, 'Ce que Ginan publie sur GINANESS0'));
