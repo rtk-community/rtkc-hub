@@ -2956,6 +2956,17 @@ def lire_tables(st, db, rg, noms, rust):
     return resultat
 
 
+def sequences_decipede(lignes):
+    """Décipède uniquement, après le relevé des événements (69ddb58)."""
+    attendus = {'DEC1': 3, 'DEC2': 1}
+    vues = [r for r in lignes if r.get('mountpoint') in attendus]
+    if (len(vues) != 2 or {r['mountpoint'] for r in vues} != set(attendus) or
+            any(type(r.get('event_seq')) is not int or r['event_seq'] != attendus[r['mountpoint']] for r in vues)):
+        raise ValueError('station_state : séquences Décipède inattendues')
+    for ligne in vues:
+        ligne['event_seq'] = 0
+
+
 def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defauts=None):
     """Contenu de chaque table, trié, avec les horodatages et colonnes aléatoires masqués.
     `cons` : la base est celle d'un hub Rust face à un hub C qui purge ; les lignes que le C doit
@@ -2975,6 +2986,11 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
     donnees = lire_tables(st, db, rg, noms, rust)
     for t in noms:
         n, retires, bruts = donnees[t]
+        journaux = {} if rust else rg.get('ecarts_c_journaux', {})
+        if t in journaux and 'nombre' in journaux[t] and len(retires) != journaux[t]['nombre']:
+            raise ValueError(f'{t} : nombre de lignes supplémentaires inattendu')
+        if t == 'station_state' and journaux.get('station_events', {}).get('scenarios') == ['decipede_firmware']:
+            sequences_decipede(bruts)
         if n:
             print(f'  écart voulu déclaré, table {t} ({db}) : {n} ligne(s) mise(s) de côté (ecarts_voulus de regles.json ou tables de ecarts_c.json)')
         if retires:
