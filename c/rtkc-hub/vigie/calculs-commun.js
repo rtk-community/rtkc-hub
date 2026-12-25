@@ -136,6 +136,16 @@ var VC = (function () {
 
   // ---- mode démonstration (GET /api/v1/demo/ssr, /api/v1/demo/ginan : calculs fictifs du hub)
   // Réponse d'une route fictive : vraie si le mode se montre (sinon {"active": false}, ou null).
+  function lireDemo(api,nom) {
+    return VR.lire(api,"/api/v1/demo/"+nom).catch(function(e) {
+      if (e instanceof Vigie.Muet) { return null; }
+      throw e;
+    });
+  }
+  function avisLecture(lg) {
+    return '<p class="avis" data-demo-illisible role="alert">' +
+      (lg==="en" ? "Demo status unavailable. Showing hub data." : "État de la démonstration indisponible. Données du hub affichées.") + "</p>";
+  }
   function demoActif(x) { return !!(x && x.active === true && x.demo === true); }
   // Partie fictive d'une page : chaque titre de panneau marqué « fictif », chaque bouton, case et
   // champ désactivé (rien ne peut agir sur un objet fictif, ni sur le vrai SSR ou le vrai Ginan).
@@ -204,9 +214,14 @@ var VC = (function () {
     }, true);
   }
   function pli(id,titre,note,corps) {
-    var ouvert = ouverts[id] || location.hash === "#" + id;
+    var ouvert = ouverts[id] ?? (location.hash === "#" + id);
     return '<details class="plus" id="' + id + '" data-pli="' + id + '"' + (ouvert ? ' open' : '') + '><summary><div>' +
       VR.esc(titre) + (note ? '<span>' + VR.esc(note) + '</span>' : '') + '</div></summary><div class="pc">' + corps + '</div></details>';
+  }
+  function champ(id, libelle, valeur, o) {
+    o = typeof o === "string" ? {attrs:o} : o || {};
+    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
+      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
   }
   function rg(icone,titre,texte,action) {
     return '<div class="rg"><span class="ri n">' + VR.ico(icone) + '</span><div><b>' + VR.esc(titre) +
@@ -218,10 +233,10 @@ var VC = (function () {
       '</h3><p>' + VR.esc(texte) + '</p>' + acts(actions) + '</section>';
   }
   return {
-    chiffre:chiffre, confirmer:confirmer, IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, rg:rg, acts:acts, conf:conf,
+    chiffre:chiffre, confirmer:confirmer, IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, champ:champ, rg:rg, acts:acts, conf:conf,
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
     onglets: onglets, verdict: verdict, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
-    sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire, demoActif: demoActif, fictif: fictif, avisFictif: avisFictif
+    sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire, lireDemo:lireDemo, avisLecture:avisLecture, demoActif: demoActif, fictif: fictif, avisFictif: avisFictif
   };
 })();

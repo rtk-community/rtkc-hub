@@ -312,3 +312,9 @@ banc-vigie-vitesse: $(B)/mh-backoffice
 essai-vigie-vitesse: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_vitesse.py --c $(B)/mh-backoffice-san
 check: essai-vigie-vitesse
+
+# Chaque page doit rester analysable même si le scénario ne l'ouvre pas.
+.PHONY: vigie-syntaxe-check
+vigie-syntaxe-check:
+	@set -e; for page in vigie/*.js; do node --check "$$page"; done
+check: vigie-syntaxe-check

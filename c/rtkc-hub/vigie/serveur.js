@@ -340,6 +340,10 @@
     return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + tuiles(x, d) + '<div class="duo">' + services(x) + '<div class="col">' + autour(x, d) + entretien(x) + "</div></div>" + fiche(x) + "</div>";
   }
   Vigie.page({
+    attente: function(lg) {
+      return '<h1>' + (lg==="en" ? "Server" : "Serveur") + '</h1><section class="p" data-attente>' +
+        (lg==="en" ? "Memory by service · Loading…" : "Mémoire par service · Chargement…") + "</section>";
+    },
     onglet: "serveur.html", sous: "serveur.html", titre: { fr: "Serveur", en: "Server" }, intervalle: 30000,
 
     charger: async function(api) {
