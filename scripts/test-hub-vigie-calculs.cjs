@@ -688,7 +688,7 @@ function fauxCaster() {
     }
     await ouvrir(p, 'ginan.html');
     t = await texte(main(p).locator('.ver').first()) + ' ' + await etatG() + ' ' + await texte(await ouvrirPli(p,'gn-config'));
-    ok(/^Ginan est allumé, mais rien ne sort depuis 3 min/.test(t) && t.includes('Flux Non reçu GINANESS0') && t.includes('Bases données à Ginan 1 sur 4') && t.includes('Rôle observateur (poids 0)') &&
+    ok(/^Ginan est allumé, mais rien ne sort depuis 3 min/.test(t) && t.includes('Flux Non reçu GINANESS0') && t.includes('Bases données 1 sur 4 3 écartées') && t.includes('Rôle observateur (poids 0)') &&
       t.includes('Mémoire 2,5 Go sur 8') && /Flux reçu il y a 3 min/.test(t), '[ginan : bandeau] état du service, bases données, rôle, mémoire relevée, flux vu il y a 3 min (' + t + ')');
     const res = (await api(p, 'GET', '/api/v1/host/resources')).j;
     // Relevé frais sans conteneur « ginan » : la page dit que le programme manque.
