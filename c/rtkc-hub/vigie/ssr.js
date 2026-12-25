@@ -193,6 +193,7 @@
     }
   };
   // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
+  var nomSaisi = false, avanceOuvert = false;
   var formulaireOuvert = location.hash === "#ssr-form";
   function basesPPP(cfg,cons) {
     return cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? 0 : cons.ppp_bases;
@@ -442,16 +443,24 @@
     var genre = '<div class="fd"><label for="ssr-f-genre">' + f.genre + '</label><select id="ssr-f-genre">' + ["ssr", "eph"].map(function (k) {
       return '<option value="' + k + '"' + (s.kind === k ? " selected" : "") + ">" + t.genre[k] + "</option>";
     }).join("") + "</select></div>";
-    var champs = '<div class="fg fg3">' + champ("ssr-f-nom", f.nom, s.name, { attrs: ' maxlength="64" autocomplete="off"' }) + genre +
-      champ("ssr-f-mp", f.mp, s.mountpoint, { attrs: ' maxlength="100" autocomplete="off"' + (d.mps && !s.host ? ' list="ssr-mps"' : "") }) +
-      champ("ssr-f-hote", f.hote, s.host, { attrs: ' maxlength="200" autocomplete="off"' }) + champ("ssr-f-port", f.port, s.port, { attrs: ' type="number" min="1" max="65535" step="1"' }) +
-      champ("ssr-f-groupe", f.groupe, s.failover_group, { attrs: ' maxlength="32" autocomplete="off"' }) +
-      champ("ssr-f-user", f.user, s.username, { attrs: ' maxlength="64" autocomplete="off"' }) +
-      champ("ssr-f-mdp", f.mdp, "", { attrs: ' type="password" maxlength="128" autocomplete="new-password"' + (x && x.has_password ? ' placeholder="' + f.mdpInchange + '"' : "") }) +
-      champ("ssr-f-env", f.env, s.auth_env, { attrs: ' maxlength="64" autocomplete="off"' }) +
-      champ("ssr-f-prio", f.prio, s.priority, { attrs: ' type="number" min="1" max="99" step="1"' }) + champ("ssr-f-poids", f.poids, s.weight, { attrs: ' type="number" min="0" step="any"' }) +
-      champ("ssr-f-notes", f.notes, s.notes, { attrs: ' maxlength="200"' }) + "</div>";
-    var coches = '<div style="display:flex;gap:6px 24px;flex-wrap:wrap;margin-top:10px">' + coche("ssr-f-tls", f.tls, s.tls) + coche("ssr-f-active", f.active, s.enabled) + "</div>";
+    var champs = '<div class="fg fg3">' + genre +
+      champ("ssr-f-hote",f.hote,s.host,{attrs:' maxlength="200" autocomplete="off"'}) +
+      champ("ssr-f-port",f.port,s.port,{attrs:' type="number" min="1" max="65535" step="1"'}) +
+      champ("ssr-f-mp",f.mp,s.mountpoint,{attrs:' maxlength="100" autocomplete="off"'+(d.mps && !s.host?' list="ssr-mps"':"")}) +
+      champ("ssr-f-user",f.user,s.username,{attrs:' maxlength="64" autocomplete="off"'}) +
+      '<div>'+champ("ssr-f-mdp",f.mdp,"",{attrs:' type="password" maxlength="128" autocomplete="new-password"'+
+        (x && x.has_password ? ' placeholder="'+f.mdpInchange+'"' : "")}) +
+      (x ? '<small>'+(lg==="en"?"Leave empty to keep it.":"Laissez vide pour le conserver.")+'</small>' : "")+'</div>' +
+      coche("ssr-f-tls",f.tls,s.tls)+"</div>";
+    var avance = '<details id="ssr-f-avance" class="plus"'+(avanceOuvert?" open":"")+'><summary>'+
+      (lg==="en"?"Advanced":"Avancé")+'</summary><div class="fg fg3">'+
+      champ("ssr-f-nom",f.nom,s.name,{attrs:' maxlength="64" autocomplete="off"'}) +
+      champ("ssr-f-groupe",f.groupe,s.failover_group,{attrs:' maxlength="32" autocomplete="off"'}) +
+      champ("ssr-f-prio",f.prio,s.priority,{attrs:' type="number" min="1" max="99" step="1"'}) +
+      champ("ssr-f-poids",f.poids,s.weight,{attrs:' type="number" min="0" step="any"'}) +
+      champ("ssr-f-env",f.env,s.auth_env,{attrs:' maxlength="64" autocomplete="off"'}) +
+      champ("ssr-f-notes",f.notes,s.notes,{attrs:' maxlength="200"'}) +
+      coche("ssr-f-active",f.active,s.enabled)+"</div>";
     var aide = VC.note(f.aideCompte, { taille: "13px", ligne: "1.5" }) + VC.note(f.aideEnv, { taille: "13px", ligne: "1.5" });
     var st = "";
     if (sourcetable) {
@@ -466,9 +475,9 @@
           }).join("") + "</tbody></table></div>" : VC.note(t.st.aucun, { marge: "0" })) + "</div>";
     }
     var boutons = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(x ? f.enregistrer : f.creer, { primaire: true, icone: "enregistrer", attrs: ' id="ssr-f-ok"' }) +
-      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + (x ? VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) : "") + "</div>";
+      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) + "</div>";
     var dl = d.mps ? '<datalist id="ssr-mps">' + d.mps.map(function (m) { return '<option value="' + Vigie.esc(m) + '">'; }).join("") + "</datalist>" : "";
-    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + coches + aide + boutons + st + dl + "</section>";
+    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + avance + aide + "</details>" + boutons + st + dl + "</section>";
   }
 
   // ---- mode démonstration : flux et alertes inventés (GET /api/v1/demo/ssr : streams, alerts)
@@ -663,7 +672,7 @@
         o.api("/api/v1/ssr",{methode:"PATCH",corps:{enabled:on}}).then(function () { o.rafraichir(); },function (e) { publication.disabled=false; echec(e); });
       }; }
       var b = $("ssr-ajouter");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; nomSaisi = false; avanceOuvert = false; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-genre"); }); }
       // Âges par constellation (administrateur) : allumer ou éteindre, puis relire la page.
       b = $("ssr-ages-basculer");
       if (b && AGES) {
@@ -679,7 +688,7 @@
       // Panneau des comptes : saisir un autre compte (formulaire de la source, sur l'identifiant), désactiver.
       main.querySelectorAll("#ssr-autre-compte, #ssr-compte-reserve").forEach(function (ba) {
         ba.addEventListener("click", function () {
-          choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null;
+          choix = Number(ba.getAttribute("data-id")); avanceOuvert = false; brouillon = null; sourcetable = null; message = null;
           o.rendre(); allerForm("ssr-f-user");
         });
       });
@@ -697,11 +706,12 @@
         var x = src(bt.getAttribute("data-id")), act = bt.getAttribute("data-ssr");
         bt.addEventListener("click", async function () {
           if (act === "choisir-mp") {
-            garder(); brouillon.mountpoint = bt.getAttribute("data-mp"); message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
+            garder(); brouillon.mountpoint = bt.getAttribute("data-mp");
+            if (choix === "nouvelle" && !nomSaisi) { brouillon.name = brouillon.mountpoint; } message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
             return;
           }
           if (!x) { return; }
-          if (act === "modifier") { choix = x.id; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }
+          if (act === "modifier") { choix = x.id; avanceOuvert = false; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-genre"); }
           else if (act === "activer") { basculer(x, bt); }
           else if (act === "meler") {
             if (VC.affilee(x.daily || []) < VC.JOURS_MELER || !await VC.confirmer(bt,lg,t.melerQ(x.name),t.meler)) { return; }
@@ -719,13 +729,26 @@
           }
         });
       });
+      // Conserver le nom choisi même après un rafraîchissement du formulaire.
+      var avance = $("ssr-f-avance");
+      if (avance) {
+        avance.ontoggle = function () { if (avance.isConnected) { avanceOuvert = avance.open; } };
+        $("ssr-f-nom").addEventListener("input",function () { nomSaisi = true; });
+        $("ssr-f-mp").addEventListener("input",function () {
+          if (choix === "nouvelle" && !nomSaisi) { $("ssr-f-nom").value = this.value; }
+        });
+      }
       // Formulaire : brouillon gardé entre deux relectures.
       ["ssr-f-nom", "ssr-f-hote", "ssr-f-port", "ssr-f-mp", "ssr-f-user", "ssr-f-groupe", "ssr-f-prio", "ssr-f-env", "ssr-f-poids", "ssr-f-notes"].forEach(function (id) {
         var c = $(id); if (c) { c.addEventListener("input", garder); }
       });
       ["ssr-f-genre", "ssr-f-tls", "ssr-f-active"].forEach(function (id) { var c = $(id); if (c) { c.addEventListener("change", function () { garder(); if (id === "ssr-f-genre") { o.rendre(); } }); } });
       b = $("ssr-f-annuler");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; formulaireOuvert = false;
+        nomSaisi = false; avanceOuvert = false; brouillon = null; sourcetable = null; message = null;
+        if (location.hash === "#ssr-form") { history.replaceState(null,"",location.pathname + location.search); }
+        o.rendre(); $("ssr-ajouter")?.focus();
+      }); }
       b = $("ssr-f-st");
       if (b) {
         var bs = b;
@@ -746,7 +769,7 @@
         var bo = b;
         bo.addEventListener("click", async function () {
           var f = lire(), m = t.msg;
-          if (!f.name && choix === "nouvelle") { f.name = f.mountpoint; }
+          if (!f.name && choix === "nouvelle" && !nomSaisi) { f.name = f.mountpoint; }
           if (!f.name) { dire("warn", m.nom); return; }
           if (!/^\S{1,100}$/.test(f.mountpoint)) { dire("warn", m.mp); return; }
           if (f.auth_env && !/^SSR_AUTH_[A-Za-z0-9_]+$/.test(f.auth_env)) { dire("warn", m.env); return; }

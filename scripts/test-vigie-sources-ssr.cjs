@@ -47,7 +47,18 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
   if(etat==='demo-illisible') {
     assert.ok(appels.includes('/api/v1/ssr'));
     await main.locator('#ssr-ajouter').click({timeout:2000});
-    await main.locator('#ssr-f-nom:focus').waitFor({timeout:2000});
+    await main.locator('#ssr-f-genre:focus').waitFor({timeout:2000});
+    assert.equal(await main.locator('#ssr-form input:visible, #ssr-form select:visible').count(),7);
+    assert.equal(await main.locator('#ssr-f-avance').evaluate(e=>e.open),false);
+    await main.locator('#ssr-f-mp').fill('SOURCE1');
+    assert.equal(await main.locator('#ssr-f-nom').inputValue(),'SOURCE1');
+    await main.locator('#ssr-f-avance summary').click();
+    await main.locator('#ssr-f-nom').fill('Mon nom');
+    await main.locator('#ssr-f-mp').fill('SOURCE2');
+    assert.equal(await main.locator('#ssr-f-nom').inputValue(),'Mon nom');
+    await main.locator('#ssr-f-annuler').click();
+    assert.equal(await main.locator('#ssr-form').count(),0);
+    assert.equal(await main.locator('#ssr-ajouter:focus').count(),1);
     return;
   }
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'ssr.html');
