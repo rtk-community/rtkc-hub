@@ -307,6 +307,9 @@ function decroissant(l) {
     await main(p).locator('button[data-ssr="supprimer"]').first().click({ force: true });
     ok(await main(p).locator('#ssr-f-ok').isDisabled(), 'SSR : aucune création de source fictive');
     await main(p).locator('#ssr-f-ok').click({ force: true });
+    await main(p).locator('#ssr-reglages summary').first().click();
+    ok(await main(p).locator('#cs-ok').isDisabled(), 'SSR : le réglage de la combinaison est en lecture seule');
+    await main(p).locator('#cs-ok').click({ force: true });
     await p.waitForTimeout(500);
     ok(dialogues === 0 && !dem.some((x) => !x.startsWith('GET ')), 'SSR : clics forcés sur les boutons désactivés : rien n’est envoyé', dem.filter((x) => !x.startsWith('GET ')).join(', '));
     ok(!dem.some((x) => /GET \/api\/v1\/(ssr|ppp)(\/|\?|$)/.test(x)) && dem.some((x) => /\/api\/v1\/demo\/ssr$/.test(x)), 'SSR : seule la route fictive est demandée (ni /ssr ni /ssr/history)', dem.join(', '));
@@ -323,11 +326,10 @@ function decroissant(l) {
     ok(await comp.count() === 8, 'Ginan : position PPP et position déclarée (8 bases)');
     const lyon = await comp.filter({ hasText: 'DEMO05' }).innerText(), reims = await comp.filter({ hasText: 'DEMO08' }).innerText();
     ok(/flux absent/.test(reims) && /DEMO05/.test(lyon), 'Ginan : base muette sans calcul (flux absent)', reims);
-    ok(await main(p).locator('#ppp-bases tbody tr').count() === 8, 'Ginan : PPP des bases (8 lignes)');
     restants = await actifs(p);
-    ok(restants.length === 1 && restants[0] === 'gn-notes', 'Ginan : seuls les boutons de lecture restent (« Notes de mise en route »)', restants.join(', '));
+    ok(restants.length === 0 && await main(p).locator('a[href="/manuel#moteur"]', { hasText: 'Notes de mise en route' }).count() === 1,
+      'Ginan : notes de mise en route accessibles et aucune commande active', restants.join(', '));
     await main(p).locator('#gn-ok').click({ force: true });
-    await main(p).locator('#cs-ok').click({ force: true });
     await p.waitForTimeout(500);
     ok(dialogues === 0 && !dem.some((x) => !x.startsWith('GET ')), 'Ginan : clics forcés sur les boutons désactivés : rien n’est envoyé');
     ok(!dem.some((x) => /GET \/api\/v1\/(ssr|ppp|bases|host\/resources)(\/|\?|$)/.test(x)) && dem.some((x) => /\/api\/v1\/demo\/ginan$/.test(x)), 'Ginan : seule la route fictive est demandée', dem.join(', '));
@@ -338,6 +340,14 @@ function decroissant(l) {
     const en = await main(p).innerText();
     ok(/Made-up Ginan and PPP \(demo mode\)/.test(en) && /Base PPP convergence/.test(en) && /PPP position and declared position/.test(en), 'Ginan : en anglais aussi (« Made-up Ginan and PPP »)');
     await p.evaluate(() => { localStorage.removeItem('rtkc.lang'); });
+    await p.close();
+    // Les positions PPP se consultent sur la page qui leur est consacrée.
+    ({ p, dem } = await ouvrirCalc('positions.html', '#ppp-bases summary'));
+    await main(p).locator('#ppp-bases > summary').click();
+    ok(await main(p).locator('#ppp-bases tbody tr:visible').count() === 8, 'Positions : PPP des huit bases de démonstration');
+    ok(await main(p).locator('input:enabled, select:enabled, button:enabled').count() === 0, 'Positions : aucune commande active');
+    ok(dem.some(x => x === 'GET /api/v1/demo/ginan') && dem.every(x => x.startsWith('GET ') && !/\/api\/v1\/(ssr|ppp|positions)(\/|\?|$)/.test(x)),
+      'Positions : mesures virtuelles uniquement', dem.join(', '));
     await p.close();
     // Captures : pages entières et parties fictives, animations finies, sombre et clair.
     if (process.env.VIGIE_CAPTURES) {

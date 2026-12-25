@@ -129,7 +129,11 @@ function fauxCaster() {
       (await champ('.bh .mp')).replace(/^poids /,''),
       (await champ('.bt')).split('\n').pop().split(/ · (?:écarts|il y a)/)[0].trim(),...chiffres];
   }
-  const detail = ligne;
+  async function ouvrirPli(p,id) {
+    const pli=main(p).locator('#'+id);
+    if (!await pli.evaluate(x=>x.open)) await pli.locator(':scope > summary').click();
+    return pli;
+  }
   async function repondre(p,oui) {
     const dialogue=main(p).locator('[role=alertdialog]');
     await dialogue.waitFor();
@@ -277,18 +281,25 @@ function fauxCaster() {
       (${O}, (now() AT TIME ZONE 'UTC')::date - 4, 1000, 500, '{40,80,60,50}', '{0.1,0.2,0.1,0.1}'),
       (${A.id}, (now() AT TIME ZONE 'UTC')::date, 100, 100, '{1.1,2.1,1.7,0.9}', '{0.02,0.03,0.03,0.02}')`);
     await ouvrir(p, 'ssr.html');
-    t = await texte(main(p).locator('section.p.c12').first());
-    ok(/^Combinaison publiée/.test(t), '[bandeau : état du combiné] « Combinaison publiée » (ssr_state.status) (' + t + ')');
-    ok(t.includes('Flux publié SSRESSAI0'), '[bandeau : flux publié] = config.output_mountpoint');
-    ok(t.includes('Sources mêlées 3 sur 4'), '[bandeau : sources mêlées] sources SSR activées de poids > 0 sur sources SSR');
-    ok(t.includes('Observateur 1 (ESSAI-OBS)'), '[bandeau : observateur] sources SSR activées de poids 0');
-    ok(/Âge \d s/.test(t), '[bandeau : âge] secondes depuis last_combined_at');
-    ok(t.includes('Utilisé par 0 base en PPP · 0 rover'), '[bandeau : utilisé par] consumers du hub');
+    const sortie = main(p).locator('.moy.k-ssr');
+    t = await texte(sortie);
+    ok(t.includes('Combinaison publiée'), '[état du combiné] publication observée (' + t + ')');
+    ok(t.includes('Flux combiné · SSRESSAI0'), '[flux publié] = config.output_mountpoint');
+    const poids = await main(p).locator('.reception .bs').evaluateAll(l => l.map(row =>
+      [row.querySelector('.bt b').textContent,row.querySelector('.bh .mp').textContent, row.querySelector('input').checked]));
+    const fluxSSR = poids.filter(([nom]) => nom !== 'ESSAI-EPH');
+    eq(fluxSSR.length,4,'quatre sources SSR');
+    eq(fluxSSR.filter(([,poids,active]) => active && poids === 'poids 1').map(([nom]) => nom).sort(),
+      ['ESSAI-A','ESSAI-B','ESSAI-COUPEE'],'trois sources SSR activées de poids positif');
+    eq(fluxSSR.filter(([,poids,active]) => active && poids === 'poids 0').map(([nom]) => nom),['ESSAI-OBS'],'un observateur de poids nul');
+    ok(/\b\d s\b/.test(t), '[âge] secondes depuis last_combined_at');
+    eq(await sortie.locator('.qui li b').allTextContents(),['0','0'],'aucune base PPP et aucun rover');
+    await ouvrirPli(p,'ssr-ecarts');
     // Courbe et colonnes d'écarts sans relevé par minute : moyenne du jour UTC.
     ok(/Relevé des écarts éteint/.test(await texte(p.locator('#ssr-ecarts'))), '[courbe] collecte éteinte : rien d\'inventé');
     let cells = await cellules(p, 'ESSAI-A');
     eq(cells.slice(6), ['1,1', '2,1', '1,7', '0,9'], '[écarts : moyenne du jour] ESSAI-A = rms_sum / samples du jour (cm)');
-    ok(/moyenne du jour UTC \(le relevé par minute est éteint\)/.test(await texte(main(p).locator('section.p.c12').nth(1))), '[écarts : note] dit d\'où viennent les chiffres');
+    ok(/moyenne du jour UTC \(le relevé par minute est éteint\)/.test(await texte(ligne(p, 'ESSAI-A'))), '[écarts : note] dit d\'où viennent les chiffres');
 
     // Collecte « ssr_ecarts » allumée, écarts par minute posés comme la collecte les écrit.
     r = await api(p, 'PUT', '/api/v1/collectes/ssr_ecarts', { enabled: true });
@@ -314,8 +325,8 @@ function fauxCaster() {
       '[tableau] ESSAI-OBS : hub local, groupe par défaut « #id », observateur et sa série de 3 jours');
     eq((await cellules(p, 'ESSAI-EPH')).slice(3, 6), ['—', '1', 'éphémérides'], '[tableau] ESSAI-EPH : éphémérides');
     eq((await cellules(p, 'ESSAI-COUPEE'))[5], 'coupée · compte réservé', '[tableau] ESSAI-COUPEE : état « reserved » écrit par le service');
-    ok(/moyenne de la dernière heure/.test(await texte(main(p).locator('section.p.c12').nth(1))), '[écarts : note] relevé par minute');
-    const g = p.locator('#ssr-ecarts');
+    ok(/moyenne de la dernière heure/.test(await texte(ligne(p, 'ESSAI-A'))), '[écarts : note] relevé par minute');
+    const g = await ouvrirPli(p,'ssr-ecarts');
     eq(await g.locator('svg[role="img"] path[fill="none"]').count(), 2, '[courbe] une courbe par source relevée (2)');
     ok(/ESSAI-A/.test(await texte(g)) && /ESSAI-OBS/.test(await texte(g)) && /moyenne par pas de/.test(await texte(g)), '[courbe] légende (noms du hub) et pas de moyenne du hub');
     const haut = Number((await g.locator('div[style*="flex-direction:column"] > span').first().textContent()).trim());
@@ -323,7 +334,8 @@ function fauxCaster() {
     eq(haut, Math.max(2, Math.ceil(maxAlong / 2) * 2), '[courbe] échelle = plus grand écart tangentiel relevé, arrondi à 2 cm');
 
     // 5. Panneau « Compte réservé » : la source coupée par le service.
-    const c5 = main(p).locator('section.p.c5').first();
+    await ouvrirPli(p,'ssr-comptes');
+    const c5 = main(p).locator('#ssr-comptes section');
     t = await texte(c5);
     const m5 = momentsAttendus(`SELECT since FROM ssr_source_state WHERE source_id = ${R}`, 'fr');
     ok(t.startsWith('Compte réservé : ESSAI-COUPEE') && m5.some((m) => new RegExp('depuis ' + m + '(?![\\d:])').test(t)), '[comptes : réservé] titre et « depuis » = état reserved et son since (' + t.slice(0, 60) + ')');
@@ -337,30 +349,33 @@ function fauxCaster() {
     ssr = (await api(p, 'GET', '/api/v1/ssr')).j;
     let x = ssr.sources.find((y) => y.id === R);
     ok(x.username === 'essai-c2' && x.has_password === true, '[« Enregistrer »] nouvel identifiant dans le hub, mot de passe gardé (champ vide = inchangé)');
+    await ouvrirPli(p,'ssr-comptes');
     await p.click('#ssr-desactiver');
+    await repondre(p,true);
     await message(p, /Source désactivée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === R).enabled === false, '[« Désactiver la source »] enabled = false dans le hub');
-    t = await texte(main(p).locator('section.p.c5').first());
+    await ouvrirPli(p,'ssr-comptes');
+    t = await texte(c5);
     ok(t.startsWith('Comptes des sources aucun compte réservé') && /Identifiants absents/.test(t) && /ESSAI-B/.test(t), '[comptes : aucun réservé] constat, et la variable absente de ESSAI-B (auth_present = false)');
 
     // 6. Détail des sources (partie ajoutée) et ses boutons.
-    t = await texte(detail(p, 'ESSAI-A'));
+    t = await texte(await deplier(p, 'ESSAI-A'));
     ok(t.includes('essai-a · mot de passe enregistré') && t.includes('4 321 messages') && t.includes('40 satellites · orbites 40 · horloges 40 · biais code 38 · phase 36') &&
       t.includes('fournisseur 7 · solution 1') && t.includes('Gps +0,012 m · Galileo -0,034 m') && t.includes('RMS R 1,1 · A 2,1 · C 1,7 · horloge 0,9 cm') && t.includes('48 satellites utilisés, 2 rejetés'),
     '[détail] ESSAI-A : identifiants, reçu, contenu, fournisseur, décalages, RMS, satellites (état du service) (' + t.slice(0, 120) + ')');
-    ok((await texte(detail(p, 'ESSAI-B'))).includes('variable SSR_AUTH_ESSAI_B absente'), '[détail] ESSAI-B : variable d\'identifiants absente');
-    t = await texte(detail(p, 'ESSAI-A'));
+    ok((await texte(await deplier(p, 'ESSAI-B'))).includes('variable SSR_AUTH_ESSAI_B absente'), '[détail] ESSAI-B : variable d\'identifiants absente');
+    t = await texte(await deplier(p, 'ESSAI-A'));
     ok(t.includes('flux reçu, 40 satellites') && t.includes('phase 36 · éph. 3') && t.includes('repère annoncé ITRF2014 · différent : le hub suppose IGS20 (ITRF2020)'),
       '[détail] ESSAI-A : détail de l\'état, éphémérides, repère annoncé et son contrôle (ancien écran)');
-    t = await texte(detail(p, 'ESSAI-OBS'));
+    t = await texte(await deplier(p, 'ESSAI-OBS'));
     ok(t.includes('3 jour(s) d’écarts faibles d’affilée · 3 sur 5 jour(s) relevé(s) · prête à mêler'), '[détail] ESSAI-OBS : série de jours et « prête à mêler » (' + t.slice(-120) + ')');
     ok(t.includes('RMS R 1,8 · A 3,0 · C 2,5 · horloge 2,0 cm') && t.includes('écarts faibles'), '[détail] ESSAI-OBS : RMS courant sous les seuils (5 / 10 / 10 / 10 cm) : « écarts faibles »');
-    eq((await texte(detail(p, 'ESSAI-EPH'))).includes('61 éphémérides'), true, '[détail] ESSAI-EPH : éphémérides reçues');
+    eq((await texte(await deplier(p, 'ESSAI-EPH'))).includes('61 éphémérides'), true, '[détail] ESSAI-EPH : éphémérides reçues');
     // Âges par constellation (GET /api/v1/ssr/ages, propre au hub C ; critère D4 de docs/hub-c/ssr-observe-criteres.md).
     // Éteint par défaut : seul l'âge le plus récent, nommé comme tel, avec la mise en garde.
-    t = await texte(detail(p, 'ESSAI-A'));
+    t = await texte(await deplier(p, 'ESSAI-A'));
     ok(t.includes('âge de la correction la plus récente : orbite 3 s · horloge 2 s') && !t.includes('exploitables'), '[âges] éteint : âge de la correction la plus récente seulement (' + t.slice(0, 80) + ')');
-    ok(/Âges par constellation : éteints .*peut cacher des satellites périmés/.test(await texte(p.locator('#ssr-detail'))), '[âges] éteint : la note le dit');
+    ok(/Âges par constellation : éteints .*peut cacher des satellites périmés/.test(await texte(await ouvrirPli(p,'ssr-ages'))), '[âges] éteint : la note le dit');
     await p.click('#ssr-ages-basculer');
     await message(p, /Âges par constellation allumés/);
     ok((await api(p, 'GET', '/api/v1/ssr/ages/settings')).j.enabled === true, '[« Allumer les âges par constellation »] réglage allumé dans le hub');
@@ -369,28 +384,28 @@ function fauxCaster() {
         E: { satellites: 6, usable: 6, orbit: { n: 6, median_s: 1.5, p95_s: 1.5, max_s: 1.5 }, clock: { n: 6, median_s: 1.2, p95_s: 1.2, max_s: 1.2 } } } };
     sql(`INSERT INTO ssr_source_ages (source_id, ages, updated_at) VALUES (${A.id}, '${JSON.stringify(AGES_A)}', now())`);
     await ouvrir(p, 'ssr.html');
-    t = await texte(detail(p, 'ESSAI-A'));
+    t = await texte(await deplier(p, 'ESSAI-A'));
     ok(t.includes('satellites exploitables 14 sur 18') && t.includes('G 8/12 · horloge méd. 1,2 s · p95 81,2 s · max 81,2 s') &&
       t.includes('E 6/6 · horloge méd. 1,2 s · p95 1,2 s · max 1,2 s') && t.indexOf('G 8/12') < t.indexOf('E 6/6') && t.includes('exploitable : orbite ≤ 120 s et horloge ≤ 60 s') && t.includes('âge de la correction la plus récente'),
     '[âges] allumé : 14 sur 18, G 8 sur 12 avec médiane, p95 et max, seuils, et l\'âge le plus récent garde son nom, GPS avant Galileo (' + t.slice(0, 160) + ')');
-    ok((await texte(detail(p, 'ESSAI-B'))).includes('pas encore relevés'), '[âges] source sans relevé : « pas encore relevés »');
-    ok(/Âges par constellation : allumés/.test(await texte(p.locator('#ssr-detail'))), '[âges] allumé : la note le dit');
+    ok((await texte(await deplier(p, 'ESSAI-B'))).includes('pas encore relevés'), '[âges] source sans relevé : « pas encore relevés »');
+    ok(/Âges par constellation : allumés/.test(await texte(await ouvrirPli(p,'ssr-ages'))), '[âges] allumé : la note le dit');
     // Mêler : refus de confirmation, puis accord.
-    p.reponse = false;
-    await detail(p, 'ESSAI-OBS').locator('button[data-ssr="meler"]').click();
-    ok(/Mêler la source « ESSAI-OBS »/.test(p.dialogues.at(-1)), '[« Mêler »] confirmation demandée');
+    (await deplier(p, 'ESSAI-OBS')).locator('button[data-ssr="meler"]').click();
+    ok(/Mêler la source « ESSAI-OBS »/.test(await repondre(p,false)), '[« Mêler »] confirmation demandée');
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === O).weight === 0, '[« Mêler » refusé] poids inchangé');
-    p.reponse = true;
-    await detail(p, 'ESSAI-OBS').locator('button[data-ssr="meler"]').click();
+    (await deplier(p, 'ESSAI-OBS')).locator('button[data-ssr="meler"]').click();
+    await repondre(p,true);
     await message(p, /mêlée à la combinaison/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === O).weight === 1, '[« Mêler »] poids 1 dans le hub');
-    await detail(p, 'ESSAI-B').locator('button[data-ssr="activer"]').click();
+    (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="activer"]').click();
+    await repondre(p,true);
     await message(p, /Source désactivée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B).enabled === false, '[« Désactiver » du détail] enabled = false');
-    await detail(p, 'ESSAI-B').locator('button[data-ssr="activer"]').click();
+    (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="activer"]').click();
     await message(p, /Source activée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B).enabled === true, '[« Activer »] enabled = true');
-    await detail(p, 'ESSAI-B').locator('button[data-ssr="modifier"]').click();
+    (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="modifier"]').click();
     eq(await p.inputValue('#ssr-f-env'), 'SSR_AUTH_ESSAI_B', '[« Modifier »] la source est chargée');
     await p.fill('#ssr-f-poids', '0.5');
     await p.fill('#ssr-f-prio', '3');
@@ -399,14 +414,13 @@ function fauxCaster() {
     x = (await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B);
     ok(x.weight === 0.5 && x.priority === 3, '[« Modifier » puis « Enregistrer »] poids et priorité dans le hub');
     eq(Number((await cellules(p, 'ESSAI-B'))[4].replace(',','.')), 0.5, '[tableau] poids décimal affiché');
-    await detail(p, 'ESSAI-EPH').locator('button[data-ssr="modifier"]').click();
+    (await deplier(p, 'ESSAI-EPH')).locator('button[data-ssr="modifier"]').click();
     await p.click('#ssr-f-annuler');
     ok(/Ajouter une source/.test(await texte(p.locator('#ssr-form h2'))), '[« Annuler »] retour au formulaire d\'ajout');
-    p.reponse = false;
-    await detail(p, 'ESSAI-EPH').locator('button[data-ssr="supprimer"]').click();
-    ok(/Supprimer la source « ESSAI-EPH »/.test(p.dialogues.at(-1)) && (await api(p, 'GET', '/api/v1/ssr')).j.sources.some((y) => y.id === E), '[« Supprimer » refusé] la source reste');
-    p.reponse = true;
-    await detail(p, 'ESSAI-EPH').locator('button[data-ssr="supprimer"]').click();
+    (await deplier(p, 'ESSAI-EPH')).locator('button[data-ssr="supprimer"]').click();
+    ok(/Supprimer la source « ESSAI-EPH »/.test(await repondre(p,false)) && (await api(p, 'GET', '/api/v1/ssr')).j.sources.some((y) => y.id === E), '[« Supprimer » refusé] la source reste');
+    (await deplier(p, 'ESSAI-EPH')).locator('button[data-ssr="supprimer"]').click();
+    await repondre(p,true);
     await message(p, /Source supprimée/);
     ok(!(await api(p, 'GET', '/api/v1/ssr')).j.sources.some((y) => y.id === E), '[« Supprimer »] la source n\'est plus dans le hub');
     // « Lire une sourcetable »  : champ et action dans le formulaire.
@@ -418,7 +432,7 @@ function fauxCaster() {
     eq((await cellules(p, 'ESSAI-A'))[5], 'état ancien', '[état ancien] état de plus de 5 min : « état ancien »');
     sql(`UPDATE ssr_state SET updated_at = now() - interval '10 min' WHERE id = 1`);
     await ouvrir(p, 'ssr.html');
-    ok(/^État du combiné ancien/.test(await texte(main(p).locator('section.p.c12').first())), '[état ancien] combiné : « État du combiné ancien »');
+    ok(/État du combiné ancien/.test(await texte(sortie)), '[état ancien] combiné : « État du combiné ancien »');
     sql(`UPDATE ssr_state SET updated_at = now() WHERE id = 1; UPDATE ssr_source_state SET updated_at = now()`);
 
     // ==================== Ginan, SSR régional (ginan.html) ====================
@@ -864,7 +878,7 @@ function fauxCaster() {
     p = await page(ctx);
     await connecter(p, 'admin', a.mdp);
     await ouvrir(p, 'ssr.html');
-    t = await texte(main(p).locator('section.p.c12').nth(1));
+    t = await texte(ligne(p, 'ESSAI-A'));
     ok(/ESSAI-A poids 1/.test(t) && /SSRESSA0 · écarts R/.test(t), '[téléphone] liste des sources (poids, écarts)');
     ok(await sansDefilement(p), '[téléphone] rien ne dépasse à 390 px');
     await ouvrir(p, 'ginan.html');
