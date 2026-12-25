@@ -176,6 +176,22 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(out['sessions'], base['sessions'])
         self.assertEqual(banc.ecart_c_lignes_rust({}, base), base)
 
+    def test_textes_rust_verifies(self):
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'moteur_surveillance')
+        self.assertEqual([e['table'] for e in rg['ecarts_c_textes_rust']], ['alerts', 'station_events'])
+        self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_textes_rust']))
+        ligne = lambda qui, e='+0.000': json.dumps(  # noqa: E731
+            {'message': f'référence alignée sur le réseau par {qui} : E {e}'}, sort_keys=True, ensure_ascii=False)
+        rust = {t: [ligne('operateur')] for t in ('alerts', 'station_events')}
+        attendu, fautes = banc.ecart_c_textes_rust(rg, rust)
+        self.assertEqual(fautes, [])
+        bon = {t: [ligne('le compte n° 4')] for t in rust}
+        self.assertEqual(banc.comparer_bases(attendu, bon), [])
+        for faux in (rust, {t: [ligne('le compte n° 5')] for t in rust}, {t: [ligne('le compte n° 4', '+0.001')] for t in rust}):
+            self.assertTrue(banc.comparer_bases(attendu, faux))
+        self.assertEqual(len(banc.ecart_c_textes_rust(rg, bon)[1]), 2)
+        self.assertEqual(banc.ecarts_c_du_scenario(rg, 'rovers')['ecarts_c_textes_rust'], [])
+
     def test_requetes_du_fichier_existent(self):
         # Chaque requête déclarée existe, une fois, dans chacun de ses scénarios ; aucun scénario inconnu.
         self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])
