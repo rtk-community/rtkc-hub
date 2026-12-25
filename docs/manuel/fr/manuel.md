@@ -528,7 +528,7 @@ docker compose exec ppp gnss-ppp post --rtcm <fichier> --near <date unix> --sp3 
 
 ### Position des bases
 
-Dans **Réseau › SSR et PPP › Position des bases**, une base sans contrôle reste distincte d’une base mesurée. Le minimum d’adoption affiché vient du serveur.
+Dans **Réseau › SSR et PPP › Position des bases**, une base sans contrôle reste distincte d’une base mesurée. Le minimum d’adoption affiché vient du serveur. **Adopter** demande une solution fixe de moins de 10 minutes ; la page montre la valeur, la relit juste avant d’enregistrer et redemande votre accord si elle a changé de plus de 5 mm.
 
 ---
 

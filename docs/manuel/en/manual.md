@@ -526,7 +526,7 @@ docker compose exec ppp gnss-ppp post --rtcm <file> --near <unix time> --sp3 …
 
 ### Base positions
 
-Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption.
+Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption. **Adopt** needs a fixed solution less than 10 minutes old; the page shows the value, reads it again just before saving and asks you again if it changed by more than 5 mm.
 
 ---
 
