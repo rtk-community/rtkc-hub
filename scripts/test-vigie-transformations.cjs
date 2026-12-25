@@ -97,6 +97,45 @@ essai(async ({ page, bloc, api, ouvrir }) => {
   assert.deepEqual(tr.rules.keep_types, [1077], 'keep_types inchangé après le refus');
   console.log('ok avertissement et refus');
 
+  // Principaux MSM7 coupés, les plus rares gardés : l'interrupteur reste activé, la page prévient.
+  await partir({ drop_types: [1077, 1097, 1127] });
+  assert.deepEqual(await etats(), [true, true]);
+  assert.match(await page.locator('#tr-avis').textContent(), /n’émet que du MSM7.*GLONASS \(1087\) passe encore/);
+  // Les sept MSM7 coupés : rallumer MSM7 laisse 1087 coupé, la page le dit et indique le geste qui le répare.
+  await partir({ drop_types: [...MSM7, 1087] });
+  await page.locator('#tr-msm7').click();
+  await enregistrer();
+  assert.deepEqual(tr.rules.drop_types, [1087]);
+  assert.deepEqual(await etats(), [true, true]);
+  assert.match(await page.locator('#tr-avis').textContent(), /^Le MSM7 de GLONASS \(1087\) est coupé par les règles/);
+  await page.locator('#tr-glo').click();
+  assert.equal(await page.locator('#tr-avis').count(), 0, 'GLONASS coupé par son interrupteur : rien à signaler');
+  await page.locator('#tr-glo').click();
+  await enregistrer();
+  assert.deepEqual(tr.rules.drop_types, [], '1087 rallumé');
+  assert.equal(await page.locator('#tr-avis').count(), 0);
+  console.log('ok MSM7 coupés en partie');
+
+  // Téléphone : le refus et les avertissements se lisent près de l'interrupteur touché.
+  const visible = () => page.locator('#tr-avis').evaluate((e) => {
+    const b = e.getBoundingClientRect(), x = b.left + b.width / 2;
+    return b.top >= 0 && b.bottom <= innerHeight && [b.top + 2, b.bottom - 2].every((y) => e.contains(document.elementFromPoint(x, y)));
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [lang, refus] of [['fr', /^Refusé/], ['en', /^Refused/]]) {
+    await page.evaluate((l) => localStorage.setItem('rtkc.lang', l), lang);
+    for (const [regles, attendu] of [[{ keep_types: [1077] }, refus], [{}, /1077, 1097, 1127/]]) {
+      await partir(regles);
+      // Pire cas : l'interrupteur touché est tout en bas de l'écran.
+      await page.locator('#tr-msm7').evaluate((e) => { e.scrollIntoView({ block: 'end' }); e.focus({ preventScroll: true }); });
+      await page.keyboard.press('Space');
+      assert.match(await page.locator('#tr-avis').textContent(), attendu);
+      assert(await visible(), lang + ' : message dans la zone visible');
+      if (process.env.CAPTURE390 && regles.keep_types) await page.screenshot({ path: process.env.CAPTURE390 + lang + '.png' });
+    }
+  }
+  console.log('ok messages visibles sur téléphone');
+
   // Anglais, téléphone.
   await page.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
   await page.setViewportSize({ width: 360, height: 800 });

@@ -37,7 +37,9 @@
       posRef: "Référence validée du hub", posBase: "Celle de la base (inchangée)", posFixe: "Position fixe (X, Y, Z)",
       msm7: "Garder les messages MSM7", glonass: "Garder GLONASS", eph: "Espacer les éphémérides (60 s)", active: "activé", coupe: "coupé",
       sansObs: "Avec ces règles, le flux publié ne contient aucune observation : un rover ne peut pas s’en servir pour le RTK.",
-      siMsm7: "MSM7 coupé (celui de GLONASS suit l’interrupteur GLONASS). Si la base n’émet que du MSM7, le flux publié n’aura aucune observation GPS, Galileo ou BeiDou.",
+      siMsm7: "Les MSM7 de GPS, Galileo et BeiDou (1077, 1097, 1127) sont coupés. Si la base n’émet que du MSM7, le flux publié n’aura aucune observation de ces constellations.",
+      gloPasse: " Celui de GLONASS (1087) passe encore.",
+      gloCoupe: "Le MSM7 de GLONASS (1087) est coupé par les règles (JSON). Pour le garder, coupez puis rallumez « Garder GLONASS ».",
       rienGarde: "Refusé : la liste keep_types serait vide, et une liste vide laisse tout passer. Changez plutôt les règles (JSON).",
       json: "Règles (JSON)", jsonAide: "position_from_reference, rewrite_position [X, Y, Z] en mètres, keep_types ou drop_types (listes de types RTCM), min_interval_s {\"type\": secondes}.",
       enregistrer: "Enregistrer", annuler: "Annuler", supprimer: "Supprimer", creerBtn: "Créer la transformation",
@@ -61,7 +63,9 @@
       posRef: "Hub's validated reference", posBase: "The base's own (unchanged)", posFixe: "Fixed position (X, Y, Z)",
       msm7: "Keep MSM7 messages", glonass: "Keep GLONASS", eph: "Space out ephemerides (60 s)", active: "on", coupe: "off",
       sansObs: "With these rules, the published stream contains no observations: a rover cannot use it for RTK.",
-      siMsm7: "MSM7 off (GLONASS MSM7 follows the GLONASS switch). If the base only sends MSM7, the published stream will have no GPS, Galileo or BeiDou observations.",
+      siMsm7: "GPS, Galileo and BeiDou MSM7 (1077, 1097, 1127) are off. If the base only sends MSM7, the published stream will have no observations from these constellations.",
+      gloPasse: " GLONASS MSM7 (1087) still goes through.",
+      gloCoupe: "GLONASS MSM7 (1087) is off because of the rules (JSON). To keep it, turn “Keep GLONASS” off, then on again.",
       rienGarde: "Refused: the keep_types list would be empty, and an empty list lets everything through. Change the rules (JSON) instead.",
       json: "Rules (JSON)", jsonAide: "position_from_reference, rewrite_position [X, Y, Z] in metres, keep_types or drop_types (lists of RTCM types), min_interval_s {\"type\": seconds}.",
       enregistrer: "Save", annuler: "Cancel", supprimer: "Delete", creerBtn: "Create the transformation",
@@ -102,7 +106,9 @@
       msm7: MSM7.some(passent),
       glonass: GLONASS.filter(observation).some(passent),
       eph: EPHEMERIDES.every(function (t) { return Number(mi[String(t)]) === 60; }),
-      observations: OBSERVATIONS.some(passent)
+      observations: OBSERVATIONS.some(passent),
+      principaux: [1077, 1097, 1127].some(passent), // MSM7 de GPS, Galileo et BeiDou
+      glo7: passent(1087)
     };
   }
   // Réglages touchés (f ne contient que ceux-là) → règles ; tout le reste est rendu tel quel.
@@ -140,6 +146,15 @@
       ' aria-label="' + libelle + " : " + (on ? t.active : t.coupe) +
       '"><span></span></span><span style="font-size:14px">' + libelle + "</span></div>";
   }
+  // Sous les interrupteurs : le refus d'un geste, puis ce que les règles coupent sans que les interrupteurs le disent.
+  function avis(t, f) {
+    var l = message && message.ici ? [message.texte] : [];
+    if (!f.observations) { l.push(t.sansObs); } else {
+      if (!f.principaux) { l.push(t.siMsm7 + (f.glo7 ? t.gloPasse : "")); }
+      if (f.glonass && !f.glo7) { l.push(t.gloCoupe); }
+    }
+    return l.length ? '<div id="tr-avis" style="margin-top:14px">' + l.map(function (x) { return VR.message("warn", x); }).join("") + "</div>" : "";
+  }
   function editeur(lg, t, d, x, op) {
     var esc = VR.esc, nouv = !x;
     var b = brouillon || (x ? { nom: x.name, source: x.source_mount, cible: x.target_mount, regles: x.rules || {} } : { nom: "", source: "", cible: "", regles: { position_from_reference: true } });
@@ -153,7 +168,7 @@
       }).join("") + "</select></div></div>";
     var bascules = '<div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">' + interrupteur("tr-msm7", t.msm7, f.msm7, t, op) + interrupteur("tr-glo", t.glonass, f.glonass, t, op) +
       interrupteur("tr-eph", t.eph, f.eph, t, op) + "</div>" +
-      (f.observations && f.msm7 ? "" : '<div id="tr-avis" style="margin-top:14px">' + VR.message("warn", f.observations ? t.siMsm7 : t.sansObs) + "</div>");
+      avis(t, f);
     var json = '<details style="margin-top:14px"><summary style="cursor:pointer;font-size:14px">' + t.json + '</summary><div class="fd" style="margin-top:10px"><label for="tr-json">' + t.json +
       '</label><textarea id="tr-json" rows="6" spellcheck="false" style="padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 13px \'IBM Plex Mono\',monospace"' + dis + ">" +
       esc(JSON.stringify(b.regles, null, 2)) + '</textarea><span class="hint">' + t.jsonAide + "</span></div></details>";
@@ -222,7 +237,7 @@
           }).join("") + "</tbody></table></div>";
       }
       var x = liste.find(function (y) { return y.id === choix; });
-      var msg = message ? VR.message(message.sorte, message.texte) : "";
+      var msg = message && !message.ici ? VR.message(message.sorte, message.texte) : "";
       var edite = choix !== null && (x || choix === "nouvelle");
       return VR.ph(t.titre, t.phrase, actions) + msg + '<div class="g"><section class="p c12">' + VR.tete("recharger", t.titre, d.liste ? esc(VR.nombre(liste.length, lg)) : null) + corps + "</section>" +
         (edite ? editeur(lg, t, d, x, op) : "") + "</div>" + (edite ? plus(t, d, x, op, liste) : "");
@@ -279,14 +294,16 @@
           var touche = {};
           touche[c[1]] = s.getAttribute("data-on") !== "true";
           var b = lire(touche);
-          if (b.regles) { brouillon = b; message = null; o.rendre(); } else { dire("warn", t.rienGarde); }
+          if (b.regles) { brouillon = b; message = null; } else { message = { texte: t.rienGarde, ici: true }; }
+          o.rendre();
           var n = $(id); if (n) { n.focus(); }
+          var a = $("tr-avis"); if (a) { a.scrollIntoView({ block: "nearest" }); }
         };
         s.addEventListener("click", basculer);
         s.addEventListener("keydown", function (e) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); basculer(); } });
       });
       var sel = $("f825156");
-      if (sel) { sel.addEventListener("change", function () { var b = lire({ position: sel.value }); if (b.regles) { brouillon = b; } o.rendre(); }); }
+      if (sel) { sel.addEventListener("change", function () { var b = lire({ position: sel.value }); if (b.regles) { brouillon = b; message = null; } o.rendre(); }); }
       ["tr-nom", "f443187", "f641586"].forEach(function (id) {
         var c = $(id);
         if (c) { c.addEventListener("input", function () { var b = lire(); brouillon = { nom: b.nom, source: b.source, cible: b.cible, regles: b.regles || (brouillon && brouillon.regles) || (x ? x.rules : {}) }; }); }
