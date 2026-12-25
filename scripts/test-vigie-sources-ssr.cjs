@@ -2,8 +2,9 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('2-sources','ssr.html',['neuf','normal','panne'],(api,etat)=>{
-  api['/api/v1/demo/ssr'] = {active:false};
+verifier('2-sources','ssr.html',['neuf','normal','panne','demo-illisible'],(api,etat)=>{
+  if(etat==='demo-illisible') delete api['/api/v1/demo/ssr'];
+  else api['/api/v1/demo/ssr'] = {active:false};
   api['/api/v1/ssr/history'] = {enabled:false,sources:[]};
   const vide = etat==='neuf', panne = etat==='panne';
   const recent = new Date().toISOString();
@@ -12,7 +13,14 @@ verifier('2-sources','ssr.html',['neuf','normal','panne'],(api,etat)=>{
       daily:[],state:{status:panne?'down':'up',updated_at:recent,last_rx_at:recent,active:true}}],
     consumers:{sessions:2,ppp_bases:8},state:vide?null:{status:panne?'error':'publishing',
       last_combined_at:new Date(Date.now()-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
-},async ({main,etat,page})=>{
+},async ({main,etat,page,appels})=>{
+  assert.equal(await main.locator('[data-demo-illisible][role=alert]').count(),Number(etat==='demo-illisible'));
+  if(etat==='demo-illisible') {
+    assert.ok(appels.includes('/api/v1/ssr'));
+    await main.locator('#ssr-ajouter').click({timeout:2000});
+    await main.locator('#ssr-f-hote:focus').waitFor({timeout:2000});
+    return;
+  }
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'ssr.html');
   assert.equal(await main.locator('#ssr-combinaison').count(),Number(etat!=='neuf'));
   assert.equal(await main.locator('#ssr-form').count(),0);
