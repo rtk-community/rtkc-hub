@@ -46,6 +46,7 @@ function phrase(corps) { return "$" + corps + "*" + ctx.RoverCore.nmeaChecksum(c
   ws.onmessage({data: new Uint8Array([1])}); p.renderBandeau();
   verifier(panneau[0] === "ok", "premiers octets");
   p.onNmea(phrase("GNGGA,120000,,,,,0,00,99.9,,,,,,"));
+  verifier(p.S.ggaAt === maintenant && !p.S.positionAt, "GGA vide récente");
   p.sendGga(); verifier(!messages.length, "aucune position vide");
   const ligne = phrase("GNGGA,120000,4707.40736,N,00133.25890,W,4,18,0.6,52.310,M,48.100,M,1.0,0001");
   p.onNmea(ligne); p.sendGga();
@@ -64,13 +65,14 @@ function phrase(corps) { return "$" + corps + "*" + ctx.RoverCore.nmeaChecksum(c
   p.stopCorrections(); ws.onmessage({data: new Uint8Array([2])});
   verifier(!ecrits, "aucune écriture après arrêt");
   p.S.wanted = true;
-  for (const [code, sec] of Object.entries({caster_closed:2, caster_unavailable:2, caster_refused:600,
+  for (const [code, sec] of Object.entries({caster_closed:2, caster_unavailable:2, caster_refused:2,
     invalid_message:2, unauthorized:600, token_revoked:600, mountpoint_unknown:300})) {
     const suite = p.startCorrections();
     tickets.at(-1)({ticket:"suivant"});
     await suite;
     delai = 0;
     sockets.at(-1).onclose({reason:JSON.stringify({code})});
+    if (sec >= 300) verifier(panneau[1].includes((sec / 60) + " min"), "attente " + code);
     verifier(ctx.RoverCore.closeReason(code) !== code && delai === sec * 1000, code);
   }
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -279,6 +279,11 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     // Nouveau hub (base réinitialisée) : on repart de son dernier numéro.
                     tracing::warn!("hub : nouvelle instance, reprise des événements à {last}");
                     cursor = None;
+                    set(&shared, |h| {
+                        h.active.clear();
+                        h.alerts.clear();
+                        h.last_seq = cursor;
+                    });
                 }
                 instance = id.clone();
                 match cursor {
@@ -309,6 +314,11 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     body["code"].as_str().unwrap_or("resynchronisation")
                 );
                 cursor = last;
+                set(&shared, |h| {
+                    h.active.clear();
+                    h.alerts.clear();
+                    h.last_seq = cursor;
+                });
                 instance = body["hub_instance_id"].as_str().map(str::to_string);
                 None
             }
@@ -341,6 +351,8 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     "waiting"
                 };
                 h.last_error = Some(msg.clone());
+                h.active.clear();
+                h.alerts.clear();
             });
             tracing::warn!("hub : {msg} ; nouvel essai dans {} s", wait.as_secs());
             tokio::time::sleep(wait).await;

@@ -104,6 +104,7 @@ class Caster:
             vite = montage.startswith('VITE')
             bloc = b''.join(trame_rtcm() for _ in range(16)) if vite else trame_rtcm(100)
             s.settimeout(0.5)
+            prochaine = time.monotonic()
             reste = b''
             while not self.fin:
                 if vite:
@@ -122,8 +123,9 @@ class Caster:
                     finally:
                         s.settimeout(0.5)
                 else:
-                    if not montage.startswith('VIDE'):
+                    if montage != 'SILENCE' and (not montage.startswith('VIDE') or time.monotonic() >= prochaine):
                         s.sendall(bloc)
+                        prochaine = time.monotonic() + 10
                     fin = time.monotonic() + 1
                     while time.monotonic() < fin:
                         try:
@@ -181,6 +183,7 @@ class Rover:
         self.rtcm = self.fausses = 0
         self.derniere_rtcm = 0.0
         self.ferme = False
+        self.cloture = None
         if lire:
             self.lire()
 
@@ -218,6 +221,8 @@ class Rover:
                 self.derniere_rtcm = time.monotonic()
                 if len(c) < 6 or c[0] != 0xD3 or crc24q(c[:-3]) != int.from_bytes(c[-3:], 'big'):
                     self.fausses += 1
+            elif op == 8 and len(c) >= 2:
+                self.cloture = (int.from_bytes(c[:2], 'big'), json.loads(c[2:]).get('code'), time.monotonic())
             elif op == 10:
                 self.pongs.append(c)
             elif op == 1:
@@ -348,6 +353,8 @@ def essai_muet(port, tls, caster):
     lent.lire(debit=200_000)
     muet_tls = Rover(port, 'VITEMUETTLS', lire=False, rcvbuf=4096, tls=tls)
     vides = [Rover(port, 'VIDE'), Rover(port, 'VIDETLS', tls=tls)]
+    debut_silence = time.monotonic()
+    silence = Rover(port, 'SILENCE')
     for nom, montage in (('', 'VITEMUET'), (' (TLS)', 'VITEMUETTLS')):
         rendue = attendre(lambda: montage in caster.ferme, max(1, debut + 60 - time.monotonic()))
         duree = caster.ferme.get(montage, time.monotonic()) - debut
@@ -357,10 +364,13 @@ def essai_muet(port, tls, caster):
     n = lent.rtcm
     verifier('un rover lent (200 ko/s) garde la sienne', attendre(lambda: lent.rtcm > n + 20 or lent.ferme, 10)
              and not lent.ferme and not lent.fausses, f'{lent.rtcm} trames')
-    verifier('un rover à qui rien n\'est envoyé garde la sienne, en clair et en TLS',
-             not any(v.ferme for v in vides) and not {'VIDE', 'VIDETLS'} & set(caster.ferme),
+    verifier('une petite trame toutes les 10 s garde la place, en clair et en TLS',
+             all(v.rtcm >= 4 and not v.fausses for v in vides) and not any(v.ferme for v in vides) and not {'VIDE', 'VIDETLS'} & set(caster.ferme),
              f'{time.monotonic() - debut:.0f} s')
-    for x in (muet, muet_tls, lent, *vides):
+    verifier('fermeture sur silence de la source', silence.cloture is not None
+             and silence.cloture[:2] == (1011, 'caster_silent')
+             and 29 <= silence.cloture[2] - debut_silence <= 35, str(silence.cloture))
+    for x in (muet, muet_tls, lent, silence, *vides):
         x.fermer()
 
 

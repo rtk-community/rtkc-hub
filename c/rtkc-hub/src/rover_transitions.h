@@ -104,7 +104,7 @@ static size_t transitions(const seen_t *old, const seen_t *nw, trans_t *v)
 			  mp),
 		     json_text(json_pack("{s:{s:I, s:I}}", "reference_generation", "from", (json_int_t)old->rg, "to",
 					 (json_int_t)nw->rg)));
-	if (!old->out_of_coverage && nw->out_of_coverage)
+	if ((!same || !old->out_of_coverage) && nw->out_of_coverage)
 		push(v, &n, "out_of_coverage", "warning", dupf("ligne de base au-delà de la couverture"), dupf("{}"));
 	return n;
 }

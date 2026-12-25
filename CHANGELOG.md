@@ -197,7 +197,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
-- Rover. La page affiche l’arrivée réelle des corrections, change de liaison avec la base et cesse d’envoyer les positions anciennes. Le client C conserve l’historique à la reconnexion et renouvelle les alertes courantes.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 

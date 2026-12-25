@@ -417,7 +417,11 @@ async fn client(
                             out.extend(line(&watch.to_json()));
                         }
                         Command::Poll => {
-                            let f = shared.fix.lock().unwrap().snapshot(now_ms());
+                            let now = now_ms();
+                            let mut f = shared.fix.lock().unwrap().snapshot(now);
+                            f.valid &= f.updated_ms.is_some_and(|t| {
+                                now.saturating_sub(t) <= (crate::state::POSITION_STALE_AFTER_S * 1000) as i64
+                            });
                             let sky: Vec<Value> = sky(&f).into_iter().collect();
                             out.extend(line(&json!({
                                 "class": "POLL", "time": iso_from_ms(now_ms()),
@@ -458,7 +462,10 @@ async fn client(
                 }
                 if watch.enable && watch.json {
                     let now = now_ms();
-                    let f = shared.fix.lock().unwrap().snapshot(now);
+                    let mut f = shared.fix.lock().unwrap().snapshot(now);
+                    f.valid &= f.updated_ms.is_some_and(|t| {
+                        now.saturating_sub(t) <= (crate::state::POSITION_STALE_AFTER_S * 1000) as i64
+                    });
                     let mut out = line(&tpv(&f));
                     if last_sky_ms.is_none_or(|t| now - t >= SKY_EVERY_MS) {
                         if let Some(s) = sky(&f) {

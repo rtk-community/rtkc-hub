@@ -133,9 +133,11 @@
   }
 
   /** Attente avant la reconnexion n (contrat R11 : repli exponentiel borné, avec aléa). */
-  function backoffSeconds(n, rnd) {
+  function backoffSeconds(n, rnd, code) {
+    if (code === "mountpoint_unknown") return 300;
+    if (code === "unauthorized" || code === "token_revoked") return 600;
     const base = Math.min(60, 2 ** Math.min(n, 6));
-    return Math.round(base * (0.75 + 0.5 * (rnd == null ? Math.random() : rnd)));
+    return Math.max(2, Math.ceil(base * (0.5 + (rnd == null ? Math.random() : rnd) / 2)));
   }
 
   /** Raison de fermeture de la passerelle (texte JSON {code}) en clair. */
@@ -145,13 +147,13 @@
     return code;
   }
 
-  function closeReason(reason) {
+  function closeReason(reason, en) {
     const code = closeCode(reason);
     const text = {
       caster_closed: "flux fermé par la base",
       caster_silent: "aucune donnée depuis 30 s",
       caster_unavailable: "source indisponible",
-      caster_refused: "accès à la source refusé",
+      caster_refused: en ? "unexpected answer from the source" : "réponse inattendue de la source",
       invalid_message: "message invalide",
       unauthorized: "accès refusé",
       token_revoked: "autorisation retirée",
@@ -403,7 +405,7 @@
     relinkAttempts: 0, opening: false, splitter: new LineSplitter(), rxBytes: 0,
     ws: null, wsTour: 0, ouvert: 0, mount: null, wanted: false, attempts: 0, retryTimer: null, ggaTimer: null,
     bytesIn: 0, bytesOut: 0, dropped: 0, lastRtcm: 0, writeErrAt: 0,
-    gga: null, ggaAt: 0, ggaLine: null, gst: null, bases: [], advice: null, browserPos: null,
+    gga: null, ggaAt: 0, positionAt: 0, repriseAt: 0, ggaLine: null, gst: null, bases: [], advice: null, browserPos: null,
     survey: null, points: [], wakeLock: null, clearArmed: null,
   };
 
@@ -561,7 +563,7 @@
   }
 
   function position() {
-    if (S.gga && S.gga.lat != null && Date.now() - S.ggaAt <= 30000) return { lat: S.gga.lat, lon: S.gga.lon, alt: S.gga.alt };
+    if (S.gga && S.gga.lat != null && Date.now() - S.positionAt <= 30000) return { lat: S.gga.lat, lon: S.gga.lon, alt: S.gga.alt };
     if (S.browserPos) return { ...S.browserPos };
     return null;
   }
@@ -773,7 +775,8 @@
       const first = !S.gga || S.gga.lat == null;
       S.gga = g;
       S.ggaLine = g.lat != null && g.lon != null ? line.trim() : null;
-      S.ggaAt = S.ggaLine ? Date.now() : 0;
+      S.ggaAt = Date.now();
+      S.positionAt = S.ggaLine ? S.ggaAt : 0;
       if (first && g.lat != null) loadAdvice().then(renderBases);
       if (S.survey && g.lat != null) surveyEpoch(g);
       renderFix();
@@ -841,6 +844,8 @@
     } else if (S.wanted && S.ws && S.ws.readyState === 1) {
       bandeau("ok", t("Corrections reçues de ", "Corrections received from ") + S.mount +
         (S.link ? "." : t(" ; aucun récepteur relié pour les utiliser.", "; no receiver linked to use them.")));
+    } else if (S.wanted && S.repriseAt > Date.now()) {
+      bandeau("warn", t("Nouvel essai dans ", "Next attempt in ") + Math.ceil((S.repriseAt - Date.now()) / 60000) + " min");
     } else if (S.wanted) {
       bandeau("warn", t("Corrections demandées à ", "Corrections requested from ") + S.mount + t(" : connexion en cours.", ": connecting."));
     } else if (S.link) {
@@ -909,7 +914,7 @@
 
   function sendGga() {
     if (!S.ws || S.ws.readyState !== 1) return;
-    let line = Date.now() - S.ggaAt <= 30000 ? S.ggaLine : null;
+    let line = Date.now() - S.positionAt <= 30000 ? S.ggaLine : null;
     if (!line && S.browserPos) line = ggaFromPosition(S.browserPos.lat, S.browserPos.lon, S.browserPos.alt);
     if (line) S.ws.send(line);
   }
@@ -924,6 +929,7 @@
   };
 
   async function openWs() {
+    S.repriseAt = 0;
     if (!S.wanted) return;
     const tour = ++S.wsTour;
     let tk;
@@ -947,7 +953,7 @@
       if (S.ws !== ws || tour !== S.wsTour) return ws.close(1000);
       S.lastRtcm = 0;
       S.ouvert = Date.now();
-      pastille("rv-corr-etat", "ok", t("en cours (", "running (") + S.mount + ")");
+      pastille("rv-corr-etat", "warn", t("en attente de données", "waiting for data"));
       log(t("corrections : ", "corrections: ") + S.mount);
       sendGga();
       clearInterval(S.ggaTimer);
@@ -963,11 +969,12 @@
         if (!e || !e.type) return;
         log(t("hub : ", "hub: ") + (e.message || e.type));
         if (/^base_(degraded|quarantined)$|^out_of_coverage$/.test(e.type)) pastille("rv-corr-etat", "warn", e.message || e.type);
-        else if (/^base_(restored|switched)$/.test(e.type)) pastille("rv-corr-etat", "ok", S.mount || t("corrections", "corrections"));
+        else if (S.lastRtcm && /^base_(restored|switched)$/.test(e.type)) pastille("rv-corr-etat", "ok", S.mount || t("corrections", "corrections"));
         return;
       }
       const bytes = new Uint8Array(ev.data);
       if (!bytes.length) return;
+      if (!S.lastRtcm) pastille("rv-corr-etat", "ok", t("en cours (", "running (") + S.mount + ")");
       S.bytesIn += bytes.length;
       if (Date.now() - S.ouvert >= 60000) S.attempts = 0;
       S.lastRtcm = Date.now();
@@ -993,7 +1000,7 @@
       clearInterval(S.ggaTimer);
       S.ws = null;
       if (!S.wanted) return;
-      const r = closeReason(ev.reason);
+      const r = closeReason(ev.reason, EN);
       log(t("passerelle fermée : ", "gateway closed: ") + (EN ? CLOSE_EN[r] || r : r));
       retry(closeCode(ev.reason));
     };
@@ -1001,10 +1008,8 @@
 
   function retry(code) {
     if (!S.wanted) return;
-    const base = Math.min(60, 2 ** Math.min(++S.attempts, 6));
-    const s = code === "mountpoint_unknown" ? 300 :
-      ["caster_refused", "unauthorized", "token_revoked"].includes(code) ? 600 :
-        Math.max(2, Math.ceil(base * (0.5 + Math.random() / 2)));
+    const s = backoffSeconds(++S.attempts, null, code);
+    S.repriseAt = s >= 300 ? Date.now() + s * 1000 : 0;
     pastille("rv-corr-etat", "warn", t("reprise dans ", "retry in ") + s + " s");
     renderBandeau();
     clearTimeout(S.retryTimer);

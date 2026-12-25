@@ -23,5 +23,14 @@ int main(void)
 	changement(true, false, "base_degraded");
 	changement(false, true, "base_quarantined");
 	changement(false, false, nullptr);
+	const seen_t a = {.served = "A", .out_of_coverage = true};
+	const seen_t b = {.served = "B", .out_of_coverage = true};
+	trans_t v[5];
+	assert(transitions(&a, &b, v) == 2);
+	assert(!strcmp(v[1].kind, "out_of_coverage"));
+	for (size_t i = 0; i < 2; i++) {
+		free(v[i].msg);
+		free(v[i].data);
+	}
 	return 0;
 }

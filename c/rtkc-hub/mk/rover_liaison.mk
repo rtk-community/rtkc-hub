@@ -15,3 +15,5 @@ check-rover-alertes: $(B)/test-rover-alertes-san
 	$<
 $(B)/test-rover-alertes-san: tests/test_rover_alertes.c $(CLIENT_ALERTES_SRC) ../../c_port/include/rover/rv_services.h $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< $(CLIENT_ALERTES_SRC) $(GNSS_LIB_SAN) -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+ALL_C += tests/test_rover_transitions.c tests/test_rover_alertes.c

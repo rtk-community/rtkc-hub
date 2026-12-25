@@ -73,8 +73,12 @@ assert.deepEqual(sorted.map((b) => b.mountpoint), ["PRES", "LOIN"]);
 ok("bases triées par distance");
 
 // Reprise : repli exponentiel borné à 60 s (± 25 %), raisons de fermeture en clair.
-assert.equal(R.backoffSeconds(0, 0.5), 1); assert.equal(R.backoffSeconds(3, 0.5), 8);
-assert.equal(R.backoffSeconds(20, 0.5), 60); assert.ok(R.backoffSeconds(20, 1) <= 75);
+assert.equal(R.backoffSeconds(0, 0.5), 2); assert.equal(R.backoffSeconds(3, 0.5), 6);
+assert.equal(R.backoffSeconds(20, 0.5), 45); assert.equal(R.backoffSeconds(20, 1), 60);
+assert.equal(R.backoffSeconds(1, 0, "unauthorized"), 600);
+assert.equal(R.backoffSeconds(1, 0, "token_revoked"), 600);
+assert.equal(R.backoffSeconds(1, 0, "mountpoint_unknown"), 300);
+assert.equal(R.backoffSeconds(1, 0, "caster_refused"), 2);
 assert.equal(R.closeReason('{"code":"ticket_invalid"}'), "ticket refusé ou expiré");
 assert.equal(R.closeReason("autre"), "autre");
 ok("reprise bornée et raisons de fermeture");
