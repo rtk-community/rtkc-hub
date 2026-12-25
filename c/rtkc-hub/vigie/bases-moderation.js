@@ -91,13 +91,11 @@
     if (by === "watch" || by === "regles" || by === "hub") { return t.auto; }
     return esc(by);
   }
-  function interrupteur(on, label, t, attrs) {
+  function interrupteur(on, label, t) {
     if (typeof on !== "boolean") { return '<span data-regle-inconnue>' + t.regleInconnue + "</span>"; }
     var nom = esc(label) + (lg() === "en" ? ": " : " : ") + (on ? t.active : t.coupee);
-    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;" + "background:" + (on ? "var(--ok)" : "var(--line)");
-    var rond = '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
-    return attrs ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + nom + '"' + attrs + ' style="' + st + ";border:0;padding:0;cursor:pointer" + rond + "</button>"
-      : '<span role="img" aria-label="' + nom + '" style="' + st + rond + "</span>";
+    return '<span role="img" class="interrupteur gd" data-on="'+on+'" aria-label="'+nom+'"><span></span></span>';
+
   }
   function etatRegles(d) {
     // Le hub applique déjà les valeurs par défaut avant de renvoyer toutes les règles.
@@ -321,7 +319,7 @@
     d.watch=r[3]; d.config=r[3]?.config; d.watchListe=r[4]||[]; d.reseau=r[5]; d.regles=r[6]; d.incert=r[7];
     if(d.regles && Object.keys(etatRegles(d)).length!==6) {erreurs.push("moderation/base-rules");}
     if(d.watch && !d.config) {erreurs.push("watch");}
-    d.compte=r[8]?.bases_by_state; d.courriel=r[9]?.notify_owner===true;
+    d.compte=r[8]?.bases_by_state; d.courriel=r[9]?r[9].notify_owner===true:null;
     d.alertes=r[2]||[];
     if (d.watchListe.length===5000 && d.bases.length>5000) {erreurs.push("watch/bases");}
     if (d.alertes.length===2000) {erreurs.push("alerts");}
@@ -497,19 +495,29 @@
   var bornes={move_warn_m:[0.5,500,100],move_crit_m:[1,5000,100],sustain_min:[1,1440,1],correct_after_h:[0.5,720,1]};
   function seuils(d) {
     var r = {}, valeurs={};
+    st.champ=null;
     for (var k of Object.keys(bornes)) {
       var b=bornes[k], texte=String(st.saisies[k]??d.config[k]*b[2]).trim().replace(",",".");
       var v=/^\d+(?:\.\d+)?$/.test(texte)?Number(texte):NaN;
       if (!(v>=b[0]&&v<=b[1]) || (k==="sustain_min"&&!Number.isInteger(v))) {
+        st.champ=k;
         throw Error(tr("De "+b[0]+" à "+b[1]+".","From "+b[0]+" to "+b[1]+"."));
       }
       valeurs[k]=Number((v/b[2]).toFixed(9));
       if (Object.hasOwn(st.saisies,k)&&valeurs[k]!==d.config[k]) {r[k]=valeurs[k];}
     }
     if (valeurs.move_crit_m<=valeurs.move_warn_m) {
+      st.champ="move_crit_m";
       throw Error(tr("Le seuil pour couper doit dépasser celui pour avertir.","The limit to cut must exceed the limit to warn."));
     }
     return r;
+  }
+  function annonce(zone) {
+    if (st.confirmation || st.zone!==zone || !(st.message||st.erreur)) {return "";}
+    var erreur=!!st.erreur;
+    return '<div class="'+(erreur?"avis":"fait")+'" id="vb-annonce" role="'+(erreur?"alert":"status")+'">'+
+      VR.ico(erreur?VR.I.alerte:VR.I.coche,{taille:20})+'<span>'+esc(st.erreur||st.message)+'</span>'+
+      (!erreur&&st.undo?bouton(tr("Défaire","Undo"),"undo"):"")+'</div>';
   }
   function regles(d,op) {
     var cfg=d.config||{}, etats=etatRegles(d), t=T[lg()], md=d.regles?.moved_action, born=d.regles?.thresholds||{};
@@ -519,7 +527,7 @@
       var inc=k==="incertain", base=CODES.includes(k), on=inc?d.incert?.enabled:base?etats[k]:cfg[k];
       var actu=op && (!inc||d.me.role==="admin");
       var attrs=' id="bw-'+k+'" data-op="'+(inc?k:base?"regle":"watch")+'" data-cle="'+k+'"';
-      var controle=typeof on!=="boolean"||!actu?interrupteur(on,nom,t,""):
+      var controle=typeof on!=="boolean"||!actu?interrupteur(on,nom,t):
         '<input type="checkbox" class="interrupteur" role="switch" aria-label="'+esc(nom)+(lg()==="en"?": ":" : ")+(on?t.active:t.coupee)+'" aria-checked="'+on+'"'+attrs+(on?" checked":"")+'>';
       return '<div class="ru m-'+({muette:"res",notify_owner:"val",auto_restore:"bon",incertain:"alt"}[k]||ic)+'"><span class="mi pt'+(on===true?"":" nul")+'">'+VR.ico(IC[ic]||VR.I.alerte,{taille:19})+'</span><span><b>'+
         esc(nom)+'</b><small>'+esc(aide||"")+'</small>'+(inc&&!actu?'<small id="bw-incertain-admin">'+t.incertAdmin+'</small>':"")+
@@ -547,7 +555,7 @@
     }
     var ic=d.incert||{};
     return '<section class="p c7" id="bm-regles">'+VR.tete("reglages",tr("Ce que le hub fait seul","What the hub does by itself"))+
-      (op && (initial||st.reste||!complet)?bouton(st.reste?tr("Réessayer","Retry"):tr("Allumer les règles conseillées","Turn on the recommended rules"),
+      annonce("regles")+(op && (initial||st.reste||!complet)?bouton(st.reste?tr("Réessayer","Retry"):tr("Allumer les règles conseillées","Turn on the recommended rules"),
         "conseil","",complet?"":"disabled","p1")+(cfg.enabled===false?tr(" Allume aussi la surveillance."," Turns monitoring on too."):""):"")+
       '<div class="bm-cols"><div><h3 class="gr">'+tr("Il agit","It acts")+'</h3>'+
       ligneR("muette",tr("Base muette depuis ","Base silent for ")+(born.silent_min??"?")+" min",tr("Dégradée jusqu’à son retour.","Degraded until it returns."),"muet")+
@@ -562,7 +570,7 @@
       '</div></div><details class="plus" id="bm-avance"'+(st.avance?" open":"")+'><summary>'+tr("Avancé","Advanced")+'<span>'+tr("seuils, retour, correction de position","limits, return, position correction")+'</span></summary><div class="bm-seuils">'+
       champ("move_warn_m",tr("Avertir (cm)","Warn (cm)"))+champ("move_crit_m",tr("Couper (cm)","Cut (cm)"))+
       champ("sustain_min",tr("Pendant (min)","For (min)"))+champ("correct_after_h",tr("Après (heures)","After (hours)"))+'</div>'+
-      (op?bouton(tr("Enregistrer les seuils","Save limits"),"seuils","",d.config?"":"disabled"):"")+
+      annonce("seuils")+(op?bouton(tr("Enregistrer les seuils","Save limits"),"seuils","",d.config?"":"disabled"):"")+
       ligneR("auto_restore",tr("Remettre en service quand la position est de nouveau bonne","Restore when the position is correct again"),tr("Seulement si c’est le hub qui l’avait dégradée","Only if the hub had downgraded it"),"dep")+
       ligneR("auto_correct",tr("Adopter seul la nouvelle position","Automatically adopt the new position"),
         (cfg.correct_after_h??"?")+tr(" h. Sans effet avec Prévenir."," h. No effect with Notify."),"dep")+
@@ -570,9 +578,9 @@
       '</details>'+confirmation("")+'</section>';
   }
   function historique(d) {
-    var r=st.historique||d.regles?.history||[], t=T[lg()];
+    var r=d.regles?(st.historique||d.regles.history||[]):[], t=T[lg()];
     return '<section class="p" id="bm-historique">'+VR.tete("horloge",tr("Derniers changements","Latest changes"))+
-      (!d.regles?"?":!r.length?tr("Aucun changement.","No changes."):"")+
+      (!d.regles?VR.inconnu(lg(),tr("Historique indisponible.","History unavailable.")):!r.length?tr("Aucun changement.","No changes."):"")+
       '<ul class="hi">'+r.slice(0,st.changements).map(function(e){
         var motif=Object.hasOwn(t.raisons,e.reason)?t.raisons[e.reason]:e.reason?tr("Motif inconnu","Unknown reason"):"";
         var k=({active:"bon",validation:"val",degraded:"res",quarantine:"dep",archived:"autre"})[e.to]||"autre";
@@ -589,7 +597,7 @@
     stations.sort(function(a,b){return Number(a.verdict==="stable")-Number(b.verdict==="stable");});
     var deplacees=stations.filter(function(n){return n.verdict==="moved";}).length;
     var verifiees=stations.length && stations.every(function(n){return n.verdict==="stable";});
-    var verdict=deplacees===1?tr("1 base a bougé","1 base moved"):deplacees?VB.nb(deplacees,0,lg())+tr(" bases ont bougé"," bases moved"):
+    var verdict=!d.reseau?tr("inconnu","unknown"):deplacees===1?tr("1 base a bougé","1 base moved"):deplacees?VB.nb(deplacees,0,lg())+tr(" bases ont bougé"," bases moved"):
       verifiees?tr("aucune base n’a bougé","no base moved"):tr("non contrôlées","not checked");
     var visibles=stations.filter(function(n,i){return i<12 || n.verdict!=="stable";});
     var total=stats?Object.entries(stats).reduce(function(n,p){return p[0]==="archived"?n:n+p[1];},0):null;
@@ -628,7 +636,7 @@
   function contenu(l,d) {
     var t=T[l],op=operateur(d.me);
     if (CTX.d && (CTX.d.me?.role!==d.me?.role || CTX.d.me?.id!==d.me?.id)) {
-      st.reprises.clear();st.confirmation=null;st.undo=null;st.reste=null;st.historique=null;st.saisies={};
+      st.reprises.clear();st.confirmation=null;st.message="";st.erreur="";st.zone=null;st.champ=null;st.undo=null;st.reste=null;st.historique=null;st.saisies={};
     }
     CTX.d=d;VB.reg();
     if (d.reserve) {return VB.ph(t.titre,t.phrase,"")+'<section class="p">'+VB.vide("eteint",t.reserveT,t.reserveX,VB.actionVide("bases.html","antenna",t.reserveLien))+"</section>";}
@@ -650,11 +658,10 @@
         tr(" Dernière lecture complète à "," Last complete reading at ")+(st.derniere||"—")+'</span>'+
         bouton(tr("Réessayer","Retry"),"relire")+"</p>";
     }
-    if(st.message||st.erreur) {h+='<div class="c12" id="vb-annonce" role="status">'+esc(st.erreur||st.message)+(st.undo?bouton(tr("Défaire","Undo"),"undo"):"")+'</div>';}
     var near=d.alertes.find(function(a){return a.key==="near:antennes";});
     if (near) {h+='<div class="c12" role="alert">'+esc(near.message)+'</div>';}
-    if(!tous.length&&!part) {h+='<section class="p c12 neuf">'+VR.ico(VR.I.plus,{taille:32})+'<h2>'+tr("Aucune base pour l’instant","No bases yet")+'</h2><p>'+
-      tr("Les demandes de validation et les alertes des bases apparaîtront ici.","Base validation requests and alerts will appear here.")+'</p><a class="lb p1" href="acces-stations.html">'+tr("Relier une base","Connect a base")+"</a></section>";}
+    if(!tous.length&&!part) {h+='<section class="p c12 neuf">'+VR.ico(VR.I.plus,{taille:56})+'<h2>'+tr("Aucune base pour l’instant","No bases yet")+'</h2><p>'+
+      tr("Votre première base apparaîtra ici, à valider. Elle diffuse déjà en attendant.","Your first base will appear here for approval. It already broadcasts while it waits.")+'</p><a class="gros" href="acces-stations.html">'+tr("Relier une base","Connect a base")+"</a></section>";}
     else {
       var n=matchMedia("(max-width:640px)").matches?5:tous.length>200?8:12;
       var liste=(st.recherche.trim()?tous:actifs).filter(function(x){
@@ -675,7 +682,7 @@
       }
       h+='<section class="p c12 mdt-liste"><div class="cap"><h2>'+(part?tr("Au moins ","At least "):"")+(actifs.length===0&&!part?tr("Aucune base à traiter","No bases to handle"):
           actifs.length===1?tr("1 base à traiter","1 base to handle"):VB.nb(actifs.length,0,lg())+tr(" bases à traiter"," bases to handle"))+
-        '</h2>'+(actifs.length>1?'<span>'+tr("la plus urgente en premier","most urgent first")+"</span>":"")+'</div><div class="pmot">'+puce("",tr("Toutes","All"),actifs.length+(part?"+":""))+ordre.filter(function(k){return compte[k]||manque(k);}).map(function(k){
+        '</h2>'+(actifs.length>1?'<span>'+tr("la plus urgente en premier","most urgent first")+"</span>":"")+'</div>'+annonce("liste")+'<div class="pmot">'+puce("",tr("Toutes","All"),actifs.length+(part?"+":""))+ordre.filter(function(k){return compte[k]||manque(k);}).map(function(k){
           return puce(k,noms()[k],manque(k)?"?":compte[k]);}).join("")+'</div><div class="outils">'+
         '<label>'+tr("Chercher une base, même sans problème","Find a base, even without a problem")+'<input type="search" id="bm-recherche" placeholder="'+tr("Nom ou lieu","Name or place")+'" value="'+esc(st.recherche)+'"></label>'+
         (tous.length>200?"":'<details class="bm-filtres"'+(st.pays||st.situation?" open":"")+'><summary>'+tr("Zone et situation","Region and setting")+"</summary>")+
@@ -690,15 +697,20 @@
       h+='<ul class="at">'+liste.slice(0,n+st.page).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
         (liste.length>n+st.page?'<div class="pied"><span>'+VB.nb(n+st.page,0,lg())+tr(" sur "," of ")+VB.nb(liste.length,0,lg())+
           '</span>'+bouton(tr("Afficher la suite","Show more"),"suite")+'</div>':"")+
-        (!d.courriel&&op&&!d.erreurs.includes("bases-settings")?'<p class="cou">'+VR.ico(IC.mail,{taille:19})+
+        (d.courriel===false&&op?'<p class="nt cou">'+VR.ico(IC.mail,{taille:19})+
           '<span>'+tr("Courriel au propriétaire indisponible.","Owner email unavailable.")+' <a href="systeme-donnees.html">'+
           tr("L’allumer dans Système","Turn it on in System")+'</a></span></p>':"")+'</section>';
       sils=sils.filter(function(x){return (!st.situation||x.sit===st.situation)&&(!st.pays||x.pays===st.pays);});
       sils.sort(function(a,b){return (b.depuis||0)-(a.depuis||0);});
       if(!st.recherche.trim()&&(sils.length||part)) {h+='<section class="p c12">'+VR.tete("horloge",part?tr("Bases muettes","Silent bases"):sils.length===1?tr("1 base muette","1 silent base"):sils.length+tr(" bases muettes"," silent bases"),
         part?tr("total inconnu","unknown total"):sils.filter(function(x){return x.depuis>2592000;}).length+tr(" depuis plus de 30 j"," for more than 30 days"))+
-        '<p class="nt">'+tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at mut3">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
-        (sils.length>st.sil?bouton(tr("Afficher la suite","Show more"),"suite-s"):"")+'</section>';}
+        (part?VR.inconnu(lg(),tr("La liste peut être incomplète.","The list may be incomplete.")):"")+
+        '<p class="nt">'+(sils.some(function(x){return x.f.muette;})?
+          tr("Rien à faire pour les bases que le hub a passées en « dégradée ». ","No action needed for bases downgraded by the hub. "):"")+
+        tr("Une base silencieuse peut revenir seule. Après 30 jours, vous pouvez l’archiver.","A silent base may come back on its own. After 30 days you can archive it.")+'</p><ul class="at mut3">'+sils.slice(0,st.sil).map(function(x){return ligne(x,d,op);}).join("")+'</ul>'+
+        (sils.length?'<div class="pied"><span>'+tr("Les plus anciennes d’abord","Oldest first")+" · "+
+          VB.nb(Math.min(sils.length,st.sil),0,lg())+tr(" sur "," of ")+(part?"?":VB.nb(sils.length,0,lg()))+'</span>'+
+          (sils.length>st.sil?bouton(tr("Afficher la suite","Show more"),"suite-s"):"")+'</div>':"")+'</section>';}
     }
     return h+regles(d,op)+'<div class="c5 dr">'+historique(d)+(tous.length?ensemble(d,op):"")+"</div></div>";
   }
@@ -827,7 +839,12 @@
   function brancher(main,d,outils) {
     CTX.main=main;CTX.outils=outils;
     if (d.reserve) {st.confirmation=null;return;}
+    VR.brancherReessayer(main,outils);
     var q=main.querySelector("#bm-recherche");
+    if (st.champ && st.erreur && !st.confirmation) {
+      var champ=main.querySelector("#bw-"+st.champ);
+      if (champ) {champ.setAttribute("aria-invalid","true");champ.setAttribute("aria-describedby","vb-annonce");champ.focus();}
+    }
     if (st.confirmation && st.confirmation.mp && !main.querySelector("#bm-question")) {
       main.querySelector(".bm")?.insertAdjacentHTML("afterbegin",confirmation(st.confirmation.mp));
     }
@@ -872,6 +889,10 @@
           }
           if(st.confirmation){main.querySelector("#bm-question")?.focus();return;}
           st.origine={op:a,mp:el.dataset.mp,cle:k,reseau:!!el.closest("#bm-reseau")};
+          if (!a.startsWith("filtre-") && !["detail","relire","suite","suite-s","suite-h"].includes(a)) {
+            st.zone=a==="seuils"?"seuils":el.closest("#bm-regles")?"regles":"liste";
+            st.champ=null;
+          }
           if (a==="detail") {
             if (st.ouverts.has(mp)) {st.ouverts.delete(mp);}
             else {
@@ -914,7 +935,9 @@
             proposer(a,x,k,corps);return;
           }
           rendre();
-        } catch(err) {st.erreur=err.statut?VB.refus(err,lg()):err.message;rendre();}
+        } catch(err) {
+          if (!st.champ) {st.zone=el.closest("#bm-regles")?"regles":"liste";}
+          st.erreur=err.statut?VB.refus(err,lg()):err.message;rendre();}
       };
     });
   }

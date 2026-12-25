@@ -48,6 +48,15 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     assert.equal(await main.locator('[data-op=filtre-mer] b').innerText(),'?');
   }
   assert.equal(await main.locator('#bm-regles').count(),1);
+  if(etat==='neuf') {
+    assert(await main.locator('.neuf a.gros').isVisible());
+    assert.equal((await main.locator('.neuf svg').first().boundingBox()).width,56);
+    assert.match(await main.locator('.neuf p').innerText(),/à valider|for approval/);
+  }
+  if(etat==='normal') {
+    assert.equal(await main.locator('.mut3 .lg1, .mut3 .ok').count(),0);
+    assert.match(await main.locator('.mut3 + .pied').innerText(),/Les plus anciennes|Oldest first/);
+  }
   if(etat==='partiel')assert.equal(await main.locator('#bw-muette').count(),0);
   if(etat==='lecture')assert.equal(await main.locator('[role="switch"]').count(),0);
   if (await page.evaluate(()=>innerWidth===1440)) {

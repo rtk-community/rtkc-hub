@@ -41,6 +41,8 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await saisir('sustain_min','2000');
   await lien.click();
   assert.match(await bloc.innerText(),/De 1 à 1440/);
+  assert.match(await bloc.locator('#bm-avance #vb-annonce[role=alert]').innerText(),/De 1 à 1440/);
+  assert(await bloc.locator('#bw-sustain_min').evaluate(e=>e===document.activeElement && e.getAttribute('aria-invalid')==='true'));
   for(const [id,val] of [['move_warn_m','0,4'],['move_warn_m','501'],['move_crit_m','5001'],
       ['move_crit_m','0,9'],['sustain_min','2.1'],['correct_after_h','721'],['correct_after_h','0.49']]){
     await saisir('move_warn_m','3');await saisir('move_crit_m','10');await saisir('sustain_min','30');
@@ -115,4 +117,24 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await retour.waitFor();
   assert.equal(await bloc.locator('[data-mp=RETOUR][data-op=remettre]').count(),0);
   console.log('Un seul message simulé et choix de reprise conservé après relecture');
+  assert.equal(await bloc.locator('.mdt-liste #vb-annonce[role=status]').count(),1);
+  const erreurs={
+    'bases':'Les bases','bases-extras':'Les fiches','alerts':'Les alertes','watch':'La surveillance',
+    'watch/bases':'La surveillance des bases','network':'Le contrôle entre voisines','moderation/base-rules':'Les règles',
+    'watch/uncertainty':'Les incertitudes','overview':'Le bilan','bases-settings':'Les réglages des bases'
+  };
+  for (const [cle,texte] of Object.entries(erreurs)) {
+    const avant=api[racine+cle];
+    api[racine+cle]=r=>r.fulfill({status:503,json:{code:'indisponible'}});
+    await ouvrir('bases-moderation.html');
+    const avis=bloc.locator('.avis[role=alert]').first();
+    assert((await avis.innerText()).includes(texte),cle);
+    assert(await avis.locator('[data-op=relire]').isVisible());
+    assert.equal(await bloc.locator('.mdt-liste .fini').count(),0);
+    if(cle==='network')assert.match(await bloc.locator('#bm-reseau summary').innerText(),/inconnu/);
+    if(cle==='moderation/base-rules')assert.match(await bloc.locator('#bm-historique').innerText(),/Donnée inconnue/);
+    if(cle==='bases-settings')assert.equal(await bloc.locator('.mdt-liste .cou').count(),0);
+    api[racine+cle]=avant;
+    console.log('Lecture manquante signalée : '+cle);
+  }
 }).catch(e=>{console.error(e);process.exitCode=1;});
