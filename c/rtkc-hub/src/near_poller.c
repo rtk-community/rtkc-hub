@@ -186,8 +186,8 @@ int mh_near_couper_reservees(const mh_config *cfg, mh_db_pool *pool)
 	if (!db)
 		return -1;
 	int rc = -1;
-	/* Tout le réseau réservé : le caster demande déjà un compte pour NEAR, et ne sait pas suivre la
-	 * liste de bases du compte ; rien à couper ici. */
+	/* Tout le réseau réservé : le caster demande déjà un compte pour NEAR et, clé
+	 * near_respect_rights allumée, suit sa liste de bases ; rien à couper ici. */
 	int tout = mh_rc_reserve_tout(db);
 	PGresult *r = nullptr;
 	if (tout != 0) {
