@@ -327,29 +327,28 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
       await ctx.close();
     }
     {
-      // Hub C : le réglage est dans l'interface Vigie, Système › Serveur, panneau « Sécurité des pages »
-      // (l'ancien onglet #/serveur/securite n'est plus servi par le hub C). Le mode suit /manuel et
-      // /help (les pages Vigie sont toujours bloquantes).
+      // Le réglage se trouve dans le pli Avancé des pages publiques.
       const hub = HUBS.rapport;
       const { ctx, page, st } = await ouvrir(browser, hub);
       await connecterVigie(page, hub);
-      const panneau = () => page.locator('section', { has: page.locator('#csp-mode') });
-      const ouvrirServeur = async () => {
-        await page.goto(hub + '/vigie/serveur.html', { waitUntil: 'load' });
-        await page.waitForSelector('#csp-mode', { timeout: 20000 });
-        await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-        await sleep(800);
+      const panneau = () => page.locator('[data-lang]:not([hidden]) #pp-avance');
+      const choix = () => panneau().getByRole('switch', { name: 'Bloquer le contenu imprévu', exact: true });
+      const ouvrirPages = async () => {
+        await page.goto(hub + '/vigie/pages-publiques.html', { waitUntil: 'load' });
+        await panneau().locator('summary').click({ timeout: 20000 });
+        await choix().waitFor({ timeout: 20000 });
       };
       const servi = async () => {
         const h = (await page.request.get(hub + '/manuel')).headers();
         return h['content-security-policy'] ? 'bloquant' : h['content-security-policy-report-only'] ? 'rapport' : 'aucun';
       };
-      await ouvrirServeur();
+      await ouvrirPages();
       const texte = async () => (await panneau().innerText()).replace(/\s+/g, ' ');
       check(/Mode Rapport seulement/i.test(await texte()), 'Vigie, Sécurité des pages : mode en vigueur « rapport seulement »', (await texte()).slice(0, 200));
       check(/réglage de démarrage/.test(await texte()), 'Vigie, Sécurité des pages : dit que le mode vient du démarrage tant que rien n\'est enregistré');
-      const options = await page.locator('#csp-mode option').allInnerTexts();
-      check(options.length === 2 && await page.locator('#csp-mode').inputValue() === 'rapport', 'Vigie, Sécurité des pages : deux choix, « rapport seulement » choisi par défaut', options);
+      const options = await panneau().locator('.modes-pages li').allInnerTexts();
+      check(options.length === 2 && /^Bloquant/.test(options[1]) && await choix().getAttribute('aria-checked') === 'false',
+        'Vigie, Sécurité des pages : les deux choix sont décrits, rapport seulement par défaut', options);
       check(options.filter((l) => /recommandé/.test(l)).length === 1 && /^Rapport seulement \(recommandé pour commencer : .{20,}/.test(options[0].trim()),
         'Vigie, Sécurité des pages : le choix recommandé est marqué, avec sa raison', options);
       // Le relevé montre ce que les tentatives d'injection de tout à l'heure (mode rapport) ont fait signaler, sans adresse.
@@ -364,13 +363,21 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
 
       // Passage en mode bloquant depuis la page, sans redémarrage.
       check(await servi() === 'rapport', 'avant le réglage : mode rapport seulement servi');
-      await page.selectOption('#csp-mode', 'bloquant');
-      await panneau().locator('button', { hasText: 'Enregistrer' }).click();
-      await page.waitForFunction(() => /Mode enregistré/.test(document.body.innerText), null, { timeout: 15000 });
+      const dialogue = page.getByRole('dialog', { name: /Bloquer le contenu imprévu/ });
+      await choix().click();
+      await dialogue.waitFor();
+      check(await servi() === 'rapport', 'le mode reste inchangé pendant la confirmation');
+      await page.keyboard.press('Escape');
+      await dialogue.waitFor({ state: 'hidden' });
+      check(await servi() === 'rapport' && await choix().getAttribute('aria-checked') === 'false', 'annulation sans changement');
+      await choix().click();
+      await dialogue.getByRole('button', { name: 'Bloquer', exact: true }).click();
+      await panneau().getByText('Réglage enregistré.', { exact: true }).waitFor({ timeout: 15000 });
+      await panneau().locator('[role=switch][aria-checked=true]').waitFor();
       check(await servi() === 'bloquant', 'après le réglage : mode bloquant servi tout de suite');
-      await ouvrirServeur();
+      await ouvrirPages();
       check(/Mode Bloquant/i.test(await texte()) && /réglé ici/.test(await texte()), 'Vigie, Sécurité des pages : mode « bloquant » enregistré et annoncé comme réglé ici', (await texte()).slice(0, 200));
-      check(await page.locator('#csp-mode').inputValue() === 'bloquant', 'après rechargement : « bloquant » choisi');
+      check(await choix().getAttribute('aria-checked') === 'true', 'après rechargement : « bloquant » choisi');
       // /manuel suit le mode réglé : un script injecté y est refusé, la page elle-même ne viole rien.
       {
         const o = await ouvrir(browser, hub);
@@ -387,9 +394,9 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
         await o.ctx.close();
       }
       // Retour au mode recommandé.
-      await page.selectOption('#csp-mode', 'rapport');
-      await panneau().locator('button', { hasText: 'Enregistrer' }).click();
-      await page.waitForFunction(() => /Mode enregistré/.test(document.body.innerText), null, { timeout: 15000 });
+      await choix().click();
+      await panneau().getByText('Réglage enregistré.', { exact: true }).waitFor({ timeout: 15000 });
+      await panneau().locator('[role=switch][aria-checked=false]').waitFor();
       check(await servi() === 'rapport', 'retour au mode rapport seulement, à chaud');
       check(st.erreurs.length === 0, 'Vigie, Sécurité des pages : aucune erreur de script', st.erreurs);
       check(st.violations.length === 0, 'Vigie, Sécurité des pages : aucune violation de la politique', st.violations.slice(0, 4));
