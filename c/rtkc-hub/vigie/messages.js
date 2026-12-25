@@ -16,6 +16,7 @@
     "base.etat_auto": ["état → {0} (surveillance automatique)", "state → {0} (automatic monitoring)"],
     "base.sans_source": ["aucune source connectée", "no source connected"],
     "caster.injoignable": ["caster injoignable : {0}", "caster unreachable: {0}"],
+    "hub.machine_muette": ["la machine ne donne plus de nouvelles depuis plus de 10 min", "no news from the machine for more than 10 min"],
     "hub.qc_arrete": ["le service QC n'écrit plus de résultats depuis 5 min", "the QC service has written no results for 5 min"],
     "hub.relais_muets": ["relais sans compte rendu depuis 5 min : {0,}", "relays without a report for 5 min: {0,}"],
     "relais.interrompu": ["relais interrompu : {0}", "relay interrupted: {0}"],

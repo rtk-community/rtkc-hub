@@ -17,6 +17,7 @@
 
 #include "castreg_muette.h"
 #include <stdint.h>
+#include "hote_muette.h"
 
 #include "compat.h"
 #include "config.h"
@@ -42,8 +43,11 @@ typedef struct {
 	mh_prev_bytes *prev; /* octets vus au tour précédent par session du caster */
 	size_t nprev, capprev;
 	unsigned failures;
+	bool positions_nettoyees;
 	mh_ip_flags multi, reco; /* « sessions_multiples », « reconnexions » */
 	int64_t last_reconnect_check_ms;
+	int64_t debut_hote_ms;
+	bool horloge_hote;
 	int64_t qc_deadline_ms; /* Grâce en mémoire (écart voulu avec le Rust, issue #163) : un redémarrage du poller redonne cinq minutes si le QC est vide. */
 	mh_watched **rv; /* RoverWatch.rovers */
 	size_t nrv, caprv;
@@ -65,6 +69,7 @@ void mh_poll_hour(mh_poller *p);
 /* pairing::expire, chaque seconde (pairing::spawn_expiry). */
 void mh_pairing_expire(mh_poller *p);
 
+void mh_check_agent(mh_poller *p, mh_db *db);
 void mh_check_hub_services(mh_poller *p, mh_db *db);
 /* Règle de l'alerte « hub:qc_stalled » : celle du Rust, plus 5 minutes de grâce tant que le QC n'a
  * rien écrit (écart voulu, issue #163). */
@@ -88,7 +93,7 @@ NODISCARD int mh_record_position(mh_db *db, const char *mp, const char *source, 
 				 char *err, size_t el);
 /* poller::session_kind */
 const char *mh_session_kind(const char *kind, size_t kl, const char *ua, size_t ual, bool has_ua,
-			    const char *mp, size_t mpl, bool has_mp);
+			    const char *mp, size_t mpl, bool has_mp, const char *user, size_t ul);
 /* gnss_codec::geo::ecef_to_llh (degrés, mètres) */
 void mh_ecef_to_llh(double x, double y, double z, double *lat, double *lon, double *h);
 /* ntrip::parse_str_line : identifiant, réseau, pays (vides si la ligne n'est pas une STR). */

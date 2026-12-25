@@ -26,7 +26,7 @@ l'essai : [`adoption-ppp-resultats.json`](adoption-ppp-resultats.json).
 - Une moyenne calculée avec **d'autres réglages** que ceux de la base (repère, point, hauteur, antenne) est
   refusée (409), que le service PPP tourne ou non ; de même si rien ne dit avec quels réglages elle a été
   calculée. Détail : [`point-reference.md`](point-reference.md).
-- Le **minimum de solutions moyennées** est tenu par le serveur : 60 par défaut, réglé par
+- Le **minimum de solutions moyennées** est tenu par le serveur : 720 par défaut, réglé par
   l'administrateur seulement. Le `min_n` du client ne peut que le relever.
 - Si la mise à jour de la sourcetable échoue, l'adoption reste enregistrée ; l'échec est rendu dans
   la réponse (`sourcetable.ok = false`, avec son message), noté dans la fiche et au journal.

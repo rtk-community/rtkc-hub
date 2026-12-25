@@ -162,8 +162,13 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await index();
   const attendues = await page.evaluate(() => VIGIE_PAGES.filter(x => !['connexion.html', 'invitation.html', 'base.html'].includes(x)));
   const pages = await menu.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
-  for (const nom of attendues) assert(pages.includes(nom), nom);
-  for (const href of ['ginan.html#ppp-bases', 'ginan.html#ppp-voisines', 'ginan.html#ssr-combinaison',
+  for (const nom of attendues) {
+    if (nom === 'ressources.html') {
+      assert(!pages.includes(nom));
+      for (const cible of ['serveur.html#services','ginan.html#gn-budget','secours.html#etat']) assert(pages.includes(cible),cible);
+    } else assert(pages.includes(nom), nom);
+  }
+  for (const href of ['positions.html#ppp-bases', 'positions.html#ppp-voisines', 'ssr.html#ssr-combinaison',
     'vbs.html#couverture', 'vbs.html#zones', 'vbs.html#decision', 'vbs-plus.html#vbsp-events', 'ssr.html#ssr-form',
     'transformations.html#tr-json', 'caster.html#sourcetable']) assert(pages.includes(href), href);
   assert.equal(new Set(pages).size, pages.length, 'aucune destination répétée');
@@ -194,6 +199,10 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   api['/api/v1/benches'] = [];
   api['/api/v1/ssr'] = { sources: [], settings: {}, status: {} };
   api['/api/v1/ppp'] = { bases: [] };
+  api['/api/v1/demo/ginan'] = { active:false };
+  api['/api/v1/positions'] = {items:[],items_total:0,points:[],watch:{enabled:true},
+    totals:{all:1,in_place:0,pending:0,moved:0,unchecked:1,stopped:0},
+    methods:{neighbours:{requested:0,observed:0},satellite:{requested:0,observed:0}}};
   await index();
   await lien('rovers-comptes.html#nouveau').click();
   await page.getByRole('dialog').filter({ hasText: /Nouveau compte NTRIP/ }).waitFor();
@@ -212,13 +221,13 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await lien('ginan.html#pride').count(), 0, 'Index : aucun lien #pride');
   await page.keyboard.press('Escape');
   await ouvrir('ginan.html#pride');
-  await bloc.locator('main #ppp-bases').waitFor();
+  await bloc.locator('main').getByRole('link',{name:'Guide complet'}).waitFor();
   assert.equal(await bloc.locator('#pride').count(), 0, 'ancien lien : pas de panneau PRIDE');
   assert.doesNotMatch(await bloc.locator('main').innerText(), /PRIDE/i, 'page Ginan : aucune mention de PRIDE');
   assert.equal(await page.evaluate(() => window.scrollY), 0, 'ancien lien : la page Ginan s’ouvre en haut');
   await index();
-  await lien('ginan.html#ppp-bases').click();
-  await bloc.locator('#ppp-bases:focus').waitFor();
+  await lien('positions.html#ppp-bases').click();
+  await bloc.locator('#ppp-bases[open] > summary:focus').waitFor();
   api['/api/v1/vbs'] = { enabled: true };
   api['/api/v1/vbs/zones/settings'] = { enabled: false, zones: [], limits: { zones_max: 3 } };
   await index();

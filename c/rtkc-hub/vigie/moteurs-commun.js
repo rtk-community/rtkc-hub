@@ -125,7 +125,7 @@ var Moteurs = (function () {
   }
   // Moteurs que le catalogue ne pilote pas mais que le hub a vraiment : leur état se lit dans leur page.
   // Tout autre moteur non relié (MRTKLIB, RTKLIB-EX : aucun programme dans le hub) n'est pas montré.
-  var PAGES = { vbs: ["vbs.html", "ownVbs"], ppp: ["ginan.html#ppp-bases", "ownPpp"], ssr: ["ssr.html", "ownSsr"] };
+  var PAGES = { vbs: ["vbs.html", "ownVbs"], ppp: ["positions.html#ppp-bases", "ownPpp"], ssr: ["ssr.html", "ownSsr"] };
   function ailleurs(e) { return e && e.connected === false && Object.prototype.hasOwnProperty.call(PAGES, e.id) ? PAGES[e.id] : null; }
   function montre(e) { return !!e && (e.connected !== false || !!ailleurs(e)); }
   function projet(t, e) {
@@ -367,9 +367,10 @@ var Moteurs = (function () {
     var filters = {from:"",to:"",tile:""}, message = "", busy = false;
     function charger(api) {
       function lire(url) { return url ? VR.lire(api,url) : Promise.resolve(null); }
-      return lire("/api/v1/me").then(function (me) {
+      return Promise.all([lire("/api/v1/me"), VR.lireVbs(api)]).then(function (reponses) {
+        var me = reponses[0];
         if (typeof VigieMenus !== "undefined") { VigieMenus.reseau(me); }
-        var d = {role:me && me.role, op:VC.operateur(me)};
+        var d = {role:me && me.role, op:VC.operateur(me), vbs:reponses[1]};
         if (!d.op) {
           if (id || d.role !== "viewer") { return d; }
           return lire(API + "/mountpoints").then(function (r) { d.mounts = r && r.mountpoints; d.choices = r && r.choices; return d; });
@@ -396,9 +397,12 @@ var Moteurs = (function () {
     }
     function contenu(lg,d) {
       var t = mots(lg);
+      function titrePage(titre, texte, actions) {
+        return VR.ph(titre, texte, actions) + VR.rang2(lg, file, VR.eteints(d.vbs));
+      }
       if (!d.op) {
-        if (id || d.role !== "viewer") { return VR.ph(t.title,t.forbidden); }
-        return VR.ph(t.mounts, "") + '<section class="p mot-liste" id="engine-mountpoints">' + C.client(t,d) + "</section>";
+        if (id || d.role !== "viewer") { return titrePage(t.title,t.forbidden); }
+        return titrePage(t.mounts, "") + '<section class="p mot-liste" id="engine-mountpoints">' + C.client(t,d) + "</section>";
       }
       var refresh = VR.bouton(t.refresh, {icone:"recharger", attrs:' id="vbsp-refresh"'});
       var result = message && message.control ? C.refus(t,message.control) :
@@ -406,12 +410,12 @@ var Moteurs = (function () {
       if (!id) {
         var intro = lg === "en" ? "The switch requests a change. Status is based on observations reported by the service." :
           "L’interrupteur demande un changement. L’état affiché vient des observations du service.";
-        return VR.ph(t.title, intro, refresh) + result + C.bilan(t,d.control,"engine-budget") + '<div id="engines" class="mot-liste">' +
+        return titrePage(t.title, intro, refresh) + result + C.bilan(t,d.control,"engine-budget") + '<div id="engines" class="mot-liste">' +
           (d.engines.some(montre) ? C.catalogue(t,Object.assign({},d,{engines:d.engines.filter(montre)}),function (e) { return carte(t,e,d.role); }) : VC.note(t.unavailable)) + "</div>";
       }
       var e = d.engine, back = lien("moteurs.html",t.title);
-      if (!e || !e.connected) { return ailleurs(e) ? VR.ph(valeur(e.name,t),t[ailleurs(e)[1]],lien(ailleurs(e)[0],t.openPage) + back) : VR.ph(t.title,t.unavailable,back); }
-      var top = VR.ph(valeur(e.name,t), e.validation === "unvalidated" ?
+      if (!e || !e.connected) { return ailleurs(e) ? titrePage(valeur(e.name,t),t[ailleurs(e)[1]],lien(ailleurs(e)[0],t.openPage) + back) : titrePage(t.title,t.unavailable,back); }
+      var top = titrePage(valeur(e.name,t), e.validation === "unvalidated" ?
         (lg === "en" ? "Experimental engine, not validated. Reserved for trials." : "Moteur expérimental, non validé. Réservé aux essais.") : t.observed, back + refresh);
       var nav = [["status","observed"],["map","map"],["journal","log"],["witnesses","witnesses"],["settings","settings"]].filter(function (k) {
         return k[0] === "status" || capable(e,k[0]);

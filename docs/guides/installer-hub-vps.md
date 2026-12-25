@@ -174,7 +174,7 @@ Rien de ceci ne s'allume tout seul après l'installation :
 
 - **Frontal public** (HTTPS sur 443, certificat) : seulement avec `--nom-ntrip`, `--nom-api` et
   `--courriel-acme`.
-- **Ginan** : seulement avec `--ginan`, puis à activer aussi dans le hub (Réseau › Calculs GNSS › Ginan).
+- **Ginan** : seulement avec `--ginan`, puis à activer aussi dans le hub (Réseau › SSR et PPP › Ginan).
 - **SSH par clé seule** : seulement avec `--ssh-cles-seules`.
 - **Archive des flux des bases** (`HUB_ARCHIVE_DAYS=0`) : sans elle, pas de fichiers RINEX ni de
   post-traitement pour les rovers.

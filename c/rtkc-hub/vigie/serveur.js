@@ -1,282 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C, page « Système › Serveur » : données du hub :
-//   GET /api/v1/host?detail=c (avec les champs propres au hub C : horloge, version des images ; dernier relevé de l'agent hôte, inventaire, mises à jour, demande en attente,
-//   suggestions), GET /api/v1/host/history?hours=24 (courbe), POST/DELETE /api/v1/host/request
-//   (nettoyage, redémarrage, mises à jour : demandés ici, faits par la machine), GET/PUT
-//   /api/v1/branding/name (titre affiché), GET/PUT /api/v1/branding (nom du réseau, sous le titre).
-// Parties ajoutées de l'onglet « Serveur », faites avec les éléments de base et
-// affichées seulement quand leur route répond (une fonction absente de ce hub ne s'affiche pas) :
-// mises à jour du système et demandes à la machine, machine et conteneurs, redondance et contrôle
-// local de bascule, fenêtres de maintenance, contrôle de bascule, sécurité des pages.
-// Pages publiques (propre au hub C) : un interrupteur par page (GET/PUT
-// /api/v1/public-pages/settings, journalisé), annoncé comme tel (rôle « switch », quatrième
-// amendement du protocole), au-dessus du nom de l'exploitant (GET/PUT /api/v1/public-pages/operator,
-// journalisé), nommé par le badge des coûts de /bilan, sur la page du titre affiché (D2).
-/* global Vigie, Systeme */
 (function () {
   "use strict";
   var S = Systeme;
-  var T = {
-    fr: {
-      titre: "Serveur",
-      desc: "La machine du hub : matériel, système, charge sur 24 heures. Les mises à jour, le nettoyage et le redémarrage sont demandés ici et faits par la machine.",
-      redemarrer: "Redémarrer…", proc: "Processeur", mem: "Mémoire", disque: "Disque", temp: "Température", allume: "Allumé depuis",
-      coeurs: function (n) { return n + (n > 1 ? " cœurs" : " cœur"); }, jours: function (n) { return n > 1 ? "jours" : "jour"; },
-      heures: "h", minutes: "min", dernierRedem: function (d) { return "dernier redémarrage " + d; },
-      bride: "bridé (alimentation ou chaleur)", pasBride: "pas de bridage",
-      charge: "Charge sur 24 heures", procPct: "Processeur %", memPct: "Mémoire %", chargeAria: "Processeur et mémoire sur 24 heures", hier: "hier ",
-      chargeVide: "Le processeur et la mémoire, heure par heure, apparaîtront ici après la première heure de marche.",
-      chargeInconnue: "Le serveur ne donne plus sa charge. La valeur n'est pas zéro : elle n'est pas connue.",
-      suggestions: "Suggestions", rienASignaler: "Rien à signaler", rienDetail: "Les relevés des 24 dernières heures ne demandent rien.",
-      nettoyer: "Nettoyer les fichiers temporaires", systeme: "Système", machine: "Machine", sys: "Système", hub: "Hub", caster: "Caster", heure: "Heure",
-      version: function (v) { return "version " + v; }, nonReleve: "non relevée par l’agent",
-      casterSansVersion: "version inconnue : l’image du caster n’annonce pas de version", casterImage: function (i) { return "image " + i; },
-      casterAbsent: "conteneur du caster non relevé par l’agent",
-      horlogeOk: function (e) { return "synchronisée (NTP du système)" + (e != null ? " · erreur estimée " + e + " ms" : ""); },
-      horlogeNon: "non synchronisée : le noyau ne suit aucune source de temps", horlogeAncienne: "inconnue : agent de la machine sans relevé de l’horloge",
-      horlogeLue: { adjtimex_denied: "inconnue : lecture de l’état de l’horloge refusée par le système", adjtimex_missing: "inconnue : noyau sans état de l’horloge", adjtimex_failed: "inconnue : état de l’horloge illisible" },
-      titreAffiche: "Titre affiché", reglable: "réglable", titreChamp: "Titre en haut des pages",
-      titreAide: function (def, reseau) { return "Vide : « " + def + " ». Le nom du réseau " + (reseau ? "(" + reseau + ") s’affiche dessous." : "s’affiche dessous (aucun pour l’instant)."); },
-      reseauChamp: "Nom du réseau, sous le titre", reseauAide: function (def) { return def ? "Vide : « " + def + " »." : "Vide : rien sous le titre."; },
-      enregistrer: "Enregistrer", enregistre: "Titre et nom du réseau enregistrés.",
-      agentAbsent: "Agent du serveur non configuré",
-      agentAbsentTxt: "HOST_AGENT_TOKEN manque dans .env (écrit par deploy/install.sh) : relancer l’installation, ou ajouter la variable puis « docker compose up -d host backoffice ».",
-      aucunReleve: "Aucun relevé reçu : vérifier le service « host » (docker compose ps host, docker compose logs host).",
-      machineTitre: "Machine", perime: function (q) { return "agent muet · relevé " + q; }, releve: function (q) { return "relevé " + q; },
-      // demandes à la machine
-      actions: {
-        upgrade: ["Mettre à jour le système", "apt-get upgrade exécuté par la machine (paquets Debian). Les services continuent de tourner ; un redémarrage peut ensuite être demandé.",
-          "Installer les mises à jour du système maintenant ?", "Installer maintenant"],
-        "hub-update": ["Mettre à jour le hub"],
-        prune: ["Nettoyer les fichiers temporaires", "Supprime les images et caches de construction inutilisés, limite le journal du système à 200 Mo."],
-        reboot: ["Redémarrer le serveur", "Coupe le caster et toutes les bases connectées pendant une à deux minutes."]
-      },
-      demandeFaite: function (n) { return "Demande enregistrée : " + n + "."; }, annuler: "Annuler", fermer: "Fermer",
-      demandes: "Mises à jour et demandes", paquets: "Paquets Debian", aJour: "à jour", inconnue: "liste inconnue",
-      aMettre: function (n) { return n + (n > 1 ? " paquets à mettre à jour" : " paquet à mettre à jour"); },
-      redemRequis: "Redémarrage", requis: "demandé par le système", hubRev: "Code du hub", sansRetard: "aucun commit de retard sur la branche", recherche: "Rechercher une version du hub", versionHub: function (v) { return "Installer la version " + v + " du hub"; }, nonVerif: "non vérifiable", retard: function (n) { return n + (n > 1 ? " commits de retard" : " commit de retard"); },
-      docker: "Docker", attente: "Demande en attente", attenteTxt: function (a, qui, q) { return a + " · par " + qui + " · " + q + " (faite au prochain passage du minuteur, 5 min au plus)"; },
-      annulerDemande: "Annuler la demande", demandeAnnulee: "Demande annulée.", derniere: "Dernière action",
-      lienMaj: "Mettre à jour le hub : Système › Mises à jour", sortie: "Voir la sortie", sortieTitre: "Sortie de la dernière action",
-      // machine et conteneurs
-      conteneurs: "Machine et conteneurs", service: "Service", etat: "État", memoire: "Mémoire", redemarrages: "Redémarrages", depuis: "Depuis",
-      enMarche: "en marche", hote: "Nom de la machine", noyau: "Noyau", charge1: "Charge sur 1 min", swap: "Mémoire d’échange", reseau: "Réseau",
-      recuEnvoye: function (r, e) { return "reçu " + r + "/s · envoyé " + e + "/s"; }, interfaces: "Interfaces réseau", iface: "Interface", recu: "Reçu", envoye: "Envoyé", erreurs: "Erreurs",
-      disques: "Disques", libre: function (l, t) { return "libre " + l + " sur " + t; }, base: "Base de données", tables: "Tables les plus grosses",
-      retention: function (j) { return "conservation " + j + " j"; }, lignes: "lignes", smart: "SMART",
-      smartL: { passed: "bon", failed: "défaut", warning: "avertissement", unknown: "inconnu" },
-      sdSsd: function (x) { return x + " : données sur carte SD alors qu’un SSD est disponible."; },
-      // redondance
-      redondance: "Redondance du hub et du calcul", lectureSeule: "Lecture seule : ces observations ne donnent aucune autorisation de bascule et ne prouvent pas la précision GNSS.",
-      redEtats: { unconfigured: "Non configurée", unavailable: "Rapport indisponible", invalid: "Rapport refusé", stale: "Rapport périmé", recent: "Observation récente" },
-      roles: { standby: "Secours", active: "Principal", blocked: "Bloqué", promoting: "Promotion en cours", joining: "Réintégration en cours", unconfigured: "Non configurée" },
-      phases: { idle: "Au repos", preparing: "Préparation", converging: "Convergence à froid", publishing: "Publication déclarée", blocked: "Bloqué", unconfigured: "Non configurée" },
-      site: "Site observé", roleHub: "Rôle du hub", genHub: "Génération du hub", retardRep: "Retard de réplication", etatCalcul: "État du calcul", calculateur: "Calculateur", genCalcul: "Génération du calcul",
-      controleMuet: "Le hub ne répond pas. Aucune commande envoyée.",
-      controleLocal: "Contrôle local de bascule…", controleIndispo: "Contrôleur local indisponible ; aucune commande envoyée.",
-      controleTxt: "Le contrôleur vérifiera l’isolation, la réplication et les droits de bascule. Aucune preuve ne peut être remplacée depuis cette page. Après une réponse incertaine, consulter l’état ; ne pas répéter la commande.",
-      promouvoir: "Demander la promotion", reintegrer: "Demander la réintégration",
-      confirmerCmd: "Confirmer cette demande au contrôleur local ? Elle sera journalisée et ne sera pas répétée automatiquement.",
-      reponseOk: "Réponse du contrôleur reçue. Consulter l’état actuel.", reponseIncertaine: "Résultat incertain. Consulter l’état sans répéter la commande.",
-      // fenêtres
-      fenetres: "Fenêtres de maintenance", fenetresAide: "Les incidents qui tombent dedans sont mis de côté par le banc d’endurance ; rien n’est deviné.",
-      fenetresFermees: "Fermées sur ce hub (réglage MH_MAINTENANCE_DIR).", debut: "Début", debutAide: "Vide : maintenant ; au plus tôt 10 min avant maintenant, à l’avance c’est permis.",
-      duree: "Durée", portee: "Portée", type: "Type", motif: "Motif (facultatif)", declarer: "Déclarer la fenêtre", fin: "Fin", par: "Par",
-      aucuneFenetre: "Aucune fenêtre déclarée.", annulerFenetre: "Annuler", terminer: "Terminer maintenant", fenetreDeclaree: "Fenêtre déclarée.", fenetreAnnulee: "Fenêtre annulée.",
-      durees: [[15, "15 min"], [30, "30 min (recommandé : une mise à jour du routeur dure 5 à 15 min, plus la reprise des flux)"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [720, "12 h (le maximum)"]],
-      portees: [["deux", "Les deux machines (recommandé)"], ["hub", "serveur d’essai seul (le hub)"], ["station", "poste d’essai seul (la station)"]],
-      types: [["routeur_unifi", "Routeur UniFi (recommandé : seule maintenance planifiée connue)"], ["box_internet", "Box internet"], ["electricite", "Travaux électriques"], ["autre", "Autre"]],
-      etatsF: { a_venir: "à venir", en_cours: "en cours", finie: "finie", annulee: "annulée" },
-      // contrôle de bascule
-      bascule: "Contrôle de bascule", basculeAide: "L’outil deploy/bascule/controle-bascule.sh ne fait que lire et rapporter ; cette page n’exécute rien, elle règle.",
-      basculeFerme: "Fermé sur ce hub (réglage MH_BASCULE_DIR).", nonInscriptible: "Le dossier des réglages n’est pas inscriptible par le hub : les réglages ne peuvent pas être enregistrés ici.",
-      outil: "Outil", actifs: [["non", "Éteint (recommandé hors bascule)"], ["oui", "Allumé : l’outil accepte de lire et de rapporter"]],
-      nombres: [["facteur_docker", "Place demandée sur le disque de Docker (× la taille de la base)", 1, 20, 5], ["facteur_sauvegardes", "Place demandée sur le disque des sauvegardes (× la taille de la base)", 1, 20, 2],
-        ["reserve_mo", "Réserve fixe (Mo)", 0, 1048576, 9000], ["seuil_disque_pct", "Remplissage maximal du disque après l’opération (%)", 50, 99, 90],
-        ["conservation_jours", "Conservation des relevés (jours)", 1, 182, 182], ["lignes_max_empreinte", "Tables trop grosses pour l’empreinte (lignes, 0 = aucune limite)", 0, 999999999999, 0]],
-      recommande: function (v) { return "recommandé : " + v; }, tablesPrevues: "Tables dont le changement est prévu (séparées par des virgules)",
-      remettre: "Remettre les choix recommandés", releves: "Relevés enregistrés", aucunReleveB: "Aucun relevé enregistré.", perimeB: "périmé", garde: "gardé",
-      prisLe: "Pris le", releve1: "Relevé", basculeOk: "Réglages du contrôle de bascule enregistrés.", entier: function (l, a, b) { return l + " : un nombre entier de " + a + " à " + b + "."; },
-      // sécurité
-      securite: "Sécurité des pages", securiteAide: "Le navigateur n’exécute et ne charge que ce que le hub a prévu.",
-      modes: [["rapport", "Rapport seulement (recommandé pour commencer : rien n’est bloqué, le relevé montre ce qui le serait)"], ["bloquant", "Bloquant (quand le relevé est resté vide deux semaines)"]],
-      mode: "Mode", modeOrigine: { reglage: "réglé ici", demarrage: "réglage de démarrage du hub (MH_CSP_MODE)" }, violations: "Violations signalées par les navigateurs",
-      violationsAide: function (j) { return "Un compte par jour, par page et par règle : aucune adresse, aucun compte, aucun navigateur n’est gardé. Conservation : " + j + " jours."; },
-      aucuneViolation: function (d) { return "Aucune violation signalée depuis le " + d + "."; }, jour: "Jour", page: "Page", regle: "Règle", source: "Source refusée", effet: "Effet", nombre: "Nombre",
-      modeOk: "Mode enregistré.", ignores: function (n) { return "Rapports ignorés depuis le démarrage : " + n + "."; },
-      reservéAdmin: "Seul un administrateur peut changer ce réglage.",
-      publiques: "Pages publiques", publiquesMeta: "éteintes par défaut",
-      publiquesAide: "Pages montrées à tout le monde, sans compte. Chacune est éteinte par défaut ; éteinte, son adresse répond « page éteinte » (404). Chaque changement est noté au journal de modération.",
-      allumee: "allumée", eteinte: "éteinte", deuxPoints: " : ",
-      pageChangee: function (t, on) { return t + (on ? " allumée." : " éteinte."); },
-      exploitantChamp: "Exploitant du réseau, nommé dans le bilan",
-      exploitantAide: function (def) { return "Vide : « " + def + " ». Le badge des coûts de /bilan dit « écrit par » ce nom."; },
-      exploitantOk: "Exploitant enregistré."
-    },
-    en: {
-      titre: "Server",
-      desc: "The hub machine: hardware, system, load over 24 hours. Updates, cleanup and restart are requested here and done by the machine.",
-      redemarrer: "Restart…", proc: "Processor", mem: "Memory", disque: "Disk", temp: "Temperature", allume: "Up for",
-      coeurs: function (n) { return n + (n > 1 ? " cores" : " core"); }, jours: function (n) { return n > 1 ? "days" : "day"; },
-      heures: "h", minutes: "min", dernierRedem: function (d) { return "last restart " + d; },
-      bride: "throttled (power or heat)", pasBride: "no throttling",
-      charge: "Load over 24 hours", procPct: "Processor %", memPct: "Memory %", chargeAria: "Processor and memory over 24 hours", hier: "yesterday ",
-      chargeVide: "Processor and memory, hour by hour, will appear here after the first hour of running.",
-      chargeInconnue: "The server no longer gives its load. The value is not zero: it is not known.",
-      suggestions: "Suggestions", rienASignaler: "Nothing to report", rienDetail: "The readings of the last 24 hours call for nothing.",
-      nettoyer: "Clean temporary files", systeme: "System", machine: "Machine", sys: "System", hub: "Hub", caster: "Caster", heure: "Time",
-      version: function (v) { return "version " + v; }, nonReleve: "not read by the agent",
-      casterSansVersion: "version unknown: the caster image announces no version", casterImage: function (i) { return "image " + i; },
-      casterAbsent: "caster container not read by the agent",
-      horlogeOk: function (e) { return "synchronised (system NTP)" + (e != null ? " · estimated error " + e + " ms" : ""); },
-      horlogeNon: "not synchronised: the kernel follows no time source", horlogeAncienne: "unknown: the machine agent does not read the clock",
-      horlogeLue: { adjtimex_denied: "unknown: reading the clock state refused by the system", adjtimex_missing: "unknown: kernel without clock state", adjtimex_failed: "unknown: clock state unreadable" },
-      titreAffiche: "Title shown", reglable: "can be changed", titreChamp: "Title at the top of pages",
-      titreAide: function (def, reseau) { return "Empty: “" + def + "”. The network name " + (reseau ? "(" + reseau + ") shows below it." : "shows below it (none yet)."); },
-      reseauChamp: "Network name, below the title", reseauAide: function (def) { return def ? "Empty: “" + def + "”." : "Empty: nothing below the title."; },
-      enregistrer: "Save", enregistre: "Title and network name saved.",
-      agentAbsent: "Server agent not configured",
-      agentAbsentTxt: "HOST_AGENT_TOKEN is missing from .env (written by deploy/install.sh): run the installation again, or add the variable then “docker compose up -d host backoffice”.",
-      aucunReleve: "No reading received: check the “host” service (docker compose ps host, docker compose logs host).",
-      machineTitre: "Machine", perime: function (q) { return "agent silent · read " + q; }, releve: function (q) { return "read " + q; },
-      actions: {
-        upgrade: ["Update the system", "apt-get upgrade run by the machine (Debian packages). Services keep running; a restart may then be requested.",
-          "Install the system updates now?", "Install now"],
-        "hub-update": ["Update the hub"],
-        prune: ["Clean temporary files", "Removes unused images and build caches, limits the system journal to 200 MB."],
-        reboot: ["Restart the server", "Cuts the caster and every connected base for one to two minutes."]
-      },
-      demandeFaite: function (n) { return "Request saved: " + n + "."; }, annuler: "Cancel", fermer: "Close",
-      demandes: "Updates and requests", paquets: "Debian packages", aJour: "up to date", inconnue: "list unknown",
-      aMettre: function (n) { return n + (n > 1 ? " packages to update" : " package to update"); },
-      redemRequis: "Restart", requis: "asked for by the system", hubRev: "Hub code", sansRetard: "no commit behind the branch", recherche: "Search for a hub version", versionHub: function (v) { return "Install hub version " + v; }, nonVerif: "cannot be checked", retard: function (n) { return n + (n > 1 ? " commits behind" : " commit behind"); },
-      docker: "Docker", attente: "Pending request", attenteTxt: function (a, qui, q) { return a + " · by " + qui + " · " + q + " (done at the next timer run, 5 min at most)"; },
-      annulerDemande: "Cancel the request", demandeAnnulee: "Request cancelled.", derniere: "Last action",
-      lienMaj: "Update the hub: System › Updates", sortie: "Show the output", sortieTitre: "Output of the last action",
-      conteneurs: "Machine and containers", service: "Service", etat: "State", memoire: "Memory", redemarrages: "Restarts", depuis: "Since",
-      enMarche: "running", hote: "Machine name", noyau: "Kernel", charge1: "Load over 1 min", swap: "Swap", reseau: "Network",
-      recuEnvoye: function (r, e) { return "in " + r + "/s · out " + e + "/s"; }, interfaces: "Network interfaces", iface: "Interface", recu: "In", envoye: "Out", erreurs: "Errors",
-      disques: "Disks", libre: function (l, t) { return l + " free of " + t; }, base: "Database", tables: "Largest tables",
-      retention: function (j) { return "kept " + j + " d"; }, lignes: "rows", smart: "SMART",
-      smartL: { passed: "good", failed: "failure", warning: "warning", unknown: "unknown" },
-      sdSsd: function (x) { return x + ": data on an SD card although an SSD is available."; },
-      redondance: "Hub and computation redundancy", lectureSeule: "Read only: these observations give no permission to fail over and do not prove GNSS accuracy.",
-      redEtats: { unconfigured: "Not configured", unavailable: "Report unavailable", invalid: "Report refused", stale: "Report out of date", recent: "Recent observation" },
-      roles: { standby: "Standby", active: "Primary", blocked: "Blocked", promoting: "Promotion under way", joining: "Rejoining", unconfigured: "Not configured" },
-      phases: { idle: "Idle", preparing: "Preparing", converging: "Cold convergence", publishing: "Publication declared", blocked: "Blocked", unconfigured: "Not configured" },
-      site: "Observed site", roleHub: "Hub role", genHub: "Hub generation", retardRep: "Replication lag", etatCalcul: "Computation state", calculateur: "Worker", genCalcul: "Computation generation",
-      controleMuet: "The hub is not responding. No command was sent.",
-      controleLocal: "Local failover control…", controleIndispo: "Local controller unavailable; no command sent.",
-      controleTxt: "The controller will check isolation, replication and failover rights. No proof can be replaced from this page. After an uncertain answer, check the state; do not repeat the command.",
-      promouvoir: "Request promotion", reintegrer: "Request rejoining",
-      confirmerCmd: "Confirm this request to the local controller? It will be logged and will not be repeated automatically.",
-      reponseOk: "Answer received from the controller. Check the current state.", reponseIncertaine: "Uncertain result. Check the state without repeating the command.",
-      fenetres: "Maintenance windows", fenetresAide: "Incidents that fall inside are set aside by the endurance bench; nothing is guessed.",
-      fenetresFermees: "Closed on this hub (MH_MAINTENANCE_DIR setting).", debut: "Start", debutAide: "Empty: now; at the earliest 10 min before now, ahead of time is allowed.",
-      duree: "Duration", portee: "Scope", type: "Type", motif: "Reason (optional)", declarer: "Declare the window", fin: "End", par: "By",
-      aucuneFenetre: "No window declared.", annulerFenetre: "Cancel", terminer: "End now", fenetreDeclaree: "Window declared.", fenetreAnnulee: "Window cancelled.",
-      durees: [[15, "15 min"], [30, "30 min (recommended: a router update takes 5 to 15 min, plus the streams coming back)"], [60, "1 h"], [120, "2 h"], [240, "4 h"], [720, "12 h (the maximum)"]],
-      portees: [["deux", "Both machines (recommended)"], ["hub", "serveur d’essai only (the hub)"], ["station", "poste d’essai only (the station)"]],
-      types: [["routeur_unifi", "UniFi router (recommended: the only known planned maintenance)"], ["box_internet", "Internet box"], ["electricite", "Electrical work"], ["autre", "Other"]],
-      etatsF: { a_venir: "upcoming", en_cours: "under way", finie: "over", annulee: "cancelled" },
-      bascule: "Failover check", basculeAide: "The tool deploy/bascule/controle-bascule.sh only reads and reports; this page runs nothing, it sets.",
-      basculeFerme: "Closed on this hub (MH_BASCULE_DIR setting).", nonInscriptible: "The settings folder cannot be written by the hub: settings cannot be saved here.",
-      outil: "Tool", actifs: [["non", "Off (recommended outside a failover)"], ["oui", "On: the tool agrees to read and report"]],
-      nombres: [["facteur_docker", "Space asked on the Docker disk (× the database size)", 1, 20, 5], ["facteur_sauvegardes", "Space asked on the backup disk (× the database size)", 1, 20, 2],
-        ["reserve_mo", "Fixed reserve (MB)", 0, 1048576, 9000], ["seuil_disque_pct", "Highest disk filling after the operation (%)", 50, 99, 90],
-        ["conservation_jours", "Readings kept (days)", 1, 182, 182], ["lignes_max_empreinte", "Tables too large for the fingerprint (rows, 0 = no limit)", 0, 999999999999, 0]],
-      recommande: function (v) { return "recommended: " + v; }, tablesPrevues: "Tables expected to change (comma separated)",
-      remettre: "Put back the recommended choices", releves: "Saved readings", aucunReleveB: "No saved reading.", perimeB: "out of date", garde: "kept",
-      prisLe: "Taken on", releve1: "Reading", basculeOk: "Failover check settings saved.", entier: function (l, a, b) { return l + ": a whole number from " + a + " to " + b + "."; },
-      securite: "Page security", securiteAide: "The browser only runs and loads what the hub planned.",
-      modes: [["rapport", "Report only (recommended to start: nothing is blocked, the readings show what would be)"], ["bloquant", "Blocking (once the readings stayed empty for two weeks)"]],
-      mode: "Mode", modeOrigine: { reglage: "set here", demarrage: "hub start-up setting (MH_CSP_MODE)" }, violations: "Violations reported by browsers",
-      violationsAide: function (j) { return "One count per day, page and rule: no address, account or browser is kept. Kept for " + j + " days."; },
-      aucuneViolation: function (d) { return "No violation reported since " + d + "."; }, jour: "Day", page: "Page", regle: "Rule", source: "Refused source", effet: "Effect", nombre: "Count",
-      modeOk: "Mode saved.", ignores: function (n) { return "Reports ignored since start-up: " + n + "."; },
-      reservéAdmin: "Only an administrator can change this setting.",
-      publiques: "Public pages", publiquesMeta: "off by default",
-      publiquesAide: "Pages shown to everyone, without an account. Each is off by default; while off, its address answers “page off” (404). Every change is noted in the moderation log.",
-      allumee: "on", eteinte: "off", deuxPoints: ": ",
-      pageChangee: function (t, on) { return t + (on ? " turned on." : " turned off."); },
-      exploitantChamp: "Network operator, named in the report",
-      exploitantAide: function (def) { return "Empty: “" + def + "”. The costs badge of /bilan says “written by” this name."; },
-      exploitantOk: "Operator saved."
-    }
-  };
-
-  function admin(d) { return d.me && d.me.role === "admin"; }
-  var focusPub = null; // interrupteur de page publique à qui rendre le clavier après la relecture
-
-  // ---- tuiles
-  function tuiles(d, lg, x) {
-    var l = d.host && d.host.last, inv = (d.host && d.host.state && d.host.state.inventory) || {}, data = (l && l.data) || {};
-    if (!d.host) { return S.vide(lg, "c12", "puce", x.machineTitre, "inconnu", x.chargeInconnue); }
-    if (!l) {
-      return d.host.agent_configured ? S.vide(lg, "c12", "puce", x.machineTitre, "vide", x.aucunReleve)
-        : S.vide(lg, "c12", "puce", x.machineTitre, "eteint", x.agentAbsentTxt, x.agentAbsent);
-    }
-    var pct = function (v) { return typeof v === "number" ? S.nb(Math.round(v), lg) : "—"; };
-    var ton = function (v, w, c) { return typeof v !== "number" ? null : v >= c ? "var(--errt)" : v >= w ? "var(--warnt)" : null; };
-    var memSous = typeof inv.mem_total_bytes === "number" && typeof l.mem_used_pct === "number" ? S.partSur(inv.mem_total_bytes * l.mem_used_pct / 100, inv.mem_total_bytes, lg) : "";
-    var d0 = (data.disks || [])[0];
-    var dSous = d0 && typeof d0.total_bytes === "number" ? S.partSur(d0.total_bytes - (d0.free_bytes || 0), d0.total_bytes, lg) : "";
-    var up = data.uptime_s, upV = "—", upU = "", upS = "";
-    if (typeof up === "number") {
-      if (up >= 86400) { upV = S.nb(Math.floor(up / 86400), lg); upU = x.jours(Math.floor(up / 86400)); }
-      else if (up >= 3600) { upV = S.nb(Math.floor(up / 3600), lg); upU = x.heures; }
-      else { upV = S.nb(Math.floor(up / 60), lg); upU = x.minutes; }
-      var at = Date.parse(l.at);
-      if (isFinite(at)) { upS = x.dernierRedem(S.jourMois(new Date(at - up * 1000), lg)); }
-    }
-    return '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' +
-      S.tuile(x.proc, pct(l.cpu_pct), "%", typeof inv.cpus === "number" ? x.coeurs(inv.cpus) : "", ton(l.cpu_pct, 70, 90)) +
-      S.tuile(x.mem, pct(l.mem_used_pct), "%", memSous, ton(l.mem_used_pct, 80, 92)) +
-      S.tuile(x.disque, pct(l.disk_used_pct), "%", dSous, ton(l.disk_used_pct, 80, 90)) +
-      S.tuile(x.temp, pct(l.temp_c), "°C", l.throttled === true ? x.bride : l.throttled === false ? x.pasBride : "", ton(l.temp_c, 70, 80)) +
-      S.tuile(x.allume, upV, upU, upS) + "</div></section>";
-  }
-
-  // ---- courbe sur 24 heures (balisage de base ; x selon l'heure, y : 0 % en bas, 100 % en haut)
-  function courbe(d, lg, x) {
-    var h = d.histoire;
-    if (!h) { return S.vide(lg, "c7", "pouls", x.charge, "inconnu", x.chargeInconnue); }
-    var pts = (h.points || []).filter(function (p) { return isFinite(Date.parse(p.at)); });
-    if (!pts.length) { return S.vide(lg, "c7", "pouls", x.charge, "vide", x.chargeVide); }
-    var t1 = Date.now(), t0 = t1 - 86400000, saut = Math.max(Number(h.bucket_s) || 30, 30) * 3000;
-    var trace = function (cle) {
-      var s = "", prec = null;
-      pts.forEach(function (p) {
-        var v = p[cle], t = Date.parse(p.at);
-        if (typeof v !== "number" || t < t0 || t > t1) { prec = null; return; }
-        var X = (t - t0) / 86400000 * 1000, Y = 170 - Math.min(100, Math.max(0, v)) * 1.6;
-        s += (s === "" ? "M" : prec !== null && t - prec <= saut ? " L" : " M") + X.toFixed(1) + " " + Y.toFixed(1);
-        prec = t;
-      });
-      return s;
-    };
-    var arrondi = function (t) { var d30 = 1800000, o = new Date(t).getTimezoneOffset() * 60000; return new Date(Math.round((t - o) / d30) * d30 + o); };
-    var lab = [0, 1, 2, 3].map(function (i) { return arrondi(t0 + i * 21600000); });
-    var leg = function (dash, coul, txt) {
-      return '<span style="display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2)"><svg aria-hidden="true" width="28" height="8"><path d="M0 4H28" stroke-width="2.5" stroke-dasharray="' +
-        dash + '" style="stroke:var(' + coul + ')"/></svg>' + txt + "</span>";
-    };
-    var serie = function (cle, dash, coul) {
-      var p = trace(cle);
-      return p ? '<path d="' + p + '" fill="none" stroke-width="2.2" stroke-dasharray="' + dash + '" vector-effect="non-scaling-stroke" style="stroke:var(' + coul + ')"/>' : "";
-    };
-    var grille = [10, 90, 170].map(function (y) { return '<path d="M0 ' + y.toFixed(1) + 'H1000" vector-effect="non-scaling-stroke" style="stroke:var(--line)"/>'; }).join("");
-    return '<section class="p c7">' + S.tete("pouls", x.charge) + '<div style="display:flex;gap:6px 20px;flex-wrap:wrap;margin-bottom:12px">' +
-      leg("", "--G", x.procPct) + leg("6 4", "--E", x.memPct) + '</div><div style="display:flex;gap:8px"><div style="display:flex;flex-direction:column;justify-content:space-between;font-family:' + S.MONO +
-      ';font-size:11px;color:var(--mut);padding:4px 0;min-width:22px;text-align:right"><span>100</span><span>50</span><span>0</span></div><div style="flex:1;min-width:0"><svg role="img" aria-label="' +
-      x.chargeAria + '" viewBox="0 0 1000 180" preserveAspectRatio="none" class="draw" style="width:100%;height:180px;display:block">' + grille +
-      serie("cpu_pct", "", "--G") + serie("mem_used_pct", "6 4", "--E") + '</svg></div></div><div style="display:flex;justify-content:space-between;font-family:' + S.MONO +
-      ';font-size:11px;color:var(--mut);padding:6px 0 0 30px"><span>' + (lab[0].toDateString() !== new Date(t1).toDateString() ? x.hier : "") + S.hm(lab[0]) + "</span><span>" +
-      S.hm(lab[1]) + "</span><span>" + S.hm(lab[2]) + "</span><span>" + S.hm(lab[3]) + "</span><span>" + S.hm(new Date(t1)) + "</span></div></section>";
-  }
-
-  // Suggestions du hub (src/host.c, textes en français comme le hub Rust) : traduites ici pour
-  // l'affichage en anglais, sans changer ce que rend le hub. Un texte inconnu reste en français.
   var EN = [
     [/^Inventaire disque incomplet$/, "Disk inventory incomplete"],
     [/^La capacité et la santé des disques ne sont pas vérifiées\.$/, "Disk capacity and health are not checked."],
@@ -328,366 +53,341 @@
     return t;
   }
 
-  function suggestions(d, lg, x) {
-    var esc = Vigie.esc, l = (d.host && d.host.suggestions) || [];
-    var corps = l.length ? l.map(function (s) { return S.suggestion(s.level, esc(traduire(s.title, lg)), esc(traduire(s.detail, lg))); }).join("")
-      : S.suggestion("good", x.rienASignaler, x.rienDetail);
-    return '<section class="p c5">' + S.tete("ok", x.suggestions) + corps +
-      (admin(d) ? S.rangee(S.bouton(x.nettoyer, { maj: true, act: "prune" })) : "") + "</section>";
-  }
-
-  function systeme(d, lg, x) {
-    var esc = Vigie.esc, inv = (d.host && d.host.state && d.host.state.inventory) || {};
-    var machine = inv.model ? esc(inv.model) + (typeof inv.cpus === "number" ? " · " + x.coeurs(inv.cpus) : "") : "—";
-    return '<section class="p c7">' + S.tete("puce", x.systeme) + S.cle(x.machine, machine) + S.cle(x.sys, inv.os ? esc(inv.os) : "—") +
-      S.cle(x.hub, inv.hub_version ? x.version(esc(inv.hub_version)) : "—") + casterVersion(d, x) + horloge(d, x, lg) + "</section>";
-  }
-
-  // Version du caster : étiquette OCI de son image, relevée par l'agent de la machine (hub C) ;
-  // sinon « inconnue » et la raison, avec le nom de l'image.
-  function casterVersion(d, x) {
-    var esc = Vigie.esc, l = (d.host && d.host.last && d.host.last.data && d.host.last.data.containers) || [];
-    var c = l.filter(function (k) { return k && k.service === "caster"; })[0];
-    if (!c) { return S.cle(x.caster, x.casterAbsent, "var(--mut)"); }
-    if (c.image_version) { return S.cle(x.caster, x.version(esc(c.image_version))); }
-    return S.cle(x.caster, x.casterSansVersion + (c.image ? " · " + x.casterImage(esc(c.image)) : ""), "var(--mut)");
-  }
-
-  // Heure : état NTP du noyau de la machine, lu par l'agent (adjtimex en lecture seule).
-  function horloge(d, x, lg) {
-    var k = d.host && d.host.last && d.host.last.data && d.host.last.data.clock;
-    if (!k) { return S.cle(x.heure, x.horlogeAncienne, "var(--mut)"); }
-    if (k.synchronized === true) { return S.cle(x.heure, x.horlogeOk(typeof k.esterror_ms === "number" ? S.nb(k.esterror_ms, lg, 2) : null)); }
-    if (k.synchronized === false) { return S.cle(x.heure, x.horlogeNon, "var(--warnt)"); }
-    return S.cle(x.heure, x.horlogeLue[k.reason] || x.horlogeLue.adjtimex_failed, "var(--mut)");
-  }
-
-  function titre(d, lg, x) {
-    var esc = Vigie.esc, n = d.nom || {}, b = d.marque || {};
-    var nom = S.brouillon("f752826", n.name || ""), reseau = S.brouillon("sy-reseau", b.tagline || "");
-    var champs = S.champ("f752826", x.titreChamp, nom, { aide: esc(x.titreAide(n["default"] || "", b.tagline || "")), etat: S.modifie("f752826", n.name || ""), attrs: admin(d) ? "" : " disabled" });
-    if (d.marque) {
-      champs += S.champ("sy-reseau", x.reseauChamp, reseau, { aide: esc(x.reseauAide(b["default"] || "")), etat: S.modifie("sy-reseau", b.tagline || ""), attrs: admin(d) ? "" : " disabled" });
-    }
-    return '<section class="p c5">' + S.tete("maison", x.titreAffiche, x.reglable) + '<div class="fg">' + champs + "</div>" +
-      (admin(d) ? S.rangee(S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "titre" })) : "") +
-      S.annonce("titre") + "</section>";
-  }
-
-  // ---- pages publiques (propre au hub C) : interrupteurs puis exploitant
-  // Interrupteur (rangée .reg de systeme-donnees.html) : rôle « switch », aria-checked et
-  // tabindex pour un administrateur, rôle « img » sinon (quatrième amendement du protocole).
-  function interrupteur(o, x, lg, ok) {
-    var on = o.value === 1, t = lg === "en" ? o.title_en : o.title_fr;
-    return '<span role="' + (ok ? "switch" : "img") + '" data-cle="' + Vigie.esc(o.key) + '"' + (ok ? ' tabindex="0" aria-checked="' + on + '"' : "") +
-      ' aria-label="' + Vigie.esc(t) + x.deuxPoints + (on ? x.allumee : x.eteinte) +
-      '" style="position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:var(--' + (on ? "ok" : "line") + ')' +
-      '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:var(--" + (on ? "bg" : "mut") + ')"></span></span>';
-  }
-  function publiques(d, lg, x) {
-    var esc = Vigie.esc, p = d.publiques, e = d.exploitant || {};
-    if (!p || !Array.isArray(p.settings)) { return ""; }
-    var ok = admin(d);
-    var rangs = p.settings.filter(function (o) { return o.switch; }).map(function (o) {
-      var t = lg === "en" ? o.title_en : o.title_fr, r = lg === "en" ? o.reason_en : o.reason_fr;
-      return '<div class="reg">' + interrupteur(o, x, lg, ok) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + esc(t) + '</div><div class="rgx">' + esc(r) +
-        "</div></div></div>";
-    }).join("");
-    var def = lg === "en" ? e.default_en || "" : e.default_fr || "";
-    var champ = S.champ("pp-exploitant", x.exploitantChamp, S.brouillon("pp-exploitant", e.name || ""),
-      { aide: esc(x.exploitantAide(def)), etat: S.modifie("pp-exploitant", e.name || ""), attrs: ok && d.exploitant ? "" : " disabled" });
-    return '<section class="p c12">' + S.tete("oeil", x.publiques, x.publiquesMeta) +
-      '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.publiquesAide + "</p>" +
-      '<div id="pp-pages">' + rangs + "</div>" + S.annonce("publiques") +
-      (d.exploitant ? '<div class="fg" style="margin-top:12px;max-width:640px">' + champ + "</div>" +
-        (ok ? S.rangee(S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "exploitant" })) : "") + S.annonce("exploitant") : "") + "</section>";
-  }
-
-  // ---- parties ajoutées (onglet « Serveur »)
-  function tableau(entetes, lignes, min) {
-    return '<div class="tbl"><table style="min-width:' + min + 'px"><thead><tr>' + entetes.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
-      "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
-  }
-  // Hub C : recherche et installation d'une version publiée (Système › Mises à jour).
   function nomAction(a, x) { return a === "hub-check" ? x.recherche : /^hub-update@v/.test(a || "") ? x.versionHub(a.slice(12)) : (x.actions[a] || [a])[0]; }
-  // Le hub se met à jour depuis sa page, où un seul bouton dit ce qu'il installe.
-  var LIEN_MAJ = '<a href="mises-a-jour.html" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-weight:600;font-size:14px;text-decoration:underline">';
-  function demandes(d, lg, x) {
-    var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates, la = st.last_action;
-    if (!up && !st.request && !la) { return ""; }
-    up = up || {};
-    var nomAct = function (a) { return nomAction(a, x); };
-    var c = S.cle(x.paquets, typeof up.apt_count === "number" ? (up.apt_count ? x.aMettre(up.apt_count) : x.aJour) : x.inconnue, typeof up.apt_count === "number" && up.apt_count ? "var(--warnt)" : null);
-    if (up.reboot_required) { c += S.cle(x.redemRequis, x.requis, "var(--warnt)"); }
-    // Dépôt illisible (révision vide) ou dépôt distant injoignable (retard absent) : dit tel quel, jamais « à jour ».
-    if (up.hub_rev) { c += S.cle(x.hubRev, esc(up.hub_rev) + (up.hub_branch && up.hub_branch !== "HEAD" ? " (" + esc(up.hub_branch) + ")" : "") + " · " + (typeof up.hub_behind !== "number" ? x.nonVerif : up.hub_behind ? x.retard(up.hub_behind) : up.hub_releases ? x.sansRetard : x.aJour)); }
-    else if (Object.keys(up).length) { c += S.cle(x.hubRev, x.nonVerif); }
-    var inv = st.inventory || {};
-    if (inv.docker) { c += S.cle(x.docker, esc(inv.docker)); }
-    if (st.request) { c += S.cle(x.attente, esc(x.attenteTxt(nomAct(st.request), st.requested_by || "—", S.quand(st.requested_at, lg))), "var(--warnt)"); }
-    if (la) { c += S.cle(x.derniere, esc(nomAct(la.action)) + " · " + S.quand(la.finished_at, lg) + " · " + S.bilan(la, lg), S.bilanCouleur(la)); }
-    var b = "";
-    if (admin(d)) {
-      b = S.bouton(x.actions.upgrade[0], { maj: true, act: "upgrade" }) +
-        (st.request ? S.bouton(x.annulerDemande, { maj: /^hub-update(@|$)/.test(st.request) && "annuler", act: "annuler-demande" }) : "") + LIEN_MAJ + x.lienMaj + "</a>";
-    }
-    if (la && la.output) { b += S.bouton(x.sortie, { act: "sortie" }); }
-    return '<section class="p c6">' + S.tete("telecharger", x.demandes, up.at ? x.releve(S.quand(up.at, lg)) : "") + c + (b ? S.rangee(b) : "") +
-      S.annonce("demande") + "</section>";
-  }
-  function machine(d, lg, x) {
-    var esc = Vigie.esc, h = d.host || {}, l = h.last, data = (l && l.data) || {}, inv = (h.state && h.state.inventory) || {};
-    var cs = data.containers || [], ifs = data.ifaces || [], disks = data.disks || [];
-    if (!cs.length && !ifs.length) { return ""; }
-    var o = function (v) { return S.octets(v, lg); };
-    var c = S.cle(x.hote, inv.hostname ? esc(inv.hostname) : "—") + S.cle(x.noyau, inv.kernel ? esc(inv.kernel) + (inv.arch ? ", " + esc(inv.arch) : "") : "—") +
-      S.cle(x.charge1, typeof l.load_1 === "number" ? S.nb(l.load_1, lg, 2) : "—") + S.cle(x.swap, typeof l.swap_used_pct === "number" ? S.nb(Math.round(l.swap_used_pct), lg) + " %" : "—") +
-      S.cle(x.reseau, x.recuEnvoye(o(l.net_rx_bps), o(l.net_tx_bps)));
-    if (cs.length) {
-      c += '<div style="margin-top:14px">' + tableau([x.service, x.etat, x.proc, x.memoire, x.redemarrages, x.depuis], cs.map(function (k) {
-        var marche = k.state === "running", sante = k.health && k.health !== "healthy";
-        return '<tr><td><div style="display:flex;flex-direction:column;gap:2px"><span style="color:var(--ink);font-weight:500">' + esc(k.service || k.name) + '</span><span style="font-size:12.5px;color:var(--mut)">' + esc(k.image || "") + "</span></div></td><td>" +
-          S.etat(marche ? (sante ? "warn" : "ok") : "err", esc(marche ? (sante ? k.health : x.enMarche) : k.state)) + '</td><td class="m">' + (typeof k.cpu_pct === "number" ? S.nb(k.cpu_pct, lg, 1) + " %" : "—") +
-          '</td><td class="m">' + o(k.mem_bytes) + '</td><td class="m">' + S.nb(k.restarts || 0, lg) + '</td><td class="m">' + (k.started_at ? S.quand(k.started_at, lg) : "—") + "</td></tr>";
-      }), 640) + "</div>";
-    }
-    if (ifs.length) {
-      c += '<div style="margin-top:14px">' + tableau([x.iface, x.etat, x.recu, x.envoye, x.erreurs], ifs.map(function (i) {
-        return '<tr><td class="m">' + esc(i.name) + "</td><td>" + S.etat(i.state === "up" ? "ok" : "mut", esc(i.state || "?")) + '</td><td class="m">' + o(i.rx_bytes) + '</td><td class="m">' + o(i.tx_bytes) +
-          '</td><td class="m">' + S.nb((i.rx_errors || 0) + (i.tx_errors || 0) + (i.rx_dropped || 0), lg) + "</td></tr>";
-      }), 480) + "</div>";
-    }
-    disks.forEach(function (k) { c += S.cle(x.disques + " " + esc(k.mount), x.libre(o(k.free_bytes), o(k.total_bytes)) + " · " + esc(k.device || "") + " " + esc(k.fs || "")); });
-    var sto = data.storage;
-    if (sto && sto.available) {
-      (sto.disks || []).forEach(function (k) { c += S.cle(esc(k.device), esc(k.kind || "") + " · " + o(k.size_bytes) + " · " + x.smart + " " + (x.smartL[k.smart] || x.smartL.unknown), k.smart === "failed" ? "var(--errt)" : k.smart === "warning" ? "var(--warnt)" : null); });
-      (sto.placements || []).filter(function (p) { return p.sd_with_ssd_available; }).forEach(function (p) { c += S.message("warn", esc(x.sdSsd(p.data))); });
-    }
-    var db = h.db || {};
-    c += S.cle(x.base, o(db.size_bytes) + " · " + x.retention(h.retention_days));
-    (db.tables || []).slice(0, 8).forEach(function (t) { c += S.cle(esc(t.table), o(t.bytes) + (Number(t.rows) >= 0 ? " · " + S.nb(Number(t.rows), lg) + " " + x.lignes : "")); });
-    return '<section class="p c6">' + S.tete("puce", x.conteneurs, l && l.at ? (h.stale ? x.perime(S.quand(l.at, lg)) : x.releve(S.quand(l.at, lg))) : "") + c + "</section>";
-  }
-  function redondance(d, lg, x) {
-    var r0 = d.redondance;
-    if (!r0) { return ""; }
-    var esc = Vigie.esc, r = r0.state === "recent" ? r0.report : null;
-    var c = S.cle(x.etat, x.redEtats[r0.state] || x.redEtats.unavailable);
-    if (r) {
-      var n = function (v, k) { return typeof v === "number" ? S.nb(v, lg, k || 0) : "—"; };
-      c += S.cle(x.site, esc(r.node)) + S.cle(x.roleHub, x.roles[r.hub && r.hub.authority_revoked ? "blocked" : r.hub && r.hub.role] || x.roles.blocked) +
-        S.cle(x.genHub, n(r.hub && r.hub.generation)) + S.cle(x.retardRep, n(r.hub && r.hub.replication_lag_seconds, 1) + " s") +
-        S.cle(x.etatCalcul, x.phases[r.ginan && r.ginan.phase] || x.phases.blocked) + S.cle(x.calculateur, esc((r.ginan && r.ginan.worker) || "—")) + S.cle(x.genCalcul, n(r.ginan && r.ginan.generation));
-    }
-    return '<section class="p c6">' + S.tete("relancer", x.redondance) + '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.lectureSeule + "</p>" + c +
-      (admin(d) ? S.rangee(S.bouton(x.controleLocal, { act: "bascule-locale" })) : "") + S.annonce("redondance") + "</section>";
-  }
-  function fenetres(d, lg, x) {
-    var f = d.fenetres;
-    if (!f) { return ""; }
-    var esc = Vigie.esc;
-    if (f.erreur) {
-      return '<section class="p c12">' + S.tete("horloge", x.fenetres) + S.message(f.statut === 403 ? "warn" : "err", esc(f.statut === 403 ? x.fenetresFermees : f.erreur)) + "</section>";
-    }
-    var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.fenetresAide + "</p>";
-    if (admin(d)) {
-      c += '<div class="fg">' + S.champ("mw-debut", x.debut, S.brouillon("mw-debut", ""), { aide: x.debutAide, attrs: ' type="datetime-local" step="60"', etat: S.modifie("mw-debut", "") }) +
-        S.champ("mw-duree", x.duree, S.brouillon("mw-duree", 30), { choix: x.durees, valeurs: true }) +
-        S.champ("mw-portee", x.portee, S.brouillon("mw-portee", "deux"), { choix: x.portees, valeurs: true }) +
-        S.champ("mw-type", x.type, S.brouillon("mw-type", "routeur_unifi"), { choix: x.types, valeurs: true }) +
-        S.champ("mw-motif", x.motif, S.brouillon("mw-motif", ""), { attrs: ' maxlength="200"', etat: S.modifie("mw-motif", "") }) + "</div>" +
-        S.rangee(S.bouton(x.declarer, { plein: true, icone: "plus", act: "fenetre" }));
-    }
-    var lab = function (l, v) { var t = l.filter(function (e) { return String(e[0]) === String(v); })[0]; return esc(t ? t[1].replace(/ \(.*$/, "") : v); };
-    var rows = f.windows || [];
-    c += rows.length ? '<div style="margin-top:14px">' + tableau([x.debut, x.fin, x.type, x.portee, x.etat, x.motif.replace(/ \(.*$/, ""), x.par, ""], rows.map(function (w) {
-      var vivante = w.state === "a_venir" || w.state === "en_cours";
-      return '<tr><td class="m">' + S.dateHeure(w.start, lg) + '</td><td class="m">' + S.dateHeure(w.end, lg) + "</td><td>" + lab(x.types, w.kind) + "</td><td>" + lab(x.portees, w.scope) + "</td><td>" +
-        S.etat(w.state === "en_cours" ? "warn" : vivante ? "ok" : "mut", x.etatsF[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(w.reason || "") + "</td><td>" + esc(w.by || "") + "</td><td>" +
-        (admin(d) && vivante ? S.bouton(w.state === "a_venir" ? x.annulerFenetre : x.terminer, { act: "fenetre-annuler", donnee: w.id }) : "") + "</td></tr>";
-    }), 760) + "</div>" : S.message("ok", x.aucuneFenetre);
-    return '<section class="p c12">' + S.tete("horloge", x.fenetres, String(rows.length)) + c + S.annonce("fenetre") + "</section>";
-  }
-  function bascule(d, lg, x) {
-    var b = d.bascule;
-    if (!b) { return ""; }
-    var esc = Vigie.esc;
-    if (b.erreur) { return '<section class="p c12">' + S.tete("reglages", x.bascule) + S.message(b.statut === 403 ? "warn" : "err", esc(b.statut === 403 ? x.basculeFerme : b.erreur)) + "</section>"; }
-    var r = b.settings || {}, def = b.defaults || {}, ad = admin(d), dis = ad ? "" : " disabled";
-    var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.basculeAide + "</p>" + (b.dir_writable ? "" : S.message("warn", x.nonInscriptible));
-    var v0 = r.actif ? "oui" : "non";
-    c += '<div class="fg">' + S.champ("bc-actif", x.outil, S.brouillon("bc-actif", v0), { choix: x.actifs, valeurs: true, attrs: dis, etat: S.modifie("bc-actif", v0) });
-    x.nombres.forEach(function (n) {
-      var v = r[n[0]] !== undefined ? r[n[0]] : n[4];
-      c += S.champ("bc-" + n[0], n[1], S.brouillon("bc-" + n[0], v), { aide: esc(x.recommande(def[n[0]] !== undefined ? def[n[0]] : n[4])), attrs: ' type="number" inputmode="numeric" step="1" min="' + n[2] + '" max="' + n[3] + '"' + dis, etat: S.modifie("bc-" + n[0], v) });
+  var esc = Vigie.esc, ouvert = "", faire = {}, GO = 1e9;
+  function hm(iso) { var q = new Date(iso); return String(q.getHours()).padStart(2, "0") + ":" + String(q.getMinutes()).padStart(2, "0"); }
+  var IC = {
+    cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.5v3.5M14.5 2.5v3.5M9.5 18v3.5M14.5 18v3.5M2.5 9.500H6M2.5 14.5H6M18 9.500h3.500M18 14.5h3.500"/>',
+    mem: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4M11 10v4M15 10v4M6 17v3M10 17v3M14 17v3M18 17v3"/>',
+    disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"/>',
+    temp: '<path d="M10 13.500V5a2 2 0 0 1 4 0v8.500a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+    caster: VR.I.caster, backoffice: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>', db: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.700 3.600 3 8 3s8-1.300 8-3V6"/>',
+    qc: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.2 9.500"/>', ppp: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>',
+    ssr: '<circle cx="12" cy="12" r="3.500"/><path d="M12 3.500V6M12 18v2.500M3.500 12H6M18 12h2.500M6 6l1.800 1.800M16.200 16.200 18 18M18 6l-1.800 1.800M7.800 16.200 6 18"/>',
+    transform: '<path d="M4 8h13M13.500 4.500 17 8l-3.500 3.500M20 16H7M10.500 12.500 7 16l3.500 3.500"/>', vbsd: VR.I.vbs, host: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 12h6"/>', backup: '<path d="M4 7h16v13H4zM3 4h18v3H3zM10 11h4"/>',
+    frontal: '<rect x="5" y="10.500" width="14" height="10" rx="2"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>', croix: '<path d="M8.200 3h7.600L21 8.200v7.600L15.800 21H8.200L3 15.800V8.200z"/><path d="m9 9 6 6M15 9l-6 6"/>',
+    maj: '<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 20h14"/>', secours: '<rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2" stroke-dasharray="3 3"/><path d="M6 8h2M16 8h2"/>',
+    balai: '<path d="M14 4l6 6M12.500 5.500l6 6M12 6 4 14c1 4 3 6 7 7l8-9M8 13l4 4"/>', relancer: '<path d="M20 12a8 8 0 1 1-2.600-5.900"/><path d="M20 4v5h-5"/>', cable: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/>'
+  };
+  function ph(lg) { var T = function (f, e) { return lg === "en" ? e : f; };
+    return VR.ph(T("Serveur", "Server"), T("La machine qui fait tourner le hub, et ses services.", "The machine that runs the hub, and its services.")); }
+
+  // ---- lecture : tout vient de /host ; rien n'est inventé quand une valeur manque.
+  function lire(d, lg) {
+    var T = function (f, e) { return lg === "en" ? e : f; }, n = function (v, k) { return S.nb(v, lg, k); }, o = function (v) { return S.octets(v, lg); };
+    var h = d.host, l = h && h.last, data = (l && l.data) || {}, st = (h && h.state) || {}, inv = st.inventory || {}, up = st.updates || {};
+    var vieux = !!(h && h.stale), dep = l ? (Date.now() - Date.parse(l.at)) / 1000 : null;
+    var maj = Vigie.majGel ? Vigie.majGel() : "", enMaj = maj === "en_cours" || maj === "sans_nouvelles", muetteMaj = maj === "sans_nouvelles";
+    var duree = function (s) { return s < 90 ? T(Math.max(1, Math.round(s)) + " s", Math.max(1, Math.round(s)) + " s") : s < 5400 ? Math.round(s / 60) + " min" : s < 172800 ? Math.floor(s / 3600) + " h" + (s % 3600 >= 60 && s < 36000 ? " " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") : "") : Math.floor(s / 86400) + " " + T("jours", "days"); };
+    var ilya = function (s) { return T("il y a " + duree(s), duree(s) + " ago"); };
+    var niv = function (v, w, c) { return typeof v !== "number" ? "inc" : v >= c ? "err" : v >= w ? "warn" : "ok"; };
+    var d0 = (data.disks || [])[0];
+    var mes = [
+      { k: "cpu", nom: T("Processeur", "Processor"), v: l && l.cpu_pct, u: "%", w: 70, c: 90, sous: inv.cpus ? inv.cpus + T(" cœurs", " cores") : "" },
+      { k: "mem", nom: T("Mémoire", "Memory"), v: l && l.mem_used_pct, u: "%", w: 80, c: 92, sous: inv.mem_total_bytes && l && Number.isFinite(l.mem_used_pct) ? S.partSur(inv.mem_total_bytes * l.mem_used_pct / 100, inv.mem_total_bytes, lg) : "" },
+      { k: "disk", nom: T("Disque", "Disk"), v: l && l.disk_used_pct, u: "%", w: 80, c: 90, sous: d0 ? T("libre : ", "free: ") + o(d0.free_bytes) : "" },
+      { k: "temp", nom: T("Température", "Temperature"), v: l && l.temp_c, u: "°C", w: 70, c: 80, sous: l && l.throttled === true ? T("machine ralentie", "machine slowed down") : l && l.throttled === false ? T("pas de ralentissement", "no slowdown") : "" }];
+    mes.forEach(function (m) { m.n = niv(m.v, m.w, m.c); });
+    var bride = !!(l && l.throttled === true), manque = l ? mes.filter(function (m) { return m.k !== "temp" && m.n === "inc"; }).map(function (m) { return m.nom.toLowerCase(); }) : [];
+    var NOMS = { caster: ["Caster", T("distribue les corrections", "hands out corrections")], backoffice: ["Hub", T("cette interface et ses calculs", "this interface and its processing")], db: [T("Base de données", "Database"), T("mesures, comptes, réglages", "measurements, accounts, settings")],
+      qc: [T("Contrôle qualité", "Quality control"), T("note le signal des bases", "rates the bases’ signal")], ppp: [T("PPP des bases", "Base PPP"), T("vérifie les positions", "checks positions")], ssr: ["SSR", T("combine les fournisseurs", "combines the providers")],
+      transform: ["Transformations", T("fabrique les flux modifiés", "makes the modified streams")], vbsd: ["VBS", T("station virtuelle", "virtual station")], ginan: ["Ginan", T("calcul PPP régional", "regional PPP processing")], "ginan-mongo": [T("Données de Ginan", "Ginan data"), T("stockage du calcul", "processing storage")],
+      frontal: [T("Accès public", "Public access"), T("adresse web et chiffrement", "web address and encryption")], host: [T("Agent de la machine", "Machine agent"), T("envoie ces relevés", "sends these readings")], backup: [T("Copie de nuit", "Night copy"), T("sauvegarde sur ce disque", "backup on this disk")] };
+    var RANG = Object.keys(NOMS);
+    function rang(k) { return RANG.includes(k) ? RANG.indexOf(k) : RANG.length; }
+
+    var svc = servicesLus(data.containers).map(function(c){
+      var k = c.service || c.name || "?", nom = Object.hasOwn(NOMS,k) ? NOMS[k] : [k,c.image || ""];
+      var connu = etatLu(c), arret = connu && c.state !== "running", off = arret && ((k==="vbsd" && d.vbsOff) ||
+        ((k==="ginan" || k==="ginan-mongo") && d.ginanOff));
+      var mal = connu && !arret && c.health==="unhealthy", reprise = enMaj && (arret || mal || c.restarts >= 3);
+      var ton = vieux || !connu || off ? "inc" : reprise ? "warn" : arret || mal ? "err" : c.restarts >= 3 ? "warn" : "ok";
+      var mot = vieux || !connu ? T("inconnu","unknown") : off ? T("éteint","off") : reprise ? T("redémarre","restarting") :
+        arret ? T("arrêté","stopped") : mal ? T("répond mal","not healthy") :
+        c.restarts >= 3 ? T("instable","unstable") : T("en marche","running");
+      return {k:k,nom:nom[0],dit:nom[1],mal:mal && !enMaj,n:ton,mot:mot,c:c,off:off};
+    }).sort(function(a,b){
+      var ordre = ["err","warn","ok","inc"];
+      return ordre.indexOf(a.n)-ordre.indexOf(b.n) || rang(a.k)-rang(b.k) || String(a.k).localeCompare(String(b.k));
     });
-    var tp = (r.tables_prevues || []).join(", ");
-    c += S.champ("bc-tables", x.tablesPrevues, S.brouillon("bc-tables", tp), { aide: esc(x.recommande("_sqlx_migrations")), attrs: ' maxlength="2100"' + dis, etat: S.modifie("bc-tables", tp) }) + "</div>";
-    if (ad) { c += S.rangee(S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "bascule" }) + S.bouton(x.remettre, { act: "bascule-reco" })); }
-    var rel = b.releves || [];
-    c += '<h3 style="margin:18px 0 8px;font-size:15px">' + x.releves + "</h3>" + (rel.length ? tableau([x.releve1, x.prisLe, x.etat], rel.map(function (e) {
-      return '<tr><td class="m">' + esc(e.name) + '</td><td class="m">' + S.dateHeure(e.created, lg) + "</td><td>" + S.etat(e.expired ? "warn" : "ok", e.expired ? x.perimeB : x.garde) + "</td></tr>";
-    }), 420) : S.message("ok", x.aucunReleveB));
-    return '<section class="p c12">' + S.tete("reglages", x.bascule, r.actif ? x.actifs[1][1].split(":")[0] : x.actifs[0][1].replace(/ \(.*$/, "")) + c +
-      S.annonce("bascule") + "</section>";
-  }
-  function securite(d, lg, x) {
-    var s = d.securite;
-    if (!s || s.erreur) { return ""; }
-    var esc = Vigie.esc, rows = s.reports || [];
-    var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.securiteAide + "</p>" +
-      S.cle(x.mode, (x.modes.filter(function (m) { return m[0] === s.mode; })[0] || [0, esc(s.mode)])[1].replace(/ \(.*$/, "") + " · " + (x.modeOrigine[s.origin] || x.modeOrigine.demarrage));
-    if (admin(d)) {
-      c += '<div class="fg" style="margin-top:12px">' + S.champ("csp-mode", x.mode, S.brouillon("csp-mode", s.mode), { choix: x.modes, valeurs: true, etat: S.modifie("csp-mode", s.mode) }) + "</div>" +
-        S.rangee(S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "csp" }));
+    var bk = inv.backup, sauv = {n:"inc",t:T("inconnue","unknown")};
+    if (!vieux && Object.hasOwn(inv,"backup")) {
+      var date = bk && (bk.offsite_at_utc || (bk.ok && bk.remote ? bk.at_utc : null));
+      var limite = bk && bk.offsite_max_hours;
+      if (!Number.isInteger(limite) || limite<1 || limite>8760) { limite = 72; }
+      var age = (Date.now()-Date.parse(date))/1000;
+      if (!bk) { sauv = {n:"warn",t:T("jamais faite","never made")}; }
+      else if (bk.configured && bk.ok===false) { sauv = {n:"err",t:T("la dernière a échoué","the last one failed")}; }
+      else if (!Number.isFinite(age)) { sauv = {n:"warn",t:T("seulement sur cette machine","only on this machine")}; }
+      else if (age>limite*3600) { sauv = {n:"warn",t:T("trop ancienne, ","too old, ")+ilya(age)}; }
+      else { sauv = {n:"ok",t:T("hors machine, ","off site, ")+ilya(age)}; }
     }
-    c += '<h3 style="margin:18px 0 8px;font-size:15px">' + x.violations + '</h3><p style="margin:0 0 10px;font-size:13px;color:var(--mut)">' + esc(x.violationsAide(s.retention_days)) +
-      (s.ignored_since_start ? " " + esc(x.ignores(s.ignored_since_start)) : "") + "</p>";
-    c += rows.length ? tableau([x.jour, x.page, x.regle, x.source, x.effet, x.nombre], rows.map(function (r) {
-      return '<tr><td class="m">' + esc(r.day) + "</td><td>" + esc(r.page) + '</td><td class="m">' + esc(r.directive) + "</td><td>" + esc(r.source) + "</td><td>" + esc(r.mode) + '</td><td class="m">' + S.nb(r.count, lg) + "</td></tr>";
-    }), 640) : S.message("ok", esc(x.aucuneViolation(s.oldest_day || "—")));
-    return '<section class="p c12">' + S.tete("oeil", x.securite) + c + S.annonce("csp") + "</section>";
+    var ad = d.me && d.me.role==="admin";
+    function bouton(t,act,plein) {
+      if (!ad) { return ""; }
+      return S.bouton(t,{maj:true,act:act,plein:plein,desactive:vieux || !!st.request});
+    }
+    return { bouton:bouton, ad:ad, T: T, n: n, o: o, h: h, l: l, data: data, st: st, inv: inv, up: up, vieux: vieux, dep: dep, duree: duree, ilya: ilya, mes: mes, svc: svc, sauv: sauv, bride: bride, manque: manque, muetteMaj: muetteMaj, enMaj: enMaj, lg: lg };
+  }
+
+  // ---- ce qu'il y a à faire : une carte par constat, la plus grave d'abord.
+  function constats(x) {
+    var T = x.T, l = [], cmd = function (t) { return '<code class="cmd">' + t + "</code>"; };
+    if (x.vieux) { return l; }
+    x.svc.filter(function (s) { return s.n === "err" || s.n === "warn" && !x.enMaj; }).forEach(function (s) {
+      var dep = s.c.started_at ? x.duree((Date.now() - Date.parse(s.c.started_at)) / 1000) : "";
+      l.push({ k: "s-" + s.k, n: s.n, ic: IC[s.k] || IC.host, t: s.mal ? T("Le service " + esc(s.nom) + " répond mal.", "The " + esc(s.nom) + " service is not healthy.") : s.n === "err" ? T("Le service " + esc(s.nom) + " est arrêté.", "The " + esc(s.nom) + " service is stopped.") : T(esc(s.nom) + " redémarre trop souvent.", esc(s.nom) + " restarts too often."),
+        d: s.k === "vbsd" && !s.mal && s.n === "err" ? T("La station virtuelle ne calcule plus de correction.", "The virtual station no longer computes corrections.") : T("Son rôle : ", "What it does: ") + esc(s.dit) + ".",
+        a: s.n === "err" ? '<a class="btx" href="alertes.html">' + T("Voir l’alerte", "See the alert") + "</a>" : "", plus: !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(s.k) ? "" : "<p>" + T("Vigie ne sait pas relancer un seul service. Sur la machine, dans le dossier du hub, lire la cause puis relancer :", "Vigie cannot restart a single service. On the machine, in the hub’s folder, read the cause, then restart:") + "</p>" + cmd("docker compose logs --tail 50 " + esc(s.k)) + cmd("docker compose up -d " + esc(s.k)) + (s.c.restarts ? "<p>" + s.c.restarts + T(" redémarrages comptés par Docker.", " restarts counted by Docker.") + "</p>" : "") });
+    });
+    x.mes.forEach(function (m) {
+      if (m.n !== "warn" && m.n !== "err") { return; }
+      if (m.k === "disk") {
+        l.push({ k: "disk", n: m.n, ic: IC.disk, t: T("Le disque est rempli à " + x.n(Math.round(m.v)) + "\u00a0%.", "The disk is " + x.n(Math.round(m.v)) + " % full."), d: T("Plein, le hub n’enregistre plus rien. Nettoyer retire les restes d’anciennes versions, jamais vos données ; cela peut ne pas suffire.", "Once full, the hub records nothing. Cleaning up removes leftovers of old versions, never your data; it may not be enough."),
+          a: x.bouton(T("Nettoyer…", "Clean up…"), "prune", true), plus: "<p>" + T("Si cela ne suffit pas :", "If that is not enough:") + '</p><ul><li><a href="statistiques.html">' + T("garder les mesures moins longtemps", "keep measurements for less time") + '</a></li><li><a href="disques.html">' + T("déplacer les données sur un autre disque", "move the data to another disk") + "</a></li></ul>" });
+      } else {
+        l.push({ k: m.k, n: m.n, ic: IC[m.k], t: m.nom + T(" : ", ": ") + x.n(Math.round(m.v)) + " " + m.u, d: m.k === "temp" ? T("Dégager le boîtier, ajouter un ventilateur.", "Clear the case, add a fan.") : m.k === "cpu" ? T("Suivre moins de bases en PPP allège le calcul.", "Following fewer bases with PPP lightens the load.") : T("Suivre moins de bases en qualité ou PPP, ou une machine avec plus de mémoire.", "Follow fewer bases for quality or PPP, or use a machine with more memory."), a: "" });
+      }
+    });
+    if (x.sauv.n === "warn" || x.sauv.n === "err") {
+      var b = x.inv.backup, reglee = b && b.configured && (b.offsite_configured || b.remote || b.offsite_at_utc), rate = b && b.configured && !b.ok;
+      l.push({ k: "sauv", n: x.sauv.n, ic: IC.backup, t: !b ? T("Aucune sauvegarde.","No backup yet.") : rate ? T("La dernière sauvegarde a échoué.", "The last backup failed.") : reglee ? T("La copie hors de la machine manque ou est trop ancienne.", "The copy outside the machine is missing or too old.") : T("Vos sauvegardes sont seulement sur cette machine.", "Your backups are only on this machine."),
+        d: rate ? T("Rien de nouveau n’est mis à l’abri depuis.", "Nothing new has been put in safety since.") : T("Si son disque lâche, le hub et ses copies récentes partent ensemble.", "If its disk fails, the hub and its recent copies go together."), a: "",
+        plus: rate || reglee ? "<p>" + T("Sur la machine, lire la cause, corriger, puis relancer :", "On the machine, read the cause, fix it, then run again:") + "</p>" + cmd("journalctl -u rtkc-hub-backup") + cmd("sudo systemctl start rtkc-hub-backup") :
+          "<p>" + T("À régler sur la machine, une seule fois :", "To set on the machine, once:") + "</p><ol><li>" + T("déposer votre clé publique age dans ", "put your age public key in ") + "<code>data/backup/recipients.txt</code></li><li>" + T("choisir où envoyer la copie dans ", "choose where to send the copy in ") + "<code>data/backup/backup.conf</code></li><li>" + T("lancer ", "run ") + "<code>sudo systemctl start rtkc-hub-backup</code></li></ol>" });
+    }
+    if (x.bride) { l.push({ k: "bride", n: "err", ic: IC.temp, t: T("La machine se bride.", "The machine is slowing itself down."), d: T("Alimentation trop faible ou trop de chaleur. Utiliser l’alimentation officielle, un câble court, et dégager le boîtier.", "Weak power supply or too much heat. Use the official power supply, a short cable, and clear the case."), a: "" }); }
+    if (!x.svc.length) { l.push({ k: "svc", n: "warn", ic: IC.host, t: T("L’état des services est inconnu.", "The state of the services is unknown."), d: T("L’agent de la machine n’a pas pu lire Docker.", "The machine agent could not read Docker."), a: "" }); }
+    if (x.data.clock && x.data.clock.synchronized === false) { l.push({ k: "heure", n: "warn", ic: VR.I.horloge, t: T("La machine n’est pas à l’heure.", "The machine’s clock is not in sync."), d: T("Les dates des mesures et des alertes peuvent être fausses.", "Dates of measurements and alerts may be wrong."), a: "" }); }
+    // Conseils du hub non repris au-dessus : rien n'est perdu. « category » existe pour les disques ; ailleurs, seul le titre distingue.
+
+    function seuil(m) { return m.n==="warn" || m.n==="err"; }
+    var pris = {disque:seuil(x.mes[2]),processeur:seuil(x.mes[0]),memoire_vive:seuil(x.mes[1]),
+      refroidissement:seuil(x.mes[3]),bridage:x.bride,redemarrage:x.up.reboot_required,
+      service_instable:x.enMaj || x.svc.some(function(s){return s.c.restarts>=3 && !s.off;}),
+      sauvegarde:x.sauv.n!=="ok"};
+    var CAT = { stockage_smart: [T("Un disque montre des signes d’usure.", "A disk shows signs of wear."), T("Faire une copie, puis prévoir son remplacement.", "Make a copy, then plan its replacement.")], stockage_plein: [T("Un autre disque est presque plein.", "Another disk is nearly full."), ""], stockage_place: [T("Des données importantes sont sur la carte SD.", "Important data is on the SD card."), T("Un SSD est branché : elles y seraient plus à l’abri.", "An SSD is connected: they would be safer there.")] };
+    (x.h.suggestions || []).forEach(function(g,i){
+      if (!["warn","crit"].includes(g.level) || (Object.hasOwn(pris,g.code) && pris[g.code])) {return;}
+      var disque = /^stockage_/.test(g.code);
+      var total = x.data.disks?.[0]?.total_bytes;
+      if (pris.disque && g.code === "stockage_plein" && Number.isFinite(total) &&
+          (x.data.storage?.disks || []).some(function(d) {
+            return d.device && String(g.detail).startsWith(d.device + " :") &&
+              (d.volumes || []).some(function(v) { return v.total_bytes === total; });
+          })) { return; }
+      var conseil = Object.hasOwn(CAT,g.code) ? CAT[g.code] : null, detail = esc(traduire(g.detail,x.lg));
+      l.push({k:"h"+i,n:g.level==="crit"?"err":"warn",ic:disque?IC.disk:VR.I.alerte,
+        t:conseil ? conseil[0] : esc(traduire(g.title,x.lg)), d:conseil ? [conseil[1], detail && "(" + detail + ")"].filter(Boolean).join(" ") : detail,
+        a:disque?'<a class="btx" href="disques.html">'+T("Voir les disques","See the disks")+"</a>":""});
+    });
+    if (x.up.reboot_required) { l.push({ k: "reb", n: "warn", ic: IC.relancer, t: T("Un redémarrage est demandé.", "A restart is requested."), d: T("Une mise à jour du système l’attend.", "A system update is waiting for it."), a: x.bouton(T("Redémarrer…", "Restart…"), "reboot") }); }
+    return l.sort(function (a, b) { return (a.n === "err" ? 0 : 1) - (b.n === "err" ? 0 : 1); });
+  }
+
+  function verdict(x, c) {
+    var T = x.T, cl = "ok", ic = VR.I.coche, t, d, a = "";
+    var on = x.data.uptime_s, allume = typeof on === "number" ? T("Allumée depuis ", "Up for ") + x.duree(on) + "." : "";
+    var err = c.filter(function (k) { return k.n === "err"; }).length;
+    if (!x.l) { cl = "inc"; ic = VR.I.inconnu; t = x.h ? T("État inconnu : aucun relevé de la machine.", "Unknown state: no reading from the machine.") : T("État inconnu : lecture impossible.", "Unknown state: could not be read."); d = x.h ? T("Le service « Agent de la machine » n’a encore rien envoyé.", "The “Machine agent” service has not sent anything yet.") : T("Le hub n’a pas répondu. Nouvel essai dans 30 secondes.", "The hub did not answer. Trying again in 30 seconds."); }
+    else if (x.vieux && !x.enMaj) { cl = "inc"; ic = VR.I.inconnu; t = T("État inconnu : plus aucun relevé depuis " + x.duree(x.dep) + ".", "Unknown state: no reading for " + x.duree(x.dep) + "."); d = T("Le hub répond, mais l’agent qui mesure la machine s’est tu. Ce qui suit date de " + hm(x.l.at) + ".", "The hub responds, but the agent that measures the machine went silent. What follows dates from " + hm(x.l.at) + "."); }
+    else if (x.enMaj && !err) { cl = "maj"; ic = IC.maj; t = x.muetteMaj ? T("La mise à jour ne donne plus de nouvelles.", "The update has gone quiet.") : T("Rien à faire pendant la mise à jour.", "Nothing to do during the update."); d = x.muetteMaj ? T("La marche à suivre est en haut de la page.", "What to do is at the top of the page.") : T("Un service peut s’arrêter un instant : c’est normal.", "A service may stop for a moment: this is normal."); }
+    else if (c.length) { var seule = c.length === 1 && c[0].k === "sauv" && !err; cl = err ? "err" : seule ? "ok" : "warn"; ic = err ? IC.croix : seule ? VR.I.coche : VR.I.alerte; t = err ? T("La machine a un problème.", "The machine has a problem.") : c.length === 1 && c[0].k === "sauv" && !err ? T("La machine va bien. Une chose à régler.", "The machine is fine. One thing to set up.") : T("À surveiller.", "Needs watching."); d = seule ? T("Vos sauvegardes, ci-dessous. ", "Your backups, below. ") + allume : T(c.length + (c.length > 1 ? " choses à faire, ci-dessous. " : " chose à faire, ci-dessous. "), c.length + (c.length > 1 ? " things to do, below. " : " thing to do, below. ")) + allume; }
+    else if (x.manque.length) { cl = "inc"; ic = VR.I.inconnu; t = T("Rien d’anormal dans ce qui est mesuré.", "Nothing wrong in what is measured."); d = T("Non mesuré : ", "Not measured: ") + x.manque.join(", ") + ". " + allume; }
+    else { t = T("La machine va bien.", "The machine is fine."); d = T("Rien à faire. ", "Nothing to do. ") + allume; }
+    var r = x.l && !x.vieux ? '<span class="rel">' + VR.point("ok", T("relevé ", "read ") + x.ilya(x.dep)) + "</span>" : x.l ? '<span class="rel">' + VR.point("mut", T("dernier relevé ", "last reading ") + hm(x.l.at)) + "</span>" : "";
+    if (x.st.request && x.l && !x.vieux && Date.now()-Date.parse(x.st.requested_at)<=600000) { d = (x.st.request === "reboot" ? T("Un redémarrage est demandé : il part dans 5 minutes au plus. ", "A restart was requested: it starts within 5 minutes. ") : T("Une action est en attente, voir Entretien. ", "An action is pending, see Upkeep. ")) + (c.length ? d : ""); }
+    // Une balise par état autour de l'icône : sans elle, le rendu partiel (coquille.js, GRAPHE_MS) garde l'ancienne icône jusqu'à une minute.
+    return '<div class="ver ' + cl + '" role="' + (cl === "err" ? "alert" : "status") + '">' + "<etat-" + cl + ">" + VR.ico(ic, { taille: 28, trait: "2" }) + "</etat-" + cl + ">" + "<p><b>" + t + "</b><span>" + d + "</span></p>" + a + r + "</div>";
+  }
+  function aFaire(x, c) {
+    var T = x.T;
+    if (!x.h || (x.vieux && x.enMaj)) { return ""; }
+    if (!x.l && x.h.agent_configured === false) { return S.message("mut",TextesHote[x.lg].agentAbsentTxt); }
+    if (x.vieux || !x.l) {
+      return '<section class="p"><ul class="cst"><li class="inc">' + '<span class="ri">' + VR.ico(IC.host, { taille: 20 }) + "</span><div><b>" + T("Relancer l’agent de la machine", "Restart the machine agent") + "</b><p>" + T("Les corrections ne dépendent pas de lui. Sur la machine, dans le dossier du hub :", "Corrections do not depend on it. On the machine, in the hub’s folder:") + '</p><code class="cmd">docker compose logs --tail 50 host</code><code class="cmd">docker compose up -d host</code></div></li></ul></section>';
+    }
+    if (!c.length) { return ""; }
+    return '<section class="p">' + VR.tete("alerte", T("À faire", "To do"), String(c.length)) + '<ul class="cst">' + c.map(function (k) {
+      return '<li class="' + k.n + '"><span class="ri">' + VR.ico(k.ic, { taille: 20 }) + "</span><div><b>" + k.t + "</b><p>" + k.d + "</p>" +
+        (k.plus ? '<details class="qf" data-qf="' + k.k + '"' + (faire[k.k] ? " open" : "") + "><summary>" + T(k.a && k.k === "disk" ? "Autres solutions" : "Que faire", k.a && k.k === "disk" ? "Other options" : "What to do") + "</summary>" + k.plus + "</details>" : "") + "</div>" + (k.a ? '<div class="cact">' + k.a + "</div>" : "") + "</li>";
+    }).join("") + "</ul></section>";
+  }
+
+  // ---- mesures
+  function chemin(d, k, max, L, H) {
+    var pts = (d.histoire && d.histoire.points) || [], t1 = Date.now(), t0 = t1 - 86400000, saut = ((d.histoire && d.histoire.bucket_s) || 240) * 3000, s = [], cur = null, prec = 0;
+    pts.forEach(function (p) {
+      var v = p[k], t = Date.parse(p.at);
+      if (typeof v !== "number" || !Number.isFinite(t) || t>t1 || t < t0) { cur = null; return; }
+      if (!cur || t - prec > saut) { cur = []; s.push(cur); }
+      cur.push([((t - t0) / 86400000 * L).toFixed(1), (H - Math.min(max, Math.max(0, v)) / max * (H - 4) - 1).toFixed(1)]); prec = t;
+    });
+    return { ligne: s.map(function (c) { return "M" + c.map(function (q) { return q.join(" "); }).join("L"); }).join(""), aire: s.filter(function (c) { return c.length > 1; }).map(function (c) { return "M" + c[0][0] + " " + H + "L" + c.map(function (q) { return q.join(" "); }).join("L") + "L" + c[c.length - 1][0] + " " + H + "Z"; }).join(""), n: s.reduce(function(n,c){return n+c.length;},0), seg: s };
+  }
+  var CLE = { cpu: "cpu_pct", mem: "mem_used_pct", disk: "disk_used_pct", temp: "temp_c" };
+  function tuiles(x, d) {
+    var T = x.T;
+    return '<section class="mes" aria-label="' + T("Mesures de la machine", "Machine measurements") + '">' + x.mes.map(function (m) {
+      var inc = x.vieux || typeof m.v !== "number", o = ouvert === m.k, max = 100, c = chemin(d, CLE[m.k], max, 300, 44), pos = Math.min(100, (m.v || 0) / max * 100);
+      var mot = inc ? (x.vieux ? T("inconnu", "unknown") : T("non mesurée", "not measured")) : m.n === "err" ? T("trop haut", "too high") : m.n === "warn" ? T("à surveiller", "to watch") : m.k === "temp" && x.bride ? T("machine bridée", "slowed down") : T("normal", "normal"), et = m.k === "temp" && x.bride && m.n === "ok" ? "err" : m.n;
+      return '<button type="button" class="me m-' + m.k + " " + (inc ? "inc" : et) + '" data-m="' + m.k + '" aria-expanded="' + o + '"><span class="mh"><span class="nic">' + VR.ico(IC[m.k], { taille: 20, trait: "1.9" }) + "</span><b>" + m.nom + '</b><span class="ch" aria-hidden="true"></span></span>' +
+        '<span class="mv">' + (inc ? "<b>?</b>" : "<b>" + x.n(Math.round(m.v)) + "</b><i>" + m.u + "</i>") + '<span class="mot">' + VR.point(inc ? "mut" : et, mot) + "</span></span>" +
+        '<span class="jau" aria-hidden="true">' + (inc ? "" : '<i style="width:' + pos + '%"></i>') + '<u style="left:' + m.w / max * 100 + '%"></u></span>' +
+        '<span class="ms">' + (x.vieux && typeof m.v === "number" ? T("était à ", "was ") + x.n(Math.round(m.v)) + " " + m.u + T(" à ", " at ") + hm(x.l.at) : typeof m.v !== "number" ? T("cette machine ne la donne pas", "this machine does not provide it") : m.sous) + "</span>" +
+        '<svg class="spk" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path class="ai" d="' + c.aire + '"/><path class="li2" d="' + c.ligne + '" vector-effect="non-scaling-stroke"/></svg>' + (c.n && c.n < 15 ? '<span class="spt">' + T("la courbe se remplit", "the curve is filling up") + "</span>" : "") + '</button>' + (o ? detail(x, d, m) : "");
+    }).join("") + "</section>";
+  }
+  function dl(l) { return "<dl>" + l.filter(Boolean).map(function (k) { return "<div><dt>" + k[0] + "</dt><dd>" + k[1] + "</dd></div>"; }).join("") + "</dl>"; }
+  function detail(x, d, m) {
+    var T = x.T, L = 1000, H = 150, c = chemin(d, CLE[m.k], 100, L, H), y = H - m.w / 100 * (H - 4) - 1, l = x.l, sto = x.data.storage || {};
+    var fin = Date.now();
+    var vals = ((d.histoire && d.histoire.points) || []).filter(function(p) {
+      var t=Date.parse(p.at);return t<=fin && t>=fin-86400000;
+    }).map(function (p) { return p[CLE[m.k]]; }).filter(function (v) { return typeof v === "number"; });
+    var heures = [24, 18, 12, 6, 0].map(function (h) { return "<span>" + (h ? hm(new Date(Date.now() - h * 3600000).toISOString()) : T("maintenant", "now")) + "</span>"; }).join("");
+    var g = vals.length ? '<div class="gr"><div class="gt"><span>' + T("24 dernières heures", "last 24 hours") + "</span><span>" + T("le plus bas ", "lowest ") + x.n(Math.round(Math.min.apply(null, vals))) + " " + m.u + T(" · le plus haut ", " · highest ") + x.n(Math.round(Math.max.apply(null, vals))) + " " + m.u + '</span></div><div class="gz"><svg viewBox="0 0 1000 150" preserveAspectRatio="none" role="img" aria-label="' + m.nom + T(" sur 24 heures", " over 24 hours") + '"><path class="ai" d="' + c.aire + '"/><path class="seu" d="M0 ' + y + 'H1000" vector-effect="non-scaling-stroke"/><path class="li2" d="' + c.ligne + '" vector-effect="non-scaling-stroke"/></svg><span class="sl" style="top:' + (y / H * 100) + '%">' + T("à surveiller dès ", "to watch from ") + m.w + " " + m.u + '</span></div><div class="gx">' + heures + "</div></div>" : '<p class="nt">' + T("Pas de courbe : valeur non mesurée.", "No curve: value not measured.") + "</p>";
+    var f = "", tri = function (k) { return x.svc.filter(function (s) { return typeof s.c[k] === "number"; }).sort(function (a, b) { return b.c[k] - a.c[k]; }).slice(0, 3); };
+    if (m.k === "cpu") { f = dl([[T("Les plus gourmands (% d’un cœur)", "Biggest users (% of one core)"), tri("cpu_pct").map(function (s) { return esc(s.nom) + " " + x.n(s.c.cpu_pct, 1) + " %"; }).join("<br>")], [T("Charge sur 1 min", "Load over 1 min"), (l.load_1 == null ? "?" : x.n(l.load_1, 1)) + T(" pour ", " for ") + (x.inv.cpus || "?") + T(" cœurs", " cores")], [T("Modèle", "Model"), esc(x.inv.model || T("inconnu", "unknown"))]]); }
+    if (m.k === "mem") { f = dl([[T("Les plus gourmands", "Biggest users"), tri("mem_bytes").map(function (s) { return esc(s.nom) + " " + x.o(s.c.mem_bytes); }).join("<br>")], [T("Utilisée", "Used"), m.sous], [T("Débordement sur le disque", "Overflow to disk"), (l.swap_used_pct == null ? "?" : x.n(Math.round(l.swap_used_pct))) + " %"]]); }
+    if (m.k === "temp") { f = dl([[T("Ralentissement", "Slowdown"), l.throttled == null ? T("non mesuré", "not measured") : l.throttled ? T("oui : chaleur ou alimentation", "yes: heat or power supply") : T("non", "no")]]); }
+    if (m.k === "disk") {
+      var db = x.h.db || {}, SM = { passed: T("bon", "good"), failed: T("défaut", "failure"), warning: T("à vérifier", "to check") };
+      f = dl([].concat((x.data.disks || []).map(function (k) { return [T("Libre", "Free"), x.o(k.free_bytes) + T(" sur ", " of ") + x.o(k.total_bytes)]; }), (sto.disks || []).map(function (k) { return [T("Santé du disque", "Disk health"), esc(k.kind) + " · " + (SM[k.smart] || T("inconnue", "unknown"))]; }), [[T("Base de données", "Database"), Number.isFinite(db.size_bytes) ? x.o(db.size_bytes) : T("inconnu", "unknown")]] )) +
+        '<details class="qf"><summary>' + T("Les plus grosses tables", "Largest tables") + "</summary>" + dl((db.tables || []).slice(0, 8).map(function (t) { return ['<span class="mp">' + esc(t.table) + "</span>", x.o(t.bytes) + " · " + x.n(t.rows) + " " + T("lignes", "rows")]; })) + '</details><div class="dl"><a class="li" href="disques.html">' + T("Disques et déplacement", "Disks and move") + VR.ico(VR.I.fleche, { taille: 15, trait: "2" }) + '</a><a class="li" href="statistiques.html">' + T("Durée gardée des mesures", "How long measurements are kept") + VR.ico(VR.I.fleche, { taille: 15, trait: "2" }) + "</a></div>";
+    }
+    (x.h.suggestions || []).forEach(function(g) {
+      if (g.level!=="info") { return; }
+      if ((m.k==="mem" && g.code==="marge_memoire") ||
+          (m.k==="disk" && ["stockage_smart","stockage_inventaire","base_donnees"].includes(g.code))) {
+        f+='<p class="nt">'+esc(traduire(g.title,x.lg))+" : "+esc(traduire(g.detail,x.lg))+'</p>';
+      }
+    });
+    return '<div class="med m-' + m.k + (x.vieux ? " inc" : "") + '" role="region" aria-label="' + m.nom + '">' + g + f + "</div>";
+  }
+
+  // ---- services (tableau des conteneurs et page Ressources, fondus)
+  function services(x) {
+    var T = x.T, arr = x.svc.filter(function (s) { return s.n === "err" && !s.mal; }).length, malades = x.svc.filter(function (s) { return s.mal; }).length, ko = arr + malades, tot = x.inv.mem_total_bytes, ok = x.svc.filter(function(s){return s.n !== "inc";}).length - ko;
+    var max = Math.max(1,...x.svc.map(function (s) { return s.c.mem_bytes || 0; }));
+    var li = x.svc.map(function (s) {
+      var inc = typeof s.c.mem_bytes !== "number" || x.vieux;
+      return '<li class="sv v-' + esc(s.k) + " " + s.n + '"><span class="nic">' + VR.ico(IC[s.k] || (/ginan/.test(s.k) ? IC.ssr : IC.host), { taille: 18, trait: "1.9" }) + '</span><span class="sn"><b>' + esc(s.nom) + "</b><small>" + esc(s.dit) + '</small></span><span class="se">' + VR.point(s.n === "inc" ? "mut" : s.n, s.mot) + "</span>" +
+        '<span class="sb"><span class="jau" aria-hidden="true">' + (inc ? "" : '<i style="width:' + Math.max(1.5, s.c.mem_bytes / max * 100) + '%"></i>') + '</span></span><span class="sm mp">' + (inc ? "–" : x.o(s.c.mem_bytes)) + '</span><span class="sc mp">' + (x.vieux || typeof s.c.cpu_pct !== "number" ? "–" : x.n(s.c.cpu_pct, 1) + " %") + "</span></li>";
+    }).join("");
+    var tab = '<details class="plus tech"><summary>' + T("Détails techniques", "Technical details") + " <span>" + T("version, redémarrages, limites", "version, restarts, limits") + '</span></summary><div class="tbl"><table><thead><tr><th>' + [T("Service", "Service"), "Image", T("Redémarrages", "Restarts"), T("Depuis", "Since"), T("Processeur permis", "CPU allowed"), T("Mémoire permise", "Memory allowed")].join("</th><th>") + "</th></tr></thead><tbody>" +
+      x.svc.map(function (s) { return '<tr><td class="m">' + esc(s.k) + "</td><td>" + esc(s.c.image) + '</td><td class="m">' + (s.c.restarts==null?"?":x.n(s.c.restarts)) + '</td><td class="m">' + S.quand(s.c.started_at, x.lg) + '</td><td class="m">' + (s.c.cpu_limit == null ? "?" : s.c.cpu_limit ? x.n(s.c.cpu_limit) + T(" cœurs", " cores") : T("sans limite", "no limit")) + '</td><td class="m">' + (s.c.mem_limit_bytes == null ? "?" : s.c.mem_limit_bytes && (!tot || s.c.mem_limit_bytes < tot) ? x.o(s.c.mem_limit_bytes) : T("sans limite", "no limit")) + "</td></tr>"; }).join("") + "</tbody></table></div></details>";
+    var liste = '<ul class="svs">' + li + "</ul>";
+    if (!x.svc.length) { liste = '<p class="nt">' + T("L’agent n’a pas pu les lire.", "The agent could not read them.") + "</p>"; tab = ""; }
+    else if (x.vieux) { liste = '<p class="nt">' + T("Plus de nouvelles depuis " + hm(x.l.at) + ". Ils tournent peut-être très bien.", "No news since " + hm(x.l.at) + ". They may be running just fine.") + '</p><details class="qf"><summary>' + T("Les " + x.svc.length + " services connus", "The " + x.svc.length + " known services") + "</summary>" + liste + "</details>"; }
+    return '<section class="p" id="services">' + VR.tete("courbe", "Services", x.vieux || !x.svc.length ? T("inconnus", "unknown") : ko ? (arr ? arr + T(arr > 1 ? " arrêtés" : " arrêté", " stopped") + " · " : "") + (malades ? malades + T(" en défaut", " unhealthy") + " · " : "") + ok + T(" en marche", " running") : ok + T(" en marche", " running")) +
+      '<div class="svt" aria-hidden="true"' + (x.vieux || !x.svc.length ? " hidden" : "") + '><span></span><span></span><span></span><span>' + T("Mémoire", "Memory") + "</span><span></span><span>" + T("% d’un cœur", "% of a core") + '</span></div>' + liste + tab + "</section>";
+  }
+
+  function autour(x, d) {
+    var T = x.T, n = x.up.apt_count, k = x.data.clock, r = d.red, pair = r && r.report && r.report.hub ? r.report.hub.peer_healthy : null;
+    var paq = x.vieux ? ["inc", T("inconnu", "unknown")] : typeof n !== "number" ? ["inc", T("non vérifié", "not checked")] : n ? ["info", n + T(n > 1 ? " paquets du système à installer" : " paquet du système à installer", n > 1 ? " system packages to install" : " system package to install")] : ["ok", T("système à jour", "system up to date")];
+    var sec = !r ? ["inc", T("inconnue", "unknown")] : r.state === "unconfigured" ? ["inc", T("aucune : pas réglée", "none: not set up")] : r.state === "recent" ? (pair === true ? ["ok", T("répond", "responding")] : pair === false ? ["err", T("ne répond pas", "not responding")] : ["inc", T("état inconnu", "state unknown")]) : ["warn", T("rapport indisponible", "report unavailable")];
+    var heu = x.vieux || !k ? ["inc", T("inconnue", "unknown")] : k.synchronized === true ? ["ok", T("à l’heure", "in sync") + (typeof k.esterror_ms === "number" ? T(", à ", ", within ") + x.n(k.esterror_ms, 2) + " ms" + T(" près", "") : "")] : k.synchronized === false ? ["warn", T("pas synchronisée", "not synchronised")] : ["inc", T("non mesurée", "not measured")];
+    var L = function (c, ic, t, e, h) { var i = '<span class="ri c-' + c + '">' + VR.ico(ic, { taille: 18 }) + "</span><span><b>" + t + "</b>" + VR.point(e[0] === "inc" || e[0] === "info" ? "mut" : e[0], e[1]) + "</span>"; return h ? '<a href="' + h + '">' + i + VR.ico(VR.I.fleche, { taille: 16 }) + "</a>" : "<div" + (c === "h" && raison(x) ? ' title="' + esc(raison(x)) + '"' : "") + ">" + i + "</div>"; };
+    return '<section class="p">' + VR.tete("reglages", T("Autour de la machine", "Around the machine")) + '<div class="aut">' + L("b", IC.backup, T("Sauvegarde", "Backup"), [x.sauv.n, x.sauv.t]) + L("m", IC.maj, T("Mises à jour", "Updates"), paq, "mises-a-jour.html") + L("s", IC.secours, T("Machine de secours", "Standby machine"), sec, "secours.html#etat") + L("h", VR.I.horloge, T("Heure", "Clock"), heu) + "</div></section>";
+  }
+
+
+  function attente(x) {
+    var a = x.st, T = x.T;
+    if (Date.now()-Date.parse(a.requested_at)>600000) {
+      return T("Trop ancienne : la machine ne la fera plus. À redemander.","Too old: the machine will no longer run it. Ask again.");
+    }
+    if (x.vieux) {return T("Pas encore prise : l’agent ne répond plus.","Not picked up yet: the agent no longer responds.");}
+    return T("Part dans 5 minutes au plus.","Starts within 5 minutes.");
+  }
+  function entretien(x) {
+    var T=x.T, st=x.st, la=st.last_action, B=x.bouton;
+    var nom=function(a){return esc(nomAction(a,TextesHote[x.lg]));};
+    return '<section class="p" id="entretien">' + VR.tete("recharger", T("Entretien", "Upkeep")) + S.annonce("page") +
+      (!x.ad ? '<p class="nt">'+T("Réservé à l’administrateur.","Administrators only.")+'</p>' :
+      '<div class="ent"><div><b>' + T("Nettoyer", "Clean up") + "</b><small>" + T("Libère de la place. Rien ne s’arrête.", "Frees space. Nothing stops.") + "</small></div>" + B(T("Nettoyer…", "Clean up…"), "prune") + "</div>" +
+      '<div class="ent"><div><b>' + T("Redémarrer", "Restart") + "</b><small>" + T("Coupe bases et rovers une à deux minutes.", "Cuts bases and rovers for one to two minutes.") + "</small></div>" + B(T("Redémarrer…", "Restart…"), "reboot") + "</div>" + (x.vieux ? '<p class="nt">' + T("Boutons grisés : l’agent transmet ces demandes, et il ne répond plus.", "Greyed out: the agent passes on these requests, and it no longer responds.") + "</p>" : "") + S.gele(x.lg)) +
+      (st.request ? '<div class="ent att" role="status"><div><b>' + T("En attente : ", "Pending: ") + nom(st.request) + (st.requested_by ? T(" · par "," · by ") + esc(st.requested_by) : "") + "</b><small>" + attente(x) + "</small></div>" + (x.ad ? S.bouton(T("Annuler","Cancel"),{act:"annuler",maj:/^hub-update(@|$)/.test(st.request) && "annuler",desactive:/^hub-update(@|$)/.test(st.request) && !!st.request_sent_at}) : "") + "</div>" : "") +
+      '<p class="nt">' + (la ? T("Dernière action : ", "Last action: ") + nom(la.action).toLowerCase() + ", " + S.quand(la.finished_at, x.lg) + ", " + S.bilan(la, x.lg) + ". " + '<button type="button" class="lb" data-sortie>' + T("Voir le compte rendu", "See the report") + "</button>" : T("Aucune action demandée jusqu’ici.", "No action requested so far.")) + "</p></section>";
+  }
+
+  function servicesLus(cs) {
+    return Array.isArray(cs) ? cs.filter(function(c) { return c && typeof c === "object" && !Array.isArray(c); }) : [];
+  }
+  function etatLu(c) { return typeof c.state === "string" && !!c.state.trim(); }
+  function raison(x) {
+    var k = x.data.clock;
+    return k && typeof k.synchronized !== "boolean" && TextesHote[x.lg].horlogeLue?.[k.reason] || "";
+  }
+  function fiche(x) {
+    var hor = x.data.clock || {};
+    function debit(v) { return Number.isFinite(v) ? x.o(v) + "/s" : na; }
+    var T = x.T, i = x.inv, l = x.l, cst = x.svc.filter(function (s) { return s.k === "caster"; })[0], na = T("inconnu", "unknown");
+    return '<section class="p"><details class="plus"><summary>' + T("Fiche de la machine", "Machine details") + " <span>" + esc([i.hostname,i.model || i.arch].filter(Boolean).join(" · ")) + "</span></summary>" + '<div class="fic">' +
+      dl([[T("Heure", "Clock"), [hor.synchronized === true ? T("à l’heure","in sync") : hor.synchronized === false ? T("pas synchronisée","not synchronised") : na,
+          Number.isFinite(hor.esterror_ms) ? x.n(hor.esterror_ms,2) + " ms" : "", esc(raison(x))].filter(Boolean).join(" · ")],
+        [T("Nom", "Name"), esc(i.hostname || na)], [T("Modèle", "Model"), esc(i.model || na)], [T("Système", "System"), esc(i.os || na)], [T("Noyau", "Kernel"), esc(i.kernel || na) + ", " + esc(i.arch || "")], ["Docker", esc(i.docker || na)], ["Hub", "version " + esc(i.hub_version || na)], ["Caster", cst && cst.c.image_version ? "version " + esc(cst.c.image_version) : na],
+        [T("Réseau", "Network"), T("reçu ", "in ") + debit(l.net_rx_bps) + T(" · envoyé ", " · out ") + debit(l.net_tx_bps)], [T("Dernier démarrage", "Last start"), (Number.isFinite(Date.parse(l.at)) && Number.isFinite(x.data.uptime_s) ? S.quand(new Date(Date.parse(l.at) - x.data.uptime_s * 1000).toISOString(), x.lg) : na)]]) +
+      '<div class="tbl"><table style="min-width:480px"><thead><tr><th>' + [T("Carte réseau", "Network card"), T("État", "State"), T("Reçu", "In"), T("Envoyé", "Out"), T("Erreurs", "Errors")].join("</th><th>") + "</th></tr></thead><tbody>" + (x.data.ifaces || []).map(function (f) { return '<tr><td class="m">' + esc(f.name) + "</td><td>" + VR.point(f.state === "up" ? "ok" : "mut", f.state === "up" ? T("branchée", "connected") : f.state === "down" ? T("coupée", "down") : na) + '</td><td class="m">' + x.o(f.rx_bytes) + '</td><td class="m">' + x.o(f.tx_bytes) + '</td><td class="m">' + ([f.rx_errors,f.tx_errors,f.rx_dropped].every(Number.isFinite) ? x.n(f.rx_errors + f.tx_errors + f.rx_dropped) : "?") + "</td></tr>"; }).join("") + "</tbody></table></div></div></details></section>";
   }
 
   function contenu(lg, d) {
-    var x = T[lg];
     S.debut();
-    return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.redemarrer, { icone: "relancer", maj: true, act: "reboot" }) : "") + S.gele(lg) +
-      S.annonce("page") +
-      '<div class="g">' + tuiles(d, lg, x) + courbe(d, lg, x) + suggestions(d, lg, x) + systeme(d, lg, x) + titre(d, lg, x) + "</div>" +
-      // Fonctions ajoutées : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
-      S.ajouts(demandes(d, lg, x) + machine(d, lg, x) + redondance(d, lg, x) + fenetres(d, lg, x) + bascule(d, lg, x) + securite(d, lg, x) +
-        publiques(d, lg, x));
+    var x = lire(d, lg), c = x.l ? constats(x) : [];
+    if (!x.l) { return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + "</div>"; }
+    return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + tuiles(x, d) + '<div class="duo">' + services(x) + '<div class="col">' + autour(x, d) + entretien(x) + "</div></div>" + fiche(x) + "</div>";
   }
+  Vigie.page({
+    attente: function(lg) {
+      return '<h1>' + (lg==="en" ? "Server" : "Serveur") + '</h1><section class="p" data-attente>' +
+        (lg==="en" ? "Memory by service · Loading…" : "Mémoire par service · Chargement…") + "</section>";
+    },
+    onglet: "serveur.html", sous: "serveur.html", titre: { fr: "Serveur", en: "Server" }, intervalle: 30000,
 
-  function charger(api) {
-    var L = function (c) { return S.lire(api, c); };
-    return Promise.all([api("/api/v1/me"), L("/api/v1/host?detail=c"), L("/api/v1/host/history?hours=24"), L("/api/v1/branding/name"), L("/api/v1/branding"),
-      L("/api/v1/host/redundancy"), S.lireEtat(api, "/api/v1/maintenance/windows"), S.lireEtat(api, "/api/v1/bascule/controle"), L("/api/v1/security/csp"),
-      L("/api/v1/public-pages/settings"), L("/api/v1/public-pages/operator")])
-      .then(function (r) {
-        return { me: r[0], host: r[1], histoire: r[2], nom: r[3], marque: r[4], redondance: r[5], fenetres: r[6], bascule: r[7], securite: r[8],
-          publiques: r[9], exploitant: r[10] };
-      });
-  }
+    charger: async function(api) {
+      var L = function(p){return S.lire(api,"/api/v1/"+p);};
+      var r = await Promise.all([api("/api/v1/me"),L("host?detail=c"),L("host/history?hours=24"),L("host/redundancy"),L("overview")]);
+      var d = {me:r[0],host:r[1],histoire:r[2],red:r[3],ov:r[4]};
+      var cs = servicesLus(d.host?.last?.data?.containers);
+      var arret = cs.filter(function(c){return etatLu(c) && c.state!=="running";}).map(function(c){return c.service;});
+      if (arret.includes("vbsd")) {d.vbsOff = (await L("vbs"))?.enabled === false;}
+      if (arret.includes("ginan") || arret.includes("ginan-mongo")) {d.ginanOff = (await L("ssr"))?.config?.ginan_enabled === false;}
+      return d;
+    },
+    contenu: contenu,
+    brancher: function (main, d, o) {
+      var lg = o.langue(), T = function (f, e) { return lg === "en" ? e : f; }, su = d.ov && d.ov.sessions_open, so = su || {};
+      VR.suivre(o); S.suivre(main, o);
+      main.querySelectorAll("[data-m]").forEach(function (b) { b.onclick = function () { var k = b.getAttribute("data-m"); ouvert = ouvert === k ? "" : k; o.rendre(); }; });
+      main.querySelectorAll("[data-qf]").forEach(function (b) { b.ontoggle = function () { faire[b.getAttribute("data-qf")] = b.open; }; });
+      var so1 = main.querySelector("[data-sortie]"); if (so1) { so1.onclick = function () { S.compteRendu(T("Compte rendu", "Report"), d.host.state, nomAction(d.host.state.last_action.action,TextesHote[lg]), lg, T("Fermer", "Close"), so1); }; }
 
-  function brancher(main, d, outils) {
-    var lg = outils.langue(), x = T[lg], api = outils.api;
-    S.suivre(main, outils);
-    var apres = function (cle, sorte, texte) { S.annoncer(cle, sorte, texte); return outils.rafraichir(); };
-    var echec = function (cle) { return function (e) { S.annoncer(cle, "err", e && e.message ? e.message : String(e)); outils.rendre(); }; };
-    var actions = {}, sur = function (nom, f) { actions[nom] = f; };
-    var demande = function (action, cle) {
-      return function (b) {
-        var a = x.actions[action];
-        S.confirmer(a[2] || a[0] + " ?", a[1], a[3] || a[0], action === "reboot" ? { danger: true } : { plein: true }, function () {
-          return api("/api/v1/host/request", { methode: "POST", corps: { action: action } }).then(function (r) {
-            apres(cle, "ok", x.demandeFaite(r && r.note ? r.note : a[0]));
-          });
-        }, b);
-      };
-    };
-    sur("reboot", demande("reboot", "page"));
-    sur("prune", demande("prune", "page"));
-    sur("upgrade", demande("upgrade", "demande"));
-    sur("annuler-demande", function (b) {
-      b.disabled = true;
-      api("/api/v1/host/request", { methode: "DELETE" }).then(function () { apres("demande", "ok", x.demandeAnnulee); }, echec("demande"));
-    });
-    sur("sortie", function (b) {
-      S.compteRendu(x.sortieTitre, d.host.state, nomAction(d.host.state.last_action.action, x), lg, x.fermer, b);
-    });
-    sur("titre", function (b) {
-      var nom = main.querySelector("#f752826").value, res = main.querySelector("#sy-reseau");
-      b.disabled = true;
-      var p = api("/api/v1/branding/name", { methode: "PUT", corps: { name: nom } });
-      if (res) { p = p.then(function () { return api("/api/v1/branding", { methode: "PUT", corps: { tagline: res.value } }); }); }
-      p.then(function () { S.oublier(["f752826", "sy-reseau"]); apres("titre", "ok", x.enregistre); }, echec("titre"));
-    });
-    sur("bascule-locale", function (b) {
-      b.disabled = true;
-      api("/api/v1/host/redundancy/control").then(function (r) {
-        b.disabled = false;
-        if (!r || !r.available || !r.status) { S.annoncer("redondance", "warn", x.controleIndispo); outils.rendre(); return; }
-        var s = r.status, cmd = function (c) {
-          return function () {
-            var corps = { request_id: crypto.randomUUID(), command: c, expected_generation: s.generation };
-            return api("/api/v1/host/redundancy/control", { methode: "POST", corps: corps }).then(function (q) {
-              apres("redondance", q && q.outcome === "acknowledged" ? "ok" : "warn", q && q.outcome === "acknowledged" ? x.reponseOk : x.reponseIncertaine);
-            }, function () { apres("redondance", "warn", x.reponseIncertaine); });
-          };
+      function envoi(act) {
+        return function(){
+          var etat = d.host?.state;
+          if (!etat || d.me.role!=="admin" || (act && (etat.request || d.host.stale || Vigie.majGel()))) {return;}
+          return o.api("/api/v1/host/request",act?{methode:"POST",corps:{action:act}}:{methode:"DELETE"})
+            .then(function(){S.annoncer("page","ok",act?T("Demande enregistrée.","Request saved."):T("Demande annulée.","Request cancelled."));o.rafraichir();},
+            function(e){S.annoncer("page","err",e.message);o.rendre();});
         };
-        S.dialogue(x.controleLocal.replace("…", ""), "<p>" + Vigie.esc((x.roles[s.role] || s.role) + " · " + x.genHub + " " + s.generation) + "</p><p>" + x.controleTxt + "</p><p>" + x.confirmerCmd + "</p>",
-          [[x.fermer, null, null], [x.reintegrer, null, cmd("rejoin")], [x.promouvoir, { danger: true }, cmd("promote")]], b);
-      }, function (e) {
-        b.disabled = false;
-        S.annoncer("redondance", "err", e && e.message ? e.message : x.controleMuet);
-        outils.rendre();
-      });
-    });
-    sur("fenetre", function (b) {
-      var v = function (id) { return main.querySelector("#" + id).value; };
-      var corps = { duration_min: Number(v("mw-duree")) || 30, scope: v("mw-portee"), kind: v("mw-type") };
-      if (v("mw-debut")) { corps.start = new Date(v("mw-debut")).toISOString().replace(/\.\d{3}Z$/, "Z"); }
-      if (v("mw-motif").trim()) { corps.reason = v("mw-motif").trim(); }
-      b.disabled = true;
-      api("/api/v1/maintenance/windows", { methode: "POST", corps: corps }).then(function () {
-        S.oublier(["mw-debut", "mw-duree", "mw-portee", "mw-type", "mw-motif"]); apres("fenetre", "ok", x.fenetreDeclaree);
-      }, echec("fenetre"));
-    });
-    sur("fenetre-annuler", function (b, id) {
-      b.disabled = true;
-      api("/api/v1/maintenance/windows/" + encodeURIComponent(id) + "/cancel", { methode: "POST" }).then(function () { apres("fenetre", "ok", x.fenetreAnnulee); }, echec("fenetre"));
-    });
-    sur("bascule-reco", function () {
-      x.nombres.forEach(function (n) { var el = main.querySelector("#bc-" + n[0]); el.value = n[4]; el.dispatchEvent(new Event("input")); });
-      var t = main.querySelector("#bc-tables"); t.value = "_sqlx_migrations"; t.dispatchEvent(new Event("input"));
-      var a = main.querySelector("#bc-actif"); a.value = "non"; a.dispatchEvent(new Event("change"));
-    });
-    sur("bascule", function (b) {
-      var v = function (id) { return main.querySelector("#" + id).value; };
-      var corps = { actif: v("bc-actif") === "oui", tables_prevues: v("bc-tables").split(",").map(function (s) { return s.trim(); }).filter(Boolean) };
-      for (var i = 0; i < x.nombres.length; i++) {
-        var n = x.nombres[i], s = v("bc-" + n[0]), k = Number(s);
-        if (!/^\d+$/.test(s) || k < n[2] || k > n[3]) { S.annoncer("bascule", "err", x.entier(n[1], n[2], n[3])); outils.rendre(); return; }
-        corps[n[0]] = k;
       }
-      b.disabled = true;
-      api("/api/v1/bascule/controle", { methode: "PUT", corps: corps }).then(function () {
-        S.oublier(["bc-actif", "bc-tables"].concat(x.nombres.map(function (n) { return "bc-" + n[0]; }))); apres("bascule", "ok", x.basculeOk);
-      }, echec("bascule"));
-    });
-    sur("csp", function (b) {
-      b.disabled = true;
-      api("/api/v1/security/csp", { methode: "PUT", corps: { mode: main.querySelector("#csp-mode").value } }).then(function () { S.oublier(["csp-mode"]); apres("csp", "ok", x.modeOk); }, echec("csp"));
-    });
-    sur("exploitant", function (b) {
-      b.disabled = true;
-      api("/api/v1/public-pages/operator", { methode: "PUT", corps: { name: main.querySelector("#pp-exploitant").value } })
-        .then(function () { S.oublier(["pp-exploitant"]); apres("exploitant", "ok", x.exploitantOk); }, echec("exploitant"));
-    });
-    // Interrupteurs des pages publiques : un clic (ou Espace, Entrée) envoie le réglage tout de suite.
-    if (admin(d)) {
-      main.querySelectorAll('#pp-pages [role="switch"]').forEach(function (el) {
-        var basculer = function () {
-          if (el.getAttribute("aria-busy") === "true") { return; }
-          var on = el.getAttribute("aria-checked") !== "true", corps = {}, cle = el.getAttribute("data-cle");
-          var o = (d.publiques.settings || []).filter(function (k) { return k.key === cle; })[0] || {};
-          corps[cle] = on;
-          focusPub = cle;
-          el.setAttribute("aria-busy", "true");
-          api("/api/v1/public-pages/settings", { methode: "PUT", corps: corps })
-            .then(function () { apres("publiques", "ok", x.pageChangee(lg === "en" ? o.title_en : o.title_fr, on)); }, echec("publiques"));
-        };
-        el.addEventListener("click", basculer);
-        el.addEventListener("keydown", function (ev) { if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); basculer(); } });
-        if (focusPub === el.getAttribute("data-cle")) { el.focus(); focusPub = null; }
+      var nb = d.ov && Object.hasOwn(d.ov,"sessions_open");
+      var impact = nb ? "<b>"+S.nb(so.source||0,lg)+T(" bases et "," bases and ")+S.nb(so.client||0,lg)+
+        (d.ov.demo?T(" rovers de démonstration"," demo rovers"):T(" rovers connectés"," rovers connected"))+"</b>" :
+        T("<b>Toutes les bases et tous les rovers connectés</b> (nombre inconnu)","<b>All connected bases and rovers</b> (number unknown)");
+      S.relier(main,{
+        prune: function (b) { S.confirmer(T("Nettoyer la machine ?", "Clean up the machine?"), T("Retire les images et caches Docker inutilisés, et limite le journal du système à 200 Mo. Bases, mesures, comptes et enregistrements ne sont pas touchés. Rien ne s’arrête.", "Removes unused Docker images and caches, and limits the system log to 200 MB. Bases, measurements, accounts and recordings are untouched. Nothing stops."), T("Nettoyer", "Clean up"), { plein: true }, envoi("prune"), b); },
+
+        reboot:function(b){
+          S.confirmer(T("Redémarrer la machine ?","Restart the machine?"),
+            impact + T(" seront coupés pendant une à deux minutes. Les rovers au travail peuvent perdre leur fixe. Le redémarrage part dans 5 minutes au plus. Vous pouvez l’annuler d’ici là.",
+            " will be cut for one to two minutes. Rovers at work may lose their fix. The restart begins within 5 minutes. You can cancel it until then."),
+            T("Redémarrer","Restart"),{danger:true},envoi("reboot"),b);
+        },
+        annuler:envoi(null)
       });
     }
-    sur("reessayer", function () { outils.rafraichir(); });
-    S.relier(main, actions);
-  }
-
-  Vigie.page({ onglet: "serveur.html", sous: "serveur.html", titre: { fr: "Serveur", en: "Server" }, charger: charger, intervalle: 30000,
-    contenu: contenu, brancher: brancher });
+  });
 })();

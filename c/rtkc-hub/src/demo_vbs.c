@@ -400,7 +400,7 @@ static json_t *etat_json(int nb_rovers)
 	}
 	return json_pack("{s:b, s:b, s:s, s:s, s:s, s:i, s:b, s:{s:n, s:{s:b}, s:{s:b}}, s:{s:i, s:i, s:i, s:i, s:o}, "
 			 "s:{s:i, s:i, s:i}}",
-			 "enabled", 1, "demo", 1, "mountpoint", "VBS", "tiles", "hex", "frame", "ETRF2000", "live_after_s", 30,
+			 "enabled", 1, "demo", 1, "mountpoint", MH_DEMO_VBS_POINT, "tiles", "hex", "frame", "ETRF2000", "live_after_s", 30,
 			 "decide_available", 1, "files", "dir", "base_cache", "present", 0, "coordinates", "present", 0, "bases",
 			 "total", MH_DEMO_NB_BASES, "included", incl, "trusted", conf, "live", direct, "families", fam, "sessions",
 			 "rovers_vbs", nb_rovers, "rovers_on_mountpoint", nb_rovers, "vbsd_feeds", direct);

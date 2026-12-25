@@ -6,7 +6,7 @@
 //   - éteintes par défaut : chaque page répond 404 avec la page Vigie « fonction éteinte » (le
 //     GeoJSON : 404 sans corps), jamais l'ancienne interface ; le menu d'une page allumée ne montre
 //     pas les autres ;
-//   - back-office (/vigie/serveur.html) : un interrupteur par page (role=switch), au clavier et à la
+//   - back-office (/vigie/pages-publiques.html) : un interrupteur par page (role=switch), au clavier et à la
 //     souris, et le nom de l'exploitant du badge des coûts de /bilan, relus par l'API et notés au
 //     journal de modération ;
 //   - verrou : une page publique lue en boucle pendant que la base est bloquée ne bloque pas l'API ;
@@ -503,7 +503,7 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       ok(nb.length === 2 && nb.every((e) => e.actor === 'admin' && e.details && e.details.published === true), 'publications notées au journal de modération');
 
       // Exploitant : « écrit par l’administrateur » par défaut, puis le nom écrit dans le back-office
-      // (/vigie/serveur.html, panneau « Pages publiques »), relu par l'API, noté au journal, montré
+      // (/vigie/pages-publiques.html, panneau « Pages publiques »), relu par l'API, noté au journal, montré
       // sur /bilan tout de suite ; nom refusé : rien ne change ; vidé : retour au défaut.
       const badge = async (url) => {
         await q.goto(HUB + url);
@@ -515,8 +515,8 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       eq((await api(p, 'GET', '/api/v1/public-pages/operator')).j, { name: '', default_fr: 'l’administrateur', default_en: 'the administrator' }, 'exploitant : non réglé, défauts donnés');
       {
         const s = await adm.newPage();
-        s.on('pageerror', (e) => violations.push('erreur de script (serveur.html) : ' + e.message));
-        await s.goto(HUB + '/vigie/serveur.html', { waitUntil: 'networkidle' });
+        s.on('pageerror', (e) => violations.push('erreur de script (pages-publiques.html) : ' + e.message));
+        await s.goto(HUB + '/vigie/pages-publiques.html', { waitUntil: 'networkidle' });
         const champ = s.locator('[data-lang]:not([hidden]) #pp-exploitant');
         await champ.waitFor();
         await champ.fill('  Association Essai Public  ');
@@ -723,21 +723,25 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
         'Vie privée éteinte : /etat n’y mène plus (pied : l’espace des opérateurs seul)');
     }
 
-    // ---- interrupteurs du back-office (/vigie/serveur.html, panneau « Pages publiques ») : un par
+    // ---- interrupteurs du back-office (/vigie/pages-publiques.html, panneau « Pages publiques ») : un par
     // page, role=switch, au clavier (Espace) et à la souris ; même API journalisée que ci-dessus.
     {
       // Limite de visites par adresse (60 par minute par défaut) : l'essai lit beaucoup de pages depuis
       // 127.0.0.1 ; relevée le temps de ce bloc pour que la réponse dise l'interrupteur, pas la limite.
       eq((await api(p, 'PUT', '/api/v1/public-pages/settings', { 'pages_publiques.visites_par_minute': 6000 })).s, 200, 'limite de visites relevée pour l’essai des interrupteurs');
       const s = await adm.newPage();
-      s.on('pageerror', (e) => violations.push('erreur de script (serveur.html) : ' + e.message));
+      s.on('pageerror', (e) => violations.push('erreur de script (pages-publiques.html) : ' + e.message));
       s.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) violations.push(m.text()); });
-      await s.goto(HUB + '/vigie/serveur.html', { waitUntil: 'networkidle' });
+      await s.goto(HUB + '/vigie/pages-publiques.html', { waitUntil: 'networkidle' });
       const V = s.locator('[data-lang]:not([hidden])');
       await V.locator('#pp-pages').waitFor();
       const lus = await V.locator('#pp-pages [role="switch"]').evaluateAll((l) => l.map((x) => [x.getAttribute('data-cle'), x.getAttribute('aria-checked'), x.getAttribute('tabindex'), x.getAttribute('aria-label')]));
       g = await api(p, 'GET', '/api/v1/public-pages/settings');
       const attendus = g.j.settings.filter((x) => x.switch).map((x) => [x.key, x.value === 1 ? 'true' : 'false', '0', `${x.title_fr} : ${x.value === 1 ? 'allumée' : 'éteinte'}`]);
+      const points = await api(p, 'GET', '/api/v1/public-status/settings');
+      eq(points.s, 200, 'état des points de montage');
+      eq(typeof points.j.enabled, 'boolean', 'état connu des points de montage');
+      attendus.push(['points', String(points.j.enabled), '0', 'Points de montage : ' + (points.j.enabled ? 'allumée' : 'éteinte')]);
       eq(lus, attendus, 'back-office : un interrupteur par page publique (role=switch, état relu, au clavier, nommé)');
       ok(lus.length >= 6 && ['etat', 'couverture', 'recepteurs', 'bilan', 'aide', 'vie_privee'].every((k) => lus.some((x) => x[0] === 'pages_publiques.' + k)) &&
         !lus.some((x) => x[0] === 'pages_publiques.arrondi_m'), `back-office : un interrupteur pour chacune des ${lus.length} pages, l’arrondi n’en est pas un`);
@@ -782,7 +786,7 @@ const CLES = { '/etat': 'pages_publiques.etat', '/couverture': 'pages_publiques.
       const pr3 = await contexte();
       const { p: pp3 } = await ouvrir(pr3, HUB + '/vigie/connexion.html');
       eq((await api(pp3, 'POST', '/api/v1/auth/login', { username: 'proprio-public', password: a.proprio })).s, 200, 'connexion du propriétaire de station (interrupteurs)');
-      await pp3.goto(HUB + '/vigie/serveur.html', { waitUntil: 'networkidle' });
+      await pp3.goto(HUB + '/vigie/pages-publiques.html', { waitUntil: 'networkidle' });
       eq(await pp3.locator('[data-lang]:not([hidden]) #pp-pages [role="switch"]').count(), 0, 'propriétaire de station : aucun interrupteur actif');
       await pr3.close();
     }

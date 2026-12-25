@@ -63,7 +63,7 @@ essai(async ({ page, bloc, api, ouvrir }) => {
 
   // ---- 2. Police du texte courant et débordements à 360 px
   await page.evaluate(() => { localStorage.setItem('rtkc.theme', 'light'); localStorage.setItem('rtkc.daltonien', '0'); });
-  const pages = ['accueil.html', 'bases.html', 'base.html#TEST', 'base.html#TEST/acces', 'alertes.html', 'rovers.html', 'ressources.html', 'caster.html', 'compte.html', 'serveur.html', 'sessions.html'];
+  const pages = ['accueil.html', 'bases.html', 'base.html#TEST', 'base.html#TEST/acces', 'alertes.html', 'rovers.html', 'ginan.html', 'pages-publiques.html', 'caster.html', 'compte.html', 'serveur.html', 'sessions.html'];
   for (const largeur of [360, 1280]) {
     await page.setViewportSize({ width: largeur, height: 800 });
     for (const nom of pages) {

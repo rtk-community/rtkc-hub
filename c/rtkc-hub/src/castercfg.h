@@ -9,7 +9,8 @@
 #include "config.h"
 #include "db.h"
 
-NODISCARD bool mh_valid_mountpoint(const char *m, size_t n);
+#include "nom_flux.h"
+
 void mh_str_line(const char *mp, const char *identifier, const char *network, const char *country,
 		 double lat, double lon, mh_buf *out);
 void mh_mark_ssr(const char *line, size_t n, mh_buf *out);

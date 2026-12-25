@@ -175,7 +175,7 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       api['/api/v1/demo/settings'] = { enabled: true, active: actif };
       await ouvrir('bases-moderation.html');
       t = await texte(bloc.locator('main'));
-      assert.equal(t.includes(en ? 'This hub has no base yet' : 'Ce hub n’a encore aucune base'), !actif, `${lg}, modération, démonstration ${actif} ; lu : ` + t.slice(0, 400));
+      assert.equal(t.includes(en ? 'No bases yet' : 'Aucune base pour l’instant'), !actif, `${lg}, modération, démonstration ${actif} ; lu : ` + t.slice(0, 400));
       assert.equal(t.includes(en ? 'Nothing to moderate in demo mode' : 'Rien à modérer en mode démonstration'), actif, `${lg}, modération, démonstration ${actif} : explication`);
     }
     api['/api/v1/bases'] = toutes;

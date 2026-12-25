@@ -21,6 +21,30 @@
 
 - Caster, **NEAR respecte les droits des comptes**. Quand des bases sont réservées, NEAR (et le repli du VBS) ne donne plus à un rover que les bases qu’il pourrait demander par leur nom : celles de son compte et celles ouvertes à tous. Avant, un compte limité à quelques bases pouvait recevoir par NEAR une base qui lui était refusée en direct. **À vérifier après la mise à jour, si tout le réseau est réservé** : un compte qui n’a que « NEAR » dans sa liste ne reçoit plus rien ; lui ajouter ses bases, ou lui donner tout le réseau. Un réseau ouvert ne change pas. Réglage `near_respect_rights` de `deploy/caster/caster.yaml`. Et une base réservée, mise hors de NEAR ou retirée d’un compte pendant qu’un rover la reçoit par NEAR n’est plus servie (aussitôt avec ce réglage, 15 secondes au plus sinon) : le rover passe à une autre base permise, ou attend, connexion ouverte, et reprend seul. Essayé sur une seule machine avec des bases et des rovers simulés, pas avec de vrais récepteurs.
 
+- Vigie. Modération distingue les décisions à prendre, les bases muettes, les règles et l’historique. Les seuils de déplacement se règlent en centimètres.
+
+- Modération. L’action en cas de déplacement s’enregistre en une fois. Le hub conserve les mouvements lus et permet de parcourir les changements plus anciens.
+
+- Vigie. Les anciens liens de Ressources ouvrent les services sur Serveur ou le budget dans Ginan.
+
+- Serveur. Un avertissement signale un agent déjà connu qui n’a plus envoyé de relevé depuis plus de dix minutes.
+
+- Vigie. Serveur distingue les relevés anciens et les mesures absentes, affiche quatre courbes sur 24 heures et précise les conséquences d’un redémarrage.
+
+- Vigie. Secours réunit l’assistant et les contrôles de bascule. Arrêter une fenêtre de maintenance demande confirmation.
+
+- Vigie. Les huit pages publiques, les noms et la sécurité des pages se règlent ensemble. Les accords par base restent dans Caster.
+
+- Ginan. La page distingue les demandes des observations récentes et regroupe les réglages de mémoire et de processeur.
+
+- Sources SSR. La réception et la publication sont séparées. La confirmation d’une coupure indique les sources restantes et les utilisateurs concernés.
+
+- SSR et PPP. Position des bases distingue les contrôles arrêtés des mesures valides. Le minimum d’adoption initial passe à 720 solutions. Les choix enregistrés sont conservés.
+
+- Vigie. Réseau s’ouvre sur le trajet des corrections. Ses cinq onglets regroupent les pages existantes et l’Index conserve les accès directs.
+
+- Réseau. Le trajet des corrections distingue les résultats récents des positions anciennes. L’accueil et Rovers excluent des clients les lectures internes de Ginan identifiées par le compte de service.
+
 - Vigie, **Flux de corrections** : un service éteint s’affiche en gris, c’est son état normal. L’orange reste pour ce qui est allumé et ne marche pas (programme non installé, flux absent, en attente) ; Ginan « en essai », dont le flux arrive, est vert. « Aucune ne diffuse » est gris tant qu’aucune base n’est inscrite, orange ensuite.
 
 - Vigie, page **Ginan** : les cinq réglages qui s’allument ou s’éteignent (combinaison, flux d’éphémérides, ambiguïtés, atmosphère régionale, contrainte ionosphérique) sont des interrupteurs comme dans le reste de Vigie, toujours enregistrés par leur bouton. « Avant d’allumer » tient en une phrase ; le pas à pas est dans un volet « Comment l’installer ». Les deux cartes « Combinaison SSR » s’appellent « État de la combinaison SSR » et « Réglages de la combinaison SSR ».

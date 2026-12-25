@@ -32,6 +32,8 @@
 
 /* Taille par défaut du jeu fictif. */
 #define MH_DEMO_NB_BASES 12
+#define MH_DEMO_VBS_POINT "VBS"
+#define MH_DEMO_SSR_POINT "DEMO_SSR0"
 #define MH_DEMO_NB_ROVERS 20
 /* Taille la plus grande (banc de charge, variable de développement MH_MODE_DEMO_TAILLE). */
 #define MH_DEMO_MAX_BASES 20000
@@ -95,6 +97,7 @@ bool mh_demo_actif(struct mh_ctx *c);
 void mh_demo_demarrer(void);
 /* Retour au jeu par défaut (mémoire rendue). */
 void mh_demo_liberer(void);
+int mh_demo_corrections(json_t *doc);
 int mh_demo_nb_bases(void);
 int mh_demo_nb_rovers(void);
 /* Base ou rover fictif de rang i (0 <= i < mh_demo_nb_bases() ou mh_demo_nb_rovers()). */

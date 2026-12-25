@@ -10,9 +10,9 @@ Chaque moteur de corrections garde son point de montage. Un exploitant peut en c
 |---|---|---|---|
 | RTK proche | NEAR | Sélection de la base admissible la plus proche et relais de ses corrections sur NEAR | Service de base en lecture seule, allumé par défaut |
 | RTK réseau | VBS+ | Station virtuelle, flux VBSP | Supervision et demande locale, éteint par défaut, non validé |
-| RTK réseau | VBS | Station virtuelle, flux de corrections | Réglé dans sa page (**Réseau › VBS**) |
-| PPP/SSR | PPP | Position précise des bases, pour contrôler leurs coordonnées ; aucun flux pour les rovers | Réglé dans sa page (**Calculs GNSS › PPP des bases**) |
-| PPP/SSR | SSR | Combinaison de corrections d’orbite et d’horloge, publiée sur le caster | Réglé dans sa page (**Calculs GNSS › Sources SSR**) |
+| RTK réseau | VBS | Station virtuelle, flux de corrections | Réglé dans sa page (**Réseau › NEAR et VBS › VBS**) |
+| PPP/SSR | PPP | Position précise des bases, pour contrôler leurs coordonnées ; aucun flux pour les rovers | Réglé dans sa page (**Réseau › SSR et PPP › Position des bases**) |
+| PPP/SSR | SSR | Combinaison de corrections d’orbite et d’horloge, publiée sur le caster | Réglé dans sa page (**Réseau › SSR et PPP › Sources SSR**) |
 
 Les fiches VBS, PPP et SSR mènent à la page où chaque service se règle ; elles n’activent rien. Le catalogue de l’API garde deux emplacements réservés, MRTKLIB et RTKLIB-EX (`connected: false`) : aucun de ces programmes n’est dans le hub, donc Vigie ne les montre pas. Le catalogue ne configure ni le routage NTRIP ni la table des sources.
 

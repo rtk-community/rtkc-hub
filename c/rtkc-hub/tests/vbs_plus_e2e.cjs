@@ -126,8 +126,8 @@ async function vbs(page,theme) {
   await ctrl(page, "main .offcard").waitFor();
   assert.equal((await requete(page,api+"vbs")).enabled,false);
   if (phase==="apres") {
-    await ctrl(page,".subs a[href='vbs-plus.html']").waitFor();
-    assert.equal(await page.locator("[data-lang]:not([hidden]) .subs a[href='vbs-plus.html']").count(),1);
+    await ctrl(page,".r2 a[href='vbs-plus.html']").waitFor();
+    assert.equal(await page.locator("[data-lang]:not([hidden]) .r2 a[href='vbs-plus.html']").count(),1);
   }
   await capture(page,"vbs",theme);
   await telephone(page,"vbs",theme);
@@ -270,6 +270,7 @@ async function verifierClient(page, visible, near = false, recommande = false) {
   });
   assert.equal((await liste.innerText()).includes("VBSP"),visible);
   assert.equal((await liste.innerText()).includes("NEAR"),near);
+  assert.equal(await ctrl(page,".r2 a[aria-current=page]").innerText(),"Points de montage");
   assert.equal(await liste.locator("[data-mountpoint=VBSP] [data-recommended=true]").count(),recommande?1:0);
   assert.equal(await ctrl(page,"#vbsp-toggle").count(),0);
   assert.equal(await ctrl(page,"main").locator("[data-engine]").count(),0);
@@ -375,19 +376,21 @@ async function enregistrer(page,id) {
 }
 
 async function reseau(page, cible, operateur) {
-  await ctrl(page,"nav.tabs a[href='caster.html']").click();
+  await ctrl(page,"nav.tabs a[href='flux.html']").click();
   await ctrl(page,".subs a[href='moteurs.html']").waitFor();
-  if (operateur) await ctrl(page,".subs a[href='vbs-plus.html']").waitFor();
-  const onglets = await ctrl(page,".subs").locator("a").evaluateAll(
+  assert.equal(await ctrl(page,".subs a[href='vbs-plus.html']").count(),0);
+  await ctrl(page,".subs a[href='moteurs.html']").click();
+  await ctrl(page,".r2 a[href='vbs.html']").waitFor();
+  const onglets = await ctrl(page,".r2").locator("a").evaluateAll(
     liens => liens.map(a => a.getAttribute("href")));
+  const vbs = onglets.indexOf("vbs.html");
+  assert(vbs >= 0);
   if (operateur) {
-    const vbs = onglets.indexOf("vbs.html");
-    assert(vbs >= 0);
     assert.equal(onglets[vbs+1],"vbs-plus.html");
   } else {
     assert(!onglets.includes("vbs-plus.html"));
   }
-  await ctrl(page,".subs a[href='"+cible+"']").click();
+  if (cible !== "moteurs.html") await ctrl(page,".r2 a[href='"+cible+"']").click();
   await page.waitForURL("**/vigie/"+cible);
 }
 
@@ -421,7 +424,7 @@ async function testCandidat(browser) {
   await ctrl(page,".subs a[href='moteurs.html']").click();
   await ctrl(page,"#engines").waitFor();
   // VBS, PPP et SSR existent dans le hub : leur fiche mène à leur page. MRTKLIB et RTKLIB-EX n'y sont pas : aucune fiche.
-  for (const [id,cible] of [["vbs","vbs.html"],["ppp","ginan.html#ppp-bases"],["ssr","ssr.html"]]) {
+  for (const [id,cible] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
     const fiche = ctrl(page,'[data-engine="'+id+'"]');
     assert.match(await fiche.innerText(),/Réglé dans sa propre page/);
     assert.equal(await fiche.locator('a[href="'+cible+'"]').count(),1);
@@ -541,7 +544,7 @@ async function detail(browser,page,debut,allume) {
     assert(await actif.evaluate(e=>parseFloat(getComputedStyle(e).borderInlineStartWidth)>=3));
     await capture(courant,"moteurs",theme);
     await telephone(courant,"moteurs-allume",theme);
-    await ctrl(courant,".subs a[href='vbs-plus.html']").click();
+    await ctrl(courant,".r2 a[href='vbs-plus.html']").click();
     await ctrl(courant,"#vbsp-map svg [data-mot-tile]").waitFor();
     assert.match(await ctrl(courant,"#vbsp-status").innerText(),/En service/);
     await capture(courant,"vbs-plus",theme);

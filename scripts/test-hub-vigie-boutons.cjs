@@ -35,8 +35,8 @@ function ok(cond, quoi) {
   if (cond) { console.log('ok    ' + quoi); } else { console.log('ÉCHEC ' + quoi); ECHECS.push(quoi); }
 }
 
-const PAGES = ['mises-a-jour.html', 'serveur.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
-  'dns-repartition.html', 'ressources.html', 'secours.html', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
+const PAGES = ['mises-a-jour.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
+  'dns-repartition.html', 'ginan.html', 'secours.html', 'secours.html#etat', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
 const ATTENDU = require('./test-hub-vigie-boutons-attendu.cjs');
@@ -118,11 +118,17 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     await V().locator('main h1').first().waitFor({ timeout: 15000 });
     // Volet « Avancé » (code en développement) ouvert : ses boutons sont essayés comme les autres.
     for (const v of await V().locator('main details[data-avance]:not([open]) > summary').all()) { await v.click(); }
+    if (page === 'pages-publiques.html' || page === 'ginan.html') {
+      const volet = V().locator(page === 'ginan.html' ? '#gn-budget' : '#pp-avance');
+      if (!await volet.evaluate((d) => d.open)) { await volet.locator('summary').click(); }
+    }
     if (enMuet) {
       // Hub muet après un premier chargement : relecture suivante en 503 → bandeau « Réessayer ».
       muet = true;
       // Plus long que la plus longue période de relecture des pages (textes légaux : 600 s).
       await p.clock.runFor(601000);
+      // Pages publiques se relit sur demande, sans minuterie.
+      if (page === 'pages-publiques.html') { await p.evaluate(() => Vigie.relire()); }
       await V().locator('main .offbar').waitFor({ timeout: 15000 });
     }
   }
@@ -133,16 +139,24 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     await ouvrir(page, enMuet);
     // Appairages : le code tapé par l'opérateur (sans lui, « Accepter » dit seulement de le taper).
     for (const c of await V().locator('main [data-pa-code]').all()) { await c.fill('K7Q2-9XMP'); }
+    if (page === 'pages-publiques.html') { await p.fill('#pp-0', 'Titre de contrôle'); }
     const avant = await V().locator('main .msg').allTextContents();
     ecrits = [];
     intercepter = true;
     const b = V().locator('main button:visible').nth(i);
     const nom = ((await b.getAttribute('aria-label')) || (await b.textContent()) || '').replace(/\s+/g, ' ').trim();
-    await b.click({ timeout: 5000 }).catch(() => null);
+    const mesure = await b.getAttribute('data-m'), cle = await b.getAttribute('data-cle');
+    const on = await b.getAttribute('aria-checked');
+    const inactif = await b.isDisabled();
+    if (page === 'ginan.html' && nom === 'Enregistrer') {
+      await p.fill('#f175486', '2');
+      await p.fill('#f520351', '4');
+    }
+    if (!inactif) { await b.click({ timeout: 5000 }); }
     await p.clock.runFor(200);
     await p.waitForTimeout(400);
     const msg = (await V().locator('main .msg').allTextContents()).filter((t) => !avant.includes(t)).join(' | ').replace(/\s+/g, ' ').trim();
-    const res = { nom, ecrits: ecrits.slice(), dlg: null, ecritsDlg: [], msg, h2: ((await V().locator('main section h2').first().textContent().catch(() => '')) || '').trim() };
+    const res = { nom, inactif, mesure, cle, on, ecrits: ecrits.slice(), dlg: null, ecritsDlg: [], msg, h2: ((await V().locator('main section h2').first().textContent().catch(() => '')) || '').trim() };
     const d = p.locator('.voile .dlg');
     if (await d.count()) {
       res.dlg = ((await d.locator('h2').first().textContent()) || '').trim();
@@ -173,6 +187,33 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       const rang = noms.slice(0, i).filter((x) => x === res.nom).length + 1;
       const A = ATTENDU[page] || {};
       let att = res.nom === 'Réessayer' && enMuet ? { rien: true } : A[res.nom + '#' + rang] || A[res.nom];
+      if (page === 'ginan.html' && res.nom === 'Mêler au combiné (poids 1)') {
+        ok(res.inactif, 'Ginan : mélange interdit sans qualification');
+        att = { rien: true };
+      }
+      if (page === 'ginan.html' && res.nom === 'Voir les 2 bases') {
+        ok(await V().locator('#gn-ecartees').isVisible(), 'Ginan : ouverture de la liste des deux bases écartées');
+        att = { rien: true };
+      }
+      if (page === 'serveur.html' && etat.startsWith('demande en attente') && ['Redémarrer…','Nettoyer…'].includes(res.nom)) {
+        ok(res.inactif, 'serveur : demande en attente, ' + res.nom + ' indisponible');
+        att = { rien: true };
+      }
+      if (page === 'serveur.html' && res.mesure && ['cpu', 'mem', 'disk', 'temp'].includes(res.mesure)) {
+        const tuile = V().locator('.me.m-' + res.mesure);
+        const detail = V().locator('.med.m-' + res.mesure);
+        ok(await tuile.getAttribute('aria-expanded') === 'true' && await detail.isVisible() &&
+          (await detail.getAttribute('aria-label')) === (await tuile.locator('.mh').innerText()).trim(),
+        'serveur : la tuile ' + res.mesure + ' ouvre son détail');
+        att = { rien: true };
+      }
+      if (page === 'pages-publiques.html' && res.cle) {
+        const points = res.cle === 'points', cle = points ? 'enabled' : res.cle;
+        att = { req: points ? /^PUT \/api\/v1\/public-status\/settings$/ : /^PUT \/api\/v1\/public-pages\/settings$/,
+          corps: (c) => c && Object.keys(c).length === 1 && c[cle] === (res.on === 'false') };
+        if (cle === 'pages_publiques.rover' && res.on === 'true') { att.dlg = /^Éteindre l’application des rovers \?$/; }
+        ok(await V().locator('main button:visible').nth(i).getAttribute('aria-checked') === res.on, 'pages : valeur conservée après le refus pour ' + cle);
+      }
       if (att && enMuet && att.muet) { att = att.muet; }
       if (!att) { ok(false, page + ' (' + etat + ') : « ' + res.nom + ' » a une action attendue connue (vu : ' + vu + ')'); continue; }
       const tous = res.ecrits.concat(res.ecritsDlg);
@@ -208,6 +249,11 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     for (const touche of ['Enter', ' ', 'dblclick']) {
       await ouvrir(page, false);
       ecrits = []; intercepter = true;
+      if (page === 'serveur.html') {
+        const lien = V().locator('.aut a[href="mises-a-jour.html"]');
+        await lien.click();
+        await p.waitForURL(/\/vigie\/mises-a-jour\.html$/);
+      }
       const b = V().locator('main button:visible', { hasText: 'Mettre à jour le système' }).first();
       let titre = null;
       if (touche === 'dblclick') { await b.dblclick(); } else {
@@ -225,6 +271,17 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
     }
   }
 
+  // Un bouton pour trois champs : vérifier chaque destinataire indépendamment.
+  for (const [id, chemin, cle] of [['pp-0', 'branding/name', 'name'], ['pp-1', 'branding', 'tagline'], ['pp-exploitant', 'public-pages/operator', 'name']]) {
+    await ouvrir('pages-publiques.html', false);
+    await p.fill('#' + id, 'Essai ' + id);
+    ecrits = []; intercepter = true;
+    const fin = p.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/' + chemin));
+    await V().getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await fin;
+    ok(ecrits.length === 1 && ecrits[0].corps[cle] === 'Essai ' + id, 'pages : ' + id + ' seul réglage envoyé à ' + chemin);
+    intercepter = false;
+  }
   muet = false;
   // Interrupteurs de Système › Données : un clic envoie tout de suite UN réglage, le sien, avec la valeur
   // contraire. Écriture interceptée (refusée) : aucun interrupteur ne montre une valeur que le hub n'a pas.

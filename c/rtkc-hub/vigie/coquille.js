@@ -34,9 +34,9 @@ var Vigie = (function () {
     "carte": "rovers-carte.html", "rovers/moderation": "rovers-moderation.html", "rovers/appareils": "appareils.html",
     "alertes": "alertes.html", "rapports": "rapports.html", "ia": "agents.html", "stats": "statistiques.html",
     "caster": "caster.html", "monitoring/flux": "flux.html", "sessions": "sessions.html", "relais": "transformations.html",
-    "vbs": "vbs.html", "moteur/ssr": "ssr.html", "moteur/sources": "ssr.html", "moteur/ginan": "ginan.html", "moteur/ppp": "ginan.html",
+    "vbs": "vbs.html", "moteur/ssr": "ssr.html", "moteur/sources": "ssr.html", "moteur/ginan": "ginan.html", "moteur/ppp": "positions.html",
     "serveur": "serveur.html", "serveur/bascule": "secours.html", "bases/maj": "mises-a-jour.html",
-    "serveur/casters": "casters-publics.html", "serveur/resources": "ressources.html", "serveur/storage": "disques.html",
+    "serveur/casters": "casters-publics.html", "serveur/resources": "serveur.html#services", "serveur/storage": "disques.html",
     "comptes": "comptes.html", "serveur/conservation": "systeme-donnees.html", "connexion": "compte.html"
   };
   (function () {
@@ -154,7 +154,7 @@ var Vigie = (function () {
   // ---- appels au hub
   var etat = { me: null, nom: "RTKC Hub", reseau: "", bases: null, alertes: 0, critiques: 0, donnees: null,
     recu: null, muet: false, def: null, minuterie: 0, compteOuvert: false, demo: null };
-  function Muet(statut) { this.statut = statut; }
+  function Muet(statut, erreurJson) { this.statut = statut; this.erreurJson = erreurJson === true; }
   function sessionFinie() {
     try { if (etat.me && etat.me.username) { sessionStorage.setItem("rtkc.compte", etat.me.username); } } catch (e) { /* rien */ }
     location.assign("connexion.html" + (etat.me ? "#expiree" : ""));
@@ -185,7 +185,11 @@ var Vigie = (function () {
         // 502, 503, 504 sans réponse JSON du hub : c'est le frontal qui répond, le hub est muet. Avec
         // une réponse d'erreur du hub (champ « code », ex. caster injoignable), c'est une vraie erreur
         // de la route : la page la montre, le hub n'est pas muet.
-        if ((r.status === 0 || r.status === 502 || r.status === 503 || r.status === 504) && !(j && typeof j.code === "string")) { throw new Muet(r.status); }
+        if ((r.status === 0 || r.status === 502 || r.status === 503 || r.status === 504) && !(j && typeof j.code === "string")) {
+          // Un panneau facultatif peut reconnaître une erreur JSON non codée.
+          // Conserver le même signal de coupure pour toutes les autres lectures.
+          throw new Muet(r.status, !!(j && typeof j.error === "string" && j.error.trim()));
+        }
         if (!r.ok) {
           var err = new Error((j && j.error) || ("HTTP " + r.status));
           err.statut = r.status; err.code = j && j.code; err.corps = j;
@@ -203,12 +207,17 @@ var Vigie = (function () {
   var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "comptes.html": 1 };
   function permise(page) { return !(etat.me && etat.me.role === "owner") || PROPRIETAIRE[page] === 1; }
   // Sous-onglets propres au hub C, ajoutés après ceux des gabarits (gabarits.js ne se modifie pas à la main).
-  var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"]], en: [["dns-repartition.html", "Dynamic DNS"]] } };
+  var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"], ["pages-publiques.html", "Pages publiques"]], en: [["dns-repartition.html", "Dynamic DNS"], ["pages-publiques.html", "Public pages"]] } };
   function liensPermis(lg, onglet) {
     var s = G[lg].sous[onglet];
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
-    return s.liens.concat(en_plus).filter(function (l) { return permise(l[0]); });
+    var liens = s.liens.concat(en_plus);
+    var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
+    var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
+    if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }
+    return liens.filter(function (l) { return l[0]!=="ressources.html" && permise(l[0]); })
+      .map(function(l){return l[0]==="disques.html"?[l[0],lg==="en"?"Disks":"Disques"]:l;});
   }
   // Le menu lit la même liste que la navigation. La recherche d'une fiche
   // produit uniquement des liens locaux et ne télécharge aucun annuaire.
@@ -230,22 +239,42 @@ var Vigie = (function () {
       return liens.length ? '<section><h2>' + esc(nom) + '</h2>' + liens.join("") + '</section>' : "";
     }
     groupes.innerHTML = G[lg].onglets.map(function (g) {
-      var items = liensPermis(lg, g[0]).map(function (l) {
+      var items = liensPermis(lg, g[0]).flatMap(function (l) {
+        var f = g[0] === "caster.html" && typeof VigieMenus !== "undefined" && VigieMenus.famille(lg, l[0]);
+        return f ? [l].concat(f.liens.slice(1)) : [l];
+      }).map(function (l) {
         return l[0] === "transformations.html" ? [l[0], l[1] + " RTCM"] : l;
       });
+      if (permise("bases-moderation.html") && g[0] === "bases.html") {
+        items.push(["bases-moderation.html#bm-regles",fr?"Seuils de déplacement":"Movement limits"]);
+      }
       if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
       if (g[0] === "alertes.html" && permise("alertes-seuils.html")) { items.push(["alertes-seuils.html#escalade", fr ? "Escalade vers une deuxième personne" : "Escalation to a second person"]); }
       if (equipe && g[0] === "caster.html") { items.push(["transformations.html#nouvelle", fr ? "Nouvelle transformation RTCM" : "New RTCM transformation"]); }
       if (role === "admin" && g[0] === "rovers.html") { items.push(["rovers-comptes.html#nouveau", fr ? "Nouveau compte NTRIP" : "New NTRIP account"]); }
-      if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
+      if (g[0] === "serveur.html" && permise("serveur.html")) {
+        items.push(["serveur.html#services","Services"],
+          ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
+      }
+      if (g[0] === "serveur.html" && role === "admin") {
+        items.push(["serveur.html#entretien", fr ? "Nettoyer" : "Clean up"],
+          ["serveur.html#entretien", fr ? "Redémarrer" : "Restart"]);
+      }
+      if (g[0] === "serveur.html") {
+        if (permise("secours.html")) {
+          items.push(["secours.html#bascule", fr ? "Contrôle de bascule" : "Failover checks"],
+            ["secours.html#fenetres", fr ? "Fenêtres de maintenance" : "Maintenance windows"]);
+        }
+        items.push(["compte.html", TXT[lg].monCompte]);
+      }
       return section(g[1], items);
     }).join("");
     if (permise("caster.html")) {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
-        ["ginan.html", fr ? "Ginan · SSR régional" : "Ginan · Regional SSR"],
-        ["ginan.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
-        ["ginan.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
-        ["ginan.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
+        ["positions.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
+        ["positions.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
+        ["ginan.html#gn-budget", fr ? "Mémoire et cœurs de Ginan" : "Memory and cores for Ginan"],
+        ["ssr.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
       if (equipe) {
         calculs.push(["ssr.html#ssr-form", fr ? "Ajouter une source SSR" : "Add an SSR source"],
           ["ginan.html#gn-reglages", fr ? "Réglages Ginan" : "Ginan settings"]);
@@ -265,7 +294,7 @@ var Vigie = (function () {
         ["caster.html#sourcetable", "Sourcetable · RTCM"], ["caster.html#limites", fr ? "Limites" : "Limits"],
         ["caster.html#journal", fr ? "Journal" : "Log"],
         ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
-      ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
+      ]) + section(fr ? "SSR et PPP" : "SSR and PPP", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
         section(fr ? "Météo et ionosphère" : "Weather and ionosphere", [
           ["meteo.html#maitre", fr ? "Tout allumer ou tout éteindre" : "Turn everything on or off"],
           ["meteo.html#open-meteo", "Open-Meteo"],
@@ -334,9 +363,10 @@ var Vigie = (function () {
   function atteindre() {
     var id = viser.slice(1), vis = blocVisible(), main = vis && vis.querySelector("main");
     if (!main || !id || !etat.donnees) { return; }
+    if ((id === "bascule" || id === "fenetres") && !main.querySelector("#"+id)) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:bascule|fenetres|entretien|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");
@@ -362,6 +392,10 @@ var Vigie = (function () {
   function sousOnglets(lg, onglet, actif, eteints) {
     var t = G[lg], s = t.sous[onglet];
     if (!s) { return ""; }
+    if (onglet === "caster.html" && typeof VigieMenus !== "undefined") {
+      var famille = VigieMenus.famille(lg, actif);
+      if (famille) { actif = famille.page; }
+    }
     return t.sous_debut + s.aria + '"' + t.sous_style + ">" + liensPermis(lg, onglet).map(function (l) {
       var on = l[0] === actif;
       if (eteints && eteints[l[0]]) {
@@ -394,7 +428,10 @@ var Vigie = (function () {
     });
   }
   function bandeau(lg) {
-    var t = G[lg], h = heureMinute(etat.recu || new Date());
+    if (!etat.recu) {
+      return remplir(G[lg].injoignable, { RECU: lg==="fr" ? "Aucun relevé reçu." : "No reading received.", ESSAI: esc(G[lg].essai) }) + "<div>";
+    }
+    var t = G[lg], h = heureMinute(etat.recu);
     var min = etat.recu ? Math.floor((Date.now() - etat.recu.getTime()) / 60000) : 0;
     return remplir(t.injoignable, { RECU: esc(TXT[lg].recu(h, min)), ESSAI: esc(t.essai) }) + remplir(t.perime, { HEURE_RECU: h });
   }
@@ -943,6 +980,10 @@ var Vigie = (function () {
     var prefixe = demo && demo.active ? (fr ? "Démonstration" : "Demo") : "RTKC Hub";
     app.innerHTML = '<header class="top" data-attente><div class="wrap"><div class="bar" role="status">' +
       prefixe + (fr ? " · Chargement…" : " · Loading…") + "</div>\n" + onglets(lg, etat.def.onglet) + "</div></header>";
+    if (etat.def.attente) {
+      app.insertAdjacentHTML("beforeend", '<div class="main wrap" data-patience role="status">' + etat.def.attente(lg) + "</div>");
+      document.dispatchEvent(new Event("vigie:attente"));
+    }
     brancher(vis, lg);
   }
   // Réponse d'une relecture : vrai si elle peut s'appliquer.
@@ -1088,7 +1129,7 @@ var Vigie = (function () {
       throw e.cause;
     }
     if (!(e instanceof Muet)) { throw e; }
-    etat.muet = !!etat.donnees;
+    etat.muet = !!etat.donnees || !!etat.def.attente;
     if (attendreIndex(moi, true)) { return; }
     rendre();
     etat.minuterie = setTimeout(charger, RELANCE_MS);

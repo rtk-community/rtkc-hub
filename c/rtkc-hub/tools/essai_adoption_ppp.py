@@ -467,12 +467,16 @@ def main():
     # --- C8 / S0b : critère minimal tenu par le serveur.
     print('== S0b : critère d\'adoption (min_n du client)')
     st, js = requete(pile.h.port, 'GET', '/api/v1/ppp/adoption/settings', jeton=jeton)
-    verifier(st == 200 and js and js.get('min_n') == 60, f'minimum du serveur : 60 par défaut ({st} {js})')
+    verifier(st == 200 and js and js.get('min_n') == 720, f'minimum du serveur : 720 par défaut ({st} {js})')
     preparer_base(base_url, mean=R1, n=1)
     e0 = etat(base_url)
     r1 = adopter(pile.h.port, jeton, min_n=1)
     r0 = adopter(pile.h.port, jeton, min_n=0)
     preparer_base(base_url, mean=R1, n=120)
+    r720 = adopter(pile.h.port, jeton, min_n=60)
+    verifier(r720['statut'] == 400, '120 mesures refusées avec le minimum initial de 720')
+    st, _ = requete(pile.h.port, 'PUT', '/api/v1/ppp/adoption/settings', {'min_n': 60}, jeton=jeton)
+    verifier(st == 200, 'un minimum explicite de 60 reste possible')
     r200 = adopter(pile.h.port, jeton, min_n=200)
     e1 = etat(base_url)
     note('S0b', {'min_n_1': r1['statut'], 'min_n_0': r0['statut'], 'min_n_200': r200['statut'],

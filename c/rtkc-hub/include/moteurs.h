@@ -17,6 +17,7 @@ typedef struct {
 	int64_t virtuals_ms, now_ms;
 } mh_engine_inputs;
 
+NODISCARD int64_t mh_virtual_time_ms(const json_t *doc);
 NODISCARD json_t *mh_engines(const mh_engine_inputs *inputs);
 NODISCARD json_t *mh_engine_mounts(const mh_engine_inputs *inputs);
 NODISCARD json_t *mh_engine_get(const json_t *contract, const char *id); /* référence empruntée */
