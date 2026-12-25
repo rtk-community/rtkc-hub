@@ -333,8 +333,8 @@ check: essai-vigie-vitesse
 captures-readme: $(B)/mh-backoffice
 	tools/base_jetable.sh $(PYTHON) -I tools/captures_readme.py --c $(B)/mh-backoffice
 
-# Chaque page doit rester analysable même si le scénario ne l'ouvre pas.
+# Chaque page et chaque essai doit rester analysable, même si aucun scénario de ce poste ne l'ouvre.
 .PHONY: vigie-syntaxe-check
 vigie-syntaxe-check:
-	@set -e; for page in vigie/*.js; do node --check "$$page"; done
+	@set -e; for page in vigie/*.js ../../scripts/*.cjs tests/*.cjs; do node --check "$$page"; done
 check: vigie-syntaxe-check
