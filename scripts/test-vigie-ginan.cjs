@@ -3,6 +3,7 @@
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
 verifier('2-ginan','ginan.html',['normal','eteint','installe','absent','arrete','ancien','inconnu','distant','demo-illisible'],(api,etat)=>{
+  api['/api/v1/bases']={items:[],total:0};
   api['/api/v1/ssr/ginan/observation']={enabled:true};
   if(etat==='demo-illisible') delete api['/api/v1/demo/ginan'];
   else api['/api/v1/demo/ginan'] = {active:false};
@@ -66,7 +67,10 @@ verifier('2-ginan','ginan.html',['normal','eteint','installe','absent','arrete',
     ['Programme','Réglages écrits','Bases données','Flux']:['Program','Settings written','Bases given','Stream']);
   assert.equal(await main.locator('.ch4 li > em').count(),4);
   assert.equal(await main.locator('.ch4 li > span:not(.pi)').count(),4);
-  const effectif=main.locator('.ch4 li > span:not(.pi)').nth(2);
+  const effectif=main.locator('.ch4 li > strong').nth(2);
+  const exclusions=main.locator('.ch4 li > span:not(.pi)').nth(2);
+  if(etat==='installe') assert.match(await exclusions.textContent(),/^0 (écartées|left out)$/);
+  if(etat==='inconnu') assert.match(await exclusions.textContent(),/Nombre inconnu|Unknown count/);
   if(etat==='inconnu') assert.match(await effectif.textContent(),/^(inconnu|unknown)/);
   if(etat==='installe') assert.match(await effectif.textContent(),/^0/);
   if(etat==='eteint') {
