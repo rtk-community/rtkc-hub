@@ -69,6 +69,7 @@ void mh_poll_hour(mh_poller *p);
 /* pairing::expire, chaque seconde (pairing::spawn_expiry). */
 void mh_pairing_expire(mh_poller *p);
 
+void mh_check_agent(mh_poller *p, mh_db *db);
 void mh_check_hub_services(mh_poller *p, mh_db *db);
 /* Règle de l'alerte « hub:qc_stalled » : celle du Rust, plus 5 minutes de grâce tant que le QC n'a
  * rien écrit (écart voulu, issue #163). */

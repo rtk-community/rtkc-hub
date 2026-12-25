@@ -24,6 +24,7 @@ essai-positions: $(B)/mh-backoffice-san
 check: vigie-positions-check
 vigie-positions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-positions.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-positions-adoption.cjs vigie $(B)/gen/vigie
 
 .PHONY: vigie-sources-ssr-check
 check: vigie-sources-ssr-check
@@ -39,6 +40,7 @@ vigie-ginan-check: $(B)/gen/vigie/pages.js
 check: vigie-pages-publiques-check
 vigie-pages-publiques-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-pages-publiques.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-caster-public.cjs vigie $(B)/gen/vigie
 
 .PHONY: vigie-secours-etat-check
 check: vigie-secours-etat-check
@@ -50,7 +52,8 @@ check: vigie-pages-actions-check
 vigie-pages-actions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-pages-actions.cjs vigie $(B)/gen/vigie
 
-.PHONY: vigie-serveur-mesures-check
+.PHONY: vigie-serveur-check vigie-serveur-mesures-check
+vigie-serveur-check: vigie-serveur-mesures-check maj-verite-check
 check: vigie-serveur-mesures-check
 vigie-serveur-mesures-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-serveur-mesures.cjs vigie $(B)/gen/vigie

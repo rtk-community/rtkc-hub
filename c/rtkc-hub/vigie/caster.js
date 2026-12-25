@@ -568,7 +568,10 @@
         return ligne(esc(b.mountpoint), admin ? VR.bouton(t.retirer, { attrs: ' id="cs-retirer-' + i + '"' }) : "");
       }).join("");
     }
-    return fieldset(t.etat, VR.point(p.enabled ? "ok" : "warn", p.enabled ? t.publiee : t.eteinteP), t.etatTxt, c);
+    var voyant = !p ? VR.inconnu(lg,t.etatTxt) : p.setting_unreadable ?
+      VR.point("warn",lg === "en" ? "unreadable setting" : "réglage illisible") + VR.message("warn",t.etatIllisible) :
+      VR.point(p.enabled ? "ok" : "mut",p.enabled ? t.publiee : t.eteinteP);
+    return fieldset(t.etat,voyant,t.etatTxt,c);
   }
   // Une fenêtre de lecture côté Hub ne prouve que cette réception. Les dates
   // sont relatives à la fin de l’observation et non à l’époque de la mesure.

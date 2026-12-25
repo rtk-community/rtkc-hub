@@ -208,7 +208,11 @@ var Vigie = (function () {
     var s = G[lg].sous[onglet];
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
-    return s.liens.concat(en_plus).filter(function (l) { return l[0]!=="ressources.html" && permise(l[0]); })
+    var liens = s.liens.concat(en_plus);
+    var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
+    var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
+    if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }
+    return liens.filter(function (l) { return l[0]!=="ressources.html" && permise(l[0]); })
       .map(function(l){return l[0]==="disques.html"?[l[0],lg==="en"?"Disks":"Disques"]:l;});
   }
   // Le menu lit la même liste que la navigation. La recherche d'une fiche
@@ -245,6 +249,10 @@ var Vigie = (function () {
         items.push(["serveur.html#services","Services"],
           ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
       }
+      if (g[0] === "serveur.html" && role === "admin") {
+        items.push(["serveur.html#entretien", fr ? "Nettoyer" : "Clean up"],
+          ["serveur.html#entretien", fr ? "Redémarrer" : "Restart"]);
+      }
       if (g[0] === "serveur.html") { items.push(["compte.html", TXT[lg].monCompte]); }
       return section(g[1], items);
     }).join("");
@@ -252,6 +260,8 @@ var Vigie = (function () {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
         ["positions.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
         ["positions.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
+        ["secours.html#bascule", fr ? "Contrôle de bascule" : "Failover checks"],
+        ["secours.html#fenetres", fr ? "Fenêtres de maintenance" : "Maintenance windows"],
         ["ginan.html#gn-budget", fr ? "Mémoire et cœurs de Ginan" : "Memory and cores for Ginan"],
         ["ssr.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
       if (equipe) {
@@ -342,9 +352,10 @@ var Vigie = (function () {
   function atteindre() {
     var id = viser.slice(1), vis = blocVisible(), main = vis && vis.querySelector("main");
     if (!main || !id || !etat.donnees) { return; }
+    if ((id === "bascule" || id === "fenetres") && !main.querySelector("#"+id)) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:bascule|fenetres|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");

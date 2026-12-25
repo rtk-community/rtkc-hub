@@ -12,6 +12,7 @@
 #include <time.h>
 
 #include "demo.h"
+#include "demo_calculs.h"
 #include "score_base.h"
 #include "gnss_codec/gc_geo.h"
 
@@ -1331,6 +1332,29 @@ int mh_demo_simultanes(json_t *doc, int64_t t, int64_t heures, int64_t pas_min)
 	return poser(doc, "demo", json_true());
 }
 
+/* Même origine et même point de sortie que sur les pages de démonstration. */
+static int trajet_demo(json_t *doc, const char *kind, const char *mp, int n, bool dernier)
+{
+	json_t *lines = json_object_get(doc,"lines"), *off = json_object_get(doc,"off");
+	for (size_t i = 0; i < json_array_size(lines); ++i) {
+		const char *nom = json_string_value(json_object_get(json_array_get(lines,i),"kind"));
+		if (nom && !strcmp(nom,kind))
+			return 0;
+	}
+	for (size_t i = 0; i < json_array_size(off); ++i) {
+		const char *nom = json_string_value(json_array_get(off,i));
+		if (nom && !strcmp(nom,kind)) {
+			if (json_array_remove(off,i))
+				return -1;
+			break;
+		}
+	}
+	json_t *ligne = json_pack("{s:s,s:s,s:n,s:n,s:n,s:{s:i,s:i,s:n},s:{s:[s],s:i,s:n},s:{}}",
+		"kind",kind,"state","ok","cause","step","since_s","from","count",n,"ok",n,"names",
+		"out","mountpoints",mp,"count",1,"ok","detail");
+	return json_array_insert_new(lines,dernier ? json_array_size(lines) : 2,ligne);
+}
+
 /* Les rovers du jeu fictif demandent une base par son nom. */
 int mh_demo_corrections(json_t *doc)
 {
@@ -1351,7 +1375,9 @@ int mh_demo_corrections(json_t *doc)
 	}
 	free(seen);
 	json_t *lines = json_object_get(doc,"lines");
-	if (json_array_size(lines) < 2)
+	if (json_array_size(lines) < 2 ||
+	    trajet_demo(doc,"vbs",MH_DEMO_VBS_POINT,MH_DEMO_NB_BASES,false) ||
+	    trajet_demo(doc,"ssr",MH_DEMO_SSR_POINT,MH_DEMO_SSR_NB_SOURCES,true))
 		return -1;
 	json_t *near = json_array_get(lines,0), *direct = json_array_get(lines,1);
 	if (json_object_set_new(doc,"demo",json_true()) ||
