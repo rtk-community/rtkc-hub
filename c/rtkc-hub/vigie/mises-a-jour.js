@@ -74,7 +74,7 @@
       codeInst: "Code installé", brancheAide: function (b) { return "« Mettre à jour le hub » installe le dernier code de la branche " + b + ", y compris ce qui n’est pas encore publié."; }, suivie: "suivie",
       installer: "Mettre à jour le hub", installerTxt: "Installe le dernier code de la branche suivie, y compris ce qui n’est pas encore publié. deploy/update.sh : récupération du code, reconstruction des images (long sur Raspberry Pi) et redémarrage des services du hub. Demande faite par la machine à son prochain passage, journalisée, jamais répétée seule.",
       systeme: "Mettre à jour le système", systemeQ: "Installer les mises à jour du système maintenant ?", systemeOui: "Installer maintenant", systemeTxt: "apt-get upgrade exécuté par la machine (paquets Debian). Les services continuent de tourner ; un redémarrage peut ensuite être demandé.",
-      annulerDemande: "Annuler la demande", demandeFaite: "Demande transmise à la machine.", remplace: " Elle remplace la demande qui attendait.", demandeAnnulee: "Demande annulée.", compteRendu: "Compte rendu",
+      annulerDemande: "Annuler la demande", autres: { reboot: "Redémarrer", prune: "Nettoyer" }, demandeFaite: "Demande transmise à la machine.", remplace: " Elle remplace la demande qui attendait.", demandeAnnulee: "Demande annulée.", compteRendu: "Compte rendu",
       stations: "Stations du réseau", aJourV: function (v) { return "À jour (" + v + ")"; }, autre: function (v) { return "Version " + v; },
       refusee: function (v) { return "Refusée par le propriétaire (" + v + ")"; },
       aucuneStation: "Aucune version connue : les Stations déclarent la leur à la première confirmation.",
@@ -157,7 +157,7 @@
       codeInst: "Installed code", brancheAide: function (b) { return "“Update the hub” installs the latest code of branch " + b + ", including what is not published yet."; }, suivie: "followed",
       installer: "Update the hub", installerTxt: "Installs the latest code of the followed branch, including what is not published yet. deploy/update.sh: fetches the code, rebuilds the images (slow on a Raspberry Pi) and restarts the hub services. Done by the machine at its next run, logged, never repeated on its own.",
       systeme: "Update the system", systemeQ: "Install the system updates now?", systemeOui: "Install now", systemeTxt: "apt-get upgrade run by the machine (Debian packages). Services keep running; a restart may then be requested.",
-      annulerDemande: "Cancel the request", demandeFaite: "Request sent to the machine.", remplace: " It replaces the pending request.", demandeAnnulee: "Request cancelled.", compteRendu: "Report",
+      annulerDemande: "Cancel the request", autres: { reboot: "Restart", prune: "Clean up" }, demandeFaite: "Request sent to the machine.", remplace: " It replaces the pending request.", demandeAnnulee: "Request cancelled.", compteRendu: "Report",
       stations: "Network Stations", aJourV: function (v) { return "Up to date (" + v + ")"; }, autre: function (v) { return "Version " + v; },
       refusee: function (v) { return "Declined by the owner (" + v + ")"; },
       aucuneStation: "No known version: Stations report theirs at their first confirmation.",
@@ -288,7 +288,7 @@
     return h + S.annonce("version") + "</div>";
   }
 
-  function nomAction(a, x) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a === "hub-check" ? x.rechercher : /^hub-update@/.test(a) ? x.majVersion + " · " + sansV(a.slice(11)) : a; }
+  function nomAction(a, x) { return a === "hub-update" ? x.installer : a === "upgrade" ? x.systeme : a === "hub-check" ? x.rechercher : /^hub-update@/.test(a) ? x.majVersion + " · " + sansV(a.slice(11)) : x.autres[a] || a; }
   function hubPanneau(d, lg, x) {
     var esc = Vigie.esc, st = (d.host && d.host.state) || {}, up = st.updates || {}, inv = st.inventory || {}, la = st.last_action;
     // Sans révision lue, un retard de 0 (agents d'avant) ne veut pas dire « à jour ».

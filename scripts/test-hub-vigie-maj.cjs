@@ -308,6 +308,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     for (const page of ['serveur.html', 'mises-a-jour.html']) { // une autre action attend : elle s'annule encore
       const s = await ouvrir({ page, suivi: suivi(), release: DISPO, host: { request: 'reboot', requested_by: 'Camille', requested_at: '2027-01-10T08:59:00Z', updates: { apt_count: 3, reboot_required: false } } });
       await s.etat('en_cours');
+      ok(/Demande en attente Redémarrer/.test(await s.texte('main')), page + ' : la demande est nommée en français');
       await s.bouton('Annuler la demande').click();
       await s.page.getByText('Demande annulée.').first().waitFor();
       eq(s.h.ecritures, [['DELETE', '/api/v1/host/request', null]], page + ' : pendant la mise à jour, un redémarrage en attente s’annule');
