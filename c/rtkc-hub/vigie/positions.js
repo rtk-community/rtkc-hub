@@ -83,6 +83,27 @@
     }
     return null;
   }
+  function faits(b,seuil,T,cm) {
+    function direction(v,pos,neg) {
+      return Number.isFinite(v) ? cm(Math.abs(v))+" "+(v<0?neg:pos) : "";
+    }
+    var horizontal = [direction(b.de,T("vers l’est","east"),T("vers l’ouest","west")),
+      direction(b.dn,T("vers le nord","north"),T("vers le sud","south"))].filter(Boolean).join(", ");
+    var f = [[cm(b.horizontal_m),T("à plat","horizontal")+(horizontal?" · "+horizontal:"")],
+      [cm(b.up_m),T("en hauteur","vertical")]];
+    if (b.source==="ppp") { f.push([cm(b.ppp_sigma_h),T("précision à plat","horizontal precision")]); }
+    if (b.source==="rtk") { f.push([cm(b.rtk_sigma_u),T("précision en hauteur","vertical precision")]); }
+    var ppp=Number.isFinite(b.ppp_horizontal_m), rtk=Number.isFinite(b.rtk_horizontal_m);
+    var conflit=ppp && rtk && (b.ppp_horizontal_m>seuil)!==(b.rtk_horizontal_m>seuil);
+    f.push([ppp && rtk ? T("2 moyens","2 methods") : ppp || rtk ? T("1 moyen","1 method") : T("Aucun","None"),
+      conflit ? T("le satellite et les voisines se contredisent","satellite and neighbours disagree") :
+      ppp && rtk ? T("satellite et voisines concordent","satellite and neighbours agree") :
+      ppp ? T("par satellite","satellite") : rtk ? T("par les voisines","neighbours") :
+      T("pas de mesure fixée récente","no recent fixed solution"),conflit]);
+    return '<ul class="faits">'+f.map(function (e) {
+      return '<li'+(e[2]?' class="mal"':'')+'><b>'+e[0]+'</b><span>'+e[1]+'</span></li>';
+    }).join("")+'</ul>';
+  }
   function courbe(h,seuil,T,date) {
     var end = Date.parse(date);
     var pts = liste(h && (h.points || h.history || h.items || h)).filter(function (p) {
@@ -91,10 +112,14 @@
     if (pts.length < 2 || !seuil) { return T("Historique indisponible","History unavailable"); }
     var max = pts.reduce(function (a,p) { return Math.max(a,p[1]); },seuil);
     function y(v) { return 144 - v/max*128; }
-    var marque = "";
+    var marque = "", saut = "";
     var line = pts.map(function (p,i) {
       var gap=!i || p[0] - pts[i-1][0] > 1800000, x=640*(1-(end-p[0])/86400000);
-      if (!gap && p[0]>pts[i-1][0] && pts[i-1][1]<=seuil && p[1]>seuil) {
+      // Un point isolé ou deux points séparés par un trou ne datent pas un mouvement.
+      var prochain=pts[i+1];
+      if (!gap && p[0]>pts[i-1][0] && pts[i-1][1]<=seuil && p[1]>seuil && prochain &&
+          prochain[0]>p[0] && prochain[0]-p[0]<=1800000 && prochain[1]>seuil) {
+        saut=heure(p[0]);
         marque='<circle cx="'+x+'" cy="'+y(p[1])+'" r="5" fill="var(--err)"/>'+
           '<text x="'+Math.min(630,Math.max(10,x+(x<320?10:-10)))+'" y="'+(y(p[1])<40?y(p[1])+26:y(p[1])-12)+
           '" text-anchor="'+(x<320?"start":"end")+'">'+T("elle a bougé ici","it moved here")+'</text>';
@@ -103,9 +128,12 @@
     }).join(" ");
     function heure(t) { return new Date(t).toISOString().slice(11,16); }
     return '<div class="tra"><b>' + T("Écart à plat, 24 heures","Horizontal offset, 24 hours") +
-      '</b><svg class="mesure" role="img" aria-label="UTC" viewBox="0 0 640 160"><path stroke="var(--err)" stroke-dasharray="6 4" d="M0 ' + y(seuil) +
+      '</b><svg class="mesure" role="img" aria-label="UTC" viewBox="-56 0 696 160">'+
+      '<rect y="'+y(seuil)+'" width="640" height="'+(144-y(seuil))+'" fill="var(--ok)" opacity=".10"/>'+
+      '<g fill="var(--ink2)" text-anchor="end"><text x="-5" y="'+(y(seuil)+5)+'">'+Number((100*seuil).toFixed(2))+'</text>'+
+      '<text x="-5" y="150">0</text></g><path stroke="var(--err)" stroke-dasharray="6 4" d="M0 ' + y(seuil) +
       'h640"/><path fill="none" stroke="var(--ink)" stroke-width="2" d="' + line + '"/>'+marque+'</svg><div class="dl"><span>' +
-      heure(end-86400000) + T(" hier"," yesterday") + "</span><span>" + T("Seuil ","Threshold ") +
+      heure(end-86400000) + T(" hier"," yesterday") + "</span><span>" + (saut?saut+" UTC · ":"") + T("Seuil ","Threshold ") +
       Number((100*seuil).toFixed(2)) + " cm</span><span>" + heure(end) + " UTC</span></div></div>";
   }
   // La démonstration décrit les solutions PPP, sans mesure RTK ni suivi de diffusion.
@@ -314,20 +342,19 @@
         case "split": case "computing": lien=""; break;
         }
       }
-      var singulier=[T("En place","In place"),T("Déplacée","Moved"),T("En attente","Pending"),
-        T("À vérifier","Check"),T("Non contrôlée","Unchecked")];
+      var singulier=[T("En place","In place"),T("Déplacée","Moved"),T("Pas encore jugée","Pending"),
+        b.check_1005 ? T("À vérifier","Check") : T("Contrôle arrêté","Check stopped"),T("Non contrôlée","Unchecked")];
       var cause=b.state==="moved" ? cm(b.horizontal_m) + (b.since ? T(" depuis "," since ")+VR.moment(b.since,lg) : "") +
         (b.base_state==="degraded" ? T(" · passée en « dégradée »"," · marked as degraded") : "") : lib;
       var r = '<li class="bs e-' + codes[index] + '"><div class="bh"><span class="ei">' +
         VR.ico(icones[index],{taille:20}) + '</span><span class="bt"><b class="mp">' + nom +
         '</b> <em>' + singulier[index] + '</em><small>' + cause + '</small></span>' +
-        (lien && !d.demoGinan ? '<a class="li" href="'+lien+'">'+action+VR.ico(VR.I.fleche,{taille:16})+'</a>' : "<span></span>") +
+        (lien && !d.demoGinan && b.state!=="moved" ? '<a class="li" href="'+lien+'">'+action+VR.ico(VR.I.fleche,{taille:16})+'</a>' : "") +
         '<button type="button" class="chb" data-base="'+i+'"'+(d.demoGinan ? " disabled" : "")+' aria-expanded="'+active+'" aria-label="'+
         T("Détail de ","Details of ")+nom+'"><span class="ch"></span></button></div>';
       if (active) {
-        r += '<div class="bd"><p class="ex">' + lib + "</p>" + courbe(d.historique,p.threshold_m,T,p.generated_at) +
-          '<ul class="faits">' + [[T("Est","East"),cm(b.de)],[T("Nord","North"),cm(b.dn)],[T("Hauteur","Height"),cm(b.up_m)],["Rovers",VR.nombre(b.rovers,lg)]]
-            .map(function (a) { return "<li><span>" + a[0] + "</span><b>" + a[1] + "</b></li>"; }).join("") + "</ul>";
+        r += '<div class="bd">' + (b.state === "moved" ? "" : '<p class="ex">'+lib+'</p>') +
+          courbe(d.historique,p.threshold_m,T,p.generated_at) + faits(b,p.threshold_m,T,cm);
         if (b.state==="moved") {
           r+='<div class="deux pos-action"><section><h3>'+T("L’antenne a été bousculée ?","Was the antenna knocked?")+
             '</h3><p>'+T("Remettez-la à sa place et vérifiez sa fixation. Attendez la prochaine mesure.",
@@ -356,7 +383,8 @@
         }
         if (b.state==="moved") { r+="</section></div>"; }
         r += "</div>";
-        r += '<div class="act"><a class="li" href="bases-moderation.html">' +
+        r += '<div class="act"><a class="li" href="base.html#'+mp+'">'+T("Ouvrir la fiche de ","Open details for ")+nom+
+          VR.ico(VR.I.fleche,{taille:16})+'</a><a class="li" href="bases-moderation.html">' +
           T("Actions automatiques","Automatic actions") + VR.ico(VR.I.fleche,{taille:16}) + "</a></div>";
       }
       return r + "</li>";
