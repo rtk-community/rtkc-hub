@@ -57,7 +57,17 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     assert.equal(await main.locator('.mut3 .lg1, .mut3 .ok').count(),0);
     assert.match(await main.locator('.mut3 + .pied').innerText(),/Les plus anciennes|Oldest first/);
   }
-  if(etat==='partiel')assert.equal(await main.locator('#bw-muette').count(),0);
+  if(etat==='partiel') {
+    assert.equal(await main.locator('#bw-muette').count(),0);
+    assert.equal(await main.locator('input[name=bm-action]').count(),0);
+    assert.match(await main.locator('.avis[role=alert]').first().innerText(),/surveillance|monitoring/i);
+    assert.match(await main.locator('.avis[role=alert]').first().innerText(),/règles|rules/i);
+    const validations=await main.locator('.m-val').allInnerTexts();
+    for(const [nom,score] of [['VITRE',94],['REDON',79]]) {
+      const ligne=validations.find(s=>s.includes(nom));
+      assert.ok(ligne && ligne.includes(score+' / 100'),nom);
+    }
+  }
   if(etat==='lecture')assert.equal(await main.locator('[role="switch"]').count(),0);
   if (await page.evaluate(()=>innerWidth===1440)) {
     const gauche=await main.locator('#bm-regles').boundingBox(), droite=await main.locator('#bm-historique').boundingBox();
@@ -176,7 +186,8 @@ function reseau(api,etat) {
   const items=[],suivi=[],findings=[];
   const total=grand?2431:42;
   function base(mountpoint,identifier,state='active',clients_now=0,minutes=0) {
-    items.push({mountpoint,identifier,country:'FRA',state,clients_now,last_seen_at:date(minutes)});
+    const health_score=({VITRE:94,REDON:79})[mountpoint];
+    items.push({mountpoint,identifier,country:'FRA',state,clients_now,last_seen_at:date(minutes),health_score});
   }
   function verdict(mountpoint,verdict,detail={}) {suivi.push({mountpoint,verdict,...detail});}
   if (grand||probleme) {
@@ -251,6 +262,13 @@ function reseau(api,etat) {
     {rules:['muette','deplacee','mobile','altitude','hors_plaque','mer'].map(code=>({code,enabled:true,updated_at:null})),
       moved_action:'degrade',thresholds:{silent_min:30,altitude_m:50},findings,
       history};
+  if(partiel) {
+    // La surveillance est indisponible en même temps que les règles.
+    // Les données des bases restent lisibles, sans en déduire une action automatique.
+    api['/api/v1/watch']=api['/api/v1/moderation/base-rules'];
+    api['/api/v1/watch/bases']=api['/api/v1/moderation/base-rules'];
+    api['/api/v1/bases-settings']=api['/api/v1/moderation/base-rules'];
+  }
   return {instant,preparer:async main=>{
     if (probleme) {
       await main.locator('.m-dep [data-op=quarantaine][data-mp=LAVAL]').first().click();
