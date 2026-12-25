@@ -724,7 +724,8 @@
           orbites(lg,t,d,op) + reglagesGinan(lg,t,d,op)) + reste +
         VC.pli("gn-publication",T("Ce que Ginan doit publier","What Ginan should publish"),"",publie(lg,t,d)) +
         VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),"",detailEcartees(lg,t,d)) +
-        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",installer(t,"0")+
+        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",
+          VC.note(t.prevoir(Number.isFinite(mem)?n(Math.round(mem/1e9),lg)+(lg==="en"?" GB":" Go"):""))+installer(t,"0")+
           '<a class="li" href="'+esc(t.aide)+'">'+T("Guide complet","Full guide")+"</a>") + "</section>";
       return haut + '<div class="g">' + panneau + bilanProgramme(lg,d,true) + taille + pret(lg,t,d,op) +
         ecartees(lg,t,d) + observe(lg,t,d,!!d.me && d.me.role === "admin") + plis + "</div>";
@@ -760,25 +761,16 @@
       };
       function ancre() {
         var c = location.hash && $(location.hash.slice(1));
-        if (c && c.closest(".plis")) {
+        if (c && main.contains(c)) {
           var pli = c.closest("details");
           if (pli) { pli.open = true; }
           c.scrollIntoView({block:"start"});
         }
       }
-      if (main.querySelector("#gn-budget")) { window.onhashchange = ancre; }
+      window.onhashchange = ancre;
+      if (!place && location.hash) { place = true; ancre(); }
       var b = $("gn-notes");
       if (b) { b.addEventListener("click", function () { location.assign(t.aide); }); }
-      // Ancres des onglets sans page propre (PPP des bases, contrôle par les voisines) : la page est déjà là.
-      main.querySelectorAll('nav a[href^="ginan.html#"]').forEach(function (a) {
-        a.addEventListener("click", function (ev) {
-          var c = $(a.getAttribute("href").split("#")[1]);
-          if (c) { ev.preventDefault(); history.replaceState(null, "", a.getAttribute("href")); c.scrollIntoView({ block: "start" }); }
-        });
-      });
-      // Adresse avec ancre (#ppp-bases, #ppp-voisines) : placée une fois, au premier affichage.
-      // Une cible repliée (Ginan demandé et observé, bases écartées : Ginan éteint) ouvre son volet.
-      if (location.hash && !place) { var cible = $(location.hash.slice(1)), replie = cible && cible.closest("#gn-details"); if (replie) { replie.open = true; deplie = true; } if (cible) { place = true; setTimeout(function () { cible.scrollIntoView({ block: "start" }); }, 0); } }
       b = $("gn-voir");
       if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { var pli = c.closest("details"); if (pli) { pli.open = true; } c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
       // Ginan fictif : aucune commande d'écriture branchée (boutons et champs déjà désactivés).
