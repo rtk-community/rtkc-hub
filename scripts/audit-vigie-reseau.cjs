@@ -288,7 +288,7 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     // Journal : « Régénérer » et « Recharger » n'y sont pas (seuls les réglages le sont) ; rien de faux.
     await ouvrir('caster.html');
     await main().locator('nav[aria-label] a').nth(4).click();
-    await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current]').textContent));
+    await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav:not(.r2) a[aria-current]').textContent));
     set = (await api('GET', '/api/v1/caster/settings')).j;
     eq(await main().locator('tbody tr').count(), set.journal.length, 'caster : journal = changements gardés par le hub (' + set.journal.length + ')');
     // « Prendre les choix recommandés », accepté (l'essai du groupe ne joue que le refus) : chaque
