@@ -342,7 +342,7 @@
     if (!AGES || !AGES.enabled || x.kind !== "ssr") { return ""; }
     var a = (AGES.sources || []).find(function (y) { return y.source_id === x.id; });
     if (!a || !a.ages || !a.ages.total) { return "<br>" + VR.petitMut(t.agesAttente); }
-    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : "—"; }, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : VC.chiffre(null,lg); }, n = function (v) { return VC.chiffre(v,lg); };
     var tot = a.ages.total, cons = a.ages.constellations || {};
     // Ordre des constellations du codec (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS, NavIC) : le JSONB du hub trie ses clés.
     var ordre = ["G", "R", "E", "C", "J", "S", "I"], cles = Object.keys(cons).sort(function (u, v) {
@@ -358,13 +358,13 @@
     return o;
   }
   function contenuTxt(x, t, lg) {
-    var st = x.state, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
-    if (!st || !x.enabled) { return "—"; }
+    var st = x.state, n = function (v) { return VC.chiffre(v,lg); };
+    if (!st || !x.enabled) { return VC.chiffre(null,lg); }
     if (x.kind === "eph") { return t.contenuEph(n(st.n_eph)) + (Number(st.n_sats) ? "<br>" + t.ephSsr(n(st.n_sats)) : ""); }
     var o = t.contenu({ n_sats: n(st.n_sats), n_orbit: n(st.n_orbit), n_clock: n(st.n_clock), n_code_bias: n(st.n_code_bias), n_phase_bias: n(st.n_phase_bias) }) +
       (Number(st.n_eph) ? " · " + t.ephN(n(st.n_eph)) : "");
-    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
-    if (typeof st.age_orbit_s === "number" || typeof st.age_clock_s === "number") { o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s)); }
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : VC.chiffre(null,lg); };
+    o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s));
     o += agesTxt(x, t, lg);
     if (typeof st.provider_id === "number" || typeof st.solution_id === "number") { o += "<br>" + t.ids(Vigie.esc(String(st.provider_id === undefined || st.provider_id === null ? "—" : st.provider_id)), Vigie.esc(String(st.solution_id === undefined || st.solution_id === null ? "—" : st.solution_id))); }
     if (st.crs_announced) { o += "<br>" + t.crs(Vigie.esc(st.crs_announced), st.crs_check === "ok" ? t.crsOk : st.crs_check === "different" ? t.crsDiff : t.crsInc); }
@@ -373,12 +373,12 @@
   }
   function comparaisonTxt(x, t, lg) {
     var st = x.state;
-    if (!st || !x.enabled) { return "—"; }
+    if (!st || !x.enabled) { return VC.chiffre(null,lg); }
     var rms = Array.isArray(st.rms) && st.rms.length === 4 && st.rms.every(function (v) { return typeof v === "number"; }) ? st.rms : null, o = [];
     var offs = Array.isArray(st.clock_offset) ? st.clock_offset.filter(function (c) { return c && typeof c.m === "number"; }) : [];
     if (offs.length) { o.push(offs.map(function (c) { return Vigie.esc(c.sys) + " " + (c.m > 0 ? "+" : "") + VR.nombre(c.m, lg, 3) + " m"; }).join(" · ")); }
     if (rms) { o.push(t.rms(VC.cm(rms[0], lg), VC.cm(rms[1], lg), VC.cm(rms[2], lg), VC.cm(rms[3], lg))); }
-    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VR.nombre(Number(st.n_rejected) || 0, lg))); }
+    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VC.chiffre(st.n_rejected,lg))); }
     if (x.kind === "ssr" && !(Number(x.weight) > 0)) {
       if (!rms || !(Number(st.n_used) > 0)) { o.push(t.pasEcart); }
       else { o.push(rms.every(function (v, i) { return Math.abs(v) <= VC.SEUILS[i]; }) ? t.faibles : t.eleves); }
@@ -483,7 +483,7 @@
   // ---- mode démonstration : flux et alertes inventés (GET /api/v1/demo/ssr : streams, alerts)
   function fluxFictifs(lg, t, x) {
     var l = Array.isArray(x.streams) ? x.streams.filter(function (f) { return f.kind === "ssr"; }) : [];
-    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
+    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : VC.chiffre(null,lg); };
     var sats = function (f) { var s = f.sats_by_system || {}; return ["G", "E", "R", "C"].map(function (k) { return VR.nombre(Number(s[k]) || 0, lg); }).join(" · "); };
     var etat = function (f) { return VR.point(f.status === "up" ? "ok" : "err", t.fxEtat[f.status] || Vigie.esc(f.status)); };
     var msgs = function (f) { return Vigie.esc(f.format || "") + "<br>" + VR.petitMut((f.messages || []).map(Vigie.esc).join("<br>")); };
