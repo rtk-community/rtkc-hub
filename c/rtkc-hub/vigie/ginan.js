@@ -302,7 +302,8 @@
     var cfg = d.ssr.config || {}, g = d.ssr.ginan, src = VC.sourceGinan(d.ssr), b = basesActives(d);
     var c, fx = !!d.demoGinan, pr = programme(d);
     if (!cfg.ginan_enabled) { return etatEteint(lg, t, d, op); }
-    if (!fx && pr === "absent" && !(g && g.stream && g.stream.live)) { c = ["warn", t.chipSansProg]; }
+    if (!fx && pr === "inconnu") { c = ["mut", t.inconnue]; }
+    else if (!fx && pr === "absent" && !(g && g.stream && g.stream.live)) { c = ["warn", t.chipSansProg]; }
     else if (!g) { c = ["warn", t.chip.sansEtat]; }
     else if (g.status === "written" || g.status === "unchanged") { c = g.stream && g.stream.live ? ["ok", t.chip.marche] : ["warn", t.chip.absent]; }
     else { c = [g.status === "error" ? "err" : g.status === "disabled" ? "mut" : "warn", t.chip[g.status] || esc(g.status)]; }
@@ -310,7 +311,7 @@
     var role = !src ? t.roles.aucun : Number(src.weight) > 0 ? t.roles.mele(n(Number(src.weight), lg, Number(src.weight) % 1 ? 2 : 0)) : t.roles.obs;
     var obs = d.res && d.res.observation, svc = obs && Array.isArray(obs.services) ? obs.services.find(function (s) { return s.service === "ginan"; }) : null;
     var total = obs && obs.capacity && obs.capacity.memory_bytes;
-    var mem = obs && obs.fresh !== false && svc && typeof svc.mem_bytes === "number" ? (total ? t.memSur(VR.octets(svc.mem_bytes, lg), n(Math.round(total / 1e9), lg)) : VR.octets(svc.mem_bytes, lg)) : t.inconnue;
+    var mem = obs && obs.fresh === true && svc && typeof svc.mem_bytes === "number" ? (total ? t.memSur(VR.octets(svc.mem_bytes, lg), n(Math.round(total / 1e9), lg)) : VR.octets(svc.mem_bytes, lg)) : t.inconnue;
     var st = g && g.stream;
     var recu = st && st.last_seen ? VC.ilya(st.last_seen, lg) : st && st.live ? t.enDirect : VC.ilya(null, lg);
     return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + (fx ? "" : inter("gn-en", t.interG, true, op, lg)) + VC.pastille(c[0], c[1]) + VC.chiffres([
@@ -592,6 +593,25 @@
     return '<section class="p c12" id="gn-comparaison" data-calculs="comparaison">' + VR.tete("base", t.fxComp, n(l.length, lg)) + corps + VC.note(t.fxCompNote, { ligne: "1.5" }) + "</section>";
   }
 
+  function bilanProgramme(lg,d) {
+    var T = function (f,e) { return lg === "en" ? e : f; };
+    var pr = programme(d), marche = d.ssr.config && d.ssr.config.ginan_enabled;
+    var o = releve(d), svc = service(o), etat = svc && svc.state;
+    var arrete = ["stopped","exited","dead","paused"].includes(etat);
+    var inconnu = pr === "inconnu" || (pr === "present" && !etat);
+    var absent = pr === "absent", live = enDirect(d);
+    var nom = !marche ? T("Ginan est éteint.","Ginan is off.") :
+      inconnu ? T("Ginan est allumé. L’état de son programme est inconnu.","Ginan is on. The state of its program is unknown.") :
+      absent ? T("Ginan n’est pas installé.","Ginan is not installed.") : arrete ? T("Ginan est arrêté.","Ginan is stopped.") :
+      live ? T("Ginan tourne.","Ginan is running.") : T("Ginan est allumé mais rien ne sort.","Ginan is on but nothing comes out.");
+    var note = !marche && absent ? T("Programme non installé","Program not installed") :
+      !marche || inconnu ? T("Vérifiez le dernier relevé du serveur.","Check the latest server reading.") :
+      T("Programme","Program") + " · " + esc(etat || T("absent","missing"));
+    var code = !marche || inconnu ? "mut" : absent || arrete ? "err" : live ? "ok" : "warn";
+    var aide = marche && (absent || arrete) ? '<section class="p"><h2>' + T("À faire sur le serveur","Steps on the server") +
+      "</h2><p><code>docker compose up -d ginan</code></p><p><code>docker compose logs ginan</code></p></section>" : "";
+    return VC.verdict(code,nom,note) + aide;
+  }
   var definition = {
     onglet: "caster.html", sous: "ginan.html", demo: true,
     titre: { fr: "SSR et PPP", en: "SSR and PPP" },
@@ -601,8 +621,9 @@
       // Mode démonstration montré : Ginan et PPP fictifs, et rien du vrai Ginan n'est lu.
       return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ginan"), VR.lireVbs(api)]).then(function (r0) {
         var x = r0[1];
+        if (!x) { return {me:r0[0]}; }
         if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
-        return Promise.all([VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ppp"), VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources"),
+        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources"),
           VR.lire(api, "/api/v1/ssr/ginan/observation")]).then(function (r) {
           return { me: r0[0], ssr: r[0], ppp: r[1], bases: r[2] && Array.isArray(r[2].items) ? r[2].items : null, res: r[3], vbs: r0[2], gobs: r[4] };
         });
@@ -612,7 +633,8 @@
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
       var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
-      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = "";
+      if (!fx) { haut += bilanProgramme(lg,d); }
+      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = fx ? "" : BudgetGinan.contenu(lg,d);
       var ajouts = gin + reste;
       if (fx) {
         // Ginan et PPP fictifs : la même vue, marquée « fictif », commandes désactivées ; convergence et
@@ -636,6 +658,8 @@
     brancher: function (main, d, o) {
       VR.suivre(o);
       VR.brancherReessayer(main, o);
+      var budget = main.querySelector("#gn-budget");
+      if (budget && !d.demoGinan) { BudgetGinan.brancher(budget,d,o); }
       var lg = o.langue(), t = TXT[lg], m = t.msg;
       var $ = function (id) { return main.ownerDocument.getElementById(id); };
       var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };

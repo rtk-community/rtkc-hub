@@ -75,3 +75,4 @@ H074;Bases;Rapports de qualité journaliers;bases-qualite.html;Bases › Rapport
 H075;Réseau;Tout allumer ou tout éteindre;meteo.html#maitre;Réseau › Météo et ionosphère;2;2;Interrupteur d'ensemble réservé aux administrateurs ; ne donne jamais l'accord d'une base
 H076;Réseau;Bases couvertes par la météo;meteo.html#bases;Réseau › Météo et ionosphère;2;2;Visible par l'équipe quand Open-Meteo est allumé ; rappel aux propriétaires réservé aux administrateurs ; ne donne jamais l'accord d'une base
 H077;Réseau;Position des bases;positions.html;Réseau › SSR et PPP;2;2;Selon les droits du compte
+H078;Réseau;Mémoire et cœurs de Ginan;ginan.html#gn-budget;Réseau › SSR et PPP › Ginan › Mémoire et cœurs;4;2;Administrateur pour les modifications

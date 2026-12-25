@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Ginan. La page distingue les demandes des observations récentes et regroupe les réglages de mémoire et de processeur.
+
 - Sources SSR. La réception et la publication sont séparées. La confirmation d’une coupure indique les sources restantes et les utilisateurs concernés.
 
 - SSR et PPP. Position des bases distingue les contrôles arrêtés des mesures valides. Le minimum d’adoption initial passe à 720 solutions. Les choix enregistrés sont conservés.

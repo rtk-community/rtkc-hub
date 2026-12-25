@@ -29,3 +29,8 @@ vigie-positions-check: $(B)/gen/vigie/pages.js
 check: vigie-sources-ssr-check
 vigie-sources-ssr-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-sources-ssr.cjs vigie $(B)/gen/vigie
+
+.PHONY: vigie-ginan-check
+check: vigie-ginan-check
+vigie-ginan-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-ginan.cjs vigie $(B)/gen/vigie
