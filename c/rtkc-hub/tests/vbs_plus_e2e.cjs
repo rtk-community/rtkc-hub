@@ -375,7 +375,7 @@ async function enregistrer(page,id) {
 }
 
 async function reseau(page, cible, operateur) {
-  await ctrl(page,"nav.tabs a[href='caster.html']").click();
+  await ctrl(page,"nav.tabs a[href='flux.html']").click();
   await ctrl(page,".subs a[href='moteurs.html']").waitFor();
   assert.equal(await ctrl(page,".subs a[href='vbs-plus.html']").count(),0);
   await ctrl(page,".subs a[href='moteurs.html']").click();
