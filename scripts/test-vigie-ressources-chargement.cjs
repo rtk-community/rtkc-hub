@@ -101,7 +101,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     }
   }
   assert.match(await bloc.locator('#gn-budget').innerText(), /% de 8 Go/);
-  assert.match(await bloc.locator('#gn-budget input').first().inputValue(), /^2 sur 4$/);
+  assert.match(await bloc.locator('#gn-budget #f175486').inputValue(), /^2 sur 4$/);
   assert.equal(await bloc.locator('[data-ress="sans-ginan"]').count(), 0, 'Ginan est dans le relevé : pas de « non installé »');
   await page.waitForLoadState('networkidle');
   assert(!lectures.slice(n).some(x => x === HOTE), 'capacité dans le relevé : l’inventaire (/api/v1/host) n’est pas lu');
@@ -152,6 +152,8 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await ouvrir('ginan.html#gn-budget');
   await bloc.locator('main').getByText(/La valeur n’est pas zéro/).waitFor();
   assert.equal(await bloc.locator('.offbar').count(), 0);
+  assert.equal(await bloc.locator('#gn-budget input').count(),0);
+  assert.match(await bloc.locator('#gn-budget summary').innerText(),/inconnu/);
   Object.assign(reglage, { par: { [RES]: 300 }, panne: { [RES]: { status: 503, body: 'Indisponible' } } });
   await page.goto('about:blank');
   await ouvrir('ginan.html#gn-budget');

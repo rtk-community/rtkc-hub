@@ -89,8 +89,8 @@ module.exports = {
   },
   'ginan.html': {
     // Aucune observation de la machine dans l'essai : la page le dit, rien n'est envoyé.
-    'Enregistrer le budget': { msg: /Observation de la machine absente ou périmée/ },
-    'Appliquer au seul conteneur Ginan': { msg: /Contrôleur de maintenance indisponible/ }
+    'Enregistrer': { msg: /Observation de la machine absente ou périmée/ },
+    'Appliquer à Ginan…': { msg: /Contrôleur de maintenance indisponible/ }
   },
   'secours.html': {
     'Question suivante': { h2: /copie des données vers la machine de secours/ }

@@ -27,7 +27,7 @@ verifier(async ({api,page,ouvrir,bloc})=>{
   await budget.locator('#f175486').fill('2');
   await budget.locator('#f520351').fill('4');
   const bouton=nom=>budget.getByRole('button',{name:nom});
-  for (const [i,nom] of ['Enregistrer le budget','Appliquer au seul conteneur Ginan'].entries()){
+  for (const [i,nom] of ['Enregistrer','Appliquer à Ginan…'].entries()){
     await bouton(nom).click();
     const pied=page.locator('.pied:visible button');
     await pied.first().waitFor();
