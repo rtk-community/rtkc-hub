@@ -60,6 +60,11 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       if (req.method() !== 'GET') {
         h.ecritures.push([req.method(), p, req.postData() ? JSON.parse(req.postData()) : null]);
         if (o.refus) { return r.fulfill({ status: 409, json: { error: o.refus, code: 'conflict' } }); }
+        if (p === '/api/v1/host/request' && req.method() === 'DELETE') {
+          for (const [k,v] of Object.entries(api)) {
+            if (/^\/api\/v1\/host(\?|$)/.test(k)) Object.assign(v.state,{request:null,request_sent_at:null});
+          }
+        }
         return r.fulfill({ json: Object.assign({ ok: true }, o.reponse) });
       }
       if (p === SUIVI) { h.lues++; return h.suivi ? r.fulfill({ json: h.suivi }) : r.fulfill({ status: 404, json: { error: 'route inconnue' } }); }
