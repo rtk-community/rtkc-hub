@@ -2068,7 +2068,7 @@ bool mh_qc_stalled(mh_poller *p, int64_t monitored, int64_t alive, bool has_qc, 
 }
 
 /* Un agent arrêté ne livre plus de métriques. Sa dernière date persiste après purge. */
-static void verifier_agent(mh_poller *p, mh_db *db)
+void mh_check_agent(mh_poller *p, mh_db *db)
 {
 	struct timespec t;
 	if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) {
@@ -2348,7 +2348,7 @@ void mh_poll_minute(mh_poller *p)
 	if (mh_receivers_check_stalled(db, err, sizeof err) != 0)
 		mh_warn("ordres firmware sans suite : %s", err);
 	mh_check_hub_services(p, db);
-	verifier_agent(p, db);
+	mh_check_agent(p, db);
 	/* Rovers distincts (collecte.h) : rien si la collecte est éteinte. */
 	if (mh_collecte_distincts_relever(db, err, sizeof err) != 0)
 		mh_warn("rovers distincts : %s", err);
