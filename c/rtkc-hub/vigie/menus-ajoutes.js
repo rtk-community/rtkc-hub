@@ -42,7 +42,7 @@ var VigieMenus = (function () {
       if (!s) { return; }
       groupes[lg] = [
         {page:"flux.html", nom:"Corrections", liens:[["flux.html", en ? "Path" : "Trajet"], ["sessions.html", en ? "Connections" : "Connexions"]]},
-        {page:"moteurs.html", nom:en ? "NEAR and VBS" : "NEAR et VBS", liens:[["moteurs.html","NEAR"], ["vbs.html","VBS"]].concat(equipe ? [["vbs-plus.html","VBS+"]] : [])},
+        {page:"moteurs.html", nom:en ? "NEAR and VBS" : "NEAR et VBS", liens:[["moteurs.html",equipe ? "NEAR" : en ? "Mountpoints" : "Points de montage"], ["vbs.html","VBS"]].concat(equipe ? [["vbs-plus.html","VBS+"]] : [])},
         {page:"ssr.html", nom:en ? "SSR and PPP" : "SSR et PPP", liens:[]},
         {page:"caster.html", nom:"Caster", liens:[["caster.html","Caster"], ["transformations.html","Transformations"]]},
         {page:"meteo.html", nom:en ? "Weather and ionosphere" : "Météo et ionosphère", liens:[]}

@@ -270,6 +270,7 @@ async function verifierClient(page, visible, near = false, recommande = false) {
   });
   assert.equal((await liste.innerText()).includes("VBSP"),visible);
   assert.equal((await liste.innerText()).includes("NEAR"),near);
+  assert.equal(await ctrl(page,".r2 a[aria-current=page]").innerText(),"Points de montage");
   assert.equal(await liste.locator("[data-mountpoint=VBSP] [data-recommended=true]").count(),recommande?1:0);
   assert.equal(await ctrl(page,"#vbsp-toggle").count(),0);
   assert.equal(await ctrl(page,"main").locator("[data-engine]").count(),0);
