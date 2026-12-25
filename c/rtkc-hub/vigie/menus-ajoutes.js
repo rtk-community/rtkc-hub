@@ -44,6 +44,7 @@ var VigieMenus = (function () {
         {page:"flux.html", nom:"Corrections", liens:[["flux.html", en ? "Path" : "Trajet"], ["sessions.html", en ? "Connections" : "Connexions"]]},
         {page:"moteurs.html", nom:en ? "NEAR and VBS" : "NEAR et VBS", liens:[["moteurs.html",equipe ? "NEAR" : en ? "Mountpoints" : "Points de montage"], ["vbs.html","VBS"]].concat(equipe ? [["vbs-plus.html","VBS+"]] : [])},
         {page:"positions.html", nom:en ? "SSR and PPP" : "SSR et PPP", liens:[
+          ["positions.html",en ? "Base positions" : "Position des bases"], ["ssr.html",en ? "SSR sources" : "Sources SSR"], ["ginan.html","Ginan"]]},
         {page:"caster.html", nom:"Caster", liens:[["caster.html","Caster"], ["transformations.html","Transformations"]]},
         {page:"meteo.html", nom:en ? "Weather and ionosphere" : "Météo et ionosphère", liens:[]}
       ];
