@@ -166,7 +166,7 @@ async function navigation(lg, role, file="caster.html") {
   const tabs=app.innerHTML.match(/<nav class="subs"[^>]*>(.*?)<\/nav>/s);
   assert.ok(tabs);
   assert.deepEqual([...tabs[1].matchAll(/href="([^"]+)"/g)].map(m=>m[1]),
-    ["flux.html","moteurs.html","ssr.html","caster.html","meteo.html"]);
+    ["flux.html","moteurs.html","positions.html","caster.html","meteo.html"]);
   assert.ok(tabs[1].includes(lg==="en"?"NEAR and VBS":"NEAR et VBS"));
   assert.equal((tabs[1].match(/href="moteurs\.html"/g)||[]).length,1);
   vm.runInContext(fs.readFileSync(path.join(root,"reseau-commun.js"),"utf8"),run);
@@ -366,7 +366,7 @@ async function verifier(lg) {
   // Programmes absents du hub : ni fiche, ni nom, ni promesse ; les moteurs présents mènent à leur page.
   for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.20","v2.5.1","BSD-2-Clause","Pas encore branché","Not connected yet","Rôle envisagé","Planned role",
     "Sortie prévue","Planned output","Calculé par Ginan","Computed by Ginan"]) assert.ok(!cards.includes(text),text);
-  for (const [id,page] of [["vbs","vbs.html"],["ppp","ginan.html#ppp-bases"],["ssr","ssr.html"]]) {
+  for (const [id,page] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
     const carte=cards.slice(cards.indexOf('data-engine="'+id+'"')).split("</section>")[0];
     assert.ok(carte.includes('href="'+page+'"'),id);
     const seule=await testPage("moteurs.html",lg,{search:"?engine="+id}).render();
