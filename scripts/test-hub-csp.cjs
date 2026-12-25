@@ -308,7 +308,7 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
     }
 
     // ---- 6. réglage dans le back-office : Système › Serveur › Sécurité (propre au hub C)
-    console.log('-- réglage dans le back-office (Système › Serveur, onglet Sécurité)');
+    console.log('-- réglage dans le back-office (Système › Pages publiques › Avancé)');
     const onglet = async (page) => {
       await page.evaluate(() => { location.hash = '#/serveur/securite'; });
       await page.waitForSelector('#hs-security h2', { timeout: 20000 });
