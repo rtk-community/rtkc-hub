@@ -526,6 +526,17 @@ function decroissant(l) {
   // ---- Statistiques : la page s'ouvre sans erreur avec les chiffres fictifs.
   p = await ouvrir(ctx, 'statistiques.html');
   ok(await bandeau(p).count() === 1, 'Statistiques : bandeau présent');
+  {
+    // Sur 7 et 30 jours, les pages se recoupent : mêmes rovers et mêmes heures d'une carte à l'autre.
+    const pics = await api(ctx, 'GET', '/api/v1/stats/network/peaks?days=7'), dis = await api(ctx, 'GET', '/api/v1/stats/rovers/distinct?days=30');
+    const ses = (await api(ctx, 'GET', '/api/v1/rovers/stats?days=30')).j;
+    ok(pics.j.demo === true && pics.j.peaks.length === 7 && pics.j.peaks.every((x) => x.rovers_max > 0), 'statistiques fictives : un pic pour chacun des 7 jours', JSON.stringify(pics.j).slice(0, 300));
+    ok(dis.j.demo === true && dis.j.served_hours > 0 && dis.j.served_hours === ses.hours && dis.j.distinct_rovers === ses.distinct_ips, 'statistiques fictives : heures servies = heures de connexion, mêmes rovers', JSON.stringify(dis.j));
+    await main(p).getByRole('link', { name: '30 jours' }).click();
+    await p.waitForFunction(() => /Heures de corrections servies\s+[\d\s\u202f\u00a0]+\s*h/.test(document.querySelector('[data-lang]:not([hidden]) main').innerText), null, { timeout: 15000 }).catch(() => {});
+    const t30 = await main(p).innerText();
+    ok(!/donnée inconnue|inconnu/i.test(t30.slice(0, t30.indexOf('Trafic'))), 'Statistiques : ni rovers, ni heures, ni courbe « inconnus » en démonstration', t30.slice(0, 700));
+  }
   await p.close();
 
   // ---- Rien de fictif dehors : sourcetable, fichiers du caster, export CSV des rovers.

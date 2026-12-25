@@ -135,7 +135,7 @@
     en: {
       points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; }, etatInconnu: "Unknown state", aucuneBase: "No base linked", aucuneMienne: "No base on your account",
       direct: "live · ",
-      titre: function (a, t, n) { return "The network is broadcasting: " + a + (n > 1 ? " bases out of " : " base out of ") + t + "."; },
+      titre: function (a, t, n) { return "The network is broadcasting: " + a + (n === 1 ? " base out of " : " bases out of ") + t + "."; },
       rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
       titreMien: function (a, t) { return "Your bases broadcasting: " + a + " out of " + t + "."; },
       roversMiens: function (n) { return n + (n > 1 ? " rovers are receiving corrections from your bases." : " rover is receiving corrections from your bases."); },
@@ -555,7 +555,7 @@
       gauche = tete + (lv && lv.bases_total === 0 ? vide(lg, "rien", d.proprio ? t.vide.bandeauMienne : (d.equipe ? t.vide.premier : "") + t.vide.bandeau, d.equipe ? "relier" : "") : vide(lg, "inconnu", t.vide.bandeauInconnu, "reessayer"));
     } else {
       var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
-      gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + (d.proprio ? t.titreMien : t.titre)(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_total) + "</h1>" +
+      gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + (d.proprio ? t.titreMien : t.titre)(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_live) + "</h1>" +
         '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (rovers === null ? t.roversNd : (d.proprio ? t.roversMiens : t.rovers)(nb(rovers, lg))) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
         (lv.bases_silent || valid && !d.proprio ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, nTues ? "var(--warn)" : "", "", A.hero, "#muettes") : "") +
           (valid && !d.proprio ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");

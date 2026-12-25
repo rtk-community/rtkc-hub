@@ -154,5 +154,9 @@ NODISCARD int mh_demo_sessions(json_t *arr, int64_t t, const char *mp, size_t mp
 NODISCARD int mh_demo_rovers_stats(json_t *doc, int64_t t, double heures);
 NODISCARD int mh_demo_reseau(json_t *doc, int64_t t, int64_t heures);
 NODISCARD int mh_demo_simultanes(json_t *doc, int64_t t, int64_t heures, int64_t pas_min);
+/* Plus fort de chaque jour UTC (mêmes rovers que mh_demo_simultanes) ; rovers différents et heures
+ * servies (mêmes sessions que mh_demo_rovers_stats). */
+NODISCARD int mh_demo_pics(json_t *doc, int64_t t, int64_t jours);
+NODISCARD int mh_demo_distincts(json_t *doc, int64_t t, int64_t jours);
 
 #endif

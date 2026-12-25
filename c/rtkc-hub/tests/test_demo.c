@@ -474,8 +474,42 @@ static void essai_taille(void)
 	CHECK(mh_demo_rover_id(MH_DEMO_ID0 + 1 + MH_DEMO_NB_ROVERS) == -1);
 }
 
+/* Pics par jour, rovers différents et heures servies : les mêmes chiffres que les autres statistiques
+ * fictives (24 heures par minute, sessions des rovers sur 30 jours). */
+static void test_stats_recoupees(void)
+{
+	json_t *pics = json_pack("{s:[]}", "peaks"), *m = json_pack("{s:[]}", "clients_by_minute");
+	CHECK(mh_demo_pics(pics, T0, 30) == 0 && mh_demo_simultanes(m, T0, 24, 1) == 0);
+	json_t *l = json_object_get(pics, "peaks"), *dernier = json_array_get(l, 29), *jour = json_object_get(m, "peak_today");
+	CHECK(json_array_size(l) == 30 && json_is_true(json_object_get(pics, "demo")));
+	CHECK(json_integer_value(json_object_get(dernier, "rovers_max")) == json_integer_value(json_object_get(jour, "clients")));
+	CHECK(json_equal(json_object_get(dernier, "at"), json_object_get(jour, "at")));
+	size_t i;
+	json_t *x;
+	json_array_foreach(l, i, x)
+	{
+		const char *d = json_string_value(json_object_get(x, "day")), *a = json_string_value(json_object_get(x, "at"));
+		CHECK(d && a && strlen(d) == 10 && !strncmp(d, a, 10));
+		CHECK(i == 0 || strcmp(json_string_value(json_object_get(json_array_get(l, i - 1), "day")), d) < 0);
+	}
+	CHECK(mh_demo_pics(pics, T0, 0) == -1);
+	json_t *d = json_pack("{s:b, s:n, s:f, s:i}", "enabled", false, "distinct_rovers", "served_hours", 0.0, "sessions", 0);
+	json_t *s = json_object();
+	CHECK(mh_demo_distincts(d, T0, 30) == 0 && mh_demo_rovers_stats(s, T0, 720.0) == 0);
+	CHECK(json_real_value(json_object_get(d, "served_hours")) > 0);
+	CHECK(json_equal(json_object_get(d, "served_hours"), json_object_get(s, "hours")));
+	CHECK(json_equal(json_object_get(d, "sessions"), json_object_get(s, "sessions")));
+	CHECK(json_equal(json_object_get(d, "distinct_rovers"), json_object_get(s, "distinct_ips")));
+	CHECK(json_is_true(json_object_get(d, "demo")));
+	json_decref(pics);
+	json_decref(m);
+	json_decref(d);
+	json_decref(s);
+}
+
 int main(void)
 {
+	test_stats_recoupees();
 	json_t *trajet = json_loads("{\"at\":\"2026-01-01\",\"lines\":[{\"out\":{}},{\"out\":{}}],\"off\":[\"vbs\",\"ssr\"]}",0,nullptr);
 	CHECK(trajet && !mh_demo_corrections(trajet));
 	CHECK(json_array_size(json_object_get(trajet,"off")) == 0);

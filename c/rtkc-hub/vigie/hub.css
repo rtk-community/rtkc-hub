@@ -18,7 +18,7 @@ button:hover{filter:brightness(1.12)}
 .offbar button{font-family:inherit!important}
 .top{background:var(--p);border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;gap:12px;padding:12px 16px 8px}
-.nm{font-size:17px}.code{display:none}
+.nm{font-size:17px}.nm:empty{display:none}.code{display:none}
 /* Le nom et la fraîcheur se partagent la colonne centrale entre le logo et les commandes. */
 @container (max-width:620px){
   .bar:has(>[data-lu]){display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:2px 10px}

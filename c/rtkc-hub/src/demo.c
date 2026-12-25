@@ -1332,6 +1332,44 @@ int mh_demo_simultanes(json_t *doc, int64_t t, int64_t heures, int64_t pas_min)
 	return poser(doc, "demo", json_true());
 }
 
+int mh_demo_pics(json_t *doc, int64_t t, int64_t jours)
+{
+	json_t *arr = json_object_get(doc, "peaks");
+	if (!json_is_array(arr) || jours < 1 || jours > 366 || json_array_clear(arr))
+		return -1;
+	for (int64_t j = t - posmod(t, 86400) - (jours - 1) * 86400; j <= t; j += 86400) {
+		int64_t pic = -1, pic_at = 0;
+		for (int64_t a = j; a <= t && a < j + 86400; a += 60) {
+			int64_t c = clients_a(a);
+			if (c > pic) {
+				pic = c;
+				pic_at = a;
+			}
+		}
+		json_t *at = quand(pic_at);
+		const char *s = json_string_value(at);
+		if (!s) {
+			json_decref(at);
+			return -1;
+		}
+		if (ajouter(arr, json_pack("{s:s%, s:I, s:o}", "day", s, (size_t)10, "rovers_max", (json_int_t)pic, "at", at)))
+			return -1;
+	}
+	return poser(doc, "demo", json_true());
+}
+
+int mh_demo_distincts(json_t *doc, int64_t t, int64_t jours)
+{
+	json_t *s = json_object();
+	int rc = s && jours >= 1 ? mh_demo_rovers_stats(s, t, (double)jours * 24.0) : -1;
+	if (rc == 0)
+		rc = json_object_set(doc, "distinct_rovers", json_object_get(s, "distinct_ips")) |
+		     json_object_set(doc, "served_hours", json_object_get(s, "hours")) |
+		     json_object_set(doc, "sessions", json_object_get(s, "sessions")) | poser(doc, "demo", json_true());
+	json_decref(s);
+	return rc != 0 ? -1 : 0;
+}
+
 /* Même origine et même point de sortie que sur les pages de démonstration. */
 static int trajet_demo(json_t *doc, const char *kind, const char *mp, int n, bool dernier)
 {

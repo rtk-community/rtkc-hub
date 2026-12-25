@@ -46,7 +46,20 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       assert.equal(net(await puce.innerText()).trim(), attendu, `${lg}, accueil, ${quoi}`);
       assert((await puce.getAttribute('style')).includes(couleur), `${lg}, accueil, ${quoi} : couleur ${couleur}`);
       assert((await bandeau.getAttribute('style')).includes(couleur), `${lg}, accueil, ${quoi} : bordure ${couleur}`);
+      if (l.bases_live) {
+        // L'accord suit les bases qui diffusent, pas le total : jamais « 1 bases sur 3 ».
+        const une = l.bases_live === 1;
+        assert((await texte(bandeau)).includes(en ? `${l.bases_live} ${une ? 'base' : 'bases'} out of 3.` : `${l.bases_live} ${une ? 'base' : 'bases'} sur 3.`), `${lg}, accueil, ${quoi} : accord`);
+      }
     }
+
+    // Hub sans nom de réseau : la pastille du nombre de bases commence là où commence la ligne.
+    const nomme = api['/api/v1/branding/name'];
+    api['/api/v1/branding/name'] = { name: '' };
+    await ouvrir('accueil.html');
+    const bords = await bloc.locator('.top .code').evaluate((e) => [e.getBoundingClientRect().left, e.parentElement.getBoundingClientRect().left, e.offsetWidth]);
+    assert(bords[2] > 0 && Math.abs(bords[0] - bords[1]) < 1, `${lg}, hub sans nom : pastille à ${bords[0]} px, ligne à ${bords[1]} px`);
+    api['/api/v1/branding/name'] = nomme;
 
     // Bases muettes que le hub n'attend pas (il n'en fait pas d'alerte non plus) : dites à part, pas à surveiller.
     const bandeau = bloc.locator('main section').first(), puce = async () => net(await bandeau.locator('span').first().innerText()).trim();
