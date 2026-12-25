@@ -432,9 +432,11 @@ function fauxCaster() {
       const inst = lireF('deploy/install.sh').split('\n');
       const debut = inst.findIndex((l, i) => l === 'if [ "$VPS" = 1 ]; then' && /PARE_FEU_SSH_PARTOUT/.test(inst.slice(i, i + 6).join(' ')));
       const fin = inst.findIndex((l, i) => i > debut && l === 'fi');
-      const agit = inst.map((l, i) => [l, i]).filter(([l]) => /"\$GINAN" = 1/.test(l) && !/"\$VPS" = 1/.test(l) && !/say "Mode/.test(l)).map(([, i]) => i);
+      const agit = inst.map((l, i) => [l, i]).filter(([l]) => /"\$GINAN" = 1/.test(l) && !/"\$VPS" = 1/.test(l) && !/^if \[ "\$VPS" = 0 \]/.test(l) && !/say "Mode/.test(l)).map(([, i]) => i);
       const seulVps = debut > 0 && agit.length > 0 && agit.every((i) => i > debut && i < fin);
       ok(seulVps, '[ginan : installer] install.sh : --ginan n\'agit que dans la partie --vps (lignes ' + agit.map((i) => i + 1) + ')');
+      const seul = inst.findIndex((l) => l === 'if [ "$VPS" = 0 ] && [ "$GINAN" = 1 ]; then');
+      ok(seul > 0 && /^ {2}warn "--ginan n'agit qu'avec --vps/.test(inst[seul + 1]) && inst[seul + 2] === 'fi', '[ginan : installer] install.sh : --ginan sans --vps, un avertissement et rien d\'autre');
       const juste = (x) => /ginan/.test(x) && /COMPOSE_PROFILES/.test(x) && /docker compose up -d ginan/.test(x) && /GINAN_IMAGE/.test(x) && /deploy\/ginan\/README\.md/.test(x) &&
         !/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(x);
       ok(juste(t) && !/install\.sh/.test(t) && /gardant les profils déjà présents/.test(t), '[ginan : installer] la page donne le profil, la commande, l\'image ARM64 et le guide');

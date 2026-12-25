@@ -15,7 +15,7 @@
 #            tout ce qui entre est refusé sauf le nécessaire, ports Docker compris ; gardé
 #            seulement si une NOUVELLE session SSH est confirmée, sinon retiré au bout de 2 min) ;
 #   --ssh-cles-seules  avec --vps : connexion SSH par clé seule (si une clé est déjà en place) ;
-#   --ginan  démarre aussi Ginan en mode réseau (profil compose « ginan », deploy/ginan/README.md) ;
+#   --ginan  avec --vps : démarre aussi Ginan en mode réseau (profil compose « ginan », deploy/ginan/README.md) ;
 #   --nom-ntrip=NOM --nom-api=NOM --courriel-acme=ADRESSE  avec --vps : frontal public (contrat
 #            des rovers R12, profil compose « public ») : NTRIP en TLS et API des rovers sur 443,
 #            certificat Let's Encrypt (l'adresse sert de contact ; la donner vaut acceptation des
@@ -52,6 +52,9 @@ for a in "$@"; do
     *) die "option inconnue : $a (--vps, --ginan, --ssh-cles-seules, --sans-pare-feu, --nom-ntrip=, --nom-api=, --courriel-acme=, --help)" ;;
   esac
 done
+if [ "$VPS" = 0 ] && [ "$GINAN" = 1 ]; then
+  warn "--ginan n'agit qu'avec --vps : Ginan ne sera ni installé ni démarré. Sur cette machine, ajoutez ginan à la ligne COMPOSE_PROFILES de .env après l'installation, puis lancez : docker compose up -d ginan (deploy/ginan/README.md)"
+fi
 if [ -n "$PUB_NTRIP$PUB_API$ACME_MAIL" ]; then
   [ "$VPS" = 1 ] || die "--nom-ntrip, --nom-api et --courriel-acme vont avec --vps"
   [ -n "$PUB_NTRIP" ] && [ -n "$PUB_API" ] && [ -n "$ACME_MAIL" ] || die "frontal public : --nom-ntrip, --nom-api et --courriel-acme ensemble"
