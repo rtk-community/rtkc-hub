@@ -17,6 +17,7 @@ verifier('2-ginan','ginan.html',['normal','eteint','absent','arrete','ancien','i
       daily:Array.from({length:4},(_,k)=>({day:new Date(Date.now()-86400000*k).toISOString().slice(0,10),samples:500,ok_samples:490}))}];
   }
 },async ({main,etat,page,appels})=>{
+  assert.equal(await main.locator('[data-sw], [data-vr]').count(),0);
   assert.equal(await main.locator('[data-demo-illisible][role=alert]').count(),Number(etat==='demo-illisible'));
   if(etat==='demo-illisible') {
     assert.ok(appels.includes('/api/v1/ssr'));
