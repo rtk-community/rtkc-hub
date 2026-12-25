@@ -108,6 +108,27 @@
       heure(end-86400000) + T(" hier"," yesterday") + "</span><span>" + T("Seuil ","Threshold ") +
       Number((100*seuil).toFixed(2)) + " cm</span><span>" + heure(end) + " UTC</span></div></div>";
   }
+  // La démonstration décrit les solutions PPP, sans mesure RTK ni suivi de diffusion.
+  function virtuelles(fx) {
+    var ppp = fx.ppp || {}, seuil = ppp.settings && ppp.settings.offset_warn_m;
+    if (!Number.isFinite(seuil) || seuil <= 0) { seuil = 0.05; }
+    var points = [], ages = [], total = {all:0,in_place:0,moved:0,stopped:0,pending:0,unchecked:0};
+    var items = liste(ppp.bases).map(function (b) {
+      var mesure = b.has_reference !== false && [b.de,b.dn].every(Number.isFinite);
+      var distance = mesure ? Math.hypot(b.de,b.dn) : null;
+      var etat = b.status === "down" ? "stopped" : !b.fixed || !mesure ? "pending" :
+        distance > seuil ? "moved" : "in_place";
+      total.all++;
+      total[etat]++;
+      if (etat === "in_place" || etat === "moved") { points.push([b.mountpoint,b.de,b.dn,b.du,etat]); }
+      if (etat !== "stopped" && Number.isFinite(b.ssr_age_s)) { ages.push(b.ssr_age_s); }
+      return {mountpoint:b.mountpoint,state:etat,horizontal_m:distance,de:b.de,dn:b.dn,up_m:b.du,
+        reason:etat === "stopped" ? "silent" : etat === "pending" && !b.fixed ? "computing" : ""};
+    });
+    return {totals:total,items:items,items_total:items.length,points:points,points_total:points.length,
+      threshold_m:seuil,watch:{enabled:true},ssr_age_s:ages.length ? Math.max.apply(null,ages) : null,
+      methods:{neighbours:{requested:0,observed:0},satellite:{requested:total.all,observed:total.all-total.stopped}}};
+  }
   function charger(api) {
     function lire(path) { return VR.lire(api,"/api/v1/" + path); }
     var demo=lire("demo/ginan").catch(function(e){
@@ -117,7 +138,10 @@
     return Promise.all([demo,lire("me")]).then(async function (a) {
       var fx = a[0], d = {me:a[1]};
       d.demoIllisible = !fx;
-      if (VC.demoActif(fx)) { return {me:a[1],demoGinan:fx,ppp:fx.ppp,ssr:fx.ssr || {}}; }
+      if (VC.demoActif(fx)) {
+        derniere = null;
+        return {me:a[1],demoGinan:fx,ppp:fx.ppp,ssr:fx.ssr || {},pos:virtuelles(fx)};
+      }
       var query = new URLSearchParams({state:filtre,limit:200});
       if (recherche) { query.set("q",recherche); }
       d.pos = await lire("positions?" + query);
@@ -173,8 +197,7 @@
     if (d.demoIllisible) { h += '<p class="avis" role="alert">' +
       T("État de la démonstration indisponible. Données du hub affichées.","Demo status unavailable. Showing hub data.") + "</p>"; }
     if (d.demoGinan) {
-      return h + VC.verdict("mut",T("Positions virtuelles","Virtual positions"),T("Démonstration","Demo")) +
-        '<div class="g">' + VC.courbeDemo(lg,d.demoGinan) + VC.reglagesPosition(lg,d,false) + "</div>";
+      h += VC.verdict("mut",T("Positions virtuelles","Virtual positions"),T("Démonstration","Demo"));
     }
     var p = d.pos;
     if (!p || !p.totals) { return h + VR.inconnu(lg,T("Positions indisponibles.","Positions unavailable.")); }
@@ -249,7 +272,7 @@
     if (!d.perime) h += VC.verdict(statut,titre,phrase);
     if (p.check_1005 && (stop || p.mass_move || n.moved)) { h += VC.verdict("warn",String(p.check_1005) + T(" à vérifier"," to check"),
       T("La position annoncée par la Station diffère de celle du hub.","The position reported by the Station differs from the hub.")); }
-    if (!op && !d.perime) { h += VC.note(T("Réservé aux opérateurs.","Operators only.")); }
+    if (!op && !d.perime && !d.demoGinan) { h += VC.note(T("Réservé aux opérateurs.","Operators only.")); }
     var noms = en ? ["in place","moved","pending","stopped","unchecked"] : ["à leur place","déplacées","pas encore jugées","contrôles arrêtés","non contrôlées"];
     if (!en) {
       ["à sa place","déplacée","pas encore jugée","contrôle arrêté","non contrôlée"].forEach(function (mot,i) {
@@ -260,11 +283,11 @@
     h += '<div class="g"><section class="p c12 vue"><div class="tab"><h2>' + VR.nombre(n.all,lg) + ' bases</h2><div class="bar5" aria-hidden="true">' +
       etats.map(function (k,i) { return n[k] > 0 ? '<i class="e-' + codes[i] + '" style="flex:' + Number(n[k]) + '"></i>' : ""; }).join("") + "</div><ul>" +
       etats.map(function (k,i) { return '<li><button type="button" class="e-' + codes[i] + '" data-etat="' + k + '" aria-pressed="' +
-        (filtre === k) + '"' + (n[k] ? "" : " disabled") + '><span class="ei">' + VR.ico(icones[i],{taille:20}) + "</span><b>" + VR.nombre(n[k],lg) +
+        (filtre === k) + '"' + (n[k] && !d.demoGinan ? "" : " disabled") + '><span class="ei">' + VR.ico(icones[i],{taille:20}) + "</span><b>" + VR.nombre(n[k],lg) +
         "</b><span>" + noms[i] + "</span></button></li>"; }).join("") + "</ul></div>" + cible(p,T,cm) + "</section>";
     var seule=filtre==="attention"&&!items.length&&n.unchecked>0&&!recherche;
     var rang = seule ? 4 : etats.indexOf(filtre);
-    var categorie = rang < 0 ? T("À regarder","Needs attention") : noms[rang];
+    var categorie = d.demoGinan ? T("Bases virtuelles","Virtual bases") : rang < 0 ? T("À regarder","Needs attention") : noms[rang];
     h += '<section class="p c12">' + VR.tete(icones[rang] || VR.I.alerte,
       categorie.charAt(0).toUpperCase()+categorie.slice(1),VR.nombre(seule?n.unchecked:p.items_total,lg)+T(" sur "," of ")+VR.nombre(n.all,lg)) +
       (n.all > 200 ? '<form class="filt" id="pos-find"><label>'+T("Chercher une base","Find a base")+'<input maxlength="100" type="search" value="' + esc(recherche) + '"></label><button class="secondaire" type="submit">' + T("Rechercher","Search") + "</button></form>" : "");
@@ -272,7 +295,7 @@
     var limite = filtre === "attention" && !recherche && n.all > 200 ? lignes : items.length;
     h += '<ul class="bsl">' + items.slice(0,limite).map(function (b,i) {
       var index = b.check_1005 ? 3 : etats.indexOf(b.state), why = raisons[b.reason];
-      var nom = esc(b.mountpoint), active = b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
+      var nom = esc(b.mountpoint), active = !d.demoGinan && b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
       var lib = b.check_1005 ? T("À vérifier · la position annoncée par la Station diffère de celle du hub","Check the Station’s reported position against the hub") :
         Array.isArray(why) ? why[en ? 1 : 0] : noms[index];
       var lien = "base.html#"+mp, action = T("Fiche","Details");
@@ -298,8 +321,8 @@
       var r = '<li class="bs e-' + codes[index] + '"><div class="bh"><span class="ei">' +
         VR.ico(icones[index],{taille:20}) + '</span><span class="bt"><b class="mp">' + nom +
         '</b> <em>' + singulier[index] + '</em><small>' + cause + '</small></span>' +
-        (lien ? '<a class="li" href="'+lien+'">'+action+VR.ico(VR.I.fleche,{taille:16})+'</a>' : "<span></span>") +
-        '<button type="button" class="chb" data-base="'+i+'" aria-expanded="'+active+'" aria-label="'+
+        (lien && !d.demoGinan ? '<a class="li" href="'+lien+'">'+action+VR.ico(VR.I.fleche,{taille:16})+'</a>' : "<span></span>") +
+        '<button type="button" class="chb" data-base="'+i+'"'+(d.demoGinan ? " disabled" : "")+' aria-expanded="'+active+'" aria-label="'+
         T("Détail de ","Details of ")+nom+'"><span class="ch"></span></button></div>';
       if (active) {
         r += '<div class="bd"><p class="ex">' + lib + "</p>" + courbe(d.historique,p.threshold_m,T,p.generated_at) +
@@ -386,6 +409,9 @@
     var liens='<div class="act pos-liens"><a class="li" href="bases-moderation.html#bm-regles">' +
       T("Seuil de déplacement","Movement threshold") + " · " + cm(p.threshold_m) + fleche +
       '</a><a class="li" href="bases-moderation.html#bm-reseau">' + T("Aligner les bases entre elles","Align the bases") + fleche + '</a></div>';
+    if (d.demoGinan) {
+      h += '<h2 class="c12">'+T("Convergence fictive","Simulated convergence")+"</h2>"+VC.courbeDemo(lg,d.demoGinan);
+    }
     h += VC.reglagesPosition(lg,d,op,liens);
     return h + "</div>";
   }
@@ -407,7 +433,7 @@
     ancre();
     if (d.demoGinan || reglages && d.ppp && d.ssr) { VC.brancherCalcul(main,d,o); }
     else { VR.suivre(o); VR.brancherReessayer(main,o); }
-    if (!d.pos) { return; }
+    if (!d.pos || d.demoGinan) { return; }
     var p = d.pos, lg = o.langue(), en = lg === "en";
     function on(id,fn) { var x = main.querySelector("#"+id); if (x) { x.onclick = fn; } }
     function reload() { accord = ""; selection = null; o.rendre(); o.rafraichir(); }
@@ -445,7 +471,7 @@
         if (pli.open && !reglages && pli.isConnected) { reglages=true; o.rafraichir(); }
       };
     });
-    if (!VC.operateur(d.me)) { return; }
+    if (!VC.operateur(d.me) || d.perime) { return; }
     on("pos-choix",function () {
       o.api("/api/v1/positions?state=unchecked&limit=200&points=0").then(function (r) {
         if (r.items_total !== p.totals.unchecked || r.items.length !== r.items_total) { reload(); return; }
