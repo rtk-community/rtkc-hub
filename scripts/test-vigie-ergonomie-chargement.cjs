@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Depuis c/rtkc-hub : node ../../scripts/test-vigie-ergonomie-chargement.cjs vigie build/gen/vigie
-// Les délais simulent des lectures lentes. Les assertions portent sur l'ordre des
+// Les délais simulent des lectures lentes ; le bilan attend en plus l'affichage. Les assertions portent sur l'ordre des
 // lectures et des affichages, sans fixer de durée maximale pour la machine d'essai.
 'use strict';
 const assert = require('node:assert/strict');
@@ -22,8 +22,21 @@ essai(async ({ page, ouvrir, bloc, api, lectures }) => {
   await page.routeWebSocket('**/*', () => {}); // Aucun raccordement à un serveur de mesures en direct.
   api['/api/v1/bases-live'] = { bases_total: 1, bases_live: 1, bases_silent: 0, items: [{ mountpoint: 'TEST', live: true }] };
   const resume = api[bilan];
-  api[bilan] = async route => { await attendre(300); return route.fulfill({ json: resume }); };
+  // Le bilan ne répond qu'une fois la navigation affichée et, pour le propriétaire, les offres demandées :
+  // l'ordre ne dépend pas de la vitesse de la machine. Si la page attendait le bilan pour l'un des deux,
+  // la garde rend la réponse après 4 s et les assertions d'ordre plus bas échouent.
+  api[bilan] = async route => {
+    const garde = attendre(4000, undefined, { ref: false });
+    await Promise.all([
+      attendre(300),
+      page.waitForFunction(() => window.mesureAccueil && window.mesureAccueil.navigation !== undefined, null, { timeout: 4000 }).catch(() => {}),
+      api[moi].role === 'owner' ? Promise.race([offresDemandees.promise, garde]) : undefined
+    ]);
+    return route.fulfill({ json: resume });
+  };
+  let offresDemandees = Promise.withResolvers();
   api[offres] = async route => {
+    offresDemandees.resolve();
     await attendre(200);
     return route.fulfill({ json: { offers: [{ mountpoint: 'TEST', release: { version: '1' } }] } });
   };
@@ -49,6 +62,7 @@ essai(async ({ page, ouvrir, bloc, api, lectures }) => {
     api[moi].role = role;
     for (let i = 0; i < 3; i++) {
       const debut = lectures.length;
+      offresDemandees = Promise.withResolvers();
       await ouvrir('accueil.html');
       await bloc.locator('main :is(h1, .h1)').first().waitFor();
       const mesure = await page.evaluate(() => {

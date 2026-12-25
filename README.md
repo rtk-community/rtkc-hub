@@ -117,8 +117,9 @@ rejoués par aucun essai automatique.
   Le moteur de calcul n'est pas dans ce dépôt : le guide dit quoi fournir et quoi régler.
 - **Open-Meteo** (pression, température et humidité près des bases, en ligne ou sur un serveur
   local) : [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md).
-  Éteint d'origine. Il se règle par l'API du hub : Vigie n'a pas encore d'écran pour lui. Le
-  serveur local n'a jamais été lancé dans Docker.
+  Éteint d'origine. Il se règle dans Vigie, rubrique Réseau › Météo et ionosphère ; chaque
+  propriétaire donne son accord depuis la page Bases ou la fiche de sa base. Le serveur local n'a
+  jamais été lancé dans Docker.
 
 ## Documentation
 

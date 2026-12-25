@@ -23,7 +23,7 @@ troisième, `gnss-sim world`, produit une base simulée cohérente pour les essa
 | `stream` | `Feeder` : flux RTCM brut → éphémérides, SSR, époques d'observations |
 | `products` | lecture et écriture RINEX 3 (obs, nav), SP3-c/d, CLK, SINEX BIAS (OSB), ANTEX ; `PreciseProvider` (Lagrange, centre de masse → centre de phase) |
 | `provider` | fournisseurs d'états pour le filtre : radiodiffusé (TGD/BGD), SSR, précis |
-| `series` | séries de positions journalières : vitesse robuste (Huber), sauts par segmentation binaire, jours aberrants (premier jet des solutions journalières, `solutions-journalieres.md`) |
+| `series` | séries de positions journalières : vitesse robuste (Huber), sauts par segmentation binaire, jours aberrants (premier jet des solutions journalières) |
 | `sim` | simulateur : constellations de Walker (GPS, Galileo, BeiDou MEO), orbites vraies = radiodiffusées + corrections connues, récepteur avec horloge, atmosphère, marées, enroulement, biais, ambiguïtés, bruit, sauts ; messages IGS SSR « vérité » |
 
 Validation (tests `cargo test -p gnss-engine`, ~1 s) : PPP statique et cinématique convergeant au
@@ -153,12 +153,12 @@ gnss-ppp post --obs rover.obs --nav brdc.nav --mode kinematic --no-ar --ref x,y,
   mêmes satellites et une atmosphère commune (ionosphère et troposphère fonctions du lieu et de
   l'heure), un RINEX par récepteur et la vérité de chaque mesure. Avec `files`, chaque station a
   sa propre atmosphère ; avec `network`, deux stations éloignées voient ce que le RTK réseau doit
-  mesurer. Voir rtk-reseau.md (§ 7 bis) et `bench/reseau/README.md`.
+  mesurer.
 - `gnss-net` fait tourner le **cœur réseau hors ligne** (`gnss_engine::netrtk`, chantier C-4,
   étape 3) sur un RINEX par base, les éphémérides et les coordonnées publiées : ambiguïtés entre
   bases fixées en deux étages (voie large, voie étroite), fermeture des triangles, corrections
   d'ionosphère et de troposphère par satellite. Il écrit un bilan JSON. Accepté sur le simulateur ;
-  pas encore passé sur des données réelles. Voir rtk-reseau.md (§ 7 ter).
+  pas encore passé sur des données réelles.
 - `gnss-ppp record` enregistre le flux brut d'un mountpoint ; `gnss-ppp convert` le convertit en
   RINEX 3 (observations et éphémérides) pour d'autres logiciels ou services PPP en ligne — c'est
   la voie de validation du moteur sur données réelles (comparaison aux produits IGS).
@@ -305,8 +305,7 @@ tenaient, à 30 s, entre 4,5 et 10 minutes :
   1 cycle² (`MAX_VAR_CYCLES2`) ; le contrôle « position déterminée » arrête déjà les fixations qui
   ne déterminent rien. Mesures (GPS + Galileo, médiane de la première fixation, aucune fausse
   fixation) : paire simulée à 8,7 km et 30 s, 5,0 → 1,0 min ; ligne de base nulle réelle de la station d'essai à
-  30 s, 5 → 1 à 1,5 min ; la même à 1 Hz (123 démarrages à froid), 60 → 12 s. Détail :
-  `docs/validation/moteur-vs-mrtklib.md`, « C ».
+  30 s, 5 → 1 à 1,5 min ; la même à 1 Hz (123 démarrages à froid), 60 → 12 s.
 
 Le RTK temps réel du hub (contrôle entre bases) garde ses réglages (arcs de 30 époques,
 0,25 cycle²) : à revoir avec les mêmes mesures, sur le serveur d'essai.
@@ -369,8 +368,8 @@ lui-même est négligeable (gradient conjugué, 60 stations en moins d'une milli
 
 ## Couplage RTK + PPP : un contrôle indépendant entre les deux chaînes
 
-`gnss_engine::hybrid` (reprise de la proposition, conditions d'acceptation de
-`feuille-de-route-precision.md` § 3) est branché dans `gnss-ppp live` depuis le 4/11 : pour chaque
+`gnss_engine::hybrid` (contrôle croisé du PPP et du RTK)
+est branché dans `gnss-ppp live` depuis le 4/11 : pour chaque
 base suivie à la fois par PPP et par RTK, la tâche PPP et les tâches RTK (une par liaison) déposent
 leurs solutions, déjà dans le repère de la base et au point de sa référence, dans un dépôt commun
 (`hub::hybrid`). À chaque époque PPP, la solution RTK **de la même époque** (tolérance 50 ms, la
@@ -462,8 +461,7 @@ Module `atmo` et réglages `atmo_enabled` / `ppp_iono_constraint` (`PATCH /ppp`)
 - **Moteur de correction réseau (VRS/MAC)** : non développé comme service. La station virtuelle
   (`vbsd`, millipede-vbs-service) couvre ce besoin pour les rovers Centipède ; le hub l'alimente avec
   les coordonnées contrôlées par le PPP. Le calcul entre bases (module `netrtk`, commande
-  `gnss-net`) existe hors ligne, comme outil de mesure : il ne sert aucun rover
-  (rtk-reseau.md).
+  `gnss-net`) existe hors ligne, comme outil de mesure : il ne sert aucun rover.
 - **GLONASS** : décodage, orbites (RK4, J2), 1020 encodé, FDMA, PPP flottant ; exclu de la fixation
   (biais inter-fréquences) ; simulé (24 satellites, chaîne binaire validée : 111/121 fixées avec
   GPS+Galileo, 2 mm). Convention d'horloge vérifiée : la relativité périodique, que le consommateur

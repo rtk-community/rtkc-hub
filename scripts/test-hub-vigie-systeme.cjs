@@ -444,15 +444,22 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/conservation')).j.days, cible, 'données : durée enregistrée, relue au hub');
     await aller(p, 'systeme-donnees.html');
     eq(await p.inputValue('#f990657'), String(cible), 'données : durée relue dans la page');
-    // Une collecte et un réglage de l'ancien onglet Météo GNSS.
+    // Une collecte, et la durée du journal de vbsd avec son interrupteur.
     const col = (await api(p, 'GET', '/api/v1/collectes')).j.collectes[0];
     await cliquerPuis(p, V(p).getByRole('switch', { name: col.title + ' : coupé' }), 'PUT', /\/collectes\/[^/]+$/);
-    await p.fill('#sd-tro', 'ESS');
+    const vj = (await api(p, 'GET', '/api/v1/vbs/journal/settings')).j, vjJours = vj.days === 2 ? 3 : 2;
+    await p.fill('#sd-vbsj', String(vjJours));
     eq(await V(p).locator('.save > span').textContent(), '1 changement à enregistrer.', 'données : champ modifié compté');
-    await cliquerPuis(p, V(p).getByRole('switch', { name: 'Délais troposphériques (SINEX-TRO) : coupé' }), 'PUT', /sinex-tro\/settings$/);
+    await cliquerPuis(p, V(p).getByRole('switch', { name: 'Journal de vbsd : coupé' }), 'PUT', /vbs\/journal\/settings$/);
     ok((await api(p, 'GET', '/api/v1/collectes')).j.collectes.find((c) => c.name === col.name).enabled, 'données : collecte allumée, relue au hub');
-    const tro = (await api(p, 'GET', '/api/v1/meteo/sinex-tro/settings')).j;
-    ok(tro.enabled && tro.agency === 'ESS', 'données : export SINEX-TRO enregistré, relu au hub');
+    const vjApres = (await api(p, 'GET', '/api/v1/vbs/journal/settings')).j;
+    ok(vjApres.enabled && vjApres.days === vjJours, 'données : champ envoyé avec son interrupteur (journal de vbsd), relu au hub');
+    // Les réglages météo n'ont qu'un endroit : ici, une ligne qui y mène, aucun interrupteur ni champ.
+    eq(await V(p).getByRole('switch', { name: /SINEX|EPN|ROTI|Kp|Open-Meteo/ }).count(), 0, 'données : aucun interrupteur météo');
+    eq(await V(p).locator('#sd-tro, #sd-epn, #sd-masque, #sd-kp').count(), 0, 'données : aucun champ météo');
+    await V(p).getByRole('link', { name: 'Météo et ionosphère : réglages dans Réseau' }).click();
+    await V(p).locator('#maitre').waitFor();
+    ok(/\/vigie\/meteo\.html$/.test(p.url()), 'données : la ligne mène à Réseau › Météo et ionosphère (' + p.url() + ')');
     // Positions journalières des bases (partie ajoutée) : réglage du hub, de 120 à 3650 jours.
     await aller(p, 'systeme-donnees.html');
     const posHub = (await api(p, 'GET', '/api/v1/conservation/base-positions')).j;

@@ -10,10 +10,8 @@ Tout le calcul se fait sur **un serveur x86 loué (VPS)**, qui sert toute la ré
   son conteneur, avec ses propres limites.
 
 Les bases ne calculent rien : une carte de 1 à 2 Go suffit, même pour la base SSR à deux
-récepteurs (`base-ssr/modeles-multi-recepteurs.md`). Ce
-choix remplace les cartes de 16 Go par base et la machine Ginan à la maison
-([`materiel/micro-ordinateurs.md`](materiel/micro-ordinateurs.md),
-`ginan-ppp-ssr-regional.md` §5).
+récepteurs. Ce choix remplace les cartes de 16 Go par base et la machine Ginan à la maison
+([`materiel/micro-ordinateurs.md`](materiel/micro-ordinateurs.md)).
 
 ## 1. Ce que le hub consomme : mesures
 
@@ -70,7 +68,7 @@ tableau.
 ## 2. Ce que Ginan consommera : estimation, à mesurer sur le VPS
 
 Ginan n'a pas pu tourner ici : il lui faut les produits IGS et des flux réels, inaccessibles
-depuis la machine d'essai. Ordres de grandeur retenus (`ginan-ppp-ssr-regional.md` §2 et §5) :
+depuis la machine d'essai. Ordres de grandeur retenus :
 
 - **mode réseau à 1 Hz** sur 20 à 50 stations (nos bases et 5 à 10 stations RGP/EUREF) :
   2 à 4 cœurs occupés durablement, plusieurs Go de mémoire ;

@@ -107,8 +107,9 @@ répond 404 (ou ignore le champ) pour chacune des routes ci-dessous, ce que `ban
 | Liste des antennes de l'IGS : `/api/antennes*` | `station-antennes` | mise à jour seulement sur POST connecté | `make essai-vigie-station` |
 | **Heure d'abord** (correction de sécurité, Raspberry Pi sans pile d'horloge : l'heure repart en retard après une coupure de courant puis est remise à l'heure d'un coup) : `rtkc-station --attendre-heure N` (ExecStartPre du service : attente bornée de la synchronisation, lue par `adjtimex`, puis démarrage quoi qu'il arrive) ; silences et trous de flux mesurés sur l'horloge monotone (`last_frame_mono_ms` des entrées, alertes de la surveillance, trous du diagnostic, coupures et disponibilité de la Vigie) ; événement `clock_step` « heure corrigée de N s » (clé `horloge`) dans `events` de `/api/monitor`, le journal et le rapport au hub | `station/src/st_horloge.c`, `station-reseau/bin/rtkc_station.c`, `st_chaines.c`, `st_monitor_run.c`, `st_diag_rx.c`, `st_vigie.c` (`st_vigie_clock_step`), `deploy/station/rtkc-station.service` | **actif** (correction de sécurité, voir le CHANGELOG) : sans saut d'horloge, rien ne change (mêmes durées qu'avec l'heure murale) ; l'attente se termine tout de suite si l'heure est déjà synchronisée, 90 s au plus sinon ; le Rust (heure murale, pas d'attente) n'est pas changé ; parité inchangée (sans instant monotone, `st_dg_track_observe` et les essais de parité gardent l'heure murale) | `tests/c_station.c` (`c_horloge`), `station-diag/tests/c_diag.c` (`c_saut_horloge`), `tools/essai_saut_horloge.py` (vraie Station, libfaketime : rouge avant, vert après), `deploy/station/test-heure-unite.py` |
 
-Le hub a ses propres fonctions propres au C, suivies dans `docs/hub-c/suivi.md` (tableau des écarts
-connus du socle).
+Le hub a ses propres fonctions propres au C : ce sont les routes marquées `c_seul::` dans
+`c/rtkc-hub/src/routes_table.c`, listées aussi dans `ROUTES_C_SEUL` de
+`c/rtkc-hub/tools/routes_rust.py`.
 
 ### OSNMA (Station et hub)
 

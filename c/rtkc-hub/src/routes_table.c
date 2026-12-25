@@ -58,6 +58,9 @@ void mh_h_branding_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_age_corrections_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_alertes_envois(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_seuils(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_escalade_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -66,6 +69,10 @@ void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_watch_incertain_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_watch_incertain_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_base(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_qualite_csv(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ginan_observation_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -85,6 +92,7 @@ void mh_h_c_seul_bases_iono(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_live(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_meteo(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_meteo_accord(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_bases_meteo_accord_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_motion(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_notify_owner(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_offres_lire(mh_ctx *c) __attribute__((weak));
@@ -142,8 +150,12 @@ void mh_h_c_seul_maintenance_cancel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_create(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_list(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_manuel(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_accord_rappel(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_epn_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_meteo_iono_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_iono_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_iono_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_kp(mh_ctx *c) __attribute__((weak));
@@ -809,6 +821,18 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/alert-deliveries", mh_h_c_seul_alertes_envois, 0, "c_seul::alertes_envois"},
 	{"GET", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_lire, 0, "c_seul::alertes_envois_reglage_lire"},
 	{"PUT", "/api/v1/alert-deliveries/settings", mh_h_c_seul_alertes_envois_reglage_regler, 0, "c_seul::alertes_envois_reglage_regler"},
+	/* Page Vigie « Alertes › Seuils et escalade » : seuils d'alerte réglés par l'environnement (lecture)
+	 * et escalade vers une deuxième personne, éteinte d'origine (src/routes_alertes_seuils.c,
+	 * docs/hub-c/alertes-escalade.md). */
+	{"GET", "/api/v1/alert-thresholds", mh_h_c_seul_alertes_seuils, 0, "c_seul::alertes_seuils"},
+	{"GET", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_lire, 0, "c_seul::alertes_escalade_lire"},
+	{"PUT", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_regler, 0, "c_seul::alertes_escalade_regler"},
+	/* Rapports de qualité journaliers des bases, éteints d'origine (src/routes_rapport_qualite.c,
+	 * docs/hub-c/rapport-qualite-jour.md). */
+	{"GET", "/api/v1/quality-reports", mh_h_c_seul_rapport_qualite_lire, 0, "c_seul::rapport_qualite_lire"},
+	{"PUT", "/api/v1/quality-reports", mh_h_c_seul_rapport_qualite_regler, 0, "c_seul::rapport_qualite_regler"},
+	{"GET", "/api/v1/quality-reports.csv", mh_h_c_seul_rapport_qualite_csv, 0, "c_seul::rapport_qualite_csv"},
+	{"GET", "/api/v1/bases/{mp}/quality-reports", mh_h_c_seul_rapport_qualite_base, 0, "c_seul::rapport_qualite_base"},
 	/* Météo GNSS : export SINEX-TRO des délais troposphériques des bases (src/routes_tro.c, éteint par défaut). */
 	{"GET", "/api/v1/meteo/sinex-tro/settings", mh_h_c_seul_meteo_tro_reglage_lire, 0, "c_seul::meteo_tro_reglage_lire"},
 	{"PUT", "/api/v1/meteo/sinex-tro/settings", mh_h_c_seul_meteo_tro_reglage_regler, 0, "c_seul::meteo_tro_reglage_regler"},
@@ -938,6 +962,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/meteo/iono/settings", mh_h_c_seul_meteo_iono_reglage_lire, 0, "c_seul::meteo_iono_reglage_lire"},
 	{"PUT", "/api/v1/meteo/iono/settings", mh_h_c_seul_meteo_iono_reglage_regler, 0, "c_seul::meteo_iono_reglage_regler"},
 	{"GET", "/api/v1/bases/{mp}/iono", mh_h_c_seul_bases_iono, 0, "c_seul::bases_iono"},
+	{"GET", "/api/v1/meteo/iono/bases", mh_h_c_seul_meteo_iono_bases, 0, "c_seul::meteo_iono_bases"},
 	{"GET", "/api/v1/meteo/kp", mh_h_c_seul_meteo_kp, 0, "c_seul::meteo_kp"},
 	/* Météo GNSS : sources météo publiques, socle et modules (src/routes_meteo_sources.c, tout éteint par défaut). */
 	{"GET", "/api/v1/meteo/sources/settings", mh_h_c_seul_meteo_sources_reglage_lire, 0, "c_seul::meteo_sources_reglage_lire"},
@@ -946,6 +971,11 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/meteo/sources/{id}/essai", mh_h_c_seul_meteo_sources_essai, 0, "c_seul::meteo_sources_essai"},
 	{"GET", "/api/v1/bases/{mp}/meteo", mh_h_c_seul_bases_meteo, 0, "c_seul::bases_meteo"},
 	{"PUT", "/api/v1/bases/{mp}/meteo/accord", mh_h_c_seul_bases_meteo_accord, 0, "c_seul::bases_meteo_accord"},
+	{"GET", "/api/v1/bases/{mp}/meteo/accord", mh_h_c_seul_bases_meteo_accord_lire, 0, "c_seul::bases_meteo_accord_lire"},
+	{"GET", "/api/v1/meteo/accord/mes-bases", mh_h_c_seul_meteo_accord_mes_bases, 0, "c_seul::meteo_accord_mes_bases"},
+	/* « Bases couvertes » : vue d'ensemble sans aucun appel sortant, et rappel aux propriétaires (src/routes_meteo_bases.c). */
+	{"GET", "/api/v1/meteo/bases", mh_h_c_seul_meteo_bases, 0, "c_seul::meteo_bases"},
+	{"POST", "/api/v1/meteo/accord/rappel", mh_h_c_seul_meteo_accord_rappel, 0, "c_seul::meteo_accord_rappel"},
 	/* Page d'état publique des points de montage, éteinte par défaut (src/routes_etat_public.c). */
 	{"GET", "/points-de-montage", mh_h_c_seul_etat_page, 0, "c_seul::etat_page"},
 	{"GET", "/api/v1/public-status/settings", mh_h_c_seul_etat_reglage_lire, 0, "c_seul::etat_reglage_lire"},

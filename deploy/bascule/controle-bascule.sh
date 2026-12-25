@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 #
-# Contrôles autour de la bascule du hub (docs/migration-c/bascule-8.md) : place disque, nombre
+# Contrôles autour de la bascule du hub (deploy/bascule/README.md) : place disque, nombre
 # de lignes et empreinte de chaque table avant et après, comparaison de deux relevés.
 #
 # PAR DÉFAUT L'OUTIL NE FAIT QUE LIRE ET RAPPORTER. Il n'écrit un fichier (un relevé, ou la

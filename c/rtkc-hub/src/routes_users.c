@@ -14,6 +14,7 @@
 #include "json.h"
 #include "log.h"
 #include "routes.h"
+#include "routes_meteo_commun.h"
 #include "text.h"
 #include "travaux_fichiers.h"
 
@@ -349,6 +350,27 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* Compte `ids` sur le point d'être supprimé (ses bases n'auront plus de propriétaire) : les accords météo qu'il a
+ * donnés sont effacés, avec les valeurs gardées pour eux (routes_meteo_commun.h). Le compte est verrouillé d'abord :
+ * aucune base ne peut lui être donnée entre-temps. Dans la transaction ; faux : annuler. */
+static bool accords_meteo_oublier(mh_db *db, const char *ids, int64_t acteur)
+{
+	if (!mh_meteo_accords_verrouiller(db))
+		return false;
+	const char *v[1] = {ids};
+	PGresult *r = mh_q(db, "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", 1, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok)
+		return false;
+	r = mh_q(db, "SELECT mountpoint FROM bases WHERE owner_id = $1 ORDER BY mountpoint FOR UPDATE", 1, v, nullptr);
+	ok = mh_db_ok(r);
+	for (int i = 0; ok && i < PQntuples(r); i++)
+		ok = mh_meteo_accord_oublier(db, PQgetvalue(r, i, 0), acteur);
+	PQclear(r);
+	return ok;
+}
+
 /* DELETE /api/v1/users/{id} */
 void mh_h_core_delete_user(mh_ctx *c)
 {
@@ -373,6 +395,15 @@ void mh_h_core_delete_user(mh_ctx *c)
 	}
 	char ids[32];
 	mh_i64s(id, ids);
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
+		goto done;
+	}
+	if (!accords_meteo_oublier(db, ids, u.id)) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto done;
+	}
 	const char *v[1] = {ids};
 	/* Les appareils du compte et leurs travaux partent avec lui (ON DELETE CASCADE) : la même
 	 * requête rend ces travaux, dont les fichiers sont effacés ensuite (propre au hub C). */
@@ -383,10 +414,15 @@ void mh_h_core_delete_user(mh_ctx *c)
 			   " LEFT JOIN travaux t ON t.device_id = d.id",
 			   1, v, nullptr);
 	if (!mh_db_ok(r)) {
-		mh_db_error(c, r);
-	} else if (PQntuples(r) == 0) {
+		(void)mh_tx_step(c, db, r); /* répond, libère « r » et annule */
+		goto done;
+	}
+	if (PQntuples(r) == 0) {
+		mh_db_rollback(db);
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
-	} else {
+	} else if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
+	} else { /* fichiers effacés une fois la suppression acquise */
 		for (int i = 0; i < PQntuples(r); i++)
 			if (!PQgetisnull(r, i, 0))
 				mh_travail_effacer(&c->app->cfg, PQgetvalue(r, i, 0));

@@ -1,5 +1,7 @@
 # Liens internes de README.md et de docs/. Une page .md ne lance pas la CI Rust
 # (ci.yml ignore **.md) : ce flux court les vérifie quand même.
+# Il part aussi pour deploy/, scripts/, .github/ et docker-compose*.yml, dont
+# scripts/essai-textes-accord.py contrôle les commentaires (cet essai vérifie ces listes).
 name: Liens internes
 
 on:
@@ -7,14 +9,18 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - "**.md"
-      - "scripts/liens.py"
-      - ".github/workflows/liens.yml"
+      - "deploy/**"
+      - "scripts/**"
+      - ".github/**"
+      - "docker-compose*.yml"
   push:
     branches: [main]
     paths:
       - "**.md"
-      - "scripts/liens.py"
-      - ".github/workflows/liens.yml"
+      - "deploy/**"
+      - "scripts/**"
+      - ".github/**"
+      - "docker-compose*.yml"
 
 permissions:
   contents: read
@@ -33,3 +39,5 @@ jobs:
       - uses: actions/checkout@v7
       - name: Le contrôleur, puis le dépôt
         run: python3 scripts/liens.py --essai && python3 scripts/liens.py
+      - name: Fichiers cités mais absents, commentaires corrigés
+        run: python3 scripts/essai-textes-accord.py

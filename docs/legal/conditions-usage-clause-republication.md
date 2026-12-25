@@ -1,8 +1,8 @@
 # Clause « republication d'un flux » pour les conditions d'usage du hub
 
 **PROPOSITION, à approuver par le propriétaire.** Brouillon seul : rien n'est publié, rien n'est
-en vigueur, aucun texte existant n'est modifié. Étape 0 de `docs/conception/anti-minage.md`
-(§ 10). Décision 2 du § 11 (08/12/2026) : clause oui, **avec relecture par un juriste avant toute
+en vigueur, aucun texte existant n'est modifié. Étape 0 de la note de conception
+« anti-minage » (§ 10), qui n'est pas dans ce dépôt. Décision 2 de son § 11 (08/12/2026) : clause oui, **avec relecture par un juriste avant toute
 publication**.
 
 ## Où vit le texte en vigueur, et où ce brouillon s'y insérerait

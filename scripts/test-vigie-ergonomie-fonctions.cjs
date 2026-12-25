@@ -227,7 +227,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert.equal(await lien('bases.html#relier').count(), Number(role === 'operator'));
     assert.equal(await lien('ssr.html#ssr-form').count(), Number(role === 'operator'));
     if (role === 'owner') {
-      const droits = ['accueil.html', 'bases.html', 'signal.html', 'alertes.html', 'comptes.html', 'compte.html'];
+      const droits = ['accueil.html', 'bases.html', 'signal.html', 'bases-qualite.html', 'alertes.html', 'comptes.html', 'compte.html'];
       assert.deepEqual((await menu.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')))).sort(), droits.sort());
       await chercher.fill('893');
       assert.equal(await menu.locator('a[href^="rovers"], a[href^="acces-stations"]').count(), 0);
