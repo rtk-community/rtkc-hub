@@ -200,7 +200,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
-- Suivi GNSS. Le banc écarte les mesures périmées, la sélection SSR tient compte de l’âge des corrections d’horloge et un envoi bloqué rend la main après dix secondes.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 

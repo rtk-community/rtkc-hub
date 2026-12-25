@@ -17,6 +17,6 @@ static inline bool recharger_eph(bool ok, bool ligne, bool complete)
 
 static inline bool mesure_recente(int64_t now, int64_t date, uint32_t fenetre)
 {
-	return now >= date && now - date <= 3000 * (int64_t)fenetre;
+	return date > 0 && now - date >= -30000 && now - date <= 3000 * (int64_t)fenetre;
 }
 #endif

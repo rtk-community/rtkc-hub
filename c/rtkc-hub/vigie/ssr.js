@@ -39,7 +39,7 @@
       sources: "Sources SSR", cols: ["Source", "Caster", "Point de montage", "Groupe · priorité", "Poids", "État", "Radial", "Tangentiel", "Normal", "Horloge"],
       local: "hub local", poids: "poids ",
       etat: { desactivee: "désactivée", sansEtat: "pas d’état", ancien: "état ancien", reserved: "coupée · compte réservé", down: "coupée", error: "erreur", connecting: "connexion",
-        silent: "silencieuse", eph: "éphémérides", melee: "mêlée", attente: "secours en attente", observ: function (n) { return "observateur · " + n + " j d’écarts faibles"; } },
+        silent: "silencieuse", stale: "périmée", eph: "éphémérides", melee: "mêlée", attente: "secours en attente", observ: function (n) { return "observateur · " + n + " j d’écarts faibles"; } },
       ecartsTel: function (mp, r, t, n, h) { return mp + " · écarts R " + r + " · T " + t + " · N " + n + " · H " + h + " cm"; },
       noteHeure: "Écarts au combiné en cm, moyenne de la dernière heure (relevé par minute du hub) ; à défaut, moyenne du jour UTC. Une source de poids 0 est un observateur : comparée, jamais mêlée.",
       noteJour: "Écarts au combiné en cm, moyenne du jour UTC (le relevé par minute est éteint). Une source de poids 0 est un observateur : comparée, jamais mêlée.",
@@ -122,7 +122,7 @@
       sources: "SSR sources", cols: ["Source", "Caster", "Mountpoint", "Group · priority", "Weight", "Status", "Radial", "Along-track", "Cross-track", "Clock"],
       local: "local hub", poids: "weight ",
       etat: { desactivee: "disabled", sansEtat: "no status", ancien: "old status", reserved: "cut · reserved account", down: "cut", error: "error", connecting: "connecting",
-        silent: "silent", eph: "ephemerides", melee: "mixed", attente: "standby (failover)", observ: function (n) { return "observer · " + n + " d of low offsets"; } },
+        silent: "silent", stale: "stale", eph: "ephemerides", melee: "mixed", attente: "standby (failover)", observ: function (n) { return "observer · " + n + " d of low offsets"; } },
       ecartsTel: function (mp, r, t, n, h) { return mp + " · offsets R " + r + " · T " + t + " · N " + n + " · C " + h + " cm"; },
       noteHeure: "Offsets from the combination in cm, last-hour mean (the hub's per-minute record); otherwise, the UTC day mean. A weight-0 source is an observer: compared, never mixed.",
       noteJour: "Offsets from the combination in cm, UTC day mean (the per-minute record is off). A weight-0 source is an observer: compared, never mixed.",
@@ -207,6 +207,7 @@
     if (st.status === "down") { return ["err", t.etat.down]; }
     if (st.status === "error") { return ["err", t.etat.error]; }
     if (st.status === "connecting") { return ["warn", t.etat.connecting]; }
+    if (st.status === "stale") { return ["warn", t.etat.stale]; }
     if (st.status === "silent") { return ["warn", t.etat.silent]; }
     if (st.status !== "up") { return ["warn", Vigie.esc(st.status)]; }
     if (x.kind === "eph") { return ["ok", t.etat.eph]; }

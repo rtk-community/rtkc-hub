@@ -18,6 +18,8 @@ int main(void)
 	if (recharger_eph(true, true, false))
 		erreurs++;
 	assert(mesure_recente(60000, 30000, 10));
+	assert(mesure_recente(60000, 60001, 10));
+	assert(!mesure_recente(60000, 90001, 10));
 	if (mesure_recente(60001, 30000, 10))
 		erreurs++;
 	assert(erreurs == 0);

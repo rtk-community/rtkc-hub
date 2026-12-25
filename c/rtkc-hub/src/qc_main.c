@@ -287,6 +287,8 @@ static void snap_free(snap *s)
 
 static void snap_put(const char *mp, const mh_qc_window *w, int64_t date_ms)
 {
+	if (!w->frames)
+		return;
 	char *receiver = w->has_receiver ? strndup(w->receiver.receiver.s, w->receiver.receiver.len) : nullptr;
 	pthread_mutex_lock(&snaps_mu);
 	snap **slot = snap_slot(mp);

@@ -15,3 +15,5 @@ check-suivi-sources: $(B)/test-suivi-sources-san
 	$<
 $(B)/test-suivi-sources-san: tests/test_suivi_sources.c src/suivi_sources.h | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -o $@
+
+ALL_C += tests/test_choix_ssr.c tests/test_delai_envoi.c tests/test_suivi_sources.c

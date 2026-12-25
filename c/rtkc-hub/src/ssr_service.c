@@ -330,6 +330,7 @@ static void *reader(void *arg)
 		}
 		if (c) {
 			backoff = 2000;
+			atomic_store(&t->connexion_ms, mono_ms());
 			set_status(t, "up");
 			alert(t->ctx, false, key, nullptr, nullptr);
 			read_session(t, c);
@@ -513,10 +514,9 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 		if (!strcmp(status, "up") && !strcmp(t->src.kind, "ssr") && st.last_rx_ms > 0) {
 			char key[512];
 			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
-			if (!horloge_recente(&st, t->feeder.ssr.opts.max_age_clock_s)) {
-				char motif[128] = "aucune correction d’horloge";
-				if (st.has_age_clock)
-					snprintf(motif, sizeof motif, "corrections périmées depuis %.0f s", fabs(st.age_clock_s));
+			if (retard_confirme(t, &st, mono_ms())) {
+				char motif[640];
+				snprintf(motif, sizeof motif, "source SSR %s : corrections d’horloge périmées", t->src.name);
 				snprintf(status, sizeof status, "stale");
 				alert(ctx, true, key, nullptr, motif);
 				t->perimee = true;
@@ -524,6 +524,8 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 				alert(ctx, false, key, nullptr, nullptr);
 				t->perimee = false;
 			}
+		} else {
+			t->perimees = 0;
 		}
 		mh_db *db = db_get(ctx);
 		if (db) {
@@ -1281,8 +1283,26 @@ static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 		mh_db_release(ctx->pool, db);
 		return false;
 	}
+	if (!lp->has_sc || !c.enabled) {
+		const char *v[] = {c.enabled ? "t" : "f"};
+		PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE 'ssr:source:%'"
+				   " AND NOT EXISTS (SELECT 1 FROM ssr_sources s WHERE $1::bool AND s.enabled"
+				   " AND 'ssr:source:' || s.name = alerts.key)", 1, v, nullptr);
+		if (mh_db_ok(r)) {
+			for (int i = 0; i < PQntuples(r); i++)
+				(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
+		} else {
+			mh_warn("lecture des alertes de sources SSR impossible");
+		}
+		PQclear(r);
+	}
 	if (!c.enabled) {
 		mh_db_release(ctx->pool, db);
+		for (mh_ssr_task *t = lp->tasks; t; t = t->next) {
+			char key[512];
+			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
+			alert(ctx, false, key, nullptr, nullptr);
+		}
 		stop_tasks(&lp->tasks);
 		if (lp->has_pub)
 			mh_ssr_publisher_free(&lp->pub);
