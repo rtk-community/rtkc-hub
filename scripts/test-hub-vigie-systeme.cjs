@@ -130,7 +130,7 @@ function ok(cond, quoi) {
       ok(r.status === 200 || r.status === 204, 'serveur : relevé factice de la machine accepté (' + r.status + ')');
     }
     await aller(p, 'serveur.html');
-    const host = (await api(p, 'GET', '/api/v1/host')).j;
+    const host = (await api(p, 'GET', '/api/v1/host?detail=c')).j;
     if (a['jeton-agent']) {
       const txt = await V(p).locator('main').textContent();
       ok(txt.includes('essai · Machine d’essai') && txt.includes('4 cœurs') && txt.includes('Debian 12'), 'serveur : machine et système lus du relevé');
