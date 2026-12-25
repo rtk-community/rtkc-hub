@@ -167,6 +167,12 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
   await ecran('double',390,'light','fr',true);
   await ecran('demo',1440,'dark');
   const main=bloc.locator('main');
+  // Liste des bases illisible : NEAR ne peut pas dire « toutes ».
+  await page.evaluate(()=>{window.name=JSON.stringify({langue:'fr',theme:'light'});});
+  api[url]={...trajet('grand'),bases:null};
+  await ouvrir('flux.html');
+  assert.match(await main.locator('.k-near .de').innerText(),/inconnu/);
+  assert.doesNotMatch(await main.locator('.k-near .de').innerText(),/toutes/);
   assert.equal(await main.locator('.neuf li').count(),0);
   for(const langue of ['fr','en']){
     await page.evaluate(l=>{window.name=JSON.stringify({langue:l,theme:'light'});},langue);

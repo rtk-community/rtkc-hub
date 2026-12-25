@@ -171,7 +171,8 @@
       titre = k === "ssr" ? q(f.count,"fournisseur","provider") : q(f.count,"base","base");
       if (k === "near") {
         var exclues = d.bases && d.bases.total - f.count;
-        if (exclues > 0) { type = "mut"; note = n(exclues) + T(" hors de NEAR"," outside NEAR"); }
+        if (!Number.isFinite(exclues)) { type = "mut"; note = inc; }
+        else if (exclues > 0) { type = "mut"; note = n(exclues) + T(" hors de NEAR"," outside NEAR"); }
         else { note = nomsCourts || T("toutes","all"); }
       } else if (k === "vbs" || k === "vbsp") { note = T("retenues","selected"); }
       else if (manque === null) { type = "mut"; note = inc; }

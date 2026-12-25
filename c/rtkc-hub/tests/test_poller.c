@@ -81,6 +81,8 @@ static void genres(void)
 {
 	const char *service = mh_session_kind("client", 6, nullptr, 0, false, "A", 1, true, "hub-services", 12);
 	CHECK(service && !strcmp(service, "hub"));
+	const char *moteur = mh_session_kind("client", 6, "NTRIP vbs-engine/1", 18, true, "STN", 3, true, "hub-services", 12);
+	CHECK(moteur && !strcmp(moteur, "vbsd"));
 	CHECK(!mh_session_kind("client", 6, nullptr, 0, false, "A", 1, true, "rover", 5));
 	CHECK(!mh_session_kind("client", 6, nullptr, 0, false, "A", 1, true, nullptr, 0));
 	CHECK(!mh_session_kind("source", 6, nullptr, 0, false, "A", 1, true, "hub-services", 12));

@@ -39,10 +39,16 @@ DELETE FROM traffic;
 SELECT pg_temp.verifier('tr_no_output');
 DELETE FROM traffic_minutes WHERE minute<date_trunc('minute',now())-interval '1 minute';
 SELECT pg_temp.verifier('ok');
+UPDATE traffic_minutes SET minute=minute-interval '1 hour';
+SELECT pg_temp.verifier('tr_stale');
+INSERT INTO traffic SELECT minute,'T',100 FROM traffic_minutes;
+SELECT pg_temp.verifier('tr_stale');
+UPDATE traffic_minutes SET minute=minute+interval '1 hour';
+SELECT pg_temp.verifier('ok');
 UPDATE transform_rules SET status_at=now()-interval '181 seconds';
 SELECT pg_temp.verifier('tr_stale');
 ROLLBACK;
 """
 subprocess.run(['psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', os.environ['MH_PUB_DB_URL']],
                input=sql, text=True, check=True)
-print('Sorties transformées · sept états vérifiés')
+print('Sorties transformées · dix états vérifiés')

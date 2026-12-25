@@ -256,10 +256,12 @@ const char *mh_session_kind(const char *kind, size_t kl, const char *ua, size_t 
 	bool vbsd = has_ua && starts(ua, ual, "NTRIP vbs-engine");
 	bool client = kl == 6 && !memcmp(kind, "client", 6);
 	bool upstream = kl == 14 && !memcmp(kind, "source_fetcher", 14) && has_mp && memchr(mp, '/', mpl);
-	if (client && (internal || (user && ul == sizeof MH_RC_SERVICE - 1 && !memcmp(user, MH_RC_SERVICE, ul))))
-		return "hub";
+	/* Le moteur VBS se connecte avec le compte de service quand son mot de passe est réglé : son agent passe
+	 * d'abord, sinon ses flux ne seraient plus comptés. */
 	if (vbsd && client)
 		return "vbsd";
+	if (client && (internal || (user && ul == sizeof MH_RC_SERVICE - 1 && !memcmp(user, MH_RC_SERVICE, ul))))
+		return "hub";
 	if (upstream)
 		return "vbs_upstream";
 	return nullptr; /* le genre du caster tel quel */

@@ -39,11 +39,13 @@ def bornes(base, db):
     sql.append("""INSERT INTO transform_rules(name,source_mount,target_mount,rules,target_password,status,status_at)
                    SELECT 'regle'||i,'ORIGINE','TEST'||i,'[]','','actif',now()
                    FROM generate_series(1,4) i""")
+    # Relevé du trafic en marche : sans lui, l'état d'une transformation est « ancien », quel que soit son âge.
+    sql.append("INSERT INTO traffic(minute,mountpoint,rx_bytes) VALUES (date_trunc('minute',now()),'AUTRE',1)")
     for age in (179, 180, 181):
         sql.extend([f"UPDATE transform_rules SET status_at=now()-interval '{age} seconds' WHERE target_mount='TEST1'",
                     'EXECUTE sorties'])
     # Deux minutes couvertes encadrent une minute sans aucun relevé.
-    sql.extend(["UPDATE transform_rules SET status_at=now()",
+    sql.extend(["UPDATE transform_rules SET status_at=now()", 'DELETE FROM traffic', 'DELETE FROM traffic_minutes',
                 """INSERT INTO sessions (caster_id,kind,mountpoint,started_at,last_seen_at)
                    VALUES (9210,'source','TEST1',now()-interval '10 minutes',now())""",
                 """INSERT INTO traffic(minute,mountpoint,rx_bytes)

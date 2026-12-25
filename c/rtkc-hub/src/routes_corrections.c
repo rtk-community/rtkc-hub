@@ -84,6 +84,7 @@
 	"SELECT json_build_object('groups',(SELECT json_object_agg(k,results) FROM groups), " \
 	" 'requested',coalesce((SELECT requested FROM groups WHERE k='dir'),0)) "
 
+/* Relevé du trafic arrêté depuis 5 minutes : on ne sait pas si la règle publie, son état est « ancien ». */
 #define CORR_OUTPUTS \
 	"WITH points AS ( " \
 	" SELECT 'tr' k,target_mount mp,status,status_at FROM transform_rules WHERE enabled " \
@@ -106,7 +107,8 @@
 	" rules AS ( " \
 	" SELECT CASE WHEN status LIKE 'règles%' THEN 'tr_rules' WHEN status LIKE 'en attente%' THEN 'tr_waiting' " \
 	" WHEN status<>'' AND status NOT LIKE 'actif%' THEN 'tr_error' " \
-	" WHEN coalesce(status,'')='' OR status_at IS NULL OR status_at<now()-interval '180 seconds' THEN 'tr_stale' " \
+	" WHEN coalesce(status,'')='' OR status_at IS NULL OR status_at<now()-interval '180 seconds' " \
+	" OR coalesce((SELECT max(minute) FROM minutes)<now()-interval '5 minutes',true) THEN 'tr_stale' " \
 	" WHEN (SELECT count(*) FROM last_two m LEFT JOIN traffic t ON t.mountpoint=mp AND t.minute=m.minute " \
 	" WHERE coalesce(t.rx_bytes,0)=0)=2 " \
 	" AND (SELECT max(started_at) FROM sessions WHERE mountpoint=mp AND kind IN ('source','source_fetcher')) " \
