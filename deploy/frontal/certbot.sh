@@ -15,15 +15,20 @@ STAGING=""
 sleep "${ACME_FIRST_DELAY_S:-20}"
 # Noms couverts par le certificat en place (vide s'il n'y en a pas).
 covers_both() {
-  d=" $(certbot certificates --cert-name rtkc 2>/dev/null | sed -n 's/^ *Domains: //p') "
+  d=" $(printf '%s\n' "$details" | sed -n 's/^ *Domains: //p') "
   case "$d" in *" $PUBLIC_NTRIP_NAME "*) ;; *) return 1 ;; esac
   case "$d" in *" $PUBLIC_API_NAME "*) ;; *) return 1 ;; esac
 }
 while :; do
+  details=$(certbot certificates --cert-name rtkc 2>/dev/null || :)
+  renouveler=""
+  if [ -z "$STAGING" ] && printf '%s\n' "$details" | grep -qw TEST_CERT; then
+    renouveler=--force-renewal
+  fi
   # Absent, ou ne couvrant plus les deux noms (nom changé dans .env) : demandé de nouveau sous le
   # même nom de certificat (--expand), le frontal le recharge de lui-même.
-  if [ ! -s /etc/letsencrypt/live/rtkc/fullchain.pem ] || ! covers_both; then
-    certbot certonly --expand --webroot -w "$WEBROOT" --cert-name rtkc \
+  if [ ! -s /etc/letsencrypt/live/rtkc/fullchain.pem ] || [ -n "$renouveler" ] || ! covers_both; then
+    certbot certonly $renouveler --expand --webroot -w "$WEBROOT" --cert-name rtkc \
       -d "$PUBLIC_NTRIP_NAME" -d "$PUBLIC_API_NAME" \
       --email "$ACME_EMAIL" --agree-tos --no-eff-email --non-interactive $STAGING \
       || echo "certbot : obtention impossible (DNS vers ce serveur ? port 80 joignable ?) ; nouvel essai dans 1 h" >&2
