@@ -549,7 +549,9 @@
       cle = cle || crypto.randomUUID();
       envoi = true;
       var envoiAdoption = choix.ppp ?
-        o.api("/api/v1/ppp/bases/" + encodeURIComponent(base) + "/adopt?expected_generation=" + d.adoption.generation,
+        o.api("/api/v1/ppp/bases/" + encodeURIComponent(base) + "/adopt?expected_generation=" + d.adoption.generation +
+          "&expected_x=" + encodeURIComponent(d.solution.mean_x) + "&expected_y=" + encodeURIComponent(d.solution.mean_y) +
+          "&expected_z=" + encodeURIComponent(d.solution.mean_z),
           {methode:"POST",entetes:{"Idempotency-Key":cle}}) :
         o.api("/api/v1/network/adopt",{methode:"POST",corps:{mountpoints:[base]}});
       envoiAdoption.then(function (r) {
@@ -558,7 +560,8 @@
           envoi = false; accord = ""; retour = refus.reason || refus.detail || String(refus); o.rendre(); return;
         }
         suivi = choix.ppp ? base : "";
-        diffusion = suivi && r && r.etat === "diffusion_en_attente" ? r : null;
+        var fiche = r && (r.adoption || r);
+        diffusion = suivi && fiche && fiche.etat ? Object.assign({},fiche,{sourcetable:r.sourcetable || fiche.sourcetable}) : null;
         // Le prochain relevé peut tarder. Montrer tout de suite la réponse à la demande.
         d.diffusion = diffusion;
         ok(choix.ppp);
