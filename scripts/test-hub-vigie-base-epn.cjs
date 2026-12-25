@@ -167,8 +167,8 @@ function donneesFausses(etat) {
     if (a.faux) {
       const liste = fausses['/api/v1/bases/TEST/surveys'].surveys;
       const avertissements = ["Produits provisoires", "Durée courte"];
-      liste.push({id: 98, status: "done", result: {solution: "flottante", hours: 4, products: "EXEMPLE",
-        sigma_enu: [0.01, 0.02, 0.03], warnings: avertissements, etrf2000: {arp_llh: [43, 2, 10]}}});
+      liste.push({id: 98, status: "done", result: {solution: "flottante", hours: 24, solutions: 480, products: "EXEMPLE",
+        sigma_enu: [0.01, 0.02, 0.03], warnings: [avertissements[0]], etrf2000: {arp_llh: [43, 2, 10]}}});
       await ouvrir();
       const bouton = vis().locator('[data-lev-adopter="98"]');
       const avant = await bouton.evaluate(b => {

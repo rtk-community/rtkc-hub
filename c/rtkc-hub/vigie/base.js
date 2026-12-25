@@ -946,10 +946,23 @@
   // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
   // troposphériques et données RINEX de la base, lus à l'ouverture de l'onglet (…/surveys, …/tropo,
   // …/rinex) ; ciel et PPP sont sur leurs pages Vigie.
+  function dureeLeve(r) {
+    return Number.isFinite(r.solutions) && Number.isFinite(r.hours) ?
+      Math.min(r.hours, r.solutions * 30 / 3600) : r.hours;
+  }
+
+  function avertissementsLeve(r) {
+    var liste = (r.warnings || []).slice(), h = dureeLeve(r);
+    if (Number.isFinite(h) && h < 23 && !liste.some(function (a) { return /session de |durée courte|short session/i.test(a); })) {
+      liste.push(lg() === "en" ? "Short session. 24 h recommended for height." : "Durée courte. 24 h recommandées pour la hauteur.");
+    }
+    return liste;
+  }
+
   function qualiteLeve(r) {
     var en = lg() === "en";
     var nombre = function (v) { return Number.isFinite(v) ? v.toLocaleString(lg(), { maximumFractionDigits: 4 }) : "—"; };
-    return [r.solution, (en ? "Usable duration " : "Durée utile ") + nombre(r.hours) + " h",
+    return [r.solution, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
       "σ E / N / U (m) " + (r.sigma_enu || [null, null, null]).map(nombre).join(" / "),
       [r.products, r.products_kind].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   }
@@ -974,7 +987,7 @@
       }
       if (fait) {
         c += p(esc(qualiteLeve(fait.result)));
-        (fait.result.warnings || []).forEach(function (a) { c += VB.msg("warn", esc(a)); });
+        avertissementsLeve(fait.result).forEach(function (a) { c += VB.msg("warn", esc(a)); });
         var fr = (A.lev.frame || "ETRF2000") === "ETRF2000" ? "etrf2000" : "itrf2020", r = fait.result[fr] || {};
         ["l1_pc", "arp", "marker"].forEach(function (k) {
           var v = r[k + "_llh"];
@@ -1157,7 +1170,7 @@
         var id = x.getAttribute("data-lev-adopter");
         var leve = CTX.aut.lev.surveys.find(function (s) { return String(s.id) === id && s.status === "done"; });
         if (!leve || !leve.result) { return; }
-        var resume = [qualiteLeve(leve.result)].concat(leve.result.warnings || []).join("\n");
+        var resume = [qualiteLeve(leve.result)].concat(avertissementsLeve(leve.result)).join("\n");
         if (!window.confirm(resume + "\n\n" + t.levAdopterQ(t.levPoint[k] || k, k === "marker"))) { return; }
         api("/api/v1/surveys/" + encodeURIComponent(x.getAttribute("data-lev-adopter")) + "/adopt", { methode: "POST", corps: { point: k } })
           .then(function () { VB.annonce("ok", t.levAdopte); CTX.outils.rafraichir(); }, refus);

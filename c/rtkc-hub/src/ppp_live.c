@@ -3242,7 +3242,7 @@ void mh_live_survey_step(mh_live *l)
 				PQclear(mh_q(db,
 					     "UPDATE abs_surveys SET status = CASE WHEN status = 'done' THEN 'done' "
 					     "ELSE 'failed' END, detail = $2, next_try_at = CASE WHEN status = 'done' "
-					     "THEN now() + interval '12 hours' END, updated_at = now() "
+					     "AND $2 <> 'enregistrement introuvable' THEN now() + interval '12 hours' END, updated_at = now() "
 					     "WHERE id = $1 AND status <> 'cancelled'",
 					     2, v, nullptr));
 				db_put(l, db);

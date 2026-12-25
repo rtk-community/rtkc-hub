@@ -387,7 +387,43 @@ def depot(d, rnd):
         (d / 'sous2026304ORB.SP3').mkdir()
 
 
+def verifier_leve(ligne, ro, rc, regle):
+    """Les champs hors contrat restent identiques, y compris les autres avertissements."""
+    if regle['champs'] != ['hours', 'sigma_enu', 'warnings'] or not all(
+            regle.get(k) for k in ('raison', 'decision', 'commit')):
+        raise ValueError("contrat de durée des levés incomplet")
+    cas = json.loads(bytes.fromhex(ligne.split()[1]))
+    a, b = cas['a'], cas['b']
+    ns = (b[0] - a[0]) * 10**9 + b[1] - a[1]
+    h = (abs(ns) // (60 * 10**9)) * (-1 if ns < 0 else 1) / 60
+    donnees = cas['sum']
+    sol = donnees.get('solutions', 0)
+    utile = min(h, sol * 30.0 / 3600.0)
+    moyenne = donnees.get('fixed_mean_ecef')
+    fixe = (isinstance(moyenne, list) and len(moyenne) == 3 and
+            all(isinstance(v, (int, float)) for v in moyenne) and sol > 0 and
+            donnees.get('fixed', 0) / sol >= 0.5)
+    last = donnees['last']
+    sigma = [last.get('sigma_' + k) for k in 'enu']
+    attendu = [None] * 3 if fixe and last.get('fixed') is not True else sigma
+    def reste(texte, duree, ecarts):
+        obj = json.loads(texte)
+        if obj.pop('hours') != duree or obj.pop('sigma_enu') != ecarts:
+            raise ValueError("durée ou précision du levé")
+        avert = obj['warnings']
+        if duree < 23:
+            msg = f'session de {duree:.1f} h : 24 h recommandées pour le centimètre en hauteur'
+            if not avert or avert.pop() != msg:
+                raise ValueError("avertissement de durée")
+        if any(m.startswith('session de ') for m in avert):
+            raise ValueError("avertissement de durée inattendu")
+        return json.dumps(obj, ensure_ascii=False)
+    return reste(ro, h, sigma) == reste(rc, utile, attendu)
+
+
 def calculs(banc, o, c, rnd, n_cas):
+    regle = json.loads((ICI.parent / 'banc/ecarts_c.json').read_text(encoding='utf-8'))['leves_position']
+    verifies = 0
     ecarts = 0
     d = banc.racine / 'depots'
     for i in range(n_cas):
@@ -406,6 +442,13 @@ def calculs(banc, o, c, rnd, n_cas):
             ligne = 'survey_manual ' + json.dumps({'dir': str(dd if rnd.random() < 0.95 else d / 'absent'),
                                                     'a': a, 'b': b}).encode().hex()
         ro, rc = o.ask(ligne), c.ask(ligne)
+        if ligne.startswith('survey_assemble ') and ro != rc:
+            try:
+                if verifier_leve(ligne, ro, rc, regle):
+                    verifies += 1
+                    continue
+            except (KeyError, ValueError, TypeError, IndexError):
+                pass
         if ro == 'skip':
             print(f'commande refusée par l\'oracle : {bytes.fromhex(ligne.split(" ")[1])[:300]!r}')
             ecarts += 1
@@ -413,6 +456,9 @@ def calculs(banc, o, c, rnd, n_cas):
             ecarts += 1
             if ecarts <= 20:
                 print(f'ÉCART {ligne[:20]} {bytes.fromhex(ligne.split(" ")[1])[:400]!r}\n  Rust : {ro[:800]}\n  C    : {rc[:800]}')
+    print(f"Levés contrôlés selon {regle['commit']} : {verifies}")
+    if n_cas >= 2000 and not verifies:
+        raise AssertionError('contrat de durée inutilisé')
     shutil.rmtree(d, ignore_errors=True)
     return ecarts
 

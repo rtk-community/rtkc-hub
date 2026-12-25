@@ -197,7 +197,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 
 ### À venir
 
-- Levés. La fiche et la confirmation indiquent la durée utile, les produits, la solution, les écarts-types disponibles et les avertissements. La reprise préserve les annulations et les résultats déjà obtenus.
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
 
