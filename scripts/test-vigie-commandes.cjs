@@ -17,6 +17,7 @@ essai(async ({ page, bloc, api, ouvrir, erreurs }) => {
   get('users', []);
   get('roles', []);
   get('vbs', {enabled:false});
+  get('demo/ssr', {active:false});
   get('ssr', {sources:[], settings:{}, status:{}, config:{enabled:false}});
   get('ppp', {bases:[]});
   get('conservation', {days:30, max_days:182});

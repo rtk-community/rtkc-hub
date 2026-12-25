@@ -94,20 +94,21 @@
       transform: ["Transformations", T("fabrique les flux modifiés", "makes the modified streams")], vbsd: ["VBS", T("station virtuelle", "virtual station")], ginan: ["Ginan", T("calcul PPP régional", "regional PPP processing")], "ginan-mongo": [T("Données de Ginan", "Ginan data"), T("stockage du calcul", "processing storage")],
       frontal: [T("Accès public", "Public access"), T("adresse web et chiffrement", "web address and encryption")], host: [T("Agent de la machine", "Machine agent"), T("envoie ces relevés", "sends these readings")], backup: [T("Copie de nuit", "Night copy"), T("sauvegarde sur ce disque", "backup on this disk")] };
     var RANG = Object.keys(NOMS);
+    function rang(k) { return RANG.includes(k) ? RANG.indexOf(k) : RANG.length; }
 
-    var svc = (data.containers || []).map(function(c){
+    var svc = servicesLus(data.containers).map(function(c){
       var k = c.service || c.name || "?", nom = Object.hasOwn(NOMS,k) ? NOMS[k] : [k,c.image || ""];
-      var arret = c.state !== "running", off = arret && ((k==="vbsd" && d.vbsOff) ||
+      var connu = etatLu(c), arret = connu && c.state !== "running", off = arret && ((k==="vbsd" && d.vbsOff) ||
         ((k==="ginan" || k==="ginan-mongo") && d.ginanOff));
-      var mal = !arret && c.health==="unhealthy", reprise = enMaj && (arret || mal || c.restarts >= 3);
-      var ton = vieux || off ? "inc" : reprise ? "warn" : arret || mal ? "err" : c.restarts >= 3 ? "warn" : "ok";
-      var mot = vieux ? T("inconnu","unknown") : off ? T("éteint","off") : reprise ? T("redémarre","restarting") :
+      var mal = connu && !arret && c.health==="unhealthy", reprise = enMaj && (arret || mal || c.restarts >= 3);
+      var ton = vieux || !connu || off ? "inc" : reprise ? "warn" : arret || mal ? "err" : c.restarts >= 3 ? "warn" : "ok";
+      var mot = vieux || !connu ? T("inconnu","unknown") : off ? T("éteint","off") : reprise ? T("redémarre","restarting") :
         arret ? T("arrêté","stopped") : mal ? T("répond mal","not healthy") :
         c.restarts >= 3 ? T("instable","unstable") : T("en marche","running");
       return {k:k,nom:nom[0],dit:nom[1],mal:mal && !enMaj,n:ton,mot:mot,c:c,off:off};
     }).sort(function(a,b){
       var ordre = ["err","warn","ok","inc"];
-      return ordre.indexOf(a.n)-ordre.indexOf(b.n) || RANG.indexOf(a.k)-RANG.indexOf(b.k);
+      return ordre.indexOf(a.n)-ordre.indexOf(b.n) || rang(a.k)-rang(b.k) || String(a.k).localeCompare(String(b.k));
     });
     var bk = inv.backup, sauv = {n:"inc",t:T("inconnue","unknown")};
     if (!vieux && Object.hasOwn(inv,"backup")) {
@@ -122,9 +123,9 @@
       else { sauv = {n:"ok",t:T("hors machine, ","off site, ")+ilya(age)}; }
     }
     var ad = d.me && d.me.role==="admin";
-    function bouton(t,act) {
+    function bouton(t,act,plein) {
       if (!ad) { return ""; }
-      return S.bouton(t,{maj:true,act:act,attrs:vieux || st.request ? " disabled" : ""});
+      return S.bouton(t,{maj:true,act:act,plein:plein,desactive:vieux || !!st.request});
     }
     return { bouton:bouton, ad:ad, T: T, n: n, o: o, h: h, l: l, data: data, st: st, inv: inv, up: up, vieux: vieux, dep: dep, duree: duree, ilya: ilya, mes: mes, svc: svc, sauv: sauv, bride: bride, manque: manque, muetteMaj: muetteMaj, enMaj: enMaj, lg: lg };
   }
@@ -137,13 +138,13 @@
       var dep = s.c.started_at ? x.duree((Date.now() - Date.parse(s.c.started_at)) / 1000) : "";
       l.push({ k: "s-" + s.k, n: s.n, ic: IC[s.k] || IC.host, t: s.mal ? T("Le service " + esc(s.nom) + " répond mal.", "The " + esc(s.nom) + " service is not healthy.") : s.n === "err" ? T("Le service " + esc(s.nom) + " est arrêté.", "The " + esc(s.nom) + " service is stopped.") : T(esc(s.nom) + " redémarre trop souvent.", esc(s.nom) + " restarts too often."),
         d: s.k === "vbsd" && !s.mal && s.n === "err" ? T("La station virtuelle ne calcule plus de correction.", "The virtual station no longer computes corrections.") : T("Son rôle : ", "What it does: ") + esc(s.dit) + ".",
-        a: s.n === "err" ? '<a class="btx" href="alertes.html">' + T("Voir l’alerte", "See the alert") + "</a>" : "", plus: "<p>" + T("Vigie ne sait pas relancer un seul service. Sur la machine, dans le dossier du hub, lire la cause puis relancer :", "Vigie cannot restart a single service. On the machine, in the hub’s folder, read the cause, then restart:") + "</p>" + cmd("docker compose logs --tail 50 " + esc(s.k)) + cmd("docker compose up -d " + esc(s.k)) + (s.c.restarts ? "<p>" + s.c.restarts + T(" redémarrages comptés par Docker.", " restarts counted by Docker.") + "</p>" : "") });
+        a: s.n === "err" ? '<a class="btx" href="alertes.html">' + T("Voir l’alerte", "See the alert") + "</a>" : "", plus: !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(s.k) ? "" : "<p>" + T("Vigie ne sait pas relancer un seul service. Sur la machine, dans le dossier du hub, lire la cause puis relancer :", "Vigie cannot restart a single service. On the machine, in the hub’s folder, read the cause, then restart:") + "</p>" + cmd("docker compose logs --tail 50 " + esc(s.k)) + cmd("docker compose up -d " + esc(s.k)) + (s.c.restarts ? "<p>" + s.c.restarts + T(" redémarrages comptés par Docker.", " restarts counted by Docker.") + "</p>" : "") });
     });
     x.mes.forEach(function (m) {
       if (m.n !== "warn" && m.n !== "err") { return; }
       if (m.k === "disk") {
         l.push({ k: "disk", n: m.n, ic: IC.disk, t: T("Le disque est rempli à " + x.n(Math.round(m.v)) + "\u00a0%.", "The disk is " + x.n(Math.round(m.v)) + " % full."), d: T("Plein, le hub n’enregistre plus rien. Nettoyer retire les restes d’anciennes versions, jamais vos données ; cela peut ne pas suffire.", "Once full, the hub records nothing. Cleaning up removes leftovers of old versions, never your data; it may not be enough."),
-          a: x.bouton(T("Nettoyer…", "Clean up…"), "prune"), plus: "<p>" + T("Si cela ne suffit pas :", "If that is not enough:") + '</p><ul><li><a href="statistiques.html">' + T("garder les mesures moins longtemps", "keep measurements for less time") + '</a></li><li><a href="disques.html">' + T("déplacer les données sur un autre disque", "move the data to another disk") + "</a></li></ul>" });
+          a: x.bouton(T("Nettoyer…", "Clean up…"), "prune", true), plus: "<p>" + T("Si cela ne suffit pas :", "If that is not enough:") + '</p><ul><li><a href="statistiques.html">' + T("garder les mesures moins longtemps", "keep measurements for less time") + '</a></li><li><a href="disques.html">' + T("déplacer les données sur un autre disque", "move the data to another disk") + "</a></li></ul>" });
       } else {
         l.push({ k: m.k, n: m.n, ic: IC[m.k], t: m.nom + T(" : ", ": ") + x.n(Math.round(m.v)) + " " + m.u, d: m.k === "temp" ? T("Dégager le boîtier, ajouter un ventilateur.", "Clear the case, add a fan.") : m.k === "cpu" ? T("Suivre moins de bases en PPP allège le calcul.", "Following fewer bases with PPP lightens the load.") : T("Suivre moins de bases en qualité ou PPP, ou une machine avec plus de mémoire.", "Follow fewer bases for quality or PPP, or use a machine with more memory."), a: "" });
       }
@@ -165,11 +166,19 @@
       refroidissement:seuil(x.mes[3]),bridage:x.bride,redemarrage:x.up.reboot_required,
       service_instable:x.enMaj || x.svc.some(function(s){return s.c.restarts>=3 && !s.off;}),
       sauvegarde:x.sauv.n!=="ok"};
+    var CAT = { stockage_smart: [T("Un disque montre des signes d’usure.", "A disk shows signs of wear."), T("Faire une copie, puis prévoir son remplacement.", "Make a copy, then plan its replacement.")], stockage_plein: [T("Un autre disque est presque plein.", "Another disk is nearly full."), ""], stockage_place: [T("Des données importantes sont sur la carte SD.", "Important data is on the SD card."), T("Un SSD est branché : elles y seraient plus à l’abri.", "An SSD is connected: they would be safer there.")] };
     (x.h.suggestions || []).forEach(function(g,i){
       if (!["warn","crit"].includes(g.level) || (Object.hasOwn(pris,g.code) && pris[g.code])) {return;}
       var disque = /^stockage_/.test(g.code);
+      var total = x.data.disks?.[0]?.total_bytes;
+      if (pris.disque && g.code === "stockage_plein" && Number.isFinite(total) &&
+          (x.data.storage?.disks || []).some(function(d) {
+            return d.device && String(g.detail).startsWith(d.device + " :") &&
+              (d.volumes || []).some(function(v) { return v.total_bytes === total; });
+          })) { return; }
+      var conseil = Object.hasOwn(CAT,g.code) ? CAT[g.code] : null, detail = esc(traduire(g.detail,x.lg));
       l.push({k:"h"+i,n:g.level==="crit"?"err":"warn",ic:disque?IC.disk:VR.I.alerte,
-        t:esc(traduire(g.title, x.lg)), d:esc(traduire(g.detail, x.lg)),
+        t:conseil ? conseil[0] : esc(traduire(g.title,x.lg)), d:conseil ? [conseil[1], detail && "(" + detail + ")"].filter(Boolean).join(" ") : detail,
         a:disque?'<a class="btx" href="disques.html">'+T("Voir les disques","See the disks")+"</a>":""});
     });
     if (x.up.reboot_required) { l.push({ k: "reb", n: "warn", ic: IC.relancer, t: T("Un redémarrage est demandé.", "A restart is requested."), d: T("Une mise à jour du système l’attend.", "A system update is waiting for it."), a: x.bouton(T("Redémarrer…", "Restart…"), "reboot") }); }
@@ -244,14 +253,14 @@
     if (m.k === "temp") { f = dl([[T("Ralentissement", "Slowdown"), l.throttled == null ? T("non mesuré", "not measured") : l.throttled ? T("oui : chaleur ou alimentation", "yes: heat or power supply") : T("non", "no")]]); }
     if (m.k === "disk") {
       var db = x.h.db || {}, SM = { passed: T("bon", "good"), failed: T("défaut", "failure"), warning: T("à vérifier", "to check") };
-      f = dl([].concat((x.data.disks || []).map(function (k) { return [T("Libre", "Free"), x.o(k.free_bytes) + T(" sur ", " of ") + x.o(k.total_bytes)]; }), (sto.disks || []).map(function (k) { return [T("Santé du disque", "Disk health"), esc(k.kind) + " · " + (SM[k.smart] || T("inconnue", "unknown"))]; }), [[T("Base de données", "Database"), x.o(db.size_bytes)]] )) +
+      f = dl([].concat((x.data.disks || []).map(function (k) { return [T("Libre", "Free"), x.o(k.free_bytes) + T(" sur ", " of ") + x.o(k.total_bytes)]; }), (sto.disks || []).map(function (k) { return [T("Santé du disque", "Disk health"), esc(k.kind) + " · " + (SM[k.smart] || T("inconnue", "unknown"))]; }), [[T("Base de données", "Database"), Number.isFinite(db.size_bytes) ? x.o(db.size_bytes) : T("inconnu", "unknown")]] )) +
         '<details class="qf"><summary>' + T("Les plus grosses tables", "Largest tables") + "</summary>" + dl((db.tables || []).slice(0, 8).map(function (t) { return ['<span class="mp">' + esc(t.table) + "</span>", x.o(t.bytes) + " · " + x.n(t.rows) + " " + T("lignes", "rows")]; })) + '</details><div class="dl"><a class="li" href="disques.html">' + T("Disques et déplacement", "Disks and move") + VR.ico(VR.I.fleche, { taille: 15, trait: "2" }) + '</a><a class="li" href="statistiques.html">' + T("Durée gardée des mesures", "How long measurements are kept") + VR.ico(VR.I.fleche, { taille: 15, trait: "2" }) + "</a></div>";
     }
     (x.h.suggestions || []).forEach(function(g) {
       if (g.level!=="info") { return; }
       if ((m.k==="mem" && g.code==="marge_memoire") ||
           (m.k==="disk" && ["stockage_smart","stockage_inventaire","base_donnees"].includes(g.code))) {
-        f+='<p class="nt">'+esc(traduire(g.detail,x.lg))+'</p>';
+        f+='<p class="nt">'+esc(traduire(g.title,x.lg))+" : "+esc(traduire(g.detail,x.lg))+'</p>';
       }
     });
     return '<div class="med m-' + m.k + (x.vieux ? " inc" : "") + '" role="region" aria-label="' + m.nom + '">' + g + f + "</div>";
@@ -259,7 +268,7 @@
 
   // ---- services (tableau des conteneurs et page Ressources, fondus)
   function services(x) {
-    var T = x.T, arr = x.svc.filter(function (s) { return s.n === "err" && !s.mal; }).length, malades = x.svc.filter(function (s) { return s.mal; }).length, ko = arr + malades, tot = x.inv.mem_total_bytes, ok = x.svc.filter(function(s){return !s.off;}).length - ko;
+    var T = x.T, arr = x.svc.filter(function (s) { return s.n === "err" && !s.mal; }).length, malades = x.svc.filter(function (s) { return s.mal; }).length, ko = arr + malades, tot = x.inv.mem_total_bytes, ok = x.svc.filter(function(s){return s.n !== "inc";}).length - ko;
     var max = Math.max(1,...x.svc.map(function (s) { return s.c.mem_bytes || 0; }));
     var li = x.svc.map(function (s) {
       var inc = typeof s.c.mem_bytes !== "number" || x.vieux;
@@ -280,7 +289,7 @@
     var paq = x.vieux ? ["inc", T("inconnu", "unknown")] : typeof n !== "number" ? ["inc", T("non vérifié", "not checked")] : n ? ["info", n + T(n > 1 ? " paquets du système à installer" : " paquet du système à installer", n > 1 ? " system packages to install" : " system package to install")] : ["ok", T("système à jour", "system up to date")];
     var sec = !r ? ["inc", T("inconnue", "unknown")] : r.state === "unconfigured" ? ["inc", T("aucune : pas réglée", "none: not set up")] : r.state === "recent" ? (pair === true ? ["ok", T("répond", "responding")] : pair === false ? ["err", T("ne répond pas", "not responding")] : ["inc", T("état inconnu", "state unknown")]) : ["warn", T("rapport indisponible", "report unavailable")];
     var heu = x.vieux || !k ? ["inc", T("inconnue", "unknown")] : k.synchronized === true ? ["ok", T("à l’heure", "in sync") + (typeof k.esterror_ms === "number" ? T(", à ", ", within ") + x.n(k.esterror_ms, 1) + " ms" + T(" près", "") : "")] : k.synchronized === false ? ["warn", T("pas synchronisée", "not synchronised")] : ["inc", T("non mesurée", "not measured")];
-    var L = function (c, ic, t, e, h) { var i = '<span class="ri c-' + c + '">' + VR.ico(ic, { taille: 18 }) + "</span><span><b>" + t + "</b>" + VR.point(e[0] === "inc" || e[0] === "info" ? "mut" : e[0], e[1]) + "</span>"; return h ? '<a href="' + h + '">' + i + VR.ico(VR.I.fleche, { taille: 16 }) + "</a>" : "<div>" + i + "</div>"; };
+    var L = function (c, ic, t, e, h) { var i = '<span class="ri c-' + c + '">' + VR.ico(ic, { taille: 18 }) + "</span><span><b>" + t + "</b>" + VR.point(e[0] === "inc" || e[0] === "info" ? "mut" : e[0], e[1]) + "</span>"; return h ? '<a href="' + h + '">' + i + VR.ico(VR.I.fleche, { taille: 16 }) + "</a>" : "<div" + (c === "h" && raison(x) ? ' title="' + esc(raison(x)) + '"' : "") + ">" + i + "</div>"; };
     return '<section class="p">' + VR.tete("reglages", T("Autour de la machine", "Around the machine")) + '<div class="aut">' + L("b", IC.backup, T("Sauvegarde", "Backup"), [x.sauv.n, x.sauv.t]) + L("m", IC.maj, T("Mises à jour", "Updates"), paq, "mises-a-jour.html") + L("s", IC.secours, T("Machine de secours", "Standby machine"), sec, "secours.html#etat") + L("h", VR.I.horloge, T("Heure", "Clock"), heu) + "</div></section>";
   }
 
@@ -296,20 +305,32 @@
   function entretien(x) {
     var T=x.T, st=x.st, la=st.last_action, B=x.bouton;
     var nom=function(a){return esc(nomAction(a,TextesHote[x.lg]));};
-    return '<section class="p">' + VR.tete("recharger", T("Entretien", "Upkeep")) + S.annonce("page") +
+    return '<section class="p" id="entretien">' + VR.tete("recharger", T("Entretien", "Upkeep")) + S.annonce("page") +
       (!x.ad ? '<p class="nt">'+T("Réservé à l’administrateur.","Administrators only.")+'</p>' :
       '<div class="ent"><div><b>' + T("Nettoyer", "Clean up") + "</b><small>" + T("Libère de la place. Rien ne s’arrête.", "Frees space. Nothing stops.") + "</small></div>" + B(T("Nettoyer…", "Clean up…"), "prune") + "</div>" +
       '<div class="ent"><div><b>' + T("Redémarrer", "Restart") + "</b><small>" + T("Coupe bases et rovers une à deux minutes.", "Cuts bases and rovers for one to two minutes.") + "</small></div>" + B(T("Redémarrer…", "Restart…"), "reboot") + "</div>" + (x.vieux ? '<p class="nt">' + T("Boutons grisés : l’agent transmet ces demandes, et il ne répond plus.", "Greyed out: the agent passes on these requests, and it no longer responds.") + "</p>" : "") + S.gele(x.lg)) +
-      (st.request ? '<div class="ent att" role="status"><div><b>' + T("En attente : ", "Pending: ") + nom(st.request).toLowerCase() + "</b><small>" + attente(x) + "</small></div>" + (x.ad ? S.bouton(T("Annuler","Cancel"),{act:"annuler",attrs:/^hub-update/.test(st.request) && st.request_sent_at?" disabled":""}) : "") + "</div>" : "") +
+      (st.request ? '<div class="ent att" role="status"><div><b>' + T("En attente : ", "Pending: ") + nom(st.request) + (st.requested_by ? T(" · par "," · by ") + esc(st.requested_by) : "") + "</b><small>" + attente(x) + "</small></div>" + (x.ad ? S.bouton(T("Annuler","Cancel"),{act:"annuler",maj:/^hub-update(@|$)/.test(st.request) && "annuler",desactive:/^hub-update(@|$)/.test(st.request) && !!st.request_sent_at}) : "") + "</div>" : "") +
       '<p class="nt">' + (la ? T("Dernière action : ", "Last action: ") + nom(la.action).toLowerCase() + ", " + S.quand(la.finished_at, x.lg) + ", " + S.bilan(la, x.lg) + ". " + '<button type="button" class="lb" data-sortie>' + T("Voir le compte rendu", "See the report") + "</button>" : T("Aucune action demandée jusqu’ici.", "No action requested so far.")) + "</p></section>";
   }
 
+  function servicesLus(cs) {
+    return Array.isArray(cs) ? cs.filter(function(c) { return c && typeof c === "object" && !Array.isArray(c); }) : [];
+  }
+  function etatLu(c) { return typeof c.state === "string" && !!c.state.trim(); }
+  function raison(x) {
+    var k = x.data.clock;
+    return k && typeof k.synchronized !== "boolean" && TextesHote[x.lg].horlogeLue?.[k.reason] || "";
+  }
   function fiche(x) {
+    var hor = x.data.clock || {};
+    function debit(v) { return Number.isFinite(v) ? x.o(v) + "/s" : na; }
     var T = x.T, i = x.inv, l = x.l, cst = x.svc.filter(function (s) { return s.k === "caster"; })[0], na = T("inconnu", "unknown");
-    return '<section class="p"><details class="plus"><summary>' + T("Fiche de la machine", "Machine details") + " <span>" + esc(i.hostname || "") + " · " + esc(i.model || i.arch || "") + "</span></summary>" + '<div class="fic">' +
-      dl([[T("Nom", "Name"), esc(i.hostname || na)], [T("Système", "System"), esc(i.os || na)], [T("Noyau", "Kernel"), esc(i.kernel || na) + ", " + esc(i.arch || "")], ["Docker", esc(i.docker || na)], ["Hub", "version " + esc(i.hub_version || na)], ["Caster", cst && cst.c.image_version ? "version " + esc(cst.c.image_version) : na],
-        [T("Réseau", "Network"), T("reçu ", "in ") + x.o(l.net_rx_bps) + T("/s · envoyé ", "/s · out ") + x.o(l.net_tx_bps) + "/s"], [T("Dernier démarrage", "Last start"), (Number.isFinite(Date.parse(l.at)) && Number.isFinite(x.data.uptime_s) ? S.quand(new Date(Date.parse(l.at) - x.data.uptime_s * 1000).toISOString(), x.lg) : na)]]) +
-      '<div class="tbl"><table style="min-width:480px"><thead><tr><th>' + [T("Carte réseau", "Network card"), T("État", "State"), T("Reçu", "In"), T("Envoyé", "Out"), T("Erreurs", "Errors")].join("</th><th>") + "</th></tr></thead><tbody>" + (x.data.ifaces || []).map(function (f) { return '<tr><td class="m">' + esc(f.name) + "</td><td>" + VR.point(f.state === "up" ? "ok" : "mut", f.state === "up" ? T("branchée", "connected") : T("coupée", "down")) + '</td><td class="m">' + x.o(f.rx_bytes) + '</td><td class="m">' + x.o(f.tx_bytes) + '</td><td class="m">' + ([f.rx_errors,f.tx_errors,f.rx_dropped].every(Number.isFinite) ? x.n(f.rx_errors + f.tx_errors + f.rx_dropped) : "?") + "</td></tr>"; }).join("") + "</tbody></table></div></div></details></section>";
+    return '<section class="p"><details class="plus"><summary>' + T("Fiche de la machine", "Machine details") + " <span>" + esc([i.hostname,i.model || i.arch].filter(Boolean).join(" · ")) + "</span></summary>" + '<div class="fic">' +
+      dl([[T("Heure", "Clock"), [hor.synchronized === true ? T("à l’heure","in sync") : hor.synchronized === false ? T("pas synchronisée","not synchronised") : na,
+          Number.isFinite(hor.esterror_ms) ? x.n(hor.esterror_ms,1) + " ms" : "", esc(raison(x))].filter(Boolean).join(" · ")],
+        [T("Nom", "Name"), esc(i.hostname || na)], [T("Système", "System"), esc(i.os || na)], [T("Noyau", "Kernel"), esc(i.kernel || na) + ", " + esc(i.arch || "")], ["Docker", esc(i.docker || na)], ["Hub", "version " + esc(i.hub_version || na)], ["Caster", cst && cst.c.image_version ? "version " + esc(cst.c.image_version) : na],
+        [T("Réseau", "Network"), T("reçu ", "in ") + debit(l.net_rx_bps) + T(" · envoyé ", " · out ") + debit(l.net_tx_bps)], [T("Dernier démarrage", "Last start"), (Number.isFinite(Date.parse(l.at)) && Number.isFinite(x.data.uptime_s) ? S.quand(new Date(Date.parse(l.at) - x.data.uptime_s * 1000).toISOString(), x.lg) : na)]]) +
+      '<div class="tbl"><table style="min-width:480px"><thead><tr><th>' + [T("Carte réseau", "Network card"), T("État", "State"), T("Reçu", "In"), T("Envoyé", "Out"), T("Erreurs", "Errors")].join("</th><th>") + "</th></tr></thead><tbody>" + (x.data.ifaces || []).map(function (f) { return '<tr><td class="m">' + esc(f.name) + "</td><td>" + VR.point(f.state === "up" ? "ok" : "mut", f.state === "up" ? T("branchée", "connected") : f.state === "down" ? T("coupée", "down") : na) + '</td><td class="m">' + x.o(f.rx_bytes) + '</td><td class="m">' + x.o(f.tx_bytes) + '</td><td class="m">' + ([f.rx_errors,f.tx_errors,f.rx_dropped].every(Number.isFinite) ? x.n(f.rx_errors + f.tx_errors + f.rx_dropped) : "?") + "</td></tr>"; }).join("") + "</tbody></table></div></div></details></section>";
   }
 
   function contenu(lg, d) {
@@ -325,8 +346,8 @@
       var L = function(p){return S.lire(api,"/api/v1/"+p);};
       var r = await Promise.all([api("/api/v1/me"),L("host?detail=c"),L("host/history?hours=24"),L("host/redundancy"),L("overview")]);
       var d = {me:r[0],host:r[1],histoire:r[2],red:r[3],ov:r[4]};
-      var cs = d.host?.last?.data?.containers || [];
-      var arret = cs.filter(function(c){return c.state!=="running";}).map(function(c){return c.service;});
+      var cs = servicesLus(d.host?.last?.data?.containers);
+      var arret = cs.filter(function(c){return etatLu(c) && c.state!=="running";}).map(function(c){return c.service;});
       if (arret.includes("vbsd")) {d.vbsOff = (await L("vbs"))?.enabled === false;}
       if (arret.includes("ginan") || arret.includes("ginan-mongo")) {d.ginanOff = (await L("ssr"))?.config?.ginan_enabled === false;}
       return d;

@@ -43,17 +43,55 @@
       '</text><text class="cm" x="202" y="101">' + cm(seuil) + '</text><text class="cm" x="156" y="26">N</text>' +
       h + "</svg><figcaption>" + leg + "</figcaption></figure>";
   }
-  function courbe(h,seuil,T) {
+  var suivi = "", derniere = null, cibleAccord = "";
+  function recente(at) {
+    var age = Date.now() - Date.parse(at);
+    return age >= 0 && age < 600000;
+  }
+  function proposition(d,b) {
+    if (!b || b.state !== "moved" || b.check_1005 || d.perime) { return null; }
+    var sol = d.solution, m = d.adoption, seuil = d.pos.threshold_m;
+    if (sol && m && sol.fixed === true && recente(sol.at) && sol.status !== "down" &&
+        Number.isSafeInteger(sol.mean_n) && Number.isSafeInteger(m.generation) &&
+        Number.isSafeInteger(m.min_n_serveur) && m.min_n_serveur > 0 &&
+        [sol.lat,sol.lon,sol.ref_x,sol.ref_y,sol.ref_z,sol.mean_x,sol.mean_y,sol.mean_z,seuil].every(Number.isFinite) &&
+        Math.abs(sol.lat) <= 90 && Math.abs(sol.lon) <= 180 && seuil > 0) {
+      var lat = sol.lat * Math.PI / 180, lon = sol.lon * Math.PI / 180;
+      var x = sol.mean_x - sol.ref_x, y = sol.mean_y - sol.ref_y, z = sol.mean_z - sol.ref_z;
+      var axe = x*Math.cos(lon) + y*Math.sin(lon);
+      var est = y*Math.cos(lon) - x*Math.sin(lon);
+      var nord = z*Math.cos(lat) - axe*Math.sin(lat);
+      var haut = z*Math.sin(lat) + axe*Math.cos(lat);
+      var plan = Math.hypot(est,nord);
+      if (Number.isFinite(plan) && Number.isFinite(haut) && (plan > seuil || Math.abs(haut) > seuil)) {
+        return {ppp:true,pret:sol.mean_n >= m.min_n_serveur,plan:plan,haut:haut,
+          id:JSON.stringify([b.mountpoint,"ppp",m.generation,sol.mean_x,sol.mean_y,sol.mean_z,m.min_n_serveur])};
+      }
+    }
+    var v = d.voisin;
+    if (v && v.mountpoint === b.mountpoint && v.identifiable === true && v.verdict && v.verdict !== "stable" && recente(v.updated_at)) {
+      return {ppp:false,pret:true,plan:[v.de,v.dn].every(Number.isFinite) ? Math.hypot(v.de,v.dn) : null,haut:v.du,
+        id:JSON.stringify([b.mountpoint,"network",v.updated_at,v.de,v.dn,v.du])};
+    }
+    return null;
+  }
+  function courbe(h,seuil,T,date) {
+    var end = Date.parse(date);
     var pts = liste(h && (h.points || h.history || h.items || h)).filter(function (p) {
-      return Number.isFinite(p.de) && Number.isFinite(p.dn) && Number.isFinite(Date.parse(p.at));
+      return Number.isFinite(p.de) && Number.isFinite(p.dn) && Date.parse(p.at) <= end && Date.parse(p.at) >= end-86400000;
     }).map(function (p) { return [Date.parse(p.at), Math.hypot(p.de,p.dn)]; }).sort(function (a,b) { return a[0]-b[0]; });
     if (pts.length < 2 || !seuil) { return T("Historique indisponible","History unavailable"); }
-    var end = pts[pts.length-1][0], max = pts.reduce(function (a,p) { return Math.max(a,p[1]); },seuil);
+    var max = pts.reduce(function (a,p) { return Math.max(a,p[1]); },seuil);
     function y(v) { return 144 - v/max*128; }
-    var line = pts.map(function (p) { return (640*(1-(end-p[0])/86400000)) + "," + y(p[1]); }).join(" ");
-    return '<svg class="mesure" role="img" aria-label="' + T("Écart à plat, 24 heures","Horizontal offset, 24 hours") +
-      '" viewBox="0 0 640 160"><path stroke="var(--err)" stroke-dasharray="6 4" d="M0 ' + y(seuil) +
-      'h640"/><polyline fill="none" stroke="var(--ink)" stroke-width="2" points="' + line + '"/></svg>';
+    var line = pts.map(function (p,i) {
+      return (!i || p[0] - pts[i-1][0] > 1800000 ? "M" : "L") + (640*(1-(end-p[0])/86400000)) + "," + y(p[1]);
+    }).join(" ");
+    function heure(t) { return new Date(t).toISOString().slice(11,16); }
+    return '<div class="tra"><b>' + T("Écart à plat, 24 heures","Horizontal offset, 24 hours") +
+      '</b><svg class="mesure" role="img" aria-label="UTC" viewBox="0 0 640 160"><path stroke="var(--err)" stroke-dasharray="6 4" d="M0 ' + y(seuil) +
+      'h640"/><path fill="none" stroke="var(--ink)" stroke-width="2" d="' + line + '"/></svg><div class="dl"><span>' +
+      heure(end-86400000) + T(" hier"," yesterday") + "</span><span>" + T("Seuil ","Threshold ") +
+      Number((100*seuil).toFixed(2)) + " cm</span><span>" + heure(end) + " UTC</span></div></div>";
   }
   function charger(api) {
     function lire(path) { return VR.lire(api,"/api/v1/" + path); }
@@ -64,19 +102,34 @@
       var query = new URLSearchParams({state:filtre,limit:200});
       if (recherche) { query.set("q",recherche); }
       d.pos = await lire("positions?" + query);
-      if (!d.pos) { return d; }
+      if (!d.pos) {
+        if (derniere && derniere.role === (d.me && d.me.role)) { d.pos = derniere.pos; d.perime = true; }
+        return d;
+      }
       var p = d.pos;
       for (var j=1; j<pages && p.items.length < p.items_total; j++) {
         var suite = await lire("positions?" + query + "&points=0&offset=" + (200*j));
         if (!suite) { d.erreur = true; break; }
         p.items = p.items.concat(suite.items);
       }
+      if (!d.erreur) { derniere = {pos:p,role:d.me && d.me.role,at:Date.now()}; }
+      if (p.totals.moved && (filtre !== "attention" || recherche)) {
+        var alertes = await lire("positions?state=moved&limit=3&points=0");
+        d.deplacements = alertes && alertes.items;
+      }
       if (ouvert === null) { ouvert = p.totals.moved === 1 && p.items.length ? p.items[0].mountpoint : ""; }
       var b = p.items.find(function (x) { return x.mountpoint === ouvert; });
-      if (b && b.source) {
+      if (b) {
         var mp = encodeURIComponent(ouvert), chemin = "ppp/bases/" + mp;
-        d.historique = await lire((b.source === "ppp" ? chemin + "/history" : "bases/" + mp + "/" + b.source) + "?hours=24");
+        if (b.source) d.historique = await lire((b.source === "ppp" ? chemin + "/history" : "bases/" + mp + "/" + b.source) + "?hours=24");
         if (b.satellite_on) { d.adoption = await lire(chemin + "/adoption"); d.solution = await lire(chemin); }
+      }
+      if (b && b.state === "moved" && !b.check_1005 && !proposition(d,b) && VC.operateur(d.me)) {
+        var reseau = await lire("network");
+        d.voisin = liste(reseau && reseau.stations).find(function (x) { return x.mountpoint === b.mountpoint; });
+      }
+      if (suivi) {
+        d.suivi = b && suivi === b.mountpoint && d.adoption ? d.adoption : await lire("ppp/bases/" + encodeURIComponent(suivi) + "/adoption");
       }
       if (reglages) { d.ppp = await lire("ppp"); d.ssr = await lire("ssr"); }
       return d;
@@ -84,7 +137,7 @@
   }
   function contenu(lg,d) {
     var en = lg === "en", T = function (f,e) { return en ? e : f; }, esc = VR.esc;
-    var op = VC.operateur(d.me) && !d.demoGinan;
+    var op = VC.operateur(d.me) && !d.demoGinan && !d.perime;
     function cm(x) { return Number.isFinite(x) ? (100*x).toLocaleString(lg,{maximumFractionDigits:2})+" cm" : T("inconnu","unknown"); }
     var h = VR.ph(T("SSR et PPP","SSR and PPP"),T("Vos bases sont-elles à la bonne place ?","Are your bases in the right place?"),"") + VC.onglets(lg,2);
     if (d.demoGinan) {
@@ -95,11 +148,27 @@
     if (!p || !p.totals) { return h + VR.inconnu(lg,T("Positions indisponibles.","Positions unavailable.")); }
     var n = p.totals, items = p.items, stop = p.watch.enabled !== true;
     if (n.all === 0) {
-      return h + '<section class="p neuf"><h2>' + T("Aucune base à contrôler","No base to check") + "</h2><p>" +
-        T("Reliez une base, enregistrez sa position puis choisissez un contrôle.","Link a base, record its position and choose a check.") + "</p>" +
+      return h + '<section class="p neuf n3"><h2>' + T("Aucune base à contrôler","No base to check") + "</h2><p>" +
+        T("Une antenne qui bouge fausse tous les rovers qui l’utilisent. Cette page le montre.","A moving antenna affects every rover using it. This page shows the movement.") + "</p><ol>" +
+        [[VR.I.base,T("Reliez une base","Connect a base")],[VC.IC.vois,T("Choisissez un contrôle","Choose a check")],
+          [VR.I.alerte,T("Surveillez les écarts au-delà de ","Check offsets above ") + cm(p.threshold_m)]].map(function (a,i) {
+          return '<li class="e' + i + '"><span class="pi">' + VR.ico(a[0]) + "</span><b>" + a[1] + "</b></li>";
+        }).join("") + "</ol>" +
         (op ? '<a class="gros" href="acces-stations.html">' + T("Relier une base","Link a base") + "</a>" : "") + "</section>";
     }
-    var bouge = items.filter(function (b) { return b.state === "moved"; }).slice(0,3);
+    if (d.perime) { h += VC.verdict("mut",T("Positions inconnues","Unknown positions"),
+      T("Dernière lecture il y a ","Last read ") + Math.floor((Date.now()-derniere.at)/1000) + T(" s"," s ago")); }
+    if (d.erreur) { h += VC.verdict("warn",T("La suite de la liste n’a pas pu être lue.","Unable to load the next page."),""); }
+    var journal = d.suivi || d.adoption, f = liste(journal && journal.adoptions)[0];
+    if (f) {
+      var libelles = {diffusion_en_attente:T("Position enregistrée, diffusion en attente.","Position saved, broadcast pending."),
+        diffusee_verifiee:T("Diffusée et vérifiée.","Broadcast and verified."), aucun_relais:T("Aucun relais du hub ne diffuse cette base.","No hub relay broadcasts this base."),
+        remplacee:T("Remplacée depuis par une autre position.","Replaced by another position.")};
+      h += '<div class="ver ' + (f.etat === "diffusee_verifiee" ? "ok" : "mut") + '" role="status"><p><b>' +
+        esc(d.suivi ? suivi : ouvert) + " · " + (Object.hasOwn(libelles,f.etat) ? libelles[f.etat] : inc(lg)) +
+        "</b><span>" + esc([f.detail,f.sourcetable].filter(Boolean).join(" · ")) + "</span></p></div>";
+    }
+    var bouge = (d.deplacements || items).filter(function (b) { return b.state === "moved"; }).slice(0,3);
     var titre = stop ? T("La surveillance des bases est éteinte.","Base monitoring is off.") :
       p.mass_move ? T("Plusieurs bases semblent bouger ensemble. Vérifiez les corrections avant les antennes.","Several bases seem to move together. Check corrections before antennas.") :
       n.moved ? n.moved === 1 && bouge.length ? esc(bouge[0].mountpoint) + T(" a bougé de "," moved by ") + cm(bouge[0].horizontal_m) :
@@ -108,43 +177,57 @@
       n.stopped || n.pending ? (n.pending+n.stopped) + T(" bases pas encore jugées ou à l’arrêt."," bases not judged yet or stopped.") :
       n.in_place + T(" bases contrôlées sont à leur place."," checked bases are in place.");
     var statut = stop || p.mass_move ? "warn" : n.moved ? "err" : n.stopped || p.check_1005 ? "warn" : !n.in_place || n.pending ? "mut" : "ok";
-    h += VC.verdict(statut,titre,stop ? T("Ces états ne sont plus à jour.","These states are out of date.") :
+    if (!d.perime) h += VC.verdict(statut,titre,stop ? T("Ces états ne sont plus à jour.","These states are out of date.") :
       T("Seuil de déplacement","Movement threshold") + " · " + cm(p.threshold_m) + " · " + n.unchecked + T(" non contrôlées"," unchecked"));
-    if (!op) { h += VC.note(T("Réservé aux opérateurs.","Operators only.")); }
+    if (p.check_1005) { h += VC.verdict("warn",String(p.check_1005) + T(" à vérifier"," to check"),
+      T("La position annoncée par la Station diffère de celle du hub.","The position reported by the Station differs from the hub.")); }
+    if (!op && !d.perime) { h += VC.note(T("Réservé aux opérateurs.","Operators only.")); }
     var noms = en ? ["in place","moved","pending","stopped","unchecked"] : ["à leur place","déplacées","pas encore jugées","contrôles arrêtés","non contrôlées"];
-    var icones = [VR.I.coche,VR.I.alerte,VR.I.horloge,VR.I.alerte,VR.I.base];
+    var icones = [VR.I.coche,VC.IC.stop,VR.I.horloge,VR.I.alerte,VC.IC.vide];
     h += '<div class="g"><section class="p c12 vue"><div class="tab"><h2>' + VR.nombre(n.all,lg) + ' bases</h2><div class="bar5" aria-hidden="true">' +
       etats.map(function (k,i) { return n[k] > 0 ? '<i class="e-' + codes[i] + '" style="flex:' + Number(n[k]) + '"></i>' : ""; }).join("") + "</div><ul>" +
       etats.map(function (k,i) { return '<li><button type="button" class="e-' + codes[i] + '" data-etat="' + k + '" aria-pressed="' +
         (filtre === k) + '"' + (n[k] ? "" : " disabled") + '><span class="ei">' + VR.ico(icones[i],{taille:20}) + "</span><b>" + VR.nombre(n[k],lg) +
         "</b><span>" + noms[i] + "</span></button></li>"; }).join("") + "</ul></div>" + cible(p,T,cm) + "</section>";
-    h += '<section class="p c12"><h2>' + T("À regarder","Needs attention") + " · " + p.items_total + "</h2>" +
+    h += '<section class="p c12"><h2>' + (filtre === "attention" ? T("À regarder","Needs attention") : noms[etats.indexOf(filtre)]) + " · " + p.items_total + "</h2>" +
       (n.all > 200 ? '<form id="pos-find"><input maxlength="100" type="search" aria-label="Base" value="' + esc(recherche) + '"><button>' + T("Rechercher","Search") + "</button></form>" : "");
-    h += '<ul class="pos-liste">' + items.map(function (b,i) {
-      var index = etats.indexOf(b.state), why = raisons[b.reason];
+    if (!items.length) { h += "<p>" + T("Aucune base dans cet état.","No base in this state.") + "</p>"; }
+    h += '<ul class="pos-liste bsl">' + items.map(function (b,i) {
+      var index = b.check_1005 ? 3 : etats.indexOf(b.state), why = raisons[b.reason];
       var nom = esc(b.mountpoint), active = b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
       var lib = b.check_1005 ? T("À vérifier · la position annoncée par la Station diffère de celle du hub","Check the Station’s reported position against the hub") :
         Array.isArray(why) ? why[en ? 1 : 0] : noms[index];
-      var r = '<li><details data-base="' + i + '"' + (active ? " open" : "") + '><summary><span class="eta e-' + codes[index] + '">' +
-        VR.ico(icones[index],{taille:17}) + " " + lib + "</span><b>" + nom + "</b>" + cm(b.horizontal_m) + "</summary>";
+      var r = '<li class="bs e-' + codes[index] + '"><details data-base="' + i + '"' + (active ? " open" : "") +
+        '><summary class="bh"><span class="ei">' + VR.ico(icones[index],{taille:20}) + '</span><b class="bt">' + nom +
+        '</b><span class="eta">' + (b.check_1005 ? T("à vérifier","check") : noms[index]) + '</span><span>' +
+        cm(b.horizontal_m) + '</span><span class="ch"></span></summary>';
       if (active) {
-        r += courbe(d.historique,p.threshold_m,T) + "<p>" + T("Est","East") + " " + cm(b.de) + " · " + T("Nord","North") + " " + cm(b.dn) +
-          " · " + T("Hauteur","Height") + " " + cm(b.up_m) + " · " + VR.nombre(b.rovers,lg) + " rovers</p>";
-        var m = d.adoption, sol = d.solution && (d.solution.state || d.solution);
-        if (m && sol && Number.isInteger(m.min_n_serveur) && Number.isInteger(sol.mean_n)) {
-          var eligible = !p.mass_move && !stop && sol.mean_n >= m.min_n_serveur && Number.isInteger(m.generation);
-          r += "<p>" + sol.mean_n + T(" mesures sur "," of ") + m.min_n_serveur + "</p>";
-          if (op) {
-            r += '<button id="pos-adopter"' + (eligible ? "" : " disabled") + ">" + T("Adopter la position…","Adopt position…") + "</button>";
-            if (eligible && accord === b.mountpoint) {
-              r += '<div role="alertdialog" class="ap"><p>' + nom + " · " + cm(b.horizontal_m) + " · " + VR.nombre(b.rovers,lg) + " rovers. " +
-                T("Le relais reprendra la référence. Vérifiez la diffusion directe sur la Station.","The relay will use this reference. Check the Station’s direct broadcast.") +
-                '</p><button id="pos-non">' + T("Annuler","Cancel") + '</button><button id="pos-oui">' + T("Confirmer","Confirm") + "</button></div>";
-            }
+        r += '<div class="bd"><p class="ex">' + lib + "</p>" + courbe(d.historique,p.threshold_m,T,p.generated_at) +
+          '<ul class="faits">' + [[T("Est","East"),cm(b.de)],[T("Nord","North"),cm(b.dn)],[T("Hauteur","Height"),cm(b.up_m)],["Rovers",VR.nombre(b.rovers,lg)]]
+            .map(function (a) { return "<li><span>" + a[0] + "</span><b>" + a[1] + "</b></li>"; }).join("") + "</ul>";
+        var m = d.adoption, sol = d.solution, choix = proposition(d,b);
+        if (op && choix) {
+          var eligible = !p.mass_move && !stop && choix.pret;
+          var mesure = choix.ppp ? sol.mean_n + T(" mesures sur "," measurements of ") + m.min_n_serveur :
+            T("la position mesurée par les voisines","the position measured by neighbours");
+          r += '<p>' + mesure + '</p><button class="gros" id="pos-adopter"' + (eligible ? "" : " disabled") + ">" +
+            T("Adopter la position…","Adopt position…") + "</button>";
+          if (eligible && accord === b.mountpoint && cibleAccord === choix.id) {
+            var question = T("Adopter la position mesurée de ","Adopt measured position of ") + nom + T(" ?","?");
+            r += '<div role="alertdialog" aria-label="' + question + '" class="ap"><h3>' + VR.ico(VR.I.alerte) + question +
+              '</h3><ul class="faits"><li>' + mesure + "</li><li>" + T("À plat ","Horizontal ") + cm(choix.plan) + " · " + T("Hauteur ","Height ") + cm(choix.haut) +
+              "</li><li>" + VR.nombre(b.rovers,lg) + " rovers</li></ul><p><strong>" + T("Par un relais du hub","Through a hub relay") +
+              "</strong>" + T(", la référence publiée changera. ",", the published reference will change. ") +
+              "<strong>" + T("En direct","Directly") + "</strong>" + T(", vérifiez la position sur la Station.",", check the position on the Station.") +
+              '</p><div class="act"><button id="pos-non">' + T("Annuler","Cancel") + '</button><button class="gros" id="pos-oui">' +
+              T("Adopter cette position","Adopt this position") + "</button></div></div>";
           }
+        } else if (op && b.state === "moved") {
+          r += "<p>" + T("Cette mesure ne suffit pas pour adopter une position.","This measurement is not enough to adopt a position.") + "</p>";
         }
-        r += '<div class="pos-actions"><a href="base.html#' + mp + '">' + T("Fiche","Details") +
-          '</a><a href="bases-moderation.html">' + T("Actions automatiques","Automatic actions") + "</a></div>";
+        r += "</div>";
+        r += '<div class="pos-actions"><a class="li" href="base.html#' + mp + '">' + T("Fiche","Details") +
+          '</a><a class="li" href="bases-moderation.html">' + T("Actions automatiques","Automatic actions") + "</a></div>";
       }
       return r + "</details></li>";
     }).join("") + "</ul>";
@@ -152,24 +235,35 @@
     if (n.unchecked && filtre === "attention") {
       h += "<p>" + n.unchecked + T(" bases non contrôlées"," unchecked bases") + "</p>";
       if (op) {
-        h += n.all > 200 ? '<a href="bases.html">' + T("Choisir des bases","Choose bases") + "</a>" :
-          '<button id="pos-choix">' + T("Contrôler ces bases…","Check these bases…") + "</button>";
+        h += n.unchecked > 200 ? '<a class="li" href="bases.html">' + T("Choisir des bases","Choose bases") + "</a>" :
+          '<button class="gros" id="pos-choix">' + T("Contrôler ces bases…","Check these bases…") + "</button>";
         if (selection) {
-          h += '<form class="ap" id="pos-activer"><label><input name="rtk" type="checkbox" role="switch" checked>' +
-            T("Par les voisines","By neighbours") + '</label><label><input name="ppp" type="checkbox" role="switch">' +
-            T("Par satellite","By satellite") + '</label><button>' + T("Contrôler","Check") + " " + selection.length + " bases</button></form>";
+          h += '<form class="ap" id="pos-activer"><h3>' + T("Contrôler ","Check ") + selection.length + " bases</h3>" +
+            VC.rg(VC.IC.vois,T("Par les voisines","By neighbours"),T("Comparer les bases du réseau.","Compare network bases."),
+              VC.sw("pos-rtk",true,T("Par les voisines","By neighbours"),T)) +
+            VC.rg(VC.IC.sat,T("Par satellite","By satellite"),T("Mesurer par PPP.","Measure with PPP."),
+              VC.sw("pos-ppp",false,T("Par satellite","By satellite"),T)) +
+            "<p>" + (p.watch.demote_on_move ? T("Si une antenne a bougé, la base passera seule en « dégradée ».","If an antenna moves, the base will be degraded automatically.") :
+              T("Si une antenne a bougé, le hub vous prévient sans changer l’état de la base.","If an antenna moves, the hub alerts you without changing the base status.")) +
+            '</p>' + VC.acts('<button type="button" id="pos-annuler">' + T("Annuler","Cancel") +
+              '</button><button class="gros" type="submit">' + T("Allumer le contrôle","Enable checks") + "</button>") + "</form>";
         }
       }
     }
     h += '<p role="status">' + esc(retour) + "</p></section>";
     ["neighbours","satellite"].forEach(function (k,i) {
       var m = p.methods[k];
-      h += '<section class="p c6 moy"><h2>' + (i ? T("Par satellite","By satellite") : T("Par les voisines","By neighbours")) + "</h2><p>" +
-        m.requested + T(" demandées"," requested") + " · " + m.observed + T(" donnent une position"," reporting a position") + " · " +
-        (m.requested-m.observed) + T(" sans résultat"," without results") + "</p></section>";
+      var recu = m.requested && m.observed === m.requested;
+      var precision = i ? T("Corrections : ","Corrections: ") + (Number.isFinite(p.ssr_age_s) ? p.ssr_age_s + " s" : T("âge inconnu","unknown age")) :
+        (Number.isFinite(p.rtk_neighbours) ? p.rtk_neighbours : "?") + T(" voisines"," neighbours");
+      h += '<section class="p c6 moy ' + (i ? "k-ssr" : "k-dir") + '"><h2><span class="nic">' + VR.ico(i ? VC.IC.sat : VC.IC.vois) + '</span>' +
+        (i ? T("Par satellite","By satellite") : T("Par les voisines","By neighbours")) + "</h2><p>" + precision + "</p>" +
+        VC.dem(T,m.requested + " bases",m.observed + T(" donnent une position"," reporting a position"),
+          !m.requested || i && !Number.isFinite(p.ssr_age_s) ? "mut" : recu ? "ok" : "warn",
+          (m.requested-m.observed) + T(" sans résultat"," without results")) + "</section>";
     });
-    h += '<section class="p c12 pos-actions"><a href="bases-moderation.html">' + T("Seuil de déplacement","Movement threshold") + " · " + cm(p.threshold_m) +
-      '</a><a href="bases-moderation.html">' + T("Aligner les bases entre elles","Align the bases") + '</a><button id="pos-options" aria-expanded="' +
+    h += '<section class="p c12 pos-actions"><a class="li" href="bases-moderation.html">' + T("Seuil de déplacement","Movement threshold") + " · " + cm(p.threshold_m) +
+      '</a><a class="li" href="bases-moderation.html">' + T("Aligner les bases entre elles","Align the bases") + '</a><button id="pos-options" aria-expanded="' +
       reglages + '">' + T("Toutes les mesures PPP et réglages","All PPP measurements and settings") + "</button></section>";
     if (reglages) { h += d.ppp && d.ssr ? VC.reglagesPosition(lg,d,op) : VR.inconnu(lg,inc(lg)); }
     return h + "</div>";
@@ -181,8 +275,15 @@
     if (!d.pos) { return; }
     var p = d.pos, lg = o.langue(), en = lg === "en";
     function on(id,fn) { var x = main.querySelector("#"+id); if (x) { x.onclick = fn; } }
-    function reload() { accord = ""; selection = null; o.rafraichir(); }
-    function echec(e) { envoi = false; retour = VR.raison(e,lg); o.rendre(); }
+    function reload() { accord = ""; selection = null; o.rendre(); o.rafraichir(); }
+    function echec(e) {
+      envoi = false; accord = "";
+      var conflit = e && e.statut === 409;
+      if (conflit) { cle = ""; }
+      retour = (conflit ? en ? "The base position has changed. Read it again and retry. " :
+        "La position de cette base a changé entre-temps. Relisez, puis recommencez. " : "") + VR.raison(e,lg);
+      o.rendre();
+    }
     function ok() { envoi = false; retour = en ? "Saved" : "Enregistré"; cle = ""; reload(); }
     main.querySelectorAll("[data-etat]").forEach(function (b) {
       b.onclick = function () { filtre = filtre === b.dataset.etat ? "attention" : b.dataset.etat; pages = 1; ouvert = ""; reload(); };
@@ -196,7 +297,7 @@
       };
     });
     var find = main.querySelector("#pos-find");
-    if (find) { find.onsubmit = function (e) { e.preventDefault(); recherche = find.querySelector("input").value; pages = 1; reload(); }; }
+    if (find) { find.onsubmit = function (e) { e.preventDefault(); recherche = find.querySelector("input").value; find.querySelector("input").blur(); ouvert = ""; pages = 1; reload(); }; }
     on("pos-suite",function () { pages++; reload(); });
     on("pos-options",function () { reglages = !reglages; reload(); });
     if (!VC.operateur(d.me)) { return; }
@@ -208,26 +309,57 @@
     });
     var form = main.querySelector("#pos-activer");
     if (form) {
-      form.onchange = function () { form.querySelector("button").disabled = !form.elements.rtk.checked && !form.elements.ppp.checked; };
+      on("pos-annuler",function () { selection = null; o.rendre(); });
+      form.onchange = function () {
+        form.querySelector("[type=submit]").disabled = !form.elements["pos-rtk"].checked && !form.elements["pos-ppp"].checked;
+        form.querySelectorAll(".sw").forEach(function (l) {
+          l.querySelector("b").textContent = l.querySelector("input").checked ? en ? "On" : "Allumé" : en ? "Off" : "Éteint";
+        });
+      };
       form.onsubmit = function (e) {
         e.preventDefault();
-        if (envoi || !selection || !selection.length) { return; }
+        if (d.perime || envoi || !selection || !selection.length) { return; }
         var set = {};
-        if (form.elements.rtk.checked) { set.rtk_enabled = true; }
-        if (form.elements.ppp.checked) { set.ppp_enabled = true; }
+        if (form.elements["pos-rtk"].checked) { set.rtk_enabled = true; }
+        if (form.elements["pos-ppp"].checked) { set.ppp_enabled = true; }
         if (!Object.keys(set).length) { return; }
         envoi = true;
         o.api("/api/v1/bases/bulk",{methode:"POST",corps:{mountpoints:selection,set:set}}).then(ok,echec);
       };
     }
-    on("pos-adopter",function () { accord = ouvert; o.rendre(); });
-    on("pos-non",function () { accord = ""; o.rendre(); });
+    function choixActuel() {
+      if (envoi || p.mass_move || !p.watch.enabled || !VC.operateur(d.me)) { return null; }
+      return proposition(d,p.items.find(function (b) { return b.mountpoint === ouvert; }));
+    }
+    function focus(id) { var x = main.querySelector("#"+id); if (x) { x.focus(); } }
+    function annuler() { accord = ""; o.rendre(); focus("pos-adopter"); }
+    on("pos-adopter",function () {
+      var choix = choixActuel();
+      if (!choix || !choix.pret) { return; }
+      if (cibleAccord !== choix.id) { cle = ""; }
+      cibleAccord = choix.id; accord = ouvert; o.rendre(); focus("pos-non");
+    });
+    on("pos-non",annuler);
+    var confirmation = main.querySelector('[role="alertdialog"]');
+    if (confirmation) { confirmation.onkeydown = function (e) { if (e.key === "Escape" && !envoi) { e.preventDefault(); annuler(); } }; }
     on("pos-oui",function () {
-      if (envoi || p.mass_move || accord !== ouvert || !accord || !d.adoption) { return; }
+      var choix = choixActuel();
+      if (!choix || !choix.pret || accord !== ouvert || !accord || cibleAccord !== choix.id) { annuler(); return; }
+      var base = ouvert;
       cle = cle || crypto.randomUUID();
       envoi = true;
-      o.api("/api/v1/ppp/bases/" + encodeURIComponent(ouvert) + "/adopt?expected_generation=" + d.adoption.generation,
-        {methode:"POST",entetes:{"Idempotency-Key":cle}}).then(ok,echec);
+      var envoiAdoption = choix.ppp ?
+        o.api("/api/v1/ppp/bases/" + encodeURIComponent(base) + "/adopt?expected_generation=" + d.adoption.generation,
+          {methode:"POST",entetes:{"Idempotency-Key":cle}}) :
+        o.api("/api/v1/network/adopt",{methode:"POST",corps:{mountpoints:[base]}});
+      envoiAdoption.then(function (r) {
+        var refus = liste(r && r.refused)[0];
+        if (refus) {
+          envoi = false; accord = ""; retour = refus.reason || refus.detail || String(refus); o.rendre(); return;
+        }
+        suivi = choix.ppp ? base : "";
+        ok();
+      },echec);
     });
   }
   Vigie.page({onglet:"caster.html",sous:"positions.html",demo:true,titre:{fr:"SSR et PPP",en:"SSR and PPP"},
