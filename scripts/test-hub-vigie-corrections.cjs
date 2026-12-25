@@ -49,6 +49,7 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
       localStorage.setItem('rtkc.theme',theme);
       localStorage.setItem('rtkc.daltonien',daltonien ? '1' : '0');
     }, {theme,langue,daltonien});
+    api['/api/v1/branding/name'] = {name:'Réseau Bocage'};
     api[url] = trajet(cas);
     api['/api/v1/overview'].bases = {active:api[url].bases ? api[url].bases.total : 0};
     const avant = lectures.length;
@@ -88,6 +89,8 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     }
     await page.evaluate(()=>document.fonts.ready);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),cas+' '+largeur);
+    if (!daltonien) await require('./vigie-fidelite.cjs').relever(main,
+      '1-corrections-'+cas+(langue === 'en' ? '-en' : '')+'-'+largeur+'-'+(theme === 'light' ? 'clair' : 'sombre'));
     if (capture) await page.screenshot({animations:'disabled',fullPage:true,path:path.join(capture,
       '1-corrections-'+cas+(langue === 'en' ? '-en' : '')+'-'+largeur+'-'+(theme === 'light' ? 'clair' : 'sombre')+'.png')});
   }
