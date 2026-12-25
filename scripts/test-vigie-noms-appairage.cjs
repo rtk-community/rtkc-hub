@@ -25,4 +25,28 @@ essai(async ({page, bloc, api, ouvrir}) => {
   assert.equal(await annuler.count(),1);
   assert.match(await annuler.locator('xpath=ancestor::tr').innerText(),/Automatique/);
   console.log('États des bases et décisions automatiques vérifiés');
+  // Réponse simulée, aucune écriture transmise au hub.
+  let changements = 0;
+  await page.route('**/api/v1/transforms/1', async route => {
+    const req = route.request();
+    if (req.method() !== 'PATCH') return route.fallback();
+    assert.deepEqual(req.postDataJSON(), {enabled:true});
+    changements++;
+    await route.fulfill({json:{warning:'essai'}});
+  });
+  api['/api/v1/transforms'][0].enabled = false;
+  for (const [lang, bouton, texte] of [
+    ['fr','Démarrer','Modification enregistrée. La configuration du caster n’a pas été appliquée.'],
+    ['en','Start','Change saved. The caster configuration was not applied.']
+  ]) {
+    await page.evaluate(l => localStorage.setItem('rtkc.lang',l), lang);
+    await ouvrir('transformations.html');
+    await bloc.getByRole('button',{name:bouton,exact:true}).first().click();
+    const avis = bloc.locator('.msg[role="status"]').filter({hasText:texte});
+    await avis.waitFor();
+    assert.match(await avis.getAttribute('style'), /var\(--warn\)/);
+    assert.equal(await avis.count(),1);
+  }
+  assert.equal(changements,2);
+  console.log('Relais : avertissement après écriture en français et anglais');
 }).catch(e => {console.error(e); process.exitCode = 1;});
