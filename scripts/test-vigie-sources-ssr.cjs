@@ -109,6 +109,14 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','zero','demo-i
     assert.deepEqual(await main.locator('.ecs').nth(rang).locator('div > span').allTextContents(),
       await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr'?
         ['Radial','Tangentiel','Normal','Horloge']:['Radial','Along-track','Cross-track','Clock']);
+    // Barres réellement tracées, et pas seulement une largeur écrite en pourcentage de rien.
+    const traits=await main.locator('.ecs').nth(rang).locator('i').evaluateAll(l=>l.map(i=>[
+      i.getBoundingClientRect().width,i.querySelector('u').getBoundingClientRect().width,parseFloat(i.querySelector('u').style.width)]));
+    for(const [cadre,trait,part] of traits) {
+      assert.ok(cadre>=60,'barre d’écart écrasée : '+cadre);
+      assert.ok(Math.abs(trait/cadre*100-part)<4,'trait '+trait+' sur '+cadre+' pour '+part+' %');
+    }
+    assert.deepEqual([...new Set(await main.locator('.lst .ri').evaluateAll(l=>l.filter(e=>e.offsetParent).map(e=>e.offsetWidth+'x'+e.offsetHeight)))],['36x36']);
     const inter=main.locator('.reception input[role=switch]').first();
     const rendu=el=>{
       const s=getComputedStyle(el),b=getComputedStyle(el,'::after');

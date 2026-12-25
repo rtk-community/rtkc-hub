@@ -57,6 +57,41 @@ essai(async ({page,bloc,api,ouvrir})=>{
     assert.equal(route,'/api/v1/ssr/sources'+(jours?'/1':''));
     assert.equal(corps.weight,1);
   }
+  // Poids donné source éteinte, puis allumage : même règle des trois jours, même accord.
+  Object.assign(source,{weight:1,enabled:false});
+  for(const jours of [2,3]){
+    source.daily=Array.from({length:jours},(_,i)=>jour(i));
+    await ouvrir('ssr.html');
+    await main.locator('.reception .chb').click();
+    const allumer=main.locator('button[data-ssr=activer]'),n=envois.length;
+    await allumer.click();
+    if(jours===2){
+      await main.getByText(/1 jour manquant/).first().waitFor();
+      assert.equal(await dialog.count(),0);
+    }else{
+      assert.match(await dialog.innerText(),/Elle comptera dans les corrections/);
+      await page.keyboard.press('Escape');
+      assert.equal(envois.length,n);
+      await allumer.click();
+      await valider();
+      assert.deepEqual(envois.at(-1),['PATCH','/api/v1/ssr/sources/1',{enabled:true}]);
+    }
+    assert.equal(envois.length,n+(jours===3));
+  }
+  // Effet annoncé : minimum non lu, puis dernière source d'éphémérides.
+  source.enabled=true;
+  delete cfg.min_providers;
+  for(const [genre,phrase] of [['ssr',/Effet inconnu/],['eph',/dernière source d’éphémérides : le flux s’arrêtera/]]){
+    source.kind=genre;
+    await ouvrir('ssr.html');
+    await main.locator('.reception input[role=switch]').first().click();
+    const question=await dialog.innerText();
+    assert.match(question,phrase);
+    assert.doesNotMatch(question,/continuera/);
+    await page.keyboard.press('Escape');
+  }
+  cfg.min_providers=1;
+  Object.assign(source,{weight:0,enabled:true,kind:'ssr'});
   console.log('SSR · deux jours insuffisants, trois suffisants, ajout et modification confirmés');
   for(const on of [true,false]){
     cfg.enabled=on;

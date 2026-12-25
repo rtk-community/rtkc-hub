@@ -215,10 +215,11 @@
     else if (x && x.kind === "eph") {
       effet = l.some(function (a) { return a !== x && a.kind === "eph" && recue(a); }) ?
         T("Les autres éphémérides restent disponibles.","Other ephemerides remain available.") :
-        T("C’est la dernière source d’éphémérides reçue.","This is the last ephemeris source received.");
+        T("C’est la dernière source d’éphémérides : le flux s’arrêtera.","This is the last ephemeris source: the stream will stop.");
     } else if (x && x.failover_group && l.some(function (a) {
       return a !== x && a.kind === "ssr" && a.failover_group === x.failover_group && a.weight > 0 && recue(a) && a.state.active === false;
     })) { effet = T("Une source en attente prendra le relais.","A standby source will take over."); }
+    else if (x && !Number.isFinite(min)) { effet = T("Effet inconnu : minimum non lu.","Unknown effect: minimum not read."); }
     else if (!x || n < min) { effet = T("Le flux s’arrêtera.","The stream will stop."); }
     else if (n === min) { effet = T("Le flux continuera, juste au minimum.","The stream will continue at the minimum."); }
     else { effet = T("Le flux continuera au-dessus du minimum.","The stream will continue above the minimum."); }
@@ -692,8 +693,16 @@
           o.rendre(); allerForm("ssr-f-user");
         });
       });
+      // Une source SSR entre dans les corrections des rovers : assez de bons jours relevés, puis l'accord.
+      var melanger = async function (x, bt) {
+        var manque = x ? VC.JOURS_MELER - VC.affilee(x.daily || []) : 0;
+        if (manque > 0) { garder(); dire("warn",manque + (manque===1 ? (en ? " day missing." : " jour manquant.") : (en ? " days missing." : " jours manquants."))); return false; }
+        return VC.confirmer(bt,lg,en ? "It will count in the corrections sent to rovers." :
+          "Elle comptera dans les corrections envoyées aux rovers.",t.meler);
+      };
       var basculer = async function (x, bt) {
         if (bt.type === "checkbox") { bt.checked = x.enabled; }
+        if (!x.enabled && x.kind === "ssr" && x.weight > 0 && !await melanger(x, bt)) { return; }
         if (x.enabled && !await VC.confirmer(bt,lg,VC.effetSSR(d.ssr,x,lg),en ? "Turn off" : "Éteindre")) { return; }
         bt.disabled = true;
         o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function () {
@@ -787,12 +796,7 @@
           var x = choix === "nouvelle" ? null : src(choix);
           if (x && x.enabled && (!f.enabled || x.mountpoint !== f.mountpoint || x.weight > 0 && !poids) &&
               !await VC.confirmer(bo,lg,VC.effetSSR(d.ssr,x,lg),en ? "Save" : "Enregistrer")) { return; }
-          if (f.enabled && f.kind === "ssr" && poids > 0 && (!x || !x.weight)) {
-            var manque = x && VC.JOURS_MELER - VC.affilee(x.daily || []);
-            if (manque > 0) { garder(); dire("warn",manque + (manque===1 ? (en ? " day missing." : " jour manquant.") : (en ? " days missing." : " jours manquants."))); return; }
-            if (!await VC.confirmer(bo,lg,en ? "It will count in the corrections sent to rovers." :
-              "Elle comptera dans les corrections envoyées aux rovers.",t.meler)) { return; }
-          }
+          if (f.enabled && f.kind === "ssr" && poids > 0 && !(x && x.enabled && x.kind === "ssr" && x.weight > 0) && !await melanger(x, bo)) { return; }
           bo.disabled = true;
           (x ? o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: corps }) : o.api("/api/v1/ssr/sources", { methode: "POST", corps: corps })).then(function (r) {
             message = { sorte: "ok", texte: x ? m.modifiee : m.cree(f.name, r && r.id) }; choix = "nouvelle"; formulaireOuvert = false; brouillon = null; sourcetable = null; o.rafraichir();
