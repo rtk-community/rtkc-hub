@@ -87,6 +87,22 @@ def exercice(binaire, racine, mode):
             vues.extend(b['mountpoint'] for b in doc['items'])
         verifier(sorted(vues) == attendues, '2 400 bases sans trou ni doublon')
         verifier(ms < 300, 'lecture initiale en moins de 300 ms')
+        socle.psql(base, db, """
+          INSERT INTO base_rtk_state(mountpoint,status,at,fixed,de,dn,sigma_u) VALUES
+            ('P0001','fixed',now(),true,0.06,0.08,0.009),
+            ('P0002','fixed',now()-interval '10 minutes',true,0.04,0.03,0.02);
+          INSERT INTO base_ppp_state(mountpoint,status,at,fixed,de,dn,sigma_e,sigma_n) VALUES
+            ('P0001','fixed',now(),true,0.03,0.04,0.003,0.004),
+            ('P0002','float',now(),false,0,0,null,null);
+        """)
+        lignes = {b['mountpoint']: b for b in appel('GET', 'positions?q=P000&limit=200', 200, jeton=lecteur)['items']}
+        premiere, autre = lignes['P0001'], lignes['P0002']
+        verifier(abs(premiere['ppp_horizontal_m']-0.05)<1e-10 and abs(premiere['rtk_horizontal_m']-0.1)<1e-10,
+                 'deux mesures fixées récentes, écarts distincts')
+        verifier(abs(premiere['ppp_sigma_h']-0.005)<1e-10 and premiere['rtk_sigma_u']==0.009,
+                 'précision à plat PPP et précision en hauteur RTK')
+        verifier(autre['ppp_horizontal_m'] is None and autre['rtk_horizontal_m'] is None,
+                 'ni une mesure flottante ni une mesure ancienne ne confirment un déplacement')
     finally:
         rc = h.arreter()
         verifier(rc == 0, 'arrêt propre')
