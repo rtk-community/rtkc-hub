@@ -163,7 +163,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const attendues = await page.evaluate(() => VIGIE_PAGES.filter(x => !['connexion.html', 'invitation.html', 'base.html'].includes(x)));
   const pages = await menu.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
   for (const nom of attendues) assert(pages.includes(nom), nom);
-  for (const href of ['positions.html#ppp-bases', 'positions.html#ppp-voisines', 'ginan.html#ssr-combinaison',
+  for (const href of ['positions.html#ppp-bases', 'positions.html#ppp-voisines', 'ssr.html#ssr-combinaison',
     'vbs.html#couverture', 'vbs.html#zones', 'vbs.html#decision', 'vbs-plus.html#vbsp-events', 'ssr.html#ssr-form',
     'transformations.html#tr-json', 'caster.html#sourcetable']) assert(pages.includes(href), href);
   assert.equal(new Set(pages).size, pages.length, 'aucune destination répétée');

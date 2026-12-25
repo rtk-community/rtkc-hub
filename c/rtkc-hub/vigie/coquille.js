@@ -247,7 +247,7 @@ var Vigie = (function () {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
         ["positions.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
         ["positions.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
-        ["ginan.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
+        ["ssr.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
       if (equipe) {
         calculs.push(["ssr.html#ssr-form", fr ? "Ajouter une source SSR" : "Add an SSR source"],
           ["ginan.html#gn-reglages", fr ? "Réglages Ginan" : "Ginan settings"]);

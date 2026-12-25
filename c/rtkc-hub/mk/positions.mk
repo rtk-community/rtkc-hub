@@ -24,3 +24,8 @@ essai-positions: $(B)/mh-backoffice-san
 check: vigie-positions-check
 vigie-positions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-positions.cjs vigie $(B)/gen/vigie
+
+.PHONY: vigie-sources-ssr-check
+check: vigie-sources-ssr-check
+vigie-sources-ssr-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-sources-ssr.cjs vigie $(B)/gen/vigie

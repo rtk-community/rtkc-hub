@@ -529,7 +529,7 @@
         return '<option value="' + esc(x) + '"' + (x === pb ? " selected" : "") + ">" + esc(x) + "</option>";
       }).join("") + "</select></div>" + champ("cs-prov", t.cProv, cfg.provider_id, ' type="number" min="0" max="65535" step="1"' + dis) +
       champ("cs-sol", t.cSol, cfg.solution_id, ' type="number" min="0" max="15" step="1"' + dis) + champ("cs-eph-mp", t.cEphMp, cfg.eph_mountpoint, ' maxlength="100" autocomplete="off"' + dis) + "</div>" +
-      coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), n(Number(cons.sessions) || 0, lg), n(Number(cons.ppp_bases) || 0, lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
+      coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), n(Number(cons.sessions) || 0, lg), cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? "0" : n(cons.ppp_bases, lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
     return '<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combiEtat) + etatC + "</section>" +
       '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combiReg) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>";
   }
@@ -612,13 +612,13 @@
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
       var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
-      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = combinaison(lg, t, d, op);
+      var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = "";
       var ajouts = gin + reste;
       if (fx) {
         // Ginan et PPP fictifs : la même vue, marquée « fictif », commandes désactivées ; convergence et
         // comparaison à la position déclarée en plus, avant le PPP des bases.
         var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
-        ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan) + combinaison(lg, t, d, op);
+        ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan);
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
           publie(lg, t, d) + ecartees(lg, t, d) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
@@ -760,11 +760,17 @@
           if (!(clk >= 0.01 && clk <= 10) || !(orb >= 0.01 && orb <= 10)) { dire("warn", m.tol); return; }
           if (!(Number.isInteger(minp) && minp >= 1 && minp <= 16)) { dire("warn", m.min); return; }
           if (!(Number.isInteger(prov) && prov >= 0 && prov <= 65535) || !(Number.isInteger(sol) && sol >= 0 && sol <= 15)) { dire("warn", m.ids); return; }
+          var cfg = d.ssr.config || {};
+          if ((cfg.enabled && !coche("cs-en") || cfg.output_mountpoint !== out) &&
+              !VR.confirmer(VC.effetSSR(d.ssr, null, lg))) { return; }
           envoyer(bc, "/api/v1/ssr", { enabled: coche("cs-en"), output_mountpoint: out, update_interval_s: itv, max_clock_dev_m: clk, max_orbit_dev_m: orb, min_providers: minp,
             phase_bias_from: val("cs-pb"), provider_id: prov, solution_id: sol, eph_enabled: coche("cs-eph"), eph_mountpoint: eph }, m.ssr);
         });
       }
     }
+  };
+  VC.combinaison = function (lg,d,op) {
+    return (message ? VR.message(message.sorte,message.texte) : "") + combinaison(lg,TXT[lg],d,op);
   };
   VC.reglagesPosition = function (lg,d,op) {
     return (message ? VR.message(message.sorte,message.texte) : "") +
@@ -774,6 +780,7 @@
   VC.courbeDemo = function (lg,x) { return convergence(lg,TXT[lg],x) + comparaison(lg,TXT[lg],x); };
   if (location.pathname.endsWith("/ginan.html")) {
     if (["#ppp-bases","#ppp-voisines"].includes(location.hash)) { location.replace("positions.html" + location.hash); }
+    else if (location.hash === "#ssr-combinaison") { location.replace("ssr.html" + location.hash); }
     else { Vigie.page(definition); }
   }
 })();

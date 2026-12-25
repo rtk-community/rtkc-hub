@@ -193,6 +193,21 @@
     }
   };
   // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
+  var formulaireOuvert = location.hash === "#ssr-form";
+  function basesPPP(cfg,cons) {
+    return cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? 0 : cons.ppp_bases;
+  }
+  VC.effetSSR = function (s,x,lg) {
+    var cfg = s.config || {}, cons = s.consumers || {}, en = lg === "en";
+    var restent = (s.sources || []).filter(function (a) {
+      return a !== x && a.kind === "ssr" && a.enabled && a.weight > 0 && a.state &&
+        a.state.status === "up" && a.state.active !== false && !ancien(a.state.updated_at);
+    }).length;
+    return (x ? x.name : cfg.output_mountpoint) + " · " +
+      (en ? "Remaining providers " : "Fournisseurs restants ") + restent + " · minimum " + (cfg.min_providers ?? "?") +
+      " · " + (cons.sessions ?? "?") + " rovers · " + (basesPPP(cfg,cons) ?? "?") + " bases PPP. " +
+      (en ? "Continue?" : "Continuer ?");
+  };
   var choix = "nouvelle", brouillon = null, sourcetable = null, message = null;
 
   // Âges par constellation de la dernière lecture (null : route absente ou mode démonstration).
@@ -200,7 +215,7 @@
   function ancien(iso) { var s = VC.secondes(iso); return s !== null && s > 300; }
   function etatSource(x, t) {
     var st = x.state;
-    if (!x.enabled) { return ["warn", t.etat.desactivee]; }
+    if (!x.enabled) { return ["mut", t.etat.desactivee]; }
     if (!st || !st.status) { return ["warn", t.etat.sansEtat]; }
     if (ancien(st.updated_at)) { return ["warn", t.etat.ancien]; }
     if (st.status === "reserved") { return ["err", t.etat.reserved]; }
@@ -360,7 +375,7 @@
   function actions(x, t) {
     return '<span style="display:flex;gap:8px;flex-wrap:wrap">' + VR.bouton(t.modifier, { attrs: ' data-ssr="modifier" data-id="' + x.id + '"' }) +
       VR.bouton(x.enabled ? t.desact : t.activer, { attrs: ' data-ssr="activer" data-id="' + x.id + '"' }) +
-      (x.kind === "ssr" && !(Number(x.weight) > 0) ? VR.bouton(t.meler, { attrs: ' data-ssr="meler" data-id="' + x.id + '"' }) : "") +
+      (x.kind === "ssr" && !(Number(x.weight) > 0) ? VR.bouton(t.meler, { attrs: (VC.affilee(x.daily || []) < VC.JOURS_MELER ? " disabled" : "") + ' data-ssr="meler" data-id="' + x.id + '"' }) : "") +
       VR.bouton(t.supprimer, { attrs: ' data-ssr="supprimer" data-id="' + x.id + '"' }) + "</span>";
   }
   function detail(lg, t, d, op) {
@@ -471,6 +486,7 @@
     charger: function (api) {
       // Mode démonstration montré : le SSR fictif, et rien du vrai SSR n'est lu.
       return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ssr"), VR.lireVbs(api)]).then(function (r0) {
+        if (!r0[1]) { return {me:r0[0]}; }
         if (VC.demoActif(r0[1])) { return { me: r0[0], ssr: r0[1].ssr, hist: r0[1].history, vbs: r0[2], mps: null, demoSsr: r0[1] }; }
         return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2], VR.lire(api, "/api/v1/ssr/ages")]);
       }).then(function (r) {
@@ -494,12 +510,23 @@
       var ssrL = l.filter(function (x) { return x.kind === "ssr"; });
       var melees = ssrL.filter(function (x) { return x.enabled && Number(x.weight) > 0; });
       var obs = ssrL.filter(function (x) { return x.enabled && !(Number(x.weight) > 0); });
-      var e = etatCombi(d, t);
+      var e = etatCombi(d, t), en = lg === "en";
+      var actifs = melees.filter(function (x) { return x.state && x.state.status === "up" && x.state.active !== false && !ancien(x.state.updated_at); });
+      var absent = actifs.length < cfg.min_providers;
+      var tard = c && c.last_combined_at && VC.secondes(c.last_combined_at) > 300;
+      var resume = !cfg.enabled ? (en ? "Combined stream off." : "Flux combiné éteint.") :
+        tard ? (en ? "No SSR output for " : "Le flux SSR ne sort plus depuis ") + Math.floor(VC.secondes(c.last_combined_at)/60) + " min" :
+        e[0] === "ok" && c.last_combined_at ? (en ? "SSR stream is flowing." : "Le flux SSR sort.") : e[1];
+      haut += VC.verdict(!cfg.enabled ? "mut" : tard ? "err" : e[0],resume, !l.length ?
+        (en ? "No SSR source. Optional." : "Aucune source SSR. C’est facultatif.") :
+        (absent ? (en ? "Not enough providers" : "Fournisseurs insuffisants") : e[0] === "err" || tard ?
+          (en ? "Unknown cause" : "Cause inconnue") : (en ? "Providers received" : "Fournisseurs reçus")) + " · " + actifs.length + " / " + ssrL.length);
+      if (!op) { haut += VC.note(en ? "Operators only." : "Réservé aux opérateurs."); }
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
       var etat = '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(e[0], e[1]) + VC.chiffres([
         [t.flux, cfg.enabled ? Vigie.esc(cfg.output_mountpoint || "—") : t.fluxAucun], [t.melees, t.sur(melees.length, ssrL.length)],
         [t.observateur, obs.length + (obs.length ? " (" + obs.slice(0, 2).map(function (x) { return Vigie.esc(x.name); }).join(", ") + (obs.length > 2 ? "…" : "") + ")" : "")],
-        [t.age, age], [t.utilise, t.conso(Number(cons.ppp_bases) || 0, Number(cons.sessions) || 0)]]) + "</section>";
+        [t.age, age], [t.utilise, t.conso(basesPPP(cfg,cons) ?? "?", cons.sessions ?? "?")]]) + "</section>";
       var corps;
       if (!l.length) { corps = VR.vide("vide", VR.VIDE_TXT[lg].rien, t.vide); }
       else if (tel) {
@@ -519,27 +546,35 @@
           }).join("") + "</tbody></table></div>" +
           '<p style="margin:10px 0 0;font-size:12.5px;color:var(--mut)">' + (d.hist && d.hist.enabled ? t.noteHeure : t.noteJour) + "</p>";
       }
-      var sources = '<section class="p c12">' + VR.tete("caster", t.sources, VR.nombre(l.length, lg)) + corps + "</section>";
+      var reception = l.map(function (x) {
+        var st = etatSource(x,t);
+        return '<li><span><b>' + Vigie.esc(x.name) + "</b> · " + Vigie.esc(x.mountpoint) + "<br>" +
+          VR.point(st[0],st[1]) + " · " + (x.state && x.state.last_rx_at ? VC.ilya(x.state.last_rx_at,lg) : "—") +
+          '</span><button type="button" class="interrupteur" role="switch" aria-label="' + Vigie.esc(x.name) +
+          '" aria-checked="' + !!x.enabled + '" data-ssr="activer" data-id="' + Number(x.id) + '"' +
+          (op && !fx ? "" : " disabled") + '></button></li>';
+      }).join("");
+      var sources = '<section class="p c12">' + VR.tete("caster",en ? "What the hub receives" : "Ce que le hub reçoit",VR.nombre(l.length,lg)) +
+        (l.length ? '<ul class="reception">' + reception + '</ul><details><summary>' + (en ? "Technical details" : "Détails techniques") + "</summary>" + corps + "</details>" : corps) + "</section>";
       var graphe = '<section class="p c7">' + VR.tete("courbe", t.courbe, t.courbeDroite) + courbe(lg, t, d) + "</section>";
-      var ajouts = detail(lg, t, d, op) + (op ? formulaire(lg, t, d) : "");
+      var ajouts = detail(lg, t, d, op) + (op && formulaireOuvert ? formulaire(lg, t, d) : "") + VC.combinaison(lg,d,op && !fx);
       if (fx) {
         // SSR fictif : la même vue, marquée « fictif », commandes désactivées ; flux et alertes en plus.
         var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat + sources + graphe + comptes(lg, t, d, op) +
           fluxFictifs(lg, t, d.demoSsr) + alertesFictives(lg, t, d.demoSsr) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
-      return haut + '<div class="g">' + etat + sources + graphe + comptes(lg, t, d, op) + "</div>" +
+      return haut + '<div class="g">' + sources + '<h2 class="c12">' + (en ? "What it publishes" : "Ce qu’il publie") + "</h2>" + etat + graphe + comptes(lg, t, d, op) + "</div>" +
         (ajouts ? '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>" : "");
     },
     brancher: function (main, d, o) {
-      VR.suivre(o);
-      VR.brancherReessayer(main, o);
+      VC.brancherCalcul(main,d,o);
       // SSR fictif : aucune commande branchée (boutons et champs déjà désactivés).
       if (!d.ssr || d.demoSsr) { return; }
       var lg = o.langue(), t = TXT[lg], l = d.ssr.sources || [];
       var $ = function (id) { return main.ownerDocument.getElementById(id); };
       var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };
-      var echec = function (e) { dire("err", t.msg.echec + VR.raison(e, lg)); };
+      var echec = function (e) { dire("err", t.msg.echec + VR.raison(e, lg)); o.rafraichir(); };
       var src = function (id) { return l.find(function (x) { return String(x.id) === String(id); }); };
       var lire = function () {
         var v = function (id) { var e = $(id); return e ? e.value : ""; };
@@ -549,9 +584,11 @@
       };
       var garder = function () { if ($("ssr-f-nom")) { var b = lire(); delete b.password; brouillon = b; } };
       var allerForm = function (focus) {
+        if (!formulaireOuvert) { formulaireOuvert = true; o.rendre(); }
         var f = $("ssr-form");
         if (f) { f.scrollIntoView({ block: "start" }); var c = $(focus || "ssr-f-nom"); if (c) { c.focus(); } }
       };
+      if (location.hash === "#ssr-form" && !formulaireOuvert) { formulaireOuvert = true; o.rendre(); return; }
       var b = $("ssr-ajouter");
       if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
       b = $("ssr-lire-st");
@@ -561,6 +598,7 @@
       if (b && AGES) {
         var bg = b, on = !AGES.enabled;
         bg.addEventListener("click", function () {
+          if (!on && !VR.confirmer(lg === "en" ? "Stop collection and erase recorded ages?" : "Arrêter la collecte et effacer les âges enregistrés ?")) { return; }
           bg.disabled = true;
           o.api("/api/v1/ssr/ages/settings", { methode: "PUT", corps: { enabled: on } }).then(function () {
             message = { sorte: "ok", texte: on ? t.agesMsg.on : t.agesMsg.off }; o.rafraichir();
@@ -571,6 +609,7 @@
       b = $("ssr-autre-compte");
       if (b) { var ba = b; ba.addEventListener("click", function () { choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-user"); }); }
       var basculer = function (x, bt) {
+        if (x.enabled && !VR.confirmer(VC.effetSSR(d.ssr,x,lg))) { return; }
         bt.disabled = true;
         o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function () {
           message = { sorte: "ok", texte: x.enabled ? t.msg.desactivee : t.msg.activee }; o.rafraichir();
@@ -589,13 +628,13 @@
           if (act === "modifier") { choix = x.id; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }
           else if (act === "activer") { basculer(x, bt); }
           else if (act === "meler") {
-            if (!VR.confirmer(t.melerQ(x.name))) { return; }
+            if (VC.affilee(x.daily || []) < VC.JOURS_MELER || !VR.confirmer(t.melerQ(x.name))) { return; }
             bt.disabled = true;
             o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { weight: 1 } }).then(function () {
               message = { sorte: "ok", texte: t.msg.melee }; o.rafraichir();
             }, function (e) { bt.disabled = false; echec(e); });
           } else if (act === "supprimer") {
-            if (!VR.confirmer(t.supprimerQ(x.name))) { return; }
+            if (!VR.confirmer(t.supprimerQ(x.name) + " " + VC.effetSSR(d.ssr,x,lg))) { return; }
             bt.disabled = true;
             o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "DELETE" }).then(function () {
               if (choix === x.id) { choix = "nouvelle"; brouillon = null; }
@@ -631,6 +670,7 @@
         var bo = b;
         bo.addEventListener("click", function () {
           var f = lire(), m = t.msg;
+          if (!f.name && choix === "nouvelle") { f.name = f.mountpoint; }
           if (!f.name) { dire("warn", m.nom); return; }
           if (!/^\S{1,100}$/.test(f.mountpoint)) { dire("warn", m.mp); return; }
           if (f.auth_env && !/^SSR_AUTH_[A-Za-z0-9_]+$/.test(f.auth_env)) { dire("warn", m.env); return; }
@@ -645,10 +685,12 @@
             notes: f.notes, failover_group: f.failover_group, priority: prio, tls: f.tls };
           if (f.password) { corps.password = f.password; }
           if (port !== null) { corps.port = port; }
-          bo.disabled = true;
           var x = choix === "nouvelle" ? null : src(choix);
+          if (x && x.enabled && (!f.enabled || x.mountpoint !== f.mountpoint || x.weight > 0 && !poids) &&
+              !VR.confirmer(VC.effetSSR(d.ssr,x,lg))) { return; }
+          bo.disabled = true;
           (x ? o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: corps }) : o.api("/api/v1/ssr/sources", { methode: "POST", corps: corps })).then(function (r) {
-            message = { sorte: "ok", texte: x ? m.modifiee : m.cree(f.name, r && r.id) }; choix = "nouvelle"; brouillon = null; sourcetable = null; o.rafraichir();
+            message = { sorte: "ok", texte: x ? m.modifiee : m.cree(f.name, r && r.id) }; choix = "nouvelle"; formulaireOuvert = false; brouillon = null; sourcetable = null; o.rafraichir();
           }, function (e) { bo.disabled = false; echec(e); });
         });
       }

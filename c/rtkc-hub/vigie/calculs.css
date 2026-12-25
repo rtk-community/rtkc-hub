@@ -74,3 +74,10 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 .pos-liste a,.pos-liste button,.pos-actions a{display:inline-flex;align-items:center;min-height:44px}
 .pos-liste summary b{margin-inline:8px}.pos-liste .mesure{display:block;width:100%;height:auto}
 .pos-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+
+.reception{list-style:none;padding:0;margin:0}
+.reception li{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:68px;border-block-end:1px solid var(--line);overflow-wrap:anywhere}
+.reception button[role=switch]{flex:none;width:46px;height:26px;border-radius:20px;background:var(--mut);padding:3px;border:0}
+.reception button[role=switch]::after{content:"";display:block;width:20px;height:20px;border-radius:50%;background:white}
+.reception button[aria-checked=true]{background:var(--ok)}
+.reception button[aria-checked=true]::after{margin-inline-start:auto}
