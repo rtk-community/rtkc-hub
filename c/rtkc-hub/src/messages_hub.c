@@ -63,6 +63,7 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"vie_privee.sessions_fines", "{0} sessions de rover terminées avec une position plus fine que 0,1°"},
 	{"ppp.ecart", "position PPP à {0} m (horizontal) / {1} m (vertical) de la référence"},
 	{"reseau.mode_commun", "mode commun sur le réseau : {0*} sur {1} bases sur {2} ; cause probable : {3*}"},
+	{"reseau.reference_alignee_compte", "référence alignée sur le réseau par le compte n° {0} : E {1} N {2} U {3} m"},
 	{"surv.epoques", "{0} % d'époques manquantes (récepteur ou micro-ordinateur saturé)"},
 	{"reseau.mode_commun_base", "mode commun : {0} bases sur {1} au même moment ({2*}) ; cause probable : {3*}"},
 	{"surv.trames", "{0} % de trames corrompues (câble ou liaison série du récepteur)"},

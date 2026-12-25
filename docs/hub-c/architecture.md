@@ -213,6 +213,7 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | Heure UTC d'une GGA coupant un caractère UTF-8 aux octets 2 ou 4 (#287) | panique du poller | « pas d'heure » | défaut du Rust ; le caster n'écrit que des chiffres |
 | Fenêtres du suivi d'un rover (#287) | sans borne | 4 096 éléments | borne mémoire (120 en usage normal) |
 | Jeton `ai1` révoqué par désactivation du compte (#287) | accepté 60 s (cache) | refusé aussitôt | plus strict |
+| Lectures d'un compte IA | tout, sauf une liste d'interdits | liste fermée, réponses sans donnée personnelle ([assistant-ia](assistant-ia.md)) | plus strict ; `make essai-portee-ia` |
 | Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3, décision D5 du 08/12/2026 |
 | Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
 | Lien « mot de passe oublié » sans `HUB_PUBLIC_URL` | l'en-tête `Host` est recopié | adresse reconstruite à partir du nom et du port validés, en minuscules ; autre forme : aucun lien, même réponse | plus strict ; `make essai-lien-mot-de-passe` |

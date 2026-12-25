@@ -574,9 +574,8 @@ void mh_h_engine_network_adopt(mh_ctx *c)
 		key.len = 0;
 		mh_buf_putf(&key, "network:adopt:%s:%lld", mp, (long long)time(nullptr));
 		msg.len = 0;
-		mh_buf_puts(&msg, "référence alignée sur le réseau par ");
-		mh_buf_put(&msg, u.name, u.name_len);
-		mh_buf_puts(&msg, " : E ");
+		/* le compte par son numéro, jamais par son nom (D4) */
+		mh_buf_putf(&msg, "référence alignée sur le réseau par le compte n° %" PRId64 " : E ", u.id);
 		mh_rs_fixed(&msg, dcell(r, i, 1), 3, true);
 		mh_buf_puts(&msg, " N ");
 		mh_rs_fixed(&msg, dcell(r, i, 2), 3, true);

@@ -489,7 +489,17 @@ json_t *mh_host_suggest(const json_t *last, const json_t *state, bool avg_row, c
 	if (json_is_true(at(up, "reboot_required")))
 		push(v, nullptr, "warn", "Redémarrage requis",
 		     "Un noyau ou une bibliothèque système mis à jour attend un redémarrage (à faire hors des créneaux d'usage).");
-	if (as_u64(at(up, "hub_behind"), &n) && n > 0) {
+	/* Un hôte qui lit les versions publiées : c'est la version qui s'annonce (routes_versions.c), pas
+	 * chaque commit. Le retard sur la branche reste écrit dans Système › Mises à jour. Code local modifié
+	 * (versions « divergentes ») : aucune version ne s'annonce, le conseil d'avant reste. */
+	bool par_version = json_is_object(at(up, "hub_releases"));
+	size_t k;
+	const json_t *e;
+	json_array_foreach(at(at(up, "hub_releases"), "items"), k, e) {
+		const char *etat = json_string_value(at(e, "state"));
+		par_version = par_version && !(etat && !strcmp(etat, "divergente"));
+	}
+	if (!par_version && as_u64(at(up, "hub_behind"), &n) && n > 0) {
 		mh_buf m;
 		mh_buf_init(&m, 0);
 		mh_buf_putf(&m, "%" PRIu64 " commit%s en retard sur la branche ", n, n > 1 ? "s" : "");

@@ -53,7 +53,7 @@ mongo-cxx comme l'image officielle.
 
 Mise en route, sur le serveur :
 
-1. Hub : Moteur GNSS → Ginan → activer ; choisir le point de montage (`GINAN0` par défaut) et les
+1. Hub : Réseau › Calculs GNSS › Ginan, allumer ; choisir le point de montage (`GINAN0` par défaut) et les
    orbites de départ (sortie combinée du hub par défaut). Donner les bases une à une (tiroir de la
    base → « Ginan ») : il faut l'antenne réelle et une position de référence ; une base qui ne les
    a pas est écartée, avec la raison, dans la carte Ginan.

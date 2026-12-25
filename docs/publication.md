@@ -279,10 +279,75 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
    corriger alors dans le brouillon la phrase des notes qui dit que l'archive n'a été installée
    nulle part : dire sur quelle machine et ce qui a été vu.
 7. **Publier** : bouton « Publish release ». C'est le seul geste qui rend la version publique.
+8. **L'annoncer aux hubs installés** : par une modification relue de `main`, ajouter la version à
+   [`deploy/versions-publiees.json`](../deploy/versions-publiees.json) (paragraphe 4 bis).
+   **Jamais avant l'étape 7** : une étiquette qui n'existe pas encore est ignorée, et les hubs
+   écrivent « impossible à vérifier » tant qu'elle est dans la liste.
 
 En cas d'échec d'une tâche : la relancer (« Re-run jobs », dans les 24 heures ; au-delà,
 « Re-run all jobs »), ou lancer le flux à la main sur l'étiquette. Si un brouillon existe déjà pour cette étiquette, le flux refuse de l'écraser : le
 supprimer d'abord (paragraphe 6).
+
+## 4 bis. Annoncer une version aux hubs installés
+
+Chaque hub lit la liste `deploy/versions-publiees.json` de la branche `main`, toutes les 5
+minutes, avec la récupération `git` qu'il fait déjà. Rien n'est envoyé, rien n'est suivi, et
+**rien ne s'installe seul** : un administrateur voit un bandeau, puis clique « Mettre à jour »
+dans **Système › Mises à jour**. La liste est vide tant qu'aucune version n'est annoncée.
+
+```json
+{"format": 1, "versions": [
+  {"version": "1.0.1", "etiquette": "v1.0.1", "publiee_le": "2027-01-10T09:00:00Z",
+   "gravite": "normale",
+   "resume": {"fr": "Corrige la carte des bases.", "en": "Fixes the base map."},
+   "etalement": [[0, 10], [3, 50], [7, 100]],
+   "suspendue": false}
+]}
+```
+
+| Champ | À écrire |
+| --- | --- |
+| `version`, `etiquette` | le numéro, et le même avec `v` devant. L'étiquette doit exister dans le dépôt et son commit être dans `main` |
+| `publiee_le` | date et heure UTC de la publication ; l'étalement compte à partir d'elle |
+| `gravite` | `normale` : bandeau jaune ; `securite` (faille corrigée) ou `defaut-grave` : bandeau rouge |
+| `resume` | une ligne par langue, 300 caractères au plus, sans mise en forme |
+| `etalement` | paires `[jour, pourcentage de hubs]`, croissantes, terminées par 100 |
+| `suspendue` | `false` ; `true` arrête l'annonce |
+
+**La gravité se déclare, elle n'est jamais devinée.** Absente ou mal écrite, elle vaut
+« normale ». Mettez `securite` ou `defaut-grave` seulement si laisser l'ancienne version en
+service est dangereux. Une version ordinaire publiée ensuite ne cache pas la précédente : tant
+que la correction grave manque sur un hub, son bandeau reste rouge.
+
+**Le numéro monte toujours.** Une version de numéro plus bas publiée après une plus haute (une
+`1.0.5` après la `1.1.0`) n'est annoncée à aucun hub déjà en `1.1.0`, même grave : donner à une
+correction de sécurité un numéro plus haut que toutes les versions publiées.
+
+**L'étalement.** Avec les valeurs ci-dessus, 10 % des hubs montrent le bandeau le premier jour,
+la moitié au troisième, tous au septième. Chaque hub fait son propre tirage, sur sa machine : il
+ne change pas d'un jour à l'autre, et il est refait à chaque version. Une version `securite` ou
+`defaut-grave` est montrée à tous tout de suite, quel que soit l'étalement écrit. « Rechercher »
+montre toujours la version, même avant le tour de ce hub.
+
+**Suspendre.** Dès qu'une version annoncée se révèle fautive : `"suspendue": true`, par une
+modification de `main`. Au passage suivant de chaque hub (5 minutes environ), le bandeau
+disparaît et l'installation est refusée ; une installation demandée mais pas encore commencée
+est retirée. Un hub qui l'a déjà installée le lit dans Système ›
+Mises à jour. Ne retirez pas l'entrée et ne supprimez pas l'étiquette : les hubs perdraient cette
+information. La suspension ne ramène aucun hub en arrière.
+
+**Versions candidates.** Une version `-rc.N` n'est montrée qu'à un hub déjà installé sur une
+candidate, ou dont l'administrateur a allumé « Proposer aussi les versions candidates (rc) »
+(éteint d'origine).
+
+**Contrôler avant de proposer la modification :**
+
+```sh
+python3 -I deploy/host/versions_publiees.py strict deploy/versions-publiees.json && echo bon
+```
+
+Les essais du dépôt refusent un fichier mal formé. Un hub, lui, ignore l'entrée fautive et écrit
+« impossible à vérifier » plutôt que « à jour ».
 
 ## 5. Vérifier une version téléchargée, puis l'installer
 
@@ -379,13 +444,21 @@ liens, sans les suivre), la seconde sur la liste des fichiers exécutables, que 
 regarde pas. Ces commandes demandent `bash` et les outils GNU (`diff`, `find`). Faites cette
 comparaison sous Linux : sous Windows, `git` peut changer les fins de ligne. **Limite
 importante :** un clone posé sur une étiquette n'est sur aucune branche. Lancé sans argument,
-`deploy/update.sh` (et le bouton de Vigie) le fait alors avancer vers la branche par défaut du
-dépôt telle que le clone la connaît : son état au moment du clonage, puis son état à chaque
-passage du minuteur de l'hôte, qui interroge le dépôt. Ce n'est dans aucun cas une version
-publiée, et rien n'y est vérifié. Ce comportement est lu dans les scripts et rejoué sur un
-petit dépôt d'essai ; il n'a pas été essayé sur un hub installé. Tant que la mise à jour ne
-sait pas viser une version publiée, restez sur une version précise en ne lançant pas la mise à
-jour, et passez à la suivante en refaisant ce paragraphe avec la nouvelle étiquette.
+`deploy/update.sh` (et le bouton « Mettre à jour le hub » de Vigie) le fait alors avancer vers le
+dernier code de la branche par défaut du dépôt. Ce n'est pas une version publiée, et rien n'y est
+vérifié. Ce comportement est rejoué sur un petit dépôt d'essai (`deploy/test-maj-suivi.py`) ; il n'a
+pas été essayé sur un hub installé.
+
+**Pour passer d'une version publiée à la suivante**, et à rien d'autre : le bouton « Mettre à
+jour » de Système › Mises à jour, ou
+
+```sh
+sudo ./deploy/update.sh --version v1.0.1
+```
+
+La version doit être dans la liste des versions publiées et ne pas être suspendue ; un hub déjà
+plus récent n'est pas ramené en arrière. La signature de l'archive n'est pas vérifiée par cette
+voie : elle fait confiance au dépôt `git` (paragraphe 7).
 
 ## 6. Retour arrière
 
@@ -397,14 +470,16 @@ l'étiquette à celui de l'archive, et ne crée rien s'ils diffèrent.
 
 **Une version publiée qui se révèle fautive :**
 
-1. la retirer de la vue du public en la repassant en brouillon
+1. si elle est annoncée, **la suspendre d'abord** dans `deploy/versions-publiees.json`
+   (`"suspendue": true`, paragraphe 4 bis) : les hubs cessent de la proposer ;
+2. la retirer de la vue du public en la repassant en brouillon
    (`gh release edit v1.0.0-rc.1 --draft`), ou au moins la marquer « pre-release » pour qu'elle
    ne soit plus la dernière version proposée ;
-2. écrire en tête de ses notes ce qui ne va pas ;
-3. corriger dans `main`, puis publier une nouvelle version avec un nouveau numéro. On ne
+3. écrire en tête de ses notes ce qui ne va pas ;
+4. corriger dans `main`, puis publier une nouvelle version avec un nouveau numéro. On ne
    remplace jamais les fichiers d'une version déjà publiée, et on ne réutilise jamais une
    étiquette : des personnes ont peut-être déjà vérifié les anciennes empreintes ;
-4. si la faute est grave, relever la version minimale (paragraphe 8).
+5. si la faute est grave, relever la version minimale (paragraphe 8).
 
 **Sur un hub déjà installé avec la version fautive :** le retour à une version précédente n'est
 pas automatique. `deploy/update.sh` fait une copie de la base avant chaque mise à jour, et
@@ -421,8 +496,14 @@ pas été essayé.
 - **L'installation depuis une archive n'a pas été essayée.** `deploy/install.sh` part du dossier
   où il se trouve et n'appelle pas `git`, mais aucune installation complète n'a été faite depuis
   une archive publiée, ni sur un PC ni sur un Raspberry Pi.
-- **La mise à jour ne connaît pas les versions publiées.** `deploy/update.sh` suit une branche
-  avec `git` ; il ne vérifie aucune signature et ne sait pas viser une étiquette (paragraphe 5).
+- **La mise à jour ne vérifie aucune signature.** `deploy/update.sh` passe par `git` : avec
+  `--version`, il installe le commit de l'étiquette, après avoir contrôlé qu'elle est dans la
+  liste des versions publiées et dans `main` ; sans argument, il suit une branche. Dans les deux
+  cas, il fait confiance au dépôt. Un hub installé depuis l'archive, sans `git`, ne reçoit
+  aucune annonce : Vigie y écrit « impossible à vérifier ».
+- **L'annonce d'une version n'a jamais servi pour de vrai.** Aucune version du hub n'est encore
+  annoncée ; la lecture, l'étalement et l'installation ont été essayés sur de petits dépôts
+  d'essai et un faux hub, pas sur un hub installé.
   L'installation sous Windows (`deploy/install.ps1`, pour essayer seulement) prend la branche
   `main` et ne vérifie rien non plus.
 - **La signature couvre les sources du dépôt, pas ce que l'installation télécharge ensuite.**

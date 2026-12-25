@@ -15,7 +15,7 @@
 #            tout ce qui entre est refusé sauf le nécessaire, ports Docker compris ; gardé
 #            seulement si une NOUVELLE session SSH est confirmée, sinon retiré au bout de 2 min) ;
 #   --ssh-cles-seules  avec --vps : connexion SSH par clé seule (si une clé est déjà en place) ;
-#   --ginan  démarre aussi Ginan en mode réseau (profil compose « ginan », deploy/ginan/README.md) ;
+#   --ginan  avec --vps : démarre aussi Ginan en mode réseau (profil compose « ginan », deploy/ginan/README.md) ;
 #   --nom-ntrip=NOM --nom-api=NOM --courriel-acme=ADRESSE  avec --vps : frontal public (contrat
 #            des rovers R12, profil compose « public ») : NTRIP en TLS et API des rovers sur 443,
 #            certificat Let's Encrypt (l'adresse sert de contact ; la donner vaut acceptation des
@@ -52,6 +52,9 @@ for a in "$@"; do
     *) die "option inconnue : $a (--vps, --ginan, --ssh-cles-seules, --sans-pare-feu, --nom-ntrip=, --nom-api=, --courriel-acme=, --help)" ;;
   esac
 done
+if [ "$VPS" = 0 ] && [ "$GINAN" = 1 ]; then
+  warn "--ginan n'agit qu'avec --vps : Ginan ne sera ni installé ni démarré. Sur cette machine, ajoutez ginan à la ligne COMPOSE_PROFILES de .env après l'installation, puis lancez : docker compose up -d ginan (deploy/ginan/README.md)"
+fi
 if [ -n "$PUB_NTRIP$PUB_API$ACME_MAIL" ]; then
   [ "$VPS" = 1 ] || die "--nom-ntrip, --nom-api et --courriel-acme vont avec --vps"
   [ -n "$PUB_NTRIP" ] && [ -n "$PUB_API" ] && [ -n "$ACME_MAIL" ] || die "frontal public : --nom-ntrip, --nom-api et --courriel-acme ensemble"
@@ -405,7 +408,7 @@ if [ "$VPS" = 1 ]; then
       *) NEWP="${CUR:+$CUR,}ginan"
          if grep -q '^COMPOSE_PROFILES=' .env; then sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$NEWP/" .env; else echo "COMPOSE_PROFILES=$NEWP" >> .env; fi ;;
     esac
-    say "Ginan : profil compose activé ; à activer aussi dans le hub (Moteur GNSS → Ginan), puis donner les bases"
+    say "Ginan : profil compose activé ; à activer aussi dans le hub (Réseau › Calculs GNSS › Ginan), puis donner les bases"
   fi
 fi
 
@@ -420,9 +423,16 @@ fi
 frontal_prefix_ok "$(frontal_prefix_from_env)" \
   || die "FRONTAL_SUBNET_PREFIX invalide (trois octets privés RFC 1918, ex. 172.31.254)"
 say "Construction des images (15 à 30 min la première fois sur Raspberry Pi)"
+# Même verrou que deploy/update.sh ; « <> » : jamais bloqué par un tube nommé, rien de vidé.
+mkdir -p backups
+exec 9<> backups/.maj.verrou
+flock -w 5 9 || die "une mise à jour ou une autre opération est en cours : attendre sa fin"
 DOCKER_BUILDKIT=1 docker compose build
 say "Démarrage de la pile"
 docker compose up -d
+# Code en service, pour que deploy/update.sh puisse dire « déjà à jour » (rien à noter sans dépôt git).
+(. deploy/git-depot.sh; git_depot . update-ref refs/rtkc/maj-faite HEAD) 2>/dev/null || true
+exec 9>&-
 
 say "Attente du back-office"
 HUB_UP=0

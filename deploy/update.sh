@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Mise à jour du Hub de RTK Community : récupère la dernière version, reconstruit et redémarre.
 # Les données (base, configuration générée du caster, sauvegardes) sont conservées.
+#
+#   deploy/update.sh [BRANCHE]            dernier code de la branche suivie, publié ou non
+#                                         (rien à récupérer : « déjà à jour », ni construction ni coupure)
+#   deploy/update.sh --reconstruire [...] construit et redémarre même sans nouveau code
+#   deploy/update.sh --version vX.Y.Z     exactement cette version publiée (deploy/versions-publiees.json) ;
+#                                         refusée si elle est suspendue ; jamais de retour en arrière
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Maintenance déclarée au banc d'endurance (deploy/maintenance.sh) : l'arrêt des services pendant
@@ -8,7 +14,71 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 . deploy/maintenance.sh
 # Git sous l'identité de celui qui a cloné le dépôt, lancement par le minuteur de l'hôte compris.
 . deploy/git-depot.sh
-BRANCH="${1:-$(git_depot . rev-parse --abbrev-ref HEAD)}"
+# Terminal fermé pendant la mise à jour : elle va au bout.
+trap '' HUP
+RECONSTRUIRE=
+if [ "${1:-}" = --reconstruire ]; then RECONSTRUIRE=1; shift; fi
+VERSION=
+if [ "${1:-}" = --version ]; then
+  VERSION=${2:-}
+  if ! [[ "$VERSION" =~ ^v(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}(-rc\.[1-9][0-9]{0,4})?$ ]] || [ $# -ne 2 ]; then
+    echo "Mise à jour refusée : version attendue sous la forme vX.Y.Z ou vX.Y.Z-rc.N. Rien n'a été changé." >&2
+    exit 2
+  fi
+  BRANCH=
+else
+  BRANCH="${1:-HEAD}"
+  # « HEAD » : aussi ce que transmet un update.sh d'avant, relancé sur un dépôt détaché.
+  [ "$BRANCH" != HEAD ] || BRANCH=$(depot_branche .)
+fi
+# Commit d'avant, gardé tant que la mise à jour n'est pas allée au bout : après une construction ratée,
+# le code récupéré est nouveau mais l'ancien hub tourne toujours, et Vigie ne doit pas le dire à jour.
+# Référence git (et pas un fichier de backups/, où un conteneur peut écrire) ; une valeur déjà là reste.
+MAJ_AVANT=refs/rtkc/maj-avant
+maj_commencee() {
+  git_depot . rev-parse --verify -q "$MAJ_AVANT" >/dev/null || git_depot . update-ref "$MAJ_AVANT" "$1"
+}
+# Commit construit et mis en service par la dernière mise à jour allée au bout. Un « git pull » fait à
+# la main change le code, pas cette référence : la mise à jour suivante construit bien.
+MAJ_FAITE=refs/rtkc/maj-faite
+maj_finie() { git_depot . update-ref "$MAJ_FAITE" HEAD; git_depot . update-ref -d "$MAJ_AVANT"; }
+en_service() { [ "$(git_depot . rev-parse -q --verify "$MAJ_FAITE")" = "$(git_depot . rev-parse HEAD)" ]; }
+# Le code en place est celui d'avant (échec avant de le changer, ou code remis à la main) : rien d'inachevé.
+maj_annulee() {
+  [ "$(git_depot . rev-parse -q --verify "$MAJ_AVANT")" != "$(git_depot . rev-parse HEAD)" ] || git_depot . update-ref -d "$MAJ_AVANT"
+}
+# Pendant que git met en place les nouveaux fichiers, la cible est notée ici. Une coupure à ce moment laisse
+# des fichiers à moitié remplacés, que git refuserait ensuite d'écraser, à chaque reprise.
+MAJ_CIBLE=refs/rtkc/maj-cible
+# Aucun fichier suivi n'est modifié, et rien n'occupe la place de ceux que la version $1 ajoute.
+place_nette() {
+  local f
+  [ -z "$(git_depot . status --porcelain --untracked-files=no 2>&1)" ] || return 1
+  git_depot . diff -z --name-only --no-renames --diff-filter=A HEAD "$1" |
+    while IFS= read -r -d '' f; do [ ! -e "$f" ] && [ ! -L "$f" ] || exit 1; done
+}
+avancer() {
+  local code=0
+  # Notée seulement si tout est en l'état : ce qui différera après une coupure viendra d'elle.
+  if place_nette "$1"; then git_depot . update-ref "$MAJ_CIBLE" "$1"; fi
+  git_depot . merge --ff-only "$1" || code=$?
+  sync -f . # fichiers écrits pour de bon avant d'oublier la cible
+  if [ "$code" = 0 ] || place_nette "$1"; then git_depot . update-ref -d "$MAJ_CIBLE"; fi
+  return "$code"
+}
+# Coupure pendant avancer : seuls les fichiers que la nouvelle version change sont remis comme avant.
+remettre_fichiers() {
+  local cible depuis=HEAD
+  cible=$(git_depot . rev-parse -q --verify "$MAJ_CIBLE") || return 0
+  echo "==> Mise à jour coupée pendant la mise en place des fichiers : ils sont remis en état"
+  # Coupée juste après : le code est déjà la cible, seuls ses fichiers sont à revérifier.
+  [ "$(git_depot . rev-parse HEAD)" != "$cible" ] || depuis=$MAJ_AVANT
+  git_depot . reset -q
+  git_depot . diff -z --name-only --no-renames --diff-filter=A HEAD "$cible" | xargs -0 -r rm -f --
+  git_depot . diff -z --name-only --no-renames "$depuis" "$cible" | git_depot . checkout-index -q -f -u -z --stdin || true
+  sync -f .
+  git_depot . update-ref -d "$MAJ_CIBLE"
+}
 verify_storage_overrides() {
   local effective active override
   effective=$(docker compose config --environment)
@@ -35,24 +105,28 @@ mkdir -p backups
 # Suite relancée (RTKC_MAJ_SUITE, plus bas) : le verrou est déjà tenu par le descripteur 9 hérité.
 SUITE=${RTKC_MAJ_SUITE:-}
 if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
-  exec 9> backups/.maj.verrou
-  flock -n 9 || { echo "Mise à jour refusée : une autre mise à jour est en cours." >&2; exit 1; }
+  exec 9<> backups/.maj.verrou
+  flock -w 5 9 || { # 5 s : l'agent de l'hôte le prend un instant à chaque passage
+    echo "Mise à jour refusée : une autre mise à jour ou une autre opération est en cours." >&2; exit 75; }
 fi
-[ -n "$SUITE" ] || echo "==> Sauvegarde préalable de la base"
+. deploy/suivi-maj.sh
+suivi_debut
 # Écrite sous un nom provisoire, puis vérifiée (fin de pg_dump présente) : une copie tronquée ne
 # garde pas un nom de copie valide, que la sauvegarde chiffrée de la nuit (la plus récente des
 # backups/hub-*.sql.gz) aurait emportée à la place de la base.
-AVANT="${RTKC_MAJ_AVANT:-backups/hub-avant-maj-$(date +%Y%m%d-%H%M).sql.gz}"
+AVANT="${RTKC_MAJ_AVANT:-backups/hub-avant-maj-$(date +%Y%m%d-%H%M%S).sql.gz}"
 AVANT_REV="${RTKC_MAJ_AVANT_REV:-$(git_depot . rev-parse HEAD)}"
 # En cas d'échec après ce point, dire d'où l'on vient : la version et la copie de la base d'avant.
 fin() {
   local code=$?
   rm -f "$AVANT.tmp"
+  [ "$code" -eq 0 ] || maj_annulee || true
   if [ "$code" -ne 0 ] && [ -s "$AVANT" ]; then
     echo "ÉCHEC de la mise à jour (code $code). Version d'avant : $AVANT_REV ; base d'avant : $AVANT." >&2
     echo "Les conteneurs déjà en service ne sont remplacés qu'à l'étape « Construction et redémarrage »." >&2
   fi
   maintenance_fin "$code"
+  suivi_fin "$code"
 }
 trap fin EXIT
 if [ -n "$SUITE" ]; then
@@ -61,6 +135,12 @@ if [ -n "$SUITE" ]; then
   MAINTENANCE_MOTIF=${RTKC_MAJ_MAINT_MOTIF:-}
 else
 maintenance_debut "mise à jour du hub (update.sh)"
+# Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
+if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
+  echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
+fi
+suivi etape=copie
+echo "==> Sauvegarde préalable de la base"
 (
   umask 077
   docker compose exec -T db pg_dump -U hub -d hub --no-owner | gzip -9 > "$AVANT.tmp"
@@ -68,21 +148,58 @@ maintenance_debut "mise à jour du hub (update.sh)"
     || { echo "Mise à jour refusée : copie préalable de la base incomplète, rien n'a été changé." >&2; exit 1; }
   mv "$AVANT.tmp" "$AVANT"
 )
-echo "==> Récupération de $BRANCH"
-git_depot . fetch origin "$BRANCH"
-git_depot . merge --ff-only "origin/$BRANCH"
+suivi etape=recuperation
+remettre_fichiers
+if [ -n "$VERSION" ]; then
+  echo "==> Récupération de la version $VERSION"
+  depot_recuperer .
+  # La liste des versions est relue à cet instant : une version suspendue depuis l'annonce est refusée.
+  CIBLE=$(python3 -I deploy/host/versions_publiees.py installable "$PWD" "$VERSION")
+  if [ "$CIBLE" = deja ]; then
+    if git_depot . rev-parse -q --verify "$MAJ_FAITE" >/dev/null && ! en_service; then
+      echo "Le code de la version $VERSION, ou un code plus récent, a été récupéré à la main mais jamais construit : l'ancien hub tourne toujours." >&2
+      echo "Pour le construire, avec le dernier code de la branche suivie : sudo ./deploy/update.sh" >&2
+      rm -f "$AVANT" # copie faite pour rien
+      exit 1
+    fi
+    echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
+    maj_annulee
+    rm -f "$AVANT" # copie faite pour rien
+    SUIVI_ETAT=deja_a_jour
+    exit 0
+  fi
+  maj_commencee "$AVANT_REV"
+  avancer "$CIBLE"
+else
+  echo "==> Récupération de $BRANCH"
+  # Destination nommée : un clone posé sur une étiquette ne suit aucune branche.
+  git_depot . fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+  if [ -z "$RECONSTRUIRE" ] && en_service && git_depot . merge-base --is-ancestor "origin/$BRANCH" HEAD; then
+    echo "Déjà à jour ($BRANCH) : rien n'a été installé, rien n'a été coupé."
+    echo "Pour reconstruire quand même : sudo ./deploy/update.sh --reconstruire"
+    maj_finie
+    rm -f "$AVANT" # copie faite pour rien
+    SUIVI_ETAT=deja_a_jour
+    exit 0
+  fi
+  maj_commencee "$AVANT_REV"
+  avancer "origin/$BRANCH"
+fi
 # Ce script a pu changer avec la version récupérée. Bash lit le fichier au fur et à mesure et git le
 # remplace par un nouveau fichier : sans relance, c'est l'ancienne version qui ferait la suite et
 # sauterait les étapes nouvelles (20/12/2026 sur le serveur d’essai : data/caster-conf non préparé). La suite est
 # donc relancée depuis la nouvelle version, sans refaire la copie de la base ni la récupération.
-if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh deploy/git-depot.sh; then
+if ! git_depot . diff --quiet "$AVANT_REV" HEAD -- deploy/update.sh deploy/maintenance.sh deploy/git-depot.sh deploy/suivi-maj.sh; then
   echo "==> update.sh a changé avec cette version : la suite est faite par la nouvelle version"
   export RTKC_MAJ_SUITE=1 RTKC_MAJ_AVANT="$AVANT" RTKC_MAJ_AVANT_REV="$AVANT_REV" \
     RTKC_MAJ_MAINT_DEBUT="$MAINTENANCE_DEBUT" RTKC_MAJ_MAINT_MOTIF="$MAINTENANCE_MOTIF"
   trap - EXIT
+  if [ -n "$VERSION" ]; then exec bash deploy/update.sh --version "$VERSION"; fi
   exec bash deploy/update.sh "$BRANCH"
 fi
 fi
+maj_commencee "$AVANT_REV"
+suivi etape=preparation
 # Nouveautés d'installation appliquées à chaud (idempotent) : agent serveur et minuteur hôte.
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 # Les secrets de .env ne sont lisibles que par leur propriétaire, même si le fichier a été copié
@@ -120,7 +237,7 @@ mkdir -p data/decipede/firmware
 # Les calibrations individuelles (NGS…) se déposent à côté, en *.atx.
 mkdir -p data/antex
 if [ ! -s data/antex/igs20.atx ]; then
-  curl -fsSL --retry 3 -o data/antex/igs20.atx.part https://files.igs.org/pub/station/general/igs20.atx \
+  curl -fsSL --max-time 300 --retry 3 -o data/antex/igs20.atx.part https://files.igs.org/pub/station/general/igs20.atx \
     && mv data/antex/igs20.atx.part data/antex/igs20.atx \
     || echo "igs20.atx non téléchargé : le déposer à la main dans data/antex/"
 fi
@@ -184,9 +301,17 @@ appliquer_scripts_montes() {
   done
 }
 verify_storage_overrides
+suivi etape=construction rev="$(git_depot . rev-parse --short=12 HEAD)"
 echo "==> Construction et redémarrage"
-DOCKER_BUILDKIT=1 docker compose build
-docker compose up -d --remove-orphans
+git_depot . update-ref -d "$MAJ_FAITE" # reposée par maj_finie : une construction coupée se refait
+DOCKER_BUILDKIT=1 borne "$CONSTRUCTION_MAX" docker compose build
+suivi etape=redemarrage caster="$(caster_touche)"
+borne 1h docker compose up -d --remove-orphans
 appliquer_scripts_montes
-docker image prune -f >/dev/null
-docker compose ps
+maj_finie
+suivi etape=verification
+attendre_hub
+# La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
+docker image prune -f >/dev/null || true
+docker compose ps || true
+SUIVI_ETAT=reussie

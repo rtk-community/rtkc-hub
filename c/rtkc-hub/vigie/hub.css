@@ -129,14 +129,20 @@ button:hover{filter:brightness(1.12)}
 .interrupteur>span{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mut)}
 .interrupteur[data-on="true"]{background:var(--ok)}
 .interrupteur[data-on="true"]>span{left:19px;background:var(--onacc)}
-.tg[aria-pressed="false"] .k,.interrupteur[data-on="false"]{box-shadow:inset 0 0 0 1px var(--mut)}
+/* Le même, dans un formulaire enregistré par un bouton : une case à cocher (role="switch"). */
+input.interrupteur{appearance:none;margin:0;border:0;cursor:pointer}
+input.interrupteur::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mut)}
+input.interrupteur:checked{background:var(--ok)}
+input.interrupteur:checked::after{left:19px;background:var(--onacc)}
+input.interrupteur:disabled{opacity:.55;cursor:default}
+.tg[aria-pressed="false"] .k,.interrupteur[data-on="false"],input.interrupteur:not(:checked){box-shadow:inset 0 0 0 1px var(--mut)}
 .interrupteur[role="switch"]{cursor:pointer}
 .interrupteur[role="switch"]::before{content:"";position:absolute;inset:-3px}
 .interrupteur.gd[role="switch"]::before{inset:-11px -3px}
 [data-regle-inconnue]{font-size:13px;color:var(--mut);text-align:end}
 @media(forced-colors:active){
   .tg .k,.interrupteur{outline:1px solid CanvasText}
-  .tg .k::after,.interrupteur>span{background:CanvasText!important;forced-color-adjust:none}
+  .tg .k::after,.interrupteur>span,input.interrupteur::after{background:CanvasText!important;forced-color-adjust:none}
 }
 .still .tg .k,.still .tg .k::after{transition:none}
 .top>.wrap{position:relative}
@@ -240,3 +246,8 @@ body.tel{max-width:430px;margin:0 auto}
    répondent au clic. Plus de sélecteur « cercle ~ * » : sur les 5 000 points de la carte d'un pays,
    il coûtait plus d'une demi-seconde de mise en page à chaque rendu. */
 svg[data-zoom] g.mk{cursor:pointer}
+/* Volets (ginan.js, meteo.js) : display:flex retire le triangle du navigateur ; un chevron dit que la
+   ligne s'ouvre, et se retourne une fois ouverte. */
+summary.deplier{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+summary.deplier::after{content:"";flex:none;width:8px;height:8px;margin:-4px 0 0 4px;border:solid var(--ink2);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}

@@ -128,7 +128,7 @@ async function navigation(lg, role, file="caster.html") {
     querySelectorAll:query=>query==="[data-lang]"?[block]:query==="[data-lang] > .app"?[app]:[]};
   const run=vm.createContext({
     VIGIE_PAGES:fs.readdirSync(root).filter(f=>f.endsWith(".html")),
-    document:doc,window:{addEventListener() {}},location:{hash:""},clearTimeout,setInterval:()=>0,
+    document:doc,window:{addEventListener() {}},location:{hash:""},clearTimeout,setTimeout:()=>0,setInterval:()=>0,
     MutationObserver:class {observe() {}}, CustomEvent:class {constructor(type) {this.type=type;}},
     fetch:async url=>{
       if (url==="/api/v1/me") comptes++;
@@ -296,21 +296,18 @@ async function fiches(lg) {
   const badge=html=>html.match(/<span class="mot-validation">(.+?<\/span>)<\/span>/)[1];
   assert.match(badge(simple),/var\(--warn\)/);
   assert.equal(badge(simple),badge(allume));
+  // Moteurs dont le programme n'est pas dans le hub : aucune fiche, même seuls au catalogue.
   for (const e of catalog.slice(2,4)) {
     const texte=await carte(e);
-    assert.equal(badge(texte),badge(simple));
-    assert.doesNotMatch(texte,/text-align:right|font-family:.*Mono/);
+    assert.ok(!texte.includes('data-engine="'+e.id+'"'),e.id);
+    assert.ok(!texte.includes(e.name),e.name);
   }
+  // VBS, PPP, SSR : une phrase vraie et le lien vers la page où ils se règlent, ni rôle ni sortie « prévus ».
   for (const e of catalog.slice(4,7)) {
     const texte=await carte(e);
-    assert.ok(texte.includes(en?"Planned role":"Rôle envisagé"));
-    assert.ok(texte.includes(en?"Planned output":"Sortie prévue"));
-    assert.match(texte,/<dd>Corrections<\/dd>/);
+    assert.ok(texte.includes(en?"Set on its own page":"Réglé dans sa propre page"));
+    assert.doesNotMatch(texte,/Rôle envisagé|Planned role|Sortie prévue|Planned output|Ginan,|Calculé par Ginan|Computed by Ginan/);
     assert.doesNotMatch(texte,/<dd>(Non disponible|Not available)<\/dd>/);
-    if (e.id!=="vbs") {
-      assert.ok(texte.includes(en?"Computed by Ginan":"Calculé par Ginan"));
-      assert.match(texte,/href="ssr\.html">(Consulter · Calculs GNSS|View details · GNSS processing)/);
-    }
   }
   assert.ok(simple.includes(en?"Hub container":"conteneur du Hub"));
   const p=testPage("vbs-plus.html",lg);
@@ -348,18 +345,26 @@ async function verifier(lg) {
   const en=lg==="en", manque=en?"Not available":"Non disponible";
   const m=testPage("moteurs.html",lg);
   const cards=await m.render();
-  for (const texte of [manque, "NEAR", "VBS+", "VBSP", en?"Not connected yet":"Pas encore branché", en?"Unvalidated":"Non validé"]) {
+  for (const texte of [manque, "NEAR", "VBS+", "VBSP", en?"Set on its own page":"Réglé dans sa propre page", en?"Unvalidated":"Non validé"]) {
     assert.ok(cards.includes(texte),texte);
   }
   assert.equal((cards.match(/role="switch"/g)||[]).length,1);
-  assert.deepEqual(Array.from(cards.matchAll(/data-usage="(.*?)"/g),x=>x[1]),["rtk_near","rtk_network","ppp_ssr","base_control","other_usage"]);
+  assert.deepEqual(Array.from(cards.matchAll(/data-usage="(.*?)"/g),x=>x[1]),["rtk_near","rtk_network","ppp_ssr","other_usage"]);
   const multi=await testPage("moteurs.html",lg,{catalog:[engine,{id:"second",name:"Second",usage:"rtk_network",connected:true,
     state:"serving",mountpoints:["OTHER"]}]}).render();
   const advice=en?"Each engine keeps its own mountpoint":"Chaque moteur garde son point de montage";
   assert.ok(multi.includes(advice)); assert.ok(!cards.includes(advice));
   for (const mount of ["VBSP","OTHER"]) assert.ok(multi.includes(mount));
-  for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.20","v2.5.1","BSD-2-Clause","PPP-RTK",
-    en?"Positioning service or base checks":"Service de positions ou contrôle des bases"]) assert.ok(cards.includes(text),text);
+  // Programmes absents du hub : ni fiche, ni nom, ni promesse ; les moteurs présents mènent à leur page.
+  for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.20","v2.5.1","BSD-2-Clause","Pas encore branché","Not connected yet","Rôle envisagé","Planned role",
+    "Sortie prévue","Planned output","Calculé par Ginan","Computed by Ginan"]) assert.ok(!cards.includes(text),text);
+  for (const [id,page] of [["vbs","vbs.html"],["ppp","ginan.html#ppp-bases"],["ssr","ssr.html"]]) {
+    const carte=cards.slice(cards.indexOf('data-engine="'+id+'"')).split("</section>")[0];
+    assert.ok(carte.includes('href="'+page+'"'),id);
+    const seule=await testPage("moteurs.html",lg,{search:"?engine="+id}).render();
+    assert.ok(seule.includes('href="'+page+'"'),id+" seul");
+  }
+  assert.ok(!(await testPage("moteurs.html",lg,{search:"?engine=mrtklib"}).render()).includes("MRTKLIB"));
   assert.match(cards,/moteurs\.html\?engine=near/);
   assert.match(cards,/id="vbsp-toggle">/);
   const toggle=m.visible["vbsp-toggle"];

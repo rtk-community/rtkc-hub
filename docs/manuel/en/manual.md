@@ -107,6 +107,8 @@ sudo ./deploy/update.sh
 ```
 
 Database backup, code retrieval, rebuild, migrations, restart.
+Without new code: « Déjà à jour » (already up to date), nothing is interrupted. **Do not power off or
+restart the machine meanwhile**; after an interruption, run the same command again.
 `docker compose` commands must be run **from the hub folder**.
 
 ### Firewall
@@ -401,9 +403,18 @@ credentials (stored server-side, never displayed again) or environment variable.
 
 ### Ginan: regional SSR
 
-**Off by default.** To turn it on: install with `install.sh --ginan` (or
-`COMPOSE_PROFILES=ginan` in `.env`), then tick **Ginan activé** (Ginan enabled) in the **Ginan**
-sub-tab of the **GNSS processing** page. Ginan, in network mode on the hub server
+**Off by default.** To turn it on: first install it on the server, in the hub folder: add
+`ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
+example `COMPOSE_PROFILES=vbs,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
+first build the image and give its name in `GINAN_IMAGE`; the step by step is in
+`deploy/ginan/README.md`. On a rented server,
+`sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
+does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch at the top of the **Ginan**
+sub-tab of the **GNSS processing** page. The switch does not install the program: without it, the
+page says so and nothing is published. Default limits: 8 GB of memory and 4 cores for the computation
+(`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database; disk space has not been measured. Until
+starting orbits are chosen, the setting is “combined output”; if the SSR combination is off, Ginan
+starts from ephemerides only (the page states the value really used). Ginan, in network mode on the hub server
 (compose profile `ginan`), estimates satellite clocks and code and phase biases from our bases and
 publishes an RTCM SSR stream on `GINAN0`. The hub prepares its configuration: **Ginan** switch in
 each base's sheet (or bulk action), mountpoint, starting orbits (combined output, broadcast
@@ -564,15 +575,18 @@ account, start without login or with administration outside the local network, s
 ports seen by the firewall. Each says the probable cause and what to do.
 
 **AI accounts** (Accounts tab, admin): an agent (`ai1.…` token, displayed once) reads bases,
-rovers (without tracks or moderation), caster, streams, engine, and **proposes** actions (note,
+rover statistics, caster status, streams, engine, and **proposes** actions (note,
 state change, message to a station, engine switch, acknowledgement). An operator approves or
 rejects them in **AI agents**; nothing is applied without them. Scopes and quotas per agent;
-situation summary at `GET /api/v1/agent/brief`.
+situation summary at `GET /api/v1/agent/brief`. It can only read a closed list of routes
+(`docs/hub-c/assistant-ia.md`): no sessions, no individual rovers, no accounts, no logs; answers
+carry no IP address, no e-mail address and no precise base position.
 
 **MCP server**: `rtkc-mcp` (a hub program) offers the hub to an agent as a set of tools
 (clients MCP, a local agent): `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
 `network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
-`help`, `proposals`, and one write tool, `propose`. It speaks MCP (JSON-RPC on standard input and
+`help`, `proposals`, and one write tool, `propose` (`reports` is for operators and is refused to an
+AI account: `brief` gives the error reports of the last 24 h). It speaks MCP (JSON-RPC on standard input and
 output) and adds no right to the `ai1.…` token it carries (`RTKC_TOKEN` or
 `RTKC_TOKEN_FILE`, `HUB_URL`, `HUB_CA_FILE` for the hub's CA; `RTKC_MCP_MAX_CHARS` bounds the size
 of answers; old names accepted). Example:

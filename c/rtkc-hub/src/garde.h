@@ -77,8 +77,8 @@ void mh_client_ip(const unsigned char *peer, size_t peer_len, const mh_http_head
 void mh_strlist_free(mh_strlist *l);
 NODISCARD int mh_strlist_push(mh_strlist *l, const char *s, size_t n);
 
-/* Portée d'un jeton de compte IA (ai1), agent::check_scope du Rust : lecture (GET, HEAD) sauf le
- * détail d'un rover, la modération et le flux temps réel ; écriture de ses seules propositions.
+/* Portée d'un jeton de compte IA (ai1) : lecture (GET, HEAD) des seules routes de LECTURES_IA
+ * (garde.c), tout le reste refusé ; écriture de ses seules propositions.
  * Fonction pure, jugée sur le chemin que le routeur sert (mh_http_request_path). */
 NODISCARD bool mh_agent_in_scope(const mh_http_head *h);
 

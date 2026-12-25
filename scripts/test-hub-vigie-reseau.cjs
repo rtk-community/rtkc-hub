@@ -814,9 +814,56 @@ function ok(cond, quoi) {
     eq(await cartes.nth(0).locator(':scope > span').nth(1).textContent(), actives + (actives > 1 ? ' points de montage' : ' point de montage'), 'flux : bases en service (overview du hub)');
     eq(await cartes.nth(1).locator(':scope > span').nth(1).textContent(), vbs.mountpoint, 'flux : point de montage du VBS (hub)');
     ok(/éteint/.test(await cartes.nth(1).locator(':scope > span').nth(3).textContent()), 'flux : VBS éteint sur ce hub');
+    // Couleur de l'état : gris quand c'est éteint, orange seulement pour ce qui est allumé et ne marche pas.
+    const couleurEtat = (i) => cartes.nth(i).locator(':scope > span').nth(3).evaluate((e) => {
+      const pt = e.querySelector('span[aria-hidden]'), s = pt.getAttribute('style');
+      return /--mut/.test(s) ? 'gris' : /--warn/.test(s) ? 'orange' : /--ok/.test(s) ? 'vert' : /--err/.test(s) ? 'rouge' : s;
+    });
+    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['gris', 'gris', 'gris'], 'flux : VBS, SSR et Ginan éteints : gris, pas une anomalie');
     eq(await cartes.nth(2).locator(':scope > span').nth(1).textContent(), ssr.config.output_mountpoint, 'flux : point de montage du SSR combiné (hub)');
     eq(await cartes.nth(3).locator(':scope > span').nth(1).textContent(), ssr.config.ginan_mountpoint, 'flux : point de montage de Ginan (hub)');
-    ok(await main(p).locator('svg[role="img"] path').count() === 8 && await main(p).locator('svg[role="img"] rect').count() === 7, 'flux : schéma (7 nœuds, 8 liaisons)');
+    // Le schéma ne montre que ce qui est allumé ; le reste est nommé dessous.
+    const schema = async () => [await main(p).locator('svg[role="img"] rect').count(), await main(p).locator('svg[role="img"] path').count()];
+    eq([!!vbs.enabled, !!ssr.config.enabled, !!ssr.config.ginan_enabled], [false, false, false], 'flux : VBS, combinaison et Ginan éteints sur ce hub');
+    eq(await schema(), [3, 2], 'flux : schéma d\'un hub où tout est éteint (3 nœuds, 2 liaisons)');
+    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ce qui n\'est pas dessiné est nommé');
+    const remplacer = (route, corps) => p.route(route, (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(corps) }));
+    const etatCarte = (i) => cartes.nth(i).locator(':scope > span').nth(3).textContent();
+    const lancer = async (programme, direct) => {
+      await p.unroute('**/api/v1/vbs');
+      await p.unroute('**/api/v1/ssr');
+      await remplacer('**/api/v1/vbs', { ...vbs, enabled: true, decide_available: programme });
+      await remplacer('**/api/v1/ssr', { ...ssr, config: { ...ssr.config, enabled: true, ginan_enabled: true }, state: { status: direct ? 'publishing' : 'waiting' }, ginan: { status: 'written', stream: { live: direct } } });
+    };
+    // Allumés dans le hub, mais sans programme ni flux : dit sur les cartes, et rien n'est dessiné comme un service.
+    await lancer(false, false);
+    await ouvrir(p, 'flux.html');
+    ok(/allumé, programme non installé/.test(await etatCarte(1)) && !/en virtuel/.test(await etatCarte(1)), 'flux : VBS allumé sans vbsd : « programme non installé »');
+    ok(/allumé, flux absent/.test(await etatCarte(3)) && !/en essai/.test(await etatCarte(3)), 'flux : Ginan allumé, flux absent : dit, pas « en essai »');
+    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['orange', 'orange', 'orange'], 'flux : allumé mais sans programme, en attente ou sans flux : orange');
+    eq(await schema(), [3, 2], 'flux : sans programme ni flux, le schéma ne les dessine pas');
+    // Bases réelles qui ne diffusent pas : gris s'il n'y en a aucune (les archivées ne comptent pas), orange s'il y en a.
+    for (const [etats, sources, couleur] of [[{}, 0, 'gris'], [{ archived: 2 }, 0, 'gris'], [{ active: 1 }, 0, 'orange'], [{ pending: 1, archived: 2 }, 0, 'orange'], [{ active: 1 }, 1, 'vert']]) {
+      await p.unroute('**/api/v1/overview*');
+      await remplacer('**/api/v1/overview*', { ...ov, bases_by_state: etats, sessions_open: { source: sources } });
+      await ouvrir(p, 'flux.html');
+      eq([await couleurEtat(0), /aucune ne diffuse/.test(await etatCarte(0))], [couleur, !sources], 'flux : bases ' + JSON.stringify(etats) + ', ' + sources + ' source : ' + couleur);
+    }
+    await p.unroute('**/api/v1/overview*');
+    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ils sont nommés dessous');
+    await lancer(true, true);
+    await ouvrir(p, 'flux.html');
+    eq(await schema(), [7, 8], 'flux : schéma, tout allumé (7 nœuds, 8 liaisons ; réponses remplacées)');
+    ok(/0 en virtuel/.test(await etatCarte(1)) && /en essai/.test(await etatCarte(3)), 'flux : programme et flux là : « en virtuel », « en essai »');
+    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['vert', 'vert', 'vert'], 'flux : allumés et en marche, Ginan en essai compris : vert');
+    eq(await main(p).locator('[data-flux="hors"]').count(), 0, 'flux : tout allumé, rien d\'écarté');
+    await p.setViewportSize({ width: 390, height: 900 });
+    await ouvrir(p, 'flux.html');
+    eq([await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), await main(p).getByText('le trait pointillé').count()], [0, 0], 'flux : tout allumé à 390 px : rien ne dépasse, pas de légende pour un trait absent');
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.unroute('**/api/v1/vbs');
+    await p.unroute('**/api/v1/ssr');
+    await ouvrir(p, 'flux.html');
     await cartes.nth(1).click();
     await p.waitForURL(/\/vigie\/vbs\.html$/);
     await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .offcard'));
@@ -825,7 +872,16 @@ function ok(cond, quoi) {
     eq(await main(p).locator('.offcard h2').textContent(), 'Cette fonction est éteinte sur ce hub.', 'vbs : fonction éteinte');
     // Interrupteur propre au hub C : plus de VBS_ENABLE à écrire sur le serveur, un bouton pour l'administrateur.
     let tv = await main(p).locator('.offcard').textContent();
+    // Le banc n'a pas vbsd : la page le dit avant d'allumer, avec le guide ; le mode d'emploi du bouton
+    // (sans redémarrage, sans variable du serveur) est celui d'un hub où le programme est là (réponse remplacée).
+    eq(vbs.decide_available, false, 'vbs : programme vbsd absent du banc (hub)');
+    ok(/n’est pas installé sur ce serveur/.test(tv) && /installer-vbs\.md/.test(tv) && /estimation/.test(tv) && !/cliquez sur « Allumer le VBS »/.test(tv), 'vbs : programme absent, dit avant d\'allumer, avec le guide');
+    await p.route('**/api/v1/vbs', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...vbs, decide_available: true }) }));
+    await ouvrir(p, 'vbs.html');
+    tv = await main(p).locator('.offcard').textContent();
     ok(/cliquez sur « Allumer le VBS »/.test(tv) && /sans redémarrage/.test(tv) && !/VBS_ENABLE/.test(tv), 'vbs : dit comment l\'allumer (bouton, sans redémarrage, sans variable du serveur)');
+    await p.unroute('**/api/v1/vbs');
+    await ouvrir(p, 'vbs.html');
     eq(await main(p).locator('.offcard button[data-vbs="allumer"]').textContent(), 'Allumer le VBS', 'vbs : bouton « Allumer le VBS » (administrateur)');
     eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'vbs.html', 'vbs : sous-onglet actif, au cadenas');
     // 3 bis. Allumer : refus à la confirmation (rien d'envoyé), puis accord ; message dans la carte, relecture du hub.
@@ -837,7 +893,7 @@ function ok(cond, quoi) {
     p.reponse = true;
     await main(p).locator('.offcard button[data-vbs="allumer"]').click();
     let mv = await message(p, /^VBS allumé/);
-    ok(/10 s au plus/.test(mv) && /réessaie tout seul/.test(mv), 'vbs : allumé, message (caster absent du banc : rechargement retenté, dit)');
+    ok(/aucune base virtuelle n’est calculée/.test(mv) && /réessaie tout seul/.test(mv), 'vbs : allumé, message (vbsd et caster absents du banc : dits tous les deux)');
     await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main [data-vbs="interrupteur"] .msg'));
     eq(await main(p).locator('.offcard').count(), 0, 'vbs : page « allumé » relue du hub');
     eq(await main(p).locator('[data-vbs="interrupteur"] .msg').count(), 1, 'vbs : message dans la carte de l\'interrupteur');

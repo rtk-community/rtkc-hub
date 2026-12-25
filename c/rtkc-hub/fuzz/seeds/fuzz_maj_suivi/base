@@ -1,0 +1,1 @@
+{"v":1,"id":"x","etat":"en_cours","etape":"construction","cause":null,"debut":"2026-12-24T20:36:44Z","fin":null,"duree_s":312,"duree_precedente_s":1840,"limite_s":10800,"action":"hub-update@v1.0.1","rev":"39f5c25bdedf","caster":null,"images":{"caster":["assemblage",2,2],"backoffice":["compilation",5,12]},"debut_boot":900.1,"avance":950.2,"battement":995.0}

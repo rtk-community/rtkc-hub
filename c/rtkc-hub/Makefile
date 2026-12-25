@@ -433,7 +433,7 @@ $(B)/mh-tls-cli: tools/mh_tls_cli.c $(TLS_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_tls_cli.c $(TLS_SRC) -ljansson -lssl -lcrypto -lm -o $@
 # mh-host : agent serveur (bin/hub_host.rs) ; relevés de l'hôte (host_agent.c), inventaire du
 # stockage (storage_inventory.c), baux de stockage. Rien n'est exécuté sur l'hôte.
-HOST_AGENT_LIB = src/host_agent.c src/horloge.c src/hostfs.c src/storage_inventory.c src/json.c src/http.c src/buf.c src/text.c
+HOST_AGENT_LIB = src/host_agent.c src/versions_etiquette.c src/horloge.c src/hostfs.c src/storage_inventory.c src/json.c src/http.c src/buf.c src/text.c
 HOST_AGENT_SRC = src/host_main.c $(HOST_AGENT_LIB) src/storage_lease.c src/resp.c src/auth.c src/b64.c src/log.c
 $(B)/mh-host: $(patsubst src/%.c,$(B)/%.o,$(HOST_AGENT_SRC))
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ -ljansson -largon2 -lssl -lcrypto -lm -o $@

@@ -80,6 +80,10 @@ MESSAGES = [
     ('alerte close : source refusée hors tunnel depuis 203.0.113.9', 'alerte close : source refusée hors tunnel depuis 203.0.113.x'),
     ('alerte close : validée automatiquement : Station « Lussas » (127.0.0.1) reliée à la nouvelle base AUTO1, en validation ; annulable dans Bases › Appairages',
      'alerte close : validée automatiquement : Station « Lussas » (127.0.0.x) reliée à la nouvelle base AUTO1, en validation ; annulable dans Bases › Appairages'),
+    ('référence alignée sur le réseau par jean.essai : E +0.010 N +0.020 U +0.030 m',
+     'référence alignée sur le réseau par le compte n° 2 : E +0.010 N +0.020 U +0.030 m'),
+    ('alerte close : référence alignée sur le réseau par admin : E -0.010 N +0.020 U +0.030 m',
+     'alerte close : référence alignée sur le réseau par le compte n° 1 : E -0.010 N +0.020 U +0.030 m'),
     # non touchés : aucune forme connue
     ('base LYON1 silencieuse depuis 300 s (dernière adresse 198.51.100.21)', 'base LYON1 silencieuse depuis 300 s (dernière adresse 198.51.100.21)'),
     ('Le compte « jean.essai » a écrit 198.51.100.21 dans un motif', 'Le compte « jean.essai » a écrit 198.51.100.21 dans un motif'),

@@ -16,6 +16,9 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
 
 module.exports = {
   'mises-a-jour.html': {
+    'Mettre à jour': { dlg: /^Installer la version 9\.0\.1 du hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update@v9.0.1') },
+    'Rechercher': { req: /^POST \/api\/v1\/host\/release\/search$/, msg: INTERCEPTEE },
+    'Proposer aussi les versions candidates (rc)': { req: /^PUT \/api\/v1\/host\/release$/, corps: (c) => c && c.candidates === true, msg: INTERCEPTEE },
     'Mettre à jour le hub': { dlg: /^Mettre à jour le hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update') },
     'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
     'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
@@ -28,7 +31,6 @@ module.exports = {
     'Nettoyer les fichiers temporaires': { dlg: /^Nettoyer les fichiers temporaires \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
     'Enregistrer#1': { req: /^PUT \/api\/v1\/branding\/name$/, msg: INTERCEPTEE },
     'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
-    'Mettre à jour le hub': { dlg: /^Mettre à jour le hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update') },
     'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
     'Voir la sortie': { dlg: /^Sortie de la dernière action$/ },
     // Contrôleur local de bascule absent de l'essai : la page le dit, aucune commande n'est envoyée.

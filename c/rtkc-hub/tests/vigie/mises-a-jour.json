@@ -64,7 +64,7 @@
      "cpus": 8,
      "mem_total_bytes": 32000000000,
      "docker": null,
-     "hub_version": "3.4.0",
+     "hub_version": "1.0.0",
      "arch": "x86_64"
     },
     "updates": {

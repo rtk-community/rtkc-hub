@@ -79,6 +79,8 @@ var VR = (function () {
   // Point d'état : ok (rond vert), warn (carré, hachuré pour les daltoniens), err.
   function point(etat, texte) {
     var forme = etat === "ok" ? '<span class="" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:50%;background:var(--ok)"></span>' :
+      // Éteint, ou rien à dire : un état normal, en gris (cercle vide), jamais la couleur d'une anomalie.
+      etat === "mut" ? '<span aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:50%;border:2px solid var(--mut)"></span>' :
       '<span class="' + (etat === "err" ? "he" : "hw") + '" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:2px;background:var(--' +
       (etat === "err" ? "err" : "warn") + ')"></span>';
     return '<span style="display:inline-flex;align-items:center;white-space:nowrap;gap:7px;font-size:13px;color:var(--ink)">' + forme + texte + "</span>";

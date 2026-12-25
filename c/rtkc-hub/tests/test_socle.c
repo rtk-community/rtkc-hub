@@ -377,8 +377,8 @@ static bool portee_ia(const char *methode, const char *cible)
 
 /* H-04 : la portée d'un compte IA est jugée sur le chemin que le routeur sert. Une cible en
  * forme absolue (« http://hôte/chemin », que le routeur ramène au chemin) échappait à la règle :
- * le journal de modération, le détail d'un rover et le flux temps réel étaient servis. Les cas
- * reprennent agent::check_scope du Rust (crates/hub/src/api/agent.rs). */
+ * le journal de modération, le détail d'un rover et le flux temps réel étaient servis. Seules les
+ * lectures de la liste de garde.c sont permises : une route inconnue de la liste est refusée. */
 static void portee_du_compte_ia(void)
 {
 	static const struct {
@@ -387,7 +387,8 @@ static void portee_du_compte_ia(void)
 	} cas[] = {
 		{"GET", "/api/v1/bases", true},
 		{"HEAD", "/api/v1/bases", true},
-		{"GET", "/api/v1/rovers/", true},
+		{"GET", "/api/v1/rovers", false},
+		{"GET", "/api/v1/rovers/", false},
 		{"GET", "/api/v1/rovers/stats", true},
 		{"GET", "/api/v1/rovers/stats/", true},
 		{"GET", "/api/v1/rovers/12", false},
@@ -405,8 +406,24 @@ static void portee_du_compte_ia(void)
 		{"GET", "/api/v1/rover-access/usage.csv", false},
 		{"GET", "/api/v1/vbs/rovers", false},
 		{"GET", "/api/v1/vbs/rovers/", false},
-		{"GET", "/api/v1/vbs/status", true},
-		{"GET", "/api/v1/rover-accountsx", true},
+		/* tout ce qui n'est pas dans la liste est refusé, route nouvelle comprise */
+		{"GET", "/api/v1/vbs/status", false},
+		{"GET", "/api/v1/rover-accountsx", false},
+		{"GET", "/api/v1/route-nouvelle", false},
+		{"GET", "/api/v1/basesx", false},
+		{"GET", "/api/v1/bases/", true},
+		{"GET", "/api/v1/bases/CT01", true},
+		{"GET", "/api/v1/bases/CT01/qc", true},
+		{"HEAD", "/api/v1/bases/CT01/qc/", true},
+		{"GET", "/api/v1/bases//qc", false},
+		{"GET", "/api/v1/bases/CT01/events", false},
+		{"GET", "/api/v1/bases/CT01/qc/x", false},
+		{"GET", "/api/v1/streams/CT01/health", true},
+		{"GET", "/api/v1/sessions", false},
+		{"GET", "/api/v1/ai/requests", false},
+		{"GET", "/api/v1/agents", false},
+		{"GET", "/manuel", true},
+		{"GET", "/", false},
 		{"POST", "/api/v1/agent/proposals", true},
 		{"POST", "/api/v1/agent/proposals/", true},
 		{"POST", "/api/v1/bases", false},

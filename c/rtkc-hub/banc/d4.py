@@ -42,7 +42,7 @@ IP = r'[0-9A-Fa-f:.]+'
 # Mots qui annoncent une des formes réécrites : évite de lire la table des comptes pour rien.
 MOTS = ("Rafale d'échecs", 'Identifiant piège', 'adresse jamais vue', 'compte administrateur',
         'rôle administrateur', 'Mot de passe du compte', 'Appareil suspect', 'Balayage de ports',
-        'Station «', 'hors tunnel', 'connexion:', 'leurre:', 'admin-nouvelle-adresse:', 'pare-feu:')
+        'Station «', 'hors tunnel', 'alignée sur le réseau par', 'connexion:', 'leurre:', 'admin-nouvelle-adresse:', 'pare-feu:')
 
 
 def concerne(texte):
@@ -128,6 +128,8 @@ class Regle:
                    lambda m: m.group(1) + a(m, 2) + ')', t, flags=re.S)
         t = re.sub(rf'^((?:alerte close : )?source refusée hors tunnel depuis )(.*)$',
                    lambda m: m.group(1) + abreger(m.group(2)), t, flags=re.S)
+        t = re.sub(r'^((?:alerte close : )?référence alignée sur le réseau par )(.*?)(?= : E [+-])',
+                   lambda m: m.group(1) + 'le compte ' + (self.numero(m.group(2)) or '« ? »'), t, flags=re.S)
         return t
 
     def ligne_alerte(self, r):

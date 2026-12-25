@@ -310,12 +310,49 @@ def audit_reseau(binaire, base_url, racine):
     socle.sans_rapport_assainisseur(h.texte(), 'journal du hub (audit Réseau)')
 
 
-def apercu_non_acquittees(h, base_url):
+def groupe_hub_vide(binaire, base_url, racine):
+    """Hub neuf, mode démonstration éteint, sans base ni rover : le hub C avec sa collecte (mh-poller) et un
+    faux caster qui ne sert rien. Toutes les pages du menu sont parcourues (scripts/test-hub-vigie-hub-vide.cjs) ;
+    rien n'est semé : ce que la page montre vient d'un hub qu'on vient d'installer."""
+    poller, faux = binaire.parent / 'mh-poller-san', binaire.parent / 'faux-caster'
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vigie_hub_vide')
+    dossier = racine / 'caster-vide'
+    dossier.mkdir()
+    fichiers = {'net': '{}', 'mem': json.dumps({'heap': 1}), 'reload.post': '{"result":1}',
+                'nodes': '{}', 'livesources': json.dumps({'LOCAL': {'livesources': {}}}),
+                'metrics': '# TYPE caster_clients gauge\ncaster_clients 0\n',
+                'sourcetables': json.dumps([{'host': 'local', 'port': 2101, 'mountpoints': {}}]),
+                'virtual': json.dumps({
+                    'mountpoints': [{'name': 'NEAR', 'type': 'near', 'in_sourcetable': True, 'rtcm_filter': None, 'rovers': 0}],
+                    'mountpoints_total': 1, 'rovers': [], 'rovers_total': 0, 'bases': [], 'bases_total': 0, 'truncated': False})}
+    for nom, texte in fichiers.items():
+        (dossier / nom).write_text(texte)
+    port, port_ntrip = socle.port_libre(), socle.port_libre()
+    log = (racine / 'caster-vide.log').open('wb')
+    fc = subprocess.Popen([str(faux), str(port), str(dossier), str(racine / 'caster-vide.journal'), str(port_ntrip)],
+                          env={'MAPI_PASSWORD': 'mapi-factice', 'MAPI_USER': 'admin'}, stdout=log, stderr=subprocess.STDOUT)
+    h = socle.Hub(binaire, base_url, 'essai_vigie_hub_vide', racine / 'vide',
+                  {'ADMIN_PASSWORD': ADMIN_MDP, 'MH_CSP_MODE': 'bloquant', 'MH_POLLER': str(poller),
+                   'CASTER_ADM_PORT': str(port), 'CASTER_PORT': str(port_ntrip), **HORLOGE})
+    try:
+        verifier(h.attendre(), 'hub vide : le hub démarre (collecte, faux caster sans aucun flux)')
+        code = node('test-hub-vigie-hub-vide.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
+        verifier(code == 0, f'hub vide : toutes les pages du menu dans Chromium (code {code})')
+    finally:
+        code = h.arreter()
+        fc.terminate()
+        fc.wait(10)
+        log.close()
+    verifier(code == 0, f'hub vide : le hub s\'arrête proprement (code {code})')
+    socle.sans_rapport_assainisseur(h.texte(), 'journal du hub (hub vide)')
+
+
+def apercu_non_acquittees(h, base_url, base='essai_vigie_ui'):
     """GET /api/v1/overview?unacked=true (propre au hub C, compteur « en cours » de l'en-tête Vigie) :
     alerts_unacked ne compte que les alertes ouvertes non acquittées ; sans le paramètre, pas de champ
-    en plus (réponse du hub Rust)."""
+    en plus (réponse du hub Rust). Un propriétaire n'y compte que les alertes de ses bases."""
     import http.client
-    socle.psql(base_url, 'essai_vigie_ui',
+    socle.psql(base_url, base,
                "INSERT INTO alerts (key, level, source, message) VALUES ('essai:a', 'warning', 'essai', 'a');"
                "INSERT INTO alerts (key, level, source, message, acked_at, acked_by) VALUES ('essai:b', 'warning', 'essai', 'b', now(), 'admin');"
                "INSERT INTO alerts (key, level, source, message, resolved_at) VALUES ('essai:c', 'critical', 'essai', 'c', now())")
@@ -333,7 +370,20 @@ def apercu_non_acquittees(h, base_url):
              f'aperçu ?unacked=true : 1 non acquittée sur 2 ouvertes ({st}, {avec.get("alerts_unacked")}, {avec.get("alerts_open")})')
     st, sans = lire('/api/v1/overview')
     verifier(st == 200 and 'alerts_unacked' not in sans, f'aperçu sans paramètre : réponse du hub Rust, sans alerts_unacked ({st})')
-    socle.psql(base_url, 'essai_vigie_ui', "DELETE FROM alerts WHERE key LIKE 'essai:%'")
+    # Propriétaire de MIENNE : le compteur de l'en-tête dit ce que montre sa liste d'alertes, pas celles du hub.
+    socle.psql(base_url, base,
+               "INSERT INTO users (username, password_hash, role) SELECT 'essai-proprio', password_hash, 'owner' FROM users WHERE username = 'admin';"
+               "INSERT INTO bases (mountpoint, identifier, origin, owner_id) SELECT 'MIENNE', 'Essai', 'local', id FROM users WHERE username = 'essai-proprio';"
+               "INSERT INTO alerts (key, level, source, mountpoint, message) VALUES ('essai:d', 'critical', 'essai', 'MIENNE', 'd')")
+    cx.request('POST', '/api/v1/auth/login', json.dumps({'username': 'essai-proprio', 'password': ADMIN_MDP}), {'content-type': 'application/json'})
+    r = cx.getresponse(); r.read()
+    temoin = '; '.join(c.split(';')[0] for c in r.headers.get_all('set-cookie') or [])
+    st, avec = lire('/api/v1/overview?unacked=true')
+    _, liste = lire('/api/v1/alerts?open=true&limit=200')
+    verifier(st == 200 and avec.get('alerts_unacked') == {'critical': 1} and [x['key'] for x in liste] == ['essai:d'],
+             f'aperçu ?unacked=true, propriétaire : ses alertes seulement ({st}, {avec.get("alerts_unacked")}, {len(liste)} dans la liste)')
+    socle.psql(base_url, base, "DELETE FROM alerts WHERE key LIKE 'essai:%'; DELETE FROM bases WHERE mountpoint = 'MIENNE';"
+                               " DELETE FROM users WHERE username = 'essai-proprio'")
     cx.close()
 
 
@@ -1125,6 +1175,7 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
     hub_groupe(binaire, base_url, racine, 'publiques', env_publiques(racine), groupe_publiques(base_url))
     groupe_rover(binaire, base_url, racine)
     audit_reseau(binaire, base_url, racine)
+    groupe_hub_vide(binaire, base_url, racine)
 
 
 def base_offre(h, base_url, base):
@@ -1291,6 +1342,14 @@ def main():
                     help='développement : seulement l\'ionosphère visible ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-boutons', action='store_true',
                     help='développement : seulement l\'essai des boutons reliés (S.relier) ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-alertes', action='store_true',
+                    help='développement : seulement le groupe « Alertes » et son audit ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-hub-vide', action='store_true',
+                    help='développement : seulement le hub neuf sans base ni rover ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-calculs', action='store_true',
+                    help='développement : seulement les pages « Calculs GNSS » ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-reseau', action='store_true',
+                    help='développement : seulement le groupe « Réseau » et son audit ; jamais à la place de l\'essai complet')
     a = ap.parse_args()
     global CAPTURES
     CAPTURES = a.captures
@@ -1302,6 +1361,28 @@ def main():
             groupe_accueil(Path(a.c).resolve(), base_url, Path(d))
             echecs = ECHECS + socle.ECHECS
             print(f'groupe « accueil » seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_alertes:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'alertes', {}, groupe_alertes(base_url))
+            echecs = ECHECS + socle.ECHECS
+            print(f'groupe « Alertes » et son audit seuls : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_hub_vide:
+            groupe_hub_vide(Path(a.c).resolve(), base_url, Path(d))
+            echecs = ECHECS + socle.ECHECS
+            print(f'hub vide seul : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_calculs:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'calculs',
+                       {'SSR_RESERVED_ACCOUNTS': 'partage', 'HOST_AGENT_TOKEN': JETON_AGENT}, groupe_calculs(base_url))
+            echecs = ECHECS + socle.ECHECS
+            print(f'pages « Calculs GNSS » seules : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_reseau:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'reseau', {}, groupe_reseau)
+            audit_reseau(Path(a.c).resolve(), base_url, Path(d))
+            echecs = ECHECS + socle.ECHECS
+            print(f'groupe « Réseau » et son audit seuls : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_comptes_jetons:
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'comptes_jetons', env_comptes_jetons(), groupe_comptes_jetons(base_url))
