@@ -64,7 +64,7 @@ var VC = (function () {
   }
   // Ligne « clé : valeur ».
   function kv(k, v) {
-    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)">' +
+    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut);overflow-wrap:break-word;min-width:min-content">' +
       k + '</span><span style="' + MONO + ';font-size:13.500px;color:var(--ink);text-align:right">' + v + "</span></div>";
   }
   // Constat : ok, warn, err.

@@ -818,6 +818,9 @@ function fauxCaster() {
     ok(await sansDefilement(p), '[téléphone] rien ne dépasse à 390 px');
     await ouvrir(p, 'ginan.html');
     ok(await sansDefilement(p), '[ginan : téléphone] rien ne dépasse à 390 px');
+    // Un libellé court ne se coupe pas au milieu d'un mot, même face à une valeur longue.
+    eq(await p.evaluate(() => { const d = document.createElement('div'), b = document.querySelector('#ssr-combinaison-etat');
+      d.innerHTML = VC.kv('Depuis', '4 déc. 10:29 · mis à jour il y a 18 min'); b.append(d); const h = d.querySelector('span').offsetHeight; d.remove(); return h > 0 && h < 30; }), true, '[ginan : téléphone] « Depuis » d’un seul tenant');
     ok(/GIN1/.test(await texte(p.locator('#ppp-bases'))), '[ginan : téléphone] PPP des bases en liste');
     await ctx.close();
     ctx = await contexte(360);
