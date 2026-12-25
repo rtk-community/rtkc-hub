@@ -488,7 +488,8 @@ void mh_h_bases_update(mh_ctx *c)
 		{.name = "ref_frame", .type = MH_T_OPT_STR},   {.name = "ref_point", .type = MH_T_OPT_STR},
 		{.name = "antenna_real", .type = MH_T_OPT_STR}, {.name = "arp_height_m", .type = MH_T_OPT_F64},
 		{.name = "decipede_id", .type = MH_T_OPT_STR}, {.name = "decipede", .type = MH_T_OPT_VALUE},
-		{.name = "near_excluded", .type = MH_T_OPT_BOOL}, {.name = "near_reason", .type = MH_T_OPT_STR}};
+		{.name = "near_excluded", .type = MH_T_OPT_BOOL, .c_seul = true},
+		{.name = "near_reason", .type = MH_T_OPT_STR, .c_seul = true}};
 	mh_near_demande near = {0};
 	json_t *near_changees = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
@@ -888,8 +889,8 @@ void mh_h_bases_bulk(mh_ctx *c)
 			     {.name = "rtk_enabled", .type = MH_T_OPT_BOOL},
 			     {.name = "vbs_excluded", .type = MH_T_OPT_BOOL},
 			     {.name = "vpn_required", .type = MH_T_OPT_BOOL},
-			     {.name = "near_excluded", .type = MH_T_OPT_BOOL},
-			     {.name = "near_reason", .type = MH_T_OPT_STR}};
+			     {.name = "near_excluded", .type = MH_T_OPT_BOOL, .c_seul = true},
+			     {.name = "near_reason", .type = MH_T_OPT_STR, .c_seul = true}};
 	mh_field f[3] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
 			 {.name = "filter", .type = MH_T_OPT_STRUCT, .sub = q, .nsub = MH_BASES_FILTRE_N, .sub_name = "ListQuery"},
 			 {.name = "set", .type = MH_T_STRUCT, .sub = set, .nsub = S_N, .sub_name = "BulkSet"}};
