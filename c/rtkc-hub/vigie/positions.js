@@ -51,7 +51,7 @@
       '<text class="cm" text-anchor="end" x="342" y="218">−'+cm(seuil).split(" ")[0]+'</text>'+
       h + "</svg><figcaption>" + leg + "</figcaption></figure>";
   }
-  var suivi = "", derniere = null, cibleAccord = "";
+  var suivi = "", diffusion = null, derniere = null, cibleAccord = "";
   function recente(at) {
     var age = Date.now() - Date.parse(at);
     return age >= 0 && age < 600000;
@@ -152,7 +152,14 @@
         d.voisin = liste(reseau && reseau.stations).find(function (x) { return x.mountpoint === b.mountpoint; });
       }
       if (suivi) {
-        d.suivi = b && suivi === b.mountpoint && d.adoption ? d.adoption : await lire("ppp/bases/" + encodeURIComponent(suivi) + "/adoption");
+        var actualiser = !diffusion || diffusion.etat === "diffusion_en_attente";
+        if (actualiser || b && suivi === b.mountpoint) {
+          var resultat = b && suivi === b.mountpoint ? d.adoption : await lire("ppp/bases/" + encodeURIComponent(suivi) + "/adoption");
+          var recu = liste(resultat && resultat.adoptions)[0];
+          if (recu) { diffusion = recu; }
+          else if (actualiser) { d.suiviIllisible = true; }
+        }
+        d.diffusion = diffusion;
       }
       if (reglages) { [d.ppp,d.ssr] = await Promise.all([lire("ppp"),lire("ssr")]); d.reglagesLus=true; }
       return d;
@@ -185,13 +192,14 @@
     if (d.perime) { h += VC.verdict("mut",T("Positions inconnues","Unknown positions"),
       T("Dernière lecture il y a ","Last read ") + Math.floor((Date.now()-derniere.at)/1000) + T(" s"," s ago")); }
     if (d.erreur) { h += VC.verdict("warn",T("La suite de la liste n’a pas pu être lue.","Unable to load the next page."),""); }
-    var journal = d.suivi || d.adoption, f = liste(journal && journal.adoptions)[0];
+    var f = d.diffusion || liste(d.adoption && d.adoption.adoptions)[0];
+    if (d.suiviIllisible) { h += VC.verdict("mut",T("Suivi de diffusion indisponible.","Broadcast tracking unavailable."),esc(suivi)); }
     if (f) {
       var libelles = {diffusion_en_attente:T("Position enregistrée, diffusion en attente.","Position saved, broadcast pending."),
         diffusee_verifiee:T("Diffusée et vérifiée.","Broadcast and verified."), aucun_relais:T("Aucun relais du hub ne diffuse cette base.","No hub relay broadcasts this base."),
         remplacee:T("Remplacée depuis par une autre position.","Replaced by another position.")};
       h += '<div class="ver ' + (f.etat === "diffusee_verifiee" ? "ok" : "mut") + '" role="status"><p><b>' +
-        esc(d.suivi ? suivi : ouvert) + " · " + (Object.hasOwn(libelles,f.etat) ? libelles[f.etat] : inc(lg)) +
+        esc(d.diffusion ? suivi : ouvert) + " · " + (Object.hasOwn(libelles,f.etat) ? libelles[f.etat] : inc(lg)) +
         "</b><span>" + esc([f.detail,f.sourcetable].filter(Boolean).join(" · ")) + "</span></p></div>";
     }
     var mesures = (d.deplacements || items).filter(function (b) { return b.state === "moved"; });
@@ -343,7 +351,7 @@
       if (op) {
         if (selection) {
           h += '<form class="ap" id="pos-activer"><h3>' + T("Contrôler ","Check ") + selection.length + " bases</h3>" +
-            VC.rg(VC.IC.vois,T("Par les voisines","By neighbours"),T("Comparer les bases du réseau.","Compare network bases."),
+            VC.rg(VC.IC.vois,T("Par les voisines","By neighbours"),T("Conseillé. Comparer les bases du réseau.","Recommended. Compare network bases."),
               VC.sw("pos-rtk",true,T("Par les voisines","By neighbours"),T)) +
             VC.rg(VC.IC.sat,T("Par satellite","By satellite"),T("Mesurer par PPP.","Measure with PPP."),
               VC.sw("pos-ppp",false,T("Par satellite","By satellite"),T)) +
@@ -411,7 +419,7 @@
         "La position de cette base a changé entre-temps. Relisez, puis recommencez. " : "") + VR.raison(e,lg);
       o.rendre();
     }
-    function ok() { envoi = false; retour = en ? "Saved" : "Enregistré"; cle = ""; reload(); }
+    function ok(adoption) { envoi = false; retour = adoption === true ? "" : en ? "Saved" : "Enregistré"; cle = ""; reload(); }
     main.querySelectorAll("[data-etat]").forEach(function (b) {
       b.onclick = function () { filtre = filtre === b.dataset.etat ? "attention" : b.dataset.etat; pages = 1; lignes = 6; ouvert = ""; reload(); };
     });
@@ -481,6 +489,7 @@
     if (confirmation) { confirmation.onkeydown = function (e) { if (e.key === "Escape" && !envoi) { e.preventDefault(); annuler(); } }; }
     on("pos-oui",function () {
       var choix = choixActuel();
+      if (envoi) { return; }
       if (!choix || !choix.pret || accord !== ouvert || !accord || cibleAccord !== choix.id) { annuler(); return; }
       var base = ouvert;
       cle = cle || crypto.randomUUID();
@@ -495,7 +504,8 @@
           envoi = false; accord = ""; retour = refus.reason || refus.detail || String(refus); o.rendre(); return;
         }
         suivi = choix.ppp ? base : "";
-        ok();
+        diffusion = suivi && r && r.etat === "diffusion_en_attente" ? r : null;
+        ok(choix.ppp);
       },echec);
     });
   }
