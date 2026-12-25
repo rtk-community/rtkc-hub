@@ -321,7 +321,7 @@
       (n.all > 200 ? '<form class="filt" id="pos-find"><label>'+T("Chercher une base","Find a base")+'<input maxlength="100" type="search" value="' + esc(recherche) + '"></label><button class="secondaire" type="submit">' + T("Rechercher","Search") + "</button></form>" : "");
     if (!items.length&&!seule) { h += "<p>" + T("Aucune base dans cet état.","No base in this state.") + "</p>"; }
     var limite = filtre === "attention" && !recherche && n.all > 200 ? lignes : items.length;
-    h += '<ul class="bsl">' + items.slice(0,limite).map(function (b,i) {
+    h += '<ul class="bsl positions-liste">' + items.slice(0,limite).map(function (b,i) {
       var index = b.check_1005 ? 3 : etats.indexOf(b.state), why = raisons[b.reason];
       var nom = esc(b.mountpoint), active = !d.demoGinan && b.mountpoint === ouvert, mp = encodeURIComponent(b.mountpoint);
       var lib = b.check_1005 ? T("À vérifier · la position annoncée par la Station diffère de celle du hub","Check the Station’s reported position against the hub") :
