@@ -210,11 +210,15 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       await s.page.clock.runFor(6000);
       await s.b.waitFor({ state: 'detached' });
       const lues = s.h.lues;
+      // Horloge arrêtée : les 29 s sont exactes et l'ouverture de la page suivante, lente ou non, n'y ajoute rien.
+      await s.page.clock.pauseAt(await s.page.evaluate(() => Date.now() + 100));
       await s.page.clock.runFor(29000);
       eq(s.h.lues, lues, 'rien en cours : une lecture toutes les 30 s seulement');
       await s.page.goto(srv.url + '/vigie/accueil.html');
       await s.bloc.locator('main h1').first().waitFor();
       eq(s.h.lues, lues, 'autre page dans les 30 s : aucune requête de plus');
+      await s.page.clock.runFor(31000);
+      ok(s.h.lues > lues, 'puis la lecture reprend');
       await s.fermer();
     }
 
