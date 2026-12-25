@@ -408,7 +408,7 @@ if [ "$VPS" = 1 ]; then
       *) NEWP="${CUR:+$CUR,}ginan"
          if grep -q '^COMPOSE_PROFILES=' .env; then sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$NEWP/" .env; else echo "COMPOSE_PROFILES=$NEWP" >> .env; fi ;;
     esac
-    say "Ginan : profil compose activé ; à activer aussi dans le hub (Moteur GNSS → Ginan), puis donner les bases"
+    say "Ginan : profil compose activé ; à activer aussi dans le hub (Réseau › Calculs GNSS › Ginan), puis donner les bases"
   fi
 fi
 
