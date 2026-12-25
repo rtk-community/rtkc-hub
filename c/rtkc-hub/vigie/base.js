@@ -999,7 +999,7 @@
           VB.btn(t.rnxNav + " · " + esc(x.files.nav.name), "", false, ' data-rnx-dl="nav"') + "</div>" : "");
     }
     c += sous(t.voirAussi) + '<p style="margin:0;display:flex;gap:16px;flex-wrap:wrap;font-size:14px"><a href="signal.html" style="color:var(--ink)">' + t.voirSignal +
-      '</a><a href="ginan.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
+      '</a><a href="positions.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
     return VB.card("list", t.autres, t.autresDroite, c, "c12");
   }
   // Adoption de la moyenne PPP (route propre au hub C) : état honnête de la dernière adoption,
