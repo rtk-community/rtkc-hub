@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * NEAR base par base, PROPRE AU HUB C (docs/hub-c/near-bases.md, migration 0192).
+ *
+ * NEAR donne au rover la base la plus proche. Toutes les bases y sont d'origine ; en sortent celles
+ * qu'un opérateur retire et celles dont l'antenne a bougé d'après la surveillance. Le retrait est la
+ * marque « no-near » de la sourcetable, que le caster connaît déjà : la base reste ouverte à qui la
+ * demande par son nom.
+ *
+ * near.c : partie pure (motif, garde-fou, aperçu). near_db.c : marques de la sourcetable.
+ * near_poller.c : tâches de mh-poller. routes_near.c : back-office.
+ */
+#ifndef MH_NEAR_H
+#define MH_NEAR_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "buf.h"
+#include "compat.h"
+#include "config.h"
+#include "db.h"
+
+enum {
+	MH_NEAR_MOTIF_MAX = 80,	     /* caractères du motif */
+	MH_NEAR_APERCUS_MIN = 20,    /* aperçus par minute et par compte */
+	MH_NEAR_RELEVE_S = 30,	     /* relevé du caster plus vieux : effet inconnu */
+	MH_NEAR_STABLE_S = 3600,     /* verdict « ok » tenu avant de remettre une base déplacée */
+	MH_NEAR_SOLUTIONS_MIN = 3,   /* positions contrôlées : le « ppp_n >= 3 » de la surveillance */
+	MH_NEAR_COUPURE_ATTENTE_S = 30, /* laissé au caster pour changer lui-même les rovers de base */
+	MH_NEAR_COUPURES_MAX = 200,  /* sessions coupées au plus par passage */
+};
+#define MH_NEAR_AVANCE_M 500.0 /* avance d'origine du caster (hysteresis_m absent ou 0) */
+
+/* ---- partie pure ---- */
+
+/* Motif débarrassé des blancs de bord, ajouté à `out` : 0 ; -1 s'il dépasse 80 caractères ; -2 s'il
+ * contient un caractère de contrôle ou n'est pas de l'UTF-8. Vide : 0, rien d'ajouté. */
+NODISCARD int mh_near_motif(const char *s, size_t n, mh_buf *out);
+
+/* Trop de bases « déplacées » à la fois pour y croire (défaut du calcul de position, pas des
+ * antennes) : deux au moins, et plus d'un quart des bases dont la position est contrôlée. */
+NODISCARD bool mh_near_part_anormale(size_t deplacees, size_t controlees);
+
+/* Avance (hysteresis_m, premier niveau) lue dans caster.yaml, en mètres ; absente, nulle ou
+ * illisible : 500 m, comme le caster. */
+NODISCARD double mh_near_avance(const char *yaml, size_t n);
+
+typedef struct {
+	double lat, lon;	/* degrés, ceux de la sourcetable */
+	bool avant, apres;	/* choisie par NEAR avant, après le changement */
+} mh_near_base;
+
+typedef struct {
+	bool position;
+	double lat, lon;
+	int base;		/* rang de la base servie, -1 : aucune */
+} mh_near_rover;
+
+typedef struct {
+	size_t total;		/* rovers sur NEAR */
+	size_t change;		/* recevront une autre base (ou une base, s'ils n'en avaient pas) */
+	size_t sans_base;	/* plus aucune base après le changement */
+	size_t inconnus;	/* effet inconnu : sans position, ou situation actuelle non retrouvée */
+	size_t non_retrouves;	/* dont : le calcul ne redonne pas la base servie en ce moment */
+	size_t au_dela;		/* parmi ceux qui changent, nouvelle base au-delà de l'alerte */
+	double plus_loin_km;	/* plus longue distance à la nouvelle base, 0 si personne ne change */
+} mh_near_bilan;
+
+/* Refait le choix du caster, « la plus proche ; on ne quitte la base servie que pour une base plus
+ * proche de plus de `avance_m` », avant et après. Un rover servi dont la base est retirée sans qu'il
+ * en reste une autre est compté sans base : le caster la lui laisse jusqu'à sa prochaine connexion.
+ * 0, ou -1 (mémoire). */
+NODISCARD int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m,
+			      double alerte_km, mh_near_bilan *out);
+
+/* ---- base de données (near_db.c, near_poller.c) ---- */
+
+/* Bases retirées de NEAR : marque « no-near » dans la sourcetable `st`, que le réseau soit réservé
+ * ou non. 0, ou -1 et la raison. */
+NODISCARD int mh_near_marquer(mh_db *db, mh_buf *st, char *err, size_t el);
+
+/* Fin d'un passage de la surveillance. `sures` : bases locales dont l'antenne a sûrement bougé
+ * (moved_sure de watch_db.c) ; `controlees` : bases locales dont la position est contrôlée. Retire
+ * les premières de NEAR, sauf part anormale du réseau (alerte, rien n'est retiré) ; remet celles dont
+ * le verdict est « ok » depuis une heure. *change : la sourcetable est à refaire. 0, ou -1. */
+NODISCARD int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees, bool *change, char *err,
+			       size_t el);
+
+/* Rovers sur NEAR qui reçoivent encore une base devenue réservée sans y avoir droit : session coupée
+ * (mh-poller, après le relevé du caster). Nombre de sessions coupées, ou -1. */
+int mh_near_couper_reservees(const mh_config *cfg, mh_db_pool *pool);
+
+#endif

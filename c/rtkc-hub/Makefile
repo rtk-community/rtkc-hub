@@ -140,7 +140,7 @@ GNSS_LIB  = $(B)/libgnss.a
 GNSS_LIB_SAN = $(B)/libgnss-san.a
 GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
 HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c \
-           src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
+           src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/routes_near.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
            src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_resources.c \
@@ -343,7 +343,7 @@ $(B)/libmhauth.a: $(B)/auth.o $(B)/b64.o
 	ar rcs $@ $^
 
 CLI_SRC = src/vbs.c src/vbs_runtime.c src/fleet.c src/watch.c src/chrono.c src/updates.c src/reports.c src/rovers.c src/query.c ../../c_port/src/gc_geo.c src/qr.c src/mfa.c src/buf.c src/text.c src/mail.c src/log.c src/http.c src/json.c \
-          src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c
+          src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c
 # Comptes des rovers (propres au hub C) : après CLI_SRC, dont ses essais dépendent.
 include rovers_comptes.mk
 $(B)/mh-auth-cli: tools/mh_auth_cli.c $(CLI_SRC) $(B)/libmhauth.a
@@ -386,7 +386,7 @@ $(GNSS_LIB_FUZZ): $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss-fuzz/%.o,$(GNSS_SRC))
 
 # mh-poller : tâches de fond (poller.rs), lancé par mh-backoffice (MH_POLLER).
 POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c src/json.c \
-             src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
+             src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
              src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/travaux_fichiers.c src/advice.c src/rover_gw.c $(CPORT_SRC)
 POLLER_SRC += $(wildcard src/collecte_*.c)
 # Interrupteurs des contrôles automatiques des rovers (propre au hub C, migration 0159).

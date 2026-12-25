@@ -38,6 +38,7 @@
 #include "log.h"
 #include "mapi.h"
 #include "prive.h"
+#include "near.h"
 #include "rovers_comptes_db.h"
 #include "text.h"
 #include "vbs.h"
@@ -1312,6 +1313,10 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	 * C23 si caster.yaml le nomme (rover_auth_file) ; bases réservées marquées « no-near ». Sans
 	 * compte ni base réservée : « public:* », accès ouvert comme avant, sourcetable inchangée. */
 	if (mh_rc_fichiers(db, cfg->ntrip_service_password, &st, &rauth, err, el) != 0)
+		goto out;
+	/* Bases retirées de NEAR une par une ou d'office (near.h, propre au hub C), que le réseau soit
+	 * réservé ou non. */
+	if (mh_near_marquer(db, &st, err, el) != 0)
 		goto out;
 	if (mh_buf_failed(&st)) {
 		snprintf(err, el, "mémoire");
