@@ -35,6 +35,7 @@ NOMS = {
     'sessions.html': 'Réseau › Sessions', 'transformations.html': 'Réseau › Transformations', 'vbs.html': 'Réseau › VBS',
     'ssr.html': 'Réseau › Calculs GNSS', 'serveur.html': 'Système › Serveur', 'secours.html': 'Système › Secours',
     'mises-a-jour.html': 'Système › Mises à jour', 'casters-publics.html': 'Système › Casters publics',
+    'pages-publiques.html': 'Système › Pages publiques',
     'ressources.html': 'Système › Ressources', 'disques.html': 'Système › Déplacement SSD',
     'textes-legaux.html': 'Système › Textes légaux', 'comptes.html': 'Système › Comptes', 'systeme-donnees.html': 'Système › Données',
     'dns-repartition.html': 'Système › DNS dynamique',
