@@ -57,20 +57,11 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 /* téléphone : le texte des tracés reste lisible */
 .tra svg,.cib svg{overflow:visible}@media (max-width:899px){.tra svg:not([width]) text{font-size:25px}.tra svg:not([width]){width:92%}.cib svg text,.cib svg .cm{font-size:15px}.conf .act{flex-wrap:wrap}}
 .ver>svg{color:var(--e)}.p .nt{overflow-wrap:anywhere}
-.vue figure{min-width:0}.vue svg{max-width:100%}.pos-liste{padding:0;list-style:none}
-.pos-liste>li{padding-block:14px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.pos-liste summary{cursor:pointer;min-height:44px;padding:10px 0}
-.pos-liste a,.pos-liste button,.pos-actions a{display:inline-flex;align-items:center;min-height:44px}
-.pos-liste summary b{margin-inline:8px}.pos-liste .mesure{display:block;width:100%;height:auto}
-.pos-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.vue figure{min-width:0}.vue svg{max-width:100%}
 
-.pos-liste summary{list-style:none}
-.pos-liste details[open] .ch{transform:rotate(-135deg)}
-.pos-liste .mesure{max-width:100%}
-.pos-liste .pos-actions{padding:10px 16px}
-.pos-liste .tra .dl{justify-content:space-between}
 #pos-find,.moy h2,#pos-activer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 #pos-find input{flex:1}
+.bs .mesure{display:block;width:100%;height:auto}.bs .bt{overflow-wrap:anywhere}
 
 .reception .bt,.reception .bd,.moy .mp{overflow-wrap:anywhere}
 .reception .bd[hidden]{display:none}

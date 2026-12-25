@@ -417,11 +417,7 @@
       (op ? actions(x,t) : "") + "</div></li>";
   }
   var developpes = Object.create(null);
-  function champ(id, libelle, valeur, o) {
-    o = o || {};
-    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
-      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
-  }
+  var champ = VC.champ;
   function coche(id, libelle, on) {
     return '<label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + libelle + "</label>";
   }
