@@ -80,7 +80,7 @@
       b.disabled = true;
       cible = b.getAttribute("aria-label");
       return o.api("/api/v1/"+url,{methode:"PUT",corps:corps}).then(function(){
-        S.annoncer(k,"ok",x.enregistre); o.rafraichir();
+        S.annoncer(k,"ok",lg==="en"?"Setting saved.":"Réglage enregistré."); o.rafraichir();
       },function(e){S.annoncer(k,"err",e.message);o.rendre();});
     }
     S.relier(main,{
@@ -115,7 +115,7 @@
           if (el.value===val) { S.oublier([id]); }
         }
         b.disabled = false;
-        if (modifie) { S.annoncer("noms","ok",x.enregistre); o.rafraichir(); }
+        if (modifie) { S.annoncer("noms","ok",lg==="en"?"Names saved.":"Noms enregistrés."); o.rafraichir(); }
       }
     });
     if (cible) { main.querySelectorAll('[role="switch"]').forEach(function(b){

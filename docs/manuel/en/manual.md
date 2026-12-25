@@ -1930,7 +1930,7 @@ the window is recorded but nothing reads it.
 
 **Where to declare it.**
 
-- In the **C hub** back-office: **System › Server** menu, **Maintenance windows** tab (declare and
+- In the **C hub** back-office: **System › Standby › State and controls** menu, **Maintenance windows** tab (declare and
   cancel: administrator; read: staff). **Off by default**: set `MH_MAINTENANCE_DIR` in the C hub's
   configuration, as an absolute path: the folder where the bench reads the `fenetres.jsonl` file,
   `/var/lib/rtkc/maintenance` on the hub machine (old folder accepted) (if the hub runs in a container, that folder
@@ -1983,7 +1983,7 @@ snapshots) only with `--appliquer`, never writes to the database (read-only sess
 stops nothing. It is **off by default** (`actif=non`, exit code 3). Its output holds table and column
 names, numbers and fingerprints only: no data row, no password.
 
-Settings live in the **C hub** back-office (**System › Server**, **Cutover checks** tab; staff can
+Settings live in the **C hub** back-office (**System › Standby › State and controls**, **Cutover checks** tab; staff can
 read, administrators can change), closed by default and opened with `MH_BASCULE_DIR` (absolute path of
 the settings and snapshots folder). Changes are still made on the command line with `--appliquer`; the
 page runs nothing.
@@ -2006,7 +2006,7 @@ list.
 
 The former Rust hub sets no policy: there the tab shows "Disponible avec le hub C".
 
-**Where:** **System › Server** menu, **Sécurité** tab. All staff can see the tab; only an
+**Where:** **System › Public pages › Advanced** menu, **Sécurité** tab. All staff can see the tab; only an
 administrator can change the mode.
 
 **Two modes:**
