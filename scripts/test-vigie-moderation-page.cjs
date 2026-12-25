@@ -60,6 +60,12 @@ verifier('4-moderation','bases-moderation.html',['probleme','neuf','normal','gra
     const titres=await main.locator('section.p h2').allInnerTexts();
     assert.match(titres[0],new RegExp('(^| )'+attendus[0]+' (bases|bases à traiter)'));
     if(attendus[1]) assert.match(titres[1],new RegExp('^'+attendus[1]+' (bases muettes|silent bases)'));
+    if(etat==='normal'||etat==='probleme') {
+      const journal=main.locator('#bm-historique .hi li');
+      assert.deepEqual(await journal.locator('b').allTextContents(),etat==='normal'?
+        ['GORRON','JUVIG','ANCEN']:['LAVAL','MAYEN','GORRON','JUVIG','PONTI','ANCEN']);
+      assert.ok(new Set(await journal.locator('svg').evaluateAll(l=>l.map(e=>e.innerHTML))).size>=3);
+    }
     if(etat==='probleme') assert.match(await main.locator('.m-dep .ef').first().innerText(),/6 rovers (la reçoivent|receive it)/);
   }
   if(etat==='controle') {
@@ -152,23 +158,41 @@ function reseau(api,etat) {
     const [nom,lieu,duree]= (grand?[['DOMFR','Domfront, Orne',41],['TULLE','Tulle, Corrèze',38],['AUBAG','Aubagne, Bouches-du-Rhône',33]]:
       probleme?[['DOMFR','Domfront, Orne',41],['CHATO','Châteaubriant, Loire-Atlantique',12],['JUVIG','Juvigny, Orne',2]]:
       [['SEGRE','Segré, Maine-et-Loire',430/1440],['JUVIG','Juvigny, Orne',2]])[i]||['MUET'+i,'Bretagne',grand&&i<12?32:1];
-    base(nom,lieu,'degraded',0,duree*1440);verdict(nom,'silent');
+    base(nom,lieu,'degraded',0,duree*1440);items.at(-1).owner_id=100+i;verdict(nom,'silent');
   }
+  if(partiel) for (let i=0;i<3;i++) base('INCONNUE'+i,'Bocage','degraded');
   while(items.length<total)base('BOCAGE'+items.length,'Bocage');
   api['/api/v1/bases']=(r,u)=>{const i=Number(u.searchParams.get('offset'));return r.fulfill({json:{total,items:items.slice(i,i+2000)}});};
   api['/api/v1/bases-extras']={items:[]};
   api['/api/v1/alerts']=[];
-  api['/api/v1/watch']={config:{enabled:true,move_warn_m:0.05,move_crit_m:0.2,sustain_min:10,correct_after_h:6,auto_restore:true,auto_correct:false,notify_owner:false}};
+  api['/api/v1/watch']={config:{enabled:true,move_warn_m:0.05,move_crit_m:0.2,sustain_min:10,correct_after_h:6,auto_degrade:true,auto_restore:true,auto_correct:false,notify_owner:probleme||grand}};
   api['/api/v1/watch/bases']=suivi;
-  api['/api/v1/network']={stations:[]};
-  api['/api/v1/bases-settings']={notify_owner:false};
+  api['/api/v1/network']={stations:suivi.filter(b=>b.verdict==='moved').map(b=>({
+    mountpoint:b.mountpoint,identifiable:true,verdict:'moved',de:b.evidence.ppp_dh_med,dn:0,du:0.03,updated_at:date(1)
+  }))};
+  api['/api/v1/bases-settings']={notify_owner:probleme||grand};
   api['/api/v1/watch/uncertainty']={enabled:false,min_solutions:3,min_share:0.8};
   const compte={archived:grand?118:5};
   for (const b of items) compte[b.state]=(compte[b.state]||0)+1;
   api['/api/v1/overview']={bases_by_state:compte,bases:{active:total}};
+  const journal = [
+    ['LAVAL','active','degraded','moved',42],
+    ['MAYEN','degraded','quarantine','manual',1030],
+    ['GORRON','degraded','active','restored',1347],
+    ['JUVIG','active','degraded','silent',2929],
+    ['PONTI','active','quarantine','manual',4105],
+    ['ANCEN','degraded','archived','archive',8648]
+  ];
+  const history=journal.filter((ligne,i)=>probleme||grand&&i!==0||[2,3,5].includes(i))
+    .map(([mountpoint,from,to,reason,minutes])=>({mountpoint,from,to,reason,at:date(minutes),by:['manual','archive'].includes(reason)?'operator':'watch'}));
   api['/api/v1/moderation/base-rules']=partiel?r=>r.fulfill({status:503,json:{code:'indisponible'}}):
     {rules:['muette','deplacee','mobile','altitude','hors_plaque','mer'].map(code=>({code,enabled:true,updated_at:null})),
-      moved_action:'notify',thresholds:{silent_min:30,altitude_m:50},findings,
-      history:items.slice(0,6).map((b,i)=>({mountpoint:b.mountpoint,from:'active',to:b.state,by:'watch',reason:'silent',at:date((i+1)*60)}))};
-  return {instant};
+      moved_action:'degrade',thresholds:{silent_min:30,altitude_m:50},findings,
+      history};
+  return {instant,preparer:async main=>{
+    if (probleme) {
+      await main.locator('.m-dep [data-op=quarantaine][data-mp=LAVAL]').first().click();
+      await main.locator('#bm-question').waitFor();
+    }
+  }};
 }
