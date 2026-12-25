@@ -2,7 +2,7 @@
 'use strict';
 const verifier = require('./vigie-vues.cjs');
 const assert = require('node:assert/strict');
-verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisible'],(api,etat)=>{
+verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','zero','demo-illisible'],(api,etat)=>{
   if(etat==='demo-illisible') delete api['/api/v1/demo/ssr'];
   else api['/api/v1/demo/ssr'] = {active:false};
   api['/api/v1/ssr/history'] = {enabled:false,sources:[]};
@@ -15,6 +15,8 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
       daily:[{day:recent.slice(0,10),rms_mean:[0.02,0.06,0.1,0.15]}],state:{status:panne?'down':'up',updated_at:recent,last_rx_at:recent,active:true}}],
     consumers:{sessions:2,ppp_bases:8},state:vide?null:{status:panne?'error':'publishing',
       last_combined_at:new Date(instant-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
+  if (etat==='zero') Object.assign(api['/api/v1/ssr'].sources[0].state,
+    {messages:0,bytes:0,n_sats:0,n_clock:0,n_orbit:0,age_orbit_s:0,age_clock_s:0});
   if (etat==='normal' || panne) {
     const flux='SSRA00RTK0';
     api['/api/v1/ssr'].state.n_sats=78;
@@ -64,7 +66,7 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
   assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'ssr.html');
   assert.equal(await main.locator('#ssr-combinaison').count(),Number(etat!=='neuf'));
   assert.equal(await main.locator('#ssr-form').count(),0);
-  const seul=etat==='isolee', nombre=etat==='neuf'?0:seul?1:5;
+  const seul=etat==='isolee'||etat==='zero', nombre=etat==='neuf'?0:seul?1:5;
   assert.equal(await main.locator('.reception input[role=switch]').count(),nombre);
   if (etat!=='neuf') {
     assert.equal(await main.locator('.c7 .bsl .bs').count(),nombre);
@@ -83,6 +85,18 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
     const rang=seul?0:etat==='normal'?1:2;
     if (seul) await main.locator('.reception .chb').nth(rang).click();
     if(!seul) await photo('-reception');
+    if(seul) {
+      const valeurs=await main.locator('.reception .bd dl').innerText();
+      if(etat==='zero') {
+        assert.match(valeurs,/0 messages/);
+        assert.match(valeurs,/0 satellites/);
+        assert.match(valeurs,/0 s/);
+      } else {
+        assert.match(valeurs,/(inconnu|unknown) messages/);
+        assert.match(valeurs,/(inconnu|unknown) satellites/);
+        assert.doesNotMatch(valeurs,/0 satellites/);
+      }
+    }
     assert.equal(await main.locator('.reception .bd .ecs').nth(rang).isVisible(),true);
     assert.equal(await main.locator('.c5 .p, #ssr-lire-st').count(),0);
     assert.deepEqual(await main.locator('.qui a').evaluateAll(l=>l.map(a=>a.getAttribute('href'))),['positions.html','sessions.html']);
