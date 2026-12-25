@@ -389,7 +389,7 @@ ITRF2020 and ETRF2000.
 
 ### SSR sources and combination
 
-**GNSS processing** page (formerly Engine) › sources: host, port, TLS, mountpoint, failover group and priority,
+In **Network › SSR and PPP › SSR sources**, enter the host, port, TLS, mountpoint, failover group and priority,
 credentials (stored server-side, never displayed again) or environment variable.
 
 - **Read sourcetable**: reads the **public** sourcetable of the given caster, **without
@@ -409,8 +409,8 @@ example `COMPOSE_PROFILES=vbs,ginan`), then run `docker compose up -d ginan`. On
 first build the image and give its name in `GINAN_IMAGE`; the step by step is in
 `deploy/ginan/README.md`. On a rented server,
 `sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
-does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch at the top of the **Ginan**
-sub-tab of the **GNSS processing** page. The switch does not install the program: without it, the
+does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch in **Network › SSR and PPP › Ginan**.
+Open **Memory and cores for Ginan** to see its resource budget. The switch does not install the program: without it, the
 page says so and nothing is published. Default limits: 8 GB of memory and 4 cores for the computation
 (`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database; disk space has not been measured. Until
 starting orbits are chosen, the setting is “combined output”; if the SSR combination is off, Ginan
