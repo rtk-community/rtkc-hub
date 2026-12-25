@@ -686,7 +686,7 @@
         // Ginan et PPP fictifs : la même vue, marquée « fictif », commandes désactivées ; convergence et
         // comparaison à la position déclarée en plus, avant le PPP des bases.
         var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
-        ajouts = reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan);
+        ajouts = '<a class="li" href="'+esc(t.aide)+'">'+t.notes+"</a>" + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d) + convergence(lg, t, d.demoGinan) + comparaison(lg, t, d.demoGinan);
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
           publie(lg, t, d) + ecartees(lg, t, d) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
