@@ -22,8 +22,8 @@ intact() { ! grep -Eq '^(apt-get (update|install|full-upgrade)|dpkg .*--configur
 
 # --- outils ---
 mkdir "$t/bin"
-for o in bash sh awk base64 basename cat cp curl cut date dirname env flock git grep gzip head ls mkdir mktemp mv openssl \
-  python3 rm script sed sha256sum sort tail tar tee touch tr wc; do
+for o in bash sh awk base64 basename cat chmod cp curl cut date dirname env flock git grep gzip head ls mkdir mktemp mv openssl \
+  python3 rm script sed sha256sum sleep sort stat tail tar tee touch tr wc; do
   ln -s "$(type -P "$o")" "$t/bin/$o"
 done
 doublure() { { echo '#!/bin/sh'; cat; } > "$t/bin/$1"; chmod +x "$t/bin/$1"; }
@@ -68,6 +68,7 @@ echo secret > .env
 [ ! -e "$T/m/install-echec" ]
 FIN
 printf '.env\n' > "$t/source/.gitignore"
+touch "$t/source/deploy/update.sh"
 chmod +x "$t/source/deploy/install.sh"
 g() { git -C "$t/source" -c commit.gpgsign=false "$@"; }
 g init -q -b main
@@ -119,10 +120,12 @@ regler UNITES "$m/unites"
 regler NOYAUX "$m/boot"
 regler MEMOIRE "$m/meminfo"
 regler A_REDEMARRER "$m/reboot-required"
+regler ETAT_PAQUETS "$m/lib"
 
 neuve() { # machine neuve, conforme et à jour
   rm -rf -- "${t:?}/m" "${t:?}/install"
-  mkdir -p "$m/opt" "$m/unites" "$m/boot"
+  mkdir -p "$m/opt" "$m/unites" "$m/boot" "$m/lib/dpkg" "$m/lib/apt/lists"
+  touch "$m/lib/dpkg/lock-frontend" "$m/lib/dpkg/lock" "$m/lib/apt/lists/lock"
   printf 'ID=debian\nVERSION_ID="13"\n' > "$m/os-release"
   echo 'MemTotal: 3900000 kB' > "$m/meminfo"
   echo arm64 > "$m/arch"; echo 50000 > "$m/place"; echo 6.12.48+deb13-arm64 > "$m/noyau"
@@ -161,6 +164,8 @@ verifier '[ $code = 1 ] && dit "ne répond pas" && intact' "hors ligne"
 neuve; liste; jouer --sans-question
 verifier '[ $code = 1 ] && dit "encore publiée" && intact' "aucune version publiée : pas de repli sur main"
 neuve; mkdir "$m/opt/rtkc-hub"; jouer --sans-question
+verifier '[ $code = 1 ] && dit "pas un hub" && ! dit "update.sh" && ! grep -q "^apt-get" "$t/appels" && [ ! -e "$t/install" ]' "dossier d'installation déjà pris par autre chose"
+mkdir "$m/opt/rtkc-hub/deploy"; touch "$m/opt/rtkc-hub/deploy/update.sh"; jouer --sans-question
 verifier '[ $code = 1 ] && dit "déjà installé" && dit "update.sh" && ! grep -q "^apt-get" "$t/appels" && [ ! -e "$t/install" ]' "hub déjà là"
 neuve; echo 'Environment=HUB_DIR=/home/a/rtkc-hub' > "$m/unites/rtkc-hub-host.service"; jouer --sans-question
 verifier '[ $code = 1 ] && dit "cd /home/a/rtkc-hub" && intact' "hub déjà installé dans un autre dossier"
@@ -170,6 +175,13 @@ neuve; exec 7<> "$t/verrou"; flock 7; jouer --sans-question; exec 7>&-
 verifier '[ $code = 1 ] && dit "tourne déjà" && intact' "deux lancements à la fois"
 neuve; cp "$copie" "$t/entier.sh"; head -c 9000 "$t/entier.sh" > "$copie"; jouer --sans-question; mv "$t/entier.sh" "$copie"
 verifier '[ $code != 0 ] && intact && [ ! -s "$t/appels" ]' "script téléchargé à moitié : ne fait rien"
+neuve; cp "$copie" "$t/entier.sh"; taille=$(wc -c < "$copie") agi=0
+for ((i = taille - 40; i < taille - 1; i++)); do # la dernière ligne, coupée à chaque octet
+  head -c "$i" "$t/entier.sh" > "$copie"; jouer --sans-question
+  if [ -s "$t/appels" ] || dit "==>" || dit "xx  "; then agi=$((agi + 1)); fi
+done
+mv "$t/entier.sh" "$copie"
+verifier '[ $agi = 0 ] && intact' "dernière ligne coupée, à chaque octet : ne fait rien"
 
 echo "== Machine qui sert déjà"
 neuve; : > "$m/ecoutes"; jouer --sans-question
@@ -188,7 +200,7 @@ verifier '[ $code = 1 ] && dit "sans « docker compose »" && intact' "Docker sa
 echo "== Mise à niveau du système"
 neuve; printf 'Inst bash (2 x)\nRemv exim4 [1]\n' > "$m/simulation"; jouer --sans-question
 verifier '[ $code = 1 ] && dit "exim4" && ! grep -q "^apt-get full-upgrade" "$t/appels" && [ ! -e "$t/install" ]' "retrait de paquet, sans question : refusé"
-repondre n
+repondre no # le second « o » ne sert que si le refus n'arrête pas le script
 verifier '[ $code = 1 ] && dit "exim4" && ! grep -q "^apt-get full-upgrade" "$t/appels"' "retrait de paquet, réponse non"
 repondre oo
 verifier '[ $code = 0 ] && grep "^apt-get full-upgrade" "$t/appels" | grep -qv -- --no-remove && grep -qx "entrée=terminal" "$t/install"' "retrait accepté ; install.sh garde le terminal"
@@ -201,6 +213,17 @@ neuve; echo 'Inst bash (2 x)' > "$m/simulation"; touch "$m/apt-echec"; jouer --s
 verifier '[ $code = 1 ] && dit "pas allée au bout" && [ ! -e "$t/install" ]' "mise à niveau en échec : arrêt"
 rm "$m/apt-echec"; jouer --sans-question
 verifier '[ $code = 0 ] && [ -e "$t/install" ] && sed -n 2p "$t/appels" | grep -q "^dpkg .*--configure -a"' "relance : paquets à moitié installés finis d'abord, puis installation"
+
+tenir() { # secondes, verrou : comme apt, par fcntl
+  python3 -I -c 'import fcntl, sys, time; f = open(sys.argv[2], "a"); fcntl.lockf(f, fcntl.LOCK_EX); print(flush=True); time.sleep(float(sys.argv[1]))' "$@"
+}
+for v in dpkg/lock-frontend apt/lists/lock; do
+  neuve; exec 6< <(tenir 7 "$m/lib/$v"); read -r <&6; jouer --sans-question
+  verifier '[ $code = 0 ] && dit "autre programme utilise apt" && [ -e "$t/install" ]' "apt pris par les mises à jour automatiques ($v) : attendu, puis installé"
+done
+neuve; cp "$copie" "$t/entier.sh"; regler ATTENTE_APT 1; exec 6< <(tenir 9 "$m/lib/dpkg/lock-frontend"); read -r <&6
+jouer --sans-question; mv "$t/entier.sh" "$copie"; exec 6<&-
+verifier '[ $code = 1 ] && dit "utilise toujours apt" && intact' "apt pris trop longtemps : arrêt sans rien changer"
 
 echo "== Redémarrage"
 neuve; touch "$m/boot/vmlinuz-6.12.48+deb13-arm64" "$m/boot/vmlinuz-6.12.101+deb13-arm64"; jouer --sans-question --vps
@@ -242,6 +265,15 @@ verifier '[ $code = 0 ] && [ -e "$t/install" ] && dit "elle reprend" && dit "res
 neuve; mkdir -p "$d.en-cours/reste"; jouer --sans-question
 verifier '[ $code = 0 ] && [ ! -e "$d.en-cours" ] && [ ! -e "$d/reste" ]' "reste d'un téléchargement coupé : effacé"
 
+# Le passage de deploy/install.sh qui crée .env, seul : coupé à la question du mot de passe, puis relancé.
+{ echo 'set -euo pipefail; say() { :; }; SUDO_USER_NAME='; echo 'if [ "${1:-}" = coupe ]; then read() { exit 129; }; fi'
+  sed -n '/^# --- 4\. Secrets/,/^mkdir -p backups/p' "$racine/deploy/install.sh" | sed '$d'; } > "$t/secrets.sh"
+mkdir "$t/secrets"; cp "$racine/.env.example" "$t/secrets/"
+(cd "$t/secrets" && PATH="$t/bin" SHELL="$t/bin/bash" script -qec "bash $t/secrets.sh coupe" /dev/null) > "$t/sortie" 2>&1 < /dev/null && code=0 || code=$?
+verifier '[ $code = 129 ] && [ ! -e "$t/secrets/.env" ]' "install.sh coupé à la question du mot de passe : pas de .env sans secrets"
+(cd "$t/secrets" && PATH="$t/bin" bash "$t/secrets.sh") > "$t/sortie" 2>&1 < /dev/null && code=0 || code=$?
+verifier '[ $code = 0 ] && [ "$(grep -cE "^(DB_PASSWORD|MAPI_PASSWORD|NTRIP_SERVICE_PASSWORD|JWT_SECRET|ADMIN_PASSWORD|HOST_AGENT_TOKEN)=[A-Za-z0-9]{20,}\$" "$t/secrets/.env")" = 6 ] && [ "$(stat -c %a "$t/secrets/.env")" = 600 ] && [ ! -e "$t/secrets/.env.neuf" ]' "relancé : .env complet, lisible par son seul propriétaire"
+
 echo "== Archive refusée"
 f="$site/releases/download/v1.0.0-rc.10" a=rtkc-hub-1.0.0-rc.10.tar.gz
 cp -r "$f" "$t/bon"
@@ -254,8 +286,12 @@ signer autre "$f"; refusee "signée par une autre clé"
 : > "$f/SHA256SUMS.sig"; refusee "signature vide"
 printf x >> "$f/$a"; refusee "archive abîmée"
 printf x >> "$f/$a"; (cd "$f" && sha256sum "$a" > SHA256SUMS); refusee "archive et empreinte remplacées, ancienne signature"
+sed -i 's/ rtkc-hub/ autre/' "$f/SHA256SUMS"; signer bonne "$f"; refusee "archive absente de la liste signée"
 cp "$site/releases/download/v1.0.0-rc.9/"* "$f/"; cp "$f/rtkc-hub-1.0.0-rc.9.tar.gz" "$f/$a"
 refusee "ancienne version bien signée, servie sous le nouveau nom"
+g checkout -q -b cote; echo cote > "$t/source/cote"; g add cote; g commit -qm "côté"; publier 1.0.0-rc.11; g checkout -q main; pousser
+neuve; liste v1.0.0-rc.11:false; jouer --sans-question
+verifier '[ $code = 1 ] && dit "pas dans la branche main" && [ ! -e "$d" ] && [ ! -e "$t/install" ]' "étiquette hors de main"
 echo autre > "$t/source/autre"; g add autre; g commit -qm "autre"; g tag -f v1.0.0-rc.10 >/dev/null; pousser
 refusee "étiquette déplacée : le dépôt n'est plus l'archive signée"
 

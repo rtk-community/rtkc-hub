@@ -2,7 +2,9 @@
 
 ## À venir
 
-- Installation du hub sur une **Debian 13 neuve** en trois lignes : `deploy/installer-debian.sh`. Il contrôle la machine, met Debian à jour après accord (les paquets qui seraient retirés sont montrés, vos fichiers modifiés sont gardés), prend la dernière version **publiée**, vérifie sa signature, puis lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un redémarrage ou une connexion coupée, la même commande reprend. `--sans-question` pour un usage automatique. Tant qu’aucune version n’est dans `deploy/versions-publiees.json`, il le dit et s’arrête. Essayé dans un conteneur Debian 13 x86 jusqu’à l’appel de `deploy/install.sh` ; pas encore sur une vraie machine.
+- Installation du hub sur une **Debian 13 neuve** en trois lignes : `deploy/installer-debian.sh`. Il contrôle la machine, met Debian à jour après accord (les paquets qui seraient retirés sont montrés, vos fichiers modifiés sont gardés), prend la dernière version **publiée**, vérifie sa signature, puis lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un redémarrage ou une connexion coupée, la même commande reprend. `--sans-question` pour un usage automatique. Tant qu’aucune version n’est dans `deploy/versions-publiees.json`, il le dit et s’arrête. Essayé dans un conteneur Debian 13 x86 jusqu’à l’appel de `deploy/install.sh` ; pas encore sur une vraie machine. Si Debian se met déjà à jour seule, il attend, 15 minutes au plus.
+
+- `deploy/install.sh` coupé à la question du mot de passe ne laisse plus un `.env` sans secrets, qui faisait échouer toutes les relances (« DB_PASSWORD manquant »).
 
 - `deploy/update.sh` dit, à la fin, combien de mises à jour de Debian attendent et si un redémarrage est nécessaire. Il n’en installe aucune.
 

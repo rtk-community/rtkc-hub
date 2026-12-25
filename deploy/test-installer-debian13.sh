@@ -94,7 +94,7 @@ paquet() { # version, durée de l'installation
   printf 'Package: essai-rtkc\nVersion: %s\nArchitecture: all\nMaintainer: essai <essai@example.invalid>\nDescription: essai\n' "$1" > "/fab/$1/DEBIAN/control"
   echo /etc/essai-rtkc.conf > "/fab/$1/DEBIAN/conffiles"
   echo "origine $1" > "/fab/$1/etc/essai-rtkc.conf"
-  printf '#!/bin/sh\nsleep %s\ntouch /root/configure-%s\n' "$2" "$1" > "/fab/$1/DEBIAN/postinst"
+  printf '#!/bin/sh\nsleep %s\necho "fin du réglage"\ntouch /root/configure-%s\n' "$2" "$1" > "/fab/$1/DEBIAN/postinst"
   chmod 755 "/fab/$1/DEBIAN/postinst"
   dpkg-deb --root-owner-group -b "/fab/$1" "/depot-essai/essai-rtkc_$1.deb" >/dev/null
 }
@@ -115,7 +115,7 @@ code=0; bash /partage/installer-debian.sh --sans-question > /root/sortie 2>&1 ||
 verifier '[ $code = 1 ] && grep -q "tourne déjà" /root/sortie' "relancé aussitôt : dit que la mise à niveau finit"
 for _ in $(seq 60); do flock -n /run/rtkc-hub-installer.verrou true && break; sleep 1; done
 verifier '[ -e /root/configure-2.0 ] && [ "$(dpkg-query -W -f "\${Version} \${db:Status-Status}" essai-rtkc)" = "2.0 installed" ] && [ -z "$(dpkg --audit)" ]' "la mise à niveau est allée au bout sans la connexion"
-verifier 'grep -q "Setting up essai-rtkc (2.0)" /var/log/rtkc-hub-installer.log' "elle est dans le journal"
+verifier 'grep -A9 "Setting up essai-rtkc (2.0)" /var/log/rtkc-hub-installer.log | grep -q "fin du réglage"' "le journal continue après la coupure"
 verifier '[ "$(cat /etc/essai-rtkc.conf)" = "réglage de l'"'"'exploitant" ] && [ "$(cat /etc/essai-rtkc.conf.dpkg-dist)" = "origine 2.0" ]' "le fichier modifié par l'exploitant est gardé"
 verifier '[ ! -e /root/appel-install ] && [ ! -e /opt/rtkc-hub ]' "rien d'autre n'a été fait"
 

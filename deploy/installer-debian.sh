@@ -31,6 +31,8 @@ UNITES=/etc/systemd/system
 NOYAUX=/boot
 MEMOIRE=/proc/meminfo
 A_REDEMARRER=/run/reboot-required
+ETAT_PAQUETS=/var/lib
+ATTENTE_APT=900 # secondes
 MEMOIRE_MO=1800 # 2 Go annoncés
 PLACE_MO=10240
 
@@ -59,7 +61,8 @@ controler_machine() {
     *) die "processeur non pris en charge : $(dpkg --print-architecture) (il faut arm64 ou amd64, système 64 bits)" ;;
   esac
   # Installation commencée par ce script et pas finie : le dossier porte la marque refs/rtkc/installation.
-  if [ -e "$DOSSIER" ]; then
+  if [ -e "$DOSSIER" ] || [ -L "$DOSSIER" ]; then
+    [ -e "$DOSSIER/deploy/update.sh" ] || die "$DOSSIER existe déjà et n'est pas un hub : déplacez-le, puis relancez. Rien n'a été changé."
     git -C "$DOSSIER" rev-parse -q --verify refs/rtkc/installation >/dev/null 2>&1 || deja_installe "$DOSSIER"
     REPRISE=1
     say "Installation commencée dans $DOSSIER : elle reprend"
@@ -113,10 +116,23 @@ lire_versions() {
     || die "aucune version du hub n'est encore publiée : rien à installer, rien n'a été changé. Voir $DEPOT/releases"
 }
 
+# Debian se met à jour seule, souvent juste après le démarrage (unattended-upgrades) : la laisser finir.
+attendre_apt() {
+  local verrous debut=$SECONDS dit=
+  verrous=$(stat -c %i "$ETAT_PAQUETS"/{dpkg/lock-frontend,dpkg/lock,apt/lists/lock} 2>/dev/null) || true
+  while awk 'NR == FNR {v[$1]; next} {split($6, a, ":"); if (a[3] in v) pris = 1} END {exit !pris}' <(echo "$verrous") /proc/locks; do
+    [ $((SECONDS - debut)) -lt "$ATTENTE_APT" ] || die "un autre programme utilise toujours apt : relancez la même commande quand il a fini"
+    [ -n "$dit" ] || say "Un autre programme utilise apt (souvent les mises à jour automatiques) : attente, $((ATTENTE_APT / 60)) min au plus"
+    dit=1
+    sleep 5
+  done
+}
+
 mettre_a_niveau() {
   local simulation retires options=(--no-remove)
   export DEBIAN_FRONTEND=noninteractive
   say "Mises à jour du système (journal : $JOURNAL)"
+  attendre_apt
   # Reste d'une installation de paquets coupée ; un fichier modifié par l'exploitant est gardé.
   au_bout dpkg --force-confdef --force-confold --configure -a \
     || die "des paquets sont à moitié installés : apt-get --fix-broken install, puis relancez"
@@ -199,13 +215,13 @@ verifier_archive() (
   sed 's/^ed25519://' SHA256SUMS.sig | base64 -d > signature.bin || return 1
   openssl pkeyutl -verify -pubin -inkey cle.der -keyform DER -rawin -in SHA256SUMS -sigfile signature.bin >/dev/null 2>&1 \
     || { warn "signature fausse"; return 1; }
-  # Une ligne et une seule pour ce nom ; sans elle, sha256sum refuse.
+  # Aucune ligne pour ce nom : sha256sum refuse aussi.
   awk -v nom="$2" '$2 == nom || $2 == "*" nom' SHA256SUMS > empreinte
-  [ "$(wc -l < empreinte)" = 1 ] && sha256sum -c --strict empreinte
+  sha256sum -c --strict empreinte
 )
 
 telecharger() {
-  local version nom f commit prepare="$DOSSIER.en-cours"
+  local version nom f commit ecarts prepare="$DOSSIER.en-cours"
   au_bout apt-get install -y -q --no-install-recommends --no-remove -o DPkg::Lock::Timeout=300 \
     ca-certificates curl git openssl python3 || die "outils non installés (détail ci-dessus) ; relancez la même commande"
   version=$(choisir_version) || die "aucune version installable dans la liste publiée. Voir $DEPOT/releases"
@@ -227,9 +243,10 @@ telecharger() {
   git -C "$prepare" merge-base --is-ancestor "$commit" origin/main || die "REFUS : l'étiquette $version n'est pas dans la branche main"
   git -C "$prepare" update-ref --no-deref HEAD "$commit"
   git -C "$prepare" reset -q
-  [ -z "$(git -C "$prepare" status --porcelain --ignored)" ] || die "REFUS : l'étiquette $version du dépôt n'est pas l'archive signée"
+  ecarts=$(git -C "$prepare" status --porcelain --ignored) || die "dépôt illisible ; relancez la même commande"
+  [ -z "$ecarts" ] || die "REFUS : l'étiquette $version du dépôt n'est pas l'archive signée"
   git -C "$prepare" update-ref refs/rtkc/installation HEAD
-  mv -- "$prepare" "$DOSSIER"
+  mv -T -- "$prepare" "$DOSSIER"
 }
 
 installer() {
@@ -241,10 +258,10 @@ installer() {
   [ "$code" = 0 ] || die "deploy/install.sh s'est arrêté (code $code). Corrigez, puis relancez : $RELANCE"
   git update-ref -d refs/rtkc/installation
   rm -f -- "$REDEMARRAGE"
-  say "Hub installé dans $DOSSIER ; mise à jour : cd $DOSSIER && sudo ./deploy/update.sh"
+  say "Hub installé dans $DOSSIER ; mise à jour : cd $DOSSIER && sudo ./deploy/update.sh (dernier code de main ; une version publiée précise : --version vX.Y.Z)"
 }
 
-# Tout est dans une fonction : un script téléchargé à moitié ne fait rien.
+# Tout est dans une fonction, et son appel dans un bloc : un script téléchargé à moitié ne fait rien.
 principal() {
   local a options=()
   SANS_QUESTION=0 REPRISE=0
@@ -274,5 +291,4 @@ principal() {
   [ "$REPRISE" = 1 ] || telecharger
   installer "${options[@]}"
 }
-principal "$@"
-exit
+{ principal "$@"; exit; }

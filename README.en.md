@@ -97,7 +97,9 @@ in an x86 Debian 13 container, up to the call to `deploy/install.sh`. The full `
 replayed by any automated test.
 
 Rented server (x86 VPS): `--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in
-French). Hub updates: `cd /opt/rtkc-hub && sudo ./deploy/update.sh`; it reports pending Debian
+French). Hub updates: `cd /opt/rtkc-hub && sudo ./deploy/update.sh`. Without an
+option it takes the latest code of `main`, published or not; `--version vX.Y.Z` takes a published
+release. It reports pending Debian
 upgrades without installing them.
 
 ## Documentation
