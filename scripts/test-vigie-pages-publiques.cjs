@@ -5,12 +5,14 @@ const assert = require('node:assert/strict');
 verifier('3-pages','pages-publiques.html',['neuf','partiel','lecture'],(api,etat)=>{
   api['/api/v1/me'].role = etat==='lecture'?'viewer':'admin';
   api['/api/v1/public-pages/settings']={settings:['etat','couverture','recepteurs','bilan','aide','vie_privee','rover','cache_s']
-    .map((k,i)=>({key:'pages_publiques.'+k,switch:i<7,title_fr:k,title_en:k,value:etat!=='neuf'&&i<2?1:0}))};
+    .map((k,i)=>({key:'pages_publiques.'+k,switch:i<7,title_fr:k+' (/etat)',title_en:k+' (/etat)',reason_fr:'Recommandé',value:etat!=='neuf'&&i<2?1:0}))};
   api['/api/v1/public-status/settings']={enabled:false,setting_unreadable:etat==='partiel'};
   api['/api/v1/public-pages/operator']={name:'Club'};
   api['/api/v1/security/csp']={mode:'rapport',reports:[],retention_days:182};
 },async ({main,etat})=>{
-  assert.equal(await main.locator('section.c12:first-child > .reg [role="switch"]').count(),etat==='lecture'?0:etat==='partiel'?7:8);
+  assert.equal(await main.locator('#pp-pages .pp li [role="switch"]').count(),etat==='lecture'?0:etat==='partiel'?7:8);
   assert.equal(await main.locator('a[href="/etat"]').count(),etat==='neuf'?0:1);
-  assert.doesNotMatch(await main.innerText(),/cache_s/);
+  assert.equal(await main.locator('.pp li .nic').count(),8);
+  assert.equal(await main.locator('.fg.n3').count(),1);
+  assert.doesNotMatch(await main.innerText(),/cache_s|Recommandé|\(\/etat\)/);
 });

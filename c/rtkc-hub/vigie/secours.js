@@ -284,7 +284,7 @@
     if (!f) { return ""; }
     var esc = Vigie.esc;
     if (f.erreur) {
-      return '<section class="p c12">' + S.tete("horloge", x.fenetres) + S.message(f.statut === 403 ? "mut" : "err", esc(f.statut === 403 ? x.fenetresFermees : f.erreur)) + "</section>";
+      return '<section class="p c12" id="fenetres">' + S.tete("horloge", x.fenetres) + S.message(f.statut === 403 ? "mut" : "err", esc(f.statut === 403 ? x.fenetresFermees : f.erreur)) + "</section>";
     }
     var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.fenetresAide + "</p>";
     if (admin(d)) {
@@ -303,13 +303,13 @@
         S.etat(w.state === "en_cours" ? "warn" : vivante ? "ok" : "mut", x.etatsF[w.state] || esc(w.state)) + '</td><td style="white-space:normal">' + esc(w.reason || "") + "</td><td>" + esc(w.by || "") + "</td><td>" +
         (admin(d) && vivante ? S.bouton(w.state === "a_venir" ? x.annulerFenetre : x.terminer, { act: "fenetre-annuler", donnee: w.id }) : "") + "</td></tr>";
     }), 760) + "</div>" : S.message("ok", x.aucuneFenetre);
-    return '<section class="p c12">' + S.tete("horloge", x.fenetres, String(rows.length)) + c + S.annonce("fenetre") + "</section>";
+    return '<section class="p c12" id="fenetres">' + S.tete("horloge", x.fenetres, String(rows.length)) + c + S.annonce("fenetre") + "</section>";
   }
   function bascule(d, lg, x) {
     var b = d.bascule;
     if (!b) { return ""; }
     var esc = Vigie.esc;
-    if (b.erreur) { return '<section class="p c12">' + S.tete("reglages", x.bascule) + S.message(b.statut === 403 ? "mut" : "err", esc(b.statut === 403 ? x.basculeFerme : b.erreur)) + "</section>"; }
+    if (b.erreur) { return '<section class="p c12" id="bascule">' + S.tete("reglages", x.bascule) + S.message(b.statut === 403 ? "mut" : "err", esc(b.statut === 403 ? x.basculeFerme : b.erreur)) + "</section>"; }
     var r = b.settings || {}, def = b.defaults || {}, ad = admin(d), dis = ad ? "" : " disabled";
     var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.basculeAide + "</p>" + (b.dir_writable ? "" : S.message("warn", x.nonInscriptible));
     var v0 = r.actif ? "oui" : "non";
@@ -325,7 +325,7 @@
     c += '<h3 style="margin:18px 0 8px;font-size:15px">' + x.releves + "</h3>" + (rel.length ? tableau([x.releve1, x.prisLe, x.etat], rel.map(function (e) {
       return '<tr><td class="m">' + esc(e.name) + '</td><td class="m">' + S.dateHeure(e.created, lg) + "</td><td>" + S.etat(e.expired ? "warn" : "ok", e.expired ? x.perimeB : x.garde) + "</td></tr>";
     }), 420) : S.message("ok", x.aucunReleveB));
-    return '<section class="p c12">' + S.tete("reglages", x.bascule, r.actif ? x.actifs[1][1].split(":")[0] : x.actifs[0][1].replace(/ \(.*$/, "")) + c +
+    return '<section class="p c12" id="bascule">' + S.tete("reglages", x.bascule, r.actif ? x.actifs[1][1].split(":")[0] : x.actifs[0][1].replace(/ \(.*$/, "")) + c +
       S.annonce("bascule") + "</section>";
   }
   function brancherEtat(main, d, outils) {
@@ -402,10 +402,9 @@
   function etatActif() { return /^#(etat|bascule|fenetres)$/.test(location.hash); }
   function navigation(lg, etat) {
     function lien(h, t, actif) {
-      return '<a href="#'+h+'" style="display:inline-flex;align-items:center;min-height:44px;padding:0 12px;'+
-        (actif?'font-weight:bold;border-bottom:3px solid currentColor':'')+'"'+(actif?' aria-current="page"':'')+'>'+t+'</a>';
+      return '<a href="#'+h+'"'+(actif?' aria-current="page"':'')+'>'+t+'</a>';
     }
-    return '<nav style="margin-bottom:16px;display:flex;flex-wrap:wrap">'+lien("assistant",lg==="en"?"Wizard":"Assistant",!etat)+
+    return '<nav class="r2" aria-label="'+(lg==="en"?"Failover":"Secours")+'">'+lien("assistant",lg==="en"?"Wizard":"Assistant",!etat)+
       lien("etat",lg==="en"?"Status and checks":"État et contrôles",etat)+'</nav>';
   }
   window.addEventListener("hashchange",function(){ Vigie.rafraichir(); });
@@ -415,7 +414,7 @@
     if (d.etat) {
       var t = TextesHote[lg];
       return S.enTete(x.titre,x.desc)+navigation(lg,true)+'<div class="g" id="etat">'+redondance(d,lg,t)+
-        '<div class="c12" id="bascule">'+bascule(d,lg,t)+'</div><div class="c12" id="fenetres">'+fenetres(d,lg,t)+'</div></div>';
+        bascule(d,lg,t)+fenetres(d,lg,t)+'</div>';
     }
     if (!vue) { vue = d.a.current_step || 6; }
     var badge = d.a.automatic_failover ? "" : '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--warn) 33%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warnt);font-size:12.500px;font-weight:600;white-space:nowrap">' +

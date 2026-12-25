@@ -70,9 +70,14 @@ var Systeme = (function () {
   // Interrupteur : vert quand c'est allumé. Avec o.act, un vrai bouton (role=switch : clic, Espace, Entrée) relié
   // comme les autres ; sans action (droits insuffisants), une image qui montre seulement l'état.
   function interrupteur(on, aria, o) {
-    var actif = !!(o && o.act);
+    var actif = !!(o && o.act), grand = o && o.grand;
     var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:" + (on ? "var(--ok)" : "var(--line)");
     var rond = '<span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
+    if (grand) {
+      st = st.replace("38px;height:22px;border-radius:11px","52px;height:30px;border-radius:15px");
+      rond = '<span style="position:absolute;top:4px;left:' + (on ? 26 : 4) + 'px;width:22px;height:22px;border-radius:50%;background:' +
+        (on ? "var(--bg)" : "var(--mut)") + '"></span>';
+    }
     return actif ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(aria) + '" style="' + st + ';border:0;padding:0;cursor:pointer" data-vr="' + rendu + ":" + marque(o) + '">' + rond + "</button>"
       : '<span role="img" aria-label="' + esc(aria) + '" style="' + st + '">' + rond + "</span>";
   }
@@ -176,6 +181,10 @@ var Systeme = (function () {
   }
   // Message (.msg des pages de connexion) : sorte « ok », « warn » ou « err ».
   function message(sorte, texte, id) {
+    if (sorte === "mut") {
+      return '<p class="msg" role="status"' + (id ? ' id="' + id + '"' : "") +
+        ' style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--p2);color:var(--ink2)">' + texte + "</p>";
+    }
     var c = sorte === "err" ? "err" : sorte === "warn" ? "warn" : "ok";
     return '<p class="msg"' + (id ? ' id="' + id + '"' : "") + ' role="' + (c === "err" ? "alert" : "status") + '" style="margin:12px 0 0;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45;border:1px solid color-mix(in srgb,var(--' +
       c + ") 45%,transparent);background:color-mix(in srgb,var(--" + c + ') 10%,transparent);color:var(--ink)">' + texte + "</p>";
