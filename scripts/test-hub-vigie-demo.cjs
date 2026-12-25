@@ -115,6 +115,11 @@ function decroissant(l) {
     // API : vue complète, vue légère, décision.
     let r = await api(ctx, 'GET', '/api/v1/demo/vbs');
     ok(r.s === 200 && r.j.active === true && r.j.demo === true && r.j.status.enabled === true && r.j.status.demo === true, 'API : VBS fictif allumé, marqué demo');
+    const trajet = (await api(ctx, 'GET', '/api/v1/corrections')).j;
+    const sortie = trajet.lines.filter(l=>l.kind==='vbs');
+    ok(trajet.demo && !trajet.off.includes('vbs') && sortie.length===1 && sortie[0].state==='ok' &&
+      sortie[0].out.mountpoints.includes(r.j.status.mountpoint) && sortie[0].from.count===r.j.bases.length,
+      'Trajet de démonstration : VBS allumé, mêmes bases et même sortie');
     const tuiles = r.j.coverage.tiles;
     ok(Array.isArray(tuiles) && tuiles.length > 500 && tuiles.every((x) => x.demo === true), 'API : tuiles marquées demo', tuiles && tuiles.length);
     ok(r.j.probes.length === 4 && r.j.rovers.length === 5 && r.j.bases.length === 12 &&
@@ -260,6 +265,12 @@ function decroissant(l) {
     let r = await api(ctx, 'GET', '/api/v1/demo/ssr');
     ok(r.s === 200 && r.j.active === true && r.j.demo === true && r.j.ssr.demo === true, 'API : SSR fictif, marqué demo');
     const src = r.j.ssr.sources;
+    const trajetSSR = (await api(ctx, 'GET', '/api/v1/corrections')).j;
+    const lignesSSR = trajetSSR.lines.filter(l=>l.kind==='ssr');
+    ok(trajetSSR.demo && r.j.ssr.config.enabled && !trajetSSR.off.includes('ssr') &&
+      lignesSSR.length===1 && lignesSSR[0].state==='ok' && lignesSSR[0].from.count===src.length &&
+      lignesSSR[0].out.mountpoints.includes(r.j.ssr.config.output_mountpoint),
+      'Trajet de démonstration : SSR allumé, mêmes sources et même sortie');
     ok(src.length === 6 && src.every((x) => x.demo === true && x.state.demo === true) && src.some((x) => x.name === 'ginan'), 'API : 6 sources fictives (dont « ginan »), marquées demo');
     ok(src.every((x) => !x.host || x.host.endsWith('.example')) && src.every((x) => x.password === undefined), 'API : hôtes inventés (.example), aucun mot de passe');
     ok(r.j.history.step_s === 600 && r.j.history.sources.length === 5 && r.j.history.sources.every((x) => x.demo === true && x.points.length >= 100), 'API : écarts sur 24 h (pas de 10 min)');
