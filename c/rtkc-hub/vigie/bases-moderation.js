@@ -913,6 +913,8 @@
         st.confirmation=null;CTX.outils.rafraichir();
       }
       st.attente=false;rendre();
+      // Le bouton validé vient de disparaître du DOM. Échap doit rester utilisable après un refus.
+      if (st.confirmation) { CTX.main.querySelector("#bm-question")?.focus(); }
     } finally {st.attente=false;}
   }
   function brancher(main,d,outils) {

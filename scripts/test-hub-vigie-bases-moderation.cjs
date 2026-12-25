@@ -181,6 +181,7 @@ const fr = (v, d) => {
     await oui();
     await voile().locator('[role=alert]').waitFor();
     ok((await voile().innerText()).includes('base en mer non déclarée'), 'base en mer : refus expliqué');
+    ok(await voile().locator('#bm-question').evaluate(e=>e===document.activeElement), 'refus : le clavier reste dans la confirmation');
     await p.keyboard.press('Escape');
     await fermeVoile();
     eq((await api('GET','/api/v1/bases/BMV1')).j.state, 'validation', 'base en mer : reste en validation');
