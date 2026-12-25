@@ -23,7 +23,10 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   const bouton=main.locator('#pos-adopter');
   async function charger() {
     await ouvrir('positions.html');
-    await main.locator('details[data-base] .pos-actions').waitFor();
+    const ligne=main.locator('.bs').filter({has:page.locator('[data-base][aria-expanded=true]')}).first();
+    await ligne.locator('.bd').waitFor();
+    assert.equal(await ligne.evaluate(el=>getComputedStyle(el).borderInlineStartWidth),'6px');
+    assert.equal(await ligne.locator('.ei').evaluate(el=>getComputedStyle(el).width),'36px');
   }
   await page.route('**/api/v1/**',async r=>{
     const req=r.request(),u=new URL(req.url());

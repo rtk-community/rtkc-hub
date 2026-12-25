@@ -417,11 +417,7 @@
       (op ? actions(x,t) : "") + "</div></li>";
   }
   var developpes = Object.create(null);
-  function champ(id, libelle, valeur, o) {
-    o = o || {};
-    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
-      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
-  }
+  var champ = VC.champ;
   function coche(id, libelle, on) {
     return '<label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + libelle + "</label>";
   }
@@ -505,13 +501,12 @@
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
       // Mode démonstration montré : le SSR fictif, et rien du vrai SSR n'est lu.
-      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ssr"), VR.lireVbs(api)]).then(function (r0) {
-        if (!r0[1]) { return {me:r0[0]}; }
+      return Promise.all([VR.lire(api, "/api/v1/me"), VC.lireDemo(api,"ssr"), VR.lireVbs(api)]).then(function (r0) {
         if (VC.demoActif(r0[1])) { return { me: r0[0], ssr: r0[1].ssr, hist: r0[1].history, vbs: r0[2], mps: null, demoSsr: r0[1] }; }
-        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2], VR.lire(api, "/api/v1/ssr/ages")]);
+        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2], VR.lire(api, "/api/v1/ssr/ages"), !r0[1]]);
       }).then(function (r) {
         if (!Array.isArray(r)) { return r; }
-        var d = { me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null, ages: r[4] && typeof r[4].enabled === "boolean" ? r[4] : null };
+        var d = { demoIllisible:r[5], me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null, ages: r[4] && typeof r[4].enabled === "boolean" ? r[4] : null };
         if (!VC.operateur(d.me)) { return d; }
         return VR.lire(api, "/api/v1/bases?limit=2000").then(function (b) {
           d.mps = b && Array.isArray(b.items) ? b.items.map(function (x) { return x.mountpoint; }) : null;
@@ -525,6 +520,7 @@
       var actionsTete = op ? VR.bouton(t.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-lire-st"' }) + VR.bouton(t.ajouter, { primaire: true, icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
       if (fx) { actionsTete = VC.fictif(actionsTete, lg); }
       var haut = VR.ph(t.titre, lg === "en" ? "Which satellite corrections the hub receives and what it publishes." : "Quelles corrections satellites le hub reçoit, et ce qu’il en publie.", "") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
+      if (d.demoIllisible) { haut += VC.avisLecture(lg); }
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       var cfg = d.ssr.config || {}, l = d.ssr.sources || [], c = d.ssr.state, cons = d.ssr.consumers || {};
       var ssrL = l.filter(function (x) { return x.kind === "ssr"; });

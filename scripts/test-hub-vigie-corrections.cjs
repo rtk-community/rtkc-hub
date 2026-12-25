@@ -53,6 +53,7 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     api['/api/v1/overview'].bases = {active:api[url].bases ? api[url].bases.total : 0};
     const avant = lectures.length;
     await ouvrir('flux.html');
+    await require('./vigie-style.cjs')(bloc.locator('main'));
     assert.deepEqual(erreurs,[]);
     const main = bloc.locator('main');
     await main.locator(cas === 'neuf' ? '.neuf' : '.traj').waitFor();
