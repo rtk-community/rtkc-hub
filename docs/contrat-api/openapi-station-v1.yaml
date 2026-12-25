@@ -393,7 +393,8 @@ paths:
       tags: [retour]
       summary: État rapporté par la station (contrat 17)
       x-statut: implémenté
-      x-portee: telemetry:write
+      x-portee: status:read
+      x-portee-alternative: telemetry:write
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       requestBody:
         required: true

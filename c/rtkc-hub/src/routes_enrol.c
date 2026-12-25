@@ -18,6 +18,7 @@
 #include "routes.h"
 #include "routes_bases.h"
 #include "sql_rust.h"
+#include "suivi_stations.h"
 #include "station.h"
 
 #include "mh_common.h"
@@ -325,7 +326,7 @@ static void confirm(mh_ctx *c)
 		goto out;
 	const char *v[1] = {id};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	row = mh_qt(db, SQL_INV_CONFIRM_ROW, 1, v, nullptr, t);
+	row = mh_qt(db, SQL_INV_CONFIRM_VIVANTE, 1, v, nullptr, t);
 	if (!mh_db_ok(row)) {
 		mh_db_error(c, row);
 		goto out;
@@ -348,8 +349,8 @@ static void confirm(mh_ctx *c)
 		mh_resp_json(c, 200, json_pack("{s:s}", "state", "confirmed"));
 		goto out;
 	}
-	if (strcmp(state, "claimed") != 0 || PQgetisnull(row, 0, 2) || !after_now(PQgetvalue(row, 0, 2))) {
-		mh_api_error(c, MH_E_CONFLICT, nullptr, "reçu expiré ou clos", 0);
+	if (strcmp(state, "claimed") != 0 || !mh_db_bool(row, 0, 2)) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "invitation close ou accès inactif", 0);
 		goto out;
 	}
 	if (mh_tx_step(c, db, mh_qt(db, SQL_INV_CONFIRM_UPDATE, 1, v, nullptr, t)) != 0 ||

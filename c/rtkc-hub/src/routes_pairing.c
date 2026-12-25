@@ -22,6 +22,7 @@
 #include "routes.h"
 #include "routes_bases.h"
 #include "sql_rust.h"
+#include "suivi_stations.h"
 #include "station.h"
 #include "text.h"
 
@@ -221,7 +222,7 @@ static char *dump(json_t *v)
 /* pairing::expire : 0, ou -1 si la base refuse. */
 static int expire(mh_db *db)
 {
-	PGresult *r = mh_q(db, SQL_INV_EXPIRE, 0, nullptr, nullptr);
+	PGresult *r = mh_q(db, SQL_INV_FIN_RECU, 0, nullptr, nullptr);
 	bool ok = mh_db_ok(r);
 	PQclear(r);
 	if (!ok)

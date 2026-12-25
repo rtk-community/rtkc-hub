@@ -20,6 +20,7 @@
 #include "routes.h"
 #include "sql_rust.h"
 #include "station.h"
+#include "age_telemetrie.h"
 #include "text.h"
 
 #include "mh_common.h"
@@ -744,9 +745,8 @@ void mh_h_station_telemetry(mh_ctx *c)
 	int64_t ns;
 	int32_t nns;
 	mh_now_utc(&ns, &nns);
-	int64_t dns = (ns - os) * 1000000000 + (nns - ons);
-	double age = (double)(dns / 1000000) / 1000.0;
-	if (!(age >= -2.0 && age <= 3600.0)) {
+	double age;
+	if (!mh_age_telemetrie(ns, nns, os, ons, &age)) {
 		char msg[160];
 		snprintf(msg, sizeof msg, "échantillon daté de %.0f s (accepté de −2 s à 1 h)", age);
 		werr(c, 422, "telemetry_age", msg);

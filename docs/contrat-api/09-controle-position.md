@@ -86,10 +86,18 @@ nouvelle 1005 parte :
 
 `reason` ∈ `new_survey`, `antenna_moved`, `network_suggestion`, `correction`. En-têtes
 `Idempotency-Key` (UUID) et `If-Match: "<source_generation>"`. `412` si
-`expected_reference_generation` n'est plus la référence courante. Réponse
-`202 {"accepted": true, "reference_generation": 4}`. Le hub ouvre alors une nouvelle génération de référence
-(document 4), remet à zéro les fenêtres de surveillance de cette base et ne lève pas d'alerte
-« antenne déplacée » pour l'écart attendu. La déclaration ne contient **pas** la coordonnée : le hub
+`expected_reference_generation` n'est plus la référence courante. Réponse 202 pour la génération 3 en cours avant lecture de la nouvelle coordonnée.
+
+```json
+{
+  "accepted": true, "kind": "reference_change", "mountpoint": "CT01",
+  "declaration_id": 42, "reference_generation": 3, "applied": false,
+  "time_scale": "UTC", "accepted_at_utc": "2026-12-01T10:00:00Z",
+  "note": "déclaration enregistrée, la nouvelle coordonnée sera lue dans la prochaine 1005"
+}
+```
+
+La déclaration ne contient **pas** la coordonnée : le hub
 la lit dans la prochaine 1005. Sans déclaration, le comportement actuel reste (saut de 1005 traité
 comme un déplacement possible, avec confiance moindre).
 

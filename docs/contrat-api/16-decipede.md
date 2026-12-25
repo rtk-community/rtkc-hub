@@ -61,14 +61,15 @@ station (document 12, table `telemetry`) sous la forme :
  "antenna": {"imu": {"rms_max_delta": …, "pitch_delta_deg": …, "roll_delta_deg": …}}}
 ```
 
-Constats (document 10, `advice`) ajoutés aux règles existantes :
+La réponse 202 signale deux constats. Chacun ouvre un avertissement pour la base.
 
-- `antenna_tilt_changed` : `|pitch_delta|` ou `|roll_delta|` > 0,5° (réglable) — l'antenne a bougé
-  (confirmé ou infirmé ensuite par le PPP du hub) ;
-- `vibration_high` : `rms_max_delta` au-dessus du seuil (mât, vent) ;
-- `jamming_suspected` : AGC d'une bande s'écartant de plus de 6 dB de sa médiane sur 24 h ;
-- `pps_lost` : `pps` faux alors que la station était en service ;
-- `receiver_resets` : `gnss_resets` qui augmente.
+- **Inclinaison** (`antenna_tilt_changed`) quand la variation absolue de tangage ou de
+  roulis dépasse le seuil réglé (0,5° par défaut). Le retour sous ce seuil ne ferme
+  pas à lui seul l’alerte.
+- **PPS** (`pps_lost`) quand `pps` vaut faux. Une mesure à vrai ferme l’alerte.
+  L’absence du champ laisse son état inchangé.
+
+Si l’horodatage sort de la fenêtre admise pour les Stations, le Hub date le relevé à réception.
 
 Pas d'`Idempotency-Key` côté firmware : la clé de rejeu est (`id`, `ts`) ; un doublon est 202 sans
 nouvelle ligne.
