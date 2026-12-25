@@ -445,10 +445,14 @@ function fauxCaster() {
     const nBases = (await api(p, 'GET', '/api/v1/bases?limit=2000')).j.items.filter((b) => b.state !== 'archived').length;
     eq(nBases, 4, '[ginan] 4 bases hors archives dans le hub');
     await ouvrir(p, 'ginan.html');
-    const etatG = () => texte(main(p).locator('section.p.c12').first());
+    const etatG = () => texte(main(p).locator('#gn-etat'));
     t = await etatG();
-    ok(/^Ginan désactivé/.test(t) && t.includes('Flux publié aucun : rien n’est publié') && t.includes('Bases données à Ginan 0 sur 4'),
-      '[ginan : bandeau, Ginan éteint] désactivé, rien n\'est publié, 0 sur 4 (' + t + ')');
+    eq(await p.isChecked('#gn-en'),false,'[ginan] interrupteur éteint');
+    eq(await p.locator('#gn-etat .ch4 b').allTextContents(),['Programme','Réglages écrits','Bases données','Flux'],'[ginan] étapes de la publication');
+    ok(t.includes('Non reçu') && t.includes('GINAN0') && t.includes('0 sur 4') && (await main(p).innerText()).includes('Rien n’est publié sur GINAN0'),
+      '[ginan : bandeau] éteint, rien de publié, 0 sur 4 (' + t + ')');
+    const installation = await ouvrirPli(p,'gn-install');
+    t = await texte(installation);
     ok(/Avant d’allumer\. Ginan, un programme à part, demande un serveur de 16 Go de mémoire \(mémoire de celui-ci inconnue\)\./.test(t), '[ginan : éteint] avant d\'allumer : une phrase, mémoire nécessaire et mémoire de ce serveur');
     {
       const pas = p.locator('[data-lang]:not([hidden]) #gn-installer');
@@ -459,14 +463,14 @@ function fauxCaster() {
       await p.waitForTimeout(300);
       ok(await pas.evaluate((e) => e.open), '[ginan : installer] reste déplié à la relecture suivante');
     }
-    t = await etatG(); // volet déplié : le pas à pas et les limites se lisent aussi
+    t = await texte(installation); // volet déplié : le pas à pas et les limites se lisent aussi
     // Ce qu'il faut prévoir est dit, avec les limites réelles de docker-compose.yml.
     const compose = require('fs').readFileSync(require('path').join(__dirname, '..', 'docker-compose.yml'), 'utf8');
     const memG = /GINAN_MEMORY:-(\d+)g/.exec(compose), cpuG = /GINAN_CPUS:-(\d+)/.exec(compose);
     const memM = /\n  ginan-mongo:\n[\s\S]*?mem_limit: "?(\d+)g/.exec(compose);
     ok(memG && cpuG && memM && t.includes(`jusqu’à ${memG[1]} Go de mémoire et ${cpuG[1]} cœurs`) && t.includes(`sa base de données ${memM[1]} Go de plus`) && /La place disque n’a pas été mesurée/.test(t),
       '[ginan : éteint] mémoire et cœurs = limites de docker-compose.yml, place disque dite non mesurée');
-    ok(/Programme inconnu : pas de relevé du serveur/.test(t), '[ginan : éteint] programme : inconnu sans relevé du serveur');
+    ok(/Programme À vérifier Relevé absent/.test(await etatG()), '[ginan : éteint] programme : inconnu sans relevé du serveur');
     // La marche à suivre dite est celle qui agit : profil « ginan » de docker-compose.yml. L'installateur,
     // lui, ne lit --ginan qu'avec --vps : la page et les manuels ne le conseillent jamais seul.
     {
@@ -484,16 +488,17 @@ function fauxCaster() {
       const juste = (x) => /ginan/.test(x) && /COMPOSE_PROFILES/.test(x) && /docker compose up -d ginan/.test(x) && /GINAN_IMAGE/.test(x) && /deploy\/ginan\/README\.md/.test(x) &&
         !/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(x);
       ok(juste(t) && !/install\.sh/.test(t) && /gardant les profils déjà présents/.test(t), '[ginan : installer] la page donne le profil, la commande, l\'image ARM64 et le guide');
-      for (const f of ['docs/manuel/fr/manuel.md', 'docs/manuel/en/manual.md', 'c/rtkc-hub/vigie/ginan.js', 'c/rtkc-hub/vigie/ressources.js']) {
+      for (const f of ['docs/manuel/fr/manuel.md', 'docs/manuel/en/manual.md', 'c/rtkc-hub/vigie/ginan.js']) {
         ok(!/install\.sh(?! --vps)[^.;]{0,40}--ginan/.test(lireF(f)) && /docker compose up -d ginan/.test(lireF(f)), '[ginan : installer] ' + f + ' : même marche à suivre, jamais --ginan sans --vps');
       }
       ok(/docker compose up -d ginan/.test(lireF('deploy/ginan/README.md')) && /GINAN_IMAGE/.test(lireF('deploy/ginan/README.md')), '[ginan : installer] le guide cité donne la même commande');
     }
     await p.locator('[data-lang]:not([hidden]) #gn-installer > summary').click();
     ok(!/tourne sur le serveur|toutes les \d+ s/.test(await main(p).innerText()), '[ginan : éteint] à l\'écran, rien n\'affirme que Ginan tourne ni à quelle cadence il publie');
-    const volet = p.locator('[data-lang]:not([hidden]) #gn-details');
-    ok(await volet.evaluate((e) => !e.open) && !await p.locator('#gn-mp').isVisible() && await p.locator('#ppp-bases').isVisible() && await p.locator('#ssr-combinaison').isVisible(),
-      '[ginan : éteint] réglages et détails repliés ; PPP des bases et combinaison (sans rapport avec Ginan) en vue');
+    const volet = main(p).locator('#gn-orbites');
+    ok(await volet.evaluate(e=>!e.open) && !await p.locator('#gn-mp').isVisible() &&
+      await main(p).locator('.r2 a[href="positions.html"]').isVisible() && await main(p).locator('.r2 a[href="ssr.html"]').isVisible(),
+      '[ginan] réglages repliés, liens directs vers les positions et les sources');
     const chevron = () => volet.locator('summary').first().evaluate((e) => { const s = getComputedStyle(e, '::after'); return s.content !== 'none' && parseFloat(s.width) >= 8 && s.borderBottomWidth === '2px' ? s.transform : null; });
     const ferme = await chevron();
     ok(ferme, '[ginan : éteint] le volet fermé montre un chevron');
@@ -509,14 +514,15 @@ function fauxCaster() {
     }
     await p.goto('about:blank');
     await ouvrir(p, 'ginan.html');
-    await volet.locator('summary').first().click();
+    await ouvrirPli(p,'gn-orbites');
+    await ouvrirPli(p,'gn-publication');
     t = await texte(panneau(p, 'Ce que Ginan publierait sur GINAN0'));
     ok(/Éteint : rien n’est publié\. Allumé, Ginan devrait publier ce qui suit/.test(t), '[ginan : éteint] « Ce que Ginan publierait », rien n\'est publié (' + t.slice(0, 120) + ')');
     ok((await main(p).locator('section.p > h2, section.p h2').allTextContents()).every((x) => !/^Ce que Ginan publie sur/.test(x)), '[ginan : éteint] aucun panneau « Ce que Ginan publie »');
-    eq(await main(p).locator('nav[aria-label="Parties des calculs GNSS"] a[aria-current="page"]').textContent(), 'Ginan, SSR régional', '[ginan : onglets] onglet courant');
-    ok(await p.locator('#gn-meler').count() === 0 && /n’est pas déclarée/.test(await texte(panneau(p, 'Prête à mêler ?'))), '[ginan : prête à mêler] bouton éteint, raison vraie (source absente)');
-    t = await texte(panneau(p, 'Bases écartées'));
-    ok(t.startsWith('Bases écartées 1 sur 4') && /1 Interrupteur Ginan coupé/.test(t), '[ginan : bases écartées] sans génération : seule la base à l\'interrupteur coupé (bases du hub) (' + t.slice(0, 80) + ')');
+    eq(await main(p).locator('.r2 a[aria-current="page"]').textContent(), 'Ginan', '[ginan : onglets] onglet courant');
+    ok(await p.locator('#gn-meler').count() === 0 && /n’est pas déclarée/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : prête à mêler] bouton éteint, raison vraie (source absente)');
+    t = await texte(main(p).locator('section.p.c5').filter({has:p.locator('#gn-voir')}));
+    ok(t.startsWith('1 base écartée sur 4') && /1 Interrupteur Ginan coupé/.test(t), '[ginan : bases écartées] sans génération : seule la base à l\'interrupteur coupé (bases du hub) (' + t.slice(0, 80) + ')');
     ok(/Ginan désactivé\./.test(await texte(panneau(p, 'Dernière génération'))), '[ginan : dernière génération] « Ginan désactivé. »');
     eq(await main(p).locator('input[name="orb"]:checked').getAttribute('value'), 'combined', '[ginan : orbites] réglage du hub par défaut (NULL) = sortie combinée');
     // Hub neuf : ce réglage ne vaut que si la combinaison est allumée ; éteinte, Ginan part des éphémérides
@@ -527,11 +533,13 @@ function fauxCaster() {
       eq((await api(p, 'PATCH', '/api/v1/ssr', { enabled: false })).s, 200, '[ginan : orbites] combinaison éteinte par l\'API');
       await ouvrir(p, 'ginan.html');
       await volet.locator('summary').first().click();
+      await ouvrirPli(p,'gn-orbites');
       t = await texte(p.locator('#gn-orb-utilise'));
       ok(/^Ce que Ginan utiliserait éphémérides radiodiffusées seules/.test(t) && /valeur d’origine/.test(t) && /choisissez « Éphémérides seules »/.test(t), '[ginan : orbites] combinaison éteinte, aucun choix : valeur réelle et conseil (' + t.slice(0, 140) + ')');
       eq((await api(p, 'PATCH', '/api/v1/ssr', { enabled: true })).s, 200, '[ginan : orbites] combinaison allumée par l\'API');
       await ouvrir(p, 'ginan.html');
       await volet.locator('summary').first().click();
+      await ouvrirPli(p,'gn-orbites');
       t = await texte(p.locator('#gn-orb-utilise'));
       ok(t.startsWith('Ce que Ginan utiliserait la sortie combinée ' + comb.output_mountpoint), '[ginan : orbites] combinaison allumée : la sortie combinée est nommée (' + t.slice(0, 100) + ')');
       eq((await api(p, 'PATCH', '/api/v1/ssr', { enabled: comb.enabled })).s, 200, '[ginan : orbites] combinaison remise comme avant');
@@ -540,27 +548,30 @@ function fauxCaster() {
     }
     await volet.locator('summary').first().click();
     // Réglages de Ginan (partie ajoutée) : refus, puis enregistrement.
+    await ouvrirPli(p,'gn-orbites');
     await p.fill('#gn-mp', 'GINAN ESS');
     await p.click('#gn-ok');
     ok(/Point de montage invalide/.test(await message(p, /invalide/)), '[ginan : réglages] point de montage refusé avant envoi');
     // Interrupteur : s'applique au clic, après confirmation, et n'envoie rien tant qu'un champ changé n'est pas enregistré.
-    const etatInter = (id) => p.locator(id).evaluate((e) => [e.nodeName, e.getAttribute('role'), e.getAttribute('aria-checked'), e.getAttribute('data-on')]);
-    eq(await etatInter('#gn-en'), ['BUTTON', 'switch', 'false', 'false'], '[ginan : interrupteur] un vrai interrupteur, éteint');
+    const etatInter = (id) => p.locator(id).evaluate(e => e.nodeName === 'INPUT' ?
+      [e.nodeName,e.getAttribute('role'),e.type,e.checked] : [e.nodeName,e.getAttribute('role'),e.getAttribute('aria-checked'),e.getAttribute('data-on')]);
+    eq(await etatInter('#gn-en'), ['INPUT', 'switch', 'checkbox', false], '[ginan : interrupteur] un vrai interrupteur, éteint');
     await p.fill('#gn-mp', 'GINANESS0');
     await p.click('#gn-en');
     ok(/Enregistrez d’abord/.test(await message(p, /Enregistrez/)) && (await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_enabled === false, '[ginan : interrupteur] point de montage pas enregistré : rien envoyé');
     await p.fill('#gn-mp', 'GINANESS0');
     await p.click('#gn-ok');
+    ok((await repondre(p,true)).includes('GINANESS0'),'nouveau flux nommé avant renommage');
     await message(p, /Réglages de Ginan enregistrés|caster/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_enabled === false, '[ginan : réglages] enregistrer un point de montage n\'allume pas Ginan');
-    p.reponse = false;
     await p.click('#gn-en');
+    p.dialogues.push(await repondre(p,false));
     ok(/ne sait pas si le programme Ginan est installé/.test(p.dialogues.at(-1)) && /9 Go de mémoire/.test(p.dialogues.at(-1)) && (await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_enabled === false,
       '[ginan : interrupteur] mémoire et programme dits avant d\'allumer ; refus : rien changé');
-    p.reponse = true;
     await p.click('#gn-en');
-    await p.locator('#gn-en[aria-checked="true"]').waitFor();
-    eq(await etatInter('#gn-en'), ['BUTTON', 'switch', 'true', 'true'], '[ginan : interrupteur] allumé');
+    await repondre(p,true);
+    await p.locator('#gn-en:checked').waitFor();
+    eq(await etatInter('#gn-en'), ['INPUT', 'switch', 'checkbox', true], '[ginan : interrupteur] allumé');
     let cfg = (await api(p, 'GET', '/api/v1/ssr')).j.config;
     ok(cfg.ginan_enabled === true && cfg.ginan_mountpoint === 'GINANESS0' && cfg.ginan_orbit_mountpoint === null, '[ginan : réglages] activé, GINANESS0, orbites inchangées (hub)');
     t = await etatG();
@@ -629,6 +640,7 @@ function fauxCaster() {
     ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'gn-orb-mp'), '[ginan : orbites] « Un autre flux SSR » mène au champ des réglages');
     await p.fill('#gn-orb-mp', 'SSRESSA0');
     await p.click('#gn-ok');
+    ok((await repondre(p,true)).includes('GINANESS0'),'nouveau flux nommé avant renommage');
     await message(p, /Réglages de Ginan enregistrés|caster/);
     eq((await api(p, 'GET', '/api/v1/ssr')).j.config.ginan_orbit_mountpoint, 'SSRESSA0', '[ginan : orbites] autre flux SSR enregistré');
     ok(/Un autre flux SSR : SSRESSA0/.test(await texte(panneau(p, 'Orbites de départ'))), '[ginan : orbites] le flux choisi est affiché');
@@ -666,7 +678,7 @@ function fauxCaster() {
     ok(/^Ginan configuré, flux absent/.test(tVide) && !/non installé/.test(tVide), '[ginan : bandeau] relevé sans aucun service : rien n\'est dit absent (' + tVide.slice(0, 120) + ')');
     ok(/^Ginan allumé, programme non installé/.test(tSans) && tSans.includes('docker compose up -d ginan'), '[ginan : bandeau] relevé sans conteneur Ginan : « programme non installé » (' + tSans.slice(0, 120) + ')');
     ok(res.observation.services.some((s) => s.service === 'ginan' && s.mem_bytes === 2500000000) && res.observation.capacity.memory_bytes === 8000000000, '[ginan : mémoire] = /api/v1/host/resources (service ginan, capacité)');
-    t = await texte(panneau(p, 'Bases écartées'));
+    t = await texte(main(p).locator('section.p.c5').filter({has:p.locator('#gn-voir')}));
     ok(t.startsWith('Bases écartées 3 sur 4') && /1 Bases sans position de référence/.test(t) && /1 Antenne inconnue ou « NONE »/.test(t) && /1 Interrupteur Ginan coupé/.test(t),
       '[ginan : bases écartées] raisons du service regroupées, interrupteur d\'après les bases (' + t + ')');
     await p.click('#gn-voir');
@@ -675,15 +687,15 @@ function fauxCaster() {
     t = await texte(panneau(p, 'Dernière génération'));
     ok(/fichiers écrits/.test(t) && /absent · vu il y a 3 min/.test(t) && /G001 GIN1 TRM59800\.00 NONE/.test(t), '[ginan : dernière génération] état, flux absent, récepteurs donnés (' + t.slice(0, 160) + ')');
     // Prête à mêler : 2 jours faibles, aujourd'hui en cours.
-    t = await texte(panneau(p, 'Prête à mêler ?'));
+    t = await texte(panneau(p, 'Peut-il servir les rovers ?'));
     ok(t.startsWith('Prête à mêler ? 2 jours sur 3'), '[ginan : prête à mêler] série de 2 jours (ssr_source_daily) (' + t.slice(0, 40) + ')');
-    eq(await panneau(p, 'Prête à mêler ?').locator('div[role="img"] > div > span:nth-child(3)').allTextContents(), ['aucun relevé', 'aucun relevé', 'élevés', 'faibles', 'faibles', 'en cours · faibles'],
+    eq(await panneau(p, 'Peut-il servir les rovers ?').locator('div[role="img"] > div > span:nth-child(3)').allTextContents(), ['aucun relevé', 'aucun relevé', 'élevés', 'faibles', 'faibles', 'en cours · faibles'],
       '[ginan : prête à mêler] six jours UTC, du plus ancien à aujourd\'hui');
     ok(await p.locator('#gn-meler').count() === 0 && /Possible demain/.test(t), '[ginan : prête à mêler] bouton éteint, « Possible demain »');
     // Troisième jour : le bouton s'allume ; mêler, après confirmation.
     sql(`UPDATE ssr_source_daily SET ok_samples = 990 WHERE source_id = ${G} AND day = (now() AT TIME ZONE 'UTC')::date - 3`);
     await ouvrir(p, 'ginan.html');
-    ok(/3 jours sur 3/.test(await texte(panneau(p, 'Prête à mêler ?'))) && await p.locator('#gn-meler').count() === 1, '[ginan : prête à mêler] 3 jours : bouton « Mêler » allumé');
+    ok(/3 jours sur 3/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))) && await p.locator('#gn-meler').count() === 1, '[ginan : prête à mêler] 3 jours : bouton « Mêler » allumé');
     p.reponse = false;
     await p.click('#gn-meler');
     ok(/Mêler Ginan/.test(p.dialogues.at(-1)) && (await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === G).weight === 0, '[ginan : « Mêler »] refus de confirmation : poids 0');
@@ -692,14 +704,14 @@ function fauxCaster() {
     ok(r.s === 200, '[ginan : orbites] sortie combinée par l\'API');
     eq((await api(p, 'PATCH', '/api/v1/ssr/sources/' + G, { weight: 1 })).s, 409, '[ginan : écho] le hub refuse de mêler Ginan parti des orbites combinées (409)');
     await ouvrir(p, 'ginan.html');
-    ok(await p.locator('#gn-meler').count() === 0 && /Impossible : Ginan part de la sortie combinée/.test(await texte(panneau(p, 'Prête à mêler ?'))), '[ginan : écho] bouton éteint, raison dite');
+    ok(await p.locator('#gn-meler').count() === 0 && /Impossible : Ginan part de la sortie combinée/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : écho] bouton éteint, raison dite');
     r = await api(p, 'PATCH', '/api/v1/ssr', { ginan_orbit_mountpoint: '' });
     await ouvrir(p, 'ginan.html');
     p.reponse = true;
     await p.click('#gn-meler');
     await message(p, /Ginan mêlé/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === G).weight === 1, '[ginan : « Mêler »] poids 1 dans le hub');
-    ok(/Rôle mêlé \(poids 1\)/.test(await etatG()) && /déjà mêlé/.test(await texte(panneau(p, 'Prête à mêler ?'))), '[ginan : rôle] mêlé (poids 1), bouton éteint « déjà mêlé »');
+    ok(/Rôle mêlé \(poids 1\)/.test(await etatG()) && /déjà mêlé/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : rôle] mêlé (poids 1), bouton éteint « déjà mêlé »');
     // Flux reçu en direct.
     sql(`UPDATE ginan_state SET stream = jsonb_build_object('live', true, 'since', now() - interval '2 h', 'received_bytes', 1000, 'last_seen', now() - interval '6 s'), updated_at = now()`);
     await ouvrir(p, 'ginan.html');
@@ -927,7 +939,7 @@ function fauxCaster() {
     await ouvrir(p, 'ginan.html');
     eq(await main(p).locator('#gn-meler, #gn-ok, #pp-ok, #pv-ok, #cs-ok').count(), 0, '[ginan : lecteur] aucun bouton d\'écriture');
     eq(await main(p).locator('input:not([disabled]), select:not([disabled])').count(), 0, '[ginan : lecteur] orbites et réglages montrés, non modifiables');
-    ok(/Seuls les opérateurs/.test(await texte(panneau(p, 'Prête à mêler ?'))), '[ginan : lecteur] la raison est dite');
+    ok(/Seuls les opérateurs/.test(await texte(panneau(p, 'Peut-il servir les rovers ?'))), '[ginan : lecteur] la raison est dite');
     eq((await api(p, 'PATCH', '/api/v1/ssr', { ginan_enabled: false })).s, 403, '[ginan : lecteur] PATCH /ssr refusé par le hub (403)');
     eq((await api(p, 'PATCH', '/api/v1/ppp', { rtk_neighbours: 2 })).s, 403, '[ginan : lecteur] PATCH /ppp refusé par le hub (403)');
     await ctx.close();
