@@ -20,6 +20,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   const main=bloc.locator('main'), calls=[];
   const base='/api/v1/ppp/bases/TEST01', solution=api[base], etatAdoption=api[base+'/adoption'];
   api['/api/v1/network']={stations:[]};
+  let conflit=false;
   const bouton=main.locator('#pos-adopter');
   async function charger() {
     await ouvrir('positions.html');
@@ -32,6 +33,7 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     const req=r.request(),u=new URL(req.url());
     if(req.method()!=='POST'||!u.pathname.endsWith('/adopt'))return r.fallback();
     calls.push([u.pathname+u.search,req.postData() && req.postDataJSON()]);
+    if(conflit) return r.fulfill({status:409,json:{error:'Position déjà modifiée'}});
     etatAdoption.adoptions=[{etat:'diffusion_en_attente',detail:'TEST'}];
     return r.fulfill({json:{etat:'diffusion_en_attente'}});
   });
@@ -59,10 +61,16 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await main.locator('#pos-adopter:focus').count(),1);
   assert.equal(calls.length,0);
   await bouton.click();
-  await main.locator('#pos-oui').click();
+  await main.locator('#pos-oui').evaluate(el=>{el.click();el.click();});
   await main.getByText(/diffusion en attente/i).first().waitFor({timeout:3000});
   assert.equal(await question.count(),0);
   assert.deepEqual(calls,[[base+'/adopt?expected_generation=1',null]]);
+  for(const [etat,libelle] of [['diffusee_verifiee','Diffusée et vérifiée.'],['aucun_relais','Aucun relais du hub ne diffuse cette base.'],['remplacee','Remplacée depuis par une autre position.']]) {
+    etatAdoption.adoptions=[{etat,sourcetable:'Annonce non actualisée'}];
+    await charger();
+    assert.ok((await main.innerText()).includes(libelle));
+    assert.ok((await main.innerText()).includes('Annonce non actualisée'));
+  }
   solution.fixed=false;
   api['/api/v1/network'].stations=[{mountpoint:'TEST01',identifiable:true,verdict:'moved',updated_at:maintenant(),de:0.1,dn:0.04,du:0.01}];
   await charger();
@@ -71,5 +79,14 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   await main.locator('#pos-oui').click();
   await question.waitFor({state:'detached',timeout:3000});
   assert.deepEqual(calls[1],['/api/v1/network/adopt',{mountpoints:['TEST01']}]);
+  conflit=true;
+  solution.fixed=true;
+  await charger();
+  await bouton.click();
+  await main.locator('#pos-oui').click();
+  await main.getByText(/La position de cette base a changé entre-temps.*Position déjà modifiée/).waitFor();
+  assert.equal(await question.count(),0);
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls[2],[base+'/adopt?expected_generation=1',null]);
   console.log('Adoption · fraîcheur, projection, confirmation, suivi et voie des voisines vérifiés');
 }).catch(e=>{console.error(e);process.exitCode=1;});

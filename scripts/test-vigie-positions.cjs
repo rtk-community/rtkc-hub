@@ -23,7 +23,7 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   const points = Array.from({length:a-n-items.length},(_,i)=>['B'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
   points.unshift(...items.filter(x=>x.state==='moved').map(b=>[b.mountpoint,b.de,b.dn,b.up_m,'moved']));
   const pos = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-items.length,moved:grand?2:Number(moved),pending:grand?6:Number(moved),stopped:grand?9:2*Number(moved)},
-    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:['normal','deplacement','grand'].includes(etat)?0.05:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
+    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true,demote_on_move:etat==="normal"},threshold_m:['normal','deplacement','grand'].includes(etat)?0.05:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
     methods:{neighbours:{requested:a-n-Number(moved),observed:a-n-3*Number(moved)},satellite:{requested:grand?40:Math.min(a-n,12),observed:grand?40:Math.min(a-n,12)-Number(moved)}}};
   if (etat==='a-verifier') {
     pos.check_1005 = 1;
@@ -111,6 +111,19 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
     await main.locator('.bsl .bs').filter({hasText:'GORRON'}).waitFor();
     assert.equal(await main.locator('.ver.err').innerText(),alerte);
     assert.ok(lectures.includes('/api/v1/positions?state=moved&limit=3&points=0'));
+  }
+  if (['normal','sans-mesure'].includes(etat)) {
+    await main.locator('#pos-choix').click();
+    const controle=main.locator('#pos-activer');
+    assert.match(await controle.innerText(),etat==='normal'?/passera seule|automatically/:/sans changer|without changing/);
+    assert.match(await controle.innerText(),/Conseillé|Recommended/);
+    assert.equal(await controle.locator('.interrupteur').count(),2);
+    await controle.locator('#pos-rtk').uncheck();
+    assert.ok(await controle.locator('[type=submit]').isDisabled());
+    await controle.locator('#pos-ppp').check();
+    assert.ok(await controle.locator('[type=submit]').isEnabled());
+    await controle.locator('#pos-annuler').click();
+    assert.equal(await controle.count(),0);
   }
   if (etat==='normal') {
     assert.match(await main.locator('.pos-sans').textContent(),/FERME, GORRON, LASSAY, VAIGES/);
