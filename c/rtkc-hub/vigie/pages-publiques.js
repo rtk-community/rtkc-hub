@@ -79,16 +79,27 @@
     function modifier(b,k,url,corps) {
       b.disabled = true;
       cible = b.getAttribute("aria-label");
-      o.api("/api/v1/"+url,{methode:"PUT",corps:corps}).then(function(){
+      return o.api("/api/v1/"+url,{methode:"PUT",corps:corps}).then(function(){
         S.annoncer(k,"ok",x.enregistre); o.rafraichir();
       },function(e){S.annoncer(k,"err",e.message);o.rendre();});
     }
     S.relier(main,{
       page:function(b,cle){
         var on = b.getAttribute("aria-checked") !== "true", points = cle === "points";
-        modifier(b,"pages",points?"public-status/settings":"public-pages/settings",points?{enabled:on}:{[cle]:on});
+        function appliquer(){return modifier(b,"pages",points?"public-status/settings":"public-pages/settings",points?{enabled:on}:{[cle]:on});}
+        if (cle !== "pages_publiques.rover" || on) {appliquer();return;}
+        S.confirmer(lg==="en"?"Turn off the rovers’ app?":"Éteindre l’application des rovers ?",
+          lg==="en"?"People using it in the field will no longer be able to open it. Corrections for other rovers continue.":
+            "Ceux qui s’en servent sur le terrain ne pourront plus l’ouvrir. Les corrections des autres rovers continuent.",
+          lg==="en"?"Turn off":"Éteindre",{danger:true},appliquer,b);
       },
-      csp:function(b){modifier(b,"csp","security/csp",{mode:d.securite.mode==="bloquant"?"rapport":"bloquant"});},
+      csp:function(b){
+        if (d.securite.mode==="bloquant") {modifier(b,"csp","security/csp",{mode:"rapport"});return;}
+        S.confirmer(lg==="en"?"Block unexpected content?":"Bloquer le contenu imprévu ?",
+          lg==="en"?"A map or script the hub did not plan will stop showing, here and on the public pages. To go back, turn this off.":
+            "Une carte ou un script non prévu par le hub cessera de s’afficher, ici et sur les pages publiques. Pour revenir en arrière, éteindre ici.",
+          lg==="en"?"Block":"Bloquer",{danger:true},function(){return modifier(b,"csp","security/csp",{mode:"bloquant"});},b);
+      },
       noms:async function(b){
         b.disabled = true;
         var modifie = false;

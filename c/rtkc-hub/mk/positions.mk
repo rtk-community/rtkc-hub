@@ -44,3 +44,8 @@ vigie-pages-publiques-check: $(B)/gen/vigie/pages.js
 check: vigie-secours-etat-check
 vigie-secours-etat-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-secours-etat.cjs vigie $(B)/gen/vigie
+
+.PHONY: vigie-serveur-mesures-check
+check: vigie-serveur-mesures-check
+vigie-serveur-mesures-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-serveur-mesures.cjs vigie $(B)/gen/vigie
