@@ -1502,6 +1502,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	pthread_mutex_lock(&sync_lock);
 	int lfd = -1;
 	table_source nouvelle = {0};
+	bool rendu_ok = false;
 	int rc = -1;
 	rover_auth_ok = false;
 	bool tx = false;
@@ -1544,6 +1545,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	}
 	if (render_sources(db, cfg, &st, &auth, err, el, &nouvelle) != 0)
 		goto out;
+	rendu_ok = true;
 	/* Comptes des rovers (propres au hub C, rovers_comptes_db.h) : rover.auth, lu par le caster
 	 * C23 si caster.yaml le nomme (rover_auth_file) ; bases réservées marquées « no-near ». Sans
 	 * compte ni base réservée : « public:* », accès ouvert comme avant, sourcetable inchangée. */
@@ -1588,8 +1590,13 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		rc = 1;
 	}
 out:
-	if (rc >= 0) {
+	/* Un calcul terminé reste réutilisable même si la publication doit
+	 * être retentée. Seule une publication réussie couvre un autre appel. */
+	if (rendu_ok)
 		remplacer_sources(&precedente, &nouvelle);
+	else if (avance.n)
+		remplacer_sources(&precedente, &avance);
+	if (rc >= 0) {
 		couvert_cfg = cfg;
 		couvert = jusqua;
 		couvert_rc = rc;

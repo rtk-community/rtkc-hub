@@ -113,6 +113,7 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
  * rechargement et les services optionnels restent entièrement locaux. */
 static _Thread_local bool transaction_ouverte;
 static unsigned instantanes, recharges;
+static bool rechargement_indisponible;
 static bool echec_suivant, attendre_suivant;
 static _Atomic bool lu;
 
@@ -197,6 +198,8 @@ int mh_mapi_post_err(const mh_config *cfg, const char *what, const char *extra, 
 	(void)cfg; (void)extra; (void)err; (void)el;
 	assert(!strcmp(what, "reload"));
 	recharges++;
+	if (rechargement_indisponible)
+		return -1;
 	mh_buf_puts(b, "{}");
 	return 0;
 }
@@ -238,18 +241,47 @@ static void groupe(bool echec)
 	assert(erreurs == (unsigned)echec && instantanes == avant + 1 + erreurs);
 }
 
+/* Premier passage du processus. Les fichiers sont prêts, mais la
+ * publication doit être retentée tant que le rechargement échoue. */
+static void verifier_reprise(void)
+{
+	char err[256];
+	assert(!precedente.n && !avance.n && !instantanes && !recharges);
+	effectif = 500;
+	valeur = "exemple";
+	rechargement_indisponible = true;
+	for (unsigned i = 0; i < 3; i++) {
+		calculs_sources = 0;
+		assert(mh_caster_sync(nullptr, &conf, err, sizeof err) < 0);
+		assert(recharges == i + 1 && instantanes == i + 1);
+		assert(calculs_sources == (i ? 0u : 500u));
+		assert(!couvert_cfg && pending(&conf));
+	}
+	rechargement_indisponible = false;
+	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1);
+	assert(!calculs_sources && !pending(&conf));
+	/* Le calcul préparatoire reste utile si la lecture suivante échoue. */
+	valeur = "remplacement";
+	echec_suivant = true;
+	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) < 0 && calculs_sources == 1);
+	calculs_sources = 0;
+	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1 && !calculs_sources);
+}
+
 static void verifier_publication(void)
 {
 	char rep[] = "/tmp/hub-sources-XXXXXX";
 	conf.caster_config_dir = mkdtemp(rep);
 	assert(conf.caster_config_dir);
+	verifier_reprise();
+	unsigned compteur = recharges;
 	effectif = 1;
 	valeur = "exemple";
 	alarm(30);
 	groupe(false);
-	assert(recharges == 1);
+	assert(recharges == compteur + 1);
 	groupe(true);
-	assert(recharges == 1);
+	assert(recharges == compteur + 1);
 	pthread_t th[2];
 	demande tardif[2] = {0};
 	unsigned avant = instantanes;
@@ -267,7 +299,7 @@ static void verifier_publication(void)
 	transaction_ouverte = true;
 	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) < 0);
 	transaction_ouverte = false;
-	assert(mh_caster_sync_forced(nullptr, &conf, err, sizeof err) == 1 && recharges == 2);
+	assert(mh_caster_sync_forced(nullptr, &conf, err, sizeof err) == 1 && recharges == compteur + 2);
 	assert(!mh_prive_chemin(&conf, "source.auth", chemin, sizeof chemin));
 	struct stat st;
 	assert(!stat(chemin, &st) && (st.st_mode & 0777) == 0640);
