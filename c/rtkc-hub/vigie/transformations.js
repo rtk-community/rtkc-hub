@@ -206,7 +206,7 @@
       var x = liste.find(function (y) { return y.id === choix; });
       var msg = message ? VR.message(message.sorte, message.texte) : "";
       var edite = choix !== null && (x || choix === "nouvelle");
-      return VR.ph(t.titre, t.phrase, actions) + msg + '<div class="g"><section class="p c12">' + VR.tete("recharger", t.titre, d.liste ? esc(VR.nombre(liste.length, lg)) : null) + corps + "</section>" +
+      return VR.ph(t.titre, t.phrase, actions) + VR.rang2(lg, "transformations.html", VR.eteints(d.vbs)) + msg + '<div class="g"><section class="p c12">' + VR.tete("recharger", t.titre, d.liste ? esc(VR.nombre(liste.length, lg)) : null) + corps + "</section>" +
         (edite ? editeur(lg, t, d, x, op) : "") + "</div>" + (edite ? plus(t, d, x, op, liste) : "");
     },
     brancher: function (main, d, o) {

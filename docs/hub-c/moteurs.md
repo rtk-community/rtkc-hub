@@ -10,7 +10,7 @@ Chaque moteur de corrections garde son point de montage. Un exploitant peut en c
 |---|---|---|---|
 | RTK proche | NEAR | Sélection de la base admissible la plus proche et relais de ses corrections sur NEAR | Service de base en lecture seule, allumé par défaut |
 | RTK réseau | VBS+ | Station virtuelle, flux VBSP | Supervision et demande locale, éteint par défaut, non validé |
-| RTK réseau | VBS | Station virtuelle, flux de corrections | Réglé dans sa page (**Réseau › VBS**) |
+| RTK réseau | VBS | Station virtuelle, flux de corrections | Réglé dans sa page (**Réseau › NEAR et VBS › VBS**) |
 | PPP/SSR | PPP | Position précise des bases, pour contrôler leurs coordonnées ; aucun flux pour les rovers | Réglé dans sa page (**Calculs GNSS › PPP des bases**) |
 | PPP/SSR | SSR | Combinaison de corrections d’orbite et d’horloge, publiée sur le caster | Réglé dans sa page (**Calculs GNSS › Sources SSR**) |
 

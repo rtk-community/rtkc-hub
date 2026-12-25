@@ -714,7 +714,7 @@ function ok(cond, quoi) {
     return (await main(p).locator('.msg').first().textContent()).trim();
   }
   async function sousEteint(p, quoi) {
-    const vbs = vis(p).locator('.subs a[href="vbs.html"]');
+    const vbs = vis(p).locator('.r2 a[href="vbs.html"]');
     ok(await vbs.count() === 1 && /éteinte sur ce hub/.test(await vbs.textContent()) && await vbs.locator('svg rect').count() === 1,
       quoi + ' : sous-onglet VBS au cadenas (VBS éteint sur ce hub), raison lue par les lecteurs d\'écran');
   }
@@ -744,11 +744,11 @@ function ok(cond, quoi) {
 
     // 1. Sessions : le banc n'a pas de caster, la liste est vide.
     await ouvrir(p, 'sessions.html');
-    eq(await p.title(), 'RTKC Hub — Sessions', 'sessions : titre de l\'onglet');
-    eq(await main(p).locator('h1').textContent(), 'Sessions', 'sessions : titre');
+    eq(await p.title(), 'RTKC Hub — Connexions', 'sessions : titre de l\'onglet');
+    eq(await main(p).locator('h1').textContent(), 'Connexions', 'sessions : titre');
     ok(await vis(p).locator('.tabs a[aria-current="page"]').count() === 1, 'sessions : onglet Réseau actif');
-    eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'sessions.html', 'sessions : sous-onglet actif');
-    await sousEteint(p, 'sessions');
+    eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'flux.html', 'sessions : famille active');
+    eq(await main(p).locator('.r2 a[aria-current]').getAttribute('href'), 'sessions.html', 'sessions : second rang');
     eq(await main(p).locator('.vide .vt').textContent(), 'Rien encore enregistré', 'sessions : état vide (aucune session sur le hub)');
     const puces = main(p).locator(':scope > div:not(.ph):not(.g) > a');
     eq(await puces.count(), 4, 'sessions : quatre puces');
@@ -801,66 +801,66 @@ function ok(cond, quoi) {
     ok(true, 'sessions : « Réessayer » relit le hub');
     await p.unroute('**/api/v1/sessions/*');
 
-    // 2. Flux de corrections : cartes remplies par le hub.
-    const ov = (await api(p, 'GET', '/api/v1/overview')).j;
+    // 2. Le trajet vient d’une seule lecture. Les points effectivement éteints
+    // restent accessibles en gris. Les incidents se contrôlent par étape.
     const vbs = (await api(p, 'GET', '/api/v1/vbs')).j;
     const ssr = (await api(p, 'GET', '/api/v1/ssr')).j;
+    const trajet = (await api(p, 'GET', '/api/v1/corrections')).j;
+    eq(trajet.schema, 'rtkc.corrections/1', 'flux : contrat du trajet');
+    eq([vbs.enabled,ssr.config.enabled,ssr.config.ginan_enabled],[false,false,false], 'flux : moteurs éteints');
     await ouvrir(p, 'flux.html');
-    eq(await main(p).locator('h1').textContent(), 'Flux de corrections', 'flux : titre');
-    await sousEteint(p, 'flux');
-    const cartes = main(p).locator('.g > a.p');
-    eq(await cartes.count(), 4, 'flux : quatre cartes');
-    const actives = Number(ov.bases_by_state && ov.bases_by_state.active) || 0;
-    eq(await cartes.nth(0).locator(':scope > span').nth(1).textContent(), actives + (actives > 1 ? ' points de montage' : ' point de montage'), 'flux : bases en service (overview du hub)');
-    eq(await cartes.nth(1).locator(':scope > span').nth(1).textContent(), vbs.mountpoint, 'flux : point de montage du VBS (hub)');
-    ok(/éteint/.test(await cartes.nth(1).locator(':scope > span').nth(3).textContent()), 'flux : VBS éteint sur ce hub');
-    // Couleur de l'état : gris quand c'est éteint, orange seulement pour ce qui est allumé et ne marche pas.
-    const couleurEtat = (i) => cartes.nth(i).locator(':scope > span').nth(3).evaluate((e) => {
-      const pt = e.querySelector('span[aria-hidden]'), s = pt.getAttribute('style');
+    eq(await main(p).locator('h1').textContent(), 'Corrections', 'flux : titre');
+    eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'flux.html', 'flux : famille active');
+    eq(await main(p).locator('.r2 a[aria-current]').getAttribute('href'), 'flux.html', 'flux : trajet actif');
+    eq(await main(p).locator('.nat').count(), trajet.lines.length, 'flux : nombre de lignes mesurées');
+    eq(await main(p).locator('.off a').count(), trajet.off.length, 'flux : toutes les sorties éteintes');
+    for (const [k,nom] of [['vbs','VBS'],['ssr','SSR et Ginan']]) {
+      ok(trajet.off.includes(k),'flux : ' + k + ' éteint');
+      eq(await main(p).locator('.k-' + k).count(),0,'flux : aucune ligne active pour ' + k);
+      eq(await main(p).locator('.off a[href="'+k+'.html"]').textContent(),nom,'flux : lien éteint ' + k);
+    }
+    const resultat = {total:0,fixed:0,float:0,other:0,unknown:0};
+    const ligne = (kind, point, cause, state, step) => ({kind,cause,state,step,rovers:resultat,
+      from:{count:2,ok:2},out:{mountpoints:[point],count:1},detail:{}});
+    async function simuler(lines, total=2, received=2) {
+      await p.unroute('**/api/v1/corrections');
+      await p.route('**/api/v1/corrections', r=>r.fulfill({json:{...trajet, observed:{state:'ok'}, demo:false,
+        bases:{total,received,silent:total-received},rovers:resultat,lines,off:[]}}));
+      await ouvrir(p,'flux.html');
+    }
+    const couleurEtat = k => main(p).locator('.k-'+k+' .so span[aria-hidden]').evaluate(e=>{
+      const s=e.getAttribute('style');
       return /--mut/.test(s) ? 'gris' : /--warn/.test(s) ? 'orange' : /--ok/.test(s) ? 'vert' : /--err/.test(s) ? 'rouge' : s;
     });
-    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['gris', 'gris', 'gris'], 'flux : VBS, SSR et Ginan éteints : gris, pas une anomalie');
-    eq(await cartes.nth(2).locator(':scope > span').nth(1).textContent(), ssr.config.output_mountpoint, 'flux : point de montage du SSR combiné (hub)');
-    eq(await cartes.nth(3).locator(':scope > span').nth(1).textContent(), ssr.config.ginan_mountpoint, 'flux : point de montage de Ginan (hub)');
-    // Le schéma ne montre que ce qui est allumé ; le reste est nommé dessous.
-    const schema = async () => [await main(p).locator('svg[role="img"] rect').count(), await main(p).locator('svg[role="img"] path').count()];
-    eq([!!vbs.enabled, !!ssr.config.enabled, !!ssr.config.ginan_enabled], [false, false, false], 'flux : VBS, combinaison et Ginan éteints sur ce hub');
-    eq(await schema(), [3, 2], 'flux : schéma d\'un hub où tout est éteint (3 nœuds, 2 liaisons)');
-    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ce qui n\'est pas dessiné est nommé');
-    const remplacer = (route, corps) => p.route(route, (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(corps) }));
-    const etatCarte = (i) => cartes.nth(i).locator(':scope > span').nth(3).textContent();
-    const lancer = async (programme, direct) => {
-      await p.unroute('**/api/v1/vbs');
-      await p.unroute('**/api/v1/ssr');
-      await remplacer('**/api/v1/vbs', { ...vbs, enabled: true, decide_available: programme });
-      await remplacer('**/api/v1/ssr', { ...ssr, config: { ...ssr.config, enabled: true, ginan_enabled: true }, state: { status: direct ? 'publishing' : 'waiting' }, ginan: { status: 'written', stream: { live: direct } } });
-    };
-    // Allumés dans le hub, mais sans programme ni flux : dit sur les cartes, et rien n'est dessiné comme un service.
-    await lancer(false, false);
-    await ouvrir(p, 'flux.html');
-    ok(/allumé, programme non installé/.test(await etatCarte(1)) && !/en virtuel/.test(await etatCarte(1)), 'flux : VBS allumé sans vbsd : « programme non installé »');
-    ok(/allumé, flux absent/.test(await etatCarte(3)) && !/en essai/.test(await etatCarte(3)), 'flux : Ginan allumé, flux absent : dit, pas « en essai »');
-    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['orange', 'orange', 'orange'], 'flux : allumé mais sans programme, en attente ou sans flux : orange');
-    eq(await schema(), [3, 2], 'flux : sans programme ni flux, le schéma ne les dessine pas');
-    // Bases réelles qui ne diffusent pas : gris s'il n'y en a aucune (les archivées ne comptent pas), orange s'il y en a.
-    for (const [etats, sources, couleur] of [[{}, 0, 'gris'], [{ archived: 2 }, 0, 'gris'], [{ active: 1 }, 0, 'orange'], [{ pending: 1, archived: 2 }, 0, 'orange'], [{ active: 1 }, 1, 'vert']]) {
-      await p.unroute('**/api/v1/overview*');
-      await remplacer('**/api/v1/overview*', { ...ov, bases_by_state: etats, sessions_open: { source: sources } });
-      await ouvrir(p, 'flux.html');
-      eq([await couleurEtat(0), /aucune ne diffuse/.test(await etatCarte(0))], [couleur, !sources], 'flux : bases ' + JSON.stringify(etats) + ', ' + sources + ' source : ' + couleur);
+    for (const [cause,texte,etat,etape,couleur] of [
+      ['ginan_no_stream','flux absent','warn','out','orange'], ['ginan_no_dir','dossier non défini','warn','hub','orange'],
+      ['ginan_not_run','pas encore lancé','warn','hub','orange'],['ginan_error','en erreur','broken','hub','rouge'],
+      ['ssr_waiting','Premier calcul attendu','warn','from','orange'],['ssr_error','Combinaison en erreur','broken','hub','rouge']]) {
+      const point = cause.startsWith('ginan') ? ssr.config.ginan_mountpoint : ssr.config.output_mountpoint;
+      await simuler([ligne('vbs',vbs.mountpoint,'vbs_missing_program','broken','hub'),ligne('ssr',point,cause,etat,etape)]);
+      eq(await couleurEtat('vbs'),'rouge','flux : programme absent');
+      eq(await main(p).locator('.k-vbs .so b').textContent(),vbs.mountpoint,'flux : point VBS');
+      ok((await main(p).locator('.k-vbs').textContent()).includes('Programme non installé'),'flux : cause VBS');
+      eq(await main(p).locator('.k-ssr .so b').textContent(),point,'flux : point de sortie');
+      eq(await couleurEtat('ssr'),couleur,'flux : couleur ' + cause);
+      ok((await main(p).locator('.k-ssr').textContent()).includes(texte),'flux : raison ' + cause);
+      eq(await main(p).locator('.k-ssr.rupt-'+etape).count(),etat==='broken'?1:0,'flux : étape ' + cause);
     }
-    await p.unroute('**/api/v1/overview*');
-    eq(await main(p).locator('[data-flux="hors"]').textContent(), 'Pas dessinés, car éteints, sans flux ou d’état inconnu sur ce hub : Service VBS, Combinaison SSR, Ginan.', 'flux : ils sont nommés dessous');
-    await lancer(true, true);
+    for (const [total,recues,couleur,etat] of [[0,0,'gris','unknown'],[1,0,'rouge','broken'],[2,1,'orange','warn'],[1,1,'vert','ok']]) {
+      const base = ligne('dir',null,etat==='broken'?'bases_none_received':etat==='warn'?'bases_some_silent':null,etat,etat==='ok'?null:'from');
+      base.from = {count:total,ok:recues};
+      base.out = {mountpoints:null,count:0};
+      await simuler([base,ligne('vbs',vbs.mountpoint,null,'ok',null)],total,recues);
+      eq(await couleurEtat('dir'),couleur,'flux : bases reçues '+recues+'/'+total);
+      eq(await main(p).locator('.neuf').count(),total?0:1,'flux : nouveau hub, calcul actif visible');
+      eq(await main(p).locator('.k-dir.casse').count(),etat==='broken'?1:0,'flux : panne complète');
+    }
+    await simuler([ligne('vbs',vbs.mountpoint,null,'ok',null),ligne('ssr',ssr.config.output_mountpoint,null,'ok',null)]);
+    eq([await couleurEtat('vbs'),await couleurEtat('ssr')],['vert','vert'],'flux : sorties en marche');
+    eq(await main(p).locator('.off,.casse').count(),0,'flux : rien de coupé');
+    await p.unroute('**/api/v1/corrections');
     await ouvrir(p, 'flux.html');
-    eq(await schema(), [7, 8], 'flux : schéma, tout allumé (7 nœuds, 8 liaisons ; réponses remplacées)');
-    ok(/0 en virtuel/.test(await etatCarte(1)) && /en essai/.test(await etatCarte(3)), 'flux : programme et flux là : « en virtuel », « en essai »');
-    eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['vert', 'vert', 'vert'], 'flux : allumés et en marche, Ginan en essai compris : vert');
-    eq(await main(p).locator('[data-flux="hors"]').count(), 0, 'flux : tout allumé, rien d\'écarté');
-    await p.unroute('**/api/v1/vbs');
-    await p.unroute('**/api/v1/ssr');
-    await ouvrir(p, 'flux.html');
-    await cartes.nth(1).click();
+    await main(p).locator('.off a[href="vbs.html"]').click();
     await p.waitForURL(/\/vigie\/vbs\.html$/);
     await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .offcard'));
     // 3. VBS éteint : page « fonction éteinte » avec le moyen de l'allumer.
@@ -879,7 +879,9 @@ function ok(cond, quoi) {
     await p.unroute('**/api/v1/vbs');
     await ouvrir(p, 'vbs.html');
     eq(await main(p).locator('.offcard button[data-vbs="allumer"]').textContent(), 'Allumer le VBS', 'vbs : bouton « Allumer le VBS » (administrateur)');
-    eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'vbs.html', 'vbs : sous-onglet actif, au cadenas');
+    eq(await vis(p).locator('.subs a.on').getAttribute('href'), 'moteurs.html', 'vbs : famille active');
+    await sousEteint(p, 'vbs');
+    eq(await main(p).locator('.r2 a[aria-current]').getAttribute('href'), 'vbs.html', 'vbs : actif au second rang');
     // 3 bis. Allumer : refus à la confirmation (rien d'envoyé), puis accord ; message dans la carte, relecture du hub.
     let nd = p.dialogues.length;
     p.reponse = false;
@@ -898,7 +900,7 @@ function ok(cond, quoi) {
     ok(rv.enabled === true && rv.origin === 'reglage' && rv.marker && rv.marker.active === true, 'vbs : réglage de Vigie enregistré, vbsd demandé (marqueur)');
     tv = await main(p).locator('[data-vbs="interrupteur"]').textContent();
     ok(/Allumé \(réglage\)/.test(tv) && /réglé dans Vigie/.test(tv) && /demandé/.test(tv), 'vbs : interrupteur (allumé, réglé dans Vigie, vbsd demandé)');
-    eq(await vis(p).locator('.subs a[href="vbs.html"] svg rect').count(), 0, 'vbs : sous-onglet sans cadenas une fois allumé');
+    eq(await vis(p).locator('.r2 a[href="vbs.html"] svg rect').count(), 0, 'vbs : sous-onglet sans cadenas une fois allumé');
 
     // Vue détaillée (VBS allumé). Le banc n'a pas vbsd : sans couverture calculée, la page le dit ; puis
     // couverture, sondes, bases et décision simulées (réponses du hub remplacées, et dit comme tel).
@@ -923,20 +925,20 @@ function ok(cond, quoi) {
     ok(/id="securite-des-pages"/.test(await p.content()) && !/est éteinte sur ce hub/.test(await p.content()), 'vbs : « En savoir plus dans le manuel » ouvre le manuel des opérateurs (/manuel)');
     await ouvrir(p, 'flux.html');
     const ssrVigie = await p.evaluate(() => Vigie.faite('ssr.html'));
-    await main(p).locator('.g > a.p').nth(2).click();
+    await main(p).locator('.off a[href="ssr.html"]').click();
     await p.waitForURL(ssrVigie ? /\/vigie\/ssr\.html$/ : /\/#\/moteur\/ssr$/);
     ok(true, 'flux : carte SSR → page SSR ' + (ssrVigie ? 'de Vigie (ssr.html)' : 'de l\'ancienne interface (page Vigie pas encore faite)'));
 
     // 4. Caster : bandeau, onglets, réglages lus et écrits par le hub, états éteints du banc.
     await ouvrir(p, 'caster.html');
     eq(await main(p).locator('h1').textContent(), 'Réglages du caster', 'caster : titre');
-    await sousEteint(p, 'caster');
+    eq(await main(p).locator('.r2 a[aria-current]').getAttribute('href'), 'caster.html', 'caster : actif au second rang');
     const bande = await main(p).locator('section.p.c12').first().textContent();
     ok(/Caster injoignable/.test(bande), 'caster : pastille « Caster injoignable » (pas de caster sur le banc)');
     ok(/Sessions/.test(bande) && /Débit sortant/.test(bande) && /Sourcetable/.test(bande) && /Dernier rechargement/.test(bande), 'caster : bandeau (sessions, débit, sourcetable, dernier rechargement)');
-    const onglets = main(p).locator('nav[aria-label] a');
+    const onglets = main(p).locator('nav[aria-label]:not(.r2) a');
     eq(await onglets.count(), 5, 'caster : cinq onglets');
-    eq(await main(p).locator('nav[aria-label] a[aria-current="page"]').textContent(), 'Ports et chiffrement', 'caster : onglet par défaut');
+    eq(await main(p).locator('nav[aria-label]:not(.r2) a[aria-current="page"]').textContent(), 'Ports et chiffrement', 'caster : onglet par défaut');
     let reglages = (await api(p, 'GET', '/api/v1/caster/settings')).j;
     const reg = (cle) => reglages.settings.find((s) => s.key === cle);
     const fs = (titre) => main(p).locator('fieldset.fs').filter({ hasText: titre });
@@ -964,7 +966,7 @@ function ok(cond, quoi) {
     const techniques = /HUB_[A-Z_]+|CASTER_AUTH_HASH|ALERT_SILENT|fullchain|privkey|\.pem\b|caster\.yaml|source\.auth|SHA-512|géré par le hub/;
     for (const k of [0, 1, 3]) {
       await onglets.nth(k).click();
-      await p.waitForFunction((n) => document.querySelectorAll('[data-lang]:not([hidden]) main nav[aria-label] a')[n].getAttribute('aria-current') === 'page', k);
+      await p.waitForFunction((n) => document.querySelectorAll('[data-lang]:not([hidden]) main nav[aria-label]:not(.r2) a')[n].getAttribute('aria-current') === 'page', k);
       const vu = await main(p).locator('.g').last().innerText();
       ok(!techniques.test(vu), 'caster : onglet ' + k + ', aucun nom technique visible (' + ((vu.match(techniques) || [])[0] || '') + ')');
       // Textes d'au moins 13 px dans les cartes des réglages et le panneau de droite.
@@ -985,7 +987,7 @@ function ok(cond, quoi) {
       }
     }
     await onglets.nth(1).click();
-    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) main nav[aria-label] a')[1].getAttribute('aria-current') === 'page');
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) main nav[aria-label]:not(.r2) a')[1].getAttribute('aria-current') === 'page');
     ok(/Ce que changera/.test(await main(p).locator('.g > section.c4 h2').textContent()), 'caster : panneau « Ce que changera »');
     eq(await main(p).locator('.g > section.c4 s').count(), prenables.length, 'caster : « Ce que changera » = réglages à changer selon le hub, que ce compte peut prendre');
     ok(/pas changé : activez d’abord votre double authentification/.test(await main(p).locator('.g > section.c4').textContent()), 'caster : « Ce que changera » dit pourquoi la double authentification ne sera pas changée');
@@ -1193,7 +1195,7 @@ function ok(cond, quoi) {
       'caster : longueur de référence incorrecte et limite d’écoute visibles');
     // Journal : les changements faits ci-dessus, du plus récent au plus ancien, avec leur auteur.
     await onglets.nth(4).click();
-    await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current]').textContent));
+    await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav:not(.r2) a[aria-current]').textContent));
     const lignes = await main(p).locator('tbody tr').allTextContents();
     // 7 changements : « Jamais » (page), « progressif » (API, comme un autre administrateur), « Jamais »
     // (page, après la relecture), retour au réglage d'origine (page), aller-retour par l'API pendant la
@@ -1203,7 +1205,7 @@ function ok(cond, quoi) {
     // 5. Transformations : création, modification, arrêt, démarrage, suppression.
     await ouvrir(p, 'transformations.html');
     eq(await main(p).locator('h1').textContent(), 'Transformations', 'transformations : titre');
-    await sousEteint(p, 'transformations');
+    eq(await main(p).locator('.r2 a[aria-current]').getAttribute('href'), 'transformations.html', 'transformations : actif au second rang');
     eq(await main(p).locator('.vide .vt').textContent(), 'Rien encore enregistré', 'transformations : aucune au départ');
     ok(await p.locator('#tr-nom').count() === 1 && await p.locator('#tr-ok').textContent() === 'Créer la transformation', 'transformations : formulaire de création ouvert');
     ok(await p.locator('#tr-mps option[value="RESO_A"]').count() === 1, 'transformations : points de montage du hub proposés');
@@ -1302,7 +1304,7 @@ function ok(cond, quoi) {
       await p.waitForFunction((sel) => (document.querySelector(sel) || {}).textContent, R('ports'));
       await p.waitForTimeout(300);
       ok(await vue(R('ports')), 'téléphone : clic sur un port éteint → raison dans la carte, à l\'écran');
-      await main(p).locator('nav[aria-label] a').nth(0).click();
+      await main(p).locator('nav[aria-label]:not(.r2) a').nth(0).click();
       const mp = (await api(p, 'GET', '/api/v1/caster/settings')).j.settings.find((x) => x.key === 'wrong_passwords');
       const k = mp.choices.findIndex((c) => c.value !== mp.current);
       await clicSouris('[data-lang]:not([hidden]) fieldset[data-cle="wrong_passwords"] label[data-i="' + k + '"]');
@@ -1335,7 +1337,7 @@ function ok(cond, quoi) {
     ok(await main(p).locator('fieldset.fs input[type=radio]:not([disabled])').count() === 0, 'lecteur : réglages montrés, non modifiables');
     eq((await api(p, 'PUT', '/api/v1/caster/settings', { wrong_passwords: 'never' })).s, 403, 'lecteur : PUT des réglages refusé (403)');
     eq((await api(p, 'POST', '/api/v1/caster/hot-reload')).s, 403, 'lecteur : rechargement refusé (403)');
-    await main(p).locator('nav[aria-label] a').nth(2).click();
+    await main(p).locator('nav[aria-label]:not(.r2) a').nth(2).click();
     await p.waitForFunction(() => /Fichiers/.test(document.querySelector('[data-lang]:not([hidden]) main').textContent));
     ok(await p.locator('#cs-mp').count() === 0, 'lecteur : pas d\'inspecteur');
     await ctx.close();

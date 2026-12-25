@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const essai = require('./vigie-ergonomie.cjs');
+const url = '/api/v1/corrections';
+function trajet(cas) {
+  const grand = cas === 'grand', neuf = cas === 'neuf', muet = cas === 'muet';
+  const n = neuf ? 0 : grand ? 10000 : cas === 'petit' ? 3 : 42;
+  const silent = grand ? 12 : 0;
+  const lignes = [];
+  function ligne(kind, mp, fixed, flot, other, unknown) {
+    const total = fixed + flot + other + unknown;
+    const broken = (cas === 'panne' || cas === 'double') && kind === 'ssr';
+    const erreur = cas === 'double' && kind === 'vbs';
+    const ssr = kind === 'ssr';
+    lignes.push({kind, state:broken || erreur ? 'broken' : muet ? 'unknown' : 'ok',
+      cause:broken ? 'ssr_no_computation' : erreur ? 'vbs_missing_program' : null,
+      step:broken || erreur ? 'hub' : null, since_s:broken ? 720 : null,
+      from:muet ? null : {count:ssr ? 3 : n,ok:ssr ? 3 : n - silent,names:n === 3 ? ['ALPHA','BRAVO','CHARLIE'] : null},
+      out:{mountpoints:mp ? [mp] : null,count:mp ? 1 : 2},
+      rovers:muet ? null : {total,fixed,float:flot,other,unknown,fallback:kind === 'vbs' ? 3 : null,age_median_s:1.2},
+      detail:{content:ssr ? {orbit:true,clock:true,bias:null} : {measured:n,msm7:n,msm4:0,no_position:0},
+        cuts:ssr ? {covered_s:86400,count:1,seconds:720} : null,ppp_bases:ssr ? 2 : null}});
+  }
+  ligne('near','NEAR',neuf ? 0 : grand ? 7850 : 6,neuf ? 0 : 2,0,0);
+  ligne('dir',null,neuf ? 0 : 3,0,0,neuf ? 0 : 1);
+  if (!neuf && cas !== 'petit') {
+    ligne('vbs','VBS',9,2,1,1);
+    ligne('ssr','SSRA00RTK0',0,0,1,4);
+  }
+  const rovers = muet ? null : lignes.reduce((a,l) => ({total:a.total+l.rovers.total,
+    fixed:a.fixed+l.rovers.fixed,other:0}),{total:0,fixed:0});
+  return {schema:'rtkc.corrections/1',demo:cas === 'demo',observed:{state:muet ? 'stale' : 'ok'},
+    bases:muet ? null : {total:n,received:n-silent,silent},rovers,lines:lignes,
+    off:lignes.length === 2 ? ['vbs','vbsp','ssr','tr'] : ['vbsp','tr']};
+}
+
+essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
+  const capture = process.env.VIGIE_CAPTURES;
+  async function ecran(cas, largeur, theme, langue = 'fr', daltonien = false) {
+    await page.setViewportSize({width:largeur,height:900});
+    await page.addInitScript(({theme,langue,daltonien}) => {
+      localStorage.setItem('rtkc.animations','off');
+      localStorage.setItem('rtkc.lang',langue);
+      localStorage.setItem('rtkc.theme',theme);
+      localStorage.setItem('rtkc.daltonien',daltonien ? '1' : '0');
+    }, {theme,langue,daltonien});
+    api[url] = trajet(cas);
+    api['/api/v1/overview'].bases = {active:api[url].bases ? api[url].bases.total : 0};
+    const avant = lectures.length;
+    await ouvrir('flux.html');
+    assert.deepEqual(erreurs,[]);
+    const main = bloc.locator('main');
+    await main.locator(cas === 'neuf' ? '.neuf' : '.traj').waitFor();
+    assert.equal(lectures.slice(avant).filter(x=>x === url).length,1);
+    assert.equal(await bloc.getAttribute('data-lang'),langue);
+    assert.equal(await main.locator('.r2 a[aria-current]').getAttribute('href'),'flux.html');
+    if (cas === 'neuf') {
+      assert.equal(await main.locator('.nat,.ver').count(),0);
+      assert.equal(await main.locator('.neuf li').count(),4);
+    } else {
+      assert.equal(await main.locator('.nat').count(),api[url].lines.length);
+      assert.equal(await main.locator('.ver[role=alert]').count(),Number(['panne','double'].includes(cas)));
+      if (cas === 'panne') assert.equal(await main.locator('.k-ssr .det').count(),1);
+      if (cas === 'double') assert.equal(await main.locator('.k-vbs .det').count(),1);
+      if (cas === 'muet') assert.equal(await main.locator('.cbar,.casse').count(),0);
+      if (cas === 'petit') {
+        const b = main.locator('[data-k=near]');
+        await b.focus();
+        await b.press('Enter');
+        assert.equal(await b.getAttribute('aria-expanded'),'true');
+        await page.evaluate(()=>Vigie.rafraichir());
+        assert.equal(await b.getAttribute('aria-expanded'),'true');
+        assert.ok(await b.evaluate(x=>x === document.activeElement));
+      }
+    }
+    await page.evaluate(()=>document.fonts.ready);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),cas+' '+largeur);
+    if (capture) await page.screenshot({animations:'disabled',fullPage:true,path:path.join(capture,
+      '1-corrections-'+cas+(langue === 'en' ? '-en' : '')+'-'+largeur+'-'+(theme === 'light' ? 'clair' : 'sombre')+'.png')});
+  }
+  for (const cas of ['petit','grand','neuf','panne']) {
+    for (const w of [390,1440]) for (const theme of ['light','dark']) await ecran(cas,w,theme);
+  }
+  await ecran('muet',360,'dark','en',true);
+  await ecran('double',390,'light','fr',true);
+  await ecran('demo',1440,'dark');
+  api['/api/v1/me'].role = 'viewer';
+  api[url] = trajet('petit');
+  api[url].lines[0].out.mountpoints = ['<i id="interdit">x</i>'];
+  api[url].lines[0].cause = 'inconnue';
+  await ouvrir('flux.html');
+  await bloc.locator('.traj').waitFor();
+  assert.equal(await bloc.locator('#interdit,main a[href="vbs-plus.html"]').count(),0);
+  assert.match(await bloc.locator('.k-near').innerText(),/état inconnu/i);
+  api[url] = r=>r.fulfill({status:500,json:{}});
+  await ouvrir('flux.html');
+  await bloc.locator('main .vide a.va').waitFor();
+  api[url] = trajet('neuf');
+  await bloc.locator('main .vide a.va').click();
+  await bloc.locator('.neuf').waitFor();
+  assert.equal(await bloc.locator('main .neuf a').count(),0);
+  console.log('Corrections · rôles, états, clavier, relecture et largeurs vérifiés');
+}).catch(e=>{console.error(e);process.exitCode=1;});

@@ -230,7 +230,10 @@ var Vigie = (function () {
       return liens.length ? '<section><h2>' + esc(nom) + '</h2>' + liens.join("") + '</section>' : "";
     }
     groupes.innerHTML = G[lg].onglets.map(function (g) {
-      var items = liensPermis(lg, g[0]).map(function (l) {
+      var items = liensPermis(lg, g[0]).flatMap(function (l) {
+        var f = g[0] === "caster.html" && typeof VigieMenus !== "undefined" && VigieMenus.famille(lg, l[0]);
+        return f ? [l].concat(f.liens.slice(1)) : [l];
+      }).map(function (l) {
         return l[0] === "transformations.html" ? [l[0], l[1] + " RTCM"] : l;
       });
       if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
@@ -265,7 +268,7 @@ var Vigie = (function () {
         ["caster.html#sourcetable", "Sourcetable · RTCM"], ["caster.html#limites", fr ? "Limites" : "Limits"],
         ["caster.html#journal", fr ? "Journal" : "Log"],
         ["transformations.html#tr-json", fr ? "Règles RTCM en JSON" : "RTCM rules in JSON"]
-      ]) + section(fr ? "Calculs GNSS" : "GNSS processing", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
+      ]) + section(fr ? "SSR et PPP" : "SSR and PPP", calculs) + section(fr ? "Bases virtuelles" : "Virtual bases", vbs) +
         section(fr ? "Météo et ionosphère" : "Weather and ionosphere", [
           ["meteo.html#maitre", fr ? "Tout allumer ou tout éteindre" : "Turn everything on or off"],
           ["meteo.html#open-meteo", "Open-Meteo"],
@@ -362,6 +365,10 @@ var Vigie = (function () {
   function sousOnglets(lg, onglet, actif, eteints) {
     var t = G[lg], s = t.sous[onglet];
     if (!s) { return ""; }
+    if (onglet === "caster.html" && typeof VigieMenus !== "undefined") {
+      var famille = VigieMenus.famille(lg, actif);
+      if (famille) { actif = famille.page; }
+    }
     return t.sous_debut + s.aria + '"' + t.sous_style + ">" + liensPermis(lg, onglet).map(function (l) {
       var on = l[0] === actif;
       if (eteints && eteints[l[0]]) {

@@ -493,7 +493,7 @@ docker compose exec ppp gnss-ppp post --rtcm <fichier> --near <date unix> --sp3 
 
 Le point de montage `VBS` sert à chaque rover une station virtuelle calculée par `vbsd`
 (service VBS libre) d'après les bases voisines. Activation : un administrateur clique sur
-**Allumer le VBS** dans Vigie (**Réseau › VBS**), sans redémarrer le serveur (le bouton
+**Allumer le VBS** dans Vigie (**Réseau › NEAR et VBS › VBS**), sans redémarrer le serveur (le bouton
 **Éteindre le VBS** fait l'inverse ; chaque changement est journalisé). `VBS_ENABLE=1` ne sert
 plus que de valeur de départ, tant que rien n'a été réglé dans Vigie. VBS éteint, le caster ne
 contacte jamais `vbsd` : le hub retire le bloc `vbs:` de sa configuration et le recharge (il le remet
@@ -2225,3 +2225,9 @@ RTKC Hub et RTKC Station s'appuient sur des projets libres, que nous remercions 
 - le réseau collaboratif **Centipède-RTK**, ses bases et ses contributeurs ;
 - les bibliothèques **PostgreSQL**, **libevent**, **OpenSSL**, **Jansson**, **zlib**, **Argon2** et
   **SQLite**.
+
+### Trajet des corrections
+
+Dans **Réseau › Corrections**, suivez la ligne du service jusqu’aux rovers.
+Dépliez-la pour consulter les mesures. Une ligne grise indique une absence de mesure.
+**Connexions** ouvre les sessions. Les règles de transformation se trouvent sous **Caster**.

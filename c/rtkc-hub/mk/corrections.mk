@@ -22,3 +22,8 @@ essai-corrections: $(B)/mh-backoffice-san
 fuzz-corrections: | $(B)
 	clang-18 $(CPPFLAGS) $(WARN) -fsanitize=fuzzer,address,undefined tests/fuzz_corrections.c src/corrections.c -ljansson -o $(B)/fuzz-corrections
 	$(B)/fuzz-corrections -max_total_time=$(or $(FUZZ_SECONDS),60)
+
+.PHONY: vigie-corrections-check
+check: vigie-corrections-check
+vigie-corrections-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-corrections.cjs vigie $(B)/gen/vigie

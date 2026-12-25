@@ -251,3 +251,9 @@ svg[data-zoom] g.mk{cursor:pointer}
 summary.deplier{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 summary.deplier::after{content:"";flex:none;width:8px;height:8px;margin:-4px 0 0 4px;border:solid var(--ink2);border-width:0 2px 2px 0;transform:rotate(45deg)}
 details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
+
+/* Navigation de la rubrique Réseau. */
+.r2{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.r2 a{display:flex;align-items:center;min-height:44px;padding:0 14px;font-size:14px;font-weight:500;color:var(--mut);border-bottom:2px solid transparent}
+.r2 a[aria-current]{font-weight:600;color:var(--ink);border-color:var(--ink)}
+.r2{overflow-x:auto;max-width:100%}.r2 a{white-space:nowrap;flex:none}

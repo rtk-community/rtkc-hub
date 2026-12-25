@@ -14,12 +14,12 @@ H012;Alertes;Alertes;alertes.html;Alertes;1;2;Selon les droits du compte
 H013;Alertes;Rapports;rapports.html;Alertes › Rapports;2;2;Selon les droits du compte
 H014;Alertes;Agents IA;agents.html;Alertes › Agents IA;2;2;Selon les droits du compte
 H015;Statistiques;Statistiques;statistiques.html;Statistiques;1;2;Selon les droits du compte
-H016;Réseau;Caster;caster.html;Réseau;1;2;Selon les droits du compte
-H017;Réseau;Flux de corrections;flux.html;Réseau › Flux de corrections;2;2;Selon les droits du compte
-H018;Réseau;Sessions;sessions.html;Réseau › Sessions;2;2;Selon les droits du compte
-H019;Réseau;Transformations;transformations.html;Réseau › Transformations;2;2;Selon les droits du compte
-H020;Réseau;VBS;vbs.html;Réseau › VBS;2;2;Selon les droits du compte
-H021;Réseau;Calculs GNSS;ssr.html;Réseau › Calculs GNSS;2;2;Selon les droits du compte
+H016;Réseau;Caster;caster.html;Réseau › Caster;2;2;Selon les droits du compte
+H017;Réseau;Corrections;flux.html;Réseau › Corrections;1;2;Selon les droits du compte
+H018;Réseau;Connexions;sessions.html;Réseau › Corrections › Connexions;2;2;Selon les droits du compte
+H019;Réseau;Transformations;transformations.html;Réseau › Caster › Transformations;3;2;Selon les droits du compte
+H020;Réseau;VBS;vbs.html;Réseau › NEAR et VBS › VBS;3;2;Selon les droits du compte
+H021;Réseau;SSR et PPP;ssr.html;Réseau › SSR et PPP;2;2;Selon les droits du compte
 H022;Système;Serveur;serveur.html;Système;1;2;Selon les droits du compte
 H023;Système;Secours;secours.html;Système › Secours;2;2;Selon les droits du compte
 H024;Système;Mises à jour;mises-a-jour.html;Système › Mises à jour;2;2;Selon les droits du compte
@@ -31,11 +31,11 @@ H029;Système;Comptes et droits;comptes.html;Système › Comptes et droits;2;2;
 H030;Système;Données;systeme-donnees.html;Système › Données;2;2;Selon les droits du compte
 H031;Bases;Accès des Stations;acces-stations.html;Bases › Accès des Stations;2;2;Selon les droits du compte
 H032;Rovers;Comptes NTRIP;rovers-comptes.html;Rovers › Comptes NTRIP;2;2;Selon les droits du compte
-H033;Réseau;Moteurs de correction;moteurs.html;Réseau › Moteurs de correction;2;2;Selon les droits du compte
-H034;Réseau;VBS+;vbs-plus.html;Réseau › VBS+;2;2;Opérateur ou administrateur
+H033;Réseau;Moteurs de correction;moteurs.html;Réseau › NEAR et VBS;2;2;Selon les droits du compte
+H034;Réseau;VBS+;vbs-plus.html;Réseau › NEAR et VBS › VBS+;3;2;Opérateur ou administrateur
 H035;Système;DNS dynamique;dns-repartition.html;Système › DNS dynamique;2;2;Selon les droits du compte
 H036;Compte;Mon compte;compte.html;Compte › Mon compte;2;2;Selon les droits du compte
-H037;Réseau;Ginan;ginan.html;Réseau › Calculs GNSS › Ginan;3;2;Selon les droits du compte
+H037;Réseau;Ginan;ginan.html;Réseau › SSR et PPP › Ginan;3;2;Selon les droits du compte
 H038;Bases;Fiche de base;base.html#{mp}/qualite;Bases › Fiche;2;2;Saisir le point de montage dans Fonctions. La base doit être accessible. Météo du modèle : équipe du hub, si Open-Meteo est allumé et l'accord donné.
 H039;Bases;Accès;base.html#{mp}/acces;Bases › Fiche › Accès;3;2;Point de montage à saisir, contenu selon les droits
 H040;Bases;Historique;base.html#{mp}/historique;Bases › Fiche › Historique;3;2;Point de montage à saisir, contenu selon les droits
@@ -50,21 +50,21 @@ H048;Caster;Ports et chiffrement;caster.html#ports;Réseau;1;2;Selon les droits 
 H049;Caster;Sourcetable et RTCM;caster.html#sourcetable;Réseau › Sourcetable et RTCM;2;2;Selon les droits du compte
 H050;Caster;Limites;caster.html#limites;Réseau › Limites;2;2;Selon les droits du compte
 H051;Caster;Journal;caster.html#journal;Réseau › Journal;2;2;Selon les droits du compte
-H052;Calculs GNSS;Contrôle par les voisines;ginan.html#ppp-voisines;Réseau › Calculs GNSS › Contrôle par les voisines;3;2;Panneau si les données sont disponibles
-H053;Calculs GNSS;PPP des bases;ginan.html#ppp-bases;Réseau › Calculs GNSS › PPP des bases;3;2;Panneau si les données sont disponibles
-H054;Calculs GNSS;Réglages Ginan;ginan.html#gn-reglages;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles
-H055;Calculs GNSS;Combinaison SSR;ginan.html#ssr-combinaison;Réseau › Calculs GNSS › Ginan;3;2;Panneau si les données sont disponibles
-H057;Calculs GNSS;Sources SSR;ssr.html#ssr-detail;Réseau › Calculs GNSS;2;2;Formulaire réservé aux opérateurs et administrateurs
-H058;Calculs GNSS;Ajouter une source SSR;ssr.html#ssr-form;Réseau › Calculs GNSS;2;2;Formulaire réservé aux opérateurs et administrateurs
-H059;Réseau;Couverture VBS;vbs.html#couverture;Réseau › VBS;2;2;VBS actif, aucune activation automatique
-H060;Réseau;Décision VBS;vbs.html#decision;Réseau › VBS;2;2;VBS actif, aucune activation automatique
-H061;Réseau;Carte VBS+;vbs-plus.html#vbsp-map;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
-H062;Réseau;Journal VBS+;vbs-plus.html#vbsp-events;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
-H063;Réseau;Réglages VBS+;vbs-plus.html#vbsp-settings;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
-H064;Réseau;État VBS+;vbs-plus.html#vbsp-status;Réseau › VBS+;2;2;Capacité proposée par le moteur, opérateur ou administrateur
+H052;SSR et PPP;Contrôle par les voisines;ginan.html#ppp-voisines;Réseau › SSR et PPP › Contrôle par les voisines;3;2;Panneau si les données sont disponibles
+H053;SSR et PPP;PPP des bases;ginan.html#ppp-bases;Réseau › SSR et PPP › PPP des bases;3;2;Panneau si les données sont disponibles
+H054;SSR et PPP;Réglages Ginan;ginan.html#gn-reglages;Réseau › SSR et PPP › Ginan;3;2;Panneau si les données sont disponibles
+H055;SSR et PPP;Combinaison SSR;ginan.html#ssr-combinaison;Réseau › SSR et PPP › Ginan;3;2;Panneau si les données sont disponibles
+H057;SSR et PPP;Sources SSR;ssr.html#ssr-detail;Réseau › SSR et PPP;2;2;Formulaire réservé aux opérateurs et administrateurs
+H058;SSR et PPP;Ajouter une source SSR;ssr.html#ssr-form;Réseau › SSR et PPP;2;2;Formulaire réservé aux opérateurs et administrateurs
+H059;Réseau;Couverture VBS;vbs.html#couverture;Réseau › NEAR et VBS › VBS;3;2;VBS actif, aucune activation automatique
+H060;Réseau;Décision VBS;vbs.html#decision;Réseau › NEAR et VBS › VBS;3;2;VBS actif, aucune activation automatique
+H061;Réseau;Carte VBS+;vbs-plus.html#vbsp-map;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
+H062;Réseau;Journal VBS+;vbs-plus.html#vbsp-events;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
+H063;Réseau;Réglages VBS+;vbs-plus.html#vbsp-settings;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
+H064;Réseau;État VBS+;vbs-plus.html#vbsp-status;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
 H065;Réseau;Règles RTCM en JSON;transformations.html#tr-json;Réseau › Transformations › Règles RTCM en JSON;3;2;Édition réservée aux opérateurs et administrateurs
 H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau › Transformations › Nouvelle transformation RTCM;3;2;Édition réservée aux opérateurs et administrateurs
-H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › VBS;2;2;VBS actif hors démonstration, modification réservée aux administrateurs
+H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › NEAR et VBS › VBS;3;2;VBS actif hors démonstration, modification réservée aux administrateurs
 H068;Réseau;Météo et ionosphère;meteo.html;Réseau › Météo et ionosphère;2;2;Toujours visible, même éteinte ; modification réservée aux administrateurs
 H069;Réseau;Open-Meteo;meteo.html#open-meteo;Réseau › Météo et ionosphère;2;2;Interrupteur, adresse, budget et essai réservés aux administrateurs
 H070;Réseau;Ionosphère · ROTI et indice Kp;meteo.html#ionosphere;Réseau › Météo et ionosphère;2;2;Valeurs visibles par l'équipe une fois allumé ; interrupteurs réservés aux administrateurs
