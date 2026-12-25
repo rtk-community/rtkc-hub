@@ -88,5 +88,17 @@ verifier(async ({api,page,bloc,ouvrir})=>{
   assert.equal(await question.count(),0);
   assert.equal(calls.length,3);
   assert.deepEqual(calls[2],[base+'/adopt?expected_generation=1',null]);
+  await charger();
+  assert.equal(await main.locator('.vue .tab h2').innerText(),'42 bases');
+  assert.equal(await bouton.isEnabled(),true);
+  assert.equal(await main.locator('#pos-choix').isEnabled(),true);
+  api['/api/v1/positions']=r=>r.fulfill({status:500,json:{}});
+  await main.locator('[data-etat=unchecked]').click();
+  await main.locator('.ver.mut').filter({hasText:/Positions inconnues.*Dernière lecture/s}).waitFor();
+  assert.equal(await main.locator('.vue .tab h2').innerText(),'42 bases');
+  assert.match(await main.locator('.bsl').innerText(),/TEST01/);
+  assert.equal(await main.locator('#pos-adopter:enabled, #pos-choix:enabled').count(),0);
+  assert.equal(calls.length,3);
+  console.log('Positions · après une erreur de lecture, relevé et âge conservés, commandes bloquées');
   console.log('Adoption · fraîcheur, projection, confirmation, suivi et voie des voisines vérifiés');
 }).catch(e=>{console.error(e);process.exitCode=1;});

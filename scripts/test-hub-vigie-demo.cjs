@@ -354,6 +354,10 @@ function decroissant(l) {
     await p.close();
     // Les positions PPP se consultent sur la page qui leur est consacrée.
     ({ p, dem } = await ouvrirCalc('positions.html', '#ppp-bases summary'));
+    ok(await main(p).locator('.vue [data-etat]:disabled').count() === 5 &&
+       await main(p).locator('.cib svg').count() > 0 && await main(p).locator('.bsl li.bs').count() === 8 &&
+       /Positions virtuelles/.test(await main(p).innerText()) && /Convergence fictive/.test(await main(p).innerText()),
+       'Positions : cible, cinq filtres, huit lignes et convergence virtuelles');
     await main(p).locator('#ppp-bases > summary').click();
     ok(await main(p).locator('#ppp-bases tbody tr:visible').count() === 8, 'Positions : PPP des huit bases de démonstration');
     ok(await main(p).locator('input:enabled, select:enabled, button:enabled').count() === 0, 'Positions : aucune commande active');
