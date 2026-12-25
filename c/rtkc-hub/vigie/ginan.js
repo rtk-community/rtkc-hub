@@ -671,8 +671,9 @@
         var x = r0[1];
         if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
         return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources").catch(function (e) {
-            // Le budget est une lecture indépendante de la réception des corrections.
-            if (e instanceof Vigie.Muet) { return null; }
+            // Le budget indisponible avec une réponse JSON laisse le calcul lisible.
+            // Le silence du frontal doit au contraire proposer « Réessayer ».
+            if (e instanceof Vigie.Muet && e.statut === 503 && e.erreurJson) { return null; }
             throw e;
           }),
           VR.lire(api, "/api/v1/ssr/ginan/observation")]).then(function (r) {
