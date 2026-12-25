@@ -27,7 +27,8 @@ def main():
         socle.sans_rapport_assainisseur(hub.texte(), 'Préparation')
         if code or socle.ECHECS:
             raise RuntimeError('Arrêt incorrect du hub de préparation')
-        subprocess.run([Path(sys.argv[2]).resolve()], check=True,
+        # Dossier de travail jetable : la minute écrit des fichiers privés, jamais dans les sources.
+        subprocess.run([Path(sys.argv[2]).resolve()], check=True, cwd=dossier,
                        env={**os.environ, 'MH_ESSAI_MINUTE_URL': socle.url_pour(source, nom)})
 
 
