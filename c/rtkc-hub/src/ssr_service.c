@@ -497,6 +497,23 @@ static void ages_ecrire(const mh_ssr_ctx *ctx, mh_ssr_task *t, ge_epoch now)
 	free(txt);
 }
 
+static void suivre_horloge(const mh_ssr_ctx *ctx, mh_ssr_task *t, const mh_ssr_stats *st,
+			   int64_t maintenant, char status[16])
+{
+	char key[512];
+	snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
+	if (retard_confirme(t, st, maintenant)) {
+		char motif[640];
+		snprintf(motif, sizeof motif, "source SSR %s : corrections d’horloge périmées", t->src.name);
+		snprintf(status, 16, "stale");
+		alert(ctx, true, key, nullptr, motif);
+		t->perimee = true;
+	} else if (t->perimee) {
+		alert(ctx, false, key, nullptr, nullptr);
+		t->perimee = false;
+	}
+}
+
 void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms)
 {
 	ge_epoch now = epoch_now(now_ms);
@@ -512,18 +529,7 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 		if (!strcmp(status, "up") && st.last_rx_ms > 0 && now_ms - st.last_rx_ms > silent_ms)
 			snprintf(status, sizeof status, "silent");
 		if (!strcmp(status, "up") && !strcmp(t->src.kind, "ssr") && st.last_rx_ms > 0) {
-			char key[512];
-			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
-			if (retard_confirme(t, &st, mono_ms())) {
-				char motif[640];
-				snprintf(motif, sizeof motif, "source SSR %s : corrections d’horloge périmées", t->src.name);
-				snprintf(status, sizeof status, "stale");
-				alert(ctx, true, key, nullptr, motif);
-				t->perimee = true;
-			} else if (t->perimee) {
-				alert(ctx, false, key, nullptr, nullptr);
-				t->perimee = false;
-			}
+			suivre_horloge(ctx, t, &st, mono_ms(), status);
 		} else {
 			t->perimees = 0;
 		}
@@ -1267,6 +1273,21 @@ void mh_ssr_loop_free(mh_ssr_loop *lp)
 
 /* Rechargement de la configuration et des sources (bloc « toutes les 10 s » de main) ; faux pour
  * le `continue` du Rust (configuration ou sources illisibles, combinaison désactivée). */
+static void resoudre_sources_absentes(mh_db *db, bool active)
+{
+	const char *v[] = {active ? "t" : "f"};
+	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE 'ssr:source:%'"
+			   " AND NOT EXISTS (SELECT 1 FROM ssr_sources s WHERE $1::bool AND s.enabled"
+			   " AND 'ssr:source:' || s.name = alerts.key)", 1, v, nullptr);
+	if (mh_db_ok(r)) {
+		for (int i = 0; i < PQntuples(r); i++)
+			(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
+	} else {
+		mh_warn("lecture des alertes de sources SSR impossible");
+	}
+	PQclear(r);
+}
+
 static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 {
 	mh_db *db = mh_db_acquire(ctx->pool, 30000);
@@ -1284,17 +1305,7 @@ static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 		return false;
 	}
 	if (!lp->has_sc || !c.enabled) {
-		const char *v[] = {c.enabled ? "t" : "f"};
-		PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE 'ssr:source:%'"
-				   " AND NOT EXISTS (SELECT 1 FROM ssr_sources s WHERE $1::bool AND s.enabled"
-				   " AND 'ssr:source:' || s.name = alerts.key)", 1, v, nullptr);
-		if (mh_db_ok(r)) {
-			for (int i = 0; i < PQntuples(r); i++)
-				(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
-		} else {
-			mh_warn("lecture des alertes de sources SSR impossible");
-		}
-		PQclear(r);
+		resoudre_sources_absentes(db, c.enabled);
 	}
 	if (!c.enabled) {
 		mh_db_release(ctx->pool, db);

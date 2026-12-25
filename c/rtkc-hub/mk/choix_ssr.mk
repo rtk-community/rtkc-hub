@@ -17,3 +17,12 @@ $(B)/test-suivi-sources-san: tests/test_suivi_sources.c src/suivi_sources.h | $(
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -o $@
 
 ALL_C += tests/test_choix_ssr.c tests/test_delai_envoi.c tests/test_suivi_sources.c
+
+ALL_C += tests/test_alertes_sources.c
+ALERTES_SSR_SRC = tests/test_alertes_sources.c src/db.c src/comptes.c src/json.c src/buf.c src/log.c
+.PHONY: essai-alertes-sources
+check: essai-alertes-sources
+essai-alertes-sources: $(B)/test-alertes-sources-san
+	bash tools/base_jetable.sh $<
+$(B)/test-alertes-sources-san: $(ALERTES_SSR_SRC) src/ssr_service.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(ALERTES_SSR_SRC) -Wl,--gc-sections $(HUB_LIBS) -o $@
