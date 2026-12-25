@@ -23,7 +23,7 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   const points = Array.from({length:a-n-items.length},(_,i)=>['B'+i,0.02*Math.sin(i),0.017*Math.cos(3*i),0.01*Math.sin(6*i),'in_place']);
   for (const b of items.filter(x=>x.state==='moved')) points.unshift([b.mountpoint,b.de,b.dn,b.up_m,'moved']);
   const pos = {generated_at:new Date().toISOString(),totals:{all:a,unchecked:n,in_place:a-n-items.length,moved:grand?2:Number(moved),pending:grand?6:Number(moved),stopped:grand?9:2*Number(moved)},
-    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
+    rtk_neighbours:2,rtk_max_km:60,ssr_age_s:6,watch:{enabled:true},threshold_m:['normal','deplacement','grand'].includes(etat)?0.05:0.06,points,points_total:points.length,mass_move:etat==='ensemble',items,items_total:items.length,
     methods:{neighbours:{requested:a-n-Number(moved),observed:a-n-3*Number(moved)},satellite:{requested:grand?40:Math.min(a-n,12),observed:grand?40:Math.min(a-n,12)-Number(moved)}}};
   const noms = ['FERME','GORRON','LASSAY','VAIGES'].slice(moved?1:0);
   const sans = Array.from({length:Math.min(200,n)},(_,i)=>({mountpoint:noms[i]||'NC'+i,state:'unchecked'}));
@@ -42,14 +42,20 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   assert.equal(await main.locator('.ver.ok').count(), Number(['normal','stable'].includes(etat)));
   if (etat==='grand') {
     assert.match(await main.locator('.ver.err').innerText(),/TARBES2 (et|and) PLESTIN/);
+    for (const taille of [6,12]) {
+      assert.equal(await main.locator('.bsl .bs').count(),taille);
+      await main.locator('#pos-suite').click();
+    }
     assert.equal(await main.locator('.bsl .bs').count(),17);
+    assert.equal(await main.locator('#pos-suite').count(),0);
   }
   if (['deplacement','ensemble'].includes(etat)) {
     assert.equal(await main.locator('#pos-adopter').isDisabled(),true);
     assert.match(await main.innerText(),/900/);
     assert.equal(await main.locator('.ver.err').count(), Number(etat==='deplacement'));
   }
-  assert.match(await main.innerText(),/6 cm/);
+  assert.match(await main.innerText(),['normal','deplacement','grand'].includes(etat)?/5 cm/:/6 cm/);
+  assert.ok((await main.locator('.cib svg').boundingBox()).width<=310);
   if(etat==='deplacement') {
     assert.match(await main.locator('.tra').textContent(),/elle a bougé ici|it moved here/);
     assert.equal(await main.locator('.pos-action h3').count(),2);
@@ -61,6 +67,13 @@ verifier('2-positions','positions.html',['normal','grand','stable','deplacement'
   assert.doesNotMatch(await main.innerText(),/\? voisines/);
   if (etat==='deplacement') {
     for(const nom of ['LAVAL','MAYENNE','ERNEE','CRAON']) assert.equal(await main.locator('.bsl .bs').filter({hasText:nom}).count(),1);
+    const alerte = await main.locator('.ver.err').innerText();
+    assert.match(alerte,/LAVAL.*7[.,]4 cm/);
+    assert.match(alerte,/6 rovers.*35/);
+    await main.locator('[data-etat=unchecked]').click();
+    await main.locator('.bsl .bs').filter({hasText:'GORRON'}).waitFor();
+    assert.equal(await main.locator('.ver.err').innerText(),alerte);
+    assert.ok(lectures.includes('/api/v1/positions?state=moved&limit=3&points=0'));
   }
   if (etat==='normal') {
     assert.match(await main.locator('.pos-sans').textContent(),/FERME, GORRON, LASSAY, VAIGES/);
