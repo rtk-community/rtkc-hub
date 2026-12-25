@@ -220,7 +220,9 @@ function lotInvitations(id, nb, debut) {
     const inter = main(p).getByRole('switch', { name: /^Validation automatique/ });
     eq([await inter.getAttribute('aria-checked'), await inter.getAttribute('aria-label')], ['false', 'Validation automatique : coupé'], 'interrupteur : coupé');
     async function aspect(allume) {
-      const valeurs = await inter.evaluate((e,on)=>{
+      const valeurs = await inter.evaluate(async (e,on)=>{
+        // La couleur est interpolée pendant la transition du thème.
+        await Promise.all(e.getAnimations().filter(a=>a.transitionProperty==='background-color').map(a=>a.finished));
         const temoin = document.createElement('span');
         temoin.style.backgroundColor = on ? 'var(--ok)' : 'var(--line)';
         e.parentElement.append(temoin);
