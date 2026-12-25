@@ -95,12 +95,16 @@ essai(async ({ page, bloc, api, ouvrir, erreurs }) => {
     await scenario(width+' SSR, accès au formulaire distinct de sa lecture',async()=>{
       await ouvrir('ssr.html');
       assert.equal(await bloc.locator('[data-demo-illisible]').count(),1);
-      const ouvrirFormulaire=bloc.locator('#ssr-lire-st');
-      assert.equal((await ouvrirFormulaire.innerText()).trim(),'Aller au formulaire de sourcetable');
+      assert.equal(await bloc.locator('#ssr-lire-st, #ssr-form').count(),0);
+      const ouvrirFormulaire=bloc.locator('#ssr-ajouter');
+      assert.equal((await ouvrirFormulaire.innerText()).trim(),'Ajouter une source');
       await ouvrirFormulaire.click();
-      assert(await bloc.locator('#ssr-f-hote:focus').count());
+      assert.equal(await bloc.locator('#ssr-f-genre:focus').count(),1);
+      assert.equal(await bloc.locator('#ssr-f-hote').inputValue(),'');
+      assert.deepEqual(demandes,[]);
       await button('Lire la sourcetable').click();
       await principale.getByText(/Indiquez d’abord l’hôte/).waitFor();
+      assert.equal(await bloc.locator('#ssr-f-hote:focus').count(),1);
       assert.deepEqual(demandes,[]);
     });
     await scenario(width+' données, activation et retour à la valeur de départ',async()=>{
