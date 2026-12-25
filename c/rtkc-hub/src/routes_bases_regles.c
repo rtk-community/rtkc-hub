@@ -5,6 +5,9 @@
  * Rust répond 404). Décision D7 du propriétaire du 16/12/2026 ; page Vigie Bases › Modération.
  * Règles et seuils : bases_regles.h ; table base_rules (migration 0164).
  *
+ *   PUT /api/v1/moderation/moved-action : action et surveillance dans une transaction.
+ *   POST /api/v1/moderation/bases/{mp}/motion-seen : prise en compte du mouvement.
+ *   GET /api/v1/moderation/base-rules/history : pagination par date, séquence et base.
  *   GET /api/v1/moderation/base-rules         équipe (lecteur et plus) :
  *       rules      [{code, enabled, updated_at|null}] dans l'ordre de la page (sans ligne : éteinte)
  *       thresholds {silent_min, altitude_m}
@@ -38,6 +41,7 @@
 #include "db.h"
 #include "outils_routes.h"
 #include "routes.h"
+#include "query.h"
 #include "routes_bases.h"
 #include "routes_bases_regles.h"
 
@@ -130,18 +134,30 @@ static bool constats(mh_db *db, uint32_t m, json_t *f, mh_buf *err)
 		json_t *mv = mh_bases_mouvement_copie(db, err);
 		const char *mp;
 		json_t *it;
-		ok = mv != nullptr;
+		/* Une seule lecture, y compris si plusieurs milliers de bases sont retenues. */
+		r = mh_q(db, "SELECT mountpoint,extract(epoch FROM now()-seen_at)::float8,deviation_mm_yr,"
+			     " to_char(seen_at AT TIME ZONE 'UTC', " FMT_UTC ") FROM base_motion_seen", 0, nullptr, nullptr);
+		json_t *vues = json_object();
+		ok = mv && vues && mh_db_ok(r);
+		for (int i = 0; ok && i < PQntuples(r); i++)
+			ok = !json_object_set_new(vues, PQgetvalue(r, i, 0), json_integer(i));
 		json_object_foreach(mv, mp, it)
 		{
 			const char *st = json_string_value(json_object_get(it, "status"));
 			if (!ok || !st || strcmp(st, "autrement") != 0 || json_is_true(json_object_get(it, "mobile")))
 				continue;
 			json_t *res = json_object_get(it, "result");
-			ok = ajouter(f, json_pack("{s:s, s:s, s:n, s:O, s:O, s:O}", "mountpoint", mp, "code", "hors_plaque", "since",
+			json_t *ligne = json_object_get(vues, mp), *ecart = json_object_get(res, "deviation_mm_yr");
+			int j = (int)json_integer_value(ligne);
+			bool vu = ligne && json_is_number(ecart) && mh_br_vu(strtod(PQgetvalue(r, j, 1), nullptr),
+					strtod(PQgetvalue(r, j, 2), nullptr), json_number_value(ecart));
+			ok = ajouter(f, json_pack("{s:s, s:s, s:n, s:O, s:O, s:O, s:o}", "mountpoint", mp, "code", "hors_plaque", "since",
 						  "deviation_mm_yr", ou_null(json_object_get(res, "deviation_mm_yr")),
 						  "comparison", ou_null(json_object_get(it, "comparison")), "last_day",
-						  ou_null(json_object_get(it, "last_day"))));
+						  ou_null(json_object_get(it, "last_day")), "seen_at", vu ? texte(r, j, 3) : json_null()));
 		}
+		json_decref(vues);
+		PQclear(r);
 		json_decref(mv);
 	}
 	if (ok && !mh_br_coupe(m, "altitude")) {
@@ -208,6 +224,87 @@ static json_t *changement(const PGresult *r, int i)
 			 texte(r, i, 4), "reason", texte(r, i, 5));
 }
 
+static bool lire_historique(mh_db *db, json_t *doc, bool initial, const mh_br_page *p, int limite)
+{
+	char nb[8];
+	snprintf(nb, sizeof nb, "%d", limite + 1);
+	const char *v[] = {p ? p->us : nullptr, p ? p->seq : nullptr, p ? p->mp : nullptr, nb};
+	PGresult *r = mh_q(db,
+		"SELECT e.mountpoint, to_char(e.at AT TIME ZONE 'UTC', " FMT_UTC "), e.data->>'from', e.data->>'to',"
+		" e.data->>'by', e.data->>'reason', (extract(epoch FROM e.at)*1000000)::bigint::text || '.' ||"
+		" e.seq::text || '.' || encode(convert_to(e.mountpoint, 'UTF8'), 'hex')"
+		" FROM station_events e WHERE e.type = 'state_changed' AND ($1::bigint IS NULL OR"
+		" (extract(epoch FROM e.at)*1000000, e.seq) < ($1::bigint, $2::bigint) OR"
+		" (extract(epoch FROM e.at)*1000000 = $1 AND e.seq = $2 AND e.mountpoint > $3))"
+		" ORDER BY e.at DESC, e.seq DESC, e.mountpoint LIMIT $4::int", 4, v, nullptr);
+	json_t *liste = json_array();
+	bool ok = mh_db_ok(r) && liste;
+	for (int i = 0; ok && i < limite && i < PQntuples(r); i++) {
+		json_t *o = changement(r, i);
+		ok = o && !json_object_set_new(o, "mountpoint", texte(r, i, 0)) && !json_array_append(liste, o);
+		json_decref(o);
+	}
+	if (ok) {
+		bool suite = PQntuples(r) > limite;
+		ok = (!suite || PQgetlength(r, limite - 1, 6) <= MH_BR_CURSEUR) &&
+		     !json_object_set(doc, initial ? "history" : "items", liste) &&
+		     !json_object_set_new(doc, initial ? "history_next" : "next",
+					  suite ? texte(r, limite - 1, 6) : json_null());
+	}
+	json_decref(liste);
+	PQclear(r);
+	return ok;
+}
+
+void mh_h_c_seul_moderation_historique(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_qfield q[] = {{.name = "before", .type = MH_Q_STR}, {.name = "limit", .type = MH_Q_I64}};
+	if (mh_auth_user(c, db, &u))
+		goto out;
+	if (!mh_staff(c, &u) || mh_query(c, q, 2))
+		goto done;
+	mh_br_page page;
+	if (q[0].present) {
+		json_t *nom = mh_br_curseur(q[0].s, q[0].len, &page) ? json_string(page.mp) : nullptr;
+		if (!nom) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "curseur illisible", 0);
+			goto libere;
+		}
+		json_decref(nom);
+	}
+	int64_t n = q[1].present ? q[1].i : 30;
+	json_t *doc = json_object();
+	if (doc && lire_historique(db, doc, false, q[0].present ? &page : nullptr, n < 1 ? 1 : n > 100 ? 100 : (int)n))
+		mh_resp_json(c, 200, doc);
+	else {
+		json_decref(doc);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	}
+libere:
+	mh_qfields_free(q, 2);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+static const char *action_actuelle(mh_db *db, bool verrou)
+{
+#define ACTION_BASE "SELECT coalesce((SELECT enabled FROM base_rules WHERE code='deplacee'),false)," \
+		    " auto_degrade, auto_quarantine FROM watch_config WHERE id=1"
+	PGresult *r = verrou ? mh_q(db, ACTION_BASE " FOR UPDATE", 0, nullptr, nullptr) :
+			       mh_q(db, ACTION_BASE, 0, nullptr, nullptr);
+#undef ACTION_BASE
+	const char *a = mh_db_ok(r) && PQntuples(r) == 1 ?
+		mh_br_action(mh_db_bool(r, 0, 0), mh_db_bool(r, 0, 1), mh_db_bool(r, 0, 2)) : nullptr;
+	PQclear(r);
+	return a;
+}
+
 /* GET /api/v1/moderation/base-rules */
 void mh_h_c_seul_moderation_regles_bases(mh_ctx *c)
 {
@@ -217,18 +314,13 @@ void mh_h_c_seul_moderation_regles_bases(mh_ctx *c)
 	mh_user u;
 	mh_buf err;
 	mh_buf_init(&err, 0);
-	PGresult *lignes = nullptr, *h = nullptr, *d = nullptr;
+	PGresult *lignes = nullptr, *d = nullptr;
 	json_t *doc = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (!mh_staff(c, &u))
 		goto done;
 	int64_t m = coupes(db, &lignes);
-	h = mh_q(db,
-		 "SELECT e.mountpoint, to_char(e.at AT TIME ZONE 'UTC', " FMT_UTC "), e.data->>'from', e.data->>'to',\n"
-		 "       e.data->>'by', e.data->>'reason'\n"
-		 "  FROM station_events e WHERE e.type = 'state_changed' ORDER BY e.at DESC, e.seq DESC LIMIT 30",
-		 0, nullptr, nullptr);
 	d = mh_q(db,
 		 "SELECT DISTINCT ON (e.mountpoint) e.mountpoint, to_char(e.at AT TIME ZONE 'UTC', " FMT_UTC "),\n"
 		 "       e.data->>'from', e.data->>'to', e.data->>'by', e.data->>'reason'\n"
@@ -236,13 +328,13 @@ void mh_h_c_seul_moderation_regles_bases(mh_ctx *c)
 		 " WHERE e.type = 'state_changed' AND b.state <> 'archived'\n"
 		 " ORDER BY e.mountpoint, e.at DESC, e.seq DESC",
 		 0, nullptr, nullptr);
-	if (m < 0 || !mh_db_ok(h) || !mh_db_ok(d)) {
+	if (m < 0 || !mh_db_ok(d)) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto done;
 	}
-	json_t *rules = json_array(), *f = json_array(), *hist = json_array(), *dec = json_object();
-	doc = json_pack("{s:o, s:{s:f, s:f}, s:o, s:o, s:o}", "rules", rules, "thresholds", "silent_min",
-			MH_BR_MUETTE_S / 60.0, "altitude_m", MH_BR_ALTITUDE_M, "findings", f, "history", hist, "decisions",
+	json_t *rules = json_array(), *f = json_array(), *dec = json_object();
+	doc = json_pack("{s:o, s:{s:f, s:f}, s:o, s:o}", "rules", rules, "thresholds", "silent_min",
+			MH_BR_MUETTE_S / 60.0, "altitude_m", MH_BR_ALTITUDE_M, "findings", f, "decisions",
 			dec);
 	bool ok = doc != nullptr;
 	for (int i = 0; ok && i < MH_BR_N; i++) {
@@ -253,10 +345,9 @@ void mh_h_c_seul_moderation_regles_bases(mh_ctx *c)
 		ok = ajouter(rules, json_pack("{s:s, s:b, s:o}", "code", MH_BR_CODES[i], "enabled",
 					      !(((uint32_t)m >> i) & 1u), "updated_at", quand));
 	}
-	for (int i = 0; ok && i < PQntuples(h); i++) {
-		json_t *o = changement(h, i);
-		ok = o && json_object_set_new(o, "mountpoint", json_string(PQgetvalue(h, i, 0))) == 0 && ajouter(hist, o);
-	}
+	const char *action = action_actuelle(db, false);
+	ok = ok && action && !json_object_set_new(doc, "moved_action", json_string(action)) &&
+	     lire_historique(db, doc, true, nullptr, 30);
 	for (int i = 0; ok && i < PQntuples(d); i++)
 		ok = json_object_set_new(dec, PQgetvalue(d, i, 0), changement(d, i)) == 0;
 	ok = ok && constats(db, (uint32_t)m, f, &err);
@@ -271,7 +362,6 @@ done:
 out:
 	json_decref(doc);
 	PQclear(lignes);
-	PQclear(h);
 	PQclear(d);
 	mh_buf_free(&err);
 	mh_db_release(c->app->db, db);
@@ -338,5 +428,156 @@ done:
 out:
 	if (lu)
 		mh_fields_free(f, 1);
+	mh_db_release(c->app->db, db);
+}
+
+static bool journal_action(mh_db *db, const char *uid, const char *avant, const char *apres)
+{
+	const char *v[] = {uid, avant, apres};
+	PGresult *r = mh_q(db, "INSERT INTO moderation_log (actor,action,target,details)"
+				" VALUES ($1::bigint,'moved_action','deplacee',"
+				" jsonb_build_object('from',$2::text,'to',$3::text))", 3, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	return ok;
+}
+
+void mh_h_c_seul_moderation_deplacement(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[] = {{.name = "action", .type = MH_T_STR}};
+	if (mh_auth_user(c, db, &u))
+		goto out;
+	if (!mh_require(c, &u, MH_ROLE_OPERATOR) || mh_body(c, "MovedAction", f, 1))
+		goto done;
+	const char *a = f[0].s;
+	if (strlen(a) != f[0].len || (strcmp(a, "notify") && strcmp(a, "degrade") && strcmp(a, "cut"))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "action inconnue", 0);
+		goto libere;
+	}
+	char uid[32];
+	snprintf(uid, sizeof uid, "%lld", (long long)u.id);
+	const char *v[] = {uid, !strcmp(a, "notify") ? "false" : "true", !strcmp(a, "cut") ? "true" : "false"};
+	if (mh_db_begin(db))
+		goto erreur;
+	/* La ligne peut ne pas exister. Sérialiser aussi le premier réglage avec le PUT unitaire. */
+	PGresult *r = mh_q(db, "LOCK TABLE base_rules IN SHARE ROW EXCLUSIVE MODE", 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	const char *avant = ok ? action_actuelle(db, true) : nullptr;
+	if (!avant)
+		goto annuler;
+	r = mh_q(db, "INSERT INTO base_rules(code,enabled,updated_at,updated_by)"
+		     " VALUES ('deplacee',$2::boolean,now(),$1::bigint)"
+		     " ON CONFLICT(code) DO UPDATE SET enabled=excluded.enabled, updated_at=now(),"
+		     " updated_by=excluded.updated_by WHERE base_rules.enabled IS DISTINCT FROM excluded.enabled",
+		 2, v, nullptr);
+	ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok)
+		goto annuler;
+	r = mh_q(db, "UPDATE watch_config SET auto_degrade=true, auto_quarantine=$1::boolean WHERE id=1"
+		     " AND (NOT auto_degrade OR auto_quarantine IS DISTINCT FROM $1::boolean)", 1, v + 2, nullptr);
+	ok = mh_db_ok(r);
+	PQclear(r);
+	const char *apres = ok ? action_actuelle(db, false) : nullptr;
+	if (!apres || strcmp(apres, a) || (strcmp(avant, apres) && !journal_action(db, uid, avant, apres)))
+		goto annuler;
+	if (mh_db_commit(db))
+		goto erreur;
+	mh_resp_json(c, 200, json_pack("{s:s}", "action", apres));
+	goto libere;
+annuler:
+	mh_db_rollback(db);
+erreur:
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+libere:
+	mh_fields_free(f, 1);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+void mh_h_c_seul_moderation_mouvement_vu(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_buf err;
+	mh_buf_init(&err, 0);
+	if (mh_auth_user(c, db, &u))
+		goto out;
+	size_t n;
+	const char *mp = mh_bases_path(c, "mp", &n);
+	if (!mp || !mh_require(c, &u, MH_ROLE_OPERATOR))
+		goto done;
+	char uid[32], valeur[64];
+	snprintf(uid, sizeof uid, "%lld", (long long)u.id);
+	const char *v[] = {mp, uid, valeur};
+	if (mh_db_begin(db))
+		goto erreur;
+	PGresult *r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint=$1 AND state<>'archived' FOR SHARE", 1, v, nullptr);
+	bool ok = mh_db_ok(r), existe = ok && PQntuples(r) == 1;
+	PQclear(r);
+	if (!ok)
+		goto annuler;
+	if (!existe) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		goto done;
+	}
+	r = mh_q(db, "SELECT enabled FROM base_rules WHERE code='hors_plaque' FOR SHARE", 0, nullptr, nullptr);
+	ok = mh_db_ok(r);
+	bool active = ok && PQntuples(r) && mh_db_bool(r, 0, 0);
+	PQclear(r);
+	if (!ok)
+		goto annuler;
+	json_t *mv = active ? mh_bases_mouvement_copie(db, &err) : json_object();
+	if (!mv)
+		goto annuler;
+	json_t *it = json_object_get(mv, mp);
+	const char *etat = json_string_value(json_object_get(it, "status"));
+	json_t *ecart = json_object_get(json_object_get(it, "result"), "deviation_mm_yr");
+	double mm = json_number_value(ecart);
+	bool retenue = etat && !strcmp(etat, "autrement") && !json_is_true(json_object_get(it, "mobile")) &&
+			json_is_number(ecart) && isfinite(mm) && mm >= 0;
+	json_decref(mv);
+	if (!retenue) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "rien à marquer comme vu", 0);
+		goto done;
+	}
+	snprintf(valeur, sizeof valeur, "%.17g", mm);
+	r = mh_q(db, "WITH vu AS (INSERT INTO base_motion_seen(mountpoint,deviation_mm_yr)"
+		     " VALUES ($1,$3::float8) ON CONFLICT(mountpoint) DO UPDATE SET"
+		     " seen_at=now(),deviation_mm_yr=excluded.deviation_mm_yr RETURNING seen_at),"
+		     " journal AS (INSERT INTO moderation_log(actor,action,target,details)"
+		     " SELECT $2::bigint,'motion_seen',$1,jsonb_build_object('deviation_mm_yr',$3::float8) FROM vu"
+		     " RETURNING target) SELECT to_char(seen_at AT TIME ZONE 'UTC', " FMT_UTC ") FROM vu CROSS JOIN journal",
+		 3, v, nullptr);
+	json_t *doc = mh_db_ok(r) && PQntuples(r) == 1 ?
+		json_pack("{s:s,s:s,s:f}", "mountpoint", mp, "seen_at", PQgetvalue(r, 0, 0), "deviation_mm_yr", mm) : nullptr;
+	PQclear(r);
+	if (!doc)
+		goto annuler;
+	if (mh_db_commit(db)) {
+		json_decref(doc);
+		goto erreur;
+	}
+	mh_resp_json(c, 200, doc);
+	goto done;
+annuler:
+	mh_db_rollback(db);
+erreur:
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+done:
+	mh_user_free(&u);
+out:
+	mh_buf_free(&err);
 	mh_db_release(c->app->db, db);
 }

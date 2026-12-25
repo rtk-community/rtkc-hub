@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Modération. L’action en cas de déplacement s’enregistre en une fois. Le hub conserve les mouvements lus et permet de parcourir les changements plus anciens.
+
 - Vigie. Les anciens liens de Ressources ouvrent les services sur Serveur ou le budget dans Ginan.
 
 - Serveur. Un avertissement signale un agent déjà connu qui n’a plus envoyé de relevé depuis plus de dix minutes.

@@ -168,6 +168,9 @@ void mh_h_c_seul_meteo_tro_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_tro_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controle_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controles(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_historique(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_deplacement(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_mouvement_vu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_regle_base_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_regles_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_nom_hub_lire(mh_ctx *c) __attribute__((weak));
@@ -1047,6 +1050,9 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/moderation/controls/{code}", mh_h_c_seul_moderation_controle_regler, 0, "c_seul::moderation_controle_regler"},
 	/* Règles automatiques des bases (src/routes_bases_regles.c, tables base_rules et base_rule_actions,
 	 * migration 0164 ; décision D7 du 16/12/2026) : toutes allumées par défaut. */
+	{"GET", "/api/v1/moderation/base-rules/history", mh_h_c_seul_moderation_historique, 0, "c_seul::moderation_historique"},
+	{"PUT", "/api/v1/moderation/moved-action", mh_h_c_seul_moderation_deplacement, 0, "c_seul::moderation_deplacement"},
+	{"POST", "/api/v1/moderation/bases/{mp}/motion-seen", mh_h_c_seul_moderation_mouvement_vu, 0, "c_seul::moderation_mouvement_vu"},
 	{"GET", "/api/v1/moderation/base-rules", mh_h_c_seul_moderation_regles_bases, 0, "c_seul::moderation_regles_bases"},
 	{"PUT", "/api/v1/moderation/base-rules/{code}", mh_h_c_seul_moderation_regle_base_regler, 0, "c_seul::moderation_regle_base_regler"},
 	/* Demande de nouvelle moyenne par la Station (src/routes_demande_moyenne.c, table base_survey_requests,

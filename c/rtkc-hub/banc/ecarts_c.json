@@ -139,6 +139,18 @@
     "ou": "version = 191 AND description = 'point reference'",
     "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; réglages de la moyenne PPP notés à part, fonction ppp_mean_settings et table base_ppp_mean_settings ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "8b900c7"
+   },
+   {
+    "ou": "version = 193 AND description = 'rover derniere position'",
+    "raison": "migration 0193 : date de la dernière position d’un rover dans le hub C. La référence ne contient pas cette migration.",
+    "commit": "5199a1b",
+    "requise": true
+   },
+   {
+    "ou": "version = 194 AND description = 'moderation mouvement vu'",
+    "raison": "migration 0194 : conservation des constats de mouvement déjà lus. Seule la ligne de cette migration du hub C est supplémentaire.",
+    "commit": "0194_moderation_mouvement_vu.sql",
+    "requise": true
    }
   ],
   "base_ppp_mean_settings": {

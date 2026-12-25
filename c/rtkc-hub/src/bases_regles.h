@@ -32,6 +32,17 @@
 #include "compat.h"
 
 enum { MH_BR_N = 6 };
+#define MH_BR_VU_JOURS 120
+#define MH_BR_VU_MM_AN 5.0
+#define MH_BR_CURSEUR 200
+
+typedef struct {
+	char us[20], seq[20], mp[MH_BR_CURSEUR / 2 + 1];
+} mh_br_page;
+
+NODISCARD bool mh_br_curseur(const char *s, size_t n, mh_br_page *p);
+NODISCARD bool mh_br_vu(double age_s, double avant, double actuel);
+NODISCARD const char *mh_br_action(bool active, bool degrade, bool coupe);
 
 /* Codes des règles, dans l'ordre de la page Modération. */
 extern const char *const MH_BR_CODES[MH_BR_N];
