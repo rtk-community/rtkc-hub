@@ -115,6 +115,10 @@ Le suivi PPP s'active base par base, dans la fiche de la base, pas pour tout le 
 <a id="guide-serveur"></a>
 ## La page Serveur
 
+Ouvrez une des quatre mesures pour lire son évolution sur 24 heures. Les interruptions du relevé
+laissent un blanc. Un point d’interrogation indique une mesure inconnue. Les services arrêtés
+figurent en tête de liste. Les opérations de nettoyage et de redémarrage demandent confirmation.
+
 Menu **Système**, onglet **Serveur**.
 
 On y voit le processeur, la température, la mémoire, le disque et le réseau de la machine. Une pastille verte est dans la zone habituelle, orange approche d'une limite, rouge la dépasse (processeur très chargé, carte chaude, disque presque plein).
