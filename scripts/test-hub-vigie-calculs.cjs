@@ -993,6 +993,10 @@ function fauxCaster() {
     await p.click('#ssr-ajouter');
     ok(await p.locator('#ssr-ajouter').count() === 1 && await p.locator('#ssr-form').isVisible(), '[opérateur] ajout et formulaire');
     await (await deplier(p, 'ESSAI-A')).locator('button[data-ssr="activer"]').click();
+    ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === A.id).enabled === true,
+      '[opérateur] aucun changement de la source avant confirmation');
+    ok(/Fournisseurs restants .*minimum 2/.test(await repondre(p,true)),
+      '[opérateur] confirme le nombre de fournisseurs restants et le minimum');
     await message(p, /Source désactivée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === A.id).enabled === false, '[opérateur] désactive une source');
     await ouvrir(p, 'ginan.html');
