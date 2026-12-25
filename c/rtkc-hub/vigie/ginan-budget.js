@@ -2,7 +2,7 @@
 /* global Systeme, Vigie */
 var BudgetGinan = (function () {
   "use strict";
-  var demande = null;
+  var demande = null, compte = false;
   var S = Systeme;
   var T = {
     fr: {
@@ -69,13 +69,20 @@ var BudgetGinan = (function () {
       '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.note + "</p>" +
       (ok ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer" }) + S.bouton(x.appliquer, { act: "appliquer" }) +
         (app && (app.outcome === "pending" || app.outcome === "uncertain") ? S.bouton(x.verifier, { act: "verifier" }) : "") + "</div>" : "") +
-      (app ? S.message(app.outcome === "applied" ? "ok" : "warn", esc((x.resultat[app.outcome] || app.outcome) + " · " + x.revision + " " + app.revision)) : "") + S.annonce("budget") + "</section>";
-    return '<details class="p c12" id="gn-budget"' + (location.hash === "#gn-budget" ? " open" : "") +
-      '><summary class="deplier">' + (lg === "en" ? "Memory and cores for Ginan" : "Mémoire et cœurs donnés à Ginan") + "</summary>" + budget + "</details>";
+      (app ? S.message(app.outcome === "applied" ? "ok" : "warn", esc((x.resultat[app.outcome] || app.outcome) + " · " + x.revision + " " + app.revision)) : "") + S.annonce("budget") +
+      (compte ? '<a class="li" href="compte.html">' + (lg === "en" ? "Enable two-factor authentication" : "Activer la double vérification") + '</a>' : "") + "</section>";
+    return VC.pli("gn-budget",lg === "en" ? "Memory and cores for Ginan" : "Mémoire et cœurs de Ginan","",budget);
   }
   function brancher(main, d, outils) {
     var lg = outils.langue(), x = T[lg], api = outils.api;
 
+    function refus(e) {
+      var clair = e && e.statut >= 400 && e.statut < 500 && e.statut !== 408;
+      compte = !!(clair && (e.code === "mfa_enrolment_required" || e.corps && e.corps.code === "mfa_enrolment_required"));
+      if (clair) { demande = null; }
+      S.annoncer("budget",clair ? "err" : "warn",clair ? VR.raison(e,lg) : x.incertain);
+      outils.rafraichir();
+    }
     S.suivre(main, outils);
     var r = d.res || {}, p = r.policy || {}, o = r.observation || {}, cap = o.capacity || {};
     var ncpu = (cap.online_cpu_ids || []).length || null;
@@ -90,8 +97,8 @@ var BudgetGinan = (function () {
         S.confirmer(x.confirmerQ, x.confirmerTxt, x.enregistrer, { plein: true }, function () {
           return api("/api/v1/host/resources", { methode: "POST", corps: { expected_revision: p.revision || 0, cpus: c, memory_mib: Math.round(g * GO / MIO),
             cpuset: (p.desired && p.desired.cpuset) || [], confirmed: true } }).then(function () {
-            S.oublier([ID_C, ID_M]); S.annoncer("budget", "ok", x.enregistreOk); outils.rafraichir();
-          });
+            compte = false; S.oublier([ID_C, ID_M]); S.annoncer("budget", "ok", x.enregistreOk); outils.rafraichir();
+          }, refus);
         }, b);
       },
       appliquer: function (b) {
@@ -103,7 +110,7 @@ var BudgetGinan = (function () {
           if (!demande || demande.revision !== revision) { demande = {id:crypto.randomUUID(),revision:revision}; }
           return api("/api/v1/host/resources/apply", { methode: "POST", corps: { request_id: demande.id, expected_revision: p.revision, confirmed: true } }).then(function (q) {
             S.annoncer("budget", q && q.applied ? "ok" : "warn", q && q.applied ? x.appliqueOk : x.incertain); outils.rafraichir();
-          }, function () { S.annoncer("budget", "warn", x.incertain); outils.rafraichir(); });
+          }, refus);
         }, b);
       },
       verifier: function (b) {
@@ -111,7 +118,7 @@ var BudgetGinan = (function () {
         b.disabled = true;
         api("/api/v1/host/resources/reconcile", { methode: "POST", corps: { request_id: a.request_id, expected_revision: a.revision, confirmed: true } }).then(function () {
           S.annoncer("budget", "ok", x.appliqueOk); outils.rafraichir();
-        }, function () { S.annoncer("budget", "warn", x.incertain); outils.rafraichir(); });
+        }, refus);
       }
     });
   }

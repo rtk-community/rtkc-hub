@@ -307,7 +307,7 @@
     else if (!g) { c = ["warn", t.chip.sansEtat]; }
     else if (g.status === "written" || g.status === "unchanged") { c = g.stream && g.stream.live ? ["ok", t.chip.marche] : ["warn", t.chip.absent]; }
     else { c = [g.status === "error" ? "err" : g.status === "disabled" ? "mut" : "warn", t.chip[g.status] || esc(g.status)]; }
-    var stations = g && Array.isArray(g.stations) ? g.stations.length : 0;
+    var stations = g && Array.isArray(g.stations) ? g.stations.length : t.inconnue;
     var role = !src ? t.roles.aucun : Number(src.weight) > 0 ? t.roles.mele(n(Number(src.weight), lg, Number(src.weight) % 1 ? 2 : 0)) : t.roles.obs;
     var obs = d.res && d.res.observation, svc = obs && Array.isArray(obs.services) ? obs.services.find(function (s) { return s.service === "ginan"; }) : null;
     var total = obs && obs.capacity && obs.capacity.memory_bytes;
@@ -332,9 +332,9 @@
       else if (Number(x.ok_samples) / Number(x.samples) >= 0.9) { sorte = "ok"; txt = t.jour.faibles; }
       else { sorte = "warn"; txt = t.jour.eleves; }
       if (k === 0 && x && Number(x.samples)) { txt = t.jour.enCours(txt); }
-      cases.push('<div style="display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 0"><span class="' + (sorte === "warn" ? "hw" : "") + '" style="height:34px;border-radius:6px;background:var(--' +
+      cases.push('<li style="display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 0"><span class="' + (sorte === "warn" ? "hw" : "") + '" style="height:34px;border-radius:6px;background:var(--' +
         (sorte === "mut" ? "line" : sorte) + ");opacity:" + (sorte === "ok" ? "0.75" : "1") + '"></span><span style="' + VR.MONO + ';font-size:11.5px;color:var(--mut)">' + VC.jour(j, lg) +
-        '</span><span style="font-size:12px;color:var(--ink2)">' + txt + "</span></div>");
+        '</span><span style="font-size:12px;color:var(--ink2)">' + txt + "</span></li>");
     }
     var possible = op && src && src.enabled && !(Number(src.weight) > 0) && mode !== "combined" && serie >= VC.JOURS_MELER;
     var raison = !op ? t.pourquoi.lecture : !src ? t.pourquoi.aucune : Number(src.weight) > 0 ? t.pourquoi.deja(n(Number(src.weight), lg)) : mode === "combined" ? (d.ssr.config && d.ssr.config.enabled ? t.pourquoi.echo : t.pourquoi.echoOff) :
@@ -343,7 +343,7 @@
       '<button type="button" disabled style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--mut);font:600 14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
       VR.ico(VR.I.plus, { taille: 16, trait: "2" }) + t.meler + "</button>";
     return '<section class="p c7">' + VR.tete("coche", t.pret, t.pretDroite(serie)) + '<p style="margin:0 0 14px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.pretP + "</p>" +
-      '<div role="img" aria-label="' + t.joursAria(serie) + '" style="display:flex;gap:8px">' + cases.join("") + "</div>" +
+      '<ul class="jrs" aria-label="' + t.joursAria(serie) + '">' + cases.join("") + "</ul>" +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:16px">' + bouton + '<span style="font-size:13px;color:var(--mut)">' + raison + "</span></div></section>";
   }
   function orbites(lg, t, d, op) {
@@ -593,24 +593,25 @@
     return '<section class="p c12" id="gn-comparaison" data-calculs="comparaison">' + VR.tete("base", t.fxComp, n(l.length, lg)) + corps + VC.note(t.fxCompNote, { ligne: "1.5" }) + "</section>";
   }
 
-  function bilanProgramme(lg,d) {
+  function bilanProgramme(lg,d,aideSeule) {
     var T = function (f,e) { return lg === "en" ? e : f; };
     var pr = programme(d), marche = d.ssr.config && d.ssr.config.ginan_enabled;
     var o = releve(d), svc = service(o), etat = svc && svc.state;
     var arrete = ["stopped","exited","dead","paused"].includes(etat);
     var inconnu = pr === "inconnu" || (pr === "present" && !etat);
     var absent = pr === "absent", live = enDirect(d);
-    var nom = !marche ? T("Ginan est éteint.","Ginan is off.") :
+    var nom = live && (absent || arrete || inconnu) ? T("Le flux de Ginan arrive.","Ginan’s stream arrives.") : !marche ? T("Ginan est éteint.","Ginan is off.") :
       inconnu ? T("Ginan est allumé. L’état de son programme est inconnu.","Ginan is on. The state of its program is unknown.") :
       absent ? T("Ginan n’est pas installé.","Ginan is not installed.") : arrete ? T("Ginan est arrêté.","Ginan is stopped.") :
       live ? T("Ginan tourne.","Ginan is running.") : T("Ginan est allumé mais rien ne sort.","Ginan is on but nothing comes out.");
-    var note = !marche && absent ? T("Programme non installé","Program not installed") :
+    var note = live && (absent || arrete || inconnu) ? T("Son programme n’est pas vu sur ce serveur.","Its program is not seen on this server.") :
+      !marche && absent ? T("Programme non installé","Program not installed") :
       !marche || inconnu ? T("Vérifiez le dernier relevé du serveur.","Check the latest server reading.") :
       T("Programme","Program") + " · " + esc(etat || T("absent","missing"));
-    var code = !marche || inconnu ? "mut" : absent || arrete ? "err" : live ? "ok" : "warn";
-    var aide = marche && (absent || arrete) ? '<section class="p"><h2>' + T("À faire sur le serveur","Steps on the server") +
+    var code = live ? "ok" : !marche || inconnu ? "mut" : absent || arrete ? "err" : live ? "ok" : "warn";
+    var aide = marche && !live && (absent || arrete) ? '<section class="p"><h2>' + T("À faire sur le serveur","Steps on the server") +
       "</h2><p><code>docker compose up -d ginan</code></p><p><code>docker compose logs ginan</code></p></section>" : "";
-    return VC.verdict(code,nom,note) + aide;
+    return aideSeule ? aide : VC.verdict(code,nom,note);
   }
   var definition = {
     onglet: "caster.html", sous: "ginan.html", demo: true,
@@ -631,7 +632,7 @@
     },
     contenu: function (lg, d) {
       var t = TXT[lg], op = VC.operateur(d.me), fx = !!d.demoGinan;
-      var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, VR.bouton(t.notes, { icone: ICO_NOTES, attrs: ' id="gn-notes"' })) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
+      var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, '<a class="li" href="' + esc(t.aide) + '">' + (lg === "en" ? "Full guide" : "Guide complet") + "</a>") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 1);
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       if (!fx) { haut += bilanProgramme(lg,d); }
       var gin = observe(lg, t, d, !!d.me && d.me.role === "admin") + reglagesGinan(lg, t, d, op) + detailEcartees(lg, t, d), reste = fx ? "" : BudgetGinan.contenu(lg,d);
@@ -644,16 +645,38 @@
         return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat(lg, t, d) + pret(lg, t, d, op) + orbites(lg, t, d, op) +
           publie(lg, t, d) + ecartees(lg, t, d) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
       }
-      var vues = pret(lg, t, d, op) + orbites(lg, t, d, op) + publie(lg, t, d) + ecartees(lg, t, d);
-      // Éteint : la ligne d'état, puis tout ce qui concerne Ginan dans un volet fermé ; le PPP des bases, le
-      // contrôle par les voisines et la combinaison SSR ne dépendent pas de Ginan et restent en vue.
-      if (d.ssr.config && !d.ssr.config.ginan_enabled) {
-        return haut + '<div class="g">' + etat(lg, t, d, op) + '</div><details id="gn-details"' + (deplie ? " open" : "") + ' style="margin-top:14px"><summary class="deplier"><span style="color:var(--mut);display:flex">' +
-          VR.ico(VR.I.reglages, { taille: 16 }) + "</span>" + t.details + '</summary><div class="g" style="margin-top:6px">' + vues + gin + "</div></details>" +
-          '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + reste + "</div>";
-      }
-      return haut + '<div class="g">' + etat(lg, t, d, op) + vues + "</div>" +
-        '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>";
+      function T(f,e) { return lg === "en" ? e : f; }
+      var cfg = d.ssr.config || {}, g = d.ssr.ginan || {}, actif = !!cfg.ginan_enabled, live = enDirect(d);
+      var obs = releve(d), svc = service(obs), absent = programme(d) === "absent";
+      var vu = svc && svc.state === "running", donnees = Array.isArray(g.stations) ? g.stations.length : null;
+      var etapes = [
+        [VC.IC.vois,T("Bases","Bases"),VC.chiffre(donnees,lg),donnees > 0],
+        [VR.I.reglages,T("Configuration","Configuration"),g.status === "written" || g.status === "unchanged" ?
+          T("Écrite","Written") : T("À vérifier","Check"),["written","unchanged"].includes(g.status)],
+        [VR.I.caster,T("Programme","Program"),vu ? T("En marche","Running") :
+          absent ? T("Non installé","Not installed") : svc ? T("Arrêté","Stopped") : t.inconnue,vu],
+        [VC.IC.ssr,T("Flux","Stream"),live ? T("Reçu","Received") : T("Non reçu","Not received"),live]
+      ];
+      var panneau = '<section class="p c12 moy k-ssr" id="gn-etat"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.sat) +
+        '</span><h2>Ginan</h2>' + VC.sw("gn-en",actif,t.interG,T,{gris:!op}) + '</div><ol class="ch4">' +
+        etapes.map(function (e) {
+          return '<li class="et4 e-' + (!actif || !e[3] && (live || !obs) ? "non" : e[3] ? "ok" : "arr") +
+            '"><span class="pi">' + VR.ico(e[0]) + "</span><b>" + e[1] + "</b><strong>" + e[2] + "</strong></li>";
+        }).join("") + "</ol>" + VC.dem(T,actif ? esc(cfg.ginan_mountpoint || "—") : T("Éteint","Off"),
+          live ? T("Le flux arrive","Stream received") : T("Aucun flux reçu","No stream received"),live ? "ok" : actif ? "warn" : "mut") + "</section>";
+      var mem = obs && obs.capacity && obs.capacity.memory_bytes;
+      var taille = absent && !live ? '<section class="p c12"><h2>' + T("Ce serveur suffit-il ?","Is this server sufficient?") +
+        '</h2><p>' + T("Mémoire disponible sur la machine · ","Server memory · ") +
+        (Number.isFinite(mem) ? VR.octets(mem,lg) : T("inconnue","unknown")) + '</p><a class="li" href="#gn-install">' +
+        T("L’installer","Install it") + "</a></section>" : "";
+      var plis = '<section class="p c12 plis">' +
+        VC.pli("gn-orbites",T("Orbites de départ et nom du flux","Starting orbits and stream name"),"",
+          orbites(lg,t,d,op) + reglagesGinan(lg,t,d,op)) + reste +
+        VC.pli("gn-publication",T("Ce que Ginan doit publier","What Ginan should publish"),"",publie(lg,t,d)) +
+        VC.pli("gn-config",T("Dernière configuration écrite","Last configuration written"),"",detailEcartees(lg,t,d)) +
+        VC.pli("gn-install",T("Installer ou mettre à jour","Install or update"),"",installer(t,"0")) + "</section>";
+      return haut + '<div class="g">' + panneau + bilanProgramme(lg,d,true) + taille + pret(lg,t,d,op) +
+        ecartees(lg,t,d) + observe(lg,t,d,!!d.me && d.me.role === "admin") + plis + "</div>";
     },
     brancher: function (main, d, o) {
       VR.suivre(o);
@@ -674,6 +697,15 @@
           message = { sorte: r && r.caster_warning ? "warn" : sorte || "ok", texte: r && r.caster_warning ? r.caster_warning : texte }; orbChoix = null; o.rafraichir();
         }, echec);
       };
+      function ancre() {
+        var c = location.hash && $(location.hash.slice(1));
+        if (c && c.closest(".plis")) {
+          var pli = c.closest("details");
+          if (pli) { pli.open = true; }
+          c.scrollIntoView({block:"start"});
+        }
+      }
+      if (main.querySelector("#gn-budget")) { window.onhashchange = ancre; }
       var b = $("gn-notes");
       if (b) { b.addEventListener("click", function () { location.assign(t.aide); }); }
       // Ancres des onglets sans page propre (PPP des bases, contrôle par les voisines) : la page est déjà là.
@@ -687,7 +719,7 @@
       // Une cible repliée (Ginan demandé et observé, bases écartées : Ginan éteint) ouvre son volet.
       if (location.hash && !place) { var cible = $(location.hash.slice(1)), replie = cible && cible.closest("#gn-details"); if (replie) { replie.open = true; deplie = true; } if (cible) { place = true; setTimeout(function () { cible.scrollIntoView({ block: "start" }); }, 0); } }
       b = $("gn-voir");
-      if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
+      if (b) { b.addEventListener("click", function () { var c = $("gn-ecartees"); if (c) { var pli = c.closest("details"); if (pli) { pli.open = true; } c.scrollIntoView({ block: "start" }); var a = c.querySelector("a"); if (a) { a.focus(); } } }); }
       // Ginan fictif : aucune commande d'écriture branchée (boutons et champs déjà désactivés).
       if (!d.ssr || d.demoGinan || d.demoSsr) { return; }
       b = $("gn-details");
@@ -696,13 +728,14 @@
       if (b) { b.addEventListener("toggle", function () { installe = this.open; }); }
       // Interrupteur de Ginan : s'applique au clic, après confirmation ; seul ginan_enabled est envoyé.
       b = $("gn-en");
-      if (b && b.nodeName === "BUTTON") {
+      if (b && b.nodeName === "INPUT" && !b.disabled) {
         var be = b, allumerG = !(d.ssr.config && d.ssr.config.ginan_enabled), pr = programme(d);
-        be.addEventListener("click", function () {
+        be.addEventListener("change", async function () {
+          be.checked = !allumerG;
           if (envoi) { return; }
           var mp = $("gn-mp");
           if (orbChoix || (mp && mp.value.trim() !== String(d.ssr.config.ginan_mountpoint || ""))) { deplie = true; dire("warn", m.brouillon); return; }
-          if (!VR.confirmer(allumerG ? t.allumerQ[pr] : t.eteindreQ(d.ssr.config.ginan_mountpoint || "GINAN0"))) { return; }
+          if (!await VC.confirmer(be,lg,allumerG ? t.allumerQ[pr] : t.eteindreQ(d.ssr.config.ginan_mountpoint || "GINAN0"), allumerG ? t.inter.on : t.inter.off)) { return; }
           envoyer(be, "/api/v1/ssr", { ginan_enabled: allumerG }, !allumerG ? m.gOff : pr === "absent" ? m.gOnAbsent : m.gOn, allumerG && pr === "absent" ? "warn" : "ok");
         });
       }
@@ -710,7 +743,9 @@
       b = $("gn-obs-basculer");
       if (b && b.nodeName === "BUTTON" && d.gobs) {
         var bo = b, allumer = !d.gobs.enabled;
-        bo.addEventListener("click", function () {
+        bo.addEventListener("click", async function () {
+          if (!allumer && !await VC.confirmer(bo,lg,lg === "en" ? "Values already read are erased." :
+            "Les valeurs déjà relevées sont effacées.",lg === "en" ? "Turn off" : "Éteindre")) { return; }
           if (!occuper(bo)) { return; }
           o.api("/api/v1/ssr/ginan/observation/settings", { methode: "PUT", corps: { enabled: allumer } }).then(function () {
             message = { sorte: "ok", texte: allumer ? t.obs.msgOn : t.obs.msgOff }; o.rafraichir();
@@ -721,18 +756,18 @@
       b = $("gn-meler");
       if (b && src) {
         var bm = b;
-        bm.addEventListener("click", function () {
-          if (!VR.confirmer(t.melerQ)) { return; }
+        bm.addEventListener("click", async function () {
+          if (!await VC.confirmer(bm,lg,t.melerQ,t.meler)) { return; }
           envoyer(bm, "/api/v1/ssr/sources/" + encodeURIComponent(src.id), { weight: 1 }, m.melee);
         });
       }
       // Orbites de départ : éphémérides seules ou sortie combinée, enregistrées aussitôt (après
       // confirmation) ; « un autre flux SSR » se choisit dans les réglages de Ginan (partie ajoutée).
       main.querySelectorAll('input[name="orb"]').forEach(function (r) {
-        r.addEventListener("change", function () {
+        r.addEventListener("change", async function () {
           var v = r.value;
           if (v === "mp") { orbChoix = "mp"; o.rendre(); var c = $("gn-orb-mp"); if (c) { c.scrollIntoView({ block: "center" }); c.focus(); } message = null; return; }
-          if (!VR.confirmer(t.orbQ[v])) { o.rendre(); return; }
+          if (!await VC.confirmer(r,lg,t.orbQ[v],t.gEnregistrer)) { o.rendre(); return; }
           orbChoix = v;
           o.api("/api/v1/ssr", { methode: "PATCH", corps: { ginan_orbit_mountpoint: v === "none" ? "" : null } }).then(function () {
             message = { sorte: "ok", texte: m.orb }; orbChoix = null; o.rafraichir();
@@ -745,9 +780,13 @@
       b = $("gn-ok");
       if (b) {
         var bg = b;
-        bg.addEventListener("click", function () {
+        bg.addEventListener("click", async function () {
           var mp = val("gn-mp"), mode = orbChoix || VC.modeOrbites(d.ssr.config), orb = mode === "none" ? "" : mode === "combined" ? null : val("gn-orb-mp");
           if (!VC.MP_RE.test(mp) || (mode === "mp" && !VC.MP_RE.test(orb))) { dire("warn", m.mp); return; }
+          var ancien = d.ssr.config.ginan_mountpoint;
+          if (ancien && ancien !== mp && !await VC.confirmer(bg,lg,lg === "en" ?
+            "Rename stream to " + mp + "? Rovers using " + ancien + " will no longer receive it." :
+            "Renommer le flux en " + mp + " ? Un rover réglé sur " + ancien + " ne recevra plus rien.",t.gEnregistrer)) { return; }
           envoyer(bg, "/api/v1/ssr", { ginan_mountpoint: mp, ginan_orbit_mountpoint: orb }, m.ginan);
         });
       }
