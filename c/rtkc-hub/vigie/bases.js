@@ -95,7 +95,7 @@
       nearAutres: function (n) { return n > 1 ? " et " + n + " autres" : " et une autre"; },
       nearDeja: function (n, ex) { return n + (n > 1 ? " bases sont déjà " : " base est déjà ") + (ex ? (n > 1 ? "retirées." : "retirée.") : (n > 1 ? "servies." : "servie.")); },
       nearCote: function (n) { return n + (n > 1 ? " bases laissées de côté : lues" : " base laissée de côté : lue") + " sur un autre caster ou archivée" + (n > 1 ? "s" : "") + "."; },
-      nearReste: function (n) { return n + (n > 1 ? " bases resteront écartées" : " base restera écartée") + " pour l’instant : antenne jugée déplacée, ou base réservée."; },
+      nearReste: function (n) { return n + (n > 1 ? " bases resteront écartées" : " base restera écartée") + " pour l’instant : base réservée, ou antenne jugée déplacée (à remettre depuis sa fiche)."; },
       nearFait: function (ex, n, s) { return n + (s > 1 ? " bases " : " base ") + (ex ? (s > 1 ? "retirées de NEAR." : "retirée de NEAR.") : (s > 1 ? "servies par NEAR." : "servie par NEAR.")); },
       nearMotifs: "Les motifs d’avant ne sont pas repris.",
       pasApplique: "Pas encore appliqué : le caster n’a pas repris sa table. Le hub réessaie chaque minute.",
@@ -186,7 +186,7 @@
       nearAutres: function (n) { return " and " + n + (n === 1 ? " other" : " others"); },
       nearDeja: function (n, ex) { return n + (n === 1 ? " base is already " : " bases are already ") + (ex ? "removed." : "served."); },
       nearCote: function (n) { return n + (n === 1 ? " base left aside: " : " bases left aside: ") + "read from another caster, or archived."; },
-      nearReste: function (n) { return n + (n === 1 ? " base" : " bases") + " will stay out for now: antenna considered moved, or base reserved."; },
+      nearReste: function (n) { return n + (n === 1 ? " base" : " bases") + " will stay out for now: base reserved, or antenna considered moved (put it back from its own page)."; },
       nearFait: function (ex, n, s) { return n + (s === 1 ? " base " : " bases ") + (ex ? "removed from NEAR." : "served by NEAR."); },
       nearMotifs: "Earlier reasons are not restored.",
       pasApplique: "Not applied yet: the caster has not taken its table. The hub retries every minute.",
@@ -280,7 +280,7 @@
             lat: typeof b.lat === "number" ? b.lat : null, lon: typeof b.lon === "number" ? b.lon : null, rovers: Number(b.clients_now) || 0,
             signal: typeof m.cnr_avg === "number" ? m.cnr_avg : m.cnr_avg ? Number(m.cnr_avg) : null, origine: b.origin, qc: !!b.qc_enabled,
             proprio: b.owner_id === null || b.owner_id === undefined ? null : noms[b.owner_id] || "", sansProprio: b.owner_id === null || b.owner_id === undefined,
-            near: VNear.place(b), motif: !!(b.near && b.near.reason), mv: mvs[b.mountpoint] || null, demo: b.demo === true };
+            near: VNear.place(b), nears: VNear.places(b), motif: !!(b.near && b.near.reason), mv: mvs[b.mountpoint] || null, demo: b.demo === true };
         });
         // Continent de chaque base : celui de son pays dans le fond de carte (zone « Monde › continent »).
         items.forEach(function (b) { var f = b.pays && pays[b.pays.id]; b.cont = f && f.properties && f.properties.cont ? f.properties.cont : null; });
@@ -352,7 +352,7 @@
       if (st.sit && (st.sit === "unset" ? b.situation : b.situation !== st.sit)) { return false; }
       if (st.origine && b.origine !== st.origine) { return false; }
       if (st.qc && !b.qc) { return false; }
-      if (st.near && b.near !== st.near) { return false; }
+      if (st.near && b.nears.indexOf(st.near) < 0) { return false; }
       if ((st.amin !== -10 || st.amax !== 3000) && (b.alt === null || b.alt < st.amin || b.alt > st.amax)) { return false; }
       if (q && b.mp.toLowerCase().indexOf(q) < 0 && String(b.lieu).toLowerCase().indexOf(q) < 0) { return false; }
       return true;
@@ -699,7 +699,7 @@
       ' style="width:20px;height:20px;accent-color:var(--ink)">' + t.qcSeul + "</label>";
     var nears = [["", t.toutes, zb.length, !st.near]];
     ["oui", "retiree", "deplacee", "reservee"].forEach(function (k) {
-      var x = n(function (b) { return b.near === k; });
+      var x = n(function (b) { return b.nears.indexOf(k) >= 0; });
       if (x || k === "oui" || st.near === k) { nears.push([k, t.nearFiltre[k], x, st.near === k]); }
     });
     var regPuces = function (items, f) { items.forEach(function (x) { VB.on(function () { f(x[0]); st.debut = 0; rendre(); }); }); return items; };
@@ -815,7 +815,7 @@
   }
   // ---- NEAR en lot : aperçu, puis enregistrement. Les bases du panneau sont celles du moment du clic.
   function lotOuvrir(mps, exclure) {
-    st.avis = null;
+    st.avis = VNear.oublier(st.avis);
     st.lot = VNear.preparer(mps, exclure, CTX.outils.api, rendre);
     rendre();
   }
@@ -837,11 +837,12 @@
     lotEcrire(p.mps, p.exclure).then(function (r) {
       var x = (r && r.near) || {}, ch = x.changed || [];
       var dire = function (k) { return T[k].nearFait(p.exclure, VB.nb(ch.length, 0, k), ch.length) + (x.skipped ? " " + T[k].nearCote(x.skipped) : ""); };
+      var o = { api: CTX.outils.api, rendre: rendre, retour: "#bact" };
       st.avis = VNear.avis({ fr: dire("fr"), en: dire("en") }, r, ch.length ? function () {
         var perdu = !p.exclure && ch.some(function (mp) { return motifs[mp]; }), fin = function (k) { return VNear.T[k].annule + (perdu ? " " + T[k].nearMotifs : ""); };
-        lotEcrire(ch, !p.exclure).then(function (r2) { st.avis = VNear.avis({ fr: fin("fr"), en: fin("en") }, r2, null, rendre); rendre(); },
-          function (e) { st.avis = null; VB.annonce("err", VB.refus(e, lg())); rendre(); });
-      } : null, rendre);
+        lotEcrire(ch, !p.exclure).then(function (r2) { VNear.oublier(st.avis); st.avis = VNear.avis({ fr: fin("fr"), en: fin("en") }, r2, null, o); rendre(); VNear.focus(o); },
+          function (e) { st.avis = VNear.oublier(st.avis); VB.annonce("err", VB.refus(e, lg())); rendre(); VNear.focus(o); });
+      } : null, o);
       lotFermer();
     }, function (e) { p.enCours = false; p.erreur = VB.refus(e, lg()); rendre(); });
   }

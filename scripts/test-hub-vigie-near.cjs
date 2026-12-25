@@ -31,15 +31,19 @@ function base(mp, plus) {
     ginan_enabled: false, vbs_excluded: false, vpn_required: false }, plus);
 }
 function hubNeuf(role) {
-  const h = { role: role || 'admin', ecritures: [], apercus: [], tout: false, recharge: true, refusApercu: null, apercu: {}, retenir: null };
+  const h = { role: role || 'admin', ecritures: [], apercus: [], tout: false, recharge: true, refusApercu: null, apercu: {}, retenir: null, attente: true, etats: 0 };
   h.bases = [base('NEUILL', { clients_now: 7 }), base('ANGERS'), base('LASSAY'), base('RETIR', { near: { excluded: true, reason: 'mât remplacé', excluded_at: D, moved_at: null, reserved: false } }),
-    base('BOUGE', { near: { excluded: false, reason: '', excluded_at: null, moved_at: D, reserved: false } }),
-    base('BOUGE2', { ppp_enabled: false, near: { excluded: false, reason: '', excluded_at: null, moved_at: D, reserved: false } }),
+    base('BOUGE', { near: { excluded: false, reason: null, excluded_at: null, moved_at: D, moved_state: 'moved', reserved: false } }),
+    base('BOUGE2', { ppp_enabled: false, near: { excluded: false, reason: null, excluded_at: null, moved_at: D, moved_state: 'unknown', reserved: false } }),
     base('RESERV', { near: { excluded: false, reason: '', excluded_at: null, moved_at: null, reserved: true } }),
     base('AVALID', { state: 'validation' }), base('SANSCTL', { ppp_enabled: false }), base('QUARAN', { state: 'quarantine' }), base('LOIN', { origin: 'remote' })];
   h.compte = { id: 7, username: 'client', label: '', enabled: true, status: 'active', all_mounts: false, mounts: ['NEAR', 'NEUILL'], max_sessions: 1, expires_at: null, created_at: D, updated_at: D };
   const trouver = (mp) => h.bases.find((b) => b.mountpoint === mp);
-  const changer = (b, ex, motif) => { if (ex) { b.near = { excluded: true, reason: motif || '', excluded_at: D, moved_at: null, reserved: false }; } else { delete b.near; } };
+  // Règle du hub (mh_near_appliquer) : un retrait d'office n'est levé que seul, et par la fiche de la base.
+  const changer = (b, ex, motif, fiche) => {
+    const x = b.near || { excluded: false, moved_at: null, reserved: false }, bouge = x.moved_at && !(fiche && !ex && !x.excluded) ? x.moved_at : null;
+    if (ex || bouge || x.reserved) { b.near = { excluded: ex, reason: ex ? motif || null : null, excluded_at: ex ? D : null, moved_at: bouge, moved_state: bouge ? x.moved_state : null, reserved: x.reserved }; } else { delete b.near; }
+  };
   h.repondre = async (methode, p, corps) => {
     const m = /^\/api\/v1\/bases\/([^/]+)$/.exec(p), b = m && trouver(m[1]);
     if (p === APERCU) {
@@ -54,6 +58,7 @@ function hubNeuf(role) {
     if (methode === 'GET') {
       if (b) { return { json: b }; }
       switch (p) {
+        case '/api/v1/near/state': h.etats++; return { json: { caster_pending: h.attente } };
         case '/api/v1/me': return { json: { id: 1, username: 'essai', role: h.role, auth: 'session' } };
         case '/api/v1/branding/name': return { json: { name: 'Hub d\'essai' } };
         case '/api/v1/branding': return { json: { tagline: '' } };
@@ -73,12 +78,12 @@ function hubNeuf(role) {
     if (h.role === 'viewer' || h.role === 'owner') { return { status: 403, json: { error: 'interdit', code: 'forbidden' } }; }
     const suite = h.recharge ? { caster_reloaded: true } : { caster_reloaded: false, caster_error: 'caster muet' };
     if (methode === 'PATCH' && b) {
-      if ('near_excluded' in corps) { changer(b, corps.near_excluded, corps.near_reason); return { json: Object.assign({}, b, suite) }; }
+      if ('near_excluded' in corps) { changer(b, corps.near_excluded, corps.near_reason, true); return { json: Object.assign({}, b, suite) }; }
       Object.assign(b, corps);
       return { json: h.recharge ? b : Object.assign({}, b, suite) };
     }
     if (methode === 'POST' && p === LOT) {
-      const s = corps.mountpoints.map(trouver), v = corps.set.near_excluded, loc = s.filter((x) => x.origin === 'local'), ch = loc.filter((x) => !!(x.near && x.near.excluded) !== v || (!v && x.near && x.near.moved_at));
+      const s = corps.mountpoints.map(trouver), v = corps.set.near_excluded, loc = s.filter((x) => x.origin === 'local'), ch = loc.filter((x) => !!(x.near && x.near.excluded) !== v);
       ch.forEach((x) => changer(x, v));
       return { json: Object.assign({ selected: s.length, changed: ch.length, near: { changed: ch.map((x) => x.mountpoint), skipped: s.length - loc.length } }, suite) };
     }
@@ -137,7 +142,7 @@ function hubNeuf(role) {
       await s.panneau.waitFor();
       ok(/Calcul de l’aperçu/.test(await s.texte('.nr-ap')) && await s.enregistrer.isDisabled(), 'clavier (Espace) : l\'aperçu s\'ouvre, on n\'enregistre pas avant lui');
       lacher(); h.retenir = null; await s.pret();
-      eq([h.ecritures, h.apercus], [[], [{ mountpoints: ['NEUILL'], near_excluded: true }]], 'aperçu demandé, rien d\'enregistré');
+      eq([h.ecritures, h.apercus], [[], [{ mountpoints: ['NEUILL'], near_excluded: true, single: true }]], 'aperçu demandé, rien d\'enregistré');
       const t = await s.texte('.nr-ap');
       ok(t.includes('Si vous enregistrez') && /6 rovers changeront de base/.test(t) && /31 km la plus longue distance ensuite/.test(t) && /1 rover à plus de 30 km de sa base/.test(t) && /1 rover : effet inconnu/.test(t), 'aperçu : nombres du hub, effet inconnu dit (« ' + t + ' »)');
       ok(t.includes('Un rover au travail peut perdre son fixe un instant, et sa position peut sauter. NEUILL continue d’émettre : on peut encore la demander par son nom.'), 'risque de saut de position écrit');
@@ -154,8 +159,9 @@ function hubNeuf(role) {
       ok(/^Retirée de NEAR le 20 décembre 2026 · motif : mât <b> samedi$/.test(await s.aide()) && !(await s.near.isChecked()), 'retirée : date et motif, montré comme du texte');
       ok((await s.texte('[data-nr-avis]')).startsWith('NEUILL retirée de NEAR.'), 'confirmation écrite');
       await s.capture('fiche-annuler-1440-sombre', '[data-nr-avis]');
-      await s.l('#nr-defaire').click();
+      await s.l('#nr-defaire').focus(); await s.page.keyboard.press('Enter');
       await s.voir('[data-nr-avis]', /Changement annulé/);
+      eq(await s.actif(), 'rg-near', 'annuler au clavier : le focus revient à l\'interrupteur');
       eq(h.ecritures[1], ['PATCH', '/api/v1/bases/NEUILL', { near_excluded: false }], '« Annuler ce changement » : la base revient');
       ok(await s.near.isChecked() && await s.l('#nr-defaire').count() === 0, 'et l\'interrupteur est rallumé');
       await s.l('#rg-vbs').click(); await s.page.locator('#vb-annonce').waitFor();
@@ -179,13 +185,50 @@ function hubNeuf(role) {
       await s2.fermer();
     }
     { // 3. chaque état, et l'interrupteur gris quand il ne pourrait rien changer
-      for (const [mp, gris, allume, phrase] of [['BOUGE', true, false, /Antenne déplacée : retirée d’office le 20 décembre 2026\. Revient seule après une heure/], ['BOUGE2', false, false, /elle ne reviendra pas seule/],
-        ['RESERV', true, false, /Réservée aux comptes : NEAR ne la donne pas\. Voir l’accès/], ['AVALID', false, true, /Base à valider : NEAR la donne déjà\./], ['SANSCTL', false, true, /Position non contrôlée/],
+      for (const [mp, gris, allume, phrase, etat] of [['BOUGE', false, false, /Antenne déplacée : retirée d’office le 20 décembre 2026\. Le hub la juge encore déplacée\. Elle revient seule après une heure de position stable ; remise à la main, elle ressort/],
+        ['BOUGE', false, false, /Position redevenue stable : elle revient seule/, 'stable'], ['BOUGE', false, false, /Position non contrôlée pour l’instant : elle ne reviendra pas seule/, 'unknown'], ['BOUGE2', false, false, /elle ne reviendra pas seule/],
+        ['RESERV', true, false, /Réservée aux comptes : NEAR ne la donne pas\. Voir l’accès/], ['AVALID', false, true, /Base à valider : NEAR la donne déjà\. Sa position n’est pas surveillée tant qu’elle est à valider/], ['SANSCTL', false, true, /Position non contrôlée/],
         ['QUARAN', true, false, /coupée pour tout le monde/], ['LOIN', true, false, /NEAR ne donne que les bases locales/]]) {
-        const s = await fiche(hubNeuf(), mp), t = await s.aide();
+        const h = hubNeuf();
+        if (etat) { h.bases.find((b) => b.mountpoint === mp).near.moved_state = etat; }
+        const s = await fiche(h, mp), t = await s.aide();
         ok(phrase.test(t), mp + ' : « ' + t + ' »');
         eq([await s.near.isDisabled(), await s.near.isChecked()], [gris, allume], mp + ' : interrupteur ' + (gris ? 'gris' : 'actif') + ', ' + (allume ? 'allumé' : 'éteint'));
         await s.fermer();
+      }
+      { // base jugée encore déplacée : on peut la remettre, l'écran dit qu'elle ressortira ; annuler dit ce qu'il fait
+        const h = hubNeuf(), s = await fiche(h, 'BOUGE');
+        await s.near.click(); await s.pret();
+        eq(h.apercus, [{ mountpoints: ['BOUGE'], near_excluded: false, single: true }], 'base déplacée : aperçu d\'une base seule');
+        ok(/elle ressortirait en une minute environ/.test(await s.texte('.nr-ap')) && !/Elle resterait écartée/.test(await s.texte('.nr-ap')), 'base déplacée : l\'aperçu dit qu\'elle ressortirait');
+        await s.capture('fiche-remettre-1440-sombre', '.nr-ap');
+        await s.enregistrer.click(); await s.l('#nr-defaire').waitFor();
+        ok((await s.texte('[data-nr-avis]')).startsWith('BOUGE servie par NEAR.') && await s.near.isChecked(), 'remise : servie');
+        await s.l('#nr-defaire').click(); await s.voir('[data-nr-avis]', /Changement annulé\. BOUGE de nouveau hors de NEAR, retirée cette fois par l’équipe : elle ne reviendra pas seule\./);
+        eq(h.ecritures[1][2], { near_excluded: true, near_reason: '' }, 'annuler une remise d\'office : retrait d\'équipe, et c\'est dit');
+        await s.fermer();
+      }
+      { // retirée par l'équipe ET déplacée : seul le retrait de l'équipe est levé
+        const h = hubNeuf(); h.bases.find((b) => b.mountpoint === 'BOUGE').near = { excluded: true, reason: 'mât', excluded_at: D, moved_at: D, moved_state: 'moved', reserved: false };
+        h.apercu = { still_out: 1 };
+        const s = await fiche(h, 'BOUGE');
+        ok(/^Retirée de NEAR le .* motif : mât Le hub juge aussi son antenne déplacée\.$/.test(await s.aide()), 'retirée et déplacée : les deux sont dits');
+        await s.near.click(); await s.pret(); ok(/Elle resterait écartée pour l’instant/.test(await s.texte('.nr-ap')), 'aperçu : elle resterait écartée');
+        await s.enregistrer.click(); await s.avis.waitFor();
+        ok(/^Retrait de BOUGE levé, mais NEAR ne la donne toujours pas/.test(await s.texte('[data-nr-avis]')) && !(await s.near.isChecked()), 'enregistré : pas annoncée servie');
+        await s.fermer();
+      }
+      { // réservée et retirée : les deux sont dits, et les filtres la comptent
+        const h = hubNeuf(); h.bases.find((b) => b.mountpoint === 'RESERV').near = { excluded: true, reason: 'mât', excluded_at: D, moved_at: D, moved_state: 'unknown', reserved: true };
+        const s = await fiche(h, 'RESERV');
+        ok(/Réservée aux comptes.*Aussi retirée de NEAR le 20 décembre 2026 · motif : mât\. Le hub juge aussi son antenne déplacée\./.test(await s.aide()) && await s.near.isDisabled(), 'réservée et retirée : les deux sont dits');
+        await s.capture('fiche-reservee-1440-sombre', '#rg-near');
+        await s.fermer();
+        const li = await liste(h), puce = (nom) => li.bloc.locator('main a[href="#"]', { hasText: nom }).first(), vues = () => li.l('input[data-coche]').evaluateAll((e) => e.map((x) => x.getAttribute('data-coche')).sort());
+        await puce('Retirées de NEAR').click(); eq(await vues(), ['RESERV', 'RETIR'], 'filtre « Retirées » : la réservée y est aussi');
+        await puce('Antenne déplacée').click(); eq(await vues(), ['BOUGE', 'BOUGE2', 'RESERV'], 'filtre « Antenne déplacée » : idem');
+        await puce('Réservées').click(); eq(await vues(), ['RESERV'], 'filtre « Réservées »');
+        await li.fermer();
       }
       for (const role of ['owner', 'viewer']) {
         const h = hubNeuf(role), s = await fiche(h, 'RETIR');
@@ -204,6 +247,14 @@ function hubNeuf(role) {
       await s.near.click(); await s.pret();
       let t = await s.texte('.nr-ap');
       ok(/Effet inconnu : le caster ne répond pas\./.test(t) && await s.l('.nr-faits').count() === 0 && !/ 0 /.test(t), 'aperçu inconnu : dit, aucun zéro inventé, on peut enregistrer');
+      h.apercu.cause = 'pending'; await s.bouton('Réessayer l’aperçu').click(); await s.voir('.nr-ap', /n’a pas encore repris le dernier changement/);
+      ok(await s.l('.nr-faits').count() === 0, 'aperçu trop tôt après un changement : inconnu, dit');
+      h.apercu = { rovers: { total: 3, change: 0, without_base: 0, unknown: 3, not_reproduced: 0, beyond_alert: 0, longest_km: null } };
+      await s.bouton('Réessayer l’aperçu').click(); await s.l('.nr-faits').waitFor();
+      eq(await s.l('.nr-faits li').evaluateAll((e) => e.map((x) => x.textContent)), ['3 rovers : effet inconnu'], 'tous inconnus : « 0 rover changera » n\'est pas écrit');
+      await s.l('#nr-annuler').click(); h.apercu.rovers.total = 5; await s.near.click(); await s.pret();
+      eq(await s.l('.nr-faits li').evaluateAll((e) => e.map((x) => x.textContent)), ['2 rovers gardent leur base', '3 rovers : effet inconnu'], 'en partie inconnus : seuls les sûrs sont comptés');
+      await s.l('#nr-annuler').click(); await s.near.click(); await s.pret(); h.apercu = { state: 'unknown', cause: 'caster', rovers: null }; await s.l('#nr-annuler').click(); await s.near.click(); await s.bouton('Réessayer l’aperçu').waitFor();
       h.refusApercu = 429; await s.bouton('Réessayer l’aperçu').click(); await s.voir('.nr-ap', /Aperçu indisponible/);
       ok(!(await s.enregistrer.isDisabled()), 'aperçu refusé (429) : dit, on peut enregistrer');
       h.refusApercu = null; h.apercu = { faithful: false, truncated: true }; await s.bouton('Réessayer l’aperçu').click(); await s.l('.nr-faits').waitFor();
@@ -228,6 +279,24 @@ function hubNeuf(role) {
       ok(!(await s.enregistrer.isDisabled()), 'refus du hub : raison montrée dans le panneau, on peut réessayer');
       await s.fermer();
     }
+    { // 4 bis. « pas encore appliqué » : reste après 30 s, s'efface quand le caster a repris sa table
+      for (const lot of [false, true]) {
+        const h = hubNeuf(); h.recharge = false;
+        const s = lot ? await liste(h, { horloge: true }) : await fiche(h, 'NEUILL', { horloge: true }), ou = lot ? 'lot : ' : 'fiche : ';
+        if (lot) { await s.choisir('retirer de NEAR', ['NEUILL', 'ANGERS']); } else { await s.near.click(); }
+        await s.pret(); await s.enregistrer.click(); await s.l('#nr-defaire').waitFor(); await s.l('#nr-defaire').focus();
+        await s.page.clock.runFor(31000); await s.page.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) #nr-defaire'));
+        ok(/pas encore appliqué/.test(await s.texte('[data-nr-avis]')) && h.etats >= 1, ou + 'caster toujours muet : l\'avis reste, sans « Annuler »');
+        eq(await s.actif(), lot ? 'bact' : 'rg-near', ou + '« Annuler » parti sous le clavier : focus rendu');
+        h.attente = false;
+        for (let i = 0; i < 4 && !/Appliqué depuis/.test(await s.texte('[data-nr-avis]')); i++) { await s.page.clock.runFor(15000); await s.page.waitForTimeout(200); }
+        const a = await s.texte('[data-nr-avis]');
+        ok(/Appliqué depuis : le caster a repris sa table\./.test(a) && !/pas encore/.test(a), ou + 'table reprise : dit (« ' + a + ' »)');
+        const k = h.etats; await s.page.clock.runFor(31000); await s.page.waitForTimeout(200);
+        eq([await s.avis.count(), h.etats], [0, k], ou + 'puis l\'avis s\'en va, et plus rien n\'est demandé');
+        await s.fermer();
+      }
+    }
     { // 5. liste : pastilles, filtre, retirer en lot, annuler
       const h = hubNeuf(), s = await liste(h);
       const rang = (mp) => s.l('tr:has(a[href="base.html#' + mp + '"])').first();
@@ -250,8 +319,9 @@ function hubNeuf(role) {
       await s.bouton('Appliquer à la sélection (2)').click(); await s.pret(); await s.page.keyboard.press('Tab'); await s.enregistrer.click(); await s.avis.waitFor();
       eq(h.ecritures, [['POST', LOT, { mountpoints: ['NEUILL', 'ANGERS'], set: { near_excluded: true } }]], '« Retirer 2 bases » : une seule écriture');
       ok((await s.texte('[data-nr-avis]')).startsWith('2 bases retirées de NEAR.'), 'compte rendu : bases vraiment changées');
-      await s.l('#nr-defaire').click();
+      await s.l('#nr-defaire').focus(); await s.page.keyboard.press('Enter');
       await s.voir('[data-nr-avis]', /Changement annulé\.$/);
+      eq(await s.actif(), 'bact', 'lot, annuler au clavier : le focus revient au choix de l\'action');
       eq(h.ecritures[1], ['POST', LOT, { mountpoints: ['NEUILL', 'ANGERS'], set: { near_excluded: false } }], 'annuler : exactement les bases changées');
       await s.fermer();
     }
@@ -324,7 +394,8 @@ function hubNeuf(role) {
         const k = await ouvrir(c, 'rovers-comptes.html', { attendre: '#rc-mode', largeur: 390, hauteur: 844, theme });
         ok(await k.deborde() <= 0, 'comptes, 390 px, ' + nom + ' : aucun débordement'); await k.capture('comptes-390-' + nom, 'main'); await k.fermer();
         if (CAPTURES) {
-          const r = await fiche(hubNeuf(), 'BOUGE2', { theme }); await r.capture('fiche-deplacee-1440-' + nom, '#rg-near'); await r.fermer();
+          const r = await fiche(hubNeuf(), 'BOUGE', { theme }); await r.capture('fiche-deplacee-1440-' + nom, '#rg-near'); await r.fermer();
+          const v = await fiche(hubNeuf(), 'AVALID', { theme }); await v.capture('fiche-a-valider-1440-' + nom, '#rg-near'); await v.fermer();
           const q = await liste(hubNeuf(), { theme }); await q.choisir('retirer de NEAR', ['NEUILL', 'ANGERS']); await q.pret(); await q.capture('bases-lot-1440-' + nom, '.nr-ap'); await q.fermer();
           const g = await fiche(hubNeuf(), 'NEUILL', { theme }); await g.near.click(); await g.pret(); await g.capture('fiche-apercu-1440-' + nom, '.nr-ap'); await g.fermer();
         }

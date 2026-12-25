@@ -109,7 +109,15 @@
         quarantaine: "En quarantaine : coupée pour tout le monde.", archivee: "Archivée : coupée pour tout le monde.", relayee: "Lue sur un autre caster : NEAR ne donne que les bases locales."
       },
       nearLe: function (j) { return " le " + j; }, nearMotif: "motif : ", nearAcces: "Voir l’accès",
-      nearRevient: "Revient seule après une heure de position stable.", nearSeulePas: "Le contrôle de position est éteint : elle ne reviendra pas seule. Vérifiez sa position avant de la remettre.",
+      nearEtat: {
+        moved: "Le hub la juge encore déplacée. Elle revient seule après une heure de position stable ; remise à la main, elle ressort en une minute environ.",
+        stable: "Position redevenue stable : elle revient seule au bout d’une heure.",
+        unknown: "Position non contrôlée pour l’instant : elle ne reviendra pas seule. Vérifiez sa position avant de la remettre."
+      },
+      nearAussi: "Aussi retirée de NEAR", nearSansValider: "Sa position n’est pas surveillée tant qu’elle est à valider : si l’antenne bouge, le hub ne le verra pas.",
+      nearRessort: "Le hub la juge encore déplacée : elle ressortirait en une minute environ.",
+      nearLevee: function (mp) { return "Retrait de " + mp + " levé, mais NEAR ne la donne toujours pas : antenne jugée déplacée, ou base réservée."; },
+      nearAnnuleRetrait: function (mp) { return mp + " de nouveau hors de NEAR, retirée cette fois par l’équipe : elle ne reviendra pas seule."; },
       nearBouge: "Le hub juge aussi son antenne déplacée.", nearAValider: "Base à valider : NEAR la donne déjà.",
       nearSansControle: "Position non contrôlée : si l’antenne bouge, le hub ne le verra pas (suivi PPP et contrôle RTK éteints).",
       nearPourquoi: "Pourquoi ? (facultatif)", nearRetirer: "Retirer de NEAR", nearServir: "Servir par NEAR",
@@ -265,7 +273,15 @@
         quarantaine: "In quarantine: cut for everyone.", archivee: "Archived: cut for everyone.", relayee: "Read from another caster: NEAR only gives local bases."
       },
       nearLe: function (j) { return " on " + j; }, nearMotif: "reason: ", nearAcces: "See access",
-      nearRevient: "Comes back by itself after one hour of stable position.", nearSeulePas: "The position check is off: it will not come back by itself. Check its position before putting it back.",
+      nearEtat: {
+        moved: "The hub still considers it moved. It comes back by itself after one hour of stable position; put back by hand, it leaves again within about a minute.",
+        stable: "Position stable again: it comes back by itself after one hour.",
+        unknown: "Position not checked for now: it will not come back by itself. Check its position before putting it back."
+      },
+      nearAussi: "Also removed from NEAR", nearSansValider: "Its position is not monitored while it is to approve: if the antenna moves, the hub will not see it.",
+      nearRessort: "The hub still considers it moved: it would leave again within about a minute.",
+      nearLevee: function (mp) { return "Removal of " + mp + " lifted, but NEAR still does not give it: antenna considered moved, or base reserved."; },
+      nearAnnuleRetrait: function (mp) { return mp + " out of NEAR again, this time removed by the team: it will not come back by itself."; },
       nearBouge: "The hub also considers its antenna moved.", nearAValider: "Base to approve: NEAR already gives it.",
       nearSansControle: "Position not checked: if the antenna moves, the hub will not see it (PPP tracking and RTK check off).",
       nearPourquoi: "Why? (optional)", nearRetirer: "Remove from NEAR", nearServir: "Serve by NEAR",
@@ -888,35 +904,43 @@
     if (p.exclure) { corps.near_reason = m; }
     p.enCours = true; p.erreur = ""; rendre();
     nearEcrire(mp, corps).then(function (r) {
-      // Défaire : l'inverse, avec le motif d'avant. Un retrait d'office levé ne se redemande pas.
-      var inverse = p.exclure ? { near_excluded: false } : avant.excluded ? { near_excluded: true, near_reason: avant.reason || "" } : null;
-      var f = p.exclure ? "nearFaitNon" : "nearFaitOui";
+      // Défaire : l'inverse, avec le motif d'avant. Un retrait d'office levé ne se redemande pas : la base ressort
+      // retirée par l'équipe, et c'est dit.
+      var inverse = p.exclure ? { near_excluded: false } : { near_excluded: true, near_reason: avant.reason || "" };
+      var office = !p.exclure && !avant.excluded, o = { api: CTX.outils.api, rendre: rendre, retour: "#rg-near" };
+      var f = p.exclure ? "nearFaitNon" : r && r.near ? "nearLevee" : "nearFaitOui";
       if (NR.mp !== mp) { return; }
-      NR.a = VNear.avis({ fr: T.fr[f](mp), en: T.en[f](mp) }, r, inverse && function () {
-        nearEcrire(mp, inverse).then(function (r2) { NR.a = VNear.avis({ fr: VNear.T.fr.annule, en: VNear.T.en.annule }, r2, null, rendre); rendre(); },
-          function (e) { NR.a = null; VB.annonce("err", VB.refus(e, lg())); rendre(); });
-      }, rendre);
+      NR.a = VNear.avis({ fr: T.fr[f](mp), en: T.en[f](mp) }, r, function () {
+        var fin = function (k) { return VNear.T[k].annule + (office ? " " + T[k].nearAnnuleRetrait(mp) : ""); };
+        nearEcrire(mp, inverse).then(function (r2) {
+          if (NR.mp !== mp) { return; }
+          VNear.oublier(NR.a); NR.a = VNear.avis({ fr: fin("fr"), en: fin("en") }, r2, null, o); rendre(); VNear.focus(NR.a);
+        }, function (e) { VB.annonce("err", VB.refus(e, lg())); if (NR.mp === mp) { NR.a = VNear.oublier(NR.a); rendre(); VNear.focus(o); } });
+      }, o);
       nearFermer();
     }, function (e) { p.enCours = false; p.erreur = VB.refus(e, lg()); rendre(); });
   }
   var NR_O = { rendre: function () { rendre(); }, fermer: nearFermer };
   function ligneNear(d, t, peut) {
     // Une autre fiche ouverte dans la même page : rien ne passe d'une base à l'autre.
-    if (NR.mp !== d.mp) { NR.mp = d.mp; NR.p = null; NR.a = null; }
+    if (NR.mp !== d.mp) { NR.mp = d.mp; NR.p = null; NR.a = VNear.oublier(NR.a); }
     var b = d.b, n = b.near || {}, ou = VNear.place(b), l = lg(), p = NR.p, suite = "", controle = !!(b.ppp_enabled || b.rtk_enabled);
-    var aide = t.nearX[ou], gris = !peut || (ou === "deplacee" && controle) || ["reservee", "quarantaine", "archivee", "relayee"].indexOf(ou) >= 0;
+    // La surveillance ne suit pas une base à valider, même suivi PPP allumé (docs/hub-c/near-bases.md, § 1).
+    var valider = b.state === "validation", quitte = t.nearEtat[n.moved_state] || t.nearEtat.unknown;
+    var retrait = (n.excluded_at ? t.nearLe(dateLongue(n.excluded_at, l)) : "") + (n.reason ? " · " + t.nearMotif + esc(n.reason) : "");
+    var aide = t.nearX[ou], gris = !peut || ["reservee", "quarantaine", "archivee", "relayee"].indexOf(ou) >= 0;
     if (ou === "retiree") {
-      aide += (n.excluded_at ? t.nearLe(dateLongue(n.excluded_at, l)) : "") + (n.reason ? " · " + t.nearMotif + esc(n.reason) : "") + (n.moved_at ? "<br>" + t.nearBouge : "");
+      aide += retrait + (n.moved_at ? "<br>" + t.nearBouge : "");
     } else if (ou === "deplacee") {
-      aide += (n.moved_at ? t.nearLe(dateLongue(n.moved_at, l)) : "") + ".<br>" + (controle ? t.nearRevient : t.nearSeulePas);
-    } else if (ou === "reservee" && peut) {
-      aide += ' <a href="rovers-comptes.html">' + t.nearAcces + "</a>";
+      aide += (n.moved_at ? t.nearLe(dateLongue(n.moved_at, l)) : "") + ".<br>" + quitte;
+    } else if (ou === "reservee") {
+      aide += (peut ? ' <a href="rovers-comptes.html">' + t.nearAcces + "</a>" : "") + (n.excluded ? "<br>" + t.nearAussi + retrait + "." : "") + (n.moved_at ? "<br>" + t.nearBouge : "");
     } else if (ou === "oui") {
-      aide += (b.state === "validation" ? "<br>" + t.nearAValider : "") + (controle ? "" : "<br>" + t.nearSansControle);
+      aide += valider ? "<br>" + t.nearAValider + " " + t.nearSansValider : controle ? "" : "<br>" + t.nearSansControle;
     }
     if (p && peut) {
       suite = (p.exclure ? '<label class="nr-mot" for="nr-motif">' + t.nearPourquoi + '<input id="nr-motif" maxlength="80" autocomplete="off" value="' + esc(p.motif) + '"></label>' : "") +
-        VNear.panneau(p, { titre: VNear.T[l].titre, texte: p.exclure ? esc(t.nearNom(d.mp)) : t.nearRetour, notes: function (ap) { return ap.still_out > 0 ? [t.nearReste] : []; },
+        VNear.panneau(p, { titre: VNear.T[l].titre, texte: p.exclure ? esc(t.nearNom(d.mp)) : t.nearRetour, notes: function (ap) { return ap.still_out > 0 ? [t.nearReste] : !p.exclure && n.moved_state === "moved" ? [t.nearRessort] : []; },
           bouton: p.exclure ? t.nearRetirer : t.nearServir, rendre: rendre, fermer: nearFermer, enregistrer: nearEnregistrer }, l);
     } else { suite = VNear.avisHtml(NR.a, l); }
     var icone = { deplacee: "warn", reservee: "lock", quarantaine: "power", archivee: "power" }[ou];
@@ -1783,8 +1807,8 @@
     if (near) {
       near.onchange = function () {
         var servie = VNear.place(d.b) === "oui";
-        NR.a = null;
-        NR.p = near.checked === servie ? null : VNear.preparer([d.mp], !near.checked, outils.api, rendre);
+        NR.a = VNear.oublier(NR.a);
+        NR.p = near.checked === servie ? null : VNear.preparer([d.mp], !near.checked, outils.api, rendre, true);
         rendre();
       };
       if (NR.p) { VNear.brancher(main, NR.p, NR_O); }

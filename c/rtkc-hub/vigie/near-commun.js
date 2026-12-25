@@ -8,7 +8,7 @@
 /* exported VNear */
 var VNear = (function () {
   "use strict";
-  var esc = VB.esc, UNDO_MS = 30000;
+  var esc = VB.esc, UNDO_MS = 30000, SUIVI_MS = 15000;
   var IC = {
     near: '<path d="M12 21s-6.500-6-6.500-11a6.500 6.500 0 0 1 13 0c0 5-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.400"/>',
     vbs: '<circle cx="12" cy="12" r="2.600"/><circle cx="5" cy="5" r="1.800"/><circle cx="19" cy="5" r="1.800"/><circle cx="5" cy="19" r="1.800"/><circle cx="19" cy="19" r="1.800"/><path d="m6.300 6.300 3.800 3.800M17.700 6.300l-3.800 3.800M6.300 17.700l3.800-3.800M17.700 17.700l-3.800-3.800"/>',
@@ -26,14 +26,16 @@ var VNear = (function () {
       titre: "Si vous enregistrez", calcul: "Calcul de l’aperçu…",
       change: function (n) { return n > 1 ? "rovers changeront de base" : "rover changera de base"; }, km: "la plus longue distance ensuite",
       loin: function (n, k) { return n > 1 ? "rovers à plus de " + k + " km de leur base" : "rover à plus de " + k + " km de sa base"; },
+      gardent: function (n) { return n > 1 ? "rovers gardent leur base" : "rover garde sa base"; },
       inconnus: function (n) { return "rover" + s(n) + " : effet inconnu"; }, sans: function (n) { return "rover" + s(n) + " sans autre base"; },
       saut: "Un rover au travail peut perdre son fixe un instant, et sa position peut sauter.",
-      causes: { caster: "le caster ne répond pas.", stale: "le dernier relevé du caster est trop vieux.", near_absent: "NEAR est éteint dans le caster.", table: "la table des bases n’a pas pu être lue." },
+      causes: { caster: "le caster ne répond pas.", stale: "le dernier relevé du caster est trop vieux.", near_absent: "NEAR est éteint dans le caster.", table: "la table des bases n’a pas pu être lue.", pending: "le caster n’a pas encore repris le dernier changement. Réessayez dans quelques secondes." },
       inconnu: "Effet inconnu : ", echec: "Aperçu indisponible, effet inconnu. ", reessayer: "Réessayer l’aperçu",
       infidele: "Le calcul ne retrouve pas la base servie en ce moment à tous les rovers : lisez ces nombres avec prudence.", tronque: "Relevé du caster incomplet : les nombres sont partiels.",
       vide: "NEAR n’aura plus aucune base connectée à donner. Les rovers déjà servis gardent la leur jusqu’à leur prochaine connexion, puis n’ont plus de corrections par NEAR.",
       compris: "J’ai compris : retirer quand même", annuler: "Annuler", annulerFait: "Annuler ce changement",
       attente: "Enregistré, pas encore appliqué : le caster n’a pas repris sa table. Le hub réessaie chaque minute.",
+      repris: "Appliqué depuis : le caster a repris sa table.",
       annule: "Changement annulé."
     },
     en: {
@@ -41,14 +43,16 @@ var VNear = (function () {
       titre: "If you save", calcul: "Computing the preview…",
       change: function (n) { return "rover" + s(n) + " will change base"; }, km: "longest distance afterwards",
       loin: function (n, k) { return n > 1 ? "rovers more than " + k + " km from their base" : "rover more than " + k + " km from its base"; },
+      gardent: function (n) { return n > 1 ? "rovers keep their base" : "rover keeps its base"; },
       inconnus: function (n) { return "rover" + s(n) + ": effect unknown"; }, sans: function (n) { return "rover" + s(n) + " without another base"; },
       saut: "A working rover may lose its fix for a moment, and its position may jump.",
-      causes: { caster: "the caster does not answer.", stale: "the latest caster reading is too old.", near_absent: "NEAR is off in the caster.", table: "the base table could not be read." },
+      causes: { caster: "the caster does not answer.", stale: "the latest caster reading is too old.", near_absent: "NEAR is off in the caster.", table: "the base table could not be read.", pending: "the caster has not taken the latest change yet. Retry in a few seconds." },
       inconnu: "Effect unknown: ", echec: "Preview unavailable, effect unknown. ", reessayer: "Retry the preview",
       infidele: "The computation does not find the base every rover gets right now: read these numbers with care.", tronque: "Incomplete caster reading: the numbers are partial.",
       vide: "NEAR will have no connected base left to give. Rovers already served keep theirs until their next connection, then get no corrections through NEAR.",
       compris: "I understand: remove anyway", annuler: "Cancel", annulerFait: "Undo this change",
       attente: "Saved, not applied yet: the caster has not taken its table. The hub retries every minute.",
+      repris: "Applied since: the caster has taken its table.",
       annule: "Change undone."
     }
   };
@@ -61,6 +65,15 @@ var VNear = (function () {
     if (b.state === "archived") { return "archivee"; }
     if (b.state === "quarantine") { return "quarantaine"; }
     return n.reserved ? "reservee" : n.excluded ? "retiree" : n.moved_at ? "deplacee" : "oui";
+  }
+  // Tout ce qui écarte une base (la place n'en montre qu'une raison) : pour les filtres et la fiche.
+  function places(b) {
+    var p = place(b), n = b.near || {}, o = [p];
+    if (p === "reservee" || p === "retiree") {
+      if (n.excluded && p !== "retiree") { o.push("retiree"); }
+      if (n.moved_at) { o.push("deplacee"); }
+    }
+    return o;
   }
   var PASTILLE = { oui: ["near", ""], retiree: ["arret", " mut"], deplacee: ["warn", " dep"], reservee: ["lock", " mut"] };
   // Pastille de la liste ; tiret pour une base que NEAR ne donne jamais (relayée) ou coupée pour tous.
@@ -76,12 +89,12 @@ var VNear = (function () {
   }
 
   // Changement en préparation : { mps, exclure, motif, compris, enCours, erreur, ap }. ap : undefined (calcul en
-  // cours), { echec } ou la réponse du hub.
-  function preparer(mps, exclure, api, rendre) {
+  // cours), { echec } ou la réponse du hub. seule : effet d'un PATCH sur une base, qui lève aussi un retrait d'office.
+  function preparer(mps, exclure, api, rendre, seule) {
     var p = { mps: mps, exclure: exclure, motif: "", compris: false, enCours: false, erreur: "", ap: undefined };
     p.lire = function () {
       p.ap = undefined;
-      api("/api/v1/near/preview", { methode: "POST", corps: { mountpoints: mps, near_excluded: exclure } }).then(function (r) { p.ap = r || { echec: "" }; }, function (e) { p.ap = { echec: VB.refus(e, lg()) }; })
+      api("/api/v1/near/preview", { methode: "POST", corps: seule ? { mountpoints: mps, near_excluded: exclure, single: true } : { mountpoints: mps, near_excluded: exclure } }).then(function (r) { p.ap = r || { echec: "" }; }, function (e) { p.ap = { echec: VB.refus(e, lg()) }; })
         .then(rendre);
     };
     p.lire();
@@ -90,7 +103,9 @@ var VNear = (function () {
   // NEAR n'aurait plus aucune base : la case « J'ai compris » est exigée.
   function dernier(p) { return p.exclure && !!p.ap && p.ap.state === "ok" && p.ap.candidates_after === 0 && p.ap.candidates_before > 0; }
   function faits(ap, l) {
-    var t = T[l], r = ap.rovers, nb = function (n) { return VB.nb(n, 0, l); }, o = [[nb(r.change), t.change(r.change), ""]];
+    var t = T[l], r = ap.rovers, nb = function (n) { return VB.nb(n, 0, l); }, o = [], reste = r.total - r.unknown - r.without_base;
+    // « 0 rover changera » serait faux si l'effet est inconnu pour certains : on ne compte que ceux qu'on sait.
+    if (r.change > 0 || !r.unknown) { o.push([nb(r.change), t.change(r.change), ""]); } else if (reste > 0) { o.push([nb(reste), t.gardent(reste), ""]); }
     if (typeof r.longest_km === "number") { o.push([VB.nb(r.longest_km, r.longest_km < 10 ? 1 : 0, l) + " km", t.km, ""]); }
     if (r.without_base > 0) { o.push([nb(r.without_base), t.sans(r.without_base), "mal"]); }
     if (r.beyond_alert > 0) { o.push([nb(r.beyond_alert), t.loin(r.beyond_alert, nb(ap.alert_km)), "mal"]); }
@@ -125,17 +140,43 @@ var VNear = (function () {
     main.querySelectorAll(".nr-ap,#nr-motif").forEach(function (x) { x.onkeydown = function (ev) { if (ev.key === "Escape") { ev.preventDefault(); o.fermer(); } }; });
   }
 
-  // Avis après un enregistrement : « Annuler » pendant 30 s ; « pas encore appliqué » reste affiché.
-  function avis(texte, r, annuler, rendre) {
-    var a = { texte: texte, attend: !!r && r.caster_reloaded === false, erreur: (r && r.caster_error) || "", annuler: annuler, fini: false };
-    setTimeout(function () { a.annuler = null; a.fini = !a.attend; rendre(); }, UNDO_MS);
+  // Avis après un enregistrement : « Annuler » pendant 30 s. « Pas encore appliqué » reste tant que le caster n'a pas
+  // repris sa table (GET /api/v1/near/state, toutes les 15 s), puis l'avis le dit et s'en va. o : { api, rendre,
+  // retour } ; retour : champ qui reçoit le focus quand le bouton « Annuler » disparaît sous le clavier.
+  function avis(texte, r, annuler, o) {
+    var a = { texte: texte, attend: !!r && r.caster_reloaded === false, erreur: (r && r.caster_error) || "", annuler: annuler, fini: false, repris: false, retour: o.retour, minuteur: null };
+    function suivre() {
+      if (a.fini || !a.attend) { return; }
+      a.minuteur = setTimeout(function () {
+        o.api("/api/v1/near/state").then(function (x) {
+          if (!x || x.caster_pending !== false) { suivre(); return; }
+          a.attend = false; a.repris = true; o.rendre();
+          setTimeout(function () { a.fini = true; o.rendre(); }, UNDO_MS);
+        }, suivre);
+      }, SUIVI_MS);
+    }
+    setTimeout(function () {
+      var el = document.activeElement, avait = el && el.id === "nr-defaire";
+      a.annuler = null;
+      if (!a.attend && !a.repris) { a.fini = true; }
+      o.rendre();
+      if (avait) { focus(a); }
+    }, UNDO_MS);
+    suivre();
     return a;
+  }
+  // Avis remplacé ou page quittée : plus rien à suivre.
+  function oublier(a) { if (a) { a.fini = true; clearTimeout(a.minuteur); } return null; }
+  // Focus rendu au réglage, sauf si l'on est déjà ailleurs dans la page.
+  function focus(a) {
+    var x = document.activeElement, el = document.querySelector("[data-lang]:not([hidden]) " + a.retour);
+    if (el && !el.disabled && (!x || x === document.body || x.id === "nr-defaire")) { el.focus(); }
   }
   function avisHtml(a, l) {
     if (!a || a.fini) { return ""; }
     var t = T[l], f = a.annuler;
-    return '<div class="nr-avis" data-nr-avis>' + VB.msg(a.attend ? "warn" : "ok", esc(a.texte[l]) + (a.attend ? " " + t.attente + (a.erreur ? " (" + esc(a.erreur) + ")" : "") : "")) +
+    return '<div class="nr-avis" data-nr-avis>' + VB.msg(a.attend ? "warn" : "ok", esc(a.texte[l]) + (a.attend ? " " + t.attente + (a.erreur ? " (" + esc(a.erreur) + ")" : "") : a.repris ? " " + t.repris : "")) +
       (f ? VB.on(function () { a.annuler = null; f(); }) + VB.btn(t.annulerFait, "", false, ' id="nr-defaire"') : "") + "</div>";
   }
-  return { IC: IC, place: place, pastille: pastille, ligne: ligne, preparer: preparer, panneau: panneau, brancher: brancher, avis: avis, avisHtml: avisHtml, T: T };
+  return { IC: IC, place: place, places: places, pastille: pastille, ligne: ligne, preparer: preparer, panneau: panneau, brancher: brancher, avis: avis, avisHtml: avisHtml, focus: focus, oublier: oublier, T: T };
 })();
