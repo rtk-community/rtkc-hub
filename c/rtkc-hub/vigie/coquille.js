@@ -251,6 +251,8 @@ var Vigie = (function () {
       var calculs = [["ssr.html#ssr-detail", fr ? "Sources SSR" : "SSR sources"],
         ["positions.html#ppp-bases", fr ? "PPP des bases" : "Base PPP"],
         ["positions.html#ppp-voisines", fr ? "Contrôle par les voisines" : "Neighbour checks"],
+        ["secours.html#bascule", fr ? "Contrôle de bascule" : "Failover checks"],
+        ["secours.html#fenetres", fr ? "Fenêtres de maintenance" : "Maintenance windows"],
         ["ginan.html#gn-budget", fr ? "Mémoire et cœurs de Ginan" : "Memory and cores for Ginan"],
         ["ssr.html#ssr-combinaison", fr ? "Combinaison SSR" : "SSR combination"]];
       if (equipe) {
@@ -341,9 +343,10 @@ var Vigie = (function () {
   function atteindre() {
     var id = viser.slice(1), vis = blocVisible(), main = vis && vis.querySelector("main");
     if (!main || !id || !etat.donnees) { return; }
+    if ((id === "bascule" || id === "fenetres") && !main.querySelector("#"+id)) { return; }
     viser = "";
     if (etat.def.destination) { etat.def.destination(id, main, etat.donnees, outils); }
-    if (!/^(?:ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
+    if (!/^(?:bascule|fenetres|gn-budget|ppp-bases|ppp-voisines|ssr-combinaison|gn-reglages|ssr-detail|ssr-form|vbsp-(?:status|map|events|settings)|tr-json|couverture|zones|decision)$/.test(id)) { return; }
     var cible = main.querySelector("#" + id + ',section[data-vbs="' + id + '"]');
     if (!cible) { return; }
     var details = cible.closest("details");
