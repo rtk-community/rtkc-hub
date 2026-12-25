@@ -239,7 +239,7 @@
     if (st.status === "error") { return ["err", t.etat.error]; }
     if (st.status === "connecting") { return ["warn", t.etat.connecting]; }
     if (st.status === "silent") { return ["warn", t.etat.silent]; }
-    if (st.status !== "up") { return ["warn", Vigie.esc(st.status)]; }
+    if (st.status !== "up") { return ["warn", t.etat.sansEtat]; }
     if (x.kind === "eph") { return ["ok", t.etat.eph]; }
     if (!(Number(x.weight) > 0)) { return ["ok", t.etat.observ(VC.affilee(x.daily))]; }
     if (st.active === false) { return ["ok", t.etat.attente]; }
@@ -411,10 +411,11 @@
       }
       if (st.last_rx_at) { signal += " · " + VC.ilya(st.last_rx_at,lg); }
     }
-    var infos = [caster(x,t),groupe(x),authTxt(x,t),recu,contenuTxt(x,t,lg),comparaisonTxt(x,t,lg),esc(st.detail || ""),esc(x.notes || "")];
+    var infos = ['<span class="src-hote">'+caster(x,t)+'</span>', '<span class="src-groupe">'+groupe(x)+'</span>',
+      authTxt(x,t),comparaisonTxt(x,t,lg),esc(st.detail || ""),esc(x.notes || ""), d.hist?.enabled?t.noteHeure:t.noteJour];
     var id = "ssr-source-"+Number(x.id);
     return '<li class="bs e-' + couleur + '"><div class="bh"><span class="ei">' + VR.ico(VC.IC.ssr) +
-      '</span><div class="bt"><b>' + esc(x.name) + '</b> · ' + esc(x.mountpoint) + '<br>' + VR.point(etat[0],signal) +
+      '</span><div class="bt"><b>' + esc(x.name) + '</b> · <span class="src-mp">' + esc(x.mountpoint) + '</span><br>' + VR.point(etat[0],signal) +
       '</div><span class="mp">' + t.poids + VC.chiffre(x.weight,lg) + '</span>' + cli +
       '<button class="chb" aria-controls="' + id + '" aria-expanded="' + !!developpes[id] + '" aria-label="' + esc(x.name) +
       '"><span class="ch"></span></button></div><div class="bd" id="' + id + '"' + (developpes[id] ? "" : " hidden") +
@@ -425,7 +426,7 @@
           (Number.isFinite(ec[i]) ? VC.cm(ec[i],lg)+" cm" : "—") + '</b></div>';
       }).join("") + '<small>' + (en?"Line: limit in cm":"Trait de limite en cm") + " · " +
         VC.SEUILS.map(function (v) {return VC.cm(v,lg);}).join(" / ") + "</small></div></div>" + VC.pli(id+"-info",en ? "Technical details" : "Détails techniques","",infos.filter(Boolean).join("<br>")) +
-      (op ? actions(x,t) : "") + "</div></li>";
+      (op || d.demoSsr ? actions(x,t) : "") + "</div></li>";
   }
   var developpes = Object.create(null);
   var champ = VC.champ;
@@ -529,7 +530,7 @@
       var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel(), fx = !!d.demoSsr;
       AGES = fx ? null : d.ages || null;
       var actionsTete = op ? VR.bouton(t.ajouter, { icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
-      if (fx) { actionsTete = VC.fictif(actionsTete, lg); }
+      // La vue fictive entière est rendue en lecture seule après assemblage.
       var haut = VR.ph(t.titre, lg === "en" ? "Which satellite corrections the hub receives and what it publishes." : "Quelles corrections satellites le hub reçoit, et ce qu’il en publie.", "") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
       if (d.demoIllisible) { haut += VC.avisLecture(lg); }
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
@@ -547,7 +548,8 @@
       if (!l.length) {
         return haut + '<section class="p neuf"><span class="pi k-ssr">' + VR.ico(VC.IC.ssr) + '</span><h2>' +
           (en ? "No SSR source" : "Aucune source SSR") + '</h2><p>' + t.vide + '</p>' + actionsTete + '</section>' +
-          (op && formulaireOuvert ? formulaire(lg,t,d) : "");
+          (op && formulaireOuvert ? formulaire(lg,t,d) : "")+
+          '<section class="p plis">'+VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
       }
       var panne = melees.find(function (x) { return !recue(x); });
       if (panne && absent) { resume += " " + Vigie.esc(panne.name) + " · " + etatSource(panne,t)[1] + " · " +
@@ -576,7 +578,7 @@
       var sources = '<section class="p c7" id="ssr-detail">' + VR.tete("caster",T("Ce que le hub reçoit","What the hub receives"),
         l.filter(recue).length + T(" sur "," of ") + l.length) +
         '<ul class="bsl reception">' + l.map(function (x) { return carteSource(x,lg,t,d,op && !fx); }).join("") + '</ul>' +
-        VC.acts(actionsTete) + (op && formulaireOuvert ? formulaire(lg,t,d) : "") + '</section>';
+        VC.acts(actionsTete) + (op && (formulaireOuvert || fx) ? formulaire(lg,t,d) : "") + '</section>';
       var sortie = '<section class="p c5 moy k-ssr"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.ssr) +
         '</span><div><h2>' + T("Ce qu’il publie","What it publishes") + '</h2><p>'+T("Flux combiné","Combined stream")+
         " · "+Vigie.esc(cfg.output_mountpoint || "—")+"</p></div>"+
@@ -593,7 +595,7 @@
       return haut + (fx ? VC.avisFictif(lg,t.fxT,t.fxPastille,t.fxP1,t.fxReelX) + VC.fictif(vue,lg) : vue);
     },
     brancher: function (main, d, o) {
-      VC.brancherCalcul(main,d,o);
+      if (!d.demoSsr) { VC.brancherCalcul(main,d,o); }
       main.querySelectorAll(".reception .chb").forEach(function (b) {
         b.onclick = function () {
           var id = b.getAttribute("aria-controls");
@@ -632,7 +634,7 @@
         o.api("/api/v1/ssr",{methode:"PATCH",corps:{enabled:on}}).then(function () { o.rafraichir(); },function (e) { publication.disabled=false; echec(e); });
       }; }
       var b = $("ssr-ajouter");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-hote"); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
       // Âges par constellation (administrateur) : allumer ou éteindre, puis relire la page.
       b = $("ssr-ages-basculer");
       if (b && AGES) {
