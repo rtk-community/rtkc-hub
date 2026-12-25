@@ -1,15 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-.app{--n-near:#00a888;--n-dir:#338ced;--n-vbs:#9887ef;--n-vbsp:#e24d8b;--n-ssr:#d28e05;--n-tr:#3f8fc0}
-.app.light{--n-near:#00a08a;--n-dir:#257de0;--n-vbs:#6a4ce2;--n-vbsp:#d9569a;--n-ssr:#c98a00;--n-tr:#2f6f9f}
-.li{display:inline-flex;align-items:center;gap:6px;min-height:40px;font-size:13.5px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--mut)}
-.gros{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;background:var(--ink);color:var(--onacc);font-size:14px;font-weight:600}
-.nt{margin:14px 0 0;font-size:13px;line-height:1.5;color:var(--mut)}.nt a{color:var(--ink);text-decoration:underline}
-.mp{font-family:'IBM Plex Mono',ui-monospace,monospace}
 /* verdict */
-.ver{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;padding:14px 18px;border-radius:14px;border:1px solid color-mix(in srgb,var(--e) 50%,transparent);background:color-mix(in srgb,var(--e) 11%,var(--p));color:var(--ink)}
-.ver.ok{--e:var(--ok)}.ver.err{--e:var(--err)}.ver>svg{color:var(--e)}
-.ver p{margin:0;flex:1 1 220px;display:grid;gap:3px;line-height:1.45}.ver p b{font-size:16px}.ver p span{font-size:14px;color:var(--ink2)}
-.ver.warn{--e:var(--warn)}.ver.mut{--e:var(--mut);border-style:dashed;background:var(--p)}
 .r2{overflow-x:auto;scrollbar-width:none}.r2 a{white-space:nowrap;flex:none}
 .e-ok{--e:var(--ok);--et:var(--okt)}.e-dep{--e:var(--err);--et:var(--errt)}.e-arr{--e:var(--warn);--et:var(--warnt)}.e-att,.e-obs{--e:var(--n-dir);--et:var(--n-dir)}.e-non{--e:var(--mut);--et:var(--mut)}
 .app h2{font-family:'Bricolage Grotesque',sans-serif;font-weight:600;letter-spacing:-.01em}
@@ -66,7 +56,6 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 .hc{margin:0 0 12px;font-size:14.5px;font-weight:600}.conf{border-color:var(--warn)}
 /* téléphone : le texte des tracés reste lisible */
 .tra svg,.cib svg{overflow:visible}@media (max-width:899px){.tra svg:not([width]) text{font-size:25px}.tra svg:not([width]){width:92%}.cib svg text,.cib svg .cm{font-size:15px}.conf .act{flex-wrap:wrap}}
-
 .ver>svg{color:var(--e)}.p .nt{overflow-wrap:anywhere}
 .vue figure{min-width:0}.vue svg{max-width:100%}.pos-liste{padding:0;list-style:none}
 .pos-liste>li{padding-block:14px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
@@ -75,9 +64,16 @@ svg text{font:500 13px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}sv
 .pos-liste summary b{margin-inline:8px}.pos-liste .mesure{display:block;width:100%;height:auto}
 .pos-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 
-.reception{list-style:none;padding:0;margin:0}
-.reception li{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:68px;border-block-end:1px solid var(--line);overflow-wrap:anywhere}
-.reception button[role=switch]{flex:none;width:46px;height:26px;border-radius:20px;background:var(--mut);padding:3px;border:0}
-.reception button[role=switch]::after{content:"";display:block;width:20px;height:20px;border-radius:50%;background:white}
-.reception button[aria-checked=true]{background:var(--ok)}
-.reception button[aria-checked=true]::after{margin-inline-start:auto}
+.pos-liste summary{list-style:none}
+.pos-liste details[open] .ch{transform:rotate(-135deg)}
+.pos-liste .mesure{max-width:100%}
+.pos-liste .pos-actions{padding:10px 16px}
+.pos-liste .tra .dl{justify-content:space-between}
+#pos-find,.moy h2,#pos-activer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#pos-find input{flex:1}
+
+.reception .bt,.reception .bd,.moy .mp{overflow-wrap:anywhere}
+.reception .bd[hidden]{display:none}
+.reception dl{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+.reception dd{margin:0}
+.conf{grid-column:1/-1;width:100%}

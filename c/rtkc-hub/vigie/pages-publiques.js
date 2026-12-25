@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 (function () {
   "use strict";
+  var IC = { etat: '<path d="M3 12h4l2.500-7 5 14 2.500-7h4"/>', couverture: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>', recepteurs: '<rect x="5" y="9" width="14" height="10" rx="2"/><path d="M12 9V4M9 4h6"/>', bilan: '<path d="M5 20V10M12 20V4M19 20v-7"/>', aide: VR.I.inconnu, vie_privee: VR.I.cadenas, rover: '<path d="M12 4 19 20l-7-4-7 4z"/>', points: VR.I.caster };
+  var N = { fr: { etat: ["État du service", "services et nombre de stations"], couverture: ["Couverture", "stations dont le propriétaire est d’accord, position arrondie"], recepteurs: ["Récepteurs compatibles", "la liste que vous avez remplie"], bilan: ["Bilan annuel", "une fois relu par vous"], aide: ["Aide", "comment régler son rover"], vie_privee: ["Vie privée", "demande des textes légaux publiés"], rover: ["Application des rovers", "dans le navigateur du téléphone"], points: ["Points de montage", "seulement ceux dont le propriétaire est d’accord"] },
+    en: { etat: ["Service status", "services and number of stations"], couverture: ["Coverage", "stations whose owner agreed, rounded position"], recepteurs: ["Compatible receivers", "the list you filled in"], bilan: ["Yearly report", "once you have reviewed it"], aide: ["Help", "how to set up a rover"], vie_privee: ["Privacy", "needs the legal texts published"], rover: ["Rovers’ app", "in the phone’s browser"], points: ["Mountpoints", "only those whose owner agreed"] } };
   var S = Systeme;
   var T = TextesHote;
   function admin(d) { return d.me && d.me.role === "admin"; }
@@ -21,11 +24,11 @@
     c += rows.length ? tableau([x.jour, x.page, x.regle, x.source, x.effet, x.nombre], rows.map(function (r) {
       return '<tr><td class="m">' + esc(r.day) + "</td><td>" + esc(r.page) + '</td><td class="m">' + esc(r.directive) + "</td><td>" + esc(r.source) + "</td><td>" + esc(r.mode) + '</td><td class="m">' + S.nb(r.count, lg) + "</td></tr>";
     }), 640) : S.message("ok", esc(x.aucuneViolation(s.oldest_day || "—")));
-    return '<section class="p c12">' + S.tete("oeil", x.securite) + c + S.annonce("csp") + "</section>";
+    return '<div class="rgx2">' + c + S.annonce("csp") + "</div>";
   }
 
   var titres = {fr:"Pages publiques",en:"Public pages"};
-  var noms = [["branding/name","name","Titre affiché","Display title",60],
+  var noms = [["branding/name","name","Titre en haut des pages","Title at the top of pages",60],
     ["branding","tagline","Nom du réseau","Network name",80],
     ["public-pages/operator","name","Exploitant","Operator",60]];
   var chemins = {etat:"etat",couverture:"couverture",recepteurs:"recepteurs",bilan:"bilan",
@@ -45,10 +48,13 @@
     function ligne(t,r,url,on,act) {
       var etat = on == null ? (en?"Unreadable setting":"Réglage illisible") : on ? x.allumee : x.eteinte;
       if (on != null) { lus++; if (on) { actifs++; } }
-      var lien = !url ? "" : on ? '<a href="'+url+'">'+url+'</a>' : '<code>'+url+'</code>';
-      return '<div class="reg" style="flex-wrap:wrap;gap:12px"><div style="flex:1 1 210px;overflow-wrap:anywhere">'+
-        '<b>'+esc(t)+'</b><div class="rgx">'+esc(r)+'</div>'+lien+'</div><span>'+etat+'</span>'+
-        (on == null ? "" : S.interrupteur(on,t,ok?{act:"page",donnee:act}:null))+'</div>';
+      var k = act.replace(/^pages_publiques\./,""), connu = Object.hasOwn(N[lg],k);
+      var nomsCourts = connu ? N[lg][k] : [t,r];
+      var lien = !url ? "" : on ? '<a class="ad" href="'+url+'">'+url+VR.ico(VR.I.fleche,{taille:14})+'</a>' : '<span class="ad">'+url+'</span>';
+      return '<li class="' + (on ? "on" : "") + ' q-' + (connu ? k : "autre") + '" data-cle="' + esc(k) + '"><span class="nic">' +
+        VR.ico(connu ? IC[k] : VR.I.inconnu,{taille:20}) + '</span><div><b>'+esc(nomsCourts[0])+'</b><small>'+esc(nomsCourts[1])+
+        '</small>'+lien+'</div><div class="sw"><span>'+etat+'</span>'+
+        (on == null ? "" : S.interrupteur(on,nomsCourts[0],ok?{act:"page",donnee:act,grand:true}:{grand:true}))+'</div></li>';
     }
     var rows = liste ? liste.map(function(p){
       var k = p.key.replace(/^pages_publiques\./,""), url = Object.hasOwn(chemins,k)?"/"+chemins[k]:"";
@@ -62,14 +68,15 @@
       var v = d.champs[i], id = "pp-"+i, nom = n[en?3:2];
       if (!v || v.erreur) { return '<div>'+nom+panne+'</div>'; }
       var orig = v[n[1]] || "";
-      return S.champ(id,nom,S.brouillon(id,orig),{etat:S.modifie(id,orig),attrs:' maxlength="'+n[4]+'"'+(ok?"":" disabled")});
+      return S.champ(id,nom,S.brouillon(id,orig),{aide:i===0?(en?"Empty: RTKC Hub":"Vide : RTKC Hub"):i===1?(en?"Under the title":"Sous le titre"):
+        (en?"Named in the report. Empty: ":"Nommé dans le bilan. Vide : ")+esc(v["default_"+lg] || ""),etat:S.modifie(id,orig),attrs:' maxlength="'+n[4]+'"'+(ok?"":" disabled")});
     }).join("");
-    return S.enTete(titres[lg],en?"Choose what visitors can see.":"Choisissez ce que les visiteurs peuvent voir.")+
-      '<div class="g"><section class="p c12">'+S.tete("oeil","Pages",total)+S.annonce("pages")+rows+'</section>'+
-      '<section class="p c12">'+S.tete("reglages",en?"Display names":"Noms affichés")+'<div class="fg">'+champs+'</div>'+
+    return S.enTete(titres[lg],en?"What anyone can see without signing in.":"Ce que tout le monde peut voir, sans se connecter.")+
+      '<div class="srv"><section class="p" id="pp-pages">'+S.tete("oeil","Pages",total)+S.annonce("pages")+'<ul class="pp">'+rows+'</ul>'+'</section>'+
+      '<section class="p c12">'+S.tete("reglages",en?"Names shown":"Noms affichés")+'<div class="fg n3">'+champs+'</div>'+
       (ok?S.rangee(S.bouton(x.enregistrer,{act:"noms",plein:true})):"")+S.annonce("noms")+'</section>'+
-      '<details class="p c12" id="pp-avance"'+(avance?" open":"")+'><summary>'+(en?"Advanced":"Avancé")+'</summary>'+
-      (securite(d,lg,x)||panne)+'</details></div>';
+      '<section class="p"><details class="plus" id="pp-avance"'+(avance?" open":"")+'><summary>'+(en?"Advanced":"Avancé")+' <span>'+(en?"page security":"sécurité des pages")+'</span></summary>'+
+      (securite(d,lg,x)||panne)+'</details></section></div>';
   }
   function brancher(main,d,o) {
     var lg = o.langue(), x = T[lg];

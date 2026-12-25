@@ -24,6 +24,7 @@ essai-positions: $(B)/mh-backoffice-san
 check: vigie-positions-check
 vigie-positions-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-positions.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-positions-adoption.cjs vigie $(B)/gen/vigie
 
 .PHONY: vigie-sources-ssr-check
 check: vigie-sources-ssr-check
@@ -39,6 +40,7 @@ vigie-ginan-check: $(B)/gen/vigie/pages.js
 check: vigie-pages-publiques-check
 vigie-pages-publiques-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-pages-publiques.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-caster-public.cjs vigie $(B)/gen/vigie
 
 .PHONY: vigie-secours-etat-check
 check: vigie-secours-etat-check

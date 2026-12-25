@@ -14,26 +14,29 @@ function trajet(cas) {
     const broken = (cas === 'panne' || cas === 'double') && kind === 'ssr';
     const erreur = cas === 'double' && kind === 'vbs';
     const ssr = kind === 'ssr';
-    lignes.push({kind, state:broken || erreur ? 'broken' : muet ? 'unknown' : 'ok',
-      cause:broken ? 'ssr_no_computation' : erreur ? 'vbs_missing_program' : null,
-      step:broken || erreur ? 'hub' : null, since_s:broken ? 720 : null,
-      from:muet ? null : {count:ssr ? 3 : n,ok:ssr ? 3 : n - silent,names:n === 3 ? ['ALPHA','BRAVO','CHARLIE'] : null},
-      out:{mountpoints:mp ? [mp] : null,count:mp ? 1 : 2},
+    const calme = silent && kind === 'dir';
+    const coupe = cas === 'partiel' && kind === 'tr';
+    lignes.push({kind, state:calme ? 'warn' : broken || erreur || coupe ? 'broken' : muet ? 'unknown' : 'ok',
+      cause:calme ? 'bases_some_silent' : coupe ? 'tr_no_output' : broken ? 'ssr_no_computation' : erreur ? 'vbs_missing_program' : null,
+      step:calme ? 'from' : coupe ? 'out' : broken || erreur ? 'hub' : null, since_s:broken ? 720 : null,
+      from:muet ? null : {count:ssr ? 3 : kind === 'near' && grand ? n-30 : n,ok:ssr ? 3 : kind === 'near' && grand ? n-30 : n - silent,names:n === 3 ? ['ALPHA','BRAVO','CHARLIE'] : null},
+      out:kind === 'tr' ? {count:4,ok:coupe ? 3 : 4,mountpoints:null} : {mountpoints:mp ? [mp] : null,count:mp ? 1 : 2},
       rovers:muet ? null : {total,fixed,float:flot,other,unknown,fallback:kind === 'vbs' ? 3 : null,age_median_s:1.2},
-      detail:{content:ssr ? {orbit:true,clock:true,bias:null} : {measured:n,msm7:n,msm4:0,no_position:0},
+      detail:{last_computed_at:ssr ? (broken ? '2026-01-03T11:48:00Z' : '2026-01-03T11:59:49Z') : null,content:ssr ? null : {measured:n,msm7:n,msm4:0,no_position:0},
         cuts:ssr ? {covered_s:86400,count:1,seconds:720} : null,ppp_bases:ssr ? 2 : null}});
   }
   ligne('near','NEAR',neuf ? 0 : grand ? 7850 : 6,neuf ? 0 : 2,0,0);
   ligne('dir',null,neuf ? 0 : 3,0,0,neuf ? 0 : 1);
   if (!neuf && cas !== 'petit') {
     ligne('vbs','VBS',9,2,1,1);
+    if (cas === 'partiel' || grand) ligne('tr',null,2,1,1,0);
     ligne('ssr','SSRA00RTK0',0,0,1,4);
   }
   const rovers = muet ? null : lignes.reduce((a,l) => ({total:a.total+l.rovers.total,
     fixed:a.fixed+l.rovers.fixed,other:0}),{total:0,fixed:0});
-  return {schema:'rtkc.corrections/1',demo:cas === 'demo',observed:{state:muet ? 'stale' : 'ok'},
+  return {schema:'rtkc.corrections/1',demo:cas === 'demo',at:'2026-01-03T12:00:00Z',observed:{at:'2026-01-03T11:59:50Z',state:muet ? 'stale' : 'ok'},
     bases:muet ? null : {total:n,received:n-silent,silent},rovers,lines:lignes,
-    off:lignes.length === 2 ? ['vbs','vbsp','ssr','tr'] : ['vbsp','tr']};
+    off:lignes.length === 2 ? ['vbs','vbsp','ssr','tr'] : lignes.some(l=>l.kind==='tr') ? ['vbsp'] : ['vbsp','tr']};
 }
 
 essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
@@ -61,7 +64,14 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
       assert.equal(await main.locator('.neuf li').count(),4);
     } else {
       assert.equal(await main.locator('.nat').count(),api[url].lines.length);
-      assert.equal(await main.locator('.ver[role=alert]').count(),Number(['panne','double'].includes(cas)));
+      assert.equal(await main.locator('.ver[role=alert]').count(),Number(['panne','double','partiel'].includes(cas)));
+      if (cas === 'grand') {
+        assert.match(await main.locator('.k-dir .de').innerText(),/12 (muettes|silent)/);
+        assert.match(await main.locator('.k-dir .so').innerText(),/en service|in service/);
+        assert.match(await main.locator('.k-near .de').innerText(),/30 (hors de|outside) NEAR/);
+      }
+      if (cas === 'partiel') assert.match(await main.locator('.k-tr .so').innerText(),/3 (flux sur 4|of 4 streams)/);
+      if (cas === 'panne') assert.equal(await main.locator('.ver.err .gros').count(),1);
       if (cas === 'panne') assert.equal(await main.locator('.k-ssr .det').count(),1);
       if (cas === 'double') assert.equal(await main.locator('.k-vbs .det').count(),1);
       if (cas === 'muet') assert.equal(await main.locator('.cbar,.casse').count(),0);
@@ -80,7 +90,8 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     if (capture) await page.screenshot({animations:'disabled',fullPage:true,path:path.join(capture,
       '1-corrections-'+cas+(langue === 'en' ? '-en' : '')+'-'+largeur+'-'+(theme === 'light' ? 'clair' : 'sombre')+'.png')});
   }
-  for (const cas of ['petit','grand','neuf','panne']) {
+  for (const cas of ['petit','grand','neuf','panne','partiel','double','demo','muet']) {
+    await ecran(cas,1440,'light','en');
     for (const w of [390,1440]) for (const theme of ['light','dark']) await ecran(cas,w,theme);
   }
   await ecran('muet',360,'dark','en',true);
