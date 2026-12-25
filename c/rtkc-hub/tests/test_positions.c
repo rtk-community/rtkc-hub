@@ -44,6 +44,14 @@ int main(void)
 	check(p,MH_PENDING,"split");
 	json_object_set_new(p,"measured",json_true());
 	check(p,MH_IN_PLACE,nullptr);
+	json_object_set_new(p,"verdict",json_string("network"));
+	check(p,MH_IN_PLACE,nullptr);
+	json_object_set_new(p,"verdict",json_string("equipment"));
+	check(p,MH_IN_PLACE,nullptr);
+	json_object_set_new(p,"verdict",json_string("ok"));
+	json_object_set_new(p,"up_m",json_real(-0.05));
+	check(p,MH_PENDING,"split");
+	json_object_set_new(p,"up_m",json_real(-0.02));
 	json_object_set_new(p,"horizontal_m",json_real(0.05));
 	check(p,MH_PENDING,"split");
 	json_object_set_new(p,"horizontal_m",json_real(0.04));
