@@ -20,7 +20,8 @@ module.exports = function verifier(nom, fichier, cas, regler, verifier) {
         await page.evaluate(s=>{window.name=s;}, lg+'-'+theme);
         const debut = env.lectures.length;
         api['/api/v1/branding/name'] = {name:'Réseau Bocage'};
-        await regler(api,etat,lg);
+        const simulation = await regler(api,etat,lg);
+        if(Number.isFinite(simulation?.instant)) await page.clock.setFixedTime(new Date(simulation.instant));
         await ouvrir(fichier);
         assert.equal(await bloc.getAttribute('data-lang'),lg);
         const photo = async (suite='') => {

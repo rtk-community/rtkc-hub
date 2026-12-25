@@ -543,16 +543,17 @@
       var absent = actifs.length < cfg.min_providers;
       var tard = c && c.last_combined_at && VC.secondes(c.last_combined_at) > 300;
       var resume = !cfg.enabled ? (en ? "Combined stream off." : "Flux combiné éteint.") :
-        tard ? (en ? "No SSR output for " : "Le flux SSR ne sort plus depuis ") + Math.floor(VC.secondes(c.last_combined_at)/60) + " min" :
+        tard ? (en ? "No SSR output for " : "Le flux SSR ne sort plus depuis ") + Math.floor(VC.secondes(c.last_combined_at)/60) + " min." :
         e[0] === "ok" && c.last_combined_at ? (en ? "SSR stream is flowing." : "Le flux SSR sort.") : e[1];
       if (!l.length) {
         return haut + '<section class="p neuf"><span class="pi k-ssr">' + VR.ico(VC.IC.ssr) + '</span><h2>' +
-          (en ? "No SSR source" : "Aucune source SSR") + '</h2><p>' + t.vide + '</p><p>' + (cfg.enabled ? e[1] : t.combi.eteinte) + '</p>' + actionsTete + '</section>' +
-          (op && formulaireOuvert ? formulaire(lg,t,d) : "")+
-          '<section class="p plis">'+VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
+          (en ? "No SSR source" : "Aucune source SSR") + '</h2><p>' + t.vide + '</p><p>' + (cfg.enabled ? e[1] : t.combi.eteinte) + '</p>' + actionsTete +
+          (op && formulaireOuvert ? formulaire(lg,t,d) : "") +
+          VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
       }
       var panne = melees.find(function (x) { return !recue(x); });
-      if (panne && absent) { resume += " " + Vigie.esc(panne.name) + " · " + etatSource(panne,t)[1] + " · " +
+      var explication = "";
+      if (panne && absent) { explication = " " + Vigie.esc(panne.name) + " · " + etatSource(panne,t)[1] + " · " +
         VC.chiffre(cons.sessions,lg) + " rovers · " + VC.chiffre(basesPPP(cfg,cons),lg) + " bases PPP"; }
       var accord=actifs.length>1&&actifs.every(function(x) {
         var valeurs=ecarts(x,d.hist);
@@ -563,7 +564,7 @@
       if (c && c.last_combined_at) {info += T(" Dernier calcul "," Last computation ")+VC.ilya(c.last_combined_at,lg)+".";}
       haut += VC.verdict(!cfg.enabled?"mut":tard?"err":e[0],resume,!cfg.enabled ?
         T("Aucun flux combiné demandé.","No combined stream requested.") : absent ?
-        T("Fournisseurs insuffisants","Not enough providers")+" · "+actifs.length+" / "+cfg.min_providers :
+        T("Fournisseurs insuffisants","Not enough providers")+" · "+actifs.length+" / "+cfg.min_providers+explication :
         e[0]==="err"||tard?T("Cause inconnue","Unknown cause"):info);
       if (!op) { haut += VC.note(en ? "Operators only." : "Réservé aux opérateurs."); }
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
@@ -578,7 +579,8 @@
       var sources = '<section class="p c7" id="ssr-detail">' + VR.tete("caster",T("Ce que le hub reçoit","What the hub receives"),
         l.filter(recue).length + T(" sur "," of ") + l.length) +
         '<ul class="bsl reception">' + l.map(function (x) { return carteSource(x,lg,t,d,op && !fx); }).join("") + '</ul>' +
-        VC.acts(actionsTete) + (op && (formulaireOuvert || fx) ? formulaire(lg,t,d) : "") + '</section>';
+        VC.acts(actionsTete) + (op && (formulaireOuvert || fx) ? formulaire(lg,t,d) : "") +
+        VC.pli("ssr-comptes",t.comptes,T("accès aux fournisseurs","provider access"),comptes(lg,t,d,op && !fx)) + '</section>';
       var sortie = '<section class="p c5 moy k-ssr"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.ssr) +
         '</span><div><h2>' + T("Ce qu’il publie","What it publishes") + '</h2><p>'+T("Flux combiné","Combined stream")+
         " · "+Vigie.esc(cfg.output_mountpoint || "—")+"</p></div>"+
@@ -586,10 +588,18 @@
         VC.dem(T,cfg.enabled?Vigie.esc(cfg.output_mountpoint || "—"):t.fluxAucun,e[1],cfg.enabled ? e[0] : "mut",age) + clients + '</section>';
       var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ?
         " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn,{attrs:' id="ssr-ages-basculer"'}) : "")) : "";
-      var plis = '<section class="p c12 plis">' + VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d)) +
-        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),Vigie.esc(cfg.output_mountpoint||"—"),VC.combinaison(lg,d,op)) +
-        VC.pli("ssr-ages",T("Âges par constellation","Ages by constellation"),AGES?(AGES.enabled?T("allumé","on"):T("éteint","off")):T("inconnu","unknown"),ages || t.inconnu) +
-        VC.pli("ssr-comptes",t.comptes,T("accès aux fournisseurs","provider access"),comptes(lg,t,d,op && !fx)) + '</section>';
+      var cartes = VC.combinaison(lg,d,op);
+      var contenu = c && Number.isFinite(c.n_sats) ? VR.nombre(c.n_sats,lg) + (c.n_sats===1?" satellite":" satellites") : t.inconnu;
+      if (tard) {
+        contenu = T("dernier calcul à ","last computation at ") +
+          new Date(c.last_combined_at).toLocaleTimeString(lg,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+      }
+      var plis = '<section class="p c12 plis">' +
+        VC.pli("ssr-ecarts",T("Écarts des 24 dernières heures","Offsets over the last 24 hours"),T("tangentiel, en cm","along-track, cm"),courbe(lg,t,d)) +
+        VC.pli("ssr-contenu",T("Ce que contient le flux combiné","Combined stream contents"),contenu,cartes.etat) +
+        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),T("rarement utile","rarely needed"),cartes.reglages) +
+        VC.pli("ssr-ages",T("Satellites utilisables, par constellation","Usable satellites by constellation"),
+          AGES?(AGES.enabled?T("relevé allumé","recording on"):T("relevé éteint","recording off")):T("inconnu","unknown"),ages || t.inconnu) + '</section>';
       var vue = '<div class="g" data-calculs="vue">' + sources + sortie + plis +
         (fx ? fluxFictifs(lg,t,d.demoSsr) + alertesFictives(lg,t,d.demoSsr) : "") + "</div>";
       return haut + (fx ? VC.avisFictif(lg,t.fxT,t.fxPastille,t.fxP1,t.fxReelX) + VC.fictif(vue,lg) : vue);

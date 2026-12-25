@@ -7,14 +7,17 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
   else api['/api/v1/demo/ssr'] = {active:false};
   api['/api/v1/ssr/history'] = {enabled:false,sources:[]};
   const vide = etat==='neuf', panne = etat==='panne';
-  const recent = new Date().toISOString();
+  const instant = Date.parse('2026-12-23T10:30:00Z');
+  const recent = new Date(instant).toISOString();
+  api['/api/v1/ssr/ages']={enabled:true,sources:[]};
   api['/api/v1/ssr'] = {config:{output_mountpoint:'SSR',enabled:!vide,ppp_mountpoint:'AUTRE',min_providers:1},
     sources:vide?[]:[{id:1,name:'SOURCE',kind:'ssr',mountpoint:'TEST',weight:0.5,enabled:true,
       daily:[{day:recent.slice(0,10),rms_mean:[0.02,0.06,0.1,0.15]}],state:{status:panne?'down':'up',updated_at:recent,last_rx_at:recent,active:true}}],
     consumers:{sessions:2,ppp_bases:8},state:vide?null:{status:panne?'error':'publishing',
-      last_combined_at:new Date(Date.now()-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
+      last_combined_at:new Date(instant-(panne?720000:4000)).toISOString(),updated_at:recent,sats:[]}};
   if (etat==='normal' || panne) {
     const flux='SSRA00RTK0';
+    api['/api/v1/ssr'].state.n_sats=78;
     const sources = [
       ['IGS','SSRA02IGS0',5,[1.8,3.1,2.7,4.4]],
       ['CNES','SSRA00CNE0',6,[2.2,3.9,3.4,5.1]],
@@ -26,11 +29,12 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
       host:i===3?'':i===0?'igs-ip.net':'products.igs-ip.net',port:2101,
       daily:cm?[{day:recent.slice(0,10),rms_mean:cm.map(x=>x/100)}]:[],
       state:{status:panne&&i===1?'down':panne&&i===2?'reserved':'up',updated_at:recent,
-        last_rx_at:new Date(Date.now()-age*1000).toISOString(),active:true}
+        last_rx_at:new Date(instant-age*1000).toISOString(),active:true}
     }));
     Object.assign(api['/api/v1/ssr'],{sources,consumers:{sessions:5,ppp_bases:12},
       config:{output_mountpoint:flux,ppp_mountpoint:flux,enabled:true,min_providers:2}});
   }
+  return {instant};
 },async ({main,etat,page,appels,photo})=>{
   assert.equal(await main.locator('[data-demo-illisible][role=alert]').count(),Number(etat==='demo-illisible'));
   if(etat==='demo-illisible') {
