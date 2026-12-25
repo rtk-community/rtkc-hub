@@ -184,7 +184,7 @@ var VC = (function () {
     var en = lg === "en", parent = bt.closest("li,.moy,.p") || bt.parentNode;
     return new Promise(function (resolve) {
       var zone = document.createElement("div");
-      zone.innerHTML = conf(action,texte,'<button type="button" class="garder">' + (en ? "Keep" : "Garder") +
+      zone.innerHTML = conf(action,texte,'<button type="button" class="garder secondaire">' + (en ? "Keep" : "Garder") +
         '</button><button type="button" class="danger">' + VR.esc(action) + '</button>');
       var boite = zone.firstElementChild;
       boite.classList.add("conf");
