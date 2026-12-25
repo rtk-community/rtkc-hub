@@ -33,8 +33,12 @@
       // Interrupteur, programme installé ou non, ce qu'il faut prévoir (limites de docker-compose.yml, profil « ginan »).
       programme: "Programme", prog: { present: "installé", arrete: function (e) { return "installé, conteneur arrêté (" + e + ")"; }, absent: "non installé sur ce serveur", inconnu: "inconnu : pas de relevé du serveur", illisible: "inconnu : le serveur n’a pas pu lire ses services" },
       chipSansProg: "Ginan allumé, programme non installé", fluxAucun: "aucun : rien n’est publié", interG: "Ginan", inter: { on: "allumé", off: "éteint" },
-      prevoir: function (t) { return "<b>Avant d’allumer.</b> Ginan est un programme à part, que l’installation ordinaire du hub n’apporte pas. Il peut prendre jusqu’à 8 Go de mémoire et 4 cœurs, et sa base de données 1 Go de plus (limites d’origine ; <code>GINAN_MEMORY</code> et <code>GINAN_CPUS</code> règlent celles du calcul). Prévoyez un serveur de 16 Go" + (t ? " ; celui-ci en a " + t : "") + ". La place disque n’a pas été mesurée."; },
-      installer: "Pour l’installer, sur le serveur, dans le dossier du hub : ajoutez <code>ginan</code> à la ligne <code>COMPOSE_PROFILES</code> du fichier <code>.env</code>, en gardant les profils déjà présents (par exemple <code>COMPOSE_PROFILES=vbs,ginan</code>), puis lancez <code>docker compose up -d ginan</code>. Sur ARM64 (Raspberry Pi), construisez d’abord l’image et donnez son nom dans <code>GINAN_IMAGE</code>. Pas à pas : <code>deploy/ginan/README.md</code>. Allumer ici ne l’installe pas : le hub prépare seulement sa configuration et accepte son flux.",
+      prevoir: function (t) { return "<b>Avant d’allumer.</b> Ginan, un programme à part, demande un serveur de 16 Go de mémoire" + (t ? " ; celui-ci en a " + t : " (mémoire de celui-ci inconnue)") + "."; },
+      installerT: "Comment l’installer",
+      installerP: ["Sur le serveur, dans le dossier du hub, ajoutez <code>ginan</code> à la ligne <code>COMPOSE_PROFILES</code> du fichier <code>.env</code>, en gardant les profils déjà présents (par exemple <code>COMPOSE_PROFILES=vbs,ginan</code>).",
+        "Sur ARM64 (Raspberry Pi) seulement : construisez l’image et donnez son nom dans <code>GINAN_IMAGE</code>.",
+        "Lancez <code>docker compose up -d ginan</code>."],
+      installerX: "Ginan peut prendre jusqu’à 8 Go de mémoire et 4 cœurs, et sa base de données 1 Go de plus (limites d’origine ; <code>GINAN_MEMORY</code> et <code>GINAN_CPUS</code> règlent celles du calcul). La place disque n’a pas été mesurée. L’interrupteur de cette page n’installe rien. Guide complet : <code>deploy/ginan/README.md</code>.",
       allumerQ: { absent: "Le programme Ginan n’est pas installé sur ce serveur : rien ne sera publié tant qu’il manque. Allumer quand même ?", inconnu: "Le hub ne sait pas si le programme Ginan est installé sur ce serveur. Il peut prendre jusqu’à 9 Go de mémoire avec sa base de données. Allumer ?",
         present: "Allumer Ginan ? Il peut prendre jusqu’à 9 Go de mémoire avec sa base de données." },
       eteindreQ: function (m) { return "Éteindre Ginan ? Le caster n’acceptera plus son flux " + m + " : un rover qui l’utilise ne reçoit plus rien."; },
@@ -100,7 +104,7 @@
       pCompte: function (l) { return l; }, sansRef: "sans référence", age: function (s) { return "âge " + s + " s"; },
       voisines: "Contrôle par les voisines", voisinesP: "Lignes de base continues depuis les bases voisines (éphémérides radiodiffusées, ambiguïtés fixées) : écarts millimétriques sans SSR.",
       vKm: "Rayon de recherche d’une voisine (km)", vN: "Voisines par base (1 à 6 ; 2 ou plus pour l’ajustement réseau)", vEnregistrer: "Enregistrer le contrôle par les voisines",
-      combi: "Combinaison SSR", combiP: "Fournisseurs SSR combinés et publiés en IGS SSR sur un point de montage du caster.",
+      combi: "Combinaison SSR", combiEtat: "État de la combinaison SSR", combiReg: "Réglages de la combinaison SSR", combiP: "Fournisseurs SSR combinés et publiés en IGS SSR sur un point de montage du caster.",
       cStatut: { disabled: "désactivée", waiting: "en attente", combining: "combinaison", publishing: "publication", error: "erreur" }, cAucun: "Aucun état écrit : service gnss-ssr en marche ?", cEteinte: "Combinaison désactivée : aucun état.",
       cKpi: ["Satellites", "Fournisseurs", "Éphémérides", "Dispersion orbite", "Dispersion horloge", "Messages publiés", "Octets publiés", "IOD SSR", "Dernière combinaison"],
       cSats: function (n) { return "Satellites combinés (" + n + ")"; }, cSatsCols: ["Satellite", "Fournisseurs", "Dispersion orbite", "Dispersion horloge", "IODE"],
@@ -139,8 +143,12 @@
         error: "Ginan in error", disabled: "Ginan off" },
       programme: "Program", prog: { present: "installed", arrete: function (e) { return "installed, container stopped (" + e + ")"; }, absent: "not installed on this server", inconnu: "unknown: no reading from the server", illisible: "unknown: the server could not read its services" },
       chipSansProg: "Ginan on, program not installed", fluxAucun: "none: nothing is published", interG: "Ginan", inter: { on: "on", off: "off" },
-      prevoir: function (t) { return "<b>Before turning it on.</b> Ginan is a separate program that the ordinary hub installation does not bring. It can take up to 8 GB of memory and 4 cores, and its database 1 GB more (default limits; <code>GINAN_MEMORY</code> and <code>GINAN_CPUS</code> set those of the computation). Plan for a 16 GB server" + (t ? "; this one has " + t : "") + ". Disk space has not been measured."; },
-      installer: "To install it, on the server, in the hub folder: add <code>ginan</code> to the <code>COMPOSE_PROFILES</code> line of the <code>.env</code> file, keeping the profiles already there (for example <code>COMPOSE_PROFILES=vbs,ginan</code>), then run <code>docker compose up -d ginan</code>. On ARM64 (Raspberry Pi), first build the image and give its name in <code>GINAN_IMAGE</code>. Step by step: <code>deploy/ginan/README.md</code>. Turning it on here does not install it: the hub only prepares its configuration and accepts its stream.",
+      prevoir: function (t) { return "<b>Before turning it on.</b> Ginan, a separate program, needs a server with 16 GB of memory" + (t ? "; this one has " + t : " (this one’s memory is unknown)") + "."; },
+      installerT: "How to install it",
+      installerP: ["On the server, in the hub folder, add <code>ginan</code> to the <code>COMPOSE_PROFILES</code> line of the <code>.env</code> file, keeping the profiles already there (for example <code>COMPOSE_PROFILES=vbs,ginan</code>).",
+        "On ARM64 (Raspberry Pi) only: build the image and give its name in <code>GINAN_IMAGE</code>.",
+        "Run <code>docker compose up -d ginan</code>."],
+      installerX: "Ginan can take up to 8 GB of memory and 4 cores, and its database 1 GB more (default limits; <code>GINAN_MEMORY</code> and <code>GINAN_CPUS</code> set those of the computation). Disk space has not been measured. The switch on this page installs nothing. Full guide: <code>deploy/ginan/README.md</code>.",
       allumerQ: { absent: "The Ginan program is not installed on this server: nothing will be published while it is missing. Turn on anyway?", inconnu: "The hub does not know whether the Ginan program is installed on this server. It can take up to 9 GB of memory with its database. Turn on?",
         present: "Turn Ginan on? It can take up to 9 GB of memory with its database." },
       eteindreQ: function (m) { return "Turn Ginan off? The caster will no longer accept its stream " + m + ": a rover using it receives nothing more."; },
@@ -208,7 +216,7 @@
       pCompte: function (l) { return l; }, sansRef: "no reference", age: function (s) { return "age " + s + " s"; },
       voisines: "Check by neighbours", voisinesP: "Continuous baselines from neighbouring bases (broadcast ephemerides, fixed ambiguities): millimetre offsets without SSR.",
       vKm: "Neighbour search radius (km)", vN: "Neighbours per base (1 to 6; 2 or more for the network adjustment)", vEnregistrer: "Save the neighbour check",
-      combi: "SSR combination", combiP: "SSR providers combined and published in IGS SSR on a caster mountpoint.",
+      combi: "SSR combination", combiEtat: "SSR combination status", combiReg: "SSR combination settings", combiP: "SSR providers combined and published in IGS SSR on a caster mountpoint.",
       cStatut: { disabled: "off", waiting: "waiting", combining: "combining", publishing: "publishing", error: "error" }, cAucun: "No state written: is the gnss-ssr service running?", cEteinte: "Combination off: no state.",
       cKpi: ["Satellites", "Providers", "Ephemerides", "Orbit spread", "Clock spread", "Messages published", "Bytes published", "SSR IOD", "Last combination"],
       cSats: function (n) { return "Combined satellites (" + n + ")"; }, cSatsCols: ["Satellite", "Providers", "Orbit spread", "Clock spread", "IODE"],
@@ -241,6 +249,7 @@
   };
   var message = null, orbChoix = null, place = false;
   var envoi = false; // écriture en cours : un second clic est ignoré, sans éteindre le bouton (il perdrait le focus)
+  var installe = false; // volet « Comment l'installer », gardé ouvert lui aussi
   var deplie = false; // volet « Réglages et détails de Ginan » (Ginan éteint), gardé ouvert d'une relecture à l'autre
 
   function esc(s) { return Vigie.esc(s); }
@@ -274,6 +283,11 @@
   var VR_DEUX = { fr: " : ", en: ": " };
 
   // ---- panneaux de base
+  // Pas à pas d'installation du programme Ginan, dans un volet replié.
+  function installer(t, marge) {
+    return '<details id="gn-installer"' + (installe ? " open" : "") + ' style="margin:' + marge + '"><summary class="deplier">' + t.installerT + '</summary><ol style="margin:0;padding-left:22px;font-size:13px;line-height:1.55;color:var(--ink2)"><li>' +
+      t.installerP.join("</li> <li>") + "</li></ol> " + VC.note(t.installerX, { marge: "8px 0 0", ligne: "1.55", couleur: "ink2" }) + "</details>";
+  }
   // Éteint : une ligne (état, rien n'est publié, programme installé ou non) et ce qu'il faut prévoir avant d'allumer.
   function etatEteint(lg, t, d, op) {
     var b = basesActives(d), g = d.ssr.ginan, stations = g && Array.isArray(g.stations) ? g.stations.length : 0, pr = programme(d), o = releve(d);
@@ -282,7 +296,7 @@
     return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + inter("gn-en", t.interG, false, op, lg) + VC.pastille("mut", t.chip.eteint) + VC.chiffres([
       [t.flux, t.fluxAucun], [t.programme, prog], [t.donnees, b ? t.sur(stations, b.length) : String(stations)]]) + "</div>" +
       VC.note(t.prevoir(typeof total === "number" ? n(Math.round(total / 1e9), lg) + (lg === "en" ? " GB" : " Go") : ""), { marge: "14px 0 0", ligne: "1.55", couleur: "ink2" }) +
-      (pr === "present" ? "" : VC.note(t.installer, { marge: "6px 0 0", ligne: "1.55", couleur: "ink2" })) + "</section>";
+      (pr === "present" ? "" : installer(t, "0")) + "</section>";
   }
   function etat(lg, t, d, op) {
     var cfg = d.ssr.config || {}, g = d.ssr.ginan, src = VC.sourceGinan(d.ssr), b = basesActives(d);
@@ -301,7 +315,7 @@
     var recu = st && st.last_seen ? VC.ilya(st.last_seen, lg) : st && st.live ? t.enDirect : VC.ilya(null, lg);
     return '<section class="p c12" id="gn-etat"><div style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + (fx ? "" : inter("gn-en", t.interG, true, op, lg)) + VC.pastille(c[0], c[1]) + VC.chiffres([
       [t.flux, esc(cfg.ginan_mountpoint || "—")], [t.donnees, b ? t.sur(stations, b.length) : String(stations)], [t.role, role], [t.memoire, mem], [t.recu, recu]]) + "</div>" +
-      (fx || pr !== "absent" ? "" : VC.note(t.installer, { marge: "14px 0 0", ligne: "1.55", couleur: "ink2" })) + "</section>";
+      (fx || pr !== "absent" ? "" : installer(t, "8px 0 0")) + "</section>";
   }
   function pret(lg, t, d, op) {
     var src = VC.sourceGinan(d.ssr), days = src && Array.isArray(src.daily) ? src.daily : [];
@@ -402,8 +416,9 @@
   function champ(id, libelle, valeur, attrs) {
     return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (attrs || "") + "></div>";
   }
+  // Interrupteur d'un formulaire : il ne change rien tant que « Enregistrer » n'est pas cliqué.
   function coche(id, libelle, on, dis) {
-    return '<label style="display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.5;padding:8px 0"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + (dis ? " disabled" : "") + ">" + libelle + "</label>";
+    return '<label style="display:flex;align-items:center;gap:12px;font-size:14px;line-height:1.5;min-height:44px;padding:4px 0"><input type="checkbox" role="switch" class="interrupteur" id="' + id + '"' + (on ? " checked" : "") + (dis ? " disabled" : "") + ">" + libelle + "</label>";
   }
   function boutons(op, id, texte, t) {
     return op ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(texte, { primaire: true, icone: "enregistrer", attrs: ' id="' + id + '"' }) + "</div>" : VC.note(t.lecture);
@@ -515,8 +530,8 @@
       }).join("") + "</select></div>" + champ("cs-prov", t.cProv, cfg.provider_id, ' type="number" min="0" max="65535" step="1"' + dis) +
       champ("cs-sol", t.cSol, cfg.solution_id, ' type="number" min="0" max="15" step="1"' + dis) + champ("cs-eph-mp", t.cEphMp, cfg.eph_mountpoint, ' maxlength="100" autocomplete="off"' + dis) + "</div>" +
       coche("cs-eph", t.cEph, !!cfg.eph_enabled, !op) + VC.note(t.cConso(esc(cfg.output_mountpoint), n(Number(cons.sessions) || 0, lg), n(Number(cons.ppp_bases) || 0, lg))) + boutons(op, "cs-ok", t.cEnregistrer, t);
-    return '<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combi) + etatC + "</section>" +
-      '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combi) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>";
+    return '<section class="p c5" id="ssr-combinaison-etat">' + VR.tete("courbe", t.combiEtat) + etatC + "</section>" +
+      '<section class="p c7" id="ssr-combinaison">' + VR.tete("reglages", t.combiReg) + VC.note(t.combiP, { marge: "0 0 14px", ligne: "1.5", couleur: "ink2" }) + form + "</section>";
   }
 
   // ---- mode démonstration : convergence et comparaison à la position déclarée (GET /api/v1/demo/ginan)
@@ -653,6 +668,8 @@
       if (!d.ssr || d.demoGinan) { return; }
       b = $("gn-details");
       if (b) { b.addEventListener("toggle", function () { deplie = this.open; }); }
+      b = $("gn-installer");
+      if (b) { b.addEventListener("toggle", function () { installe = this.open; }); }
       // Interrupteur de Ginan : s'applique au clic, après confirmation ; seul ginan_enabled est envoyé.
       b = $("gn-en");
       if (b && b.nodeName === "BUTTON") {

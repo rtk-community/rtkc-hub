@@ -405,7 +405,18 @@ function fauxCaster() {
     t = await etatG();
     ok(/^Ginan désactivé/.test(t) && t.includes('Flux publié aucun : rien n’est publié') && t.includes('Bases données à Ginan 0 sur 4'),
       '[ginan : bandeau, Ginan éteint] désactivé, rien n\'est publié, 0 sur 4 (' + t + ')');
-    // Ce qu'il faut prévoir est dit avant d'allumer, avec les limites réelles de docker-compose.yml.
+    ok(/Avant d’allumer\. Ginan, un programme à part, demande un serveur de 16 Go de mémoire \(mémoire de celui-ci inconnue\)\./.test(t), '[ginan : éteint] avant d\'allumer : une phrase, mémoire nécessaire et mémoire de ce serveur');
+    {
+      const pas = p.locator('[data-lang]:not([hidden]) #gn-installer');
+      ok(await pas.evaluate((e) => !e.open) && await pas.locator('summary').textContent() === 'Comment l’installer' && !await pas.locator('ol').isVisible(), '[ginan : installer] pas à pas replié');
+      await pas.locator('summary').click();
+      ok(await pas.locator('ol').isVisible() && await pas.locator('li').count() === 3, '[ginan : installer] déplié : trois étapes');
+      await p.waitForResponse((r) => /\/api\/v1\/ssr$/.test(r.url()), { timeout: 40000 });
+      await p.waitForTimeout(300);
+      ok(await pas.evaluate((e) => e.open), '[ginan : installer] reste déplié à la relecture suivante');
+    }
+    t = await etatG(); // volet déplié : le pas à pas et les limites se lisent aussi
+    // Ce qu'il faut prévoir est dit, avec les limites réelles de docker-compose.yml.
     const compose = require('fs').readFileSync(require('path').join(__dirname, '..', 'docker-compose.yml'), 'utf8');
     const memG = /GINAN_MEMORY:-(\d+)g/.exec(compose), cpuG = /GINAN_CPUS:-(\d+)/.exec(compose);
     const memM = /\n  ginan-mongo:\n[\s\S]*?mem_limit: "?(\d+)g/.exec(compose);
@@ -432,6 +443,7 @@ function fauxCaster() {
       }
       ok(/docker compose up -d ginan/.test(lireF('deploy/ginan/README.md')) && /GINAN_IMAGE/.test(lireF('deploy/ginan/README.md')), '[ginan : installer] le guide cité donne la même commande');
     }
+    await p.locator('[data-lang]:not([hidden]) #gn-installer > summary').click();
     ok(!/tourne sur le serveur|toutes les \d+ s/.test(await main(p).innerText()), '[ginan : éteint] à l\'écran, rien n\'affirme que Ginan tourne ni à quelle cadence il publie');
     const volet = p.locator('[data-lang]:not([hidden]) #gn-details');
     ok(await volet.evaluate((e) => !e.open) && !await p.locator('#gn-mp').isVisible() && await p.locator('#ppp-bases').isVisible() && await p.locator('#ssr-combinaison').isVisible(),
@@ -575,7 +587,7 @@ function fauxCaster() {
           containers: avec === null ? [] : [{ name: avec ? 'hub-ginan-1' : 'hub-db-1', service: avec ? 'ginan' : 'db', image: 'essai:local', state: 'running', health: 'healthy', cpu_pct: 150, mem_bytes: 2500000000, restarts: 0, image_version: null }] },
         inventory: { hostname: 'essai', os: 'Debian 12', kernel: '6.1', model: 'Machine d’essai', cpus: 4, mem_total_bytes: 8000000000, docker: '27.1', hub_version: '0.1.0', arch: 'aarch64' } }) });
       ok(rep.status === 200 || rep.status === 204, '[ginan : mémoire] relevé factice de l\'agent de la machine accepté (' + rep.status + ')');
-      if (!avec) { await ouvrir(p, 'ginan.html'); if (avec === null) tVide = await etatG(); else tSans = await etatG(); }
+      if (!avec) { await ouvrir(p, 'ginan.html'); if (avec === null) tVide = await etatG(); else { await p.locator('[data-lang]:not([hidden]) #gn-installer > summary').click(); tSans = await etatG(); } }
     }
     await ouvrir(p, 'ginan.html');
     t = await etatG();
@@ -690,6 +702,25 @@ function fauxCaster() {
     ok(/Seuil d’alerte/.test(await message(p, /Seuil/)), '[ppp : réglages] seuil hors bornes refusé');
     await p.fill('#pp-warn', '0.08');
     await p.fill('#pp-itv', '10');
+    // Réglages allumés ou éteints : des interrupteurs du même style que les autres, lus par leur nom, enregistrés par le bouton.
+    {
+      const sw = await main(p).locator('input[type=checkbox]').evaluateAll((l) => l.map((e) => {
+        const s = getComputedStyle(e), rond = getComputedStyle(e, '::after');
+        return [e.id, e.getAttribute('role'), e.classList.contains('interrupteur'), s.appearance, s.width, s.height, rond.width, e.checked ? rond.left : rond.left === '3px' ? '3px' : 'faux'];
+      }));
+      eq(sw.map((x) => x[0]), ['pp-ar', 'pp-atmo', 'pp-iono', 'cs-en', 'cs-eph'], '[ginan : interrupteurs] les cinq réglages');
+      ok(sw.every((x) => x[1] === 'switch' && x[2] && x[3] === 'none' && x[4] === '38px' && x[5] === '22px' && x[6] === '16px' && ['3px', '19px'].includes(x[7])), '[ginan : interrupteurs] rôle « switch » et même dessin que le reste de Vigie ' + JSON.stringify(sw));
+      for (const nom of [/^Combinaison et publication activées/, /^Flux d’éphémérides du réseau publié sur le caster/]) { eq(await main(p).getByRole('switch', { name: nom }).count(), 1, '[ginan : interrupteurs] nom accessible ' + nom); }
+      const ecrits = [], noter = (r) => { if (r.method() !== 'GET') { ecrits.push(r.url()); } };
+      p.on('request', noter);
+      const avant = await p.isChecked('#cs-eph');
+      await p.focus('#cs-eph');
+      await p.keyboard.press('Space');
+      ok(await p.isChecked('#cs-eph') !== avant, '[ginan : interrupteurs] basculé au clavier');
+      await p.keyboard.press('Space');
+      p.off('request', noter);
+      eq(ecrits, [], '[ginan : interrupteurs] rien n\'est enregistré sans « Enregistrer »');
+    }
     await p.uncheck('#pp-ar');
     await p.click('#pp-ok');
     await message(p, /Réglages PPP enregistrés/);
@@ -729,6 +760,7 @@ function fauxCaster() {
     sql(`UPDATE ssr_state SET updated_at = now(), sats = '[{"sat":"G01","n":2,"spread_orbit":0.012,"spread_clock":0.009,"iode":45}]',
       atmo = '{"n_stations":3,"vtec_tecu":12.4,"sigma_tecu":0.31,"grad_lat_tecu_deg":0.12,"grad_lon_tecu_deg":-0.05,"zwd_m":0.142,"lat0":45.1,"lon0":5.7,"stations":["GIN1","GIN2","GIN3"],"station_bias":[]}' WHERE id = 1`);
     await ouvrir(p, 'ginan.html');
+    eq([await p.locator('#ssr-combinaison-etat h2').first().textContent(), await p.locator('#ssr-combinaison h2').first().textContent()], ['État de la combinaison SSR', 'Réglages de la combinaison SSR'], '[combinaison] deux cartes, deux titres');
     t = await texte(p.locator('#ssr-combinaison-etat'));
     ok(/publication/.test(t) && /Satellites 41/.test(t) && /Atmosphère régionale : 3 bases · VTEC au centre 12,4 TECU ± 0,31/.test(t) && /ZWD 142 mm/.test(t), '[combinaison : état] ssr_state du service (' + t.slice(0, 100) + ')');
     await p.locator('#ssr-combinaison-etat summary').click();

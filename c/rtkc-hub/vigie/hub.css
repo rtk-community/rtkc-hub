@@ -129,14 +129,20 @@ button:hover{filter:brightness(1.12)}
 .interrupteur>span{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mut)}
 .interrupteur[data-on="true"]{background:var(--ok)}
 .interrupteur[data-on="true"]>span{left:19px;background:var(--onacc)}
-.tg[aria-pressed="false"] .k,.interrupteur[data-on="false"]{box-shadow:inset 0 0 0 1px var(--mut)}
+/* Le même, dans un formulaire enregistré par un bouton : une case à cocher (role="switch"). */
+input.interrupteur{appearance:none;margin:0;border:0;cursor:pointer}
+input.interrupteur::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mut)}
+input.interrupteur:checked{background:var(--ok)}
+input.interrupteur:checked::after{left:19px;background:var(--onacc)}
+input.interrupteur:disabled{opacity:.55;cursor:default}
+.tg[aria-pressed="false"] .k,.interrupteur[data-on="false"],input.interrupteur:not(:checked){box-shadow:inset 0 0 0 1px var(--mut)}
 .interrupteur[role="switch"]{cursor:pointer}
 .interrupteur[role="switch"]::before{content:"";position:absolute;inset:-3px}
 .interrupteur.gd[role="switch"]::before{inset:-11px -3px}
 [data-regle-inconnue]{font-size:13px;color:var(--mut);text-align:end}
 @media(forced-colors:active){
   .tg .k,.interrupteur{outline:1px solid CanvasText}
-  .tg .k::after,.interrupteur>span{background:CanvasText!important;forced-color-adjust:none}
+  .tg .k::after,.interrupteur>span,input.interrupteur::after{background:CanvasText!important;forced-color-adjust:none}
 }
 .still .tg .k,.still .tg .k::after{transition:none}
 .top>.wrap{position:relative}
