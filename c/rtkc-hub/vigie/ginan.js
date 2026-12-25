@@ -753,7 +753,7 @@
       b = $("cs-ok");
       if (b) {
         var bc = b;
-        bc.addEventListener("click", function () {
+        bc.addEventListener("click", async function () {
           var out = val("cs-out"), itv = num("cs-itv"), clk = num("cs-clk"), orb = num("cs-orb"), minp = num("cs-min"), prov = num("cs-prov"), sol = num("cs-sol"), eph = val("cs-eph-mp");
           if (!VC.MP_RE.test(out) || !VC.MP_RE.test(eph)) { dire("warn", m.mp); return; }
           if (!(itv >= 1 && itv <= 60)) { dire("warn", m.itv); return; }
@@ -761,8 +761,15 @@
           if (!(Number.isInteger(minp) && minp >= 1 && minp <= 16)) { dire("warn", m.min); return; }
           if (!(Number.isInteger(prov) && prov >= 0 && prov <= 65535) || !(Number.isInteger(sol) && sol >= 0 && sol <= 15)) { dire("warn", m.ids); return; }
           var cfg = d.ssr.config || {};
-          if ((cfg.enabled && !coche("cs-en") || cfg.output_mountpoint !== out) &&
-              !VR.confirmer(VC.effetSSR(d.ssr, null, lg))) { return; }
+          var causes = [], en = lg === "en";
+          if (cfg.enabled && (!coche("cs-en") || cfg.output_mountpoint !== out)) { causes.push(VC.effetSSR(d.ssr,null,lg)); }
+          if (cfg.eph_enabled && (!coche("cs-eph") || cfg.eph_mountpoint !== eph)) {
+            causes.push((en ? "Rovers using this stream will lose ephemerides: " : "Les rovers perdront les éphémérides sur ") + cfg.eph_mountpoint + ".");
+          }
+          var disponibles = (d.ssr.sources || []).filter(function (x) { return x.enabled && x.kind === "ssr" && x.weight > 0 && x.state &&
+            x.state.active !== false && x.state.status === "up" && VC.secondes(x.state.updated_at) <= 300; }).length;
+          if (coche("cs-en") && minp > disponibles) { causes.push(en ? "The stream will stop." : "Le flux s’arrêtera."); }
+          if (causes.length && !await VC.confirmer(bc,lg,causes.join(" "),t.cEnregistrer)) { return; }
           envoyer(bc, "/api/v1/ssr", { enabled: coche("cs-en"), output_mountpoint: out, update_interval_s: itv, max_clock_dev_m: clk, max_orbit_dev_m: orb, min_providers: minp,
             phase_bias_from: val("cs-pb"), provider_id: prov, solution_id: sol, eph_enabled: coche("cs-eph"), eph_mountpoint: eph }, m.ssr);
         });

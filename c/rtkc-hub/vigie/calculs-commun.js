@@ -167,6 +167,35 @@ var VC = (function () {
     return '<dl class="dem ' + k + '"><div><dt>' + T("Demandé", "Requested") + "</dt><dd>" + d + '</dd></div><span class="fli">' + VR.ico(VR.I.fleche, { taille: 20, trait: "2" }) + '</span><div class="ob"><dt>' + T("Observé", "Observed") + "</dt><dd>" + o + "</dd>" + (dit ? "<dd class=dit>" + dit + "</dd>" : "") + "</div></dl>";
   }
 
+  function chiffre(x,lg) { return Number.isFinite(x) ? VR.nombre(x,lg) : lg === "en" ? "unknown" : "inconnu"; }
+  var demande = null;
+  function confirmer(bt,lg,texte,action) {
+    if (demande) { return Promise.resolve(false); }
+    var en = lg === "en", parent = bt.closest("li,.moy,.p") || bt.parentNode;
+    return new Promise(function (resolve) {
+      var zone = document.createElement("div");
+      zone.innerHTML = conf(action,texte,'<button type="button" class="garder">' + (en ? "Keep" : "Garder") +
+        '</button><button type="button" class="danger">' + VR.esc(action) + '</button>');
+      var boite = zone.firstElementChild;
+      boite.classList.add("conf");
+      function fin(ok) {
+        if (demande !== boite) { return; }
+        demande = null;
+        surveiller.disconnect();
+        boite.remove();
+        if (!ok) { bt.focus(); }
+        resolve(ok && bt.isConnected);
+      }
+      var surveiller = new MutationObserver(function () { if (!bt.isConnected) { fin(false); } });
+      demande = boite;
+      parent.appendChild(boite);
+      surveiller.observe(document.body,{subtree:true,childList:true});
+      boite.querySelector(".garder").onclick = function () { fin(false); };
+      boite.querySelector(".danger").onclick = function () { fin(true); };
+      boite.onkeydown = function (e) { if (e.key === "Escape") { e.preventDefault(); fin(false); } };
+      boite.querySelector(".garder").focus();
+    });
+  }
   var ouverts = Object.create(null);
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("toggle", function (e) {
@@ -189,7 +218,7 @@ var VC = (function () {
       '</h3><p>' + VR.esc(texte) + '</p>' + acts(actions) + '</section>';
   }
   return {
-    IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, rg:rg, acts:acts, conf:conf,
+    chiffre:chiffre, confirmer:confirmer, IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, rg:rg, acts:acts, conf:conf,
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
     onglets: onglets, verdict: verdict, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
