@@ -696,7 +696,8 @@
       // Une source SSR entre dans les corrections des rovers : assez de bons jours relevés, puis l'accord.
       var melanger = async function (x, bt) {
         var manque = x ? VC.JOURS_MELER - VC.affilee(x.daily || []) : 0;
-        if (manque > 0) { garder(); dire("warn",manque + (manque===1 ? (en ? " day missing." : " jour manquant.") : (en ? " days missing." : " jours manquants."))); return false; }
+        if (manque > 0) { garder(); dire("warn",manque + (manque===1 ? (en ? " day missing." : " jour manquant.") : (en ? " days missing." : " jours manquants.")) +
+          (x.enabled ? "" : en ? " Set its weight to 0 first: it is then received and compared, without counting." : " Mettez d’abord son poids à 0 : elle sera reçue et comparée, sans compter.")); return false; }
         return VC.confirmer(bt,lg,en ? "It will count in the corrections sent to rovers." :
           "Elle comptera dans les corrections envoyées aux rovers.",t.meler);
       };

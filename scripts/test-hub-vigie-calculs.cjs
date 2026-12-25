@@ -407,7 +407,17 @@ function fauxCaster() {
     await repondre(p,true);
     await message(p, /Source désactivée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B).enabled === false, '[« Désactiver » du détail] enabled = false');
+    // Son poids est déjà réglé : l'activer la mêle au flux publié. Sans 3 jours bons, la page refuse et dit
+    // comment les obtenir ; avec, elle demande l'accord.
     await (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="activer"]').click();
+    await message(p, /jours? manquants?.*poids à 0/);
+    ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B).enabled === false, '[« Activer » sans 3 jours bons] reste désactivée');
+    sql(`DELETE FROM ssr_source_daily WHERE source_id = ${B}`);
+    sql(`INSERT INTO ssr_source_daily (source_id, day, samples, ok_samples, rms_sum, rms_max)
+         SELECT ${B}, day, samples, ok_samples, rms_sum, rms_max FROM ssr_source_daily WHERE source_id = ${O}`);
+    await ouvrir(p, 'ssr.html');
+    await (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="activer"]').click();
+    await repondre(p,true);
     await message(p, /Source activée/);
     ok((await api(p, 'GET', '/api/v1/ssr')).j.sources.find((y) => y.id === B).enabled === true, '[« Activer »] enabled = true');
     await (await deplier(p, 'ESSAI-B')).locator('button[data-ssr="modifier"]').click();
