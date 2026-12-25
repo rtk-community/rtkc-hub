@@ -81,12 +81,17 @@ hub et le caster, ou un fournisseur SSR : `docs/materiel/micro-ordinateurs.md` (
 ### Installation
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh
 ```
 
-Le script installe Docker, la synchronisation horaire, les mises à jour de sécurité et WireGuard,
+Sur une Debian 13 neuve, ce script met le système à jour après votre accord, télécharge la dernière
+version publiée, vérifie sa signature et lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un
+redémarrage ou une coupure, relancer la même commande. Détails :
+[`docs/exploitation.md`](../../exploitation.md#installation-sur-une-debian-13-neuve).
+
+`deploy/install.sh` installe Docker, la synchronisation horaire, les mises à jour de sécurité et WireGuard,
 génère les secrets dans `.env`, télécharge le fichier d'antennes de l'IGS (`data/antex/igs20.atx`),
 construit les images (15 à 30 min la première fois), démarre la pile et affiche l'adresse du
 back-office et le mot de passe `admin`.
@@ -101,7 +106,7 @@ back-office et le mot de passe `admin`.
 ### Mise à jour
 
 ```bash
-cd ~/rtkc-hub
+cd /opt/rtkc-hub       # ou le dossier où le hub a été cloné
 sudo ./deploy/update.sh
 ```
 

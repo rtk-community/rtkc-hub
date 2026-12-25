@@ -2,6 +2,10 @@
 
 ## À venir
 
+- Installation du hub sur une **Debian 13 neuve** en trois lignes : `deploy/installer-debian.sh`. Il contrôle la machine, met Debian à jour après accord (les paquets qui seraient retirés sont montrés, vos fichiers modifiés sont gardés), prend la dernière version **publiée**, vérifie sa signature, puis lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un redémarrage ou une connexion coupée, la même commande reprend. `--sans-question` pour un usage automatique. Tant qu’aucune version n’est dans `deploy/versions-publiees.json`, il le dit et s’arrête. Essayé dans un conteneur Debian 13 x86 jusqu’à l’appel de `deploy/install.sh` ; pas encore sur une vraie machine.
+
+- `deploy/update.sh` dit, à la fin, combien de mises à jour de Debian attendent et si un redémarrage est nécessaire. Il n’en installe aucune.
+
 - Vigie, **Réseau › Transformations** : couper « Garder GLONASS » ne coupe plus aussi les MSM7 des autres constellations ; avant, l’enregistrement suivant pouvait laisser un flux publié sans aucune observation. Seules les règles touchées changent, et un changement de nom rend les règles JSON telles quelles. La page prévient, sous les interrupteurs, quand le flux publié n’aura plus d’observations, quand les MSM7 de GPS, Galileo et BeiDou sont tous coupés, et quand les règles coupent celui de GLONASS (1087) alors que « Garder GLONASS » est activé. Une transformation déjà abîmée se répare en rallumant « Garder les messages MSM7 » ; son interrupteur est alors montré coupé.
 
 - Vigie, **Flux de corrections** : un service éteint s’affiche en gris, c’est son état normal. L’orange reste pour ce qui est allumé et ne marche pas (programme non installé, flux absent, en attente) ; Ginan « en essai », dont le flux arrive, est vert. « Aucune ne diffuse » est gris tant qu’aucune base n’est inscrite, orange ensuite.

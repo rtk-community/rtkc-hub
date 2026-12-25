@@ -59,20 +59,30 @@ them is turned on:
 
 ## Quick install
 
-Published releases are on the repository's "Releases" page. First release candidate:
-`1.0.0-rc.1`, for testing. Each release is signed: verify it before installing (see
-[`docs/publication.md`](docs/publication.md), section 5, in French). You can also install from
-the repository, which gives the current `main` branch, not a published release and not signed.
-The target machine is a small ARM64 server (for example a Raspberry Pi 5) running a minimal
-**Debian 13**:
+The target machine is a small ARM64 server (for example a Raspberry Pi 5) or an x86 one, freshly
+installed with a minimal **Debian 13**, with at least 2 GB of memory and 10 GB free. Over SSH:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh            # options: sudo ./deploy/install.sh --help
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh       # rented server: add --vps
 ```
 
-The script installs Docker, time synchronisation, security updates and WireGuard, sets up a
+No `sudo` on the machine: become root with `su -` and type the same lines without `sudo`.
+
+The script [`installer-debian.sh`](deploy/installer-debian.sh) (messages in French) checks the
+machine, upgrades Debian once you agree, downloads the latest **published** release, verifies its
+signature, then installs it in `/opt/rtkc-hub`. If a reboot is needed, or if the connection drops,
+**run the same command again**: it resumes. While no release is published, it says so and stops
+without changing anything. `--sans-question` asks nothing, and stops rather than remove a package.
+
+Published releases are on the repository's "Releases" page. First release candidate:
+`1.0.0-rc.1`, for testing. To do everything by hand, see
+[`docs/publication.md`](docs/publication.md), section 5, in French. To try the current `main`
+branch, neither published nor signed: `git clone https://github.com/rtk-community/rtkc-hub`, then
+`sudo ./deploy/install.sh` in that folder.
+
+`deploy/install.sh`, which the first script calls, installs Docker, time synchronisation, security updates and WireGuard, sets up a
 firewall (`--sans-pare-feu` to skip it), creates the secrets in `.env`, builds the images on the
 machine (15 to 30 minutes the first time on a Raspberry Pi, according to the script; not
 measured) and starts everything. It asks for the `admin` password; if you give none, it creates
@@ -81,12 +91,14 @@ itself after 2 minutes unless you confirm it from a new SSH session; without a t
 installed but not applied.
 
 Automated tests only check that the stack starts in Docker, with a `.env` file prepared the way
-the script does it, on an x86 machine and without WireGuard. The full script (packages,
-WireGuard, firewall) on Debian 13 or on a Raspberry Pi, and the `--vps` option, are not replayed
-by any automated test.
+the script does it, on an x86 machine and without WireGuard. They also play `installer-debian.sh`
+in an x86 Debian 13 container, up to the call to `deploy/install.sh`. The full `deploy/install.sh`
+(packages, WireGuard, firewall) on Debian 13 or on a Raspberry Pi, and the `--vps` option, are not
+replayed by any automated test.
 
 Rented server (x86 VPS): `--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in
-French). Updates: `sudo ./deploy/update.sh`.
+French). Hub updates: `cd /opt/rtkc-hub && sudo ./deploy/update.sh`; it reports pending Debian
+upgrades without installing them.
 
 ## Documentation
 

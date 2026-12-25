@@ -282,7 +282,8 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
 8. **L'annoncer aux hubs installés** : par une modification relue de `main`, ajouter la version à
    [`deploy/versions-publiees.json`](../deploy/versions-publiees.json) (paragraphe 4 bis).
    **Jamais avant l'étape 7** : une étiquette qui n'existe pas encore est ignorée, et les hubs
-   écrivent « impossible à vérifier » tant qu'elle est dans la liste.
+   écrivent « impossible à vérifier » tant qu'elle est dans la liste. C'est aussi cette liste que lit
+   `deploy/installer-debian.sh` : **tant qu'elle est vide, il refuse d'installer**.
 
 En cas d'échec d'une tâche : la relancer (« Re-run jobs », dans les 24 heures ; au-delà,
 « Re-run all jobs »), ou lancer le flux à la main sur l'étiquette. Si un brouillon existe déjà pour cette étiquette, le flux refuse de l'écraser : le
@@ -350,6 +351,10 @@ Les essais du dépôt refusent un fichier mal formé. Un hub, lui, ignore l'entr
 « impossible à vérifier » plutôt que « à jour ».
 
 ## 5. Vérifier une version téléchargée, puis l'installer
+
+Sur une Debian 13 neuve, `deploy/installer-debian.sh` fait tout ce paragraphe seul, avec la clé
+publique qu'il porte ([`docs/exploitation.md`](exploitation.md#installation-sur-une-debian-13-neuve)).
+Ce qui suit est la marche à la main.
 
 Chaque version porte trois fichiers : l'archive `rtkc-hub-<version>.tar.gz`, `SHA256SUMS`
 (l'empreinte de l'archive) et `SHA256SUMS.sig` (la signature de `SHA256SUMS` par la clé de
@@ -496,6 +501,9 @@ pas été essayé.
 - **L'installation depuis une archive n'a pas été essayée.** `deploy/install.sh` part du dossier
   où il se trouve et n'appelle pas `git`, mais aucune installation complète n'a été faite depuis
   une archive publiée, ni sur un PC ni sur un Raspberry Pi.
+- **`deploy/installer-debian.sh` n'a jamais pris une vraie version** : il a été essayé avec une
+  version et une clé d'essai, jusqu'à l'appel de `deploy/install.sh`. Il ne lit pas
+  `VERSION_MINIMALE` : il ne prend que la plus haute version non suspendue de la liste de `main`.
 - **La mise à jour ne vérifie aucune signature.** `deploy/update.sh` passe par `git` : avec
   `--version`, il installe le commit de l'étiquette, après avoir contrôlé qu'elle est dans la
   liste des versions publiées et dans `main` ; sans argument, il suit une branche. Dans les deux
@@ -579,15 +587,15 @@ Ne la relevez jamais au-delà de la dernière version publiée : plus rien ne se
 **Changer de clé** touche **les deux dépôts**, le hub et la Station, puisqu'ils partagent la
 clé : nouvelle clé (créée comme le décrit la page de publication de la Station), nouveau secret
 à la place de l'ancien dans chaque dépôt (`CLE_PUBLICATION_HUB` ici, paragraphe 2, étape 4),
-nouvelle clé publique dans `deploy/cle-publication.pub` et dans `deploy/verifier-version.sh`
-par une modification relue, une ligne dans cette page et dans `CHANGELOG.md`, puis une nouvelle
+nouvelle clé publique dans `deploy/cle-publication.pub`, `deploy/verifier-version.sh` et
+`deploy/installer-debian.sh` par une modification relue, une ligne dans cette page et dans `CHANGELOG.md`, puis une nouvelle
 version signée avec la nouvelle clé. Le script ne porte qu'une clé : dès que la modification est
 dans `main`, l'ancienne n'est plus acceptée.
 
 ```sh
 cle='ed25519:…'        # la nouvelle clé publique
 printf '%s\n' "$cle" > deploy/cle-publication.pub
-sed -i "s#^CLE_PUBLICATION=\".*\"\$#CLE_PUBLICATION=\"$cle\"#" deploy/verifier-version.sh
+sed -i "s#^CLE_PUBLICATION=\".*\"\$#CLE_PUBLICATION=\"$cle\"#" deploy/verifier-version.sh deploy/installer-debian.sh
 python3 -I tools/signature_publication.py depot
 python3 -I deploy/test-signature-publication.py
 ```
