@@ -419,7 +419,7 @@
         "La position de cette base a changé entre-temps. Relisez, puis recommencez. " : "") + VR.raison(e,lg);
       o.rendre();
     }
-    function ok() { envoi = false; retour = suivi ? "" : en ? "Saved" : "Enregistré"; cle = ""; reload(); }
+    function ok(adoption) { envoi = false; retour = adoption === true ? "" : en ? "Saved" : "Enregistré"; cle = ""; reload(); }
     main.querySelectorAll("[data-etat]").forEach(function (b) {
       b.onclick = function () { filtre = filtre === b.dataset.etat ? "attention" : b.dataset.etat; pages = 1; lignes = 6; ouvert = ""; reload(); };
     });
@@ -504,8 +504,8 @@
           envoi = false; accord = ""; retour = refus.reason || refus.detail || String(refus); o.rendre(); return;
         }
         suivi = choix.ppp ? base : "";
-        diffusion = suivi && r && r.etat ? r : null;
-        ok();
+        diffusion = suivi && r && r.etat === "diffusion_en_attente" ? r : null;
+        ok(choix.ppp);
       },echec);
     });
   }
