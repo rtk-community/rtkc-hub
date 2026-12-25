@@ -123,10 +123,10 @@ const T = {
       // ---- Modération : détail des bases à traiter (MUET1 a une alerte ouverte).
       await p.goto(HUB + '/vigie/bases-moderation.html', { waitUntil: 'networkidle' });
       await attendre('MUET1');
-      const ligne = main().locator('.at > li', { has: p.locator('a', { hasText: /^MUET1$/ }) });
-      ok(await ligne.count() === 1, 'Modération : MUET1 a une seule ligne');
-      await ligne.locator('[data-op=detail]').click();
-      const det = ligne.locator('.dt');
+      const ligneModeration = main().locator('.at > li', { has: p.locator('a', { hasText: /^MUET1$/ }) });
+      ok(await ligneModeration.count() === 1, 'Modération : MUET1 a une seule ligne');
+      await ligneModeration.locator('[data-op=detail]').click();
+      const det = ligneModeration.locator('.dt');
       await det.waitFor();
       const dt = (await det.innerText()).replace(/\s+/g, ' ');
       if (muette) {
