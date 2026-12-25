@@ -18,6 +18,11 @@ static void verifier(PGconn *db, const char *sql, int col, bool changement)
 		assert(json_is_true(json_object_get(ref, "changed_since")));
 		assert(!strcmp(json_string_value(json_object_get(ref, "changed_at")), "2025-01-02T00:00:00Z"));
 		assert(strstr(note, "Position") && strstr(note, "2025-01-02"));
+		assert(!strstr(note, "coordonnées"));
+		json_decref(ref);
+		ref = json_pack("{s:s,s:i}", "note", "Position", "x_m", 0);
+		assert(ref && mh_reference_periode(r, col, 1735689600, 0, ref));
+		assert(strstr(json_string_value(json_object_get(ref, "note")), "coordonnées"));
 	} else
 		assert(json_object_size(ref) == 1 && !strcmp(note, "Position"));
 	json_decref(ref);

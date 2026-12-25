@@ -2330,19 +2330,26 @@ def ecart_c_elements(rep, req, rg):
 def ecart_c_valeurs(a, b, req, scen, rg):
     """Paire (Rust, C) d'une requête nommée dont une valeur diffère, voulu (ecarts_c.json, `valeurs`) :
     si le Rust rend exactement la valeur déclarée « rust » ET le C exactement la valeur « c » au même
-    pointeur (un seul niveau sous /corps), le C reprend la valeur du Rust (texte compris) ; tout le reste
+    pointeur sous /corps, le C reprend la valeur du Rust (texte compris) ; tout le reste
     de la réponse reste comparé. Rend (b, dits)."""
     dits = []
     for e in rg.get('ecarts_c_valeurs', ()):
         if scen.get('nom') not in e['scenarios'] or req.get('nom') not in e['requetes']:
             continue
-        k = e['pointeur'].strip('/')
+        chemin = e['pointeur'].strip('/').split('/')
+        k = chemin[-1]
         ca, cb = a.get('corps'), b.get('corps')
+        for parent in chemin[:-1]:
+            ca = ca.get(parent) if isinstance(ca, dict) else None
+            cb = cb.get(parent) if isinstance(cb, dict) else None
         if not (isinstance(ca, dict) and isinstance(cb, dict) and k in ca and k in cb
                 and ca[k] == e['rust'] and cb[k] == e['c']):
             continue
         b = json.loads(json.dumps(b))
-        b['corps'][k] = e['rust']
+        cible = b['corps']
+        for parent in chemin[:-1]:
+            cible = cible[parent]
+        cible[k] = e['rust']
         if 'texte' in b:
             de = json.dumps(k) + ':' + json.dumps(e['c'], ensure_ascii=False, separators=(',', ':'))
             vers = json.dumps(k) + ':' + json.dumps(e['rust'], ensure_ascii=False, separators=(',', ':'))
@@ -3033,6 +3040,28 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
             rows.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
         res[t] = sorted(rows)
     return res
+
+
+def reference_rinex(rg, scen, base):
+    """Traduire seulement le travail dont le reçu Rust correspond aux valeurs déclarées."""
+    champs = [e for e in rg.get('ecarts_c_valeurs', ()) if 'travail' in e and scen.get('nom') in e['scenarios']]
+    if not champs:
+        return base
+    lignes = []
+    for brut in base['rinex_jobs']:
+        ligne = json.loads(brut)
+        recu = ligne.get('receipt') or {}
+        if all(recu.get(k) == v for k, v in champs[0]['travail'].items()):
+            for e in champs:
+                k = e['pointeur'].split('/')[-1]
+                objet = recu if e['pointeur'].startswith('/receipt/') else ligne
+                if objet.get(k) != e['rust']:
+                    raise ValueError(f"valeur de référence inattendue pour {k}")
+                objet[k] = e['c']
+            print("  rinex_jobs, valeurs de couverture vérifiées", champs[0]['commit'])
+            brut = json.dumps(ligne, ensure_ascii=False, sort_keys=True)
+        lignes.append(brut)
+    return dict(base, rinex_jobs=sorted(lignes))
 
 
 def ecart_c_lignes_rust(rg, base):
@@ -4553,6 +4582,7 @@ def un_scenario(st, args, n, f, rg):
         ref_apres, c_apres = J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref)
         if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
+            ref_apres = reference_rinex(rg, scen, ref_apres)
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp
         rapport['ecarts'] += comparer_bases(ref_apres, c_apres)

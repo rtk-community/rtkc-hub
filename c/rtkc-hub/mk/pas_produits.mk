@@ -15,3 +15,5 @@ check-reference-produits: $(B)/test-reference-produits-san
 
 $(B)/test-reference-produits-san: tests/test_reference_produits.c src/chrono.c src/buf.c src/text.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< src/chrono.c src/buf.c src/text.c $(HUB_LIBS) -o $@
+
+ALL_C += tests/test_ppp_pas.c tests/test_reference_produits.c tests/test_rinex_nom.c

@@ -431,25 +431,62 @@ static size_t points_grille(ge_epoch from, ge_epoch to, double step)
  * le pas de la base. Les durées de verrouillage RTCM sont des minima. */
 static double pas_et_sauts(epochs_t *ep, double step)
 {
+	/* La dernière durée connue survit aux absences du satellite. Une perte
+	 * sans phase attend la prochaine phase de ce signal uniquement. */
+	typedef struct suivi {
+		gc_sat sat;
+		gc_signal sig;
+		uint64_t duree;
+		bool perte;
+		struct suivi *suite;
+	} suivi;
+	suivi *suivis[256] = {0};
 	double pas = INFINITY;
-	for (size_t i = 1; i < ep->n; i++) {
-		ge_epoch_obs *e = &ep->v[i], *avant = e - 1;
-		double k = round(ge_epoch_diff(e->t, avant->t) / step);
-		if (k >= 1)
-			pas = fmin(pas, k * step);
+	for (size_t i = 0; i < ep->n; i++) {
+		ge_epoch_obs *e = &ep->v[i];
+		if (i) {
+			double k = round(ge_epoch_diff(e->t, ep->v[i - 1].t) / step);
+			if (k >= 1)
+				pas = fmin(pas, k * step);
+		}
 		for (size_t j = 0; j < e->n_sats; j++) {
 			ge_sat_obs *s = &e->sats[j];
-			const ge_sat_obs *a = ge_epoch_obs_sat(avant, s->sat);
-			if (!a)
-				continue;
 			for (size_t q = 0; q < s->n_signals; q++) {
 				ge_obs_signal *v = &s->signals[q];
-				const ge_obs_signal *u = ge_sat_obs_signal(a, v->sig);
-				if (v->has_lock && u && u->has_lock && v->lock_ms < u->lock_ms)
+				suivi **tete = &suivis[s->sat.prn];
+				suivi *a = *tete;
+				while (a && (a->sat.sys != s->sat.sys || a->sig.band != v->sig.band ||
+					     a->sig.attr != v->sig.attr))
+					a = a->suite;
+				if (!a) {
+					if (!v->has_lock)
+						continue;
+					a = malloc(sizeof *a);
+					if (!a) {
+						pas = -1;
+						goto fin;
+					}
+					*a = (suivi){.sat = s->sat, .sig = v->sig, .suite = *tete};
+					*tete = a;
+				}
+				if (v->has_lock) {
+					a->perte |= v->lock_ms < a->duree;
+					a->duree = v->lock_ms;
+				}
+				if (a->perte && v->has_phase) {
 					v->slip = true;
+					a->perte = false;
+				}
 			}
 		}
 	}
+fin:
+	for (size_t i = 0; i < 256; i++)
+		while (suivis[i]) {
+			suivi *a = suivis[i];
+			suivis[i] = a->suite;
+			free(a);
+		}
 	return isfinite(pas) ? pas : step;
 }
 
@@ -510,6 +547,10 @@ int mh_archive_build(const mh_arch_hour *files, size_t nfiles, const mh_arch_req
 	}
 	p->expected = points_grille(from, to, step);
 	p->interval_s = pas_et_sauts(&ep, step);
+	if (p->interval_s < 0) {
+		snprintf(err, el, "mémoire");
+		goto out;
+	}
 	/* Trous : écarts de plus de deux pas, plus le début et la fin manquants. */
 	size_t gcap = 0;
 	bool gok = true;

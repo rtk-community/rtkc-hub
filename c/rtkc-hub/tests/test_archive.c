@@ -272,7 +272,7 @@ static void grosse_heure(void)
 
 /* Une phase GPS dont la durée de verrouillage diminue une seule fois.
  * La dernière trame, hors grille à 30 s, reste dans le tampon de fin. */
-static void observation_grille(void)
+static void observation_grille(unsigned cas)
 {
 	const int64_t origine = 1735689600;
 	char chemin[1024], err[256] = "";
@@ -289,12 +289,13 @@ static void observation_grille(void)
 		gc_bw_u(&w, 1, 12);
 		gc_bw_u(&w, (uint32_t)gc_gps_tow_ms((origine + 12 + i * 5) * 1000), 30);
 		gc_bw_u(&w, 0, 19);
-		gc_bw_u(&w, 1ULL << 63, 64);
+		gc_bw_u(&w, 1ULL << (cas == 1 && i == 54 ? 62 : 63), 64);
 		gc_bw_u(&w, 1ULL << 30, 32);
 		gc_bw_u(&w, 1, 1);
 		gc_bw_u(&w, 71, 8);
 		gc_bw_u(&w, 0, 4 + 10 + 14);
-		gc_bw_u(&w, 0, 20 + 24);
+		gc_bw_u(&w, 0, 20);
+		gc_bw_u(&w, cas == 2 && i == 60 ? 1u << 23 : 0, 24);
 		gc_bw_u(&w, i >= 60 ? 10 : 120, 10);
 		gc_bw_u(&w, 0, 1 + 10 + 15);
 		size_t len = 0;
@@ -316,9 +317,12 @@ static void observation_grille(void)
 			CHECK(p.expected == 20);
 			CHECK(p.epochs == 20);
 			unsigned n = 0, sauts = 0;
-			for (char *l = p.obs; (l = strstr(l, "\nG01")); l += 4) {
+			for (char *l = p.obs; (l = strstr(l, "\nG0")); l += 4) {
 				size_t taille = strcspn(l + 1, "\n");
-				CHECK(taille == (n == 10 ? 34u : 33u));
+				if (cas == 2 && n == 10)
+					CHECK(taille < 33);
+				else
+					CHECK(taille == (n == (cas == 2 ? 11u : 10u) ? 34u : 33u));
 				sauts += taille == 34 && l[34] == '1';
 				n++;
 			}
@@ -342,7 +346,9 @@ int main(void)
 		perror("mkdtemp");
 		return 1;
 	}
-	observation_grille();
+	observation_grille(0);
+	observation_grille(1);
+	observation_grille(2);
 	chemins_et_purge();
 	heures_closes_compressees();
 	grosse_heure();

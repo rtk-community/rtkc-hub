@@ -39,6 +39,11 @@ registre du hub. Le reçu RINEX et le résumé PPK donnent un seul objet
 `reference`, avec les coordonnées actuelles. Si une génération de référence a commencé
 après le début de la période, même après sa fin, l'objet contient aussi `changed_since: true`
 et `changed_at` (date UTC du dernier changement). La note rappelle quelle référence a servi.
+
+Dans le reçu, `interval_s` et le calcul de couverture suivent le pas demandé. L’en-tête et le
+nom du fichier indiquent le pas observé. Une baisse du verrouillage entre deux observations
+du même signal est reportée sur la première phase disponible. Une reprise dont la durée atteint
+déjà le palier précédent peut passer inaperçue.
 Ces deux champs sont absents si aucun changement ultérieur n'est enregistré.
 
 ## Règles

@@ -60,8 +60,9 @@ NODISCARD static inline bool mh_reference_periode(const PGresult *r, int col, in
 	const char *note = json_string_value(json_object_get(ref, "note"));
 	if (!note || !mh_chrono_ser(sec, nano, date))
 		return false;
-	json_t *texte = json_sprintf("%s. La référence a changé le %s. Les coordonnées sont celles de la référence actuelle.",
-				     note, date);
+	const char *precision = json_is_number(json_object_get(ref, "x_m")) ?
+	    " Les coordonnées sont celles de la référence actuelle." : "";
+	json_t *texte = json_sprintf("%s. La référence a changé le %s.%s", note, date, precision);
 	return texte && !json_object_set_new(ref, "note", texte) && !json_object_set_new(ref, "changed_since", json_true()) &&
 	       !json_object_set_new(ref, "changed_at", json_string(date));
 }
