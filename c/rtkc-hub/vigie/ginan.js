@@ -674,7 +674,11 @@
       return Promise.all([VR.lire(api, "/api/v1/me"), VC.lireDemo(api,"ginan"), VR.lireVbs(api)]).then(function (r0) {
         var x = r0[1];
         if (VC.demoActif(x)) { return { me: r0[0], ssr: x.ssr, ppp: x.ppp, bases: Array.isArray(x.bases) ? x.bases : null, res: x.resources, vbs: r0[2], demoGinan: x }; }
-        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources").then(async function(res) {
+        return Promise.all([VR.lire(api, "/api/v1/ssr"), null, VR.lire(api, "/api/v1/bases?limit=2000"), VR.lire(api, "/api/v1/host/resources").catch(function (e) {
+            // Le budget est une lecture indépendante de la réception des corrections.
+            if (e instanceof Vigie.Muet) { return null; }
+            throw e;
+          }).then(async function(res) {
             var obs=res && res.observation;
             if (obs && obs.fresh && !(obs.capacity && obs.capacity.memory_bytes>0)) {
               var h=await VR.lire(api,"/api/v1/host"), inv=h && h.state && h.state.inventory;
@@ -803,6 +807,7 @@
         var c = location.hash && $(location.hash.slice(1));
         if (c && main.contains(c)) {
           for (var pli=c.closest("details");pli;pli=pli.parentElement.closest("details")) { pli.open = true; }
+          if (c.id === "gn-budget") { c.querySelector("summary")?.focus({preventScroll:true}); }
           c.scrollIntoView({block:"start"});
         }
       }
