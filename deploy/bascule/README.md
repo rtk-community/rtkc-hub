@@ -36,7 +36,7 @@ Codes de sortie : 0 conforme ; 1 écart ou place insuffisante ; 2 erreur d'usage
 ## Réglages
 
 Fichier `<dossier>/reglages.conf`, une ligne `clé=valeur` par réglage. Il s'écrit depuis le back-office
-du hub C (**Système › Serveur › Contrôle de bascule**, onglet fermé tant que `MH_BASCULE_DIR` n'est pas
+du hub C (**Système › Secours › État et contrôles, bloc Contrôle de bascule**, onglet fermé tant que `MH_BASCULE_DIR` n'est pas
 réglé) ou à la main. Le hub C et le script lisent ce fichier avec les mêmes règles (essai croisé dans
 `c/rtkc-hub/tests/test_bascule.c`).
 

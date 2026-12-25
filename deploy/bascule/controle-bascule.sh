@@ -10,7 +10,7 @@
 # session est ouverte en lecture seule. Il ne lance rien, n'arrête rien, ne migre rien.
 #
 # ÉTEINT PAR DÉFAUT : sans « actif=oui » dans <dossier>/reglages.conf, il refuse de travailler.
-# Ce fichier s'écrit depuis le back-office du hub C (Serveur › Contrôle de bascule) ou à la main.
+# Ce fichier s'écrit depuis le back-office du hub C (Secours › État et contrôles, bloc Contrôle de bascule) ou à la main.
 #
 #   controle-bascule.sh reglages                       réglages en vigueur
 #   controle-bascule.sh etat [--migrations DOSSIER]    version de PostgreSQL et du schéma
@@ -127,7 +127,7 @@ lire_reglages() {
 exiger_actif() {
 	[ "$R_actif" = oui ] && return 0
 	echo "$moi : contrôle de bascule éteint. Rien n'a été lu ni écrit." >&2
-	echo "Pour l'allumer : back-office du hub C, Serveur › Contrôle de bascule ; ou écrire « actif=oui » dans $DOSSIER/reglages.conf." >&2
+	echo "Pour l'allumer : back-office du hub C, Secours › État et contrôles, bloc Contrôle de bascule ; ou écrire « actif=oui » dans $DOSSIER/reglages.conf." >&2
 	exit 3
 }
 
