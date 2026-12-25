@@ -207,11 +207,11 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       await s.bloc.locator('[data-maj-bandeau]', { hasText: 'Vigie ne joint plus le hub depuis 6 min. Vérifiez d’abord la connexion de cet appareil. Si elle est bonne, dans le dossier du hub, sur la machine : docker compose ps' }).waitFor();
       ok(true, 'muet plus de 5 minutes pendant la construction : d’abord la connexion de l’appareil');
       s.h.muet = false; s.h.suivi = AUCUN;
-      await s.page.clock.runFor(6000);
+      // Horloge arrêtée dès la lecture qui dit « rien en cours » : les 29 s qui suivent sont exactes, et une
+      // machine lente n'y ajoute rien. Marge de 20 s : l'horloge tourne encore entre l'heure lue et l'arrêt.
+      await s.page.clock.pauseAt(await s.page.evaluate(() => Date.now() + 20000));
       await s.b.waitFor({ state: 'detached' });
       const lues = s.h.lues;
-      // Horloge arrêtée : les 29 s sont exactes et l'ouverture de la page suivante, lente ou non, n'y ajoute rien.
-      await s.page.clock.pauseAt(await s.page.evaluate(() => Date.now() + 100));
       await s.page.clock.runFor(29000);
       eq(s.h.lues, lues, 'rien en cours : une lecture toutes les 30 s seulement');
       await s.page.goto(srv.url + '/vigie/accueil.html');
@@ -308,6 +308,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
     for (const page of ['serveur.html', 'mises-a-jour.html']) { // une autre action attend : elle s'annule encore
       const s = await ouvrir({ page, suivi: suivi(), release: DISPO, host: { request: 'reboot', requested_by: 'Camille', requested_at: '2027-01-10T08:59:00Z', updates: { apt_count: 3, reboot_required: false } } });
       await s.etat('en_cours');
+      ok(/Demande en attente Redémarrer/.test(await s.texte('main')), page + ' : la demande est nommée en français');
       await s.bouton('Annuler la demande').click();
       await s.page.getByText('Demande annulée.').first().waitFor();
       eq(s.h.ecritures, [['DELETE', '/api/v1/host/request', null]], page + ' : pendant la mise à jour, un redémarrage en attente s’annule');

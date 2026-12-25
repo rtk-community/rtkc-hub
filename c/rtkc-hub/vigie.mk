@@ -215,6 +215,13 @@ vigie-meteo-maitre-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-meteo-maitre.cjs vigie $(B)/gen/vigie
 check: vigie-meteo-maitre-check
 
+# Transformations : GLONASS et MSM7 se coupent l'un sans l'autre, un changement de nom rend les règles telles
+# quelles, flux sans observation signalé. Réponses fabriquées, 127.0.0.1 seulement.
+.PHONY: vigie-transformations-check
+vigie-transformations-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-transformations.cjs vigie $(B)/gen/vigie
+check: vigie-transformations-check
+
 # Un seul endroit pour les réglages météo : Système › Données n'en a plus aucun, une ligne mène à la page.
 .PHONY: vigie-donnees-meteo-check
 vigie-donnees-meteo-check: $(B)/gen/vigie/pages.js

@@ -857,6 +857,10 @@ function ok(cond, quoi) {
     ok(/0 en virtuel/.test(await etatCarte(1)) && /en essai/.test(await etatCarte(3)), 'flux : programme et flux là : « en virtuel », « en essai »');
     eq([await couleurEtat(1), await couleurEtat(2), await couleurEtat(3)], ['vert', 'vert', 'vert'], 'flux : allumés et en marche, Ginan en essai compris : vert');
     eq(await main(p).locator('[data-flux="hors"]').count(), 0, 'flux : tout allumé, rien d\'écarté');
+    await p.setViewportSize({ width: 390, height: 900 });
+    await ouvrir(p, 'flux.html');
+    eq([await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), await main(p).getByText('le trait pointillé').count()], [0, 0], 'flux : tout allumé à 390 px : rien ne dépasse, pas de légende pour un trait absent');
+    await p.setViewportSize({ width: 1440, height: 900 });
     await p.unroute('**/api/v1/vbs');
     await p.unroute('**/api/v1/ssr');
     await ouvrir(p, 'flux.html');

@@ -53,7 +53,7 @@ Aucun compte IA n'existe d'origine : un administrateur le crée. Ce qu'il lit es
 - outils de `rtkc-mcp`, sous `/api/v1/` : `agent/brief`, `agent/proposals`, `alerts`, `bases`,
   `bases/{mp}` et ses séries `qc`, `sky`, `rtk`, `hybrid`, `network`, `streams/{mp}/health`,
   `stats/rtcm`, `rovers/stats`, `ssr`, `search` ; et le manuel (`/manuel`) ;
-- vue d'ensemble, caster et moteur : `overview`, `monitoring`, `caster/status`, `network`, `ppp`,
+- vue d'ensemble, caster et moteur : `overview`, `monitoring`, `/api/v1/caster/status`, `network`, `ppp`,
   `ppp/bases/{mp}` et son `history`, `ai/budget`.
 
 Chaque réponse passe par la même protection que ci-dessus (`mh_agent_proteger`, appelée par

@@ -1746,6 +1746,8 @@ def regles():
     rg['copie_publique'] = copie_publique.charger()
     # Lignes que le Rust garde et que le C, voulu, efface, limitées aux scénarios nommés.
     rg['ecarts_c_lignes_rust_tous'] = ec.get('lignes_rust', [])
+    # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
+    rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
     return rg
 
 
@@ -1892,6 +1894,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_corps'] = [e for e in rg.get('ecarts_c_corps_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -1917,7 +1920,7 @@ def ecarts_c_scenarios_inconnus(rg):
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
-        + list(rg.get('ecarts_c_corps_tous', ()))
+        + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
@@ -3065,6 +3068,32 @@ def ecart_c_lignes_rust(rg, base):
         if t in out:
             out[t] = garde
     return out
+
+
+def ecart_c_textes_rust(rg, base):
+    """Texte que le hub C écrit autrement en base, voulu (ecarts_c.json, rubrique « textes_rust ») :
+    `rust` devient `c` dans la colonne nommée du relevé du Rust, puis tout reste comparé. Le C qui
+    reviendrait à l'ancien texte est donc un écart ; une déclaration qui ne sert pas aussi.
+    Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+    for e in rg.get('ecarts_c_textes_rust', ()):
+        t, col, n, lignes = e['table'], e['colonne'], 0, []
+        for l in out.get(t, []):
+            x = json.loads(l)
+            if isinstance(x.get(col), str) and e['rust'] in x[col]:
+                x[col] = x[col].replace(e['rust'], e['c'])
+                l = json.dumps(x, sort_keys=True, ensure_ascii=False)
+                n += 1
+            lignes.append(l)
+        if n:
+            out[t] = sorted(lignes)
+            print(f'  écart voulu déclaré, table {t} : « {e["rust"]} » du Rust attendu « {e["c"]} » sur {n} ligne(s) '
+                  f'(textes_rust de ecarts_c.json, {e["commit"]})')
+        else:
+            fautes.append(f'déclaration sans effet, table {t} : « {e["rust"]} » absent du Rust (textes_rust de ecarts_c.json)')
+    return out, fautes
 
 
 def comparer_bases(a, b):
@@ -4553,6 +4582,8 @@ def un_scenario(st, args, n, f, rg):
         ref_apres, c_apres = J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref)
         if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
+            ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
+            rapport['ecarts'] += erreurs_txt
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp
         rapport['ecarts'] += comparer_bases(ref_apres, c_apres)
