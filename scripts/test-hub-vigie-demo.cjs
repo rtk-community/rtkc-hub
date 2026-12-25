@@ -295,10 +295,17 @@ function decroissant(l) {
     ok(await main(p).locator('svg[role="img"] path[stroke-width="2.2"]').count() === 5, 'SSR : courbe des écarts (5 sources)');
     ok(await main(p).locator('tr[data-calculs="flux"]').count() === 5 && /RTCM 1060/.test(await main(p).locator('section[data-calculs="flux"]').innerText()), 'SSR : flux SSR fictifs (messages, débit, satellites G · E · R · C)');
     ok(await main(p).locator('tr[data-calculs="alerte"][data-genre="gap"]').count() >= 10 && await main(p).locator('tr[data-calculs="alerte"][data-genre="late"]').count() >= 10, 'SSR : alertes de trou et de retard');
+    const plis = main(p).locator('.reception .chb');
+    const deplier = plis.first();
+    ok(await plis.count() === 6, 'SSR : six détails de source consultables');
+    await deplier.click();
+    ok(await deplier.getAttribute('aria-expanded') === 'true', 'SSR : détail ouvert sans écriture');
     let restants = await actifs(p);
-    ok(restants.length === 0 && await main(p).locator('button[data-fictif-bouton]').count() >= 10, 'SSR : tous les boutons et champs désactivés', restants.join(', '));
+    ok(restants.length === await plis.count(), 'SSR : seuls les boutons de détail restent actifs');
+    ok(await main(p).locator('button:not(.chb):not(:disabled),input:not(:disabled),select:not(:disabled)').count() === 0 && await main(p).locator('button[data-fictif-bouton]').count() >= 10, 'SSR : tous les boutons et champs désactivés', restants.join(', '));
     await main(p).locator('#ssr-ajouter').click({ force: true });
     await main(p).locator('button[data-ssr="supprimer"]').first().click({ force: true });
+    ok(await main(p).locator('#ssr-f-ok').isDisabled(), 'SSR : aucune création de source fictive');
     await main(p).locator('#ssr-f-ok').click({ force: true });
     await p.waitForTimeout(500);
     ok(dialogues === 0 && !dem.some((x) => !x.startsWith('GET ')), 'SSR : clics forcés sur les boutons désactivés : rien n’est envoyé', dem.filter((x) => !x.startsWith('GET ')).join(', '));
