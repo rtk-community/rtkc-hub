@@ -62,6 +62,13 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
     if(!seul)assert.deepEqual(await main.locator('.reception .bt > b').allTextContents(),['IGS','CNES','BKG','GINAN','BRDC']);
     if(seul) assert.equal(await main.locator('.bh .mp').innerText(),
       await main.evaluate(m=>m.closest('[data-lang]').dataset.lang)==='fr'?'poids 0,5':'weight 0.5');
+    const bilan=await main.locator('.ver').first().innerText();
+    if (seul) assert.match(bilan,/Aucune éphéméride reçue|No ephemerides received/);
+    if (etat==='normal') assert.match(bilan,/3 sources (mêlées et d’accord|mixed and in agreement).*4 s/);
+    if (etat==='panne') {
+      assert.match(bilan,/CNES.*BKG.*1 source.*2.*5 rovers.*12/s);
+      assert.equal(await main.locator('#ssr-compte-reserve').getAttribute('data-id'),'3');
+    }
     const rang=seul?0:etat==='normal'?1:2;
     if (seul) await main.locator('.reception .chb').nth(rang).click();
     if(!seul) await photo('-reception');
@@ -80,6 +87,11 @@ verifier('2-sources','ssr.html',['neuf','normal','panne','isolee','demo-illisibl
     await page.keyboard.press('Escape');
     assert.equal(await main.locator('[role=alertdialog]').count(),0);
     assert.equal(await inter.isChecked(),true);
+    if (etat==='panne') {
+      await main.locator('#ssr-compte-reserve').click();
+      await main.locator('#ssr-f-user:focus').waitFor();
+      assert.equal(await main.locator('#ssr-f-nom').inputValue(),'BKG');
+    }
   } else {
     assert.equal(await main.locator('.neuf').count(),1);
   }

@@ -551,10 +551,26 @@
           (op && formulaireOuvert ? formulaire(lg,t,d) : "") +
           VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
       }
-      var panne = melees.find(function (x) { return !recue(x); });
-      var explication = "";
-      if (panne && absent) { explication = " " + Vigie.esc(panne.name) + " · " + etatSource(panne,t)[1] + " · " +
-        VC.chiffre(cons.sessions,lg) + " rovers · " + VC.chiffre(basesPPP(cfg,cons),lg) + " bases PPP"; }
+      var pannes = melees.filter(function (x) { return !recue(x); });
+      var reservee = pannes.find(function (x) { return x.state?.status === "reserved" && !ancien(x.state.updated_at); });
+      var sansEph = !l.some(function (x) { return x.kind === "eph" && recue(x); });
+      var diagnostic = pannes.map(function (x) {
+        return Vigie.esc(x.name) + " · " + etatSource(x,t)[1] + ".";
+      });
+      if (sansEph) { diagnostic.push(T("Aucune éphéméride reçue.","No ephemerides received.")); }
+      if (absent || pannes.length) {
+        diagnostic.push(T("Il reste ","There are ") + actifs.length +
+          (actifs.length===1 ? T(" source"," source") : " sources") +
+          T(", il en faut ",", required ") + VC.chiffre(cfg.min_providers,lg) + ".");
+      }
+      if (absent || tard || e[0]==="err") {
+        if (!diagnostic.length) { diagnostic.push(T("Cause inconnue.","Unknown cause.")); }
+        var nbPPP = basesPPP(cfg,cons);
+        diagnostic.push(VC.chiffre(cons.sessions,lg) + (cons.sessions===1?" rover":" rovers") +
+          T(" et "," and ") + VC.chiffre(nbPPP,lg) + (nbPPP===1?T(" base PPP"," PPP base"):T(" bases PPP"," PPP bases")) +
+          (tard ? T(" ne reçoivent plus ces corrections."," no longer receive these corrections.") :
+            T(" utilisent ce flux."," use this stream.")));
+      }
       var accord=actifs.length>1&&actifs.every(function(x) {
         var valeurs=ecarts(x,d.hist);
         return valeurs && valeurs.every(function(v,i){return Number.isFinite(v)&&Math.abs(v)<VC.SEUILS[i];});
@@ -562,10 +578,13 @@
       var info = actifs.length + (actifs.length===1 ? T(" source mêlée"," source mixed") : T(" sources mêlées"," sources mixed")) +
         (accord?T(" et d’accord entre elles"," and in agreement"):"")+".";
       if (c && c.last_combined_at) {info += T(" Dernier calcul "," Last computation ")+VC.ilya(c.last_combined_at,lg)+".";}
-      haut += VC.verdict(!cfg.enabled?"mut":tard?"err":e[0],resume,!cfg.enabled ?
-        T("Aucun flux combiné demandé.","No combined stream requested.") : absent ?
-        T("Fournisseurs insuffisants","Not enough providers")+" · "+actifs.length+" / "+cfg.min_providers+explication :
-        e[0]==="err"||tard?T("Cause inconnue","Unknown cause"):info);
+      if (!absent && !tard && e[0]!=="err") { diagnostic.unshift(info); }
+      var niveau = !cfg.enabled ? "mut" : tard || e[0]==="err" ? "err" :
+        absent || sansEph || pannes.length ? "warn" : e[0];
+      var reprendre = op && !fx && reservee ? VR.bouton(T("Donner un autre compte à ","Use another account for ") +
+        Vigie.esc(reservee.name),{attrs:' id="ssr-compte-reserve" data-id="'+Number(reservee.id)+'"'}) : "";
+      haut += VC.verdict(niveau,resume,!cfg.enabled ?
+        T("Aucun flux combiné demandé.","No combined stream requested.") : diagnostic.join(" ") + (reprendre?" "+reprendre:""));
       if (!op) { haut += VC.note(en ? "Operators only." : "Réservé aux opérateurs."); }
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
       function usage(icone,nombre,nom,url) {
@@ -658,8 +677,12 @@
         });
       }
       // Panneau des comptes : saisir un autre compte (formulaire de la source, sur l'identifiant), désactiver.
-      b = $("ssr-autre-compte");
-      if (b) { var ba = b; ba.addEventListener("click", function () { choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-user"); }); }
+      main.querySelectorAll("#ssr-autre-compte, #ssr-compte-reserve").forEach(function (ba) {
+        ba.addEventListener("click", function () {
+          choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null;
+          o.rendre(); allerForm("ssr-f-user");
+        });
+      });
       var basculer = async function (x, bt) {
         if (bt.type === "checkbox") { bt.checked = x.enabled; }
         if (x.enabled && !await VC.confirmer(bt,lg,VC.effetSSR(d.ssr,x,lg),en ? "Turn off" : "Éteindre")) { return; }
