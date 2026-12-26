@@ -87,7 +87,7 @@ function lotInvitations(id, nb, debut) {
     const r = await api(p, 'POST', '/api/v1/auth/login', { username: nom, password: mdp });
     return { ctx, p, r };
   }
-  const capt = async (p, nom) => { if (process.env.VIGIE_CAPTURES) await p.screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'appairages-' + nom + '.png'), fullPage: true }); };
+  const capt = async (p, nom) => { if (process.env.VIGIE_CAPTURES) await p.screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'appairages-' + nom + '.png'), fullPage: true, animations: 'disabled', scale: 'css' }); };
   const vis = (p) => p.locator('[data-lang]:not([hidden])');
   const main = (p) => vis(p).locator('main');
   const dlg = (p) => vis(p).locator('.voile .dlg');

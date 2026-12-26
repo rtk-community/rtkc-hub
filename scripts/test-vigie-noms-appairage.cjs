@@ -58,7 +58,7 @@ essai(async ({page, bloc, api, ouvrir}) => {
     for (const width of [1440,390]) {
       await page.setViewportSize({width,height:900});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      await page.screenshot({path:require('path').join(process.env.VIGIE_CAPTURES, 'observation-' + width + '.png'),fullPage:true});
+      await page.screenshot({path:require('path').join(process.env.VIGIE_CAPTURES, 'observation-' + width + '.png'),fullPage:true,animations:'disabled',scale:'css'});
     }
     await page.setViewportSize(taille);
   }
