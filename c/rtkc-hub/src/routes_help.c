@@ -23,6 +23,7 @@
 #include "http.h"
 #include "log.h"
 #include "markdown.h"
+#include "manuel_vue.h"
 #include "nom_hub.h"
 #include "pages_rust.h"
 #include "publiques.h"
@@ -205,7 +206,7 @@ static int render(const char *md, size_t n, bool fr, char **out, size_t *out_len
 	mh_buf_puts(&page, fr ? "fr" : "en");
 	mh_buf_puts(&page, PAGE_HELP_1);
 	mh_buf_puts(&page, fr ? "Aide — " MH_NOM_HUB_DEFAUT : "Help — " MH_NOM_HUB_DEFAUT);
-	mh_buf_puts(&page, PAGE_HELP_2);
+	mh_buf_puts(&page, MH_MANUEL_TETE);
 	/* Écart voulu avec help.rs (banc/scenarios/aide.json, « ecarts_voulus ») : le lien « Français »
 	 * de /help mène au manuel des opérateurs, /manuel?lang=fr, et non à /aide (page publique Vigie,
 	 * éteinte par défaut). « lang=fr » : /manuel suit sinon la langue du navigateur, et un
@@ -215,10 +216,13 @@ static int render(const char *md, size_t n, bool fr, char **out, size_t *out_len
 	mh_buf_puts(&page, fr ? "English" : "Français");
 	mh_buf_puts(&page, PAGE_HELP_4);
 	mh_buf_puts(&page, fr ? "Retour au back-office" : "Back to the back-office");
-	mh_buf_puts(&page, PAGE_HELP_5);
+	mh_buf_puts(&page, "</a></header>\n<div class=\"wrap\"><nav><details><summary>");
+	mh_buf_puts(&page, fr ? "Sommaire" : "Contents");
+	mh_buf_puts(&page, "</summary><input type=\"search\" placeholder=\"");
 	mh_buf_puts(&page, fr ? "Filtrer le sommaire" : "Filter contents");
 	mh_buf_puts(&page, PAGE_HELP_6);
 	nav(&page, md, n);
+	mh_buf_puts(&page, "</details>");
 	mh_buf_puts(&page, PAGE_HELP_7);
 	if (body.len)
 		mh_buf_put(&page, body.data, body.len);
