@@ -18,6 +18,9 @@ set -euo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
+# Entretien automatique de git coupé dans ces dépôts jetables : lancé en arrière-plan, il écrivait
+# encore pendant le ménage final, qui échouait alors.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
 n=0 echecs=0
 ok() { n=$((n + 1)); echo "ok    $1"; }
 ko() { n=$((n + 1)); echecs=$((echecs + 1)); echo "ÉCHEC $1"; }
@@ -58,6 +61,7 @@ cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A
 git clone -q --bare "$t/a" "$t/origine.git"
+git -C "$t/origine.git" config receive.autogc false # le dépôt qui reçoit ne lit pas GIT_CONFIG_*
 git clone -q "$t/origine.git" "$t/inst"
 printf 'HUB_LAN_ADDR=127.0.0.1\nHUB_TLS_SANS=127.0.0.1\n' > "$t/inst/.env"
 mkdir -p "$t/inst/data/antex" "$t/inst/data/host" && echo factice > "$t/inst/data/antex/igs20.atx"
