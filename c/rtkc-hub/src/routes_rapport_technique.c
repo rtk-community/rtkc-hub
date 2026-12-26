@@ -329,7 +329,7 @@ static void machine(bilan *b, historique *h)
 			}
 			fprintf(f,"%s / ",noms[j-1]);
 			rt_nombre(f,min,-60,160,1); rt_texte(f," / ");
-			rt_nombre(f,n ? somme/n:NAN,-60,160,1); rt_texte(f," / ");
+			rt_nombre(f,n != 0.0 ? somme/n:NAN,-60,160,1); rt_texte(f," / ");
 			rt_nombre(f,max,-60,160,1); rt_texte(f,"\n");
 		}
 		double precedent=NAN;

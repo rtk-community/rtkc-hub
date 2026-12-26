@@ -701,7 +701,7 @@ static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const si
 		d->avant += b[i].avant;
 		d->apres += b[i].apres;
 	}
-	rc = mh_near_simuler(b, nb, w, nr, *avance, suite ? suite : *avance, alerte, bilan);
+	rc = mh_near_simuler(b, nb, w, nr, *avance, suite != 0.0 ? suite : *avance, alerte, bilan);
 out:
 	free(b);
 	free(w);
@@ -880,7 +880,7 @@ static json_t *comptages(mh_db *db, json_t *releve_caster)
 
 static json_t *valeurs(const mh_near_reglage *r, double avance)
 {
-	return json_pack("{s:b,s:f,s:f}", "enabled", (int)r->actif, "hysteresis_m", r->avance ? r->avance : avance,
+	return json_pack("{s:b,s:f,s:f}", "enabled", (int)r->actif, "hysteresis_m", r->avance != 0.0 ? r->avance : avance,
 			 "alert_km", r->km);
 }
 
@@ -899,7 +899,7 @@ static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, 
 	bool modifiable;
 	double avance = avance_fichier(cfg, &modifiable);
 	bool pending = sync < 0 || mh_caster_pending(cfg) || (!d.cause && near_present(&d) != r.actif) ||
-		       (r.avance && r.avance != avance);
+		       (r.avance != 0.0 && r.avance != avance);
 	json_t *res = d.cause ? json_pack("{s:n,s:n}", "bases", "rovers") : comptages(db, d.releve);
 	json_t *v = valeurs(&r, avance);
 	if (v)
@@ -917,7 +917,7 @@ static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, 
 		if (ecriture) {
 			/* pending décrit tout le service. Le résultat de ce PUT ne dépend
 			 * pas d’une avance écrite en parallèle par un autre administrateur. */
-			if (sync >= 0 && avance_demandee && avance_demandee != avance) {
+			if (sync >= 0 && avance_demandee != 0.0 && avance_demandee != avance) {
 				json_object_set_new(res, "caster_reloaded", json_false());
 				json_object_set_new(res, "caster_error", json_string("avance NEAR en attente"));
 			} else {
@@ -1011,7 +1011,7 @@ void mh_h_c_seul_near_put(mh_ctx *c)
 		apres.actif = f[0].b;
 		json_object_set_new(modifs, "enabled", json_boolean(apres.actif));
 	}
-	if (f[1].present && f[1].d != (r.avance ? r.avance : avance)) {
+	if (f[1].present && f[1].d != (r.avance != 0.0 ? r.avance : avance)) {
 		apres.avance = f[1].d;
 		json_object_set_new(modifs, "hysteresis_m", json_real(apres.avance));
 	}

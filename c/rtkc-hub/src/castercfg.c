@@ -1509,7 +1509,7 @@ static const mh_config *couvert_cfg;
 
 static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, size_t el)
 {
-	if (!avance_m)
+	if (avance_m == 0.0)
 		return 0;
 	char path[4096];
 	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
