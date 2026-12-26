@@ -9,3 +9,4 @@ cb6409c49e78b0218cbbe27f81da7b1cf1b481030ac41001ed90eb1fb8fdfb2b  src/ntrip/diff
 a897b6d3fbc47c8599e5f68b5e60aaa2ce4382d418706b550ef82f95a868b047  src/ntrip/interne.h
 cdae357e2d5a13ba786a9ba4ea56fb15b1f2c49f02087416213107b6b2161cab  src/rtcm/msm.c
 51d65ea67feb9cca13a0bcd1dbe6d3cc741ed2f57d5694e9d6ffd0ee9ad2bef9  src/rtcm/msm.h
+78b6bb797564be4efd4e7c4be5092b833690419cd184ac1f5006f3b8fce2dda9  src/ntrip/near.c

@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..bc6fbe6 100644
+index 9552447..c27202e 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -193,0 +194,2 @@ void base_desabonner(struct connexion *rover)
@@ -402,11 +402,65 @@ index 9552447..bc6fbe6 100644
 +	return MSM_OK;
 +}
 +
-@@ -391,0 +450,3 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -332,0 +391,52 @@ static void compter_type(struct base_vivante *b, unsigned int type)
++// Ne conclure que sur des types auxiliaires connus ou une époque effectivement répétée.
++// Une horloge système mal calée ne doit pas faire disparaître les bases de NEAR.
++[[nodiscard]] static bool auxiliaire(unsigned int t)
++{
++	return (t >= 1005 && t <= 1008) || t == 1019 || t == 1020 || t == 1033 ||
++	       t == 1041 || t == 1042 || (t >= 1044 && t <= 1046) || t == 1230;
++}
++
++static void suivre_corrections(struct service *s, struct base_vivante *b, const struct rtcm_paquet *p,
++			       const struct rtcm_msm_epoque *e, time_t maintenant)
++{
++	if (b->vbs) {
++		return;
++	}
++	bool avant = b->sans_corrections;
++	if (e != nullptr && e->mesures) {
++		b->observations_vues = true;
++		if (!b->epoque_connue || b->station_epoque != e->station || b->indice_epoque != e->ms) {
++			b->epoque_connue = true;
++			b->station_epoque = e->station;
++			b->indice_epoque = e->ms;
++			b->repetitions = 0;
++			b->sans_corrections = false;
++		}
++	} else if (p->genre == RTCM_TRAME && auxiliaire(p->type)) {
++		// Une position entre deux observations lentes ne constitue pas une preuve.
++		if (b->observations_vues) {
++			return;
++		}
++	} else {
++		// Une observation ancienne génération, un format inconnu ou un trou de
++		// décodage interrompt le constat. L'accès direct ne dépend jamais de lui.
++		b->observations_vues = true;
++		b->epoque_connue = false;
++		b->repetitions = 0;
++		b->sans_corrections = false;
++	}
++	if (b->epoque_connue || !b->observations_vues) {
++		if (b->repetitions == 0) {
++			b->debut_constat = maintenant;
++		}
++		if (b->repetitions < 4) {
++			b->repetitions++;
++		}
++		b->sans_corrections = b->repetitions >= 4 && maintenant - b->debut_constat >= 30;
++	}
++	if (b->sans_corrections != avant) {
++		near_invalider(s);
++		near_regler(s);
++	}
++}
++
+@@ -391,0 +502,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
-+	bool examine = false, valide = false;
-@@ -399 +460,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
++	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
+@@ -399 +513,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 +		enum resultat_msm resultat = MSM_OK;
 +		if (p->genre == RTCM_BRUT) {
@@ -414,12 +468,8 @@ index 9552447..bc6fbe6 100644
 +				r->attente_msm->nb = 0;
 +			}
 +		} else if (r->filtre != nullptr) {
-@@ -400,0 +467,12 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -400,0 +520,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +				longueur = 0;
-+			}
-+			if (msm && !examine) {
-+				valide = p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
-+				examine = true;
 +			}
 +			if (valide) {
 +				resultat = regrouper(r, &epoque, &octets, &longueur, max);
@@ -427,7 +477,7 @@ index 9552447..bc6fbe6 100644
 +				r->attente_msm->nb = 0;
 +			}
 +			if (resultat == MSM_OK && longueur == 0) {
-@@ -406 +484,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +533,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (resultat == MSM_PLEIN) {
 +			coupes++;
@@ -436,13 +486,18 @@ index 9552447..bc6fbe6 100644
 +			connexion_fermer(r);
 +		} else if (resultat == MSM_MEMOIRE || evbuffer_add(sortie, octets, longueur) != 0) {
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..0cd86ee 100644
+index 023807e..96cc1c1 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -161,0 +162 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
+@@ -250,0 +252,4 @@ struct base_vivante {
++	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
++	time_t debut_constat;
++	unsigned int indice_epoque, station_epoque, repetitions;
++	bool epoque_connue, observations_vues, sans_corrections;
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
-index c2f2c19..0afd9a7 100644
+index c2f2c19..e17c94f 100644
 --- a/src/rtcm/msm.c
 +++ b/src/rtcm/msm.c
 @@ -57,0 +58,67 @@
@@ -497,7 +552,7 @@ index c2f2c19..0afd9a7 100644
 +	} else if (constellation == 112) {
 +		ms = (ms + 14000U) % semaine;
 +	}
-+	*e = (struct rtcm_msm_epoque){lire(m, bits, 12, 12), ms, sans_jour, lire(m, bits, 54, 1) != 0};
++	*e = (struct rtcm_msm_epoque){lire(m, bits, 12, 12), ms, sans_jour, lire(m, bits, 54, 1) != 0, ncel != 0};
 +	return true;
 +}
 +
@@ -514,15 +569,16 @@ index c2f2c19..0afd9a7 100644
 +}
 +
 diff --git a/src/rtcm/msm.h b/src/rtcm/msm.h
-index 47e4b5e..d940f01 100644
+index 47e4b5e..177b10f 100644
 --- a/src/rtcm/msm.h
 +++ b/src/rtcm/msm.h
-@@ -18,0 +19,12 @@ enum {
+@@ -18,0 +19,13 @@ enum {
 +struct rtcm_msm_epoque {
 +	unsigned int station;
 +	unsigned int ms; // millisecondes de la semaine GPS
 +	bool sans_jour; // GLONASS : jour non renseigné
 +	bool suite; // DF393
++	bool mesures; // au moins une cellule présente
 +};
 +
 +// Trame entière au CRC déjà vérifié. Faux si les masques ou les mesures ne tiennent pas.
@@ -530,3 +586,10 @@ index 47e4b5e..d940f01 100644
 +// Sur la copie d'une trame MSM vérifiée, poser DF393 à zéro et refaire son CRC.
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
+diff --git a/src/ntrip/near.c b/src/ntrip/near.c
+index c7b1ce8..98aceaf 100644
+--- a/src/ntrip/near.c
++++ b/src/ntrip/near.c
+@@ -77 +77 @@ struct near_liste {
+-	if (e->no_near) {
++	if (e->no_near || b->sans_corrections) {
