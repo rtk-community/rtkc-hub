@@ -701,7 +701,7 @@ static void appliquer_relais(mh_ctx *c, mh_db *db, json_t *reponse)
 	char err[512] = "";
 	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0) {
 		mh_warn("configuration du caster après changement d'un relais : %s", err);
-		json_object_set_new(reponse, "warning", json_string("Relais enregistré, configuration du caster non appliquée."));
+		json_object_set_new(reponse, "warning", json_string("Modification enregistrée, configuration du caster non appliquée."));
 	}
 	mh_resp_json(c, 200, reponse);
 }

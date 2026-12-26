@@ -2158,10 +2158,6 @@ def ecart_c_contrat(e, req, a):
                      'request_id': '<request_id>', 'retry_after_s': None, 'retryable': False})
             del r['texte']
             return r, []
-        if req.get('methode') == 'DELETE' and req.get('chemin') == '/api/v1/transforms/${t1}':
-            r = dict(a, corps=dict(corps, warning="Relais enregistré, configuration du caster non appliquée."))
-            r['texte'] = json.dumps(r['corps'], ensure_ascii=False, separators=(',', ':'))
-            return r, []
         return a, ['relais : requête hors contrat']
     if contrat == 'vbs_lecteur':
         if (req.get('methode') != 'GET' or req.get('chemin') != '/api/v1/vbs/rovers'

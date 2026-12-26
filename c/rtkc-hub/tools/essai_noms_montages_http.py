@@ -42,6 +42,23 @@ def parcours(sql, appel, racine):
     appel('POST', 'transforms', 409, {'name': 'ancien', 'source_mount': 'ORIG',
                                     'target_mount': 'FIN', 'rules': {}})
     appel('PATCH', 'transforms/999999', 404, {'enabled': False})
+
+    def modifier(methode, chemin, donnees=None):
+        rep = appel(methode, chemin, 200, donnees)
+        verifier(rep.get('warning') == 'Modification enregistrée, configuration du caster non appliquée.',
+                 f'{methode} : diffusion non appliquée signalée')
+        return rep
+
+    relais = modifier('POST', 'transforms', {'name': 'Relais', 'source_mount': 'ORIG',
+                                             'target_mount': 'DEST', 'rules': {}, 'enabled': True})
+    chemin = f"transforms/{relais['id']}"
+    modifier('PATCH', chemin, {'enabled': False})
+    verifier(sql("SELECT enabled FROM transform_rules WHERE target_mount='DEST'") == 'f', 'arrêt enregistré')
+    # La suppression doit modifier la publication. Le banc relais couvre le cas déjà arrêté.
+    modifier('PATCH', chemin, {'enabled': True})
+    modifier('DELETE', chemin)
+    verifier(sql("SELECT count(*) FROM transform_rules WHERE target_mount='DEST'") == '0', 'relais supprimé')
+
     sql("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,code,peer_ip,
            expires_at,reveal_before) VALUES ('demande','pending','essai','essai','essai','essai',
            '123456','127.0.0.1',now()+interval '1 hour',now()+interval '1 minute')""")
