@@ -14,6 +14,7 @@
 #include <openssl/rsa.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
+#include <openssl/x509v3.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1525,6 +1526,7 @@ typedef struct {
 	const char *cn;
 	const unsigned char (*ips)[16]; /* adresses (4 ou 16 octets : ipl) */
 	const size_t *ipl;
+	char *const *noms; /* nom DNS lorsque ipl vaut zéro */
 	size_t nips;
 	int64_t not_before, not_after;
 	const unsigned char *aki; /* identifiant de clé de l'émetteur (AKI), ou nullptr */
@@ -1572,8 +1574,12 @@ static int cert_build(const cert_params *cp, const mkey *subject, const mkey *is
 		mh_buf v, s;
 		mh_buf_init(&v, 0);
 		mh_buf_init(&s, 0);
-		for (size_t i = 0; i < cp->nips; i++)
-			der_tlv(&s, 0x87, cp->ips[i], cp->ipl[i]);
+		for (size_t i = 0; i < cp->nips; i++) {
+			if (cp->ipl[i])
+				der_tlv(&s, 0x87, cp->ips[i], cp->ipl[i]);
+			else
+				der_tlv(&s, 0x82, cp->noms[i], strlen(cp->noms[i]));
+		}
 		der_wrap(&v, 0x30, &s);
 		/* critique seulement si le nom distinctif est vide (jamais ici) */
 		der_ext(&exts, OIDV_SAN, sizeof OIDV_SAN, false, &v);
@@ -1767,6 +1773,36 @@ static bool str_eq(const char *a, size_t al, const char *b, size_t bl)
 	return al == bl && (al == 0 || memcmp(a, b, al) == 0);
 }
 
+static size_t parse_ip(const char *s, unsigned char out[16]);
+
+/* Relire le certificat lui-même, même si les métadonnées annoncent la liste attendue. */
+static bool identites(const mh_pem *pem, char *const *sans, size_t n)
+{
+	BIO *bio = BIO_new_mem_buf(pem->der, (int)pem->len);
+	X509 *x = bio ? d2i_X509_bio(bio, nullptr) : nullptr;
+	BIO_free(bio);
+	if (!x)
+		return false;
+	GENERAL_NAMES *noms = X509_get_ext_d2i(x, NID_subject_alt_name, nullptr, nullptr);
+	bool ok = noms ? (size_t)sk_GENERAL_NAME_num(noms) == n : n == 0;
+	for (size_t i = 0; ok && i < n; ++i) {
+		unsigned char ip[16];
+		size_t l = parse_ip(sans[i], ip);
+		GENERAL_NAME *v = sk_GENERAL_NAME_value(noms, (int)i);
+		if (!v || v->type != (l ? GEN_IPADD : GEN_DNS)) {
+			ok = false;
+			break;
+		}
+		const ASN1_STRING *a = l ? v->d.iPAddress : v->d.dNSName;
+		const void *ref = l ? (const void *)ip : (const void *)sans[i];
+		size_t taille = l ? l : strlen(sans[i]);
+		ok = a && (size_t)ASN1_STRING_length(a) == taille && !memcmp(ASN1_STRING_get0_data(a), ref, taille);
+	}
+	GENERAL_NAMES_free(noms);
+	X509_free(x);
+	return ok;
+}
+
 /* server_matches : lot version 1, même AC, mêmes adresses, profil courant, plus de 30 jours ;
  * certificat émis par l'AC (émetteur, signature), clé correspondante, échéance identique. */
 static bool server_matches(const server_bundle *s, const char *ca_pem, size_t ca_len, const char *fp,
@@ -1800,7 +1836,8 @@ static bool server_matches(const server_bundle *s, const char *ca_pem, size_t ca
 	if (x509_parse(cp.der, cp.len, &ca) && x509_parse(sp.der, sp.len, &c) && sl_eq(c.issuer, ca.subject) &&
 	    x509_verify(ca.spki_alg, ca.spki_bits, c.sigalg, c.sig, c.tbs, &e) == 0 &&
 	    key_from_pem(s->key, s->keyl, &k, &e) == 0) {
-		ok = sl_is(c.spki_bits, k.raw, k.rawl) && c.not_after == s->meta.not_after;
+		ok = sl_is(c.spki_bits, k.raw, k.rawl) && c.not_after == s->meta.not_after &&
+		     identites(&sp, sans, nsans);
 		mkey_free(&k);
 	}
 	mh_pem_free(&cp);
@@ -2130,12 +2167,39 @@ static size_t parse_ip(const char *s, unsigned char out[16])
 	return 0;
 }
 
-/* parse_sans : adresses IP seulement. */
+/* Noms complets ASCII (les noms internationalisés sont fournis en A-label).
+ * Un dernier label entièrement numérique ne rattrape jamais une IP mal formée. */
+static bool nom_dns(const char *s)
+{
+	size_t n = strlen(s), label = 0;
+	bool lettre = false, point = false;
+	if (n > 253)
+		return false;
+	for (size_t i = 0; i < n; ++i) {
+		char ch = s[i];
+		if (ch == '.') {
+			if (!label || s[i - 1] == '-')
+				return false;
+			label = 0;
+			lettre = false;
+			point = true;
+			continue;
+		}
+		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'))
+			lettre = true;
+		else if (!(ch >= '0' && ch <= '9') && !(ch == '-' && label))
+			return false;
+		if (++label > 63)
+			return false;
+	}
+	return point && lettre && s[n - 1] != '-';
+}
+
 static int parse_sans(char *const *sans, size_t n, unsigned char (*ips)[16], size_t *ipl, mh_buf *err)
 {
 	for (size_t i = 0; i < n; i++) {
 		ipl[i] = parse_ip(sans[i], ips[i]);
-		if (!ipl[i]) {
+		if (!ipl[i] && !nom_dns(sans[i])) {
 			mh_buf_putf(err, "HUB_TLS_SANS : adresse IP attendue, « %s »", sans[i]);
 			return -1;
 		}
@@ -2255,7 +2319,7 @@ int mh_tls_ensure(const char *dir, char *const *sans, size_t nsans, mh_tls_mater
 	have_key = true;
 	int64_t issued = now_s();
 	cert_params cp = {.ca = false, .cn = "Hub de RTK Community", .ips = (const unsigned char (*)[16])ips, .ipl = ipl,
-			  .nips = nsans, .not_before = issued - 3600, .not_after = issued + (int64_t)MH_TLS_SERVER_DAYS * 86400};
+			  .noms = sans, .nips = nsans, .not_before = issued - 3600, .not_after = issued + (int64_t)MH_TLS_SERVER_DAYS * 86400};
 	unsigned char aki[1024];
 	size_t akil = 0;
 	{

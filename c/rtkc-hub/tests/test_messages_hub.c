@@ -299,6 +299,8 @@ int main(void)
 	essai(cat, "base passée automatiquement en « quarantaine » : antenne déplacée : déplacement de 1.2 m (horizontal) / 0.3 m (vertical) par PPP",
 	      "surv.action",
 	      "[{\"msg_code\":\"surv.quarantaine\",\"params\":[]},{\"msg_code\":\"surv.deplacee\",\"params\":[{\"msg_code\":\"surv.deplacement\",\"params\":[]},\"1.2\",\"0.3\",{\"msg_code\":\"surv.source_ppp\",\"params\":[]}]}]");
+	essai(cat, "identifiants de station RTCM incohérents", "service.identifiants", "[]");
+	essai(cat, "observations interrompues au-delà de trois intervalles mesurés", "service.interruption", "[]");
 	essai(cat, "le service rendu aux rovers sur QVNT est en panne : connexion impossible ; position de la base (1005/1006) non reçue (mesuré par le caster interne caster:2101 : adresse publique non configurée, chemin public non essayé)",
 	      "service.etat",
 	      "[\"QVNT\",{\"msg_code\":\"service.panne\",\"params\":[]},[{\"msg_code\":\"service.connexion\",\"params\":[]},{\"msg_code\":\"service.sans_position\",\"params\":[]}],{\"msg_code\":\"service.mesure_interne_seul\",\"params\":[\"caster:2101\"]}]");
@@ -345,6 +347,9 @@ int main(void)
 	essai(cat, "DNS ntrip (à blanc) : le serveur a-1 est en panne ; rien n'est écrit chez le fournisseur", "dns.panne_blanc",
 	      "[\"ntrip\",\"a-1\"]");
 	essai(cat, "un message que le hub n'écrit pas", nullptr, nullptr);
+	essai(cat, "PPS du récepteur absent", "decipede.pps", "[]");
+	essai(cat, "inclinaison de l'antenne changée de 1.50° (seuil 1°) ; le PPP du hub confirmera ou non un déplacement",
+	      "decipede.inclinaison", "[\"1.50\",\"1\"]");
 	essai(cat, "caster injoignable", "reseau.caster", "[]");
 	/* Entrées dures : longues, répétitives, octets quelconques (pas de plantage ni de fuite). */
 	{

@@ -12,6 +12,8 @@
 
 const mh_msg_gabarit mh_msg_gabarits[] = {
 	/* GABARITS-DEBUT */
+	{"decipede.pps", "PPS du récepteur absent"},
+	{"decipede.inclinaison", "inclinaison de l'antenne changée de {0}° (seuil {1}°) ; le PPP du hub confirmera ou non un déplacement"},
 	{"securite.rafale", "Rafale d'échecs de connexion ({0*}) : connexion suspendue {1} s, puis attente doublée à chaque nouvel échec. Cause probable : quelqu'un essaie des mots de passe, ou un mot de passe oublié. Que faire : si ce n'est pas vous, vérifiez que l'administration n'est pas joignable d'internet (redirections de la box, UPnP, IPv6), gardez HUB_AUTH=on et activez la double authentification ; si c'est vous, attendez la fin du délai ou réinitialisez le mot de passe sur la machine."},
 	{"securite.leurre", "Identifiant piège « {0} » essayé depuis {1}. Aucun compte ne porte ce nom : c'est la signature d'un robot qui essaie des mots de passe. Cause probable : l'administration est joignable par quelqu'un qui ne devrait pas la voir (internet, ou un appareil compromis du réseau local). Que faire : vérifiez les redirections de la box, l'UPnP et l'IPv6 ; si l'adresse est du réseau local, un appareil de votre réseau est peut-être compromis : identifiez-le et isolez-le."},
 	{"securite.piege", "Appareil suspect sur le réseau local : {0} a tenté le(s) port(s) piège {1} ({2}). Aucun service n'y répond ici : seul un balayage ou un logiciel malveillant les essaie. Cause probable : un appareil de votre réseau est peut-être compromis, ou un outil d'inventaire. Que faire : identifiez l'appareil {3} (liste des appareils de la box), isolez-le ou débranchez-le s'il n'est pas à vous, puis changez les mots de passe qu'il a pu voir."},
@@ -97,6 +99,8 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"surv.action", "base passée automatiquement en « {0*} » : {1*}"},
 	{"hub.relais_muets", "relais sans compte rendu depuis 5 min : {0,}"},
 	{"service.premiere_trame", "première trame après {0} ms (plus de {1} ms)"},
+	{"service.identifiants", "identifiants de station RTCM incohérents"},
+	{"service.interruption", "observations interrompues au-delà de trois intervalles mesurés"},
 	{"service.sans_msm", "aucune observation (messages MSM) reçue"},
 	{"recepteur.maj_echec", "mise à jour du récepteur {0} vers {1} : {2*} ({3*})"},
 	{"surv.source_reseau", "ajustement du réseau de lignes de base"},

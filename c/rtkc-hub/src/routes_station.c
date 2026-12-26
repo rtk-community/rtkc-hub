@@ -29,6 +29,7 @@
 #include "text.h"
 #include "vbs.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 /* station::reply : 200 et l'enveloppe des stations ; prend `v`. */
@@ -139,8 +140,8 @@ static json_t *rover_meta(mh_db *db, const mh_config *cfg)
 		json_decref(f);
 		f = nullptr;
 	}
-	return json_pack("{s:[s, s], s:o, s:{s:i, s:s, s:o}, s:{s:s, s:s, s:s}, s:{s:f, s:f}}", "levels", "public",
-			 "device", "features", f, "ntrip", "port", 2101, "near_mountpoint", "NEAR", "vbs_mountpoint",
+	return json_pack("{s:[s, s], s:o, s:{s:i, s:s?, s:o}, s:{s:s, s:s, s:s}, s:{s:f, s:f}}", "levels", "public",
+			 "device", "features", f, "ntrip", "port", 2101, "near_mountpoint", mh_near_actif(db) ? "NEAR" : nullptr, "vbs_mountpoint",
 			 mh_vbs_actif(db, cfg) ? json_string(cfg->vbs_mountpoint) : json_null(), "websocket", "path",
 			 "/api/v1/rover/ntrip/{mountpoint}", "ticket", "/api/v1/rover/ws-ticket", "subprotocol",
 			 "ntrip.v2.rtkc", "quotas", "per_address_per_min", 60.0, "per_device_per_min", 30.0);

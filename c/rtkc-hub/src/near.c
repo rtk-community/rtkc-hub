@@ -113,7 +113,7 @@ static int par_rang(const void *a, const void *b)
 	return (x > y) - (x < y);
 }
 
-int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m,
+int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m, double suite_m,
 		    double alerte_km, mh_near_bilan *out)
 {
 	*out = (mh_near_bilan){.total = nr};
@@ -168,7 +168,7 @@ int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, si
 			out->non_retrouves++;
 			continue;
 		}
-		int suite = choisir(iap, arc_m(ap), base, permise && b[base].apres, cur_m, avance_m);
+		int suite = choisir(iap, arc_m(ap), base, permise && b[base].apres, cur_m, suite_m);
 		if (suite < 0) {
 			out->sans_base++;
 			continue;
@@ -183,4 +183,58 @@ int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, si
 	free(v);
 	free(rang);
 	return 0;
+}
+
+bool mh_near_valide(double v, bool avance, double origine)
+{
+	return avance ? v == 500 || v == 1000 || v == 2000 || v == 5000
+		      : v > 0 && (v == 20 || v == 50 || v == 100 || v == origine);
+}
+
+/* Balises uniques, une seule clé au premier niveau, aucune autre directive sacrifiée. */
+int mh_near_bloc(const char *s, size_t n, double avance, mh_buf *out)
+{
+	size_t debut = 0, fin = 0, cles = 0;
+	if (!n || memchr(s, 0, n) || s[n - 1] != '\n')
+		return 1;
+	for (size_t a = 0; a < n;) {
+		const char *nl = memchr(s + a, '\n', n - a);
+		size_t b = (size_t)(nl - s), len = b - a;
+		if (len && s[b - 1] == '\r')
+			len--;
+		if (len == strlen(MH_NEAR_DEBUT) && !memcmp(s + a, MH_NEAR_DEBUT, len)) {
+			if (debut)
+				return 1;
+			debut = b + 1;
+		} else if (len == strlen(MH_NEAR_FIN) && !memcmp(s + a, MH_NEAR_FIN, len)) {
+			if (!debut || fin)
+				return 1;
+			fin = a;
+		} else if (len >= 13 && !memcmp(s + a, "hysteresis_m:", 13)) {
+			if (!debut || fin || ++cles != 1)
+				return 1;
+		} else if (debut && !fin && len)
+			return 1;
+		a = b + 1;
+	}
+	if (!fin || cles != 1)
+		return 1;
+	if (out) {
+		mh_buf_put(out, s, debut);
+		mh_buf_putf(out, "hysteresis_m:     %.0f.0\n", avance);
+		mh_buf_put(out, s + fin, n - fin);
+		return mh_buf_failed(out) ? -1 : 0;
+	}
+	return 0;
+}
+
+void mh_near_entete(const char *s, size_t n, bool actif, mh_buf *out)
+{
+	for (size_t a = 0; a < n;) {
+		const char *nl = memchr(s + a, '\n', n - a);
+		size_t b = nl ? (size_t)(nl - s) + 1 : n;
+		if (actif || b - a < 9 || memcmp(s + a, "STR;NEAR;", 9))
+			mh_buf_put(out, s + a, b - a);
+		a = b;
+	}
 }

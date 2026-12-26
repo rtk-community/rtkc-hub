@@ -47,7 +47,10 @@ int mh_eph_push(mh_eph_store *s, const uint8_t *raw, size_t len, int64_t now_ms,
 	for (size_t i = 0; i < s->n && !e; i++)
 		if (s->e[i].id.msg_type == k.msg_type && s->e[i].id.sys == k.sys && s->e[i].id.prn == k.prn)
 			e = &s->e[i];
-	if (e && e->id.issue == k.issue) {
+	/* Deux périodes de rediffusion pour absorber les décalages entre bases. */
+	bool retour = e && e->a_precedente && e->precedente == k.issue &&
+		      wsub(now_ms, e->first_ms) < 2 * MH_EPH_REBROADCAST_S * 1000;
+	if (e && (e->id.issue == k.issue || retour)) {
 		s->duplicates++;
 		return 0;
 	}
@@ -55,6 +58,8 @@ int mh_eph_push(mh_eph_store *s, const uint8_t *raw, size_t len, int64_t now_ms,
 	if (!copy)
 		return -1;
 	memcpy(copy, raw, len);
+	bool remplace = e != nullptr;
+	uint32_t precedente = e ? e->id.issue : 0;
 	if (!e) {
 		if (s->n == s->cap) {
 			size_t nc = s->cap ? s->cap * 2 : 64;
@@ -70,7 +75,8 @@ int mh_eph_push(mh_eph_store *s, const uint8_t *raw, size_t len, int64_t now_ms,
 	} else {
 		free(e->raw);
 	}
-	*e = (mh_eph_entry){.id = k, .raw = copy, .len = len, .first_ms = now_ms, .last_sent_ms = 0};
+	*e = (mh_eph_entry){.id = k, .raw = copy, .len = len, .first_ms = now_ms,
+			    .precedente = precedente, .a_precedente = remplace};
 	if (id)
 		*id = k;
 	return 1;

@@ -14,6 +14,7 @@
 #include "qc.h"
 
 #include "gnss_codec/gc_bits.h"
+#include "gnss_codec/gc_msm.h"
 #include "gnss_codec/gc_time.h"
 
 #include "mh_common.h"
@@ -41,7 +42,7 @@ static void put_frame(mh_buf *s, const uint8_t *p, size_t n)
 static void msm(mh_buf *s, uint16_t type, uint32_t epoch, const uint8_t *sats, size_t ns, const uint8_t *sigs,
 		size_t ng)
 {
-	uint8_t b[64];
+	uint8_t b[1023] = {0};
 	gc_bitwriter w;
 	gc_bw_init(&w, b, sizeof b);
 	gc_bw_u(&w, type, 12);
@@ -57,6 +58,11 @@ static void msm(mh_buf *s, uint16_t type, uint32_t epoch, const uint8_t *sats, s
 	gc_bw_u(&w, gm, 32);
 	size_t n = ns * ng;
 	gc_bw_u(&w, (1ull << n) - 1, n);
+	/* MSM7 complet, distances entières valides et cellules non réservées. */
+	for (size_t i = 0; i < ns; i++)
+		gc_bw_u(&w, 70, 8);
+	for (size_t i = 0; i < ns * 28 + n * 80; i++)
+		gc_bw_u(&w, 0, 1);
 	CHECK(!w.overflow);
 	put_frame(s, b, gc_bw_len_bytes(&w));
 }
@@ -95,6 +101,7 @@ static void fenetre_complete_et_score(void)
 	CHECK(strstr(w.bands.data, "\"E\":[\"E1\",\"E5a\",\"E5b\"]") != nullptr);
 	CHECK(w.has_latency && fabs(w.latency_ms_avg - 500.0) < 1.0);
 	CHECK(w.has_1005 && w.has_1033 && w.has_eph);
+	CHECK(w.recu_1005_ms == 0); /* 1006 seule */
 	CHECK(w.has_pos_dev && fabs(w.pos_dev_m - 0.01) < 1e-3);
 	/* 30 + 15 + 20 (sans GLONASS, 1230 non exigé) + 15 + 10 + 10 = 100 */
 	CHECK(w.score == 100);
@@ -128,6 +135,22 @@ static void fenetre_complete_et_score(void)
 	mh_buf_putc(&w.json, 0);
 	CHECK(!strncmp(w.json.data, "{\"mountpoint\":\"STN\",\"window_s\":10,\"bytes\":0,\"frames\":0,", 54));
 	mh_qc_window_free(&w);
+	/* Deux positions corrigées, puis une 1006 : garder la seconde 1005. */
+	for (int k = 0; k < 3; k++) {
+		refp.msg_type = k == 2 ? 1006 : 1005;
+		refp.has_antenna_height = k == 2;
+		refp.x += 1;
+		mh_buf_reset(&s);
+		CHECK(gc_encode_1005(&refp, p, sizeof p, &pl) == GC_OK);
+		put_frame(&s, p, pl);
+		CHECK(mh_qc_push(&a, (const uint8_t *)s.data, s.len, now + 11000 + k) == 1);
+	}
+	CHECK(mh_qc_close_window(&a, 10, now + 20000, &w) == 0);
+	CHECK(w.recu_1005_ms == now + 11001 && fabs(w.position_1005.x - refp.x + 1) < 0.001);
+	CHECK(fabs(w.position.x - refp.x) < 0.001);
+	mh_qc_window_free(&w);
+	CHECK(mh_qc_close_window(&a, 10, now + 30000, &w) == 0 && w.recu_1005_ms == 0);
+	mh_qc_window_free(&w);
 	mh_buf_free(&s);
 	mh_qc_free(&a);
 }
@@ -159,8 +182,39 @@ static void banc_meme_antenne(void)
 	mh_buf_free(&out);
 }
 
+static void niveaux_msm(void)
+{
+	/* Tailles en octets, pour un satellite, un signal et une cellule active. */
+	static const size_t tailles[] = {0, 25, 26, 28, 30, 34, 32, 36};
+	for (unsigned niveau = 1; niveau <= 7; niveau++) {
+		uint8_t b[37] = {0};
+		gc_bitwriter w;
+		gc_bw_init(&w, b, sizeof b);
+		gc_bw_u(&w, 1070 + niveau, 12);
+		gc_bw_u(&w, 42, 12);
+		gc_bw_u(&w, 0, 49);
+		gc_bw_u(&w, 1, 64);
+		gc_bw_u(&w, 1, 32);
+		gc_bw_u(&w, 1, 1);
+		gc_msm_header h;
+		size_t n = tailles[niveau];
+		CHECK(gc_msm_observations(b, n, &h) == GC_OK);
+		CHECK(h.level == niveau && h.cells == 1 && h.satellites[0] == 64 && h.signals[0] == 32);
+		CHECK(gc_msm_observations(b, n - 1, &h) == GC_NONE);
+		CHECK(gc_msm_observations(b, n + 1, &h) == GC_NONE);
+		/* Valeurs réservées des mesures fines, sans invalider la distance entière. */
+		gc_bw_u(&w, 0, niveau < 4 ? 10 : (niveau == 4 || niveau == 6 ? 18 : 36));
+		if (niveau != 2)
+			gc_bw_u(&w, niveau >= 6 ? 524288 : 16384, niveau >= 6 ? 20 : 15);
+		if (niveau != 1)
+			gc_bw_u(&w, niveau >= 6 ? 8388608 : 2097152, niveau >= 6 ? 24 : 22);
+		CHECK(!w.overflow && gc_msm_observations(b, n, &h) == GC_NONE);
+	}
+}
+
 int main(void)
 {
+	niveaux_msm();
 	fenetre_complete_et_score();
 	banc_meme_antenne();
 	printf("test_qc : %d vérifications, %d échecs\n", checks, failures);

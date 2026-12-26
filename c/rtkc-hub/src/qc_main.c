@@ -55,6 +55,7 @@
 #include "ntrip.h"
 #include "poller.h"
 #include "qc.h"
+#include "suivi_sources.h"
 #include "rovers_comptes.h"
 #include "service_probe.h"
 #include "sondes_etat.h"
@@ -245,38 +246,81 @@ static char *jtext(json_t *v)
 typedef struct snap {
 	char *mp;
 	uint32_t score, sats;
+	int64_t date_ms;
 	bool has_position;
 	gc_station_position position;
 	char *receiver; /* nullptr : None */
 	struct snap *next;
 } snap;
 
-static snap *snaps;
+/* Seul le nom sert de clé. Toujours vérifier la chaîne en cas de collision. */
+static size_t hash_mp(const char *mp)
+{
+	uint32_t h = 2166136261u;
+	for (const unsigned char *p = (const unsigned char *)mp; *p; p++)
+		h = (h ^ *p) * 16777619u;
+	return h;
+}
+
+#define SNAP_BUCKETS 1021u
+static snap *snaps[SNAP_BUCKETS];
 static pthread_mutex_t snaps_mu = PTHREAD_MUTEX_INITIALIZER;
 
-static void snap_put(const char *mp, const mh_qc_window *w)
+/* Sous snaps_mu. L'appelant ne conserve jamais de pointeur partagé après déverrouillage. */
+static snap **snap_slot(const char *mp)
 {
-	pthread_mutex_lock(&snaps_mu);
-	snap *s = snaps;
-	while (s && strcmp(s->mp, mp))
-		s = s->next;
-	if (!s && (s = calloc(1, sizeof *s)) && (s->mp = strdup(mp))) {
-		s->next = snaps;
-		snaps = s;
-	} else if (s && !s->mp) {
-		free(s);
-		s = nullptr;
-	}
-	if (s) {
-		s->score = w->score;
-		s->sats = w->total_sats;
-		s->has_position = w->has_position;
-		s->position = w->position;
-		free(s->receiver);
-		s->receiver = w->has_receiver ? strndup(w->receiver.receiver.s, w->receiver.receiver.len) : nullptr;
-	}
-	pthread_mutex_unlock(&snaps_mu);
+	snap **p = &snaps[hash_mp(mp) % SNAP_BUCKETS];
+	while (*p && strcmp((*p)->mp, mp))
+		p = &(*p)->next;
+	return p;
 }
+
+static void snap_free(snap *s)
+{
+	while (s) {
+		snap *next = s->next;
+		free(s->mp);
+		free(s->receiver);
+		free(s);
+		s = next;
+	}
+}
+
+static void snap_put(const char *mp, const mh_qc_window *w, int64_t date_ms)
+{
+	if (!w->frames)
+		return;
+	char *receiver = w->has_receiver ? strndup(w->receiver.receiver.s, w->receiver.receiver.len) : nullptr;
+	pthread_mutex_lock(&snaps_mu);
+	snap **slot = snap_slot(mp);
+	snap *s = *slot;
+	if (!s) {
+		pthread_mutex_unlock(&snaps_mu);
+		snap *fresh = calloc(1, sizeof *fresh);
+		if (!fresh || !(fresh->mp = strdup(mp))) {
+			free(fresh);
+			free(receiver);
+			return;
+		}
+		pthread_mutex_lock(&snaps_mu);
+		slot = snap_slot(mp);
+		if (!*slot)
+			*slot = fresh;
+		else
+			snap_free(fresh);
+		s = *slot;
+	}
+	s->date_ms = date_ms;
+	s->score = w->score;
+	s->sats = w->total_sats;
+	s->has_position = w->has_position;
+	s->position = w->position;
+	char *old = s->receiver;
+	s->receiver = receiver;
+	pthread_mutex_unlock(&snaps_mu);
+	free(old);
+}
+
 
 static mh_shared_nav shared_nav;
 static mh_dup_watch dups;
@@ -347,6 +391,8 @@ typedef struct target {
 	double ref[3];
 	pthread_t th;
 	_Atomic bool cancel, done;
+	bool en_cours;
+	size_t en_attente; /* sous le verrou de la file */
 	struct target *next;
 } target;
 
@@ -359,11 +405,11 @@ static void target_free(target *t)
 }
 
 /* check_duplicate */
-static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap *s, size_t n)
+static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap *s, size_t n, int64_t capture)
 {
 	mh_dup_verdict v;
 	pthread_mutex_lock(&dups_mu);
-	int rc = mh_dup_observe(&dups, mp, now_unix_ms(), s, n, SKY_WINDOW_S * 1500 > 30000 ? SKY_WINDOW_S * 1500 : 30000,
+	int rc = mh_dup_observe(&dups, mp, capture, s, n, SKY_WINDOW_S * 1500 > 30000 ? SKY_WINDOW_S * 1500 : 30000,
 				bench, &v);
 	char *other = (rc == 0 && v.kind == MH_DUP_DUPLICATE) ? strdup(v.other) : nullptr;
 	pthread_mutex_unlock(&dups_mu);
@@ -392,8 +438,19 @@ static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap
 	mh_buf_free(&key);
 }
 
+/* L'heure de fermeture de la fenêtre est celle du lecteur, même si
+ * l'insertion finit après plusieurs fenêtres. */
+#define SQL_QC_DATE \
+	"INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max," \
+	" msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_x, pos_y, pos_z, pos_dev_m, score," \
+	" health_detail, last_by_type, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17," \
+	" $18,$19,$20,$21,$22,to_timestamp($23::bigint / 1000.0))"
+#define SQL_CIEL_DATE \
+	"INSERT INTO stream_sky (mountpoint, window_s, sats, suite, at)" \
+	" VALUES ($1,$2,$3,$4,to_timestamp($5::bigint / 1000.0))"
+
 /* store() : fenêtre écrite, base mise à jour, position, alertes, événement. 0, ou -1 et l'erreur. */
-static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
+static int store(const target *t, const mh_qc_window *w, const char *date, bool *inseree, char *err, size_t el)
 {
 	char ws[16], by[24], fr[16], crc[16], ep[16], la[40], lm[40], px[40], py[40], pz[40], pd[40], sc[16];
 	snprintf(ws, sizeof ws, "%u", w->window_s);
@@ -408,7 +465,7 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 	f64s(w->position.z, pz);
 	f64s(w->pos_dev_m, pd);
 	snprintf(sc, sizeof sc, "%u", w->score);
-	const char *v[22] = {t->mp,
+	const char *v[23] = {t->mp,
 			     ws,
 			     by,
 			     fr,
@@ -429,9 +486,10 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 			     w->has_pos_dev ? pd : nullptr,
 			     sc,
 			     w->score_detail.data,
-			     w->last_by_type.data};
-	if (EXEC(SQL_QC_STREAM_QC, 22, v, err, el) != 0)
+			     w->last_by_type.data, date};
+	if (EXEC(SQL_QC_DATE, 23, v, err, el) != 0)
 		return -1;
+	*inseree = true;
 	/* Messages RTCM par type (collecte.h, propre au hub C) : rien si la collecte est éteinte ; un échec
 	 * ne bloque pas le contrôle qualité. */
 	if (w->msg_bytes.data) {
@@ -449,8 +507,13 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 	mh_buf_init(&rj, 0);
 	if (w->has_receiver)
 		mh_qc_receiver_json(&w->receiver, &rj);
-	const char *u[5] = {t->mp, sc, w->score_detail.data, fr, w->has_receiver ? rj.data : nullptr};
-	int rc = EXEC(SQL_QC_BASE_HEALTH, 5, u, err, el);
+	const char *u[6] = {t->mp, sc, w->score_detail.data, fr, w->has_receiver ? rj.data : nullptr, date};
+	int rc = EXEC("UPDATE bases SET health_score = $2, health_detail = $3,"
+		      " last_qc_at = GREATEST(last_qc_at, to_timestamp($6::bigint / 1000.0)),"
+		      " last_seen_at = CASE WHEN $4 > 0 THEN GREATEST(last_seen_at, to_timestamp($6::bigint / 1000.0))"
+		      " ELSE last_seen_at END, receiver = CASE WHEN $5::jsonb IS NOT NULL"
+		      " THEN COALESCE(receiver, '{}'::jsonb) || $5::jsonb ELSE receiver END WHERE mountpoint = $1",
+		      6, u, err, el);
 	mh_buf_free(&rj);
 	if (rc != 0)
 		return -1;
@@ -459,6 +522,22 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 		if (!db) {
 			snprintf(err, el, "pool timed out while waiting for an open connection");
 			return -1;
+		}
+		if (w->recu_1005_ms) {
+			char x[40], y[40], z[40], ms[24];
+			f64s(w->position_1005.x, x);
+			f64s(w->position_1005.y, y);
+			f64s(w->position_1005.z, z);
+			snprintf(ms, sizeof ms, "%" PRId64, w->recu_1005_ms);
+			const char *obs[] = {t->mp, ms, x, y, z};
+			PGresult *r = mh_q(db, "UPDATE base_attente a SET recu_1005=to_timestamp($2::bigint/1000.0),"
+				" x_1005=$3,y_1005=$4,z_1005=$5 WHERE a.mountpoint=$1"
+				" AND to_timestamp($2::bigint/1000.0)>coalesce(a.recu_1005,a.since)"
+				" AND EXISTS (SELECT FROM bases b WHERE b.mountpoint=a.mountpoint AND b.state='validation')",
+				5, obs, nullptr);
+			if (!mh_db_ok(r))
+				mh_warn("mise en observation : position indisponible pour %s", t->mp);
+			PQclear(r);
 		}
 		rc = mh_record_position(db, t->mp, "rtcm1005", w->position.x, w->position.y, w->position.z, err, el);
 		mh_db_release(pool, db);
@@ -487,7 +566,201 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 	return 0;
 }
 
-/* run() : rend toujours une erreur (fin de flux, lecture, base, flux muet, arrêt). */
+/* Une entrée reste comptée jusqu'à la fin de son écriture. Les quatre
+ * rédacteurs prennent la première base libre de la liste, jamais deux fois
+ * la même. La cinquième connexion reste disponible pour les autres travaux. */
+#define QC_PAR_BASE 8
+#define QC_FILS 4
+#define QC_OCTETS (32u * 1024u * 1024u)
+enum genre_ecriture { QUALITE, CIEL, ROTI };
+typedef struct ecriture {
+	target *t;
+	int64_t capture, debut;
+	size_t octets;
+	enum genre_ecriture genre;
+	struct ecriture *suite;
+	union {
+		mh_sky_window sky;
+		mh_qc_window qc;
+		mh_roti_bloc *roti;
+	};
+} ecriture;
+
+typedef struct {
+	pthread_mutex_t mu;
+	pthread_cond_t cv;
+	pthread_t th[QC_FILS];
+	bool fin;
+	size_t n, octets;
+	uint64_t ecrites[3], perdues[3], tardives[3];
+	ecriture *debut, *fin_liste;
+} file_qc;
+
+static file_qc file = {.mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER};
+static const char *const noms_file[] = {"QC", "ciel", "ROTI"};
+static bool iono_ranger(const char *mp, const mh_roti_bloc *b);
+
+static void liberer_ecriture(ecriture *e)
+{
+	if (e->genre == CIEL)
+		mh_sky_window_free(&e->sky);
+	else if (e->genre == ROTI)
+		free(e->roti);
+	else
+		mh_qc_window_free(&e->qc);
+}
+
+static void perdre(target *t, enum genre_ecriture genre, const char *raison)
+{
+	pthread_mutex_lock(&file.mu);
+	uint64_t n = ++file.perdues[genre];
+	pthread_mutex_unlock(&file.mu);
+	if ((n & (n - 1)) == 0)
+		mh_warn("%s : %s, fenêtre %s perdue (total %" PRIu64 ")", t->mp, raison, noms_file[genre], n);
+}
+
+static void enfiler(ecriture e)
+{
+	const mh_qc_window *w = &e.qc;
+	e.octets = sizeof e;
+	if (e.genre == ROTI)
+		e.octets += sizeof *e.roti;
+	else if (e.genre == CIEL)
+		e.octets += e.sky.sats_json.cap + e.sky.suite_json.cap + e.sky.n * sizeof *e.sky.s;
+	else
+		e.octets += w->msg_counts.cap + w->last_by_type.cap + w->sats.cap + w->bands.cap +
+			    w->score_detail.cap + w->msg_bytes.cap + w->json.cap;
+	ecriture *p = malloc(sizeof *p);
+	pthread_mutex_lock(&file.mu);
+	if (!p || file.fin || e.t->en_attente >= QC_PAR_BASE || e.octets > QC_OCTETS - file.octets) {
+		pthread_mutex_unlock(&file.mu);
+		perdre(e.t, e.genre, p ? "file pleine ou arrêtée" : "mémoire insuffisante");
+		free(p);
+		liberer_ecriture(&e);
+		return;
+	}
+	*p = e;
+	if (file.fin_liste)
+		file.fin_liste->suite = p;
+	else
+		file.debut = p;
+	file.fin_liste = p;
+	e.t->en_attente++;
+	file.octets += e.octets;
+	file.n++;
+	pthread_cond_broadcast(&file.cv);
+	pthread_mutex_unlock(&file.mu);
+}
+
+static void attendre_ecritures(target *t)
+{
+	pthread_mutex_lock(&file.mu);
+	while (t->en_attente)
+		pthread_cond_wait(&file.cv, &file.mu);
+	pthread_mutex_unlock(&file.mu);
+}
+
+/* Sous file.mu. Une base garde sa place jusqu'à la fin de ses effets SQL. */
+static ecriture *suivante(void)
+{
+	ecriture *avant = nullptr;
+	for (ecriture *p = file.debut; p; avant = p, p = p->suite) {
+		if (p->t->en_cours)
+			continue;
+		p->t->en_cours = true;
+		if (avant)
+			avant->suite = p->suite;
+		else
+			file.debut = p->suite;
+		if (file.fin_liste == p)
+			file.fin_liste = avant;
+		p->suite = nullptr;
+		return p;
+	}
+	return nullptr;
+}
+
+static void terminer(ecriture *e, bool inseree, bool tardive)
+{
+	pthread_mutex_lock(&file.mu);
+	if (inseree) {
+		file.ecrites[e->genre]++;
+		file.tardives[e->genre] += tardive ? 1u : 0u;
+	} else
+		file.perdues[e->genre]++;
+	file.octets -= e->octets;
+	file.n--;
+	e->t->en_cours = false;
+	e->t->en_attente--;
+	pthread_cond_broadcast(&file.cv);
+	pthread_mutex_unlock(&file.mu);
+	free(e);
+}
+
+static void *ecrire(void *arg)
+{
+	(void)arg;
+	for (;;) {
+		pthread_mutex_lock(&file.mu);
+		ecriture *e;
+		while (!(e = suivante()) && !(file.fin && !file.debut))
+			pthread_cond_wait(&file.cv, &file.mu);
+		pthread_mutex_unlock(&file.mu);
+		if (!e)
+			return nullptr;
+		char err[512] = "", date[32];
+		snprintf(date, sizeof date, "%" PRId64, e->capture);
+		int rc = 0;
+		bool inseree = false;
+		if (e->genre == CIEL) {
+			mh_sky_window *w = &e->sky;
+			if (w->n)
+				check_duplicate(e->t->mp, e->t->bench, w->s, w->n, e->capture);
+			char ws[8];
+			snprintf(ws, sizeof ws, "%d", SKY_WINDOW_S);
+			const char *v[5] = {e->t->mp, ws, w->sats_json.data, w->suite_json.data, date};
+			rc = EXEC(SQL_CIEL_DATE, 5, v, err, sizeof err);
+			inseree = !rc;
+		} else if (e->genre == ROTI)
+			inseree = iono_ranger(e->t->mp, e->roti);
+		else {
+			rc = store(e->t, &e->qc, date, &inseree, err, sizeof err);
+			if (!rc)
+				snap_put(e->t->mp, &e->qc, e->debut);
+		}
+		if (rc)
+			mh_warn("%s : %s (%s)", e->t->mp, inseree ? "suivi incomplet" : "fenêtre perdue", err);
+		int periode = e->genre == ROTI ? MH_ROTI_BLOC_S : e->genre == CIEL ? SKY_WINDOW_S : WINDOW_S;
+		bool tardive = mono_ms() - e->debut >= periode * 1000;
+		liberer_ecriture(e);
+		terminer(e, inseree, tardive);
+	}
+}
+
+static void finir_ecritures(size_t n)
+{
+	pthread_mutex_lock(&file.mu);
+	file.fin = true;
+	pthread_cond_broadcast(&file.cv);
+	pthread_mutex_unlock(&file.mu);
+	for (size_t i = 0; i < n; i++)
+		pthread_join(file.th[i], nullptr);
+	for (size_t k = 0; k < 3; k++)
+		mh_info("file %s : %" PRIu64 " écrites dont %" PRIu64 " tardives, %" PRIu64 " perdues",
+			noms_file[k], file.ecrites[k], file.tardives[k], file.perdues[k]);
+}
+
+static bool ouvrir_ecritures(void)
+{
+	file.fin = false;
+	for (size_t i = 0; i < QC_FILS; i++)
+		if (pthread_create(&file.th[i], nullptr, ecrire, nullptr)) {
+			finir_ecritures(i);
+			return false;
+		}
+	return true;
+}
+
 /* ------------------------------------------------------------------ météo GNSS : ROTI */
 
 /* Propre au hub C (décision du propriétaire du 14/12/2026), ÉTEINT PAR DÉFAUT : réglage
@@ -495,25 +768,47 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
  * « meteo:roti:<MP> » (24 h gardées), seulement si le réglage est encore allumé. */
 #define IONO_RELIRE_MS 60000
 
-static bool iono_reglage(double *masque)
+static bool iono_reglage(double *masque, bool *actif)
 {
 	*masque = 30.0;
 	PGresult *r = Q("SELECT value->>'enabled', value->>'elevation_mask_deg' FROM settings"
 			" WHERE key = 'meteo:iono' AND jsonb_typeof(value) = 'object'",
 			0, nullptr);
-	bool actif = false;
-	if (mh_db_ok(r) && PQntuples(r) == 1) {
-		actif = !PQgetisnull(r, 0, 0) && !strcmp(PQgetvalue(r, 0, 0), "true");
+	if (!mh_db_ok(r)) {
+		PQclear(r);
+		return false;
+	}
+	*actif = false;
+	if (PQntuples(r) == 1) {
+		*actif = !PQgetisnull(r, 0, 0) && !strcmp(PQgetvalue(r, 0, 0), "true");
 		double m = PQgetisnull(r, 0, 1) ? NAN : strtod(PQgetvalue(r, 0, 1), nullptr);
 		if (isfinite(m) && m >= 0 && m <= 60)
 			*masque = m;
 	}
 	PQclear(r);
-	return actif;
+	return true;
 }
 
-static void iono_ranger(const char *mp, const mh_roti_bloc *b)
+/* Le superviseur ne tient jamais le verrou pendant une lecture SQL. */
+static pthread_mutex_t iono_mu = PTHREAD_MUTEX_INITIALIZER;
+static bool iono_actif;
+static double iono_angle;
+
+static void iono_actualiser(void)
 {
+	double angle;
+	bool actif;
+	if (!iono_reglage(&angle, &actif))
+		return;
+	pthread_mutex_lock(&iono_mu);
+	iono_actif = actif;
+	iono_angle = angle;
+	pthread_mutex_unlock(&iono_mu);
+}
+
+static bool iono_ranger(const char *mp, const mh_roti_bloc *b)
+{
+	bool ok = false;
 	mh_buf j;
 	mh_buf_init(&j, (size_t)1 << 20);
 	char cle[600], err[512];
@@ -521,7 +816,7 @@ static void iono_ranger(const char *mp, const mh_roti_bloc *b)
 	if (mh_roti_bloc_json(b, &j) == 0) {
 		mh_buf_putc(&j, 0);
 		const char *v[2] = {cle, j.data};
-		if (!mh_buf_failed(&j) &&
+		ok = !mh_buf_failed(&j) &&
 		    EXEC("INSERT INTO settings (key, value, updated_at)"
 			 " SELECT $1, jsonb_build_array($2::jsonb), now()"
 			 " WHERE EXISTS (SELECT 1 FROM settings WHERE key = 'meteo:iono' AND value->>'enabled' = 'true')"
@@ -530,17 +825,21 @@ static void iono_ranger(const char *mp, const mh_roti_bloc *b)
 			 "     SELECT e, o FROM jsonb_array_elements(CASE WHEN jsonb_typeof(settings.value) = 'array'"
 			 "       THEN settings.value ELSE '[]'::jsonb END || EXCLUDED.value) WITH ORDINALITY AS x(e, o)"
 			 "     ORDER BY o DESC LIMIT 288) d)",
-			 2, v, err, sizeof err) != 0)
-			mh_warn("%s : ROTI non rangé (%s)", mp, err);
+			 2, v, err, sizeof err) == 0;
 	}
 	mh_buf_free(&j);
+	if (!ok)
+		mh_warn("%s : ROTI non rangé", mp);
+	return ok;
 }
 
 /* Réglage relu : allume, éteint ou refait l'analyse ; position de la base mise à jour. */
 static void iono_suivre(const target *t, const mh_qc_analyzer *a, mh_iono_flux **io, double *masque)
 {
-	double m;
-	bool actif = iono_reglage(&m);
+	pthread_mutex_lock(&iono_mu);
+	double m = iono_angle;
+	bool actif = iono_actif;
+	pthread_mutex_unlock(&iono_mu);
 	if (*io && (!actif || m != *masque)) {
 		mh_iono_flux_free(*io);
 		free(*io);
@@ -571,9 +870,11 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 	ticker win = ticker_new(WINDOW_S * 1000), skyt = ticker_new(SKY_WINDOW_S * 1000);
 	ticker ionot = ticker_new(IONO_RELIRE_MS);
 	iono_suivre(t, a, io, masque);
+	(void)tick_due(&ionot);
 	(void)tick_due(&win);
 	(void)tick_due(&skyt);
 	uint32_t silent = 0;
+	bool lecture = false;
 	gc_framer ef;
 	gc_framer_init(&ef);
 	for (;;) {
@@ -583,6 +884,8 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 		}
 		int64_t dl = win.next < skyt.next ? win.next : skyt.next;
 		size_t n = 0;
+		if (mono_ms() < dl)
+			lecture = true;
 		int r = mh_ntrip_read(c, buf, sizeof buf, dl, &n, err, el);
 		if (r < 0)
 			break;
@@ -606,8 +909,15 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			if (*io) {
 				mh_iono_flux_push(*io, buf, n, now);
 				mh_roti_bloc b;
-				if (mh_roti_prendre(&(*io)->roti, &b))
-					iono_ranger(t->mp, &b);
+				if (mh_roti_prendre(&(*io)->roti, &b)) {
+					mh_roti_bloc *copie = malloc(sizeof *copie);
+					if (copie) {
+						*copie = b;
+						enfiler((ecriture){.t = t, .capture = now, .debut = arrival,
+								   .genre = ROTI, .roti = copie});
+					} else
+						perdre(t, ROTI, "mémoire insuffisante");
+				}
 			}
 		}
 		if (tick_due(&ionot))
@@ -620,33 +930,32 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			}
 			mh_sky_window w;
 			if (mh_sky_close_window(sky, mono_ms(), &w) == 0) {
-				if (w.n)
-					check_duplicate(t->mp, t->bench, w.s, w.n);
-				int rc = 0;
-				if (w.n || w.bursts > 0) {
-					char ws[8];
-					snprintf(ws, sizeof ws, "%d", SKY_WINDOW_S);
-					const char *v[4] = {t->mp, ws, w.sats_json.data, w.suite_json.data};
-					rc = EXEC(SQL_QC_STREAM_SKY, 4, v, err, el);
-				}
-				mh_sky_window_free(&w);
-				if (rc != 0)
-					break;
+				if (w.n || w.bursts)
+					enfiler((ecriture){.t = t, .capture = now_unix_ms(), .debut = mono_ms(),
+							   .genre = CIEL, .sky = w});
+				else
+					mh_sky_window_free(&w);
 			}
 		}
 		if (tick_due(&win)) {
 			mh_qc_window w;
-			if (mh_qc_close_window(a, WINDOW_S, now_unix_ms(), &w) != 0) {
+			int64_t capture_ms = now_unix_ms();
+			if (mh_qc_close_window(a, WINDOW_S, capture_ms, &w) != 0) {
 				snprintf(err, el, "mémoire");
 				break;
 			}
-			silent = w.frames == 0 ? silent + 1 : 0;
-			int rc = store(t, &w, err, el);
-			if (rc == 0)
-				snap_put(t->mp, &w);
-			mh_qc_window_free(&w);
-			if (rc != 0)
-				break;
+			/* Une échéance rattrapée sans occasion de lire ne prouve aucun silence. */
+			if (w.frames)
+				silent = 0;
+			else if (lecture)
+				silent++;
+			if (lecture || w.frames)
+				enfiler((ecriture){.t = t, .capture = capture_ms, .debut = mono_ms(), .qc = w});
+			else {
+				perdre(t, QUALITE, "échéance sans lecture");
+				mh_qc_window_free(&w);
+			}
+			lecture = false;
 			/* un flux muet trop longtemps : on coupe pour se reconnecter */
 			if ((int64_t)silent * WINDOW_S > cfg.silent_after_s) {
 				snprintf(err, el, "aucune donnée depuis %u s", silent * WINDOW_S);
@@ -671,7 +980,7 @@ static void *follow(void *arg)
 	}
 	mh_sky_set_shared(&sky, &shared_nav);
 	int64_t backoff = 2000;
-	bool down = false;
+	bool down = false, premiere = true;
 	int64_t down_since = 0;
 	mh_archiver arch;
 	bool has_arch = cfg.archive_days > 0 && !strcmp(t->origin, "local") &&
@@ -699,10 +1008,13 @@ static void *follow(void *arg)
 		mh_wipe(e.password, sizeof e.password);
 		if (c) {
 			backoff = 2000;
-			if (down) {
+			if (resoudre_flux(&premiere, down)) {
 				down = false;
 				alert_resolve(key);
 			}
+			/* Connexion établie : relire avant le premier bloc. La boucle de
+			 * lecture et la file d'écriture n'interrogent pas ce réglage. */
+			iono_actualiser();
 			run(t, &a, &sky, c, has_arch ? &arch : nullptr, &io, &masque, err, sizeof err);
 			mh_ntrip_close(c);
 			if (stopped(&t->cancel))
@@ -712,7 +1024,7 @@ static void *follow(void *arg)
 			if (stopped(&t->cancel))
 				break;
 			mh_debug("%s : connexion impossible (%s)", t->mp, err);
-			int64_t now = now_unix_ms();
+			int64_t now = mono_ms();
 			if (!down) {
 				down = true;
 				down_since = now;
@@ -737,6 +1049,7 @@ static void *follow(void *arg)
 		mh_archiver_free(&arch);
 	mh_sky_free(&sky);
 	mh_qc_free(&a);
+	attendre_ecritures(t);
 	t->done = true;
 	return nullptr;
 }
@@ -1240,8 +1553,10 @@ static void *eph_publisher(void *arg)
 				c.mountpoint = strdup(PQgetvalue(r, 0, 1));
 				c.password = PQgetisnull(r, 0, 2) ? nullptr : strdup(PQgetvalue(r, 0, 2));
 			}
+			bool complete = c.has && c.mountpoint && (PQgetisnull(r, 0, 2) || c.password);
+			bool valide = recharger_eph(mh_db_ok(r) && PQntuples(r) <= 1, c.has, complete);
 			PQclear(r);
-			if (!eph_conf_eq(&c, &conf)) {
+			if (valide && !eph_conf_eq(&c, &conf)) {
 				/* point de montage ou mot de passe changé : nouvelle connexion */
 				mh_ntrip_close(source);
 				source = nullptr;
@@ -1375,20 +1690,20 @@ static int benches(char *err, size_t el)
 		size_t nm = (size_t)(j - i);
 		mh_bench_input *m = calloc(nm, sizeof *m);
 		gc_station_position *pos = calloc(nm, sizeof *pos);
-		char **recv = calloc(nm, sizeof *recv);
+		char (*recv)[GC_RTCM_STR_CAP] = calloc(nm, sizeof *recv);
 		double *e = calloc(nm, sizeof *e), *no = calloc(nm, sizeof *no), *u = calloc(nm, sizeof *u);
 		bool *has = calloc(nm, sizeof *has);
 		if (!m || !pos || !recv || !e || !no || !u || !has) {
 			snprintf(err, el, "mémoire");
 			rc = -1;
 		} else {
+			for (size_t k = 0; k < nm; k++)
+				m[k].mountpoint = PQgetvalue(r, i + (int)k, 1);
 			pthread_mutex_lock(&snaps_mu);
 			for (size_t k = 0; k < nm; k++) {
-				const char *mp = PQgetvalue(r, i + (int)k, 1);
-				snap *s = snaps;
-				while (s && strcmp(s->mp, mp))
-					s = s->next;
-				m[k].mountpoint = mp;
+				const snap *s = *snap_slot(m[k].mountpoint);
+				if (s && !mesure_recente(mono_ms(), s->date_ms, WINDOW_S))
+					s = nullptr;
 				m[k].score = s ? (int64_t)s->score : -1;
 				m[k].sats = s ? s->sats : 0;
 				if (s && s->has_position) {
@@ -1396,9 +1711,9 @@ static int benches(char *err, size_t el)
 					m[k].position = &pos[k];
 				}
 				if (s && s->receiver) {
-					recv[k] = strdup(s->receiver);
+					m[k].receiver_len = strlen(s->receiver);
+					memcpy(recv[k], s->receiver, m[k].receiver_len + 1);
 					m[k].receiver = recv[k];
-					m[k].receiver_len = recv[k] ? strlen(recv[k]) : 0;
 				}
 			}
 			pthread_mutex_unlock(&snaps_mu);
@@ -1445,8 +1760,6 @@ static int benches(char *err, size_t el)
 			mh_buf_free(&val);
 			mh_buf_free(&cmp);
 		}
-		for (size_t k = 0; recv && k < nm; k++)
-			free(recv[k]);
 		free(m);
 		free(pos);
 		free(recv);
@@ -1542,97 +1855,137 @@ static double num(const PGresult *r, int i, int c)
 	return strtod(PQgetvalue(r, i, c), nullptr);
 }
 
+/* Une entrée par ligne, et une table de numéros de ligne (plus un, zéro = libre).
+ * La table ne survit pas à la synchronisation. Les lancements gardent l'ordre SQL. */
+typedef struct {
+	target *t;
+	bool active, launched;
+} qc_row;
+
+typedef struct {
+	qc_row *rows;
+	int *slots;
+	size_t capacity;
+} qc_index;
+
+static int *target_slot(const qc_index *idx, const char *mp)
+{
+	size_t k = hash_mp(mp) % idx->capacity;
+	while (idx->slots[k] && strcmp(idx->rows[idx->slots[k] - 1].t->mp, mp))
+		k = (k + 1) % idx->capacity;
+	return &idx->slots[k];
+}
+
+static bool same_target(const target *a, const target *b)
+{
+	for (int k = 0; k < 3; k++)
+		if (a->ref[k] != b->ref[k] && !(isnan(a->ref[k]) && isnan(b->ref[k])))
+			return false;
+	return !strcmp(a->origin, b->origin) &&
+	       ((!a->bench && !b->bench) || (a->bench && b->bench && !strcmp(a->bench, b->bench)));
+}
+
+static void snap_retain(const qc_index *idx)
+{
+	snap *removed = nullptr;
+	pthread_mutex_lock(&snaps_mu);
+	for (size_t k = 0; k < SNAP_BUCKETS; k++) {
+		snap **sp = &snaps[k];
+		while (*sp) {
+			snap *s = *sp;
+			int n = *target_slot(idx, s->mp);
+			if (n && idx->rows[n - 1].active) {
+				sp = &s->next;
+			} else {
+				*sp = s->next;
+				s->next = removed;
+				removed = s;
+			}
+		}
+	}
+	pthread_mutex_unlock(&snaps_mu);
+	snap_free(removed);
+}
+
 /* Bases suivies : retire ce qui a changé ou fini, lance ce qui manque. */
 static void sync_targets(target **tasks, const PGresult *res)
 {
 	int nw = PQntuples(res);
-	target **wanted = calloc((size_t)(nw ? nw : 1), sizeof *wanted);
-	if (!wanted)
-		return;
+	qc_index idx = {.capacity = (size_t)nw * 2 + 1};
+	idx.rows = calloc((size_t)(nw ? nw : 1), sizeof *idx.rows);
+	idx.slots = calloc(idx.capacity, sizeof *idx.slots);
+	if (!idx.rows || !idx.slots)
+		goto memoire;
 	for (int i = 0; i < nw; i++) {
 		target *t = calloc(1, sizeof *t);
 		if (!t)
-			continue;
+			goto memoire;
 		t->mp = strdup(PQgetvalue(res, i, 0));
 		t->origin = strdup(PQgetvalue(res, i, 1));
 		t->has_ref = !PQgetisnull(res, i, 2) && !PQgetisnull(res, i, 3) && !PQgetisnull(res, i, 4);
-		/* les trois Option<f64> comparées une à une (PartialEq de Target) */
 		for (int k = 0; k < 3; k++)
 			t->ref[k] = PQgetisnull(res, i, 2 + k) ? NAN : num(res, i, 2 + k);
-		t->bench = sdup(pq_str(res, i, 5));
-		if (!t->mp || !t->origin) {
+		const char *bench = pq_str(res, i, 5);
+		t->bench = sdup(bench);
+		if (!t->mp || !t->origin || (bench && !t->bench)) {
 			target_free(t);
-			continue;
+			goto memoire;
 		}
-		/* HashMap par mountpoint : une ligne en double garde la dernière */
-		for (int k = 0; k < i; k++)
-			if (wanted[k] && !strcmp(wanted[k]->mp, t->mp)) {
-				target_free(wanted[k]);
-				wanted[k] = nullptr;
-			}
-		wanted[i] = t;
+		int *slot = target_slot(&idx, t->mp);
+		if (*slot) {
+			qc_row *old = &idx.rows[*slot - 1];
+			target_free(old->t);
+			old->t = nullptr;
+		}
+		idx.rows[i].t = t;
+		*slot = i + 1;
 	}
+
+	target *retires = nullptr;
 	target **pp = tasks;
 	while (*pp) {
 		target *t = *pp;
-		bool keep = false;
-		for (int i = 0; i < nw && !keep; i++)
-			if (wanted[i] && !strcmp(wanted[i]->mp, t->mp)) {
-				target a = *wanted[i], b = *t;
-				/* Option<f64> : None == None, Some(x) == Some(y) */
-				bool refs = true;
-				for (int k = 0; k < 3; k++)
-					refs = refs && ((isnan(a.ref[k]) && isnan(b.ref[k])) || a.ref[k] == b.ref[k]);
-				keep = !strcmp(a.origin, b.origin) && refs &&
-				       ((!a.bench && !b.bench) || (a.bench && b.bench && !strcmp(a.bench, b.bench))) && !t->done;
-			}
-		if (keep) {
+		int n = *target_slot(&idx, t->mp);
+		if (n && same_target(idx.rows[n - 1].t, t) && !t->done) {
+			idx.rows[n - 1].active = true;
 			pp = &t->next;
 		} else {
 			*pp = t->next;
 			t->cancel = true;
-			pthread_join(t->th, nullptr);
-			target_free(t);
+			t->next = retires;
+			retires = t;
 		}
+	}
+	/* Tous les arrêts sont demandés avant d'attendre les écritures. */
+	while (retires) {
+		target *t = retires;
+		retires = t->next;
+		pthread_join(t->th, nullptr);
+		target_free(t);
 	}
 	for (int i = 0; i < nw; i++) {
-		target *t = wanted[i];
-		if (!t)
+		qc_row *row = &idx.rows[i];
+		target *t = row->t;
+		if (!t || row->active)
 			continue;
-		bool have = false;
-		for (target *x = *tasks; x && !have; x = x->next)
-			have = !strcmp(x->mp, t->mp);
-		if (have) {
-			target_free(t);
-			continue;
-		}
 		mh_info("suivi QC de %s (%s)", t->mp, t->origin);
-		if (pthread_create(&t->th, nullptr, follow, t) != 0) {
-			target_free(t);
+		if (pthread_create(&t->th, nullptr, follow, t) != 0)
 			continue;
-		}
 		t->next = *tasks;
 		*tasks = t;
+		row->active = row->launched = true;
 	}
-	free(wanted);
-	/* snapshots.retain : seulement les flux suivis */
-	pthread_mutex_lock(&snaps_mu);
-	snap **sp = &snaps;
-	while (*sp) {
-		snap *s = *sp;
-		bool keep = false;
-		for (target *x = *tasks; x && !keep; x = x->next)
-			keep = !strcmp(x->mp, s->mp);
-		if (keep) {
-			sp = &s->next;
-		} else {
-			*sp = s->next;
-			free(s->mp);
-			free(s->receiver);
-			free(s);
-		}
-	}
-	pthread_mutex_unlock(&snaps_mu);
+	snap_retain(&idx);
+	goto cleanup;
+memoire:
+	mh_warn("suivi QC : mémoire insuffisante, tour reporté");
+cleanup:
+	if (idx.rows)
+		for (int i = 0; i < nw; i++)
+			if (idx.rows[i].t && !idx.rows[i].launched)
+				target_free(idx.rows[i].t);
+	free(idx.rows);
+	free(idx.slots);
 }
 
 /* Sondes du VBS. VBS éteint (interrupteur de Vigie, propre au hub C) : aucune sonde voulue, celles
@@ -1816,6 +2169,14 @@ int main(void)
 		mh_leases_release(&leases);
 		return 1;
 	}
+	if (!ouvrir_ecritures()) {
+		fprintf(stderr, "Error: démarrage des écritures QC impossible\n");
+		mh_db_pool_close(pool);
+		mh_probe_settings_free(&psettings);
+		mh_config_free(&cfg);
+		mh_leases_release(&leases);
+		return 1;
+	}
 	mh_journal_set_reporter("gnss-qc");
 	if (mh_journal_start(cfg.database_url) != 0)
 		mh_warn("journal des avertissements en base non lancé");
@@ -1845,11 +2206,16 @@ int main(void)
 	probe *ptasks = nullptr;
 	sprobe *stasks = nullptr;
 	ticker tick = ticker_new(30000);
+	int64_t prochain_iono = 0;
 	while (!stop_all) {
 		if (!tick_due(&tick)) {
 			if (!pause_ms(nullptr, tick.next - mono_ms()))
 				break;
 			continue;
+		}
+		if (mono_ms() >= prochain_iono) {
+			prochain_iono = mono_ms() + IONO_RELIRE_MS;
+			iono_actualiser();
 		}
 		PGresult *res = Q(SQL_QC_TARGETS, 0, nullptr);
 		if (!mh_db_ok(res)) {
@@ -1865,13 +2231,15 @@ int main(void)
 		sync_probes(&ptasks, vbs);
 		(void)sync_service(&stasks);
 	}
+	for (target *t = tasks; t; t = t->next)
+		t->cancel = true;
 	while (tasks) {
 		target *t = tasks;
 		tasks = t->next;
-		t->cancel = true;
 		pthread_join(t->th, nullptr);
 		target_free(t);
 	}
+	finir_ecritures(QC_FILS);
 	while (ptasks) {
 		probe *p = ptasks;
 		ptasks = p->next;
@@ -1896,13 +2264,8 @@ int main(void)
 		pthread_join(th_bench, nullptr);
 	if (has_arch)
 		pthread_join(th_arch, nullptr);
-	while (snaps) {
-		snap *s = snaps;
-		snaps = s->next;
-		free(s->mp);
-		free(s->receiver);
-		free(s);
-	}
+	for (size_t k = 0; k < SNAP_BUCKETS; k++)
+		snap_free(snaps[k]);
 	mh_dup_free(&dups);
 	mh_shared_nav_free(&shared_nav);
 	mh_journal_stop();

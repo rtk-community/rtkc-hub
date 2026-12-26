@@ -11,6 +11,8 @@
   "use strict";
   var CATALOGUE = {
   /* CATALOGUE-DEBUT */
+    "decipede.pps": ["PPS du récepteur absent", "receiver PPS missing"],
+    "decipede.inclinaison": ["inclinaison de l'antenne changée de {0}° (seuil {1}°) ; le PPP du hub confirmera ou non un déplacement", "antenna tilt changed by {0}° (threshold {1}°). The hub PPP solution will check for movement"],
     "base.inscription": ["nouvelle base en validation", "new base awaiting approval"],
     "base.etat": ["état → {0}", "state → {0}"],
     "base.etat_auto": ["état → {0} (surveillance automatique)", "state → {0} (automatic monitoring)"],
@@ -136,6 +138,8 @@
     "service.connexion": ["connexion impossible", "connection impossible"],
     "service.sans_trame": ["aucune trame RTCM valide en {0} s", "no valid RTCM frame in {0} s"],
     "service.erreur_apres": ["{0} après {1} s", "{0} after {1} s"],
+    "service.identifiants": ["identifiants de station RTCM incohérents", "inconsistent RTCM station IDs"],
+    "service.interruption": ["observations interrompues au-delà de trois intervalles mesurés", "no new observations for over three measured intervals"],
     "service.sans_msm": ["aucune observation (messages MSM) reçue", "no observation (MSM messages) received"],
     "service.peu_sats": ["{0} satellites seulement (moins de {1})", "only {0} satellites (fewer than {1})"],
     "service.sans_position": ["position de la base (1005/1006) non reçue", "base position (1005/1006) not received"],
@@ -145,7 +149,7 @@
     "service.mesure_interne": ["mesuré par le caster interne {0}", "measured through the internal caster {0}"],
     "service.mesure_interne_seul": ["mesuré par le caster interne {0} : adresse publique non configurée, chemin public non essayé", "measured through the internal caster {0}: public address not configured, public path not tried"],
     "appairage.auto": ["validée automatiquement : Station « {0} » ({1}) reliée à la nouvelle base {2}, en validation ; annulable dans Bases › Appairages", "approved automatically: Station “{0}” ({1}) linked to the new base {2}, awaiting approval; can be cancelled in Bases › Pairings"],
-    "appairage.demande": ["demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station", "pairing request: Station “{0}” ({1}): accept or refuse it in Bases › Pairings, with the code shown on the Station"],
+    "appairage.demande": ["demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages", "pairing request: Station “{0}” ({1}): accept or refuse it in Bases › Pairings"],
     "recepteur.maj": ["récepteur mis à jour : {0} {1}", "receiver updated: {0} {1}"],
     "recepteur.maj_echec": ["mise à jour du récepteur {0} vers {1} : {2*} ({3*})", "update of receiver {0} to {1}: {2} ({3})"],
     "recepteur.echec": ["échec", "failed"],
