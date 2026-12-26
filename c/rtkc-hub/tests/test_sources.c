@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include <assert.h>
+#include "engine.h"
 #include <crypt.h>
 #define MH_ESSAI_SOURCES
 #include "../src/castercfg.c"
@@ -38,6 +39,15 @@ static void rendu(unsigned n, const char *compte, const char *mot, unsigned atte
 static int effectif;
 static char *valeur;
 static unsigned lectures;
+static bool publier_orbites;
+static bool cas_reperes;
+
+int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r)
+{
+	(void)db;
+	*r = (mh_near_reglage){.actif = true, .km = origine};
+	return 0;
+}
 
 bool mh_db_ok(const PGresult *r)
 {
@@ -60,25 +70,85 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 	assert(!n);
 	PGresult *r = PQmakeEmptyPGresult(nullptr, PGRES_TUPLES_OK);
 	assert(r);
+	if (publier_orbites && strstr(sql, "SELECT eph_mountpoint,")) {
+		PGresAttDesc a = {.name = "texte", .typid = 25, .typlen = -1};
+		PGresAttDesc cols[] = {a, a};
+		assert(PQsetResultAttrs(r, 2, cols));
+		assert(PQsetvalue(r, 0, 0, "ORB", 3) && PQsetvalue(r, 0, 1, "essai", 5));
+		return r;
+	}
 	if (!strstr(sql, "source_password"))
 		return r;
 	lectures++;
 	bool preparation = strstr(sql, "COALESCE") != nullptr;
-	int cols = preparation ? 3 : 9;
-	PGresAttDesc a[9];
+	int cols = preparation ? 3 : strstr(sql, "ref_frame") ? 10 : 9;
+	PGresAttDesc a[10];
 	for (int k = 0; k < cols; k++)
 		a[k] = (PGresAttDesc){.name = "texte", .typid = 25, .typlen = -1};
 	assert(PQsetResultAttrs(r, cols, a));
 	for (int i = 0; i < effectif; i++) {
 		char nom[32];
 		snprintf(nom, sizeof nom, "LOCAL%03d", i);
-		char *v[] = {nom, "Base", "FRA", "D", "0", "0", "", "compte", i ? "exemple" : valeur};
+		char *v[] = {nom, "Base", "FRA", "D", "0", "0", "", "compte", i ? "exemple" : valeur, nullptr};
+		if (cas_reperes) {
+			char *reperes[] = {"ETRF2000", "ITRF2020", nullptr, "inconnu", "ITRF2020", "ETRF2000"};
+			v[9] = reperes[i];
+			if (i == 1)
+				v[6] = "STR;LOCAL001;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;no-near note;annexe";
+			if (i == 4)
+				v[6] = "STR;LOCAL004;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;near-frame=ITRF2020 autre";
+			if (i == 5)
+				v[6] = "STR;LOCAL005;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N";
+		}
 		for (int k = 0; k < cols; k++) {
 			char *champ = v[preparation && k ? k + 6 : k];
-			assert(PQsetvalue(r, i, k, champ, (int)strlen(champ)));
+			assert(PQsetvalue(r, i, k, champ, champ ? (int)strlen(champ) : -1));
 		}
 	}
 	return r;
+}
+
+static void verifier_reperes(bool demander)
+{
+	char chemin[] = "/tmp/hub-reperes-XXXXXX";
+	int fd = mkstemp(chemin);
+	assert(fd >= 0);
+	FILE *f = fdopen(fd, "w");
+	assert(f);
+	/* Sans demande, ni nom de base, ni commentaire, ni champ voisin ne déclenche la publication. */
+	fputs("# STR;N;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;near-frame=ITRF2020\n"
+	      "STR;A;X;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;near-frame=ITRF2020\n"
+	      "STR;B;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;;near-frame=ETRF2000\n"
+	      "STR;C;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;xnear-frame=ETRF2000\n", f);
+	if (demander)
+		fputs("STR;VIRT;X;RTCM 3;;2;GPS;D;FRA;45;3;1;0;R;none;B;N;;note near-frame=ETRF2000 autre\r\n", f);
+	assert(!fclose(f));
+	mh_config cfg = {.sourcetable_header = chemin, .mapi_user = "exemple", .mapi_password = "exemple"};
+	mh_buf st, auth;
+	mh_buf_init(&st, 0);
+	mh_buf_init(&auth, 0);
+	char err[128];
+	cas_reperes = true;
+	effectif = 6;
+	valeur = "exemple";
+	assert(!mh_caster_render(nullptr, &cfg, &st, &auth, err, sizeof err));
+	cas_reperes = false;
+	assert(!unlink(chemin));
+	const char *local = strstr(st.data, "STR;LOCAL000;");
+	assert(local && strstr(local, "STR;LOCAL004;P;RTCM 3;;2;GPS;D;FRA;45;3;0;0;R;none;B;N;;near-frame=ITRF2020 autre\n"));
+	const char *deux = strstr(local, "STR;LOCAL002;");
+	assert(deux && strstr(deux, ";none;B;N;;\nSTR;LOCAL003;") && strstr(deux, ";none;B;N;;\nSTR;LOCAL004;"));
+	if (demander) {
+		assert(strstr(local, ";RtkcHub;none;B;N;;near-frame=ETRF2000\nSTR;LOCAL001;"));
+		assert(strstr(local, ";no-near note near-frame=ITRF2020;annexe\nSTR;LOCAL002;"));
+		assert(strstr(local, ";R;none;B;N;;near-frame=ETRF2000\n"));
+	} else {
+		assert(strstr(local, ";RtkcHub;none;B;N;;\nSTR;LOCAL001;"));
+		assert(strstr(local, ";no-near note;annexe\nSTR;LOCAL002;"));
+		assert(strstr(local, ";R;none;B;N\n"));
+	}
+	mh_buf_free(&st);
+	mh_buf_free(&auth);
 }
 
 static void publication(int n, char *avant, char *apres, unsigned calculs)
@@ -97,7 +167,8 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
 	calculs_sources = lectures = 0;
 	preparer_sources(nullptr, &cfg);
 	valeur = apres;
-	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle));
+	mh_near_reglage near;
+	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle, &near));
 	assert(lectures == 2 && calculs_sources == calculs && nouvelle.n == (size_t)n);
 	assert(!mh_caster_render(nullptr, &cfg, &st_ref, &auth_ref, err, sizeof err));
 	assert(!strcmp(st.data, st_ref.data) && !strcmp(auth.data, auth_ref.data));
@@ -356,8 +427,56 @@ static void verifier_publication(void)
 	alarm(0);
 }
 
+static void categorie(const char *types, const char *attendu)
+{
+	char ligne[180];
+	int n = snprintf(ligne, sizeof ligne, "STR;M;M;RTCM 3.3;%s;2;GPS;N;FRA;45;2;0;0;G;none;N;N;;", types);
+	mh_strline s;
+	assert(n > 0 && (size_t)n < sizeof ligne && mh_srctab_parse_str_line(ligne, (size_t)n, &s));
+	if (strcmp(mh_str_category(&s), attendu))
+		fprintf(stderr, "%s classé %s au lieu de %s\n", types, mh_str_category(&s), attendu);
+	assert(!strcmp(mh_str_category(&s), attendu));
+}
+
 int main(void)
 {
+	verifier_reperes(false);
+	verifier_reperes(true);
+	assert(!corrections_ssr("{\"1005\":1,\"1033\":1}"));
+	assert(!corrections_ssr("{\"4072\":2}"));
+	assert(corrections_ssr("{\"1006\":1,\"1057\":2,\"1078\":2}"));
+	assert(!corrections_ssr("{\"1057\":2,\"1074\":1}"));
+	assert(!corrections_ssr("{\"1009\":1,\"4076\":1}"));
+	for (unsigned t = 0; t < 4096; t++) {
+		bool legacy = (t >= 1001 && t <= 1004) || (t >= 1009 && t <= 1012);
+		bool msm = t / 10 >= 107 && t / 10 <= 113 && t % 10 >= 1 && t % 10 <= 7;
+		assert(gc_type_observation(t) == (legacy || msm));
+	}
+	categorie("1005(10),1006,1007,1008,1033,1230", "autre");
+	categorie("1005,1019", "eph");
+	categorie("1078,1080,1109,1130", "autre");
+	categorie("1005,1004(1)", "obs");
+	categorie("1008,1012", "obs");
+	categorie("1005,1071,1137", "obs");
+	categorie("1006,1057", "ssr");
+	categorie("", "obs"); /* absence de contenu déclaré, compatibilité */
+
+	mh_config cfg = {.sourcetable_header = "", .mapi_user = "exemple", .mapi_password = "exemple"};
+	mh_buf st, auth;
+	mh_buf_init(&st, 0);
+	mh_buf_init(&auth, 0);
+	char err[128];
+	publier_orbites = true;
+	effectif = 1;
+	valeur = "exemple";
+	assert(!mh_caster_render(nullptr, &cfg, &st, &auth, err, sizeof err));
+	assert(strstr(st.data, "STR;LOCAL000;") && strstr(auth.data, "ORB:hub:"));
+	const char *orbites = strstr(st.data, "STR;ORB;");
+	assert(orbites && strstr(orbites, ";none;B;N;;no-near\n"));
+	assert(strstr(st.data, "no-near") > orbites);
+	publier_orbites = false;
+	mh_buf_free(&st);
+	mh_buf_free(&auth);
 	verifier_publication();
 	publication(200, "a", "a", 200);
 	publication(200, "a", "a", 0);

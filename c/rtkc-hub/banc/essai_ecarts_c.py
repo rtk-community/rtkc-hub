@@ -972,6 +972,17 @@ class RegistreCouverture(unittest.TestCase):
         controle.fichiers(23, {})
         self.assertTrue(controle.defauts)
 
+    def test_obstacle_du_tunnel(self):
+        obstacles = json.loads(banc.ECARTS_C.read_text())['obstacles']
+        controle = banc.CouvertureVbs('vpn', self.declaration, obstacles)
+        avant = {'wg/peers.tmp': {'dossier': True}}
+        self.assertEqual(controle.fichiers(28, avant), {'wg/peers.conf': {'dossier': True}})
+        self.assertEqual(controle.fichiers(29, avant), avant)
+        self.assertTrue(any('inutilisée' in s for s in controle.bilan()))
+        self.assertEqual(controle.fichiers(32, {'wg/peers.tmp': None}), {'wg/peers.conf': None})
+        self.assertEqual(controle.bilan(), [])
+        self.assertEqual(banc.CouvertureVbs('vpn', self.declaration).fichiers(28, avant), avant)
+
     def test_tuile_en_trop(self):
         rust = self.c.temoin['r22']
         courant = self.c.attendus['r22']
@@ -994,6 +1005,40 @@ class RegistreCouverture(unittest.TestCase):
         b = {**a, 'vbs_coverage': []}
         self.c.ajuster('bases:apres', a, b)
         self.assertTrue(self.c.defauts)
+
+
+class LignesAjoutees(unittest.TestCase):
+    def test_alerte_de_distance(self):
+        rg = {'ecarts_c_lignes_ajoutees': json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['lignes_ajoutees']}
+        e = rg['ecarts_c_lignes_ajoutees'][0]
+        rust = {'rover_events': [], 'rover_devices': [json.dumps({'id': i, 'event_seq': 10}) for i in ('dev1', 'dev2')]}
+        out, fautes = banc.ecart_c_lignes_ajoutees(rg, rust)
+        self.assertEqual(fautes, [])
+        self.assertEqual([json.loads(l) for l in out['rover_events']], [e['ligne']])
+        self.assertEqual({x['id']: x['event_seq'] for x in map(json.loads, out['rover_devices'])}, {'dev1': 11, 'dev2': 10})
+        self.assertEqual(rust['rover_events'], [])
+        self.assertTrue(banc.ecart_c_lignes_ajoutees(rg, out)[1])
+        self.assertEqual(banc.ecart_c_lignes_ajoutees({}, rust), (rust, []))
+
+
+class LiaisonStation(unittest.TestCase):
+    def test_decision_et_motifs(self):
+        e = next(e for e in json.loads(banc.ECARTS_C.read_text())['requetes'] if e.get('contrat') == 'liaison')
+        req = {'nom': 'liste finale', 'methode': 'GET', 'chemin': '/api/v1/pairing'}
+        avant = {'peer_ip': '127.0.0.1', 'state': 'pending', 'proposed': ['EXIST1'],
+                 'auto_checks': {'reasons': [banc.MOTIF_OCCUPE, 'exclusion', 'zone']}}
+        a = {'statut': 200, 'corps': {'requests': [avant]}}
+        attendu, erreurs = banc.ecart_c_contrat(e, req, a)
+        self.assertFalse(erreurs)
+        d = attendu['corps']['requests'][0]
+        self.assertEqual((d['peer_ip'], d['wait'], d['existing_base']), ('127.0.0.x', False, 'active'))
+        self.assertEqual(d['auto_checks']['reasons'], ['exclusion', 'zone', 'plafond par adresse atteint (2 en 24 h)'])
+        self.assertEqual(len(avant['auto_checks']['reasons']), 3)
+        r = banc.reference_liaison(json.loads(json.dumps(avant)))
+        self.assertIs(r['attente_longue'], False)
+        self.assertEqual(r['auto_checks'], d['auto_checks'])
+        avant['auto_checks']['reasons'].pop(0)
+        self.assertTrue(banc.ecart_c_contrat(e, req, a)[1])
 
 
 if __name__ == '__main__':

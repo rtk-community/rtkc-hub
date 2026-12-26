@@ -396,6 +396,8 @@ def essais(args, st, racine):
         s, v = appel(port, 'GET', K, jetons['operator'])
         verifier('Kp éteint : rien, aucune requête', s == 200 and v['enabled'] is False and v['series'] == []
                  and v['latest'] is None and v['source'] == 'NOAA SWPC' and not kp.requetes, f'{s} {message(v)}')
+        psql(st['pg_port'], "INSERT INTO alerts(key,level,source,message) "
+             "VALUES ('qc:unreachable:IO01','warning','qc','simulation')")
         qc = subprocess.Popen([str(Path(args.qc).resolve())], env=env_qc, cwd=racine, stdout=journal_qc,
                               stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         verifier('mh-qc demande le flux de la base', caster.attendre_arrivee(0)
@@ -404,6 +406,9 @@ def essais(args, st, racine):
         verifier('premier flux joué en entier', caster.finis[0].wait(120))
         time.sleep(1)
         n = psql(st['pg_port'], "SELECT count(*) FROM settings WHERE key LIKE 'meteo:roti:%'")
+        resolue = psql(st['pg_port'], "SELECT count(*) FROM alerts WHERE key='qc:unreachable:IO01' "
+                       "AND resolved_at IS NOT NULL")
+        verifier('alerte antérieure levée au premier flux reçu', resolue == '1', resolue)
         verifier('éteint : flux reçu, aucun ROTI gardé', n == '0', n)
         s, v = appel(port, 'GET', B, jetons['operator'])
         verifier('éteint : la base ne montre rien', s == 200 and v['enabled'] is False and v['blocks'] == []

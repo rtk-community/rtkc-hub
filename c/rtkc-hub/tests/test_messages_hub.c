@@ -345,6 +345,9 @@ int main(void)
 	essai(cat, "DNS ntrip (à blanc) : le serveur a-1 est en panne ; rien n'est écrit chez le fournisseur", "dns.panne_blanc",
 	      "[\"ntrip\",\"a-1\"]");
 	essai(cat, "un message que le hub n'écrit pas", nullptr, nullptr);
+	essai(cat, "PPS du récepteur absent", "decipede.pps", "[]");
+	essai(cat, "inclinaison de l'antenne changée de 1.50° (seuil 1°) ; le PPP du hub confirmera ou non un déplacement",
+	      "decipede.inclinaison", "[\"1.50\",\"1\"]");
 	essai(cat, "caster injoignable", "reseau.caster", "[]");
 	/* Entrées dures : longues, répétitives, octets quelconques (pas de plantage ni de fuite). */
 	{
