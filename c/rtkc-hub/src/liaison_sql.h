@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Contrat 20. Les requêtes communes aux deux implémentations restent dans sql_rust.h. */
+#ifndef MH_LIAISON_SQL_H
+#define MH_LIAISON_SQL_H
+
+/* Compter les nouvelles bases, y compris les demandes à plusieurs récepteurs.
+ * Pour les anciens accords à un seul récepteur, seul created_base était écrit. */
+#define SQL_LIAISON_CREATIONS \
+	" FROM pairing_requests p LEFT JOIN LATERAL jsonb_array_elements(p.links) l ON true " \
+	" WHERE p.decided_how='auto' AND p.decided_at>now()-interval '1 day' " \
+	" AND coalesce((l->>'created')::boolean,p.created_base) "
+#define SQL_LIAISON_JOUR "SELECT count(*)" SQL_LIAISON_CREATIONS
+#define SQL_LIAISON_JOUR_IP "SELECT count(*), count(*) FILTER (WHERE peer_ip=$1)" SQL_LIAISON_CREATIONS
+
+#define SQL_LIAISON_OUVERTES \
+	"SELECT count(*), count(*) FILTER (WHERE peer_ip=$1) FROM pairing_requests " \
+	"WHERE state='opened' AND reveal_before>clock_timestamp() AND expires_at>clock_timestamp() "
+
+#define SQL_LIAISON_FIN_OUVERTURE \
+	"UPDATE pairing_requests SET state='expired', updated_at=now() " \
+	"WHERE state='opened' AND attente_longue AND reveal_before<=clock_timestamp() "
+
+#define SQL_LIAISON_REMPLACER \
+	"UPDATE pairing_requests SET state='cancelled', decided_by='station', updated_at=now() " \
+	"WHERE station_pub=$2 AND state='pending' AND id<>$1 RETURNING id "
+
+#define SQL_LIAISON_FILE \
+	"SELECT count(*), count(*) FILTER (WHERE peer_ip=(SELECT peer_ip FROM pairing_requests WHERE id=$1)) " \
+	"FROM pairing_requests WHERE state='pending' AND expires_at>clock_timestamp() "
+
+#define SQL_LIAISON_PROLONGER \
+	"WITH demande AS (SELECT id, updated_at<=now()-interval '10 minutes' AS revoir " \
+	" FROM pairing_requests WHERE id=$1 AND attente_longue AND state='pending' AND expires_at>clock_timestamp() " \
+	" FOR UPDATE) " \
+	"UPDATE pairing_requests p SET expires_at=now()+interval '7 days', " \
+	" updated_at=CASE WHEN d.revoir THEN now() ELSE p.updated_at END FROM demande d " \
+	" WHERE p.id=d.id RETURNING d.revoir "
+
+#define SQL_LIAISON_HEURE \
+	"UPDATE pairing_requests SET expires_at=now()+interval '1 hour',created_base=$2::boolean, " \
+	" decided_by=CASE WHEN decided_how='auto' AND NOT $2::boolean THEN 'reconnexion' ELSE decided_by END, " \
+	" decided_how=CASE WHEN decided_how='auto' AND NOT $2::boolean THEN NULL ELSE decided_how END " \
+	"WHERE id=$1 AND state='accepted' "
+
+/* Les anciennes remises à un seul récepteur précèdent le tableau links. */
+#define SQL_LIAISON_BASES \
+	"jsonb_array_elements(coalesce(p.links,jsonb_build_array(jsonb_build_object(" \
+	"'mountpoint',p.mountpoint,'token_id',p.token_id))))"
+
+#define SQL_LIAISON_IDENTITE \
+	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \
+	" connue AS (SELECT c.mountpoint,c.revoked_at IS NOT NULL AS retiree FROM station_cles c JOIN cle USING(station_pub) " \
+	" WHERE c.pipeline=$2), " \
+	" accord AS (SELECT l->>'mountpoint' AS mountpoint,false AS retiree FROM pairing_requests p " \
+	" JOIN cle USING(station_pub) CROSS JOIN LATERAL " SQL_LIAISON_BASES " l " \
+	" JOIN station_tokens t ON t.token_id=l->>'token_id' AND t.mountpoint=l->>'mountpoint' " \
+	" WHERE p.state IN ('accepted','expired') AND p.decided_at IS NOT NULL AND COALESCE(l->>'pipeline','')=$2 " \
+	" AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>now()) " \
+	" ORDER BY p.decided_at DESC LIMIT 1) " \
+	"SELECT m.mountpoint, m.retiree OR b.state NOT IN ('active','degraded','validation') OR b.origin<>'local' " \
+	"FROM (SELECT * FROM connue UNION ALL SELECT * FROM accord WHERE NOT EXISTS (SELECT FROM connue)) m " \
+	"JOIN bases b USING(mountpoint) "
+
+#define SQL_LIAISON_RENOUVELER \
+	"WITH anciens AS (UPDATE station_tokens SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL), " \
+	" cles AS (UPDATE station_cles SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL), " \
+	" retraits AS (UPDATE pairing_requests p SET state='cancelled',token=NULL, " \
+	" links=(SELECT jsonb_agg(l-'token') FROM jsonb_array_elements(p.links) l),updated_at=now() " \
+	" WHERE p.state='accepted' AND EXISTS (SELECT FROM " SQL_LIAISON_BASES " l WHERE l->>'mountpoint'=$1)) " \
+	"UPDATE bases SET source_user=mountpoint, source_password=$2, api_token_hash=NULL, updated_at=now() " \
+	"WHERE mountpoint=$1 AND origin='local' "
+
+#define SQL_LIAISON_LIENS \
+	"SELECT count(*)>0 AND bool_and(t.token_id IS NOT NULL AND t.revoked_at IS NULL AND " \
+	" (t.expires_at IS NULL OR t.expires_at>now()) AND b.state IN ('active','degraded','validation')) " \
+	"FROM pairing_requests p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l " \
+	"LEFT JOIN station_tokens t ON t.token_id=l->>'token_id' AND t.mountpoint=l->>'mountpoint' " \
+	"LEFT JOIN bases b ON b.mountpoint=t.mountpoint WHERE p.id=$1 "
+
+#define SQL_LIAISON_CONFIRMER \
+	"WITH attribues AS (SELECT p.station_pub,coalesce(l->>'pipeline','') pipeline, " \
+	" l->>'mountpoint' mountpoint,l->>'token_id' token_id FROM pairing_requests p, " \
+	" " SQL_LIAISON_BASES " l WHERE p.id=$1), " \
+	" precedents AS (SELECT DISTINCT ancien->>'token_id' token_id, a.mountpoint FROM attribues a " \
+	" JOIN pairing_requests p USING(station_pub) CROSS JOIN LATERAL " SQL_LIAISON_BASES " ancien " \
+	" WHERE p.id<>$1 AND ancien->>'mountpoint'=a.mountpoint AND coalesce(ancien->>'pipeline','')=a.pipeline " \
+	" AND ancien->>'token_id'<>a.token_id), " \
+	" retrait AS (UPDATE station_tokens t SET revoked_at=now() FROM precedents p " \
+	" WHERE t.token_id=p.token_id AND t.mountpoint=p.mountpoint AND t.revoked_at IS NULL) " \
+	"INSERT INTO station_cles (station_pub,pipeline,mountpoint) " \
+	" SELECT station_pub,pipeline,mountpoint FROM attribues " \
+	" ON CONFLICT(station_pub,pipeline) DO UPDATE SET mountpoint=excluded.mountpoint,last_at=now(),revoked_at=NULL "
+
+#endif

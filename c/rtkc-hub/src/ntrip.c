@@ -1212,11 +1212,17 @@ static int request_head(mh_ntrip *c, mh_buf *req, mh_ntrip_head *h, int64_t oute
 static int drain(mh_ntrip *c, char *err, size_t el)
 {
 	struct evbuffer *o = bufferevent_get_output(c->bev);
-	while (evbuffer_get_length(o) > 0 && !c->failed)
-		if (!pump(c, mono_ms() + 1000) && c->cancelled) {
+	int64_t fin = mono_ms() + 10000;
+	while (evbuffer_get_length(o) > 0 && !c->failed) {
+		if (mono_ms() >= fin) {
+			snprintf(err, el, "délai dépassé (envoi)");
+			return -1;
+		}
+		if (!pump(c, fin) && c->cancelled) {
 			snprintf(err, el, "annulé");
 			return -1;
 		}
+	}
 	if (c->failed) {
 		int e = c->sock_err ? c->sock_err : EPIPE;
 		snprintf(err, el, "%s (os error %d)", strerror(e), e);

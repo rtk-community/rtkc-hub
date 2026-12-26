@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Clients NTRIP du marché contre le caster du dépôt, en boucle locale.
 
-Rien n'écoute ailleurs que sur 127.0.0.1. Le montage NEAR n'est pas ici :
-il est servi par le hub, et scripts/e2e.sh le couvre déjà.
+Rien n'écoute ailleurs que sur 127.0.0.1. Le montage direct reçoit deux
+trames synthétiques. Le banc utilise le lanceur C23 ou le binaire E2E_CASTER.
 
 Le script échoue si le caster ne parle pas NTRIP, ou si str2str est exigé
 (INTEROP_EXIGER_STR2STR=1) et ne reçoit rien. BNC n'est pas empaqueté dans
@@ -20,9 +20,15 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CASTER = ROOT / "c_port" / "caster" / "caster" / "caster"
 MDP = "local-test-only"
 MONT = "TEST"
+# Station fictive 1, position ECEF (6378137, 0, 0) en mètres, puis GPS MSM7
+# à une cellule (G01, L1 C/A). Le test indépendant recalcule les deux CRC-24Q.
+RTCM = bytes.fromhex(
+    "d3 00 13 3e d0 01 02 0e d9 aa 78 90 00 00 00 00 00 00 00 00 00 00 34 65 5e "
+    "d3 00 24 43 50 01 0a 4c b8 00 40 00 40 00 00 00 00 00 00 00 20 00 00 00 "
+    "53 41 00 00 00 00 19 00 00 32 12 c5 00 00 00 5b 72 f6"
+)
 
 
 def port():
@@ -46,7 +52,7 @@ def lire_jusqua(sock, marque, plafond=3.0):
     sock.settimeout(0.4)
     data = b""
     fin = time.monotonic() + plafond
-    while marque not in data and time.monotonic() < fin:
+    while (marque is None or marque not in data) and time.monotonic() < fin:
         try:
             bloc = sock.recv(4096)
         except socket.timeout:
@@ -58,20 +64,21 @@ def lire_jusqua(sock, marque, plafond=3.0):
 
 
 def construire():
-    if CASTER.is_file():
-        return
-    subprocess.run(
-        ["make", "-C", str(CASTER.parent), "-j", str(os.cpu_count() or 2), "caster"],
-        check=True,
-    )
+    nom = os.environ.get("E2E_CASTER") or subprocess.check_output(
+        ["sh", str(ROOT / "scripts" / "caster-c23.sh")], text=True
+    ).strip()
+    binaire = Path(nom).resolve()
+    if not binaire.is_file() or not os.access(binaire, os.X_OK):
+        raise SystemExit(f"Binaire du caster C23 introuvable ou non exécutable ({binaire})")
+    return binaire
 
 
-def demarrer(dossier, p):
+def demarrer(dossier, p, binaire):
     (dossier / "source.auth").write_text(f"{MONT}:{MONT}:{MDP}\n", encoding="utf-8")
     (dossier / "host.auth").write_text("", encoding="utf-8")
     (dossier / "blocklist").write_text("127.0.0.1 -1\n", encoding="utf-8")
     (dossier / "sourcetable").write_text(
-        f"STR;{MONT};{MONT};RTCM 3;1077;0;GPS;LOCAL;FRA;43.95;4.81;0;0;{MONT};none;N;N;0;\nENDSOURCETABLE\n",
+        f"STR;{MONT};{MONT};RTCM 3.3;1005,1077;1;GPS;LOCAL;FRA;0;0;0;0;{MONT};none;N;N;0;\n",
         encoding="utf-8",
     )
     (dossier / "caster.yaml").write_text(
@@ -90,7 +97,7 @@ log_level: INFO
         encoding="utf-8",
     )
     journal = (dossier / "caster.out").open("wb")
-    proc = subprocess.Popen([str(CASTER), "-c", str(dossier / "caster.yaml")], stdout=journal, stderr=journal)
+    proc = subprocess.Popen([str(binaire), "-c", str(dossier / "caster.yaml")], stdout=journal, stderr=journal)
     return proc, journal
 
 
@@ -102,53 +109,71 @@ def source(p, stop):
         raise SystemExit(f"source refusée : {reponse[:80]!r}")
     while not stop.is_set():
         try:
-            sock.sendall(b"INTEROP-RTCM")
+            sock.sendall(RTCM)
         except OSError:
             break
         stop.wait(0.2)
     sock.close()
 
 
-def client(p, requete, marque=b"INTEROP-RTCM", gga_s=0):
-    sock = socket.create_connection(("127.0.0.1", p), timeout=3)
-    sock.sendall(requete)
-    if gga_s:
-        time.sleep(gga_s)
-        sock.sendall(gga())
-    data = lire_jusqua(sock, marque, plafond=max(3.0, gga_s + 2))
-    sock.close()
-    return data
+def client(p, requete, marque=RTCM, gga_s=0):
+    with socket.create_connection(("127.0.0.1", p), timeout=3) as sock:
+        sock.sendall(requete)
+        if gga_s:
+            if not lire_jusqua(sock, b"\r\n\r\n").startswith(b"ICY 200 OK\r\n"):
+                return b""
+            sock.sendall(gga())
+            # Lire le flux pendant l'intervalle. Les anciennes trames ne doivent
+            # pas suffire à valider la réception après la seconde GGA.
+            lire_jusqua(sock, None, plafond=gga_s)
+            sock.sendall(gga())
+        return lire_jusqua(sock, marque)
 
 
-def curl(args):
+def curl(p, version):
     if shutil.which("curl") is None:
         return "curl absent"
-    r = subprocess.run(args, capture_output=True, timeout=20)
-    tete = (r.stdout or r.stderr)[:180]
-    return f"code {r.returncode} : {tete!r}"
+    args = ["curl", "-q", "--noproxy", "*", "-sS", "--include", "--max-time", "3", "-A", "NTRIP interop"]
+    if version == 1:
+        # curl traite la ligne de statut non HTTP de NTRIP 1 comme une réponse brute.
+        args.extend(["--http1.0", "--http0.9"])
+        statut = b"SOURCETABLE 200 OK"
+    else:
+        args.extend(["--http1.1", "-H", "Ntrip-Version: Ntrip/2.0"])
+        statut = b"HTTP/1.1 200 OK"
+    r = subprocess.run([*args, f"http://127.0.0.1:{p}/"], capture_output=True, timeout=5)
+    tete, _, corps = r.stdout.partition(b"\r\n\r\n")
+    if (r.returncode or tete.split(b"\r\n", 1)[0] != statut
+            or not any(l.startswith(b"STR;TEST;") for l in corps.splitlines())
+            or (version == 2 and b"Content-Type: gnss/sourcetable" not in tete)):
+        raise SystemExit(f"curl NTRIP {version} en échec (code {r.returncode}, réponse {tete[:100]!r})")
+    return f"{statut.decode()}, montage TEST présent"
 
 
 def outil(nom, argv, sortie, duree):
     if shutil.which(nom) is None:
         return f"{nom} absent"
-    proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
+    proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     time.sleep(duree)
     proc.terminate()
     try:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         proc.kill()
-    n = sortie.stat().st_size if sortie.is_file() else 0
-    return f"{n} octets"
+        proc.wait()
+    donnees = sortie.read_bytes() if sortie.is_file() else b""
+    resultat = "1005 et 1077 reçues" if RTCM in donnees else "paire RTCM absente"
+    return f"{len(donnees)} octets, {resultat}"
 
 
 def main():
-    construire()
+    binaire = construire()
     p = port()
     stop = threading.Event()
     with tempfile.TemporaryDirectory(prefix="interop-clients-") as tmp:
         dossier = Path(tmp)
-        proc, journal = demarrer(dossier, p)
+        proc, journal = demarrer(dossier, p, binaire)
         try:
             time.sleep(0.4)
             if proc.poll() is not None:
@@ -158,27 +183,27 @@ def main():
             time.sleep(0.4)
 
             table = client(p, b"GET / HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n", b"STR;TEST")
-            if b"STR;TEST" not in table:
+            if not table.startswith(b"SOURCETABLE 200 OK\r\n") or b"STR;TEST" not in table:
                 raise SystemExit(f"table des sources NTRIP 1 illisible : {table[:80]!r}")
             table2 = client(
                 p,
                 b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP interop\r\n\r\n",
                 b"STR;TEST",
             )
-            if b"STR;TEST" not in table2:
+            if not table2.startswith(b"HTTP/1.1 200 OK\r\n") or b"STR;TEST" not in table2:
                 raise SystemExit(f"table des sources NTRIP 2 illisible : {table2[:80]!r}")
 
             flux = client(p, f"GET /{MONT} HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode())
-            if b"INTEROP-RTCM" not in flux:
+            if not flux.startswith(b"ICY 200 OK\r\n") or RTCM not in flux:
                 raise SystemExit("flux NTRIP 1 vide")
             flux2 = client(
                 p,
                 f"GET /{MONT} HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode(),
             )
-            if b"INTEROP-RTCM" not in flux2:
+            if not flux2.startswith(b"HTTP/1.1 200 OK\r\n") or RTCM not in flux2:
                 raise SystemExit("flux NTRIP 2 vide")
             encore = client(p, f"GET /{MONT} HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode())
-            if b"INTEROP-RTCM" not in encore:
+            if RTCM not in encore:
                 raise SystemExit("reprise après coupure : flux vide")
 
             for cadence in (1, 10):
@@ -187,7 +212,7 @@ def main():
                     f"GET /{MONT} HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode(),
                     gga_s=cadence,
                 )
-                if b"INTEROP-RTCM" not in recu:
+                if RTCM not in recu:
                     raise SystemExit(f"GGA toutes les {cadence} s : flux coupé")
             if os.environ.get("INTEROP_GGA_60") == "1":
                 recu = client(
@@ -195,8 +220,9 @@ def main():
                     f"GET /{MONT} HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode(),
                     gga_s=60,
                 )
-                if b"INTEROP-RTCM" not in recu:
+                if RTCM not in recu:
                     raise SystemExit("GGA toutes les 60 s : flux coupé")
+                print("GGA à 60 s vérifiée")
 
             sock = socket.create_connection(("127.0.0.1", p), timeout=3)
             sock.sendall(b"SOURCE mauvais /TEST\r\nSource-Agent: interop\r\n\r\n")
@@ -209,10 +235,10 @@ def main():
             sock.sendall(
                 b"GET /TEST HTTP/1.0\r\nUser-Agent: NTRIP interop\r\nAuthorization: Basic YWRtaW46bWFtdmFpcw==\r\n\r\n"
             )
-            client_mdp = lire_jusqua(sock, b"INTEROP-RTCM")
+            client_mdp = lire_jusqua(sock, RTCM)
             sock.close()
             premiere = client_mdp.split(b"\r\n", 1)[0]
-            if b"401" in premiere or b"INTEROP-RTCM" not in client_mdp:
+            if b"401" in premiere or RTCM not in client_mdp:
                 raise SystemExit(
                     "un rover doit recevoir le flux sans identifiant valable : "
                     f"{client_mdp[:80]!r}"
@@ -221,11 +247,8 @@ def main():
             print("caster : table, flux NTRIP 1 et 2, reprise, GGA 1 s et 10 s")
             print("rover servi sans identifiant valable ; source avec un mauvais mot de passe refusée")
 
-            print("curl NTRIP 1 :", curl(["curl", "-sS", "-D", "-", "--http1.0", "--max-time", "3", "-o", str(dossier / "c1"), f"http://127.0.0.1:{p}/"]))
-            print(
-                "curl NTRIP 2 :",
-                curl(["curl", "-sS", "-D", "-", "-H", "Ntrip-Version: Ntrip/2.0", "--max-time", "3", "-o", str(dossier / "c2"), f"http://127.0.0.1:{p}/"]),
-            )
+            for version in (1, 2):
+                print(f"curl NTRIP {version} :", curl(p, version))
             print(
                 "str2str :",
                 outil(
@@ -250,8 +273,9 @@ def main():
                 ),
             )
             if os.environ.get("INTEROP_EXIGER_STR2STR") == "1":
-                if not (dossier / "str2str.bin").is_file() or (dossier / "str2str.bin").stat().st_size == 0:
-                    raise SystemExit("str2str exigé et n'a rien reçu")
+                sortie = dossier / "str2str.bin"
+                if not sortie.is_file() or RTCM not in sortie.read_bytes():
+                    raise SystemExit("str2str exigé, paire RTCM 1005 et 1077 absente")
         finally:
             stop.set()
             proc.terminate()

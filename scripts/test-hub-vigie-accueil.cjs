@@ -203,7 +203,7 @@ const BASES = [
   const enAttente = appair.requests.filter((r) => r.state === 'pending');
   ok(enAttente.length === 2 && enAttente.every((r) => t.includes(r.name) && t.includes(r.proposed[0])), 'appairages : demandes en attente du hub');
   ok(t.includes('Unicore UM980') && t.includes('récepteur non indiqué'), 'appairages : récepteurs annoncés');
-  ok(!/[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) && (t.match(/••••-••••/g) || []).length === 2, 'appairages : aucun code montré, code masqué « ••••-•••• » (il se lit sur la Station)');
+  ok(!/[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) && !t.includes('••••-••••') && t.includes('Voir les demandes'), 'appairages sans code ni faux champ');
 
   const ca = carte(p, 'Caster');
   t = await texte(ca);
@@ -273,7 +273,7 @@ const BASES = [
 
   // 8. Boutons vers les pages de travail (ancienne interface tant que la page Vigie manque).
   for (const [quoi, ou, page, ancienne] of [['1 base à valider', 0, 'bases-moderation.html', '/#/bases/moderation'],
-    ['Toutes les alertes', 'Alertes', 'alertes.html', '/#/alertes'], ['Comparer et valider', 'Appairages en attente', 'appairages.html', '/#/bases/appairages']]) {
+    ['Toutes les alertes', 'Alertes', 'alertes.html', '/#/alertes'], ['Voir les demandes', 'Appairages en attente', 'appairages.html', '/#/bases/appairages']]) {
     await p.goto(ACCUEIL, { waitUntil: 'networkidle' });
     const zone = ou === 0 ? main(p).locator('section').first() : carte(p, ou);
     const ad = await faite(page) ? '/vigie/' + page : ancienne;

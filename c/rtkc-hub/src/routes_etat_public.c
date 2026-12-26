@@ -41,6 +41,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "attente.h"
 #include "castercfg.h"
 #include "comptes.h"
 #include "csp.h"
@@ -147,7 +148,7 @@ static int calculer(mh_app *app, contenu *k)
 	    " CASE WHEN q.window_s > 0 THEN q.bytes * 8.0 / q.window_s / 1000.0 END::float8"
 	    " FROM bases b LEFT JOIN LATERAL (SELECT s.at, s.msg_counts, s.sats, s.bytes, s.window_s FROM stream_qc s"
 	    " WHERE s.mountpoint = b.mountpoint AND s.at > now() - interval '1 hour' ORDER BY s.at DESC LIMIT 1) q ON true"
-	    " WHERE b.origin = 'local' AND b.state IN ('validation', 'active', 'degraded')"
+	    " WHERE b.origin = 'local'" MH_ATTENTE_HORS " AND b.state IN ('validation', 'active', 'degraded')"
 	    " AND EXISTS (SELECT 1 FROM settings a WHERE a.key = '" MH_ETAT_CLE_ACCORD "' || b.mountpoint"
 	    " AND a.value = '{\"enabled\": true}'::jsonb)"
 	    " ORDER BY b.mountpoint LIMIT 5000",
@@ -457,7 +458,7 @@ void mh_h_c_seul_etat_accord_lire(mh_ctx *c)
 			   "SELECT b.mountpoint, EXISTS (SELECT 1 FROM settings a WHERE a.key = '" MH_ETAT_CLE_ACCORD
 			   "' || b.mountpoint AND a.value = '{\"enabled\": true}'::jsonb),"
 			   " COALESCE(b.owner_id = $1::bigint, false)"
-			   " FROM bases b WHERE b.origin = 'local' AND b.state <> 'archived'"
+			   " FROM bases b WHERE b.origin = 'local'" MH_ATTENTE_HORS " AND b.state <> 'archived'"
 			   " AND (b.owner_id = $1::bigint OR $2::boolean) ORDER BY b.mountpoint LIMIT 5000",
 			   2, v, nullptr);
 	if (!mh_db_ok(r)) {
@@ -509,7 +510,7 @@ void mh_h_c_seul_etat_accord_regler(mh_ctx *c)
 	PGresult *r = mh_q(db,
 			   "SELECT b.owner_id, EXISTS (SELECT 1 FROM settings a WHERE a.key = $2"
 			   " AND a.value = '{\"enabled\": true}'::jsonb)"
-			   " FROM bases b WHERE b.mountpoint = $1 AND b.origin = 'local' AND b.state <> 'archived'",
+			   " FROM bases b WHERE b.mountpoint = $1 AND b.origin = 'local'" MH_ATTENTE_HORS " AND b.state <> 'archived'",
 			   2, v1, nullptr);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
