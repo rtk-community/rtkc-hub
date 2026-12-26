@@ -223,6 +223,17 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(out['sessions'], base['sessions'])
         self.assertEqual(banc.ecart_c_lignes_rust({}, base), base)
 
+    def test_fichiers_caster_verifies(self):
+        rg = {'ecarts_c_fichiers_caster': json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['fichiers_caster']}
+        self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_fichiers_caster']))
+        eph = 'STR;EPH;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30);0;GPS;H;FRA;46.0;2.0;0;0;H;none;B;N;;'
+        base = 'STR;AAAA;Base;RTCM 3.3;;2;GPS;H;FRA;46.0;2.0;0;0;H;none;B;N;;'
+        rust = {'sourcetable.dat': f'{base}\n{eph}\n', 'source.auth': eph}
+        self.assertEqual(banc.ecart_c_fichiers_caster(rg, rust),
+                         {'sourcetable.dat': f'{base}\n{eph}no-near\n', 'source.auth': eph})
+        vide = {'sourcetable.dat': None}
+        self.assertEqual(banc.ecart_c_fichiers_caster(rg, vide), vide)
+
     def test_textes_rust_verifies(self):
         rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'moteur_surveillance')
         self.assertEqual([e['table'] for e in rg['ecarts_c_textes_rust']], ['alerts', 'station_events'])

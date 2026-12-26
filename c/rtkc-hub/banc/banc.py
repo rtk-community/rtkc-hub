@@ -1752,6 +1752,7 @@ def regles():
     # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
     rg['ecarts_c_lignes_ajoutees_tous'] = ec.get('lignes_ajoutees', [])
+    rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
     return rg
 
 
@@ -3258,6 +3259,21 @@ def ecart_c_textes_rust(rg, base):
         else:
             fautes.append(f'déclaration sans effet, table {t} : « {e["rust"]} » absent du Rust (textes_rust de ecarts_c.json)')
     return out, fautes
+
+
+def ecart_c_fichiers_caster(rg, fichiers):
+    """Fin de ligne que le hub C ajoute à un fichier du caster, voulue (ecarts_c.json, rubrique
+    « fichiers_caster ») : ajoutée à la seule ligne décrite du relevé du Rust, puis comparée."""
+    out = dict(fichiers)
+    for e in rg.get('ecarts_c_fichiers_caster', ()):
+        texte = out.get(e['fichier'])
+        if not isinstance(texte, str):
+            continue
+        out[e['fichier']], n = re.subn(e['motif'], lambda m: m.group(1) + e['ajout'], texte, flags=re.M)
+        if n:
+            print(f'  écart voulu déclaré, {e["fichier"]} : « {e["ajout"]} » attendu en fin de {n} ligne(s) '
+                  f'(fichiers_caster de ecarts_c.json, {e["commit"]})')
+    return out
 
 
 def ecart_c_lignes_ajoutees(rg, base):
@@ -4839,6 +4855,8 @@ def un_scenario(st, args, n, f, rg):
                             pass
                 fx, dits = copie_publique.fichiers_caster(fx, rg.get('copie_publique'), scen, tires)
                 dire_copie('source_auth', dits)
+            if J.mode != 'rejouer' or args.cote == 'c':
+                fx = ecart_c_fichiers_caster(rg, fx)
             rapport['ecarts'] += [f'fichiers du caster : {e}' for e in ecarts(fx, fy)]
             if scen.get('ntrip'):
                 # Requêtes NTRIP de la passerelle, GGA relayées et fermetures, dans l'ordre.
