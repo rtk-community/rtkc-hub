@@ -1007,6 +1007,20 @@ class RegistreCouverture(unittest.TestCase):
         self.assertTrue(self.c.defauts)
 
 
+class LignesAjoutees(unittest.TestCase):
+    def test_alerte_de_distance(self):
+        rg = {'ecarts_c_lignes_ajoutees': json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['lignes_ajoutees']}
+        e = rg['ecarts_c_lignes_ajoutees'][0]
+        rust = {'rover_events': [], 'rover_devices': [json.dumps({'id': i, 'event_seq': 10}) for i in ('dev1', 'dev2')]}
+        out, fautes = banc.ecart_c_lignes_ajoutees(rg, rust)
+        self.assertEqual(fautes, [])
+        self.assertEqual([json.loads(l) for l in out['rover_events']], [e['ligne']])
+        self.assertEqual({x['id']: x['event_seq'] for x in map(json.loads, out['rover_devices'])}, {'dev1': 11, 'dev2': 10})
+        self.assertEqual(rust['rover_events'], [])
+        self.assertTrue(banc.ecart_c_lignes_ajoutees(rg, out)[1])
+        self.assertEqual(banc.ecart_c_lignes_ajoutees({}, rust), (rust, []))
+
+
 class LiaisonStation(unittest.TestCase):
     def test_decision_et_motifs(self):
         e = next(e for e in json.loads(banc.ECARTS_C.read_text())['requetes'] if e.get('contrat') == 'liaison')

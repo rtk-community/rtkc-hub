@@ -1751,6 +1751,7 @@ def regles():
     rg['ecarts_c_lignes_rust_tous'] = ec.get('lignes_rust', [])
     # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
+    rg['ecarts_c_lignes_ajoutees_tous'] = ec.get('lignes_ajoutees', [])
     return rg
 
 
@@ -1921,6 +1922,8 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_corps'] = [e for e in rg.get('ecarts_c_corps_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
+                                      if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -1950,7 +1953,8 @@ def ecarts_c_scenarios_inconnus(rg):
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
-        + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ()))
+        + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
+        + list(rg.get('ecarts_c_lignes_ajoutees_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
@@ -3251,6 +3255,30 @@ def ecart_c_textes_rust(rg, base):
                   f'(textes_rust de ecarts_c.json, {e["commit"]})')
         else:
             fautes.append(f'déclaration sans effet, table {t} : « {e["rust"]} » absent du Rust (textes_rust de ecarts_c.json)')
+    return out, fautes
+
+
+def ecart_c_lignes_ajoutees(rg, base):
+    """Ligne que le hub C écrit en plus du Rust, voulu (ecarts_c.json, rubrique « lignes_ajoutees ») :
+    `ligne` rejoint le relevé du Rust, entière, et son `compteur` passe de `rust` à `c` sur la seule
+    ligne désignée par `egal` ; puis tout reste comparé. Une ligne que le Rust a déjà ou un compteur
+    d'une autre valeur est un écart. Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+    for e in rg.get('ecarts_c_lignes_ajoutees', ()):
+        t, c = e['table'], e['compteur']
+        ligne = json.dumps(e['ligne'], sort_keys=True, ensure_ascii=False)
+        compteurs = [json.loads(l) for l in out.get(c['table'], [])]
+        vises = [x for x in compteurs if all(x.get(k) == v for k, v in c['egal'].items())]
+        if ligne in out.get(t, []) or len(vises) != 1 or vises[0].get(c['colonne']) != c['rust']:
+            fautes.append(f'déclaration périmée, table {t} (lignes_ajoutees de ecarts_c.json, {e["commit"]})')
+            continue
+        vises[0][c['colonne']] = c['c']
+        out[t] = sorted(out.get(t, []) + [ligne])
+        out[c['table']] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in compteurs)
+        print(f'  écart voulu déclaré, table {t} : 1 ligne en plus attendue du C '
+              f'(lignes_ajoutees de ecarts_c.json, {e["commit"]})')
     return out, fautes
 
 
@@ -4847,6 +4875,8 @@ def un_scenario(st, args, n, f, rg):
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt
+            ref_apres, erreurs_aj = ecart_c_lignes_ajoutees(rg, ref_apres)
+            rapport['ecarts'] += erreurs_aj
             ref_apres = reference_rinex(rg, scen, ref_apres)
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp

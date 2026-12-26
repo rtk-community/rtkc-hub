@@ -524,6 +524,21 @@
    "chemin_c": "/manuel",
    "remplacements": [
     {
+     "rust": "</title>\n<script>try { const t = localStorage.getItem('rtkc.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>\n<style>\n:root { --bg:#f4f4f1; --card:#fcfcfb; --ink:#0b0b0b; --muted:#6e6c66; --line:rgba(11,11,11,.13); --link:#1c5cab; --code:#efeee9; }\n@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --bg:#0d0d0d; --card:#1a1a19; --ink:#f0efec; --muted:#9c9a92; --line:rgba(255,255,255,.13); --link:#86b6ef; --code:#262624; } }\n:root[data-theme=dark] { color-scheme: dark; --bg:#0d0d0d; --card:#1a1a19; --ink:#f0efec; --muted:#9c9a92; --line:rgba(255,255,255,.13); --link:#86b6ef; --code:#262624; }\n* { box-sizing: border-box; }\nbody { margin:0; font:15px/1.6 system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif; background:var(--bg); color:var(--ink); }\nheader { position:sticky; top:0; display:flex; gap:12px; align-items:center; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); z-index:2; }\nheader b { flex:1; } header a { color:var(--link); text-decoration:none; }\n.wrap { display:grid; grid-template-columns: 270px minmax(0,1fr); gap:28px; max-width:1200px; margin:0 auto; padding:18px; }\nnav { position:sticky; top:62px; align-self:start; max-height:calc(100vh - 80px); overflow:auto; display:flex; flex-direction:column; gap:2px; }\nnav a { color:var(--ink); text-decoration:none; padding:4px 8px; border-radius:6px; font-size:14px; }\nnav a:hover, nav a.on { background:var(--code); }\nnav input { margin:0 0 8px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); font:inherit; }\nmain { min-width:0; } main a { color:var(--link); }\nh1 { font-size:1.7rem; margin-top:0; } h2 { margin-top:2.2rem; padding-top:.6rem; border-top:1px solid var(--line); }\ncode { background:var(--code); padding:1px 5px; border-radius:4px; font-size:.92em; }\npre { background:var(--code); padding:12px; border-radius:8px; overflow:auto; } pre code { padding:0; background:none; }\ntable { border-collapse:collapse; width:100%; margin:10px 0; font-size:14px; }\nth, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }\nth { background:var(--code); }\n@media (max-width: 800px) { .wrap { grid-template-columns:1fr; } nav { position:static; max-height:none; } }\n@media print { header, nav { display:none; } .wrap { display:block; } }\n</style></head><body>\n<header><b>Hub de RTK Community</b><a href=\"",
+     "c": "</title>\n<script>\ntry { const t = localStorage.getItem('rtkc.theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) {}\ndocument.addEventListener('DOMContentLoaded', function () {\n  const menu = document.querySelector('nav details'), large = matchMedia('(min-width:801px)');\n  menu.open = large.matches;\n  menu.querySelector('input').hidden = false;\n  large.addEventListener('change', function () { menu.open = large.matches; });\n  menu.addEventListener('click', function (e) { if (!large.matches && e.target.closest('a')) menu.open = false; });\n});\n</script>\n<style>\n:root{color-scheme:light;--bg:#eef1f5;--card:#fff;--ink:#0e1620;--muted:#3b4858;--line:#d3dae3;--link:#175eab;--code:#f3f5f8}\n:root[data-theme=dark]{color-scheme:dark;--bg:#0b0f14;--card:#121821;--ink:#eaf0f6;--muted:#b4c0cf;--line:#263243;--link:#8fbfff;--code:#19212c}\n*{box-sizing:border-box}\nbody{margin:0;font:15px/1.7 Verdana,Geneva,'DejaVu Sans',sans-serif;background:var(--bg);color:var(--ink)}\na{color:var(--link);text-underline-offset:3px}\na:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--link);outline-offset:2px}\nheader{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:16px max(16px,(100% - 1320px)/2);background:var(--card);border-bottom:1px solid var(--line)}\nheader b{font-size:20px;flex:1 0 42%;line-height:1.3}\nheader a{display:flex;align-items:center;min-height:44px;font-size:14px}\n.wrap{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2.4fr);gap:20px;max-width:1360px;margin:auto;padding:24px 20px}\nnav,main{background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;padding:24px;overflow-wrap:anywhere}\nnav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding:18px}\nsummary{font-size:18px;font-weight:600;cursor:pointer}\nsummary::marker{color:var(--link)}\nnav a{display:block;color:var(--ink);text-decoration:none;padding:9px 10px;border-radius:8px;font-size:14px}\nnav a[hidden]{display:none}\nnav a:hover,nav a.on{background:var(--code);color:var(--link);text-decoration:underline}\nnav input{margin:16px 0 10px;padding:8px 12px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--code);color:var(--ink);font:inherit}\nh1,h2,h3,h4{line-height:1.3;letter-spacing:-.02em}\nh1{font-size:clamp(26px,3vw,34px);margin-top:0}\nh2{font-size:22px;margin-top:2em;padding-top:1em;border-top:1px solid var(--line)}\ncode{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.95em}\npre{background:var(--code);padding:14px;border-radius:10px;overflow:auto}\npre code{padding:0;background:none}\ntable{display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:14px}\nth,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}\nth{background:var(--code)}\nblockquote{margin:1em 0;padding-left:16px;border-left:3px solid var(--link);color:var(--muted)}\nmain img{max-width:100%;height:auto}\n@media(max-width:800px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px;gap:16px}nav{position:static;max-height:65vh}nav,main{padding:16px}header b{flex-basis:100%}ul,ol{padding-left:22px}}\n@media print{header,nav{display:none}.wrap{display:block;padding:0}main{border:none}}\n</style></head><body>\n<header><b>Hub de RTK Community</b><a href=\"",
+     "fois": 1
+    },
+    {
+     "rust": "<div class=\"wrap\"><nav><input type=\"search\"",
+     "c": "<div class=\"wrap\"><nav><details open><summary>Sommaire</summary><input hidden type=\"search\"",
+     "fois": 1
+    },
+    {
+     "rust": "</nav>\n<main>",
+     "c": "</details></nav>\n<main>",
+     "fois": 1
+    },
+    {
      "rust": "<header><b>Hub de RTK Community</b>",
      "c": "<header><b>RTKC Hub</b>",
      "fois": 1
@@ -544,8 +559,9 @@
      "fois": 1
     }
    ],
-   "raison": "le manuel des opérateurs du hub C est à /manuel (même page que /aide du Rust, octet pour octet une fois les écarts du manuel appliqués au corps du Rust : nom du produit « RTKC Hub » dans l'en-tête et le titre, « Retour » vers l'accueil Vigie au lieu de « / », rel=\"noopener noreferrer\" sur les deux liens extérieurs) ; /aide y est la page publique des utilisateurs",
-   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)"
+   "raison": "le manuel des opérateurs du hub C est à /manuel (même page que /aide du Rust, octet pour octet une fois les écarts du manuel appliqués au corps du Rust : nom du produit « RTKC Hub » dans l'en-tête et le titre, « Retour » vers l'accueil Vigie au lieu de « / », rel=\"noopener noreferrer\" sur les deux liens extérieurs) ; /aide y est la page publique des utilisateurs ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)",
+   "commit": "2b9e813"
   },
   {
    "scenarios": [
@@ -557,6 +573,21 @@
    "chemin_c": "/manuel?lang=fr&x=%FF",
    "remplacements": [
     {
+     "rust": "</title>\n<script>try { const t = localStorage.getItem('rtkc.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>\n<style>\n:root { --bg:#f4f4f1; --card:#fcfcfb; --ink:#0b0b0b; --muted:#6e6c66; --line:rgba(11,11,11,.13); --link:#1c5cab; --code:#efeee9; }\n@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --bg:#0d0d0d; --card:#1a1a19; --ink:#f0efec; --muted:#9c9a92; --line:rgba(255,255,255,.13); --link:#86b6ef; --code:#262624; } }\n:root[data-theme=dark] { color-scheme: dark; --bg:#0d0d0d; --card:#1a1a19; --ink:#f0efec; --muted:#9c9a92; --line:rgba(255,255,255,.13); --link:#86b6ef; --code:#262624; }\n* { box-sizing: border-box; }\nbody { margin:0; font:15px/1.6 system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif; background:var(--bg); color:var(--ink); }\nheader { position:sticky; top:0; display:flex; gap:12px; align-items:center; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); z-index:2; }\nheader b { flex:1; } header a { color:var(--link); text-decoration:none; }\n.wrap { display:grid; grid-template-columns: 270px minmax(0,1fr); gap:28px; max-width:1200px; margin:0 auto; padding:18px; }\nnav { position:sticky; top:62px; align-self:start; max-height:calc(100vh - 80px); overflow:auto; display:flex; flex-direction:column; gap:2px; }\nnav a { color:var(--ink); text-decoration:none; padding:4px 8px; border-radius:6px; font-size:14px; }\nnav a:hover, nav a.on { background:var(--code); }\nnav input { margin:0 0 8px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); font:inherit; }\nmain { min-width:0; } main a { color:var(--link); }\nh1 { font-size:1.7rem; margin-top:0; } h2 { margin-top:2.2rem; padding-top:.6rem; border-top:1px solid var(--line); }\ncode { background:var(--code); padding:1px 5px; border-radius:4px; font-size:.92em; }\npre { background:var(--code); padding:12px; border-radius:8px; overflow:auto; } pre code { padding:0; background:none; }\ntable { border-collapse:collapse; width:100%; margin:10px 0; font-size:14px; }\nth, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }\nth { background:var(--code); }\n@media (max-width: 800px) { .wrap { grid-template-columns:1fr; } nav { position:static; max-height:none; } }\n@media print { header, nav { display:none; } .wrap { display:block; } }\n</style></head><body>\n<header><b>Hub de RTK Community</b><a href=\"",
+     "c": "</title>\n<script>\ntry { const t = localStorage.getItem('rtkc.theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) {}\ndocument.addEventListener('DOMContentLoaded', function () {\n  const menu = document.querySelector('nav details'), large = matchMedia('(min-width:801px)');\n  menu.open = large.matches;\n  menu.querySelector('input').hidden = false;\n  large.addEventListener('change', function () { menu.open = large.matches; });\n  menu.addEventListener('click', function (e) { if (!large.matches && e.target.closest('a')) menu.open = false; });\n});\n</script>\n<style>\n:root{color-scheme:light;--bg:#eef1f5;--card:#fff;--ink:#0e1620;--muted:#3b4858;--line:#d3dae3;--link:#175eab;--code:#f3f5f8}\n:root[data-theme=dark]{color-scheme:dark;--bg:#0b0f14;--card:#121821;--ink:#eaf0f6;--muted:#b4c0cf;--line:#263243;--link:#8fbfff;--code:#19212c}\n*{box-sizing:border-box}\nbody{margin:0;font:15px/1.7 Verdana,Geneva,'DejaVu Sans',sans-serif;background:var(--bg);color:var(--ink)}\na{color:var(--link);text-underline-offset:3px}\na:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--link);outline-offset:2px}\nheader{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:16px max(16px,(100% - 1320px)/2);background:var(--card);border-bottom:1px solid var(--line)}\nheader b{font-size:20px;flex:1 0 42%;line-height:1.3}\nheader a{display:flex;align-items:center;min-height:44px;font-size:14px}\n.wrap{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2.4fr);gap:20px;max-width:1360px;margin:auto;padding:24px 20px}\nnav,main{background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;padding:24px;overflow-wrap:anywhere}\nnav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding:18px}\nsummary{font-size:18px;font-weight:600;cursor:pointer}\nsummary::marker{color:var(--link)}\nnav a{display:block;color:var(--ink);text-decoration:none;padding:9px 10px;border-radius:8px;font-size:14px}\nnav a[hidden]{display:none}\nnav a:hover,nav a.on{background:var(--code);color:var(--link);text-decoration:underline}\nnav input{margin:16px 0 10px;padding:8px 12px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--code);color:var(--ink);font:inherit}\nh1,h2,h3,h4{line-height:1.3;letter-spacing:-.02em}\nh1{font-size:clamp(26px,3vw,34px);margin-top:0}\nh2{font-size:22px;margin-top:2em;padding-top:1em;border-top:1px solid var(--line)}\ncode{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.95em}\npre{background:var(--code);padding:14px;border-radius:10px;overflow:auto}\npre code{padding:0;background:none}\ntable{display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:14px}\nth,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}\nth{background:var(--code)}\nblockquote{margin:1em 0;padding-left:16px;border-left:3px solid var(--link);color:var(--muted)}\nmain img{max-width:100%;height:auto}\n@media(max-width:800px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px;gap:16px}nav{position:static;max-height:65vh}nav,main{padding:16px}header b{flex-basis:100%}ul,ol{padding-left:22px}}\n@media print{header,nav{display:none}.wrap{display:block;padding:0}main{border:none}}\n</style></head><body>\n<header><b>Hub de RTK Community</b><a href=\"",
+     "fois": 1
+    },
+    {
+     "rust": "<div class=\"wrap\"><nav><input type=\"search\"",
+     "c": "<div class=\"wrap\"><nav><details open><summary>Sommaire</summary><input hidden type=\"search\"",
+     "fois": 1
+    },
+    {
+     "rust": "</nav>\n<main>",
+     "c": "</details></nav>\n<main>",
+     "fois": 1
+    },
+    {
      "rust": "<header><b>Hub de RTK Community</b>",
      "c": "<header><b>RTKC Hub</b>",
      "fois": 1
@@ -577,8 +608,9 @@
      "fois": 1
     }
    ],
-   "raison": "même chose, chaîne de requête comprise (ignorée par le Rust ; le hub C n'y lit que « lang=fr|en », qui choisit la langue du manuel : « lang=fr » donne la page française du Rust)",
-   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)"
+   "raison": "même chose, chaîne de requête comprise (ignorée par le Rust ; le hub C n'y lit que « lang=fr|en », qui choisit la langue du manuel : « lang=fr » donne la page française du Rust) ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
+   "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)",
+   "commit": "2b9e813"
   },
   {
    "scenarios": [
@@ -601,6 +633,21 @@
     "Origin étrangère, If-None-Match, Accept-Encoding"
    ],
    "remplacements": [
+    {
+     "rust": "</title>\n<script>try { const t = localStorage.getItem('rtkc.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>\n<style>\n:root { --bg:#f4f4f1; --card:#fcfcfb; --ink:#0b0b0b; --muted:#6e6c66; --line:rgba(11,11,11,.13); --link:#1c5cab; --code:#efeee9; }\n@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --bg:#0d0d0d; --card:#1a1a19; --ink:#f0efec; --muted:#9c9a92; --line:rgba(255,255,255,.13); --link:#86b6ef; --code:#262624; } }\n:root[data-theme=dark] { color-scheme: dark; --bg:#0d0d0d; --card:#1a1a19; --ink:#f0efec; --muted:#9c9a92; --line:rgba(255,255,255,.13); --link:#86b6ef; --code:#262624; }\n* { box-sizing: border-box; }\nbody { margin:0; font:15px/1.6 system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif; background:var(--bg); color:var(--ink); }\nheader { position:sticky; top:0; display:flex; gap:12px; align-items:center; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); z-index:2; }\nheader b { flex:1; } header a { color:var(--link); text-decoration:none; }\n.wrap { display:grid; grid-template-columns: 270px minmax(0,1fr); gap:28px; max-width:1200px; margin:0 auto; padding:18px; }\nnav { position:sticky; top:62px; align-self:start; max-height:calc(100vh - 80px); overflow:auto; display:flex; flex-direction:column; gap:2px; }\nnav a { color:var(--ink); text-decoration:none; padding:4px 8px; border-radius:6px; font-size:14px; }\nnav a:hover, nav a.on { background:var(--code); }\nnav input { margin:0 0 8px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); font:inherit; }\nmain { min-width:0; } main a { color:var(--link); }\nh1 { font-size:1.7rem; margin-top:0; } h2 { margin-top:2.2rem; padding-top:.6rem; border-top:1px solid var(--line); }\ncode { background:var(--code); padding:1px 5px; border-radius:4px; font-size:.92em; }\npre { background:var(--code); padding:12px; border-radius:8px; overflow:auto; } pre code { padding:0; background:none; }\ntable { border-collapse:collapse; width:100%; margin:10px 0; font-size:14px; }\nth, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }\nth { background:var(--code); }\n@media (max-width: 800px) { .wrap { grid-template-columns:1fr; } nav { position:static; max-height:none; } }\n@media print { header, nav { display:none; } .wrap { display:block; } }\n</style></head><body>\n<header><b>Hub de RTK Community</b><a href=\"",
+     "c": "</title>\n<script>\ntry { const t = localStorage.getItem('rtkc.theme'); document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) {}\ndocument.addEventListener('DOMContentLoaded', function () {\n  const menu = document.querySelector('nav details'), large = matchMedia('(min-width:801px)');\n  menu.open = large.matches;\n  menu.querySelector('input').hidden = false;\n  large.addEventListener('change', function () { menu.open = large.matches; });\n  menu.addEventListener('click', function (e) { if (!large.matches && e.target.closest('a')) menu.open = false; });\n});\n</script>\n<style>\n:root{color-scheme:light;--bg:#eef1f5;--card:#fff;--ink:#0e1620;--muted:#3b4858;--line:#d3dae3;--link:#175eab;--code:#f3f5f8}\n:root[data-theme=dark]{color-scheme:dark;--bg:#0b0f14;--card:#121821;--ink:#eaf0f6;--muted:#b4c0cf;--line:#263243;--link:#8fbfff;--code:#19212c}\n*{box-sizing:border-box}\nbody{margin:0;font:15px/1.7 Verdana,Geneva,'DejaVu Sans',sans-serif;background:var(--bg);color:var(--ink)}\na{color:var(--link);text-underline-offset:3px}\na:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--link);outline-offset:2px}\nheader{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:16px max(16px,(100% - 1320px)/2);background:var(--card);border-bottom:1px solid var(--line)}\nheader b{font-size:20px;flex:1 0 42%;line-height:1.3}\nheader a{display:flex;align-items:center;min-height:44px;font-size:14px}\n.wrap{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2.4fr);gap:20px;max-width:1360px;margin:auto;padding:24px 20px}\nnav,main{background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;padding:24px;overflow-wrap:anywhere}\nnav{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding:18px}\nsummary{font-size:18px;font-weight:600;cursor:pointer}\nsummary::marker{color:var(--link)}\nnav a{display:block;color:var(--ink);text-decoration:none;padding:9px 10px;border-radius:8px;font-size:14px}\nnav a[hidden]{display:none}\nnav a:hover,nav a.on{background:var(--code);color:var(--link);text-decoration:underline}\nnav input{margin:16px 0 10px;padding:8px 12px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--code);color:var(--ink);font:inherit}\nh1,h2,h3,h4{line-height:1.3;letter-spacing:-.02em}\nh1{font-size:clamp(26px,3vw,34px);margin-top:0}\nh2{font-size:22px;margin-top:2em;padding-top:1em;border-top:1px solid var(--line)}\ncode{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.95em}\npre{background:var(--code);padding:14px;border-radius:10px;overflow:auto}\npre code{padding:0;background:none}\ntable{display:block;max-width:100%;overflow:auto;border-collapse:collapse;font-size:14px}\nth,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}\nth{background:var(--code)}\nblockquote{margin:1em 0;padding-left:16px;border-left:3px solid var(--link);color:var(--muted)}\nmain img{max-width:100%;height:auto}\n@media(max-width:800px){.wrap{grid-template-columns:minmax(0,1fr);padding:16px;gap:16px}nav{position:static;max-height:65vh}nav,main{padding:16px}header b{flex-basis:100%}ul,ol{padding-left:22px}}\n@media print{header,nav{display:none}.wrap{display:block;padding:0}main{border:none}}\n</style></head><body>\n<header><b>Hub de RTK Community</b><a href=\"",
+     "fois": 1
+    },
+    {
+     "rust": "<div class=\"wrap\"><nav><input type=\"search\"",
+     "c": "<div class=\"wrap\"><nav><details open><summary>Contents</summary><input hidden type=\"search\"",
+     "fois": 1
+    },
+    {
+     "rust": "</nav>\n<main>",
+     "c": "</details></nav>\n<main>",
+     "fois": 1
+    },
     {
      "rust": "href=\"/aide\"",
      "c": "href=\"/manuel?lang=fr\"",
@@ -627,8 +674,9 @@
      "fois": 1
     }
    ],
-   "raison": "le lien « Français » du manuel anglais (/help) mène au manuel des opérateurs, /manuel?lang=fr sur le hub C (src/routes_help.c ; « lang=fr » car /manuel suit sinon la langue du navigateur), et non à /aide (page publique Vigie, éteinte par défaut) ; plus les écarts du manuel (voir /manuel)",
-   "decision": "travail/vigie-publiques-manuel-liens (17/12/2026) ; écarts du manuel : recette de l'interface Vigie du 17/12/2026 et renommage rtkc"
+   "raison": "le lien « Français » du manuel anglais (/help) mène au manuel des opérateurs, /manuel?lang=fr sur le hub C (src/routes_help.c ; « lang=fr » car /manuel suit sinon la langue du navigateur), et non à /aide (page publique Vigie, éteinte par défaut) ; plus les écarts du manuel (voir /manuel) ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
+   "decision": "travail/vigie-publiques-manuel-liens (17/12/2026) ; écarts du manuel : recette de l'interface Vigie du 17/12/2026 et renommage rtkc",
+   "commit": "2b9e813"
   },
   {
    "scenarios": [
@@ -1600,7 +1648,9 @@
  "duree_surveillance": {
   "commit": "45dfbcd",
   "decision": "Règle d’horloge commune aux deux hubs. Vérifier la durée de W_SILENT à l’instant du relevé SQL puis comparer le texte au premier constat, sans changer le calcul des hubs.",
-  "scenarios": ["surveillance_vbs"],
+  "scenarios": [
+   "surveillance_vbs"
+  ],
   "raison": "Le scénario attend 35 s puis au moins 4 s de calme après la seconde 150, au-delà du quatrième passage à 180 s. Le libellé W_SILENT peut passer de 2.0 h à 2.1 h. Contrôler son âge puis comparer le libellé à la première constatation. Le scénario surveillance se termine à 150 s."
  },
  "corps_c": [
@@ -1687,7 +1737,11 @@
  "leves_position": {
   "raison": "Protéger les résultats et ne rapporter que la durée couverte par les solutions.",
   "commit": "e1123fd",
-  "champs": ["hours", "sigma_enu", "warnings"],
+  "champs": [
+   "hours",
+   "sigma_enu",
+   "warnings"
+  ],
   "decision": "La durée est estimée au pas de 30 secondes et plafonnée par la fenêtre. La dernière précision flottante ne décrit pas une moyenne fixée."
  },
  "scores": [
@@ -1954,7 +2008,9 @@
  "textes_rust": [
   {
    "table": "alerts",
-   "scenarios": ["appairage"],
+   "scenarios": [
+    "appairage"
+   ],
    "colonne": "message",
    "rust": "à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station",
    "c": "à accepter ou refuser dans Bases › Appairages",
@@ -1982,6 +2038,36 @@
    "c": "sur le réseau par le compte n° 4 : E ",
    "raison": "l'alerte d'alignement d'une référence désigne le compte par son numéro : elle est lue par tous les rôles, et par un compte IA, qui ne doivent pas y trouver un nom de compte (src/routes_engine.c)",
    "commit": "a9be95b"
+  }
+ ],
+ "lignes_ajoutees": [
+  {
+   "scenarios": [
+    "fond_rovers"
+   ],
+   "table": "rover_events",
+   "ligne": {
+    "at": "<horodatage>",
+    "data": {},
+    "device_id": "dev1",
+    "message": "ligne de base au-delà de la couverture",
+    "mountpoint": "R2",
+    "seq": 11,
+    "session_id": 1,
+    "severity": "warning",
+    "type": "out_of_coverage"
+   },
+   "compteur": {
+    "table": "rover_devices",
+    "egal": {
+     "id": "dev1"
+    },
+    "colonne": "event_seq",
+    "rust": 10,
+    "c": 11
+   },
+   "raison": "un rover servi par une autre base reçoit de nouveau l'alerte de distance, même s'il était déjà trop loin de la précédente (src/rover_transitions.h)",
+   "commit": "7c458de"
   }
  ]
 }
