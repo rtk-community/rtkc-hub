@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..818cdcd 100644
+index 32f7e96..ddbc96b 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
@@ -239,7 +239,7 @@ index 32f7e96..818cdcd 100644
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
 +    if satellite:
 +        bits += f"{1 << (64 - satellite):064b}{1 << 30:032b}1"
-+        bits += "0" * (116 if type_msm % 10 == 7 else 66)
++        bits += "0" * {3: 52, 4: 66, 7: 116}[type_msm % 10]
 +    else:
 +        bits += "0" * 96
 +    n = (len(bits) + 7) // 8
@@ -304,7 +304,7 @@ index 32f7e96..818cdcd 100644
 +
 @@ -4583,0 +4795 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
-@@ -4617,0 +4830,13 @@ def scenarios_filtre(travail, proc):
+@@ -4617,0 +4830,21 @@ def scenarios_filtre(travail, proc):
 +    # Même base, trois générations de la configuration et trois flux distincts.
 +    ecrire(travail, "caster.yaml", config_filtre(FILTRE_NEAR4.replace("msm7_4", "msm7_3")))
 +    verifie(recharger(travail, proc, "Reloading configuration"), "filtre : conversion MSM3 demandée")
@@ -317,6 +317,14 @@ index 32f7e96..818cdcd 100644
 +        attendu = msm_formats(niveau)
 +        d, _ = lire(rover, 2, n=len(attendu))
 +        verifie(d == attendu, "filtre : MSM%d simultané, masques, mesures, DF393 et CRC" % niveau)
++    # La dernière trame (1094) est exclue. Les deux sorties converties doivent
++    # chacune fermer le fragment GPS et recalculer leur propre CRC.
++    entree = msm_essai(1077, True) + msm_essai(1094, False)
++    s.sendall(entree)
++    for rover, niveau in ((r3, 3), (a, 4), (c, 7)):
++        attendu = entree if niveau == 7 else msm_essai(1070 + niveau, False)
++        d, _ = lire(rover, 2, n=len(attendu))
++        verifie(d == attendu, "filtre : dernière trame exclue, DF393 et CRC en MSM%d" % niveau)
 +    r3.close()
 diff --git a/tests/test_config.c b/tests/test_config.c
 index cb2543c..60637b9 100644
