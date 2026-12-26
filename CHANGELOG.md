@@ -2,7 +2,6 @@
 
 ## À venir
 
-- Serveur. Les administrateurs peuvent relire et télécharger un rapport technique en français. Le signalement public demande une confirmation distincte et ne joint jamais le rapport.
 - Vigie, **« Servie par NEAR »** : interrupteur dans la fiche d’une base, pastille, filtre et actions groupées dans la liste. Un aperçu montre avant d’enregistrer combien de rovers changeront de base, et « Annuler » reste 30 secondes. « Utilisée par le VBS » remplace « Exclure du VBS » : allumé, la base sert. Quand tout le réseau est réservé, la page des comptes NTRIP compte ceux qui ont NEAR sans aucune base (ils ne reçoivent rien par NEAR), et prévient pendant la saisie.
 - Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable ; si trop de bases semblent bouger, rien n’est retiré et une alerte s’ouvre. L’aperçu suit la liste de chaque compte quand tout le réseau est réservé. Quand le caster n’a pas repris sa table, la réponse le dit.
 
@@ -11,6 +10,8 @@
 - **Adoption d’une position**. Le hub C n’adopte plus la moyenne d’un calcul PPP arrêté, flottant ou vieux de plus de 10 minutes. Vigie relit la mesure juste avant d’enregistrer et redemande l’accord si elle a changé de plus de 5 mm ; avant, une moyenne qui bouge d’un rien était presque toujours refusée. L’alignement d’une base sur ses voisines (page Position des bases et Modération) envoie lui aussi l’écart montré, et est refusé s’il a changé. Le succès n’est annoncé que si la base a vraiment été adoptée. Essayé avec des flux simulés, pas avec un vrai flux PPP.
 
 - **Réseau et Serveur** : une transformation dont le trafic n’est plus relevé est « ancienne », plus « en marche ». Couper la dernière source d’éphémérides prévient que le flux s’arrêtera ; un minimum illisible donne « Effet inconnu ». Des services illisibles ou une sauvegarde sur le même disque sont dits comme tels. Le trajet des corrections n’affirme plus rien de NEAR quand les bases n’ont pas pu être lues. Les flux du moteur VBS sont de nouveau comptés quand il se connecte avec le compte de service du hub.
+
+- Serveur. Les administrateurs peuvent relire et télécharger un rapport technique en français. Le signalement public demande une confirmation distincte et ne joint jamais le rapport.
 
 - **Mode démonstration** : la page Modération redit qu’elle n’a rien à montrer (elle annonçait une lecture incomplète), et Position des bases signale la base fictive dont la hauteur est fausse. **Position des bases** : une base qui n’a bougé qu’en hauteur donne cet écart, plus le petit écart à plat.
 

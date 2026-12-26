@@ -184,7 +184,10 @@ def jouer(racine):
         cas(avant==q(compte), 'mêmes nombres de lignes')
         cas('illisible' not in rapport, 'toutes les lectures ont réussi')
         cas('[À SURVEILLER] mémoire' in rapport and rapport.count('hausse Mo')==1,'pente et cache')
-        cas('[RIEN VU] redémarrages' in rapport and 'mises à jour : 0' not in rapport,'relances voulues')
+        # Un changement de démarrage toutes les 12 h, sans incrément du compteur.
+        cas('[RIEN VU] redémarrages' in rapport and
+            'automatiques : au moins 0 / manuelles ou mises à jour : au moins 14\n' in rapport,
+            'quatorze relances voulues en sept jours')
         cas('[RIEN VU] reconnexions' in rapport and ' / 1 / 0\n' in rapport,'déduplication')
         cas('400 / 400 (8 et 48 tranches)' in rapport,'heures résumées')
         for marque in ['ZXQHV','introuvable']:
