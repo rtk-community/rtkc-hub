@@ -9,8 +9,10 @@
 #include <string.h>
 #include <time.h>
 
+#include "attente.h"
 #include "chrono.h"
 #include "json.h"
+#include "liaison_sql.h"
 #include "log.h"
 #include "outils_routes.h"
 #include "query.h"
@@ -358,6 +360,12 @@ void mh_h_station_revoke_token(mh_ctx *c)
 		mh_db_rollback(db);
 		goto done;
 	}
+	/* Verrou des acceptations : une liaison en cours se termine avant le retrait, ou le voit. */
+	if (mh_attente_place(db) < 0) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "verrou des liaisons indisponible", 0);
+		goto done;
+	}
 	const char *v0[1] = {id};
 	static const unsigned t0[1] = {MH_OID_TEXT};
 	PGresult *r = mh_qt(db, SQL_ST_REV_SELECT, 1, v0, nullptr, t0);
@@ -387,6 +395,8 @@ void mh_h_station_revoke_token(mh_ctx *c)
 			const char *base[] = {mp};
 			rc = mh_tx_step(c, db, mh_q(db, "UPDATE station_cles SET revoked_at=now()"
 						     " WHERE mountpoint=$1 AND revoked_at IS NULL", 1, base, nullptr));
+			if (rc == 0)
+				rc = mh_tx_step(c, db, mh_q(db, SQL_LIAISON_ARRETER_BASE, 1, base, nullptr));
 		}
 		if (rc == 0 && dump(c, db, json_pack("{s:s}", "token_id", id), &det)) {
 			const char *v2[3] = {by, mp, det.data};

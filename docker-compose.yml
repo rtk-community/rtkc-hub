@@ -216,6 +216,8 @@ services:
       # HTTPS de l'API des stations (docs/contrat-api/13-transport.md) : AC propre au hub dans
       # data/tls (ca.key ne quitte jamais le hub) ; adresses du certificat dans HUB_TLS_SANS.
       HUB_TLS_BIND: 0.0.0.0:8443
+      # Port publié (voir « ports ») : employé dans les adresses données aux Stations.
+      HUB_TLS_PORT: ${HUB_TLS_PORT:-8443}
       HUB_TLS_DIR: /var/lib/hub/tls
       HUB_TLS_SANS: ${HUB_TLS_SANS:-127.0.0.1,10.88.0.1}
       # Mises à jour des stations (contrat 17) : par le tunnel WireGuard seulement (`off` : essais).

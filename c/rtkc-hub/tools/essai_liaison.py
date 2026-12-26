@@ -10,6 +10,7 @@ import secrets
 import ssl
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -29,7 +30,8 @@ def jouer(d):
     def demarrer():
         return socle.Hub(Path(sys.argv[1]).resolve(), url, db, d,
                          {'ADMIN_PASSWORD': mdp, 'HUB_TLS_BIND': f'127.0.0.1:{port}',
-                          'HUB_TLS_SANS': '127.0.0.1', 'HUB_TLS_ADMIN': 'vpn'})
+                          'HUB_TLS_SANS': '127.0.0.1,hub.exemple.fr', 'HUB_TLS_ADMIN': 'vpn',
+                          'HUB_TLS_PORT': '9443'})
 
     def sql(texte):
         return socle.psql(url, db, texte)
@@ -60,14 +62,14 @@ def jouer(d):
         finally:
             client.close()
 
-    def ouvrir(nom, mp='EXA', longue=True, ip='127.0.0.1', statut=201):
+    def ouvrir(nom, mp='EXA', longue=True, ip='127.0.0.1', statut=201, pipes=('R1',)):
         nonce = secrets.token_bytes(16)
-        corps = {'name': nom, 'station_pub': banc.cle_station(nom)[1], 'mountpoints': [mp] if mp else [],
-                 'commit': hashlib.sha256(nonce).hexdigest(), 'pipelines': ['R1']}
+        corps = {'name': nom, 'station_pub': banc.cle_station(nom)[1], 'mountpoints': mp if isinstance(mp, list) else [mp] if mp else [],
+                 'commit': hashlib.sha256(nonce).hexdigest(), 'pipelines': list(pipes)}
         if longue:
             corps['wait'] = True
         v = station(nom, objet=corps, statut=statut, ip=ip)
-        return '/' + v['id'] if statut == 201 else '', {'station_nonce': base64.b64encode(nonce).decode()}
+        return '/' + v['id'] if statut == 201 else v.get('error'), {'station_nonce': base64.b64encode(nonce).decode()}
 
     def demander(nom, mp='EXA', ip='127.0.0.1', etat='pending', longue=True):
         ident, corps = ouvrir(nom, mp, longue, ip)
@@ -80,6 +82,96 @@ def jouer(d):
 
     def ligne(ident, colonne):
         return sql(f"SELECT {colonne} FROM pairing_requests WHERE id='{ident[1:]}'")
+
+    def actifs(mp):
+        return sql(f"SELECT count(*) FROM station_tokens WHERE mountpoint='{mp}' AND revoked_at IS NULL")
+
+    def cles(mp):
+        return sql(f"SELECT count(*) FROM station_cles WHERE mountpoint='{mp}' AND revoked_at IS NULL")
+
+    def nouvelle(nom, mp, **opts):
+        ident = demander(nom, mp)
+        accepter(ident, mp, **opts)
+        station(nom, ident + '/confirm', {})
+        return ident
+
+    def retraits(regles):
+        """Un retrait d'accès arrête aussi les liaisons en cours."""
+        sql("UPDATE pairing_requests SET state='cancelled' WHERE state IN ('opened','pending');"
+            " DELETE FROM bases WHERE mountpoint LIKE 'FILE%'")
+        # Retrait entre l'acceptation d'une reprise et sa confirmation.
+        premier = nouvelle('Retrait1', 'RET1')
+        reprise = demander('Retrait1', 'RET1', etat='accepted')
+        gestion(f"station-tokens/{ligne(premier, 'token_id')}", methode='DELETE')
+        verifier(station('Retrait1', reprise + '/confirm', {}, 409)['error'] == 'bad_state' and
+                 ligne(reprise, 'state') == 'cancelled' and actifs('RET1') == '0' and cles('RET1') == '0',
+                 'retrait avant confirmation : liaison arrêtée, aucun accès')
+        demander('Retrait1', 'RET1')
+        # Retrait pendant qu'une reprise s'exécute : la ligne de la base est tenue un instant.
+        premier = nouvelle('Retrait2', 'RET2')
+        rep = {}
+        fils = [threading.Thread(target=sql, args=("BEGIN; SELECT 1 FROM bases WHERE mountpoint='RET2' FOR UPDATE;"
+                                                   " SELECT pg_sleep(5); COMMIT",)),
+                threading.Thread(target=lambda: rep.update(id=demander('Retrait2', 'RET2', etat='accepted')))]
+        for f in fils:
+            f.start()
+            time.sleep(1.5)
+        gestion(f"station-tokens/{ligne(premier, 'token_id')}", methode='DELETE')
+        for f in fils:
+            f.join()
+        station('Retrait2', rep['id'] + '/confirm', {}, 409)
+        verifier(actifs('RET2') == '0' and cles('RET2') == '0', 'retrait pendant une reprise : aucun accès')
+        # Annuler une ancienne validation automatique ne touche que la Station de cette demande.
+        def automatique(oui):
+            gestion('pairing/auto', dict(regles, enabled=oui), methode='PUT')
+
+        automatique(True)
+        ancienne = demander('Annule1', 'ANN1', etat='accepted')
+        station('Annule1', ancienne + '/confirm', {})
+        automatique(False)
+        nouvelle('Annule2', 'ANN1', replace_existing=True)
+        gestion(f'pairing{ancienne}/cancel', {})
+        verifier(actifs('ANN1') == '1' and cles('ANN1') == '1', 'la Station remplaçante garde son accès et sa clé')
+        reprise = demander('Annule2', 'ANN1', etat='accepted')
+        station('Annule2', reprise + '/confirm', {})
+        automatique(True)
+        ancienne = demander('Annule3', 'ANN3', etat='accepted')
+        station('Annule3', ancienne + '/confirm', {})
+        reprise = demander('Annule3', 'ANN3', etat='accepted')
+        gestion(f'pairing{ancienne}/cancel', {})
+        station('Annule3', reprise + '/confirm', {}, 409)
+        verifier(actifs('ANN3') == '0' and cles('ANN3') == '0', 'annulation avant confirmation : aucun accès')
+        automatique(False)
+        sql("UPDATE pairing_requests SET state='cancelled' WHERE state IN ('opened','pending')")
+
+    def demandes():
+        """Révélation tardive, noms proposés non valables, adresse donnée aux Stations."""
+        for longue in (True, False):
+            ident, corps = ouvrir('Tardive', 'TARD', longue)
+            sql(f"UPDATE pairing_requests SET reveal_before=now()-interval '1 second' WHERE id='{ident[1:]}'")
+            verifier(station('Tardive', ident + '/reveal', corps, 409)['error'] == 'too_late',
+                     f'révélation tardive, attente prolongée {longue}')
+        ident = demander('Tardive', 'TARD')
+        sql(f"UPDATE pairing_requests SET expires_at=now()-interval '1 second',"
+            f" reveal_before=now()-interval '1 second' WHERE id='{ident[1:]}'")
+        verifier(station('Tardive', ident + '/reveal', {'station_nonce': 'AA=='}, 409)['error'] == 'bad_state',
+                 'demande révélée puis expirée : état refusé')
+        verifier(ouvrir('Nom', 'Base maison', longue=False, statut=400)[0] == 'invalid_pipelines',
+                 'ancienne demande : règle inchangée')
+        ident = demander('Nom', 'Base maison')
+        verifier(ligne(ident, 'proposed') == '{}' and ligne(ident, 'pipelines') == '{R1}', 'nom non valable : aucun nom')
+        verifier(accepter(ident, 'MAISON')['mountpoint'] == 'MAISON', 'nom choisi à l’accord')
+        ident, corps = ouvrir('Noms', ['Forêt', 'TOIT'], pipes=('R1', 'R2'))
+        station('Noms', ident + '/reveal', corps)
+        verifier(ligne(ident, 'proposed') == '{"",TOIT}', 'chaque récepteur garde sa place')
+        verifier(accepter(ident, None, mountpoints=['FORET', 'TOIT'])['mountpoints'] == ['FORET', 'TOIT'],
+                 'deux récepteurs reliés')
+        ouvrir('Noms', ['A1', 'B1'], pipes=('R1', 'R2', 'R3'), statut=400)
+        annonce = requete(h.port, 'GET', '/.well-known/rtkc-hub')[1]
+        verifier(gestion()['station_url'] == annonce['pairing_url'] == 'https://hub.exemple.fr:9443' and
+                 annonce['pairing_port'] == port, 'port publié dans les adresses, port d’écoute inchangé')
+        compose = (ICI.parents[2] / 'docker-compose.yml').read_text(encoding='utf-8')
+        verifier('HUB_TLS_PORT: ${HUB_TLS_PORT:-8443}' in compose, 'port publié transmis au service')
 
     h = demarrer()
     try:
@@ -233,6 +325,8 @@ def jouer(d):
             ouvrir(f'Ouverture{i}', ip=f'127.0.0.{i+1}')
         ouvrir('Onzieme', statut=429)
         verifier(sql("SELECT count(*) FROM pairing_requests WHERE state='opened'") == '10', 'plafond des ouvertures')
+        retraits(regles)
+        demandes()
     finally:
         banc.oublier_station()
         verifier(h.arreter() == 0, 'arrêt propre')

@@ -91,7 +91,7 @@ static size_t groupes_diffusion(mh_buf *out, const mh_buf *st, const char *const
 				if (strlen(attente[i]) == l && !memcmp(attente[i], nom, l))
 					garder = false;
 			if (garder) {
-				if (out->len - debut + 1 + l + 1 >= 8192) {
+				if (out->len - debut + 1 + l + 1 >= MH_RC_LIGNE_MAX) {
 					mh_buf_putc(out, '\n');
 					debut = out->len;
 					mh_buf_putf(out, "group:diffusion%zu:", ++groupe);

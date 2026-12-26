@@ -102,6 +102,34 @@ def essais(args, st, racine):
         verifier('onze observations et synchronisation', statut == 201 and not v.get('caster_error')
                  and 'user:temoin:' in auth.read_text())
         verifier_acces()
+        # Longue liste de bases réservées ou en observation : ZZZ, la dernière, est réservée.
+        statut, base = appel(port, 'POST', '/api/v1/bases', admin,
+                             {'mountpoint': 'LIBRE', 'identifier': 'Libre', 'country': 'FRA',
+                              'lat': 48.58, 'lon': 7.75, 'state': 'active'})
+        verifier('base ouverte créée', statut in (200, 201))
+        psql(st['pg_port'], """INSERT INTO rover_reserved_mounts(mountpoint) SELECT 'RESERVEE'||lpad(n::text,8,'0')
+             FROM generate_series(1,499) n UNION ALL SELECT 'ZZZ';
+             WITH t AS (INSERT INTO bases(mountpoint,origin,state)
+             SELECT 'LONGUE'||n,'local','validation' FROM generate_series(1,300) n RETURNING mountpoint)
+             INSERT INTO base_attente(mountpoint,apres_position) SELECT mountpoint,true FROM t""")
+        statut, v = appel(port, 'POST', '/api/v1/rover-accounts', admin,
+                          {'username': 'temoin2', 'password': secrets.token_urlsafe(20), 'all_mounts': True})
+        lignes = auth.read_bytes().splitlines(keepends=True)
+        verifier('longue réservation synchronisée', statut == 201 and not v.get('caster_error')
+                 and max(map(len, lignes)) < 8192 and sum(l.startswith(b'group:reservees') for l in lignes) > 1)
+        arreter()
+        caster = subprocess.Popen([args.caster, '-c', str(gen / 'caster.yaml')], cwd=dc,
+                                  env={'PATH': '/usr/bin:/bin'}, stdout=sortie, stderr=subprocess.STDOUT)
+        pret = attendre(lambda: disponible() or caster.poll() is not None, 20)
+        verifier('démarrage avec la longue réservation', pret and caster.poll() is None)
+        if caster.poll() is not None:
+            raise RuntimeError('démarrage du caster refusé')
+        ouvrir('ZZZ', cle)
+        ouvrir('OBS', nouvelle)
+        ouvrir('LIBRE', base['source_credentials']['password'])
+        verifier_acces()
+        verifier('dernier groupe réservé, base ouverte sans compte',
+                 ecr.statut(ntrip, 'ZZZ') in ('401', '403') and ecr.servi(ntrip, 'LIBRE')[0])
     finally:
         arreter()
         hub.arreter()

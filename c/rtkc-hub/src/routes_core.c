@@ -185,6 +185,9 @@ char *mh_station_base_url(const mh_config *cfg)
 		long v = *q ? strtol(q, &end, 10) : -1;
 		if (*q >= '0' && *q <= '9' && *end == '\0' && v >= 0 && v <= 65535)
 			port = v;
+		/* Le port publié par Docker peut différer du port d'écoute. */
+		if (cfg->tls_port)
+			port = cfg->tls_port;
 	}
 	const char *host = nullptr;
 	for (size_t i = 0; i < cfg->tls_sans.n; i++) {
