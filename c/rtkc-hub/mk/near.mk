@@ -41,5 +41,5 @@ essai-near: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
 
 .PHONY: near-general-check
 check: near-general-check
-near-general-check: $(B)/mh-backoffice-san
+near-general-check: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_near_general.py $(B)/mh-backoffice-san

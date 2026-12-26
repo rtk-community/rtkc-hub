@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Contrats HTTP sur le hub local et une base jetable, avec les seuls appareils simulés du banc."""
+import json
 import os
+import subprocess
+import time
 import secrets
 import sys
 import tempfile
@@ -21,7 +24,6 @@ def verifier(ok, libelle):
 
 def parcours(sql, appel, racine, port):
     from concurrent.futures import ThreadPoolExecutor
-    import json
     fichier = racine / "caster/caster.yaml"
     ligne = "hysteresis_m: 500.0\n"
     fichier.write_text(ligne)
@@ -112,6 +114,61 @@ def parcours(sql, appel, racine, port):
     appel("POST","near/preview",429,{"mountpoints":["TEST1"],"near_excluded":True})
 
 
+def collecte(racine):
+    """Le même processus de collecte réévalue un unique client fictif, sans l'interrompre."""
+    url = os.environ["MH_PUB_DB_URL"]
+    db = "essai_near_collecte"
+    socle.psql(url, "postgres", "CREATE DATABASE " + db)
+    binaire = Path(sys.argv[1]).resolve()
+    faux = binaire.parent / "faux-caster"
+    dossier = racine / "simulation"
+    dossier.mkdir()
+    port, ntrip = socle.port_libre(), socle.port_libre()
+    net = {"41": {"id":41, "type":"client", "mountpoint":"PROCHE", "distance_km":30,
+                  "ip":"192.0.2.10", "user_agent":"NTRIP essai-rover/2.0", "received_bytes":900,
+                  "sent_bytes":4100000, "start":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())}}
+    for nom, donnees in {"net":net, "mem":{"heap":1}, "nodes":{}, "reload.post":{"result":1},
+                         "livesources":{"LOCAL":{"livesources":{}}},
+                         "virtual":{"mountpoints":[],"rovers":[],"bases":[],"truncated":False}}.items():
+        (dossier / nom).write_text(json.dumps(donnees))
+    secret = secrets.token_hex(18)
+    fc = subprocess.Popen([str(faux),str(port),str(dossier),str(racine/"journal"),str(ntrip)],
+                          env={"MAPI_PASSWORD":"mapi-factice","MAPI_USER":"admin"},
+                          stdout=subprocess.DEVNULL)
+    try:
+        h = socle.Hub(binaire,url,db,racine/"hub",{
+            "ADMIN_PASSWORD":secret,"MH_POLLER":str(binaire.parent/"mh-poller-san"),
+            "CASTER_ADM_PORT":str(port),"CASTER_PORT":str(ntrip)})
+        try:
+            verifier(h.attendre(), "démarrage avec collecte")
+            admin = login(h.port,"admin",secret,"127.0.0.1")[1]["token"]
+            session = None
+            for km, attendu in [(50, "f"), (20, "t"), (50, "f")]:
+                if session is not None:
+                    code, _ = requete(h.port,"PUT","/api/v1/near",{"alert_km":km},jeton=admin)
+                    verifier(code==200, "seuil écrit sans redémarrage")
+                fin = time.monotonic()+25
+                while True:
+                    ligne = socle.psql(url,db,"SELECT s.id, EXISTS (SELECT 1 FROM rover_flags "
+                        "WHERE session_id=s.id AND code='hors_couverture' AND closed_at IS NULL) "
+                        "FROM sessions s WHERE caster_id=41 AND ended_at IS NULL AND distance_km=30")
+                    if ligne and ligne.split("|")[-1]==attendu:
+                        break
+                    if time.monotonic()>fin:
+                        raise AssertionError(f"session à 30 km, seuil {km}, résultat {ligne!r}")
+                    time.sleep(.25)
+                identifiant = ligne.split("|")[0]
+                verifier(session in (None,identifiant),f"même session à 30 km, seuil {km}, signalement {attendu}")
+                session = identifiant
+            verifier(socle.psql(url,db,"SELECT count(*) FROM sessions WHERE caster_id=41")=="1",
+                     "une seule connexion pendant les changements de distance")
+        finally:
+            verifier(h.arreter()==0, "arrêt de la collecte")
+    finally:
+        fc.terminate()
+        fc.wait(timeout=10)
+
+
 def jouer(racine):
     url = os.environ['MH_PUB_DB_URL']
     db = 'essai_near_general'
@@ -142,3 +199,4 @@ def jouer(racine):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='near_general-') as dossier:
         jouer(Path(dossier))
+        collecte(Path(dossier))
