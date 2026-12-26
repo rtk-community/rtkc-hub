@@ -7,9 +7,11 @@
 #include "sondes_etat.h"
 #include "accord_base.h"
 
+static PGconn *connexion;
 static int appels, arret;
 static int decision(const mh_config *cfg, double lat, double lon, mh_vbs_decision *d, char *err, size_t el)
 {
+	assert(PQtransactionStatus(connexion) == PQTRANS_IDLE);
 	(void)cfg;
 	(void)lat;
 	(void)lon;
@@ -38,6 +40,7 @@ int main(void)
 	assert(pool);
 	mh_db *db = mh_db_acquire(pool, 1000);
 	assert(db);
+	connexion = mh_db_conn(db);
 	PQclear(sql(db, "CREATE TEMP TABLE vbs_coverage (tile text primary key, clat float, clon float, h float, "
 			"staid int, served bool, rule text, reason text, nearest_km float, family text, master text,"
 			"naux int, longest_km float, inside_hull bool, cluster jsonb, computed_at timestamptz)"));
@@ -45,15 +48,18 @@ int main(void)
 	mh_vbs_views bases = {.v = &vue, .n = 1};
 	mh_config cfg = {.vbs_coverage_step_km = 10, .vbs_coverage_margin_km = 20};
 	int erreurs = 0;
-	for (int cas = 0; cas < 3; cas++) {
+	for (int cas = 0; cas < 4; cas++) {
 		PQclear(sql(db, "TRUNCATE vbs_coverage; INSERT INTO vbs_coverage(tile,computed_at) "
 				"VALUES ('T1','2000-01-01'),('ancienne','2000-01-01')"));
 		appels = 0;
 		size_t nt, ns;
 		char err[128] = "";
-		arret = cas;
+		arret = cas == 3 ? 0 : cas;
+		if (cas == 3)
+			PQclear(sql(db, "ALTER TABLE vbs_coverage ADD CHECK (tile <> 'T2')"));
 		bool complet = cas == 0;
 		int rc = mh_vbs_calculer(db, &cfg, &bases, decision, &nt, &ns, err, sizeof err);
+		assert(PQtransactionStatus(connexion) == PQTRANS_IDLE);
 		PGresult *r = sql(db, "SELECT count(*), count(*) FILTER (WHERE computed_at='2000-01-01') FROM vbs_coverage");
 		if (complet) {
 			assert(!rc && nt > 2 && ns == nt && mh_db_i64(r, 0, 0) == (int64_t)nt && !mh_db_i64(r, 0, 1));

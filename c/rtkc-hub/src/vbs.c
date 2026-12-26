@@ -2017,7 +2017,7 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 	double *pts = calloc(views.n ? views.n * 2 : 2, sizeof *pts), *grid = nullptr;
 	size_t np = 0, ng = 0;
 	int rc = -1;
-	char **seen = nullptr;
+	mh_vbs_decision *seen = nullptr;
 	size_t nseen = 0;
 	*nt = *ns = 0;
 	if (!pts) {
@@ -2044,12 +2044,6 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
-	/* Écriture et purge partagent la date de début de la transaction SQL. */
-	if (mh_db_begin(db) != 0) {
-		snprintf(err, el, "ouverture de la transaction de couverture impossible");
-		goto out;
-	}
-	transaction = true;
 	for (size_t g = 0; g < ng; g++) {
 		if (atomic_load(&aborted)) {
 			snprintf(err, el, "arrêt demandé");
@@ -2064,17 +2058,31 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 		}
 		bool dup = !d.tile[0];
 		for (size_t k = 0; k < nseen && !dup; k++)
-			dup = !strcmp(seen[k], d.tile);
+			dup = !strcmp(seen[k].tile, d.tile);
 		if (dup) {
 			mh_vbs_decision_free(&d);
 			continue;
 		}
-		if (!(seen[nseen] = strdup(d.tile))) {
-			mh_vbs_decision_free(&d);
-			snprintf(err, el, "mémoire");
+		if (!d.has_clat)
+			d.centre_lat = lat;
+		if (!d.has_clon)
+			d.centre_lon = lon;
+		seen[nseen++] = d; /* Transfert de propriété, y compris les bases. */
+		struct timespec ts = {0, 15000000};
+		nanosleep(&ts, nullptr);
+	}
+	/* Écriture et purge partagent la date de début de la transaction SQL. */
+	if (mh_db_begin(db) != 0) {
+		snprintf(err, el, "ouverture de la transaction de couverture impossible");
+		goto out;
+	}
+	transaction = true;
+	for (size_t i = 0; i < nseen; i++) {
+		if (atomic_load(&aborted)) {
+			snprintf(err, el, "arrêt demandé");
 			goto out;
 		}
-		nseen++;
+		const mh_vbs_decision d = seen[i];
 		(*nt)++;
 		if (d.served)
 			(*ns)++;
@@ -2086,8 +2094,8 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 				family = mh_vbs_family(json_string_value(rec), json_string_length(rec));
 		}
 		char cl[40], co[40], hs[40], st[32], nk[40], na[32], lk[40];
-		f64s(d.has_clat ? d.centre_lat : lat, cl);
-		f64s(d.has_clon ? d.centre_lon : lon, co);
+		f64s(d.centre_lat, cl);
+		f64s(d.centre_lon, co);
 		f64s(d.h, hs);
 		snprintf(st, sizeof st, "%" PRId32, (int32_t)(uint32_t)(uint64_t)d.staid);
 		f64s(d.nearest_km, nk);
@@ -2097,7 +2105,6 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 		mh_buf_init(&cj, 0);
 		if (mh_json_dump(d.bases, &cj) != 0 || mh_buf_failed(&cj)) {
 			mh_buf_free(&cj);
-			mh_vbs_decision_free(&d);
 			snprintf(err, el, "mémoire");
 			goto out;
 		}
@@ -2121,15 +2128,12 @@ int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
 					       OID_TEXT,   OID_INT4,   OID_FLOAT8, OID_BOOL,   OID_JSONB};
 		PGresult *r = mh_qt(db, SQL_VBS_COVERAGE_UPSERT, 15, v, nullptr, t);
 		mh_buf_free(&cj);
-		mh_vbs_decision_free(&d);
 		if (!mh_db_ok(r)) {
 			db_err(r, err, el);
 			PQclear(r);
 			goto out;
 		}
 		PQclear(r);
-		struct timespec ts = {0, 15000000};
-		nanosleep(&ts, nullptr);
 	}
 	{
 		PGresult *r = mh_q(db, "DELETE FROM vbs_coverage WHERE computed_at < now()", 0, nullptr, nullptr);
@@ -2179,7 +2183,7 @@ out:
 	if (transaction)
 		mh_db_rollback(db);
 	for (size_t k = 0; k < nseen; k++)
-		free(seen[k]);
+		mh_vbs_decision_free(&seen[k]);
 	free(seen);
 	free(pts);
 	free(grid);
