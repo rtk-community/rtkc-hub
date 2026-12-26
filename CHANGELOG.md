@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
 - Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.
 - Vigie. Les listes de rovers, leurs traces et les comptes NTRIP séparent les informations de session et les réglages d’accès.
 - Vigie. L’accueil et les bases présentent les points à surveiller en premier. La fiche regroupe disponibilité, récepteurs et mouvement mesuré.

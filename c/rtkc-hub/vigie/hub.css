@@ -488,3 +488,56 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .as-etat .rgt{font-size:14px;font-weight:600}
 .app.pages-hub #ag-avertissement,.app.pages-hub .ag-historique{margin-top:14px!important}
 .app.pages-hub .ag-historique>summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:600;border-top:1px solid var(--line)}
+/* Système et compte. Le nom de l’option reste lisible à côté de son état. */
+.app.pages-hub .option-donnees{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+.app.pages-hub .option-donnees>div{grid-area:1/1}
+.app.pages-hub .option-donnees>.etq{grid-area:2/1;justify-self:start;white-space:normal}
+.app.pages-hub .etat-option{grid-area:1/2;display:inline-flex;align-items:center;gap:7px;min-height:30px;font-weight:600;font-size:13px}
+.app.pages-hub .etat-option [role=switch]{cursor:pointer}
+.app.pages-hub .etat-option [role=switch]:before{content:"";position:absolute;inset:-11px -3px}
+.app.pages-hub .etat-option:has([aria-checked=true]){color:var(--okt)}
+.app.pages-hub .liens-garde{display:flex;flex-wrap:wrap;gap:2px 18px}
+.app.pages-hub :is(.liens-garde a,.lien-garde){color:var(--ink);display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.app.pages-hub #conservation{border-block:1px solid var(--line);margin-top:12px}
+.app.pages-hub #conservation>.p{padding:0 0 16px;border:0;box-shadow:none}
+.app.pages-hub .periodes-garde{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}
+.app.pages-hub .periodes-garde>div{min-width:0}
+.app.pages-hub .periodes-garde h3{margin:0 0 8px;font-size:15px}
+.app.pages-hub .periodes-garde p{color:var(--ink2);line-height:1.55;font-size:14px}
+.app.pages-hub .detail-stats{min-width:0}
+.app.pages-hub .detail-stats>summary{padding:14px 18px;border:1px solid var(--line);border-radius:12px;background:var(--p)}
+.app.pages-hub .detail-stats[open]>summary{margin-bottom:18px}
+.app.pages-hub .detail-stats>.g{align-items:start}
+.app.pages-hub .proposition-secours{margin-top:12px;border-top:1px solid var(--line)}
+.app.pages-hub .sections-comptes a[aria-current]{color:var(--ink)!important;font-weight:600!important;border-color:var(--ink)!important}
+.app.pages-hub .sections-comptes a:not([aria-current]){color:var(--ink2)!important;font-weight:500!important;border-color:transparent!important}
+.app.pages-hub .etat-public{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;font-size:14px;line-height:1.6}
+.app.pages-hub .etat-public b{min-width:6em;font-size:13px;color:var(--ink2)}
+.app.pages-hub .liste-publics td:first-child{white-space:normal;overflow-wrap:anywhere}
+.app.pages-hub #tl-raison:not(:empty){margin-bottom:18px;color:var(--warnt)}
+.app.pages-hub .dlg .pied button.validation-coupure{background:var(--err)!important;color:var(--onacc)!important;border-color:var(--err)!important}
+.app.pages-hub #cpt-appareils{container-type:inline-size}
+.app.pages-hub #cpt-notif form>.fg{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+@container(max-width:650px){
+  .app.pages-hub .appareils-compte :is(table,tbody){display:block;width:100%;min-width:0!important}
+  .app.pages-hub .appareils-compte thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .app.pages-hub .appareils-compte tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .app.pages-hub .main .appareils-compte td{grid-column:1;padding:3px 0;white-space:normal;overflow-wrap:anywhere;border:0}
+  .app.pages-hub .appareils-compte td[data-libelle]:before{content:attr(data-libelle) " · ";color:var(--ink2)}
+  .app.pages-hub .main .appareils-compte td:last-child{grid-area:1/2/5/3;align-self:start}
+}
+@media(max-width:700px){
+  .app.pages-hub .option-donnees{grid-template-columns:minmax(0,1fr);row-gap:8px}
+  .app.pages-hub .option-donnees>.etq{grid-area:3/1}
+  .app.pages-hub .option-donnees>.etat-option{grid-area:2/1;justify-content:flex-end;min-height:44px}
+}
+
+@container(max-width:700px){
+  .app.pages-hub .duree-donnee{flex-direction:column;gap:8px}
+  .app.pages-hub .duree-donnee>div{width:100%}
+}
+.app.pages-hub .save-donnees:has(button:disabled){position:static}
+
+.app.pages-hub :is(#tl-publier,.save-donnees button):disabled{
+  background:var(--p2)!important;color:var(--ink2)!important;border-color:var(--line)!important}
+.app.pages-hub .main:has(.sections-comptes) .c5 .tbl th{white-space:nowrap!important}

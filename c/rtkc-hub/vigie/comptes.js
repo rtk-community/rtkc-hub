@@ -25,7 +25,7 @@
       nComptes: function (n) { return n + (n > 1 ? " comptes" : " compte"); },
       personne: "Personne", role: "Rôle", bases: "Bases", dv: "Double vérification", derniere: "Dernière venue",
       roleL: { admin: "Administrateur", operator: "Opérateur", owner: "Propriétaire", viewer: "Lecteur" },
-      toutes: "toutes", toutesSansPos: "toutes, sans positions", aucune: "aucune", desactive: "désactivé",
+      toutes: "toutes les bases", toutesSansPos: "toutes, sans positions", aucune: "aucune", desactive: "désactivé",
       basesAttente: "Chargement des bases…", basesErreur: "Bases indisponibles. Rechargez la page pour réessayer.",
       filtreBases: "Filtrer les bases de ", precedente: "Précédente", suivante: "Suivante", reglerNombre: function (n) { return "régler " + n + " bases"; },
       activee: "activée", nonActivee: "non activée", modifier: function (n) { return "Modifier " + n; },
@@ -87,7 +87,7 @@
       nComptes: function (n) { return n + (n > 1 ? " accounts" : " account"); },
       personne: "Person", role: "Role", bases: "Bases", dv: "Two-step verification", derniere: "Last seen",
       roleL: { admin: "Administrator", operator: "Operator", owner: "Owner", viewer: "Reader" },
-      toutes: "all", toutesSansPos: "all, without positions", aucune: "none", desactive: "disabled",
+      toutes: "all bases", toutesSansPos: "all, without positions", aucune: "none", desactive: "disabled",
       basesAttente: "Loading bases…", basesErreur: "Bases unavailable. Reload the page to try again.",
       filtreBases: "Filter bases for ", precedente: "Previous", suivante: "Next", reglerNombre: function (n) { return "configure " + n + " bases"; },
       activee: "enabled", nonActivee: "not enabled", modifier: function (n) { return "Edit " + n; },
@@ -175,7 +175,7 @@
     if (!d.bases) { return '<span role="status">' + (d.bases === null ? x.basesErreur : x.basesAttente) + "</span>"; }
     var droits = d.bases[u.id], l = droits.items;
     if (droits.total <= TAILLE_PAGE) {
-      return l.length ? '<span style="white-space:normal;overflow-wrap:anywhere">' + Vigie.esc(l.join(", ")) + "</span>" : x.aucune;
+      return l.length ? droits.total + (droits.total > 1 ? " bases · " : " base · ") + '<span style="white-space:normal;overflow-wrap:anywhere">' + Vigie.esc(l.join(", ")) + "</span>" : x.aucune;
     }
     return '<details data-bases-de="' + Vigie.esc(u.id) + '" style="white-space:normal;overflow-wrap:anywhere;min-width:12em">' +
       '<summary style="cursor:pointer;line-height:44px">' + droits.total + ' bases</summary>' +
@@ -258,14 +258,14 @@
       corps = us.map(function (u) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-weight:600">' + esc(u.username) +
           '</span><div style="font-size:13px;color:var(--ink2)">' + role(u) + " · " + basesDe(d, u, x) + '</div><span style="display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut)">' +
-          dv(u) + " · " + venue(u) + "</span></div>";
+          dv(u) + " · " + x.derniere + " " + venue(u) + "</span></div>";
       }).join("") + attente.map(function (v) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-weight:600">' + esc(v.username) +
           '</span><span style="font-size:13px;color:var(--ink2)">' + (x.roleL[v.role] || esc(v.role)) + x.parInvitation + " · " + x.aucune + '</span><span style="display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--mut)">' +
           '<span style="font-size:13px;color:var(--mut)">—</span> · ' + envoyee(v) + "</span></div>";
       }).join("");
     } else {
-      corps = '<div class="tbl"><table style="min-width:820px"><thead><tr><th>' + x.personne + "</th><th>" + x.role + "</th><th>" + x.bases + "</th><th>" + x.dv + "</th><th>" + x.derniere +
+      corps = '<div class="tbl"><table style="min-width:700px"><thead><tr><th>' + x.personne + "</th><th>" + x.role + "</th><th>" + x.bases + "</th><th>" + x.dv + "</th><th>" + x.derniere +
         "</th><th></th></tr></thead><tbody>" + us.map(function (u) {
           return '<tr><td><div style="display:flex;flex-direction:column;gap:2px"><span style="color:var(--ink);font-weight:500">' + esc(u.username) + '</span><span style="font-size:12.5px;color:var(--mut)">' +
             esc(u.email || "—") + "</span></div></td><td>" + role(u) + "</td><td>" + basesDe(d, u, x) + "</td><td>" + dv(u) + '</td><td class="m" title="' + esc(x.venueAide) + '">' + venue(u) + "</td><td>" +
@@ -389,8 +389,15 @@
     var lien = function (txt, on, extra) {
       return '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' + txt + (extra || "") + "</a>";
     };
+    var bilan = "";
+    if (admin(d) && d.users) {
+      var actifs = d.users.filter(function (u) { return !u.disabled; }).length;
+      var invites = d.invitations && (d.invitations.items || []).filter(function (u) { return u.state === "pending"; }).length;
+      bilan = S.bilanPage(x.nComptes(actifs) + (lg === "en" ? " enabled" : actifs > 1 ? " actifs" : " actif") +
+        (invites ? x.nInvitations(invites) + " " + x.etatsInv.pending : ""), invites ? "warn" : "ok");
+    }
     return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.inviter, { plein: true, icone: "plus", act: "inviter" }) : "") +
-      '<nav aria-label="' + x.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' + lien(x.personnes, true) + lien(x.roles) +
+      bilan + '<nav class="sections-comptes" aria-label="' + x.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' + lien(x.personnes, true) + lien(x.roles) +
       lien(x.ia, false, pr ? '<span style="font:600 11.5px ' + "'IBM Plex Mono',ui-monospace,monospace;padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)\">" + pr + "</span>" : "") + lien(x.appareils) + "</nav>" +
       '<div class="g">' + (d.users ? personnes(d, lg, x) : d.me && d.me.role === "admin" ? S.vide(lg, "c12", "personne", x.personnes, "inconnu", x.personnesInconnu) : "") + votre(d, lg, x) + permet(d, lg, x) + (d.agents ? comptesIa(d, lg, x) : "") + "</div>" +
       // Partie ajoutée (<!-- vigie:ajouts -->, protocole de comparaison v2), écrite après les panneaux de base : l'ordre des boutons suit celui du balisage.
@@ -446,7 +453,7 @@
     nav.forEach(function (a, i) {
       a.addEventListener("click", function (ev) {
         ev.preventDefault();
-        if (i < 3) { var s = main.querySelector("section" + cible[i]); if (s) { s.scrollIntoView({ behavior: "smooth", block: "start" }); var h = s.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } return; }
+        if (i < 3) { var s = main.querySelector("section" + cible[i]); if (s) { nav.forEach(function (lien) { lien.removeAttribute("aria-current"); }); a.setAttribute("aria-current", "page"); s.scrollIntoView({ behavior: "smooth", block: "start" }); var h = s.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } return; }
         sessions(a);
       });
     });

@@ -214,7 +214,7 @@ var Systeme = (function () {
     var v = document.createElement("div");
     v.className = "voile";
     v.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT">' + titre + "</h2>" + corps +
-      '<div class="pied">' + boutons.map(function (b) { return bouton(b[0], { plein: b[1] && b[1].plein, danger: b[1] && b[1].danger, icone: b[1] && b[1].icone, horsPage: true }); }).join("") +
+      '<div class="pied">' + boutons.map(function (b) { return bouton(b[0], { plein: b[1] && b[1].plein, danger: b[1] && b[1].danger, icone: b[1] && b[1].icone, attrs: b[1] && b[1].danger ? ' class="validation-coupure"' : '', horsPage: true }); }).join("") +
       "</div></div>";
     app.appendChild(v);
     var echap = function (ev) {
@@ -290,6 +290,9 @@ var Systeme = (function () {
       var app = main.closest(".app");
       if (app) { app.appendChild(ouverte.voile); } else { ouverte = null; }
     }
+    suivreChamps(main);
+  }
+  function suivreChamps(main) {
     main.querySelectorAll(".fd input, .fd select, .fd textarea").forEach(function (el) {
       var ev = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
       var fd = el.closest(".fd"), deja = fd && fd.classList.contains("mod");
@@ -368,8 +371,101 @@ var Systeme = (function () {
     });
   }
 
-  return { MONO: MONO, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
+  // Même formulaire dans Données et au pied des graphiques. Chaque durée a sa
+  // propre validation et sa propre écriture, sans envoyer les autres réglages.
+  var DUREES = {
+    fr: {
+      garde: "Durées gardées", gardeMeta: "administrateur", gardeStats: "Statistiques", gardeEnvois: "Historique des envois d’alerte",
+      gardeTexte: function (j, origine, env) {
+        return "Le hub garde ses relevés (trafic, sessions, contrôle qualité) " + j + " jours, puis la purge horaire efface ce qui dépasse. " +
+          (origine === "reglage" ? "Durée réglée ici." : "Durée du démarrage du hub (RETENTION_DAYS = " + env + ").");
+      },
+      gardePlafond: function (p) { return "Le plafond de conservation (Système › Données) la limite à " + p + " jours."; },
+      gardeChamp: "Durée gardée (jours)", gardeAide: "De 7 à 182 jours (6 mois au plus). La réduire efface ce qui dépasse à la purge suivante, dans l’heure.",
+      enregistrer: "Enregistrer", gardeBorne: "La durée gardée va de 7 à 182 jours (6 mois au plus) : rien n’a été changé.",
+      gardeOk: function (j) { return "Durée gardée réglée à " + j + " jours."; }, echec: function (m) { return "Le hub a refusé : " + m; },
+      envoisTexte: function (j, origine) {
+        return "Le hub note par quels canaux (courriel, Telegram, webhook) chaque alerte a été envoyée, jamais l’adresse ni le contenu, et l’efface après " + j + " jours" +
+          (origine === "reglage" ? " (durée réglée ici)." : " (90 jours par défaut).");
+      },
+      envoisChamp: "Historique gardé (jours)", envoisAide: "De 1 à 182 jours (6 mois au plus). Le réduire efface ce qui dépasse à la purge suivante, dans l’heure.",
+      envoisBorne: "L’historique des envois va de 1 à 182 jours (6 mois au plus) : rien n’a été changé.",
+      envoisOk: function (j) { return "Historique des envois gardé " + j + " jours."; }
+    },
+    en: {
+      garde: "Retention periods", gardeMeta: "administrator", gardeStats: "Statistics", gardeEnvois: "Alert delivery history",
+      gardeTexte: function (j, origine, env) {
+        return "The hub keeps its records (traffic, sessions, quality control) for " + j + " days, then the hourly purge deletes what is older. " +
+          (origine === "reglage" ? "Duration set here." : "Duration from the hub start-up (RETENTION_DAYS = " + env + ").");
+      },
+      gardePlafond: function (p) { return "The retention cap (System › Data) limits it to " + p + " days."; },
+      gardeChamp: "Retention (days)", gardeAide: "From 7 to 182 days (6 months at most). Lowering it deletes what is older at the next purge, within the hour.",
+      enregistrer: "Save", gardeBorne: "Retention ranges from 7 to 182 days (6 months at most): nothing was changed.",
+      gardeOk: function (j) { return "Retention set to " + j + " days."; }, echec: function (m) { return "The hub refused: " + m; },
+      envoisTexte: function (j, origine) {
+        return "The hub records through which channels (email, Telegram, webhook) each alert was sent, never the address nor the content, and deletes it after " + j + " days" +
+          (origine === "reglage" ? " (duration set here)." : " (90 days by default).");
+      },
+      envoisChamp: "History kept (days)", envoisAide: "From 1 to 182 days (6 months at most). Lowering it deletes what is older at the next purge, within the hour.",
+      envoisBorne: "The delivery history ranges from 1 to 182 days (6 months at most): nothing was changed.",
+      envoisOk: function (j) { return "Delivery history kept for " + j + " days."; }
+    }
+  };
+  function durees(lg, d) {
+    if (!d.me || d.me.role !== "admin") { return ""; }
+    var t = DUREES[lg];
+    function champJours(r, id, titre, libelle, aide, texte) {
+      if (!r || r.erreur || typeof r.days !== "number") {
+        return '<p role="status">' + titre + (lg === "en" ? " · Could not read retention" : " · Durée non lue") + "</p>";
+      }
+      var v = r.setting_days || r.days, retour = annonce(id);
+      var refuse = retour && flash.sorte === "err";
+      return '<div><h3>' + titre + "</h3>" + retour + "<p>" + texte + "</p>" +
+        (r.capped ? "<p>" + t.gardePlafond(nb(r.cap_days, lg)) + "</p>" : "") +
+        '<div class="fg">' + champ(id, libelle, brouillon(id, v), { aide: aide, etat: refuse ? "bad" : modifie(id, v),
+          attrs: ' type="number" step="1" min="' + esc(r.min_days) + '" max="' + esc(r.max_days) + '"' }) +
+        "</div>" + rangee(bouton(t.enregistrer, { horsPage: true, attrs: ' id="' + id + '-ok"' })) + "</div>";
+    }
+    var g = d.garde || {}, e = d.envoisReglage || {};
+    return '<section class="p c12" id="st-garde-carte">' + tete("horloge", t.garde, t.gardeMeta) +
+      '<div class="periodes-garde">' +
+      champJours(g, "st-garde", t.gardeStats, t.gardeChamp, t.gardeAide, t.gardeTexte(nb(g.days, lg), g.origin, esc(String(g.environment_days)))) +
+      champJours(e, "st-envois", t.gardeEnvois, t.envoisChamp, t.envoisAide, t.envoisTexte(nb(e.days, lg), e.origin)) +
+      "</div></section>";
+  }
+  function relierDurees(main, outils) {
+    var t = DUREES[outils.langue()];
+    function relierJours(id, chemin, min, borne, fait) {
+      var c = main.querySelector("#" + id), ok = main.querySelector("#" + id + "-ok");
+      if (!c || !ok) { return; }
+      ok.addEventListener("click", function () {
+        var v = c.value.trim(), n = Number(v);
+        if (!/^[0-9]+$/.test(v) || n < min || n > 182) {
+          annoncer(id, "err", borne);
+          outils.rendre();
+          return;
+        }
+        ok.disabled = true;
+        outils.api(chemin, { methode: "PUT", corps: { days: n } }).then(function (r) {
+          if (brouillon(id, c.value).trim() === v) { oublier([id]); }
+          annoncer(id, "ok", fait(nb(r && r.days, outils.langue())));
+          outils.rafraichir();
+        }, function (e) {
+          ok.disabled = false;
+          if (!(e instanceof Vigie.Muet)) { annoncer(id, "err", t.echec(e.message)); outils.rendre(); }
+        });
+      });
+    }
+    relierJours("st-garde", "/api/v1/stats/retention", 7, t.gardeBorne, t.gardeOk);
+    relierJours("st-envois", "/api/v1/alert-deliveries/settings", 1, t.envoisBorne, t.envoisOk);
+  }
+  function bilanPage(texte, etat) {
+    return '<p class="bilan-page" role="status"' + (etat ? ' data-etat="' + etat + '"' : "") + '>' + esc(texte) + "</p>";
+  }
+
+
+  return { MONO: MONO, bilanPage: bilanPage, durees: durees, relierDurees: relierDurees, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
     suggestion: suggestion, rangee: rangee, champ: champ, vide: vide, message: message, etat: etat, dialogue: dialogue, confirmer: confirmer,
-    interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
+    interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, suivreChamps: suivreChamps, oublier: oublier,
     nb: nb, octets: octets, partSur: partSur, jourMois: jourMois, hm: hm, quand: quand, dateHeure: dateHeure, lire: lire, lireEtat: lireEtat };
 })();

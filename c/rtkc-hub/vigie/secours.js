@@ -16,6 +16,7 @@
     fr: {
       titre: "Machine de secours", desc: "Si le hub tombe en panne, une seconde machine reprend le service. L’assistant pose ses questions une à une ; rien ne change tant que vous n’avez pas tout relu.",
       coupee: "Bascule automatique coupée", question: function (n, t) { return "QUESTION " + n + " SUR " + t; },
+      active: "La bascule automatique est allumée.",
       q: [
         ["Quelle machine reprendra le service si le hub tombe en panne ?", "La machine de secours garde une copie des données et attend. Plus elle est loin du hub (autre hébergeur, autre pays), moins une même panne peut toucher les deux machines."],
         ["La copie des données vers la machine de secours est-elle à jour ?", "La copie se constate, elle ne se règle pas ici : le contrôleur des machines (deploy/failover) écrit son état, que le hub relit."],
@@ -81,6 +82,7 @@
     en: {
       titre: "Standby machine", desc: "If the hub fails, a second machine takes over. The assistant asks its questions one at a time; nothing changes until you have reviewed everything.",
       coupee: "Automatic failover off", question: function (n, t) { return "QUESTION " + n + " OF " + t; },
+      active: "Automatic failover is on.",
       q: [
         ["Which machine will take over if the hub fails?", "The standby machine keeps a copy of the data and waits. The further it is from the hub (other host, other country), the less one failure can hit both machines."],
         ["Is the data copy to the standby machine up to date?", "The copy is observed, not set here: the machines’ controller (deploy/failover) writes its state, which the hub reads."],
@@ -191,9 +193,11 @@
       c = S.suggestion(pr && pr.result === "ok" ? "ok" : pr ? "err" : "info", x.essaiQ, esc(x.essais(tt)));
     } else {
       c = S.cle(x.machineL, esc(valeur(d, "standby_host") || "—")) + S.cle(x.lieu, esc(x.lieuCourt[valeur(d, "location")] || "—")) +
-        S.cle(x.isoL, esc(x.isoCourt[valeur(d, "isolation")] || "—")) + S.cle(x.echec, esc(String(valeur(d, "failure_seconds") || "—"))) +
-        '<p style="margin:14px 0 6px;font-size:13.5px;color:var(--ink2)">' + x.proposition + '</p><pre style="margin:0;padding:12px 14px;border-radius:12px;background:var(--p2);font:12.5px ' + S.MONO + ';white-space:pre-wrap;overflow:auto">' +
-        esc(JSON.stringify(a.controller_proposal, null, 2)) + "</pre>" + '<p style="margin:12px 0 0;font-size:13.5px;color:var(--ink2)">' + (a.reviewed_at ? esc(x.relue(S.dateHeure(a.reviewed_at, lg))) : x.pasRelue) + "</p>";
+        S.cle(x.isoL, esc(x.isoCourt[valeur(d, "isolation")] || "—")) +
+        (valeur(d, "isolation") === "boitier" ? S.cle(x.boitierAdr, esc(valeur(d, "device_host") || "—")) + S.cle(x.sortie, esc(String(valeur(d, "device_outlet") || "—"))) : "") +
+        S.cle(x.copieL, esc(x.copie(a.copy))) + S.cle(x.essai, esc(x.essais(a.tests))) + S.cle(x.echec, esc(String(valeur(d, "failure_seconds") || "—"))) +
+        '<details class="proposition-secours"><summary>' + x.proposition + '</summary><pre style="margin:0;padding:12px 14px;border-radius:12px;background:var(--p2);font:12.5px ' + S.MONO + ';white-space:pre-wrap;overflow:auto">' +
+        esc(JSON.stringify(a.controller_proposal, null, 2)) + "</pre></details>" + '<p style="margin:12px 0 0;font-size:13.5px;color:var(--ink2)">' + (a.reviewed_at ? esc(x.relue(S.dateHeure(a.reviewed_at, lg))) : x.pasRelue) + "</p>";
     }
     var b = '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px">' + (n > 1 ? S.bouton(x.precedente, { act: "precedente" }) : "<span></span>");
     if (n < 6) { b += S.bouton(x.suivante, { plein: true, icone: "fleche", act: "suivante" }); }
@@ -372,7 +376,7 @@
         fin ? (en?"From now on, an incident will be treated like any other.":"À partir de maintenant, un incident sera traité comme les autres.") :
         (en?"The hub will no longer take it into account. An incident at these times will be treated like any other.":
           "Le hub n’en tiendra plus compte. Un incident à ces heures sera traité comme les autres."),
-        fin?x.terminer:(en?"Cancel the window":"Annuler la fenêtre"),{danger:true},function(){
+        fin?x.terminer:(en?"Cancel the window":"Annuler la fenêtre"),{plein:true},function(){
           return api("/api/v1/maintenance/windows/" + encodeURIComponent(id) + "/cancel", { methode:"POST" })
             .then(function(){apres("fenetre","ok",x.fenetreAnnulee);},echec("fenetre"));
         },b);
@@ -417,10 +421,10 @@
         bascule(d,lg,t)+fenetres(d,lg,t)+'</div>';
     }
     if (!vue) { vue = d.a.current_step || 6; }
-    var badge = d.a.automatic_failover ? "" : '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--warn) 33%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--warnt);font-size:12.500px;font-weight:600;white-space:nowrap">' +
-      S.ico("attention", 14, "var(--warn)", 2) + x.coupee + "</span>";
-    return S.enTete(x.titre, x.desc, badge) + navigation(lg,false) + '<div class="g">' + question(d, lg, x) + '<div class="c4" style="display:flex;flex-direction:column;gap:20px;min-width:0">' +
-      etapes(d, lg, x) + panne(d, lg, x) + deja(d, lg, x) + "</div></div>" +
+    var bilan = S.bilanPage(d.a.automatic_failover ? x.active : x.coupee + " · " + x.copie(d.a.copy),
+      d.a.copy.state === "recent" && d.a.copy.peer_healthy ? "ok" : "warn");
+    return S.enTete(x.titre, x.desc) + bilan + navigation(lg,false) + '<div class="g">' + question(d, lg, x) + '<div class="c4" style="display:flex;flex-direction:column;gap:20px;min-width:0">' +
+      deja(d, lg, x) + etapes(d, lg, x) + panne(d, lg, x) + "</div></div>" +
       // Bascule du caster (ajout) : partie ajoutée (<!-- vigie:ajouts -->, protocole de comparaison v2).
       S.ajouts(caster(d, lg, x));
   }

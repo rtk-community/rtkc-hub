@@ -444,6 +444,23 @@ function ok(cond, quoi) {
     await sw.press('Space');
     await cliquerPuis(p, bouton(dlg(p), 'Couper et effacer'), 'PUT', /\/bases-settings$/);
     eq((await api(p, 'GET', '/api/v1/bases-settings')).j.journal, false, 'données : journal coupé, relu au hub');
+    // Les durées partagées arrivent à la demande sans redessiner le formulaire en cours.
+    const volet = V(p).locator('#conservation');
+    eq(await volet.locator('#st-garde').count(), 0, 'données : durées détaillées différées');
+    await p.fill('#f990657', '91');
+    const saisie = await p.locator('#f990657').elementHandle();
+    await volet.locator('summary').click();
+    await volet.locator('#st-garde').waitFor();
+    ok(await saisie.evaluate((el) => el.isConnected && el.value === '91'), 'données : autre durée et champ conservés pendant la lecture');
+    for (const [id, route] of [['st-garde', 'stats/retention'], ['st-envois', 'alert-deliveries/settings']]) {
+      const reglage = (await api(p, 'GET', '/api/v1/' + route)).j;
+      eq(await volet.locator('#' + id).inputValue(), String(reglage.setting_days || reglage.days), 'données : durée du hub pour ' + id);
+    }
+    for (const cible of ['rovers-comptes.html#rc-journal', 'rovers-comptes.html#rc-totaux', 'dns-repartition.html#dns-journal']) {
+      const lien = volet.locator('a[href="' + cible + '"]');
+      ok(await lien.isVisible() && /[0-9]+ jours|Éteints/.test(await lien.innerText()), 'données : état et accès au réglage ' + cible);
+    }
+    await volet.locator('summary').click();
     // Durée de conservation : valeur trop grande refusée, puis 90 jours.
     const joursAvant = (await api(p, 'GET', '/api/v1/conservation')).j.days;
     await p.fill('#f990657', '400');
@@ -509,7 +526,7 @@ function ok(cond, quoi) {
     eq(await V(p).locator('section.c3 > a').count(), docs.length, 'textes légaux : un lien par document du hub');
     eq(await V(p).locator('section.c3 > a[aria-current="page"] span').first().textContent(), 'Mentions légales', 'textes légaux : premier document ouvert');
     ok(await V(p).locator('.fd.bad').count() >= 1, 'textes légaux : cases à remplir marquées');
-    await bouton(V(p).locator('main .ph'), 'Publier').click();
+    ok(await bouton(V(p).locator('main .ph'), 'Publier').isDisabled(), 'textes légaux : publication interdite avec une case manquante');
     ok((await V(p).locator('main .msg').textContent()).startsWith('Publication possible quand'), 'textes légaux : publication refusée tant qu’une case manque');
     const valeurs = { organisation: 'Association d’essai', siege: '1 rue de l’Essai, 44000 Nantes', identification: 'aucun', responsable: 'Camille, présidente',
       contact: 'contact@exemple.invalid', hebergeur: 'Hébergeur d’essai, Paris' };
@@ -541,6 +558,7 @@ function ok(cond, quoi) {
     eq(champsL.find((f) => f.key === 'dpo').value, null, 'textes légaux : « Non désigné » efface le délégué au hub');
     ok(champsL.find((f) => f.key === 'organisation').value === 'Association d’essai' && champsL.find((f) => f.key === 'forme_juridique').value === 'association', 'textes légaux : cases relues au hub');
     eq(await V(p).locator('section.c3 > a[aria-current="page"] span').nth(1).textContent(), 'complet · pas encore publié', 'textes légaux : document complet');
+    ok(await bouton(V(p).locator('main .ph'), 'Publier').isEnabled(), 'textes légaux : publication possible après enregistrement des champs requis');
     await cliquerPuis(p, bouton(V(p).locator('main .ph'), 'Publier'), 'POST', /\/publish$/);
     const pub = (await api(p, 'GET', '/api/v1/legal')).j.documents.find((k) => k.kind === 'mentions');
     ok(pub.fr.published_at && pub.en.published_at, 'textes légaux : publié dans les deux langues');

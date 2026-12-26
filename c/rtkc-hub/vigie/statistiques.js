@@ -24,12 +24,10 @@
 // États sans donnée comme stats-etats-vides.html. Périodes : jamais plus que la durée gardée
 // (182 jours au plus, « 6 mois » : décision du propriétaire du 16/12/2026, « 182 jours oui max
 // réglable »), au lieu des « 12 mois ».
-/* global Vigie, VA */
+/* global Vigie, VA, Systeme */
 (function () {
   "use strict";
-  // jours : période choisie (null : 30 jours, ou la plus longue si le hub garde moins) ; saisie :
-  // champ du réglage, gardé d'un rendu à l'autre ; msg : [genre, texte] après un enregistrement.
-  var st = { jours: null, saisie: null, saisieEnvois: null, msg: null, msgEnvois: null, pageTrafic: 0, lecture: 0 };
+  var st = { jours: null, pageTrafic: 0, lecture: 0 };
   var LIGNES_PAGE = 100; // tableau du trafic heure par heure, par pages
   var MAX_HUB = 182, HEURES_RESEAU = 24 * 90; // /stats/network s'arrête à 90 jours (hub Rust)
   var MAILLES_MAX = 1200, LIGNES_MAX = 200; // grille de densité d’un grand réseau (voir densite)
@@ -117,22 +115,7 @@
           " h servies sur " + VA.nb(Number(v.hours) || 0, lg, 1) + " h)." : "VBS : aucune session sur le point de montage " + VA.esc(v.mountpoint || "VBS") + " sur la période.";
       },
       vbsDetail: "Détail dans l’onglet VBS",
-      garde: "Durées gardées", gardeMeta: "administrateur", gardeStats: "Statistiques", gardeEnvois: "Historique des envois d’alerte",
-      gardeTexte: function (j, origine, env) {
-        return "Le hub garde ses relevés (trafic, sessions, contrôle qualité) " + j + " jours, puis la purge horaire efface ce qui dépasse. " +
-          (origine === "reglage" ? "Durée réglée ici." : "Durée du démarrage du hub (RETENTION_DAYS = " + env + ").");
-      },
-      gardePlafond: function (p) { return "Le plafond de conservation (Système › Données) la limite à " + p + " jours."; },
-      gardeChamp: "Durée gardée (jours)", gardeAide: "De 7 à 182 jours (6 mois au plus). La réduire efface ce qui dépasse à la purge suivante, dans l’heure.",
-      enregistrer: "Enregistrer", gardeBorne: "La durée gardée va de 7 à 182 jours (6 mois au plus) : rien n’a été changé.",
-      gardeOk: function (j) { return "Durée gardée réglée à " + j + " jours."; }, echec: function (m) { return "Le hub a refusé : " + m; },
-      envoisTexte: function (j, origine) {
-        return "Le hub note par quels canaux (courriel, Telegram, webhook) chaque alerte a été envoyée, jamais l’adresse ni le contenu, et l’efface après " + j + " jours" +
-          (origine === "reglage" ? " (durée réglée ici)." : " (90 jours par défaut).");
-      },
-      envoisChamp: "Historique gardé (jours)", envoisAide: "De 1 à 182 jours (6 mois au plus). Le réduire efface ce qui dépasse à la purge suivante, dans l’heure.",
-      envoisBorne: "L’historique des envois va de 1 à 182 jours (6 mois au plus) : rien n’a été changé.",
-      envoisOk: function (j) { return "Historique des envois gardé " + j + " jours."; }
+      detail: "Détail", conservation: "Toutes les durées de conservation dans Données"
     },
     en: {
       titre: "Statistics", intro: "Traffic, availability, rovers and network streams, over the chosen period.", exporter: "Export as CSV",
@@ -198,22 +181,7 @@
           " h served out of " + VA.nb(Number(v.hours) || 0, lg, 1) + " h)." : "VBS: no session on the " + VA.esc(v.mountpoint || "VBS") + " mountpoint over the period.";
       },
       vbsDetail: "Details in the VBS tab",
-      garde: "Retention periods", gardeMeta: "administrator", gardeStats: "Statistics", gardeEnvois: "Alert delivery history",
-      gardeTexte: function (j, origine, env) {
-        return "The hub keeps its records (traffic, sessions, quality control) for " + j + " days, then the hourly purge deletes what is older. " +
-          (origine === "reglage" ? "Duration set here." : "Duration from the hub start-up (RETENTION_DAYS = " + env + ").");
-      },
-      gardePlafond: function (p) { return "The retention cap (System › Data) limits it to " + p + " days."; },
-      gardeChamp: "Retention (days)", gardeAide: "From 7 to 182 days (6 months at most). Lowering it deletes what is older at the next purge, within the hour.",
-      enregistrer: "Save", gardeBorne: "Retention ranges from 7 to 182 days (6 months at most): nothing was changed.",
-      gardeOk: function (j) { return "Retention set to " + j + " days."; }, echec: function (m) { return "The hub refused: " + m; },
-      envoisTexte: function (j, origine) {
-        return "The hub records through which channels (email, Telegram, webhook) each alert was sent, never the address nor the content, and deletes it after " + j + " days" +
-          (origine === "reglage" ? " (duration set here)." : " (90 days by default).");
-      },
-      envoisChamp: "History kept (days)", envoisAide: "From 1 to 182 days (6 months at most). Lowering it deletes what is older at the next purge, within the hour.",
-      envoisBorne: "The delivery history ranges from 1 to 182 days (6 months at most): nothing was changed.",
-      envoisOk: function (j) { return "Delivery history kept for " + j + " days."; }
+      detail: "Details", conservation: "All retention periods in Data"
     }
   };
   // Messages MSM : premier et dernier type de chaque constellation, couleur.
@@ -318,7 +286,7 @@
     var graduations = reperes.filter(function (i, k, a) { return a.indexOf(i) === k; }).map(function (i) {
       var date = points[i].date;
       var libelle = s.heure ? date.slice(11, 16) : fr ? date.slice(8, 10) + "/" + date.slice(5, 7) : date.slice(5, 10);
-      return '<span style="position:absolute;left:' + (i * 100 / (n - 1)).toFixed(2) + '%;transform:translateX(' +
+      return '<span style="position:absolute;white-space:nowrap;left:' + (i * 100 / (n - 1)).toFixed(2) + '%;transform:translateX(' +
         (i === 0 ? 0 : i === n - 1 ? -100 : -50) + '%)">' + libelle + "</span>";
     }).join("");
     var lignes = points.slice().reverse().map(function (p) {
@@ -465,7 +433,16 @@
         it[1] + '"/></svg>' + it[0] + "</span>";
     }).join("") + "</div>";
   }
-  function octetsTexte(v, lg) { var o = VA.octets(v, lg); return o[0] + (o[1] ? " " + o[1] : ""); }
+  function volume(v, lg) {
+    var o = VA.octets(v, lg);
+    // Garder le dixième des gros volumes, en unités décimales du hub.
+    if (v >= 1e9) {
+      var p = v >= 1e15 ? 5 : v >= 1e12 ? 4 : 3;
+      o[0] = VA.nb(v / Math.pow(1000, p), lg, 1);
+    }
+    return o;
+  }
+  function octetsTexte(v, lg) { var o = volume(v, lg); return o[0] + (o[1] ? " " + o[1] : ""); }
   // Volet « Voir les données » : son contenu n'est écrit qu'à son ouverture (Vigie.volet), pas à
   // l'ouverture de la page (plainte du propriétaire du 21/12/2026 : ouverture trop longue).
   function details(resume, corps) {
@@ -726,29 +703,6 @@
       return '<tr><td class="m">' + VA.nb(c.lat, lg, 1) + '°</td><td class="m">' + VA.nb(c.lon, lg, 1) + '°</td><td class="m">' + VA.nb(c.n, lg) + "</td></tr>";
     }), 300) + "</div>");
   }
-  // Durées gardées (administrateur) : statistiques (7 à 182 jours) et historique des envois
-  // d'alerte (1 à 182 jours, « Prévenu par » de la page « Alertes »).
-  function carteGarde(lg, t, d) {
-    var g = d.garde, e = d.envoisReglage;
-    if (!d.me || d.me.role !== "admin") { return ""; }
-    var h3 = function (x) { return '<h3 style="margin:0 0 8px;font-size:15px;font-weight:600">' + x + "</h3>"; };
-    var corps = "";
-    if (!VA.enErreur(g)) {
-      corps += h3(t.gardeStats) + (st.msg ? '<div style="margin-bottom:12px">' + VA.message(st.msg[0], st.msg[1]) + "</div>" : "") +
-        VA.para(t.gardeTexte(VA.nb(g.days, lg), g.origin, VA.esc(String(g.environment_days)))) + (g.capped ? VA.para(t.gardePlafond(VA.nb(g.cap_days, lg))) : "") +
-        '<div class="fg">' + VA.champ(t.gardeChamp, st.saisie !== null ? st.saisie : (g.setting_days || g.days), { id: "st-garde", type: "number", min: g.min_days, maxv: g.max_days, pas: 1, aide: t.gardeAide, bad: !!(st.msg && st.msg[0] === "err") }) +
-        '</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VA.bouton(t.enregistrer, { plein: true, attrs: ' id="st-garde-ok"' }) + "</div>";
-    }
-    if (!VA.enErreur(e)) {
-      corps += '<div style="margin-top:' + (corps ? "22px;padding-top:18px;border-top:1px solid var(--line)" : "0") + '">' + h3(t.gardeEnvois) +
-        (st.msgEnvois ? '<div style="margin-bottom:12px">' + VA.message(st.msgEnvois[0], st.msgEnvois[1]) + "</div>" : "") +
-        VA.para(t.envoisTexte(VA.nb(e.days, lg), e.origin)) + (e.capped ? VA.para(t.gardePlafond(VA.nb(e.cap_days, lg))) : "") +
-        '<div class="fg">' + VA.champ(t.envoisChamp, st.saisieEnvois !== null ? st.saisieEnvois : (e.setting_days || e.days), { id: "st-envois", type: "number", min: e.min_days, maxv: e.max_days, pas: 1, aide: t.envoisAide, bad: !!(st.msgEnvois && st.msgEnvois[0] === "err") }) +
-        '</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VA.bouton(t.enregistrer, { plein: true, attrs: ' id="st-envois-ok"' }) + "</div></div>";
-    }
-    return corps ? VA.carte("sliders", t.garde, t.gardeMeta, corps, "c12", ' id="st-garde-carte"') : "";
-  }
-
   function contenu(lg, d) {
     var t = T[lg], p = periode(d), lib = p[lg === "en" ? 3 : 2], toutes = periodes(gardeDe(d));
     var h = VA.entetePage(t.titre, t.intro, VA.bouton(t.exporter, { icone: "down" }));
@@ -760,7 +714,7 @@
     var tx, tr = trafic(d, p);
     if (p[0] > HEURES_RESEAU) { tx = VA.enErreur(d.csv) ? null : d.csv.jours.reduce(function (s2, x) { return s2 + x.tx; }, 0); }
     else { tx = tr ? sommeMesuree(tr.lignes, "tx") : null; }
-    var o = tx === null ? ["—", ""] : VA.octets(tx, lg);
+    var o = tx === null ? ["—", ""] : volume(tx, lg);
     // Sous un chiffre absent (« — »), la raison vraie au lieu de la période : collecte éteinte, refus
     // du hub pour ce compte, réponse illisible, ou rien encore mesuré sur la période.
     var sous = function (x, collecte) {
@@ -783,10 +737,13 @@
     if (s2.vide && tx > 0) { s2.etat = VA.etat("inconnu", t.inconnuT, t.inconnuPics); }
     var corpsR = s2.etat || courbe(s2, t, lib, lg);
     var c1 = VA.carte("user", t.carteRovers, parHeure ? t.picHeure : t.picJour, corpsR, "c7");
-    // des fonctions ajoutées (accord du propriétaire) et les réglages des durées gardées.
-    return h + '<div class="g">' + k + c1 + cartePays(lg, t, d, p) + carteRtcm(lg, t, d) + "</div>" +
-      '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + carteTrafic(lg, t, d, p, lib, tr) + carteTop(lg, t, d, p, tx) + carteSessions(lg, t, d, lib) +
-      cartesRepartition(lg, t, d) + carteGarde(lg, t, d) + "</div>";
+    var bilan = hs === null ? "" : Systeme.bilanPage(lib + " · " + t.heures + " " + VA.nb(hs, lg, 1) + " h", "ok");
+    var lien = d.me && d.me.role === "admin" ? '<p><a class="lien-garde" href="systeme-donnees.html#conservation">' + t.conservation + "</a></p>" : "";
+    return h + bilan + '<div class="g">' + k + c1 + cartePays(lg, t, d, p) + "</div>" +
+      '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + carteTrafic(lg, t, d, p, lib, tr) +
+      '<details class="c12 detail-stats" open><summary>' + t.detail + '</summary><div class="g">' +
+      carteRtcm(lg, t, d) + carteTop(lg, t, d, p, tx) + carteSessions(lg, t, d, lib) + cartesRepartition(lg, t, d) +
+      "</div></details>" + Systeme.durees(lg, d) + "</div>" + lien;
   }
 
   Vigie.page({ demo: true,
@@ -867,13 +824,13 @@
     },
     contenu: function (lg, d) { return contenu(lg, d); },
     brancher: function (main, d, outils) {
-      var t = T[outils.langue()], toutes = periodes(gardeDe(d));
+      var toutes = periodes(gardeDe(d));
       st.rendre = outils.rendre;
       VA.reessayer(main, outils);
       main.querySelectorAll(".ph + div > a").forEach(function (a, i) {
         a.addEventListener("click", function (ev) {
           ev.preventDefault();
-          if (periode(d)[1] !== toutes[i][1]) { st.jours = toutes[i][1]; st.msg = null; st.pageTrafic = 0; outils.rafraichir(); }
+          if (periode(d)[1] !== toutes[i][1]) { st.jours = toutes[i][1]; st.pageTrafic = 0; outils.rafraichir(); }
         });
       });
       // Pages du tableau du trafic (écrit à l'ouverture de son volet) : un seul écouteur, sur le contenu.
@@ -894,40 +851,8 @@
           a.remove();
         });
       }
-      var ce = main.querySelector("#st-envois"), oke = main.querySelector("#st-envois-ok");
-      if (ce) { ce.addEventListener("input", function () { st.saisieEnvois = ce.value; }); }
-      if (oke) {
-        oke.addEventListener("click", function () {
-          var v = ce.value.trim(), n = Number(v);
-          if (!/^[0-9]+$/.test(v) || n < 1 || n > MAX_HUB) { st.msgEnvois = ["err", t.envoisBorne]; outils.rendre(); return; }
-          oke.disabled = true;
-          outils.api("/api/v1/alert-deliveries/settings", { methode: "PUT", corps: { days: n } }).then(function (r) {
-            st.saisieEnvois = null;
-            st.msgEnvois = ["ok", t.envoisOk(VA.nb(r && r.days, outils.langue()))];
-            outils.rafraichir();
-          }, function (e) {
-            oke.disabled = false;
-            if (!(e instanceof Vigie.Muet)) { st.msgEnvois = ["err", t.echec(e.message)]; outils.rendre(); }
-          });
-        });
-      }
-      var champ = main.querySelector("#st-garde"), ok = main.querySelector("#st-garde-ok");
-      if (champ) { champ.addEventListener("input", function () { st.saisie = champ.value; }); }
-      if (ok) {
-        ok.addEventListener("click", function () {
-          var v = champ.value.trim(), n = Number(v);
-          if (!/^[0-9]+$/.test(v) || n < 7 || n > MAX_HUB) { st.msg = ["err", t.gardeBorne]; outils.rendre(); return; }
-          ok.disabled = true;
-          outils.api("/api/v1/stats/retention", { methode: "PUT", corps: { days: n } }).then(function (r) {
-            st.saisie = null;
-            st.msg = ["ok", t.gardeOk(VA.nb(r && r.days, outils.langue()))];
-            outils.rafraichir();
-          }, function (e) {
-            ok.disabled = false;
-            if (!(e instanceof Vigie.Muet)) { st.msg = ["err", t.echec(e.message)]; outils.rendre(); }
-          });
-        });
-      }
+      Systeme.suivre(main, outils);
+      Systeme.relierDurees(main, outils);
     }
   });
 })();
