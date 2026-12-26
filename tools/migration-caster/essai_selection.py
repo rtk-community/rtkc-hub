@@ -167,6 +167,40 @@ cas['reperes'] = ('', parametres(etrf, etrf, 'near-frame=ITRF2020'), reperes)
 cas['inconnu'] = ('', parametres(etrf), inconnu)
 
 
+
+def signal(gps, epoch):
+    '''Un satellite, une et une seule cellule MSM7 de signal GPS choisi.'''
+    t = s.msm_essai(1077, False, epoch=epoch)
+    m = int.from_bytes(t[3:-3], 'big')
+    decalage = 8 * (len(t) - 6) - 169
+    m = (m & ~(0xffffffff << decalage)) | ((1 << (32 - gps)) << decalage)
+    entete = t[:3] + m.to_bytes(len(t) - 6, 'big')
+    return entete + s.crc24q(entete).to_bytes(3, 'big')
+
+
+def frequences(travail, proc):
+    with base(1) as a, base(2) as b:
+        l1, l2, l5 = (signal(i, 123456) for i in (2, 8, 22))
+        a.sendall(l1 + l5)
+        b.sendall(l1)
+        with rover() as r:
+            a.sendall(l5)
+            recoit(r, l5, True, 'profil absent des observations, priorité à la distance')
+        b.sendall(l2)
+        with rover() as r, rover('BASE1') as d:
+            b.sendall(l2)
+            a.sendall(l5)
+            recoit(r, l2, True, 'préférence au récepteur L1+L2')
+            recoit(d, l5, True, 'accès direct multibande intact')
+        a.sendall(l2)
+        with rover() as r:
+            a.sendall(l2)
+            recoit(r, l2, True, 'deux bases compatibles, priorité à la distance')
+
+
+cas['frequences'] = ('', parametres('near-bands=L1+L2'), frequences)
+
+
 def main():
     caster = os.environ.get('CASTER_TESTE', str(racine / 'build/test/caster'))
     for nom in sys.argv[2:] or cas:

@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..8c9dc15 100644
+index 9552447..fca4832 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -193,0 +194,2 @@ void base_desabonner(struct connexion *rover)
@@ -402,7 +402,32 @@ index 9552447..8c9dc15 100644
 +	return MSM_OK;
 +}
 +
-@@ -332,0 +391,62 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +391,90 @@ static void compter_type(struct base_vivante *b, unsigned int type)
++// Numéros de signaux MSM par constellation, mêmes plages que gc_signal_band du Hub.
++// Seules les cellules actives des 30 dernières secondes apportent une préférence.
++static void noter_bandes(struct base_vivante *b, unsigned int constellation, unsigned int actifs, time_t maintenant)
++{
++	static const struct {
++		unsigned int systeme, premier, dernier;
++		enum bande_near bande;
++	} plages[] = {
++		{107, 2, 4, B_L1}, {107, 30, 32, B_L1}, {107, 8, 17, B_L2}, {107, 22, 24, B_L5},
++		{108, 2, 3, B_G1}, {108, 8, 9, B_G2},
++		{109, 2, 6, B_E1}, {109, 8, 12, B_E6}, {109, 14, 16, B_E5B}, {109, 22, 24, B_E5A},
++		{112, 2, 4, B_B1I}, {112, 8, 10, B_B3}, {112, 14, 16, B_B2I},
++		{112, 22, 24, B_B2A}, {112, 30, 32, B_B1C}
++	};
++	for (size_t i = 0; i < sizeof plages / sizeof *plages; i++) {
++		if (plages[i].systeme == constellation) {
++			unsigned int largeur = plages[i].dernier - plages[i].premier + 1;
++			unsigned int masque = ((1U << largeur) - 1) << (plages[i].premier - 1);
++			if ((masque & actifs) != 0) {
++				b->bandes_vues[plages[i].bande] = maintenant + 30;
++			}
++		}
++	}
++}
++
 +// Ne conclure que sur des types auxiliaires connus ou une époque effectivement répétée.
 +// Une horloge système mal calée ne doit pas faire disparaître les bases de NEAR.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -420,6 +445,9 @@ index 9552447..8c9dc15 100644
 +	bool avant = b->sans_corrections;
 +	if (e != nullptr && e->mesures) {
 +		b->observations_vues = true;
++		if (s->fichiers.sourcetable.suivi_bandes) {
++			noter_bandes(b, p->type / 10, e->signaux, maintenant);
++		}
 +		if (b->epoque_connue && b->station_epoque == e->station) {
 +			unsigned int delta = (e->ms + 604800000U - b->indice_epoque) % 604800000U;
 +			if (delta > 0 && delta <= 30000) {
@@ -465,12 +493,12 @@ index 9552447..8c9dc15 100644
 +	}
 +}
 +
-@@ -391,0 +512,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +540,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399 +523,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399 +551,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 +		enum resultat_msm resultat = MSM_OK;
 +		if (p->genre == RTCM_BRUT) {
@@ -478,7 +506,7 @@ index 9552447..8c9dc15 100644
 +				r->attente_msm->nb = 0;
 +			}
 +		} else if (r->filtre != nullptr) {
-@@ -400,0 +530,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -400,0 +558,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +				longueur = 0;
 +			}
 +			if (valide) {
@@ -487,7 +515,7 @@ index 9552447..8c9dc15 100644
 +				r->attente_msm->nb = 0;
 +			}
 +			if (resultat == MSM_OK && longueur == 0) {
-@@ -406 +543,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +571,6 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (resultat == MSM_PLEIN) {
 +			coupes++;
@@ -496,7 +524,7 @@ index 9552447..8c9dc15 100644
 +			connexion_fermer(r);
 +		} else if (resultat == MSM_MEMOIRE || evbuffer_add(sortie, octets, longueur) != 0) {
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..c7b9a91 100644
+index 023807e..479f6e5 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,5 @@ struct vbs_sortie {
@@ -511,22 +539,23 @@ index 023807e..c7b9a91 100644
 +	int64_t gga_valide_ms;       // même quand le choix n’a pas été recalculé
 @@ -207,0 +215 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +259,5 @@ struct base_vivante {
+@@ -250,0 +259,6 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
++	time_t bandes_vues[NB_BANDES];
 +	time_t debut_constat;
 +	unsigned int indice_epoque, station_epoque, repetitions;
 +	bool epoque_connue, observations_vues, sans_corrections;
 +	bool progression, qualifiee;
-@@ -438,0 +452 @@ void near_liberer(struct service *s);
+@@ -438,0 +453 @@ void near_liberer(struct service *s);
 +void near_perimer(struct connexion *c);
-@@ -470,0 +485,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +486,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
-index c2f2c19..e17c94f 100644
+index c2f2c19..024ee14 100644
 --- a/src/rtcm/msm.c
 +++ b/src/rtcm/msm.c
-@@ -57,0 +58,67 @@
+@@ -57,0 +58,74 @@
 +[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e)
 +{
 +	if (n < 6 + (RTCM_MSM_ENTETE_BITS + 7) / 8 || n > RTCM_TRAME_MAX) {
@@ -547,15 +576,22 @@ index c2f2c19..e17c94f 100644
 +	for (size_t k = 0; k < 64; k++) {
 +		nsat += lire(m, bits, 73 + k, 1);
 +	}
-+	for (size_t k = 0; k < 32; k++) {
-+		nsig += lire(m, bits, 137 + k, 1);
++	unsigned int signaux[32];
++	for (unsigned int k = 0; k < 32; k++) {
++		if (lire(m, bits, 137 + k, 1)) {
++			signaux[nsig++] = 1U << k;
++		}
 +	}
 +	size_t masque = nsat * nsig;
 +	if (masque > RTCM_MSM_CELLULES_MAX || RTCM_MSM_ENTETE_BITS + masque > bits) {
 +		return false;
 +	}
++	unsigned int actifs = 0;
 +	for (size_t k = 0; k < masque; k++) {
-+		ncel += lire(m, bits, RTCM_MSM_ENTETE_BITS + k, 1);
++		if (lire(m, bits, RTCM_MSM_ENTETE_BITS + k, 1)) {
++			ncel++;
++			actifs |= signaux[k % nsig];
++		}
 +	}
 +	if (RTCM_MSM_ENTETE_BITS + masque + nsat * par_sat[niveau] + ncel * par_cellule[niveau] > bits) {
 +		return false;
@@ -578,7 +614,7 @@ index c2f2c19..e17c94f 100644
 +	} else if (constellation == 112) {
 +		ms = (ms + 14000U) % semaine;
 +	}
-+	*e = (struct rtcm_msm_epoque){lire(m, bits, 12, 12), ms, sans_jour, lire(m, bits, 54, 1) != 0, ncel != 0};
++	*e = (struct rtcm_msm_epoque){lire(m, bits, 12, 12), ms, sans_jour, lire(m, bits, 54, 1) != 0, actifs, ncel != 0};
 +	return true;
 +}
 +
@@ -595,15 +631,16 @@ index c2f2c19..e17c94f 100644
 +}
 +
 diff --git a/src/rtcm/msm.h b/src/rtcm/msm.h
-index 47e4b5e..177b10f 100644
+index 47e4b5e..c0165df 100644
 --- a/src/rtcm/msm.h
 +++ b/src/rtcm/msm.h
-@@ -18,0 +19,13 @@ enum {
+@@ -18,0 +19,14 @@ enum {
 +struct rtcm_msm_epoque {
 +	unsigned int station;
 +	unsigned int ms; // millisecondes de la semaine GPS
 +	bool sans_jour; // GLONASS : jour non renseigné
 +	bool suite; // DF393
++	unsigned int signaux; // bit (identifiant - 1) pour les cellules actives
 +	bool mesures; // au moins une cellule présente
 +};
 +
@@ -613,7 +650,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..53ffd5c 100644
+index c7b1ce8..6672134 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -77 +77 @@ struct near_liste {
@@ -633,7 +670,7 @@ index c7b1ce8..53ffd5c 100644
 +			return nullptr;
 +		}
 +	}
-@@ -258,0 +271,52 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -258,0 +271,71 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +// L'expiration concerne uniquement le rover. Une nouvelle GGA relance le choix.
 +void near_perimer(struct connexion *c)
 +{
@@ -656,29 +693,48 @@ index c7b1ce8..53ffd5c 100644
 +	return v != nullptr && v->rayon_m != 0 && distance > (float)v->rayon_m;
 +}
 +
++[[nodiscard]] static unsigned int preference(const struct str_entree *v, const struct base_vivante *b, time_t heure)
++{
++	unsigned int rang = v->qualifier && b->qualifiee ? 1U : 0U;
++	if (v->bandes == 0) {
++		return rang;
++	}
++	for (unsigned int i = 0; i < NB_BANDES; i++) {
++		if ((v->bandes & (1U << i)) != 0 && b->bandes_vues[i] <= heure) {
++			return rang;
++		}
++	}
++	return rang + 2;
++}
++
 +// Seuls les points ayant demandé une préférence parcourent les bases autorisées.
 +// Si la mesure manque partout, garder le choix géographique ordinaire.
 +[[nodiscard]] static bool personnaliser(const struct connexion *c, struct near_resultat *r)
 +{
 +	const struct str_entree *v = profil(c);
-+	if (v == nullptr || (!v->qualifier && v->rayon_m == 0 && v->repere == REPERE_INCONNU)) {
++	if (v == nullptr || (!v->qualifier && v->bandes == 0 && v->rayon_m == 0 && v->repere == REPERE_INCONNU)) {
 +		return false;
 +	}
 +	*r = (struct near_resultat){0};
 +	const struct service *s = c->service;
-+	bool qualifiee = false;
++	unsigned int meilleur = 0;
++	time_t heure = service_secondes();
 +	for (size_t i = 0; i < s->near_nb; i++) {
 +		const struct near_candidat *a = &s->near_candidats[i];
 +		const struct base_vivante *b = a->base;
-+		if (admise(c, b) == nullptr || (qualifiee && !b->qualifiee)) {
++		if (admise(c, b) == nullptr) {
 +			continue;
 +		}
 +		float distance = near_distance(c->near_pos, a->pos);
 +		if (hors_rayon(v, distance)) {
 +			continue;
 +		}
-+		if (v->qualifier && !qualifiee && b->qualifiee) {
-+			qualifiee = true;
++		unsigned int rang = preference(v, b, heure);
++		if (rang < meilleur) {
++			continue;
++		}
++		if (rang > meilleur) {
++			meilleur = rang;
 +			*r = (struct near_resultat){0};
 +		}
 +		near_retenir(r, a, distance);
@@ -686,42 +742,46 @@ index c7b1ce8..53ffd5c 100644
 +	return true;
 +}
 +
-@@ -264,0 +329,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -264,0 +348,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +	if (personnaliser(c, r)) {
 +		return true;
 +	}
-@@ -351,0 +419,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +438,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -367,0 +438,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -367,0 +457,7 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	const struct str_entree *option = profil(c);
-+	if (e != nullptr && option != nullptr && option->qualifier && !courante->qualifiee && r.nb > 0 &&
-+	    ((const struct base_vivante *)r.c[0]->base)->qualifiee) {
-+		e = nullptr;
++	if (e != nullptr && option != nullptr && r.nb > 0) {
++		time_t heure = service_secondes();
++		if (preference(option, courante, heure) < preference(option, r.c[0]->base, heure)) {
++			e = nullptr;
++		}
 +	}
-@@ -368,0 +444,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -368,0 +465,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (hors_rayon(option, d)) {
 +		e = nullptr;
 +	}
-@@ -425,0 +504 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -425,0 +525 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 +	c->gga_valide_ms = maintenant;
-@@ -427 +506,5 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -427,2 +527,6 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	bool encore = a_base && (c->abonnement->vbs || admise(c, c->abonnement) != nullptr);
+-	bool changees = c->near_generation != s->near_generation;
 +	const struct str_entree *base = a_base && !c->abonnement->vbs ? admise(c, c->abonnement) : nullptr;
 +	bool encore = a_base && (c->abonnement->vbs || base != nullptr);
 +	const struct str_entree *v = profil(c);
 +	bool sortie = v != nullptr && v->rayon_m != 0 && base != nullptr &&
 +		      hors_rayon(v, near_distance(p, position_str(base)));
-@@ -435 +518 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
++	bool changees = c->near_generation != s->near_generation || (v != nullptr && v->bandes != 0);
+@@ -435 +539 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	if (c->near_calcule && !echeance &&
 +	if (c->near_calcule && !echeance && !sortie &&
-@@ -460,0 +544,4 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+@@ -460,0 +565,4 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 +	near_perimer(c);
 +	if (!c->near_calcule) {
 +		return;
 +	}
-@@ -462 +548,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+@@ -462 +569,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 -	c->near_calcule = true;
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
 index 0131999..0e23604 100644
@@ -908,10 +968,36 @@ index e5a626f..c454f48 100644
 +void near_retenir(struct near_resultat *r, const struct near_candidat *c, float d);
 +
 diff --git a/src/table/sourcetable.c b/src/table/sourcetable.c
-index 620350b..6026007 100644
+index 620350b..438aa5b 100644
 --- a/src/table/sourcetable.c
 +++ b/src/table/sourcetable.c
-@@ -87,0 +88,15 @@ struct lecture {
+@@ -87,0 +88,41 @@ struct lecture {
++[[nodiscard]] static unsigned int profil_bandes(const char *p, size_t n)
++{
++	static const char *const noms[NB_BANDES] = {
++		"L1", "L2", "L5", "G1", "G2", "E1", "E5a", "E5b", "E6", "B1I", "B1C", "B2I", "B2a", "B3"
++	};
++	unsigned int masque = 0;
++	while (n > 0) {
++		const char *plus = memchr(p, '+', n);
++		size_t len = plus == nullptr ? n : (size_t)(plus - p);
++		size_t k = 0;
++		while (k < NB_BANDES && (strlen(noms[k]) != len || memcmp(noms[k], p, len) != 0)) {
++			k++;
++		}
++		if (k == NB_BANDES || len + 1 == n) {
++			return 0;
++		}
++		masque |= 1U << k;
++		if (plus == nullptr) {
++			break;
++		}
++		p = plus + 1;
++		n -= len + 1;
++	}
++	return masque;
++}
++
 +[[nodiscard]] static unsigned int limite_near(const char *p, size_t n, unsigned int max)
 +{
 +	unsigned int v = 0;
@@ -927,7 +1013,7 @@ index 620350b..6026007 100644
 +	return v;
 +}
 +
-@@ -177,0 +193,18 @@ struct lecture {
+@@ -177,0 +219,21 @@ struct lecture {
 +	// Les options de sélection ne changent jamais la ligne publiée.
 +	const char *p = e.ligne + (debut[18] - d);
 +	while (*p != '\0') {
@@ -935,6 +1021,9 @@ index 620350b..6026007 100644
 +		size_t len = strcspn(p, " \t");
 +		if (len == sizeof "near-qualify" - 1 && memcmp(p, "near-qualify", len) == 0) {
 +			e.qualifier = e.virtuel;
++		} else if (e.virtuel && len > 11 && memcmp(p, "near-bands=", 11) == 0) {
++			e.bandes = profil_bandes(p + 11, len - 11);
++			st->suivi_bandes |= e.bandes != 0;
 +		} else if (len == 19 && memcmp(p, "near-frame=ETRF2000", len) == 0) {
 +			e.repere = REPERE_ETRF2000;
 +		} else if (len == 19 && memcmp(p, "near-frame=ITRF2020", len) == 0) {
@@ -947,10 +1036,18 @@ index 620350b..6026007 100644
 +		p += len;
 +	}
 diff --git a/src/table/sourcetable.h b/src/table/sourcetable.h
-index 4ded5d7..bb6f52c 100644
+index 4ded5d7..71ad96b 100644
 --- a/src/table/sourcetable.h
 +++ b/src/table/sourcetable.h
-@@ -33,0 +34,3 @@ struct str_entree {
+@@ -24,0 +25,4 @@ enum {
++enum bande_near {
++	B_L1, B_L2, B_L5, B_G1, B_G2, B_E1, B_E5A, B_E5B, B_E6, B_B1I, B_B1C, B_B2I, B_B2A, B_B3, NB_BANDES
++};
++
+@@ -33,0 +38,4 @@ struct str_entree {
 +	enum { REPERE_INCONNU, REPERE_ETRF2000, REPERE_ITRF2020 } repere;
++	unsigned int bandes;
 +	unsigned int rayon_m, gga_s; // zéro conserve le fonctionnement historique
 +	bool qualifier;         // préférence du point virtuel, absente par défaut
+@@ -42,0 +51 @@ struct sourcetable {
++	bool suivi_bandes;

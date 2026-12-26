@@ -31,6 +31,20 @@ de repère connu, la base reste candidate. Le Hub reprend le repère déclaré d
 chaque base locale dès qu’un point virtuel le demande. Une ligne personnalisée
 peut aussi porter explicitement ce mot-clé. Aucune coordonnée n’est transformée.
 
+## Profil du récepteur
+
+Créer un point virtuel par profil utile. Par exemple, ajouter `near-bands=L1+L2`
+pour un rover GPS bifréquence ou `near-bands=L1+L5+E1+E5a` pour un rover GPS et
+Galileo. Choisir ensuite ce point dans le rover. Les bandes reconnues sont
+L1, L2, L5 (GPS), G1, G2 (GLONASS), E1, E5a, E5b, E6 (Galileo), B1I, B1C,
+B2I, B2a et B3 (BeiDou). Une liste inconnue désactive cette préférence.
+
+Parmi les bases autorisées dans le rayon et le repère demandés, la préférence
+va aux bases où chaque bande demandée a une cellule MSM active depuis moins de
+30 secondes. Viennent ensuite la qualification éventuelle, puis la distance et
+l’hystérésis. Si le profil manque partout, le choix habituel reste disponible.
+Le contenu diffusé ne subit aucune conversion supplémentaire.
+
 ## Vérification locale
 
 Depuis la racine du dépôt, après avoir préparé le caster en mode essais et compilé
