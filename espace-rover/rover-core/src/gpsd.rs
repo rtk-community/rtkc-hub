@@ -134,6 +134,12 @@ fn put(m: &mut Map<String, Value>, k: &str, v: Option<f64>) {
     }
 }
 
+fn actualiser_validite(f: &mut Fix, now: i64) {
+    f.valid &= f.updated_ms.is_some_and(|t| {
+        t <= now && now.saturating_sub(t) <= (crate::state::POSITION_STALE_AFTER_S * 1000) as i64
+    });
+}
+
 /// Objet `TPV` d'une solution. Les estimations d'erreur `epx`, `epy`, `epv` sont prises à
 /// 2 σ (≈ 95 %) des écarts-types de la GST, comme le fait gpsd.
 pub fn tpv(f: &Fix) -> Value {
@@ -417,7 +423,9 @@ async fn client(
                             out.extend(line(&watch.to_json()));
                         }
                         Command::Poll => {
-                            let f = shared.fix.lock().unwrap().snapshot(now_ms());
+                            let now = now_ms();
+                            let mut f = shared.fix.lock().unwrap().snapshot(now);
+                            actualiser_validite(&mut f, now);
                             let sky: Vec<Value> = sky(&f).into_iter().collect();
                             out.extend(line(&json!({
                                 "class": "POLL", "time": iso_from_ms(now_ms()),
@@ -458,7 +466,8 @@ async fn client(
                 }
                 if watch.enable && watch.json {
                     let now = now_ms();
-                    let f = shared.fix.lock().unwrap().snapshot(now);
+                    let mut f = shared.fix.lock().unwrap().snapshot(now);
+                    actualiser_validite(&mut f, now);
                     let mut out = line(&tpv(&f));
                     if last_sky_ms.is_none_or(|t| now - t >= SKY_EVERY_MS) {
                         if let Some(s) = sky(&f) {
@@ -497,6 +506,24 @@ mod tests {
             t.push_line(&with_checksum(l), now);
         }
         t
+    }
+
+    #[test]
+    fn limite_de_fraicheur() {
+        let t = 1_762_153_200_000;
+        for (age, mode) in [(0, 3), (2000, 3), (3000, 3), (3001, 1), (4000, 1), (-1, 1)] {
+            let mut f = tracker().snapshot(t);
+            f.updated_ms = Some(t);
+            actualiser_validite(&mut f, t + age);
+            let message = tpv(&f);
+            assert_eq!(message["mode"], mode, "âge {age}");
+            if mode == 1 {
+                assert!(message.get("lat").is_none() && message.get("lon").is_none());
+            } else {
+                assert!((message["lat"].as_f64().unwrap() - 45.77).abs() < 1e-9);
+                assert!((message["lon"].as_f64().unwrap() - 3.1).abs() < 1e-9);
+            }
+        }
     }
 
     #[test]

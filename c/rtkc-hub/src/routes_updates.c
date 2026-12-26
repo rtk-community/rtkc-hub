@@ -24,6 +24,7 @@
 #include "routes.h"
 #include "routes_upd.h"
 #include "sql_rust.h"
+#include "suivi_stations.h"
 #include "station.h"
 #include "text.h"
 #include "updates.h"
@@ -661,13 +662,18 @@ void mh_h_updates_release_delete(mh_ctx *c)
 	mh_i64s(id, ids);
 	const char *v[1] = {ids};
 	static const unsigned t[1] = {MH_OID_INT8};
-	PGresult *r = mh_qt(db, SQL_UPD_REL_ACTIVE, 1, v, nullptr, t);
+	PGresult *r = mh_qt(db, SQL_VERSION_PLANS, 1, v, nullptr, t);
 	if (!db_ok(c, r))
 		goto done;
+	bool historique = PQntuples(r) == 1 && mh_db_bool(r, 0, 1);
 	bool active = PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
 	PQclear(r);
 	if (active) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "un plan en cours vise cette version", 0);
+		goto done;
+	}
+	if (historique) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "version déjà déployée : gardée pour l'historique", 0);
 		goto done;
 	}
 	r = mh_qt(db, SQL_UPD_REL_DELETE, 1, v, nullptr, t);

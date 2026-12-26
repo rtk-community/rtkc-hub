@@ -1745,6 +1745,7 @@ def regles():
     # Référence figée publiée sous le nouveau nom (copie_publique.py) : au rejeu seulement.
     rg['copie_publique'] = copie_publique.charger()
     # Lignes que le Rust garde et que le C, voulu, efface, limitées aux scénarios nommés.
+    rg['ecart_fin_recu'] = ec.get('fin_recu', {})
     rg['ecarts_c_lignes_rust_tous'] = ec.get('lignes_rust', [])
     # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
@@ -1926,6 +1927,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
+    entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
 
@@ -2967,6 +2969,24 @@ def lire_tables(st, db, rg, noms, rust):
     return resultat
 
 
+def avant_requetes(rg):
+    """Les apports chiffrés du scénario ne peuvent exister avant sa première requête.
+    Conserver toutes ces lignes pour la comparaison intégrale de l'état initial."""
+    journaux = rg.get('ecarts_c_journaux', {})
+    return {**rg, 'ecarts_c_journaux': {t: j for t, j in journaux.items() if 'nombre' not in j}}
+
+
+def sequences_decipede(lignes):
+    """Décipède uniquement, après le relevé des événements (69ddb58)."""
+    attendus = {'DEC1': 3, 'DEC2': 1}
+    vues = [r for r in lignes if r.get('mountpoint') in attendus]
+    if (len(vues) != 2 or {r['mountpoint'] for r in vues} != set(attendus) or
+            any(type(r.get('event_seq')) is not int or r['event_seq'] != attendus[r['mountpoint']] for r in vues)):
+        raise ValueError('station_state : séquences Décipède inattendues')
+    for ligne in vues:
+        ligne['event_seq'] = 0
+
+
 def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defauts=None):
     """Contenu de chaque table, trié, avec les horodatages et colonnes aléatoires masqués.
     `cons` : la base est celle d'un hub Rust face à un hub C qui purge ; les lignes que le C doit
@@ -2986,6 +3006,11 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
     donnees = lire_tables(st, db, rg, noms, rust)
     for t in noms:
         n, retires, bruts = donnees[t]
+        journaux = {} if rust else rg.get('ecarts_c_journaux', {})
+        if t in journaux and 'nombre' in journaux[t] and len(retires) != journaux[t]['nombre']:
+            raise ValueError(f'{t} : {len(retires)} ligne(s) supplémentaire(s), attendu {journaux[t]["nombre"]}')
+        if t == 'station_state' and journaux.get('station_events', {}).get('scenarios') == ['decipede_firmware']:
+            sequences_decipede(bruts)
         if n:
             print(f'  écart voulu déclaré, table {t} ({db}) : {n} ligne(s) mise(s) de côté (ecarts_voulus de regles.json ou tables de ecarts_c.json)')
         if retires:
@@ -3044,6 +3069,31 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
             rows.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
         res[t] = sorted(rows)
     return res
+
+
+def comparer_fin_recu(regle, scenario, ref, c):
+    """Contrôler la seule transition déclarée, puis comparer toutes les autres colonnes."""
+    if scenario not in regle.get('scenarios', ()):
+        return ref, []
+    table = 'station_invitations'
+    for cote, base in (('rust', ref), ('c', c)):
+        lignes = [json.loads(l) for l in base.get(table, ())]
+        trouvees = [x for x in lignes if x.get('id') == regle['id']]
+        if len(trouvees) != 1:
+            return ref, [f'fin_recu ({cote}) : invitation absente ou répétée']
+        ligne = trouvees[0]
+        if (ligne.get('station_id') != regle['station_id'] or ligne.get('state') != regle[cote]
+                or 'receipt_token' not in ligne or ligne['receipt_token'] is not None
+                or ligne.get('receipt_until') is None):
+            return ref, [f'fin_recu ({cote}) : état ou reçu inattendu']
+    print(f'  fin_recu ({regle["commit"]}) : {regle["id"]}, états vérifiés et reçu effacé')
+    def ajuster(texte):
+        ligne = json.loads(texte)
+        if ligne.get('id') != regle['id']:
+            return texte
+        return json.dumps(dict(ligne, state=regle['c']), sort_keys=True, ensure_ascii=False)
+
+    return {**ref, table: sorted(map(ajuster, ref[table]))}, []
 
 
 def ecart_c_lignes_rust(rg, base):
@@ -3857,7 +3907,7 @@ def un_scenario(st, args, n, f, rg):
             dernier_fond[0] = J.valeur(cle, synchroniser_fond(hubs, prets,
                                                               cible=J.ref.get(cle) if J.mode == 'rejouer' else None))
         ignorees = (set(rg['tables_fond']) | set(scen.get('tables_ignorees', []))) - set(scen.get('tables_comparees', []))
-        avant = [bases_masquees(J, instantane(st, h.db, rg, ignorees, rust=h.rust, cons=h.purge, defauts=rapport['ecarts'])) for h in hubs]
+        avant = [bases_masquees(J, instantane(st, h.db, avant_requetes(rg), ignorees, rust=h.rust, cons=h.purge, defauts=rapport['ecarts'])) for h in hubs]
         # Données posées avant le démarrage (sql_avant) : les tâches de fond de chaque hub y
         # travaillent dès le démarrage, à quelques instants d'écart ; seule la fin est comparée.
         aj_ref, aj = bases_rejouees(rg, scen)
@@ -4594,6 +4644,9 @@ def un_scenario(st, args, n, f, rg):
         aj_ref, aj = bases_rejouees(rg, scen)
         ref_apres, c_apres = J.paire('bases:apres', apres, ajuster=aj, ajuster_ref=aj_ref)
         if any(not h.rust for h in hubs) and J.mode != 'enregistrer':
+            ref_apres, erreurs_recu = comparer_fin_recu(rg.get('ecart_fin_recu', {}), scen['nom'],
+                                                         ref_apres, c_apres)
+            rapport['ecarts'] += erreurs_recu
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt

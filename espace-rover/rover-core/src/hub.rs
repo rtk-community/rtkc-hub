@@ -115,6 +115,11 @@ pub struct HubStatus {
 }
 
 impl HubStatus {
+    pub(crate) fn nouvelle_session(&mut self) {
+        self.active.clear();
+        self.alerts.clear();
+    }
+
     pub fn disabled() -> Self {
         Self {
             state: "disabled",
@@ -279,6 +284,11 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     // Nouveau hub (base réinitialisée) : on repart de son dernier numéro.
                     tracing::warn!("hub : nouvelle instance, reprise des événements à {last}");
                     cursor = None;
+                    set(&shared, |h| {
+                        h.active.clear();
+                        h.alerts.clear();
+                        h.last_seq = cursor;
+                    });
                 }
                 instance = id.clone();
                 match cursor {
@@ -309,6 +319,11 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     body["code"].as_str().unwrap_or("resynchronisation")
                 );
                 cursor = last;
+                set(&shared, |h| {
+                    h.active.clear();
+                    h.alerts.clear();
+                    h.last_seq = cursor;
+                });
                 instance = body["hub_instance_id"].as_str().map(str::to_string);
                 None
             }
@@ -360,6 +375,21 @@ mod tests {
     use std::sync::Mutex;
 
     #[test]
+    fn reprise_des_corrections() {
+        let mut h = HubStatus::default();
+        h.apply(
+            &json!({"seq": 8, "type": "base_degraded", "mountpoint": "CT01",
+                        "severity": "warning", "message": "CT01 dégradée"}),
+        );
+        assert_eq!(h.alerts.len(), 1);
+        let avant = h.recent.clone();
+        h.nouvelle_session();
+        assert!(h.active.is_empty() && h.alerts.is_empty());
+        assert_eq!(h.last_seq, Some(8));
+        assert_eq!(h.recent, avant);
+    }
+
+    #[test]
     fn alertes_en_cours() {
         let mut h = HubStatus::default();
         let ev = |seq: u64, t: &str, mp: &str| json!({"seq": seq, "type": t, "mountpoint": mp, "severity": "warning", "message": t});
@@ -404,6 +434,7 @@ mod tests {
     /// rien. Le jeton est vérifié ; l'historique (seq ≤ 7) n'est jamais rejoué.
     #[derive(Default)]
     struct Fake {
+        panne: bool,
         calls: Vec<(u64, u64)>,
     }
 
@@ -421,7 +452,13 @@ mod tests {
             );
         }
         let (after, wait) = (q["after"], q["wait_s"]);
-        f.lock().unwrap().calls.push((after, wait));
+        {
+            let mut serveur = f.lock().unwrap();
+            serveur.calls.push((after, wait));
+            if serveur.panne && serveur.calls.len() == 3 {
+                return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({})));
+            }
+        }
         let env = |last: u64, evs: Value| {
             Json(
                 json!({"hub_instance_id": "h1", "device_id": "d", "oldest_available_seq": 1,
@@ -451,7 +488,19 @@ mod tests {
 
     #[tokio::test]
     async fn suit_les_evenements_du_hub() {
-        let fake = Arc::new(Mutex::new(Fake::default()));
+        exercice_evenements(false).await;
+    }
+
+    #[tokio::test]
+    async fn garde_les_alertes_apres_une_panne_passagere() {
+        exercice_evenements(true).await;
+    }
+
+    async fn exercice_evenements(panne: bool) {
+        let fake = Arc::new(Mutex::new(Fake {
+            panne,
+            ..Default::default()
+        }));
         let app = Router::new()
             .route("/api/v1/rover/events", get(events))
             .with_state(fake.clone());
@@ -483,6 +532,16 @@ mod tests {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        if panne {
+            // Le cinquième appel prouve que le 200 vide après le 503 a été traité.
+            tokio::time::timeout(Duration::from_secs(15), async {
+                while fake.lock().unwrap().calls.len() < 5 {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .expect("reprise après le 503");
         }
         let h = sh.hub.lock().unwrap().clone();
         task.abort();

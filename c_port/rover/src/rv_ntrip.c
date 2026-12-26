@@ -715,6 +715,7 @@ static void corr_connected(void *arg)
     rv_corr_status *cs = &k->s->corr;
     k->since_mono = rv_mono_ms();
     cs->state = "connected";
+    rv_hub_nouvelle_session(&k->s->hub);
     cs->sessions++;
     cs->connected_since_ms = (rv_oi){true, rv_now_ms()};
     cs->next_retry_ms.has = false;

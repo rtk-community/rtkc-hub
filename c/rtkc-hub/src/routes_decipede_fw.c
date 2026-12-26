@@ -13,6 +13,8 @@
 #include <openssl/evp.h>
 
 #include "chrono.h"
+#include "comptes.h"
+#include "age_telemetrie.h"
 #include "gnss_codec/gc_geo.h"
 #include "json.h"
 #include "log.h"
@@ -341,6 +343,76 @@ static json_t *js(const json_t *t, const char *k)
 	return json_is_string(v) ? json_stringn(json_string_value(v), json_string_length(v)) : json_null();
 }
 
+static void heure_decipede(const json_t *t, struct timespec now, int64_t *sec, int32_t *nano)
+{
+	int64_t os = (int64_t)now.tv_sec;
+	int32_t ons = (int32_t)now.tv_nsec;
+	const json_t *ts = json_object_get(t, "ts");
+	if (json_is_integer(ts)) {
+		int64_t s = json_integer_value(ts);
+		char probe[64];
+		if (mh_chrono_ser(s, 0, probe)) {
+			os = s;
+			ons = 0;
+		}
+	} else if (json_is_string(ts)) {
+		int64_t s;
+		int32_t ns;
+		if (!mh_chrono_parse(json_string_value(ts), json_string_length(ts), &s, &ns)) {
+			os = s;
+			ons = ns;
+		}
+	}
+	double age;
+	if (!mh_age_telemetrie((int64_t)now.tv_sec, (int32_t)now.tv_nsec, os, ons, &age)) {
+		os = (int64_t)now.tv_sec;
+		ons = (int32_t)now.tv_nsec;
+	}
+	*sec = os;
+	*nano = ons;
+}
+
+static json_t *constats_decipede(mh_db *db, const char *mp, json_t *doc, double tilt_deg, bool dup)
+{
+	char key[160];
+	json_t *imu = json_object_get(json_object_get(json_object_get(doc, "antenna"), "imu"), "pitch_delta_deg");
+	json_t *imr = json_object_get(json_object_get(json_object_get(doc, "antenna"), "imu"), "roll_delta_deg");
+	double pd = json_is_number(imu) ? json_number_value(imu) : 0.0, rd = json_is_number(imr) ? json_number_value(imr) : 0.0;
+	double tilt = fmax(fabs(pd), fabs(rd));
+	json_t *findings = json_array();
+	if (findings && tilt > tilt_deg) {
+		mh_buf m, td;
+		mh_buf_init(&m, 0);
+		mh_buf_init(&td, 0);
+		mh_f64_display(tilt_deg, &td);
+		mh_buf_putf(&m, "inclinaison de l'antenne changée de %.2f° (seuil %.*s°) ; le PPP du hub confirmera ou non un déplacement",
+			    tilt, (int)td.len, td.data ? td.data : "");
+		if (!mh_buf_failed(&m))
+			json_array_append_new(findings, json_pack("{s:s, s:s, s:s, s:f}", "code", "antenna_tilt_changed", "severity",
+								  "warning", "message", m.data, "value", tilt));
+		if (!dup && !mh_buf_failed(&m)) {
+			snprintf(key, sizeof key, "decipede:tilt:%s", mp);
+			mh_alert_raise_mp(db, key, "warning", "decipede", mp, m.data);
+		}
+		mh_buf_free(&m);
+		mh_buf_free(&td);
+	}
+	json_t *rp = json_object_get(json_object_get(doc, "receiver"), "pps");
+	if (findings && json_is_false(rp))
+		json_array_append_new(findings, json_pack("{s:s, s:s, s:s}", "code", "pps_lost", "severity", "warning", "message",
+							  "PPS du récepteur absent"));
+	/* Une mesure absente ne dit rien du retour du PPS. La cause du
+	 * changement d'inclinaison doit être confirmée séparément. */
+	if (!dup && json_is_boolean(rp)) {
+		snprintf(key, sizeof key, "decipede:pps:%s", mp);
+		if (json_is_false(rp))
+			mh_alert_raise_mp(db, key, "warning", "decipede", mp, "PPS du récepteur absent");
+		else
+			mh_alert_resolve(db, key);
+	}
+	return findings;
+}
+
 /* POST /api/v1/decipede/{token}/telemetry?b=<id> */
 void mh_h_decipede_telemetry(mh_ctx *c)
 {
@@ -373,24 +445,9 @@ void mh_h_decipede_telemetry(mh_ctx *c)
 	/* observed : ts entier (secondes) ou texte de date, sinon maintenant */
 	struct timespec now;
 	clock_gettime(CLOCK_REALTIME, &now);
-	int64_t os = (int64_t)now.tv_sec;
-	int32_t ons = (int32_t)now.tv_nsec;
-	const json_t *ts = json_object_get(t, "ts");
-	if (json_is_integer(ts)) {
-		int64_t s = json_integer_value(ts);
-		char probe[64];
-		if (mh_chrono_ser(s, 0, probe)) {
-			os = s;
-			ons = 0;
-		}
-	} else if (json_is_string(ts)) {
-		int64_t s;
-		int32_t ns;
-		if (!mh_chrono_parse(json_string_value(ts), json_string_length(ts), &s, &ns)) {
-			os = s;
-			ons = ns;
-		}
-	}
+	int64_t os;
+	int32_t ons;
+	heure_decipede(t, now, &os, &ons);
 	/* to_rfc3339_opts(Millis, true) */
 	char obs[64], base[64];
 	if (!mh_chrono_secs(os, ons, base)) {
@@ -447,29 +504,7 @@ void mh_h_decipede_telemetry(mh_ctx *c)
 	const json_t *ta = json_object_get(settings, "tilt_alarm_deg");
 	double tilt_deg = json_is_number(ta) ? json_number_value(ta) : 0.5;
 	json_decref(settings);
-	/* decipede_findings */
-	json_t *imu = json_object_get(json_object_get(json_object_get(doc, "antenna"), "imu"), "pitch_delta_deg");
-	json_t *imr = json_object_get(json_object_get(json_object_get(doc, "antenna"), "imu"), "roll_delta_deg");
-	double pd = json_is_number(imu) ? json_number_value(imu) : 0.0, rd = json_is_number(imr) ? json_number_value(imr) : 0.0;
-	double tilt = fmax(fabs(pd), fabs(rd));
-	json_t *findings = json_array();
-	if (findings && tilt > tilt_deg) {
-		mh_buf m, td;
-		mh_buf_init(&m, 0);
-		mh_buf_init(&td, 0);
-		mh_f64_display(tilt_deg, &td);
-		mh_buf_putf(&m, "inclinaison de l'antenne changée de %.2f° (seuil %.*s°) ; le PPP du hub confirmera ou non un déplacement",
-			    tilt, (int)td.len, td.data ? td.data : "");
-		if (!mh_buf_failed(&m))
-			json_array_append_new(findings, json_pack("{s:s, s:s, s:s, s:f}", "code", "antenna_tilt_changed", "severity",
-								  "warning", "message", m.data, "value", tilt));
-		mh_buf_free(&m);
-		mh_buf_free(&td);
-	}
-	json_t *rp = json_object_get(json_object_get(doc, "receiver"), "pps");
-	if (findings && json_is_false(rp))
-		json_array_append_new(findings, json_pack("{s:s, s:s, s:s}", "code", "pps_lost", "severity", "warning", "message",
-							  "PPS du récepteur absent"));
+	json_t *findings = constats_decipede(db, mp, doc, tilt_deg, dup);
 	if (findings)
 		mh_resp_json(c, 202, json_pack("{s:b, s:b, s:o}", "accepted", 1, "replayed", dup, "findings", findings));
 	else

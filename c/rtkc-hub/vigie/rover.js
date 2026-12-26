@@ -133,16 +133,30 @@
   }
 
   /** Attente avant la reconnexion n (contrat R11 : repli exponentiel borné, avec aléa). */
-  function backoffSeconds(n, rnd) {
+  function backoffSeconds(n, rnd, code) {
+    if (code === "mountpoint_unknown") return 300;
+    if (code === "unauthorized" || code === "token_revoked") return 600;
     const base = Math.min(60, 2 ** Math.min(n, 6));
-    return Math.round(base * (0.75 + 0.5 * (rnd == null ? Math.random() : rnd)));
+    return Math.max(2, Math.ceil(base * (0.5 + (rnd == null ? Math.random() : rnd) / 2)));
   }
 
   /** Raison de fermeture de la passerelle (texte JSON {code}) en clair. */
-  function closeReason(reason) {
+  function closeCode(reason) {
     let code = "";
     try { code = JSON.parse(reason || "{}").code || ""; } catch (e) { code = reason || ""; }
+    return code;
+  }
+
+  function closeReason(reason, en) {
+    const code = closeCode(reason);
     const text = {
+      caster_closed: "flux fermé par la base",
+      caster_silent: "aucune donnée depuis 30 s",
+      caster_unavailable: "source indisponible",
+      caster_refused: en ? "unexpected answer from the source" : "réponse inattendue de la source",
+      invalid_message: "message invalide",
+      unauthorized: "accès refusé",
+      token_revoked: "autorisation retirée",
       ticket_invalid: "ticket refusé ou expiré",
       mountpoint_unknown: "point de montage inconnu",
       quota_exceeded: "passerelle saturée",
@@ -389,9 +403,9 @@
   const S = {
     kinds: [], link: null, linkKind: null, linkRef: null, linkWanted: false, relinkTimer: null,
     relinkAttempts: 0, opening: false, splitter: new LineSplitter(), rxBytes: 0,
-    ws: null, mount: null, wanted: false, attempts: 0, retryTimer: null, ggaTimer: null,
+    ws: null, wsTour: 0, ouvert: 0, mount: null, wanted: false, attempts: 0, retryTimer: null, ggaTimer: null,
     bytesIn: 0, bytesOut: 0, dropped: 0, lastRtcm: 0, writeErrAt: 0,
-    gga: null, ggaAt: 0, ggaLine: null, gst: null, bases: [], advice: null, browserPos: null,
+    gga: null, ggaAt: 0, positionAt: 0, repriseAt: 0, ggaLine: null, gst: null, bases: [], advice: null, browserPos: null,
     survey: null, points: [], wakeLock: null, clearArmed: null,
   };
 
@@ -549,7 +563,7 @@
   }
 
   function position() {
-    if (S.gga && S.gga.lat != null) return { lat: S.gga.lat, lon: S.gga.lon, alt: S.gga.alt };
+    if (S.gga && S.gga.lat != null && Date.now() - S.positionAt <= 30000) return { lat: S.gga.lat, lon: S.gga.lon, alt: S.gga.alt };
     if (S.browserPos) return { ...S.browserPos };
     return null;
   }
@@ -767,8 +781,9 @@
       if (!g) return;
       const first = !S.gga || S.gga.lat == null;
       S.gga = g;
+      S.ggaLine = g.lat != null && g.lon != null ? line.trim() : null;
       S.ggaAt = Date.now();
-      S.ggaLine = line.trim();
+      S.positionAt = S.ggaLine ? S.ggaAt : 0;
       if (first && g.lat != null) loadAdvice().then(renderBases);
       if (S.survey && g.lat != null) surveyEpoch(g);
       renderFix();
@@ -830,11 +845,15 @@
   /** Phrase du bandeau : l'état réel de l'ensemble, dans l'ordre où l'utilisateur agit. */
   function renderBandeau() {
     const g = S.gga, fresh = !!g && Date.now() - S.ggaAt <= 5000;
-    if (S.wanted && S.ws && S.ws.readyState === 1 && fresh && g.quality === 4) {
+    if (S.wanted && S.ws && S.ws.readyState === 1 && (!S.lastRtcm || Date.now() - S.lastRtcm >= 30000)) {
+      bandeau("warn", t("En attente de données de ", "Waiting for data from ") + S.mount + ".");
+    } else if (S.wanted && S.ws && S.ws.readyState === 1 && fresh && g.quality === 4) {
       bandeau("ok", t("Position RTK fixe, corrections de ", "RTK fixed position, corrections from ") + S.mount + ".");
     } else if (S.wanted && S.ws && S.ws.readyState === 1) {
       bandeau("ok", t("Corrections reçues de ", "Corrections received from ") + S.mount +
         (S.link ? "." : t(" ; aucun récepteur relié pour les utiliser.", "; no receiver linked to use them.")));
+    } else if (S.wanted && S.repriseAt > Date.now()) {
+      bandeau("warn", t("Nouvel essai dans ", "Next attempt in ") + Math.ceil((S.repriseAt - Date.now()) / 60000) + " min");
     } else if (S.wanted) {
       bandeau("warn", t("Corrections demandées à ", "Corrections requested from ") + S.mount + t(" : connexion en cours.", ": connecting."));
     } else if (S.link) {
@@ -888,6 +907,7 @@
   }
 
   function stopCorrections() {
+    S.wsTour++;
     S.wanted = false;
     clearTimeout(S.retryTimer);
     clearInterval(S.ggaTimer);
@@ -903,8 +923,8 @@
 
   function sendGga() {
     if (!S.ws || S.ws.readyState !== 1) return;
-    let line = S.ggaLine;
-    if ((!line || Date.now() - S.ggaAt > 30000) && S.browserPos) line = ggaFromPosition(S.browserPos.lat, S.browserPos.lon, S.browserPos.alt);
+    let line = Date.now() - S.positionAt <= 30000 ? S.ggaLine : null;
+    if (!line && S.browserPos) line = ggaFromPosition(S.browserPos.lat, S.browserPos.lon, S.browserPos.alt);
     if (line) S.ws.send(line);
   }
 
@@ -912,19 +932,24 @@
     "ticket refusé ou expiré": "ticket refused or expired", "point de montage inconnu": "unknown mountpoint",
     "passerelle saturée": "gateway full", "flux de la base interrompu": "base stream interrupted",
     "position (GGA) attendue par le hub": "position (GGA) expected by the hub", "aucune donnée depuis 30 s": "no data for 30 s",
-    "fermeture": "closed",
+    "fermeture": "closed", "flux fermé par la base": "base stream closed",
+    "source indisponible": "source unavailable", "accès à la source refusé": "source access denied",
+    "message invalide": "invalid message", "accès refusé": "access denied", "autorisation retirée": "authorization revoked",
   };
 
   async function openWs() {
+    S.repriseAt = 0;
     if (!S.wanted) return;
+    const tour = ++S.wsTour;
     let tk;
     try {
       tk = await api("/ws-ticket", { method: "POST" });
     } catch (e) {
+      if (tour !== S.wsTour) return;
       log(t("ticket : ", "ticket: ") + errText(e));
       return retry();
     }
-    if (!S.wanted) return;
+    if (!S.wanted || tour !== S.wsTour) return;
     // Adresse de la page, protocole « ws » au lieu de « http » (wss pour une page sécurisée)
     const proto = location.protocol.replace("http", "ws");
     const url = proto + "//" + location.host + API + "/ntrip/" + encodeURIComponent(S.mount) + "?ticket=" + encodeURIComponent(tk.ticket);
@@ -934,7 +959,10 @@
     S.ws = ws;
     pastille("rv-corr-etat", "warn", t("connexion…", "connecting…"));
     ws.onopen = () => {
-      pastille("rv-corr-etat", "ok", t("en cours (", "running (") + S.mount + ")");
+      if (S.ws !== ws || tour !== S.wsTour) return ws.close(1000);
+      S.lastRtcm = 0;
+      S.ouvert = Date.now();
+      pastille("rv-corr-etat", "warn", t("en attente de données", "waiting for data"));
       log(t("corrections : ", "corrections: ") + S.mount);
       sendGga();
       clearInterval(S.ggaTimer);
@@ -942,6 +970,7 @@
       renderBandeau();
     };
     ws.onmessage = (ev) => {
+      if (S.ws !== ws || tour !== S.wsTour) return ws.close(1000);
       if (typeof ev.data === "string") {
         // Événement du hub poussé dans la liaison : un constat, jamais un ordre.
         let e = null;
@@ -949,12 +978,14 @@
         if (!e || !e.type) return;
         log(t("hub : ", "hub: ") + (e.message || e.type));
         if (/^base_(degraded|quarantined)$|^out_of_coverage$/.test(e.type)) pastille("rv-corr-etat", "warn", e.message || e.type);
-        else if (/^base_(restored|switched)$/.test(e.type)) pastille("rv-corr-etat", "ok", S.mount || t("corrections", "corrections"));
+        else if (S.lastRtcm && /^base_(restored|switched)$/.test(e.type)) pastille("rv-corr-etat", "ok", S.mount || t("corrections", "corrections"));
         return;
       }
       const bytes = new Uint8Array(ev.data);
+      if (!bytes.length) return;
+      if (!S.lastRtcm) pastille("rv-corr-etat", "ok", t("en cours (", "running (") + S.mount + ")");
       S.bytesIn += bytes.length;
-      S.attempts = 0;
+      if (Date.now() - S.ouvert >= 60000) S.attempts = 0;
       S.lastRtcm = Date.now();
       const link = S.link;
       if (link) {
@@ -974,19 +1005,20 @@
       renderBytes();
     };
     ws.onclose = (ev) => {
-      if (S.ws !== ws) return;
+      if (S.ws !== ws || tour !== S.wsTour) return;
       clearInterval(S.ggaTimer);
       S.ws = null;
       if (!S.wanted) return;
-      const r = closeReason(ev.reason);
+      const r = closeReason(ev.reason, EN);
       log(t("passerelle fermée : ", "gateway closed: ") + (EN ? CLOSE_EN[r] || r : r));
-      retry();
+      retry(closeCode(ev.reason));
     };
   }
 
-  function retry() {
+  function retry(code) {
     if (!S.wanted) return;
-    const s = backoffSeconds(S.attempts++);
+    const s = backoffSeconds(++S.attempts, null, code);
+    S.repriseAt = s >= 300 ? Date.now() + s * 1000 : 0;
     pastille("rv-corr-etat", "warn", t("reprise dans ", "retry in ") + s + " s");
     renderBandeau();
     clearTimeout(S.retryTimer);
@@ -995,6 +1027,7 @@
 
   // --- Tout reconnecter, tout arrêter (comme « Reconnect All » et « Shutdown » de GNSS Master)
   async function reconnectAll() {
+    const tour = ++S.wsTour;
     log(t("tout reconnecter", "reconnect all"));
     if (S.linkKind && S.linkRef) {
       S.linkWanted = false;
@@ -1005,7 +1038,7 @@
       S.relinkAttempts = 0;
       scheduleRelink(true);
     }
-    if (S.wanted) {
+    if (S.wanted && tour === S.wsTour) {
       clearTimeout(S.retryTimer);
       clearInterval(S.ggaTimer);
       const ws = S.ws;
@@ -1170,6 +1203,7 @@
     clic("rv-relier", connectReceiver);
     clic("rv-detacher", disconnectReceiver);
     clic("rv-corr", () => (S.wanted ? stopCorrections() : startCorrections()));
+    $("rv-base").onchange = () => { if (S.wanted && S.mount !== $("rv-base").value) { stopCorrections(); startCorrections(); } };
     clic("rv-changer", () => {
       const sel = $("rv-base");
       sel.scrollIntoView({ block: "center" });

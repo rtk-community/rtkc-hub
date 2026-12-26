@@ -7,6 +7,7 @@
 #include "watch.h"
 #include "outils_routes.h"
 #include "sql_rust.h"
+#include "suivi_stations.h"
 #include "vpn.h"
 #include "gnss_codec/gc_geo.h"
 
@@ -2360,6 +2361,8 @@ void mh_poll_minute(mh_poller *p)
 	char err[512];
 	if (mh_caster_sync(db, p->cfg, err, sizeof err) < 0)
 		mh_warn("configuration du caster : %s", err);
+	if (!mh_clore_fenetres(db))
+		mh_warn("mise à jour : échec de la clôture des fenêtres échues");
 	/* Journal des comptes des rovers (propre au hub C) : conservation courte par défaut. Les totaux
 	 * par jour (éteints par défaut) sont tirés du journal avant sa purge. */
 	if (mh_rc_usage_cumuler(db, err, sizeof err) < 0)
@@ -2440,7 +2443,7 @@ void mh_pairing_expire(mh_poller *p)
 	mh_db *db = mh_db_acquire(p->pool, 10000);
 	if (!db)
 		return;
-	PGresult *r = mh_q(db, SQL_INV_EXPIRE, 0, nullptr, nullptr);
+	PGresult *r = mh_q(db, SQL_INV_FIN_RECU, 0, nullptr, nullptr);
 	bool ok = mh_db_ok(r);
 	PQclear(r);
 	if (ok) {

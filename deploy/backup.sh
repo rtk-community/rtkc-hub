@@ -18,9 +18,10 @@ command -v ionice >/dev/null 2>&1 && DOUX="ionice -c 3 $DOUX"
 echo "sauvegarde quotidienne à $AT, conservation $KEEP jours"
 while true; do
   now=$(date +%s)
-  # Heure absente le jour du passage à l'heure d'été (02:30 à Paris) : dans une heure.
-  next=$(date -d "today $AT" +%s 2>/dev/null) || next=$((now + 3600))
-  [ "$next" -le "$now" ] && { next=$(date -d "tomorrow $AT" +%s 2>/dev/null) || next=$((now + 3600)); }
+  # Le passage à l'heure d'été peut supprimer le prochain créneau.
+  if ! next=$(date -d "today $AT" +%s 2>/dev/null) || [ "$next" -le "$now" ]; then
+    next=$(date -d "tomorrow $AT" +%s 2>/dev/null) || next=$((now + 86400))
+  fi
   sleep $((next - now))
   f="/backups/hub-$(date +%Y%m%d-%H%M).sql.gz"
   compressed=$(mktemp /backups/.hub-compressed.XXXXXX)
@@ -37,13 +38,13 @@ while true; do
      && mv -fT "$compressed" "$f"; then
     rm -f /tmp/rtkc-backup-failed
     echo "sauvegarde OK : $f ($(du -h "$f" | cut -f1))"
+    if ! find /backups -name 'hub-*.sql.gz' -mtime +"$KEEP" -delete; then
+      touch /tmp/rtkc-backup-failed
+      echo "ALERTE : purge des sauvegardes impossible" >&2
+    fi
   else
     rm -f "$compressed"
     touch /tmp/rtkc-backup-failed
     echo "ALERTE : échec de la sauvegarde" >&2
-  fi
-  if ! find /backups -name 'hub-*.sql.gz' -mtime +"$KEEP" -delete; then
-    touch /tmp/rtkc-backup-failed
-    echo "ALERTE : purge des sauvegardes impossible" >&2
   fi
 done
