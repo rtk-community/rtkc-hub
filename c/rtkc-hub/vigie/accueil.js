@@ -536,7 +536,8 @@
     lues.forEach(function (a) { if (a.mountpoint) { dites[a.mountpoint] = true; } });
     var tues = m.liste.filter(function (b) { return b.live === false && b.suivie; }), nTues = silence === null ? 0 : d.bases.ok ? tues.length : silence;
     var points = d.bases.ok && lues.length >= nAl ? nAl + (silence === null ? 0 : tues.filter(function (b) { return !dites[b.mp]; }).length) : Math.max(nAl, nTues);
-    var inconnu = !points && (silence === null || !(d.proprio ? d.alertes : d.ov).ok);
+    var inconnu = !points && (silence === null || num(lv.bases_live) === null || num(lv.bases_total) === null ||
+      !(d.proprio ? d.alertes.ok && Array.isArray(d.alertes.v) : d.ov.ok && ov.alerts_open));
     var ton = Number(al.critical) ? "err" : points ? "warn" : inconnu ? "mut" : "ok";
     var so = ov.sessions_open || {}, rovers = !(d.proprio ? d.bases : d.ov).ok ? null : d.proprio ? m.liste.reduce(function (s, b) { return s + b.clients; }, 0) : num(so.client) || 0;
     var valid = d.proprio || !d.ov.ok ? d.bases.ok ? m.liste.filter(function (b) { return b.etat === "validation"; }).length : null : num((ov.bases_by_state || {}).validation) || 0;
@@ -631,7 +632,7 @@
       var p = ancre === "start" ? [cx + R + 10, cy + 5] : [cx, cy + R + 18];
       o.push('<text data-amas-etiq x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="13" font-weight="500"' +
         // Sur le fond de carte, qui écrit aussi le nom des pays : liseré plein, pour que l'étiquette reste lisible.
-        (VigieFond.actif() ? ' stroke-width="14" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p)"' : ' style="fill:var(--ink2)"') + ">" + etiq + "</text>");
+        (VigieFond.actif() ? ' stroke-width="16" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p)"' : ' style="fill:var(--ink2)"') + ">" + etiq + "</text>");
     }
     return o.join("");
   }

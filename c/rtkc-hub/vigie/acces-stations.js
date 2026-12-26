@@ -122,7 +122,9 @@
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.btn(L(lg, "Télécharger hub-ca.pem", "Download hub-ca.pem"), "down", false, ' data-as="ca"') + "</div>" +
         note(L(lg, "À mettre à côté de station.toml sur la Station (ca_file = \"hub-ca.pem\").", "To put next to station.toml on the Station (ca_file = \"hub-ca.pem\")."));
     }
-    corps.push('<section class="p c6" id="as-ca"><details class="base-pli"' + (couvert ? "" : " open") + '><summary><h2>' +
+    // Seule une échéance connue à plus de trente jours permet de replier le certificat.
+    var valable = couvert && Date.parse(ca.server_not_after) > Date.now() + 30 * 86400000;
+    corps.push('<section class="p c6" id="as-ca"><details class="base-pli"' + (valable ? "" : " open") + '><summary><h2>' +
       L(lg, "Certificat du hub", "Hub certificate") + "</h2></summary>" + cc + "</details></section>");
     if (!d.mp) {
       corps.push(VR.card("lock", L(lg, "Jetons", "Tokens"), null, VR.vide("vide", L(lg, "Aucune base choisie", "No base chosen"),
