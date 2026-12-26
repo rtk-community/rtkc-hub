@@ -847,6 +847,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 	ticker win = ticker_new(WINDOW_S * 1000), skyt = ticker_new(SKY_WINDOW_S * 1000);
 	ticker ionot = ticker_new(IONO_RELIRE_MS);
 	iono_suivre(t, a, io, masque);
+	(void)tick_due(&ionot);
 	(void)tick_due(&win);
 	(void)tick_due(&skyt);
 	uint32_t silent = 0;
@@ -988,6 +989,9 @@ static void *follow(void *arg)
 				down = false;
 				alert_resolve(key);
 			}
+			/* Connexion établie : relire avant le premier bloc. La boucle de
+			 * lecture et la file d'écriture n'interrogent pas ce réglage. */
+			iono_actualiser();
 			run(t, &a, &sky, c, has_arch ? &arch : nullptr, &io, &masque, err, sizeof err);
 			mh_ntrip_close(c);
 			if (stopped(&t->cancel))

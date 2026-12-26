@@ -19,10 +19,10 @@ $(B)/test-suivi-sources-san: tests/test_suivi_sources.c src/suivi_sources.h | $(
 ALL_C += tests/test_choix_ssr.c tests/test_delai_envoi.c tests/test_suivi_sources.c
 
 ALL_C += tests/test_alertes_sources.c
-ALERTES_SSR_SRC = tests/test_alertes_sources.c src/db.c src/comptes.c src/json.c src/buf.c src/log.c
+ALERTES_SSR_SRC = tests/test_alertes_sources.c $(filter-out src/ssr_main.c src/ssr_service.c,$(SSR_MAIN_SRC))
 .PHONY: essai-alertes-sources
 check: essai-alertes-sources
 essai-alertes-sources: $(B)/test-alertes-sources-san
 	bash tools/base_jetable.sh $<
-$(B)/test-alertes-sources-san: $(ALERTES_SSR_SRC) src/ssr_service.c $(HUB_HDR) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(ALERTES_SSR_SRC) -Wl,--gc-sections $(HUB_LIBS) -o $@
+$(B)/test-alertes-sources-san: $(ALERTES_SSR_SRC) src/ssr_service.c $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(ALERTES_SSR_SRC) $(GNSS_LIB_SAN) -Wl,--gc-sections $(HUB_LIBS) -o $@

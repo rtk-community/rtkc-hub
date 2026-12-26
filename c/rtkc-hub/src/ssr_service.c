@@ -542,6 +542,11 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 			mh_buf_free(&err);
 			mh_db_release(ctx->pool, db);
 		}
+		/* Une mesure par relevé des statistiques, même si plusieurs combinaisons se succèdent. */
+		if (fresh(t, now_ms))
+			t->indisponibles = 0;
+		else if (t->indisponibles < 2)
+			t->indisponibles++;
 		if (ages && t->src.kind && !strcmp(t->src.kind, "ssr"))
 			ages_ecrire(ctx, t, now);
 		mh_ssr_stats_free(&st);
@@ -786,6 +791,46 @@ static void atmo(const mh_ssr_ctx *x, ge_epoch now, const ge_combine_config *ccf
 	mh_buf_free(&o);
 }
 
+static void alerte_bascule(const mh_ssr_ctx *x, mh_ssr_task *t, const char *g, bool active)
+{
+	mh_buf k, m;
+	mh_buf_init(&k, 0);
+	mh_buf_init(&m, 0);
+	mh_buf_putf(&k, "ssr:failover:%s", g);
+	if (active)
+		mh_buf_putf(&m, "source SSR %s hors service : bascule dans le groupe %s", t->src.name, g);
+	if (!mh_buf_failed(&k) && !mh_buf_failed(&m)) {
+		alert(x, active, k.data, nullptr, m.data);
+		t->bascule_signalee = active;
+	}
+	mh_buf_free(&k);
+	mh_buf_free(&m);
+}
+
+/* Le choix du flux est immédiat. Seule l'annonce attend deux relevés.
+ * Les groupes et les élus sont encore dans le même ordre, avant le tri. */
+static void suivre_bascules(const mh_ssr_ctx *x, mh_ssr_task *tasks, const mh_ssr_active *avant,
+			    mh_ssr_task **ord, char **groups, size_t no)
+{
+	for (mh_ssr_task *t = tasks; t; t = t->next) {
+		if (!t->remplacee && !contains(avant->ids, avant->n, t->src.id))
+			continue;
+		char *g = mh_ssr_group(&t->src);
+		if (!g)
+			continue;
+		size_t i = 0;
+		while (i < no && strcmp(groups[i], g))
+			i++;
+		/* Un retour au titulaire prioritaire n'est pas une panne du secours. */
+		t->remplacee = i < no && (t->src.priority < ord[i]->src.priority ||
+			(t->src.priority == ord[i]->src.priority && t->src.id < ord[i]->src.id));
+		bool annoncer = t->remplacee && t->indisponibles >= 2;
+		if (annoncer != t->bascule_signalee)
+			alerte_bascule(x, t, g, annoncer);
+		free(g);
+	}
+}
+
 void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_task *tasks, mh_ssr_publisher *p,
 			 mh_ssr_iod *iod, mh_ssr_active *last_active)
 {
@@ -820,6 +865,7 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 		if (t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
 			ord[k] = t;
 	}
+	suivre_bascules(x, tasks, last_active, ord, groups, no);
 	/* tri par identifiant */
 	for (size_t i = 1; i < no; i++)
 		for (size_t j = i; j > 0 && ord[j - 1]->src.id > ord[j]->src.id; j--) {
@@ -839,38 +885,6 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 			mh_buf_putf(&names, "%s%s", i ? ", " : "", ord[i]->src.name);
 		mh_info("sources SSR combinées : %s", names.data ? names.data : "");
 		mh_buf_free(&names);
-		for (mh_ssr_task *t = tasks; t; t = t->next) {
-			if (!strcmp(t->src.kind, "ssr") && !contains(ids, no, t->src.id) &&
-			    contains(last_active->ids, last_active->n, t->src.id)) {
-				char *g = mh_ssr_group(&t->src);
-				if (!g)
-					continue;
-				mh_buf k, m;
-				mh_buf_init(&k, 0);
-				mh_buf_init(&m, 0);
-				mh_buf_putf(&k, "ssr:failover:%s", g);
-				mh_buf_putf(&m, "source SSR %s hors service : bascule dans le groupe %s", t->src.name, g);
-				if (!mh_buf_failed(&k) && !mh_buf_failed(&m))
-					alert(x, true, k.data, nullptr, m.data);
-				mh_buf_free(&k);
-				mh_buf_free(&m);
-				free(g);
-			}
-		}
-		for (size_t i = 0; i < no; i++) {
-			if (contains(last_active->ids, last_active->n, ids[i]))
-				continue;
-			char *g = mh_ssr_group(&ord[i]->src);
-			if (!g)
-				continue;
-			mh_buf k;
-			mh_buf_init(&k, 0);
-			mh_buf_putf(&k, "ssr:failover:%s", g);
-			if (!mh_buf_failed(&k))
-				alert(x, false, k.data, nullptr, nullptr);
-			mh_buf_free(&k);
-			free(g);
-		}
 		int64_t *keep = no ? malloc(no * sizeof *keep) : nullptr;
 		if (no && !keep)
 			goto out;
@@ -1227,6 +1241,12 @@ static void sync_sources(const mh_ssr_ctx *ctx, mh_ssr_task **tasks, const mh_ss
 			*pp = t->next;
 			char key[512];
 			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
+			if (t->bascule_signalee) {
+				char *g = mh_ssr_group(&t->src);
+				if (g)
+					alerte_bascule(ctx, t, g, false);
+				free(g);
+			}
 			mh_ssr_task_stop(t);
 			alert(ctx, false, key, nullptr, nullptr);
 		}
@@ -1305,7 +1325,8 @@ static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 		return false;
 	}
 	if (!lp->has_sc || !c.enabled) {
-		resoudre_sources_absentes(db, c.enabled);
+		/* À l'arrêt, les tâches connues sont traitées ci-dessous. */
+		resoudre_sources_absentes(db, c.enabled || lp->tasks != nullptr);
 	}
 	if (!c.enabled) {
 		mh_db_release(ctx->pool, db);
@@ -1313,6 +1334,12 @@ static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 			char key[512];
 			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
 			alert(ctx, false, key, nullptr, nullptr);
+			if (t->bascule_signalee) {
+				char *g = mh_ssr_group(&t->src);
+				if (g)
+					alerte_bascule(ctx, t, g, false);
+				free(g);
+			}
 		}
 		stop_tasks(&lp->tasks);
 		if (lp->has_pub)
