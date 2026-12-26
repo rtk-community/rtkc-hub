@@ -17,6 +17,7 @@
 #include "sql_rust.h"
 #include "text.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 #define FRESH_S 30.0
@@ -182,6 +183,7 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 		return -1;
 	}
 	int n = PQntuples(r);
+	bool actif = mh_near_actif(db);
 	pub_base *b = n ? calloc((size_t)n, sizeof *b) : nullptr;
 	if (n && !b) {
 		PQclear(r);
@@ -291,7 +293,7 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 			health_class(!PQgetisnull(r, i, 7), PQgetisnull(r, i, 7) ? 0 : mh_db_i64(r, i, 7)), "fresh", fresh,
 			"age_s", has_age ? json_real(round(age * 10.0) / 10.0) : json_null(), "systems", systems, "signals",
 			signals, "messages", messages, "reference_generation", (json_int_t)mh_db_i64(r, i, 11),
-			"position_verdict", PQgetvalue(r, i, 12), "served_by_near", near, "signal_quality", sq,
+			"position_verdict", PQgetvalue(r, i, 12), "served_by_near", actif && near, "signal_quality", sq,
 			"reference_frame", rf, "reference_point", rp);
 		json_decref(sats);
 		json_decref(bands);

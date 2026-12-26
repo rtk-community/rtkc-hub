@@ -34,6 +34,7 @@
 #include "mapi.h"
 #include "text.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 /* ------------------------------------------------------------------ dates */
@@ -1163,7 +1164,7 @@ static int rv_observe(mh_poller *p, mh_db *db, const mh_cnet_session *s, int64_t
 			 .source_virtual = s->has_source_virtual && s->source_virtual,
 			 .has_distance = s->has_distance,
 			 .distance_km = s->distance_km,
-			 .max_distance_km = p->cfg->rover_max_distance_km};
+			 .max_distance_km = p->near_alerte_km};
 	mh_rv_flag fl[6];
 	size_t nf;
 	if (mh_rv_session_flags(&w->track, &ctx, fl, &nf) != 0)
@@ -1385,6 +1386,7 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 	p->failures = 0;
 	couper_muettes(p, db, &net);
 	lire_controles(p, db);
+	p->near_alerte_km = mh_near_alerte_km(db, p->cfg);
 	mh_instant now = now_instant();
 	int64_t now_ms = now.s * 1000 + now.ns / 1000000, now_s = now.s;
 	char minute[96];

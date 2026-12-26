@@ -40,14 +40,32 @@
       li.accounts.length === Math.max(0, Math.min(PAR_PAGE, li.matched - debut)) &&
       li.accounts.every(function (a) { return a && Number.isSafeInteger(a.id) && typeof a.username === "string" && Array.isArray(a.mounts); });
   }
+  function idCompte() {
+    var id = new URLSearchParams(location.search).get("compte");
+    return id && /^[1-9][0-9]*$/.test(id) ? id : "";
+  }
+  function aller(o, id) {
+    var url = new URL(location.href);
+    if (id) { url.searchParams.set("compte",id); } else { url.searchParams.delete("compte"); }
+    history.pushState(null,"",url); o.rafraichir();
+  }
+  window.addEventListener("popstate",function () { Vigie.rafraichir(); });
+  function sansNear(noms) { return noms.filter(function (nom) { return nom !== "NEAR"; }); }
+  function ligne(lg,id,titre,aide,on,bloque) {
+    return '<div class="rg"><span class="ri">' + VR.ico("lock",18) + '</span><span><b>' + titre + "</b><small>" + aide +
+      '</small></span><label class="sw"><b>' + (on ? L(lg,"Oui","Yes") : L(lg,"Non","No")) +
+      '</b><input class="interrupteur" type="checkbox" role="switch" aria-label="' + titre + '" id="' + id + '"' +
+      (on ? " checked" : "") + (!admin() || bloque ? " disabled" : "") + "></label></div>";
+  }
   function charger(api) {
-    var chemin = cheminComptes(), debut = st.debut;
+    var chemin = cheminComptes(), debut = st.debut, id = idCompte(), compte = "/api/v1/rover-accounts/" + id;
     return lire(api, "/api/v1/me").then(function (me) {
       st.role = me && me.role ? me.role : "";
       return Promise.all([lire(api, chemin), lire(api, "/api/v1/rover-access/journal"),
-        lire(api, "/api/v1/rover-access/usage-daily"), lire(api, "/api/v1/rover-access/self-service")]);
+        lire(api, "/api/v1/rover-access/usage-daily"), lire(api, "/api/v1/rover-access/self-service"),
+        id && lire(api,compte), id && lire(api,compte + "/connections"), id && lire(api,"/api/v1/caster/virtual")]);
     }).then(function (r) {
-      return { chemin: chemin, liste: pageValide(r[0], debut) ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
+      return { id:id, compte:r[4], connexions:r[5], virtuel:r[6], chemin: chemin, liste: pageValide(r[0], debut) ? r[0] : null, erreur: r[0] && r[0].erreur, journal: r[1] && !r[1].erreur ? r[1] : null,
         totaux: r[2] && !r[2].erreur ? r[2] : null, libre: r[3] && !r[3].erreur ? r[3] : null };
     });
   }
@@ -62,7 +80,7 @@
     return VR.pill(e[0], e[1]);
   }
   function droits(a, lg) {
-    return a.all_mounts ? L(lg, "toutes les bases", "all bases") : '<span style="font-family:' + MONO + '">' + esc((a.mounts || []).join(", ")) + "</span>";
+    return a.all_mounts ? L(lg, "toutes les bases", "all bases") : '<span style="font-family:' + MONO + '">' + esc(sansNear(a.mounts || []).join(", ")) + (a.mounts.includes("NEAR") ? " · NEAR" : "") + "</span>";
   }
   // NEAR et la liste de bases d'un compte : ne compte que si tout le réseau est réservé (sinon NEAR ne donne que
   // des bases ouvertes à tous). NEAR suit la liste (st.suit) : averti si elle n'a aucune base. Il ne la suit pas :
@@ -154,24 +172,36 @@
   function contenu(lg, d) {
     var ad = admin();
     var head = VR.pageHead(L(lg, "Comptes NTRIP", "NTRIP accounts"),
-      L(lg, "Comptes des rovers. Par défaut, tout le réseau reste ouvert comme sur Centipède : aucun identifiant n’est demandé. Un compte ne sert que sur les bases que vous réservez.",
-        "Rover accounts. By default the whole network stays open as on Centipede: no login is asked. An account only matters on the bases you reserve."),
-      ad && d.liste ? VR.btn(L(lg, "Nouveau compte", "New account"), "plus", true, ' data-rc="nouveau"') : "");
+      L(lg, "Qui a droit à quoi. Le réseau est ouvert d’origine. Un compte sert sur ce que vous réservez.",
+        "Who may use what. The network is open by default. An account matters on what you reserve."),
+      ad && d.liste && !d.id ? VR.btn(L(lg, "Nouveau compte", "New account"), "plus", true, ' data-rc="nouveau"') : "");
     if (!d.liste) {
       var e = d.erreur;
       return head + '<div class="g"><section class="p c12">' + (VR.refuse(e) ? VR.videReserve(L(lg, "Les comptes NTRIP", "NTRIP accounts"), lg)
         : VR.videInconnu(L(lg, "La liste des comptes n’a pas pu être lue (", "The account list could not be read (") + esc(e && e.message ? e.message : "?") + ").", lg)) + "</section></div>";
     }
-    var li = d.liste, res = li.reserved || [], sm = li.summary || {};
+    var li = d.liste, res = sansNear(li.reserved), sm = li.summary || {};
     st.reserve = li.reserve_all; st.suit = li.near_respects_rights;
+    st.near = li.reserved.includes("NEAR");
+    if (d.id) {
+      return head + VR.recent(st) + (d.compte && d.compte.account ? fiche(lg,d) :
+        VR.msg("err",L(lg,"Compte indisponible.","Account unavailable.")) + VR.btn(L(lg,"Fermer","Close"), null,false,' data-rc="fermer"'));
+    }
     // Accès des rovers.
     var mode = li.reserve_all ? badge("warn", L(lg, "tout réservé", "all reserved")) + " " + L(lg, "Tout le réseau est réservé aux comptes : un rover sans compte est refusé partout.", "The whole network is reserved to accounts: a rover without an account is refused everywhere.")
       : res.length ? badge("warn", VR.nb(res.length, lg) + L(lg, res.length > 1 ? " bases réservées" : " base réservée", res.length > 1 ? " reserved bases" : " reserved base")) + " " + L(lg, "Les autres bases restent ouvertes à tous.", "The other bases stay open to all.")
         : badge("ok", L(lg, "ouvert à tous", "open to all")) + " " + L(lg, "Comme sur Centipède : aucun identifiant demandé, des identifiants quelconques sont acceptés.", "As on Centipede: no login asked, any login is accepted.");
     var acces = '<p id="rc-mode" style="margin:0;font-size:14px;line-height:1.6;color:var(--ink)">' + mode + "</p>" + (li.reserve_all ? noteNear(li, lg) : "");
+    acces = '<div class="near-ui">' + ligne(lg,"rc-tout",L(lg,"Tout le réseau réservé aux comptes","Whole network reserved for accounts"),
+      st.reserve ? L(lg,"Un rover sans compte est refusé partout, NEAR compris.","A rover without an account is refused everywhere, NEAR included.") :
+        L(lg,"Seules les bases que vous réservez demandent un compte.","Only the bases you reserve need an account."),st.reserve) +
+      ligne(lg,"rc-near",L(lg,"NEAR réservé aux comptes","NEAR reserved for accounts"),st.reserve ?
+        L(lg,"Déjà compris dans le réglage du dessus.","Already included in the setting above.") : st.near ?
+        L(lg,"Un rover sans compte n’a plus NEAR. Les bases ouvertes restent accessibles par leur nom.","A rover without an account no longer gets NEAR. Open bases stay reachable by name.") :
+        L(lg,"Tout rover peut utiliser NEAR, avec ou sans compte.","Any rover may use NEAR, with or without an account."),st.reserve || st.near,st.reserve) + "</div>" + acces;
     if (ad) {
       acces += '<div class="fg" style="margin-top:14px">' + texte("rc-reserves", L(lg, "Bases réservées aux comptes (points de montage séparés par des virgules ; vide : toutes ouvertes)", "Bases reserved to accounts (mountpoints separated by commas; empty: all open)"),
-        res.join(", "), ' autocomplete="off"') + rechercheBases("rc-reserves", lg) + caseC("rc-tout", L(lg, "Tout le réseau réservé aux comptes", "Whole network reserved to accounts"), !!li.reserve_all) + "</div>" +
+        res.join(", "), ' autocomplete="off"') + rechercheBases("rc-reserves", lg) + "</div>" +
         rangee(VR.btn(L(lg, "Enregistrer l’accès", "Save access"), "check", true, ' data-rc="acces"')) +
         note(L(lg, "Appliqué au caster aussitôt, sans redémarrage : un rover sans compte est coupé d’une base qui devient réservée. Une base réservée ainsi, une par une, n’est plus servie par le point virtuel NEAR, même à un compte qui y a droit : son rover la demande par son nom. Les services internes du hub (contrôle qualité, inspection, VBS, Ginan) lisent les bases réservées avec leur compte de service « hub-services » (mot de passe NTRIP_SERVICE_PASSWORD de .env) ; sans ce mot de passe, ils ne les lisent plus.",
           "Applied to the caster at once, without restart: a rover without an account is cut from a base that becomes reserved. A base reserved this way, one by one, is no longer served by the NEAR virtual point, even to an account entitled to it: its rover asks for it by name. The hub’s internal services (quality control, inspection, VBS, Ginan) read reserved bases with their “hub-services” service account (NTRIP_SERVICE_PASSWORD in .env); without that password they no longer read them."));
@@ -353,6 +383,10 @@
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
   // Champs d'un compte (création et modification).
+  function champBases(a,lg) {
+    return VR.champ("rcf-bases", L(lg, "Ou ces bases (points de montage séparés par des virgules)", "Or these bases (mountpoints separated by commas)"),
+        '<input id="rcf-bases" autocomplete="off" value="' + esc(a ? sansNear(a.mounts).join(", ") : "") + '">') + rechercheBases("rcf-bases", lg) + '<div style="grid-column:1/-1">' + avisNear("rcf-near", !!a && parNear(a.all_mounts, a.mounts || []), lg) + "</div>";
+  }
   function formulaire(a, lg) {
     var h = "";
     if (!a) {
@@ -362,8 +396,7 @@
     }
     h += '<label for="rcf-tout" style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="rcf-tout"' +
       (a && a.all_mounts ? " checked" : "") + ' style="width:20px;height:20px;margin:0;flex:none">' + L(lg, "Toutes les bases", "All bases") + "</label>" +
-      VR.champ("rcf-bases", L(lg, "Ou ces bases (points de montage séparés par des virgules)", "Or these bases (mountpoints separated by commas)"),
-        '<input id="rcf-bases" autocomplete="off" value="' + esc(a ? (a.mounts || []).join(", ") : "") + '">') + rechercheBases("rcf-bases", lg) + '<div style="grid-column:1/-1">' + avisNear("rcf-near", !!a && parNear(a.all_mounts, a.mounts || []), lg) + "</div>" +
+      (!a ? droitCompte(lg,{all_mounts:false,mounts:[]}) + champBases(null,lg) : "") +
       VR.champ("rcf-max", L(lg, "Connexions simultanées (1 à 1000, ou -1 sans limite)", "Simultaneous connections (1 to 1000, or -1 for no limit)"),
         '<input id="rcf-max" inputmode="numeric" value="' + esc(a ? String(a.max_sessions) : "1") + '">') +
       VR.champ("rcf-fin", L(lg, "Date de fin (vide : sans fin)", "End date (empty: none)"), '<input id="rcf-fin" type="date" value="' + esc(a ? dateChamp(a.expires_at) : "") + '">');
@@ -372,24 +405,55 @@
   function corpsFormulaire(dlg, lg) {
     var err = dlg.querySelector(".err");
     var c = { all_mounts: dlg.querySelector("#rcf-tout").checked, mounts: bases(dlg.querySelector("#rcf-bases").value), max_sessions: Number(dlg.querySelector("#rcf-max").value) };
+    var permis = dlg.querySelector("#rcf-permis");
+    var explicite = c.mounts.includes("NEAR");
+    c.mounts = sansNear(c.mounts);
+    if (!c.all_mounts && (explicite || permis && permis.checked)) { c.mounts.push("NEAR"); }
     var faux = !c.all_mounts && !c.mounts.length ? L(lg, "Choisissez au moins une base, ou toutes les bases.", "Choose at least one base, or all bases.")
       : !Number.isInteger(c.max_sessions) || c.max_sessions === 0 || c.max_sessions < -1 || c.max_sessions > 1000 ? L(lg, "Connexions simultanées : 1 à 1000, ou -1 sans limite.", "Simultaneous connections: 1 to 1000, or -1 for no limit.") : "";
+    if (!c.all_mounts && c.mounts.length > 500) {
+      faux = L(lg,"500 noms au maximum, NEAR compris.","At most 500 names including NEAR.");
+    }
     if (faux) { err.hidden = false; err.textContent = faux; return null; }
     c.expires_at = fin(dlg.querySelector("#rcf-fin").value);
     return c;
   }
   // L'avertissement suit la saisie : NEAR ajouté, retiré, ou « toutes les bases ».
-  function suivreNear(dlg) {
+  function suivreNear(dlg, lg) {
     var tout = dlg.querySelector("#rcf-tout"), ch = dlg.querySelector("#rcf-bases"), p = dlg.querySelector("#rcf-near");
     if (!tout || !ch || !p) { return; }
-    var voir = function () { p.hidden = !parNear(tout.checked, bases(ch.value)); };
+    var permis = dlg.querySelector("#rcf-permis");
+    function voir() {
+      var noms = bases(ch.value);
+      if (permis) {
+        permis.disabled = tout.checked || !(st.reserve || st.near);
+        if (permis.checked) { noms.push("NEAR"); }
+      }
+      p.hidden = !parNear(tout.checked, noms);
+    }
+    if (permis) {
+      function etat() {
+        permis.previousElementSibling.textContent = permis.checked ? L(lg,"Oui","Yes") : L(lg,"Non","No");
+        voir();
+      }
+      permis.onchange = etat;
+      // Attendre la fin de la saisie afin de ne pas couper « NEAR4 ».
+      ch.addEventListener("change", function () {
+        var liste = bases(ch.value);
+        if (!tout.checked && liste.includes("NEAR")) {
+          ch.value = sansNear(liste).join(", ");
+          permis.checked = true;
+          etat();
+        }
+      });
+    }
     tout.addEventListener("change", voir); ch.addEventListener("input", voir);
   }
   function nouveau(o, lg) {
     VR.ouvrir('<h2 id="dlgT">' + L(lg, "Nouveau compte NTRIP", "New NTRIP account") + "</h2>" + formulaire(null, lg) + '<div class="pied">' +
       VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Créer", "Create"), null, true, " data-ok") + "</div>", function (dlg) {
       brancherBases(dlg, "rcf-bases", lg, o);
-      suivreNear(dlg);
+      suivreNear(dlg, lg);
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var err = dlg.querySelector(".err"), bt = this, nom = dlg.querySelector("#rcf-nom").value.trim(), mdp = dlg.querySelector("#rcf-mdp").value;
         if (!/^[A-Za-z0-9._@+-]{1,64}$/.test(nom)) { err.hidden = false; err.textContent = L(lg, "Identifiant : 1 à 64 lettres, chiffres ou . _ @ + -", "Login: 1 to 64 letters, digits or . _ @ + -"); return; }
@@ -413,19 +477,95 @@
   }
   var ACTIONS = { rover_account_create: ["créé", "created"], rover_account_update: ["modifié", "changed"], rover_account_suspend: ["suspendu", "suspended"],
     rover_account_resume: ["repris", "resumed"], rover_account_delete: ["supprimé", "deleted"] };
-  function ouvrirCompte(o, lg, id) {
-    var e = encodeURIComponent(id);
-    Promise.all([o.api("/api/v1/rover-accounts/" + e), o.api("/api/v1/rover-accounts/" + e + "/connections").catch(function (x) { if (x instanceof Vigie.Muet) { throw x; } return { erreur: x }; })]).then(function (r) {
-      var a = r[0].account, log = r[0].log || [], c = r[1], ad = admin();
+  function accesReseau(o,lg,el,cle,valeur) {
+    var tout = cle === "tout", pres = cle === "near";
+    var confirmation = !valeur || (!tout && !pres) ? Promise.resolve(true) : tout ?
+      prudent(L(lg,"Réserver tout le réseau aux comptes ?","Reserve the whole network to accounts?"),
+        L(lg,"Tout rover sans compte sera refusé, sur toutes les bases.","Any rover without an account will be refused, on every base."),L(lg,"Tout réserver","Reserve all"),lg) :
+      prudent(L(lg,"Réserver NEAR aux comptes ?","Reserve NEAR for accounts?"),
+        L(lg,"Un rover sans compte n’aura plus NEAR. Les bases ouvertes resteront accessibles par leur nom.","A rover without an account will no longer get NEAR. Open bases stay reachable by name."),
+        L(lg,"Réserver NEAR","Reserve NEAR"),lg);
+    el.disabled = true;
+    confirmation.then(function (ok) {
+      if (!ok) { return; }
+      return o.api(cheminComptes()).then(function (li) {
+        if (!Array.isArray(li.reserved) || typeof li.reserve_all !== "boolean") { throw new Error("Access"); }
+        var corps = {};
+        if (tout) { corps.reserve_all = valeur; corps.reserved = li.reserved; }
+        else if (pres) {
+          if (li.reserve_all) { o.rafraichir(); return; }
+          corps.reserved = sansNear(li.reserved).concat(valeur ? ["NEAR"] : []);
+        } else {
+          if (li.reserve_all !== st.reserve) { o.rafraichir(); return; }
+          corps.reserve_all = li.reserve_all;
+          corps.reserved = valeur.concat(li.reserved.includes("NEAR") ? ["NEAR"] : []);
+        }
+        if (corps.reserved.length > 500) {
+          st.message = VR.msg("err",L(lg,"500 noms au maximum, NEAR compris.","At most 500 names including NEAR."));
+          o.rendre();
+          return;
+        }
+        return o.api("/api/v1/rover-access",{methode:"PUT",corps:corps}).then(function (r) {
+          if (cle === "bases") { oublier(["rc-reserves"]); }
+          st.message = applique(r,L(lg,"Accès enregistré.","Access saved."),lg); o.rafraichir();
+        });
+      });
+    }).catch(function (e) { st.message = VR.msg("err",VR.erreur(e,lg)); o.rendre(); })
+      .finally(function () { el.disabled = false; if (tout || pres) { el.checked = tout ? st.reserve : st.near || st.reserve; } });
+  }
+  function baseFixe(lg,a,v) {
+    var h = "<p>" + L(lg,"Cela se règle dans le rover : écrire le nom de la base à la place de NEAR.",
+      "This is set in the rover: enter the base name instead of NEAR.") + "</p>";
+    var age = v ? Date.now() - Date.parse(v.at || v.checked_at) : NaN;
+    if (!v || v.state !== "ok" || !Number.isFinite(age) || age > 30000 || !Array.isArray(v.rovers)) {
+      return h + note(L(lg,"Base servie inconnue pour le moment.","The base served is currently unknown."));
+    }
+    var points = Array.from(new Set(v.rovers.filter(function (r) {
+      return r.user === a.username && r.mountpoint === "NEAR" && r.served_by === "base" && r.base;
+    }).map(function (r) { return r.base; })));
+    if (!points.length) { return h + note(v.truncated ? L(lg,"Relevé partiel.","Partial reading.") :
+      L(lg,"Ce compte n’utilise pas NEAR en ce moment.","This account is not using NEAR right now.")); }
+    return h + points.slice(0,5).map(function (mp) {
+      return '<div class="ech"><span><small>' + L(lg,"Point de montage","Mountpoint") + "</small><s>NEAR</s></span> → <span><small>" +
+        L(lg,"Base servie en ce moment","Base served right now") + "</small><b>" + esc(mp) + "</b></span>" +
+        VR.btn(L(lg,"Copier ","Copy ") + esc(mp),null,false,' data-copie="' + esc(mp) + '"') + "</div>" +
+        note(L(lg,"Utile pour un chantier de plusieurs jours. Si " + esc(mp) + " s’arrête, le rover n’a plus de corrections.",
+          "Useful for a job lasting several days. If " + esc(mp) + " stops, the rover gets no corrections."));
+    }).join("") + (points.length > 5 ? note(L(lg,"et ","and ") + (points.length-5) + L(lg," autres"," others")) : "");
+  }
+  function droitCompte(lg,a) {
+    var ouvert = !st.reserve && !st.near;
+    var h = ligne(lg,"rcf-permis",L(lg,"Peut utiliser NEAR","May use NEAR"),ouvert ?
+      L(lg,"Sans effet : NEAR est ouvert à tous","No effect: NEAR is open to all") : L(lg,"La base la plus proche, sans la choisir","The nearest base, without choosing it"),
+      a.all_mounts || a.mounts.includes("NEAR"),ouvert || a.all_mounts);
+    return h + (a.all_mounts ? note(L(lg,"Ce compte a droit à toutes les bases. Pour lui retirer NEAR, choisissez d’abord ses bases.",
+      "This account may use all bases. To take NEAR away, first choose its bases.")) : "");
+  }
+  function enteteCompte(lg,a,v,autres) {
+    var ad = admin();
+    var haut = droitCompte(lg,a) + '<div class="near-zone"><strong>' + L(lg,"Bases permises par leur nom","Bases allowed by name") + '</strong><div class="pus">' +
+      sansNear(a.mounts).map(function (mp) { return "<i>" + esc(mp) + "</i>"; }).join("") +
+      (ad ? VR.btn(L(lg,"+ Ajouter","+ Add"),null,false,' data-ajout-base') : "") + "</div>" +
+      (ad ? champBases(a,lg) : avisNear("rcf-near",parNear(a.all_mounts,a.mounts),lg)) + "</div>";
+    if (!st.reserve) { haut += note(L(lg,"Le réseau est ouvert : cette liste ne compte que pour les bases réservées, et NEAR ne donne jamais une base réservée.",
+      "The network is open: this list only matters for reserved bases, and NEAR never gives a reserved base.")); }
+    haut += '<div class="act">' + VR.btn(L(lg,"Fermer","Close"),null,false,' data-rc="fermer"') +
+      (ad ? VR.btn(L(lg,"Enregistrer","Save"),"check",true,' data-rcd="enregistrer"') : "") + "</div>";
+    return '<div class="g near-ui" id="rc-fiche">' + VR.card("user",esc(a.username),etat(a.state,lg),haut,"c7") +
+      '<section class="p c5 meme"><h2>' + L(lg,"Garder toujours la même base","Always keep the same base") + "</h2>" + baseFixe(lg,a,v) +
+      '</section><section class="p c12"><details class="plus"><summary>' + L(lg,"Autres réglages du compte","Other account settings") +
+      "</summary>" + autres + "</details></section></div>";
+  }
+  function fiche(lg,d) {
+      var a = d.compte.account, log = d.compte.log || [], c = d.connexions, ad = admin();
       var h = '<h2 id="dlgT">' + L(lg, "Compte ", "Account ") + '<span style="font-family:' + MONO + '">' + esc(a.username) + "</span></h2>" +
         '<div style="margin-top:10px">' + etat(a.state, lg) + "</div>" +
         '<div style="margin-top:10px">' + VR.kv(L(lg, "Droits", "Rights"), droits(a, lg)) + VR.kv(L(lg, "Connexions simultanées", "Simultaneous connections"), sessions(a.max_sessions, lg)) +
         VR.kv(L(lg, "Fin", "End"), a.expires_at ? jour(a.expires_at, lg) : L(lg, "sans fin", "none")) + VR.kv(L(lg, "Créé", "Created"), VR.depuis(a.created_at, lg)) +
         VR.kv(L(lg, "Modifié", "Changed"), VR.depuis(a.updated_at, lg)) + "</div>";
-      if (!ad) { h += avisNear("rcf-near", parNear(a.all_mounts, a.mounts || []), lg); }
       if (ad) {
         h += '<h3 style="margin:18px 0 0;font-size:16px">' + L(lg, "Modifier", "Change") + "</h3>" + formulaire(a, lg) +
-          '<div class="pied" style="justify-content:flex-start">' + VR.btn(L(lg, "Enregistrer", "Save"), "check", true, ' data-rcd="enregistrer"') + "</div>" +
+          '<div class="pied" style="justify-content:flex-start">' + VR.btn(L(lg, "Enregistrer", "Save"), "check", true, ' data-rcd="enregistrer-suite"') + "</div>" +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(a.suspended ? L(lg, "Reprendre", "Resume") : L(lg, "Suspendre", "Suspend"), null, false, ' data-rcd="' + (a.suspended ? "reprendre" : "suspendre") + '"') +
           VR.btn(L(lg, "Nouveau mot de passe", "New password"), null, false, ' data-rcd="mdp"') + danger(L(lg, "Supprimer", "Delete"), ' data-rcd="supprimer"') + "</div>";
       }
@@ -442,31 +582,30 @@
         return "<tr><td>" + VR.quand(x.at, lg) + "</td><td>" + esc(x.actor || "—") + "</td><td>" + (t ? L(lg, t[0], t[1]) : esc(x.action)) +
           (x.details && Array.isArray(x.details.fields) ? " (" + esc(x.details.fields.join(", ")) + ")" : "") + "</td></tr>";
       }), 440) : "<p>" + L(lg, "Aucun changement noté.", "No change recorded.") + "</p>");
-      h += '<div class="pied">' + VR.btn(L(lg, "Fermer", "Close"), null, false, " data-fermer") + "</div>";
-      VR.ouvrir(h, function (dlg) {
-        brancherBases(dlg, "rcf-bases", lg, o);
-        suivreNear(dlg);
-        dlg.querySelectorAll("[data-rcd]").forEach(function (b) {
-          b.addEventListener("click", function () { actionCompte(o, lg, a, b.getAttribute("data-rcd"), dlg, b); });
-        });
-      }).querySelector(".dlg").style.maxWidth = "760px";
-    }, function (e) { st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); });
+      return enteteCompte(lg, a, d.virtuel, h);
   }
   function actionCompte(o, lg, a, act, dlg, bt) {
     var chemin = "/api/v1/rover-accounts/" + encodeURIComponent(a.id), nom = esc(a.username);
     var echec = function (e) { st.message = VR.msg("err", VR.erreur(e, lg)); VR.fermer(); o.rendre(); };
-    if (act === "enregistrer") {
+    if (act === "enregistrer" || act === "enregistrer-suite") {
       var c = corpsFormulaire(dlg, lg);
-      if (!c) { return; }
+      if (!c) {
+        var erreur = dlg.querySelector(".err"), volet = erreur.closest("details");
+        if (volet) { volet.open = true; }
+        erreur.scrollIntoView({block:"nearest"});
+        return;
+      }
       bt.disabled = true;
       o.api(chemin, { methode: "PATCH", corps: c }).then(function (r) {
-        st.message = applique(r, L(lg, "Compte modifié.", "Account changed."), lg); VR.fermer(); o.rafraichir();
-      }, function (e) { bt.disabled = false; var err = dlg.querySelector(".err"); err.hidden = false; err.innerHTML = VR.erreur(e, lg); });
+        st.message = applique(r, L(lg, "Compte modifié.", "Account changed."), lg); aller(o,"");
+      }, function (e) { bt.disabled = false; var sw = dlg.querySelector("#rcf-permis");
+        sw.checked = a.all_mounts || a.mounts.includes("NEAR"); sw.onchange();
+        var err = dlg.querySelector(".err"); err.closest("details") && (err.closest("details").open = true); err.hidden = false; err.innerHTML = VR.erreur(e, lg); });
       return;
     }
     if (act === "reprendre") {
       o.api(chemin, { methode: "PATCH", corps: { suspended: false } }).then(function (r) {
-        st.message = applique(r, L(lg, "Compte repris.", "Account resumed."), lg); VR.fermer(); o.rafraichir();
+        st.message = applique(r, L(lg, "Compte repris.", "Account resumed."), lg); aller(o,"");
       }, echec);
       return;
     }
@@ -475,7 +614,7 @@
         L(lg, "Suspendre", "Suspend"), lg).then(function (ok) {
         if (!ok) { return; }
         o.api(chemin, { methode: "PATCH", corps: { suspended: true } }).then(function (r) {
-          st.message = applique(r, L(lg, "Compte suspendu.", "Account suspended."), lg); o.rafraichir();
+          st.message = applique(r, L(lg, "Compte suspendu.", "Account suspended."), lg); aller(o,"");
         }, echec);
       });
       return;
@@ -488,7 +627,7 @@
           st.message = applique(r, L(lg, "Mot de passe changé.", "Password changed."), lg);
           secret(L(lg, "Compte « ", "Account “") + nom + L(lg, " »", "”"), [[L(lg, "Identifiant", "Login"), a.username], [L(lg, "Nouveau mot de passe", "New password"), r.password || ""]],
             L(lg, "À remettre à l’utilisateur du rover par un canal sûr. Le hub n’en garde que l’empreinte.", "Give it to the rover user through a safe channel. The hub keeps only its hash."), lg);
-          o.rafraichir();
+          aller(o,"");
         }, echec);
       });
       return;
@@ -498,7 +637,7 @@
         L(lg, "Supprimer", "Delete"), lg).then(function (ok) {
         if (!ok) { return; }
         o.api(chemin, { methode: "DELETE" }).then(function (r) {
-          st.message = applique(r, L(lg, "Compte supprimé.", "Account deleted."), lg); o.rafraichir();
+          st.message = applique(r, L(lg, "Compte supprimé.", "Account deleted."), lg); aller(o,"");
         }, echec);
       });
     }
@@ -524,18 +663,10 @@
   function agir(o, lg, main, act, id, el) {
     var champ = function (i) { return main.querySelector("#" + i); };
     if (act === "nouveau") { nouveau(o, lg); return; }
-    if (act === "ouvrir") { ouvrirCompte(o, lg, id); return; }
+    if (act === "ouvrir" || act === "fermer") { aller(o,act === "ouvrir" ? id : ""); return; }
     if (act === "csv") { csv(o, lg, el.getAttribute("data-jours"), el); return; }
     if (act === "acces") {
-      var tout = champ("rc-tout").checked, res = bases(champ("rc-reserves").value);
-      (tout ? prudent(L(lg, "Réserver tout le réseau aux comptes ?", "Reserve the whole network to accounts?"),
-        L(lg, "Tout rover sans compte sera refusé, sur toutes les bases.", "Any rover without an account will be refused, on every base."), L(lg, "Tout réserver", "Reserve all"), lg) : Promise.resolve(true)).then(function (ok) {
-        if (!ok) { return; }
-        el.disabled = true;
-        o.api("/api/v1/rover-access", { methode: "PUT", corps: { reserve_all: tout, reserved: res } }).then(function (r) {
-          oublier(["rc-tout", "rc-reserves"]); st.message = applique(r, L(lg, "Accès enregistré.", "Access saved."), lg); o.rafraichir();
-        }, function (e) { el.disabled = false; st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); });
-      });
+      accesReseau(o,lg,el,"bases",sansNear(bases(champ("rc-reserves").value)));
       return;
     }
     if (act === "journal") {
@@ -589,7 +720,44 @@
     VR.rattacher();
     VR.surFermeture(o.rendre);
     var lg = o.langue();
+    var dlg = main.querySelector("#rc-fiche");
+    if (dlg) {
+      brancherBases(dlg, "rcf-bases", lg, o);
+      suivreNear(dlg, lg);
+      var ajouter = dlg.querySelector("[data-ajout-base]");
+      if (ajouter) { ajouter.onclick = function () { dlg.querySelector("#rcf-bases").focus(); }; }
+      dlg.querySelectorAll("[data-rcd]").forEach(function (b) {
+        b.onclick = function () { actionCompte(o,lg,d.compte.account,b.dataset.rcd,dlg,b); };
+      });
+      dlg.querySelectorAll("[data-copie]").forEach(function (b) {
+        b.onclick = function () {
+          var texte = b.dataset.copie;
+          function manuel() {
+            var champ = document.createElement("input");
+            champ.readOnly = true; champ.value = texte; b.after(champ); champ.select();
+            champ.setAttribute("aria-label",L(lg,"À copier","Copy this"));
+            try {
+              if (document.execCommand && document.execCommand("copy")) { champ.remove(); copie(); }
+            } catch (_) { /* La sélection reste disponible au clavier. */ }
+          }
+          function copie() { b.textContent = L(lg,"Copié","Copied"); }
+          if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(texte).then(copie,manuel); }
+          else { manuel(); }
+        };
+      });
+    }
+    main.querySelectorAll("#rc-tout,#rc-near").forEach(function (b) {
+      b.onchange = function () { accesReseau(o,lg,b,b.id.slice(3),b.checked); };
+    });
     brancherBases(main, "rc-reserves", lg, o);
+    var reserves = main.querySelector("#rc-reserves"), bouton = main.querySelector("#rc-near");
+    if (reserves && bouton) {
+      reserves.addEventListener("change",function () {
+        if (!bases(reserves.value).includes("NEAR")) { return; }
+        reserves.value = sansNear(bases(reserves.value)).join(", ");
+        if (!bouton.checked && !bouton.disabled) { bouton.click(); }
+      });
+    }
     // Brouillon : chaque champ marqué data-b garde sa valeur d'une relecture à l'autre.
     main.querySelectorAll("[data-b]").forEach(function (el) {
       var garder = function () { st.brouillon[el.id] = el.type === "checkbox" ? el.checked : el.value; };

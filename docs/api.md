@@ -171,7 +171,7 @@ QField, u-blox, AgOpenGPS, stations sol de drone…).
 | `gga_invalides` | warning | ≥ 5 GGA rejetées et au moins autant que de valides sur 10 min |
 | `gga_trop_frequente` | info | plus de 2 GGA par seconde |
 | `saut_position` | warning | déplacement > 1 km à plus de 540 km/h entre deux GGA |
-| `hors_couverture` | info | distance à la base servie > `ROVER_MAX_DISTANCE_KM` (50) |
+| `hors_couverture` | info | distance à la base servie au-delà du réglage NEAR (50 km d’origine) |
 | `position_fixe` | info | classe `position_fixe` |
 | `sessions_multiples` | info | plus de `ROVER_MAX_SESSIONS_PER_IP` (10) sessions simultanées depuis une adresse |
 | `reconnexions` | warning | plus de `ROVER_MAX_RECONNECTS_10MIN` (30) connexions en 10 min depuis une adresse |
@@ -192,3 +192,10 @@ et laissent les totaux globaux inchangés. La liste accepte `offset` de 0 à 100
 de 1 à 200 (50 par défaut). Utiliser `points=0` pour omettre la cible lors de la pagination.
 
 La réponse de `GET /api/v1/positions` indique aussi `rtk_neighbours` (nombre de voisines configuré) et `ssr_age_s` (plus petit âge SSR valide parmi les solutions fixes de moins de dix minutes). Ces deux champs valent `null` en l’absence de valeur.
+
+### Réglages du réseau NEAR
+
+L’équipe lit `GET /api/v1/near`. Les administrateurs peuvent modifier `enabled`, `hysteresis_m` et `alert_km`
+avec `PUT /api/v1/near`. Une clé omise reste inchangée. `POST /api/v1/near/settings/preview`
+simule une autre avance et partage le quota de 20 aperçus par minute et par compte.
+Voir [NEAR](hub-c/near-bases.md) pour les limites de lecture et les valeurs permises.

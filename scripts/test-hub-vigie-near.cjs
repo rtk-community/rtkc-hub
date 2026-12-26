@@ -37,6 +37,12 @@ function hubNeuf(role) {
     base('BOUGE2', { ppp_enabled: false, near: { excluded: false, reason: null, excluded_at: null, moved_at: D, moved_state: 'unknown', reserved: false } }),
     base('RESERV', { near: { excluded: false, reason: '', excluded_at: null, moved_at: null, reserved: true } }),
     base('AVALID', { state: 'validation' }), base('SANSCTL', { ppp_enabled: false }), base('QUARAN', { state: 'quarantine' }), base('LOIN', { origin: 'remote' })];
+  h.reglage = {enabled:true,editable:h.role === "admin",state:"ok",hysteresis_m:500,alert_km:50,
+    defaults:{alert_km:50,hysteresis_m:500},choices:{alert_km:[20,50,100],hysteresis_m:[500,1000,2000,5000]},
+    hysteresis_adjustable:true,bases:{total:42,offered:39,offered_to_validate:1,outside:{reserved:2,moved:1},moved_mountpoint:"LAVAL"},
+    rovers:{connected:74,served:74,median_km:9}};
+  h.reserves = ["A","B"];
+  h.lues = [];
   h.compte = { id: 7, username: 'client', label: '', enabled: true, status: 'active', all_mounts: false, mounts: ['NEAR', 'NEUILL'], max_sessions: 1, expires_at: null, created_at: D, updated_at: D };
   const trouver = (mp) => h.bases.find((b) => b.mountpoint === mp);
   // Règle du hub (mh_near_appliquer) : un retrait d'office n'est levé que seul, et par la fiche de la base.
@@ -46,6 +52,21 @@ function hubNeuf(role) {
   };
   h.repondre = async (methode, p, corps) => {
     const m = /^\/api\/v1\/bases\/([^/]+)$/.exec(p), b = m && trouver(m[1]);
+    h.lues.push(p);
+    if (p === "/api/v1/near/settings/preview") { h.apercus.push(corps); return {json:{state:"ok",faithful:true,rovers:{change:2}}}; }
+    if (p === "/api/v1/near") {
+      if (methode === "PUT") { h.ecritures.push([methode,p,corps]); Object.assign(h.reglage,corps); }
+      return {json:h.reglage};
+    }
+    if (p === "/api/v1/rover-access" && methode === "PUT") {
+      h.ecritures.push([methode,p,corps]); h.reserves = corps.reserved;
+      if (typeof corps.reserve_all === "boolean") h.tout = corps.reserve_all;
+      return {json:{caster_reloaded:true,reserved:h.reserves,reserve_all:h.tout}};
+    }
+    if (p === "/api/v1/caster/virtual") {
+      return {json:{state:"ok",at:new Date(Date.now() - (h.age || 0)).toISOString(),mountpoints:[{name:"NEAR",type:"near",in_sourcetable:true,rovers:74}],
+        mountpoints_total:1,rovers_total:10000,rovers:Array.from({length:10000},(_,i)=>({id:i,mountpoint:"NEAR",served_by:"base",base:"GORRON",user:"client",distance_km:9,switches:1}))}};
+    }
     if (p === APERCU) {
       h.apercus.push(corps);
       if (h.retenir) { await h.retenir; }
@@ -68,8 +89,8 @@ function hubNeuf(role) {
         case '/api/v1/bases-live': return { json: { caster_up: true, items: h.bases.map((x) => ({ mountpoint: x.mountpoint, live: x.state !== 'quarantine', silent_s: null })) } };
         case '/api/v1/bases-extras': case '/api/v1/bases-motion': return { json: { items: [], thresholds: {} } };
         case '/api/v1/monitoring': case '/api/v1/users': return { json: [] };
-        case '/api/v1/rover-accounts': return { json: { accounts: [h.compte], matched: 1, offset: 0, limit: 50, reserve_all: h.tout, near_respects_rights: h.suit, reserved: [], summary: { total: 1, active: 1, suspended: 0, expired: 0, near_only: h.seuls } } };
-        case '/api/v1/rover-accounts/7': return { json: h.compte };
+        case '/api/v1/rover-accounts': return { json: { accounts: [h.compte], matched: 1, offset: 0, limit: 50, reserve_all: h.tout, near_respects_rights: h.suit, reserved: h.reserves, summary: { total: 1, active: 1, suspended: 0, expired: 0, near_only: h.seuls } } };
+        case '/api/v1/rover-accounts/7': return { json: {account:h.compte,log:[]} };
         case '/api/v1/rover-accounts/7/connections': return { json: { items: [] } };
         default: return { status: 404, json: { error: 'route inconnue', code: 'not_found' } };
       }
@@ -132,6 +153,94 @@ function hubNeuf(role) {
 
   try {
     if (CAPTURES) { fs.mkdirSync(CAPTURES, { recursive: true }); }
+    for (const langue of ["fr","en"]) for (const theme of ["light","dark"]) for (const largeur of [1440,390]) {
+      const o = {langue,theme,largeur,hauteur:largeur===390?844:970};
+      const h = hubNeuf(), s = await ouvrir(h,"moteurs.html",{...o,attendre:"#sw-near"});
+      eq(h.lues.filter(p=>/virtual|engines/.test(p)),[],"volets chargés à la demande");
+      ok(await s.deborde()<=0,"NEAR sans débordement " + largeur);
+      await s.l("#avance-near summary").focus();
+      await s.page.keyboard.press("Enter");
+      await s.l('[data-cle="hysteresis_m"][value="2000"]').waitFor();
+      await s.capture("near-"+langue+"-"+theme+"-"+largeur,"main");
+      await s.l('[data-cle="hysteresis_m"][value="2000"]').click();
+      await s.l('[data-near="save"]:enabled').waitFor();
+      eq(h.apercus,[{hysteresis_m:2000}],"aperçu avant l'écriture");
+      await s.l('[data-near="cancel"]').click();
+      await s.l("#sw-near").click();
+      await s.l('[data-near="cancel"]:enabled').click();
+      eq(h.ecritures,[],"aucune écriture après annulation");
+      await s.l('[data-cle="alert_km"][value="20"]').click();
+      await s.l('[data-near="save"]').click();
+      await s.l('[data-near="save"]').waitFor({state:"detached"});
+      eq(h.ecritures,[["PUT","/api/v1/near",{alert_km:20}]],"seule la distance change");
+      if (largeur===1440 && langue==="fr" && theme==="light") {
+        await s.l("#rovers-near summary").click();
+        await s.l("#near-suite").waitFor();
+        eq(await s.l("#rovers-near table").last().locator("tbody tr").count(),50,"10 000 rovers, première page");
+        await s.l("#near-suite").click();
+        eq(await s.l("#rovers-near table").last().locator("tbody tr").count(),100,"50 suivants");
+      }
+      await s.fermer();
+      h.tout=true; h.suit=false;
+      const a=await ouvrir(h,"rovers-comptes.html?compte=7",{...o,attendre:"#rc-fiche"});
+      ok(await a.deborde()<=0,"fiche sans débordement " + largeur);
+      eq(await a.l("[data-copie]").count(),1,"une seule base distincte");
+      eq(await a.l("#rcf-bases").inputValue(),"NEUILL","NEAR séparé des noms");
+      await a.capture("compte-"+langue+"-"+theme+"-"+largeur,"main");
+      if (largeur===1440 && langue==="fr" && theme==="light") {
+        await a.page.evaluate(() => {
+          Object.defineProperty(navigator,"clipboard",{value:undefined});
+          document.execCommand = () => false;
+        });
+        await a.l("[data-copie]").click();
+        eq(await a.l('[aria-label="À copier"]').inputValue(),"GORRON","copie sans presse-papiers");
+        await a.l("#rcf-permis").uncheck();
+        await a.l("#rcf-bases").fill("NEAR4, NEAR");
+        await a.page.keyboard.press("Tab");
+        ok(await a.l("#rcf-permis").isChecked(),"NEAR saisi allume le droit");
+        eq(await a.l("#rcf-bases").inputValue(),"NEAR4","NEAR4 reste distinct");
+      }
+      await a.fermer();
+    }
+    for (const role of ["operator","viewer"]) {
+      const h=hubNeuf(role);
+      h.reglage.state="unknown"; h.reglage.bases=null; h.reglage.rovers=null; h.reglage.pending=true;
+      const s=await ouvrir(h,"moteurs.html",{attendre:"#sw-near"});
+      ok(await s.l("#sw-near").isDisabled(),"lecture seule");
+      eq(await s.l(".ch3 b").allTextContents(),["—","—","—"],"relevé absent");
+      ok((await s.texte("main")).includes("pas encore appliqué"),"attente visible");
+      await s.fermer();
+    }
+    {
+      const h=hubNeuf(), s=await ouvrir(h,"rovers-comptes.html",{attendre:"#rc-near"});
+      h.reserves.push("C");
+      await s.l("#rc-near").click();
+      await s.page.getByRole("button",{name:"Réserver NEAR",exact:true}).click();
+      await s.voir("main",/n’a plus NEAR/);
+      eq(h.reserves,["A","B","C","NEAR"],"la relecture conserve les autres noms");
+      await s.l("#rc-reserves").fill("A, B, C, D");
+      await s.l('[data-rc="acces"]').click();
+      await s.voir("main",/4 bases réservées/);
+      eq(h.reserves,["A","B","C","D","NEAR"],"les bases n’effacent pas le droit NEAR");
+      await s.l("#rc-near").click();
+      await s.l("#rc-near:not(:checked)").waitFor();
+      await s.voir("main",/Tout rover peut utiliser NEAR/);
+      eq(h.reserves,["A","B","C","D"],"désactiver conserve les noms");
+      const cinqCents = Array.from({length:500},(_,i)=>"B"+i);
+      h.reserves=cinqCents;
+      await s.l("#rc-near").click();
+      await s.page.getByRole("button",{name:"Réserver NEAR",exact:true}).click();
+      await s.voir("main",/500 noms au maximum/);
+      eq(h.reserves,cinqCents,"aucun nom perdu au plafond");
+      await s.fermer();
+    }
+    {
+      const h=hubNeuf(); h.age=31000;
+      const s=await ouvrir(h,"rovers-comptes.html?compte=7",{attendre:"#rc-fiche"});
+      await s.voir("main",/Base servie inconnue pour le moment/);
+      eq(await s.l("[data-copie]").count(),0,"base périmée non proposée");
+      await s.fermer();
+    }
     { // 1. fiche : retirer, avec aperçu avant d'enregistrer
       const h = hubNeuf(); let lacher; h.retenir = new Promise((f) => { lacher = f; });
       const s = await fiche(h, 'NEUILL');

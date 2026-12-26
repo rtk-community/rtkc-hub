@@ -87,8 +87,23 @@ typedef struct {
  * proche de plus de `avance_m` », avant et après. Un rover servi dont la base est retirée sans qu'il
  * lui en reste une autre est compté sans base : le caster cesse l'envoi, connexion ouverte.
  * 0, ou -1 (mémoire). */
-NODISCARD int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m,
+NODISCARD int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, size_t nr, double avance_m, double suite_m,
 			      double alerte_km, mh_near_bilan *out);
+
+#define MH_NEAR_DEBUT "# début : bloc NEAR géré par le hub"
+#define MH_NEAR_FIN "# fin : bloc NEAR géré par le hub"
+#define MH_NEAR_REG "near:reglages"
+typedef struct {
+	bool actif;
+	double avance; /* zéro si laissée au fichier */
+	double km;
+} mh_near_reglage;
+NODISCARD int mh_near_bloc(const char *s, size_t n, double avance, mh_buf *out);
+void mh_near_entete(const char *s, size_t n, bool actif, mh_buf *out);
+bool mh_near_valide(double v, bool avance, double origine);
+bool mh_near_actif(mh_db *db);
+double mh_near_alerte_km(mh_db *db, const mh_config *cfg);
+NODISCARD int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r);
 
 /* ---- base de données (near_db.c, near_poller.c) ---- */
 

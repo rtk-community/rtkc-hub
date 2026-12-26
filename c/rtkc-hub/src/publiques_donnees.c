@@ -20,6 +20,7 @@
 #include "routes_publiques.h"
 #include "vbs.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 void mh_publiques_lot_liberer(mh_publiques_lot *lot)
@@ -413,7 +414,7 @@ static int donnees_aide(mh_db *db, const mh_config *cfg, mh_pub_donnees *d, mh_p
 		return -1;
 	a->caster_hote = cfg->public_caster_host;
 	a->caster_port = cfg->has_public_caster_port ? cfg->public_caster_port : 0;
-	a->point_proche = "NEAR";
+	a->point_proche = mh_near_actif(db) ? "NEAR" : "";
 	PGresult *r = mh_q(db,
 			   "SELECT value->>'contact' FROM settings WHERE key = 'legal:fields'"
 			   " AND jsonb_typeof(value->'contact') = 'string'",

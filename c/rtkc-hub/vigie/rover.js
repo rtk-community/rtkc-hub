@@ -557,7 +557,8 @@
   // --- Bases et conseil
   async function loadBases() {
     try {
-      const j = await api("/bases");
+      const [j, meta] = await Promise.all([api("/bases"), fetch("/api/v1/meta").then(r => r.ok ? r.json() : null).catch(() => null)]);
+      if (meta && meta.rover && meta.rover.ntrip) S.nearOff = meta.rover.ntrip.near_mountpoint === null;
       S.bases = j.bases || [];
       await loadAdvice();
     } catch (e) {
@@ -593,18 +594,24 @@
       sel.appendChild(o);
     };
     const rec = S.advice && S.advice.recommended;
-    if (rec) {
+    if (rec && (!S.nearOff || rec.mountpoint !== "NEAR")) {
       add(rec.mountpoint, t("Conseillée : ", "Recommended: ") + rec.mountpoint +
         (rec.resolves_to && rec.resolves_to !== rec.mountpoint ? " (" + rec.resolves_to + ")" : "") +
         (rec.baseline_km != null ? ", " + rec.baseline_km + " km" : ""));
     }
-    add("NEAR", t("Base la plus proche (NEAR, choisie par le caster)", "Nearest base (NEAR, chosen by the caster)"));
+    if (!S.nearOff) add("NEAR", t("Base la plus proche (NEAR, choisie par le caster)", "Nearest base (NEAR, chosen by the caster)"));
     for (const a of (S.advice && S.advice.alternatives) || []) {
-      if (a.kind === "virtual") add(a.mountpoint, t("Base virtuelle (", "Virtual base (") + a.mountpoint + ")");
+      if (a.kind === "virtual" && (!S.nearOff || a.mountpoint !== "NEAR")) add(a.mountpoint, t("Base virtuelle (", "Virtual base (") + a.mountpoint + ")");
     }
     for (const b of sortBases(S.bases, p && p.lat, p && p.lon)) {
       const state = b.state === "active" && b.fresh ? "" : " — " + (b.fresh ? b.state : t("muette", "silent"));
       add(b.mountpoint, b.mountpoint + (b.km != null ? " — " + b.km.toFixed(1) + " km" : "") + state);
+    }
+    if (S.nearOff && keep === "NEAR") {
+      add("", t("Choisissez une base", "Choose a base"));
+      sel.value = "";
+      $("rv-conseil").textContent = t("NEAR est éteint sur ce hub. Choisissez une base.", "NEAR is off on this hub. Choose a base.");
+      return;
     }
     if (keep && [...sel.options].some((o) => o.value === keep)) sel.value = keep;
     const w = (S.advice && S.advice.warnings) || [];
@@ -783,6 +790,7 @@
     const g = S.gga;
     if (!g || g.lat == null || !S.wanted || !S.mount) return null;
     if (S.mount === "NEAR") {
+      if (S.nearOff) return null;
       const near = sortBases(S.bases.filter((b) => b.state === "active" && b.fresh), g.lat, g.lon)[0];
       return near ? { mp: t("NEAR, sans doute ", "NEAR, probably ") + near.mountpoint, km: near.km } : null;
     }
@@ -868,6 +876,7 @@
   }
 
   async function startCorrections() {
+    if (!$("rv-base").value) return;
     S.wanted = true;
     S.attempts = 0;
     S.mount = $("rv-base").value;
