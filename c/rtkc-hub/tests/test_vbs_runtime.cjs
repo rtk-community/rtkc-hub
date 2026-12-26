@@ -91,6 +91,6 @@ assert.doesNotMatch(T(h), /NaN|undefined/);
 
 // 4. Interrupteur : il dit le réglage, pas l'état du service.
 h = draw({ runtime: { state: "unknown" } });
-assert.match(T(h), /\[ok\] Allumé \(réglage\)/);
-assert.match(T(draw({ runtime: { state: "unknown" } }, "en")), /\[ok\] On \(setting\)/);
+assert.match(T(h), /\[mut\] Allumé \(réglage\)/);
+assert.match(T(draw({ runtime: { state: "unknown" } }, "en")), /\[mut\] On \(setting\)/);
 console.log("Vigie VBS, état observé FR/EN OK");

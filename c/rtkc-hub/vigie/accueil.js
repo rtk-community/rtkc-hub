@@ -632,7 +632,7 @@
       var p = ancre === "start" ? [cx + R + 10, cy + 5] : [cx, cy + R + 18];
       o.push('<text data-amas-etiq x="' + fixe(p[0], 1) + '" y="' + fixe(p[1], 1) + '" text-anchor="' + ancre + '" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="13" font-weight="500"' +
         // Sur le fond de carte, qui écrit aussi le nom des pays : liseré plein, pour que l'étiquette reste lisible.
-        (VigieFond.actif() ? ' stroke-width="16" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p)"' : ' style="fill:var(--ink2)"') + ">" + etiq + "</text>");
+        (VigieFond.actif() ? ' stroke-width="18" stroke-linejoin="round" paint-order="stroke" style="fill:var(--ink);stroke:var(--p)"' : ' style="fill:var(--ink2)"') + ">" + etiq + "</text>");
     }
     return o.join("");
   }
