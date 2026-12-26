@@ -99,6 +99,8 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"surv.action", "base passée automatiquement en « {0*} » : {1*}"},
 	{"hub.relais_muets", "relais sans compte rendu depuis 5 min : {0,}"},
 	{"service.premiere_trame", "première trame après {0} ms (plus de {1} ms)"},
+	{"service.identifiants", "identifiants de station RTCM incohérents"},
+	{"service.interruption", "observations interrompues au-delà de trois intervalles mesurés"},
 	{"service.sans_msm", "aucune observation (messages MSM) reçue"},
 	{"recepteur.maj_echec", "mise à jour du récepteur {0} vers {1} : {2*} ({3*})"},
 	{"surv.source_reseau", "ajustement du réseau de lignes de base"},

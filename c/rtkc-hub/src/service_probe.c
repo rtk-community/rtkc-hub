@@ -401,16 +401,37 @@ static void set_insert(mh_probe_collector *c, mh_probe_epochs *e, int64_t k)
 static void on_frame(void *ctx, const gc_frame *f)
 {
 	mh_probe_collector *c = ctx;
-	if (gc_family_of(gc_frame_msg_type(f->raw, f->len)) != GC_FAMILY_MSM || f->len < 6)
+	uint16_t type = gc_frame_msg_type(f->raw, f->len);
+	if (gc_family_of(type) != GC_FAMILY_MSM || f->len < 6) {
+		if ((type == 1005 || type == 1006) && c->an.has_position && c->seen_id &&
+		    c->an.last_position.station_id != c->observed_id)
+			c->station_mismatch = true;
 		return;
+	}
 	gc_msm_header h;
-	if (gc_decode_msm_header(f->raw + 3, f->len - 6, &h) != GC_OK)
+	if (gc_msm_observations(f->raw + 3, f->len - 6, &h) != GC_OK)
 		return;
+	if ((c->seen_id && c->observed_id != h.station_id) ||
+	    (c->an.has_position && c->an.last_position.station_id != h.station_id))
+		c->station_mismatch = true;
+	c->observed_id = h.station_id;
+	c->seen_id = true;
 	int64_t key = h.epoch.kind == GC_EPOCH_GLONASS ? (int64_t)h.epoch.day * 86400000 + (int64_t)h.epoch.tod_ms
 						       : (int64_t)h.epoch.tow;
 	size_t ci = (size_t)h.constellation;
-	if (ci < 8)
-		set_insert(c, &c->epochs[ci], key);
+	if (ci >= 8)
+		return;
+	mh_probe_epochs *e = &c->epochs[ci];
+	size_t before = e->n;
+	set_insert(c, e, key);
+	if (before == e->n)
+		return; /* une répétition ou un fragment ne donne pas une cadence */
+	if (before && c->elapsed_ms > e->last_ms) {
+		uint32_t gap = c->elapsed_ms - e->last_ms;
+		if (gap > e->interval_ms)
+			e->interval_ms = gap;
+	}
+	e->last_ms = c->elapsed_ms;
 }
 
 typedef struct {
@@ -428,6 +449,7 @@ static void count_frame(void *ctx, const gc_frame *f)
 void mh_probe_collector_push(mh_probe_collector *c, const uint8_t *data, size_t n, uint32_t elapsed_ms,
 			     int64_t now_unix_ms)
 {
+	c->elapsed_ms = elapsed_ms;
 	push_ctx p = {c, 0};
 	(void)mh_qc_push_frames(&c->an, data, n, now_unix_ms, count_frame, &p);
 	if (p.n && !c->has_first_frame) {
@@ -469,6 +491,18 @@ int mh_probe_collector_finish(mh_probe_collector *c, uint32_t connect_ms, uint32
 	m->bytes = w.bytes;
 	m->crc_errors = w.crc_errors;
 	m->epochs = epochs;
+	m->station_mismatch = c->station_mismatch;
+	/* La cadence la plus lente constatée protège les flux irréguliers. En cas de
+	 * doute (une époque, réception groupée), ne pas conclure à un arrêt. */
+	uint32_t last = 0, interval = 0;
+	for (size_t i = 0; i < 8; i++) {
+		const mh_probe_epochs *e = &c->epochs[i];
+		if (e->last_ms > last)
+			last = e->last_ms;
+		if (e->interval_ms > interval)
+			interval = e->interval_ms;
+	}
+	m->stalled = interval && duration_ms > last && duration_ms - last > 3ULL * interval;
 	m->has_latency = w.has_latency;
 	m->latency_ms_avg = w.latency_ms_avg;
 	m->latency_ms_max = w.latency_ms_max;
@@ -667,10 +701,10 @@ int mh_probe_classify(const mh_probe_measurement *m, const mh_probe_settings *s,
 	if (m->epochs == 0)
 		REASON("aucune observation (messages MSM) reçue");
 	else {
-		if (m->epochs < s->enough_epochs)
-			REASON("%u époques reçues (minimum %u)", m->epochs, s->enough_epochs);
-		if (!m->has_latency)
-			REASON("corrections d’âge inconnu");
+		if (m->station_mismatch)
+			REASON("identifiants de station RTCM incohérents");
+		if (m->stalled)
+			REASON("observations interrompues au-delà de trois intervalles mesurés");
 		uint32_t sats = mh_probe_total_sats(m);
 		if (sats < s->min_sats)
 			REASON("%u satellites seulement (moins de %u)", sats, s->min_sats);

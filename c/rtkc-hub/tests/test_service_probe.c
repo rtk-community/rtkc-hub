@@ -51,14 +51,16 @@ static void put_frame(const uint8_t *p, size_t n, mh_buf *out)
 		mh_buf_put(out, f, k);
 }
 
-/* msm(msg_type, epoch, sats, sigs) de l'essai Rust */
+/* MSM4 GPS complet, variantes volontairement inexploitables à CRC valide. */
+enum variante { NORMAL, TRONQUE, AUTRE_ID, VIDE, PARTIEL, INVALIDE };
+static enum variante cas_msm;
 static void msm(uint16_t t, uint32_t epoch, const uint8_t *sats, size_t ns, const uint8_t *sigs, size_t ng, mh_buf *out)
 {
-	uint8_t p[64] = {0};
+	uint8_t p[1023] = {0};
 	gc_bitwriter w;
 	gc_bw_init(&w, p, sizeof p);
 	gc_bw_u(&w, t, 12);
-	gc_bw_u(&w, 1, 12);
+	gc_bw_u(&w, cas_msm == AUTRE_ID ? 1 : 42, 12);
 	gc_bw_u(&w, epoch, 30);
 	gc_bw_u(&w, 0, 1 + 3 + 7 + 2 + 2 + 1 + 3);
 	uint64_t sm = 0, gm = 0;
@@ -69,7 +71,26 @@ static void msm(uint16_t t, uint32_t epoch, const uint8_t *sats, size_t ns, cons
 	gc_bw_u(&w, sm, 64);
 	gc_bw_u(&w, gm, 32);
 	size_t n = ns * ng;
-	gc_bw_u(&w, (1ull << n) - 1, n);
+	size_t actifs = cas_msm == VIDE ? 0 : cas_msm == PARTIEL ? ng : n;
+	gc_bw_u(&w, (1ull << actifs) - 1, n);
+	if (cas_msm != TRONQUE) {
+		for (size_t i = 0; i < ns; i++)
+			gc_bw_u(&w, cas_msm == INVALIDE ? 255 : 70, 8);
+		for (size_t i = 0; i < ns; i++)
+			gc_bw_u(&w, 40, 10);
+		for (size_t i = 0; i < actifs; i++)
+			gc_bw_i(&w, 10, 15);
+		for (size_t i = 0; i < actifs; i++)
+			gc_bw_i(&w, 20, 22);
+		for (size_t i = 0; i < actifs; i++)
+			gc_bw_u(&w, 5, 4);
+		gc_bw_u(&w, 0, actifs);
+		for (size_t i = 0; i < actifs; i++)
+			gc_bw_u(&w, 45, 6);
+	}
+	CHECK(!w.overflow);
+	if (n == 20 && cas_msm == NORMAL)
+		CHECK(gc_bw_len_bytes(&w) == 167);
 	put_frame(p, gc_bw_len_bytes(&w), out);
 }
 
@@ -255,10 +276,12 @@ static void classement_ok_degrade_en_panne(void)
 	CHECK(one_reason(&m, "aucune observation"));
 	m = good();
 	m.has_latency = false;
-	CHECK(one_reason(&m, "âge inconnu"));
+	CHECK(!mh_probe_classify(&m, &s, &v) && v.state == MH_PROBE_OK);
+	mh_probe_verdict_free(&v);
 	m = good();
 	m.epochs = s.enough_epochs - 1;
-	CHECK(one_reason(&m, "époques"));
+	CHECK(!mh_probe_classify(&m, &s, &v) && v.state == MH_PROBE_OK);
+	mh_probe_verdict_free(&v);
 	m = good();
 	m.crc_errors = 3;
 	CHECK(one_reason(&m, "CRC"));
@@ -637,6 +660,62 @@ static void route_to(mh_probe_route *r, uint16_t port, bool tls)
 	*r = (mh_probe_route){.host = (char *)"127.0.0.1", .port = port, .tls = tls};
 }
 
+/* Temps de réception simulés. Une cadence lente n'est pas une interruption. */
+static void verifier_flux(enum variante cas, uint32_t pas, uint32_t duree, unsigned envois, int manque,
+			  uint32_t seuil, bool degrade)
+{
+	mh_probe_settings s;
+	mh_probe_settings_default(&s);
+	s.enough_epochs = seuil;
+	mh_probe_collector c;
+	mh_probe_collector_init(&c, "NEAR");
+	int64_t depart = 1793437200000;
+	cas_msm = cas;
+	for (unsigned i = 0; i < envois; i++) {
+		if ((int)i == manque)
+			continue;
+		mh_buf st;
+		mh_buf_init(&st, 0);
+		if (!i)
+			base_1005(&st);
+		uint32_t ms = i * pas;
+		msm(1074, (uint32_t)gc_gps_tow_ms(depart + ms), SATS, 10, (const uint8_t[]){2, 15}, 2, &st);
+		mh_probe_collector_push(&c, (const uint8_t *)st.data, st.len, ms, depart + ms);
+		mh_buf_free(&st);
+	}
+	cas_msm = NORMAL;
+	mh_probe_measurement m;
+	CHECK(!mh_probe_collector_finish(&c, 1, duree, depart + duree, nullptr, &m));
+	CHECK(!m.crc_errors);
+	if (cas == TRONQUE || cas == VIDE || cas == INVALIDE)
+		CHECK(!m.epochs && !mh_probe_total_sats(&m) && !m.has_latency);
+	if (cas == PARTIEL)
+		CHECK(mh_probe_total_sats(&m) == 1);
+	mh_probe_verdict v;
+	CHECK(!mh_probe_classify(&m, &s, &v));
+	if (v.state != (degrade ? MH_PROBE_DEGRADED : MH_PROBE_OK))
+		fprintf(stderr, "flux %d, pas %u ms, %u époques, motif %s\n", cas, pas, m.epochs,
+			v.nreasons ? v.reasons[0] : "aucun");
+	CHECK(v.state == (degrade ? MH_PROBE_DEGRADED : MH_PROBE_OK));
+	mh_probe_verdict_free(&v);
+	mh_probe_measurement_free(&m);
+	mh_probe_collector_free(&c);
+}
+
+static void contenu_et_cadence(void)
+{
+	for (int k = NORMAL; k <= INVALIDE; k++)
+		verifier_flux((enum variante)k, 1000, 10000, 10, -1, 10, k != NORMAL);
+	verifier_flux(NORMAL, 2000, 20000, 10, 7, 10, false);
+	verifier_flux(NORMAL, 5000, 20000, 4, -1, 10, false);
+	verifier_flux(NORMAL, 10000, 20000, 2, -1, 10, false);
+	verifier_flux(NORMAL, 30000, 20000, 1, -1, 10, false);
+	verifier_flux(NORMAL, 1000, 5000, 5, -1, 10, false);
+	verifier_flux(NORMAL, 1000, 20000, 20, -1, 30, false);
+	verifier_flux(NORMAL, 1000, 4000, 2, -1, 10, false);
+	verifier_flux(NORMAL, 1000, 4001, 2, -1, 10, true);
+}
+
 static void cycle_une_epoque_puis_silence(void)
 {
 	fake f;
@@ -651,7 +730,7 @@ static void cycle_une_epoque_puis_silence(void)
 	mh_probe_measure(&r, "BASE1", nullptr, &s, nullptr, &m);
 	CHECK(m.has_connect && !m.error && m.has_1005 && m.epochs == 1 && m.has_latency);
 	mh_probe_verdict v;
-	CHECK(mh_probe_classify(&m, &s, &v) == 0 && v.state == MH_PROBE_DEGRADED && v.nreasons == 1);
+	CHECK(mh_probe_classify(&m, &s, &v) == 0 && v.state == MH_PROBE_OK && v.nreasons == 0);
 	mh_probe_verdict_free(&v);
 	mh_probe_measurement_free(&m);
 	fc_stop(&f, th);
@@ -894,6 +973,7 @@ int main(void)
 	hysteresis();
 	reglages_par_defaut_bornes_et_refus();
 	chemin_public_si_configure_sinon_interne();
+	contenu_et_cadence();
 	cycle_flux_normal_ok();
 	cycle_une_epoque_puis_silence();
 	requete_du_rover();

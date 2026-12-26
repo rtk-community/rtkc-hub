@@ -85,6 +85,7 @@ typedef struct {
 	uint64_t bytes;
 	uint32_t crc_errors;
 	uint32_t epochs;
+	bool station_mismatch, stalled;
 	bool has_latency;
 	double latency_ms_avg, latency_ms_max;
 	mh_probe_sat sats[MH_QC_CONST]; /* triés par code (BTreeMap) */
@@ -108,11 +109,15 @@ void mh_probe_measurement_json(const mh_probe_measurement *m, mh_buf *out);
 typedef struct {
 	int64_t *t;
 	size_t n, cap;
+	uint32_t last_ms, interval_ms;
 } mh_probe_epochs;
 
 /* Collector : sans entrée-sortie ; l'appelant donne les octets et les deux horloges. */
 typedef struct {
 	mh_qc_analyzer an;
+	bool seen_id, station_mismatch;
+	uint16_t observed_id;
+	uint32_t elapsed_ms;
 	bool has_first_frame;
 	uint32_t first_frame_ms;
 	mh_probe_epochs epochs[8]; /* par constellation : époques distinctes, triées */

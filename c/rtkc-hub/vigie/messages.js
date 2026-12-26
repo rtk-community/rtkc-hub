@@ -138,6 +138,8 @@
     "service.connexion": ["connexion impossible", "connection impossible"],
     "service.sans_trame": ["aucune trame RTCM valide en {0} s", "no valid RTCM frame in {0} s"],
     "service.erreur_apres": ["{0} après {1} s", "{0} after {1} s"],
+    "service.identifiants": ["identifiants de station RTCM incohérents", "inconsistent RTCM station IDs"],
+    "service.interruption": ["observations interrompues au-delà de trois intervalles mesurés", "no new observations for over three measured intervals"],
     "service.sans_msm": ["aucune observation (messages MSM) reçue", "no observation (MSM messages) received"],
     "service.peu_sats": ["{0} satellites seulement (moins de {1})", "only {0} satellites (fewer than {1})"],
     "service.sans_position": ["position de la base (1005/1006) non reçue", "base position (1005/1006) not received"],

@@ -14,6 +14,7 @@
 #include "qc.h"
 
 #include "gnss_codec/gc_bits.h"
+#include "gnss_codec/gc_msm.h"
 #include "gnss_codec/gc_time.h"
 
 #include "mh_common.h"
@@ -41,7 +42,7 @@ static void put_frame(mh_buf *s, const uint8_t *p, size_t n)
 static void msm(mh_buf *s, uint16_t type, uint32_t epoch, const uint8_t *sats, size_t ns, const uint8_t *sigs,
 		size_t ng)
 {
-	uint8_t b[64];
+	uint8_t b[1023] = {0};
 	gc_bitwriter w;
 	gc_bw_init(&w, b, sizeof b);
 	gc_bw_u(&w, type, 12);
@@ -57,6 +58,11 @@ static void msm(mh_buf *s, uint16_t type, uint32_t epoch, const uint8_t *sats, s
 	gc_bw_u(&w, gm, 32);
 	size_t n = ns * ng;
 	gc_bw_u(&w, (1ull << n) - 1, n);
+	/* MSM7 complet, distances entières valides et cellules non réservées. */
+	for (size_t i = 0; i < ns; i++)
+		gc_bw_u(&w, 70, 8);
+	for (size_t i = 0; i < ns * 28 + n * 80; i++)
+		gc_bw_u(&w, 0, 1);
 	CHECK(!w.overflow);
 	put_frame(s, b, gc_bw_len_bytes(&w));
 }
@@ -176,8 +182,39 @@ static void banc_meme_antenne(void)
 	mh_buf_free(&out);
 }
 
+static void niveaux_msm(void)
+{
+	/* Tailles en octets, pour un satellite, un signal et une cellule active. */
+	static const size_t tailles[] = {0, 25, 26, 28, 30, 34, 32, 36};
+	for (unsigned niveau = 1; niveau <= 7; niveau++) {
+		uint8_t b[37] = {0};
+		gc_bitwriter w;
+		gc_bw_init(&w, b, sizeof b);
+		gc_bw_u(&w, 1070 + niveau, 12);
+		gc_bw_u(&w, 42, 12);
+		gc_bw_u(&w, 0, 49);
+		gc_bw_u(&w, 1, 64);
+		gc_bw_u(&w, 1, 32);
+		gc_bw_u(&w, 1, 1);
+		gc_msm_header h;
+		size_t n = tailles[niveau];
+		CHECK(gc_msm_observations(b, n, &h) == GC_OK);
+		CHECK(h.level == niveau && h.cells == 1 && h.satellites[0] == 64 && h.signals[0] == 32);
+		CHECK(gc_msm_observations(b, n - 1, &h) == GC_NONE);
+		CHECK(gc_msm_observations(b, n + 1, &h) == GC_NONE);
+		/* Valeurs réservées des mesures fines, sans invalider la distance entière. */
+		gc_bw_u(&w, 0, niveau < 4 ? 10 : (niveau == 4 || niveau == 6 ? 18 : 36));
+		if (niveau != 2)
+			gc_bw_u(&w, niveau >= 6 ? 524288 : 16384, niveau >= 6 ? 20 : 15);
+		if (niveau != 1)
+			gc_bw_u(&w, niveau >= 6 ? 8388608 : 2097152, niveau >= 6 ? 24 : 22);
+		CHECK(!w.overflow && gc_msm_observations(b, n, &h) == GC_NONE);
+	}
+}
+
 int main(void)
 {
+	niveaux_msm();
 	fenetre_complete_et_score();
 	banc_meme_antenne();
 	printf("test_qc : %d vérifications, %d échecs\n", checks, failures);
