@@ -73,6 +73,16 @@
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
    "commit": "f90d0c1"
   },
+  "base_attente": {
+   "ou": "true",
+   "raison": "Marques des nouvelles bases du contrat 20, vérifiées par check-noms-montages-http. Le témoin historique ne les écrivait pas.",
+   "commit": "6b6f01b"
+  },
+  "station_cles": {
+   "ou": "true",
+   "raison": "Associations durables du contrat 20, propres aux confirmations du Hub C.",
+   "commit": "6b6f01b"
+  },
   "_sqlx_migrations": [
    {
     "ou": "version = 161 AND description = 'dns dynamique'",
@@ -149,6 +159,12 @@
     "ou": "version = 193 AND description = 'rover derniere position'",
     "raison": "migration 0193 : date de la dernière position d’un rover dans le hub C. La référence ne contient pas cette migration.",
     "commit": "5199a1b",
+    "requise": true
+   },
+   {
+    "ou": "version = 196 AND description = 'liaison station'",
+    "raison": "migration 0196 du contrat 20, postérieure au témoin. Exiger exactement une ligne.",
+    "commit": "6b6f01b",
     "requise": true
    },
    {

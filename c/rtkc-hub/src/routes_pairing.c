@@ -16,6 +16,8 @@
 #include "gnss_codec/gc_geo.h"
 #include "castercfg.h"
 #include "noms_montages.h"
+#include "attente.h"
+#include "routes_near.h"
 #include "garde.h"
 #include "json.h"
 #include "log.h"
@@ -560,6 +562,12 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 		}
 		bool created = !exists && create;
 		if (created) {
+			int place = mh_attente_place(db);
+			if (place != 1) {
+				mh_db_rollback(db);
+				mh_api_error(c, place ? MH_E_INTERNAL : MH_E_TOO_MANY, nullptr, "bases en attente", place ? 0 : 600);
+				goto out;
+			}
 			/* create_base_tx */
 			if (!mh_valid_mountpoint(mp, mpl)) {
 				mh_db_rollback(db);
@@ -580,6 +588,9 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			int st = mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_BASE_INSERT, 4, v2, nullptr, t2));
 			mh_wipe(pw, sizeof pw);
 			if (st != 0)
+				goto out;
+			const char *attente[] = {mp, actor ? "true" : "false"};
+			if (mh_tx_step(c, db, mh_q(db, MH_ATTENTE_AJOUT, 2, attente, nullptr)))
 				goto out;
 		} else if (!exists) {
 			mh_db_rollback(db);
@@ -776,7 +787,7 @@ static bool try_accept(mh_ctx *c, mh_db *db, const char *id)
 {
 	policy_t p;
 	policy_load(db, &p);
-	if (!p.enabled) {
+	if (!p.enabled || !mh_near_acces_rovers(&c->app->cfg)) {
 		policy_free(&p);
 		return false;
 	}

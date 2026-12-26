@@ -170,7 +170,8 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 	*err = nullptr;
 	const char *v[1] = {"120"};
 	static const unsigned t[1] = {MH_OID_FLOAT8};
-	PGresult *r = mh_qt(db, SQL_RV_PUBLIC_BASES, 1, v, nullptr, t);
+	PGresult *r = mh_qt(db, "SELECT * FROM (" SQL_RV_PUBLIC_BASES ") b WHERE NOT EXISTS "
+				"(SELECT 1 FROM bases_en_attente a WHERE a.mountpoint=b.mountpoint) ORDER BY b.mountpoint", 1, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		*err = r;
 		return -1;
