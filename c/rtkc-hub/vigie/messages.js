@@ -11,6 +11,8 @@
   "use strict";
   var CATALOGUE = {
   /* CATALOGUE-DEBUT */
+    "decipede.pps": ["PPS du récepteur absent", "receiver PPS missing"],
+    "decipede.inclinaison": ["inclinaison de l'antenne changée de {0}° (seuil {1}°) ; le PPP du hub confirmera ou non un déplacement", "antenna tilt changed by {0}° (threshold {1}°). The hub PPP solution will check for movement"],
     "base.inscription": ["nouvelle base en validation", "new base awaiting approval"],
     "base.etat": ["état → {0}", "state → {0}"],
     "base.etat_auto": ["état → {0} (surveillance automatique)", "state → {0} (automatic monitoring)"],
