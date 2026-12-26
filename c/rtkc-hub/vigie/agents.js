@@ -160,7 +160,10 @@
       }).join("");
     }
     var hist = Array.isArray(d.resolues) ? d.resolues.filter(function (a) { return String(a.key).indexOf("fleet:") === 0 && dansSemaine(a.resolved_at); }) : [];
-    corps += hist.map(function (a) { return VA.constat(NIV[a.level] || "warn", VA.jourHeure(a.opened_at, lg), VA.esc(a.message)); }).join("");
+    if (hist.length) {
+      corps += '<details class="ag-historique" open><summary>' + (lg === "en" ? "History · 7 days" : "Historique · 7 jours") + "</summary>" +
+        hist.map(function (a) { return VA.constat(NIV[a.level] || "warn", VA.jourHeure(a.opened_at, lg), VA.esc(a.message)); }).join("") + "</details>";
+    }
     return VA.carte("cast", t.interne, t.passage, corps, "c7");
   }
 
@@ -215,11 +218,12 @@
     var reqs = !VA.enErreur(r) && r ? (r.requests || []) : [];
     if (VA.enErreur(b) || !b || (!b.configured && !reqs.length)) { return ""; }
     var euros = function (v) { return VA.nb(Number(v) || 0, lg, 2); };
-    var corps = VA.para(t.assistantIntro) + avertissement(t) +
+    var corps = VA.para(t.assistantIntro) +
       VA.cv(t.cle, b.configured ? t.cleOui : t.cleNon, b.configured ? "var(--okt)" : "var(--warnt)") +
       VA.cv(t.modele, esc(b.budget && b.budget.model)) +
       VA.cv(t.mois, t.moisV(euros(b.spent_month_eur), euros(b.budget && b.budget.monthly_eur), VA.nb(Number(b.requests_month) || 0, lg))) +
       VA.cv(t.parDemande, euros(b.budget && b.budget.per_request_max_eur) + " €");
+    corps += avertissement(t);
     if (operateur(d.me) && b.configured) {
       corps += '<div class="fg" style="margin-top:14px">' + VA.champ(t.question, saisie("ag-question", ""), { id: "ag-question", zone: true, max: 2000 }) +
         VA.champ(t.base, saisie("ag-base", ""), { id: "ag-base", max: 100 }) + '</div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' +
@@ -237,10 +241,10 @@
         VA.bouton(t.enregistrerBudget, { attrs: ' id="ag-budget"' }) + "</div></details>";
     }
     if (reqs.length) {
-      corps += '<h3 style="margin:18px 0 6px;font-size:15px">' + t.demandes + "</h3>" + reqs.map(function (q) {
+      corps += '<h3 style="margin:18px 0 6px;font-size:15px">' + t.demandes + "</h3>" + reqs.map(function (q, i) {
         var tete = esc(t.etats[q.status] || q.status) + " · " + VA.jourHeure(q.created_at, lg) + " · " + esc(q.by || "—") + (q.mountpoint ? " · " + esc(q.mountpoint) : "") +
           (typeof q.cost_eur === "number" ? " · " + VA.nb(q.cost_eur, lg, 3) + " €" : "");
-        return '<details style="padding:10px 0;border-top:1px solid var(--line)"><summary style="cursor:pointer;font-size:13.5px;color:var(--ink2)">' + tete + " — " + esc(String(q.question).slice(0, 120)) +
+        return '<details' + (i === 0 && (q.answer || q.error) ? " open" : "") + ' style="padding:10px 0;border-top:1px solid var(--line)"><summary style="cursor:pointer;font-size:13.5px;color:var(--ink2)">' + tete + " — " + esc(String(q.question).slice(0, 120)) +
           '</summary><p style="margin:8px 0 0;white-space:pre-wrap;font-size:14px;color:var(--ink2)">' + esc(q.question) + "</p>" +
           (q.answer ? '<p style="margin:8px 0 0;white-space:pre-wrap;font-size:14px;color:var(--ink)">' + esc(q.answer) + "</p>" : "") +
           (q.error ? '<p style="margin:8px 0 0;font-size:14px;color:var(--errt)">' + esc(q.error) + "</p>" : "") +
@@ -266,7 +270,12 @@
 
   function contenu(lg, d) {
     var t = T[lg], ajouts = carteAssistant(lg, t, d) + carteDiag(lg, t, d);
-    return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + VA.entetePage(t.titre, t.intro, "") +
+    var bilan = "";
+    if (!VA.enErreur(d.propositions) && Array.isArray(d.propositions.proposals)) {
+      var n = d.propositions.proposals.filter(function (p) { return p.status === "pending"; }).length;
+      bilan = VA.bilan(t.attente + " · " + VA.nb(n, lg), n ? "warn" : "ok");
+    }
+    return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + VA.entetePage(t.titre, t.intro, "") + bilan +
       '<div class="g">' + carteInterne(lg, t, d) + carteComptes(lg, t, d) + "</div>" +
       // Partie ajoutée (protocole de comparaison v2), seulement quand elle a un panneau.
       (ajouts ? '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>" : "");

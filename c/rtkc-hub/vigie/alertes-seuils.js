@@ -142,11 +142,11 @@
 
   function carteEscalade(d, lg, t) {
     var x = d.escalade;
-    if (VA.enErreur(x)) { return VA.carte("bell", t.escT, "", illisible(x, lg, t), "c12", ' id="escalade"'); }
+    if (VA.enErreur(x)) { return VA.carte("bell", t.escT, "", illisible(x, lg, t), "c6", ' id="escalade"'); }
     var a = admin(d), nom = VA.esc(t.escT + t.deux + (x.enabled ? t.active : t.coupe));
-    var h = '<div class="reg">' + (a ? '<button type="button" id="as-inter" class="interrupteur gd" role="switch" aria-checked="' + !!x.enabled + '" data-on="' + !!x.enabled + '" aria-label="' + nom + '" style="border:0;padding:0;margin-top:2px"><span></span></button>'
+    var h = '<div class="as-etat"><span class="rgt">' + (x.enabled ? t.active : t.coupe) + '</span>' + (a ? '<button type="button" id="as-inter" class="interrupteur gd" role="switch" aria-checked="' + !!x.enabled + '" data-on="' + !!x.enabled + '" aria-label="' + nom + '" style="border:0;padding:0;margin-top:2px"><span></span></button>'
       : '<span class="interrupteur" role="img" data-on="' + !!x.enabled + '" aria-label="' + nom + '" style="margin-top:2px"><span></span></span>') +
-      '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + (x.enabled ? t.active : t.coupe) + '</div><div class="rgx">' + t.escX + " " + t.escOk + " " + t.escOrigine + "</div>" + annonce("escalade") + "</div></div>";
+      '</div><div class="rgx">' + t.escX + " " + t.escOk + " " + t.escOrigine + "</div>" + annonce("escalade");
     if (x.setting_unreadable) { h += '<div style="margin-top:12px">' + VA.message("err", t.illisible) + "</div>"; }
     if (x.email_set && !x.mail_ready) { h += '<div style="margin-top:12px">' + VA.message("warn", t.sansSmtp) + "</div>"; }
     if (a) {
@@ -163,7 +163,7 @@
     h += '<h3 style="margin:18px 0 6px;font-size:14px;font-weight:600">' + t.recents + "</h3>" + (r.length ? r.map(function (l) {
       return VA.cv(VA.jourHeure(l.at, lg) + " · " + t.alerteN(VA.esc(l.alert_id)), [l.email ? t.cCourriel : "", l.webhook ? t.cWebhook : ""].filter(Boolean).join(", ") || "—");
     }).join("") : '<p style="margin:0;font-size:13px;color:var(--mut)">' + t.aucune + "</p>");
-    return VA.carte("bell", t.escT, "", h, "c12", ' id="escalade"');
+    return VA.carte("bell", t.escT, "", h, "c6", ' id="escalade"');
   }
 
   function carteFlux(d, lg, t) {
@@ -196,9 +196,13 @@
   }
 
   function contenu(lg, d) {
-    var t = T[lg];
-    return VA.entetePage(t.titre, t.intro) + '<div class="g">' + carteEscalade(d, lg, t) + carteFlux(d, lg, t) + carteSurveillance(d, lg, t) +
-      carteLecture(d, lg, t, "controle", "cast", t.envCtl) + carteLecture(d, lg, t, "serveur", "box", t.fixes + " " + t.absents) + cartePpp(d, lg, t) + "</div>";
+    var t = T[lg], x = d.escalade, bilan = "";
+    if (!VA.enErreur(x)) {
+      var delai = x.enabled ? " · " + VA.nb(x.delay_min, lg) + " min · " + (x.critical_only ? t.critiques : t.toutes) : "";
+      bilan = VA.bilan(t.escEn(x.enabled) + delai, x.setting_unreadable || (x.email_set && !x.mail_ready) ? "warn" : x.enabled ? "ok" : "");
+    }
+    return VA.entetePage(t.titre, t.intro) + bilan + '<div class="g">' + carteEscalade(d, lg, t) + cartePpp(d, lg, t) + carteSurveillance(d, lg, t) + carteFlux(d, lg, t) +
+      carteLecture(d, lg, t, "controle", "cast", t.envCtl) + carteLecture(d, lg, t, "serveur", "box", t.fixes + " " + t.absents) + "</div>";
   }
 
   function brancher(main, d, outils) {

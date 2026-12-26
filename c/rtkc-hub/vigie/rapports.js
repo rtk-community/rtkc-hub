@@ -97,7 +97,7 @@
         corps = g.map(function (x) {
           return VA.ligneTel(esc(titre(x, t)), '<span style="font-family:' + VA.MONO + '">' + VA.nb(x.count, lg) + "</span>",
             esc((t.originesCourtes || {})[x.origin] || t.origines[x.origin] || x.origin) + " · " + VA.quand(x.last_at_utc, lg),
-            ' role="button" tabindex="0"');
+            ' class="rp-ligne" role="button" tabindex="0"');
         }).join("");
       } else {
         corps = VA.tableau(t.cols, g.map(function (x) {
@@ -106,7 +106,9 @@
         }), 760);
       }
     }
-    return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + VA.entetePage(t.titre, t.intro, "") +
+    var periode = t.periodes.filter(function (p) { return p[0] === st.heures; })[0];
+    var bilan = VA.enErreur(r) ? "" : VA.bilan(periode[1] + " · " + t.groupes + " · " + meta);
+    return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + VA.entetePage(t.titre, t.intro, "") + bilan +
       '<div class="g">' + (haut ? "<!-- vigie:ajouts-haut -->" + haut + "<!-- /vigie:ajouts-haut -->" : "") +
       VA.carte("box", t.groupes, meta, corps, "c12") + "</div>";
   }

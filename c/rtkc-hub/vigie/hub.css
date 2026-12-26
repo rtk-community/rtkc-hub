@@ -476,3 +476,15 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .dlg .pied button.rv-coupure{background:var(--err)!important;color:var(--onacc)!important;border-color:transparent!important}
 .app.pages-hub .dlg label:has(#md-drop)[hidden]{display:none!important}
 .app.pages-hub #rc-journal,.app.pages-hub #rc-totaux,.app.pages-hub #fiche{scroll-margin-top:12px}
+/* Alertes et rapports : le total reste à côté du titre, même sur téléphone. */
+.app.pages-hub .va-entete{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.app.pages-hub .va-entete>span:first-child{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--rubrique);background:color-mix(in srgb,var(--rubrique) 10%,transparent)}
+.app.pages-hub .va-entete h2{margin:0;font-size:18px}
+.app.pages-hub .al-ligne,.app.pages-hub .rp-ligne,.app.pages-hub #ag-props,.app.pages-hub #al-donnees{overflow-wrap:anywhere}
+.app.pages-hub .rp-ligne{cursor:pointer}
+.app.pages-hub #al-joints[hidden]{display:none}
+.app.pages-hub #al-joints:not([hidden]){margin-top:22px}
+.app.pages-hub .as-etat{display:flex;gap:10px;justify-content:flex-end;align-items:center;min-height:44px;margin-bottom:10px}
+.app.pages-hub .as-etat .rgt{font-size:14px;font-weight:600}
+.app.pages-hub #ag-avertissement,.app.pages-hub .ag-historique{margin-top:14px!important}
+.app.pages-hub .ag-historique>summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:600;border-top:1px solid var(--line)}
