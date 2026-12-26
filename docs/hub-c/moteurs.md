@@ -120,3 +120,5 @@ Les identifiants uniques emploient 1 à 64 caractères ASCII parmi lettres, chif
 Une révision obsolète ou un verrou occupé donne 409. Un conflit de ressources ou un dépassement refusé donne 409 et un bilan. Une entrée invalide donne 400. Une destination d’écriture non configurée ou illisible donne 503. Le Hub ne remplace jamais silencieusement une configuration corrompue.
 
 Voir les [fichiers locaux et les essais de Vigie](vbs-plus-vigie.md).
+
+Les recommandations, les ressources et les fiches par usage restent accessibles dans [Conseil par usage](../../c/rtkc-hub/vigie/moteurs.html#conseil). Les rovers des points virtuels sont dans le volet voisin de NEAR.

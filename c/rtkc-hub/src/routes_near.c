@@ -315,6 +315,29 @@ static char *lire(const char *dossier, const char *nom, size_t *n)
 	return mh_buf_steal(&b, nullptr);
 }
 
+bool mh_near_acces_rovers(const mh_config *cfg)
+{
+	size_t n = 0;
+	char *yaml = lire(cfg->caster_config_dir, "caster.yaml", &n);
+	bool actif = false;
+	for (size_t i = 0; yaml && i < n;) {
+		const char *debut = yaml + i, *nl = memchr(debut, '\n', n - i);
+		size_t fin = nl ? (size_t)(nl - yaml) : n;
+		const char cle[] = "rover_auth_file:";
+		if (fin - i >= sizeof cle - 1 && !memcmp(debut, cle, sizeof cle - 1)) {
+			size_t j = i + sizeof cle - 1;
+			while (j < fin && (yaml[j] == ' ' || yaml[j] == '\t'))
+				j++;
+			actif = j < fin && (yaml[j] == '/' || yaml[j] == '.' ||
+				((yaml[j] == '"' || yaml[j] == '\'') && j + 1 < fin && yaml[j+1] == '/'));
+			break;
+		}
+		i = fin + 1;
+	}
+	free(yaml);
+	return actif;
+}
+
 int mh_near_suit_droits(const mh_config *cfg)
 {
 	size_t n = 0;
@@ -388,11 +411,33 @@ typedef struct {
 	json_t *releve;	 /* relevé du caster, ou nul */
 	ou *pos;	 /* positions en direct, triées par numéro de session */
 	size_t npos;
+	bool generale;
 	bool limiter;	 /* tout le réseau réservé, et NEAR suit la liste de chaque compte */
 	PGresult *comptes; /* alors : comptes connectés, triés par nom */
 	int64_t choisies, servables, changees, avant, apres;
 	const char *cause; /* effet inconnu : pourquoi */
 } donnees;
+
+static int releve(mh_ctx *c, mh_db *db, donnees *d)
+{
+	const char *w[1] = {MH_VIRT_KEY};
+	PGresult *r = mh_q(db, "SELECT value::text, extract(epoch FROM now() - updated_at)::float8 FROM settings WHERE key = $1", 1, w,
+		 nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		return -1;
+	}
+	if (PQntuples(r) == 1 && !PQgetisnull(r, 0, 0))
+		d->releve = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+	const char *etat = json_string_value(json_object_get(d->releve, "state"));
+	if (!etat || strcmp(etat, "ok") != 0)
+		d->cause = "caster";
+	else if (strtod(PQgetvalue(r, 0, 1), nullptr) > (double)MH_NEAR_RELEVE_S)
+		d->cause = "stale";
+	PQclear(r);
+	return 0;
+}
 
 /* Ce que la base de données sait : relevé du caster, positions, effet sur les bases choisies. Les
  * bases qui resteraient écartées malgré « servir » (antenne déplacée, réservées) sont rendues dans
@@ -418,6 +463,7 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool se
 	PQclear(r);
 	r = mh_qt(db,
 		  "SELECT mountpoint FROM base_near WHERE moved_at IS NOT NULL AND mountpoint = ANY($1) AND (excluded OR NOT $2)\n"
+		  "UNION SELECT mountpoint FROM bases_en_attente WHERE mountpoint = ANY($1)\n"
 		  "UNION SELECT mountpoint FROM rover_reserved_mounts WHERE mountpoint = ANY($1)\n"
 		  "  AND NOT EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
 		  "      AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)",
@@ -425,19 +471,8 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool se
 	if (!mh_db_ok(r))
 		goto echec;
 	*reste = r;
-	const char *w[1] = {MH_VIRT_KEY};
-	r = mh_q(db, "SELECT value::text, extract(epoch FROM now() - updated_at)::float8 FROM settings WHERE key = $1", 1, w,
-		 nullptr);
-	if (!mh_db_ok(r))
-		goto echec;
-	if (PQntuples(r) == 1 && !PQgetisnull(r, 0, 0))
-		d->releve = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
-	const char *etat = json_string_value(json_object_get(d->releve, "state"));
-	if (!etat || strcmp(etat, "ok") != 0)
-		d->cause = "caster";
-	else if (strtod(PQgetvalue(r, 0, 1), nullptr) > (double)MH_NEAR_RELEVE_S)
-		d->cause = "stale";
-	PQclear(r);
+	if (releve(c, db, d))
+		return -1;
 	if (d->cause)
 		return 0;
 	r = mh_q(db,
@@ -560,7 +595,7 @@ static int rovers(const donnees *d, fiche *v, size_t nb, const liste *l, mh_near
 	json_array_foreach(mps, j, x)
 	{
 		const char *ty = json_string_value(json_object_get(x, "type")), *nm = json_string_value(json_object_get(x, "name"));
-		if (ty && nm && !strcmp(ty, "near") && json_object_set_new(near, nm, json_true()) != 0) {
+		if (ty && nm && (!d->generale || !strcmp(nm, "NEAR")) && !strcmp(ty, "near") && json_object_set_new(near, nm, json_true()) != 0) {
 			json_decref(near);
 			return -1;
 		}
@@ -597,7 +632,8 @@ static bool near_present(const donnees *d)
 	json_array_foreach(mps, j, x)
 	{
 		const char *ty = json_string_value(json_object_get(x, "type"));
-		if (ty && !strcmp(ty, "near") && !json_is_false(json_object_get(x, "in_sourcetable")))
+		const char *nom = json_string_value(json_object_get(x, "name"));
+		if (ty && (!d->generale || (nom && !strcmp(nom, "NEAR"))) && !strcmp(ty, "near") && !json_is_false(json_object_get(x, "in_sourcetable")))
 			return true;
 	}
 	return false;
@@ -605,7 +641,7 @@ static bool near_present(const donnees *d)
 
 /* Calcul sans la base de données. -1 : mémoire. */
 static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const size_t *mpl, size_t nn, bool exclure,
-		    const PGresult *reste, double *avance, mh_near_bilan *bilan)
+		    const PGresult *reste, double *avance, double suite, double alerte, mh_near_bilan *bilan)
 {
 	int rc = -1;
 	size_t n = 0, nb = 0, nr = 0, i;
@@ -665,7 +701,7 @@ static int calculer(const mh_config *cfg, donnees *d, char *const *mps, const si
 		d->avant += b[i].avant;
 		d->apres += b[i].apres;
 	}
-	rc = mh_near_simuler(b, nb, w, nr, *avance, cfg->rover_max_distance_km, bilan);
+	rc = mh_near_simuler(b, nb, w, nr, *avance, suite ? suite : *avance, alerte, bilan);
 out:
 	free(b);
 	free(w);
@@ -674,6 +710,18 @@ out:
 	free(v);
 	free(txt);
 	return rc;
+}
+
+static bool limite_apercu(mh_ctx *c, const mh_user *u)
+{
+	char cle[48];
+	snprintf(cle, sizeof cle, "near:%" PRId64, u->id);
+	uint64_t attente = mh_limiter_check(mh_limiter(), cle, MH_NEAR_APERCUS_MIN, mh_now_s());
+	if (attente) {
+		mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)attente);
+		return false;
+	}
+	return true;
 }
 
 /* POST /api/v1/near/preview */
@@ -698,13 +746,8 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 		goto out;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
-	char cle[48];
-	snprintf(cle, sizeof cle, "near:%" PRId64, u.id);
-	uint64_t attente = mh_limiter_check(mh_limiter(), cle, MH_NEAR_APERCUS_MIN, mh_now_s());
-	if (attente) {
-		mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)attente);
+	if (!limite_apercu(c, &u))
 		goto done;
-	}
 	if (mh_body_deny(c, "NearPreview", f, 4) != 0)
 		goto done;
 	if (mh_bases_choisir(c, db, &f[0], &f[1], q, &ch) != 0)
@@ -727,12 +770,13 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 	d.limiter = mh_near_suit_droits(&c->app->cfg) == 1;
 	if (charger(c, db, noms.data, f[2].b, seule, &d, &reste) != 0)
 		goto fields;
+	double alerte = mh_near_alerte_km(db, &c->app->cfg);
 	/* Le calcul se fait sans garder de connexion. */
 	mh_db_release(c->app->db, db);
 	db = nullptr;
 	double avance = MH_NEAR_AVANCE_M;
 	mh_near_bilan b = {0};
-	if (!d.cause && calculer(&c->app->cfg, &d, ch.mps, ch.mpl, ch.n, f[2].b, reste, &avance, &b) != 0) {
+	if (!d.cause && calculer(&c->app->cfg, &d, ch.mps, ch.mpl, ch.n, f[2].b, reste, &avance, 0, alerte, &b) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto fields;
 	}
@@ -754,7 +798,7 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 			       connu ? json_integer((json_int_t)d.apres) : json_null(), "rovers", rov, "faithful",
 			       connu ? json_boolean(b.non_retrouves == 0) : json_null(), "truncated",
 			       (int)json_is_true(json_object_get(d.releve, "truncated")), "hysteresis_m",
-			       connu ? json_real(avance) : json_null(), "alert_km", c->app->cfg.rover_max_distance_km));
+			       connu ? json_real(avance) : json_null(), "alert_km", alerte));
 fields:
 	mh_fields_free(f, 4);
 done:
@@ -783,4 +827,268 @@ void mh_h_c_seul_near_state(mh_ctx *c)
 		mh_user_free(&u);
 	}
 	mh_db_release(c->app->db, db);
+}
+
+/* Réglage du réseau. Aucune liste de sessions, aucune identité dans la réponse. */
+static double avance_fichier(const mh_config *cfg, bool *modifiable)
+{
+	size_t n = 0;
+	char *s = lire(cfg->caster_config_dir, "caster.yaml", &n);
+	double v = s ? mh_near_avance(s, n) : MH_NEAR_AVANCE_M;
+	*modifiable = s && !mh_near_bloc(s, n, 0, nullptr);
+	free(s);
+	return v;
+}
+
+static json_t *comptages(mh_db *db, json_t *releve_caster)
+{
+	/* La requête ne transmet ni positions, ni identités. Une seule cause par base. */
+	char *txt = json_dumps(releve_caster, JSON_COMPACT);
+	if (!txt)
+		return nullptr;
+	const char *v[] = {txt};
+	PGresult *r = mh_q(db,
+		"WITH b AS (SELECT x.mountpoint mp, b.state, CASE WHEN x.near_candidate THEN 'ok' "
+		"WHEN n.moved_at IS NOT NULL THEN 'moved' WHEN m.mountpoint IS NOT NULL AND NOT EXISTS "
+		"(SELECT 1 FROM settings WHERE key='" MH_RC_REGLAGE "' AND value->'reserve_all'='true'::jsonb) THEN 'reserved' "
+		"WHEN n.excluded THEN 'removed' ELSE 'other' END statut "
+		"FROM jsonb_to_recordset($1::jsonb->'bases') x(mountpoint text, near_candidate boolean, exclusion text) "
+		"LEFT JOIN bases b USING(mountpoint) LEFT JOIN base_near n USING(mountpoint) "
+		"LEFT JOIN rover_reserved_mounts m USING(mountpoint) "
+		"WHERE coalesce(x.exclusion,'') NOT IN ('ssr','ppp_rtk','virtual_line')), "
+		"rv AS (SELECT * FROM jsonb_to_recordset($1::jsonb->'rovers') "
+		"x(mountpoint text,served_by text,distance_km float8) WHERE mountpoint='NEAR') "
+		"SELECT jsonb_build_object('total',count(*),'offered',count(*) FILTER(WHERE statut='ok'),"
+		"'offered_to_validate',count(*) FILTER(WHERE statut='ok' AND state='validation'),"
+		"'outside',jsonb_build_object('moved',count(*) FILTER(WHERE statut='moved'),"
+		"'reserved',count(*) FILTER(WHERE statut='reserved'),'removed',count(*) FILTER(WHERE statut='removed'),"
+		"'other',count(*) FILTER(WHERE statut='other')),'moved_mountpoint',"
+		"CASE WHEN count(*) FILTER(WHERE statut='moved')=1 THEN min(mp) FILTER(WHERE statut='moved') END)::text,"
+		"(SELECT jsonb_build_object('connected',count(*),'served',count(*) FILTER(WHERE served_by<>'none'),"
+		"'median_km',round((percentile_cont(0.5) WITHIN GROUP (ORDER BY distance_km) "
+		"FILTER(WHERE served_by='base'))::numeric,1))::text FROM rv) FROM b", 1, v, nullptr);
+	free(txt);
+	json_t *o = nullptr;
+	if (mh_db_ok(r) && PQntuples(r) == 1) {
+		json_t *b = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+		json_t *rv = mh_json_parse_serde(PQgetvalue(r, 0, 1), (size_t)PQgetlength(r, 0, 1));
+		o = json_pack("{s:o,s:o}", "bases", b, "rovers", rv);
+	}
+	PQclear(r);
+	return o;
+}
+
+static json_t *valeurs(const mh_near_reglage *r, double avance)
+{
+	return json_pack("{s:b,s:f,s:f}", "enabled", (int)r->actif, "hysteresis_m", r->avance ? r->avance : avance,
+			 "alert_km", r->km);
+}
+
+static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, int sync, const char *erreur)
+{
+	const mh_config *cfg = &c->app->cfg;
+	mh_near_reglage r;
+	donnees d = {.generale = true};
+	if (mh_near_lire(db, cfg->rover_max_distance_km, &r)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return;
+	}
+	if (releve(c, db, &d))
+		return;
+	bool modifiable;
+	double avance = avance_fichier(cfg, &modifiable);
+	bool pending = sync < 0 || mh_caster_pending(cfg) || (!d.cause && near_present(&d) != r.actif) ||
+		       (r.avance && r.avance != avance);
+	json_t *res = d.cause ? json_pack("{s:n,s:n}", "bases", "rovers") : comptages(db, d.releve);
+	json_t *v = valeurs(&r, avance);
+	json_t *infos = json_pack("{s:{s:f,s:f},s:{s:[i,i,i,i],s:[i,i,i]},s:b,s:b,s:b,s:s,s:s?,s:s?,s:b}",
+		"defaults", "hysteresis_m", MH_NEAR_AVANCE_M, "alert_km", cfg->rover_max_distance_km,
+		"choices", "hysteresis_m", 500, 1000, 2000, 5000, "alert_km", 20, 50, 100,
+		"hysteresis_adjustable", (int)modifiable, "pending", (int)pending, "editable", u->role == MH_ROLE_ADMIN,
+		"state", d.cause ? "unknown" : "ok", "cause", d.cause, "at", json_string_value(json_object_get(d.releve, "at")),
+		"truncated", (int)json_is_true(json_object_get(d.releve, "truncated")));
+	if (!res || !infos || !v || json_object_update(res, v) || json_object_update(res, infos)) {
+		json_decref(res);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	} else {
+		if (ecriture) {
+			if (sync >= 0 && r.avance && r.avance != avance) {
+				json_object_set_new(res, "caster_reloaded", json_false());
+				json_object_set_new(res, "caster_error", json_string("avance NEAR en attente"));
+			} else {
+				mh_near_dire_caster(cfg, res, u, sync, erreur);
+			}
+		}
+		mh_resp_json(c, 200, res);
+	}
+	json_decref(v);
+	json_decref(infos);
+	json_decref(d.releve);
+}
+
+void mh_h_c_seul_near_get(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (!mh_auth_user(c, db, &u)) {
+		if (mh_staff(c, &u))
+			etat_general(c, db, &u, false, 0, "");
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
+}
+
+static bool enregistrer(mh_db *db, const mh_user *u, const json_t *modifs, json_t *avant, json_t *apres)
+{
+	char id[32];
+	snprintf(id, sizeof id, "%" PRId64, u->id);
+	json_t *det = json_pack("{s:o,s:o}", "before", avant, "after", apres);
+	char *journal = det ? json_dumps(det, JSON_COMPACT) : nullptr, *txt = json_dumps(modifs, JSON_COMPACT);
+	json_decref(det);
+	const char *v[] = {txt, id, journal};
+	PGresult *r = !txt || !journal ? nullptr : mh_q(db,
+		"WITH e AS (INSERT INTO settings (key,value,updated_at) VALUES ('" MH_NEAR_REG "',$1::jsonb,now()) "
+		"ON CONFLICT (key) DO UPDATE SET value = settings.value || EXCLUDED.value, updated_at = now()) "
+		"INSERT INTO moderation_log(actor,action,target,details) VALUES ($2::bigint,'near_settings','NEAR',$3::jsonb)",
+		3, v, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	free(txt);
+	free(journal);
+	return ok;
+}
+
+void mh_h_c_seul_near_put(mh_ctx *c)
+{
+	const mh_config *cfg = &c->app->cfg;
+	double origine = cfg->rover_max_distance_km;
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[] = {{.name = "enabled", .type = MH_T_OPT_BOOL}, {.name = "hysteresis_m", .type = MH_T_OPT_F64},
+			{.name = "alert_km", .type = MH_T_OPT_F64}};
+	bool tx = false, modifiable;
+	json_t *modifs = nullptr;
+	if (mh_auth_user(c, db, &u))
+		goto fin;
+	if (!mh_require(c, &u, MH_ROLE_ADMIN) || mh_body_deny(c, "NearSettings", f, 3))
+		goto done;
+	if (!(f[0].present || f[1].present || f[2].present) || f[0].null || f[1].null || f[2].null ||
+	    (f[1].present && !mh_near_valide(f[1].d, true, origine)) ||
+	    (f[2].present && !mh_near_valide(f[2].d, false, origine))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "réglage NEAR invalide", 0);
+		goto done;
+	}
+	if (mh_db_begin(db))
+		goto erreur;
+	tx = true;
+	/* La première écriture aussi doit sérialiser la lecture de l'état antérieur. */
+	PGresult *q = mh_q(db, "SELECT pg_advisory_xact_lock(hashtext('" MH_NEAR_REG "'))", 0, nullptr, nullptr);
+	bool ok = mh_db_ok(q);
+	PQclear(q);
+	mh_near_reglage r;
+	if (!ok || mh_near_lire(db, origine, &r))
+		goto erreur;
+	double avance = avance_fichier(cfg, &modifiable);
+	if (f[1].present && !modifiable) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr, "avance non réglable", 0);
+		goto done;
+	}
+	mh_near_reglage apres = r;
+	modifs = json_object();
+	if (!modifs)
+		goto erreur;
+	if (f[0].present && f[0].b != r.actif) {
+		apres.actif = f[0].b;
+		json_object_set_new(modifs, "enabled", json_boolean(apres.actif));
+	}
+	if (f[1].present && f[1].d != (r.avance ? r.avance : avance)) {
+		apres.avance = f[1].d;
+		json_object_set_new(modifs, "hysteresis_m", json_real(apres.avance));
+	}
+	bool recharger = json_object_size(modifs) != 0;
+	if (f[2].present && f[2].d != r.km) {
+		apres.km = f[2].d;
+		json_object_set_new(modifs, "alert_km", json_real(apres.km));
+	}
+	if (json_object_size(modifs) && !enregistrer(db, &u, modifs, valeurs(&r, avance), valeurs(&apres, avance)))
+		goto erreur;
+	if (mh_db_commit(db))
+		goto erreur;
+	tx = false;
+	char detail[512] = "";
+	int sync = recharger ? mh_caster_sync(db, cfg, detail, sizeof detail) : 0;
+	etat_general(c, db, &u, true, sync, sync < 0 ? "application au caster en attente" : "");
+	goto done;
+erreur:
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+done:
+	if (tx)
+		mh_db_rollback(db);
+	json_decref(modifs);
+	mh_fields_free(f, 3);
+	mh_user_free(&u);
+fin:
+	mh_db_release(c->app->db, db);
+}
+
+void mh_h_c_seul_near_settings_preview(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f = {.name = "hysteresis_m", .type = MH_T_F64};
+	donnees d = {0}; /* L’avance vaut pour tous les montages de type near. */
+	PGresult *reste = nullptr;
+	if (mh_auth_user(c, db, &u))
+		goto out;
+	if (!mh_require(c, &u, MH_ROLE_ADMIN) || !limite_apercu(c, &u) || mh_body_deny(c, "NearAdvance", &f, 1))
+		goto done;
+	if (!mh_near_valide(f.d, true, 0)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "avance invalide", 0);
+		goto done;
+	}
+	const mh_config *cfg = &c->app->cfg;
+	d.limiter = mh_near_suit_droits(cfg) == 1;
+	if (charger(c, db, "{}", false, false, &d, &reste))
+		goto done;
+	mh_db_release(c->app->db, db);
+	db = nullptr;
+	bool modifiable;
+	double avant = avance_fichier(cfg, &modifiable);
+	mh_near_bilan b = {0};
+	if (!d.cause && calculer(cfg, &d, nullptr, nullptr, 0, false, reste, &avant, f.d, 0, &b)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto done;
+	}
+	bool quatre = false;
+	size_t pos;
+	json_t *mp;
+	json_array_foreach(json_object_get(d.releve, "mountpoints"), pos, mp) {
+		const char *nom = json_string_value(json_object_get(mp, "name"));
+		const char *type = json_string_value(json_object_get(mp, "type"));
+		if (nom && !strcmp(nom, "NEAR4") && type && !strcmp(type, "near"))
+			quatre = true;
+	}
+	json_t *rv = d.cause ? json_null() : json_pack("{s:I,s:I,s:I,s:I,s:o}", "total", (json_int_t)b.total,
+		"change", (json_int_t)b.change, "unknown", (json_int_t)b.inconnus, "not_reproduced", (json_int_t)b.non_retrouves,
+		"longest_km", b.change ? json_real(round(b.plus_loin_km * 10) / 10) : json_null());
+	mh_resp_json(c, 200, json_pack("{s:s,s:s?,s:s?,s:b,s:f,s:f,s:b,s:o,s:o}", "state", d.cause ? "unknown" : "ok",
+		"cause", d.cause, "at", json_string_value(json_object_get(d.releve, "at")),
+		"truncated", (int)json_is_true(json_object_get(d.releve, "truncated")), "hysteresis_before_m", avant,
+		"hysteresis_after_m", f.d, "near4", (int)quatre, "faithful", d.cause ? json_null() : json_boolean(!b.non_retrouves && !b.inconnus), "rovers", rv));
+done:
+	PQclear(reste);
+	PQclear(d.comptes);
+	free(d.pos);
+	json_decref(d.releve);
+	mh_fields_free(&f, 1);
+	mh_user_free(&u);
+out:
+	if (db)
+		mh_db_release(c->app->db, db);
 }

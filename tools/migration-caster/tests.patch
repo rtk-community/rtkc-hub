@@ -82,3 +82,312 @@ index 8a638e7..d8f7a43 100644
 +++ b/tests/test_reprise.c
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
+diff --git a/tests/service.py b/tests/service.py
+index 32f7e96..4725353 100644
+--- a/tests/service.py
++++ b/tests/service.py
+@@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
++# Même rapport entre les deux délais qu'avec les réglages d'origine (60 s chacun).
++CONFIG_VBS_CONTINUITE = CONFIG_VBS.replace("idle_max_delay: 30", "idle_max_delay: 6").replace(
++    "ntripcli_default_read_timeout: 2", "ntripcli_default_read_timeout: 6")
++
++
++def scenarios_vbs_continuite(travail, proc):
++    """GGA différée puis amont silencieux. En cours de service, préparer le changement
++    sans perdre les observations de la base ni envoyer prématurément la position VBS."""
++    src, position = base2_vbs(PORT_VBS)
++    ancienne = trame(1077, 30, 1)
++    with src, ecoute_vbs() as v, cnx(PORT_VBS) as r:
++        r.sendall(b"GET /VBS HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
++        lire(r, 2, jusqua=b"\r\n\r\n")
++        time.sleep(2)
++        r.sendall(gga_vbs(lat_a(30)))
++        u, _ = v.accept()
++        with u:
++            lire(u, 2, jusqua=b"\r\n\r\n")
++            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
++            d, _ = lire(r, 6, n=len(position))
++            verifie(d == position, "vbs-continuité : repli avant expiration du rover")
++            if d != position:
++                return
++            src.sendall(ancienne)
++            verifie(lire(r, 2, n=len(ancienne))[0] == ancienne, "vbs-continuité : reprise dans la même session")
++
++        with rover_vbs_cas(PORT_VBS, lat_a(5)) as mobile:
++            verifie(lire(mobile, 2, n=len(position))[0] == position, "vbs-continuité : départ sur BASE2")
++            # Recalcul de la distance à partir de 10 s, BASE2 active entre-temps.
++            debut = time.monotonic()
++            while time.monotonic() - debut < 10.5:
++                src.sendall(ancienne)
++                verifie(lire(mobile, 2, n=len(ancienne))[0] == ancienne, "vbs-continuité : BASE2 présente")
++                time.sleep(1)
++            mobile.sendall(gga_vbs(lat_a(30)))
++            u, _ = v.accept()
++            with u:
++                lire(u, 2, jusqua=b"\r\n\r\n")
++                pos_vbs, obs_vbs = trame(1005, 19, 3), msm_essai(1077, False)
++                u.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + pos_vbs + msm_essai(1077, False, satellite=0) + obs_vbs[:8])
++                src.sendall(ancienne)
++                verifie(lire(mobile, 2, n=len(ancienne))[0] == ancienne,
++                        "vbs-continuité : BASE2 reste seule servie pendant la préparation")
++                u.sendall(obs_vbs[8:])
++                attendu = pos_vbs + obs_vbs
++                verifie(lire(mobile, 2, n=len(attendu))[0] == attendu,
++                        "vbs-continuité : position puis observation VBS complète")
++                src.sendall(ancienne)
++                u.sendall(obs_vbs)
++                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
++
++
+@@ -894 +946 @@ def scenarios_vbs_reessai(travail, proc):
+-    t = trame(1077, 30, 5)
++    t = msm_essai(1077, False, station=5)
+@@ -948 +1000 @@ def scenarios_vbs_reessai(travail, proc):
+-    flux = trame(1077, 25, 6)
++    flux = msm_essai(1077, False, station=6, epoch=124456)
+@@ -1742,0 +1795,88 @@ def scenarios_near_journal(travail, proc):
++CONFIG_HISTORIQUE_ROVER = """listen:
++  - port: %d
++    ip: 127.0.0.1
++source_auth_file: source.auth
++sourcetable_file: sourcetable.dat
++log: caster.log
++log_level: INFO
++history_rover_csv: rovers.csv
++history_retention_days: 0
++rtcm_filter:
++  - apply: NEAR
++    pass: 1005,1004,1077
++""" % (PORT + 3)
++
++
++def scenarios_historique_rover(travail, proc):
++    """Lecture à chaud, sans history_csv ni sortie d'événements."""
++    import csv
++
++    def lignes():
++        with open(os.path.join(travail, "rovers.csv"), encoding="utf-8") as f:
++            return list(csv.DictReader(f))
++
++    def source(n, mdp):
++        s = cnx(PORT + 3)
++        s.sendall(("SOURCE %s /BASE%d\r\n\r\n" % (mdp, n)).encode())
++        verifie(b"200 OK" in lire(s, 2, jusqua=b"\r\n\r\n")[0], "historique rover : source %d" % n)
++        return s
++
++    s1 = source(1, "mdp-essai-un")
++    s2 = source(2, "mdp-essai-deux")
++    r = cnx(PORT + 3)
++    r.sendall(b"GET /NEAR HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n")
++    verifie(lire(r, 2, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK"), "historique rover : admis")
++    verifie([l["evenement"] for l in lignes()] == ["connexion"], "historique rover : connexion avant GGA")
++    corps = gga_vbs(48.86, 2.36).split(b"*")[0][1:-1] + b"1.25,"
++    somme = 0
++    for octet in corps:
++        somme ^= octet
++    gga = b"$" + corps + (b"*%02X\r\n" % somme)
++    r.sendall(b"$GPGGA,illisible*00\r\n" + gga + gga)
++    verifie(attendre_journal(travail, "subscription done to BASE1"), "historique rover : BASE1")
++    obs = trame(1077, 40)
++    mauvais = obs[:-1] + bytes([obs[-1] ^ 1])
++    position = trame(1005, 19)
++    s1.sendall(trame(1087, 40) + mauvais + position)
++    verifie(lire(r, n=len(mauvais + position))[0].endswith(position), "historique rover : position reçue")
++    verifie([l["evenement"] for l in lignes()] == ["connexion", "premiere_gga", "choix"],
++            "historique rover : ni position, ni CRC faux, ni observation filtrée ne comptent")
++    s1.sendall(obs * 2)
++    verifie(lire(r, n=2 * len(obs))[0] == obs * 2, "historique rover : corrections reçues")
++    s1.close()
++    verifie(attendre_journal(travail, "Switching virtual source from BASE1 to BASE2"), "historique rover : bascule")
++    s2.close()
++    verifie(attendre_journal(travail, "Unregistered livesource BASE2"), "historique rover : sans base")
++    time.sleep(1.15 * LENT)
++    s1 = source(1, "mdp-essai-un")
++    r.sendall(gga_vbs(48.86, 2.36))
++    verifie(attendre_journal_n(travail, "subscription done to BASE1", 2), "historique rover : réabonné")
++    s1.sendall(trame(1004, 25))
++    verifie(lire(r, n=31)[0] == trame(1004, 25), "historique rover : reprise des corrections")
++    proc.send_signal(signal.SIGTERM)
++    proc.wait(60)
++    r.close()
++    s1.close()
++    rows = lignes()
++    verifie([l["evenement"] for l in rows] == ["connexion", "premiere_gga", "choix", "premiere_correction",
++                                               "bascule", "interruption", "bascule", "reprise", "fin"],
++            "historique rover : chronologie complète %r" % rows)
++    verifie(len({(l["connexion"], l["debut"]) for l in rows}) == 1 and
++            all(l["montage"] == "NEAR" for l in rows) and
++            [int(l["ecoule_ms"]) for l in rows] == sorted(int(l["ecoule_ms"]) for l in rows),
++            "historique rover : même session, durées croissantes")
++    verifie(any(l["evenement"] == "bascule" and l["ancienne_base"] == "BASE1" and l["base"] == "BASE2"
++                and l["motif"] == "base_ecartee" for l in rows), "historique rover : détail du changement")
++    verifie(any(l["evenement"] == "premiere_correction" and l["age_gga_ms"] == "1250" for l in rows)
++            and rows[-1]["age_gga_ms"] == "" and rows[-1]["motif"] == "arret",
++            "historique rover : âge indiqué par le rover, puis inconnu")
++    verifie(all(v not in str(rows) for v in ("GPGGA", "127.0.0.1", "4851.", "00221.", "mdp-")),
++            "historique rover : aucune position ni adresse ni secret")
++
++
++def une_historique_rover(binaire, lanceur):
++    executer(binaire, lanceur, "historique-rover", [("caster.yaml", CONFIG_HISTORIQUE_ROVER),
++                                                    ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)],
++             PORT + 3, scenarios_historique_rover, ["mdp-essai-un", "mdp-essai-deux"])
++
++
+@@ -2555,0 +2696,2 @@ def principal():
++    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
++             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
+@@ -2578,0 +2721 @@ def principal():
++    une_historique_rover(binaire, lanceur)
+@@ -4531,0 +4675,41 @@ def saturer_msm4(e7, e4):
++def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
++    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
++    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
++    if satellite:
++        bits += f"{1 << (64 - satellite):064b}{1 << 30:032b}1"
++        bits += "0" * (116 if type_msm % 10 == 7 else 66)
++    else:
++        bits += "0" * 96
++    n = (len(bits) + 7) // 8
++    t = b"\xd3" + n.to_bytes(2, "big") + int(bits.ljust(8 * n, "0"), 2).to_bytes(n, "big")
++    return t + crc24q(t).to_bytes(3, "big")
++
++
++def essai_fin_msm(source, filtres, direct):
++    # Deux fragments GPS puis la fin NavIC non convertible. Une époque suivante
++    # garde sa vraie fin Galileo. Les CRC attendus sont construits indépendamment.
++    debut = msm_essai(1077, True)
++    autre = msm_essai(1074, True, satellite=2)
++    fin = msm_essai(1137, False, satellite=0)
++    avant = debut + autre + fin
++    apres = msm_essai(1074, True) + msm_essai(1074, False, satellite=2)
++    avant += msm_essai(1077, True, epoch=124456) + msm_essai(1097, False, epoch=124456)
++    apres += msm_essai(1074, True, epoch=124456) + msm_essai(1094, False, epoch=124456)
++    # Ni une fin d'une autre station ni une autre époque ne terminent un fragment en attente.
++    avant += debut + msm_essai(1137, False, station=8) + debut + msm_essai(1137, False, epoch=125456)
++    apres += msm_essai(1074, True) * 2  # sans modifier DF393, jamais de perte
++    # Une fin illisible ou des octets hors trame libèrent le fragment tel quel.
++    avant += debut + trame(1077, 6) + debut + b"xyz"
++    apres += msm_essai(1074, True) * 2
++    # Dernière trame exclue par la liste (pas une erreur de conversion).
++    avant += debut + msm_essai(1094, False)
++    apres += msm_essai(1074, False)
++    source.sendall(avant[:len(debut) + 5])
++    source.sendall(avant[len(debut) + 5:])
++    for r in filtres:
++        d, _ = lire(r, 2, n=len(apres))
++        verifie(d == apres, "filtre : fin d'époque MSM, fragments, station, heure et CRC")
++    d, _ = lire(direct, 2, n=len(avant))
++    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
++
++
+@@ -4583,0 +4768 @@ def scenarios_filtre(travail, proc):
++    essai_fin_msm(s, (a, b), n)
+diff --git a/tests/test_config.c b/tests/test_config.c
+index cb2543c..60637b9 100644
+--- a/tests/test_config.c
++++ b/tests/test_config.c
+@@ -708,0 +709 @@ static void essai_historique_gelf(void)
++		VERIFIE(c.history_rover_csv == nullptr);
+@@ -740,0 +742,9 @@ static void essai_historique_gelf(void)
++	const char *detail = ECOUTE "history_rover_csv: rovers.csv\n";
++	VERIFIE(config_lire_texte(detail, strlen(detail), &c, &err));
++	if (c.listen != nullptr) {
++		VERIFIE_CHAINES(c.history_rover_csv, "rovers.csv");
++		VERIFIE(c.history_csv == nullptr);
++		config_liberer(&c);
++	}
++	REFUSE(ECOUTE "history_rover_csv: /\n", 1, "« history_rover_csv » : hors format");
++	REFUSE(ECOUTE "history_csv: a.csv\nhistory_rover_csv: a.csv\n", 1, "deux fichiers distincts");
+diff --git a/tests/test_historique.c b/tests/test_historique.c
+index 751510d..101ac78 100644
+--- a/tests/test_historique.c
++++ b/tests/test_historique.c
+@@ -135,0 +136,28 @@ static void essai_heure_jour(void)
++static void essai_jalon(void)
++{
++	fuseau("UTC0");
++	char s[HISTORIQUE_LIGNE_MAX];
++	size_t n;
++	struct historique_jalon l = {
++		.debut_ms = (int64_t)T * 1000,
++		.heure_ms = (int64_t)T * 1000 + 500,
++		.ecoule_ms = 500,
++		.connexion = 23,
++		.montage = "NEAR",
++		.evenement = "bascule",
++		.ancienne_base = "+ancien",
++		.base = "a,b",
++		.motif = "base_plus_proche",
++		.age_gga_ms = -1,
++	};
++	const char *a = "2025-12-04T12:00:00.000+00:00,2025-12-04T12:00:00.500+00:00,500,23,NEAR,bascule,"
++			"\"'+ancien\",\"a,b\",base_plus_proche,\n";
++	VERIFIE(historique_formater_jalon(&l, s, sizeof s, &n));
++	VERIFIE(n == strlen(a) && memcmp(s, a, n) == 0);
++	VERIFIE(!historique_formater_jalon(&l, s, strlen(a) - 1, &n));
++	VERIFIE_ENTIERS(n, 0);
++	l.age_gga_ms = 0;
++	VERIFIE(historique_formater_jalon(&l, s, sizeof s, &n));
++	VERIFIE(n == strlen(a) + 1 && memcmp(s + n - 3, ",0\n", 3) == 0);
++}
++
+@@ -573,0 +602 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_jalon);
+diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
+index 862ed25..59f6b2b 100644
+--- a/docs/contrats/caster-yaml.schema.json
++++ b/docs/contrats/caster-yaml.schema.json
+@@ -1656,0 +1657,10 @@
++    "history_rover_csv": {
++      "type": "string",
++      "minLength": 1,
++      "pattern": "^.*[^/]$",
++      "description": "Historique détaillé des sessions rover en CSV, sans adresse ni position. Choisir un fichier distinct de history_csv. Absent par défaut.",
++      "x-groupe": "journaux",
++      "x-onglet": "journaux",
++      "x-sous-onglet": "fichiers",
++      "x-application": "rechargement"
++    },
+diff --git a/docs/extensions/historique-gelf.md b/docs/extensions/historique-gelf.md
+index e4b86e8..d18b888 100644
+--- a/docs/extensions/historique-gelf.md
++++ b/docs/extensions/historique-gelf.md
+@@ -26,0 +27 @@ bruts du caster (adresse IP en clair, compte) : 3 mois. **Décision du propriét
++| `history_rover_csv` | chemin relatif ou absolu | absente, sortie désactivée | chronologie des sessions rover (§ 1.6) |
+@@ -158,0 +160,35 @@ une fonction commune (dossier, préfixe, suffixe donnés) est une **suite** poss
++### 1.6 Chronologie d'une session rover
++
++Pour activer la chronologie, ajouter `history_rover_csv: rovers.csv` à `caster.yaml`.
++Cette sortie fonctionne seule ou avec `history_csv`. Choisir deux fichiers distincts.
++Les règles de rotation et de conservation du § 1.2 s'appliquent séparément à chaque série.
++Les événements sont écrits dès leur détection, dans le fichier du jour de l'événement.
++Une session ouverte avant l'activation n'est pas reprise en cours de route.
++
++Le couple `debut` et `connexion` relie les événements d'une même session, y compris à
++travers minuit. `heure` donne l'heure locale avec décalage UTC et `ecoule_ms` mesure
++le temps depuis l'admission sur une horloge monotone. `montage` désigne le point demandé.
++Le CSV ne contient ni adresse, ni compte, ni coordonnées, ni phrase GGA, ni chemin VBS.
++Les noms des bases peuvent néanmoins donner une indication géographique.
++
++| Événement | Moment d'écriture |
++|---|---|
++| `connexion` | Admission du rover, même si NEAR attend sa position. |
++| `premiere_gga` | Première GGA valide dans l'en-tête ou sur le flux montant. |
++| `choix`, `bascule` | Première attribution, puis changements, avec `ancienne_base`, `base` et `motif`. |
++| `premiere_correction` | Première trame d'observation RTCM au CRC valide mise en file après les filtres. |
++| `interruption` | Perte de la base sans remplacement immédiat ou cinq secondes sans observation après la première correction. |
++| `reprise` | Première observation après une interruption. |
++| `fin` | Fermeture, avec le même motif que le bilan de session. |
++
++Une observation est ici une trame de type 1001 à 1004, 1009 à 1012 ou MSM 1 à 7
++des familles 107 à 113. Le compteur ne mesure ni réception par le mobile ni obtention
++d'un FIX. Pour un flux brut, la première correction reste inconnue. Le seuil de cinq
++secondes signale une pause, y compris sur un flux lent. Il ne modifie ni les choix de
++NEAR ni la durée des connexions.
++
++`age_gga_ms` est le champ 13 de la dernière GGA valide, converti en millisecondes.
++La case reste vide si cet âge manque ou est invalide. Zéro est une mesure explicite.
++La valeur déclarée par le rover peut être antérieure à une bascule et ne mesure pas
++la latence du caster.
++

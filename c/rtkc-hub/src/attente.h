@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+#ifndef MH_ATTENTE_H
+#define MH_ATTENTE_H
+
+#include "db.h"
+
+/* Verrou commun à l'inscription et aux acceptations. La transaction de l'appelant
+ * couvre aussi la création de la base et de sa marque. */
+static inline int mh_attente_place(mh_db *db)
+{
+	PGresult *r = mh_q(db, "SELECT pg_advisory_xact_lock(2047110821)", 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok)
+		return -1;
+	r = mh_q(db, "SELECT count(*) FROM bases_en_attente", 0, nullptr, nullptr);
+	int place = mh_db_ok(r) && PQntuples(r) == 1 ? mh_db_i64(r, 0, 0) < 10 : -1;
+	PQclear(r);
+	return place;
+}
+
+#define MH_ATTENTE_AJOUT "INSERT INTO base_attente (mountpoint,apres_position) VALUES ($1,$2::bool)"
+#define MH_ATTENTE_HORS " AND NOT EXISTS (SELECT 1 FROM bases_en_attente attente WHERE attente.mountpoint=b.mountpoint) "
+#endif

@@ -36,6 +36,15 @@ static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv;
 static item q[QMAX];
 static size_t qh, qn;
+static uint64_t perdus;
+
+uint64_t mh_journal_perdus(void)
+{
+	pthread_mutex_lock(&mu);
+	uint64_t n = perdus;
+	pthread_mutex_unlock(&mu);
+	return n;
+}
 static bool running, stopping;
 static pthread_t th;
 static char *url;
@@ -116,7 +125,9 @@ static void hook(mh_log_level l, const char *file, const char *msg)
 	if (!mh_journal_code(file, code, sizeof code))
 		return;
 	pthread_mutex_lock(&mu);
-	if (running && !stopping && qn < QMAX) {
+	if (running && !stopping && qn == QMAX)
+		perdus++;
+	else if (running && !stopping) {
 		item *it = &q[(qh + qn) % QMAX];
 		it->level = l == MH_LOG_ERROR ? "error" : "warning";
 		it->code = strdup(code);

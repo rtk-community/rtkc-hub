@@ -20,7 +20,7 @@ l'opérateur concerne sa zone.
 | `base_quarantined` | quarantaine (position douteuse, flux corrompu) | changer de base |
 | `base_switched` | NEAR a choisi une autre base (déplacement) | normal ; noter le changement dans le relevé |
 | `reference_changed` | nouvelle coordonnée de référence de la base servie (génération +1) | **important pour un relevé** : les points avant et après ne sont plus dans la même référence |
-| `out_of_coverage` | ligne de base > 50 km | prévenir |
+| `out_of_coverage` | ligne de base au-delà du seuil NEAR (50 km d’origine, réglable) | prévenir |
 | `operator_message` | message de l'opérateur pour une zone ou pour tous | afficher |
 
 Exemple (fictif) :
