@@ -78,6 +78,8 @@ printf '#!/bin/sh\necho 127.0.0.1\n' > "$t/bin/hostname"
 chmod 755 "$t/bin/"*
 export PATH="$t/bin:$PATH" ESSAI="$t" RTKC_MAINTENANCE_DIR="$t/maintenance" RTKC_MAJ_RUN="$t/run" HOME="$t/maison"
 export GIT_CONFIG_NOSYSTEM=1
+# Pas d'entretien de git en arrière-plan : il écrirait encore pendant le ménage final.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
 export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTER_NAME=essai GIT_COMMITTER_EMAIL=essai@example.invalid
 unset SUDO_USER SUDO_UID SUDO_GID
 mkdir -p "$HOME"
@@ -93,6 +95,7 @@ echo 'poser_wg_apply() { :; }' > "$t/a/deploy/host/wg-apply.sh"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A
 git clone -q --bare "$t/a" "$t/origine.git"
+git -C "$t/origine.git" config receive.autogc false # le dépôt qui reçoit ne lit pas GIT_CONFIG_*
 git clone -q "$t/origine.git" "$t/inst"
 git clone -q "$t/origine.git" "$t/b"
 I=$t/inst

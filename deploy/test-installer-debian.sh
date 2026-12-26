@@ -12,6 +12,8 @@ set -euo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
 trap 'rm -rf -- "${t:?}"' EXIT
+# Pas d'entretien de git en arrière-plan : il écrirait encore pendant le ménage final.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
 n=0 echecs=0
 verifier() {
   n=$((n + 1))
@@ -94,6 +96,7 @@ liste() { # étiquette:suspendue…
   printf '{"format": 1, "versions": [%s]}\n' "$s" > "$site/raw/main/deploy/versions-publiees.json"
 }
 git init -q --bare -b main "$site"
+git -C "$site" config receive.autogc false # le dépôt qui reçoit ne lit pas GIT_CONFIG_*
 mkdir -p "$site/raw/main/deploy"
 publier 1.0.0-rc.9
 echo suite > "$t/source/suite"; g add suite; g commit -qm "suite"
