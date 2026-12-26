@@ -356,3 +356,65 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 
 :where(.vues) .avis [data-op="relire"]{flex:none;white-space:nowrap}
 @media(max-width:540px){:where(.vues) .avis:has([data-op="relire"]){flex-wrap:wrap}:where(.vues) .avis:has([data-op="relire"])>span{flex:1 1 70%}}
+
+/* Pages de gestion. La rubrique colore les titres, jamais l'état d'une mesure.
+   Les vues autonomes (serveur, calculs, NEAR…) conservent leur propre gabarit. */
+.pages-hub{--rubrique:var(--n-near);--fond-rubrique:color-mix(in srgb,var(--rubrique) 9%,var(--p))}
+.pages-hub.rub-bases{--rubrique:var(--G)}
+.pages-hub.rub-rovers{--rubrique:var(--n-vbs)}
+.pages-hub.rub-alertes{--rubrique:var(--n-ssr)}
+.pages-hub.rub-systeme{--rubrique:#e35993}
+.pages-hub.rub-statistiques{--rubrique:#398fc5}
+.pages-hub .ph{align-items:center}
+.pages-hub .ph>div{min-width:0;max-width:100%}
+.pages-hub .ph h1{font-size:clamp(28px,3cqw,38px);line-height:1.15}
+.pages-hub .ph p{max-width:78ch;line-height:1.5}
+.pages-hub .ph>div:empty{display:none}
+.pages-hub .main>nav,.pages-hub .r2{flex-wrap:wrap}
+.pages-hub .main>.g{align-items:start}
+.pages-hub .main .p{min-width:0;overflow-wrap:anywhere}
+.pages-hub .p>div:has(>h2){min-width:0;row-gap:8px;flex-wrap:wrap}
+.pages-hub .p>div>h2,.pages-hub .p>h2{
+  min-width:0;font:600 20px/1.26 'Bricolage Grotesque',Verdana,sans-serif!important;
+  letter-spacing:-.01em;overflow-wrap:normal;hyphens:auto}
+.pages-hub .p>div:has(>h2)>span:first-child:has(>svg:only-child){
+  display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;
+  border-radius:9px;color:var(--rubrique)!important;background:var(--fond-rubrique)}
+.pages-hub .p>div:has(>h2)>span:first-child>svg{stroke:currentColor}
+.pages-hub .p>div:has(>h2)>span:last-child{max-width:100%;font-variant-numeric:tabular-nums}
+.pages-hub .main .kpi,.pages-hub .tbl td,.pages-hub .bilan-page{font-variant-numeric:tabular-nums}
+.pages-hub .main summary{cursor:pointer;line-height:1.5;overflow-wrap:anywhere;padding-block:10px;color:var(--ink);font-weight:600}
+.pages-hub .main summary::marker{color:var(--ink2)}
+.pages-hub .main details[open]>summary{margin-bottom:6px}
+.pages-hub .main details+details{border-top:1px solid var(--line)}
+.pages-hub .main .tbl th{font-weight:600;color:var(--ink2);background:var(--p2)}
+.pages-hub .main .tbl tbody tr:focus-within{background:var(--fond-rubrique)}
+.pages-hub .main :is(input,textarea,select){max-width:100%;min-width:0}
+.pages-hub .main :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:var(--rubrique)}
+.pages-hub .main button:not(.interrupteur){max-width:100%;overflow-wrap:normal}
+.pages-hub .main button:disabled{cursor:not-allowed}
+.pages-hub .main button:not([role=dialog] *):is(.danger,[style*="color:var(--err"],[style*="background:var(--err"],[style*="background:var(--warn)"]){
+  color:var(--ink)!important;background:var(--p)!important;border-color:var(--line)!important}
+.pages-hub .main :is(button,a)[style*="background:var(--ok)"]:not([role=switch],[aria-pressed]){
+  background:var(--ink)!important;color:var(--onacc)!important;border-color:var(--ink)!important}
+.pages-hub .main .interrupteur:is([data-on=true],:checked){background:var(--ok)}
+.pages-hub .main .interrupteur{flex:none}
+.pages-hub .bilan-page{
+  --etat:var(--mut);display:flex;align-items:center;gap:12px;padding:14px 18px;
+  border-radius:14px;line-height:1.5;font-weight:600;color:var(--ink);
+  background:color-mix(in srgb,var(--etat) 8%,var(--p));
+  border:1px solid color-mix(in srgb,var(--etat) 40%,var(--p))}
+.pages-hub .bilan-page::before{
+  content:"i";display:grid;place-items:center;flex:none;width:1.3em;height:1.3em;
+  border:2px solid currentColor;border-radius:50%;font:bold 14px/1 Verdana,sans-serif;color:var(--etat)}
+.pages-hub .bilan-page[data-etat=ok]{--etat:var(--ok)}
+.pages-hub .bilan-page[data-etat=ok]::before{content:"✓"}
+.pages-hub .bilan-page[data-etat=warn]{--etat:var(--warn)}
+.pages-hub .bilan-page[data-etat=warn]::before{content:"!";border-radius:5px}
+@container(max-width:640px){
+  .pages-hub .main .p{padding:16px}
+  .pages-hub .p>div>h2{font-size:18px!important}
+  .pages-hub .main .tbl :is(th,td){padding:10px 8px}
+  .pages-hub .main .ph{align-items:flex-start}
+  .pages-hub .bilan-page{padding:12px 14px;align-items:flex-start}
+}

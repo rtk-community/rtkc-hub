@@ -153,7 +153,7 @@ var Vigie = (function () {
 
   // ---- appels au hub
   var etat = { me: null, nom: "RTKC Hub", reseau: "", bases: null, alertes: 0, critiques: 0, donnees: null,
-    recu: null, muet: false, def: null, minuterie: 0, compteOuvert: false, demo: null };
+    recu: null, muet: false, refuse: false, def: null, minuterie: 0, compteOuvert: false, demo: null };
   function Muet(statut, erreurJson) { this.statut = statut; this.erreurJson = erreurJson === true; }
   function sessionFinie() {
     try { if (etat.me && etat.me.username) { sessionStorage.setItem("rtkc.compte", etat.me.username); } } catch (e) { /* rien */ }
@@ -635,6 +635,10 @@ var Vigie = (function () {
       if (app.parentNode !== vis) { if (app.firstChild) { app.innerHTML = ""; } app.vigieHtml = null; return; }
       VOLETS = {}; voletN = 0;
       var contenu = etat.donnees ? d.contenu(lg, etat.donnees, outils) : "";
+      if (etat.refuse) {
+        contenu = '<div class="ph"><h1>' + esc(d.titre[lg] || d.titre.fr) + '</h1></div><p class="bilan-page" role="status">' +
+          (lg === "en" ? "Insufficient permissions to view this page." : "Droits insuffisants pour consulter cette page.") + "</p>";
+      }
       var zoneMaj = etat.me && etat.me.role === "admin" ? "<div data-maj-zone>" + (maj.html = bandeauMaj(lg)) + "</div>" : "";
       var html = entete(lg) + onglets(lg, d.onglet) + G[lg].menu + "\n" +
         sousOnglets(lg, d.onglet, d.sous, d.eteints ? d.eteints(etat.donnees) : null) +
@@ -1083,7 +1087,7 @@ var Vigie = (function () {
         etat.sig = sig; etat.lu = Date.now();
         etat.demo = r[4] && typeof r[4] === "object" ? r[4] : null;
         etat.annonce = r[5] && typeof r[5] === "object" ? r[5] : null;
-        etat.donnees = r[3]; etat.recu = new Date(); etat.muet = false;
+        etat.donnees = r[3]; etat.recu = new Date(); etat.muet = false; etat.refuse = false;
         if (pareil) { rendus.sautes++; tic(); if (d.intervalle) { etat.minuterie = setTimeout(relire, d.intervalle); } return; }
         // Relecture périodique pendant qu'on écrit ou qu'un dialogue est ouvert : les données sont
         // gardées, le rendu attend la relecture suivante (sinon la saisie et le dialogue seraient effacés).
@@ -1134,8 +1138,15 @@ var Vigie = (function () {
       if (e.cause instanceof Muet) { setTimeout(function () { page(etat.def); }, RELANCE_MS); return; }
       throw e.cause;
     }
+    // Une adresse ouverte directement peut ne pas être autorisée pour ce compte.
+    var gestion = document.querySelector(".app.pages-hub");
+    if (gestion && e.statut === 403 && !etat.donnees) {
+      etat.refuse = true; etat.muet = false;
+      if (!attendreIndex(moi)) { rendre(); }
+      return;
+    }
     if (!(e instanceof Muet)) { throw e; }
-    etat.muet = !!etat.donnees || !!etat.def.attente;
+    etat.muet = !!etat.donnees || !!etat.def.attente || !!gestion;
     if (attendreIndex(moi, true)) { return; }
     rendre();
     etat.minuterie = setTimeout(charger, RELANCE_MS);
