@@ -17,6 +17,7 @@
 #include "mapi.h"
 #include "nom_hub.h"
 #include "routes.h"
+#include "station.h"
 #include "routes_nom_hub.h"
 #include "text.h"
 
@@ -248,10 +249,15 @@ void mh_h_core_well_known(mh_ctx *c)
 			port = json_integer(v);
 	}
 	mh_resp_header(&c->resp, "cache-control", "no-store");
-	mh_resp_json(c, 200,
-		     json_pack("{s:s, s:s, s:s, s:o, s:o}", "service", "rtkc-hub", "name",
-			       name.data ? name.data : "", "version", c->app->version, "pairing_url",
-			       url ? url : json_null(), "pairing_port", port));
+	json_t *annonce = json_pack("{s:s, s:s, s:s, s:o, s:o}", "service", "rtkc-hub", "name",
+				    name.data ? name.data : "", "version", c->app->version, "pairing_url",
+				    url ? url : json_null(), "pairing_port", port);
+	char *ca = nullptr, fp[100];
+	size_t taille;
+	if (cfg->tls_bind && mh_tls_public_info(cfg, &ca, &taille, fp))
+		json_object_set_new(annonce, "ca_fingerprint_sha256", json_string(fp));
+	free(ca);
+	mh_resp_json(c, 200, annonce);
 	mh_buf_free(&name);
 }
 

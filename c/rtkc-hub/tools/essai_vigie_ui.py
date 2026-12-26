@@ -623,6 +623,13 @@ INSERT INTO pairing_requests (id, state, station_pub, commitment, hub_nonce, ca_
  ('pr1.essaiD', 'done', 'ed25519:essai-d', 'essai', 'essai', 'essai', 'TTTT-UUUU', 'Station essai D', 'station', '2.8.3', '{ESSD1}',
   '198.51.100.99', now() + interval '5 min', now() - interval '5 min', NULL, NULL, '{}', '{}', '{"accepted": true}', 'auto',
   now() - interval '10 min', 'ESSD1', false, now() - interval '10 min');
+-- La liste trie par date décroissante. Les trois demandes ne doivent pas être ex æquo.
+UPDATE pairing_requests SET attente_longue = id IN ('pr1.essaiA', 'pr1.essaiB'),
+    created_at = now() - CASE id WHEN 'pr1.essaiA' THEN interval '1 minute'
+                                 WHEN 'pr1.essaiB' THEN interval '2 minutes'
+                                 WHEN 'pr1.essaiC' THEN interval '3 minutes'
+                                 ELSE interval '11 minutes' END
+WHERE id IN ('pr1.essaiA', 'pr1.essaiB', 'pr1.essaiC', 'pr1.essaiD');
 """
 
 

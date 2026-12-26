@@ -166,6 +166,12 @@ static bool montage_ok(const char *m)
 void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout,
 		  mh_buf *out, size_t *sautes)
 {
+	mh_rc_rendre_attente(v, n, reserves, nr, reserve_tout, false, out, sautes);
+}
+
+void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, bool attente,
+		  mh_buf *out, size_t *sautes)
+{
 	size_t sk = 0;
 	mh_buf_puts(out, "# Comptes des rovers, produits par le Hub de RTK Community : ne pas éditer\n"
 			 "# (back-office : Rovers > Comptes NTRIP).\n");
@@ -196,7 +202,7 @@ void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, 
 		}
 		mh_buf_putf(out, "user:%s:%s:%d:", c->nom, c->empreinte, c->sessions);
 		if (c->tous) {
-			mh_buf_putc(out, '*');
+			mh_buf_puts(out, attente && !c->service ? "@diffusion" : "*");
 		} else {
 			size_t k = 0;
 			for (size_t j = 0; j < c->nd; j++)

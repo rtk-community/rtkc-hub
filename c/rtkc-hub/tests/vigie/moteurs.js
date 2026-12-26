@@ -46,7 +46,7 @@ function testPage(file, lg, options={}) {
   let page, refresh=0, confirm=false;
   const recommendationWrites=[],prompts=[], calls=[], writes=[], visible={}, menu=file === "moteurs.html";
   const run = vm.createContext({
-    location:{search:options.search || ""}, URLSearchParams,
+    location:{search:options.search || "",hash:menu && !options.search ? "#conseil" : ""}, URLSearchParams,
     document:{addEventListener() {}}, window:{addEventListener() {},confirm(message) {prompts.push(message); return options.answers ? options.answers.shift() : confirm;}},
     fetch: async url => {
       assert.equal(url, "/geo/monde.json");
@@ -64,6 +64,9 @@ function testPage(file, lg, options={}) {
   assert.equal(page.sous,file);
   const api=async (url, opts={}) => {
     calls.push(url);
+    if (url === "/api/v1/near") return {state:"unknown", enabled:true, editable:options.role==="admin",
+      choices:{alert_km:[20,50,100],hysteresis_m:[500,1000,2000,5000]},defaults:{alert_km:50},
+      hysteresis_m:500,alert_km:50,hysteresis_adjustable:true};
     if (url === "/api/v1/me") return {role:options.role||"operator"};
     if (url === "/api/v1/vbs") return {enabled:true};
     if (url === "/api/v1/engines/mountpoints") return options.mounts || {mountpoints:["NEAR"]};
@@ -228,7 +231,8 @@ async function controles(lg) {
   const mounts=await client.render();
   assert.ok(mounts.includes(both)); assert.match(mounts,/data-mountpoint="VBSP".*?data-recommended="true"/);
   assert.equal((mounts.match(/data-recommended="true"/g)||[]).length,1);
-  assert.doesNotMatch(mounts,/HIDDEN|Secret|data-engine|engine-recommend-|engine-budget|role="switch"/);
+  assert.match(mounts,/id="sw-near"[^>]+disabled/);
+  assert.doesNotMatch(mounts.slice(mounts.indexOf('id="conseil"')),/HIDDEN|Secret|data-engine|engine-recommend-|engine-budget|role="switch"/);
   const costs=(preflight,opts={})=>testPage("vbs-plus.html",lg,{status:{engine:{...engine,preflight}},...opts});
   for (const [percent,state] of [[70,"ok"],[70.1,"warning"],[90,"warning"],[90.1,"refused"],[null,"unknown"]]) {
     const p=costs(control(percent,state));
@@ -356,7 +360,8 @@ async function verifier(lg) {
   for (const texte of [manque, "NEAR", "VBS+", "VBSP", en?"Set on its own page":"Réglé dans sa propre page", en?"Unvalidated":"Non validé"]) {
     assert.ok(cards.includes(texte),texte);
   }
-  assert.equal((cards.match(/role="switch"/g)||[]).length,1);
+  assert.equal((cards.match(/role="switch"/g)||[]).length,2);
+  assert.equal((cards.slice(cards.indexOf('id="conseil"')).match(/role="switch"/g)||[]).length,1);
   assert.deepEqual(Array.from(cards.matchAll(/data-usage="(.*?)"/g),x=>x[1]),["rtk_near","rtk_network","ppp_ssr","other_usage"]);
   const multi=await testPage("moteurs.html",lg,{catalog:[engine,{id:"second",name:"Second",usage:"rtk_network",connected:true,
     state:"serving",mountpoints:["OTHER"]}]}).render();
@@ -449,8 +454,9 @@ async function verifier(lg) {
   }
   const viewer=testPage("moteurs.html",lg,{role:"viewer"});
   const mounts=await viewer.render();
-  assert.ok(mounts.includes("NEAR")); assert.doesNotMatch(mounts,/VBSP|VBS\+|role="switch"/);
-  assert.deepEqual(viewer.calls,["/api/v1/me","/api/v1/vbs","/api/v1/engines/mountpoints"]);
+  assert.ok(mounts.includes("NEAR")); assert.match(mounts,/id="sw-near"[^>]+disabled/);
+  assert.doesNotMatch(mounts.slice(mounts.indexOf('id="conseil"')),/VBSP|VBS\+|role="switch"/);
+  assert.deepEqual(viewer.calls,["/api/v1/me","/api/v1/vbs","/api/v1/near","/api/v1/engines/mountpoints"]);
   const denied=testPage("vbs-plus.html",lg,{role:"viewer"});
   assert.doesNotMatch(await denied.render(),/vbsp-save|VBSP/);
   assert.deepEqual(denied.calls,["/api/v1/me","/api/v1/vbs"]);

@@ -1,0 +1,31 @@
+# Choix des bases par NEAR
+
+NEAR reste actif par défaut. Les options suivantes sont désactivées en l’absence de
+leur mot-clé. Les inscrire dans le dernier champ (19) de la ligne STR du point
+virtuel, dans l’en-tête du Hub. Séparer les mots par des espaces puis recharger
+la configuration. Conserver les autres champs. Les accès directs ne changent pas.
+
+## Qualification à la connexion
+
+Avec `near-qualify`, préférer les bases ayant déjà fourni une position 1005 ou
+1006 et deux époques MSM avec des mesures, en progression de 30 secondes au plus
+pour la même station. La qualification repart de zéro à chaque connexion.
+Si aucune base autorisée ne satisfait ce critère, la distance départage les
+candidates comme auparavant. Cette préférence peut conduire à une base plus éloignée.
+
+## Distance et durée de validité de la GGA
+
+Pour un mobile, par exemple, indiquer `near-km=30 near-gga=20` pour limiter les bases
+réelles à 30 km et suspendre les corrections après 20 secondes sans GGA valide.
+Pour un poste fixe qui envoie sa position une seule fois, omettre `near-gga`.
+Les deux entiers positifs sont indépendants (au plus 20 038 km et 86 400 s).
+Une valeur absente, invalide ou nulle laisse la limite désactivée. Le contrôle
+du temps a lieu chaque seconde. Le rover reprend à la prochaine GGA valide dans
+la zone, sous réserve du délai d’inactivité habituel de la connexion.
+
+## Vérification locale
+
+Depuis la racine du dépôt, après avoir préparé le caster en mode essais et compilé
+`build/test/caster`, lancer `python3 tools/migration-caster/essai_selection.py DOSSIER_PREPARE`.
+Les points de montage et les trames sont synthétiques. Le scénario de fraîcheur
+attend un peu plus de 30 secondes.

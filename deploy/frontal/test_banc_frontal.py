@@ -9,6 +9,18 @@ frontal = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(frontal)
 
 
+class FrontalCI(unittest.TestCase):
+    def test_outils_avant_frontal_simule(self):
+        flux = Path(__file__).resolve().parents[2] / ".github/workflows/bascule-python.yml"
+        avant, appel, _ = flux.read_text(encoding="utf-8").partition("python3 deploy/frontal/banc-frontal.py")
+        self.assertTrue(appel)
+        etape = avant.rsplit("- name:", 1)[-1]
+        self.assertIn("apt-get update", etape)
+        paquets = etape.partition("apt-get install")[2].splitlines()[0].split()
+        for paquet in ("nginx-light", "libnginx-mod-stream", "gettext-base"):
+            self.assertIn(paquet, paquets)
+
+
 class LectureHTTP(unittest.TestCase):
     def lire(self, morceaux):
         connexion = MagicMock()
