@@ -1423,6 +1423,11 @@ def essais(args, st, racine):
                        'modules': {'meteo-france': {'url': mf_url, 'rate_per_min': 600, 'daily_quota': 10000}}})
         verifier('adresse sans position acceptée (date seule), Météo-France choisi seul', s == 200
                  and v['active_modules'] == ['meteo-france'], f'{s} {message(v)}')
+        # L'heure demandée ({date6}) change toutes les 6 minutes et la réponse partagée avec elle : les deux
+        # lectures qui suivent doivent tomber dans la même tranche.
+        reste = 360 - time.time() % 360
+        if reste < 20:
+            time.sleep(reste + 0.5)
         faux.requetes.clear()
         s, v1 = base_meteo('MT01')
         verifier('1re cellule : une requête, valeur de la station voisine, nature « obs », mention de licence',
