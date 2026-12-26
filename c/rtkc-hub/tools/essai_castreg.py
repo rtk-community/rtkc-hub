@@ -333,6 +333,16 @@ def essais(args, st, racine):
         s, v = appel(port, 'PUT', P, admin2, {'silent_source_s': 30})
         verifier('action sensible sans double authentification : 403 mfa_enrolment_required',
                  s == 403 and v.get('code') == 'mfa_enrolment_required', f'{s} {message(v)}')
+        choix = {'mfa': 'optional', 'current_password': mdp2}
+        s, _ = appel(port, 'PUT', P, admin2, dict(choix, current_password=secrets.token_urlsafe(18)))
+        verifier('retour à la règle facultative : mot de passe incorrect refusé', s == 400)
+        s, _ = appel(port, 'PUT', P, admin2, dict(choix, silent_source_s=75))
+        verifier('changement joint refusé', s == 403)
+        s, v = appel(port, 'PUT', P, admin2, choix)
+        verifier('retour seul avec mot de passe et journal', s == 200 and
+                 {r['key']: r for r in v['settings']}['mfa']['current'] == 'optional' and
+                 v['journal'][0]['actor'] == 'essai-admin2' and v['journal'][0]['from'] == 'staff' and
+                 v['journal'][0]['to'] == 'optional' and mdp2 not in str(v))
         psql(st['pg_port'], "UPDATE settings SET value = value - 'mfa' WHERE key = 'caster:reglages'")
         s, v = appel(port, 'PUT', P, admin, {'silent_source_s': 30})
         verifier('réglage retiré : HUB_MFA reprend (optional)', s == 200, f'{s} {message(v)}')

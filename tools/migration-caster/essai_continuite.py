@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Régressions sur le caster préparé. Uniquement des sources locales synthétiques."""
+
+import sys
+import time
+from pathlib import Path
+
+racine = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(racine / "tests"))
+import service as s
+
+cas = {}
+
+
+def source(i):
+    sock = s.cnx(s.PORT + 3)
+    mdp = ("un", "deux")[i - 1]
+    sock.sendall(f"SOURCE mdp-essai-{mdp} /BASE{i}\r\n\r\n".encode())
+    assert s.lire(sock, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK")
+    return sock
+
+
+def client(mp="NEAR"):
+    sock = s.cnx(s.PORT + 3)
+    gga = s.gga_vbs(48.85, 2.35).decode().strip()
+    sock.sendall((f"GET /{mp} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n"
+                  f"Ntrip-GGA: {gga}\r\n\r\n").encode())
+    assert s.tete(s.lire(sock, jusqua=b"\r\n\r\n")[0]) == "HTTP/1.1 200 OK"
+    return sock
+
+
+def exact(r, attendu, nom, delai=1):
+    d, _ = s.lire(r, delai, n=len(attendu))
+    s.verifie(d == attendu, f"{nom} ({len(d)}/{len(attendu)} octets)")
+
+
+def filtre(travail, proc):
+    with source(1) as a, client("NEAR4") as r:
+        m = s.msm_essai
+        debut = m(1077, True)
+        garde = m(1074, True)
+        for nom, fin, attendu in [
+            ("sans fin", b"", b""),
+            ("station différente", m(1094, False, station=8), b""),
+            ("BeiDou décalé", m(1127, False, epoch=109457), m(1124, False, epoch=109457)),
+            ("GLONASS décalé", m(1087, False), m(1084, False)),
+            ("fin illisible", s.trame(1077, 6), b""),
+            ("hors trame", b"xyz", b""),
+            ("fin classique", s.trame(1012, 20), s.trame(1012, 20)),
+            ("fin perdue", m(1077, False, epoch=124456), m(1074, False, epoch=124456)),
+            ("CRC faux", debut[:-1] + bytes([debut[-1] ^ 1]), b""),
+            ("fin réellement filtrée", m(1094, False), None),
+        ]:
+            a.sendall(debut + fin)
+            exact(r, garde + attendu if attendu is not None else m(1074, False), nom, 0.65)
+        # Davantage de données que la limite du tampon, avec un lecteur actif.
+        for i in range(5):
+            try:
+                a.sendall(debut * 96)
+                exact(r, garde * 96, f"rafale DF393, lot {i}", 1)
+            except OSError:
+                s.verifie(False, "coupure de la source pendant la rafale")
+                break
+
+
+cas["filtre"] = (s.config_filtre(s.FILTRE_NEAR4.replace("1005,1006", "1012,1005,1006")),
+                 s.SOURCETABLE_FILTRE, s.PORT + 3, filtre)
+
+
+def transparent(travail, proc):
+    with source(1) as a, client("NEAR4") as r:
+        fragment = s.msm_essai(1077, True)
+        a.sendall(fragment)
+        exact(r, fragment, "tous les MSM passent sans attendre une fin", 0.14)
+
+
+types = ",".join(str(10 * k + m) for k in range(107, 114) for m in range(1, 8))
+cas["transparent"] = (s.config_filtre(f"rtcm_filter:\n  - apply: NEAR4\n    pass: {types}\n"),
+                      s.SOURCETABLE_FILTRE, s.PORT + 3, transparent)
+
+
+def gps(retard=0):
+    return int((time.time() - 315964800 + 18 - retard) * 1000) % 604800000
+
+
+def preference(travail, proc):
+    # Deux flux figés, une seule GGA, puis retour d'une source avant l'autre.
+    with source(1) as a, source(2) as b, client() as r, client("BASE1") as direct:
+        fige = s.msm_essai(1077, False, epoch=gps())
+        meta = s.trame(1033, 25)
+        a.sendall(fige)
+        b.sendall(fige)
+        for i in range(8):
+            time.sleep(4.6)
+            a.sendall(meta)
+            b.sendall(fige)
+        with client() as nouveau:
+            a.sendall(meta)
+            s.verifie(meta in s.lire(nouveau, 1, jusqua=meta)[0], "sans alternative, dernier recours")
+            for i in range(4):
+                time.sleep(1)
+                loin = s.msm_essai(1077, False, station=8, epoch=gps())
+                b.sendall(loin)
+                a.sendall(meta)
+            for sock in (r, nouveau):
+                s.verifie(loin in s.lire(sock, 1, jusqua=loin)[0], "reprise avec une seule GGA")
+            s.verifie(meta in s.lire(direct, 1, jusqua=meta)[0], "accès direct conservé")
+            a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            time.sleep(0.2)
+            with client() as controle:
+                b.sendall(loin)
+                exact(controle, loin, "une seule époque ne rétablit pas la préférence")
+            for i in range(3):
+                time.sleep(1)
+                a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            with client() as controle:
+                a.sendall(meta)
+                exact(controle, meta, "retour stable")
+
+
+def retard(travail, proc):
+    with source(1) as a, source(2) as b, client() as r:
+        for i in range(14):
+            proche = s.msm_essai(1077, False, epoch=gps(30))
+            loin = s.msm_essai(1077, False, station=8, epoch=gps())
+            a.sendall(proche)
+            b.sendall(loin)
+            time.sleep(1)
+        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "époques progressives en retard de 30 secondes")
+        with client("BASE1") as direct:
+            a.sendall(proche)
+            exact(direct, proche, "base retardée disponible en direct")
+
+
+def repetitions(travail, proc):
+    with source(1) as a, source(2) as b, client() as r:
+        depart = gps()
+        for i in range(11):
+            e = (depart + (i % 3) * 1000) % 604800000
+            a.sendall(s.msm_essai(1077, True, epoch=e) + s.msm_essai(1137, False, epoch=e, satellite=0)
+                      + s.trame(1029, 20))
+            sain = s.msm_essai(1077, False, station=8, epoch=gps())
+            b.sendall(sain)
+            time.sleep(4.6)
+        s.verifie(sain in s.lire(r, 1, jusqua=sain)[0], "boucle avec fin vide et 1029")
+
+
+def lente(travail, proc):
+    with source(1) as a, source(2) as b, client() as r:
+        for i in range(8):
+            if i in (0, 6):
+                a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            meta = s.trame(1033, 22, i)
+            a.sendall(meta)
+            b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+            time.sleep(5)
+        s.verifie(meta in s.lire(r, 1, jusqua=meta)[0], "base saine à 30 secondes")
+
+
+for scenario in (preference, retard, repetitions, lente):
+    cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
+                              s.SOURCETABLE, s.PORT + 3, scenario)
+
+
+def bascule(travail, proc):
+    src, pos = s.base2_vbs(s.PORT_VBS)
+    with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(5)) as r:
+        exact(r, pos, "position initiale")
+        time.sleep(11)
+        r.sendall(s.gga_vbs(s.lat_a(30)))
+        u, _ = v.accept()
+        with u:
+            s.lire(u, 2, jusqua=b"\r\n\r\n")
+            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+            time.sleep(2)
+            obs = s.msm_essai(1077, False)
+            u.sendall(obs)
+            exact(r, obs, "VBS après une ancienne base silencieuse")
+
+
+def proprietaire(travail, proc):
+    src, pos = s.base2_vbs(s.PORT_VBS)
+    with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(5)) as r:
+        exact(r, pos, "position initiale")
+        time.sleep(10.5)
+        src.sendall(pos)
+        exact(r, pos, "ancienne base active")
+        r.sendall(s.gga_vbs(s.lat_a(30)))
+        u, _ = v.accept()
+        with u:
+            s.lire(u, 2, jusqua=b"\r\n\r\n")
+            t = s.trame(4072, 30)
+            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + t)
+            exact(r, t, "VBS de format propriétaire")
+
+
+def lent_vbs(travail, proc):
+    src, _ = s.base2_vbs(s.PORT_VBS)
+    with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(30)) as r:
+        u, _ = v.accept()
+        with u:
+            s.lire(u, 2, jusqua=b"\r\n\r\n")
+            t = s.msm_essai(1077, False)
+            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + t)
+            exact(r, t, "VBS initial")
+            time.sleep(12)
+            u.sendall(t)
+            exact(r, t, "VBS au-delà des deux tiers du délai")
+
+
+for scenario in (bascule, proprietaire, lent_vbs):
+    cas[scenario.__name__] = (s.CONFIG_VBS_LONG.replace("delay: 30", "delay: 16"),
+                              s.SOURCETABLE, s.PORT_VBS, scenario)
+
+
+def alias(travail, proc):
+    with source(1) as a, client("NEAR4") as r:
+        a.sendall(s.msm_essai(1077, False))
+        exact(r, s.msm_essai(1074, False), "msm7_3 conserve sa sortie MSM4")
+
+
+cas["alias"] = (s.config_filtre(s.FILTRE_NEAR4.replace("msm7_4", "msm7_3")),
+                s.SOURCETABLE_FILTRE, s.PORT + 3, alias)
+
+
+def main():
+    for nom in sys.argv[2:] or cas:
+        config, table, port, scenario = cas[nom]
+        fichiers = [("caster.yaml", config), ("sourcetable.dat", table), ("source.auth", s.AUTH)]
+        s.executer(str(racine / "build/test/caster"), [], nom, fichiers, port, scenario, [])
+        print(nom, s.nb, s.echecs, flush=True)
+    sys.exit(bool(s.echecs))
+
+
+if __name__ == "__main__":
+    main()

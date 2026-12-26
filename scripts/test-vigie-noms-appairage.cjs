@@ -25,6 +25,44 @@ essai(async ({page, bloc, api, ouvrir}) => {
   assert.equal(await annuler.count(),1);
   assert.match(await annuler.locator('xpath=ancestor::tr').innerText(),/Automatique/);
   console.log('États des bases et décisions automatiques vérifiés');
+  const suivi = api['/api/v1/pairing'];
+  suivi.station_url = 'https://hub.local:8443';
+  api['/api/v1/auth/totp'] = {enabled:false,policy:'required'};
+  suivi.observations = [
+    {mountpoint:'OBS', automatic_service:true, reason:'aucune position 1005 récente'},
+    {mountpoint:'MES', lat:48, lon:7, distance_km:0.1, ppp_m:0.016, neighbours_m:0.09},
+    {mountpoint:'LOIN', lat:48, lon:7, distance_km:6, reason:'position reçue à plus de 5 km de la position déclarée'}
+  ];
+  suivi.in_service = ['PRETE'];
+  suivi.rover_access = false;
+  suivi.requests[2].wait = true;
+  suivi.requests.push({name:'Reprise', id:'s5', state:'done', created_base:false, decided_how:null, decided_by:'reconnexion'});
+  await ouvrir('appairages.html');
+  const service = bloc.getByRole('button',{name:'Mettre en service',exact:true});
+  await service.first().waitFor();
+  assert.deepEqual(await service.evaluateAll(l => l.map(b => b.disabled)),[true,false,true]);
+  const avertissement = bloc.locator('[data-pa-acces]');
+  assert.ok(await avertissement.evaluate(b => b.clientWidth > b.parentElement.clientWidth * 0.9));
+  const textePage = await bloc.locator('main').innerText();
+  for (const mot of ['hub.local:8443','Adresse locale','Position non contrôlée','Accord déjà donné',
+                    'PPP','Voisines','plus de 5 km','Suspendre']) assert.ok(textePage.includes(mot),mot);
+  assert.equal(await annuler.count(),1);
+  assert.equal(await bloc.getByRole('link',{name:'L’activer',exact:true}).getAttribute('href'),'compte.html');
+  assert.equal(await bloc.getByRole('link',{name:'La rendre facultative',exact:true}).getAttribute('href'),'caster.html#acces');
+  assert.equal(await bloc.locator('[data-pa-code]').count(),0);
+  await bloc.locator('[data-pa-remplacer]').check();
+  assert.equal(await bloc.locator('[data-pa-code]').count(),0);
+  assert.equal(await bloc.locator('[data-pa-mp][readonly]').count(),1);
+  if (process.env.VIGIE_CAPTURES) {
+    const taille = page.viewportSize();
+    for (const width of [1440,390]) {
+      await page.setViewportSize({width,height:900});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await page.screenshot({path:require('path').join(process.env.VIGIE_CAPTURES, 'observation-' + width + '.png'),fullPage:true,animations:'disabled',scale:'css'});
+    }
+    await page.setViewportSize(taille);
+  }
+  console.log('Adresse, accord, observations, état des contrôles et remplacement sans code vérifiés');
   // Réponse simulée, aucune écriture transmise au hub.
   let changements = 0;
   await page.route('**/api/v1/transforms/1', async route => {
