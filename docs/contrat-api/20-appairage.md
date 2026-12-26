@@ -1,11 +1,39 @@
-# 20 — Appairage d'une Station avec le hub (comparaison de code)
+# 20 — Relier une Station au Hub
 
-**Objet.** Demande du propriétaire (8/11, 7 h 00) : relier une Station au hub « comme un
-appairage Wi-Fi », sans terminal ni fichier à éditer. La Station demande ; l'administrateur du hub
-est prévenu, compare un code affiché des deux côtés et accepte ; la Station est prévenue à son
-tour et s'enregistre seule. Une demande sans réponse expire au bout de 10 minutes ; la Station
-propose alors de la relancer. Ce contrat remplace, pour le premier raccordement, le copier-coller
-du bloc `[hub]` (qui reste possible).
+## Liaison avec attente prolongée
+
+Cette section définit la liaison pour les nouvelles Stations. Les sections historiques qui suivent documentent le protocole de signature, les champs de réponse et les clients qui demandent un code. Les règles ci-dessous priment en cas de différence.
+
+### Premier contact
+
+La Station conserve l’adresse saisie. Elle ne substitue jamais à ce nom ou à cette adresse IP une adresse tirée d’une annonce. Pour un nom, lire sur HTTPS avec les certificats du système `/.well-known/rtkc-hub`. Comparer le champ `ca_fingerprint_sha256` avec l’empreinte de l’autorité présentée sur le port des Stations (8443 par défaut). En cas de divergence, arrêter la liaison. Seule une concordance avec une annonce vérifiée autorise le libellé « Identité du hub vérifiée ».
+
+Pour une IP ou en l’absence d’annonce vérifiable, indiquer « Identité du hub non vérifiée » lors du premier contact et mémoriser l’autorité. Une fois mémorisée, elle est obligatoire, y compris après redémarrage ou renouvellement. Toute modification interrompt la liaison. Conserver la clé privée Ed25519 de la Station dans un fichier de mode 0600. Elle identifie cette installation.
+
+### Échanges avec la Station
+
+1. Ouvrir `POST /api/v1/pairing` selon le § 20.3 en ajoutant `"wait":true` et `"pipelines":["R1"]`, même pour un seul récepteur. Les identifiants de récepteurs sont stables, distincts et ordonnés comme les noms proposés. Un redémarrage conserve la clé et l’adresse puis ouvre une nouvelle demande. L’ouverture seule ne remplace jamais une demande.
+2. Lire `expires_at` et `reveal_before` dans le 201. Révéler le nonce dans les deux minutes par le POST signé. Une révélation validée remplace la précédente demande en attente de cette clé. La réponse contient toujours le code pour les anciens clients. Une demande peut être acceptée dès cette étape.
+3. Interroger le GET signé du § 20.3 toutes les trois secondes sur la page, toutes les cinq minutes en arrière-plan. Avec `wait`, chaque interrogation signée d’une demande encore en attente repousse son expiration à sept jours. Sans le champ, la durée de dix minutes reste inchangée. Après acceptation, la remise est possible pendant une heure. Une Station absente plus longtemps redemande avec sa clé. Ne jamais prolonger une demande expirée ou refusée.
+4. En cas de 429 attendre `Retry-After` secondes avant de recommencer. Une demande refusée interrompt la reprise automatique. Si un accès auparavant confirmé expire, espacer les demandes automatiques d’au moins une heure, avec l’autorité déjà mémorisée.
+5. Pour `accepted`, lire les noms réellement attribués et les données de publication dans `hub.bases`. Vérifier que les récepteurs et réglages n’ont pas changé. Enregistrer durablement les réglages, puis envoyer le POST signé de confirmation. La liaison confirmée conserve le couple clé publique et récepteur. Une nouvelle confirmation de ce couple remplace le jeton précédent. Une copie de la clé représente la même Station.
+6. L’envoi des corrections à la base liée commence même si aucune position n’avait été déclarée. Le Hub utilise la position RTCM du flux pour décider du passage en service.
+
+### Décision dans le Hub
+
+La liste affiche la demande et les récepteurs proposés. Pour une nouvelle base, envoyer au POST d’acceptation du § 20.5 un nom ou une liste de noms, avec `"create":true`. Le code est facultatif. En cas de collision, attribuer le premier suffixe libre en commençant par `-2`, sans distinction de casse et archives comprises. Les noms des services, en particulier NEAR et NEAR4, sont réservés. Pour rattacher une nouvelle clé à une base existante, choisir explicitement la base et transmettre `"replace_existing":true`, ou le code correct d’une ancienne Station. Le remplacement renouvelle la publication et révoque les anciens accès. Aucune base suspendue ou archivée ni clé refusée n’est réactivée automatiquement.
+
+Les demandes non révélées sont limitées à dix, dont trois par adresse. La file révélée contient au plus cent demandes, dont trois par adresse. La validation automatique est désactivée à l’installation. Une fois choisie, ses plafonds sont dix par jour et trois par adresse. Les demandes différées sont réexaminées au plus une fois toutes les dix minutes. Dix bases au plus attendent la mise en service. Les exclusions et la zone configurées continuent à s’appliquer.
+
+Pour une base créée par un clic sur « Accepter », la première position cohérente permet la mise en service sans seconde action. Une base acceptée automatiquement ou inscrite par `/api/v1/register` exige « Mettre en service ». Dans les deux cas, prendre la dernière observation RTCM 1005 reçue pendant l’attente, de moins de deux minutes. Refuser les coordonnées non valides et les écarts supérieurs à 5 km avec la déclaration. La référence est alors cette dernière position et les coordonnées manquantes sont complétées. Les autres règles de validation restent applicables.
+
+Pendant l’attente, la base est contrôlée, sans diffusion aux rovers, sans présence dans NEAR, le conseil ou les pages publiques. « Refuser » archive la base et révoque ses accès. Après mise en service, « Suspendre » utilise la quarantaine. Les bases déjà en validation avant cette évolution gardent leur fonctionnement.
+
+### Compatibilité
+
+Le code reste disponible pour le parcours rc.2 et les anciens Hubs. Un client récent doit tenir compte de la date d’échéance renvoyée par un Hub ancien. Les installations déjà liées conservent leur jeton. L’enregistrement d’une clé pour les installations antérieures, avant expiration de leur jeton, relève d’une opération distincte.
+
+## Parcours historique avec comparaison de code
 
 ## 20.1 Principes
 

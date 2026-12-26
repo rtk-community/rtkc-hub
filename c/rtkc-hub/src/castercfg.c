@@ -714,7 +714,7 @@ static int chercher_nom(const PGresult *r, const nom_source *index, const char *
 
 
 static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el,
-			  table_source *destination)
+			  table_source *destination, mh_near_reglage *near)
 {
 	size_t hl = 0;
 	char *header = read_text(cfg->sourcetable_header, &hl);
@@ -750,8 +750,12 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		goto out;
 	}
 	mh_buf_puts(st, "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir sourcetable.header)\n");
+	if (mh_near_lire(db, cfg->rover_max_distance_km, near)) {
+		snprintf(err, el, "lecture des réglages NEAR impossible");
+		goto out;
+	}
 	if (header)
-		mh_buf_put(st, header, trim_end_len(header, hl));
+		mh_near_entete(header, trim_end_len(header, hl), near->actif, st);
 	mh_buf_putc(st, '\n');
 	if (mh_vbs_actif(db, cfg) && cfg->vbs_mountpoint &&
 	    mh_valid_mountpoint(cfg->vbs_mountpoint, strlen(cfg->vbs_mountpoint)))
@@ -925,7 +929,8 @@ out:
 
 int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el)
 {
-	return render_sources(db, cfg, st, auth, err, el, nullptr);
+	mh_near_reglage near;
+	return render_sources(db, cfg, st, auth, err, el, nullptr, &near);
 }
 
 int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, char *err, size_t el)
@@ -1494,6 +1499,35 @@ static uint64_t couvert;
 static int couvert_rc;
 static const mh_config *couvert_cfg;
 
+static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, size_t el)
+{
+	if (!avance_m)
+		return 0;
+	char path[4096];
+	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
+	size_t n = 0, l = 0;
+	char *texte = read_text(path, &n);
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	int rc = -1;
+	snprintf(err, el, "bloc NEAR absent ou non modifiable");
+	if (texte && !mh_near_bloc(texte, n, avance_m, &b)) {
+		if (mh_near_avance(texte, n) == avance_m) {
+			rc = 0;
+		} else {
+			char *relu = read_text(path, &l);
+			if (relu && n == l && !memcmp(relu, texte, n)) {
+				caster_file f = {.name = "caster.yaml", .content = &b};
+				rc = publish(cfg, &f, 1, false, err, el);
+			}
+			free(relu);
+		}
+	}
+	free(texte);
+	mh_buf_free(&b);
+	return rc;
+}
+
 static bool partage_possible(const mh_config *cfg, uint64_t numero, bool force)
 {
 	return !force && couvert_cfg == cfg && numero <= couvert;
@@ -1546,7 +1580,8 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		snprintf(err, el, "lecture cohérente de la configuration du caster impossible");
 		goto out;
 	}
-	if (render_sources(db, cfg, &st, &auth, err, el, &nouvelle) != 0)
+	mh_near_reglage near;
+	if (render_sources(db, cfg, &st, &auth, err, el, &nouvelle, &near) != 0)
 		goto out;
 	rendu_ok = true;
 	/* Comptes des rovers (propres au hub C, rovers_comptes_db.h) : rover.auth, lu par le caster
@@ -1588,7 +1623,20 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 			mh_warn("fichiers de vbsd : %s", verr);
 	}
 	int yaml = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
-	if (force || changed || yaml || mh_caster_pending(cfg)) {
+	/* Même verrou : la seconde relecture inclut le bloc VBS qui vient d'être publié. */
+	static atomic_bool averti = false;
+	char detail_near[512] = "";
+	int bloc = caster_yaml_near(cfg, near.avance, detail_near, sizeof detail_near);
+	if (bloc < 0) {
+		/* La minute suivante retente ce seul bloc. Les droits et la table
+		 * déjà publiés doivent quand même parvenir au caster. */
+		if (!atomic_exchange(&averti, true))
+			mh_warn("NEAR : %s", detail_near);
+		bloc = 0;
+	} else {
+		atomic_store(&averti, false);
+	}
+	if (force || changed || yaml || bloc || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;
 			goto out;

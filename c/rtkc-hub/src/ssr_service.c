@@ -4,6 +4,7 @@
  * Service de combinaison SSR : port de crates/hub/src/bin/gnss_ssr.rs (voir ssr_service.h).
  */
 #include "ssr_service.h"
+#include "choix_ssr.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -329,6 +330,7 @@ static void *reader(void *arg)
 		}
 		if (c) {
 			backoff = 2000;
+			atomic_store(&t->connexion_ms, mono_ms());
 			set_status(t, "up");
 			alert(t->ctx, false, key, nullptr, nullptr);
 			read_session(t, c);
@@ -495,6 +497,23 @@ static void ages_ecrire(const mh_ssr_ctx *ctx, mh_ssr_task *t, ge_epoch now)
 	free(txt);
 }
 
+static void suivre_horloge(const mh_ssr_ctx *ctx, mh_ssr_task *t, const mh_ssr_stats *st,
+			   int64_t maintenant, char status[16])
+{
+	char key[512];
+	snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
+	if (retard_confirme(t, st, maintenant)) {
+		char motif[640];
+		snprintf(motif, sizeof motif, "source SSR %s : corrections d’horloge périmées", t->src.name);
+		snprintf(status, 16, "stale");
+		alert(ctx, true, key, nullptr, motif);
+		t->perimee = true;
+	} else if (t->perimee) {
+		alert(ctx, false, key, nullptr, nullptr);
+		t->perimee = false;
+	}
+}
+
 void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms)
 {
 	ge_epoch now = epoch_now(now_ms);
@@ -509,6 +528,11 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 			continue;
 		if (!strcmp(status, "up") && st.last_rx_ms > 0 && now_ms - st.last_rx_ms > silent_ms)
 			snprintf(status, sizeof status, "silent");
+		if (!strcmp(status, "up") && !strcmp(t->src.kind, "ssr") && st.last_rx_ms > 0) {
+			suivre_horloge(ctx, t, &st, mono_ms(), status);
+		} else {
+			t->perimees = 0;
+		}
 		mh_db *db = db_get(ctx);
 		if (db) {
 			mh_buf err;
@@ -518,6 +542,11 @@ void mh_ssr_stats_tick(const mh_ssr_ctx *ctx, mh_ssr_task *tasks, int64_t now_ms
 			mh_buf_free(&err);
 			mh_db_release(ctx->pool, db);
 		}
+		/* Une mesure par relevé des statistiques, même si plusieurs combinaisons se succèdent. */
+		if (fresh(t, now_ms))
+			t->indisponibles = 0;
+		else if (t->indisponibles < 2)
+			t->indisponibles++;
 		if (ages && t->src.kind && !strcmp(t->src.kind, "ssr"))
 			ages_ecrire(ctx, t, now);
 		mh_ssr_stats_free(&st);
@@ -637,14 +666,6 @@ static const char *sys_debug(gc_constellation s)
 	return s >= 0 && (int)s < 7 ? n[s] : "";
 }
 
-static bool contains(const int64_t *v, size_t n, int64_t id)
-{
-	for (size_t i = 0; i < n; i++)
-		if (v[i] == id)
-			return true;
-	return false;
-}
-
 static void set_state(const mh_ssr_ctx *x, const char *status, const char *detail, const mh_ssr_combined_state *st)
 {
 	mh_db *db = db_get(x);
@@ -652,15 +673,6 @@ static void set_state(const mh_ssr_ctx *x, const char *status, const char *detai
 		return;
 	mh_ssr_set_state(db, status, detail, st);
 	mh_db_release(x->pool, db);
-}
-
-/* Fraîcheur d'une source pour la bascule : données < 30 s et satellites connus. */
-static bool fresh(mh_ssr_task *t, int64_t now_ms)
-{
-	pthread_mutex_lock(&t->mu_stats);
-	bool f = t->stats.last_rx_ms > 0 && now_ms - t->stats.last_rx_ms < 30000 && t->stats.n_sats > 0;
-	pthread_mutex_unlock(&t->mu_stats);
-	return f;
 }
 
 /* f64::to_degrees */
@@ -771,6 +783,53 @@ static void atmo(const mh_ssr_ctx *x, ge_epoch now, const ge_combine_config *ccf
 	mh_buf_free(&o);
 }
 
+static void alerte_bascule(const mh_ssr_ctx *x, mh_ssr_task *t, const char *g, bool active)
+{
+	mh_buf k, m;
+	mh_buf_init(&k, 0);
+	mh_buf_init(&m, 0);
+	mh_buf_putf(&k, "ssr:failover:%s", g);
+	if (active)
+		mh_buf_putf(&m, "source SSR %s hors service : bascule dans le groupe %s", t->src.name, g);
+	if (!mh_buf_failed(&k) && !mh_buf_failed(&m)) {
+		alert(x, active, k.data, nullptr, m.data);
+	}
+	mh_buf_free(&k);
+	mh_buf_free(&m);
+}
+
+/* Le choix du flux est immédiat. Seule l'annonce attend deux relevés.
+ * Les groupes et les élus sont encore dans le même ordre, avant le tri. */
+static void suivre_bascules(const mh_ssr_ctx *x, mh_ssr_task *tasks, mh_ssr_task **ord, char **groups, size_t no)
+{
+	/* La clé appartient au groupe. Sans élu, ou sur un seul relevé manqué,
+	 * conserver la dernière décision, même lors d'une panne totale. */
+	for (size_t i = 0; i < no; i++) {
+		mh_ssr_task *perdue = nullptr;
+		bool incertain = false;
+		for (mh_ssr_task *t = tasks; t; t = t->next) {
+			if (strcmp(t->src.kind, "ssr") || t->src.priority > ord[i]->src.priority ||
+			    (t->src.priority == ord[i]->src.priority && t->src.id >= ord[i]->src.id))
+				continue;
+			char *g = mh_ssr_group(&t->src);
+			if (!g) {
+				incertain = true;
+				continue;
+			}
+			bool meme = !strcmp(groups[i], g);
+			free(g);
+			if (!meme)
+				continue;
+			incertain = true;
+			if (t->indisponibles >= 2 && (!perdue || t->src.priority < perdue->src.priority ||
+			    (t->src.priority == perdue->src.priority && t->src.id < perdue->src.id)))
+				perdue = t;
+		}
+		if (perdue || !incertain)
+			alerte_bascule(x, perdue, groups[i], perdue != nullptr);
+	}
+}
+
 void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_task *tasks, mh_ssr_publisher *p,
 			 mh_ssr_iod *iod, mh_ssr_active *last_active)
 {
@@ -805,6 +864,7 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 		if (t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
 			ord[k] = t;
 	}
+	suivre_bascules(x, tasks, ord, groups, no);
 	/* tri par identifiant */
 	for (size_t i = 1; i < no; i++)
 		for (size_t j = i; j > 0 && ord[j - 1]->src.id > ord[j]->src.id; j--) {
@@ -824,38 +884,6 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 			mh_buf_putf(&names, "%s%s", i ? ", " : "", ord[i]->src.name);
 		mh_info("sources SSR combinées : %s", names.data ? names.data : "");
 		mh_buf_free(&names);
-		for (mh_ssr_task *t = tasks; t; t = t->next) {
-			if (!strcmp(t->src.kind, "ssr") && !contains(ids, no, t->src.id) &&
-			    contains(last_active->ids, last_active->n, t->src.id)) {
-				char *g = mh_ssr_group(&t->src);
-				if (!g)
-					continue;
-				mh_buf k, m;
-				mh_buf_init(&k, 0);
-				mh_buf_init(&m, 0);
-				mh_buf_putf(&k, "ssr:failover:%s", g);
-				mh_buf_putf(&m, "source SSR %s hors service : bascule dans le groupe %s", t->src.name, g);
-				if (!mh_buf_failed(&k) && !mh_buf_failed(&m))
-					alert(x, true, k.data, nullptr, m.data);
-				mh_buf_free(&k);
-				mh_buf_free(&m);
-				free(g);
-			}
-		}
-		for (size_t i = 0; i < no; i++) {
-			if (contains(last_active->ids, last_active->n, ids[i]))
-				continue;
-			char *g = mh_ssr_group(&ord[i]->src);
-			if (!g)
-				continue;
-			mh_buf k;
-			mh_buf_init(&k, 0);
-			mh_buf_putf(&k, "ssr:failover:%s", g);
-			if (!mh_buf_failed(&k))
-				alert(x, false, k.data, nullptr, nullptr);
-			mh_buf_free(&k);
-			free(g);
-		}
 		int64_t *keep = no ? malloc(no * sizeof *keep) : nullptr;
 		if (no && !keep)
 			goto out;
@@ -1210,7 +1238,10 @@ static void sync_sources(const mh_ssr_ctx *ctx, mh_ssr_task **tasks, const mh_ss
 			pp = &t->next;
 		} else {
 			*pp = t->next;
+			char key[512];
+			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
 			mh_ssr_task_stop(t);
+			alert(ctx, false, key, nullptr, nullptr);
 		}
 	}
 	exec(ctx->pool, 1);
@@ -1255,6 +1286,21 @@ void mh_ssr_loop_free(mh_ssr_loop *lp)
 
 /* Rechargement de la configuration et des sources (bloc « toutes les 10 s » de main) ; faux pour
  * le `continue` du Rust (configuration ou sources illisibles, combinaison désactivée). */
+static void resoudre_sources_absentes(mh_db *db, bool active)
+{
+	const char *v[] = {active ? "t" : "f"};
+	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND (key LIKE 'ssr:failover:%' OR (key LIKE 'ssr:source:%'"
+			   " AND NOT EXISTS (SELECT 1 FROM ssr_sources s WHERE $1::bool AND s.enabled"
+			   " AND 'ssr:source:' || s.name = alerts.key)))", 1, v, nullptr);
+	if (mh_db_ok(r)) {
+		for (int i = 0; i < PQntuples(r); i++)
+			(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
+	} else {
+		mh_warn("lecture des alertes de sources SSR impossible");
+	}
+	PQclear(r);
+}
+
 static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 {
 	mh_db *db = mh_db_acquire(ctx->pool, 30000);
@@ -1271,8 +1317,17 @@ static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 		mh_db_release(ctx->pool, db);
 		return false;
 	}
+	if (!lp->has_sc || !c.enabled) {
+		/* À l'arrêt, les tâches connues sont traitées ci-dessous. */
+		resoudre_sources_absentes(db, c.enabled || lp->tasks != nullptr);
+	}
 	if (!c.enabled) {
 		mh_db_release(ctx->pool, db);
+		for (mh_ssr_task *t = lp->tasks; t; t = t->next) {
+			char key[512];
+			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
+			alert(ctx, false, key, nullptr, nullptr);
+		}
 		stop_tasks(&lp->tasks);
 		if (lp->has_pub)
 			mh_ssr_publisher_free(&lp->pub);
@@ -1328,7 +1383,7 @@ void mh_ssr_loop_step(const mh_ssr_ctx *ctx, mh_ssr_loop *lp, int64_t now_ms)
 {
 	/* Configuration et sources : toutes les 10 s (soustraction i64 du Rust, sans débordement ici :
 	 * heures de l'horloge du système). */
-	if (now_ms - lp->last_reload_ms >= 10000) {
+	if (recharger(lp, now_ms)) {
 		lp->last_reload_ms = now_ms;
 		if (!reload(ctx, lp))
 			return;

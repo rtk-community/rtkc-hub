@@ -338,3 +338,628 @@ index 0205b2e..1ebca0f 100644
 +					"ligne %lu : sans effet. Une copie de configuration ne garantit pas sa prise en compte. "
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
+diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
+index 9552447..7d14bb3 100644
+--- a/src/ntrip/diffusion.c
++++ b/src/ntrip/diffusion.c
+@@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
++static void liberer_attente(struct connexion *rover);
++
+@@ -193,0 +196 @@ void base_desabonner(struct connexion *rover)
++	liberer_attente(rover);
+@@ -248,0 +252,7 @@ void filtres_liberer(struct service *s)
++		// Un filtre passant tous les MSM ne doit introduire aucune latence.
++		for (unsigned int t_msm = 1071; t_msm <= 1137; t_msm++) {
++			if (t_msm % 10 >= 1 && t_msm % 10 <= 7 && t[k]->action[t_msm] != RTCM_PASSER) {
++				t[k]->peut_ecarter_msm = true;
++				break;
++			}
++		}
+@@ -310,0 +321,100 @@ struct conversion {
++// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
++// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
++struct attente_msm {
++	struct event *alarme;
++	struct rtcm_msm_epoque debut;
++	size_t nb;
++	unsigned char octets[RTCM_TRAME_MAX];
++};
++
++[[nodiscard]] static bool vider_attente(struct connexion *r)
++{
++	struct attente_msm *a = r->attente_msm;
++	if (a == nullptr || a->nb == 0) {
++		return true;
++	}
++	evtimer_del(a->alarme);
++	size_t n = a->nb;
++	a->nb = 0;
++	if (evbuffer_add(bufferevent_get_output(r->bev), a->octets, n) != 0) {
++		return false;
++	}
++	r->dernier_envoi = service_secondes();
++	r->octets += n;
++	return true;
++}
++
++static void liberer_attente(struct connexion *rover)
++{
++	struct attente_msm *a = rover->attente_msm;
++	if (a != nullptr) {
++		if (rover->bev != nullptr && !vider_attente(rover)) {
++			evenements_alerte(rover->service, ALERTE_MEMOIRE, 1);
++		}
++		event_free(a->alarme);
++		free(a);
++		rover->attente_msm = nullptr;
++	}
++}
++
++static void expiration_msm(evutil_socket_t fd, short quoi, void *arg)
++{
++	(void)fd;
++	(void)quoi;
++	struct connexion *r = arg;
++	if (!vider_attente(r)) {
++		evenements_alerte(r->service, ALERTE_MEMOIRE, 1);
++		fin_raison(r, "memoire");
++		connexion_fermer(r);
++	} else if (evbuffer_get_length(bufferevent_get_output(r->bev)) > (size_t)r->service->cfg.backlog_evbuffer) {
++		fin_raison(r, "retard");
++		connexion_fermer(r);
++	}
++}
++
++// En cas d'incertitude, y compris si la minuterie manque, transmettre sans retoucher DF393.
++[[nodiscard]] static bool regrouper(struct connexion *r, const struct rtcm_msm_epoque *e,
++				    const unsigned char *octets, size_t *longueur)
++{
++	struct attente_msm *a = r->attente_msm;
++	if (a != nullptr && a->nb > 0) {
++		if (e != nullptr) {
++			unsigned int periode = a->debut.sans_jour || e->sans_jour ? 86400000U : 604800000U;
++			bool meme = a->debut.station == e->station && a->debut.ms % periode == e->ms % periode;
++			if (meme && *longueur == 0) {
++				if (e->suite) {
++					return true;
++				}
++				rtcm_msm_fin(a->octets, a->nb);
++			}
++		}
++		if (!vider_attente(r)) {
++			return false;
++		}
++	}
++	if (e == nullptr || !e->suite || *longueur == 0 || *longueur > RTCM_TRAME_MAX ||
++	    !r->filtre->peut_ecarter_msm) {
++		return true;
++	}
++	if (a == nullptr) {
++		a = calloc(1, sizeof *a);
++		if (a == nullptr) {
++			return true;
++		}
++		a->alarme = evtimer_new(r->service->base, expiration_msm, r);
++		if (a->alarme == nullptr) {
++			free(a);
++			return true;
++		}
++		r->attente_msm = a;
++	}
++	const struct timeval delai = {.tv_usec = 180000};
++	if (evtimer_add(a->alarme, &delai) == 0) {
++		a->debut = *e;
++		a->nb = *longueur;
++		memcpy(a->octets, octets, a->nb);
++		*longueur = 0;
++	}
++	return true;
++}
++
+@@ -332,0 +443,122 @@ static void compter_type(struct base_vivante *b, unsigned int type)
++// Les auxiliaires alimentent le constat de silence sans prouver une progression.
++// La liaison directe ne dépend jamais de cette préférence.
++[[nodiscard]] static bool auxiliaire(unsigned int t)
++{
++	return (t >= 1005 && t <= 1008) || t == 1019 || t == 1020 || t == 1029 || t == 1033 ||
++	       t == 1041 || t == 1042 || (t >= 1044 && t <= 1046) || t == 1230;
++}
++
++// Temps GPS normalisé par rtcm_msm_epoque_lire. Un écart hors de la plage de
++// mesure du Hub est indéterminé. La décision exige aussi une autre base à l'heure.
++static void noter_age(struct base_vivante *b, const struct rtcm_msm_epoque *e, time_t maintenant)
++{
++	const int64_t periode = e->sans_jour ? 86400000 : 604800000;
++	int64_t gps = service_unix_ms() - 315964800000LL + 18000;
++	int64_t age = (gps % periode + periode - (int64_t)e->ms % periode) % periode;
++	if (age > periode / 2) {
++		age -= periode;
++	}
++	if (age < -5000 || age > 600000) {
++		b->retards = 0;
++		b->derniere_fraiche = 0;
++		b->retard = false;
++	} else if (age <= 10000) {
++		b->derniere_fraiche = maintenant;
++		b->retards = 0;
++	} else {
++		if (b->retards == 0) {
++			b->debut_retard = maintenant;
++		}
++		if (b->retards < 4) {
++			b->retards++;
++		}
++		if (b->retards >= 4 && maintenant - b->debut_retard >= 10) {
++			b->retard = true;
++		}
++	}
++}
++
++static void suivre_corrections(struct service *s, struct base_vivante *b, const struct rtcm_paquet *p,
++			       const struct rtcm_msm_epoque *e, time_t maintenant)
++{
++	if (b->vbs || p->genre != RTCM_TRAME) {
++		return;
++	}
++	bool avant = b->sans_corrections || b->retard;
++	bool progressait = b->progression;
++	bool avance = false;
++	if (e != nullptr && e->mesures) {
++		unsigned int k = p->type / 10 - 107;
++		unsigned int periode = e->sans_jour || b->epoques[k].sans_jour ? 86400000U : 604800000U;
++		unsigned int delta = (e->ms % periode + periode - b->epoques[k].ms % periode) % periode;
++		bool premiere = !b->epoques[k].connue || b->epoques[k].station != e->station;
++		// Des archives répétées, des fragments ou un retour en arrière ne rafraîchissent pas la base.
++		if (premiere || (delta > 0 && delta < periode / 2)) {
++			b->epoques[k].connue = true;
++			b->epoques[k].station = e->station;
++			b->epoques[k].ms = e->ms;
++			b->epoques[k].sans_jour = e->sans_jour;
++			if (!premiere) {
++				if (delta <= 30000) {
++					b->progression = true;
++				}
++				if (delta <= 60000) {
++					b->cadence = (delta + 999) / 1000;
++				}
++			}
++			if (!b->observations_vues || !premiere) {
++				avance = true;
++				noter_age(b, e, maintenant);
++			}
++			b->observations_vues = true;
++		}
++	} else if (e == nullptr && !auxiliaire(p->type)) {
++		// Classique ou format inconnu : pas de conclusion négative.
++		b->sans_corrections = b->retard = b->progression = false;
++		b->retards = b->repetitions = b->reprises = 0;
++		b->observations_vues = false;
++		b->derniere_fraiche = 0;
++		memset(b->epoques, 0, sizeof b->epoques);
++	}
++	if (avance) {
++		if (maintenant - b->derniere_avance > 35 || b->retards != 0) {
++			b->reprises = 0;
++		}
++		if (avant && b->retards == 0 && maintenant != b->derniere_avance && ++b->reprises >= 3) {
++			b->sans_corrections = false;
++			b->retard = false;
++			b->reprises = 0;
++		}
++		b->derniere_avance = maintenant;
++		b->debut_constat = maintenant;
++		b->repetitions = 1;
++	} else if (e != nullptr || auxiliaire(p->type)) {
++		if (!b->repetitions) {
++			b->debut_constat = maintenant;
++		}
++		if (b->repetitions < 4) {
++			b->repetitions++;
++		}
++		// Tolérer notamment une observation toutes les 30 s, même entre des 1005 à 1 Hz.
++		long limite = b->observations_vues ? 35 : 30;
++		if (3L * b->cadence > limite) {
++			limite = 3L * b->cadence;
++		}
++		if (b->repetitions >= 4 && maintenant - b->debut_constat >= limite) {
++			b->sans_corrections = true;
++			b->reprises = 0;
++		}
++	}
++	bool degradee = b->sans_corrections || b->retard;
++	if (avant != degradee || (!progressait && b->progression)) {
++		if (avant != degradee) {
++			journal_ecrire(NIVEAU_INFO, "NEAR %s: %s", b->nom,
++				       !degradee ? "observations resumed" :
++				       (b->retard ? "delayed observations, fallback retained" :
++				                    "no new observations, fallback retained"));
++		}
++		s->near_generation++;
++		near_regler(s);
++	}
++}
++
+@@ -391,0 +624,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++	struct rtcm_msm_epoque epoque;
++	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
++	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
++	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
+@@ -399,4 +635,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
+-			if (!filtrer(r, p, &cv, &octets, &longueur)) {
+-				r = suivant;
+-				continue;
++		bool ok = true;
++		if (r->filtre != nullptr) {
++			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
++				longueur = 0;
+@@ -403,0 +640 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
+@@ -406 +643 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-		if (evbuffer_add(sortie, octets, longueur) != 0) {
++		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
+@@ -413,2 +650,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-			r->dernier_envoi = maintenant;
+-			r->octets += longueur;
++			if (longueur != 0) {
++				r->dernier_envoi = maintenant;
++				r->octets += longueur;
++			}
+diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
+index 023807e..d33f881 100644
+--- a/src/ntrip/interne.h
++++ b/src/ntrip/interne.h
+@@ -88,0 +89,6 @@ struct vbs_sortie {
++	// Passage depuis une base : flux préparé à part jusqu'à la première observation valide.
++	float distance_m;
++	bool secours; // tentative depuis une base déjà attachée
++	struct rtcm_decoupe preparation;
++	unsigned char position[NEAR_TRAME_POSITION_MAX];
++	size_t longueur_position;
+@@ -161,0 +168 @@ struct connexion {
++	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
+@@ -207,0 +215 @@ struct connexion {
++	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
+@@ -250,0 +259,8 @@ struct base_vivante {
++	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
++	struct {
++		unsigned int ms, station;
++		bool connue, sans_jour;
++	} epoques[7]; // une échelle et un passage de semaine par constellation
++	time_t debut_constat, debut_retard, derniere_avance, derniere_fraiche;
++	unsigned int repetitions, retards, reprises, cadence;
++	bool observations_vues, sans_corrections, retard, progression;
+@@ -470,0 +487,2 @@ void vbs_lacher(struct connexion *rover);
++// Réserver au repli une partie du délai d'inactivité du rover.
++void vbs_veiller(struct connexion *rover, time_t maintenant);
+diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
+index c2f2c19..e17c94f 100644
+--- a/src/rtcm/msm.c
++++ b/src/rtcm/msm.c
+@@ -57,0 +58,67 @@
++[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e)
++{
++	if (n < 6 + (RTCM_MSM_ENTETE_BITS + 7) / 8 || n > RTCM_TRAME_MAX) {
++		return false;
++	}
++	const unsigned char *m = trame + 3;
++	size_t bits = (n - 6) * 8;
++	unsigned int type = lire(m, bits, 0, 12);
++	unsigned int constellation = type / 10;
++	unsigned int niveau = type % 10;
++	if (constellation < 107 || constellation > 113 || niveau < 1 || niveau > 7) {
++		return false;
++	}
++	// Une fin vide est licite. Une fin tronquée, même au CRC juste, ne l'est pas.
++	static const unsigned int par_sat[] = {0, 10, 10, 10, 18, 36, 18, 36};
++	static const unsigned int par_cellule[] = {0, 15, 27, 42, 48, 63, 65, 80};
++	size_t nsat = 0, nsig = 0, ncel = 0;
++	for (size_t k = 0; k < 64; k++) {
++		nsat += lire(m, bits, 73 + k, 1);
++	}
++	for (size_t k = 0; k < 32; k++) {
++		nsig += lire(m, bits, 137 + k, 1);
++	}
++	size_t masque = nsat * nsig;
++	if (masque > RTCM_MSM_CELLULES_MAX || RTCM_MSM_ENTETE_BITS + masque > bits) {
++		return false;
++	}
++	for (size_t k = 0; k < masque; k++) {
++		ncel += lire(m, bits, RTCM_MSM_ENTETE_BITS + k, 1);
++	}
++	if (RTCM_MSM_ENTETE_BITS + masque + nsat * par_sat[niveau] + ncel * par_cellule[niveau] > bits) {
++		return false;
++	}
++	// Même échelle que le Hub (gc_time.c) : BeiDou = GPS - 14 s,
++	// GLONASS = UTC + 3 h, GPS - UTC = 18 s.
++	const unsigned int semaine = 604800000U;
++	unsigned int ms = lire(m, bits, 24, 30);
++	bool sans_jour = false;
++	if (constellation == 108) {
++		unsigned int jour = ms >> 27;
++		ms &= 0x7ffffffU;
++		if (ms >= 86400000U) {
++			return false;
++		}
++		sans_jour = jour == 7;
++		ms = (jour * 86400000U + ms + semaine - 10800000U + 18000U) % semaine;
++	} else if (ms >= semaine) {
++		return false;
++	} else if (constellation == 112) {
++		ms = (ms + 14000U) % semaine;
++	}
++	*e = (struct rtcm_msm_epoque){lire(m, bits, 12, 12), ms, sans_jour, lire(m, bits, 54, 1) != 0, ncel != 0};
++	return true;
++}
++
++void rtcm_msm_fin(unsigned char *trame, size_t n)
++{
++	if (n < 6 + (RTCM_MSM_ENTETE_BITS + 7) / 8 || n > RTCM_TRAME_MAX) {
++		return;
++	}
++	trame[9] &= 0xfdU; // DF393, bit 54 de la charge utile
++	uint32_t crc = rtcm_crc24q(trame, n - 3);
++	trame[n - 3] = (unsigned char)(crc >> 16);
++	trame[n - 2] = (unsigned char)((crc >> 8) & 0xFFU);
++	trame[n - 1] = (unsigned char)(crc & 0xFFU);
++}
++
+diff --git a/src/rtcm/msm.h b/src/rtcm/msm.h
+index 47e4b5e..177b10f 100644
+--- a/src/rtcm/msm.h
++++ b/src/rtcm/msm.h
+@@ -18,0 +19,13 @@ enum {
++struct rtcm_msm_epoque {
++	unsigned int station;
++	unsigned int ms; // millisecondes de la semaine GPS
++	bool sans_jour; // GLONASS : jour non renseigné
++	bool suite; // DF393
++	bool mesures; // au moins une cellule présente
++};
++
++// Trame entière au CRC déjà vérifié. Faux si les masques ou les mesures ne tiennent pas.
++[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e);
++// Sur la copie d'une trame MSM vérifiée, poser DF393 à zéro et refaire son CRC.
++void rtcm_msm_fin(unsigned char *trame, size_t n);
++
+diff --git a/src/ntrip/near.c b/src/ntrip/near.c
+index c7b1ce8..79085f0 100644
+--- a/src/ntrip/near.c
++++ b/src/ntrip/near.c
+@@ -332,0 +333,41 @@ static void abonner(struct connexion *c, struct base_vivante *b)
++// Conserver la recherche indexée habituelle. Chercher une alternative seulement
++// si la gagnante est dégradée. Aucune exclusion : sans meilleure preuve, garder
++// le choix normal, y compris pour un rover qui n'envoie qu'une GGA.
++[[nodiscard]] static bool preferer_progression(const struct connexion *c, struct near_resultat *r)
++{
++	if (r->nb == 0) {
++		return false;
++	}
++	const struct base_vivante *premiere = r->c[0]->base;
++	if (!premiere->sans_corrections && !premiere->retard) {
++		return false;
++	}
++	const struct service *s = c->service;
++	const struct near_candidat *choix = nullptr;
++	float meilleure = 0;
++	time_t heure = service_secondes();
++	for (size_t i = 0; i < s->near_nb; i++) {
++		const struct near_candidat *a = &s->near_candidats[i];
++		const struct base_vivante *b = a->base;
++		if (b->sans_corrections || b->retard || !b->progression || admise(c, b) == nullptr ||
++		    heure - b->derniere_avance > 35) {
++			continue;
++		}
++		if (premiere->retard && (!b->derniere_fraiche || heure - b->derniere_fraiche > 10)) {
++			continue;
++		}
++		float d = near_distance(c->near_pos, a->pos);
++		if (choix == nullptr || d < meilleure) {
++			meilleure = d;
++			choix = a;
++		}
++	}
++	if (choix == nullptr) {
++		return false;
++	}
++	r->nb = 1;
++	r->c[0] = choix;
++	r->d[0] = meilleure;
++	return true;
++}
++
+@@ -351,0 +393,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	if (v == nullptr && c->vbs_essai != nullptr) {
++		vbs_lacher(c); // configuration retirée pendant la préparation
++	}
+@@ -365,0 +410 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	bool meilleure = preferer_progression(c, &r);
+@@ -368,0 +414,6 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	if (e != nullptr && r.nb > 0 && (courante->sans_corrections || courante->retard)) {
++		const struct base_vivante *autre = r.c[0]->base;
++		if (meilleure || (!autre->sans_corrections && !autre->retard && autre->progression)) {
++			e = nullptr;
++		}
++	}
+@@ -523 +574,2 @@ void near_regler_ppp(struct service *s)
+-		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
++		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
++		    (b != nullptr && !b->vbs && !a_quitter && (b->sans_corrections || b->retard))) {
+diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
+index 0131999..c871f9a 100644
+--- a/src/ntrip/connexion.c
++++ b/src/ntrip/connexion.c
+@@ -72,0 +73,4 @@ void connexion_fermer(struct connexion *c)
++	if (c->vbs != nullptr && c->vbs->rover != nullptr && c->vbs->rover->vbs_essai == c) {
++		// Arrêt du service pendant la préparation, avant la fermeture du rover.
++		c->vbs->rover->vbs_essai = nullptr;
++	}
+@@ -356 +360,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+-	long long ecoule = (long long)(service_secondes() - c->dernier_envoi);
++	time_t maintenant = service_secondes();
++	if (c->vbs_sortante != nullptr || c->vbs_essai != nullptr) {
++		vbs_veiller(c, maintenant); // peut envoyer la position de la base de repli
++	}
++	long long ecoule = (long long)(maintenant - c->dernier_envoi);
+diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
+index 06ebe3e..399ce50 100644
+--- a/src/ntrip/vbs.c
++++ b/src/ntrip/vbs.c
+@@ -39,0 +40 @@
++#include "rtcm/msm.h"
+@@ -434,0 +436,5 @@ static void finir(struct connexion *f)
++	if (v->rover != nullptr && v->rover->vbs_essai == f) {
++		// Aucun octet du VBS n'est encore parti. L'abonnement NEAR est toujours en place.
++		v->rover->vbs_essai = nullptr;
++		vbs_repli(v->rover);
++	}
+@@ -440,2 +446,93 @@ static void finir(struct connexion *f)
+-// Textes ci-dessous : tailles prévues pour leur contenu le plus long (port : 5 chiffres ; hôte de la
+-// configuration : 253 octets au plus ; numéros : 20 chiffres) ; jamais coupés.
++// En préparation, compter depuis l'ouverture de l'essai. Lors d'un premier
++// rattachement sans données, garder du temps pour NEAR. Dès que le VBS sert,
++// il dispose du délai normal, même pour des corrections très espacées.
++void vbs_veiller(struct connexion *rover, time_t maintenant)
++{
++	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
++	long delai_rover = rover->service->delai_inactif;
++	long limite = delai_rover - delai_rover / 3;
++	bool essai = rover->vbs_essai != nullptr;
++	if ((essai && maintenant - f->vbs->debut_ms / 1000 >= limite) ||
++	    (!essai && !f->vbs->secours && f->base->paquets == 0 && maintenant - rover->dernier_envoi >= limite)) {
++		journal_ecrire(NIVEAU_INFO, "%s VBS: reserving time for fallback", rover->prefixe);
++		finir(f);
++	}
++}
++
++static void attacher(struct connexion *c, struct connexion *f)
++{
++	struct base_vivante *b = f->base;
++	struct base_vivante *avant = c->abonnement;
++	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
++		       avant != nullptr ? avant->nom : "(null)", b->nom);
++	base_desabonner(c);
++	base_abonner(b, c);
++	c->vbs_essai = nullptr;
++	c->vbs_sortante = f;
++	c->vbs_repli_ms = 0;
++	journal_ecrire(NIVEAU_INFO, "%s subscription done to %s", c->prefixe, b->nom);
++	journal_ecrire(NIVEAU_INFO, "%s VBS: attached at %s, tile %.1f/%.1f (nearest base %.1f km)", c->prefixe,
++		       f->vbs->hote, (double)c->near_pos.lat, (double)c->near_pos.lon, (double)f->vbs->distance_m / 1000);
++	virtuels_noter_choix(c, "vbs");
++	if (!c->evt_rover) {
++		evenements_rover_connect(c, c->montage_virtuel, c->ntrip2);
++	} else {
++		evenements_rover_bascule(c, "vbs");
++	}
++}
++
++// Lors d'une bascule, reconnaître la première trame d'observations (classique ou MSM) au CRC
++// juste avant de quitter la base. Garder la position en tête, jamais une file de corrections.
++static void distribuer(struct connexion *f, const unsigned char *o, size_t n)
++{
++	struct vbs_sortie *v = f->vbs;
++	while (n > 0 && v->rover != nullptr && v->rover->vbs_essai == f) {
++		struct rtcm_paquet p;
++		size_t pris;
++		bool complet = rtcm_decoupe_avancer(&v->preparation, o, n, &pris, &p);
++		o += pris;
++		n -= pris;
++		if (!complet || p.genre != RTCM_TRAME) {
++			continue;
++		}
++		unsigned int t = p.type;
++		if ((t == 1005 || t == 1006) && p.longueur <= sizeof v->position) {
++			memcpy(v->position, p.octets, p.longueur);
++			v->longueur_position = p.longueur;
++		}
++		bool classique = (t >= 1001 && t <= 1004) || (t >= 1009 && t <= 1012);
++		struct rtcm_msm_epoque e;
++		if (classique) {
++			static const unsigned int par_sat[] = {58, 74, 101, 125, 64, 79, 107, 130};
++			size_t entete = t < 1009 ? 64 : 61;
++			size_t pos = entete - 9;
++			unsigned int nb = 0;
++			if (p.longueur >= 14) {
++				for (size_t i = pos; i < pos + 5; i++) {
++					nb = 2 * nb + ((p.octets[3 + i / 8] >> (7 - i % 8)) & 1U);
++				}
++			}
++			size_t rang = t < 1009 ? t - 1001 : t - 1009 + 4;
++			if (nb == 0 || entete + nb * par_sat[rang] > (p.longueur - 6) * 8) {
++				continue;
++			}
++		} else if (t >= 1071 && t <= 1137 && t % 10 >= 1 && t % 10 <= 7) {
++			if (!rtcm_msm_epoque_lire(p.octets, p.longueur, &e) || !e.mesures) {
++				continue;
++			}
++		} else if ((t >= 1005 && t <= 1008) || (t >= 1013 && t <= 1068) || t == 1230 ||
++			   (t >= 1240 && t <= 1270)) {
++			continue;
++		}
++		// Un format inconnu au CRC valide reste relayable, notamment le 4072.
++		attacher(v->rover, f);
++		if (v->longueur_position > 0) {
++			base_relayer(f->service, f, v->position, v->longueur_position);
++		}
++		base_relayer(f->service, f, p.octets, p.longueur);
++	}
++	if (n > 0 && !v->vidage) {
++		base_relayer(f->service, f, o, n);
++	}
++}
++
+@@ -449 +546 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+-		base_relayer(f->service, f, o, n);
++		distribuer(f, o, n);
+@@ -459 +556 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+-			base_relayer(f->service, f, sortie.donnees, sortie.nb_donnees);
++			distribuer(f, sortie.donnees, sortie.nb_donnees);
+@@ -634,0 +732 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	rtcm_decoupe_init(&v->preparation);
+@@ -692,0 +791,6 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	if (c->vbs_essai != nullptr) {
++		if (r->nb == 0 || !vbs_dans_fenetre(r->d[0], cv->vbs_min_km, cv->vbs_max_km)) {
++			vbs_lacher(c);
++		}
++		return false; // NEAR reste responsable du choix et des exclusions pendant l'essai
++	}
+@@ -743,15 +847,7 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+-	struct base_vivante *avant = c->abonnement;
+-	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
+-		       avant != nullptr ? avant->nom : "(null)", b->nom);
+-	base_desabonner(c);
+-	base_abonner(b, c);
+-	c->vbs_sortante = f;
+-	c->vbs_repli_ms = 0; // servi par le VBS : plus de repli en cours (near.c)
+-	journal_ecrire(NIVEAU_INFO, "%s subscription done to %s", c->prefixe, b->nom);
+-	journal_ecrire(NIVEAU_INFO, "%s VBS: attached at %s, tile %.1f/%.1f (nearest base %.1f km)", c->prefixe,
+-		       f->vbs->hote, (double)c->near_pos.lat, (double)c->near_pos.lon, (double)r->d[0] / 1000);
+-	virtuels_noter_choix(c, "vbs");
+-	if (!c->evt_rover) {
+-		evenements_rover_connect(c, c->montage_virtuel, c->ntrip2);
+-	} else {
+-		evenements_rover_bascule(c, "vbs");
++	f->vbs->distance_m = r->d[0];
++	// Si la réserve est déjà consommée, garder le rattachement immédiat historique.
++	long delai = s->delai_inactif;
++	f->vbs->secours = c->abonnement != nullptr;
++	if (f->vbs->secours && service_secondes() - c->dernier_envoi < delai - delai / 3) {
++		c->vbs_essai = f;
++		return false;
+@@ -758,0 +855 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	attacher(c, f);
+@@ -764 +861 @@ void vbs_lacher(struct connexion *rover)
+-	struct connexion *f = rover->vbs_sortante;
++	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
+@@ -767,0 +865 @@ void vbs_lacher(struct connexion *rover)
++	rover->vbs_essai = nullptr;
+@@ -797 +895 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
+-	struct connexion *f = rover->vbs_sortante;
++	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
+diff --git a/src/rtcm/filtre.h b/src/rtcm/filtre.h
+index 40c2b74..359a9e1 100644
+--- a/src/rtcm/filtre.h
++++ b/src/rtcm/filtre.h
+@@ -30,0 +31 @@ struct rtcm_filtre {
++	bool peut_ecarter_msm;
