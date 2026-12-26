@@ -150,9 +150,9 @@ follows `main`. It reports pending Debian upgrades without installing them.
 
 ## Contributing
 
-Issues are welcome (French or English). Outside pull requests are not accepted yet: please
-report the problem or idea in an issue instead. Never put
-a password, key or token in an issue. No guaranteed support: the software is provided as is,
+Issues are welcome (French or English). Outside pull requests are open, as drafts
+with one topic each: see [`CONTRIBUTING.md`](CONTRIBUTING.md#english). Never put a password, key or
+token in an issue. No guaranteed support: the software is provided as is,
 without warranty.
 
 ## Security

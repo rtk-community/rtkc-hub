@@ -206,8 +206,8 @@ dépôt : il est téléchargé chez l'IGS. Citation recommandée par l'IGS :
 - **Questions et problèmes** : les issues du dépôt. Donnez la version (`git log -1`), ce que vous
   avez fait, ce que vous avez vu et ce que vous attendiez. Ne mettez jamais de mot de passe, de
   clé ou de jeton dans une issue.
-- **Propositions de code** : le projet n'accepte pas encore de demandes de fusion (pull requests)
-  extérieures. Signalez plutôt le problème ou l'idée dans une issue.
+- **Propositions de code** : elles sont ouvertes, en brouillon, avec un seul sujet par demande de
+  fusion (pull request). Voir [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Pas de support garanti.** Le logiciel est fourni tel quel, sans garantie, dans les termes de
   la licence. Un caster mal réglé peut envoyer de mauvaises corrections : vérifiez vos réglages
   avant la mise en service.
