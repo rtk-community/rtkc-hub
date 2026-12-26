@@ -139,6 +139,34 @@ def limites(travail, proc):
 cas['limites'] = ('', parametres('near-km=30 near-gga=2'), limites)
 
 
+
+def reperes(travail, proc):
+    with base(1) as a, base(2) as b:
+        x = s.msm_essai(1077, False)
+        y = s.msm_essai(1097, False)
+        with rover() as r, rover('BASE1') as d:
+            a.sendall(x)
+            b.sendall(y)
+            recoit(r, y, True, 'repère compatible avant la distance')
+            recoit(d, x, True, 'repère sans effet en accès direct')
+        b.close()
+        with rover() as r:
+            a.sendall(x)
+            recoit(r, x, False, 'pas de substitution entre deux repères connus')
+
+
+def inconnu(travail, proc):
+    with base(1) as a, rover() as r:
+        f = s.msm_essai(1077, False)
+        a.sendall(f)
+        recoit(r, f, True, 'repère inconnu, choix géographique maintenu')
+
+
+etrf = 'near-frame=ETRF2000'
+cas['reperes'] = ('', parametres(etrf, etrf, 'near-frame=ITRF2020'), reperes)
+cas['inconnu'] = ('', parametres(etrf), inconnu)
+
+
 def main():
     caster = os.environ.get('CASTER_TESTE', str(racine / 'build/test/caster'))
     for nom in sys.argv[2:] or cas:

@@ -91,6 +91,66 @@ static size_t split(const char *line, size_t n, const char **f, size_t *fl, size
 	return k;
 }
 
+static bool repere_connu(const char *s, size_t n)
+{
+	return n == 8 && (!memcmp(s, "ETRF2000", n) || !memcmp(s, "ITRF2020", n));
+}
+
+static bool jeton_repere(const char *s, size_t n)
+{
+	static const char cle[] = "near-frame=";
+	const size_t l = sizeof cle - 1;
+	for (size_t a = 0, b; a < n; a = b + 1) {
+		b = a;
+		while (b < n && s[b] != ' ' && s[b] != '\t' && s[b] != '\r')
+			b++;
+		if (b - a > l && !memcmp(s + a, cle, l) && repere_connu(s + a + l, b - a - l))
+			return true;
+	}
+	return false;
+}
+
+/* Chercher la demande dans les seules lignes virtuelles de l'en-tête effectivement publié. */
+static bool virtuel_avec_repere(const char *s, size_t n)
+{
+	for (size_t a = 0; a < n;) {
+		const char *nl = memchr(s + a, '\n', n - a);
+		size_t b = nl ? (size_t)(nl - s) : n;
+		const char *f[19];
+		size_t fl[19];
+		if (b - a >= 4 && !memcmp(s + a, "STR;", 4) && split(s + a, b - a, f, fl, 19) == 19 &&
+		    fl[11] == 1 && f[11][0] >= '1' && f[11][0] <= '9' && jeton_repere(f[18], fl[18]))
+			return true;
+		a = b + 1;
+	}
+	return false;
+}
+
+/* Compléter le champ 19 sans réécrire les champs supplémentaires ou le repère explicite. */
+static void ligne_personnalisee(const char *ligne, const char *repere, mh_buf *out)
+{
+	if (!repere) {
+		mh_buf_puts(out, ligne);
+		return;
+	}
+	const char *f[19];
+	size_t fl[19];
+	size_t n = strlen(ligne);
+	size_t k = split(ligne, n, f, fl, 19);
+	if (k == 19 && jeton_repere(f[18], fl[18])) {
+		mh_buf_put(out, ligne, n);
+		return;
+	}
+	size_t fin = k < 19 ? n : (size_t)(f[18] - ligne) + fl[18];
+	mh_buf_put(out, ligne, fin);
+	if (k == 19 && fl[18])
+		mh_buf_putc(out, ' ');
+	for (; k < 19; k++)
+		mh_buf_putc(out, ';');
+	mh_buf_putf(out, "near-frame=%s", repere);
+	mh_buf_put(out, ligne + fin, n - fin);
+}
+
 void mh_mark_ssr(const char *line, size_t n, mh_buf *out)
 {
 	const char *f[4096];
@@ -722,7 +782,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	PGresult *bases = nullptr, *ssr = nullptr, *targets = nullptr, *pos = nullptr, *x = nullptr;
 	int rc = -1;
 	bases = mh_q(db,
-		     "SELECT mountpoint, identifier, country, network, lat, lon, str_line, source_user, source_password\n"
+		     "SELECT mountpoint, identifier, country, network, lat, lon, str_line, source_user, source_password, ref_frame\n"
 		     "           FROM bases WHERE origin = 'local' AND state IN ('validation', 'active', 'degraded') ORDER BY mountpoint",
 		     0, nullptr, nullptr);
 	if (!mh_db_ok(bases)) {
@@ -754,8 +814,11 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		snprintf(err, el, "lecture des réglages NEAR impossible");
 		goto out;
 	}
+	size_t debut_entete = st->len;
 	if (header)
 		mh_near_entete(header, trim_end_len(header, hl), near->actif, st);
+	bool reperes = !mh_buf_failed(st) && st->len > debut_entete &&
+		       virtuel_avec_repere(st->data + debut_entete, st->len - debut_entete);
 	mh_buf_putc(st, '\n');
 	if (mh_vbs_actif(db, cfg) && cfg->vbs_mountpoint &&
 	    mh_valid_mountpoint(cfg->vbs_mountpoint, strlen(cfg->vbs_mountpoint)))
@@ -784,14 +847,19 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		mh_buf want;
 		mh_buf_init(&want, 0);
 		mh_buf_putf(&want, "STR;%s;", mp);
+		const char *repere = nullptr;
+		if (reperes && cell(bases, i, 9, &repere) && !repere_connu(repere, strlen(repere)))
+			repere = nullptr;
 		if (cell(bases, i, 6, &line) && !mh_buf_failed(&want) && strlen(line) >= want.len &&
 		    !memcmp(line, want.data, want.len)) {
-			mh_buf_puts(&l, line);
+			ligne_personnalisee(line, repere, &l);
 		} else {
 			double la = PQgetisnull(bases, i, 4) ? 0.0 : strtod(PQgetvalue(bases, i, 4), nullptr);
 			double lo = PQgetisnull(bases, i, 5) ? 0.0 : strtod(PQgetvalue(bases, i, 5), nullptr);
 			mh_str_line(mp, PQgetvalue(bases, i, 1), PQgetvalue(bases, i, 3),
 				    PQgetvalue(bases, i, 2), la, lo, &l);
+			if (repere)
+				mh_buf_putf(&l, "near-frame=%s", repere);
 		}
 		mh_buf_free(&want);
 		if (chercher_nom(ssr, refs_ssr, mp) >= 0)

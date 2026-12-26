@@ -23,6 +23,14 @@ Une valeur absente, invalide ou nulle laisse la limite désactivée. Le contrôl
 du temps a lieu chaque seconde. Le rover reprend à la prochaine GGA valide dans
 la zone, sous réserve du délai d’inactivité habituel de la connexion.
 
+## Repère des coordonnées
+
+Avec `near-frame=ETRF2000` ou `near-frame=ITRF2020`, NEAR écarte uniquement
+les candidates dont le repère connu est différent de celui demandé. En l’absence
+de repère connu, la base reste candidate. Le Hub reprend le repère déclaré de
+chaque base locale dès qu’un point virtuel le demande. Une ligne personnalisée
+peut aussi porter explicitement ce mot-clé. Aucune coordonnée n’est transformée.
+
 ## Vérification locale
 
 Depuis la racine du dépôt, après avoir préparé le caster en mode essais et compilé

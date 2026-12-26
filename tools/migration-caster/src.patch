@@ -613,19 +613,27 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..5ac9d6e 100644
+index c7b1ce8..53ffd5c 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -77 +77 @@ struct near_liste {
 -	if (e->no_near) {
 +	if (e->no_near || b->sans_corrections) {
-@@ -258,0 +259,58 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -101,0 +102,6 @@ struct near_liste {
 +[[nodiscard]] static const struct str_entree *profil(const struct connexion *c)
 +{
 +	return c->montage_virtuel == nullptr ? nullptr :
 +	       sourcetable_chercher(&c->service->fichiers.sourcetable, c->montage_virtuel);
 +}
 +
+@@ -106,0 +113,6 @@ struct near_liste {
++	if (e != nullptr && e->repere != REPERE_INCONNU) {
++		const struct str_entree *v = profil(c);
++		if (v != nullptr && v->repere != REPERE_INCONNU && v->repere != e->repere) {
++			return nullptr;
++		}
++	}
+@@ -258,0 +271,52 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +// L'expiration concerne uniquement le rover. Une nouvelle GGA relance le choix.
 +void near_perimer(struct connexion *c)
 +{
@@ -653,7 +661,7 @@ index c7b1ce8..5ac9d6e 100644
 +[[nodiscard]] static bool personnaliser(const struct connexion *c, struct near_resultat *r)
 +{
 +	const struct str_entree *v = profil(c);
-+	if (v == nullptr || (!v->qualifier && v->rayon_m == 0)) {
++	if (v == nullptr || (!v->qualifier && v->rayon_m == 0 && v->repere == REPERE_INCONNU)) {
 +		return false;
 +	}
 +	*r = (struct near_resultat){0};
@@ -678,42 +686,42 @@ index c7b1ce8..5ac9d6e 100644
 +	return true;
 +}
 +
-@@ -264,0 +323,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -264,0 +329,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +	if (personnaliser(c, r)) {
 +		return true;
 +	}
-@@ -351,0 +413,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +419,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -367,0 +432,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -367,0 +438,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	const struct str_entree *option = profil(c);
 +	if (e != nullptr && option != nullptr && option->qualifier && !courante->qualifiee && r.nb > 0 &&
 +	    ((const struct base_vivante *)r.c[0]->base)->qualifiee) {
 +		e = nullptr;
 +	}
-@@ -368,0 +438,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -368,0 +444,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (hors_rayon(option, d)) {
 +		e = nullptr;
 +	}
-@@ -425,0 +498 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -425,0 +504 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 +	c->gga_valide_ms = maintenant;
-@@ -427 +500,5 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -427 +506,5 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	bool encore = a_base && (c->abonnement->vbs || admise(c, c->abonnement) != nullptr);
 +	const struct str_entree *base = a_base && !c->abonnement->vbs ? admise(c, c->abonnement) : nullptr;
 +	bool encore = a_base && (c->abonnement->vbs || base != nullptr);
 +	const struct str_entree *v = profil(c);
 +	bool sortie = v != nullptr && v->rayon_m != 0 && base != nullptr &&
 +		      hors_rayon(v, near_distance(p, position_str(base)));
-@@ -435 +512 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -435 +518 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	if (c->near_calcule && !echeance &&
 +	if (c->near_calcule && !echeance && !sortie &&
-@@ -460,0 +538,4 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+@@ -460,0 +544,4 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 +	near_perimer(c);
 +	if (!c->near_calcule) {
 +		return;
 +	}
-@@ -462 +542,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+@@ -462 +548,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 -	c->near_calcule = true;
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
 index 0131999..0e23604 100644
@@ -900,7 +908,7 @@ index e5a626f..c454f48 100644
 +void near_retenir(struct near_resultat *r, const struct near_candidat *c, float d);
 +
 diff --git a/src/table/sourcetable.c b/src/table/sourcetable.c
-index 620350b..fe900b0 100644
+index 620350b..6026007 100644
 --- a/src/table/sourcetable.c
 +++ b/src/table/sourcetable.c
 @@ -87,0 +88,15 @@ struct lecture {
@@ -919,7 +927,7 @@ index 620350b..fe900b0 100644
 +	return v;
 +}
 +
-@@ -177,0 +193,14 @@ struct lecture {
+@@ -177,0 +193,18 @@ struct lecture {
 +	// Les options de sélection ne changent jamais la ligne publiée.
 +	const char *p = e.ligne + (debut[18] - d);
 +	while (*p != '\0') {
@@ -927,6 +935,10 @@ index 620350b..fe900b0 100644
 +		size_t len = strcspn(p, " \t");
 +		if (len == sizeof "near-qualify" - 1 && memcmp(p, "near-qualify", len) == 0) {
 +			e.qualifier = e.virtuel;
++		} else if (len == 19 && memcmp(p, "near-frame=ETRF2000", len) == 0) {
++			e.repere = REPERE_ETRF2000;
++		} else if (len == 19 && memcmp(p, "near-frame=ITRF2020", len) == 0) {
++			e.repere = REPERE_ITRF2020;
 +		} else if (e.virtuel && len > 8 && memcmp(p, "near-km=", 8) == 0) {
 +			e.rayon_m = 1000U * limite_near(p + 8, len - 8, 20038);
 +		} else if (e.virtuel && len > 9 && memcmp(p, "near-gga=", 9) == 0) {
@@ -935,9 +947,10 @@ index 620350b..fe900b0 100644
 +		p += len;
 +	}
 diff --git a/src/table/sourcetable.h b/src/table/sourcetable.h
-index 4ded5d7..f25f94b 100644
+index 4ded5d7..bb6f52c 100644
 --- a/src/table/sourcetable.h
 +++ b/src/table/sourcetable.h
-@@ -33,0 +34,2 @@ struct str_entree {
+@@ -33,0 +34,3 @@ struct str_entree {
++	enum { REPERE_INCONNU, REPERE_ETRF2000, REPERE_ITRF2020 } repere;
 +	unsigned int rayon_m, gga_s; // zéro conserve le fonctionnement historique
 +	bool qualifier;         // préférence du point virtuel, absente par défaut
