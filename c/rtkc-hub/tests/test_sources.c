@@ -38,6 +38,14 @@ static void rendu(unsigned n, const char *compte, const char *mot, unsigned atte
 static int effectif;
 static char *valeur;
 static unsigned lectures;
+static bool publier_orbites;
+
+int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r)
+{
+	(void)db;
+	*r = (mh_near_reglage){.actif = true, .km = origine};
+	return 0;
+}
 
 bool mh_db_ok(const PGresult *r)
 {
@@ -60,6 +68,13 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 	assert(!n);
 	PGresult *r = PQmakeEmptyPGresult(nullptr, PGRES_TUPLES_OK);
 	assert(r);
+	if (publier_orbites && strstr(sql, "SELECT eph_mountpoint,")) {
+		PGresAttDesc a = {.name = "texte", .typid = 25, .typlen = -1};
+		PGresAttDesc cols[] = {a, a};
+		assert(PQsetResultAttrs(r, 2, cols));
+		assert(PQsetvalue(r, 0, 0, "ORB", 3) && PQsetvalue(r, 0, 1, "essai", 5));
+		return r;
+	}
 	if (!strstr(sql, "source_password"))
 		return r;
 	lectures++;
@@ -97,7 +112,8 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
 	calculs_sources = lectures = 0;
 	preparer_sources(nullptr, &cfg);
 	valeur = apres;
-	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle));
+	mh_near_reglage near;
+	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle, &near));
 	assert(lectures == 2 && calculs_sources == calculs && nouvelle.n == (size_t)n);
 	assert(!mh_caster_render(nullptr, &cfg, &st_ref, &auth_ref, err, sizeof err));
 	assert(!strcmp(st.data, st_ref.data) && !strcmp(auth.data, auth_ref.data));
@@ -358,6 +374,22 @@ static void verifier_publication(void)
 
 int main(void)
 {
+	mh_config cfg = {.sourcetable_header = "", .mapi_user = "exemple", .mapi_password = "exemple"};
+	mh_buf st, auth;
+	mh_buf_init(&st, 0);
+	mh_buf_init(&auth, 0);
+	char err[128];
+	publier_orbites = true;
+	effectif = 1;
+	valeur = "exemple";
+	assert(!mh_caster_render(nullptr, &cfg, &st, &auth, err, sizeof err));
+	assert(strstr(st.data, "STR;LOCAL000;") && strstr(auth.data, "ORB:hub:"));
+	const char *orbites = strstr(st.data, "STR;ORB;");
+	assert(orbites && strstr(orbites, ";none;B;N;;no-near\n"));
+	assert(strstr(st.data, "no-near") > orbites);
+	publier_orbites = false;
+	mh_buf_free(&st);
+	mh_buf_free(&auth);
 	verifier_publication();
 	publication(200, "a", "a", 200);
 	publication(200, "a", "a", 0);
