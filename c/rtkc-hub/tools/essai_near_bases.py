@@ -111,10 +111,10 @@ def essais(args, st, racine):
     (gen / 'rover.auth').write_text('public:*\n')
     (dc / 'host.auth').write_text('# aucun caster amont dans cet essai\n')
     yaml = ecr.CASTER_YAML.format(ntrip=ntrip, adm=adm, dossier=dc, gen=gen) + 'virtual_api: true\nhysteresis_m: 500.0\nnear_respect_rights: true\n'
-    (dc / 'caster.yaml').write_text(yaml)
+    yaml = yaml.replace('hysteresis_m: 500.0', '# début : bloc NEAR géré par le hub\nhysteresis_m: 500.0\n# fin : bloc NEAR géré par le hub')
     (gen / 'caster.yaml').write_text(yaml)  # lu par le hub (avance et droits de NEAR), comme en service
     sortie = (racine / 'caster.log.out').open('wb')
-    caster = subprocess.Popen([args.caster, '-c', str(dc / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
+    caster = subprocess.Popen([args.caster, '-c', str(gen / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
                               stdout=sortie, stderr=subprocess.STDOUT)
     if not attendre(lambda: socket.socket().connect_ex(('127.0.0.1', ntrip)) == 0, 20):
         raise RuntimeError('caster injoignable')
@@ -602,7 +602,7 @@ def essais(args, st, racine):
         print('9. Rechargement refusé par le caster')
         verifier('table reprise : rien en attente', attendre(lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1] ==
                  {'caster_pending': False}, 90))
-        bon = (dc / 'caster.yaml').read_text()
+        bon = (gen / 'caster.yaml').read_text()
         caster.send_signal(signal.SIGTERM)
         caster.wait(timeout=20)
         s, v = patch('B3', {'near_excluded': True})
@@ -616,13 +616,25 @@ def essais(args, st, racine):
                  'caster_error' not in v, message(v))
         ok = attendre(lambda: (apercu(lot, admin, attend=False)[1] or {}).get('state') == 'unknown', 60, 5)
         verifier('aperçu sans caster : inconnu', ok)
-        verifier('caster.yaml intact', (dc / 'caster.yaml').read_text() == bon)
+        verifier('caster.yaml intact', (gen / 'caster.yaml').read_text() == bon)
         etat = lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1]  # noqa: E731
         verifier('table en attente : dit', etat() == {'caster_pending': True}, str(etat()))
-        caster = subprocess.Popen([args.caster, '-c', str(dc / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
+        caster = subprocess.Popen([args.caster, '-c', str(gen / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
                                   stdout=sortie, stderr=subprocess.STDOUT)
         verifier('caster revenu : le hub lui rend sa table seul, plus rien en attente',
                  attendre(lambda: etat() == {'caster_pending': False}, 150, 2), str(etat()))
+        print("10. Avance sans balises, autres publications toujours reprises")
+        s, v = appel(port, "PUT", "/api/v1/near", admin, {"hysteresis_m": 2000})
+        verifier("avance réglée", s == 200 and v["hysteresis_m"] == 2000, message(v))
+        (gen / "caster.yaml").write_text("".join(l for l in bon.splitlines(True) if "bloc NEAR" not in l))
+        s, v = appel(port, "POST", "/api/v1/bases", admin, {"mountpoint":"SANSBAL", "identifier":"Essai",
+                 "country":"FRA", "lat":45, "lon":3, "state":"active"})
+        verifier("nouvelle base rechargée malgré le bloc absent", s in (200, 201) and v.get("caster_reloaded"), message(v))
+        src = Source(ntrip, "SANSBAL", v["source_credentials"]["password"])
+        ouverts.append(src)
+        verifier("nouvelle source acceptée malgré le bloc absent", "OK" in src.reponse, src.reponse.strip())
+        s, v = appel(port, "GET", "/api/v1/near", admin)
+        verifier("avance distincte toujours en attente", s == 200 and v["pending"])
     finally:
         for o in ouverts:
             o.fermer()

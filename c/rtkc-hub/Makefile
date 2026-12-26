@@ -343,7 +343,7 @@ $(B)/libmhauth.a: $(B)/auth.o $(B)/b64.o
 	ar rcs $@ $^
 
 CLI_SRC = src/vbs.c src/vbs_runtime.c src/fleet.c src/watch.c src/chrono.c src/updates.c src/reports.c src/rovers.c src/query.c ../../c_port/src/gc_geo.c src/qr.c src/mfa.c src/buf.c src/text.c src/mail.c src/log.c src/http.c src/json.c \
-          src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c
+          src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c
 # Comptes des rovers (propres au hub C) : après CLI_SRC, dont ses essais dépendent.
 include rovers_comptes.mk
 $(B)/mh-auth-cli: tools/mh_auth_cli.c $(CLI_SRC) $(B)/libmhauth.a

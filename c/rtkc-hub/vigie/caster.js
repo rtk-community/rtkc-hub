@@ -12,11 +12,10 @@
 //   GET  /api/v1/caster/status     caster joignable, sources locales, casters amont, nœuds, mémoire,
 //                                  métriques (onglet « Sourcetable ») ;
 //   GET  /api/v1/overview          sessions ouvertes, volume envoyé sur 24 h (débit moyen) ;
-//   GET  /api/v1/caster/virtual    points de montage virtuels NEAR, NEAR4, VBS ;
 //   GET/PUT /api/v1/public-status/settings, /consent   page d'état publique (onglet « Accès et sécurité ») ;
 //   GET  /api/v1/rtcm/inspect/{mp} inspecteur RTCM (opérateur).
 // Toutes les fonctions de la vue #/caster sont gardées : la page n'a que cinq
-// onglets ; points virtuels, inspecteur RTCM et détails techniques sont dans l'onglet « Sourcetable ».
+// onglets ; inspecteur RTCM et détails techniques sont dans l'onglet « Sourcetable ».
 // Ce que le hub ne sait pas appliquer (certificat automatique, versions NTRIP, ports sans
 // HUB_CASTER_YAML) est montré éteint, avec la raison (gabarit « fonction éteinte » : cadenas).
 // Les ports d'écoute s'appliquent au prochain redémarrage du caster : la page le dit, sans prétendre
@@ -135,13 +134,6 @@
       amont: "Casters amont", amontN: function (n) { return n + " sources"; }, noeuds: "Nœuds", noeudsCols: ["Nœud", "Statut", "Mise à jour", "Points d’accès"],
       injoignableTxt: "Le caster ne répond pas au hub : vérifiez que le service du caster tourne.",
       details: "Détails techniques", memoire: "Statistiques mémoire brutes", metriques: "Métriques Prometheus du caster", indisponible: "indisponible",
-      virt: "Points de montage virtuels", virtTxt: "NEAR : la base la plus proche du rover ; NEAR4 : la même en MSM4 ; VBS : station virtuelle.",
-      virtAttente: "Premier relevé du caster en cours (toutes les 5 s).",
-      virtAbsent: "Non disponible avec ce caster : il ne donne pas l’état des points virtuels.",
-      virtErreur: function (e) { return "Relevé impossible : " + e + "."; },
-      virtCols: ["Point de montage", "Type", "Sourcetable", "Rovers"], publie: "publié", nonPublie: "non publié",
-      roversVirt: "Rovers sur les points virtuels", roversCols: ["N°", "Point de montage", "Servi par", "Base", "Distance", "Bascules", "Compte"],
-      servi: { base: "base", vbs: "VBS", none: "aucune" }, aucunVirt: "Aucun point de montage virtuel.", aucunRover: "Aucun rover connecté sur un point virtuel.",
       etat: "Page d’état publique", etatTxt: "Une page sans compte qui montre l’état des points de montage (en ligne, âge, débit, messages), sans rover, sans adresse IP, sans compte. Seules les bases dont le propriétaire a donné son accord y paraissent.",
       publier: function (p) { return "Publier la page d’état sur " + p; }, enregistrer: "Enregistrer", ouvrir: "Ouvrir la page publique",
       etatIllisible: "Le réglage enregistré est illisible. Vérifiez la publication dans Pages publiques.", seulAdmin: "Seul un administrateur peut le changer.",
@@ -265,13 +257,6 @@
       amont: "Upstream casters", amontN: function (n) { return n + " sources"; }, noeuds: "Nodes", noeudsCols: ["Node", "Status", "Updated", "Endpoints"],
       injoignableTxt: "The caster does not answer the hub: check that the caster service is running.",
       details: "Technical details", memoire: "Raw memory statistics", metriques: "Caster Prometheus metrics", indisponible: "unavailable",
-      virt: "Virtual mountpoints", virtTxt: "NEAR: the base nearest the rover; NEAR4: the same in MSM4; VBS: virtual station.",
-      virtAttente: "First reading of the caster under way (every 5 s).",
-      virtAbsent: "Not available with this caster: it does not report its virtual mountpoints.",
-      virtErreur: function (e) { return "Reading failed: " + e + "."; },
-      virtCols: ["Mountpoint", "Type", "Sourcetable", "Rovers"], publie: "published", nonPublie: "not published",
-      roversVirt: "Rovers on virtual mountpoints", roversCols: ["No.", "Mountpoint", "Served by", "Base", "Distance", "Switches", "Account"],
-      servi: { base: "base", vbs: "VBS", none: "none" }, aucunVirt: "No virtual mountpoint.", aucunRover: "No rover connected to a virtual mountpoint.",
       etat: "Public status page", etatTxt: "A page without an account that shows the state of the mountpoints (online, age, rate, messages), with no rover, no IP address, no account. Only bases whose owner agreed appear on it.",
       publier: function (p) { return "Publish the status page at " + p; }, enregistrer: "Save", ouvrir: "Open the public page",
       etatIllisible: "The saved setting is unreadable. Check publication in Public pages.", seulAdmin: "Only an administrator can change it.",
@@ -489,7 +474,7 @@
           return [esc(VR.moment(x.at, lg)), x.actor ? esc(x.actor) : x.key === "silent_source_cut" ? t.automatique : "—", cat ? cat.court : esc(x.key), val(x.key, x.from), val(x.key, x.to)];
         }), 640) : VR.vide("vide", VR.VIDE_TXT[lg].rien, t.aucunChangement));
     }
-    // Sourcetable : fichiers écrits, adresses, sources, points virtuels, inspecteur, détails.
+    // Sourcetable : fichiers écrits, adresses, sources, inspecteur, détails.
     var f = (set && Array.isArray(set.files) ? set.files : []).map(function (x) {
       return [esc(x.name), x.present ? esc(VR.moment(x.updated_at, lg)) : t.absent, x.present ? esc(VR.octets(x.bytes, lg)) : "—"];
     });
@@ -498,8 +483,8 @@
       return ligne(esc(t.role[p.role] || p.role) + infobulle(t, t.parVariable(esc(p.setting))), '<b style="font-weight:600;' + VR.MONO + '">' + a + "</b>");
     }).join("");
     var h = panneau(8, "reglages", t.fichiersT, null, tableau(t.fichiersCols, f, 480)) + panneau(4, "caster", t.adresses, null, note(t.adressesTxt) + adr);
-    // Ajout (sources, points virtuels, inspecteur, détails) : partie ajoutée, après les panneaux
-    h += '</div><!-- vigie:ajouts --><div class="g">' + sources(lg, t, st, o) + virtuels(lg, t, d.virtuel, o);
+    // Ajout (sources, inspecteur, détails) : partie ajoutée, après les panneaux
+    h += '</div><!-- vigie:ajouts --><div class="g">' + sources(lg, t, st, o) + '<a class="p c12" href="moteurs.html#rovers-near">' + (lg === "en" ? "Rovers served by NEAR and VBS: see NEAR and VBS" : "Rovers servis par NEAR et VBS : voir NEAR et VBS") + "</a>";
     if (op) { h += inspecteur(lg, t); }
     h += panneau(12, "courbe", t.details, null, "<details><summary>" + t.memoire + '</summary><pre style="white-space:pre-wrap;font-size:13px">' +
       esc(st && st.mem ? JSON.stringify(st.mem, null, 1).slice(0, 200000) : t.indisponible) + "</pre></details>" +
@@ -531,25 +516,6 @@
         return [esc(k), esc(x.status), esc(VR.moment(x.last_update, lg)), '<code style="font-size:13px">' + esc(JSON.stringify(x.endpoints)) + "</code>"];
       }), 560));
     }
-    return h;
-  }
-  function virtuels(lg, t, v, o) {
-    var esc = o.esc;
-    if (v === undefined) { return panneau(12, "vbs", t.virt, null, VR.vide("vide", t.virtAttente, t.virtTxt)); }
-    if (v === null) { return panneau(12, "vbs", t.virt, null, VR.inconnu(lg, t.virtTxt)); }
-    if (v.state === "pending") { return panneau(12, "vbs", t.virt, null, VR.vide("vide", t.virtAttente, t.virtTxt)); }
-    if (v.state === "absent") { return panneau(12, "vbs", t.virt, null, VR.vide("coupe", t.virtAbsent, t.virtTxt)); }
-    var mps = Array.isArray(v.mountpoints) ? v.mountpoints : null, rov = Array.isArray(v.rovers) ? v.rovers : [];
-    var err = v.state === "error" ? VR.message("warn", t.virtErreur(v.error || "?")) : "";
-    if (!mps) { return err + panneau(12, "vbs", t.virt, null, VR.inconnu(lg, t.virtTxt)); }
-    var h = err + panneau(12, "vbs", t.virt, esc(VR.nombre(v.mountpoints_total, lg)), note(t.virtTxt) + (mps.length ? tableau(t.virtCols, mps.map(function (m) {
-      var msm4 = m.rtcm_filter && (m.rtcm_filter.convert || []).some(function (c) { return c.conversion === "msm7_4"; });
-      return [esc(m.name), m.type === "near" ? "NEAR" + (msm4 ? "4" : "") : m.type === "vbs" ? "VBS" : esc(m.type), m.in_sourcetable ? t.publie : t.nonPublie, esc(VR.nombre(m.rovers, lg))];
-    }), 560) : VR.vide("vide", VR.VIDE_TXT[lg].rien, t.aucunVirt)));
-    h += panneau(12, "caster", t.roversVirt, esc(VR.nombre(v.rovers_total, lg)), rov.length ? tableau(t.roversCols, rov.map(function (r) {
-      return [esc(r.id), esc(r.mountpoint), VR.point(r.served_by === "none" ? "warn" : "ok", esc(t.servi[r.served_by] || r.served_by)), esc(r.base || "—"),
-        typeof r.distance_km === "number" ? esc(VR.nombre(r.distance_km, lg, 1)) + " km" : "—", esc(VR.nombre(r.switches, lg)), esc(r.user || "—")];
-    }), 760) : VR.vide("vide", VR.VIDE_TXT[lg].rien, t.aucunRover));
     return h;
   }
   function publique(lg, t, d, admin) {
@@ -637,11 +603,11 @@
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
       return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/caster/status"), VR.lire(api, "/api/v1/caster/settings"), VR.lire(api, "/api/v1/overview"),
-        VR.lire(api, "/api/v1/caster/virtual"), VR.lire(api, "/api/v1/public-status/settings"), VR.lire(api, "/api/v1/public-status/consent"), VR.lireVbs(api),
+        VR.lire(api, "/api/v1/public-status/settings"), VR.lire(api, "/api/v1/public-status/consent"), VR.lireVbs(api),
         // Double authentification du compte connecté : « demandée aux opérateurs » ne lui est permise
         // qu'une fois la sienne activée (inconnue : null, le hub tranche).
         VR.lire(api, "/api/v1/auth/totp")]).then(function (r) {
-        return { vbs: r[7], me: r[0], status: r[1], reglages: r[2], ov: r[3], virtuel: r[4], publique: r[5], accords: r[6], totp: r[8] };
+        return { vbs: r[6], me: r[0], status: r[1], reglages: r[2], ov: r[3], publique: r[4], accords: r[5], totp: r[7] };
       });
     },
     contenu: function (lg, d, o) {
