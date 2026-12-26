@@ -187,10 +187,10 @@ static void ac_et_certificat_serveur(void)
 	CHECK(!strcmp(ca, a.ca_pem) && !strcmp(fp, a.fp) && has && m.nsans == 1 && !strcmp(m.sans[0], "127.0.0.1"));
 	free(ca);
 	mh_tls_meta_free(&m);
-	char *bad[] = {"hub.local"};
+	char *bad[] = {"hub..local"};
 	mh_tls_material d;
 	CHECK(ensure(dir, bad, 1, &d, &err) != 0);
-	CHECK(contains(&err, "HUB_TLS_SANS : adresse IP attendue, « hub.local »"));
+	CHECK(contains(&err, "HUB_TLS_SANS : adresse IP attendue, « hub..local »"));
 	mh_tls_material_free(&a);
 	mh_tls_material_free(&b);
 	mh_tls_material_free(&c);
@@ -448,7 +448,9 @@ static char *handshake(SSL_CTX *srv, const char *ca_pem, const char *ip)
 	bool setup = fcntl(sv[0], F_SETFL, O_NONBLOCK) == 0 && fcntl(sv[1], F_SETFL, O_NONBLOCK) == 0 && ca && s &&
 		     c && X509_STORE_add_cert(SSL_CTX_get_cert_store(cc), ca) == 1 &&
 		     X509_VERIFY_PARAM_set_flags(vp, X509_V_FLAG_X509_STRICT) == 1 &&
-		     X509_VERIFY_PARAM_set1_ip_asc(vp, ip) == 1 && SSL_set_fd(s, sv[0]) == 1 &&
+		     (strstr(ip, ".example") ? X509_VERIFY_PARAM_set1_host(vp, ip, 0) :
+					       X509_VERIFY_PARAM_set1_ip_asc(vp, ip)) == 1 &&
+		     SSL_set_fd(s, sv[0]) == 1 &&
 		     SSL_set_fd(c, sv[1]) == 1;
 	CHECK(setup);
 	if (!setup) {
@@ -527,6 +529,27 @@ static void contexte_et_rechargement(void)
 	got = ctx2 ? handshake(ctx2, b.ca_pem, "127.0.0.1") : nullptr;
 	CHECK(got && !strcmp(got, b.cert_pem) && strcmp(got, a.cert_pem) != 0);
 	free(got);
+	char *mixte[] = {"127.0.0.1", "::1", "hub.example"};
+	mh_tls_material dns, encore;
+	CHECK(ensure(dir, mixte, 3, &dns, &err) == 0 && dns.renewed && !strcmp(a.fp, dns.fp));
+	CHECK(ensure(dir, mixte, 3, &encore, &err) == 0 && !encore.renewed);
+	SSL_CTX *serveur = mh_tls_server_ctx(&encore, &err);
+	CHECK(serveur != nullptr);
+	if (serveur) {
+		got = handshake(serveur, a.ca_pem, "hub.example");
+		CHECK(got && !strcmp(got, dns.cert_pem));
+		free(got);
+		got = handshake(serveur, a.ca_pem, "127.0.0.1");
+		CHECK(got != nullptr);
+		free(got);
+		CHECK(handshake(serveur, a.ca_pem, "autre.example") == nullptr);
+		SSL_CTX_free(serveur);
+	}
+	mh_tls_material_free(&encore);
+	mh_tls_material_free(&dns);
+	char *invalides[] = {"*.example", "a-.example", "-b.example", "a.b:8443", "192.0.2.999", "a b.example"};
+	for (size_t i = 0; i < sizeof invalides / sizeof *invalides; i++)
+		CHECK(ensure(dir, invalides+i, 1, &dns, &err) != 0);
 	/* matériel illisible : refusé avec un message */
 	mh_tls_material z = b;
 	z.key_pem = (char *)"x";

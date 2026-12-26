@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""python3 essai_selection.py DOSSIER_PREPARE [scénario ...]"""
+
+import os
+import sys
+import time
+from pathlib import Path
+
+racine = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(racine / 'tests'))
+import service as s
+
+cas = {}
+
+
+def base(i):
+    sock = s.cnx(s.PORT + 3)
+    mdp = ('un', 'deux')[i - 1]
+    sock.sendall(f'SOURCE mdp-essai-{mdp} /BASE{i}\r\n\r\n'.encode())
+    assert s.lire(sock, jusqua=b'\r\n\r\n')[0].startswith(b'ICY 200 OK')
+    return sock
+
+
+def rover(montage='NEAR', lat=48.85, lon=2.35):
+    time.sleep(0.1)
+    sock = s.cnx(s.PORT + 3)
+    gga = s.gga_vbs(lat, lon).decode().strip()
+    sock.sendall((f'GET /{montage} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n'
+                  f'Ntrip-GGA: {gga}\r\n\r\n').encode())
+    assert s.tete(s.lire(sock, jusqua=b'\r\n\r\n')[0]) == 'HTTP/1.1 200 OK'
+    time.sleep(0.1)
+    return sock
+
+
+def recoit(r, f, attendu, nom):
+    data = s.lire(r, 1 if attendu else 0.35, jusqua=f)[0]
+    s.verifie((f in data) == attendu, nom)
+
+
+def fraicheur(travail, proc):
+    with base(1) as a, base(2) as b:
+        meta = s.trame(1005, 19)
+        fige = s.msm_essai(1077, False)
+        with rover() as r:
+            a.sendall(meta)
+            recoit(r, meta, True, 'données encore inconnues')
+        for i in range(7):
+            if i:
+                time.sleep(5.1)
+            a.sendall(meta)
+            b.sendall(fige)
+        with rover() as r, rover(lat=45.76, lon=4.84) as r2, rover('BASE1') as d, rover('BASE2') as e:
+            a.sendall(meta)
+            b.sendall(fige)
+            recoit(r, meta, True, 'métadonnées en dernier recours')
+            recoit(r2, fige, True, 'époque figée en dernier recours')
+            recoit(d, meta, True, 'accès direct aux métadonnées')
+            recoit(e, fige, True, 'accès direct à la base figée')
+        nouveau = s.msm_essai(1077, False, epoch=124456)
+        b.sendall(nouveau)
+        with rover(lat=45.76, lon=4.84) as r:
+            b.sendall(nouveau)
+            recoit(r, nouveau, True, 'maintien pendant la reprise')
+        for t in (1001, 1004, 1009, 1012, 4072, 1137):
+            f = s.msm_essai(t, False) if t == 1137 else s.trame(t, 38)
+            a.sendall(f)
+            with rover() as r:
+                a.sendall(f)
+                recoit(r, f, True, f'compatibilité {t}')
+
+
+cas['fraicheur'] = ('', s.SOURCETABLE, fraicheur)
+
+
+
+def parametres(*options):
+    lignes = s.SOURCETABLE.splitlines()
+    for i, texte in enumerate(options):
+        lignes[-1 - i] += texte
+    return '\n'.join(lignes) + '\n'
+
+
+def qualification(travail, proc):
+    with base(1) as a, base(2) as b:
+        meta = s.trame(1005, 19)
+        obs = s.msm_essai(1077, False)
+        suite = s.msm_essai(1077, False, epoch=124456)
+        a.sendall(meta)
+        b.sendall(meta + obs)
+        with rover() as r:
+            a.sendall(meta)
+            recoit(r, meta, True, 'aucune base qualifiée, choix usuel')
+        b.sendall(suite)
+        with rover() as r:
+            b.sendall(suite)
+            recoit(r, suite, True, 'préférence à la base qualifiée')
+        a.sendall(obs + suite)
+        with rover() as r:
+            a.sendall(suite)
+            recoit(r, suite, True, 'base proche qualifiée à son tour')
+    with base(1) as a, base(2) as b:
+        b.sendall(meta + obs + suite)
+        with rover() as r:
+            b.sendall(suite)
+            recoit(r, suite, True, 'nouvelle connexion, qualification à refaire')
+
+
+cas['qualification'] = ('', parametres('near-qualify'), qualification)
+
+
+def main():
+    caster = os.environ.get('CASTER_TESTE', str(racine / 'build/test/caster'))
+    for nom in sys.argv[2:] or cas:
+        options, table, scenario = cas[nom]
+        fichiers = [('caster.yaml', s.config_filtre(options)), ('sourcetable.dat', table),
+                    ('source.auth', s.AUTH)]
+        s.executer(caster, [], nom, fichiers, s.PORT + 3, scenario, [])
+        print(nom, s.nb, s.echecs, flush=True)
+    sys.exit(bool(s.echecs))
+
+
+if __name__ == '__main__':
+    main()

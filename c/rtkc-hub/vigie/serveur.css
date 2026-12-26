@@ -63,3 +63,10 @@ section.p:has(>details.plus:only-child){padding-block:8px}
 
 .pp small,.pp .ad{overflow-wrap:anywhere}
 .ver.inc{--e:var(--mut);border:2px dashed var(--mut)}
+
+#rapport{padding:16px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.55}
+#rapport p{margin:5px 0 12px}
+#rapport small{display:block;color:var(--mut);margin-top:10px;font-size:13px}
+.rt-actions{display:flex;flex-wrap:wrap;gap:8px}
+.rt-texte{max-height:48vh;max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.5}
+.rt-lien{display:inline-flex;align-items:center;min-height:44px;background:var(--ink);color:var(--onacc);padding:0 16px;border-radius:10px}
