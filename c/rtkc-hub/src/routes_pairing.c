@@ -1640,9 +1640,7 @@ void mh_h_pairing_list(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "liste des observations indisponible", 0);
 		goto done;
 	}
-	PGresult *demandes = mh_q(db, "SELECT p.id,p.attente_longue,b.mountpoint,b.state FROM pairing_requests p"
-				       " LEFT JOIN bases b ON lower(b.mountpoint)=lower(p.proposed[1])"
-				       " WHERE p.state='pending'", 0, nullptr, nullptr);
+	PGresult *demandes = mh_q(db, SQL_LIAISON_DEMANDES, 0, nullptr, nullptr);
 	if (!mh_db_ok(demandes)) {
 		PQclear(demandes);
 		json_decref(v);
@@ -1665,6 +1663,7 @@ void mh_h_pairing_list(mh_ctx *c)
 			if (strcmp(identifiant, PQgetvalue(demandes, k, 0)))
 				continue;
 			json_object_set_new(demande, "wait", json_boolean(mh_db_bool(demandes, k, 1)));
+			json_object_set_new(demande, "existing_bases", json_loads(PQgetvalue(demandes, k, 4), 0, nullptr));
 			if (!PQgetisnull(demandes, k, 2)) {
 				json_object_set_new(demande, "existing_mountpoint", jstr(demandes, k, 2));
 				json_object_set_new(demande, "existing_base", jstr(demandes, k, 3));

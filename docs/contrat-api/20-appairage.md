@@ -73,6 +73,12 @@ hub au centième (≈ 1 km) ; montrée à l'administrateur et utilisée par la z
 validation automatique (§ 20.5 bis). `receivers` (facultatif, 16 au plus) : modèles des récepteurs
 branchés. Le premier élément de `mountpoints` est le **nom de base proposé**.
 
+`mountpoints` propose un nom par récepteur, dans l’ordre de `pipelines`, ou aucun. Un nom comporte de 1 à
+100 caractères parmi les lettres sans accent, les chiffres et `_-.`. Ce n’est qu’une suggestion. Avec
+`wait: true`, un nom qui ne respecte pas cette règle est ignoré : la demande reste valable, le rang des
+autres noms est conservé et l’opérateur choisit le nom manquant. Sans `wait`, le nom est retiré et la
+demande échoue en `400 invalid_pipelines` s’il reste moins de noms que de récepteurs.
+
 → `201` `{ "id": "pr1.<12>", "hub_nonce": "<base64>", "ca_pem": "…",
 "ca_fingerprint_sha256": "…", "expires_at": "…", "reveal_before": "…", "poll_s": 3 }` ;
 `429 too_many_requests` au-delà des bornes ; `503 tls_disabled` sans HTTPS des stations.
@@ -144,21 +150,29 @@ Signer les octets UTF-8 sans saut de ligne final, avec un espace entre les cinq 
 
 ### Réactions du client
 
+**Où lire le code d’erreur.** Prendre le champ `code` s’il existe, sinon le champ `error`. Les routes d’appairage rendent `{"error":"bad_state","message":"phrase à afficher"}`, sans champ `code`. Les refus communs à tout le Hub (`host_refused`, base de données indisponible) rendent `{"error":"phrase à afficher","code":"host_refused","retryable":false,…}`. Si le corps n’est pas du JSON ou si le code est inconnu, décider d’après le statut HTTP. Ne jamais décider d’après une phrase.
+
 | Réponse | Action |
 |---|---|
-| 409 `too_late` | Ouvrir une nouvelle demande avec la même clé et un nouvel aléa. |
+| 409 `too_late` | La révélation arrive après `reveal_before`, avec ou sans `wait`. Ouvrir une nouvelle demande avec la même clé et un nouvel aléa, sans attendre l’utilisateur. |
 | 409 `bad_state` | Relire l’état par GET signé. Ne pas répéter une révélation déjà reçue. Respecter les états terminaux. |
 | 409 `ca_changed` | Arrêter et faire vérifier l’autorité. |
 | 409 `unavailable` | Arrêter la remise et demander à l’exploitant de vérifier l’état de la liaison. |
-| 503 `key_unavailable` | Différer le GET et réessayer pendant la période de remise. |
+| 409 `already_accepted` | L’annulation arrive après l’accord. Relire l’état par GET signé. |
+| 400 `invalid_key`, `invalid_commit`, `invalid_pipelines`, `invalid_body`, `invalid_nonce`, `commit_mismatch`, `invalid_proof` | Demande mal formée. Ne pas la répéter telle quelle. Signaler le défaut du logiciel. |
+| 400, 415 ou 422 avec un corps en texte brut | JSON illisible, type de contenu incorrect, champ absent ou de mauvais type. Même conduite. |
 | 401 `bad_signature` | Vérifier l’horloge (écart maximal 120 secondes), la clé, le chemin et les octets signés avant tout nouvel essai. |
 | 403 `host_refused` | Vérifier le nom avec l’exploitant et faire corriger la configuration du Hub. |
+| 403 `tls_required` | Employer HTTPS et le port des Stations. |
+| 404 `not_found` | Demande inconnue du Hub. Vérifier l’identifiant, puis ouvrir une nouvelle demande avec la même clé. |
 | 429 `too_many_requests` | Attendre le délai `Retry-After`. Si la révélation n’est alors plus possible, recommencer l’ouverture. |
+| 500 `internal` et autres 5xx | Panne passagère du Hub. Réessayer plus tard en espaçant les essais. Une confirmation se rejoue avec le même identifiant. |
+| 503 `key_unavailable` | Différer le GET et réessayer pendant la période de remise. |
 | 503 `tls_disabled` | Faire activer le service HTTPS des Stations sur le Hub. |
 
 ## 20.5 Côté hub (administrateurs)
 
-- `GET /api/v1/pairing` (opérateur) donne les demandes, leur échéance, les récepteurs et les noms proposés.
+- `GET /api/v1/pairing` (opérateur) donne les demandes, leur échéance, les récepteurs et les noms proposés. Pour une demande en attente, `existing_bases` donne l’état de chaque nom de `proposed`, dans le même ordre : `null` si le nom est libre, sinon `{"mountpoint","state","available","linked"}`. `available` indique que la base peut être remplacée. `linked` indique la base déjà liée à la clé de ce récepteur, que le Hub retrouve sans remplacement.
 - `POST /api/v1/pairing/{id}/accept` (opérateur, double authentification selon le réglage) reçoit par exemple `{"mountpoint":"EXA","create":true}`. Le code est facultatif pour une nouvelle base. Pour un remplacement, envoyer `replace_existing: true` ou le code d’un ancien client. Un code fourni et incorrect donne 409. Les portées par défaut de `scopes` sont `status:read`, `telemetry:write`, `reference:declare`, `metadata:write`, `operations:read`.
 
 - `POST /api/v1/pairing/{id}/refuse` (opérateur) : refus, alerte levée. Corps facultatif
@@ -184,11 +198,11 @@ Sinon la demande attend, et `GET /pairing` donne les critères manqués (`auto_c
 `POST /api/v1/pairing/{id}/cancel` (opérateur, `{ "reason": "…" }` facultatif) annule une
 validation automatique : jeton révoqué, base créée pour l'occasion archivée si elle est encore en
 validation, journal `pairing_auto_cancelled`.
-- Vigie présente les demandes dans Bases › Appairages. Le code est proposé uniquement pour remplacer une ancienne Station.
+- Vigie présente les demandes dans Bases › Appairages. Quand toutes les bases proposées par plusieurs récepteurs existent et sont disponibles, une seule case les remplace. Si une partie seulement existe, Vigie l’explique et n’envoie pas l’accord tant qu’un nom désigne une base existante. Le code est proposé uniquement pour remplacer une ancienne Station.
 
 ## 20.5 ter Annonce, plusieurs récepteurs, identifiants de source
 
-- **Annonce.** `GET /.well-known/rtkc-hub` est public. Il rend `service`, `name`, `version`, `pairing_url` et `pairing_port` (tous deux potentiellement nuls), et `ca_fingerprint_sha256` si disponible. Appliquer les règles du premier contact.
+- **Annonce.** `GET /.well-known/rtkc-hub` est public. Il rend `service`, `name`, `version`, `pairing_url` et `pairing_port` (tous deux potentiellement nuls), et `ca_fingerprint_sha256` si disponible. `pairing_url` et l’adresse affichée par Vigie portent le port publié (`HUB_TLS_PORT`), `pairing_port` le port interne. Appliquer les règles du premier contact.
 - **Plusieurs récepteurs.** La demande porte `pipelines: ["id1", "id2", …]` (16 au plus), alignés
   sur `mountpoints` (nom proposé pour chacun : le point de montage de son caster actuel). Un seul
   code. `accept` prend `mountpoints: [...]` (un nom par récepteur, pré-remplis, modifiables ;

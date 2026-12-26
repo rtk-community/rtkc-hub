@@ -2204,10 +2204,12 @@ def ecart_c_contrat(e, req, a):
                 demande['peer_ip'] = '127.0.0.x'
                 if demande['state'] == 'pending':
                     demande['wait'] = False
+                    demande['existing_bases'] = [None] * len(demande['proposed'])
                     if nom == 'liste finale':
                         demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
                     if demande['proposed'] == ['EXIST1']:
-                        demande.update(existing_mountpoint='EXIST1', existing_base='active')
+                        demande.update(existing_mountpoint='EXIST1', existing_base='active', existing_bases=[
+                            {'mountpoint': 'EXIST1', 'state': 'active', 'available': True, 'linked': False}])
                         motifs = demande['auto_checks']['reasons']
                         if not motifs or motifs[0] != MOTIF_OCCUPE:
                             return a, ['liaison : motif de référence inattendu']

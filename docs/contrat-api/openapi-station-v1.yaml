@@ -50,7 +50,14 @@ paths:
                 version: {type: string}
                 lat: {type: number, minimum: -90, maximum: 90}
                 lon: {type: number, minimum: -180, maximum: 180}
-                mountpoints: {type: array, maxItems: 16, items: {type: string}}
+                mountpoints:
+                  type: array
+                  maxItems: 16
+                  description: >-
+                    Un nom par récepteur, dans l'ordre de pipelines, ou aucun. Un nom valable suit
+                    ^[a-zA-Z0-9_.-]{1,100}$. Avec wait, un autre nom est ignoré et la demande reste
+                    valable. Sans wait, il est retiré et la demande peut échouer en invalid_pipelines.
+                  items: {type: string}
                 pipelines: {type: array, maxItems: 16, uniqueItems: true, items: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}}
                 receivers: {type: array, maxItems: 16, items: {type: string}}
       responses:
@@ -69,7 +76,7 @@ paths:
                   expires_at: {type: string, format: date-time}
                   reveal_before: {type: string, format: date-time}
                   poll_s: {type: integer, minimum: 1}
-        default: { $ref: '#/components/responses/Erreur' }
+        default: { $ref: '#/components/responses/ErreurLiaison' }
   /pairing/{id}/reveal:
     post:
       summary: Révéler l’aléa de la Station
@@ -96,7 +103,7 @@ paths:
                   code: {type: string}
                   message: {type: string}
                   decided_by: {type: [string, 'null']}
-        default: { $ref: '#/components/responses/Erreur' }
+        default: { $ref: '#/components/responses/ErreurLiaison' }
   /pairing/{id}:
     get:
       summary: Lire la décision et la liaison
@@ -142,7 +149,7 @@ paths:
                             token: {type: [string, 'null']}
                             source_user: {type: [string, 'null']}
                             source_password: {type: [string, 'null']}
-        default: { $ref: '#/components/responses/Erreur' }
+        default: { $ref: '#/components/responses/ErreurLiaison' }
   /pairing/{id}/confirm:
     post:
       summary: Confirmer la liaison enregistrée
@@ -166,7 +173,7 @@ paths:
                 required: [state]
                 properties:
                   state: {type: string, enum: [done]}
-        default: { $ref: '#/components/responses/Erreur' }
+        default: { $ref: '#/components/responses/ErreurLiaison' }
   /pairing/{id}/withdraw:
     post:
       summary: Retirer la demande de la Station
@@ -190,7 +197,7 @@ paths:
                 required: [state]
                 properties:
                   state: {type: string, enum: [cancelled, expired, refused]}
-        default: { $ref: '#/components/responses/Erreur' }
+        default: { $ref: '#/components/responses/ErreurLiaison' }
   /meta:
     get:
       x-statut: implémenté
@@ -650,6 +657,18 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Erreur" }
+    ErreurLiaison:
+      description: >-
+        Erreur des routes d'appairage (contrat 20, « Réactions du client »). Le code stable est le champ
+        code s'il existe, sinon le champ error. Un corps en texte brut (400, 415, 422) se traite d'après
+        le statut HTTP.
+      headers:
+        Retry-After: { description: "secondes à attendre, présent avec 429", schema: { type: integer, minimum: 1 } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErreurLiaison" }
+        text/plain:
+          schema: { type: string }
   schemas:
     Enveloppe:
       type: object
@@ -672,6 +691,20 @@ components:
         retryable: { type: boolean }
         retry_after_s: { type: [integer, "null"] }
         request_id: { type: string }
+    ErreurLiaison:
+      anyOf:
+        - type: object
+          description: refus propre à l'appairage
+          required: [error, message]
+          properties:
+            error:
+              type: string
+              description: code stable pour la logique du client
+              enum: [invalid_key, invalid_commit, invalid_pipelines, invalid_body, invalid_nonce, commit_mismatch,
+                     invalid_proof, bad_signature, tls_required, not_found, bad_state, too_late, ca_changed,
+                     unavailable, already_accepted, too_many_requests, internal, key_unavailable, tls_disabled]
+            message: { type: string, description: "message lisible, susceptible d'évoluer" }
+        - $ref: "#/components/schemas/Erreur"
     Enu:
       type: array
       description: écart Est, Nord, Haut en mètres

@@ -98,7 +98,7 @@ montre la version annoncée (`fw` de la télémétrie) contre la version publié
 - Tout passe en HTTPS, sur l'écouteur TLS du hub (`HUB_TLS_BIND`, AC propre au hub) ; le firmware
   vérifie le certificat avec `provision/ca.pem` = `GET /api/v1/station-ca`. `CONFIG_URL`,
   `telemetry_url` et `firmware_url` désignent `HUB_DECIPEDE_URL`, sinon
-  `https://<première adresse de HUB_TLS_SANS hors boucle locale et tunnel>:<port de HUB_TLS_BIND>`.
+  `https://<première adresse de HUB_TLS_SANS hors boucle locale et tunnel>:<HUB_TLS_PORT, sinon port de HUB_TLS_BIND>`.
 - Le firmware retombe en HTTP pour `config.json` après trois échecs TLS (`src/config.c`) : le hub
   **ne sert rien en HTTP** sur les quatre routes du firmware (404 muet, comme un mauvais jeton),
   sauf depuis la boucle locale (essais) ou si `HUB_STATION_HTTP=any`. Le repli lui-même expose

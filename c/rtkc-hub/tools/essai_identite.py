@@ -5,6 +5,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import runpy
 import secrets
 import socket
@@ -20,7 +21,24 @@ from essai_noms_montages_http import socle, requete, verifier, login  # noqa: E4
 import banc  # noqa: E402
 
 
+def contrat():
+    """Chaque erreur rendue à une Station figure au contrat 20 et dans l'OpenAPI, sous sa vraie forme."""
+    racine = ICI.parents[2]
+    c = (racine / 'c/rtkc-hub/src/routes_pairing.c').read_text(encoding='utf-8').split("routes de l'opérateur")[0]
+    prose = (racine / 'docs/contrat-api/20-appairage.md').read_text(encoding='utf-8')
+    prose = prose[prose.index('### Réactions du client'):prose.index('## 20.5 ')]
+    api = (racine / 'docs/contrat-api/openapi-station-v1.yaml').read_text(encoding='utf-8')
+    routes = api[api.index('  /pairing:'):api.index('  /meta:')]
+    verifier(routes.count("responses/ErreurLiaison'") == 5 and "responses/Erreur'" not in routes, 'erreurs des cinq routes')
+    schema = api[api.index('    ErreurLiaison:\n      anyOf:'):api.index('    Enu:')]
+    codes = set(re.findall(r'perr\(c, \d+, "(\w+)"', c)) | {'tls_required'}
+    verifier(len(codes) > 10, 'codes lus dans le hub')
+    for code in sorted(codes):
+        verifier(f'`{code}`' in prose and re.search(rf'\b{code}\b', schema), 'erreur au contrat : ' + code)
+
+
 def jouer(d):
+    contrat()
     adresse = ICI.parents[2] / 'deploy/adresse-stations.py'
     preparer = runpy.run_path(str(adresse))['preparer']
     lan = preparer("HUB_LAN_ADDR=192.168.10.1\nHUB_TLS_ADMIN=open")
@@ -37,7 +55,17 @@ def jouer(d):
     for local in ('localhost', 'poste.home.arpa', 'poste.fritz.box', '100.70.1.1'):
         verifier('HUB_TLS_ADMIN=' not in preparer('HUB_LAN_ADDR=' + local), 'adresse locale ' + local)
     double = preparer('HUB_TLS_SANS=ancien.example\nHUB_TLS_SANS=dernier.example\nHUB_TLS_PUBLISH_LAN=[2001:db8::1]')
-    verifier('HUB_TLS_SANS=2001:db8::1,dernier.example' in double, 'IPv6 et dernière définition')
+    verifier('HUB_TLS_SANS=dernier.example,2001:db8::1' in double, 'IPv6 et dernière définition')
+    for avant, attendu in (
+            ('HUB_TLS_SANS=hub.maison.lan,127.0.0.1,192.168.1.8\nHUB_LAN_ADDR=192.168.1.8\n',
+             'hub.maison.lan,127.0.0.1,192.168.1.8'),
+            ('HUB_TLS_SANS=stations.exemple.fr,127.0.0.1\nPUBLIC_API_NAME=api.exemple.fr\nHUB_TLS_PUBLISH_LAN=192.0.2.1\n',
+             'stations.exemple.fr,127.0.0.1,192.0.2.1,api.exemple.fr'),
+            ('HUB_TLS_SANS=10.88.0.1,127.0.0.1\nHUB_LAN_ADDR=192.168.1.8\n', '192.168.1.8,10.88.0.1,127.0.0.1')):
+        apres = preparer(avant)
+        verifier(f'HUB_TLS_SANS={attendu}\n' in apres and preparer(apres) == apres, 'ordre ' + attendu)
+    vide = preparer('HUB_TLS_ADMIN=\nHUB_TLS_PUBLISH_LAN=192.0.2.1\n')
+    verifier('HUB_TLS_ADMIN=vpn\n' in vide and 'HUB_TLS_ADMIN=\n' not in vide, 'accès vide traité comme absent')
     for invalide in ['hub..example', 'hub.example-', 'hub.123', 'hub:.example']:
         try:
             preparer('PUBLIC_API_NAME=' + invalide)
@@ -55,6 +83,16 @@ def jouer(d):
         r = subprocess.run([sys.executable, '-I', str(adresse), '--mise-a-jour'], cwd=test, capture_output=True)
         verifier(not r.returncode and b'HUB_TLS_ADMIN=open' in r.stderr and b'.env' in r.stdout and
                  'HUB_TLS_ADMIN=open' in fichier.read_text(), 'choix conservé et changement signalé')
+        fichier.write_bytes(b'# r\xe9seau maison\nHUB_LAN_ADDR=192.168.1.8\n')
+        fichier.chmod(0o640)
+        r = subprocess.run([sys.executable, '-I', str(adresse), '--mise-a-jour'], cwd=test, capture_output=True)
+        verifier(not r.returncode and fichier.read_bytes().startswith(b'# r\xe9seau maison\n') and
+                 b'HUB_TLS_SANS=192.168.1.8,' in fichier.read_bytes() and fichier.stat().st_mode & 0o777 == 0o640 and
+                 [f.name for f in Path(test).iterdir()] == ['.env'], 'accent Latin-1 et droits conservés')
+        fichier.unlink()
+        for options, code in (['--mise-a-jour'], 0), ([], 1):
+            r = subprocess.run([sys.executable, '-I', str(adresse), *options], cwd=test, capture_output=True)
+            verifier(r.returncode == code and b'.env' in r.stderr, 'lecture impossible signalée')
     url, db = os.environ['MH_PUB_DB_URL'], 'essai_identite'
     socle.psql(url, 'postgres', f'CREATE DATABASE {db}')
     port = socle.port_libre()
