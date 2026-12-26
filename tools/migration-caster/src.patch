@@ -496,7 +496,7 @@ index 9552447..8c9dc15 100644
 +			connexion_fermer(r);
 +		} else if (resultat == MSM_MEMOIRE || evbuffer_add(sortie, octets, longueur) != 0) {
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..515b0a0 100644
+index 023807e..c7b9a91 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,5 @@ struct vbs_sortie {
@@ -507,15 +507,19 @@ index 023807e..515b0a0 100644
 +	size_t longueur_position;
 @@ -161,0 +167 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -207,0 +214 @@ struct connexion {
+@@ -191,0 +198 @@ struct connexion {
++	int64_t gga_valide_ms;       // même quand le choix n’a pas été recalculé
+@@ -207,0 +215 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +258,5 @@ struct base_vivante {
+@@ -250,0 +259,5 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
 +	time_t debut_constat;
 +	unsigned int indice_epoque, station_epoque, repetitions;
 +	bool epoque_connue, observations_vues, sans_corrections;
 +	bool progression, qualifiee;
-@@ -470,0 +483,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -438,0 +452 @@ void near_liberer(struct service *s);
++void near_perimer(struct connexion *c);
+@@ -470,0 +485,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
@@ -609,17 +613,39 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..0046262 100644
+index c7b1ce8..5ac9d6e 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -77 +77 @@ struct near_liste {
 -	if (e->no_near) {
 +	if (e->no_near || b->sans_corrections) {
-@@ -258,0 +259,32 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -258,0 +259,58 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +[[nodiscard]] static const struct str_entree *profil(const struct connexion *c)
 +{
 +	return c->montage_virtuel == nullptr ? nullptr :
 +	       sourcetable_chercher(&c->service->fichiers.sourcetable, c->montage_virtuel);
++}
++
++// L'expiration concerne uniquement le rover. Une nouvelle GGA relance le choix.
++void near_perimer(struct connexion *c)
++{
++	if (!c->virtuel || !c->near_calcule) {
++		return;
++	}
++	const struct str_entree *v = profil(c);
++	if (v != nullptr && v->gga_s != 0 &&
++	    service_millisecondes() - c->gga_valide_ms >= (int64_t)v->gga_s * 1000) {
++		c->near_calcule = false;
++		c->near_arret = true;
++		c->near_raison = "gga_perimee";
++		base_desabonner(c);
++		vbs_lacher(c);
++	}
++}
++
++[[nodiscard]] static bool hors_rayon(const struct str_entree *v, float distance)
++{
++	return v != nullptr && v->rayon_m != 0 && distance > (float)v->rayon_m;
 +}
 +
 +// Seuls les points ayant demandé une préférence parcourent les bases autorisées.
@@ -627,7 +653,7 @@ index c7b1ce8..0046262 100644
 +[[nodiscard]] static bool personnaliser(const struct connexion *c, struct near_resultat *r)
 +{
 +	const struct str_entree *v = profil(c);
-+	if (v == nullptr || !v->qualifier) {
++	if (v == nullptr || (!v->qualifier && v->rayon_m == 0)) {
 +		return false;
 +	}
 +	*r = (struct near_resultat){0};
@@ -639,31 +665,58 @@ index c7b1ce8..0046262 100644
 +		if (admise(c, b) == nullptr || (qualifiee && !b->qualifiee)) {
 +			continue;
 +		}
-+		if (!qualifiee && b->qualifiee) {
++		float distance = near_distance(c->near_pos, a->pos);
++		if (hors_rayon(v, distance)) {
++			continue;
++		}
++		if (v->qualifier && !qualifiee && b->qualifiee) {
 +			qualifiee = true;
 +			*r = (struct near_resultat){0};
 +		}
-+		near_retenir(r, a, near_distance(c->near_pos, a->pos));
++		near_retenir(r, a, distance);
 +	}
 +	return true;
 +}
 +
-@@ -264,0 +297,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -264,0 +323,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +	if (personnaliser(c, r)) {
 +		return true;
 +	}
-@@ -351,0 +387,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +413,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -367,0 +406,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -367,0 +432,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	const struct str_entree *option = profil(c);
 +	if (e != nullptr && option != nullptr && option->qualifier && !courante->qualifiee && r.nb > 0 &&
 +	    ((const struct base_vivante *)r.c[0]->base)->qualifiee) {
 +		e = nullptr;
 +	}
+@@ -368,0 +438,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	if (hors_rayon(option, d)) {
++		e = nullptr;
++	}
+@@ -425,0 +498 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
++	c->gga_valide_ms = maintenant;
+@@ -427 +500,5 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+-	bool encore = a_base && (c->abonnement->vbs || admise(c, c->abonnement) != nullptr);
++	const struct str_entree *base = a_base && !c->abonnement->vbs ? admise(c, c->abonnement) : nullptr;
++	bool encore = a_base && (c->abonnement->vbs || base != nullptr);
++	const struct str_entree *v = profil(c);
++	bool sortie = v != nullptr && v->rayon_m != 0 && base != nullptr &&
++		      hors_rayon(v, near_distance(p, position_str(base)));
+@@ -435 +512 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+-	if (c->near_calcule && !echeance &&
++	if (c->near_calcule && !echeance && !sortie &&
+@@ -460,0 +538,4 @@ void near_base_partie(struct connexion *c, const char *ancienne)
++	near_perimer(c);
++	if (!c->near_calcule) {
++		return;
++	}
+@@ -462 +542,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+-	c->near_calcule = true;
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
-index 0131999..c871f9a 100644
+index 0131999..0e23604 100644
 --- a/src/ntrip/connexion.c
 +++ b/src/ntrip/connexion.c
 @@ -72,0 +73,4 @@ void connexion_fermer(struct connexion *c)
@@ -671,9 +724,10 @@ index 0131999..c871f9a 100644
 +		// Arrêt du service pendant la préparation, avant la fermeture du rover.
 +		c->vbs->rover->vbs_essai = nullptr;
 +	}
-@@ -356 +360,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -356 +360,6 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -	long long ecoule = (long long)(service_secondes() - c->dernier_envoi);
 +	time_t maintenant = service_secondes();
++	near_perimer(c);
 +	if (c->vbs_sortante != nullptr || c->vbs_essai != nullptr) {
 +		vbs_veiller(c, maintenant); // peut envoyer la position de la base de repli
 +	}
@@ -846,10 +900,26 @@ index e5a626f..c454f48 100644
 +void near_retenir(struct near_resultat *r, const struct near_candidat *c, float d);
 +
 diff --git a/src/table/sourcetable.c b/src/table/sourcetable.c
-index 620350b..2303666 100644
+index 620350b..fe900b0 100644
 --- a/src/table/sourcetable.c
 +++ b/src/table/sourcetable.c
-@@ -177,0 +178,10 @@ struct lecture {
+@@ -87,0 +88,15 @@ struct lecture {
++[[nodiscard]] static unsigned int limite_near(const char *p, size_t n, unsigned int max)
++{
++	unsigned int v = 0;
++	for (size_t i = 0; i < n; i++) {
++		if (p[i] < '0' || p[i] > '9') {
++			return 0;
++		}
++		v = 10 * v + (unsigned int)(p[i] - '0');
++		if (v > max) {
++			return 0;
++		}
++	}
++	return v;
++}
++
+@@ -177,0 +193,14 @@ struct lecture {
 +	// Les options de sélection ne changent jamais la ligne publiée.
 +	const char *p = e.ligne + (debut[18] - d);
 +	while (*p != '\0') {
@@ -857,12 +927,17 @@ index 620350b..2303666 100644
 +		size_t len = strcspn(p, " \t");
 +		if (len == sizeof "near-qualify" - 1 && memcmp(p, "near-qualify", len) == 0) {
 +			e.qualifier = e.virtuel;
++		} else if (e.virtuel && len > 8 && memcmp(p, "near-km=", 8) == 0) {
++			e.rayon_m = 1000U * limite_near(p + 8, len - 8, 20038);
++		} else if (e.virtuel && len > 9 && memcmp(p, "near-gga=", 9) == 0) {
++			e.gga_s = limite_near(p + 9, len - 9, 86400);
 +		}
 +		p += len;
 +	}
 diff --git a/src/table/sourcetable.h b/src/table/sourcetable.h
-index 4ded5d7..f2f566f 100644
+index 4ded5d7..f25f94b 100644
 --- a/src/table/sourcetable.h
 +++ b/src/table/sourcetable.h
-@@ -33,0 +34 @@ struct str_entree {
+@@ -33,0 +34,2 @@ struct str_entree {
++	unsigned int rayon_m, gga_s; // zéro conserve le fonctionnement historique
 +	bool qualifier;         // préférence du point virtuel, absente par défaut
