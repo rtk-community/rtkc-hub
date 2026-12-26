@@ -26,14 +26,24 @@ verifier 'grep -q "^caster_yaml_effectif()" "$t/fonctions.sh"' 'entrypoint : fon
 . "$t/fonctions.sh"
 depot="$racine/deploy/caster/caster.yaml"
 export CASTER_YAML_DEPOT="$depot"
-for valeur in 2000 0 10000001 faux; do
-  sed "s/^hysteresis_m:.*/hysteresis_m: $valeur/" "$depot" > "$t/avant.yaml"
-  reprendre_avance "$(avance_near "$t/avant.yaml")" < "$depot" > "$t/apres.yaml"
-  attendu=500.0
-  if [ "$valeur" = 2000 ]; then attendu=2000; fi
-  verifier '[ "$(avance_near "$t/apres.yaml")" = "$attendu" ]' "avance après redémarrage ($valeur)"
-  verifier '[ "$(grep -c "^hysteresis_m:" "$t/apres.yaml")" = 1 ]' 'clé unique'
+# Rejouer uniquement le rendu du fichier de démarrage, dans un répertoire privé.
+GEN="$t/generation"
+mkdir "$GEN"
+export CASTER_CONF_YAML="$t/absent.yaml" VBS_ENABLE=0
+awk '/^# Configuration effective :/ {p=1} p && !/^#/ {print} /^mv .*caster.yaml.tmp.*caster.yaml"/ {exit}' \
+  "$racine/deploy/caster/entrypoint.sh" > "$t/demarrage.sh"
+for ancien in 2000 0 10000001 faux 500.0; do
+  for valeur in 500.0 2000.0 750.0; do
+    sed "s/^hysteresis_m:.*/hysteresis_m: $ancien/" "$depot" > "$GEN/caster.yaml"
+    sed "s/^hysteresis_m:.*/hysteresis_m: $valeur/" "$depot" > "$t/depot.yaml"
+    export CASTER_YAML_DEPOT="$t/depot.yaml"
+    # shellcheck disable=SC1090
+    ( . "$t/demarrage.sh" )
+    verifier '[ "$(awk "/^hysteresis_m:/ {print \$2}" "$GEN/caster.yaml")" = "$valeur" ]' "avance du dépôt $valeur après $ancien"
+    verifier '[ "$(grep -c "^hysteresis_m:" "$GEN/caster.yaml")" = 1 ]' 'clé unique'
+  done
 done
+export CASTER_YAML_DEPOT="$depot"
 verifier 'balises_ok "$depot"' 'caster.yaml du dépôt : balises « géré par le hub » une fois chacune'
 
 export CASTER_CONF_YAML="$t/absent.yaml"

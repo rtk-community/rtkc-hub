@@ -229,6 +229,8 @@ async function controles(lg) {
     {mountpoint:"HIDDEN",id:"secret",name:"Secret",usage:"ppp_ssr",recommended:true}
   ]}});
   const mounts=await client.render();
+  assert.ok(mounts.includes(en ? "Nearest base relay" : "Relais de proximité"));
+  assert.doesNotMatch(mounts,/>NEAR</);
   assert.ok(mounts.includes(both)); assert.match(mounts,/data-mountpoint="VBSP".*?data-recommended="true"/);
   assert.equal((mounts.match(/data-recommended="true"/g)||[]).length,1);
   assert.match(mounts,/id="sw-near"[^>]+disabled/);

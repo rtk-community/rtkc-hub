@@ -156,27 +156,6 @@ balises_ok() { # $1 : fichier ; vrai si les deux balises y sont une fois chacune
     $0 == f { nf++; if (!lf) lf = NR }
     END { exit !(nd == 1 && nf == 1 && ld < lf) }' "$1"
 }
-# L'ancien fichier généré ne fournit que l'avance. La copie des ports ne la fournit jamais.
-avance_near() {
-  [ -r "$1" ] || return 0
-  awk '
-    /^# début : bloc NEAR géré par le hub$/ { dans=1; d++; next }
-    /^# fin : bloc NEAR géré par le hub$/ { if (dans) f++; dans=0; next }
-    /^hysteresis_m:/ {
-      nb++
-      if (dans && NF==2 && $2 ~ /^[0-9]+([.][0-9]+)?$/ && $2+0>=1 && $2+0<=10000000) v=$2
-    }
-    END { if (nb==1 && d==1 && f==1 && !dans && v!="") print v }' "$1"
-}
-
-reprendre_avance() {
-  awk -v avance="$1" '
-    /^# début : bloc NEAR géré par le hub$/ { dans=1 }
-    /^# fin : bloc NEAR géré par le hub$/ { dans=0 }
-    dans && /^hysteresis_m:/ && avance!="" { print "hysteresis_m:     " avance; next }
-    { print }'
-}
-
 caster_yaml_effectif() {
   conf=${CASTER_CONF_YAML:-/etc/rtkc/caster-conf/caster.yaml}
   depot=${CASTER_YAML_DEPOT:-/etc/rtkc/caster.yaml} # autre chemin : essais seulement
@@ -208,10 +187,9 @@ caster_yaml_effectif() {
 # Le bloc est entre deux balises : le back-office le réécrit (ou le vide) quand on allume ou éteint
 # le VBS dans Vigie (Réseau › VBS), puis recharge le caster, sans le redémarrer
 # (c/rtkc-hub/src/castercfg.c, caster_yaml_vbs). VBS_ENABLE ne donne que l'état au démarrage.
-avance=$(avance_near "$GEN/caster.yaml")
-caster_yaml_effectif > "$GEN/caster.yaml.entree"
+# Au démarrage, le dépôt donne l'avance. Le Hub réapplique ensuite son éventuel réglage.
 {
-  reprendre_avance "$avance" < "$GEN/caster.yaml.entree"
+  caster_yaml_effectif
   echo
   echo '# début : bloc VBS géré par le hub'
   if [ "${VBS_ENABLE:-0}" = "1" ] && [ -s /etc/rtkc/caster-vbs.yaml ]; then
@@ -220,7 +198,6 @@ caster_yaml_effectif > "$GEN/caster.yaml.entree"
   echo '# fin : bloc VBS géré par le hub'
 } > "$GEN/caster.yaml.tmp"
 mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
-rm -f "$GEN/caster.yaml.entree"
 # Le fichier monté porte l'adresse historique. On ne réécrit que cette ligne, et seulement
 # si le réseau vu n'est pas celui d'origine : un trusted_http_proxy modifié à la main est laissé.
 proxy=$(detect_frontal_proxy)

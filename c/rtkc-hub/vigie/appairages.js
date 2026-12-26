@@ -185,7 +185,7 @@
         "Sans remplacement, le Hub donne un nom libre à la nouvelle base." :
         "Without replacement, the Hub assigns an available name to the new base.") : "";
     if (c && !r.wait) {
-      choix += S.champ("pa-code-" + k, x.codeLu, "", { aide: x.codeAide, attrs: ' autocomplete="off" maxlength="12" data-pa-code' });
+      choix += S.champ("pa-code-" + k, x.codeLu, S.brouillon("pa-code-" + k, ""), { aide: x.codeAide, attrs: ' autocomplete="off" maxlength="12" data-pa-code' });
     }
     var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
       var id = "pa-mp-" + k + "-" + i, initial = noms[i] || "";
@@ -199,6 +199,9 @@
       '<details class="base-pli"><summary>' + (lg === "en" ? "Request details" : "Détails de la demande") + "</summary>" +
       S.cle(x.logiciel, esc(logi)) + S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) + "</details>" +
       champs + choix +
+      (blocage && !r.wait ? texte(fr ?
+        "Réactivez la base archivée ou en quarantaine depuis sa fiche, ou refusez la demande." :
+        "Reactivate the archived or quarantined base from its details page, or refuse the request.") : "") +
       S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: blocage && !r.wait ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
   }
   function panneauAuto(d, lg, x) {
@@ -289,11 +292,13 @@
     try { u = new URL(pr.station_url); } catch (_) { return ""; }
     if (u.protocol !== "https:" || u.username || u.password) { return ""; }
     var h = u.hostname, local = /^((127|10|0)\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[(::1\]|f[cd]|fe[89ab]))/i.test(h) ||
-      /\.(local|lan|internal)$/i.test(h) || !/[.:]/.test(h);
+      /\.(local|lan|internal|home\.arpa|fritz\.box)$/i.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || !/[.:]/.test(h);
     return '<p><strong>' + (fr ? "Adresse à donner aux Stations" : "Address to give Stations") +
       '</strong> <bdi style="overflow-wrap:anywhere">' + esc(u.host) + '</bdi>' + (local ? '<br>' + (fr ?
         "Adresse locale. Une Station distante a besoin d’une adresse joignable depuis son réseau." :
-        "Local address. A remote Station needs an address reachable from its network.") : "") + "</p>";
+        "Local address. A remote Station needs an address reachable from its network.") :
+        "<br>" + (fr ? "Vérifiez que le port " + (u.port || "443") + " est ouvert aux Stations." :
+          "Check that port " + (u.port || "443") + " is open to Stations.")) + "</p>";
   }
 
   function observation(lg, pr, x) {
@@ -306,7 +311,7 @@
     (pr.observations || []).forEach(function (r) {
       var mp = r.mountpoint, pos = typeof r.lat === "number" && typeof r.lon === "number";
       var ligne = pos ? (fr ? "Position reçue : " : "Received position: ") + S.nb(r.lat, lg, 6) + "°, " + S.nb(r.lon, lg, 6) + "°" :
-        (fr ? "Pas encore de position reçue : mise en service impossible." : "No position received yet: cannot be put into service.");
+        (fr ? "Pas encore de position reçue dans les deux dernières minutes. La mise en service attend un message RTCM 1005 ou 1006." : "A recent RTCM 1005 or 1006 position is required to put this base into service.");
       if (typeof r.distance_km === "number") {
         ligne += (fr ? ", à " : ", ") + S.nb(r.distance_km, lg, 3) + (fr ? " km de la position déclarée." : " km from the declared one.");
       }

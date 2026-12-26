@@ -2197,7 +2197,7 @@ def ecart_c_contrat(e, req, a):
             attendu.update(station_url='https://hub', observations=[], in_service=[], rover_access=True)
             if nom == 'liste finale':
                 attendu['observations'].append(dict(mountpoint='NOUVELLE2', automatic_service=True,
-                                                    reason='aucune position 1005 récente'))
+                                                    reason='aucune position 1005 ou 1006 récente'))
             for demande in attendu['requests']:
                 if demande['peer_ip'] != '127.0.0.1':
                     return a, ['liaison : adresse de référence inattendue']

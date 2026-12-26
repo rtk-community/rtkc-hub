@@ -317,7 +317,7 @@ if ! grep -q '^HUB_TLS_SANS=' .env; then
   LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
   echo "HUB_TLS_SANS=127.0.0.1,10.88.0.1${LAN_IP:+,$LAN_IP}" >> .env
 fi
-python3 -I deploy/adresse-stations.py
+python3 -I deploy/adresse-stations.py --mise-a-jour
 if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
   # Unités sous leur nom rtkc (rtkc-hub-*) : les anciennes unités du même rôle sont retirées au
   # passage, copie publiée comprise (deploy/host/unites.sh) ; Alias= de l'ancien nom dans le dépôt.

@@ -176,11 +176,43 @@ def jouer(d):
                  'ancienne clé remplacée en attente même avec le réglage automatique')
         verifier(sql("SELECT count(*) FROM station_tokens WHERE mountpoint='EXA' AND revoked_at IS NULL") == '1',
                  'un seul accès pour la nouvelle Station')
+        station('Ouest', differe + '/confirm', {})
         position(sql, 'AUT')
         verifier(gestion()['observations'][-1].get('reason') is None, 'position disponible')
         gestion('bases/AUT/state', {'state': 'active'})
         gestion('pairing/auto', dict(regles, enabled=False), methode='PUT')
         sql("UPDATE pairing_requests SET state='cancelled' WHERE state='pending'")
+        verifier('AUT' in gestion()['in_service'], 'base en service visible après validation')
+        gestion(f'pairing{differe}/cancel', {})
+        verifier(sql("SELECT state FROM bases WHERE mountpoint='AUT'") == 'active',
+                 'annulation distincte de la suspension')
+        retour = demander('Ouest', 'AUT')
+        verifier(ligne(retour, 'state') == 'pending', 'accord nécessaire après annulation')
+        station('Ouest', retour + '/withdraw', {})
+
+        # Échéance naturelle et décision de l’opérateur sont deux événements distincts.
+        sql("UPDATE station_tokens SET expires_at=now()-interval '1 second' WHERE mountpoint='EXA'")
+        reprise = demander('Est', 'EXA', etat='accepted')
+        station('Est', reprise + '/confirm', {})
+        identifiant = ligne(reprise, 'token_id')
+        gestion(f'station-tokens/{identifiant}', methode='DELETE')
+        autre = demander('Est', 'AUTRE')
+        verifier(ligne(autre, 'state') == 'pending', 'accord nécessaire après retrait explicite')
+        verifier(accepter(autre, 'AUTRE')['mountpoint'] == 'AUTRE', 'nouveau nom après accord')
+        station('Est', autre + '/confirm', {})
+        verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='AUTRE' AND revoked_at IS NULL") == '1',
+                 'nouvelle attribution confirmée')
+        retour = demander('Sud', 'exa')
+        verifier(accepter(retour, 'exa')['mountpoint'] == 'exa-3', 'accord humain et archives préservées')
+        station('Sud', retour + '/confirm', {})
+        # Remplir uniquement les places sans accord humain.
+        sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state)
+             SELECT 'FILE'||n,'local','validation' FROM generate_series(1,10) n RETURNING mountpoint)
+             INSERT INTO base_attente(mountpoint) SELECT mountpoint FROM t""")
+        humain = demander('Choix', 'MANUEL')
+        verifier(accepter(humain, 'MANUEL')['created_base'], 'accord humain hors plafond')
+        verifier(sql("SELECT count(*) FROM bases_en_attente WHERE NOT apres_position") == '10',
+                 'les dix places partagées restent comptées séparément')
         for i in range(3):
             demander(f'File{i}', f'REQ{i}')
         ident, corps = ouvrir('File3')

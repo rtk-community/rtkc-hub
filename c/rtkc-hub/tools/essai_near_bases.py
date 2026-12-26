@@ -96,7 +96,7 @@ class RoverNear(Rover):
         super().fermer()
 
 
-def essais(args, st, racine):
+def preparer(args, st, racine):
     dep = ecr.RACINE / 'deploy' / 'caster'
     port, ntrip, adm = banc.port_libre(), banc.port_libre(), banc.port_libre()
     env = banc.env_hub(st, 'essai', port, racine)
@@ -120,6 +120,11 @@ def essais(args, st, racine):
     if not attendre(lambda: socket.socket().connect_ex(('127.0.0.1', ntrip)) == 0, 20):
         raise RuntimeError('caster injoignable')
     hub = banc.Hub('c-near', Path(args.c).resolve(), env, port, racine)
+    return port, ntrip, yaml, gen, dc, sortie, caster, hub
+
+
+def essais(args, st, racine):
+    port, ntrip, yaml, gen, dc, sortie, caster, hub = preparer(args, st, racine)
     ouverts, mdps = [], {}
     q = lambda sql: psql(st['pg_port'], sql)  # noqa: E731
 
@@ -135,6 +140,9 @@ def essais(args, st, racine):
     def servies():
         """Base servie par rover sur NEAR, d'après le relevé du hub."""
         return sorted(x.get('base') or '-' for x in releve().get('rovers', []) if x.get('mountpoint') == 'NEAR')
+
+    def publiee(mp):
+        return any(l.startswith(f'STR;{mp};') for l in (gen / 'sourcetable.dat').read_text().splitlines())
 
     def marquees():
         t = (gen / 'sourcetable.dat').read_text()
@@ -629,7 +637,7 @@ def essais(args, st, racine):
             if mp == 'OBS':
                 s, _ = appel(port, 'POST', f'/api/v1/bases/{mp}/state', admin, {'state': 'active'})
                 verifier('validation de l’inscription', s == 200)
-            verifier(f'{mp} : mise en service et retour dans NEAR', attendre(lambda: mp not in marquees(), 35))
+            verifier(f'{mp} : mise en service et retour dans NEAR', attendre(lambda: publiee(mp) and mp not in marquees(), 35))
             for nom in (None, 'limite', 'tout'):
                 verifier(f'{mp} : après mise en service, lecture par {nom or "public"}', attendre(
                     lambda: ecr.servi(ntrip, mp, nom, mdps.get(nom))[0], 15))

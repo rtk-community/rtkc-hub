@@ -295,7 +295,12 @@ class Paire:
         if VERBEUX:
             print(f'  {nom}: ok={b.get("ok")} renewed={b.get("renewed")} {b.get("err", "")[:110]}')
         egal(f'{nom} : ok', a.get('ok'), b.get('ok'))
-        egal(f'{nom} : erreur', a.get('err'), b.get('err'))
+        attendu_err = a.get('err')
+        if nom == 'adresse refusée':
+            egal('adresse refusée : référence', 'HUB_TLS_SANS : adresse IP attendue, « hub..local »', attendu_err)
+            attendu_err = ('HUB_TLS_SANS : adresse IP ou nom complet attendu '
+                           '(exemple hub.exemple.fr, sans port), reçu « hub..local »')
+        egal(f'{nom} : erreur', attendu_err, b.get('err'))
         egal(f'{nom} : renewed', a.get('renewed'), b.get('renewed'))
         egal(f'{nom} : journal', a.get('logs'), b.get('logs'))
         egal(f'{nom} : fichiers', etat(dr), etat(dc))

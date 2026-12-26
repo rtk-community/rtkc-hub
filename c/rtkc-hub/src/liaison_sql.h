@@ -47,6 +47,10 @@
 	"jsonb_array_elements(coalesce(p.links,jsonb_build_array(jsonb_build_object(" \
 	"'mountpoint',p.mountpoint,'token_id',p.token_id))))"
 
+#define SQL_LIAISON_RETIRER_CLES \
+	"UPDATE station_cles SET revoked_at=now() WHERE revoked_at IS NULL AND mountpoint IN (" \
+	" SELECT l->>'mountpoint' FROM pairing_requests p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l WHERE p.id=$1)"
+
 #define SQL_LIAISON_IDENTITE \
 	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \
 	" connue AS (SELECT c.mountpoint,c.revoked_at IS NOT NULL AS retiree FROM station_cles c JOIN cle USING(station_pub) " \

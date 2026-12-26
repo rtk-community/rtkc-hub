@@ -722,8 +722,9 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	PGresult *bases = nullptr, *ssr = nullptr, *targets = nullptr, *pos = nullptr, *x = nullptr;
 	int rc = -1;
 	bases = mh_q(db,
-		     "SELECT mountpoint, identifier, country, network, lat, lon, str_line, source_user, source_password\n"
-		     "           FROM bases WHERE origin = 'local' AND state IN ('validation', 'active', 'degraded') ORDER BY mountpoint",
+		     "SELECT mountpoint, identifier, country, network, lat, lon, str_line, source_user, source_password,"
+		     " EXISTS (SELECT 1 FROM bases_en_attente a WHERE a.mountpoint=b.mountpoint)\n"
+		     "           FROM bases b WHERE origin = 'local' AND state IN ('validation', 'active', 'degraded') ORDER BY mountpoint",
 		     0, nullptr, nullptr);
 	if (!mh_db_ok(bases)) {
 		fail(err, el, "bases", bases);
@@ -779,27 +780,33 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		}
 		if (!mh_valid_mountpoint(mp, strlen(mp)))
 			continue;
-		mh_buf l;
-		mh_buf_init(&l, 0);
-		mh_buf want;
-		mh_buf_init(&want, 0);
-		mh_buf_putf(&want, "STR;%s;", mp);
-		if (cell(bases, i, 6, &line) && !mh_buf_failed(&want) && strlen(line) >= want.len &&
-		    !memcmp(line, want.data, want.len)) {
-			mh_buf_puts(&l, line);
+		/* L'entrée de source reste nécessaire pour recevoir les corrections. */
+		if (mh_db_bool(bases, i, 9)) {
+			/* Le caster demande un montage déclaré pour recevoir la source. */
+			mh_buf_putf(st, "STR;%s;Observation;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;;0.0000;0.0000;0;0;RtkcHub;none;B;N;;\n", mp);
 		} else {
-			double la = PQgetisnull(bases, i, 4) ? 0.0 : strtod(PQgetvalue(bases, i, 4), nullptr);
-			double lo = PQgetisnull(bases, i, 5) ? 0.0 : strtod(PQgetvalue(bases, i, 5), nullptr);
-			mh_str_line(mp, PQgetvalue(bases, i, 1), PQgetvalue(bases, i, 3),
-				    PQgetvalue(bases, i, 2), la, lo, &l);
+			mh_buf l;
+			mh_buf_init(&l, 0);
+			mh_buf want;
+			mh_buf_init(&want, 0);
+			mh_buf_putf(&want, "STR;%s;", mp);
+			if (cell(bases, i, 6, &line) && !mh_buf_failed(&want) && strlen(line) >= want.len &&
+			    !memcmp(line, want.data, want.len)) {
+				mh_buf_puts(&l, line);
+			} else {
+				double la = PQgetisnull(bases, i, 4) ? 0.0 : strtod(PQgetvalue(bases, i, 4), nullptr);
+				double lo = PQgetisnull(bases, i, 5) ? 0.0 : strtod(PQgetvalue(bases, i, 5), nullptr);
+				mh_str_line(mp, PQgetvalue(bases, i, 1), PQgetvalue(bases, i, 3),
+					    PQgetvalue(bases, i, 2), la, lo, &l);
+			}
+			mh_buf_free(&want);
+			if (chercher_nom(ssr, refs_ssr, mp) >= 0)
+				mh_mark_ssr(l.data ? l.data : "", l.len, st);
+			else
+				mh_buf_put(st, l.data ? l.data : "", l.len);
+			mh_buf_free(&l);
+			mh_buf_putc(st, '\n');
 		}
-		mh_buf_free(&want);
-		if (chercher_nom(ssr, refs_ssr, mp) >= 0)
-			mh_mark_ssr(l.data ? l.data : "", l.len, st);
-		else
-			mh_buf_put(st, l.data ? l.data : "", l.len);
-		mh_buf_free(&l);
-		mh_buf_putc(st, '\n');
 		if (cell(bases, i, 8, &pw)) {
 			const char *user = PQgetisnull(bases, i, 7) ? mp : PQgetvalue(bases, i, 7);
 			mh_buf cu;

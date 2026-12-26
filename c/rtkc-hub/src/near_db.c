@@ -2,6 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /* NEAR base par base (near.h) : marques de la sourcetable, posées partout où castercfg.c est lié. */
 #include <stdio.h>
+#include <stdatomic.h>
 
 #include "castercfg.h"
 #include "near.h"
@@ -73,10 +74,14 @@ int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r)
 				mh_warn("NEAR : avance non reconnue, valeur du fichier conservée");
 		}
 		if (origine > 0 && k) {
-			if (json_is_number(k) && mh_near_valide(json_number_value(k), false, origine))
+			if (json_is_number(k) && mh_near_valide(json_number_value(k), false, origine)) {
 				r->km = json_number_value(k);
-			else
-				mh_warn("NEAR : distance non reconnue, distance d'origine conservée");
+				r->km_enregistre = true;
+			} else {
+				static atomic_bool averti;
+				if (!atomic_exchange(&averti, true))
+					mh_warn("NEAR : distance non reconnue, distance d'origine conservée");
+			}
 		}
 		json_decref(v);
 	}

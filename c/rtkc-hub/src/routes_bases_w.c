@@ -1021,7 +1021,7 @@ out:
 		mh_db_release(app->db, db);
 }
 
-/* Une 1005 répétée à l'identique reste récente : la date du changement de
+/* Une 1005 ou 1006 répétée à l'identique reste récente : la date du changement de
  * coordonnées dans base_positions ne donne pas celle de la dernière trame. */
 static const char *attente_position(mh_db *db, const char *mp, bool appliquer, json_t *info)
 {
@@ -1038,14 +1038,14 @@ static const char *attente_position(mh_db *db, const char *mp, bool appliquer, j
 	if (!PQntuples(r))
 		goto fin;
 	if (PQgetisnull(r, 0, 2) || PQgetisnull(r, 0, 3) || PQgetisnull(r, 0, 4) || !mh_db_bool(r, 0, 5)) {
-		refus = "aucune position 1005 récente";
+		refus = "aucune position 1005 ou 1006 récente";
 		goto fin;
 	}
 	gc_ecef xyz = {strtod(PQgetvalue(r, 0, 2), nullptr), strtod(PQgetvalue(r, 0, 3), nullptr),
 		       strtod(PQgetvalue(r, 0, 4), nullptr)};
 	gc_llh l = gc_ecef_to_llh(xyz);
 	if (!isfinite(l.lat) || !isfinite(l.lon) || !isfinite(l.h) || l.h < -1000 || l.h > 15000) {
-		refus = "position 1005 incohérente";
+		refus = "position 1005 ou 1006 incohérente";
 		goto fin;
 	}
 	if (info) {
@@ -1068,7 +1068,9 @@ static const char *attente_position(mh_db *db, const char *mp, bool appliquer, j
 		f64s(l.lat, la);
 		f64s(l.lon, lo);
 		const char *a[] = {mp, PQgetvalue(r, 0, 2), PQgetvalue(r, 0, 3), PQgetvalue(r, 0, 4), la, lo};
-		PGresult *u = mh_q(db,"WITH accord AS (UPDATE base_attente SET apres_position=false WHERE mountpoint=$1)"
+		PGresult *u = mh_q(db,"WITH accord AS (DELETE FROM base_attente WHERE mountpoint=$1 RETURNING mountpoint),"
+			" trace AS (INSERT INTO moderation_log(action,target,details)"
+			" SELECT 'base_service',mountpoint,'{\"source\":\"rtcm1005\"}'::jsonb FROM accord)"
 			" UPDATE bases SET ref_x=$2,ref_y=$3,ref_z=$4,ref_source='rtcm1005',"
 			"ref_point=NULLIF(ref_point,'marker'),lat=coalesce(lat,$5),lon=coalesce(lon,$6) "
 			"WHERE mountpoint=$1 AND state='validation'", 6, a, nullptr);
@@ -1132,9 +1134,7 @@ void mh_attente_suivre(mh_app *app, void *arg)
 			mh_db_rollback(db);
 			continue;
 		}
-		q = mh_q(db,"WITH modif AS (UPDATE bases SET state='active',updated_at=now() WHERE mountpoint=$1"
-			" RETURNING mountpoint) INSERT INTO moderation_log(action,target,details)"
-			" SELECT 'base_service',mountpoint,'{\"source\":\"rtcm1005\"}'::jsonb FROM modif", 1, v, nullptr);
+		q = mh_q(db, "UPDATE bases SET state='active',updated_at=now() WHERE mountpoint=$1", 1, v, nullptr);
 		ok = mh_db_ok(q);
 		PQclear(q);
 		if (!ok || mh_db_commit(db))

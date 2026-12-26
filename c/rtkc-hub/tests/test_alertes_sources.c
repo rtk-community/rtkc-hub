@@ -92,7 +92,26 @@ static void groupes(const mh_ssr_ctx *x)
 	resoudre_sources_absentes(db, false);
 	assert(!mh_alert_resolve(db, "ssr:failover:GR"));
 	mh_db_release(x->pool, db);
+	/* Au rechargement, GR a disparu et GR2 reste actif, même sans élu. */
+	db = db_get(x);
+	assert(mh_alert_raise(db, "ssr:failover:GR", "warning", "ssr", "ancien"));
+	assert(mh_alert_raise(db, "ssr:failover:GR2", "warning", "ssr", "courant"));
+	mh_db_release(x->pool, db);
+	mh_ssr_source sources[3];
+	size_t n = 0;
+	for (mh_ssr_task *t = lp.tasks; t; t = t->next) {
+		assert(n < 3);
+		free(t->src.failover_group);
+		t->src.failover_group = strdup("GR2");
+		sources[n++] = t->src;
+	}
+	sync_sources(x, &lp.tasks, sources, n);
+	db = db_get(x);
+	assert(!mh_alert_resolve(db, "ssr:failover:GR"));
+	assert(mh_alert_resolve(db, "ssr:failover:GR2"));
+	mh_db_release(x->pool, db);
 	mh_ssr_loop_free(&lp);
+	puts("SSR : groupe renommé et groupe maintenu");
 	puts("SSR : reprise, panne totale, retour partiel à trois sources et arrêt");
 }
 

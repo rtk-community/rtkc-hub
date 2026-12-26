@@ -98,9 +98,16 @@ def parcours(sql, appel, racine, port):
     assert appel("GET", "meta", 200)["rover"]["ntrip"]["near_mountpoint"] is None
     sql("UPDATE settings SET value=value || '{\"alert_km\":30}'::jsonb WHERE key='near:reglages'")
     v = lire()
-    verifier(not v["enabled"] and v["alert_km"] == 50 and v["hysteresis_m"] == 2000,
+    verifier(not v["enabled"] and not v["alert_km_saved"] and v["alert_km"] == 50 and v["hysteresis_m"] == 2000,
              "ancienne distance ignorée sans perdre les deux autres réglages")
     verifier(conseil()["recommended"]["mountpoint"] == "TEST1", "même état dans le conseil")
+    put({"alert_km":50})
+    verifier(lire()['alert_km_saved'] and float(sql("SELECT value->>'alert_km' FROM settings WHERE key='near:reglages'")) == 50,
+             "distance affichée enregistrée après correction")
+    sql("UPDATE settings SET value=value-'alert_km' WHERE key='near:reglages'")
+    put({"alert_km":50})
+    verifier(lire()['alert_km_saved'] and float(sql("SELECT value->>'alert_km' FROM settings WHERE key='near:reglages'")) == 50,
+             "distance affichée enregistrée si absente")
     put({"enabled":True})
     verifier(conseil()["recommended"]["mountpoint"] == "NEAR", "conseil rétabli")
     assert appel("GET", "meta", 200)["rover"]["ntrip"]["near_mountpoint"] == "NEAR"
@@ -111,6 +118,14 @@ def parcours(sql, appel, racine, port):
         reponse = put({"hysteresis_m":5000})
         verifier(reponse["pending"] and not reponse["caster_reloaded"], "fichier non inscriptible")
         verifier(lire()["hysteresis_m"] == 5000 and fichier.read_bytes() == avant, "avance voulue conservée")
+        # Même décalage entre la base et le fichier que pendant les deux PUT,
+        # cette fois déterministe. Seule l'avance dépend du fichier du caster.
+        distance = put({"alert_km":20})
+        verifier(distance["alert_km"] == 20 and distance["pending"] and distance["caster_reloaded"]
+                 and not distance.get("caster_error"), "distance appliquée malgré l'avance en attente")
+        avance = put({"hysteresis_m":5000})
+        verifier(avance["pending"] and not avance["caster_reloaded"] and avance.get("caster_error")
+                 and fichier.read_bytes() == avant, "avance toujours en attente et fichier intact")
     finally:
         fichier.parent.chmod(0o700)
         fichier.chmod(0o600)
@@ -207,12 +222,18 @@ def jouer(racine):
             return rep
 
         parcours(sql, appel, racine, h.port)
+        verifier(h.chemin_journal.read_text(errors="replace").count("NEAR : distance non reconnue") == 1,
+                 "un seul avertissement pour la distance non reconnue")
     finally:
         code = h.arreter()
         verifier(code == 0, 'arrêt propre')
 
 
 if __name__ == '__main__':
+    # L'essai de fichier en lecture seule doit avoir le même sens sous root.
+    if os.geteuid() == 0 and '--droits-ordinaires' not in sys.argv:
+        os.execvp('setpriv', ['setpriv', '--bounding-set=-dac_override,-dac_read_search',
+                             sys.executable, '-I', *sys.argv, '--droits-ordinaires'])
     with tempfile.TemporaryDirectory(prefix='near_general-') as dossier:
         jouer(Path(dossier))
         collecte(Path(dossier))

@@ -7,6 +7,7 @@
  * d'URL simplifié (schéma://[utilisateur@]hôte[:port]/…), pas par reqwest::Url (pas d'IDNA).
  */
 #include "config.h"
+#include "nom_tls.h"
 
 #include <errno.h>
 #include <math.h>
@@ -505,8 +506,11 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 				a++;
 			while (z > a && (s[z - 1] == ' ' || s[z - 1] == '\t'))
 				z--;
-			if (z > a)
+			if (z > a) {
 				TRY(mh_strlist_push(&c->tls_sans, s + a, z - a));
+				if (mh_tls_nom_dns(c->tls_sans.v[c->tls_sans.n - 1]))
+					TRY(mh_strlist_push(&c->allowed_hosts, s + a, z - a));
+			}
 			i = j + 1;
 		}
 	}
