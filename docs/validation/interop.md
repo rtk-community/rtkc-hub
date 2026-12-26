@@ -1,18 +1,22 @@
 # Clients NTRIP du marché
 
-Essai local, contre le caster du dépôt. Rien ne sort du PC. Le montage NEAR
-et le VBS restent dans `scripts/e2e.sh`, parce qu'ils passent par le hub.
+Le banc utilise un montage direct sur `127.0.0.1` et deux trames RTCM 3
+synthétiques, une position 1005 et une observation GPS MSM7 (1077).
+Le test hors ligne vérifie le type, la longueur et le CRC-24Q de chaque trame.
 
 Lancement : à la main, ou le flux « clients NTRIP du marché » (chaque lundi,
 ou à la demande). Pas à chaque poussée.
 
 ```text
-python3 scripts/interop-clients.py
+python3 -I scripts/test_interop_clients.py
+python3 -I scripts/interop-clients.py
 ```
 
+Par défaut, le banc appelle `scripts/caster-c23.sh`. Pour réutiliser un binaire
+local déjà construit, affecter son chemin à `E2E_CASTER`.
 `INTEROP_GGA_60=1` ajoute la cadence d'une minute. `INTEROP_EXIGER_STR2STR=1`
-fait échouer l'essai si RTKLIB n'a rien reçu. Le flux du lundi pose cette
-variable.
+fait échouer l'essai si le fichier de RTKLIB ne contient pas les deux trames
+intactes à la suite. Le flux du lundi pose cette variable.
 
 | Client | Ce qu'on regarde |
 | --- | --- |
