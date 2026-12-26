@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..ddbc96b 100644
+index 32f7e96..77e391e 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
@@ -139,6 +139,12 @@ index 32f7e96..ddbc96b 100644
 +                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
 +
 +
+@@ -894 +946 @@ def scenarios_vbs_reessai(travail, proc):
+-    t = trame(1077, 30, 5)
++    t = msm_essai(1077, False, station=5)
+@@ -948 +1000 @@ def scenarios_vbs_reessai(travail, proc):
+-    flux = trame(1077, 25, 6)
++    flux = msm_essai(1077, False, station=6, epoch=124456)
 @@ -1742,0 +1795,88 @@ def scenarios_near_journal(travail, proc):
 +CONFIG_HISTORIQUE_ROVER = """listen:
 +  - port: %d
@@ -233,7 +239,7 @@ index 32f7e96..ddbc96b 100644
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
 @@ -2578,0 +2721 @@ def principal():
 +    une_historique_rover(binaire, lanceur)
-@@ -4531,0 +4675,68 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4675,72 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -259,6 +265,10 @@ index 32f7e96..ddbc96b 100644
 +    apres += msm_essai(1074, True, epoch=124456) + msm_essai(1094, False, epoch=124456)
 +    # Ni une fin d'une autre station ni une autre époque ne terminent un fragment en attente.
 +    avant += debut + msm_essai(1137, False, station=8) + debut + msm_essai(1137, False, epoch=125456)
++    apres += msm_essai(1074, True) * 2  # sans modifier DF393, jamais de perte
++    # Une fin illisible ou des octets hors trame libèrent le fragment tel quel.
++    avant += debut + trame(1077, 6) + debut + b"xyz"
++    apres += msm_essai(1074, True) * 2
 +    # Dernière trame exclue par la liste (pas une erreur de conversion).
 +    avant += debut + msm_essai(1094, False)
 +    apres += msm_essai(1074, False)
@@ -302,11 +312,11 @@ index 32f7e96..ddbc96b 100644
 +    return flux
 +
 +
-@@ -4583,0 +4795 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4799 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
-@@ -4617,0 +4830,21 @@ def scenarios_filtre(travail, proc):
+@@ -4617,0 +4834,21 @@ def scenarios_filtre(travail, proc):
 +    # Même base, trois générations de la configuration et trois flux distincts.
-+    ecrire(travail, "caster.yaml", config_filtre(FILTRE_NEAR4.replace("msm7_4", "msm7_3")))
++    ecrire(travail, "caster.yaml", config_filtre(FILTRE_NEAR4.replace("msm7_4", "msm7_to_msm3")))
 +    verifie(recharger(travail, proc, "Reloading configuration"), "filtre : conversion MSM3 demandée")
 +    time.sleep(0.2)
 +    r3, debut = rover_filtre("NEAR4", True)
@@ -378,13 +388,17 @@ index 751510d..101ac78 100644
 @@ -573,0 +602 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_jalon);
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..8348783 100644
+index 862ed25..b3397ff 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
-@@ -924 +924 @@
+@@ -921 +921,2 @@
+-                    "msm7_4"
++                    "msm7_4",
++                    "msm7_to_msm3"
+@@ -924 +925 @@
 -                  "description": "Conversion de MSM7 vers MSM4 (msm7_3 donne aussi du MSM4).",
-+                  "description": "Conversion de MSM7 vers MSM3 (msm7_3) ou MSM4 (msm7_4).",
-@@ -1656,0 +1657,10 @@
++                  "description": "Conversion de MSM7 vers MSM4 (msm7_4 ou msm7_3) ou MSM3 (msm7_to_msm3).",
+@@ -1656,0 +1658,10 @@
 +    "history_rover_csv": {
 +      "type": "string",
 +      "minLength": 1,
@@ -468,14 +482,14 @@ index 1875d67..143303b 100644
 +		VERIFIE_ENTIERS(bits(s + 3, cel3 + 37 * n + 4 * k, 4), rtcm_msm_verrou4(500));
 +	}
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..683eeef 100644
+index 1b876bc..480615c 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -306 +306 @@ Plusieurs éléments sont admis (la répétition VRS en utilise deux : `VBS` et
 -| `conversion` | `msm7_3` ou `msm7_4` | obligatoire | MSM7 (1077, 1087, 1097, 1107, 1117, 1127) vers MSM4 ; `msm7_3` donne aussi un MSM4 chez l'ancien caster, repris tel quel ([`rtcm-filtre.md`](rtcm-filtre.md) § 3.4) | ex, mes |
-+| `conversion` | `msm7_3` ou `msm7_4` | obligatoire | MSM7 (1077, 1087, 1097, 1107, 1117, 1127) vers MSM3 ou MSM4 selon le choix explicite ([`rtcm-filtre.md`](rtcm-filtre.md) § 3.4) | ex, mes |
++| `conversion` | `msm7_3`, `msm7_4` ou `msm7_to_msm3` | obligatoire | MSM7 (1077, 1087, 1097, 1107, 1117, 1127) vers MSM4 pour les deux noms historiques, vers MSM3 uniquement avec `msm7_to_msm3` ([`rtcm-filtre.md`](rtcm-filtre.md) § 3.4) | ex, mes |
 diff --git a/docs/contrats/rtcm-filtre.md b/docs/contrats/rtcm-filtre.md
-index 618f471..144199e 100644
+index 618f471..fd517c8 100644
 --- a/docs/contrats/rtcm-filtre.md
 +++ b/docs/contrats/rtcm-filtre.md
 @@ -4 +4 @@
@@ -491,13 +505,15 @@ index 618f471..144199e 100644
 -  (identique). `msm7_3` donne toujours le même MSM4 que `msm7_4` (§ 3.4), saturé lui aussi.
 +  (identique pour les mesures du MSM4). Les mêmes règles de saturation valent pour les champs
 +  communs au MSM3 et au MSM4.
-@@ -130,3 +131,10 @@ bourrage à zéro ; le CRC-24Q est recalculé. Il est toujours plus court que le
+@@ -128 +129 @@ bourrage à zéro ; le CRC-24Q est recalculé. Il est toujours plus court que le
+-### 3.4 `msm7_3`
++### 3.4 Compatibilité et sortie MSM3
+@@ -130,3 +131,9 @@ bourrage à zéro ; le CRC-24Q est recalculé. Il est toujours plus court que le
 -Chez l'ancien caster, `conversion: msm7_3` donne **le même MSM4** que `msm7_4` (mesuré : 1077 → 1074,
 -octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel quel : un vrai MSM3
 -(DF398 seul par satellite, pas de C/N0) serait un écart, à décider par le propriétaire.
-+Dans la version préparée par le Hub, la demande explicite `conversion: msm7_3` produit le type
-+MSM7 moins quatre, par exemple 1077 → 1073. L'ancien caster renvoyait du MSM4 dans ce cas.
-+Pour conserver ce format sur une installation qui utilisait cet alias, choisir `msm7_4`.
++Les noms historiques `msm7_3` et `msm7_4` produisent le même MSM4 (1077 → 1074).
++Pour demander du MSM3 (1077 → 1073), utiliser `conversion: msm7_to_msm3`.
 +Aucune conversion n'est active d'origine.
 +
 +L'en-tête et les masques suivent le § 3.2. Chaque satellite conserve uniquement DF398 (10 bits).
@@ -505,27 +521,11 @@ index 618f471..144199e 100644
 +arrondis et les valeurs réservées du § 3.3. Les champs DF397 et DF403 sont absents. Le bourrage
 +est nul et le CRC-24Q est recalculé. Les deux formats peuvent être demandés en même temps
 +sur la même base. Le caster conserve une conversion distincte par format et par trame.
-@@ -169,2 +177,2 @@ octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel que
+@@ -138 +145 @@ octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel que
+-  (`MSM3` pour un `convert` `msm7_3`). **Écart voulu** (borne contre les entrées malveillantes) :
++  (`MSM3` pour `msm7_to_msm3` et, historiquement, pour `msm7_3`). **Écart voulu** (borne contre les entrées malveillantes) :
+@@ -169,2 +176,2 @@ octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel que
 -  filtre) ; la conversion est faite **une fois par paquet** quel que soit le nombre de rovers qui
 -  la demandent, dans un tampon de pile de 1 029 octets ; aucune allocation par paquet.
 +  filtre). La conversion est faite **une fois par paquet et par format demandé**, quel que soit le
 +  nombre de rovers. Les deux tampons de conversion sont sur la pile et font chacun 1 029 octets.
-diff --git a/banc/gel/12-near4-msm4.txt b/banc/gel/12-near4-msm4.txt
-index b117e9c..a15621e 100644
---- a/banc/gel/12-near4-msm4.txt
-+++ b/banc/gel/12-near4-msm4.txt
-@@ -106 +106 @@ recv r4 : 7591 caractères (écarts voulus remplacés), sha256 023aebebc3f0f868
--== BASE2 : r6 (BASE2 filtré, msm7_3 : MSM4 aussi) et r2 (NEAR4, ancien filtre). Pas de type que
-+== BASE2 : r6 (BASE2 filtré en MSM3) et r2 (NEAR4, ancien filtre). Pas de type que
-@@ -109,2 +109,2 @@ recv r6 :
--\xd3\x00\x8aC/p#^\x83Y\x00 \x10\x01P\x93\x00\x00\x00\x00 \x00\x80\x00\x7f\xff\xab)+,%\xac \xa8\xcfB\xc2*\xf4\xd4{\x9a\x8fq|9\x05\xeew\x14\x12)@\xb0\x98\xf8\xf25\x07t\xa5\xd9h\x02k"8\xdaAN\x02\x174\x95\x89`HI\x00\t\xfb(\xe4\xb5\x9d\x838\xa0d\xb2G\xfd\x05~\x1c\xba\x02\xaf2\x1cw_b+\x1d\xb8\x85\x9c\x0f\xea\x0et\xc1\xf1{:"\x91<\x7f\xff\xd0\xef\xe7\xff\x8c\x80\x02M\x064F\xfcV\xc6\xf4t\xc3|\x0e\x00\x18\xd4l\xd3\x00mDa\xd7\x05\x90ol\xc0 H\x18\x00\x08 \x00\x00\x00 \x00\x02\x00\x7f\xfa\xd2rJ\x12*\xa3|J\xd3\x8e\x16:U\x98\x96\xfe,`l\xbf\xd7{M\xa4^"\x83\xb8\xf2\xa5\r\x8c!lC9M\xccG\xbc\x1c\n
--\xd7^\\l\xd7\x9d\x0f\x85\xbd\xa7\x87\xbb\xb1\xe9\xf2\x9e\xbb\x17"@\xcd\xfbVHRu\xaf\xfcy|\xb7\xff\xf8\x00U\x9e9\xcfz\xba=\x1c\x99\x00\xf4\xf1e
-+\xd3\x00vC\x1fp#^\x83Y\x00 \x10\x01P\x93\x00\x00\x00\x00 \x00\x80\x00\x7f\xff\xcfB\xc2*\xf4\xd4{\x9a\x8fq|9\x05\xeew\x14\x12)@\xb0\x98\xf8\xf25\x07t\xa5\xd9h\x02k"8\xdaAN\x02\x174\x95\x89`HI\x00\t\xfb(\xe4\xb5\x9d\x838\xa0d\xb2G\xfd\x05~\x1c\xba\x02\xaf2\x1cw_b+\x1d\xb8\x85\x9c\x0f\xea\x0et\xc1\xf1{:"\x91<\x7f\xff\xd0\xef\xe7\xff\x8c\x80\x02\x00\xeea\xf6\xd3\x00^DQ\xd7\x05\x90ol\xc0 H\x18\x00\x08 \x00\x00\x00 \x00\x02\x00\x7f\xfb|J\xd3\x8e\x16:U\x98\x96\xfe,`l\xbf\xd7{M\xa4^"\x83\xb8\xf2\xa5\r\x8c!lC9M\xccG\xbc\x1c\n
-+\xd7^\\l\xd7\x9d\x0f\x85\xbd\xa7\x87\xbb\xb1\xe9\xf2\x9e\xbb\x17"@\xcd\xfbVHRu\xaf\xfcy|\xb7\xff\xf8\x00\x00>\x1c\x0c
-diff --git a/banc/scenarios/12-near4-msm4.scn b/banc/scenarios/12-near4-msm4.scn
-index d446496..fea71b1 100644
---- a/banc/scenarios/12-near4-msm4.scn
-+++ b/banc/scenarios/12-near4-msm4.scn
-@@ -98 +98 @@ recv r4 idle=0.5 digest
--mark BASE2 : r6 (BASE2 filtré, msm7_3 : MSM4 aussi) et r2 (NEAR4, ancien filtre). Pas de type que
-+mark BASE2 : r6 (BASE2 filtré en MSM3) et r2 (NEAR4, ancien filtre). Pas de type que
