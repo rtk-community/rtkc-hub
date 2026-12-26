@@ -24,6 +24,37 @@ class Interop(unittest.TestCase):
             self.assertEqual(banc["construire"](), executable)
             appel.assert_not_called()
 
+    def test_gga_sans_nouvelles_observations(self):
+        # Une paire déjà en attente ne doit pas valider la reprise après la seconde GGA.
+        with patch.object(socket, "create_connection") as ouvrir:
+            sock = ouvrir.return_value
+            sock.__enter__.return_value = sock
+            sock.recv.side_effect = [b"ICY 200 OK\r\n\r\n" + banc["RTCM"], b"", b""]
+            donnees = banc["client"](12345, b"GET /TEST HTTP/1.0\r\n\r\n", gga_s=0.01)
+            self.assertNotIn(banc["RTCM"], donnees)
+            self.assertEqual([x.args[0] for x in sock.sendall.call_args_list[1:]], [banc["gga"]()] * 2)
+
+    def test_curl(self):
+        table = b"STR;TEST;TEST;RTCM 3.3\r\nENDSOURCETABLE\r\n"
+        v1 = b"SOURCETABLE 200 OK\r\n\r\n" + table
+        v2 = b"HTTP/1.1 200 OK\r\nContent-Type: gnss/sourcetable\r\n\r\n" + table
+        with patch("shutil.which", return_value="/usr/bin/curl"), patch.object(subprocess, "run") as lancer:
+            r = lancer.return_value
+            r.returncode = 0
+            r.stdout = v1
+            self.assertIn("SOURCETABLE 200 OK", banc["curl"](12345, 1))
+            self.assertIn("NTRIP interop", lancer.call_args.args[0])
+            r.stdout = v2
+            with self.assertRaises(SystemExit):
+                banc["curl"](12345, 1)
+            self.assertIn("HTTP/1.1 200 OK", banc["curl"](12345, 2))
+            r.stdout = v2.replace(b"STR;TEST;", b"STR;AUTRE;")
+            with self.assertRaises(SystemExit):
+                banc["curl"](12345, 2)
+            r.stdout, r.returncode = v2, 1
+            with self.assertRaises(SystemExit):
+                banc["curl"](12345, 2)
+
     def test_trames_emises(self):
         stop = Mock()
         stop.is_set.side_effect = [False, True]

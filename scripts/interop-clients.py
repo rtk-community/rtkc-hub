@@ -52,7 +52,7 @@ def lire_jusqua(sock, marque, plafond=3.0):
     sock.settimeout(0.4)
     data = b""
     fin = time.monotonic() + plafond
-    while marque not in data and time.monotonic() < fin:
+    while (marque is None or marque not in data) and time.monotonic() < fin:
         try:
             bloc = sock.recv(4096)
         except socket.timeout:
@@ -117,22 +117,37 @@ def source(p, stop):
 
 
 def client(p, requete, marque=RTCM, gga_s=0):
-    sock = socket.create_connection(("127.0.0.1", p), timeout=3)
-    sock.sendall(requete)
-    if gga_s:
-        time.sleep(gga_s)
-        sock.sendall(gga())
-    data = lire_jusqua(sock, marque, plafond=max(3.0, gga_s + 2))
-    sock.close()
-    return data
+    with socket.create_connection(("127.0.0.1", p), timeout=3) as sock:
+        sock.sendall(requete)
+        if gga_s:
+            if not lire_jusqua(sock, b"\r\n\r\n").startswith(b"ICY 200 OK\r\n"):
+                return b""
+            sock.sendall(gga())
+            # Lire le flux pendant l'intervalle. Les anciennes trames ne doivent
+            # pas suffire à valider la réception après la seconde GGA.
+            lire_jusqua(sock, None, plafond=gga_s)
+            sock.sendall(gga())
+        return lire_jusqua(sock, marque)
 
 
-def curl(args):
+def curl(p, version):
     if shutil.which("curl") is None:
         return "curl absent"
-    r = subprocess.run(["curl", "-q", "--noproxy", "*", *args[1:]], capture_output=True, timeout=20)
-    tete = (r.stdout or r.stderr)[:180]
-    return f"code {r.returncode} : {tete!r}"
+    args = ["curl", "-q", "--noproxy", "*", "-sS", "--include", "--max-time", "3", "-A", "NTRIP interop"]
+    if version == 1:
+        # curl traite la ligne de statut non HTTP de NTRIP 1 comme une réponse brute.
+        args.extend(["--http1.0", "--http0.9"])
+        statut = b"SOURCETABLE 200 OK"
+    else:
+        args.extend(["--http1.1", "-H", "Ntrip-Version: Ntrip/2.0"])
+        statut = b"HTTP/1.1 200 OK"
+    r = subprocess.run([*args, f"http://127.0.0.1:{p}/"], capture_output=True, timeout=5)
+    tete, _, corps = r.stdout.partition(b"\r\n\r\n")
+    if (r.returncode or tete.split(b"\r\n", 1)[0] != statut
+            or not any(l.startswith(b"STR;TEST;") for l in corps.splitlines())
+            or (version == 2 and b"Content-Type: gnss/sourcetable" not in tete)):
+        raise SystemExit(f"curl NTRIP {version} en échec (code {r.returncode}, réponse {tete[:100]!r})")
+    return f"{statut.decode()}, montage TEST présent"
 
 
 def outil(nom, argv, sortie, duree):
@@ -168,24 +183,24 @@ def main():
             time.sleep(0.4)
 
             table = client(p, b"GET / HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n", b"STR;TEST")
-            if b"STR;TEST" not in table:
+            if not table.startswith(b"SOURCETABLE 200 OK\r\n") or b"STR;TEST" not in table:
                 raise SystemExit(f"table des sources NTRIP 1 illisible : {table[:80]!r}")
             table2 = client(
                 p,
                 b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP interop\r\n\r\n",
                 b"STR;TEST",
             )
-            if b"STR;TEST" not in table2:
+            if not table2.startswith(b"HTTP/1.1 200 OK\r\n") or b"STR;TEST" not in table2:
                 raise SystemExit(f"table des sources NTRIP 2 illisible : {table2[:80]!r}")
 
             flux = client(p, f"GET /{MONT} HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode())
-            if RTCM not in flux:
+            if not flux.startswith(b"ICY 200 OK\r\n") or RTCM not in flux:
                 raise SystemExit("flux NTRIP 1 vide")
             flux2 = client(
                 p,
                 f"GET /{MONT} HTTP/1.1\r\nHost: 127.0.0.1\r\nNtrip-Version: Ntrip/2.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode(),
             )
-            if RTCM not in flux2:
+            if not flux2.startswith(b"HTTP/1.1 200 OK\r\n") or RTCM not in flux2:
                 raise SystemExit("flux NTRIP 2 vide")
             encore = client(p, f"GET /{MONT} HTTP/1.0\r\nUser-Agent: NTRIP interop\r\n\r\n".encode())
             if RTCM not in encore:
@@ -207,6 +222,7 @@ def main():
                 )
                 if RTCM not in recu:
                     raise SystemExit("GGA toutes les 60 s : flux coupé")
+                print("GGA à 60 s vérifiée")
 
             sock = socket.create_connection(("127.0.0.1", p), timeout=3)
             sock.sendall(b"SOURCE mauvais /TEST\r\nSource-Agent: interop\r\n\r\n")
@@ -231,11 +247,8 @@ def main():
             print("caster : table, flux NTRIP 1 et 2, reprise, GGA 1 s et 10 s")
             print("rover servi sans identifiant valable ; source avec un mauvais mot de passe refusée")
 
-            print("curl NTRIP 1 :", curl(["curl", "-sS", "-D", "-", "--http1.0", "--max-time", "3", "-o", str(dossier / "c1"), f"http://127.0.0.1:{p}/"]))
-            print(
-                "curl NTRIP 2 :",
-                curl(["curl", "-sS", "-D", "-", "-H", "Ntrip-Version: Ntrip/2.0", "--max-time", "3", "-o", str(dossier / "c2"), f"http://127.0.0.1:{p}/"]),
-            )
+            for version in (1, 2):
+                print(f"curl NTRIP {version} :", curl(p, version))
             print(
                 "str2str :",
                 outil(

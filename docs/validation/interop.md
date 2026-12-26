@@ -21,9 +21,14 @@ intactes à la suite. Le flux du lundi pose cette variable.
 | Client | Ce qu'on regarde |
 | --- | --- |
 | prise directe | table des sources, flux, NTRIP 1 et 2 (`Ntrip-Version`), reprise après coupure, GGA à 1 s et 10 s, rover servi sans identifiant valable, source refusée |
-| curl | même table, en NTRIP 1 (`--http1.0`) et en NTRIP 2 |
+| curl | statut « SOURCETABLE 200 OK » en NTRIP 1 et « HTTP/1.1 200 OK » en NTRIP 2, présence du montage TEST dans les deux tables |
 | RTKLIB `str2str` | `-in ntrip://…` et une phrase GGA par seconde (`-n 1`) |
 | BKG BNC | `--nw --key mountPoints` et `--key ntripVersion`, s'il est installé |
+
+Pour chaque cadence GGA, le client envoie deux phrases, lit les données pendant
+l’intervalle et attend de nouveau les deux trames après le second envoi. Ce
+contrôle porte sur la continuité du flux direct. Il ne prouve pas que le caster
+utilise la position pour choisir une base.
 
 BNC n'est pas dans les paquets d'Ubuntu. S'il n'est pas là, l'essai le dit
 et continue. On ne le télécharge pas tout seul.
