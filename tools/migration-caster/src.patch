@@ -338,3 +338,247 @@ index 0205b2e..1ebca0f 100644
 +					"ligne %lu : sans effet. Une copie de configuration ne garantit pas sa prise en compte. "
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
+diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
+index 9552447..d55d94b 100644
+--- a/src/ntrip/diffusion.c
++++ b/src/ntrip/diffusion.c
+@@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
++static void liberer_attente(struct connexion *rover);
++
+@@ -193,0 +196 @@ void base_desabonner(struct connexion *rover)
++	liberer_attente(rover);
+@@ -248,0 +252,7 @@ void filtres_liberer(struct service *s)
++		// Un filtre passant tous les MSM ne doit introduire aucune latence.
++		for (unsigned int t_msm = 1071; t_msm <= 1137; t_msm++) {
++			if (t_msm % 10 >= 1 && t_msm % 10 <= 7 && t[k]->action[t_msm] != RTCM_PASSER) {
++				t[k]->peut_ecarter_msm = true;
++				break;
++			}
++		}
+@@ -310,0 +321,100 @@ struct conversion {
++// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
++// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
++struct attente_msm {
++	struct event *alarme;
++	struct rtcm_msm_epoque debut;
++	size_t nb;
++	unsigned char octets[RTCM_TRAME_MAX];
++};
++
++[[nodiscard]] static bool vider_attente(struct connexion *r)
++{
++	struct attente_msm *a = r->attente_msm;
++	if (a == nullptr || a->nb == 0) {
++		return true;
++	}
++	evtimer_del(a->alarme);
++	size_t n = a->nb;
++	a->nb = 0;
++	if (evbuffer_add(bufferevent_get_output(r->bev), a->octets, n) != 0) {
++		return false;
++	}
++	r->dernier_envoi = service_secondes();
++	r->octets += n;
++	return true;
++}
++
++static void liberer_attente(struct connexion *rover)
++{
++	struct attente_msm *a = rover->attente_msm;
++	if (a != nullptr) {
++		if (rover->bev != nullptr && !vider_attente(rover)) {
++			evenements_alerte(rover->service, ALERTE_MEMOIRE, 1);
++		}
++		event_free(a->alarme);
++		free(a);
++		rover->attente_msm = nullptr;
++	}
++}
++
++static void expiration_msm(evutil_socket_t fd, short quoi, void *arg)
++{
++	(void)fd;
++	(void)quoi;
++	struct connexion *r = arg;
++	if (!vider_attente(r)) {
++		evenements_alerte(r->service, ALERTE_MEMOIRE, 1);
++		fin_raison(r, "memoire");
++		connexion_fermer(r);
++	} else if (evbuffer_get_length(bufferevent_get_output(r->bev)) > (size_t)r->service->cfg.backlog_evbuffer) {
++		fin_raison(r, "retard");
++		connexion_fermer(r);
++	}
++}
++
++// En cas d'incertitude, y compris si la minuterie manque, transmettre sans retoucher DF393.
++[[nodiscard]] static bool regrouper(struct connexion *r, const struct rtcm_msm_epoque *e,
++				    const unsigned char *octets, size_t *longueur)
++{
++	struct attente_msm *a = r->attente_msm;
++	if (a != nullptr && a->nb > 0) {
++		if (e != nullptr) {
++			unsigned int periode = a->debut.sans_jour || e->sans_jour ? 86400000U : 604800000U;
++			bool meme = a->debut.station == e->station && a->debut.ms % periode == e->ms % periode;
++			if (meme && *longueur == 0) {
++				if (e->suite) {
++					return true;
++				}
++				rtcm_msm_fin(a->octets, a->nb);
++			}
++		}
++		if (!vider_attente(r)) {
++			return false;
++		}
++	}
++	if (e == nullptr || !e->suite || *longueur == 0 || *longueur > RTCM_TRAME_MAX ||
++	    !r->filtre->peut_ecarter_msm) {
++		return true;
++	}
++	if (a == nullptr) {
++		a = calloc(1, sizeof *a);
++		if (a == nullptr) {
++			return true;
++		}
++		a->alarme = evtimer_new(r->service->base, expiration_msm, r);
++		if (a->alarme == nullptr) {
++			free(a);
++			return true;
++		}
++		r->attente_msm = a;
++	}
++	const struct timeval delai = {.tv_usec = 180000};
++	if (evtimer_add(a->alarme, &delai) == 0) {
++		a->debut = *e;
++		a->nb = *longueur;
++		memcpy(a->octets, octets, a->nb);
++		*longueur = 0;
++	}
++	return true;
++}
++
+@@ -391,0 +502,3 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++	struct rtcm_msm_epoque epoque;
++	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
++	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
+@@ -399,4 +512,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
+-			if (!filtrer(r, p, &cv, &octets, &longueur)) {
+-				r = suivant;
+-				continue;
++		bool ok = true;
++		if (r->filtre != nullptr) {
++			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
++				longueur = 0;
+@@ -403,0 +517 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
+@@ -406 +520 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-		if (evbuffer_add(sortie, octets, longueur) != 0) {
++		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
+@@ -413,2 +527,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-			r->dernier_envoi = maintenant;
+-			r->octets += longueur;
++			if (longueur != 0) {
++				r->dernier_envoi = maintenant;
++				r->octets += longueur;
++			}
+diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
+index 023807e..0cd86ee 100644
+--- a/src/ntrip/interne.h
++++ b/src/ntrip/interne.h
+@@ -161,0 +162 @@ struct connexion {
++	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
+diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
+index c2f2c19..0afd9a7 100644
+--- a/src/rtcm/msm.c
++++ b/src/rtcm/msm.c
+@@ -57,0 +58,67 @@
++[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e)
++{
++	if (n < 6 + (RTCM_MSM_ENTETE_BITS + 7) / 8 || n > RTCM_TRAME_MAX) {
++		return false;
++	}
++	const unsigned char *m = trame + 3;
++	size_t bits = (n - 6) * 8;
++	unsigned int type = lire(m, bits, 0, 12);
++	unsigned int constellation = type / 10;
++	unsigned int niveau = type % 10;
++	if (constellation < 107 || constellation > 113 || niveau < 1 || niveau > 7) {
++		return false;
++	}
++	// Une fin vide est licite. Une fin tronquée, même au CRC juste, ne l'est pas.
++	static const unsigned int par_sat[] = {0, 10, 10, 10, 18, 36, 18, 36};
++	static const unsigned int par_cellule[] = {0, 15, 27, 42, 48, 63, 65, 80};
++	size_t nsat = 0, nsig = 0, ncel = 0;
++	for (size_t k = 0; k < 64; k++) {
++		nsat += lire(m, bits, 73 + k, 1);
++	}
++	for (size_t k = 0; k < 32; k++) {
++		nsig += lire(m, bits, 137 + k, 1);
++	}
++	size_t masque = nsat * nsig;
++	if (masque > RTCM_MSM_CELLULES_MAX || RTCM_MSM_ENTETE_BITS + masque > bits) {
++		return false;
++	}
++	for (size_t k = 0; k < masque; k++) {
++		ncel += lire(m, bits, RTCM_MSM_ENTETE_BITS + k, 1);
++	}
++	if (RTCM_MSM_ENTETE_BITS + masque + nsat * par_sat[niveau] + ncel * par_cellule[niveau] > bits) {
++		return false;
++	}
++	// Même échelle que le Hub (gc_time.c) : BeiDou = GPS - 14 s,
++	// GLONASS = UTC + 3 h, GPS - UTC = 18 s.
++	const unsigned int semaine = 604800000U;
++	unsigned int ms = lire(m, bits, 24, 30);
++	bool sans_jour = false;
++	if (constellation == 108) {
++		unsigned int jour = ms >> 27;
++		ms &= 0x7ffffffU;
++		if (ms >= 86400000U) {
++			return false;
++		}
++		sans_jour = jour == 7;
++		ms = (jour * 86400000U + ms + semaine - 10800000U + 18000U) % semaine;
++	} else if (ms >= semaine) {
++		return false;
++	} else if (constellation == 112) {
++		ms = (ms + 14000U) % semaine;
++	}
++	*e = (struct rtcm_msm_epoque){lire(m, bits, 12, 12), ms, sans_jour, lire(m, bits, 54, 1) != 0};
++	return true;
++}
++
++void rtcm_msm_fin(unsigned char *trame, size_t n)
++{
++	if (n < 6 + (RTCM_MSM_ENTETE_BITS + 7) / 8 || n > RTCM_TRAME_MAX) {
++		return;
++	}
++	trame[9] &= 0xfdU; // DF393, bit 54 de la charge utile
++	uint32_t crc = rtcm_crc24q(trame, n - 3);
++	trame[n - 3] = (unsigned char)(crc >> 16);
++	trame[n - 2] = (unsigned char)((crc >> 8) & 0xFFU);
++	trame[n - 1] = (unsigned char)(crc & 0xFFU);
++}
++
+diff --git a/src/rtcm/msm.h b/src/rtcm/msm.h
+index 47e4b5e..d940f01 100644
+--- a/src/rtcm/msm.h
++++ b/src/rtcm/msm.h
+@@ -18,0 +19,12 @@ enum {
++struct rtcm_msm_epoque {
++	unsigned int station;
++	unsigned int ms; // millisecondes de la semaine GPS
++	bool sans_jour; // GLONASS : jour non renseigné
++	bool suite; // DF393
++};
++
++// Trame entière au CRC déjà vérifié. Faux si les masques ou les mesures ne tiennent pas.
++[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e);
++// Sur la copie d'une trame MSM vérifiée, poser DF393 à zéro et refaire son CRC.
++void rtcm_msm_fin(unsigned char *trame, size_t n);
++
+diff --git a/src/rtcm/filtre.h b/src/rtcm/filtre.h
+index 40c2b74..359a9e1 100644
+--- a/src/rtcm/filtre.h
++++ b/src/rtcm/filtre.h
+@@ -30,0 +31 @@ struct rtcm_filtre {
++	bool peut_ecarter_msm;

@@ -65,6 +65,7 @@ typedef struct {
 	const char *nom;
 	const char *empreinte;
 	int sessions; /* -1 sans limite, 0 refusé (suspendu ou expiré), 1 à 1000 */
+	bool service; /* lecture interne du contrôle qualité */
 	bool tous;    /* droit sur tous les points de montage */
 	const char *const *droits; /* points de montage, triés, sans doublon */
 	size_t nd;
@@ -76,6 +77,8 @@ typedef struct {
  * puis une ligne « user » par compte valide (ordre donné), les autres sautés (comptés dans
  * *sautes si non nul). Les points de montage illisibles sont sautés. */
 void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout,
+		  mh_buf *out, size_t *sautes);
+void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, bool attente,
 		  mh_buf *out, size_t *sautes);
 
 /* Durée de conservation des totaux d'usage par jour, en jours : 0 quand le réglage est éteint
