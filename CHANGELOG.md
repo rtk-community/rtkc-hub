@@ -3,6 +3,11 @@
 ## À venir
 
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
+- Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
+
+- Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.
+
+- Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 récente et cohérente.
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 - Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
@@ -12,6 +17,12 @@
 - Vigie. Les listes de rovers, leurs traces et les comptes NTRIP séparent les informations de session et les réglages d’accès.
 - Vigie. L’accueil et les bases présentent les points à surveiller en premier. La fiche regroupe disponibilité, récepteurs et mouvement mesuré.
 - Vigie. Les pages de gestion distinguent les rubriques par la couleur des titres et adaptent leurs bilans à la largeur de l’écran.
+- Suivi GNSS. Le banc écarte les mesures périmées, la sélection SSR tient compte de l’âge des corrections d’horloge et un envoi bloqué rend la main après dix secondes.
+- Contrôle qualité. Le suivi garde l’heure de capture et continue à lire les flux pendant les écritures. Une base retardée laisse les autres avancer dans la limite de la mémoire réservée.
+- Contrôle qualité. Le suivi des bases retrouve les flux par leur nom dans un index et garde moins longtemps le verrou des instantanés. Si la mémoire manque pendant la préparation, le tour est abandonné. Les suivis en place continuent et le superviseur réessaie au tour suivant.
+- Décipède. Traduction des alertes d’inclinaison et de PPS. Essais de reprise des levés, de changement de session du rover, du frontal et des sauvegardes.
+
+- NEAR. Réglage de la disponibilité, de l’avance et de la distance de signalement, aperçu des changements et droits NEAR dans Comptes NTRIP.
 - Vigie, **« Servie par NEAR »** : interrupteur dans la fiche d’une base, pastille, filtre et actions groupées dans la liste. Un aperçu montre avant d’enregistrer combien de rovers changeront de base, et « Annuler » reste 30 secondes. « Utilisée par le VBS » remplace « Exclure du VBS » : allumé, la base sert. Quand tout le réseau est réservé, la page des comptes NTRIP compte ceux qui ont NEAR sans aucune base (ils ne reçoivent rien par NEAR), et prévient pendant la saisie.
 - Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable ; si trop de bases semblent bouger, rien n’est retiré et une alerte s’ouvre. L’aperçu suit la liste de chaque compte quand tout le réseau est réservé. Quand le caster n’a pas repris sa table, la réponse le dit.
 
@@ -20,6 +31,8 @@
 - **Adoption d’une position**. Le hub C n’adopte plus la moyenne d’un calcul PPP arrêté, flottant ou vieux de plus de 10 minutes. Vigie relit la mesure juste avant d’enregistrer et redemande l’accord si elle a changé de plus de 5 mm ; avant, une moyenne qui bouge d’un rien était presque toujours refusée. L’alignement d’une base sur ses voisines (page Position des bases et Modération) envoie lui aussi l’écart montré, et est refusé s’il a changé. Le succès n’est annoncé que si la base a vraiment été adoptée. Essayé avec des flux simulés, pas avec un vrai flux PPP.
 
 - **Réseau et Serveur** : une transformation dont le trafic n’est plus relevé est « ancienne », plus « en marche ». Couper la dernière source d’éphémérides prévient que le flux s’arrêtera ; un minimum illisible donne « Effet inconnu ». Des services illisibles ou une sauvegarde sur le même disque sont dits comme tels. Le trajet des corrections n’affirme plus rien de NEAR quand les bases n’ont pas pu être lues. Les flux du moteur VBS sont de nouveau comptés quand il se connecte avec le compte de service du hub.
+
+- Serveur. Les administrateurs peuvent relire et télécharger un rapport technique en français. Le signalement public demande une confirmation distincte et ne joint jamais le rapport.
 
 - **Mode démonstration** : la page Modération redit qu’elle n’a rien à montrer (elle annonçait une lecture incomplète), et Position des bases signale la base fictive dont la hauteur est fausse. **Position des bases** : une base qui n’a bougé qu’en hauteur donne cet écart, plus le petit écart à plat.
 

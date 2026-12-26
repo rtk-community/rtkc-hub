@@ -26,6 +26,14 @@ verifier 'grep -q "^caster_yaml_effectif()" "$t/fonctions.sh"' 'entrypoint : fon
 . "$t/fonctions.sh"
 depot="$racine/deploy/caster/caster.yaml"
 export CASTER_YAML_DEPOT="$depot"
+for valeur in 2000 0 10000001 faux; do
+  sed "s/^hysteresis_m:.*/hysteresis_m: $valeur/" "$depot" > "$t/avant.yaml"
+  reprendre_avance "$(avance_near "$t/avant.yaml")" < "$depot" > "$t/apres.yaml"
+  attendu=500.0
+  if [ "$valeur" = 2000 ]; then attendu=2000; fi
+  verifier '[ "$(avance_near "$t/apres.yaml")" = "$attendu" ]' "avance après redémarrage ($valeur)"
+  verifier '[ "$(grep -c "^hysteresis_m:" "$t/apres.yaml")" = 1 ]' 'clé unique'
+done
 verifier 'balises_ok "$depot"' 'caster.yaml du dépôt : balises « géré par le hub » une fois chacune'
 
 export CASTER_CONF_YAML="$t/absent.yaml"

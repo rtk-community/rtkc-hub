@@ -46,5 +46,13 @@ jobs:
       - name: Essais des outils de l'hôte
         run: python3 -m unittest discover -s deploy/host -p 'test_*.py' -v
 
+      - name: Sauvegardes, certificats et frontal simulé
+        run: |
+          sudo apt-get update && sudo apt-get install -y nginx-light libnginx-mod-stream gettext-base
+          python3 deploy/frontal/test_banc_frontal.py -v
+          python3 deploy/test_backup_permissions.py -v
+          python3 deploy/frontal/test_certificat.py -v
+          python3 deploy/frontal/banc-frontal.py
+
       - name: Garde PostgreSQL après arrêt de Compose
         run: bash tests/local/probe-update-storage-guard.sh

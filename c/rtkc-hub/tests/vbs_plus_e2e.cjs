@@ -263,7 +263,7 @@ async function verifierClient(page, visible, near = false, recommande = false) {
     assert.equal(vbsp.usage,"rtk_network");
     assert.equal(vbsp.recommended,recommande);
   }
-  await page.goto("/vigie/moteurs.html");
+  await page.goto("/vigie/moteurs.html#conseil");
   const liste = ctrl(page,"#engine-mountpoints");
   await liste.waitFor().catch(e => {
     throw new Error("vue client absente, erreurs JS " + JSON.stringify(erreurs),{cause:e});
@@ -320,7 +320,7 @@ async function verifierNear(page, viewer) {
     assert.equal(moteur.validation,"base_relay");
     assert.equal(moteur.recommended,actif);
     if (actif) assert.equal(moteur.indicators.rovers,rovers);
-    await page.goto("/vigie/moteurs.html");
+    await page.goto("/vigie/moteurs.html#conseil");
     const fiche = ctrl(page,'[data-engine="near"]');
     await fiche.waitFor();
     const texte = await fiche.innerText();
@@ -392,6 +392,7 @@ async function reseau(page, cible, operateur) {
   }
   if (cible !== "moteurs.html") await ctrl(page,".r2 a[href='"+cible+"']").click();
   await page.waitForURL("**/vigie/"+cible);
+  if (cible === "moteurs.html") await ctrl(page,"#conseil > summary").click();
 }
 
 async function testCandidat(browser) {
@@ -422,6 +423,7 @@ async function testCandidat(browser) {
   await verifierNear(page,viewer);
   await verifierEtat(page,"absent");
   await ctrl(page,".subs a[href='moteurs.html']").click();
+  await ctrl(page,"#conseil > summary").click();
   await ctrl(page,"#engines").waitFor();
   // VBS, PPP et SSR existent dans le hub : leur fiche mène à leur page. MRTKLIB et RTKLIB-EX n'y sont pas : aucune fiche.
   for (const [id,cible] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
@@ -485,6 +487,7 @@ async function testCandidat(browser) {
     await verifierEtat(page,"serving");
     await verifierClient(viewer,false);
     await ctrl(page,".subs a[href='moteurs.html']").click();
+    await ctrl(page,"#conseil > summary").click();
     await confirmer(page,false);
     assert.deepEqual(await config(page),reglage);
     const allume = await confirmer(page,true);
@@ -503,7 +506,7 @@ async function testCandidat(browser) {
     log("VBSP visible pour le client uniquement après service observé et révision concordante");
     await recommander(page,viewer,allume);
     await detail(browser,page,debut,allume);
-    await page.goto("/vigie/moteurs.html");
+    await page.goto("/vigie/moteurs.html#conseil");
     assert.equal(await ctrl(page,"#vbsp-toggle").isChecked(),true);
     const eteint = await enregistrer(page,"#vbsp-toggle");
     assert.equal(eteint.enabled,false);
@@ -534,7 +537,7 @@ async function detail(browser,page,debut,allume) {
   for (const theme of ["dark","light"]) {
     const courant = theme==="dark" ? page : await connexion(browser,"admin",theme);
     releveNear();
-    await courant.goto("/vigie/moteurs.html");
+    await courant.goto("/vigie/moteurs.html#conseil");
     assert.match(await ctrl(courant,'[data-engine="near"]').innerText(),/En service/);
     await ctrl(courant,'[data-engine="near"] [data-recommended=true]').waitFor();
     assert.equal(await ctrl(courant,"#vbsp-toggle").isChecked(),true);
@@ -686,7 +689,7 @@ async function verifierConflit(browser,theme) {
     const writes = [], questions = [];
     page.on("request",r=>{if(r.method()==="PUT") writes.push(r.url());});
     page.on("dialog", async d=>{questions.push(d.message()); await d.dismiss();});
-    await page.goto("/vigie/moteurs.html");
+    await page.goto("/vigie/moteurs.html#conseil");
     const motif = /Point de montage déjà utilisé.*VBSP.*simulation/;
     const bilan = ctrl(page,"#vbsp-preflight");
     await bilan.waitFor();
@@ -706,13 +709,13 @@ async function verifierAvertissement(browser) {
   for (const theme of ["light","dark"]) await verifierConflit(browser,theme);
   const sombre = await connexion(browser,"admin","dark");
   try {
-    await sombre.goto("/vigie/moteurs.html");
+    await sombre.goto("/vigie/moteurs.html#conseil");
     await ctrl(sombre,"#engines").waitFor();
     await verifierCatalogue(sombre,"warning");
     await capture(sombre,"budget","dark");
   } finally { await sombre.context().close(); }
   const page = await connexion(browser,"admin","light");
-  await page.goto("/vigie/moteurs.html");
+  await page.goto("/vigie/moteurs.html#conseil");
   await ctrl(page,"#engines").waitFor();
   await verifierCatalogue(page,"warning");
   await capture(page,"budget","light");
@@ -750,7 +753,7 @@ async function confirmer(page,accepter) {
 }
 
 async function conseilSuspendu(page,eteint) {
-  await page.goto("/vigie/moteurs.html");
+  await page.goto("/vigie/moteurs.html#conseil");
   const choix = ctrl(page,"#engine-recommend-rtk_network");
   const sauver = ctrl(page,"#engine-recommend-save-rtk_network");
   assert.equal(await choix.inputValue(),"vbs-plus","conseil conservé après arrêt");
@@ -785,7 +788,7 @@ async function conseilSuspendu(page,eteint) {
 }
 
 async function recommander(page,viewer,allume) {
-  await page.goto("/vigie/moteurs.html");
+  await page.goto("/vigie/moteurs.html#conseil");
   const choix = ctrl(page,"#engine-recommend-rtk_network");
   assert.equal(await choix.inputValue(),"");
   await choix.selectOption("vbs-plus");
