@@ -163,7 +163,7 @@
       corps = v.map(function (s) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
           '<span style="font-weight:600;min-width:0"><span style="font-family:' + MONO + '">' + esc(s.hardware_id) + "</span></span>" + (op ? S.bouton(x.associer, { act: "associerTel", donnee: s }) : "") +
-          '</span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' + esc(x.vueTel(S.quand(s.last_seen_at, lg), s.last_ip || "—", s.hits)) + "</span></div>";
+          '</span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' + esc(x.premiere + " · " + jourHeure(s.first_seen_at, lg)) + "<br>" + esc(x.vueTel(S.quand(s.last_seen_at, lg), s.last_ip || "—", s.hits)) + "</span></div>";
       }).join("");
     }
     return '<section class="p c7">' + tete(S.ico("oeil", 18, null, 1.7), x.vues, S.nb(v.length, lg)) + corps + S.annonce("vues") + "</section>";
@@ -226,7 +226,8 @@
     var dc = toutes ? toutes.filter(function (b) { return b.decipede_id; }) : null;
     var libres = toutes ? toutes.filter(function (b) { return b.origin === "local" && !b.decipede_id; }).map(function (b) { return b.mountpoint; }) : [];
     var bouton = admin(d) ? S.bouton(x.renouveler, { icone: "relancer", act: "renouveler" }) : "";
-    return S.enTete(x.titre, x.desc, bouton) + '<div class="g">' + panneauReseau(d, lg, x) + panneauVues(d, lg, x, libres) + panneauBases(d, lg, x, dc) + "</div>" +
+    var bilan = Array.isArray(d.vues) && d.vues.length ? '<div class="bilan-page" data-etat="warn">' + x.vues + " · " + S.nb(d.vues.length, lg) + "</div>" : "";
+    return S.enTete(x.titre, x.desc, bouton) + bilan + '<div class="g decipede-panneaux">' + panneauVues(d, lg, x, libres) + panneauReseau(d, lg, x) + panneauBases(d, lg, x, dc) + "</div>" +
       S.ajouts(ajouts(d, lg, x, dc));
   }
 

@@ -225,6 +225,7 @@ function hubNeuf(role) {
         await s.capture('fiche-reservee-1440-sombre', '#rg-near');
         await s.fermer();
         const li = await liste(h), puce = (nom) => li.bloc.locator('main a[href="#"]', { hasText: nom }).first(), vues = () => li.l('input[data-coche]').evaluateAll((e) => e.map((x) => x.getAttribute('data-coche')).sort());
+        await li.l('#b-filtres > summary').click();
         await puce('Retirées de NEAR').click(); eq(await vues(), ['RESERV', 'RETIR'], 'filtre « Retirées » : la réservée y est aussi');
         await puce('Antenne déplacée').click(); eq(await vues(), ['BOUGE', 'BOUGE2', 'RESERV'], 'filtre « Antenne déplacée » : idem');
         await puce('Réservées').click(); eq(await vues(), ['RESERV'], 'filtre « Réservées »');
@@ -303,6 +304,7 @@ function hubNeuf(role) {
       eq(await Promise.all(['NEUILL', 'RETIR', 'BOUGE', 'RESERV', 'AVALID', 'LOIN', 'QUARAN'].map(async (mp) => (await rang(mp).locator('td').nth(6).innerText()).trim())),
         ['par NEAR', 'retirée de NEAR', 'antenne déplacée', 'réservée', 'par NEAR', '—', '—'], 'liste : une pastille par base ; à valider reste donnée, distante et quarantaine sans pastille');
       const puce = (nom) => s.bloc.locator('main a[href="#"]', { hasText: nom }).first();
+      await s.l('#b-filtres > summary').click();
       await puce('Retirées de NEAR').click();
       eq(await s.l('input[data-coche]').evaluateAll((e) => e.map((x) => x.getAttribute('data-coche'))), ['RETIR'], 'filtre « Retirées de NEAR »');
       await s.bloc.locator('main a[href="#"]', { hasText: 'Servies par NEAR' }).first().click();
@@ -413,6 +415,8 @@ function hubNeuf(role) {
         ok(cible.height >= 44, 'interrupteur : cible d\'au moins 44 px');
         await f.capture('fiche-apercu-390-' + nom, '.nr-ap'); await f.fermer();
         const l = await liste(hubNeuf(), { largeur: 390, hauteur: 844, theme });
+        ok(await l.l('input[data-coche]').first().isHidden(), 'téléphone : cases masquées avant les actions groupées');
+        await l.l('#b-groupe > summary').click();
         await l.choisir('retirer de NEAR', ['NEUILL', 'ANGERS']); await l.pret();
         ok(await l.deborde() <= 0, 'liste et lot, 390 px, ' + nom + ' : aucun débordement');
         await l.capture('bases-lot-390-' + nom, '.nr-ap'); await l.fermer();

@@ -547,7 +547,7 @@
     var heure = recu ? hms(der && Math.abs(der - recu) < 6e5 ? der : recu) : "";
     // Hub sans aucune base : rien n'est surveillé, donc ni « rien à surveiller » ni couleur « tout va bien ».
     var neuf = !!lv && lv.bases_total === 0 && !nAl;
-    var tete = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + puce(neuf ? "mut" : ton, neuf ? (d.proprio ? t.aucuneMienne : t.aucuneBase) : inconnu ? t.etatInconnu : t.points(points)) +
+    var tete = '<div class="bilan-page" data-etat="' + (neuf || inconnu ? "" : ton === "ok" ? "ok" : "warn") + '">' + puce(neuf ? "mut" : ton, neuf ? (d.proprio ? t.aucuneMienne : t.aucuneBase) : inconnu ? t.etatInconnu : t.points(points)) +
       '<span style="display:inline-flex;align-items:center;gap:8px;font-family:' + MONO + ';font-size:12px;color:var(--mut)"><span class="live" aria-hidden="true" style="width:8px;height:8px;border-radius:50%;background:var(--ink2)"></span>' +
       (muet ? "" : t.direct) + heure + "</span></div>";
     var gauche;
@@ -569,23 +569,23 @@
       gauche += '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--mut)">' + t.absentes(nb(nAbs, lg)) +
         ' <a href="bases.html#absentes" style="color:var(--ink2);text-decoration:underline;text-underline-offset:3px">' + t.voirAbsentes + "</a></p>";
     }
-    gauche = '<div class="c7" style="display:flex;flex-direction:column;gap:14px;min-width:0">' + gauche + "</div>";
+    gauche = '<div class="c12" style="display:flex;flex-direction:column;gap:14px;min-width:0">' + gauche + "</div>";
     // Chiffres clés
     var sm = d.simult.ok && d.simult.v ? d.simult.v : null, pj = sm && sm.peak_today ? sm.peak_today : null;
     var fx = d.fixe.ok && d.fixe.v ? num(d.fixe.v.fix_pct) : null;
     var dp = d.dispo.ok && d.dispo.v ? d.dispo.v : null;
-    var kpis = '<div class="c5" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0">' +
+    var kpis = '<div class="c12" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0">' +
       kpi(d.proprio ? t.basesMiennes : t.basesActives, lv && lv.bases_live !== null ? nb(lv.bases_live, lg) : "—", lv ? t.sur(nb(lv.bases_total, lg)) : "", lv && lv.bases_silent !== null ? t.sousActives(lv.bases_silent, valid === null ? "—" : valid) : t.nd) +
       (d.proprio ? kpi(t.roversCo, d.bases.ok ? nb(rovers, lg) : "—", t.enCeMoment, t.surMesBases) + "</div>" :
       kpi(t.roversCo, d.ov.ok ? nb(rovers, lg) : "—", t.enCeMoment, pj ? t.picJour(picA(pj, lg)) : t.picJourInconnu) +
       kpi(t.sessionsFixees, fx === null ? "—" : nb(fx, lg, 1), "%", t.sousFixees) +
       kpi(t.dispo, dp && dp.enabled && num(dp.pct) !== null ? nb(dp.pct, lg, 2) : "—", "%", dp && !dp.enabled ? t.vide.eteint : t.sousDispo) + "</div>");
     var bord = ton === "err" ? "var(--err)" : ton === "mut" || neuf ? "var(--mut)" : ton === "warn" ? "var(--warn)" : "var(--ok)";
-    return '<section class="p c12" style="border-color:color-mix(in srgb,' + bord + ' 40%,transparent)"><div class="g" style="align-items:center">' + gauche + kpis +
+    return '<section class="p c5 accueil-apercu" style="border-color:color-mix(in srgb,' + bord + ' 40%,transparent)"><div class="g">' + gauche + kpis +
       "</div>" + (d.proprio ? "" : '<div style="margin-top:20px">' + bande(lg, d) + "</div>") + "</section>";
   }
   function kpi(lib, val, unite, sous) {
-    return '<div style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
+    return '<div class="base-mesure" style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
       '</span><div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><span class="kpi" style="font-family:' + MONO + ';font-weight:500;letter-spacing:-.02em;color:var(--ink);line-height:1">' + val +
       '</span><span style="font-size:13px;color:var(--ink2)">' + unite + '</span></div><span style="font-size:12px;color:var(--mut)">' + sous + "</span></div>";
   }
@@ -782,7 +782,7 @@
   }
   function carte(lg, m, tel) {
     var t = T[lg], ch = chemin(m), niv = ch.cont === null ? 0 : vueCarte.niveau === null ? vueDepart(m) : vueCarte.niveau;
-    if (!m.liste.length) { return card(I.pin, t.carte, t.vue(t.monde), vide(lg, "rien", t.vide.carte), "c8"); }
+    if (!m.liste.length) { return card(I.pin, t.carte, t.vue(t.monde), vide(lg, "rien", t.vide.carte), "c7"); }
     var noms = [t.monde, ch.cont !== null ? nomCont(ch.cont, lg) : "", ch.pays !== null && ch.basesP.length ? nomPays(ch.basesP[0], lg) : "", t.uneAUne];
     var miettes = [];
     noms.forEach(function (x, i) {
@@ -811,7 +811,7 @@
       '<span style="font-weight:400;color:var(--mut)">' + t.enTout(nb(tot, lg)) + '</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:14px 18px">' + cellules + "</div></div>";
     var vue = niv === 0 ? t.monde : niv === 1 ? noms[1] : noms[2];
     return card(I.pin, t.carte, esc(t.vue(vue)), '<nav aria-label="' + t.niveau + '" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px">' + miettes.join("") + "</nav>" +
-      svg + legende(lg, niv, niv === 0 ? 0 : horsCarte(niv === 1 ? ch.basesC : ch.basesP)) + rov, "c8");
+      svg + legende(lg, niv, niv === 0 ? 0 : horsCarte(niv === 1 ? ch.basesC : ch.basesP)) + rov, "c7");
   }
 
   // ------------------------------------------------------------------ 3. bases par zone
@@ -841,7 +841,7 @@
     var t = T[lg], rows = [], cs = parCont(m.liste);
     var tete = '<label for="zq" style="display:block;font-size:12.5px;color:var(--mut);margin-bottom:6px">' + t.chercher + '</label><div style="display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);margin-bottom:14px">' +
       ico(16, "var(--mut)", "1.7", I.search) + '<input id="zq" placeholder="' + esc(exemple(m, lg)) + '"' + (recherche ? ' value="' + esc(recherche) + '"' : "") + ' style="flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif;outline:none"></div>';
-    if (!m.liste.length) { return card(I.antenna, t.parZone, "0", vide(lg, "rien", t.vide.carte), "c4"); }
+    if (!m.liste.length) { return card(I.antenna, t.parZone, "0", vide(lg, "rien", t.vide.carte), "c12"); }
     var pied;
     if (recherche.trim()) {
       var q = recherche.trim().toLowerCase();
@@ -875,7 +875,7 @@
       pied = '<div style="display:flex;justify-content:space-between;padding:12px 4px 0;border-top:1px solid var(--line);font-size:13px;color:var(--mut)"><span>' + t.total(nc, np) + '</span><span style="font-family:' + MONO + ';color:var(--ink)">' + nb(m.liste.length, lg) + "</span></div>";
     }
     var leg = '<div style="display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:10px"><span><span style="color:var(--errt)">■</span>' + t.legM + '</span><span><span style="color:var(--warnt)">▲</span>' + t.legV + "</span></div>";
-    return card(I.antenna, t.parZone, nb(m.liste.length, lg), tete + rows.join("") + pied + leg, "c4");
+    return card(I.antenna, t.parZone, nb(m.liste.length, lg), tete + rows.join("") + pied + leg, "c12");
   }
 
   // ------------------------------------------------------------------ 4. alertes

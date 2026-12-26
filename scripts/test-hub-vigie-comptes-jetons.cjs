@@ -387,6 +387,8 @@ function ok(cond, quoi) {
     const caHub = (await api(p, 'GET', '/api/v1/station-ca')).j;
     ok(caHub.enabled === true && /^-----BEGIN CERTIFICATE-----/.test(caHub.ca_pem), 'AC : HTTPS des Stations activé sur ce hub d’essai');
     ok((await main(p).locator('#as-ca').textContent()).includes(caHub.ca_fingerprint_sha256), 'AC : empreinte affichée');
+    if (await main(p).locator('[data-as="ca"]').isHidden()) await main(p).locator('#as-ca summary').click();
+    ok(await main(p).locator('[data-as="ca"]').isVisible(), 'AC : téléchargement accessible');
     const telCa = p.waitForEvent('download');
     const reqCa = p.waitForResponse((x) => new URL(x.url()).pathname === '/api/v1/station-ca');
     await main(p).locator('[data-as="ca"]').click();
@@ -440,6 +442,8 @@ function ok(cond, quoi) {
     tk = (await api(p, 'GET', '/api/v1/bases/ESC1/station-tokens')).j.tokens;
     const ancien = tk.find((x) => x.token_id === id1), neuf = tk.find((x) => x.token_id === nouveau.token_id);
     ok(ancien && ancien.rotated_to === nouveau.token_id && neuf && !neuf.revoked_at, 'remplacer : relu au hub (ancien remplacé, nouveau actif)');
+    await main(p).locator('#as-anciens > summary').click();
+    ok((await main(p).locator('#as-anciens').innerText()).includes('remplacé'), 'remplacer : ancien jeton et état visibles dans le pli');
     ok((await main(p).locator('#as-jetons').textContent()).includes('remplacé'), 'remplacer : liste relue');
 
     // Révoquer : Échap n'envoie rien, puis révoquer.
