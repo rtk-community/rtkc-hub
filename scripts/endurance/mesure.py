@@ -4,6 +4,7 @@ import math
 import statistics
 
 DUREE = 7 * 86400
+SEMAINE_MS = 7 * 86400 * 1000
 MINUTES = DUREE // 60
 REPRISES = range(12 * 60, MINUTES, 24 * 60)
 BASES = {"END1": 45.0, "END2": 45.09}
@@ -66,12 +67,16 @@ class Flux:
                 continue
             self.trames += 1
             tow = epoque(trame[3:-3])
-            if tow is None or tow == self.tow:
+            if tow is None or tow >= SEMAINE_MS:
+                continue
+            # Profil local à 1 Hz. Un fragment, une boucle ou un retour en arrière
+            # ne raccourcit pas le trou, y compris au changement de minute.
+            if self.tow is not None and not 0 < (tow - self.tow) % SEMAINE_MS < SEMAINE_MS // 2:
                 continue
             self.tow = tow
             self.trou = max(self.trou, maintenant - self.dernier)
             self.dernier = maintenant
-            age = (gps_ms - tow + 302400000) % 604800000 - 302400000
+            age = (gps_ms - tow + SEMAINE_MS // 2) % SEMAINE_MS - SEMAINE_MS // 2
             self.ages.append(abs(age))
 
     def relever(self, maintenant):

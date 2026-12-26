@@ -85,6 +85,33 @@ class Banc(unittest.TestCase):
         self.assertEqual(m["trou_s"], 1)
         self.assertEqual(flux.relever(12)["trou_s"], 10)
 
+    def test_une_minute_avec_rejeu(self):
+        flux = Flux(0)
+        # 20 groupes de trois messages dont l'un répète une époque déjà passée.
+        for seconde in range(3, 61, 3):
+            t = seconde * 1000
+            flux.lire(gps(t - 1000) + gps(t) + gps(t - 1000), seconde, t)
+        r = flux.relever(60)
+        ok = dict(epoques=60, p99_ms=400, trou_s=1, crc=0)
+        qc = dict(END1=ok, END2=ok)
+        self.assertEqual(alertes(dict(END1=ok, END2=ok, NEAR=r), qc), ["flux NEAR"])
+        self.assertEqual((r["trames"], r["epoques"], r["trou_s"], r["crc"]), (60, 40, 3, 0))
+
+    def test_retour_arriere_entre_fenetres(self):
+        flux = Flux(0)
+        flux.lire(gps(3000), 3, 3000)
+        flux.relever(3)
+        flux.lire(gps(2000) + gps(3000), 9, 9000)
+        self.assertEqual(flux.relever(9)["epoques"], 0)
+        self.assertEqual(flux.dernier, 3)
+        flux.lire(gps(10000), 10, 10000)
+        self.assertEqual(flux.relever(10)["trou_s"], 7)
+
+    def test_heure_hors_semaine(self):
+        flux = Flux(0)
+        flux.lire(gps(604800000), 1, 0)
+        self.assertEqual(flux.relever(1)["epoques"], 0)
+
     def test_fenetre_invalide(self):
         r = {"epoques": 60, "p99_ms": 400, "trou_s": 1, "crc": 0}
         qc = {"END1": {"epoques": 60, "crc": 0}, "END2": {"epoques": 60, "crc": 0}}
