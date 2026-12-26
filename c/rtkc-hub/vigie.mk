@@ -192,6 +192,11 @@ vigie-affichages-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-affichages-vrais.cjs vigie $(B)/gen/vigie
 check: vigie-affichages-check
 
+.PHONY: vigie-details-rovers-check
+vigie-details-rovers-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-details-rovers.cjs vigie $(B)/gen/vigie
+check: vigie-details-rovers-check
+
 .PHONY: vigie-details-bases-check
 vigie-details-bases-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-details-bases.cjs vigie $(B)/gen/vigie

@@ -16,7 +16,7 @@
   function lire(api, chemin) {
     return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; });
   }
-  function nombre(s) { var v = parseFloat(String(s).replace(",", ".").replace(/\s/g, "")); return isFinite(v) ? v : null; }
+  var nombre = VR.nombre;
   // Les rovers sont déjà connus. Sur un ancien hub qui ignore kind=base, écarter
   // les autres points avant de les confier au dessin et au rendu partiel.
   function basesCarte(m) {
@@ -268,7 +268,7 @@
       "<div " + TITRE + '8px">' + L(lg, "Couleur", "Colour") + "</div>" + VR.sel("ccol", L(lg, "Couleur des symboles", "Symbol colour"),
         [L(lg, "Selon le milieu", "By setting"), L(lg, "Selon la solution (fixé, flottant…)", "By solution (fix, float…)"), L(lg, "Selon l’altitude", "By altitude")], st.col) +
       (st.col === 2 ? VR.note(L(lg, "Vert : moins de 200 m ; orange : 200 à 1 000 m ; rouge : plus de 1 000 m ; gris : inconnue.", "Green: under 200 m; orange: 200 to 1,000 m; red: over 1,000 m; grey: unknown.")) : "") +
-      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : ""));
+      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : ""), st.alt, st.vit);
     var cside = VR.card("sliders", L(lg, "Afficher", "Show"), VR.newBadge(lg), side, "c4");
     // Par zone : pays comptés par le hub, mer au large, autres.
     var tri = function (l) { return l.slice().sort(function (a, c) { return c[3] - a[3] || L(lg, a[1], a[2]).localeCompare(L(lg, c[1], c[2])); }); };
@@ -291,7 +291,7 @@
     }
     var zsel = VR.zoneSelect(st.sous, lg);
     if (zsel) { cplus += VR.card("sliders", L(lg, "Aller plus loin", "Go further"), "", '<div class="fg">' + zsel + "</div>", "c12"); }
-    return head + (g.total && g.emprise ? VR.bilan(meta, "ok") : "") + fz.html + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
+    return head + (g.total && g.emprise ? VR.bilan(meta) : "") + fz.html + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
   }
 
   function contenu(lg, d) {
@@ -355,7 +355,7 @@
       "<div " + TITRE + '8px">' + L(lg, "Couleur", "Colour") + "</div>" + VR.sel("ccol", L(lg, "Couleur des symboles", "Symbol colour"),
         [L(lg, "Selon le milieu", "By setting"), L(lg, "Selon la solution (fixé, flottant…)", "By solution (fix, float…)"), L(lg, "Selon l’altitude", "By altitude")], st.col) +
       (st.col === 2 ? VR.note(L(lg, "Vert : moins de 200 m ; orange : 200 à 1 000 m ; rouge : plus de 1 000 m ; gris : inconnue.", "Green: under 200 m; orange: 200 to 1,000 m; red: over 1,000 m; grey: unknown.")) : "") +
-      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : ""));
+      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : ""), st.alt, st.vit);
     var cside = VR.card("sliders", L(lg, "Afficher", "Show"), VR.newBadge(lg), side, "c4");
     // Par zone : pays de tous les rovers placés, mer au large, autres.
     var parZone = function (liste, cle, nom) {
@@ -383,7 +383,7 @@
     }
     var zsel = VR.zoneSelect(st.sous, lg);
     if (zsel) { cplus += VR.card("sliders", L(lg, "Aller plus loin", "Go further"), "", '<div class="fg">' + zsel + "</div>", "c12"); }
-    return head + (tous.length && b ? VR.bilan(meta, "ok") : "") + zoneHtml + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
+    return head + (tous.length && b ? VR.bilan(meta) : "") + zoneHtml + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
   }
 
   // Un réglage change : grand réseau, le hub relit (mailles du nouveau choix) ; sinon, nouveau rendu.

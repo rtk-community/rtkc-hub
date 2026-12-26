@@ -76,7 +76,7 @@
       });
       var bilan = L(lg, "Appareils actifs", "Active devices") + " · " + VR.nb(actifs, lg);
       if (pleine) { bilan += " · " + esc(pleine.name) + L(lg, " a atteint sa limite d’appareils.", " has reached its device limit."); }
-      head += VR.bilan(bilan, pleine ? "warn" : actifs ? "ok" : "");
+      head += VR.bilan(bilan, pleine ? "warn" : "");
     }
     var corps = [VR.card("user", L(lg, "Appareils reconnus", "Recognised devices"), d.devices ? VR.nb(actifs, lg) : "", cd, "c12")];
     st.aRevoquer = (d.devices || []).map(function (x, i) { return [x, i]; }).filter(function (y) { return !y[0].revoked_at_utc; });
