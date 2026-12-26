@@ -1049,7 +1049,11 @@ var Vigie = (function () {
     function lirePage(chemin, o) { if (chemin === "/api/v1/host/release" && !o) { return lireVersion().then(copie); } return apiLecture(partage, chemin, o); }
     var TARD = {}, recue = TARD;
     annonce.then(function (b) { recue = b; });
-    return Promise.all([nom, bandeau, resume, d.charger(lirePage, outils), demo, moiP]).then(function (r) {
+    // Partage gardé jusqu'à la fin des lectures de la page : si le hub se tait avant, une page encore en
+    // train de lire ne lui redemande pas le bilan déjà refusé.
+    var lue = Promise.resolve(d.charger(lirePage, outils)), oublier = function () { partage = Object.create(null); };
+    lue.then(oublier, oublier);
+    return Promise.all([nom, bandeau, resume, lue, demo, moiP]).then(function (r) {
       // Pas encore reçue : la page garde l'annonce qu'elle avait, et la nouvelle est posée à son arrivée.
       if (recue === TARD) {
         var g = moiP && !d.annonceDirecte && etat.me ? annonceGardee(etat.me.username) : null;
@@ -1058,7 +1062,6 @@ var Vigie = (function () {
       } else { r.splice(5, 0, recue); }
       return r;
     })
-      .finally(function () { partage = Object.create(null); })
       .then(function (r) {
         if (!aJour(moi)) { return; }
         r.pop();
