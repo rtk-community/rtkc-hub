@@ -92,8 +92,8 @@ NODISCARD static bool collecter(const char *url, mh_buf *corps)
 	event_set_log_callback(taire_journal);
 	int statut = 0;
 	alarm(DUREE_S);
-	int rc = mh_meteo_get_ex(url, "Ntrip-Version", "Ntrip/2.0", INACTIVITE_S, FICHIER_MAX,
-				 &statut, nullptr, corps);
+	int rc = mh_meteo_get_borne(url, "Ntrip-Version", "Ntrip/2.0", INACTIVITE_S, DUREE_S, FICHIER_MAX,
+				    &statut, nullptr, nullptr, corps);
 	alarm(0);
 	return rc == 0 && statut == 200;
 }
