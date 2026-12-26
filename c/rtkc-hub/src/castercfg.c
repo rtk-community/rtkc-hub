@@ -863,7 +863,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", mp);
 		} else if (mh_valid_mountpoint(mp, strlen(mp))) {
 			mh_buf_putf(st,
-				    "STR;%s;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
+				    "STR;%s;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;no-near\n",
 				    mp);
 			mh_buf_putf(auth, "%s:hub:", mp);
 			mh_auth_secret(h, mp, "hub", PQgetvalue(x, 0, 1), auth);

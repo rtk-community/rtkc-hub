@@ -146,7 +146,8 @@ def essais(args, st, racine):
 
     def marquees():
         t = (gen / 'sourcetable.dat').read_text()
-        return {li.split(';')[1] for li in t.splitlines() if li.startswith('STR;') and 'no-near' in li}
+        return {li.split(';')[1] for li in t.splitlines() if li.startswith('STR;') and 'no-near' in li
+                and ';Ephemerides du reseau (' not in li}
 
     def journal(action):
         return json.loads(q("SELECT coalesce(json_agg(json_build_array(target, reason, details, actor IS NULL) ORDER BY id),"
