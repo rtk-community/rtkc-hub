@@ -709,9 +709,12 @@
     regPuces(origines, function (k) { st.origine = k; });
     var par = '<label for="bpar" style="position:absolute;left:-9999px">' + t.parPage + '</label><select id="bpar" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
       PAR_PAGE.map(function (x) { return "<option" + (x === st.parPage ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select>";
+    // L'altitude est un seul filtre à deux bornes. La taille des pages ne filtre pas la liste.
+    var actifs = [st.near, st.sit, st.amin !== -10 || st.amax !== 3000, st.origine, st.qc].filter(Boolean).length;
+    var compte = actifs ? " · " + actifs + (lg === "en" ? " active" : actifs > 1 ? " actifs" : " actif") : "";
     var corps = VB.frow(t.recherche, recherche) + VB.frow(t.trier, VB.sel("btri", t.trier, t.tris, st.tri)) +
       VB.frow(t.zone, zone) + VB.frow(t.etat, VB.puces(etats.map(function (e) { return [e[0], e[1], e[2], st.etat === e[0]]; }), t.etat)) +
-      '<details class="base-pli" id="b-filtres"><summary>' + t.plusFiltres + '<small>' + t.near + ' · ' + t.situation + ' · ' + t.altitude + ' · ' + t.plusDroite + '</small></summary>' +
+      '<details class="base-pli" id="b-filtres"><summary>' + t.plusFiltres + compte + '<small>' + t.near + ' · ' + t.situation + ' · ' + t.altitude + ' · ' + t.plusDroite + '</small></summary>' +
       VB.frow(t.near, VB.puces(nears, t.near)) +
       VB.frow(t.situation, VB.puces(sits, t.situation)) + VB.frow(t.altitude, alt) +
       VB.frow(t.origine, VB.puces(origines, t.origine)) + VB.frow(t.qc, qc) + VB.frow(t.parPage, par) + "</details>";
@@ -898,7 +901,7 @@
     var bilan = zb.length ? '<div class="bilan-page" data-etat="' + ton + '">' + t.diffusent + " · " +
       (inconnues ? "—" : VB.nb(actives, 0, lg)) + " / " + VB.nb(zb.length, 0, lg) + (inconnues ? " · " + t.inconnus : "") + (fictives ? Vigie.fictif(lg) : "") + "</div>" : "";
     return VB.ph(t.titre, esc(intro), tete) + bilan + meteo +
-      '<div class="g base-reseau">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f +
+      '<div class="g base-reseau">' + (!fictives && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f +
       VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)), carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7") +
       cote(d, zb, lg, t) + (gestion ? groupe(l, lg, t) : "") + liste(d, l, lg, t, gestion) + "</div>" +
       '<!-- vigie:ajouts --><div class="g">' + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +

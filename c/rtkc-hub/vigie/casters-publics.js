@@ -107,7 +107,7 @@
     }
     var servis = cs.filter(function (c) { return c.observed_state === "serving"; }).length;
     var changement = cs.some(function (c) { return c.applied_revision < c.revision || c.observed_state === "error"; });
-    entete += S.bilanPage(x.bilan(servis, cs.length), changement ? "warn" : servis ? "ok" : "");
+    entete += S.bilanPage(x.bilan(servis, cs.length), changement ? "warn" : servis === cs.length ? "ok" : "");
     var etat = function (colonne, texte) {
       return '<div class="etat-public"><b>' + x.th[colonne] + '</b> ' + texte + "</div>";
     };

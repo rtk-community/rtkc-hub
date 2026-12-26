@@ -192,6 +192,31 @@ vigie-affichages-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-affichages-vrais.cjs vigie $(B)/gen/vigie
 check: vigie-affichages-check
 
+.PHONY: vigie-details-systeme-check
+vigie-details-systeme-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-details-systeme.cjs vigie $(B)/gen/vigie
+check: vigie-details-systeme-check
+
+.PHONY: vigie-acquittements-check
+vigie-acquittements-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-acquittements.cjs vigie $(B)/gen/vigie
+check: vigie-acquittements-check
+
+.PHONY: vigie-details-rovers-check
+vigie-details-rovers-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-details-rovers.cjs vigie $(B)/gen/vigie
+check: vigie-details-rovers-check
+
+.PHONY: vigie-details-bases-check
+vigie-details-bases-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-details-bases.cjs vigie $(B)/gen/vigie
+check: vigie-details-bases-check
+
+.PHONY: vigie-icones-check
+vigie-icones-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-icones.cjs vigie $(B)/gen/vigie
+check: vigie-icones-check
+
 .PHONY: vigie-accueil-proprietaire-check
 vigie-accueil-proprietaire-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-proprietaire.cjs vigie $(B)/gen/vigie

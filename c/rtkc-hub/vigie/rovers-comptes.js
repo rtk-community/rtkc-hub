@@ -167,8 +167,8 @@
     // Accès des rovers.
     var mode = li.reserve_all ? badge("warn", L(lg, "tout réservé", "all reserved")) + " " + L(lg, "Tout le réseau est réservé aux comptes : un rover sans compte est refusé partout.", "The whole network is reserved to accounts: a rover without an account is refused everywhere.")
       : res.length ? badge("warn", VR.nb(res.length, lg) + L(lg, res.length > 1 ? " bases réservées" : " base réservée", res.length > 1 ? " reserved bases" : " reserved base")) + " " + L(lg, "Les autres bases restent ouvertes à tous.", "The other bases stay open to all.")
-        : badge("ok", L(lg, "ouvert à tous", "open to all")) + " " + L(lg, "Comme sur Centipède : aucun identifiant demandé, des identifiants quelconques sont acceptés.", "As on Centipede: no login asked, any login is accepted.");
-    var acces = '<p id="rc-mode" class="bilan-page" data-etat="' + (li.reserve_all || res.length ? "warn" : "ok") + '">' + mode + "</p>" + (li.reserve_all ? noteNear(li, lg) : "");
+        : badge("mut", L(lg, "ouvert à tous", "open to all")) + " " + L(lg, "Comme sur Centipède : aucun identifiant demandé, des identifiants quelconques sont acceptés.", "As on Centipede: no login asked, any login is accepted.");
+    var acces = '<p id="rc-mode" class="bilan-page"' + (li.reserve_all || res.length ? ' data-etat="warn"' : "") + '>' + mode + "</p>" + (li.reserve_all ? noteNear(li, lg) : "");
     if (ad) {
       acces += '<div class="fg" style="margin-top:14px">' + texte("rc-reserves", L(lg, "Bases réservées aux comptes (points de montage séparés par des virgules ; vide : toutes ouvertes)", "Bases reserved to accounts (mountpoints separated by commas; empty: all open)"),
         res.join(", "), ' autocomplete="off"') + rechercheBases("rc-reserves", lg) + caseC("rc-tout", L(lg, "Tout le réseau réservé aux comptes", "Whole network reserved to accounts"), !!li.reserve_all) + "</div>" +
