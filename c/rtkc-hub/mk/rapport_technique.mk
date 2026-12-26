@@ -11,6 +11,7 @@ $(B)/test-pertes-journal-san: tests/test_pertes_journal.c src/journal.c $(HUB_HD
 check: rapport-technique-check essai-rapport-technique vigie-rapport-technique-check
 valgrind: rapport-technique-valgrind
 rapport-technique-check: $(B)/test-rapport-technique-san $(B)/test-pertes-journal-san
+	cd $(CURDIR) && sha256sum --check rapport-technique.sha256
 	$(B)/test-rapport-technique-san
 	$(B)/test-pertes-journal-san
 rapport-technique-valgrind: $(B)/test-rapport-technique-vg

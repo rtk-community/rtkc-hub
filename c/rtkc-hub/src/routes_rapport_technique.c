@@ -26,6 +26,7 @@ typedef struct {
 	time_t maintenant;
 	struct timespec depart;
 	rt_niveau signes[RT_DIX];
+	bool incomplet[RT_DIX];
 	int64_t conservation;
 	double duree, age;
 	int nb;
@@ -271,6 +272,8 @@ static void machine(bilan *b, historique *h)
 	PGresult *r=LIRE(b,"SELECT (SELECT inventory FROM host_state LIMIT 1),"
 		"(SELECT data->'storage'->'disks' FROM host_metrics ORDER BY at DESC LIMIT 1),"
 		"extract(epoch FROM now()-(SELECT at FROM host_metrics ORDER BY at DESC LIMIT 1))");
+	if (!r)
+		b->incomplet[RT_TACHE] = b->incomplet[RT_DISK] = true;
 	h->copie=MH_HORS_MACHINE_INCONNU;
 	b->age=NAN;
 	h->reste=NAN;
@@ -304,6 +307,10 @@ static void machine(bilan *b, historique *h)
 		"FROM generate_series(0,167) k CROSS JOIN LATERAL (SELECT * FROM host_metrics "
 		"WHERE at<=now()-k*interval '2 hours' AND at>now()-(k+1)*interval '2 hours' "
 		"ORDER BY at DESC LIMIT 1) m ORDER BY 1");
+	if (!r) {
+		b->incomplet[RT_HOTE] = b->incomplet[RT_NTP] = b->incomplet[RT_DISK] = true;
+		b->incomplet[RT_REDEM] = b->incomplet[RT_RAM] = true;
+	}
 	b->nb=r ? PQntuples(r):-1;
 	if (lignes(f,r)) {
 		static const char *const noms[]={"processeur %","mémoire %","échange %","température °C","disque %"};
@@ -395,6 +402,8 @@ static void relances(bilan *b, historique *h)
 static void retard(bilan *b, PGresult *r, bool base)
 {
 	FILE *f=b->f;
+	if (!r)
+		b->incomplet[RT_MS] = true;
 	if (lignes(f,r)) {
 		double a=nombre(r,0,0), z=nombre(r,0,2);
 		size_t nr=(size_t)mh_db_i64(r,0,1), na=(size_t)mh_db_i64(r,0,3);
@@ -441,7 +450,10 @@ static void connexions(bilan *b)
 		"WHERE started_at>=now()-interval '24 hours' GROUP BY mountpoint) "
 		"SELECT extract(epoch FROM jour),sum(n),count(*) FILTER(WHERE n>=10),"
 		"(SELECT max(n) FROM dernier) FROM j GROUP BY jour ORDER BY jour DESC");
-	if (lignes(f,r)) {
+	if (r && !PQntuples(r)) {
+		rt_texte(f,"aucune\n");
+		noter(b,RT_CONN,b->duree >= 86400 ? RT_RAS : RT_COURT);
+	} else if (lignes(f,r)) {
 		rt_texte(f,"jour UTC / connexions de bases / bases à 10 ou plus\n");
 		for (int i=0;i<PQntuples(r);++i) {
 			rt_date(f,(time_t)nombre(r,i,0),true);
@@ -486,6 +498,8 @@ static void essais(bilan *b)
 static void file_jobs(bilan *b,PGresult *r)
 {
 	FILE *f=b->f;
+	if (!r)
+		b->incomplet[RT_FILE] = true;
 	if (lignes(f,r)) {
 		fprintf(f,"%" PRId64 " en attente / %" PRId64 " en cours / %" PRId64 " en échec sur 7 jours",
 			mh_db_i64(r,0,0),mh_db_i64(r,0,1),mh_db_i64(r,0,2));
@@ -516,6 +530,8 @@ static void taches(bilan *b)
 		"AND (qc_enabled OR origin='local')) AND EXISTS(SELECT 1 FROM bases WHERE (qc_enabled OR origin='local') "
 		"AND last_seen_at>now()-interval '2 minutes'),extract(epoch FROM now()-(SELECT at FROM stream_qc "
 		"ORDER BY at DESC LIMIT 1)),EXISTS(SELECT 1 FROM alerts WHERE key='hub:qc_stalled' AND resolved_at IS NULL)");
+	if (!r)
+		b->incomplet[RT_TACHE] = true;
 	if (lignes(f,r)) {
 		double age=nombre(r,0,1);
 		rt_duree(f,age); rt_texte(f,"\n");
@@ -529,17 +545,21 @@ static void taches(bilan *b)
 	char err[256];
 	rt_texte(f,"effacement des anciennes mesures : ");
 	if (!preparer(b)) {
+		b->incomplet[RT_TACHE] = true;
 		rt_texte(f,"illisible\n");
 		return;
 	}
 	int rc=mh_db_conservation(b->db,b->conservation,&c,&reglage,&illisible,err,sizeof err);
 	mh_db_rollback(b->db);
-	if (rc || illisible)
+	if (rc || illisible) {
+		b->incomplet[RT_TACHE] = true;
 		rt_texte(f,"illisible\n");
-	else if (c.series<=0)
+	} else if (c.series<=0)
 		rt_texte(f,"non jugé\n");
 	else {
 		r=LIRE(b,"SELECT extract(epoch FROM now()-at) FROM host_metrics ORDER BY at LIMIT 1");
+		if (!r)
+			b->incomplet[RT_TACHE] = true;
 		if (lignes(f,r)) {
 			bool retard_purge=nombre(r,0,0)>=((double)c.series+2)*86400;
 			fputs(retard_purge ? "en retard\n":"à jour\n",f);
@@ -602,24 +622,58 @@ static void erreurs(bilan *b)
 		"accounts","caster","ppp","ppk","rinex","ssr","ginan","transform","vbs","meteo","bases","journal","server"};
 	FILE *f=b->f;
 	rt_section(f,RT_ERREUR);
-	rt_texte(f,"alertes ouvertes sur 7 jours\n");
-	PGresult *r=LIRE(b,"SELECT left(key,64),count(*) FROM alerts WHERE opened_at>=now()-interval '7 days' GROUP BY 1");
-	uint64_t compte[N(alertes)+1]={0}, journal[N(modules)+1][3]={{0}};
-	if (!r)
-		rt_texte(f,"illisible\n");
-	else {
-		for (int i=0;i<PQntuples(r);++i) {
-			const char *s=PQgetvalue(r,i,0);
-			size_t k=0;
-			while (k<N(alertes) && strncmp(s,alertes[k],strlen(alertes[k])))
-				k++;
-			compte[k]+=(uint64_t)mh_db_i64(r,i,1);
+	static const char *const libelles[] = {
+		"Diffusion interrompue",
+		"Relevés du serveur",
+		"Température",
+		"Occupation du disque",
+		"Mémoire du serveur",
+		"Processeur bridé",
+		"Sauvegarde hors machine",
+		"Occupation du stockage",
+		"Santé du stockage",
+		"Emplacement des données",
+		"État des programmes",
+		"Contrôle qualité interrompu",
+		"Transformation interrompue",
+		"Frontal indisponible",
+		"Base silencieuse",
+		"État des bases",
+		"Transformation",
+		"Corrections SSR",
+		"Calcul GNSS silencieux",
+		"Certificat du frontal",
+		"Contrôle qualité",
+		"Essai de service",
+		"Calcul PPP",
+		"Base la plus proche",
+		"Base virtuelle",
+		"Météo"
+	};
+	static_assert(N(alertes)==N(libelles));
+	PGresult *r=LIRE(b,"SELECT left(key,64),count(*) FILTER(WHERE opened_at>=now()-interval '7 days'),"
+		"count(*) FILTER(WHERE resolved_at IS NULL) FROM alerts "
+		"WHERE opened_at>=now()-interval '7 days' OR resolved_at IS NULL GROUP BY 1");
+	uint64_t compte[2][N(alertes)+1]={0}, journal[N(modules)+1][3]={{0}};
+	for (int i=0;r && i<PQntuples(r);++i) {
+		const char *s=PQgetvalue(r,i,0);
+		size_t k=0;
+		while (k<N(alertes) && strncmp(s,alertes[k],strlen(alertes[k])))
+			k++;
+		for (int j=0;j<2;j++)
+			compte[j][k]+=(uint64_t)mh_db_i64(r,i,1+j);
+	}
+	for (size_t j=0;j<2;j++) {
+		fputs(j ? "alertes encore ouvertes\n":"alertes ouvertes sur 7 jours\n",f);
+		bool rien=true;
+		for (size_t i=0;i<N(compte[j]);++i) {
+			if (!compte[j][i])
+				continue;
+			fprintf(f,"%s / %" PRIu64 "\n",i<N(libelles) ? libelles[i]:"autre",compte[j][i]);
+			rien=false;
 		}
-		if (!PQntuples(r))
-			rt_texte(f,"aucune\n");
-		for (size_t i=0;i<N(compte);++i)
-			if (compte[i])
-				fprintf(f,"%s / %" PRIu64 "\n",i<N(alertes) ? alertes[i]:"autre",compte[i]);
+		if (rien)
+			fputs(r ? "aucune\n":"illisible\n",f);
 	}
 	PQclear(r);
 	rt_texte(f,"notifications réussies / en échec : ");
@@ -697,7 +751,8 @@ static bool construire(bilan *b,char **texte,size_t *taille)
 	rt_texte(f,"Ce fichier ne contient ni nom, ni position, ni adresse, ni mot de passe. Il n'a été envoyé à personne.\n");
 	rt_section(f,RT_SIGNES);
 	for (int i=0;i<RT_DIX;++i)
-		rt_signe_ecrire(f,(enum rt_signe)i,b->signes[i]);
+		rt_signe_ecrire(f,(enum rt_signe)i,b->incomplet[i] && b->signes[i] == RT_RAS ?
+				RT_ABSENT : b->signes[i]);
 	ok=fwrite(corps,1,n,f)==n && !ferror(f);
 	free(corps);
 	return !fclose(f) && ok && *taille<=RT_MAX;

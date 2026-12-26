@@ -106,7 +106,19 @@ void rt_signe_ecrire(FILE *f, enum rt_signe s, rt_niveau niveau)
 	static const char *const signes[RT_DIX] = {"mémoire", "retards", "reconnexions", "redémarrages",
 		"essais internes", "machine", "disque", "horloge", "files", "tâches"};
 	static const char *const mots[] = {"NON MESURÉ", "PAS ASSEZ DE DONNÉES", "RIEN VU", "À SURVEILLER", "GRAVE"};
-	fprintf(f, "[%s] %s\n", mots[niveau], signes[s]);
+	static const char *const raisons[RT_DIX] = {
+		"Évolution de la mémoire des programmes depuis leur dernière relance.",
+		"Comparaison des délais récents avec les six jours précédents.",
+		"Nombre de connexions par base sur les dernières 24 heures.",
+		"Relances automatiques des programmes et redémarrages de la machine.",
+		"Part des essais internes en échec sur les dernières 24 heures.",
+		"Pression sur la mémoire, température et bridage du processeur.",
+		"Espace utilisé, évolution du remplissage et état des disques.",
+		"Synchronisation de la dernière mesure et des mesures précédentes.",
+		"Attente des traitements et pertes de messages du journal.",
+		"Fraîcheur des mesures, contrôle qualité, purge et sauvegarde."
+	};
+	fprintf(f, "[%s] %s\n  %s\n", mots[niveau], signes[s], raisons[s]);
 }
 
 void rt_fin(FILE *f)

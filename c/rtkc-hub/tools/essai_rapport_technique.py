@@ -38,7 +38,8 @@ Le compte dans Ni fichiers ouverts fils durées requêtes boucle coupures Seule 
 être rapprochés rythme réussies s rc beta alpha dev arch v caster backoffice db qc ppp ssr transform vbsd ginan mongo frontal certbot host
 backup open meteo sync nettoyage down agent temp disk mem throttled offsite storage fill smart placement container
 stalled silent state cert probe near vbs poller auth accounts rinex ppk bases server metrics stream sessions
-alerts alert deliveries results error reports jobs moderation log settings users rules probes""".split())
+alerts alert deliveries results error reports jobs moderation log settings users rules probes encore
+Attente Base Calcul Certificat Comparaison Contrôle Corrections Diffusion Emplacement Espace Essai Fraîcheur Frontal GNSS Mémoire Météo Nombre Occupation PPP Part Pression Processeur Relances Relevés SSR Santé Sauvegarde Synchronisation Température Transformation automatiques avec base bases bridage bridé connexions contrôle de depuis dernière dernières des disque disques données du délais en essais et frontal heures hors indisponible internes interrompu interrompue journal jours la les leur machine messages mesure mesures mémoire par pertes plus processeur proche programmes précédentes précédents purge qualité redémarrages relance remplissage récents sauvegarde serveur service silencieuse silencieux six stockage sur température traitements utilisé virtuelle État Évolution échec état évolution""".split())
 
 
 def valider(texte):
@@ -91,6 +92,9 @@ def semer(q):
       INSERT INTO service_probe_results(probe_id,ok,state,public_path,endpoint,error,served_by,connect_ms)
       SELECT id,true,'ok',false,'{trace}','{trace}','ZXQHV',50 FROM service_probes CROSS JOIN generate_series(1,20);
       INSERT INTO alerts(key,level,source,message,data) VALUES ('near:ZXQHV','warning','QJZWT','{trace}','{{}}');
+      INSERT INTO alerts(key,level,source,message,data,opened_at,resolved_at) VALUES
+        ('caster:down','warning','QJZWT','{trace}','{{}}',now()-interval '8 days',NULL),
+        ('host:disk','warning','QJZWT','{trace}','{{}}',now()-interval '8 days',now());
       INSERT INTO alert_deliveries(alert_id,channel,ok) SELECT id,'email',true FROM alerts WHERE key='near:ZXQHV';
       INSERT INTO error_reports(origin,reporter,level,code,message,fingerprint,hour)
         VALUES ('hub','VDXKQ','warning','rtkc_hub::api::MNVXY','{trace}','KRQWJ',now());""")
@@ -197,6 +201,27 @@ def jouer(racine):
                 cas(True,'contre-épreuve '+marque)
             else:
                 raise AssertionError('contre-épreuve ignorée')
+        avant7, encours = rapport.split("alertes encore ouvertes\n")
+        cas("Diffusion interrompue / 1" in encours and "Diffusion interrompue" not in avant7 and
+            "Occupation du disque" not in encours and "caster:down" not in rapport, "alerte ouverte depuis huit jours")
+        q("UPDATE sessions SET started_at=now()-interval '8 days' WHERE kind='source'")
+        stable = lire(admin)
+        cas("[RIEN VU] reconnexions" in stable and "== Reconnexions ==\naucune\n" in stable,
+            "aucune reconnexion sur sept jours")
+        # Mesures saines pour isoler l'effet des lectures incomplètes.
+        q("UPDATE host_state SET inventory=inventory-'backup'")
+        for table,signe,detail in [('rinex_jobs','files','RINEX : illisible'), ('alerts','tâches','contrôle qualité, dernier résultat il y a : illisible')]:
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                bloc = pool.submit(q, 'BEGIN; LOCK TABLE '+table+' IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(4.5); ROLLBACK')
+                for _ in range(120):
+                    if q("SELECT count(*) FROM pg_locks WHERE relation='"+table+"'::regclass AND granted AND mode='AccessExclusiveLock'")!='0':
+                        break
+                    time.sleep(.02)
+                else:
+                    raise AssertionError('verrou non obtenu')
+                partiel = lire(admin)
+                bloc.result()
+                cas(detail in partiel and '[NON MESURÉ] '+signe in partiel, table+' illisible sans faux bilan rassurant')
         q("UPDATE host_metrics SET at=at-interval '25 hours'")
         muet=lire(admin)
         cas('[NON MESURÉ] mémoire' in muet and '[GRAVE] tâches' in muet, 'agent muet')

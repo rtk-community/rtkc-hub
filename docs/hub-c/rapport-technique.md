@@ -12,6 +12,10 @@ Les rubriques apparaissent toujours dans cet ordre. Signes, Machine, Mémoire de
 
 Les cinq niveaux sont **GRAVE**, **À SURVEILLER**, **RIEN VU**, **PAS ASSEZ DE DONNÉES** et **NON MESURÉ**. Un nombre absent s'écrit « inconnu ». Une lecture en échec s'écrit « illisible ». Le reste du bilan demeure consultable. « RIEN VU » porte uniquement sur les observations disponibles.
 
+Une explication fixe sous chaque signe précise les mesures retenues. Une lecture incomplète empêche le bilan « RIEN VU » sans masquer un avertissement observé. Les alertes ouvertes depuis sept jours et celles encore en cours, même plus anciennes, sont comptées séparément.
+
+Le contrôle `rapport-technique-check` vérifie les empreintes des trois fichiers communs dans `rapport-technique.sha256`. Reprendre ensemble les trois fichiers et ce manifeste, à chemins relatifs identiques, lors du portage.
+
 ## Repères initiaux
 
 Ces seuils sont testés sur des données fabriquées. Leur pertinence reste à confirmer en exploitation. Un Mo représente 1 048 576 octets.
