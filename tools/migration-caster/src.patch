@@ -486,16 +486,27 @@ index 9552447..c27202e 100644
 +			connexion_fermer(r);
 +		} else if (resultat == MSM_MEMOIRE || evbuffer_add(sortie, octets, longueur) != 0) {
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..96cc1c1 100644
+index 023807e..41c35c7 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
-@@ -161,0 +162 @@ struct connexion {
+@@ -88,0 +89,5 @@ struct vbs_sortie {
++	// Passage depuis une base : flux préparé à part jusqu'à la première observation valide.
++	float distance_m;
++	struct rtcm_decoupe preparation;
++	unsigned char position[NEAR_TRAME_POSITION_MAX];
++	size_t longueur_position;
+@@ -161,0 +167 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -250,0 +252,4 @@ struct base_vivante {
+@@ -207,0 +214 @@ struct connexion {
++	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
+@@ -250,0 +258,4 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
 +	time_t debut_constat;
 +	unsigned int indice_epoque, station_epoque, repetitions;
 +	bool epoque_connue, observations_vues, sans_corrections;
+@@ -470,0 +482,2 @@ void vbs_lacher(struct connexion *rover);
++// Réserver au repli une partie du délai d'inactivité du rover.
++void vbs_veiller(struct connexion *rover, time_t maintenant);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
 index c2f2c19..e17c94f 100644
 --- a/src/rtcm/msm.c
@@ -587,9 +598,175 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..98aceaf 100644
+index c7b1ce8..37f5f0a 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -77 +77 @@ struct near_liste {
 -	if (e->no_near) {
 +	if (e->no_near || b->sans_corrections) {
+@@ -351,0 +352,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	if (v == nullptr && c->vbs_essai != nullptr) {
++		vbs_lacher(c); // configuration retirée pendant la préparation
++	}
+diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
+index 0131999..c871f9a 100644
+--- a/src/ntrip/connexion.c
++++ b/src/ntrip/connexion.c
+@@ -72,0 +73,4 @@ void connexion_fermer(struct connexion *c)
++	if (c->vbs != nullptr && c->vbs->rover != nullptr && c->vbs->rover->vbs_essai == c) {
++		// Arrêt du service pendant la préparation, avant la fermeture du rover.
++		c->vbs->rover->vbs_essai = nullptr;
++	}
+@@ -356 +360,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+-	long long ecoule = (long long)(service_secondes() - c->dernier_envoi);
++	time_t maintenant = service_secondes();
++	if (c->vbs_sortante != nullptr || c->vbs_essai != nullptr) {
++		vbs_veiller(c, maintenant); // peut envoyer la position de la base de repli
++	}
++	long long ecoule = (long long)(maintenant - c->dernier_envoi);
+diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
+index 06ebe3e..6451168 100644
+--- a/src/ntrip/vbs.c
++++ b/src/ntrip/vbs.c
+@@ -39,0 +40 @@
++#include "rtcm/msm.h"
+@@ -434,0 +436,5 @@ static void finir(struct connexion *f)
++	if (v->rover != nullptr && v->rover->vbs_essai == f) {
++		// Aucun octet du VBS n'est encore parti. L'abonnement NEAR est toujours en place.
++		v->rover->vbs_essai = nullptr;
++		vbs_repli(v->rover);
++	}
+@@ -440,2 +446,86 @@ static void finir(struct connexion *f)
+-// Textes ci-dessous : tailles prévues pour leur contenu le plus long (port : 5 chiffres ; hôte de la
+-// configuration : 253 octets au plus ; numéros : 20 chiffres) ; jamais coupés.
++// La lecture de l'amont est chronométrée à son ouverture, parfois bien après le 200 du rover.
++// Utiliser l'horloge du rover lui-même, même si les deux délais sont identiques ou si le serveur
++// envoie seulement des fragments. Le dernier tiers du délai reste disponible pour la base NEAR.
++void vbs_veiller(struct connexion *rover, time_t maintenant)
++{
++	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
++	long delai_rover = rover->service->delai_inactif;
++	long limite = delai_rover - delai_rover / 3;
++	if (maintenant - rover->dernier_envoi >= limite ||
++	    (rover->vbs_essai != nullptr && maintenant - f->vbs->debut_ms / 1000 >= limite)) {
++		journal_ecrire(NIVEAU_INFO, "%s VBS: reserving time for fallback", rover->prefixe);
++		finir(f);
++	}
++}
++
++static void attacher(struct connexion *c, struct connexion *f)
++{
++	struct base_vivante *b = f->base;
++	struct base_vivante *avant = c->abonnement;
++	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
++		       avant != nullptr ? avant->nom : "(null)", b->nom);
++	base_desabonner(c);
++	base_abonner(b, c);
++	c->vbs_essai = nullptr;
++	c->vbs_sortante = f;
++	c->vbs_repli_ms = 0;
++	journal_ecrire(NIVEAU_INFO, "%s subscription done to %s", c->prefixe, b->nom);
++	journal_ecrire(NIVEAU_INFO, "%s VBS: attached at %s, tile %.1f/%.1f (nearest base %.1f km)", c->prefixe,
++		       f->vbs->hote, (double)c->near_pos.lat, (double)c->near_pos.lon, (double)f->vbs->distance_m / 1000);
++	virtuels_noter_choix(c, "vbs");
++	if (!c->evt_rover) {
++		evenements_rover_connect(c, c->montage_virtuel, c->ntrip2);
++	} else {
++		evenements_rover_bascule(c, "vbs");
++	}
++}
++
++// Lors d'une bascule, reconnaître la première trame d'observations (classique ou MSM) au CRC
++// juste avant de quitter la base. Garder la position en tête, jamais une file de corrections.
++static void distribuer(struct connexion *f, const unsigned char *o, size_t n)
++{
++	struct vbs_sortie *v = f->vbs;
++	while (n > 0 && v->rover != nullptr && v->rover->vbs_essai == f) {
++		struct rtcm_paquet p;
++		size_t pris;
++		bool complet = rtcm_decoupe_avancer(&v->preparation, o, n, &pris, &p);
++		o += pris;
++		n -= pris;
++		if (!complet || p.genre != RTCM_TRAME) {
++			continue;
++		}
++		unsigned int t = p.type;
++		if ((t == 1005 || t == 1006) && p.longueur <= sizeof v->position) {
++			memcpy(v->position, p.octets, p.longueur);
++			v->longueur_position = p.longueur;
++		}
++		bool classique = (t >= 1001 && t <= 1004) || (t >= 1009 && t <= 1012);
++		struct rtcm_msm_epoque e;
++		if (classique) {
++			static const unsigned int par_sat[] = {58, 74, 101, 125, 64, 79, 107, 130};
++			size_t entete = t < 1009 ? 64 : 61;
++			size_t pos = entete - 9;
++			unsigned int nb = 0;
++			if (p.longueur >= 14) {
++				for (size_t i = pos; i < pos + 5; i++) {
++					nb = 2 * nb + ((p.octets[3 + i / 8] >> (7 - i % 8)) & 1U);
++				}
++			}
++			size_t rang = t < 1009 ? t - 1001 : t - 1009 + 4;
++			if (nb == 0 || entete + nb * par_sat[rang] > (p.longueur - 6) * 8) {
++				continue;
++			}
++		} else if (!rtcm_msm_epoque_lire(p.octets, p.longueur, &e) || !e.mesures) {
++			continue;
++		}
++		attacher(v->rover, f);
++		if (v->longueur_position > 0) {
++			base_relayer(f->service, f, v->position, v->longueur_position);
++		}
++		base_relayer(f->service, f, p.octets, p.longueur);
++	}
++	if (n > 0 && !v->vidage) {
++		base_relayer(f->service, f, o, n);
++	}
++}
++
+@@ -449 +539 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+-		base_relayer(f->service, f, o, n);
++		distribuer(f, o, n);
+@@ -459 +549 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+-			base_relayer(f->service, f, sortie.donnees, sortie.nb_donnees);
++			distribuer(f, sortie.donnees, sortie.nb_donnees);
+@@ -634,0 +725 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	rtcm_decoupe_init(&v->preparation);
+@@ -692,0 +784,6 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	if (c->vbs_essai != nullptr) {
++		if (r->nb == 0 || !vbs_dans_fenetre(r->d[0], cv->vbs_min_km, cv->vbs_max_km)) {
++			vbs_lacher(c);
++		}
++		return false; // NEAR reste responsable du choix et des exclusions pendant l'essai
++	}
+@@ -743,15 +840,4 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+-	struct base_vivante *avant = c->abonnement;
+-	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
+-		       avant != nullptr ? avant->nom : "(null)", b->nom);
+-	base_desabonner(c);
+-	base_abonner(b, c);
+-	c->vbs_sortante = f;
+-	c->vbs_repli_ms = 0; // servi par le VBS : plus de repli en cours (near.c)
+-	journal_ecrire(NIVEAU_INFO, "%s subscription done to %s", c->prefixe, b->nom);
+-	journal_ecrire(NIVEAU_INFO, "%s VBS: attached at %s, tile %.1f/%.1f (nearest base %.1f km)", c->prefixe,
+-		       f->vbs->hote, (double)c->near_pos.lat, (double)c->near_pos.lon, (double)r->d[0] / 1000);
+-	virtuels_noter_choix(c, "vbs");
+-	if (!c->evt_rover) {
+-		evenements_rover_connect(c, c->montage_virtuel, c->ntrip2);
+-	} else {
+-		evenements_rover_bascule(c, "vbs");
++	f->vbs->distance_m = r->d[0];
++	if (c->abonnement != nullptr) {
++		c->vbs_essai = f;
++		return false;
+@@ -758,0 +845 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	attacher(c, f);
+@@ -764 +851 @@ void vbs_lacher(struct connexion *rover)
+-	struct connexion *f = rover->vbs_sortante;
++	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
+@@ -767,0 +855 @@ void vbs_lacher(struct connexion *rover)
++	rover->vbs_essai = nullptr;
+@@ -797 +885 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
+-	struct connexion *f = rover->vbs_sortante;
++	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;

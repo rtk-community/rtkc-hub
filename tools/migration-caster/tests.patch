@@ -83,10 +83,66 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..8b69ada 100644
+index 32f7e96..f5b41ec 100644
 --- a/tests/service.py
 +++ b/tests/service.py
-@@ -4531,0 +4532,37 @@ def saturer_msm4(e7, e4):
+@@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
++# Même rapport entre les deux délais qu'avec les réglages d'origine (60 s chacun).
++CONFIG_VBS_CONTINUITE = CONFIG_VBS.replace("idle_max_delay: 30", "idle_max_delay: 6").replace(
++    "ntripcli_default_read_timeout: 2", "ntripcli_default_read_timeout: 6")
++
++
++def scenarios_vbs_continuite(travail, proc):
++    """GGA différée puis amont silencieux. En cours de service, préparer le changement
++    sans perdre les observations de la base ni envoyer prématurément la position VBS."""
++    src, position = base2_vbs(PORT_VBS)
++    ancienne = trame(1077, 30, 1)
++    with src, ecoute_vbs() as v, cnx(PORT_VBS) as r:
++        r.sendall(b"GET /VBS HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
++        lire(r, 2, jusqua=b"\r\n\r\n")
++        time.sleep(2)
++        r.sendall(gga_vbs(lat_a(30)))
++        u, _ = v.accept()
++        with u:
++            lire(u, 2, jusqua=b"\r\n\r\n")
++            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
++            d, _ = lire(r, 6, n=len(position))
++            verifie(d == position, "vbs-continuité : repli avant expiration du rover")
++            if d != position:
++                return
++            src.sendall(ancienne)
++            verifie(lire(r, 2, n=len(ancienne))[0] == ancienne, "vbs-continuité : reprise dans la même session")
++
++        with rover_vbs_cas(PORT_VBS, lat_a(5)) as mobile:
++            verifie(lire(mobile, 2, n=len(position))[0] == position, "vbs-continuité : départ sur BASE2")
++            # Recalcul de la distance à partir de 10 s, BASE2 active entre-temps.
++            debut = time.monotonic()
++            while time.monotonic() - debut < 10.5:
++                src.sendall(ancienne)
++                verifie(lire(mobile, 2, n=len(ancienne))[0] == ancienne, "vbs-continuité : BASE2 présente")
++                time.sleep(1)
++            mobile.sendall(gga_vbs(lat_a(30)))
++            u, _ = v.accept()
++            with u:
++                lire(u, 2, jusqua=b"\r\n\r\n")
++                pos_vbs, obs_vbs = trame(1005, 19, 3), msm_essai(1077, False)
++                u.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + pos_vbs + msm_essai(1077, False, satellite=0) + obs_vbs[:8])
++                src.sendall(ancienne)
++                verifie(lire(mobile, 2, n=len(ancienne))[0] == ancienne,
++                        "vbs-continuité : BASE2 reste seule servie pendant la préparation")
++                u.sendall(obs_vbs[8:])
++                attendu = pos_vbs + obs_vbs
++                verifie(lire(mobile, 2, n=len(attendu))[0] == attendu,
++                        "vbs-continuité : position puis observation VBS complète")
++                src.sendall(ancienne)
++                u.sendall(obs_vbs)
++                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
++
++
+@@ -2555,0 +2608,2 @@ def principal():
++    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
++             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
+@@ -4531,0 +4586,37 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -124,5 +180,5 @@ index 32f7e96..8b69ada 100644
 +    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
 +
 +
-@@ -4583,0 +4621 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4675 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
