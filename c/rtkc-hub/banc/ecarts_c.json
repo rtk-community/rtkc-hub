@@ -308,6 +308,54 @@
   }
  ],
  "journaux": {
+  "telemetry": [
+   {
+    "scenarios": [
+     "decipede_firmware"
+    ],
+    "ou": "COALESCE((mountpoint='DEC1' AND data->'receiver'->>'pps'='true'),false)",
+    "id": "id",
+    "lecture": {
+     "methode": "GET",
+     "chemin": "^/api/v1/telemetry(\\?.*)?$"
+    },
+    "nombre": 1,
+    "raison": "Télémétrie datée à réception et alertes de la station. Les quatre événements associés font passer event_seq à 3 pour DEC1 et 1 pour DEC2. Le banc exige les valeurs exactes avant comparaison.",
+    "commit": "69ddb58"
+   }
+  ],
+  "alerts": [
+   {
+    "scenarios": [
+     "decipede_firmware"
+    ],
+    "ou": "COALESCE((key IN ('decipede:tilt:DEC1','decipede:pps:DEC1','decipede:tilt:DEC2')),false)",
+    "id": "id",
+    "lecture": {
+     "methode": "GET",
+     "chemin": "^/api/v1/alerts(\\?.*)?$"
+    },
+    "nombre": 3,
+    "raison": "Télémétrie datée à réception et alertes de la station. Les quatre événements associés font passer event_seq à 3 pour DEC1 et 1 pour DEC2. Le banc exige les valeurs exactes avant comparaison.",
+    "commit": "69ddb58"
+   }
+  ],
+  "station_events": [
+   {
+    "scenarios": [
+     "decipede_firmware"
+    ],
+    "ou": "COALESCE((data->>'alert' IN ('decipede:tilt:DEC1','decipede:pps:DEC1','decipede:tilt:DEC2')),false)",
+    "id": "seq",
+    "lecture": {
+     "methode": "GET",
+     "chemin": "^/api/v1/stations/DEC[12]/events(\\?.*)?$"
+    },
+    "nombre": 4,
+    "raison": "Télémétrie datée à réception et alertes de la station. Les quatre événements associés font passer event_seq à 3 pour DEC1 et 1 pour DEC2. Le banc exige les valeurs exactes avant comparaison.",
+    "commit": "69ddb58"
+   }
+  ],
   "moderation_log": [
    {
     "scenarios": [
@@ -814,6 +862,12 @@
    "commit": "f685bbf"
   }
  ],
+ "leves_position": {
+  "raison": "Protéger les résultats et ne rapporter que la durée couverte par les solutions.",
+  "commit": "e1123fd",
+  "champs": ["hours", "sigma_enu", "warnings"],
+  "decision": "La durée est estimée au pas de 30 secondes et plafonnée par la fenêtre. La dernière précision flottante ne décrit pas une moyenne fixée."
+ },
  "scores": [
   {
    "methode": "GET",
@@ -1021,6 +1075,19 @@
   },
   {
    "scenarios": [
+    "decipede_firmware"
+   ],
+   "requetes": [
+    "télémétrie : rejeu du même instant"
+   ],
+   "pointeur": "/replayed",
+   "rust": true,
+   "c": false,
+   "raison": "Les deux messages hors fenêtre sont datés à réception. Ils ne partagent pas nécessairement le même instant.",
+   "commit": "69ddb58"
+  },
+  {
+   "scenarios": [
     "vbs_decide"
    ],
    "requetes": [
@@ -1033,6 +1100,18 @@
    "commit": "b3f4e88"
   }
  ],
+ "fin_recu": {
+  "scenarios": [
+   "stations_enrolement"
+  ],
+  "id": "I6",
+  "station_id": "st-6",
+  "rust": "expired",
+  "c": "claimed",
+  "raison": "Le reçu échu est effacé des deux côtés. Le hub C distingue l’invitation déjà consommée d’une invitation jamais réclamée.",
+  "decision": "SQL_INV_FIN_RECU conserve l’état de l’invitation consommée. Son remplacement la clôt.",
+  "commit": "69ddb58"
+ },
  "lignes_rust": [
   {
    "table": "gga_points",

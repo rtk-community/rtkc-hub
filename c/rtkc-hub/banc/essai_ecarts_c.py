@@ -104,6 +104,49 @@ class EcartsC(unittest.TestCase):
             self.assertIn(cond, self.rg['ecarts_voulus'][t])
         self.assertIn("caster:dernier_rechargement", self.rg['ecarts_voulus']['settings'])
 
+    def test_sequences_decipede(self):
+        for a, b in [(2, 1), (3, 0), (3, True), (4, 1), (3, 2)]:
+            with self.assertRaises(ValueError):
+                banc.sequences_decipede([dict(mountpoint='DEC1', event_seq=a), dict(mountpoint='DEC2', event_seq=b)])
+        lignes = [dict(mountpoint=k, event_seq=n) for k, n in [('DEC1',3),('DEC2',1),('DEC3',4)]]
+        banc.sequences_decipede(lignes)
+        self.assertEqual([r['event_seq'] for r in lignes], [0, 0, 4])
+        actifs = banc.ecarts_c_du_scenario(banc.regles(), 'decipede_firmware')['ecarts_c_journaux']
+        self.assertEqual({k:v['nombre'] for k,v in actifs.items()}, {'station_events':4, 'alerts':3, 'telemetry':1})
+
+    def test_decipede_avant_et_apres(self):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'decipede_firmware')
+        self.assertEqual(banc.avant_requetes(rg)['ecarts_c_journaux'], {})
+        self.assertEqual(set(rg['ecarts_c_journaux']), {'station_events', 'alerts', 'telemetry'})
+        for a, b in ((0, 0), (3, 0), (2, 1), (4, 1), (True, 1)):
+            with self.assertRaises(ValueError):
+                banc.sequences_decipede([dict(mountpoint='DEC1', event_seq=a), dict(mountpoint='DEC2', event_seq=b)])
+
+    def test_fin_recu_exacte(self):
+        e = banc.regles()['ecart_fin_recu']
+        self.assertEqual(e['scenarios'], ['stations_enrolement'])
+        self.assertTrue(e['raison'] and e['decision'] and e['commit'])
+
+        def base(etat, **modifier):
+            ligne = dict(id='I6', station_id='st-6', state=etat, receipt_token=None, receipt_until='date')
+            return {'station_invitations': [json.dumps({**ligne, **modifier}, sort_keys=True)]}
+
+        ref, c = base('expired'), base('claimed')
+        def comparer(a, b, nom='stations_enrolement', regle=e):
+            ajuste, erreurs = banc.comparer_fin_recu(regle, nom, a, b)
+            return erreurs + banc.comparer_bases(ajuste, b)
+
+        self.assertEqual(comparer(ref, c), [])
+        self.assertTrue(comparer(ref, c, 'invitations_creation'))
+        self.assertTrue(comparer(ref, c, regle={}))
+        self.assertTrue(comparer(ref, ref))
+        self.assertTrue(comparer(c, c))
+        self.assertTrue(comparer({}, {}))
+        for change in (dict(receipt_token='encore présent'), dict(receipt_until=None),
+                       dict(station_id='autre'), dict(id='I7'), dict(autre=True)):
+            self.assertTrue(comparer(ref, base('claimed', **change)))
+            self.assertTrue(comparer(base('expired', **change), c))
+
     def test_entrees_documentees(self):
         ec = json.loads(banc.ECARTS_C.read_text())
         tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]

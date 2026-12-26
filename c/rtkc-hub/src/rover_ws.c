@@ -7,10 +7,8 @@
  *   - avant la boucle principale, le Rust ne lit pas le WebSocket (sauf l'attente de la première
  *     GGA) : la lecture du rover est suspendue pendant la connexion au caster et la lecture de
  *     sa réponse ;
- *   - la boucle `select!` recrée à chaque tour l'attente de 30 s des données du caster : le tic
- *     de 5 s (premier tic immédiat, `tokio::time::interval`) la relance donc toujours, et
- *     « caster_silent » ne peut pas arriver. Le C fait de même (relance à chaque événement de la
- *     boucle) ; voir le défaut relevé dans docs/hub-c/suivi.md ;
+ *   - le délai de silence de la source ne repart ni au contrôle périodique
+ *     ni à la réception de messages du rover (R05 et R11) ;
  *   - fermeture : trame de fermeture (code, raison JSON), puis connexion lâchée ; une fermeture
  *     par le rover, une erreur de protocole ou un message de plus de 4 096 octets lâchent la
  *     connexion sans trame (« fermé par le rover »).
@@ -581,7 +579,7 @@ static void idle_cb(evutil_socket_t fd, short what, void *arg)
 	ws_close(arg, 1011, "caster_silent", "aucune donnée du caster depuis 30 s");
 }
 
-/* Nouveau tour de la boucle select! : l'attente de 30 s repart. */
+/* Armement à la connexion, sur lecture de la source et à la reprise. */
 static void loop_turn(mh_rws *s)
 {
 	if (s->st != S_RUN || !s->t_idle || s->paused)
@@ -705,7 +703,6 @@ static void check_cb(evutil_socket_t fd, short what, void *arg)
 		die(s, "mémoire");
 		return;
 	}
-	loop_turn(s);
 	if (s->p->device[0] && mh_gw_device_revoked(s->p->device)) {
 		ws_close(s, 4401, "token_revoked", "appareil révoqué");
 		return;
@@ -781,7 +778,6 @@ static bool on_message(mh_rws *s, mh_ws_kind kind, const unsigned char *ping, si
 		return false;
 	}
 	/* S_RUN */
-	loop_turn(s);
 	if (kind == MH_WS_BINARY) {
 		ws_close(s, 1008, "invalid_message", "message binaire refusé");
 		return false;

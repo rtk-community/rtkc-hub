@@ -65,3 +65,9 @@ fuzz-survey: $(B)/fuzz_survey
 	mkdir -p fuzz/corpus/fuzz_survey
 	$(B)/fuzz_survey -max_total_time=$(FUZZ_SECONDS) -max_len=65536 -timeout=10 -rss_limit_mb=2048 \
 	  -print_final_stats=1 fuzz/corpus/fuzz_survey
+
+.PHONY: check-survey-reprise
+check: check-survey-reprise
+check-survey-reprise: $(B)/mh-service-san $(B)/mh-ppp-san $(B)/mh-gnss-sim-san $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tests/test_survey_reprise.py $(B)/mh-service-san $(B)/mh-ppp-san \
+		$(B)/mh-gnss-sim-san $(B)/mh-hubctl-san

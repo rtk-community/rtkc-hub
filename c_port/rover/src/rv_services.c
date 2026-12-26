@@ -359,6 +359,15 @@ static bool str_is(const rj *v, const char *lit)
     return rj_as_str(v, &p, &n) && n == strlen(lit) && memcmp(p, lit, n) == 0;
 }
 
+/* Les alertes courantes ne valent que pour la liaison qui les a produites. */
+void rv_hub_nouvelle_session(rv_hub_status *h)
+{
+    rj_free(&h->active);
+    h->active = rj_obj();
+    rj_free(&h->alerts);
+    h->alerts = rj_arr();
+}
+
 void rv_hub_status_apply(rv_hub_status *h, const rj *ev)
 {
     const char *mp = "";
