@@ -13,7 +13,7 @@
   var ICONE = '<path d="M12 20V12"/><path d="M8.500 15.500a5 5 0 1 1 7 0M5.500 18.500a9 9 0 1 1 13 0"/>';
   var T = {
     fr: {
-      titre: "Casters publics", desc: "Les adresses publiques sous lesquelles le réseau sert ses corrections, chacune avec ses bases. Une demande de mise en service n’est pas une mise en service : l’état observé est montré à part.",
+      titre: "Casters publics", desc: "Les adresses publiques sous lesquelles le réseau sert ses corrections, chacune avec ses bases. Une demande de mise en service n’est pas une mise en service : l’état observé est montré à part. Rien n’est appliqué d’ici : ni DNS, ni port, ni caster ne changent sur la machine.",
       ajouter: "Ajouter un caster", casters: "Casters", surMax: function (n, m) { return n + " sur " + m + " possibles"; },
       th: ["Domaine", "Port clair", "Port TLS", "Bases", "Demandé", "Observé", ""], bases: "Bases", gerer: "Gérer",
       basesTel: "Bases publiées par caster", basesDe: function (d) { return "Bases de " + d; },
@@ -49,7 +49,7 @@
       aucunAcces: "Aucun accès DNS enregistré.", fait: "Fait."
     },
     en: {
-      titre: "Public casters", desc: "The public addresses under which the network serves its corrections, each with its bases. A request to go live is not going live: the observed state is shown separately.",
+      titre: "Public casters", desc: "The public addresses under which the network serves its corrections, each with its bases. A request to go live is not going live: the observed state is shown separately. Nothing is applied from here: no DNS, port or caster changes on the machine.",
       ajouter: "Add a caster", casters: "Casters", surMax: function (n, m) { return n + " of " + m + " possible"; },
       th: ["Domain", "Plain port", "TLS port", "Bases", "Requested", "Observed", ""], bases: "Bases", gerer: "Manage",
       basesTel: "Bases published by each caster", basesDe: function (d) { return "Bases of " + d; },

@@ -41,6 +41,25 @@ static void comparer(const struct near_table *t, const struct near_candidat *c, 
 			abort();
 		}
 	}
+	// Deux index partiels qui se recouvrent et couvrent tout (droits des comptes) : mêmes bases.
+	size_t indices[BASES_MAX];
+	for (size_t k = 0; k < n; k++) {
+		indices[k] = k;
+	}
+	struct near_table debut;
+	struct near_table fin;
+	if (near_table_construire_choix(&debut, c, indices, n / 2 + n % 2) &&
+	    near_table_construire_choix(&fin, c, indices + n / 3, n - n / 3)) {
+		struct near_resultat r = {0};
+		near_chercher_aussi(&debut, p, &r);
+		near_chercher_aussi(&fin, p, &r);
+		if (r.nb != a.nb || (r.nb > 0 && (r.c[0] != a.c[0] || r.d[0] != a.d[0])) ||
+		    (r.nb > 1 && (r.c[1] != a.c[1] || r.d[1] != a.d[1]))) {
+			abort();
+		}
+		near_table_liberer(&fin);
+	}
+	near_table_liberer(&debut);
 }
 
 static int bases_fixes[8];

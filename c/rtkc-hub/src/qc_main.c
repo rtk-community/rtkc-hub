@@ -55,6 +55,7 @@
 #include "ntrip.h"
 #include "poller.h"
 #include "qc.h"
+#include "suivi_sources.h"
 #include "rovers_comptes.h"
 #include "service_probe.h"
 #include "sky.h"
@@ -244,6 +245,7 @@ static char *jtext(json_t *v)
 typedef struct snap {
 	char *mp;
 	uint32_t score, sats;
+	int64_t date_ms;
 	bool has_position;
 	gc_station_position position;
 	char *receiver; /* nullptr : None */
@@ -283,8 +285,10 @@ static void snap_free(snap *s)
 	}
 }
 
-static void snap_put(const char *mp, const mh_qc_window *w)
+static void snap_put(const char *mp, const mh_qc_window *w, int64_t date_ms)
 {
+	if (!w->frames)
+		return;
 	char *receiver = w->has_receiver ? strndup(w->receiver.receiver.s, w->receiver.receiver.len) : nullptr;
 	pthread_mutex_lock(&snaps_mu);
 	snap **slot = snap_slot(mp);
@@ -305,6 +309,7 @@ static void snap_put(const char *mp, const mh_qc_window *w)
 			snap_free(fresh);
 		s = *slot;
 	}
+	s->date_ms = date_ms;
 	s->score = w->score;
 	s->sats = w->total_sats;
 	s->has_position = w->has_position;
@@ -704,7 +709,7 @@ static void *ecrire(void *arg)
 		else {
 			rc = store(e->t, &e->qc, date, &inseree, err, sizeof err);
 			if (!rc)
-				snap_put(e->t->mp, &e->qc);
+				snap_put(e->t->mp, &e->qc, e->debut);
 		}
 		if (rc)
 			mh_warn("%s : %s (%s)", e->t->mp, inseree ? "suivi incomplet" : "fenêtre perdue", err);
@@ -746,21 +751,25 @@ static bool ouvrir_ecritures(void)
  * « meteo:roti:<MP> » (24 h gardées), seulement si le réglage est encore allumé. */
 #define IONO_RELIRE_MS 60000
 
-static bool iono_reglage(double *masque)
+static bool iono_reglage(double *masque, bool *actif)
 {
 	*masque = 30.0;
 	PGresult *r = Q("SELECT value->>'enabled', value->>'elevation_mask_deg' FROM settings"
 			" WHERE key = 'meteo:iono' AND jsonb_typeof(value) = 'object'",
 			0, nullptr);
-	bool actif = false;
-	if (mh_db_ok(r) && PQntuples(r) == 1) {
-		actif = !PQgetisnull(r, 0, 0) && !strcmp(PQgetvalue(r, 0, 0), "true");
+	if (!mh_db_ok(r)) {
+		PQclear(r);
+		return false;
+	}
+	*actif = false;
+	if (PQntuples(r) == 1) {
+		*actif = !PQgetisnull(r, 0, 0) && !strcmp(PQgetvalue(r, 0, 0), "true");
 		double m = PQgetisnull(r, 0, 1) ? NAN : strtod(PQgetvalue(r, 0, 1), nullptr);
 		if (isfinite(m) && m >= 0 && m <= 60)
 			*masque = m;
 	}
 	PQclear(r);
-	return actif;
+	return true;
 }
 
 /* Le superviseur ne tient jamais le verrou pendant une lecture SQL. */
@@ -771,7 +780,9 @@ static double iono_angle;
 static void iono_actualiser(void)
 {
 	double angle;
-	bool actif = iono_reglage(&angle);
+	bool actif;
+	if (!iono_reglage(&angle, &actif))
+		return;
 	pthread_mutex_lock(&iono_mu);
 	iono_actif = actif;
 	iono_angle = angle;
@@ -842,6 +853,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 	ticker win = ticker_new(WINDOW_S * 1000), skyt = ticker_new(SKY_WINDOW_S * 1000);
 	ticker ionot = ticker_new(IONO_RELIRE_MS);
 	iono_suivre(t, a, io, masque);
+	(void)tick_due(&ionot);
 	(void)tick_due(&win);
 	(void)tick_due(&skyt);
 	uint32_t silent = 0;
@@ -951,7 +963,7 @@ static void *follow(void *arg)
 	}
 	mh_sky_set_shared(&sky, &shared_nav);
 	int64_t backoff = 2000;
-	bool down = false;
+	bool down = false, premiere = true;
 	int64_t down_since = 0;
 	mh_archiver arch;
 	bool has_arch = cfg.archive_days > 0 && !strcmp(t->origin, "local") &&
@@ -979,10 +991,13 @@ static void *follow(void *arg)
 		mh_wipe(e.password, sizeof e.password);
 		if (c) {
 			backoff = 2000;
-			if (down) {
+			if (resoudre_flux(&premiere, down)) {
 				down = false;
 				alert_resolve(key);
 			}
+			/* Connexion établie : relire avant le premier bloc. La boucle de
+			 * lecture et la file d'écriture n'interrogent pas ce réglage. */
+			iono_actualiser();
 			run(t, &a, &sky, c, has_arch ? &arch : nullptr, &io, &masque, err, sizeof err);
 			mh_ntrip_close(c);
 			if (stopped(&t->cancel))
@@ -992,7 +1007,7 @@ static void *follow(void *arg)
 			if (stopped(&t->cancel))
 				break;
 			mh_debug("%s : connexion impossible (%s)", t->mp, err);
-			int64_t now = now_unix_ms();
+			int64_t now = mono_ms();
 			if (!down) {
 				down = true;
 				down_since = now;
@@ -1517,8 +1532,10 @@ static void *eph_publisher(void *arg)
 				c.mountpoint = strdup(PQgetvalue(r, 0, 1));
 				c.password = PQgetisnull(r, 0, 2) ? nullptr : strdup(PQgetvalue(r, 0, 2));
 			}
+			bool complete = c.has && c.mountpoint && (PQgetisnull(r, 0, 2) || c.password);
+			bool valide = recharger_eph(mh_db_ok(r) && PQntuples(r) <= 1, c.has, complete);
 			PQclear(r);
-			if (!eph_conf_eq(&c, &conf)) {
+			if (valide && !eph_conf_eq(&c, &conf)) {
 				/* point de montage ou mot de passe changé : nouvelle connexion */
 				mh_ntrip_close(source);
 				source = nullptr;
@@ -1664,6 +1681,8 @@ static int benches(char *err, size_t el)
 			pthread_mutex_lock(&snaps_mu);
 			for (size_t k = 0; k < nm; k++) {
 				const snap *s = *snap_slot(m[k].mountpoint);
+				if (s && !mesure_recente(mono_ms(), s->date_ms, WINDOW_S))
+					s = nullptr;
 				m[k].score = s ? (int64_t)s->score : -1;
 				m[k].sats = s ? s->sats : 0;
 				if (s && s->has_position) {

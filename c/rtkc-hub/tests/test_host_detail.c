@@ -63,6 +63,18 @@ int main(void)
 	CHECK(json_is_array(json_object_get(x, "data")));
 	json_decref(x);
 	mh_host_sans_detail_c(nullptr);
+	json_t *liste = json_pack("[{s:s},{s:s},{s:s},{s:s}]", "title", "Processeur", "title", "Défaut SMART",
+				  "title", "Avertissement SMART", "title", "Nouveau conseil");
+	CHECK(liste && json_array_size(liste) == 4);
+	mh_host_codes(liste);
+	const char *attendus[] = {"processeur", "stockage_smart", "stockage_smart"};
+	for (size_t i = 0; i < 3; i++) {
+		const char *code = json_string_value(json_object_get(json_array_get(liste, i), "code"));
+		CHECK(code && !strcmp(code, attendus[i]));
+	}
+	CHECK(!json_object_get(json_array_get(liste, 3), "code"));
+	CHECK(json_array_size(liste) == 4);
+	json_decref(liste);
 	printf("test_host_detail : %d vérifications, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;
 }

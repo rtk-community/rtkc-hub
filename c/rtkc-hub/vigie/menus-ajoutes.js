@@ -29,25 +29,29 @@ var VigieMenus = (function () {
       });
     });
   });
-  function reseau(me) {
-    var permis = me && (me.role === "admin" || me.role === "operator");
-    ["fr", "en"].forEach(function (lg) {
-      var g = VIGIE_GABARITS[lg], s = g && g.sous && g.sous["caster.html"];
-      if (!s || !Array.isArray(s.liens)) { return; }
-      var liens = s.liens.filter(function (l) { return l[0] !== "moteurs.html" && l[0] !== "vbs-plus.html" && l[0] !== "meteo.html"; });
-      var i = liens.findIndex(function (l) { return l[0] === "vbs.html"; });
-      if (i >= 0) {
-        liens.splice(i, 0, ["moteurs.html", lg === "en" ? "Correction engines" : "Moteurs de correction"]);
-        if (permis) { liens.splice(i + 2, 0, ["vbs-plus.html", "VBS+"]); }
-      }
-      // Toujours visible, même éteinte : c'est là qu'on l'allume. Visible de tous ceux qui voient Réseau.
-      liens.push(["meteo.html", lg === "en" ? "Weather and ionosphere" : "Météo et ionosphère"]);
-      s.liens = liens;
+  var groupes = {}, equipe = false;
+  function famille(lg, page) {
+    return (groupes[lg] || []).find(function (f) {
+      return f.page === page || f.liens.some(function (l) { return l[0] === page; });
     });
-    return permis;
+  }
+  function reseau(me) {
+    equipe = !!me && (me.role === "admin" || me.role === "operator");
+    ["fr", "en"].forEach(function (lg) {
+      var s = VIGIE_GABARITS[lg].sous["caster.html"], en = lg === "en";
+      if (!s) { return; }
+      groupes[lg] = [
+        {page:"flux.html", nom:"Corrections", liens:[["flux.html", en ? "Path" : "Trajet"], ["sessions.html", en ? "Connections" : "Connexions"]]},
+        {page:"moteurs.html", nom:en ? "NEAR and VBS" : "NEAR et VBS", liens:[["moteurs.html",equipe ? "NEAR" : en ? "Mountpoints" : "Points de montage"], ["vbs.html","VBS"]].concat(equipe ? [["vbs-plus.html","VBS+"]] : [])},
+        {page:"positions.html", nom:en ? "SSR and PPP" : "SSR et PPP", liens:[
+          ["positions.html",en ? "Base positions" : "Position des bases"], ["ssr.html",en ? "SSR sources" : "Sources SSR"], ["ginan.html","Ginan"]]},
+        {page:"caster.html", nom:"Caster", liens:[["caster.html","Caster"], ["transformations.html","Transformations"]]},
+        {page:"meteo.html", nom:en ? "Weather and ionosphere" : "Météo et ionosphère", liens:[]}
+      ];
+      s.liens = groupes[lg].map(function (f) { return [f.page, f.nom]; });
+    });
+    return equipe;
   }
   reseau(null);
-  // La coquille donne le compte qu'elle a déjà lu, avant le premier rendu (coquille.js, charger) :
-  // aucune requête de plus, et le menu est complet dès le premier dessin.
-  return {reseau:reseau};
+  return {reseau:reseau, famille:famille, equipe:function () { return equipe; }};
 })();

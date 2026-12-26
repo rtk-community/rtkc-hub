@@ -80,6 +80,7 @@ const T = {
     const main = () => vis().locator('main');
     const ouvrir = async () => {
       await p.goto(HUB + '/vigie/bases-moderation.html', { waitUntil: 'networkidle' });
+      await main().locator('#bm-avance > summary').click();
       await p.waitForFunction((x) => { const m = document.querySelector('[data-lang]:not([hidden]) main'); return m && m.innerText.includes(x); }, T[lg].regle, { timeout: 20000 });
     };
     return { ctx, p, api, vis, main, ouvrir };
@@ -103,18 +104,18 @@ const T = {
       eq(await A.main().locator('section', { hasText: T.fr.bloc }).count(), 0, 'éteint : pas de bloc « Bases que le hub ne peut pas juger »');
       // Un clic demande confirmation ; Échap annule sans rien écrire.
       await bouton.click();
-      const voile = () => A.vis().locator('.voile');
+      const voile = () => A.vis().locator('.ap[aria-labelledby=bm-question]');
       await voile().waitFor();
-      eq(await voile().locator('h2').innerText(), 'Activer « ne peut pas juger » ?', 'clic : confirmation demandée');
+      eq(await voile().locator('#bm-question').innerText(), 'Activer « ne peut pas juger » ?', 'clic : confirmation demandée');
       await A.p.keyboard.press('Escape');
-      await A.p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) .voile'), null, { timeout: 15000 });
+      await A.p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) .ap[aria-labelledby=bm-question]'), null, { timeout: 15000 });
       eq((await A.api('GET', '/api/v1/watch/uncertainty')).j.enabled, false, 'Échap : rien d\'écrit');
       // Au clavier, puis confirmé.
       await bouton.focus();
       await A.p.keyboard.press('Enter');
       await voile().waitFor();
       await voile().getByRole('button', { name: 'Activer' }).click();
-      await A.p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) .voile'), null, { timeout: 15000 });
+      await A.p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) .ap[aria-labelledby=bm-question]'), null, { timeout: 15000 });
       await A.p.waitForFunction(() => /« Ne peut pas juger » activé\./.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
       ok(true, 'annonce : « Ne peut pas juger » activé.');
       eq((await A.api('GET', '/api/v1/watch/uncertainty')).j.enabled, true, 'confirmé : réglage allumé, relu par l\'API');
@@ -135,7 +136,7 @@ const T = {
         for (const lg of ['fr', 'en']) {
           const O = await session(a.operateur, a['mdp-lecteur'], lg);
           await O.ouvrir();
-          eq(await O.main().locator('#bw-enregistrer').count(), 1, `opérateur (${lg}) : il peut régler le reste de la surveillance`);
+          eq(await O.main().locator('[data-op=seuils]').count(), 1, `opérateur (${lg}) : il peut régler le reste de la surveillance`);
           eq(await O.main().locator('#bw-incertain').count(), 0, `opérateur (${lg}) : pas d'interrupteur à actionner`);
           eq(await O.main().locator('span[role=img][aria-label="' + T[lg].regle + T[lg].active + '"]').count(), 1, `opérateur (${lg}) : état « activé » montré`);
           eq((await O.main().locator('#bw-incertain-admin').innerText()).trim(), T[lg].admin, `opérateur (${lg}) : mention « ${T[lg].admin} »`);
@@ -149,7 +150,8 @@ const T = {
         const wb = (await A.api('GET', '/api/v1/watch/bases')).j;
         const inc = wb.filter((w) => w.verdict === 'uncertain');
         eq(inc.map((w) => w.mountpoint).sort(), ['PEU2', 'SANSP'], `${lg} : l'API rend SANSP et PEU2 « uncertain »`);
-        const bloc = A.main().locator('section', { hasText: T[lg].bloc });
+        await A.main().locator('#bm-reseau > summary').click();
+        const bloc = A.main().locator('section[data-incertaines]', { hasText: T[lg].bloc });
         eq(await bloc.count(), 1, `${lg} : bloc « ${T[lg].bloc} »`);
         eq(await bloc.locator('tbody tr').count(), 2, `${lg} : une ligne par base`);
         const txt = await bloc.innerText();
@@ -157,9 +159,9 @@ const T = {
         ok(txt.includes(T[lg].sansp), `${lg} : raison de SANSP dans la langue affichée (« ${T[lg].sansp} »)`);
         ok(txt.includes(T[lg].peu), `${lg} : raison de PEU2 dans la langue affichée (« ${T[lg].peu} »)`);
         if (lg === 'en') ok(!txt.includes('ne peut pas juger'), 'en : aucune raison restée en français');
-        const ano = A.main().locator('section', { hasText: T[lg].anomalies });
-        eq(await ano.locator('tbody tr').count(), wb.filter((w) => w.verdict !== 'ok' && w.verdict !== 'uncertain').length, `${lg} : anomalies sans les « ne peut pas juger »`);
-        ok(!(await ano.innerText()).includes('SANSP') && !(await ano.innerText()).includes('PEU2'), `${lg} : SANSP et PEU2 absentes des anomalies`);
+        const ano = A.main().locator('.at > li[data-verdict]:not([data-verdict=""]):not([data-verdict=ok]):not([data-verdict=uncertain])');
+        eq(await ano.count(), wb.filter((w) => w.verdict !== 'ok' && w.verdict !== 'uncertain').length, `${lg} : anomalies sans les « ne peut pas juger »`);
+        ok(!((await ano.allInnerTexts()).join(' ')).includes('SANSP') && !((await ano.allInnerTexts()).join(' ')).includes('PEU2'), `${lg} : SANSP et PEU2 absentes des anomalies`);
         ok((await A.main().innerText()).includes(T[lg].verdict), `${lg} : compteur « ${T[lg].verdict} » dans l'en-tête de la surveillance`);
         eq(await A.main().locator('#bw-incertain').getAttribute('aria-label'), T[lg].regle + T[lg].active, `${lg} : interrupteur affiché allumé`);
         if (lg === 'fr') {

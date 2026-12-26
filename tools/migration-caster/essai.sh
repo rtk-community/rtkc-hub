@@ -26,5 +26,8 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     build/test/test_config
     build/test/test_schema
     sh tests/binaire.sh build/test/caster
+    # La configuration livrée passe le contrôle, et une clé ajoutée au schéma y est connue.
+    build/test/caster -c "$ici/../../deploy/caster/caster.yaml" --check-migration > "$travail/livree"
+    grep -q ' : near_respect_rights — active$' "$travail/livree"
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
 )

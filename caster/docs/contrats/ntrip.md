@@ -180,12 +180,29 @@ msm7_4`) : [`rtcm-filtre.md`](rtcm-filtre.md), banc 12.
 - **Règle** : sans base servie, la plus proche ; sinon une autre base n'est prise que si elle
   est plus proche de **plus de** `hysteresis_m` (500 par défaut, 0 vaut absent : p13, 298,78 m
   gardée, 802 m changée) ; une base courante qui n'est plus candidate (`no-near` posé, ligne STR
-  retirée au rechargement) est quittée malgré l'hystérésis (banc 11). Aucune candidate : la base
-  courante reste, **même devenue `no-near`** (ou retirée de la sourcetable) quand il n'y a aucune
-  autre candidate : le rover garde ses corrections plutôt que rien. **Décision attendue du
-  propriétaire** (relecture des PR 34 et 35) : garder ce choix, ou laisser le rover sans base
-  (aucun flux jusqu'au retour d'une candidate) pour qu'une base mise de côté ne serve plus
-  personne. Comportement de l'ancien caster dans ce cas : non observé.
+  retirée au rechargement) est quittée malgré l'hystérésis (banc 11).
+- **Base courante devenue inadmissible, sans remplaçante** (depuis le 25/12/2026 ; avant, le rover
+  la gardait) : l'envoi s'arrête, la connexion reste ouverte (`Leaving virtual source A: no base
+  allowed for this rover, waiting` ; `/virtual` : `served_by: "none"`, `last_reason:
+  "base_ecartee"`, sans bascule de plus). `idle_max_delay` ferme ensuite la connexion comme pour
+  tout rover à qui rien n'est envoyé. Le service reprend seul dès qu'une base est admise : au
+  rechargement qui la rend, ou à la GGA suivante si c'est une source qui arrive.
+- **Délai après un rechargement** : un rover qui envoie ses GGA quitte la base à son calcul suivant
+  (ci-dessus, banc 11) ; les autres au plus tard **13 s** après le rechargement, même sans aucune
+  GGA, depuis leur dernière position. Avec `near_respect_rights`, tous aussitôt. Les rovers dont la
+  base reste admise ne sont ni coupés ni déplacés.
+- **Droits des comptes** (extension, clé `near_respect_rights`, **absente ou `false` : rien ne
+  change** ; `true` dans la configuration livrée par le hub) : avec `rover_auth_file`, un rover n'a
+  comme candidates que les bases qu'il pourrait demander par leur nom : celles ouvertes à tous
+  (ligne `public`), et celles de son compte (nommées, par un groupe, ou `*` : toutes). Vaut pour
+  tout point de montage virtuel et pour le repli du VBS ; la fenêtre du VBS (§ 6), elle, se juge
+  sur toutes les candidates (aucune n'est servie par là). `no-near`, `ppp_rtk_mountpoints` et les
+  autres exclusions restent prioritaires, pour un compte `*` aussi. Le droit au seul point
+  de montage `NEAR` ne donne donc plus aucune base réservée. Un rover entré sur un point de montage
+  **public** n'est pas identifié, même s'il envoie un compte (`acces.md` § 2.1) : il a les bases
+  ouvertes à tous. La règle d'accès WebAssembly n'est consultée que pour le point de montage
+  demandé, pas pour chaque base. Essais : instances « near-droits » et « near-retrait » de
+  `tests/virtuels.py`, `essai_index_partiels` de `tests/test_near.c`, `fuzz_near`.
 - **Abonnement** : `Switching virtual source from (null) to BASE1`, `subscription done to BASE1`,
   puis la **dernière trame 1005 ou 1006** (CRC juste) reçue de cette base est envoyée au rover
   avant son flux (banc 03 r1, r2, r3 et 11 : la 1005 envoyée par la base avant l'arrivée du

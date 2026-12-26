@@ -64,6 +64,7 @@ void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_positions(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -167,6 +168,9 @@ void mh_h_c_seul_meteo_tro_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_tro_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controle_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controles(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_historique(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_deplacement(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_mouvement_vu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_regle_base_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_regles_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_nom_hub_lire(mh_ctx *c) __attribute__((weak));
@@ -181,6 +185,10 @@ void mh_h_c_seul_planif_ajouter(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_retirer(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_maj_suivi(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_versions_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_versions_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_versions_chercher(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_polices(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_publiques(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_publiques_bilan_brouillon(mh_ctx *c) __attribute__((weak));
@@ -193,6 +201,8 @@ void mh_h_c_seul_publiques_recepteurs_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_publiques_recepteurs_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_publiques_reglages_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_publiques_reglages_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_near_preview(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_near_state(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_roles(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_access_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_rover_accounts_connections(mh_ctx *c) __attribute__((weak));
@@ -266,6 +276,7 @@ void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vendor_echarts(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vigie(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_corrections(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engines(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engine_recommend(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engine_mounts(mh_ctx *c) __attribute__((weak));
@@ -895,6 +906,11 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/host/scheduled", mh_h_c_seul_planif_regler, 0, "c_seul::planif_regler"},
 	{"POST", "/api/v1/host/scheduled", mh_h_c_seul_planif_ajouter, 0, "c_seul::planif_ajouter"},
 	{"DELETE", "/api/v1/host/scheduled/{id}", mh_h_c_seul_planif_retirer, 0, "c_seul::planif_retirer"},
+	/* src/routes_versions.c : versions publiées du hub (bandeau de Vigie, Système › Mises à jour). */
+	{"GET", "/api/v1/host/release", mh_h_c_seul_versions_lire, 0, "c_seul::versions_lire"},
+	{"PUT", "/api/v1/host/release", mh_h_c_seul_versions_regler, 0, "c_seul::versions_regler"},
+	{"POST", "/api/v1/host/release/search", mh_h_c_seul_versions_chercher, 0, "c_seul::versions_chercher"},
+	{"GET", "/api/v1/host/update-progress", mh_h_c_seul_maj_suivi, 0, "c_seul::maj_suivi"},
 	{"GET", "/api/v1/caster/settings", mh_h_c_seul_caster_settings, 0, "c_seul::caster_settings"},
 	{"PUT", "/api/v1/caster/settings", mh_h_c_seul_caster_settings_regler, 0, "c_seul::caster_settings_regler"},
 	{"POST", "/api/v1/caster/hot-reload", mh_h_c_seul_caster_hot_reload, 0, "c_seul::caster_hot_reload"},
@@ -946,6 +962,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/ssr/history", mh_h_c_seul_ssr_history, 0, "c_seul::ssr_history"},
 	/* Âges des corrections SSR par constellation et par source, éteint par défaut (src/routes_ssr_obs.c,
 	 * docs/hub-c/ssr-observe.md). */
+	{"GET", "/api/v1/positions", mh_h_c_seul_positions, 0, "c_seul::positions"},
 	{"GET", "/api/v1/ssr/ages", mh_h_c_seul_ssr_ages, 0, "c_seul::ssr_ages"},
 	{"GET", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_lire, 0, "c_seul::ssr_ages_reglage_lire"},
 	{"PUT", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_regler, 0, "c_seul::ssr_ages_reglage_regler"},
@@ -1009,6 +1026,8 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/rover-accounts/{id}", mh_h_c_seul_rover_accounts_get, 0, "c_seul::rover_accounts_get"},
 	{"PATCH", "/api/v1/rover-accounts/{id}", mh_h_c_seul_rover_accounts_update, 0, "c_seul::rover_accounts_update"},
 	{"DELETE", "/api/v1/rover-accounts/{id}", mh_h_c_seul_rover_accounts_delete, 0, "c_seul::rover_accounts_delete"},
+	{"POST", "/api/v1/near/preview", mh_h_c_seul_near_preview, 0, "c_seul::near_preview"},
+	{"GET", "/api/v1/near/state", mh_h_c_seul_near_state, 0, "c_seul::near_state"},
 	{"PUT", "/api/v1/rover-access", mh_h_c_seul_rover_access_put, 0, "c_seul::rover_access_put"},
 	{"GET", "/api/v1/rover-accounts/{id}/connections", mh_h_c_seul_rover_accounts_connections, 0, "c_seul::rover_accounts_connections"},
 	{"GET", "/api/v1/rover-access/journal", mh_h_c_seul_rover_journal_get, 0, "c_seul::rover_journal_get"},
@@ -1035,6 +1054,9 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/moderation/controls/{code}", mh_h_c_seul_moderation_controle_regler, 0, "c_seul::moderation_controle_regler"},
 	/* Règles automatiques des bases (src/routes_bases_regles.c, tables base_rules et base_rule_actions,
 	 * migration 0164 ; décision D7 du 16/12/2026) : toutes allumées par défaut. */
+	{"GET", "/api/v1/moderation/base-rules/history", mh_h_c_seul_moderation_historique, 0, "c_seul::moderation_historique"},
+	{"PUT", "/api/v1/moderation/moved-action", mh_h_c_seul_moderation_deplacement, 0, "c_seul::moderation_deplacement"},
+	{"POST", "/api/v1/moderation/bases/{mp}/motion-seen", mh_h_c_seul_moderation_mouvement_vu, 0, "c_seul::moderation_mouvement_vu"},
 	{"GET", "/api/v1/moderation/base-rules", mh_h_c_seul_moderation_regles_bases, 0, "c_seul::moderation_regles_bases"},
 	{"PUT", "/api/v1/moderation/base-rules/{code}", mh_h_c_seul_moderation_regle_base_regler, 0, "c_seul::moderation_regle_base_regler"},
 	/* Demande de nouvelle moyenne par la Station (src/routes_demande_moyenne.c, table base_survey_requests,
@@ -1051,6 +1073,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
 	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
 	/* Contrat des moteurs et publications locales de VBS+. */
+	{"GET", "/api/v1/corrections", mh_h_c_seul_corrections, 0, "c_seul::corrections"},
 	{"GET", "/api/v1/engines", mh_h_c_seul_engines, 0, "c_seul::engines"},
 	{"PUT", "/api/v1/engines/recommendations", mh_h_c_seul_engine_recommend, 0, "c_seul::engine_recommend"},
 	{"GET", "/api/v1/engines/mountpoints", mh_h_c_seul_engine_mounts, 0, "c_seul::engine_mounts"},

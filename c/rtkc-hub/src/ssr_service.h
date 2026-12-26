@@ -46,6 +46,10 @@ typedef struct mh_ssr_task {
 	char status[16];
 	pthread_t th;
 	_Atomic bool cancel, done;
+	_Atomic int64_t connexion_ms;
+	int64_t tour_connexion;
+	unsigned perimees, indisponibles;
+	bool perimee; /* réservée à la boucle de supervision */
 	const mh_ssr_ctx *ctx;
 	struct mh_ssr_task *next;
 } mh_ssr_task;

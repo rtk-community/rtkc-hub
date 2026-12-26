@@ -10,13 +10,11 @@ Chaque moteur de corrections garde son point de montage. Un exploitant peut en c
 |---|---|---|---|
 | RTK proche | NEAR | Sélection de la base admissible la plus proche et relais de ses corrections sur NEAR | Service de base en lecture seule, allumé par défaut |
 | RTK réseau | VBS+ | Station virtuelle, flux VBSP | Supervision et demande locale, éteint par défaut, non validé |
-| RTK réseau | VBS | Station virtuelle, flux de corrections | Pas encore branché au catalogue |
-| PPP/SSR | PPP | Positionnement précis calculé par Ginan, flux de corrections | Pas encore branché au catalogue |
-| PPP/SSR | SSR | Corrections d’état calculées par Ginan, flux de corrections | Pas encore branché au catalogue |
-| PPP/SSR | MRTKLIB v0.7.20 | PPP-RTK envisagé, flux de corrections | BSD-2-Clause, non validé, pas encore branché |
-| Contrôle des bases | RTKLIB-EX v2.5.1 | Positions ou contrôles, aucun point de montage | BSD-2-Clause, non validé, pas encore branché |
+| RTK réseau | VBS | Station virtuelle, flux de corrections | Réglé dans sa page (**Réseau › NEAR et VBS › VBS**) |
+| PPP/SSR | PPP | Position précise des bases, pour contrôler leurs coordonnées ; aucun flux pour les rovers | Réglé dans sa page (**Réseau › SSR et PPP › Position des bases**) |
+| PPP/SSR | SSR | Combinaison de corrections d’orbite et d’horloge, publiée sur le caster | Réglé dans sa page (**Réseau › SSR et PPP › Sources SSR**) |
 
-Les fiches PPP et SSR renvoient à **Consulter · Calculs GNSS**. Une fiche « Pas encore branché » décrit une sortie envisagée et ne propose aucune activation. La page propre à chaque service reste indépendante. Le catalogue ne configure ni le routage NTRIP ni la table des sources.
+Les fiches VBS, PPP et SSR mènent à la page où chaque service se règle ; elles n’activent rien. Le catalogue de l’API garde deux emplacements réservés, MRTKLIB et RTKLIB-EX (`connected: false`) : aucun de ces programmes n’est dans le hub, donc Vigie ne les montre pas. Le catalogue ne configure ni le routage NTRIP ni la table des sources.
 
 Le badge « Non validé » identifie les moteurs concernés. Sur VBS+, un liseré et la mention « Allumé sans validation » signalent une activation demandée ou un service observé en diffusion. Vérifier séparément l’état daté. Une demande enregistrée peut rester sans effet si aucune intégration ne la lit.
 

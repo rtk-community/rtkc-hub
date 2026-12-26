@@ -489,7 +489,17 @@ json_t *mh_host_suggest(const json_t *last, const json_t *state, bool avg_row, c
 	if (json_is_true(at(up, "reboot_required")))
 		push(v, nullptr, "warn", "Redémarrage requis",
 		     "Un noyau ou une bibliothèque système mis à jour attend un redémarrage (à faire hors des créneaux d'usage).");
-	if (as_u64(at(up, "hub_behind"), &n) && n > 0) {
+	/* Un hôte qui lit les versions publiées : c'est la version qui s'annonce (routes_versions.c), pas
+	 * chaque commit. Le retard sur la branche reste écrit dans Système › Mises à jour. Code local modifié
+	 * (versions « divergentes ») : aucune version ne s'annonce, le conseil d'avant reste. */
+	bool par_version = json_is_object(at(up, "hub_releases"));
+	size_t k;
+	const json_t *e;
+	json_array_foreach(at(at(up, "hub_releases"), "items"), k, e) {
+		const char *etat = json_string_value(at(e, "state"));
+		par_version = par_version && !(etat && !strcmp(etat, "divergente"));
+	}
+	if (!par_version && as_u64(at(up, "hub_behind"), &n) && n > 0) {
 		mh_buf m;
 		mh_buf_init(&m, 0);
 		mh_buf_putf(&m, "%" PRIu64 " commit%s en retard sur la branche ", n, n > 1 ? "s" : "");
@@ -538,4 +548,46 @@ void mh_host_sans_detail_c(json_t *last)
 	json_array_foreach(json_object_get(json_object_get(d, "storage"), "disks"), i, x)
 		if (json_is_object(x))
 			json_object_del(x, "transport");
+}
+
+/* Les titres historiques restent inchangés. Seule la vue détaillée reçoit les codes. */
+void mh_host_codes(json_t *suggestions)
+{
+	static const struct {
+		const char *titre, *code;
+	} table[] = {
+		{"Agent serveur absent", "agent_absent"},
+		{"Refroidissement", "refroidissement"},
+		{"Alimentation ou bridage", "bridage"},
+		{"Mémoire vive", "memoire_vive"},
+		{"Processeur", "processeur"},
+		{"Disque", "disque"},
+		{"Base de données", "base_donnees"},
+		{"Marge mémoire", "marge_memoire"},
+		{"Conteneur instable", "service_instable"},
+		{"Sauvegarde chiffrée", "sauvegarde"},
+		{"Mises à jour système", "maj_systeme"},
+		{"Redémarrage requis", "redemarrage"},
+		{"Mise à jour du hub", "maj_hub"},
+		{"Rien à signaler", "rien"},
+		{"Disque presque plein", "stockage_plein"},
+		{"Inventaire disque incomplet", "stockage_inventaire"},
+		{"Capacité disque inconnue", "stockage_inventaire"},
+		{"Défaut SMART", "stockage_smart"},
+		{"Avertissement SMART", "stockage_smart"},
+		{"SMART inconnu", "stockage_smart"},
+		{"Données sur carte SD", "stockage_place"},
+	};
+	size_t i;
+	json_t *s;
+	json_array_foreach(suggestions, i, s) {
+		const char *titre = json_string_value(json_object_get(s, "title"));
+		if (!titre)
+			continue;
+		for (size_t j = 0; j < sizeof table / sizeof table[0]; j++)
+			if (strcmp(titre, table[j].titre) == 0) {
+				json_object_set_new(s, "code", json_string(table[j].code));
+				break;
+			}
+	}
 }

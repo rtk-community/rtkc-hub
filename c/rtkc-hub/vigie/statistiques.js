@@ -72,6 +72,7 @@
       eteintT: function (n) { return "Désactivé : " + n; }, eteint: "Rien n’est enregistré tant que ce réglage est coupé.", activer: "Activer dans Système › Données",
       inconnuT: "Donnée inconnue", reessayer: "Réessayer", inconnuCourt: "donnée inconnue", reserveCourt: "réservé aux opérateurs", pasEncore: "rien encore mesuré",
       inconnuRovers: "L’historique du caster n’a pas pu être relu. La valeur n’est pas zéro : elle n’est pas connue.",
+      inconnuPics: "Des données sont sorties sur cette période, mais le hub n’a aucun relevé de rovers. La valeur n’est pas zéro : elle n’est pas connue.",
       inconnuPays: "La disponibilité des pays n’a pas pu être lue. La valeur n’est pas zéro : elle n’est pas connue.",
       inconnuRtcm: "Le comptage des messages n’a pas pu être lu. La valeur n’est pas zéro : elle n’est pas connue.",
       collectes: { disponibilite: "historiques de disponibilité", rtcm: "comptage des messages RTCM", rovers_distincts: "rovers différents" },
@@ -152,6 +153,7 @@
       eteintT: function (n) { return "Turned off: " + n; }, eteint: "Nothing is recorded while this setting is off.", activer: "Turn on in System › Data",
       inconnuT: "Data unknown", reessayer: "Try again", inconnuCourt: "data unknown", reserveCourt: "operators only", pasEncore: "nothing measured yet",
       inconnuRovers: "The caster history could not be read back. The value is not zero: it is not known.",
+      inconnuPics: "Data went out over this period, but the hub has no rover reading. The value is not zero: it is not known.",
       inconnuPays: "The availability of the countries could not be read. The value is not zero: it is not known.",
       inconnuRtcm: "The message count could not be read. The value is not zero: it is not known.",
       collectes: { disponibilite: "availability history", rtcm: "RTCM message count", rovers_distincts: "distinct rovers" },
@@ -367,7 +369,7 @@
       nb++;
       if (!pic || point.n > pic.n) { pic = point; }
     });
-    if (!pic) { return { etat: VA.etat("vide", t.videT, t.videRovers) }; }
+    if (!pic) { return { etat: VA.etat("vide", t.videT, t.videRovers), vide: true }; }
     return { pts: pts, heure: heure, pic: pic, nb: nb };
   }
 
@@ -763,8 +765,14 @@
     // du hub pour ce compte, réponse illisible, ou rien encore mesuré sur la période.
     var sous = function (x, collecte) {
       if (VA.enErreur(x)) { return VA.refuse(x) ? t.reserveCourt : t.inconnuCourt; }
-      return collecte && x && x.enabled === false ? t.eteintT(nomCollecte(t, collecte)) : t.pasEncore;
+      return collecte && x && x.enabled === false ? t.eteintT(nomCollecte(t, collecte)) : x === r && tx > 0 ? t.inconnuCourt : t.pasEncore;
     };
+    // Des données sont sorties : aucune session, aucun rover ou aucun pic enregistré est alors un relevé
+    // qui manque, pas un vrai zéro. Heures et rovers comptent depuis 0 h UTC (`from`), le trafic sur des
+    // heures glissantes : juste après minuit UTC, le trafic de la veille ne dit rien de la journée neuve.
+    var des = VA.enErreur(r) ? NaN : Date.parse(r.from), txDes = !tr || !Number.isFinite(des) ? tx : sommeMesuree(tr.lignes.filter(function (x) { return x.t0 >= des; }), "tx");
+    if (txDes > 0 && hs === 0 && !r.sessions) { hs = null; }
+    if (txDes > 0 && dist === 0) { dist = null; }
     var srcTx = p[0] > HEURES_RESEAU ? d.csv : n;
     var k = '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">' +
       VA.chiffre(t.dispo, pct === null ? "—" : VA.nb(pct, lg, 2), pct === null ? "" : "%", pct === null ? sous(a, "disponibilite") : lib) +
@@ -772,6 +780,7 @@
       VA.chiffre(t.heures, hs === null ? "—" : VA.nb(hs, lg, hs >= 100 ? 0 : 1), hs === null ? "" : "h", hs === null ? sous(r) : lib) +
       VA.chiffre(t.sorties, o[0], o[1], tx === null ? sous(srcTx) : lib) + "</div></section>";
     var s2 = serieRovers(lg, t, d, p), parHeure = p[1] === 1;
+    if (s2.vide && tx > 0) { s2.etat = VA.etat("inconnu", t.inconnuT, t.inconnuPics); }
     var corpsR = s2.etat || courbe(s2, t, lib, lg);
     var c1 = VA.carte("user", t.carteRovers, parHeure ? t.picHeure : t.picJour, corpsR, "c7");
     // des fonctions ajoutées (accord du propriétaire) et les réglages des durées gardées.

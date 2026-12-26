@@ -42,6 +42,10 @@ def rep(**corps):
 
 # Déclencheur posé dans la base du C : chaque moyenne PPP reçoit les réglages de sa base, comme les note
 # le service PPP du C (le hub refuse d'adopter une moyenne sans réglages).
+NEAR_ANTENNES = ("CREATE FUNCTION banc_near_antennes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM "
+                 "setval(pg_get_serial_sequence('alerts', 'id'), NEW.id, false); RETURN NULL; END $$; "
+                 "CREATE TRIGGER banc_near_antennes BEFORE INSERT ON alerts FOR EACH ROW "
+                 "WHEN (NEW.key = 'near:antennes') EXECUTE FUNCTION banc_near_antennes()")
 MOYENNE_NOTEE = (
     'CREATE FUNCTION banc_reglages_moyenne() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN '
     'INSERT INTO base_ppp_mean_settings (mountpoint, settings) SELECT NEW.mountpoint, ppp_mean_settings(NEW.mountpoint) '
@@ -142,7 +146,7 @@ class EcartsC(unittest.TestCase):
                           "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
                           "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
                           "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
-                          MOYENNE_NOTEE])
+                          MOYENNE_NOTEE, NEAR_ANTENNES])
         cond = self.rg['ecarts_voulus']['base_rules']
         self.assertEqual(cond, "code IN ('muette', 'deplacee') AND updated_by IS NULL")
         # Minimum du serveur de l'adoption PPP (propre au C) : sa seule clé est déclarée dans settings.
@@ -176,6 +180,22 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(out['sessions'], base['sessions'])
         self.assertEqual(banc.ecart_c_lignes_rust({}, base), base)
 
+    def test_textes_rust_verifies(self):
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'moteur_surveillance')
+        self.assertEqual([e['table'] for e in rg['ecarts_c_textes_rust']], ['alerts', 'station_events'])
+        self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_textes_rust']))
+        ligne = lambda qui, e='+0.000': json.dumps(  # noqa: E731
+            {'message': f'référence alignée sur le réseau par {qui} : E {e}'}, sort_keys=True, ensure_ascii=False)
+        rust = {t: [ligne('operateur')] for t in ('alerts', 'station_events')}
+        attendu, fautes = banc.ecart_c_textes_rust(rg, rust)
+        self.assertEqual(fautes, [])
+        bon = {t: [ligne('le compte n° 4')] for t in rust}
+        self.assertEqual(banc.comparer_bases(attendu, bon), [])
+        for faux in (rust, {t: [ligne('le compte n° 5')] for t in rust}, {t: [ligne('le compte n° 4', '+0.001')] for t in rust}):
+            self.assertTrue(banc.comparer_bases(attendu, faux))
+        self.assertEqual(len(banc.ecart_c_textes_rust(rg, bon)[1]), 2)
+        self.assertEqual(banc.ecarts_c_du_scenario(rg, 'rovers')['ecarts_c_textes_rust'], [])
+
     def test_requetes_du_fichier_existent(self):
         # Chaque requête déclarée existe, une fois, dans chacun de ses scénarios ; aucun scénario inconnu.
         self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])
@@ -184,6 +204,12 @@ class EcartsC(unittest.TestCase):
                 scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())
                 rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), s)
                 self.assertEqual(banc.ecart_c_requetes_controle(scen, rg), [], (s, e['requetes']))
+        # Préparation propre au C : sans sa remise en état, la suite du scénario serait faussée.
+        scen = {'nom': 's', 'requetes': [{'nom': 'r', 'chemin': '/'}]}
+        e = {'requetes': ['r'], 'rust': {'statut': 200}, 'c': {'statut': 200}, 'sql_avant': 'SELECT 1'}
+        self.assertEqual(len(banc.ecart_c_requetes_controle(scen, {'ecarts_c_requetes': [e]})), 1)
+        e['sql_apres'] = 'SELECT 2'
+        self.assertEqual(banc.ecart_c_requetes_controle(scen, {'ecarts_c_requetes': [e]}), [])
         for e in self.rg['ecarts_c_corps_tous']:
             for s in e['scenarios']:
                 scen = json.loads((banc.SCENARIOS / f'{s}.json').read_text())

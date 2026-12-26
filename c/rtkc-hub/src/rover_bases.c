@@ -13,6 +13,7 @@
 #include "json.h"
 #include "outils_routes.h"
 #include "rover.h"
+#include "rovers_comptes_db.h"
 #include "sql_rust.h"
 #include "text.h"
 
@@ -136,6 +137,30 @@ static double r2(double v)
 	return round(v * 100.0) / 100.0;
 }
 
+/* Bases que NEAR ne choisit pas (propre au hub C, near.h) : retirées par un opérateur, antenne
+ * déplacée, ou réservées aux comptes. Tout le réseau réservé : le caster ne reçoit pas de marque pour
+ * les bases réservées une à une, NEAR les sert donc encore. Triées octet par octet. */
+#define SQL_HORS_NEAR                                                                              \
+	"SELECT mountpoint FROM (SELECT mountpoint FROM base_near WHERE excluded OR moved_at IS NOT NULL\n" \
+	" UNION SELECT mountpoint FROM rover_reserved_mounts WHERE NOT EXISTS (SELECT 1 FROM settings\n" \
+	"   WHERE key = '" MH_RC_REGLAGE "' AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)) x\n" \
+	" ORDER BY mountpoint COLLATE \"C\""
+
+static bool hors_near(const PGresult *hn, const char *mp)
+{
+	int lo = 0, hi = PQntuples(hn);
+	while (lo < hi) {
+		int m = lo + (hi - lo) / 2, c = strcmp(PQgetvalue(hn, m, 0), mp);
+		if (c == 0)
+			return true;
+		if (c < 0)
+			lo = m + 1;
+		else
+			hi = m;
+	}
+	return false;
+}
+
 /* rover::public_bases sans requête : 0 et les bases, ou -1 et `*err` (résultat en erreur, à
  * prendre ; nullptr : mémoire). */
 int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
@@ -150,10 +175,17 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 		*err = r;
 		return -1;
 	}
+	PGresult *hn = mh_q(db, SQL_HORS_NEAR, 0, nullptr, nullptr);
+	if (!mh_db_ok(hn)) {
+		PQclear(r);
+		*err = hn;
+		return -1;
+	}
 	int n = PQntuples(r);
 	pub_base *b = n ? calloc((size_t)n, sizeof *b) : nullptr;
 	if (n && !b) {
 		PQclear(r);
+		PQclear(hn);
 		return -1;
 	}
 	for (int i = 0; i < n; i++) {
@@ -218,12 +250,14 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 			json_decref(bands);
 			json_decref(msgs);
 			PQclear(r);
+			PQclear(hn);
 			mh_pub_free(b, (size_t)n);
 				return -1;
 		}
 		bool ssr_only = nm > 0 && !any_obs, proxy = !strcmp(origin, "proxy");
 		bool near = !ssr_only && (proxy || !strcmp(state, "validation") || !strcmp(state, "active") ||
-					  !strcmp(state, "degraded"));
+					  !strcmp(state, "degraded")) &&
+			    !hors_near(hn, PQgetvalue(r, i, 0));
 		double lat = strtod(PQgetvalue(r, i, 4), nullptr), lon = strtod(PQgetvalue(r, i, 5), nullptr);
 		bool has_age = !PQgetisnull(r, i, 6);
 		double age = has_age ? strtod(PQgetvalue(r, i, 6), nullptr) : 0.0;
@@ -264,11 +298,13 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 		json_decref(msgs);
 		if (!b[i].mp || !b[i].json || !b[i].state || !b[i].verdict) {
 			PQclear(r);
+			PQclear(hn);
 			mh_pub_free(b, (size_t)n);
 				return -1;
 		}
 	}
 	PQclear(r);
+	PQclear(hn);
 	*out = b;
 	*nout = (size_t)n;
 	return 0;

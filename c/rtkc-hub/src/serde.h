@@ -66,6 +66,7 @@ typedef struct mh_field {
 	const char *name;
 	mh_field_type type;
 	bool dflt; /* #[serde(default)] : peut manquer aussi dans la forme liste */
+	bool c_seul; /* clé propre au hub C, en fin de tableau : hors de la forme liste, qui reste celle du Rust */
 	bool deny; /* sous-structure en #[serde(deny_unknown_fields)] */
 	/* sous-structure (MH_T_STRUCT, MH_T_OPT_STRUCT) : champs fournis par l'appelant */
 	struct mh_field *sub;

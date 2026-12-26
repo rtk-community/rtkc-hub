@@ -138,7 +138,7 @@ la carte. S'en passer demande de servir les tuiles depuis le hub : c'est une aut
 Réglage de démarrage : `MH_CSP_MODE=rapport` (défaut) ou `MH_CSP_MODE=bloquant`. Toute autre valeur
 empêche le hub de démarrer (il ne devine pas un réglage de sécurité).
 
-**Réglage dans le back-office** (propre au hub C) : menu Système › Serveur, onglet **Sécurité**.
+**Réglage dans le back-office** (propre au hub C) : menu Système › Pages publiques, rubrique **Avancé**.
 Un administrateur choisit le mode ; il s'applique tout de suite, sans redémarrage, et l'emporte
 sur `MH_CSP_MODE`. Le choix est gardé dans la table `settings` (clé `securite:csp`), sans migration
 et sans nom de compte. Aide : manuel § 22 (`/manuel#securite-des-pages` sur le hub C, `/aide#…` sur le hub Rust, `/help#page-security`).

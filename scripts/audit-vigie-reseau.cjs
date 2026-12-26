@@ -160,50 +160,58 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     r = await api('DELETE', '/api/v1/sessions/41');
     eq(r.s, 404, 'sessions : couper une session terminée → 404 du hub');
 
-    // ---- Flux : chiffres des cartes = overview, VBS et SSR du hub.
-    const ov2 = (await api('GET', '/api/v1/overview')).j;
-    const vbs = (await api('GET', '/api/v1/vbs')).j;
-    const ssr = (await api('GET', '/api/v1/ssr')).j;
-    await ouvrir('flux.html');
-    const so2 = ov2.sessions_open || {};
-    const diffusent = (so2.source || 0) + (so2.source_fetcher || 0);
-    const cartes = main().locator('.g > a.p');
-    const actifs = Number(ov2.bases_by_state && ov2.bases_by_state.active) || 0;
-    eq(await cartes.nth(0).locator(':scope > span').nth(1).textContent(), actifs + (actifs > 1 ? ' points de montage' : ' point de montage'), 'flux : bases en service = overview');
-    ok((await cartes.nth(0).locator(':scope > span').nth(3).textContent()).startsWith(diffusent + (diffusent > 1 ? ' diffusent' : ' diffuse')), 'flux : sources qui diffusent = sessions sources du hub (' + diffusent + ')');
-    const surVbs = Number(vbs.sessions && vbs.sessions.rovers_on_mountpoint) || 0;
-    const surSsr = Number(ssr.consumers && ssr.consumers.sessions) || 0;
-    const reels = Math.max(0, (so2.client || 0) - surVbs - surSsr);
-    ok((await cartes.nth(0).locator(':scope > span').nth(3).textContent()).endsWith(reels + (reels > 1 ? ' rovers' : ' rover')), 'flux : rovers sur les bases réelles = rovers du hub moins VBS et SSR (' + reels + ')');
-    eq(await cartes.nth(2).locator(':scope > span').nth(3).locator('span').last().textContent(), surSsr + (surSsr > 1 ? ' rovers' : ' rover') + ' · ' +
-      (Number(ssr.consumers && ssr.consumers.ppp_bases) || 0) + ((Number(ssr.consumers && ssr.consumers.ppp_bases) || 0) > 1 ? ' bases' : ' base'), 'flux : SSR, rovers et bases du hub');
-    // Ginan : « en essai » seulement si son service a écrit ses fichiers (ginan_state du hub).
-    const gst = ssr.ginan && ssr.ginan.status;
-    const gAttendu = !ssr.config.ginan_enabled || gst === 'disabled' ? 'éteint' : gst === 'error' ? 'en erreur' : gst === 'written' || gst === 'unchanged' ? 'en essai' :
-      gst === 'no_dir' ? 'dossier non défini' : !gst ? 'pas encore lancé' : 'inconnu';
-    eq((await cartes.nth(3).locator(':scope > span').nth(3).textContent()).replace(/\d+ rovers?$|—$/, ''), gAttendu,
-      'flux : état de Ginan = état du service dans le hub (' + JSON.stringify(gst) + ', activé : ' + ssr.config.ginan_enabled + ')');
-    // Les autres états de Ginan, réponse du hub remplacée (le banc ne lance pas Ginan) : aucun « en essai » sans fichiers écrits.
-    for (const [etat, texte] of [['no_dir', 'dossier non défini'], ['error', 'en erreur'], [null, 'pas encore lancé'], ['unchanged', 'en essai']]) {
-      const corps = JSON.parse(JSON.stringify(ssr));
-      corps.config.ginan_enabled = true;
-      corps.ginan = etat === null ? null : { id: 1, status: etat };
-      await p.route('**/api/v1/ssr', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(corps) }));
-      await ouvrir('flux.html');
-      eq((await main().locator('.g > a.p').nth(3).locator(':scope > span').nth(3).textContent()).replace(/\d+ rovers?$|—$/, ''), texte, 'flux : Ginan « ' + etat + ' » → « ' + texte + ' » (réponse remplacée)');
-      await p.unroute('**/api/v1/ssr');
+    // Les lignes et les compteurs viennent du même instantané du hub.
+    const trajet = (await api('GET', '/api/v1/corrections')).j;
+    eq(trajet.schema, 'rtkc.corrections/1', 'flux : version de la réponse');
+    const chemin = k => main().locator('.tj > .k-' + k);
+    async function comparerTrajet(d) {
+      eq(await main().locator('.tj > li').count(), d.lines.length, 'flux : autant de lignes que de services allumés');
+      for (const l of d.lines) {
+        const ligne = chemin(l.kind);
+        eq(await ligne.count(), 1, 'flux : une ligne pour ' + l.kind);
+        eq(await ligne.locator('.cel').count(), 4, 'flux : origine, traitement, sortie et rovers de ' + l.kind);
+        const nombre = async sel => (await ligne.locator(sel).innerText()).replace(/[  ]/g, '').split(' ')[0];
+        const nb = l.kind === 'dir' ? l.from?.ok : l.from?.count;
+        if (Number.isInteger(nb)) eq(await nombre('.de b'), String(nb), 'flux : entrées de ' + l.kind);
+        if (l.out?.mountpoints?.length) {
+          eq(await ligne.locator('.so b').innerText(), l.out.mountpoints.slice(0, 2).join(' · '), 'flux : sorties de ' + l.kind);
+        } else if (Number.isInteger(l.out?.count)) {
+          eq(await nombre('.so b'), String(l.out.count), 'flux : sorties de ' + l.kind);
+        }
+        eq(await nombre('.ro b'), String(l.rovers?.total ?? '?'), 'flux : rovers de ' + l.kind);
+      }
+      for (const k of d.off) eq(await chemin(k).count(), 0, 'flux : service éteint hors trajet, ' + k);
     }
     await ouvrir('flux.html');
-    // Page Vigie « Bases » si elle est intégrée au hub (Vigie.faite), sinon celle de l'ancienne interface.
-    const basesVigie = await p.evaluate(() => Vigie.faite('bases.html'));
-    await main().locator('.g > a.p').nth(0).click();
-    await p.waitForURL(basesVigie ? /\/vigie\/bases\.html$/ : /\/#\/bases$/);
-    ok(true, 'flux : carte « Bases réelles » → page Bases ' + (basesVigie ? 'de Vigie (bases.html)' : 'de l\'ancienne interface'));
-    await ouvrir('flux.html');
-    const ginanVigie = await p.evaluate(() => Vigie.faite('ginan.html'));
-    await main().locator('.g > a.p').nth(3).click();
-    await p.waitForURL(ginanVigie ? /\/vigie\/ginan\.html$/ : /\/#\/moteur\/ginan$/);
-    ok(true, 'flux : carte Ginan → page Ginan ' + (ginanVigie ? 'de Vigie (ginan.html)' : 'de l\'ancienne interface'));
+    await comparerTrajet(trajet);
+    for (const k of ['dir', 'near']) eq(await chemin(k).count(), 1, 'trajet réel de ' + k);
+    await chemin('dir').locator('.hub').click();
+    await p.waitForURL('**/vigie/bases.html');
+    ok(true, 'flux : la base choisie ouvre Bases');
+    // Le banc ne lance pas Ginan. Chaque cause et la reprise ont une ligne distincte.
+    function avecFlux(cause) {
+      const ligne = (kind, nom, total) => ({ kind, state: 'ok', from: { count: 3, ok: 3 },
+        out: { count: 1, mountpoints: [nom] }, rovers: { total, fixed: total } });
+      return { ...trajet, observed: { state: 'ok' }, off: trajet.off.filter(k => !['ssr', 'vbs'].includes(k)),
+        lines: [...trajet.lines.filter(l => !['ssr', 'vbs'].includes(l.kind)), ligne('vbs', 'VBS', 5),
+          { ...ligne('ssr', 'SSR', 7), state: cause ? 'broken' : 'ok', cause }] };
+    }
+    const simulerFlux = cause => p.route('**/api/v1/corrections', q => q.fulfill({ json: avecFlux(cause) }));
+    for (const [cause, texte] of [['ginan_no_dir', 'Ginan · dossier non défini'], ['ginan_error', 'Ginan en erreur'],
+      ['ginan_not_run', 'Ginan · pas encore lancé'], ['ginan_no_stream', 'Ginan · flux absent'], [null, 'en service']]) {
+      await simulerFlux(cause);
+      await ouvrir('flux.html');
+      await comparerTrajet(avecFlux(cause));
+      const ssr = chemin('ssr');
+      ok((await ssr.innerText()).includes(texte), 'flux : ' + texte);
+      eq(await ssr.locator('.stop').count(), cause ? 1 : 0, 'flux : interruption de Ginan ' + (cause || 'levée'));
+      await p.unroute('**/api/v1/corrections');
+    }
+    await chemin('ssr').locator('.hub').click();
+    await p.waitForURL('**/vigie/ssr.html');
+    await main().locator('.r2 a[href="ginan.html"]').click();
+    await p.waitForURL('**/vigie/ginan.html');
+    ok(true, 'flux : SSR et Ginan ouvre Sources puis Ginan');
 
     // ---- Caster : bandeau, régénérer, recharger, onglet Sourcetable, inspecteur RTCM.
     await ouvrir('caster.html');
@@ -240,7 +248,7 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     eq(await message(/^(Caster rechargé|Échec)/), 'Caster rechargé.', 'caster : « Recharger sans couper » réussit');
     eq(journal().slice(n1).filter((l) => l === 'POST reload').length, 1, 'caster : un « reload » de plus au caster');
     // Onglet Sourcetable : sources locales, casters amont, nœuds, mémoire, métriques, points virtuels.
-    await main().locator('nav[aria-label] a').nth(2).click();
+    await main().locator('nav[aria-label]:not(.r2) a').nth(2).click();
     await p.waitForFunction(() => document.querySelector('#cs-mp'));
     const status = (await api('GET', '/api/v1/caster/status')).j;
     const loc = Object.values(status.livesources.LOCAL.livesources);
@@ -257,7 +265,7 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     for (let i = 0; i < 30 && virt.state !== 'ok'; i++) { await attendre(500); virt = (await api('GET', '/api/v1/caster/virtual')).j; }
     eq(virt.state, 'ok', 'caster : points virtuels relevés par la collecte (GET /virtual, Authorization: Basic)');
     await ouvrir('caster.html');
-    await main().locator('nav[aria-label] a').nth(2).click();
+    await main().locator('nav[aria-label]:not(.r2) a').nth(2).click();
     await p.waitForFunction(() => document.querySelector('#cs-mp'));
     const vsec = main().locator('section').filter({ hasText: 'Points de montage virtuels' }).first();
     eq(await vsec.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent))),
@@ -279,8 +287,8 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(journal().some((l) => /^NTRIP GET \/AUD_A HTTP\/1\.1/.test(l)), 'caster : l\'inspecteur s\'est abonné au point de montage AUD_A (journal NTRIP)');
     // Journal : « Régénérer » et « Recharger » n'y sont pas (seuls les réglages le sont) ; rien de faux.
     await ouvrir('caster.html');
-    await main().locator('nav[aria-label] a').nth(4).click();
-    await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current]').textContent));
+    await main().locator('nav[aria-label]:not(.r2) a').nth(4).click();
+    await p.waitForFunction(() => /Journal/.test(document.querySelector('[data-lang]:not([hidden]) main nav:not(.r2) a[aria-current]').textContent));
     set = (await api('GET', '/api/v1/caster/settings')).j;
     eq(await main().locator('tbody tr').count(), set.journal.length, 'caster : journal = changements gardés par le hub (' + set.journal.length + ')');
     // « Prendre les choix recommandés », accepté (l'essai du groupe ne joue que le refus) : chaque
@@ -314,13 +322,20 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     eq(await main().locator(':scope > div:not(.ph):not(.g) > a').evaluateAll((as) => as.map((x) => x.firstChild.textContent)), ['All', 'Rovers', 'Sources', 'Internal'], 'anglais : puces des sessions');
     ok(await main().locator('.g > section:first-child tbody tr').count() === 2 && /History/.test(await main().textContent()), 'anglais : sessions ouvertes et historique du hub');
     await ouvrir('flux.html');
-    eq(await main().locator('h1').textContent(), 'Correction streams', 'anglais : flux');
+    eq(await main().locator('h1').textContent(), 'Corrections', 'anglais : flux');
     await ouvrir('transformations.html');
     eq(await main().locator('h1').textContent(), 'Transformations', 'anglais : transformations');
     ok(/New transformation/.test(await main().locator('.ph').textContent()), 'anglais : « New transformation »');
     await p.setViewportSize({ width: 360, height: 800 });
     await ouvrir('flux.html');
-    ok(await main().locator('svg[role="img"]').count() === 0 && await main().locator('section.p.c12 > div[style*="border-top"]').count() === 8, 'téléphone : schéma du flux en liste (8 liaisons)');
+    // Téléphone : les quatre colonnes du trajet se replient sans perdre une liaison.
+    const chemins = () => main().locator('.tj > li .chb').evaluateAll(bs => bs.map(b => b.dataset.k));
+    eq(await chemins(), trajet.lines.map(l => l.kind), 'téléphone : chaque liaison du hub, dans le même ordre');
+    await simulerFlux(null);
+    await ouvrir('flux.html');
+    eq(await chemins(), [...trajet.lines.map(l => l.kind).filter(k => !['vbs', 'ssr'].includes(k)), 'vbs', 'ssr'], 'téléphone : VBS et SSR allumés');
+    await comparerTrajet(avecFlux(null));
+    await p.unroute('**/api/v1/corrections');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : rien ne dépasse en largeur (flux)');
     await ouvrir('sessions.html');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : rien ne dépasse en largeur (sessions)');

@@ -552,10 +552,44 @@ const char *mh_origin_allowed(const mh_http_head *h, const mh_strlist *allowed)
 
 /* ------------------------------------------------------------------ portée d'un compte IA */
 
-/* agent::check_scope du Rust. Le chemin jugé est celui que le routeur sert
- * (mh_http_request_path), comme le Rust juge celui d'OriginalUri : avec la cible brute,
- * « GET http://hôte/api/v1/moderation/journal » échappait à la règle alors que le routeur servait
- * la route (audit de décembre 2026, H-04). */
+/* Seules lectures permises à un compte IA. Écart voulu avec agent::check_scope du Rust, qui
+ * n'interdisait que quelques chemins : une route nouvelle est ici refusée d'office. En ajouter une
+ * demande de vérifier ce qu'elle rend et de la déclarer dans tools/essai_portee_ia.py, qui parcourt
+ * toutes les routes GET du hub. « {} » : un segment quelconque, non vide. */
+static const char *const LECTURES_IA[] = {
+	/* outils de rtkc-mcp (mcp_tools.h) */
+	"/api/v1/agent/brief", "/api/v1/agent/proposals", "/api/v1/alerts", "/api/v1/bases", "/api/v1/bases/{}",
+	"/api/v1/bases/{}/hybrid", "/api/v1/bases/{}/network", "/api/v1/bases/{}/qc", "/api/v1/bases/{}/rtk",
+	"/api/v1/bases/{}/sky", "/api/v1/rovers/stats", "/api/v1/search", "/api/v1/ssr", "/api/v1/stats/rtcm",
+	"/api/v1/streams/{}/health", "/manuel",
+	/* vue d'ensemble, caster et moteur (manuel, « Comptes IA ») ; budget de l'assistant */
+	"/api/v1/ai/budget", "/api/v1/caster/status", "/api/v1/monitoring", "/api/v1/network", "/api/v1/overview",
+	"/api/v1/ppp", "/api/v1/ppp/bases/{}", "/api/v1/ppp/bases/{}/history"};
+
+static bool chemin_suit(const char *motif, const char *p, size_t n)
+{
+	size_t i = 0;
+	while (*motif) {
+		if (motif[0] == '{' && motif[1] == '}') {
+			size_t debut = i;
+			while (i < n && p[i] != '/')
+				i++;
+			if (i == debut)
+				return false;
+			motif += 2;
+		} else if (i < n && p[i] == *motif) {
+			i++;
+			motif++;
+		} else {
+			return false;
+		}
+	}
+	return i == n;
+}
+
+/* Le chemin jugé est celui que le routeur sert (mh_http_request_path), comme le Rust juge celui
+ * d'OriginalUri : avec la cible brute, une cible en forme absolue échappait à la règle alors que le
+ * routeur servait la route (audit de décembre 2026, H-04). */
 bool mh_agent_in_scope(const mh_http_head *h)
 {
 	mh_slice path = mh_http_request_path(h);
@@ -569,25 +603,10 @@ bool mh_agent_in_scope(const mh_http_head *h)
 		return true;
 	if (m != MH_M_GET && m != MH_M_HEAD)
 		return false;
-	static const char rov[] = "/api/v1/rovers/", mod[] = "/api/v1/moderation", ws[] = "/api/v1/ws";
-	if (n >= sizeof rov - 1 && !memcmp(p, rov, sizeof rov - 1)) {
-		size_t rn = n - (sizeof rov - 1);
-		if (rn != 0 && !(rn == 5 && !memcmp(p + sizeof rov - 1, "stats", 5)))
-			return false;
-	}
-	if (n >= sizeof mod - 1 && !memcmp(p, mod, sizeof mod - 1))
-		return false;
-	if (n == sizeof ws - 1 && !memcmp(p, ws, n))
-		return false;
-	/* Données des rovers ajoutées côté C (comptes, connexions, journal d'accès, usage, rovers
-	 * suivis par la VBS) : même règle que « /api/v1/rovers/… », un compte IA ne les lit pas. */
-	static const char *const ROVERS_C[] = {"/api/v1/rover-accounts", "/api/v1/rover-access", "/api/v1/vbs/rovers"};
-	for (size_t i = 0; i < sizeof ROVERS_C / sizeof ROVERS_C[0]; i++) {
-		size_t l = strlen(ROVERS_C[i]);
-		if (n >= l && !memcmp(p, ROVERS_C[i], l) && (n == l || p[l] == '/'))
-			return false;
-	}
-	return true;
+	for (size_t i = 0; i < sizeof LECTURES_IA / sizeof LECTURES_IA[0]; i++)
+		if (chemin_suit(LECTURES_IA[i], p, n))
+			return true;
+	return false;
 }
 
 /* ------------------------------------------------------------------ adresse du client */
