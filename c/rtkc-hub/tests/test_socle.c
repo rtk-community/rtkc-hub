@@ -1090,6 +1090,13 @@ static void corps_json(void)
 	CHECK(!strcmp(serde_msg("[\"a\",\"b\"]", &e), "ok"));
 	CHECK(!strcmp(serde_msg("[\"a\"]", &e),
 		      "Failed to deserialize the JSON body into the target type: invalid length 1, expected struct Login with 3 elements at line 1 column 5"));
+	/* Clé propre au hub C : lue dans un objet, hors de la forme liste (celle du Rust). */
+	mh_field f[2] = {{.name = "n", .type = MH_T_I64}, {.name = "plus", .type = MH_T_OPT_BOOL, .c_seul = true}};
+	mh_buf_reset(&e);
+	CHECK(mh_serde_struct("{\"n\":1,\"plus\":true}", 19, "S", f, 2, &e) == 0 && f[1].present && f[1].b);
+	mh_field g[2] = {{.name = "n", .type = MH_T_I64}, {.name = "plus", .type = MH_T_OPT_BOOL, .c_seul = true}};
+	CHECK(mh_serde_struct("[7]", 3, "S", g, 2, &e) == 0 && g[0].i == 7 && !g[1].present);
+	CHECK(mh_serde_struct("[7,true]", 8, "S", g, 2, &e) != 0);
 	mh_buf_free(&e);
 	CHECK(mh_json_content_type("application/json; charset=utf-8", 31));
 	CHECK(mh_json_content_type("Application/vnd.x+JSON", 22));

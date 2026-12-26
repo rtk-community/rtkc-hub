@@ -42,6 +42,10 @@ def rep(**corps):
 
 # Déclencheur posé dans la base du C : chaque moyenne PPP reçoit les réglages de sa base, comme les note
 # le service PPP du C (le hub refuse d'adopter une moyenne sans réglages).
+NEAR_ANTENNES = ("CREATE FUNCTION banc_near_antennes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM "
+                 "setval(pg_get_serial_sequence('alerts', 'id'), NEW.id, false); RETURN NULL; END $$; "
+                 "CREATE TRIGGER banc_near_antennes BEFORE INSERT ON alerts FOR EACH ROW "
+                 "WHEN (NEW.key = 'near:antennes') EXECUTE FUNCTION banc_near_antennes()")
 MOYENNE_NOTEE = (
     'CREATE FUNCTION banc_reglages_moyenne() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN '
     'INSERT INTO base_ppp_mean_settings (mountpoint, settings) SELECT NEW.mountpoint, ppp_mean_settings(NEW.mountpoint) '
@@ -142,7 +146,7 @@ class EcartsC(unittest.TestCase):
                           "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
                           "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
                           "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",
-                          MOYENNE_NOTEE])
+                          MOYENNE_NOTEE, NEAR_ANTENNES])
         cond = self.rg['ecarts_voulus']['base_rules']
         self.assertEqual(cond, "code IN ('muette', 'deplacee') AND updated_by IS NULL")
         # Minimum du serveur de l'adoption PPP (propre au C) : sa seule clé est déclarée dans settings.

@@ -415,8 +415,9 @@ function decroissant(l) {
   ok(await bandeau(p).count() === 1, 'Bases : bandeau présent');
   ok(/DEMO01/.test(t) && /DEMO05/.test(t), 'Bases : bases fictives listées');
   ok(await main(p).locator('[data-fictif]').count() >= 1, 'Bases : étiquette « fictif »');
-  const cases = main(p).locator('[role="group"] input[type="checkbox"]');
+  const cases = main(p).locator('input[data-coche]');
   const nc = await cases.count();
+  ok(nc > 0, 'Bases : une case d\'action groupée par base de la liste');
   if (nc) {
     const actives = await cases.evaluateAll((l) => l.filter((x) => !x.disabled).length);
     ok(actives === 0, 'Bases : cases d\'action groupée désactivées pour les bases fictives (' + nc + ' cases)');

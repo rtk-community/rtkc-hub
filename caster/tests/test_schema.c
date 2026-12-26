@@ -531,6 +531,7 @@ static void essai_defauts_lus(void)
 			config_nom_niveau(cfg.log_level));
 	VERIFIE(json_is_false(json_object_get(propriete("metrics"), "default")) && !cfg.metrics);
 	VERIFIE(json_is_false(json_object_get(propriete("virtual_api"), "default")) && !cfg.virtual_api);
+	VERIFIE(json_is_false(json_object_get(propriete("near_respect_rights"), "default")) && !cfg.near_respect_rights);
 	VERIFIE(json_is_false(json_object_get(propriete("listen.tls"), "default")) && !cfg.listen[0].tls);
 	// Défaut non fixé : pas de « default », marque x-non-fixe.
 	VERIFIE_ENTIERS(cfg.ntripsrv_default_write_timeout, CONFIG_NON_FIXE);

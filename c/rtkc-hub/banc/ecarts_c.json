@@ -139,6 +139,11 @@
     "ou": "version = 191 AND description = 'point reference'",
     "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; réglages de la moyenne PPP notés à part, fonction ppp_mean_settings et table base_ppp_mean_settings ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "8b900c7"
+   },
+   {
+    "ou": "version = 192 AND description = 'near bases'",
+    "raison": "migration 0192 (table base_near : bases retirées de NEAR par un opérateur ou d'office, hub C seulement, docs/hub-c/near-bases.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "e268f51"
    }
   ],
   "base_ppp_mean_settings": {
@@ -782,6 +787,12 @@
    "raison": "les scénarios moteur_ppp, surveillance et surveillance_vbs posent des moyennes PPP dans base_ppp_state comme le ferait le service PPP du Rust, qui ne note pas les réglages du calcul ; le hub C refuse d'adopter une moyenne sans réglages notés. Dans la base du C seulement, chaque moyenne posée reçoit les réglages de la base à cet instant, comme les note le service PPP du C ; les refus (réglages changés ou non notés) sont essayés par tools/essai_point_reference.py",
    "decision": "réunion des corrections graves du 24/12/2026 : une moyenne calculée avec d'autres réglages n'est jamais adoptée (docs/hub-c/adoption-ppp.md)",
    "commit": "c3ca2d0"
+  },
+  {
+   "sql": "CREATE FUNCTION banc_near_antennes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM setval(pg_get_serial_sequence('alerts', 'id'), NEW.id, false); RETURN NULL; END $$; CREATE TRIGGER banc_near_antennes BEFORE INSERT ON alerts FOR EACH ROW WHEN (NEW.key = 'near:antennes') EXECUTE FUNCTION banc_near_antennes()",
+   "raison": "NEAR base par base (hub C seulement, docs/hub-c/near-bases.md) : quand la surveillance dit déplacées deux bases au moins et plus d'un quart de celles dont la position est contrôlée, le hub C ouvre l'alerte « near:antennes » ; le scénario surveillance en a 2 sur 5. Seule cette alerte est retenue dans la base du C, et son numéro rendu ; les autres restent comparées. L'alerte elle-même est essayée par make essai-near",
+   "decision": "plan NEAR validé par le propriétaire (retrait d'office d'une base déplacée, sans vider NEAR)",
+   "commit": "f685bbf"
   }
  ],
  "scores": [

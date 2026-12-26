@@ -1428,6 +1428,7 @@ var Vigie = (function () {
       var mp = r[c.mountpoint], vu = A(r[c.last_seen_s]), at = typeof vu === "number" ? new Date(t - vu * 1000).toISOString() : null, demo = r[c.demo] === 1;
       bases.push({ mountpoint: mp, identifier: r[c.identifier], state: mot(r[c.state]), origin: mot(r[c.origin]), lat: r[c.lat], lon: r[c.lon], clients_now: r[c.clients_now],
         qc_enabled: r[c.qc_enabled] === 1, owner_id: A(r[c.owner_id]), country: mot(r[c.country]), last_seen_at: at, demo: demo });
+      if (doc.near && doc.near[mp]) { bases[bases.length - 1].near = doc.near[mp]; }
       live.push({ mountpoint: mp, live: A(r[c.live]) === null ? null : r[c.live] === 1, silent_s: A(r[c.silent_s]), last_seen_at: at, demo: demo });
       extras.push({ mountpoint: mp, situation: mot(r[c.situation]), ellipsoidal_height_m: r[c.ellipsoidal_height_m], orthometric_height_m: r[c.orthometric_height_m],
         country: lieu(r[c.pays]), region: lieu(r[c.region]), demo: demo });

@@ -12,7 +12,8 @@
  *                               (vue=carte : comptes, emprise, rovers regroupés par mailles)
  *   GET /api/v1/bases-compact   toutes les bases (non archivées), en colonnes : ce que les pages
  *                               Accueil et Bases tirent de /bases, /bases-live et /bases-extras
- *                               (booléens en 0/1 ; -1 = absent dans les colonnes d'indices et d'entiers)
+ *                               (booléens en 0/1 ; -1 = absent dans les colonnes d'indices et d'entiers) ;
+ *                               « near » : {base: objet near de /bases}, seulement les bases écartées de NEAR
  *
  * Mêmes données que les routes d'origine : celles-ci sont appelées ici, telles quelles (mêmes droits :
  * leur refus est rendu tel quel), et les objets fictifs du mode démonstration sont ajoutés quand il
@@ -1036,7 +1037,7 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 		return;
 	}
 	int st = 0;
-	json_t *items = json_array(), *live = nullptr, *ext = nullptr, *doc = nullptr, *pa = nullptr;
+	json_t *items = json_array(), *live = nullptr, *ext = nullptr, *doc = nullptr, *pa = nullptr, *near = nullptr;
 	if (!items) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		return;
@@ -1076,7 +1077,8 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 	/* Bases proxy absentes de la table des sources (bases_absentes.h) : hors des lignes et des
 	 * comptes, comme dans /bases-live ; leur nombre est rendu à part (« absentes »). */
 	pa = json_object();
-	if (!pl || !pe || !mots || !imots || !lieux || !ilieux || !rows || !pa)
+	near = json_object();
+	if (!near || !pl || !pe || !mots || !imots || !lieux || !ilieux || !rows || !pa)
 		goto panne;
 	json_array_foreach(json_object_get(live, "absentes_mp"), i, x) if (json_is_string(x) && json_object_set_new(pa, json_string_value(x), json_true()) != 0) goto panne;
 	json_array_foreach(items, i, x)
@@ -1095,6 +1097,9 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 		const char *mp = str(x, "mountpoint"), *e = str(x, "state");
 		if (!mp || (e && !strcmp(e, "archived")) || json_object_get(pa, mp))
 			continue;
+		/* NEAR (near.h) : seules les bases qu'il ne sert pas, comme la clé « near » de /bases. */
+		if (json_object_get(x, "near") && json_object_set(near, mp, json_object_get(x, "near")) != 0)
+			goto panne;
 		const json_t *l = json_object_get(pl, mp), *xe = json_object_get(pe, mp);
 		const json_t *lv = json_object_get(l, "live"), *ow = json_object_get(x, "owner_id");
 		const char *vu = str(l, "last_seen_at") ? str(l, "last_seen_at") : str(x, "last_seen_at");
@@ -1144,7 +1149,8 @@ void mh_h_c_seul_bases_compactes(mh_ctx *c)
 			"champs", "mountpoint", "identifier", "state", "origin", "lat", "lon", "clients_now", "qc_enabled", "owner_id",
 			"country", "live", "silent_s", "last_seen_s", "situation", "ellipsoidal_height_m", "orthometric_height_m",
 			"pays", "region", "demo", "mots", mots, "lieux", lieux, "lignes", rows);
-	if (!doc || json_object_set_new(doc, "absentes", json_integer((json_int_t)json_object_size(pa))) != 0)
+	if (!doc || json_object_set_new(doc, "absentes", json_integer((json_int_t)json_object_size(pa))) != 0 ||
+	    (json_object_size(near) && json_object_set(doc, "near", near) != 0))
 		goto panne;
 fin:
 	mh_resp_json(c, 200, doc);
@@ -1155,6 +1161,7 @@ panne:
 	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 sortie:
 	json_decref(pa);
+	json_decref(near);
 	json_decref(items);
 	json_decref(live);
 	json_decref(ext);

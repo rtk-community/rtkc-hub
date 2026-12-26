@@ -267,8 +267,27 @@ required** option: any source of this base arriving outside the tunnel is discon
 
 ### Bulk actions
 
-Tick bases (or filter) then **Bulk actions**: QC, PPP, RTK check, VBS exclusion,
-VPN required, on up to 5000 bases.
+Tick bases in the list (or filter) then **Bulk actions**: QC, PPP, RTK check, VBS exclusion,
+mandatory VPN, NEAR, on at most 5000 bases.
+
+### Removing a base from NEAR
+
+`NEAR` gives each rover the closest base. Base record › **Settings and access** › **Served by NEAR**:
+the switch first shows how many rovers will change base and the longest distance afterwards; nothing is
+saved before the **Remove from NEAR** button. **Undo this change** stays for 30 seconds. For several
+bases: tick them, then **remove from NEAR** in the bulk actions.
+
+- A working rover may lose its fix for a moment, and its position may jump.
+- The base keeps broadcasting: it can still be requested by name.
+- A base whose antenna moved leaves NEAR automatically and comes back by itself after one hour of
+  stable position, if PPP tracking or the RTK check is on. The hub never empties NEAR by itself: if too
+  many bases seem to move, it opens an alert and leaves the decision to you.
+- A base **to approve** is already given by NEAR, and its position is not monitored yet. Putting it in quarantine cuts it for everyone.
+- If no base is left to give a rover, the stream stops; it resumes by itself when a base comes back.
+- When **the whole network is reserved** to accounts, NEAR gives an account only the bases in its list. An
+  account that only has `NEAR` gets nothing: add its bases, or give it all bases. The **NTRIP accounts**
+  page counts those to complete.
+- A base reserved **one by one** is no longer given by NEAR to anyone: ask for it by name.
 
 ---
 

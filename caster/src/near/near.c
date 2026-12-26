@@ -157,7 +157,8 @@ static void construire(struct near_noeud *n, size_t nb)
 	}
 }
 
-[[nodiscard]] bool near_table_construire(struct near_table *t, const struct near_candidat *c, size_t n)
+// `indices` nul : tous les candidats, de 0 à n - 1.
+[[nodiscard]] static bool indexer(struct near_table *t, const struct near_candidat *c, const size_t *indices, size_t n)
 {
 	*t = (struct near_table){0};
 	if (n == 0) {
@@ -172,13 +173,25 @@ static void construire(struct near_noeud *n, size_t nb)
 		return false;
 	}
 	for (size_t k = 0; k < n; k++) {
-		unitaire(c[k].pos, t->noeuds[k].v);
-		t->noeuds[k].indice = k;
+		size_t i = indices != nullptr ? indices[k] : k;
+		unitaire(c[i].pos, t->noeuds[k].v);
+		t->noeuds[k].indice = i;
 	}
 	construire(t->noeuds, n);
 	t->candidats = c;
 	t->nb = n;
 	return true;
+}
+
+[[nodiscard]] bool near_table_construire(struct near_table *t, const struct near_candidat *c, size_t n)
+{
+	return indexer(t, c, nullptr, n);
+}
+
+[[nodiscard]] bool near_table_construire_choix(struct near_table *t, const struct near_candidat *c,
+					       const size_t *indices, size_t n)
+{
+	return indexer(t, c, indices, n);
 }
 
 void near_table_liberer(struct near_table *t)
@@ -187,10 +200,13 @@ void near_table_liberer(struct near_table *t)
 	*t = (struct near_table){0};
 }
 
-// Range un candidat parmi les deux meilleurs (distance, puis indice).
+// Range un candidat parmi les deux meilleurs (distance, puis indice) ; déjà retenu : rien.
 static void retenir(struct near_resultat *r, const struct near_candidat *c, float d)
 {
 	for (size_t k = 0; k < 2; k++) {
+		if (k < r->nb && r->c[k] == c) {
+			return;
+		}
 		if (k >= r->nb || d < r->d[k] || (d == r->d[k] && c < r->c[k])) {
 			if (k == 0) {
 				r->c[1] = r->c[0];
@@ -221,6 +237,11 @@ static void retenir(struct near_resultat *r, const struct near_candidat *c, floa
 void near_chercher(const struct near_table *t, struct near_position p, struct near_resultat *r)
 {
 	*r = (struct near_resultat){0};
+	near_chercher_aussi(t, p, r);
+}
+
+void near_chercher_aussi(const struct near_table *t, struct near_position p, struct near_resultat *r)
+{
 	if (t->nb == 0) {
 		return;
 	}
@@ -263,7 +284,7 @@ void near_chercher_lineaire(const struct near_candidat *c, size_t n, struct near
 				 float d_courante, double hysteresis)
 {
 	if (r->nb == 0) {
-		return courante;
+		return courante_candidate ? courante : nullptr;
 	}
 	void *plus_proche = r->c[0]->base;
 	if (courante == nullptr || !courante_candidate || plus_proche == courante) {

@@ -1318,6 +1318,15 @@
       "x-application": "rechargement",
       "x-unite": "m"
     },
+    "near_respect_rights": {
+      "type": "boolean",
+      "default": false,
+      "description": "NEAR ne choisit que parmi les bases que le rover pourrait demander par leur nom : celles de son compte, et celles ouvertes à tous. Sans effet sans rover_auth_file.",
+      "x-groupe": "near_vbs",
+      "x-onglet": "flux",
+      "x-sous-onglet": "near_vbs",
+      "x-application": "rechargement"
+    },
     "backlog_socket": {
       "type": "integer",
       "minimum": 1,
