@@ -5,8 +5,8 @@ check-pas-produits: $(B)/test-ppp_pas-san $(B)/test-rinex_nom-san
 	$(B)/test-ppp_pas-san
 	$(B)/test-rinex_nom-san
 
-$(B)/test-ppp_pas-san $(B)/test-rinex_nom-san: $(B)/test-%-san: tests/test_%.c src/ppp_post.c src/routes_rinex_portal.c src/chrono.c $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< src/chrono.c $(GNSS_LIB_SAN) -Wl,--gc-sections $(HUB_LIBS) -lm -o $@
+$(B)/test-ppp_pas-san $(B)/test-rinex_nom-san: $(B)/test-%-san: tests/test_%.c src/ppp_post.c src/routes_rinex_portal.c src/chrono.c ../../c_port/src/gc_geo.c $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< src/chrono.c ../../c_port/src/gc_geo.c $(GNSS_LIB_SAN) -Wl,--gc-sections $(HUB_LIBS) -lm -o $@
 
 .PHONY: check-reference-produits
 check: check-reference-produits
