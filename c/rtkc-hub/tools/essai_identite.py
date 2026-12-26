@@ -50,6 +50,7 @@ def jouer(d):
         code, liste = requete(h.port, 'GET', '/api/v1/pairing', jeton=auth['token'])
         verifier(code == 200 and liste['station_url'] == f'https://hub.example:{port}', 'adresse à saisir')
         ctx = ssl.create_default_context(cafile=str(ca))
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         for nom in ('127.0.0.1', 'hub.example', 'absent.example'):
             try:
                 with socket.create_connection(('127.0.0.1', port), 5) as s, ctx.wrap_socket(s, server_hostname=nom):
