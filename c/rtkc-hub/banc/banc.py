@@ -1759,6 +1759,23 @@ def dire_copie(rubrique, dits):
         print(f'  copie publique (copie_publique.json, {rubrique}) : {d}')
 
 
+def reference_liaison(demande):
+    """Le client historique n'a pas activé l'attente longue. Tous les autres motifs restent exigés."""
+    demande['attente_longue'] = False
+    if demande.get('proposed') == ['EXIST1'] and demande.get('state') == 'pending':
+        motifs = (demande.get('auto_checks') or {}).get('reasons', [])
+        if motifs and motifs[0] == MOTIF_OCCUPE:
+            del motifs[0]
+    if demande.get('state') == 'pending':
+        demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
+    return demande
+
+
+PLAFOND_LIAISON = 'plafond par adresse atteint (2 en 24 h)'
+MOTIF_OCCUPE = ("le nom « EXIST1 » est déjà pris : une base existante "
+                "ne se relie qu'avec l'accord de l'administrateur")
+
+
 def bases_rejouees(rg, scen):
     """Rejeu contre la référence figée : (ajuster_ref, ajuster) des relevés des bases.
 
@@ -1798,6 +1815,12 @@ def bases_rejouees(rg, scen):
         # Tables relues des deux côtés, remises dans l'ordre du relevé (lignes triées) : la
         # publication a réécrit des textes de la référence sans la retrier.
         r2 = lignes(r, masquer, tables_c)
+        if (r2 and 'pairing_requests' in r2
+                and any(e.get('contrat') == 'liaison' and scen.get('nom') in e['scenarios']
+                        for e in rg.get('ecarts_c_requetes_tous', ()))):
+            r2['pairing_requests'] = sorted(json.dumps(reference_liaison(json.loads(l)),
+                                                    sort_keys=True, ensure_ascii=False)
+                                           for l in r2['pairing_requests'])
         n = sum(1 for t, rows in (r2 or {}).items() if isinstance(rows, list) for l in rows
                 if copie_publique.NON_COMPARE in l)
         if n:
@@ -2150,9 +2173,45 @@ def ecart_c_contrat(e, req, a):
     """
     contrat = e['contrat']
     nom = req.get('nom')
+    if contrat == 'ouvertures' and nom in e['requetes']:
+        if a.get('statut') != 429 or req.get('chemin') != '/api/v1/pairing':
+            return a, ['ouvertures : refus de référence absent']
+        return dict(a, entetes={**a['entetes'], 'retry-after': ['120']}), []
     if a.get('statut') != 200 or nom not in e['requetes']:
         return a, [f'{contrat} : requête déclarée ou succès du Rust absent']
     corps = a.get('corps')
+    if contrat == 'liaison':
+        if req.get('methode') != 'GET' or not isinstance(corps, dict):
+            return a, ['liaison : réponse hors contrat']
+        attendu = json.loads(json.dumps(corps))
+        if nom == 'réglage (défaut)':
+            p = attendu['policy']
+            if (p['max_per_day'], p['max_per_ip_per_day']) != (3, 1):
+                return a, ['liaison : plafonds de référence inattendus']
+            p.update(max_per_day=10, max_per_ip_per_day=3)
+        else:
+            attendu.update(station_url='https://hub', observations=[], in_service=[], rover_access=True)
+            if nom == 'liste finale':
+                attendu['observations'].append(dict(mountpoint='NOUVELLE2', automatic_service=True,
+                                                    reason='aucune position 1005 récente'))
+            for demande in attendu['requests']:
+                if demande['peer_ip'] != '127.0.0.1':
+                    return a, ['liaison : adresse de référence inattendue']
+                demande['peer_ip'] = '127.0.0.x'
+                if demande['state'] == 'pending':
+                    demande['wait'] = False
+                    if nom == 'liste finale':
+                        demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
+                    if demande['proposed'] == ['EXIST1']:
+                        demande.update(existing_mountpoint='EXIST1', existing_base='active')
+                        motifs = demande['auto_checks']['reasons']
+                        if not motifs or motifs[0] != MOTIF_OCCUPE:
+                            return a, ['liaison : motif de référence inattendu']
+                        del motifs[0]  # Un nouveau nom libre est proposé. Les autres motifs restent exigés.
+        r = dict(a, corps=attendu)
+        if 'texte' in a:
+            r['texte'] = json.dumps(attendu, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        return r, []
     if contrat == 'relais_etat':
         if corps != {'ok': True} or a.get('texte') != '{"ok":true}':
             return a, ['relais : réponse de référence inattendue']
@@ -3463,6 +3522,10 @@ def lancer_paire(st, args, n, scen, rg=None):
                 # Tâches de fond du hub C : mh-poller, lancé par mh-backoffice (comme spawn_all).
                 extra['MH_POLLER'] = str(poller_c(args))
             e_hub = env_hub(st, db, port, rc)
+            if cote == 'c' and scen['nom'] == 'appairage':
+                # Le scénario accepte une Station automatiquement. Simuler le contrôle des
+                # comptes dans le répertoire jetable, comme dans l'essai de liaison.
+                (rc / 'caster' / 'caster.yaml').write_text('rover_auth_file: ./rover.auth\n')
             horloge_hub = None
             if scen.get('horloge_figeable') and FAKETIME.exists():
                 # Horloge propre à CE hub (et à son mh-poller, à ses hubctl : même environnement),

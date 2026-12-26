@@ -73,6 +73,16 @@
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
    "commit": "f90d0c1"
   },
+  "base_attente": {
+   "ou": "true",
+   "raison": "Marques des nouvelles bases du contrat 20, vérifiées par check-noms-montages-http. Le témoin historique ne les écrivait pas.",
+   "commit": "6b6f01b"
+  },
+  "station_cles": {
+   "ou": "true",
+   "raison": "Associations durables du contrat 20, propres aux confirmations du Hub C.",
+   "commit": "6b6f01b"
+  },
   "_sqlx_migrations": [
    {
     "ou": "version = 161 AND description = 'dns dynamique'",
@@ -149,6 +159,12 @@
     "ou": "version = 193 AND description = 'rover derniere position'",
     "raison": "migration 0193 : date de la dernière position d’un rover dans le hub C. La référence ne contient pas cette migration.",
     "commit": "5199a1b",
+    "requise": true
+   },
+   {
+    "ou": "version = 196 AND description = 'liaison station'",
+    "raison": "migration 0196 du contrat 20, postérieure au témoin. Exiger exactement une ligne.",
+    "commit": "6b6f01b",
     "requise": true
    },
    {
@@ -402,6 +418,89 @@
   ]
  },
  "requetes": [
+  {
+   "requetes": [
+    "réglage : plafond 0"
+   ],
+   "remplacements": [
+    {
+     "rust": "plafond du jour : de 1 à 50 bases",
+     "c": "plafond du jour : de 1 à 10 bases",
+     "fois": 1
+    }
+   ],
+   "raison": "Le message indique la borne effective de la validation automatique.",
+   "scenarios": [
+    "appairage"
+   ],
+   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
+   "commit": "6b6f01b"
+  },
+  {
+   "requetes": [
+    "réglage : adresse 11"
+   ],
+   "remplacements": [
+    {
+     "rust": "plafond par adresse : de 1 à 10 bases",
+     "c": "plafond par adresse : de 1 à 3 bases",
+     "fois": 1
+    }
+   ],
+   "raison": "Le message indique la borne effective de la validation automatique.",
+   "scenarios": [
+    "appairage"
+   ],
+   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
+   "commit": "6b6f01b"
+  },
+  {
+   "requetes": [
+    "acceptation : sans code"
+   ],
+   "remplacements": [
+    {
+     "rust": "code attendu : celui affiché sur la page de la Station",
+     "c": "remplacement à confirmer",
+     "fois": 1
+    }
+   ],
+   "raison": "Une base existante attend un accord de remplacement.",
+   "scenarios": [
+    "appairage"
+   ],
+   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
+   "commit": "6b6f01b"
+  },
+  {
+   "requetes": [
+    "liste (rien de révélé)",
+    "liste",
+    "liste finale",
+    "réglage (défaut)"
+   ],
+   "contrat": "liaison",
+   "raison": "Adresse des Stations, observation, adresse abrégée et plafonds des nouvelles bases. Pour le client historique, attente_longue vaut faux. Le suffixe libre remplace le motif du nom occupé. Les deux créations du premier accord automatique consomment les deux places du jour pour son adresse, dans la liste et en base.",
+   "scenarios": [
+    "appairage"
+   ],
+   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
+   "commit": "6b6f01b"
+  },
+  {
+   "requetes": [
+    "demande 8 : trop de demandes par adresse"
+   ],
+   "contrat": "ouvertures",
+   "sql_avant": "INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,peer_ip,expires_at,reveal_before) SELECT 'banc-ouverture-'||i,'opened','station-'||i,'banc','banc','banc','127.0.0.1',now()+interval '10 minutes',now()+interval '2 minutes' FROM generate_series(1,2) i",
+   "sql_apres": "DELETE FROM pairing_requests WHERE id IN ('banc-ouverture-1','banc-ouverture-2')",
+   "raison": "L'ouverture et l'attente de décision ont des plafonds distincts. Ajouter les deux ouvertures manquantes le temps de vérifier le quatrième refus par adresse et son délai.",
+   "scenarios": [
+    "appairage"
+   ],
+   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
+   "commit": "6b6f01b"
+  },
   {
    "scenarios": [
     "relais"
@@ -1853,6 +1952,15 @@
   }
  ],
  "textes_rust": [
+  {
+   "table": "alerts",
+   "scenarios": ["appairage"],
+   "colonne": "message",
+   "rust": "à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station",
+   "c": "à accepter ou refuser dans Bases › Appairages",
+   "raison": "L’avis du contrat 20 renvoie à la décision dans Appairages.",
+   "commit": "6b6f01b"
+  },
   {
    "table": "alerts",
    "scenarios": [

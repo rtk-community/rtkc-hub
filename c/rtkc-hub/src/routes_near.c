@@ -315,6 +315,29 @@ static char *lire(const char *dossier, const char *nom, size_t *n)
 	return mh_buf_steal(&b, nullptr);
 }
 
+bool mh_near_acces_rovers(const mh_config *cfg)
+{
+	size_t n = 0;
+	char *yaml = lire(cfg->caster_config_dir, "caster.yaml", &n);
+	bool actif = false;
+	for (size_t i = 0; yaml && i < n;) {
+		const char *debut = yaml + i, *nl = memchr(debut, '\n', n - i);
+		size_t fin = nl ? (size_t)(nl - yaml) : n;
+		const char cle[] = "rover_auth_file:";
+		if (fin - i >= sizeof cle - 1 && !memcmp(debut, cle, sizeof cle - 1)) {
+			size_t j = i + sizeof cle - 1;
+			while (j < fin && (yaml[j] == ' ' || yaml[j] == '\t'))
+				j++;
+			actif = j < fin && (yaml[j] == '/' || yaml[j] == '.' ||
+				((yaml[j] == '"' || yaml[j] == '\'') && j + 1 < fin && yaml[j+1] == '/'));
+			break;
+		}
+		i = fin + 1;
+	}
+	free(yaml);
+	return actif;
+}
+
 int mh_near_suit_droits(const mh_config *cfg)
 {
 	size_t n = 0;
@@ -440,6 +463,7 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool se
 	PQclear(r);
 	r = mh_qt(db,
 		  "SELECT mountpoint FROM base_near WHERE moved_at IS NOT NULL AND mountpoint = ANY($1) AND (excluded OR NOT $2)\n"
+		  "UNION SELECT mountpoint FROM bases_en_attente WHERE mountpoint = ANY($1)\n"
 		  "UNION SELECT mountpoint FROM rover_reserved_mounts WHERE mountpoint = ANY($1)\n"
 		  "  AND NOT EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
 		  "      AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)",

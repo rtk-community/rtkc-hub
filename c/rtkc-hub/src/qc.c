@@ -146,6 +146,10 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 				a->last_1005 = now_ms;
 				a->has_position = true;
 				a->last_position = p;
+				if (t == 1005) {
+					a->recu_1005_ms = now_ms;
+					a->position_1005 = p;
+				}
 			}
 		} else if (t == 1033) {
 			gc_receiver_info r;
@@ -386,6 +390,9 @@ int mh_qc_close_window(mh_qc_analyzer *a, uint32_t window_s, int64_t now_ms, mh_
 	mh_buf_putc(&w->msg_bytes, '}');
 	w->has_position = a->has_position;
 	w->position = a->last_position;
+	w->recu_1005_ms = a->recu_1005_ms;
+	w->position_1005 = a->position_1005;
+	a->recu_1005_ms = 0;
 	w->has_receiver = a->has_receiver;
 	w->receiver = a->last_receiver;
 	/* serde_json::to_string(&QcWindow) : champs dans l'ordre de la structure */

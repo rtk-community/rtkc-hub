@@ -41,6 +41,7 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
+from liaison_observation import position  # noqa: E402
 import essai_comptes_rovers as ecr  # noqa: E402
 from essai_comptes_rovers import (Rover, Source, appel, attendre, banc, connexion, message,  # noqa: E402
                                   psql, verifier)
@@ -598,6 +599,40 @@ def essais(args, st, racine):
         for r in rs:
             r.fermer()
         q("DELETE FROM bases WHERE mountpoint LIKE 'X%'")
+
+        print('8 quater. Réception de la source avant mise en service')
+        s, v = appel(port, 'POST', '/api/v1/register', None, {'mountpoint': 'OBS', 'lat': 48.58, 'lon': 7.75})
+        verifier('inscription reçue', s == 200 and v['state'] == 'validation')
+        q("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,code,peer_ip,
+               expires_at,reveal_before) VALUES ('liaison','pending','essai','essai','essai','essai',
+               '123456','127.0.0.1',now()+interval '1 hour',now()+interval '1 minute')""")
+        s, _ = appel(port, 'POST', '/api/v1/pairing/liaison/accept', admin,
+                     {'code': '123456', 'mountpoint': 'LIAISON', 'create': True})
+        verifier('nouvelle demande acceptée', s == 200)
+        for mp, secret in [('OBS', v['ntrip']['password']),
+                           ('LIAISON', q("SELECT source_password FROM bases WHERE mountpoint='LIAISON'"))]:
+            verifier(f'{mp} présente dans le fichier des sources',
+                     attendre(lambda: f'{mp}:' in (gen / 'source.auth').read_text(errors='replace'), 30))
+            source = Source(ntrip, mp, secret)
+            ouverts.append(source)
+            verifier(f'{mp} : source en observation reçue', 'OK' in source.reponse)
+            s, _ = appel(port, 'PATCH', f'/api/v1/rover-accounts/{ids["limite"]}', admin,
+                         {'mounts': ['NEAR', 'B5', mp]})
+            verifier(f'{mp} : compte limité configuré avec le nom demandé', s == 200)
+            verifier(f'{mp} : observation hors NEAR', mp in marquees())
+            verifier(f'{mp} : autre base toujours servie au compte complet',
+                     ecr.servi(ntrip, 'B2', 'tout', mdps['tout'])[0])
+            for nom in (None, 'limite', 'tout'):
+                statut = ecr.statut(ntrip, mp, nom, mdps.get(nom))
+                verifier(f'{mp} non distribuée au compte {nom or "public"}', statut in ('401', '403'), statut)
+            position(q, mp)
+            if mp == 'OBS':
+                s, _ = appel(port, 'POST', f'/api/v1/bases/{mp}/state', admin, {'state': 'active'})
+                verifier('validation de l’inscription', s == 200)
+            verifier(f'{mp} : mise en service et retour dans NEAR', attendre(lambda: mp not in marquees(), 35))
+            for nom in (None, 'limite', 'tout'):
+                verifier(f'{mp} : après mise en service, lecture par {nom or "public"}', attendre(
+                    lambda: ecr.servi(ntrip, mp, nom, mdps.get(nom))[0], 15))
 
         print('9. Rechargement refusé par le caster')
         verifier('table reprise : rien en attente', attendre(lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1] ==

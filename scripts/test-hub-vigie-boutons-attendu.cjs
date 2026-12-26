@@ -43,11 +43,11 @@ module.exports = {
     'Remettre les choix recommandés': { rien: true }
   },
   'appairages.html': {
-    'Accepter#1': { dlg: /Accepter « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/ },
+    'Accepter#1': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSA1' && c.create === true && !('code' in c) && !c.replace_existing },
     'Refuser#1': { dlg: /Refuser « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/refuse$/ },
-    'Accepter#2': { dlg: /Accepter « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/ },
+    'Accepter#2': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSB1' && c.create === true && !('code' in c) && !c.replace_existing },
     'Refuser#2': { dlg: /Refuser « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/refuse$/ },
-    'Accepter#3': { dlg: /Accepter « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/ },
+    'Accepter#3': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSC1' && c.create === true && !('code' in c) && !c.replace_existing },
     'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
     'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },

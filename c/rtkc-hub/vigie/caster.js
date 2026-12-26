@@ -384,7 +384,7 @@
   // refait : elle reste ouverte jusqu'à la réponse. Échap, « Annuler » ou un clic à côté : non.
   var demande = null;
   function fermerDemande() { if (demande) { var x = demande; demande = null; x.remove(); } }
-  function demander(main, t, texte, oui, non) {
+  function demander(main, t, texte, oui, non, libelleMdp) {
     fermerDemande();
     var bloc = (main && main.closest && main.closest("[data-lang]")) || document.body;
     var v = document.createElement("div");
@@ -393,14 +393,25 @@
     v.innerHTML = '<div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="cs-demande-t" aria-describedby="cs-demande-x"><h2 id="cs-demande-t">' + VR.esc(t.demandeT) + '</h2><div id="cs-demande-x">' +
       String(texte).split(/\n\n+/).map(function (p) { return "<p style=\"white-space:pre-line\">" + VR.esc(p) + "</p>"; }).join("") +
       '</div><div class="pied">' + VR.bouton(VR.esc(t.demandeNon), { attrs: " data-non" }) + VR.bouton(VR.esc(t.demandeOui), { primaire: true, attrs: " data-oui" }) + "</div></div>";
+    var mdp;
+    if (libelleMdp) {
+      var label = document.createElement("label");
+      label.textContent = libelleMdp;
+      mdp = document.createElement("input");
+      mdp.type = "password";
+      mdp.autocomplete = "current-password";
+      mdp.required = true;
+      label.appendChild(mdp);
+      v.querySelector("#cs-demande-x").appendChild(label);
+    }
     var fini = false, avant = document.activeElement;
     var finir = function (r) {
-      if (fini) { return; }
+      if (fini || (r && mdp && !mdp.reportValidity())) { return; }
       fini = true;
       document.removeEventListener("keydown", echap);
       if (demande === v) { fermerDemande(); } else { v.remove(); }
       if (avant && avant.focus && document.contains(avant)) { avant.focus(); }
-      if (r) { oui(); } else if (non) { non(); }
+      if (r) { oui(mdp ? mdp.value : undefined); } else if (non) { non(); }
     };
     var echap = function (ev) { if (ev.key === "Escape") { finir(false); } };
     document.addEventListener("keydown", echap);
@@ -409,7 +420,7 @@
     v.querySelector("[data-oui]").addEventListener("click", function () { finir(true); });
     bloc.appendChild(v);
     demande = v;
-    v.querySelector("[data-oui]").focus();
+    (mdp || v.querySelector("[data-oui]")).focus();
   }
   function messageCarte(sorte, texte) {
     return VR.message(sorte, texte).replace('style="', 'style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45;');
@@ -736,6 +747,13 @@
         if (c.value === s.current) { retour(cle, "ok", t.dejaChoisi); o.rendre(); return; }
         var corps = {};
         corps[cle] = c.value;
+        if (cle === "mfa" && c.value === "optional" && d.totp && d.totp.enabled === false) {
+          demander(main, t, lg === "fr" ? "Rendre la double authentification facultative pour l’équipe ?" :
+            "Make two-factor authentication optional for the team?", function (mdp) {
+            enregistrer(cle, s, c, libelle, { mfa: "optional", current_password: mdp });
+          }, null, lg === "fr" ? "Votre mot de passe actuel" : "Your current password");
+          return;
+        }
         var q = precaution(corps);
         if (q.length) {
           demander(main, t, q.join("\n\n"), function () { enregistrer(cle, s, c, libelle, corps); }, function () { retour(cle, "warn", t.rienChange); o.rendre(); });

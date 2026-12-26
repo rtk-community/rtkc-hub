@@ -13,7 +13,8 @@
 int mh_near_marquer(mh_db *db, mh_buf *st, char *err, size_t el)
 {
 	PGresult *r = mh_q(db,
-			   "SELECT mountpoint FROM base_near WHERE excluded OR moved_at IS NOT NULL\n"
+			   "SELECT mountpoint FROM (SELECT mountpoint FROM base_near WHERE excluded OR moved_at IS NOT NULL\n"
+			   " UNION SELECT mountpoint FROM bases_en_attente) x\n"
 			   " ORDER BY mountpoint COLLATE \"C\"",
 			   0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {

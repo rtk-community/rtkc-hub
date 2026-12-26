@@ -14,6 +14,11 @@ et les agriculteurs s'y connectent avec leur rover comme à n'importe quel caste
 Le logiciel des bases a son propre dépôt :
 **Station de RTK Community**, [`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station).
 
+Pour [relier une Station](docs/contrat-api/20-appairage.md), ouvrez **Bases → Appairages**.
+Donnez à la Station l’adresse indiquée. Vérifiez le nom du récepteur et la position proposée
+puis cliquez sur **Accepter**. Les corrections servent d’abord à contrôler la position.
+Une base acceptée automatiquement attend votre clic sur **Mettre en service**.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
   <img alt="Accueil de Vigie : 11 bases sur 12 diffusent, 20 rovers connectés, carte du réseau et liste des bases par pays" src="docs/captures/hub-accueil-clair.png">
