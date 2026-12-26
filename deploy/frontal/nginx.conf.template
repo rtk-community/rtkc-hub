@@ -95,6 +95,11 @@ http {
         location ~ ^/(rover|rover-app\.js|rover-links\.js|rover\.webmanifest|rover-icon\.svg|rover-sw\.js|vie-privee|points-de-montage|aide|help|health)$ {
             proxy_pass ${BACKOFFICE_UPSTREAM};
         }
+        location ~ ^/(vigie/(publiques\.css|rover(-liaisons)?\.js)|rover-vigie(\.webmanifest|-icone\.svg|-sw\.js))$ {
+            proxy_pass ${BACKOFFICE_UPSTREAM};
+        }
+        location /vigie/polices/ { proxy_pass ${BACKOFFICE_UPSTREAM}; }
+        location /api/v1/rover-self/ { proxy_pass ${BACKOFFICE_UPSTREAM}; }
         location /i18n/ { proxy_pass ${BACKOFFICE_UPSTREAM}; }
         location = / { return 302 /rover; }
         # Tout le reste (administration, API des stations, métriques) : jamais public.

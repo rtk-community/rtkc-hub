@@ -262,7 +262,7 @@ class RoverService : Service() {
 
     private fun summary(p: JSONObject?): String {
         val fix = p?.optJSONObject("fix") ?: return snapshot.link
-        val q = Quality.label(fix.optString("quality"))
+        val q = if (p.optBoolean("stale", true)) "Pas de position" else Quality.label(fix.optString("quality"))
         val c = p.optJSONObject("corrections")
         return "$q · ${fix.optInt("satellites_used")} sat · corrections ${c?.optString("state") ?: "—"}"
     }

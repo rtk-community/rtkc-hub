@@ -17,6 +17,7 @@
 #include "routes.h"
 #include "routes_bases.h"
 #include "sql_rust.h"
+#include "suivi_stations.h"
 #include "station.h"
 #include "text.h"
 
@@ -873,6 +874,10 @@ void mh_h_invitations_create(mh_ctx *c)
 				     json_string_value(json_object_get(e, "secret_sha256")), arr.data, pg};
 		static const unsigned t2[7] = {MH_OID_TEXT, MH_OID_TEXT, MH_OID_TEXT,	   MH_OID_TEXT,
 					       MH_OID_TEXT, MH_OID_TEXT_ARRAY, 1184u};
+		r = mh_qt(db, SQL_INV_REMPLACER, 1, v2 + 2, nullptr, t2 + 2);
+		if (!mh_db_ok(r))
+			goto dberr;
+		PQclear(r);
 		r = mh_qt(db, SQL_INV_ENTRY, 7, v2, nullptr, t2);
 		if (!mh_db_ok(r))
 			goto dberr;

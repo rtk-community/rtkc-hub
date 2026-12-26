@@ -208,6 +208,20 @@ def main():
         # Certificat provisoire tant que Let's Encrypt n'a rien produit.
         _, peer = tls(p443, API, b"GET /health HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % API.encode())
         check("certificat provisoire avant Let's Encrypt", API in subject_cn(peer))
+        ressources = {"/vigie/publiques.css", "/vigie/rover.js", "/vigie/rover-liaisons.js",
+                      "/vigie/polices/exemple.woff2", "/rover-vigie.webmanifest", "/rover-vigie-icone.svg",
+                      "/rover-vigie-sw.js", "/api/v1/rover-self/me"}
+        import re
+        for source in ("publiques_rover.c", "publiques_vigie.c"):
+            texte = (HERE.parents[1] / "c/rtkc-hub/src" / source).read_text().replace(r'\"', '"')
+            for chemin in re.findall(r'<(?:script|link) [^>]*?(?:src|href)="(/[^"?%]+)"', texte):
+                check("ressource prévue " + chemin, chemin in ressources)
+        for statut, chemins in [(200, sorted(ressources)), (404, ["/vigie/comptes.js", "/api/v1/users"])]:
+            for chemin in chemins:
+                req = f"GET {chemin} HTTP/1.1\r\nHost: {API}\r\nConnection: close\r\n\r\n"
+                reponse, _ = tls(p443, API, req.encode())
+                check(f"{chemin} ({statut})", reponse.startswith(f"HTTP/1.1 {statut} ".encode()))
+
         # API des rovers : routée, adresse du client imposée par le frontal (pas celle du client).
         out, _ = tls(p443, API, b"GET /api/v1/rover/bases HTTP/1.1\r\nHost: %s\r\nX-Forwarded-For: 6.6.6.6\r\nConnection: close\r\n\r\n" % API.encode())
         body = json.loads(out.split(b"\r\n\r\n", 1)[1])
