@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 récente et cohérente.
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - Vigie, **« Servie par NEAR »** : interrupteur dans la fiche d’une base, pastille, filtre et actions groupées dans la liste. Un aperçu montre avant d’enregistrer combien de rovers changeront de base, et « Annuler » reste 30 secondes. « Utilisée par le VBS » remplace « Exclure du VBS » : allumé, la base sert. Quand tout le réseau est réservé, la page des comptes NTRIP compte ceux qui ont NEAR sans aucune base (ils ne reçoivent rien par NEAR), et prévient pendant la saisie.
 - Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable ; si trop de bases semblent bouger, rien n’est retiré et une alerte s’ouvre. L’aperçu suit la liste de chaque compte quand tout le réseau est réservé. Quand le caster n’a pas repris sa table, la réponse le dit.

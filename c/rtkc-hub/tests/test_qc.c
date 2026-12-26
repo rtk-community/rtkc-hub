@@ -95,6 +95,7 @@ static void fenetre_complete_et_score(void)
 	CHECK(strstr(w.bands.data, "\"E\":[\"E1\",\"E5a\",\"E5b\"]") != nullptr);
 	CHECK(w.has_latency && fabs(w.latency_ms_avg - 500.0) < 1.0);
 	CHECK(w.has_1005 && w.has_1033 && w.has_eph);
+	CHECK(w.recu_1005_ms == 0); /* 1006 seule */
 	CHECK(w.has_pos_dev && fabs(w.pos_dev_m - 0.01) < 1e-3);
 	/* 30 + 15 + 20 (sans GLONASS, 1230 non exigé) + 15 + 10 + 10 = 100 */
 	CHECK(w.score == 100);
@@ -127,6 +128,22 @@ static void fenetre_complete_et_score(void)
 	CHECK(w.msg_bytes.len == 2 && !memcmp(w.msg_bytes.data, "{}", 2));
 	mh_buf_putc(&w.json, 0);
 	CHECK(!strncmp(w.json.data, "{\"mountpoint\":\"STN\",\"window_s\":10,\"bytes\":0,\"frames\":0,", 54));
+	mh_qc_window_free(&w);
+	/* Deux positions corrigées, puis une 1006 : garder la seconde 1005. */
+	for (int k = 0; k < 3; k++) {
+		refp.msg_type = k == 2 ? 1006 : 1005;
+		refp.has_antenna_height = k == 2;
+		refp.x += 1;
+		mh_buf_reset(&s);
+		CHECK(gc_encode_1005(&refp, p, sizeof p, &pl) == GC_OK);
+		put_frame(&s, p, pl);
+		CHECK(mh_qc_push(&a, (const uint8_t *)s.data, s.len, now + 11000 + k) == 1);
+	}
+	CHECK(mh_qc_close_window(&a, 10, now + 20000, &w) == 0);
+	CHECK(w.recu_1005_ms == now + 11001 && fabs(w.position_1005.x - refp.x + 1) < 0.001);
+	CHECK(fabs(w.position.x - refp.x) < 0.001);
+	mh_qc_window_free(&w);
+	CHECK(mh_qc_close_window(&a, 10, now + 30000, &w) == 0 && w.recu_1005_ms == 0);
 	mh_qc_window_free(&w);
 	mh_buf_free(&s);
 	mh_qc_free(&a);

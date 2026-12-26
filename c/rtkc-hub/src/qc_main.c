@@ -459,6 +459,22 @@ static int store(const target *t, const mh_qc_window *w, char *err, size_t el)
 			snprintf(err, el, "pool timed out while waiting for an open connection");
 			return -1;
 		}
+		if (w->recu_1005_ms) {
+			char x[40], y[40], z[40], ms[24];
+			f64s(w->position_1005.x, x);
+			f64s(w->position_1005.y, y);
+			f64s(w->position_1005.z, z);
+			snprintf(ms, sizeof ms, "%" PRId64, w->recu_1005_ms);
+			const char *obs[] = {t->mp, ms, x, y, z};
+			PGresult *r = mh_q(db, "UPDATE base_attente a SET recu_1005=to_timestamp($2::bigint/1000.0),"
+				" x_1005=$3,y_1005=$4,z_1005=$5 WHERE a.mountpoint=$1"
+				" AND to_timestamp($2::bigint/1000.0)>coalesce(a.recu_1005,a.since)"
+				" AND EXISTS (SELECT FROM bases b WHERE b.mountpoint=a.mountpoint AND b.state='validation')",
+				5, obs, nullptr);
+			if (!mh_db_ok(r))
+				mh_warn("mise en observation : position indisponible pour %s", t->mp);
+			PQclear(r);
+		}
 		rc = mh_record_position(db, t->mp, "rtcm1005", w->position.x, w->position.y, w->position.z, err, el);
 		mh_db_release(pool, db);
 		if (rc != 0)
