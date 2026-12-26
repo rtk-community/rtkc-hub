@@ -395,8 +395,12 @@ function ok(cond, quoi) {
       window.__rendusVbs = 0; document.addEventListener('vigie:rendu', () => { window.__rendusVbs++; });
       window.__wheelVbs = []; window.addEventListener('wheel', (e) => window.__wheelVbs.push(e.defaultPrevented));
     });
+    // Molette : attendre son effet (10 s au plus) avant de relire ; une attente fixe ne suffit pas sur une
+    // machine chargée. Sans effet, la vérification qui suit échoue comme avant.
+    const effet = async (vu) => { for (let i = 0; i < 200 && !(await vu()); i++) await p.waitForTimeout(50); };
     const yVbs = await p.evaluate(() => window.scrollY), tuileH = await premiere.elementHandle();
     await p.mouse.wheel(0, -300);
+    await effet(async () => (await vbVbs())[2] < vb2[2]);
     await p.waitForTimeout(100);
     const vb2b = await vbVbs();
     const wVbs = await p.evaluate(() => window.__wheelVbs);
@@ -405,6 +409,7 @@ function ok(cond, quoi) {
     await p.keyboard.down('Control');
     await p.mouse.wheel(0, -300);
     await p.keyboard.up('Control');
+    await effet(async () => (await vbVbs())[2] < vb2b[2]);
     await p.waitForTimeout(100);
     const vb3 = await vbVbs();
     ok(vb3[2] < vb2b[2], 'vbs : Ctrl + molette rapproche la carte (largeur ' + vb2b[2].toFixed(1) + ' → ' + vb3[2].toFixed(1) + ')');
@@ -430,6 +435,7 @@ function ok(cond, quoi) {
       await p.evaluate(() => { window.__wheelVbs = []; });
       const ym = await p.evaluate(() => window.scrollY);
       await p.mouse.wheel(0, 200);
+      await effet(() => p.evaluate((y) => window.scrollY > y, ym));
       await p.waitForTimeout(150);
       const wm = await p.evaluate(() => window.__wheelVbs), ym2 = await p.evaluate(() => window.scrollY);
       ok((await vbVbs()).join(' ') === vb0.join(' ') && wm.length > 0 && wm.every((x) => !x) && ym2 > ym,
