@@ -2,7 +2,7 @@
 // Interface Vigie du hub C : Bases › Appairages. Même balisage aux deux tailles d'écran ; données du hub (routes déjà servies
 // par le Rust et le C, contrat 20) :
 //   GET  /api/v1/pairing                      demandes en attente et décisions des dernières 24 h (opérateur)
-//   POST /api/v1/pairing/{id}/accept          accepter, avec le code tapé (opérateur, double authentification)
+//   POST /api/v1/pairing/{id}/accept          accepter les noms indiqués (opérateur)
 //   POST /api/v1/pairing/{id}/refuse          refuser, motif facultatif (opérateur)
 //   POST /api/v1/pairing/{id}/cancel          annuler une validation automatique (opérateur)
 //   GET/PUT /api/v1/pairing/auto              validation automatique (lecture : opérateur ; réglage : administrateur)
@@ -12,33 +12,29 @@
 // annulation d'une validation automatique, réglage de la validation automatique, invitations du parc
 // (liste par pages, import des lots publics, révocation). Relecture toutes les 10 s, comme avant.
 //
-// Le code de la demande n'est jamais montré ici (contrat 20, § 20.5) : l'opérateur tape celui que
-// la Station affiche et le hub le compare. Le balisage prévoit sa place,
-// mais : la case dit « à lire sur la Station ».
+// Seule une ancienne Station à remplacer propose encore la saisie de son code.
 /* global Vigie, Systeme */
 (function () {
   "use strict";
   var S = Systeme, esc = Vigie.esc;
   var MONO = S.MONO, DISP = S.DISP;
-  var st = { apres: "", pages: [], creer: {} };
+  var st = { apres: "", pages: [], remplacer: {}, mfa: false };
   var SCOPES = ["status:read", "telemetry:write", "reference:declare", "metadata:write", "operations:read", "receiver:update"];
 
   var T = {
     fr: {
-      titre: "Appairages", desc: "Les Stations qui demandent à être reliées au hub. Tapez le code affiché par la Station : le hub le compare à celui de la demande, puis la relie.",
+      titre: "Appairages", desc:"Vérifiez la Station avant de l’accepter. La base restera en observation jusqu’à réception d’une position cohérente.",
       parties: "Parties des appairages", demandes: "Demandes", auto: "Validation automatique", decisions: "Décisions des dernières 24 h",
       enAttente: "en attente", sansNom: "Station sans nom",
       baseProposee: "Base proposée", basesProposees: "Bases proposées", existante: "base existante", nouvelle: "nouvelle base", aucune: "aucune",
-      nRecepteurs: function (n) { return n + " récepteurs, un seul code"; },
+      nRecepteurs: function (n) { return n + " récepteurs"; },
       recepteur: "Récepteur", recepteurs: "Récepteurs", nonIndique: "non indiqué", nonIndiquee: "non indiquée",
       position: "Position approchée", environ: "≈ 1 km", adresse: "Adresse", logiciel: "Logiciel",
-      codeDemande: "Code de la demande", codeCache: "sur la Station",
       codeLu: "Code lu sur la Station", codeAide: "Tapez le code affiché par la Station : le hub le compare.",
-      creer1: "Créer la base si elle n’existe pas", creerN: "Créer les bases si elles n’existent pas",
       archivee: "archivée", quarantaine: "en quarantaine", accepter: "Accepter", refuser: "Refuser", annuler: "Annuler",
       active: "active", desactivee: "désactivée",
       autoTexte: function (p) {
-        return "Un « robot » peut accepter sans attendre une <b>nouvelle</b> base qui remplit tous les critères : nom libre, aucune exclusion, position dans la zone autorisée" +
+        return "Accepter les nouvelles Stations. Le hub ne les cherche pas : il accepte celles qui demandent. La mise en service reste manuelle" +
           (p && p.zone ? " (" + nb(p.zone.radius_km) + " km autour de " + nb(p.zone.lat, 2) + "°, " + nb(p.zone.lon, 2) + "°)" : " (aucune zone : partout)") +
           ", au plus " + nb(p ? p.max_per_day : null) + " bases par jour et " + nb(p ? p.max_per_ip_per_day : null) + " par adresse. Une base existante attend toujours un administrateur.";
       },
@@ -46,17 +42,13 @@
       interrupteur: function (on) { return "Validation automatique : " + (on ? "activé" : "coupé"); },
       autoOn: function (n) { return "Active : " + n + (n > 1 ? " bases validées" : " base validée") + " automatiquement en 24 h"; },
       autoOff: "Désactivée : chaque demande attend un opérateur",
-      vide: "Aucune demande en attente. Quand une Station demande à être reliée (bouton « Relier la station au hub »), sa demande apparaît ici sans recharger la page.",
+      vide: "Aucune demande : vérifiez l’adresse tapée sur la Station et le port 8443.",
       videAuto: " La validation automatique est active.",
       reserve: "Réservé aux opérateurs et administrateurs", reserveX: "Les demandes d’appairage se voient avec un compte opérateur ou administrateur.",
       illisible: "Les demandes n’ont pas pu être lues. La liste n’est pas vide : elle n’est pas connue.",
       tapez: "Tapez le code affiché sur la Station.",
-      dlgAccepter: function (n) { return "Accepter « " + n + " »"; },
       nomBase: "Nom de la base", nomBaseR: function (p) { return "Récepteur " + p + " → nom de la base"; },
-      expire: function (q) { return "La demande expire " + q + "."; },
-      remis: "Les identifiants de publication sont créés par le hub et remis à la Station par la liaison chiffrée : rien à recopier.",
-      pasAuto: function (r) { return "Pas de validation automatique : " + r + "."; },
-      accepte: "Appairage accepté.", accepteBases: function (n, l) { return "Appairage accepté : " + (n > 1 ? "bases " : "base ") + l + " (en validation)."; },
+      accepte: "Appairage accepté.",
       dlgRefuser: function (n) { return "Refuser « " + n + " »"; },
       motif: "Motif du refus (la Station l’affiche)", motifAide: "Facultatif, 300 caractères au plus.",
       refuseX: "La Station ne sera pas reliée au hub.", refuse: "Demande refusée.",
@@ -91,20 +83,18 @@
       invInconnu: "Les invitations n’ont pas pu être lues."
     },
     en: {
-      titre: "Pairings", desc: "Stations asking to be linked to the hub. Type the code shown by the Station: the hub compares it with the request’s, then links it.",
+      titre: "Pairings", desc:"Check the Station before accepting. Its base stays under observation until a consistent position is received.",
       parties: "Pairing sections", demandes: "Requests", auto: "Automatic approval", decisions: "Decisions of the last 24 h",
       enAttente: "pending", sansNom: "Unnamed Station",
       baseProposee: "Proposed base", basesProposees: "Proposed bases", existante: "existing base", nouvelle: "new base", aucune: "none",
-      nRecepteurs: function (n) { return n + " receivers, one code"; },
+      nRecepteurs: function (n) { return n + " receivers"; },
       recepteur: "Receiver", recepteurs: "Receivers", nonIndique: "not given", nonIndiquee: "not given",
       position: "Approximate position", environ: "≈ 1 km", adresse: "Address", logiciel: "Software",
-      codeDemande: "Request code", codeCache: "on the Station",
       codeLu: "Code read on the Station", codeAide: "Type the code shown by the Station: the hub compares it.",
-      creer1: "Create the base if it does not exist", creerN: "Create the bases if they do not exist",
       archivee: "archived", quarantaine: "quarantined", accepter: "Accept", refuser: "Refuse", annuler: "Cancel",
       active: "on", desactivee: "off",
       autoTexte: function (p) {
-        return "A “robot” can accept without waiting a <b>new</b> base that meets every criterion: free name, no exclusion, position in the allowed area" +
+        return "Accept new Stations. The hub does not look for them: it accepts those that ask. Putting the base into service is still manual" +
           (p && p.zone ? " (" + nbEn(p.zone.radius_km) + " km around " + nbEn(p.zone.lat, 2) + "°, " + nbEn(p.zone.lon, 2) + "°)" : " (no area: anywhere)") +
           ", at most " + nbEn(p ? p.max_per_day : null) + " bases per day and " + nbEn(p ? p.max_per_ip_per_day : null) + " per address. An existing base always waits for an administrator.";
       },
@@ -112,17 +102,13 @@
       interrupteur: function (on) { return "Automatic approval: " + (on ? "on" : "off"); },
       autoOn: function (n) { return "On: " + n + (n === 1 ? " base" : " bases") + " approved automatically in 24 h"; },
       autoOff: "Off: every request waits for an operator",
-      vide: "No pending request. When a Station asks to be linked (“Link the station to the hub” button), its request appears here without reloading the page.",
+      vide: "No request: check the address typed on the Station and port 8443.",
       videAuto: " Automatic approval is on.",
       reserve: "Reserved to operators and administrators", reserveX: "Pairing requests are visible with an operator or administrator account.",
       illisible: "Requests could not be read. The list is not empty: it is unknown.",
       tapez: "Type the code shown on the Station.",
-      dlgAccepter: function (n) { return "Accept “" + n + "”"; },
       nomBase: "Base name", nomBaseR: function (p) { return "Receiver " + p + " → base name"; },
-      expire: function (q) { return "The request expires " + q + "."; },
-      remis: "Publishing credentials are created by the hub and handed to the Station over the encrypted link: nothing to copy.",
-      pasAuto: function (r) { return "No automatic approval: " + r + "."; },
-      accepte: "Pairing accepted.", accepteBases: function (n, l) { return "Pairing accepted: " + (n > 1 ? "bases " : "base ") + l + " (pending validation)."; },
+      accepte: "Pairing accepted.",
       dlgRefuser: function (n) { return "Refuse “" + n + "”"; },
       motif: "Reason for refusal (shown by the Station)", motifAide: "Optional, 300 characters at most.",
       refuseX: "The Station will not be linked to the hub.", refuse: "Request refused.",
@@ -163,8 +149,8 @@
   function charger(api) {
     return Promise.all([lire(api, "/api/v1/pairing"), lire(api, "/api/v1/pairing/auto"),
       lire(api, "/api/v1/station-invitations?" + (st.apres ? "after=" + encodeURIComponent(st.apres) + "&" : "") + "limit=100"),
-      S.lire(api, "/api/v1/me")]).then(function (r) {
-      return { pairing: r[0], auto: r[1], invitations: r[2], me: r[3] };
+      S.lire(api, "/api/v1/me"), S.lire(api, "/api/v1/auth/totp")]).then(function (r) {
+      return { pairing: r[0], auto: r[1], invitations: r[2], me: r[3], totp: r[4] };
     });
   }
   function ok(x) { return !!x && !x.erreur; }
@@ -191,19 +177,29 @@
     var rec = (r.receivers || []).length ? esc(r.receivers.join(", ")) : x.nonIndique;
     var pos = typeof r.lat === "number" && typeof r.lon === "number" ? S.nb(r.lat, lg, 2) + "°, " + S.nb(r.lon, lg, 2) + "° · " + x.environ : x.nonIndiquee;
     var logi = [r.edition, r.version].filter(Boolean).join(" ") || "—";
-    var creer = Object.prototype.hasOwnProperty.call(st.creer, r.id) ? st.creer[r.id] : true;
-    var idc = "pa-code-" + k;
+    var fr = lg === "fr", remplacement = exists && !blocage && noms.length === 1;
+    var c = remplacement && st.remplacer[r.id];
+    var choix = remplacement ? '<label><input type="checkbox" data-pa-remplacer="' + esc(r.id) + '"' +
+      (c ? " checked" : "") + '> ' + (fr ? "Remplacer la Station de " : "Replace the Station for ") +
+      esc(r.existing_mountpoint || noms[0]) + "</label>" + texte(fr ?
+        "Sans remplacement, le Hub donne un nom libre à la nouvelle base." :
+        "Without replacement, the Hub assigns an available name to the new base.") : "";
+    if (c && !r.wait) {
+      choix += S.champ("pa-code-" + k, x.codeLu, "", { aide: x.codeAide, attrs: ' autocomplete="off" maxlength="12" data-pa-code' });
+    }
+    var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
+      var id = "pa-mp-" + k + "-" + i, initial = noms[i] || "";
+      return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), c ? (r.existing_mountpoint || initial) : S.brouillon(id, initial),
+        { attrs: ' maxlength="100" required data-pa-mp' + (c ? " readonly" : "") });
+    }).join("");
     return '<section class="p c4 demande-station"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
       ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + "</div>" +
       S.cle(pipes.length > 1 ? x.basesProposees : x.baseProposee, base) + S.cle((r.receivers || []).length > 1 ? x.recepteurs : x.recepteur, rec) +
-      S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) +
-      '<details class="base-pli"><summary>' + (lg === "en" ? "Station details" : "Détails de la Station") + "</summary>" +
-      S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) + S.cle(x.logiciel, esc(logi)) + "</details>" +
-      '<div style="margin:16px 0 6px;font-size:12.5px;color:var(--mut)">' + x.codeDemande + '</div><div style="font:600 28px ' + MONO + ';letter-spacing:.08em">' + x.codeCache + "</div>" +
-      S.champ(idc, x.codeLu, S.brouillon(idc, ""), { aide: x.codeAide, etat: S.modifie(idc, ""), attrs: ' autocomplete="off" maxlength="12" data-pa-code="' + esc(r.id) + '"' }) +
-      '<label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-size:13.5px;color:var(--ink2)"><input type="checkbox"' + (creer ? " checked" : "") +
-      ' data-pa-creer="' + esc(r.id) + '" style="width:18px;height:18px">' + (pipes.length > 1 ? x.creerN : x.creer1) + "</label>" +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: blocage ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
+      S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) +
+      '<details class="base-pli"><summary>' + (lg === "en" ? "Request details" : "Détails de la demande") + "</summary>" +
+      S.cle(x.logiciel, esc(logi)) + S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) + "</details>" +
+      champs + choix +
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: blocage && !r.wait ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
   }
   function panneauAuto(d, lg, x) {
     var a = d.auto;
@@ -257,7 +253,7 @@
     var excl = (p.exclusions || []).join("\n");
     return S.panneau("c12", "reglages", x.reglage, p.enabled ? x.active : x.desactivee, S.annonce("auto") + texte(x.autoJournal) +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' +
-      champ("pa-max", x.maxJour, num(p.max_per_day), ' type="number" min="1" max="50"') + champ("pa-ip", x.maxIp, num(p.max_per_ip_per_day), ' type="number" min="1" max="10"') +
+      champ("pa-max", x.maxJour, num(p.max_per_day), ' type="number" min="1" max="10"') + champ("pa-ip", x.maxIp, num(p.max_per_ip_per_day), ' type="number" min="1" max="3"') +
       champ("pa-lat", x.zLat, num(z.lat), ' inputmode="decimal"') + champ("pa-lon", x.zLon, num(z.lon), ' inputmode="decimal"') +
       champ("pa-r", x.zR, num(z.radius_km), ' type="number" min="1" max="5000"') + "</div>" +
       '<div class="fd ' + m("pa-excl", excl) + '" style="margin-top:12px"><label for="pa-excl">' + x.excl + '</label><textarea id="pa-excl" rows="3" spellcheck="false"' + dis +
@@ -288,6 +284,49 @@
     return S.panneau("c12", "lien", x.invitations, "", corps);
   }
 
+  function adresseStation(lg, pr) {
+    var fr = lg === "fr", u;
+    try { u = new URL(pr.station_url); } catch (_) { return ""; }
+    if (u.protocol !== "https:" || u.username || u.password) { return ""; }
+    var h = u.hostname, local = /^((127|10|0)\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[(::1\]|f[cd]|fe[89ab]))/i.test(h) ||
+      /\.(local|lan|internal)$/i.test(h) || !/[.:]/.test(h);
+    return '<p><strong>' + (fr ? "Adresse à donner aux Stations" : "Address to give Stations") +
+      '</strong> <bdi style="overflow-wrap:anywhere">' + esc(u.host) + '</bdi>' + (local ? '<br>' + (fr ?
+        "Adresse locale. Une Station distante a besoin d’une adresse joignable depuis son réseau." :
+        "Local address. A remote Station needs an address reachable from its network.") : "") + "</p>";
+  }
+
+  function observation(lg, pr, x) {
+    var fr = lg === "fr", html = "";
+    if (pr.rover_access === false) {
+      html += '<div class="p c12" role="status" data-pa-acces>' + (fr ?
+        "Le contrôle des accès du caster est indisponible pour la base en observation. Un compte ayant toutes les bases peut encore la lire par son nom. Vérifiez le fichier des comptes des rovers." :
+        "Caster access control is unavailable for the base under observation. An account with access to all bases may still read it by name. Check the rover accounts file.") + "</div>";
+    }
+    (pr.observations || []).forEach(function (r) {
+      var mp = r.mountpoint, pos = typeof r.lat === "number" && typeof r.lon === "number";
+      var ligne = pos ? (fr ? "Position reçue : " : "Received position: ") + S.nb(r.lat, lg, 6) + "°, " + S.nb(r.lon, lg, 6) + "°" :
+        (fr ? "Pas encore de position reçue : mise en service impossible." : "No position received yet: cannot be put into service.");
+      if (typeof r.distance_km === "number") {
+        ligne += (fr ? ", à " : ", ") + S.nb(r.distance_km, lg, 3) + (fr ? " km de la position déclarée." : " km from the declared one.");
+      }
+      var ecarts = [];
+      if (typeof r.ppp_m === "number") { ecarts.push("PPP " + S.nb(r.ppp_m, lg, 3) + " m"); }
+      if (typeof r.neighbours_m === "number") { ecarts.push((fr ? "Voisines " : "Neighbours ") + S.nb(r.neighbours_m, lg, 3) + " m"); }
+      var etat = ecarts.join(" · ") || (fr ? "Position non contrôlée" : "Position not checked");
+      if (r.automatic_service) { etat += fr ? " · Accord déjà donné" : " · Already approved"; }
+      if (r.reason && pos) { etat += " · " + (fr ? r.reason : (r.distance_km > 5 ? "Distance exceeds 5 km" : "Position cannot be used")); }
+      html += S.panneau("c12", "lien", esc(mp), fr ? "Observation" : "Under observation", texte(esc(ligne)) + texte(esc(etat)) +
+        S.rangee(S.bouton(fr ? "Mettre en service" : "Put into service", { act: "servir", donnee: mp, attrs: !pos || r.reason ? " disabled" : "" }) +
+        S.bouton(x.refuser, { act: "archiver", donnee: mp })));
+    });
+    (pr.in_service || []).forEach(function (mp) {
+      html += S.panneau("c12", "lien", esc(mp), fr ? "En service" : "In service",
+        S.bouton(fr ? "Suspendre" : "Suspend", { act: "suspendre", donnee: mp }));
+    });
+    return html;
+  }
+
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
@@ -306,10 +345,15 @@
       g = S.vide(lg, "c12", "lien", x.demandes, "inconnu", esc(x.illisible + (pr && pr.erreur ? " (" + pr.erreur + ")" : "")));
     } else {
       g = (pend.length ? pend.map(function (r) { return carte(r, lg, x); }).join("") : S.vide(lg, "c12", "lien", x.demandes, "vide", x.vide + (pr.auto_enabled ? x.videAuto : ""))) +
-        panneauAuto(d, lg, x);
+        observation(lg, pr, x) + panneauAuto(d, lg, x);
+      if (st.mfa || (d.totp && !d.totp.enabled && d.totp.policy === "required")) {
+        g = '<section class="p c12">' + (lg === "fr" ? "Double authentification requise. " : "Two-factor authentication required. ") +
+          '<a href="compte.html">' + (lg === "fr" ? "L’activer" : "Enable it") +
+          '</a> · <a href="caster.html#acces">' + (lg === "fr" ? "La rendre facultative" : "Make it optional") + "</a></section>" + g;
+      }
     }
     var aj = liste ? details(pend, lg, x) + decisions(recent, lg, x) + reglage(d, lg, x) + invitations(d, lg, x) : "";
-    return S.enTete(x.titre, x.desc, "") +
+    return S.enTete(x.titre, x.desc, "") + (liste ? adresseStation(lg, pr) : "") +
       (pend.length ? '<div class="bilan-page">' + S.nb(pend.length, lg) +
         (lg === "en" ? (pend.length > 1 ? " pending requests" : " pending request") : (pend.length > 1 ? " demandes en attente" : " demande en attente")) + "</div>" : "") +
       '<nav class="base-onglets" aria-label="' + x.parties + '">' +
@@ -359,28 +403,58 @@
     });
     // Partie « Décisions » : repérée par son titre (le balisage du panneau reste celui).
     main.querySelectorAll(".g ~ .g h2").forEach(function (h) { if (h.textContent === x.tableauDecisions) { h.closest("section").setAttribute("data-pa-partie", "decisions"); } });
-    main.querySelectorAll("[data-pa-creer]").forEach(function (c) {
-      c.addEventListener("change", function () { st.creer[c.getAttribute("data-pa-creer")] = c.checked; });
+    main.querySelectorAll("[data-pa-remplacer]").forEach(function (c) {
+      c.addEventListener("change", function () { st.remplacer[c.getAttribute("data-pa-remplacer")] = c.checked; outils.rendre(); });
     });
-    var codeDe = function (r) { var el = main.querySelector('[data-pa-code="' + CSS.escape(r.id) + '"]'); return el ? el.value.trim() : ""; };
-    var creerDe = function (r) { var el = main.querySelector('[data-pa-creer="' + CSS.escape(r.id) + '"]'); return el ? el.checked : true; };
+    function etat(b, mp, cible) {
+      var envoyer = function () {
+        return api("/api/v1/bases/" + encodeURIComponent(mp) + "/state", { methode: "POST", corps: { state: cible } }).then(function () {
+          fini("demandes", "ok", mp + " · " + (lg === "fr" ? "État enregistré." : "State saved."));
+        });
+      };
+      if (cible === "active") {
+        b.disabled = true;
+        envoyer().catch(function (e) { b.disabled = false; fini("demandes", "err", erreur(e)); });
+      } else {
+        var refus = cible === "archived";
+        var mot = refus ? x.refuser : lg === "fr" ? "Suspendre" : "Suspend";
+        S.confirmer(mot + " " + esc(mp), refus ? (lg === "fr" ? "La base sera archivée et ses accès retirés." :
+          "The base will be archived and its access revoked.") : (lg === "fr" ? "La base sera mise en quarantaine." : "The base will be quarantined."),
+          mot, { danger: true }, envoyer, b);
+      }
+    }
     S.relier(main, {
+      servir: function (b, mp) { etat(b, mp, "active"); },
+      archiver: function (b, mp) { etat(b, mp, "archived"); },
+      suspendre: function (b, mp) { etat(b, mp, "quarantine"); },
       accepter: function (b, r) {
-        var code = codeDe(r), creer = creerDe(r);
-        if (!code) { S.annoncer("demandes", "err", x.tapez); outils.rendre(); return; }
-        var pipes = r.pipelines || [], noms = proposees(r), why = r.auto_checks && Array.isArray(r.auto_checks.reasons) ? r.auto_checks.reasons : null;
-        var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
-          return S.champ("pa-mp-" + i, p === null ? x.nomBase : x.nomBaseR(esc(p)), noms[i] || "", { attrs: ' maxlength="100" required' });
-        }).join("");
-        S.dialogue(esc(x.dlgAccepter(nomStation(r, x))), champs + "<p>" + esc(x.expire(S.quand(r.expires_at, lg) === "—" ? "—" : S.dateHeure(r.expires_at, lg))) + " " + esc(x.remis) + "</p>" +
-          (why ? "<p>" + esc(x.pasAuto(why.join(" ; "))) + "</p>" : ""), [[x.annuler, null, null], [x.accepter, { plein: true, icone: "ok" }, function (v) {
-          var mps = Array.prototype.map.call(v.querySelectorAll("[id^=pa-mp-]"), function (el) { return el.value.trim(); });
-          return api("/api/v1/pairing/" + encodeURIComponent(r.id) + "/accept", { methode: "POST", corps: { mountpoints: mps, code: code, create: creer } }).then(function (res) {
-            S.oublier(["pa-code-" + cleId(r.id)]);
-            var n = (res && res.mountpoints) || mps;
-            S.annoncer("demandes", "ok", res && res.created_base ? x.accepteBases(n.length, n.join(", ")) : x.accepte);
-          });
-        }]], b);
+        var section = b.closest("section"), ch = section.querySelector("[data-pa-remplacer]");
+        var champs = Array.from(section.querySelectorAll("[data-pa-mp]"));
+        var mps = champs.map(function (el) { return el.value.trim(); });
+        var vide = champs.find(function (el) { return !el.value.trim(); });
+        if (vide) { vide.focus(); vide.reportValidity(); return; }
+        var corps = { mountpoints: mps, create: true };
+        if (ch && ch.checked) {
+          if (r.wait) { corps.replace_existing = true; corps.create = false; }
+          else {
+            corps.code = section.querySelector("[data-pa-code]").value.trim();
+            if (!corps.code) { S.annoncer("demandes", "err", x.tapez); outils.rendre(); return; }
+            corps.create = false;
+          }
+        }
+        b.disabled = true;
+        api("/api/v1/pairing/" + encodeURIComponent(r.id) + "/accept", { methode: "POST", corps: corps }).then(function (res) {
+          S.oublier(champs.map(function (el) { return el.id; }).concat(["pa-code-" + cleId(r.id)]));
+          delete st.remplacer[r.id];
+          var noms = (res.mountpoints || mps).join(", ");
+          fini("demandes", "ok", res.created_base ? (lg === "fr" ?
+            "Nouvelle base reliée : " + noms + ". Aucun rover ne la reçoit encore." :
+            "New base linked: " + noms + ". No rover receives it yet.") : x.accepte);
+        }, function (e) {
+          b.disabled = false;
+          st.mfa = e && e.code === "mfa_enrolment_required";
+          fini("demandes", "err", erreur(e));
+        });
       },
       refuser: function (b, r) {
         S.dialogue(esc(x.dlgRefuser(nomStation(r, x))), S.champ("pa-motif", x.motif, "", { aide: x.motifAide, attrs: ' maxlength="300"' }) + "<p>" + esc(x.refuseX) + "</p>",
@@ -412,7 +486,7 @@
         var val = function (id) { var el = main.querySelector("#" + id); return el ? String(el.value).trim() : ""; };
         var zs = [val("pa-lat"), val("pa-lon"), val("pa-r")], zone = zs.some(Boolean) ? { lat: Number(zs[0].replace(",", ".")), lon: Number(zs[1].replace(",", ".")), radius_km: Number(zs[2].replace(",", ".")) } : null;
         if (zone && !(zs.every(Boolean) && [zone.lat, zone.lon, zone.radius_km].every(isFinite))) { fini("auto", "err", x.zoneMal); return; }
-        var corps = { enabled: !!(d.auto.policy || {}).enabled, max_per_day: Number(val("pa-max")) || 3, max_per_ip_per_day: Number(val("pa-ip")) || 1, zone: zone,
+        var corps = { enabled: !!(d.auto.policy || {}).enabled, max_per_day: Number(val("pa-max")), max_per_ip_per_day: Number(val("pa-ip")), zone: zone,
           exclusions: val("pa-excl").split("\n").map(function (s) { return s.trim(); }).filter(Boolean) };
         b.disabled = true;
         api("/api/v1/pairing/auto", { methode: "PUT", corps: corps }).then(function () {

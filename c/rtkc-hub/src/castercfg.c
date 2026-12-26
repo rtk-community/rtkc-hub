@@ -35,6 +35,7 @@
 #include <unistd.h>
 
 #include "castercfg.h"
+#include "gnss_codec/gc_classify.h"
 #include "noms_montages.h"
 #include "http.h"
 #include "json.h"
@@ -713,8 +714,34 @@ static int chercher_nom(const PGresult *r, const nom_source *index, const char *
 }
 
 
+/* Une fenêtre sans observations ne suffit pas à reconnaître un flux SSR.
+ * L'absence temporaire de mesures se traite dans le caster, sans figer la table. */
+static bool corrections_ssr(const char *texte)
+{
+	json_t *types = json_loads(texte, 0, nullptr);
+	bool ssr = false;
+	if (json_is_object(types)) {
+		const char *cle;
+		json_t *nombre;
+		json_object_foreach(types, cle, nombre)
+		{
+			if (!json_is_integer(nombre) || json_integer_value(nombre) <= 0 ||
+			    !*cle || strlen(cle) > 4 || strspn(cle, "0123456789") != strlen(cle))
+				continue;
+			unsigned t = (unsigned)strtoul(cle, nullptr, 10);
+			if (gc_type_observation(t)) {
+				ssr = false;
+				break;
+			}
+			ssr = ssr || gc_type_ssr_ou_igs(t);
+		}
+	}
+	json_decref(types);
+	return ssr;
+}
+
 static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el,
-			  table_source *destination)
+			  table_source *destination, mh_near_reglage *near)
 {
 	size_t hl = 0;
 	char *header = read_text(cfg->sourcetable_header, &hl);
@@ -730,12 +757,10 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		goto out;
 	}
 	ssr = mh_q(db,
-		   "SELECT b.mountpoint FROM bases b CROSS JOIN LATERAL ("
+		   "SELECT b.mountpoint, q.msg_counts::text FROM bases b CROSS JOIN LATERAL ("
 		   " SELECT s.msg_counts FROM stream_qc s WHERE s.mountpoint = b.mountpoint"
 		   " AND s.at > now() - interval '1 hour' ORDER BY s.at DESC LIMIT 1) q"
-		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb\n"
-		   "            AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(q.msg_counts) k\n"
-		   "                             WHERE k ~ '^[0-9]+$' AND (k::int BETWEEN 1001 AND 1012 OR k::int BETWEEN 1071 AND 1137))",
+		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb",
 		   0, nullptr, nullptr); /* erreur : ensemble vide (unwrap_or_default) */
 	targets = mh_q(db,
 		       "SELECT source_mount, target_mount, target_password, name FROM transform_rules WHERE enabled ORDER BY target_mount",
@@ -750,8 +775,12 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		goto out;
 	}
 	mh_buf_puts(st, "# Fichier généré par le Hub de RTK Community — ne pas éditer (voir sourcetable.header)\n");
+	if (mh_near_lire(db, cfg->rover_max_distance_km, near)) {
+		snprintf(err, el, "lecture des réglages NEAR impossible");
+		goto out;
+	}
 	if (header)
-		mh_buf_put(st, header, trim_end_len(header, hl));
+		mh_near_entete(header, trim_end_len(header, hl), near->actif, st);
 	mh_buf_putc(st, '\n');
 	if (mh_vbs_actif(db, cfg) && cfg->vbs_mountpoint &&
 	    mh_valid_mountpoint(cfg->vbs_mountpoint, strlen(cfg->vbs_mountpoint)))
@@ -790,7 +819,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 				    PQgetvalue(bases, i, 2), la, lo, &l);
 		}
 		mh_buf_free(&want);
-		if (chercher_nom(ssr, refs_ssr, mp) >= 0)
+		int rang_ssr = chercher_nom(ssr, refs_ssr, mp);
+		if (rang_ssr >= 0 && corrections_ssr(PQgetvalue(ssr, rang_ssr, 1)))
 			mh_mark_ssr(l.data ? l.data : "", l.len, st);
 		else
 			mh_buf_put(st, l.data ? l.data : "", l.len);
@@ -852,7 +882,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", mp);
 		} else if (mh_valid_mountpoint(mp, strlen(mp))) {
 			mh_buf_putf(st,
-				    "STR;%s;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
+				    "STR;%s;Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;no-near\n",
 				    mp);
 			mh_buf_putf(auth, "%s:hub:", mp);
 			mh_auth_secret(h, mp, "hub", PQgetvalue(x, 0, 1), auth);
@@ -925,7 +955,8 @@ out:
 
 int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el)
 {
-	return render_sources(db, cfg, st, auth, err, el, nullptr);
+	mh_near_reglage near;
+	return render_sources(db, cfg, st, auth, err, el, nullptr, &near);
 }
 
 int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, char *err, size_t el)
@@ -1494,6 +1525,35 @@ static uint64_t couvert;
 static int couvert_rc;
 static const mh_config *couvert_cfg;
 
+static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, size_t el)
+{
+	if (!avance_m)
+		return 0;
+	char path[4096];
+	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
+	size_t n = 0, l = 0;
+	char *texte = read_text(path, &n);
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	int rc = -1;
+	snprintf(err, el, "bloc NEAR absent ou non modifiable");
+	if (texte && !mh_near_bloc(texte, n, avance_m, &b)) {
+		if (mh_near_avance(texte, n) == avance_m) {
+			rc = 0;
+		} else {
+			char *relu = read_text(path, &l);
+			if (relu && n == l && !memcmp(relu, texte, n)) {
+				caster_file f = {.name = "caster.yaml", .content = &b};
+				rc = publish(cfg, &f, 1, false, err, el);
+			}
+			free(relu);
+		}
+	}
+	free(texte);
+	mh_buf_free(&b);
+	return rc;
+}
+
 static bool partage_possible(const mh_config *cfg, uint64_t numero, bool force)
 {
 	return !force && couvert_cfg == cfg && numero <= couvert;
@@ -1546,7 +1606,8 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		snprintf(err, el, "lecture cohérente de la configuration du caster impossible");
 		goto out;
 	}
-	if (render_sources(db, cfg, &st, &auth, err, el, &nouvelle) != 0)
+	mh_near_reglage near;
+	if (render_sources(db, cfg, &st, &auth, err, el, &nouvelle, &near) != 0)
 		goto out;
 	rendu_ok = true;
 	/* Comptes des rovers (propres au hub C, rovers_comptes_db.h) : rover.auth, lu par le caster
@@ -1588,7 +1649,20 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 			mh_warn("fichiers de vbsd : %s", verr);
 	}
 	int yaml = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
-	if (force || changed || yaml || mh_caster_pending(cfg)) {
+	/* Même verrou : la seconde relecture inclut le bloc VBS qui vient d'être publié. */
+	static atomic_bool averti = false;
+	char detail_near[512] = "";
+	int bloc = caster_yaml_near(cfg, near.avance, detail_near, sizeof detail_near);
+	if (bloc < 0) {
+		/* La minute suivante retente ce seul bloc. Les droits et la table
+		 * déjà publiés doivent quand même parvenir au caster. */
+		if (!atomic_exchange(&averti, true))
+			mh_warn("NEAR : %s", detail_near);
+		bloc = 0;
+	} else {
+		atomic_store(&averti, false);
+	}
+	if (force || changed || yaml || bloc || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;
 			goto out;

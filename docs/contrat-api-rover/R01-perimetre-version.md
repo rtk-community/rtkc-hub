@@ -44,3 +44,5 @@ Un niveau n'ouvre jamais les données d'un autre utilisateur (R10).
 ## Côté hub
 
 À faire : préfixe `/api/v1/rover`, entrée `rover` de `meta`. Le reste par document.
+
+Le champ `rover.ntrip.near_mountpoint` vaut `null` si NEAR est éteint. Sélectionner alors une base par son nom.
