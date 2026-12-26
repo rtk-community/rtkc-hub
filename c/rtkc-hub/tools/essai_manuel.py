@@ -110,6 +110,12 @@ def langue_manuel(port):
     """/manuel dans la langue demandée (recette de l'interface Vigie : il restait en français)."""
     _, _, help_en = brut(port, 'GET', '/help')
     _, _, fr = brut_langue(port, '/manuel', None)
+    for chemin, document in [('/manuel', fr), ('/help', help_en)]:
+        nav = document.decode().partition('<nav>')[2].partition('</nav>')[0]
+        verifier('<details open>' in nav and '<a href="#' in nav,
+                 f'{chemin} sans JavaScript : sommaire ouvert avec ses liens')
+        verifier('<input hidden type="search"' in nav,
+                 f'{chemin} sans JavaScript : le filtre inactif reste masqué')
     cas = [('/manuel', None, 'fr'), ('/manuel', 'fr-FR,fr;q=0.9', 'fr'), ('/manuel', 'en-GB,en;q=0.9', 'en'),
            ('/manuel', 'de-DE, en;q=0.5, fr;q=0.4', 'en'), ('/manuel', 'pt-BR', 'fr'),
            ('/manuel?lang=fr', 'en-GB', 'fr'), ('/manuel?lang=en', 'fr-FR', 'en'), ('/manuel?lang=en', None, 'en')]
