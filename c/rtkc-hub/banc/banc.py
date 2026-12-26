@@ -1714,6 +1714,7 @@ def regles():
     rg = json.loads(REGLES.read_text())
     ec = json.loads(ECARTS_C.read_text()) if ECARTS_C.exists() else {}
     rg['couverture_vbs'] = ec.get('couverture_vbs', {})
+    rg['obstacles'] = ec.get('obstacles', {})
     voulus = rg.setdefault('ecarts_voulus', {})
     for t, es in ec.get('tables', {}).items():
         # Une entrée par table, ou une liste d'entrées (chacune avec sa raison et son commit).
@@ -3896,9 +3897,11 @@ class CouvertureVbs:
 
     noms = {'vbs_couverture', 'surveillance_vbs', 'vbs_routes'}
 
-    def __init__(self, nom, declaration):
+    def __init__(self, nom, declaration, obstacles=None):
         self.attendus = declaration.get('scenarios', {}).get(nom, {}) if nom in self.noms else {}
         self.obstacle = declaration.get('obstacle', {}) if nom == 'vbs_routes' else {}
+        # Même remplacement pour un scénario sans grille (ecarts_c.json, « obstacles »).
+        self.obstacle = self.obstacle or (obstacles or {}).get(nom, {}).get('fichiers', {})
         self.utilises = set()
         self.defauts = []
         self.temoin = {}
@@ -3914,7 +3917,7 @@ class CouvertureVbs:
         if cle not in self.obstacle:
             return donnees
         if self.obstacle[cle]['avant'] != donnees:
-            self.defauts.append(f'couverture VBS : préparation différente pour {cle}')
+            self.defauts.append(f'obstacle : préparation différente pour {cle}')
             return donnees
         self.utilises.add(cle)
         return self.obstacle[cle]['apres']
@@ -3957,7 +3960,7 @@ class CouvertureVbs:
 
     def bilan(self):
         manque = sorted((set(self.attendus) | set(self.obstacle)) - self.utilises)
-        return self.defauts + [f'couverture VBS : déclaration inutilisée {k}' for k in manque]
+        return self.defauts + [f'couverture ou obstacle : déclaration inutilisée {k}' for k in manque]
 
 
 def un_scenario(st, args, n, f, rg):
@@ -3987,7 +3990,8 @@ def un_scenario(st, args, n, f, rg):
     # Requêtes propres au hub C déclarées (ecarts_c.json, « requetes ») : dites à chaque passage,
     # jamais appliquées quand c'est le Rust qui joue ; une requête déclarée qui n'a pas servi est un écart.
     ecarts_c_actifs = not hubs[-1].rust
-    couverture = CouvertureVbs(scen['nom'], rg.get('couverture_vbs', {}) if ecarts_c_actifs else {})
+    couverture = CouvertureVbs(scen['nom'], rg.get('couverture_vbs', {}) if ecarts_c_actifs else {},
+                              rg.get('obstacles', {}) if ecarts_c_actifs else {})
     ecarts_c_servis = set()
     corps_c_servis = set()
     if ecarts_c_actifs:
@@ -4155,6 +4159,8 @@ def un_scenario(st, args, n, f, rg):
                             else:
                                 f.unlink(missing_ok=True)
                         elif isinstance(v, dict) and v.get('dossier'):
+                            if f.is_file():
+                                f.unlink()
                             f.mkdir(parents=True, exist_ok=True)
                             if 'mode' in v:
                                 os.chmod(f, int(v['mode'], 8))

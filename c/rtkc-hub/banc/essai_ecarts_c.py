@@ -972,6 +972,17 @@ class RegistreCouverture(unittest.TestCase):
         controle.fichiers(23, {})
         self.assertTrue(controle.defauts)
 
+    def test_obstacle_du_tunnel(self):
+        obstacles = json.loads(banc.ECARTS_C.read_text())['obstacles']
+        controle = banc.CouvertureVbs('vpn', self.declaration, obstacles)
+        avant = {'wg/peers.tmp': {'dossier': True}}
+        self.assertEqual(controle.fichiers(28, avant), {'wg/peers.conf': {'dossier': True}})
+        self.assertEqual(controle.fichiers(29, avant), avant)
+        self.assertTrue(any('inutilisée' in s for s in controle.bilan()))
+        self.assertEqual(controle.fichiers(32, {'wg/peers.tmp': None}), {'wg/peers.conf': None})
+        self.assertEqual(controle.bilan(), [])
+        self.assertEqual(banc.CouvertureVbs('vpn', self.declaration).fichiers(28, avant), avant)
+
     def test_tuile_en_trop(self):
         rust = self.c.temoin['r22']
         courant = self.c.attendus['r22']

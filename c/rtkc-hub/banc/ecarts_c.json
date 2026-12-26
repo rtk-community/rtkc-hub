@@ -800,6 +800,34 @@
    "decision": "Transaction commune aux réglages PPP et aux paramètres des bases voisines, PR n° 44, rubrique Ce qui change, reprise explicitement par la PR n° 47 fusionnée (922cdb9)."
   }
  ],
+ "obstacles": {
+  "vpn": {
+   "commit": "2d871ec",
+   "raison": "Le fichier des pairs est écrit sous un nom temporaire aléatoire : un dossier posé à l'ancien nom fixe (peers.tmp) ne fait plus échouer l'écriture. Le dossier est mis à la destination du renommage, avec le même refus (EISDIR) et les mêmes réponses qu'au gel.",
+   "fichiers": {
+    "fichiers:28": {
+     "avant": {
+      "wg/peers.tmp": {
+       "dossier": true
+      }
+     },
+     "apres": {
+      "wg/peers.conf": {
+       "dossier": true
+      }
+     }
+    },
+    "fichiers:32": {
+     "avant": {
+      "wg/peers.tmp": null
+     },
+     "apres": {
+      "wg/peers.conf": null
+     }
+    }
+   }
+  }
+ },
  "couverture_vbs": {
   "commit": "f633490",
   "raison": "Une base isolée peut se trouver entre deux mailles. Un échec du calcul ne doit pas effacer la carte en service.",
