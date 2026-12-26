@@ -26,6 +26,7 @@
 
 typedef struct {
 	int64_t id, rx, tx;
+	bool occupe;
 } mh_prev_bytes;
 
 typedef struct {
@@ -40,7 +41,7 @@ typedef struct mh_watched mh_watched;
 typedef struct {
 	const mh_config *cfg;
 	struct mh_db_pool *pool;
-	mh_prev_bytes *prev; /* octets vus au tour précédent par session du caster */
+	mh_prev_bytes *prev; /* table de hachage des octets par session du caster */
 	size_t nprev, capprev;
 	unsigned failures;
 	bool positions_nettoyees;
@@ -53,6 +54,7 @@ typedef struct {
 	size_t nrv, caprv;
 	int virt_last; /* état du dernier relevé de /virtual (virtuels.c, propre au C), -1 au départ */
 	mh_muette muette; /* sources muettes suivies (castreg_muette.h, propre au C) */
+	double near_alerte_km;
 	uint32_t rc_coupes; /* contrôles des rovers coupés (rover_controles.h, propre au C), relus à chaque tour */
 } mh_poller;
 

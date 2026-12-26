@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include <openssl/evp.h>
 #include <openssl/rand.h>
@@ -16,6 +17,9 @@
 #include "gnss_codec/gc_geo.h"
 #include "castercfg.h"
 #include "noms_montages.h"
+#include "attente.h"
+#include "liaison_sql.h"
+#include "routes_near.h"
 #include "garde.h"
 #include "json.h"
 #include "log.h"
@@ -228,6 +232,11 @@ static int expire(mh_db *db)
 	PQclear(r);
 	if (!ok)
 		return -1;
+	r = mh_q(db, SQL_LIAISON_FIN_OUVERTURE, 0, nullptr, nullptr);
+	ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok)
+		return -1;
 	r = mh_q(db, SQL_PAIRING_EXPIRE, 0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {
 		PQclear(r);
@@ -314,7 +323,7 @@ typedef struct {
 
 static void policy_default(policy_t *p)
 {
-	*p = (policy_t){.enabled = false, .max_per_day = 3, .max_per_ip_per_day = 1, .exclusions = json_array()};
+	*p = (policy_t){.enabled = false, .max_per_day = 10, .max_per_ip_per_day = 3, .exclusions = json_array()};
 }
 
 static void policy_free(policy_t *p)
@@ -382,6 +391,11 @@ static void policy_load(mh_db *db, policy_t *p)
 		policy_free(p);
 		policy_default(p);
 	}
+	/* Une installation conserve ses plafonds plus bas. */
+	if (p->max_per_day > 10)
+		p->max_per_day = 10;
+	if (p->max_per_ip_per_day > 3)
+		p->max_per_ip_per_day = 3;
 	json_decref(v);
 }
 
@@ -484,16 +498,124 @@ static void decide(const policy_t *p, const char *ip, const char *name, const ch
 		json_array_append_new(why, json_string(m));
 	}
 	if (mine >= p->max_per_ip_per_day) {
-		snprintf(m, sizeof m, "plafond de l'adresse %s atteint (%" PRId64 " en 24 h)", ip, mine);
+		snprintf(m, sizeof m, "plafond par adresse atteint (%" PRId64 " en 24 h)", mine);
 		json_array_append_new(why, json_string(m));
 	}
 }
 
 /* ------------------------------------------------------------------ liaison des bases */
 
+/* Les noms sont résolus sous le verrou des acceptations. Une clé en observation
+ * peut retrouver sa première attribution, y compris si la remise a expiré. */
+static bool reserve_dans_lot(json_t *noms, size_t i, const char *nom)
+{
+	for (size_t j = 0; j < i; ++j)
+		if (!strcasecmp(nom, json_string_value(json_array_get(noms, j))))
+			return true;
+	return false;
+}
+
+static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t *noms,
+		     bool creer, bool remplacer, bool automatique, size_t *connues)
+{
+	*connues = 0;
+	for (size_t i = 0; i < json_array_size(noms); ++i) {
+		const char *pipe = json_string_value(json_array_get(pipes, i));
+		const char *v[] = {id, pipe ? pipe : ""};
+		const char *nom = json_string_value(json_array_get(noms, i));
+		PGresult *r = mh_q(db, SQL_LIAISON_IDENTITE, 2, v, nullptr);
+		if (!mh_db_ok(r)) {
+			PQclear(r);
+			return 500;
+		}
+		if (PQntuples(r) == 1) {
+			bool retiree = mh_db_bool(r, 0, 1);
+			if (retiree && (automatique || !remplacer)) {
+				PQclear(r);
+				return 409;
+			}
+			if (!retiree && !remplacer) {
+				json_array_set_new(noms, i, json_string(PQgetvalue(r, 0, 0)));
+				++*connues;
+				PQclear(r);
+				continue;
+			}
+		}
+		PQclear(r);
+		if (!nom || !mh_valid_mountpoint(nom, json_string_length(json_array_get(noms, i))))
+			return 400;
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, nom, false, false, true);
+		if (pris == MH_NOM_ERREUR)
+			return 500;
+		if (pris == MH_NOM_LIBRE)
+			continue;
+		if (pris != MH_NOM_BASE)
+			return 409;
+		if (remplacer) {
+			const char *cherche[] = {nom};
+			r = mh_q(db, "SELECT mountpoint FROM bases WHERE lower(mountpoint)=lower($1) AND origin='local'",
+				 1, cherche, nullptr);
+			bool unique = mh_db_ok(r) && PQntuples(r) == 1;
+			if (unique)
+				json_array_set_new(noms, i, json_string(PQgetvalue(r, 0, 0)));
+			PQclear(r);
+			if (!unique)
+				return 409;
+			continue;
+		}
+		if (!creer)
+			return 409;
+		/* Une seule lecture, y compris pour un réseau possédant plusieurs homonymes. */
+		const char *base[] = {nom};
+		r = mh_q(db, "WITH occupes AS (SELECT lower(mountpoint) nom FROM bases UNION"
+			 " SELECT lower(target_mount) FROM transform_rules), candidats AS ("
+			 " SELECT n,left($1::text,99-length(n::text))||'-'||n::text nom"
+			 " FROM generate_series(2, (SELECT count(*)::int+24 FROM occupes)) n)"
+			 " SELECT c.nom FROM candidats c LEFT JOIN occupes o ON lower(c.nom)=o.nom"
+			 " WHERE o.nom IS NULL ORDER BY c.n LIMIT 21", 1, base, nullptr);
+		if (!mh_db_ok(r)) {
+			PQclear(r);
+			return 500;
+		}
+		bool trouve = false;
+		for (int k = 0; k < PQntuples(r) && !trouve; ++k) {
+			const char *proposition = PQgetvalue(r, k, 0);
+			if (reserve_dans_lot(noms, i, proposition))
+				continue;
+			pris = mh_nom_montage(db, &c->app->cfg, proposition, false, false, true);
+			if (pris == MH_NOM_ERREUR)
+				break;
+			if (pris == MH_NOM_LIBRE)
+				trouve = json_array_set_new(noms, i, json_string(proposition)) == 0;
+		}
+		PQclear(r);
+		if (!trouve)
+			return 409;
+	}
+	return 0;
+}
+
+static bool remise(mh_db *db, const char *id, bool creation)
+{
+	const char *v[] = {id, creation ? "true" : "false"};
+	PGresult *r = mh_q(db, SQL_LIAISON_HEURE, 2, v, nullptr);
+	bool ok = mh_db_ok(r) && !strcmp(PQcmdTuples(r), "1");
+	PQclear(r);
+	return ok;
+}
+
+static bool liens_valides(mh_db *db, const char *id)
+{
+	const char *v[] = {id};
+	PGresult *r = mh_q(db, SQL_LIAISON_LIENS, 1, v, nullptr);
+	bool ok = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
+	PQclear(r);
+	return ok;
+}
+
 /* pairing::link_bases : 0 et `links` (tableau), ou -1, transaction annulée, ApiError écrite. */
 static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has_pos, double lat, double lon,
-		      json_t *scopes, int64_t actor, json_t *links)
+		      json_t *scopes, int64_t actor, json_t *links, bool remplacer, bool manuel)
 {
 	size_t ns = json_array_size(scopes);
 	char **sv = calloc(ns ? ns : 1, sizeof *sv);
@@ -518,7 +640,7 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 		char m[512];
 		for (size_t k = 0; k < i; k++) {
 			json_t *o = json_array_get(json_array_get(pairs, k), 1);
-			if (json_string_length(o) == mpl && !memcmp(json_string_value(o), mp, mpl)) {
+			if (json_string_length(o) == mpl && !strncasecmp(json_string_value(o), mp, mpl)) {
 				mh_db_rollback(db);
 				snprintf(m, sizeof m, "le nom « %s » est donné deux fois : un nom de base par récepteur", mp);
 				mh_api_error(c, MH_E_BAD_REQUEST, nullptr, m, 0);
@@ -530,7 +652,7 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			goto out;
 		}
 		const char *v[1] = {mp};
-		PGresult *r = mh_q(db, "SELECT state FROM bases WHERE mountpoint=$1 FOR UPDATE", 1, v, nullptr);
+		PGresult *r = mh_q(db, "SELECT state, origin FROM bases WHERE mountpoint=$1 FOR UPDATE", 1, v, nullptr);
 		if (!mh_db_ok(r)) {
 			mh_db_rollback(db);
 			mh_db_error(c, r);
@@ -540,6 +662,8 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 		bool exists = PQntuples(r) > 0;
 		const char *etat = exists ? PQgetvalue(r, 0, 0) : "";
 		bool archivee = !strcmp(etat, "archived"), quarantaine = !strcmp(etat, "quarantine");
+		bool indisponible = exists && (strcmp(PQgetvalue(r, 0, 1), "local") ||
+					      (strcmp(etat, "validation") && strcmp(etat, "active") && strcmp(etat, "degraded")));
 		PQclear(r);
 		if (archivee || quarantaine) {
 			mh_db_rollback(db);
@@ -548,7 +672,12 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
 			goto out;
 		}
-		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, exists, false, false);
+		if (indisponible) {
+			mh_db_rollback(db);
+			mh_api_error(c, MH_E_CONFLICT, nullptr, "base indisponible pour la liaison", 0);
+			goto out;
+		}
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, exists, false, true);
 		if (pris != MH_NOM_LIBRE) {
 			mh_db_rollback(db);
 			if (pris == MH_NOM_ERREUR)
@@ -561,6 +690,12 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 		}
 		bool created = !exists && create;
 		if (created) {
+			int place = mh_attente_place(db);
+			if (place != 1) {
+				mh_db_rollback(db);
+				mh_api_error(c, place ? MH_E_INTERNAL : MH_E_TOO_MANY, nullptr, "bases en attente", place ? 0 : 600);
+				goto out;
+			}
 			/* create_base_tx */
 			if (!mh_valid_mountpoint(mp, mpl)) {
 				mh_db_rollback(db);
@@ -582,6 +717,9 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			mh_wipe(pw, sizeof pw);
 			if (st != 0)
 				goto out;
+			const char *attente[] = {mp, manuel ? "true" : "false"};
+			if (mh_tx_step(c, db, mh_q(db, MH_ATTENTE_AJOUT, 2, attente, nullptr)))
+				goto out;
 		} else if (!exists) {
 			mh_db_rollback(db);
 			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
@@ -595,7 +733,9 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 		}
 		const char *v3[2] = {mp, pw};
 		static const unsigned t3[2] = {MH_OID_TEXT, MH_OID_TEXT};
-		int st = mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_SOURCE_IDS, 2, v3, nullptr, t3));
+		PGresult *publication = exists && remplacer ? mh_qt(db, SQL_LIAISON_RENOUVELER, 2, v3, nullptr, t3) :
+							     mh_qt(db, SQL_PAIRING_SOURCE_IDS, 2, v3, nullptr, t3);
+		int st = mh_tx_step(c, db, publication);
 		mh_wipe(pw, sizeof pw);
 		if (st != 0)
 			goto out;
@@ -643,7 +783,7 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	/* name, peer_ip, proposed, pipelines, lat, lon */
 	const char *ip = PQgetvalue(row, 0, 1);
 	const char *v1[1] = {ip};
-	r = mh_qt(db, SQL_PAIRING_AUTO_COUNTS, 1, v1, nullptr, t);
+	r = mh_qt(db, SQL_LIAISON_JOUR_IP, 1, v1, nullptr, t);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		PQclear(r);
 		PQclear(row);
@@ -662,25 +802,38 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 		mh_trim_unicode(m, json_string_length(json_array_get(proposed, i)), &a, &l);
 		json_array_append_new(names, json_stringn(m + a, l));
 	}
-	bool free_ = json_array_size(names) > 0;
-	for (size_t i = 0; i < json_array_size(names); i++) {
-		const char *v2[1] = {json_string_value(json_array_get(names, i))};
-		r = mh_qt(db, SQL_PAIRING_AUTO_EXISTS, 1, v2, nullptr, t);
-		if (!mh_db_ok(r)) {
-			PQclear(r);
+	/* Le nom est une suggestion. Une Station déjà connue peut avoir perdu
+	 * cette suggestion sans perdre la clé ni le numéro du récepteur. */
+	for (size_t i = json_array_size(names); i < take; ++i)
+		if (json_array_append_new(names, json_string("")))
 			goto fail;
-		}
-		bool exists = mh_db_bool(r, 0, 0);
-		PQclear(r);
-		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, v2[0], false, false, false);
-		if (pris == MH_NOM_ERREUR)
-			goto fail;
-		free_ = free_ && !exists && pris == MH_NOM_LIBRE;
-	}
+	size_t connues;
+	int attribution = attribuer(c, db, id, pipes, names, true, false, true, &connues);
+	if (attribution == 500)
+		goto fail;
+	bool reprise = !attribution && connues && connues == take;
+	bool libre = !attribution && json_array_size(names) == take;
 	bool has_pos = !is_null(row, 0, 4) && !is_null(row, 0, 5);
 	double lat = has_pos ? strtod(PQgetvalue(row, 0, 4), nullptr) : 0, lon = has_pos ? strtod(PQgetvalue(row, 0, 5), nullptr) : 0;
-	const char *first = json_array_size(proposed) ? json_string_value(json_array_get(proposed, 0)) : nullptr;
-	decide(p, ip, PQgetvalue(row, 0, 0), first, free_, has_pos, lat, lon, all, mine, why);
+	const char *first = json_string_value(json_array_get(names, 0));
+	if (!reprise) {
+		if (!p->enabled) {
+			mh_db_rollback(db);
+			rc = 0;
+			goto out;
+		}
+		for (size_t i = 0; i < (take ? take : 1); ++i) {
+			const char *demande = json_string_value(json_array_get(proposed, i));
+			decide(p, ip, PQgetvalue(row, 0, 0), demande, libre, has_pos, lat, lon, all, mine, why);
+			if (json_array_size(why))
+				break;
+		}
+		/* decide indique déjà les plafonds atteints avant le lot. */
+		if (all < p->max_per_day && mine < p->max_per_ip_per_day &&
+		    (all + (int64_t)(take - connues) > p->max_per_day ||
+		     mine + (int64_t)(take - connues) > p->max_per_ip_per_day))
+			json_array_append_new(why, json_string("plafond quotidien de bases atteint"));
+	}
 	if (json_array_size(why)) {
 		char *ac = dump(json_pack("{s:b, s:O}", "accepted", false, "reasons", why));
 		const char *v3[2] = {id, ac};
@@ -690,10 +843,12 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 		ok = mh_db_ok(r);
 		PQclear(r);
 		if (!ok || mh_db_commit(db) != 0)
-			goto fail_norb;
+			goto fail;
 		rc = 0;
 		goto out;
 	}
+	if (!libre || !first)
+		goto fail;
 	size_t fa, fl;
 	mh_trim_unicode(first, strlen(first), &fa, &fl);
 	char *mp = strndup(first + fa, fl);
@@ -707,7 +862,7 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	 * l'administrateur ; seul le journal le dit). */
 	mh_resp saved = c->resp;
 	mh_resp_init(&c->resp);
-	int lr = link_bases(c, db, pairs, true, has_pos, lat, lon, scopes, 0, links);
+	int lr = link_bases(c, db, pairs, true, has_pos, lat, lon, scopes, 0, links, false, false);
 	mh_resp_free(&c->resp);
 	c->resp = saved;
 	if (lr != 0) {
@@ -736,7 +891,7 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	free(lj);
 	mh_buf_free(&sa);
 	json_decref(scopes);
-	if (!ok) {
+	if (!ok || !remise(db, id, !reprise)) {
 		free(mp);
 		mh_db_rollback(db);
 		rc = 0;
@@ -754,7 +909,8 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 		goto fail;
 	}
 	*mp_out = mp;
-	rc = 1;
+	/* Une reprise ne crée aucune base et ne peut pas s'annuler comme une création. */
+	rc = reprise ? 2 : 1;
 	goto out;
 fail:
 	mh_db_rollback(db);
@@ -777,13 +933,20 @@ static bool try_accept(mh_ctx *c, mh_db *db, const char *id)
 {
 	policy_t p;
 	policy_load(db, &p);
-	if (!p.enabled) {
+	if (!mh_near_acces_rovers(&c->app->cfg)) {
 		policy_free(&p);
 		return false;
 	}
 	char *mp = nullptr;
 	int r = accept_inner(c, db, id, &p, &mp);
 	policy_free(&p);
+	if (r == 2) {
+		char reprise[160];
+		snprintf(reprise, sizeof reprise, "pairing:%s", id);
+		(void)mh_alert_resolve(db, reprise);
+		free(mp);
+		return true;
+	}
 	if (r != 1)
 		return false;
 	char err[256] = "";
@@ -819,7 +982,7 @@ static bool try_accept(mh_ctx *c, mh_db *db, const char *id)
 /* ------------------------------------------------------------------ routes de la Station */
 
 /* NewRequest */
-enum { F_PUB, F_COMMIT, F_NAME, F_EDITION, F_VERSION, F_MPS, F_LAT, F_LON, F_RECV, F_PIPES, NF_OPEN };
+enum { F_PUB, F_COMMIT, F_NAME, F_EDITION, F_VERSION, F_MPS, F_LAT, F_LON, F_RECV, F_PIPES, F_WAIT, NF_OPEN };
 
 static void open_req(mh_ctx *c);
 
@@ -840,6 +1003,7 @@ static void open_req(mh_ctx *c)
 		{.name = "version", .type = MH_T_OPT_STR},     {.name = "mountpoints", .type = MH_T_OPT_STRVEC},
 		{.name = "lat", .type = MH_T_OPT_F64},	      {.name = "lon", .type = MH_T_OPT_F64},
 		{.name = "receivers", .type = MH_T_OPT_VALUEVEC}, {.name = "pipelines", .type = MH_T_OPT_STRVEC},
+		{.name = "wait", .type = MH_T_OPT_BOOL},
 	};
 	mh_db *db = nullptr;
 	char *ca = nullptr, *name = nullptr, *edition = nullptr, *version = nullptr;
@@ -894,7 +1058,7 @@ static void open_req(mh_ctx *c)
 	}
 	const char *vip[1] = {c->peer_ip};
 	static const unsigned tip[1] = {MH_OID_TEXT};
-	r = mh_qt(db, SQL_PAIRING_OPEN_COUNTS, 1, vip, nullptr, tip);
+	r = mh_qt(db, SQL_LIAISON_OUVERTES, 1, vip, nullptr, tip);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		PQclear(r);
 		perr(c, 500, "internal", "erreur interne");
@@ -903,6 +1067,7 @@ static void open_req(mh_ctx *c)
 	int64_t all = mh_db_i64(r, 0, 0), mine = mh_db_i64(r, 0, 1);
 	PQclear(r);
 	if (all >= MAX_PENDING || mine >= MAX_PER_IP) {
+		mh_resp_header(&c->resp, "retry-after", "120");
 		perr(c, 429, "too_many_requests", "trop de demandes d'appairage en attente : réessayer dans quelques minutes");
 		goto out;
 	}
@@ -929,10 +1094,16 @@ static void open_req(mh_ctx *c)
 		json_array_append_new(pipes, json_string(m ? m : ""));
 		free(m);
 	}
-	bool bad = json_array_size(pipes) > json_array_size(mps);
+	bool longue = f[F_WAIT].present && f[F_WAIT].b;
+	bool sans_nom = longue && !f[F_MPS].nsv;
+	bool bad = (!sans_nom && json_array_size(pipes) > json_array_size(mps)) ||
+		   (longue && (f[F_PIPES].nsv > 16 || f[F_MPS].nsv > 16));
 	for (size_t i = 0; !bad && i < json_array_size(pipes); i++) {
 		const char *p = json_string_value(json_array_get(pipes, i));
 		bad = !*p;
+		for (size_t j = 0; j < i; ++j)
+			if (!strcmp(p, json_string_value(json_array_get(pipes, j))))
+				bad = true;
 		for (; !bad && *p; p++)
 			bad = !((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || *p == '_' ||
 				*p == '-' || *p == '.');
@@ -980,7 +1151,7 @@ static void open_req(mh_ctx *c)
 		goto out;
 	}
 	const char *v[16] = {id,	  pub,	       commit,	     nonce,	   fp,	  name,
-			     edition,	  version,     amps.data,    c->peer_ip,   TTL_MIN, REVEAL_MIN,
+			     edition,	  version,     amps.data,    c->peer_ip,   longue ? "10080" : TTL_MIN, REVEAL_MIN,
 			     has_pos ? la : nullptr, has_pos ? lo : nullptr, arecv.data, apipes.data};
 	static const unsigned t[16] = {MH_OID_TEXT,	  MH_OID_TEXT,	     MH_OID_TEXT, MH_OID_TEXT,
 				       MH_OID_TEXT,	  MH_OID_TEXT,	     MH_OID_TEXT, MH_OID_TEXT,
@@ -988,7 +1159,14 @@ static void open_req(mh_ctx *c)
 				       MH_OID_FLOAT8,	  MH_OID_FLOAT8,     MH_OID_TEXT_ARRAY, MH_OID_TEXT_ARRAY};
 	r = mh_qt(db, SQL_PAIRING_OPEN_INSERT, 16, v, nullptr, t);
 	free(pub);
-	if (!mh_db_ok(r) || PQntuples(r) != 1 || mh_db_commit(db) != 0) {
+	if (longue && mh_db_ok(r)) {
+		const char *identifiant[] = {id};
+		PGresult *a = mh_q(db, "UPDATE pairing_requests SET attente_longue=true WHERE id=$1",
+				   1, identifiant, nullptr);
+		ok = mh_db_ok(a) && !strcmp(PQcmdTuples(a), "1");
+		PQclear(a);
+	}
+	if (!ok || !mh_db_ok(r) || PQntuples(r) != 1 || mh_db_commit(db) != 0) {
 		PQclear(r);
 		perr(c, 500, "internal", "erreur interne");
 		goto out;
@@ -1096,14 +1274,49 @@ static void reveal(mh_ctx *c)
 	}
 	const char *v[3] = {id, sn, code};
 	static const unsigned t[3] = {MH_OID_TEXT, MH_OID_TEXT, MH_OID_TEXT};
-	PGresult *u = mh_qt(db, SQL_PAIRING_REVEAL, 3, v, nullptr, t);
+	/* Après signature uniquement. Le remplacement et le passage dans la file sont indivisibles. */
+	const char *meme[] = {id, PQgetvalue(r, 0, C_PUB)};
+	if (mh_db_begin(db)) {
+		free(sn);
+		perr(c, 500, "internal", "transaction indisponible");
+		goto out;
+	}
+	PGresult *u = mh_q(db, SQL_PAIRING_OPEN_LOCK, 0, nullptr, nullptr);
+	bool verrou = mh_db_ok(u);
+	PQclear(u);
+	PGresult *anciennes = verrou ? mh_q(db, SQL_LIAISON_REMPLACER, 2, meme, nullptr) : nullptr;
+	u = mh_db_ok(anciennes) ? mh_q(db, SQL_LIAISON_FILE, 1, meme, nullptr) : nullptr;
+	bool lisible = mh_db_ok(u) && PQntuples(u) == 1;
+	bool plein = lisible && (mh_db_i64(u, 0, 0) >= 100 || mh_db_i64(u, 0, 1) >= MAX_PER_IP);
+	PQclear(u);
+	if (!lisible || plein) {
+		free(sn);
+		mh_db_rollback(db);
+		PQclear(anciennes);
+		if (plein) {
+			mh_resp_header(&c->resp, "retry-after", "60");
+			perr(c, 429, "too_many_requests", "file de demandes pleine");
+		} else {
+			perr(c, 500, "internal", "file indisponible");
+		}
+		goto out;
+	}
+	u = mh_qt(db, SQL_PAIRING_REVEAL, 3, v, nullptr, t);
 	bool ok = mh_db_ok(u) && !strcmp(PQcmdTuples(u), "1");
 	PQclear(u);
 	free(sn);
-	if (!ok) {
+	if (!ok || mh_db_commit(db)) {
+		mh_db_rollback(db);
+		PQclear(anciennes);
 		perr(c, 409, "bad_state", "demande déjà révélée");
 		goto out;
 	}
+	for (int i = 0; i < PQntuples(anciennes); ++i) {
+		char precedente[160];
+		snprintf(precedente, sizeof precedente, "pairing:%s", PQgetvalue(anciennes, i, 0));
+		(void)mh_alert_resolve(db, precedente);
+	}
+	PQclear(anciennes);
 	if (try_accept(c, db, id)) {
 		msg = station_message("accepted", "auto", nullptr);
 		mh_resp_json(c, 200,
@@ -1121,7 +1334,7 @@ static void reveal(mh_ctx *c)
 	mh_buf m;
 	mh_buf_init(&m, 0);
 	mh_buf_putf(&m,
-		    "demande d'appairage : Station « %s » (%s) : à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station",
+		    "demande d'appairage : Station « %s » (%s) : à accepter ou refuser dans Bases › Appairages",
 		    *name ? name : "sans nom", abr);
 	char key[160];
 	snprintf(key, sizeof key, "pairing:%s", id);
@@ -1209,6 +1422,22 @@ static void poll_req(mh_ctx *c)
 		goto out;
 	const char *vi[1] = {id};
 	static const unsigned ti[1] = {MH_OID_TEXT};
+	if (!strcmp(PQgetvalue(r, 0, C_STATE), "pending")) {
+		PGresult *a = mh_q(db, SQL_LIAISON_PROLONGER, 1, vi, nullptr);
+		bool ok = mh_db_ok(a);
+		bool revoir = ok && PQntuples(a) == 1 && mh_db_bool(a, 0, 0);
+		PQclear(a);
+		if (!ok) {
+			perr(c, 500, "internal", "attente indisponible");
+			goto out;
+		}
+		if (revoir)
+			(void)try_accept(c, db, id);
+		PQclear(r);
+		r = load(c, db, id, idl);
+		if (!r)
+			goto out;
+	}
 	d = mh_qt(db, SQL_PAIRING_POLL_DECISION, 1, vi, nullptr, ti);
 	bool dk = mh_db_ok(d) && PQntuples(d) == 1;
 	const char *how = dk && !is_null(d, 0, 0) ? PQgetvalue(d, 0, 0) : nullptr;
@@ -1220,6 +1449,10 @@ static void poll_req(mh_ctx *c)
 		      reason ? json_string(reason) : json_null(), "decided_at", dk ? jutc(d, 0, 2) : json_null(), "message",
 		      msg ? msg : "");
 	if (!strcmp(state, "accepted") && !is_null(r, 0, C_MP) && !is_null(r, 0, C_TOKEN)) {
+		if (!liens_valides(db, id)) {
+			perr(c, 409, "unavailable", "liaison indisponible");
+			goto out;
+		}
 		size_t cal;
 		char fp[100];
 		if (!mh_tls_public_info(&c->app->cfg, &ca, &cal, fp)) {
@@ -1290,14 +1523,32 @@ static void confirm_req(mh_ctx *c)
 	}
 	const char *v[1] = {id};
 	static const unsigned t[1] = {MH_OID_TEXT};
+	if (mh_db_begin(db)) {
+		perr(c, 500, "internal", "transaction indisponible");
+		goto out;
+	}
+	if (mh_attente_place(db) < 0 || !liens_valides(db, id)) {
+		mh_db_rollback(db);
+		perr(c, 409, "bad_state", "liaison indisponible");
+		goto out;
+	}
 	PGresult *u = mh_qt(db, SQL_PAIRING_CONFIRM, 1, v, nullptr, t);
-	if (!mh_db_ok(u))
-		perr(c, 500, "internal", "erreur interne");
-	else if (strcmp(PQcmdTuples(u), "1") != 0)
-		perr(c, 409, "bad_state", "demande close ou expirée");
-	else
-		mh_resp_json(c, 200, json_pack("{s:s}", "state", "done"));
+	bool ok = mh_db_ok(u) && !strcmp(PQcmdTuples(u), "1");
 	PQclear(u);
+	if (!ok) {
+		mh_db_rollback(db);
+		perr(c, 409, "bad_state", "demande close ou expirée");
+		goto out;
+	}
+	u = mh_q(db, SQL_LIAISON_CONFIRMER, 1, v, nullptr);
+	ok = mh_db_ok(u) && strcmp(PQcmdTuples(u), "0");
+	PQclear(u);
+	if (!ok || mh_db_commit(db)) {
+		mh_db_rollback(db);
+		perr(c, 500, "internal", "liaison non enregistrée");
+	} else {
+		mh_resp_json(c, 200, json_pack("{s:s}", "state", "done"));
+	}
 out:
 	PQclear(r);
 	if (db)
@@ -1382,10 +1633,63 @@ void mh_h_pairing_list(mh_ctx *c)
 		goto done;
 	policy_t p;
 	policy_load(db, &p);
+	json_t *observations = mh_attente_liste(db);
+	if (!observations) {
+		policy_free(&p);
+		json_decref(v);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "liste des observations indisponible", 0);
+		goto done;
+	}
+	PGresult *demandes = mh_q(db, "SELECT p.id,p.attente_longue,b.mountpoint,b.state FROM pairing_requests p"
+				       " LEFT JOIN bases b ON lower(b.mountpoint)=lower(p.proposed[1])"
+				       " WHERE p.state='pending'", 0, nullptr, nullptr);
+	if (!mh_db_ok(demandes)) {
+		PQclear(demandes);
+		json_decref(v);
+		json_decref(observations);
+		policy_free(&p);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "demande indisponible", 0);
+		goto done;
+	}
+	size_t i;
+	json_t *demande;
+	json_array_foreach(v, i, demande) {
+		const char *ip = json_string_value(json_object_get(demande, "peer_ip"));
+		if (ip) {
+			char abr[MH_IP_TRONQUEE_MAX];
+			mh_ip_tronquee(ip, strlen(ip), abr);
+			json_object_set_new(demande, "peer_ip", json_string(abr));
+		}
+		const char *identifiant = json_string_value(json_object_get(demande, "id"));
+		for (int k = 0; identifiant && k < PQntuples(demandes); ++k) {
+			if (strcmp(identifiant, PQgetvalue(demandes, k, 0)))
+				continue;
+			json_object_set_new(demande, "wait", json_boolean(mh_db_bool(demandes, k, 1)));
+			if (!PQgetisnull(demandes, k, 2)) {
+				json_object_set_new(demande, "existing_mountpoint", jstr(demandes, k, 2));
+				json_object_set_new(demande, "existing_base", jstr(demandes, k, 3));
+			}
+			break;
+		}
+	}
+	PQclear(demandes);
+	json_t *service = mh_json_cell(c, mh_q(db,
+		"SELECT coalesce(json_agg(b.mountpoint ORDER BY b.mountpoint),'[]'::json)"
+		" FROM bases b JOIN base_attente a USING(mountpoint) WHERE b.state IN ('active','degraded')"
+		" AND b.updated_at>now()-interval '1 day'", 0, nullptr, nullptr));
+	if (!service) {
+		policy_free(&p);
+		json_decref(v);
+		json_decref(observations);
+		goto done;
+	}
+	char *adresse = c->app->cfg.tls_bind ? mh_station_base_url(&c->app->cfg) : nullptr;
 	mh_resp_json(c, 200,
-		     json_pack("{s:o, s:[s, s, s, s, s], s:b}", "requests", v, "default_scopes", DEFAULT_SCOPES[0],
+		     json_pack("{s:o, s:[s, s, s, s, s], s:b, s:s?, s:o, s:o, s:b}", "requests", v, "default_scopes", DEFAULT_SCOPES[0],
 			       DEFAULT_SCOPES[1], DEFAULT_SCOPES[2], DEFAULT_SCOPES[3], DEFAULT_SCOPES[4], "auto_enabled",
-			       p.enabled));
+			       p.enabled, "station_url", adresse, "observations", observations,
+			       "in_service", service, "rover_access", mh_near_acces_rovers(&c->app->cfg)));
+	free(adresse);
 	policy_free(&p);
 done:
 	mh_user_free(&u);
@@ -1433,12 +1737,13 @@ void mh_h_pairing_accept(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	enum { A_MP, A_MPS, A_SCOPES, A_CODE, A_CREATE, NA };
+	enum { A_MP, A_MPS, A_SCOPES, A_CODE, A_CREATE, A_REPLACE, NA };
 	mh_field f[NA] = {{.name = "mountpoint", .type = MH_T_OPT_STR, .dflt = true},
 			  {.name = "mountpoints", .type = MH_T_OPT_STRVEC, .dflt = true},
 			  {.name = "scopes", .type = MH_T_OPT_STRVEC},
 			  {.name = "code", .type = MH_T_OPT_STR},
-			  {.name = "create", .type = MH_T_OPT_BOOL}};
+			  {.name = "create", .type = MH_T_OPT_BOOL},
+			  {.name = "replace_existing", .type = MH_T_OPT_BOOL}};
 	json_t *scopes = nullptr, *pipes = nullptr, *names = nullptr, *pairs = nullptr, *links = nullptr;
 	PGresult *row = nullptr;
 	bool tx = false;
@@ -1462,7 +1767,12 @@ void mh_h_pairing_accept(mh_ctx *c)
 		goto out;
 	const char *v[1] = {id};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	row = mh_qt(db, SQL_PAIRING_ACCEPT_ROW, 1, v, nullptr, t);
+	if (mh_attente_place(db) < 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "lecture des places indisponible", 0);
+		goto out;
+	}
+	row = mh_qt(db, "SELECT state,expires_at,code,attente_longue FROM pairing_requests WHERE id=$1 FOR UPDATE",
+		    1, v, nullptr, t);
 	if (!mh_db_ok(row)) {
 		mh_db_error(c, row);
 		goto out;
@@ -1484,15 +1794,21 @@ void mh_h_pairing_accept(mh_ctx *c)
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "demande close, déjà acceptée ou expirée", 0);
 		goto out;
 	}
-	if (!f[A_CODE].present) {
-		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "code attendu : celui affiché sur la page de la Station", 0);
-		goto out;
+	bool creer = f[A_CREATE].present && f[A_CREATE].b;
+	bool remplacer = f[A_REPLACE].present && f[A_REPLACE].b;
+	if (f[A_CODE].present) {
+		t1 = typed_code(f[A_CODE].s, f[A_CODE].len);
+		t2 = is_null(row, 0, 2) ? nullptr : typed_code(PQgetvalue(row, 0, 2), (size_t)PQgetlength(row, 0, 2));
+		if (!t2 || !t1 || !*t1 || strcmp(t1, t2) != 0) {
+			mh_api_error(c, MH_E_CONFLICT, nullptr,
+				     "le code saisi n'est pas celui de cette demande : le relire sur la page de la Station", 0);
+			goto out;
+		}
+		if (!mh_db_bool(row, 0, 3))
+			remplacer = true;
 	}
-	t1 = typed_code(f[A_CODE].s, f[A_CODE].len);
-	t2 = is_null(row, 0, 2) ? nullptr : typed_code(PQgetvalue(row, 0, 2), (size_t)PQgetlength(row, 0, 2));
-	if (!t2 || !t1 || strcmp(t1, t2) != 0) {
-		mh_api_error(c, MH_E_CONFLICT, nullptr,
-			     "le code saisi n'est pas celui de cette demande : le relire sur la page de la Station", 0);
+	if (!creer && !remplacer) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "remplacement à confirmer", 0);
 		goto out;
 	}
 	scopes = json_array();
@@ -1530,13 +1846,21 @@ void mh_h_pairing_accept(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "plus de noms de base que de récepteurs dans la demande", 0);
 		goto out;
 	}
+	size_t connues;
+	int attribution = attribuer(c, db, id, pipes, names, creer, remplacer, false, &connues);
+	if (attribution) {
+		mh_api_error(c, attribution == 400 ? MH_E_BAD_REQUEST : attribution == 409 ? MH_E_CONFLICT : MH_E_INTERNAL,
+			     nullptr, attribution == 400 ? "nom de base invalide (lettres, chiffres, _ - . ; 100 car. max)"
+						 : "nom indisponible pour la liaison", 0);
+		goto out;
+	}
 	pairs = json_array();
 	for (size_t i = 0; i < json_array_size(names); i++) {
 		json_t *pp = json_array_get(pipes, i);
 		json_array_append_new(pairs, json_pack("[O, O]", pp ? pp : json_null(), json_array_get(names, i)));
 	}
 	links = json_array();
-	if (link_bases(c, db, pairs, f[A_CREATE].present && f[A_CREATE].b, has_pos, lat, lon, scopes, u.id, links) != 0) {
+	if (link_bases(c, db, pairs, creer, has_pos, lat, lon, scopes, u.id, links, remplacer, true) != 0) {
 		tx = false;
 		goto out;
 	}
@@ -1570,7 +1894,7 @@ void mh_h_pairing_accept(mh_ctx *c)
 	}
 	bool one = !strcmp(PQcmdTuples(up), "1");
 	PQclear(up);
-	if (!one) {
+	if (!one || !remise(db, id, created)) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "demande expirée", 0);
 		goto out;
 	}
@@ -1579,7 +1903,7 @@ void mh_h_pairing_accept(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
 		goto out;
 	}
-	if (created) {
+	if (created || remplacer) {
 		char err[256];
 		(void)mh_caster_sync(db, &c->app->cfg, err, sizeof err);
 	}
@@ -1796,7 +2120,7 @@ void mh_h_pairing_auto_get_policy(mh_ctx *c)
 		goto done;
 	policy_t p;
 	policy_load(db, &p);
-	PGresult *r = mh_q(db, SQL_PAIRING_AUTO_TODAY, 0, nullptr, nullptr);
+	PGresult *r = mh_q(db, SQL_LIAISON_JOUR, 0, nullptr, nullptr);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		mh_db_error(c, r);
 		PQclear(r);
@@ -1857,10 +2181,10 @@ void mh_h_pairing_auto_put_policy(mh_ctx *c)
 	json_decref(p.exclusions);
 	p.exclusions = ex;
 	const char *bad = nullptr;
-	if (p.max_per_day < 1 || p.max_per_day > 50)
-		bad = "plafond du jour : de 1 à 50 bases";
-	else if (p.max_per_ip_per_day < 1 || p.max_per_ip_per_day > 10)
-		bad = "plafond par adresse : de 1 à 10 bases";
+	if (p.max_per_day < 1 || p.max_per_day > 10)
+		bad = "plafond du jour : de 1 à 10 bases";
+	else if (p.max_per_ip_per_day < 1 || p.max_per_ip_per_day > 3)
+		bad = "plafond par adresse : de 1 à 3 bases";
 	else if (p.has_zone && !(p.zlat >= -90.0 && p.zlat <= 90.0 && p.zlon >= -180.0 && p.zlon <= 180.0 &&
 				 p.zr >= 1.0 && p.zr <= 5000.0))
 		bad = "zone : latitude, longitude en degrés, rayon de 1 à 5 000 km";

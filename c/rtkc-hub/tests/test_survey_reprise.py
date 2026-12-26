@@ -78,6 +78,22 @@ def parcours(service, ppp, simulation, hubctl):
         assert etats == ['done||t|t|t', 'failed|enregistrement introuvable|f|t|f',
                          'done|enregistrement introuvable|t|t|f', 'cancelled|arrêt demandé|f|f|f']
         assert sql("SELECT result = '{\"conserve\":true}'::jsonb FROM abs_surveys WHERE id=3") == ['t']
+        # Même contrôle d'occupation et même insertion que la route de création.
+        source = (Path(__file__).resolve().parents[1] / "src/sql_rust.h").read_text()
+        def macro(nom):
+            bloc = source.split("#define SQL_SURVEY_" + nom + " ", 1)[1].split("\n\n", 1)[0]
+            return "".join(ast.literal_eval(s) for s in re.findall(r'"(?:[^"\\]|\\.)*"', bloc))
+        assert sql(f"""
+        BEGIN;
+        SELECT setval(pg_get_serial_sequence('abs_surveys','id'), (SELECT max(id) FROM abs_surveys));
+        PREPARE occupe AS {macro('BUSY')};
+        PREPARE nouveau(text,text,double precision,text,double precision) AS {macro('INSERT')};
+        EXECUTE occupe('B0');
+        EXECUTE nouveau('B0','simulation',600,NULL,NULL);
+        EXECUTE occupe('B0');
+        SELECT status FROM abs_surveys WHERE id IN (2,5) ORDER BY id;
+        ROLLBACK;
+        """) == ['4', 'f', '5', 't', 'failed', 'recording']
         print('Reprise vérifiée avec le service, le calcul PPP et les produits simulés.')
 
 

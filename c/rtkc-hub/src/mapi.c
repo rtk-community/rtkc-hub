@@ -1,7 +1,7 @@
 /*
  * Client de l'API d'administration du caster (crates/hub/src/mapi.rs), en HTTP clair sur le
  * réseau interne, par le client HTTP de libevent (evhttp) : comme reqwest dans le Rust, délai
- * total de 10 s, réponse bornée à 8 Mio et en UTF-8, pas de redirection, pas de mandataire,
+ * total de 10 s, réponse UTF-8 bornée à 8 Mio (64 Mio pour la collecte /net), pas de redirection, pas de mandataire,
  * user-agent « RtkcHub/<version> ». Le mot de passe n'apparaît jamais dans un journal ni
  * dans un message d'erreur.
  *
@@ -32,11 +32,13 @@
 
 #define MAPI_TIMEOUT_S 10
 #define MAPI_MAX_BYTES ((size_t)8 * 1024 * 1024)
+#define MAPI_NET_MAX_BYTES ((size_t)64 * 1024 * 1024) /* API_CORPS_MAX du caster */
 
 typedef struct {
 	int status;
 	mh_buf *body;
-	bool too_big;
+	size_t limite;
+	bool echec;
 	struct event_base *base;
 } answer;
 
@@ -52,19 +54,21 @@ static void done(struct evhttp_request *req, void *arg)
 	a->status = evhttp_request_get_response_code(req);
 	struct evbuffer *in = evhttp_request_get_input_buffer(req);
 	size_t n = evbuffer_get_length(in);
-	if (n > MAPI_MAX_BYTES) {
-		a->too_big = true;
+	if (n > a->limite) {
+		a->echec = true;
 		return;
 	}
 	if (a->body && n) {
 		unsigned char *p = evbuffer_pullup(in, -1);
 		if (p)
 			mh_buf_put(a->body, p, n);
+		else
+			a->echec = true;
 	}
 }
 
-int mh_httpc_auth(const char *host, uint16_t port, bool post, const char *uri, const char *form,
-		  size_t form_len, const char *authorization, int *status, mh_buf *body)
+static int httpc_borne(const char *host, uint16_t port, bool post, const char *uri, const char *form,
+		       size_t form_len, const char *authorization, int *status, mh_buf *body, size_t limite)
 {
 	int rc = -1;
 	*status = 0;
@@ -78,9 +82,9 @@ int mh_httpc_auth(const char *host, uint16_t port, bool post, const char *uri, c
 		goto out;
 	evhttp_connection_set_timeout(cn, MAPI_TIMEOUT_S);
 	evhttp_connection_set_retries(cn, 0);
-	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)MAPI_MAX_BYTES);
+	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)limite);
 	evhttp_connection_set_max_headers_size(cn, (ev_ssize_t)MH_HTTPC_MAX_HEAD);
-	answer a = {0, body, false, base};
+	answer a = {.body = body, .limite = limite, .base = base};
 	struct evhttp_request *req = evhttp_request_new(done, &a);
 	if (!req)
 		goto out;
@@ -99,7 +103,7 @@ int mh_httpc_auth(const char *host, uint16_t port, bool post, const char *uri, c
 	if (evhttp_make_request(cn, req, post ? EVHTTP_REQ_POST : EVHTTP_REQ_GET, uri) != 0)
 		goto out; /* req libérée par libevent */
 	event_base_dispatch(base);
-	if (a.status <= 0 || a.too_big || (body && mh_buf_failed(body)))
+	if (a.status <= 0 || a.echec || (body && mh_buf_failed(body)))
 		goto out;
 	*status = a.status;
 	rc = 0;
@@ -108,6 +112,12 @@ out:
 		evhttp_connection_free(cn);
 	event_base_free(base);
 	return rc;
+}
+
+int mh_httpc_auth(const char *host, uint16_t port, bool post, const char *uri, const char *form,
+		  size_t form_len, const char *authorization, int *status, mh_buf *body)
+{
+	return httpc_borne(host, port, post, uri, form, form_len, authorization, status, body, MAPI_MAX_BYTES);
 }
 
 int mh_httpc(const char *host, uint16_t port, bool post, const char *uri, const char *form,
@@ -127,8 +137,8 @@ static void credentials(const mh_config *cfg, mh_buf *b)
 
 /* Messages d'erreur du Rust (anyhow : to_string du premier niveau) : reqwest sans l'URL
  * (« error sending request »), statut (« mapi /reload : HTTP 404 Not Found »), taille, encodage. */
-static int call(const mh_config *cfg, bool post, const char *what, const char *extra, mh_buf *body,
-		char *err, size_t el)
+static int requete(const mh_config *cfg, bool post, const char *what, const char *extra, mh_buf *reponse,
+		   char *err, size_t el)
 {
 	mh_buf uri, form;
 	mh_buf_init(&uri, 64 * 1024);
@@ -143,30 +153,40 @@ static int call(const mh_config *cfg, bool post, const char *what, const char *e
 		credentials(cfg, &uri);
 	}
 	int st = 0, rc = -1;
-	mh_buf tmp;
-	mh_buf_init(&tmp, MAPI_MAX_BYTES + 1);
 	int hr = -1;
 	if (!mh_buf_failed(&uri) && !mh_buf_failed(&form))
-		hr = mh_httpc(cfg->caster_host, cfg->caster_adm_port, post, uri.data,
-			      form.data ? form.data : "", form.len, &st, &tmp);
+		hr = httpc_borne(cfg->caster_host, cfg->caster_adm_port, post, uri.data,
+				 form.data ? form.data : "", form.len, nullptr, &st, reponse, reponse->max);
 	if (hr != 0) {
 		snprintf(err, el, "error sending request");
 	} else if (st < 200 || st >= 300) {
 		const char *reason = mh_status_reason(st);
 		snprintf(err, el, "mapi /%s : HTTP %d %s", what, st, reason ? reason : "<unknown status code>");
-	} else if (mh_buf_failed(&tmp)) {
+	} else if (mh_buf_failed(reponse)) {
 		snprintf(err, el, "caster response too large");
-	} else if (!mh_utf8_valid(tmp.data ? tmp.data : "", tmp.len)) {
+	} else if (!mh_utf8_valid(reponse->data ? reponse->data : "", reponse->len)) {
 		snprintf(err, el, "invalid caster response encoding");
 	} else {
-		if (body)
-			mh_buf_put(body, tmp.data ? tmp.data : "", tmp.len);
-		rc = body && mh_buf_failed(body) ? -1 : 0;
+		rc = 0;
 	}
 	mh_wipe(uri.data ? uri.data : (char[1]){0}, uri.len);
 	mh_wipe(form.data ? form.data : (char[1]){0}, form.len);
 	mh_buf_free(&uri);
 	mh_buf_free(&form);
+	return rc;
+}
+
+static int call(const mh_config *cfg, bool post, const char *what, const char *extra, mh_buf *body,
+		char *err, size_t el)
+{
+	mh_buf tmp;
+	mh_buf_init(&tmp, MAPI_MAX_BYTES);
+	int rc = requete(cfg, post, what, extra, &tmp, err, el);
+	if (rc == 0 && body) {
+		mh_buf_put(body, tmp.data ? tmp.data : "", tmp.len);
+		if (mh_buf_failed(body))
+			rc = -1;
+	}
 	mh_buf_free(&tmp);
 	return rc;
 }
@@ -426,6 +446,26 @@ static void fill(const json_t *v, mh_cnet_session *s)
 	}
 }
 
+/* Trier les références avant de remplir les sessions. Le rang initial départage
+ * les identifiants égaux, même lorsque qsort n'est pas stable. */
+typedef struct {
+	int64_t id;
+	size_t rang;
+	const json_t *valeur;
+} reference_session;
+
+static int comparer_session(const void *a, const void *b)
+{
+#ifdef MH_ESSAI_TRI
+	extern size_t comparaisons_tri;
+	comparaisons_tri++;
+#endif
+	const reference_session *x = a, *y = b;
+	if (x->id != y->id)
+		return (x->id > y->id) - (x->id < y->id);
+	return (x->rang > y->rang) - (x->rang < y->rang);
+}
+
 int mh_cnet_parse(const char *s, size_t n, mh_cnet *out)
 {
 	*out = (mh_cnet){0};
@@ -435,35 +475,33 @@ int mh_cnet_parse(const char *s, size_t n, mh_cnet *out)
 		return -1;
 	}
 	size_t cnt = json_object_size(root);
-	mh_cnet_session *v = cnt ? calloc(cnt, sizeof *v) : nullptr;
-	if (cnt && !v) {
-		json_decref(root);
-		return -1;
-	}
+	reference_session *ordre = cnt ? calloc(cnt, sizeof *ordre) : nullptr;
+	if (cnt && !ordre)
+		goto erreur;
 	const char *k;
 	json_t *x;
 	size_t i = 0;
 	json_object_foreach(root, k, x)
 	{
-		if (!check(x, &NET)) {
-			free(v);
-			json_decref(root);
-			return -1;
-		}
-		fill(x, &v[i++]);
+		if (!check(x, &NET))
+			goto erreur;
+		ordre[i] = (reference_session){i64_or(fld(x, &NET, N_ID), 0), i, x};
+		i++;
 	}
-	/* sort_by_key(id) : tri stable par insertion (l'ordre de départ est celui de la table). */
-	for (size_t a = 1; a < i; a++) {
-		mh_cnet_session t = v[a];
-		size_t b = a;
-		while (b > 0 && v[b - 1].id > t.id) {
-			v[b] = v[b - 1];
-			b--;
-		}
-		v[b] = t;
-	}
-	*out = (mh_cnet){root, v, i};
+	if (cnt > 1)
+		qsort(ordre, cnt, sizeof *ordre, comparer_session);
+	mh_cnet_session *v = cnt ? calloc(cnt, sizeof *v) : nullptr;
+	if (cnt && !v)
+		goto erreur;
+	for (i = 0; i < cnt; i++)
+		fill(ordre[i].valeur, &v[i]);
+	free(ordre);
+	*out = (mh_cnet){root, v, cnt};
 	return 0;
+erreur:
+	free(ordre);
+	json_decref(root);
+	return -1;
 }
 
 void mh_cnet_free(mh_cnet *net)
@@ -477,8 +515,9 @@ int mh_mapi_net(const mh_config *cfg, mh_cnet *out, char *err, size_t el)
 {
 	*out = (mh_cnet){0};
 	mh_buf b;
-	mh_buf_init(&b, 0);
-	int rc = call(cfg, false, "net", nullptr, &b, err, el);
+	/* Même plafond pour libevent et le tampon, sans recopier une seconde fois le corps. */
+	mh_buf_init(&b, MAPI_NET_MAX_BYTES);
+	int rc = requete(cfg, false, "net", nullptr, &b, err, el);
 	if (rc == 0 && mh_cnet_parse(b.data ? b.data : "", b.len, out) != 0) {
 		snprintf(err, el, "invalid caster /net response");
 		rc = -1;

@@ -10,6 +10,7 @@
 
 #include "castercfg.h"
 #include "log.h"
+#include "nom_flux.h"
 #include "rovers_comptes.h"
 
 #include "mh_common.h"
@@ -70,6 +71,35 @@ static const char *empreinte_service(const char *mdp)
 	return r;
 }
 
+/* Pendant l'observation, construire un groupe positif unique pour les comptes
+ * « toutes les bases ». Garder les services virtuels et les réservations ordinaires.
+ * Le flux interne du contrôle qualité garde son accès de service. */
+static void groupe_diffusion(mh_buf *out, const mh_buf *st, const char *const *attente, size_t n)
+{
+	mh_buf_puts(out, "group:diffusion:NEAR,NEAR4");
+	const char *p = st->data, *fin = p + st->len;
+	while (p < fin) {
+		const char *nl = memchr(p, '\n', (size_t)(fin - p));
+		const char *e = nl ? nl : fin;
+		if (e - p > 4 && !memcmp(p, "STR;", 4)) {
+			const char *nom = p + 4;
+			const char *sep = memchr(nom, ';', (size_t)(e - nom));
+			size_t l = sep ? (size_t)(sep - nom) : 0;
+			bool garder = l && mh_valid_mountpoint(nom, l) &&
+				      !(l == 4 && !memcmp(nom, "NEAR", l)) && !(l == 5 && !memcmp(nom, "NEAR4", l));
+			for (size_t i = 0; garder && i < n; ++i)
+				if (strlen(attente[i]) == l && !memcmp(attente[i], nom, l))
+					garder = false;
+			if (garder) {
+				mh_buf_putc(out, ',');
+				mh_buf_put(out, nom, l);
+			}
+		}
+		p = nl ? nl + 1 : fin;
+	}
+	mh_buf_putc(out, '\n');
+}
+
 int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, char *err, size_t el)
 {
 	int tout = mh_rc_reserve_tout(db);
@@ -77,14 +107,17 @@ int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, ch
 		snprintf(err, el, "réglage des comptes des rovers illisible");
 		return -1;
 	}
-	PGresult *res = mh_q(db, "SELECT mountpoint FROM rover_reserved_mounts ORDER BY mountpoint COLLATE \"C\"", 0,
+	PGresult *res = mh_q(db, "SELECT mountpoint, bool_or(attente) FROM ("
+			     "SELECT mountpoint,false attente FROM rover_reserved_mounts UNION ALL"
+			     " SELECT mountpoint,true FROM bases_en_attente) r GROUP BY mountpoint ORDER BY mountpoint COLLATE \"C\"", 0,
 			     nullptr, nullptr);
 	PGresult *cpt = mh_q(db,
 			     "SELECT username, password_hash,\n"
 			     "       CASE WHEN suspended OR (expires_at IS NOT NULL AND expires_at <= now()) THEN 0\n"
 			     "            ELSE max_sessions END,\n"
 			     "       all_mounts,\n"
-			     "       array_to_string(ARRAY(SELECT DISTINCT m COLLATE \"C\" FROM unnest(mounts) m ORDER BY 1), ',')\n"
+			     "       array_to_string(ARRAY(SELECT DISTINCT m COLLATE \"C\" FROM unnest(mounts) m "
+			     " WHERE NOT EXISTS (SELECT 1 FROM bases_en_attente a WHERE a.mountpoint=m) ORDER BY 1), ',')\n"
 			     "  FROM rover_accounts ORDER BY username COLLATE \"C\"",
 			     0, nullptr, nullptr);
 	int rc = -1;
@@ -140,10 +173,28 @@ int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, ch
 				"(renommez ou supprimez ce compte)",
 				MH_RC_SERVICE);
 		else
-			v[nv++] = (mh_rc_compte){.nom = MH_RC_SERVICE, .empreinte = se, .sessions = -1, .tous = true};
+			v[nv++] = (mh_rc_compte){.nom = MH_RC_SERVICE, .empreinte = se, .sessions = -1, .service = true, .tous = true};
 	}
 	size_t sautes = 0;
-	mh_rc_rendre(v, nv, reserves, nr, tout == 1, rauth, &sautes);
+	const char *observees[10];
+	size_t attente = 0;
+	for (size_t i = 0; i < nr; ++i) {
+		if (!mh_db_bool(res, (int)i, 1))
+			continue;
+		if (attente == sizeof observees / sizeof *observees || !mh_valid_mountpoint(reserves[i], strlen(reserves[i]))) {
+			snprintf(err, el, "liste des bases en observation invalide");
+			goto out;
+		}
+		observees[attente++] = reserves[i];
+	}
+	if (attente) {
+		if (!st || !st->data || mh_buf_failed(st)) {
+			snprintf(err, el, "table des bases en service indisponible");
+			goto out;
+		}
+		groupe_diffusion(rauth, st, observees, attente);
+	}
+	mh_rc_rendre_attente(v, nv, reserves, nr, tout == 1, attente != 0, rauth, &sautes);
 	if (sautes)
 		mh_warn("comptes des rovers : %zu compte(s) illisible(s) laissé(s) hors du fichier du caster", sautes);
 	/* Bases réservées jamais choisies par NEAR (ouvert) : marque « no-near » dans la sourcetable. */
