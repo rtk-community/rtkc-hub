@@ -427,12 +427,8 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .base-mesure>span:first-child{color:var(--ink2)!important;font-weight:600}
 .app.pages-hub .base-mesure .kpi{font-size:clamp(21px,2.2cqw,32px);font-weight:600!important}
 .app.pages-hub .base-entete .ph>div:last-child,.app.pages-hub .base-entete .bilan-page{flex-basis:100%}
-.app.pages-hub .base-onglets{display:flex;flex-wrap:wrap;gap:4px 8px;overflow:visible!important;padding:0!important;border-bottom:1px solid var(--line)!important}
-.app.pages-hub .base-onglets a{
-  max-width:100%;padding:0 12px!important;border:0!important;border-bottom:3px solid transparent!important;
-  background:transparent!important;color:var(--ink2)!important;border-radius:0!important}
-.app.pages-hub .base-onglets a[aria-current=page]{border-bottom-color:var(--rubrique)!important;color:var(--ink)!important}
-.app.pages-hub .base-onglets a:hover{background:var(--fond-rubrique)!important}
+.app.pages-hub .base-onglets{flex-wrap:wrap;row-gap:8px}
+.app.pages-hub .base-onglets a{max-width:100%;padding:0 12px!important}
 .app.pages-hub .base-pli{min-width:0}
 .app.pages-hub .base-pli>summary{min-height:44px}
 .app.pages-hub .base-pli>summary small{display:block;color:var(--mut);font-weight:400;font-size:13px}
@@ -448,7 +444,7 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .voile button[data-coupure]{color:#fff!important;background:#a82124!important;border-color:#a82124!important}
 @container(max-width:640px){
   .app.pages-hub .base-mesure{padding:12px!important}
-  .app.pages-hub .base-onglets a{font-size:14px!important;padding:0 8px!important}
+  .app.pages-hub .base-onglets a{padding:0 8px!important}
   .app.pages-hub .base-liste a{display:inline-flex;min-height:36px;align-items:center;vertical-align:middle}
   .app.pages-hub .base-filtres [role=group]{flex-wrap:wrap!important}
   .app.pages-hub .base-filtres [role=group] a{max-width:100%;padding:0 10px!important}
