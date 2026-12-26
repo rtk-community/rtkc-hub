@@ -9,6 +9,7 @@
 
 - Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 ou 1006 récente et cohérente. La table NTRIP conserve le nom technique avec la mention « Observation » et des coordonnées neutres.
 - Stations. La révocation explicite retire aussi la reprise de la liaison. La mise à jour conserve le choix d’administration et privilégie l’adresse locale quand le port des Stations reste local.
+- NEAR ne choisit plus le flux d’éphémérides du hub comme une base. Ce flux reste lisible par son nom.
 - NEAR et SSR. L’avance du fichier est lue au démarrage. La distance affichée peut être enregistrée après un changement de configuration. Les alertes des groupes SSR retirés se ferment au rechargement.
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
