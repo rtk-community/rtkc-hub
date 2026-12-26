@@ -220,7 +220,7 @@ var Systeme = (function () {
     var echap = function (ev) {
       if (ev.key === "Escape") { ev.stopPropagation(); fermer(); }
       if (ev.key === "Tab") {  // le focus reste dans la fenêtre
-        var f = v.querySelectorAll("button,input,select,textarea,a[href]");
+        var f = v.querySelectorAll("button,input,select,textarea,a[href],pre[tabindex]");
         if (!f.length) { return; }
         if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
         else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }

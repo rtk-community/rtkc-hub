@@ -163,6 +163,7 @@ var Vigie = (function () {
   function api(chemin, o) {
     o = o || {};
     var init = { method: o.methode || "GET", credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } };
+    if (o.texte) { init.headers.accept = "text/plain"; }
     if (o.corps !== undefined) { init.headers["content-type"] = "application/json"; init.body = JSON.stringify(o.corps); }
     // En-têtes en plus (ex. Idempotency-Key de l'adoption PPP) ; jamais un identifiant.
     Object.keys(o.entetes || {}).forEach(function (k) { init.headers[k] = String(o.entetes[k]); });
@@ -170,16 +171,17 @@ var Vigie = (function () {
       if (etat.def && etat.def.sous === "vbs.html" && chemin.indexOf("/api/v1/vbs/") === 0) {
         init.headers["X-Vigie-VBS"] = "exploitation";
       }
-      var p = ecriture(function () { return appeler(chemin, init); });
+      var p = ecriture(function () { return appeler(chemin, init, o.texte); });
       if (chemin === "/api/v1/host/request") { p.then(suivreMaj, suivreMaj); }
       return p;
     }
-    return appeler(chemin, init);
+    return appeler(chemin, init, o.texte);
   }
-  function appeler(chemin, init) {
+  function appeler(chemin, init, texte) {
     return fetch(chemin, init).then(function (r) {
       if (r.status === 401) { return sessionFinie(); }
       return r.text().then(function (t) {
+        if (texte && r.ok) { return t; }
         var j = null;
         try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
         // 502, 503, 504 sans réponse JSON du hub : c'est le frontal qui répond, le hub est muet. Avec
@@ -257,7 +259,8 @@ var Vigie = (function () {
           ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
       }
       if (g[0] === "serveur.html" && role === "admin") {
-        items.push(["serveur.html#nettoyer", fr ? "Nettoyer" : "Clean up"],
+        items.push(["serveur.html#rapport", fr ? "Rapport technique" : "Technical report"],
+          ["serveur.html#nettoyer", fr ? "Nettoyer" : "Clean up"],
           ["serveur.html#redemarrer", fr ? "Redémarrer" : "Restart"]);
       }
       if (g[0] === "serveur.html") {
