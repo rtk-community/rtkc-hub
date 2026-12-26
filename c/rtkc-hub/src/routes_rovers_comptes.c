@@ -5,7 +5,8 @@
  * AU HUB C (ROUTES_C_SEUL de tools/routes_rust.py ; le hub Rust répond 404).
  *
  *   GET    /api/v1/rover-accounts        équipe : comptes (sans empreinte), bases réservées,
- *                                        réglage « tout réservé », totaux ; ?q=… (morceau de
+ *                                        réglage « tout réservé », `near_respects_rights` (NEAR
+ *                                        suit la liste de chaque compte), totaux ; ?q=… (morceau de
  *                                        l'identifiant), ?state=active|suspended|expired,
  *                                        ?limit=1..100&offset=… et nombre filtré « matched »
  *   POST   /api/v1/rover-accounts        administrateur : {username, password?, max_sessions?,
@@ -41,6 +42,7 @@
 #include "quotas.h"
 #include "routes_publiques.h"
 #include "routes.h"
+#include "routes_near.h"
 #include "rovers_comptes.h"
 #include "rovers_comptes_db.h"
 
@@ -194,8 +196,12 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 	int64_t l = q[LIMITE].present ? q[LIMITE].i : 50, o = q[DEBUT].present ? q[DEBUT].i : 0;
 	mh_i64s(l < 1 ? 1 : l > 100 ? 100 : l, lim);
 	mh_i64s(o < 0 ? 0 : o, off);
+	/* NEAR suit-il la liste de chaque compte (caster.yaml en service) ? Illisible : null.
+	 * near_only : NEAR dans la liste, mais aucune base locale ; réseau tout réservé, il ne reçoit rien. */
+	int suit = mh_near_suit_droits(&c->app->cfg);
 	const char *v[] = {q[Q].present ? q[Q].s : nullptr, q[ETAT].present ? q[ETAT].s : nullptr,
-			   tout ? "true" : "false", q[LIMITE].present || q[DEBUT].present ? lim : nullptr, off};
+			   tout ? "true" : "false", q[LIMITE].present || q[DEBUT].present ? lim : nullptr, off,
+			   suit < 0 ? nullptr : suit ? "true" : "false"};
 	mh_json_reply(c, mh_q(db,
 			      "WITH t AS (" RC_VUE "),\n"
 			      "     f AS (SELECT * FROM t WHERE ($1::text IS NULL OR strpos(lower(username), lower($1)) > 0)\n"
@@ -205,13 +211,18 @@ void mh_h_c_seul_rover_accounts_list(mh_ctx *c)
 			      "  'accounts', COALESCE((SELECT json_agg(p ORDER BY p.username COLLATE \"C\") FROM page p), '[]'::json),\n"
 			      "  'matched', (SELECT count(*) FROM f),\n"
 			      "  'reserve_all', $3::bool,\n"
+			      "  'near_respects_rights', $6::bool,\n"
 			      "  'reserved', COALESCE((SELECT json_agg(mountpoint ORDER BY mountpoint COLLATE \"C\")\n"
 			      "                          FROM rover_reserved_mounts), '[]'::json),\n"
 			      "  'summary', (SELECT json_build_object('total', count(*),\n"
 			      "                 'active', count(*) FILTER (WHERE state = 'active'),\n"
 			      "                 'suspended', count(*) FILTER (WHERE state = 'suspended'),\n"
-			      "                 'expired', count(*) FILTER (WHERE state = 'expired')) FROM t))",
-			      5, v, nullptr));
+			      "                 'expired', count(*) FILTER (WHERE state = 'expired'),\n"
+			      "                 'near_only', count(*) FILTER (WHERE state = 'active' AND NOT all_mounts\n"
+			      "                     AND mounts && ARRAY['NEAR','NEAR4'] AND NOT EXISTS (SELECT 1 FROM bases b\n"
+			      "                         WHERE b.mountpoint = ANY(t.mounts) AND b.origin = 'local' AND b.state <> 'archived')))\n"
+			      "              FROM t))",
+			      6, v, nullptr));
 out_q:
 	mh_qfields_free(q, NQ);
 	mh_db_release(c->app->db, db);

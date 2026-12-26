@@ -115,6 +115,11 @@ function decroissant(l) {
     // API : vue complète, vue légère, décision.
     let r = await api(ctx, 'GET', '/api/v1/demo/vbs');
     ok(r.s === 200 && r.j.active === true && r.j.demo === true && r.j.status.enabled === true && r.j.status.demo === true, 'API : VBS fictif allumé, marqué demo');
+    const trajet = (await api(ctx, 'GET', '/api/v1/corrections')).j;
+    const sortie = trajet.lines.filter(l=>l.kind==='vbs');
+    ok(trajet.demo && !trajet.off.includes('vbs') && sortie.length===1 && sortie[0].state==='ok' &&
+      sortie[0].out.mountpoints.includes(r.j.status.mountpoint) && sortie[0].from.count===r.j.bases.length,
+      'Trajet de démonstration : VBS allumé, mêmes bases et même sortie');
     const tuiles = r.j.coverage.tiles;
     ok(Array.isArray(tuiles) && tuiles.length > 500 && tuiles.every((x) => x.demo === true), 'API : tuiles marquées demo', tuiles && tuiles.length);
     ok(r.j.probes.length === 4 && r.j.rovers.length === 5 && r.j.bases.length === 12 &&
@@ -260,6 +265,12 @@ function decroissant(l) {
     let r = await api(ctx, 'GET', '/api/v1/demo/ssr');
     ok(r.s === 200 && r.j.active === true && r.j.demo === true && r.j.ssr.demo === true, 'API : SSR fictif, marqué demo');
     const src = r.j.ssr.sources;
+    const trajetSSR = (await api(ctx, 'GET', '/api/v1/corrections')).j;
+    const lignesSSR = trajetSSR.lines.filter(l=>l.kind==='ssr');
+    ok(trajetSSR.demo && r.j.ssr.config.enabled && !trajetSSR.off.includes('ssr') &&
+      lignesSSR.length===1 && lignesSSR[0].state==='ok' && lignesSSR[0].from.count===src.length &&
+      lignesSSR[0].out.mountpoints.includes(r.j.ssr.config.output_mountpoint),
+      'Trajet de démonstration : SSR allumé, mêmes sources et même sortie');
     ok(src.length === 6 && src.every((x) => x.demo === true && x.state.demo === true) && src.some((x) => x.name === 'ginan'), 'API : 6 sources fictives (dont « ginan »), marquées demo');
     ok(src.every((x) => !x.host || x.host.endsWith('.example')) && src.every((x) => x.password === undefined), 'API : hôtes inventés (.example), aucun mot de passe');
     ok(r.j.history.step_s === 600 && r.j.history.sources.length === 5 && r.j.history.sources.every((x) => x.demo === true && x.points.length >= 100), 'API : écarts sur 24 h (pas de 10 min)');
@@ -295,11 +306,21 @@ function decroissant(l) {
     ok(await main(p).locator('svg[role="img"] path[stroke-width="2.2"]').count() === 5, 'SSR : courbe des écarts (5 sources)');
     ok(await main(p).locator('tr[data-calculs="flux"]').count() === 5 && /RTCM 1060/.test(await main(p).locator('section[data-calculs="flux"]').innerText()), 'SSR : flux SSR fictifs (messages, débit, satellites G · E · R · C)');
     ok(await main(p).locator('tr[data-calculs="alerte"][data-genre="gap"]').count() >= 10 && await main(p).locator('tr[data-calculs="alerte"][data-genre="late"]').count() >= 10, 'SSR : alertes de trou et de retard');
+    const plis = main(p).locator('.reception .chb');
+    const deplier = plis.first();
+    ok(await plis.count() === 6, 'SSR : six détails de source consultables');
+    await deplier.click();
+    ok(await deplier.getAttribute('aria-expanded') === 'true', 'SSR : détail ouvert sans écriture');
     let restants = await actifs(p);
-    ok(restants.length === 0 && await main(p).locator('button[data-fictif-bouton]').count() >= 10, 'SSR : tous les boutons et champs désactivés', restants.join(', '));
+    ok(restants.length === await plis.count(), 'SSR : seuls les boutons de détail restent actifs');
+    ok(await main(p).locator('button:not(.chb):not(:disabled),input:not(:disabled),select:not(:disabled)').count() === 0 && await main(p).locator('button[data-fictif-bouton]').count() >= 10, 'SSR : tous les boutons et champs désactivés', restants.join(', '));
     await main(p).locator('#ssr-ajouter').click({ force: true });
     await main(p).locator('button[data-ssr="supprimer"]').first().click({ force: true });
+    ok(await main(p).locator('#ssr-f-ok').isDisabled(), 'SSR : aucune création de source fictive');
     await main(p).locator('#ssr-f-ok').click({ force: true });
+    await main(p).locator('#ssr-reglages summary').first().click();
+    ok(await main(p).locator('#cs-ok').isDisabled(), 'SSR : le réglage de la combinaison est en lecture seule');
+    await main(p).locator('#cs-ok').click({ force: true });
     await p.waitForTimeout(500);
     ok(dialogues === 0 && !dem.some((x) => !x.startsWith('GET ')), 'SSR : clics forcés sur les boutons désactivés : rien n’est envoyé', dem.filter((x) => !x.startsWith('GET ')).join(', '));
     ok(!dem.some((x) => /GET \/api\/v1\/(ssr|ppp)(\/|\?|$)/.test(x)) && dem.some((x) => /\/api\/v1\/demo\/ssr$/.test(x)), 'SSR : seule la route fictive est demandée (ni /ssr ni /ssr/history)', dem.join(', '));
@@ -316,11 +337,10 @@ function decroissant(l) {
     ok(await comp.count() === 8, 'Ginan : position PPP et position déclarée (8 bases)');
     const lyon = await comp.filter({ hasText: 'DEMO05' }).innerText(), reims = await comp.filter({ hasText: 'DEMO08' }).innerText();
     ok(/flux absent/.test(reims) && /DEMO05/.test(lyon), 'Ginan : base muette sans calcul (flux absent)', reims);
-    ok(await main(p).locator('#ppp-bases tbody tr').count() === 8, 'Ginan : PPP des bases (8 lignes)');
     restants = await actifs(p);
-    ok(restants.length === 1 && restants[0] === 'gn-notes', 'Ginan : seuls les boutons de lecture restent (« Notes de mise en route »)', restants.join(', '));
+    ok(restants.length === 0 && await main(p).locator('a[href="/manuel#moteur"]', { hasText: 'Notes de mise en route' }).count() === 1,
+      'Ginan : notes de mise en route accessibles et aucune commande active', restants.join(', '));
     await main(p).locator('#gn-ok').click({ force: true });
-    await main(p).locator('#cs-ok').click({ force: true });
     await p.waitForTimeout(500);
     ok(dialogues === 0 && !dem.some((x) => !x.startsWith('GET ')), 'Ginan : clics forcés sur les boutons désactivés : rien n’est envoyé');
     ok(!dem.some((x) => /GET \/api\/v1\/(ssr|ppp|bases|host\/resources)(\/|\?|$)/.test(x)) && dem.some((x) => /\/api\/v1\/demo\/ginan$/.test(x)), 'Ginan : seule la route fictive est demandée', dem.join(', '));
@@ -331,6 +351,18 @@ function decroissant(l) {
     const en = await main(p).innerText();
     ok(/Made-up Ginan and PPP \(demo mode\)/.test(en) && /Base PPP convergence/.test(en) && /PPP position and declared position/.test(en), 'Ginan : en anglais aussi (« Made-up Ginan and PPP »)');
     await p.evaluate(() => { localStorage.removeItem('rtkc.lang'); });
+    await p.close();
+    // Les positions PPP se consultent sur la page qui leur est consacrée.
+    ({ p, dem } = await ouvrirCalc('positions.html', '#ppp-bases summary'));
+    ok(await main(p).locator('.vue [data-etat]:disabled').count() === 5 &&
+       await main(p).locator('.cib svg').count() > 0 && await main(p).locator('.bsl li.bs').count() === 8 &&
+       /Positions virtuelles/.test(await main(p).innerText()) && /Convergence fictive/.test(await main(p).innerText()),
+       'Positions : cible, cinq filtres, huit lignes et convergence virtuelles');
+    await main(p).locator('#ppp-bases > summary').click();
+    ok(await main(p).locator('#ppp-bases tbody tr:visible').count() === 8, 'Positions : PPP des huit bases de démonstration');
+    ok(await main(p).locator('input:enabled, select:enabled, button:enabled').count() === 0, 'Positions : aucune commande active');
+    ok(dem.some(x => x === 'GET /api/v1/demo/ginan') && dem.every(x => x.startsWith('GET ') && !/\/api\/v1\/(ssr|ppp|positions)(\/|\?|$)/.test(x)),
+      'Positions : mesures virtuelles uniquement', dem.join(', '));
     await p.close();
     // Captures : pages entières et parties fictives, animations finies, sombre et clair.
     if (process.env.VIGIE_CAPTURES) {
@@ -415,8 +447,9 @@ function decroissant(l) {
   ok(await bandeau(p).count() === 1, 'Bases : bandeau présent');
   ok(/DEMO01/.test(t) && /DEMO05/.test(t), 'Bases : bases fictives listées');
   ok(await main(p).locator('[data-fictif]').count() >= 1, 'Bases : étiquette « fictif »');
-  const cases = main(p).locator('[role="group"] input[type="checkbox"]');
+  const cases = main(p).locator('input[data-coche]');
   const nc = await cases.count();
+  ok(nc > 0, 'Bases : une case d\'action groupée par base de la liste');
   if (nc) {
     const actives = await cases.evaluateAll((l) => l.filter((x) => !x.disabled).length);
     ok(actives === 0, 'Bases : cases d\'action groupée désactivées pour les bases fictives (' + nc + ' cases)');
@@ -493,6 +526,17 @@ function decroissant(l) {
   // ---- Statistiques : la page s'ouvre sans erreur avec les chiffres fictifs.
   p = await ouvrir(ctx, 'statistiques.html');
   ok(await bandeau(p).count() === 1, 'Statistiques : bandeau présent');
+  {
+    // Sur 7 et 30 jours, les pages se recoupent : mêmes rovers et mêmes heures d'une carte à l'autre.
+    const pics = await api(ctx, 'GET', '/api/v1/stats/network/peaks?days=7'), dis = await api(ctx, 'GET', '/api/v1/stats/rovers/distinct?days=30');
+    const ses = (await api(ctx, 'GET', '/api/v1/rovers/stats?days=30')).j;
+    ok(pics.j.demo === true && pics.j.peaks.length === 7 && pics.j.peaks.every((x) => x.rovers_max > 0), 'statistiques fictives : un pic pour chacun des 7 jours', JSON.stringify(pics.j).slice(0, 300));
+    ok(dis.j.demo === true && dis.j.served_hours > 0 && dis.j.served_hours === ses.hours && dis.j.distinct_rovers === ses.distinct_ips, 'statistiques fictives : heures servies = heures de connexion, mêmes rovers', JSON.stringify(dis.j));
+    await main(p).getByRole('link', { name: '30 jours' }).click();
+    await p.waitForFunction(() => /Heures de corrections servies\s+[\d\s\u202f\u00a0]+\s*h/.test(document.querySelector('[data-lang]:not([hidden]) main').innerText), null, { timeout: 15000 }).catch(() => {});
+    const t30 = await main(p).innerText();
+    ok(!/donnée inconnue|inconnu/i.test(t30.slice(0, t30.indexOf('Trafic'))), 'Statistiques : ni rovers, ni heures, ni courbe « inconnus » en démonstration', t30.slice(0, 700));
+  }
   await p.close();
 
   // ---- Rien de fictif dehors : sourcetable, fichiers du caster, export CSV des rovers.

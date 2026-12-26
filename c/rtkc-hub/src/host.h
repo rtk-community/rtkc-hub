@@ -18,6 +18,7 @@ NODISCARD json_t *mh_host_storage_findings(const json_t *storage);
 /* suggest : `last` (relevé, ou nullptr), `state`, moyennes 24 h (cpu_avg, temp_max, mem_avg,
  * swap_max, cpu_p95 ; `has[k]` faux pour None ; `avg_row` faux si fetch_optional n'a rien rendu),
  * `db`, rétention, instant présent (nanosecondes depuis 1970). Tableau de {level, title, detail} (nouveau). */
+void mh_host_codes(json_t *suggestions);
 NODISCARD json_t *mh_host_suggest(const json_t *last, const json_t *state, bool avg_row, const double avg[5],
 				  const bool has[5], const json_t *db, int64_t retention_days, int64_t now_ns);
 /* Horodate::parse_from_rfc3339 (strict, formats de chrono 0.4.45 ; seconde intercalaire lue

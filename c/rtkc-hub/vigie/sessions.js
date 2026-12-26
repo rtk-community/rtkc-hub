@@ -15,7 +15,7 @@
   var GENRES = { client: "rovers", source: "sources", source_fetcher: "sources", vbs_upstream: "sources", hub: "internes", vbsd: "internes" };
   var TXT = {
     fr: {
-      titre: "Sessions", phrase: "Les connexions ouvertes sur le caster en ce moment, et l’historique : rovers, sources (bases) et abonnements internes du hub.",
+      titre: "Connexions", phrase: "Qui est branché en ce moment, et les dernières connexions terminées.",
       puces: { toutes: "Toutes", rovers: "Rovers", sources: "Sources", internes: "Internes" },
       genre: { rovers: "rover", sources: "source", internes: "interne" },
       ouvertes: "Sessions ouvertes", historique: "Historique", sur: function (a, b) { return a + " sur " + b; },
@@ -28,7 +28,7 @@
       inconnu: "La liste des sessions n’a pas pu être lue."
     },
     en: {
-      titre: "Sessions", phrase: "Connections open on the caster right now, and the history: rovers, sources (bases) and the hub's internal subscriptions.",
+      titre: "Connections", phrase: "Who is connected now, and the latest closed connections.",
       puces: { toutes: "All", rovers: "Rovers", sources: "Sources", internes: "Internal" },
       genre: { rovers: "rover", sources: "source", internes: "internal" },
       ouvertes: "Open sessions", historique: "History", sur: function (a, b) { return a + " of " + b; },
@@ -66,7 +66,7 @@
 
   Vigie.page({ demo: true,
     onglet: "caster.html", sous: "sessions.html",
-    titre: { fr: "Sessions", en: "Sessions" },
+    titre: { fr: "Connexions", en: "Connections" },
     intervalle: 10000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
@@ -122,7 +122,7 @@
           }).join("") + "</tbody></table></div>";
       }
       var total = n[filtre];
-      var html = VR.ph(t.titre, t.phrase, "") + puces + (message ? VR.message(message.sorte, message.texte) : "") +
+      var html = VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "sessions.html", VR.eteints(d.vbs)) + puces + (message ? VR.message(message.sorte, message.texte) : "") +
         '<div class="g"><section class="p c12">' + VR.tete("caster", t.ouvertes, d.ouvertes ? t.sur(esc(VR.nombre(tous.length, lg)), esc(VR.nombre(Math.max(total, tous.length), lg))) : null) +
         corps + pages + "</section>";
       var h = d.historique.filter(function (s) { return filtre === "toutes" || genre(s) === filtre; });

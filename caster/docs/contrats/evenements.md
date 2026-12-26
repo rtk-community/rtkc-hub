@@ -191,7 +191,7 @@ ni la nouvelle base, ni position, ni distance** : la base choisie par la positio
 | `reason_code` | Cas |
 |---|---|
 | `base_plus_proche` | une autre base est plus proche de plus de `hysteresis_m` (`ntrip.md` § 2.3) |
-| `base_ecartee` | la base servie n'est plus candidate : sa source est partie, ou elle est marquée `no-near` ou retirée de la sourcetable au rechargement |
+| `base_ecartee` | la base servie n'est plus candidate : sa source est partie, ou elle est marquée `no-near` ou retirée de la sourcetable au rechargement, ou le rover n'y a plus droit (`near_respect_rights`). Sans autre base, l'événement ne part qu'à la reprise |
 | `vbs` | passage au caster VBS (point de montage `vbs_mountpoint`, base la plus proche dans la fenêtre : `ntrip.md` § 6) |
 | `vbs_repli` | le caster VBS a refusé, échoué ou coupé : repli sur la base la plus proche |
 | `vbs_sortie` | le rover servi par le VBS a quitté la fenêtre : la base la plus proche est sortie de `vbs_min_km`-`vbs_max_km` élargie de `vbs.hysteresis_m` (`ntrip.md` § 6) ; il passe à cette base. Auparavant, ce cas recevait `base_ecartee` |

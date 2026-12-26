@@ -48,10 +48,23 @@ essai(async ({ page, ouvrir, bloc, api }) => {
   assert.equal(await bloc.getByRole('switch').count(), 1);
   assert.equal(await regle.getAttribute('aria-checked'), 'false');
   assert(await bloc.locator('[data-regle-inconnue]').count() > 0);
+  // L’allumage simple est immédiat. Seul le faux Hub reçoit la requête.
+  const changements = [];
+  await page.route('**/api/v1/moderation/base-rules/altitude', async r => {
+    changements.push([r.request().method(), r.request().postDataJSON()]);
+    await r.fulfill({ json: { code:'altitude', enabled:true } });
+  });
   await regle.press('Enter');
-  await page.getByRole('dialog').filter({ hasText: /Rallumer/ }).waitFor();
+  await page.waitForLoadState();
+  assert.deepEqual(changements,[['PUT',{enabled:true}]]);
+  assert.equal(await page.getByRole('dialog').count(),0);
+  api['/api/v1/watch'] = {config:{enabled:true}};
+  await ouvrir('bases-moderation.html');
+  await bloc.locator('#bw-enabled').press('Space');
+  await bloc.locator('#bm-question').waitFor();
   await page.keyboard.press('Escape');
-  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await bloc.locator('#bm-question').count(),0);
+  assert.equal(await bloc.locator('#bw-enabled').getAttribute('aria-checked'),'true');
   api['/api/v1/moderation/controls'] = { controls: [{ code: 'reconnexions', enabled: false }] };
   await ouvrir('rovers-moderation.html');
   await bloc.getByRole('switch', { name: /^Reconnexions en boucle/ }).press('Space');

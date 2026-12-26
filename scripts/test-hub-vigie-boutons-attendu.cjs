@@ -16,6 +16,9 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
 
 module.exports = {
   'mises-a-jour.html': {
+    'Mettre à jour': { dlg: /^Installer la version 9\.0\.1 du hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update@v9.0.1') },
+    'Rechercher': { req: /^POST \/api\/v1\/host\/release\/search$/, msg: INTERCEPTEE },
+    'Proposer aussi les versions candidates (rc)': { req: /^PUT \/api\/v1\/host\/release$/, corps: (c) => c && c.candidates === true, msg: INTERCEPTEE },
     'Mettre à jour le hub': { dlg: /^Mettre à jour le hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update') },
     'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
     'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
@@ -24,20 +27,20 @@ module.exports = {
     'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
   },
   'serveur.html': {
-    'Redémarrer…': { dlg: /^Redémarrer le serveur \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
-    'Nettoyer les fichiers temporaires': { dlg: /^Nettoyer les fichiers temporaires \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
-    'Enregistrer#1': { req: /^PUT \/api\/v1\/branding\/name$/, msg: INTERCEPTEE },
-    'Mettre à jour le système': { dlg: /^Installer les mises à jour du système maintenant \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('upgrade') },
-    'Mettre à jour le hub': { dlg: /^Mettre à jour le hub \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('hub-update') },
-    'Annuler la demande': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
-    'Voir la sortie': { dlg: /^Sortie de la dernière action$/ },
-    // Contrôleur local de bascule absent de l'essai : la page le dit, aucune commande n'est envoyée.
+    'Redémarrer…': { dlg: /^Redémarrer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
+    'Nettoyer…': { dlg: /^Nettoyer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
+    'Annuler': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
+    'Voir le compte rendu': { dlg: /^Compte rendu$/ }
+  },
+  'pages-publiques.html': {
+    'Enregistrer': { req: /^PUT \/api\/v1\/branding\/name$/, msg: INTERCEPTEE },
+    'Bloquer le contenu imprévu': { req: /^PUT \/api\/v1\/security\/csp$/, msg: INTERCEPTEE }
+  },
+  'secours.html#etat': {
     'Contrôle local de bascule…': { msg: /Contrôleur local indisponible/, muet: { msg: /Le hub ne répond pas.+[Aa]ucune commande envoyée/ } },
     'Déclarer la fenêtre': { req: /^POST \/api\/v1\/maintenance\/windows$/, msg: INTERCEPTEE },
-    'Enregistrer#2': { req: /^PUT \/api\/v1\/bascule\/controle$/, msg: INTERCEPTEE },
-    'Remettre les choix recommandés': { rien: true },
-    'Enregistrer#3': { req: /^PUT \/api\/v1\/security\/csp$/, msg: INTERCEPTEE },
-    'Enregistrer#4': { req: /^PUT \/api\/v1\/public-pages\/operator$/, msg: INTERCEPTEE }
+    'Enregistrer': { req: /^PUT \/api\/v1\/bascule\/controle$/, msg: INTERCEPTEE },
+    'Remettre les choix recommandés': { rien: true }
   },
   'appairages.html': {
     'Accepter#1': { dlg: /Accepter « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/ },
@@ -85,10 +88,11 @@ module.exports = {
     'Revenir au défaut': { req: /^PUT \/api\/v1\/dns\/repartition\/settings$/, msg: INTERCEPTEE },
     'Ajouter un groupe': { dlg: /^Nouveau groupe$/, req: /^PUT \/api\/v1\/dns\/repartition\/settings$/ }
   },
-  'ressources.html': {
-    // Aucune observation de la machine dans l'essai : la page le dit, rien n'est envoyé.
-    'Enregistrer le budget': { msg: /Observation de la machine absente ou périmée/ },
-    'Appliquer au seul conteneur Ginan': { msg: /Contrôleur de maintenance indisponible/ }
+  'ginan.html': {
+    'Lecture du flux : éteint': { req: /^PUT \/api\/v1\/ssr\/ginan\/observation\/settings$/, corps: (c) => c.enabled === true, msg: INTERCEPTEE },
+    'Enregistrer': { dlg: /^Enregistrer ce budget pour Ginan \?$/, req: /^POST \/api\/v1\/host\/resources$/,
+      corps: (c) => c.cpus === 2 && c.memory_mib === Math.round(4e9 / 1048576) && c.confirmed === true },
+    'Appliquer à Ginan…': { msg: /Contrôleur de maintenance indisponible/ }
   },
   'secours.html': {
     'Question suivante': { h2: /copie des données vers la machine de secours/ }

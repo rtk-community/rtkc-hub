@@ -331,7 +331,10 @@ ok("USB : pilote choisi par la classe CDC d'abord, puis par le fabricant");
 }
 
 // Prolific, appareil inconnu : refus clair avant toute commande.
-await assert.rejects(new K.UsbSerial(fakeUsb({ vid: 0x067b, pid: 0x2303, interfaces: [iface(0, 0xff, bulk(1, 2))] })).open(9600), /PL2303/);
+await assert.rejects(new K.UsbSerial(fakeUsb({ vid: 0x067b, pid: 0x2303, interfaces: [iface(0, 0xff, bulk(1, 2))] })).open(9600),
+  // Copie de Vigie : dit ce qui marche, sans promettre une application qui refuse aussi cet adaptateur.
+  VIGIE ? /^Error: adaptateur Prolific PL2303 : pas pris en charge ; utilisez un adaptateur FTDI, CP210x ou CH340\/CH341$/ : /PL2303/);
+if (VIGIE) { assert.doesNotMatch(load("rover-liaisons.js"), /application Android à venir|Android app to come/); }
 await assert.rejects(new K.UsbSerial(fakeUsb({ vid: 0x1234, pid: 0x0001, interfaces: [iface(0, 0xff, bulk(1, 2))] })).open(9600), /non reconnu/);
 // Commande refusée (STALL) : interfaces libérées, appareil refermé, erreur rendue.
 {

@@ -18,7 +18,9 @@ et bascules comptés par la page des métriques (même module d'administration, 
 de passe d'administration avec un autre utilisateur : 401 ; champ `user` d'un rover accepté par
 le contrôle des rovers (`rover_auth_file`), nom à échapper, relu à l'identique ;
 rover servi par le caster VBS (simulé), sans chemin VBS ni position dans la réponse, puis qui
-sort de la fenêtre (raison `vbs_sortie`, comptée par les métriques, écrite au journal). Ports :
+sort de la fenêtre (raison `vbs_sortie`, comptée par les métriques, écrite au journal) ;
+NEAR et les droits des comptes (`near_respect_rights`, instance « near-droits ») et base mise de
+côté sans remplaçante (instance « near-retrait ») : ntrip.md § 2.3. Ports :
 CASTER_ESSAI_PORT + 7, + 8 et + 9 (caster VBS absent, ou simulé pour « virtuels-vbs »).
 Bibliothèque standard seulement.
 """
@@ -518,6 +520,239 @@ def scenarios_comptes(travail, proc):
         x.close()
 
 
+# NEAR et les droits (clé near_respect_rights, ntrip.md § 2.3) : bases A (km 0), B (km 20) et C
+# (km 60) sur un méridien, rover au km 2, donc plus près de A.
+def km(d):
+    return 45.0 + d / 111.19493
+
+
+STR_DROITS = "STR;%s;%s;RTCM 3.3;;2;GPS;E;FRA;%.5f;3.00;%d;0;E;none;B;N;0;%s\n"
+
+
+def table_droits(ecartees=()):
+    return ("".join(STR_DROITS % (n, n, km(d), 0, "no-near" if n in ecartees else "")
+                    for n, d in (("A", 0), ("B", 20), ("C", 60)))
+            + "".join(STR_DROITS % (n, "Proche", 46.0, 1, "") for n in ("NEAR", "NEAR4")))
+
+
+AUTH_DROITS = "chef:surveillant:%s\nA:b:mdp-essai-un\nB:b:mdp-essai-deux\nC:b:mdp-essai-trois\n" % MDP_ADMIN
+MDP_DROITS = {"A": "mdp-essai-un", "B": "mdp-essai-deux", "C": "mdp-essai-trois"}
+EMPREINTE = "$5$selrover$9QDGsg42mDXUl0LWPEwzHPjjEYG25wfHPq2xMdZ4iQ2"  # MDP_ROVER
+VIRTUELS = "NEAR,NEAR4,VBS"
+CLE_DROITS = "near_respect_rights: true\nrover_auth_file: rover.auth\n"
+
+
+def comptes(limite=None, public=None):
+    """Fichier des comptes : « limite » (droits donnés ; None : pas de compte), « seul » (aucune
+    base), « tout », et la ligne « public » s'il y en a une."""
+    t = "group:lot:C\n"
+    if limite is not None:
+        t += "user:limite:%s:-1:%s\n" % (EMPREINTE, limite)
+    t += "user:seul:%s:-1:%s\nuser:tout:%s:-1:*\n" % (EMPREINTE, VIRTUELS, EMPREINTE)
+    return t + ("public:%s\n" % public if public is not None else "")
+
+
+def poser(travail, proc, cles=None, **fichiers):
+    """Écrit les fichiers donnés (« rover » : rover.auth ; « table » : sourcetable.dat), recharge, et
+    rend l'heure du signal."""
+    for cle, nom in (("rover", "rover.auth"), ("table", "sourcetable.dat")):
+        if cle in fichiers:
+            S.ecrire(travail, nom, fichiers[cle])
+    if cles is not None:
+        S.ecrire(travail, "caster.yaml", CONFIG % (PORT, PORT_SANS_ADM, PORT_VBS, "virtual_api: true\n" + cles))
+    t = time.monotonic()
+    verifie(S.recharger(travail, proc, "Reloading blocklist"), "droits : rechargement")
+    return t
+
+
+def rover_droits(montage, compte=None, d=2):
+    r = S.cnx(PORT)
+    a = "Authorization: Basic %s\r\n" % S.b64(compte, MDP_ROVER) if compte is not None else ""
+    r.sendall(("GET /%s HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n%s\r\n" % (montage, a)).encode())
+    t, _ = S.lire(r, 2, jusqua=b"\r\n\r\n")
+    code = S.tete(t)
+    if code == "HTTP/1.1 200 OK" and d is not None:
+        r.sendall(S.gga_vbs(km(d), 3.0))
+    return r, code
+
+
+SUITE = [0]
+
+
+def recues(rovers, sources):
+    """Chaque source envoie une trame neuve ; rend, pour chaque rover, les bases dont il a reçu la
+    trame, dans l'ordre alphabétique (« fermé » : connexion fermée)."""
+    SUITE[0] += 1
+    t = {}
+    for k, (nom, s) in enumerate(sorted(sources.items())):
+        t[nom] = S.trame(1077 + 10 * k, 60 + SUITE[0] % 200, SUITE[0] % 16)
+        s.sendall(t[nom])
+    time.sleep(0.4 * S.LENT)
+    sortie = []
+    for r in rovers:
+        d, fin = S.lire(r, 0.1)
+        sortie.append("fermé" if fin == "EOF" else "".join(n for n in sorted(t) if t[n] in d))
+    return sortie
+
+
+def etat_rover(montage, compte):
+    e, _ = etat()
+    return next((x for x in (e or {"rovers": []})["rovers"] if x["mountpoint"] == montage and x["user"] == compte), {})
+
+
+def scenarios_droits(travail, proc):
+    """near_respect_rights : comptes limités, groupes, comptes sans base, repli du VBS, droits retirés
+    et rendus à chaud, compte révoqué, bases publiques, réseau ouvert."""
+    src = {n: source(n.encode(), m) for n, m in MDP_DROITS.items()}
+    time.sleep(0.3 * S.LENT)
+    # Réseau tout réservé (aucune ligne « public ») ; « limite » : B par son nom, C par un groupe.
+    _, code = rover_droits("A", "limite")
+    verifie(code == "HTTP/1.1 401 Unauthorized", "droits : A refusée par son nom au compte limité (%r)" % code)
+    _, code = rover_droits("NEAR")
+    verifie(code == "HTTP/1.1 401 Unauthorized", "droits : NEAR réservé : 401 sans compte (%r)" % code)
+    r, _ = rover_droits("NEAR", "limite")
+    r4, _ = rover_droits("NEAR4", "limite")
+    seul, _ = rover_droits("NEAR", "seul")
+    tout, _ = rover_droits("NEAR", "tout")
+    # VBS : rover au km -15 (A à 15 km, dans la fenêtre), caster VBS absent : repli.
+    v, _ = rover_droits("VBS", "limite", -15)
+    verifie(S.attendre_journal(travail, "VBS: leaving (upstream refused or failed"),
+            "droits : VBS essayé, fenêtre jugée sur toutes les bases")
+    d = recues([r, seul, tout, v], src)
+    verifie(d == ["B", "", "A", "B"], "droits : limité B, sans base rien, tout A, repli du VBS B (%r)" % d)
+    e = etat_rover("NEAR4", "limite")
+    verifie(e.get("base") == "B", "droits : NEAR4 suit les mêmes droits (%r)" % e)
+    e = etat_rover("NEAR", "seul")
+    verifie(e.get("served_by") == "none", "droits : compte sans base : served_by none (%r)" % e)
+    ligne = "closest bases - dist -1.00, - dist -1.00"
+    for _ in range(3):
+        seul.sendall(S.gga_vbs(km(2), 3.0))
+        time.sleep(1.1)
+    verifie(S.journal(travail).count(ligne) == 1, "droits : compte sans base : une seule ligne dist_table (%d)"
+            % S.journal(travail).count(ligne))
+    r4.close()
+    v.close()
+
+    # La source de B part : C, permise par le groupe, jamais A.
+    src.pop("B").close()
+    verifie(S.attendre_journal(travail, "Switching virtual source from B to C"), "droits : B partie : C")
+    d = recues([r, tout], src)
+    verifie(d == ["C", "A"], "droits : B partie : limité sur C, jamais A (%r)" % d)
+    # C retirée au compte, B revenue entre-temps et permise : changement au rechargement, sans GGA.
+    src["B"] = source(b"B", MDP_DROITS["B"])
+    poser(travail, proc, rover=comptes(VIRTUELS + ",B"))
+    d = recues([r, tout], src)
+    verifie(d == ["B", "A"], "droits : droit sur C retiré à chaud : B dès le rechargement (%r)" % d)
+    # Plus aucune base permise : envoi arrêté, connexion ouverte ; puis retour, sans GGA non plus.
+    avant = etat_rover("NEAR", "limite")
+    poser(travail, proc, rover=comptes(VIRTUELS))
+    d = [recues([r, tout], src) for _ in range(3)]
+    verifie(d == [["", "A"]] * 3, "droits : plus aucune base permise : plus rien (%r)" % d)
+    e = etat_rover("NEAR", "limite")
+    verifie(e.get("served_by") == "none" and e.get("base") is None and e.get("last_reason") == "base_ecartee"
+            and e.get("switches") == avant.get("switches") and e.get("id") == avant.get("id"),
+            "droits : served_by none, base_ecartee, même connexion, pas une bascule (%r)" % e)
+    verifie(S.attendre_journal(travail, "Leaving virtual source B: no base allowed for this rover, waiting"),
+            "droits : arrêt écrit au journal")
+    poser(travail, proc, rover=comptes(VIRTUELS + ",B,@lot"))
+    d = recues([r, tout], src)
+    e = etat_rover("NEAR", "limite")
+    verifie(d == ["B", "A"] and e.get("id") == avant.get("id") and e.get("switches") == avant.get("switches", 0) + 1,
+            "droits : droits rendus : B reprend seule, même connexion, une bascule (%r, %r)" % (d, e))
+    # Marque no-near : prioritaire, même pour le compte « * » et une base de la liste du compte.
+    poser(travail, proc, table=table_droits("AB"))
+    d = recues([r, tout], src)
+    verifie(d == ["C", "C"], "droits : no-near sur A et B : C pour les deux (%r)" % d)
+    poser(travail, proc, table=table_droits())
+
+    # Compte révoqué. NEAR réservé : session coupée, comme avant. NEAR public : session gardée, mais
+    # sur les seules bases publiques.
+    r2, _ = rover_droits("NEAR", "limite")
+    d = recues([r2], src)
+    verifie(d == ["B"], "droits : nouvelle session du compte limité : B (%r)" % d)
+    poser(travail, proc, rover=comptes(None, "NEAR,C"))
+    d = recues([r2, tout], src)
+    verifie(d[0] == "C", "droits : compte révoqué, NEAR public : base publique C seulement (%r)" % d)
+    poser(travail, proc, rover=comptes(None))
+    d = recues([r2], src)
+    verifie(d == ["fermé"], "droits : compte révoqué, NEAR réservé : session coupée (%r)" % d)
+    r.close()
+    seul.close()
+
+    # Sans compte : bases ouvertes à tous. Tout public d'abord (réseau ouvert).
+    poser(travail, proc, rover=comptes(public="*"))
+    libre, _ = rover_droits("NEAR")
+    nomme, _ = rover_droits("A")
+    d = recues([libre, nomme], src)
+    verifie(d == ["A", "A"], "droits : tout public : A, la plus proche (%r)" % d)
+    # A réservée en cours de service.
+    avant = recues([tout], src)[0]
+    poser(travail, proc, rover=comptes(public="*,!A"))
+    d = recues([libre, nomme, tout], src)
+    verifie(d[0] == "B" and d[1] == "fermé" and d[2] == avant,
+            "droits : A réservée en service : NEAR sans compte sur B, A par son nom coupée, compte « * » "
+            "inchangé (%r, avant %r)" % (d, avant))
+    # Toutes réservées, puis rouvertes.
+    poser(travail, proc, rover=comptes(public=VIRTUELS))
+    d = recues([libre], src)
+    verifie(d == [""], "droits : toutes les bases réservées : plus rien, connexion ouverte (%r)" % d)
+    poser(travail, proc, rover=comptes(public="*"))
+    d = recues([libre], src)
+    verifie(d == ["A"], "droits : bases rouvertes : A reprend seule (%r)" % d)
+    # Clé retirée : les droits ne limitent plus NEAR (comportement d'avant la clé).
+    poser(travail, proc, cles="rover_auth_file: rover.auth\n", rover=comptes(public=VIRTUELS))
+    sans, _ = rover_droits("NEAR")
+    d = recues([libre, sans], src)
+    verifie(d == ["A", "A"], "droits : clé absente : A servie comme avant (%r)" % d)
+    # Clé posée sans contrôle des rovers : sans effet.
+    poser(travail, proc, cles="near_respect_rights: true\n")
+    sans2, _ = rover_droits("NEAR")
+    d = recues([libre, sans2], src)
+    verifie(d == ["A", "A"], "droits : sans fichier des comptes, la clé n'a pas d'effet (%r)" % d)
+    for x in (libre, nomme, tout, sans, sans2, r2, *src.values()):
+        x.close()
+
+
+def scenarios_retrait(travail, proc):
+    """Sans la clé : base mise de côté (no-near) à chaud, seule du réseau. Le rover qui n'envoie plus
+    de GGA n'en reçoit plus rien 15 s au plus après le rechargement, sans être coupé ; la reprise suit
+    le retrait de la marque ; le rover qui la demande par son nom la garde."""
+    src = {"A": source(b"A", MDP_DROITS["A"])}
+    time.sleep(0.3 * S.LENT)
+    r, _ = rover_droits("NEAR")
+    nomme, _ = rover_droits("A")
+    verifie(recues([r, nomme], src) == ["A", "A"], "retrait : NEAR sert A")
+    t0 = poser(travail, proc, table=table_droits("A"))
+    arret = None
+    while arret is None and time.monotonic() - t0 < 14.5 + 3 * (S.LENT - 1):
+        if etat_rover("NEAR", None).get("served_by") == "none":
+            arret = time.monotonic() - t0
+        time.sleep(0.2)
+    verifie(arret is not None, "retrait : envoi arrêté 15 s au plus après le rechargement (%r s)" % arret)
+    d = [recues([r, nomme], src) for _ in range(3)]
+    # La première lecture vide ce qui restait en route d'avant l'arrêt.
+    verifie(d == [["", "A"]] * 3, "retrait : plus une trame de A par NEAR, connexion ouverte (%r)" % d)
+    e = etat_rover("NEAR", None)
+    verifie(e.get("last_reason") == "base_ecartee" and e.get("switches") == 0, "retrait : base_ecartee (%r)" % e)
+    poser(travail, proc, table=table_droits())
+    d = recues([r, nomme], src)
+    verifie(d == ["A", "A"], "retrait : marque ôtée : reprise seule, sans GGA (%r)" % d)
+    # Avec des GGA : arrêt au premier calcul dû, puis une autre base arrive et sert.
+    poser(travail, proc, table=table_droits("A"))
+    fin = time.monotonic() + 14.5 + 3 * (S.LENT - 1)
+    while time.monotonic() < fin and etat_rover("NEAR", None).get("served_by") != "none":
+        r.sendall(S.gga_vbs(km(2), 3.0))
+        time.sleep(1.0)
+    verifie(recues([r], src) == [""], "retrait : avec des GGA, arrêt aussi")
+    src["B"] = source(b"B", MDP_DROITS["B"])
+    time.sleep(1.1 * S.LENT)
+    r.sendall(S.gga_vbs(km(2), 3.0))
+    verifie(attendre(lambda e: any(x["base"] == "B" for x in e["rovers"])) is not None
+            and recues([r], src) == ["B"], "retrait : B arrive : servie à la GGA suivante")
+    for x in (r, nomme, *src.values()):
+        x.close()
+
+
 def principal():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -549,6 +784,13 @@ def principal():
                [("caster.yaml", CONFIG % (PORT, PORT_SANS_ADM, PORT_VBS,
                                           "virtual_api: true\nrover_auth_file: rover.auth\n")),
                 ("rover.auth", ROVER_AUTH)] + fichiers, PORT, scenarios_comptes, secrets)
+    droits = [("sourcetable.dat", table_droits()), ("source.auth", AUTH_DROITS)]
+    S.executer(binaire, lanceur, "near-droits",
+               [("caster.yaml", CONFIG % (PORT, PORT_SANS_ADM, PORT_VBS, "virtual_api: true\n" + CLE_DROITS)),
+                ("rover.auth", comptes(VIRTUELS + ",B,@lot"))] + droits, PORT, scenarios_droits, secrets)
+    S.executer(binaire, lanceur, "near-retrait",
+               [("caster.yaml", CONFIG % (PORT, PORT_SANS_ADM, PORT_VBS, "virtual_api: true\n"))] + droits, PORT,
+               scenarios_retrait, secrets)
     print("virtuels : %d vérification(s), %d échec(s)" % (S.nb, len(S.echecs)))
     sys.exit(1 if S.echecs else 0)
 

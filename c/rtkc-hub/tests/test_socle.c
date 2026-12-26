@@ -377,8 +377,8 @@ static bool portee_ia(const char *methode, const char *cible)
 
 /* H-04 : la portée d'un compte IA est jugée sur le chemin que le routeur sert. Une cible en
  * forme absolue (« http://hôte/chemin », que le routeur ramène au chemin) échappait à la règle :
- * le journal de modération, le détail d'un rover et le flux temps réel étaient servis. Les cas
- * reprennent agent::check_scope du Rust (crates/hub/src/api/agent.rs). */
+ * le journal de modération, le détail d'un rover et le flux temps réel étaient servis. Seules les
+ * lectures de la liste de garde.c sont permises : une route inconnue de la liste est refusée. */
 static void portee_du_compte_ia(void)
 {
 	static const struct {
@@ -387,7 +387,8 @@ static void portee_du_compte_ia(void)
 	} cas[] = {
 		{"GET", "/api/v1/bases", true},
 		{"HEAD", "/api/v1/bases", true},
-		{"GET", "/api/v1/rovers/", true},
+		{"GET", "/api/v1/rovers", false},
+		{"GET", "/api/v1/rovers/", false},
 		{"GET", "/api/v1/rovers/stats", true},
 		{"GET", "/api/v1/rovers/stats/", true},
 		{"GET", "/api/v1/rovers/12", false},
@@ -405,8 +406,24 @@ static void portee_du_compte_ia(void)
 		{"GET", "/api/v1/rover-access/usage.csv", false},
 		{"GET", "/api/v1/vbs/rovers", false},
 		{"GET", "/api/v1/vbs/rovers/", false},
-		{"GET", "/api/v1/vbs/status", true},
-		{"GET", "/api/v1/rover-accountsx", true},
+		/* tout ce qui n'est pas dans la liste est refusé, route nouvelle comprise */
+		{"GET", "/api/v1/vbs/status", false},
+		{"GET", "/api/v1/rover-accountsx", false},
+		{"GET", "/api/v1/route-nouvelle", false},
+		{"GET", "/api/v1/basesx", false},
+		{"GET", "/api/v1/bases/", true},
+		{"GET", "/api/v1/bases/CT01", true},
+		{"GET", "/api/v1/bases/CT01/qc", true},
+		{"HEAD", "/api/v1/bases/CT01/qc/", true},
+		{"GET", "/api/v1/bases//qc", false},
+		{"GET", "/api/v1/bases/CT01/events", false},
+		{"GET", "/api/v1/bases/CT01/qc/x", false},
+		{"GET", "/api/v1/streams/CT01/health", true},
+		{"GET", "/api/v1/sessions", false},
+		{"GET", "/api/v1/ai/requests", false},
+		{"GET", "/api/v1/agents", false},
+		{"GET", "/manuel", true},
+		{"GET", "/", false},
 		{"POST", "/api/v1/agent/proposals", true},
 		{"POST", "/api/v1/agent/proposals/", true},
 		{"POST", "/api/v1/bases", false},
@@ -1073,6 +1090,13 @@ static void corps_json(void)
 	CHECK(!strcmp(serde_msg("[\"a\",\"b\"]", &e), "ok"));
 	CHECK(!strcmp(serde_msg("[\"a\"]", &e),
 		      "Failed to deserialize the JSON body into the target type: invalid length 1, expected struct Login with 3 elements at line 1 column 5"));
+	/* Clé propre au hub C : lue dans un objet, hors de la forme liste (celle du Rust). */
+	mh_field f[2] = {{.name = "n", .type = MH_T_I64}, {.name = "plus", .type = MH_T_OPT_BOOL, .c_seul = true}};
+	mh_buf_reset(&e);
+	CHECK(mh_serde_struct("{\"n\":1,\"plus\":true}", 19, "S", f, 2, &e) == 0 && f[1].present && f[1].b);
+	mh_field g[2] = {{.name = "n", .type = MH_T_I64}, {.name = "plus", .type = MH_T_OPT_BOOL, .c_seul = true}};
+	CHECK(mh_serde_struct("[7]", 3, "S", g, 2, &e) == 0 && g[0].i == 7 && !g[1].present);
+	CHECK(mh_serde_struct("[7,true]", 8, "S", g, 2, &e) != 0);
 	mh_buf_free(&e);
 	CHECK(mh_json_content_type("application/json; charset=utf-8", 31));
 	CHECK(mh_json_content_type("Application/vnd.x+JSON", 22));

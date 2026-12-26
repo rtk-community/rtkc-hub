@@ -48,6 +48,7 @@ enum {
 
 
 struct service;
+struct near_liste;               // near.c
 struct base_vivante;
 struct relais;
 
@@ -192,6 +193,7 @@ struct connexion {
 	bool near_calcule;           // un calcul a été fait (le premier l'est à la première GGA)
 	uint64_t near_empreinte;     // bases nommées par la dernière ligne « dist_table » (empreinte)
 	uint64_t near_generation;    // candidates vues au dernier calcul (service->near_generation)
+	bool near_arret;             // aucune base admise pour lui (servie avant ou non) : il attend
 	struct connexion *near_attente; // liste des rovers dont la base vient de partir (diffusion.c)
 	const char *near_ppp;           // near_regler_ppp : nom de la base PPP-RTK quittée, le temps du choix
 	struct gga near_gga;         // GGA du dernier calcul (altitude pour le VBS)
@@ -353,6 +355,14 @@ struct service {
 	size_t near_nb;
 	struct near_table near_table;
 	bool near_a_refaire;
+	// Clé near_respect_rights : index des bases ouvertes à tous (inutile quand toutes les
+	// candidates le sont), et de celles nommées par chaque groupe puis chaque compte, faits à la
+	// demande et rendus avec l'index général.
+	struct near_table near_publiques;
+	bool near_toutes_publiques;
+	struct near_liste *near_listes;
+	size_t near_nb_listes;
+	struct event *near_minuterie; // après un rechargement : fin du délai de near_regler
 	// VBS (vbs.c) : adresses de chaque élément `vbs` de la configuration (au démarrage avant la
 	// boucle ; au rechargement par un fil à part, jamais dans la boucle), connexions sortantes
 	// ouvertes.
@@ -435,6 +445,10 @@ void near_base_partie(struct connexion *c, const char *ancienne);
 // Après un rechargement : les rovers NEAR et VBS abonnés à une base de ppp_rtk_mountpoints en sont
 // détachés tout de suite, et un nouveau choix est fait pour chacun (ntrip.md § 2.3).
 void near_regler_ppp(struct service *s);
+// Après un rechargement : un rover dont la base n'est plus admise (« no-near », ligne STR retirée,
+// droit retiré) passe à une autre base admise, ou n'est plus servi. Aussitôt avec
+// near_respect_rights ; sinon à sa GGA suivante comme avant, et au plus tard NEAR_RETRAIT_S après.
+void near_regler(struct service *s);
 // La base est-elle candidate NEAR, et sinon pourquoi ? `*ligne` : sa ligne STR, ou nullptr.
 [[nodiscard]] enum virtuels_exclusion near_exclusion(const struct service *s, const struct base_vivante *b,
 						     const struct str_entree **ligne);
@@ -494,6 +508,9 @@ void acces_regler(struct service *s);
 // un descripteur libre suffit (rechargement, première écoute nouvelle, un instant).
 [[nodiscard]] bool acces_place_pour_une_ecoute(const struct service *s, bool dans_la_marge);
 [[nodiscard]] bool acces_banni(struct service *s, const struct adresse *a);
+// Compte accepté de ce rover s'il est encore valable dans le fichier en service (même empreinte,
+// pas désactivé), sinon nullptr.
+[[nodiscard]] const struct compte *acces_compte(const struct service *s, const struct connexion *c);
 // Connexion d'une adresse bannie, à l'ouverture : gardée sans réponse GARDES_DUREE_MS (une
 // seule par clé de bannissement — adresse IPv4, /64 IPv6 —, la plus récente : la précédente est
 // fermée et sa place rendue ; budget à part hors max_clients (acces_regler) ; au-delà,

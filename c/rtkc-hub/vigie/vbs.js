@@ -34,6 +34,8 @@
       pastille: "Éteinte sur ce hub", h2: "Cette fonction est éteinte sur ce hub.",
       p1: "Les bases virtuelles sont calculées par le service vbsd, qui reste au repos tant que le VBS est éteint.",
       p2: "Pour l’allumer, cliquez sur « Allumer le VBS » : le hub ajoute le point de montage VBS à sa sourcetable et démarre vbsd, sans redémarrage. Vos bases, vos comptes et vos réglages ne changent pas.",
+      sansProgramme: "Le programme vbsd n’est pas installé sur ce serveur. Allumer le VBS ici ajouterait son point de montage à la sourcetable, sans calculer aucune base virtuelle. Pour l’installer, sur le serveur : suivez le guide docs/guides/installer-vbs.md, qui construit le programme puis ajoute vbs à COMPOSE_PROFILES dans le fichier .env. Prévoyez environ 512 Mio de mémoire et un cœur : c’est une estimation, pas une mesure.",
+      okAbsent: "VBS allumé dans le hub, mais le programme vbsd n’est pas installé sur ce serveur : aucune base virtuelle n’est calculée.",
       p2Lecteur: "Seul un administrateur peut l’allumer : vous voyez cette page en lecture seule.",
       allumer: "Allumer le VBS", eteindre: "Éteindre le VBS", inter: "Interrupteur du VBS",
       reglage: "Réglage", regVigie: "réglé dans Vigie", regDepart: "valeur de départ du serveur (VBS_ENABLE)",
@@ -133,6 +135,8 @@
       pastille: "Off on this hub", h2: "This feature is off on this hub.",
       p1: "Virtual bases are computed by the vbsd service, which stays idle while the VBS is off.",
       p2: "To turn it on, click “Turn the VBS on”: the hub adds the VBS mountpoint to its sourcetable and starts vbsd, without a restart. Your bases, accounts and settings do not change.",
+      sansProgramme: "The vbsd program is not installed on this server. Turning the VBS on here would add its mountpoint to the sourcetable without computing any virtual base. To install it, on the server: follow the guide docs/guides/installer-vbs.md, which builds the program and then adds vbs to COMPOSE_PROFILES in the .env file. Plan for about 512 MiB of memory and one core: this is an estimate, not a measurement.",
+      okAbsent: "VBS turned on in the hub, but the vbsd program is not installed on this server: no virtual base is computed.",
       p2Lecteur: "Only an administrator can turn it on: you see this page read-only.",
       allumer: "Turn the VBS on", eteindre: "Turn the VBS off", inter: "VBS switch",
       reglage: "Setting", regVigie: "set in Vigie", regDepart: "server starting value (VBS_ENABLE)",
@@ -727,7 +731,7 @@
   function allume(lg, t, v, d) {
     var b = v.bases || {}, s = v.sessions || {}, f = v.files || {};
     var fic = function (x) { return x && x.present ? t.present : t.absent; };
-    return VR.ph(t.titre, t.phrase, "") + panneCouverture(lg, v.coverage_error) + '<div class="g">' +
+    return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + panneCouverture(lg, v.coverage_error) + '<div class="g">' +
       '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat, pastille(t, v)) +
         kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) +
         kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + "</section>" +
@@ -776,7 +780,7 @@
       }).join("") + "</tbody></table></div></section>";
     // État et chiffres côte à côte (même hauteur, comme la vue réelle) ; rovers et bases retenues sur toute
     // la largeur : aucune carte courte étirée à la hauteur d'une voisine plus longue (grand vide).
-    return VR.ph(t.titre, t.fxPhrase, "") + avis + '<div class="g" data-vbs="haut">' + etat + nb + rv + bt + "</div>" + "<!-- vigie:ajouts -->" +
+    return VR.ph(t.titre, t.fxPhrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + avis + '<div class="g" data-vbs="haut">' + etat + nb + rv + bt + "</div>" + "<!-- vigie:ajouts -->" +
       couverture(lg, t, v, { cov: x.coverage, sondes: x.probes, bases: bases, me: d.me }, true) + decision(lg, t, true) + interrupteurFictif(lg, t);
   }
   // Tuiles du VBS fictif (quelques centaines de ko) : relues seulement quand l'heure du calcul change ;
@@ -833,14 +837,14 @@
     contenu: function (lg, d) {
       var t = TXT[lg];
       contexteVbs(d);
-      if (d.erreurMode) { return VR.ph(t.titre, "", "") + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t[d.erreurMode]) + "</section></div>"; }
+      if (d.erreurMode) { return VR.ph(t.titre, "", "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t[d.erreurMode]) + "</section></div>"; }
       if (d.demoVbs) { return fictif(lg, t, d); }
-      if (!d.vbs || typeof d.vbs.enabled !== "boolean") { return VR.ph(t.titre, t.phrase, "") + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
+      if (!d.vbs || typeof d.vbs.enabled !== "boolean") { return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       var outilsVbs = typeof VigieVbsAdmin === "undefined" ? "" : VigieVbsAdmin.boutons(lg, d);
       if (d.vbs.enabled) { return allume(lg, t, d.vbs, d) + outilsVbs; }
       var ad = admin(d);
       // Message du dernier changement dans la carte « fonction éteinte », sous ses boutons.
-      return VR.ph(t.titre, t.phrase, "") + '<div class="g">' + VR.eteinte({ pastille: t.pastille, titre: t.h2, phrases: [t.p1, ad ? t.p2 : t.p2Lecteur],
+      return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g">' + VR.eteinte({ pastille: t.pastille, titre: t.h2, phrases: d.vbs.decide_available === false ? [t.sansProgramme].concat(ad ? [] : [t.p2Lecteur]) : [t.p1, ad ? t.p2 : t.p2Lecteur],
         actions: (ad ? VR.bouton(t.allumer, { primaire: true, icone: "coupe", attrs: ' data-vbs="allumer"' }) : "") +
           VR.bouton(t.manuel, { icone: "fleche", attrs: ' data-vbs="manuel"' }) }).replace(/<\/section>$/, msg() + "</section>") + "</div>" + outilsVbs;
     },
@@ -871,7 +875,8 @@
         bt.disabled = true;
         o.api("/api/v1/vbs/settings", { methode: "PUT", corps: { enabled: on } }).then(function (r) {
           var attente = r && r.caster && r.caster.synced === false;
-          message = { sorte: attente ? "warn" : "ok", texte: (on ? t.okAllume : t.okEteint) + (attente ? t.casterAttente : "") };
+          var sans = on && d.vbs && d.vbs.decide_available === false;
+          message = { sorte: attente || sans ? "warn" : "ok", texte: (sans ? t.okAbsent : on ? t.okAllume : t.okEteint) + (attente ? t.casterAttente : "") };
           o.rafraichir();
         }, function (e) {
           message = { sorte: "err", texte: t.echec + VR.raison(e, o.langue()) };

@@ -192,6 +192,9 @@ const MAIN = '[data-lang]:not([hidden]) main';
     const bb = await (await p.$(`${MAIN} svg[role=img]`)).boundingBox();
     const vb = () => p.evaluate((m) => document.querySelector(`${m} svg[role=img]`).getAttribute('viewBox'), MAIN);
     const repere = () => p.evaluate((m) => document.querySelector(`${m} svg[role=img] [tabindex]`).getBoundingClientRect().width, MAIN);
+    // Molette : attendre son effet (10 s au plus) avant de relire ; une attente fixe ne suffit pas sur une
+    // machine chargée. Sans effet, la vérification qui suit échoue comme avant.
+    const effet = async (vu) => { for (let i = 0; i < 200 && !(await vu()); i++) await p.waitForTimeout(50); };
     const vb0 = await vb(), taille0 = await repere(), y0 = await p.evaluate(() => window.scrollY);
     await p.evaluate((m) => {
       window.__wheel = []; window.addEventListener('wheel', (e) => window.__wheel.push(e.defaultPrevented));
@@ -202,6 +205,7 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await p.keyboard.down('Control');
     await p.mouse.wheel(0, -400);
     await p.keyboard.up('Control');
+    await effet(async () => (await vb()) !== vb0);
     await p.waitForTimeout(100);
     const vb1 = await vb(), taille1 = await repere();
     const w = await p.evaluate(() => window.__wheel);
@@ -213,12 +217,14 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await p.evaluate(() => { window.__wheel = []; });
     const y1 = await p.evaluate(() => window.scrollY);
     await p.mouse.wheel(0, -300);
+    await effet(async () => (await vb()) !== vb1);
     await p.waitForTimeout(200);
     const vb1b = await vb(), wSeule = await p.evaluate(() => window.__wheel);
     ok(Number(vb1b.split(' ')[2]) < Number(vb1.split(' ')[2]), `zoom : la molette seule zoome la carte (viewBox ${vb1} → ${vb1b})`);
     ok(wSeule.length > 0 && wSeule.every(Boolean) && (await p.evaluate(() => window.scrollY)) === y1, 'zoom : la molette seule sur la carte ne fait pas défiler la page (événement retenu)');
     await p.evaluate(() => { window.__wheel = []; });
     await p.mouse.wheel(0, 150);
+    await effet(async () => (await vb()) !== vb1b);
     await p.waitForTimeout(200);
     const vb1c = await vb();
     ok(Number(vb1c.split(' ')[2]) > Number(vb1b.split(' ')[2]) && (await p.evaluate(() => window.__wheel)).every(Boolean) && (await p.evaluate(() => window.scrollY)) === y1,
@@ -245,6 +251,7 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await p.evaluate(() => { window.__wheel = []; });
     const y2 = await p.evaluate(() => window.scrollY);
     await p.mouse.wheel(0, 300);
+    await effet(() => p.evaluate((y) => window.scrollY > y, y2));
     await p.waitForTimeout(200);
     const wMin = await p.evaluate(() => window.__wheel), y3 = await p.evaluate(() => window.scrollY);
     ok((await vb()) === vb0 && wMin.length > 0 && wMin.every((x) => !x) && y3 > y2,
@@ -253,6 +260,7 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await p.mouse.move(5, 500);
     const y4 = await p.evaluate(() => window.scrollY);
     await p.mouse.wheel(0, -200);
+    await effet(() => p.evaluate((y) => window.scrollY < y, y4));
     await p.waitForTimeout(200);
     ok((await p.evaluate(() => window.scrollY)) < y4 && (await vb()) === vb0, 'zoom : hors de la carte, la molette fait défiler la page');
 

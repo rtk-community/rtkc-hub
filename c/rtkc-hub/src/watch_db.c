@@ -22,6 +22,7 @@
 #include "http.h"
 #include "json.h"
 #include "log.h"
+#include "near.h"
 #include "publiques_bilan.h"
 #include "sql_point_reference.h"
 #include "sql_rust.h"
@@ -239,7 +240,7 @@ static int corrected_position(mh_db *db, const char *mp, const char *source, dou
 /* watch::apply : 1 et le nouvel état dans *new_state (statique), 0, ou -1 (err). */
 static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char *state, const char *owner_id,
 		 const mh_evidence *e, mh_verdict verdict, double confidence, const char *summary0,
-		 const char *common, const char **new_state, char *err, size_t el)
+		 const char *common, const char **new_state, bool *sure, char *err, size_t el)
 {
 	int rc = -1;
 	char *summary = common ? keyf("%s — %s", summary0, common) : keyf("%s", summary0);
@@ -248,6 +249,7 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 	mh_buf ev;
 	mh_buf_init(&ev, 0);
 	*new_state = nullptr;
+	*sure = false;
 	if (!summary) {
 		snprintf(err, el, "mémoire");
 		goto out;
@@ -396,6 +398,7 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 	}
 	/* Actions automatiques */
 	bool moved_sure = verdict == MH_V_MOVED && confidence >= 0.8 && e->ppp_n >= 3 && !expected_move && !common;
+	*sure = moved_sure;
 	bool stable = e->ppp_dh_prev.some ? fabs(unwrap0(e->ppp_dh_med) - e->ppp_dh_prev.v) < c->move_warn_m / 2.0
 					  : verdict_age_s >= c->correct_after_h * 3600.0;
 	bool la_dq = validee && last_action && (!strcmp(last_action, "degraded") || !strcmp(last_action, "quarantine"));
@@ -571,9 +574,10 @@ static bool absente(const PGresult *ab, const char *mp)
 }
 
 int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *common, mh_watch_change **out,
-		      size_t *nout, char *err, size_t el)
+		      size_t *nout, bool *near, char *err, size_t el)
 {
 	*out = nullptr;
+	*near = false;
 	*nout = 0;
 	mh_watch_config c;
 	if (config(db, &c, err, el) != 0)
@@ -636,6 +640,10 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 	mh_watch_change *ch = nullptr;
 	size_t nch = 0;
 	int rc = 0;
+	/* NEAR (near.h, propre au hub C) : bases locales dont l'antenne a sûrement bougé, sur celles
+	 * dont la position est contrôlée. */
+	char **sures = nullptr;
+	size_t ns = 0, controlees = 0;
 	for (int i = 0; i < PQntuples(r); i++) {
 		/* colonnes : voir watch::BaseRow (ordre du SELECT) */
 		const char *mp = PQgetvalue(r, i, 0), *state = PQgetvalue(r, i, 1), *origin = PQgetvalue(r, i, 2);
@@ -698,12 +706,26 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 			break;
 		}
 		const char *note = mh_common_note(common, mh_verdict_str(d));
-		const char *ns = nullptr;
-		int a = apply(db, &c, mp, state, owner_id, &e, d, conf, sum.data, note, &ns, err, el);
+		const char *nouvel = nullptr;
+		bool sure;
+		int a = apply(db, &c, mp, state, owner_id, &e, d, conf, sum.data, note, &nouvel, &sure, err, el);
 		mh_buf_free(&sum);
 		if (a < 0) {
 			rc = -1;
 			break;
+		}
+		bool locale = !strcmp(origin, "local");
+		controlees += locale && e.ppp_n >= MH_NEAR_SOLUTIONS_MIN;
+		if (locale && sure) {
+			char **g = realloc(sures, (ns + 1) * sizeof *g);
+			if (g)
+				sures = g;
+			if (!g || !(sures[ns] = strdup(mp))) {
+				snprintf(err, el, "mémoire");
+				rc = -1;
+				break;
+			}
+			ns++;
 		}
 		if (a == 1) {
 			mh_watch_change *nv = realloc(ch, (nch + 1) * sizeof *nv);
@@ -714,12 +736,19 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 			}
 			ch = nv;
 			ch[nch].mountpoint = strdup(mp);
-			ch[nch].state = strdup(ns);
+			ch[nch].state = strdup(nouvel);
 			nch++;
 		}
 	}
 	PQclear(r);
 	PQclear(ab);
+	/* Un échec ici n'arrête pas la surveillance : la suite revient à la minute suivante. */
+	char nerr[256];
+	if (rc == 0 && mh_near_antennes(db, sures, ns, controlees, near, nerr, sizeof nerr) != 0)
+		mh_warn("NEAR, antennes déplacées : %s", nerr);
+	for (size_t i = 0; i < ns; i++)
+		free(sures[i]);
+	free(sures);
 	if (rc != 0) {
 		mh_watch_changes_free(ch, nch);
 		return -1;

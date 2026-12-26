@@ -117,9 +117,10 @@ typedef struct {
 	char *mountpoint, *state;
 } mh_watch_change;
 
-/* watch::run_once : 0 et les changements (à libérer par mh_watch_changes_free), ou -1 (err). */
+/* watch::run_once : 0 et les changements (à libérer par mh_watch_changes_free), ou -1 (err). *near
+ * (propre au hub C, near.h) : une base est sortie de NEAR ou y est revenue, sourcetable à refaire. */
 NODISCARD int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *common,
-				mh_watch_change **out, size_t *n, char *err, size_t el);
+				mh_watch_change **out, size_t *n, bool *near, char *err, size_t el);
 void mh_watch_changes_free(mh_watch_change *v, size_t n);
 
 /* receivers::check_stalled : 0, ou -1 (err). */

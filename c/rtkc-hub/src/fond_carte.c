@@ -478,7 +478,11 @@ static int lire_cache(const mh_fond_cfg *cfg, const char *chemin, mh_buf *corps)
 		mh_buf_reset(corps);
 		return -1;
 	}
-	int64_t age = (int64_t)time(nullptr) - (int64_t)st.st_mtime;
+	/* Pas time() : en retard de quelques millisecondes sur la date d'un fichier, il lui donnerait un âge négatif
+	 * au changement de seconde, et la tuile serait redemandée. */
+	struct timespec t = {0};
+	(void)clock_gettime(CLOCK_REALTIME, &t);
+	int64_t age = (int64_t)t.tv_sec - (int64_t)st.st_mtime;
 	return age >= 0 && age < cfg->duree_s ? 1 : 0;
 }
 

@@ -392,6 +392,19 @@ static void essai_defauts(void)
 		VERIFIE_CHAINES(c.ppp_rtk_mountpoints[1], "ssr.eu-2");
 		config_liberer(&c);
 	}
+	// NEAR et les droits des comptes (ntrip.md § 2.3) : éteint par défaut.
+	VERIFIE(config_lire_texte(sans_hub, sizeof sans_hub - 1, &c, &err));
+	if (c.listen != nullptr) {
+		VERIFIE(!c.near_respect_rights);
+		config_liberer(&c);
+	}
+	static const char droits[] = ECOUTE "near_respect_rights: true\n";
+	VERIFIE(config_lire_texte(droits, sizeof droits - 1, &c, &err));
+	if (c.listen != nullptr) {
+		VERIFIE(c.near_respect_rights);
+		config_liberer(&c);
+	}
+	REFUSE(ECOUTE "near_respect_rights: 1\n", 3, "near_respect_rights");
 	// Un même point de montage peut être brut et PPP-RTK (deux réglages indépendants).
 	static const char ppp_brut[] = ECOUTE "ppp_rtk_mountpoints: [SSRX]\nraw_mountpoints: [SSRX]\n";
 	VERIFIE(config_lire_texte(ppp_brut, sizeof ppp_brut - 1, &c, &err));

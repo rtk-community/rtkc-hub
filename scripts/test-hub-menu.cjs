@@ -29,6 +29,11 @@ assert.equal(where('rovers', '42'), 'Rovers › Connectés');
 assert.equal(where('rovers', 'moderation'), 'Rovers › Modération');
 assert.equal(where('rovers', 'appareils'), 'Rovers › Appareils et applications');
 assert.equal(where('serveur', 'casters'), 'Système › Casters publics');
+// L’ancien menu conserve ses libellés. Vigie dirige les mêmes adresses vers les nouveaux blocs.
+const vigie = fs.readFileSync(path.join(__dirname, '../c/rtkc-hub/vigie/coquille.js'), 'utf8');
+assert(vigie.includes('"serveur/resources": "serveur.html#services"'));
+assert(vigie.includes('"serveur/storage": "disques.html"'));
+assert(vigie.includes('["pages-publiques.html", "Pages publiques"]'));
 assert.equal(where('serveur', 'resources'), 'Système › Ressources');
 assert.equal(where('serveur', 'storage'), 'Système › Déplacement SSD');
 assert.equal(where('sessions'), 'Réseau › Sessions');

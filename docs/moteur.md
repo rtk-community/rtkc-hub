@@ -192,7 +192,9 @@ de `gnss-ssr` par défaut, ou le mountpoint désigné dans les réglages (`PATCH
   liaisons s'arrêtent, et leur état en donne la raison.
 - `POST /ppp/bases/{mp}/adopt?min_n=60` adopte la moyenne des solutions fixées comme référence
   (`ref_source = ppp`, journalisée dans `base_positions`) : elle sert ensuite au relais
-  transformateur, au VBS (`base_cache.json`) et à l'écart QC.
+  transformateur, au VBS (`base_cache.json`) et à l'écart QC. Le hub C ajoute ses conditions : 720
+  solutions au moins par défaut, dernière solution fixe et de moins de 10 minutes
+  ([adoption-ppp.md](hub-c/adoption-ppp.md)).
 - Antenne récepteur : avec un fichier ANTEX (`PPP_ANTEX`, `./data/antex/igs20.atx`), le modèle PCO/PCV
   de l'antenne réelle (back-office, sinon document de station, sinon 1033) est appliqué
   (`feed.antenna_model`) et la solution, à l'ARP, est ramenée au **point de la référence** (voir

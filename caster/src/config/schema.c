@@ -300,6 +300,9 @@ static const struct reglage REGLAGES[] = {
 	  "Sans effet si log_retention_days vaut 0."),
 	R("hysteresis_m", "near_vbs", A_RECHARGEMENT, "m", S_AUCUN,
 	  "Avance minimale d'une autre base avant de changer la base servie à un rover NEAR. 0 : 500 m."),
+	R("near_respect_rights", "near_vbs", A_RECHARGEMENT, nullptr, S_AUCUN,
+	  "NEAR ne choisit que parmi les bases que le rover pourrait demander par leur nom : celles de son "
+	  "compte, et celles ouvertes à tous. Sans effet sans rover_auth_file."),
 	R("backlog_socket", "ntrip", A_RECHARGEMENT, "octets", S_AUCUN,
 	  "Tampon d'envoi du système pour chaque client (nouvelles connexions)."),
 	R("backlog_evbuffer", "ntrip", A_RECHARGEMENT, "octets", S_AUCUN,

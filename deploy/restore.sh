@@ -21,6 +21,10 @@ gunzip -c "$F" | tail -n 5 | grep -q 'PostgreSQL database dump complete' \
   || { echo "copie incomplète (fin de pg_dump absente) : $F" >&2; exit 1; }
 read -r -p "Remplacer la base actuelle par $F ? (oui/non) " ok
 [ "$ok" = "oui" ] || exit 1
+# Même verrou que deploy/update.sh : jamais de restauration pendant une mise à jour, ni l'inverse.
+mkdir -p backups
+exec 9<> backups/.maj.verrou
+flock -w 5 9 || { echo "Restauration refusée : une mise à jour ou une autre opération est en cours. Rien n'a été changé." >&2; exit 75; }
 
 psqlb() { docker compose exec -T db psql -U hub -q -v ON_ERROR_STOP=1 "$@"; }
 PROV=hub_restauration
