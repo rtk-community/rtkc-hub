@@ -70,6 +70,14 @@
       cd = D ? VR.tbl([L(lg, "Appareil", "Device"), L(lg, "Jeton", "Token"), L(lg, "Propriétaire", "Owner"), L(lg, "Dernière venue", "Last seen"), L(lg, "État", "Status"), ""], rows, 820) : rows.join("");
     }
     var actifs = (d.devices || []).filter(function (x) { return !x.revoked_at_utc; }).length;
+    if (d.devices) {
+      var pleine = (d.apps || []).find(function (a) {
+        return !a.revoked_at_utc && a.max_devices > 0 && a.active_devices >= a.max_devices;
+      });
+      var bilan = L(lg, "Appareils actifs", "Active devices") + " · " + VR.nb(actifs, lg);
+      if (pleine) { bilan += " · " + esc(pleine.name) + L(lg, " a atteint sa limite d’appareils.", " has reached its device limit."); }
+      head += VR.bilan(bilan, pleine ? "warn" : actifs ? "ok" : "");
+    }
     var corps = [VR.card("user", L(lg, "Appareils reconnus", "Recognised devices"), d.devices ? VR.nb(actifs, lg) : "", cd, "c12")];
     st.aRevoquer = (d.devices || []).map(function (x, i) { return [x, i]; }).filter(function (y) { return !y[0].revoked_at_utc; });
     if (!D && st.role !== "viewer" && st.aRevoquer.length) {
@@ -85,7 +93,7 @@
     else {
       ca = d.apps.length ? d.apps.map(function (a) {
         var nom = esc(a.name) + (a.description ? " · " + esc(a.description) : "");
-        return VR.kv(nom, masque("ra1", a.id) + " · " + (a.revoked_at_utc ? L(lg, "révoquée", "revoked") : VR.nb(a.active_devices, lg) + " rovers"));
+        return VR.kv(nom, masque("ra1", a.id) + " · " + (a.revoked_at_utc ? L(lg, "révoquée", "revoked") : VR.nb(a.active_devices, lg) + " rovers · " + VR.nb(a.active_devices, lg) + "/" + VR.nb(a.max_devices, lg) + L(lg, " appareils · ", " devices · ") + VR.nb(a.quota_per_min, lg) + L(lg, " req./min", " req/min")));
       }).join("") : VR.videVide(L(lg, "Chaque application de flotte", "Each fleet app"), L(lg, "dès la première créée", "from the first one created"), lg);
       ca += VR.note(L(lg, "Une application de flotte voit seulement ses propres rovers.", "A fleet app only sees its own rovers."));
     }
@@ -239,7 +247,7 @@
           var x = st.appareils[i];
           if (!x) { return; }
           VR.confirmer(L(lg, "Révoquer l’appareil « ", "Revoke the device “") + esc(x.name || x.id) + L(lg, " » ?", "”?"),
-            L(lg, "Identifiant ", "Id ") + esc(x.id) + L(lg, ". Son jeton sera refusé et ses sessions par la passerelle fermées.", ". Its token will be refused and its gateway sessions closed."), L(lg, "Révoquer", "Revoke"), lg).then(function (ok) {
+            L(lg, "Identifiant ", "Id ") + esc(x.id) + L(lg, ". Son jeton sera refusé et ses sessions par la passerelle fermées.", ". Its token will be refused and its gateway sessions closed."), L(lg, "Révoquer", "Revoke"), lg, true).then(function (ok) {
             if (!ok) { return; }
             o.api("/api/v1/rover/devices/" + encodeURIComponent(x.id), { methode: "DELETE" }).then(function () {
               st.message = VR.msg("ok", L(lg, "Appareil révoqué.", "Device revoked.")); o.rafraichir();
@@ -254,12 +262,12 @@
         if (a === "app-revoquer") {
           var ap = st.appsActives[main.querySelector("#ap-app").selectedIndex - 1];
           if (!ap) { st.message = VR.msg("warn", L(lg, "Choisissez d’abord l’application à révoquer.", "Choose the app to revoke first.")); o.rendre(); return; }
-          VR.confirmer(L(lg, "Révoquer l’application « ", "Revoke the app “") + esc(ap.name) + L(lg, " » ?", "”?"), L(lg, "Son jeton sera refusé.", "Its token will be refused."), L(lg, "Révoquer", "Revoke"), lg).then(function (ok) {
+          VR.confirmer(L(lg, "Révoquer l’application « ", "Revoke the app “") + esc(ap.name) + L(lg, " » ?", "”?"), L(lg, "Son jeton sera refusé.", "Its token will be refused."), L(lg, "Révoquer", "Revoke"), lg, true).then(function (ok) {
             if (!ok) { return; }
             var n = Number(ap.active_devices) || 0;
             return (n > 0 ? VR.confirmer(L(lg, "Révoquer aussi ses appareils ?", "Also revoke its devices?"),
               L(lg, "Ses " + n + " appareil" + (n > 1 ? "s" : "") + " actif" + (n > 1 ? "s" : "") + " seront révoqués aussi (jeton perdu ou compromis).", "Its " + n + " active device" + (n > 1 ? "s" : "") + " will be revoked too (lost or compromised token)."),
-              L(lg, "Révoquer les appareils", "Revoke the devices"), lg) : Promise.resolve(false)).then(function (avec) {
+              L(lg, "Révoquer les appareils", "Revoke the devices"), lg, true) : Promise.resolve(false)).then(function (avec) {
               return o.api("/api/v1/rover-apps/" + encodeURIComponent(ap.id) + (avec ? "?with_devices=true" : ""), { methode: "DELETE" }).then(function (r) {
                 st.message = VR.msg("ok", L(lg, "Application révoquée", "App revoked") + (r && r.devices_revoked ? L(lg, ", et " + r.devices_revoked + " appareil(s)", ", and " + r.devices_revoked + " device(s)") : "") + ".");
                 o.rafraichir();
@@ -283,7 +291,7 @@
           }
           var m = st.dernier;
           if (!m) { st.message = VR.msg("warn", L(lg, "Aucun message en cours à retirer.", "No current message to withdraw.")); o.rendre(); return; }
-          VR.confirmer(L(lg, "Retirer le message ?", "Withdraw the message?"), "« " + esc(m.message) + " »", L(lg, "Retirer", "Withdraw"), lg).then(function (ok) {
+          VR.confirmer(L(lg, "Retirer le message ?", "Withdraw the message?"), "« " + esc(m.message) + " »", L(lg, "Retirer", "Withdraw"), lg, true).then(function (ok) {
             if (!ok) { return; }
             o.api("/api/v1/rover-messages/" + Number(m.id), { methode: "DELETE" }).then(function (r) {
               st.saisi = "";

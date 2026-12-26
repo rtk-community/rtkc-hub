@@ -213,7 +213,9 @@
       [L(lg, "Distance parcourue", "Distance travelled"), typeof s.travelled_m === "number" ? (s.travelled_m >= 1000 ? VR.nb(s.travelled_m / 1000, lg, 1) + " km" : VR.nb(s.travelled_m, lg) + " m") : "—"],
       [L(lg, "Envoyé au rover", "Sent to the rover"), typeof s.sent_bytes === "number" ? VR.nb(s.sent_bytes / 1024, lg) + L(lg, " Kio", " KiB") : "—"]
     ];
-    var corps = kvs.map(function (x) { return VR.kv(x[0], x[1]); }).join("");
+    var mesures = kvs.map(function (x) { return VR.kv(x[0], x[1]); });
+    var corps = mesures.slice(0, 4).join("") + '<details class="rv-filtres"><summary>' +
+      L(lg, "Détails de la session", "Session details") + "</summary>" + mesures.slice(4).join("") + "</details>";
     var actions = [fermer];
     if (op && vivant) { actions.unshift(VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, ' data-rv="couper"' + (s.demo === true ? " disabled" : ""))); }
     corps += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + actions.join("") + "</div>";
@@ -286,10 +288,10 @@
     }
     var n = M.n, cm = M.cm;
     var fixes = M.fixes, med = M.med;
-    var b = VR.band(n ? VR.chipc("ok", VR.nb(n, lg) + L(lg, n > 1 ? " rovers connectés" : " rover connecté", n > 1 ? " rovers connected" : " rover connected")) : VR.chipc("mut", L(lg, "aucun rover connecté", "no rover connected")), [
+    var b = VR.band(n ? VR.chipc(fixes === n ? "ok" : "warn", VR.nb(n, lg) + L(lg, n > 1 ? " rovers connectés" : " rover connecté", n > 1 ? " rovers connected" : " rover connected")) : VR.chipc("mut", L(lg, "aucun rover connecté", "no rover connected")), [
       [L(lg, "Terre", "Land"), mouvOn ? VR.nb(cm.terre || 0, lg) : "—"], [L(lg, "Mer", "Sea"), mouvOn ? VR.nb(cm.mer || 0, lg) : "—"], [L(lg, "Air", "Air"), mouvOn ? VR.nb(cm.air || 0, lg) : "—"],
       [L(lg, "En RTK fixé", "In RTK fix"), n ? VR.nb(fixes, lg) + " · " + VR.nb(fixes / n * 100, lg, 1) + " %" : "—", "var(--okt)"],
-      [L(lg, "Temps médian pour fixer", "Median time to fix"), med === null || med === undefined ? "—" : VR.duree(med, lg)]]);
+      [L(lg, "Temps médian pour fixer", "Median time to fix"), med === null || med === undefined ? "—" : VR.duree(med, lg)]], n ? (fixes === n ? "ok" : "warn") : "");
     // Filtres : pastilles comptées dans la zone choisie.
     var fz = M.fz;
     st.chemins = fz.chemins;
@@ -303,10 +305,10 @@
     var types = M.types, ct = M.ct;
     st.ordreType = types.map(function (t) { return t[0]; });
     var typ = VR.chiprow(types.map(function (t) { return [VR.gicon(t[0], t[2]), esc(VR.libelle(t[0], t[1], lg)), VR.nb(ct[t[0]] || 0, lg), st.type === t[0]]; }), L(lg, "Type d’usage", "Type of use"), D);
-    var filtres = VR.frow(L(lg, "Zone", "Zone"), zoneHtml, D) + VR.frow(L(lg, "Milieu", "Setting"), mil, D) + VR.frow(L(lg, "Type", "Type"), typ, D) +
+    var autresFiltres = VR.frow(L(lg, "Zone", "Zone"), zoneHtml, D) + VR.frow(L(lg, "Milieu", "Setting"), mil, D) + VR.frow(L(lg, "Type", "Type"), typ, D) +
       VR.frow(L(lg, "Altitude", "Altitude"), VR.rng("alt", L(lg, "Altitude", "Altitude"), -50, 3000, st.alt[0], st.alt[1], "m", lg), D) +
-      VR.frow(L(lg, "Vitesse", "Speed"), VR.rng("vit", L(lg, "Vitesse", "Speed"), 0, 300, st.vit[0], st.vit[1], "km/h", lg), D) +
-      VR.frow(L(lg, "Trier par", "Sort by"), VR.sel("tri", L(lg, "Trier par", "Sort by"), TRIS.map(function (t) { return L(lg, t[0], t[1]); }), st.tri), D);
+      VR.frow(L(lg, "Vitesse", "Speed"), VR.rng("vit", L(lg, "Vitesse", "Speed"), 0, 300, st.vit[0], st.vit[1], "km/h", lg), D);
+    var filtres = VR.frow(L(lg, "Trier par", "Sort by"), VR.sel("tri", L(lg, "Trier par", "Sort by"), TRIS.map(function (t) { return L(lg, t[0], t[1]); }), st.tri), D) + VR.filtres(lg, autresFiltres);
     var f = VR.card("search", L(lg, "Filtrer et trier", "Filter and sort"), VR.newBadge(lg), filtres, "c12");
     // Tableau (ordinateur) ou liste (téléphone).
     var montres = M.montres;
@@ -320,7 +322,7 @@
           '<td class="m" style="text-align:right">' + alt + '</td><td class="m" style="text-align:right">' + hs + '</td><td class="m" style="text-align:right">' + v + "</td>" +
           '<td class="m">' + (r.cap === null ? "—" : Math.round(r.cap) + "°") + "</td><td>" + VR.pill(sol[0], sol[1]) + '</td><td class="m">' + base(r, lg) + '</td><td class="m">' + km(r.s.distance_km, lg) + "</td></tr>";
       }
-      return VR.prow('<span style="display:flex;align-items:center;gap:8px">' + VR.gicon(r.kind) + '<span style="font-family:\'IBM Plex Mono\',ui-monospace,monospace">' + nomRover(r, lg) + "</span>" + (r.demo ? Vigie.fictif(lg) : "") + "</span>", VR.pill(sol[0], sol[1]),
+      return VR.prow('<span style="display:flex;align-items:center;gap:8px">' + VR.gicon(r.kind) + '<span style="font-family:\'IBM Plex Mono\',ui-monospace,monospace">' + (/^[0-9]{1,18}$/.test(r.id) ? '<a href="#' + r.id + '">' + nomRover(r, lg) + "</a>" : nomRover(r, lg)) + "</span>" + (r.demo ? Vigie.fictif(lg) : "") + "</span>", VR.pill(sol[0], sol[1]),
         esc(VR.libelle(r.kind, r.label, lg)) + (how ? " (" + how + ")" : "") + " · " + VR.texteZone(r, lg) + " · " + alt + " m · " + v + " km/h · " + base(r, lg));
     });
     var corpsT;
@@ -339,7 +341,7 @@
           "Altitude above sea level, given by the rover. “Ground +”: height above terrain, from a terrain model (± 10 m). Positions rounded to 100 m in lists and the map.") +
           (M.grand ? L(lg, " Grand réseau : le hub trie et compte lui-même ; la zone de chaque rover est celle de sa maille d’un kilomètre.", " Large network: the hub sorts and counts by itself; each rover’s zone is that of its one-kilometre cell.") : ""));
     }
-    var t = VR.card("user", "Rovers", n ? (M.grand ? VR.nb(M.debut + 1, lg) + "–" + VR.nb(M.debut + montres.length, lg) : VR.nb(montres.length, lg)) + L(lg, " sur ", " of ") + VR.nb(M.grand ? M.vusN : n, lg) + " · " + L(lg, TRIS[st.tri][2], TRIS[st.tri][3]) : "", corpsT, "c12");
+    var t = VR.card("user", "Rovers", n ? (M.grand ? VR.nb(M.debut + 1, lg) + "–" + VR.nb(M.debut + montres.length, lg) : VR.nb(montres.length, lg)) + L(lg, " sur ", " of ") + VR.nb(M.grand ? M.vusN : n, lg) + " · " + L(lg, TRIS[st.tri][2], TRIS[st.tri][3]) : "", corpsT, "c12", ' id="rv-liste"');
     // Nuage vitesse × hauteur.
     var pts = M.pts;
     var corpsN;
@@ -393,7 +395,7 @@
     VR.ouvrir('<h2 id="dlgT">' + L(lg, "Couper la session n° ", "Cut session no. ") + esc(id) + " ?</h2><p>" +
       L(lg, "Le rover peut se reconnecter aussitôt. Pour l’en empêcher, bloquez son adresse dans Rovers › Modération.", "The rover can reconnect at once. To prevent it, block its address in Rovers › Moderation.") + '</p><div class="fg" style="margin-top:14px">' +
       VR.champ("rv-motif", L(lg, "Motif (inscrit au journal de modération)", "Reason (written to the moderation log)"), '<input id="rv-motif" maxlength="300" required>') +
-      '</div><p class="err" hidden style="color:var(--errt)"></p><div class="pied">' + VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, " data-ok") + "</div>", function (dlg) {
+      '</div><p class="err" hidden style="color:var(--errt)"></p><div class="pied">' + VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, ' data-ok class="rv-coupure"') + "</div>", function (dlg) {
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var motif = dlg.querySelector("#rv-motif").value.trim(), err = dlg.querySelector(".err");
         if (!motif) { err.hidden = false; err.textContent = L(lg, "Motif requis.", "Reason required."); return; }
@@ -429,9 +431,15 @@
     VR.rattacher();
     VR.surFermeture(o.rendre);
     var lg = o.langue();
-    st.sel = selId();
+    var selection = selId();
+    if (selection !== st.sel) { st.aMontrer = selection; }
+    st.sel = selection;
     if (st.sel && (!st.fiche || st.fiche.id !== st.sel)) { st.fiche = null; }
     lireFiche(o);
+    if (st.aMontrer && st.fiche && main.querySelector("#fiche")) {
+      main.querySelector("#fiche").scrollIntoView({ block: "start" });
+      st.aMontrer = null;
+    }
     var groupes = main.querySelectorAll('[role="group"]');
     if (groupes[0]) { groupes[0].querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.milieu = st.ordreMil[i] === st.milieu ? "" : st.ordreMil[i]; relire(o); }); }); }
     if (groupes[1]) { groupes[1].querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.type = st.ordreType[i] === st.type ? "" : st.ordreType[i]; relire(o); }); }); }
@@ -439,7 +447,7 @@
     if (nav) { nav.querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.zone = st.chemins[i].slice(); st.milieu = ""; st.type = ""; relire(o); }); }); }
     var fs = main.querySelector("#rv-fiche");
     if (fs) { fs.addEventListener("change", function () { var id = st.montres[fs.selectedIndex - 1]; if (id) { location.hash = "#" + id; } }); }
-    main.querySelectorAll(".tbl tbody tr").forEach(function (tb, i) {
+    main.querySelectorAll("#rv-liste .tbl tbody tr").forEach(function (tb, i) {
       tb.addEventListener("click", function () { var id = st.montres[i]; if (id) { location.hash = "#" + id; } });
     });
     var zs = main.querySelector("#zone-sous");
@@ -471,7 +479,7 @@
       })();
     });
   }
-  window.addEventListener("hashchange", function () { st.sel = selId(); st.fiche = null; if (rendreIci) { rendreIci(); } });
+  window.addEventListener("hashchange", function () { st.sel = selId(); st.aMontrer = st.sel; st.fiche = null; if (rendreIci) { rendreIci(); } });
   window.addEventListener("resize", (function () { var D = null, t = 0; return function () { clearTimeout(t); t = setTimeout(function () { var n = VR.bureau(); if (D !== null && n !== D && rendreIci) { rendreIci(); } D = n; }, 150); }; })());
   var rendreIci = null;
 

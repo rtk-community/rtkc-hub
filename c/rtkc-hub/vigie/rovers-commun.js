@@ -111,11 +111,11 @@ var VR = (function () {
   }
   function panelHead(icone, titre, meta) {
     var m = meta ? '<span style="margin-left:auto;font-family:' + MONO + ';font-size:12px;color:var(--mut);text-align:right">' + meta + "</span>" : "";
-    return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex">' + ico(icone) +
-      '</span><h2 style="margin:0;font-family:' + DISP + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + titre + "</h2>" + m + "</div>";
+    return '<div class="rv-entete"><span>' + ico(icone) +
+      '</span><h2>' + titre + "</h2>" + m + "</div>";
   }
   function card(icone, titre, meta, corps, cls, attrs) {
-    return '<section class="p ' + (cls || "") + '"' + (attrs || "") + ">" + panelHead(icone, titre, meta) + corps + "</section>";
+    return '<section class="p rv-carte ' + (cls || "") + '"' + (attrs || "") + ">" + panelHead(icone, titre, meta) + corps + "</section>";
   }
   var BTN = "display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:600 14px Verdana,Geneva,'DejaVu Sans',sans-serif;cursor:pointer;";
   // Bouton : `attrs` ajoute les attributs propres à la vraie page (data-…, disabled).
@@ -129,12 +129,19 @@ var VR = (function () {
     return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,' + c[0] + " 33%,transparent);background:color-mix(in srgb," + c[0] +
       " 10%,transparent);color:" + c[1] + ';font-size:12.500px;font-weight:600;white-space:nowrap">' + ico(c[2], 14, 2, c[0]) + texte + "</span>";
   }
-  function band(chip, items) {
-    return '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + chip + '<div style="display:flex;gap:14px 28px;flex-wrap:wrap">' +
+  function band(chip, items, etat) {
+    return '<section class="bilan-page c12 rv-chiffres"' + (etat ? ' data-etat="' + etat + '"' : "") + '>' + chip + '<div>' +
       items.map(function (x) {
         return '<span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:var(--mut)">' + x[0] + '</span><span style="font-family:' + MONO +
           ";font-size:14.5px;color:" + (x[2] || "var(--ink)") + '">' + x[1] + "</span></span>";
       }).join("") + "</div></section>";
+  }
+  function bilan(texte, etat) {
+    return '<div class="bilan-page"' + (etat ? ' data-etat="' + etat + '"' : "") + '>' + texte + "</div>";
+  }
+  function filtres(lg, champs) {
+    return '<details class="rv-filtres"' + (bureau() ? " open" : "") + '><summary>' +
+      L(lg, "Autres filtres", "Other filters") + "</summary>" + champs + "</details>";
   }
   function newBadge(lg) {
     return '<span style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--Et);border:1px solid color-mix(in srgb,var(--E) 45%,transparent);background:color-mix(in srgb,var(--E) 10%,transparent)">' + L(lg, "nouveau", "new") + "</span>";
@@ -152,7 +159,7 @@ var VR = (function () {
   }
   // Pastilles de filtre : items = [[pictogramme, texte, nombre, actif, attributs]].
   function chiprow(items, label, D) {
-    var wrap = D ? "flex-wrap:wrap" : "flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none";
+    var wrap = "flex-wrap:wrap";
     return '<div role="group" aria-label="' + label + '" style="display:flex;gap:8px;' + wrap + '">' + items.map(function (x) {
       var on = x[3];
       return '<a href="#"' + (on ? ' aria-current="true"' : "") + (x[4] || "") + ' style="flex:none;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:500;' +
@@ -196,7 +203,7 @@ var VR = (function () {
       "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
   }
   function prow(titre, droite, sous, attrs) {
-    return '<div' + (attrs || "") + ' style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
+    return '<div class="rv-ligne"' + (attrs || "") + ' style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
       '<span style="font-weight:600;min-width:0">' + titre + "</span>" + droite + '</span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' + sous + "</span></div>";
   }
   function note(t) { return '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t + "</p>"; }
@@ -214,10 +221,10 @@ var VR = (function () {
   // Avec attrs (droit d'agir) : un vrai bouton (role=switch), relié par VR.lier ; sinon une image de l'état.
   function interrupteur(on, label, lg, attrs) {
     var nom = label + L(lg, " : ", ": ") + (on ? L(lg, "activé", "on") : L(lg, "coupé", "off"));
-    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;" + "background:" + (on ? "var(--ok)" : "var(--line)");
-    var rond = '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
-    return attrs ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + nom + '"' + attrs + ' style="' + st + ";border:0;padding:0;cursor:pointer" + rond + "</button>"
-      : '<span role="img" aria-label="' + nom + '" style="' + st + rond + "</span>";
+    var etat = '<span class="rv-etat"><span aria-hidden="true">' + (on ? L(lg, "Allumé", "On") : L(lg, "Éteint", "Off")) + "</span>";
+    var st = ' class="interrupteur gd" data-on="' + !!on + '" aria-label="' + nom + '"';
+    return etat + (attrs ? '<button type="button" role="switch" aria-checked="' + !!on + '"' + attrs + st + "><span></span></button>"
+      : '<span role="img"' + st + "><span></span></span>") + "</span>";
   }
   function bars(rows) {
     var mx = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
@@ -622,11 +629,11 @@ var VR = (function () {
       '<div class="pied">' + btn(L(lg, "Fermer", "Close"), null, true, " data-fermer") + "</div>";
   }
   // Confirmation : promesse vraie si l'utilisateur confirme.
-  function confirmer(titre, texte, ok, lg) {
+  function confirmer(titre, texte, ok, lg, coupure) {
     return new Promise(function (res) {
       var fait = false;
       ouvrir('<h2 id="dlgT">' + titre + "</h2><p>" + texte + '</p><div class="pied">' + btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") +
-        btn(ok, null, true, " data-ok") + "</div>", function (d) {
+        btn(ok, null, true, coupure ? ' data-ok class="rv-coupure"' : " data-ok") + "</div>", function (d) {
         d.querySelector("[data-ok]").addEventListener("click", function () { fait = true; fermer(); res(true); });
         d.querySelectorAll("[data-fermer]").forEach(function (b) { b.addEventListener("click", function () { if (!fait) { res(false); } }); });
         d.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && !fait) { res(false); } });
@@ -672,7 +679,7 @@ var VR = (function () {
   }
 
   return { esc: esc, L: L, bureau: bureau, nb: nb, nb1: nb1, depuis: depuis, quand: quand, duree: duree, jourMois: jourMois, hm: hm, date: date,
-    ico: ico, pageHead: pageHead, card: card, btn: btn, chipc: chipc, band: band, newBadge: newBadge, frow: frow, crumb: crumb, chiprow: chiprow,
+    ico: ico, pageHead: pageHead, card: card, btn: btn, chipc: chipc, band: band, bilan: bilan, filtres: filtres, newBadge: newBadge, frow: frow, crumb: crumb, chiprow: chiprow,
     rng: rng, sel: sel, pill: pill, tbl: tbl, prow: prow, note: note, kv: kv, smallBtns: smallBtns, evrow: evrow, interrupteur: interrupteur, bars: bars,
     champ: champ, vide: vide, videVide: videVide, videInconnu: videInconnu, videDesactive: videDesactive, videReserve: videReserve, refuse: refuse, reglages: reglages,
     MILIEU: MILIEU, glyph: glyph, gicon: gicon, tword: tword, legende: legende, libelle: libelle, f1: f1,
