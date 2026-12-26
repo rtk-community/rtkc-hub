@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index fb8425e..ba21e50 100644
+index 2888d54..0661f18 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -20,7 +20,7 @@ index fb8425e..ba21e50 100644
 -			i++;
 -		}
 +		size_t i = indice_champ(champs, nb_champs, p->cle);
-@@ -1652,0 +1660,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1653,0 +1661,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -31,7 +31,7 @@ index fb8425e..ba21e50 100644
 +	return nullptr;
 +}
 +
-@@ -1710,6 +1727,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1728,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -43,34 +43,34 @@ index fb8425e..ba21e50 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1945 +1961,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +1962,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1954 +1973 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +1974 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1964 +1982,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +1983,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1965,0 +1984 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +1985 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1966,0 +1986 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +1987 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1968 +1988 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +1989 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1971 +1991 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +1992 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1979 +1999 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2000 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1981 +2001 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2002 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1982,0 +2003,16 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2004,16 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -87,7 +87,7 @@ index fb8425e..ba21e50 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-@@ -1985,0 +2022,104 @@ void config_liberer(struct caster_config *cfg)
+@@ -1986,0 +2023,104 @@ void config_liberer(struct caster_config *cfg)
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -193,16 +193,16 @@ index fb8425e..ba21e50 100644
 +}
 +
 diff --git a/src/config/config.h b/src/config/config.h
-index dd0ab3c..960ff17 100644
+index e5d3c89..8b6ef56 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
-@@ -297,0 +298,4 @@ struct caster_config {
+@@ -298,0 +299,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index ab5b8bb..196714c 100644
+index 97c2d9a..96b792b 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -213,7 +213,7 @@ index ab5b8bb..196714c 100644
 -	A_SANS_EFFET,   // lue et vérifiée, mais la fonction n'est pas encore servie
 -};
 -
-@@ -637,0 +631,18 @@ struct ecriture {
+@@ -640,0 +634,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;

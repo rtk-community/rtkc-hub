@@ -144,7 +144,7 @@
       servi: { base: "base", vbs: "VBS", none: "aucune" }, aucunVirt: "Aucun point de montage virtuel.", aucunRover: "Aucun rover connecté sur un point virtuel.",
       etat: "Page d’état publique", etatTxt: "Une page sans compte qui montre l’état des points de montage (en ligne, âge, débit, messages), sans rover, sans adresse IP, sans compte. Seules les bases dont le propriétaire a donné son accord y paraissent.",
       publier: function (p) { return "Publier la page d’état sur " + p; }, enregistrer: "Enregistrer", ouvrir: "Ouvrir la page publique",
-      etatIllisible: "Le réglage enregistré est illisible : la page reste éteinte.", seulAdmin: "Seul un administrateur peut le changer.",
+      etatIllisible: "Le réglage enregistré est illisible. Vérifiez la publication dans Pages publiques.", seulAdmin: "Seul un administrateur peut le changer.",
       publiee: "publiée", eteinteP: "éteinte",
       accords: function (a, b) { return a + " base(s) sur " + b + " avec l’accord de leur propriétaire."; }, retirer: "Retirer l’accord",
       retirerQ: function (mp) { return "Retirer " + mp + " de la page publique ? Seul son propriétaire pourra redonner son accord."; },
@@ -274,7 +274,7 @@
       servi: { base: "base", vbs: "VBS", none: "none" }, aucunVirt: "No virtual mountpoint.", aucunRover: "No rover connected to a virtual mountpoint.",
       etat: "Public status page", etatTxt: "A page without an account that shows the state of the mountpoints (online, age, rate, messages), with no rover, no IP address, no account. Only bases whose owner agreed appear on it.",
       publier: function (p) { return "Publish the status page at " + p; }, enregistrer: "Save", ouvrir: "Open the public page",
-      etatIllisible: "The saved setting is unreadable: the page stays off.", seulAdmin: "Only an administrator can change it.",
+      etatIllisible: "The saved setting is unreadable. Check publication in Public pages.", seulAdmin: "Only an administrator can change it.",
       publiee: "published", eteinteP: "off",
       accords: function (a, b) { return a + " base(s) out of " + b + " with their owner’s consent."; }, retirer: "Withdraw consent",
       retirerQ: function (mp) { return "Remove " + mp + " from the public page? Only its owner can give consent again."; },
@@ -304,7 +304,7 @@
     etatPage.message = null;
     etatPage.retours = {};
     ongletRendre();
-    var lien = document.querySelector('[data-lang]:not([hidden]) main nav a[aria-current="page"]');
+    var lien = document.querySelector('[data-lang]:not([hidden]) main nav:not(.r2) a[aria-current="page"]');
     if (lien) { lien.focus(); }
   });
   function onglet() {
@@ -560,23 +560,18 @@
   }
   function publique(lg, t, d, admin) {
     var p = d.publique, a = d.accords, esc = VR.esc;
-    if (!p) { return fieldset(t.etat, "", t.etatTxt, VR.inconnu(lg, t.etatTxt)); }
-    var c = "";
-    if (p.setting_unreadable) { c += VR.message("warn", t.etatIllisible); }
-    if (admin) {
-      c += '<label style="display:flex;gap:10px;align-items:center;font-size:14px"><input type="checkbox" id="cs-pub"' + ((etatPage.pubBrouillon !== null ? etatPage.pubBrouillon : p.enabled) ? " checked" : "") + ">" + t.publier('<code>' + esc(p.path) + "</code>") + "</label>" +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap">' + VR.bouton(t.enregistrer, { primaire: true, icone: "enregistrer", attrs: ' id="cs-pub-ok"' }) + "</div>" + retourHtml("publique");
-    } else {
-      c += note(t.seulAdmin);
-    }
-    if (p.enabled) { c += '<p style="margin:0"><a href="' + esc(p.path) + '" target="_blank" rel="noopener">' + t.ouvrir + "</a></p>"; }
+    var c = '<a href="pages-publiques.html">'+(lg==="en"?"Public pages":"Pages publiques")+'</a>';
+    if (p && p.enabled && !p.setting_unreadable) { c += '<p><a href="/points-de-montage">'+t.ouvrir+'</a></p>'; }
     if (a && Array.isArray(a.bases)) {
       var oui = a.bases.filter(function (b) { return b.enabled; });
       c += note(t.accords(oui.length, a.bases.length)) + oui.map(function (b, i) {
         return ligne(esc(b.mountpoint), admin ? VR.bouton(t.retirer, { attrs: ' id="cs-retirer-' + i + '"' }) : "");
       }).join("");
     }
-    return fieldset(t.etat, VR.point(p.enabled ? "ok" : "warn", p.enabled ? t.publiee : t.eteinteP), t.etatTxt, c);
+    var voyant = !p ? VR.inconnu(lg,t.etatTxt) : p.setting_unreadable ?
+      VR.point("warn",lg === "en" ? "unreadable setting" : "réglage illisible") + VR.message("warn",t.etatIllisible) :
+      VR.point(p.enabled ? "ok" : "mut",p.enabled ? t.publiee : t.eteinteP);
+    return fieldset(t.etat,voyant,t.etatTxt,c);
   }
   // Une fenêtre de lecture côté Hub ne prouve que cette réception. Les dates
   // sont relatives à la fin de l’observation et non à l’époque de la mesure.
@@ -694,7 +689,7 @@
         }).join("") + '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + piedChangera(t, appl, set) + "</p>");
       }
       var msg = etatPage.message ? VR.message(etatPage.message.sorte, etatPage.message.texte) : "";
-      return VR.ph(t.titre, t.phrase, actions) + msg + bande + nav + '<div class="g">' + contenuOnglet(lg, t, d, o) + droite + "</div>";
+      return VR.ph(t.titre, t.phrase, actions) + VR.rang2(lg, "caster.html", VR.eteints(d.vbs)) + msg + bande + nav + '<div class="g">' + contenuOnglet(lg, t, d, o) + droite + "</div>";
     },
     brancher: function (main, d, o) {
       ongletRendre = o.rendre;
@@ -714,7 +709,7 @@
         if (corps.silent_source_action === "cut") { q.push(t.coupeQ); }
         return q;
       };
-      var nav = main.querySelectorAll("nav[aria-label] a");
+      var nav = main.querySelectorAll("nav[aria-label]:not(.r2) a");
       nav.forEach(function (a, i) {
         a.addEventListener("click", function (ev) { ev.preventDefault(); etatPage.onglet = ONGLETS[i]; etatPage.message = null; etatPage.retours = {}; o.rendre(); });
       });
@@ -813,31 +808,6 @@
           if (inp) { inp.addEventListener("change", function () { choisir(cle, i); }); }
         });
       });
-      var pubCase = main.querySelector("#cs-pub");
-      if (pubCase) {
-        pubCase.addEventListener("change", function () {
-          var p = d.publique || {};
-          etatPage.retours = {};
-          // Brouillon gardé par la page : la relecture des 30 s ne décoche pas la case avant « Enregistrer ».
-          etatPage.pubBrouillon = pubCase.checked === !!p.enabled ? null : pubCase.checked;
-          etatPage.retours.publique = etatPage.pubBrouillon === null ? null : { sorte: "warn", texte: t.pubAFaire };
-          var z = main.querySelector('[data-retour="publique"]');
-          if (z) { z.innerHTML = etatPage.retours.publique ? messageCarte("warn", t.pubAFaire) : ""; }
-        });
-      }
-      var pub = main.querySelector("#cs-pub-ok");
-      if (pub) {
-        pub.addEventListener("click", function () {
-          var on = !!main.querySelector("#cs-pub").checked;
-          pub.disabled = true;
-          o.api("/api/v1/public-status/settings", { methode: "PUT", corps: { enabled: on } }).then(function () {
-            etatPage.message = { sorte: "ok", texte: t.enregistre };
-            etatPage.pubBrouillon = null;
-            etatPage.retours = { publique: { sorte: "ok", texte: t.enregistre } };
-            o.rafraichir();
-          }, function (e) { etatPage.retours = { publique: { sorte: "err", texte: t.echec + VR.raison(e, lg) } }; echec(e); });
-        });
-      }
       var oui = d.accords && Array.isArray(d.accords.bases) ? d.accords.bases.filter(function (b) { return b.enabled; }) : [];
       oui.forEach(function (b, i) {
         var btn = main.querySelector("#cs-retirer-" + i);

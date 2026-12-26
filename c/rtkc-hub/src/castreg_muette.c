@@ -25,14 +25,6 @@ static void vider(mh_muette *m)
 	mh_muette_free(m);
 }
 
-static mh_muette_suivi *suivi_de(mh_muette *m, int64_t id)
-{
-	for (size_t i = 0; i < m->ns; i++)
-		if (m->s[i].id == id)
-			return &m->s[i];
-	return nullptr;
-}
-
 static mh_muette_coupure *coupure_de(mh_muette *m, const char *mp, size_t n)
 {
 	for (size_t i = 0; i < m->nc; i++)
@@ -41,23 +33,47 @@ static mh_muette_coupure *coupure_de(mh_muette *m, const char *mp, size_t n)
 	return nullptr;
 }
 
-static bool session_vue(const mh_muette_session *v, size_t n, int64_t id)
+typedef struct {
+	int64_t id;
+	size_t rang; /* indice + 1, encore valable après realloc */
+} entree;
+
+static int comparer_id(const void *a, const void *b)
 {
-	for (size_t i = 0; i < n; i++)
-		if (v[i].id == id)
-			return true;
-	return false;
+	int64_t x = ((const entree *)a)->id, y = ((const entree *)b)->id;
+	return (x > y) - (x < y);
+}
+
+static entree *chercher(entree *index, size_t n, int64_t id)
+{
+	entree cle = {.id = id};
+	return n ? bsearch(&cle, index, n, sizeof *index, comparer_id) : nullptr;
 }
 
 int mh_muette_tour(mh_muette *m, const mh_muette_session *v, size_t n, int64_t now_ms, int64_t seuil_ms,
 		   bool couper, mh_muette_coupe *out, size_t max, size_t *nout)
 {
 	*nout = 0;
+	entree *index = n ? calloc(n, sizeof *index) : nullptr;
+	if (n && !index)
+		goto memoire;
+	for (size_t i = 0; i < n; i++)
+		index[i].id = v[i].id;
+	if (n > 1)
+		qsort(index, n, sizeof *index, comparer_id);
+	size_t distincts = 0;
+	for (size_t i = 0; i < n; i++)
+		if (!i || index[i].id != index[i - 1].id)
+			index[distincts++] = index[i];
 	/* Oubli des sessions disparues et des coupures de plus d'une minute. */
 	size_t k = 0;
-	for (size_t i = 0; i < m->ns; i++)
-		if (session_vue(v, n, m->s[i].id))
+	for (size_t i = 0; i < m->ns; i++) {
+		entree *e = chercher(index, distincts, m->s[i].id);
+		if (e) {
 			m->s[k++] = m->s[i];
+			e->rang = k;
+		}
+	}
 	m->ns = k;
 	k = 0;
 	for (size_t i = 0; i < m->nc; i++)
@@ -66,7 +82,8 @@ int mh_muette_tour(mh_muette *m, const mh_muette_session *v, size_t n, int64_t n
 	m->nc = k;
 	for (size_t i = 0; i < n; i++) {
 		const mh_muette_session *x = &v[i];
-		mh_muette_suivi *s = suivi_de(m, x->id);
+		entree *e = chercher(index, distincts, x->id);
+		mh_muette_suivi *s = e->rang ? &m->s[e->rang - 1] : nullptr;
 		if (!s) {
 			if (m->ns == m->caps) {
 				size_t cap = m->caps ? m->caps * 2 : 16;
@@ -76,6 +93,7 @@ int mh_muette_tour(mh_muette *m, const mh_muette_session *v, size_t n, int64_t n
 				m->s = t;
 				m->caps = cap;
 			}
+			e->rang = m->ns + 1;
 			m->s[m->ns++] = (mh_muette_suivi){.id = x->id, .rx = x->rx, .depuis_ms = now_ms};
 			continue;
 		}
@@ -113,8 +131,10 @@ int mh_muette_tour(mh_muette *m, const mh_muette_session *v, size_t n, int64_t n
 		o->rx = x->rx;
 		s->depuis_ms = now_ms;
 	}
+	free(index);
 	return 0;
 memoire:
+	free(index);
 	vider(m);
 	*nout = 0;
 	return -1;

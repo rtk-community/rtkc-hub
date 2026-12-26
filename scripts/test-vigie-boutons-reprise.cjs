@@ -21,6 +21,19 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   api['/api/v1/monitoring'] = [base];
   const cle = '/api/v1/overview', normal = api[cle];
   const bilans = () => lectures.filter(p => p.startsWith(cle)).length;
+  // Hub muet pendant que la page attend encore le compte : le bilan refusé n'est pas redemandé.
+  await ouvrir('bases-moderation.html');
+  await bloc.locator('main h1').first().waitFor();
+  await page.waitForLoadState('networkidle');
+  const moi = api['/api/v1/me'];
+  api[cle] = r => r.fulfill({ status: 503, body: 'Indisponible' });
+  api['/api/v1/me'] = async r => { await new Promise(f => setTimeout(f, 300)); await r.fulfill({ json: moi }); };
+  const avant = bilans();
+  await page.evaluate(() => Vigie.rafraichir());
+  await page.waitForTimeout(800);
+  assert.equal(bilans(), avant + 1, 'hub muet : un seul bilan demandé');
+  api['/api/v1/me'] = moi; api[cle] = normal;
+  console.log('ok hub muet, bilan demandé une seule fois');
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 880 });
     for (const nom of ['bases.html', 'base.html#TEST', 'signal.html', 'bases-moderation.html', 'demo']) {

@@ -38,6 +38,8 @@ if (CAPTURES) fs.mkdirSync(CAPTURES, { recursive: true });
 // banc/scenarios/aide.json). /rover, /aide, /vie-privee : pages publiques Vigie du hub C, éteintes par défaut.
 const PAGES = ['/', '/rover', '/manuel', '/help', '/aide', '/vie-privee'];
 const ETEINTES = ['/rover', '/aide', '/vie-privee'];
+const CADREES = PAGES.concat(['/health']);
+const CADRES = Object.values(HUBS).flatMap((h) => CADREES.map((p) => h + p));
 // Une vraie police servie par « l'autre site » : sans la politique, elle se chargerait.
 const POLICE = fs.readFileSync(path.join(__dirname, '..', 'crates', 'charte', 'polices', 'BricolageGrotesque-variable.ttf'));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -59,7 +61,9 @@ async function autreSite() {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/police.ttf') { res.writeHead(200, { 'content-type': 'font/ttf', 'access-control-allow-origin': '*' }); res.end(POLICE); return; }
     if (u.pathname === '/mal.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'access-control-allow-origin': '*' }); res.end('window.__ext = 1;'); return; }
-    if (u.pathname === '/cadre') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><title>autre site</title><iframe id="f" src="${u.searchParams.get('u')}" width="600" height="400"></iframe>`); return; }
+    // Seules les pages des hubs essayés sont mises en cadre : rien de la requête n'est recopié.
+    const cible = CADRES.find((c) => c === u.searchParams.get('u'));
+    if (u.pathname === '/cadre' && cible) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><title>autre site</title><iframe id="f" src="${cible}" width="600" height="400"></iframe>`); return; }
     res.writeHead(200, { 'content-type': 'image/png', 'access-control-allow-origin': '*' }); res.end(PNG);
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -294,7 +298,7 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
     // ---- 5. mise en cadre par un autre site
     console.log('-- mise en cadre par un autre site');
     for (const nom of ['bloquant', 'rapport', 'rust'].filter((n) => HUBS[n])) {
-      for (const p of nom === 'rust' ? ['/'] : PAGES.concat(['/health'])) {
+      for (const p of nom === 'rust' ? ['/'] : CADREES) {
         const { ctx, page } = await ouvrir(browser, HUBS[nom], [autre.origin]);
         await page.goto(`${autre.origin}/cadre?u=${encodeURIComponent(HUBS[nom] + p)}`, { waitUntil: 'load' });
         await sleep(600);
@@ -302,13 +306,13 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
         const url = f ? f.url() : '';
         const charge = url.startsWith(HUBS[nom]) && (await f.evaluate(() => document.documentElement.outerHTML.length).catch(() => 0)) > 200;
         if (nom === 'rust') check(charge, 'hub Rust : la page se laisse mettre en cadre (F-09 non corrigée dans le Rust)', url);
-        else check(!charge, `hub C ${nom} ${p} : mise en cadre par un autre site refusée`, url);
+        else check(!!f && !charge, `hub C ${nom} ${p} : mise en cadre par un autre site refusée`, url);
         await ctx.close();
       }
     }
 
     // ---- 6. réglage dans le back-office : Système › Serveur › Sécurité (propre au hub C)
-    console.log('-- réglage dans le back-office (Système › Serveur, onglet Sécurité)');
+    console.log('-- réglage dans le back-office (Système › Pages publiques › Avancé)');
     const onglet = async (page) => {
       await page.evaluate(() => { location.hash = '#/serveur/securite'; });
       await page.waitForSelector('#hs-security h2', { timeout: 20000 });
@@ -327,29 +331,28 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
       await ctx.close();
     }
     {
-      // Hub C : le réglage est dans l'interface Vigie, Système › Serveur, panneau « Sécurité des pages »
-      // (l'ancien onglet #/serveur/securite n'est plus servi par le hub C). Le mode suit /manuel et
-      // /help (les pages Vigie sont toujours bloquantes).
+      // Le réglage se trouve dans le pli Avancé des pages publiques.
       const hub = HUBS.rapport;
       const { ctx, page, st } = await ouvrir(browser, hub);
       await connecterVigie(page, hub);
-      const panneau = () => page.locator('section', { has: page.locator('#csp-mode') });
-      const ouvrirServeur = async () => {
-        await page.goto(hub + '/vigie/serveur.html', { waitUntil: 'load' });
-        await page.waitForSelector('#csp-mode', { timeout: 20000 });
-        await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-        await sleep(800);
+      const panneau = () => page.locator('[data-lang]:not([hidden]) #pp-avance');
+      const choix = () => panneau().getByRole('switch', { name: 'Bloquer le contenu imprévu', exact: true });
+      const ouvrirPages = async () => {
+        await page.goto(hub + '/vigie/pages-publiques.html', { waitUntil: 'load' });
+        await panneau().locator('summary').click({ timeout: 20000 });
+        await choix().waitFor({ timeout: 20000 });
       };
       const servi = async () => {
         const h = (await page.request.get(hub + '/manuel')).headers();
         return h['content-security-policy'] ? 'bloquant' : h['content-security-policy-report-only'] ? 'rapport' : 'aucun';
       };
-      await ouvrirServeur();
+      await ouvrirPages();
       const texte = async () => (await panneau().innerText()).replace(/\s+/g, ' ');
       check(/Mode Rapport seulement/i.test(await texte()), 'Vigie, Sécurité des pages : mode en vigueur « rapport seulement »', (await texte()).slice(0, 200));
       check(/réglage de démarrage/.test(await texte()), 'Vigie, Sécurité des pages : dit que le mode vient du démarrage tant que rien n\'est enregistré');
-      const options = await page.locator('#csp-mode option').allInnerTexts();
-      check(options.length === 2 && await page.locator('#csp-mode').inputValue() === 'rapport', 'Vigie, Sécurité des pages : deux choix, « rapport seulement » choisi par défaut', options);
+      const options = await panneau().locator('.modes-pages li').allInnerTexts();
+      check(options.length === 2 && /^Bloquant/.test(options[1]) && await choix().getAttribute('aria-checked') === 'false',
+        'Vigie, Sécurité des pages : les deux choix sont décrits, rapport seulement par défaut', options);
       check(options.filter((l) => /recommandé/.test(l)).length === 1 && /^Rapport seulement \(recommandé pour commencer : .{20,}/.test(options[0].trim()),
         'Vigie, Sécurité des pages : le choix recommandé est marqué, avec sa raison', options);
       // Le relevé montre ce que les tentatives d'injection de tout à l'heure (mode rapport) ont fait signaler, sans adresse.
@@ -364,13 +367,21 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
 
       // Passage en mode bloquant depuis la page, sans redémarrage.
       check(await servi() === 'rapport', 'avant le réglage : mode rapport seulement servi');
-      await page.selectOption('#csp-mode', 'bloquant');
-      await panneau().locator('button', { hasText: 'Enregistrer' }).click();
-      await page.waitForFunction(() => /Mode enregistré/.test(document.body.innerText), null, { timeout: 15000 });
+      const dialogue = page.getByRole('dialog', { name: /Bloquer le contenu imprévu/ });
+      await choix().click();
+      await dialogue.waitFor();
+      check(await servi() === 'rapport', 'le mode reste inchangé pendant la confirmation');
+      await page.keyboard.press('Escape');
+      await dialogue.waitFor({ state: 'hidden' });
+      check(await servi() === 'rapport' && await choix().getAttribute('aria-checked') === 'false', 'annulation sans changement');
+      await choix().click();
+      await dialogue.getByRole('button', { name: 'Bloquer', exact: true }).click();
+      await panneau().getByText('Réglage enregistré.', { exact: true }).waitFor({ timeout: 15000 });
+      await panneau().locator('[role=switch][aria-checked=true]').waitFor();
       check(await servi() === 'bloquant', 'après le réglage : mode bloquant servi tout de suite');
-      await ouvrirServeur();
+      await ouvrirPages();
       check(/Mode Bloquant/i.test(await texte()) && /réglé ici/.test(await texte()), 'Vigie, Sécurité des pages : mode « bloquant » enregistré et annoncé comme réglé ici', (await texte()).slice(0, 200));
-      check(await page.locator('#csp-mode').inputValue() === 'bloquant', 'après rechargement : « bloquant » choisi');
+      check(await choix().getAttribute('aria-checked') === 'true', 'après rechargement : « bloquant » choisi');
       // /manuel suit le mode réglé : un script injecté y est refusé, la page elle-même ne viole rien.
       {
         const o = await ouvrir(browser, hub);
@@ -387,9 +398,9 @@ const NOMS = { inl: 'bloc <script> écrit dans la page', evt: 'gestionnaire oner
         await o.ctx.close();
       }
       // Retour au mode recommandé.
-      await page.selectOption('#csp-mode', 'rapport');
-      await panneau().locator('button', { hasText: 'Enregistrer' }).click();
-      await page.waitForFunction(() => /Mode enregistré/.test(document.body.innerText), null, { timeout: 15000 });
+      await choix().click();
+      await panneau().getByText('Réglage enregistré.', { exact: true }).waitFor({ timeout: 15000 });
+      await panneau().locator('[role=switch][aria-checked=false]').waitFor();
       check(await servi() === 'rapport', 'retour au mode rapport seulement, à chaud');
       check(st.erreurs.length === 0, 'Vigie, Sécurité des pages : aucune erreur de script', st.erreurs);
       check(st.violations.length === 0, 'Vigie, Sécurité des pages : aucune violation de la politique', st.violations.slice(0, 4));

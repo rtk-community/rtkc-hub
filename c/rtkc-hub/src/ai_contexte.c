@@ -11,9 +11,9 @@ const char *const MH_AI_CHAMPS_RETIRES[] = {
 	/* adresses et accès */
 	"remote_host", "remote_port", "vpn_address", "address", "ip", "host", "hostname",
 	/* personnes et appareils */
-	"owner_id", "email", "decipede_id", "hardware_id",
-	/* positions précises (ECEF de référence, du réseau, du RTK ; ligne de table des sources) */
-	"ref_x", "ref_y", "ref_z", "x", "y", "z", "str_line",
+	"owner_id", "email", "decipede_id", "hardware_id", "acked_by", "decided_by", "username",
+	/* positions précises (ECEF de référence, du réseau, du RTK, moyennes ; ligne de table des sources) */
+	"ref_x", "ref_y", "ref_z", "x", "y", "z", "mean_x", "mean_y", "mean_z", "str_line",
 	nullptr,
 };
 
@@ -67,7 +67,8 @@ static size_t courriel(const char *s, size_t n, size_t i, bool libre)
 	return k - i;
 }
 
-/* Adresse IPv4 commençant en s[i] : longueur, ou 0. */
+/* Adresse IPv4 commençant en s[i], entière ou abrégée par mh_ip_tronquee (« a.b.c.x ») :
+ * longueur, ou 0. */
 static size_t ipv4(const char *s, size_t n, size_t i, bool libre)
 {
 	const unsigned char *u = (const unsigned char *)s;
@@ -79,6 +80,10 @@ static size_t ipv4(const char *s, size_t n, size_t i, bool libre)
 			if (j >= n || u[j] != '.')
 				return 0;
 			j++;
+		}
+		if (g == 3 && j < n && u[j] == 'x') {
+			j++;
+			break;
 		}
 		size_t d = j;
 		unsigned v = 0;
@@ -94,7 +99,8 @@ static size_t ipv4(const char *s, size_t n, size_t i, bool libre)
 
 /* Adresse IPv6 (ou adresse matérielle « aa:bb:… ») commençant en s[i] : longueur, ou 0. Au moins
  * deux « : », des groupes de 4 chiffres hexadécimaux au plus, et « :: » ou une lettre a-f : une
- * heure « 12:34:56 » ou un chemin « hub::erreur » ne sont pas pris. */
+ * heure « 12:34:56 » ou un chemin « hub::erreur » ne sont pas pris. La forme abrégée de
+ * mh_ip_tronquee (« a:b:c::x ») est prise aussi. */
 static size_t ipv6(const char *s, size_t n, size_t i, bool libre)
 {
 	const unsigned char *u = (const unsigned char *)s;
@@ -116,6 +122,8 @@ static size_t ipv6(const char *s, size_t n, size_t i, bool libre)
 		}
 		j++;
 	}
+	if (j < n && u[j] == 'x' && double_colon && u[j - 1] == ':' && u[j - 2] == ':')
+		j++;
 	if (j < n && (alnum(u[j]) || u[j] == '_'))
 		return 0;
 	if (colons < 2 || chiffres < (double_colon ? 1u : 2u) || !(lettre || double_colon))
@@ -221,6 +229,23 @@ static int chaine(json_t *v, mh_ai_retraits *r)
 	return rc;
 }
 
+bool mh_ai_alerte_ecartee(const char *cle)
+{
+	static const char *const DEBUTS[] = {"securite:", "pairing:", "pairing-auto:", "network:adopt:"};
+	for (size_t i = 0; cle && i < sizeof DEBUTS / sizeof DEBUTS[0]; i++)
+		if (!strncmp(cle, DEBUTS[i], strlen(DEBUTS[i])))
+			return true;
+	return false;
+}
+
+/* Alerte d'une liste, reconnue à sa clé ou à sa source. */
+static bool alerte_ecartee(const json_t *x)
+{
+	const char *s = json_string_value(json_object_get(x, "source"));
+	return (s && (!strcmp(s, "securite") || !strcmp(s, "pairing"))) ||
+	       (s && mh_ai_alerte_ecartee(json_string_value(json_object_get(x, "key"))));
+}
+
 static int proteger(json_t *v, mh_ai_retraits *r, int prof)
 {
 	if (prof > 64) /* le contexte vient du hub : jamais si profond ; on vide par prudence */
@@ -228,12 +253,18 @@ static int proteger(json_t *v, mh_ai_retraits *r, int prof)
 	if (json_is_string(v))
 		return chaine(v, r);
 	if (json_is_array(v)) {
-		size_t i;
-		json_t *x;
-		json_array_foreach(v, i, x)
-		{
+		for (size_t i = 0; i < json_array_size(v);) {
+			json_t *x = json_array_get(v, i);
+			if (alerte_ecartee(x)) {
+				if (json_array_remove(v, i) != 0)
+					return -1;
+				if (r)
+					r->champs_vides++;
+				continue;
+			}
 			if (proteger(x, r, prof + 1) != 0)
 				return -1;
+			i++;
 		}
 		return 0;
 	}
@@ -314,4 +345,13 @@ int mh_ai_contexte_proteger(json_t *ctx, mh_ai_retraits *r)
 	if (r)
 		*r = (mh_ai_retraits){0};
 	return proteger(ctx, r, 0);
+}
+
+int mh_agent_proteger(json_t *v)
+{
+	/* rovers/stats : la carte situe des rovers (cases de 0,1°) ; null si elle n'est pas demandée */
+	json_t *carte = json_object_get(v, "heatmap");
+	if (carte && !json_is_null(carte) && json_object_set_new(v, "heatmap", json_array()) != 0)
+		return -1;
+	return mh_ai_contexte_proteger(v, nullptr);
 }

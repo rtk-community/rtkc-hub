@@ -31,6 +31,7 @@ var Systeme = (function () {
     horloge: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
     arret: '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.800V8.2z"/><path d="m9 9 6 6M15 9l-6 6"/>',
     telecharger: '<path d="M12 4v11M7.500 11 12 15.500 16.500 11"/><path d="M4.500 20h15"/>',
+    loupe: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.500 15.500 5 5"/>',
     eteint: '<path d="M12 3v8"/><path d="M6.300 6.800a8 8 0 1 0 11.400 0"/>',
     inconnu: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .900-1 1.600v.600"/><path d="M12 17.200v.3"/>'
   };
@@ -49,20 +50,31 @@ var Systeme = (function () {
   }
   function bouton(libelle, o) {
     o = o || {};
+    // Refusé par le hub et par la machine pendant une mise à jour du hub, ou qui effacerait celle qui est demandée
+    // (o.maj) : grisé, raison écrite par gele(). « Annuler la demande » de mise à jour (o.maj: "annuler") reste actif avant le début.
+    if (o.desactive || (o.maj && gelee() && !(o.maj === "annuler" && gelee() === "demande"))) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
     var st = BTN + (o.plein ? "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)"
       : o.danger ? "background:var(--warn);color:var(--onacc);border:1px solid var(--warn)"
         : "background:transparent;color:var(--ink);border:1px solid var(--line)");
     var id = o.horsPage ? "" : ' data-vr="' + rendu + ":" + marque(o) + '"';
     return '<button type="button" style="' + st + '"' + (o.attrs || "") + id + ">" + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>";
   }
+  var GEL = { fr: { en_cours: "Boutons grisés : refusés pendant la mise à jour du hub.", sans_nouvelles: "Boutons grisés : la mise à jour du hub continue peut-être.",
+      demande: "Boutons grisés : une mise à jour du hub va commencer. Pour autre chose, annuler d’abord la demande." },
+    en: { en_cours: "Greyed out: refused while the hub is updating.", sans_nouvelles: "Greyed out: the hub update may still be running.",
+      demande: "Greyed out: a hub update is about to start. For anything else, cancel the request first." } };
+  function gelee() { return Vigie.majGel ? Vigie.majGel() : ""; }
+  function gele(lg) {
+    return gelee() ? '<p data-gele style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2)">' + GEL[lg === "en" ? "en" : "fr"][gelee()] + "</p>" : "";
+  }
   // Interrupteur : vert quand c'est allumé. Avec o.act, un vrai bouton (role=switch : clic, Espace, Entrée) relié
   // comme les autres ; sans action (droits insuffisants), une image qui montre seulement l'état.
   function interrupteur(on, aria, o) {
-    var actif = !!(o && o.act);
-    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:" + (on ? "var(--ok)" : "var(--line)");
-    var rond = '<span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
-    return actif ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(aria) + '" style="' + st + ';border:0;padding:0;cursor:pointer" data-vr="' + rendu + ":" + marque(o) + '">' + rond + "</button>"
-      : '<span role="img" aria-label="' + esc(aria) + '" style="' + st + '">' + rond + "</span>";
+    var actif = !!(o && o.act), grand = o && o.grand;
+    var attr = ' class="interrupteur' + (grand ? ' gd' : '') + '" data-on="' + !!on + '" aria-label="' + esc(aria) + '"';
+    return actif ? '<button type="button" role="switch" tabindex="0"' + attr +
+      (o.cle ? ' data-cle="' + esc(o.cle) + '"' : '') + ' aria-checked="' + !!on + '" data-vr="' + rendu + ":" + marque(o) + '"><span></span></button>'
+      : '<span role="img"' + attr + '><span></span></span>';
   }
   // Bouton icône (.ib) des tableaux, avec son nom pour les lecteurs d'écran.
   function boutonIcone(nom, icone, act, donnee) {
@@ -108,8 +120,9 @@ var Systeme = (function () {
   function panneau(classe, icone, titre, droite, corps) {
     return '<section class="p ' + classe + '">' + tete(icone, titre, droite) + corps + "</section>";
   }
+  // Un mot du libellé n'est pas coupé au milieu (« Coupure »), sauf un mot très long.
   function cle(k, v, couleur) {
-    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)">' +
+    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)' + (/\S{20}/.test(k) ? "" : ";min-width:min-content;overflow-wrap:break-word") + '">' +
       k + '</span><span style="font-family:' + MONO + ";font-size:13.500px;color:" + (couleur || "var(--ink)") + ';text-align:right">' + v + "</span></div>";
   }
   function tuile(libelle, valeur, unite, sous, couleur) {
@@ -163,6 +176,10 @@ var Systeme = (function () {
   }
   // Message (.msg des pages de connexion) : sorte « ok », « warn » ou « err ».
   function message(sorte, texte, id) {
+    if (sorte === "mut") {
+      return '<p class="msg" role="status"' + (id ? ' id="' + id + '"' : "") +
+        ' style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--p2);color:var(--ink2)">' + texte + "</p>";
+    }
     var c = sorte === "err" ? "err" : sorte === "warn" ? "warn" : "ok";
     return '<p class="msg"' + (id ? ' id="' + id + '"' : "") + ' role="' + (c === "err" ? "alert" : "status") + '" style="margin:12px 0 0;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45;border:1px solid color-mix(in srgb,var(--' +
       c + ") 45%,transparent);background:color-mix(in srgb,var(--" + c + ') 10%,transparent);color:var(--ink)">' + texte + "</p>";
@@ -238,6 +255,19 @@ var Systeme = (function () {
     var annuler = v && v.querySelector(".pied button");
     if (annuler) { annuler.focus(); }
     return v;
+  }
+  // Dernière action de la machine : une action refusée n'est pas un échec.
+  var BILAN = { fr: { ok: "réussie", ko: "échec", refus: "refusée, le hub se mettait à jour", date: "Date", action: "Action", bilan: "Résultat", par: "Demandée par", inconnu: "inconnu" },
+    en: { ok: "succeeded", ko: "failed", refus: "refused, the hub was updating", date: "Date", action: "Action", bilan: "Result", par: "Requested by", inconnu: "unknown" } };
+  function bilan(la, lg) { return la.refus ? BILAN[lg].refus : la.ok ? BILAN[lg].ok : BILAN[lg].ko; }
+  function bilanCouleur(la) { return la.refus ? "var(--warnt)" : la.ok ? "var(--okt)" : "var(--errt)"; }
+  // Compte rendu : date, action, résultat et auteur, puis le texte. L'auteur est celui de la dernière demande,
+  // seulement si c'est bien elle qui a été faite : pas d'autre en attente, demandée moins de 10 minutes avant.
+  function compteRendu(titre, st, action, lg, fermerT, retour) {
+    var la = st.last_action, x = BILAN[lg], avant = Date.parse(la.started_at) - Date.parse(st.requested_at);
+    var par = !st.request && avant >= -1000 && avant <= 600000 ? st.requested_by : null;
+    return dialogue(titre, '<div data-compte-rendu style="margin-top:12px">' + cle(x.date, dateHeure(la.started_at || la.finished_at, lg)) + cle(x.action, esc(action)) + cle(x.bilan, bilan(la, lg), bilanCouleur(la)) +
+      cle(x.par, par ? esc(par) : x.inconnu) + '</div><pre style="margin:12px 0 0;max-height:50vh;overflow:auto;font:12.5px ' + MONO + ';white-space:pre-wrap;color:var(--ink2)">' + esc(la.output) + "</pre>", [[fermerT, null, null]], retour);
   }
   function dialogueOuvert() { return !!ouverte; }
 
@@ -338,7 +368,7 @@ var Systeme = (function () {
     });
   }
 
-  return { MONO: MONO, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
+  return { MONO: MONO, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
     suggestion: suggestion, rangee: rangee, champ: champ, vide: vide, message: message, etat: etat, dialogue: dialogue, confirmer: confirmer,
     interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
     nb: nb, octets: octets, partSur: partSur, jourMois: jourMois, hm: hm, quand: quand, dateHeure: dateHeure, lire: lire, lireEtat: lireEtat };

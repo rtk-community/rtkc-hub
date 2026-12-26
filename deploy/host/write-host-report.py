@@ -2,6 +2,7 @@
 import datetime
 import json
 import os
+import re
 import secrets
 import stat
 import sys
@@ -9,7 +10,7 @@ import time
 
 
 def publish(directory, name, payload):
-    if name not in {"updates.json", "action-result.json", "action.log"}:
+    if name not in {"updates.json", "action-result.json", "action.log", "hub-check-done", "maj-suivi.json"}:
         raise ValueError("invalid report name")
     if not payload.strip():
         raise ValueError("empty host report")
@@ -36,6 +37,9 @@ def publish(directory, name, payload):
 
 
 ACTIONS = {"upgrade", "prune", "hub-update", "reboot"}
+# Demandes du hub C seulement (request.json daté, jamais l'ancien fichier « request ») : recherche
+# des versions publiées, et installation d'une version publiée précise.
+HUB_VERSION = re.compile(r"hub-update@v(0|[1-9][0-9]{0,4})(\.(0|[1-9][0-9]{0,4})){2}(-rc\.[1-9][0-9]{0,4})?", re.ASCII)
 # Ancien fichier « request » (action seule, sans date ni annulation) : accepté seulement s'il est
 # récent (un passage du minuteur et la transmission de l'agent).
 LEGACY_MAX_AGE_S = 6 * 60
@@ -48,6 +52,11 @@ DONE = "request-done"
 
 def _log(message):
     print("rtkc-hub-host : " + message, file=sys.stderr)
+
+
+def _dated_action(action):
+    return isinstance(action, str) and (action in ACTIONS or action == "hub-check"
+                                        or HUB_VERSION.fullmatch(action) is not None)
 
 
 def _utc(text):
@@ -112,7 +121,7 @@ def _dated_request(fd, now, installed):
         except (ValueError, KeyError, TypeError, UnicodeDecodeError):
             _log("demande refusée : request.json illisible")
             return ""
-        if action not in ACTIONS or not isinstance(ident, str) or not 0 < len(ident) <= 40 \
+        if not _dated_action(action) or not isinstance(ident, str) or not 0 < len(ident) <= 40 \
                 or any(c not in "0123456789-:.TZ" for c in ident):
             _log("demande refusée : action ou identifiant inconnu")
             return ""
@@ -191,6 +200,39 @@ def take_request(directory, now=None):
         os.close(fd)
 
 
+def refuse_request(directory):
+    """Request left while an update was running: removed, marked done (the agent container may
+    write it again after its restart) and named, never executed."""
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    refused = ""
+    try:
+        for name in ("request.json", "request"):
+            claimed = _claim(fd, name)
+            if claimed is None:
+                continue
+            try:
+                raw, _ = _read_small(fd, claimed, 4096)
+                if name == "request.json":
+                    req = json.loads((raw or b"").decode("utf-8"))
+                    action, ident = req["action"], req["id"]
+                    if _dated_action(action) and isinstance(ident, str) and 0 < len(ident) <= 40 \
+                            and all(c in "0123456789-:.TZ" for c in ident):
+                        if ident != _last_done(fd):
+                            refused = action
+                            publish_done(fd, ident)
+                elif raw and raw.decode("ascii").strip() in ACTIONS:
+                    refused = refused or raw.decode("ascii").strip()
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                pass
+            finally:
+                os.unlink(claimed, dir_fd=fd)
+    finally:
+        os.close(fd)
+    if refused:
+        _log("demande refusée, reçue pendant une mise à jour du hub : " + refused)
+    return refused
+
+
 def mark_installed(directory, now=None):
     """First run of this agent: its date, before which no pending request is executed."""
     now = time.time() if now is None else now
@@ -229,6 +271,8 @@ def hub_notes(log_text, limit=20):
 if __name__ == "__main__":
     if sys.argv[2] == "--take-request":
         print(take_request(sys.argv[1]))
+    elif sys.argv[2] == "--refuse-request":
+        print(refuse_request(sys.argv[1]))
     elif sys.argv[2] == "--mark-installed":
         mark_installed(sys.argv[1])
     else:

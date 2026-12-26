@@ -454,7 +454,9 @@ function reponse(etat, m, chemin, corps) {
       await bandeau().waitFor();
       eq(await vis().locator('main #bq').inputValue(), 'AAA', 'réponse arrivée après coup : le bandeau paraît, la recherche tapée est gardée');
       const chemins = (l) => l.map((d) => d.chemin).sort();
-      eq(chemins(demandes.slice(x.j)), chemins(lus).concat(LUS).sort(), 'propriétaire : une seule requête de plus que sans base à lui');
+      // Version du hub et mise à jour en cours : lues pour l'administrateur seulement (bandeaux de la coquille).
+      const ADMIN = ['/api/v1/host/release', '/api/v1/host/update-progress'];
+      eq(chemins(demandes.slice(x.j)), chemins(lus).filter((c) => !ADMIN.includes(c)).concat(LUS).sort(), 'propriétaire : une seule requête de plus que sans base à lui');
       etat = etatNeuf(); etat.role = 'admin'; etat.bases.AAA1.owner = 1;
       x = await ouvrirSansAttendre();
       await bouton(vis().locator('main'), 'Relier une base').first().click();

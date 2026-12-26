@@ -37,14 +37,12 @@ var VC = (function () {
   // pas de page propre : ils mènent aux panneaux ajoutés de ginan.html (PPP des bases, et ses réglages du
   // contrôle par les voisines).
   function onglets(lg, actif) {
-    var t = TXT[lg];
-    var cibles = ["ssr.html", "ginan.html", "ginan.html#ppp-bases", "ginan.html#ppp-voisines"];
-    return '<nav aria-label="' + t.ongletsAria + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' +
-      t.onglets.map(function (n, i) {
-        var on = i === actif;
-        return '<a href="' + cibles[i] + '"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;min-height:44px;padding:0 14px;font-size:14px;font-weight:' +
-          (on ? 600 : 500) + ";color:var(--" + (on ? "ink" : "mut") + ");border-bottom:2px solid " + (on ? "var(--ink)" : "transparent") + '">' + n + "</a>";
-      }).join("") + "</nav>";
+    return VR.rang2(lg, ["ssr.html", "ginan.html", "positions.html"][actif]);
+  }
+  function verdict(type, titre, note) {
+    return '<div class="ver ' + type + '" role="' + (type === "err" ? "alert" : "status") + '">' +
+      VR.ico(type === "ok" ? VR.I.coche : type === "mut" ? VR.I.horloge : type === "err" ? STOP : VR.I.alerte, {taille:26}) +
+      "<p><b>" + titre + "</b><span>" + note + "</span></p></div>";
   }
   // Pastille d'état : ok, warn, err, mut.
   function pastille(sorte, texte) {
@@ -64,7 +62,7 @@ var VC = (function () {
   }
   // Ligne « clé : valeur ».
   function kv(k, v) {
-    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)">' +
+    return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut);overflow-wrap:break-word;min-width:min-content">' +
       k + '</span><span style="' + MONO + ';font-size:13.500px;color:var(--ink);text-align:right">' + v + "</span></div>";
   }
   // Constat : ok, warn, err.
@@ -138,6 +136,16 @@ var VC = (function () {
 
   // ---- mode démonstration (GET /api/v1/demo/ssr, /api/v1/demo/ginan : calculs fictifs du hub)
   // Réponse d'une route fictive : vraie si le mode se montre (sinon {"active": false}, ou null).
+  function lireDemo(api,nom) {
+    return VR.lire(api,"/api/v1/demo/"+nom).catch(function(e) {
+      if (e instanceof Vigie.Muet) { return null; }
+      throw e;
+    });
+  }
+  function avisLecture(lg) {
+    return '<p class="avis" data-demo-illisible role="alert">' +
+      (lg==="en" ? "Demo status unavailable. Showing hub data." : "État de la démonstration indisponible. Données du hub affichées.") + "</p>";
+  }
   function demoActif(x) { return !!(x && x.active === true && x.demo === true); }
   // Partie fictive d'une page : chaque titre de panneau marqué « fictif », chaque bouton, case et
   // champ désactivé (rien ne peut agir sur un objet fictif, ni sur le vrai SSR ou le vrai Ginan).
@@ -157,10 +165,78 @@ var VC = (function () {
   // Lecture tolérante : null si la route ne répond pas (404, droits), l'erreur « hub muet » remonte.
   function lire(api, chemin) { return VR.lire(api, chemin); }
 
+  var STOP = '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.800V8.2z"/><path d="m9 9 6 6M15 9l-6 6"/>';
+  var IC = { stop: STOP, vide: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3.500"/>',
+    sat: '<path d="m9.500 9.500 5 5M8 5 5 8l4 4 3-3zM16 12l-3 3 4 4 3-3z"/><path d="M4 15a6 6 0 0 0 5 5M4 19v1h1"/>',
+    vois: '<circle cx="5" cy="18" r="2.300"/><circle cx="19" cy="18" r="2.300"/><circle cx="12" cy="5" r="2.300"/><path d="M6.200 16 10.800 7M17.800 16 13.200 7M7.300 18h9.400"/>',
+    ssr: '<circle cx="12" cy="12" r="3.500"/><path d="M12 3.500V6M12 18v2.500M3.500 12H6M18 12h2.500M6 6l1.800 1.800M16.200 16.200 18 18M18 6l-1.800 1.800M7.800 16.200 6 18"/>',
+    copie: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/>' };
+  function inter(id, on, t, o) { o = o || {}; return '<input type="checkbox" role="switch" class="interrupteur" id="' + id + '" data-sw="' + id + '"' + (on ? " checked" : "") + (o.gris ? " disabled" : "") + ' aria-label="' + VR.esc(t) + '">'; }
+  function sw(id, on, nom, T, o) { return '<label class="sw"><b>' + (on ? T("Allumé", "On") : T("Éteint", "Off")) + "</b>" + inter(id, on, nom, o) + "</label>"; }
+  function dem(T, d, o, k, dit) {
+    return '<dl class="dem ' + k + '"><div><dt>' + T("Demandé", "Requested") + "</dt><dd>" + d + '</dd></div><span class="fli">' + VR.ico(VR.I.fleche, { taille: 20, trait: "2" }) + '</span><div class="ob"><dt>' + T("Observé", "Observed") + "</dt><dd>" + o + "</dd>" + (dit ? "<dd class=dit>" + dit + "</dd>" : "") + "</div></dl>";
+  }
+
+  function chiffre(x,lg) { return Number.isFinite(x) ? VR.nombre(x,lg) : lg === "en" ? "unknown" : "inconnu"; }
+  var demande = null;
+  function confirmer(bt,lg,texte,action) {
+    if (demande) { return Promise.resolve(false); }
+    var en = lg === "en", parent = bt.closest("li,.moy,.p") || bt.parentNode;
+    return new Promise(function (resolve) {
+      var zone = document.createElement("div");
+      zone.innerHTML = conf(action,texte,'<button type="button" class="garder secondaire">' + (en ? "Keep" : "Garder") +
+        '</button><button type="button" class="danger">' + VR.esc(action) + '</button>');
+      var boite = zone.firstElementChild;
+      boite.classList.add("conf");
+      function fin(ok) {
+        if (demande !== boite) { return; }
+        demande = null;
+        surveiller.disconnect();
+        boite.remove();
+        if (!ok) { bt.focus(); }
+        resolve(ok && bt.isConnected);
+      }
+      var surveiller = new MutationObserver(function () { if (!bt.isConnected) { fin(false); } });
+      demande = boite;
+      parent.appendChild(boite);
+      surveiller.observe(document.body,{subtree:true,childList:true});
+      boite.querySelector(".garder").onclick = function () { fin(false); };
+      boite.querySelector(".danger").onclick = function () { fin(true); };
+      boite.onkeydown = function (e) { if (e.key === "Escape") { e.preventDefault(); fin(false); } };
+      boite.querySelector(".garder").focus();
+    });
+  }
+  var ouverts = Object.create(null);
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("toggle", function (e) {
+      var k = e.target.getAttribute && e.target.getAttribute("data-pli");
+      if (k) { ouverts[k] = e.target.open; }
+    }, true);
+  }
+  function pli(id,titre,note,corps) {
+    var ouvert = ouverts[id] ?? (location.hash === "#" + id);
+    return '<details class="plus" id="' + id + '" data-pli="' + id + '"' + (ouvert ? ' open' : '') + '><summary><div>' +
+      VR.esc(titre) + (note ? '<span>' + VR.esc(note) + '</span>' : '') + '</div></summary><div class="pc">' + corps + '</div></details>';
+  }
+  function champ(id, libelle, valeur, o) {
+    o = typeof o === "string" ? {attrs:o} : o || {};
+    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
+      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
+  }
+  function rg(icone,titre,texte,action) {
+    return '<div class="rg"><span class="ri n">' + VR.ico(icone) + '</span><div><b>' + VR.esc(titre) +
+      '</b><p class="nt">' + VR.esc(texte) + '</p></div>' + action + '</div>';
+  }
+  function acts(html) { return '<div class="act">' + html + '</div>'; }
+  function conf(titre,texte,actions) {
+    return '<section role="alertdialog" aria-label="' + VR.esc(titre) + '" class="ap"><h3>' + VR.esc(titre) +
+      '</h3><p>' + VR.esc(texte) + '</p>' + acts(actions) + '</section>';
+  }
   return {
+    chiffre:chiffre, confirmer:confirmer, IC:IC, inter:inter, sw:sw, dem:dem, pli:pli, champ:champ, rg:rg, acts:acts, conf:conf,
     TXT: TXT, MP_RE: MP_RE, SEUILS: SEUILS, JOUR_MIN: JOUR_MIN, JOURS_MELER: JOURS_MELER,
-    onglets: onglets, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
+    onglets: onglets, verdict: verdict, pastille: pastille, chiffres: chiffres, kv: kv, constat: constat, option: option, note: note,
     cm: cm, secondes: secondes, ilya: ilya, jour: jour, operateur: operateur, jourBon: jourBon, affilee: affilee, aujourdhui: aujourdhui,
-    sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire, demoActif: demoActif, fictif: fictif, avisFictif: avisFictif
+    sourceGinan: sourceGinan, modeOrbites: modeOrbites, lire: lire, lireDemo:lireDemo, avisLecture:avisLecture, demoActif: demoActif, fictif: fictif, avisFictif: avisFictif
   };
 })();

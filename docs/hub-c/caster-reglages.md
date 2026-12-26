@@ -196,3 +196,22 @@ fenêtre de la page, jamais `window.confirm`, encore ouverte après 30 s ; case 
 entre deux rendus ; au téléphone, réponse dans la carte, à l'écran), et
 `deploy/caster/test-conf-hub.sh` (fusion du bloc par l'entrypoint, `preparer-conf.sh`, même fichier
 côté hub et côté caster dans `docker compose config`).
+
+### Calcul des fichiers des sources
+
+Le hub C relit les droits à chaque publication et vérifie toujours les fichiers sur disque.
+Il prépare les calculs des sources et des relais avant le verrou entre programmes.
+Seul l'instantané pris sous ce verrou détermine les lignes publiées.
+Pour repérer les bases qui ne diffusent que du SSR, il cherche la dernière mesure de
+chaque base locale admissible dans l'heure écoulée.
+
+Les empreintes déjà calculées sont gardées en mémoire, même si la publication doit être reprise.
+Redémarrer le hub vide cette mémoire.
+Aucune persistance supplémentaire. Un changement de nom, de compte ou de mot de passe
+nettoyé provoque un nouveau calcul. La mémoire temporaire est libérée en fin de passage.
+Les fichiers et le format des réglages restent identiques. Pour revenir en arrière,
+il suffit de remettre l'image précédente.
+
+Des appels simultanés du même processus peuvent partager une publication réussie
+si leurs demandes précèdent l'ouverture de son instantané. Une demande forcée
+effectue toujours son propre passage. Aucun délai de regroupement n'est ajouté.

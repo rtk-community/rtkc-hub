@@ -406,6 +406,41 @@ static void ssr_intact(void)
 	mh_rules_free(&r);
 }
 
+/* Une trame du type demandé (deux octets de charge suffisent) passe-t-elle avec ces règles ? */
+static bool type_passe(const char *json, unsigned type)
+{
+	mh_rules r;
+	parse_ok(json, &r);
+	mh_transformer t;
+	CHECK(mh_transformer_init(&t, &r, nullptr) == 0);
+	uint8_t f[GC_MAX_FRAME];
+	size_t l;
+	framed((const uint8_t[]){(uint8_t)(type >> 4), (uint8_t)(type << 4), 0}, 3, f, &l);
+	mh_buf o;
+	mh_buf_init(&o, 0);
+	bool passe = mh_transformer_apply(&t, f, l, 0, &o);
+	mh_buf_free(&o);
+	mh_transformer_free(&t);
+	mh_rules_free(&r);
+	return passe;
+}
+
+/* Interrupteurs GLONASS et MSM7 de Vigie (Réseau › Transformations) : règles qu'ils écrivent. */
+static void interrupteurs_de_vigie(void)
+{
+	static const char glo[] =
+		"{\"drop_types\":[1009,1010,1011,1012,1020,1081,1082,1083,1084,1085,1086,1087,1230]}";
+	CHECK(!type_passe(glo, 1087) && !type_passe(glo, 1230));
+	CHECK(type_passe(glo, 1077) && type_passe(glo, 1097) && type_passe(glo, 1127));
+	static const char msm7[] = "{\"drop_types\":[1077,1097,1107,1117,1127,1137]}";
+	CHECK(!type_passe(msm7, 1077) && type_passe(msm7, 1087) && type_passe(msm7, 1074));
+	/* keep_types vide ne filtre rien ; sans type d'observation, la règle est acceptée (flux de position). */
+	CHECK(type_passe("{\"keep_types\":[]}", 1077));
+	CHECK(type_passe("{\"keep_types\":[1005]}", 1005) && !type_passe("{\"keep_types\":[1005]}", 1077));
+	char vb[256];
+	CHECK(validate("{\"keep_types\":[1005]}", vb, sizeof vb) == nullptr);
+}
+
 int main(void)
 {
 	reecriture_filtrage_decimation();
@@ -414,6 +449,7 @@ int main(void)
 	desactivee_refusee_validation();
 	ssr_intact();
 	reecritures_comme_le_rust();
+	interrupteurs_de_vigie();
 	printf("test_transform : %d vérifications, %d échecs\n", checks, failures);
 	return failures ? 1 : 0;
 }

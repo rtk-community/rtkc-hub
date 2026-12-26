@@ -38,3 +38,13 @@ fuzz-bases-regles: $(B)/fuzz_bases_regles
 # De bout en bout : hub C (assainisseurs) et mh-poller sur une base jetable, faux caster (127.0.0.1).
 essai-bases-regles: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_bases_regles.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san
+
+.PHONY: vigie-moderation-page-check
+check: vigie-moderation-page-check
+vigie-moderation-page-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-moderation-page.cjs vigie $(B)/gen/vigie
+
+.PHONY: vigie-moderation-actions-check
+check: vigie-moderation-actions-check
+vigie-moderation-actions-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-moderation-actions.cjs vigie $(B)/gen/vigie

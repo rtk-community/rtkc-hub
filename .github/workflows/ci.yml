@@ -129,9 +129,18 @@ jobs:
       # update.sh qui se met à jour lui-même : la suite est faite par la nouvelle version (dépôt jetable,
       # docker et root remplacés par des doublures).
       - run: deploy/test-update-relance.sh
+      # Installation sur une Debian 13 neuve : refus, reprises et signatures avec des doublures, puis un
+      # vrai passage dans un conteneur Debian 13, jusqu'à l'appel de install.sh.
+      - run: |
+          shellcheck -x deploy/installer-debian.sh deploy/test-installer-debian.sh deploy/test-installer-debian13.sh
+          deploy/test-installer-debian.sh
+          deploy/test-installer-debian13.sh
       # Mise à jour demandée depuis Vigie : résultat vrai, dépôt cloné par un compte ordinaire, scripts
       # montés rechargés. Avec sudo pour jouer aussi le vrai changement de compte.
       - run: sudo deploy/test-maj-verite.sh
+      # Mise à jour interrompue, actions demandées pendant qu'elle tourne, suivi lu par Vigie
+      # (doublures de docker et de systemctl : rien n'est construit ni redémarré).
+      - run: python3 -I deploy/test-maj-suivi.py
       # Essais unitaires et service réel du caster, dans la copie (dossier build/ ignoré par Git).
       - run: make -C caster -j"$(nproc)" test
 

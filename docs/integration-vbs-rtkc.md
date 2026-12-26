@@ -11,7 +11,7 @@ Le hub reste compatible avec un `vbsd` qui ne connaît rien de ce qui suit : tou
 plus est **facultatif**. Quand le moteur ne le fournit pas, Vigie écrit « non disponible avec ce
 moteur », jamais une valeur supposée.
 
-## État observé dans Vigie (Réseau › VBS)
+## État observé dans Vigie (Réseau › NEAR et VBS › VBS)
 
 La carte « État du service » ne dit plus « Allumé » sur la seule foi de l'interrupteur. Sa pastille
 et la carte « État observé » montrent séparément ce que le hub constate :

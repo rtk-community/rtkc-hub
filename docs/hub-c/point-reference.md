@@ -57,7 +57,8 @@ Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
   Si la base est en train d'être modifiée, l'adoption attend, puis contrôle les réglages à jour.
 - **Alignement sur le réseau** (`POST /network/adopt`). La solution du réseau ne dit pas si elle est au
   repère ou à l'antenne : une base au repère au sol est écartée et nommée dans `refused` ; si toutes celles
-  de la demande le sont, la réponse est 409 et rien ne change.
+  de la demande le sont, la réponse est 409 et rien ne change. Même réponse si l'écart montré avant
+  l'accord (`expected_de`, `expected_dn`, `expected_du`, une seule base) a changé de plus de 5 mm.
 - **Changer seulement le point.** Passer `ref_point` de `marker` à `arp`, `apc_l1` ou vide sans donner
   `ref_x`, `ref_y`, `ref_z` (ni `reset_reference`) est refusé (400) : le repère au sol serait diffusé comme
   antenne. Adopter l'ARP d'un levé change les deux ensemble.

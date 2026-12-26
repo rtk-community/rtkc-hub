@@ -1,6 +1,6 @@
 # VBS+ dans Vigie
 
-**Réseau › VBS+** distingue ce que le Hub observe de ce qu’un exploitant demande. La page affiche les observations disponibles dans des fichiers locaux. Les réglages sont des demandes enregistrées et journalisées par le Hub. Ce module ne fournit aucun lanceur de VBS+, aucun producteur de télémétrie et aucune modification de Compose. Le raccordement au service et les droits des volumes relèvent d’une intégration distincte.
+**Réseau › NEAR et VBS › VBS+** distingue ce que le Hub observe de ce qu’un exploitant demande. La page affiche les observations disponibles dans des fichiers locaux. Les réglages sont des demandes enregistrées et journalisées par le Hub. Ce module ne fournit aucun lanceur de VBS+, aucun producteur de télémétrie et aucune modification de Compose. Le raccordement au service et les droits des volumes relèvent d’une intégration distincte.
 
 ## Lire la page
 

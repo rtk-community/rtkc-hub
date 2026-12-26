@@ -1768,6 +1768,8 @@ static int visit_map_ex(rd *r, mh_field *f, size_t nf, bool deny, flat_ctx *fl)
 
 static int visit_seq(rd *r, mh_field *f, size_t nf, const char *sname)
 {
+	while (nf && f[nf - 1].c_seul)
+		nf--;
 	for (size_t k = 0; k < nf; k++) {
 		int p = peek_ws(r);
 		if (p < 0)
@@ -2301,6 +2303,8 @@ static int v_struct(const json_t *v, const char *sname, mh_field *f, size_t nf, 
 	}
 	if (json_is_array(v)) {
 		size_t len = json_array_size(v);
+		while (nf && f[nf - 1].c_seul)
+			nf--;
 		for (size_t k = 0; k < nf; k++) {
 			if (k >= len) {
 				bool all_default = true;

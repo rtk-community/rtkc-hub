@@ -20,8 +20,11 @@
  *   - même clé Idempotency-Key rejouée : même adoption, rien de plus écrit ; sans clé, une valeur
  *     déjà en vigueur ne rouvre pas de génération ;
  *   - expected_generation différente de la génération en vigueur : 409 ;
- *   - minimum de solutions tenu par le serveur (réglage « ppp:adoption_min_n », 60 par défaut) :
+ *   - minimum de solutions tenu par le serveur (réglage « ppp:adoption_min_n », 720 par défaut) :
  *     le min_n du client (60 s'il manque, comme le Rust) ne peut que le relever ;
+ *   - la dernière solution doit être fixe, en marche et avoir moins de 10 minutes ; si le client donne
+ *     la moyenne qu'il a montrée (expected_x, expected_y, expected_z), elle doit être à moins de
+ *     MH_ADOPTION_ECART_VU_M de celle qui serait écrite. Sinon : 409 ;
  *   - une moyenne qui n'est pas au même point que la référence (repère au sol d'un côté, antenne de
  *     l'autre) est refusée (409) : elle serait enregistrée sous un point qui n'est pas le sien
  *     (point_reference.h) ;
@@ -60,7 +63,7 @@ static double dval(const PGresult *r, int row, int col)
 	return strtod(PQgetvalue(r, row, col), nullptr);
 }
 
-/* Minimum du serveur : 0 et *n (réglage, sinon 60), ou -1 si la base ne répond pas. */
+/* Minimum du serveur : 0 et *n (réglage, sinon 720), ou -1 si la base ne répond pas. */
 static int min_serveur(mh_db *db, int64_t *n)
 {
 	*n = MH_ADOPTION_MIN_N_DEFAUT;
@@ -174,15 +177,24 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[2] = {{.name = "min_n", .type = MH_Q_I64}, {.name = "expected_generation", .type = MH_Q_I64}};
+	mh_qfield q[] = {{.name = "min_n", .type = MH_Q_I64},
+			 {.name = "expected_generation", .type = MH_Q_I64},
+			 {.name = "expected_x", .type = MH_Q_F64},
+			 {.name = "expected_y", .type = MH_Q_F64},
+			 {.name = "expected_z", .type = MH_Q_F64}};
+	const size_t nq = sizeof q / sizeof q[0];
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	size_t mpl;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_query(c, q, 2) != 0)
+	if (!mp || mh_query(c, q, nq) != 0)
 		goto done;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
+	if (q[2].present != q[3].present || q[2].present != q[4].present) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "les trois coordonnées de la moyenne sont requises", 0);
+		goto done;
+	}
 	int64_t min_client = q[0].present ? q[0].i : 60;
 	if (min_client < 1)
 		min_client = 1;
@@ -315,6 +327,11 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 		}
 	}
 	char refus[700] = "";
+	/* La génération protège la référence, mais le calcul peut aussi avoir changé
+	 * depuis la confirmation. Comparer la moyenne montrée à celle de la ligne qui va
+	 * servir à l'écriture. Les coordonnées du client ne servent jamais de référence. */
+	bool valable = ok && mh_db_bool(r, 0, 8);
+	bool meme_moyenne = !q[2].present || hypot(hypot(q[2].f - x, q[3].f - y), q[4].f - z) <= MH_ADOPTION_ECART_VU_M;
 	bool meme_point = ok && mh_moyenne_au_point(point_null ? nullptr : point, *annoncee ? annoncee : nullptr,
 						    PQgetisnull(r, 0, 5) ? nullptr : PQgetvalue(r, 0, 5), refus,
 						    sizeof refus) &&
@@ -336,6 +353,16 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			 " attendue) : relisez puis réessayez",
 			 gen_avant, q[1].i);
 		mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
+		goto done;
+	}
+	if (!valable || !meme_moyenne) {
+		mh_db_rollback(db);
+		mh_warn("adoption PPP de %s : refusée (409), %s", mp,
+			valable ? "moyenne changée depuis l'affichage" : "solution non fixe, arrêtée ou trop vieille");
+		mh_api_error(c, MH_E_CONFLICT, nullptr,
+			     valable ? "la moyenne PPP a changé depuis l'affichage : relisez la position"
+				     : "la dernière solution PPP n'est pas fixe, est arrêtée ou a plus de 10 minutes",
+			     0);
 		goto done;
 	}
 	if (!meme_point) {
@@ -502,7 +529,7 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			      json_pack("{s:s, s:[f,f,f], s:I, s:s}", "source", "ppp", "ecef", x, y, z, "n",
 					(json_int_t)n, "adoption", id));
 done:
-	mh_qfields_free(q, 2);
+	mh_qfields_free(q, nq);
 	mh_user_free(&u);
 out:
 	mh_db_release(c->app->db, db);

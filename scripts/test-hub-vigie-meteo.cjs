@@ -174,27 +174,24 @@ function hubNeuf(o) {
       for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous pouvez allumer aujourd’hui :',
         'l’agitation de l’ionosphère mesurée par vos propres bases (ROTI) et l’indice Kp, affichés sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
         'la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base',
-        'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue', 'À venir, pas encore dans cette version :',
+        'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue',
         'Une base n’est interrogée que si son propriétaire a donné son accord.',
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
-      // Le bandeau ne promet que ce que la page tient : ce qui n'est pas encore montré (avis
-      // d'antenne) est sous « À venir », jamais dans la liste du jour.
+      // Le bandeau ne promet que ce que la page tient : aucune annonce « à venir », ni rien sur l'avis d'antenne.
       const jour = (await s.bandeau.locator('[data-mt-liste="aujourdhui"]').innerText()).replace(/\s+/g, ' ');
-      const futur = (await s.bandeau.locator('[data-mt-liste="a-venir"]').innerText()).replace(/\s+/g, ' ');
+      eq(await s.bandeau.locator('[data-mt-liste="a-venir"]').count(), 0, 'page éteinte : aucune liste « à venir »');
+      ok(!/À venir|pas encore dans cette version/i.test(t), 'page éteinte : aucune fonction absente n\'est annoncée');
       for (const mot of ['neige', 'orage', 'avis']) {
-        ok(!jour.includes(mot), 'page éteinte : « ' + mot + ' » n\'est pas promis pour aujourd\'hui');
+        ok(!t.includes(mot), 'page éteinte : « ' + mot + ' » n\'est promis nulle part');
       }
-      for (const mot of ['un avis quand la neige, le vent ou l’orage menacent une antenne']) {
-        ok(futur.includes(mot), 'page éteinte : « ' + mot + ' » est annoncé « à venir »');
-      }
-      // La météo du modèle se lit dans la fiche d'une base : elle n'est plus « à venir ».
-      ok(jour.includes('la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base') && !futur.includes('météo du modèle'), 'page éteinte : la météo du modèle est promise pour aujourd\'hui, dans la fiche, avec l\'accord');
-      // Les mesures ROTI se lisent dans cette page : elles ne sont plus « à venir ».
-      ok(jour.includes('ROTI') && !futur.includes('ROTI'), 'page éteinte : les mesures ROTI sont promises pour aujourd\'hui, plus « à venir »');
-      // Le résultat de la comparaison EPN se lit dans la fiche d'une base : il n'est plus « à venir ».
-      ok(!futur.includes('EPN'), 'page éteinte : la comparaison avec l\'EPN n\'est plus annoncée « à venir »');
+      // La météo du modèle se lit dans la fiche d'une base.
+      ok(jour.includes('la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base'), 'page éteinte : la météo du modèle est promise pour aujourd\'hui, dans la fiche, avec l\'accord');
+      // Les mesures ROTI se lisent dans cette page.
+      ok(jour.includes('ROTI'), 'page éteinte : les mesures ROTI sont promises pour aujourd\'hui');
+      // Le résultat de la comparaison EPN se lit dans la fiche d'une base.
+      ok(jour.includes('EPN'), 'page éteinte : la comparaison avec l\'EPN est promise pour aujourd\'hui');
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
       eq(await s.bandeau.locator('.interrupteur, [role=switch], button').evaluateAll((es) => es.map((e) => [e.id, e.getAttribute('role'), e.getAttribute('aria-checked'), e.getAttribute('data-on'), e.getAttribute('aria-label')])),
         [['maitre', 'switch', 'false', 'false', 'Météo et ionosphère : coupé']], 'le bandeau n\'a qu\'un interrupteur, celui d\'ensemble, coupé, et aucun autre bouton');

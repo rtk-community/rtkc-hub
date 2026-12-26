@@ -622,6 +622,20 @@ static void demande_annulee_retiree_du_dossier_de_l_hote(void)
 	json_object_set_new(dm, "action", json_string("rm -rf /"));
 	json_object_set_new(dm, "id", json_string("2026-12-20T12:05:00Z"));
 	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == -1 && !existe(d, "request.json"));
+	/* Versions publiées : recherche et installation d'une version, forme stricte. */
+	static const struct {
+		const char *a;
+		bool ok;
+	} V[] = {{"hub-check", true}, {"hub-update@v1.0.1", true}, {"hub-update@v12.0.1-rc.10", true},
+		 {"hub-update@", false}, {"hub-update@v1.0", false}, {"hub-update@v1.0.1;id", false},
+		 {"hub-update@v1.0.1 --force", false}, {"hub-update@main", false}, {"hub-check@v1.0.1", false}};
+	for (size_t k = 0; k < sizeof V / sizeof *V; k++) {
+		char id[48];
+		snprintf(id, sizeof id, "2026-12-20T12:04:%02zuZ", k + 1);
+		json_object_set_new(dm, "action", json_string(V[k].a));
+		json_object_set_new(dm, "id", json_string(id));
+		CHECK((mh_ha_demande(d, dm, dernier, sizeof dernier) == 1) == V[k].ok && existe(d, "request.json") == V[k].ok);
+	}
 	json_object_set_new(dm, "action", json_string("reboot"));
 	json_object_set_new(dm, "id", json_string("../../etc/passwd"));
 	CHECK(mh_ha_demande(d, dm, dernier, sizeof dernier) == -1 && !existe(d, "request.json"));

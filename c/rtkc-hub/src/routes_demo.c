@@ -235,6 +235,9 @@ typedef enum {
 	R_STATS_ROVERS,
 	R_RESEAU,
 	R_SIMULTANES,
+	R_PICS,
+	R_DISTINCTS,
+	R_CORRECTIONS,
 	R_AUCUNE
 } mh_demo_route;
 
@@ -255,7 +258,10 @@ static mh_demo_route quelle(const mh_route *r)
 		 {"ops::sessions", R_SESSIONS},
 		 {"rovers::stats", R_STATS_ROVERS},
 		 {"ops::stats_network", R_RESEAU},
-		 {"c_seul::stats_concurrent", R_SIMULTANES}};
+		 {"c_seul::corrections", R_CORRECTIONS},
+		 {"c_seul::stats_concurrent", R_SIMULTANES},
+		 {"c_seul::stats_peaks", R_PICS},
+		 {"c_seul::stats_rovers_distinct", R_DISTINCTS}};
 	if (!r || !r->rust || strcmp(r->method, "GET"))
 		return R_AUCUNE;
 	for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
@@ -417,6 +423,9 @@ static json_t *ajouter(mh_ctx *c, mh_demo_route k, const char *corps, size_t n, 
 			rc = mh_demo_rovers_stats(doc, t, j > 0 ? j * 24.0 : h > 0 ? h : 24.0);
 		}
 		break;
+	case R_CORRECTIONS:
+		rc = mh_demo_corrections(doc);
+		break;
 	case R_RESEAU:
 		rc = mh_demo_reseau(doc, t, (int64_t)nombre(doc, "hours", 24.0));
 		break;
@@ -426,6 +435,17 @@ static json_t *ajouter(mh_ctx *c, mh_demo_route k, const char *corps, size_t n, 
 			break;
 		}
 		rc = mh_demo_simultanes(doc, t, (int64_t)nombre(doc, "hours", 24.0), (int64_t)nombre(doc, "step_min", 1.0));
+		break;
+	case R_PICS:
+	case R_DISTINCTS:
+		if (!json_is_null(json_object_get(doc, "mountpoint"))) {
+			rc = 1;
+			break;
+		}
+		{
+			int64_t j = (int64_t)nombre(doc, "days", 30.0);
+			rc = k == R_PICS ? mh_demo_pics(doc, t, j) : mh_demo_distincts(doc, t, j);
+		}
 		break;
 	default:
 		break;

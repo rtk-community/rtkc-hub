@@ -286,6 +286,8 @@ services:
       # Versions de Station de RTK Community publiées et clé de signature Ed25519 (contrat 17) : à
       # sauvegarder avec data/tls ; perdre signing.key oblige à ré-épingler la clé sur les stations.
       - ./data/updates:/var/lib/hub/updates
+      # Suivi de la mise à jour du hub, écrit par la machine (maj-suivi.json) : lu, jamais écrit ici.
+      - ./data/host:/var/lib/hub/host:ro
       # Firmwares Decipede publiés (firmware.json, firmware/<fichier>) — contrat 16.
       - ./data/decipede:/var/lib/hub/decipede:ro
       # Journal de vbsd (un fichier par jour, gardé la durée réglée dans le back-office) : lu ici

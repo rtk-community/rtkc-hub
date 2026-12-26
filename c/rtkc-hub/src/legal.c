@@ -48,10 +48,10 @@ const mh_legal_case mh_legal_cases[] = {
      "Licence sous laquelle les données de correction sont diffusées (par exemple : ODbL 1.0).",
      "Licence under which correction data is distributed (for example: ODbL 1.0).", MH_LEGAL_LIBRE, nullptr, nullptr, nullptr},
     {"conservation_jours", "Durée de conservation (jours)", "Retention period (days)",
-     "Remplie par le hub : réglage Système › Serveur › Conservation.",
-     "Filled in by the hub: System › Server › Retention setting.", MH_LEGAL_AUTO, nullptr, nullptr, nullptr},
-    {"nom_du_hub", "Nom du hub", "Hub name", "Rempli par le hub : nom réglé dans Système › Serveur (titre affiché).",
-     "Filled in by the hub: name set in System › Server (displayed title).", MH_LEGAL_AUTO, nullptr, nullptr, nullptr},
+     "Remplie par le hub : réglage Statistiques › Conservation.",
+     "Filled in by the hub: Statistics › Retention setting.", MH_LEGAL_AUTO, nullptr, nullptr, nullptr},
+    {"nom_du_hub", "Nom du hub", "Hub name", "Rempli par le hub : nom réglé dans Système › Pages publiques (titre affiché).",
+     "Filled in by the hub: name set in System › Public pages (displayed title).", MH_LEGAL_AUTO, nullptr, nullptr, nullptr},
 };
 const size_t mh_legal_cases_n = sizeof mh_legal_cases / sizeof mh_legal_cases[0];
 

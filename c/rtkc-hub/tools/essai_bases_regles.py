@@ -270,6 +270,26 @@ def jouer(args, base_url, racine):
         f = [x for x in (js or {}).get('findings') or [] if x.get('code') == 'hors_plaque']
         verifier(len(f) == 1 and f[0].get('mountpoint') == 'HP1' and (f[0].get('deviation_mm_yr') or 0) > 5,
                  f'constat « hors plaque » pour HP1 ({f})')
+        chemin = '/api/v1/moderation/bases/HP1/motion-seen'
+        for compte in (lect, prop):
+            verifier(requete(h.port, 'POST', chemin, jeton=compte)[0] == 403, 'vu réservé à l’équipe de modération')
+        verifier(requete(h.port, 'POST', chemin.replace('HP1', 'AUCUNE'), jeton=oper)[0] == 404, 'base inconnue')
+        verifier(requete(h.port, 'POST', chemin.replace('HP1', 'VIVA1'), jeton=oper)[0] == 409, 'rien à marquer')
+        st, vu = requete(h.port, 'POST', chemin, jeton=oper)
+        verifier(st == 200 and vu['mountpoint'] == 'HP1' and vu['seen_at'] and vu['deviation_mm_yr'] == f[0]['deviation_mm_yr'],
+                 'date et mouvement effectivement enregistrés')
+
+        def lecture():
+            return requete(h.port, 'GET', REGLES, jeton=lect)[1]
+
+        for jours, hausse, valide in [(119, 4.9, True), (119, 5.1, False), (121, 0, False)]:
+            q(f"UPDATE base_motion_seen SET seen_at=now()-interval '{jours} days',"
+              f"deviation_mm_yr={vu['deviation_mm_yr']}-{hausse} WHERE mountpoint='HP1'")
+            constat = next(item for item in lecture()['findings'] if item['code'] == 'hors_plaque')
+            verifier(bool(constat['seen_at']) == valide, f'vu à {jours} jours et +{hausse} mm/an')
+        verifier(requete(h.port, 'POST', chemin, jeton=oper)[0] == 200, 'relecture du mouvement')
+        verifier(q("SELECT count(*) FROM moderation_log WHERE target='HP1' AND action='motion_seen'") == '2',
+                 'les deux lectures explicites seules sont journalisées')
         requete(h.port, 'PUT', REGLES + '/hors_plaque', {'enabled': False}, jeton=oper)
         st, js = requete(h.port, 'GET', REGLES, jeton=lect)
         verifier(not [x for x in (js or {}).get('findings') or [] if x.get('code') == 'hors_plaque'],
@@ -283,6 +303,71 @@ def jouer(args, base_url, racine):
                  f'historique : auteurs des changements ({par})')
         verifier(all(str(e.get('at') or '').endswith('Z') for e in hist) and len(hist) <= 30,
                  'historique : dates UTC, 30 lignes au plus')
+        verifier(requete(h.port, 'POST', chemin, jeton=oper)[0] == 409, 'règle coupée, mouvement non retenu')
+        q("DELETE FROM bases WHERE mountpoint='HP1'")
+        verifier(q("SELECT count(*) FROM base_motion_seen WHERE mountpoint='HP1'") == '0', 'suppression liée à la base')
+
+        print('== 10. décision de déplacement et historique complet')
+        route = '/api/v1/moderation/moved-action'
+        for compte in (lect, prop):
+            verifier(requete(h.port, 'PUT', route, {'action':'cut'}, jeton=compte)[0] == 403, 'action interdite')
+        for mauvais in ({}, {'action': False}, {'action':'autre'}, {'action':'cut\x00'}):
+            verifier(requete(h.port, 'PUT', route, mauvais, jeton=oper)[0] in (400,422), 'action invalide refusée')
+        verifier(lecture()['moved_action'] == 'notify', 'règle éteinte')
+        journal = "SELECT count(*) FROM moderation_log WHERE action='moved_action' AND target='deplacee'"
+        verifier(q(journal) == '0', 'aucune trace de modification après les refus')
+        chiffres = ("SELECT r.enabled::int,w.auto_degrade::int,w.auto_quarantine::int FROM base_rules r "
+                    "CROSS JOIN watch_config w WHERE w.id=1 AND r.code='deplacee'")
+        avant = q(chiffres)
+        q("ALTER TABLE watch_config ADD CONSTRAINT essai_refus CHECK (NOT auto_quarantine)")
+        try:
+            verifier(requete(h.port, 'PUT', route, {'action':'cut'}, jeton=oper)[0] == 500, 'échec sur la deuxième table')
+            verifier(q(chiffres) == avant and q(journal) == '0', 'aucune écriture partielle')
+        finally:
+            q('ALTER TABLE watch_config DROP CONSTRAINT essai_refus')
+        for i, (action, valeurs) in enumerate([('degrade','1|1|0'),('cut','1|1|1'),('notify','0|1|0')], 1):
+            for _ in range(2):
+                st, rep = requete(h.port,'PUT',route,{'action':action},jeton=oper)
+                verifier(st == 200 and rep == {'action':action} and lecture()['moved_action'] == action, action)
+                verifier(q(chiffres) == valeurs and q(journal) == str(i), 'trois valeurs et un seul journal')
+        requete(h.port, 'PUT', REGLES + '/deplacee', {'enabled':True}, jeton=oper)
+        st, _ = requete(h.port, 'PATCH', '/api/v1/watch', {'auto_degrade':False,'auto_quarantine':True}, jeton=oper)
+        verifier(st == 200 and lecture()['moved_action'] == 'custom', 'réglage particulier conservé')
+        q("DELETE FROM station_events WHERE type='state_changed'")
+        q("INSERT INTO station_events(mountpoint,seq,at,type,severity,message,data) "
+          "SELECT m,700000+n,'2026-01-01 10:00:00.123456+00','state_changed','info','essai',"
+          "jsonb_build_object('reason',m||n::text) FROM generate_series(1,25) n "
+          "CROSS JOIN unnest(ARRAY['VIVA1','VIVA2','VIVA3']) AS m")
+        initial = lecture()
+        historique = REGLES + '/history'
+        items, suite = initial['history'], initial['history_next']
+        verifier(len(items) == 30 and suite, '30 premiers événements et suite')
+        q("INSERT INTO station_events(mountpoint,seq,at,type,severity,message) VALUES "
+          "('VIVA1',800000,'2026-01-01 10:00:00.123457+00','state_changed','info','nouveau')")
+        for taille in (30, 15):
+            st, rep = requete(h.port,'GET',historique+'?before='+suite,jeton=lect)
+            verifier(st == 200 and len(rep['items']) == taille, f'page suivante de {taille} éléments')
+            items.extend(rep['items'])
+            suite = rep['next']
+        verifier(suite is None and [it['reason'] for it in items] ==
+                 [f'VIVA{j}{n}' for n in range(25,0,-1) for j in (1,2,3)], 'ni omission ni doublon entre deux pages')
+        q("DELETE FROM station_events WHERE seq=800000 AND mountpoint='VIVA1' AND type='state_changed'")
+        long_nom = 'Z.' + 'A' * 98
+        q(f"INSERT INTO bases (mountpoint,origin,state,country) VALUES ('{long_nom}','local','active','FRA')")
+        q(f"UPDATE station_events SET mountpoint='{long_nom}' WHERE type='state_changed' "
+          "AND mountpoint='VIVA3' AND seq=700016")
+        frontiere = lecture()
+        verifier(frontiere['history'][29]['mountpoint'] == long_nom and
+                 frontiere['history_next'].endswith('.' + long_nom), 'nom de cent caractères à la frontière')
+        st, rep = requete(h.port, 'GET', historique+'?before='+frontiere['history_next'],jeton=lect)
+        verifier(st == 200 and rep['items'][0]['reason'] == 'VIVA115', 'suite après le nom long')
+        q("INSERT INTO station_events(mountpoint,seq,at,type,severity,message) VALUES "
+          "('VIVA1',800000,'2026-01-01 10:00:00.123457+00','state_changed','info','nouveau')")
+        for limite, nombre in [(0,1),(101,76)]:
+            st, rep = requete(h.port,'GET',historique+f'?limit={limite}',jeton=lect)
+            verifier(st == 200 and len(rep['items']) == nombre, 'limite bornée')
+        for invalide in ('before=abc','before='+'a'*201,'before=1.2.%00','limit=abc'):
+            verifier(requete(h.port,'GET',historique+'?'+invalide,jeton=lect)[0] == 400, 'paramètre refusé')
     finally:
         code = h.arreter()
         fc.send_signal(signal.SIGTERM)
