@@ -862,6 +862,12 @@
    "commit": "f685bbf"
   }
  ],
+ "leves_position": {
+  "raison": "Protéger les résultats et ne rapporter que la durée couverte par les solutions.",
+  "commit": "e1123fd",
+  "champs": ["hours", "sigma_enu", "warnings"],
+  "decision": "La durée est estimée au pas de 30 secondes et plafonnée par la fenêtre. La dernière précision flottante ne décrit pas une moyenne fixée."
+ },
  "scores": [
   {
    "methode": "GET",
