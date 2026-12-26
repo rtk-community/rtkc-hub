@@ -1,17 +1,17 @@
 # Ressources / Resources
 
-La page Système > Ressources affiche la capacité observée de la machine locale du
+La page Système > Serveur > Services affiche la capacité observée de la machine locale du
 Hub, la consommation des services et les limites CPU/mémoire fournies par Docker.
 Une valeur inconnue n’est pas présentée comme une limite ou consommation nulle.
 Les numéros de CPU en ligne sont lus à chaque relevé (les numéros peuvent être
 discontinus). Les calculs distants Ginan ne sont pas assimilés à la machine locale.
 
-System > Resources shows the observed local Hub host capacity, service consumption
+System > Server > Services shows the observed local Hub host capacity, service consumption
 and Docker-reported CPU/memory limits. Unknown is not zero. Online CPU identifiers
 are refreshed each report and may be sparse. Remote Ginan workers are outside this
 local-host policy.
 
-Un administrateur peut enregistrer un budget souhaité pour Ginan, avec confirmation,
+Dans Réseau > SSR et PPP > Ginan > Mémoire et cœurs, un administrateur peut enregistrer un budget souhaité pour Ginan, avec confirmation,
 contrôle MFA, révision optimiste et journal d’audit atomique. L’observation doit dater
 de moins de 120 secondes et ne pas être future. Les limites laissent au moins un
 cœur et 2 Gio au Hub/caster. La liste cpuset doit appartenir aux CPU en ligne, sans

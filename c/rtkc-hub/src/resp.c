@@ -69,8 +69,16 @@ bool mh_resp_has_header(const mh_resp *r, const char *name)
 	return false;
 }
 
+/* ai_contexte.c ; faible : absent des autres programmes qui lient ce fichier. */
+int mh_agent_proteger(json_t *v) __attribute__((weak));
+
 void mh_resp_json(mh_ctx *c, int status, json_t *v)
 {
+	/* Compte IA : rien de personnel ne sort ; sans protection possible, aucune réponse. */
+	if (v && c->agent && (!mh_agent_proteger || mh_agent_proteger(v) != 0)) {
+		json_decref(v);
+		v = nullptr;
+	}
 	mh_resp *r = &c->resp;
 	r->status = status;
 	r->body_ref = nullptr;

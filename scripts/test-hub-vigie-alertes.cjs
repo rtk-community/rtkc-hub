@@ -219,7 +219,15 @@ function ok(cond, quoi) {
     ok(/Agent d’essai\s*propose · ne décide pas/.test(await comptes.innerText()), 'agents : compte IA du hub');
     ok(/Propositions en attente\s*2/.test(await comptes.innerText()), 'agents : 2 propositions en attente');
     const interne = await vis().locator('section.c7').innerText();
-    ok(/Aucun mode commun\./.test(interne), 'agent interne : aucun mode commun en cours');
+    // Aucune base suivie sur ce hub : la page le dit ; « Aucun mode commun » demande au moins une base suivie (réponse remplacée).
+    const flotte = (await api('GET', '/api/v1/fleet/agents')).j;
+    eq(flotte.watched, 0, 'agent interne : aucune base suivie sur ce hub');
+    ok(/Aucune base suivie : il n’y a rien à rapprocher/.test(interne) && !/Aucun mode commun/.test(interne), 'agent interne : sans base suivie, ne dit pas « Aucun mode commun »');
+    await p.route('**/api/v1/fleet/agents', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...flotte, watched: 3 }) }));
+    await ouvrir('agents.html');
+    ok(/Aucun mode commun\./.test(await vis().locator('section.c7').innerText()), 'agent interne : aucun mode commun en cours (3 bases suivies)');
+    await p.unroute('**/api/v1/fleet/agents');
+    await ouvrir('agents.html');
     ok(/mode commun sur le réseau : signal faible/.test(interne), 'agent interne : mode commun des 7 derniers jours (alerte fleet:)');
     await comptes.locator('a', { hasText: 'Relire les propositions' }).click();
     await dlg().waitFor();

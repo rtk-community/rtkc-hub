@@ -22,6 +22,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (size)
 		memcpy(txt, data, size);
 	txt[size] = 0;
+	mh_br_page page;
+	if (mh_br_curseur(txt, size, &page) && (!page.mp[0] || !page.seq[0] || !page.us[0]))
+		abort();
 	int i = mh_br_indice(txt, size);
 	if (i < -1 || i >= MH_BR_N)
 		abort();

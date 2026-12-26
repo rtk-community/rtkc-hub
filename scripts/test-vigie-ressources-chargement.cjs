@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Depuis c/rtkc-hub : node ../../scripts/test-vigie-ressources-chargement.cjs vigie build/gen/vigie
-// Page « Système › Ressources » : le titre et les panneaux paraissent dès que le compte est lu ; les
+// Serveur et Ginan : le titre et les panneaux paraissent dès que le compte est lu ; les
 // ressources (lecture qui peut tarder côté hub) remplissent les panneaux à leur arrivée, sans faux zéro
 // ni « inconnue » pendant l'attente ; l'inventaire n'est lu que si le relevé ne donne pas la capacité.
 // Données fabriquées, délais simulés (aucun hub). MESURE=1 : seulement les temps (ancienne version).
@@ -17,6 +17,8 @@ const ressources = capacite => ({ policy: { revision: 2, desired: { cpus: 2, mem
     services: [{ service: 'caster', state: 'running', cpu_pct: 3, mem_bytes: 0.4 * GO, mem_limit_bytes: null, cpu_limit: null },
       { service: 'db', state: 'running', cpu_pct: 5, mem_bytes: 1.2 * GO, mem_limit_bytes: null, cpu_limit: null },
       { service: 'ginan', state: 'running', cpu_pct: 40, mem_bytes: 2 * GO, mem_limit_bytes: 2 * GO, cpu_limit: 2 }] } });
+let sansGinan = false;
+const sans = r => (sansGinan ? { ...r, observation: { ...r.observation, services: r.observation.services.filter(s => s.service !== 'ginan') } } : r);
 const hote = { last: null, stale: false, state: { inventory: { mem_total_bytes: 8 * GO, cpus: 4 } }, db: {}, suggestions: [] };
 
 essai(async ({ page, bloc, api, ouvrir, lectures }) => {
@@ -31,15 +33,19 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     } catch { /* page quittée pendant l'attente */ }
   };
   let capacite = true;
+  api['/api/v1/demo/ginan']={active:false};
+  api['/api/v1/ssr']={config:{ginan_mountpoint:'GINAN',ginan_enabled:true},sources:[],
+    ginan:{status:'written',stations:[],skipped:[],stream:{live:true}}};
+  hote.last={at:new Date().toISOString(),mem_used_pct:45,data:{containers:ressources(true).observation.services}};
   for (const k of Object.keys(api)) api[k] = servir(k, api[k]);
-  api[RES] = servir(RES, () => ressources(capacite));
+  api[RES] = servir(RES, () => sans(ressources(capacite)));
   api[HOTE] = servir(HOTE, hote);
   await page.addInitScript(() => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('rtkc.animations', 'off');
     const temps = window.tempsRes = {};
-    document.addEventListener('vigie:rendu', () => {
-      const main = document.querySelector('[data-lang]:not([hidden]) main');
+    for(const evt of ['vigie:attente','vigie:rendu']) document.addEventListener(evt, () => {
+      const main = document.querySelector('[data-lang]:not([hidden]) :is(main,[data-patience])');
       if (!main) return;
       function mesurer(cle) {
         if (cle in temps) return;
@@ -47,10 +53,10 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
         requestAnimationFrame(() => requestAnimationFrame(() => { temps[cle] = performance.now(); }));
       }
       if (main.querySelector('h1')) mesurer('utile');
-      if (main.querySelector('h1') && !main.querySelector('[data-attente]') && main.querySelector('tbody tr')) mesurer('complete');
+      if (main.querySelector('h1') && !main.querySelector('[data-attente]') && main.querySelector('#gn-budget input')) mesurer('complete');
     });
   });
-  const sansAttente = () => page.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) main [data-attente]'));
+  const sansAttente = () => page.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) [data-attente]'));
 
   // ---- 1. Mesures : toutes les lectures au même délai, puis les ressources plus lentes que le reste
   // (leur route attend le contrôleur de maintenance et la base de données).
@@ -60,7 +66,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     const tours = [];
     for (let i = 0; i < 3; i++) {
       await page.goto('about:blank');
-      await ouvrir('ressources.html');
+      await ouvrir('ginan.html#gn-budget');
       await page.waitForFunction(() => window.tempsRes.utile && window.tempsRes.complete, null, { timeout: 30000 });
       tours.push(await page.evaluate(() => ({ ...window.tempsRes })));
     }
@@ -72,22 +78,31 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   if (MESURE) return;
 
   // ---- 2. Ressources lentes : panneaux en attente sans fausse valeur, puis remplis ; inventaire non lu.
-  Object.assign(reglage, { tous: 50, par: { [RES]: 1500 } });
-  await page.goto('about:blank');
-  let n = lectures.length;
-  await ouvrir('ressources.html');
-  await bloc.locator('main h1').waitFor();
-  assert.equal(await bloc.locator('main [data-attente]').count(), 2, 'les deux panneaux disent qu’ils chargent');
-  const texte = await bloc.locator('main .g').first().innerText();
-  assert.match(texte, /Mémoire par service[\s\S]*Chargement…[\s\S]*Budget de Ginan[\s\S]*Chargement…/);
-  assert.doesNotMatch(texte, /inconnue|\b0 %|Aucun service|prochain relevé/, 'aucune fausse valeur pendant l’attente');
-  assert.equal(await bloc.locator('main input').count(), 0, 'pas de champ de budget vide pendant l’attente');
-  assert.equal(await bloc.locator('main [role=alert]').count(), 0);
-  await bloc.locator('main tbody tr').first().waitFor();
-  await sansAttente();
-  assert.match(await bloc.locator('main .g').first().innerText(), /% de 8 Go/, 'mémoire totale du relevé');
-  assert.equal(await bloc.locator('main tbody tr').count(), 3, 'les trois services');
-  assert.match(await bloc.locator('main input').first().inputValue(), /^2 sur 4$/, 'budget de Ginan lu');
+  let n;
+  for (const [nom,route,titre] of [['serveur.html#services',HOTE,/Mémoire par service/],['ginan.html#gn-budget',RES,/Budget de Ginan/]]) {
+    Object.assign(reglage, { tous: 50, par: { [route]: 1500 } });
+    await page.goto('about:blank');
+    n = lectures.length;
+    const fini=ouvrir(nom);
+    const section=bloc.locator('[data-patience]');
+    await section.locator('h1').waitFor();
+    assert.equal(await section.locator('[data-attente]').count(),1);
+    const texte=await section.innerText();
+    assert.match(texte,titre);
+    assert.match(texte,/Chargement…/);
+    assert.doesNotMatch(texte,/inconnue|\b0 %|Aucun service|prochain relevé/);
+    assert.equal(await section.locator('input,[role=alert]').count(),0);
+    await fini;
+    await sansAttente();
+    assert.equal(await section.count(),0);
+    if(route===HOTE) {
+      assert.equal(await bloc.locator('#services .svs li').count(),3);
+      assert.equal(await bloc.locator('#services tbody tr').count(),3);
+    }
+  }
+  assert.match(await bloc.locator('#gn-budget').innerText(), /% de 8 Go/);
+  assert.match(await bloc.locator('#gn-budget #f175486').inputValue(), /^2 sur 4$/);
+  assert.equal(await bloc.locator('[data-ress="sans-ginan"]').count(), 0, 'Ginan est dans le relevé : pas de « non installé »');
   await page.waitForLoadState('networkidle');
   assert(!lectures.slice(n).some(x => x === HOTE), 'capacité dans le relevé : l’inventaire (/api/v1/host) n’est pas lu');
   console.log('ok    page affichée avant les ressources, panneaux remplis à leur arrivée, inventaire non lu');
@@ -98,7 +113,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     let max = 0;
     const fin = Date.now() + 900;
     while (Date.now() < fin) {
-      max = Math.max(max, document.querySelectorAll('[data-lang]:not([hidden]) main [data-attente]').length);
+      max = Math.max(max, document.querySelectorAll('[data-lang]:not([hidden]) [data-attente]').length);
       await new Promise(r => setTimeout(r, 30));
     }
     return max;
@@ -112,29 +127,42 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   Object.assign(reglage, { tous: 40, par: { [HOTE]: 800 } });
   await page.goto('about:blank');
   n = lectures.length;
-  await ouvrir('ressources.html');
-  await bloc.locator('main tbody tr').first().waitFor();
-  assert.doesNotMatch(await bloc.locator('main .g').first().innerText(), /inconnue/, 'mémoire totale pas encore lue : pas dite inconnue');
-  await bloc.locator('main .g').first().getByText(/% de /).waitFor();
+  const lecture=ouvrir('ginan.html#gn-budget');
+  await bloc.locator('[data-patience]').waitFor();
+  assert.doesNotMatch(await bloc.locator('[data-patience]').innerText(), /inconnue/, 'mémoire totale pas encore lue : pas dite inconnue');
+  await lecture;
+  await bloc.locator('#gn-budget').first().getByText(/% de /).waitFor();
   assert.equal(lectures.slice(n).filter(x => x === HOTE).length, 1, 'inventaire lu une fois');
-  assert.match(await bloc.locator('main .g').first().innerText(), /25 %/, 'part de Ginan : 2 Go sur 8');
+  assert.match(await bloc.locator('#gn-budget').first().innerText(), /25 %/, 'part de Ginan : 2 Go sur 8');
   capacite = true;
   console.log('ok    relevé sans capacité : mémoire totale lue dans l’inventaire');
+
+  // ---- 4 bis. Relevé frais sans Ginan : le budget dit que le programme n'est pas installé.
+  sansGinan = true;
+  await page.goto('about:blank');
+  await ouvrir('ginan.html#gn-budget');
+  await bloc.locator('[data-ress="sans-ginan"]').waitFor();
+  assert.match(await bloc.locator('[data-ress="sans-ginan"]').innerText(), /Ginan n’est pas installé sur ce serveur.*COMPOSE_PROFILES.*docker compose up -d ginan/);
+  sansGinan = false;
+  console.log('ok    Ginan absent du relevé : dit « non installé » au-dessus de son budget');
 
   // ---- 5. Ressources illisibles : dit sans les inventer ; hub muet : bandeau et « Réessayer ».
   Object.assign(reglage, { tous: 40, par: {}, panne: { [RES]: { status: 500, json: { error: 'panne' } } } });
   await page.goto('about:blank');
-  await ouvrir('ressources.html');
+  await ouvrir('ginan.html#gn-budget');
   await bloc.locator('main').getByText(/La valeur n’est pas zéro/).waitFor();
   assert.equal(await bloc.locator('.offbar').count(), 0);
+  assert.equal(await bloc.locator('#gn-budget input').count(),0);
+  assert.match(await bloc.locator('#gn-budget summary').innerText(),/inconnu/);
   Object.assign(reglage, { par: { [RES]: 300 }, panne: { [RES]: { status: 503, body: 'Indisponible' } } });
   await page.goto('about:blank');
-  await ouvrir('ressources.html');
+  await ouvrir('ginan.html#gn-budget');
   const bouton = bloc.locator('.offbar button');
   await bouton.waitFor();
+  assert.match(await bloc.locator('.offbar').innerText(),/Aucun relevé reçu/);
   Object.assign(reglage, { par: {}, panne: {} });
   await bouton.click();
   await bouton.waitFor({ state: 'detached', timeout: 3000 });
-  await bloc.locator('main tbody tr').first().waitFor();
+  await bloc.locator('#gn-budget input').first().waitFor();
   console.log('ok    ressources illisibles dites telles ; hub muet : bandeau, puis « Réessayer »');
 }).catch(e => { console.error(e); process.exitCode = 1; });

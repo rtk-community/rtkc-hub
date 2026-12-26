@@ -1268,6 +1268,7 @@ static const struct champ CHAMPS_RACINE[] = {
 	CHAMP(struct caster_config, log_retention_days, T_ENTIER, 0, 36500, false),
 	CHAMP(struct caster_config, log_max_mb, T_ENTIER, 0, 1048576, false),
 	CHAMP(struct caster_config, hysteresis_m, T_REEL, 0, HYSTERESIS_MAX_M, false),
+	CHAMP(struct caster_config, near_respect_rights, T_BOOLEEN, 0, 0, false), // extension (ntrip.md § 2.3)
 	CHAMP(struct caster_config, backlog_socket, T_ENTIER, 1, GIO, false),
 	CHAMP(struct caster_config, backlog_evbuffer, T_ENTIER, 1, GIO, false),
 	CHAMP(struct caster_config, admin_user, T_UTILISATEUR, 0, 0, false),
@@ -2102,6 +2103,10 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 		fprintf(f, "  comptes des rovers : %s (contrôle des rovers actif)\n", cfg->rover_auth_file);
 	} else {
 		fprintf(f, "  comptes des rovers : (non fixé : rovers servis sans contrôle, comme l'actuel)\n");
+	}
+	if (cfg->near_respect_rights) {
+		(void)fprintf(f, "  NEAR : choix parmi les seules bases permises au rover%s\n",
+			      cfg->rover_auth_file != nullptr ? "" : " (sans effet : aucun compte des rovers)");
 	}
 	if (cfg->blocklist_drop_on_reload) {
 		(void)fprintf(f, "  liste de blocage : connexions ouvertes d'une adresse bloquée coupées au rechargement\n");

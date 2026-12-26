@@ -197,6 +197,7 @@ struct caster_config {
 	int64_t log_max_mb;
 
 	double hysteresis_m;
+	bool near_respect_rights;   // NEAR ne choisit que parmi les bases permises au rover (ntrip.md § 2.3)
 	int64_t backlog_socket;
 	int64_t backlog_evbuffer;
 	char *admin_user;

@@ -43,6 +43,7 @@
 #include "log.h"
 #include "mh_auth.h"
 #include "outils_routes.h"
+#include "versions_etiquette.h"
 #include "routes.h"
 #include "text.h"
 
@@ -492,7 +493,8 @@ void mh_h_c_seul_host_outage(mh_ctx *c)
 	}
 	double debut = 0, fin = 0;
 	const json_t *act = json_object_get(la, "action");
-	bool maj = json_is_string(act) && !strcmp(json_string_value(act), "hub-update") &&
+	bool maj = json_is_string(act) &&
+		   (!strcmp(json_string_value(act), "hub-update") || mh_vh_demandee(json_string_value(act))) &&
 		   lire_date(json_object_get(la, "started_at"), &debut) &&
 		   lire_date(json_object_get(la, "finished_at"), &fin) && fin >= debut && fin - debut < 86400.0;
 	if (maj) {

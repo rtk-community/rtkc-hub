@@ -52,8 +52,8 @@ command -v docker >/dev/null || die "docker absent"
 mkdir -p backups
 chmod 700 backups
 if command -v flock >/dev/null 2>&1; then
-  exec 9> backups/.maj.verrou
-  flock -n 9 || die "une mise à jour est en cours"
+  exec 9<> backups/.maj.verrou
+  flock -w 5 9 || die "une mise à jour ou une autre opération est en cours"
 fi
 
 IMG=$(docker compose config --images db) || die "configuration Compose illisible"

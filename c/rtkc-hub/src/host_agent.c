@@ -2,6 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /* Relevés de l'agent serveur (hub_host.rs) : voir host_agent.h. */
 #include "host_agent.h"
+#include "versions_etiquette.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -994,7 +995,7 @@ int mh_ha_demande(const char *state, const json_t *demande, char *dernier, size_
 	const json_t *action = json_object_get(demande, "action"), *id = json_object_get(demande, "id");
 	const char *act = json_string_value(action);
 	bool connue = act && (!strcmp(act, "upgrade") || !strcmp(act, "prune") || !strcmp(act, "hub-update") ||
-			      !strcmp(act, "reboot"));
+			      !strcmp(act, "reboot") || !strcmp(act, MH_VH_RECHERCHE) || mh_vh_demandee(act));
 	const json_t *qui = json_object_get(demande, "requested_by");
 	if (!connue || !demande_mot(id, 40, DATE) || !demande_mot(json_object_get(demande, "requested_at"), 40, DATE) ||
 	    !demande_mot(json_object_get(demande, "not_after"), 40, DATE) ||

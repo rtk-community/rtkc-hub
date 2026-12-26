@@ -1,6 +1,7 @@
 /target/
 **/*.o
 .env
+.env.neuf
 /data/
 /backups/
 *.log

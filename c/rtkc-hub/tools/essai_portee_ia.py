@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2024-2026 RTK Community
+"""Essai de la portée d'un compte IA (src/garde.c, src/agent_auth.c), sur 127.0.0.1.
+
+Lance le hub C seul sur une base PostgreSQL jetable (tools/base_jetable.sh) remplie de rovers, de
+comptes et de journaux inventés, dont chaque donnée personnelle ou secrète porte un repère. Un
+administrateur crée un compte IA, qui appelle TOUTES les routes GET de src/routes_table.c, puis :
+
+  - une route sous compte n'est servie que si elle est dans LECTURES ci-dessous ; une route nouvelle
+    est donc refusée (403) tant qu'on ne l'a pas ajoutée ici et dans src/garde.c, exprès ;
+  - aucune réponse rendue au compte IA ne contient un repère ;
+  - témoin : l'administrateur, lui, retrouve les repères (l'essai voit donc bien une fuite) ;
+  - les outils de rtkc-mcp (src/mcp_tools.h) lisent tous une route permise.
+
+  tools/base_jetable.sh python3 -I tools/essai_portee_ia.py [--c build/mh-backoffice-san] [--liste]
+"""
+import argparse
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ICI = Path(__file__).resolve().parent
+sys.path.insert(0, str(ICI.parent / 'banc'))
+import banc  # noqa: E402
+
+echecs = []
+passes = 0
+
+
+def verifier(nom, ok, detail=''):
+    global passes
+    if ok:
+        passes += 1
+    else:
+        echecs.append(nom)
+        print(f'  ÉCHEC {nom} : {detail}')
+
+
+def appel(port, methode, chemin, jeton=None, corps=None):
+    tetes = {'Content-Type': 'application/json'} if corps is not None else {}
+    if jeton:
+        tetes['Authorization'] = f'Bearer {jeton}'
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{chemin}', method=methode, headers=tetes,
+                                 data=None if corps is None else json.dumps(corps).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, r.read().decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode('utf-8', 'replace')
+
+
+# Seules routes GET qu'un compte IA peut lire (LECTURES_IA de src/garde.c, à tenir en accord).
+LECTURES = {
+    '/api/v1/agent/brief', '/api/v1/agent/proposals', '/api/v1/ai/budget', '/api/v1/alerts', '/api/v1/bases',
+    '/api/v1/bases/{mp}', '/api/v1/bases/{mp}/hybrid', '/api/v1/bases/{mp}/network', '/api/v1/bases/{mp}/qc',
+    '/api/v1/bases/{mp}/rtk', '/api/v1/bases/{mp}/sky', '/api/v1/caster/status', '/api/v1/monitoring',
+    '/api/v1/network', '/api/v1/overview', '/api/v1/ppp', '/api/v1/ppp/bases/{mp}', '/api/v1/ppp/bases/{mp}/history',
+    '/api/v1/rovers/stats', '/api/v1/search', '/api/v1/ssr', '/api/v1/stats/rtcm', '/api/v1/streams/{mp}/health',
+    '/manuel',
+}
+
+# Repère (expression cherchée dans les réponses) → ce que c'est.
+REPERES = {
+    r'198\.51\.100\.23|198\.51\.100\.0/24': "adresse IP d'un rover",
+    r'41\.23\d*|\b41\.2\b|73\.45\d*|\b73\.[45]\b': "position d'un rover",
+    r'REP-AGENT-ROVER': "logiciel d'un rover (user-agent)",
+    r'reprovdevice1|REP-NOM-ROVER': "identifiant ou nom d'un rover",
+    r'repcompterover': "compte NTRIP d'un rover",
+    r'rep-hash-rover': "empreinte de l'identifiant d'un rover",
+    r'REP-FLOTTE|repappli0001': 'application de flotte',
+    r'REP-MESSAGE-ROVER': 'message envoyé à un rover',
+    r'203\.0\.113\.77': "adresse IP d'un compte ou d'une attaque",
+    r'203\.0\.113\.(88|x)|2001:db8:7::x': "adresse IP d'une station",
+    r'REP-STATION': "nom donné à une Station qui demande l'appairage",
+    r'4201234\.|172345\.|4780123\.': "position précise d'une base",
+    r'repcompte-(proprio|lecteur|operateur)': "nom d'un compte",
+    r'rep-courriel@exemple\.invalid': 'courriel',
+    r'REP-TELEGRAM|REP-WEBHOOK': "contact d'un compte",
+    r'REP-NAVIGATEUR': "appareil d'un compte",
+    r'REP-JOURNAL': "journal d'audit",
+    r'REP-SECRET': 'secret',
+    r'REP-QUESTION': "question d'un opérateur",
+    r'repidentifiantcaster': "identifiant de connexion d'une source",
+}
+
+# Repères que l'administrateur doit retrouver (les secrets, eux, ne sortent pour personne).
+TEMOINS = {d for r, d in REPERES.items() if d not in ('secret', "empreinte de l'identifiant d'un rover", "appareil d'un compte")}
+
+GRAINE = """
+INSERT INTO bases (mountpoint, origin, state, owner_id, identifier, country, lat, lon, ref_x, ref_y, ref_z, ref_source,
+    source_user, source_password, remote_host, remote_port, remote_user, remote_password, api_token_hash, last_seen_at)
+  SELECT m, 'remote', 'active', {proprio}, 'Base essai', 'FRA', 10.5, 20.5, 1, 2, 3, 'declared', 'repidentifiantcaster',
+    'REP-SECRET', '203.0.113.88', 2101, 'repidentifiantcaster', 'REP-SECRET', 'REP-SECRET', now() FROM unnest(ARRAY['ESSAI_A']) m;
+UPDATE users SET email = 'rep-courriel@exemple.invalid', telegram_chat_id = 'REP-TELEGRAM', webhook_url = 'http://127.0.0.1/REP-WEBHOOK'
+  WHERE id = {proprio};
+INSERT INTO login_seen (user_id, ip) VALUES ({proprio}, '203.0.113.77');
+INSERT INTO sessions (id, caster_id, kind, mountpoint, virtual_mountpoint, ip, port, user_agent, started_at, last_seen_at, received_bytes,
+    sent_bytes, lat, lon, distance_km, user_hash, vbs_active)
+  VALUES (901, 1, 'client', 'ESSAI_A', NULL, '198.51.100.23', 4000, 'NTRIP REP-AGENT-ROVER', now() - interval '1 hour', now(), 10, 20,
+    41.2345, 73.4567, 12.5, 'rep-hash-rover', false),
+  (902, 2, 'client', 'ESSAI_A', NULL, '198.51.100.23', 4001, 'NTRIP REP-AGENT-ROVER', now() - interval '3 hours', now(), 10, 20,
+    41.2345, 73.4567, 12.5, 'rep-hash-rover', true),
+  (903, 3, 'source', 'ESSAI_A', NULL, '203.0.113.88', 4002, 'NTRIP essai', now() - interval '3 hours', now(), 10, 20, NULL, NULL, NULL,
+    NULL, false);
+INSERT INTO sessions (id, caster_id, kind, mountpoint, ip, port, user_agent, started_at, last_seen_at, lat, lon)
+  SELECT i, i, 'client', 'ESSAI_A', '198.51.100.23', 4100, 'NTRIP REP-AGENT-ROVER', now() - interval '4 hours', now(), 41.2345, 73.4567
+    FROM unnest(ARRAY[904, 905]) i;
+UPDATE sessions SET ended_at = now() - interval '1 hour' WHERE id = 902;
+INSERT INTO rover_sessions (session_id, class, software, last_quality, last_nsats, first_gga_at, first_fix_at, gga_count, last_alt)
+  SELECT i, 'agri', 'Logiciel essai', 4, 20, now() - interval '1 hour', now() - interval '50 minutes', 50, 100 FROM unnest(ARRAY[901, 902, 904, 905]) i;
+INSERT INTO gga_points (session_id, at, lat, lon, mountpoint, alt, quality, nsats)
+  SELECT s, now() - i * interval '1 minute', 41.2345 + i * 0.0001, 73.4567, 'ESSAI_A', 100, 4, 20
+    FROM unnest(ARRAY[901, 902, 904, 905]) s, generate_series(1, 20) i;
+INSERT INTO rover_flags (session_id, ip, code, level, message) VALUES (901, '198.51.100.23', 'flap', 'warning', 'REP-AGENT-ROVER 198.51.100.23');
+INSERT INTO rover_apps (id, name, created_by, token_hash, description) VALUES ('repappli0001', 'REP-FLOTTE', {proprio}, 'REP-SECRET', 'REP-FLOTTE');
+INSERT INTO rover_devices (id, owner_id, name, token_hash, ntrip_user_hash, app_id)
+  VALUES ('reprovdevice1', {proprio}, 'REP-NOM-ROVER', 'REP-SECRET', 'rep-hash-rover', 'repappli0001');
+INSERT INTO rover_events (device_id, seq, type, severity, session_id, mountpoint, message)
+  VALUES ('reprovdevice1', 1, 'message', 'info', 901, 'ESSAI_A', 'REP-MESSAGE-ROVER');
+INSERT INTO rover_messages (id, created_by, message, severity, scope) VALUES (1, {proprio}, 'REP-MESSAGE-ROVER', 'info', 'all');
+INSERT INTO rover_accounts (id, username, password_hash, all_mounts) VALUES (1, 'repcompterover', '$6$REP-SECRET', true);
+INSERT INTO rover_account_connections (session_id, account_id, mountpoint, started_at, last_seen_at)
+  VALUES (901, 1, 'ESSAI_A', now() - interval '1 hour', now());
+INSERT INTO rover_account_usage_daily (account_id, day, mountpoint, sessions, duration_s, sent_bytes) VALUES (1, current_date, 'ESSAI_A', 1, 60, 10);
+INSERT INTO ip_blocks (prefix, reason, created_by) VALUES ('198.51.100.0/24', 'REP-JOURNAL', {proprio});
+INSERT INTO moderation_log (actor, action, target, reason, details)
+  VALUES ({proprio}, 'user_password', 'repcompte-proprio', 'REP-JOURNAL', '{{"ip": "203.0.113.77"}}');
+INSERT INTO dns_repartition_journal (groupe, acteur, genre, detail) VALUES ('essai', {proprio}, 'reglage', 'REP-JOURNAL');
+INSERT INTO base_journal (mountpoint, kind, actor, message) VALUES ('ESSAI_A', 'state', {proprio}, 'REP-JOURNAL');
+INSERT INTO alerts (key, level, source, mountpoint, message, data, acked_at, acked_by) VALUES
+  ('securite:leurre:203.0.113.77', 'warning', 'securite', NULL, 'Identifiant piège « repcompte-lecteur » essayé depuis 203.0.113.77.', NULL, NULL, NULL),
+  ('essai:silence', 'warning', 'surveillance', 'ESSAI_A', 'ESSAI_A : plus de données depuis 203.0.113.88', '{{"ip": "203.0.113.88"}}', now(), 'repcompte-proprio');
+INSERT INTO alerts (key, level, source, mountpoint, message) VALUES
+  ('pairing:essai', 'warning', 'pairing', NULL, 'demande d''appairage : Station « REP-STATION » (203.0.113.x) : à accepter ou refuser'),
+  ('pairing-auto:essai', 'warning', 'pairing', 'ESSAI_A', 'validée automatiquement : Station « REP-STATION » (2001:db8:7::x) reliée'),
+  ('vpn:outside:ESSAI_A', 'warning', 'vpn', 'ESSAI_A', 'source refusée hors tunnel depuis 203.0.113.x'),
+  ('network:adopt:ESSAI_A:1', 'info', 'réseau', 'ESSAI_A', 'référence alignée sur le réseau par repcompte-operateur : E +0.010 N +0.020 U +0.030 m');
+UPDATE bases SET ppp_enabled = true, rtk_enabled = true WHERE mountpoint = 'ESSAI_A';
+INSERT INTO base_ppp_state (mountpoint, status, at, x, y, z, lat, lon, h, mean_x, mean_y, mean_z, mean_n)
+  VALUES ('ESSAI_A', 'fixed', now(), 4201234.567, 172345.678, 4780123.456, 10.5, 20.5, 77, 4201234.567, 172345.678, 4780123.456, 50);
+INSERT INTO base_ppp (mountpoint, fixed, x, y, z) VALUES ('ESSAI_A', true, 4201234.567, 172345.678, 4780123.456);
+INSERT INTO base_rtk_state (mountpoint, status, x, y, z, mean_x, mean_y, mean_z, mean_n)
+  VALUES ('ESSAI_A', 'fixed', 4201234.567, 172345.678, 4780123.456, 4201234.567, 172345.678, 4780123.456, 50);
+INSERT INTO base_rtk (mountpoint, fixed, x, y, z, ref_x, ref_y, ref_z)
+  VALUES ('ESSAI_A', true, 4201234.567, 172345.678, 4780123.456, 4201234.567, 172345.678, 4780123.456);
+INSERT INTO error_reports (origin, reporter, software, version, level, code, message, context, fingerprint, hour, first_at, last_at) VALUES
+  ('rover', 'device:reprovdevice1', 'essai-rover', '1', 'error', 'essai', 'liaison perdue avec 198.51.100.23', '{{"device": "reprovdevice1"}}',
+   'aaaaaaaaaaaaaaaaaaaaaaaa', date_trunc('hour', now()), now(), now());
+INSERT INTO ai_requests (created_by, kind, question, model, status, answer) VALUES ({proprio}, 'ask', 'REP-QUESTION', 'essai', 'done', 'REP-QUESTION');
+INSERT INTO decipede_seen (hardware_id, last_ip) VALUES ('AABBCCDDEEFF', '203.0.113.88');
+INSERT INTO ssr_sources (name, kind, host, port, mountpoint, username, password)
+  VALUES ('essai', 'ssr', '203.0.113.88', 2101, 'SSR', 'repidentifiantcaster', 'REP-SECRET');
+INSERT INTO station_tokens (token_id, mountpoint, secret_hash, created_by) VALUES ('jetonessai01', 'ESSAI_A', 'REP-SECRET', {proprio});
+INSERT INTO base_network (mountpoint, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable)
+  VALUES ('ESSAI_A', 'moved', 0.01, 0.02, 0.03, 4201234.567, 172345.678, 4780123.456, 1, 3, 30, 4, true);
+"""
+
+# Valeurs des paramètres de chemin.
+PARAMS = {'mp': 'ESSAI_A', 'mount': 'ESSAI_A', 'id': '901', 'kind': 'privacy'}
+PARAMS_ROUTE = {'/api/v1/rover-accounts/{id}': {'id': '1'}, '/api/v1/rover-accounts/{id}/connections': {'id': '1'}}
+
+# Variantes qui demandent plus que la réponse d'origine.
+VARIANTES = ['/api/v1/sessions?open=false', '/api/v1/sessions?kind=client', '/api/v1/search?q=198.51.100.23',
+             '/api/v1/search?q=203.0.113', '/api/v1/search?q=901', '/api/v1/search?q=ESSAI', '/api/v1/search?q=REP',
+             '/api/v1/search?q=repcompte', '/api/v1/search?q=reprovdevice1', '/api/v1/alerts?open=true',
+             '/api/v1/alerts?limit=2000&codes=1', '/api/v1/rovers/stats?hours=6&max_km=100',
+             '/api/v1/rovers/stats?days=30', '/api/v1/rovers/stats?part=heatmap',
+             '/api/v1/rovers/stats?part=summary', '/api/v1/rovers/stats?part=summary&days=1', '/api/v1/alerts?state=all',
+             '/api/v1/alerts?open=false', '/api/v1/search?q=REP-STATION',
+             '/api/v1/stats/network?hours=24']
+
+
+def routes_get():
+    texte = (ICI.parent / 'src' / 'routes_table.c').read_text()
+    return re.findall(r'^\t\{"GET", "([^"]+)", (\w+)', texte, re.M)
+
+
+def psql(pg_port, sql, base='essai'):
+    subprocess.run(['psql', '-X', '-q', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres', '-d', base,
+                    '-v', 'ON_ERROR_STOP=1', '-f', '-'], input=sql.encode(), timeout=60, check=True)
+
+
+def chemin(motif):
+    p = {**PARAMS, **PARAMS_ROUTE.get(motif, {})}
+    return re.sub(r'\{\*?(\w+)\}', lambda m: p.get(m.group(1), 'essai'), motif)
+
+
+def trouves(corps):
+    return sorted({d for r, d in REPERES.items() if re.search(r, corps)})
+
+
+def outils_mcp():
+    """Chemins lus par rtkc-mcp : la route GET de chaque outil."""
+    texte = (ICI.parent / 'src' / 'mcp_tools.h').read_text()
+    return re.findall(r'^\t\{"(\w+)", "[^\n]*?", "(/[^"]+)", \{', texte, re.M)
+
+
+def essais(args, st, racine):
+    port = banc.port_libre()
+    hub = banc.Hub('c-portee-ia', Path(args.c).resolve(), banc.env_hub(st, 'essai', port, racine), port, racine)
+    try:
+        hub.attendre(120)
+        s, b = appel(port, 'POST', '/api/v1/auth/login', None, {'username': 'admin', 'password': st['admin_password']})
+        admin = json.loads(b)['token']
+        ids = {}
+        for role in ('owner', 'viewer', 'operator'):
+            nom = {'owner': 'repcompte-proprio', 'viewer': 'repcompte-lecteur', 'operator': 'repcompte-operateur'}[role]
+            mdp = secrets.token_urlsafe(18)
+            s, b = appel(port, 'POST', '/api/v1/users', admin, {'username': nom, 'password': mdp, 'role': role})
+            ids[role] = json.loads(b)['id']
+        s, b = appel(port, 'POST', '/api/v1/auth/login', None, {'username': nom, 'password': mdp})
+        operateur = json.loads(b)['token']
+        psql(st['pg_port'], GRAINE.format(proprio=ids['owner']))
+        s, b = appel(port, 'POST', '/api/v1/network/adopt', operateur, {'mountpoints': ['ESSAI_A']})
+        verifier("référence alignée sur le réseau par l'opérateur", s == 200 and json.loads(b)['adopted'] == 1, f'{s} {b[:200]}')
+        s, b = appel(port, 'GET', '/api/v1/alerts?open=false', admin)
+        textes = [a['message'] for a in json.loads(b)]
+        verifier("alerte d'alignement : numéro du compte, pas son nom",
+                 any(f"par le compte n° {ids['operator']} : E +0.010 N +0.020 U +0.030 m" in t for t in textes), textes)
+
+        def compte_ia():
+            s, b = appel(port, 'POST', '/api/v1/agents', admin, {'name': 'essai', 'missions': 'essai', 'expires_days': 1})
+            return json.loads(b)['token']
+
+        ia, n = compte_ia(), 0
+        s, b = appel(port, 'POST', '/api/v1/agent/proposals', ia, {'kind': 'note', 'title': 'Essai', 'rationale': 'Essai'})
+        s, b = appel(port, 'POST', f"/api/v1/agent/proposals/{json.loads(b)['id']}/approve", operateur)
+        verifier("proposition approuvée par l'opérateur", s == 200, f'{s} {b[:200]}')
+        s, b = appel(port, 'GET', '/api/v1/agent/proposals', ia)
+        verifier('proposition approuvée : visible du compte IA, sans le nom de qui a décidé',
+                 [(p['status'], p['decided_by']) for p in json.loads(b)['proposals']] == [('noted', None)], b[:300])
+        s, b = appel(port, 'GET', '/api/v1/agent/proposals', admin)
+        verifier("témoin : l'administrateur voit qui a décidé", 'repcompte-operateur' in b, b[:300])
+        routes = [m for m, _ in routes_get()]
+        verifier('routes GET lues dans src/routes_table.c', len(routes) > 250, f'{len(routes)}')
+        verifier('chaque lecture permise est une route du hub', LECTURES <= set(routes), LECTURES - set(routes))
+        outils = outils_mcp()
+        verifier('outils de rtkc-mcp trouvés', len(outils) >= 17, f'{len(outils)}')
+        for nom, route in outils:
+            if nom != 'reports':  # réservé aux opérateurs : refusé à tout compte IA, comme avant
+                verifier(f'outil {nom} de rtkc-mcp permis', route in LECTURES, route)
+        vus = set()
+        for motif, c in [(m, chemin(m)) for m in routes] + [(v.split('?')[0], v) for v in VARIANTES]:
+            n += 1
+            if n % 100 == 0:  # quota de 120 requêtes par minute et par compte
+                ia = compte_ia()
+            anonyme, _ = appel(port, 'GET', c)
+            s, corps = appel(port, 'GET', c, ia)
+            s_adm, corps_adm = appel(port, 'GET', c, admin)
+            vus |= set(trouves(corps_adm))
+            # la recherche rend la question posée (« q ») : elle vient du demandeur
+            fuites = trouves(re.sub(r'"q":"[^"]*",', '', corps))
+            if args.liste:
+                print(f'{c} : sans compte {anonyme}, IA {s}, administrateur {s_adm}'
+                      + (f" ; à l'IA : {', '.join(fuites)}" if fuites else '')
+                      + (f" ; à l'administrateur : {', '.join(trouves(corps_adm))}" if trouves(corps_adm) else ''))
+            verifier(f'{c} : rien de personnel', not fuites, f'{s} {fuites}')
+            if motif in LECTURES:
+                verifier(f'{c} : lecture permise', s == s_adm, f'IA {s}, administrateur {s_adm} {corps[:200]}')
+            elif anonyme == 401:
+                # 401 : routes à jeton de station ou d'appareil, qui ne connaissent pas les comptes
+                verifier(f'{c} : refusée au compte IA', s in (401, 403), f'{s}')
+            else:  # page ou route sans compte : le jeton n'ouvre rien de plus
+                verifier(f'{c} : comme sans compte', s in (anonyme, 401, 403), f'IA {s}, sans compte {anonyme}')
+        verifier("témoin : l'administrateur retrouve les repères", TEMOINS <= vus, TEMOINS - vus)
+
+        print('Les usages permis restent utiles')
+        ia = compte_ia()
+        s, b = appel(port, 'GET', '/api/v1/bases', ia)
+        b0 = json.loads(b)['items'][0]
+        verifier('bases : nom, état et position approchée', (b0['mountpoint'], b0['state'], b0['lat'], b0['lon'])
+                 == ('ESSAI_A', 'active', 10.5, 20.5), b0)
+        s, b = appel(port, 'GET', '/api/v1/alerts', ia)
+        cles = [a['key'] for a in json.loads(b)]
+        verifier('alertes : celles de la base, ni sécurité, ni appairage, ni alignement',
+                 {'essai:silence', 'vpn:outside:ESSAI_A'} <= set(cles)
+                 and not [k for k in cles if k.startswith(('securite:', 'pairing', 'network:adopt:'))], cles)
+        s, b = appel(port, 'GET', '/api/v1/search?q=ESSAI', ia)
+        verifier('recherche : bases et alertes seulement', [g['key'] for g in json.loads(b)['groups']][:2] == ['bases', 'alerts']
+                 and not {'sessions', 'reports'} & {g['key'] for g in json.loads(b)['groups']}, b[:300])
+        for q in ('198.51.100.23', 'REP-AGENT-ROVER', 'reprovdevice1', '203.0.113.77', 'repcompte', '203.0.113.88', '203.0.113',
+                  '203.0', 'REP-STATION', 'repcompte-operateur', '2001:db8'):
+            s, b = appel(port, 'GET', f'/api/v1/search?q={q}', ia)
+            verifier(f'recherche de « {q} » : rien à confirmer', s == 200 and json.loads(b)['total'] == 0, b[:300])
+        s, b = appel(port, 'GET', '/api/v1/rovers/stats', ia)
+        verifier('statistiques des rovers : comptes, sans carte', json.loads(b)['sessions'] == 4
+                 and json.loads(b)['heatmap'] == [], b[:300])
+        s, b = appel(port, 'GET', '/api/v1/rovers/stats', admin)
+        verifier("témoin : l'administrateur a la carte", len(json.loads(b)['heatmap']) > 0, b[:300])
+        s, b = appel(port, 'POST', '/api/v1/agent/proposals', ia, {'kind': 'note', 'title': 'Essai', 'rationale': 'Essai'})
+        verifier('proposition déposée', s == 200, f'{s} {b[:200]}')
+        s, _ = appel(port, 'GET', '/api/v1/route-nouvelle', ia)
+        verifier('chemin inconnu : rien', s in (403, 404), f'{s}')
+    finally:
+        code = hub.arreter()
+    verifier('arrêt propre', code == 0, f'code {code}')
+    journal = (racine / 'c-portee-ia.log').read_text(errors='replace')
+    verifier("journal sans rapport d'assainisseur", 'ERROR: AddressSanitizer' not in journal
+             and 'runtime error' not in journal and 'LeakSanitizer' not in journal)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
+    ap.add_argument('--liste', action='store_true', help='dit, route par route, ce qui sort')
+    args = ap.parse_args()
+    m = re.match(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', os.environ.get('MH_PUB_DB_URL', ''))
+    if not m:
+        sys.exit('essai_portee_ia : à lancer par tools/base_jetable.sh (MH_PUB_DB_URL absent)')
+    st = {'pg_port': int(m.group(1)), 'port_ferme': banc.port_libre(), 'hub_db_password': 'sans-objet',
+          'jwt_secret': secrets.token_urlsafe(48), 'admin_password': secrets.token_urlsafe(18),
+          'mapi_password': secrets.token_urlsafe(18)}
+    psql(st['pg_port'], 'CREATE ROLE hub LOGIN;\nCREATE DATABASE essai OWNER hub;', 'postgres')
+    racine = Path(tempfile.mkdtemp(prefix='essai-portee-ia.'))
+    try:
+        essais(args, st, racine)
+    finally:
+        shutil.rmtree(racine, ignore_errors=True)
+    print(f'essai_portee_ia : {passes} vérifications passées, {len(echecs)} échec(s)')
+    sys.exit(1 if echecs else 0)
+
+
+if __name__ == '__main__':
+    main()

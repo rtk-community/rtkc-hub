@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C, page « Système › Déplacement SSD » : données du hub :
+// Interface Vigie du hub C, page « Système › Disques » : données du hub :
 //   GET /api/v1/host?detail=c (avec « transport », propre au hub C ; relevé de l'agent de la machine : disques, type, santé SMART, volumes, place
 //   des données du hub), POST /api/v1/host/storage {command: status | preview | apply} (contrôleur
 //   de stockage : données déplaçables, SSD de destination, plan, application confirmée).
@@ -95,7 +95,7 @@
         var listes = (ds.length > 1 ? S.champ("dq-quoi", x.quoi, S.brouillon("dq-quoi", ds[0][0]), { choix: ds, valeurs: true }) : "") +
           (tg.length > 1 ? S.champ("dq-vers", x.vers, S.brouillon("dq-vers", tg[0][0]), { choix: tg, valeurs: true }) : "");
         c += (listes ? '<div class="fg fg2" style="margin-top:14px">' + listes + "</div>" : "") +
-          S.rangee(S.bouton(ds.length === 1 && x.preparerDe[ds[0][0]] || x.preparer, { icone: "fleche", act: "preparer", donnee: { quoi: ds[0][0], vers: tg[0][0] } }));
+          S.rangee(S.bouton(ds.length === 1 && x.preparerDe[ds[0][0]] || x.preparer, { icone: "fleche", maj: true, act: "preparer", donnee: { quoi: ds[0][0], vers: tg[0][0] } })) + S.gele(lg);
       }
     } else {
       c += S.message("warn", x.indispo);
@@ -134,7 +134,7 @@
             return api("/api/v1/host/storage", { methode: "POST", corps: { command: "apply", plan_token: p.plan_token, confirmed: true } }).then(function (r) {
               S.annoncer("deplacer", r && r.phase === "applied" && r.original_retained ? "ok" : "warn", r && r.phase === "applied" && r.original_retained ? x.fait : x.incertain);
               outils.rafraichir();
-            }, function () { S.annoncer("deplacer", "warn", x.incertain); outils.rafraichir(); });
+            }, function (e) { S.annoncer("deplacer", "warn", e.statut === 409 ? e.message : x.incertain); outils.rafraichir(); });
           }, b);
         }, function () { b.disabled = false; S.annoncer("deplacer", "err", x.refuse); outils.rendre(); });
       }
@@ -149,6 +149,6 @@
     var t = telephone();
     if (largeur !== null && t !== largeur && rendreLa) { largeur = t; rendreLa(); }
   });
-  Vigie.page({ onglet: "serveur.html", sous: "disques.html", titre: { fr: "Déplacement SSD", en: "SSD relocation" }, charger: charger, intervalle: 60000,
+  Vigie.page({ onglet: "serveur.html", sous: "disques.html", titre: { fr: "Disques", en: "Disks" }, charger: charger, intervalle: 60000,
     contenu: function (lg, d) { largeur = telephone(); return contenu(lg, d); }, brancher: brancher });
 })();

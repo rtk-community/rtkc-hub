@@ -30,7 +30,7 @@
     "liaison fermée": "link closed",
     "adaptateur inconnu": "unknown adapter",
     "adaptateur USB non reconnu (": "unrecognised USB adapter (",
-    "adaptateur Prolific PL2303 : pas pris en charge par l'application web (application Android à venir)": "Prolific PL2303 adapter: not supported by the web app (Android app to come)",
+    "adaptateur Prolific PL2303 : pas pris en charge ; utilisez un adaptateur FTDI, CP210x ou CH340/CH341": "Prolific PL2303 adapter: not supported; use an FTDI, CP210x or CH340/CH341 adapter",
     "écriture USB refusée (": "USB write refused (",
     "liaison USB perdue (": "USB link lost (",
     "détaché": "detached",
@@ -306,7 +306,7 @@
         throw new Error(T("adaptateur USB non reconnu (") + hex4(this.dev.vendorId) + ":" + hex4(this.dev.productId) + ")");
       }
       if (this.driver === "pl2303") {
-        throw new Error(T("adaptateur Prolific PL2303 : pas pris en charge par l'application web (application Android à venir)"));
+        throw new Error(T("adaptateur Prolific PL2303 : pas pris en charge ; utilisez un adaptateur FTDI, CP210x ou CH340/CH341"));
       }
       const d = this.dev;
       await d.open();

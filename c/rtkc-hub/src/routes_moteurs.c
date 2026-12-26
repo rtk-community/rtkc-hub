@@ -31,7 +31,7 @@ NODISCARD static json_t *virtual_snapshot(mh_db *db)
 	return doc;
 }
 
-NODISCARD static int64_t virtual_time_ms(const json_t *doc)
+NODISCARD int64_t mh_virtual_time_ms(const json_t *doc)
 {
 	const json_t *at = json_object_get(doc, "at");
 	int64_t seconds, ms;
@@ -105,7 +105,7 @@ static void show(mh_ctx *c, action act, const json_t *virtuals, const char *conf
 	if (!preferences)
 		preferences = json_pack("{s:n,s:n}", "recommendation_revision", "recommendations");
 	mh_engine_inputs inputs = {.observed=data, .desired=desired, .preferences=preferences,
-		.virtuals=virtuals, .virtuals_ms=virtual_time_ms(virtuals), .now_ms=(int64_t)(now * 1000.0)};
+		.virtuals=virtuals, .virtuals_ms=mh_virtual_time_ms(virtuals), .now_ms=(int64_t)(now * 1000.0)};
 	json_t *doc = act == MOUNTS ? mh_engine_mounts(&inputs) : mh_engines(&inputs);
 	if (act == STATUS) {
 		if (json_object_set(data, "engine", mh_engine_get(doc, "vbs-plus")))

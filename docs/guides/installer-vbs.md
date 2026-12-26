@@ -39,7 +39,7 @@ Qui fait quoi :
 - le **caster** envoie vers `vbsd` un rover dont la base la plus proche est entre 13 et 60 km
   (`vbs_min_km` et `vbs_max_km` dans `deploy/caster/caster-vbs.yaml`) ;
 - le **hub** écrit les fichiers dont `vbsd` a besoin, allume ou éteint la fonction, et montre
-  son état dans Vigie (**Réseau › VBS**).
+  son état dans Vigie (**Réseau › NEAR et VBS › VBS**).
 
 Il arrive que `vbsd` refuse une position. Il répond alors « 404 ». Deux causes : pas assez de
 bases autour, ou une base absente du document de coordonnées. Dans ce cas, **le caster sert au
@@ -138,7 +138,7 @@ sans moteur.
    « Mode démonstration », interrupteur « Montrer des bases et des rovers fictifs ». Il s'éteint
    aussi tout seul à la première vraie base.
 
-5. **Ouvrez Réseau › VBS.** La page s'appelle « VBS (station virtuelle) ». Elle affiche
+5. **Ouvrez Réseau › NEAR et VBS › VBS.** La page s'appelle « VBS (station virtuelle) ». Elle affiche
    « Éteinte sur ce hub ».
 
 6. **Cliquez sur « Allumer le VBS »** et confirmez. Seul un administrateur voit ce bouton. Le
@@ -198,7 +198,7 @@ montrée sur la carte, 60 km est la distance jusqu'où le caster envoie un rover
 
 Deux réglages se font dans Vigie :
 
-- **Taille et forme des tuiles**, par zone (page Réseau › VBS, administrateur) : interrupteur
+- **Taille et forme des tuiles**, par zone (page Réseau › NEAR et VBS › VBS, administrateur) : interrupteur
   « Régler les tuiles par zone », « Hexagones » ou « Carrés », « Surface d'une tuile (km²) », de
   25 à 2 500 km², puis **« Enregistrer et activer »**. **Ce réglage n'a pas d'effet avec le
   moteur construit par la recette** : la version de `vbsd` qu'elle télécharge ne connaît pas
@@ -218,7 +218,7 @@ Deux réglages se font dans Vigie :
 
 ## Vérifier que ça marche
 
-Dans **Réseau › VBS**, la carte « État observé » montre ce que le hub constate, ligne par ligne :
+Dans **Réseau › NEAR et VBS › VBS**, la carte « État observé » montre ce que le hub constate, ligne par ligne :
 
 | Ligne | Ce qu'il faut lire |
 | --- | --- |
@@ -251,7 +251,7 @@ Pour aller plus loin :
 
 ## Éteindre
 
-1. Dans **Réseau › VBS**, cliquez sur **« Éteindre le VBS »** et confirmez (administrateur). Le
+1. Dans **Réseau › NEAR et VBS › VBS**, cliquez sur **« Éteindre le VBS »** et confirmez (administrateur). Le
    point de montage `VBS` quitte la sourcetable, `vbsd` reçoit la consigne de repos et le caster
    ne le contacte plus. Les rovers connectés au VBS n'ont plus de base virtuelle.
 2. **Laissez le lanceur du moteur en marche**, même au repos : c'est lui qui efface les

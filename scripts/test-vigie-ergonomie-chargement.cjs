@@ -100,6 +100,8 @@ essai(async ({ page, ouvrir, bloc, api, lectures }) => {
   await page.evaluate(() => Vigie.rafraichir());
   verifierLectures('admin', lectures.slice(debut));
   api[bilan] = resume;
+  api['/api/v1/corrections'] = {schema:'rtkc.corrections/1',observed:{state:'ok'},bases:{total:0},
+    rovers:{total:0,fixed:0,other:0},lines:[],off:['vbs','tr','ssr']};
   api['/api/v1/sessions'] = [];
   for (const nom of ['caster.html', 'sessions.html', 'flux.html']) {
     const n = lectures.length;

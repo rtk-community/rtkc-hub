@@ -944,7 +944,7 @@ def main():
             print(f'dossier gardé : {racine}')
         else:
             shutil.rmtree(racine, ignore_errors=True)
-    print(f'essai_comptes_rovers : {passes} vérifications passées, {len(echecs)} échec(s)'
+    print(f'{Path(sys.argv[0]).stem} : {passes} vérifications passées, {len(echecs)} échec(s)'
           + (' : ' + ', '.join(echecs) if echecs else ''))
     sys.exit(code)
 

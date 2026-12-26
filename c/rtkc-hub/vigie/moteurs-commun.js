@@ -13,12 +13,14 @@ var Moteurs = (function () {
     virtual_station: ["Station de base virtuelle", "Virtual base station"],
     precise_positioning: ["Positionnement ponctuel précis", "Precise point positioning"],
     state_space: ["Corrections d’orbite et d’horloge des satellites", "Satellite orbit and clock corrections"],
-    ginan: ["Calculé par Ginan", "Computed by Ginan"], gnss: ["Calculs GNSS", "GNSS processing"],
-    disconnected: ["Pas encore branché", "Not connected yet"], readonly: ["Lecture seule", "Read only"],
-    license: ["Licence", "License"], planned: ["Rôle envisagé", "Planned role"],
-    ppp_rtk: ["PPP-RTK", "PPP-RTK"], position_control: ["Service de positions ou contrôle des bases", "Positioning service or base checks"],
-    output: ["Sortie prévue", "Planned output"], corrections: ["Corrections", "Corrections"],
-    positions_and_checks: ["Positions et contrôles", "Positions and checks"],
+    ownPage: ["Réglé dans sa propre page", "Set on its own page"], openPage: ["Ouvrir sa page", "Open its page"],
+    ownVbs: ["Station virtuelle calculée par vbsd, un programme installé à part. Son état et son interrupteur sont dans la page VBS.",
+      "Virtual station computed by vbsd, a program installed separately. Its status and its switch are on the VBS page."],
+    ownPpp: ["Le hub calcule la position précise de vos bases pour contrôler leurs coordonnées. Aucun flux n’est publié pour les rovers.",
+      "The hub computes the precise position of your bases to check their coordinates. No stream is published for rovers."],
+    ownSsr: ["Le hub combine les corrections de plusieurs fournisseurs et les publie sur son caster, quand la combinaison est allumée.",
+      "The hub combines corrections from several providers and publishes them on its caster, when the combination is on."],
+    readonly: ["Lecture seule", "Read only"],
     title: ["Moteurs de correction", "Correction engines"], observed: ["État observé", "Observed status"],
     label: ["Validation", "Validation"], evidence: ["Référence", "Evidence"], date: ["Observation UTC", "Observed at (UTC)"],
     cause: ["Cause", "Cause"], mount: ["Point de montage", "Mountpoint"], mounts: ["Points de montage disponibles", "Available mountpoints"],
@@ -121,13 +123,14 @@ var Moteurs = (function () {
     if (!e.connected || e.validation !== "unvalidated" || (!C.allume(e) && e.state !== "serving")) { return ""; }
     return '<strong class="mot-avertissement">' + t.onUnvalidated + "</strong>";
   }
+  // Moteurs que le catalogue ne pilote pas mais que le hub a vraiment : leur état se lit dans leur page.
+  // Tout autre moteur non relié (MRTKLIB, RTKLIB-EX : aucun programme dans le hub) n'est pas montré.
+  var PAGES = { vbs: ["vbs.html", "ownVbs"], ppp: ["positions.html#ppp-bases", "ownPpp"], ssr: ["ssr.html", "ownSsr"] };
+  function ailleurs(e) { return e && e.connected === false && Object.prototype.hasOwnProperty.call(PAGES, e.id) ? PAGES[e.id] : null; }
+  function montre(e) { return !!e && (e.connected !== false || !!ailleurs(e)); }
   function projet(t, e) {
-    var version = e.planned_version ? '<small>' + valeur(e.planned_version,t) +
-      (e.license ? " · " + t.license + " " + valeur(e.license,t) : "") + "</small>" : "";
-    var calculs = e.id === "ppp" || e.id === "ssr" ? '<div class="mot-bas"><span>' + t.ginan + "</span>" +
-      lien("ssr.html", t.more + " · " + t.gnss) + "</div>" : "";
-    return VC.note(t.disconnected) + validation(t,e) + version +
-      C.fiche([[t.planned, lib(t,e.role)], [t.output, lib(t,e.output)]]) + calculs;
+    var a = ailleurs(e);
+    return "<strong>" + t.ownPage + "</strong>" + VC.note(t[a[1]]) + '<div class="mot-bas">' + lien(a[0], t.openPage) + "</div>";
   }
   function carte(t, e, role) {
     var actif = e.connected === true, titre = valeur(e.name, t), edition = modifier(e, role) && typeof e.enabled === "boolean" &&
@@ -364,9 +367,10 @@ var Moteurs = (function () {
     var filters = {from:"",to:"",tile:""}, message = "", busy = false;
     function charger(api) {
       function lire(url) { return url ? VR.lire(api,url) : Promise.resolve(null); }
-      return lire("/api/v1/me").then(function (me) {
+      return Promise.all([lire("/api/v1/me"), VR.lireVbs(api)]).then(function (reponses) {
+        var me = reponses[0];
         if (typeof VigieMenus !== "undefined") { VigieMenus.reseau(me); }
-        var d = {role:me && me.role, op:VC.operateur(me)};
+        var d = {role:me && me.role, op:VC.operateur(me), vbs:reponses[1]};
         if (!d.op) {
           if (id || d.role !== "viewer") { return d; }
           return lire(API + "/mountpoints").then(function (r) { d.mounts = r && r.mountpoints; d.choices = r && r.choices; return d; });
@@ -393,9 +397,12 @@ var Moteurs = (function () {
     }
     function contenu(lg,d) {
       var t = mots(lg);
+      function titrePage(titre, texte, actions) {
+        return VR.ph(titre, texte, actions) + VR.rang2(lg, file, VR.eteints(d.vbs));
+      }
       if (!d.op) {
-        if (id || d.role !== "viewer") { return VR.ph(t.title,t.forbidden); }
-        return VR.ph(t.mounts, "") + '<section class="p mot-liste" id="engine-mountpoints">' + C.client(t,d) + "</section>";
+        if (id || d.role !== "viewer") { return titrePage(t.title,t.forbidden); }
+        return titrePage(t.mounts, "") + '<section class="p mot-liste" id="engine-mountpoints">' + C.client(t,d) + "</section>";
       }
       var refresh = VR.bouton(t.refresh, {icone:"recharger", attrs:' id="vbsp-refresh"'});
       var result = message && message.control ? C.refus(t,message.control) :
@@ -403,13 +410,13 @@ var Moteurs = (function () {
       if (!id) {
         var intro = lg === "en" ? "The switch requests a change. Status is based on observations reported by the service." :
           "L’interrupteur demande un changement. L’état affiché vient des observations du service.";
-        return VR.ph(t.title, intro, refresh) + result + C.bilan(t,d.control,"engine-budget") + '<div id="engines" class="mot-liste">' +
-          (d.engines.length ? C.catalogue(t,d,function (e) { return carte(t,e,d.role); }) : VC.note(t.unavailable)) + "</div>";
+        return titrePage(t.title, intro, refresh) + result + C.bilan(t,d.control,"engine-budget") + '<div id="engines" class="mot-liste">' +
+          (d.engines.some(montre) ? C.catalogue(t,Object.assign({},d,{engines:d.engines.filter(montre)}),function (e) { return carte(t,e,d.role); }) : VC.note(t.unavailable)) + "</div>";
       }
       var e = d.engine, back = lien("moteurs.html",t.title);
-      if (!e || !e.connected) { return VR.ph(e ? valeur(e.name,t) : t.title, e && e.connected === false ? t.disconnected : t.unavailable,back); }
-      var top = VR.ph(valeur(e.name,t), e.validation === "unvalidated" ?
-        (lg === "en" ? "Unvalidated engine. Reserved for trials." : "Moteur non validé. Réservé aux essais.") : t.observed, back + refresh);
+      if (!e || !e.connected) { return ailleurs(e) ? titrePage(valeur(e.name,t),t[ailleurs(e)[1]],lien(ailleurs(e)[0],t.openPage) + back) : titrePage(t.title,t.unavailable,back); }
+      var top = titrePage(valeur(e.name,t), e.validation === "unvalidated" ?
+        (lg === "en" ? "Experimental engine, not validated. Reserved for trials." : "Moteur expérimental, non validé. Réservé aux essais.") : t.observed, back + refresh);
       var nav = [["status","observed"],["map","map"],["journal","log"],["witnesses","witnesses"],["settings","settings"]].filter(function (k) {
         return k[0] === "status" || capable(e,k[0]);
       }).map(function (k) { return '<a href="#vbsp-' + (k[0] === "journal" ? "events" : k[0] === "witnesses" ? "witness-state" : k[0]) + '">' + t[k[1]] + "</a>"; }).join("");

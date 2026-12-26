@@ -45,6 +45,7 @@
 "hub_addresses:"
 "raw_mountpoints:"
 "ppp_rtk_mountpoints:"
+"near_respect_rights:"
 "blocklist_drop_on_reload:"
 "rtcm_filter:"
 "apply:"

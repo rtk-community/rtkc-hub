@@ -26,19 +26,27 @@ l'essai : [`adoption-ppp-resultats.json`](adoption-ppp-resultats.json).
 - Une moyenne calculée avec **d'autres réglages** que ceux de la base (repère, point, hauteur, antenne) est
   refusée (409), que le service PPP tourne ou non ; de même si rien ne dit avec quels réglages elle a été
   calculée. Détail : [`point-reference.md`](point-reference.md).
-- Le **minimum de solutions moyennées** est tenu par le serveur : 60 par défaut, réglé par
+- Le **minimum de solutions moyennées** est tenu par le serveur : 720 par défaut, réglé par
   l'administrateur seulement. Le `min_n` du client ne peut que le relever.
+- La **dernière solution** doit être fixe, en marche et avoir moins de 10 minutes ; sinon 409. Une moyenne
+  gardée d'un calcul arrêté n'est donc plus adoptable, même longue.
+- `expected_x`, `expected_y`, `expected_z` (ensemble, sinon 400) donnent la moyenne que l'opérateur a vue :
+  si celle du serveur s'en écarte de plus de **5 mm**, 409, à relire. Une moyenne bouge un peu à chaque
+  solution, la demander identique la ferait refuser presque toujours. C'est la moyenne du serveur qui est
+  enregistrée, jamais celle du client.
 - Si la mise à jour de la sourcetable échoue, l'adoption reste enregistrée ; l'échec est rendu dans
   la réponse (`sourcetable.ok = false`, avec son message), noté dans la fiche et au journal.
 - Vigie (fiche de la base, onglet « Accès et droits », Autres données) montre la dernière adoption
   avec son état honnête et, pour un opérateur, un bouton « Adopter la moyenne PPP » qui envoie une
-  clé d'idempotence et la génération attendue.
+  clé d'idempotence, la génération attendue et la moyenne montrée. **Réseau › SSR et PPP › Position des
+  bases** propose la même adoption ; les deux relisent la mesure juste avant d'envoyer, et redemandent
+  l'accord si elle a changé.
 
 ## Routes
 
 | Route | Rôle | Effet |
 |---|---|---|
-| `POST /api/v1/ppp/bases/{mp}/adopt?min_n=&expected_generation=` | opérateur | adopte la moyenne PPP ; en-tête facultatif `Idempotency-Key` (1 à 128 caractères ASCII visibles) |
+| `POST /api/v1/ppp/bases/{mp}/adopt?min_n=&expected_generation=&expected_x=&expected_y=&expected_z=` | opérateur | adopte la moyenne PPP ; en-tête facultatif `Idempotency-Key` (1 à 128 caractères ASCII visibles) |
 | `GET /api/v1/ppp/bases/{mp}/adoption` | personnel | 20 dernières adoptions de la base, minimum du serveur, génération en vigueur |
 | `GET /api/v1/ppp/adoption/settings` | personnel | minimum de solutions du serveur |
 | `PUT /api/v1/ppp/adoption/settings {"min_n"}` | administrateur | règle ce minimum (1 à 100 000) |
@@ -46,7 +54,9 @@ l'essai : [`adoption-ppp-resultats.json`](adoption-ppp-resultats.json).
 Réponse d'une adoption acceptée (200) : `adopted`, `ecef`, `n` comme le hub Rust, plus `adoption`
 (la fiche), `etat_texte`, `rejeu` (même clé déjà vue), `deja_en_vigueur`, `sourcetable`. Les
 erreurs gardent les statuts et les messages du Rust (400 « pas assez de solutions fixées moyennées
-(minimum N) pour MP », 403, 500), plus 409 (conflit, autre point, autres réglages) et 400 pour une clé mal formée.
+(minimum N) pour MP », 403, 500), plus 409 (conflit, autre point, autres réglages,
+solution non fixe, arrêtée ou trop vieille, moyenne changée depuis l'affichage) et 400 pour une clé mal
+formée ou une moyenne attendue incomplète.
 
 États d'une fiche : `diffusion_en_attente`, `diffusee_verifiee`, `aucun_relais`, `remplacee` (la
 référence a changé depuis par une autre voie : saisie, autre adoption).
@@ -63,7 +73,9 @@ corrige tout cela : c'est un écart voulu, déclaré
   `ppp:adoption_min_n` (rubrique `tables`), réponses 200 des deux adoptions du scénario `moteur_ppp`
   (rubrique `requetes` : le Rust est vérifié sur `"adopted":true`, le C sur sa fiche), minimum du
   serveur ramené à 1 dans la base du C du banc (rubrique `sql_avant_c`) pour comparer ce que les
-  deux hubs ont en commun, réglages notés avec chaque moyenne posée par un scénario (même rubrique) ;
+  deux hubs ont en commun, réglages notés avec chaque moyenne posée par un scénario (même rubrique),
+  solution rendue fixe et récente le temps de ces deux requêtes, dans la base du C seulement (`sql_avant`
+  et `sql_apres` de `requetes`) ;
   aucune comparaison n'est retirée ;
 - en tête de `src/routes_adoption.c` et de `src/transform_main.c`.
 
@@ -89,7 +101,9 @@ La référence des bases et leur historique (`bases`, `base_positions`) restent 
 ## Limites connues
 
 - `POST /api/v1/network/adopt` (alignement sur le réseau) et l'adoption d'un levé absolu
-  (`/api/v1/surveys/{id}/adopt`) n'ont pas encore ces garanties.
+  (`/api/v1/surveys/{id}/adopt`) n'ont pas toutes ces garanties : ni fiche, ni clé d'idempotence. Pour une
+  seule base, l'alignement accepte l'écart montré (`expected_de`, `expected_dn`, `expected_du`) et répond
+  409, sans rien écrire, s'il a changé de plus de 5 mm.
 - Le critère d'adoption ne regarde que le nombre de solutions moyennées, pas leur dispersion ni la
   durée couverte.
 - L'adoption ne change pas le repère ni le point d'antenne de la base : elle les note tels qu'ils

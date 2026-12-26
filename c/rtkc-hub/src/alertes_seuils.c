@@ -37,6 +37,7 @@ static const mh_seuil_env TABLE[] = {
 	{"serveur", "mem_used_pct", "", "%", 92, false, 0, 0},
 	{"serveur", "volume_warn_pct", "", "%", 90, false, 0, 0},
 	{"serveur", "volume_crit_pct", "", "%", 95, false, 0, 0},
+	{"serveur", "agent_silent_s", "", "s", 600, false, 0, 0},
 	{"serveur", "qc_stalled_s", "", "s", 300, false, 0, 0},
 	{"serveur", "cert_warn_days", "", "jours", 21, false, 0, 0},
 	{"serveur", "cert_crit_days", "", "jours", 7, false, 0, 0},

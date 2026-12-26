@@ -25,7 +25,7 @@
       intro: "Les agents qui surveillent le réseau. Ils proposent ; une personne décide. L’agent réseau interne n’utilise aucune IA extérieure.",
       interne: "Agent réseau interne", passage: "à chaque passage",
       para: function (p) { return "Il rapproche les verdicts des bases et les diagnostics des Stations. Quand un même problème touche au moins 2 bases et " + p + " % des bases suivies, c’est un <b>mode commun</b> : cause extérieure (constellation, ionosphère, caster central…). Alors aucune action automatique."; },
-      aujourdhui: "Aujourd’hui", maintenant: "Maintenant", aucunMode: "Aucun mode commun.",
+      aujourdhui: "Aujourd’hui", maintenant: "Maintenant", aucunMode: "Aucun mode commun.", rienCompare: "Aucune base suivie : il n’y a rien à rapprocher pour l’instant.",
       muettes: function (n) { return n > 1 ? " Les " + n + " bases muettes ont des causes locales différentes." : n === 1 ? " La base muette a une cause locale." : ""; },
       modeEnCours: function (e) { return "Mode commun « " + e.label + " » sur " + e.count + " bases sur " + e.total + " : " + e.cause + "."; },
       inconnuT: "Donnée inconnue", inconnu: "L’agent réseau n’a pas pu être lu. La valeur n’est pas zéro : elle n’est pas connue.", reessayer: "Réessayer",
@@ -72,7 +72,7 @@
       intro: "The agents that watch the network. They propose; a person decides. The internal network agent uses no outside AI.",
       interne: "Internal network agent", passage: "at each pass",
       para: function (p) { return "It matches base verdicts with Station diagnostics. When the same problem hits at least 2 bases and " + p + " % of followed bases, it is a <b>common mode</b> : an outside cause (constellation, ionosphere, central caster…). Then no automatic action."; },
-      aujourdhui: "Today", maintenant: "Now", aucunMode: "No common mode.",
+      aujourdhui: "Today", maintenant: "Now", aucunMode: "No common mode.", rienCompare: "No base followed: there is nothing to match yet.",
       muettes: function (n) { return n > 1 ? " The " + n + " silent bases have different local causes." : n === 1 ? " The silent base has a local cause." : ""; },
       modeEnCours: function (e) { return "Common mode “" + e.label + "” on " + e.count + " bases out of " + e.total + ": " + e.cause + "."; },
       inconnuT: "Data unknown", inconnu: "The network agent could not be read. The value is not zero: it is not known.", reessayer: "Try again",
@@ -153,7 +153,7 @@
     var ev = f.events || [];
     if (!ev.length) {
       var n = Array.isArray(d.muettes) ? d.muettes.length : 0;
-      corps += VA.constat("ok", t.aujourdhui, t.aucunMode + t.muettes(n));
+      corps += f.watched === 0 ? VA.para(t.rienCompare) : VA.constat("ok", t.aujourdhui, t.aucunMode + t.muettes(n));
     } else {
       corps += ev.map(function (e) {
         return VA.constat(NIV[e.level] || "warn", t.maintenant, VA.esc(t.modeEnCours({ label: e.label, count: VA.nb(e.count, lg), total: VA.nb(e.total, lg), cause: e.cause })));

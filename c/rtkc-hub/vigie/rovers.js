@@ -315,7 +315,8 @@
       var sol = VR.solution(r.q, lg), how = comment(r, lg);
       var alt = r.alt === null ? "—" : VR.nb(r.alt, lg), hs = r.sol === null ? "—" : VR.nb(r.sol, lg), v = r.vitesse === null ? "—" : VR.nb1(r.vitesse, lg);
       if (D) {
-        return '<tr><td class="m">' + nomRover(r, lg) + (r.demo ? Vigie.fictif(lg) : "") + "</td><td>" + VR.tword(r.kind, r.milieu, r.label, how, lg) + "</td><td>" + VR.texteZone(r, lg) + "</td>" +
+        // Nom et zone, les deux textes longs, passent à la ligne : toutes les colonnes tiennent, « Distance » comprise.
+        return '<tr><td class="m" style="white-space:normal;min-width:150px">' + nomRover(r, lg) + (r.demo ? Vigie.fictif(lg) : "") + "</td><td>" + VR.tword(r.kind, r.milieu, r.label, how, lg) + '</td><td style="white-space:normal;min-width:150px">' + VR.texteZone(r, lg) + "</td>" +
           '<td class="m" style="text-align:right">' + alt + '</td><td class="m" style="text-align:right">' + hs + '</td><td class="m" style="text-align:right">' + v + "</td>" +
           '<td class="m">' + (r.cap === null ? "—" : Math.round(r.cap) + "°") + "</td><td>" + VR.pill(sol[0], sol[1]) + '</td><td class="m">' + base(r, lg) + '</td><td class="m">' + km(r.s.distance_km, lg) + "</td></tr>";
       }

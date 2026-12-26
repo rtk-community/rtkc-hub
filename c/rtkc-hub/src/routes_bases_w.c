@@ -23,11 +23,13 @@
 #include "json.h"
 #include "log.h"
 #include "mapi.h"
+#include "outils_routes.h"
 #include "routes.h"
 #include "bases_validation.h"
 #include "bases_absentes.h"
 #include "routes_bases_regles.h"
 #include "routes_bases.h"
+#include "routes_near.h"
 #include "routes_meteo_commun.h"
 #include "sql_bases.h"
 #include "text.h"
@@ -229,7 +231,7 @@ out:
 enum {
 	U_ID, U_COUNTRY, U_NET, U_LAT, U_LON, U_QC, U_BENCH, U_OWNER, U_RX, U_RY, U_RZ, U_RHOST,
 	U_RPORT, U_RUSER, U_RPW, U_VPN, U_VBS, U_PPP, U_GINAN, U_RTK, U_RTKREF, U_RESET, U_FRAME,
-	U_POINT, U_ANT, U_ARP, U_DECID, U_DEC, U_N
+	U_POINT, U_ANT, U_ARP, U_DECID, U_DEC, U_NEAR, U_NEAR_MOTIF, U_N
 };
 
 /* Texte lié avec un octet nul : PostgreSQL le refuse quand sqlx l'envoie (erreur interne) ;
@@ -406,6 +408,23 @@ static int proprietaire_change(mh_ctx *c, mh_db *db, const char *mp, int64_t nou
 	return -1;
 }
 
+/* Base inconnue : 404 avant de parler de NEAR. */
+static int near_existe(mh_ctx *c, mh_db *db, const char *mp)
+{
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1", 1, v, nullptr);
+	int rc = mh_db_ok(r) && PQntuples(r) == 1 ? 0 : -1;
+	if (rc != 0) {
+		if (mh_db_ok(r))
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		else
+			mh_db_error(c, r);
+		mh_db_rollback(db);
+	}
+	PQclear(r);
+	return rc;
+}
+
 void mh_h_bases_update(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -426,7 +445,11 @@ void mh_h_bases_update(mh_ctx *c)
 		{.name = "rtk_reference", .type = MH_T_OPT_STR}, {.name = "reset_reference", .type = MH_T_OPT_BOOL},
 		{.name = "ref_frame", .type = MH_T_OPT_STR},   {.name = "ref_point", .type = MH_T_OPT_STR},
 		{.name = "antenna_real", .type = MH_T_OPT_STR}, {.name = "arp_height_m", .type = MH_T_OPT_F64},
-		{.name = "decipede_id", .type = MH_T_OPT_STR}, {.name = "decipede", .type = MH_T_OPT_VALUE}};
+		{.name = "decipede_id", .type = MH_T_OPT_STR}, {.name = "decipede", .type = MH_T_OPT_VALUE},
+		{.name = "near_excluded", .type = MH_T_OPT_BOOL, .c_seul = true},
+		{.name = "near_reason", .type = MH_T_OPT_STR, .c_seul = true}};
+	mh_near_demande near = {0};
+	json_t *near_changees = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	size_t mpl;
@@ -439,6 +462,11 @@ void mh_h_bases_update(mh_ctx *c)
 		goto fields;
 	bool mpnul = nul(mp, mpl);
 	bool operator = u.role >= MH_ROLE_OPERATOR;
+	/* NEAR (propre au hub C, routes_near.h) : le propriétaire le voit, l'équipe le règle. */
+	if ((f[U_NEAR].present || f[U_NEAR_MOTIF].present) && !mh_require(c, &u, MH_ROLE_OPERATOR))
+		goto fields;
+	if (mh_near_demande_lire(c, &f[U_NEAR], &f[U_NEAR_MOTIF], &near) != 0)
+		goto fields;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
 		goto fields;
@@ -659,6 +687,25 @@ void mh_h_bases_update(mh_ctx *c)
 				goto fields;
 		}
 	}
+	if (near.demande) {
+		mh_buf un;
+		mh_buf_init(&un, 0);
+		char *noms[1] = {(char *)(uintptr_t)mp};
+		mh_pg_text_array(noms, &mpl, 1, &un);
+		int64_t ecartees;
+		int rc = -1;
+		if (mpnul || mh_buf_failed(&un)) {
+			mh_db_rollback(db);
+			mh_api_error(c, MH_E_INTERNAL, nullptr, mpnul ? "octet nul dans un texte" : "mémoire", 0);
+		} else {
+			rc = near_existe(c, db, mp);
+			if (rc == 0)
+				rc = mh_near_appliquer(c, db, &near, un.data, 1, mp, u.id, &near_changees, &ecartees);
+		}
+		mh_buf_free(&un);
+		if (rc != 0)
+			goto fields;
+	}
 	if (mh_db_commit(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
 		goto fields;
@@ -672,11 +719,16 @@ void mh_h_bases_update(mh_ctx *c)
 			mh_alert_resolve(db, k.data);
 		mh_buf_free(&k);
 	}
-	char err[512];
-	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
+	char err[512] = "";
+	int sync = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+	if (sync < 0)
 		mh_info("configuration du caster après modification : %s", err);
+	mh_near_journal(db, &near, near_changees, u.id);
 	json_t *b;
-	if (mh_bases_load(c, db, mp, mpl, &b) == 0) {
+	if (mh_bases_load(c, db, mp, mpl, &b) == 0 && mh_near_joindre_ou_liberer(c, db, b, mp) == 0) {
+		/* Enregistré n'est pas appliqué (propre au hub C) : dit dès que le caster n'a pas suivi. */
+		if (near.demande || sync < 0)
+			mh_near_dire_caster(&c->app->cfg, b, &u, sync, err);
 		mh_resp_json(c, 200, b);
 		/* Journal des bases (propre au hub C, désactivé par défaut) : auteur de la référence. */
 		bool xyz = f[U_RX].present && f[U_RY].present && f[U_RZ].present;
@@ -686,6 +738,8 @@ void mh_h_bases_update(mh_ctx *c)
 					      json_pack("{s:s}", "source", xyz ? "manual" : "rtcm1005"));
 	}
 fields:
+	json_decref(near_changees);
+	mh_near_demande_liberer(&near);
 	mh_fields_free(f, U_N);
 done:
 	mh_user_free(&u);
@@ -701,48 +755,40 @@ out:
 
 /* ------------------------------------------------------------------ POST /api/v1/bases/bulk */
 
-void mh_h_bases_bulk(mh_ctx *c)
+void mh_bases_filtre(mh_field q[MH_BASES_FILTRE_N])
 {
-	mh_db *db = mh_db_or_500(c);
-	if (!db)
-		return;
-	mh_user u;
-	mh_field q[7] = {{.name = "origin", .type = MH_T_OPT_STR}, {.name = "state", .type = MH_T_OPT_STR},
-			 {.name = "q", .type = MH_T_OPT_STR},	   {.name = "qc", .type = MH_T_OPT_BOOL},
-			 {.name = "bench", .type = MH_T_OPT_STR},  {.name = "limit", .type = MH_T_OPT_I64},
-			 {.name = "offset", .type = MH_T_OPT_I64}};
-	enum { S_QC, S_PPP, S_GINAN, S_RTK, S_VBS, S_VPN, S_N };
-	mh_field set[S_N] = {{.name = "qc_enabled", .type = MH_T_OPT_BOOL},
-			     {.name = "ppp_enabled", .type = MH_T_OPT_BOOL},
-			     {.name = "ginan_enabled", .type = MH_T_OPT_BOOL},
-			     {.name = "rtk_enabled", .type = MH_T_OPT_BOOL},
-			     {.name = "vbs_excluded", .type = MH_T_OPT_BOOL},
-			     {.name = "vpn_required", .type = MH_T_OPT_BOOL}};
-	mh_field f[3] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
-			 {.name = "filter", .type = MH_T_OPT_STRUCT, .sub = q, .nsub = 7, .sub_name = "ListQuery"},
-			 {.name = "set", .type = MH_T_STRUCT, .sub = set, .nsub = S_N, .sub_name = "BulkSet"}};
-	char **mps = nullptr;
-	size_t *mpl = nullptr, nmps = 0;
-	bool own = false; /* mps alloués ici (filtre) et non empruntés au corps */
-	mh_buf arr;
-	mh_buf_init(&arr, 0);
-	if (mh_auth_user(c, db, &u) != 0)
-		goto out;
-	if (mh_body(c, "BulkBody", f, 3) != 0)
-		goto done;
-	if (u.role < MH_ROLE_OPERATOR) {
-		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
-		goto fields;
+	static const mh_field Q[MH_BASES_FILTRE_N] = {
+		{.name = "origin", .type = MH_T_OPT_STR}, {.name = "state", .type = MH_T_OPT_STR},
+		{.name = "q", .type = MH_T_OPT_STR},	  {.name = "qc", .type = MH_T_OPT_BOOL},
+		{.name = "bench", .type = MH_T_OPT_STR},  {.name = "limit", .type = MH_T_OPT_I64},
+		{.name = "offset", .type = MH_T_OPT_I64}};
+	memcpy(q, Q, sizeof Q);
+}
+
+void mh_bases_choix_liberer(mh_bases_choix *ch)
+{
+	if (ch->a_moi) {
+		for (size_t i = 0; i < ch->n; i++)
+			free(ch->mps[i]);
+		free(ch->mps);
+		free(ch->mpl);
 	}
-	if (f[0].present && f[0].nsv > 0) {
-		mps = f[0].sv;
-		mpl = f[0].svl;
-		nmps = f[0].nsv;
-	} else if (f[1].present) {
+	*ch = (mh_bases_choix){0};
+}
+
+int mh_bases_choisir(mh_ctx *c, mh_db *db, const mh_field *noms, const mh_field *filtre,
+		     const mh_field q[MH_BASES_FILTRE_N], mh_bases_choix *out)
+{
+	*out = (mh_bases_choix){0};
+	if (noms->present && noms->nsv > 0) {
+		out->mps = noms->sv;
+		out->mpl = noms->svl;
+		out->n = noms->nsv;
+	} else if (filtre->present) {
 		for (int k = 0; k < 5; k++)
 			if (q[k].present && q[k].type == MH_T_OPT_STR && nul(q[k].s, q[k].len)) {
 				internal_nul(c);
-				goto fields;
+				return -1;
 			}
 		const char *v[5] = {opt(&q[0]), opt(&q[1]), opt(&q[2]), q[3].present ? bools(q[3].b) : nullptr,
 				    opt(&q[4])};
@@ -754,35 +800,78 @@ void mh_h_bases_bulk(mh_ctx *c)
 		if (!mh_db_ok(r)) {
 			mh_db_error(c, r);
 			PQclear(r);
-			goto fields;
+			return -1;
 		}
 		size_t n = (size_t)PQntuples(r);
-		own = true;
-		mps = n ? calloc(n, sizeof *mps) : nullptr;
-		mpl = n ? calloc(n, sizeof *mpl) : nullptr;
-		if (n && (!mps || !mpl)) {
+		out->a_moi = true;
+		out->mps = n ? calloc(n, sizeof *out->mps) : nullptr;
+		out->mpl = n ? calloc(n, sizeof *out->mpl) : nullptr;
+		if (n && (!out->mps || !out->mpl)) {
 			PQclear(r);
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
-			goto fields;
+			return -1;
 		}
 		for (size_t i = 0; i < n; i++) {
-			mpl[i] = (size_t)PQgetlength(r, (int)i, 0);
-			if (!(mps[i] = strndup(PQgetvalue(r, (int)i, 0), mpl[i]))) {
+			out->mpl[i] = (size_t)PQgetlength(r, (int)i, 0);
+			if (!(out->mps[i] = strndup(PQgetvalue(r, (int)i, 0), out->mpl[i]))) {
 				PQclear(r);
 				mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
-				goto fields;
+				return -1;
 			}
-			nmps = i + 1;
+			out->n = i + 1;
 		}
 		PQclear(r);
 	} else {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mountpoints ou filter requis", 0);
-		goto fields;
+		return -1;
 	}
-	if (nmps > 5000) {
+	if (out->n > MH_BASES_LOT_MAX) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "5000 bases au plus par action", 0);
+		return -1;
+	}
+	return 0;
+}
+
+void mh_h_bases_bulk(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field q[MH_BASES_FILTRE_N];
+	mh_bases_filtre(q);
+	enum { S_QC, S_PPP, S_GINAN, S_RTK, S_VBS, S_VPN, S_NEAR, S_NEAR_MOTIF, S_N };
+	mh_field set[S_N] = {{.name = "qc_enabled", .type = MH_T_OPT_BOOL},
+			     {.name = "ppp_enabled", .type = MH_T_OPT_BOOL},
+			     {.name = "ginan_enabled", .type = MH_T_OPT_BOOL},
+			     {.name = "rtk_enabled", .type = MH_T_OPT_BOOL},
+			     {.name = "vbs_excluded", .type = MH_T_OPT_BOOL},
+			     {.name = "vpn_required", .type = MH_T_OPT_BOOL},
+			     {.name = "near_excluded", .type = MH_T_OPT_BOOL, .c_seul = true},
+			     {.name = "near_reason", .type = MH_T_OPT_STR, .c_seul = true}};
+	mh_field f[3] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
+			 {.name = "filter", .type = MH_T_OPT_STRUCT, .sub = q, .nsub = MH_BASES_FILTRE_N, .sub_name = "ListQuery"},
+			 {.name = "set", .type = MH_T_STRUCT, .sub = set, .nsub = S_N, .sub_name = "BulkSet"}};
+	mh_bases_choix ch = {0};
+	mh_near_demande near = {0};
+	json_t *near_changees = nullptr;
+	int64_t near_ecartees = 0;
+	mh_buf arr;
+	mh_buf_init(&arr, 0);
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	if (mh_body(c, "BulkBody", f, 3) != 0)
+		goto done;
+	if (u.role < MH_ROLE_OPERATOR) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		goto fields;
 	}
+	if (mh_near_demande_lire(c, &set[S_NEAR], &set[S_NEAR_MOTIF], &near) != 0)
+		goto fields;
+	if (mh_bases_choisir(c, db, &f[0], &f[1], q, &ch) != 0)
+		goto fields;
+	char **mps = ch.mps;
+	const size_t *mpl = ch.mpl, nmps = ch.n;
 	bool anynul = false;
 	for (size_t i = 0; i < nmps; i++)
 		anynul = anynul || nul(mps[i], mpl[i]);
@@ -825,6 +914,18 @@ void mh_h_bases_bulk(mh_ctx *c)
 	BULK("vbs_excluded", S_VBS);
 	BULK("vpn_required", S_VPN);
 #undef BULK
+	/* NEAR (propre au hub C, routes_near.h). */
+	if (near.demande) {
+		if (anynul) {
+			mh_db_rollback(db);
+			internal_nul(c);
+			goto fields;
+		}
+		if (mh_near_appliquer(c, db, &near, arr.data, nmps, nullptr, u.id, &near_changees, &near_ecartees) != 0)
+			goto fields;
+		uint64_t k = json_array_size(near_changees);
+		n = k > n ? k : n;
+	}
 	if (mh_db_commit(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
 		goto fields;
@@ -841,18 +942,25 @@ void mh_h_bases_bulk(mh_ctx *c)
 				mh_alert_resolve(db, k.data);
 			mh_buf_free(&k);
 		}
-	char err[512];
-	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
+	char err[512] = "";
+	int sync = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+	if (sync < 0)
 		mh_info("configuration du caster après action groupée : %s", err);
 	mh_info("action groupée sur les bases (%zu bases, %" PRIu64 " changées)", nmps, n);
-	mh_resp_json(c, 200, json_pack("{s:I, s:I}", "selected", (json_int_t)nmps, "changed", (json_int_t)n));
-fields:
-	if (own) {
-		for (size_t i = 0; i < nmps; i++)
-			free(mps[i]);
-		free(mps);
-		free(mpl);
+	json_t *doc = json_pack("{s:I, s:I}", "selected", (json_int_t)nmps, "changed", (json_int_t)n);
+	if (doc && near.demande) {
+		mh_near_journal(db, &near, near_changees, u.id);
+		json_object_set_new(doc, "near", json_pack("{s:O, s:I}", "changed", near_changees, "skipped",
+							   (json_int_t)near_ecartees));
 	}
+	/* Enregistré n'est pas appliqué (propre au hub C) : dit dès que le caster n'a pas suivi. */
+	if (doc && (near.demande || sync < 0))
+		mh_near_dire_caster(&c->app->cfg, doc, &u, sync, err);
+	mh_resp_json(c, 200, doc);
+fields:
+	mh_bases_choix_liberer(&ch);
+	mh_near_demande_liberer(&near);
+	json_decref(near_changees);
 	mh_fields_free(f, 3);
 done:
 	mh_buf_free(&arr);

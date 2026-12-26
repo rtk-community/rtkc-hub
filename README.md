@@ -14,10 +14,12 @@ et les agriculteurs s'y connectent avec leur rover comme à n'importe quel caste
 Le logiciel des bases a son propre dépôt :
 **Station de RTK Community**, [`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station).
 
-![Page d'accueil du back-office : état du réseau, carte des bases, alertes, rovers connectés](docs/captures/hub-accueil.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
+  <img alt="Accueil de Vigie : 11 bases sur 12 diffusent, 20 rovers connectés, carte du réseau et liste des bases par pays" src="docs/captures/hub-accueil-clair.png">
+</picture>
 
-*Maquette de la page d'accueil. Toutes les valeurs sont inventées ; l'écran du logiciel peut
-différer.*
+*Écran réel du logiciel. Les bases et les rovers sont fictifs : ce sont ceux du mode démonstration.*
 
 > **Précision.** Le hub transporte et contrôle des corrections ; la précision obtenue par un
 > rover dépend des bases, de la distance, du matériel et des conditions. Ce dépôt ne promet
@@ -43,7 +45,7 @@ essais.
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
 | **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental ; éteint d'origine, à allumer base par base |
 | **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental, éteint d'origine ; le moteur Ginan lui-même n'est lancé par aucun essai du dépôt (un faux émetteur tient sa place) |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › NEAR et VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
 | **Base la plus proche** (`NEAR`) : un rover qui envoie sa position reçoit le flux d'une base du réseau, choisie par le caster | `caster` | en service, publié d'origine dans la table des sources ; le choix entre plusieurs bases et le changement de base quand le rover se déplace ne sont essayés qu'à la demande |
 
 Les fonctions nouvelles arrivent éteintes par défaut, à trois exceptions près : le mode
@@ -74,23 +76,58 @@ Un outil à part contrôle une migration de la base de données, en lecture seul
 disques, empreintes des tables avant et après) : [`deploy/bascule/README.md`](deploy/bascule/README.md).
 Il est éteint par défaut et n'a été essayé que sur des données fabriquées.
 
+## Les pages
+
+L'interface web du hub s'appelle **Vigie**. Elle est en français et en anglais, en thème sombre ou
+clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
+
+- **Accueil** : l'état du réseau d'un coup d'œil, avec la carte, les bases muettes et les alertes.
+- **Bases** : la liste et la carte des bases, une fiche par base, leur signal, l'appairage des Stations.
+- **Rovers** : les rovers connectés, leur carte et leurs comptes NTRIP.
+- **Alertes** : ce qui demande votre attention, et les seuils qui déclenchent une alerte.
+- **Statistiques** : le trafic et les rovers sur 24 heures, 7 jours ou 30 jours ; les historiques
+  détaillés sont éteints d'origine.
+- **Réseau** : le trajet des corrections, les sessions ouvertes et le caster. Les pages VBS, VBS+ et
+  SSR et PPP (position des bases, sources SSR, Ginan) sont expérimentales.
+- **Système** : le serveur, les mises à jour, les comptes et leurs droits, les données conservées.
+
+| | |
+| --- | --- |
+| ![Bases : filtres par région, état et situation, carte de France des bases et détail d'une base muette](docs/captures/hub-bases.png)<br>**Bases › Liste et carte** | ![Carte des rovers en France, avec un symbole par type : géomètre, engin agricole, bateau, drone, avion](docs/captures/hub-rovers-carte.png)<br>**Rovers › Carte** |
+| ![Rovers connectés : filtres, puis tableau avec type, zone, altitude, vitesse, solution et base servie](docs/captures/hub-rovers.png)<br>**Rovers › Connectés** | ![Statistiques sur 24 heures : courbe des rovers connectés et barres du trafic envoyé et reçu](docs/captures/hub-statistiques.png)<br>**Statistiques** |
+| ![Sessions ouvertes : point de montage, adresse, durée et volume de chaque rover, avec un bouton pour couper](docs/captures/hub-sessions.png)<br>**Réseau › Corrections › Connexions** | <img alt="Accueil de Vigie sur un téléphone : menu, état du réseau et chiffres clés" src="docs/captures/hub-accueil-telephone.png" width="260"><br>**Accueil sur téléphone** |
+
+*Écrans réels, données fictives du mode démonstration ; un clic agrandit l'image. Fond de carte :
+© OpenFreeMap, © OpenMapTiles, données © contributeurs OpenStreetMap.*
+
 ## Installation rapide
+
+La machine visée est un petit serveur ARM64 (par exemple un Raspberry Pi 5) ou x86, neuf, sous
+**Debian 13** minimale, avec 2 Go de mémoire et 10 Go libres au moins. Connecté en SSH :
+
+```bash
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh       # serveur loué : ajoutez --vps
+```
+
+Sans `sudo` sur la machine : passez en root avec `su -`, et tapez les mêmes lignes sans `sudo`.
+
+Le script [`installer-debian.sh`](deploy/installer-debian.sh) contrôle la machine, met Debian à
+jour après votre accord, télécharge la dernière version **publiée**, vérifie sa signature, puis
+lance l'installation dans `/opt/rtkc-hub`. S'il faut redémarrer, ou si la connexion est coupée,
+**relancez la même commande** : il reprend. Tant qu'aucune version n'est publiée, il le dit et
+s'arrête sans rien changer. Détails et usage sans question :
+[`docs/exploitation.md`](docs/exploitation.md#installation-sur-une-debian-13-neuve).
 
 Les versions publiées sont sur la page « Releases » du dépôt. Première version candidate :
 `1.0.0-rc.1`, pour essais ([notes de version](docs/notes-de-version/1.0.0-rc.1.md)).
-Chaque version est signée : téléchargez-la et vérifiez-la avant de l'installer, comme le décrit
-[`docs/publication.md`](docs/publication.md), paragraphe 5. On peut aussi installer depuis le
-dépôt, comme ci-dessous : on installe alors l'état du jour de la branche `main`, qui n'est pas
-une version publiée et n'est pas signé. La machine visée est un petit serveur ARM64 (par exemple
-un Raspberry Pi 5) sous **Debian 13** minimale.
+Pour tout faire à la main : [`docs/publication.md`](docs/publication.md), paragraphe 5. Pour
+essayer l'état du jour de la branche `main`, qui n'est ni publié ni signé :
+`git clone https://github.com/rtk-community/rtkc-hub`, puis `sudo ./deploy/install.sh` dans ce
+dossier.
 
-```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh            # options : sudo ./deploy/install.sh --help
-```
-
-Le script installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
+`deploy/install.sh`, que le premier script appelle, installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
 WireGuard, pose un pare-feu (`--sans-pare-feu` pour s'en passer), crée les secrets dans `.env`,
 construit les images sur la machine (15 à 30 minutes la première fois sur un Raspberry Pi,
 d'après le script : durée non mesurée) et démarre l'ensemble. Il demande le mot de passe du
@@ -100,15 +137,20 @@ fin, avec l'adresse du back-office : notez-le. Le pare-feu est retiré de lui-m�
 installé mais pas appliqué.
 
 Les essais automatiques vérifient que l'ensemble démarre dans Docker avec un fichier `.env`
-préparé comme le fait le script, sur une machine x86 et sans WireGuard. Le script entier
-(paquets, WireGuard, pare-feu) sur Debian 13 ou sur un Raspberry Pi, et l'option `--vps`, ne sont
-rejoués par aucun essai automatique.
+préparé comme le fait le script, sur une machine x86 et sans WireGuard. Ils jouent aussi
+`installer-debian.sh` dans un conteneur Debian 13 x86, jusqu'à l'appel de `deploy/install.sh`.
+`deploy/install.sh` en entier (paquets, WireGuard, pare-feu) sur Debian 13 ou sur un Raspberry Pi,
+et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 
-- Serveur loué (VPS x86) : `sudo ./deploy/install.sh --vps`, voir
+- Serveur loué (VPS x86) : option `--vps`, voir
   [`docs/deploiement-vps.md`](docs/deploiement-vps.md).
 - Choix de la machine : [`docs/materiel/micro-ordinateurs.md`](docs/materiel/micro-ordinateurs.md).
-- Mise à jour : `sudo ./deploy/update.sh` (sauvegarde de la base, récupération du code,
-  reconstruction, redémarrage).
+- Mise à jour du hub : `cd /opt/rtkc-hub && sudo ./deploy/update.sh` (sauvegarde de la base,
+  récupération du code, reconstruction, redémarrage). Un hub installé depuis une version publiée
+  passe à la dernière version publiée ; s'il n'y en a pas de plus récente, elle le dit et ne change
+  rien. `sudo ./deploy/update.sh main` prend le dernier code de `main`, publié ou non ; ensuite, ou
+  sur un hub installé depuis `main`, la commande sans option suit `main`. Elle signale les mises à
+  jour de Debian en attente, sans les installer.
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
 
 **Deux fonctions facultatives ont leur guide pas à pas**, à suivre une fois le hub installé :

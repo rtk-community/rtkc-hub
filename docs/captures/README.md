@@ -12,6 +12,16 @@ Règles pour chaque capture :
 - même nom de fichier que l'emplacement ci-dessous, au format PNG ;
 - relue par le propriétaire avant d'être ajoutée.
 
+## Images du README : `hub-*.png`
+
+Écrans réels du hub en mode démonstration. Elles se refont toutes d'une commande, depuis
+`c/rtkc-hub` (Node avec Playwright, Pillow et PostgreSQL installés) :
+
+    make captures-readme
+
+La liste des pages et leur cadrage sont dans `scripts/captures-readme.cjs`. Regarder chaque image
+avant de l'ajouter.
+
 ## Points virtuels du caster (NEAR) : `near/`
 
 | Emplacement | Ce qu'il montre |

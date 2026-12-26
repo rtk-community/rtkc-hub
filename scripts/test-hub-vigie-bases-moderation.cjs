@@ -71,8 +71,8 @@ const fr = (v, d) => {
   try {
     const A = await session('admin', a.mdp);
     const { p, api, vis, main, attendre } = A;
-    const voile = () => vis().locator('.voile');
-    const fermeVoile = () => p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) .voile'), null, { timeout: 15000 });
+    const voile = () => vis().locator('.ap[aria-labelledby=bm-question]');
+    const fermeVoile = () => p.waitForFunction(() => !document.querySelector('[data-lang]:not([hidden]) .ap[aria-labelledby=bm-question]'), null, { timeout: 15000 });
     const bases = (await api('GET', '/api/v1/bases?limit=2000')).j.items;
     const regles = (await api('GET', '/api/v1/moderation/base-rules')).j;
     const extras = (await api('GET', '/api/v1/bases-extras')).j;
@@ -83,191 +83,185 @@ const fr = (v, d) => {
     await attendre('BMQ1');
     eq(await main().locator('h1').innerText(), 'Modération des bases', 'titre de la page');
     // Cycle de vie : nombre de bases par état (API /bases).
-    const cycle = main().locator('.g > section').nth(0);
-    const parEtat = (s) => bases.filter((b) => b.state === s).length;
-    const blocs = await cycle.locator(':scope > div:nth-child(2) > span:not([aria-hidden])').allInnerTexts();
-    eq(blocs.map((x) => x.replace(/\s+/g, ' ').trim()), ['En validation ' + parEtat('validation'), 'Active ' + parEtat('active'), 'Dégradée ' + parEtat('degraded'),
-      'Quarantaine ' + parEtat('quarantine'), 'Archivée ' + parEtat('archived')], 'cycle de vie : bases par état (API /bases)');
-    ok((await cycle.innerText()).includes((bases.length - parEtat('archived')) + ' bases non archivées'), 'cycle de vie : bases non archivées');
-    // Filtres.
-    const filtre = main().locator('.g > section').nth(1);
-    const groupe = (nom) => filtre.locator(`[role=group][aria-label="${nom}"] > a`);
-    eq((await groupe('Motif').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()),
-      ['Tous 7', 'Muette 1', 'Position déplacée 1', 'Bouge autrement 1', 'Altitude incohérente 1', 'En mer 1', 'Réseau 1'], 'puces « Motif » : une base par motif');
-    const sits = { roof: 'Toit', ground_mast: 'Mât au sol', pylon: 'Pylône', coast: 'Littoral ou port', mountain: 'Montagne', offshore: 'En mer', mobile: 'Mobile (navire)' };
-    eq((await groupe('Situation').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()),
-      Object.keys(sits).filter((k) => extras.by_situation[k] > 0).map((k) => sits[k] + ' ' + extras.by_situation[k]), 'puces « Situation » : situations déclarées (API bases-extras)');
-    // À traiter.
-    const liste = main().locator('.g > section').nth(2);
-    const lignes = liste.locator('tbody tr');
-    const cellules = async () => (await lignes.evaluateAll((tr) => tr.map((r) => [...r.children].map((c) => c.innerText.trim()))));
-    let c = await cellules();
-    eq(c.map((r) => r[0]), ['BMQ1', 'BMM1', 'BMA1', 'BMV1', 'BMH1', 'BMOK', 'BMR1'], 'À traiter : quarantaine, dégradée, en validation, puis à regarder');
-    eq(c.map((r) => r[3]), ['quarantaine', 'dégradée', 'en validation', 'en validation', 'à regarder', 'à regarder', 'à regarder'], 'À traiter : états');
-    eq(c.map((r) => r[2]), ['Montagne', 'Mât au sol', 'Toit', '—', 'Montagne', '—', 'Littoral'], 'À traiter : situations déclarées');
-    const hp = regles.findings.find((f) => f.code === 'hors_plaque');
-    eq(c.map((r) => r[4]), ['position déplacée de 41 cm', 'muette depuis 7 h', 'altitude déclarée 1 560 m, mesurée 156 m (erreur de saisie ?)',
-      'en mer : dire si la base est fixe (plateforme) ou mobile (navire)', 'bouge de ' + fr(hp.deviation_mm_yr, 1) + ' mm/an autrement que sa plaque (glissement ?)',
-      'Essai : 2 reconnexions en 1 h', 'accès internet instable'], 'À traiter : motifs (surveillance, constats des règles, alerte ouverte)');
-    eq(c[3][1], 'Essai en mer · Mer', 'À traiter : base en mer, hors de tout pays');
-    ok(c[0][5].startsWith('automatique, ') && c[1][5].startsWith('automatique, ') && regles.decisions.BMQ1.by === 'watch' && regles.decisions.BMM1.by === 'regles',
-      'À traiter : décidé par la surveillance et par la règle (API decisions)');
-    eq(c[4][5], '—', 'À traiter : constat sans décision');
-    eq(await liste.locator('tbody tr').nth(4).locator('button').first().isDisabled(), true, 'À traiter : « Rétablir » sans objet pour une base active');
-    eq(await liste.locator('tbody tr').nth(4).locator('button').first().getAttribute('title'), 'Déjà active : rien à rétablir.', 'À traiter : « Rétablir » éteint, raison dite');
-    // Règles automatiques.
-    const rg = main().locator('.g > section').nth(3);
-    eq(await rg.locator('button[role=switch]').evaluateAll((x) => x.map((e) => e.getAttribute('aria-label'))),
-      ['Muette 30 min : activé', 'Position déplacée de plus de ' + fr(watch.config.move_warn_m * 100, 0) + ' cm : activé',
-        'Bouge autrement plus de 5 mm/an, mesuré sur 120 jours : activé', 'Altitude annoncée et mesurée à plus de 50 m d’écart : activé',
-        'Base mobile (navire) : activé', 'Base en mer non déclarée : activé'], 'règles : six interrupteurs allumés, seuil réel de la surveillance (API /watch)');
-    ok((await rg.innerText()).includes('→ dégradée (quarantaine automatique éteinte)'), 'règles : action réelle de « position déplacée » (quarantaine automatique éteinte)');
-    // Historique.
-    const hist = main().locator('.g > section').nth(4);
-    eq((await hist.innerText()).match(/BM..\s?: [^.]*\./g), ['BMQ1 : active → quarantaine (position déplacée).', 'BMM1 : active → dégradée (muette 30 min).'],
-      'historique : changements d\'état et leur raison (API history)');
+    const cycle = main().locator('#bm-ensemble');
+    const parEtat = s => bases.filter(b => b.state === s).length;
+    for (const k of ['active', 'validation', 'degraded', 'quarantine', 'archived']) {
+      eq(await cycle.locator('.rl li:has(i.' + k + ') b').innerText(), String(parEtat(k)), 'répartition réelle, ' + k);
+    }
+    ok((await cycle.innerText()).includes(String(bases.length - parEtat('archived'))), 'bases non archivées');
+    const filtre = main().locator('.mdt-liste'), lignes = main().locator('.at > li');
+    const ligne = mp => lignes.filter({ has: p.locator('.qui a', { hasText: new RegExp('^' + mp + '$') }) });
+    const noms = () => lignes.locator('.qui a').allTextContents();
+    const ouvrir = async mp => {
+      const l = ligne(mp);
+      if (await l.locator('.dt').count() === 0) await l.locator('[data-op=detail]').click();
+      await l.locator('.dt').waitFor();
+      return l.locator('.dt');
+    };
+    const action = async (mp, k) => (await ouvrir(mp)).locator('[data-op=' + k + ']');
+    const oui = () => voile().locator('[data-op=oui]').click();
+    const confirmer = async () => { await oui(); await fermeVoile(); };
+    eq(await noms(), ['BMQ1', 'BMV1', 'BMA1', 'BMR1', 'BMH1', 'BMOK', 'BMM1'], 'ordre des urgences puis base muette');
+    eq(await filtre.locator('.pmot button b').allTextContents(), ['6','1','1','1','1','1','1'], 'tous les motifs de la liste comptés');
+    eq(await main().locator('.mut3 li').count(), 1, 'muette seule, dans sa liste');
+    const hp = regles.findings.find(f => f.code === 'hors_plaque');
+    const motifs = {
+      BMQ1: ['Coupée','Montagne','41 cm','confiance 90 %','ppp : 40 sol., 0,410 m (H)'],
+      BMM1: ['Dégradée','Mât au sol','Muette depuis 7 h'],
+      BMA1: ['Diffuse déjà','Toit','1 560 m','156 m','erreur de saisie'],
+      BMV1: ['Diffuse déjà','Essai en mer','en mer','sur un navire'],
+      BMH1: ['En service','Montagne',fr(hp.deviation_mm_yr, 1) + ' mm par an','glissement'],
+      BMOK: ['En service','Essai : 2 reconnexions en 1 h'], BMR1: ['En service','Littoral','accès internet instable']
+    };
+    for (const [mp, faits] of Object.entries(motifs)) {
+      const det = await ouvrir(mp);
+      const texte = (await ligne(mp).innerText()).replace(/\s+/g,' ');
+      for (const fait of faits) ok(texte.includes(fait), mp + ' : ' + fait + ' dans ' + texte);
+      const decision = await det.locator('div:has(> dt:text-is("Décidé par")) dd').innerText();
+      if (mp === 'BMQ1' || mp === 'BMM1') {
+        eq(regles.decisions[mp].by, mp === 'BMQ1' ? 'watch' : 'regles', 'origine de la décision');
+        ok(decision.startsWith('automatique'), 'décision automatique dite');
+      } else if (mp === 'BMH1') eq(decision, '—', 'aucune décision sur le mouvement');
+      if (bases.find(b => b.mountpoint === mp).state === 'active') {
+        eq(await det.locator('[data-op=remettre]').count(), 0, 'pas de remise en service sur une base active');
+      }
+    }
+    const rg = main().locator('#bm-regles');
+    for (const k of ['muette','enabled','mobile','altitude','hors_plaque','mer']) {
+      eq(await rg.locator('#bw-' + k).getAttribute('aria-checked'), 'true', 'règle active ' + k);
+    }
+    ok((await rg.innerText()).includes('30 min') && (await rg.innerText()).includes('50 m'), 'seuils de silence et altitude');
+    eq(await rg.locator('input[name=bm-action]:checked').getAttribute('data-op'), 'action-' + regles.moved_action, 'effet réel à la détection');
+    const hist = main().locator('#bm-historique');
+    for (const texte of ['BMQ1 active → quarantaine · position déplacée','BMM1 active → dégradée · muette 30 min']) {
+      ok((await hist.innerText()).includes(texte), 'historique : ' + texte);
+    }
+    for (const [k, mp] of [['dep','BMQ1'],['mer','BMV1'],['alt','BMA1'],['res','BMR1'],['mvt','BMH1'],['autre','BMOK']]) {
+      await filtre.locator('[data-op=filtre-' + k + ']').click();
+      eq(await filtre.locator('.qui a').allTextContents(), [mp], 'motif ' + k);
+    }
+    await filtre.locator('[data-op=filtre-]').click();
+    const recherche = filtre.locator('#bm-recherche');
+    await recherche.fill('BMM1');
+    eq(await noms(), ['BMM1'], 'la recherche inclut la muette une seule fois');
+    await recherche.fill('introuvable');
+    ok((await filtre.innerText()).includes('Aucune base ne correspond.'), 'pas de faux bilan rassurant');
+    await recherche.fill('');
+    await filtre.locator('.bm-filtres summary').click();
+    const choisir = async (k, v) => {
+      const details = filtre.locator('.bm-filtres');
+      if (!await details.evaluate(e => e.open)) await details.locator('summary').click();
+      await filtre.locator('#bm-' + k).selectOption(v);
+    };
+    const situations = {roof:'Toit',ground_mast:'Mât au sol',pylon:'Pylône',coast:'Littoral ou port',mountain:'Montagne',offshore:'En mer',mobile:'Mobile (navire)'};
+    for (const [k, label] of Object.entries(situations)) {
+      if (!extras.by_situation[k]) continue;
+      eq(await filtre.locator('#bm-situation option[value=' + k + ']').textContent(), label, 'situation traduite');
+      await choisir('situation', k);
+      eq((await noms()).sort(), extras.items.filter(e => e.situation === k).map(e => e.mountpoint).sort(), 'situation ' + label);
+    }
+    await choisir('situation','');
+    eq((await noms()).length, 7, 'situation levée');
+    const pays = await filtre.locator('#bm-pays option').allTextContents();
+    ok(pays.includes('France'), 'zone France proposée');
+    await choisir('pays','France');
+    const france = extras.items.filter(e => e.country?.name === 'France' && bases.some(b => b.mountpoint === e.mountpoint && b.state !== 'archived'));
+    eq((await noms()).sort(), france.map(e => e.mountpoint).sort(), 'zone France seule');
+    await choisir('pays','');
+    eq((await noms()).length, 7, 'retour au monde entier');
 
-    // Filtres : motif, situation, zone.
-    await groupe('Motif').filter({ hasText: 'Muette' }).click();
-    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .g > section:nth-child(3)').querySelectorAll('tbody tr').length === 1);
-    eq((await cellules()).map((r) => r[0]), ['BMM1'], 'puce « Muette » : BMM1 seule');
-    await groupe('Motif').filter({ hasText: 'Tous' }).click();
-    await groupe('Situation').filter({ hasText: 'Montagne' }).click();
-    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .g > section:nth-child(3)').querySelectorAll('tbody tr').length === 2);
-    eq((await cellules()).map((r) => r[0]), ['BMQ1', 'BMH1'], 'puce « Montagne » : BMQ1 et BMH1');
-    await groupe('Situation').filter({ hasText: 'Montagne' }).click();
-    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .g > section:nth-child(3)').querySelectorAll('tbody tr').length === 7);
-    ok(true, 'puce « Montagne » à nouveau : filtre levé');
-    const pays = await p.locator('#bm-zone option').evaluateAll((o) => o.map((x) => [x.value, x.textContent]));
-    const fra = pays.find((x) => x[1] === 'France');
-    ok(!!fra, 'zone : la France proposée');
-    await p.selectOption('#bm-zone', fra[0]);
-    await p.waitForFunction(() => /Monde\s*›\s*France/.test(document.querySelector('[data-lang]:not([hidden]) main .g > section:nth-child(2)').innerText));
-    const dansFr = bases.filter((b) => b.state !== 'archived' && (b.country === fra[0] || ((extras.items.find((e) => e.mountpoint === b.mountpoint) || {}).country || {}).id === fra[0]));
-    eq((await cellules()).length, dansFr.length, 'zone France : bases de France seulement (fil « Monde › France »)');
-    await filtre.locator('nav a', { hasText: 'Monde' }).click();
-    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) main .g > section:nth-child(3)').querySelectorAll('tbody tr').length === 7);
-    ok(true, 'fil « Monde » : retour au monde entier');
-
-    // Rétablir BMM1 (dégradée par la règle).
-    await lignes.nth(1).getByRole('button', { name: 'Rétablir' }).click();
-    await voile().waitFor();
-    eq(await voile().locator('h2').innerText(), 'Rétablir BMM1 ?', 'rétablir : confirmation demandée');
-    await voile().getByRole('button', { name: 'Rétablir' }).click();
-    await fermeVoile();
-    eq((await api('GET', '/api/v1/bases/BMM1')).j.state, 'active', 'rétablir : BMM1 active, relue par l\'API');
-    await p.waitForFunction(() => /BMM1 : dégradée → active/.test(document.querySelector('[data-lang]:not([hidden]) main').innerText), null, { timeout: 15000 });
-    ok(true, 'historique : BMM1 dégradée → active');
-    const hrest = (await api('GET', '/api/v1/moderation/base-rules')).j.history.find((e) => e.mountpoint === 'BMM1' && e.to === 'active');
-    eq(hrest && hrest.by, 'operator', 'API history : rétablie par l\'équipe');
-    // Refus « en mer » : BMV1 ne se valide pas.
-    const lv = lignes.filter({ hasText: 'BMV1' });
-    await lv.getByRole('button', { name: 'Rétablir' }).click();
-    await voile().waitFor();
-    await voile().getByRole('button', { name: 'Rétablir' }).click();
+    await (await action('BMM1','remettre')).click();
+    eq(await voile().locator('#bm-question').innerText(), 'Remettre BMM1 en service ?', 'remise en service confirmée');
+    await confirmer();
+    eq((await api('GET','/api/v1/bases/BMM1')).j.state,'active','état rétabli relu par API');
+    await attendre('BMM1 dégradée → active');
+    const hrest = (await api('GET','/api/v1/moderation/base-rules')).j.history.find(e => e.mountpoint === 'BMM1' && e.to === 'active');
+    eq(hrest?.by, 'operator', 'remise en service par l’équipe');
+    await (await action('BMV1','valider')).click();
+    await oui();
     await voile().locator('[role=alert]').waitFor();
-    ok((await voile().innerText()).includes('base en mer non déclarée'), 'base en mer : validation refusée par le hub, raison affichée');
+    ok((await voile().innerText()).includes('base en mer non déclarée'), 'base en mer : refus expliqué');
+    ok(await voile().locator('#bm-question').evaluate(e=>e===document.activeElement), 'refus : le clavier reste dans la confirmation');
     await p.keyboard.press('Escape');
     await fermeVoile();
-    eq((await api('GET', '/api/v1/bases/BMV1')).j.state, 'validation', 'base en mer : reste en validation');
-    // Archiver BMR1.
-    await lignes.filter({ hasText: 'BMR1' }).getByRole('button', { name: 'Archiver' }).click();
-    await voile().waitFor();
-    await voile().getByRole('button', { name: 'Archiver' }).click();
-    await fermeVoile();
-    eq((await api('GET', '/api/v1/bases/BMR1')).j.state, 'archived', 'archiver : BMR1 archivée, relue par l\'API');
+    eq((await api('GET','/api/v1/bases/BMV1')).j.state, 'validation', 'base en mer : reste en validation');
+    await (await action('BMR1','archiver')).click();
+    await confirmer();
+    eq((await api('GET','/api/v1/bases/BMR1')).j.state,'archived','archivage relu par API');
 
-    // Interrupteur « Muette 30 min » à la souris, puis rallumé au clavier.
-    await rg.locator('button[role=switch]').first().click();
-    await voile().waitFor();
-    eq(await voile().locator('h2').innerText(), 'Couper la règle « Muette 30 min » ?', 'interrupteur : confirmation demandée');
-    await voile().getByRole('button', { name: 'Couper' }).click();
-    await fermeVoile();
-    eq((await api('GET', '/api/v1/moderation/base-rules')).j.rules.find((r) => r.code === 'muette').enabled, false, 'interrupteur : règle « muette » coupée, relue par l\'API');
-    await p.waitForFunction(() => !!document.querySelector('[data-lang]:not([hidden]) main button[role=switch][aria-checked="false"][aria-label="Muette 30 min : coupé"]'), null, { timeout: 15000 });
-    ok(true, 'interrupteur : affiché coupé');
-    await p.selectOption('#bm-regle', 'muette');
-    await p.click('#bm-regle-btn');
-    await voile().waitFor();
-    await voile().getByRole('button', { name: 'Rallumer' }).click();
-    await fermeVoile();
-    eq((await api('GET', '/api/v1/moderation/base-rules')).j.rules.find((r) => r.code === 'muette').enabled, true, 'clavier : règle « muette » rallumée, relue par l\'API');
+    const muette = rg.locator('#bw-muette');
+    for (const on of [false,true]) {
+      if (on) await muette.press('Space'); else await muette.click();
+      await rg.locator('#bw-muette[aria-checked="' + on + '"]').waitFor();
+      eq((await api('GET','/api/v1/moderation/base-rules')).j.rules.find(r => r.code === 'muette').enabled, on, 'règle relue après clic ou clavier');
+    }
+    for (const [k, etat] of [['degrader','degraded'],['quarantaine','quarantine']]) {
+      await (await action('BMOK', k)).press('Enter');
+      if (etat === 'quarantine') eq(await voile().locator('#bm-question').innerText(), 'Mettre BMOK en quarantaine ?', 'quarantaine confirmée');
+      await confirmer();
+      eq((await api('GET','/api/v1/bases/BMOK')).j.state,etat, 'clavier : ' + etat);
+    }
 
-    // Changement d'état au clavier : BMOK dégradée, puis en quarantaine.
-    await p.selectOption('#bm-base', 'BMOK');
-    await p.selectOption('#bm-etat', 'degraded');
-    await p.click('#bm-appliquer');
-    await voile().waitFor();
-    await voile().getByRole('button', { name: 'Confirmer' }).click();
-    await fermeVoile();
-    eq((await api('GET', '/api/v1/bases/BMOK')).j.state, 'degraded', 'clavier : BMOK dégradée, relue par l\'API');
-    await p.selectOption('#bm-base', 'BMOK');
-    await p.selectOption('#bm-etat', 'quarantine');
-    await p.click('#bm-appliquer');
-    await voile().waitFor();
-    eq(await voile().locator('h2').innerText(), 'Mettre BMOK en quarantaine ?', 'clavier : quarantaine confirmée à part');
-    await voile().getByRole('button', { name: 'Quarantaine' }).click();
-    await fermeVoile();
-    eq((await api('GET', '/api/v1/bases/BMOK')).j.state, 'quarantine', 'clavier : BMOK en quarantaine, relue par l\'API');
-
-    // Surveillance automatique : seuils refusés, puis persistance enregistrée.
-    await p.fill('#bw-move_crit_m', '0.01');
-    await p.click('#bw-enregistrer');
-    await p.locator('#vb-annonce').waitFor();
-    ok((await p.locator('#vb-annonce').innerText()).includes('seuil de quarantaine'), 'surveillance : seuils incohérents refusés avant l\'envoi');
-    eq((await api('GET', '/api/v1/watch')).j.config.move_crit_m, watch.config.move_crit_m, 'surveillance : rien d\'enregistré');
-    await p.goto(HUB + '/vigie/bases-moderation.html', { waitUntil: 'networkidle' });
-    await attendre('BMQ1');
-    await p.fill('#bw-sustain_min', '15');
-    await p.click('#bw-enregistrer');
-    await p.waitForFunction(() => /Surveillance automatique enregistrée/.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
-    eq((await api('GET', '/api/v1/watch')).j.config.sustain_min, 15, 'surveillance : persistance 15 min, relue par l\'API');
-    // Anomalies.
-    const ano = main().locator('section', { hasText: 'Anomalies détectées' });
-    const wb = (await api('GET', '/api/v1/watch/bases')).j.filter((w) => w.verdict !== 'ok');
-    eq(await ano.locator('tbody tr').count(), wb.length, 'anomalies : une ligne par diagnostic non conforme (API watch/bases)');
-    ok((await ano.innerText()).includes('ppp : 40 sol., 0,410 m (H)') && (await ano.innerText()).includes('confiance 90 %'), 'anomalies : indices et confiance');
-    // Réseau de lignes de base : adopter BMQ1.
-    const res = main().locator('section', { hasText: 'Réseau de lignes de base' });
-    eq(await res.locator('tbody tr').count(), 2, 'réseau : deux stations (API /network)');
+    await rg.locator('#bm-avance summary').click();
+    const seuil = rg.locator('#bw-move_crit_m');
+    await seuil.fill(String(watch.config.move_warn_m * 100));
+    await rg.locator('[data-op=seuils]').click();
+    await attendre('Le seuil pour couper doit dépasser celui pour avertir.');
+    eq((await api('GET','/api/v1/watch')).j.config.move_crit_m,watch.config.move_crit_m,'aucun seuil incohérent enregistré');
+    await seuil.fill(String(watch.config.move_crit_m * 100));
+    await rg.locator('#bw-sustain_min').fill('15');
+    await rg.locator('[data-op=seuils]').click();
+    await confirmer();
+    eq((await api('GET','/api/v1/watch')).j.config.sustain_min,15,'persistance de 15 minutes relue');
+    const wb = (await api('GET','/api/v1/watch/bases')).j.filter(w => w.verdict !== 'ok');
+    for (const w of wb) {
+      // Même une base archivée garde son diagnostic côté API jusqu'à la prochaine lecture.
+      const etat = (await api('GET','/api/v1/bases/' + w.mountpoint)).j.state;
+      eq(await ligne(w.mountpoint).count(), etat === 'archived' ? 0 : 1, 'diagnostic ' + w.mountpoint);
+    }
+    const res = main().locator('#bm-reseau');
+    await res.locator('summary').click();
+    eq(await res.locator('[data-station]').count(), 2, 'deux stations du réseau');
+    const adopter = () => ligne('BMQ1').locator('.lg1 [data-op=adopter]').click();
+    const aligner = () => res.locator('[data-op=aligner]').click();
     // Référence au repère au sol : la solution du réseau ne la remplace pas, et la page le dit.
     eq((await api('PATCH', '/api/v1/bases/BMQ1', { ref_point: 'marker' })).s, 200, 'réseau : BMQ1 déclarée au repère au sol');
-    await res.getByRole('button', { name: 'Adopter' }).click();
-    await voile().getByRole('button', { name: 'Adopter' }).click();
-    await p.waitForFunction(() => /repère au sol.*BMQ1/.test((document.querySelector('[data-lang]:not([hidden]) #bm-err') || {}).innerText || ''), null, { timeout: 15000 });
+    await adopter();
+    await oui();
+    await p.waitForFunction(() => /repère au sol.*BMQ1/.test((document.querySelector('[data-lang]:not([hidden]) .ap [role=alert]') || {}).innerText || ''), null, { timeout: 15000 });
     ok(true, 'réseau : BMQ1 seule, refus dit dans la fenêtre');
     await voile().getByRole('button', { name: 'Annuler' }).click();
     await fermeVoile();
     const q1 = (await api('GET', '/api/v1/bases/BMQ1')).j;
     eq((await api('PATCH', '/api/v1/bases/BMQ1', { ref_point: 'arp', ref_x: q1.ref_x, ref_y: q1.ref_y, ref_z: q1.ref_z })).s, 200, 'réseau : BMQ1 remise à l\'ARP avec ses coordonnées');
-    await res.getByRole('button', { name: 'Adopter' }).click();
+    await adopter();
     await voile().waitFor();
-    await voile().getByRole('button', { name: 'Adopter' }).click();
-    await p.waitForFunction(() => /1 référence alignée/.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
+    await oui();
+    await p.waitForFunction(() => /Positions adoptées 1/.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
     eq((await api('GET', '/api/v1/bases/BMQ1')).j.ref_source, 'réseau', 'réseau : référence de BMQ1 adoptée, relue par l\'API');
-    await res.getByRole('button', { name: 'Aligner les références sur le réseau' }).click();
+    await aligner();
     await voile().waitFor();
     await voile().getByRole('button', { name: 'Annuler' }).click();
     await fermeVoile();
     ok(true, 'réseau : alignement de toutes les références annulable');
     // Tout aligner avec une base au repère au sol : elle reste de côté, et la page le dit.
     eq((await api('PATCH', '/api/v1/bases/BMQ1', { ref_point: 'marker' })).s, 200, 'réseau : BMQ1 remise au repère au sol');
-    await res.getByRole('button', { name: 'Aligner les références sur le réseau' }).click();
-    await voile().getByRole('button', { name: /^Aligner/ }).click();
-    await p.waitForFunction(() => /1 référence alignée.*repère au sol : BMQ1/.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
+    await aligner();
+    await oui();
+    await p.waitForFunction(() => /Positions adoptées 1.*repère au sol : BMQ1/.test((document.getElementById('vb-annonce') || {}).innerText || ''), null, { timeout: 15000 });
     ok(true, 'réseau : tout aligner, BMQ1 laissée de côté et nommée');
     await fermeVoile();
 
     // Anglais.
     await vis().locator('button.dispb').click();
     await vis().locator('[data-act="en"]').click();
-    await attendre('Automatic rules');
-    ok((await main().innerText()).includes('Base moderation') && (await main().innerText()).includes('To handle'), 'anglais : page traduite');
+    await attendre('What the hub does by itself');
+    ok((await main().innerText()).includes('Base moderation') && (await main().innerText()).includes('to handle'), 'anglais : page traduite');
     // Téléphone.
     await p.setViewportSize({ width: 360, height: 800 });
     await p.goto(HUB + '/vigie/bases-moderation.html', { waitUntil: 'networkidle' });
     await attendre('BMQ1');
-    ok(await main().locator('.g > section').nth(2).locator('table').count() === 0, 'téléphone : liste « À traiter » sans tableau');
+    ok(await main().locator('.mdt-liste').locator('table').count() === 0, 'téléphone : liste « À traiter » sans tableau');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : aucun défilement de côté');
     await A.ctx.close();
 
@@ -280,12 +274,12 @@ const fr = (v, d) => {
     const L = await session('lecteur.moder', 'MotDePasseFactice-0012');
     await L.p.goto(HUB + '/vigie/bases-moderation.html', { waitUntil: 'networkidle' });
     await L.attendre('BMQ1');
-    eq(await L.main().getByRole('button', { name: 'Rétablir' }).count(), 0, 'lecteur : pas de « Rétablir »');
-    eq(await L.p.locator('#bw-enregistrer, #bm-appliquer, #bm-regle-btn').count(), 0, 'lecteur : ni réglage, ni changement d\'état, ni règle');
+    eq(await L.main().getByRole('button', { name: 'Remettre en service' }).count(), 0, 'lecteur : pas de « Rétablir »');
+    eq(await L.p.locator('[data-op=seuils], [data-op=quarantaine], [data-op=regle]').count(), 0, 'lecteur : ni réglage, ni changement d\'état, ni règle');
     ok((await L.main().innerText()).includes('Lecture seule'), 'lecteur : lecture seule annoncée');
     await L.main().locator('span[role=img]').first().click();
     await L.p.waitForTimeout(300);
-    eq(await L.vis().locator('.voile').count(), 0, 'lecteur : l\'interrupteur ne fait rien');
+    eq(await L.vis().locator('.ap[aria-labelledby=bm-question]').count(), 0, 'lecteur : l\'interrupteur ne fait rien');
     await L.ctx.close();
     const P = await session('proprio.moder', 'MotDePasseFactice-0012');
     eq((await P.api('GET', '/api/v1/moderation/base-rules')).s, 403, 'propriétaire : règles refusées par l\'API');
