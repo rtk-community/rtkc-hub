@@ -195,6 +195,25 @@ int main(void)
 				CHECK(strstr(t, POSEE) == nullptr);
 			}
 		}
+		/* serveur.js : le formulaire public de signalement, ouvert par un clic de la personne, et appairages.js : le
+		 * contrôle qui n'accepte que le protocole chiffré. Aucune des deux n'est chargée par la page ; chacune est
+		 * écrite une seule fois et effacée ici avant la recherche. */
+		static const struct {
+			const char *nom, *texte;
+		} SEULES[] = {
+			{"serveur.js", "new URL(\"https://github.com/rtk-community/rtkc-hub/issues/new\")"},
+			{"appairages.js", "u.protocol !== \"https:\""},
+		};
+		for (size_t k = 0; k < sizeof SEULES / sizeof SEULES[0]; k++) {
+			if (strcmp(f->nom, SEULES[k].nom) != 0)
+				continue;
+			char *l = strstr(t, SEULES[k].texte);
+			CHECK(l != nullptr);
+			if (l != nullptr) {
+				memset(l, ' ', strlen(SEULES[k].texte));
+				CHECK(strstr(t, SEULES[k].texte) == nullptr);
+			}
+		}
 		CHECK(strstr(t, "http:") == nullptr && strstr(t, "https:") == nullptr);
 		/* Feuille de style : aucune adresse sans protocole (« //hôte/… ») ; le script a des commentaires « // ». */
 		if (!strcmp(f->mime, "text/css; charset=utf-8"))

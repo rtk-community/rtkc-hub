@@ -32,7 +32,7 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"surv.incertain_reseau_contraire", "ne peut pas juger : écart réseau {0} m (horizontal) / {1} m (vertical) sous le seuil, alors que le contrôle du réseau dit que l'antenne a bougé"},
 	{"surv.incertain_reseau_partage", "ne peut pas juger : écart réseau {0} m (horizontal) / {1} m (vertical) au-delà du seuil, mais le contrôle du réseau ne dit pas que l'antenne a bougé"},
 	{"surv.incertain_partage", "ne peut pas juger : écart {0*} {1} m (horizontal) / {2} m (vertical) au-delà du seuil, mais pour {3} % des solutions seulement (il en faut {4} %)"},
-	{"appairage.demande", "demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station"},
+	{"appairage.demande", "demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages"},
 	{"appairage.auto", "validée automatiquement : Station « {0} » ({1}) reliée à la nouvelle base {2}, en validation ; annulable dans Bases › Appairages"},
 	{"rtk.mouvement_reference", "mouvement brusque de l'antenne de {0}, vu depuis deux bases qui la prennent pour référence ({1!} vu par {2}) : vérifier son support"},
 	{"ginan.muet", "Ginan ne publie pas sur {0} : conteneur ginan démarré (profil compose « ginan ») ? journal : docker compose logs ginan"},

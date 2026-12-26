@@ -51,6 +51,14 @@ bool mh_vbs_actif(mh_db *db, const mh_config *cfg)
 	return false;
 }
 
+/* Réglages NEAR d'origine : leur lecture en base a ses propres essais. */
+int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r)
+{
+	(void)db;
+	*r = (mh_near_reglage){.actif = true, .km = origine};
+	return 0;
+}
+
 PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals, const int *lens, const unsigned *types)
 {
 	(void)db;
@@ -86,6 +94,7 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
 	mh_config cfg = {.caster_hashed_auth = true, .sourcetable_header = "", .mapi_user = "exemple",
 			 .mapi_password = "exemple"};
 	table_source nouvelle = {0};
+	mh_near_reglage near = {0};
 	mh_buf st, auth, st_ref, auth_ref;
 	mh_buf_init(&st, 0);
 	mh_buf_init(&auth, 0);
@@ -97,7 +106,7 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
 	calculs_sources = lectures = 0;
 	preparer_sources(nullptr, &cfg);
 	valeur = apres;
-	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle));
+	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle, &near));
 	assert(lectures == 2 && calculs_sources == calculs && nouvelle.n == (size_t)n);
 	assert(!mh_caster_render(nullptr, &cfg, &st_ref, &auth_ref, err, sizeof err));
 	assert(!strcmp(st.data, st_ref.data) && !strcmp(auth.data, auth_ref.data));
