@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "buf.h"
+#include "attentes.h"
 #include "config.h"
 #include "http.h"
 
@@ -27,6 +28,7 @@ typedef struct mh_app {
 	/* Politique de sécurité de contenu en mode bloquant (csp.h) : réglage du back-office s'il
 	 * existe, sinon cfg.csp_bloquant (démarrage). Lu par chaque réponse, changé à chaud. */
 	_Atomic bool csp_bloquant;
+	mh_attentes_http attentes;
 } mh_app;
 
 typedef enum { MH_TRANSPORT_PLAIN = 0, MH_TRANSPORT_TLS = 1 } mh_transport;
