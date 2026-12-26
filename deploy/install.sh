@@ -415,6 +415,8 @@ if [ "$VPS" = 1 ]; then
   fi
 fi
 
+python3 -I deploy/adresse-stations.py
+
 # --- 5. Construction et démarrage -----------------------------------------------------------
 # Préfixe du réseau « frontal » (défaut historique 172.31.254 si absent ou vide).
 # Hors --vps aussi : le caster et le hub doivent viser la même adresse .2.

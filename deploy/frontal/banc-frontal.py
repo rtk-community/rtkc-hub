@@ -214,7 +214,10 @@ def main():
         check("API des rovers servie", out.startswith(b"HTTP/1.1 200") and body["path"] == "/api/v1/rover/bases")
         check("X-Forwarded-For imposé (pas d'usurpation)", body["xff"] == CLIENT and body["proto"] == "https")
         check("HSTS", b"Strict-Transport-Security" in out)
-        for path in (b"/api/v1/auth/login", b"/api/v1/bases", b"/metrics", b"/api/v1/station/status"):
+        out, _ = tls(p443, API, b"GET /.well-known/rtkc-hub HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % API.encode())
+        check("annonce du Hub", out.startswith(b"HTTP/1.1 200") and
+              json.loads(out.split(b"\r\n\r\n", 1)[1])["path"] == "/.well-known/rtkc-hub")
+        for path in (b"/.well-known/rtkc-hub/", b"/api/v1/pairing", b"/api/v1/register", b"/api/v1/auth/login", b"/api/v1/bases", b"/metrics", b"/api/v1/station/status"):
             out, _ = tls(p443, API, b"GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (path, API.encode()))
             check(f"{path.decode()} jamais public (404)", out.startswith(b"HTTP/1.1 404"))
         out, _ = tls(p443, API, b"GET /vie-privee HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % API.encode())

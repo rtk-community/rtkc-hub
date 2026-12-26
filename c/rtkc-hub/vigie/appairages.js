@@ -286,6 +286,18 @@
     return S.panneau("c12", "lien", x.invitations, "", corps);
   }
 
+  function adresseStation(lg, pr) {
+    var fr = lg === "fr", u;
+    try { u = new URL(pr.station_url); } catch (_) { return ""; }
+    if (u.protocol !== "https:" || u.username || u.password) { return ""; }
+    var h = u.hostname, local = /^((127|10|0)\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[(::1\]|f[cd]|fe[89ab]))/i.test(h) ||
+      /\.(local|lan|internal)$/i.test(h) || !/[.:]/.test(h);
+    return '<p><strong>' + (fr ? "Adresse à donner aux Stations" : "Address to give Stations") +
+      '</strong> <bdi>' + esc(u.host) + '</bdi>' + (local ? '<br>' + (fr ?
+        "Adresse locale. Une Station distante a besoin d’une adresse joignable depuis son réseau." :
+        "Local address. A remote Station needs an address reachable from its network.") : "") + "</p>";
+  }
+
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
@@ -307,7 +319,7 @@
         panneauAuto(d, lg, x);
     }
     var aj = liste ? details(pend, lg, x) + decisions(recent, lg, x) + reglage(d, lg, x) + invitations(d, lg, x) : "";
-    return S.enTete(x.titre, x.desc, "") +
+    return S.enTete(x.titre, x.desc, "") + (liste ? adresseStation(lg, pr) : "") +
       '<nav aria-label="' + x.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' +
       lien(x.demandes, true, compte) + lien(x.auto) + lien(x.decisions) + "</nav>" + S.annonce("demandes") +
       '<div class="g">' + g + "</div>" + S.ajouts(aj);
