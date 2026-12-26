@@ -26,6 +26,7 @@
 
 typedef struct {
 	int64_t id, rx, tx;
+	bool occupe;
 } mh_prev_bytes;
 
 typedef struct {
@@ -40,7 +41,7 @@ typedef struct mh_watched mh_watched;
 typedef struct {
 	const mh_config *cfg;
 	struct mh_db_pool *pool;
-	mh_prev_bytes *prev; /* octets vus au tour précédent par session du caster */
+	mh_prev_bytes *prev; /* table de hachage des octets par session du caster */
 	size_t nprev, capprev;
 	unsigned failures;
 	bool positions_nettoyees;

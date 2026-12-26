@@ -354,41 +354,83 @@ void mh_poller_free(mh_poller *p)
 	*p = (mh_poller){0};
 }
 
+/* Table ouverte, capacité puissance de deux, à moitié pleine au plus.
+ * Le bit d'occupation laisse tous les numéros de session utilisables. */
+static size_t prev_depart(int64_t id, size_t masque)
+{
+	uint64_t x = (uint64_t)id;
+	x ^= x >> 32;
+	x *= UINT64_C(0x9e3779b97f4a7c15);
+	return (size_t)(x ^ (x >> 32)) & masque;
+}
+
+static size_t prev_case(const mh_prev_bytes *v, size_t cap, int64_t id)
+{
+	size_t i = prev_depart(id, cap - 1);
+	for (;;) {
+#ifdef MH_ESSAI_SESSIONS
+		acces_prev++;
+#endif
+		if (!v[i].occupe || v[i].id == id)
+			return i;
+		i = (i + 1) & (cap - 1);
+	}
+}
+
 static mh_prev_bytes *prev_get(mh_poller *p, int64_t id)
 {
-	for (size_t i = 0; i < p->nprev; i++)
-		if (p->prev[i].id == id)
-			return &p->prev[i];
-	return nullptr;
+	if (!p->capprev)
+		return nullptr;
+	mh_prev_bytes *e = &p->prev[prev_case(p->prev, p->capprev, id)];
+	return e->occupe ? e : nullptr;
 }
 
 static int prev_set(mh_poller *p, int64_t id, int64_t rx, int64_t tx)
 {
-	mh_prev_bytes *e = prev_get(p, id);
-	if (!e) {
-		if (p->nprev == p->capprev) {
-			size_t nc = p->capprev ? p->capprev * 2 : 64;
-			mh_prev_bytes *nv = realloc(p->prev, nc * sizeof *nv);
-			if (!nv)
-				return -1;
-			p->prev = nv;
-			p->capprev = nc;
-		}
-		e = &p->prev[p->nprev++];
-		e->id = id;
+	size_t i = p->capprev ? prev_case(p->prev, p->capprev, id) : 0;
+	if (!p->capprev || (!p->prev[i].occupe && p->nprev >= p->capprev / 2)) {
+		if (p->capprev > SIZE_MAX / 2)
+			return -1;
+		size_t cap = p->capprev ? p->capprev * 2 : 64;
+		mh_prev_bytes *v = calloc(cap, sizeof *v);
+		if (!v)
+			return -1;
+		for (size_t j = 0; j < p->capprev; j++)
+			if (p->prev[j].occupe)
+				v[prev_case(v, cap, p->prev[j].id)] = p->prev[j];
+		free(p->prev);
+		p->prev = v;
+		p->capprev = cap;
+		i = prev_case(v, cap, id);
 	}
-	e->rx = rx;
-	e->tx = tx;
+	if (!p->prev[i].occupe)
+		p->nprev++;
+	p->prev[i] = (mh_prev_bytes){.id = id, .rx = rx, .tx = tx, .occupe = true};
 	return 0;
 }
 
 static void prev_remove(mh_poller *p, int64_t id)
 {
-	for (size_t i = 0; i < p->nprev; i++)
-		if (p->prev[i].id == id) {
-			p->prev[i] = p->prev[--p->nprev];
-			return;
+	if (!p->capprev)
+		return;
+	size_t trou = prev_case(p->prev, p->capprev, id);
+	if (!p->prev[trou].occupe)
+		return;
+	/* Décaler uniquement les entrées dont la recherche passe par la case
+	 * libérée. Les distances sont circulaires, y compris au retour à zéro. */
+	size_t masque = p->capprev - 1;
+	for (size_t i = (trou + 1) & masque; p->prev[i].occupe; i = (i + 1) & masque) {
+#ifdef MH_ESSAI_SESSIONS
+		acces_prev++;
+#endif
+		size_t depart = prev_depart(p->prev[i].id, masque);
+		if (((trou - depart) & masque) < ((i - depart) & masque)) {
+			p->prev[trou] = p->prev[i];
+			trou = i;
 		}
+	}
+	p->prev[trou].occupe = false;
+	p->nprev--;
 }
 
 /* ------------------------------------------------------------------ requêtes */
