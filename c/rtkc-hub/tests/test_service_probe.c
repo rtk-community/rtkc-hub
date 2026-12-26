@@ -254,6 +254,12 @@ static void classement_ok_degrade_en_panne(void)
 	m.nsats = 0;
 	CHECK(one_reason(&m, "aucune observation"));
 	m = good();
+	m.has_latency = false;
+	CHECK(one_reason(&m, "âge inconnu"));
+	m = good();
+	m.epochs = s.enough_epochs - 1;
+	CHECK(one_reason(&m, "époques"));
+	m = good();
 	m.crc_errors = 3;
 	CHECK(one_reason(&m, "CRC"));
 	m = good();
@@ -631,6 +637,26 @@ static void route_to(mh_probe_route *r, uint16_t port, bool tls)
 	*r = (mh_probe_route){.host = (char *)"127.0.0.1", .port = port, .tls = tls};
 }
 
+static void cycle_une_epoque_puis_silence(void)
+{
+	fake f;
+	pthread_t th;
+	CHECK(fc_start(&f, FC_STREAM, &th));
+	good_stream(unix_ms(), 1, 100, &f.stream);
+	mh_probe_settings s;
+	fast(&s);
+	mh_probe_route r;
+	route_to(&r, f.port, false);
+	mh_probe_measurement m;
+	mh_probe_measure(&r, "BASE1", nullptr, &s, nullptr, &m);
+	CHECK(m.has_connect && !m.error && m.has_1005 && m.epochs == 1 && m.has_latency);
+	mh_probe_verdict v;
+	CHECK(mh_probe_classify(&m, &s, &v) == 0 && v.state == MH_PROBE_DEGRADED && v.nreasons == 1);
+	mh_probe_verdict_free(&v);
+	mh_probe_measurement_free(&m);
+	fc_stop(&f, th);
+}
+
 static void cycle_flux_normal_ok(void)
 {
 	fake f;
@@ -869,6 +895,7 @@ int main(void)
 	reglages_par_defaut_bornes_et_refus();
 	chemin_public_si_configure_sinon_interne();
 	cycle_flux_normal_ok();
+	cycle_une_epoque_puis_silence();
 	requete_du_rover();
 	cycle_caster_muet_apres_l_en_tete_en_panne();
 	cycle_caster_qui_accepte_sans_repondre_en_panne();

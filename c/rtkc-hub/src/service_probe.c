@@ -667,6 +667,10 @@ int mh_probe_classify(const mh_probe_measurement *m, const mh_probe_settings *s,
 	if (m->epochs == 0)
 		REASON("aucune observation (messages MSM) reçue");
 	else {
+		if (m->epochs < s->enough_epochs)
+			REASON("%u époques reçues (minimum %u)", m->epochs, s->enough_epochs);
+		if (!m->has_latency)
+			REASON("corrections d’âge inconnu");
 		uint32_t sats = mh_probe_total_sats(m);
 		if (sats < s->min_sats)
 			REASON("%u satellites seulement (moins de %u)", sats, s->min_sats);
