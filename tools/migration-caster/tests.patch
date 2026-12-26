@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..65f4963 100644
+index 32f7e96..4725353 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
@@ -139,6 +139,12 @@ index 32f7e96..65f4963 100644
 +                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
 +
 +
+@@ -894 +946 @@ def scenarios_vbs_reessai(travail, proc):
+-    t = trame(1077, 30, 5)
++    t = msm_essai(1077, False, station=5)
+@@ -948 +1000 @@ def scenarios_vbs_reessai(travail, proc):
+-    flux = trame(1077, 25, 6)
++    flux = msm_essai(1077, False, station=6, epoch=124456)
 @@ -1742,0 +1795,88 @@ def scenarios_near_journal(travail, proc):
 +CONFIG_HISTORIQUE_ROVER = """listen:
 +  - port: %d
@@ -233,7 +239,7 @@ index 32f7e96..65f4963 100644
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
 @@ -2578,0 +2721 @@ def principal():
 +    une_historique_rover(binaire, lanceur)
-@@ -4531,0 +4675,37 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4675,41 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -259,6 +265,10 @@ index 32f7e96..65f4963 100644
 +    apres += msm_essai(1074, True, epoch=124456) + msm_essai(1094, False, epoch=124456)
 +    # Ni une fin d'une autre station ni une autre époque ne terminent un fragment en attente.
 +    avant += debut + msm_essai(1137, False, station=8) + debut + msm_essai(1137, False, epoch=125456)
++    apres += msm_essai(1074, True) * 2  # sans modifier DF393, jamais de perte
++    # Une fin illisible ou des octets hors trame libèrent le fragment tel quel.
++    avant += debut + trame(1077, 6) + debut + b"xyz"
++    apres += msm_essai(1074, True) * 2
 +    # Dernière trame exclue par la liste (pas une erreur de conversion).
 +    avant += debut + msm_essai(1094, False)
 +    apres += msm_essai(1074, False)
@@ -271,7 +281,7 @@ index 32f7e96..65f4963 100644
 +    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
 +
 +
-@@ -4583,0 +4764 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4768 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/tests/test_config.c b/tests/test_config.c
 index cb2543c..60637b9 100644

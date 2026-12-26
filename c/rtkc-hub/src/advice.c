@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gnss_codec/gc_classify.h"
 
 #include "json.h"
 #include "advice.h"
@@ -501,7 +502,7 @@ void mh_advice_findings(json_t *receiver, json_t *declared, json_t *suite, json_
 				    "une seule source par point de montage, ou le même identifiant de station (1005/MSM) si c'est voulu (complément de constellations)"));
 	bool msm = false;
 	for (size_t i = 0; i < ty.n; i++)
-		if (ty.t[i] >= 1071 && ty.t[i] <= 1137)
+		if (gc_type_msm(ty.t[i]))
 			msm = true;
 	static const int LEG[8] = {1001, 1002, 1003, 1004, 1009, 1010, 1011, 1012};
 	json_t *legacy = json_array();

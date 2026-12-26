@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include <assert.h>
+#include "engine.h"
 #include <crypt.h>
 #define MH_ESSAI_SOURCES
 #include "../src/castercfg.c"
@@ -426,10 +427,40 @@ static void verifier_publication(void)
 	alarm(0);
 }
 
+static void categorie(const char *types, const char *attendu)
+{
+	char ligne[180];
+	int n = snprintf(ligne, sizeof ligne, "STR;M;M;RTCM 3.3;%s;2;GPS;N;FRA;45;2;0;0;G;none;N;N;;", types);
+	mh_strline s;
+	assert(n > 0 && (size_t)n < sizeof ligne && mh_srctab_parse_str_line(ligne, (size_t)n, &s));
+	if (strcmp(mh_str_category(&s), attendu))
+		fprintf(stderr, "%s classé %s au lieu de %s\n", types, mh_str_category(&s), attendu);
+	assert(!strcmp(mh_str_category(&s), attendu));
+}
+
 int main(void)
 {
 	verifier_reperes(false);
 	verifier_reperes(true);
+	assert(!corrections_ssr("{\"1005\":1,\"1033\":1}"));
+	assert(!corrections_ssr("{\"4072\":2}"));
+	assert(corrections_ssr("{\"1006\":1,\"1057\":2,\"1078\":2}"));
+	assert(!corrections_ssr("{\"1057\":2,\"1074\":1}"));
+	assert(!corrections_ssr("{\"1009\":1,\"4076\":1}"));
+	for (unsigned t = 0; t < 4096; t++) {
+		bool legacy = (t >= 1001 && t <= 1004) || (t >= 1009 && t <= 1012);
+		bool msm = t / 10 >= 107 && t / 10 <= 113 && t % 10 >= 1 && t % 10 <= 7;
+		assert(gc_type_observation(t) == (legacy || msm));
+	}
+	categorie("1005(10),1006,1007,1008,1033,1230", "autre");
+	categorie("1005,1019", "eph");
+	categorie("1078,1080,1109,1130", "autre");
+	categorie("1005,1004(1)", "obs");
+	categorie("1008,1012", "obs");
+	categorie("1005,1071,1137", "obs");
+	categorie("1006,1057", "ssr");
+	categorie("", "obs"); /* absence de contenu déclaré, compatibilité */
+
 	mh_config cfg = {.sourcetable_header = "", .mapi_user = "exemple", .mapi_password = "exemple"};
 	mh_buf st, auth;
 	mh_buf_init(&st, 0);
