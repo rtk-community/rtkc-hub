@@ -87,7 +87,7 @@ function lotInvitations(id, nb, debut) {
     const r = await api(p, 'POST', '/api/v1/auth/login', { username: nom, password: mdp });
     return { ctx, p, r };
   }
-  const capt = async (p, nom) => { if (process.env.VIGIE_CAPTURES) await p.screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'appairages-' + nom + '.png'), fullPage: true }); };
+  const capt = async (p, nom) => { if (process.env.VIGIE_CAPTURES) await p.screenshot({ path: require('path').join(process.env.VIGIE_CAPTURES, 'appairages-' + nom + '.png'), fullPage: true, animations: 'disabled', scale: 'css' }); };
   const vis = (p) => p.locator('[data-lang]:not([hidden])');
   const main = (p) => vis(p).locator('main');
   const dlg = (p) => vis(p).locator('.voile .dlg');
@@ -124,52 +124,49 @@ function lotInvitations(id, nb, debut) {
     eq(await valeur(A, 'Base proposée'), 'ESSA1 · nouvelle base', 'carte A : base proposée (proposed, existing_base)');
     eq(await valeur(A, 'Récepteur'), 'UM980', 'carte A : récepteur (receivers)');
     eq(await valeur(A, 'Position approchée'), '48,11°, -1,68° · ≈ 1 km', 'carte A : position arrondie au centième (lat, lon)');
-    eq(await valeur(A, 'Adresse'), '203.0.113.24', 'carte A : adresse (peer_ip)');
+    eq(await valeur(A, 'Adresse'), '203.0.113.x', 'carte A : adresse abrégée (peer_ip)');
     eq(await valeur(A, 'Logiciel'), 'station 2.8.3', 'carte A : logiciel (edition, version)');
     eq(await valeur(carte(p, 'Station essai C'), 'Base proposée'), 'ESSC1 · base existante', 'carte C : base existante (existing_base)');
     const B = carte(p, 'Station essai B');
-    eq(await valeur(B, 'Bases proposées'), 'ESSB1, ESSB2 · 2 récepteurs, un seul code', 'carte B : deux récepteurs, un seul code (pipelines)');
+    eq(await valeur(B, 'Bases proposées'), 'ESSB1, ESSB2 · 2 récepteurs', 'carte B : deux récepteurs sans code (pipelines)');
     eq(await valeur(B, 'Récepteurs'), 'F9P, UM980', 'carte B : récepteurs');
     ok(!(await p.content()).includes('K7Q2') && !(await p.content()).includes('P0QZ'), 'code des demandes jamais dans la page (contrat 20, § 20.5)');
-    eq((await A.locator('div[style*="28px"]').textContent()), 'sur la Station', 'case « Code de la demande » : à lire sur la Station');
+    eq(await A.locator('[data-pa-code]').count(), 0, 'pas de code pour une nouvelle base');
+    eq(await A.locator('[data-pa-mp]').inputValue(), 'ESSA1', 'nom proposé directement dans la carte');
     const det = main(p).locator('section', { has: p.locator('h2', { hasText: /^Demandes en attente : détails$/ }) });
     eq(await det.locator('tbody tr').count(), attente.length, 'détails : une ligne par demande en attente');
     ok((await det.locator('tbody tr', { hasText: 'Station essai A' }).textContent()).includes('non : validation automatique désactivée'), 'détails : raison de la validation automatique (auto_checks)');
     await capt(p, 'ordinateur');
 
-    // 2. Accepter : code vide, code faux, bon code.
+    // 2. Une ancienne Station peut aussi remplacer une base déjà connue.
+    const C = carte(p, 'Station essai C');
+    eq(await C.locator('[data-pa-code]').count(), 0, 'pas de remplacement implicite');
+    await C.locator('[data-pa-remplacer]').check();
+    await C.getByRole('button', { name: 'Accepter' }).click();
+    ok(await attendreTexte(p, 'Tapez le code affiché sur la Station.'), 'remplacement ancien : code vide signalé');
+    eq((await demande(p, 'pr1.essaiC')).state, 'pending', 'code vide : état inchangé');
+    await C.locator('[data-pa-code]').fill('AAAA-BBBB');
+    await C.getByRole('button', { name: 'Accepter' }).click();
+    ok(await attendreTexte(p, "le code saisi n'est pas celui de cette demande"), 'code faux signalé');
+    eq((await demande(p, 'pr1.essaiC')).state, 'pending', 'code faux : état inchangé');
+    await C.locator('[data-pa-remplacer]').uncheck();
     await A.getByRole('button', { name: 'Accepter' }).click();
-    ok(await attendreTexte(p, 'Tapez le code affiché sur la Station.'), 'code vide : rien n\'est envoyé, message');
-    eq((await demande(p, 'pr1.essaiA')).state, 'pending', 'code vide : la demande attend toujours (API)');
-    await carte(p, 'Station essai A').locator('input[data-pa-code]').fill('AAAA-BBBB');
-    await carte(p, 'Station essai A').getByRole('button', { name: 'Accepter' }).click();
-    await dlg(p).waitFor();
-    eq(await dlg(p).locator('h2').textContent(), 'Accepter « Station essai A »', 'accepter : fenêtre de confirmation');
-    eq(await dlg(p).locator('#pa-mp-0').inputValue(), 'ESSA1', 'accepter : nom de la base pré-rempli (proposed)');
-    await dlg(p).getByRole('button', { name: 'Accepter' }).click();
-    await dlg(p).locator('.msg').waitFor();
-    ok((await dlg(p).locator('.msg').textContent()).includes('le code saisi n\'est pas celui de cette demande'), 'code faux : refus du hub affiché dans la fenêtre');
-    eq((await demande(p, 'pr1.essaiA')).state, 'pending', 'code faux : la demande attend toujours (API)');
-    await dlg(p).getByRole('button', { name: 'Annuler' }).click();
-    await carte(p, 'Station essai A').locator('input[data-pa-code]').fill(' k7q2 9xmp ');
-    await carte(p, 'Station essai A').getByRole('button', { name: 'Accepter' }).click();
-    await dlg(p).waitFor();
-    await dlg(p).getByRole('button', { name: 'Accepter' }).click();
-    ok(await attendreTexte(p, 'Appairage accepté : base ESSA1 (en validation).'), 'bon code (casse et blancs libres) : accepté, base créée');
+    ok(await attendreTexte(p, 'Nouvelle base reliée : ESSA1. Aucun rover ne la reçoit encore.'), 'un clic, sans code');
+    eq(await dlg(p).count(), 0, 'aucune deuxième confirmation');
+    ok(await attendreTexte(p, 'Pas encore de position reçue'), 'motif de l’observation');
+    ok(await main(p).getByRole('button', {name:'Mettre en service'}).isDisabled(), 'mise en service indisponible');
     let d = await demande(p, 'pr1.essaiA');
     eq([d.state, d.decided_how, d.mountpoint, d.created_base], ['accepted', 'admin', 'ESSA1', true], 'accepter : relu par l\'API (état, décision, base, créée)');
     eq((await api(p, 'GET', '/api/v1/bases/ESSA1')).s, 200, 'accepter : base ESSA1 créée dans le hub');
     eq(await carte(p, 'Station essai A').count(), 0, 'accepter : la carte disparaît');
 
     // 3. Deux récepteurs : un nom de base par récepteur, le second changé.
-    await carte(p, 'Station essai B').locator('input[data-pa-code]').fill('P0QZ-6MKA');
-    await carte(p, 'Station essai B').getByRole('button', { name: 'Accepter' }).click();
-    await dlg(p).waitFor();
-    eq([await dlg(p).locator('#pa-mp-0').inputValue(), await dlg(p).locator('#pa-mp-1').inputValue()], ['ESSB1', 'ESSB2'], 'deux récepteurs : deux noms pré-remplis');
-    eq(await dlg(p).locator('label[for="pa-mp-1"]').textContent(), 'Récepteur r2 → nom de la base', 'deux récepteurs : nom du récepteur (pipelines)');
-    await dlg(p).locator('#pa-mp-1').fill('ESSB9');
-    await dlg(p).getByRole('button', { name: 'Accepter' }).click();
-    ok(await attendreTexte(p, 'Appairage accepté : bases ESSB1, ESSB9 (en validation).'), 'deux récepteurs : accepté avec les noms choisis');
+    const noms = B.locator('[data-pa-mp]');
+    eq([await noms.nth(0).inputValue(), await noms.nth(1).inputValue()], ['ESSB1', 'ESSB2'], 'deux noms pré-remplis');
+    eq(await B.getByLabel('Récepteur r2 → nom de la base').count(), 1, 'récepteur identifiable');
+    await noms.nth(1).fill('ESSB9');
+    await B.getByRole('button', { name: 'Accepter' }).click();
+    ok(await attendreTexte(p, 'ESSB1, ESSB9'), 'deux récepteurs acceptés en un clic');
     eq((await api(p, 'GET', '/api/v1/bases/ESSB9')).s, 200, 'deux récepteurs : base ESSB9 créée');
 
     // 4. Refuser avec un motif.
@@ -181,7 +178,7 @@ function lotInvitations(id, nb, debut) {
     d = await demande(p, 'pr1.essaiC');
     eq([d.state, d.reason], ['refused', 'station inconnue du réseau'], 'refuser : état et motif relus par l\'API');
     eq(await main(p).locator('.g').first().locator('section.p.c4').count(), 0, 'plus aucune demande : aucune carte');
-    ok(await attendreTexte(p, 'Aucune demande en attente.'), 'plus aucune demande : état vide');
+    ok(await attendreTexte(p, 'Aucune demande : vérifiez'), 'plus aucune demande : état vide');
 
     // 5. Décisions des dernières 24 h, annulation d'une validation automatique.
     const dec = main(p).locator('section', { has: p.locator('h2', { hasText: /^Décisions des dernières 24 h$/ }) });
@@ -296,7 +293,11 @@ function lotInvitations(id, nb, debut) {
 
     // 9. Relecture toutes les 10 s : un réglage changé ailleurs (API) apparaît sans recharger la page.
     eq((await api(p, 'PUT', '/api/v1/pairing/auto', { enabled: false, max_per_day: 5, max_per_ip_per_day: 2, zone: null, exclusions: [] })).s, 200, 'réglage changé par l\'API');
-    await p.waitForFunction(() => { const s = document.querySelector('[data-lang]:not([hidden]) main .g section.c12 h2 + span'); return s && s.textContent === 'désactivée'; }, null, { timeout: 15000 });
+    await p.waitForFunction(() => {
+      const titres = document.querySelectorAll('[data-lang]:not([hidden]) main .g section.c12 h2');
+      const titre = Array.from(titres).find((h) => h.textContent.trim() === 'Validation automatique');
+      return titre && titre.nextElementSibling && titre.nextElementSibling.textContent === 'désactivée';
+    }, null, { timeout: 15000 });
     ok(true, 'relecture : « désactivée » affiché en moins de 15 s, sans recharger');
 
     // 10. Lectures en échec (réponse 500 simulée par le navigateur) : « inconnu », jamais une liste vide.

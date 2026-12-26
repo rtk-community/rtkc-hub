@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Contrat 20. Stations simulées sur une boucle locale et horodatages fabriqués."""
+import base64
+import hashlib
+import http.client
+import json
+import os
+import secrets
+import ssl
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ICI = Path(__file__).resolve().parent
+sys.path[:0] = [str(ICI), str(ICI.parent / 'banc')]
+from essai_noms_montages_http import socle, requete, verifier, login  # noqa: E402
+from liaison_observation import position  # noqa: E402
+import banc  # noqa: E402
+
+
+def jouer(d):
+    url, db = os.environ['MH_PUB_DB_URL'], 'essai_liaison'
+    socle.psql(url, 'postgres', f'CREATE DATABASE {db}')
+    port = socle.port_libre()
+    mdp = secrets.token_urlsafe(24)
+
+    def demarrer():
+        return socle.Hub(Path(sys.argv[1]).resolve(), url, db, d,
+                         {'ADMIN_PASSWORD': mdp, 'HUB_TLS_BIND': f'127.0.0.1:{port}',
+                          'HUB_TLS_SANS': '127.0.0.1', 'HUB_TLS_ADMIN': 'vpn'})
+
+    def sql(texte):
+        return socle.psql(url, db, texte)
+
+    def gestion(chemin='', corps=None, statut=200, methode=None):
+        s, reponse = requete(h.port, methode or ('GET' if corps is None else 'POST'),
+                             '/api/v1/' + (chemin or 'pairing'), corps, jeton=admin)
+        verifier(s == statut, f'administration {chemin} : {s}, attendu {statut}')
+        return reponse
+
+    def station(nom, chemin='', objet=None, statut=200, ip='127.0.0.1'):
+        methode = 'GET' if objet is None else 'POST'
+        chemin = '/api/v1/pairing' + chemin
+        contenu = b'' if objet is None else json.dumps(objet).encode()
+        entetes = {'Content-Type': 'application/json'}
+        if chemin != '/api/v1/pairing':
+            t = str(int(time.time()))
+            message = f'rtkc-pairing-v1 {methode} {chemin} {t} {hashlib.sha256(contenu).hexdigest()}'
+            entetes.update({'X-Pairing-Time': t, 'X-Pairing-Signature': banc.signer_station(nom, message.encode())})
+        client = http.client.HTTPSConnection('127.0.0.1', port, context=ctx, timeout=30, source_address=(ip, 0))
+        try:
+            client.request(methode, chemin, body=contenu, headers=entetes)
+            r = client.getresponse()
+            verifier(r.status == statut, f'{nom} {methode} : {r.status}, attendu {statut}')
+            if statut == 429:
+                verifier(int(r.getheader('Retry-After', '0')) > 0, 'délai de reprise')
+            return json.loads(r.read())
+        finally:
+            client.close()
+
+    def ouvrir(nom, mp='EXA', longue=True, ip='127.0.0.1', statut=201):
+        nonce = secrets.token_bytes(16)
+        corps = {'name': nom, 'station_pub': banc.cle_station(nom)[1], 'mountpoints': [mp] if mp else [],
+                 'commit': hashlib.sha256(nonce).hexdigest(), 'pipelines': ['R1']}
+        if longue:
+            corps['wait'] = True
+        v = station(nom, objet=corps, statut=statut, ip=ip)
+        return '/' + v['id'] if statut == 201 else '', {'station_nonce': base64.b64encode(nonce).decode()}
+
+    def demander(nom, mp='EXA', ip='127.0.0.1', etat='pending', longue=True):
+        ident, corps = ouvrir(nom, mp, longue, ip)
+        v = station(nom, ident + '/reveal', corps, ip=ip)
+        verifier(v['state'] == etat and v['code'], f'{nom} : {etat} et code de compatibilité')
+        return ident
+
+    def accepter(ident, mp='EXA', **opts):
+        return gestion(f'pairing{ident}/accept', {'mountpoint': mp, 'create': True, **opts})
+
+    def ligne(ident, colonne):
+        return sql(f"SELECT {colonne} FROM pairing_requests WHERE id='{ident[1:]}'")
+
+    h = demarrer()
+    try:
+        verifier(h.attendre(), 'hub démarré')
+        ctx = ssl.create_default_context(cafile=str(d / 'tls' / 'ca.pem'))
+        s, auth = login(h.port, 'admin', mdp, '127.0.0.1')
+        verifier(s == 200, 'accès local')
+        admin = auth['token']
+        regles = gestion('pairing/auto')['policy']
+        verifier(not regles['enabled'] and regles['max_per_day'] == 10 and regles['max_per_ip_per_day'] == 3,
+                 'automatisme éteint et plafonds')
+        fichier = d / 'caster' / 'caster.yaml'
+        param = f"rover_auth_file: {d}/caster/rover.auth\n"
+        fichier.write_text(param)
+        a = demander('Nord')
+        verifier(ligne(a, "expires_at>now()+interval '6 days' AND token IS NULL") == 't' and
+                 sql('SELECT count(*) FROM bases') == '0', 'aucune base avant accord')
+        sql(f"UPDATE pairing_requests SET created_at=now()-interval '25 minutes',expires_at=now()+interval '1 minute' WHERE id='{a[1:]}'")
+        verifier(h.arreter() == 0, 'arrêt avec demande')
+        h = demarrer()
+        verifier(h.attendre(), 'reprise sur la même base')
+        admin = login(h.port, 'admin', mdp, '127.0.0.1')[1]['token']
+        verifier(station('Nord', a)['state'] == 'pending' and
+                 ligne(a, "expires_at>now()+interval '6 days'") == 't', 'attente prolongée après redémarrage')
+        b, corps = ouvrir('Nord')
+        verifier(ligne(a, 'state') == 'pending', 'ouverture sans effet sur la précédente')
+        station('Nord', b + '/reveal', corps)
+        v = gestion()
+        verifier([x['id'] for x in v['requests'] if x['state'] == 'pending'] == [b[1:]]
+                 and ligne(a, 'state') == 'cancelled', 'une seule demande après la révélation')
+        premier = accepter(b)
+        verifier(premier['created_base'] and ligne(b, "expires_at BETWEEN now()+interval '59 minutes' AND now()+interval '1 hour'") == 't',
+                 'accord et remise une heure')
+        verifier(gestion()['observations'][0]['reason'] and sql("SELECT apres_position FROM base_attente WHERE mountpoint='EXA'") == 't',
+                 'accord humain mémorisé et motif visible')
+        bloc = station('Nord', b)['hub']['bases'][0]
+        verifier(bloc['source_password'] and bloc['token'] and bloc['pipeline'] == 'R1', 'publication avant toute position')
+        station('Nord', b + '/confirm', {})
+        station('Nord', b + '/confirm', {})
+        verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='EXA' AND pipeline='R1'") == '1', 'clé liée')
+        c = demander('Nord', 'ALIAS', ip='127.0.0.2', etat='accepted')
+        verifier(station('Nord', c)['hub']['mountpoint'] == 'EXA' and
+                 sql("SELECT count(*) FROM station_tokens WHERE mountpoint='EXA' AND revoked_at IS NULL") == '2',
+                 'même base à une autre adresse, continuité jusqu’à confirmation')
+        verifier(ligne(c, "decided_how IS NULL AND decided_by='reconnexion'") == 't',
+                 'reconnexion distincte des créations automatiques')
+        verifier(gestion('pairing/auto')['auto_today'] == 0, 'la reprise ne consomme aucune place du jour')
+        gestion(f'pairing{c}/cancel', {}, 409)
+        station('Nord', c + '/confirm', {})
+        verifier(sql("SELECT token_id FROM station_tokens WHERE mountpoint='EXA' AND revoked_at IS NULL") == ligne(c, 'token_id'),
+                 'seul le nouveau jeton reste')
+        sans = demander('Nord', None, etat='accepted')
+        verifier(station('Nord', sans)['hub']['mountpoint'] == 'EXA', 'clé connue sans proposition de nom')
+        station('Nord', sans + '/confirm', {})
+        x = demander('Sud', 'exa')
+        gestion(f'pairing{x}/accept', {'mountpoint': 'EXA'}, 400)
+        verifier(accepter(x, 'exa')['mountpoint'] == 'exa-2' and
+                 sql("SELECT source_password FROM bases WHERE mountpoint='EXA'") == bloc['source_password'],
+                 'clé différente, suffixe sans distinction de casse, publication conservée')
+        sql(f"UPDATE pairing_requests SET expires_at=now()-interval '2 hours' WHERE id='{x[1:]}'")
+        y = demander('Sud', 'exa', etat='accepted')
+        verifier(station('Sud', y)['hub']['mountpoint'] == 'exa-2', 'reprise après expiration de la remise')
+        station('Sud', y + '/confirm', {})
+        gestion('bases/exa-2/state', {'state': 'archived'})
+        demander('Sud', 'exa')
+        sql("UPDATE bases SET state='quarantine' WHERE mountpoint='EXA'")
+        demander('Nord')
+        verifier(sql("SELECT state FROM bases WHERE mountpoint='EXA'") == 'quarantine', 'suspension conservée')
+        sql("UPDATE bases SET state='active' WHERE mountpoint='EXA'")
+        z = demander('Est')
+        accepter(z, replace_existing=True)
+        verifier(sql("SELECT source_password FROM bases WHERE mountpoint='EXA'") != bloc['source_password'] and
+                 sql("SELECT count(*) FROM station_tokens WHERE mountpoint='EXA' AND revoked_at IS NULL") == '1',
+                 'remplacement explicite et renouvellement des accès')
+        station('Est', z + '/confirm', {})
+        sql("UPDATE pairing_requests SET expires_at=now()-interval '7 days' WHERE state='pending'")
+        verifier(not any(r['state'] == 'pending' for r in gestion()['requests']), 'expiration sans contact')
+        old = demander('Ancienne', 'HIST', longue=False)
+        verifier(ligne(old, "expires_at-created_at=interval '10 minutes'") == 't', 'ancien délai')
+        accepter(old, 'HIST', code=ligne(old, 'code'))
+        station('Ancienne', old + '/confirm', {})
+        fichier.write_text('')
+        gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
+        differe = demander('Ouest', 'AUT')
+        verifier(sql("SELECT count(*) FROM bases WHERE mountpoint='AUT'") == '0', 'fichier des droits attendu')
+        fichier.write_text(param)
+        verifier(station('Ouest', differe)['state'] == 'pending', 'pas de réexamen prématuré')
+        sql(f"UPDATE pairing_requests SET updated_at=now()-interval '11 minutes' WHERE id='{differe[1:]}'")
+        verifier(station('Ouest', differe)['state'] == 'accepted' and
+                 sql("SELECT apres_position FROM base_attente WHERE mountpoint='AUT'") == 'f',
+                 'réexamen et attente du clic de mise en service')
+        demander('Nord')
+        verifier(sql("SELECT count(*) FROM bases WHERE lower(mountpoint) LIKE 'exa%'") == '2',
+                 'ancienne clé remplacée en attente même avec le réglage automatique')
+        verifier(sql("SELECT count(*) FROM station_tokens WHERE mountpoint='EXA' AND revoked_at IS NULL") == '1',
+                 'un seul accès pour la nouvelle Station')
+        position(sql, 'AUT')
+        verifier(gestion()['observations'][-1].get('reason') is None, 'position disponible')
+        gestion('bases/AUT/state', {'state': 'active'})
+        gestion('pairing/auto', dict(regles, enabled=False), methode='PUT')
+        sql("UPDATE pairing_requests SET state='cancelled' WHERE state='pending'")
+        for i in range(3):
+            demander(f'File{i}', f'REQ{i}')
+        ident, corps = ouvrir('File3')
+        station('File3', ident + '/reveal', corps, 429)
+        sql("UPDATE pairing_requests SET state='cancelled' WHERE state IN ('opened','pending')")
+        # Frontière de la file fabriquée en une seule écriture locale.
+        sql("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,peer_ip,
+               expires_at,reveal_before)
+               SELECT 'file-'||n,'pending','pub-'||n,'essai','essai','essai','192.0.2.'||n,
+               now()+interval '1 hour',now()+interval '2 minutes' FROM generate_series(1,99) n""")
+        demander('Centieme', 'FIN100')
+        ident, corps = ouvrir('Suivante')
+        station('Suivante', ident + '/reveal', corps, 429)
+        verifier(sql("SELECT count(*) FROM pairing_requests WHERE state='pending'") == '100',
+                 'la centième demande est admise et la suivante attend')
+        sql("UPDATE pairing_requests SET state='cancelled' WHERE state IN ('opened','pending')")
+        for i in range(10):
+            ouvrir(f'Ouverture{i}', ip=f'127.0.0.{i+1}')
+        ouvrir('Onzieme', statut=429)
+        verifier(sql("SELECT count(*) FROM pairing_requests WHERE state='opened'") == '10', 'plafond des ouvertures')
+    finally:
+        banc.oublier_station()
+        verifier(h.arreter() == 0, 'arrêt propre')
+        socle.sans_rapport_assainisseur(h.texte(), 'liaison')
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as dossier:
+        jouer(Path(dossier))

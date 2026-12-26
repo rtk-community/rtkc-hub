@@ -872,5 +872,25 @@ class LectureGroupee(unittest.TestCase):
                     banc.lire_tables({}, 'test', {}, ['a'], False)
 
 
+class LiaisonStation(unittest.TestCase):
+    def test_decision_et_motifs(self):
+        e = next(e for e in json.loads(banc.ECARTS_C.read_text())['requetes'] if e.get('contrat') == 'liaison')
+        req = {'nom': 'liste finale', 'methode': 'GET', 'chemin': '/api/v1/pairing'}
+        avant = {'peer_ip': '127.0.0.1', 'state': 'pending', 'proposed': ['EXIST1'],
+                 'auto_checks': {'reasons': [banc.MOTIF_OCCUPE, 'exclusion', 'zone']}}
+        a = {'statut': 200, 'corps': {'requests': [avant]}}
+        attendu, erreurs = banc.ecart_c_contrat(e, req, a)
+        self.assertFalse(erreurs)
+        d = attendu['corps']['requests'][0]
+        self.assertEqual((d['peer_ip'], d['wait'], d['existing_base']), ('127.0.0.x', False, 'active'))
+        self.assertEqual(d['auto_checks']['reasons'], ['exclusion', 'zone', 'plafond par adresse atteint (2 en 24 h)'])
+        self.assertEqual(len(avant['auto_checks']['reasons']), 3)
+        r = banc.reference_liaison(json.loads(json.dumps(avant)))
+        self.assertIs(r['attente_longue'], False)
+        self.assertEqual(r['auto_checks'], d['auto_checks'])
+        avant['auto_checks']['reasons'].pop(0)
+        self.assertTrue(banc.ecart_c_contrat(e, req, a)[1])
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)
