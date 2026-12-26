@@ -795,6 +795,12 @@ def jouer(pil, args, cadre, banc):
         if historique:
             fige = migrer_temoin(fige)
             print('Témoin historique vérifié. Migrations renumérotées, sortie SSR 0163, disque rempli à 99 %.')
+        # Le témoin signé précède le marquage explicite du flux d'éphémérides.
+        for fichiers in (fige.extra['fx'], dict(fige.releve)['fichiers du caster après la création']):
+            lignes = fichiers['sourcetable.dat'].splitlines(keepends=True)
+            fichiers['sourcetable.dat'] = ''.join(
+                li.replace(';none;B;N;;\n', ';none;B;N;;no-near\n')
+                if li.startswith('STR;EPH;Ephemerides du reseau (') else li for li in lignes)
         pil.n_essai += 1
     try:
         for cote in (('c',) if fige else ('rust', 'c')):

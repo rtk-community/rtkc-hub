@@ -89,6 +89,7 @@ http {
             proxy_read_timeout 1h;
             proxy_send_timeout 1h;
         }
+        location = /.well-known/rtkc-hub { proxy_pass ${BACKOFFICE_UPSTREAM}; }
         location = /api/v1/meta { proxy_pass ${BACKOFFICE_UPSTREAM}; }
         # Application web du rover, aide, page « Vie privée » et page d'état publique (hub C, éteinte
         # par défaut : le hub répond 404 tant que l'administrateur ne l'a pas publiée).

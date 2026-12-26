@@ -95,6 +95,14 @@ static void dedoublonnage_et_rediffusion(void)
 	CHECK(gc_encode_frame(p, 2, f, sizeof f, &n) == GC_OK && mh_eph_push(&s, f, n, 0, nullptr) == 0);
 	CHECK(s.received == 5);
 	mh_eph_free(&s);
+	mh_eph_init(&s);
+	CHECK(push(&s, 1, 10, 0) == 1);
+	CHECK(push(&s, 1, 11, 1000) == 1);
+	CHECK(push(&s, 1, 10, 2000) == 0);
+	CHECK(push(&s, 1, 11, 3000) == 0);
+	CHECK(s.received == 4 && s.duplicates == 2);
+	CHECK(push(&s, 1, 10, 61000) == 1);
+	mh_eph_free(&s);
 }
 
 static bool exists(const char *p)

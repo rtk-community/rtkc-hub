@@ -28,6 +28,7 @@
 #include "bases_validation.h"
 #include "bases_absentes.h"
 #include "routes_bases_regles.h"
+#include "gnss_codec/gc_geo.h"
 #include "routes_bases.h"
 #include "routes_near.h"
 #include "routes_meteo_commun.h"
@@ -1020,6 +1021,136 @@ out:
 		mh_db_release(app->db, db);
 }
 
+/* Une 1005 répétée à l'identique reste récente : la date du changement de
+ * coordonnées dans base_positions ne donne pas celle de la dernière trame. */
+static const char *attente_position(mh_db *db, const char *mp, bool appliquer, json_t *info)
+{
+	const char *v[] = {mp};
+	PGresult *r = mh_q(db, "SELECT b.lat,b.lon,a.x_1005,a.y_1005,a.z_1005,"
+				" a.recu_1005>=a.since AND a.recu_1005>now()-interval '2 minutes'"
+				" AND a.recu_1005<=clock_timestamp() FROM base_attente a JOIN bases b USING(mountpoint)"
+				" WHERE b.state='validation' AND a.mountpoint=$1 FOR UPDATE OF a", 1, v, nullptr);
+	const char *refus = nullptr;
+	if (!mh_db_ok(r)) {
+		refus = "position illisible";
+		goto fin;
+	}
+	if (!PQntuples(r))
+		goto fin;
+	if (PQgetisnull(r, 0, 2) || PQgetisnull(r, 0, 3) || PQgetisnull(r, 0, 4) || !mh_db_bool(r, 0, 5)) {
+		refus = "aucune position 1005 récente";
+		goto fin;
+	}
+	gc_ecef xyz = {strtod(PQgetvalue(r, 0, 2), nullptr), strtod(PQgetvalue(r, 0, 3), nullptr),
+		       strtod(PQgetvalue(r, 0, 4), nullptr)};
+	gc_llh l = gc_ecef_to_llh(xyz);
+	if (!isfinite(l.lat) || !isfinite(l.lon) || !isfinite(l.h) || l.h < -1000 || l.h > 15000) {
+		refus = "position 1005 incohérente";
+		goto fin;
+	}
+	if (info) {
+		json_object_set_new(info,"lat", json_real(l.lat));
+		json_object_set_new(info,"lon", json_real(l.lon));
+	}
+	if (!PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1)) {
+		double a = gc_to_radians(strtod(PQgetvalue(r, 0, 0), nullptr)), b = gc_to_radians(l.lat);
+		double dy = sin((a - b)/2), dx = sin(gc_to_radians(strtod(PQgetvalue(r, 0, 1), nullptr)-l.lon)/2);
+		double km = 12742 * asin(sqrt(fmin(1, dy * dy + cos(a) * cos(b) * dx * dx)));
+		if (info)
+			json_object_set_new(info,"distance_km", json_real(km));
+		if (!isfinite(km) || km > 5) {
+			refus = "position reçue à plus de 5 km de la position déclarée";
+			goto fin;
+		}
+	}
+	if (appliquer) {
+		char la[40], lo[40];
+		f64s(l.lat, la);
+		f64s(l.lon, lo);
+		const char *a[] = {mp, PQgetvalue(r, 0, 2), PQgetvalue(r, 0, 3), PQgetvalue(r, 0, 4), la, lo};
+		PGresult *u = mh_q(db,"WITH accord AS (UPDATE base_attente SET apres_position=false WHERE mountpoint=$1)"
+			" UPDATE bases SET ref_x=$2,ref_y=$3,ref_z=$4,ref_source='rtcm1005',"
+			"ref_point=NULLIF(ref_point,'marker'),lat=coalesce(lat,$5),lon=coalesce(lon,$6) "
+			"WHERE mountpoint=$1 AND state='validation'", 6, a, nullptr);
+		if (!mh_db_ok(u) || strcmp(PQcmdTuples(u),"1"))
+			refus = "référence non enregistrée";
+		PQclear(u);
+	}
+fin:
+	PQclear(r);
+	return refus;
+}
+
+json_t *mh_attente_liste(mh_db *db)
+{
+	PGresult *r = mh_q(db,"SELECT a.mountpoint,a.apres_position,"
+		" CASE WHEN p.status='fixed' AND p.at>=a.since THEN sqrt(p.de*p.de+p.dn*p.dn+p.du*p.du) END,"
+		" CASE WHEN n.identifiable AND n.updated_at>=a.since THEN sqrt(n.de*n.de+n.dn*n.dn+n.du*n.du) END"
+		" FROM bases_en_attente a LEFT JOIN base_ppp_state p USING(mountpoint)"
+		" LEFT JOIN base_network n USING(mountpoint) ORDER BY a.since,a.mountpoint",
+		0, nullptr, nullptr);
+	json_t *liste = mh_db_ok(r) ? json_array() : nullptr;
+	for (int i = 0; liste && i < PQntuples(r); ++i) {
+		const char *mp = PQgetvalue(r, i, 0);
+		json_t *j = json_pack("{s:s,s:b}","mountpoint", mp,"automatic_service", mh_db_bool(r, i, 1));
+		for (int k = 2; k <= 3; ++k)
+			if (!PQgetisnull(r, i, k)) {
+				double ecart = strtod(PQgetvalue(r, i, k), nullptr);
+				if (isfinite(ecart))
+					json_object_set_new(j, k == 2 ? "ppp_m" : "neighbours_m", json_real(ecart));
+			}
+		const char *refus = attente_position(db, mp, false, j);
+		if (!refus)
+			refus = mh_br_refus_mer(db, mp, strlen(mp));
+		if (refus)
+			json_object_set_new(j,"reason", json_string(refus));
+		json_array_append_new(liste, j);
+	}
+	PQclear(r);
+	return liste;
+}
+
+void mh_attente_suivre(mh_app *app, void *arg)
+{
+	(void)arg;
+	mh_db *db = mh_db_acquire(app->db, 1000);
+	if (!db)
+		return;
+	PGresult *r = mh_q(db,"SELECT mountpoint FROM bases_en_attente WHERE apres_position", 0, nullptr, nullptr);
+	bool mis = false;
+	for (int i = 0;mh_db_ok(r) && i < PQntuples(r) && !mh_fond_arret_demande(); ++i) {
+		const char *mp = PQgetvalue(r, i, 0);
+		const char *v[] = {mp};
+		if (mh_db_begin(db))
+			break;
+		PGresult *q = mh_q(db,"SELECT 1 FROM bases b JOIN base_attente a USING(mountpoint)"
+			" WHERE b.mountpoint=$1 AND b.state='validation' AND a.apres_position FOR UPDATE OF b SKIP LOCKED",
+			1, v, nullptr);
+		bool ok = mh_db_ok(q) && PQntuples(q) == 1;
+		PQclear(q);
+		if (!ok || attente_position(db, mp, true, nullptr) || mh_br_refus_mer(db, mp, strlen(mp))) {
+			mh_db_rollback(db);
+			continue;
+		}
+		q = mh_q(db,"WITH modif AS (UPDATE bases SET state='active',updated_at=now() WHERE mountpoint=$1"
+			" RETURNING mountpoint) INSERT INTO moderation_log(action,target,details)"
+			" SELECT 'base_service',mountpoint,'{\"source\":\"rtcm1005\"}'::jsonb FROM modif", 1, v, nullptr);
+		ok = mh_db_ok(q);
+		PQclear(q);
+		if (!ok || mh_db_commit(db))
+			mh_db_rollback(db);
+		else
+			mis = true;
+	}
+	PQclear(r);
+	if (mis) {
+		char err[256];
+		if (mh_caster_sync(db, &app->cfg, err, sizeof err)<0)
+			mh_warn("mise en service : rechargement du caster en attente");
+	}
+	mh_db_release(app->db, db);
+}
+
 /* bases::set_state_inner, plus la règle de validation (bases_validation.h, propre au hub C) : état
  * courant verrouillé, passage refusé (409) d'une base non validée vers active ou degraded sans
  * l'action de validation ; un retour « à valider » oublie l'état d'avant noté par la surveillance. */
@@ -1082,11 +1213,22 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	/* Règle « mer » des bases (bases_regles.h, propre au hub C) : une base en mer non déclarée reste
 	 * en validation. */
 	if (!refus && !strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")))
+		refus = attente_position(db, mp, true, nullptr);
+	if (!refus && !strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")))
 		refus = mh_br_refus_mer(db, mp, mpl);
 	if (refus) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_CONFLICT, nullptr, refus, 0);
 		return;
+	}
+	if (!strcmp(courant, "validation") && !strcmp(state, "archived")) {
+		r = mh_q(db, "WITH arret AS (UPDATE base_attente SET apres_position=false WHERE mountpoint=$1 RETURNING mountpoint),"
+			" jetons AS (UPDATE station_tokens SET revoked_at=now() WHERE revoked_at IS NULL AND mountpoint IN (SELECT * FROM arret)),"
+			" cles AS (UPDATE station_cles SET revoked_at=now() WHERE mountpoint IN (SELECT * FROM arret))"
+			" UPDATE bases SET api_token_hash=NULL,source_password=NULL WHERE mountpoint IN (SELECT * FROM arret)",
+			1,uv,nullptr);
+		if (mh_tx_step(c,db,r))
+			return;
 	}
 	r = mh_q(db, "UPDATE bases SET state = $2, updated_at = now() WHERE mountpoint = $1", 2, uv, nullptr);
 	if (mh_tx_step(c, db, r) != 0)
