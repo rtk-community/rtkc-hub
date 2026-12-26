@@ -192,6 +192,16 @@ vigie-affichages-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-affichages-vrais.cjs vigie $(B)/gen/vigie
 check: vigie-affichages-check
 
+.PHONY: vigie-details-bases-check
+vigie-details-bases-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-details-bases.cjs vigie $(B)/gen/vigie
+check: vigie-details-bases-check
+
+.PHONY: vigie-icones-check
+vigie-icones-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-icones.cjs vigie $(B)/gen/vigie
+check: vigie-icones-check
+
 .PHONY: vigie-accueil-proprietaire-check
 vigie-accueil-proprietaire-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-proprietaire.cjs vigie $(B)/gen/vigie
