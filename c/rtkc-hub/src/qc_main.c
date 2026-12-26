@@ -751,21 +751,25 @@ static bool ouvrir_ecritures(void)
  * « meteo:roti:<MP> » (24 h gardées), seulement si le réglage est encore allumé. */
 #define IONO_RELIRE_MS 60000
 
-static bool iono_reglage(double *masque)
+static bool iono_reglage(double *masque, bool *actif)
 {
 	*masque = 30.0;
 	PGresult *r = Q("SELECT value->>'enabled', value->>'elevation_mask_deg' FROM settings"
 			" WHERE key = 'meteo:iono' AND jsonb_typeof(value) = 'object'",
 			0, nullptr);
-	bool actif = false;
-	if (mh_db_ok(r) && PQntuples(r) == 1) {
-		actif = !PQgetisnull(r, 0, 0) && !strcmp(PQgetvalue(r, 0, 0), "true");
+	if (!mh_db_ok(r)) {
+		PQclear(r);
+		return false;
+	}
+	*actif = false;
+	if (PQntuples(r) == 1) {
+		*actif = !PQgetisnull(r, 0, 0) && !strcmp(PQgetvalue(r, 0, 0), "true");
 		double m = PQgetisnull(r, 0, 1) ? NAN : strtod(PQgetvalue(r, 0, 1), nullptr);
 		if (isfinite(m) && m >= 0 && m <= 60)
 			*masque = m;
 	}
 	PQclear(r);
-	return actif;
+	return true;
 }
 
 /* Le superviseur ne tient jamais le verrou pendant une lecture SQL. */
@@ -776,7 +780,9 @@ static double iono_angle;
 static void iono_actualiser(void)
 {
 	double angle;
-	bool actif = iono_reglage(&angle);
+	bool actif;
+	if (!iono_reglage(&angle, &actif))
+		return;
 	pthread_mutex_lock(&iono_mu);
 	iono_actif = actif;
 	iono_angle = angle;

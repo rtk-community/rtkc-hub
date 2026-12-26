@@ -666,14 +666,6 @@ static const char *sys_debug(gc_constellation s)
 	return s >= 0 && (int)s < 7 ? n[s] : "";
 }
 
-static bool contains(const int64_t *v, size_t n, int64_t id)
-{
-	for (size_t i = 0; i < n; i++)
-		if (v[i] == id)
-			return true;
-	return false;
-}
-
 static void set_state(const mh_ssr_ctx *x, const char *status, const char *detail, const mh_ssr_combined_state *st)
 {
 	mh_db *db = db_get(x);
@@ -801,7 +793,6 @@ static void alerte_bascule(const mh_ssr_ctx *x, mh_ssr_task *t, const char *g, b
 		mh_buf_putf(&m, "source SSR %s hors service : bascule dans le groupe %s", t->src.name, g);
 	if (!mh_buf_failed(&k) && !mh_buf_failed(&m)) {
 		alert(x, active, k.data, nullptr, m.data);
-		t->bascule_signalee = active;
 	}
 	mh_buf_free(&k);
 	mh_buf_free(&m);
@@ -809,25 +800,33 @@ static void alerte_bascule(const mh_ssr_ctx *x, mh_ssr_task *t, const char *g, b
 
 /* Le choix du flux est immédiat. Seule l'annonce attend deux relevés.
  * Les groupes et les élus sont encore dans le même ordre, avant le tri. */
-static void suivre_bascules(const mh_ssr_ctx *x, mh_ssr_task *tasks, const mh_ssr_active *avant,
-			    mh_ssr_task **ord, char **groups, size_t no)
+static void suivre_bascules(const mh_ssr_ctx *x, mh_ssr_task *tasks, mh_ssr_task **ord, char **groups, size_t no)
 {
-	for (mh_ssr_task *t = tasks; t; t = t->next) {
-		if (!t->remplacee && !contains(avant->ids, avant->n, t->src.id))
-			continue;
-		char *g = mh_ssr_group(&t->src);
-		if (!g)
-			continue;
-		size_t i = 0;
-		while (i < no && strcmp(groups[i], g))
-			i++;
-		/* Un retour au titulaire prioritaire n'est pas une panne du secours. */
-		t->remplacee = i < no && (t->src.priority < ord[i]->src.priority ||
-			(t->src.priority == ord[i]->src.priority && t->src.id < ord[i]->src.id));
-		bool annoncer = t->remplacee && t->indisponibles >= 2;
-		if (annoncer != t->bascule_signalee)
-			alerte_bascule(x, t, g, annoncer);
-		free(g);
+	/* La clé appartient au groupe. Sans élu, ou sur un seul relevé manqué,
+	 * conserver la dernière décision, même lors d'une panne totale. */
+	for (size_t i = 0; i < no; i++) {
+		mh_ssr_task *perdue = nullptr;
+		bool incertain = false;
+		for (mh_ssr_task *t = tasks; t; t = t->next) {
+			if (strcmp(t->src.kind, "ssr") || t->src.priority > ord[i]->src.priority ||
+			    (t->src.priority == ord[i]->src.priority && t->src.id >= ord[i]->src.id))
+				continue;
+			char *g = mh_ssr_group(&t->src);
+			if (!g) {
+				incertain = true;
+				continue;
+			}
+			bool meme = !strcmp(groups[i], g);
+			free(g);
+			if (!meme)
+				continue;
+			incertain = true;
+			if (t->indisponibles >= 2 && (!perdue || t->src.priority < perdue->src.priority ||
+			    (t->src.priority == perdue->src.priority && t->src.id < perdue->src.id)))
+				perdue = t;
+		}
+		if (perdue || !incertain)
+			alerte_bascule(x, perdue, groups[i], perdue != nullptr);
 	}
 }
 
@@ -865,7 +864,7 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 		if (t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
 			ord[k] = t;
 	}
-	suivre_bascules(x, tasks, last_active, ord, groups, no);
+	suivre_bascules(x, tasks, ord, groups, no);
 	/* tri par identifiant */
 	for (size_t i = 1; i < no; i++)
 		for (size_t j = i; j > 0 && ord[j - 1]->src.id > ord[j]->src.id; j--) {
@@ -1241,12 +1240,6 @@ static void sync_sources(const mh_ssr_ctx *ctx, mh_ssr_task **tasks, const mh_ss
 			*pp = t->next;
 			char key[512];
 			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
-			if (t->bascule_signalee) {
-				char *g = mh_ssr_group(&t->src);
-				if (g)
-					alerte_bascule(ctx, t, g, false);
-				free(g);
-			}
 			mh_ssr_task_stop(t);
 			alert(ctx, false, key, nullptr, nullptr);
 		}
@@ -1296,9 +1289,9 @@ void mh_ssr_loop_free(mh_ssr_loop *lp)
 static void resoudre_sources_absentes(mh_db *db, bool active)
 {
 	const char *v[] = {active ? "t" : "f"};
-	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE 'ssr:source:%'"
+	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND (key LIKE 'ssr:failover:%' OR (key LIKE 'ssr:source:%'"
 			   " AND NOT EXISTS (SELECT 1 FROM ssr_sources s WHERE $1::bool AND s.enabled"
-			   " AND 'ssr:source:' || s.name = alerts.key)", 1, v, nullptr);
+			   " AND 'ssr:source:' || s.name = alerts.key)))", 1, v, nullptr);
 	if (mh_db_ok(r)) {
 		for (int i = 0; i < PQntuples(r); i++)
 			(void)mh_alert_resolve(db, PQgetvalue(r, i, 0));
@@ -1334,12 +1327,6 @@ static bool reload(const mh_ssr_ctx *ctx, mh_ssr_loop *lp)
 			char key[512];
 			snprintf(key, sizeof key, "ssr:source:%s", t->src.name);
 			alert(ctx, false, key, nullptr, nullptr);
-			if (t->bascule_signalee) {
-				char *g = mh_ssr_group(&t->src);
-				if (g)
-					alerte_bascule(ctx, t, g, false);
-				free(g);
-			}
 		}
 		stop_tasks(&lp->tasks);
 		if (lp->has_pub)

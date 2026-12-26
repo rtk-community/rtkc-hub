@@ -38,7 +38,7 @@ static bool entre, liberer;
 static _Thread_local bool lecteur;
 static int64_t sql_ms;
 static bool plusieurs, sonde_lancee, fin_sonde;
-static _Thread_local bool sonde;
+static _Thread_local bool sonde, lecture_ratee;
 static void drainer(void);
 
 static int simulated_clock(clockid_t id, struct timespec *v)
@@ -176,6 +176,10 @@ static PGresult *simulated_sql(mh_db *db, const char *sql, int count, const char
 	(void)db;
 	(void)lens;
 	(void)types;
+	if (lecture_ratee) {
+		assert(strstr(sql, "meteo:iono"));
+		return nullptr;
+	}
 	if (sonde) {
 		assert(strstr(sql, "meteo:iono"));
 		pthread_mutex_lock(&porte);
@@ -398,6 +402,12 @@ static void fermeture_commune(void)
 
 int main(void)
 {
+	sonde = lecture_ratee = true;
+	iono_actif = true;
+	iono_angle = 19;
+	iono_actualiser();
+	assert(iono_actif && iono_angle == 19);
+	iono_actif = sonde = lecture_ratee = false;
 	fermeture_commune();
 	alarm(30);
 	lecteur = true;

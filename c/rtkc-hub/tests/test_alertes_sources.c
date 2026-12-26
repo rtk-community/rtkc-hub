@@ -39,12 +39,12 @@ static mh_ssr_task *locale(int id)
 	return t;
 }
 
-static void relever(const mh_ssr_ctx *x, mh_ssr_loop *lp, int age, int elu, int ouvertes, int total)
+static void etat(const mh_ssr_ctx *x, mh_ssr_loop *lp, int age, int age_b, int elu, int ouvertes, int total)
 {
 	int64_t now = mh_ssr_now_ms();
 	for (mh_ssr_task *t = lp->tasks; t; t = t->next) {
 		t->stats.last_rx_ms = now;
-		t->feeder.ssr.sats[0].clock.s.epoch = epoch_now(now - (t == lp->tasks ? age : 12) * 1000);
+		t->feeder.ssr.sats[0].clock.s.epoch = epoch_now(now - (t == lp->tasks ? age : t->src.id == 2 ? age_b : 12) * 1000);
 	}
 	mh_ssr_stats_tick(x, lp->tasks, now);
 	for (int i = 0; i < 2; i++)
@@ -57,6 +57,43 @@ static void relever(const mh_ssr_ctx *x, mh_ssr_loop *lp, int age, int elu, int 
 	assert(mh_db_ok(r) && mh_db_i64(r, 0, 0) == ouvertes && mh_db_i64(r, 0, 1) == total);
 	PQclear(r);
 	mh_db_release(x->pool, db);
+}
+
+static void relever(const mh_ssr_ctx *x, mh_ssr_loop *lp, int age, int elu, int ouvertes, int total)
+{
+	etat(x, lp, age, 12, elu, ouvertes, total);
+}
+
+static void groupes(const mh_ssr_ctx *x)
+{
+	mh_ssr_loop lp;
+	mh_ssr_loop_init(&lp);
+	lp.tasks = locale(1);
+	lp.tasks->next = locale(2);
+	mh_db *db = db_get(x);
+	assert(mh_alert_raise(db, "ssr:failover:GR", "warning", "ssr", "reprise"));
+	resoudre_sources_absentes(db, true);
+	mh_db_release(x->pool, db);
+	for (int i = 0; i < 4; i++)
+		etat(x, &lp, 12, 12, 1, 0, 2);
+	etat(x, &lp, 70, 12, 2, 0, 2);
+	etat(x, &lp, 70, 12, 2, 1, 3);
+	etat(x, &lp, 70, 70, 0, 1, 3);
+	etat(x, &lp, 70, 70, 0, 1, 3);
+	etat(x, &lp, 70, 12, 2, 1, 3);
+	etat(x, &lp, 12, 12, 1, 0, 3);
+	lp.tasks->next->next = locale(3);
+	etat(x, &lp, 70, 70, 3, 0, 3);
+	etat(x, &lp, 70, 70, 3, 1, 4);
+	etat(x, &lp, 70, 12, 2, 1, 4);
+	etat(x, &lp, 12, 12, 1, 0, 4);
+	db = db_get(x);
+	assert(mh_alert_raise(db, "ssr:failover:GR", "warning", "ssr", "arrêt"));
+	resoudre_sources_absentes(db, false);
+	assert(!mh_alert_resolve(db, "ssr:failover:GR"));
+	mh_db_release(x->pool, db);
+	mh_ssr_loop_free(&lp);
+	puts("SSR : reprise, panne totale, retour partiel à trois sources et arrêt");
 }
 
 static void cycles(const mh_ssr_ctx *x)
@@ -166,6 +203,7 @@ int main(void)
 	compter(db, 0, 4);
 	mh_db_release(pool, db);
 	cycles(&ctx);
+	groupes(&ctx);
 	mh_db_pool_close(pool);
 	return 0;
 }
