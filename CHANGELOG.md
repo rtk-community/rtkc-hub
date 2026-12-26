@@ -27,6 +27,8 @@
 
 - **Réseau et Serveur** : une transformation dont le trafic n’est plus relevé est « ancienne », plus « en marche ». Couper la dernière source d’éphémérides prévient que le flux s’arrêtera ; un minimum illisible donne « Effet inconnu ». Des services illisibles ou une sauvegarde sur le même disque sont dits comme tels. Le trajet des corrections n’affirme plus rien de NEAR quand les bases n’ont pas pu être lues. Les flux du moteur VBS sont de nouveau comptés quand il se connecte avec le compte de service du hub.
 
+- Serveur. Les administrateurs peuvent relire et télécharger un rapport technique en français. Le signalement public demande une confirmation distincte et ne joint jamais le rapport.
+
 - **Mode démonstration** : la page Modération redit qu’elle n’a rien à montrer (elle annonçait une lecture incomplète), et Position des bases signale la base fictive dont la hauteur est fausse. **Position des bases** : une base qui n’a bougé qu’en hauteur donne cet écart, plus le petit écart à plat.
 
 - **Pages publiques** : la page se relit seule toutes les 30 secondes, dit en clair ce que change la protection des pages, et ses interrupteurs sont plus grands et mieux nommés pour les lecteurs d’écran.

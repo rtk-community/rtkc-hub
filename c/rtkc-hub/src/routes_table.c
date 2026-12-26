@@ -136,6 +136,7 @@ void mh_h_c_seul_fond_carte_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_fond_carte_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_geo(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vendor_maplibre(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_rapport_technique(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_host_outage(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_invitations_accepter(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_invitations_creer(mh_ctx *c) __attribute__((weak));
@@ -904,6 +905,7 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/account-invitations/accept", mh_h_c_seul_invitations_accepter, 0, "c_seul::invitations_accepter"},
 	{"POST", "/api/v1/account-invitations/{id}/revoke", mh_h_c_seul_invitations_revoquer, 0, "c_seul::invitations_revoquer"},
 	{"GET", "/api/v1/users/last-seen", mh_h_c_seul_users_last_seen, 0, "c_seul::users_last_seen"},
+	{"GET", "/api/v1/host/technical-report", mh_h_c_seul_rapport_technique, 0, "c_seul::rapport_technique"},
 	{"GET", "/api/v1/host/outage", mh_h_c_seul_host_outage, 0, "c_seul::host_outage"},
 	{"GET", "/api/v1/host/scheduled", mh_h_c_seul_planif_lire, 0, "c_seul::planif_lire"},
 	{"PUT", "/api/v1/host/scheduled", mh_h_c_seul_planif_regler, 0, "c_seul::planif_regler"},
