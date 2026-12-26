@@ -14,3 +14,14 @@ ALL_C += tests/test_noms_montages.c
 check: check-noms-montages-http
 check-noms-montages-http: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_noms_montages_http.py $<
+
+.PHONY: check-identite-stations
+check: check-identite-stations
+check-identite-stations: $(B)/mh-backoffice-san $(B)/test-acces-stations-san
+	$(B)/test-acces-stations-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_identite.py $<
+
+$(B)/test-acces-stations-san: tests/test_acces_stations.c src/comptes.c src/garde.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(filter %.c,$^) -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+ALL_C += tests/test_acces_stations.c

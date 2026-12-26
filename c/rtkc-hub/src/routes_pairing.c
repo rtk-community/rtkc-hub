@@ -1392,10 +1392,12 @@ void mh_h_pairing_list(mh_ctx *c)
 		goto done;
 	policy_t p;
 	policy_load(db, &p);
+	char *adresse = c->app->cfg.tls_bind ? mh_station_base_url(&c->app->cfg) : nullptr;
 	mh_resp_json(c, 200,
-		     json_pack("{s:o, s:[s, s, s, s, s], s:b}", "requests", v, "default_scopes", DEFAULT_SCOPES[0],
+		     json_pack("{s:o, s:[s, s, s, s, s], s:b, s:s?}", "requests", v, "default_scopes", DEFAULT_SCOPES[0],
 			       DEFAULT_SCOPES[1], DEFAULT_SCOPES[2], DEFAULT_SCOPES[3], DEFAULT_SCOPES[4], "auto_enabled",
-			       p.enabled));
+			       p.enabled, "station_url", adresse));
+	free(adresse);
 	policy_free(&p);
 done:
 	mh_user_free(&u);
