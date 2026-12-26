@@ -63,6 +63,10 @@ INSTANTANE = docs/hub-c/instantane-parite.md
 REF_RUST = tests/reference-rust
 .PHONY: reference-rust-check
 check: reference-rust-check version-check
+.PHONY: essai-position-station
+check: essai-position-station
+essai-position-station:
+	bash tests/position-station.sh
 # Numéros : le paquet (hub.Dockerfile) construit avec VERSION ; les références figées disent bien
 # VERSION_REFERENCE, le numéro que portent les programmes des preuves.
 .PHONY: version-check

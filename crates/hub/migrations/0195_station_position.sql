@@ -1,3 +1,9 @@
+-- Retour arrière, hub arrêté, dans une transaction après sauvegarde.
+-- Recréer station_on_base_update() avec la définition de 0191, puis
+-- station_on_network() avec celle de 0016 (CREATE OR REPLACE FUNCTION).
+-- DROP FUNCTION station_reference_enu(bases, bases);
+-- DELETE FROM _sqlx_migrations WHERE version = 195;
+-- Valider la transaction avant de relancer la version précédente.
 -- Compléments facultatifs de l'API Station. Même point et même repère pour les deux positions.
 CREATE FUNCTION station_reference_enu(a bases, b bases) RETURNS jsonb
 LANGUAGE plpgsql IMMUTABLE STRICT AS $$

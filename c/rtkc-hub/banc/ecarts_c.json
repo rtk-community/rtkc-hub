@@ -139,6 +139,11 @@
     "ou": "version = 191 AND description = 'point reference'",
     "raison": "migration 0191 (point de la position de référence : une 1005 déclarée par la Station efface le repère au sol ; nouvelle génération quand le point ou la hauteur déplacent la position diffusée ; réglages de la moyenne PPP notés à part, fonction ppp_mean_settings et table base_ppp_mean_settings ; hub C seulement, docs/hub-c/point-reference.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "8b900c7"
+   },
+   {
+    "ou": "version = 195 AND description = 'station position'",
+    "raison": "migration 0195 du hub C, mesures de position et repère communiqués à la Station. Seule la ligne du journal des migrations diffère ici.",
+    "commit": "0e1b188c"
    }
   ],
   "base_ppp_mean_settings": {
