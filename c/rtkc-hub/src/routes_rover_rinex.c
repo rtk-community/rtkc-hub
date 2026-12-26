@@ -8,6 +8,7 @@
  */
 #include <errno.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -336,13 +337,19 @@ out:
 	return rc;
 }
 
+/* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. */
+static pthread_mutex_t tour_rinex = PTHREAD_MUTEX_INITIALIZER;
+
 static void run_job(mh_app *app, void *arg)
 {
 	const char *id = arg;
+	pthread_mutex_lock(&tour_rinex);
+	if (mh_fond_arret_demande())
+		goto fin;
 	mh_db *db = mh_db_acquire(app->db, 30000);
 	if (!db) {
 		mh_warn("RINEX : base injoignable");
-		return;
+		goto fin;
 	}
 	char err[1024];
 	if (job_inner(app, db, id, err, sizeof err) != 0) {
@@ -354,6 +361,8 @@ static void run_job(mh_app *app, void *arg)
 		PQclear(r);
 	}
 	mh_db_release(app->db, db);
+fin:
+	pthread_mutex_unlock(&tour_rinex);
 }
 
 /* ------------------------------------------------------------------ create */
@@ -581,8 +590,19 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		goto out;
 	}
 	char *job = strdup(id);
-	if (job && mh_fond_lancer(c->app, run_job, job, free) != 0)
-		mh_warn("RINEX : travail non lancé");
+	if (!job || mh_fond_lancer(c->app, run_job, job, free) != 0) {
+		const char *vf[2] = {id, "calcul non lancé"};
+		static const unsigned tf[2] = {MH_OID_TEXT, MH_OID_TEXT};
+		PQclear(r);
+		r = mh_qt(db, SQL_RJ_FAILED " RETURNING *", 2, vf, nullptr, tf);
+		if (!mh_db_ok(r) || PQntuples(r) != 1) {
+			bool ok = mh_db_ok(r);
+			mh_station_unavailable(c, ok ? nullptr : r);
+			if (!ok)
+				r = nullptr;
+			goto out;
+		}
+	}
 	mh_rinex_reply(c, 202, mh_rinex_job_json(r), false);
 out:
 	PQclear(r);

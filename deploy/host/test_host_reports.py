@@ -44,6 +44,23 @@ class HostReportTest(unittest.TestCase):
             request.write_text("upgrade" + " " * 130)
             self.assertEqual(take_request(root), "")
 
+    def test_request_left_during_an_update_is_refused_for_good(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = pathlib.Path(path)
+            self.assertEqual(helpers["refuse_request"](root), "")
+            dated(root, action="reboot")
+            self.assertEqual(helpers["refuse_request"](root), "reboot")
+            self.assertFalse((root / "request.json").exists())
+            dated(root, action="reboot")  # réécrite telle quelle par le conteneur
+            self.assertEqual(take_request(root, now=T0 + 60), "")
+            for bad in ("[" * 4000, "[]", '{"action": "rm -rf", "id": "1"}', '{"action": "reboot", "id": 1}'):
+                (root / "request.json").write_text(bad)
+                self.assertEqual(helpers["refuse_request"](root), "")
+                self.assertFalse((root / "request.json").exists())
+            (root / "request").write_text("prune\n")
+            self.assertEqual(helpers["refuse_request"](root), "prune")
+            self.assertFalse((root / "request").exists())
+
     def test_incident_request_pending_before_installation_is_refused(self):
         # 20/12/2026 : demande créée à 12:01:43Z, agent installé à 12:08, exécutée à 12:08:45.
         with tempfile.TemporaryDirectory() as path:
@@ -83,6 +100,27 @@ class HostReportTest(unittest.TestCase):
             self.assertEqual(take_request(root, now=T0 + 60), "prune")
             self.assertFalse((root / "request").exists())
             self.assertEqual(take_request(root, now=T0 + 61), "")
+
+    def test_published_version_and_check_requests_need_an_exact_form(self):
+        good = ["hub-check", "hub-update@v1.0.1", "hub-update@v1.2.3-rc.10", "hub-update@v0.0.0"]
+        bad = ["hub-update@", "hub-update@1.0.1", "hub-update@v1.0", "hub-update@v1.0.1 ", "hub-update@v1.0.1\n",
+               "hub-update@v01.0.1", "hub-update@v1.0.1-rc.0", "hub-update@v1.0.1-beta", "hub-update@--help",
+               "hub-update@v1.0.1;reboot", "hub-update@v1.0.1@v1", "hub-update@v\u0661.0.1", "hub-check@v1.0.1",
+               "hub-update@v100000.0.0", ["hub-check"], None, 3]
+        with tempfile.TemporaryDirectory() as path:
+            root = pathlib.Path(path)
+            mark_installed(root, now=T0 - 3600)
+            for i, action in enumerate(good + bad):
+                dated(root, action=action, asked=T0 + i)
+                self.assertEqual(take_request(root, now=T0 + 60), action if action in good else "", repr(action))
+            # Ancien fichier sans date ni auteur : jamais pour ces demandes.
+            for action in good:
+                (root / "request").write_text(action + "\n")
+                os.utime(root / "request", (T0, T0))
+                self.assertEqual(take_request(root, now=T0 + 60), "", action)
+            (root / "request").write_text("hub-update\n")
+            os.utime(root / "request", (T0, T0))
+            self.assertEqual(take_request(root, now=T0 + 60), "hub-update")
 
     def test_old_undated_request_must_be_recent(self):
         with tempfile.TemporaryDirectory() as path:

@@ -3,6 +3,7 @@
 #define MH_ROUTES_BASES_H
 
 #include "comptes.h"
+#include "serde.h"
 
 /* Path<String> : texte décodé et sa longueur, ou nullptr et la réponse 400 d'axum écrite. */
 NODISCARD const char *mh_bases_path(mh_ctx *c, const char *name, size_t *len);
@@ -18,5 +19,19 @@ NODISCARD int mh_bases_load(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, js
  * nul) : état d'avant le changement (vide si la base est introuvable). */
 void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, const char *state, size_t sl,
 			      const char *reason, bool peut_valider, char from[16]);
+
+/* Bases d'une action groupée : « mountpoints » ou « filter » (celui de la liste), 5 000 au plus. */
+enum { MH_BASES_FILTRE_N = 7, MH_BASES_LOT_MAX = 5000 };
+typedef struct {
+	char **mps;
+	size_t *mpl, n;
+	bool a_moi; /* noms alloués ici (filtre), sinon empruntés au corps */
+} mh_bases_choix;
+/* Champs du filtre, à donner à la structure « ListQuery » du corps. */
+void mh_bases_filtre(mh_field q[MH_BASES_FILTRE_N]);
+/* 0, ou -1 et la réponse écrite. À libérer par mh_bases_choix_liberer dans tous les cas. */
+NODISCARD int mh_bases_choisir(mh_ctx *c, mh_db *db, const mh_field *noms, const mh_field *filtre,
+			       const mh_field q[MH_BASES_FILTRE_N], mh_bases_choix *out);
+void mh_bases_choix_liberer(mh_bases_choix *ch);
 
 #endif

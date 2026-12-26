@@ -23,6 +23,7 @@
 #include "db.h"
 #include "journal.h"
 #include "log.h"
+#include "near.h"
 #include "alertes_escalade_db.h"
 #include "notify.h"
 #include "poller.h"
@@ -72,6 +73,8 @@ static void *loop_sessions(void *arg)
 			mh_error("collecte des sessions : %s", err);
 		/* Points de montage virtuels (NEAR, NEAR4, VBS), même cadence : propre au hub C. */
 		mh_virt_collect(p->cfg, p->pool, &p->virt_last);
+		/* Base devenue réservée, encore servie par NEAR : propre au hub C (near.h). */
+		(void)mh_near_couper_reservees(p->cfg, p->pool);
 		next += 5000;
 	} while (wait_until(next));
 	return nullptr;

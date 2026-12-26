@@ -12,6 +12,7 @@
 #include "json.h"
 #include "query.h"
 #include "routes_bases.h"
+#include "routes_near.h"
 #include "outils_routes.h"
 #include "routes.h"
 #include "score_base.h"
@@ -177,7 +178,7 @@ void mh_h_bases_list(mh_ctx *c)
 			    q[BANC].present ? q[BANC].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off};
 	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
 	json_t *lv = mh_json_cell(c, mh_q(db, SQL_BASES_LIST, 8, v, nullptr));
-	if (lv)
+	if (lv && mh_near_joindre_ou_liberer(c, db, lv, nullptr) == 0)
 		mh_score_repondre(c, db, lv, MH_SCORE_ITEMS, nullptr);
 done:
 	mh_qfields_free(q, NQ_BASES);
@@ -229,7 +230,7 @@ void mh_h_bases_get_one(mh_ctx *c)
 	if (u.role == MH_ROLE_OWNER && mh_bases_check_owner(c, db, &u, mp, mpl) != 0)
 		goto done;
 	json_t *v;
-	if (mh_bases_load(c, db, mp, mpl, &v) == 0)
+	if (mh_bases_load(c, db, mp, mpl, &v) == 0 && mh_near_joindre_ou_liberer(c, db, v, mp) == 0)
 		mh_score_repondre(c, db, v, MH_SCORE_OBJET, mp);
 done:
 	mh_user_free(&u);
@@ -349,15 +350,21 @@ void mh_h_core_overview(mh_ctx *c)
 	mh_user u;
 	if (mh_auth_user(c, db, &u) == 0) {
 		/* mh_q ne prend qu'une requête écrite en toutes lettres : deux appels. */
-		if (non_acq)
+		if (non_acq) {
+			/* Un propriétaire ne compte que les alertes de ses bases, comme dans /api/v1/alerts : le
+			 * compteur de l'en-tête et la liste disent la même chose. */
+			char id[24];
+			snprintf(id, sizeof id, "%lld", (long long)u.id);
+			const char *v[1] = {u.role == MH_ROLE_OWNER ? id : nullptr};
 			json_scalar(c,
 				    mh_q(db,
 					 SQL_OVERVIEW(",\n            'alerts_unacked', (SELECT json_object_agg(level, n) FROM "
 						      "(SELECT level, count(*) n FROM alerts WHERE resolved_at IS NULL AND "
-						      "acked_at IS NULL GROUP BY level) l)"),
-					 0, nullptr, nullptr),
+						      "acked_at IS NULL AND ($1::bigint IS NULL OR mountpoint IN "
+						      "(SELECT mountpoint FROM bases WHERE owner_id = $1)) GROUP BY level) l)"),
+					 1, v, nullptr),
 				    false);
-		else
+		} else
 			json_scalar(c, mh_q(db, SQL_OVERVIEW(""), 0, nullptr, nullptr), false);
 		mh_user_free(&u);
 	}

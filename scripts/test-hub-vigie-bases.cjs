@@ -229,9 +229,9 @@ function ok(cond, quoi) {
 
     // Réglages et accès (deuxième partie, comme l'onglet « Réglages » de l'ancien back-office)
     await lien('Réglages et accès').click();
-    await p.waitForSelector('#rg-vbs_excluded');
-    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => p.check('#rg-vbs_excluded'));
-    eq((await api('GET', '/api/v1/bases/VGB1')).j.vbs_excluded, true, 'réglages : exclusion du VBS, relue par l\'API');
+    await p.waitForSelector('#rg-vbs');
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, async () => { ok(await p.isChecked('#rg-vbs'), 'réglages : « Utilisée par le VBS » allumé d\'origine'); await p.uncheck('#rg-vbs'); });
+    eq((await api('GET', '/api/v1/bases/VGB1')).j.vbs_excluded, true, 'réglages : « Utilisée par le VBS » coupé, exclusion relue par l\'API');
     await p.fill('#rg-nom', 'Essai Vigie renommé');
     await p.fill('#rg-ant', 'TRM59800.00 NONE');
     await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => main().locator('section').first().getByRole('button', { name: 'Enregistrer' }).click());

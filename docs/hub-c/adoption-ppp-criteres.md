@@ -42,3 +42,5 @@ publie `BASE1_T` sur un faux caster NTRIP local.
 
 Le banc de comparaison avec le hub Rust reste vert : les différences voulues sont déclarées là où le
 dépôt liste ses écarts voulus, sans retirer aucune comparaison.
+
+25 décembre 2026 · La valeur initiale passe à 720 solutions. Le critère C8 ci-dessus conserve le seuil historique du banc.

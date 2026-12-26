@@ -18,6 +18,7 @@ from pathlib import Path
 ECHECS = []
 # Valeurs fixes du programme : fichier, expression qui doit trouver la valeur UNE seule fois, diviseur.
 FIXES = {
+    ('serveur', 'agent_silent_s'): ('hote_muette.h', r'define MH_HOTE_MUET_S (\d+)', 1),
     ('flux', 'crc_ratio_warn'): ('qc_main.c', r'alert_set\(crc_ratio > ([0-9.]+),', 1),
     ('flux', 'score_min'): ('qc_main.c', r'alert_set\(w->frames > 0 && w->score < (\d+),', 1),
     ('flux', 'bench_spread_m'): ('banc.h', r'MH_BANC_ECART_MAX_M ([0-9.]+)', 1),

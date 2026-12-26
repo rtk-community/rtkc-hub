@@ -28,7 +28,7 @@
     "warning": 3
    }
   },
-  "/api/v1/bases?limit=2000": {
+  "/api/v1/bases?limit=2000&offset=0": {
    "total": 165,
    "items": [
     {
@@ -4744,7 +4744,7 @@
     }
    ]
   },
-  "/api/v1/alerts?open=true&limit=2000": [],
+  "/api/v1/alerts?open=true&limit=2000&codes=1": [],
   "/api/v1/watch": {
    "config": {
     "enabled": true,
@@ -4765,7 +4765,7 @@
     "network": 1
    }
   },
-  "/api/v1/watch/bases": [
+  "/api/v1/watch/bases?codes=1&limit=5000": [
    {
     "mountpoint": "HTPL",
     "verdict": "moved",
@@ -4981,7 +4981,26 @@
      "by": "operator",
      "reason": null
     }
+   },
+   "moved_action": "cut",
+   "history_next": null
+  },
+  "/api/v1/overview": {
+   "bases_by_state": {
+    "degraded": 2,
+    "active": 142,
+    "validation": 2,
+    "quarantine": 2,
+    "archived": 17
    }
+  },
+  "/api/v1/bases-settings": {
+   "notify_owner": false
+  },
+  "/api/v1/watch/uncertainty": {
+   "enabled": false,
+   "min_solutions": 3,
+   "min_share": 0.8
   }
  },
  "noms_propres": {

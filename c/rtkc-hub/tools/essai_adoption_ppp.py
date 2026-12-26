@@ -369,9 +369,9 @@ def preparer_base(base_url, mean=R1, n=120):
                 f"ref_point) VALUES ('{MP}', 'local', 'active', 43.6, 1.48, {R0[0]}, {R0[1]}, {R0[2]}, 'declared', "
                 f"'ETRF2000', 'arp') ON CONFLICT (mountpoint) DO UPDATE SET ref_x = {R0[0]}, ref_y = {R0[1]}, "
                 f"ref_z = {R0[2]}, ref_source = 'declared', ref_frame = 'ETRF2000', ref_point = 'arp'")
-    q(base_url, f"INSERT INTO base_ppp_state (mountpoint, status, at, mean_x, mean_y, mean_z, mean_n) "
-                f"VALUES ('{MP}', 'fixed', now() - interval '2 seconds', {mean[0]}, {mean[1]}, {mean[2]}, {n}) "
-                f"ON CONFLICT (mountpoint) DO UPDATE SET at = now() - interval '2 seconds', mean_x = {mean[0]}, "
+    q(base_url, f"INSERT INTO base_ppp_state (mountpoint, status, fixed, at, mean_x, mean_y, mean_z, mean_n) "
+                f"VALUES ('{MP}', 'fixed', true, now() - interval '2 seconds', {mean[0]}, {mean[1]}, {mean[2]}, {n}) "
+                f"ON CONFLICT (mountpoint) DO UPDATE SET fixed = true, at = now() - interval '2 seconds', mean_x = {mean[0]}, "
                 f"mean_y = {mean[1]}, mean_z = {mean[2]}, mean_n = {n}")
     noter_reglages(base_url)
 
@@ -467,12 +467,16 @@ def main():
     # --- C8 / S0b : critère minimal tenu par le serveur.
     print('== S0b : critère d\'adoption (min_n du client)')
     st, js = requete(pile.h.port, 'GET', '/api/v1/ppp/adoption/settings', jeton=jeton)
-    verifier(st == 200 and js and js.get('min_n') == 60, f'minimum du serveur : 60 par défaut ({st} {js})')
+    verifier(st == 200 and js and js.get('min_n') == 720, f'minimum du serveur : 720 par défaut ({st} {js})')
     preparer_base(base_url, mean=R1, n=1)
     e0 = etat(base_url)
     r1 = adopter(pile.h.port, jeton, min_n=1)
     r0 = adopter(pile.h.port, jeton, min_n=0)
     preparer_base(base_url, mean=R1, n=120)
+    r720 = adopter(pile.h.port, jeton, min_n=60)
+    verifier(r720['statut'] == 400, '120 mesures refusées avec le minimum initial de 720')
+    st, _ = requete(pile.h.port, 'PUT', '/api/v1/ppp/adoption/settings', {'min_n': 60}, jeton=jeton)
+    verifier(st == 200, 'un minimum explicite de 60 reste possible')
     r200 = adopter(pile.h.port, jeton, min_n=200)
     e1 = etat(base_url)
     note('S0b', {'min_n_1': r1['statut'], 'min_n_0': r0['statut'], 'min_n_200': r200['statut'],

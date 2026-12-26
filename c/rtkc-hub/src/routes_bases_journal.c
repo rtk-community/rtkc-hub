@@ -225,8 +225,11 @@ void mh_h_c_seul_bases_events(mh_ctx *c)
 		  "         jsonb_build_object('key', key, 'resolved_at', resolved_at, 'acked_at', acked_at)\n"
 		  "    FROM alerts a WHERE a.mountpoint = $1 AND a.key NOT LIKE 'base:state:%'\n"
 		  "  UNION ALL\n"
-		  "  SELECT m.at, 'moderation', m.action, 'info', COALESCE(m.reason, ''), u.username, COALESCE(m.details, '{}'::jsonb)\n"
+		  "  SELECT m.at, 'moderation', m.action, 'info', COALESCE(m.reason, ''), u.username,\n"
+		  "         CASE WHEN m.target = 'bases' THEN m.details - 'bases' ELSE COALESCE(m.details, '{}'::jsonb) END\n"
 		  "    FROM moderation_log m LEFT JOIN users u ON u.id = m.actor WHERE m.target = $1\n"
+		  /* NEAR en lot : une seule ligne pour toutes les bases, nommées dans le détail (near.h). */
+		  "      OR (m.target = 'bases' AND m.action IN ('base_near_exclude', 'base_near_include') AND m.details->'bases' ? $1)\n"
 		  "  UNION ALL\n"
 		  "  SELECT j.at, 'journal', j.kind, 'info', j.message, u.username, j.details\n"
 		  "    FROM base_journal j LEFT JOIN users u ON u.id = j.actor WHERE j.mountpoint = $1\n"

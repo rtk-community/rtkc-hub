@@ -22,7 +22,7 @@
   var S = Systeme;
   var T = {
     fr: {
-      titre: "Données", desc: "Ce que le hub garde en plus de ce qu’il faut pour faire tourner le réseau. Tout est coupé au départ : rien n’est gardé ni envoyé sans votre accord.",
+      titre: "Données", desc: "Ce que le hub garde en plus de ce qu’il faut pour faire tourner le réseau. Rien n’est gardé ni envoyé au départ.",
       gardees: "Données gardées", rien: "aucun réglage allumé ici", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
       active: "activé", coupe: "coupé", deuxPoints: " : ", parDefaut: "Désactivé par défaut", perso: " Donnée personnelle : si vous l’allumez, indiquez-le dans votre politique de confidentialité.",
       journal: "Journal des bases", journalX: "Note qui a validé la position de référence d’une base et qui a changé son état (fiche de la base, « Historique »). Le couper efface ce qui a été noté.",
@@ -31,7 +31,7 @@
       dureeL: "Durée (jours)", entre: function (m) { return "Entre 1 et " + m + " jours."; }, auPlus: function (m) { return m + " jours au plus"; },
       trop: function (v, m) { return v + " jours, c’est trop : " + m + " jours au plus."; }, pasNombre: function (m) { return "Un nombre entier de jours, entre 1 et " + m + "."; },
       tropH: function (v, m) { return v + " heures, c’est trop : " + m + " heures au plus."; }, pasNombreH: function (m) { return "Un nombre entier d’heures, entre 1 et " + m + "."; },
-      neChangePas: "Ce qui ne change pas", ncp: ["La diffusion aux rovers", "Les enregistrements bruts (leur durée est dans Système › Déplacement SSD)", "Les alertes en cours, toujours affichées", "Les dernières 24 heures, toujours affichées"],
+      neChangePas: "Ce qui ne change pas", ncp: ["La diffusion aux rovers", "Les enregistrements bruts (durée réglée par HUB_ARCHIVE_DAYS, 0 d’origine pour éteindre les archives)", "Les alertes en cours, toujours affichées", "Les dernières 24 heures, toujours affichées"],
       aucun: "Les interrupteurs s’appliquent dès le clic. Aucune durée ni adresse à enregistrer.", changements: function (n) { return n + (n > 1 ? " changements à enregistrer." : " changement à enregistrer."); },
       enregistrer: "Enregistrer", enregistre: "Réglages enregistrés.", efface: function (n) { return " " + n + " ligne(s) effacée(s)."; },
       seulAdmin: "Seul un administrateur peut changer ces réglages.",
@@ -83,7 +83,7 @@
       posbDetail: function (n) { return n === null || n === undefined ? " Détail des positions : non purgé." : " Détail des positions (avant la médiane) : " + n + " jours."; }
     },
     en: {
-      titre: "Data", desc: "What the hub keeps beyond what running the network needs. Everything starts off: nothing is kept or sent without your consent.",
+      titre: "Data", desc: "What the hub keeps beyond what running the network needs. Nothing is kept or sent at first.",
       gardees: "Data kept", rien: "no setting is on here", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
       active: "on", coupe: "off", deuxPoints: ": ", parDefaut: "Off by default", perso: " Personal data: if you turn it on, say so in your privacy policy.",
       journal: "Base log", journalX: "Records who approved a base’s reference position and who changed its state (base page, “History”). Turning it off erases what was recorded.",
@@ -92,7 +92,7 @@
       dureeL: "Period (days)", entre: function (m) { return "Between 1 and " + m + " days."; }, auPlus: function (m) { return m + " days at most"; },
       trop: function (v, m) { return v + " days is too long: " + m + " days at most."; }, pasNombre: function (m) { return "A whole number of days, between 1 and " + m + "."; },
       tropH: function (v, m) { return v + " hours is too long: " + m + " hours at most."; }, pasNombreH: function (m) { return "A whole number of hours, between 1 and " + m + "."; },
-      neChangePas: "What does not change", ncp: ["Broadcasting to rovers", "Raw recordings (their retention is in System › SSD move)", "Ongoing alerts, always shown", "The last 24 hours, always shown"],
+      neChangePas: "What does not change", ncp: ["Broadcasting to rovers", "Raw recordings (kept for HUB_ARCHIVE_DAYS days, 0 by default to turn archiving off)", "Ongoing alerts, always shown", "The last 24 hours, always shown"],
       aucun: "Switches apply as soon as you click. No duration or address to save.", changements: function (n) { return n + (n > 1 ? " changes to save." : " change to save."); },
       enregistrer: "Save", enregistre: "Settings saved.", efface: function (n) { return " " + n + " row(s) erased."; },
       seulAdmin: "Only an administrator can change these settings.",

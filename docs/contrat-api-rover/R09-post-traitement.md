@@ -14,7 +14,8 @@ référence, pour calculer en PPK.
 ```
 
    → `202` `{ "job_id": "…", "state": "queued", "poll_after_s": 10 }`. Même clé et même corps =
-   même travail (document 6 des stations).
+   même travail (document 6 des stations). Un seul calcul RINEX de rover à la fois sur le hub.
+   Les autres restent en `queued` sans retenir de connexion. Cette file est indépendante du portail et du PPK.
 
 2. `GET /api/v1/rover/rinex/{job_id}` → `queued`, `running`, `done`, `failed`, `partial`.
 3. `GET /api/v1/rover/rinex/{job_id}/files` → liens de téléchargement temporaires (24 h) vers :

@@ -249,6 +249,11 @@ int main(void)
 	/* Messages tels que le hub les écrit. */
 	essai(cat, "nouvelle base en validation", "base.inscription", "[]");
 	essai(cat, "caster injoignable : connexion refusée", "caster.injoignable", "[\"connexion refusée\"]");
+	/* Le compte par son numéro (texte d'aujourd'hui), ou par son nom (alertes d'avant). */
+	essai(cat, "référence alignée sur le réseau par le compte n° 7 : E +0.012 N -0.004 U +0.031 m", "reseau.reference_alignee_compte",
+	      "[\"7\",\"+0.012\",\"-0.004\",\"+0.031\"]");
+	essai(cat, "référence alignée sur le réseau par exploitant : E +0.012 N -0.004 U +0.031 m", "reseau.reference_alignee",
+	      "[\"exploitant\",\"+0.012\",\"-0.004\",\"+0.031\"]");
 	essai(cat, "aucune source connectée", "base.sans_source", "[]");
 	essai(cat, "relais sans compte rendu depuis 5 min : R1, R2", "hub.relais_muets", "[[\"R1\",\"R2\"]]");
 	essai(cat,

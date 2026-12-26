@@ -126,8 +126,8 @@ async function vbs(page,theme) {
   await ctrl(page, "main .offcard").waitFor();
   assert.equal((await requete(page,api+"vbs")).enabled,false);
   if (phase==="apres") {
-    await ctrl(page,".subs a[href='vbs-plus.html']").waitFor();
-    assert.equal(await page.locator("[data-lang]:not([hidden]) .subs a[href='vbs-plus.html']").count(),1);
+    await ctrl(page,".r2 a[href='vbs-plus.html']").waitFor();
+    assert.equal(await page.locator("[data-lang]:not([hidden]) .r2 a[href='vbs-plus.html']").count(),1);
   }
   await capture(page,"vbs",theme);
   await telephone(page,"vbs",theme);
@@ -270,6 +270,7 @@ async function verifierClient(page, visible, near = false, recommande = false) {
   });
   assert.equal((await liste.innerText()).includes("VBSP"),visible);
   assert.equal((await liste.innerText()).includes("NEAR"),near);
+  assert.equal(await ctrl(page,".r2 a[aria-current=page]").innerText(),"Points de montage");
   assert.equal(await liste.locator("[data-mountpoint=VBSP] [data-recommended=true]").count(),recommande?1:0);
   assert.equal(await ctrl(page,"#vbsp-toggle").count(),0);
   assert.equal(await ctrl(page,"main").locator("[data-engine]").count(),0);
@@ -375,19 +376,21 @@ async function enregistrer(page,id) {
 }
 
 async function reseau(page, cible, operateur) {
-  await ctrl(page,"nav.tabs a[href='caster.html']").click();
+  await ctrl(page,"nav.tabs a[href='flux.html']").click();
   await ctrl(page,".subs a[href='moteurs.html']").waitFor();
-  if (operateur) await ctrl(page,".subs a[href='vbs-plus.html']").waitFor();
-  const onglets = await ctrl(page,".subs").locator("a").evaluateAll(
+  assert.equal(await ctrl(page,".subs a[href='vbs-plus.html']").count(),0);
+  await ctrl(page,".subs a[href='moteurs.html']").click();
+  await ctrl(page,".r2 a[href='vbs.html']").waitFor();
+  const onglets = await ctrl(page,".r2").locator("a").evaluateAll(
     liens => liens.map(a => a.getAttribute("href")));
+  const vbs = onglets.indexOf("vbs.html");
+  assert(vbs >= 0);
   if (operateur) {
-    const vbs = onglets.indexOf("vbs.html");
-    assert(vbs >= 0);
     assert.equal(onglets[vbs+1],"vbs-plus.html");
   } else {
     assert(!onglets.includes("vbs-plus.html"));
   }
-  await ctrl(page,".subs a[href='"+cible+"']").click();
+  if (cible !== "moteurs.html") await ctrl(page,".r2 a[href='"+cible+"']").click();
   await page.waitForURL("**/vigie/"+cible);
 }
 
@@ -420,36 +423,22 @@ async function testCandidat(browser) {
   await verifierEtat(page,"absent");
   await ctrl(page,".subs a[href='moteurs.html']").click();
   await ctrl(page,"#engines").waitFor();
-  for (const id of ["vbs","ppp","ssr","mrtklib","rtklib-ex"]) {
-    assert.match(await ctrl(page,'[data-engine="'+id+'"]').innerText(),/Pas encore branché/);
-  }
-  for (const [id,version] of [["mrtklib","v0.7.20"],["rtklib-ex","v2.5.1"]]) {
+  // VBS, PPP et SSR existent dans le hub : leur fiche mène à leur page. MRTKLIB et RTKLIB-EX n'y sont pas : aucune fiche.
+  for (const [id,cible] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
     const fiche = ctrl(page,'[data-engine="'+id+'"]');
-    assert((await fiche.innerText()).includes(version));
-    assert.match(await fiche.innerText(),/BSD-2-Clause/);
-    assert.match(await fiche.innerText(),/Non validé/i);
+    assert.match(await fiche.innerText(),/Réglé dans sa propre page/);
+    assert.equal(await fiche.locator('a[href="'+cible+'"]').count(),1);
     assert.equal(await fiche.locator("input").count(),0);
   }
+  for (const id of ["mrtklib","rtklib-ex"]) assert.equal(await ctrl(page,'[data-engine="'+id+'"]').count(),0);
+  assert.doesNotMatch(await ctrl(page,"#engines").innerText(),/Pas encore branché|Rôle envisagé|Sortie prévue|MRTKLIB|RTKLIB/);
   assert.match(await ctrl(page,'[data-engine="near"]').innerText(),/Lecture seule/);
   assert.match(await ctrl(page,'[data-engine="vbs-plus"]').innerText(),/Non validé/i);
   assert.equal(await ctrl(page,"#vbsp-toggle").isChecked(),false);
-  log("NEAR en lecture, VBS+ non validé, VBS, PPP, SSR, MRTKLIB et RTKLIB-EX non branchés");
+  log("NEAR en lecture, VBS+ non validé ; VBS, PPP et SSR mènent à leur page ; aucun moteur absent montré");
   await verifierCatalogue(page,"refused");
   const tag = ctrl(page,"[data-engine=vbs-plus] .mot-validation");
   assert.match(await tag.innerText(),/Non validé/i);
-  const badge = await tag.evaluate(n=>n.innerHTML);
-  for(const id of ["mrtklib","rtklib-ex"]) {
-    assert.equal(await ctrl(page,"[data-engine="+id+"] .mot-validation").evaluate(n=>n.innerHTML),badge);
-  }
-  for(const id of ["vbs","ppp","ssr"]) {
-    const carte=ctrl(page,"[data-engine="+id+"]");
-    assert.equal(await carte.locator("dd").count(),2);
-    assert.doesNotMatch(await carte.locator("dl").innerText(),/Non disponible/i);
-    if(id!=="vbs") {
-      assert.match(await carte.innerText(),/Ginan/);
-      assert.match(await carte.locator('a[href="ssr.html"]').innerText(),/Consulter/);
-    }
-  }
   assert.match(await ctrl(page,"#engine-budget .mot-portee-budget").innerText(),/conteneur/i);
   await capture(page,"budget-refus","dark");
   await requete(page,conseils,"PUT",conseilVP,[400]);
@@ -555,7 +544,7 @@ async function detail(browser,page,debut,allume) {
     assert(await actif.evaluate(e=>parseFloat(getComputedStyle(e).borderInlineStartWidth)>=3));
     await capture(courant,"moteurs",theme);
     await telephone(courant,"moteurs-allume",theme);
-    await ctrl(courant,".subs a[href='vbs-plus.html']").click();
+    await ctrl(courant,".r2 a[href='vbs-plus.html']").click();
     await ctrl(courant,"#vbsp-map svg [data-mot-tile]").waitFor();
     assert.match(await ctrl(courant,"#vbsp-status").innerText(),/En service/);
     await capture(courant,"vbs-plus",theme);
@@ -632,18 +621,21 @@ async function verifierCatalogue(page,seuil) {
     rtk_near:["near"],rtk_network:["vbs","vbs-plus"],
     ppp_ssr:["ppp","ssr","mrtklib"],base_control:["rtklib-ex"]
   };
+  // Le catalogue de l'API garde sept moteurs ; la page ne montre pas ceux dont le hub n'a aucun programme.
+  const absents = ["mrtklib","rtklib-ex"];
   const moteurs = ctrl(page,"#engines");
   for (const [usage,ids] of Object.entries(usages)) {
     const groupe = moteurs.locator(":scope > [data-usage='"+usage+"']");
-    assert.equal(await groupe.count(),1,usage);
-    assert.equal(await groupe.locator("[data-engine]").count(),ids.length,usage);
+    const montres = ids.filter(id=>!absents.includes(id));
+    assert.equal(await groupe.count(),montres.length ? 1 : 0,usage);
+    assert.equal(await groupe.locator("[data-engine]").count(),montres.length,usage);
     for(const id of ids) {
       const e = d.engines.find(x=>x.id===id);
       assert.equal(e.usage,usage,id);
       assert.equal(e.default_enabled,id==="near",id);
       assert.equal(e.resources.estimated,true,id);
       assert(e.resources.cpu_milli>=0 && e.resources.memory_mib>=0,id);
-      assert.equal(await groupe.locator('[data-engine="'+id+'"]').count(),1,id);
+      assert.equal(await groupe.locator('[data-engine="'+id+'"]').count(),absents.includes(id) ? 0 : 1,id);
     }
   }
   const cout = d.control.budget;
@@ -664,7 +656,7 @@ async function verifierCatalogue(page,seuil) {
   const prevision = ctrl(page,"#vbsp-preflight");
   assert.equal(await prevision.getAttribute("data-budget"),seuil);
   assert.match(await prevision.innerText(),/estim/i);
-  log("sept moteurs regroupés en quatre usages, NEAR seul par défaut, budget estimé — "+seuil);
+  log("sept moteurs au catalogue, cinq montrés en trois usages, NEAR seul par défaut, budget estimé — "+seuil);
 }
 
 // Extension ponctuelle du catalogue réel dans un contexte Chromium distinct.

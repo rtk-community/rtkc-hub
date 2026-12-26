@@ -154,7 +154,8 @@ Source : `docs/exploitation/mise-en-service-casters-publics.md` § 3.a,
 ## 6. Après l'installation
 
 - **Mise à jour du hub** : dans le dossier du hub, `sudo ./deploy/update.sh`. Il fait d'abord une
-  copie de la base de données, puis récupère le code, reconstruit et redémarre.
+  copie de la base de données, puis récupère le code, reconstruit et redémarre. Un hub installé
+  depuis une version publiée passe à la dernière version publiée, jamais à `main`.
 - **Copies de la base** : chaque nuit à 02:30, dans le dossier `backups`, gardées 14 jours.
 - **Copie chiffrée** (recommandée) : créez une paire de clés `age` sur **votre** ordinateur, puis
   déposez la clé publique dans `data/backup/recipients.txt` sur le serveur. Mode d'emploi :
@@ -173,7 +174,7 @@ Rien de ceci ne s'allume tout seul après l'installation :
 
 - **Frontal public** (HTTPS sur 443, certificat) : seulement avec `--nom-ntrip`, `--nom-api` et
   `--courriel-acme`.
-- **Ginan** : seulement avec `--ginan`, puis à activer aussi dans le hub (Moteur GNSS › Ginan).
+- **Ginan** : seulement avec `--ginan`, puis à activer aussi dans le hub (Réseau › SSR et PPP › Ginan).
 - **SSH par clé seule** : seulement avec `--ssh-cles-seules`.
 - **Archive des flux des bases** (`HUB_ARCHIVE_DAYS=0`) : sans elle, pas de fichiers RINEX ni de
   post-traitement pour les rovers.

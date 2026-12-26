@@ -55,6 +55,19 @@ else
   echo "install.sh exécuté jusqu'au refus sans sudo (pas root, pas de sudo sans mot de passe)"
   code=42
 fi
+# --ginan n'agit qu'avec --vps : seul, l'installateur le dit, puis continue comme sans lui (arrêté
+# ici avant les paquets, comme plus haut) ; avec --vps, ou sans --ginan, rien n'est dit.
+ginan_seul() {
+  bash -c 'cd "$1" || exit 1; shift; id() { echo 0; }; apt-get() { exit 42; }; source deploy/install.sh' bash "$ROOT" "$@" 2>&1 || true
+}
+if ! ginan_seul --ginan | grep -q "ginan n'agit qu'avec --vps" || ! ginan_seul --ginan | grep -q "Paquets de base"; then
+  echo "install.sh --ginan sans --vps : avertissement absent, ou installation arrêtée" >&2
+  exit 1
+fi
+if ginan_seul --ginan --vps | grep -q "n'agit qu'avec" || ginan_seul | grep -q "n'agit qu'avec"; then
+  echo "install.sh : avertissement --ginan de trop" >&2
+  exit 1
+fi
 if [ "$code" -ne 42 ]; then
   echo "install.sh ne s'est pas arrêté avant les paquets (code $code)" >&2
   exit 1

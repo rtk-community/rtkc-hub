@@ -79,6 +79,8 @@ var VR = (function () {
   // Point d'état : ok (rond vert), warn (carré, hachuré pour les daltoniens), err.
   function point(etat, texte) {
     var forme = etat === "ok" ? '<span class="" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:50%;background:var(--ok)"></span>' :
+      // Éteint, ou rien à dire : un état normal, en gris (cercle vide), jamais la couleur d'une anomalie.
+      etat === "mut" ? '<span aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:50%;border:2px solid var(--mut)"></span>' :
       '<span class="' + (etat === "err" ? "he" : "hw") + '" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:2px;background:var(--' +
       (etat === "err" ? "err" : "warn") + ')"></span>';
     return '<span style="display:inline-flex;align-items:center;white-space:nowrap;gap:7px;font-size:13px;color:var(--ink)">' + forme + texte + "</span>";
@@ -199,8 +201,20 @@ var VR = (function () {
   // Confirmation : la boîte du navigateur.
   function confirmer(texte) { return window.confirm(texte); }
 
+  function rang2(lg, page, arrets) {
+    var f = typeof VigieMenus !== "undefined" && VigieMenus.famille(lg, page);
+    if (!f || !f.liens.length) { return ""; }
+    return '<nav class="r2" aria-label="' + esc(f.nom) + '">' + f.liens.map(function (l) {
+      var stop = arrets && arrets[l[0]], label = stop ? l[1] + stop[lg] : l[1];
+      return '<a href="' + l[0] + '"' + (page === l[0] ? ' aria-current="page"' : "") +
+        (stop ? ' aria-label="' + esc(label) + '" title="' + esc(label) + '"' : "") + ">" +
+        (stop ? ico('<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',{taille:16}) : "") +
+        esc(l[1]) + (stop ? '<span style="position:absolute;width:1px;height:1px;overflow:hidden">' + esc(stop[lg]) + "</span>" : "") + "</a>";
+    }).join("") + "</nav>";
+  }
+
   return {
-    tel: tel, suivre: suivre, ico: ico, I: I, ph: ph, tete: tete, bouton: bouton, point: point, ligneTel: ligneTel,
+    rang2: rang2, tel: tel, suivre: suivre, ico: ico, I: I, ph: ph, tete: tete, bouton: bouton, point: point, ligneTel: ligneTel,
     petitMut: petitMut, puce: puce, vide: vide, inconnu: inconnu, brancherReessayer: brancherReessayer, VIDE_TXT: VIDE_TXT, eteinte: eteinte, message: message,
     lireVbs: lireVbs, eteints: eteints, nombre: nombre, octets: octets, debit: debit, duree: duree, moment: moment, lire: lire, confirmer: confirmer, raison: raison,
     MONO: MONO, POLICE_TITRE: POLICE_TITRE, BOUTON: BOUTON, esc: esc

@@ -130,57 +130,68 @@ function ok(cond, quoi) {
     await aller(p, 'serveur.html');
     const host = (await api(p, 'GET', '/api/v1/host')).j;
     // Tuiles : chaque chiffre comparé au relevé gardé par le hub.
-    const tuile = async (nom) => (await M(p).locator('div', { has: p.locator('span', { hasText: new RegExp('^' + nom + '$') }) }).last().textContent()).replace(/\s+/g, ' ');
+    const tuile = async (nom) => M(p).locator('.mes .me').filter({ has: p.locator('.mh', { hasText: nom }) }).textContent();
     const l = host.last;
     ok((await tuile('Processeur')).includes(String(Math.round(l.cpu_pct))) && (await tuile('Processeur')).includes('4 cœurs'), 'serveur : tuile Processeur = relevé (' + l.cpu_pct + ' %, ' + host.state.inventory.cpus + ' cœurs)');
     ok((await tuile('Mémoire')).includes(String(Math.round(l.mem_used_pct))), 'serveur : tuile Mémoire = relevé (' + l.mem_used_pct + ' %)');
-    ok((await tuile('Disque')).includes(String(Math.round(l.disk_used_pct))) && (await tuile('Disque')).includes('275 Go sur 500'), 'serveur : tuile Disque = relevé (' + l.disk_used_pct + ' %, 275 Go utilisés sur 500)');
-    ok((await tuile('Température')).includes(String(Math.round(l.temp_c))) && (await tuile('Température')).includes('pas de bridage'), 'serveur : tuile Température = relevé (' + l.temp_c + ' °C, sans bridage)');
-    ok((await tuile('Allumé depuis')).includes('2'), 'serveur : tuile Allumé depuis = relevé (' + l.data.uptime_s + ' s = 2 jours)');
-    ok((await section(p, 'Système').textContent()).includes('erreur estimée 0,25 ms'), 'serveur : erreur de l’horloge écrite à la française (0,25)');
+    ok((await tuile('Disque')).includes(String(Math.round(l.disk_used_pct))) && (await tuile('Disque')).includes('libre : 225 Go'), 'serveur : tuile Disque = relevé (' + l.disk_used_pct + ' %, 275 Go utilisés sur 500)');
+    ok((await tuile('Température')).includes(String(Math.round(l.temp_c))) && (await tuile('Température')).includes('pas de ralentissement'), 'serveur : tuile Température = relevé (' + l.temp_c + ' °C, sans bridage)');
+    ok((await M(p).textContent()).includes('Allumée depuis 2 jours'), 'serveur : tuile Allumé depuis = relevé (' + l.data.uptime_s + ' s = 2 jours)');
+    ok((await M(p).locator('.fic').textContent()).includes('à l’heure · 0,25 ms'), 'serveur : erreur de l’horloge écrite à la française (0,25)');
     // Courbe sur 24 h : une valeur du processeur et de la mémoire, tracée à la hauteur de l'API.
     const hist = (await api(p, 'GET', '/api/v1/host/history?hours=24')).j;
-    const derniers = hist.points.filter((q) => typeof q.cpu_pct === 'number');
-    const chemins = await section(p, 'Charge sur 24 heures').locator('svg[role="img"] path[fill="none"]').evaluateAll((e) => e.map((x) => x.getAttribute('d')));
-    const yCpu = (170 - derniers[derniers.length - 1].cpu_pct * 1.6).toFixed(1), yMem = (170 - derniers[derniers.length - 1].mem_used_pct * 1.6).toFixed(1);
-    ok(chemins.length === 2 && chemins[0].endsWith(' ' + yCpu) && chemins[1].endsWith(' ' + yMem), 'serveur : courbe 24 h tracée depuis l’historique du hub (' + derniers.length + ' point(s), y = ' + yCpu + ' et ' + yMem + ')');
+    for (const [mesure, cle] of [['cpu', 'cpu_pct'], ['mem', 'mem_used_pct']]) {
+      const dernier = hist.points.filter((q) => typeof q[cle] === 'number').at(-1);
+      const y = (149 - dernier[cle] / 100 * 146).toFixed(1);
+      const tuileMesure = M(p).locator('.me.m-' + mesure);
+      await tuileMesure.click();
+      const courbe = M(p).locator('.med.m-' + mesure + ' svg[role="img"] path.li2');
+      ok(await courbe.count() === 1 && (await courbe.getAttribute('d')).endsWith(' ' + y),
+        'serveur : courbe 24 h ' + mesure + ' tracée depuis l’historique du hub (y = ' + y + ')');
+      await tuileMesure.click();
+    }
+    await M(p).locator('.me.m-disk').click();
+    ok((await M(p).locator('.med.m-disk').textContent()).includes('225 Go sur 500'), 'serveur : 275 Go utilisés sur 500');
     // Base de données : la plus grosse table et sa taille viennent de /api/v1/host.
     const t0 = host.db && host.db.tables && host.db.tables[0];
-    ok(t0 && (await section(p, 'Machine et conteneurs').textContent()).includes(t0.table), 'serveur : tables de la base = réponse du hub (première : ' + (t0 && t0.table) + ')');
+    ok(t0 && (await M(p).locator('.med.m-disk').textContent()).includes(t0.table), 'serveur : tables de la base = réponse du hub (première : ' + (t0 && t0.table) + ')');
     // Sécurité des pages : violations signalées = /api/v1/security/csp.
     const csp = (await api(p, 'GET', '/api/v1/security/csp')).j;
-    eq(await p.inputValue('#csp-mode'), csp.mode, 'serveur : mode de la sécurité des pages = réponse du hub');
+    await aller(p, 'pages-publiques.html');
+    eq(await p.locator('#pp-avance [role=switch]').getAttribute('aria-checked'), String(csp.mode === 'bloquant'), 'serveur : mode de la sécurité des pages = réponse du hub');
     // Violations signalées : un rapport de navigateur envoyé au hub, puis le tableau relu.
     await fetch(HUB + '/api/v1/security/csp-reports', { method: 'POST', headers: { 'content-type': 'application/csp-report' },
       body: JSON.stringify({ 'csp-report': { 'document-uri': HUB + '/vigie/serveur.html', 'violated-directive': 'img-src', 'effective-directive': 'img-src',
         'blocked-uri': 'https://exemple.invalid/x.png', disposition: 'enforce', 'original-policy': "img-src 'self'" } }) });
     const csp2 = (await api(p, 'GET', '/api/v1/security/csp')).j;
-    await aller(p, 'serveur.html');
-    const lignesCsp = await section(p, 'Sécurité des pages').locator('tbody tr').count();
+    await aller(p, 'pages-publiques.html');
+    await p.locator('#pp-avance summary').click();
+    const lignesCsp = await p.locator('#pp-avance').locator('tbody tr').count();
     ok(csp2.reports.length >= 1 && lignesCsp === csp2.reports.length, 'serveur : violations signalées = relevé du hub (' + csp2.reports.length + ' ligne(s), ' + csp2.reports_total + ' rapport(s))');
+    await aller(p, 'secours.html#etat');
     // Redondance : état lu au hub.
     const red = (await api(p, 'GET', '/api/v1/host/redundancy')).j;
     ok(red.state === 'unconfigured' && (await section(p, 'Redondance').textContent()).includes('Non configurée'), 'serveur : redondance « Non configurée » = état du hub (' + red.state + ')');
     // Mettre à jour le système : demande enregistrée, puis annulée par « Annuler la demande ».
-    await bouton(section(p, 'Mises à jour et demandes'), 'Mettre à jour le système').click();
+    await aller(p, 'mises-a-jour.html');
+    await bouton(M(p), 'Mettre à jour le système').click();
     ok((await dlg(p).textContent()).includes('apt-get upgrade'), 'serveur : « Mettre à jour le système » demande confirmation');
     eq(await dlg(p).locator('h2').textContent(), 'Installer les mises à jour du système maintenant ?', 'serveur : confirmation explicite de l\'installation');
     ok(await bouton(dlg(p), 'Annuler').evaluate((b) => b === document.activeElement), 'serveur : la confirmation s\'ouvre sur « Annuler » (Entrée ne confirme rien)');
     await cliquerPuis(p, bouton(dlg(p), 'Installer maintenant'), 'POST', /\/host\/request$/);
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'upgrade', 'serveur : mise à jour du système demandée, relue au hub');
-    ok((await section(p, 'Mises à jour et demandes').textContent()).includes('Demande en attente'), 'serveur : demande en attente affichée');
-    await cliquerPuis(p, bouton(section(p, 'Mises à jour et demandes'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
+    ok((await M(p).textContent()).includes('Demande en attente'), 'serveur : demande en attente affichée');
+    await cliquerPuis(p, bouton(M(p), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
     ok(!(await api(p, 'GET', '/api/v1/host')).j.state.request, 'serveur : « Annuler la demande » retire la demande au hub');
-    await bouton(section(p, 'Mises à jour et demandes'), 'Mettre à jour le hub').click();
-    await cliquerPuis(p, bouton(dlg(p), 'Mettre à jour le hub'), 'POST', /\/host\/request$/);
-    eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'hub-update', 'serveur : mise à jour du hub demandée, relue au hub');
-    await cliquerPuis(p, bouton(section(p, 'Mises à jour et demandes'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
-    ok(!(await api(p, 'GET', '/api/v1/host')).j.state.request, 'serveur : demande de mise à jour du hub retirée (aucune action réelle)');
+    await aller(p, 'serveur.html');
+    eq(await bouton(M(p), 'Mettre à jour le hub').count(), 0, 'serveur : le hub se met à jour depuis sa page, un seul endroit');
+    eq(await M(p).locator('.aut a[href="mises-a-jour.html"]').count(), 1, 'serveur : lien vers Système › Mises à jour');
     // Voir la sortie : texte de la dernière action relevée par l'agent.
-    await bouton(section(p, 'Mises à jour et demandes'), 'Voir la sortie').click();
+    await bouton(M(p), 'Voir le compte rendu').click();
     eq((await dlg(p).locator('pre').textContent()), host.state.last_action.output, 'serveur : « Voir la sortie » montre la sortie gardée par le hub');
     await bouton(dlg(p), 'Fermer').click();
     // Contrôle local de bascule : sans contrôleur, rien n'est envoyé.
+    await aller(p, 'secours.html#etat');
     const avant = envois.length;
     const ctl = (await api(p, 'GET', '/api/v1/host/redundancy/control')).j;
     await bouton(section(p, 'Redondance'), 'Contrôle local de bascule…').click();
@@ -191,7 +202,8 @@ function ok(cond, quoi) {
     const bc0 = (await api(p, 'GET', '/api/v1/bascule/controle')).j;
     const autre = { actif: true, facteur_docker: 7, facteur_sauvegardes: 3, reserve_mo: 100, seuil_disque_pct: 80, conservation_jours: 10, lignes_max_empreinte: 5, tables_prevues: ['_sqlx_migrations', 'sessions'] };
     eq((await api(p, 'PUT', '/api/v1/bascule/controle', autre)).s, 200, 'serveur : contrôle de bascule mis hors des choix recommandés (API)');
-    await aller(p, 'serveur.html');
+    eq((await api(p, 'GET', '/api/v1/bascule/controle')).j.settings.facteur_docker, 7, 'secours : valeur enregistrée avant rechargement');
+    await p.reload({ waitUntil: 'networkidle' });
     eq(await p.inputValue('#bc-facteur_docker'), '7', 'serveur : réglage du contrôle de bascule relu dans la page');
     await bouton(section(p, 'Contrôle de bascule'), 'Remettre les choix recommandés').click();
     eq([await p.inputValue('#bc-facteur_docker'), await p.inputValue('#bc-reserve_mo'), await p.inputValue('#bc-tables'), await p.inputValue('#bc-actif')], ['5', '9000', '_sqlx_migrations', 'non'],
@@ -350,6 +362,7 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'upgrade', 'mises à jour : mise à jour du système demandée, relue au hub');
     await cliquerPuis(p, bouton(section(p, 'Hub'), 'Annuler la demande'), 'DELETE', /\/host\/request$/);
     ok(!(await api(p, 'GET', '/api/v1/host')).j.state.request, 'mises à jour : demande annulée, relue au hub');
+    await section(p, 'Hub').locator('details[data-avance] summary').click();
     await bouton(section(p, 'Hub'), 'Mettre à jour le hub').click();
     await cliquerPuis(p, bouton(dlg(p), 'Mettre à jour le hub'), 'POST', /\/host\/request$/);
     eq((await api(p, 'GET', '/api/v1/host')).j.state.request, 'hub-update', 'mises à jour : mise à jour du hub demandée, relue au hub');
@@ -458,7 +471,7 @@ function ok(cond, quoi) {
     // ================= Toutes les pages : téléphone (360 px) en anglais =================
     // Mêmes éléments interactifs qu'à l'ordinateur en français, rien qui dépasse sur le côté, et
     // aucun texte français dans la page anglaise (mots courants qui n'existent pas en anglais).
-    const PAGES = ['serveur', 'comptes', 'systeme-donnees', 'textes-legaux', 'ressources', 'disques', 'mises-a-jour', 'secours', 'casters-publics'];
+    const PAGES = ['serveur', 'comptes', 'systeme-donnees', 'textes-legaux', 'pages-publiques', 'ginan', 'disques', 'mises-a-jour', 'secours', 'casters-publics'];
     const inventaire = (q) => q.evaluate(() => {
       const m = document.querySelector('[data-lang]:not([hidden]) main');
       return { n: m.querySelectorAll('button, a[href], input, select, textarea, [role=switch]').length, large: document.documentElement.scrollWidth, texte: m.innerText };
