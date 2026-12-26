@@ -492,6 +492,8 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 					    "/etc/rtkc/sourcetable.header", &averti_etc);
 	c->bind = var_or("HUB_BIND", "0.0.0.0:8080");
 	c->tls_bind = sdup(var("HUB_TLS_BIND"));
+	if (var("HUB_TLS_PORT") && *var("HUB_TLS_PORT"))
+		TRY(get_u16("HUB_TLS_PORT", "0", &c->tls_port, err, n));
 	c->tls_dir = var_or("HUB_TLS_DIR", "/var/lib/hub/tls");
 	{
 		const char *s = var("HUB_TLS_SANS");

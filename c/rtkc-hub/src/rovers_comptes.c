@@ -178,16 +178,33 @@ void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *re
 	if (reserve_tout) {
 		mh_buf_puts(out, "# Tout le réseau est réservé aux comptes : aucune ligne « public ».\n");
 	} else {
-		size_t lus = 0;
+		/* Le caster refuse une ligne de plus de 8192 octets : « reservees », « reservees2 »… */
+		size_t lus = 0, listes = 0, debut = 0;
 		for (size_t i = 0; i < nr; i++)
 			if (montage_ok(reserves[i])) {
-				mh_buf_puts(out, lus++ ? "," : "group:reservees:");
+				if (lus && out->len - debut + strlen(reserves[i]) + 2 < MH_RC_LIGNE_MAX) {
+					mh_buf_putc(out, ',');
+				} else {
+					if (lus)
+						mh_buf_putc(out, '\n');
+					debut = out->len;
+					mh_buf_puts(out, "group:reservees");
+					if (++listes > 1)
+						mh_buf_putf(out, "%zu", listes);
+					mh_buf_putc(out, ':');
+				}
 				mh_buf_puts(out, reserves[i]);
+				lus++;
 			}
 		if (lus)
-			mh_buf_puts(out, "\npublic:*,!@reservees\n");
-		else
-			mh_buf_puts(out, "public:*\n");
+			mh_buf_putc(out, '\n');
+		mh_buf_puts(out, "public:*");
+		for (size_t j = 1; j <= listes; j++) {
+			mh_buf_puts(out, ",!@reservees");
+			if (j > 1)
+				mh_buf_putf(out, "%zu", j);
+		}
+		mh_buf_putc(out, '\n');
 	}
 	for (size_t i = 0; i < n; i++) {
 		const mh_rc_compte *c = &v[i];

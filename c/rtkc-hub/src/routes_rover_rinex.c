@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 
 #include "archive.h"
+#include "attente.h"
 #include "chrono.h"
 #include "comptes.h"
 #include "fond.h"
@@ -519,7 +520,7 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 	}
 	const char *vb[1] = {f[0].s};
 	static const unsigned tb[1] = {MH_OID_TEXT};
-	r = mh_qt(db, SQL_RJ_BASE, 1, vb, nullptr, tb);
+	r = mh_qt(db, SQL_RJ_BASE MH_ATTENTE_INCONNUE, 1, vb, nullptr, tb);
 	if (!mh_db_ok(r)) {
 		mh_station_unavailable(c, r);
 		r = nullptr;

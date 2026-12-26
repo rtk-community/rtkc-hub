@@ -1083,10 +1083,16 @@ static void open_req(mh_ctx *c)
 	while (nl % 4)
 		nonce[nl++] = '=';
 	nonce[nl] = '\0';
+	bool longue = f[F_WAIT].present && f[F_WAIT].b, nom_utile = false;
 	for (size_t i = 0; i < f[F_MPS].nsv && json_array_size(mps) < 16; i++) {
 		char *m = clean(f[F_MPS].sv[i], f[F_MPS].svl[i], 100);
-		if (m && mh_valid_mountpoint(m, strlen(m)))
+		if (m && mh_valid_mountpoint(m, strlen(m))) {
 			json_array_append_new(mps, json_string(m));
+			nom_utile = true;
+		} else if (longue) {
+			/* Le nom n'est qu'une suggestion : place gardée vide, un nom par récepteur. */
+			json_array_append_new(mps, json_string(""));
+		}
 		free(m);
 	}
 	for (size_t i = 0; i < f[F_PIPES].nsv && i < 16; i++) {
@@ -1094,8 +1100,9 @@ static void open_req(mh_ctx *c)
 		json_array_append_new(pipes, json_string(m ? m : ""));
 		free(m);
 	}
-	bool longue = f[F_WAIT].present && f[F_WAIT].b;
-	bool sans_nom = longue && !f[F_MPS].nsv;
+	bool sans_nom = longue && !nom_utile;
+	if (sans_nom)
+		json_array_clear(mps);
 	bool bad = (!sans_nom && json_array_size(pipes) > json_array_size(mps)) ||
 		   (longue && (f[F_PIPES].nsv > 16 || f[F_MPS].nsv > 16));
 	for (size_t i = 0; !bad && i < json_array_size(pipes); i++) {
@@ -1241,11 +1248,15 @@ static void reveal(mh_ctx *c)
 	char *msg = nullptr;
 	if (!r)
 		goto out;
-	if (strcmp(PQgetvalue(r, 0, C_STATE), "opened") != 0) {
+	/* Jamais révélée et délai passé : la même réponse, que la demande soit encore ouverte ou déjà
+	 * close par « expire ». */
+	bool ouverte = !strcmp(PQgetvalue(r, 0, C_STATE), "opened");
+	bool manquee = !strcmp(PQgetvalue(r, 0, C_STATE), "expired") && is_null(r, 0, C_SNONCE);
+	if (!ouverte && !manquee) {
 		perr(c, 409, "bad_state", "demande déjà révélée, close ou expirée");
 		goto out;
 	}
-	if (!after_now(PQgetvalue(r, 0, C_REVEAL))) {
+	if (manquee || !after_now(PQgetvalue(r, 0, C_REVEAL))) {
 		perr(c, 409, "too_late", "révélation trop tardive : relancer la demande");
 		goto out;
 	}
@@ -2028,6 +2039,10 @@ void mh_h_pairing_auto_cancel(mh_ctx *c)
 		goto out;
 	const char *v[1] = {id};
 	static const unsigned t[1] = {MH_OID_TEXT};
+	if (mh_attente_place(db) < 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "verrou des liaisons indisponible", 0);
+		goto out;
+	}
 	row = mh_qt(db, SQL_PAIRING_CANCEL_ROW, 1, v, nullptr, t);
 	if (!mh_db_ok(row)) {
 		mh_db_error(c, row);
@@ -2054,6 +2069,7 @@ void mh_h_pairing_auto_cancel(mh_ctx *c)
 		}
 	}
 	if (mh_tx_step(c, db, mh_q(db, SQL_LIAISON_RETIRER_CLES, 1, v, nullptr)) != 0 ||
+	    mh_tx_step(c, db, mh_q(db, SQL_LIAISON_ARRETER_REPRISES, 1, v, nullptr)) != 0 ||
 	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_TOKENS, 1, v, nullptr, t)) != 0 ||
 	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_BASES SQL_BASE_SANS_STATION, 1, v, nullptr, t)) != 0) {
 		tx = false;

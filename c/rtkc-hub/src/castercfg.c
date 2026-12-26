@@ -739,7 +739,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		   "                             WHERE k ~ '^[0-9]+$' AND (k::int BETWEEN 1001 AND 1012 OR k::int BETWEEN 1071 AND 1137))",
 		   0, nullptr, nullptr); /* erreur : ensemble vide (unwrap_or_default) */
 	targets = mh_q(db,
-		       "SELECT source_mount, target_mount, target_password, name FROM transform_rules WHERE enabled ORDER BY target_mount",
+		       "SELECT source_mount, target_mount, target_password, name FROM transform_rules WHERE enabled"
+		       " AND source_mount NOT IN (SELECT mountpoint FROM bases_en_attente) ORDER BY target_mount",
 		       0, nullptr, nullptr);
 	if (!mh_db_ok(targets)) {
 		fail(err, el, "transform_rules", targets);

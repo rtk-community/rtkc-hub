@@ -47,9 +47,30 @@
 	"jsonb_array_elements(coalesce(p.links,jsonb_build_array(jsonb_build_object(" \
 	"'mountpoint',p.mountpoint,'token_id',p.token_id))))"
 
+/* Seule la clé de la demande annulée est retirée : une autre Station a pu reprendre la base. */
 #define SQL_LIAISON_RETIRER_CLES \
-	"UPDATE station_cles SET revoked_at=now() WHERE revoked_at IS NULL AND mountpoint IN (" \
-	" SELECT l->>'mountpoint' FROM pairing_requests p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l WHERE p.id=$1)"
+	"UPDATE station_cles c SET revoked_at=now() FROM pairing_requests p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l " \
+	"WHERE p.id=$1 AND c.revoked_at IS NULL AND c.station_pub=p.station_pub " \
+	" AND c.pipeline=coalesce(l->>'pipeline','') AND c.mountpoint=l->>'mountpoint' "
+
+/* Un retrait d'accès arrête aussi les liaisons acceptées mais pas encore confirmées de la base.
+ * À lancer sous le verrou des acceptations. */
+#define SQL_LIAISON_ARRETER(CHOIX) \
+	"WITH arretees AS (UPDATE pairing_requests p SET state='cancelled',token=NULL, " \
+	" links=(SELECT jsonb_agg(l-'token') FROM jsonb_array_elements(p.links) l),updated_at=now() " \
+	" WHERE p.state='accepted' AND " CHOIX " RETURNING p.links,p.mountpoint,p.token_id) " \
+	"UPDATE station_tokens SET revoked_at=now() WHERE revoked_at IS NULL AND token_id IN (" \
+	" SELECT l->>'token_id' FROM arretees p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l) "
+
+#define SQL_LIAISON_ARRETER_BASE \
+	SQL_LIAISON_ARRETER("EXISTS (SELECT FROM " SQL_LIAISON_BASES " l WHERE l->>'mountpoint'=$1)")
+
+/* Reprises de la même Station sur les bases de la demande annulée. */
+#define SQL_LIAISON_ARRETER_REPRISES \
+	SQL_LIAISON_ARRETER("p.id<>$1 AND EXISTS (SELECT FROM pairing_requests d WHERE d.id=$1 " \
+			    " AND d.station_pub=p.station_pub AND EXISTS (SELECT FROM " SQL_LIAISON_BASES " l " \
+			    " WHERE l->>'mountpoint' IN (SELECT m->>'mountpoint' FROM jsonb_array_elements(" \
+			    " coalesce(d.links,jsonb_build_array(jsonb_build_object('mountpoint',d.mountpoint)))) m)))")
 
 #define SQL_LIAISON_IDENTITE \
 	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \

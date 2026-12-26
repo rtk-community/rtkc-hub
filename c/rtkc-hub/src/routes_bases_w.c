@@ -1233,6 +1233,11 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	r = mh_q(db, "UPDATE bases SET state = $2, updated_at = now() WHERE mountpoint = $1", 2, uv, nullptr);
 	if (mh_tx_step(c, db, r) != 0)
 		return;
+	/* Une base revenue « à valider » attend un nouveau clic de mise en service : l'accord donné à
+	 * l'appairage ne vaut plus. */
+	if (!strcmp(state, "validation") && strcmp(courant, "validation") &&
+	    mh_tx_step(c, db, mh_q(db, "UPDATE base_attente SET apres_position=false WHERE mountpoint=$1", 1, uv, nullptr)) != 0)
+		return;
 	/* Retour « à valider » : la surveillance ne doit plus pouvoir la rétablir « active ». */
 	if (!strcmp(state, "validation") &&
 	    mh_tx_step(c, db,

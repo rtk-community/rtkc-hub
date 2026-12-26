@@ -59,6 +59,13 @@ def jouer(args, url, dossier):
         if args.refus:
             refus(hub.port, rover, arc.t0, sql)
         else:
+            # Base inscrite sans accord : inconnue des rovers, comme dans leur liste.
+            sql("UPDATE bases SET state='validation'; INSERT INTO base_attente(mountpoint) VALUES ('CT01')")
+            assert banc.demander_rinex(hub.port, rover, arc.t0)[0] == 404
+            assert banc.deposer(hub.port, rover, arc.journal)[0] == 404
+            assert sql('SELECT (SELECT count(*) FROM rinex_jobs)+(SELECT count(*) FROM ppk_jobs)') == '0'
+            sql("DELETE FROM base_attente; UPDATE bases SET state='active'")
+            print('Base en observation : RINEX et PPK refusés')
             arc.boucher()
             try:
                 ids = set()

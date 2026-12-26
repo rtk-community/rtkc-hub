@@ -191,6 +191,42 @@ int main(int argc, char **argv)
 		mh_buf_free(&b);
 	}
 
+	/* Longue réservation : lignes sous la borne du caster, chaque nom une fois, tous les groupes exclus. */
+	{
+		static char noms[600][101];
+		static const char *res[600];
+		for (int i = 0; i < 600; i++) {
+			snprintf(noms[i], sizeof noms[i], "B%0*d", 10 + i % 90, i);
+			res[i] = noms[i];
+		}
+		mh_buf b;
+		mh_buf_init(&b, 0);
+		mh_rc_rendre(nullptr, 0, res, 600, false, &b, nullptr);
+		size_t lus = 0, listes = 0, exclus = 0;
+		for (char *l = b.data; l && *l;) {
+			char *fin = strchr(l, '\n');
+			CHECK(fin && fin - l < 8191);
+			if (!fin)
+				break;
+			*fin = 0;
+			if (!strncmp(l, "group:reservees", 15)) {
+				char groupe[64];
+				listes++;
+				snprintf(groupe, sizeof groupe, listes > 1 ? "group:reservees%zu:" : "group:reservees:", listes);
+				CHECK(!strncmp(l, groupe, strlen(groupe)));
+				char *suite = nullptr;
+				for (char *m = strtok_r(strchr(l + 6, ':') + 1, ",", &suite); m; m = strtok_r(nullptr, ",", &suite), lus++)
+					CHECK(lus < 600 && !strcmp(m, noms[lus]));
+			} else if (!strncmp(l, "public:*,", 9)) {
+				for (char *m = strstr(l, "!@reservees"); m; m = strstr(m + 1, "!@reservees"))
+					exclus++;
+			}
+			l = fin + 1;
+		}
+		CHECK(lus == 600 && listes > 1 && exclus == listes);
+		mh_buf_free(&b);
+	}
+
 	/* Vecteurs publics de SHA-512 crypt (U. Drepper, spécification de crypt(3)). */
 	CHECK(mh_rc_verifier("Hello world!", 12,
 			     "$6$rounds=10000$saltstringsaltst$OW1/O6BYHV6BcXZu8QVeXbDWra3Oeqh0sbHbbMCVNSnCM/UrjmM0Dp8vOuZeHBy/YTBmSK6H9qs/y3RnOaw5v."));

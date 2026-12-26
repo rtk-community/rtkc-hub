@@ -24,6 +24,7 @@ enum {
 	MH_RC_MDP_MAX = 128,
 	MH_RC_SESSIONS_MAX = 1000,
 	MH_RC_DROITS_MAX = 500,   /* points de montage d'un compte, ou réservés */
+	MH_RC_LIGNE_MAX = 8192,   /* octets d'une ligne lue par le caster, fin de ligne comprise */
 	MH_RC_TOURS = 20000,      /* tours de SHA-512 crypt des empreintes écrites */
 	MH_RC_EMPREINTE_MAX = 128, /* « $6$rounds=20000$ » + 16 + « $ » + 86 + nul : 121 */
 	MH_RC_MDP_GENERE = 20,    /* caractères d'un mot de passe tiré au sort */
@@ -73,7 +74,7 @@ typedef struct {
 
 /* Fichier des comptes du caster (rover_auth_file du caster C23, ligne « public ») :
  *   - `reserve_tout` : aucun point public, tout rover doit présenter un compte ;
- *   - sinon « public:* » moins les points de `reserves` (groupe « reservees ») ;
+ *   - sinon « public:* » moins les points de `reserves` (groupes « reservees », « reservees2 »…) ;
  * puis une ligne « user » par compte valide (ordre donné), les autres sautés (comptés dans
  * *sautes si non nul). Les points de montage illisibles sont sautés. */
 void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout,

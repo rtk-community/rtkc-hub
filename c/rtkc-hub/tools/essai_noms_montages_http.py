@@ -92,7 +92,20 @@ def parcours(sql, appel, racine):
              'seul le premier accès est retiré, la base reste en validation')
 
 
-def observation(sql, appel, port):
+def suspension(sql, appel, nouvelle):
+    """Suspendue pendant l'observation, puis remise à valider : l'accord donné avant ne vaut plus."""
+    nouvelle('ATT5')
+    sql("UPDATE base_attente SET apres_position=true WHERE mountpoint='ATT5'")
+    for etat in ('quarantine', 'validation'):
+        appel('POST', 'bases/ATT5/state', 200, {'state': etat})
+    position(sql, 'ATT5')
+
+
+def observation(sql, appel, port, racine):
+    def relais_publie():
+        table, acces = ((racine / 'caster' / f).read_text() for f in ('sourcetable.dat', 'source.auth'))
+        return 'STR;REL1;' in table, '\nREL1:' in acces
+
     def nouvelle(mp, code=200):
         appel('POST', 'register', code, {'mountpoint': mp, 'lat': 48.58, 'lon': 7.75}, jeton=None)
 
@@ -116,6 +129,9 @@ def observation(sql, appel, port):
     statut, _, page = brut(port, '/points-de-montage')
     verifier(statut == 200 and 'AVANT' in page and 'ATT1' not in page,
              'accord présent, seule la base historique figure sur la page publique')
+    appel('POST', 'transforms', 200, {'name': 'Relais', 'source_mount': 'ATT1', 'target_mount': 'REL1',
+                                      'rules': {}, 'enabled': True})
+    verifier(relais_publie() == (False, False), 'relais d’une base en observation non publié')
     activer(409)
     position(sql, 'ATT1', age=121)
     activer(409)
@@ -124,6 +140,10 @@ def observation(sql, appel, port):
     sql("UPDATE bases SET ref_x=1,ref_y=2,ref_z=3 WHERE mountpoint='ATT1'")
     x, y, z = position(sql, 'ATT1')
     activer(200)
+    limite = time.monotonic() + 20
+    while time.monotonic() < limite and relais_publie() != (True, True):
+        time.sleep(0.3)
+    verifier(relais_publie() == (True, True), 'relais publié après la mise en service')
     verifier('ATT1' in conseil() and sql(f"""SELECT abs(ref_x-{x})<0.001 AND abs(ref_y-{y})<0.001
              AND abs(ref_z-{z})<0.001 FROM bases WHERE mountpoint='ATT1'""") == 't',
              'la dernière position devient la référence, la base est conseillée')
@@ -140,6 +160,7 @@ def observation(sql, appel, port):
              AND NOT EXISTS (SELECT FROM station_tokens WHERE mountpoint='ATT2' AND revoked_at IS NULL)
              AND EXISTS (SELECT FROM station_cles WHERE mountpoint='ATT2' AND revoked_at IS NOT NULL)
              FROM bases WHERE mountpoint='ATT2'""") == 't', 'refus et retrait des accès')
+    suspension(sql, appel, nouvelle)
     nouvelle('ATT3')
     sql("""UPDATE bases SET lat=NULL,lon=NULL WHERE mountpoint='ATT3';
            UPDATE base_attente SET apres_position=true WHERE mountpoint='ATT3'""")
@@ -149,6 +170,9 @@ def observation(sql, appel, port):
         time.sleep(0.5)
     verifier(sql("""SELECT state='active' AND abs(lat-48.58)<0.00001 AND abs(lon-7.75)<0.00001
              FROM bases WHERE mountpoint='ATT3'""") == 't', 'accord préalable et position reçue après le clic')
+    verifier(sql("SELECT state FROM bases WHERE mountpoint='ATT5'") == 'validation',
+             'base suspendue puis remise à valider : attend le clic')
+    appel('POST', 'bases/ATT5/state', 200, {'state': 'active'})
     verifier(sql("SELECT count(*) FROM base_attente WHERE mountpoint IN ('ATT1','ATT3')") == '0',
              'un accord ne vaut que pour la première mise en service')
     sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state)
@@ -181,7 +205,7 @@ def jouer(racine):
             return rep
 
         parcours(sql, appel, racine)
-        observation(sql, appel, h.port)
+        observation(sql, appel, h.port, racine)
     finally:
         code = h.arreter()
         verifier(code == 0, 'arrêt propre')

@@ -21,4 +21,6 @@ static inline int mh_attente_place(mh_db *db)
 
 #define MH_ATTENTE_AJOUT "INSERT INTO base_attente (mountpoint,apres_position) VALUES ($1,$2::bool)"
 #define MH_ATTENTE_HORS " AND NOT EXISTS (SELECT 1 FROM bases_en_attente attente WHERE attente.mountpoint=b.mountpoint) "
+/* Suite d'une requête « FROM bases WHERE … » : une base en observation y est inconnue. */
+#define MH_ATTENTE_INCONNUE " AND mountpoint NOT IN (SELECT mountpoint FROM bases_en_attente)"
 #endif
