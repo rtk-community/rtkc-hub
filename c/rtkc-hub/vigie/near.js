@@ -159,6 +159,14 @@ var Near = (function () {
         var v = choix.hysteresis_m, n = apercu && apercu.rovers && apercu.rovers.change;
         var effets = !v ? "" : attente ? "…" : !s.enabled ? T("NEAR est éteint : aucun rover ne change maintenant.","NEAR is off: no rover changes now.") :
           !Number.isFinite(n) ? T("Effet inconnu.","Effect unknown.") : nb(n) + (n > 1 ? T(" rovers changent de base tout de suite"," rovers change base right away") : T(" rover change de base tout de suite"," rover changes base right away"));
+        if (v && apercu && apercu.rovers && apercu.rovers.unknown > 0) {
+          var u = apercu.rovers.unknown;
+          effets += note(nb(u) + (u === 1 ? T(" rover : effet inconnu"," rover: unknown effect") :
+            T(" rovers : effet inconnu"," rovers: unknown effect")));
+        }
+        if (v && apercu && apercu.near4) {
+          effets += note(T("Cette avance s’applique aussi à NEAR4.","This margin also applies to NEAR4."));
+        }
         if (v && apercu && apercu.faithful === false) { effets += note(T("Situation actuelle mal retrouvée : nombre à lire avec prudence.","Current situation not fully reproduced: read this number with care.")); }
         if (v > s.hysteresis_m) { effets += note(T("Un rover qui se déplace gardera sa base plus longtemps : elle pourra être jusqu’à " + v/1000 + " km plus loin que la plus proche.",
           "A moving rover will keep its base longer: it may be up to " + v/1000 + " km farther than the nearest one.")); }

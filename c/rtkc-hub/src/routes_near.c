@@ -887,8 +887,14 @@ static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, 
 		json_decref(res);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 	} else {
-		if (ecriture)
-			mh_near_dire_caster(cfg, res, u, sync, erreur);
+		if (ecriture) {
+			if (sync >= 0 && r.avance && r.avance != avance) {
+				json_object_set_new(res, "caster_reloaded", json_false());
+				json_object_set_new(res, "caster_error", json_string("avance NEAR en attente"));
+			} else {
+				mh_near_dire_caster(cfg, res, u, sync, erreur);
+			}
+		}
 		mh_resp_json(c, 200, res);
 	}
 	json_decref(v);
@@ -1012,7 +1018,7 @@ void mh_h_c_seul_near_settings_preview(mh_ctx *c)
 		return;
 	mh_user u;
 	mh_field f = {.name = "hysteresis_m", .type = MH_T_F64};
-	donnees d = {.generale = true};
+	donnees d = {0}; /* L’avance vaut pour tous les montages de type near. */
 	PGresult *reste = nullptr;
 	if (mh_auth_user(c, db, &u))
 		goto out;
@@ -1035,13 +1041,22 @@ void mh_h_c_seul_near_settings_preview(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto done;
 	}
+	bool quatre = false;
+	size_t pos;
+	json_t *mp;
+	json_array_foreach(json_object_get(d.releve, "mountpoints"), pos, mp) {
+		const char *nom = json_string_value(json_object_get(mp, "name"));
+		const char *type = json_string_value(json_object_get(mp, "type"));
+		if (nom && !strcmp(nom, "NEAR4") && type && !strcmp(type, "near"))
+			quatre = true;
+	}
 	json_t *rv = d.cause ? json_null() : json_pack("{s:I,s:I,s:I,s:I,s:o}", "total", (json_int_t)b.total,
 		"change", (json_int_t)b.change, "unknown", (json_int_t)b.inconnus, "not_reproduced", (json_int_t)b.non_retrouves,
 		"longest_km", b.change ? json_real(round(b.plus_loin_km * 10) / 10) : json_null());
-	mh_resp_json(c, 200, json_pack("{s:s,s:s?,s:s?,s:b,s:f,s:f,s:o,s:o}", "state", d.cause ? "unknown" : "ok",
+	mh_resp_json(c, 200, json_pack("{s:s,s:s?,s:s?,s:b,s:f,s:f,s:b,s:o,s:o}", "state", d.cause ? "unknown" : "ok",
 		"cause", d.cause, "at", json_string_value(json_object_get(d.releve, "at")),
 		"truncated", (int)json_is_true(json_object_get(d.releve, "truncated")), "hysteresis_before_m", avant,
-		"hysteresis_after_m", f.d, "faithful", d.cause ? json_null() : json_boolean(!b.non_retrouves), "rovers", rv));
+		"hysteresis_after_m", f.d, "near4", (int)quatre, "faithful", d.cause ? json_null() : json_boolean(!b.non_retrouves && !b.inconnus), "rovers", rv));
 done:
 	PQclear(reste);
 	PQclear(d.comptes);

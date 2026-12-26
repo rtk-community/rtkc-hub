@@ -623,6 +623,18 @@ def essais(args, st, racine):
                                   stdout=sortie, stderr=subprocess.STDOUT)
         verifier('caster revenu : le hub lui rend sa table seul, plus rien en attente',
                  attendre(lambda: etat() == {'caster_pending': False}, 150, 2), str(etat()))
+        print("10. Avance sans balises, autres publications toujours reprises")
+        s, v = appel(port, "PUT", "/api/v1/near", admin, {"hysteresis_m": 2000})
+        verifier("avance réglée", s == 200 and v["hysteresis_m"] == 2000, message(v))
+        (gen / "caster.yaml").write_text("".join(l for l in bon.splitlines(True) if "bloc NEAR" not in l))
+        s, v = appel(port, "POST", "/api/v1/bases", admin, {"mountpoint":"SANSBAL", "identifier":"Essai",
+                 "country":"FRA", "lat":45, "lon":3, "state":"active"})
+        verifier("nouvelle base rechargée malgré le bloc absent", s in (200, 201) and v.get("caster_reloaded"), message(v))
+        src = Source(ntrip, "SANSBAL", v["source_credentials"]["password"])
+        ouverts.append(src)
+        verifier("nouvelle source acceptée malgré le bloc absent", "OK" in src.reponse, src.reponse.strip())
+        s, v = appel(port, "GET", "/api/v1/near", admin)
+        verifier("avance distincte toujours en attente", s == 200 and v["pending"])
     finally:
         for o in ouverts:
             o.fermer()

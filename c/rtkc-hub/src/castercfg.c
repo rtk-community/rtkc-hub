@@ -1609,11 +1609,17 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	}
 	int yaml = caster_yaml_vbs(cfg, mh_vbs_actif(db, cfg));
 	/* Même verrou : la seconde relecture inclut le bloc VBS qui vient d'être publié. */
-	int bloc = caster_yaml_near(cfg, near.avance, err, el);
+	static atomic_bool averti = false;
+	char detail_near[512] = "";
+	int bloc = caster_yaml_near(cfg, near.avance, detail_near, sizeof detail_near);
 	if (bloc < 0) {
-		(void)!mh_caster_mark_pending(cfg);
-		rc = -1;
-		goto out;
+		/* La minute suivante retente ce seul bloc. Les droits et la table
+		 * déjà publiés doivent quand même parvenir au caster. */
+		if (!atomic_exchange(&averti, true))
+			mh_warn("NEAR : %s", detail_near);
+		bloc = 0;
+	} else {
+		atomic_store(&averti, false);
 	}
 	if (force || changed || yaml || bloc || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {

@@ -61,15 +61,21 @@ int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r)
 		json_t *v = mh_json_parse_serde(PQgetvalue(q, 0, 0), (size_t)PQgetlength(q, 0, 0));
 		const json_t *e = json_object_get(v, "enabled"), *a = json_object_get(v, "hysteresis_m"),
 			     *k = json_object_get(v, "alert_km");
-		if (!json_is_object(v) || (e && !json_is_boolean(e)) ||
-		    (a && !mh_near_valide(json_number_value(a), true, origine)) ||
-		    (origine > 0 && k && !mh_near_valide(json_number_value(k), false, origine))) {
-			mh_warn("NEAR : réglage illisible, valeurs d'origine conservées");
-		} else {
-			r->actif = !json_is_false(e);
-			r->avance = json_number_value(a);
-			if (k)
+		if (!json_is_object(v) || (e && !json_is_boolean(e)))
+			mh_warn("NEAR : état illisible, état d'origine conservé");
+		else if (e)
+			r->actif = json_is_true(e);
+		if (a) {
+			if (json_is_number(a) && mh_near_valide(json_number_value(a), true, origine))
+				r->avance = json_number_value(a);
+			else
+				mh_warn("NEAR : avance non reconnue, valeur du fichier conservée");
+		}
+		if (origine > 0 && k) {
+			if (json_is_number(k) && mh_near_valide(json_number_value(k), false, origine))
 				r->km = json_number_value(k);
+			else
+				mh_warn("NEAR : distance non reconnue, distance d'origine conservée");
 		}
 		json_decref(v);
 	}

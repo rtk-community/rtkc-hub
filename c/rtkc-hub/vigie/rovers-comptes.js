@@ -513,7 +513,7 @@
     }).catch(function (e) { st.message = VR.msg("err",VR.erreur(e,lg)); o.rendre(); })
       .finally(function () { el.disabled = false; if (tout || pres) { el.checked = tout ? st.reserve : st.near || st.reserve; } });
   }
-  function baseFixe(lg,a,v) {
+  function baseFixe(lg,a,v,reserves) {
     var h = "<p>" + L(lg,"Cela se règle dans le rover : écrire le nom de la base à la place de NEAR.",
       "This is set in the rover: enter the base name instead of NEAR.") + "</p>";
     var age = v ? Date.now() - Date.parse(v.at || v.checked_at) : NaN;
@@ -526,6 +526,10 @@
     if (!points.length) { return h + note(v.truncated ? L(lg,"Relevé partiel.","Partial reading.") :
       L(lg,"Ce compte n’utilise pas NEAR en ce moment.","This account is not using NEAR right now.")); }
     return h + points.slice(0,5).map(function (mp) {
+      if ((st.reserve || reserves.includes(mp)) && !a.all_mounts && !a.mounts.includes(mp)) {
+        return note(L(lg,"Ajoutez d’abord " + esc(mp) + " aux bases permises.",
+          "First add " + esc(mp) + " to the allowed bases."));
+      }
       return '<div class="ech"><span><small>' + L(lg,"Point de montage","Mountpoint") + "</small><s>NEAR</s></span> → <span><small>" +
         L(lg,"Base servie en ce moment","Base served right now") + "</small><b>" + esc(mp) + "</b></span>" +
         VR.btn(L(lg,"Copier ","Copy ") + esc(mp),null,false,' data-copie="' + esc(mp) + '"') + "</div>" +
@@ -541,7 +545,7 @@
     return h + (a.all_mounts ? note(L(lg,"Ce compte a droit à toutes les bases. Pour lui retirer NEAR, choisissez d’abord ses bases.",
       "This account may use all bases. To take NEAR away, first choose its bases.")) : "");
   }
-  function enteteCompte(lg,a,v,autres) {
+  function enteteCompte(lg,a,v,autres,reserves) {
     var ad = admin();
     var haut = droitCompte(lg,a) + '<div class="near-zone"><strong>' + L(lg,"Bases permises par leur nom","Bases allowed by name") + '</strong><div class="pus">' +
       sansNear(a.mounts).map(function (mp) { return "<i>" + esc(mp) + "</i>"; }).join("") +
@@ -552,7 +556,7 @@
     haut += '<div class="act">' + VR.btn(L(lg,"Fermer","Close"),null,false,' data-rc="fermer"') +
       (ad ? VR.btn(L(lg,"Enregistrer","Save"),"check",true,' data-rcd="enregistrer"') : "") + "</div>";
     return '<div class="g near-ui" id="rc-fiche">' + VR.card("user",esc(a.username),etat(a.state,lg),haut,"c7") +
-      '<section class="p c5 meme"><h2>' + L(lg,"Garder toujours la même base","Always keep the same base") + "</h2>" + baseFixe(lg,a,v) +
+      '<section class="p c5 meme"><h2>' + L(lg,"Garder toujours la même base","Always keep the same base") + "</h2>" + baseFixe(lg,a,v,reserves) +
       '</section><section class="p c12"><details class="plus"><summary>' + L(lg,"Autres réglages du compte","Other account settings") +
       "</summary>" + autres + "</details></section></div>";
   }
@@ -582,7 +586,7 @@
         return "<tr><td>" + VR.quand(x.at, lg) + "</td><td>" + esc(x.actor || "—") + "</td><td>" + (t ? L(lg, t[0], t[1]) : esc(x.action)) +
           (x.details && Array.isArray(x.details.fields) ? " (" + esc(x.details.fields.join(", ")) + ")" : "") + "</td></tr>";
       }), 440) : "<p>" + L(lg, "Aucun changement noté.", "No change recorded.") + "</p>");
-      return enteteCompte(lg, a, d.virtuel, h);
+      return enteteCompte(lg, a, d.virtuel, h, d.liste.reserved);
   }
   function actionCompte(o, lg, a, act, dlg, bt) {
     var chemin = "/api/v1/rover-accounts/" + encodeURIComponent(a.id), nom = esc(a.username);

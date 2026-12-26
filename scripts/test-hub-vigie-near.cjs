@@ -53,7 +53,7 @@ function hubNeuf(role) {
   h.repondre = async (methode, p, corps) => {
     const m = /^\/api\/v1\/bases\/([^/]+)$/.exec(p), b = m && trouver(m[1]);
     h.lues.push(p);
-    if (p === "/api/v1/near/settings/preview") { h.apercus.push(corps); return {json:{state:"ok",faithful:true,rovers:{change:2}}}; }
+    if (p === "/api/v1/near/settings/preview") { h.apercus.push(corps); return {json:{state:"ok",faithful:true,near4:true,rovers:{change:2,unknown:3}}}; }
     if (p === "/api/v1/near") {
       if (methode === "PUT") { h.ecritures.push([methode,p,corps]); Object.assign(h.reglage,corps); }
       return {json:h.reglage};
@@ -164,6 +164,8 @@ function hubNeuf(role) {
       await s.capture("near-"+langue+"-"+theme+"-"+largeur,"main");
       await s.l('[data-cle="hysteresis_m"][value="2000"]').click();
       await s.l('[data-near="save"]:enabled').waitFor();
+      const retour=await s.l("main").innerText();
+      ok(retour.includes("NEAR4") && retour.includes(langue==="fr"?"3 rovers : effet inconnu":"3 rovers: unknown effect"),"effet incomplet et NEAR4");
       eq(h.apercus,[{hysteresis_m:2000}],"aperçu avant l'écriture");
       await s.l('[data-near="cancel"]').click();
       await s.l("#sw-near").click();
@@ -182,10 +184,15 @@ function hubNeuf(role) {
       }
       await s.fermer();
       h.tout=true; h.suit=false;
+      const interdit=await ouvrir(h,"rovers-comptes.html?compte=7",{...o,attendre:"#rc-fiche"});
+      eq(await interdit.l("[data-copie]").count(),0,"base réservée hors liste, copie absente");
+      ok((await interdit.l("#rc-fiche").innerText()).includes(langue==="fr"?"Ajoutez d’abord GORRON":"First add GORRON"),"droit requis indiqué");
+      await interdit.fermer();
+      h.compte.mounts.push("GORRON");
       const a=await ouvrir(h,"rovers-comptes.html?compte=7",{...o,attendre:"#rc-fiche"});
       ok(await a.deborde()<=0,"fiche sans débordement " + largeur);
       eq(await a.l("[data-copie]").count(),1,"une seule base distincte");
-      eq(await a.l("#rcf-bases").inputValue(),"NEUILL","NEAR séparé des noms");
+      eq(await a.l("#rcf-bases").inputValue(),"NEUILL, GORRON","NEAR séparé des noms");
       await a.capture("compte-"+langue+"-"+theme+"-"+largeur,"main");
       if (largeur===1440 && langue==="fr" && theme==="light") {
         await a.page.evaluate(() => {

@@ -96,6 +96,11 @@ def parcours(sql, appel, racine, port):
     verifier(conseil()["recommended"]["mountpoint"] == "TEST1", "point de montage direct sans NEAR")
     assert not lire()["enabled"]
     assert appel("GET", "meta", 200)["rover"]["ntrip"]["near_mountpoint"] is None
+    sql("UPDATE settings SET value=value || '{\"alert_km\":30}'::jsonb WHERE key='near:reglages'")
+    v = lire()
+    verifier(not v["enabled"] and v["alert_km"] == 50 and v["hysteresis_m"] == 2000,
+             "ancienne distance ignorée sans perdre les deux autres réglages")
+    verifier(conseil()["recommended"]["mountpoint"] == "TEST1", "même état dans le conseil")
     put({"enabled":True})
     verifier(conseil()["recommended"]["mountpoint"] == "NEAR", "conseil rétabli")
     assert appel("GET", "meta", 200)["rover"]["ntrip"]["near_mountpoint"] == "NEAR"
@@ -109,6 +114,17 @@ def parcours(sql, appel, racine, port):
     finally:
         fichier.parent.chmod(0o700)
         fichier.chmod(0o600)
+    sql("""UPDATE settings SET value=jsonb_set(value,'{mountpoints,1}',
+           '{"type":"near","name":"NEAR4","in_sourcetable":true}'::jsonb),updated_at=now()
+           WHERE key='caster:virtual'""")
+    autre = secrets.token_hex(18)
+    appel("POST", "users", 200, {"username":"essai-apercu","password":autre,"role":"admin"})
+    code, compte = login(port, "essai-apercu", autre, "127.0.0.1")
+    assert code == 200
+    actif = appel("POST","near/settings/preview",200,{"hysteresis_m":500},jeton=compte["token"])
+    verifier(actif.get("near4") is True and actif["rovers"]["total"] == 4 and
+             actif["rovers"]["unknown"] == 4, "aperçu commun à NEAR et NEAR4, quatre positions inconnues")
+    sql("UPDATE settings SET updated_at=now()-interval '31 seconds' WHERE key='caster:virtual'")
     for _ in range(20):
         assert appel("POST","near/settings/preview",200,{"hysteresis_m":500})["rovers"] is None
     appel("POST","near/preview",429,{"mountpoints":["TEST1"],"near_excluded":True})
