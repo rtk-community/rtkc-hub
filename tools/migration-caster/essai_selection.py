@@ -73,6 +73,42 @@ def fraicheur(travail, proc):
 cas['fraicheur'] = ('', s.SOURCETABLE, fraicheur)
 
 
+
+def parametres(*options):
+    lignes = s.SOURCETABLE.splitlines()
+    for i, texte in enumerate(options):
+        lignes[-1 - i] += texte
+    return '\n'.join(lignes) + '\n'
+
+
+def qualification(travail, proc):
+    with base(1) as a, base(2) as b:
+        meta = s.trame(1005, 19)
+        obs = s.msm_essai(1077, False)
+        suite = s.msm_essai(1077, False, epoch=124456)
+        a.sendall(meta)
+        b.sendall(meta + obs)
+        with rover() as r:
+            a.sendall(meta)
+            recoit(r, meta, True, 'aucune base qualifiée, choix usuel')
+        b.sendall(suite)
+        with rover() as r:
+            b.sendall(suite)
+            recoit(r, suite, True, 'préférence à la base qualifiée')
+        a.sendall(obs + suite)
+        with rover() as r:
+            a.sendall(suite)
+            recoit(r, suite, True, 'base proche qualifiée à son tour')
+    with base(1) as a, base(2) as b:
+        b.sendall(meta + obs + suite)
+        with rover() as r:
+            b.sendall(suite)
+            recoit(r, suite, True, 'nouvelle connexion, qualification à refaire')
+
+
+cas['qualification'] = ('', parametres('near-qualify'), qualification)
+
+
 def main():
     caster = os.environ.get('CASTER_TESTE', str(racine / 'build/test/caster'))
     for nom in sys.argv[2:] or cas:
