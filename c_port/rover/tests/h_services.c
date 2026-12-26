@@ -26,6 +26,27 @@ static void xd(sb_t *o, ge_ds *d)
 static bool h_gpsd_fixe(tr_t *in, sb_t *out)
 {
     (void)tr_u(in);
+    const int64_t ages[] = {0, 2000, 3000, 3001, 4000, -1};
+    for (size_t i = 0; i < sizeof ages / sizeof ages[0]; i++) {
+        rv_fix exemple = {.valid = true, .has_updated_ms = true, .updated_ms = 10000,
+                          .has_lat = true, .lat = 45.75, .has_lon = true, .lon = 3.125,
+                          .has_height_msl_m = true, .height_msl_m = 158.5};
+        rv_gpsd_actualiser_validite(&exemple, 10000 + ages[i]);
+        bool recente = ages[i] >= 0 && ages[i] <= 3000;
+        if (exemple.valid != recente) return false;
+        rj message = rv_gpsd_tpv(&exemple);
+        const rj *lat = rj_get(&message, "lat"), *lon = rj_get(&message, "lon");
+        double x, y;
+        uint64_t mode;
+        bool ok = rj_as_u64(rj_get(&message, "mode"), &mode) && mode == (recente ? 3u : 1u);
+        if (recente)
+            ok = ok && rj_as_f64(lat, &x) && x == exemple.lat && rj_as_f64(lon, &y) && y == exemple.lon;
+        else
+            // Un champ présent avec la valeur null reste un champ publié.
+            ok = ok && !rj_remove(&message, "lat", 3) && !rj_remove(&message, "lon", 3);
+        rj_free(&message);
+        if (!ok) return false;
+    }
     rj v = rv_gpsd_version();
     xj(out, &v);
     v = rv_gpsd_devices(false, 0);
