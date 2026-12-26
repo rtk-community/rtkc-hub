@@ -192,6 +192,11 @@ vigie-affichages-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-affichages-vrais.cjs vigie $(B)/gen/vigie
 check: vigie-affichages-check
 
+.PHONY: vigie-etats-reseau-check
+vigie-etats-reseau-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-etats-reseau.cjs vigie $(B)/gen/vigie
+check: vigie-etats-reseau-check
+
 .PHONY: vigie-details-systeme-check
 vigie-details-systeme-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-details-systeme.cjs vigie $(B)/gen/vigie

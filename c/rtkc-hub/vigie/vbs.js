@@ -244,7 +244,7 @@
   function interrupteur(t, d) {
     var r = d.reg, mk = r && r.marker;
     var prog = !mk ? "—" : mk.active ? t.demande : mk.present ? t.repos : t.inconnuM;
-    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter, VR.point("ok", t.allumeReg)) + msg() +
+    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter, VR.point("mut", t.allumeReg)) + msg() +
       (r ? kv(t.reglage, r.origin === "reglage" ? t.regVigie : t.regDepart) + kv(t.programme, prog) : "") +
       '<p style="margin:14px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2);max-width:62ch">' + (admin(d) ? t.interX : t.interLecteur) + "</p>" +
       (admin(d) ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(t.eteindre, { icone: "coupe", attrs: ' data-vbs="eteindre"' }) + "</div>" : "") +
@@ -729,7 +729,7 @@
   // boutons qui agiraient sur le VBS (« Recalculer », interrupteur) sont désactivés.
   function sansClic(html) { return html.replace("cursor:pointer;", "cursor:not-allowed;opacity:.5;"); }
   function interrupteurFictif(lg, t) {
-    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter + Vigie.fictif(lg), VR.point("ok", t.fxPastille)) +
+    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter + Vigie.fictif(lg), VR.point("mut", t.fxPastille)) +
       '<p style="margin:0;font-size:13.5px;line-height:1.5;color:var(--ink2);max-width:62ch">' + t.fxInter + "</p>" +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + sansClic(VR.bouton(t.eteindre, { icone: "coupe", attrs: ' data-vbs="eteindre" disabled aria-disabled="true"' })) + "</div></section></div>";
   }
@@ -737,11 +737,11 @@
     var x = d.demoVbs, v = x.status || {}, b = v.bases || {}, s = v.sessions || {}, fic = Vigie.fictif(lg);
     var rovers = Array.isArray(x.rovers) ? x.rovers : [], bases = Array.isArray(x.bases) ? x.bases : [];
     var petit = function (c) { return '<span style="font-size:12.5px;color:var(--mut)">' + c + "</span>"; };
-    var avis = '<div class="g"><section class="p c12" data-vbs="fictif" style="border-style:dashed">' + VR.tete("vbs", t.fxT + fic, VR.point("ok", t.fxPastille)) +
+    var avis = '<div class="g"><section class="p c12" data-vbs="fictif" style="border-style:dashed">' + VR.tete("vbs", t.fxT + fic, VR.point("mut", t.fxPastille)) +
       '<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--ink2);max-width:90ch">' + t.fxP1 + "</p>" +
       kv(t.fxReel, d.vbs && typeof d.vbs.enabled === "boolean" ? (d.vbs.enabled ? t.fxReelOn : t.fxReelOff) : t.inconnu) +
       '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p></section></div>";
-    var etat = '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat + fic, VR.point("ok", t.fxPastille)) +
+    var etat = '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat + fic, VR.point("mut", t.fxPastille)) +
       kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) + kv(t.fichiers, t.fxFichiers) + "</section>";
     var nb = '<section class="p c6">' + VR.tete("caster", t.bases + fic, "") + kv(t.total, n(b.total, lg)) + kv(t.incluses, n(b.included, lg)) +
       kv(t.fiables, n(b.trusted, lg)) + kv(t.direct, n(b.live, lg)) + kv(t.roversVbs, n(s.rovers_vbs, lg)) + "</section>";

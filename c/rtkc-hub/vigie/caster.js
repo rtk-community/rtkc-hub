@@ -564,7 +564,7 @@
     }
     var voyant = !p ? VR.inconnu(lg,t.etatTxt) : p.setting_unreadable ?
       VR.point("warn",lg === "en" ? "unreadable setting" : "réglage illisible") + VR.message("warn",t.etatIllisible) :
-      VR.point(p.enabled ? "ok" : "mut",p.enabled ? t.publiee : t.eteinteP);
+      VR.point("mut", p.enabled ? t.publiee : t.eteinteP);
     return fieldset(t.etat,voyant,t.etatTxt,c);
   }
   // Une fenêtre de lecture côté Hub ne prouve que cette réception. Les dates
