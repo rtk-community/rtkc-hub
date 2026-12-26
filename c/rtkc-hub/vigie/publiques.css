@@ -153,3 +153,24 @@ button:hover{filter:brightness(1.12)}
 .rbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:12px;font:600 15px 'IBM Plex Sans',sans-serif;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 .rbtn.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 @container (min-width:900px){.pnav{padding:0 28px}.kp{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Rover. Les autres pages publiques gardent leur présentation. */
+.app:has(#rv-bandeau){font-family:Verdana,Geneva,'DejaVu Sans',sans-serif}
+.main:has(#rv-bandeau) .ph h1{font-size:clamp(28px,3cqw,38px)}
+#rv-bandeau{font-weight:600;align-items:center!important}
+#rv-bandeau~.g{align-items:start}
+#rv-bandeau~.g .p{overflow-wrap:anywhere;line-height:1.5}
+#rv-bandeau~.g .p h2{font-size:20px!important}
+#rv-bandeau~.g .p>div:has(>h2)>span:first-child{
+  color:var(--G)!important;display:inline-flex;justify-content:center;align-items:center;
+  flex:none;width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--G) 9%,var(--p))}
+#rv-bandeau~.g details{margin-top:14px;border-top:1px solid var(--line)}
+#rv-bandeau~.g summary{padding:12px 0;cursor:pointer;font-size:14px;font-weight:600}
+#rv-bandeau~.g :is(input,select,button){min-width:0;max-width:100%;font-family:inherit!important}
+#rv-bandeau~.g .rbtn{min-height:44px;font-size:14px;line-height:1.45;padding:8px 14px;border-radius:10px}
+#rv-bandeau~.g input[type=checkbox]{accent-color:var(--ok)}
+#rv-bandeau~.g [aria-disabled=true]{cursor:not-allowed}
+#rv-bandeau~.g :is(#rv-rx-etat,#rv-corr-etat,#rv-fix){
+  background:color-mix(in srgb,var(--G) 7%,var(--p));padding:12px;border-radius:10px}
+#rv-non-sur:not([hidden]){padding:12px;border:1px solid var(--warn);border-radius:10px}
+#rv-bandeau~.g [aria-labelledby=rv-h-compte]{grid-column:1/-1}

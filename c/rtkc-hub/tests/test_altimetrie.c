@@ -273,6 +273,12 @@ static void grilles(const char *d)
 static void abimes(const char *d)
 {
 	mh_rst *r;
+	const char *invalides[] = {"echelle_illisible.tif", "decalage_illisible.tif", "meta_illisible.tif"};
+	for (size_t i = 0; i < 3; i++) {
+		CHECK(mh_rst_ouvrir(chemin(d, invalides[i]), &r) == MH_RST_E_FORMAT && !r);
+		if (r)
+			mh_rst_fermer(r);
+	}
 	CHECK(mh_rst_ouvrir(chemin(d, "absent.tif"), &r) == MH_RST_E_ABSENT && !r);
 	CHECK(mh_rst_ouvrir(d, &r) == MH_RST_E_ILLISIBLE); /* dossier */
 	FILE *f = fopen(chemin(d, "tuiles_deflate_p3_le.tif"), "rb");

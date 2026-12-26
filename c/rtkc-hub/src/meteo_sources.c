@@ -520,6 +520,8 @@ bool mh_meteo_reglage_ok(const mh_meteo_reglage *g, char *err, size_t el)
 		REFUS("rafraîchissement : de 15 minutes à 24 heures");
 	if (g->age_max_s < 1800 || g->age_max_s > 86400)
 		REFUS("âge maximal : de 30 minutes à 24 heures");
+	if (g->age_max_s < g->refresh_s)
+		REFUS("l’âge maximal doit couvrir au moins un intervalle de rafraîchissement");
 	if (g->conservation_j < 1 || g->conservation_j > 365)
 		REFUS("conservation : de 1 à 365 jours");
 	if (g->delai_s < 5 || g->delai_s > 60)
@@ -658,6 +660,10 @@ bool mh_meteo_reglage_de_json(const json_t *j, mh_meteo_reglage *g)
 	}
 	if (g->module[0] && mh_meteo_module_rang(g->module) < 0)
 		goto mauvais;
+	/* Compatibilité des anciens enregistrements. Les nouvelles écritures
+	 * passent directement par mh_meteo_reglage_ok. */
+	if (g->age_max_s < g->refresh_s)
+		g->age_max_s = g->refresh_s;
 	if (mh_meteo_reglage_ok(g, nullptr, 0))
 		return true;
 mauvais:
@@ -921,7 +927,9 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 	case MH_METEO_ISSUE_SANS_DONNEE:
 		e->sans_donnee++;
 		motif(e, "réponse sans aucune des grandeurs attendues");
-		(void)echec(e, now, -1);
+		e->echecs = 0;
+		e->attente_s = 0;
+		e->attente_jusqu = 0;
 		break;
 	case MH_METEO_ISSUE_REJETEE:
 		e->rejets++;

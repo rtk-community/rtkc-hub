@@ -259,6 +259,13 @@ def synthetiques(d):
             '<Item name="SCALE" sample="0" role="scale">0.1</Item></GDALMetadata>')
     tiff(d / 'entiers_p2_echelle.tif', w, h, ivals, fmt='i2', rps=8, comp=8, pred=2, attache=(10.0, 50.0),
          pas=(0.5, 0.25), meta=meta)
+    for nom, texte in (("echelle", meta.replace(">0.1<", ">invalide<")),
+                       ("decalage", meta.replace(">5<", "><"))):
+        tiff(d / f"{nom}_illisible.tif", w, h, vals, attache=(10.0, 50.0), meta=texte)
+    grille = (d / "entiers_p2_echelle.tif").read_bytes()
+    ascii_gdal = struct.pack("<HH", 42112, 2)
+    assert grille.count(ascii_gdal) == 1
+    (d / "meta_illisible.tif").write_bytes(grille.replace(ascii_gdal, struct.pack("<HH", 42112, 1)))
     # Pixel-is-area : le point d'attache est le coin ; mêmes centres que les autres.
     tiff(d / 'area.tif', w, h, vals, attache=(10.0 - 0.25, 50.0 + 0.125), pas=(0.5, 0.25), point=False,
          tuile=(16, 16))

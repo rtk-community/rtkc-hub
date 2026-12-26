@@ -621,6 +621,7 @@ int ge_parse_rinex_nav(const char *text, size_t n, ge_nav_store *nav, size_t *n_
             k->tgd[1] = tgd[1];
             k->ura_index = ura;
             k->health = health;
+            k->health_rinex = sat.sys == GC_GALILEO;
             k->healthy = health == 0;
         }
         bool ok;

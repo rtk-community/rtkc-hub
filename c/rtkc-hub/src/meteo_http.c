@@ -170,8 +170,8 @@ int mh_meteo_get_ex(const char *url, const char *ent_nom, const char *ent_valeur
 	return mh_meteo_get_q(url, ent_nom, ent_valeur, timeout_s, max_body, status, retry_after, nullptr, resp);
 }
 
-int mh_meteo_get_q(const char *url, const char *ent_nom, const char *ent_valeur, int timeout_s, size_t max_body,
-		   int *status, int *retry_after, mh_meteo_quota *quota, mh_buf *resp)
+int mh_meteo_get_borne(const char *url, const char *ent_nom, const char *ent_valeur, int inactivite_s, int duree_s,
+		       size_t max_body, int *status, int *retry_after, mh_meteo_quota *quota, mh_buf *resp)
 {
 	*status = 0;
 	if (quota)
@@ -226,7 +226,7 @@ int mh_meteo_get_q(const char *url, const char *ent_nom, const char *ent_valeur,
 	}
 	if (!cn)
 		goto out;
-	evhttp_connection_set_timeout(cn, timeout_s);
+	evhttp_connection_set_timeout(cn, inactivite_s);
 	evhttp_connection_set_retries(cn, 0);
 	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)max_body);
 	evhttp_connection_set_max_headers_size(cn, (ev_ssize_t)MH_HTTPC_MAX_HEAD);
@@ -262,6 +262,9 @@ int mh_meteo_get_q(const char *url, const char *ent_nom, const char *ent_valeur,
 	mh_buf_free(&chemin);
 	if (mk != 0)
 		goto out; /* requête libérée par libevent */
+	struct timeval plafond = {.tv_sec = duree_s};
+	if (event_base_loopexit(base, &plafond) != 0)
+		goto out;
 	event_base_dispatch(base);
 	if (a.status <= 0 || (resp && mh_buf_failed(resp)))
 		goto out;
@@ -279,4 +282,11 @@ out:
 	SSL_CTX_free(ctx);
 	evhttp_uri_free(u);
 	return rc;
+}
+
+int mh_meteo_get_q(const char *url, const char *ent_nom, const char *ent_valeur, int timeout_s, size_t max_body,
+		   int *status, int *retry_after, mh_meteo_quota *quota, mh_buf *resp)
+{
+	return mh_meteo_get_borne(url, ent_nom, ent_valeur, timeout_s, timeout_s, max_body, status, retry_after, quota,
+				  resp);
 }

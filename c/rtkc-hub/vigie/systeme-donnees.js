@@ -4,7 +4,8 @@
 // RGPD : rien n'est gardé ni envoyé sans l'accord de l'administrateur) :
 //   GET/PUT /api/v1/bases-settings (journal des bases, prévenir le propriétaire),
 //   GET /api/v1/collectes et PUT /api/v1/collectes/{nom} (historiques des statistiques),
-//   GET/PUT /api/v1/conservation (plafond de conservation, 182 jours au plus).
+//   GET/PUT /api/v1/conservation (plafond de conservation, 182 jours au plus),
+//   GET/PUT /api/v1/stats/retention et /api/v1/alert-deliveries/settings (durées, administrateur).
 // Partie ajoutée (pas de ligne dans le balisage d'origine) : GET/PUT /api/v1/conservation/base-positions
 // (positions journalières des bases, 120 à 3650 jours ; propre au hub C, décision du 16/12/2026).
 // Réglages ajoutés « Serveur › Conservation », repris avec
@@ -22,8 +23,11 @@
   var S = Systeme;
   var T = {
     fr: {
-      titre: "Données", desc: "Ce que le hub garde en plus de ce qu’il faut pour faire tourner le réseau. Rien n’est gardé ni envoyé au départ.",
+      titre: "Données", desc: "Le hub garde certaines données pour faire fonctionner le réseau. Cette page détaille les collectes facultatives et les durées de conservation.",
       gardees: "Données gardées", rien: "aucun réglage allumé ici", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
+      garde: "Statistiques, envois d’alerte et journaux", journalAcces: "Journal des connexions", totaux: "Totaux par jour", journalDns: "Journal DNS",
+      bilan: function (n) { return "Le plafond de conservation des données avec identifiant est de " + n + " jours."; },
+      pasLu: "Une partie des réglages n’a pas pu être lue.",
       active: "activé", coupe: "coupé", deuxPoints: " : ", parDefaut: "Désactivé par défaut", perso: " Donnée personnelle : si vous l’allumez, indiquez-le dans votre politique de confidentialité.",
       journal: "Journal des bases", journalX: "Note qui a validé la position de référence d’une base et qui a changé son état (fiche de la base, « Historique »). Le couper efface ce qui a été noté.",
       prevenir: "Prévenir le propriétaire", prevenirX: "Permet d’envoyer un courriel au propriétaire d’une base, à la main ou sur alerte. Au plus un message par heure et par base. Permet aussi le rappel d’accord pour la météo (Réseau › Météo et ionosphère) : un courriel par propriétaire, au plus un tous les 7 jours.",
@@ -83,8 +87,11 @@
       posbDetail: function (n) { return n === null || n === undefined ? " Détail des positions : non purgé." : " Détail des positions (avant la médiane) : " + n + " jours."; }
     },
     en: {
-      titre: "Data", desc: "What the hub keeps beyond what running the network needs. Nothing is kept or sent at first.",
+      titre: "Data", desc: "The hub keeps some data to run the network. This page lists optional data collection and retention periods.",
       gardees: "Data kept", rien: "no setting is on here", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
+      garde: "Statistics, alert deliveries and logs", journalAcces: "Connection log", totaux: "Daily totals", journalDns: "DNS log",
+      bilan: function (n) { return "Data with an identifier is kept for up to " + n + " days."; },
+      pasLu: "Some settings could not be read.",
       active: "on", coupe: "off", deuxPoints: ": ", parDefaut: "Off by default", perso: " Personal data: if you turn it on, say so in your privacy policy.",
       journal: "Base log", journalX: "Records who approved a base’s reference position and who changed its state (base page, “History”). Turning it off erases what was recorded.",
       prevenir: "Notify the owner", prevenirX: "Allows an email to the owner of a base, by hand or on an alert. At most one message an hour per base. Also allows the weather consent reminder (Network › Weather and ionosphere): one email per owner, at most one every 7 days.",
@@ -305,7 +312,7 @@
       '"><span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:var(--" + (on ? "bg" : "mut") + ')"></span></span>';
   }
   function rangee(o, x, ok) {
-    return '<div class="reg">' + bascule(o, x, ok) + '<div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.titre + '</div><div class="rgx">' + o.texte +
+    return '<div class="reg option-donnees"><span class="etat-option">' + (val(o.cle, o.hub) ? x.active : x.coupe) + bascule(o, x, ok) + '</span><div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.titre + '</div><div class="rgx">' + o.texte +
       (o.ill ? " " + x.illisible : "") + "</div>" + S.annonce("sw." + o.cle) + (o.champs ? '<div class="fg" style="margin-top:12px;max-width:' + (o.champs.length > 1 ? "640px" : "320px") + '">' +
       o.champs.map(function (c) { return champHtml(c, x, ok); }).join("") + "</div>" : "") + '</div><span class="etq" style="flex:none">' + (o.etq || x.parDefaut) + "</span></div>";
   }
@@ -347,10 +354,10 @@
     // Le mode démonstration ne garde rien : il ne compte pas parmi les données gardées.
     var allumes = rs.filter(function (o) { return !!o.hub && o.groupe !== "demo"; }).length;
     var principal = rs.filter(function (o) { return o.groupe === "principal"; }).map(function (o) { return rangee(o, x, ok); }).join("");
-    var c = d.conservation;
+    var c = d.conservation, plafond = '';
     if (c) {
       var du = champDuree(d), v = S.brouillon(du.id, du.hub), err = erreurChamp(du, v, x);
-      principal += '<div class="reg"><span style="width:38px;flex:none"></span><div style="flex:1 1 auto;min-width:0"><div class="rgt">' + x.duree + '</div><div class="rgx">' + x.dureeX +
+      plafond = '<div class="reg duree-donnee"><div style="flex:1 1 auto;min-width:0"><div class="rgt">' + x.duree + '</div><div class="rgx">' + x.dureeX +
         (c.setting_unreadable ? " " + x.illisible : "") + '</div><div class="fg" style="margin-top:12px;max-width:320px">' +
         S.champ(du.id, x.dureeL, v, { aide: err || x.entre(c.max_days), etat: err ? "bad" : S.modifie(du.id, du.hub), attrs: (err ? ' aria-invalid="true"' : "") + (ok ? "" : " disabled") }) +
         '</div></div><span class="etq" style="flex:none">' + x.auPlus(c.max_days) + "</span></div>";
@@ -371,7 +378,7 @@
     var durees = "";
     if (c) {
       var serie = function (n) { return c.series_purged ? x.jours(n) : x.nonPurge; };
-      durees = S.panneau("c12", "horloge", x.durees, x.dureesD(c.origin), S.cle(x.dIdent, x.jours(c.identifiers_days)) + S.cle(x.dAlertes, x.jours(c.open_alerts_days)) +
+      durees = S.panneau("c6", "horloge", x.durees, x.dureesD(c.origin), S.cle(x.dIdent, x.jours(c.identifiers_days)) + S.cle(x.dAlertes, x.jours(c.open_alerts_days)) +
         S.cle(x.dSeries, serie(c.series_days)) + S.cle(x.dLong, serie(c.long_days)) +
         S.cle(x.dDemarrage, x.jours(c.startup_retention_days) + (c.startup_retention_capped ? x.ramenee(c.series_days) : ""), c.startup_retention_capped ? "var(--warnt)" : null));
     }
@@ -380,7 +387,7 @@
     if (cp) {
       var p = d.posb, vp = S.brouillon(cp.id, cp.hub), errp = erreurChamp(cp, vp, x);
       var jp = p.oldest_day ? S.jourMois(new Date(p.oldest_day + "T00:00:00"), lg) + " " + String(p.oldest_day).slice(0, 4) : null;
-      mouvement = S.panneau("c12", "horloge", x.mouvement, x.dureesD(p.origin), '<div class="reg"><span style="width:38px;flex:none"></span><div style="flex:1 1 auto;min-width:0"><div class="rgt">' +
+      mouvement = S.panneau("c6", "horloge", x.mouvement, x.dureesD(p.origin), '<div class="reg duree-donnee"><div style="flex:1 1 auto;min-width:0"><div class="rgt">' +
         x.posb + '</div><div class="rgx">' + x.posbX + (p.setting_unreadable ? " " + x.illisible : "") + " " + esc(x.posbGarde(p.days_kept, jp)) + esc(x.posbDetail(p.detail_days)) +
         '</div><div class="fg" style="margin-top:12px;max-width:320px">' +
         S.champ(cp.id, x.dureeL, vp, { aide: errp || cp.aide, etat: errp ? "bad" : S.modifie(cp.id, cp.hub), attrs: ' type="number" min="' + p.min_days + '" max="' + p.max_days + '" step="1"' +
@@ -390,17 +397,59 @@
     // Un seul endroit pour les réglages météo : la page Météo et ionosphère (visible même éteinte).
     var meteo = '<section class="p c12"><a href="meteo.html" style="display:inline-flex;align-items:center;min-height:44px;font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + x.meteo + "</a></section>";
     var n = changements(d, rs);
-    return S.enTete(x.titre, x.desc, "") + '<div class="g">' +
-      '<section class="p c8">' + S.tete("disque", x.gardees, allumes ? x.allumes(allumes) : x.rien) + principal + (ok ? "" : S.message("warn", x.seulAdmin)) + "</section>" +
-      S.panneau("c4", "oeil", x.neChangePas, null, '<ul style="margin:0;padding-left:20px;font-size:14px;line-height:1.75;color:var(--ink2)">' + x.ncp.map(function (l) { return "<li>" + l + "</li>"; }).join("") + "</ul>") +
-      "</div>" +
-      // Réglages ajoutés (rovers, altimétrie, cartes), lien vers les réglages météo et durées
-      // appliquées : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
-      S.ajouts(groupe("rovers", "c12", "personne", x.rovers, x.roversD) + meteo + groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c12", "oeil", x.carteT, x.carteD) + mouvement + durees +
-        groupe("demo", "c12", "oeil", x.demoT, x.demoD)) +
+    var bilan = d.incomplet ? S.bilanPage(x.pasLu) : c && !c.setting_unreadable && typeof c.days === "number" ?
+      S.bilanPage(x.bilan(S.nb(c.days, lg)) + (cp && !d.posb.setting_unreadable ? " " + x.mouvement + x.deuxPoints + x.jours(cp.hub) + "." : "")) : "";
+    var autres = ok ? '<details id="conservation"><summary>' + x.garde + "</summary>" +
+      (d.periodes ? periodes(lg, d.periodes) : '<p role="status">' + (lg === "en" ? "Loading…" : "Chargement…") + "</p>") + "</details>" : "";
+    return S.enTete(x.titre, x.desc, "") + bilan + '<div class="g">' +
+      '<section class="p c6" data-collectes>' + S.tete("disque", x.gardees, allumes ? x.allumes(allumes) : x.rien) + principal + (ok ? "" : S.message("warn", x.seulAdmin)) + "</section>" +
+      S.panneau("c6", "horloge", x.duree, "", plafond + autres + '<details><summary>' + x.neChangePas + '</summary><ul>' +
+        x.ncp.map(function (l) { return "<li>" + l + "</li>"; }).join("") + "</ul></details>") + "</div>" +
+      S.ajouts(mouvement + durees + groupe("rovers", "c12", "personne", x.rovers, x.roversD) +
+        groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c6", "oeil", x.carteT, x.carteD) +
+        groupe("demo", "c6", "oeil", x.demoT, x.demoD) + meteo) +
       // Barre en dernier : collée au bas de l'écran, elle reste visible d'un bout à l'autre de la page.
-      (ok ? '<div class="save" style="margin-top:22px"><span style="flex:1 1 auto;font-size:14px;color:var(--ink2)">' + (n ? x.changements(n) : x.aucun) + "</span>" +
+      (ok ? '<div class="save save-donnees" style="margin-top:22px"><span style="flex:1 1 auto;font-size:14px;color:var(--ink2)">' + (n ? x.changements(n) : x.aucun) + "</span>" +
         S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer", attrs: n ? "" : " disabled" }) + "</div>" + S.annonce("donnees") : "");
+  }
+
+  // Le pli fermé ne demande aucune lecture supplémentaire. Au chargement, la
+  // coquille assure comme à chaque rendu le remplacement des écouteurs.
+  var conservationOuverte = false, lectureDurees = 0;
+  // Les trois journaux gardent leur formulaire et leurs confirmations propres.
+  function periodes(lg, r) {
+    var x = T[lg], dns = r.dns && r.dns.settings;
+    function jours(n) { return typeof n === "number" ? x.jours(S.nb(n, lg)) : (lg === "en" ? "Could not read" : "Lecture impossible"); }
+    var totaux = r.totaux && r.totaux.enabled === false ? (lg === "en" ? "Off" : "Éteints") : jours(r.totaux && r.totaux.days);
+    return S.durees(lg, r) + '<div class="liens-garde">' +
+      '<a href="rovers-comptes.html#rc-journal">' + x.journalAcces + " · " + jours(r.journal && r.journal.days) + "</a>" +
+      '<a href="rovers-comptes.html#rc-totaux">' + x.totaux + " · " + totaux + "</a>" +
+      '<a href="dns-repartition.html#dns-journal">' + x.journalDns + " · " + jours(dns && dns.journal_jours) + "</a></div>";
+  }
+  function lireDurees(api, me) {
+    return Promise.all([S.lireEtat(api, "/api/v1/stats/retention"), S.lireEtat(api, "/api/v1/alert-deliveries/settings"),
+      S.lireEtat(api, "/api/v1/rover-access/journal"), S.lireEtat(api, "/api/v1/rover-access/usage-daily"),
+      S.lireEtat(api, "/api/v1/dns/repartition/settings")]).then(function (r) {
+      return { me: me, garde: r[0], envoisReglage: r[1], journal: r[2], totaux: r[3], dns: r[4] };
+    });
+  }
+  function brancherConservation(main, d, outils) {
+    var pli = main.querySelector("#conservation"), numero = ++lectureDurees, attente = false;
+    if (!pli) { return; }
+    function ouvrir() {
+      conservationOuverte = pli.open;
+      if (!pli.open || d.periodes || attente) { return; }
+      attente = true;
+      function afficher(r) {
+        if (numero !== lectureDurees || !pli.isConnected) { return; }
+        d.periodes = r;
+        outils.rendre();
+      }
+      lireDurees(outils.api, d.me).then(afficher, function () { afficher({ me: d.me }); });
+    }
+    pli.addEventListener("toggle", ouvrir);
+    if (d.periodes) { S.relierDurees(pli, outils); }
+    ouvrir();
   }
 
   function charger(api) {
@@ -409,11 +458,13 @@
       return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
         E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"),
         E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings"),
-        E("/api/v1/fond-carte/settings"), E("/api/v1/rovers/tracks/settings")]).then(function (r) {
+        E("/api/v1/fond-carte/settings"), E("/api/v1/rovers/tracks/settings"),
+        me.role === "admin" && conservationOuverte ? lireDurees(api, me) : null]).then(function (r) {
         // Une erreur autre que 404 laisse la rangée de côté (rien d'inventé) ; elle est dite dans la barre.
         var ok = function (o) { return o && !o.erreur ? o : null; };
         return { me: me, basesSettings: ok(r[0]), collectes: ok(r[1]), conservation: ok(r[2]), vbsj: ok(r[3]), agec: ok(r[4]), rmsg: ok(r[5]), rmv: ok(r[6]), agl: ok(r[7]),
-          vbsv: ok(r[8]), alti: ok(r[9]), posb: ok(r[10]), demo: ok(r[11]), fond: ok(r[12]), traces: ok(r[13]) };
+          vbsv: ok(r[8]), alti: ok(r[9]), posb: ok(r[10]), demo: ok(r[11]), fond: ok(r[12]), traces: ok(r[13]),
+          periodes: r[14], incomplet: r.some(function (v) { return v && v.erreur; }) };
       });
     });
   }
@@ -427,6 +478,7 @@
     var lg = outils.langue(), x = T[lg], api = outils.api;
     S.suivre(main, outils);
     if (!admin(d)) { return; }
+    brancherConservation(main, d, outils);
     figer(main);
     if (!enCours) { figes = []; }
     var rs = reglages(d, x, lg);
@@ -561,5 +613,8 @@
   }
 
   Vigie.page({ onglet: "serveur.html", sous: "systeme-donnees.html", titre: { fr: "Données", en: "Data" }, charger: charger, intervalle: 60000,
-    contenu: contenu, brancher: brancher });
+    contenu: contenu, brancher: brancher, destination: function (id, main) {
+      var pli = main.querySelector("#conservation");
+      if (id === "conservation" && pli) { pli.open = true; pli.querySelector("summary").focus(); }
+    } });
 })();

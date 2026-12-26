@@ -10,6 +10,62 @@
 #include "gnss_engine/ge_products.h"
 #include "gnss_engine/ge_stream.h"
 
+/* Les nombres D19.12 sont vérifiés sur les colonnes du fichier lui-même. */
+static bool nav_champ(const char *texte, const char *sat, unsigned suite, size_t col, const char *champ)
+{
+    const char *p = strstr(texte, sat);
+    while (p && suite--) p = strchr(p + 1, '\n');
+    return p && strcspn(p + 1, "\n") >= col + 19 && !memcmp(p + 1 + col, champ, 19);
+}
+
+static void nav_champs(void)
+{
+    ge_nav_store nav;
+    ge_nav_store_new(&nav);
+    ge_epoch mercredi = ge_epoch_from_unix_utc(1735689600.0, nullptr);
+    for (uint8_t i = 1; i <= 3; i++) {
+        ge_ephemeris e = {0};
+        e.k.sat = gc_sat_new(GC_GALILEO, i);
+        e.k.source = i == 2 ? GE_SRC_GAL_FNAV : GE_SRC_GAL_INAV;
+        e.k.toe = e.k.toc = mercredi;
+        e.k.health = i == 1 ? 16u : i == 2 ? 2u : 0u;
+        bool added = false;
+        C_CHECK(ge_nav_store_insert(&nav, &e, &added) == GC_OK && added, "navigation Galileo");
+    }
+    ge_ephemeris e = {.glonass = true};
+    e.g.sat = gc_sat_new(GC_GLONASS, 1);
+    e.g.toe = mercredi;
+    bool added = false;
+    C_CHECK(ge_nav_store_insert(&nav, &e, &added) == GC_OK && added, "navigation GLONASS");
+    for (int i = 0; i < 3; i++) {
+        ge_rinex_version v = (ge_rinex_version)i;
+        ge_string s = {0};
+        int rc = ge_write_rinex_nav_dated(&nav, v, 0, &s);
+        C_CHECK(rc == GC_OK, "écriture du fichier de navigation");
+        if (rc != GC_OK) continue;
+        C_CHECK(nav_champ(s.s, "\nE01 ", 6, 23, " 1.280000000000D+02"), "Galileo E5b");
+        C_CHECK(nav_champ(s.s, "\nE02 ", 6, 23, " 1.600000000000D+01"), "Galileo E5a");
+        C_CHECK(nav_champ(s.s, "\nE03 ", 6, 23, " 0.000000000000D+00"), "Galileo sain");
+        C_CHECK(nav_champ(s.s, "\nR01 ", 0, 61, " 2.592000000000D+05"), "semaine UTC, mercredi");
+        const char *r = strstr(s.s, "\nR01 ");
+        unsigned lignes = 0;
+        if (r)
+            while ((r = strchr(r + 1, '\n')) && !strncmp(r + 1, "    ", 4)) lignes++;
+        C_CHECK(lignes == (v == GE_RINEX_V304 ? 3u : 4u), "lignes GLONASS");
+        ge_string_free(&s);
+    }
+    ge_nav_store_free(&nav);
+    /* 03:01 à Moscou est 00:01 UTC. Le message diffère du début du quart d'heure. */
+    ge_nav_store_new(&nav);
+    e.g.tk_slot = 363;
+    C_CHECK(ge_nav_store_insert(&nav, &e, &added) == GC_OK && added, "trame GLONASS");
+    ge_string s = {0};
+    C_CHECK(ge_write_rinex_nav_dated(&nav, GE_RINEX_V304, 0, &s) == GC_OK &&
+                nav_champ(s.s, "\nR01 ", 0, 61, " 2.592600000000D+05"), "temps de trame distinct de toe");
+    ge_string_free(&s);
+    ge_nav_store_free(&nav);
+}
+
 static void models_checks(void)
 {
     double *p = nullptr;
@@ -220,6 +276,7 @@ static void sim_ppp_checks(void)
 
 void run_c_specific_2c(void)
 {
+    nav_champs();
     models_checks();
     run_c_blq_onsala();
     products_checks();

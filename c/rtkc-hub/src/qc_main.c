@@ -57,6 +57,7 @@
 #include "qc.h"
 #include "rovers_comptes.h"
 #include "service_probe.h"
+#include "sondes_etat.h"
 #include "sky.h"
 #include "sql_rust.h"
 #include "storage_lease.h"
@@ -887,7 +888,11 @@ static void run_probe(probe *p, const char *mp, mh_qc_analyzer *a, mh_ntrip *c, 
 			(void)mh_qc_push(a, buf, n, now_unix_ms());
 		if (tick_due(&gt)) {
 			char g[160];
-			if (probe_gga(p, g, sizeof g) != 0 || mh_ntrip_send_gga(c, g, err, el) != 0)
+			if (probe_gga(p, g, sizeof g) != 0) {
+				snprintf(err, el, "position de sonde incompatible avec une GGA");
+				return;
+			}
+			if (mh_ntrip_send_gga(c, g, err, el) != 0)
 				return;
 		}
 		if (tick_due(&win)) {
@@ -918,7 +923,7 @@ static void *follow_probe(void *arg)
 	mh_qc_init(&a, mp, nullptr);
 	int64_t backoff = 2000;
 	while (!stopped(&p->cancel)) {
-		char g[160], err[2048];
+		char g[160], err[2048] = "position de sonde incompatible avec une GGA";
 		mh_ntrip_ep ep = {.host = cfg.caster_host,
 				  .port = cfg.caster_port,
 				  .user = cfg.ntrip_service_password ? MH_RC_SERVICE : nullptr,
@@ -1652,6 +1657,17 @@ static void sync_probes(probe **tasks, bool actif)
 			probe_free(p);
 		}
 	}
+	/* Après la fin du dernier fil, aucune mesure en vol ne peut remettre l'état actif. */
+	static bool eteintes;
+	if (actif)
+		eteintes = false;
+	else if (!eteintes) {
+		mh_db *db = mh_db_acquire(pool, 30000);
+		if (db) {
+			eteintes = mh_eteindre_sondes(db);
+			mh_db_release(pool, db);
+		}
+	}
 	for (int i = 0; i < nw; i++) {
 		int64_t id = strtoll(PQgetvalue(res, i, 0), nullptr, 10);
 		bool have = false;
@@ -1846,8 +1862,7 @@ int main(void)
 		PQclear(res);
 		/* Interrupteur du VBS relu à chaque tour (cache de 10 s) : allumé ou éteint sans redémarrage. */
 		bool vbs = mh_vbs_actif_pool(pool, &cfg);
-		if (vbs || ptasks)
-			sync_probes(&ptasks, vbs);
+		sync_probes(&ptasks, vbs);
 		(void)sync_service(&stasks);
 	}
 	while (tasks) {

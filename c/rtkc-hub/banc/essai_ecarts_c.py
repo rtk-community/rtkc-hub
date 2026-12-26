@@ -915,5 +915,86 @@ class LectureGroupee(unittest.TestCase):
                     banc.lire_tables({}, 'test', {}, ['a'], False)
 
 
+class ValeursRinex(unittest.TestCase):
+    def test_receipt(self):
+        ec = json.loads((Path(__file__).parent / 'ecarts_c.json').read_text(encoding='utf-8'))
+        rg = {'ecarts_c_valeurs': ec['valeurs']}
+        scen, req = {'nom': 'rovers_rinex'}, {'nom': 'fichiers j1'}
+        a = {'corps': {'receipt': {'epochs': 40, 'expected_epochs': 41, 'coverage_pct': 97.6}, 'state': 'partial'}}
+        b = {'corps': {'receipt': {'epochs': 40, 'expected_epochs': 40, 'coverage_pct': 100.0}, 'state': 'done'}}
+        self.assertEqual(banc.ecart_c_valeurs(a, b, req, scen, rg)[0], a)
+        self.assertNotEqual(banc.ecart_c_valeurs(a, b, {}, scen, rg)[0], a)
+        b['corps']['receipt']['epochs'] = 39
+        self.assertNotEqual(banc.ecart_c_valeurs(a, b, req, scen, rg)[0], a)
+        a['corps']['receipt']['interval_s'] = 30
+        db = {'rinex_jobs': [json.dumps(a['corps'])]}
+        cible = banc.reference_rinex(rg, scen, db)
+        ligne = json.loads(cible['rinex_jobs'][0])
+        self.assertEqual(ligne['receipt']['epochs'], 40)
+        self.assertEqual(ligne['receipt']['expected_epochs'], 40)
+        self.assertEqual(ligne['state'], 'done')
+        self.assertEqual(banc.reference_rinex(rg, {'nom': 'autre'}, db), db)
+
+
+class RegistreCouverture(unittest.TestCase):
+    def setUp(self):
+        self.declaration = json.loads(banc.ECARTS_C.read_text())['couverture_vbs']
+        self.c = banc.CouvertureVbs('vbs_couverture', self.declaration)
+
+    def test_perimetre_documente(self):
+        self.assertEqual(set(self.declaration['scenarios']), banc.CouvertureVbs.noms)
+        for k in ('raison', 'decision', 'commit'):
+            self.assertTrue(self.declaration[k].strip())
+        self.assertEqual(banc.CouvertureVbs('autre', self.declaration).attendus, {})
+
+    def test_carte_conservee(self):
+        rust = self.c.temoin['r22']
+        self.assertEqual(rust['corps']['tiles'], [])
+        courant = self.c.attendus['r22']
+        self.assertTrue(courant['tiles'])
+        self.assertEqual(courant['tiles'], self.c.attendus['r17']['tiles'])
+        c = {**rust, 'corps': {**rust['corps'], **courant}}
+        del c['texte']
+        a, b = self.c.ajuster('r22', rust, c)
+        self.assertEqual(a, b)
+        self.assertFalse(self.c.defauts)
+        self.assertTrue(c['corps']['tiles'])  # pas de modification du relevé
+        self.assertTrue(any('inutilisée' in s for s in self.c.bilan()))
+
+    def test_obstacle_au_renommage(self):
+        controle = banc.CouvertureVbs('vbs_routes', self.declaration)
+        doc = {'vbs/base_cache.tmp': {'dossier': True}, 'vbs/base_cache.json': None}
+        self.assertEqual(controle.fichiers(23, doc), {'vbs/base_cache.json': {'dossier': True}})
+        self.assertEqual(controle.fichiers(25, {'vbs/base_cache.tmp': None}), {'vbs/base_cache.json': None})
+        self.assertEqual(controle.fichiers(27, doc), doc)
+        self.assertEqual(self.c.fichiers(23, doc), doc)
+        self.assertFalse(controle.defauts)
+        controle.fichiers(23, {})
+        self.assertTrue(controle.defauts)
+
+    def test_tuile_en_trop(self):
+        rust = self.c.temoin['r22']
+        courant = self.c.attendus['r22']
+        tuiles = courant['tiles']
+        c = {**rust, 'corps': {**rust['corps'], **courant, 'tiles': tuiles + tuiles[:1]}}
+        self.c.ajuster('r22', rust, c)
+        self.assertTrue(self.c.defauts)
+
+    def test_rust_modifie(self):
+        c = {**self.c.temoin['r22'], 'corps': self.c.attendus['r22']}
+        self.c.ajuster('r22', c, c)
+        self.assertTrue(self.c.defauts)
+
+    def test_appel_et_base(self):
+        for cle, champ in (('fichiers_hubs', 'appels'), ('bases:apres', 'vbs_coverage')):
+            a = self.c.temoin[cle]
+            b = {**a, champ: self.c.attendus[champ]}
+            self.assertEqual(self.c.ajuster(cle, a, b), (a, a))
+            self.assertFalse(self.c.defauts)
+        b = {**a, 'vbs_coverage': []}
+        self.c.ajuster('bases:apres', a, b)
+        self.assertTrue(self.c.defauts)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

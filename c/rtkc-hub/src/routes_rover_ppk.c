@@ -204,7 +204,12 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	    "source", PQgetisnull(b, 0, 3) ? json_null() : json_string(PQgetvalue(b, 0, 3)), "generation",
 	    (json_int_t)mh_db_i64(b, 0, 6), "frame", PQgetisnull(b, 0, 4) ? json_null() : json_string(PQgetvalue(b, 0, 4)),
 	    "note", "positions du rover dans le repère de la coordonnée de référence de la base");
-	if (!sv || !ref || json_object_set_new(sv, "reference", ref) != 0 ||
+	if (!sv || !ref || !mh_reference_periode(b, 12, res.from_s, 0, ref)) {
+		json_decref(ref);
+		snprintf(err, el, "référence indisponible");
+		goto out;
+	}
+	if (json_object_set_new(sv, "reference", ref) != 0 ||
 	    json_object_set_new(sv, "generator", json_string(gen)) != 0) {
 		snprintf(err, el, "mémoire");
 		goto out;

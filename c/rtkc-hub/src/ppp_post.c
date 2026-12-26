@@ -982,7 +982,7 @@ static bool keep(run_state *st, ge_epoch t)
 	if (dec <= 0.0)
 		return true;
 	double q = ge_epoch_diff(t, base) / dec;
-	return fabs(q - trunc(q)) < 1e-6;
+	return fabs(q - round(q)) < 1e-6;
 }
 
 static void process(run_state *st, const ge_epoch_obs *e, const ge_sat_provider *prov)

@@ -623,9 +623,13 @@ def essais(args, st, racine):
             avant = len(faux.requetes)
             s, v = base_meteo('MT01')
             e = etat_om()
+            if compteur == 'sans_donnee':
+                delai_ok = e['echecs'] == 0 and e['attente_jusqu'] == 0 and e['attente_s'] == 0
+            else:
+                delai_ok = e['echecs'] == 1 and e['attente_jusqu'] > 0 and e['attente_s'] == 60
             verifier(f'{quoi} : rien de rangé, rien montré, comptée à part', s == 200 and v['latest'] is None
                      and n_obs() == 0 and len(faux.requetes) == avant + 1 and e[compteur] == 1 and e['derniere_ok'] == 0
-                     and e['echecs'] == 1, message(e))
+                     and delai_ok, message(e))
         # une seule grandeur présente : les autres restent NULL (jamais inventées)
         psql(pg, "DELETE FROM meteo_obs")
         psql(pg, "DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
@@ -1419,6 +1423,11 @@ def essais(args, st, racine):
                        'modules': {'meteo-france': {'url': mf_url, 'rate_per_min': 600, 'daily_quota': 10000}}})
         verifier('adresse sans position acceptée (date seule), Météo-France choisi seul', s == 200
                  and v['active_modules'] == ['meteo-france'], f'{s} {message(v)}')
+        # L'heure demandée ({date6}) change toutes les 6 minutes et la réponse partagée avec elle : les deux
+        # lectures qui suivent doivent tomber dans la même tranche.
+        reste = 360 - time.time() % 360
+        if reste < 20:
+            time.sleep(reste + 0.5)
         faux.requetes.clear()
         s, v1 = base_meteo('MT01')
         verifier('1re cellule : une requête, valeur de la station voisine, nature « obs », mention de licence',

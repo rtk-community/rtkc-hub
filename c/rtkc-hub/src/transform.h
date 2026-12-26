@@ -97,9 +97,9 @@ typedef struct {
 	 * écrite dans les 1006 à la place de celle de la source. */
 	bool has_hauteur;
 	double hauteur_m;
-	/* last_sent : une case par clé de min_interval_s */
-	bool *mi_has;
-	int64_t *mi_last;
+	/* last_sent : une ligne par règle, indexée par satellite pour les éphémérides */
+	bool (*mi_has)[64];
+	int64_t (*mi_last)[64];
 	/* Emetteur (messages de transformation) */
 	bool transfo;
 	struct {

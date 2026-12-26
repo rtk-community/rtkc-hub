@@ -244,7 +244,7 @@
   function interrupteur(t, d) {
     var r = d.reg, mk = r && r.marker;
     var prog = !mk ? "—" : mk.active ? t.demande : mk.present ? t.repos : t.inconnuM;
-    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter, VR.point("ok", t.allumeReg)) + msg() +
+    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter, VR.point("mut", t.allumeReg)) + msg() +
       (r ? kv(t.reglage, r.origin === "reglage" ? t.regVigie : t.regDepart) + kv(t.programme, prog) : "") +
       '<p style="margin:14px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink2);max-width:62ch">' + (admin(d) ? t.interX : t.interLecteur) + "</p>" +
       (admin(d) ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(t.eteindre, { icone: "coupe", attrs: ' data-vbs="eteindre"' }) + "</div>" : "") +
@@ -708,10 +708,30 @@
       kv(t.dVirt, kmn("rover_virtual_km")) + kv(t.dRayon, kmn("cluster_radius_km"));
   }
   // VBS allumé : chiffres réels de GET /api/v1/vbs.
+  function panneCouverture(lg, erreur) {
+    if (!erreur) { return ""; }
+    var en = lg === "en";
+    var motifs = {
+      grid_limit: ["La grille dépasse la limite de calcul.", "The grid exceeds the calculation limit."],
+      grid_parameters: ["Le pas ou la marge de la grille est invalide.", "Invalid grid spacing or margin."],
+      memory: ["Mémoire insuffisante.", "Not enough memory."],
+      timeout: ["Le moteur n’a pas répondu à temps.", "The engine timed out."],
+      inputs: ["Les fichiers du moteur ne sont pas encore prêts.", "Engine input files are not ready."],
+      engine: ["Le moteur n’a pas pu calculer la couverture.", "The engine could not compute coverage."],
+      stopped: ["Le calcul a été interrompu.", "Calculation stopped."],
+      storage: ["La carte n’a pas pu être enregistrée ou les bases n’ont pas pu être lues.", "The map could not be saved or the bases could not be read."]
+    };
+    var motif = Object.prototype.hasOwnProperty.call(motifs, erreur.reason) ? motifs[erreur.reason] :
+      ["Cause inconnue.", "Unknown cause."];
+    return VR.message("warn", (en ? "Last failed calculation · " : "Dernier échec du calcul · ") +
+      String(erreur.at || "—").replace("T", " ").replace(/Z$/, " UTC") + ". " + motif[en ? 1 : 0] +
+      (en ? " The previous map is kept." : " La carte précédente est conservée."));
+  }
+
   function allume(lg, t, v, d) {
     var b = v.bases || {}, s = v.sessions || {}, f = v.files || {};
     var fic = function (x) { return x && x.present ? t.present : t.absent; };
-    return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g">' +
+    return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + panneCouverture(lg, v.coverage_error) + '<div class="g" data-vbs="haut">' +
       '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat, pastille(t, v)) +
         kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) +
         kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + "</section>" +
@@ -729,7 +749,7 @@
   // boutons qui agiraient sur le VBS (« Recalculer », interrupteur) sont désactivés.
   function sansClic(html) { return html.replace("cursor:pointer;", "cursor:not-allowed;opacity:.5;"); }
   function interrupteurFictif(lg, t) {
-    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter + Vigie.fictif(lg), VR.point("ok", t.fxPastille)) +
+    return '<div class="g"><section class="p c12" data-vbs="interrupteur">' + VR.tete("reglages", t.inter + Vigie.fictif(lg), VR.point("mut", t.fxPastille)) +
       '<p style="margin:0;font-size:13.5px;line-height:1.5;color:var(--ink2);max-width:62ch">' + t.fxInter + "</p>" +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + sansClic(VR.bouton(t.eteindre, { icone: "coupe", attrs: ' data-vbs="eteindre" disabled aria-disabled="true"' })) + "</div></section></div>";
   }
@@ -737,11 +757,11 @@
     var x = d.demoVbs, v = x.status || {}, b = v.bases || {}, s = v.sessions || {}, fic = Vigie.fictif(lg);
     var rovers = Array.isArray(x.rovers) ? x.rovers : [], bases = Array.isArray(x.bases) ? x.bases : [];
     var petit = function (c) { return '<span style="font-size:12.5px;color:var(--mut)">' + c + "</span>"; };
-    var avis = '<div class="g"><section class="p c12" data-vbs="fictif" style="border-style:dashed">' + VR.tete("vbs", t.fxT + fic, VR.point("ok", t.fxPastille)) +
+    var avis = '<div class="g"><section class="p c12" data-vbs="fictif" style="border-style:dashed">' + VR.tete("vbs", t.fxT + fic, VR.point("mut", t.fxPastille)) +
       '<p style="margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--ink2);max-width:90ch">' + t.fxP1 + "</p>" +
       kv(t.fxReel, d.vbs && typeof d.vbs.enabled === "boolean" ? (d.vbs.enabled ? t.fxReelOn : t.fxReelOff) : t.inconnu) +
       '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p></section></div>";
-    var etat = '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat + fic, VR.point("ok", t.fxPastille)) +
+    var etat = '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat + fic, VR.point("mut", t.fxPastille)) +
       kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) + kv(t.fichiers, t.fxFichiers) + "</section>";
     var nb = '<section class="p c6">' + VR.tete("caster", t.bases + fic, "") + kv(t.total, n(b.total, lg)) + kv(t.incluses, n(b.included, lg)) +
       kv(t.fiables, n(b.trusted, lg)) + kv(t.direct, n(b.live, lg)) + kv(t.roversVbs, n(s.rovers_vbs, lg)) + "</section>";

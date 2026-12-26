@@ -299,7 +299,7 @@
   }
   function panneauMdp(l, d) {
     var t = T[l];
-    return '<section class="p c7" id="cpt-mdp">' + entetePanneau("mdp", t.mdpTitre) +
+    return '<section class="p c6" id="cpt-mdp">' + entetePanneau("mdp", t.mdpTitre) +
       '<form data-f="mdp" novalidate autocomplete="on"><input type="text" autocomplete="username" value="' + esc(d.me.username) + '" hidden tabindex="-1" aria-hidden="true">' +
       '<div class="fg">' + champ("cpt-actuel", t.actuel, 'type="password" autocomplete="current-password" required') +
       '<div class="fg fg2">' + champ("cpt-nouveau", t.nouveau, 'type="password" autocomplete="new-password" minlength="10" required', t.nouveauAide) +
@@ -322,7 +322,7 @@
     return h + message("totp", l) + "</section>";
   }
   function panneauNotif(l, d) {
-    var t = T[l], c = d.canaux, h = '<section class="p c6" id="cpt-notif">' + entetePanneau("cloche", t.notifTitre);
+    var t = T[l], c = d.canaux, h = '<section class="p c12" id="cpt-notif">' + entetePanneau("cloche", t.notifTitre);
     if (!c) { return h + note(t.notifNd) + message("notif", l) + "</section>"; }
     h += '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.notifAide + "</p>" +
       '<form data-f="notif" novalidate autocomplete="off"><div class="fg">' +
@@ -334,19 +334,19 @@
   }
   function panneauAppareils(l, d) {
     var t = T[l], s = d.sessions ? d.sessions.sessions : null;
-    var h = '<section class="p c12" id="cpt-appareils">' + entetePanneau("ecran", t.appTitre, s ? esc(String(s.length)) : "") +
+    var h = '<section class="p c7" id="cpt-appareils">' + entetePanneau("ecran", t.appTitre, s ? esc(String(s.length)) : "") +
       '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.appAide + "</p>";
     if (!s) {
       h += note(t.inconnu);
     } else if (!s.length) {
       h += '<div class="vide" role="status"><span class="vi">' + svg("ecran", 20) + '</span><div style="min-width:0"><p class="vt">' + t.aucuneSession + '</p><p class="vx">' + t.aucuneSessionX + "</p></div></div>";
     } else {
-      h += '<div class="tbl"><table style="min-width:640px"><thead><tr><th>' + t.appareil + "</th><th>" + t.adresse + "</th><th>" + t.ouverte + "</th><th>" + t.derniere + "</th><th></th></tr></thead><tbody>" +
+      h += '<div class="tbl appareils-compte"><table style="min-width:640px"><thead><tr><th>' + t.appareil + "</th><th>" + t.adresse + "</th><th>" + t.ouverte + "</th><th>" + t.derniere + "</th><th></th></tr></thead><tbody>" +
         s.map(function (x) {
           var nom = appareil(x.user_agent, l);
           return '<tr><td><div style="display:flex;flex-direction:column;gap:2px"><span style="color:var(--ink);font-weight:500" title="' + esc(x.user_agent) + '">' + esc(nom) + "</span>" +
             (x.current ? '<span style="font-size:12.5px;color:var(--mut)">' + t.cetteSession + "</span>" : "") + "</div></td>" +
-            '<td class="m">' + esc(x.ip || "—") + '</td><td class="m">' + esc(quand(x.created_at, l)) + '</td><td class="m">' + esc(quand(x.last_seen, l)) + "</td><td>" +
+            '<td class="m" data-libelle="' + t.adresse + '">' + esc(x.ip || "—") + '</td><td class="m" data-libelle="' + t.ouverte + '">' + esc(quand(x.created_at, l)) + '</td><td class="m" data-libelle="' + t.derniere + '">' + esc(quand(x.last_seen, l)) + "</td><td>" +
             (x.current ? "" : '<button type="button" class="ib" data-a="fermer" data-id="' + esc(x.id) + '" aria-label="' + esc(t.fermer(nom)) + '">' + svg("x", 16) + "</button>") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }
@@ -359,18 +359,25 @@
     if (!miennes.length) { return ""; }
     var km = Math.round(p.grid_m / 100) / 10;
     return '<section class="p c12" id="cpt-public">' + entetePanneau("oeil", t.pubTitre) +
-      '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + esc(t.pubAide(km.toLocaleString(l === "en" ? "en-GB" : "fr-FR"))) + "</p>" +
+      '<p id="cpt-accord-aide" style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + esc(t.pubAide(km.toLocaleString(l === "en" ? "en-GB" : "fr-FR"))) + "</p>" +
       '<div style="display:flex;flex-direction:column;gap:10px">' + miennes.map(function (b) {
-        return '<button type="button" class="tg" aria-pressed="' + (b.enabled ? "true" : "false") + '" data-a="public" data-mp="' + esc(b.mountpoint) + '">' + svg("oeil") +
+        return '<button type="button" class="tg" aria-pressed="' + (b.enabled ? "true" : "false") + '" aria-describedby="cpt-accord-aide" data-a="public" data-mp="' + esc(b.mountpoint) + '">' + svg("oeil") +
           '<span style="flex:1;text-align:left">' + esc(t.pubBase(b.mountpoint)) + "<small>" + (b.enabled ? t.pubOui : t.pubNon) + '</small></span><span class="k" aria-hidden="true"></span></button>';
       }).join("") + "</div>" + message("public", l) + "</section>";
   }
 
   function contenu(l, d) {
     var t = T[l];
-    var h = '<div class="ph"><div><h1>' + t.titre + "</h1><p>" + t.intro + "</p></div></div>\n<div class=\"g\">" + panneauCompte(l, d);
+    var bilan = "";
     if (d.me.auth !== "off") {
-      h += panneauMdp(l, d) + panneauTotp(l, d) + panneauNotif(l, d) + panneauAppareils(l, d) + panneauPublic(l, d);
+      var f = d.totp, sessions = d.sessions && d.sessions.sessions;
+      var etat = !f || !f.available ? t.inconnu : f.enabled ? t.activee : t.desactivee;
+      var style = f && f.available && !f.enabled && sessions ? ' data-etat="warn"' : "";
+      bilan = '<p class="bilan-page"' + style + '>' + t.deuxfa + " · " + etat + " — " + t.appareils + " · " + (sessions ? sessions.length : t.inconnu) + "</p>";
+    }
+    var h = '<div class="ph"><div><h1>' + t.titre + "</h1><p>" + t.intro + '</p></div></div>' + bilan + '<div class="g compte-panneaux">' + panneauCompte(l, d);
+    if (d.me.auth !== "off") {
+      h += panneauAppareils(l, d) + panneauTotp(l, d) + panneauMdp(l, d) + panneauNotif(l, d) + panneauPublic(l, d);
     }
     return h + "</div>";
   }
@@ -489,7 +496,7 @@
   function confirmer(main, retour, titre, texte, okTexte, faire) {
     var t = T[lg()];
     var v = ouvrirDialogue(main, '<h2 id="dlgT">' + titre + "</h2><p>" + texte + '</p><div class="pied">' + bouton(t.annuler, 'data-a="annuler"') +
-      bouton(okTexte, 'data-a="ok"', true) + "</div>", retour);
+      bouton(okTexte, 'class="validation-coupure" data-a="ok"', true) + "</div>", retour);
     v.querySelector("[data-a=ok]").focus();
     v.querySelector("[data-a=ok]").addEventListener("click", function (ev) {
       ev.currentTarget.disabled = true;

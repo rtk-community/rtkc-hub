@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 from threading import Barrier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,6 +22,52 @@ def verifier(ok, titre):
     print(('ok    ' if ok else 'ÉCHEC ') + titre)
     if not ok:
         raise AssertionError(titre)
+
+
+def surveiller(h, sql, appel, admin, op, lecteur):
+    env = dict(h.env_hubctl, VBSD_BIN='/bin/false')
+    # La grille est vide. Un échec de la purge doit conserver la carte et
+    # être visible par le personnel, même depuis un autre processus.
+    sql("""CREATE FUNCTION echec_carte() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN RAISE EXCEPTION 'essai local'; END $$;
+           CREATE TRIGGER echec_carte BEFORE DELETE ON vbs_coverage
+           FOR EACH STATEMENT EXECUTE FUNCTION echec_carte()""")
+    subprocess.run([args.boucle, 'reprise'], env=env, check=True, timeout=30)
+    for personne in (op, admin):
+        cause = appel('GET', 'vbs', 200, jeton=personne)['coverage_error']
+        verifier(cause['reason'] == 'storage' and
+                 datetime.fromisoformat(cause['at']).tzinfo is not None, 'cause et date de la panne')
+    verifier('coverage_error' not in appel('GET', 'vbs', 200, jeton=lecteur), 'lecture sans détail de panne')
+    sql('DROP TRIGGER echec_carte ON vbs_coverage')
+    subprocess.run([args.boucle, 'succes'], env=env, check=True, timeout=30)
+    verifier('coverage_error' not in appel('GET', 'vbs', 200, jeton=op), 'reprise du calcul')
+    verifier(sql("SELECT count(*) FROM settings WHERE key='vbs:coverage_error'") == '0', 'état effacé')
+
+    sql("""INSERT INTO bases(mountpoint,origin,state,owner_id)
+           SELECT 'ARCH','local','archived',id FROM users WHERE username='admin';
+           INSERT INTO settings(key,value,updated_at) VALUES('meteo:accord:ARCH','{"enabled":true}',now())""")
+    route = 'bases/ARCH/meteo/accord'
+    appel('PUT', route, 200, {'enabled': False}, admin)
+    appel('PUT', route, 404, {'enabled': True}, admin)
+    verifier(sql("SELECT count(*) FROM settings WHERE key='meteo:accord:ARCH'") == '0',
+             'retrait possible, nouvel accord refusé')
+    sql("DELETE FROM bases WHERE mountpoint='ARCH'")
+
+    # Démarrage à froid sans aucune tâche, le moteur reste éteint.
+    sonde = appel('POST', 'vbs/probes', 200, {'name': 'repos', 'lat': 46.5, 'lon': 2.5}, op)['id']
+    sql(f"UPDATE vbs_probes SET vbs_active=true WHERE id={sonde}")
+    etat = f"SELECT vbs_active IS NULL AND served_kind IS NULL FROM vbs_probes WHERE id={sonde}"
+    verifier(sql(etat) == 'f', 'ancienne mesure présente')
+    qc = subprocess.Popen([args.qc], env=env)
+    try:
+        fin = time.monotonic() + 30
+        while qc.poll() is None and time.monotonic() < fin and sql(etat) != 't':
+            time.sleep(0.1)
+        verifier(sql(etat) == 't', 'contrôle qualité démarré VBS éteint, dernière mesure effacée')
+    finally:
+        qc.terminate()
+        verifier(qc.wait(timeout=30) == 0, 'arrêt propre du contrôle qualité')
+    appel('DELETE', f'vbs/probes/{sonde}', 200, jeton=op)
 
 
 def exercice(binaire, racine, mode):
@@ -70,6 +117,9 @@ def exercice(binaire, racine, mode):
         for nom, role in [('essai-op', 'operator'), ('essai-lecture', 'viewer')]:
             appel('POST', 'users', 200, {'username': nom, 'password': mdp, 'role': role}, admin)
         op, lecteur = connexion('essai-op'), connexion('essai-lecture')
+        appel('POST', 'vbs/probes', 400, dict(sonde, alt=1e300), op)
+        if mode == '1':
+            surveiller(h, lambda texte: socle.psql(base, db, texte), appel, admin, op, lecteur)
         for methode, chemin, donnees in operations:
             appel(methode, 'vbs/' + chemin, 401, donnees)
             if methode != 'GET':
@@ -165,6 +215,8 @@ def exercice(binaire, racine, mode):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', required=True)
+    ap.add_argument('--boucle', required=True)
+    ap.add_argument('--qc', required=True)
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as dossier:
         for cas in ('absent', '0', 'invalide', '1'):

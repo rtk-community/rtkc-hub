@@ -42,7 +42,7 @@ essai(async ({ page, ouvrir, bloc, api, lectures }) => {
     assert.deepEqual(await lien.allInnerTexts(), [PHRASE[lg]], qui + ' : une seule ligne mène à la page');
     // Tout ce que la page règle est coupé, alors que le ROTI et l'EPN gardent des mesures : elle ne dit pas
     // que « rien n'est gardé », elle ne parle que de ses propres réglages.
-    const tete = await main.locator('section.c8 h2 + span').innerText();
+    const tete = await main.locator('section[data-collectes] h2 + span').innerText();
     assert.equal(tete, lg === 'fr' ? 'aucun réglage allumé ici' : 'no setting is on here', qui + ' : le compte ne parle que de cette page');
     console.log('ok    données, ' + qui + ' : aucun réglage météo, une ligne vers la page, autres réglages en place');
   }

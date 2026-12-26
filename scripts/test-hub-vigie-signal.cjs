@@ -84,7 +84,7 @@ const fr = (v, d) => {
     eq(puces.map((x) => x.replace(/\s+/g, ' ').trim()), ['Toutes 3', 'Suivies 2', 'Non suivies 1', 'À regarder 2'], 'puces : nombres de bases (API /monitoring)');
     eq(await main().locator('a[aria-current="true"]').innerText().then((x) => x.split('\n')[0].trim()), 'À regarder', 'puce active par défaut : « À regarder »');
     // Tableau « À regarder ».
-    const lignes = main().locator('.g > section:first-child tbody tr');
+    const lignes = main().locator('.signal-liste tbody tr');
     eq(await lignes.count(), 2, 'À regarder : SIG1 (pertes) et SIG2 (muette)');
     const c1 = await lignes.nth(0).locator('td').allInnerTexts();
     eq(c1[0], 'SIG1', 'ligne SIG1 : base');
@@ -129,6 +129,7 @@ const fr = (v, d) => {
     const resume = await main().locator('section', { hasText: 'Résumé de la dernière minute' }).innerText();
     ok(/Données récentes \(5 min\)\s*1/.test(resume) && /1 base n’est pas suivie/.test(resume), 'résumé : données récentes et base non suivie');
     const rt = (await api('GET', '/api/v1/stats/rtcm')).j;
+    await main().locator('summary', { hasText: 'Flux RTCM du réseau' }).click();
     ok((await main().locator('section', { hasText: 'Flux RTCM du réseau' }).innerText()).includes(`(${rt.bases} base`), 'flux RTCM du réseau (API /stats/rtcm)');
 
     // Clic sur une ligne : ciel et courbes de SIG2.
@@ -176,7 +177,7 @@ const fr = (v, d) => {
     await p.setViewportSize({ width: 360, height: 800 });
     await p.goto(HUB + '/vigie/signal.html', { waitUntil: 'networkidle' });
     await attendre('SIG1');
-    ok(await main().locator('.g > section:first-child table').count() === 0, 'téléphone : liste sans tableau');
+    ok(await main().locator('.signal-liste table').count() === 0, 'téléphone : liste sans tableau');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360), 'téléphone : aucun défilement de côté');
     await A.ctx.close();
 

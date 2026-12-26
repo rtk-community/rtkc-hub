@@ -271,6 +271,11 @@ static void reglage(void)
 	mh_meteo_reglage g;
 	char err[200];
 	mh_meteo_reglage_defaut(&g);
+	g.refresh_s = 86400;
+	CHECK(!mh_meteo_reglage_ok(&g, err, sizeof err));
+	g.age_max_s = 86400;
+	CHECK(mh_meteo_reglage_ok(&g, err, sizeof err));
+	mh_meteo_reglage_defaut(&g);
 	/* tout éteint par défaut, valeurs les plus basses */
 	CHECK(!g.actif && g.module[0] == 0 && g.grille_cd == 10 && g.refresh_s == 3600 && g.age_max_s == 10800 &&
 	      g.conservation_j == 31 && g.delai_s == 20 && g.alerte_pct == 80);
@@ -300,6 +305,14 @@ static void reglage(void)
 	CHECK(mh_meteo_reglage_de_json(j, &lu) && lu.actif && !strcmp(lu.module, "open-meteo") && lu.grille_cd == 25 &&
 	      !strcmp(lu.m[0].url, g.m[0].url) && lu.m[0].cle_mode == MH_CLE_ENTETE && !strcmp(lu.m[0].cle_prefixe, "Bearer ") &&
 	      lu.m[0].par_min == 5 && lu.m[0].quota_jour == 500);
+	/* Une mise à jour conserve les réglages admis par la version précédente. */
+	json_t *ancien = json_deep_copy(j);
+	CHECK(ancien && !json_object_set_new(ancien, "refresh_s", json_integer(86400)) &&
+	      !json_object_set_new(ancien, "max_age_s", json_integer(10800)));
+	CHECK(mh_meteo_reglage_de_json(ancien, &lu) && lu.actif && lu.age_max_s == 86400 &&
+	      lu.refresh_s == 86400 && !strcmp(lu.m[0].url, g.m[0].url));
+	json_decref(ancien);
+	CHECK(mh_meteo_reglage_de_json(j, &lu));
 	/* modules inconnus de ce binaire : repris tels quels à la réécriture, ignorés à la lecture */
 	json_t *mods = json_object_get(j, "modules");
 	json_t *autre = json_pack("{s:s}", "x", "y");
@@ -499,11 +512,17 @@ static void limites(void)
 	}
 	mh_meteo_note_issue(&a, T0 + 100000, MH_METEO_ISSUE_OK, 200, -1);
 	CHECK(a.echecs == 0 && a.attente_jusqu == 0 && a.attente_s == 0);
-	/* réponse rejetée / sans donnée : comptées, attente croissante, jamais de reprise de valeur */
+	/* Deux réponses rejetées doublent le délai. Une cellule hors zone ne bloque pas la suivante. */
 	mh_meteo_etat b = {0};
 	mh_meteo_note_issue(&b, T0, MH_METEO_ISSUE_REJETEE, 200, -1);
-	mh_meteo_note_issue(&b, T0 + 100, MH_METEO_ISSUE_SANS_DONNEE, 200, -1);
-	CHECK(b.rejets == 1 && b.sans_donnee == 1 && b.echecs == 2 && b.derniere_ok == 0 && b.attente_jusqu == T0 + 100 + 120);
+	mh_meteo_note_issue(&b, T0 + 100, MH_METEO_ISSUE_REJETEE, 200, -1);
+	CHECK(b.rejets == 2 && b.echecs == 2 && b.derniere_ok == 0 && b.attente_jusqu == T0 + 100 + 120);
+	mh_meteo_note_issue(&b, T0 + 230, MH_METEO_ISSUE_SANS_DONNEE, 200, -1);
+	CHECK(b.sans_donnee == 1 && !b.echecs && !b.derniere_ok && !b.attente_jusqu && !b.attente_s);
+	CHECK(mh_meteo_peut_appeler(&b, &l, T0 + 231, &d) == MH_METEO_PEUT);
+	mh_meteo_etat suivante = b;
+	mh_meteo_note_issue(&suivante, T0 + 231, MH_METEO_ISSUE_OK, 200, -1);
+	CHECK(suivante.derniere_ok == T0 + 231);
 	CHECK(!strstr(b.motif, "http") && b.motif[0]);
 	/* Retry-After de plus d'une heure (quota de la source épuisé) : on attend, plafonné à 24 h */
 	mh_meteo_etat q = {0};
@@ -522,9 +541,12 @@ static void limites(void)
 	z.appels_jour = 80;
 	CHECK(mh_meteo_alerte_quota(&z, &l100));
 	/* état gardé : aller-retour, lecture stricte */
+	mh_meteo_note_issue(&b, T0 + 300, MH_METEO_ISSUE_RESEAU, 0, -1);
+	mh_meteo_note_issue(&b, T0 + 400, MH_METEO_ISSUE_RESEAU, 0, -1);
+	CHECK(b.attente_jusqu == T0 + 520);
 	json_t *js = mh_meteo_etat_vers_json(&b);
 	mh_meteo_etat lu;
-	CHECK(js && mh_meteo_etat_de_json(js, &lu) && lu.rejets == 1 && lu.sans_donnee == 1 && lu.echecs == 2 &&
+	CHECK(js && mh_meteo_etat_de_json(js, &lu) && lu.rejets == 2 && lu.sans_donnee == 1 && lu.echecs == 2 &&
 	      lu.attente_jusqu == b.attente_jusqu && !strcmp(lu.motif, b.motif) && !lu.suspendue);
 	CHECK(js && json_object_set_new(js, "en_trop", json_integer(1)) == 0 && !mh_meteo_etat_de_json(js, &lu) &&
 	      lu.appels_jour == 0 && lu.motif[0] == 0);

@@ -139,10 +139,10 @@ static void file_names(const char *mp, int64_t from, int64_t to, double interval
 	char period[32], freq[32], m9[10];
 	if (span_min % 1440 == 0)
 		snprintf(period, sizeof period, "%02lldD", (long long)(span_min / 1440));
-	else if (span_min % 60 == 0)
-		snprintf(period, sizeof period, "%02lldH", (long long)(span_min / 60));
+	else if (span_min % 60 == 0 || span_min > 99)
+		snprintf(period, sizeof period, "%02lldH", (long long)((span_min + 59) / 60));
 	else
-		snprintf(period, sizeof period, "%02lldM", (long long)(span_min < 99 ? span_min : 99));
+		snprintf(period, sizeof period, "%02lldM", (long long)span_min);
 	if (interval >= 60.0)
 		snprintf(freq, sizeof freq, "%02lldM", (long long)round(interval / 60.0));
 	else
@@ -350,7 +350,7 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 			goto out;
 		}
 		char on[200], nn[200];
-		file_names(mpz, fs, ts, interval, on, nn);
+		file_names(mpz, fs, ts, prod.interval_s, on, nn);
 		free(mpz);
 		if (hatanaka) {
 			char *p = strstr(on, "_MO.rnx.gz");

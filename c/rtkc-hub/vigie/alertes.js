@@ -151,7 +151,7 @@
       etapes.unshift(t.prevenu(pv));
     }
     var suivi = etapes.join(" · ");
-    return '<div style="display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="color:' + n[1] +
+    return '<div class="al-ligne" style="display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="color:' + n[1] +
       ';display:flex;padding-top:2px">' + VA.ico(n[3], 18, n[2], 2) + '</span><div style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px">' +
       '<span style="font-weight:600;font-size:14.5px">' + esc(fam || a.message) + ' <span style="font-family:' + VA.MONO +
       ';font-size:12px;font-weight:400;color:var(--mut)">' + esc(a.key) + "</span></span>" +
@@ -186,12 +186,26 @@
     });
   }
 
+  function resultats(liste, d, lg) {
+    var t = T[lg], op = operateur(d.me), montrees = filtrer(liste);
+    st.lignes = montrees;
+    var joints = montrees.filter(aDesDonnees);
+    return {
+      lignes: montrees.length ? montrees.map(function (a) { return ligne(a, lg, t, d, op); }).join("") : VA.etat("vide", t.videT, t.aucuneFiltre),
+      joints: joints.length ? carteDonnees(lg, t, joints) : ""
+    };
+  }
+
   function contenu(lg, d) {
-    var t = T[lg], L = listes(d), op = operateur(d.me), esc = VA.esc;
+    var t = T[lg], L = listes(d), esc = VA.esc;
     var compte = function (l) { return l ? VA.nb(l.length, lg) : "—"; };
     var h = VA.entetePage(t.titre, t.intro, VA.bouton(t.reglages, { icone: "sliders" }));
     h += VA.pastilles([[t.encours, compte(L.encours), st.vue === "encours"], [t.acquittees, compte(L.acquittees), st.vue === "acquittees"],
       [t.resolues, compte(L.resolues), st.vue === "resolues"]]);
+    if (L.encours) {
+      var critiques = L.encours.filter(function (a) { return a.level === "critical"; }).length;
+      h += VA.bilan(t.encours + " · " + compte(L.encours) + " · " + t.critique + " · " + VA.nb(critiques, lg), L.encours.length ? "warn" : "");
+    }
     var liste = L[st.vue], corps, ajouts = "", haut = "";
     st.lignes = [];
     if (!liste) {
@@ -199,12 +213,10 @@
     } else if (!liste.length) {
       corps = VA.etat("vide", t.videT, t.vide[st.vue]);
     } else {
-      var montrees = liste.length > FILTRES_DES || st.niveau || st.q ? filtrer(liste) : liste;
-      st.lignes = montrees;
+      var resultat = resultats(liste, d, lg);
+      corps = resultat.lignes;
+      ajouts = resultat.joints;
       if (liste.length > FILTRES_DES || st.niveau || st.q) { haut = VA.carte("sliders", t.filtresT, "", filtres(lg, t), "c12", ' id="al-filtres"'); }
-      var joints = montrees.filter(aDesDonnees);
-      if (joints.length) { ajouts += carteDonnees(lg, t, joints); }
-      corps = (montrees.length ? montrees.map(function (a) { return ligne(a, lg, t, d, op); }).join("") : VA.etat("vide", t.videT, t.aucuneFiltre));
     }
     var titre = st.vue === "encours" ? t.encours : st.vue === "acquittees" ? t.acquittees : t.resolues;
     var g = VA.carte("bell", titre, compte(liste), corps, "c8");
@@ -221,7 +233,7 @@
     // panneaux de base), données jointes après les panneaux de base (partie ajoutée).
     return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + h + '<div class="g">' +
       (haut ? "<!-- vigie:ajouts-haut -->" + haut + "<!-- /vigie:ajouts-haut -->" : "") + g + "</div>" +
-      (ajouts ? '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>" : "");
+      (ajouts || haut ? '<!-- vigie:ajouts --><div id="al-joints" class="g"' + (ajouts ? "" : " hidden") + '>' + ajouts + "</div>" : "");
   }
 
   function reglages(d, outils) {
@@ -307,34 +319,42 @@
         a.addEventListener("click", function (ev) { ev.preventDefault(); st.vue = vues[i]; st.msg = null; outils.rendre(); });
       });
       var niv = main.querySelector("#al-niveau"), q = main.querySelector("#al-q");
-      if (niv) { niv.addEventListener("change", function () { st.niveau = niv.value; outils.rendre(); }); }
-      if (q) {
-        q.addEventListener("input", function () {
-          st.q = q.value.trim();
-          outils.rendre();
-          var n = document.querySelector("[data-lang]:not([hidden]) #al-q");
-          if (n) { n.setSelectionRange(n.value.length, n.value.length); }
+      // Ne remplacer que les résultats : le champ et sa sélection restent en place.
+      function filtrerIci() {
+        var lg = outils.langue(), source = listes(d)[st.vue];
+        if (!source) { return; }
+        var resultat = resultats(source, d, lg);
+        var liste = main.querySelector("section.c8"), joints = main.querySelector("#al-joints");
+        while (liste.childElementCount > 1) { liste.lastElementChild.remove(); }
+        liste.insertAdjacentHTML("beforeend", resultat.lignes);
+        if (joints) { joints.hidden = !resultat.joints; joints.innerHTML = resultat.joints; }
+        brancherLignes();
+      }
+      if (niv) { niv.addEventListener("change", function () { st.niveau = niv.value; filtrerIci(); }); }
+      if (q) { q.addEventListener("input", function () { st.q = q.value.trim(); filtrerIci(); }); }
+      function brancherLignes() {
+        var liste = main.querySelector("section.c8");
+        if (!liste) { return; }
+        var lignes = liste.querySelectorAll(":scope > .al-ligne");
+        lignes.forEach(function (div, i) {
+          var a = st.lignes[i], b = div.querySelector(":scope > button");
+          if (!a || !b) { return; }
+          // Une ligne filtrée peut être réutilisée après relecture pour une autre alerte.
+          b.onclick = function () {
+            b.disabled = true;
+            outils.api("/api/v1/alerts/" + encodeURIComponent(a.id) + "/ack", { methode: "POST" }).then(function (r) {
+              st.msg = r && r.ok === false ? ["mut", t.dejaAcquittee] : ["ok", t.acquittee];
+              outils.rafraichir();
+            }, function (e) {
+              b.disabled = false;
+              if (e instanceof Vigie.Muet) { return; }
+              st.msg = ["err", t.echec(e.message)];
+              outils.rendre();
+            });
+          };
         });
       }
-      var liste = main.querySelector("section.c8");
-      if (!liste) { return; }
-      var lignes = liste.querySelectorAll(":scope > div[style*='border-top']");
-      lignes.forEach(function (div, i) {
-        var a = st.lignes[i], b = div.querySelector(":scope > button");
-        if (!a || !b) { return; }
-        b.addEventListener("click", function () {
-          b.disabled = true;
-          outils.api("/api/v1/alerts/" + encodeURIComponent(a.id) + "/ack", { methode: "POST" }).then(function (r) {
-            st.msg = r && r.ok === false ? ["mut", t.dejaAcquittee] : ["ok", t.acquittee];
-            outils.rafraichir();
-          }, function (e) {
-            b.disabled = false;
-            if (e instanceof Vigie.Muet) { return; }
-            st.msg = ["err", t.echec(e.message)];
-            outils.rendre();
-          });
-        });
-      });
+      brancherLignes();
     }
   });
 })();

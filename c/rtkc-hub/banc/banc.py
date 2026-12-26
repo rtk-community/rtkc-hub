@@ -1713,6 +1713,7 @@ def regles():
     pas), ses champs sont retirés des réponses du C seulement (ecart_c_champs)."""
     rg = json.loads(REGLES.read_text())
     ec = json.loads(ECARTS_C.read_text()) if ECARTS_C.exists() else {}
+    rg['couverture_vbs'] = ec.get('couverture_vbs', {})
     voulus = rg.setdefault('ecarts_voulus', {})
     for t, es in ec.get('tables', {}).items():
         # Une entrée par table, ou une liste d'entrées (chacune avec sa raison et son commit).
@@ -2151,6 +2152,16 @@ def ecart_c_contrat(e, req, a):
     if a.get('statut') != 200 or nom not in e['requetes']:
         return a, [f'{contrat} : requête déclarée ou succès du Rust absent']
     corps = a.get('corps')
+    if contrat == 'relais_etat':
+        if corps != {'ok': True} or a.get('texte') != '{"ok":true}':
+            return a, ['relais : réponse de référence inattendue']
+        if req.get('methode') == 'PATCH' and req.get('chemin') == '/api/v1/transforms/999999':
+            r = dict(a, statut=404, entetes={'content-type': ['application/json'], 'cache-control': ['no-store'],
+                     'x-request-id': ['<présent>']}, corps={'code': 'not_found', 'error': 'introuvable',
+                     'request_id': '<request_id>', 'retry_after_s': None, 'retryable': False})
+            del r['texte']
+            return r, []
+        return a, ['relais : requête hors contrat']
     if contrat == 'vbs_lecteur':
         if (req.get('methode') != 'GET' or req.get('chemin') != '/api/v1/vbs/rovers'
                 or req.get('entetes', {}).get('Authorization') != 'Bearer ${jeton_l}'):
@@ -2343,19 +2354,26 @@ def ecart_c_elements(rep, req, rg):
 def ecart_c_valeurs(a, b, req, scen, rg):
     """Paire (Rust, C) d'une requête nommée dont une valeur diffère, voulu (ecarts_c.json, `valeurs`) :
     si le Rust rend exactement la valeur déclarée « rust » ET le C exactement la valeur « c » au même
-    pointeur (un seul niveau sous /corps), le C reprend la valeur du Rust (texte compris) ; tout le reste
+    pointeur sous /corps, le C reprend la valeur du Rust (texte compris) ; tout le reste
     de la réponse reste comparé. Rend (b, dits)."""
     dits = []
     for e in rg.get('ecarts_c_valeurs', ()):
         if scen.get('nom') not in e['scenarios'] or req.get('nom') not in e['requetes']:
             continue
-        k = e['pointeur'].strip('/')
+        chemin = e['pointeur'].strip('/').split('/')
+        k = chemin[-1]
         ca, cb = a.get('corps'), b.get('corps')
+        for parent in chemin[:-1]:
+            ca = ca.get(parent) if isinstance(ca, dict) else None
+            cb = cb.get(parent) if isinstance(cb, dict) else None
         if not (isinstance(ca, dict) and isinstance(cb, dict) and k in ca and k in cb
                 and ca[k] == e['rust'] and cb[k] == e['c']):
             continue
         b = json.loads(json.dumps(b))
-        b['corps'][k] = e['rust']
+        cible = b['corps']
+        for parent in chemin[:-1]:
+            cible = cible[parent]
+        cible[k] = e['rust']
         if 'texte' in b:
             de = json.dumps(k) + ':' + json.dumps(e['c'], ensure_ascii=False, separators=(',', ':'))
             vers = json.dumps(k) + ':' + json.dumps(e['rust'], ensure_ascii=False, separators=(',', ':'))
@@ -3069,6 +3087,28 @@ def instantane(st, db, rg, ignorees, secrets=None, rust=False, cons=False, defau
             rows.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
         res[t] = sorted(rows)
     return res
+
+
+def reference_rinex(rg, scen, base):
+    """Traduire seulement le travail dont le reçu Rust correspond aux valeurs déclarées."""
+    champs = [e for e in rg.get('ecarts_c_valeurs', ()) if 'travail' in e and scen.get('nom') in e['scenarios']]
+    if not champs:
+        return base
+    lignes = []
+    for brut in base['rinex_jobs']:
+        ligne = json.loads(brut)
+        recu = ligne.get('receipt') or {}
+        if all(recu.get(k) == v for k, v in champs[0]['travail'].items()):
+            for e in champs:
+                k = e['pointeur'].split('/')[-1]
+                objet = recu if e['pointeur'].startswith('/receipt/') else ligne
+                if objet.get(k) != e['rust']:
+                    raise ValueError(f"valeur de référence inattendue pour {k}")
+                objet[k] = e['c']
+            print("  rinex_jobs, valeurs de couverture vérifiées", champs[0]['commit'])
+            brut = json.dumps(ligne, ensure_ascii=False, sort_keys=True)
+        lignes.append(brut)
+    return dict(base, rinex_jobs=sorted(lignes))
 
 
 def comparer_fin_recu(regle, scenario, ref, c):
@@ -3851,6 +3891,75 @@ class FileRequetes:
         return self.encore
 
 
+class CouvertureVbs:
+    """Comparer deux grilles exactes. Tout le reste suit les contrôles ordinaires."""
+
+    noms = {'vbs_couverture', 'surveillance_vbs', 'vbs_routes'}
+
+    def __init__(self, nom, declaration):
+        self.attendus = declaration.get('scenarios', {}).get(nom, {}) if nom in self.noms else {}
+        self.obstacle = declaration.get('obstacle', {}) if nom == 'vbs_routes' else {}
+        self.utilises = set()
+        self.defauts = []
+        self.temoin = {}
+        if self.attendus:
+            import gzip
+            chemin = ICI.parent / 'tests/reference-rust/banc/scenarios' / (nom + '.json.gz')
+            self.temoin = json.loads(gzip.decompress(chemin.read_bytes()))['releves']
+
+    def fichiers(self, indice, donnees):
+        # Le C utilise un nom temporaire aléatoire. Le dossier doit faire échouer
+        # le renommage, avec le même EISDIR et la même réponse 502 qu'au gel.
+        cle = f'fichiers:{indice}'
+        if cle not in self.obstacle:
+            return donnees
+        if self.obstacle[cle]['avant'] != donnees:
+            self.defauts.append(f'couverture VBS : préparation différente pour {cle}')
+            return donnees
+        self.utilises.add(cle)
+        return self.obstacle[cle]['apres']
+
+    def verifier(self, cle, modele, rust, c):
+        self.utilises.add(cle)
+        # L'égalité Python assimile True à 1. Comparer les types JSON également.
+        def forme(x):
+            return json.dumps(x, sort_keys=True, allow_nan=False)
+        for cote, valeur, attendu in [('Rust', rust, modele), ('C', c, self.attendus[cle])]:
+            if forme(valeur) != forme(attendu):
+                self.defauts.append(f'couverture VBS : {cle} diffère du témoin {cote}')
+                return False
+        return True
+
+    def ajuster(self, cle, a, b):
+        if cle in ('fichiers_hubs', 'bases:apres'):
+            champ = 'appels' if cle == 'fichiers_hubs' else 'vbs_coverage'
+            if champ in self.attendus and all(isinstance(obj, dict) and champ in obj for obj in (a, b)):
+                if self.verifier(champ, self.temoin[cle][champ], a[champ], b[champ]):
+                    b = {**b, champ: a[champ]}
+        elif cle in self.attendus and all(isinstance(obj, dict) and obj.get('statut') == 200 and
+                                         isinstance(obj.get('corps'), dict) for obj in (a, b)):
+            modele = self.temoin[cle]['corps']
+            champs = ('tiles', 'computed_at') if isinstance(modele.get('tiles'), list) else ('coverage',)
+
+            def extraire(obj):
+                return {k: obj[k] for k in champs if k in obj}
+
+            x, y = extraire(a['corps']), extraire(b['corps'])
+            if self.verifier(cle, extraire(modele), x, y):
+                b = {**b, 'corps': {**b['corps'], **x}}
+                # La réponse vide figée possède aussi sa forme textuelle. Le C
+                # conserve la carte horodatée, normalisée avant comparaison.
+                if (cle == 'r22' and x == {'tiles': [], 'computed_at': None} and
+                        y.get('tiles') and 'texte' not in b and 'texte' in a and
+                        a['texte'] == self.temoin[cle].get('texte')):
+                    a = {k: v for k, v in a.items() if k != 'texte'}
+        return a, b
+
+    def bilan(self):
+        manque = sorted((set(self.attendus) | set(self.obstacle)) - self.utilises)
+        return self.defauts + [f'couverture VBS : déclaration inutilisée {k}' for k in manque]
+
+
 def un_scenario(st, args, n, f, rg):
     oublier_station()
     scen = json.loads(f.read_text())
@@ -3878,6 +3987,7 @@ def un_scenario(st, args, n, f, rg):
     # Requêtes propres au hub C déclarées (ecarts_c.json, « requetes ») : dites à chaque passage,
     # jamais appliquées quand c'est le Rust qui joue ; une requête déclarée qui n'a pas servi est un écart.
     ecarts_c_actifs = not hubs[-1].rust
+    couverture = CouvertureVbs(scen['nom'], rg.get('couverture_vbs', {}) if ecarts_c_actifs else {})
     ecarts_c_servis = set()
     corps_c_servis = set()
     if ecarts_c_actifs:
@@ -3963,7 +4073,11 @@ def un_scenario(st, args, n, f, rg):
                 fin = time.time() + o.get('delai', 90)
                 stable_depuis, dernier = None, None
                 # Un seul hub : le nombre de lignes relevé sur le Rust est attendu au rejeu.
-                cible = J.ref.get(f'stable:{i}') if J.mode == 'rejouer' else None
+                repere = f'stable:{i}'
+                cible = J.ref.get(repere) if J.mode == 'rejouer' else None
+                attendus = couverture.attendus.get(repere)
+                if attendus is not None:
+                    cible = attendus
                 n = []
                 while time.time() < fin:
                     n = []
@@ -3971,7 +4085,8 @@ def un_scenario(st, args, n, f, rg):
                         f = h.racine / o['fichier']
                         n.append(len(f.read_text(errors='replace').splitlines()) if f.is_file() else 0)
                     if len(n) == 2:
-                        pareil = n[0] == n[1]
+                        pareil = (n == [couverture.temoin[repere], attendus] if attendus is not None
+                                  else n[0] == n[1])
                     else:
                         pareil = cible is None or n[0] == cible
                     if pareil and n[0] >= o.get('lignes_min', 1):
@@ -3982,7 +4097,9 @@ def un_scenario(st, args, n, f, rg):
                     else:
                         stable_depuis, dernier = None, None
                     time.sleep(0.2)
-                J.valeur(f'stable:{i}', n[0] if n else None)
+                temoin = J.valeur(repere, n[0] if n else None)
+                if attendus is not None:
+                    couverture.verifier(repere, couverture.temoin[repere], temoin, n[-1])
                 continue
             if 'pause_s' in req:
                 # Attente fixe (ex. deux changements de clé dans deux secondes différentes).
@@ -4022,7 +4139,15 @@ def un_scenario(st, args, n, f, rg):
                       'MAINTENANT_MS_MOINS_20S': t_ms - 20500, 'MAINTENANT_MS_PLUS_1H': t_ms + 3600000}
                 tirages.update({k: str(v) for k, v in ms.items()})
                 for h in hubs:
-                    for nom, v in req['fichiers_hub'].items():
+                    fichiers = req['fichiers_hub']
+                    if not h.rust:
+                        fichiers = couverture.fichiers(i, fichiers)
+                    # Respecter aussi les suppressions demandées avant de poser l'obstacle.
+                    operations = list(fichiers.items())
+                    if fichiers != req['fichiers_hub']:
+                        operations[:0] = [(nom, None) for nom, valeur in req['fichiers_hub'].items()
+                                          if valeur is None and nom in fichiers and fichiers[nom] is not None]
+                    for nom, v in operations:
                         f = h.racine / nom
                         if v is None:
                             if f.is_dir():
@@ -4414,6 +4539,8 @@ def un_scenario(st, args, n, f, rg):
             rapport['requetes'] += 1
             nom = req.get('nom', f"{req.get('methode', 'GET')} {req.get('chemin', '(brut)')}")
             a, b = J.paire(cle, reps)
+            if req.get('chemin') in ('/api/v1/vbs', '/api/v1/vbs/coverage'):
+                a, b = couverture.ajuster(cle, a, b)
             ref_brute = a
             if not hubs[-1].rust:
                 ma, mb, commit = ecart_c_reponse(a, b, req, rg)
@@ -4635,7 +4762,8 @@ def un_scenario(st, args, n, f, rg):
                             t = re.sub(motif, rempl, t)
                     d[nom] = t
                 fx.append(d)
-            rapport['ecarts'] += [f'fichiers des hubs : {e}' for e in ecarts(*J.paire('fichiers_hubs', fx))]
+            x, y = couverture.ajuster('fichiers_hubs', *J.paire('fichiers_hubs', fx))
+            rapport['ecarts'] += [f'fichiers des hubs : {e}' for e in ecarts(x, y)]
         if getattr(args, 'mutation_c', None):
             psql(st, dbs[-1], args.mutation_c)
         apres = [bases_masquees(J, instantane(st, h.db, rg, ignorees, secrets_de(scen, variables[k]), rust=h.rust,
@@ -4650,8 +4778,11 @@ def un_scenario(st, args, n, f, rg):
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt
+            ref_apres = reference_rinex(rg, scen, ref_apres)
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp
+        ref_apres, c_apres = couverture.ajuster('bases:apres', ref_apres, c_apres)
+        rapport['ecarts'] += couverture.bilan()
         rapport['ecarts'] += comparer_bases(ref_apres, c_apres)
         rapport['ecarts'] += [f'référence figée : relevé « {c} » jamais rejoué' for c in J.non_rejoues()]
         if J.mode == 'enregistrer':

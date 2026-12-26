@@ -55,7 +55,7 @@
       aRegarder: function (z) { return "À regarder " + z; }, aucuneRien: "Aucune base dans cette zone : rien à regarder pour l’instant.", rienARegarder: "Rien à signaler : toutes les bases de la zone diffusent.",
       muetteDepuis: function (d) { return "muette " + d; }, aValider: "à valider", enQuar: "en quarantaine", muetteInc: "muette",
       liste: function (z) { return "Liste des bases · " + z; },
-      cols: ["Base", "Lieu", "Situation", "Altitude (m)", "Mouvement mesuré", "État", "NEAR", "Rovers"], nonMesure: "non mesuré", plusFiltres: "Autres filtres", plusDroite: "recherche, origine, qualité, nombre par page", rovers: function (n) { return n + " rovers"; },
+      cols: ["Base", "Lieu", "Situation", "Altitude (m)", "Mouvement mesuré", "État", "NEAR", "Rovers"], nonMesure: "non mesuré", plusFiltres: "Autres filtres", plusDroite: "origine, qualité, nombre par page", rovers: function (n) { return n + " rovers"; },
       pages: function (a, b, n) { return a + " à " + b + " sur " + n; }, precedentes: "Précédentes", suivantes: "Suivantes", parPage: "Par page",
       aucune: "Aucune base ne correspond aux filtres.",
       altTitre: "Altitude des bases", tranches: ["Sous 50 m", "50 à 200 m", "200 à 500 m", "500 à 1 000 m", "1 000 à 2 000 m", "Plus de 2 000 m"],
@@ -146,7 +146,7 @@
       aRegarder: function (z) { return "To check " + z; }, aucuneRien: "No base in this zone: nothing to look at yet.", rienARegarder: "Nothing to report: every base in the zone is broadcasting.",
       muetteDepuis: function (d) { return "silent " + d; }, aValider: "to approve", enQuar: "in quarantine", muetteInc: "silent",
       liste: function (z) { return "Base list · " + z; },
-      cols: ["Base", "Place", "Setting", "Altitude (m)", "Measured movement", "Status", "NEAR", "Rovers"], nonMesure: "not measured", plusFiltres: "More filters", plusDroite: "search, origin, quality, page size", rovers: function (n) { return n + " rovers"; },
+      cols: ["Base", "Place", "Setting", "Altitude (m)", "Measured movement", "Status", "NEAR", "Rovers"], nonMesure: "not measured", plusFiltres: "More filters", plusDroite: "origin, quality, page size", rovers: function (n) { return n + " rovers"; },
       pages: function (a, b, n) { return a + " to " + b + " of " + n; }, precedentes: "Previous", suivantes: "Next", parPage: "Per page",
       aucune: "No base matches the filters.",
       altTitre: "Base altitude", tranches: ["Under 50 m", "50 to 200 m", "200 to 500 m", "500 to 1 000 m", "1 000 to 2 000 m", "Over 2 000 m"],
@@ -706,19 +706,19 @@
     regPuces(etats, function (k) { st.etat = k; });
     regPuces(nears, function (k) { st.near = k; });
     regPuces(sits, function (k) { st.sit = st.sit === k ? "" : k; });
-    var corps = VB.frow(t.zone, zone) + VB.frow(t.etat, VB.puces(etats.map(function (e) { return [e[0], e[1], e[2], st.etat === e[0]]; }), t.etat)) +
+    regPuces(origines, function (k) { st.origine = k; });
+    var par = '<label for="bpar" style="position:absolute;left:-9999px">' + t.parPage + '</label><select id="bpar" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
+      PAR_PAGE.map(function (x) { return "<option" + (x === st.parPage ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select>";
+    // L'altitude est un seul filtre à deux bornes. La taille des pages ne filtre pas la liste.
+    var actifs = [st.near, st.sit, st.amin !== -10 || st.amax !== 3000, st.origine, st.qc].filter(Boolean).length;
+    var compte = actifs ? " · " + actifs + (lg === "en" ? " active" : actifs > 1 ? " actifs" : " actif") : "";
+    var corps = VB.frow(t.recherche, recherche) + VB.frow(t.trier, VB.sel("btri", t.trier, t.tris, st.tri)) +
+      VB.frow(t.zone, zone) + VB.frow(t.etat, VB.puces(etats.map(function (e) { return [e[0], e[1], e[2], st.etat === e[0]]; }), t.etat)) +
+      '<details class="base-pli" id="b-filtres"><summary>' + t.plusFiltres + compte + '<small>' + t.near + ' · ' + t.situation + ' · ' + t.altitude + ' · ' + t.plusDroite + '</small></summary>' +
       VB.frow(t.near, VB.puces(nears, t.near)) +
       VB.frow(t.situation, VB.puces(sits, t.situation)) + VB.frow(t.altitude, alt) +
-      VB.frow(t.trier, VB.sel("btri", t.trier, t.tris, st.tri));
-    // Fonctions ajoutées : panneau rendu sous ceux (sous-zones, recherche, origine, contrôle qualité, lignes par page).
-    var plus = function () {
-      regPuces(origines, function (k) { st.origine = k; });
-      var par = '<label for="bpar" style="position:absolute;left:-9999px">' + t.parPage + '</label><select id="bpar" style="height:44px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' +
-        PAR_PAGE.map(function (x) { return "<option" + (x === st.parPage ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select>";
-      return VB.card("search", t.plusFiltres, t.plusDroite, VB.frow(t.recherche, recherche) +
-        VB.frow(t.origine, VB.puces(origines, t.origine)) + VB.frow(t.qc, qc) + VB.frow(t.parPage, par), "c12");
-    };
-    return [VB.card("search", t.filtrer, VB.nouveau(lg), corps, "c12"), plus];
+      VB.frow(t.origine, VB.puces(origines, t.origine)) + VB.frow(t.qc, qc) + VB.frow(t.parPage, par) + "</details>";
+    return VB.card("search", t.filtrer, VB.nouveau(lg), corps, "c5 base-filtres");
   }
   function cote(d, zb, lg, t) {
     var b = d.items.find(function (x) { return x.mp === st.choisie; });
@@ -746,7 +746,7 @@
         return '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span><b style="font-family:' + VB.MONO + '">' + esc(x.mp) +
           '</b> <span style="color:var(--ink2)">' + esc(x.lieu) + "</span></span>" + VB.pill(bouge ? "warn" : GENRE[x.etat], w) + "</div>";
       }).join("") : '<p style="margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + (zb.length ? t.rienARegarder : t.aucuneRien) + "</p>");
-    return VB.card("antenna", t.choisie, b ? esc(b.mp) : "", corps, "c5");
+    return VB.card("antenna", t.choisie, b ? esc(b.mp) : "", corps, d.me.role === "admin" || d.me.role === "operator" ? "c5" : "c12");
   }
   function liste(d, l, lg, t, gestion) {
     var page = l.slice(st.debut, st.debut + st.parPage);
@@ -757,15 +757,16 @@
       corps = '<p style="margin:0;font-size:14px;color:var(--ink2)">' + t.aucune + "</p>";
     } else if (VB.tel()) {
       corps = page.map(function (b) {
-        return VB.ligneTel('<span>' + (gestion ? coche(b, t) : "") + '<a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink)"><b style="font-family:' + VB.MONO + '">' + esc(b.mp) + '</b></a>' + (b.demo ? Vigie.fictif(lg) : "") + ' <span style="color:var(--ink2);font-weight:400">' + esc(b.lieu) + "</span></span>",
-            VB.pill(GENRE[b.etat], t.etats[b.etat]), (VNear.pastille(b.near, lg) + " ").replace("— ", "") + [b.situation ? t.sit[b.situation] : "—", b.alt === null ? "—" : altTexte(b.alt, lg) + " m", esc(texteMv(b, lg, t)), t.rovers(b.rovers)].join(" · "));
+        return VB.ligneTel('<span>' + (gestion ? coche(b, t) : "") + '<a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink)"><b style="font-family:' + VB.MONO + '">' + esc(b.mp) + '</b></a>' + (b.demo ? Vigie.fictif(lg) : "") + (b.lieu && b.lieu !== b.mp ? ' <span style="color:var(--ink2);font-weight:400">' + esc(b.lieu) + "</span>" : "") + "</span>",
+            VB.pill(GENRE[b.etat], t.etats[b.etat]), (b.near && b.near !== "oui" ? VNear.pastille(b.near, lg) + " " : "") + [b.situation ? t.sit[b.situation] : "—", b.alt === null ? "—" : altTexte(b.alt, lg) + " m", esc(texteMv(b, lg, t)), t.rovers(b.rovers)].join(" · "));
       }).join("");
     } else {
       var tetes = t.cols;
       corps = VB.tableau(tetes, page.map(function (b) {
         return '<tr><td class="m">' + (gestion ? coche(b, t) : "") + '<a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + esc(b.mp) + "</a>" + (b.demo ? Vigie.fictif(lg) : "") + "</td>" +
           "<td>" + esc(b.lieu) + "</td><td>" + (b.situation ? t.sit[b.situation] : "—") + '</td><td class="m" style="text-align:right">' + altTexte(b.alt, lg) + "</td><td>" + caseMv(b, lg, t) + "</td>" +
-          "<td>" + VB.pill(GENRE[b.etat], t.etats[b.etat]) + "</td><td>" + VNear.pastille(b.near, lg) + '</td><td class="m">' + VB.nb(b.rovers, 0, lg) + "</td></tr>";
+          "<td>" + VB.pill(GENRE[b.etat], t.etats[b.etat]) + "</td><td>" +
+          (b.near === "oui" ? '<span class="base-servie">' + VNear.pastille(b.near, lg) + "</span>" : VNear.pastille(b.near, lg)) + '</td><td class="m">' + VB.nb(b.rovers, 0, lg) + "</td></tr>";
       }), 1040);
     }
     if (l.length) {
@@ -775,7 +776,7 @@
         VB.on(aller(-1)) + VB.btn(t.precedentes, "", false, st.debut <= 0 ? " disabled" : ""),
         VB.on(aller(1)) + VB.btn(t.suivantes, "arrow", false, fin >= l.length ? " disabled" : ""));
     }
-    return VB.card("antenna", t.liste(esc(nomZone(d, lg))), VB.nb(l.length, 0, lg), corps, "c12");
+    return VB.card("antenna", t.liste(esc(nomZone(d, lg))), VB.nb(l.length, 0, lg), corps, "c12 base-liste");
   }
   // Case d'une ligne, pour les actions groupées. Base fictive (mode démonstration) : aucune action possible.
   function coche(b, t) {
@@ -807,11 +808,16 @@
     var n = Object.keys(st.sel).length;
     var h = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.groupeAide + "</p>" + VNear.avisHtml(st.avis, lg) +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' + VB.sel("bact", t.action, [["", t.choisirAction]].concat(t.actions), st.action);
-    if (st.lot) { return VB.card("sliders", t.groupe, esc(t.groupeDroite(n)), h + "</div>" + lotNear(lg, t), "c12 nr-lot"); }
-    return VB.card("sliders", t.groupe, esc(t.groupeDroite(n)), h +
+    var haut = t.groupe, nombre = esc(t.groupeDroite(n));
+    var panneau = function (contenu) {
+      if (!VB.tel()) { return VB.card("sliders", haut, nombre, contenu, "c7 nr-lot"); }
+      return '<details class="p c12 nr-lot base-pli" id="b-groupe"><summary>' + haut + '<small>' + nombre + "</small></summary>" + contenu + "</details>";
+    };
+    if (st.lot) { return panneau(h + "</div>" + lotNear(lg, t)); }
+    return panneau(h +
       VB.on(function () { appliquer("sel"); }) + VB.btn(esc(t.surSel(n)), "", true) +
       VB.on(function () { appliquer("filtre"); }) + VB.btn(esc(t.surFiltre(VB.nb(l.length, 0, lg))), "", false) +
-      VB.on(function () { st.sel = {}; rendre(); }) + VB.btn(t.vider) + "</div>", "c12 nr-lot");
+      VB.on(function () { st.sel = {}; rendre(); }) + VB.btn(t.vider) + "</div>");
   }
   // ---- NEAR en lot : aperçu, puis enregistrement. Les bases du panneau sont celles du moment du clic.
   function lotOuvrir(mps, exclure) {
@@ -888,11 +894,17 @@
     var meteo = bandeauMeteo(t);
     var f = filtres(d, lg, t);
     var cad = cadre(d, zb);
-    return VB.ph(t.titre, esc(intro), tete) + meteo +
-      '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f[0] +
+    var actives = zb.filter(function (b) { return b.etat === "live"; }).length;
+    var fictives = zb.length && zb.every(function (b) { return b.demo; });
+    var inconnues = (!fictives && d.casterUp === false) || zb.some(function (b) { return b.etat === "inconnu"; });
+    var ton = inconnues ? "" : actives === zb.length ? "ok" : "warn";
+    var bilan = zb.length ? '<div class="bilan-page" data-etat="' + ton + '">' + t.diffusent + " · " +
+      (inconnues ? "—" : VB.nb(actives, 0, lg)) + " / " + VB.nb(zb.length, 0, lg) + (inconnues ? " · " + t.inconnus : "") + (fictives ? Vigie.fictif(lg) : "") + "</div>" : "";
+    return VB.ph(t.titre, esc(intro), tete) + bilan + meteo +
+      '<div class="g base-reseau">' + (!fictives && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f +
       VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)), carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7") +
-      cote(d, zb, lg, t) + liste(d, l, lg, t, gestion) + (gestion ? groupe(l, lg, t) : "") + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +
-      '<!-- vigie:ajouts --><div class="g">' + f[1]() + "</div>" +
+      cote(d, zb, lg, t) + (gestion ? groupe(l, lg, t) : "") + liste(d, l, lg, t, gestion) + "</div>" +
+      '<!-- vigie:ajouts --><div class="g">' + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +
       absentes(d, lg, t, gestion);
   }
 

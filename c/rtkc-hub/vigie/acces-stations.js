@@ -73,7 +73,7 @@
       "</tr></thead><tbody>" + lignes.join("") + "</tbody></table></div>";
   }
   function danger(texte, attrs) {
-    return VR.btn(texte, null, false, attrs).replace("color:var(--ink);border:1px solid var(--line)", "color:var(--errt);border:1px solid color-mix(in srgb,var(--err) 50%,transparent)");
+    return VR.btn(texte, null, false, attrs + " data-coupure");
   }
   function val(id, v) { return Object.prototype.hasOwnProperty.call(st.brouillon, id) ? st.brouillon[id] : v; }
   function portees(d) { return Array.isArray(d.meta.station_scopes) && d.meta.station_scopes.length ? d.meta.station_scopes : PORTEES; }
@@ -94,6 +94,10 @@
     var corps = [];
     // Choix de la base.
     var bs = d.bases || [];
+    // Le lien direct peut viser une base au-delà de la première page de la liste.
+    if (d.mp && d.jetons && !bs.some(function (b) { return b.mountpoint === d.mp; })) {
+      bs = [{ mountpoint: d.mp }].concat(bs);
+    }
     var choix = VR.champ("as-base", L(lg, "Base", "Base"), '<select id="as-base"><option value="">' + L(lg, "Choisir une base…", "Choose a base…") + "</option>" + bs.map(function (b) {
       return '<option value="' + esc(b.mountpoint) + '"' + (b.mountpoint === d.mp ? " selected" : "") + ">" + esc(b.mountpoint) + (b.identifier ? " · " + esc(b.identifier) : "") +
         (b.state === "archived" ? L(lg, " (archivée)", " (archived)") : "") + "</option>";
@@ -101,23 +105,27 @@
     corps.push(VR.card("pin", L(lg, "Base", "Base"), null, (d.bases ? choix : VR.videInconnu(L(lg, "La liste des bases n’a pas pu être lue.", "The base list could not be read."), lg)) +
       (d.mp ? note('<a href="base.html#' + encodeURIComponent(d.mp) + '" style="color:var(--ink)">' + L(lg, "Ouvrir la fiche de ", "Open the page of ") + esc(d.mp) + "</a>") : ""), "c6"));
     // Certificat du hub.
-    var ca = d.ca, cc;
+    var ca = d.ca, cc, couvert = false;
     if (!ca) { cc = VR.videInconnu(L(lg, "Le certificat du hub n’a pas pu être lu.", "The hub certificate could not be read."), lg); }
     else if (!ca.enabled || !ca.ca_pem) {
       cc = VR.vide("desactive", L(lg, "HTTPS des Stations non activé", "Station HTTPS not enabled"),
         L(lg, "Ce hub n’ouvre pas son port HTTPS des Stations (réglage HUB_TLS_BIND) : une Station ne peut pas s’y relier.", "This hub does not open its Station HTTPS port (HUB_TLS_BIND setting): a Station cannot link to it."), null, lg);
     } else {
       var hote = d.tunnel || location.hostname;
+      couvert = Array.isArray(ca.server_sans) && ca.server_sans.indexOf(hote) >= 0;
       cc = VR.kv(L(lg, "Port HTTPS des Stations", "Station HTTPS port"), esc(String(ca.listen || "").split(":").pop())) +
         (d.tunnel ? VR.kv(L(lg, "Par le tunnel", "Through the tunnel"), esc(d.tunnel)) : "") +
         VR.kv(L(lg, "Empreinte de l’AC (SHA-256)", "CA fingerprint (SHA-256)"), '<span style="overflow-wrap:anywhere">' + esc(ca.ca_fingerprint_sha256 || "") + "</span>") +
         (ca.server_not_after ? VR.kv(L(lg, "Certificat valable jusqu’au", "Certificate valid until"), quand(ca.server_not_after, lg)) : "") +
-        (Array.isArray(ca.server_sans) && ca.server_sans.indexOf(hote) < 0 ? VR.msg("warn", L(lg, "Le certificat des Stations ne couvre pas ", "The Station certificate does not cover ") + esc(hote) +
+        (Array.isArray(ca.server_sans) && !couvert ? VR.msg("warn", L(lg, "Le certificat des Stations ne couvre pas ", "The Station certificate does not cover ") + esc(hote) +
           L(lg, " (noms : ", " (names: ") + esc(ca.server_sans.join(", ")) + L(lg, ") : mettre dans « url » l’un de ces noms, ou l’ajouter à HUB_TLS_SANS.", "): put one of these names in “url”, or add it to HUB_TLS_SANS.")) : "") +
         '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.btn(L(lg, "Télécharger hub-ca.pem", "Download hub-ca.pem"), "down", false, ' data-as="ca"') + "</div>" +
         note(L(lg, "À mettre à côté de station.toml sur la Station (ca_file = \"hub-ca.pem\").", "To put next to station.toml on the Station (ca_file = \"hub-ca.pem\")."));
     }
-    corps.push(VR.card("lock", L(lg, "Certificat du hub", "Hub certificate"), null, cc, "c6", ' id="as-ca"'));
+    // Seule une échéance connue à plus de trente jours permet de replier le certificat.
+    var valable = couvert && Date.parse(ca.server_not_after) > Date.now() + 30 * 86400000;
+    corps.push('<section class="p c6" id="as-ca"><details class="base-pli"' + (valable ? "" : " open") + '><summary><h2>' +
+      L(lg, "Certificat du hub", "Hub certificate") + "</h2></summary>" + cc + "</details></section>");
     if (!d.mp) {
       corps.push(VR.card("lock", L(lg, "Jetons", "Tokens"), null, VR.vide("vide", L(lg, "Aucune base choisie", "No base chosen"),
         L(lg, "Choisissez une base pour voir ses jetons.", "Choose a base to see its tokens."), null, lg), "c12"));
@@ -131,16 +139,22 @@
     } else if (!d.jetons.length) {
       cj = VR.vide("vide", L(lg, "Aucun jeton", "No token"), L(lg, "Cette base n’est reliée à aucune RTKC Station.", "This base is linked to no RTKC Station."), null, lg);
     } else {
-      cj = tableau([L(lg, "Jeton", "Token"), L(lg, "Portées", "Scopes"), L(lg, "Créé", "Created"), L(lg, "Échéance", "Expires"), L(lg, "Dernier usage", "Last used"), L(lg, "État", "Status"), ""], d.jetons.map(function (t) {
+      var colonnes = [L(lg, "Jeton", "Token"), L(lg, "Portées", "Scopes"), L(lg, "Créé", "Created"), L(lg, "Échéance", "Expires"), L(lg, "Dernier usage", "Last used"), L(lg, "État", "Status"), ""];
+      var actifs = [], anciens = [];
+      d.jetons.forEach(function (t) {
         var e = etatJeton(t, lg), actif = e[0] === "ok";
         var b = (actif ? VR.btn(L(lg, "Remplacer", "Replace"), null, false, ' data-as="remplacer" data-id="' + esc(t.token_id) + '"') : "") +
-          (!t.revoked_at ? danger(L(lg, "Révoquer", "Revoke"), ' data-as="revoquer" data-id="' + esc(t.token_id) + '"') : "");
-        return '<tr><td class="m">' + esc(t.token_id) + '</td><td style="white-space:normal;min-width:220px">' + (t.scopes || []).map(function (x) { return tag(x, lg); }).join("") + "</td><td>" + quand(t.created_at, lg) +
+          (!t.revoked_at ? VR.btn(L(lg, "Révoquer", "Revoke"), null, false, ' data-as="revoquer" data-id="' + esc(t.token_id) + '"') : "");
+        (actif ? actifs : anciens).push('<tr><td class="m">' + esc(t.token_id) + '</td><td style="white-space:normal;min-width:220px">' + (t.scopes || []).map(function (x) { return tag(x, lg); }).join("") + "</td><td>" + quand(t.created_at, lg) +
           "</td><td>" + (t.expires_at ? quand(t.expires_at, lg) : L(lg, "aucune", "none")) + "</td><td>" + (t.last_used_at ? VR.depuis(t.last_used_at, lg) : L(lg, "jamais", "never")) +
-          "</td><td>" + VR.pill(e[0], e[1]) + '</td><td><span style="display:flex;gap:8px">' + b + "</span></td></tr>";
-      }), 980);
+          "</td><td>" + VR.pill(e[0], e[1]) + '</td><td><span style="display:flex;gap:8px">' + b + "</span></td></tr>");
+      });
+      head += '<div class="bilan-page">' + esc(mp) + " · " + L(lg, "Jetons actifs", "Active tokens") + " · " + actifs.length + "</div>";
+      cj = (actifs.length ? tableau(colonnes, actifs, 980) : "") +
+        (anciens.length ? '<details class="base-pli" id="as-anciens"><summary>' + L(lg, "Anciens jetons", "Previous tokens") + " · " +
+          anciens.length + "</summary>" + tableau(colonnes, anciens, 980) + "</details>" : "");
     }
-    corps.push(VR.card("lock", L(lg, "Jetons de ", "Tokens of ") + esc(mp), d.jetons ? null : null, cj, "c12", ' id="as-jetons"'));
+    corps.push(VR.card("lock", L(lg, "Jetons de ", "Tokens of ") + esc(mp), null, cj, "c12", ' id="as-jetons"'));
     // Nouveau jeton.
     if (d.jetons) {
       var cases = portees(d).map(function (x) {

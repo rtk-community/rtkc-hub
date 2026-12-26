@@ -54,11 +54,13 @@ var VA = (function () {
       (droite || "") + "</div></div>";
   }
   function teteCarte(icone, titre, meta) {
-    return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex">' +
-      ico(icone, 18, "currentColor", 1.7) + '</span><h2 style="margin:0;font-family:' + DISP +
-      ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + titre + "</h2>" +
+    return '<div class="va-entete"><span>' +
+      ico(icone, 18, "currentColor", 1.7) + '</span><h2>' + titre + "</h2>" +
       (meta !== undefined && meta !== null && meta !== "" ? '<span style="margin-left:auto;font-family:' + MONO +
         ';font-size:12px;color:var(--mut);text-align:right">' + meta + "</span>" : "") + "</div>";
+  }
+  function bilan(texte, etat) {
+    return '<div class="bilan-page"' + (etat ? ' data-etat="' + etat + '"' : "") + '>' + esc(texte) + "</div>";
   }
   function carte(icone, titre, meta, corps, cls, attrs) {
     return '<section class="p ' + cls + '"' + (attrs || "") + ">" + teteCarte(icone, titre, meta) + corps + "</section>";
@@ -308,7 +310,7 @@ var VA = (function () {
 
   return {
     MONO: MONO, BTN_GHOST: BTN_GHOST, BTN_SOLID: BTN_SOLID, ico: ico, esc: esc, bouton: bouton, entetePage: entetePage,
-    teteCarte: teteCarte, carte: carte, cv: cv, note: note, para: para, pastilles: pastilles, barres: barres, chiffre: chiffre,
+    teteCarte: teteCarte, carte: carte, bilan: bilan, cv: cv, note: note, para: para, pastilles: pastilles, barres: barres, chiffre: chiffre,
     ligneTel: ligneTel, constat: constat, tableau: tableau, etat: etat, message: message, champ: champ, nb: nb, octets: octets,
     date: date, hm: hm, jourCourt: jourCourt, quand: quand, jourHeure: jourHeure, lire: lire, enErreur: enErreur,
     refuse: refuse, etatIllisible: etatIllisible,

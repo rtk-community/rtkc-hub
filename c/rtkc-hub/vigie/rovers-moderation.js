@@ -228,6 +228,11 @@
     }
     var plus = VR.card("sliders", L(lg, "Autres actions", "Other actions"), "", '<div class="fg">' + autres + "</div>" +
       VR.note(L(lg, "Une règle coupée ne signale plus rien et ses signalements ouverts sont fermés ; c’est inscrit au journal. Aucune règle ne coupe un rover toute seule : c’est vous qui coupez, limitez ou bloquez.", "A rule turned off flags nothing more and its open reports are closed; this is written to the log. No rule cuts a rover on its own: you cut, limit or block.")), "c12");
+    if (d.flags) {
+      var ouverts = d.flags.filter(function (x) { return !x.closed_at; }).length;
+      head += VR.bilan(L(lg, "Signalements ouverts dans cette liste", "Open reports in this list") + " · " + VR.nb(ouverts, lg) +
+        " · " + L(lg, "À acquitter", "To acknowledge") + " · " + VR.nb(fl.length, lg), fl.length ? "warn" : "");
+    }
     return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>" + VR.ajouts(plus);
   }
 
@@ -242,6 +247,7 @@
     var limite = quota > 0;
     VR.ouvrir('<h2 id="dlgT">' + (limite ? L(lg, "Limiter des adresses", "Limit addresses") : L(lg, "Bloquer des adresses", "Block addresses")) + "</h2><p>" +
       L(lg, "Écrit dans la liste de blocage du caster et inscrit au journal.", "Written to the caster’s block list and to the log.") + (ip ? L(lg, " Adresse vue : ", " Address seen: ") + esc(ip) + "." : "") +
+      L(lg, " Le blocage ou la limite s’applique à toutes les adresses du préfixe choisi.", " The block or limit applies to every address in the selected prefix.") +
       '</p><div class="fg" style="margin-top:14px">' +
       VR.champ("md-pre", L(lg, "Adresse ou préfixe", "Address or prefix"), '<input id="md-pre" value="' + esc(pre || "") + '" required aria-describedby="md-preh">', L(lg, "Ex. 192.0.2.7 ou 192.0.2.0/24 ; /16 au plus large en IPv4, /32 en IPv6.", "E.g. 192.0.2.7 or 192.0.2.0/24; /16 at widest in IPv4, /32 in IPv6.")) +
       VR.champ("md-quota", L(lg, "Sessions permises (0 : bloqué)", "Sessions allowed (0: blocked)"), '<input id="md-quota" inputmode="numeric" value="' + (quota || 0) + '">') +
@@ -250,6 +256,15 @@
       '<label style="display:flex;gap:10px;align-items:center;font-size:14px"><input type="checkbox" id="md-drop" checked> ' + L(lg, "Couper aussi les sessions en cours de ces adresses (blocage seulement)", "Also cut current sessions from these addresses (block only)") + "</label>" +
       '</div><p class="err" hidden style="color:var(--errt)"></p><div class="pied">' + VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") +
       VR.btn(L(lg, "Valider", "Confirm"), null, true, " data-ok") + "</div>", function (dlg) {
+      var quotaSaisi = dlg.querySelector("#md-quota"), couperSessions = dlg.querySelector("#md-drop");
+      function portee() {
+        var blocage = parseInt(quotaSaisi.value, 10) === 0;
+        couperSessions.closest("label").hidden = !blocage;
+        dlg.querySelector("[data-ok]").classList.toggle("rv-coupure", blocage && couperSessions.checked);
+      }
+      quotaSaisi.addEventListener("input", portee);
+      couperSessions.addEventListener("change", portee);
+      portee();
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var err = dlg.querySelector(".err"), p = dlg.querySelector("#md-pre").value.trim(), m = dlg.querySelector("#md-motif").value.trim();
         var q = parseInt(dlg.querySelector("#md-quota").value, 10), hs = dlg.querySelector("#md-h").value.trim(), h = hs ? parseInt(hs, 10) : null;
@@ -277,7 +292,7 @@
     VR.ouvrir('<h2 id="dlgT">' + L(lg, "Couper la session n° ", "Cut session no. ") + esc(id) + " ?</h2><p>" + nomLigne(x, lg) + ". " +
       L(lg, "Le rover peut se reconnecter aussitôt ; pour l’en empêcher, bloquez ses adresses.", "The rover can reconnect at once; to prevent it, block its addresses.") + '</p><div class="fg" style="margin-top:14px">' +
       VR.champ("md-cmotif", L(lg, "Motif (inscrit au journal)", "Reason (written to the log)"), '<input id="md-cmotif" maxlength="300" required value="' + esc(x.f.message || "") + '">') +
-      '</div><p class="err" hidden style="color:var(--errt)"></p><div class="pied">' + VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, " data-ok") + "</div>", function (dlg) {
+      '</div><p class="err" hidden style="color:var(--errt)"></p><div class="pied">' + VR.btn(L(lg, "Annuler", "Cancel"), null, false, " data-fermer") + VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, ' data-ok class="rv-coupure"') + "</div>", function (dlg) {
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var m = dlg.querySelector("#md-cmotif").value.trim(), err = dlg.querySelector(".err");
         if (!m) { err.hidden = false; err.textContent = L(lg, "Motif requis.", "Reason required."); return; }
@@ -329,7 +344,7 @@
           VR.confirmer(rg.on ? L(lg, "Couper la règle « " + nom + " » ?", "Turn off the rule “" + nom + "”?") : L(lg, "Rallumer la règle « " + nom + " » ?", "Turn the rule “" + nom + "” back on?"),
             rg.on ? L(lg, "Le hub ne lèvera plus ce signalement et fermera ceux qui sont ouverts. C’est inscrit au journal.", "The hub will no longer raise this report and will close the open ones. This is written to the log.")
               : L(lg, "Le hub lèvera de nouveau ce signalement. C’est inscrit au journal.", "The hub will raise this report again. This is written to the log."),
-            rg.on ? L(lg, "Couper", "Turn off") : L(lg, "Rallumer", "Turn on"), lg).then(function (ok) {
+            rg.on ? L(lg, "Couper", "Turn off") : L(lg, "Rallumer", "Turn on"), lg, rg.on).then(function (ok) {
             if (!ok) { return; }
             o.api("/api/v1/moderation/controls/" + encodeURIComponent(rg.code), { methode: "PUT", corps: { enabled: !rg.on } }).then(function (r) {
               st.message = r && r.enabled === false ? VR.msg("ok", L(lg, "Règle coupée : ", "Rule turned off: ") + nom + (r.closed_flags ? L(lg, " (" + r.closed_flags + " signalement(s) fermé(s))", " (" + r.closed_flags + " report(s) closed)") : "") + ".")

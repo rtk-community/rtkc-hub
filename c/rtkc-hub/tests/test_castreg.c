@@ -433,7 +433,9 @@ int main(void)
 	json_t *v = mh_castreg_vue(&e);
 	CHECK(v && json_is_null(json_object_get(v, "sourcetable_at")));
 	CHECK(json_is_true(json_object_get(v, "editable")));
-	CHECK(json_array_size(json_object_get(v, "files")) == 3);
+	CHECK(json_array_size(json_object_get(v, "files")) == 4);
+	CHECK(json_array_size(json_object_get(v, "files")) == 4 &&
+	      !strcmp(s(json_array_get(json_object_get(v, "files"), 3), "name"), "rover.auth"));
 	CHECK(!strcmp(s(json_array_get(json_object_get(v, "files"), 0), "name"), "sourcetable.dat"));
 	CHECK(json_is_null(json_object_get(json_array_get(json_object_get(v, "files"), 0), "bytes")));
 	/* Défaut du hub : sha512, rien à changer. */

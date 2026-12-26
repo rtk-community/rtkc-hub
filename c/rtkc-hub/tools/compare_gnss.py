@@ -20,6 +20,7 @@ Les données (archive RTCM 3 de bases, journaux de rovers) sont simulées par `m
     python3 -I tools/compare_gnss.py --oracle …/hub-gnss-oracle --c build/mh-gnss [--dossier D]
 """
 import argparse
+import datetime
 import gzip
 import os
 import random
@@ -55,6 +56,39 @@ class Prog:
     def close(self):
         self.p.stdin.close()
         return self.p.wait(timeout=60)
+
+
+def grille(ligne, rust, c):
+    """Jeux de 2026 à UTC + 18 s, avec pas demi-entiers exacts en millisecondes."""
+    mots = ligne.split()
+    pas = int(1000 * float(mots[5]))
+    a, b = [int(x) - 315964800000 + 18000 for x in mots[3:5]]
+    semaine = 604800000
+    sa, x = divmod(a, semaine)
+    sb, y = divmod(b, semaine)
+    attendu = max(0, (sb - sa) * (-(-semaine // pas)) + y // pas - (-(-x // pas)) + 1)
+    avant, apres = rust.split(), c.split()
+    if len(avant) < 5 or len(apres) < 5 or avant[2] != str((b - a) // pas + 1) or apres[2] != str(attendu):
+        return False
+    avant[2] = apres[2]
+    return ' '.join(avant) == c
+
+
+def pas_observe(ligne, rust, c):
+    """Le reste des observations, y compris chaque indicateur de phase, reste comparé."""
+    pas = float(ligne.split()[5])
+    dates = []
+    for l in rust.splitlines():
+        if l.startswith('> '):
+            v = l.split()
+            date = datetime.datetime(*map(int, v[1:6])) + datetime.timedelta(seconds=float(v[6]))
+            dates.append(date)
+    intervalles = [round((b - a).total_seconds() / pas) * pas for a, b in zip(dates, dates[1:])]
+    observe = min((dt for dt in intervalles if dt > 0), default=pas)
+    avant = [l for l in rust.splitlines() if l[60:].strip() == 'INTERVAL']
+    if len(avant) != 1 or avant[0][:10] != f'{pas:10.3f}':
+        return False
+    return rust.replace(avant[0], f'{observe:10.3f}' + avant[0][10:], 1) == c
 
 
 def pgm_masque(t):
@@ -376,7 +410,7 @@ def main():
                 'ppk': cas_ppk(a, r), 'moteur': cas_moteur(d, rnd, args.moteur)}
     familles['textes'] = cas_fichiers(d, da)
     o, c = Prog([args.oracle]), Prog([str(Path(args.c).resolve()), 'oracle'])
-    total = ecarts = 0
+    total = ecarts = grilles = intervalles = 0
     for fam in list(familles) + ['produits']:
         cas = familles[fam] if fam != 'produits' else cas_produits(da)
         n_ok = 0
@@ -387,7 +421,9 @@ def main():
             e = []
             if ra == 'skip':
                 e.append('oracle : skip')
-            if ra != rc:
+            if fam == 'rinex' and ra != rc and ra.startswith('ok ') and grille(ligne, ra, rc):
+                grilles += 1
+            elif ra != rc:
                 e.append(f'réponse : Rust {ra[:300]!r} ≠ C {rc[:300]!r}')
             if fam == 'rinex' and ra.startswith('ok'):
                 k = ligne.split('/sortie')[1]
@@ -395,7 +431,10 @@ def main():
                     fa = (da / f'sortie{k}.{ext}').read_text(encoding='utf-8')
                     fc = (dc / f'sortie{k}.{ext}').read_text(encoding='utf-8')
                     if pgm_masque(fa) != pgm_masque(fc):
-                        e.append(f'fichier {ext} différent')
+                        if ext == 'obs' and pas_observe(ligne, pgm_masque(fa), pgm_masque(fc)):
+                            intervalles += 1
+                        else:
+                            e.append(f'fichier {ext} différent')
             if ligne.startswith(('gz ', 'crx ')) and ra.startswith('ok'):
                 k = ligne.split('{sortie}/')[-1]
                 if (da / k).read_bytes() != (dc / k).read_bytes():
@@ -414,6 +453,7 @@ def main():
     if c.close() != 0:
         ecarts += 1
         print('mh-gnss : arrêt anormal')
+    print(f'Grilles GPS contrôlées : {grilles}, intervalles observés contrôlés : {intervalles}')
     print(f'TOTAL : {total} cas, {ecarts} écarts')
     if not args.dossier:
         shutil.rmtree(d)
