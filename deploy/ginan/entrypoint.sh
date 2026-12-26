@@ -15,7 +15,7 @@ for _ in $(seq 1 120); do
   sleep 5
 done
 if ! [ -s "$HUB/stations.yaml" ] || ! [ -s "$HUB/secret.yaml" ]; then
-  echo "ginan : $HUB/stations.yaml ou secret.yaml absent : Ginan activé dans le hub (Réseau › Calculs GNSS › Ginan) et HUB_GINAN_DIR défini pour le service ssr ?" >&2
+  echo "ginan : $HUB/stations.yaml ou secret.yaml absent : Ginan activé dans le hub (Réseau › SSR et PPP › Ginan) et HUB_GINAN_DIR défini pour le service ssr ?" >&2
   exit 1
 fi
 [ -s /ginan/antex/igs20.atx ] || echo "ginan : /ginan/antex/igs20.atx absent (./data/antex du hub)" >&2

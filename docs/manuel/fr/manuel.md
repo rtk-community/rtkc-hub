@@ -81,12 +81,17 @@ hub et le caster, ou un fournisseur SSR : `docs/materiel/micro-ordinateurs.md` (
 ### Installation
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh
 ```
 
-Le script installe Docker, la synchronisation horaire, les mises à jour de sécurité et WireGuard,
+Sur une Debian 13 neuve, ce script met le système à jour après votre accord, télécharge la dernière
+version publiée, vérifie sa signature et lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un
+redémarrage ou une coupure, relancer la même commande. Détails :
+[`docs/exploitation.md`](../../exploitation.md#installation-sur-une-debian-13-neuve).
+
+`deploy/install.sh` installe Docker, la synchronisation horaire, les mises à jour de sécurité et WireGuard,
 génère les secrets dans `.env`, télécharge le fichier d'antennes de l'IGS (`data/antex/igs20.atx`),
 construit les images (15 à 30 min la première fois), démarre la pile et affiche l'adresse du
 back-office et le mot de passe `admin`.
@@ -101,11 +106,13 @@ back-office et le mot de passe `admin`.
 ### Mise à jour
 
 ```bash
-cd ~/rtkc-hub
+cd /opt/rtkc-hub       # ou le dossier où le hub a été cloné
 sudo ./deploy/update.sh
 ```
 
 Sauvegarde de la base de données, récupération du code, reconstruction, migrations, redémarrage.
+Si une version publiée est installée, la commande prend la dernière version publiée ; sinon, le
+dernier code de la branche suivie. `sudo ./deploy/update.sh main` prend toujours le dernier code de `main`.
 Sans nouveau code : « Déjà à jour », rien n'est coupé. **N'éteignez pas et ne redémarrez pas la
 machine pendant ce temps** ; après une coupure, relancer la même commande.
 Les commandes `docker compose` se lancent **depuis le dossier du hub**.
@@ -173,7 +180,7 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
   Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
   (Alertes, Rapports, Agents IA, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
-  Calculs GNSS, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Ressources, Déplacement SSD,
+  SSR et PPP, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Pages publiques, Disques,
   Comptes). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
   haut à droite. Les adresses des pages n'ont pas changé : un ancien lien ou favori ouvre la même
   page. Le rôle « propriétaire » ne voit que ses bases.
@@ -388,6 +395,13 @@ ITRF2020 et ETRF2000.
 - **Vie privée** : positions arrondies à 100 m dans les listes et la carte, 10 m dans le détail
   (équipe seulement), conservation limitée, effacement sur demande ; page publique `/vie-privee`.
 
+### Modération des bases et déplacement de l’antenne
+
+Dans **Bases › Modération**, recherchez un point de montage pour lire les indices et les actions disponibles.
+Dans **Ce que le hub fait seul › Avancé**, les deux écarts s’expriment en centimètres et la durée en minutes.
+Le seuil de coupure doit dépasser le seuil d’avertissement. L’adoption automatique ne s’applique pas au choix Prévenir.
+Une position adoptée ne remet pas à elle seule une base en service.
+
 ---
 
 <a id="caster"></a>
@@ -403,6 +417,12 @@ ITRF2020 et ETRF2000.
   `docker-compose.yml` (marche à suivre en tête de `caster.yaml`).
 - **Sources SSR en TLS** : case **TLS** de la source (port 443 par défaut), certificat vérifié.
 
+### Trajet des corrections
+
+Dans **Réseau › Corrections**, suivez la ligne du service jusqu’aux rovers.
+Dépliez-la pour consulter les mesures. Une ligne grise indique une absence de mesure.
+**Connexions** ouvre les sessions. Les règles de transformation se trouvent sous **Caster**.
+
 ---
 
 <a id="moteur"></a>
@@ -410,7 +430,7 @@ ITRF2020 et ETRF2000.
 
 ### Sources SSR et combinaison
 
-Page **Calculs GNSS** (ancien nom : Moteur) › sources : hôte, port, TLS, point de montage, groupe de bascule et priorité,
+Dans **Réseau › SSR et PPP › Sources SSR**, indiquez l’hôte, port, TLS, point de montage, groupe de bascule et priorité,
 identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'environnement.
 
 - **Lire la sourcetable** : lit la sourcetable **publique** du caster indiqué, **sans identifiant**,
@@ -430,8 +450,8 @@ présents (par exemple `COMPOSE_PROFILES=vbs,ginan`), puis lancer `docker compos
 (Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
 `deploy/ginan/README.md`. Sur un serveur loué,
 `sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
-fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** en haut du sous-onglet
-**Ginan** de la page **Calculs GNSS**. Allumer l’interrupteur n’installe pas le programme : sans lui,
+fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
+Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Allumer l’interrupteur n’installe pas le programme : sans lui,
 la page le dit et rien n’est publié. Limites d’origine : 8 Go de mémoire et 4 cœurs pour le calcul
 (`GINAN_MEMORY`, `GINAN_CPUS`), 1 Go pour sa base de données ; la place disque n’a pas été mesurée.
 Tant que rien n’est choisi pour les orbites de départ, le réglage vaut « sortie combinée » ; si la
@@ -506,6 +526,10 @@ docker compose exec ppp gnss-ppp post --rtcm <fichier> --near <date unix> --sp3 
   --atx /var/lib/hub/antex/igs20.atx --antenna "<nom ANTEX>" --arp-height <m> --json resultat.json
 ```
 
+### Position des bases
+
+Dans **Réseau › SSR et PPP › Position des bases**, une base sans contrôle reste distincte d’une base mesurée. Le minimum d’adoption affiché vient du serveur. **Adopter** demande une solution fixe de moins de 10 minutes ; la page montre la valeur, la relit juste avant d’enregistrer et redemande votre accord si elle a changé de plus de 5 mm.
+
 ---
 
 <a id="vbs"></a>
@@ -513,7 +537,7 @@ docker compose exec ppp gnss-ppp post --rtcm <fichier> --near <date unix> --sp3 
 
 Le point de montage `VBS` sert à chaque rover une station virtuelle calculée par `vbsd`
 (service VBS libre) d'après les bases voisines. Activation : un administrateur clique sur
-**Allumer le VBS** dans Vigie (**Réseau › VBS**), sans redémarrer le serveur (le bouton
+**Allumer le VBS** dans Vigie (**Réseau › NEAR et VBS › VBS**), sans redémarrer le serveur (le bouton
 **Éteindre le VBS** fait l'inverse ; chaque changement est journalisé). `VBS_ENABLE=1` ne sert
 plus que de valeur de départ, tant que rien n'a été réglé dans Vigie. VBS éteint, le caster ne
 contacte jamais `vbsd` : le hub retire le bloc `vbs:` de sa configuration et le recharge (il le remet
@@ -1163,8 +1187,7 @@ chaîne, il est repris dans la ligne (« constat repris des agents »), pas refa
   détecté et monté sur /mnt/…, non utilisé : enregistrements sur la carte SD », avec les raisons :
   montage en lecture seule pour le service, qui n'écrit que dans son dossier de configuration et
   son dossier de données ; dossier appartenant à un autre compte ; dossier d'enregistrement en
-  chemin relatif, donc sous le dossier de configuration) et renvoi vers **Système › Disques et
-  données › Déplacement SSD** ; appareils USB (surintensité, erreurs d'énumération, UAS),
+  chemin relatif, donc sous le dossier de configuration) et renvoi vers **Système › Disques** ; appareils USB (surintensité, erreurs d'énumération, UAS),
   résumé du journal du noyau, démarrages et **arrêts brutaux** (fin du démarrage précédent lue dans
   le journal, s'il est gardé).
 - **Journaux**, comme dans RTKBase : journal de la **station** (depuis son démarrage), du
@@ -1493,7 +1516,7 @@ role = "ephemeris"
 Cette entrée ne prend jamais la place du récepteur (elle ne compte pas dans la bascule, ni comme
 entrée de secours) : seules ses éphémérides passent, tant que le récepteur émet des
 observations, et jamais une éphéméride que le récepteur vient d'émettre lui-même. Le hub règle le
-flux dans la page Calculs GNSS › SSR (`eph_enabled`, `eph_mountpoint`).
+flux dans la page Réseau › SSR et PPP › Sources SSR (`eph_enabled`, `eph_mountpoint`).
 
 ### Profils de récepteurs (relecture)
 
@@ -2022,7 +2045,7 @@ sans banc, la fenêtre est notée mais rien ne la lit.
 
 **Où la déclarer.**
 
-- Dans le back-office du **hub C** : menu **Système › Serveur**, onglet **Fenêtres de maintenance**
+- Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, bloc **Fenêtres de maintenance**
   (déclarer et annuler : administrateur ; lire : équipe). **Éteint par défaut** : il faut régler
   `MH_MAINTENANCE_DIR` dans la configuration du hub C, avec un chemin absolu : le dossier où le banc
   lit le fichier `fenetres.jsonl`, `/var/lib/rtkc/maintenance` sur la machine du hub (ancien dossier accepté) (si le hub
@@ -2081,7 +2104,7 @@ ces preuves.
 - Ses sorties ne contiennent que des noms de tables et de colonnes, des nombres et des empreintes
   SHA-256 : aucune ligne de données, aucun mot de passe.
 
-**Où le régler.** Dans le back-office du **hub C** : menu **Système › Serveur**, onglet **Contrôle de
+**Où le régler.** Dans le back-office du **hub C** : menu **Système › Secours › État et contrôles**, bloc **Contrôle de
 bascule** (lecture pour l'équipe, changement pour un administrateur). L'onglet est fermé par défaut : il
 s'ouvre avec `MH_BASCULE_DIR` (chemin absolu du dossier des réglages et des relevés). L'ancien hub Rust
 n'a pas cet onglet (la page le dit) ; le fichier `reglages.conf` du dossier peut alors s'écrire à la
@@ -2129,8 +2152,8 @@ page du hub, le navigateur le refuserait, parce que ce script n'est pas dans la 
 
 L'ancien hub Rust ne pose aucune politique : l'onglet y affiche « Disponible avec le hub C ».
 
-**Où :** menu **Système › Serveur**, onglet **Sécurité**. Tout le personnel voit l'onglet ; seul un
-administrateur change le mode.
+Dans **Système › Pages publiques**, ouvrez le volet **Avancé**.
+Tout le personnel peut le consulter. Seul un administrateur peut changer le mode.
 
 **Deux modes :**
 

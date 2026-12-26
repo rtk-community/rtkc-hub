@@ -75,6 +75,7 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"reseau.cause_bande", "brouillage régional ou signal retiré par la constellation"},
 	{"securite.balayage_appareil", ", ou un appareil du réseau local compromis (à identifier)"},
 	{"reseau.cause_caster_refus", "comptes ou points de montage du caster central modifiés"},
+	{"hub.machine_muette", "la machine ne donne plus de nouvelles depuis plus de 10 min"},
 	{"hub.qc_arrete", "le service QC n'écrit plus de résultats depuis 5 min"},
 	{"reseau.reference_alignee", "référence alignée sur le réseau par {0} : E {1} N {2} U {3} m"},
 	{"service.age", "corrections vieilles de {0} ms en moyenne (plus de {1} ms)"},

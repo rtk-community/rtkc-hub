@@ -154,6 +154,8 @@
       adAucune: "Aucune adoption PPP.", adDerniere: "Dernière adoption", adN: function (id) { return "Adoption n° " + id; }, adSolutions: function (n, m) { return n + " solutions moyennées (minimum " + m + ")"; },
       adControle: "Dernier contrôle", adVerifiee: "Vérifiée le", adCause: "Cause", adSourcetable: "Sourcetable non mise à jour", adPar: "Par", adMin: function (m) { return "Minimum exigé par le hub : " + m + " solutions."; },
       adAdopter: "Adopter la moyenne PPP", adAdopterQ: function (mp) { return "Adopter la moyenne PPP comme position de référence de " + mp + " ? Les relais qui diffusent la référence prendront la nouvelle position."; },
+      adEcart: function (n, plan, haut) { return "Moyenne de " + n + " solutions. " + (plan === null ? "Pas encore de position de référence à comparer." : "Écart avec la référence : à plat " + plan + " cm, hauteur " + haut + " cm."); },
+      adSansMoyenne: "Pas encore de moyenne PPP pour cette base.",
       adEnregistree: "Adoption enregistrée : diffusion en attente de vérification.", adDeja: "Cette moyenne est déjà la référence en vigueur : rien de changé.",
       troT: "Délais troposphériques (SINEX-TRO)", troOff: "Export éteint (réglage de l’administrateur : Réseau › Météo et ionosphère).", troRien: "Aucune solution PPP ces 7 derniers jours.",
       troJour: "Jour (UTC)", troEpoques: "Époques", telecharger: "Télécharger", troSite: function (s) { return "Site " + s + " : retard zénithal total, un fichier par jour UTC."; },
@@ -318,6 +320,8 @@
       adAucune: "No PPP adoption.", adDerniere: "Last adoption", adN: function (id) { return "Adoption no. " + id; }, adSolutions: function (n, m) { return n + " averaged solutions (minimum " + m + ")"; },
       adControle: "Last check", adVerifiee: "Verified on", adCause: "Cause", adSourcetable: "Sourcetable not updated", adPar: "By", adMin: function (m) { return "Minimum required by the hub: " + m + " solutions."; },
       adAdopter: "Adopt the PPP mean", adAdopterQ: function (mp) { return "Adopt the PPP mean as the reference position of " + mp + "? Relays that broadcast the reference will take the new position."; },
+      adEcart: function (n, plan, haut) { return "Mean of " + n + " solutions. " + (plan === null ? "No reference position to compare with yet." : "Offset from the reference: horizontal " + plan + " cm, height " + haut + " cm."); },
+      adSansMoyenne: "No PPP mean for this base yet.",
       adEnregistree: "Adoption saved: broadcast awaiting verification.", adDeja: "This mean is already the reference in force: nothing changed.",
       troT: "Tropospheric delays (SINEX-TRO)", troOff: "Export off (administrator setting: Network › Weather and ionosphere).", troRien: "No PPP solution in the last 7 days.",
       troJour: "Day (UTC)", troEpoques: "Epochs", telecharger: "Download", troSite: function (s) { return "Site " + s + ": zenith total delay, one file per UTC day."; },
@@ -1109,7 +1113,7 @@
           VB.btn(t.rnxNav + " · " + esc(x.files.nav.name), "", false, ' data-rnx-dl="nav"') + "</div>" : "");
     }
     c += sous(t.voirAussi) + '<p style="margin:0;display:flex;gap:16px;flex-wrap:wrap;font-size:14px"><a href="signal.html" style="color:var(--ink)">' + t.voirSignal +
-      '</a><a href="ginan.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
+      '</a><a href="positions.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
     return VB.card("list", t.autres, t.autresDroite, c, "c12");
   }
   // Adoption de la moyenne PPP (route propre au hub C) : état honnête de la dernière adoption,
@@ -1246,9 +1250,21 @@
     if ((b = q("[data-ad-adopter]"))) {
       b.addEventListener("click", function () {
         var A = CTX.aut;
-        if (!A || !A.adop || A.mp !== d.mp || !window.confirm(t.adAdopterQ(d.mp))) { return; }
-        api("/api/v1/ppp/bases/" + e + "/adopt?expected_generation=" + encodeURIComponent(String(A.adop.generation)), { methode: "POST", entetes: { "Idempotency-Key": cleAdoption(A) } })
-          .then(function (r) { VB.annonce("ok", r && r.deja_en_vigueur ? t.adDeja : t.adEnregistree); A.cle = null; lireAutres(d); }, function (x) { refus(x); lireAutres(d); });
+        if (!A || !A.adop || A.mp !== d.mp || b.disabled) { return; }
+        b.disabled = true;
+        // La moyenne montrée part avec la demande : le hub refuse si elle a changé, si la solution n'est pas
+        // fixe, est arrêtée ou a plus de 10 minutes.
+        api("/api/v1/ppp/bases/" + e).then(function (sol) {
+          b.disabled = false;
+          var m = [sol.mean_x, sol.mean_y, sol.mean_z];
+          if (!m.every(Number.isFinite)) { VB.annonce("err", t.adSansMoyenne); return; }
+          var ec = Vigie.ecartPPP(sol), cm = function (v) { return VB.nb(100 * v, 1, lg()); };
+          if (!window.confirm(t.adAdopterQ(d.mp) + "\n\n" + t.adEcart(sol.mean_n, ec && cm(ec.plan), ec && cm(ec.haut)))) { return; }
+          return api("/api/v1/ppp/bases/" + e + "/adopt?expected_generation=" + encodeURIComponent(String(A.adop.generation)) +
+            "&expected_x=" + encodeURIComponent(m[0]) + "&expected_y=" + encodeURIComponent(m[1]) + "&expected_z=" + encodeURIComponent(m[2]),
+          { methode: "POST", entetes: { "Idempotency-Key": cleAdoption(A) } })
+            .then(function (r) { VB.annonce("ok", r && r.deja_en_vigueur ? t.adDeja : t.adEnregistree); A.cle = null; lireAutres(d); });
+        }).catch(function (x) { b.disabled = false; refus(x); lireAutres(d); });
       });
     }
     main.querySelectorAll("[data-lev-adopter]").forEach(function (x) {

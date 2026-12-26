@@ -186,6 +186,12 @@ vigie-courbes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-courbes.cjs vigie $(B)/gen/vigie
 check: vigie-courbes-check
 
+# Donnée absente ou contradictoire (accueil, statistiques, rovers, signal) : jamais zéro ni vert.
+.PHONY: vigie-affichages-check
+vigie-affichages-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-affichages-vrais.cjs vigie $(B)/gen/vigie
+check: vigie-affichages-check
+
 .PHONY: vigie-accueil-proprietaire-check
 vigie-accueil-proprietaire-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-proprietaire.cjs vigie $(B)/gen/vigie
@@ -319,3 +325,16 @@ banc-vigie-vitesse: $(B)/mh-backoffice
 essai-vigie-vitesse: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vigie_vitesse.py --c $(B)/mh-backoffice-san
 check: essai-vigie-vitesse
+
+# Captures d'écran du README (docs/captures/hub-*.png), refaites d'une commande : vrai hub en mode
+# démonstration sur une base jetable, Chromium. À la main seulement (hors de check) ; seule sortie :
+# le fond de carte OpenFreeMap.
+.PHONY: captures-readme
+captures-readme: $(B)/mh-backoffice
+	tools/base_jetable.sh $(PYTHON) -I tools/captures_readme.py --c $(B)/mh-backoffice
+
+# Chaque page et chaque essai doit rester analysable, même si aucun scénario de ce poste ne l'ouvre.
+.PHONY: vigie-syntaxe-check
+vigie-syntaxe-check:
+	@set -e; for page in vigie/*.js ../../scripts/*.cjs tests/*.cjs; do node --check "$$page"; done
+check: vigie-syntaxe-check

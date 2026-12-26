@@ -11,8 +11,8 @@ import unittest
 
 ICI = pathlib.Path(__file__).resolve().parent
 V = runpy.run_path(str(ICI / "versions_publiees.py"))
-strict, tolerant, releve, installable, rang = (V[k] for k in (
-    "lire_strict", "lire_tolerant", "releve", "installable", "rang"))
+strict, tolerant, releve, installable, derniere, rang = (V[k] for k in (
+    "lire_strict", "lire_tolerant", "releve", "installable", "derniere", "rang"))
 Illisible = V["Illisible"]
 T = "2027-01-10T09:00:00Z"
 APRES = "2027-01-11T09:00:00Z"
@@ -324,6 +324,55 @@ class Git(unittest.TestCase):
         self.git("vide", "remote", "add", "origin", "file://%s" % (self.t / "origine"))
         r = self.relever("vide")
         self.assertEqual((r["ok"], r["checked_at"], self.etats(r)), (False, None, {"v1.0.0": "inconnue"}))
+
+    def test_derniere_version_pour_ce_hub(self):
+        def lue(ou="hub"):
+            self.relever(ou)
+            return derniere(str(self.t / ou))
+        self.avancer(entree("v1.0.1"))
+        self.assertIsNone(lue(), "étiquette hors de la liste : ce hub suit une branche")
+        self.avancer(entree("v1.0.0"))
+        self.assertEqual(lue(), ("v1.0.0", "v1.0.0"), "rien de plus récent")
+        for v in ("v1.0.2", "v1.0.10", "v1.1.0-rc.1", "v1.1.0-rc.2", "v1.2.0"):
+            self.publier(v)
+        toutes = [entree(v) for v in ("v1.0.0", "v1.0.2", "v1.0.10", "v1.1.0-rc.1", "v1.1.0-rc.2", "v9.0.0")]
+        self.avancer(*toutes, entree("v1.2.0", suspendue=True))
+        self.assertEqual(lue(), ("v1.0.0", "v1.0.10"), "ni candidate, ni suspendue, ni étiquette absente du dépôt")
+        self.cloner("rc", "--branch", "v1.1.0-rc.1")
+        self.assertEqual(lue("rc"), ("v1.1.0-rc.1", "v1.1.0-rc.2"))
+        self.cloner("haute", "--branch", "v1.2.0")
+        self.assertEqual(lue("haute"), ("v1.2.0", "v1.2.0"), "suspendue en place : jamais de recul")
+        self.git("haute", "merge", "-q", "--ff-only", "origin/main")
+        self.assertIsNone(lue("haute"), "au-delà de la dernière version : ce hub suit une branche")
+
+    def test_derniere_installable_avant_une_plus_haute_d_une_autre_lignee(self):
+        self.publier("v1.1.0")
+        self.git("dev", "checkout", "-q", "-b", "entretien", self.a)
+        for v in ("v1.0.1", "v1.0.2"):
+            self.git("dev", "commit", "-q", "--allow-empty", "-m", v)
+            self.git("dev", "tag", v)
+        self.git("dev", "checkout", "-q", "main")
+        self.git("dev", "merge", "-q", "--no-edit", "-s", "ours", "entretien")
+        self.git("dev", "push", "-q", "origin", "main", "--tags")
+        self.avancer(entree("v1.0.1"), entree("v1.0.2"), entree("v1.1.0"))
+        self.cloner("entretenu", "--branch", "v1.0.1")
+        self.relever("entretenu")
+        self.assertEqual(derniere(str(self.t / "entretenu")), ("v1.0.1", "v1.0.2"))
+
+    def test_derniere_ignore_un_numero_plus_haut_deja_contenu(self):
+        self.publier("v2.0.0")
+        self.publier("v1.5.0")
+        self.avancer(entree("v2.0.0"), entree("v1.5.0"))
+        self.cloner("desordre", "--branch", "v1.5.0")
+        self.relever("desordre")
+        self.assertEqual(derniere(str(self.t / "desordre")), ("v1.5.0", "v1.5.0"))
+
+    def test_derniere_dans_le_doute_ne_dit_pas_que_le_hub_suit_une_branche(self):
+        for brut in (b"{", doc(entree("v1.0.0", publiee_le="hier")), doc(entree("v1.0.0"), entree("v1.0.0"))):
+            self.avancer(brut=brut)
+            self.relever()
+            with self.assertRaises(Illisible):
+                derniere(str(self.hub))
 
 
 if __name__ == "__main__":

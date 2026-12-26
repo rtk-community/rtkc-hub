@@ -34,6 +34,7 @@
       verdicts: { off: "non suivie", quar: "quarantaine", muette: "muette", geo: "sans géométrie", pertes: "pertes de verrouillage", cadence: "cadence irrégulière", bon: "bon" },
       parMin: " / min", gigue: "gigue", sat: "sat.", score: "score",
       sansT: "Aucune base sur ce hub", sansX: "Reliez une première base (Bases › Liste et carte), puis suivez-la : ses mesures paraîtront ici.",
+      demoT: "Pas de mesures en mode démonstration", demoX: "Les bases montrées ailleurs sont fictives : elles n’envoient aucun signal. Les mesures paraîtront ici avec la première vraie base suivie.",
       sansMienneT: "Aucune base n’est rattachée à votre compte", sansMienneX: "Demandez à l’équipe de ce hub de rattacher la vôtre à votre compte : ses mesures paraîtront ici.", videT: "Aucune base pour ce filtre", videX: "Choisissez un autre filtre ou videz la recherche.",
       cielDe: function (mp) { return "Ciel de " + mp; }, ciel: "Ciel",
       cielAria: "Carte du ciel : position des satellites au-dessus de l'antenne",
@@ -107,6 +108,7 @@
       verdicts: { off: "not followed", quar: "quarantine", muette: "silent", geo: "no geometry", pertes: "loss of lock", cadence: "irregular rate", bon: "good" },
       parMin: " / min", gigue: "jitter", sat: "sats", score: "score",
       sansT: "No base on this hub", sansX: "Connect a first base (Bases › List and map), then follow it: its measurements will show here.",
+      demoT: "No measurements in demo mode", demoX: "The bases shown elsewhere are made up: they send no signal. Measurements will show here with the first real base followed.",
       sansMienneT: "No base is attached to your account", sansMienneX: "Ask this hub’s team to attach yours to your account: its measurements will show here.", videT: "No base for this filter", videX: "Pick another filter or clear the search.",
       cielDe: function (mp) { return mp + " sky"; }, ciel: "Sky",
       cielAria: "Sky plot: position of the satellites above the antenna",
@@ -244,7 +246,7 @@
   }
   function carte(icone, titre, droite, corps, cls) { return '<section class="p ' + cls + '">' + tete(icone, titre, droite) + corps + "</section>"; }
   function note(t) { return '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t + "</p>"; }
-  function puces(t, liste) {
+  function puces(t, liste, demo) {
     var n = { all: liste.length, on: 0, off: 0, issue: 0 };
     liste.forEach(function (b) { if (b.followed) { n.on++; } else { n.off++; } if (aRegarder(b)) { n.issue++; } });
     return '<div style="display:flex;gap:8px;flex-wrap:wrap">' + t.puces.map(function (p) {
@@ -252,7 +254,7 @@
       return VB.on(function () { st.filtre = p[0]; rendre(); }) + '<a href="#"' + (on ? ' aria-current="true"' : "") +
         ' style="display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:500;border:1px solid ' +
         (on ? "var(--ink);background:var(--ink);color:var(--bg)" : "var(--line);background:transparent;color:var(--ink2)") + '">' + p[1] +
-        '<span style="font-family:' + MONO + ';font-size:12px;opacity:.8">' + VB.nb(n[p[0]], 0, lg()) + "</span></a>";
+        '<span style="font-family:' + MONO + ';font-size:12px;opacity:.8">' + (demo ? "—" : VB.nb(n[p[0]], 0, lg())) + "</span></a>";
     }).join("") + "</div>";
   }
   function satsSys(b) {
@@ -288,8 +290,10 @@
     if (!so) { return sc === null ? "—" : VB.nb(sc, 0, l); }
     return so.court + " (" + so.detail + (so.dernier ? " · " + so.dernier : "") + ")";
   }
-  // Aucune base dans la liste : hub vide, ou propriétaire sans base à lui.
-  function sansListe(t, d) { return d.me && d.me.role === "owner" ? VB.vide("vide", t.sansMienneT, t.sansMienneX) : VB.vide("vide", t.sansT, t.sansX); }
+  // Aucune base dans la liste : hub vide, ou propriétaire sans base à lui ; en mode démonstration, le hub
+  // montre ailleurs des bases fictives, qui n'ont pas de mesures : ni « aucune base », ni zéro.
+  function enDemo(d) { return !d.liste.length && Vigie.demo(); }
+  function sansListe(t, d) { return enDemo(d) ? VB.vide("vide", t.demoT, t.demoX) : d.me && d.me.role === "owner" ? VB.vide("vide", t.sansMienneT, t.sansMienneX) : VB.vide("vide", t.sansT, t.sansX); }
   // Aucune base choisie : ne demande de choisir que s'il y a de quoi choisir.
   function sansChoix(t, d) { return d.liste.length ? VB.vide("vide", t.sansBaseT, t.sansBaseX) : sansListe(t, d); }
   function liste(t, d, l) {
@@ -311,7 +315,7 @@
           '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + scoreCellule(b, vd, l) + "</td></tr>";
       }), 900);
     }
-    return carte("antenna", titre, t.basesN(v.length, VB.nb(v.length, 0, l)), corps, "c12");
+    return carte("antenna", titre, enDemo(d) ? "—" : t.basesN(v.length, VB.nb(v.length, 0, l)), corps, "c12");
   }
 
   // ---- ciel
@@ -430,7 +434,7 @@
   function sansEph(liste) { return liste.filter(function (b) { return frais(b) && num(b.n_geo) > 0 && !b.eph_in_stream; }).length; }
   function panneauReseau(t, d, l) {
     var suivies = d.liste.filter(function (b) { return b.followed; }).length;
-    var lignes = VB.kv(t.suivies, t.sur(VB.nb(suivies, 0, l), VB.nb(d.liste.length, 0, l)));
+    var lignes = VB.kv(t.suivies, enDemo(d) ? "—" : t.sur(VB.nb(suivies, 0, l), VB.nb(d.liste.length, 0, l)));
     if (!staff(d.me)) {
       lignes += VB.kv(t.messagesSans, t.reserve, "var(--mut)") + VB.kv(t.salves, t.reserve, "var(--mut)") + VB.kv(t.debit, t.reserve, "var(--mut)");
     } else {
@@ -439,9 +443,9 @@
       lignes += VB.kv(debut ? t.messages(debut) : t.messagesSans, !cp || cp.erreur ? "—" : cp.enabled === false ? t.collecteEteinte : grand(Number(cp.messages) || 0, t, l), cp && cp.enabled === false ? "var(--mut)" : null);
       var sk = fl && !fl.erreur ? fl.sky : null;
       lignes += VB.kv(t.salves, sk && num(sk.conform_pct) !== null ? VB.nb(num(sk.conform_pct), 1, l) + " %" : "—");
-      lignes += VB.kv(t.debit, fl && !fl.erreur && fl.total ? debit((Number(fl.total.rx_bytes) || 0) / ((Number(fl.minutes) || 60) * 60), t, l) : "—");
+      lignes += VB.kv(t.debit, !enDemo(d) && fl && !fl.erreur && fl.total ? debit((Number(fl.total.rx_bytes) || 0) / ((Number(fl.minutes) || 60) * 60), t, l) : "—");
     }
-    lignes += VB.kv(t.sansEph, VB.nb(sansEph(d.liste), 0, l) + " · " + t.placees);
+    lignes += VB.kv(t.sansEph, enDemo(d) ? "—" : VB.nb(sansEph(d.liste), 0, l) + " · " + t.placees);
     return carte("cast", t.reseau, t.derniereHeure, lignes, "c12");
   }
 
@@ -521,12 +525,12 @@
   function resume(t, d, l) {
     var f = d.liste.filter(frais), geo = f.filter(function (b) { return num(b.n_geo) > 0; });
     var cad = f.map(function (b) { return num(b.cadence_s); }).filter(function (v) { return v !== null; }).sort(function (a, b) { return a - b; });
-    var non = d.liste.filter(function (b) { return !b.followed; }).length;
+    var demo = enDemo(d), non = d.liste.filter(function (b) { return !b.followed; }).length;
     return '<section class="p c12">' + tete("check", t.resume, "") +
-      VB.kv(t.recentes, VB.nb(f.length, 0, l)) + VB.kv(t.cielDispo, VB.nb(geo.length, 0, l)) +
-      VB.kv(t.ephAutres, VB.nb(sansEph(d.liste), 0, l) + " · " + t.sansEphFlux) +
+      VB.kv(t.recentes, demo ? "—" : VB.nb(f.length, 0, l)) + VB.kv(t.cielDispo, demo ? "—" : VB.nb(geo.length, 0, l)) +
+      VB.kv(t.ephAutres, demo ? "—" : VB.nb(sansEph(d.liste), 0, l) + " · " + t.sansEphFlux) +
       VB.kv(t.cadMed, cad.length ? VB.nb(cad[cad.length >> 1], 2, l) + " s" : "—") +
-      VB.kv(t.aRegarder, VB.nb(d.liste.filter(aRegarder).length, 0, l)) +
+      VB.kv(t.aRegarder, demo ? "—" : VB.nb(d.liste.filter(aRegarder).length, 0, l)) +
       (non ? note(t.nonSuivies(VB.nb(non, 0, l), operateur(d.me))) : "") + "</section>";
   }
   // Authentification Galileo (OSNMA) : état lu par la Station dans le récepteur, rendu par le hub
@@ -595,7 +599,7 @@
     var t = T[l];
     VB.reg();
     var tetePage = VB.ph(t.titre, t.phrase, operateur(d.me) ? VB.on(function () { suivre(); }) + VB.btn(t.suivre, "plus") : "");
-    return tetePage + puces(t, d.liste) + '<div class="g">' + liste(t, d, l) + panneauCiel(t, d, l) + panneauCourbes(t, d, l) + panneauReseau(t, d, l) + "</div>" +
+    return tetePage + puces(t, d.liste, enDemo(d)) + '<div class="g">' + liste(t, d, l) + panneauCiel(t, d, l) + panneauCourbes(t, d, l) + panneauReseau(t, d, l) + "</div>" +
       "<!-- vigie:ajouts -->" + '<div class="g">' + choix(t, d) + detail(t, d, l) + cnrElevation(t, d, l) + resume(t, d, l) + osnma(t, d, l) + rtcm(t, d, l) + "</div>";
   }
 

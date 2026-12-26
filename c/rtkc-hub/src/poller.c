@@ -21,6 +21,7 @@
 #include "bases_absentes.h"
 #include "castercfg.h"
 #include "rovers_comptes_db.h"
+#include "rovers_comptes.h"
 #include "castreg_muette.h"
 #include "fenetres.h"
 #include "rover_controles.h"
@@ -249,16 +250,18 @@ static bool starts(const char *s, size_t n, const char *p)
 }
 
 const char *mh_session_kind(const char *kind, size_t kl, const char *ua, size_t ual, bool has_ua,
-			    const char *mp, size_t mpl, bool has_mp)
+			    const char *mp, size_t mpl, bool has_mp, const char *user, size_t ul)
 {
 	bool internal = has_ua && starts(ua, ual, "NTRIP RtkcHub-internal");
 	bool vbsd = has_ua && starts(ua, ual, "NTRIP vbs-engine");
 	bool client = kl == 6 && !memcmp(kind, "client", 6);
 	bool upstream = kl == 14 && !memcmp(kind, "source_fetcher", 14) && has_mp && memchr(mp, '/', mpl);
-	if (internal && client)
-		return "hub";
+	/* Le moteur VBS se connecte avec le compte de service quand son mot de passe est réglé : son agent passe
+	 * d'abord, sinon ses flux ne seraient plus comptés. */
 	if (vbsd && client)
 		return "vbsd";
+	if (client && (internal || (user && ul == sizeof MH_RC_SERVICE - 1 && !memcmp(user, MH_RC_SERVICE, ul))))
+		return "hub";
 	if (upstream)
 		return "vbs_upstream";
 	return nullptr; /* le genre du caster tel quel */
@@ -1142,6 +1145,17 @@ static int rv_observe(mh_poller *p, mh_db *db, const mh_cnet_session *s, int64_t
 		if (!mh_db_ok(r))
 			return dberr(r, "résumé du rover", err, el);
 		PQclear(r);
+		char stamp[96];
+		if (last && last->t_ms <= now_ms + 5000 && ms_ts(last->t_ms, stamp)) {
+			const char *params[] = {ids, stamp};
+			r = mh_q(db, "INSERT INTO rover_derniere_position(session_id,at) VALUES ($1,$2) "
+				     "ON CONFLICT(session_id) DO UPDATE SET at=excluded.at "
+				     "WHERE rover_derniere_position.at IS DISTINCT FROM excluded.at",
+				 2, params, nullptr);
+			if (!mh_db_ok(r))
+				return dberr(r, "heure GGA", err, el);
+			PQclear(r);
+		}
 	}
 
 	/* signalements de la session : écrits quand ils changent, rafraîchis chaque minute */
@@ -1356,6 +1370,16 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		snprintf(err, el, "base injoignable");
 		goto out;
 	}
+	if (!p->positions_nettoyees) {
+		PGresult *old = mh_q(db, "DELETE FROM rover_derniere_position d USING sessions s "
+				     "WHERE s.id=d.session_id AND s.ended_at IS NOT NULL", 0, nullptr, nullptr);
+		if (!mh_db_ok(old)) {
+			dberr(old, "nettoyage des heures GGA", err, el);
+			goto out;
+		}
+		PQclear(old);
+		p->positions_nettoyees = true;
+	}
 	if (p->failures >= 2)
 		mh_alert_resolve(db, "caster:down");
 	p->failures = 0;
@@ -1418,9 +1442,10 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		const unsigned t[1] = {MH_OID_INT8_ARRAY};
 		r = mh_buf_failed(&arr) ? nullptr
 					: mh_qt(db,
-						"UPDATE sessions SET ended_at = last_seen_at,\n"
+						"WITH closed AS (UPDATE sessions SET ended_at = last_seen_at,\n"
 						"                    lat = round(lat::numeric, 1)::float8, lon = round(lon::numeric, 1)::float8\n"
-						"              WHERE ended_at IS NULL AND caster_id = ANY($1)",
+						"              WHERE ended_at IS NULL AND caster_id = ANY($1) RETURNING id) "
+						"DELETE FROM rover_derniere_position d USING closed WHERE d.session_id=closed.id",
 						1, v, nullptr, t);
 		mh_buf_free(&arr);
 		if (!mh_db_ok(r)) {
@@ -1451,7 +1476,7 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 			continue;
 		const char *kk = mh_session_kind(s->kind.p, s->kind.n, s->user_agent.p, s->user_agent.n,
 						 s->user_agent.p != nullptr, s->mountpoint.p, s->mountpoint.n,
-						 s->mountpoint.p != nullptr);
+						 s->mountpoint.p != nullptr, s->user.p, s->user.n);
 		if (has_nul(s->kind) || has_nul(s->mountpoint) || has_nul(s->virtual_mountpoint) || has_nul(s->ip) ||
 		    has_nul(s->user_agent)) {
 			snprintf(err, el, "session %" PRId64 " : octet nul dans un texte", s->id);
@@ -1503,7 +1528,7 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 			       "                                   received_bytes, sent_bytes, lat, lon, distance_km, rtt_us, vbs_active, user_hash)\n"
 			       "             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), $9, $10, $11, $12, $13, $14, $15, $16)\n"
 			       "             ON CONFLICT (caster_id) WHERE ended_at IS NULL DO UPDATE SET\n"
-			       "               last_seen_at = now(), mountpoint = EXCLUDED.mountpoint, virtual_mountpoint = EXCLUDED.virtual_mountpoint,\n"
+			       "               last_seen_at = now(), kind = EXCLUDED.kind, mountpoint = EXCLUDED.mountpoint, virtual_mountpoint = EXCLUDED.virtual_mountpoint,\n"
 			       "               received_bytes = EXCLUDED.received_bytes, sent_bytes = EXCLUDED.sent_bytes,\n"
 			       "               lat = COALESCE(EXCLUDED.lat, sessions.lat), lon = COALESCE(EXCLUDED.lon, sessions.lon),\n"
 			       "               distance_km = EXCLUDED.distance_km, rtt_us = EXCLUDED.rtt_us, vbs_active = EXCLUDED.vbs_active,\n"
@@ -1513,7 +1538,7 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		int64_t sid = mh_db_ok(r) && PQntuples(r) == 1 ? mh_db_i64(r, 0, 0) : 0;
 		/* Comptes des rovers (propre au hub C) : session ouverte avec un compte, notée à son
 		 * journal (ni adresse ni position). Un échec n'arrête pas le relevé des sessions. */
-		if (sid > 0 && mh_ostr_eq(s->kind, "client", 6) && s->user.p && s->user.n && !hub_user(s->user)) {
+		if (sid > 0 && !kk && mh_ostr_eq(s->kind, "client", 6) && s->user.p && s->user.n && !hub_user(s->user)) {
 			char jerr[256];
 			if (mh_rc_journal_relever(db, sid, s->user.p, s->user.n, t_mp, started, s->sent_bytes, jerr,
 						  sizeof jerr) != 0)
@@ -2078,6 +2103,35 @@ bool mh_qc_stalled(mh_poller *p, int64_t monitored, int64_t alive, bool has_qc, 
 	return now_ms >= p->qc_deadline_ms;
 }
 
+/* Un agent arrêté ne livre plus de métriques. Sa dernière date persiste après purge. */
+void mh_check_agent(mh_poller *p, mh_db *db)
+{
+	struct timespec t;
+	if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) {
+		mh_warn("agent de la machine : horloge indisponible");
+		return;
+	}
+	int64_t ms = (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+	if (!p->horloge_hote) {
+		p->debut_hote_ms = ms;
+		p->horloge_hote = true;
+	}
+	PGresult *r = mh_q(db, "SELECT inventory <> '{}'::jsonb, extract(epoch FROM now() - updated_at)::float8"
+			   " FROM host_state WHERE id = 1", 0, nullptr, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1 || PQgetisnull(r, 0, 0) || PQgetisnull(r, 0, 1)) {
+		mh_warn("agent de la machine : état illisible");
+		PQclear(r);
+		return;
+	}
+	const char *jeton = p->cfg->host_agent_token;
+	int constat = mh_hote_muette(jeton && *jeton, mh_db_bool(r, 0, 0), ms - p->debut_hote_ms,
+				      strtod(PQgetvalue(r, 0, 1), nullptr));
+	PQclear(r);
+	if (constat >= 0)
+		alert_set(db, constat == 1, "host:agent", "warning", "serveur", nullptr,
+			  "la machine ne donne plus de nouvelles depuis plus de 10 min");
+}
+
 void mh_check_hub_services(mh_poller *p, mh_db *db)
 {
 	PGresult *r = mh_q(db,
@@ -2333,6 +2387,7 @@ void mh_poll_minute(mh_poller *p)
 	if (mh_receivers_check_stalled(db, err, sizeof err) != 0)
 		mh_warn("ordres firmware sans suite : %s", err);
 	mh_check_hub_services(p, db);
+	mh_check_agent(p, db);
 	/* Rovers distincts (collecte.h) : rien si la collecte est éteinte. */
 	if (mh_collecte_distincts_relever(db, err, sizeof err) != 0)
 		mh_warn("rovers distincts : %s", err);

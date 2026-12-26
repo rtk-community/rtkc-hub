@@ -439,6 +439,8 @@ def main():
     verifier(pile.demarrer(), 'le hub démarre')
     port = pile.h.port
     jeton = ad.connexion(port)
+    statut, _ = requete(port, 'PUT', '/api/v1/ppp/adoption/settings', {'min_n': 60}, jeton=jeton)
+    verifier(statut == 200, 'minimum explicite de 60 pour ces scénarios')
     verifier(bool(jeton), 'connexion de l\'administrateur')
 
     # --- P1 : repère au sol sans hauteur : le relais refuse, le dit, et ne publie rien.

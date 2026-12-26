@@ -144,8 +144,25 @@
     "ou": "version = 192 AND description = 'near bases'",
     "raison": "migration 0192 (table base_near : bases retirées de NEAR par un opérateur ou d'office, hub C seulement, docs/hub-c/near-bases.md) : absente de la référence figée du Rust ; seule sa ligne est mise de côté",
     "commit": "e268f51"
+   },
+   {
+    "ou": "version = 193 AND description = 'rover derniere position'",
+    "raison": "migration 0193 : date de la dernière position d’un rover dans le hub C. La référence ne contient pas cette migration.",
+    "commit": "5199a1b",
+    "requise": true
+   },
+   {
+    "ou": "version = 194 AND description = 'moderation mouvement vu'",
+    "raison": "migration 0194 : conservation des constats de mouvement déjà lus. Seule la ligne de cette migration du hub C est supplémentaire.",
+    "commit": "4af1dc7",
+    "requise": true
    }
   ],
+  "rover_derniere_position": {
+   "ou": "true",
+   "raison": "Dernier relevé de position de chaque rover, propre au Hub C depuis la migration 0193. Le Hub de référence ne lit et ne renseigne pas cette table.",
+   "commit": "5199a1b"
+  },
   "base_ppp_mean_settings": {
    "ou": "true",
    "raison": "réglages (repère, point, hauteur, antenne) avec lesquels la moyenne PPP de base_ppp_state a été calculée (migration 0191, table du hub C seulement) : une moyenne calculée avec d'autres réglages que ceux de la base, ou sans réglages notés, n'est pas adoptable (docs/hub-c/adoption-ppp.md) ; le hub Rust ne l'écrit ni ne la lit",
@@ -664,7 +681,9 @@
     "statut": 200,
     "contient": "\"etat\": \""
    },
-   "raison": "adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
+   "sql_avant": "UPDATE base_ppp_state SET at = now(), fixed = true WHERE mountpoint IN ('LYON1', 'PARIS2')",
+   "sql_apres": "UPDATE base_ppp_state SET at = CASE mountpoint WHEN 'LYON1' THEN timestamptz '2026-11-20 10:00:00.25+00' END, fixed = (mountpoint = 'LYON1') WHERE mountpoint IN ('LYON1', 'PARIS2')",
+   "raison": "le hub C n'adopte que si la dernière solution est fixe et a moins de 10 minutes ; le scénario figé pose une solution ancienne (LYON1) ou flottante (PARIS2), que le Rust adopte quand même. Dans la base du C seulement, la solution est rendue fixe et récente le temps de la requête, puis remise comme dans le scénario ; les refus sont essayés par tools/essai_adoption_ppp.py. Adoption PPP réussie : le hub C rend en plus la fiche d'adoption (numéro, état « enregistrée, diffusion en attente » ou « aucun relais », génération, sourcetable), rejeu et déjà en vigueur ; la référence et l'historique sont écrits dans une seule transaction (comparés tels quels dans bases et base_positions)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md"
   },
   {
@@ -772,7 +791,7 @@
   },
   {
    "sql": "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
-   "raison": "minimum du serveur pour l'adoption PPP (propre au hub C, 60 par défaut) ramené à 1 dans la base du C, pour que l'adoption « min_n bornée à 1 » du scénario moteur_ppp se compare au Rust, qui n'a pas ce minimum ; la ligne posée est déclarée dans « tables » (settings)",
+   "raison": "minimum du serveur pour l'adoption PPP (propre au hub C, 720 par défaut) ramené à 1 dans la base du C, pour que l'adoption « min_n bornée à 1 » du scénario moteur_ppp se compare au Rust, qui n'a pas ce minimum ; la ligne posée est déclarée dans « tables » (settings)",
    "decision": "critères gelés de l'adoption PPP (docs/hub-c/adoption-ppp-criteres.md, commit b0c5650), écart voulu décrit dans docs/hub-c/adoption-ppp.md",
    "commit": "b0c5650"
   },

@@ -713,7 +713,7 @@ async function phaseCaster(a, session, lecture) {
   ok(pa.includes('Origine Locale (la station se connecte au hub)') && pa.includes('Adresse VPN aucune'), 'proprio-acces : origine et VPN (API)');
   eq(await f.p.locator('[data-lang]:not([hidden]) #rg-proprio option:checked').innerText(), 'proprio', 'proprio : propriétaire choisi (API owner_id)');
   const liensAutres = await f.panneau('Autres données').getByRole('link').evaluateAll((as) => as.map((x) => x.getAttribute('href')));
-  ok(liensAutres.includes('signal.html') && liensAutres.includes('ginan.html#ppp-bases') && !liensAutres.some((h) => /^\/#\//.test(h || '')),
+  ok(liensAutres.includes('signal.html') && liensAutres.includes('positions.html#ppp-bases') && !liensAutres.some((h) => /^\/#\//.test(h || '')),
     'autres : liens vers les pages Vigie (signal, PPP), aucun vers l\'ancienne interface (' + liensAutres.join(' ') + ')');
   // Base jamais validée (AUD4, « à valider ») : la pause ne contourne pas la validation (audit du 16/12).
   const etatsProposes = async () => f.p.locator('[data-lang]:not([hidden]) #rg-etat option').evaluateAll((os) => os.map((o) => o.value));

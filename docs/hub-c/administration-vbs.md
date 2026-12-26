@@ -6,7 +6,7 @@ Les neuf opérations ci-dessous existent dans le serveur C du Hub. Elles restent
 
 1. Ne rien régler pour les garder ouvertes. Avec `VBS_ADMIN=0` dans l’environnement du Hub (service recréé), les neuf routes répondent 404 ; toute autre valeur, ou l’absence de la variable, les laisse ouvertes.
 2. Vérifier `administration` dans `GET /api/v1/vbs/settings` avec un compte habilité. Ce réglage est indépendant de `VBS_ENABLE`. Il ne lance aucun moteur.
-3. En exploitation, ouvrir **Fonctions**, puis la rubrique voulue, ou **Réseau › VBS**. La consultation est ouverte aux lecteurs de l’équipe. Les modifications demandent le rôle opérateur ou administrateur et une confirmation.
+3. En exploitation, ouvrir **Fonctions**, puis la rubrique voulue, ou **Réseau › NEAR et VBS › VBS**. La consultation est ouverte aux lecteurs de l’équipe. Les modifications demandent le rôle opérateur ou administrateur et une confirmation.
 
 Les outils sont masqués dans Vigie pendant la démonstration ou lorsque le mode est indéterminé. Les écritures de cette page déclarent le contexte d’exploitation. Si la démonstration a commencé entre-temps, le Hub les refuse. Un client d’API distinct doit envoyer lui aussi `X-Vigie-VBS: exploitation` pour bénéficier de cette vérification de contexte.
 

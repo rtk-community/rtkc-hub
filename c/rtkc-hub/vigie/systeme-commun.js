@@ -52,7 +52,7 @@ var Systeme = (function () {
     o = o || {};
     // Refusé par le hub et par la machine pendant une mise à jour du hub, ou qui effacerait celle qui est demandée
     // (o.maj) : grisé, raison écrite par gele(). « Annuler la demande » de mise à jour (o.maj: "annuler") reste actif avant le début.
-    if (o.maj && gelee() && !(o.maj === "annuler" && gelee() === "demande")) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
+    if (o.desactive || (o.maj && gelee() && !(o.maj === "annuler" && gelee() === "demande"))) { return '<button type="button" disabled style="' + BTN + 'background:transparent;color:var(--mut);border:1px solid var(--line);cursor:not-allowed">' + (o.icone ? ico(o.icone, 16, null, 2) : "") + libelle + "</button>"; }
     var st = BTN + (o.plein ? "background:var(--ink);color:var(--onacc);border:1px solid var(--ink)"
       : o.danger ? "background:var(--warn);color:var(--onacc);border:1px solid var(--warn)"
         : "background:transparent;color:var(--ink);border:1px solid var(--line)");
@@ -70,11 +70,11 @@ var Systeme = (function () {
   // Interrupteur : vert quand c'est allumé. Avec o.act, un vrai bouton (role=switch : clic, Espace, Entrée) relié
   // comme les autres ; sans action (droits insuffisants), une image qui montre seulement l'état.
   function interrupteur(on, aria, o) {
-    var actif = !!(o && o.act);
-    var st = "position:relative;display:inline-block;width:38px;height:22px;border-radius:11px;flex:none;background:" + (on ? "var(--ok)" : "var(--line)");
-    var rond = '<span style="position:absolute;top:3px;left:' + (on ? 19 : 3) + "px;width:16px;height:16px;border-radius:50%;background:" + (on ? "var(--bg)" : "var(--mut)") + '"></span>';
-    return actif ? '<button type="button" role="switch" aria-checked="' + !!on + '" aria-label="' + esc(aria) + '" style="' + st + ';border:0;padding:0;cursor:pointer" data-vr="' + rendu + ":" + marque(o) + '">' + rond + "</button>"
-      : '<span role="img" aria-label="' + esc(aria) + '" style="' + st + '">' + rond + "</span>";
+    var actif = !!(o && o.act), grand = o && o.grand;
+    var attr = ' class="interrupteur' + (grand ? ' gd' : '') + '" data-on="' + !!on + '" aria-label="' + esc(aria) + '"';
+    return actif ? '<button type="button" role="switch" tabindex="0"' + attr +
+      (o.cle ? ' data-cle="' + esc(o.cle) + '"' : '') + ' aria-checked="' + !!on + '" data-vr="' + rendu + ":" + marque(o) + '"><span></span></button>'
+      : '<span role="img"' + attr + '><span></span></span>';
   }
   // Bouton icône (.ib) des tableaux, avec son nom pour les lecteurs d'écran.
   function boutonIcone(nom, icone, act, donnee) {
@@ -176,6 +176,10 @@ var Systeme = (function () {
   }
   // Message (.msg des pages de connexion) : sorte « ok », « warn » ou « err ».
   function message(sorte, texte, id) {
+    if (sorte === "mut") {
+      return '<p class="msg" role="status"' + (id ? ' id="' + id + '"' : "") +
+        ' style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--p2);color:var(--ink2)">' + texte + "</p>";
+    }
     var c = sorte === "err" ? "err" : sorte === "warn" ? "warn" : "ok";
     return '<p class="msg"' + (id ? ' id="' + id + '"' : "") + ' role="' + (c === "err" ? "alert" : "status") + '" style="margin:12px 0 0;display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45;border:1px solid color-mix(in srgb,var(--' +
       c + ") 45%,transparent);background:color-mix(in srgb,var(--" + c + ') 10%,transparent);color:var(--ink)">' + texte + "</p>";

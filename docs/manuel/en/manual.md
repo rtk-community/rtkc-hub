@@ -82,12 +82,17 @@ base, the hub and caster, or an SSR provider: `docs/materiel/micro-ordinateurs.m
 ### Installation
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/rtk-community/rtkc-hub && cd rtkc-hub
-sudo ./deploy/install.sh
+sudo apt-get update && sudo apt-get install -y curl ca-certificates
+curl -fsSLO https://github.com/rtk-community/rtkc-hub/raw/main/deploy/installer-debian.sh
+sudo bash installer-debian.sh
 ```
 
-The script installs Docker, time synchronisation, security updates and WireGuard, generates the
+On a freshly installed Debian 13, this script upgrades the system once you agree, downloads the latest
+published release, verifies its signature and runs `deploy/install.sh` in `/opt/rtkc-hub`. After a
+reboot or a dropped connection, run the same command again. Details (in French):
+[`docs/exploitation.md`](../../exploitation.md#installation-sur-une-debian-13-neuve).
+
+`deploy/install.sh` installs Docker, time synchronisation, security updates and WireGuard, generates the
 secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), builds the images
 (15 to 30 min the first time), starts the stack and displays the back-office address and the
 `admin` password.
@@ -102,11 +107,13 @@ secrets in `.env`, downloads the IGS antenna file (`data/antex/igs20.atx`), buil
 ### Updating
 
 ```bash
-cd ~/rtkc-hub
+cd /opt/rtkc-hub       # or the folder the hub was cloned into
 sudo ./deploy/update.sh
 ```
 
 Database backup, code retrieval, rebuild, migrations, restart.
+If a published release is installed, the command takes the latest published release; otherwise,
+the latest code of the followed branch. `sudo ./deploy/update.sh main` always takes the latest code of `main`.
 Without new code: « Déjà à jour » (already up to date), nothing is interrupted. **Do not power off or
 restart the machine meanwhile**; after an interruption, run the same command again.
 `docker compose` commands must be run **from the hub folder**.
@@ -172,7 +179,7 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
   Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
   (Alerts, Reports, AI agents, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
-  GNSS processing, Weather and ionosphere) · **System** (Server, Updates, Public casters, Resources, Move data to SSD, Accounts).
+  SSR and PPP, Weather and ionosphere) · **System** (Server, Updates, Public casters, Public pages, Disks, Accounts).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
   addresses have not changed: an old link or bookmark opens the same page. The "owner" role only
   sees its own bases.
@@ -386,6 +393,13 @@ ITRF2020 and ETRF2000.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view
   (team only), limited retention, erasure on request; public page `/vie-privee`.
 
+### Base moderation and antenna movement
+
+In **Bases › Moderation**, find a mountpoint to inspect evidence and available actions.
+In **What the hub does by itself › Advanced**, both offsets are in centimetres and the duration in minutes.
+The cut limit must exceed the warning limit. Notify does not automatically adopt new positions.
+Adopting a position does not itself put the base back in service.
+
 ---
 
 <a id="caster"></a>
@@ -401,6 +415,12 @@ ITRF2020 and ETRF2000.
   `docker-compose.yml` (steps at the top of `caster.yaml`).
 - **SSR sources over TLS**: **TLS** checkbox of the source (port 443 by default), certificate verified.
 
+### Correction paths
+
+In **Network › Corrections**, follow the service line to the rovers.
+Expand it to see the measurements. Grey indicates unavailable data.
+**Connections** opens the sessions. Transformation rules are under **Caster**.
+
 ---
 
 <a id="engine"></a>
@@ -408,7 +428,7 @@ ITRF2020 and ETRF2000.
 
 ### SSR sources and combination
 
-**GNSS processing** page (formerly Engine) › sources: host, port, TLS, mountpoint, failover group and priority,
+In **Network › SSR and PPP › SSR sources**, enter the host, port, TLS, mountpoint, failover group and priority,
 credentials (stored server-side, never displayed again) or environment variable.
 
 - **Read sourcetable**: reads the **public** sourcetable of the given caster, **without
@@ -428,8 +448,8 @@ example `COMPOSE_PROFILES=vbs,ginan`), then run `docker compose up -d ginan`. On
 first build the image and give its name in `GINAN_IMAGE`; the step by step is in
 `deploy/ginan/README.md`. On a rented server,
 `sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
-does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch at the top of the **Ginan**
-sub-tab of the **GNSS processing** page. The switch does not install the program: without it, the
+does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch in **Network › SSR and PPP › Ginan**.
+Open **Memory and cores for Ginan** to see its resource budget. The switch does not install the program: without it, the
 page says so and nothing is published. Default limits: 8 GB of memory and 4 cores for the computation
 (`GINAN_MEMORY`, `GINAN_CPUS`), 1 GB for its database; disk space has not been measured. Until
 starting orbits are chosen, the setting is “combined output”; if the SSR combination is off, Ginan
@@ -504,6 +524,10 @@ docker compose exec ppp gnss-ppp post --rtcm <file> --near <unix time> --sp3 …
   --atx /var/lib/hub/antex/igs20.atx --antenna "<ANTEX name>" --arp-height <m> --json resultat.json
 ```
 
+### Base positions
+
+Under **Network › SSR and PPP › Base positions**, unchecked bases are separate from measured bases. The server provides the minimum sample count for adoption. **Adopt** needs a fixed solution less than 10 minutes old; the page shows the value, reads it again just before saving and asks you again if it changed by more than 5 mm.
+
 ---
 
 <a id="vbs"></a>
@@ -511,7 +535,7 @@ docker compose exec ppp gnss-ppp post --rtcm <file> --near <unix time> --sp3 …
 
 The `VBS` mountpoint serves each rover a virtual station computed by `vbsd`
 (a free VBS service) from the neighbouring bases. Activation: an administrator clicks
-**Turn the VBS on** in Vigie (**Network › VBS**), without restarting the server (**Turn the VBS
+**Turn the VBS on** in Vigie (**Network › NEAR and VBS › VBS**), without restarting the server (**Turn the VBS
 off** does the opposite; every change is logged). `VBS_ENABLE=1` is only the starting value, as
 long as nothing has been set in Vigie. While the VBS is off, the caster never contacts `vbsd`: the
 hub removes the `vbs:` block from its configuration and reloads it (and puts it back when turned on).
@@ -1134,7 +1158,7 @@ line, not redone.
   `usb-storage.quirks=VID:PID:u`), disk detected but not mounted, and **SSD mounted but not used by
   the Station** with the reasons (read-only for the service, which only writes to
   its configuration folder and its data folder; folder owned by another account; relative
-  recording folder, hence under the configuration folder) and a pointer to **System › Disks and data › SSD move**;
+  recording folder, hence under the configuration folder) and a pointer to **System › Disks**;
   USB devices (over-current, enumeration errors, UAS), kernel log summary, boots and **abrupt
   shutdowns**.
 - **Logs**, as in RTKBase: the **station** log (since its start), the **service** journal
@@ -1448,7 +1472,7 @@ role = "ephemeris"
 
 This input never takes the receiver's place (it counts neither for failover nor as a backup
 input): only its ephemerides pass, while the receiver sends observations, and never an ephemeris
-the receiver just sent itself. The hub configures the stream in GNSS processing › SSR (`eph_enabled`,
+the receiver just sent itself. The hub configures the stream in Network › SSR and PPP › SSR sources (`eph_enabled`,
 `eph_mountpoint`).
 
 ### Receiver profiles (review)
@@ -1949,7 +1973,7 @@ the window is recorded but nothing reads it.
 
 **Where to declare it.**
 
-- In the **C hub** back-office: **System › Server** menu, **Maintenance windows** tab (declare and
+- In the **C hub** back-office: **System › Standby › State and controls** menu, **Maintenance windows** section (declare and
   cancel: administrator; read: staff). **Off by default**: set `MH_MAINTENANCE_DIR` in the C hub's
   configuration, as an absolute path: the folder where the bench reads the `fenetres.jsonl` file,
   `/var/lib/rtkc/maintenance` on the hub machine (old folder accepted) (if the hub runs in a container, that folder
@@ -2002,7 +2026,7 @@ snapshots) only with `--appliquer`, never writes to the database (read-only sess
 stops nothing. It is **off by default** (`actif=non`, exit code 3). Its output holds table and column
 names, numbers and fingerprints only: no data row, no password.
 
-Settings live in the **C hub** back-office (**System › Server**, **Cutover checks** tab; staff can
+Settings live in the **C hub** back-office (**System › Standby › State and controls**, **Cutover checks** section; staff can
 read, administrators can change), closed by default and opened with `MH_BASCULE_DIR` (absolute path of
 the settings and snapshots folder). Changes are still made on the command line with `--appliquer`; the
 page runs nothing.
@@ -2025,8 +2049,8 @@ list.
 
 The former Rust hub sets no policy: there the tab shows "Disponible avec le hub C".
 
-**Where:** **System › Server** menu, **Sécurité** tab. All staff can see the tab; only an
-administrator can change the mode.
+Under **System › Public pages**, expand **Advanced**.
+All staff can view the settings. Only an administrator can change the mode.
 
 **Two modes:**
 

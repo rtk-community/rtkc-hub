@@ -59,15 +59,23 @@ NODISCARD static inline bool mh_position_antenne_lue(const PGresult *r, int i, i
 	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, " SQL_POINT_COLONNES                        \
 	" FROM bases b WHERE b.mountpoint = $1 AND b.ref_x IS NOT NULL"
 
+/* Moyenne ou écart montré avant l'accord : à 5 mm près de la valeur écrite. Un calcul en marche bouge
+ * sa moyenne de bien moins entre deux lectures ; une antenne déplacée, de bien plus. */
+#define MH_ADOPTION_ECART_VU_M 0.005
+
 /* Alignement sur le réseau (SQL_ENG_NETWORK_ADOPT) : la solution ne dit pas son point, elle n'est pas
- * enregistrée comme repère au sol. Même filtre et mêmes colonnes ; puis les bases écartées. */
+ * enregistrée comme repère au sol. Même filtre et mêmes colonnes ; $2 à $4, écart montré avant l'accord
+ * (E, N, U ; NULL sans objet), à $5 mètres près. Puis les bases écartées. */
 #define SQL_RESEAU_ALIGNABLES                                                                      \
 	" n.mountpoint = b.mountpoint AND n.identifiable AND n.updated_at > now() - interval '10 minutes'" \
 	" AND ($1::text[] IS NULL OR b.mountpoint = ANY($1))"
 #define SQL_RESEAU_ALIGNER_POINT                                                                   \
 	"UPDATE bases b SET ref_x = n.x, ref_y = n.y, ref_z = n.z, ref_source = 'réseau', updated_at = now()" \
 	" FROM base_network n WHERE" SQL_RESEAU_ALIGNABLES " AND b.ref_point IS DISTINCT FROM 'marker'" \
+	" AND ($2::float8 IS NULL OR sqrt((n.de - $2)^2 + (n.dn - $3)^2 + (n.du - $4)^2) <= $5)"      \
 	" RETURNING b.mountpoint, n.de, n.dn, n.du, n.x, n.y, n.z"
+/* Une base alignable reste-t-elle après un refus ? Alors c'est l'écart montré ($2 à $4) qui a changé. */
+#define SQL_RESEAU_ALIGNABLE "SELECT 1 FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES " LIMIT 1"
 #define SQL_RESEAU_ECARTEES                                                                        \
 	"SELECT b.mountpoint FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES                \
 	" AND b.ref_point = 'marker' ORDER BY b.mountpoint"

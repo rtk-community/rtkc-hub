@@ -32,6 +32,8 @@
 
 /* Taille par défaut du jeu fictif. */
 #define MH_DEMO_NB_BASES 12
+#define MH_DEMO_VBS_POINT "VBS"
+#define MH_DEMO_SSR_POINT "DEMO_SSR0"
 #define MH_DEMO_NB_ROVERS 20
 /* Taille la plus grande (banc de charge, variable de développement MH_MODE_DEMO_TAILLE). */
 #define MH_DEMO_MAX_BASES 20000
@@ -95,6 +97,7 @@ bool mh_demo_actif(struct mh_ctx *c);
 void mh_demo_demarrer(void);
 /* Retour au jeu par défaut (mémoire rendue). */
 void mh_demo_liberer(void);
+int mh_demo_corrections(json_t *doc);
 int mh_demo_nb_bases(void);
 int mh_demo_nb_rovers(void);
 /* Base ou rover fictif de rang i (0 <= i < mh_demo_nb_bases() ou mh_demo_nb_rovers()). */
@@ -151,5 +154,9 @@ NODISCARD int mh_demo_sessions(json_t *arr, int64_t t, const char *mp, size_t mp
 NODISCARD int mh_demo_rovers_stats(json_t *doc, int64_t t, double heures);
 NODISCARD int mh_demo_reseau(json_t *doc, int64_t t, int64_t heures);
 NODISCARD int mh_demo_simultanes(json_t *doc, int64_t t, int64_t heures, int64_t pas_min);
+/* Plus fort de chaque jour UTC (mêmes rovers que mh_demo_simultanes) ; rovers différents et heures
+ * servies (mêmes sessions que mh_demo_rovers_stats). */
+NODISCARD int mh_demo_pics(json_t *doc, int64_t t, int64_t jours);
+NODISCARD int mh_demo_distincts(json_t *doc, int64_t t, int64_t jours);
 
 #endif

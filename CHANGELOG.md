@@ -5,9 +5,57 @@
 - Vigie, **« Servie par NEAR »** : interrupteur dans la fiche d’une base, pastille, filtre et actions groupées dans la liste. Un aperçu montre avant d’enregistrer combien de rovers changeront de base, et « Annuler » reste 30 secondes. « Utilisée par le VBS » remplace « Exclure du VBS » : allumé, la base sert. Quand tout le réseau est réservé, la page des comptes NTRIP compte ceux qui ont NEAR sans aucune base (ils ne reçoivent rien par NEAR), et prévient pendant la saisie.
 - Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable ; si trop de bases semblent bouger, rien n’est retiré et une alerte s’ouvre. L’aperçu suit la liste de chaque compte quand tout le réseau est réservé. Quand le caster n’a pas repris sa table, la réponse le dit.
 
+- Vigie dit ce que le hub sait, et rien de plus. **Accueil** : une base locale en service qui se tait compte comme un point à surveiller même sans alerte ouverte (une base en quarantaine, en validation ou relayée d’un autre caster est dite à part), un nombre de rovers illisible n’est plus « 0 », et un caster ou des alertes illisibles donnent « État inconnu », plus jamais « Rien à surveiller » en vert ; un pic ou une demande d’appairage de la veille est marqué « hier » ; l’étiquette d’un groupe de bases reste lisible par-dessus les noms du fond de carte. **Statistiques** : quand des données sont sorties sans session ni rover enregistrés, les heures servies, les rovers différents et la courbe des rovers sont « inconnus » et non « 0 ». **Rovers** : la colonne « Distance » n’est plus coupée à 1 440 ni à 1 366 px. **Signal des bases** et **Modération** : en démonstration, ces pages expliquent qu’elles n’ont rien à montrer au lieu d’« Aucune base sur ce hub ».
+
+- **Adoption d’une position**. Le hub C n’adopte plus la moyenne d’un calcul PPP arrêté, flottant ou vieux de plus de 10 minutes. Vigie relit la mesure juste avant d’enregistrer et redemande l’accord si elle a changé de plus de 5 mm ; avant, une moyenne qui bouge d’un rien était presque toujours refusée. L’alignement d’une base sur ses voisines (page Position des bases et Modération) envoie lui aussi l’écart montré, et est refusé s’il a changé. Le succès n’est annoncé que si la base a vraiment été adoptée. Essayé avec des flux simulés, pas avec un vrai flux PPP.
+
+- **Réseau et Serveur** : une transformation dont le trafic n’est plus relevé est « ancienne », plus « en marche ». Couper la dernière source d’éphémérides prévient que le flux s’arrêtera ; un minimum illisible donne « Effet inconnu ». Des services illisibles ou une sauvegarde sur le même disque sont dits comme tels. Le trajet des corrections n’affirme plus rien de NEAR quand les bases n’ont pas pu être lues. Les flux du moteur VBS sont de nouveau comptés quand il se connecte avec le compte de service du hub.
+
+- **Mode démonstration** : la page Modération redit qu’elle n’a rien à montrer (elle annonçait une lecture incomplète), et Position des bases signale la base fictive dont la hauteur est fausse. **Position des bases** : une base qui n’a bougé qu’en hauteur donne cet écart, plus le petit écart à plat.
+
+- **Pages publiques** : la page se relit seule toutes les 30 secondes, dit en clair ce que change la protection des pages, et ses interrupteurs sont plus grands et mieux nommés pour les lecteurs d’écran.
+
+- **Mode démonstration** : les pics, les heures servies et les rovers différents des Statistiques sont remplis et s’accordent avec les connexions affichées. L’Accueil écrit « 1 base sur 3 » et sa pastille de nombre n’est plus décalée quand il n’y a pas de nom à montrer.
+
+- Documentation : le guide « Comptes des rovers » décrit la page **Rovers › Comptes NTRIP**, qui existe ; il disait qu’elle restait à faire.
+
+- Documentation : le README montre de vrais écrans de Vigie (données fictives du mode démonstration) à la place d’une maquette, et présente les pages du hub. `make captures-readme` refait toutes ces images.
+
+- `sudo ./deploy/update.sh` sans option, sur un hub où une version publiée est installée, prend la dernière version **publiée**, avec les mêmes contrôles que `--version`, et ne passe plus à `main` par surprise. Rien de plus récent, ou dépôt injoignable : il le dit et ne change rien. Une version suspendue n’est jamais prise ; une candidate, seulement si une candidate est en place. `update.sh main` prend toujours le dernier code de `main`, et un hub qui suit `main` ne change pas. Le bouton « Mettre à jour le hub » de Vigie (volet « Avancé ») garde son effet : le dernier code de la branche suivie. Essayé sur des dépôts jetables, pas sur un hub installé.
+
+- Installation du hub sur une **Debian 13 neuve** en trois lignes : `deploy/installer-debian.sh`. Il contrôle la machine, met Debian à jour après accord (les paquets qui seraient retirés sont montrés, vos fichiers modifiés sont gardés), prend la dernière version **publiée**, vérifie sa signature, puis lance `deploy/install.sh` dans `/opt/rtkc-hub`. Après un redémarrage ou une connexion coupée, la même commande reprend. `--sans-question` pour un usage automatique. Tant qu’aucune version n’est dans `deploy/versions-publiees.json`, il le dit et s’arrête. Essayé dans un conteneur Debian 13 x86 jusqu’à l’appel de `deploy/install.sh` ; pas encore sur une vraie machine. Si Debian se met déjà à jour seule, il attend, 15 minutes au plus.
+
+- `deploy/install.sh` coupé à la question du mot de passe ne laisse plus un `.env` sans secrets, qui faisait échouer toutes les relances (« DB_PASSWORD manquant »).
+
+- `deploy/update.sh` dit, à la fin, combien de mises à jour de Debian attendent et si un redémarrage est nécessaire. Il n’en installe aucune.
+
 - Vigie, **Réseau › Transformations** : couper « Garder GLONASS » ne coupe plus aussi les MSM7 des autres constellations ; avant, l’enregistrement suivant pouvait laisser un flux publié sans aucune observation. Seules les règles touchées changent, et un changement de nom rend les règles JSON telles quelles. La page prévient, sous les interrupteurs, quand le flux publié n’aura plus d’observations, quand les MSM7 de GPS, Galileo et BeiDou sont tous coupés, et quand les règles coupent celui de GLONASS (1087) alors que « Garder GLONASS » est activé. Une transformation déjà abîmée se répare en rallumant « Garder les messages MSM7 » ; son interrupteur est alors montré coupé.
 
 - Caster, **NEAR respecte les droits des comptes**. Quand des bases sont réservées, NEAR (et le repli du VBS) ne donne plus à un rover que les bases qu’il pourrait demander par leur nom : celles de son compte et celles ouvertes à tous. Avant, un compte limité à quelques bases pouvait recevoir par NEAR une base qui lui était refusée en direct. **À vérifier après la mise à jour, si tout le réseau est réservé** : un compte qui n’a que « NEAR » dans sa liste ne reçoit plus rien ; lui ajouter ses bases, ou lui donner tout le réseau. Un réseau ouvert ne change pas. Réglage `near_respect_rights` de `deploy/caster/caster.yaml`. Et une base réservée, mise hors de NEAR ou retirée d’un compte pendant qu’un rover la reçoit par NEAR n’est plus servie (aussitôt avec ce réglage, 15 secondes au plus sinon) : le rover passe à une autre base permise, ou attend, connexion ouverte, et reprend seul. Essayé sur une seule machine avec des bases et des rovers simulés, pas avec de vrais récepteurs.
+
+- Vigie. Modération distingue les décisions à prendre, les bases muettes, les règles et l’historique. Les seuils de déplacement se règlent en centimètres.
+
+- Modération. L’action en cas de déplacement s’enregistre en une fois. Le hub conserve les mouvements lus et permet de parcourir les changements plus anciens.
+
+- Vigie. Les anciens liens de Ressources ouvrent les services sur Serveur ou le budget dans Ginan.
+
+- Serveur. Un avertissement signale un agent déjà connu qui n’a plus envoyé de relevé depuis plus de dix minutes.
+
+- Vigie. Serveur distingue les relevés anciens et les mesures absentes, affiche quatre courbes sur 24 heures et précise les conséquences d’un redémarrage.
+
+- Vigie. Secours réunit l’assistant et les contrôles de bascule. Arrêter une fenêtre de maintenance demande confirmation.
+
+- Vigie. Les huit pages publiques, les noms et la sécurité des pages se règlent ensemble. Les accords par base restent dans Caster.
+
+- Ginan. La page distingue les demandes des observations récentes et regroupe les réglages de mémoire et de processeur.
+
+- Sources SSR. La réception et la publication sont séparées. La confirmation d’une coupure indique les sources restantes et les utilisateurs concernés.
+
+- SSR et PPP. Position des bases distingue les contrôles arrêtés des mesures valides. Le minimum d’adoption initial passe à 720 solutions. Les choix enregistrés sont conservés.
+
+- Vigie. Réseau s’ouvre sur le trajet des corrections. Ses cinq onglets regroupent les pages existantes et l’Index conserve les accès directs.
+
+- Réseau. Le trajet des corrections distingue les résultats récents des positions anciennes. L’accueil et Rovers excluent des clients les lectures internes de Ginan identifiées par le compte de service.
 
 - Vigie, **Flux de corrections** : un service éteint s’affiche en gris, c’est son état normal. L’orange reste pour ce qui est allumé et ne marche pas (programme non installé, flux absent, en attente) ; Ginan « en essai », dont le flux arrive, est vert. « Aucune ne diffuse » est gris tant qu’aucune base n’est inscrite, orange ensuite.
 

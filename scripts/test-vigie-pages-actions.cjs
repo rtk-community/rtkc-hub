@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+'use strict';
+const verifier=require('./vigie-ergonomie.cjs');
+const assert=require('node:assert/strict');
+verifier(async ({api,page,bloc,ouvrir})=>{
+  const base='/api/v1/', ecritures=[];
+  api[base+'public-pages/settings']={settings:[{key:'pages_publiques.rover',value:1,switch:true,title_fr:'Application des rovers'},
+    {key:'pages_publiques.etat',value:0,switch:true,title_fr:'État du service'}]};
+  api[base+'public-status/settings']={enabled:false};
+  api[base+'public-pages/operator']={name:'Club'};
+  api[base+'security/csp']={mode:'rapport',reports:[],retention_days:182};
+  let refus=true;
+  await page.route('**/api/v1/**',async r=>{
+    const req=r.request(),url=new URL(req.url());
+    if(req.method()!=='PUT'||url.origin!==new URL(page.url()).origin)return r.fallback();
+    const chemin=url.pathname.slice(base.length), corps=req.postDataJSON();
+    ecritures.push([chemin,corps]);
+    if (refus&&chemin==='branding')return r.fulfill({status:400,json:{error:'refus',message:'refus'}});
+    if (chemin==='public-pages/settings')api[url.pathname].settings[1].value=Number(corps['pages_publiques.etat']);
+    else Object.assign(api[url.pathname],corps);
+    return r.fulfill({json:api[url.pathname]});
+  });
+  await ouvrir('pages-publiques.html');
+  const e=bloc.getByRole('switch',{name:'État'});
+  await e.press('Space');
+  await bloc.locator('[aria-label="État du service : allumée"][aria-checked=true]').waitFor();
+  assert.deepEqual(ecritures,[['public-pages/settings',{'pages_publiques.etat':true}]]);
+  assert(await e.evaluate(b=>b===document.activeElement));
+  await bloc.getByRole('switch',{name:'Application des rovers'}).click();
+  await page.locator('.pied:visible button').first().waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(ecritures.length,1);
+  const enregistrer=bloc.getByRole('button',{name:'Enregistrer',exact:true});
+  await enregistrer.click();
+  assert.equal(ecritures.length,1);
+  const champs=bloc.locator('main input');
+  await champs.nth(0).fill('Essai public');
+  await champs.nth(1).fill('Réseau test');
+  await champs.nth(2).fill('Association');
+  await enregistrer.click();
+  await bloc.getByText(/Nom du réseau ·/).first().waitFor();
+  assert.deepEqual(ecritures.slice(1),[['branding/name',{name:'Essai public'}],['branding',{tagline:'Réseau test'}]]);
+  assert.equal(await champs.nth(2).inputValue(),'Association');
+  refus=false;
+  await enregistrer.click();
+  await bloc.getByText(/Noms enregistrés/).waitFor();
+  assert.deepEqual(ecritures.slice(3),[['branding',{tagline:'Réseau test'}],['public-pages/operator',{name:'Association'}]]);
+  await bloc.locator('#pp-avance summary').click();
+  await bloc.getByRole('switch',{name:/Bloquer/}).click();
+  await page.locator('.pied:visible button').first().waitFor();
+  assert.equal(ecritures.length,5);
+  await page.locator('.pied:visible button').last().click();
+  await bloc.locator('#pp-avance [aria-checked=true]').waitFor();
+  assert.deepEqual(ecritures[5],['security/csp',{mode:'bloquant'}]);
+  // Le hub se tait : la page se relit seule, le dit, et garde la saisie en cours.
+  await page.clock.install();
+  await ouvrir('pages-publiques.html');
+  await champs.nth(0).fill('Brouillon gardé');
+  for(const k of Object.keys(api))api[k]=r=>r.fulfill({status:503,json:{}});
+  await page.clock.runFor(65000);
+  await bloc.locator('main .offbar').waitFor();
+  assert.equal(await champs.nth(0).inputValue(),'Brouillon gardé');
+  console.log('Hub muet signalé sans relecture demandée, brouillon conservé');
+  console.log('Interrupteur, focus, annulation, noms, refus puis reprise et confirmation du blocage vérifiés');
+}).catch(e=>{console.error(e);process.exitCode=1;});

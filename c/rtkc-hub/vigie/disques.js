@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C, page « Système › Déplacement SSD » : données du hub :
+// Interface Vigie du hub C, page « Système › Disques » : données du hub :
 //   GET /api/v1/host?detail=c (avec « transport », propre au hub C ; relevé de l'agent de la machine : disques, type, santé SMART, volumes, place
 //   des données du hub), POST /api/v1/host/storage {command: status | preview | apply} (contrôleur
 //   de stockage : données déplaçables, SSD de destination, plan, application confirmée).
@@ -149,6 +149,6 @@
     var t = telephone();
     if (largeur !== null && t !== largeur && rendreLa) { largeur = t; rendreLa(); }
   });
-  Vigie.page({ onglet: "serveur.html", sous: "disques.html", titre: { fr: "Déplacement SSD", en: "SSD relocation" }, charger: charger, intervalle: 60000,
+  Vigie.page({ onglet: "serveur.html", sous: "disques.html", titre: { fr: "Disques", en: "Disks" }, charger: charger, intervalle: 60000,
     contenu: function (lg, d) { largeur = telephone(); return contenu(lg, d); }, brancher: brancher });
 })();

@@ -64,6 +64,7 @@ void mh_h_c_seul_alertes_escalade_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ppp_adoption_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_positions(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ssr_ages_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -167,6 +168,9 @@ void mh_h_c_seul_meteo_tro_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_tro_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controle_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controles(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_historique(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_deplacement(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_mouvement_vu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_regle_base_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_regles_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_nom_hub_lire(mh_ctx *c) __attribute__((weak));
@@ -272,6 +276,7 @@ void mh_h_c_seul_vbs_zones_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vbs_zones_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vendor_echarts(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_vigie(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_corrections(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engines(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engine_recommend(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_engine_mounts(mh_ctx *c) __attribute__((weak));
@@ -957,6 +962,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/ssr/history", mh_h_c_seul_ssr_history, 0, "c_seul::ssr_history"},
 	/* Âges des corrections SSR par constellation et par source, éteint par défaut (src/routes_ssr_obs.c,
 	 * docs/hub-c/ssr-observe.md). */
+	{"GET", "/api/v1/positions", mh_h_c_seul_positions, 0, "c_seul::positions"},
 	{"GET", "/api/v1/ssr/ages", mh_h_c_seul_ssr_ages, 0, "c_seul::ssr_ages"},
 	{"GET", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_lire, 0, "c_seul::ssr_ages_reglage_lire"},
 	{"PUT", "/api/v1/ssr/ages/settings", mh_h_c_seul_ssr_ages_reglage_regler, 0, "c_seul::ssr_ages_reglage_regler"},
@@ -1048,6 +1054,9 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/moderation/controls/{code}", mh_h_c_seul_moderation_controle_regler, 0, "c_seul::moderation_controle_regler"},
 	/* Règles automatiques des bases (src/routes_bases_regles.c, tables base_rules et base_rule_actions,
 	 * migration 0164 ; décision D7 du 16/12/2026) : toutes allumées par défaut. */
+	{"GET", "/api/v1/moderation/base-rules/history", mh_h_c_seul_moderation_historique, 0, "c_seul::moderation_historique"},
+	{"PUT", "/api/v1/moderation/moved-action", mh_h_c_seul_moderation_deplacement, 0, "c_seul::moderation_deplacement"},
+	{"POST", "/api/v1/moderation/bases/{mp}/motion-seen", mh_h_c_seul_moderation_mouvement_vu, 0, "c_seul::moderation_mouvement_vu"},
 	{"GET", "/api/v1/moderation/base-rules", mh_h_c_seul_moderation_regles_bases, 0, "c_seul::moderation_regles_bases"},
 	{"PUT", "/api/v1/moderation/base-rules/{code}", mh_h_c_seul_moderation_regle_base_regler, 0, "c_seul::moderation_regle_base_regler"},
 	/* Demande de nouvelle moyenne par la Station (src/routes_demande_moyenne.c, table base_survey_requests,
@@ -1064,6 +1073,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/carte-fond/{*name}", mh_h_c_seul_fond_carte, 0, "c_seul::fond_carte"},
 	{"GET", "/vendor/maplibre/{*name}", mh_h_c_seul_vendor_maplibre, 0, "c_seul::vendor_maplibre"},
 	/* Contrat des moteurs et publications locales de VBS+. */
+	{"GET", "/api/v1/corrections", mh_h_c_seul_corrections, 0, "c_seul::corrections"},
 	{"GET", "/api/v1/engines", mh_h_c_seul_engines, 0, "c_seul::engines"},
 	{"PUT", "/api/v1/engines/recommendations", mh_h_c_seul_engine_recommend, 0, "c_seul::engine_recommend"},
 	{"GET", "/api/v1/engines/mountpoints", mh_h_c_seul_engine_mounts, 0, "c_seul::engine_mounts"},

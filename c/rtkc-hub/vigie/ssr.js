@@ -29,9 +29,9 @@
   var SERIES = [["G", ""], ["warn", "6 4"], ["E", "2 4"], ["ink2", "1 3"], ["ok", "8 3"], ["err", "3 3"]];
   var TXT = {
     fr: {
-      titre: "Calculs GNSS",
+      titre: "SSR et PPP",
       phrase: "Le hub peut recevoir des corrections satellites (SSR : orbites, horloges, biais) de plusieurs fournisseurs, les comparer, les combiner et publier le résultat pour les rovers et pour le contrôle des bases.",
-      lireSt: "Aller au formulaire de sourcetable", ajouter: "Ajouter une source",
+      ajouter: "Ajouter une source",
       combi: { publishing: "Combinaison publiée", combining: "Combinaison en cours", waiting: "Combinaison en attente", error: "Combinaison en erreur", disabled: "Combinaison désactivée",
         eteinte: "Combinaison désactivée", sansEtat: "Aucun état du combiné", ancien: "État du combiné ancien" },
       flux: "Flux publié", fluxAucun: "aucun : combinaison éteinte", melees: "Sources mêlées", sur: function (a, b) { return a + " sur " + b; }, observateur: "Observateur", age: "Âge", utilise: "Utilisé par",
@@ -112,9 +112,9 @@
       fxTexte: { gap: function (m) { return "aucune donnée pendant " + m + " min ; le combiné garde les autres fournisseurs"; }, late: "horloges âgées de plus de 15 s, rejetées par le combiné" }
     },
     en: {
-      titre: "GNSS processing",
+      titre: "SSR and PPP",
       phrase: "The hub can receive satellite corrections (SSR: orbits, clocks, biases) from several providers, compare and combine them, and publish the result for rovers and for checking the bases.",
-      lireSt: "Go to the sourcetable form", ajouter: "Add a source",
+      ajouter: "Add a source",
       combi: { publishing: "Combination published", combining: "Combination running", waiting: "Combination waiting", error: "Combination in error", disabled: "Combination off",
         eteinte: "Combination off", sansEtat: "No combination state", ancien: "Combination state is old" },
       flux: "Published stream", fluxAucun: "none: combination off", melees: "Sources mixed", sur: function (a, b) { return a + " of " + b; }, observateur: "Observer", age: "Age", utilise: "Used by",
@@ -193,6 +193,39 @@
     }
   };
   // Choix en cours : source modifiée (id), "nouvelle" (ajout) ; brouillon du formulaire ; sourcetable lue ; message.
+  var nomSaisi = false, avanceOuvert = false;
+  var formulaireOuvert = location.hash === "#ssr-form";
+  function basesPPP(cfg,cons) {
+    return cfg.ppp_mountpoint && cfg.ppp_mountpoint !== cfg.output_mountpoint ? 0 : cons.ppp_bases;
+  }
+  function recue(x) {
+    return x.enabled && x.state && x.state.status === "up" && !ancien(x.state.updated_at);
+  }
+  function melee(x) { return x.kind === "ssr" && x.weight > 0 && recue(x) && x.state.active !== false; }
+  VC.effetSSR = function (s,x,lg) {
+    var cfg = s.config || {}, cons = s.consumers || {}, en = lg === "en";
+    function T(f,e) { return en ? e : f; }
+    var l = s.sources || [], min = cfg.min_providers;
+    var n = l.filter(function (a) { return a !== x && melee(a); }).length;
+    var effet;
+    if (x && !x.enabled) { return ""; }
+    if (x && x.kind === "ssr" && !x.weight) { effet = T("Elle est seulement comparée.","It is only compared."); }
+    else if (x && !recue(x)) { effet = T("Cette source est déjà en panne.","This source is already down."); }
+    else if (!cfg.enabled || s.state && s.state.status === "error") { effet = T("Le flux est déjà arrêté.","The stream is already stopped."); }
+    else if (x && x.kind === "eph") {
+      effet = l.some(function (a) { return a !== x && a.kind === "eph" && recue(a); }) ?
+        T("Les autres éphémérides restent disponibles.","Other ephemerides remain available.") :
+        T("C’est la dernière source d’éphémérides : le flux s’arrêtera.","This is the last ephemeris source: the stream will stop.");
+    } else if (x && x.failover_group && l.some(function (a) {
+      return a !== x && a.kind === "ssr" && a.failover_group === x.failover_group && a.weight > 0 && recue(a) && a.state.active === false;
+    })) { effet = T("Une source en attente prendra le relais.","A standby source will take over."); }
+    else if (x && !Number.isFinite(min)) { effet = T("Effet inconnu : minimum non lu.","Unknown effect: minimum not read."); }
+    else if (!x || n < min) { effet = T("Le flux s’arrêtera.","The stream will stop."); }
+    else if (n === min) { effet = T("Le flux continuera, juste au minimum.","The stream will continue at the minimum."); }
+    else { effet = T("Le flux continuera au-dessus du minimum.","The stream will continue above the minimum."); }
+    return effet + " " + T("Fournisseurs restants ","Remaining providers ") + n + " · minimum " + VC.chiffre(min,lg) +
+      " · " + VC.chiffre(cons.sessions,lg) + " rovers · " + VC.chiffre(basesPPP(cfg,cons),lg) + " bases PPP.";
+  };
   var choix = "nouvelle", brouillon = null, sourcetable = null, message = null;
 
   // Âges par constellation de la dernière lecture (null : route absente ou mode démonstration).
@@ -200,15 +233,15 @@
   function ancien(iso) { var s = VC.secondes(iso); return s !== null && s > 300; }
   function etatSource(x, t) {
     var st = x.state;
-    if (!x.enabled) { return ["warn", t.etat.desactivee]; }
+    if (!x.enabled) { return ["mut", t.etat.desactivee]; }
     if (!st || !st.status) { return ["warn", t.etat.sansEtat]; }
     if (ancien(st.updated_at)) { return ["warn", t.etat.ancien]; }
-    if (st.status === "reserved") { return ["err", t.etat.reserved]; }
+    if (st.status === "reserved") { return ["warn", t.etat.reserved]; }
     if (st.status === "down") { return ["err", t.etat.down]; }
     if (st.status === "error") { return ["err", t.etat.error]; }
     if (st.status === "connecting") { return ["warn", t.etat.connecting]; }
     if (st.status === "silent") { return ["warn", t.etat.silent]; }
-    if (st.status !== "up") { return ["warn", Vigie.esc(st.status)]; }
+    if (st.status !== "up") { return ["warn", t.etat.sansEtat]; }
     if (x.kind === "eph") { return ["ok", t.etat.eph]; }
     if (!(Number(x.weight) > 0)) { return ["ok", t.etat.observ(VC.affilee(x.daily))]; }
     if (st.active === false) { return ["ok", t.etat.attente]; }
@@ -229,7 +262,8 @@
     var lim = Date.now() - 3600000, som = [0, 0, 0, 0], n = 0;
     (h && Array.isArray(h.points) ? h.points : []).forEach(function (p) {
       var at = new Date(p.at).getTime(), k = Number(p.n) || 0;
-      if (!(at >= lim) || !k) { return; }
+      if (!(at >= lim && at <= Date.now()) || !(k > 0) ||
+          ![p.radial,p.along,p.cross,p.clock].every(Number.isFinite)) { return; }
       ["radial", "along", "cross", "clock"].forEach(function (c, i) { som[i] += Number(p[c]) * k; });
       n += k;
     });
@@ -309,7 +343,7 @@
     if (!AGES || !AGES.enabled || x.kind !== "ssr") { return ""; }
     var a = (AGES.sources || []).find(function (y) { return y.source_id === x.id; });
     if (!a || !a.ages || !a.ages.total) { return "<br>" + VR.petitMut(t.agesAttente); }
-    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : "—"; }, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg, 1) + " s" : VC.chiffre(null,lg); }, n = function (v) { return VC.chiffre(v,lg); };
     var tot = a.ages.total, cons = a.ages.constellations || {};
     // Ordre des constellations du codec (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS, NavIC) : le JSONB du hub trie ses clés.
     var ordre = ["G", "R", "E", "C", "J", "S", "I"], cles = Object.keys(cons).sort(function (u, v) {
@@ -325,13 +359,13 @@
     return o;
   }
   function contenuTxt(x, t, lg) {
-    var st = x.state, n = function (v) { return VR.nombre(Number(v) || 0, lg); };
-    if (!st || !x.enabled) { return "—"; }
+    var st = x.state, n = function (v) { return VC.chiffre(v,lg); };
+    if (!st || !x.enabled) { return VC.chiffre(null,lg); }
     if (x.kind === "eph") { return t.contenuEph(n(st.n_eph)) + (Number(st.n_sats) ? "<br>" + t.ephSsr(n(st.n_sats)) : ""); }
     var o = t.contenu({ n_sats: n(st.n_sats), n_orbit: n(st.n_orbit), n_clock: n(st.n_clock), n_code_bias: n(st.n_code_bias), n_phase_bias: n(st.n_phase_bias) }) +
       (Number(st.n_eph) ? " · " + t.ephN(n(st.n_eph)) : "");
-    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
-    if (typeof st.age_orbit_s === "number" || typeof st.age_clock_s === "number") { o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s)); }
+    var s = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : VC.chiffre(null,lg); };
+    o += "<br>" + t.ages(s(st.age_orbit_s), s(st.age_clock_s));
     o += agesTxt(x, t, lg);
     if (typeof st.provider_id === "number" || typeof st.solution_id === "number") { o += "<br>" + t.ids(Vigie.esc(String(st.provider_id === undefined || st.provider_id === null ? "—" : st.provider_id)), Vigie.esc(String(st.solution_id === undefined || st.solution_id === null ? "—" : st.solution_id))); }
     if (st.crs_announced) { o += "<br>" + t.crs(Vigie.esc(st.crs_announced), st.crs_check === "ok" ? t.crsOk : st.crs_check === "different" ? t.crsDiff : t.crsInc); }
@@ -340,12 +374,12 @@
   }
   function comparaisonTxt(x, t, lg) {
     var st = x.state;
-    if (!st || !x.enabled) { return "—"; }
+    if (!st || !x.enabled) { return VC.chiffre(null,lg); }
     var rms = Array.isArray(st.rms) && st.rms.length === 4 && st.rms.every(function (v) { return typeof v === "number"; }) ? st.rms : null, o = [];
     var offs = Array.isArray(st.clock_offset) ? st.clock_offset.filter(function (c) { return c && typeof c.m === "number"; }) : [];
     if (offs.length) { o.push(offs.map(function (c) { return Vigie.esc(c.sys) + " " + (c.m > 0 ? "+" : "") + VR.nombre(c.m, lg, 3) + " m"; }).join(" · ")); }
     if (rms) { o.push(t.rms(VC.cm(rms[0], lg), VC.cm(rms[1], lg), VC.cm(rms[2], lg), VC.cm(rms[3], lg))); }
-    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VR.nombre(Number(st.n_rejected) || 0, lg))); }
+    if (typeof st.n_used === "number") { o.push(t.utilises(VR.nombre(st.n_used, lg), VC.chiffre(st.n_rejected,lg))); }
     if (x.kind === "ssr" && !(Number(x.weight) > 0)) {
       if (!rms || !(Number(st.n_used) > 0)) { o.push(t.pasEcart); }
       else { o.push(rms.every(function (v, i) { return Math.abs(v) <= VC.SEUILS[i]; }) ? t.faibles : t.eleves); }
@@ -360,33 +394,44 @@
   function actions(x, t) {
     return '<span style="display:flex;gap:8px;flex-wrap:wrap">' + VR.bouton(t.modifier, { attrs: ' data-ssr="modifier" data-id="' + x.id + '"' }) +
       VR.bouton(x.enabled ? t.desact : t.activer, { attrs: ' data-ssr="activer" data-id="' + x.id + '"' }) +
-      (x.kind === "ssr" && !(Number(x.weight) > 0) ? VR.bouton(t.meler, { attrs: ' data-ssr="meler" data-id="' + x.id + '"' }) : "") +
+      (x.kind === "ssr" && !(Number(x.weight) > 0) ? VR.bouton(t.meler, { attrs: (VC.affilee(x.daily || []) < VC.JOURS_MELER ? " disabled" : "") + ' data-ssr="meler" data-id="' + x.id + '"' }) : "") +
       VR.bouton(t.supprimer, { attrs: ' data-ssr="supprimer" data-id="' + x.id + '"' }) + "</span>";
   }
-  function detail(lg, t, d, op) {
-    var l = d.ssr.sources || [], tel = VR.tel();
-    if (!l.length) { return ""; }
-    var recu = function (x) {
-      var st = x.state;
-      return st && x.enabled ? t.recu(VR.moment(st.last_rx_at, lg), VR.nombre(Number(st.messages) || 0, lg), VR.octets(Number(st.bytes) || 0, lg)) + (st.detail ? "<br>" + Vigie.esc(st.detail) : "") : "—";
-    };
-    var nom = function (x) { return Vigie.esc(x.name) + " · " + (t.genre[x.kind] || Vigie.esc(x.kind)) + (x.notes ? "<br>" + Vigie.esc(x.notes) : ""); };
-    var corps = tel ? l.map(function (x) {
-      return VR.ligneTel(Vigie.esc(x.name), VR.petitMut(t.genre[x.kind] || Vigie.esc(x.kind)), authTxt(x, t) + "<br>" + recu(x) + "<br>" + contenuTxt(x, t, lg) + "<br>" + comparaisonTxt(x, t, lg),
-        { apres: op ? '<div style="margin-top:6px">' + actions(x, t) + "</div>" : "" });
-    }).join("") : '<div class="tbl"><table style="min-width:1040px"><thead><tr>' + t.detailCols.slice(0, op ? 6 : 5).map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      l.map(function (x) {
-        return '<tr><td style="white-space:normal">' + nom(x) + '</td><td style="white-space:normal">' + authTxt(x, t) + '</td><td style="white-space:normal">' + recu(x) +
-          '</td><td style="white-space:normal">' + contenuTxt(x, t, lg) + '</td><td style="white-space:normal">' + comparaisonTxt(x, t, lg) + "</td>" + (op ? "<td>" + actions(x, t) + "</td>" : "") + "</tr>";
-      }).join("") + "</tbody></table></div>";
-    var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ? " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn, { attrs: ' id="ssr-ages-basculer"' }) : "")) : "";
-    return '<section class="p c12" id="ssr-detail">' + VR.tete("caster", t.detail, VR.nombre(l.length, lg)) + corps + ages + (op ? "" : VC.note(t.lecture)) + "</section>";
+  function carteSource(x,lg,t,d,op) {
+    var en = lg === "en", etat = etatSource(x,t), st = x.state || {}, esc = Vigie.esc;
+    var couleur = !x.enabled ? "non" : etat[0] !== "ok" ? "arr" : x.weight === 0 && x.kind === "ssr" ? "obs" : "ok";
+    var recu = t.recu(st.last_rx_at ? VR.moment(st.last_rx_at,lg) : VC.chiffre(null,lg), VC.chiffre(st.messages,lg),
+      Number.isFinite(st.bytes) ? VR.octets(st.bytes,lg) : VC.chiffre(null,lg));
+    var cli = VC.inter("src-"+x.id,x.enabled,x.name,{gris:!op}).replace(" data-sw=", ' data-ssr="activer" data-id="' + Number(x.id) + '" data-sw=');
+    var ec = ecarts(x,d.hist) || [null,null,null,null];
+    var axes = en ? ["Radial","Along-track","Cross-track","Clock"] : ["Radial","Tangentiel","Normal","Horloge"];
+    var signal = etat[1];
+    if (etat[0]==="ok" && x.enabled && st.active!==false) {
+      if (x.kind==="ssr" && ec.every(Number.isFinite)) {
+        signal += ec.every(function (v,i) {return Math.abs(v)<VC.SEUILS[i];}) ?
+          (en?" · low offsets":" · écarts faibles"):(en?" · high offsets":" · écarts élevés");
+      }
+      if (st.last_rx_at) { signal += " · " + VC.ilya(st.last_rx_at,lg); }
+    }
+    var infos = ['<span class="src-hote">'+caster(x,t)+'</span>', '<span class="src-groupe">'+groupe(x)+'</span>',
+      authTxt(x,t),comparaisonTxt(x,t,lg),esc(st.detail || ""),esc(x.notes || ""), d.hist?.enabled?t.noteHeure:t.noteJour];
+    var id = "ssr-source-"+Number(x.id);
+    return '<li class="bs e-' + couleur + '"><div class="bh"><span class="ei">' + VR.ico(VC.IC.ssr) +
+      '</span><div class="bt"><b>' + esc(x.name) + '</b> · <span class="src-mp">' + esc(x.mountpoint) + '</span><br>' + VR.point(etat[0],signal) +
+      '</div><span class="mp">' + t.poids + (Number.isFinite(x.weight) ? String(x.weight).replace(".",en?".":",") : VC.chiffre(null,lg)) + '</span><span class="sw">' + cli + '</span>' +
+      '<button class="chb" aria-controls="' + id + '" aria-expanded="' + !!developpes[id] + '" aria-label="' + esc(x.name) +
+      '"><span class="ch"></span></button></div><div class="bd" id="' + id + '"' + (developpes[id] ? "" : " hidden") +
+      '><div class="deux"><dl><dt>' + (en ? "Received"  : "Réception") + '</dt><dd>' + recu + '</dd><dt>' + (en ? "Content" : "Contenu") +
+      '</dt><dd>' + contenuTxt(x,t,lg) + '</dd></dl><div class="ecs">' + axes.map(function (a,i) {
+        var largeur = Number.isFinite(ec[i]) ? Math.min(100, Math.abs(ec[i])/VC.SEUILS[i]*80) : 0;
+        return '<div><span>' + a + '</span><i><u style="width:' + largeur + '%"></u></i><b>' +
+          (Number.isFinite(ec[i]) ? VC.cm(ec[i],lg)+" cm" : "—") + '</b></div>';
+      }).join("") + '<small>' + (en?"Line: limit in cm":"Trait de limite en cm") + " · " +
+        VC.SEUILS.map(function (v) {return VC.cm(v,lg);}).join(" / ") + "</small></div></div>" + VC.pli(id+"-info",en ? "Technical details" : "Détails techniques","",infos.filter(Boolean).join("<br>")) +
+      (op || d.demoSsr ? actions(x,t) : "") + "</div></li>";
   }
-  function champ(id, libelle, valeur, o) {
-    o = o || {};
-    return '<div class="fd"><label for="' + id + '">' + libelle + '</label><input id="' + id + '" value="' + Vigie.esc(valeur === null || valeur === undefined ? "" : valeur) + '"' + (o.attrs || "") + ">" +
-      (o.aide ? '<span class="hint">' + o.aide + "</span>" : "") + "</div>";
-  }
+  var developpes = Object.create(null);
+  var champ = VC.champ;
   function coche(id, libelle, on) {
     return '<label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + ">" + libelle + "</label>";
   }
@@ -395,20 +440,28 @@
     var f = t.form, s = brouillon || (x ? { name: x.name, kind: x.kind, host: x.host || "", port: x.port === null || x.port === undefined ? "" : String(x.port), tls: !!x.tls, mountpoint: x.mountpoint,
       username: x.username || "", failover_group: x.failover_group || "", priority: String(x.priority === undefined || x.priority === null ? 1 : x.priority), auth_env: x.auth_env || "",
       weight: String(x.weight === undefined || x.weight === null ? 1 : x.weight), enabled: x.enabled !== false, notes: x.notes || "" } :
-      { name: "", kind: "ssr", host: "", port: "", tls: false, mountpoint: "", username: "", failover_group: "", priority: "1", auth_env: "", weight: "1", enabled: true, notes: "" });
+      { name: "", kind: "ssr", host: "", port: "", tls: false, mountpoint: "", username: "", failover_group: "", priority: "1", auth_env: "", weight: "0", enabled: true, notes: "" });
     var genre = '<div class="fd"><label for="ssr-f-genre">' + f.genre + '</label><select id="ssr-f-genre">' + ["ssr", "eph"].map(function (k) {
       return '<option value="' + k + '"' + (s.kind === k ? " selected" : "") + ">" + t.genre[k] + "</option>";
     }).join("") + "</select></div>";
-    var champs = '<div class="fg fg3">' + champ("ssr-f-nom", f.nom, s.name, { attrs: ' maxlength="64" autocomplete="off"' }) + genre +
-      champ("ssr-f-mp", f.mp, s.mountpoint, { attrs: ' maxlength="100" autocomplete="off"' + (d.mps && !s.host ? ' list="ssr-mps"' : "") }) +
-      champ("ssr-f-hote", f.hote, s.host, { attrs: ' maxlength="200" autocomplete="off"' }) + champ("ssr-f-port", f.port, s.port, { attrs: ' type="number" min="1" max="65535" step="1"' }) +
-      champ("ssr-f-groupe", f.groupe, s.failover_group, { attrs: ' maxlength="32" autocomplete="off"' }) +
-      champ("ssr-f-user", f.user, s.username, { attrs: ' maxlength="64" autocomplete="off"' }) +
-      champ("ssr-f-mdp", f.mdp, "", { attrs: ' type="password" maxlength="128" autocomplete="new-password"' + (x && x.has_password ? ' placeholder="' + f.mdpInchange + '"' : "") }) +
-      champ("ssr-f-env", f.env, s.auth_env, { attrs: ' maxlength="64" autocomplete="off"' }) +
-      champ("ssr-f-prio", f.prio, s.priority, { attrs: ' type="number" min="1" max="99" step="1"' }) + champ("ssr-f-poids", f.poids, s.weight, { attrs: ' type="number" min="0" step="any"' }) +
-      champ("ssr-f-notes", f.notes, s.notes, { attrs: ' maxlength="200"' }) + "</div>";
-    var coches = '<div style="display:flex;gap:6px 24px;flex-wrap:wrap;margin-top:10px">' + coche("ssr-f-tls", f.tls, s.tls) + coche("ssr-f-active", f.active, s.enabled) + "</div>";
+    var champs = '<div class="fg fg3">' + genre +
+      champ("ssr-f-hote",f.hote,s.host,{attrs:' maxlength="200" autocomplete="off"'}) +
+      champ("ssr-f-port",f.port,s.port,{attrs:' type="number" min="1" max="65535" step="1"'}) +
+      champ("ssr-f-mp",f.mp,s.mountpoint,{attrs:' maxlength="100" autocomplete="off"'+(d.mps && !s.host?' list="ssr-mps"':"")}) +
+      champ("ssr-f-user",f.user,s.username,{attrs:' maxlength="64" autocomplete="off"'}) +
+      '<div>'+champ("ssr-f-mdp",f.mdp,"",{attrs:' type="password" maxlength="128" autocomplete="new-password"'+
+        (x && x.has_password ? ' placeholder="'+f.mdpInchange+'"' : "")}) +
+      (x ? '<small>'+(lg==="en"?"Leave empty to keep it.":"Laissez vide pour le conserver.")+'</small>' : "")+'</div>' +
+      coche("ssr-f-tls",f.tls,s.tls)+"</div>";
+    var avance = '<details id="ssr-f-avance" class="plus"'+(avanceOuvert?" open":"")+'><summary>'+
+      (lg==="en"?"Advanced":"Avancé")+'</summary><div class="fg fg3">'+
+      champ("ssr-f-nom",f.nom,s.name,{attrs:' maxlength="64" autocomplete="off"'}) +
+      champ("ssr-f-groupe",f.groupe,s.failover_group,{attrs:' maxlength="32" autocomplete="off"'}) +
+      champ("ssr-f-prio",f.prio,s.priority,{attrs:' type="number" min="1" max="99" step="1"'}) +
+      champ("ssr-f-poids",f.poids,s.weight,{attrs:' type="number" min="0" step="any"'}) +
+      champ("ssr-f-env",f.env,s.auth_env,{attrs:' maxlength="64" autocomplete="off"'}) +
+      champ("ssr-f-notes",f.notes,s.notes,{attrs:' maxlength="200"'}) +
+      coche("ssr-f-active",f.active,s.enabled)+"</div>";
     var aide = VC.note(f.aideCompte, { taille: "13px", ligne: "1.5" }) + VC.note(f.aideEnv, { taille: "13px", ligne: "1.5" });
     var st = "";
     if (sourcetable) {
@@ -423,15 +476,15 @@
           }).join("") + "</tbody></table></div>" : VC.note(t.st.aucun, { marge: "0" })) + "</div>";
     }
     var boutons = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + VR.bouton(x ? f.enregistrer : f.creer, { primaire: true, icone: "enregistrer", attrs: ' id="ssr-f-ok"' }) +
-      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + (x ? VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) : "") + "</div>";
+      VR.bouton(f.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-f-st"' }) + VR.bouton(f.annuler, { attrs: ' id="ssr-f-annuler"' }) + "</div>";
     var dl = d.mps ? '<datalist id="ssr-mps">' + d.mps.map(function (m) { return '<option value="' + Vigie.esc(m) + '">'; }).join("") + "</datalist>" : "";
-    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + coches + aide + boutons + st + dl + "</section>";
+    return '<section class="p c12" id="ssr-form">' + VR.tete("reglages", x ? f.edit(Vigie.esc(x.name)) : f.nouv) + champs + avance + aide + "</details>" + boutons + st + dl + "</section>";
   }
 
   // ---- mode démonstration : flux et alertes inventés (GET /api/v1/demo/ssr : streams, alerts)
   function fluxFictifs(lg, t, x) {
     var l = Array.isArray(x.streams) ? x.streams.filter(function (f) { return f.kind === "ssr"; }) : [];
-    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : "—"; };
+    var sec = function (v) { return typeof v === "number" ? VR.nombre(v, lg) + " s" : VC.chiffre(null,lg); };
     var sats = function (f) { var s = f.sats_by_system || {}; return ["G", "E", "R", "C"].map(function (k) { return VR.nombre(Number(s[k]) || 0, lg); }).join(" · "); };
     var etat = function (f) { return VR.point(f.status === "up" ? "ok" : "err", t.fxEtat[f.status] || Vigie.esc(f.status)); };
     var msgs = function (f) { return Vigie.esc(f.format || "") + "<br>" + VR.petitMut((f.messages || []).map(Vigie.esc).join("<br>")); };
@@ -465,17 +518,17 @@
 
   Vigie.page({
     onglet: "caster.html", sous: "ssr.html", demo: true,
-    titre: { fr: "Calculs GNSS", en: "GNSS processing" },
+    titre: { fr: "SSR et PPP", en: "SSR and PPP" },
     intervalle: 10000,
     eteints: function (d) { return d ? VR.eteints(d.vbs) : null; },
     charger: function (api) {
       // Mode démonstration montré : le SSR fictif, et rien du vrai SSR n'est lu.
-      return Promise.all([VR.lire(api, "/api/v1/me"), VR.lire(api, "/api/v1/demo/ssr"), VR.lireVbs(api)]).then(function (r0) {
+      return Promise.all([VR.lire(api, "/api/v1/me"), VC.lireDemo(api,"ssr"), VR.lireVbs(api)]).then(function (r0) {
         if (VC.demoActif(r0[1])) { return { me: r0[0], ssr: r0[1].ssr, hist: r0[1].history, vbs: r0[2], mps: null, demoSsr: r0[1] }; }
-        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2], VR.lire(api, "/api/v1/ssr/ages")]);
+        return Promise.all([r0[0], VR.lire(api, "/api/v1/ssr"), VR.lire(api, "/api/v1/ssr/history?hours=24"), r0[2], VR.lire(api, "/api/v1/ssr/ages"), !r0[1]]);
       }).then(function (r) {
         if (!Array.isArray(r)) { return r; }
-        var d = { me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null, ages: r[4] && typeof r[4].enabled === "boolean" ? r[4] : null };
+        var d = { demoIllisible:r[5], me: r[0], ssr: r[1], hist: r[2], vbs: r[3], mps: null, ages: r[4] && typeof r[4].enabled === "boolean" ? r[4] : null };
         if (!VC.operateur(d.me)) { return d; }
         return VR.lire(api, "/api/v1/bases?limit=2000").then(function (b) {
           d.mps = b && Array.isArray(b.items) ? b.items.map(function (x) { return x.mountpoint; }) : null;
@@ -486,60 +539,116 @@
     contenu: function (lg, d) {
       var t = TXT[lg], op = VC.operateur(d.me), tel = VR.tel(), fx = !!d.demoSsr;
       AGES = fx ? null : d.ages || null;
-      var actionsTete = op ? VR.bouton(t.lireSt, { icone: ICO_CHERCHER, attrs: ' id="ssr-lire-st"' }) + VR.bouton(t.ajouter, { primaire: true, icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
-      if (fx) { actionsTete = VC.fictif(actionsTete, lg); }
-      var haut = VR.ph(t.titre, fx ? t.fxPhrase : t.phrase, actionsTete) + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
+      var actionsTete = op ? VR.bouton(t.ajouter, { icone: "plus", attrs: ' id="ssr-ajouter"' }) : "";
+      // La vue fictive entière est rendue en lecture seule après assemblage.
+      var haut = VR.ph(t.titre, lg === "en" ? "Which satellite corrections the hub receives and what it publishes." : "Quelles corrections satellites le hub reçoit, et ce qu’il en publie.", "") + (message && !fx ? VR.message(message.sorte, message.texte) : "") + VC.onglets(lg, 0);
+      if (d.demoIllisible) { haut += VC.avisLecture(lg); }
       if (!d.ssr) { return haut + '<div class="g"><section class="p c12">' + VR.inconnu(lg, t.inconnu) + "</section></div>"; }
       var cfg = d.ssr.config || {}, l = d.ssr.sources || [], c = d.ssr.state, cons = d.ssr.consumers || {};
       var ssrL = l.filter(function (x) { return x.kind === "ssr"; });
       var melees = ssrL.filter(function (x) { return x.enabled && Number(x.weight) > 0; });
       var obs = ssrL.filter(function (x) { return x.enabled && !(Number(x.weight) > 0); });
-      var e = etatCombi(d, t);
+      var e = etatCombi(d, t), en = lg === "en";
+      var actifs = melees.filter(function (x) { return x.state && x.state.status === "up" && x.state.active !== false && !ancien(x.state.updated_at); });
+      var absent = actifs.length < cfg.min_providers;
+      var tard = c && c.last_combined_at && VC.secondes(c.last_combined_at) > 300;
+      var resume = !cfg.enabled ? (en ? "Combined stream off." : "Flux combiné éteint.") :
+        tard ? (en ? "No SSR output for " : "Le flux SSR ne sort plus depuis ") + Math.floor(VC.secondes(c.last_combined_at)/60) + " min." :
+        e[0] === "ok" && c.last_combined_at ? (en ? "SSR stream is flowing." : "Le flux SSR sort.") : e[1];
+      if (!l.length) {
+        return haut + '<section class="p neuf"><span class="pi k-ssr">' + VR.ico(VC.IC.ssr) + '</span><h2>' +
+          (en ? "No SSR source" : "Aucune source SSR") + '</h2><p>' + t.vide + '</p><p>' + (cfg.enabled ? e[1] : t.combi.eteinte) + '</p>' + actionsTete +
+          (op && formulaireOuvert ? formulaire(lg,t,d) : "") +
+          VC.pli("ssr-ecarts",t.courbe,t.courbeDroite,courbe(lg,t,d))+'</section>';
+      }
+      var pannes = melees.filter(function (x) { return !recue(x); });
+      var reservee = pannes.find(function (x) { return x.state?.status === "reserved" && !ancien(x.state.updated_at); });
+      var sansEph = !l.some(function (x) { return x.kind === "eph" && recue(x); });
+      var diagnostic = pannes.map(function (x) {
+        return Vigie.esc(x.name) + " · " + etatSource(x,t)[1] + ".";
+      });
+      if (sansEph) { diagnostic.push(T("Aucune éphéméride reçue.","No ephemerides received.")); }
+      if (absent || pannes.length) {
+        diagnostic.push(T("Il reste ","There are ") + actifs.length +
+          (actifs.length===1 ? T(" source"," source") : " sources") +
+          T(", il en faut ",", required ") + VC.chiffre(cfg.min_providers,lg) + ".");
+      }
+      if (absent || tard || e[0]==="err") {
+        if (!diagnostic.length) { diagnostic.push(T("Cause inconnue.","Unknown cause.")); }
+        var nbPPP = basesPPP(cfg,cons);
+        diagnostic.push(VC.chiffre(cons.sessions,lg) + (cons.sessions===1?" rover":" rovers") +
+          T(" et "," and ") + VC.chiffre(nbPPP,lg) + (nbPPP===1?T(" base PPP"," PPP base"):T(" bases PPP"," PPP bases")) +
+          (tard ? T(" ne reçoivent plus ces corrections."," no longer receive these corrections.") :
+            T(" utilisent ce flux."," use this stream.")));
+      }
+      var accord=actifs.length>1&&actifs.every(function(x) {
+        var valeurs=ecarts(x,d.hist);
+        return valeurs && valeurs.every(function(v,i){return Number.isFinite(v)&&Math.abs(v)<VC.SEUILS[i];});
+      });
+      var info = actifs.length + (actifs.length===1 ? T(" source mêlée"," source mixed") : T(" sources mêlées"," sources mixed")) +
+        (accord?T(" et d’accord entre elles"," and in agreement"):"")+".";
+      if (c && c.last_combined_at) {info += T(" Dernier calcul "," Last computation ")+VC.ilya(c.last_combined_at,lg)+".";}
+      if (!absent && !tard && e[0]!=="err") { diagnostic.unshift(info); }
+      var niveau = !cfg.enabled ? "mut" : tard || e[0]==="err" ? "err" :
+        absent || sansEph || pannes.length ? "warn" : e[0];
+      var reprendre = op && !fx && reservee ? VR.bouton(T("Donner un autre compte à ","Use another account for ") +
+        Vigie.esc(reservee.name),{attrs:' id="ssr-compte-reserve" data-id="'+Number(reservee.id)+'"'}) : "";
+      haut += VC.verdict(niveau,resume,!cfg.enabled ?
+        T("Aucun flux combiné demandé.","No combined stream requested.") : diagnostic.join(" ") + (reprendre?" "+reprendre:""));
+      if (!op) { haut += VC.note(en ? "Operators only." : "Réservé aux opérateurs."); }
       var age = c && c.last_combined_at ? (VC.secondes(c.last_combined_at) < 120 ? VC.secondes(c.last_combined_at) + " s" : VC.ilya(c.last_combined_at, lg)) : "—";
-      var etat = '<section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' + VC.pastille(e[0], e[1]) + VC.chiffres([
-        [t.flux, cfg.enabled ? Vigie.esc(cfg.output_mountpoint || "—") : t.fluxAucun], [t.melees, t.sur(melees.length, ssrL.length)],
-        [t.observateur, obs.length + (obs.length ? " (" + obs.slice(0, 2).map(function (x) { return Vigie.esc(x.name); }).join(", ") + (obs.length > 2 ? "…" : "") + ")" : "")],
-        [t.age, age], [t.utilise, t.conso(Number(cons.ppp_bases) || 0, Number(cons.sessions) || 0)]]) + "</section>";
-      var corps;
-      if (!l.length) { corps = VR.vide("vide", VR.VIDE_TXT[lg].rien, t.vide); }
-      else if (tel) {
-        corps = l.map(function (x) {
-          var s = etatSource(x, t), ec = ecarts(x, d.hist) || [null, null, null, null];
-          return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px"><b style="font-weight:600">' +
-            Vigie.esc(x.name) + '</b><span style="' + VR.MONO + ';font-size:12.5px">' + t.poids + VR.nombre(Number(x.weight) || 0, lg, Number(x.weight) % 1 ? 2 : 0) + "</span></span>" + VR.point(s[0], s[1]) +
-            '<span style="font-size:12.5px;color:var(--mut)">' + t.ecartsTel(Vigie.esc(x.mountpoint), VC.cm(ec[0], lg), VC.cm(ec[1], lg), VC.cm(ec[2], lg), VC.cm(ec[3], lg)) + "</span></div>";
-        }).join("");
-      } else {
-        corps = '<div class="tbl"><table style="min-width:1040px"><thead><tr>' + t.cols.map(function (k) { return "<th>" + k + "</th>"; }).join("") + "</tr></thead><tbody>" +
-          l.map(function (x) {
-            var s = etatSource(x, t), ec = ecarts(x, d.hist) || [null, null, null, null];
-            return '<tr><td style="color:var(--ink)">' + Vigie.esc(x.name) + '</td><td class="m">' + caster(x, t) + '</td><td class="m">' + Vigie.esc(x.mountpoint) + '</td><td class="m">' + groupe(x) +
-              '</td><td class="m">' + VR.nombre(Number(x.weight) || 0, lg, Number(x.weight) % 1 ? 2 : 0) + "</td><td>" + VR.point(s[0], s[1]) + "</td>" +
-              ec.map(function (v) { return '<td class="m">' + VC.cm(v, lg) + "</td>"; }).join("") + "</tr>";
-          }).join("") + "</tbody></table></div>" +
-          '<p style="margin:10px 0 0;font-size:12.5px;color:var(--mut)">' + (d.hist && d.hist.enabled ? t.noteHeure : t.noteJour) + "</p>";
+      function usage(icone,nombre,nom,url) {
+        return '<li><span class="ri n">'+VR.ico(icone,{taille:20})+'</span><span><b>'+VC.chiffre(nombre,lg)+'</b> '+nom+
+          '</span><a class="li" href="'+url+'">'+T("Voir","See")+VR.ico(VR.I.fleche,{taille:15})+'</a></li>';
       }
-      var sources = '<section class="p c12">' + VR.tete("caster", t.sources, VR.nombre(l.length, lg)) + corps + "</section>";
-      var graphe = '<section class="p c7">' + VR.tete("courbe", t.courbe, t.courbeDroite) + courbe(lg, t, d) + "</section>";
-      var ajouts = detail(lg, t, d, op) + (op ? formulaire(lg, t, d) : "");
-      if (fx) {
-        // SSR fictif : la même vue, marquée « fictif », commandes désactivées ; flux et alertes en plus.
-        var avis = VC.avisFictif(lg, t.fxT, t.fxPastille, t.fxP1, '<p style="margin:10px 0 0;font-size:13px;color:var(--mut)">' + t.fxReelX + "</p>");
-        return haut + '<div class="g">' + avis + "</div>" + VC.fictif('<div class="g" style="margin-top:22px" data-calculs="vue">' + etat + sources + graphe + comptes(lg, t, d, op) +
-          fluxFictifs(lg, t, d.demoSsr) + alertesFictives(lg, t, d.demoSsr) + "</div>" + '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>", lg);
+      var clients = '<h3 class="grp">'+T("Qui s’en sert","Who uses it")+'</h3><ul class="lst qui">'+
+        usage(VR.I.base,basesPPP(cfg,cons),T("bases contrôlées par satellite","bases checked by satellite"),"positions.html")+
+        usage(VR.I.rover||VR.I.caster,cons.sessions,T("rovers en ligne","connected rovers"),"sessions.html")+"</ul>";
+      function T(fr,anglais) { return en ? anglais : fr; }
+      var sources = '<section class="p c7" id="ssr-detail">' + VR.tete("caster",T("Ce que le hub reçoit","What the hub receives"),
+        l.filter(recue).length + T(" sur "," of ") + l.length) +
+        '<ul class="bsl reception">' + l.map(function (x) { return carteSource(x,lg,t,d,op && !fx); }).join("") + '</ul>' +
+        (op ? VC.acts(actionsTete) : VC.note(t.lecture)) + (op && (formulaireOuvert || fx) ? formulaire(lg,t,d) : "") +
+        VC.pli("ssr-comptes",t.comptes,T("accès aux fournisseurs","provider access"),comptes(lg,t,d,op && !fx)) + '</section>';
+      var sortie = '<section class="p c5 moy k-ssr"><div class="n1"><span class="nic gd">' + VR.ico(VC.IC.ssr) +
+        '</span><div><h2>' + T("Ce qu’il publie","What it publishes") + '</h2><p>'+T("Flux combiné","Combined stream")+
+        " · "+Vigie.esc(cfg.output_mountpoint || "—")+"</p></div>"+
+        VC.sw("ssr-publier",cfg.enabled,T("Flux combiné","Combined stream"),T,{gris:!op || fx}) + '</div>' +
+        VC.dem(T,cfg.enabled?Vigie.esc(cfg.output_mountpoint || "—"):t.fluxAucun,e[1],cfg.enabled ? e[0] : "mut",age) + clients + '</section>';
+      var ages = AGES ? VC.note((AGES.enabled ? t.agesAllume : t.agesEteint) + (d.me && d.me.role === "admin" ?
+        " " + VR.bouton(AGES.enabled ? t.agesOff : t.agesOn,{attrs:' id="ssr-ages-basculer"'}) : "")) : "";
+      var cartes = VC.combinaison(lg,d,op);
+      var contenu = c && Number.isFinite(c.n_sats) ? VR.nombre(c.n_sats,lg) + (c.n_sats===1?" satellite":" satellites") : t.inconnu;
+      if (tard) {
+        contenu = T("dernier calcul à ","last computation at ") +
+          new Date(c.last_combined_at).toLocaleTimeString(lg,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
       }
-      return haut + '<div class="g">' + etat + sources + graphe + comptes(lg, t, d, op) + "</div>" +
-        (ajouts ? '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + ajouts + "</div>" : "");
+      var plis = '<section class="p c12 plis">' +
+        VC.pli("ssr-ecarts",T("Écarts des 24 dernières heures","Offsets over the last 24 hours"),T("tangentiel, en cm","along-track, cm"),courbe(lg,t,d)) +
+        VC.pli("ssr-contenu",T("Ce que contient le flux combiné","Combined stream contents"),contenu,cartes.etat) +
+        VC.pli("ssr-reglages",T("Réglages du flux combiné","Combined stream settings"),T("rarement utile","rarely needed"),cartes.reglages) +
+        VC.pli("ssr-ages",T("Satellites utilisables, par constellation","Usable satellites by constellation"),
+          AGES?(AGES.enabled?T("relevé allumé","recording on"):T("relevé éteint","recording off")):T("inconnu","unknown"),ages || t.inconnu) + '</section>';
+      var vue = '<div class="g" data-calculs="vue">' + sources + sortie + plis +
+        (fx ? fluxFictifs(lg,t,d.demoSsr) + alertesFictives(lg,t,d.demoSsr) : "") + "</div>";
+      return haut + (fx ? VC.avisFictif(lg,t.fxT,t.fxPastille,t.fxP1,t.fxReelX) + VC.fictif(vue,lg) : vue);
     },
     brancher: function (main, d, o) {
-      VR.suivre(o);
-      VR.brancherReessayer(main, o);
+      if (!d.demoSsr) { VC.brancherCalcul(main,d,o); }
+      main.querySelectorAll(".reception .chb").forEach(function (b) {
+        b.onclick = function () {
+          var id = b.getAttribute("aria-controls");
+          developpes[id] = !developpes[id];
+          b.setAttribute("aria-expanded",String(developpes[id]));
+          main.querySelector("#"+id).hidden = !developpes[id];
+        };
+      });
       // SSR fictif : aucune commande branchée (boutons et champs déjà désactivés).
       if (!d.ssr || d.demoSsr) { return; }
       var lg = o.langue(), t = TXT[lg], l = d.ssr.sources || [];
       var $ = function (id) { return main.ownerDocument.getElementById(id); };
       var dire = function (sorte, texte) { message = { sorte: sorte, texte: texte }; o.rendre(); };
-      var echec = function (e) { dire("err", t.msg.echec + VR.raison(e, lg)); };
+      var echec = function (e) { dire("err", t.msg.echec + VR.raison(e, lg)); o.rafraichir(); };
       var src = function (id) { return l.find(function (x) { return String(x.id) === String(id); }); };
       var lire = function () {
         var v = function (id) { var e = $(id); return e ? e.value : ""; };
@@ -549,18 +658,28 @@
       };
       var garder = function () { if ($("ssr-f-nom")) { var b = lire(); delete b.password; brouillon = b; } };
       var allerForm = function (focus) {
+        if (!formulaireOuvert) { formulaireOuvert = true; o.rendre(); }
         var f = $("ssr-form");
         if (f) { f.scrollIntoView({ block: "start" }); var c = $(focus || "ssr-f-nom"); if (c) { c.focus(); } }
       };
+      if (location.hash === "#ssr-form" && !formulaireOuvert) { formulaireOuvert = true; o.rendre(); return; }
+      var en = lg === "en";
+      var publication = main.querySelector("#ssr-publier");
+      if (publication) { publication.onchange = async function () {
+        var on = publication.checked;
+        publication.checked = !on;
+        if (!on && !await VC.confirmer(publication,lg,VC.effetSSR(d.ssr,null,lg),en ? "Turn off" : "Éteindre")) { return; }
+        publication.disabled = true;
+        o.api("/api/v1/ssr",{methode:"PATCH",corps:{enabled:on}}).then(function () { o.rafraichir(); },function (e) { publication.disabled=false; echec(e); });
+      }; }
       var b = $("ssr-ajouter");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }); }
-      b = $("ssr-lire-st");
-      if (b) { b.addEventListener("click", function () { allerForm("ssr-f-hote"); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; nomSaisi = false; avanceOuvert = false; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-genre"); }); }
       // Âges par constellation (administrateur) : allumer ou éteindre, puis relire la page.
       b = $("ssr-ages-basculer");
       if (b && AGES) {
         var bg = b, on = !AGES.enabled;
-        bg.addEventListener("click", function () {
+        bg.addEventListener("click", async function () {
+          if (!on && !await VC.confirmer(bg,lg,en ? "Values already read are erased." : "Les valeurs déjà relevées sont effacées.",en ? "Turn off" : "Éteindre")) { return; }
           bg.disabled = true;
           o.api("/api/v1/ssr/ages/settings", { methode: "PUT", corps: { enabled: on } }).then(function () {
             message = { sorte: "ok", texte: on ? t.agesMsg.on : t.agesMsg.off }; o.rafraichir();
@@ -568,9 +687,24 @@
         });
       }
       // Panneau des comptes : saisir un autre compte (formulaire de la source, sur l'identifiant), désactiver.
-      b = $("ssr-autre-compte");
-      if (b) { var ba = b; ba.addEventListener("click", function () { choix = Number(ba.getAttribute("data-id")); brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-user"); }); }
-      var basculer = function (x, bt) {
+      main.querySelectorAll("#ssr-autre-compte, #ssr-compte-reserve").forEach(function (ba) {
+        ba.addEventListener("click", function () {
+          choix = Number(ba.getAttribute("data-id")); avanceOuvert = false; brouillon = null; sourcetable = null; message = null;
+          o.rendre(); allerForm("ssr-f-user");
+        });
+      });
+      // Une source SSR entre dans les corrections des rovers : assez de bons jours relevés, puis l'accord.
+      var melanger = async function (x, bt) {
+        var manque = x ? VC.JOURS_MELER - VC.affilee(x.daily || []) : 0;
+        if (manque > 0) { garder(); dire("warn",manque + (manque===1 ? (en ? " day missing." : " jour manquant.") : (en ? " days missing." : " jours manquants.")) +
+          (x.enabled ? "" : en ? " Set its weight to 0 first: it is then received and compared, without counting." : " Mettez d’abord son poids à 0 : elle sera reçue et comparée, sans compter.")); return false; }
+        return VC.confirmer(bt,lg,en ? "It will count in the corrections sent to rovers." :
+          "Elle comptera dans les corrections envoyées aux rovers.",t.meler);
+      };
+      var basculer = async function (x, bt) {
+        if (bt.type === "checkbox") { bt.checked = x.enabled; }
+        if (!x.enabled && x.kind === "ssr" && x.weight > 0 && !await melanger(x, bt)) { return; }
+        if (x.enabled && !await VC.confirmer(bt,lg,VC.effetSSR(d.ssr,x,lg),en ? "Turn off" : "Éteindre")) { return; }
         bt.disabled = true;
         o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { enabled: !x.enabled } }).then(function () {
           message = { sorte: "ok", texte: x.enabled ? t.msg.desactivee : t.msg.activee }; o.rafraichir();
@@ -578,24 +712,25 @@
       };
       b = $("ssr-desactiver");
       if (b) { var bd = b; bd.addEventListener("click", function () { var x = src(bd.getAttribute("data-id")); if (x) { basculer(x, bd); } }); }
-      main.querySelectorAll("button[data-ssr]").forEach(function (bt) {
+      main.querySelectorAll("[data-ssr]").forEach(function (bt) {
         var x = src(bt.getAttribute("data-id")), act = bt.getAttribute("data-ssr");
-        bt.addEventListener("click", function () {
+        bt.addEventListener("click", async function () {
           if (act === "choisir-mp") {
-            garder(); brouillon.mountpoint = bt.getAttribute("data-mp"); message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
+            garder(); brouillon.mountpoint = bt.getAttribute("data-mp");
+            if (choix === "nouvelle" && !nomSaisi) { brouillon.name = brouillon.mountpoint; } message = { sorte: "ok", texte: t.st.choisi(bt.getAttribute("data-mp")) }; o.rendre(); allerForm("ssr-f-mp");
             return;
           }
           if (!x) { return; }
-          if (act === "modifier") { choix = x.id; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-nom"); }
+          if (act === "modifier") { choix = x.id; avanceOuvert = false; brouillon = null; sourcetable = null; message = null; o.rendre(); allerForm("ssr-f-genre"); }
           else if (act === "activer") { basculer(x, bt); }
           else if (act === "meler") {
-            if (!VR.confirmer(t.melerQ(x.name))) { return; }
+            if (VC.affilee(x.daily || []) < VC.JOURS_MELER || !await VC.confirmer(bt,lg,t.melerQ(x.name),t.meler)) { return; }
             bt.disabled = true;
             o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: { weight: 1 } }).then(function () {
               message = { sorte: "ok", texte: t.msg.melee }; o.rafraichir();
             }, function (e) { bt.disabled = false; echec(e); });
           } else if (act === "supprimer") {
-            if (!VR.confirmer(t.supprimerQ(x.name))) { return; }
+            if (!await VC.confirmer(bt,lg,t.supprimerQ(x.name) + " " + VC.effetSSR(d.ssr,x,lg),t.supprimer)) { return; }
             bt.disabled = true;
             o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "DELETE" }).then(function () {
               if (choix === x.id) { choix = "nouvelle"; brouillon = null; }
@@ -604,19 +739,32 @@
           }
         });
       });
+      // Conserver le nom choisi même après un rafraîchissement du formulaire.
+      var avance = $("ssr-f-avance");
+      if (avance) {
+        avance.ontoggle = function () { if (avance.isConnected) { avanceOuvert = avance.open; } };
+        $("ssr-f-nom").addEventListener("input",function () { nomSaisi = true; });
+        $("ssr-f-mp").addEventListener("input",function () {
+          if (choix === "nouvelle" && !nomSaisi) { $("ssr-f-nom").value = this.value; }
+        });
+      }
       // Formulaire : brouillon gardé entre deux relectures.
       ["ssr-f-nom", "ssr-f-hote", "ssr-f-port", "ssr-f-mp", "ssr-f-user", "ssr-f-groupe", "ssr-f-prio", "ssr-f-env", "ssr-f-poids", "ssr-f-notes"].forEach(function (id) {
         var c = $(id); if (c) { c.addEventListener("input", garder); }
       });
       ["ssr-f-genre", "ssr-f-tls", "ssr-f-active"].forEach(function (id) { var c = $(id); if (c) { c.addEventListener("change", function () { garder(); if (id === "ssr-f-genre") { o.rendre(); } }); } });
       b = $("ssr-f-annuler");
-      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; brouillon = null; sourcetable = null; message = null; o.rendre(); }); }
+      if (b) { b.addEventListener("click", function () { choix = "nouvelle"; formulaireOuvert = false;
+        nomSaisi = false; avanceOuvert = false; brouillon = null; sourcetable = null; message = null;
+        if (location.hash === "#ssr-form") { history.replaceState(null,"",location.pathname + location.search); }
+        o.rendre(); $("ssr-ajouter")?.focus();
+      }); }
       b = $("ssr-f-st");
       if (b) {
         var bs = b;
         bs.addEventListener("click", function () {
           var f = lire();
-          if (!f.host) { dire("warn", t.st.hoteVide); return; }
+          if (!f.host) { garder(); dire("warn", t.st.hoteVide); $("ssr-f-hote").focus(); return; }
           var corps = { host: f.host, tls: f.tls };
           if (f.port) { corps.port = Number(f.port); }
           garder();
@@ -629,8 +777,9 @@
       b = $("ssr-f-ok");
       if (b) {
         var bo = b;
-        bo.addEventListener("click", function () {
+        bo.addEventListener("click", async function () {
           var f = lire(), m = t.msg;
+          if (!f.name && choix === "nouvelle" && !nomSaisi) { f.name = f.mountpoint; }
           if (!f.name) { dire("warn", m.nom); return; }
           if (!/^\S{1,100}$/.test(f.mountpoint)) { dire("warn", m.mp); return; }
           if (f.auth_env && !/^SSR_AUTH_[A-Za-z0-9_]+$/.test(f.auth_env)) { dire("warn", m.env); return; }
@@ -645,10 +794,13 @@
             notes: f.notes, failover_group: f.failover_group, priority: prio, tls: f.tls };
           if (f.password) { corps.password = f.password; }
           if (port !== null) { corps.port = port; }
-          bo.disabled = true;
           var x = choix === "nouvelle" ? null : src(choix);
+          if (x && x.enabled && (!f.enabled || x.mountpoint !== f.mountpoint || x.weight > 0 && !poids) &&
+              !await VC.confirmer(bo,lg,VC.effetSSR(d.ssr,x,lg),en ? "Save" : "Enregistrer")) { return; }
+          if (f.enabled && f.kind === "ssr" && poids > 0 && !(x && x.enabled && x.kind === "ssr" && x.weight > 0) && !await melanger(x, bo)) { return; }
+          bo.disabled = true;
           (x ? o.api("/api/v1/ssr/sources/" + encodeURIComponent(x.id), { methode: "PATCH", corps: corps }) : o.api("/api/v1/ssr/sources", { methode: "POST", corps: corps })).then(function (r) {
-            message = { sorte: "ok", texte: x ? m.modifiee : m.cree(f.name, r && r.id) }; choix = "nouvelle"; brouillon = null; sourcetable = null; o.rafraichir();
+            message = { sorte: "ok", texte: x ? m.modifiee : m.cree(f.name, r && r.id) }; choix = "nouvelle"; formulaireOuvert = false; brouillon = null; sourcetable = null; o.rafraichir();
           }, function (e) { bo.disabled = false; echec(e); });
         });
       }

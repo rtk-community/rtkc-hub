@@ -491,7 +491,9 @@ void mh_h_host_get(mh_ctx *c)
 		goto done;
 	int64_t now = now_ns();
 	json_t *sug = mh_host_suggest(last, state, row, avg, has, dbv, c->app->cfg.retention_days, now);
-	if (last && !mh_host_detail_c(c->req->query.p, c->req->query.n))
+	if (mh_host_detail_c(c->req->query.p, c->req->query.n))
+		mh_host_codes(sug);
+	else if (last)
 		mh_host_sans_detail_c(last);
 	/* stale : relevé de plus de 120 s (num_seconds), ou absent, ou date illisible */
 	bool stale = true;

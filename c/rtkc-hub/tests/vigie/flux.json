@@ -141,7 +141,123 @@
     "status": "publishing"
    }
   },
-  "/api/v1/sessions?active=true&kind=client&mountpoint=GINAN0&limit=5000": []
+  "/api/v1/sessions?active=true&kind=client&mountpoint=GINAN0&limit=5000": [],
+  "/api/v1/corrections": {
+   "schema": "rtkc.corrections/1",
+   "observed": {
+    "state": "ok"
+   },
+   "bases": {
+    "total": 148,
+    "received": 139,
+    "silent": 9
+   },
+   "rovers": {
+    "total": 412,
+    "fixed": 208,
+    "other": 0
+   },
+   "lines": [
+    {
+     "kind": "near",
+     "state": "ok",
+     "cause": null,
+     "step": null,
+     "out": {
+      "mountpoints": [
+       "NEAR"
+      ],
+      "count": 1
+     },
+     "rovers": {
+      "total": 210,
+      "fixed": 104,
+      "float": 0,
+      "other": 0,
+      "unknown": 106
+     },
+     "from": {
+      "count": 3,
+      "ok": 3
+     },
+     "detail": {}
+    },
+    {
+     "kind": "dir",
+     "state": "warn",
+     "cause": "bases_some_silent",
+     "step": "from",
+     "out": {
+      "mountpoints": null,
+      "count": 8
+     },
+     "rovers": {
+      "total": 190,
+      "fixed": 100,
+      "float": 0,
+      "other": 0,
+      "unknown": 90
+     },
+     "from": {
+      "count": 148,
+      "ok": 139
+     },
+     "detail": {}
+    },
+    {
+     "kind": "vbs",
+     "state": "ok",
+     "cause": null,
+     "step": null,
+     "out": {
+      "mountpoints": [
+       "VBS"
+      ],
+      "count": 1
+     },
+     "rovers": {
+      "total": 9,
+      "fixed": 4,
+      "float": 0,
+      "other": 0,
+      "unknown": 5
+     },
+     "from": {
+      "count": 3,
+      "ok": 3
+     },
+     "detail": {}
+    },
+    {
+     "kind": "ssr",
+     "state": "ok",
+     "cause": null,
+     "step": null,
+     "out": {
+      "mountpoints": [
+       "SSR"
+      ],
+      "count": 1
+     },
+     "rovers": {
+      "total": 3,
+      "fixed": 0,
+      "float": 0,
+      "other": 0,
+      "unknown": 3
+     },
+     "from": {
+      "count": 3,
+      "ok": 3
+     },
+     "detail": {}
+    }
+   ],
+   "off": [
+    "vbsp",
+    "tr"
+   ]
+  }
  },
  "noms_propres": {
   "Bocage network": "Réseau Bocage",
