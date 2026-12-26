@@ -71,6 +71,10 @@ enregistrement durable côté Station. Il efface le jeton de livraison en clair
 et accepte une répétition de confirmation. La tâche périodique efface aussi
 les reçus expirés. Elle ne révoque pas automatiquement un accès potentiellement
 déjà installé : cet accès reste visible par son identifiant pour l’opérateur.
+
+Une nouvelle invitation pour la même Station remplace une invitation réclamée
+mais non confirmée dont le reçu est terminé. Tant que ce reçu est valable,
+la création répond 409. L'ancien accès n'est pas révoqué.
 Une panne de base de données peut retarder cet effacement ; aucune garantie
 d’effacement en temps réel ou après restauration de sauvegarde n’est donnée.
 

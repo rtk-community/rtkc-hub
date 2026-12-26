@@ -396,6 +396,16 @@ static void clip_chars(const char *s, size_t n, size_t max, mh_buf *out)
 	mh_buf_puts(out, "");
 }
 
+static bool compte_rendu_permis(mh_ctx *c, const mh_station *s)
+{
+	/* Compatibilité avec les Stations déjà équipées. Le contrôle du
+	 * tunnel et la sélection par point de montage restent obligatoires. */
+	for (size_t i = 0; i < s->nscopes; i++)
+		if (!strcmp(s->scopes[i], "telemetry:write"))
+			return true;
+	return mh_station_require(c, s, "status:read");
+}
+
 /* POST /api/v1/station/update/{id}/report (document 17.6) */
 void mh_h_updates_station_report(mh_ctx *c)
 {
@@ -418,7 +428,7 @@ void mh_h_updates_station_report(mh_ctx *c)
 	if (mh_path_id(c, "id", &id) != 0 || mh_body_axum(c, "Report", f, 5) != 0)
 		goto out;
 	parsed = true;
-	if (!mh_station_require(c, &s, "telemetry:write") || !mh_station_require_vpn(c))
+	if (!compte_rendu_permis(c, &s) || !mh_station_require_vpn(c))
 		goto out;
 	static const char *const STATES[6] = {"downloading", "applied", "confirmed", "failed", "rolled_back", "skipped"};
 	bool known = false;

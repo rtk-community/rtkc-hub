@@ -118,6 +118,26 @@ static void resultat_assemble(void)
 				osb = true;
 		CHECK(osb);
 	}
+	CHECK(num(json_object_get(r, "hours")) == 24);
+	json_decref(r);
+	json_object_set_new(sum, "solutions", json_integer(480));
+	json_object_set_new(sum, "fixed", json_integer(360));
+	json_object_set_new(sum, "fixed_mean_ecef", json_pack("[fff]", 4506727.0, 315141.0, 4487489.0));
+	json_object_set_new(json_object_get(sum, "last"), "fixed", json_false());
+	r = mh_survey_assemble(sum, &j, &prod);
+	CHECK(num(json_object_get(r, "hours")) == 4);
+	bool courte = false;
+	size_t i;
+	json_t *v;
+	json_array_foreach(json_object_get(r, "warnings"), i, v)
+		if (strstr(json_string_value(v), "session de 4"))
+			courte = true;
+	CHECK(courte);
+	CHECK(json_is_null(json_array_get(json_object_get(r, "sigma_enu"), 0)));
+	json_decref(r);
+	json_object_set_new(json_object_get(sum, "last"), "fixed", json_true());
+	r = mh_survey_assemble(sum, &j, &prod);
+	CHECK(num(json_array_get(json_object_get(r, "sigma_enu"), 0)) == 0.004);
 	json_decref(r);
 	json_decref(sum);
 }

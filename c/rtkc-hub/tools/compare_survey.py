@@ -32,7 +32,6 @@ src/ppp_post.c et src/ppp_main.c (C, mh-ppp et mh-survey-cli), au bit près. Gra
         --cli build/mh-survey-san
 """
 import argparse
-import gzip
 import http.server
 import json
 import math
@@ -51,6 +50,8 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
+from compare_gnss import gz_fixe  # noqa: E402
+from compare_gnss_sim import nom_du_releve  # noqa: E402
 from rust_fige import Gel, ProgFige, cle_cas, forme, sans_racine  # noqa: E402
 
 PORT = 18573
@@ -221,6 +222,14 @@ def jeux(banc, sim, rnd, n_jeux):
     for k in range(n_jeux):
         j = banc.racine / f'jeu{k}'
         jeu(sim, j, rnd, k)
+        if banc.gel and not banc.gel.enregistrer:
+            # Au rejeu, redonner au C les mêmes entrées qu’au témoin, jusqu’au
+            # nom du logiciel dans les en-têtes RINEX et SP3 du simulateur.
+            # La clé couvre tous les octets des entrées. Les sorties restent intactes.
+            fichiers = {j / nom: (j / nom).read_bytes() for nom in ('sim.obs', 'sim.nav', 'sim.sp3', 'sim.clk')}
+            for fichier, contenu in nom_du_releve(fichiers).items():
+                if contenu != fichiers[fichier]:
+                    fichier.write_bytes(contenu)
         atx = antex(banc.racine / f'atx{k}', rnd)
         fblq = blq(banc.racine, rnd)
         for a in variantes_post(rnd, j, fblq)[:10]:
@@ -387,7 +396,41 @@ def depot(d, rnd):
         (d / 'sous2026304ORB.SP3').mkdir()
 
 
+def verifier_leve(ligne, ro, rc, regle):
+    """Les champs hors contrat restent identiques, y compris les autres avertissements."""
+    if regle['champs'] != ['hours', 'sigma_enu', 'warnings'] or not all(
+            regle.get(k) for k in ('raison', 'decision', 'commit')):
+        raise ValueError("contrat de durée des levés incomplet")
+    cas = json.loads(bytes.fromhex(ligne.split()[1]))
+    a, b = cas['a'], cas['b']
+    ns = (b[0] - a[0]) * 10**9 + b[1] - a[1]
+    h = (abs(ns) // (60 * 10**9)) * (-1 if ns < 0 else 1) / 60
+    donnees = cas['sum']
+    sol = donnees.get('solutions', 0)
+    utile = min(h, sol * 30.0 / 3600.0)
+    rust = json.loads(ro)
+    sigma = rust['sigma_enu']
+    fixe = rust['solution'].startswith('fixée')
+    attendu = [None] * 3 if fixe and (donnees.get('last') or {}).get('fixed') is not True else sigma
+
+    def reste(texte, duree, ecarts):
+        obj = json.loads(texte)
+        if obj.pop('hours') != duree or obj.pop('sigma_enu') != ecarts:
+            raise ValueError("durée ou précision du levé")
+        avert = obj['warnings']
+        if duree < 23:
+            msg = f'session de {duree:.1f} h : 24 h recommandées pour le centimètre en hauteur'
+            if not avert or avert.pop() != msg:
+                raise ValueError("avertissement de durée")
+        if any(m.startswith('session de ') for m in avert):
+            raise ValueError("avertissement de durée inattendu")
+        return json.dumps(obj, ensure_ascii=False)
+    return reste(ro, h, sigma) == reste(rc, utile, attendu)
+
+
 def calculs(banc, o, c, rnd, n_cas):
+    regle = json.loads((ICI.parent / 'banc/ecarts_c.json').read_text(encoding='utf-8'))['leves_position']
+    verifies = 0
     ecarts = 0
     d = banc.racine / 'depots'
     for i in range(n_cas):
@@ -406,6 +449,13 @@ def calculs(banc, o, c, rnd, n_cas):
             ligne = 'survey_manual ' + json.dumps({'dir': str(dd if rnd.random() < 0.95 else d / 'absent'),
                                                     'a': a, 'b': b}).encode().hex()
         ro, rc = o.ask(ligne), c.ask(ligne)
+        if ligne.startswith('survey_assemble ') and ro != rc:
+            try:
+                if verifier_leve(ligne, ro, rc, regle):
+                    verifies += 1
+                    continue
+            except (KeyError, ValueError, TypeError, IndexError):
+                pass
         if ro == 'skip':
             print(f'commande refusée par l\'oracle : {bytes.fromhex(ligne.split(" ")[1])[:300]!r}')
             ecarts += 1
@@ -413,6 +463,9 @@ def calculs(banc, o, c, rnd, n_cas):
             ecarts += 1
             if ecarts <= 20:
                 print(f'ÉCART {ligne[:20]} {bytes.fromhex(ligne.split(" ")[1])[:400]!r}\n  Rust : {ro[:800]}\n  C    : {rc[:800]}')
+    print(f"Levés contrôlés selon {regle['commit']} : {verifies}")
+    if n_cas >= 200 and not verifies:
+        raise AssertionError('contrat de durée inutilisé')
     shutil.rmtree(d, ignore_errors=True)
     return ecarts
 
@@ -464,8 +517,8 @@ def produit(rnd, n=None):
     return b''.join(lignes)[:n]
 
 
-# gzip sans date (mtime=0) : les pages du miroir sont les mêmes d'un passage à l'autre ; le côté
-# Rust figé (--gel) les a dans sa clé.
+# Le miroir utilise gz_fixe comme le banc GNSS. Le témoin fige tous les octets,
+# y compris la date et le système des en-têtes gzip.
 def gz_entete_complet(data, rnd):
     """gzip avec FTEXT, FEXTRA, FNAME, FCOMMENT et FHCRC."""
     flg = 0
@@ -492,7 +545,7 @@ def gz_entete_complet(data, rnd):
 
 
 def abime(rnd, data):
-    g = gzip.compress(data, mtime=0)
+    g = gz_fixe(data)
     k = rnd.randint(0, 9)
     if k == 0:
         return b'\x1f\x8c' + g[2:]                       # mauvaise signature
@@ -505,7 +558,7 @@ def abime(rnd, data):
     if k == 4:
         return g + b'\0\0\0'                             # déchets après le membre
     if k == 5:
-        return g + gzip.compress(b'second membre ' * 30, mtime=0)  # deux membres
+        return g + gz_fixe(b'second membre ' * 30)  # deux membres
     if k == 6:
         b = bytearray(g)
         for _ in range(rnd.randint(1, 4)):
@@ -533,13 +586,13 @@ def corps_tire(rnd, data, gz_url):
     if gz_url:
         r = rnd.random()
         if r < 0.5:
-            return (200, {}, gzip.compress(data, mtime=0))
+            return (200, {}, gz_fixe(data))
         if r < 0.7:
             return (200, {}, gz_entete_complet(data, rnd))
         return (200, {}, abime(rnd, data))
     r = rnd.random()
     if r < 0.15:
-        return (200, {}, gzip.compress(data, mtime=0))                # gzip servi sans .gz
+        return (200, {}, gz_fixe(data))                # gzip servi sans .gz
     return (200, {}, data)
 
 
@@ -567,7 +620,7 @@ def telechargements(banc, o, c, rnd, n_cas):
                     if r:
                         if r[0] == 302 and rnd.random() < 0.7:
                             cible = f'/ailleurs/{i}{".gz" if gz else ""}'
-                            m.pages[cible] = (200, {}, gzip.compress(data, mtime=0) if gz else data)
+                            m.pages[cible] = (200, {}, gz_fixe(data) if gz else data)
                             r = (302, {'Location': f'http://127.0.0.1:{PORT}{cible}'}, b'')
                         m.pages[url] = r
                 if rnd.random() < 0.05:
