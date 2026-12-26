@@ -140,9 +140,10 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   t = await kpi('Bases actives');
   const valid = (ov.bases_by_state || {}).validation || 0;
   eq(t, `Bases actives ${live.bases_live} sur ${live.bases_total} ${live.bases_silent} muettes · ${valid} en validation`, 'chiffre « Bases actives » = /api/v1/bases-live et /overview');
+  const minuit = new Date(await p.evaluate(() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime(); }));
   t = await kpi('Rovers connectés');
   ok(simult.peak_today && simult.peak_today.clients === 6, 'hub : pic du jour de 6 rovers (trafic à la minute)');
-  eq(t, `Rovers connectés ${clients} en ce moment pic du jour : ${simult.peak_today.clients} à ${hm(new Date(simult.peak_today.at))}`, 'chiffre « Rovers connectés » et pic du jour = /api/v1/stats/network/concurrent');
+  eq(t, `Rovers connectés ${clients} en ce moment pic du jour : ${simult.peak_today.clients}${new Date(simult.peak_today.at) < minuit ? ', hier' : ''} à ${hm(new Date(simult.peak_today.at))}`, 'chiffre « Rovers connectés » et pic du jour = /api/v1/stats/network/concurrent');
   t = await kpi('Sessions fixées');
   ok(typeof fixe.fix_pct === 'number', 'hub : part en RTK fixé sur 1 h connue (' + fixe.fix_pct + ' %)');
   eq(t, `Sessions fixées ${nbFr(fixe.fix_pct, 1)} % rovers en RTK fixé, 1 h`, 'chiffre « Sessions fixées » = /api/v1/rovers/stats?hours=1 (fix_pct)');
@@ -233,7 +234,6 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
 
   // 7. Rovers connectés (24 h) : courbe, maintenant, pic, sessions ouvertes aujourd'hui.
   t = await texte(carte('Rovers connectés'));
-  const minuit = new Date(await p.evaluate(() => { const m = new Date(); m.setHours(0, 0, 0, 0); return m.getTime(); }));
   const jour = reseau.sessions.reduce((s, x) => s + (new Date(x.hour) >= minuit ? Number(x.clients) : 0), 0);
   ok(t.includes(`Maintenant ${clients} Pic ${simult.peak.clients}${new Date(simult.peak.at) < minuit ? ', hier' : ''} à ${hm(new Date(simult.peak.at))} Sessions ouvertes aujourd’hui ${jour}`), `rovers : maintenant ${clients}, pic ${simult.peak.clients}, ${jour} sessions aujourd'hui (/overview, /stats/network/concurrent, /stats/network)`);
   const d = await carte('Rovers connectés').locator('svg[role="img"] path[fill="none"]').getAttribute('d');
