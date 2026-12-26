@@ -94,7 +94,7 @@ NODISCARD int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_ro
 #define MH_NEAR_FIN "# fin : bloc NEAR géré par le hub"
 #define MH_NEAR_REG "near:reglages"
 typedef struct {
-	bool actif;
+	bool actif, km_enregistre;
 	double avance; /* zéro si laissée au fichier */
 	double km;
 } mh_near_reglage;

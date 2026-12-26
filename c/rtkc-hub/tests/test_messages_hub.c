@@ -329,6 +329,8 @@ int main(void)
 	      "[\"SN123\",\"7.09\",{\"msg_code\":\"recepteur.refusee\",\"params\":[]},{\"msg_code\":\"recepteur.sans_detail\",\"params\":[]}]");
 	essai(cat, "demande d'appairage : Station « sans nom » (Unicore UM980) : à accepter ou refuser dans Bases › Appairages",
 	      "appairage.demande", "[\"sans nom\",\"Unicore UM980\"]");
+	essai(cat, "demande d'appairage : Station « sans nom » (Unicore UM980) : à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station",
+	      "appairage.demande_ancienne", "[\"sans nom\",\"Unicore UM980\"]");
 	essai(cat, "Balayage de ports depuis 203.0.113.7 : ports 22, 23 essayés en peu de temps (10:02) ; adresse bloquée une heure. Cause probable : un robot d'internet qui cherche des services ouverts. Que faire : rien si l'adresse est inconnue et bloquée ; vérifiez que la box ne redirige que WireGuard (UDP 51820), que l'UPnP est coupé et qu'aucune machine n'est en DMZ.",
 	      "securite.balayage",
 	      "[\"203.0.113.7\",\"22, 23\",\"10:02\",{\"msg_code\":\"securite.balayage_bloquee\",\"params\":[]},\"\"]");

@@ -26,10 +26,20 @@ essai(async ({page, bloc, api, ouvrir}) => {
   assert.match(await annuler.locator('xpath=ancestor::tr').innerText(),/Automatique/);
   console.log('États des bases et décisions automatiques vérifiés');
   const suivi = api['/api/v1/pairing'];
+  suivi.station_url = 'https://hub.example:8443';
+  await ouvrir('appairages.html');
+  await boutons.first().waitFor();
+  assert.match(await bloc.locator('main').innerText(),/port 8443.*ouvert/);
+  assert.match(await bloc.locator('main').innerText(),/réactivez|Réactivez/);
+  async function grise(b) {
+    assert.ok(await b.evaluate(el => Number(getComputedStyle(el).opacity) <= 0.6 &&
+                                      getComputedStyle(el).cursor !== 'pointer'));
+  }
+  await grise(boutons.first());
   suivi.station_url = 'https://hub.local:8443';
   api['/api/v1/auth/totp'] = {enabled:false,policy:'required'};
   suivi.observations = [
-    {mountpoint:'OBS', automatic_service:true, reason:'aucune position 1005 récente'},
+    {mountpoint:'OBS', automatic_service:true, reason:'aucune position 1005 ou 1006 récente'},
     {mountpoint:'MES', lat:48, lon:7, distance_km:0.1, ppp_m:0.016, neighbours_m:0.09},
     {mountpoint:'LOIN', lat:48, lon:7, distance_km:6, reason:'position reçue à plus de 5 km de la position déclarée'}
   ];
@@ -41,6 +51,7 @@ essai(async ({page, bloc, api, ouvrir}) => {
   const service = bloc.getByRole('button',{name:'Mettre en service',exact:true});
   await service.first().waitFor();
   assert.deepEqual(await service.evaluateAll(l => l.map(b => b.disabled)),[true,false,true]);
+  await grise(service.first());
   const avertissement = bloc.locator('[data-pa-acces]');
   assert.ok(await avertissement.evaluate(b => b.clientWidth > b.parentElement.clientWidth * 0.9));
   const textePage = await bloc.locator('main').innerText();

@@ -167,6 +167,24 @@ int main(void)
 				CHECK(strstr(t, NS_KML) == nullptr);
 			}
 		}
+		/* Deux expressions imposées à l'identique, chacune dans son seul fichier.
+		 * Le protocole est comparé, le signalement est un lien présenté à la
+		 * personne (clic et destination vérifiés par vigie-rapport-technique-check).
+		 * Aucune de ces expressions ne charge de ressource. */
+		const char *expression = nullptr;
+		if (!strcmp(f->nom, "appairages.js"))
+			expression = "if (u.protocol !== \"https:\" || u.username || u.password) { return \"\"; }";
+		if (!strcmp(f->nom, "serveur.js")) {
+			expression = "var url = new URL(\"https://github.com/rtk-community/rtkc-hub/issues/new\");";
+			CHECK(strstr(t, "lien.rel = \"noopener noreferrer\"; lien.href = href;") != nullptr);
+		}
+		if (expression) {
+			char *unique = strstr(t, expression);
+			CHECK(unique != nullptr);
+			if (unique)
+				memset(unique, ' ', strlen(expression));
+			CHECK(strstr(t, expression) == nullptr);
+		}
 		/* coquille.js : deux exceptions seulement, les deux liens de la mention d'origine des valeurs
 		 * Open-Meteo (licence CC BY 4.0 : la source et la licence se citent avec leur adresse). Ce sont des
 		 * liens que la personne suit, jamais une ressource que la page charge ; chacun est écrit une seule
@@ -193,25 +211,6 @@ int main(void)
 			if (a != nullptr) {
 				memset(a, ' ', sizeof POSEE - 1);
 				CHECK(strstr(t, POSEE) == nullptr);
-			}
-		}
-		/* serveur.js : le formulaire public de signalement, ouvert par un clic de la personne, et appairages.js : le
-		 * contrôle qui n'accepte que le protocole chiffré. Aucune des deux n'est chargée par la page ; chacune est
-		 * écrite une seule fois et effacée ici avant la recherche. */
-		static const struct {
-			const char *nom, *texte;
-		} SEULES[] = {
-			{"serveur.js", "new URL(\"https://github.com/rtk-community/rtkc-hub/issues/new\")"},
-			{"appairages.js", "u.protocol !== \"https:\""},
-		};
-		for (size_t k = 0; k < sizeof SEULES / sizeof SEULES[0]; k++) {
-			if (strcmp(f->nom, SEULES[k].nom) != 0)
-				continue;
-			char *l = strstr(t, SEULES[k].texte);
-			CHECK(l != nullptr);
-			if (l != nullptr) {
-				memset(l, ' ', strlen(SEULES[k].texte));
-				CHECK(strstr(t, SEULES[k].texte) == nullptr);
 			}
 		}
 		CHECK(strstr(t, "http:") == nullptr && strstr(t, "https:") == nullptr);

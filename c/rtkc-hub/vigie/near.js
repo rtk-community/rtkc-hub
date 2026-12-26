@@ -94,12 +94,28 @@ var Near = (function () {
           '<span>' + (fin || "") + '</span></summary><div class="near-zone">' + suite + "</div></details>";
       }
       function appliquer(texte) { return '<div class="act">' + bouton("cancel",T("Annuler","Cancel")) + bouton("save",texte) + "</div>"; }
-      function panneau() {
-        var a = '<div class="n1"><span class="nic gd">' + VR.ico(VR.I.base,{taille:30}) +
-          '</span><div><h2>NEAR</h2><p>' + T("Chaque rover reçoit la base la plus proche de sa position.","Each rover receives the base nearest to its position.") +
+      function etatRelais(titre, description) {
+        return '<div class="n1"><span class="nic gd">' + VR.ico(VR.I.base,{taille:30}) +
+          '</span><div><h2>' + esc(titre) + '</h2><p>' + esc(description) +
           '</p></div><label class="sw"><b>' + (s.enabled ? T("Allumé","On") : T("Éteint","Off")) +
-          '</b><input type="checkbox" class="interrupteur" id="sw-near" role="switch" aria-label="NEAR"' +
+          '</b><input type="checkbox" class="interrupteur" id="sw-near" role="switch" aria-label="' + esc(titre) + '"' +
           (s.enabled ? " checked" : "") + (!edit || attente || envoi ? " disabled" : "") + "></label></div>";
+      }
+      // Le réglage du réseau est visible en lecture seule. La liste du lecteur
+      // ne propose que les montages disponibles pour son compte.
+      if (d.role === "viewer" && location.hash === "#conseil") {
+        var liste = d.conseil && d.conseil.mounts;
+        var disponible = Array.isArray(liste) && liste.includes("NEAR");
+        var statut = !d.near || !Array.isArray(liste) ? erreur() : etatRelais(
+          disponible ? "NEAR" : T("Relais de proximité","Nearest base relay"),
+          disponible ? T("La base la plus proche est proposée à votre compte.","The nearest base is available to your account.") :
+            T("Réglage du réseau. Ce relais n’est pas proposé à votre compte.","Network setting. This relay is unavailable to your account."));
+        return VR.ph(T("Points de montage","Mountpoints"),"") + VR.rang2(lg, "moteurs.html", VR.eteints(d.vbs)) +
+          '<div class="near-ui"><section class="p">' + statut + '</section><div id="conseil">' +
+          (Array.isArray(liste) ? rendu(lg,d.conseil) : "") + "</div></div>";
+      }
+      function panneau() {
+        var a = etatRelais("NEAR", T("Chaque rover reçoit la base la plus proche de sa position.","Each rover receives the base nearest to its position."));
         if (!edit) { a += note(T("Réservé aux administrateurs.","Administrators only.")); }
         if (s.pending) { a += VR.message("warn",T("Enregistré, pas encore appliqué. Le hub réessaie chaque minute.","Saved, not applied yet. The hub retries every minute.")); }
         if (s.state !== "ok") { a += VR.message("warn",s.cause === "stale" ? T("Relevé périmé.","Stale reading.") :
@@ -154,7 +170,7 @@ var Near = (function () {
         }
         var a = '<div class="av2">' + segments("hysteresis_m",T("Changer de base seulement si l’autre est plus proche d’au moins","Change base only if another is nearer by at least"),
           (choix.hysteresis_m || s.hysteresis_m) === 500 ? T("Valeur d’origine. Évite les allers-retours entre deux bases.","Default. Avoids switching back and forth between two bases.") : T("D’origine : 500 m.","Default: 500 m.")) +
-          segments("alert_km",T("Signaler un rover à plus de","Flag a rover farther than"),T("de sa base, dans Rovers. Il garde ses corrections.","from its base, in Rovers. It keeps its corrections.")) + "</div>";
+          segments("alert_km",T("Signaler un rover à plus de","Flag a rover farther than"),T("de sa base, dans Rovers. L’application Rover le signale aussi comme hors de la zone couverte. Le rover garde ses corrections.","from its base, in Rovers. The Rover app also reports it outside the coverage area. It keeps its corrections.")) + "</div>";
         if (!edit || !choix.hysteresis_m && !choix.alert_km) { return a; }
         var v = choix.hysteresis_m, n = apercu && apercu.rovers && apercu.rovers.change;
         var effets = !v ? "" : attente ? "…" : !s.enabled ? T("NEAR est éteint : aucun rover ne change maintenant.","NEAR is off: no rover changes now.") :
@@ -225,7 +241,7 @@ var Near = (function () {
           if (act === "save") { sauver(choix); return; }
           if (k) {
             if (choix.enabled === false) { choix = {}; }
-            if (Number(el.value) === d.near[k]) { delete choix[k]; } else { choix[k] = Number(el.value); }
+            if (Number(el.value) === d.near[k] && !(k === "alert_km" && d.near.alert_km_saved === false)) { delete choix[k]; } else { choix[k] = Number(el.value); }
             if (k === "hysteresis_m") {
               if (choix[k] && d.near.enabled) { voir(o.api(url + "/settings/preview",{methode:"POST",corps:choix[k] && {hysteresis_m:choix[k]}})); return; }
               generation++; attente = false; apercu = null;

@@ -7,7 +7,9 @@
 
 - Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.
 
-- Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 récente et cohérente.
+- Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 ou 1006 récente et cohérente. La table NTRIP conserve le nom technique avec la mention « Observation » et des coordonnées neutres.
+- Stations. La révocation explicite retire aussi la reprise de la liaison. La mise à jour conserve le choix d’administration et privilégie l’adresse locale quand le port des Stations reste local.
+- NEAR et SSR. L’avance du fichier est lue au démarrage. La distance affichée peut être enregistrée après un changement de configuration. Les alertes des groupes SSR retirés se ferment au rechargement.
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 - Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.

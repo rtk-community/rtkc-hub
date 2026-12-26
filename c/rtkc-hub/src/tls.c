@@ -2,6 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /* AC du hub et certificat serveur de l'API des stations (tls.rs) : voir tls.h. */
 #include "tls.h"
+#include "nom_tls.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -2169,38 +2170,12 @@ static size_t parse_ip(const char *s, unsigned char out[16])
 
 /* Noms complets ASCII (les noms internationalisés sont fournis en A-label).
  * Un dernier label entièrement numérique ne rattrape jamais une IP mal formée. */
-static bool nom_dns(const char *s)
-{
-	size_t n = strlen(s), label = 0;
-	bool lettre = false, point = false;
-	if (n > 253)
-		return false;
-	for (size_t i = 0; i < n; ++i) {
-		char ch = s[i];
-		if (ch == '.') {
-			if (!label || s[i - 1] == '-')
-				return false;
-			label = 0;
-			lettre = false;
-			point = true;
-			continue;
-		}
-		if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'))
-			lettre = true;
-		else if (!(ch >= '0' && ch <= '9') && !(ch == '-' && label))
-			return false;
-		if (++label > 63)
-			return false;
-	}
-	return point && lettre && s[n - 1] != '-';
-}
-
 static int parse_sans(char *const *sans, size_t n, unsigned char (*ips)[16], size_t *ipl, mh_buf *err)
 {
 	for (size_t i = 0; i < n; i++) {
 		ipl[i] = parse_ip(sans[i], ips[i]);
-		if (!ipl[i] && !nom_dns(sans[i])) {
-			mh_buf_putf(err, "HUB_TLS_SANS : adresse IP attendue, « %s »", sans[i]);
+		if (!ipl[i] && !mh_tls_nom_dns(sans[i])) {
+			mh_buf_putf(err, "HUB_TLS_SANS : adresse IP ou nom complet attendu (exemple hub.exemple.fr, sans port), reçu « %s »", sans[i]);
 			return -1;
 		}
 	}

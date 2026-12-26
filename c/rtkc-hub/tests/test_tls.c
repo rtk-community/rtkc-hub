@@ -190,7 +190,7 @@ static void ac_et_certificat_serveur(void)
 	char *bad[] = {"hub..local"};
 	mh_tls_material d;
 	CHECK(ensure(dir, bad, 1, &d, &err) != 0);
-	CHECK(contains(&err, "HUB_TLS_SANS : adresse IP attendue, « hub..local »"));
+	CHECK(contains(&err, "HUB_TLS_SANS : adresse IP ou nom complet attendu (exemple hub.exemple.fr, sans port), reçu « hub..local »"));
 	mh_tls_material_free(&a);
 	mh_tls_material_free(&b);
 	mh_tls_material_free(&c);

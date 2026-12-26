@@ -71,12 +71,12 @@ static const char *empreinte_service(const char *mdp)
 	return r;
 }
 
-/* Pendant l'observation, construire un groupe positif unique pour les comptes
- * « toutes les bases ». Garder les services virtuels et les réservations ordinaires.
- * Le flux interne du contrôle qualité garde son accès de service. */
-static void groupe_diffusion(mh_buf *out, const mh_buf *st, const char *const *attente, size_t n)
+/* La liste positive est partagée par les comptes complets. Un groupe par ligne,
+ * en réservant aussi la place du retour à la ligne sous la borne de 8192 octets. */
+static size_t groupes_diffusion(mh_buf *out, const mh_buf *st, const char *const *attente, size_t n)
 {
-	mh_buf_puts(out, "group:diffusion:NEAR,NEAR4");
+	size_t groupe = 1, debut = out->len;
+	mh_buf_puts(out, "group:diffusion1:NEAR,NEAR4");
 	const char *p = st->data, *fin = p + st->len;
 	while (p < fin) {
 		const char *nl = memchr(p, '\n', (size_t)(fin - p));
@@ -91,13 +91,20 @@ static void groupe_diffusion(mh_buf *out, const mh_buf *st, const char *const *a
 				if (strlen(attente[i]) == l && !memcmp(attente[i], nom, l))
 					garder = false;
 			if (garder) {
-				mh_buf_putc(out, ',');
+				if (out->len - debut + 1 + l + 1 >= 8192) {
+					mh_buf_putc(out, '\n');
+					debut = out->len;
+					mh_buf_putf(out, "group:diffusion%zu:", ++groupe);
+				} else {
+					mh_buf_putc(out, ',');
+				}
 				mh_buf_put(out, nom, l);
 			}
 		}
 		p = nl ? nl + 1 : fin;
 	}
 	mh_buf_putc(out, '\n');
+	return groupe;
 }
 
 int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, char *err, size_t el)
@@ -121,7 +128,7 @@ int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, ch
 			     "  FROM rover_accounts ORDER BY username COLLATE \"C\"",
 			     0, nullptr, nullptr);
 	int rc = -1;
-	const char **reserves = nullptr;
+	const char **reserves = nullptr, **observees = nullptr;
 	mh_rc_compte *v = nullptr;
 	char **copies = nullptr;
 	const char ***droits = nullptr;
@@ -130,11 +137,12 @@ int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, ch
 		goto out;
 	}
 	size_t nr = (size_t)PQntuples(res), n = (size_t)PQntuples(cpt);
+	observees = calloc(nr ? nr : 1, sizeof *observees);
 	reserves = calloc(nr ? nr : 1, sizeof *reserves);
 	v = calloc(n + 1, sizeof *v); /* + le compte de service */
 	copies = calloc(n ? n : 1, sizeof *copies);
 	droits = calloc(n ? n : 1, sizeof *droits);
-	if (!reserves || !v || !copies || !droits) {
+	if (!observees || !reserves || !v || !copies || !droits) {
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
@@ -176,25 +184,28 @@ int mh_rc_fichiers(mh_db *db, const char *service, mh_buf *st, mh_buf *rauth, ch
 			v[nv++] = (mh_rc_compte){.nom = MH_RC_SERVICE, .empreinte = se, .sessions = -1, .service = true, .tous = true};
 	}
 	size_t sautes = 0;
-	const char *observees[10];
+	bool complet = false;
+	for (size_t i = 0; i < n; ++i)
+		complet |= v[i].tous;
 	size_t attente = 0;
 	for (size_t i = 0; i < nr; ++i) {
 		if (!mh_db_bool(res, (int)i, 1))
 			continue;
-		if (attente == sizeof observees / sizeof *observees || !mh_valid_mountpoint(reserves[i], strlen(reserves[i]))) {
+		if (!mh_valid_mountpoint(reserves[i], strlen(reserves[i]))) {
 			snprintf(err, el, "liste des bases en observation invalide");
 			goto out;
 		}
 		observees[attente++] = reserves[i];
 	}
-	if (attente) {
+	size_t groupes = 0;
+	if (attente && complet) {
 		if (!st || !st->data || mh_buf_failed(st)) {
 			snprintf(err, el, "table des bases en service indisponible");
 			goto out;
 		}
-		groupe_diffusion(rauth, st, observees, attente);
+		groupes = groupes_diffusion(rauth, st, observees, attente);
 	}
-	mh_rc_rendre_attente(v, nv, reserves, nr, tout == 1, attente != 0, rauth, &sautes);
+	mh_rc_rendre_attente(v, nv, reserves, nr, tout == 1, groupes, rauth, &sautes);
 	if (sautes)
 		mh_warn("comptes des rovers : %zu compte(s) illisible(s) laissé(s) hors du fichier du caster", sautes);
 	/* Bases réservées jamais choisies par NEAR (ouvert) : marque « no-near » dans la sourcetable. */
@@ -230,6 +241,7 @@ out:
 	free(copies);
 	free((void *)droits);
 	free(v);
+	free(observees);
 	free(reserves);
 	PQclear(res);
 	PQclear(cpt);

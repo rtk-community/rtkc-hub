@@ -44,19 +44,24 @@ bool mh_db_ok(const PGresult *r)
 	return r && PQresultStatus(r) == PGRES_TUPLES_OK;
 }
 
-bool mh_vbs_actif(mh_db *db, const mh_config *cfg)
+bool mh_db_bool(const PGresult *r, int row, int col)
 {
-	(void)db;
-	(void)cfg;
-	return false;
+	assert(col == 9 && PQnfields(r) == 10);
+	return !strcmp(PQgetvalue(r, row, col), "t");
 }
 
-/* Réglages NEAR d'origine : leur lecture en base a ses propres essais. */
 int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r)
 {
 	(void)db;
 	*r = (mh_near_reglage){.actif = true, .km = origine};
 	return 0;
+}
+
+bool mh_vbs_actif(mh_db *db, const mh_config *cfg)
+{
+	(void)db;
+	(void)cfg;
+	return false;
 }
 
 PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals, const int *lens, const unsigned *types)
@@ -72,15 +77,15 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 		return r;
 	lectures++;
 	bool preparation = strstr(sql, "COALESCE") != nullptr;
-	int cols = preparation ? 3 : 9;
-	PGresAttDesc a[9];
+	int cols = preparation ? 3 : 10;
+	PGresAttDesc a[10];
 	for (int k = 0; k < cols; k++)
 		a[k] = (PGresAttDesc){.name = "texte", .typid = 25, .typlen = -1};
 	assert(PQsetResultAttrs(r, cols, a));
 	for (int i = 0; i < effectif; i++) {
 		char nom[32];
 		snprintf(nom, sizeof nom, "LOCAL%03d", i);
-		char *v[] = {nom, "Base", "FRA", "D", "0", "0", "", "compte", i ? "exemple" : valeur};
+		char *v[] = {nom, "Base", "FRA", "D", "0", "0", "", "compte", i ? "exemple" : valeur, i == 1 ? "t" : "f"};
 		for (int k = 0; k < cols; k++) {
 			char *champ = v[preparation && k ? k + 6 : k];
 			assert(PQsetvalue(r, i, k, champ, (int)strlen(champ)));
@@ -94,7 +99,6 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
 	mh_config cfg = {.caster_hashed_auth = true, .sourcetable_header = "", .mapi_user = "exemple",
 			 .mapi_password = "exemple"};
 	table_source nouvelle = {0};
-	mh_near_reglage near = {0};
 	mh_buf st, auth, st_ref, auth_ref;
 	mh_buf_init(&st, 0);
 	mh_buf_init(&auth, 0);
@@ -106,7 +110,13 @@ static void publication(int n, char *avant, char *apres, unsigned calculs)
 	calculs_sources = lectures = 0;
 	preparer_sources(nullptr, &cfg);
 	valeur = apres;
+	mh_near_reglage near;
 	assert(!render_sources(nullptr, &cfg, &st, &auth, err, sizeof err, &nouvelle, &near));
+	assert(near.actif);
+	if (n > 1) {
+		assert(strstr(st.data, "STR;LOCAL001;Observation;"));
+		assert(strstr(auth.data, "LOCAL001:compte:"));
+	}
 	assert(lectures == 2 && calculs_sources == calculs && nouvelle.n == (size_t)n);
 	assert(!mh_caster_render(nullptr, &cfg, &st_ref, &auth_ref, err, sizeof err));
 	assert(!strcmp(st.data, st_ref.data) && !strcmp(auth.data, auth_ref.data));

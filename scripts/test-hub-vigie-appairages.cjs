@@ -150,10 +150,14 @@ function lotInvitations(id, nb, debut) {
     ok(await attendreTexte(p, "le code saisi n'est pas celui de cette demande"), 'code faux signalé');
     eq((await demande(p, 'pr1.essaiC')).state, 'pending', 'code faux : état inchangé');
     await C.locator('[data-pa-remplacer]').uncheck();
+    await C.locator('[data-pa-remplacer]').check();
+    eq(await C.locator('[data-pa-code]').inputValue(), 'AAAA-BBBB', 'code conservé après un nouveau dessin');
+    await C.locator('[data-pa-remplacer]').uncheck();
     await A.getByRole('button', { name: 'Accepter' }).click();
     ok(await attendreTexte(p, 'Nouvelle base reliée : ESSA1. Aucun rover ne la reçoit encore.'), 'un clic, sans code');
     eq(await dlg(p).count(), 0, 'aucune deuxième confirmation');
     ok(await attendreTexte(p, 'Pas encore de position reçue'), 'motif de l’observation');
+    ok(await attendreTexte(p, 'RTCM 1005 ou 1006'), 'les deux messages de position sont indiqués');
     ok(await main(p).getByRole('button', {name:'Mettre en service'}).isDisabled(), 'mise en service indisponible');
     let d = await demande(p, 'pr1.essaiA');
     eq([d.state, d.decided_how, d.mountpoint, d.created_base], ['accepted', 'admin', 'ESSA1', true], 'accepter : relu par l\'API (état, décision, base, créée)');

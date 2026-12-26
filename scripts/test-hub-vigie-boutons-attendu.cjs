@@ -27,6 +27,8 @@ module.exports = {
     'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
   },
   'serveur.html': {
+    'Voir le rapport…': { dlg: /^Rapport technique$/ },
+    'Signaler un problème': { dlg: /^Signaler un problème$/ },
     'Redémarrer…': { dlg: /^Redémarrer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
     'Nettoyer…': { dlg: /^Nettoyer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
     'Annuler': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },

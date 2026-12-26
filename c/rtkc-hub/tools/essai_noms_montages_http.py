@@ -129,6 +129,9 @@ def observation(sql, appel, port):
              'la dernière position devient la référence, la base est conseillée')
     consentements = appel('GET', 'public-status/consent', 200)['bases']
     verifier('ATT1' in {r['mountpoint'] for r in consentements}, 'publication possible en service')
+    appel('POST', 'bases/ATT1/state', 200, {'state': 'validation'})
+    verifier(sql("SELECT count(*) FROM bases_en_attente WHERE mountpoint='ATT1'") == '0',
+             'la validation ordinaire ne rétablit pas une observation terminée')
     nouvelle('ATT2')
     sql("INSERT INTO station_cles(station_pub,pipeline,mountpoint) VALUES ('fictive','1','ATT2')")
     appel('POST', 'bases/ATT2/station-tokens', 200, {'scopes': ['status:read']})
@@ -146,7 +149,7 @@ def observation(sql, appel, port):
         time.sleep(0.5)
     verifier(sql("""SELECT state='active' AND abs(lat-48.58)<0.00001 AND abs(lon-7.75)<0.00001
              FROM bases WHERE mountpoint='ATT3'""") == 't', 'accord préalable et position reçue après le clic')
-    verifier(sql("SELECT apres_position FROM base_attente WHERE mountpoint='ATT3'") == 'f',
+    verifier(sql("SELECT count(*) FROM base_attente WHERE mountpoint IN ('ATT1','ATT3')") == '0',
              'un accord ne vaut que pour la première mise en service')
     sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state)
              SELECT 'OBS'||n,'local','validation' FROM generate_series(1,9) n RETURNING mountpoint)

@@ -530,7 +530,7 @@ static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t
 		}
 		if (PQntuples(r) == 1) {
 			bool retiree = mh_db_bool(r, 0, 1);
-			if (retiree && (automatique || !remplacer)) {
+			if (retiree && (automatique || (!creer && !remplacer))) {
 				PQclear(r);
 				return 409;
 			}
@@ -690,7 +690,7 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 		}
 		bool created = !exists && create;
 		if (created) {
-			int place = mh_attente_place(db);
+			int place = manuel ? 1 : mh_attente_place(db);
 			if (place != 1) {
 				mh_db_rollback(db);
 				mh_api_error(c, place ? MH_E_INTERNAL : MH_E_TOO_MANY, nullptr, "bases en attente", place ? 0 : 600);
@@ -1675,7 +1675,8 @@ void mh_h_pairing_list(mh_ctx *c)
 	PQclear(demandes);
 	json_t *service = mh_json_cell(c, mh_q(db,
 		"SELECT coalesce(json_agg(b.mountpoint ORDER BY b.mountpoint),'[]'::json)"
-		" FROM bases b JOIN base_attente a USING(mountpoint) WHERE b.state IN ('active','degraded')"
+		" FROM bases b JOIN (SELECT DISTINCT target FROM moderation_log WHERE action='base_service'"
+		" AND at>now()-interval '1 day') a ON a.target=b.mountpoint WHERE b.state IN ('active','degraded')"
 		" AND b.updated_at>now()-interval '1 day'", 0, nullptr, nullptr));
 	if (!service) {
 		policy_free(&p);
@@ -2052,7 +2053,8 @@ void mh_h_pairing_auto_cancel(mh_ctx *c)
 			goto out;
 		}
 	}
-	if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_TOKENS, 1, v, nullptr, t)) != 0 ||
+	if (mh_tx_step(c, db, mh_q(db, SQL_LIAISON_RETIRER_CLES, 1, v, nullptr)) != 0 ||
+	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_TOKENS, 1, v, nullptr, t)) != 0 ||
 	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_BASES SQL_BASE_SANS_STATION, 1, v, nullptr, t)) != 0) {
 		tx = false;
 		goto out;

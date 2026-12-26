@@ -153,6 +153,17 @@ function hubNeuf(role) {
 
   try {
     if (CAPTURES) { fs.mkdirSync(CAPTURES, { recursive: true }); }
+    {
+      const h = hubNeuf();
+      h.reglage.alert_km_saved = false;
+      const s = await ouvrir(h,"moteurs.html",{attendre:"#sw-near"});
+      await s.l("#avance-near summary").click();
+      await s.l('[data-cle="alert_km"][value="50"]').click();
+      await s.l('[data-near="save"]:enabled').click();
+      await s.l('[data-near="save"]').waitFor({state:"detached"});
+      eq(h.ecritures,[["PUT","/api/v1/near",{alert_km:50}]],"la valeur de repli peut être enregistrée telle quelle");
+      await s.fermer();
+    }
     for (const langue of ["fr","en"]) for (const theme of ["light","dark"]) for (const largeur of [1440,390]) {
       const o = {langue,theme,largeur,hauteur:largeur===390?844:970};
       const h = hubNeuf(), s = await ouvrir(h,"moteurs.html",{...o,attendre:"#sw-near"});
@@ -171,6 +182,8 @@ function hubNeuf(role) {
       await s.l("#sw-near").click();
       await s.l('[data-near="cancel"]:enabled').click();
       eq(h.ecritures,[],"aucune écriture après annulation");
+      ok((await s.l('main').innerText()).includes(langue === 'fr' ? 'zone couverte' : 'coverage area'),
+         'effet du seuil dans l’application Rover');
       await s.l('[data-cle="alert_km"][value="20"]').click();
       await s.l('[data-near="save"]').click();
       await s.l('[data-near="save"]').waitFor({state:"detached"});

@@ -78,7 +78,7 @@ typedef struct {
  * *sautes si non nul). Les points de montage illisibles sont sautés. */
 void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout,
 		  mh_buf *out, size_t *sautes);
-void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, bool attente,
+void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, size_t groupes,
 		  mh_buf *out, size_t *sautes);
 
 /* Durée de conservation des totaux d'usage par jour, en jours : 0 quand le réglage est éteint

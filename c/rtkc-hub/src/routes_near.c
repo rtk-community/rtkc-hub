@@ -884,7 +884,8 @@ static json_t *valeurs(const mh_near_reglage *r, double avance)
 			 "alert_km", r->km);
 }
 
-static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, int sync, const char *erreur)
+static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, double avance_demandee,
+			 int sync, const char *erreur)
 {
 	const mh_config *cfg = &c->app->cfg;
 	mh_near_reglage r;
@@ -901,6 +902,8 @@ static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, 
 		       (r.avance && r.avance != avance);
 	json_t *res = d.cause ? json_pack("{s:n,s:n}", "bases", "rovers") : comptages(db, d.releve);
 	json_t *v = valeurs(&r, avance);
+	if (v)
+		json_object_set_new(v, "alert_km_saved", json_boolean(r.km_enregistre));
 	json_t *infos = json_pack("{s:{s:f,s:f},s:{s:[i,i,i,i],s:[i,i,i]},s:b,s:b,s:b,s:s,s:s?,s:s?,s:b}",
 		"defaults", "hysteresis_m", MH_NEAR_AVANCE_M, "alert_km", cfg->rover_max_distance_km,
 		"choices", "hysteresis_m", 500, 1000, 2000, 5000, "alert_km", 20, 50, 100,
@@ -912,7 +915,9 @@ static void etat_general(mh_ctx *c, mh_db *db, const mh_user *u, bool ecriture, 
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 	} else {
 		if (ecriture) {
-			if (sync >= 0 && r.avance && r.avance != avance) {
+			/* pending décrit tout le service. Le résultat de ce PUT ne dépend
+			 * pas d’une avance écrite en parallèle par un autre administrateur. */
+			if (sync >= 0 && avance_demandee && avance_demandee != avance) {
 				json_object_set_new(res, "caster_reloaded", json_false());
 				json_object_set_new(res, "caster_error", json_string("avance NEAR en attente"));
 			} else {
@@ -934,7 +939,7 @@ void mh_h_c_seul_near_get(mh_ctx *c)
 	mh_user u;
 	if (!mh_auth_user(c, db, &u)) {
 		if (mh_staff(c, &u))
-			etat_general(c, db, &u, false, 0, "");
+			etat_general(c, db, &u, false, 0, 0, "");
 		mh_user_free(&u);
 	}
 	mh_db_release(c->app->db, db);
@@ -951,7 +956,8 @@ static bool enregistrer(mh_db *db, const mh_user *u, const json_t *modifs, json_
 	PGresult *r = !txt || !journal ? nullptr : mh_q(db,
 		"WITH e AS (INSERT INTO settings (key,value,updated_at) VALUES ('" MH_NEAR_REG "',$1::jsonb,now()) "
 		"ON CONFLICT (key) DO UPDATE SET value = settings.value || EXCLUDED.value, updated_at = now()) "
-		"INSERT INTO moderation_log(actor,action,target,details) VALUES ($2::bigint,'near_settings','NEAR',$3::jsonb)",
+		"INSERT INTO moderation_log(actor,action,target,details) SELECT $2::bigint,'near_settings','NEAR',$3::jsonb "
+		"WHERE $3::jsonb->'before' IS DISTINCT FROM $3::jsonb->'after'",
 		3, v, nullptr);
 	bool ok = mh_db_ok(r);
 	PQclear(r);
@@ -1010,7 +1016,7 @@ void mh_h_c_seul_near_put(mh_ctx *c)
 		json_object_set_new(modifs, "hysteresis_m", json_real(apres.avance));
 	}
 	bool recharger = json_object_size(modifs) != 0;
-	if (f[2].present && f[2].d != r.km) {
+	if (f[2].present && (!r.km_enregistre || f[2].d != r.km)) {
 		apres.km = f[2].d;
 		json_object_set_new(modifs, "alert_km", json_real(apres.km));
 	}
@@ -1021,7 +1027,8 @@ void mh_h_c_seul_near_put(mh_ctx *c)
 	tx = false;
 	char detail[512] = "";
 	int sync = recharger ? mh_caster_sync(db, cfg, detail, sizeof detail) : 0;
-	etat_general(c, db, &u, true, sync, sync < 0 ? "application au caster en attente" : "");
+	etat_general(c, db, &u, true, f[1].present ? f[1].d : 0, sync,
+		     sync < 0 ? "application au caster en attente" : "");
 	goto done;
 erreur:
 	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);

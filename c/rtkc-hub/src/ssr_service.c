@@ -1223,9 +1223,35 @@ static void exec(mh_db_pool *pool, int which)
 	mh_db_release(pool, db);
 }
 
+/* Une alerte appartient au groupe, même si aucune source n'est élue ce tour-ci.
+ * Comparer au dernier chargement réussi, avec les mêmes noms que la combinaison. */
+static void fermer_groupes_absents(mh_db_pool *pool, const mh_ssr_source *sources, size_t n)
+{
+	mh_db *db = mh_db_acquire(pool, 1000);
+	if (!db)
+		return;
+	const char prefixe[] = "ssr:failover:";
+	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE 'ssr:failover:%'",
+			   0, nullptr, nullptr);
+	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); ++i) {
+		const char *cle = PQgetvalue(r, i, 0);
+		bool garder = false;
+		for (size_t j = 0; !garder && j < n; ++j) {
+			char *g = mh_ssr_group(&sources[j]);
+			garder = !g || !strcmp(g, cle + sizeof prefixe - 1);
+			free(g);
+		}
+		if (!garder)
+			(void)mh_alert_resolve(db, cle);
+	}
+	PQclear(r);
+	mh_db_release(pool, db);
+}
+
 /* Sources : celles qui ont changé ou fini sont arrêtées, les manquantes lancées. */
 static void sync_sources(const mh_ssr_ctx *ctx, mh_ssr_task **tasks, const mh_ssr_source *wanted, size_t nw)
 {
+	fermer_groupes_absents(ctx->pool, wanted, nw);
 	mh_ssr_task **pp = tasks;
 	while (*pp) {
 		mh_ssr_task *t = *pp;

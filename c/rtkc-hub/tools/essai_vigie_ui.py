@@ -38,6 +38,7 @@ Lancé par « make essai-vigie-ui » (et « make essai-vigie-maquettes[-v1] MAQU
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -1064,6 +1065,19 @@ class CasterDemo:
         self.ecoute.close()
 
 
+# Une fraction de seconde peut contenir exactement les chiffres d'une longitude.
+# Ne remplacer que le séparateur des secondes, dans le champ complet de pg_dump
+# ou l'horodatage UTC en tête du journal. Les contenus restent contrôlés en entier.
+_DATE = r'\d{4}-\d{2}-\d{2}'
+_HEURE = r'(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d'
+_DATE_BASE = re.compile(r'(?m)(?<![^\t\n])(' + _DATE + ' ' + _HEURE + r')\.(?=\d{1,6}\+00(?:\t|$))')
+_DATE_LOG = re.compile(r'(?m)^(' + _DATE + 'T' + _HEURE + r')\.(?=\d{1,6}Z )')
+
+
+def texte_positions(texte, format_date):
+    return format_date.sub(r'\1|', texte)
+
+
 def groupe_rover(binaire, base_url, racine):
     """Page publique /rover (application web des rovers) : son propre hub, relié à un caster de
     démonstration local ; puis la recherche de la position précise du faux récepteur dans toute la
@@ -1081,8 +1095,13 @@ def groupe_rover(binaire, base_url, racine):
         r = subprocess.run([str(socle.pg_bin() / 'pg_dump'), '-h', u.hostname, '-p', str(u.port), '-U', u.username,
                             '--data-only', base], capture_output=True, timeout=120)
         verifier(r.returncode == 0, f'base du hub relue en entier (pg_dump, code {r.returncode})')
-        dump = r.stdout.decode(errors='replace')
-        journal = h.texte()
+        dump = texte_positions(r.stdout.decode(errors='replace'), _DATE_BASE)
+        journal = texte_positions(h.texte(), _DATE_LOG)
+        for date, forme in (("x\t2026-01-01 10:11:31.554352+00\t", _DATE_BASE),
+                            ("2026-01-01T10:11:31.554336Z INFO ", _DATE_LOG)):
+            verifier('1.5543' not in texte_positions(date, forme), "horodatage distinct d'une longitude")
+            verifier('1.5543' in texte_positions(date + "-1.554315", forme),
+                     "longitude précise repérée sur la même ligne que l'horodatage")
         for motif in ('47.1234', '47,1234', '4707.407', '1.5543', '1,5543', '00133.258', '47.1235'):
             verifier(motif not in dump, f'RGPD : position précise du récepteur absente de la base (« {motif} »)')
             verifier(motif not in journal, f'RGPD : position précise du récepteur absente du journal du hub (« {motif} »)')

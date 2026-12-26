@@ -166,10 +166,10 @@ static bool montage_ok(const char *m)
 void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout,
 		  mh_buf *out, size_t *sautes)
 {
-	mh_rc_rendre_attente(v, n, reserves, nr, reserve_tout, false, out, sautes);
+	mh_rc_rendre_attente(v, n, reserves, nr, reserve_tout, 0, out, sautes);
 }
 
-void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, bool attente,
+void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, size_t groupes,
 		  mh_buf *out, size_t *sautes)
 {
 	size_t sk = 0;
@@ -202,7 +202,11 @@ void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *re
 		}
 		mh_buf_putf(out, "user:%s:%s:%d:", c->nom, c->empreinte, c->sessions);
 		if (c->tous) {
-			mh_buf_puts(out, attente && !c->service ? "@diffusion" : "*");
+			if (!groupes || c->service)
+				mh_buf_putc(out, '*');
+			else
+				for (size_t j = 1; j <= groupes; ++j)
+					mh_buf_putf(out, "%s@diffusion%zu", j > 1 ? "," : "", j);
 		} else {
 			size_t k = 0;
 			for (size_t j = 0; j < c->nd; j++)
