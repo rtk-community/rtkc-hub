@@ -35,6 +35,7 @@
 #include <unistd.h>
 
 #include "castercfg.h"
+#include "gnss_codec/gc_classify.h"
 #include "noms_montages.h"
 #include "http.h"
 #include "json.h"
@@ -713,6 +714,32 @@ static int chercher_nom(const PGresult *r, const nom_source *index, const char *
 }
 
 
+/* Une fenêtre sans observations ne suffit pas à reconnaître un flux SSR.
+ * L'absence temporaire de mesures se traite dans le caster, sans figer la table. */
+static bool corrections_ssr(const char *texte)
+{
+	json_t *types = json_loads(texte, 0, nullptr);
+	bool ssr = false;
+	if (json_is_object(types)) {
+		const char *cle;
+		json_t *nombre;
+		json_object_foreach(types, cle, nombre)
+		{
+			if (!json_is_integer(nombre) || json_integer_value(nombre) <= 0 ||
+			    !*cle || strlen(cle) > 4 || strspn(cle, "0123456789") != strlen(cle))
+				continue;
+			unsigned t = (unsigned)strtoul(cle, nullptr, 10);
+			if (gc_type_observation(t)) {
+				ssr = false;
+				break;
+			}
+			ssr = ssr || gc_type_ssr_ou_igs(t);
+		}
+	}
+	json_decref(types);
+	return ssr;
+}
+
 static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el,
 			  table_source *destination, mh_near_reglage *near)
 {
@@ -730,12 +757,10 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		goto out;
 	}
 	ssr = mh_q(db,
-		   "SELECT b.mountpoint FROM bases b CROSS JOIN LATERAL ("
+		   "SELECT b.mountpoint, q.msg_counts::text FROM bases b CROSS JOIN LATERAL ("
 		   " SELECT s.msg_counts FROM stream_qc s WHERE s.mountpoint = b.mountpoint"
 		   " AND s.at > now() - interval '1 hour' ORDER BY s.at DESC LIMIT 1) q"
-		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb\n"
-		   "            AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(q.msg_counts) k\n"
-		   "                             WHERE k ~ '^[0-9]+$' AND (k::int BETWEEN 1001 AND 1012 OR k::int BETWEEN 1071 AND 1137))",
+		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb",
 		   0, nullptr, nullptr); /* erreur : ensemble vide (unwrap_or_default) */
 	targets = mh_q(db,
 		       "SELECT source_mount, target_mount, target_password, name FROM transform_rules WHERE enabled ORDER BY target_mount",
@@ -794,7 +819,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 				    PQgetvalue(bases, i, 2), la, lo, &l);
 		}
 		mh_buf_free(&want);
-		if (chercher_nom(ssr, refs_ssr, mp) >= 0)
+		int rang_ssr = chercher_nom(ssr, refs_ssr, mp);
+		if (rang_ssr >= 0 && corrections_ssr(PQgetvalue(ssr, rang_ssr, 1)))
 			mh_mark_ssr(l.data ? l.data : "", l.len, st);
 		else
 			mh_buf_put(st, l.data ? l.data : "", l.len);
