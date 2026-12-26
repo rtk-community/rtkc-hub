@@ -28,7 +28,7 @@
   function lire(api, chemin) {
     return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; });
   }
-  function nombre(s) { var v = parseFloat(String(s).replace(",", ".").replace(/\s/g, "")); return isFinite(v) ? v : null; }
+  var nombre = VR.nombre;
   function selId() { var h = location.hash.replace(/^#/, ""); return /^\d{1,18}$/.test(h) ? h : null; }
 
   // Grand réseau (GET /api/v1/rovers/browse, propre au hub C) : filtres, tri et page envoyés au hub.
@@ -288,10 +288,10 @@
     }
     var n = M.n, cm = M.cm;
     var fixes = M.fixes, med = M.med;
-    var b = VR.band(n ? VR.chipc(fixes === n ? "ok" : "warn", VR.nb(n, lg) + L(lg, n > 1 ? " rovers connectés" : " rover connecté", n > 1 ? " rovers connected" : " rover connected")) : VR.chipc("mut", L(lg, "aucun rover connecté", "no rover connected")), [
+    var b = VR.band(n ? VR.chipc("ok", VR.nb(n, lg) + L(lg, n > 1 ? " rovers connectés" : " rover connecté", n > 1 ? " rovers connected" : " rover connected")) : VR.chipc("mut", L(lg, "aucun rover connecté", "no rover connected")), [
       [L(lg, "Terre", "Land"), mouvOn ? VR.nb(cm.terre || 0, lg) : "—"], [L(lg, "Mer", "Sea"), mouvOn ? VR.nb(cm.mer || 0, lg) : "—"], [L(lg, "Air", "Air"), mouvOn ? VR.nb(cm.air || 0, lg) : "—"],
       [L(lg, "En RTK fixé", "In RTK fix"), n ? VR.nb(fixes, lg) + " · " + VR.nb(fixes / n * 100, lg, 1) + " %" : "—", "var(--okt)"],
-      [L(lg, "Temps médian pour fixer", "Median time to fix"), med === null || med === undefined ? "—" : VR.duree(med, lg)]], n ? (fixes === n ? "ok" : "warn") : "");
+      [L(lg, "Temps médian pour fixer", "Median time to fix"), med === null || med === undefined ? "—" : VR.duree(med, lg)]]);
     // Filtres : pastilles comptées dans la zone choisie.
     var fz = M.fz;
     st.chemins = fz.chemins;
@@ -308,7 +308,8 @@
     var autresFiltres = VR.frow(L(lg, "Zone", "Zone"), zoneHtml, D) + VR.frow(L(lg, "Milieu", "Setting"), mil, D) + VR.frow(L(lg, "Type", "Type"), typ, D) +
       VR.frow(L(lg, "Altitude", "Altitude"), VR.rng("alt", L(lg, "Altitude", "Altitude"), -50, 3000, st.alt[0], st.alt[1], "m", lg), D) +
       VR.frow(L(lg, "Vitesse", "Speed"), VR.rng("vit", L(lg, "Vitesse", "Speed"), 0, 300, st.vit[0], st.vit[1], "km/h", lg), D);
-    var filtres = VR.frow(L(lg, "Trier par", "Sort by"), VR.sel("tri", L(lg, "Trier par", "Sort by"), TRIS.map(function (t) { return L(lg, t[0], t[1]); }), st.tri), D) + VR.filtres(lg, autresFiltres);
+    var actifs = [st.zone[0], st.milieu, st.type].filter(Boolean).length;
+    var filtres = VR.frow(L(lg, "Trier par", "Sort by"), VR.sel("tri", L(lg, "Trier par", "Sort by"), TRIS.map(function (t) { return L(lg, t[0], t[1]); }), st.tri), D) + VR.filtres(lg, autresFiltres, st.alt, st.vit, actifs);
     var f = VR.card("search", L(lg, "Filtrer et trier", "Filter and sort"), VR.newBadge(lg), filtres, "c12");
     // Tableau (ordinateur) ou liste (téléphone).
     var montres = M.montres;

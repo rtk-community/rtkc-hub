@@ -37,6 +37,7 @@
       signal: "Signal moyen", satSuivis: function (n) { return n + " satellites suivis"; }, rovers: "Rovers servis", maintenant: "en ce moment",
       pic: function (n, j) { return "pic : " + n + " " + j; }, qualiteFlux: "Qualité du flux", scoreSous: "score moyen, 30 jours",
       latence: "Latence des corrections", latenceSous: "moyenne, côté hub", sansDonnee: "aucune donnée",
+      resumeCourbes: "Disponibilité sur 30 jours et signal sur 24 heures", detailMv: "Détails du calcul", sansReleve: "sans donnée",
       dispoT: "Disponibilité, 30 derniers jours", unBaton: "un bâton par jour",
       dispoAria: function (n, pire) { return "Disponibilité par jour sur " + n + " jours" + (pire ? ", la plus basse à " + pire + " %" : ""); },
       pireJour: function (j, d) { return "Le " + j + " : " + d + " sans diffusion."; }, toutJour: "Aucune journée incomplète.",
@@ -203,6 +204,7 @@
       signal: "Average signal", satSuivis: function (n) { return n + " satellites tracked"; }, rovers: "Rovers served", maintenant: "right now",
       pic: function (n, j) { return "peak: " + n + " " + j; }, qualiteFlux: "Stream quality", scoreSous: "average score, 30 days",
       latence: "Correction latency", latenceSous: "average, hub side", sansDonnee: "no data",
+      resumeCourbes: "Availability over 30 days and signal over 24 hours", detailMv: "Calculation details", sansReleve: "no data",
       dispoT: "Availability, last 30 days", unBaton: "one bar per day",
       dispoAria: function (n, pire) { return "Availability per day over " + n + " days" + (pire ? ", lowest at " + pire + " %" : ""); },
       pireJour: function (j, d) { return "On " + j + ": " + d + " without broadcast."; }, toutJour: "No incomplete day.",
@@ -603,6 +605,7 @@
   // ---- disponibilité : un bâton par jour (stats/bases/{mp}, minutes avec données reçues)
   function jours(d) {
     var daily = d.stats && Array.isArray(d.stats.daily) ? d.stats.daily : [];
+    if (!daily.length) { return []; }
     var maintenant = new Date();
     var debutJour = Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth(), maintenant.getUTCDate());
     var cree = d.b.created_at ? new Date(d.b.created_at).getTime() : 0;
@@ -1497,23 +1500,23 @@
       var qc = d.stats ? num(d.stats.qc_avg) : null, lat = b.last_qc ? num(b.last_qc.latency_ms_avg) : null;
       var kpis = '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">' +
         (manque(d, "stats") ? kpi(t.dispo, "…", "", t.chargement)
-          : kpi(t.dispo, moy === null || !d.stats ? "—" : VB.nb(moy, 2, l), "%", moy === null || !d.stats ? t.sansDonnee : esc(t.dispoSous(js.length, lgn.length)))) +
+          : moy === null ? kpi(t.dispo, "—", "", t.sansReleve) : kpi(t.dispo, VB.nb(moy, 2, l), "%", esc(t.dispoSous(js.length, lgn.length)))) +
         (manque(d, "rc") ? kpi(t.signal, "…", "", t.chargement) : kpi(t.signal, cn !== null ? VB.nb(Math.round(cn), 0, l) : "—", "dB-Hz",
           moi && num(moi.satellites) !== null ? esc(t.satSuivis(moi.satellites)) : t.sansDonnee)) +
         kpi(t.rovers, VB.nb(Number(b.clients_now) || 0, 0, l), t.maintenant, manque(d, "stats") ? t.chargement : picJ && picJ.clients ? esc(t.pic(picJ.clients, VB.quand(picJ.jour.toISOString(), l))) : t.sansDonnee) +
         kpiQualite(d, b, qc, t, l) +
         kpi(t.latence, lat === null ? "—" : VB.nb(lat / 1000, 1, l), "s", lat === null ? t.sansDonnee : t.latenceSous) + "</div></section>";
       var pire = lgn.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
-      var dispo = manque(d, "stats") ? attente(t) : js.length && d.stats && d.stats.daily && d.stats.daily.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
+      var dispo = manque(d, "stats") ? attente(t) : js.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
         jourCourt(js[0].jour, l) + "</span><span>" + jourCourt(js[js.length - 1].jour, l) + '</span></div><p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' +
         esc(pire ? t.pireJour(dateLongue(pire.jour.toISOString(), l).replace(/ \d{4}$/, "").replace(/, \d{4}$/, ""), sansDonnees(pire.manque)) : t.toutJour) + "</p>"
         : VB.vide("vide", t.dispoVideT, t.dispoVideX);
       g = kpis + '<details class="c12 base-pli base-courbes"' + (VB.tel() ? "" : " open") + '><summary>' +
-        t.dispoT + " · " + t.signalT + " <small>" + t.signalDroite + '</small></summary><div class="g">' +
+        t.resumeCourbes + '</summary><div class="g">' +
         VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, manque(d, "rc", "ciels") ? attente(t) : courbes(d, t), "c6") + "</div></details>" +
         carteRecepteurs(d, t, "c7") + carteMaj(d, t, "c5") + VB.card("clock", t.historique, t.derniers, evenements(d, t, 6), "c7") + cartePosition(d, t, "c5");
     }
-    return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
+    return tete + '<div class="g">' + (!b.demo && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
       (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
@@ -1802,7 +1805,7 @@
     } else {
       lignes = VB.kv(t.mvK, esc((vois ? t.horsVois : t.horsPlaque)(cm(r.deviation_mm_yr))), "var(--warnt)");
     }
-    lignes += '<details class="base-pli"' + (VB.tel() ? "" : " open") + '><summary>' + t.mvK + "</summary>";
+    lignes += '<details class="base-pli"' + (VB.tel() ? "" : " open") + '><summary>' + t.detailMv + "</summary>";
     if (m.comparison) { lignes += VB.kv(t.mvComp, esc(vois ? t.aVoisines(m.neighbours) : t.aPlaque(m.plate))); }
     if (typeof m.ve_mm_yr === "number") {
       lignes += VB.kv(t.mvVit, esc("E " + mmf(m.ve_mm_yr) + " ± " + mmf(m.sigma_e_mm_yr) + " · N " + mmf(m.vn_mm_yr) + " ± " + mmf(m.sigma_n_mm_yr) + (l === "en" ? " mm/yr" : " mm/an")));

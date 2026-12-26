@@ -288,9 +288,15 @@
     S.debut();
     var mode = cfg(d);
     var etat = !mode.allume ? x.eteinte : mode.mode === "actif" ? x.actif : x.blanc;
-    var arret = (d.st.groupes || []).filter(function (g) { return g.suspendu; });
+    var groupesLus = d.st.groupes || [];
+    var arret = groupesLus.filter(function (g) { return g.suspendu; });
+    var attention = groupesLus.some(function (g) {
+      return g.suspendu || g.a_relire || (g.serveurs || []).some(function (s) {
+        return s.mesure === "panne" && (s.publie || s.presence === "inconnu");
+      });
+    });
     var bilan = etat + (arret.length ? " · " + arret.map(function (g) { return g.id; }).join(", ") + " · " + x.suspendu : "");
-    return S.enTete(x.titre, Vigie.esc(x.desc)) + S.bilanPage(bilan, arret.length ? "warn" : mode.allume ? "ok" : "") +
+    return S.enTete(x.titre, Vigie.esc(x.desc)) + S.bilanPage(bilan, attention ? "warn" : "") +
       '<div class="g">' + general(d, lg, x) + journal(d, lg, x) + groupes(d, lg, x) + "</div>" +
       '<p style="margin:18px 0 0;font-size:13px;color:var(--mut)">' + Vigie.esc(x.note) + "</p>";
   }

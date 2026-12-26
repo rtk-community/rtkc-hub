@@ -12,6 +12,7 @@ static const char MH_MANUEL_TETE[] =
 	"document.addEventListener('DOMContentLoaded', function () {\n"
 	"  const menu = document.querySelector('nav details'), large = matchMedia('(min-width:801px)');\n"
 	"  menu.open = large.matches;\n"
+	"  menu.querySelector('input').hidden = false;\n"
 	"  large.addEventListener('change', function () { menu.open = large.matches; });\n"
 	"  menu.addEventListener('click', function (e) { if (!large.matches && e.target.closest('a')) menu.open = false; })"
 	";\n"

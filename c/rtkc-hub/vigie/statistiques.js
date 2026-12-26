@@ -737,7 +737,7 @@
     if (s2.vide && tx > 0) { s2.etat = VA.etat("inconnu", t.inconnuT, t.inconnuPics); }
     var corpsR = s2.etat || courbe(s2, t, lib, lg);
     var c1 = VA.carte("user", t.carteRovers, parHeure ? t.picHeure : t.picJour, corpsR, "c7");
-    var bilan = hs === null ? "" : Systeme.bilanPage(lib + " · " + t.heures + " " + VA.nb(hs, lg, 1) + " h", "ok");
+    var bilan = hs === null ? "" : Systeme.bilanPage(lib + " · " + t.heures + " " + VA.nb(hs, lg, 1) + " h", hs > 0 ? "ok" : "");
     var lien = d.me && d.me.role === "admin" ? '<p><a class="lien-garde" href="systeme-donnees.html#conservation">' + t.conservation + "</a></p>" : "";
     return h + bilan + '<div class="g">' + k + c1 + cartePays(lg, t, d, p) + "</div>" +
       '<!-- vigie:ajouts --><div class="g" style="margin-top:22px">' + carteTrafic(lg, t, d, p, lib, tr) +

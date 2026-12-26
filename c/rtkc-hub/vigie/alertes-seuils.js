@@ -199,7 +199,7 @@
     var t = T[lg], x = d.escalade, bilan = "";
     if (!VA.enErreur(x)) {
       var delai = x.enabled ? " · " + VA.nb(x.delay_min, lg) + " min · " + (x.critical_only ? t.critiques : t.toutes) : "";
-      bilan = VA.bilan(t.escEn(x.enabled) + delai, x.setting_unreadable || (x.email_set && !x.mail_ready) ? "warn" : x.enabled ? "ok" : "");
+      bilan = VA.bilan(t.escEn(x.enabled) + delai, x.setting_unreadable || (x.email_set && !x.mail_ready) ? "warn" : "");
     }
     return VA.entetePage(t.titre, t.intro) + bilan + '<div class="g">' + carteEscalade(d, lg, t) + cartePpp(d, lg, t) + carteSurveillance(d, lg, t) + carteFlux(d, lg, t) +
       carteLecture(d, lg, t, "controle", "cast", t.envCtl) + carteLecture(d, lg, t, "serveur", "box", t.fixes + " " + t.absents) + "</div>";

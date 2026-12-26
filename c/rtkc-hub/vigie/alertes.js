@@ -204,7 +204,7 @@
       [t.resolues, compte(L.resolues), st.vue === "resolues"]]);
     if (L.encours) {
       var critiques = L.encours.filter(function (a) { return a.level === "critical"; }).length;
-      h += VA.bilan(t.encours + " · " + compte(L.encours) + " · " + t.critique + " · " + VA.nb(critiques, lg), L.encours.length ? "warn" : "ok");
+      h += VA.bilan(t.encours + " · " + compte(L.encours) + " · " + t.critique + " · " + VA.nb(critiques, lg), L.encours.length ? "warn" : "");
     }
     var liste = L[st.vue], corps, ajouts = "", haut = "";
     st.lignes = [];
@@ -339,7 +339,8 @@
         lignes.forEach(function (div, i) {
           var a = st.lignes[i], b = div.querySelector(":scope > button");
           if (!a || !b) { return; }
-          b.addEventListener("click", function () {
+          // Une ligne filtrée peut être réutilisée après relecture pour une autre alerte.
+          b.onclick = function () {
             b.disabled = true;
             outils.api("/api/v1/alerts/" + encodeURIComponent(a.id) + "/ack", { methode: "POST" }).then(function (r) {
               st.msg = r && r.ok === false ? ["mut", t.dejaAcquittee] : ["ok", t.acquittee];
@@ -350,7 +351,7 @@
               st.msg = ["err", t.echec(e.message)];
               outils.rendre();
             });
-          });
+          };
         });
       }
       brancherLignes();

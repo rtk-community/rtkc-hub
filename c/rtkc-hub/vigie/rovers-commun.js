@@ -139,9 +139,16 @@ var VR = (function () {
   function bilan(texte, etat) {
     return '<div class="bilan-page"' + (etat ? ' data-etat="' + etat + '"' : "") + '>' + texte + "</div>";
   }
-  function filtres(lg, champs) {
+  function nombre(s) { var v = parseFloat(String(s).replace(",", ".").replace(/\s/g, "")); return isFinite(v) ? v : null; }
+  function filtres(lg, champs, alt, vit, autres) {
+    // Une plage compte pour un seul filtre, même quand les deux bornes changent.
+    var actifs = autres || 0;
+    if (nombre(alt[0]) !== -50 || nombre(alt[1]) !== 3000) { actifs++; }
+    if (nombre(vit[0]) !== 0 || nombre(vit[1]) !== 300) { actifs++; }
+    var titre = L(lg, "Autres filtres", "Other filters");
+    if (actifs) { titre += " · " + actifs + L(lg, actifs === 1 ? " actif" : " actifs", " active"); }
     return '<details class="rv-filtres"' + (bureau() ? " open" : "") + '><summary>' +
-      L(lg, "Autres filtres", "Other filters") + "</summary>" + champs + "</details>";
+      titre + "</summary>" + champs + "</details>";
   }
   function newBadge(lg) {
     return '<span style="display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--Et);border:1px solid color-mix(in srgb,var(--E) 45%,transparent);background:color-mix(in srgb,var(--E) 10%,transparent)">' + L(lg, "nouveau", "new") + "</span>";
@@ -679,7 +686,7 @@ var VR = (function () {
   }
 
   return { esc: esc, L: L, bureau: bureau, nb: nb, nb1: nb1, depuis: depuis, quand: quand, duree: duree, jourMois: jourMois, hm: hm, date: date,
-    ico: ico, pageHead: pageHead, card: card, btn: btn, chipc: chipc, band: band, bilan: bilan, filtres: filtres, newBadge: newBadge, frow: frow, crumb: crumb, chiprow: chiprow,
+    ico: ico, pageHead: pageHead, card: card, btn: btn, chipc: chipc, band: band, bilan: bilan, nombre: nombre, filtres: filtres, newBadge: newBadge, frow: frow, crumb: crumb, chiprow: chiprow,
     rng: rng, sel: sel, pill: pill, tbl: tbl, prow: prow, note: note, kv: kv, smallBtns: smallBtns, evrow: evrow, interrupteur: interrupteur, bars: bars,
     champ: champ, vide: vide, videVide: videVide, videInconnu: videInconnu, videDesactive: videDesactive, videReserve: videReserve, refuse: refuse, reglages: reglages,
     MILIEU: MILIEU, glyph: glyph, gicon: gicon, tword: tword, legende: legende, libelle: libelle, f1: f1,

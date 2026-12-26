@@ -394,7 +394,7 @@
       var actifs = d.users.filter(function (u) { return !u.disabled; }).length;
       var invites = d.invitations && (d.invitations.items || []).filter(function (u) { return u.state === "pending"; }).length;
       bilan = S.bilanPage(x.nComptes(actifs) + (lg === "en" ? " enabled" : actifs > 1 ? " actifs" : " actif") +
-        (invites ? x.nInvitations(invites) + " " + x.etatsInv.pending : ""), invites ? "warn" : "ok");
+        (invites ? x.nInvitations(invites) + " " + x.etatsInv.pending : ""), invites ? "warn" : "");
     }
     return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.inviter, { plein: true, icone: "plus", act: "inviter" }) : "") +
       bilan + '<nav class="sections-comptes" aria-label="' + x.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' + lien(x.personnes, true) + lien(x.roles) +

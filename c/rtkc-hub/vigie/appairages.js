@@ -308,7 +308,7 @@
     }
     var aj = liste ? details(pend, lg, x) + decisions(recent, lg, x) + reglage(d, lg, x) + invitations(d, lg, x) : "";
     return S.enTete(x.titre, x.desc, "") +
-      (pend.length ? '<div class="bilan-page" data-etat="warn">' + S.nb(pend.length, lg) +
+      (pend.length ? '<div class="bilan-page">' + S.nb(pend.length, lg) +
         (lg === "en" ? (pend.length > 1 ? " pending requests" : " pending request") : (pend.length > 1 ? " demandes en attente" : " demande en attente")) + "</div>" : "") +
       '<nav class="base-onglets" aria-label="' + x.parties + '">' +
       lien(x.demandes, true, compte) + lien(x.auto) + lien(x.decisions) + "</nav>" + S.annonce("demandes") +
