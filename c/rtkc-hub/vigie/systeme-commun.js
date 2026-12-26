@@ -290,9 +290,6 @@ var Systeme = (function () {
       var app = main.closest(".app");
       if (app) { app.appendChild(ouverte.voile); } else { ouverte = null; }
     }
-    suivreChamps(main);
-  }
-  function suivreChamps(main) {
     main.querySelectorAll(".fd input, .fd select, .fd textarea").forEach(function (el) {
       var ev = el.tagName === "SELECT" || el.type === "checkbox" ? "change" : "input";
       var fd = el.closest(".fd"), deja = fd && fd.classList.contains("mod");
@@ -466,6 +463,6 @@ var Systeme = (function () {
 
   return { MONO: MONO, bilanPage: bilanPage, durees: durees, relierDurees: relierDurees, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
     suggestion: suggestion, rangee: rangee, champ: champ, vide: vide, message: message, etat: etat, dialogue: dialogue, confirmer: confirmer,
-    interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, suivreChamps: suivreChamps, oublier: oublier,
+    interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
     nb: nb, octets: octets, partSur: partSur, jourMois: jourMois, hm: hm, quand: quand, dateHeure: dateHeure, lire: lire, lireEtat: lireEtat };
 })();

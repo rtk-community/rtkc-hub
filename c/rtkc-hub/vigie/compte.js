@@ -372,7 +372,7 @@
     if (d.me.auth !== "off") {
       var f = d.totp, sessions = d.sessions && d.sessions.sessions;
       var etat = !f || !f.available ? t.inconnu : f.enabled ? t.activee : t.desactivee;
-      var style = f && f.available && sessions ? ' data-etat="' + (f.enabled ? "ok" : "warn") + '"' : "";
+      var style = f && f.available && !f.enabled && sessions ? ' data-etat="warn"' : "";
       bilan = '<p class="bilan-page"' + style + '>' + t.deuxfa + " · " + etat + " — " + t.appareils + " · " + (sessions ? sessions.length : t.inconnu) + "</p>";
     }
     var h = '<div class="ph"><div><h1>' + t.titre + "</h1><p>" + t.intro + '</p></div></div>' + bilan + '<div class="g compte-panneaux">' + panneauCompte(l, d);

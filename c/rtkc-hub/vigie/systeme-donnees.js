@@ -23,7 +23,7 @@
   var S = Systeme;
   var T = {
     fr: {
-      titre: "Données", desc: "Ce que le hub garde en plus de ce qu’il faut pour faire tourner le réseau. Rien n’est gardé ni envoyé au départ.",
+      titre: "Données", desc: "Le hub garde certaines données pour faire fonctionner le réseau. Cette page détaille les collectes facultatives et les durées de conservation.",
       gardees: "Données gardées", rien: "aucun réglage allumé ici", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
       garde: "Statistiques, envois d’alerte et journaux", journalAcces: "Journal des connexions", totaux: "Totaux par jour", journalDns: "Journal DNS",
       bilan: function (n) { return "Le plafond de conservation des données avec identifiant est de " + n + " jours."; },
@@ -87,7 +87,7 @@
       posbDetail: function (n) { return n === null || n === undefined ? " Détail des positions : non purgé." : " Détail des positions (avant la médiane) : " + n + " jours."; }
     },
     en: {
-      titre: "Data", desc: "What the hub keeps beyond what running the network needs. Nothing is kept or sent at first.",
+      titre: "Data", desc: "The hub keeps some data to run the network. This page lists optional data collection and retention periods.",
       gardees: "Data kept", rien: "no setting is on here", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
       garde: "Statistics, alert deliveries and logs", journalAcces: "Connection log", totaux: "Daily totals", journalDns: "DNS log",
       bilan: function (n) { return "Data with an identifier is kept for up to " + n + " days."; },
@@ -398,7 +398,7 @@
     var meteo = '<section class="p c12"><a href="meteo.html" style="display:inline-flex;align-items:center;min-height:44px;font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + x.meteo + "</a></section>";
     var n = changements(d, rs);
     var bilan = d.incomplet ? S.bilanPage(x.pasLu) : c && !c.setting_unreadable && typeof c.days === "number" ?
-      S.bilanPage(x.bilan(S.nb(c.days, lg)) + (cp && !d.posb.setting_unreadable ? " " + x.mouvement + x.deuxPoints + x.jours(cp.hub) + "." : ""), "ok") : "";
+      S.bilanPage(x.bilan(S.nb(c.days, lg)) + (cp && !d.posb.setting_unreadable ? " " + x.mouvement + x.deuxPoints + x.jours(cp.hub) + "." : "")) : "";
     var autres = ok ? '<details id="conservation"><summary>' + x.garde + "</summary>" +
       (d.periodes ? periodes(lg, d.periodes) : '<p role="status">' + (lg === "en" ? "Loading…" : "Chargement…") + "</p>") + "</details>" : "";
     return S.enTete(x.titre, x.desc, "") + bilan + '<div class="g">' +
@@ -413,8 +413,8 @@
         S.bouton(x.enregistrer, { plein: true, icone: "ok", act: "enregistrer", attrs: n ? "" : " disabled" }) + "</div>" + S.annonce("donnees") : "");
   }
 
-  // Le pli fermé ne demande aucune lecture supplémentaire. Son ouverture ne
-  // remplace que le message d’attente, y compris si un autre champ est en cours de saisie.
+  // Le pli fermé ne demande aucune lecture supplémentaire. Au chargement, la
+  // coquille assure comme à chaque rendu le remplacement des écouteurs.
   var conservationOuverte = false, lectureDurees = 0;
   // Les trois journaux gardent leur formulaire et leurs confirmations propres.
   function periodes(lg, r) {
@@ -443,9 +443,7 @@
       function afficher(r) {
         if (numero !== lectureDurees || !pli.isConnected) { return; }
         d.periodes = r;
-        pli.querySelector("p").outerHTML = periodes(outils.langue(), r);
-        S.suivreChamps(pli);
-        S.relierDurees(pli, outils);
+        outils.rendre();
       }
       lireDurees(outils.api, d.me).then(afficher, function () { afficher({ me: d.me }); });
     }
