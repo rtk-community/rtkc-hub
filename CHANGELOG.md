@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
+
 - Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.
 
 - Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 récente et cohérente.

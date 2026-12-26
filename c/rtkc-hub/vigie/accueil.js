@@ -95,8 +95,8 @@
       dernier: "Dernier message : ", jamais: "jamais",
       roversTitre: "Rovers connectés", h24: "24 heures", serie: "Rovers", courbeAria: "Rovers connectés sur 24 heures",
       maint: "Maintenant", pic: "Pic", a: " à ", aHier: ", hier à ", sessionsJour: "Sessions ouvertes aujourd’hui",
-      appairages: "Appairages en attente", recue: " · reçue ", codeStation: "••••-••••", recepteurInconnu: "récepteur non indiqué",
-      comparer: "Comparer et valider", sansNom: "Station sans nom",
+      appairages: "Appairages en attente", recue: " · reçue ", recepteurInconnu: "récepteur non indiqué",
+      comparer: "Voir les demandes", sansNom: "Station sans nom",
       caster: "Caster", enService: "en service", injoignable: "injoignable", sessions: "Sessions ouvertes",
       sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Débit sortant", debitEntrant: "Débit entrant",
       ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "régénérée à " + h; }, regenereeLe: function (d) { return "régénérée le " + d; },
@@ -179,8 +179,8 @@
       dernier: "Last message: ", jamais: "never",
       roversTitre: "Connected rovers", h24: "24 hours", serie: "Rovers", courbeAria: "Connected rovers over 24 hours",
       maint: "Now", pic: "Peak", a: " at ", aHier: ", yesterday at ", sessionsJour: "Sessions opened today",
-      appairages: "Pending pairings", recue: " · received ", codeStation: "••••-••••", recepteurInconnu: "receiver not given",
-      comparer: "Compare and approve", sansNom: "Unnamed Station",
+      appairages: "Pending pairings", recue: " · received ", recepteurInconnu: "receiver not given",
+      comparer: "View requests", sansNom: "Unnamed Station",
       caster: "Caster", enService: "in service", injoignable: "unreachable", sessions: "Open sessions",
       sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Outgoing rate", debitEntrant: "Incoming rate",
       ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "regenerated at " + h; }, regenereeLe: function (d) { return "regenerated on " + d; },
@@ -993,9 +993,6 @@
   }
 
   // ------------------------------------------------------------------ 7. appairages en attente
-  // Le code d'appairage n'est jamais montré par le hub (contrat 20, § 20.5) : il se lit sur la Station.
-  // Masqué (« ••••-•••• »), il garde la largeur du code : la colonne du nom n'est pas
-  // écrasée à 360 px.
   function appairages(lg, d) {
     var t = T[lg];
     if (!d.appairage.ok || !d.appairage.v) { return card(I.hub, t.appairages, "—", vide(lg, "inconnu", t.vide.lecture, "reessayer"), "c6"); }
@@ -1005,7 +1002,7 @@
       return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)"><span style="font-family:' + MONO + ';font-weight:600;font-size:14px;min-width:52px">' + esc(mp) +
         '</span><div style="flex:1;min-width:0"><div style="font-size:14px">' + esc(r.name || t.sansNom) + '</div><div style="font-size:12.5px;color:var(--mut)">' +
         esc(((r.receivers || []).length ? r.receivers.join(", ") : t.recepteurInconnu) + (c ? t.recue + quand(c, lg) : "")) +
-        '</div></div><span style="font-family:' + MONO + ';font-size:14px;letter-spacing:.06em;padding:4px 8px;border-radius:6px;background:var(--p2);border:1px solid var(--line)">' + t.codeStation + "</span></div>";
+        '</div></div></div>';
     }).join("");
     if (!l.length) { corps = vide(lg, "rien", t.vide.appairages); }
     return card(I.hub, t.appairages, nb(l.length, lg), corps + (l.length ? '<div style="margin-top:12px">' + bouton(t.comparer, I.ok, "", "", A.boutons, "appairages.html") + "</div>" : ""), "c6");
@@ -1203,7 +1200,7 @@
         outils.rendre();
       });
     });
-    // Toutes les alertes, suite des bases muettes, comparer et valider : les boutons en bas de panneau, dans l'ordre.
+    // Toutes les alertes, suite des bases muettes, voir les demandes : les boutons en bas de panneau, dans l'ordre.
     var autres = sections.slice(3).map(function (x) { return x ? x.querySelector(":scope > div:last-child > button") : null; }).filter(Boolean);
     A.boutons.forEach(function (p, i) { clic(autres[i], function () { aller(p); }); });
     var zq = main.querySelector("#zq");

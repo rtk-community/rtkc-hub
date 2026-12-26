@@ -25,3 +25,8 @@ $(B)/test-acces-stations-san: tests/test_acces_stations.c src/comptes.c src/gard
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(filter %.c,$^) -Wl,--gc-sections $(HUB_LIBS) -o $@
 
 ALL_C += tests/test_acces_stations.c
+
+.PHONY: check-liaison
+check: check-liaison
+check-liaison: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_liaison.py $<
