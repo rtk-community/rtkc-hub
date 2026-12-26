@@ -377,7 +377,8 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .pages-hub .p>div>h2,.pages-hub .p>h2{
   min-width:0;font:600 20px/1.26 'Bricolage Grotesque',Verdana,sans-serif!important;
   letter-spacing:-.01em;overflow-wrap:normal;hyphens:auto}
-.pages-hub .p>div:has(>h2)>span:first-child:has(>svg:only-child){
+.pages-hub .p>div:has(>h2)>span:first-child:has(>svg:only-child),
+.pages-hub.rub-bases .p>div:has(>h3)>span:first-child:has(>svg:only-child){
   display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;
   border-radius:9px;color:var(--rubrique)!important;background:var(--fond-rubrique)}
 .pages-hub .p>div:has(>h2)>span:first-child>svg{stroke:currentColor}
