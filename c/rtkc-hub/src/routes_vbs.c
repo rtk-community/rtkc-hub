@@ -21,6 +21,7 @@
 #include "routes_bases_regles.h"
 #include "query.h"
 #include "routes.h"
+#include "sondes_etat.h"
 #include "sql_rust.h"
 #include "text.h"
 #include "vbs.h"
@@ -203,9 +204,9 @@ NODISCARD static bool reserver_sonde(mh_ctx *c, mh_db *db, const char *id)
 	return true;
 }
 
-NODISCARD static bool valider_sonde(mh_ctx *c, mh_db *db)
+NODISCARD static bool valider_sonde(mh_ctx *c, mh_db *db, int64_t uid, const char *action, int64_t id)
 {
-	if (mh_db_commit(db) == 0)
+	if (mh_journal_sonde(db, uid, action, id) && mh_db_commit(db) == 0)
 		return true;
 	mh_db_rollback(db);
 	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
@@ -248,6 +249,10 @@ void mh_h_vbs_create_probe(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "position invalide", 0);
 		goto done;
 	}
+	if (f[3].present && !mh_altitude_sonde(f[3].d)) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "altitude de la sonde entre -500 et 9000 m", 0);
+		goto done;
+	}
 	if (!(name = strndup(f[0].s + a, n))) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
@@ -273,7 +278,7 @@ void mh_h_vbs_create_probe(mh_ctx *c)
 	}
 	int64_t id = mh_db_i64(r, 0, 0);
 	PQclear(r);
-	if (!valider_sonde(c, db))
+	if (!valider_sonde(c, db, u.id, "vbs_probe_create", id))
 		goto done;
 	mh_resp_json(c, 200, json_pack("{s:I, s:s}", "id", (json_int_t)id, "name", name));
 done:
@@ -306,24 +311,28 @@ void mh_h_vbs_update_probe(mh_ctx *c)
 		mh_i64s(id, ids);
 		const char *v[2] = {ids, f[0].b ? "true" : "false"};
 		static const unsigned t[2] = {MH_OID_INT8, MH_OID_BOOL};
+		if (!f[0].b && mh_db_begin(db) != 0) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+			goto done;
+		}
 		if (f[0].b && !reserver_sonde(c, db, ids))
 			goto done;
 		PGresult *r = mh_qt(db, SQL_VBS_PROBE_ENABLE, 2, v, nullptr, t);
 		if (!mh_db_ok(r)) {
 			mh_db_error(c, r);
 			PQclear(r);
-			if (f[0].b)
-				mh_db_rollback(db);
+			mh_db_rollback(db);
 			goto done;
 		}
 		bool none = !strcmp(PQcmdTuples(r), "0");
 		PQclear(r);
-		if (f[0].b && !valider_sonde(c, db))
-			goto done;
 		if (none) {
+			mh_db_rollback(db);
 			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 			goto done;
 		}
+		if (!valider_sonde(c, db, u.id, f[0].b ? "vbs_probe_enable" : "vbs_probe_disable", id))
+			goto done;
 	}
 	mh_resp_json(c, 200, json_pack("{s:I}", "id", (json_int_t)id));
 done:
@@ -352,17 +361,23 @@ void mh_h_vbs_delete_probe(mh_ctx *c)
 	mh_i64s(id, ids);
 	const char *v[1] = {ids};
 	static const unsigned t[1] = {MH_OID_INT8};
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto done;
+	}
 	PGresult *r = mh_qt(db, SQL_VBS_PROBE_DELETE, 1, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
+		mh_db_rollback(db);
 		PQclear(r);
 		goto done;
 	}
 	bool none = !strcmp(PQcmdTuples(r), "0");
 	PQclear(r);
-	if (none)
+	if (none) {
+		mh_db_rollback(db);
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
-	else
+	} else if (valider_sonde(c, db, u.id, "vbs_probe_delete", id))
 		mh_resp_json(c, 200, json_pack("{s:I, s:b}", "id", (json_int_t)id, "deleted", 1));
 done:
 	mh_user_free(&u);
@@ -499,6 +514,24 @@ void mh_h_vbs_status(mh_ctx *c)
 								  (double)time(nullptr))) != 0) {
 		json_decref(r);
 		goto mem;
+	}
+	if (u.role >= MH_ROLE_OPERATOR) {
+		PGresult *etat = mh_q(db, "SELECT value->>'reason',to_char(updated_at AT TIME ZONE 'UTC',"
+					  "'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') FROM settings WHERE key='vbs:coverage_error'",
+				      0, nullptr, nullptr);
+		if (!mh_db_ok(etat)) {
+			mh_db_error(c, etat);
+			PQclear(etat);
+			json_decref(r);
+			goto done;
+		}
+		if (PQntuples(etat) && json_object_set_new(r, "coverage_error",
+			json_pack("{s:s,s:s}", "reason", PQgetvalue(etat, 0, 0), "at", PQgetvalue(etat, 0, 1))) != 0) {
+			PQclear(etat);
+			json_decref(r);
+			goto mem;
+		}
+		PQclear(etat);
 	}
 	mh_resp_json(c, 200, r);
 	goto done;

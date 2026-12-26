@@ -262,6 +262,9 @@ int mh_meteo_get_q(const char *url, const char *ent_nom, const char *ent_valeur,
 	mh_buf_free(&chemin);
 	if (mk != 0)
 		goto out; /* requête libérée par libevent */
+	struct timeval plafond = {.tv_sec = timeout_s};
+	if (event_base_loopexit(base, &plafond) != 0)
+		goto out;
 	event_base_dispatch(base);
 	if (a.status <= 0 || (resp && mh_buf_failed(resp)))
 		goto out;

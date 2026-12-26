@@ -61,6 +61,7 @@ typedef struct {
 
 typedef struct {
 	double masque_deg;
+	double phase_s; /* position de la grille de mesure dans la demi-minute UTC */
 	bool a_bloc;
 	int64_t bloc;      /* début du bloc en cours */
 	mh_roti_sat s[MH_ROTI_SATS_MAX];

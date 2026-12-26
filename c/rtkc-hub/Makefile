@@ -1990,8 +1990,12 @@ endif
 # actif.conf, cache relu en 10 s au plus, compatibilité VBS_ENABLE=1.
 .PHONY: essai-vbs-actif essai-vbs-administration
 check: essai-vbs-actif essai-vbs-administration
-essai-vbs-administration: $(B)/mh-backoffice-san
-	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_administration.py --c $(B)/mh-backoffice-san
+ALL_C += tests/test_vbs_reprise.c
+$(B)/test-vbs-reprise-san: tests/test_vbs_reprise.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(TEST_POLLER_SRC) $(HUB_LIBS) -o $@
+
+essai-vbs-administration: $(B)/mh-backoffice-san $(B)/test-vbs-reprise-san $(B)/mh-qc-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_administration.py --c $(B)/mh-backoffice-san --boucle $(B)/test-vbs-reprise-san --qc $(B)/mh-qc-san
 essai-vbs-actif: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_actif.py --c $(B)/mh-backoffice-san
 # Bloc « vbs: » du caster suivi par l'interrupteur (propre au hub C) : vrai caster C23 (CASTER, comme

@@ -36,6 +36,11 @@ const draw = (ev, lg = "fr") => page.contenu(lg, { vbs, reg: null, me: { role: "
 const classes = (h) => [...h.matchAll(/data-classe="(\w+)"/g)].map((m) => m[1]).join(",");
 
 // 0. Sans lecture du hub (hub plus ancien, route absente) : la décision de vbsd telle quelle, aucun bandeau.
+vbs.coverage_error = {reason:"storage", at:"2026-10-31T12:15:00Z"};
+assert.match(T(draw(null)), /\[warn\].*31.*carte.*enregistr/i);
+assert.match(T(draw(null, "en")), /\[warn\].*31.*map.*saved/i);
+delete vbs.coverage_error;
+assert.doesNotMatch(T(draw(null)), /Dernier échec/);
 let h = draw(null);
 assert.equal(classes(h), "vbs,near,hors");
 assert.doesNotMatch(h, /data-vbs="(perime|moteur-absent|moteur-eteint|moteur-muet)"/);

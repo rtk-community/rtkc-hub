@@ -140,6 +140,11 @@ NODISCARD bool mh_vbs_bin_ok(const mh_config *cfg);
 const char *mh_vbs_family(const char *rec, size_t n);
 /* vbs::receiver_from_generator : récepteur et firmware ajoutés à rec et fw. */
 void mh_vbs_receiver_from_generator(const char *gen, size_t n, mh_buf *rec, mh_buf *fw);
+/* Les bases restent à l'appelant. Le banc fournit une décision en mémoire. */
+NODISCARD int mh_vbs_calculer(mh_db *db, const mh_config *cfg, const mh_vbs_views *bases,
+		    int (*decider)(const mh_config *, double, double, mh_vbs_decision *, char *, size_t),
+		    size_t *nt, size_t *ns, char *err, size_t el);
+
 /* vbs::coverage_grid : points (lat, lon) ; *out alloué (2 réels par point). 0, ou -1. */
 NODISCARD int mh_vbs_coverage_grid(const double *pts, size_t npts, double step_km, double margin_km, double **out,
 				   size_t *nout);

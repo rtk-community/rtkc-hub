@@ -936,5 +936,65 @@ class ValeursRinex(unittest.TestCase):
         self.assertEqual(banc.reference_rinex(rg, {'nom': 'autre'}, db), db)
 
 
+class RegistreCouverture(unittest.TestCase):
+    def setUp(self):
+        self.declaration = json.loads(banc.ECARTS_C.read_text())['couverture_vbs']
+        self.c = banc.CouvertureVbs('vbs_couverture', self.declaration)
+
+    def test_perimetre_documente(self):
+        self.assertEqual(set(self.declaration['scenarios']), banc.CouvertureVbs.noms)
+        for k in ('raison', 'decision', 'commit'):
+            self.assertTrue(self.declaration[k].strip())
+        self.assertEqual(banc.CouvertureVbs('autre', self.declaration).attendus, {})
+
+    def test_carte_conservee(self):
+        rust = self.c.temoin['r22']
+        self.assertEqual(rust['corps']['tiles'], [])
+        courant = self.c.attendus['r22']
+        self.assertTrue(courant['tiles'])
+        self.assertEqual(courant['tiles'], self.c.attendus['r17']['tiles'])
+        c = {**rust, 'corps': {**rust['corps'], **courant}}
+        del c['texte']
+        a, b = self.c.ajuster('r22', rust, c)
+        self.assertEqual(a, b)
+        self.assertFalse(self.c.defauts)
+        self.assertTrue(c['corps']['tiles'])  # pas de modification du relevé
+        self.assertTrue(any('inutilisée' in s for s in self.c.bilan()))
+
+    def test_obstacle_au_renommage(self):
+        controle = banc.CouvertureVbs('vbs_routes', self.declaration)
+        doc = {'vbs/base_cache.tmp': {'dossier': True}, 'vbs/base_cache.json': None}
+        self.assertEqual(controle.fichiers(23, doc), {'vbs/base_cache.json': {'dossier': True}})
+        self.assertEqual(controle.fichiers(25, {'vbs/base_cache.tmp': None}), {'vbs/base_cache.json': None})
+        self.assertEqual(controle.fichiers(27, doc), doc)
+        self.assertEqual(self.c.fichiers(23, doc), doc)
+        self.assertFalse(controle.defauts)
+        controle.fichiers(23, {})
+        self.assertTrue(controle.defauts)
+
+    def test_tuile_en_trop(self):
+        rust = self.c.temoin['r22']
+        courant = self.c.attendus['r22']
+        tuiles = courant['tiles']
+        c = {**rust, 'corps': {**rust['corps'], **courant, 'tiles': tuiles + tuiles[:1]}}
+        self.c.ajuster('r22', rust, c)
+        self.assertTrue(self.c.defauts)
+
+    def test_rust_modifie(self):
+        c = {**self.c.temoin['r22'], 'corps': self.c.attendus['r22']}
+        self.c.ajuster('r22', c, c)
+        self.assertTrue(self.c.defauts)
+
+    def test_appel_et_base(self):
+        for cle, champ in (('fichiers_hubs', 'appels'), ('bases:apres', 'vbs_coverage')):
+            a = self.c.temoin[cle]
+            b = {**a, champ: self.c.attendus[champ]}
+            self.assertEqual(self.c.ajuster(cle, a, b), (a, a))
+            self.assertFalse(self.c.defauts)
+        b = {**a, 'vbs_coverage': []}
+        self.c.ajuster('bases:apres', a, b)
+        self.assertTrue(self.c.defauts)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)
