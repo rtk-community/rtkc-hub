@@ -131,6 +131,16 @@ const srv = http.createServer((q, r) => {
     await po.waitForSelector('[data-lang="fr"] nav.tabs');
     const ownerOnglets = await hrefs(po);
     ok(ownerOnglets === 'accueil.html bases.html alertes.html comptes.html', `propriétaire : Accueil, Bases, Alertes, Système → Comptes (${ownerOnglets})`);
+    // Adresse directe d'une page de gestion que le compte ne peut pas lire.
+    const erreurs = [];
+    po.on('pageerror', (e) => erreurs.push(e.message));
+    await po.route('**/vigie/essai-ordre.html', (r) => r.fulfill({ contentType: 'text/html',
+      body: PAGE.replace('essai.js', 'essai-ordre.js').replaceAll('class="app"', 'class="app pages-hub"') }));
+    await po.route('**/api/v1/essai-ordre', (r) => r.fulfill({ status: 403, json: { error: 'droits insuffisants' } }));
+    await po.goto(`http://127.0.0.1:${srv.address().port}/vigie/essai-ordre.html`);
+    const refus = po.locator('main [role="status"]');
+    ok((await refus.innerText()).includes('Droits insuffisants'), 'accès direct refusé signalé dans la page');
+    ok(await po.locator('main #valeur').count() === 0 && erreurs.length === 0, 'aucune donnée ni erreur de script après le refus');
     // Ordre des lectures : 1re lecture affichée, puis deux relectures ; la plus ancienne répond en dernier.
     JSON_API['/api/v1/me'].role = 'admin';
     const pr = await b.newPage();

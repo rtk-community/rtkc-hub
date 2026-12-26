@@ -37,6 +37,7 @@
       signal: "Signal moyen", satSuivis: function (n) { return n + " satellites suivis"; }, rovers: "Rovers servis", maintenant: "en ce moment",
       pic: function (n, j) { return "pic : " + n + " " + j; }, qualiteFlux: "Qualité du flux", scoreSous: "score moyen, 30 jours",
       latence: "Latence des corrections", latenceSous: "moyenne, côté hub", sansDonnee: "aucune donnée",
+      resumeCourbes: "Disponibilité sur 30 jours et signal sur 24 heures", detailMv: "Détails du calcul", sansReleve: "sans donnée",
       dispoT: "Disponibilité, 30 derniers jours", unBaton: "un bâton par jour",
       dispoAria: function (n, pire) { return "Disponibilité par jour sur " + n + " jours" + (pire ? ", la plus basse à " + pire + " %" : ""); },
       pireJour: function (j, d) { return "Le " + j + " : " + d + " sans diffusion."; }, toutJour: "Aucune journée incomplète.",
@@ -203,6 +204,7 @@
       signal: "Average signal", satSuivis: function (n) { return n + " satellites tracked"; }, rovers: "Rovers served", maintenant: "right now",
       pic: function (n, j) { return "peak: " + n + " " + j; }, qualiteFlux: "Stream quality", scoreSous: "average score, 30 days",
       latence: "Correction latency", latenceSous: "average, hub side", sansDonnee: "no data",
+      resumeCourbes: "Availability over 30 days and signal over 24 hours", detailMv: "Calculation details", sansReleve: "no data",
       dispoT: "Availability, last 30 days", unBaton: "one bar per day",
       dispoAria: function (n, pire) { return "Availability per day over " + n + " days" + (pire ? ", lowest at " + pire + " %" : ""); },
       pireJour: function (j, d) { return "On " + j + ": " + d + " without broadcast."; }, toutJour: "No incomplete day.",
@@ -541,7 +543,7 @@
   // autres cerclés. Mêmes couleurs que le reste de Vigie : lisibles en clair, en sombre et pour les daltoniens.
   function ptabs(t, d) {
     var n = majProposees(d).length || (offreEnAttente(d) ? 1 : 0);
-    return '<nav aria-label="' + t.parties + '" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:12px;border-bottom:2px solid var(--line)">' + t.onglets.map(function (x, i) {
+    return '<nav class="base-onglets" aria-label="' + t.parties + '" style="display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:12px;border-bottom:2px solid var(--line)">' + t.onglets.map(function (x, i) {
       var on = ONGLETS[i] === st.onglet;
       return VB.on(function () { st.onglet = ONGLETS[i]; history.replaceState(null, "", "#" + encodeURIComponent(d.mp) + (i ? "/" + ONGLETS[i] : "")); rendre(); }) +
         '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;font-size:15px;font-weight:' + (on ? 700 : 600) +
@@ -550,7 +552,7 @@
     }).join("") + "</nav>";
   }
   function kpi(lib, val, unite, sous) {
-    return '<div style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
+    return '<div class="base-mesure" style="display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:12px;background:var(--p2);min-width:0"><span style="font-size:12.5px;color:var(--mut)">' + lib +
       '</span><div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><span class="kpi" style="font-family:' + MONO + ';font-weight:500;letter-spacing:-.02em;color:var(--ink);line-height:1">' + val +
       '</span><span style="font-size:13px;color:var(--ink2)">' + unite + '</span></div><span style="font-size:12px;color:var(--mut)">' + sous + "</span></div>";
   }
@@ -603,6 +605,7 @@
   // ---- disponibilité : un bâton par jour (stats/bases/{mp}, minutes avec données reçues)
   function jours(d) {
     var daily = d.stats && Array.isArray(d.stats.daily) ? d.stats.daily : [];
+    if (!daily.length) { return []; }
     var maintenant = new Date();
     var debutJour = Date.UTC(maintenant.getUTCFullYear(), maintenant.getUTCMonth(), maintenant.getUTCDate());
     var cree = d.b.created_at ? new Date(d.b.created_at).getTime() : 0;
@@ -856,7 +859,11 @@
       var p = o.filter(function (y) { return y.mountpoint === x.mountpoint; })[0];
       return (x.firmware || "—") + (p ? " → " + p.version : "");
     };
-    var corps;
+    var corps, cols = t.tetesRcv;
+    function materiel(x) {
+      return '<details class="base-pli"><summary>' + cols[3] + " · " + cols[7] + "</summary>" +
+        VB.kv(cols[3], esc(x.mountpoint)) + VB.kv(cols[7], esc(micro(x))) + "</details>";
+    }
     if (manque(d, "rc")) {
       return VB.card("antenna", t.recepteurs, "", attente(t), cls);
     } else if (!d.rc.length) {
@@ -864,9 +871,17 @@
     } else if (VB.tel()) {
       corps = d.rc.map(function (x) {
         var cn = num(x.cn0_mean_dbhz);
-        return '<div style="padding:12px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px"><span><b style="font-family:' + MONO + '">' + esc(x.mountpoint) + "</b> · " + esc(x.pipeline || t.recepteur + " " + x.slot) +
-          '</span><span style="font-size:12.5px;color:var(--mut)">' + esc([x.model || "—", (x.satellites === null || x.satellites === undefined ? "—" : x.satellites) + " " + t.sat, cn === null ? "—" : VB.nb(Math.round(cn), 0, l) + " dB-Hz", micro(x)].join(" · ")) + "</span></div>";
+        return '<div class="base-recepteur"><div><b>' + esc(x.pipeline || t.recepteur + " " + x.slot) + "</b>" + pillRcv(d, x) + "</div>" +
+          "<small>" + esc([cols[0] + " " + x.slot, x.model || "—", (x.satellites === null || x.satellites === undefined ? "—" : x.satellites) + " " + t.sat,
+            cn === null ? "—" : VB.nb(Math.round(cn), 0, l) + " dB-Hz"].join(" · ")) + "</small>" + materiel(x) + "</div>";
       }).join("");
+    } else if (st.onglet === "recepteurs") {
+      corps = VB.tableau([cols[0], cols[1], cols[2], cols[4], cols[5], cols[6], t.recepteur], d.rc.map(function (x) {
+        var cn = num(x.cn0_mean_dbhz);
+        return '<tr><td class="m">' + esc(x.slot) + "</td><td>" + esc(x.pipeline || t.recepteur + " " + x.slot) + "</td><td>" + esc(x.model || "—") + "</td><td>" + pillRcv(d, x) +
+          '</td><td class="m">' + esc(x.satellites === null || x.satellites === undefined ? "—" : x.satellites) + '</td><td class="m">' + (cn === null ? "—" : VB.nb(Math.round(cn), 0, l)) +
+          '</td><td style="white-space:normal">' + materiel(x) + "</td></tr>";
+      }), 760);
     } else {
       corps = VB.tableau(t.tetesRcv, d.rc.map(function (x) {
         var cn = num(x.cn0_mean_dbhz);
@@ -1384,9 +1399,9 @@
     patch({ ref_x: c[0], ref_y: c[1], ref_z: c[2] }).catch(function () {});
   }
   function enregistrerProprio() { patch({ owner_id: Number(valeur("rg-proprio")) || 0 }).catch(function () {}); }
-  function confirmer(titre, texte, ok, faire) {
+  function confirmer(titre, texte, ok, faire, coupe) {
     var t = T[lg()];
-    var dlg = VB.dialogue(CTX.main, esc(titre), "<p>" + esc(texte) + "</p>", VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(ok, "check", true, " data-ok"));
+    var dlg = VB.dialogue(CTX.main, esc(titre), "<p>" + esc(texte) + "</p>", VB.btn(t.annuler, "", false, " data-fermer") + VB.btn(ok, "check", true, coupe ? " data-ok data-coupure" : " data-ok"));
     dlg.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
     dlg.querySelector("[data-ok]").addEventListener("click", function (ev) { ev.currentTarget.disabled = true; faire(); });
   }
@@ -1398,7 +1413,7 @@
   }
   function changerEtat() {
     var t = T[lg()], etat = valeur("rg-etat"), mp = CTX.d.mp;
-    if (etat === "quarantine" || etat === "archived") { confirmer(t.changerEtat + " ?", t.etatConfirmeX(mp, t.etats[etat]), t.changerEtat, function () { poserEtat(etat); }); } else { poserEtat(etat); }
+    if (etat === "quarantine" || etat === "archived") { confirmer(t.changerEtat + " ?", t.etatConfirmeX(mp, t.etats[etat]), t.changerEtat, function () { poserEtat(etat); }, true); } else { poserEtat(etat); }
   }
   // État que rend la remise en service (resume_state du hub C : état d'avant la pause, ou
   // « validation » pour une base jamais validée). Inconnu (évènements illisibles) : « active », que le
@@ -1412,7 +1427,7 @@
   }
   function pause() {
     var t = T[lg()], mp = CTX.d.mp, r = reprise(CTX.d);
-    if (CTX.d.b.state !== "quarantine") { confirmer(t.pauseT(mp), t.pauseX, t.pause, function () { poserEtat("quarantine"); }); } else if (r === "validation") { confirmer(t.revaliderT(mp), t.revaliderX, t.revalider, function () { poserEtat("validation"); }); } else { confirmer(t.reprendreT(mp), t.reprendreX(t.etats[r] || r), t.reprendre, function () { poserEtat(r); }); }
+    if (CTX.d.b.state !== "quarantine") { confirmer(t.pauseT(mp), t.pauseX, t.pause, function () { poserEtat("quarantine"); }, true); } else if (r === "validation") { confirmer(t.revaliderT(mp), t.revaliderX, t.revalider, function () { poserEtat("validation"); }); } else { confirmer(t.reprendreT(mp), t.reprendreX(t.etats[r] || r), t.reprendre, function () { poserEtat(r); }); }
   }
   function regenerer() {
     var t = T[lg()], mp = CTX.d.mp;
@@ -1421,7 +1436,7 @@
         var s = VB.dialogue(CTX.main, t.secret, "<p>" + t.secretIntro + "</p>" + (r.caster_reloaded === false ? VB.msg("warn", esc(t.casterPasAJour)) : "") + VB.kv(t.mp, esc(r.mountpoint)) + VB.kv(t.user, esc(r.user)) + VB.kv(t.mdp, esc(r.password)), VB.btn(t.fermer, "", true, " data-fermer"));
         s.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
       }, function (e) { VB.fermerDialogue(); VB.annonce("err", VB.refus(e, lg())); });
-    });
+    }, true);
   }
   function archiver() {
     var t = T[lg()], mp = CTX.d.mp;
@@ -1429,7 +1444,7 @@
       CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp), { methode: "DELETE" }).then(function () {
         VB.fermerDialogue(); VB.annonce("ok", t.archivee2(mp)); CTX.outils.rafraichir();
       }, function (e) { VB.fermerDialogue(); VB.annonce("err", VB.refus(e, lg())); });
-    });
+    }, true);
   }
   function ecrire() {
     var t = T[lg()], mp = CTX.d.mp;
@@ -1462,11 +1477,11 @@
     // Nom du propriétaire, nombre de récepteurs : tus tant qu'ils ne sont pas lus (jamais « 1 récepteur » d'office).
     var proprio = b.owner_id === null || b.owner_id === undefined ? null : d.noms[b.owner_id] || "";
     var e = etatBase(d);
-    var actions = VB.chipc(e[0], esc(e[1])) + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
+    var actions = '<div class="bilan-page" data-etat="' + (e[0] === "err" ? "warn" : e[0]) + '">' + VB.chipc(e[0], esc(e[1])) + "</div>" + (staff ? VB.on(ecrire) + VB.btn(t.ecrire) + VB.on(function () { VB.prevenir(CTX.main, d.mp, CTX.outils, e[0] === "err" ? 0 : majProposees(d).length ? 2 : 4); }) + VB.btn(t.prevenir, "mail") +
       // Base en pause : le bouton dépend de l'état d'avant la pause (évènements), il attend leur lecture.
       (b.state !== "archived" && !(b.state === "quarantine" && manque(d, "ev")) ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
-      VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, manque(d, "rc") ? null : Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + ptabs(t, d);
+      '<div class="base-entete">' + VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, manque(d, "rc") || (b.demo && !d.rc.length) ? null : Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + "</div>" + ptabs(t, d);
     var g;
     if (st.onglet === "historique") {
       g = VB.card("clock", t.historique, manque(d, "ev") ? "" : t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");
@@ -1485,21 +1500,23 @@
       var qc = d.stats ? num(d.stats.qc_avg) : null, lat = b.last_qc ? num(b.last_qc.latency_ms_avg) : null;
       var kpis = '<section class="p c12"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">' +
         (manque(d, "stats") ? kpi(t.dispo, "…", "", t.chargement)
-          : kpi(t.dispo, moy === null || !d.stats ? "—" : VB.nb(moy, 2, l), "%", moy === null || !d.stats ? t.sansDonnee : esc(t.dispoSous(js.length, lgn.length)))) +
+          : moy === null ? kpi(t.dispo, "—", "", t.sansReleve) : kpi(t.dispo, VB.nb(moy, 2, l), "%", esc(t.dispoSous(js.length, lgn.length)))) +
         (manque(d, "rc") ? kpi(t.signal, "…", "", t.chargement) : kpi(t.signal, cn !== null ? VB.nb(Math.round(cn), 0, l) : "—", "dB-Hz",
           moi && num(moi.satellites) !== null ? esc(t.satSuivis(moi.satellites)) : t.sansDonnee)) +
         kpi(t.rovers, VB.nb(Number(b.clients_now) || 0, 0, l), t.maintenant, manque(d, "stats") ? t.chargement : picJ && picJ.clients ? esc(t.pic(picJ.clients, VB.quand(picJ.jour.toISOString(), l))) : t.sansDonnee) +
         kpiQualite(d, b, qc, t, l) +
         kpi(t.latence, lat === null ? "—" : VB.nb(lat / 1000, 1, l), "s", lat === null ? t.sansDonnee : t.latenceSous) + "</div></section>";
       var pire = lgn.reduce(function (m, x) { return !m || x.pct < m.pct ? x : m; }, null);
-      var dispo = manque(d, "stats") ? attente(t) : js.length && d.stats && d.stats.daily && d.stats.daily.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
+      var dispo = manque(d, "stats") ? attente(t) : js.length ? batons(js, t) + '<div style="display:flex;justify-content:space-between;font-family:' + MONO + ';font-size:11.5px;color:var(--mut);margin-top:8px"><span>' +
         jourCourt(js[0].jour, l) + "</span><span>" + jourCourt(js[js.length - 1].jour, l) + '</span></div><p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' +
         esc(pire ? t.pireJour(dateLongue(pire.jour.toISOString(), l).replace(/ \d{4}$/, "").replace(/, \d{4}$/, ""), sansDonnees(pire.manque)) : t.toutJour) + "</p>"
         : VB.vide("vide", t.dispoVideT, t.dispoVideX);
-      g = kpis + VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, manque(d, "rc", "ciels") ? attente(t) : courbes(d, t), "c6") +
+      g = kpis + '<details class="c12 base-pli base-courbes"' + (VB.tel() ? "" : " open") + '><summary>' +
+        t.resumeCourbes + '</summary><div class="g">' +
+        VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, manque(d, "rc", "ciels") ? attente(t) : courbes(d, t), "c6") + "</div></details>" +
         carteRecepteurs(d, t, "c7") + carteMaj(d, t, "c5") + VB.card("clock", t.historique, t.derniers, evenements(d, t, 6), "c7") + cartePosition(d, t, "c5");
     }
-    return tete + '<div class="g">' + (d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
+    return tete + '<div class="g">' + (!b.demo && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + g + "</div>" +
       // place dans le balisage d'origine de la fiche.
       (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
@@ -1788,6 +1805,7 @@
     } else {
       lignes = VB.kv(t.mvK, esc((vois ? t.horsVois : t.horsPlaque)(cm(r.deviation_mm_yr))), "var(--warnt)");
     }
+    lignes += '<details class="base-pli"' + (VB.tel() ? "" : " open") + '><summary>' + t.detailMv + "</summary>";
     if (m.comparison) { lignes += VB.kv(t.mvComp, esc(vois ? t.aVoisines(m.neighbours) : t.aPlaque(m.plate))); }
     if (typeof m.ve_mm_yr === "number") {
       lignes += VB.kv(t.mvVit, esc("E " + mmf(m.ve_mm_yr) + " ± " + mmf(m.sigma_e_mm_yr) + " · N " + mmf(m.vn_mm_yr) + " ± " + mmf(m.sigma_n_mm_yr) + (l === "en" ? " mm/yr" : " mm/an")));
@@ -1799,7 +1817,7 @@
       lignes += VB.kv(t.mvHist, esc(t.hist(VB.nb(m.days, 0, l), dateLongue(m.first_day + "T12:00:00Z", l), dateLongue(m.last_day + "T12:00:00Z", l), VB.nb(Math.round(m.span_days || 0), 0, l))));
       lignes += VB.kv(t.mvEcartes, VB.nb(m.rejected_days || 0, 0, l));
     }
-    return VB.card("eye", t.mvT, t.mvDroite, lignes + '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(t.mvAide(s)) + "</p>", "c12");
+    return VB.card("eye", t.mvT, t.mvDroite, lignes + '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(t.mvAide(s)) + "</p></details>", "c12");
   }
 
   var suivi = false;

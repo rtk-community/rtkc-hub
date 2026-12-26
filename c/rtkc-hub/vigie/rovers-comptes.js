@@ -167,8 +167,8 @@
     // Accès des rovers.
     var mode = li.reserve_all ? badge("warn", L(lg, "tout réservé", "all reserved")) + " " + L(lg, "Tout le réseau est réservé aux comptes : un rover sans compte est refusé partout.", "The whole network is reserved to accounts: a rover without an account is refused everywhere.")
       : res.length ? badge("warn", VR.nb(res.length, lg) + L(lg, res.length > 1 ? " bases réservées" : " base réservée", res.length > 1 ? " reserved bases" : " reserved base")) + " " + L(lg, "Les autres bases restent ouvertes à tous.", "The other bases stay open to all.")
-        : badge("ok", L(lg, "ouvert à tous", "open to all")) + " " + L(lg, "Comme sur Centipède : aucun identifiant demandé, des identifiants quelconques sont acceptés.", "As on Centipede: no login asked, any login is accepted.");
-    var acces = '<p id="rc-mode" style="margin:0;font-size:14px;line-height:1.6;color:var(--ink)">' + mode + "</p>" + (li.reserve_all ? noteNear(li, lg) : "");
+        : badge("mut", L(lg, "ouvert à tous", "open to all")) + " " + L(lg, "Comme sur Centipède : aucun identifiant demandé, des identifiants quelconques sont acceptés.", "As on Centipede: no login asked, any login is accepted.");
+    var acces = '<p id="rc-mode" class="bilan-page"' + (li.reserve_all || res.length ? ' data-etat="warn"' : "") + '>' + mode + "</p>" + (li.reserve_all ? noteNear(li, lg) : "");
     if (ad) {
       acces += '<div class="fg" style="margin-top:14px">' + texte("rc-reserves", L(lg, "Bases réservées aux comptes (points de montage séparés par des virgules ; vide : toutes ouvertes)", "Bases reserved to accounts (mountpoints separated by commas; empty: all open)"),
         res.join(", "), ' autocomplete="off"') + rechercheBases("rc-reserves", lg) + caseC("rc-tout", L(lg, "Tout le réseau réservé aux comptes", "Whole network reserved to accounts"), !!li.reserve_all) + "</div>" +
@@ -180,7 +180,7 @@
     }
     var corps = [VR.card("lock", L(lg, "Accès des rovers", "Rover access"), null, acces, "c12", ' id="rc-acces"')];
     // Comptes.
-    var totaux = '<p style="margin:0 0 12px;font-size:14px;color:var(--ink2)">' + L(lg, "Comptes : ", "Accounts: ") + "<b>" + VR.nb(sm.total || 0, lg) + "</b> · " +
+    var totaux = '<p class="rv-totaux">' + L(lg, "Comptes : ", "Accounts: ") + "<b>" + VR.nb(sm.total || 0, lg) + "</b> · " +
       L(lg, "actifs ", "active ") + "<b>" + VR.nb(sm.active || 0, lg) + "</b> · " + L(lg, "suspendus ", "suspended ") + "<b>" + VR.nb(sm.suspended || 0, lg) + "</b> · " +
       L(lg, "expirés ", "expired ") + "<b>" + VR.nb(sm.expired || 0, lg) + "</b></p>";
     var filtres = '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><div style="flex:1 1 220px;min-width:0">' +
@@ -246,9 +246,9 @@
   }
 
   // ---- fenêtres
-  // Bouton d'une action qui coupe ou efface : contour et texte rouges.
+  // La couleur de coupure est réservée au dernier bouton de confirmation.
   function danger(texte, attrs) {
-    return VR.btn(texte, null, false, attrs).replace("color:var(--ink);border:1px solid var(--line)", "color:var(--errt);border:1px solid color-mix(in srgb,var(--err) 50%,transparent)");
+    return VR.btn(texte, null, true, attrs + ' class="rv-coupure"');
   }
   // Confirmation d'une action qui coupe ou efface : « Annuler » est le bouton par défaut (il a le
   // curseur ; Entrée l'actionne).
@@ -427,7 +427,7 @@
         h += '<h3 style="margin:18px 0 0;font-size:16px">' + L(lg, "Modifier", "Change") + "</h3>" + formulaire(a, lg) +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(L(lg, "Enregistrer", "Save"), "check", true, ' data-rcd="enregistrer"') + "</div>" +
           '<div class="pied" style="justify-content:flex-start">' + VR.btn(a.suspended ? L(lg, "Reprendre", "Resume") : L(lg, "Suspendre", "Suspend"), null, false, ' data-rcd="' + (a.suspended ? "reprendre" : "suspendre") + '"') +
-          VR.btn(L(lg, "Nouveau mot de passe", "New password"), null, false, ' data-rcd="mdp"') + danger(L(lg, "Supprimer", "Delete"), ' data-rcd="supprimer"') + "</div>";
+          VR.btn(L(lg, "Nouveau mot de passe", "New password"), null, false, ' data-rcd="mdp"') + VR.btn(L(lg, "Supprimer", "Delete"), null, false, ' data-rcd="supprimer"') + "</div>";
       }
       var l = c && Array.isArray(c.connections) ? c.connections : null;
       h += '<h3 style="margin:18px 0 0;font-size:16px">' + L(lg, "Connexions", "Connections") + "</h3>" + (!l ? '<p>' + L(lg, "Connexions : lecture impossible.", "Connections: could not be read.") + "</p>"
@@ -643,6 +643,10 @@
     onglet: "rovers.html", sous: "rovers-comptes.html", titre: { fr: "Comptes NTRIP", en: "NTRIP accounts" }, intervalle: 30000,
     destination: function (id, main, d, o) {
       if (id === "nouveau" && admin() && d.liste) { nouveau(o, o.langue()); }
+      if (id === "rc-journal" || id === "rc-totaux") {
+        var carte = main.querySelector("#" + id);
+        if (carte) { carte.tabIndex = -1; carte.focus({ preventScroll: true }); carte.scrollIntoView({ block: "start" }); }
+      }
     },
     charger: VR.dernierSeul(charger), contenu: function (lg, d) { return contenu(lg, d); }, brancher: brancher
   });

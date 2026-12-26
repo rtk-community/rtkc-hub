@@ -5,6 +5,13 @@
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
+- Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
+- Vigie. Le Rover public regroupe les options du récepteur et les relevés. Le sommaire du manuel se replie sur les petits écrans.
+- Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
+- Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.
+- Vigie. Les listes de rovers, leurs traces et les comptes NTRIP séparent les informations de session et les réglages d’accès.
+- Vigie. L’accueil et les bases présentent les points à surveiller en premier. La fiche regroupe disponibilité, récepteurs et mouvement mesuré.
+- Vigie. Les pages de gestion distinguent les rubriques par la couleur des titres et adaptent leurs bilans à la largeur de l’écran.
 - Vigie, **« Servie par NEAR »** : interrupteur dans la fiche d’une base, pastille, filtre et actions groupées dans la liste. Un aperçu montre avant d’enregistrer combien de rovers changeront de base, et « Annuler » reste 30 secondes. « Utilisée par le VBS » remplace « Exclure du VBS » : allumé, la base sert. Quand tout le réseau est réservé, la page des comptes NTRIP compte ceux qui ont NEAR sans aucune base (ils ne reçoivent rien par NEAR), et prévient pendant la saisie.
 - Hub C, **NEAR base par base** (API) : un opérateur peut retirer une base de NEAR, seule ou par lot, avec un motif, et voir avant combien de rovers changeraient de base. La base reste utilisable par son nom. Une base dont l’antenne a bougé en sort d’office et y revient après une heure de position stable ; si trop de bases semblent bouger, rien n’est retiré et une alerte s’ouvre. L’aperçu suit la liste de chaque compte quand tout le réseau est réservé. Quand le caster n’a pas repris sa table, la réponse le dit.
 

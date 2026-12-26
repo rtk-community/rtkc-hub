@@ -193,10 +193,12 @@
     var logi = [r.edition, r.version].filter(Boolean).join(" ") || "—";
     var creer = Object.prototype.hasOwnProperty.call(st.creer, r.id) ? st.creer[r.id] : true;
     var idc = "pa-code-" + k;
-    return '<section class="p c4"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
+    return '<section class="p c4 demande-station"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
       ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + "</div>" +
       S.cle(pipes.length > 1 ? x.basesProposees : x.baseProposee, base) + S.cle((r.receivers || []).length > 1 ? x.recepteurs : x.recepteur, rec) +
-      S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) + S.cle(x.logiciel, esc(logi)) +
+      S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) +
+      '<details class="base-pli"><summary>' + (lg === "en" ? "Station details" : "Détails de la Station") + "</summary>" +
+      S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) + S.cle(x.logiciel, esc(logi)) + "</details>" +
       '<div style="margin:16px 0 6px;font-size:12.5px;color:var(--mut)">' + x.codeDemande + '</div><div style="font:600 28px ' + MONO + ';letter-spacing:.08em">' + x.codeCache + "</div>" +
       S.champ(idc, x.codeLu, S.brouillon(idc, ""), { aide: x.codeAide, etat: S.modifie(idc, ""), attrs: ' autocomplete="off" maxlength="12" data-pa-code="' + esc(r.id) + '"' }) +
       '<label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-size:13.5px;color:var(--ink2)"><input type="checkbox"' + (creer ? " checked" : "") +
@@ -308,7 +310,9 @@
     }
     var aj = liste ? details(pend, lg, x) + decisions(recent, lg, x) + reglage(d, lg, x) + invitations(d, lg, x) : "";
     return S.enTete(x.titre, x.desc, "") +
-      '<nav aria-label="' + x.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' +
+      (pend.length ? '<div class="bilan-page">' + S.nb(pend.length, lg) +
+        (lg === "en" ? (pend.length > 1 ? " pending requests" : " pending request") : (pend.length > 1 ? " demandes en attente" : " demande en attente")) + "</div>" : "") +
+      '<nav class="base-onglets" aria-label="' + x.parties + '">' +
       lien(x.demandes, true, compte) + lien(x.auto) + lien(x.decisions) + "</nav>" + S.annonce("demandes") +
       '<div class="g">' + g + "</div>" + S.ajouts(aj);
   }

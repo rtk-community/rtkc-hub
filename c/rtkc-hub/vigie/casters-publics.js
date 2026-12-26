@@ -15,6 +15,7 @@
     fr: {
       titre: "Casters publics", desc: "Les adresses publiques sous lesquelles le réseau sert ses corrections, chacune avec ses bases. Une demande de mise en service n’est pas une mise en service : l’état observé est montré à part. Rien n’est appliqué d’ici : ni DNS, ni port, ni caster ne changent sur la machine.",
       ajouter: "Ajouter un caster", casters: "Casters", surMax: function (n, m) { return n + " sur " + m + " possibles"; },
+      bilan: function (n, t) { return n + " sur " + t + (t > 1 ? " casters publics en service." : " caster public en service."); },
       th: ["Domaine", "Port clair", "Port TLS", "Bases", "Demandé", "Observé", ""], bases: "Bases", gerer: "Gérer",
       basesTel: "Bases publiées par caster", basesDe: function (d) { return "Bases de " + d; },
       demande: { enabled: "en service", suspended: "suspendu", absent: "retiré" },
@@ -51,6 +52,7 @@
     en: {
       titre: "Public casters", desc: "The public addresses under which the network serves its corrections, each with its bases. A request to go live is not going live: the observed state is shown separately. Nothing is applied from here: no DNS, port or caster changes on the machine.",
       ajouter: "Add a caster", casters: "Casters", surMax: function (n, m) { return n + " of " + m + " possible"; },
+      bilan: function (n, t) { return n + " of " + t + (t > 1 ? " public casters in service." : " public caster in service."); },
       th: ["Domain", "Plain port", "TLS port", "Bases", "Requested", "Observed", ""], bases: "Bases", gerer: "Manage",
       basesTel: "Bases published by each caster", basesDe: function (d) { return "Bases of " + d; },
       demande: { enabled: "in service", suspended: "suspended", absent: "removed" },
@@ -103,28 +105,32 @@
       return entete + '<div class="g">' + S.vide(lg, "c12", "caster", x.casters, d.erreur ? "inconnu" : "vide", d.erreur ? x.inconnu : x.aucunTxt, d.erreur ? null : x.aucun) +
         "</div>" + S.ajouts(accesPanneau(d, lg, x));
     }
+    var servis = cs.filter(function (c) { return c.observed_state === "serving"; }).length;
+    var changement = cs.some(function (c) { return c.applied_revision < c.revision || c.observed_state === "error"; });
+    entete += S.bilanPage(x.bilan(servis, cs.length), changement ? "warn" : servis === cs.length ? "ok" : "");
+    var etat = function (colonne, texte) {
+      return '<div class="etat-public"><b>' + x.th[colonne] + '</b> ' + texte + "</div>";
+    };
+    var etats = function (c) {
+      return etat(4, esc(x.demande[c.desired_state] || c.desired_state)) + etat(5, observe(c, x)) + attente(c, x);
+    };
     if (tel) {
-      corps = cs.map(function (c) {
+      corps = '<div role="group" aria-label="' + esc(x.basesTel) + '">' + cs.map(function (c) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span style="font-weight:600;min-width:0"><span style="font-family:' +
-          S.MONO + '">' + esc(c.domain) + "</span></span>" + observe(c, x) + '</span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' +
-          esc(x.ports(c.plain_port, c.tls_port || "—", S.nb(c.mountpoint_count, lg))) + "</span>" + attente(c, x) + "</div>";
-      }).join("");
+          S.MONO + '">' + esc(c.domain) + '</span></span></span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' +
+          esc(x.ports(c.plain_port, c.tls_port || "—", S.nb(c.mountpoint_count, lg))) + "</span>" + etats(c) + S.rangee(S.bouton(esc(x.basesDe(c.domain)), { icone: "caster", act: "caster", donnee: c })) + "</div>";
+      }).join("") + "</div>";
     } else {
-      corps = '<div class="tbl"><table style="min-width:820px"><thead><tr>' + x.th.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr></thead><tbody>" + cs.map(function (c) {
+      corps = '<div class="tbl liste-publics"><table><thead><tr>' + x.th.slice(0, 4).map(function (h) { return "<th>" + h + "</th>"; }).join("") + '<th>' + x.th[4] + " / " + x.th[5] + "</th><th></th></tr></thead><tbody>" + cs.map(function (c) {
         return '<tr><td class="m">' + esc(c.domain) + '</td><td class="m">' + esc(c.plain_port) + '</td><td class="m">' + (c.tls_port ? esc(c.tls_port) : "—") + '</td><td class="m">' + S.nb(c.mountpoint_count, lg) +
-          "</td><td>" + esc(x.demande[c.desired_state] || c.desired_state) + "</td><td>" + observe(c, x) + attente(c, x) + "</td><td>" + S.bouton(x.gerer, { act: "caster", donnee: c }) + "</td></tr>";
+          "</td><td>" + etats(c) + "</td><td>" + S.bouton(x.gerer, { act: "caster", donnee: c }) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
     }
     corps += '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.note + "</p>";
     var tete = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' +
       ICONE + '</svg></span><h2 style="margin:0;font-family:' + S.DISP + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + x.casters + '</h2><span style="margin-left:auto;font-family:' + S.MONO +
       ';font-size:12px;color:var(--mut);text-align:right">' + x.surMax(cs.length, 64) + "</span></div>";
-    // Téléphone : pas de bouton dans les fiches ; les bases de chaque caster s'ouvrent
-    // depuis la partie ajoutée (<!-- vigie:ajouts -->, protocole de comparaison v2), comme l'accès DNS.
-    var basesTel = tel ? S.panneau("c12", "caster", x.basesTel, "", S.rangee(cs.map(function (c) {
-      return S.bouton(esc(x.basesDe(c.domain)), { act: "caster", donnee: c });
-    }).join(""))) : "";
-    return entete + '<div class="g"><section class="p c12">' + tete + corps + S.annonce("casters") + "</section></div>" + S.ajouts(basesTel + accesPanneau(d, lg, x));
+    return entete + '<div class="g"><section class="p c12">' + tete + corps + S.annonce("casters") + "</section></div>" + S.ajouts(accesPanneau(d, lg, x));
   }
 
   function accesPanneau(d, lg, x) {
@@ -214,7 +220,7 @@
           }
           if (ad) {
             corps += '<p style="margin:16px 0 6px;font-size:13.5px;font-weight:600">' + x.demandes + '</p><div style="display:flex;gap:10px;flex-wrap:wrap">' +
-              ["enable", "suspend", "renew", "remove"].map(function (k) { return S.bouton(x.actions[k], { horsPage: true, danger: k === "remove" }); }).join("") + "</div>";
+              ["enable", "suspend", "renew", "remove"].map(function (k) { return S.bouton(x.actions[k], { horsPage: true }); }).join("") + "</div>";
           }
           var boutons = [[x.fermer, null, null], [x.verifier, null, function () {
             return api("/api/v1/public-casters/" + encodeURIComponent(c.id) + "/readiness").then(function (q) {

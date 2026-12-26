@@ -16,7 +16,7 @@
   function lire(api, chemin) {
     return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; });
   }
-  function nombre(s) { var v = parseFloat(String(s).replace(",", ".").replace(/\s/g, "")); return isFinite(v) ? v : null; }
+  var nombre = VR.nombre;
   // Les rovers sont déjà connus. Sur un ancien hub qui ignore kind=base, écarter
   // les autres points avant de les confier au dessin et au rendu partiel.
   function basesCarte(m) {
@@ -121,6 +121,11 @@
     });
     return d.join("");
   }
+  // Le lien mène à la même fiche de session que dans la liste des rovers.
+  function lienSession(id, titre, symbole) {
+    return /^[0-9]{1,18}$/.test(id) ? '<a href="rovers.html#' + id + '" aria-label="' + titre + '">' + symbole + "</a>" : symbole;
+  }
+
   function carte(rows, bases, b, D, lg, regions) {
     var W = D ? 1000 : 600, k = D ? 1 : 1.5, P = projection(b, W), H = P.H, reel = VigieFond.actif();
     var o = ['<svg role="img" aria-label="' + L(lg, "Carte des rovers par type et par milieu, terre, mer et air ; positions arrondies par le hub", "Map of rovers by type and setting, land, sea and air; positions rounded by the hub") +
@@ -145,7 +150,7 @@
       g = VR.glyph(r.kind, couleur(r), x, y, air ? s * 1.7 : s, r.cap === null ? 0 : Math.round(r.cap), 1);
       var t = esc(r.nom || L(lg, "session n° ", "session no. ") + r.id) + " · " + esc(VR.libelle(r.kind, r.label, lg)) + " · " + VR.solution(r.q, lg)[1] + (r.s.served ? " · " + esc(r.s.served) : "") +
         (typeof r.s.distance_km === "number" ? " · " + VR.nb(r.s.distance_km, lg, 1) + " km" : "") + (r.demo ? L(lg, " · fictif", " · demo") : "");
-      o.push(g.replace(/\/>$/, "><title>" + t + "</title></" + (g.match(/^<(\w+)/) || ["", "path"])[1] + ">"));
+      o.push(lienSession(r.id, t, g.replace(/\/>$/, "><title>" + t + "</title></" + (g.match(/^<(\w+)/) || ["", "path"])[1] + ">")));
     });
     o.push("</svg>");
     return '<div style="position:relative">' + VigieFond.place() + o.join("") + "</div>";
@@ -216,7 +221,7 @@
           t = '<path d="M' + f1(x - dx * 40 * k) + " " + f1(y - dy * 40 * k) + "L" + f1(x) + " " + f1(y) + '" stroke-opacity=".6" stroke-width="' + f1(1.6 * k) + '" stroke-dasharray="3 4" style="stroke:var(--R)"/>';
         }
         o.push('<g class="mk" data-amas-x="' + f1(x) + '" data-amas-y="' + f1(y) + '" data-amas-r="' + f1(air ? s * 1.2 : s * 0.8) + '" data-amas-n="1" data-amas-nom="' + esc(r.nom || String(r.id)) + '"><title>' + titreRover(r, lg) + "</title>" + t +
-          VR.glyph(r.kind, couleur(r), x, y, air ? s * 1.7 : s, r.cap === null ? 0 : Math.round(r.cap), 1) + "</g>");
+          lienSession(r.id, titreRover(r, lg), VR.glyph(r.kind, couleur(r), x, y, air ? s * 1.7 : s, r.cap === null ? 0 : Math.round(r.cap), 1)) + "</g>");
         return;
       }
       var cx = P.X(m[0]), cy = P.Y(m[1]), R = Vigie.rayon(m[2]) * k, nom = VR.nb(m[2], lg) + L(lg, " rovers ici : zoomer", " rovers here: zoom in");
@@ -251,19 +256,19 @@
           (d.basesTrop ? L(lg, "Les " + VR.nb(d.basesTrop, lg) + " bases ne sont pas dessinées ici (voir la page Bases). ", "The " + VR.nb(d.basesTrop, lg) + " bases are not drawn here (see the Bases page). ") : L(lg, "Les cercles creux sont les bases. ", "Hollow circles are bases. ")) +
           (mouvOn ? L(lg, "Les traits pointillés montrent le cap de l’aviation.", "Dotted lines show the heading of aircraft.") : L(lg, "Type et milieu inconnus : le réglage « Deviner le type des rovers » est coupé (Système › Données).", "Type and setting unknown: the “Guess the rover type” setting is off (System › Data).")));
     }
-    var mp = VR.card("pin", L(lg, "Rovers · ", "Rovers · ") + (st.zone[2] ? lieu : st.zone[1] ? lieu + L(lg, " et ses côtes", " and its coasts") : st.zone[0] ? lieu : L(lg, "monde", "world")), g.total ? meta : "", corpsMap, "c8");
+    var mp = VR.card("pin", L(lg, "Rovers · ", "Rovers · ") + (st.zone[2] ? lieu : st.zone[1] ? lieu + L(lg, " et ses côtes", " and its coasts") : st.zone[0] ? lieu : L(lg, "monde", "world")), "", corpsMap, "c8");
     var cm = g.milieux || {}, types = tg.types, ct = tg.ct;
     st.ordreTypes = types.map(function (t) { return t[0]; });
     var side = '<div ' + TITRE.replace("margin:14px 0 ", "margin-bottom:4px") + '">' + L(lg, "Milieu", "Setting") + "</div>" +
       checklist(st.ordreMil.map(function (m) { return ['<span aria-hidden="true" style="width:12px;height:12px;border-radius:3px;background:' + VR.MILIEU[m][2] + '"></span>', L(lg, VR.MILIEU[m][0], VR.MILIEU[m][1]), VR.nb(cm[m] || 0, lg), st.mil[m] !== false]; })) +
       "<div " + TITRE + '4px">' + L(lg, "Type", "Type") + "</div>" +
       (types.length ? checklist(types.map(function (t) { return [VR.gicon(t[0], t[2]), esc(VR.libelle(t[0], t[1], lg)), VR.nb(ct[t[0]] || 0, lg), st.types[t[0]] !== false]; })) : '<p style="margin:0;font-size:13px;color:var(--mut)">' + L(lg, "Aucun rover connecté", "No rover connected") + "</p>") +
-      "<div " + TITRE + '8px">' + L(lg, "Altitude", "Altitude") + "</div>" + VR.rng("calt", L(lg, "Altitude", "Altitude"), -50, 3000, st.alt[0], st.alt[1], "m", lg) +
+      VR.filtres(lg, "<div " + TITRE + '8px">' + L(lg, "Altitude", "Altitude") + "</div>" + VR.rng("calt", L(lg, "Altitude", "Altitude"), -50, 3000, st.alt[0], st.alt[1], "m", lg) +
       "<div " + TITRE + '8px">' + L(lg, "Vitesse", "Speed") + "</div>" + VR.rng("cvit", L(lg, "Vitesse", "Speed"), 0, 300, st.vit[0], st.vit[1], "km/h", lg) +
       "<div " + TITRE + '8px">' + L(lg, "Couleur", "Colour") + "</div>" + VR.sel("ccol", L(lg, "Couleur des symboles", "Symbol colour"),
         [L(lg, "Selon le milieu", "By setting"), L(lg, "Selon la solution (fixé, flottant…)", "By solution (fix, float…)"), L(lg, "Selon l’altitude", "By altitude")], st.col) +
       (st.col === 2 ? VR.note(L(lg, "Vert : moins de 200 m ; orange : 200 à 1 000 m ; rouge : plus de 1 000 m ; gris : inconnue.", "Green: under 200 m; orange: 200 to 1,000 m; red: over 1,000 m; grey: unknown.")) : "") +
-      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : "");
+      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : ""), st.alt, st.vit);
     var cside = VR.card("sliders", L(lg, "Afficher", "Show"), VR.newBadge(lg), side, "c4");
     // Par zone : pays comptés par le hub, mer au large, autres.
     var tri = function (l) { return l.slice().sort(function (a, c) { return c[3] - a[3] || L(lg, a[1], a[2]).localeCompare(L(lg, c[1], c[2])); }); };
@@ -286,7 +291,7 @@
     }
     var zsel = VR.zoneSelect(st.sous, lg);
     if (zsel) { cplus += VR.card("sliders", L(lg, "Aller plus loin", "Go further"), "", '<div class="fg">' + zsel + "</div>", "c12"); }
-    return head + fz.html + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
+    return head + (g.total && g.emprise ? VR.bilan(meta) : "") + fz.html + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
   }
 
   function contenu(lg, d) {
@@ -335,7 +340,7 @@
         VR.note(mouvOn ? L(lg, "Les traits pointillés montrent le cap de l’aviation. Les cercles creux sont les bases. Survolez un symbole pour le voir en détail.", "Dotted lines show the heading of aircraft. Hollow circles are bases. Hover a symbol for details.")
           : L(lg, "Type et milieu inconnus : le réglage « Deviner le type des rovers » est coupé (Système › Données). Les cercles creux sont les bases.", "Type and setting unknown: the “Guess the rover type” setting is off (System › Data). Hollow circles are bases."));
     }
-    var mp = VR.card("pin", L(lg, "Rovers · ", "Rovers · ") + (st.zone[2] ? lieu : st.zone[1] ? lieu + L(lg, " et ses côtes", " and its coasts") : st.zone[0] ? lieu : L(lg, "monde", "world")), tous.length ? meta : "", corpsMap, "c8");
+    var mp = VR.card("pin", L(lg, "Rovers · ", "Rovers · ") + (st.zone[2] ? lieu : st.zone[1] ? lieu + L(lg, " et ses côtes", " and its coasts") : st.zone[0] ? lieu : L(lg, "monde", "world")), "", corpsMap, "c8");
     // Afficher : comptes de tous les rovers connectés (les cases choisissent ce que
     // la carte montre de la zone).
     var cm = VR.compte(tous, function (r) { return r.milieu; });
@@ -345,12 +350,12 @@
       checklist(st.ordreMil.map(function (m) { return ['<span aria-hidden="true" style="width:12px;height:12px;border-radius:3px;background:' + VR.MILIEU[m][2] + '"></span>', L(lg, VR.MILIEU[m][0], VR.MILIEU[m][1]), VR.nb(cm[m] || 0, lg), st.mil[m] !== false]; })) +
       "<div " + TITRE + '4px">' + L(lg, "Type", "Type") + "</div>" +
       (types.length ? checklist(types.map(function (t) { return [VR.gicon(t[0], t[2]), esc(VR.libelle(t[0], t[1], lg)), VR.nb(ct[t[0]] || 0, lg), st.types[t[0]] !== false]; })) : '<p style="margin:0;font-size:13px;color:var(--mut)">' + L(lg, "Aucun rover connecté", "No rover connected") + "</p>") +
-      "<div " + TITRE + '8px">' + L(lg, "Altitude", "Altitude") + "</div>" + VR.rng("calt", L(lg, "Altitude", "Altitude"), -50, 3000, st.alt[0], st.alt[1], "m", lg) +
+      VR.filtres(lg, "<div " + TITRE + '8px">' + L(lg, "Altitude", "Altitude") + "</div>" + VR.rng("calt", L(lg, "Altitude", "Altitude"), -50, 3000, st.alt[0], st.alt[1], "m", lg) +
       "<div " + TITRE + '8px">' + L(lg, "Vitesse", "Speed") + "</div>" + VR.rng("cvit", L(lg, "Vitesse", "Speed"), 0, 300, st.vit[0], st.vit[1], "km/h", lg) +
       "<div " + TITRE + '8px">' + L(lg, "Couleur", "Colour") + "</div>" + VR.sel("ccol", L(lg, "Couleur des symboles", "Symbol colour"),
         [L(lg, "Selon le milieu", "By setting"), L(lg, "Selon la solution (fixé, flottant…)", "By solution (fix, float…)"), L(lg, "Selon l’altitude", "By altitude")], st.col) +
       (st.col === 2 ? VR.note(L(lg, "Vert : moins de 200 m ; orange : 200 à 1 000 m ; rouge : plus de 1 000 m ; gris : inconnue.", "Green: under 200 m; orange: 200 to 1,000 m; red: over 1,000 m; grey: unknown.")) : "") +
-      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : "");
+      (st.col === 1 ? VR.note(L(lg, "Vert : fixé ; orange : flottant ou DGNSS ; rouge : autonome ; gris : sans GGA.", "Green: fixed; orange: float or DGNSS; red: standalone; grey: no GGA.")) : ""), st.alt, st.vit);
     var cside = VR.card("sliders", L(lg, "Afficher", "Show"), VR.newBadge(lg), side, "c4");
     // Par zone : pays de tous les rovers placés, mer au large, autres.
     var parZone = function (liste, cle, nom) {
@@ -378,7 +383,7 @@
     }
     var zsel = VR.zoneSelect(st.sous, lg);
     if (zsel) { cplus += VR.card("sliders", L(lg, "Aller plus loin", "Go further"), "", '<div class="fg">' + zsel + "</div>", "c12"); }
-    return head + zoneHtml + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
+    return head + (tous.length && b ? VR.bilan(meta) : "") + zoneHtml + '<div class="g">' + mp + cside + cpz + "</div>" + VR.ajouts(cplus);
   }
 
   // Un réglage change : grand réseau, le hub relit (mailles du nouveau choix) ; sinon, nouveau rendu.

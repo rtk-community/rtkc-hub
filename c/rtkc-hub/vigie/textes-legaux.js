@@ -14,6 +14,7 @@
       titre: "Textes légaux", desc: "Les textes que voient les utilisateurs du réseau. Les modèles sont prêts : il reste à remplir les cases propres à votre organisation.",
       voir: "Voir comme un utilisateur", publier: "Publier", documents: "Documents",
       aRemplir: function (n) { return n + (n > 1 ? " cases à remplir" : " case à remplir"); },
+      aSauver: "Enregistrez le brouillon avant de publier.",
       publie: function (j) { return "complet · publié le " + j; }, aPublier: "complet · pas encore publié", modifiePublie: function (j) { return "complet · modifié depuis le " + j; },
       langues: "Langues : français, anglais. Chaque case remplie sert aux deux langues.",
       aRemplirAide: "À remplir", aRemplirAvec: function (h) { return "À remplir : " + h; }, choisir: "À choisir",
@@ -31,6 +32,7 @@
       titre: "Legal texts", desc: "The texts the network's users see. The templates are ready: only the fields specific to your organisation remain to fill.",
       voir: "View as a user", publier: "Publish", documents: "Documents",
       aRemplir: function (n) { return n + (n > 1 ? " fields to fill in" : " field to fill in"); },
+      aSauver: "Save the draft before publishing.",
       publie: function (j) { return "complete · published " + j; }, aPublier: "complete · not published yet", modifiePublie: function (j) { return "complete · changed since " + j; },
       langues: "Languages: French, English. Each filled field serves both languages.",
       aRemplirAide: "To fill in", aRemplirAvec: function (h) { return "To fill in: " + h; }, choisir: "To choose",
@@ -76,6 +78,7 @@
 
   function etatDoc(e, x, lg) {
     if (e.missing_n) { return S.etat("warn", x.aRemplir(e.missing_n)); }
+    if (e.published_at && e.state === "pret") { return S.etat("warn", Vigie.esc(x.modifiePublie(S.jourMois(new Date(e.published_at), lg)))); }
     if (e.published_at) { return S.etat("ok", Vigie.esc(x.publie(S.jourMois(new Date(e.published_at), lg)))); }
     return S.etat("ok", x.aPublier);
   }
@@ -127,8 +130,13 @@
     S.debut();
     var docs = (l && l.documents) || [];
     var cour = docs.filter(function (k) { return k.kind === d.kind; })[0];
-    var tete = S.enTete(x.titre, x.desc, cour ? S.bouton(x.voir, { icone: "oeil", act: "voir" }) + (admin(d) ? S.bouton(x.publier, { plein: true, icone: "ok", act: "publier" }) : "") : "");
+    // La publication porte toujours sur les deux versions.
+    var manquantes = cour ? Math.max(cour.fr.missing_n, cour.en.missing_n) : 0;
+    var raisons = manquantes ? x.possibleQuand(manquantes) : "";
+    var attrs = ' id="tl-publier" aria-describedby="tl-raison"' + (raisons ? " disabled" : "");
+    var tete = S.enTete(x.titre, x.desc, cour ? S.bouton(x.voir, { icone: "oeil", act: "voir" }) + (admin(d) ? S.bouton(x.publier, { plein: true, icone: "ok", act: "publier", attrs: attrs }) : "") : "");
     if (!cour) { return tete + '<div class="g">' + S.vide(lg, "c12", "boitier", x.documents, "inconnu", "") + "</div>"; }
+    tete += '<div id="tl-raison" role="status">' + (raisons ? S.message("warn", raisons) : "") + "</div>";
     var liste = docs.map(function (k) {
       var on = k.kind === d.kind, e = k[lg] || k.fr;
       return '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border:1px solid ' +
@@ -163,7 +171,7 @@
       (doc && doc.unknown && doc.unknown.length ? S.message("warn", esc(x.inconnues(doc.unknown.join(", ")))) : "") + (doc && doc.html_refused ? S.message("warn", x.refuse) : "") +
       '<p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.avis + "</p>" +
       (ok ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">' + S.bouton(x.enregistrer, { act: "enregistrer" }) +
-        '<span style="align-self:center;font-size:13px;color:var(--mut)">' + (manque ? x.possibleQuand(manque) : x.pret) + "</span></div>" : "") + S.annonce("legal") + "</section>";
+        '<span style="align-self:center;font-size:13px;color:var(--mut)">' + (manquantes ? x.aRemplir(manquantes) : x.pret) + "</span></div>" : "") + S.annonce("legal") + "</section>";
     // « Modifier le texte… » (ajout) : partie ajoutée, après les panneaux de base
     // (<!-- vigie:ajouts -->, protocole de comparaison v2).
     var texte = ok ? S.panneau("c12", "reglages", x.texteT, "", '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.texteAide + "</p>" +
@@ -196,6 +204,23 @@
       });
     });
     var champs = ((d.liste && d.liste.fields) || []).filter(function (f) { return f.type !== "auto"; });
+    var publier = main.querySelector("#tl-publier"), raison = main.querySelector("#tl-raison");
+    if (publier && !publier.disabled) {
+      // Ne pas publier la version enregistrée sous un brouillon encore en cours.
+      var verifier = function () {
+        var modifie = champs.some(function (f) {
+          var el = main.querySelector("#" + idDe(f.key));
+          if (!el) { return false; }
+          var v = f.optional ? valeurDe(f, x) : codeDe(f, el.value.trim());
+          return v !== (f.value || "");
+        });
+        publier.disabled = modifie;
+        raison.textContent = modifie ? x.aSauver : "";
+      };
+      verifier();
+      main.addEventListener("input", verifier);
+      main.addEventListener("change", verifier);
+    }
     // Aperçu mis à jour sur place quand une case change (le reste de la page n'est pas réécrit : la
     // saisie en cours n'est jamais perdue).
     var tousChamps = {};

@@ -311,14 +311,8 @@
     if (!etatPage.onglet) { var h = location.hash.replace(/^#/, ""); etatPage.onglet = ONGLETS.indexOf(h) >= 0 ? h : "ports"; }
     return etatPage.onglet;
   }
-  function pastille(ok, texte) {
-    var c = ok ? "ok" : "err", ct = ok ? "okt" : "err";
-    return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--' + c +
-      ') 33%,transparent);background:color-mix(in srgb,var(--' + c + ') 10%,transparent);color:var(--' + ct + ');font-size:13px;font-weight:600;white-space:nowrap">' +
-      VR.ico(ok ? VR.I.coche : '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.800V8.2z"/><path d="m9 9 6 6M15 9l-6 6"/>', { taille: 14, trait: "2", couleur: "var(--" + c + ")" }) + texte + "</span>";
-  }
   function chiffre(label, valeur) {
-    return '<span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;color:var(--mut)">' + label + '</span><span style="' + VR.MONO + ';font-size:14.5px">' + valeur + "</span></span>";
+    return '<span class="cs-valeur"><span>' + label + '</span><span style="' + VR.MONO + ';font-size:14.5px">' + valeur + "</span></span>";
   }
   function recommandeEtq(t) {
     return '<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 6px;border-radius:999px;font-size:13px;font-weight:600;color:var(--okt);border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);background:color-mix(in srgb,var(--ok) 10%,transparent)">' +
@@ -564,13 +558,13 @@
     if (p && p.enabled && !p.setting_unreadable) { c += '<p><a href="/points-de-montage">'+t.ouvrir+'</a></p>'; }
     if (a && Array.isArray(a.bases)) {
       var oui = a.bases.filter(function (b) { return b.enabled; });
-      c += note(t.accords(oui.length, a.bases.length)) + oui.map(function (b, i) {
+      c += '<div class="cs-accords">' + note(t.accords(oui.length, a.bases.length)) + "</div>" + oui.map(function (b, i) {
         return ligne(esc(b.mountpoint), admin ? VR.bouton(t.retirer, { attrs: ' id="cs-retirer-' + i + '"' }) : "");
       }).join("");
     }
     var voyant = !p ? VR.inconnu(lg,t.etatTxt) : p.setting_unreadable ?
       VR.point("warn",lg === "en" ? "unreadable setting" : "réglage illisible") + VR.message("warn",t.etatIllisible) :
-      VR.point(p.enabled ? "ok" : "mut",p.enabled ? t.publiee : t.eteinteP);
+      VR.point("mut", p.enabled ? t.publiee : t.eteinteP);
     return fieldset(t.etat,voyant,t.etatTxt,c);
   }
   // Une fenêtre de lecture côté Hub ne prouve que cette réception. Les dates
@@ -660,17 +654,18 @@
       var actions = admin && appl.length ? '<a href="#" style="display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border-radius:12px;background:var(--ok);color:var(--onacc);font-weight:600;font-size:15px">' +
         VR.ico(VR.I.coche, { taille: 18, trait: "2.2" }) + t.prendre + "</a>" : "";
       var tx = ov.traffic_24h ? Number(ov.traffic_24h.tx_bytes) : NaN;
-      var bande = '<div class="g"><section class="p c12" style="display:flex;align-items:center;gap:14px 28px;flex-wrap:wrap">' +
-        pastille(!!(st && st.up), st && st.up ? t.enService : t.injoignable) +
-        chiffre(t.sessions, d.ov ? t.sessionsV(esc(VR.nombre(Number(so.client) || 0, lg)), esc(VR.nombre((Number(so.source) || 0) + (Number(so.source_fetcher) || 0), lg))) : "—") +
+      var etat = !st ? VR.VIDE_TXT[lg].inconnue : st.up ? t.enService : t.injoignable + " · " + t.injoignableTxt;
+      var bilan = '<div role="status" class="bilan-page"' + (st ? ' data-etat="' + (st.up ? "ok" : "warn") + '"' : "") + ">" + etat + "</div>";
+      var bande = '<div class="g"><section class="p c12 cs-mesures">' + bilan +
+        chiffre(t.sessions, st && st.up && ov.sessions_open ? t.sessionsV(esc(VR.nombre(Number(so.client) || 0, lg)), esc(VR.nombre((Number(so.source) || 0) + (Number(so.source_fetcher) || 0), lg))) : "—") +
         chiffre(t.debit, isFinite(tx) ? esc(VR.debit(tx / 86400, lg)) : "—") +
-        chiffre(t.sourcetable, set && set.sourcetable_at ? esc(t.regeneree(VR.moment(set.sourcetable_at, lg))) : t.jamais) +
+        chiffre(t.sourcetable, set && set.sourcetable_at ? esc(t.regeneree(VR.moment(set.sourcetable_at, lg))) : set ? t.jamais : "—") +
         chiffre(t.dernier, set && set.reloaded_at ? esc(VR.moment(set.reloaded_at, lg)) : set ? t.pasEncore : "—") +
         (op ? '<span style="margin-left:auto;display:flex;gap:10px;flex-wrap:wrap">' + VR.bouton(t.regen, { icone: "recharger" }) + VR.bouton(t.recharger, { icone: "recharger" }) + "</span>" : "") +
         "</section></div>";
       var cur = onglet(), parOnglet = {};
       diff.forEach(function (x) { parOnglet[x.tab] = (parOnglet[x.tab] || 0) + 1; });
-      var nav = '<nav aria-label="' + t.ongletsAria + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' +
+      var nav = '<nav class="cs-onglets" aria-label="' + t.ongletsAria + '">' +
         ONGLETS.map(function (k) {
           var on = k === cur;
           return '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:' +

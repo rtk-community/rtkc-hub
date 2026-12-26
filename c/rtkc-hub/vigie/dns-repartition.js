@@ -34,7 +34,7 @@
       manuelT: "Aucune bascule automatique.",
       manuel: "Un serveur en panne reste dans le DNS tant que vous ne lancez pas le cycle. Le hub ne le retire pas seul : il lève une alerte (si les alertes du groupe sont sur « Oui »), à lire dans la page Alertes.",
       panneDns: function (l, n) { return "En panne et encore présent dans le DNS : " + l + ". Lancez le cycle : il faut " + n + " cycle(s) concordant(s) avant un retrait, un seul si le hub n’a encore retenu aucune mesure du serveur. Le hub garde toujours au moins une adresse IPv4 et une adresse IPv6 s’il y en a, et le nombre minimum de serveurs réglé."; },
-      panneSusp: function (l) { return "En panne et présent dans le DNS : " + l + ". Le groupe est suspendu : le hub n’y écrit rien avant « Reprendre »."; },
+      panneSusp: function (l, n) { return "En panne et présent dans le DNS : " + l + ". Le groupe est suspendu : le hub n’y écrit rien avant « Reprendre ». Reprenez le groupe, puis lancez des cycles. Le retrait demande " + n + " cycle(s) concordant(s), un seul si le hub n’a encore retenu aucune mesure du serveur. Le minimum de serveurs et une adresse par famille disponible sont conservés."; },
       panneInc: function (l) { return "En panne, et peut-être encore dans le DNS : " + l + ". Le hub ne le sait pas tant qu’un cycle réussi n’a pas lu le fournisseur. Lancez le cycle (après « Reprendre » si le groupe est suspendu)."; },
       relire: "La dernière écriture a échoué ou a été coupée : la liste publiée affichée ici n’est pas sûre. Le prochain cycle relit le fournisseur avant de décider.",
       cyclesAide: "chaque cycle est lancé à la main",
@@ -84,7 +84,7 @@
       manuelT: "No automatic failover.",
       manuel: "A failed server stays in the DNS until you run the round. The hub does not remove it by itself: it raises an alert (if the group’s alerts are set to “Yes”), shown on the Alerts page.",
       panneDns: function (l, n) { return "Down and still in the DNS: " + l + ". Run the round: " + n + " matching round(s) are needed before a removal, only one if the hub has not kept any measure of the server yet. The hub always keeps at least one IPv4 address and one IPv6 address if there are any, and the minimum number of servers you set."; },
-      panneSusp: function (l) { return "Down and present in the DNS: " + l + ". The group is suspended: the hub writes nothing there until “Resume”."; },
+      panneSusp: function (l, n) { return "Down and present in the DNS: " + l + ". The group is suspended: the hub writes nothing there until “Resume”. Resume the group, then run rounds. Removal requires " + n + " matching round(s), only one if the hub has not kept a measurement for that server yet. The minimum server count and one address per available family are preserved."; },
       panneInc: function (l) { return "Down, and maybe still in the DNS: " + l + ". The hub does not know until a successful round has read the provider. Run the round (after “Resume” if the group is suspended)."; },
       relire: "The last write failed or was cut short: the published list shown here is not certain. The next round reads the provider again before deciding.",
       cyclesAide: "each round is started by hand",
@@ -148,11 +148,6 @@
     return S.champ(id, libelle, v, oo);
   }
 
-  function badge(d, x) {
-    var c = cfg(d), t = !c.allume ? x.eteinte : c.mode === "actif" ? x.actif : x.blanc, coul = !c.allume ? "var(--mut)" : c.mode === "actif" ? "var(--warnt)" : "var(--okt)";
-    return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:' + coul + '" role="status">' +
-      S.ico(!c.allume ? "eteint" : c.mode === "actif" ? "attention" : "ok", 14, null, 2) + Vigie.esc(t) + "</span>";
-  }
 
   // ---- réglages généraux
   function general(d, lg, x) {
@@ -171,7 +166,7 @@
       corps += '<p style="margin:14px 0 0;font-size:13.5px;color:var(--mut)">' + Vigie.esc(x.lecteur) + "</p>";
     }
     corps += S.annonce("dns-general");
-    return S.panneau("c12", "reglages", x.general, x.gDroite, corps);
+    return S.panneau("c7", "reglages", x.general, x.gDroite, corps);
   }
   function libelleChamp(x, k) { return k === "journal_jours" ? x.journal_jours : x[k] || k; }
 
@@ -195,7 +190,7 @@
     var morts = pannes.filter(function (s) { return s.publie && s.presence !== "inconnu"; });
     if (morts.length) {
       var noms = morts.map(nomme).join(", ");
-      c += S.message("err", Vigie.esc(st.suspendu ? x.panneSusp(noms) : x.panneDns(noms, S.nb(g.cycles_retrait, lg))));
+      c += S.message("err", Vigie.esc(st.suspendu ? x.panneSusp(noms, S.nb(g.cycles_retrait, lg)) : x.panneDns(noms, S.nb(g.cycles_retrait, lg))));
     }
     var t = '<div class="tbl" style="margin-top:12px"><table style="min-width:640px"><thead><tr><th>' + x.nom + "</th><th>" + x.adresse + "</th><th>" + x.role + "</th><th>" + x.sante + "</th><th>" +
       x.poids + "</th><th>" + x.part + "</th><th>" + x.dedans + "</th></tr></thead><tbody>";
@@ -277,7 +272,7 @@
     var j = d.j, c;
     if (!j) { c = S.message("warn", Vigie.esc(x.jRefus)); }
     else if (j.erreur) { c = j.statut === 403 ? S.message("warn", Vigie.esc(x.jRefus)) : S.message("err", Vigie.esc(x.jErreur + j.erreur)); }
-    else if (!(j.journal || []).length) { return S.vide(lg, "c12", "horloge", x.journal, "vide", Vigie.esc(x.jVide)); }
+    else if (!(j.journal || []).length) { return S.vide(lg, "c5", "horloge", x.journal, "vide", Vigie.esc(x.jVide)); }
     else {
       c = '<div class="tbl"><table style="min-width:640px"><thead><tr><th>' + x.jDate + "</th><th>" + x.jGroupe + "</th><th>" + x.jQui + "</th><th>" + x.jGenre + "</th><th>" + x.jDetail + "</th></tr></thead><tbody>" +
         j.journal.map(function (e) {
@@ -285,13 +280,24 @@
             "</td><td>" + Vigie.esc(x.genres[e.genre] || e.genre) + '</td><td style="white-space:normal">' + Vigie.esc(e.detail || "") + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     }
-    return S.panneau("c12", "horloge", x.journal, x.jDroite, c);
+    return S.panneau("c5", "horloge", x.journal, x.jDroite, c);
   }
 
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
-    return S.enTete(x.titre, Vigie.esc(x.desc), badge(d, x)) + '<div class="g">' + general(d, lg, x) + groupes(d, lg, x) + journal(d, lg, x) + "</div>" +
+    var mode = cfg(d);
+    var etat = !mode.allume ? x.eteinte : mode.mode === "actif" ? x.actif : x.blanc;
+    var groupesLus = d.st.groupes || [];
+    var arret = groupesLus.filter(function (g) { return g.suspendu; });
+    var attention = groupesLus.some(function (g) {
+      return g.suspendu || g.a_relire || (g.serveurs || []).some(function (s) {
+        return s.mesure === "panne" && (s.publie || s.presence === "inconnu");
+      });
+    });
+    var bilan = etat + (arret.length ? " · " + arret.map(function (g) { return g.id; }).join(", ") + " · " + x.suspendu : "");
+    return S.enTete(x.titre, Vigie.esc(x.desc)) + S.bilanPage(bilan, attention ? "warn" : "") +
+      '<div class="g">' + general(d, lg, x) + journal(d, lg, x) + groupes(d, lg, x) + "</div>" +
       '<p style="margin:18px 0 0;font-size:13px;color:var(--mut)">' + Vigie.esc(x.note) + "</p>";
   }
 
@@ -354,7 +360,7 @@
         var corps = { allume: val("dns-allume") === "true", mode: val("dns-mode"), journal_jours: /^\d+$/.test(val("dns-journal").trim()) ? Number(val("dns-journal").trim()) : val("dns-journal") };
         var c = cfg(d), versActif = corps.mode === "actif" && (c.mode !== "actif" || (corps.allume && !c.allume));
         if (!versActif) { b.disabled = true; envoyer(corps, "dns-general", x.enregistre); return; }
-        S.confirmer(x.actifT, Vigie.esc(x.actifTxt), x.actifB, { danger: true }, function () {
+        S.confirmer(x.actifT, Vigie.esc(x.actifTxt), x.actifB, { plein: true }, function () {
           corps.confirmation = d.s.confirm_active;
           return api(BASE + "/settings", { methode: "PUT", corps: corps }).then(function () {
             S.oublier(tousIds()); S.annoncer("dns-general", "ok", x.enregistre);
@@ -426,5 +432,8 @@
   }
 
   Vigie.page({ onglet: "serveur.html", sous: "dns-repartition.html", titre: { fr: "DNS dynamique", en: "Dynamic DNS" }, charger: charger, intervalle: 30000,
-    contenu: contenu, brancher: brancher });
+    contenu: contenu, brancher: brancher, destination: function (id, main) {
+      var duree = main.querySelector("#dns-journal");
+      if (id === "dns-journal" && duree) { duree.focus(); }
+    } });
 })();

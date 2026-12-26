@@ -1183,8 +1183,37 @@
     log(t("points effacés", "points erased"));
   }
 
+  // Réunir chaque réglage avec sa mesure une seule fois, avant le branchement des
+  // commandes. Le HTML sans script reste lisible et les mises à jour gardent les champs.
+  function rangerPanneaux() {
+    function joindre(titre, repere, ouvert) {
+      const nom = $(titre), carte = $(repere).closest("section");
+      if (!nom || !carte) return;
+      const bloc = nom.closest("section");
+      const pli = document.createElement("details");
+      const resume = document.createElement("summary");
+      resume.append(nom);
+      bloc.querySelector("h2").remove();
+      pli.open = ouvert;
+      pli.append(resume, ...bloc.childNodes);
+      carte.append(pli);
+      bloc.remove();
+    }
+    joindre("rv-h-liaison", "rv-relier", true);
+    joindre("rv-h-base", "rv-corr", false);
+    joindre("rv-h-detail", "rv-fix", true);
+    joindre("rv-h-releve", "rv-relever", true);
+    // Visibles même lorsque les choix de liaison et de base sont repliés.
+    for (const id of ["rv-non-sur", "rv-rx-nom", "rv-rx-octets", "rv-trace"]) {
+      const ligne = $(id);
+      const pli = ligne && ligne.closest("details");
+      if (pli) pli.before(ligne);
+    }
+  }
+
   // --- Démarrage
   function init() {
+    rangerPanneaux();
     setupLinkKinds();
     $("rv-type").onchange = onKindChange;
     $("rv-debit").value = load("rover_baud", "115200");
@@ -1197,6 +1226,8 @@
     $("rv-base").onchange = () => { if (S.wanted && S.mount !== $("rv-base").value) { stopCorrections(); startCorrections(); } };
     clic("rv-changer", () => {
       const sel = $("rv-base");
+      const pli = sel.closest("details");
+      if (pli) pli.open = true;
       sel.scrollIntoView({ block: "center" });
       sel.focus();
     });

@@ -249,6 +249,7 @@ async function phaseCaster(a, session, lecture) {
   await s.bouton('Précédentes').click();
   await s.pause();
   ok((await s.texte()).includes(`1 à 14 sur ${total}`), 'pages-precedentes : retour à la première page');
+  await p.locator('#b-filtres > summary').click();
   await p.selectOption('#bpar', '50');
   await s.pause();
   eq((await s.lignes()).length, total, 'par-page : 50 lignes, toutes les bases');
@@ -424,6 +425,7 @@ async function phaseCaster(a, session, lecture) {
   // ---- Actions groupées : chaque action sur une base cochée, relue par l'API
   await main().getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('link', { name: 'Monde' }).click();
   await s.pause();
+  if (await p.locator('#bpar').isHidden()) await p.locator('#b-filtres > summary').click();
   await p.selectOption('#bpar', '50');
   await s.pause();
   await s.bouton('Appliquer à la sélection (0)').click();

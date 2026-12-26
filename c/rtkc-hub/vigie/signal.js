@@ -196,7 +196,7 @@
     if (num(b.slips) > 0) { return ["pertes", "warn"]; }
     var j = num(b.jitter_s), p = num(b.pattern_share);
     if ((j !== null && j > 0.1) || (p !== null && p < 0.8)) { return ["cadence", "warn"]; }
-    return ["bon", "ok"];
+    return ["bon", j === null || p === null || num(b.slips) === null ? "mut" : "ok"];
   }
   function aRegarder(b) { return b.followed && verdict(b)[0] !== "bon"; }
   function garde(b, f) {
@@ -248,14 +248,24 @@
   function note(t) { return '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t + "</p>"; }
   function puces(t, liste, demo) {
     var n = { all: liste.length, on: 0, off: 0, issue: 0 };
-    liste.forEach(function (b) { if (b.followed) { n.on++; } else { n.off++; } if (aRegarder(b)) { n.issue++; } });
-    return '<div style="display:flex;gap:8px;flex-wrap:wrap">' + t.puces.map(function (p) {
+    var complet = true;
+    liste.forEach(function (b) {
+      if (!b.followed) { n.off++; return; }
+      n.on++;
+      var etat = verdict(b);
+      if (etat[0] !== "bon") { n.issue++; }
+      if (etat[1] === "mut") { complet = false; }
+    });
+    var bilan = n.on ? '<div class="bilan-page" data-etat="' + (n.issue ? "warn" : complet ? "ok" : "") + '">' +
+      (lg() === "en" ? "Followed bases to check" : "Bases suivies à regarder") + " · " +
+      VB.nb(n.issue, 0, lg()) + " / " + VB.nb(n.on, 0, lg()) + "</div>" : "";
+    return '<div class="signal-filtres">' + t.puces.map(function (p) {
       var on = st.filtre === p[0];
       return VB.on(function () { st.filtre = p[0]; rendre(); }) + '<a href="#"' + (on ? ' aria-current="true"' : "") +
         ' style="display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:500;border:1px solid ' +
         (on ? "var(--ink);background:var(--ink);color:var(--bg)" : "var(--line);background:transparent;color:var(--ink2)") + '">' + p[1] +
         '<span style="font-family:' + MONO + ';font-size:12px;opacity:.8">' + (demo ? "—" : VB.nb(n[p[0]], 0, lg())) + "</span></a>";
-    }).join("") + "</div>";
+    }).join("") + "</div>" + bilan;
   }
   function satsSys(b) {
     if (!b.by_sys) { return "—"; }
@@ -304,7 +314,7 @@
     if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : sansListe(t, d); } else if (VB.tel()) {
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
-        return VB.ligneTel('<span style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</span>", VB.pill(vd[1], t.verdicts[vd[0]]),
+        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", VB.pill(vd[1], t.verdicts[vd[0]]),
           t.sat + " " + satsSys(b) + " · C/N0 " + (cn === null ? "—" : VB.nb(cn, 0, l)) + " · " + t.score + " " + scoreTel(b, vd, l));
       }).join("");
     } else {
@@ -315,7 +325,7 @@
           '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + scoreCellule(b, vd, l) + "</td></tr>";
       }), 900);
     }
-    return carte("antenna", titre, enDemo(d) ? "—" : t.basesN(v.length, VB.nb(v.length, 0, l)), corps, "c12");
+    return carte("antenna", titre, enDemo(d) ? "—" : t.basesN(v.length, VB.nb(v.length, 0, l)), corps, "c12 signal-liste");
   }
 
   // ---- ciel
@@ -457,7 +467,7 @@
   function choix(t, d) {
     var opts = d.liste.map(function (b) { return [b.mountpoint, VB.esc(b.mountpoint + (b.identifier ? " — " + b.identifier : ""))]; });
     var per = PERIODES.map(function (p) { return [p, t.heures[p]]; });
-    return '<section class="p c12">' + tete("sliders", t.choix, "") + '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.choixX + "</p>" +
+    return '<section class="p c12 signal-choix">' + tete("sliders", t.choix, "") + '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.choixX + "</p>" +
       '<div class="g">' + '<div class="c4">' + VB.champ("sg-base", t.baseAff, { options: opts.length ? opts : [["", "—"]], valeur: d.mp || "" }) + "</div>" +
       '<div class="c4">' + VB.champ("sg-h", t.periode, { options: per, valeur: d.heures }) + "</div>" +
       '<div class="c4">' + VB.champ("sg-q", t.chercher, { type: "search", valeur: st.q, aide: t.chercherAide }) + "</div></div>" +
@@ -592,15 +602,15 @@
     }), 420) + "</div>";
     var sg = Object.keys(r.signals || {}).sort();
     x += VB.kv(t.signaux, sg.length ? sg.map(function (k) { return VB.esc(k) + " (" + VB.nb(Number(r.signals[k]) || 0, 0, l) + ")"; }).join(", ") : "—");
-    return '<section class="p c12">' + tete("cast", t.rtcm, "") + x + "</section>";
+    return '<section class="p c12"><details class="base-pli"><summary><h2>' + t.rtcm + "</h2></summary>" + x + "</details></section>";
   }
 
   function contenu(l, d) {
     var t = T[l];
     VB.reg();
     var tetePage = VB.ph(t.titre, t.phrase, operateur(d.me) ? VB.on(function () { suivre(); }) + VB.btn(t.suivre, "plus") : "");
-    return tetePage + puces(t, d.liste, enDemo(d)) + '<div class="g">' + liste(t, d, l) + panneauCiel(t, d, l) + panneauCourbes(t, d, l) + panneauReseau(t, d, l) + "</div>" +
-      "<!-- vigie:ajouts -->" + '<div class="g">' + choix(t, d) + detail(t, d, l) + cnrElevation(t, d, l) + resume(t, d, l) + osnma(t, d, l) + rtcm(t, d, l) + "</div>";
+    return tetePage + puces(t, d.liste, enDemo(d)) + choix(t, d) + '<div class="g">' + liste(t, d, l) + panneauCiel(t, d, l) + panneauCourbes(t, d, l) + panneauReseau(t, d, l) + "</div>" +
+      "<!-- vigie:ajouts -->" + '<div class="g">' + detail(t, d, l) + cnrElevation(t, d, l) + resume(t, d, l) + osnma(t, d, l) + rtcm(t, d, l) + "</div>";
   }
 
   function choisir(mp) {
@@ -637,7 +647,7 @@
     if (!suivi) { suivi = true; VB.suivreLargeur(outils.rendre); }
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
-    var lignes = main.querySelectorAll(".g > section:first-child tbody tr");
+    var lignes = main.querySelectorAll(".signal-liste tbody tr");
     lignes.forEach(function (tr, i) {
       tr.addEventListener("click", function () { if (CTX.lignes[i]) { choisir(CTX.lignes[i]); } });
     });

@@ -188,6 +188,11 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       const rang = noms.slice(0, i).filter((x) => x === res.nom).length + 1;
       const A = ATTENDU[page] || {};
       let att = res.nom === 'Réessayer' && enMuet ? { rien: true } : A[res.nom + '#' + rang] || A[res.nom];
+      if (page === 'textes-legaux.html' && res.nom === 'Publier') {
+        // Le motif est visible dès l’ouverture. Aucun envoi, même si le hub reste muet.
+        ok(res.inactif && !res.ecrits.length && !res.ecritsDlg.length, 'textes légaux : aucun envoi tant que des cases manquent');
+        res.msg = await V().locator('#tl-raison .msg').innerText();
+      }
       if (page === 'ginan.html' && res.nom === 'Mêler au combiné (poids 1)') {
         ok(res.inactif, 'Ginan : mélange interdit sans qualification');
         att = { rien: true };
