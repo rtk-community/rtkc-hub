@@ -53,15 +53,15 @@ def fraicheur(travail, proc):
         with rover() as r, rover(lat=45.76, lon=4.84) as r2, rover('BASE1') as d, rover('BASE2') as e:
             a.sendall(meta)
             b.sendall(fige)
-            recoit(r, meta, False, 'métadonnées seules hors NEAR')
-            recoit(r2, fige, False, 'époque figée hors NEAR')
+            recoit(r, meta, True, 'métadonnées en dernier recours')
+            recoit(r2, fige, True, 'époque figée en dernier recours')
             recoit(d, meta, True, 'accès direct aux métadonnées')
             recoit(e, fige, True, 'accès direct à la base figée')
         nouveau = s.msm_essai(1077, False, epoch=124456)
         b.sendall(nouveau)
-        with rover() as r:
+        with rover(lat=45.76, lon=4.84) as r:
             b.sendall(nouveau)
-            recoit(r, nouveau, True, 'retour immédiat sur progression')
+            recoit(r, nouveau, True, 'maintien pendant la reprise')
         for t in (1001, 1004, 1009, 1012, 4072, 1137):
             f = s.msm_essai(t, False) if t == 1137 else s.trame(t, 38)
             a.sendall(f)
