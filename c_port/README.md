@@ -3086,3 +3086,19 @@ gcc-14 -std=c23 -O1 -Iinclude -I. station-paquet/banc/faux_recepteur.c build/lib
 unshare -rn python3 -I station-miseenroute/banc/sans-reseau bash station-paquet/banc/unique.sh \
   build/rtkc-station <cargo>/release/rtkc-station <cargo>/release/rtkc-station-master ./faux_recepteur
 ```
+
+### Écart voulu avec le Rust pour la navigation RINEX
+
+Le fichier de navigation range les trois groupes de santé Galileo dans l'ordre E1B,
+E5a, E5b. La lecture d'un fichier RINEX conserve les bits déjà rangés. Pour GLONASS,
+l'heure de trame est donnée en secondes de semaine UTC. Le message 1020 fournit le
+créneau de trame. À défaut, l'écriture se fonde sur l'époque de l'éphéméride. La
+version 3.05 comporte quatre lignes de suite, avec les drapeaux inconnus laissés vides.
+Voir les tables de navigation Galileo et GLONASS des formats [3.04](https://files.igs.org/pub/data/format/rinex304.pdf),
+[3.05](https://files.igs.org/pub/data/format/rinex305.pdf) et
+[4.02](https://files.igs.org/pub/data/format/rinex_4.02.pdf).
+
+Dans `pr_nav` et `pr_nav_sbas`, le banc contrôle et compte ces valeurs avant de
+rétablir leur représentation historique pour comparer tous les autres octets.
+`c_engine2c.c` contrôle directement les colonnes sur des éphémérides fabriquées,
+dont un mercredi UTC et une trame distincte de l'époque orbitale.

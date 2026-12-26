@@ -57,6 +57,7 @@ typedef struct {
 	char *obs, *nav; /* textes alloués */
 	size_t obs_len, nav_len;
 	size_t epochs, expected, ephemerides;
+	double interval_s; /* pas observé après sélection */
 	int64_t (*gaps)[2]; /* [début, fin] en millisecondes Unix */
 	size_t ngaps;
 } mh_arch_product;

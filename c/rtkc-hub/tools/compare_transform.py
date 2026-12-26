@@ -233,6 +233,84 @@ def grilles(d):
     return out
 
 
+def espacer_ephemerides(temoin, temps, limites, par_satellite):
+    """Rejouer les six intervalles sur les seules sorties de référence sans leur filtre."""
+    debut, reste = temoin.split(' sorties ')
+    sorties, compteurs = reste.split(' compteurs ')
+    nombres = [int(x) for x in compteurs.split(',')]
+    ticks = {}
+    controle = []
+    for t, bloc in zip(temps, sorties.split(','), strict=True):
+        hexa, erreur = bloc.split(';')
+        brut = bytes.fromhex(hexa) if hexa != '-' else b''
+        retenu = bytearray()
+        while brut:
+            n = 6 + ((brut[1] & 3) << 8) + brut[2]
+            if brut[0] != 0xd3 or n > len(brut):
+                raise ValueError('trame de référence incomplète')
+            trame, brut = brut[:n], brut[n:]
+            ty = int.from_bytes(trame[3:5], 'big') >> 4
+            if ty in limites:
+                sv = 0
+                if par_satellite:
+                    if ty == 1044 and n >= 8:
+                        sv = trame[4] & 15
+                    elif n >= 9:
+                        sv = (int.from_bytes(trame[4:6], 'big') >> 6) & 63
+                cle = ty, sv
+                if cle in ticks and t - ticks[cle] < limites[ty] * 1000:
+                    nombres[0] -= 1
+                    nombres[1] += 1
+                    continue
+                ticks[cle] = t
+            retenu.extend(trame)
+        controle.append((retenu.hex() or '-') + ';' + erreur)
+    return debut + ' sorties ' + ','.join(controle) + ' compteurs ' + ','.join(map(str, nombres))
+
+
+def ephemerides_sorties(reponse, limites):
+    blocs = reponse.split(' sorties ')[1].split(' compteurs ')[0]
+    for bloc in blocs.split(','):
+        hexa = bloc.split(';')[0]
+        brut = bytes.fromhex(hexa) if hexa != '-' else b''
+        while brut:
+            n = 6 + ((brut[1] & 3) << 8) + brut[2]
+            if brut[0] != 0xd3 or n > len(brut):
+                raise ValueError('sortie RTCM incomplète')
+            if int.from_bytes(brut[3:5], 'big') >> 4 in limites:
+                yield brut[:n]
+            brut = brut[n:]
+
+
+def ecart_ephemerides(ligne, rust, c, programme_c):
+    if not ligne.startswith('flux '):
+        return False
+    mots = ligne.split()
+    try:
+        regle = json.loads(bytes.fromhex(mots[1]))
+        intervalles = regle['min_interval_s']
+        limites = {int(k): v for k, v in intervalles.items()
+                   if k in ('1019', '1020', '1042', '1044', '1045', '1046') and type(v) is int and v > 0}
+        if not limites:
+            return False
+        for ty in limites:
+            del intervalles[str(ty)]
+        mots[1] = hx(json.dumps(regle, separators=(',', ':')))
+        temps = [int(s.split(':')[0]) for s in mots[5].split(',')]
+        temoin = programme_c.ask(' '.join(mots))
+        # Les blocs peuvent découper une trame. Compter aussi les occurrences répétées.
+        from collections import Counter
+        entree = b''.join(bytes.fromhex(b) for _, b in
+                          (s.split(':') for s in mots[5].split(',')) if b != '-')
+        plus = Counter(ephemerides_sorties(c, limites)) - Counter(ephemerides_sorties(rust, limites))
+        if any(entree.count(t) < n for t, n in plus.items()):
+            return False
+        return (espacer_ephemerides(temoin, temps, limites, False) == rust and
+                espacer_ephemerides(temoin, temps, limites, True) == c)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--oracle', required=True)
@@ -244,7 +322,7 @@ def main():
     o, c = Prog([a.oracle]), Prog([a.c])
     ecarts = 0
     stats = {'regles': 0, 'regles_ok': 0, 'flux': 0, 'trames_emises': 0, 'transfo': 0, 'grille': 0,
-             'ssr_passees': 0}
+             'ssr_passees': 0, 'ephemerides': 0}
     with tempfile.TemporaryDirectory(prefix='hubc-transform-') as dt:
         g = grilles(Path(dt))
         # Cas fixes : ceux des essais Rust de transform.rs (relevés tels quels).
@@ -316,12 +394,16 @@ def main():
                     stats['grille'] += 1
                 if x.split(' compteurs ')[1].split(',')[3] != '0':
                     stats['transfo'] += 1
+            if x != y and ecart_ephemerides(ligne, x, y, c):
+                stats['ephemerides'] += 1
+                continue
             if x != y:
                 ecarts += 1
                 if ecarts <= 20:
                     print(f'ÉCART cas {i} : {ligne[:300]}\n  Rust {x[:600]}\n  C    {y[:600]}')
         code_c = c.fin()
         o.fin()
+    print(f"Intervalles vérifiés par type et par satellite : {stats['ephemerides']}")
     print(f'compare_transform : {a.n} cas (graine {a.graine}) : {stats["regles"]} lectures de règles '
           f'({stats["regles_ok"]} admises), {stats["flux"]} flux, {stats["trames_emises"]} trames émises '
           f'environ, {stats["transfo"]} flux avec messages de transformation ({stats["grille"]} avec 1023), '

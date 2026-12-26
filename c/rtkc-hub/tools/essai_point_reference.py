@@ -606,6 +606,7 @@ def main():
         return ref, ([float(v) for v in approx[0][:42].split()] if approx else None)
 
     ref, approx = rinex('repère au sol, 1,50 m')
+    ref_initiale = ref
     xyz = [ref.get(k) for k in ('x_m', 'y_m', 'z_m')]
     verifier(ref.get('point') == 'ARP' and None not in xyz and proche(xyz, vrai, 1e-4),
              'P6 : RINEX, repère au sol ramené à l\'ARP dans le reçu')
@@ -627,6 +628,33 @@ def main():
     verifier(etat_ in ('done', 'partial') and ref.get('point') == 'ARP'
              and proche([ref.get(k, 0) for k in ('x_m', 'y_m', 'z_m')], vrai, 1e-4),
              f'P6 : PPK calculé avec la base à l\'ARP ({etat_} {err} {rj})')
+    # Même archive et même journal, de part et d'autre d'une nouvelle référence.
+    # Les deux produits sont antérieurs au changement, y compris la fin de l'archive.
+    def verifier_recu(produit, reference, date=None):
+        note = reference.get('note', '')
+        if date is None:
+            ok = ('changed_since' not in reference and 'changed_at' not in reference
+                  and 'La référence a changé' not in note and 'référence actuelle' not in note)
+        else:
+            ok = (reference.get('changed_since') is True and reference.get('changed_at') == date
+                  and f'La référence a changé le {date}.' in note
+                  and 'Les coordonnées sont celles de la référence actuelle.' in note)
+        verifier(bool(note) and ok, f'P6 : {produit}, changement de référence {date or "absent"} · {reference}')
+
+    verifier_recu('RINEX', ref_initiale)
+    verifier_recu('PPK', ref)
+    changement = iso(t0 + 2400)
+    q(base_url, "UPDATE bases SET ref_x = ref_x + 0.01 WHERE mountpoint = 'CT01'")
+    # Dater la génération créée par le déclencheur à la seconde exacte.
+    q(base_url, f"UPDATE station_generations SET started_at = '{changement}' "
+                "WHERE mountpoint = 'CT01' AND kind = 'reference' AND generation = "
+                "(SELECT reference_generation FROM station_state WHERE mountpoint = 'CT01')")
+    apres, _ = rinex('référence modifiée après la période')
+    verifier_recu('RINEX', apres, changement)
+    etat_, err, rj = ppk().split('|', 2)
+    verifier(etat_ in ('done', 'partial'), 'P6 : PPK recalculé après changement · ' + err)
+    verifier_recu('PPK', json.loads(rj), changement)
+    q(base_url, f"UPDATE bases SET ref_x = {repere[0]!r} WHERE mountpoint = 'CT01'")
     q(base_url, "UPDATE bases SET arp_height_m = NULL WHERE mountpoint = 'CT01'")
     ref, approx = rinex('repère au sol, hauteur inconnue')
     verifier(ref.get('point') == 'marker' and ref.get('x_m', 0) is None and "hauteur d'antenne inconnue" in str(ref.get('note'))

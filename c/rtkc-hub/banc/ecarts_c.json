@@ -939,6 +939,142 @@
  "valeurs": [
   {
    "scenarios": [
+    "rinex_portail"
+   ],
+   "requetes": [
+    "reçu (propriétaire, 30 s par défaut)",
+    "reçu rejoué (cache)"
+   ],
+   "pointeur": "/expected_epochs",
+   "rust": 41,
+   "c": 40,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a"
+  },
+  {
+   "scenarios": [
+    "rinex_portail"
+   ],
+   "requetes": [
+    "reçu (propriétaire, 30 s par défaut)",
+    "reçu rejoué (cache)"
+   ],
+   "pointeur": "/coverage_pct",
+   "rust": 97.6,
+   "c": 100.0,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a"
+  },
+  {
+   "scenarios": [
+    "rinex_portail"
+   ],
+   "requetes": [
+    "24 h tout juste, 1 h de pas"
+   ],
+   "pointeur": "/expected_epochs",
+   "rust": 25,
+   "c": 24,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a"
+  },
+  {
+   "scenarios": [
+    "rinex_portail"
+   ],
+   "requetes": [
+    "24 h tout juste, 1 h de pas"
+   ],
+   "pointeur": "/coverage_pct",
+   "rust": 8.0,
+   "c": 8.3,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a"
+  },
+  {
+   "scenarios": [
+    "rinex_portail"
+   ],
+   "requetes": [
+    "fin de l'archive, 60 s"
+   ],
+   "pointeur": "/expected_epochs",
+   "rust": 11,
+   "c": 10,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a"
+  },
+  {
+   "scenarios": [
+    "rinex_portail"
+   ],
+   "requetes": [
+    "fin de l'archive, 60 s"
+   ],
+   "pointeur": "/coverage_pct",
+   "rust": 36.4,
+   "c": 40.0,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a"
+  },
+  {
+   "scenarios": [
+    "rovers_rinex"
+   ],
+   "requetes": [
+    "travail 1 rejoué (fini)",
+    "état j1",
+    "fichiers j1"
+   ],
+   "pointeur": "/state",
+   "rust": "partial",
+   "c": "done",
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a",
+   "travail": {
+    "interval_s": 30,
+    "epochs": 40,
+    "expected_epochs": 41
+   }
+  },
+  {
+   "scenarios": [
+    "rovers_rinex"
+   ],
+   "requetes": [
+    "fichiers j1"
+   ],
+   "pointeur": "/receipt/expected_epochs",
+   "rust": 41,
+   "c": 40,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a",
+   "travail": {
+    "interval_s": 30,
+    "epochs": 40,
+    "expected_epochs": 41
+   }
+  },
+  {
+   "scenarios": [
+    "rovers_rinex"
+   ],
+   "requetes": [
+    "fichiers j1"
+   ],
+   "pointeur": "/receipt/coverage_pct",
+   "rust": 97.6,
+   "c": 100.0,
+   "raison": "Les deux limites sont incluses si elles tombent sur la grille GPS. Le nombre de points attendus détermine la couverture et l’état du travail.",
+   "commit": "d8da85a",
+   "travail": {
+    "interval_s": 30,
+    "epochs": 40,
+    "expected_epochs": 41
+   }
+  },
+  {
+   "scenarios": [
     "decipede_firmware"
    ],
    "requetes": [

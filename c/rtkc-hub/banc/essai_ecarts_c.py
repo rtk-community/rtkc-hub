@@ -915,5 +915,26 @@ class LectureGroupee(unittest.TestCase):
                     banc.lire_tables({}, 'test', {}, ['a'], False)
 
 
+class ValeursRinex(unittest.TestCase):
+    def test_receipt(self):
+        ec = json.loads((Path(__file__).parent / 'ecarts_c.json').read_text(encoding='utf-8'))
+        rg = {'ecarts_c_valeurs': ec['valeurs']}
+        scen, req = {'nom': 'rovers_rinex'}, {'nom': 'fichiers j1'}
+        a = {'corps': {'receipt': {'epochs': 40, 'expected_epochs': 41, 'coverage_pct': 97.6}, 'state': 'partial'}}
+        b = {'corps': {'receipt': {'epochs': 40, 'expected_epochs': 40, 'coverage_pct': 100.0}, 'state': 'done'}}
+        self.assertEqual(banc.ecart_c_valeurs(a, b, req, scen, rg)[0], a)
+        self.assertNotEqual(banc.ecart_c_valeurs(a, b, {}, scen, rg)[0], a)
+        b['corps']['receipt']['epochs'] = 39
+        self.assertNotEqual(banc.ecart_c_valeurs(a, b, req, scen, rg)[0], a)
+        a['corps']['receipt']['interval_s'] = 30
+        db = {'rinex_jobs': [json.dumps(a['corps'])]}
+        cible = banc.reference_rinex(rg, scen, db)
+        ligne = json.loads(cible['rinex_jobs'][0])
+        self.assertEqual(ligne['receipt']['epochs'], 40)
+        self.assertEqual(ligne['receipt']['expected_epochs'], 40)
+        self.assertEqual(ligne['state'], 'done')
+        self.assertEqual(banc.reference_rinex(rg, {'nom': 'autre'}, db), db)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

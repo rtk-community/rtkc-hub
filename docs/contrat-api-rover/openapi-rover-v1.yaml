@@ -1344,6 +1344,8 @@ components:
         generation: { type: integer, description: reference_generation de la base à la fin du travail }
         frame: { type: "null", description: "toujours `null` : le hub ne qualifie pas le repère" }
         note: { type: string }
+        changed_since: { type: boolean, description: Changement de référence depuis le début de la période }
+        changed_at: { type: string, format: date-time, description: Dernier changement de référence en UTC }
     Recu:
       type: object
       properties:

@@ -22,10 +22,11 @@ justes, mal écrites ou incomplètes ; aide (commande absente, arguments manquan
 Sortie du Rust (étape 6) : avec --gel, le côté Rust de chaque cas (code, sorties, fichiers écrits)
 vient du gel (tools/rust_fige.py) : enregistré avec l'oracle (RUST_FIGE_ENREGISTRER=1), rejoué
 sans lui ; le C est comparé de la même façon, au bit près. Le relevé date d'avant le changement de
-nom du logiciel : les champs d'en-tête du C qui portent ce nom y sont ramenés (NOMS), et eux seuls.
+nom du logiciel : les champs d'en-tête du C qui portent ce nom y sont ramenés (NOMS), après le contrôle du champ GLONASS ci-dessous.
 """
 import argparse
 import base64
+from datetime import datetime
 import os
 import random
 import re
@@ -64,8 +65,37 @@ def nom_du_releve(fichiers):
     return r
 
 
+def heure_trame(nav):
+    """UTC depuis dimanche en C, heure de Moscou dans la référence historique."""
+    lignes = nav.splitlines(keepends=True)
+    total = 0
+    corps = False
+    for i, ligne in enumerate(lignes):
+        if not corps:
+            corps = ligne[60:].strip() == b'END OF HEADER'
+        elif re.match(rb'^R[0-9]{2} ', ligne):
+            t = datetime(*map(int, ligne[4:23].split()))
+            jour = t.hour * 3600 + t.minute * 60 + t.second
+            semaine = (t.isoweekday() % 7) * 86400 + jour
+            if ligne[61:80] != f'{semaine:19.12E}'.replace('E', 'D').encode():
+                raise ValueError(f'heure de trame GLONASS incorrecte ligne {i+1}')
+            ancien = (jour + 10800) % 86400
+            lignes[i] = ligne[:61] + f'{ancien:19.12E}'.replace('E', 'D').encode() + ligne[80:]
+            total += 1
+    return b''.join(lignes), total
+
+
 def essai():
     """Seuls les champs prévus changent."""
+    debut = b' ' * 60 + b'END OF HEADER\nR03 2026 12 26 23 00 00' + b'x' * 38
+    fin = b'\n' + b'x' * 4500
+    assert heure_trame(debut + b' 6.012000000000D+05' + fin) == (debut + b' 7.200000000000D+03' + fin, 1)
+    try:
+        heure_trame(debut + b' 6.012010000000D+05' + fin)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('heure de trame erronée acceptée')
     pgm = b'20261031 000000 GPS PGM / RUN BY / DATE'
     t = b'x\n' + b'rtkc-hub'.ljust(40) + pgm + b'\nsuite rtkc-hub\n'
     assert nom_du_releve({'a': t})['a'] == b'x\n' + B('bWlsbGlwZWRlLWh1Yg==').ljust(40) + pgm + b'\nsuite rtkc-hub\n'
@@ -78,7 +108,7 @@ class Banc:
     def __init__(self, oracle, c, vg, racine, gel=None):
         self.oracle, self.c, self.vg, self.racine = oracle, c, vg, racine
         self.gel = gel
-        self.cas = 0
+        self.cas = self.trames = 0
         self.ecarts = 0
         self.fichiers = 0
         self.octets = 0
@@ -115,13 +145,20 @@ class Banc:
             p = subprocess.run(prog + args, cwd=d, env=env, capture_output=True, timeout=1800)
             return (p.returncode, p.stdout, p.stderr, self.contenu(d))
         rust = lambda: un(0, [str(self.racine / 'gnss-sim')])  # noqa: E731
+        c = un(1, self.vg + [self.c])
+        for nom, donnees in c[3].items():
+            if nom.endswith('.nav'):
+                try:
+                    c[3][nom], compte = heure_trame(donnees)
+                    self.trames += compte
+                except ValueError as exc:
+                    self.ecart(nom, 'heure de trame UTC', str(exc))
         if self.gel:
-            # Côté Rust figé (sortie du Rust, étape 6) ; le C mis sous la même forme.
-            c = un(1, self.vg + [self.c])
+            # Avant la réduction des gros fichiers à leur empreinte.
             res = [self.gel.rust(cle_de(self.cas, args, prep.__name__ if prep else None), rust),
                    forme((*c[:3], nom_du_releve(c[3])))]
         else:
-            res = [rust(), un(1, self.vg + [self.c])]
+            res = [rust(), c]
         (ro, so, eo, fo), (rc, sc, ec, fc) = res
         quoi = ' '.join(args)[:300]
         if ro != rc:
@@ -341,6 +378,9 @@ def main():
             b.lancer(args, prep_dossier)
             if b.cas % 50 == 0:
                 print(f'{b.cas} cas, {b.ecarts} écarts', flush=True)
+        print(f'{b.trames} heures de trame GLONASS vérifiées')
+        if a.cas >= 100 and not b.trames:
+            b.ecart('GLONASS', 'au moins une trame', 'aucune')
         defauts = gel.fin() if gel else []
         for x in defauts:
             print('DÉFAUT ' + x)
