@@ -5,7 +5,7 @@
  * publics (SINEX-TRO de l'EPN, indice Kp de la NOAA), PROPRE AU HUB C. Même socle que le POST des
  * notifications (notify.c : libevent, OpenSSL, certificat et nom vérifiés par les autorités du
  * système, TLS 1.2 au moins) : tête de réponse bornée (MH_HTTPC_MAX_HEAD), corps borné, délai
- * d'inactivité, aucune redirection suivie, aucun identifiant dans l'adresse (refusée).
+ * sans rien recevoir et durée totale bornés, aucune redirection suivie, aucun identifiant dans l'adresse (refusée).
  */
 #ifndef MH_METEO_HTTP_H
 #define MH_METEO_HTTP_H
@@ -42,6 +42,11 @@ typedef struct {
  * ou illisible laisse son champ absent : jamais de valeur inventée. */
 NODISCARD int mh_meteo_get_q(const char *url, const char *ent_nom, const char *ent_valeur, int timeout_s,
 			     size_t max_body, int *status, int *retry_after, mh_meteo_quota *q, mh_buf *resp);
+/* Comme mh_meteo_get_q, avec deux délais séparés : `inactivite_s` sans rien recevoir, `duree_s` pour la
+ * requête entière. Les autres fonctions appliquent `timeout_s` aux deux. */
+NODISCARD int mh_meteo_get_borne(const char *url, const char *ent_nom, const char *ent_valeur, int inactivite_s,
+				 int duree_s, size_t max_body, int *status, int *retry_after, mh_meteo_quota *q,
+				 mh_buf *resp);
 NODISCARD bool mh_meteo_entete_ok(const char *nom, const char *valeur);
 
 #endif

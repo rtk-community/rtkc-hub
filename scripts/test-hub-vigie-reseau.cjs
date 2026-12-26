@@ -1235,6 +1235,18 @@ function ok(cond, quoi) {
     ok(lignes.length === 7 && /Source muette/.test(lignes[0]) && lignes.slice(1).every((l) => /Mots de passe faux/.test(l)) && lignes.every((l) => /admin/.test(l)), 'caster : journal des 7 changements, auteur admin');
 
     // 5. Transformations : création, modification, arrêt, démarrage, suppression.
+    // Ce hub d'essai n'a pas de caster : ses écritures réussissent avec un avertissement. Il est retiré des
+    // réponses pour lire les messages de réussite, puis vérifié tel quel plus bas.
+    const URL_TR = /\/api\/v1\/transforms(\/|$)/;
+    let avertis = 0;
+    const casterAJour = async (route) => {
+      if (route.request().method() === 'GET') return route.fallback();
+      const r = await route.fetch(), corps = await r.json().catch(() => null);
+      if (!corps || !corps.warning) return route.fulfill({ response: r });
+      avertis++; delete corps.warning;
+      return route.fulfill({ response: r, json: corps });
+    };
+    await p.route(URL_TR, casterAJour);
     await ouvrir(p, 'transformations.html');
     eq(await main(p).locator('h1').textContent(), 'Transformations', 'transformations : titre');
     eq(await main(p).locator('.r2 a[aria-current]').getAttribute('href'), 'transformations.html', 'transformations : actif au second rang');
@@ -1300,6 +1312,17 @@ function ok(cond, quoi) {
     await tr.first().locator('button').nth(1).click();
     eq(await message(p, /démarrée/), 'Transformation démarrée.', 'transformations : démarrée');
     eq((await api(p, 'GET', '/api/v1/transforms')).j[0].enabled, true, 'transformations : démarrage relu dans le hub');
+    // Réponses du hub sans retouche : l'écriture est faite, et la page dit que le caster ne l'a pas reprise.
+    ok(avertis > 0, 'transformations : le hub sans caster avertit');
+    await p.unroute(URL_TR, casterAJour);
+    for (const marche of [false, true]) {
+      await ouvrir(p, 'transformations.html');
+      await tr.first().locator('button').nth(1).click();
+      eq(await message(p, /Modification enregistrée/), 'Modification enregistrée. La configuration du caster n’a pas été appliquée.',
+        'transformations : caster non repris (' + (marche ? 'démarrage' : 'arrêt') + ')');
+      eq((await api(p, 'GET', '/api/v1/transforms')).j[0].enabled, marche, 'transformations : écriture faite malgré l\'avertissement');
+    }
+    await p.route(URL_TR, casterAJour);
     // Téléphone : la liste de la maquette n'a pas de boutons ; choix et marche dans la partie ajoutée.
     await p.setViewportSize({ width: 360, height: 800 });
     await ouvrir(p, 'transformations.html');
@@ -1319,6 +1342,7 @@ function ok(cond, quoi) {
     await p.locator('#tr-suppr').click();
     eq(await message(p, /supprimée/), 'Transformation supprimée.', 'transformations : supprimée');
     eq((await api(p, 'GET', '/api/v1/transforms')).j.length, 0, 'transformations : suppression relue dans le hub');
+    await p.unroute(URL_TR, casterAJour);
 
     // 6. Anglais et téléphone : une page du groupe.
     await p.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
