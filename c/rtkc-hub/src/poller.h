@@ -53,6 +53,7 @@ typedef struct {
 	size_t nrv, caprv;
 	int virt_last; /* état du dernier relevé de /virtual (virtuels.c, propre au C), -1 au départ */
 	mh_muette muette; /* sources muettes suivies (castreg_muette.h, propre au C) */
+	double near_alerte_km;
 	uint32_t rc_coupes; /* contrôles des rovers coupés (rover_controles.h, propre au C), relus à chaque tour */
 } mh_poller;
 

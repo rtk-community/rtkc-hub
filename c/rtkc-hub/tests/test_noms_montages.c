@@ -22,7 +22,7 @@ int main(void)
 	assert(mh_db_ok(r));
 	PQclear(r);
 	mh_config cfg = {.mapi_user = "REGIE", .vbs_mountpoint = "VIRTUEL"};
-	const char *prises[] = {"regie", "Regie", "virtuel", "Near", "BASE1C", "SSR", "EPH", "GINAN", "BASE1", "SUIVI"};
+	const char *prises[] = {"regie", "Regie", "virtuel", "Near", "near4", "base1", "Base1c", "ssr", "BASE1C", "SSR", "EPH", "GINAN", "BASE1", "SUIVI"};
 	unsigned erreurs = 0;
 	assert(mh_nom_montage(db, &cfg, "RANGEE", false, false, true) == MH_NOM_BASE);
 	assert(mh_nom_montage(db, &cfg, "RANGEE", false, false, false) == MH_NOM_LIBRE);

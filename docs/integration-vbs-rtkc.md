@@ -111,7 +111,7 @@ Les tuiles de la carte sont la décision de `vbsd --decide` au moment du calcul 
   base simple donnée par le propriétaire pour cette carte ; aucune autre valeur de cette portée
   n'existe dans les fichiers du hub. Ne pas confondre avec `vbs_max_km: 60` du caster
   (`deploy/caster/caster-vbs.yaml`, aiguillage des rovers vers `vbsd`) ni avec
-  `ROVER_MAX_DISTANCE_KM` (50, conseil d'une base à un rover). Réglage accepté : plus de 0 et
+  `ROVER_MAX_DISTANCE_KM` (50 km d’origine, réglable dans NEAR pour le conseil au rover). Réglage accepté : plus de 0 et
   500 km au plus, sinon le hub refuse de démarrer. Avant, les décisions de `vbsd` étaient montrées
   sans aucune limite de distance : une tuile très loin de toute base pouvait rester « station
   virtuelle ».

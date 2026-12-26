@@ -41,6 +41,7 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
+from liaison_observation import position  # noqa: E402
 import essai_comptes_rovers as ecr  # noqa: E402
 from essai_comptes_rovers import (Rover, Source, appel, attendre, banc, connexion, message,  # noqa: E402
                                   psql, verifier)
@@ -111,10 +112,10 @@ def essais(args, st, racine):
     (gen / 'rover.auth').write_text('public:*\n')
     (dc / 'host.auth').write_text('# aucun caster amont dans cet essai\n')
     yaml = ecr.CASTER_YAML.format(ntrip=ntrip, adm=adm, dossier=dc, gen=gen) + 'virtual_api: true\nhysteresis_m: 500.0\nnear_respect_rights: true\n'
-    (dc / 'caster.yaml').write_text(yaml)
+    yaml = yaml.replace('hysteresis_m: 500.0', '# début : bloc NEAR géré par le hub\nhysteresis_m: 500.0\n# fin : bloc NEAR géré par le hub')
     (gen / 'caster.yaml').write_text(yaml)  # lu par le hub (avance et droits de NEAR), comme en service
     sortie = (racine / 'caster.log.out').open('wb')
-    caster = subprocess.Popen([args.caster, '-c', str(dc / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
+    caster = subprocess.Popen([args.caster, '-c', str(gen / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
                               stdout=sortie, stderr=subprocess.STDOUT)
     if not attendre(lambda: socket.socket().connect_ex(('127.0.0.1', ntrip)) == 0, 20):
         raise RuntimeError('caster injoignable')
@@ -599,10 +600,44 @@ def essais(args, st, racine):
             r.fermer()
         q("DELETE FROM bases WHERE mountpoint LIKE 'X%'")
 
+        print('8 quater. Réception de la source avant mise en service')
+        s, v = appel(port, 'POST', '/api/v1/register', None, {'mountpoint': 'OBS', 'lat': 48.58, 'lon': 7.75})
+        verifier('inscription reçue', s == 200 and v['state'] == 'validation')
+        q("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,code,peer_ip,
+               expires_at,reveal_before) VALUES ('liaison','pending','essai','essai','essai','essai',
+               '123456','127.0.0.1',now()+interval '1 hour',now()+interval '1 minute')""")
+        s, _ = appel(port, 'POST', '/api/v1/pairing/liaison/accept', admin,
+                     {'code': '123456', 'mountpoint': 'LIAISON', 'create': True})
+        verifier('nouvelle demande acceptée', s == 200)
+        for mp, secret in [('OBS', v['ntrip']['password']),
+                           ('LIAISON', q("SELECT source_password FROM bases WHERE mountpoint='LIAISON'"))]:
+            verifier(f'{mp} présente dans le fichier des sources',
+                     attendre(lambda: f'{mp}:' in (gen / 'source.auth').read_text(errors='replace'), 30))
+            source = Source(ntrip, mp, secret)
+            ouverts.append(source)
+            verifier(f'{mp} : source en observation reçue', 'OK' in source.reponse)
+            s, _ = appel(port, 'PATCH', f'/api/v1/rover-accounts/{ids["limite"]}', admin,
+                         {'mounts': ['NEAR', 'B5', mp]})
+            verifier(f'{mp} : compte limité configuré avec le nom demandé', s == 200)
+            verifier(f'{mp} : observation hors NEAR', mp in marquees())
+            verifier(f'{mp} : autre base toujours servie au compte complet',
+                     ecr.servi(ntrip, 'B2', 'tout', mdps['tout'])[0])
+            for nom in (None, 'limite', 'tout'):
+                statut = ecr.statut(ntrip, mp, nom, mdps.get(nom))
+                verifier(f'{mp} non distribuée au compte {nom or "public"}', statut in ('401', '403'), statut)
+            position(q, mp)
+            if mp == 'OBS':
+                s, _ = appel(port, 'POST', f'/api/v1/bases/{mp}/state', admin, {'state': 'active'})
+                verifier('validation de l’inscription', s == 200)
+            verifier(f'{mp} : mise en service et retour dans NEAR', attendre(lambda: mp not in marquees(), 35))
+            for nom in (None, 'limite', 'tout'):
+                verifier(f'{mp} : après mise en service, lecture par {nom or "public"}', attendre(
+                    lambda: ecr.servi(ntrip, mp, nom, mdps.get(nom))[0], 15))
+
         print('9. Rechargement refusé par le caster')
         verifier('table reprise : rien en attente', attendre(lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1] ==
                  {'caster_pending': False}, 90))
-        bon = (dc / 'caster.yaml').read_text()
+        bon = (gen / 'caster.yaml').read_text()
         caster.send_signal(signal.SIGTERM)
         caster.wait(timeout=20)
         s, v = patch('B3', {'near_excluded': True})
@@ -616,13 +651,25 @@ def essais(args, st, racine):
                  'caster_error' not in v, message(v))
         ok = attendre(lambda: (apercu(lot, admin, attend=False)[1] or {}).get('state') == 'unknown', 60, 5)
         verifier('aperçu sans caster : inconnu', ok)
-        verifier('caster.yaml intact', (dc / 'caster.yaml').read_text() == bon)
+        verifier('caster.yaml intact', (gen / 'caster.yaml').read_text() == bon)
         etat = lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1]  # noqa: E731
         verifier('table en attente : dit', etat() == {'caster_pending': True}, str(etat()))
-        caster = subprocess.Popen([args.caster, '-c', str(dc / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
+        caster = subprocess.Popen([args.caster, '-c', str(gen / 'caster.yaml')], cwd=dc, env={'PATH': '/usr/bin:/bin'},
                                   stdout=sortie, stderr=subprocess.STDOUT)
         verifier('caster revenu : le hub lui rend sa table seul, plus rien en attente',
                  attendre(lambda: etat() == {'caster_pending': False}, 150, 2), str(etat()))
+        print("10. Avance sans balises, autres publications toujours reprises")
+        s, v = appel(port, "PUT", "/api/v1/near", admin, {"hysteresis_m": 2000})
+        verifier("avance réglée", s == 200 and v["hysteresis_m"] == 2000, message(v))
+        (gen / "caster.yaml").write_text("".join(l for l in bon.splitlines(True) if "bloc NEAR" not in l))
+        s, v = appel(port, "POST", "/api/v1/bases", admin, {"mountpoint":"SANSBAL", "identifier":"Essai",
+                 "country":"FRA", "lat":45, "lon":3, "state":"active"})
+        verifier("nouvelle base rechargée malgré le bloc absent", s in (200, 201) and v.get("caster_reloaded"), message(v))
+        src = Source(ntrip, "SANSBAL", v["source_credentials"]["password"])
+        ouverts.append(src)
+        verifier("nouvelle source acceptée malgré le bloc absent", "OK" in src.reponse, src.reponse.strip())
+        s, v = appel(port, "GET", "/api/v1/near", admin)
+        verifier("avance distincte toujours en attente", s == 200 and v["pending"])
     finally:
         for o in ouverts:
             o.fermer()
