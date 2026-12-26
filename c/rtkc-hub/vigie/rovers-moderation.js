@@ -231,7 +231,7 @@
     if (d.flags) {
       var ouverts = d.flags.filter(function (x) { return !x.closed_at; }).length;
       head += VR.bilan(L(lg, "Signalements ouverts dans cette liste", "Open reports in this list") + " · " + VR.nb(ouverts, lg) +
-        " · " + L(lg, "À acquitter", "To acknowledge") + " · " + VR.nb(fl.length, lg), fl.length ? "warn" : "ok");
+        " · " + L(lg, "À acquitter", "To acknowledge") + " · " + VR.nb(fl.length, lg), fl.length ? "warn" : "");
     }
     return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>" + VR.ajouts(plus);
   }

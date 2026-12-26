@@ -286,11 +286,12 @@
     var c = n.comparison && typeof n.comparison === "object" ? n.comparison : null, r = ecartMax(n);
     var ms = suivis(n, d), avec = ms.filter(aPos);
     var sp = c ? num(c.max_arp_spread_m) : null, alarme = sp !== null && r !== null && sp > r;
-    var etat = !c ? VB.chipc("mut", x.pasComp) : !avec.length ? VB.chipc("mut", x.sansPos1005) : sp === null ? VB.chipc("mut", x.unePos)
-      : VB.chipc(alarme ? "err" : r === null ? "mut" : "ok", alarme ? x.auDela : r === null ? x.inconnue : x.dansRegle);
     var at = c && c.at ? new Date(c.at) : null, vieux = at && !isNaN(at.getTime()) && Date.now() - at.getTime() > ANCIEN_S * 1000;
+    var verifie = d.monLu && avec.length >= 2 && at && !isNaN(at.getTime()) && !vieux && sp !== null && r !== null;
+    var etat = !c ? VB.chipc("mut", x.pasComp) : !avec.length ? VB.chipc("mut", x.sansPos1005) : sp === null ? VB.chipc("mut", x.unePos)
+      : VB.chipc(alarme ? "err" : verifie ? "ok" : "mut", alarme ? x.auDela : r === null ? x.inconnue : x.dansRegle);
     if (bilan) {
-      var ton = vieux ? "warn" : !avec.length || sp === null || r === null ? "" : alarme ? "warn" : "ok";
+      var ton = vieux || alarme ? "warn" : verifie ? "ok" : "";
       return '<div class="bilan-page" data-etat="' + ton + '">' + etat +
         (sp !== null ? " · " + x.ecartK + " " + esc(x.mm(VB.nb(sp * 1000, 1, l))) : "") +
         (vieux ? " · " + x.ancienne : "") + "</div>";

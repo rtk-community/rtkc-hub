@@ -377,7 +377,8 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .pages-hub .p>div>h2,.pages-hub .p>h2{
   min-width:0;font:600 20px/1.26 'Bricolage Grotesque',Verdana,sans-serif!important;
   letter-spacing:-.01em;overflow-wrap:normal;hyphens:auto}
-.pages-hub .p>div:has(>h2)>span:first-child:has(>svg:only-child){
+.pages-hub .p>div:has(>h2)>span:first-child:has(>svg:only-child),
+.pages-hub.rub-bases .p>div:has(>h3)>span:first-child:has(>svg:only-child){
   display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;
   border-radius:9px;color:var(--rubrique)!important;background:var(--fond-rubrique)}
 .pages-hub .p>div:has(>h2)>span:first-child>svg{stroke:currentColor}
@@ -427,7 +428,7 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .base-mesure>span:first-child{color:var(--ink2)!important;font-weight:600}
 .app.pages-hub .base-mesure .kpi{font-size:clamp(21px,2.2cqw,32px);font-weight:600!important}
 .app.pages-hub .base-entete .ph>div:last-child,.app.pages-hub .base-entete .bilan-page{flex-basis:100%}
-.app.pages-hub .base-onglets{flex-wrap:wrap;row-gap:8px}
+.app.pages-hub .base-onglets{display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
 .app.pages-hub .base-onglets a{max-width:100%;padding:0 12px!important}
 .app.pages-hub .base-pli{min-width:0}
 .app.pages-hub .base-pli>summary{min-height:44px}

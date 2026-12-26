@@ -196,7 +196,7 @@
     if (num(b.slips) > 0) { return ["pertes", "warn"]; }
     var j = num(b.jitter_s), p = num(b.pattern_share);
     if ((j !== null && j > 0.1) || (p !== null && p < 0.8)) { return ["cadence", "warn"]; }
-    return ["bon", "ok"];
+    return ["bon", j === null || p === null || num(b.slips) === null ? "mut" : "ok"];
   }
   function aRegarder(b) { return b.followed && verdict(b)[0] !== "bon"; }
   function garde(b, f) {
@@ -248,8 +248,15 @@
   function note(t) { return '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + t + "</p>"; }
   function puces(t, liste, demo) {
     var n = { all: liste.length, on: 0, off: 0, issue: 0 };
-    liste.forEach(function (b) { if (b.followed) { n.on++; } else { n.off++; } if (aRegarder(b)) { n.issue++; } });
-    var bilan = n.on ? '<div class="bilan-page" data-etat="' + (n.issue ? "warn" : "ok") + '">' +
+    var complet = true;
+    liste.forEach(function (b) {
+      if (!b.followed) { n.off++; return; }
+      n.on++;
+      var etat = verdict(b);
+      if (etat[0] !== "bon") { n.issue++; }
+      if (etat[1] === "mut") { complet = false; }
+    });
+    var bilan = n.on ? '<div class="bilan-page" data-etat="' + (n.issue ? "warn" : complet ? "ok" : "") + '">' +
       (lg() === "en" ? "Followed bases to check" : "Bases suivies à regarder") + " · " +
       VB.nb(n.issue, 0, lg()) + " / " + VB.nb(n.on, 0, lg()) + "</div>" : "";
     return '<div class="signal-filtres">' + t.puces.map(function (p) {
