@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gnss_codec/gc_classify.h"
 #include <unistd.h>
 
 #include "advice.h"
@@ -202,7 +203,7 @@ static bool has_obs(const json_t *suite)
 	json_object_foreach((json_t *)t, k, x)
 	{
 		unsigned v;
-		if (parse_u16(k, &v) && ((v >= 1001 && v <= 1012) || (v >= 1071 && v <= 1137)))
+		if (parse_u16(k, &v) && gc_type_observation(v))
 			return true;
 	}
 	return false;
