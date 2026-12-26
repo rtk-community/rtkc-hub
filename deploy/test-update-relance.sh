@@ -17,7 +17,16 @@
 set -euo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+# Le suivi de la dernière mise à jour vit encore une seconde après elle et recrée son dossier : le ménage
+# l'attend, cinq secondes au plus.
+menage() {
+  for _ in {1..50}; do
+    pgrep -f "suivi-maj.py veiller $t/" > /dev/null || break
+    sleep 0.1
+  done
+  rm -rf "$t"
+}
+trap menage EXIT
 # Entretien automatique de git coupé dans ces dépôts jetables : lancé en arrière-plan, il écrivait
 # encore pendant le ménage final, qui échouait alors.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
