@@ -235,7 +235,20 @@ def jouer(d):
         y = demander('Sud', 'exa', etat='accepted')
         verifier(station('Sud', y)['hub']['mountpoint'] == 'exa-2', 'reprise après expiration de la remise')
         station('Sud', y + '/confirm', {})
+        # État de chaque nom proposé, dans l'ordre des récepteurs.
+        sql("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,peer_ip,expires_at,reveal_before,
+               proposed,pipelines) SELECT 'noms',state,station_pub,'essai','essai','essai','192.0.2.1',now()+interval '1 hour',now(),
+               '{autre,Exa-2,LIBRE,""}','{R1,R2,R3,R4}' FROM (SELECT 'pending' state,station_pub FROM station_cles
+               WHERE mountpoint='EXA') s""")
+        etats = next(r for r in gestion()['requests'] if r['id'] == 'noms')['existing_bases']
+        verifier(etats == [{'mountpoint': 'EXA', 'state': 'validation', 'available': True, 'linked': True},
+                           {'mountpoint': 'exa-2', 'state': 'validation', 'available': True, 'linked': False}, None, None],
+                 f'état de chaque nom proposé : {etats}')
         gestion('bases/exa-2/state', {'state': 'archived'})
+        etats = next(r for r in gestion()['requests'] if r['id'] == 'noms')['existing_bases']
+        verifier(etats[1] == {'mountpoint': 'exa-2', 'state': 'archived', 'available': False, 'linked': False},
+                 'base archivée signalée')
+        sql("DELETE FROM pairing_requests WHERE id='noms'")
         demander('Sud', 'exa')
         sql("UPDATE bases SET state='quarantine' WHERE mountpoint='EXA'")
         demander('Nord')

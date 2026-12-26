@@ -86,6 +86,27 @@
 	"FROM (SELECT * FROM connue UNION ALL SELECT * FROM accord WHERE NOT EXISTS (SELECT FROM connue)) m " \
 	"JOIN bases b USING(mountpoint) "
 
+/* Demandes en attente. La dernière colonne suit l'ordre des noms proposés : null pour un nom
+ * libre, sinon la base du même nom (sans distinction de casse) ou celle que la clé du
+ * récepteur retrouvera sans remplacement (linked). available : remplacement possible. */
+#define SQL_LIAISON_DEMANDES \
+	"WITH noms AS (SELECT p.id,n.ord,n.nom,c.mountpoint connue FROM pairing_requests p " \
+	" CROSS JOIN LATERAL unnest(p.proposed) WITH ORDINALITY n(nom,ord) " \
+	" LEFT JOIN (station_cles c JOIN bases k ON k.mountpoint=c.mountpoint AND k.origin='local' " \
+	" AND k.state IN ('active','degraded','validation') AND c.revoked_at IS NULL) " \
+	" ON c.station_pub=p.station_pub AND c.pipeline=coalesce(p.pipelines[n.ord],'') WHERE p.state='pending'), " \
+	" etats AS (SELECT n.id,n.ord,CASE WHEN count(b.mountpoint)>0 THEN json_build_object( " \
+	" 'mountpoint',(array_agg(b.mountpoint ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \
+	" 'state',(array_agg(b.state ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \
+	" 'available',count(*)=1 AND bool_and(b.origin='local' AND b.state IN ('active','degraded','validation')), " \
+	" 'linked',n.connue IS NOT NULL) END base " \
+	" FROM noms n LEFT JOIN bases b ON lower(b.mountpoint)=lower(coalesce(n.connue,n.nom)) " \
+	" GROUP BY n.id,n.ord,n.nom,n.connue), " \
+	" listes AS (SELECT id,json_agg(base ORDER BY ord) bases FROM etats GROUP BY id) " \
+	"SELECT p.id,p.attente_longue,b.mountpoint,b.state,coalesce(l.bases,'[]'::json) FROM pairing_requests p " \
+	" LEFT JOIN bases b ON lower(b.mountpoint)=lower(p.proposed[1]) LEFT JOIN listes l ON l.id=p.id " \
+	" WHERE p.state='pending'"
+
 #define SQL_LIAISON_RENOUVELER \
 	"WITH anciens AS (UPDATE station_tokens SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL), " \
 	" cles AS (UPDATE station_cles SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL), " \

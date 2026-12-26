@@ -1032,6 +1032,7 @@ class LiaisonStation(unittest.TestCase):
         self.assertFalse(erreurs)
         d = attendu['corps']['requests'][0]
         self.assertEqual((d['peer_ip'], d['wait'], d['existing_base']), ('127.0.0.x', False, 'active'))
+        self.assertEqual(d['existing_bases'], [{'mountpoint': 'EXIST1', 'state': 'active', 'available': True, 'linked': False}])
         self.assertEqual(d['auto_checks']['reasons'], ['exclusion', 'zone', 'plafond par adresse atteint (2 en 24 h)'])
         self.assertEqual(len(avant['auto_checks']['reasons']), 3)
         r = banc.reference_liaison(json.loads(json.dumps(avant)))

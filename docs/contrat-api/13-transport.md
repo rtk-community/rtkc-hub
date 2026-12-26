@@ -76,7 +76,9 @@ arrêté reste `network` / `retry` (« Hub momentanément injoignable »). Essai
 - Remise de l'AC : `GET /api/v1/station-ca` (opérateur) rend le certificat de l'AC, son empreinte
   SHA-256, les adresses et l'échéance du certificat serveur ; jamais de clé privée.
 - Docker : port 8443 publié (`HUB_TLS_PORT`), volume `data/tls`, `HUB_TLS_SANS` complété par
-  `deploy/update.sh` avec l'adresse locale du Pi.
+  `deploy/update.sh` avec l'adresse locale du Pi. Le premier nom hors boucle locale et tunnel est
+  l'adresse annoncée aux Stations. S'il a été choisi par l'administrateur, l'ordre est conservé et
+  les adresses manquantes sont ajoutées à la fin.
 
 ## Essais
 

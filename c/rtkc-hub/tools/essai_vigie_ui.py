@@ -621,16 +621,22 @@ INSERT INTO pairing_requests (id, state, station_pub, commitment, hub_nonce, ca_
   '198.51.100.7', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{F9P,UM980}', '{r1,r2}', NULL, NULL, NULL, NULL, false, now()),
  ('pr1.essaiC', 'pending', 'ed25519:essai-c', 'essai', 'essai', 'essai', '3HWD-T81C', 'Station essai C', 'station', '2.8.1', '{ESSC1}',
   '198.51.100.41', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{}', '{}', NULL, NULL, NULL, NULL, false, now()),
+ ('pr1.essaiE', 'pending', 'ed25519:essai-e', 'essai', 'essai', 'essai', 'EEEE-1111', 'Station essai E', 'station', '2.8.3', '{ESSE1,esse2}',
+  '198.51.100.52', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{}', '{r1,r2}', NULL, NULL, NULL, NULL, false, now()),
+ ('pr1.essaiF', 'pending', 'ed25519:essai-f', 'essai', 'essai', 'essai', 'FFFF-1111', 'Station essai F', 'station', '2.8.3', '{ESSE1,ESSF2}',
+  '198.51.100.63', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{}', '{r1,r2}', NULL, NULL, NULL, NULL, false, now()),
  ('pr1.essaiD', 'done', 'ed25519:essai-d', 'essai', 'essai', 'essai', 'TTTT-UUUU', 'Station essai D', 'station', '2.8.3', '{ESSD1}',
   '198.51.100.99', now() + interval '5 min', now() - interval '5 min', NULL, NULL, '{}', '{}', '{"accepted": true}', 'auto',
   now() - interval '10 min', 'ESSD1', false, now() - interval '10 min');
--- La liste trie par date décroissante. Les trois demandes ne doivent pas être ex æquo.
-UPDATE pairing_requests SET attente_longue = id IN ('pr1.essaiA', 'pr1.essaiB'),
+-- La liste trie par date décroissante. Les demandes ne doivent pas être ex æquo.
+UPDATE pairing_requests SET attente_longue = id IN ('pr1.essaiA', 'pr1.essaiB', 'pr1.essaiE', 'pr1.essaiF'),
     created_at = now() - CASE id WHEN 'pr1.essaiA' THEN interval '1 minute'
                                  WHEN 'pr1.essaiB' THEN interval '2 minutes'
                                  WHEN 'pr1.essaiC' THEN interval '3 minutes'
+                                 WHEN 'pr1.essaiE' THEN interval '4 minutes'
+                                 WHEN 'pr1.essaiF' THEN interval '5 minutes'
                                  ELSE interval '11 minutes' END
-WHERE id IN ('pr1.essaiA', 'pr1.essaiB', 'pr1.essaiC', 'pr1.essaiD');
+WHERE id LIKE 'pr1.essai_';
 """
 
 
@@ -638,9 +644,10 @@ def groupe_appairages(base_url):
     def etapes(h, base):
         socle.psql(base_url, base, APPAIRAGES_ESSAI)
         st, js = login(h.port, 'admin', ADMIN_MDP, None)
-        st, _ = requete(h.port, 'POST', '/api/v1/bases', {'mountpoint': 'ESSC1', 'origin': 'local', 'identifier': 'Essai Vigie appairage'},
-                        jeton=(js or {}).get('token', ''))
-        verifier(st == 200, f'base ESSC1 créée par l\'API ({st})')
+        for mp in ('ESSC1', 'ESSE1', 'ESSE2'):
+            st, _ = requete(h.port, 'POST', '/api/v1/bases', {'mountpoint': mp, 'origin': 'local', 'identifier': 'Essai Vigie appairage'},
+                            jeton=(js or {}).get('token', ''))
+            verifier(st == 200, f'base {mp} créée par l\'API ({st})')
         code = node('test-hub-vigie-appairages.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'page « Appairages » dans Chromium (code {code})')
     return etapes
@@ -1374,6 +1381,8 @@ def main():
                     help='développement : seulement le hub neuf sans base ni rover ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-calculs', action='store_true',
                     help='développement : seulement les pages « Calculs GNSS » ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-appairages', action='store_true',
+                    help='développement : seulement la page « Appairages » ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-reseau', action='store_true',
                     help='développement : seulement le groupe « Réseau » et son audit ; jamais à la place de l\'essai complet')
     a = ap.parse_args()
@@ -1403,6 +1412,11 @@ def main():
                        {'SSR_RESERVED_ACCOUNTS': 'partage', 'HOST_AGENT_TOKEN': JETON_AGENT}, groupe_calculs(base_url))
             echecs = ECHECS + socle.ECHECS
             print(f'pages « Calculs GNSS » seules : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_appairages:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'appairages', {}, groupe_appairages(base_url))
+            echecs = ECHECS + socle.ECHECS
+            print(f'page « Appairages » seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_reseau:
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'reseau', {}, groupe_reseau)

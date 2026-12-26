@@ -74,6 +74,23 @@ essai(async ({page, bloc, api, ouvrir}) => {
     await page.setViewportSize(taille);
   }
   console.log('Adresse, accord, observations, état des contrôles et remplacement sans code vérifiés');
+  // Plusieurs récepteurs : base déjà reliée à la même clé, puis base archivée parmi les noms.
+  const connue = (mountpoint, state, linked) => ({mountpoint, state, available:state !== 'archived', linked});
+  suivi.requests = [
+    {name:'Ajout', id:'m1', state:'pending', wait:true, proposed:['TOIT1','TOIT2'], pipelines:['r1','r2'],
+      existing_base:'active', existing_bases:[connue('TOIT1-2','active',true), null]},
+    {name:'Mélange', id:'m2', state:'pending', wait:true, proposed:['TOIT1','TOIT3'], pipelines:['r1','r2'],
+      existing_base:'active', existing_bases:[connue('TOIT1','active',false), connue('TOIT3','archived',false)]}
+  ];
+  await ouvrir('appairages.html');
+  const cartes = bloc.locator('.demande-station');
+  await cartes.first().waitFor();
+  assert.match(await cartes.nth(0).innerText(), /TOIT1-2 \(déjà reliée\), TOIT2 · 2 récepteurs/);
+  assert.equal(await cartes.nth(0).locator('[data-pa-mp]').first().inputValue(),'TOIT1-2');
+  assert.match(await cartes.nth(1).locator('[data-pa-melange]').innerText(), /TOIT1, TOIT3.*archivée/s);
+  assert.equal(await bloc.locator('[data-pa-remplacer]').count(),0);
+  assert.equal(await bloc.locator('[data-pa-melange]').count(),1);
+  console.log('Plusieurs récepteurs : base déjà reliée et base archivée vérifiées');
   // Réponse simulée, aucune écriture transmise au hub.
   let changements = 0;
   await page.route('**/api/v1/transforms/1', async route => {

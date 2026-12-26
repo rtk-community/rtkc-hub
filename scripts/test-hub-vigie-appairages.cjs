@@ -173,6 +173,32 @@ function lotInvitations(id, nb, debut) {
     ok(await attendreTexte(p, 'ESSB1, ESSB9'), 'deux récepteurs acceptés en un clic');
     eq((await api(p, 'GET', '/api/v1/bases/ESSB9')).s, 200, 'deux récepteurs : base ESSB9 créée');
 
+    // 3 bis. Mélange d'une base existante et d'un nouveau nom : message, aucun doublon créé.
+    const F = carte(p, 'Station essai F');
+    eq(await valeur(F, 'Bases proposées'), 'ESSE1 (base existante), ESSF2 · 2 récepteurs', 'mélange : base existante signalée');
+    eq(await F.locator('[data-pa-remplacer]').count(), 0, 'mélange : pas de remplacement');
+    ok(/Déjà dans le Hub : ESSE1\./.test(await F.locator('[data-pa-melange]').textContent()), 'mélange : expliqué avant l’accord');
+    await F.getByRole('button', { name: 'Accepter' }).click();
+    ok(await attendreTexte(p, 'Rien n’a été accepté : le nom ESSE1 est celui d’une base existante.'), 'mélange : accord arrêté');
+    eq([(await demande(p, 'pr1.essaiF')).state, (await api(p, 'GET', '/api/v1/bases/ESSE1-2')).s], ['pending', 404], 'mélange : aucun doublon');
+    await F.locator('[data-pa-mp]').first().fill('ESSF1');
+    await F.getByRole('button', { name: 'Accepter' }).click();
+    ok(await attendreTexte(p, 'Nouvelle base reliée : ESSF1, ESSF2.'), 'mélange : accepté avec des noms libres');
+
+    // 3 ter. Deux récepteurs dont toutes les bases existent : une seule case les remplace.
+    const E = carte(p, 'Station essai E');
+    eq(await valeur(E, 'Bases proposées'), 'ESSE1 (base existante), ESSE2 (base existante) · 2 récepteurs', 'carte E : état de chaque base');
+    eq(await E.getByLabel('Remplacer les bases existantes').count(), 1, 'une seule case');
+    ok((await E.textContent()).includes('le Hub crée de nouvelles bases avec des noms libres'), 'effet de l’accord sans remplacement, dit');
+    await capt(p, 'remplacer');
+    await E.getByLabel('Remplacer les bases existantes').check();
+    eq(await E.locator('[data-pa-mp][readonly]').evaluateAll((l) => l.map((x) => x.value)), ['ESSE1', 'ESSE2'], 'noms des bases existantes');
+    await E.getByRole('button', { name: 'Accepter' }).click();
+    ok(await attendreTexte(p, 'Appairage accepté.'), 'remplacement accepté');
+    d = await demande(p, 'pr1.essaiE');
+    eq([d.state, d.mountpoint, d.created_base], ['accepted', 'ESSE1', false], 'remplacement : relu par l\'API');
+    eq([(await api(p, 'GET', '/api/v1/bases/ESSE1-2')).s, (await api(p, 'GET', '/api/v1/bases/ESSE2-2')).s], [404, 404], 'remplacement : aucun doublon');
+
     // 4. Refuser avec un motif.
     await carte(p, 'Station essai C').getByRole('button', { name: 'Refuser' }).click();
     await dlg(p).waitFor();
