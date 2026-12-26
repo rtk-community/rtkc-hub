@@ -9,7 +9,7 @@
 
 #include "castreg.h"
 
-static const char *const NOMS[MH_CASTREG_NFICHIERS] = {"sourcetable.dat", "source.auth", "blocklist"};
+static const char *const NOMS[MH_CASTREG_NFICHIERS] = {"sourcetable.dat", "source.auth", "blocklist", "rover.auth"};
 
 void mh_castreg_fichiers(const char *dir, mh_castreg_entree *e)
 {

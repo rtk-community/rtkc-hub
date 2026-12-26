@@ -17,6 +17,7 @@
 
 #include "bases_journal.h"
 #include "castercfg.h"
+#include "noms_montages.h"
 #include "comptes.h"
 #include "fond.h"
 #include "json.h"
@@ -83,57 +84,6 @@ enum {
 	C_RHOST, C_RPORT, C_RUSER, C_RPW, C_RX, C_RY, C_RZ, C_N
 };
 
-/* engine::mountpoint_taken : 0 (libre), 1 (pris, 409 écrite) ou -1 (erreur écrite). */
-static int mountpoint_taken(mh_ctx *c, mh_db *db, const char *mp, size_t mpl)
-{
-	const char *v[1] = {mp};
-	PGresult *r = mh_q(db, "SELECT EXISTS (SELECT 1 FROM bases WHERE mountpoint = $1 AND state <> 'archived')",
-			   1, v, nullptr);
-	if (!mh_db_ok(r) || PQntuples(r) != 1) {
-		mh_db_error(c, r);
-		PQclear(r);
-		return -1;
-	}
-	bool base = mh_db_bool(r, 0, 0);
-	PQclear(r);
-	if (base) {
-		mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris : celui d'une base", 0);
-		return 1;
-	}
-	r = mh_q(db, "SELECT output_mountpoint, eph_mountpoint, ginan_mountpoint FROM ssr_config WHERE id = 1", 0,
-		 nullptr, nullptr);
-	if (!mh_db_ok(r)) {
-		mh_db_error(c, r);
-		PQclear(r);
-		return -1;
-	}
-	if (PQntuples(r) == 0) { /* fetch_one : RowNotFound */
-		PQclear(r);
-		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
-		return -1;
-	}
-	int rc = 0;
-	for (int k = 0; k < 3; k++) {
-		if (PQgetisnull(r, 0, k)) {
-			mh_api_error(c, MH_E_INTERNAL, nullptr, "ssr_config : mountpoint NULL", 0);
-			rc = -1;
-			break;
-		}
-		size_t a, l;
-		const char *h = PQgetvalue(r, 0, k);
-		mh_trim_unicode(h, (size_t)PQgetlength(r, 0, k), &a, &l);
-		if (l == mpl && !memcmp(h + a, mp, mpl)) {
-			mh_api_error(c, MH_E_CONFLICT, nullptr,
-				     "ce mountpoint est déjà pris : celui d'un flux du hub (sortie SSR, éphémérides ou Ginan)",
-				     0);
-			rc = 1;
-			break;
-		}
-	}
-	PQclear(r);
-	return rc;
-}
-
 void mh_h_bases_create(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -183,8 +133,16 @@ void mh_h_bases_create(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "état inconnu", 0);
 		goto fields;
 	}
-	if (mountpoint_taken(c, db, mp, mpl) != 0)
+	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, false, false, false);
+	if (pris != MH_NOM_LIBRE) {
+		if (pris == MH_NOM_ERREUR)
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
+		else
+			mh_api_error(c, MH_E_CONFLICT, nullptr, pris == MH_NOM_BASE ? "ce mountpoint est déjà pris : celui d'une base" :
+				     pris == MH_NOM_FLUX ? "ce mountpoint est déjà pris : celui d'un flux du hub (sortie SSR, éphémérides ou Ginan)" :
+				     "ce mountpoint est déjà pris", 0);
 		goto fields;
+	}
 	if (local && mh_random_token(pw, 16) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa indisponible", 0);
 		goto fields;

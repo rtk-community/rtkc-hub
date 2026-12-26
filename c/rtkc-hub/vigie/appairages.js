@@ -35,7 +35,7 @@
       codeDemande: "Code de la demande", codeCache: "sur la Station",
       codeLu: "Code lu sur la Station", codeAide: "Tapez le code affiché par la Station : le hub le compare.",
       creer1: "Créer la base si elle n’existe pas", creerN: "Créer les bases si elles n’existent pas",
-      accepter: "Accepter", refuser: "Refuser", annuler: "Annuler",
+      archivee: "archivée", quarantaine: "en quarantaine", accepter: "Accepter", refuser: "Refuser", annuler: "Annuler",
       active: "active", desactivee: "désactivée",
       autoTexte: function (p) {
         return "Un « robot » peut accepter sans attendre une <b>nouvelle</b> base qui remplit tous les critères : nom libre, aucune exclusion, position dans la zone autorisée" +
@@ -101,7 +101,7 @@
       codeDemande: "Request code", codeCache: "on the Station",
       codeLu: "Code read on the Station", codeAide: "Type the code shown by the Station: the hub compares it.",
       creer1: "Create the base if it does not exist", creerN: "Create the bases if they do not exist",
-      accepter: "Accept", refuser: "Refuse", annuler: "Cancel",
+      archivee: "archived", quarantaine: "quarantined", accepter: "Accept", refuser: "Refuse", annuler: "Cancel",
       active: "on", desactivee: "off",
       autoTexte: function (p) {
         return "A “robot” can accept without waiting a <b>new</b> base that meets every criterion: free name, no exclusion, position in the allowed area" +
@@ -186,6 +186,8 @@
     var pipes = r.pipelines || [], noms = proposees(r), exists = !!r.existing_base, k = cleId(r.id);
     var base = pipes.length > 1 ? esc(noms.join(", ")) + " · " + x.nRecepteurs(pipes.length)
       : noms[0] ? esc(noms[0]) + " · " + (exists ? x.existante : x.nouvelle) : x.aucune;
+    var blocage = r.existing_base === "archived" ? x.archivee : r.existing_base === "quarantine" ? x.quarantaine : "";
+    if (blocage) { base += " · " + blocage; }
     var rec = (r.receivers || []).length ? esc(r.receivers.join(", ")) : x.nonIndique;
     var pos = typeof r.lat === "number" && typeof r.lon === "number" ? S.nb(r.lat, lg, 2) + "°, " + S.nb(r.lon, lg, 2) + "° · " + x.environ : x.nonIndiquee;
     var logi = [r.edition, r.version].filter(Boolean).join(" ") || "—";
@@ -199,7 +201,7 @@
       S.champ(idc, x.codeLu, S.brouillon(idc, ""), { aide: x.codeAide, etat: S.modifie(idc, ""), attrs: ' autocomplete="off" maxlength="12" data-pa-code="' + esc(r.id) + '"' }) +
       '<label style="display:flex;gap:10px;align-items:center;margin-top:10px;font-size:13.5px;color:var(--ink2)"><input type="checkbox"' + (creer ? " checked" : "") +
       ' data-pa-creer="' + esc(r.id) + '" style="width:18px;height:18px">' + (pipes.length > 1 ? x.creerN : x.creer1) + "</label>" +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: blocage ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
   }
   function panneauAuto(d, lg, x) {
     var a = d.auto;
@@ -231,8 +233,8 @@
   }
   function decisions(recent, lg, x) {
     var l = recent.map(function (r) {
-      var auto = r.decided_how === "auto" && (r.state === "accepted" || r.state === "done");
-      var etat = auto ? x.valideeAuto : x.etats[r.state] || r.state;
+      var auto = r.decided_how === "auto" && (r.state === "accepted" || r.state === "done" || r.state === "expired");
+      var etat = auto && r.state !== "expired" ? x.valideeAuto : x.etats[r.state] || r.state;
       var sorte = r.state === "done" || r.state === "accepted" ? "ok" : r.state === "refused" ? "err" : "mut";
       return '<tr><td>' + esc(nomStation(r, x)) + '<div style="font-family:' + MONO + ';font-size:12px;color:var(--mut)">' + esc(r.peer_ip || "") + "</div></td>" +
         '<td class="m">' + (r.mountpoint ? '<a href="base.html#' + encodeURIComponent(r.mountpoint) + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + esc(r.mountpoint) + "</a>" : "—") +

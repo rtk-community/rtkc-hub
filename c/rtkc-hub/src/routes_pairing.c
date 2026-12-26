@@ -15,6 +15,7 @@
 #include "b64.h"
 #include "gnss_codec/gc_geo.h"
 #include "castercfg.h"
+#include "noms_montages.h"
 #include "garde.h"
 #include "json.h"
 #include "log.h"
@@ -529,38 +530,42 @@ static int link_bases(mh_ctx *c, mh_db *db, json_t *pairs, bool create, bool has
 			goto out;
 		}
 		const char *v[1] = {mp};
-		static const unsigned t[1] = {MH_OID_TEXT};
-		PGresult *r = mh_qt(db, SQL_PAIRING_LINK_EXISTS, 1, v, nullptr, t);
-		bool exists = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
-		if (mh_tx_step(c, db, r) != 0)
+		PGresult *r = mh_q(db, "SELECT state FROM bases WHERE mountpoint=$1 FOR UPDATE", 1, v, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_rollback(db);
+			mh_db_error(c, r);
+			PQclear(r);
 			goto out;
-		bool created = !exists && create;
-		if (created) {
-			r = mh_qt(db, SQL_PAIRING_HUB_STREAM, 1, v, nullptr, t);
-			bool named = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
-			if (mh_tx_step(c, db, r) != 0)
-				goto out;
-			if (named) {
-				mh_db_rollback(db);
+		}
+		bool exists = PQntuples(r) > 0;
+		const char *etat = exists ? PQgetvalue(r, 0, 0) : "";
+		bool archivee = !strcmp(etat, "archived"), quarantaine = !strcmp(etat, "quarantine");
+		PQclear(r);
+		if (archivee || quarantaine) {
+			mh_db_rollback(db);
+			snprintf(m, sizeof m, "la base %s est %s : changez son état dans sa fiche, puis acceptez",
+				 mp, archivee ? "archivée" : "en quarantaine");
+			mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
+			goto out;
+		}
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, exists, false, false);
+		if (pris != MH_NOM_LIBRE) {
+			mh_db_rollback(db);
+			if (pris == MH_NOM_ERREUR)
+				mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
+			else {
 				snprintf(m, sizeof m, "le nom « %s » est déjà pris", mp);
 				mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
-				goto out;
 			}
+			goto out;
+		}
+		bool created = !exists && create;
+		if (created) {
 			/* create_base_tx */
 			if (!mh_valid_mountpoint(mp, mpl)) {
 				mh_db_rollback(db);
 				mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
 					     "nom de base invalide (lettres, chiffres, _ - . ; 100 car. max)", 0);
-				goto out;
-			}
-			r = mh_qt(db, SQL_PAIRING_BASE_TAKEN, 1, v, nullptr, t);
-			bool taken = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
-			if (mh_tx_step(c, db, r) != 0)
-				goto out;
-			if (taken) {
-				mh_db_rollback(db);
-				snprintf(m, sizeof m, "la base « %s » existe déjà", mp);
-				mh_api_error(c, MH_E_CONFLICT, nullptr, m, 0);
 				goto out;
 			}
 			char pw[17], la[40], lo[40];
@@ -667,14 +672,10 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 		}
 		bool exists = mh_db_bool(r, 0, 0);
 		PQclear(r);
-		r = mh_qt(db, SQL_PAIRING_HUB_STREAM, 1, v2, nullptr, t);
-		if (!mh_db_ok(r)) {
-			PQclear(r);
+		enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, v2[0], false, false, false);
+		if (pris == MH_NOM_ERREUR)
 			goto fail;
-		}
-		bool named = mh_db_bool(r, 0, 0);
-		PQclear(r);
-		free_ = free_ && !exists && !named;
+		free_ = free_ && !exists && pris == MH_NOM_LIBRE;
 	}
 	bool has_pos = !is_null(row, 0, 4) && !is_null(row, 0, 5);
 	double lat = has_pos ? strtod(PQgetvalue(row, 0, 4), nullptr) : 0, lon = has_pos ? strtod(PQgetvalue(row, 0, 5), nullptr) : 0;
@@ -785,8 +786,8 @@ static bool try_accept(mh_ctx *c, mh_db *db, const char *id)
 	policy_free(&p);
 	if (r != 1)
 		return false;
-	char err[256];
-	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) != 0)
+	char err[256] = "";
+	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
 		mh_warn("appairage automatique %s : caster non rechargé : %s", id, err);
 	char key[160];
 	snprintf(key, sizeof key, "pairing:%s", id);
@@ -1713,7 +1714,7 @@ void mh_h_pairing_auto_cancel(mh_ctx *c)
 	}
 	const char *state = PQgetvalue(row, 0, 0);
 	if (is_null(row, 0, 1) || strcmp(PQgetvalue(row, 0, 1), "auto") != 0 ||
-	    (strcmp(state, "accepted") != 0 && strcmp(state, "done") != 0)) {
+	    (strcmp(state, "accepted") != 0 && strcmp(state, "done") != 0 && strcmp(state, "expired") != 0)) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "seule une validation automatique encore en place s'annule ici", 0);
 		goto out;
 	}
@@ -1728,13 +1729,13 @@ void mh_h_pairing_auto_cancel(mh_ctx *c)
 		}
 	}
 	if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_TOKENS, 1, v, nullptr, t)) != 0 ||
-	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_BASES, 1, v, nullptr, t)) != 0) {
+	    mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_LINK_BASES SQL_BASE_SANS_STATION, 1, v, nullptr, t)) != 0) {
 		tx = false;
 		goto out;
 	}
 	if (created && mp) {
 		const char *vm[1] = {mp};
-		if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_BASE, 1, vm, nullptr, t)) != 0) {
+		if (mh_tx_step(c, db, mh_qt(db, SQL_PAIRING_CANCEL_BASE SQL_BASE_SANS_STATION, 1, vm, nullptr, t)) != 0) {
 			tx = false;
 			goto out;
 		}

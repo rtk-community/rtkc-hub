@@ -10,6 +10,7 @@
 
 #include "age_corrections.h"
 #include "castercfg.h"
+#include "noms_montages.h"
 #include "json.h"
 #include "log.h"
 #include "messages_hub.h"
@@ -695,6 +696,16 @@ void mh_h_ops_list_transforms(mh_ctx *c)
 	mh_db_release(c->app->db, db);
 }
 
+static void appliquer_relais(mh_ctx *c, mh_db *db, json_t *reponse)
+{
+	char err[512] = "";
+	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0) {
+		mh_warn("configuration du caster après changement d'un relais : %s", err);
+		json_object_set_new(reponse, "warning", json_string("Modification enregistrée, configuration du caster non appliquée."));
+	}
+	mh_resp_json(c, 200, reponse);
+}
+
 /* DELETE /api/v1/transforms/{id} */
 void mh_h_ops_delete_transform(mh_ctx *c)
 {
@@ -723,10 +734,7 @@ void mh_h_ops_delete_transform(mh_ctx *c)
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 		goto done;
 	}
-	char err[512];
-	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
-		mh_info("configuration du caster après suppression d'un relais : %s", err);
-	mh_resp_json(c, 200, json_pack("{s:b}", "ok", true));
+	appliquer_relais(c, db, json_pack("{s:b}", "ok", true));
 done:
 	mh_user_free(&u);
 out:
@@ -768,20 +776,15 @@ void mh_h_ops_create_transform(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, e, 0);
 		goto fields;
 	}
-	const char *v1[1] = {f[2].s};
-	static const unsigned t1[1] = {MH_OID_TEXT};
-	PGresult *r = mh_qt(db, SQL_TRANSFORM_TARGET_IS_BASE, 1, v1, nullptr, t1);
-	if (!mh_db_ok(r)) {
-		mh_db_error(c, r);
-		PQclear(r);
+	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, f[2].s, false, false, true);
+	if (pris != MH_NOM_LIBRE) {
+		if (pris == MH_NOM_ERREUR)
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
+		else
+			mh_api_error(c, MH_E_CONFLICT, nullptr, pris == MH_NOM_BASE ? "le mountpoint cible est déjà une base" : "ce mountpoint est déjà pris", 0);
 		goto fields;
 	}
-	bool exists = PQntuples(r) > 0;
-	PQclear(r);
-	if (exists) {
-		mh_api_error(c, MH_E_CONFLICT, nullptr, "le mountpoint cible est déjà une base", 0);
-		goto fields;
-	}
+	PGresult *r;
 	char pw[21];
 	if (mh_rules_text(&x, &rt) != 0 || mh_random_token(pw, 20) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
@@ -800,10 +803,7 @@ void mh_h_ops_create_transform(mh_ctx *c)
 	}
 	int64_t id = mh_db_i64(r, 0, 0);
 	PQclear(r);
-	char err[512];
-	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
-		mh_info("configuration du caster après création d'un relais : %s", err);
-	mh_resp_json(c, 200, json_pack("{s:I}", "id", (json_int_t)id));
+	appliquer_relais(c, db, json_pack("{s:I}", "id", (json_int_t)id));
 fields:
 	mh_fields_free(f, 5);
 done:
@@ -838,6 +838,19 @@ void mh_h_ops_update_transform(mh_ctx *c)
 	char ids[32];
 	mh_i64s(id, ids);
 	PGresult *r;
+	if (!f[0].present && !f[1].present && !f[2].present) {
+		const char *v[] = {ids};
+		r = mh_q(db, "SELECT 1 FROM transform_rules WHERE id=$1", 1, v, nullptr);
+		if (!mh_db_ok(r) || !PQntuples(r)) {
+			if (!mh_db_ok(r))
+				mh_db_error(c, r);
+			else
+				mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+			PQclear(r);
+			goto fields;
+		}
+		PQclear(r);
+	}
 	if (f[1].present) {
 		char vb[160];
 		const char *e = mh_rules_validate(&x, vb, sizeof vb);
@@ -857,6 +870,11 @@ void mh_h_ops_update_transform(mh_ctx *c)
 			PQclear(r);
 			goto fields;
 		}
+		if (!mh_relais_modifie(r)) {
+			PQclear(r);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+			goto fields;
+		}
 		PQclear(r);
 	}
 	if (f[0].present) {
@@ -870,6 +888,11 @@ void mh_h_ops_update_transform(mh_ctx *c)
 			PQclear(r);
 			goto fields;
 		}
+		if (!mh_relais_modifie(r)) {
+			PQclear(r);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+			goto fields;
+		}
 		PQclear(r);
 	}
 	if (f[2].present) {
@@ -881,12 +904,14 @@ void mh_h_ops_update_transform(mh_ctx *c)
 			PQclear(r);
 			goto fields;
 		}
+		if (!mh_relais_modifie(r)) {
+			PQclear(r);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+			goto fields;
+		}
 		PQclear(r);
 	}
-	char err[512];
-	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
-		mh_info("configuration du caster après modification d'un relais : %s", err);
-	mh_resp_json(c, 200, json_pack("{s:b}", "ok", true));
+	appliquer_relais(c, db, json_pack("{s:b}", "ok", true));
 fields:
 	mh_fields_free(f, 3);
 done:

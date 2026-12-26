@@ -391,6 +391,18 @@
  "requetes": [
   {
    "scenarios": [
+    "relais"
+   ],
+   "requetes": [
+    "modifier : inconnu (ok sans effet)"
+   ],
+   "contrat": "relais_etat",
+   "raison": "Un relais inconnu ne peut pas être modifié.",
+   "decision": "Vérifier le refus 404 pour le seul relais inconnu. La suppression du relais arrêté reste comparée à la référence.",
+   "commit": "fbe42e5"
+  },
+  {
+   "scenarios": [
     "aide"
    ],
    "requetes": [
