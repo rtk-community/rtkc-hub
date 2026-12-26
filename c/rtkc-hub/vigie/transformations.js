@@ -226,7 +226,7 @@
       else if (tel) {
         corps = liste.map(function (x) {
           var e = etatDe(x);
-          return VR.ligneTel(esc(x.source_mount) + " → " + esc(x.target_mount), VR.point(e[0], t.etat[e[1]]), esc(x.name));
+          return VR.ligneTel(esc(x.name), VR.point(e[0], t.etat[e[1]]), esc(x.source_mount) + " → " + esc(x.target_mount));
         }).join("");
       } else {
         corps = '<div class="tbl"><table style="min-width:800px"><thead><tr>' + t.cols.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
@@ -238,8 +238,22 @@
       }
       var x = liste.find(function (y) { return y.id === choix; });
       var msg = message && !message.ici ? VR.message(message.sorte, message.texte) : "";
+      // Un arrêt volontaire n'est pas un défaut. Afficher aussi les états non lus.
+      var bilan = "";
+      if (liste.length) {
+        var comptes = {};
+        liste.forEach(function (flux) {
+          var cle = etatDe(flux)[1];
+          comptes[cle] = (comptes[cle] || 0) + 1;
+        });
+        var attention = comptes.attente || comptes.erreur || comptes.regles;
+        var etat = attention ? ' data-etat="warn"' : comptes.inconnu || !comptes.marche ? "" : ' data-etat="ok"';
+        bilan = '<div class="bilan-page"' + etat + '>' + Object.keys(comptes).map(function (cle) {
+          return t.etat[cle] + " · " + VR.nombre(comptes[cle], lg);
+        }).join("   /   ") + "</div>";
+      }
       var edite = choix !== null && (x || choix === "nouvelle");
-      return VR.ph(t.titre, t.phrase, actions) + VR.rang2(lg, "transformations.html", VR.eteints(d.vbs)) + msg + '<div class="g"><section class="p c12">' + VR.tete("recharger", t.titre, d.liste ? esc(VR.nombre(liste.length, lg)) : null) + corps + "</section>" +
+      return VR.ph(t.titre, t.phrase, actions) + VR.rang2(lg, "transformations.html", VR.eteints(d.vbs)) + bilan + msg + '<div class="g"><section class="p c12 tr-flux">' + VR.tete("recharger", t.titre, d.liste ? esc(VR.nombre(liste.length, lg)) : null) + corps + "</section>" +
         (edite ? editeur(lg, t, d, x, op) : "") + "</div>" + (edite ? plus(t, d, x, op, liste) : "");
     },
     brancher: function (main, d, o) {

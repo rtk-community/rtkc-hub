@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
 - Vigie. Le Rover public regroupe les options du récepteur et les relevés. Le sommaire du manuel se replie sur les petits écrans.
 - Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
 - Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.

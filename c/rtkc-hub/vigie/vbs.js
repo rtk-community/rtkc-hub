@@ -711,7 +711,7 @@
   function allume(lg, t, v, d) {
     var b = v.bases || {}, s = v.sessions || {}, f = v.files || {};
     var fic = function (x) { return x && x.present ? t.present : t.absent; };
-    return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g">' +
+    return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g" data-vbs="haut">' +
       '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat, pastille(t, v)) +
         kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) +
         kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + "</section>" +

@@ -541,3 +541,20 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub :is(#tl-publier,.save-donnees button):disabled{
   background:var(--p2)!important;color:var(--ink2)!important;border-color:var(--line)!important}
 .app.pages-hub .main:has(.sections-comptes) .c5 .tbl th{white-space:nowrap!important}
+
+/* Réseau : séparer le dernier relevé du réglage qui le produit. */
+.pages-hub .cs-mesures{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pages-hub .cs-valeur{display:grid;align-content:center;gap:4px;flex:1 1 158px;min-height:76px;padding:12px;border-radius:12px;background:var(--fond-rubrique)}
+.pages-hub .cs-valeur>span:first-child{color:var(--ink2);font-size:13px}
+.pages-hub .cs-valeur>span+span{font-weight:600;line-height:1.55}
+.pages-hub .cs-accords{padding:10px 12px;border-radius:10px;background:var(--fond-rubrique)}
+.pages-hub .cs-mesures>.bilan-page{flex:1 0 100%;min-width:0}
+.pages-hub .cs-onglets{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+.pages-hub .cs-onglets a{max-width:100%;white-space:normal}
+.pages-hub .cs-onglets+.g .fs label:has(input[type=radio]:checked){box-shadow:inset 3px 0 var(--rubrique)}
+.pages-hub .tr-flux td:nth-child(2){font-weight:600;color:var(--ink)}
+.pages-hub [data-vbs=legende],.pages-hub [data-vbs=legende-bases]{padding:10px 12px;background:var(--p2);border-radius:10px}
+.pages-hub [data-vbs=haut] [data-vbs=etat],.pages-hub [data-vbs=haut] [data-vbs=observe]{border-color:color-mix(in srgb,var(--rubrique) 40%,var(--line))}
+.pages-hub [data-vbs=haut] [data-vbs=rover]{flex-wrap:wrap}
+.pages-hub [data-vbs=fictif]{background:var(--fond-rubrique)}
+.pages-hub :is([data-vbs=decision],[data-vbs=couverture])>div>h2+span{white-space:normal!important;line-height:1.5}
