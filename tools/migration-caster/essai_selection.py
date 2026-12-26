@@ -168,12 +168,12 @@ cas['inconnu'] = ('', parametres(etrf), inconnu)
 
 
 
-def signal(gps, epoch):
-    '''Un satellite, une et une seule cellule MSM7 de signal GPS choisi.'''
-    t = s.msm_essai(1077, False, epoch=epoch)
+def signal(identifiant, epoch, type_msm=1077):
+    '''Un satellite, une et une seule cellule MSM7 du signal choisi.'''
+    t = s.msm_essai(type_msm, False, epoch=epoch)
     m = int.from_bytes(t[3:-3], 'big')
     decalage = 8 * (len(t) - 6) - 169
-    m = (m & ~(0xffffffff << decalage)) | ((1 << (32 - gps)) << decalage)
+    m = (m & ~(0xffffffff << decalage)) | ((1 << (32 - identifiant)) << decalage)
     entete = t[:3] + m.to_bytes(len(t) - 6, 'big')
     return entete + s.crc24q(entete).to_bytes(3, 'big')
 
@@ -199,6 +199,66 @@ def frequences(travail, proc):
 
 
 cas['frequences'] = ('', parametres('near-bands=L1+L2'), frequences)
+
+
+def multiconstellation(travail, proc):
+    with base(1) as a, base(2) as b:
+        meta = s.trame(1005, 19)
+        with rover() as r:
+            a.sendall(meta)
+            recoit(r, meta, True, 'bandes inconnues des deux côtés, choix habituel')
+        g2 = signal(9, 10905456, 1087)
+        e5a = signal(24, 123456, 1097)
+        b1c = signal(32, 109456, 1127)
+        # Identifiant 32 également valable en GPS, mais sur une autre bande.
+        b.sendall(g2 + e5a + signal(32, 123456))
+        with rover() as r:
+            a.sendall(meta)
+            recoit(r, meta, True, 'profil incomplet malgré le même numéro de signal')
+        b.sendall(b1c)
+        with rover() as r:
+            b.sendall(b1c)
+            recoit(r, b1c, True, 'GLONASS G2, Galileo E5a et BeiDou B1C')
+
+
+cas['constellations'] = ('', parametres('near-bands=G2+E5a+B1C'), multiconstellation)
+
+
+def profil_invalide(travail, proc):
+    with base(1) as a, base(2) as b:
+        l1 = signal(2, 123456)
+        b.sendall(l1)
+        with rover() as r:
+            f = signal(8, 123456)
+            a.sendall(f)
+            recoit(r, f, True, 'une bande inconnue désactive toute la préférence')
+
+
+cas['profil-invalide'] = ('', parametres('near-bands=L1+inconnue'), profil_invalide)
+
+
+def expiration(travail, proc):
+    with base(1) as a, base(2) as b:
+        meta = s.trame(1005, 19)
+        l1 = signal(2, 123456)
+        b.sendall(l1 + signal(8, 123456))
+        a.sendall(l1)
+        with rover() as r:
+            b.sendall(l1)
+            recoit(r, l1, True, 'profil complet avant expiration')
+        # La base proche alterne observations lentes et métadonnées. Sur
+        # l’autre base, seule L1 reste active, sans renouveler L2.
+        for i in range(1, 8):
+            time.sleep(4.5)
+            suite = signal(2, 123456 + i * 4500)
+            a.sendall(meta + (suite if i % 4 == 0 else b''))
+            b.sendall(suite)
+        with rover() as r:
+            a.sendall(suite)
+            recoit(r, suite, True, 'L2 expirée, retour à la base lente et mixte')
+
+
+cas['expiration'] = ('', parametres('near-bands=L1+L2'), expiration)
 
 
 def main():

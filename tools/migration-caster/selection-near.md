@@ -43,11 +43,15 @@ Parmi les bases autorisées dans le rayon et le repère demandés, la préféren
 va aux bases où chaque bande demandée a une cellule MSM active depuis moins de
 30 secondes. Viennent ensuite la qualification éventuelle, puis la distance et
 l’hystérésis. Si le profil manque partout, le choix habituel reste disponible.
-Le contenu diffusé ne subit aucune conversion supplémentaire.
+Si les observations sont inconnues sur toutes les bases, la préférence est neutre.
+Chaque bande expire séparément. Un identifiant de signal identique sur une autre
+constellation ne compte pas. E5 (Galileo, bande combinée), B2b (BeiDou), QZSS,
+SBAS et NavIC ne font pas partie de ces profils. Le contenu diffusé ne subit
+aucune conversion supplémentaire.
 
 ## Vérification locale
 
 Depuis la racine du dépôt, après avoir préparé le caster en mode essais et compilé
 `build/test/caster`, lancer `python3 tools/migration-caster/essai_selection.py DOSSIER_PREPARE`.
-Les points de montage et les trames sont synthétiques. Le scénario de fraîcheur
-attend un peu plus de 30 secondes.
+Les points de montage et les trames sont synthétiques. Les scénarios de fraîcheur et
+d’expiration attendent chacun un peu plus de 30 secondes.
