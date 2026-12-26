@@ -273,7 +273,7 @@
     var bilan = "";
     if (!VA.enErreur(d.propositions) && Array.isArray(d.propositions.proposals)) {
       var n = d.propositions.proposals.filter(function (p) { return p.status === "pending"; }).length;
-      bilan = VA.bilan(t.attente + " · " + VA.nb(n, lg), n ? "warn" : "ok");
+      bilan = VA.bilan(t.attente + " · " + VA.nb(n, lg), n ? "warn" : "");
     }
     return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + VA.entetePage(t.titre, t.intro, "") + bilan +
       '<div class="g">' + carteInterne(lg, t, d) + carteComptes(lg, t, d) + "</div>" +

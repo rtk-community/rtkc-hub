@@ -226,7 +226,7 @@
     var dc = toutes ? toutes.filter(function (b) { return b.decipede_id; }) : null;
     var libres = toutes ? toutes.filter(function (b) { return b.origin === "local" && !b.decipede_id; }).map(function (b) { return b.mountpoint; }) : [];
     var bouton = admin(d) ? S.bouton(x.renouveler, { icone: "relancer", act: "renouveler" }) : "";
-    var bilan = Array.isArray(d.vues) && d.vues.length ? '<div class="bilan-page" data-etat="warn">' + x.vues + " · " + S.nb(d.vues.length, lg) + "</div>" : "";
+    var bilan = Array.isArray(d.vues) && d.vues.length ? '<div class="bilan-page">' + x.vues + " · " + S.nb(d.vues.length, lg) + "</div>" : "";
     return S.enTete(x.titre, x.desc, bouton) + bilan + '<div class="g decipede-panneaux">' + panneauVues(d, lg, x, libres) + panneauReseau(d, lg, x) + panneauBases(d, lg, x, dc) + "</div>" +
       S.ajouts(ajouts(d, lg, x, dc));
   }
