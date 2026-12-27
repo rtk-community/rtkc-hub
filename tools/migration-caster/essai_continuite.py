@@ -346,6 +346,16 @@ def remplacante_tardive(travail, proc):
             s.verifie(trajet(travail) == ["BASE1", "BASE2"], "base proche morte, voisine en retard gardée")
 
 
+def retard_puis_mort(travail, proc):
+    # BASE1 en retard se fige ensuite : sa voisine, toujours à 15 s, est rejointe comme pour
+    # une base figée. L'heure stricte ne sert qu'à quitter une base qui émet encore.
+    with source(1) as a, source(2) as b, client() as r:
+        emettre(16, (a, 7, 45), (b, 8, 15))
+        s.verifie(trajet(travail) == ["BASE1"], "retard, voisine à 15 s : base proche gardée")
+        emettre(38, (a, 7, None), (b, 8, 15))
+        s.verifie(bases(r)[-1:] == [8], "retard puis arrêt : voisine à 15 s rejointe")
+
+
 def route(travail, avant, apres, arret=False):
     """BASE1 figée (`arret`) ou en retard de 45 s, rover immobile, puis sur la route de BASE3 avec
     une position par seconde. Deux bases lointaines à 15 s de cadence reviennent tour à tour."""
@@ -614,7 +624,7 @@ def table_lointaines():
 
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
-            arrivee, rechute_servie, rechute_remplacante, remplacante_tardive)
+            arrivee, rechute_servie, rechute_remplacante, remplacante_tardive, retard_puis_mort)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,

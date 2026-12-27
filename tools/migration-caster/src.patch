@@ -816,7 +816,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..62a2385 100644
+index c7b1ce8..e0fd6ae 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -332,0 +333,56 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -852,7 +852,7 @@ index c7b1ce8..62a2385 100644
 +		if ((emet && degradee) || !base_emet(b) || !b->progression || heure - b->derniere_avance > 35) {
 +			continue;
 +		}
-+		if (premiere->retard && !servie && (!b->derniere_fraiche || heure - b->derniere_fraiche > 10)) {
++		if (emet && !servie && premiere->retard && (!b->derniere_fraiche || heure - b->derniere_fraiche > 10)) {
 +			continue;
 +		}
 +		float d = near_distance(c->near_pos, a->pos);
