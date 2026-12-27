@@ -2738,8 +2738,9 @@ ok "RINEX 4.02 natif : observations ($(basename "$RNX")) relues par georinex, na
 
 echo "== archive des enregistrements (UBX0) : liste, téléchargement identique, chemins hors dossier refusés, suppression gardée par la connexion"
 curl -fsS 127.0.0.1:18103/api/records > "$W/ubx/records.json" || fail "enregistrements illisibles"
-RC_DAY=$(json '[r for r in d["recordings"] if r["kind"] == "rinex"][0]["days"][0]["day"]' < "$W/ubx/records.json")
-RC_FILE=$(json '[f["name"] for f in [r for r in d["recordings"] if r["kind"] == "rinex"][0]["days"][0]["files"] if f["name"].endswith("_MO.rnx.gz")][0]' < "$W/ubx/records.json") || fail "archive : fichier RINEX absent de la liste : $(cut -c1-500 "$W/ubx/records.json")"
+# Juste après minuit UTC, le jour qui commence est listé sans fichier : jour le plus récent qui en a un.
+RC_FILE=$(json '[f["name"] for day in [r for r in d["recordings"] if r["kind"] == "rinex"][0]["days"] for f in day["files"] if f["name"].endswith("_MO.rnx.gz")][0]' < "$W/ubx/records.json") || fail "archive : fichier RINEX absent de la liste : $(cut -c1-500 "$W/ubx/records.json")"
+RC_DAY=$(json '[day["day"] for day in [r for r in d["recordings"] if r["kind"] == "rinex"][0]["days"] if any(f["name"].endswith("_MO.rnx.gz") for f in day["files"])][0]' < "$W/ubx/records.json")
 curl -fsS -o "$W/ubx/dl.rnx.gz" "127.0.0.1:18103/api/records/file?pipeline=base&index=2&path=$RC_DAY/$RC_FILE" || fail "archive : téléchargement"
 python3 -c "import gzip,sys; sys.exit(0 if gzip.open(sys.argv[1],'rt').readline().startswith('     4.02') else 1)" "$W/ubx/dl.rnx.gz" || fail "archive : fichier téléchargé illisible"
 # Conformité au format RINEX 4.02 et rapport par satellite (contrôle de la station).
