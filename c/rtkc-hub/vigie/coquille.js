@@ -30,7 +30,9 @@ var Vigie = (function () {
   // lien sortant : seule l'ancre déjà reçue est lue.
   var REPRISES = {
     "apercu": "accueil.html", "bases": "bases.html", "monitoring": "signal.html", "bases/moderation": "bases-moderation.html",
-    "bases/appairages": "appairages.html", "banc": "banc.html", "bases/decipede": "decipede.html", "rovers": "rovers.html",
+    "bases/appairages": "appairages.html", "bases/appairages/demandes": "appairages.html#demandes",
+    "bases/appairages/auto": "appairages.html#auto", "bases/appairages/invitations": "appairages.html#invitations",
+    "banc": "banc.html", "bases/decipede": "decipede.html", "rovers": "rovers.html",
     "carte": "rovers-carte.html", "rovers/moderation": "rovers-moderation.html", "rovers/appareils": "appareils.html",
     "alertes": "alertes.html", "rapports": "rapports.html", "ia": "agents.html", "stats": "statistiques.html",
     "caster": "caster.html", "monitoring/flux": "flux.html", "sessions": "sessions.html", "relais": "transformations.html",

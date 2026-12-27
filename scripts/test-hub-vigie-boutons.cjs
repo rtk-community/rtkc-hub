@@ -35,7 +35,7 @@ function ok(cond, quoi) {
   if (cond) { console.log('ok    ' + quoi); } else { console.log('ÉCHEC ' + quoi); ECHECS.push(quoi); }
 }
 
-const PAGES = ['mises-a-jour.html', 'sauvegarde.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'comptes.html#roles', 'comptes.html#ia', 'comptes.html#appareils', 'decipede.html', 'disques.html',
+const PAGES = ['mises-a-jour.html', 'sauvegarde.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'appairages.html#auto', 'appairages.html#decisions', 'appairages.html#liees', 'appairages.html#invitations', 'casters-publics.html', 'comptes.html', 'comptes.html#roles', 'comptes.html#ia', 'comptes.html#appareils', 'decipede.html', 'disques.html',
   'dns-repartition.html', 'ginan.html', 'secours.html', 'secours.html#etat', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.

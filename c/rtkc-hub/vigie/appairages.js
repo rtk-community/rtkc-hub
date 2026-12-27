@@ -19,7 +19,10 @@
   "use strict";
   var S = Systeme, esc = Vigie.esc;
   var MONO = S.MONO, DISP = S.DISP;
-  var st = { apres: "", pages: [], remplacer: {}, mfa: false };
+  var st = { apres: "", pages: [], remplacer: {}, mfa: false, fichiers: null };
+  // Onglets de la page, dans l'adresse (« appairages.html#auto ») : un onglet montre seulement son contenu.
+  // « #pa-liees », ancre de la page d'avant, mène aussi à son onglet.
+  var ONGLETS = ["demandes", "auto", "decisions", "liees", "invitations"];
   var SCOPES = ["status:read", "telemetry:write", "reference:declare", "metadata:write", "operations:read", "receiver:update"];
 
   var T = {
@@ -51,6 +54,7 @@
       videAuto: " La validation automatique est active.",
       reserve: "Réservé aux opérateurs et administrateurs", reserveX: "Les demandes d’appairage se voient avec un compte opérateur ou administrateur.",
       illisible: "Les demandes n’ont pas pu être lues. La liste n’est pas vide : elle n’est pas connue.",
+      decisionsInconnues: "Les décisions n’ont pas pu être lues.", nbInconnu: "nombre de demandes inconnu",
       tapez: "Tapez le code affiché sur la Station.",
       nomBase: "Nom de la base", nomBaseR: function (p) { return "Récepteur " + p + " → nom de la base"; },
       accepte: "Appairage accepté.",
@@ -90,7 +94,7 @@
       excl: "Exclusions, une par ligne : début d’adresse IP (203.0.113.), morceau du nom de la Station, ou nom de base",
       enregistrer: "Enregistrer", reserveAdmin: "Réglage réservé aux administrateurs.",
       zoneMal: "Zone : latitude, longitude et rayon, ou les trois vides.", autoActive: "Validation automatique active.", autoCoupee: "Validation automatique désactivée.",
-      autoJournal: "Chaque validation automatique est inscrite au journal, signalée par une alerte « validée automatiquement » et peut être annulée dans « Décisions des dernières 24 h ».",
+      autoJournal: "Chaque validation automatique est inscrite au journal, signalée par une alerte « validée automatiquement » et peut être annulée dans <a href=\"#decisions\">« Décisions des dernières 24 h »</a>.",
       invitations: "Invitations du parc", invitationsX: "Une invitation par Station. Les accès déjà créés se gèrent dans la fiche de la base.",
       pmCol: "Point de montage", invCol: "Invitation", echeance: "Échéance", acces: "Accès", gerer: "Gérer les accès de la base",
       invEtats: { issued: "À installer", claimed: "Confirmation attendue", confirmed: "Appairée", revoked: "Révoquée", expired: "Expirée" },
@@ -131,6 +135,7 @@
       videAuto: " Automatic approval is on.",
       reserve: "Reserved to operators and administrators", reserveX: "Pairing requests are visible with an operator or administrator account.",
       illisible: "Requests could not be read. The list is not empty: it is unknown.",
+      decisionsInconnues: "Decisions could not be read.", nbInconnu: "number of requests unknown",
       tapez: "Type the code shown on the Station.",
       nomBase: "Base name", nomBaseR: function (p) { return "Receiver " + p + " → base name"; },
       accepte: "Pairing accepted.",
@@ -169,7 +174,7 @@
       excl: "Exclusions, one per line: start of an IP address (203.0.113.), part of the Station name, or base name",
       enregistrer: "Save", reserveAdmin: "Setting reserved to administrators.",
       zoneMal: "Area: latitude, longitude and radius, or all three empty.", autoActive: "Automatic approval on.", autoCoupee: "Automatic approval off.",
-      autoJournal: "Each automatic approval is logged, reported by an “approved automatically” alert and can be cancelled in “Decisions of the last 24 h”.",
+      autoJournal: "Each automatic approval is logged, reported by an “approved automatically” alert and can be cancelled in <a href=\"#decisions\">“Decisions of the last 24 h”</a>.",
       invitations: "Fleet invitations", invitationsX: "One invitation per Station. Access already created is managed on the base page.",
       pmCol: "Mountpoint", invCol: "Invitation", echeance: "Due", acces: "Access", gerer: "Manage the base’s access",
       invEtats: { issued: "To install", claimed: "Awaiting confirmation", confirmed: "Paired", revoked: "Revoked", expired: "Expired" },
@@ -201,6 +206,13 @@
   function ok(x) { return !!x && !x.erreur; }
   function role(d) { return d.me && d.me.role ? d.me.role : ""; }
   function admin(d) { return role(d) === "admin"; }
+  // Un propriétaire ou un lecteur n'a que « Demandes », qui dit à qui la page est réservée. Une autre
+  // lecture en échec ne retire aucun onglet.
+  function ongletsDe(d) {
+    return role(d) === "owner" || role(d) === "viewer" || (d.pairing && d.pairing.statut === 403) ? ["demandes"] : ONGLETS;
+  }
+  function ancre() { return location.hash.replace(/^#(pa-)?/, ""); }
+  function onglet(d) { var k = ancre(); return ongletsDe(d).indexOf(k) >= 0 ? k : "demandes"; }
   function cleId(id) { return String(id).replace(/[^A-Za-z0-9_-]/g, "_"); }
   function nomStation(r, x) { return r.name || x.sansNom; }
 
@@ -239,7 +251,12 @@
     });
   }
   function arretee(b) { return !!b && (b.state === "archived" || b.state === "quarantine"); }
-  function carte(r, lg, x) {
+  // Largeur de la carte i sur n : trois par ligne, et la dernière ligne toujours pleine.
+  function largeurCarte(i, n) {
+    if (n === 1) { return "c12"; }
+    return i >= n - (n % 3 === 1 ? 4 : n % 3 === 2 ? 2 : 0) ? "c6" : "c4";
+  }
+  function carte(r, lg, x, largeur) {
     var pipes = r.pipelines || [], noms = proposees(r), exists = !!r.existing_base, k = cleId(r.id), ex = existantes(r);
     // Un nom gardé après déliaison sera repris sur accord, sans remplacer une autre Station.
     var premiere = (r.existing_bases || [])[0], suggestions = r.suggested_mountpoints || [];
@@ -292,12 +309,12 @@
       return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), valeur,
         { attrs: ' maxlength="100" data-pa-mp' + (c || conserve ? " readonly" : " required") });
     }).join("");
-    return '<section class="p c4 demande-station"' + (interdit ? ' data-pa-bloquees="' + esc(JSON.stringify(bloquees)) + '"' : "") + '><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
-      ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + "</div>" +
+    return '<section class="p ' + largeur + ' demande-station"' + (interdit ? ' data-pa-bloquees="' + esc(JSON.stringify(bloquees)) + '"' : "") + '><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
+      ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + '</div><div class="demande-corps"><div>' +
       S.cle(pipes.length > 1 ? x.basesProposees : x.baseProposee, base) + S.cle((r.receivers || []).length > 1 ? x.recepteurs : x.recepteur, rec) +
       S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) +
       '<details class="base-pli"><summary>' + (lg === "en" ? "Request details" : "Détails de la demande") + "</summary>" +
-      S.cle(x.logiciel, esc(logi)) + S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) + "</details>" +
+      S.cle(x.logiciel, esc(logi)) + S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) + "</details></div><div>" +
       champs + choix + (aSaisir.length && !interdit ?
         S.cle(fr ? "Suggestions de noms libres" : "Suggested available names", esc(aSaisir.join(", "))) : "") +
       (suggestions.length && !interdit && !ex.melange ?
@@ -308,14 +325,13 @@
         bloquees.map(function (b) {
           return '<a href="base.html#' + encodeURIComponent(b.mountpoint) + '/acces">' + esc(b.mountpoint) + "</a>";
         }).join(" · ")) : "") +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (interdit && !accordPossible(bloquees, finaux) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (interdit && !accordPossible(bloquees, finaux) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</div></div></section>";
   }
   function stationsReliees(d, lg, x) {
     var r = d.liees;
-    if (!peutDelier(d.me) || (r && r.statut === 403)) { return ""; }
     var stations = ok(r) && Array.isArray(r.stations) ? r.stations : null;
     var corps = !stations ? S.message("warn", x.pasLues) : !stations.length ? texte(x.aucuneLiee) :
-      '<ul style="list-style:none;padding:0;margin:0">' + stations.map(function (s) {
+      '<ul class="stations-reliees">' + stations.map(function (s) {
         if (!s || !s.station_id || !Array.isArray(s.mountpoints) || !s.mountpoints.length ||
           !s.mountpoints.every(function (mp) { return typeof mp === "string" && /^[A-Za-z0-9_.-]{1,100}$/.test(mp); })) {
           return "<li>" + S.message("warn", x.pasLues) + "</li>";
@@ -393,7 +409,6 @@
   }
   function invitations(d, lg, x) {
     var inv = d.invitations;
-    if (inv === null) { return ""; }
     var corps = texte(x.invitationsX) + S.annonce("invitations");
     if (admin(d)) {
       corps += '<div class="fd"><label for="pa-lots">' + x.lots + '</label><input id="pa-lots" type="file" accept=".json,application/json" multiple aria-describedby="pa-lotsh"><span class="hint" id="pa-lotsh">' +
@@ -408,10 +423,27 @@
           (i.token_id ? '<div style="font-family:' + MONO + ';font-size:12px;color:var(--mut)">' + esc(i.token_id) + "</div>" : "") + "</td><td>" +
           (admin(d) && (i.state === "issued" || i.state === "expired") ? S.bouton(x.revoquer, { act: "revoquer", donnee: i }) : "") + "</td></tr>";
       });
-      corps += l.length ? tableau([x.station, x.pmCol, x.invCol, x.echeance, x.acces, ""], l, 820) : texte(x.aucuneInvitation);
+      corps += l.length ? '<div style="margin-top:14px">' + tableau([x.station, x.pmCol, x.invCol, x.echeance, x.acces, ""], l, 820) + "</div>" : texte(x.aucuneInvitation);
       corps += S.rangee(S.bouton(x.premiere, { act: "premiere", attrs: st.apres ? "" : " disabled" }) + S.bouton(x.suivante, { act: "suivante", donnee: inv.next, attrs: inv.next ? "" : " disabled" }));
     }
     return S.panneau("c12", "lien", x.invitations, "", corps);
+  }
+
+  // Contenu de l'onglet choisi.
+  function vue(cur, d, lg, x, liste, pend) {
+    var pr = d.pairing;
+    if (cur === "auto") { return panneauAuto(d, lg, x) + reglage(d, lg, x); }
+    if (cur === "liees") { return stationsReliees(d, lg, x); }
+    if (cur === "invitations") { return invitations(d, lg, x); }
+    if (pr && pr.statut === 403) { return S.vide(lg, "c12", "lien", x.demandes, "inconnu", x.reserveX, x.reserve); }
+    if (!liste) {
+      return S.vide(lg, "c12", cur === "decisions" ? "horloge" : "lien", x[cur], "inconnu",
+        esc((cur === "decisions" ? x.decisionsInconnues : x.illisible) + (pr && pr.erreur ? " (" + pr.erreur + ")" : "")));
+    }
+    if (cur === "decisions") { return decisions(liste.filter(function (r) { return r.state !== "pending"; }), lg, x); }
+    return (pend.length ? pend.map(function (r, i) { return carte(r, lg, x, largeurCarte(i, pend.length)); }).join("") :
+      S.vide(lg, "c12", "lien", x.demandes, "vide", x.vide + (pr.auto_enabled ? x.videAuto : ""))) +
+      adresseStation(lg, pr) + observation(lg, pr, x) + details(pend, lg, x);
   }
 
   function adresseStation(lg, pr) {
@@ -420,7 +452,7 @@
     if (u.protocol !== "https:" || u.username || u.password) { return ""; }
     var h = u.hostname, local = /^((127|10|0)\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[(::1\]|f[cd]|fe[89ab]))/i.test(h) ||
       /\.(local|lan|internal|home\.arpa|fritz\.box)$/i.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || !/[.:]/.test(h);
-    return '<p><strong>' + (fr ? "Adresse à donner aux Stations" : "Address to give Stations") +
+    return '<p class="c12" style="margin:0;line-height:1.55"><strong>' + (fr ? "Adresse à donner aux Stations" : "Address to give Stations") +
       '</strong> <bdi style="overflow-wrap:anywhere">' + esc(u.host) + '</bdi>' + (local ? '<br>' + (fr ?
         "Adresse locale. Une Station distante a besoin d’une adresse joignable depuis son réseau." :
         "Local address. A remote Station needs an address reachable from its network.") :
@@ -464,33 +496,28 @@
     S.debut();
     var pr = d.pairing, liste = ok(pr) && Array.isArray(pr.requests) ? pr.requests : null;
     var pend = liste ? liste.filter(function (r) { return r.state === "pending"; }) : [];
-    var recent = liste ? liste.filter(function (r) { return r.state !== "pending"; }) : [];
     var LIEN = "flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;";
-    var lien = function (txt, on, extra) {
-      return '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' + txt + (extra || "") + "</a>";
+    // Demandes en attente : leur nombre reste sur l'onglet, quel que soit l'onglet ouvert.
+    var pastille = function (couleur, txt, titre) {
+      return '<span role="img" aria-label="' + titre + '" title="' + titre + '" style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(' + couleur + ');color:var(--onacc)">' + txt + "</span>";
     };
-    var compte = pend.length ? '<span style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)">' + S.nb(pend.length, lg) + "</span>" : "";
-    var g, liees = liste ? stationsReliees(d, lg, x) : "";
-    if (pr && pr.statut === 403) {
-      g = S.vide(lg, "c12", "lien", x.demandes, "inconnu", x.reserveX, x.reserve);
-    } else if (!liste) {
-      g = S.vide(lg, "c12", "lien", x.demandes, "inconnu", esc(x.illisible + (pr && pr.erreur ? " (" + pr.erreur + ")" : "")));
-    } else {
-      g = (pend.length ? pend.map(function (r) { return carte(r, lg, x); }).join("") : S.vide(lg, "c12", "lien", x.demandes, "vide", x.vide + (pr.auto_enabled ? x.videAuto : ""))) +
-        observation(lg, pr, x) + liees + panneauAuto(d, lg, x);
-      if (st.mfa || (d.totp && !d.totp.enabled && d.totp.policy === "required")) {
-        g = '<section class="p c12">' + (lg === "fr" ? "Double authentification requise. " : "Two-factor authentication required. ") +
-          '<a href="compte.html">' + (lg === "fr" ? "L’activer" : "Enable it") +
-          '</a> · <a href="caster.html#acces">' + (lg === "fr" ? "La rendre facultative" : "Make it optional") + "</a></section>" + g;
-      }
-    }
-    var aj = liste ? details(pend, lg, x) + decisions(recent, lg, x) + reglage(d, lg, x) + invitations(d, lg, x) : "";
-    return S.enTete(x.titre, x.desc, "") + (liste ? adresseStation(lg, pr) : "") +
+    var nombre = S.nb(pend.length, lg);
+    var compte = pend.length ? pastille("--warn", nombre, nombre + " " + x.enAttente) : liste || (pr && pr.statut === 403) ? "" : pastille("--mut", "?", x.nbInconnu);
+    // Mêmes liens que Comptes et droits (« Retour » du navigateur, ouverture à part). Pour le clavier et le
+    // lecteur d'écran, ce sont des onglets : un seul arrêt de tabulation, flèches, Début et Fin (brancher).
+    var cur = onglet(d), lien = function (k) {
+      var on = k === cur;
+      return '<a role="tab" id="pa-onglet-' + k + '" href="#' + k + '" aria-controls="pa-contenu" aria-selected="' + on + '" tabindex="' + (on ? "0" : "-1") + '"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' + x[k] + (k === "demandes" ? compte : "") + "</a>";
+    };
+    var mfa = liste && (st.mfa || (d.totp && !d.totp.enabled && d.totp.policy === "required")) ?
+      '<section class="p c12">' + (lg === "fr" ? "Double authentification requise. " : "Two-factor authentication required. ") +
+        '<a href="compte.html">' + (lg === "fr" ? "L’activer" : "Enable it") +
+        '</a> · <a href="caster.html#acces">' + (lg === "fr" ? "La rendre facultative" : "Make it optional") + "</a></section>" : "";
+    return S.enTete(x.titre, x.desc, "") +
       (pend.length ? '<div class="bilan-page">' + S.nb(pend.length, lg) +
         (lg === "en" ? (pend.length > 1 ? " pending requests" : " pending request") : (pend.length > 1 ? " demandes en attente" : " demande en attente")) + "</div>" : "") +
-      '<nav class="base-onglets" aria-label="' + x.parties + '">' +
-      lien(x.demandes, true, compte) + lien(x.auto) + lien(x.decisions) + (liees ? lien(x.liees) : "") + "</nav>" + S.annonce("demandes") +
-      '<div class="g">' + g + "</div>" + S.ajouts(aj);
+      '<nav class="base-onglets sections-comptes" role="tablist" aria-label="' + x.parties + '">' + ongletsDe(d).map(lien).join("") + "</nav>" +
+      (cur === "demandes" ? S.annonce("demandes") : "") + '<div class="g" role="tabpanel" id="pa-contenu" aria-labelledby="pa-onglet-' + cur + '">' + mfa + vue(cur, d, lg, x, liste, pend) + "</div>";
   }
 
   // ---- lots d'invitations : liste fermée des clés (aucune invitation privée ni clé envoyée par erreur)
@@ -517,24 +544,26 @@
 
   function brancher(main, d, outils) {
     var lg = outils.langue(), x = T[lg], api = outils.api;
+    rendreLa = outils.rendre;
     S.suivre(main, outils);
     var fini = function (cle, sorte, txt) { S.annoncer(cle, sorte, txt); return outils.rafraichir(); };
     var erreur = function (e) { return e && e.message ? e.message : String(e); };
-    // Parties de la page : elles sont présentées comme des onglets ; ici, chacun mène à sa partie.
-    var nav = main.querySelectorAll("nav a"), cibles = [".g > section:first-child", ".g > section.c12:last-child", ".g ~ .g > section:nth-last-child(3), .g ~ .g > section:first-child", "#pa-liees"];
-    nav.forEach(function (a, i) {
-      a.addEventListener("click", function (ev) {
-        ev.preventDefault();
-        var c = null;
-        if (i === 2) { c = main.querySelector('[data-pa-partie="decisions"]'); }
-        if (!c) { c = main.querySelector(cibles[i]); }
-        nav.forEach(function (b) { b.removeAttribute("aria-current"); b.style.fontWeight = "500"; b.style.color = "var(--mut)"; b.style.borderBottomColor = "transparent"; });
-        a.setAttribute("aria-current", "page"); a.style.fontWeight = "600"; a.style.color = "var(--ink)"; a.style.borderBottomColor = "var(--ink)";
-        if (c) { c.scrollIntoView({ behavior: "smooth", block: "start" }); }
-      });
+    // Au clavier : flèches gauche et droite, Début et Fin ouvrent l'onglet voisin ; Espace ouvre comme Entrée.
+    main.querySelector("[role=tablist]").addEventListener("keydown", function (ev) {
+      var tous = Array.from(this.querySelectorAll("[role=tab]")), i = tous.indexOf(ev.target), n = tous.length;
+      if (i < 0 || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) { return; }
+      var vers = { ArrowRight: tous[(i + 1) % n], ArrowLeft: tous[(i + n - 1) % n], Home: tous[0], End: tous[n - 1], " ": tous[i] }[ev.key];
+      if (!vers) { return; }
+      ev.preventDefault();
+      vers.focus();
+      vers.click();
     });
-    // Partie « Décisions » : repérée par son titre (le balisage du panneau reste celui).
-    main.querySelectorAll(".g ~ .g h2").forEach(function (h) { if (h.textContent === x.tableauDecisions) { h.closest("section").setAttribute("data-pa-partie", "decisions"); } });
+    // Fichiers de lots choisis : gardés quand on change d'onglet, comme les champs.
+    var lots = main.querySelector("#pa-lots");
+    if (lots) {
+      if (st.fichiers && !lots.files.length) { lots.files = st.fichiers; }
+      lots.addEventListener("change", function () { st.fichiers = lots.files; });
+    }
     main.querySelectorAll("[data-pa-remplacer]").forEach(function (c) {
       c.addEventListener("change", function () { st.remplacer[c.getAttribute("data-pa-remplacer")] = c.checked; outils.rendre(); });
     });
@@ -573,6 +602,7 @@
       }
     }
     S.relier(main, {
+      reessayer: function () { outils.rafraichir(); },
       delier: function (b, s) {
         var seule = s.kind === "password";
         S.confirmer(esc(seule ? x.couperT(s.mountpoints[0]) : x.delierT(nomStation(s, x))),
@@ -691,12 +721,21 @@
           return lots.reduce(function (p, l) {
             return p.then(function () { return api("/api/v1/station-invitations", { methode: "POST", corps: l }).then(function () { envoyes++; }); });
           }, Promise.resolve());
-        }).then(function () { fini("invitations", "ok", x.lotsFaits(envoyes, lots.length)); },
+        }).then(function () { st.fichiers = null; fini("invitations", "ok", x.lotsFaits(envoyes, lots.length)); },
           function (e) { b.disabled = false; fini("invitations", "err", envoyes || lots.length ? x.lotsCoupe(envoyes, erreur(e)) : erreur(e)); });
       }
     });
   }
 
+  // Onglet choisi, « Retour » ou lien direct : l'adresse décide, l'onglet affiché prend le focus.
+  var rendreLa = null;
+  window.addEventListener("hashchange", function () {
+    if (!rendreLa) { return; }
+    S.fermer(true);
+    rendreLa();
+    var a = document.querySelector('[data-lang]:not([hidden]) main [role=tab][aria-selected=true]');
+    if (a) { a.focus({ preventScroll: true }); }
+  });
   Vigie.page({
     onglet: "bases.html", sous: "appairages.html", titre: { fr: "Appairages", en: "Pairings" }, intervalle: 10000,
     charger: charger, contenu: function (lg, d) { return contenu(lg, d); }, brancher: brancher

@@ -68,15 +68,23 @@ module.exports = {
     'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#4': { dlg: /Refuser « Station essai E »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/refuse$/ },
     'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
-    'Refuser#5': { dlg: /Refuser « Station essai F »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/refuse$/ },
-    'Couper la publication#1': { dlg: /^Couper la publication de DCB1 \?$/, req: /^POST \/api\/v1\/bases\/DCB1\/unlink-station$/, corps: liaison },
-    'Couper la publication#2': { dlg: /^Couper la publication de ESSC1 \?$/, req: /^POST \/api\/v1\/bases\/ESSC1\/unlink-station$/, corps: liaison },
-    'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
+    'Refuser#5': { dlg: /Refuser « Station essai F »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/refuse$/ }
+  },
+  'appairages.html#auto': {
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
     'Validation automatique : coupé': { dlg: /^Allumer la validation automatique \?$/, req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === true },
-    'Validation automatique : activé': { req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === false, msg: INTERCEPTEE },
+    'Validation automatique : activé': { req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === false, msg: INTERCEPTEE }
+  },
+  'appairages.html#decisions': {
+    'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ }
+  },
+  'appairages.html#liees': {
+    'Couper la publication#1': { dlg: /^Couper la publication de DCB1 \?$/, req: /^POST \/api\/v1\/bases\/DCB1\/unlink-station$/, corps: liaison },
+    'Couper la publication#2': { dlg: /^Couper la publication de ESSC1 \?$/, req: /^POST \/api\/v1\/bases\/ESSC1\/unlink-station$/, corps: liaison }
+  },
+  'appairages.html#invitations': {
     'Importer les lots': { msg: /Choisissez au moins un fichier de lot/ },
-    // Pages du journal des décisions : simple relecture (GET), rien d'écrit.
+    // Pages des invitations : simple relecture (GET), rien d'écrit.
     'Première page': { rien: true },
     'Suivante': { rien: true }
   },

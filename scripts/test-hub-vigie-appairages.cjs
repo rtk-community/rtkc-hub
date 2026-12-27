@@ -91,11 +91,18 @@ function lotInvitations(id, nb, debut) {
   const vis = (p) => p.locator('[data-lang]:not([hidden])');
   const main = (p) => vis(p).locator('main');
   const dlg = (p) => vis(p).locator('.voile .dlg');
-  const carte = (p, nom) => main(p).locator('.g').first().locator('section.p.c4', { hasText: nom });
-  const valeur = (loc, lib) => loc.locator('div', { has: loc.page().locator(`span:text-is("${lib}")`) }).locator('span').nth(1).textContent();
+  const carte = (p, nom) => main(p).locator('.g').first().locator('section.demande-station', { hasText: nom });
+  // Ligne qui porte elle-même le libellé, pas un bloc qui contient plusieurs lignes.
+  const valeur = (loc, lib) => loc.locator(`div:has(> span:text-is("${lib}"))`).locator('span').nth(1).textContent();
   const demande = async (p, id) => ((await api(p, 'GET', '/api/v1/pairing')).j.requests || []).find((r) => r.id === id);
-  async function ouvrir(p) {
-    await p.goto(PAGE, { waitUntil: 'networkidle' });
+  // Un onglet montre seulement son contenu : l'essai ouvre celui de la partie vérifiée.
+  const onglet = async (p, cle) => {
+    await main(p).locator(`nav a[href="#${cle}"]`).click();
+    await main(p).locator(`nav a[href="#${cle}"][aria-current="page"]`).waitFor();
+  };
+  async function ouvrir(p, cle) {
+    await p.goto('about:blank');
+    await p.goto(PAGE + (cle ? '#' + cle : ''), { waitUntil: 'networkidle' });
     await main(p).locator('.ph h1').waitFor();
   }
   async function attendreTexte(p, texte) {
@@ -117,7 +124,7 @@ function lotInvitations(id, nb, debut) {
     eq(await main(p).locator('.ph h1').textContent(), 'Appairages', 'titre de la page');
     let liste = (await api(p, 'GET', '/api/v1/pairing')).j.requests;
     const attente = liste.filter((r) => r.state === 'pending');
-    eq(await main(p).locator('.g').first().locator('section.p.c4').count(), attente.length, 'une carte par demande en attente (' + attente.length + ')');
+    eq(await main(p).locator('.g').first().locator('section.demande-station').count(), attente.length, 'une carte par demande en attente (' + attente.length + ')');
     eq((await main(p).locator('nav a').first().locator('span').textContent()), String(attente.length), 'onglet « Demandes » : nombre de demandes en attente');
     const A = carte(p, 'Station essai A');
     eq(await A.locator('span').filter({ hasText: 'en attente' }).count(), 1, 'carte A : pastille « en attente »');
@@ -207,10 +214,11 @@ function lotInvitations(id, nb, debut) {
     ok(await attendreTexte(p, 'Demande refusée.'), 'refuser : message');
     d = await demande(p, 'pr1.essaiC');
     eq([d.state, d.reason], ['refused', 'station inconnue du réseau'], 'refuser : état et motif relus par l\'API');
-    eq(await main(p).locator('.g').first().locator('section.p.c4').count(), 0, 'plus aucune demande : aucune carte');
+    eq(await main(p).locator('.g').first().locator('section.demande-station').count(), 0, 'plus aucune demande : aucune carte');
     ok(await attendreTexte(p, 'Aucune demande : vérifiez'), 'plus aucune demande : état vide');
 
     // 5. Décisions des dernières 24 h, annulation d'une validation automatique.
+    await onglet(p, 'decisions');
     const dec = main(p).locator('section', { has: p.locator('h2', { hasText: /^Décisions des dernières 24 h$/ }) });
     liste = (await api(p, 'GET', '/api/v1/pairing')).j.requests;
     eq(await dec.locator('tbody tr').count(), liste.filter((r) => r.state !== 'pending').length, 'décisions : une ligne par décision des 24 h (API)');
@@ -226,9 +234,10 @@ function lotInvitations(id, nb, debut) {
     d = await demande(p, 'pr1.essaiD');
     ok(d.state !== 'done' && /annulée/.test(d.reason || ''), 'annuler la validation : relu par l\'API (' + d.state + ', ' + d.reason + ')');
 
-    // 6. Navigation dans la page : les parties de la maquette mènent à leur partie.
-    await main(p).locator('nav a').nth(1).click();
+    // 6. Onglets : chacun montre seulement son contenu.
+    await onglet(p, 'auto');
     eq(await main(p).locator('nav a').nth(1).getAttribute('aria-current'), 'page', 'parties : « Validation automatique » choisie');
+    eq(await dec.count(), 0, 'parties : les décisions restent dans leur onglet');
 
     // 7. Réglage de la validation automatique.
     await p.fill('#pa-lat', '48.1');
@@ -291,6 +300,7 @@ function lotInvitations(id, nb, debut) {
     ok(await attendreTexte(p, 'Validation automatique active.'), 'interrupteur : rallumé');
 
     // 8. Invitations du parc : lot invalide, import (101 invitations, deux pages), révocation.
+    await onglet(p, 'invitations');
     const fichiers = [{ name: 'batch-a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(lotInvitations('a', 100, 0))) },
       { name: 'batch-b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(lotInvitations('b', 1, 100))) }];
     const mauvais = lotInvitations('c', 1, 200);
@@ -322,6 +332,7 @@ function lotInvitations(id, nb, debut) {
     ok(true, 'invitations : retour à la première page');
 
     // 9. Relecture toutes les 10 s : un réglage changé ailleurs (API) apparaît sans recharger la page.
+    await onglet(p, 'auto');
     eq((await api(p, 'PUT', '/api/v1/pairing/auto', { enabled: false, max_per_day: 5, max_per_ip_per_day: 2, zone: null, exclusions: [] })).s, 200, 'réglage changé par l\'API');
     await p.waitForFunction(() => {
       const titres = document.querySelectorAll('[data-lang]:not([hidden]) main .g section.c12 h2');
@@ -337,7 +348,7 @@ function lotInvitations(id, nb, debut) {
     ok(await attendreTexte(ko.p, 'Les demandes n’ont pas pu être lues. La liste n’est pas vide : elle n’est pas connue. (panne simulée)'), 'demandes illisibles : inconnu, avec la raison du hub');
     await ko.ctx.unroute('**/api/v1/pairing');
     await ko.ctx.route('**/api/v1/pairing/auto', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"panne simulée"}' }));
-    await ouvrir(ko.p);
+    await ouvrir(ko.p, 'auto');
     ok(await attendreTexte(ko.p, 'Le réglage de la validation automatique n’a pas pu être lu : son état n’est pas connu.'), 'réglage illisible : inconnu');
     eq(await main(ko.p).locator('#pa-max').count(), 0, 'réglage illisible : pas de formulaire rempli au hasard');
     await ko.ctx.close();
@@ -360,9 +371,11 @@ function lotInvitations(id, nb, debut) {
       ok(c.s === 200 || c.s === 201, 'compte ' + role + ' créé (' + c.s + ')');
     }
     const op = await connecter({}, 'essai-operateur', 'MotDePasseEssai-0001');
-    await ouvrir(op.p);
+    await ouvrir(op.p, 'auto');
     ok(await main(op.p).locator('#pa-max').isDisabled(), 'opérateur : réglage en lecture seule');
     ok((await main(op.p).textContent()).includes('Réglage réservé aux administrateurs.'), 'opérateur : réglage réservé, dit');
+    await onglet(op.p, 'invitations');
+    ok(await attendreTexte(op.p, 'Une invitation par Station.'), 'opérateur : invitations lisibles');
     eq(await main(op.p).locator('#pa-lots').count(), 0, 'opérateur : pas d\'import de lots (administrateur)');
     eq(await main(op.p).getByRole('button', { name: 'Révoquer l’invitation' }).count(), 0, 'opérateur : pas de révocation (administrateur)');
     eq((await api(op.p, 'PUT', '/api/v1/pairing/auto', { enabled: false })).s, 403, 'opérateur : le hub refuse aussi le réglage');

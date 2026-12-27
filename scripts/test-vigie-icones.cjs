@@ -22,13 +22,15 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       };
       const icones = principal.locator('.p > div:has(>h3) > span:first-child > svg');
       await icones.first().waitFor();
-      const modele = await principal.locator('.p > div:has(>h2) > span:first-child > svg').first().evaluate(style);
-      const n = await icones.count();
+      const n = await icones.count(), teintes = [];
       assert.ok(n >= (nom === 'appairages' ? 1 : 2));
-      for (let i = 0; i < n; i++) {
-        const teinte = await icones.nth(i).evaluate(style);
+      for (let i = 0; i < n; i++) teintes.push(await icones.nth(i).evaluate(style));
+      // Appairages : la carte vide et une carte remplie, le modèle, sont dans deux onglets de la page.
+      if (nom === 'appairages') await principal.locator('nav a[href="#auto"]').click();
+      const modele = await principal.locator('.p > div:has(>h2) > span:first-child > svg').first().evaluate(style);
+      teintes.forEach((teinte, i) => {
         if (!teinte.every((v, k) => v === modele[k])) erreurs.push([nom, langue, width, i]);
-      }
+      });
     }
   }
   assert.deepEqual(erreurs, [], 'les cartes vides gardent les icônes de la rubrique');
