@@ -18,15 +18,15 @@ cas = {}
 
 def source(i):
     sock = s.cnx(s.PORT + 3)
-    mdp = ("un", "deux")[i - 1]
+    mdp = ("un", "deux")[i - 1] if i < 3 else "joker"
     sock.sendall(f"SOURCE mdp-essai-{mdp} /BASE{i}\r\n\r\n".encode())
     assert s.lire(sock, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK")
     return sock
 
 
-def client(mp="NEAR"):
+def client(mp="NEAR", lat=48.85):
     sock = s.cnx(s.PORT + 3)
-    gga = s.gga_vbs(48.85, 2.35).decode().strip()
+    gga = s.gga_vbs(lat, 2.35).decode().strip()
     sock.sendall((f"GET /{mp} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n"
                   f"Ntrip-GGA: {gga}\r\n\r\n").encode())
     assert s.tete(s.lire(sock, jusqua=b"\r\n\r\n")[0]) == "HTTP/1.1 200 OK"
@@ -240,6 +240,48 @@ def retour_reconnexion(travail, proc):
             s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
 
 
+def route(travail, avant, apres, arret=False):
+    """BASE1 figée (`arret`) ou en retard de 45 s, rover immobile, puis sur la route de BASE3 avec
+    une position par seconde. Deux bases lointaines à 15 s de cadence reviennent tour à tour."""
+    with source(1) as a, source(2) as b, source(3) as c, source(4) as d, source(5) as e, client() as r:
+        for i in range(70):
+            a.sendall(s.trame(1033, 22, i) if arret and i > 3 else
+                      s.msm_essai(1077, False, epoch=gps(0 if arret else 45)))
+            b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+            c.sendall(s.msm_essai(1077, False, station=9, epoch=gps()))
+            if i % 15 in (0, 7):
+                (e if i % 15 else d).sendall(s.msm_essai(1077, False, station=10, epoch=gps()))
+            if i == 45:
+                s.verifie(trajet(travail) == avant, f"avant la route : {avant[-1]}")
+            if i >= 45:
+                r.sendall(s.gga_vbs(47.001 + (i - 45) * 0.0003, 2.35))
+            time.sleep(1)
+        s.verifie(trajet(travail) == apres, "en route : base la plus proche rejointe")
+
+
+def en_route(travail, proc):
+    # Le rover écarté d'une base figée garde droit au calcul à chaque position, toutes les 10 s.
+    route(travail, ["BASE1", "BASE2"], ["BASE1", "BASE2", "BASE3"], arret=True)
+
+
+def en_route_retard(travail, proc):
+    # Même droit pour le rover encore servi par une base en retard, faute de voisine.
+    route(travail, ["BASE1"], ["BASE1", "BASE3"])
+
+
+def arrivee(travail, proc):
+    # Rover venu près de BASE1 alors figée, sans autre position ensuite : il la rejoint
+    # quand elle rediffuse.
+    with source(1) as a, source(2) as b, client(lat=49.21) as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 38)
+        r.sendall(s.gga_vbs(48.85, 2.35))
+        pause(a, b, 3)
+        s.verifie(trajet(travail) == ["BASE2"], "arrivée près d'une base figée : voisine gardée")
+        cadencer(a, b, 0, 6)
+        s.verifie(trajet(travail) == ["BASE2", "BASE1"], "arrivée près d'une base figée : rejointe au retour")
+
+
 def fige_puis_retard(travail, proc):
     # Pause, puis des époques qui avancent avec 45 s de retard (lien qui vide sa file) :
     # BASE1 n'est plus figée, son retard ne vaut pas un départ à 390 km.
@@ -408,23 +450,33 @@ def lente(travail, proc):
 
 
 def table_voisine():
-    """BASE2 ramenée à 40 km au nord du rover."""
+    """BASE2 ramenée à 40 km au nord du rover, BASE3 à 205 km au sud, deux autres plus loin."""
     lignes = s.SOURCETABLE.split("\n")
     for i, ligne in enumerate(lignes):
         c = ligne.split(";")
         if c[:2] == ["STR", "BASE2"]:
             c[9:11] = "49.21", "2.35"
             lignes[i] = ";".join(c)
+            for nom, *position in ("BASE3", "47.0", "2.35"), ("BASE4", "43.5", "5.0"), ("BASE5", "43.5", "6.0"):
+                c[1], c[9:11] = nom, position
+                lignes.insert(i + 1, ";".join(c))
             return "\n".join(lignes)
     raise ValueError("BASE2 absente de la table d'essai")
 
 
-VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard)
+def table_lointaines():
+    """BASE2 ramenée à 345 km : trop loin pour remplacer une base en retard."""
+    return table_voisine().replace(";49.21;", ";45.76;")
+
+
+VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, en_route, arrivee)
+LOINTAINES = (en_route_retard,)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
-                 retour_arriere, boucle_courte, trou_fige, reprise_lente, premiere_epoque, epoque_unique, repetitions,
-                 lente, *VOISINES):
+                 retour_arriere, boucle_courte, trou_fige, reprise_lente,
+                 premiere_epoque, epoque_unique, repetitions, lente, *LOINTAINES, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
-                              table_voisine() if scenario in VOISINES else s.SOURCETABLE,
+                              table_voisine() if scenario in VOISINES else
+                              table_lointaines() if scenario in LOINTAINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)
 
 

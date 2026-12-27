@@ -778,7 +778,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..51a80d5 100644
+index c7b1ce8..719f9a8 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -332,0 +333,48 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -843,9 +843,11 @@ index c7b1ce8..51a80d5 100644
 +			e = nullptr;
 +		}
 +	}
-@@ -374,0 +433 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
-+	c->near_ecarte = meilleure; // à revoir dès qu'une base change d'état (reviser), sans attendre de GGA
-@@ -510,3 +569,4 @@ void near_regler_ppp(struct service *s)
+@@ -371,0 +430,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	// À revoir dès qu'une base change d'état (reviser), sans attendre de GGA. Gardé tant que le rover
++	// ne change pas de base : la plus proche peut être partie, et revenir.
++	c->near_ecarte = meilleure || (c->near_ecarte && choisie == courante);
+@@ -510,3 +571,4 @@ void near_regler_ppp(struct service *s)
 -// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
 -// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
 -// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
@@ -853,11 +855,18 @@ index c7b1ce8..51a80d5 100644
 +// ceux dont la base est figée ou en retard, pour ceux qu'une telle base a fait servir plus loin et,
 +// si `retirer`, pour ceux dont la base n'est plus admise. Rend le nombre de ces derniers. Un choix
 +// n'ôte jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
-@@ -523 +583,3 @@ void near_regler_ppp(struct service *s)
+@@ -523,2 +585,3 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
+-			c->near_calcul_ms = service_millisecondes();
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
 +		    (b != nullptr && !b->vbs && !a_quitter &&
 +		     (b->sans_corrections || b->retard || c->near_ecarte))) {
+@@ -526,0 +590,5 @@ void near_regler_ppp(struct service *s)
++			// Même base : garder l'heure du calcul. D'autres bases peuvent rappeler cette fonction
++			// sans cesse, et les GGA d'un rover en route seraient toutes ignorées.
++			if (c->abonnement != b) {
++				c->near_calcul_ms = service_millisecondes();
++			}
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
 index 0131999..c871f9a 100644
 --- a/src/ntrip/connexion.c

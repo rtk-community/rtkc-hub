@@ -9,7 +9,7 @@
 - Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
 - Caster. La sonde de santé suit les ports réglés : elle reste juste en « 443 seulement » et signale un port public réglé mais resté fermé. `hubctl check` rend 1 quand le caster est en erreur.
 - NEAR. Un rover qui n’envoie sa position qu’une seule fois revient tout seul sur sa base proche dès qu’elle rediffuse. Avant, après une pause de cette base, il pouvait rester sur une base à plusieurs centaines de kilomètres jusqu’à sa reconnexion.
-- NEAR. Si la base proche s’arrête ou prend du retard pendant que l’autre base est muette, le rover rejoint cette autre base dès qu’elle revient, sans avoir à renvoyer sa position.
+- NEAR. Si la base proche s’arrête ou prend du retard pendant que l’autre base est muette, le rover rejoint cette autre base dès qu’elle revient, sans avoir à renvoyer sa position. Un rover en route continue de changer de base selon sa position.
 - NEAR. Une base proche qui reprend avec du retard après un arrêt est de nouveau préférée à une base située à plus de 50 km.
 - NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure.
 - NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer.
