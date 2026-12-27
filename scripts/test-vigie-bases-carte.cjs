@@ -43,7 +43,8 @@ const MAIN = '[data-lang]:not([hidden]) main';
   const srv = await faux.demarrer(dir, gen, { horloge: () => decalage });
   const nav = await chromium.launch(OPTIONS_NAVIGATEUR);
   const ouvrir = async (page, opts = {}) => {
-    const p = await nav.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: captures ? 2 : 1 });
+    const viewport = opts.tel ? { width: 390, height: 844 } : { width: 1440, height: 1000 };
+    const p = await nav.newPage({ viewport, deviceScaleFactor: captures ? 2 : 1 });
     p.on('pageerror', (e) => ok(false, `erreur JavaScript : ${e.message}`));
     if (opts.horloge) await p.clock.install();
     if (opts.en) await p.addInitScript(() => localStorage.setItem('rtkc.lang', 'en'));
@@ -51,6 +52,35 @@ const MAIN = '[data-lang]:not([hidden]) main';
     return p;
   };
   const attendreCarte = (p) => p.waitForSelector(`${MAIN} svg[role=img]`);
+  const disposition = async (p, langue, mobile) => {
+    const r = await p.evaluate(async (m) => {
+      const main = document.querySelector(m);
+      await document.fonts.ready;
+      await Promise.all([...main.querySelectorAll('section.p')].flatMap(s => s.getAnimations())
+        .filter(a => a.animationName === 'rise').map(a => a.finished));
+      const choix = [...main.querySelectorAll('section.p')].find(s =>
+        /Base choisie sur la carte|Base picked on the map/.test(s.querySelector('h2')?.textContent));
+      const carte = main.querySelector('svg[data-zoom]').closest('section.p');
+      const panneaux = [main.querySelector('.base-filtres'), carte, choix, main.querySelector('.nr-lot'), main.querySelector('.base-liste')];
+      return { rects: panneaux.map(s => s.getBoundingClientRect().toJSON()),
+        gap: parseFloat(getComputedStyle(main.querySelector('.base-reseau')).rowGap), largeur: innerWidth };
+    }, MAIN);
+    const [filtres, carte, choix, actions, liste] = r.rects;
+    if (mobile) {
+      ok(r.rects.every((s, i) => s.left >= 0 && s.right <= r.largeur + 1 && (!i || s.top >= r.rects[i - 1].bottom)),
+        `disposition ${langue} 390 : filtres, carte, choix, actions et liste dans l'ordre, sans débordement`);
+      const coche = p.locator(`${MAIN} .base-liste [data-coche]`).first();
+      const masquee = !await coche.isVisible();
+      await p.locator(`${MAIN} #b-groupe summary`).click();
+      ok(masquee && await coche.isVisible(), `disposition ${langue} 390 : le volet des actions montre les cases de la liste`);
+    } else {
+      ok(choix.right < carte.left && choix.top < carte.bottom && Math.abs(choix.top - filtres.bottom - r.gap) < 1,
+        `disposition ${langue} 1440 : choix sous les filtres à gauche de la carte`);
+      const ancienHaut = Math.max(filtres.bottom, carte.bottom) + Math.max(choix.height, actions.height) + 2 * r.gap;
+      ok(Math.abs(liste.top - Math.max(choix.bottom, actions.bottom) - r.gap) < 1 && liste.top < ancienHaut,
+        `disposition ${langue} 1440 : liste juste après les deux colonnes (${Math.round(ancienHaut - liste.top)} px gagnés)`);
+    }
+  };
   const fil = (p) => p.evaluate((m) => document.querySelector(`${m} nav[aria-label]`).textContent.replace(/\s+/g, ' ').trim(), MAIN);
   // Nombre de bases de la liste (à droite du titre « Liste des bases ») et zones proposées pour descendre.
   const etatZone = (p) => p.evaluate((m) => {
@@ -98,6 +128,7 @@ const MAIN = '[data-lang]:not([hidden]) main';
     ok(carte.hors.includes(`Dont ${outremer.length} hors de la carte (outre-mer)`), `cadre-texte : « Dont ${outremer.length} hors de la carte (outre-mer) » (${carte.hors})`);
     const z0 = await etatZone(p);
     ok(z0.n === fra.length, `cadre-liste : les ${fra.length} bases de France restent dans la liste (${z0.n})`);
+    await disposition(p, 'fr', false);
     if (captures) {
       await p.waitForTimeout(1200);
       await p.screenshot({ path: path.join(captures, prefixe + '-bases-france-page.png'), fullPage: true });
@@ -311,7 +342,17 @@ const MAIN = '[data-lang]:not([hidden]) main';
     await attendreCarte(en);
     const horsEn = await en.evaluate((m) => (document.querySelector(`${m} [data-hors]`) || {}).textContent || '', MAIN);
     ok(horsEn.includes(`Including ${outremer.length} off the map (overseas)`), `cadre-texte-en : « Including ${outremer.length} off the map (overseas) » (${horsEn})`);
+    await disposition(en, 'en', false);
+    if (captures) await en.screenshot({ path: path.join(captures, prefixe + '-bases-france-page-en.png'), fullPage: true });
     await en.close();
+
+    for (const langue of ['fr', 'en']) {
+      const tel = await ouvrir('bases.html', { en: langue === 'en', tel: true });
+      await tel.waitForSelector(`${MAIN} #b-groupe`);
+      if (captures) await tel.screenshot({ path: path.join(captures, prefixe + '-bases-390-' + langue + '.png'), fullPage: true, animations: 'disabled' });
+      await disposition(tel, langue, true);
+      await tel.close();
+    }
 
     } catch (e) { ok(false, `essai interrompu : ${e.message}`); }
     try {

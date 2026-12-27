@@ -19,6 +19,8 @@
 #include "noms_montages.h"
 #include "attente.h"
 #include "liaison_sql.h"
+#include "liaison_coupure.h"
+#include "query.h"
 #include "routes_near.h"
 #include "garde.h"
 #include "json.h"
@@ -521,20 +523,23 @@ static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t
 	*connues = 0;
 	for (size_t i = 0; i < json_array_size(noms); ++i) {
 		const char *pipe = json_string_value(json_array_get(pipes, i));
-		const char *v[] = {id, pipe ? pipe : ""};
 		const char *nom = json_string_value(json_array_get(noms, i));
-		PGresult *r = mh_q(db, SQL_LIAISON_IDENTITE, 2, v, nullptr);
+		const char *v[] = {id, pipe ? pipe : "", nom ? nom : ""};
+		PGresult *r = mh_q(db, SQL_LIAISON_IDENTITE, 3, v, nullptr);
 		if (!mh_db_ok(r)) {
 			PQclear(r);
 			return 500;
 		}
 		if (PQntuples(r) == 1) {
 			bool retiree = mh_db_bool(r, 0, 1);
-			if (retiree && (automatique || (!creer && !remplacer))) {
+			if (mh_db_bool(r, 0, 3) || (retiree && (automatique || (!creer && !remplacer)))) {
 				PQclear(r);
 				return 409;
 			}
-			if (!retiree && !remplacer) {
+			/* Un retrait explicite exige un nouvel accord. Ne jamais rendre
+			 * automatiquement l'ancien nom ni reprendre une base réattribuée. */
+			bool retour = !automatique && creer && mh_db_bool(r, 0, 2);
+			if ((!retiree || retour) && !remplacer) {
 				json_array_set_new(noms, i, json_string(PQgetvalue(r, 0, 0)));
 				++*connues;
 				PQclear(r);
@@ -811,6 +816,19 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	int attribution = attribuer(c, db, id, pipes, names, true, false, true, &connues);
 	if (attribution == 500)
 		goto fail;
+	/* Une Station déliée peut redemander avec un autre identifiant de
+	 * récepteur. Ce changement ne vaut pas nouvel accord de l'équipe. */
+	if (!attribution && connues < take) {
+		PGresult *retrait = mh_q(db, "SELECT FROM station_cles c JOIN pairing_requests p USING(station_pub)"
+					" WHERE p.id=$1 AND c.deliee LIMIT 1", 1, v, nullptr);
+		if (!mh_db_ok(retrait)) {
+			PQclear(retrait);
+			goto fail;
+		}
+		if (PQntuples(retrait))
+			attribution = 409;
+		PQclear(retrait);
+	}
 	bool reprise = !attribution && connues && connues == take;
 	bool libre = !attribution && json_array_size(names) == take;
 	bool has_pos = !is_null(row, 0, 4) && !is_null(row, 0, 5);
@@ -1624,6 +1642,199 @@ out:
 
 /* ------------------------------------------------------------------ routes de l'opérateur */
 
+/* Une entrée par clé confirmée. Pour une base sans clé, les accès réels
+ * font foi, même si les anciennes demandes ne sont plus disponibles.
+ * La confirmation doit toujours désigner la même installation. */
+#define LIEES \
+	"WITH groupes AS (" \
+	" SELECT c.station_pub,(array_agg(c.station_name ORDER BY c.last_at DESC,c.pipeline))[1] AS nom," \
+	" array_agg(DISTINCT c.mountpoint ORDER BY c.mountpoint) AS noms," \
+	" encode(sha256(convert_to(jsonb_agg(jsonb_build_array(c.station_pub,c.pipeline,c.mountpoint," \
+	" extract(epoch FROM c.last_at)) ORDER BY c.pipeline)::text,'UTF8')),'hex') AS identifiant,'paired' AS genre" \
+	" FROM station_cles c JOIN bases b USING(mountpoint)" \
+	" WHERE c.revoked_at IS NULL AND b.origin='local'" \
+	" GROUP BY c.station_pub HAVING $1::text IS NULL OR bool_or(c.mountpoint=$1)" \
+	" UNION ALL SELECT ''::text,b.mountpoint,ARRAY[b.mountpoint]," \
+	" encode(sha256(convert_to(jsonb_build_array(b.mountpoint,b.source_password,b.api_token_hash," \
+	" t.jetons,i.invitations)::text,'UTF8')),'hex')," \
+	" CASE WHEN t.jetons IS NULL AND i.invitations IS NULL AND b.api_token_hash IS NULL" \
+	" THEN 'password' ELSE 'legacy' END FROM bases b" \
+	" LEFT JOIN (SELECT mountpoint,array_agg(token_id ORDER BY token_id) jetons FROM station_tokens" \
+	" WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()) GROUP BY mountpoint) t USING(mountpoint)" \
+	" LEFT JOIN (SELECT mountpoint,array_agg(id ORDER BY id) invitations FROM station_invitations" \
+	" WHERE revoked_at IS NULL AND (state='confirmed' OR (state IN ('issued','claimed') AND expires_at>now()))" \
+	" GROUP BY mountpoint) i USING(mountpoint)" \
+	" WHERE b.origin='local' AND ($1 IS NULL OR b.mountpoint=$1)" \
+	" AND (t.jetons IS NOT NULL OR i.invitations IS NOT NULL OR b.api_token_hash IS NOT NULL" \
+	" OR nullif(b.source_password,'') IS NOT NULL)" \
+	" AND NOT EXISTS (SELECT FROM station_cles c WHERE c.mountpoint=b.mountpoint AND c.revoked_at IS NULL)) "
+
+void mh_h_c_seul_stations_liees(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_qfield q = {.name = "mountpoint", .type = MH_Q_STR};
+	if (mh_auth_user(c, db, &u) != 0)
+		goto fin;
+	if (!mh_require(c, &u, MH_ROLE_OPERATOR) || mh_require_human(c, &u) || mh_query_deny(c, &q, 1))
+		goto fait;
+	if (q.present && !mh_valid_mountpoint(q.s, q.len)) {
+		perr(c, 400, "invalid_mountpoint", "nom de base incorrect");
+		goto fait;
+	}
+	const char *v[] = {q.present ? q.s : nullptr};
+	json_t *liste = mh_json_cell(c, mh_q(db, LIEES
+		"SELECT coalesce(json_agg(json_build_object('station_id',g.identifiant,'name',"
+		" coalesce(nullif(g.nom,''),g.noms[1]),'mountpoints',g.noms,'kind',g.genre) ORDER BY g.noms),'[]'::json)"
+		" FROM groupes g",
+		1, v, nullptr));
+	if (liste)
+		mh_resp_json(c, 200, json_pack("{s:o}", "stations", liste));
+fait:
+	mh_qfields_free(&q, 1);
+	mh_user_free(&u);
+fin:
+	mh_db_release(c->app->db, db);
+}
+
+/* Recharger les droits avant de couper les sources déjà connectées. Même si
+ * le rechargement échoue, tenter la coupure de chaque source. Jamais un rover. */
+static bool arreter_publication(mh_db *db, const mh_config *cfg, PGresult *bases)
+{
+	char err[256];
+	bool ok = mh_caster_sync_forced(db, cfg, err, sizeof err) >= 0;
+	mh_cnet net;
+	if (mh_mapi_net(cfg, &net, err, sizeof err) != 0)
+		return false;
+	if (!mh_couper_sources(cfg, &net, bases))
+		ok = false;
+	mh_cnet_free(&net);
+	return ok;
+}
+
+/* POST /api/v1/bases/{mp}/unlink-station. Les autorisations de publication,
+ * les jetons (y compris les renouvellements) et les remises non terminées
+ * sont retirés ensemble. Aucune transition d'état ni suppression de base. */
+void mh_h_c_seul_station_delier(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	json_t *body = nullptr;
+	PGresult *bases = nullptr;
+	bool tx = false;
+	if (mh_auth_user(c, db, &u) != 0)
+		goto fin;
+	size_t n;
+	const char *mp = mh_bases_path(c, "mp", &n);
+	if (!mp || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_require_human(c, &u) ||
+	    mh_step_up(c, db, &u) || mh_body_value(c, &body))
+		goto fait;
+	json_t *id = json_object_get(body, "station_id");
+	const char *identifiant = json_string_value(id);
+	if (!mh_valid_mountpoint(mp, n) || json_object_size(body) != 1 || !identifiant ||
+	    json_string_length(id) != 64 || strspn(identifiant, "0123456789abcdef") != 64) {
+		perr(c, 400, "invalid_request", "liaison à préciser");
+		goto fait;
+	}
+	if (mh_db_begin(db)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
+		goto fait;
+	}
+	tx = true;
+	if (mh_attente_place(db) < 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "verrou des liaisons indisponible", 0);
+		goto fait;
+	}
+	const char *selection[] = {mp, identifiant};
+	bases = mh_q(db, LIEES "SELECT b.mountpoint,g.station_pub FROM groupes g"
+		     " JOIN bases b ON b.mountpoint=ANY(g.noms) WHERE g.identifiant=$2"
+		     " ORDER BY b.mountpoint FOR UPDATE OF b", 2, selection, nullptr);
+	if (!mh_db_ok(bases)) {
+		mh_db_error(c, bases);
+		goto fait;
+	}
+	if (!PQntuples(bases)) {
+		perr(c, 409, "station_changed", "la liaison a changé, actualiser la liste");
+		goto fait;
+	}
+	char acteur[32];
+	mh_i64s(u.id, acteur);
+	for (int k = 0; k < PQntuples(bases); ++k) {
+		const char *v[] = {PQgetvalue(bases, k, 0), PQgetvalue(bases, k, 1), acteur};
+		if ((!*v[1] && mh_tx_step(c, db, mh_q(db, SQL_LIAISON_MEMOIRE, 1, v, nullptr))) ||
+		    mh_tx_step(c, db, mh_q(db, SQL_LIAISON_ARRETER_BASE, 1, v, nullptr)) ||
+		    mh_tx_step(c, db, mh_q(db,
+			"WITH cles AS (UPDATE station_cles SET revoked_at=now(),deliee=(station_pub=$2)"
+			" WHERE mountpoint=$1 AND revoked_at IS NULL),"
+			" jetons AS (UPDATE station_tokens SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL),"
+			" invitations AS (UPDATE station_invitations SET state='revoked',revoked_at=now(),"
+			" receipt_token=NULL,receipt_until=NULL WHERE mountpoint=$1 AND state IN ('issued','claimed','confirmed')),"
+			" retirer AS (UPDATE bases SET source_password=NULL,api_token_hash=NULL,updated_at=now()"
+			" WHERE mountpoint=$1 AND origin='local')"
+			" INSERT INTO moderation_log (actor,action,target,details)"
+			" VALUES (NULLIF($3::bigint,0),'station_unlinked',$1,'{}'::jsonb)", 3, v, nullptr))) {
+			tx = false; /* mh_tx_step a déjà annulé la transaction */
+			goto fait;
+		}
+	}
+	tx = false;
+	if (mh_db_commit(db)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
+		goto fait;
+	}
+	if (!arreter_publication(db, &c->app->cfg, bases)) {
+		mh_warn("Station déliée : arrêt de la publication à vérifier");
+		mh_resp_json(c, 502, json_pack("{s:s,s:s}", "code", "publication_pending", "error",
+					      "accès retirés, arrêt de la publication à vérifier"));
+	} else {
+		mh_resp_json(c, 200, json_pack("{s:b}", "ok", true));
+	}
+fait:
+	if (tx)
+		mh_db_rollback(db);
+	PQclear(bases);
+	json_decref(body);
+	mh_user_free(&u);
+fin:
+	mh_db_release(c->app->db, db);
+}
+
+/* Un nom pris par un tiers peut recevoir un suffixe. Montrer le résultat
+ * du même calcul que lors de l'accord, sans réserver ni créer de base. */
+static void annoncer_noms(mh_ctx *c, mh_db *db, const char *id, json_t *demande)
+{
+	json_t *existantes = json_object_get(demande, "existing_bases");
+	json_t *propositions = json_object_get(demande, "proposed");
+	json_t *pipes = json_object_get(demande, "pipelines");
+	size_t n = json_array_size(pipes);
+	if (!n)
+		n = 1;
+	bool conflit = false;
+	json_t *noms = json_array();
+	for (size_t i = 0; i < n; ++i) {
+		json_t *base = json_array_get(existantes, i);
+		json_t *nom = json_array_get(propositions, i);
+		if (json_is_object(base)) {
+			if (json_is_true(json_object_get(base, "linked")))
+				nom = json_object_get(base, "mountpoint");
+			else
+				conflit = true;
+		}
+		if (!json_is_string(nom) || json_array_append(noms, nom)) {
+			json_decref(noms);
+			return;
+		}
+	}
+	size_t connues;
+	if (conflit && !attribuer(c, db, id, pipes, noms, true, false, false, &connues))
+		json_object_set(demande, "suggested_mountpoints", noms);
+	json_decref(noms);
+}
+
 /* GET /api/v1/pairing (opérateur) */
 void mh_h_pairing_list(mh_ctx *c)
 {
@@ -1675,6 +1886,7 @@ void mh_h_pairing_list(mh_ctx *c)
 				continue;
 			json_object_set_new(demande, "wait", json_boolean(mh_db_bool(demandes, k, 1)));
 			json_object_set_new(demande, "existing_bases", json_loads(PQgetvalue(demandes, k, 4), 0, nullptr));
+			annoncer_noms(c, db, identifiant, demande);
 			if (!PQgetisnull(demandes, k, 2)) {
 				json_object_set_new(demande, "existing_mountpoint", jstr(demandes, k, 2));
 				json_object_set_new(demande, "existing_base", jstr(demandes, k, 3));
@@ -1748,13 +1960,14 @@ void mh_h_pairing_accept(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	enum { A_MP, A_MPS, A_SCOPES, A_CODE, A_CREATE, A_REPLACE, NA };
+	enum { A_MP, A_MPS, A_SCOPES, A_CODE, A_CREATE, A_REPLACE, A_EXACT, NA };
 	mh_field f[NA] = {{.name = "mountpoint", .type = MH_T_OPT_STR, .dflt = true},
 			  {.name = "mountpoints", .type = MH_T_OPT_STRVEC, .dflt = true},
 			  {.name = "scopes", .type = MH_T_OPT_STRVEC},
 			  {.name = "code", .type = MH_T_OPT_STR},
 			  {.name = "create", .type = MH_T_OPT_BOOL},
-			  {.name = "replace_existing", .type = MH_T_OPT_BOOL}};
+			  {.name = "replace_existing", .type = MH_T_OPT_BOOL},
+			  {.name = "exact_mountpoints", .type = MH_T_OPT_BOOL}};
 	json_t *scopes = nullptr, *pipes = nullptr, *names = nullptr, *pairs = nullptr, *links = nullptr;
 	PGresult *row = nullptr;
 	bool tx = false;
@@ -1857,8 +2070,19 @@ void mh_h_pairing_accept(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "plus de noms de base que de récepteurs dans la demande", 0);
 		goto out;
 	}
+	/* Le nom a pu être pris depuis l'affichage de la carte. Ne pas accepter
+	 * sous un autre nom que celui que l'opérateur vient de confirmer. */
+	bool exact = f[A_EXACT].present && f[A_EXACT].b;
+	json_t *attendus = exact ? json_copy(names) : nullptr;
 	size_t connues;
 	int attribution = attribuer(c, db, id, pipes, names, creer, remplacer, false, &connues);
+	bool changement = exact && !json_equal(names, attendus);
+	json_decref(attendus);
+	if (!attribution && changement) {
+		mh_api_error(c, MH_E_CONFLICT, "mountpoints_changed",
+			     "nom modifié, vérifiez les noms avant d'accepter", 0);
+		goto out;
+	}
 	if (attribution) {
 		mh_api_error(c, attribution == 400 ? MH_E_BAD_REQUEST : attribution == 409 ? MH_E_CONFLICT : MH_E_INTERNAL,
 			     nullptr, attribution == 400 ? "nom de base invalide (lettres, chiffres, _ - . ; 100 car. max)"
@@ -1914,7 +2138,7 @@ void mh_h_pairing_accept(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "COMMIT refusé", 0);
 		goto out;
 	}
-	if (created || remplacer) {
+	if (created || remplacer || connues) {
 		char err[256];
 		(void)mh_caster_sync(db, &c->app->cfg, err, sizeof err);
 	}

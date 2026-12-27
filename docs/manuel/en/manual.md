@@ -224,17 +224,28 @@ password.
 The base's creator presses **“Connect the station to the hub”** in their Station. On the hub, the
 request arrives **right away**, without reloading: a badge with the number of requests on
 “Bases” and “Pairing requests” in the menu, and a banner at the top of every page. **Bases ›
-Pairing requests › Requests** shows each request: Station name, receivers, approximate position
-(link to a map), address, software, proposed base name (“new base” or “existing base”) and the
-**code to compare** with the one shown by the Station.
+Pairing requests › Requests** shows the Station name, receivers, approximate position,
+address, software and proposed base name.
 
-- **Accept**: type the code read on the Station; “Create the base if it does not exist” creates
-  the base (local, “in validation”, approximate position) together with the Station's access.
+- Check each base name before selecting **Accept**. If another Station uses the name,
+  the Hub shows the available name it proposes. If this Station’s base is archived
+  or quarantined, follow the link to its details and reactivate it before accepting.
+  Replacing an older Station may require the code it displays.
 - **Refuse**: with an optional reason, shown by the Station (“refused: reason”).
 - The Station shows the state: “waiting for validation by the administrator”, “validated by the
   administrator” or “automatically validated”, “refused: reason”.
 - The administrator is notified by a “warning” alert, sent through Telegram and webhook when
   configured (not by e-mail).
+
+Operators and administrators can select **Unlink** under **Linked Stations** or on the
+base details page. Check the list of bases before confirming. The Hub revokes access
+and disconnects the sources. The names and history are kept. The same Station can
+recover its bases with your approval. If a receiver was renamed, propose the original
+base name. The Hub recognises the Station by its key.
+
+For an older link with no recorded key, only the listed base is affected. For a base
+that publishes with a password alone, select **Stop publishing**. Revoking a token
+alone still allows publication by password.
 
 **Automatic validation** (tab of the same name; setting reserved for administrators, **off** by
 default): a “robot” accepts without waiting a **new** base that meets **all** the criteria — free

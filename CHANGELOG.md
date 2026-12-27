@@ -5,6 +5,7 @@
 - Vigie. « Recharger la page », après une mise à jour du hub, ferme aussi le bandeau vert. Le bouton Index est aussi discret que les rubriques voisines.
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
+- Bases. « Délier » coupe aussi les anciens accès. « Couper la publication » retire un mot de passe de publication seul. Les noms sont affichés avant accord. Une Station reconnue retrouve ses bases et leur historique après accord, même si le récepteur a changé de nom. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
 
 - Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.

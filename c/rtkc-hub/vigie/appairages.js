@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C : Bases › Appairages. Même balisage aux deux tailles d'écran ; données du hub (routes déjà servies
-// par le Rust et le C, contrat 20) :
+// Interface Vigie du hub C : Bases › Appairages. Même balisage aux deux tailles d'écran.
+//   GET  /api/v1/pairing/linked               Stations reliées avec leurs noms de base (opérateur)
+//   POST /api/v1/bases/{mp}/unlink-station   délier la Station de toutes ses bases (opérateur)
 //   GET  /api/v1/pairing                      demandes en attente et décisions des dernières 24 h (opérateur)
 //   POST /api/v1/pairing/{id}/accept          accepter les noms indiqués (opérateur)
 //   POST /api/v1/pairing/{id}/refuse          refuser, motif facultatif (opérateur)
@@ -53,6 +54,22 @@
       tapez: "Tapez le code affiché sur la Station.",
       nomBase: "Nom de la base", nomBaseR: function (p) { return "Récepteur " + p + " → nom de la base"; },
       accepte: "Appairage accepté.",
+      liees: "Stations reliées", aucuneLiee: "Aucune Station reliée.", pasLues: "Impossible de lire les Stations reliées.",
+      nomConserve: "nom conservé après accord",
+      ancienneLiaison: "Station reliée avec l’ancien parcours",
+      publicationSeule: "Aucune Station appairée. Cette base publie avec un mot de passe.",
+      couperPublication: "Couper la publication", publicationCoupee: "Publication coupée. Le nom et l’historique sont conservés.",
+      couperT: function (mp) { return "Couper la publication de " + mp + " ?"; },
+      couperX: "Le mot de passe sera retiré et la source déconnectée. La base gardera son nom et son historique.",
+      nomFinal: "Nom après accord", nomsFinaux: "Noms après accord",
+      nomModifie: "Le nom a changé. Vérifiez le nom proposé avant d’accepter.",
+      delier: "Délier", delierT: function (nom) { return "Délier la Station « " + nom + " » ?"; },
+      delierX: function (noms) { return "Le hub coupera les accès de cette Station et la publication de " + noms + ". Chaque base gardera son nom et son historique. La Station pourra demander un nouvel appairage."; },
+      deliee: "Station déliée. Accès retirés et publication coupée.",
+      publicationAttente: "Station déliée et accès retirés. Vérifiez que la publication est bien coupée.",
+      liaisonChangee: "La liaison a changé. Vérifiez la Station avant de réessayer.",
+      delierMfa: "Activez la double authentification dans Compte avant de délier la Station.",
+      delierIncertain: "Le hub n’a pas confirmé le résultat. Vérifiez la liste des Stations reliées.",
       dlgRefuser: function (n) { return "Refuser « " + n + " »"; },
       motif: "Motif du refus (la Station l’affiche)", motifAide: "Facultatif, 300 caractères au plus.",
       refuseX: "La Station ne sera pas reliée au hub.", refuse: "Demande refusée.",
@@ -117,6 +134,22 @@
       tapez: "Type the code shown on the Station.",
       nomBase: "Base name", nomBaseR: function (p) { return "Receiver " + p + " → base name"; },
       accepte: "Pairing accepted.",
+      liees: "Linked Stations", aucuneLiee: "No linked Stations.", pasLues: "Could not read the linked Stations.",
+      nomConserve: "name retained on approval",
+      ancienneLiaison: "Station linked using the previous method",
+      publicationSeule: "No paired Station. This base publishes with a password.",
+      couperPublication: "Stop publishing", publicationCoupee: "Publishing stopped. The name and history were kept.",
+      couperT: function (mp) { return "Stop publishing " + mp + "?"; },
+      couperX: "The password will be removed and the source disconnected. The base will keep its name and history.",
+      nomFinal: "Name after approval", nomsFinaux: "Names after approval",
+      nomModifie: "The name has changed. Check the proposed name before accepting.",
+      delier: "Unlink", delierT: function (nom) { return "Unlink Station “" + nom + "”?"; },
+      delierX: function (noms) { return "The hub will revoke this Station’s access and stop publishing " + noms + ". Each base will keep its name and history. The Station can request pairing again."; },
+      deliee: "Station unlinked. Access revoked and publication stopped.",
+      publicationAttente: "Station unlinked and access revoked. Check that publication has stopped.",
+      liaisonChangee: "The link has changed. Check the Station before trying again.",
+      delierMfa: "Enable two-factor authentication in Account before unlinking the Station.",
+      delierIncertain: "The hub did not confirm the result. Check the list of linked Stations.",
       dlgRefuser: function (n) { return "Refuse “" + n + "”"; },
       motif: "Reason for refusal (shown by the Station)", motifAide: "Optional, 300 characters at most.",
       refuseX: "The Station will not be linked to the hub.", refuse: "Request refused.",
@@ -154,11 +187,15 @@
   function nbEn(v, dec) { return S.nb(v, "en", dec); }
 
   function lire(api, chemin) { return S.lireEtat(api, chemin); }
+  function peutDelier(me) { return me && (me.role === "admin" || me.role === "operator"); }
   function charger(api) {
+    var moi = S.lire(api, "/api/v1/me");
     return Promise.all([lire(api, "/api/v1/pairing"), lire(api, "/api/v1/pairing/auto"),
       lire(api, "/api/v1/station-invitations?" + (st.apres ? "after=" + encodeURIComponent(st.apres) + "&" : "") + "limit=100"),
-      S.lire(api, "/api/v1/me"), S.lire(api, "/api/v1/auth/totp")]).then(function (r) {
-      return { pairing: r[0], auto: r[1], invitations: r[2], me: r[3], totp: r[4] };
+      moi, S.lire(api, "/api/v1/auth/totp"), moi.then(function (me) {
+        return peutDelier(me) ? lire(api, "/api/v1/pairing/linked") : null;
+      })]).then(function (r) {
+      return { pairing: r[0], auto: r[1], invitations: r[2], me: r[3], totp: r[4], liees: r[5] };
     });
   }
   function ok(x) { return !!x && !x.erreur; }
@@ -174,7 +211,12 @@
   }
   function proposees(r) {
     var pipes = r.pipelines || [], prop = r.proposed || [];
-    return pipes.length > 1 ? prop.slice(0, pipes.length) : prop.slice(0, 1);
+    var noms = prop.slice(0, pipes.length || 1);
+    // Le récepteur peut avoir perdu son nom proposé sans perdre sa clé.
+    if (!noms.length && (r.existing_bases || []).some(function (b) { return b && b.linked; })) {
+      noms = (r.existing_bases || []).map(function (b) { return b && b.linked ? b.mountpoint : ""; });
+    }
+    return noms;
   }
   // Plusieurs récepteurs : état de chaque nom proposé (existing_bases). Une base déjà liée à la clé du
   // récepteur est retrouvée par le hub ; les autres se remplacent toutes ensemble ou pas du tout.
@@ -182,22 +224,34 @@
     var noms = proposees(r), multi = (r.pipelines || []).length > 1;
     var bases = multi ? noms.map(function (_, i) { return (r.existing_bases || [])[i] || null; }) : [];
     var prises = bases.filter(function (b) { return b && !b.linked; });
-    var toutes = prises.length > 0 && noms.length === r.pipelines.length && bases.every(function (b) { return b && b.available; });
+    var toutes = prises.length > 0 && noms.length === r.pipelines.length && bases.every(function (b) { return b && b.available && !b.unlinked; });
     return { bases: bases, prises: prises, toutes: toutes, melange: prises.length > 0 && !toutes };
   }
   function carte(r, lg, x) {
     var pipes = r.pipelines || [], noms = proposees(r), exists = !!r.existing_base, k = cleId(r.id), ex = existantes(r);
+    // Un nom gardé après déliaison sera repris sur accord, sans remplacer une autre Station.
+    var premiere = (r.existing_bases || [])[0], suggestions = r.suggested_mountpoints || [];
+    var bloquees = (r.existing_bases || []).filter(function (b) {
+      return b && b.linked && (b.state === "archived" || b.state === "quarantine");
+    });
+    var garde = pipes.length <= 1 && premiere && premiere.unlinked && premiere.linked;
+    if (pipes.length <= 1 && premiere && premiere.linked) { noms[0] = premiere.mountpoint; }
     var base = pipes.length > 1 ? (noms.map(function (n, i) {
       var b = ex.bases[i];
-      return b ? esc(b.mountpoint) + " (" + (b.linked ? x.dejaReliee : b.state === "archived" ? x.archivee : b.state === "quarantine" ? x.quarantaine : x.existante) + ")" : esc(n) || "—";
+      return b ? esc(b.mountpoint) + " (" + (b.state === "archived" ? x.archivee : b.state === "quarantine" ? x.quarantaine : b.unlinked && b.linked ? x.nomConserve : b.linked ? x.dejaReliee : x.existante) + ")" : esc(n) || "—";
     }).join(", ") || x.aucune) + " · " + x.nRecepteurs(pipes.length)
-      : noms[0] ? esc(noms[0]) + " · " + (exists ? x.existante : x.nouvelle) : x.aucune;
-    var blocage = pipes.length > 1 ? "" : r.existing_base === "archived" ? x.archivee : r.existing_base === "quarantine" ? x.quarantaine : "";
+      : noms[0] ? esc(noms[0]) + " · " + (garde ? x.nomConserve : exists ? x.existante : x.nouvelle) : x.aucune;
+    var etat = premiere && premiere.linked ? premiere.state : r.existing_base;
+    var blocage = pipes.length > 1 ? "" : etat === "archived" ? x.archivee : etat === "quarantine" ? x.quarantaine : "";
+    if (blocage && !suggestions.length && !bloquees.length && (r.existing_mountpoint || noms[0])) {
+      bloquees.push({ mountpoint: r.existing_mountpoint || noms[0] });
+    }
+    var interdit = bloquees.length > 0 || (blocage && !suggestions.length);
     if (blocage) { base += " · " + blocage; }
     var rec = (r.receivers || []).length ? esc(r.receivers.join(", ")) : x.nonIndique;
     var pos = typeof r.lat === "number" && typeof r.lon === "number" ? S.nb(r.lat, lg, 2) + "°, " + S.nb(r.lon, lg, 2) + "° · " + x.environ : x.nonIndiquee;
     var logi = [r.edition, r.version].filter(Boolean).join(" ") || "—";
-    var fr = lg === "fr", remplacement = pipes.length > 1 ? ex.toutes : exists && !blocage && noms.length === 1;
+    var fr = lg === "fr", remplacement = pipes.length > 1 ? ex.toutes : exists && !(premiere && premiere.linked) && !blocage && noms.length === 1;
     var c = remplacement && st.remplacer[r.id];
     var choix = remplacement ? '<label><input type="checkbox" data-pa-remplacer="' + esc(r.id) + '"' +
       (c ? " checked" : "") + '> ' + (pipes.length > 1 ? x.remplacerToutes + "</label>" + texte(x.sansRemplacer) :
@@ -210,10 +264,20 @@
     if (c && !r.wait) {
       choix += S.champ("pa-code-" + k, x.codeLu, S.brouillon("pa-code-" + k, ""), { aide: x.codeAide, attrs: ' autocomplete="off" maxlength="12" data-pa-code' });
     }
+    // Dans un lot mêlant des bases existantes et nouvelles, l'opérateur
+    // doit choisir lui-même les noms libres. Un suffixe n'est qu'une aide.
+    var aSaisir = ex.melange ? suggestions.filter(function (_, i) {
+      return ex.bases[i] && !ex.bases[i].linked;
+    }) : [];
+    var finaux = [];
     var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
-      var b = ex.bases[i], id = "pa-mp-" + k + "-" + i, initial = b && (b.linked || c) ? b.mountpoint : noms[i] || "";
-      return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), c ? (p === null && r.existing_mountpoint || initial) : S.brouillon(id, initial),
-        { attrs: ' maxlength="100" required data-pa-mp' + (c ? " readonly" : "") });
+      var b = (r.existing_bases || [])[i], id = "pa-mp-" + k + "-" + i;
+      var initial = b && (b.linked || c) ? b.mountpoint : (!ex.melange && suggestions[i]) || noms[i] || "";
+      var conserve = b && b.linked;
+      var valeur = conserve ? initial : c ? (p === null && r.existing_mountpoint || initial) : S.brouillon(id, initial);
+      finaux.push(valeur);
+      return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), valeur,
+        { attrs: ' maxlength="100" data-pa-mp' + (c || conserve ? " readonly" : " required") });
     }).join("");
     return '<section class="p c4 demande-station"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
       ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + "</div>" +
@@ -221,11 +285,38 @@
       S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) +
       '<details class="base-pli"><summary>' + (lg === "en" ? "Request details" : "Détails de la demande") + "</summary>" +
       S.cle(x.logiciel, esc(logi)) + S.cle(x.expireLe, esc(S.dateHeure(r.expires_at, lg))) + "</details>" +
-      champs + choix +
-      (blocage && !r.wait ? texte(fr ?
+      champs + choix + (aSaisir.length && !interdit ?
+        S.cle(fr ? "Suggestions de noms libres" : "Suggested available names", esc(aSaisir.join(", "))) : "") +
+      (suggestions.length && !interdit && !ex.melange ?
+        S.cle(finaux.length > 1 ? x.nomsFinaux : x.nomFinal, '<span data-pa-finaux>' + esc(finaux.join(", ")) + "</span>") : "") +
+      (interdit ? texte((fr ?
         "Réactivez la base archivée ou en quarantaine depuis sa fiche, ou refusez la demande." :
-        "Reactivate the archived or quarantined base from its details page, or refuse the request.") : "") +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: blocage && !r.wait ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
+        "Reactivate the archived or quarantined base from its details page, or refuse the request.") + " " +
+        bloquees.map(function (b) {
+          return '<a href="base.html#' + encodeURIComponent(b.mountpoint) + '/acces">' + esc(b.mountpoint) + "</a>";
+        }).join(" · ")) : "") +
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: interdit ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
+  }
+  function stationsReliees(d, lg, x) {
+    var r = d.liees;
+    if (!peutDelier(d.me) || (r && r.statut === 403)) { return ""; }
+    var stations = ok(r) && Array.isArray(r.stations) ? r.stations : null;
+    var corps = !stations ? S.message("warn", x.pasLues) : !stations.length ? texte(x.aucuneLiee) :
+      '<ul style="list-style:none;padding:0;margin:0">' + stations.map(function (s) {
+        if (!s || !s.station_id || !Array.isArray(s.mountpoints) || !s.mountpoints.length ||
+          !s.mountpoints.every(function (mp) { return typeof mp === "string" && /^[A-Za-z0-9_.-]{1,100}$/.test(mp); })) {
+          return "<li>" + S.message("warn", x.pasLues) + "</li>";
+        }
+        var bases = s.mountpoints.map(function (mp) {
+          return '<a href="base.html#' + encodeURIComponent(mp) + '/acces">' + esc(mp) + "</a>";
+        });
+        var seule = s.kind === "password", nom = seule ? x.publicationSeule : s.kind === "legacy" ? x.ancienneLiaison : nomStation(s, x);
+        return '<li style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)">' +
+          '<div style="min-width:0;flex:1 1 190px;overflow-wrap:anywhere"><strong>' + esc(nom) + "</strong><br>" +
+          bases.join(" · ") + "</div>" + S.bouton(seule ? x.couperPublication : x.delier, { act: "delier", donnee: s, attrs: " data-pa-delier" }) + "</li>";
+      }).join("") + "</ul>";
+    return '<section class="p c12" id="pa-liees">' + S.tete("lien", x.liees, stations ? S.nb(stations.length, lg) : "") +
+      S.annonce("liees") + corps + "</section>";
   }
   function panneauAuto(d, lg, x) {
     var a = d.auto;
@@ -366,14 +457,14 @@
       return '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' + txt + (extra || "") + "</a>";
     };
     var compte = pend.length ? '<span style="font:600 11.5px ' + MONO + ';padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)">' + S.nb(pend.length, lg) + "</span>" : "";
-    var g;
+    var g, liees = liste ? stationsReliees(d, lg, x) : "";
     if (pr && pr.statut === 403) {
       g = S.vide(lg, "c12", "lien", x.demandes, "inconnu", x.reserveX, x.reserve);
     } else if (!liste) {
       g = S.vide(lg, "c12", "lien", x.demandes, "inconnu", esc(x.illisible + (pr && pr.erreur ? " (" + pr.erreur + ")" : "")));
     } else {
       g = (pend.length ? pend.map(function (r) { return carte(r, lg, x); }).join("") : S.vide(lg, "c12", "lien", x.demandes, "vide", x.vide + (pr.auto_enabled ? x.videAuto : ""))) +
-        observation(lg, pr, x) + panneauAuto(d, lg, x);
+        observation(lg, pr, x) + liees + panneauAuto(d, lg, x);
       if (st.mfa || (d.totp && !d.totp.enabled && d.totp.policy === "required")) {
         g = '<section class="p c12">' + (lg === "fr" ? "Double authentification requise. " : "Two-factor authentication required. ") +
           '<a href="compte.html">' + (lg === "fr" ? "L’activer" : "Enable it") +
@@ -385,7 +476,7 @@
       (pend.length ? '<div class="bilan-page">' + S.nb(pend.length, lg) +
         (lg === "en" ? (pend.length > 1 ? " pending requests" : " pending request") : (pend.length > 1 ? " demandes en attente" : " demande en attente")) + "</div>" : "") +
       '<nav class="base-onglets" aria-label="' + x.parties + '">' +
-      lien(x.demandes, true, compte) + lien(x.auto) + lien(x.decisions) + "</nav>" + S.annonce("demandes") +
+      lien(x.demandes, true, compte) + lien(x.auto) + lien(x.decisions) + (liees ? lien(x.liees) : "") + "</nav>" + S.annonce("demandes") +
       '<div class="g">' + g + "</div>" + S.ajouts(aj);
   }
 
@@ -417,7 +508,7 @@
     var fini = function (cle, sorte, txt) { S.annoncer(cle, sorte, txt); return outils.rafraichir(); };
     var erreur = function (e) { return e && e.message ? e.message : String(e); };
     // Parties de la page : elles sont présentées comme des onglets ; ici, chacun mène à sa partie.
-    var nav = main.querySelectorAll("nav a"), cibles = [".g > section:first-child", ".g > section.c12:last-child", ".g ~ .g > section:nth-last-child(3), .g ~ .g > section:first-child"];
+    var nav = main.querySelectorAll("nav a"), cibles = [".g > section:first-child", ".g > section.c12:last-child", ".g ~ .g > section:nth-last-child(3), .g ~ .g > section:first-child", "#pa-liees"];
     nav.forEach(function (a, i) {
       a.addEventListener("click", function (ev) {
         ev.preventDefault();
@@ -433,6 +524,14 @@
     main.querySelectorAll(".g ~ .g h2").forEach(function (h) { if (h.textContent === x.tableauDecisions) { h.closest("section").setAttribute("data-pa-partie", "decisions"); } });
     main.querySelectorAll("[data-pa-remplacer]").forEach(function (c) {
       c.addEventListener("change", function () { st.remplacer[c.getAttribute("data-pa-remplacer")] = c.checked; outils.rendre(); });
+    });
+    main.querySelectorAll("[data-pa-finaux]").forEach(function (ligne) {
+      var champs = Array.from(ligne.closest("section").querySelectorAll("[data-pa-mp]"));
+      champs.forEach(function (el) {
+        el.addEventListener("input", function () {
+          ligne.textContent = champs.map(function (champ) { return champ.value.trim(); }).join(", ");
+        });
+      });
     });
     function etat(b, mp, cible) {
       var envoyer = function () {
@@ -452,6 +551,20 @@
       }
     }
     S.relier(main, {
+      delier: function (b, s) {
+        var seule = s.kind === "password";
+        S.confirmer(esc(seule ? x.couperT(s.mountpoints[0]) : x.delierT(nomStation(s, x))),
+          esc(seule ? x.couperX : x.delierX(s.mountpoints.join(", "))), seule ? x.couperPublication : x.delier, { danger: true }, function () {
+          return api("/api/v1/bases/" + encodeURIComponent(s.mountpoints[0]) + "/unlink-station", {
+            methode: "POST", corps: { station_id: s.station_id }
+          }).then(function () { S.annoncer("liees", "ok", seule ? x.publicationCoupee : x.deliee); }, function (e) {
+            if (e && e.statut === 502 && e.code === "publication_pending") { S.annoncer("liees", "warn", x.publicationAttente); }
+            else if (e && e.code === "mfa_enrolment_required") { st.mfa = true; S.annoncer("liees", "err", x.delierMfa); }
+            else if (e instanceof Vigie.Muet) { S.annoncer("liees", "warn", x.delierIncertain); }
+            else { S.annoncer("liees", "err", e && e.statut === 409 ? x.liaisonChangee : erreur(e)); }
+          });
+        }, b);
+      },
       servir: function (b, mp) { etat(b, mp, "active"); },
       archiver: function (b, mp) { etat(b, mp, "archived"); },
       suspendre: function (b, mp) { etat(b, mp, "quarantine"); },
@@ -465,7 +578,7 @@
           return ex.prises.some(function (b) { return b.mountpoint.toLowerCase() === m.toLowerCase(); });
         });
         if (pris) { fini("demandes", "err", x.nomPris(pris)); return; }
-        var corps = { mountpoints: mps, create: true };
+        var corps = { mountpoints: mps, create: true, exact_mountpoints: true };
         if (ch && ch.checked) {
           if (r.wait) { corps.replace_existing = true; corps.create = false; }
           else {
@@ -485,7 +598,10 @@
         }, function (e) {
           b.disabled = false;
           st.mfa = e && e.code === "mfa_enrolment_required";
-          fini("demandes", "err", erreur(e));
+          if (e && e.code === "mountpoints_changed") {
+            S.oublier(champs.map(function (el) { return el.id; }));
+            fini("demandes", "err", x.nomModifie);
+          } else { fini("demandes", "err", erreur(e)); }
         });
       },
       refuser: function (b, r) {

@@ -33,6 +33,7 @@
 #include "json.h"
 #include "log.h"
 #include "mapi.h"
+#include "liaison_coupure.h"
 #include "text.h"
 
 #include "near.h"
@@ -1371,6 +1372,19 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 	if (!(db = mh_db_acquire(p->pool, 10000))) {
 		snprintf(err, el, "base injoignable");
 		goto out;
+	}
+	/* Une source qui était déjà connectée lors de la déliaison peut
+	 * subsister après un échec du premier ordre de coupure. Réutiliser
+	 * le relevé courant. Un nouvel accord a rendu un mot de passe à la base. */
+	if (net.n) {
+		PGresult *retraits = mh_q(db, "SELECT b.mountpoint FROM bases b WHERE b.origin='local'"
+					" AND b.source_password IS NULL AND (EXISTS (SELECT FROM station_cles c"
+					" WHERE c.mountpoint=b.mountpoint AND c.deliee) OR EXISTS (SELECT FROM moderation_log m"
+					" WHERE m.action='station_unlinked' AND m.target=b.mountpoint))",
+					0, nullptr, nullptr);
+		if (!mh_db_ok(retraits) || !mh_couper_sources(p->cfg, &net, retraits))
+			mh_warn("Station déliée : coupure de la source à réessayer");
+		PQclear(retraits);
 	}
 	if (!p->positions_nettoyees) {
 		PGresult *old = mh_q(db, "DELETE FROM rover_derniere_position d USING sessions s "

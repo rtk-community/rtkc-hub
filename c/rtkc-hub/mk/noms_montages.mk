@@ -7,6 +7,7 @@ $(B)/test-noms-montages-san: tests/test_noms_montages.c src/db.c src/log.c src/b
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< src/db.c src/log.c src/buf.c $(HUB_LIBS) -o $@
 vigie-noms-appairage-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-noms-appairage.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-delier.cjs vigie $(B)/gen/vigie
 
 ALL_C += tests/test_noms_montages.c
 
@@ -28,5 +29,5 @@ ALL_C += tests/test_acces_stations.c
 
 .PHONY: check-liaison
 check: check-liaison
-check-liaison: $(B)/mh-backoffice-san
+check-liaison: $(B)/mh-backoffice-san $(B)/faux-caster $(B)/mh-hubctl-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_liaison.py $<
