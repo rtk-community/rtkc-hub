@@ -35,6 +35,7 @@
 #include <unistd.h>
 
 #include "castercfg.h"
+#include "gnss_codec/gc_classify.h"
 #include "noms_montages.h"
 #include "http.h"
 #include "json.h"
@@ -697,7 +698,7 @@ static nom_source *indexer_noms(const PGresult *r)
 	return noms;
 }
 
-static int chercher_nom(const PGresult *r, const nom_source *index, const char *nom)
+static int ligne_nom(const PGresult *r, const nom_source *index, const char *nom)
 {
 	if (!mh_db_ok(r))
 		return -1;
@@ -712,13 +713,53 @@ static int chercher_nom(const PGresult *r, const nom_source *index, const char *
 	return -1;
 }
 
+/* Une fenêtre sans observations ne suffit pas à reconnaître un flux SSR.
+ * L'absence temporaire de mesures se traite dans le caster, sans figer la table. */
+static bool corrections_ssr(const char *texte)
+{
+	json_t *types = json_loads(texte, 0, nullptr);
+	bool ssr = false;
+	if (json_is_object(types)) {
+		const char *cle;
+		json_t *nombre;
+		json_object_foreach(types, cle, nombre)
+		{
+			if (!json_is_integer(nombre) || json_integer_value(nombre) <= 0 ||
+			    !*cle || strlen(cle) > 4 || strspn(cle, "0123456789") != strlen(cle))
+				continue;
+			unsigned t = (unsigned)strtoul(cle, nullptr, 10);
+			if (gc_type_observation(t)) {
+				ssr = false;
+				break;
+			}
+			ssr = ssr || gc_type_ssr_ou_igs(t);
+		}
+	}
+	json_decref(types);
+	return ssr;
+}
+
+/* Garder la même sélection avec l'index trié ou avec la recherche
+ * linéaire de repli. La table de positions accepte toutes les lignes. */
+typedef struct {
+	nom_source *noms;
+	bool ssr_seul;
+} index_noms;
+
+static int chercher_nom(const PGresult *r, index_noms index, const char *nom)
+{
+	int ligne = ligne_nom(r, index.noms, nom);
+	if (ligne >= 0 && index.ssr_seul && !corrections_ssr(PQgetvalue(r, ligne, 1)))
+		return -1;
+	return ligne;
+}
 
 static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el,
 			  table_source *destination, mh_near_reglage *near)
 {
 	size_t hl = 0;
 	char *header = read_text(cfg->sourcetable_header, &hl);
-	nom_source *refs_ssr = nullptr, *refs_pos = nullptr;
+	index_noms refs_ssr = {.ssr_seul = true}, refs_pos = {0};
 	PGresult *bases = nullptr, *ssr = nullptr, *targets = nullptr, *pos = nullptr, *x = nullptr;
 	int rc = -1;
 	bases = mh_q(db,
@@ -731,12 +772,10 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 		goto out;
 	}
 	ssr = mh_q(db,
-		   "SELECT b.mountpoint FROM bases b CROSS JOIN LATERAL ("
+		   "SELECT b.mountpoint, q.msg_counts::text FROM bases b CROSS JOIN LATERAL ("
 		   " SELECT s.msg_counts FROM stream_qc s WHERE s.mountpoint = b.mountpoint"
 		   " AND s.at > now() - interval '1 hour' ORDER BY s.at DESC LIMIT 1) q"
-		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb\n"
-		   "            AND NOT EXISTS (SELECT 1 FROM jsonb_object_keys(q.msg_counts) k\n"
-		   "                             WHERE k ~ '^[0-9]+$' AND (k::int BETWEEN 1001 AND 1012 OR k::int BETWEEN 1071 AND 1137))",
+		   " WHERE b.origin = 'local' AND b.state IN ('validation','active','degraded') AND q.msg_counts <> '{}'::jsonb",
 		   0, nullptr, nullptr); /* erreur : ensemble vide (unwrap_or_default) */
 	targets = mh_q(db,
 		       "SELECT source_mount, target_mount, target_password, name FROM transform_rules WHERE enabled"
@@ -768,8 +807,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	bool h = cfg->caster_hashed_auth;
 	if (h && destination)
 		*destination = reserver_sources((size_t)PQntuples(bases) + (size_t)PQntuples(targets));
-	refs_ssr = indexer_noms(ssr);
-	refs_pos = indexer_noms(pos);
+	refs_ssr.noms = indexer_noms(ssr);
+	refs_pos.noms = indexer_noms(pos);
 	mh_buf_putf(auth, "%s:%s:", cfg->mapi_user, cfg->mapi_user);
 	mh_auth_secret(h, cfg->mapi_user, cfg->mapi_user, cfg->mapi_password, auth);
 	mh_buf_putc(auth, '\n');
@@ -924,8 +963,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	}
 	rc = 0;
 out:
-	free(refs_pos);
-	free(refs_ssr);
+	free(refs_pos.noms);
+	free(refs_ssr.noms);
 	free(header);
 	PQclear(bases);
 	PQclear(ssr);

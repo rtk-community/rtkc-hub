@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gnss_codec/gc_classify.h"
 
 #include "engine.h"
 #include "json.h"
@@ -237,10 +238,11 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 					mv[nm++] = m;
 			}
 		qsort(mv, nm, sizeof *mv, cmp_u16);
-		bool any_obs = false;
+		bool any_obs = false, any_ssr = false;
 		for (size_t j = 0; !mem && j < nm; j++) {
 			mem = json_array_append_new(messages, json_integer(mv[j])) != 0;
-			any_obs = any_obs || (mv[j] >= 1001 && mv[j] <= 1012) || (mv[j] >= 1071 && mv[j] <= 1137);
+			any_obs = any_obs || gc_type_observation((unsigned)mv[j]);
+			any_ssr = any_ssr || gc_type_ssr_ou_igs((unsigned)mv[j]);
 		}
 		free(sv);
 		free(sg);
@@ -257,7 +259,7 @@ int mh_public_bases_db(mh_db *db, pub_base **out, size_t *nout, PGresult **err)
 			mh_pub_free(b, (size_t)n);
 				return -1;
 		}
-		bool ssr_only = nm > 0 && !any_obs, proxy = !strcmp(origin, "proxy");
+		bool ssr_only = any_ssr && !any_obs, proxy = !strcmp(origin, "proxy");
 		bool near = !ssr_only && (proxy || !strcmp(state, "validation") || !strcmp(state, "active") ||
 					  !strcmp(state, "degraded")) &&
 			    !hors_near(hn, PQgetvalue(r, i, 0));
