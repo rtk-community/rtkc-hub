@@ -35,7 +35,7 @@ la main dans l'onglet « Actions ». Il ne démarre jamais pour une « pull requ
 | Qui | Fait quoi |
 | --- | --- |
 | Le mainteneur | prépare les notes et le journal, vérifie que les essais sont verts, pose l'étiquette, relit le brouillon, clique sur « Publier » |
-| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
+| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification ou celui d'installation porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
 | Le flux, tâche « archive » | fabrique l'archive des sources avec `tools/archive_publication.sh` (`git archive` du commit, deux fois, les deux résultats doivent être identiques), puis la relit |
 | Le flux, tâche « brouillon » | reprend l'archive, la refabrique à partir du commit de l'étiquette et exige le même fichier, relit les règles de l'environnement, écrit `SHA256SUMS`, le signe avec la clé privée (`SHA256SUMS.sig`), vérifie cette signature avec la clé publique du dépôt et avec `deploy/verifier-version.sh`, écrit les notes, crée la version GitHub **en brouillon** avec l'archive, `SHA256SUMS` et `SHA256SUMS.sig` |
 | Le relecteur désigné dans l'environnement `publication` (paragraphe 2) | contrôle l'exécution (paragraphe 4, étape 5), puis donne son accord : sans lui, la tâche « brouillon » ne démarre pas et ne reçoit pas la clé privée |
@@ -154,9 +154,10 @@ puis la protection des étiquettes et de la branche `main`) sont **obligatoires*
    derrière l'écran, pas de partage d'écran ni d'enregistrement en cours, historique et
    synchronisation du presse-papiers coupés ; videz le presse-papiers aussitôt après. En cas de
    doute, considérez la clé comme vue par quelqu'un d'autre (paragraphe 8).
-5. **La clé publique est déjà dans le dépôt**, à deux endroits qui doivent porter la même
-   ligne : le fichier `deploy/cle-publication.pub` et la ligne `CLE_PUBLICATION="…"` du script
-   `deploy/verifier-version.sh`. Pour le contrôler depuis la racine d'une copie du dépôt :
+5. **La clé publique est déjà dans le dépôt**, à trois endroits qui doivent porter la même
+   ligne : le fichier `deploy/cle-publication.pub` et la ligne `CLE_PUBLICATION="…"` des scripts
+   `deploy/verifier-version.sh` et `deploy/installer-debian.sh`. La CI et le flux de publication
+   le contrôlent. Pour le contrôler depuis la racine d'une copie du dépôt :
 
    ```sh
    python3 -I tools/signature_publication.py depot --exiger
@@ -164,7 +165,8 @@ puis la protection des étiquettes et de la branche `main`) sont **obligatoires*
    ```
 
    La première commande doit répondre « clé de publication : ed25519:…, la même dans :
-   deploy/verifier-version.sh ». Elle refuse aussi si cette page ne cite pas la clé du dépôt.
+   deploy/verifier-version.sh, deploy/installer-debian.sh ». Elle refuse aussi si cette page ne
+   cite pas la clé du dépôt.
 
 Pourquoi la clé est écrite dans le script : une archive, son `SHA256SUMS` et sa signature sont
 téléchargés au même endroit. Si la clé publique venait aussi de là, celui qui remplacerait
