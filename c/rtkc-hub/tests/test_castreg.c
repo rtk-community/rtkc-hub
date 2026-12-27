@@ -10,7 +10,8 @@
  * gardée relue et réécrite, bloc balisé de caster.yaml (trouvé, refusé sans balises ou en double,
  * remplacé sans toucher au reste, relu comme le choix écrit), écriture atomique avec la copie
  * « .precedent » et les droits gardés, date d'expiration d'un certificat de test fabriqué pendant
- * l'essai (clé en mémoire seulement, jamais écrite), vue : réglages, différence et « to_apply ».
+ * l'essai (clé en mémoire seulement, jamais écrite), port de la sonde de santé du conteneur
+ * (deploy/docker/caster.Dockerfile) ouvert en clair dans chaque mode de ports, vue : réglages, différence et « to_apply ».
  */
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
@@ -70,6 +71,52 @@ static const json_t *reglage_de(const json_t *v, const char *cle)
 		if (!strcmp(s(r, "key"), cle))
 			return r;
 	return nullptr;
+}
+
+/* Port visé par la sonde de santé de l'image du caster (HEALTHCHECK, « /dev/tcp/127.0.0.1/<port> ») ; 0 : illisible. */
+static int port_sonde(void)
+{
+	size_t n = 0;
+	char *t = mh_castreg_lire_fichier("../../deploy/docker/caster.Dockerfile", &n);
+	const char *h = t ? strstr(t, "\nHEALTHCHECK ") : nullptr;
+	static const char CIBLE[] = "</dev/tcp/127.0.0.1/";
+	const char *c = h ? strstr(h, CIBLE) : nullptr;
+	int p = 0;
+	if (c && !strstr(h + 1, "\nHEALTHCHECK ") && !strstr(c + 1, CIBLE))
+		p = atoi(c + sizeof CIBLE - 1);
+	free(t);
+	return p;
+}
+
+/* La sonde aboutit-elle avec ce bloc « listen: » ? Vrai si une entrée écoute sur `p`, sur toutes les adresses,
+ * sans TLS ni ligne PROXY (une simple connexion y est normale). */
+static bool sonde_ouverte(const char *bloc, size_t n, int p)
+{
+	bool port_ok = false, ip_ok = false, autre = false, ouverte = false;
+	for (const char *l = bloc, *f = bloc + n; l < f;) {
+		const char *nl = memchr(l, '\n', (size_t)(f - l));
+		int k = nl ? (int)(nl - l) : (int)(f - l);
+		char ligne[256], cle[64], v[128];
+		snprintf(ligne, sizeof ligne, "%.*s", k, l);
+		l += (size_t)k + 1;
+		char *a = ligne + strspn(ligne, " ");
+		if (*a == '#')
+			continue;
+		if (*a == '-') {
+			ouverte |= port_ok && ip_ok && !autre;
+			port_ok = ip_ok = autre = false;
+			a++;
+		}
+		if (sscanf(a, " %63[^: ]: %127s", cle, v) != 2)
+			continue;
+		if (!strcmp(cle, "port"))
+			port_ok = atoi(v) == p;
+		else if (!strcmp(cle, "ip"))
+			ip_ok = !strcmp(v, "0.0.0.0");
+		else if (!strcmp(cle, "tls") || !strcmp(cle, "proxy_protocol"))
+			autre |= !strcmp(v, "true");
+	}
+	return ouverte || (port_ok && ip_ok && !autre);
 }
 
 static int analyser(const char *texte, mh_castreg_changement *ch, char *err)
@@ -168,6 +215,14 @@ static void reglages_modifiables(const char *dir)
 	CHECK(mh_castreg_bloc_trouver(ENVERS, sizeof ENVERS - 1, &d, &f) != 0);
 	static const char DECALE[] = "  # début : géré par le hub\n# fin : géré par le hub\n";
 	CHECK(mh_castreg_bloc_trouver(DECALE, sizeof DECALE - 1, &d, &f) != 0);
+	/* Sonde du conteneur : ouverte dans les trois modes (boucle) et avec le caster.yaml du dépôt, celui d'une
+	 * installation dont Vigie n'a jamais réglé les ports. Contre-épreuves : ports fermés, chiffrés ou à ligne PROXY. */
+	int sonde = port_sonde();
+	CHECK(sonde > 0);
+	size_t dn = 0;
+	char *depot = mh_castreg_lire_fichier("../../deploy/caster/caster.yaml", &dn);
+	CHECK(depot && mh_castreg_bloc_trouver(depot, dn, &d, &f) == 0 && sonde_ouverte(depot + d, f - d, sonde));
+	free(depot);
 	for (int p = MH_PORTS_2101; p <= MH_PORTS_DEUX; p++) {
 		mh_buf b, o;
 		mh_buf_init(&b, 0);
@@ -180,6 +235,9 @@ static void reglages_modifiables(const char *dir)
 		CHECK(mh_castreg_bloc_trouver(o.data, o.len, &d2, &f2) == 0 && mh_castreg_bloc_ports(o.data + d2, f2 - d2) == (mh_ports)p);
 		CHECK((strstr(o.data, "tls_private_key:            /etc/rtkc/tls/privkey.pem") != nullptr) == (p != MH_PORTS_2101));
 		CHECK((strstr(o.data, "port:   2101") != nullptr) == (p != MH_PORTS_443));
+		CHECK(sonde_ouverte(b.data, b.len, sonde));
+		CHECK(sonde_ouverte(b.data, b.len, 2101) == (p != MH_PORTS_443));
+		CHECK(!sonde_ouverte(b.data, b.len, 2102) && !sonde_ouverte(b.data, b.len, 2104));
 		CHECK(strstr(o.data, "port:   2103") && strstr(o.data, "proxy_protocol: true"));
 		mh_buf_free(&b);
 		mh_buf_free(&o);

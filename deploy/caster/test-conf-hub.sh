@@ -3,6 +3,7 @@
 # Essai des réglages du caster écrits par le hub (docs/hub-c/caster-reglages.md, « Montage ») :
 #   1. deploy/caster/entrypoint.sh reprend le seul bloc balisé de la copie du hub (CASTER_CONF_YAML)
 #      et garde le reste du caster.yaml du dépôt ; copie absente ou balises fautives : dépôt tel quel ;
+#      le port de la sonde de santé (deploy/docker/caster.Dockerfile) reste ouvert même sans le port 2101 ;
 #   2. deploy/caster/preparer-conf.sh pose les copies, n'en écrase jamais une, remet les droits ;
 #   3. docker-compose.yml : le hub (HUB_CASTER_YAML, écriture) et le caster (CASTER_CONF_YAML,
 #      lecture seule) visent le même fichier du même dossier data/caster-conf (si docker compose est là).
@@ -60,6 +61,17 @@ verifier '! grep -q "ligne hors bloc" "$t/sortie"' 'copie du hub : ce qui est ho
 verifier '[ "$(wc -l < "$t/sortie")" -eq $(( $(wc -l < "$depot") + 1 )) ]' 'copie du hub : reste du fichier = dépôt'
 verifier 'diff <(grep -v essai-bloc-du-hub "$t/sortie") "$depot" > /dev/null' 'copie du hub : seul le bloc diffère du dépôt'
 verifier 'grep -q "réglés depuis le hub" "$t/journal"' 'copie du hub : le journal du caster le dit'
+
+# Sonde de santé : son port est dans la configuration effective, avec le dépôt seul et avec une copie
+# « 443 seulement » (entrée 2101 retirée du bloc, port chiffré 2102 ajouté).
+sonde=$(sed -n '/^HEALTHCHECK/,/^ENTRYPOINT/s|.*</dev/tcp/127\.0\.0\.1/\([0-9]*\).*|\1|p' "$racine/deploy/docker/caster.Dockerfile")
+awk '/^  - port:/ { saute = ($3 == 2101) } /^#/ { saute = 0 } !saute { print }
+  /^listen:/ { print "  - port:   2102\n    ip:     0.0.0.0\n    tls:    true" }' "$depot" > "$t/443.yaml"
+export CASTER_CONF_YAML="$t/443.yaml"
+caster_yaml_effectif > "$t/sortie" 2> /dev/null
+verifier '[ -n "$sonde" ] && grep -Eq "^  - port: +$sonde\$" "$depot"' "sonde de santé : port ${sonde:-illisible} ouvert par caster.yaml du dépôt"
+verifier '! grep -Eq "^  - port: +2101\$" "$t/sortie" && grep -Eq "^  - port: +2102\$" "$t/sortie"' 'copie « 443 seulement » : 2101 fermé, 2102 ouvert'
+verifier '[ -n "$sonde" ] && grep -Eq "^  - port: +$sonde\$" "$t/sortie"' 'sonde de santé : port toujours ouvert en « 443 seulement »'
 
 grep -v '^# fin : géré par le hub$' "$t/conf.yaml" > "$t/sans-fin.yaml"
 export CASTER_CONF_YAML="$t/sans-fin.yaml"

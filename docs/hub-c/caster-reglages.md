@@ -197,6 +197,10 @@ entre deux rendus ; au téléphone, réponse dans la carte, à l'écran), et
 `deploy/caster/test-conf-hub.sh` (fusion du bloc par l'entrypoint, `preparer-conf.sh`, même fichier
 côté hub et côté caster dans `docker compose config`).
 
+La sonde de santé du conteneur du caster (`deploy/docker/caster.Dockerfile`) vise l'écouteur interne
+2103, ouvert dans les trois modes de ports. `tests/test_castreg.c` et `deploy/caster/test-conf-hub.sh`
+relisent ce port dans l'image et vérifient qu'il est ouvert dans chaque mode.
+
 ### Calcul des fichiers des sources
 
 Le hub C relit les droits à chaque publication et vérifie toujours les fichiers sur disque.

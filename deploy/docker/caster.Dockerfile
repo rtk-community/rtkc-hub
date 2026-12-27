@@ -46,7 +46,10 @@ COPY deploy/caster/entrypoint.sh /usr/local/bin/caster-entrypoint
 RUN chmod 0755 /usr/local/bin/caster-entrypoint
 USER rtkc
 EXPOSE 2101
+# La sonde vise l'écouteur interne 2103 (administration), présent dans les trois modes de ports de Vigie et
+# dans caster.yaml. Le port public 2101 est fermé en « 443 seulement » : le viser déclarait en panne un
+# caster sain (essais : c/rtkc-hub/tests/test_castreg.c, deploy/caster/test-conf-hub.sh).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-  CMD bash -c '</dev/tcp/127.0.0.1/2101' || exit 1
+  CMD bash -c '</dev/tcp/127.0.0.1/2103' || exit 1
 ENTRYPOINT ["/usr/local/bin/caster-entrypoint"]
 CMD ["/usr/local/sbin/caster", "-c", "/etc/rtkc/generated/caster.yaml"]
