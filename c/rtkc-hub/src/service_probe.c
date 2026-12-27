@@ -397,25 +397,40 @@ static void set_insert(mh_probe_collector *c, mh_probe_epochs *e, int64_t k)
 	e->n++;
 }
 
+/* Le dernier 1005 ne vient pas de la station des MSM. Une source virtuelle (NEAR) peut changer de base
+ * pendant la mesure : le 1005 de la base quittée reste alors le dernier reçu, en attendant le suivant. */
+static bool autre_station(const mh_probe_collector *c)
+{
+	return c->seen_id && c->an.has_position && c->an.last_position.station_id != c->observed_id &&
+	       !(c->bascule && c->an.last_position.station_id == c->quitte_id);
+}
+
 /* on_frame : époques distinctes des MSM, par constellation. */
 static void on_frame(void *ctx, const gc_frame *f)
 {
 	mh_probe_collector *c = ctx;
 	uint16_t type = gc_frame_msg_type(f->raw, f->len);
 	if (gc_family_of(type) != GC_FAMILY_MSM || f->len < 6) {
-		if ((type == 1005 || type == 1006) && c->an.has_position && c->seen_id &&
-		    c->an.last_position.station_id != c->observed_id)
-			c->station_mismatch = true;
+		gc_station_position p;
+		if ((type == 1005 || type == 1006) && c->bascule &&
+		    gc_decode_1005(f->raw + 3, f->len - 6, &p) == GC_OK && p.station_id == c->quitte_id)
+			c->station_mismatch = true; /* la base quittée émet encore */
 		return;
 	}
 	gc_msm_header h;
 	if (gc_msm_observations(f->raw + 3, f->len - 6, &h) != GC_OK)
 		return;
-	if ((c->seen_id && c->observed_id != h.station_id) ||
-	    (c->an.has_position && c->an.last_position.station_id != h.station_id))
-		c->station_mismatch = true;
+	/* Un seul changement, durable, est une bascule de base. Deux flux mêlés alternent. */
+	if (c->seen_id && c->observed_id != h.station_id) {
+		if (c->bascule)
+			c->station_mismatch = true;
+		c->bascule = true;
+		c->quitte_id = c->observed_id;
+	}
 	c->observed_id = h.station_id;
 	c->seen_id = true;
+	if (autre_station(c))
+		c->station_mismatch = true;
 	int64_t key = h.epoch.kind == GC_EPOCH_GLONASS ? (int64_t)h.epoch.day * 86400000 + (int64_t)h.epoch.tod_ms
 						       : (int64_t)h.epoch.tow;
 	size_t ci = (size_t)h.constellation;
@@ -491,7 +506,7 @@ int mh_probe_collector_finish(mh_probe_collector *c, uint32_t connect_ms, uint32
 	m->bytes = w.bytes;
 	m->crc_errors = w.crc_errors;
 	m->epochs = epochs;
-	m->station_mismatch = c->station_mismatch;
+	m->station_mismatch = c->station_mismatch || autre_station(c);
 	/* La cadence la plus lente constatée protège les flux irréguliers. En cas de
 	 * doute (une époque, réception groupée), ne pas conclure à un arrêt. */
 	uint32_t last = 0, interval = 0;
