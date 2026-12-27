@@ -67,6 +67,7 @@ typedef struct {
 	double position_warn_m;
 	char *public_url;
 	char *totp_issuer; /* HUB_TOTP_ISSUER : nom affiché par l'application d'authentification */
+	char *source_url; /* HUB_SOURCE_URL : code source de la version servie (GET /source) */
 	char *public_caster_host;
 	/* HUB_OPERATOR_NAME, HUB_OPERATOR_CONTACT (ancienne page /vie-privee du Rust) : valeurs par défaut
 	 * des pages publiques tant que l'administrateur n'a rien écrit (routes_publiques.c,
@@ -152,6 +153,10 @@ NODISCARD int mh_config_from_env(mh_config *c, char *err, size_t errlen);
  * du compte dans l'adresse), sans caractère de contrôle (U+0000 à U+001F, U+007F à U+009F,
  * U+2028, U+2029), sans espace ni tabulation au début ou à la fin. */
 NODISCARD bool mh_totp_issuer_valide(const char *s, size_t n);
+/* Code source de la version servie, offert à tout visiteur (AGPL-3.0, article 13) : réglage
+ * HUB_SOURCE_URL. Celui qui sert une version modifiée y met l'adresse du code de sa version. https
+ * seulement, forme de maj_adresse.h ; une adresse refusée arrête le démarrage. */
+#define MH_SOURCE_URL_DEFAUT "https://github.com/rtk-community/rtkc-hub"
 void mh_config_free(mh_config *c);
 
 /* config::on_off : on/1/yes/true → 1, off/0/no/false → 0, autre → -1. */

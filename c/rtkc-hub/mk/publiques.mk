@@ -95,7 +95,8 @@ essai-manuel: $(B)/mh-backoffice-san $(B)/mh-mcp-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_manuel.py --c $(B)/mh-backoffice-san --mcp $(B)/mh-mcp-san
 
 # Déploiements d'avant : HUB_OPERATOR_NAME et HUB_OPERATOR_CONTACT, valeurs par défaut des pages
-# publiques tant que l'administrateur n'a rien écrit (exploitant, responsable, contact).
+# publiques tant que l'administrateur n'a rien écrit (exploitant, responsable, contact). HUB_SOURCE_URL :
+# licence et code source de la version servie, sans compte (GET /source, connexion, pages publiques).
 .PHONY: essai-exploitant-env
 check: essai-exploitant-env
 essai-exploitant-env: $(B)/mh-backoffice-san

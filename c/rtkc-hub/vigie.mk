@@ -335,6 +335,13 @@ vigie-relectures-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-coquille-relectures.cjs vigie $(B)/gen/vigie
 check: vigie-relectures-check
 
+# Licence et lien vers le code source : connexion et invitation (sans compte, sans JavaScript), bas de chaque
+# page de la coquille, français et anglais, Chromium.
+.PHONY: vigie-licence-check
+vigie-licence-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-vigie-licence.cjs vigie $(B)/gen/vigie
+check: vigie-licence-check
+
 # Page « Bases › Liste et carte » et carte de l'Accueil avec un faux hub de 1 452 bases (Chromium) :
 # cadre d'un pays sans son outre-mer, zones Monde › continent › pays et retour, rendu partiel, relecture
 # (rien de redessiné si rien n'a changé, onglet caché), lisibilité, zoom des cartes.

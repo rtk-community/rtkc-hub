@@ -63,6 +63,10 @@ static const char *const TEXTES[MH_ETAT_NTEXTES][MH_ETAT_NLANGUES] = {
 				  "Nessun dato personale in questa pagina: nessun rover, nessun indirizzo IP, nessun account. "
 				  "Sono mostrate solo le stazioni base il cui proprietario ha dato il consenso; "
 				  "le loro posizioni sono arrotondate a una griglia di circa 1 km."},
+	[MH_ETAT_T_LICENCE] = {"Logiciel libre, licence AGPL-3.0", "Free software, AGPL-3.0 licence",
+			       "Software libre, licencia AGPL-3.0", "Freie Software, Lizenz AGPL-3.0",
+			       "Software libero, licenza AGPL-3.0"},
+	[MH_ETAT_T_CODE_SOURCE] = {"Code source", "Source code", "Código fuente", "Quellcode", "Codice sorgente"},
 	[MH_ETAT_T_LANGUE] = {"Langue", "Language", "Idioma", "Sprache", "Lingua"},
 	[MH_ETAT_T_UNITE_JOUR] = {"j", "d", "d", "T", "g"},
 };
@@ -489,7 +493,12 @@ void mh_etat_page(mh_etat_langue l, const mh_etat_base *b, size_t n, int64_t maj
 	}
 	mh_buf_puts(out, "<p class=\"mut\">");
 	T(VIE_PRIVEE);
-	mh_buf_puts(out, "</p>\n<nav aria-label=\"");
+	/* Licence et code source de la version servie (AGPL-3.0, article 13 ; /source, routes_static.c). */
+	mh_buf_puts(out, "</p>\n<p class=\"mut\">");
+	T(LICENCE);
+	mh_buf_puts(out, " · <a href=\"/source\">");
+	T(CODE_SOURCE);
+	mh_buf_puts(out, "</a></p>\n<nav aria-label=\"");
 	T(LANGUE);
 	mh_buf_puts(out, "\">");
 	for (int k = 0; k < MH_ETAT_NLANGUES; k++) {

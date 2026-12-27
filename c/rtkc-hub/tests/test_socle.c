@@ -982,6 +982,49 @@ static void nom_affiche_totp(void)
 	      unsetenv("MAPI_PASSWORD") == 0);
 }
 
+/* Adresse du code source de la version servie (HUB_SOURCE_URL) : le dépôt public d'origine, ou celle
+ * de l'exploitant, en https seulement ; toute autre arrête le démarrage, sans la recopier. */
+static void adresse_du_code_source(void)
+{
+	char err[256];
+	mh_config c;
+	CHECK(setenv("JWT_SECRET", "secret-factice-pour-essai-0123456789abcdef", 1) == 0);
+	CHECK(setenv("DATABASE_URL", "postgres://essai:factice@127.0.0.1:1/essai", 1) == 0);
+	CHECK(setenv("MAPI_PASSWORD", "mot-de-passe-factice", 1) == 0);
+	CHECK(unsetenv("HUB_SOURCE_URL") == 0);
+	CHECK(mh_config_from_env(&c, err, sizeof err) == 0);
+	CHECK(c.source_url && !strcmp(c.source_url, "https://github.com/rtk-community/rtkc-hub"));
+	mh_config_free(&c);
+	CHECK(setenv("HUB_SOURCE_URL", " ", 1) == 0);
+	CHECK(mh_config_from_env(&c, err, sizeof err) == 0);
+	CHECK(c.source_url && !strcmp(c.source_url, MH_SOURCE_URL_DEFAUT));
+	mh_config_free(&c);
+	static const char *const bonnes[] = {"https://git.exemple.org/reseau/rtkc-hub", "https://exemple.org",
+					     "https://exemple.org:8443/~reseau/hub-1.0.0.tar.gz", "https://10.0.0.5/hub/"};
+	for (size_t i = 0; i < sizeof bonnes / sizeof bonnes[0]; i++) {
+		CHECK(setenv("HUB_SOURCE_URL", bonnes[i], 1) == 0);
+		CHECK(mh_config_from_env(&c, err, sizeof err) == 0);
+		CHECK(c.source_url && !strcmp(c.source_url, bonnes[i])); /* telle qu'écrite */
+		mh_config_free(&c);
+	}
+	static const char *const mauvaises[] = {"http://exemple.org/hub", "exemple.org/hub", "javascript:alert(1)", "/source",
+						"//exemple.org/hub", "https://", "https://nom:secret@exemple.org/hub",
+						"https://exemple.org/hub?x=1", "https://exemple.org/\"><b>",
+						"https://exemple.org/hub\r\nx: y", "https://localhost/hub", "https://127.0.0.1/hub"};
+	for (size_t i = 0; i < sizeof mauvaises / sizeof mauvaises[0]; i++) {
+		CHECK(setenv("HUB_SOURCE_URL", mauvaises[i], 1) == 0);
+		CHECK(mh_config_from_env(&c, err, sizeof err) != 0 && !strncmp(err, "HUB_SOURCE_URL : ", sizeof "HUB_SOURCE_URL : " - 1) &&
+		      !strstr(err, "exemple.org") && !strstr(err, "secret"));
+	}
+	CHECK(unsetenv("HUB_SOURCE_URL") == 0 && unsetenv("JWT_SECRET") == 0 && unsetenv("DATABASE_URL") == 0 &&
+	      unsetenv("MAPI_PASSWORD") == 0);
+	/* la route est là, sans compte à lire dans son chemin, et fermée aux comptes IA comme toute nouvelle route */
+	mh_match m;
+	find("GET /source HTTP/1.1\r\n\r\n", &m);
+	CHECK(m.route && !strcmp(m.route->rust, "c_seul::code_source") && m.nparams == 0 && !strcmp(m.allow, "GET,HEAD"));
+	CHECK(!portee_ia("GET", "/source"));
+}
+
 /* RFC 6238, annexe B (SHA-1), ramené à 6 chiffres ; secret scellé ouvert à l'identique. */
 static void double_authentification(void)
 {
@@ -1251,6 +1294,7 @@ int main(void)
 	double_authentification();
 	qr_code();
 	nom_affiche_totp();
+	adresse_du_code_source();
 	quotas();
 	corps_json();
 	lecture_http();
