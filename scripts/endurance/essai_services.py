@@ -190,7 +190,7 @@ def exercice(p):
                 finally:
                     fini.set()
                     lecture.result(timeout=5)
-    bilan = analyser(capture, envoyees, dates)
+    bilan = analyser(capture, envoyees, dates, hz=20, limite_ms=500)
     qualite, recues = lire(BytesIO(capture))
     receptions = {}
     offset = 0
@@ -207,8 +207,7 @@ def exercice(p):
     bilan.update(charge=charge, incidents=incidents, emises=len(envoyees) - 1,
                  services_retablis=pile.sain() and all(proc.poll() is None for proc in p.services.values()))
     bilan["conforme"] &= (bilan["services_retablis"] and bilan["reference_presente"]
-                          and all(c["lues_pendant"] >= c["produites"] - 1 for c in incidents)
-                          and bilan["trou_max_ms"] is not None and bilan["trou_max_ms"] <= 500)
+                          and all(c["lues_pendant"] >= c["produites"] - 1 for c in incidents))
     return bilan
 
 

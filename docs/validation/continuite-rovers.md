@@ -55,8 +55,13 @@ Ces seuils caractérisent le profil synthétique. Le test ne mesure ni une charg
 
 ```sh
 python3 -I -B scripts/endurance/controle_rover.py sortie-attendue.rtcm sortie-rover.rtcm
+python3 -I -B scripts/endurance/controle_rover.py sortie-attendue.rtcm sortie-rover.rtcm --hz 20
 ```
 
 Utiliser deux fichiers locaux distincts et alignés, de 8 Mio maximum chacun. La référence décrit la sortie attendue après transformation. Le profil de recette comporte une seule station, une 1074 ou 1077 GPS terminale par époque et éventuellement des positions 1005 ou 1006. Les corrections doivent progresser, y compris à la fin de la semaine GPS. Les mesures de temps de lecture nécessitent un banc actif.
+
+* `perdues` compte les couples station et époque attendus qui manquent à la capture. Une inversion reste une anomalie distincte, même si les deux époques ont été reçues. `trames_non_retrouvees` compare le contenu des trames, y compris les messages de position.
+* `--hz` indique la cadence attendue de la référence (1, 2, 5, 10 ou 20 Hz). Deux captures identiques peuvent contenir la même lacune en amont. Le programme estime les époques manquantes si chaque intervalle GPS correspond à un multiple de la période à un quart de période près. À 20 Hz, un intervalle de 150 ms suggère deux époques absentes. Une cadence ambiguë donne `cadence_incertaine` et une estimation nulle au sens JSON (`null`). Sans cadence fournie, aucune estimation n'est faite.
+* Les bancs actifs exigent des horodatages de lecture finis et monotones. Ils mesurent l'intervalle maximal et le 99e centile entre corrections progressives, le nombre de pauses de plus de 500 ms et la somme des dépassements de ce seuil. Ils contrôlent aussi la référence à 20 Hz. Ces mesures ne couvrent pas le délai avant la première trame ni un éventuel silence après la dernière.
 
 Le contrôle de qualité suit les cellules effectivement présentes pour les signaux GPS 2 et 8 et l'écart de la position ECEF annoncée à la première position. Trois absences consécutives du même signal ou trois écarts consécutifs de plus de 5 cm déclenchent un avertissement. Ces indices ne démontrent ni le déplacement physique d'une antenne, ni la perte de tous les signaux d'une bande, ni l'obtention d'une solution RTK fixe. Aucune exclusion de base n'est effectuée.

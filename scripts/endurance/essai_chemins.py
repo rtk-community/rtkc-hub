@@ -67,7 +67,7 @@ def vbs(s, pile, plafond):
         raise RuntimeError("connexion supplémentaire au plafond")
     attendues = trames.copy()
     attendues.insert(0 if plafond else 12, pos)
-    return analyser(octets, attendues, dates)
+    return analyser(octets, attendues, dates, hz=20, limite_ms=500)
 
 
 def filtre(s, pile):
@@ -81,7 +81,8 @@ def filtre(s, pile):
         src.sendall(observation(i * 50, suite=True) + observation(i * 50, numero=1094))
 
     octets, dates = capturer(rover, envoyer)
-    return analyser(octets, [observation(i * 50, numero=1074) for i in range(1, 41)], dates)
+    return analyser(octets, [observation(i * 50, numero=1074) for i in range(1, 41)],
+                    dates, hz=20, limite_ms=500)
 
 
 def qualite(s, pile):
@@ -100,7 +101,7 @@ def qualite(s, pile):
         src.sendall(sequence[-1])
 
     octets, dates = capturer(rover, envoyer)
-    resultat = analyser(octets, sequence, dates)
+    resultat = analyser(octets, sequence, dates, hz=20, limite_ms=500)
     # Une séquence parfaite au transport peut rester dégradée pour l'utilisateur.
     resultat["alertes_attendues"] = ["GPS_L2", "position_annoncee"]
     return resultat
