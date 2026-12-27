@@ -79,7 +79,8 @@ struct conn {
 	mh_buf body;
 	bool keep_alive;
 	bool close_after;
-	void (*piece_envoyee)(mh_app *);
+	void (*piece_envoyee)(mh_app *, int64_t);
+	int64_t date_piece;
 	FILE *piece;
 	size_t reste;
 	bool linger; /* corps non lu : fermeture différée (voir write_cb) */
@@ -105,7 +106,8 @@ struct job {
 	/* Corps prêté (mh_resp_static) envoyé par référence après `out`, sans copie (P-02). */
 	const char *ref;
 	size_t ref_len;
-	void (*piece_envoyee)(mh_app *);
+	void (*piece_envoyee)(mh_app *, int64_t);
+	int64_t date_piece;
 	FILE *piece;
 	size_t reste;
 	bool close;
@@ -139,8 +141,9 @@ struct server {
 	pthread_cond_t cv;
 	struct job *queue_head, *queue_tail;
 	struct job *done_head, *done_tail;
-	/* Une seule date de dernier téléchargement, même pour des envois simultanés. */
-	void (*dernier_envoi)(mh_app *);
+	/* Une seule date de dernier téléchargement, même pour des envois simultanés : la plus récente. */
+	void (*dernier_envoi)(mh_app *, int64_t);
+	int64_t date_envoi;
 	bool stopping_workers;
 	void (*arret_demande)(void); /* au premier signal d'arrêt */
 	bool shutting_down;
@@ -230,6 +233,7 @@ static void run_job(struct server *s, struct job *j)
 		ka = false;
 	} else if (ctx.resp.piece && c->head.method != MH_M_HEAD) {
 		j->piece_envoyee = ctx.resp.piece_envoyee;
+		j->date_piece = ctx.resp.date_piece;
 		j->piece = ctx.resp.piece;
 		j->reste = ctx.resp.taille_piece;
 		ctx.resp.piece = nullptr;
@@ -246,10 +250,11 @@ static void *worker_main(void *arg)
 		while (!s->queue_head && !s->dernier_envoi && !s->stopping_workers)
 			pthread_cond_wait(&s->cv, &s->mu);
 		if (s->dernier_envoi) {
-			void (*fin)(mh_app *) = s->dernier_envoi;
+			void (*fin)(mh_app *, int64_t) = s->dernier_envoi;
+			int64_t date = s->date_envoi;
 			s->dernier_envoi = nullptr;
 			pthread_mutex_unlock(&s->mu);
-			fin(s->app);
+			fin(s->app, date);
 			continue;
 		}
 		if (!s->queue_head && s->stopping_workers) {
@@ -852,6 +857,8 @@ static void write_cb(struct bufferevent *bev, void *arg)
 	 * de lecture ferme la connexion sans passer ici. */
 	if (c->piece_envoyee) {
 		pthread_mutex_lock(&c->srv->mu);
+		if (!c->srv->dernier_envoi || c->date_piece > c->srv->date_envoi)
+			c->srv->date_envoi = c->date_piece;
 		c->srv->dernier_envoi = c->piece_envoyee;
 		c->piece_envoyee = nullptr;
 		pthread_cond_signal(&c->srv->cv);
@@ -1026,6 +1033,7 @@ static void done_cb(evutil_socket_t fd, short what, void *arg)
 			    evbuffer_add_reference(bufferevent_get_output(c->bev), j->ref, j->ref_len, nullptr, nullptr) != 0)
 				bufferevent_write(c->bev, j->ref, j->ref_len);
 			c->piece_envoyee = j->piece_envoyee;
+			c->date_piece = j->date_piece;
 			c->piece = j->piece;
 			c->reste = j->reste;
 			j->piece = nullptr;

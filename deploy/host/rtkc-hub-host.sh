@@ -99,11 +99,12 @@ PY
 }
 
 # Verrou de deploy/update.sh, gardé par ce script seul (« 9>&- » sur les programmes lancés).
+# Sans attente, sauf « prendre_verrou -w SECONDES ».
 prendre_verrou() {
   mkdir -p "$HUB_DIR/backups"
   # « <> » : un tube nommé posé là par un conteneur ne bloque pas, rien n'est vidé.
   exec 9<> "$HUB_DIR/backups/.maj.verrou" || return 1
-  flock -n 9 || { exec 9>&-; return 1; }
+  flock "${@:--n}" 9 || { exec 9>&-; return 1; }
 }
 REFUS_MAJ="Refusé : le hub se met à jour (ou une restauration est en cours). Rien n'a été fait ; à redemander ensuite."
 REPRISE="$HUB_DIR/data/backup/.vigie/reprise.json" # restauration à terminer
@@ -181,10 +182,11 @@ sauvegarde_vigie() (
   cd "$HUB_DIR" || exit 1
   umask 077
   [ -d data/updates ] && [ ! -L data/updates ] && [ ! -L backups ] || exit 1
-  prendre_verrou || exit 75
+  prendre_verrou "$@" || exit 75
   exec python3 -I deploy/host/sauvegarde-vigie.py
 )
-if [ "${1:-}" = --sauvegarde ]; then sauvegarde_vigie; exit $?; fi
+# Demande de Vigie arrivée pendant le court passage du minuteur : attendre un peu, au lieu de la laisser au suivant.
+if [ "${1:-}" = --sauvegarde ]; then sauvegarde_vigie -w 20; exit $?; fi
 RECHERCHE=false
 # Suivi resté « en cours » alors que personne ne tient le verrou : refermé.
 if prendre_verrou; then python3 -I "$HUB_DIR/deploy/suivi-maj.py" refermer "$D" 9>&- || true; exec 9>&-; fi

@@ -405,7 +405,11 @@ def assembler(base, version):
 LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HUB_AUTH', 'HUB_MFA',
           'HUB_ALLOWED_HOSTS', 'HUB_ALLOWED_ORIGINS', 'HUB_TRUSTED_PROXIES', 'HUB_TLS_ADMIN',
           'HUB_ADMIN_NETWORKS', 'HUB_HTTP_BIND', 'HUB_LAN_ADDR', 'HUB_TLS_PUBLISH_LAN',
-          'HUB_TLS_PUBLISH_TUNNEL', 'HUB_HTTP_PORT', 'HUB_TLS_PORT', 'CASTER_BIND', 'VBS_EXTRA_ARGS'}
+          'HUB_TLS_PUBLISH_TUNNEL', 'HUB_HTTP_PORT', 'HUB_TLS_PORT', 'CASTER_BIND', 'VBS_EXTRA_ARGS',
+          # Réseau du frontal : ces adresses vont avec HUB_TRUSTED_PROXIES.
+          'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK'}
+# Images et fichiers installés ici, processeurs et mémoire donnés aux services de cette machine.
+PROPRES = ('_IMAGE', '_FILE', '_CPUS', '_MEMORY', '_THREADS')
 
 
 def environnement(entree, local):
@@ -469,7 +473,7 @@ def parametres(contenu):
     autorises = set(re.findall(r'\$\{([A-Z][A-Z_0-9]+)', (HUB / 'docker-compose.yml').read_text()))
     autorises.update(re.findall(r'^([A-Z][A-Z_0-9]+)=', (HUB / '.env.example').read_text(), re.M))
     for k, v in source.items():
-        if k in autorises and k not in LOCAUX and not k.endswith(('_IMAGE', '_FILE')):
+        if k in autorises and k not in LOCAUX and not k.endswith(PROPRES):
             ici[k] = v
     exiger(ici.get('DB_PASSWORD'), 'incomplete')
     resultat = {'.env': ''.join(f'{k}={v}\n' for k, v in ici.items()).encode()}
@@ -782,6 +786,22 @@ def travail(q, migration, precedente):
           expires=int(time.time()) + 900)
 
 
+def lire_demande(demande):
+    try:
+        with regulier(demande, 1024) as f:
+            q = json.load(f)
+        exiger(isinstance(q, dict) and isinstance(q.get('id'), str) and re.fullmatch('[a-f0-9]{32}', q['id'])
+               and q.get('action') in ('backup', 'download', 'preview', 'restore')
+               and isinstance(q.get('source'), str) and isinstance(q.get('actor'), int) and q['actor'] > 0
+               and isinstance(q.get('size'), int) and 0 <= q['size'] <= MAX and isinstance(q.get('at'), int))
+        return q
+    except Exception:
+        # Gardée, elle arrêterait chaque passage et empêcherait la page d'en déposer une autre.
+        demande.unlink(missing_ok=True)
+        print('sauvegarde : demande illisible, retirée', file=sys.stderr)
+        return None
+
+
 def traiter():
     if JOURNAL.exists():
         terminer()
@@ -797,7 +817,8 @@ def traiter():
         nettoyer()
         noter(state='failed', error='expired', expires=0)
     demande = DEPOT / 'request.json'
-    if not demande.exists():
+    q = lire_demande(demande) if demande.exists() else None
+    if q is None:
         # Un envoi lent reste valable tant que des données arrivent.
         envoi = [p for p in (DEPOT / 'upload.part', DEPOT / 'upload.json') if p.exists()]
         if all(p.lstat().st_mtime < time.time() - 3600 for p in envoi):
@@ -806,12 +827,6 @@ def traiter():
         inventaire()
         noter()
         return
-    with regulier(demande, 1024) as f:
-        q = json.load(f)
-    exiger(isinstance(q, dict) and isinstance(q.get('id'), str) and re.fullmatch('[a-f0-9]{32}', q['id'])
-           and q.get('action') in ('backup', 'download', 'preview', 'restore')
-           and isinstance(q.get('source'), str) and isinstance(q.get('actor'), int) and q['actor'] > 0
-           and isinstance(q.get('size'), int) and 0 <= q['size'] <= MAX and isinstance(q.get('at'), int))
     if precedente and precedente['id'] == q['id']:
         demande.unlink(missing_ok=True)
         return

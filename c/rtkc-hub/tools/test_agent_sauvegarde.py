@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Réglages et inventaire sur une arborescence temporaire, sans service ni base."""
+import contextlib
 import datetime
+import fcntl
 import gzip
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -103,6 +108,41 @@ class Agent(unittest.TestCase):
         garde = a.PRIVE / 'avant-restauration-20261226-220000/import' / a.CLE
         self.assertEqual(garde.read_bytes(), cle.read_bytes())
 
+    def test_reseau_frontal(self):
+        # Vrais fichiers du dépôt : ce sont eux qui disent quels réglages de la copie sont repris.
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nPUBLIC_API_NAME=hub.example\n'
+                                      'FRONTAL_SUBNET_PREFIX=172.30.5\nHUB_FRONTAL_CHECK=172.30.5.2:443\n'
+                                      'HUB_TRUSTED_PROXIES=172.30.5.2\n')
+        for ici in ({'FRONTAL_SUBNET_PREFIX': '10.20.30', 'HUB_FRONTAL_CHECK': '10.20.30.2:443',
+                     'HUB_TRUSTED_PROXIES': '10.20.30.2'},
+                    # Préfixe par défaut, donc absent des réglages.
+                    {'HUB_FRONTAL_CHECK': '172.31.254.2:443', 'HUB_TRUSTED_PROXIES': '172.31.254.2'}, {}):
+            (self.hub / '.env').write_text('DB_PASSWORD=local\n' + ''.join(f'{k}={v}\n' for k, v in ici.items()))
+            env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
+            self.assertIn('hub.example', env['PUBLIC_API_NAME'])
+            self.assertEqual({k: v for k, v in env.items() if 'FRONTAL' in k or 'PROXIES' in k}, ici)
+
+    def test_taille_machine(self):
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        # Processeurs et mémoire réservés aux services, lus dans le vrai fichier Compose.
+        compose = (self.hub / 'docker-compose.yml').read_text()
+        cles = set(re.findall(r'^ +(?:cpus|mem_limit|mem_reservation|shm_size|pids_limit|\w+_NUM_THREADS): \$\{([A-Z_]+)',
+                              compose, re.M))
+        self.assertLessEqual({'HUB_DB_CPUS', 'HUB_DB_MEMORY', 'GINAN_THREADS', 'OPEN_METEO_CPUS'}, cles)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nPUBLIC_API_NAME=hub.example\n'
+                                      + ''.join(f'{k}=16\n' for k in cles))
+        (self.hub / '.env').write_text('DB_PASSWORD=local\nHUB_DB_CPUS=2\n')
+        env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
+        self.assertIn('hub.example', env['PUBLIC_API_NAME'])
+        self.assertEqual({k: v for k, v in env.items() if k in cles}, {'HUB_DB_CPUS': '2'})
+
     def test_restauration_en_attente(self):
         (self.hub / 'deploy').mkdir()
         shutil.copy(SOURCE.parents[1] / 'restore.sh', self.hub / 'deploy')
@@ -175,6 +215,43 @@ class Agent(unittest.TestCase):
             self.assertTrue(resultat['ok'], action)
             self.assertNotIn('refus', resultat)
             self.assertIn(appel, (h / 'appels').read_text().splitlines())
+
+    def test_verrou_pris_un_instant(self):
+        # Demande de Vigie pendant le court passage du minuteur : servie tout de suite après lui.
+        h = self.hub
+        shutil.copytree(SOURCE.parent, h / 'deploy/host')
+        shutil.copy(SOURCE.parents[1] / 'git-depot.sh', h / 'deploy')
+        (h / 'deploy/host/sauvegarde-vigie.py').write_text("open('ordre', 'w').write('servie')\n")
+        with (h / 'backups/.maj.verrou').open('w') as verrou:
+            fcntl.flock(verrou, fcntl.LOCK_EX)
+            p = subprocess.Popen(['bash', str(h / 'deploy/host/rtkc-hub-host.sh'), '--sauvegarde'], stderr=subprocess.PIPE,
+                                 text=True, env={'HUB_DIR': str(h), 'HOME': str(h), 'PATH': '/usr/bin:/bin'})
+            fin = time.monotonic() + 4
+            while p.poll() is None and time.monotonic() < fin:
+                time.sleep(0.1)
+            self.assertFalse((h / 'ordre').exists())
+        _, erreurs = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, erreurs)
+        self.assertEqual((h / 'ordre').read_text(), 'servie')
+
+    def test_demande_illisible(self):
+        a, demande = self.a, self.hub / 'data/updates/.sauvegarde/request.json'
+        bonne = {'id': 'a' * 32, 'action': 'backup', 'source': '', 'actor': 1, 'size': 0, 'at': 1}
+        sans_champ = {k: v for k, v in bonne.items() if k != 'at'}
+        for contenu in (b'', b'{"id":', b'\xff', b'[' * 1024, b'[]', json.dumps(sans_champ).encode(),
+                        json.dumps(bonne).encode() + b' ' * 1024):
+            demande.write_bytes(contenu)
+            (a.HOST / 'sauvegarde.json').unlink(missing_ok=True)
+            journal = io.StringIO()
+            with (patch.object(a, 'commande', return_value=b'1000000000|196'),
+                  patch.object(a, 'DEPOT', demande.parent), contextlib.redirect_stderr(journal)):
+                a.traiter()
+            # Retirée, et l'inventaire que lit la page est rafraîchi : une nouvelle demande peut arriver.
+            self.assertFalse(demande.exists(), contenu[:20])
+            etat = json.loads((a.HOST / 'sauvegarde.json').read_text())
+            self.assertGreater(etat['at'], 0)
+            self.assertEqual(etat['task'], {})
+            self.assertIn('demande illisible', journal.getvalue())
 
     def test_espace(self):
         a = self.a

@@ -253,6 +253,74 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         # Sur la même demande, un autre nom saisi crée une base.
         accepter('Duo', i, 'BOIS-EST', True)
 
+    def reattribuee():
+        """Un nouveau mot de passe confie la base à un autre équipement, même coupé ensuite."""
+        accepter('Premiere', demande('Premiere', 'CEDRE'), 'CEDRE', True)
+        retirer('CEDRE')
+        verifier(gestion('bases/CEDRE/credentials', {})['password'], 'nouveau mot de passe de publication')
+        retirer('CEDRE', 'password')
+        i = demande('Premiere', 'CEDRE')
+        b = carte(i)['existing_bases'][0]
+        verifier(not b['linked'] and 'unlinked' not in b, f'base réattribuée non proposée à l’ancienne Station : {b}')
+        rep = gestion(f'pairing{i}/accept', {'mountpoints': ['CEDRE'], 'create': True})
+        verifier(rep['mountpoints'] == ['CEDRE-2'] and rep['created_base'], 'un accord crée une autre base')
+        station('Premiere', i + '/confirm', {})
+
+    def ligne_presente():
+        """La clé attestée a déjà une ligne retirée sans déliaison, sur cette base ou sur une autre."""
+        for nom, mp, autre in (('Presente', 'FRENE', 'FRENE'), ('Ailleurs', 'ERABLE', 'SAULE')):
+            cle = banc.cle_station(nom)[1]
+            sql(f"""INSERT INTO bases(mountpoint,origin,state) SELECT DISTINCT unnest(ARRAY['{mp}','{autre}']),'local','active';
+                    INSERT INTO station_tokens(token_id,mountpoint,secret_hash) VALUES ('{mp}1','{mp}','factice');
+                    INSERT INTO pairing_requests(id,state,station_pub,name,commitment,hub_nonce,ca_fp,peer_ip,
+                                                 mountpoint,token_id,expires_at,reveal_before,decided_at)
+                    VALUES ('demande-{mp}','done','{cle}','{nom}','essai','essai','essai','127.0.0.1',
+                            '{mp}','{mp}1',now(),now(),now());
+                    INSERT INTO station_cles(station_pub,pipeline,mountpoint,revoked_at) VALUES ('{cle}','','{autre}',now())""")
+            retirer(mp, 'legacy')
+            verifier(sql(f"SELECT mountpoint,deliee FROM station_cles WHERE station_pub='{cle}'") ==
+                     f"{autre}|{'t' if autre == mp else 'f'}", f'{mp} : la clé qui tenait la base, et elle seule, est déliée')
+
+    def casse():
+        accepter('Orme', demande('Orme', 'ORME'), 'ORME', True)
+        i = demande('Remplacante', 'orme')
+        corps = {'mountpoints': ['orme'], 'create': True, 'exact_mountpoints': True}
+        gestion(f'pairing{i}/accept', corps, 409)
+        rep = gestion(f'pairing{i}/accept', dict(corps, replace_existing=True))
+        verifier(rep['mountpoints'] == ['ORME'] and rep['created_base'] is False,
+                 'nom confirmé en minuscules : même base, avec son nom d’origine')
+        station('Remplacante', i + '/confirm', {})
+
+    def place_rendue():
+        """Une base en observation puis déliée rend sa place aux acceptations automatiques."""
+        regles = gestion('pairing/auto')['policy']
+        gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
+
+        def automatique(nom, mp, etat, ip):
+            i, corps = ouvrir(nom, mp, ip=ip)
+            verifier(station(nom, i + '/reveal', corps, ip=ip)['state'] == etat, f'{mp} : {etat}, attendu')
+            station(nom, i + ('/confirm' if etat == 'accepted' else '/withdraw'), {}, ip=ip)
+
+        try:
+            automatique('Observee', 'FOUGERE', 'accepted', '127.0.0.31')
+            # Les autres places, dont une base inscrite sans appairage, donc sans clé mémorisée.
+            sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state,source_user,source_password)
+                     SELECT 'FILE'||n,'local','validation','FILE'||n,'factice' FROM generate_series(1,10-(
+                       SELECT count(*)::int FROM bases_en_attente WHERE NOT apres_position)) n RETURNING mountpoint)
+                   INSERT INTO base_attente(mountpoint) SELECT mountpoint FROM t""")
+            automatique('Onzieme', 'MOUSSE', 'pending', '127.0.0.32')
+            retirer('FOUGERE')
+            automatique('Onzieme', 'MOUSSE', 'accepted', '127.0.0.32')
+            automatique('Douzieme', 'LIERRE', 'pending', '127.0.0.33')
+            retirer('FILE1', 'password')
+            automatique('Douzieme', 'LIERRE', 'accepted', '127.0.0.33')
+            automatique('Treizieme', 'RONCE', 'pending', '127.0.0.34')
+            verifier(sql("SELECT count(*) FROM bases_en_attente WHERE mountpoint IN ('FOUGERE','FILE1')") == '2',
+                     'les bases déliées restent à l’écart des rovers')
+        finally:
+            gestion('pairing/auto', regles, methode='PUT')
+            sql("DELETE FROM bases WHERE mountpoint LIKE 'FILE%'")
+
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())
         critere = "version = 198 AND description = 'station deliee'"
@@ -263,7 +331,8 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
 
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
-                 lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom):
+                 lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
+                 reattribuee, ligne_presente, casse, place_rendue):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:

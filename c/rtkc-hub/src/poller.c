@@ -34,6 +34,7 @@
 #include "log.h"
 #include "mapi.h"
 #include "liaison_coupure.h"
+#include "liaison_sql.h"
 #include "text.h"
 
 #include "near.h"
@@ -1380,6 +1381,43 @@ static void couper_muettes(mh_poller *p, mh_db *db, const mh_cnet *net)
 	free(out);
 }
 
+/* Une source qui était déjà connectée lors de la déliaison peut
+ * subsister après un échec du premier ordre de coupure. Réutiliser
+ * le relevé courant. Un nouvel accord a rendu un mot de passe à la base.
+ * Seules les bases dont une source est connectée sont examinées : le journal
+ * des actions, sans index sur la base, n'est pas relu à chaque relevé. */
+static void couper_deliees(mh_poller *p, mh_db *db, const mh_cnet *net)
+{
+	size_t n = 0;
+	char **noms = net->n ? calloc(net->n, sizeof *noms) : nullptr;
+	size_t *tailles = net->n ? calloc(net->n, sizeof *tailles) : nullptr;
+	for (size_t i = 0; noms && tailles && i < net->n; ++i) {
+		const mh_cnet_session *s = &net->v[i];
+		if (!mh_ostr_eq(s->kind, "source", 6) || !s->mountpoint.p || has_nul(s->mountpoint))
+			continue;
+		noms[n] = (char *)s->mountpoint.p;
+		tailles[n++] = s->mountpoint.n;
+	}
+	bool ok = !net->n || (noms && tailles);
+	if (n) {
+		mh_buf sources;
+		mh_buf_init(&sources, 0);
+		mh_pg_text_array(noms, tailles, n, &sources);
+		const char *v[] = {sources.data};
+		static const unsigned t[] = {MH_OID_TEXT_ARRAY};
+		PGresult *retraits = mh_buf_failed(&sources) ? nullptr
+			: mh_qt(db, "SELECT b.mountpoint FROM bases b WHERE b.origin='local'"
+				    " AND b.mountpoint=ANY($1) AND " SQL_LIAISON_DELIEE, 1, v, nullptr, t);
+		ok = mh_db_ok(retraits) && mh_couper_sources(p->cfg, net, retraits);
+		PQclear(retraits);
+		mh_buf_free(&sources);
+	}
+	if (!ok)
+		mh_warn("Station déliée : coupure de la source à réessayer");
+	free(noms);
+	free(tailles);
+}
+
 int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 {
 	mh_cnet net;
@@ -1415,19 +1453,7 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		snprintf(err, el, "base injoignable");
 		goto out;
 	}
-	/* Une source qui était déjà connectée lors de la déliaison peut
-	 * subsister après un échec du premier ordre de coupure. Réutiliser
-	 * le relevé courant. Un nouvel accord a rendu un mot de passe à la base. */
-	if (net.n) {
-		PGresult *retraits = mh_q(db, "SELECT b.mountpoint FROM bases b WHERE b.origin='local'"
-					" AND b.source_password IS NULL AND (EXISTS (SELECT FROM station_cles c"
-					" WHERE c.mountpoint=b.mountpoint AND c.deliee) OR EXISTS (SELECT FROM moderation_log m"
-					" WHERE m.action='station_unlinked' AND m.target=b.mountpoint))",
-					0, nullptr, nullptr);
-		if (!mh_db_ok(retraits) || !mh_couper_sources(p->cfg, &net, retraits))
-			mh_warn("Station déliée : coupure de la source à réessayer");
-		PQclear(retraits);
-	}
+	couper_deliees(p, db, &net);
 	if (!p->positions_nettoyees) {
 		PGresult *old = mh_q(db, "DELETE FROM rover_derniere_position d USING sessions s "
 				     "WHERE s.id=d.session_id AND s.ended_at IS NOT NULL", 0, nullptr, nullptr);

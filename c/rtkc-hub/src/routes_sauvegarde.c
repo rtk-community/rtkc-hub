@@ -151,21 +151,35 @@ static time_t dernier_envoi(int d)
 	return date;
 }
 
+static bool recente(time_t date)
+{
+	time_t maintenant = time(nullptr);
+	return date > maintenant - 30 * 86400 && date <= maintenant;
+}
+
 bool mh_sauvegarde_recente(const mh_app *app)
 {
 	int d = depot(app);
 	if (d < 0)
 		return false;
-	time_t date = dernier_envoi(d), maintenant = time(nullptr);
+	time_t date = dernier_envoi(d);
 	close(d);
-	return date > maintenant - 30 * 86400 && date <= maintenant;
+	return recente(date);
 }
 
-static void envoyee(mh_app *app)
+/* `date` : celle des données téléchargées. L'envoi d'une ancienne copie n'assure pas trente jours
+ * de plus, et ne fait pas oublier une copie plus récente déjà téléchargée. */
+static void envoyee(mh_app *app, int64_t date)
 {
+	time_t maintenant = time(nullptr);
+	if (date > maintenant)
+		date = maintenant;
 	pthread_mutex_lock(&verrou);
 	int d = depot(app);
-	json_t *v = json_pack("{s:I}", "at", (json_int_t)time(nullptr));
+	time_t avant = d >= 0 ? dernier_envoi(d) : 0;
+	if (avant > date && avant <= maintenant)
+		date = avant;
+	json_t *v = json_pack("{s:I}", "at", (json_int_t)date);
 	bool ok = d >= 0 && publier(d, ENVOI, v) && fsync(d) == 0;
 	json_decref(v);
 	if (d >= 0)
@@ -175,6 +189,8 @@ static void envoyee(mh_app *app)
 		mh_warn("sauvegarde : date du téléchargement non enregistrée");
 		return;
 	}
+	if (!recente(date))
+		return;
 	mh_db *db = mh_db_acquire(app->db, 10000);
 	if (db) {
 		mh_alert_resolve(db, MH_HORS_MACHINE_CLE);
@@ -390,8 +406,13 @@ static void telecharger(mh_ctx *c, int64_t acteur, const char *id, const json_t 
 		return;
 	}
 	c->resp.taille_piece = (size_t)st.st_size;
+	const json_t *meta = json_object_get(t, "metadata");
+	const char *date = texte(meta, "date");
+	int32_t nanos;
+	if (!mh_rfc3339_strict(date, strlen(date), &c->resp.date_piece, &nanos))
+		c->resp.date_piece = 0;
 	c->resp.piece_envoyee = envoyee;
-	nom_archive(c, json_object_get(t, "metadata"));
+	nom_archive(c, meta);
 	mh_resp_header(&c->resp, "content-type", "application/gzip");
 	mh_resp_header(&c->resp, "x-content-type-options", "nosniff");
 	mh_warn("sauvegarde : téléchargement par le compte %" PRId64 " (%zu octets)", acteur, c->resp.taille_piece);

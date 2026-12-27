@@ -5,4 +5,6 @@ After=docker.service
 Type=oneshot
 Environment=HUB_DIR=/opt/rtkc-hub
 ExecStart=/bin/bash ${HUB_DIR}/deploy/host/rtkc-hub-host.sh --sauvegarde
+# Verrou pris par une mise à jour : pas une panne, le minuteur rtkc-hub-host traite la demande ensuite.
+SuccessExitStatus=75
 UMask=0077

@@ -1373,9 +1373,12 @@ void mh_h_bases_regenerate_credentials(mh_ctx *c)
 		internal_nul(c);
 		goto done;
 	}
+	/* Une base déliée qui reçoit un mot de passe est confiée à un autre équipement : son ancienne
+	 * Station ne la retrouve plus, même si cette publication est coupée ensuite. */
 	const char *v[2] = {mp, pw};
 	PGresult *r = mh_q(db,
-			   "UPDATE bases SET source_user = mountpoint, source_password = $2, updated_at = now() WHERE mountpoint = $1 AND origin = 'local'",
+			   "WITH cles AS (UPDATE station_cles SET deliee = false WHERE mountpoint = $1 AND deliee)"
+			   " UPDATE bases SET source_user = mountpoint, source_password = $2, updated_at = now() WHERE mountpoint = $1 AND origin = 'local'",
 			   2, v, nullptr);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);

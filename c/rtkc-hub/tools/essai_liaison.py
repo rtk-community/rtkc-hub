@@ -20,6 +20,7 @@ from essai_noms_montages_http import socle, requete, verifier, login  # noqa: E4
 from liaison_delier import delier, publication_locale  # noqa: E402
 from liaison_parcours import anciens_parcours, avant_liaisons  # noqa: E402
 from liaison_observation import position  # noqa: E402
+from liaison_releve import releve  # noqa: E402
 import banc  # noqa: E402
 
 
@@ -197,6 +198,7 @@ def jouer(d, publication=None, anciens=False):
             return
         if publication:
             delier(d, h.port, admin, sql, gestion, ouvrir, station)
+            releve(d, sql, h.env_hubctl, Path(sys.argv[1]).resolve())
             return
         a = demander('Nord')
         verifier(ligne(a, "expires_at>now()+interval '6 days' AND token IS NULL") == 't' and

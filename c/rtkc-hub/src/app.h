@@ -45,7 +45,9 @@ typedef struct {
 	/* Pièce jointe lue par tranches, propriété transférée au serveur à l'envoi. */
 	FILE *piece;
 	size_t taille_piece;
-	void (*piece_envoyee)(mh_app *); /* après vidage du dernier bloc, hors boucle réseau */
+	/* Après vidage du dernier bloc, hors boucle réseau ; reçoit la date des données de la pièce. */
+	void (*piece_envoyee)(mh_app *, int64_t date);
+	int64_t date_piece;
 	bool close;     /* fermer la connexion après la réponse */
 	bool bad_header; /* un en-tête refusé (retour à la ligne…) : réponse 500 à l'envoi */
 } mh_resp;
