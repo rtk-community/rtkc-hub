@@ -4,6 +4,7 @@
  * fichiers, tableaux text[] de PostgreSQL. */
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,18 @@ bool mh_rinex_sys_of(const char *name, size_t n, gc_constellation *out)
 		if (n == 3 && !memcmp(name, T[i].n, 3))
 			return gc_sys_from_letter((uint32_t)(unsigned char)T[i].c, out) == GC_OK;
 	return false;
+}
+
+bool mh_rinex_trop_grand(double duree_s, double pas_s, char *msg, size_t ml)
+{
+	if (duree_s <= MH_RINEX_MAX_EPOQUES * pas_s)
+		return false;
+	double heures = MH_RINEX_MAX_EPOQUES * pas_s / 3600.0, pas = ceil(duree_s / MH_RINEX_MAX_EPOQUES);
+	snprintf(msg, ml,
+		 "trop de mesures en une fois : demander %.4g h au plus à ce pas, ou un pas de %.0f s ou plus pour cette "
+		 "durée (too many epochs at once: ask for %.4g h at most at this interval, or %.0f s or more for this duration)",
+		 heures, pas, heures, pas);
+	return true;
 }
 
 int mh_mkdir_p(const char *path)

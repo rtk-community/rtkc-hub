@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """File RINEX sur archive fabriquée et base jetable, sans service extérieur."""
 import argparse
+import hashlib
 import json
 import os
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
@@ -34,6 +36,57 @@ def refus(port, rover, t0, sql):
     assert ids[0] == ids[1]
     assert sql('SELECT id, state, error FROM rinex_jobs').strip() == f'{ids[0]}|failed|calcul non lancé'
     print('Deux réponses 202 pour un seul calcul non lancé')
+
+
+def utc(t):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+
+
+def appel(port, jeton, chemin, corps=None):
+    """Requête d'un appareil ou d'un compte : (statut, corps en octets)."""
+    entetes = {'Authorization': f'Bearer {jeton}', 'Idempotency-Key': str(uuid.uuid4()),
+               'Content-Type': 'application/json'}
+    req = urllib.request.Request(f'http://127.0.0.1:{port}{chemin}',
+                                 None if corps is None else json.dumps(corps).encode(), entetes)
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60) as rep:
+            return rep.status, rep.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+def demandes_longues(port, rover, admin, t0, etats):
+    """Une demande trop grande est refusée avec ce qu'il faut demander à la place ; les autres passent."""
+    def rinex(duree, pas=None):
+        corps = {'mountpoint': 'CT01', 'from_utc': utc(t0 - duree + 600), 'to_utc': utc(t0 + 600)}
+        st, js = appel(port, rover, '/api/v1/rover/rinex', corps if pas is None else {**corps, 'interval_s': pas})
+        return st, json.loads(js)
+
+    for duree, pas in ((86400, 1), (86400, 5.9), (4 * 3600 + 1, 1)):
+        st, js = rinex(duree, pas)
+        assert (st, js.get('code')) == (422, 'rinex_too_large'), (duree, pas, st, js)
+    assert '4 h au plus à ce pas, ou un pas de 6 s ou plus' in rinex(86400, 1)[1]['error']
+    for duree, pas, retenu in ((86400, None, 30), (86400, 6, 6), (4 * 3600, None, 1), (4 * 3600, 1, 1)):
+        st, js = rinex(duree, pas)
+        assert (st, js.get('interval_s')) == (202, retenu), (duree, pas, st, js)
+    portail = f'/api/v1/bases/CT01/rinex?from_utc={utc(t0 - 85800)}&to_utc={utc(t0 + 600)}'
+    st, js = appel(port, admin, portail + '&interval_s=1')
+    assert st == 400 and '4 h au plus' in json.loads(js)['error'], (st, js)
+    st, js = appel(port, admin, portail)
+    assert st == 200 and json.loads(js)['epochs'] > 0, (st, js)
+    assert banc.attendre(lambda: not set(etats()) & {'queued', 'running'}, 240), etats()
+    print('Demandes trop grandes refusées avec le pas et la durée possibles, les autres servies')
+
+
+def telecharger(port, rover, travail):
+    """Les fichiers rendus sont ceux du reçu."""
+    st, js = appel(port, rover, f'/api/v1/rover/rinex/{travail}/files')
+    assert st == 200
+    recu = json.loads(js)['receipt']
+    for nom, cle in (('obs.rnx', 'obs'), ('nav.rnx', 'nav')):
+        st, corps = appel(port, rover, f'/api/v1/rover/rinex/{travail}/files/{nom}')
+        assert st == 200 and hashlib.sha256(corps).hexdigest() == recu['sha256'][cle], (nom, st, len(corps))
+    print('Fichiers téléchargés identiques au reçu')
 
 
 def jouer(args, url, dossier):
@@ -81,11 +134,18 @@ def jouer(args, url, dossier):
                 st, _, duree = banc.rapide(hub.port, 'GET', '/api/v1/users', jeton=admin)
                 assert st == 200 and duree < 10, (st, duree)
                 assert etats() == attendu, etats()
+                # Le portail attend son tour, puis dit de réessayer ; il ne calcule pas en même temps.
+                occupe, js = appel(hub.port, admin, f'/api/v1/bases/CT01/rinex?from_utc={utc(arc.t0)}'
+                                                    f'&to_utc={utc(arc.t0 + 600)}')
+                assert (occupe, json.loads(js).get('code')) == (503, 'rinex_busy'), (occupe, js)
                 print(f'Un travail en cours, onze en attente, administration {st} en {duree:.3f} s')
             finally:
                 assert arc.deboucher(), 'archive non ouverte'
             assert banc.attendre(lambda: etats() == {'done': 12}, 240), etats()
             print('Douze résultats terminés')
+            telecharger(hub.port, rover, ident)
+            sql('UPDATE rinex_jobs SET created_at = created_at - interval \'2 days\'')
+            demandes_longues(hub.port, rover, admin, arc.t0, etats)
     finally:
         rc = hub.arreter()
     assert rc == 0 and not banc.ECHECS and not banc.socle.ECHECS

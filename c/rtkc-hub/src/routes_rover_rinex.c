@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "archive.h"
 #include "archive_reglage.h"
@@ -88,12 +89,20 @@ static json_t *opt_text(const PGresult *r, int k)
 	return PQgetisnull(r, 0, k) ? json_null() : json_string(PQgetvalue(r, 0, k));
 }
 
+static double duree_s(int64_t from_s, int32_t from_ns, int64_t to_s, int32_t to_ns)
+{
+	return (double)(to_s - from_s) + (double)(to_ns - from_ns) / 1e9;
+}
+
 int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, int64_t from_s, int32_t from_ns, int64_t to_s,
 		     int32_t to_ns, double interval, char *const *systems, size_t nsys, mh_arch_product *prod,
 		     json_t **receipt, char *err, size_t el)
 {
 	*receipt = nullptr;
 	memset(prod, 0, sizeof *prod);
+	/* Aussi pour un travail inscrit avant ce plafond. */
+	if (mh_rinex_trop_grand(duree_s(from_s, from_ns, to_s, to_ns), interval, err, el))
+		return -1;
 	const char *v[1] = {mp};
 	static const unsigned t[1] = {MH_OID_TEXT};
 	PGresult *b = mh_qt(db, SQL_RJ_PRODUCE_POINT, 1, v, nullptr, t);
@@ -350,6 +359,19 @@ out:
 /* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. */
 static pthread_mutex_t tour_rinex = PTHREAD_MUTEX_INITIALIZER;
 
+bool mh_rinex_tour_prendre(unsigned attente_s)
+{
+	struct timespec fin;
+	clock_gettime(CLOCK_REALTIME, &fin);
+	fin.tv_sec += attente_s;
+	return pthread_mutex_timedlock(&tour_rinex, &fin) == 0;
+}
+
+void mh_rinex_tour_rendre(void)
+{
+	pthread_mutex_unlock(&tour_rinex);
+}
+
 static void run_job(mh_app *app, void *arg)
 {
 	const char *id = arg;
@@ -531,9 +553,16 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_station_error(c, 410, "rinex_out_of_retention", m, -1);
 		goto out;
 	}
-	double interval = f[3].present ? f[3].d : 1.0;
+	/* Sans pas demandé : 1 s, ou 30 s pour une période trop longue à 1 s. */
+	double duree = duree_s(fs, fns, ts, tns);
+	double interval = f[3].present ? f[3].d : duree > MH_RINEX_MAX_EPOQUES ? 30.0 : 1.0;
 	if (!(interval >= 1.0 && interval <= 60.0)) {
 		mh_station_error(c, 422, "invalid_interval", "interval_s de 1 à 60", -1);
+		goto out;
+	}
+	char trop[400];
+	if (mh_rinex_trop_grand(duree, interval, trop, sizeof trop)) {
+		mh_station_error(c, 422, "rinex_too_large", trop, -1);
 		goto out;
 	}
 	/* systems : défaut GPS, GAL, GLO, BDS ; inconnu refusé ; doublons retirés. */

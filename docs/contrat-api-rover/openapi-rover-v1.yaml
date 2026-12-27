@@ -1328,7 +1328,7 @@ components:
         mountpoint: { type: string, description: base réelle de ce caster }
         from_utc: { type: string, format: date-time }
         to_utc: { type: string, format: date-time, description: "après `from_utc`, au plus 24 h plus tard, pas dans le futur" }
-        interval_s: { type: number, minimum: 1, maximum: 60, default: 1 }
+        interval_s: { type: number, minimum: 1, maximum: 60, description: "absent : 1 s jusqu'à 4 h, 30 s au-delà ; 14 400 époques au plus par demande" }
         systems:
           type: array
           items: { enum: [GPS, GLO, GAL, BDS, QZS] }

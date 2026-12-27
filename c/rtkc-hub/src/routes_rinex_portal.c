@@ -31,6 +31,7 @@
 #include "mh_common.h"
 
 #define MAX_SPAN_H 24
+#define TOUR_ATTENTE_S 20 /* un autre calcul RINEX est en cours */
 #define CACHE_TTL_S 600.0
 #define CACHE_LEN 3
 
@@ -218,6 +219,7 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	size_t nsys = 0;
 	built_t *b = nullptr;
 	mh_arch_product prod = {0};
+	bool tour = false;
 	if (mh_auth_user(c, db, &u) != 0) {
 		mh_db_release(c->app->db, db);
 		return;
@@ -269,6 +271,11 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	double interval = q[2].present ? q[2].f : 30.0;
 	if (!(interval >= 1.0 && interval <= 3600.0)) {
 		bad_request(c, "pas de 1 à 3600 s");
+		goto out;
+	}
+	char trop[400];
+	if (mh_rinex_trop_grand((double)ds + (double)dns / 1e9, interval, trop, sizeof trop)) {
+		bad_request(c, trop);
 		goto out;
 	}
 	/* systèmes : séparés par des virgules, blancs retirés, en majuscules ASCII */
@@ -358,6 +365,18 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 		goto out;
 	}
 	b = cache_get(key.data);
+	if (!b) {
+		tour = mh_rinex_tour_prendre(TOUR_ATTENTE_S);
+		if (!tour) {
+			mh_buf_free(&key);
+			mh_station_error(c, 503, "rinex_busy",
+					 "un autre RINEX est en préparation : réessayer dans une minute (another RINEX is "
+					 "being prepared: try again in a minute)",
+					 60);
+			goto out;
+		}
+		b = cache_get(key.data); /* le même, préparé pendant l'attente */
+	}
 	if (!b) {
 		char err[1024];
 		json_t *receipt = nullptr;
@@ -456,6 +475,8 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 out:
 	built_unref(b);
 	mh_arch_product_free(&prod);
+	if (tour)
+		mh_rinex_tour_rendre();
 	for (size_t i = 0; i < nsys; i++)
 		free(systems[i]);
 	mh_qfields_free(q, 6);

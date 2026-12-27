@@ -15,7 +15,8 @@ référence, pour calculer en PPK.
 
    → `202` `{ "job_id": "…", "state": "queued", "poll_after_s": 10 }`. Même clé et même corps =
    même travail (document 6 des stations). Un seul calcul RINEX de rover à la fois sur le hub.
-   Les autres restent en `queued` sans retenir de connexion. Cette file est indépendante du portail et du PPK.
+   Les autres restent en `queued` sans retenir de connexion. Le portail du back-office prend le même
+   tour ; cette file est indépendante du PPK.
 
 2. `GET /api/v1/rover/rinex/{job_id}` → `queued`, `running`, `done`, `failed`, `partial`.
 3. `GET /api/v1/rover/rinex/{job_id}/files` → liens de téléchargement temporaires (24 h) vers :
@@ -51,6 +52,9 @@ déjà le palier précédent peut passer inaperçue.
 
 - Période : 24 h au plus par demande ; les données ne remontent pas au-delà de la rétention de
   l'opérateur (par défaut 30 jours, à décider ; volume indicatif ≈ 1 Go par base et par mois à 1 s).
+- Taille : 14 400 époques au plus par demande, soit 4 h à 1 s ou 24 h à 6 s. Au-delà, refus
+  `422 rinex_too_large` ; le message donne la durée et le pas possibles. Pour 24 h à 1 s, faire six
+  demandes de 4 h. Sans `interval_s`, le pas est de 1 s jusqu'à 4 h et de 30 s au-delà.
 - Bases réelles seulement (pas de RINEX d'une base virtuelle dans cette version).
 - Quotas : 20 demandes par jour et par appareil (R11).
 - Une base peut être arrêtée (réglage par base, tenu par l'administrateur du hub) : ses mesures ne sont
