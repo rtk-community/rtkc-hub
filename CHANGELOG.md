@@ -2,8 +2,8 @@
 
 ## À venir
 
-- Sonde du caster. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
+- Sonde du caster. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
 
 - Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.
