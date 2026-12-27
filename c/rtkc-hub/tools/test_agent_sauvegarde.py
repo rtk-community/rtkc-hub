@@ -103,6 +103,24 @@ class Agent(unittest.TestCase):
         garde = a.PRIVE / 'avant-restauration-20261226-220000/import' / a.CLE
         self.assertEqual(garde.read_bytes(), cle.read_bytes())
 
+    def test_reseau_frontal(self):
+        # Vrais fichiers du dépôt : ce sont eux qui disent quels réglages de la copie sont repris.
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nPUBLIC_API_NAME=hub.example\n'
+                                      'FRONTAL_SUBNET_PREFIX=172.30.5\nHUB_FRONTAL_CHECK=172.30.5.2:443\n'
+                                      'HUB_TRUSTED_PROXIES=172.30.5.2\n')
+        for ici in ({'FRONTAL_SUBNET_PREFIX': '10.20.30', 'HUB_FRONTAL_CHECK': '10.20.30.2:443',
+                     'HUB_TRUSTED_PROXIES': '10.20.30.2'},
+                    # Préfixe par défaut, donc absent des réglages.
+                    {'HUB_FRONTAL_CHECK': '172.31.254.2:443', 'HUB_TRUSTED_PROXIES': '172.31.254.2'}, {}):
+            (self.hub / '.env').write_text('DB_PASSWORD=local\n' + ''.join(f'{k}={v}\n' for k, v in ici.items()))
+            env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
+            self.assertIn('hub.example', env['PUBLIC_API_NAME'])
+            self.assertEqual({k: v for k, v in env.items() if 'FRONTAL' in k or 'PROXIES' in k}, ici)
+
     def test_restauration_en_attente(self):
         (self.hub / 'deploy').mkdir()
         shutil.copy(SOURCE.parents[1] / 'restore.sh', self.hub / 'deploy')
