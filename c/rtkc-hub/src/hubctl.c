@@ -13,7 +13,8 @@
  *                                          du compte déconnectées
  *   hubctl caster-sync                     régénère sourcetable.dat / source.auth et recharge le caster
  *   hubctl purge                           purge les séries au-delà de la rétention
- *   hubctl check                           vérifie base de données et caster
+ *   hubctl check                           vérifie base de données et caster (code 1 si l'un des
+ *                                          deux ne répond pas ; le Rust rendait 0 pour le caster)
  *   hubctl failover-status                 lit le rapport local, sans base de données
  *   hubctl failover status | promote <génération> | rejoin <génération>
  *
@@ -476,13 +477,16 @@ static int with_db(int n, char **a, mh_db *db, const mh_config *cfg)
 		printf("base de données : OK (%" PRId64 " comptes)\n", mh_db_i64(r, 0, 0));
 		PQclear(r);
 		mh_cnet net;
+		int rc = 0;
 		if (mh_mapi_net(cfg, &net, err, sizeof err) == 0) {
 			printf("caster : OK (%zu sessions)\n", net.n);
 			mh_cnet_free(&net);
 		} else {
+			/* Écart voulu avec le Rust (0) : un script doit voir la panne par le code de sortie. */
 			printf("caster : ERREUR %s\n", err);
+			rc = 1;
 		}
-		return 0;
+		return rc;
 	}
 	fprintf(stderr, "%s\n", USAGE);
 	return 2;
