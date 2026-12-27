@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..3ff00fc 100644
+index 9552447..14446f0 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
@@ -540,7 +540,7 @@ index 9552447..3ff00fc 100644
 +static void suivre_corrections(struct service *s, struct base_vivante *b, const struct rtcm_paquet *p,
 +			       const struct rtcm_msm_epoque *e, time_t maintenant)
 +{
-+	if (b->vbs || p->genre != RTCM_TRAME) {
++	if (b->vbs || (p->genre != RTCM_TRAME && p->genre != RTCM_BRUT)) {
 +		return;
 +	}
 +	bool figee = b->sans_corrections;
@@ -585,7 +585,7 @@ index 9552447..3ff00fc 100644
 +			repetee = true;
 +		}
 +	} else if (e == nullptr && !auxiliaire(p->type)) {
-+		// Classique ou format inconnu : pas de conclusion négative.
++		// Classique, format inconnu ou flux brut (type 0) : pas de conclusion négative.
 +		b->sans_corrections = b->retard = b->progression = false;
 +		b->retards = b->repetitions = b->reprises = b->ponctuelles = 0;
 +		b->observations_vues = false;

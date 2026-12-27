@@ -5,6 +5,7 @@
 import os
 import re
 import resource
+import signal
 import socket
 import subprocess
 import sys
@@ -356,6 +357,21 @@ def retard_puis_mort(travail, proc):
         s.verifie(bases(r)[-1:] == [8], "retard puis arrêt : voisine à 15 s rejointe")
 
 
+def passage_en_brut(travail, proc):
+    # BASE1 figée devient un flux brut au rechargement : plus aucun constat possible, le mauvais
+    # état est levé et les rovers reviennent.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 5)
+        pause(a, b, 38)
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"], "avant le flux brut : base figée quittée")
+        with open(Path(travail) / "caster.yaml", "a") as f:
+            f.write("raw_mountpoints: [ BASE1 ]\n")
+        proc.send_signal(signal.SIGHUP)
+        cadencer(a, b, 0, 5)
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "base figée passée en flux brut : rover revenu")
+        s.verifie(bases(r)[-1:] == [7], "base passée en flux brut : rover servi")
+
+
 def route(travail, avant, apres, arret=False):
     """BASE1 figée (`arret`) ou en retard de 45 s, rover immobile, puis sur la route de BASE3 avec
     une position par seconde. Deux bases lointaines à 15 s de cadence reviennent tour à tour."""
@@ -624,7 +640,7 @@ def table_lointaines():
 
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
-            arrivee, rechute_servie, rechute_remplacante, remplacante_tardive, retard_puis_mort)
+            arrivee, rechute_servie, rechute_remplacante, remplacante_tardive, retard_puis_mort, passage_en_brut)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
