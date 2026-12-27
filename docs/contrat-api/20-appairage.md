@@ -172,6 +172,17 @@ Signer les octets UTF-8 sans saut de ligne final, avec un espace entre les cinq 
 
 ## 20.5 Côté hub (administrateurs)
 
+### Délier une Station
+
+**Délier** s’applique à tous les récepteurs de la Station. Les bases gardent leur nom, leur propriétaire, leur état et leur historique. **Archiver** reste une action distincte sur une seule base.
+
+- `GET /api/v1/pairing/linked` renvoie `{"stations":[{"station_id":"…","name":"…","mountpoints":["EXA","EXB"]}]}`. Une entrée regroupe les liaisons confirmées pour la même clé. Le filtre `?mountpoint=EXB` conserve tous les noms de la Station concernée.
+- Après une seule confirmation, `POST /api/v1/bases/EXB/unlink-station` reçoit `{"station_id":"…"}`. Un identifiant périmé donne 409. Ces deux routes sont réservées aux comptes humains opérateurs et administrateurs. Le retrait suit les règles de double authentification du Hub.
+- Le Hub retire tous les jetons, les invitations et les mots de passe de publication des bases concernées. Il annule les remises en cours, recharge les droits et demande la coupure des sources déjà connectées. Il répond `200 {"ok":true}` en cas de succès. Une réponse `502` avec `code: publication_pending` indique que les accès ont été retirés mais que la coupure de la publication reste à vérifier. Les relevés suivants réessaient la coupure.
+- Une nouvelle demande avec la même clé et les mêmes récepteurs exige l’accord d’un opérateur, même si les nouvelles Stations sont acceptées automatiquement. Pour chaque base encore disponible, `existing_bases` indique `linked: true`, `unlinked: true` et le nom conservé. L’accord avec `create: true` rétablit la publication avec de nouveaux identifiants. Aucun ancien accès n’est réactivé.
+
+### Demandes et décisions
+
 - `GET /api/v1/pairing` (opérateur) donne les demandes, leur échéance, les récepteurs et les noms proposés. Pour une demande en attente, `existing_bases` donne l’état de chaque nom de `proposed`, dans le même ordre : `null` si le nom est libre, sinon `{"mountpoint","state","available","linked"}`. `available` indique que la base peut être remplacée. `linked` indique la base déjà liée à la clé de ce récepteur, que le Hub retrouve sans remplacement.
 - `POST /api/v1/pairing/{id}/accept` (opérateur, double authentification selon le réglage) reçoit par exemple `{"mountpoint":"EXA","create":true}`. Le code est facultatif pour une nouvelle base. Pour un remplacement, envoyer `replace_existing: true` ou le code d’un ancien client. Un code fourni et incorrect donne 409. Les portées par défaut de `scopes` sont `status:read`, `telemetry:write`, `reference:declare`, `metadata:write`, `operations:read`.
 

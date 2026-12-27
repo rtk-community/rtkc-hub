@@ -900,10 +900,16 @@
     var ton = inconnues ? "" : actives === zb.length ? "ok" : "warn";
     var bilan = zb.length ? '<div class="bilan-page" data-etat="' + ton + '">' + t.diffusent + " · " +
       (inconnues ? "—" : VB.nb(actives, 0, lg)) + " / " + VB.nb(zb.length, 0, lg) + (inconnues ? " · " + t.inconnus : "") + (fictives ? Vigie.fictif(lg) : "") + "</div>" : "";
+    var plan = VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)),
+      carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7");
+    var choix = cote(d, zb, lg, t), actions = gestion ? groupe(l, lg, t) : "";
+    // Deux colonnes indépendantes : la fiche suit les filtres même si la carte est haute.
+    // Sur téléphone, la carte précède toujours la fiche et les actions restent voisines de la liste.
+    var panneaux = VB.tel() ? f + plan + choix + actions :
+      '<div class="c5 base-colonne">' + f + choix + '</div><div class="c7 base-colonne">' + plan + actions + "</div>";
     return VB.ph(t.titre, esc(intro), tete) + bilan + meteo +
-      '<div class="g base-reseau">' + (!fictives && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") + f +
-      VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)), carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7") +
-      cote(d, zb, lg, t) + (gestion ? groupe(l, lg, t) : "") + liste(d, l, lg, t, gestion) + "</div>" +
+      '<div class="g base-reseau">' + (!fictives && d.casterUp === false ? '<div class="c12">' + VB.msg("mut", t.casterMuet) + "</div>" : "") +
+      panneaux + liste(d, l, lg, t, gestion) + "</div>" +
       '<!-- vigie:ajouts --><div class="g">' + altitude(d, zb, lg, t) + mouvement(d, zb, lg, t) + "</div>" +
       absentes(d, lg, t, gestion);
   }

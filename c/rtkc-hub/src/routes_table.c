@@ -385,6 +385,8 @@ void mh_h_pairing_accept(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_cancel(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_confirm(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_list(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_stations_liees(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_station_delier(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_open(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_poll(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_refuse(mh_ctx *c) __attribute__((weak));
@@ -760,6 +762,8 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/station-enrollment/{id}/confirm", mh_h_invitations_confirm, MH_LIMIT_PAIRING, "invitations::confirm"},
 	{"POST", "/api/v1/pairing", mh_h_pairing_open, MH_LIMIT_PAIRING, "pairing::open"},
 	{"GET", "/api/v1/pairing", mh_h_pairing_list, MH_LIMIT_PAIRING, "pairing::list"},
+	{"GET", "/api/v1/pairing/linked", mh_h_c_seul_stations_liees, MH_LIMIT_PAIRING, "c_seul::stations_liees"},
+	{"POST", "/api/v1/bases/{mp}/unlink-station", mh_h_c_seul_station_delier, 0, "c_seul::station_delier"},
 	{"GET", "/api/v1/pairing/{id}", mh_h_pairing_poll, MH_LIMIT_PAIRING, "pairing::poll"},
 	{"POST", "/api/v1/pairing/{id}/reveal", mh_h_pairing_reveal, MH_LIMIT_PAIRING, "pairing::reveal"},
 	{"POST", "/api/v1/pairing/{id}/confirm", mh_h_pairing_confirm, MH_LIMIT_PAIRING, "pairing::confirm"},

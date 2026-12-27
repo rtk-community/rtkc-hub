@@ -74,15 +74,16 @@
 
 #define SQL_LIAISON_IDENTITE \
 	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \
-	" connue AS (SELECT c.mountpoint,c.revoked_at IS NOT NULL AS retiree FROM station_cles c JOIN cle USING(station_pub) " \
+	" connue AS (SELECT c.mountpoint,c.revoked_at IS NOT NULL AS retiree,c.deliee FROM station_cles c JOIN cle USING(station_pub) " \
 	" WHERE c.pipeline=$2), " \
-	" accord AS (SELECT l->>'mountpoint' AS mountpoint,false AS retiree FROM pairing_requests p " \
+	" accord AS (SELECT l->>'mountpoint' AS mountpoint,false AS retiree,false AS deliee FROM pairing_requests p " \
 	" JOIN cle USING(station_pub) CROSS JOIN LATERAL " SQL_LIAISON_BASES " l " \
 	" JOIN station_tokens t ON t.token_id=l->>'token_id' AND t.mountpoint=l->>'mountpoint' " \
 	" WHERE p.state IN ('accepted','expired') AND p.decided_at IS NOT NULL AND COALESCE(l->>'pipeline','')=$2 " \
 	" AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>now()) " \
 	" ORDER BY p.decided_at DESC LIMIT 1) " \
-	"SELECT m.mountpoint, m.retiree OR b.state NOT IN ('active','degraded','validation') OR b.origin<>'local' " \
+	"SELECT m.mountpoint, m.retiree OR b.state NOT IN ('active','degraded','validation') OR b.origin<>'local',m.deliee AND b.origin='local' " \
+	" AND b.state IN ('active','degraded','validation') AND b.source_password IS NULL " \
 	"FROM (SELECT * FROM connue UNION ALL SELECT * FROM accord WHERE NOT EXISTS (SELECT FROM connue)) m " \
 	"JOIN bases b USING(mountpoint) "
 
@@ -90,18 +91,20 @@
  * libre, sinon la base du même nom (sans distinction de casse) ou celle que la clé du
  * récepteur retrouvera sans remplacement (linked). available : remplacement possible. */
 #define SQL_LIAISON_DEMANDES \
-	"WITH noms AS (SELECT p.id,n.ord,n.nom,c.mountpoint connue FROM pairing_requests p " \
-	" CROSS JOIN LATERAL unnest(p.proposed) WITH ORDINALITY n(nom,ord) " \
+	"WITH noms AS (SELECT p.id,n.ord,n.nom,c.mountpoint connue,c.deliee FROM pairing_requests p " \
+	" CROSS JOIN LATERAL unnest(CASE WHEN cardinality(p.proposed)=0 AND EXISTS (SELECT FROM station_cles x " \
+	" WHERE x.station_pub=p.station_pub AND x.deliee) THEN array_fill(''::text,ARRAY[greatest(1,cardinality(p.pipelines))]) " \
+	" ELSE p.proposed END) WITH ORDINALITY n(nom,ord) " \
 	" LEFT JOIN (station_cles c JOIN bases k ON k.mountpoint=c.mountpoint AND k.origin='local' " \
-	" AND k.state IN ('active','degraded','validation') AND c.revoked_at IS NULL) " \
+	" AND k.state IN ('active','degraded','validation') AND (c.revoked_at IS NULL OR (c.deliee AND k.source_password IS NULL))) " \
 	" ON c.station_pub=p.station_pub AND c.pipeline=coalesce(p.pipelines[n.ord],'') WHERE p.state='pending'), " \
-	" etats AS (SELECT n.id,n.ord,CASE WHEN count(b.mountpoint)>0 THEN json_build_object( " \
+	" etats AS (SELECT n.id,n.ord,CASE WHEN count(b.mountpoint)>0 THEN jsonb_build_object( " \
 	" 'mountpoint',(array_agg(b.mountpoint ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \
 	" 'state',(array_agg(b.state ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \
 	" 'available',count(*)=1 AND bool_and(b.origin='local' AND b.state IN ('active','degraded','validation')), " \
-	" 'linked',n.connue IS NOT NULL) END base " \
+	" 'linked',n.connue IS NOT NULL) || CASE WHEN n.deliee THEN '{\"unlinked\":true}'::jsonb ELSE '{}'::jsonb END END base " \
 	" FROM noms n LEFT JOIN bases b ON lower(b.mountpoint)=lower(coalesce(n.connue,n.nom)) " \
-	" GROUP BY n.id,n.ord,n.nom,n.connue), " \
+	" GROUP BY n.id,n.ord,n.nom,n.connue,n.deliee), " \
 	" listes AS (SELECT id,json_agg(base ORDER BY ord) bases FROM etats GROUP BY id) " \
 	"SELECT p.id,p.attente_longue,b.mountpoint,b.state,coalesce(l.bases,'[]'::json) FROM pairing_requests p " \
 	" LEFT JOIN bases b ON lower(b.mountpoint)=lower(p.proposed[1]) LEFT JOIN listes l ON l.id=p.id " \
@@ -109,7 +112,7 @@
 
 #define SQL_LIAISON_RENOUVELER \
 	"WITH anciens AS (UPDATE station_tokens SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL), " \
-	" cles AS (UPDATE station_cles SET revoked_at=now() WHERE mountpoint=$1 AND revoked_at IS NULL), " \
+	" cles AS (UPDATE station_cles SET revoked_at=now(),deliee=false WHERE mountpoint=$1 AND (revoked_at IS NULL OR deliee)), " \
 	" retraits AS (UPDATE pairing_requests p SET state='cancelled',token=NULL, " \
 	" links=(SELECT jsonb_agg(l-'token') FROM jsonb_array_elements(p.links) l),updated_at=now() " \
 	" WHERE p.state='accepted' AND EXISTS (SELECT FROM " SQL_LIAISON_BASES " l WHERE l->>'mountpoint'=$1)) " \
@@ -124,7 +127,7 @@
 	"LEFT JOIN bases b ON b.mountpoint=t.mountpoint WHERE p.id=$1 "
 
 #define SQL_LIAISON_CONFIRMER \
-	"WITH attribues AS (SELECT p.station_pub,coalesce(l->>'pipeline','') pipeline, " \
+	"WITH attribues AS (SELECT p.station_pub,p.name,coalesce(l->>'pipeline','') pipeline, " \
 	" l->>'mountpoint' mountpoint,l->>'token_id' token_id FROM pairing_requests p, " \
 	" " SQL_LIAISON_BASES " l WHERE p.id=$1), " \
 	" precedents AS (SELECT DISTINCT ancien->>'token_id' token_id, a.mountpoint FROM attribues a " \
@@ -133,8 +136,8 @@
 	" AND ancien->>'token_id'<>a.token_id), " \
 	" retrait AS (UPDATE station_tokens t SET revoked_at=now() FROM precedents p " \
 	" WHERE t.token_id=p.token_id AND t.mountpoint=p.mountpoint AND t.revoked_at IS NULL) " \
-	"INSERT INTO station_cles (station_pub,pipeline,mountpoint) " \
-	" SELECT station_pub,pipeline,mountpoint FROM attribues " \
-	" ON CONFLICT(station_pub,pipeline) DO UPDATE SET mountpoint=excluded.mountpoint,last_at=now(),revoked_at=NULL "
+	"INSERT INTO station_cles (station_pub,pipeline,mountpoint,station_name) " \
+	" SELECT station_pub,pipeline,mountpoint,name FROM attribues " \
+	" ON CONFLICT(station_pub,pipeline) DO UPDATE SET mountpoint=excluded.mountpoint,station_name=excluded.station_name,last_at=now(),revoked_at=NULL,deliee=false "
 
 #endif

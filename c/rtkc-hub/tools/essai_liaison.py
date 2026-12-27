@@ -17,12 +17,14 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path[:0] = [str(ICI), str(ICI.parent / 'banc')]
 from essai_noms_montages_http import socle, requete, verifier, login  # noqa: E402
+from liaison_delier import delier, publication_locale  # noqa: E402
 from liaison_observation import position  # noqa: E402
 import banc  # noqa: E402
 
 
-def jouer(d):
-    url, db = os.environ['MH_PUB_DB_URL'], 'essai_liaison'
+def jouer(d, publication=None):
+    url = os.environ['MH_PUB_DB_URL']
+    db = 'essai_delier' if publication else 'essai_liaison'
     socle.psql(url, 'postgres', f'CREATE DATABASE {db}')
     port = socle.port_libre()
     mdp = secrets.token_urlsafe(24)
@@ -31,7 +33,7 @@ def jouer(d):
         return socle.Hub(Path(sys.argv[1]).resolve(), url, db, d,
                          {'ADMIN_PASSWORD': mdp, 'HUB_TLS_BIND': f'127.0.0.1:{port}',
                           'HUB_TLS_SANS': '127.0.0.1,hub.exemple.fr', 'HUB_TLS_ADMIN': 'vpn',
-                          'HUB_TLS_PORT': '9443'})
+                          'HUB_TLS_PORT': '9443', **(publication or {})})
 
     def sql(texte):
         return socle.psql(url, db, texte)
@@ -183,9 +185,13 @@ def jouer(d):
         regles = gestion('pairing/auto')['policy']
         verifier(not regles['enabled'] and regles['max_per_day'] == 10 and regles['max_per_ip_per_day'] == 3,
                  'automatisme éteint et plafonds')
-        fichier = d / 'caster' / 'caster.yaml'
-        param = f"rover_auth_file: {d}/caster/rover.auth\n"
+        configuration = Path(h.env_hubctl['CASTER_CONFIG_DIR'])
+        fichier = configuration / 'caster.yaml'
+        param = f"rover_auth_file: {configuration}/rover.auth\n"
         fichier.write_text(param)
+        if publication:
+            delier(d, h.port, admin, sql, gestion, ouvrir, station)
+            return
         a = demander('Nord')
         verifier(ligne(a, "expires_at>now()+interval '6 days' AND token IS NULL") == 't' and
                  sql('SELECT count(*) FROM bases') == '0', 'aucune base avant accord')
@@ -344,8 +350,13 @@ def jouer(d):
         banc.oublier_station()
         verifier(h.arreter() == 0, 'arrêt propre')
         socle.sans_rapport_assainisseur(h.texte(), 'liaison')
+        verifier(not socle.ECHECS, 'aucune erreur des assainisseurs')
 
 
 if __name__ == '__main__':
+    if sys.argv[2:] != ['--delier']:
+        with tempfile.TemporaryDirectory() as dossier:
+            jouer(Path(dossier))
     with tempfile.TemporaryDirectory() as dossier:
-        jouer(Path(dossier))
+        with publication_locale(Path(dossier), Path(sys.argv[1]).resolve()) as publication:
+            jouer(Path(dossier), publication)

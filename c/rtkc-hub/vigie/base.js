@@ -6,7 +6,8 @@
 // /api/v1/bases-extras, /api/v1/sessions, /api/v1/updates/releases, …/update-offers (« Proposer au
 // propriétaire », propre au hub C : proposer, retirer ; accepter ou refuser pour le propriétaire). Les réglages de la
 // fiche (interrupteurs, antenne, état, identifiants, archivage, position ECEF, propriétaire) sont
-// dans « Accès et droits », avec la comparaison avec une station EPN (…/tropo/epn, propre au hub C)
+// dans « Réglages et accès », avec la liaison Station (/api/v1/pairing/linked?mountpoint=…,
+// …/unlink-station), la comparaison avec une station EPN (…/tropo/epn, propre au hub C)
 // et l'accord du propriétaire pour la météo (…/meteo/accord, propre au hub C).
 // L'agitation de l'ionosphère sur 24 heures (…/iono, propre au hub C) est dans « Qualité », si sa mesure
 // est allumée ; la courbe ne se sert pas du détail par satellite, il n'est donc pas demandé.
@@ -28,7 +29,7 @@
       aucuneT: "Aucune base choisie", aucuneX: "Choisissez une base dans la liste ou sur la carte.", retour: "Revenir à la liste",
       phrase: function (mp, n, proprio, depuis) {
         return "Base " + mp + (n === null ? "" : ", " + n + " récepteur" + (n > 1 ? "s" : "")) + (proprio === null ? ", sans propriétaire" : proprio ? ", propriétaire " + proprio : "") +
-          "." + (depuis ? " Reliée au hub depuis le " + depuis + "." : "");
+          "." + (depuis ? " Créée le " + depuis + "." : "");
       },
       diffuseDepuis: function (d) { return "Diffuse depuis " + d; }, diffuse: "Diffuse", muetteDepuis: function (d) { return "Muette depuis " + d; }, muette: "Muette",
       aValider: "À valider", quarantaine: "En quarantaine", degradee: "Dégradée", archivee: "Archivée", etatInconnu: "État inconnu",
@@ -132,6 +133,15 @@
       credT: function (mp) { return "Régénérer le mot de passe de source de " + mp + " ?"; }, credX: "L’ancien cesse de fonctionner : la station devra être reconfigurée.",
       regenerer: "Régénérer", casterPasAJour: "Le caster n’est pas encore à jour : le hub refait l’essai dans la minute. D’ici là, l’ancien mot de passe peut encore servir.", secret: "Nouveaux identifiants de source", secretIntro: "Notez-les maintenant : le mot de passe ne sera plus jamais affiché.",
       mp: "Point de montage", user: "Utilisateur", mdp: "Mot de passe",
+      delier: "Délier", delierT: function (nom) { return "Délier la Station « " + nom + " » ?"; },
+      delierX: function (noms) { return "Le hub coupera les accès de cette Station et la publication de " + noms + ". Chaque base gardera son nom et son historique. La Station pourra demander un nouvel appairage."; },
+      deliee: "Station déliée. Accès retirés et publication coupée.",
+      publicationAttente: "Station déliée et accès retirés. Vérifiez que la publication est bien coupée.",
+      liaisonChangee: "La liaison a changé. Vérifiez la Station avant de réessayer.",
+      delierMfa: "Activez la double authentification dans Compte avant de délier la Station.",
+      delierIncertain: "Le hub n’a pas confirmé le résultat. Vérifiez la liste des Stations reliées.",
+      stationLiee: "Station reliée", sansNom: "Station sans nom", liaisonIllisible: "Impossible de vérifier la liaison avec la Station.",
+      delierAide: "Délier coupe les accès de la Station et la publication de toutes ses bases. Archiver retire uniquement cette base de la liste des flux et coupe sa source.",
       archT: function (mp) { return "Archiver " + mp + " ?"; }, archX: "La base est retirée de la sourcetable et sa source est coupée. L’historique est conservé.", archivee2: function (mp) { return mp + " archivée."; },
       enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).", ecefPoint: function (p, deduit) { return "Point de cette position : " + p + (deduit ? ", déduit de l’antenne annoncée" : "") + "."; },
       ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
@@ -195,7 +205,7 @@
       aucuneT: "No base chosen", aucuneX: "Choose a base in the list or on the map.", retour: "Back to the list",
       phrase: function (mp, n, proprio, depuis) {
         return "Base " + mp + (n === null ? "" : ", " + n + " receiver" + (n > 1 ? "s" : "")) + (proprio === null ? ", no owner" : proprio ? ", owner " + proprio : "") +
-          "." + (depuis ? " Linked to the hub since " + depuis + "." : "");
+          "." + (depuis ? " Created on " + depuis + "." : "");
       },
       diffuseDepuis: function (d) { return "Broadcasting for " + d; }, diffuse: "Broadcasting", muetteDepuis: function (d) { return "Silent for " + d; }, muette: "Silent",
       aValider: "To approve", quarantaine: "In quarantine", degradee: "Degraded", archivee: "Archived", etatInconnu: "Unknown status",
@@ -299,6 +309,15 @@
       credT: function (mp) { return "Regenerate the source password of " + mp + "?"; }, credX: "The old one stops working: the station will have to be reconfigured.",
       regenerer: "Regenerate", casterPasAJour: "The caster is not up to date yet: the hub tries again within the minute. Until then, the old password may still work.", secret: "New source credentials", secretIntro: "Write them down now: the password will never be shown again.",
       mp: "Mountpoint", user: "User", mdp: "Password",
+      delier: "Unlink", delierT: function (nom) { return "Unlink Station “" + nom + "”?"; },
+      delierX: function (noms) { return "The hub will revoke this Station’s access and stop publishing " + noms + ". Each base will keep its name and history. The Station can request pairing again."; },
+      deliee: "Station unlinked. Access revoked and publication stopped.",
+      publicationAttente: "Station unlinked and access revoked. Check that publication has stopped.",
+      liaisonChangee: "The link has changed. Check the Station before trying again.",
+      delierMfa: "Enable two-factor authentication in Account before unlinking the Station.",
+      delierIncertain: "The hub did not confirm the result. Check the list of linked Stations.",
+      stationLiee: "Linked Station", sansNom: "Unnamed Station", liaisonIllisible: "Could not check the Station link.",
+      delierAide: "Unlink revokes the Station’s access and stops publication of all its bases. Archive removes just this base from the list of streams and disconnects its source.",
       archT: function (mp) { return "Archive " + mp + "?"; }, archX: "The base leaves the sourcetable and its source is cut. The history is kept.", archivee2: function (mp) { return mp + " archived."; },
       enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).", ecefPoint: function (p, deduit) { return "Point of this position: " + p + (deduit ? ", deduced from the announced antenna" : "") + "."; },
       ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
@@ -471,6 +490,11 @@
     }
     if (S.moi) {
       var staff = DROITS[role] >= 2, suit = staff || role === "owner";
+      if (staff && st.onglet === "acces") {
+        lot("liaison", "/api/v1/pairing/linked?mountpoint=" + e, function (r) {
+          d.liaisons = r && Array.isArray(r.stations) ? r.stations : null;
+        });
+      }
       lot("rel", staff ? "/api/v1/updates/releases" : null, function (r) { d.rel = r && Array.isArray(r.releases) ? r.releases : []; });
       lot("users", role === "admin" ? "/api/v1/users" : null, function (r) {
         d.users = Array.isArray(r) ? r : null; d.noms = {};
@@ -966,6 +990,18 @@
     return VNear.ligne({ id: "rg-near", on: p ? !p.exclure : ou === "oui", gris: gris || !!(p && p.enCours), icone: VNear.IC[icone || "near"], cl: icone ? (icone === "warn" ? "warn" : "") : "near",
       nom: t.near, aide: aide, suite: suite }, l);
   }
+  function liaisonStation(d, t) {
+    if (!d.lu.liaison || d.b.demo || (d.liaisons && !d.liaisons.length)) { return ""; }
+    var s = d.liaisons && d.liaisons.length === 1 && d.liaisons[0];
+    if (!s || !s.station_id || !Array.isArray(s.mountpoints) || s.mountpoints.indexOf(d.mp) < 0 ||
+      !s.mountpoints.every(function (mp) { return typeof mp === "string" && MP_RE.test(mp); })) {
+      return VB.msg("mut", t.liaisonIllisible);
+    }
+    return '<div style="margin-top:16px;border-top:1px solid var(--line);overflow-wrap:anywhere">' +
+      '<h3 class="nr-grp">' + t.stationLiee + "</h3><strong>" + esc(s.name || t.sansNom) + "</strong> · " + esc(s.mountpoints.join(", ")) +
+      '<p style="font-size:14px;color:var(--ink2);line-height:1.5">' + t.delierAide + "</p>" +
+      VB.on(function () { delier(d.mp, s); }) + VB.btn(t.delier, "", false, " data-base-delier") + "</div>";
+  }
   function carteReglages(d, t) {
     var b = d.b, peut = DROITS[d.me.role] >= 2;
     var IC = { qc_enabled: VB.I.check, ppp_enabled: VB.I.pin, rtk_enabled: VB.I.antenna, ginan_enabled: VNear.IC.ssr, vpn_required: VB.I.hub };
@@ -987,7 +1023,7 @@
     var formEtat = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-etat", t.etat, { options: etats.map(function (s) { return [s, t.etats[s]]; }), valeur: b.state }) + "</div>" +
       (peut ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VB.on(changerEtat) + VB.btn(t.changerEtat) +
         (b.origin === "local" ? VB.on(regenerer) + VB.btn(t.identifiants, "refresh") : "") + (b.state !== "archived" ? VB.on(archiver) + VB.btn(t.archiver, "stop") : "") + "</div>" : "");
-    return VB.card("sliders", t.reglages, t.reglagesDroite, (peut ? "" : VB.msg("mut", t.lectureSeule)) + cases + formAnt + formEtat, "c7");
+    return VB.card("sliders", t.reglages, t.reglagesDroite, (peut ? "" : VB.msg("mut", t.lectureSeule)) + cases + formAnt + formEtat + (peut ? liaisonStation(d, t) : ""), "c7");
   }
   function carteEcef(d, t) {
     var b = d.b, peut = DROITS[d.me.role] >= 2;
@@ -1436,6 +1472,23 @@
         var s = VB.dialogue(CTX.main, t.secret, "<p>" + t.secretIntro + "</p>" + (r.caster_reloaded === false ? VB.msg("warn", esc(t.casterPasAJour)) : "") + VB.kv(t.mp, esc(r.mountpoint)) + VB.kv(t.user, esc(r.user)) + VB.kv(t.mdp, esc(r.password)), VB.btn(t.fermer, "", true, " data-fermer"));
         s.querySelector("[data-fermer]").addEventListener("click", VB.fermerDialogue);
       }, function (e) { VB.fermerDialogue(); VB.annonce("err", VB.refus(e, lg())); });
+    }, true);
+  }
+  function delier(mp, s) {
+    var t = T[lg()];
+    confirmer(t.delierT(s.name || t.sansNom), t.delierX(s.mountpoints.join(", ")), t.delier, function () {
+      CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp) + "/unlink-station", {
+        methode: "POST", corps: { station_id: s.station_id }
+      }).then(function () {
+        VB.fermerDialogue(); VB.annonce("ok", t.deliee); CTX.outils.rafraichir();
+      }, function (e) {
+        VB.fermerDialogue();
+        if (e && e.statut === 502 && e.code === "publication_pending") { VB.annonce("warn", t.publicationAttente); }
+        else if (e && e.code === "mfa_enrolment_required") { VB.annonce("err", t.delierMfa); }
+        else if (e instanceof Vigie.Muet) { VB.annonce("warn", t.delierIncertain); }
+        else { VB.annonce("err", e && e.statut === 409 ? t.liaisonChangee : VB.refus(e, lg())); }
+        CTX.outils.rafraichir();
+      });
     }, true);
   }
   function archiver() {
