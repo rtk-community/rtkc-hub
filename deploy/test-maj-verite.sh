@@ -165,6 +165,16 @@ demander hub-update
 verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate ginan$" "$t/appels"' "ginan/entrypoint.sh changé : lui seul est recréé"
 rm "$t/etat/demarre-ginan"
 
+echo "== restauration à reprendre : mise à jour lancée à la main"
+echo 3 > "$t/b/NOTES"; publier "pendant une restauration"
+lancer() { : > "$t/appels"; code=0; "$I/deploy/update.sh" > "$t/sortie" 2>&1 < /dev/null || code=$?; }
+mkdir -p "$I/data/backup/.vigie"; : > "$I/data/backup/.vigie/reprise.json"; avant=$(tete "$I/.git")
+lancer
+verifier '[ "$code" = 75 ] && grep -q "restauration.*en cours de reprise" "$t/sortie"' "refusée, avec sa raison"
+verifier '[ "$(tete "$I/.git")" = "$avant" ] && ! grep -q "compose build\|pg_dump\|compose up" "$t/appels" && [ -e "$I/data/backup/.vigie/reprise.json" ]' "rien n'est récupéré, copié ni construit ; la reprise reste à faire"
+rm "$I/data/backup/.vigie/reprise.json"; lancer
+verifier '[ "$code" = 0 ] && [ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ]' "restauration reprise : la mise à jour passe"
+
 echo "== version non vérifiable"
 demander ""
 verifier '[ "$(lire updates.json hub_behind)" = 0 ] && [ "$(lire updates.json hub_rev)" != "\"\"" ]' "dépôt lu, rien de nouveau : retard 0"
