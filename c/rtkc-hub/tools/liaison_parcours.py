@@ -291,6 +291,36 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
                  'nom confirmé en minuscules : même base, avec son nom d’origine')
         station('Remplacante', i + '/confirm', {})
 
+    def place_rendue():
+        """Une base en observation puis déliée rend sa place aux acceptations automatiques."""
+        regles = gestion('pairing/auto')['policy']
+        gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
+
+        def automatique(nom, mp, etat, ip):
+            i, corps = ouvrir(nom, mp, ip=ip)
+            verifier(station(nom, i + '/reveal', corps, ip=ip)['state'] == etat, f'{mp} : {etat}, attendu')
+            station(nom, i + ('/confirm' if etat == 'accepted' else '/withdraw'), {}, ip=ip)
+
+        try:
+            automatique('Observee', 'FOUGERE', 'accepted', '127.0.0.31')
+            # Les autres places, dont une base inscrite sans appairage, donc sans clé mémorisée.
+            sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state,source_user,source_password)
+                     SELECT 'FILE'||n,'local','validation','FILE'||n,'factice' FROM generate_series(1,10-(
+                       SELECT count(*)::int FROM bases_en_attente WHERE NOT apres_position)) n RETURNING mountpoint)
+                   INSERT INTO base_attente(mountpoint) SELECT mountpoint FROM t""")
+            automatique('Onzieme', 'MOUSSE', 'pending', '127.0.0.32')
+            retirer('FOUGERE')
+            automatique('Onzieme', 'MOUSSE', 'accepted', '127.0.0.32')
+            automatique('Douzieme', 'LIERRE', 'pending', '127.0.0.33')
+            retirer('FILE1', 'password')
+            automatique('Douzieme', 'LIERRE', 'accepted', '127.0.0.33')
+            automatique('Treizieme', 'RONCE', 'pending', '127.0.0.34')
+            verifier(sql("SELECT count(*) FROM bases_en_attente WHERE mountpoint IN ('FOUGERE','FILE1')") == '2',
+                     'les bases déliées restent à l’écart des rovers')
+        finally:
+            gestion('pairing/auto', regles, methode='PUT')
+            sql("DELETE FROM bases WHERE mountpoint LIKE 'FILE%'")
+
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())
         critere = "version = 198 AND description = 'station deliee'"
@@ -302,7 +332,7 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
                  lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
-                 reattribuee, ligne_presente, casse):
+                 reattribuee, ligne_presente, casse, place_rendue):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:
