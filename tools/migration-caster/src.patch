@@ -364,7 +364,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..fa38d54 100644
+index 9552447..77e0d1d 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -181 +181,3 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
@@ -491,7 +491,7 @@ index 9552447..fa38d54 100644
 +	return true;
 +}
 +
-@@ -332,0 +450,154 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +450,156 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 +// Numéros de signaux MSM par constellation, mêmes plages que gc_signal_band du Hub.
 +// Seules les cellules actives des 30 dernières secondes apportent une préférence.
 +static void noter_bandes(struct base_vivante *b, unsigned int constellation, unsigned int actifs, time_t maintenant)
@@ -629,8 +629,10 @@ index 9552447..fa38d54 100644
 +			b->reprises = 0;
 +		}
 +	}
-+	if (!b->qualifiee && b->progression && b->longueur_position > 0) {
-+		b->qualifiee = true;
++	// Réutiliser la progression réelle, y compris sa perte sur un changement de format.
++	bool qualifiee = b->progression && b->longueur_position > 0;
++	if (b->qualifiee != qualifiee) {
++		b->qualifiee = qualifiee;
 +		s->near_generation++;
 +	}
 +	bool degradee = b->sans_corrections || b->retard;
@@ -646,12 +648,12 @@ index 9552447..fa38d54 100644
 +	}
 +}
 +
-@@ -391,0 +663,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +665,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +674,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +676,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -660,23 +662,23 @@ index 9552447..fa38d54 100644
 +		if (r->filtre != nullptr) {
 +			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +679 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +681 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +682 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +684 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +689,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +691,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
 +				r->dernier_envoi = maintenant;
 +				r->octets += longueur;
 +			}
-@@ -422,0 +701,2 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -422,0 +703,2 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			} else if (longueur != 0 && s->histo_rovers != nullptr) {
 +				historique_correction(r, p);
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..ec6a8e2 100644
+index 023807e..b5b66c7 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,6 @@ struct vbs_sortie {
@@ -696,14 +698,12 @@ index 023807e..ec6a8e2 100644
 +	int64_t correction_ms;       // dernière observation mise en file, horloge monotone
 @@ -161,0 +175 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -191,0 +206 @@ struct connexion {
-+	int64_t gga_valide_ms;       // même quand le choix n’a pas été recalculé
-@@ -207,0 +223 @@ struct connexion {
+@@ -207,0 +222 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -213 +229 @@ struct connexion {
+@@ -213 +228 @@ struct connexion {
 -	// source acceptée) seulement quand `history_csv` est posée ; nullptr sinon.
 +	// source acceptée) seulement si un historique la concerne ; nullptr sinon.
-@@ -250,0 +267,10 @@ struct base_vivante {
+@@ -250,0 +266,10 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
 +	time_t bandes_vues[NB_BANDES];
 +	struct {
@@ -714,17 +714,15 @@ index 023807e..ec6a8e2 100644
 +	unsigned int repetitions, retards, reprises, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
 +	bool qualifiee;
-@@ -385,0 +412 @@ struct service {
+@@ -385,0 +411 @@ struct service {
 +	struct historique_service *histo_rovers; // history_rover_csv, indépendant du bilan
-@@ -438,0 +466 @@ void near_liberer(struct service *s);
-+void near_perimer(struct connexion *c);
-@@ -470,0 +499,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +497,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -629 +659 @@ void evenements_clickhouse_regler(struct service *s);
+@@ -629 +657 @@ void evenements_clickhouse_regler(struct service *s);
 -// `history_csv`, chaque fonction ne fait rien. Rien n'arrête le service : un fichier qui ne
 +// historique configuré, chaque fonction ne fait rien. Rien n'arrête le service : un fichier qui ne
-@@ -645 +675,5 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n);
+@@ -645 +673,5 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n);
 -void historique_base(struct connexion *c, const struct base_vivante *b);
 +void historique_base(struct connexion *c, const struct base_vivante *b, const char *motif);
 +void historique_gga(struct connexion *c, const char *ligne, size_t n);
@@ -830,7 +828,7 @@ index 47e4b5e..c0165df 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..e2d57e5 100644
+index c7b1ce8..f55e41a 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -101,0 +102,6 @@ struct near_liste {
@@ -847,25 +845,7 @@ index c7b1ce8..e2d57e5 100644
 +			return nullptr;
 +		}
 +	}
-@@ -258,0 +271,72 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
-+// L'expiration concerne uniquement le rover. Une nouvelle GGA relance le choix.
-+void near_perimer(struct connexion *c)
-+{
-+	if (!c->virtuel || !c->near_calcule) {
-+		return;
-+	}
-+	const struct str_entree *v = profil(c);
-+	if (v != nullptr && v->gga_s != 0 &&
-+	    service_millisecondes() - c->gga_valide_ms >= (int64_t)v->gga_s * 1000) {
-+		c->near_calcule = false;
-+		c->near_arret = true;
-+		c->near_raison = "gga_perimee";
-+		historique_interruption(c, c->near_raison);
-+		base_desabonner(c);
-+		vbs_lacher(c);
-+	}
-+}
-+
+@@ -258,0 +271,55 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +[[nodiscard]] static bool hors_rayon(const struct str_entree *v, float distance)
 +{
 +	return v != nullptr && v->rayon_m != 0 && distance > (float)v->rayon_m;
@@ -873,7 +853,8 @@ index c7b1ce8..e2d57e5 100644
 +
 +[[nodiscard]] static unsigned int preference(const struct str_entree *v, const struct base_vivante *b, time_t heure)
 +{
-+	unsigned int rang = v->qualifier && b->qualifiee ? 1U : 0U;
++	unsigned int rang = v->qualifier && b->qualifiee && !b->sans_corrections &&
++			    !b->retard && heure - b->derniere_avance <= 35 ? 1U : 0U;
 +	if (v->bandes == 0) {
 +		return rang;
 +	}
@@ -920,11 +901,11 @@ index c7b1ce8..e2d57e5 100644
 +	return true;
 +}
 +
-@@ -264,0 +349,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -264,0 +332,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +	if (personnaliser(c, r)) {
 +		return true;
 +	}
-@@ -332,0 +420,45 @@ static void abonner(struct connexion *c, struct base_vivante *b)
+@@ -332,0 +403,45 @@ static void abonner(struct connexion *c, struct base_vivante *b)
 +// Conserver la recherche indexée habituelle. Chercher une alternative seulement
 +// si la gagnante est dégradée. Aucune exclusion : sans meilleure preuve, garder
 +// le choix normal, y compris pour un rover qui n'envoie qu'une GGA.
@@ -970,13 +951,13 @@ index c7b1ce8..e2d57e5 100644
 +	return true;
 +}
 +
-@@ -351,0 +484,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +467,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -365,0 +501 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -365,0 +484 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	bool meilleure = preferer_progression(c, &r);
-@@ -367,0 +504,7 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -367,0 +487,7 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	const struct str_entree *option = profil(c);
 +	if (e != nullptr && option != nullptr && r.nb > 0) {
 +		time_t heure = service_secondes();
@@ -984,7 +965,7 @@ index c7b1ce8..e2d57e5 100644
 +			e = nullptr;
 +		}
 +	}
-@@ -368,0 +512,9 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -368,0 +495,9 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (hors_rayon(option, d)) {
 +		e = nullptr;
 +	}
@@ -994,11 +975,9 @@ index c7b1ce8..e2d57e5 100644
 +			e = nullptr;
 +		}
 +	}
-@@ -390,0 +543 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -390,0 +526 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +		historique_interruption(c, c->near_raison);
-@@ -425,0 +579 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
-+	c->gga_valide_ms = maintenant;
-@@ -427,2 +581,6 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -427,2 +563,6 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	bool encore = a_base && (c->abonnement->vbs || admise(c, c->abonnement) != nullptr);
 -	bool changees = c->near_generation != s->near_generation;
 +	const struct str_entree *base = a_base && !c->abonnement->vbs ? admise(c, c->abonnement) : nullptr;
@@ -1006,27 +985,26 @@ index c7b1ce8..e2d57e5 100644
 +	const struct str_entree *v = profil(c);
 +	bool sortie = v != nullptr && v->rayon_m != 0 && base != nullptr &&
 +		      hors_rayon(v, near_distance(p, position_str(base)));
-+	bool changees = c->near_generation != s->near_generation || (v != nullptr && v->bandes != 0);
-@@ -435 +593 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
++	bool changees = c->near_generation != s->near_generation || (v != nullptr && (v->bandes != 0 || v->qualifier));
+@@ -435 +575 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	if (c->near_calcule && !echeance &&
 +	if (c->near_calcule && !echeance && !sortie &&
-@@ -460,0 +619,4 @@ void near_base_partie(struct connexion *c, const char *ancienne)
-+	near_perimer(c);
+@@ -460,0 +601,3 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 +	if (!c->near_calcule) {
 +		return;
 +	}
-@@ -462 +623,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+@@ -462 +604,0 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 -	c->near_calcule = true;
-@@ -464,0 +626,3 @@ void near_base_partie(struct connexion *c, const char *ancienne)
+@@ -464,0 +607,3 @@ void near_base_partie(struct connexion *c, const char *ancienne)
 +	if (c->abonnement == nullptr) {
 +		historique_interruption(c, raison);
 +	}
-@@ -523 +687,2 @@ void near_regler_ppp(struct service *s)
+@@ -523 +668,2 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
 +		    (b != nullptr && !b->vbs && !a_quitter && (b->sans_corrections || b->retard))) {
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
-index 0131999..9efa285 100644
+index 0131999..6b4c9dd 100644
 --- a/src/ntrip/connexion.c
 +++ b/src/ntrip/connexion.c
 @@ -72,0 +73,4 @@ void connexion_fermer(struct connexion *c)
@@ -1034,10 +1012,9 @@ index 0131999..9efa285 100644
 +		// Arrêt du service pendant la préparation, avant la fermeture du rover.
 +		c->vbs->rover->vbs_essai = nullptr;
 +	}
-@@ -356 +360,7 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -356 +360,6 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -	long long ecoule = (long long)(service_secondes() - c->dernier_envoi);
 +	time_t maintenant = service_secondes();
-+	near_perimer(c);
 +	historique_veiller(c);
 +	if (c->vbs_sortante != nullptr || c->vbs_essai != nullptr) {
 +		vbs_veiller(c, maintenant); // peut envoyer la position de la base de repli
@@ -1221,7 +1198,7 @@ index e5a626f..c454f48 100644
 +void near_retenir(struct near_resultat *r, const struct near_candidat *c, float d);
 +
 diff --git a/src/table/sourcetable.c b/src/table/sourcetable.c
-index 620350b..438aa5b 100644
+index 620350b..ae63720 100644
 --- a/src/table/sourcetable.c
 +++ b/src/table/sourcetable.c
 @@ -87,0 +88,41 @@ struct lecture {
@@ -1266,7 +1243,7 @@ index 620350b..438aa5b 100644
 +	return v;
 +}
 +
-@@ -177,0 +219,21 @@ struct lecture {
+@@ -177,0 +219,19 @@ struct lecture {
 +	// Les options de sélection ne changent jamais la ligne publiée.
 +	const char *p = e.ligne + (debut[18] - d);
 +	while (*p != '\0') {
@@ -1283,13 +1260,11 @@ index 620350b..438aa5b 100644
 +			e.repere = REPERE_ITRF2020;
 +		} else if (e.virtuel && len > 8 && memcmp(p, "near-km=", 8) == 0) {
 +			e.rayon_m = 1000U * limite_near(p + 8, len - 8, 20038);
-+		} else if (e.virtuel && len > 9 && memcmp(p, "near-gga=", 9) == 0) {
-+			e.gga_s = limite_near(p + 9, len - 9, 86400);
 +		}
 +		p += len;
 +	}
 diff --git a/src/table/sourcetable.h b/src/table/sourcetable.h
-index 4ded5d7..71ad96b 100644
+index 4ded5d7..b89f7ac 100644
 --- a/src/table/sourcetable.h
 +++ b/src/table/sourcetable.h
 @@ -24,0 +25,4 @@ enum {
@@ -1300,7 +1275,7 @@ index 4ded5d7..71ad96b 100644
 @@ -33,0 +38,4 @@ struct str_entree {
 +	enum { REPERE_INCONNU, REPERE_ETRF2000, REPERE_ITRF2020 } repere;
 +	unsigned int bandes;
-+	unsigned int rayon_m, gga_s; // zéro conserve le fonctionnement historique
++	unsigned int rayon_m; // zéro conserve le fonctionnement historique
 +	bool qualifier;         // préférence du point virtuel, absente par défaut
 @@ -42,0 +51 @@ struct sourcetable {
 +	bool suivi_bandes;
@@ -1377,7 +1352,7 @@ index 494be38..5aeb6d8 100644
 @@ -698,0 +699 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n)
 +	historique_gga(c, ligne, n);
 diff --git a/src/ntrip/historique.c b/src/ntrip/historique.c
-index 6ef9927..0fda5ea 100644
+index 6ef9927..31e84b0 100644
 --- a/src/ntrip/historique.c
 +++ b/src/ntrip/historique.c
 @@ -5 +5 @@
@@ -1419,49 +1394,58 @@ index 6ef9927..0fda5ea 100644
 @@ -140 +146 @@ void historique_regler(struct service *s)
 -			historique_arreter(s);
 +			arreter(sortie);
-@@ -144 +150 @@ void historique_regler(struct service *s)
+@@ -144 +150,7 @@ void historique_regler(struct service *s)
 -	char *chemin = fichier_chemin(s->chemin_config, cfg->history_csv);
++	// La chronologie individuelle doit toujours avoir une échéance.
++	// Ne pas modifier le choix de rotation du bilan général.
++	int64_t jours = cfg->history_retention_days;
++	if (sortie == &s->histo_rovers && (jours <= 0 || jours > 30)) {
++		jours = 30;
++	}
 +	char *chemin = fichier_chemin(s->chemin_config, nom);
-@@ -149,2 +155,2 @@ void historique_regler(struct service *s)
+@@ -149,2 +161,2 @@ void historique_regler(struct service *s)
 -	if (s->histo != nullptr && strcmp(s->histo->h.chemin, chemin) == 0 &&
 -	    s->histo->h.retention == cfg->history_retention_days && s->histo->plafond == cfg->history_max_mb * MIO) {
 +	if (*sortie != nullptr && strcmp((*sortie)->h.chemin, chemin) == 0 &&
-+	    (*sortie)->h.retention == cfg->history_retention_days && (*sortie)->plafond == cfg->history_max_mb * MIO) {
-@@ -154 +160 @@ void historique_regler(struct service *s)
++	    (*sortie)->h.retention == jours && (*sortie)->plafond == cfg->history_max_mb * MIO) {
+@@ -154 +166 @@ void historique_regler(struct service *s)
 -	historique_arreter(s);
 +	arreter(sortie);
-@@ -158,0 +165 @@ void historique_regler(struct service *s)
+@@ -156 +168 @@ void historique_regler(struct service *s)
+-	bool ok = v != nullptr && historique_init(&v->h, chemin, cfg->history_retention_days);
++	bool ok = v != nullptr && historique_init(&v->h, chemin, jours);
+@@ -158,0 +171 @@ void historique_regler(struct service *s)
 +		v->h.entete = entete;
-@@ -160 +167 @@ void historique_regler(struct service *s)
+@@ -160 +173 @@ void historique_regler(struct service *s)
 -		v->minuterie = event_new(s->base, -1, EV_PERSIST, minuterie_cb, s);
 +		v->minuterie = event_new(s->base, -1, EV_PERSIST, minuterie_cb, v);
-@@ -175 +182 @@ void historique_regler(struct service *s)
+@@ -175 +188 @@ void historique_regler(struct service *s)
 -	s->histo = v;
 +	*sortie = v;
-@@ -192 +199 @@ void historique_regler(struct service *s)
+@@ -192 +205,7 @@ void historique_regler(struct service *s)
 -[[nodiscard]] static struct historique_session *session(struct connexion *c)
 +void historique_regler(struct service *s)
-@@ -194 +201,8 @@ void historique_regler(struct service *s)
--	if (c->service->histo == nullptr) {
++{
 +	regler(s, &s->histo, s->cfg.history_csv, HISTORIQUE_ENTETE);
 +	regler(s, &s->histo_rovers, s->cfg.history_rover_csv, HISTORIQUE_ROVER_ENTETE);
 +}
 +
 +[[nodiscard]] static struct historique_session *session(struct connexion *c, bool rover)
-+{
+@@ -194 +213,2 @@ void historique_regler(struct service *s)
+-	if (c->service->histo == nullptr) {
 +	struct service *s = c->service;
 +	if (s->histo == nullptr && (!rover || s->histo_rovers == nullptr)) {
-@@ -200 +214 @@ void historique_regler(struct service *s)
+@@ -200 +220 @@ void historique_regler(struct service *s)
 -			perdue(c->service, "out of memory");
 +			perdue(s, s->histo != nullptr ? s->histo : s->histo_rovers, "out of memory");
-@@ -208 +222 @@ static void debut(struct connexion *c, const char *montage, bool rover)
+@@ -208 +228 @@ static void debut(struct connexion *c, const char *montage, bool rover)
 -	struct historique_session *h = session(c);
 +	struct historique_session *h = session(c, rover);
-@@ -212,0 +227,3 @@ static void debut(struct connexion *c, const char *montage, bool rover)
+@@ -212,0 +233,3 @@ static void debut(struct connexion *c, const char *montage, bool rover)
 +	h->bilan = c->service->histo != nullptr;
 +	h->detail = rover && c->service->histo_rovers != nullptr;
 +	h->age_gga_ms = -1;
-@@ -220,0 +238,44 @@ static void debut(struct connexion *c, const char *montage, bool rover)
+@@ -220,0 +244,44 @@ static void debut(struct connexion *c, const char *montage, bool rover)
 +[[nodiscard]] static bool detail(const struct connexion *c)
 +{
 +	return c->histo != nullptr && c->histo->detail && c->service->histo_rovers != nullptr;
@@ -1506,24 +1490,24 @@ index 6ef9927..0fda5ea 100644
 +	inscrire(s, s->histo_rovers, ligne, n);
 +}
 +
-@@ -223,0 +285,3 @@ void historique_rover_debut(struct connexion *c, const char *montage)
+@@ -223,0 +291,3 @@ void historique_rover_debut(struct connexion *c, const char *montage)
 +	if (detail(c)) {
 +		jalon(c, "connexion", nullptr, nullptr, nullptr);
 +	}
-@@ -245 +309 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
+@@ -245 +315 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
 -	struct historique_session *h = session(c);
 +	struct historique_session *h = session(c, false);
-@@ -252 +316 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
+@@ -252 +322 @@ void historique_compte_source(struct connexion *c, const char *nom, size_t n)
 -void historique_base(struct connexion *c, const struct base_vivante *b)
 +void historique_base(struct connexion *c, const struct base_vivante *b, const char *motif)
-@@ -255 +319 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
+@@ -255 +325 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
 -	if (h == nullptr || !h->rover || c->service->histo == nullptr) {
 +	if (h == nullptr || !h->rover || (c->service->histo == nullptr && !detail(c))) {
-@@ -257,0 +322,3 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
+@@ -257,0 +328,3 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
 +	if (detail(c)) {
 +		jalon(c, h->base == nullptr ? "choix" : "bascule", h->base, b->mountpoint, motif);
 +	}
-@@ -265,0 +333,68 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
+@@ -265,0 +339,68 @@ void historique_base(struct connexion *c, const struct base_vivante *b)
 +void historique_gga(struct connexion *c, const char *ligne, size_t n)
 +{
 +	if (!detail(c)) {
@@ -1592,16 +1576,16 @@ index 6ef9927..0fda5ea 100644
 +	return c->service->arret ? "arret" : (c->raison_fin != nullptr ? c->raison_fin : "autre");
 +}
 +
-@@ -270 +405 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -270 +411 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -	if (s->histo == nullptr || h == nullptr || h->ecrite) {
 +	if (s->histo == nullptr || h == nullptr || !h->bilan || h->ecrite) {
-@@ -289 +424 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -289 +430 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -		.raison = s->arret ? "arret" : (c->raison_fin != nullptr ? c->raison_fin : "autre"),
 +		.raison = motif_fin(c),
-@@ -294 +429 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -294 +435 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -		perdue(s, "line too long");
 +		perdue(s, s->histo, "line too long");
-@@ -297,8 +432 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
+@@ -297,8 +438 @@ static void ecrire(struct connexion *c, uint64_t recus, uint64_t envoyes, const
 -	char jour[HISTORIQUE_JOUR_TAILLE];
 -	historique_jour(time(nullptr), 0, jour);
 -	struct erreur err;
@@ -1611,7 +1595,7 @@ index 6ef9927..0fda5ea 100644
 -		perdue(s, err.texte);
 -	}
 +	inscrire(s, s->histo, ligne, n);
-@@ -309,0 +438,3 @@ void historique_rover_fin(struct connexion *c)
+@@ -309,0 +444,3 @@ void historique_rover_fin(struct connexion *c)
 +		if (detail(c)) {
 +			jalon(c, "fin", nullptr, c->histo->base, motif_fin(c));
 +		}

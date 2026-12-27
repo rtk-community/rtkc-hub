@@ -99,6 +99,11 @@ def qualification(travail, proc):
         with rover() as r:
             a.sendall(suite)
             recoit(r, suite, True, 'base proche qualifiée à son tour')
+        a.sendall(s.trame(1004, 19))
+        time.sleep(0.1)
+        with rover() as r:
+            b.sendall(suite)
+            recoit(r, suite, True, 'progression perdue après changement de format')
     with base(1) as a, base(2) as b:
         b.sendall(meta + obs + suite)
         with rover() as r:
@@ -111,7 +116,7 @@ cas['qualification'] = ('', parametres('near-qualify'), qualification)
 
 
 def limites(travail, proc):
-    with base(1) as a, rover(lat=45.76, lon=4.84) as loin, rover() as r, rover('BASE1') as d:
+    with base(1) as a, rover(lat=45.76, lon=4.84) as loin, rover() as r, rover('BASE1') as d, rover() as fixe:
         f = s.msm_essai(1077, False)
         a.sendall(f)
         recoit(loin, f, False, 'distance maximale')
@@ -124,7 +129,7 @@ def limites(travail, proc):
         r.sendall(b'$GPGGA,incorrect*00\r\n')
         time.sleep(1.8)
         a.sendall(f)
-        recoit(r, f, False, 'position périmée, GGA invalide ignorée')
+        recoit(r, f, True, 'poste fixe conservé malgré le délai et la GGA invalide')
         r.sendall(s.gga_vbs(48.85, 2.35))
         time.sleep(0.1)
         a.sendall(f)
@@ -134,6 +139,9 @@ def limites(travail, proc):
         a.sendall(f)
         recoit(r, f, False, 'sortie du rayon malgré hystérésis')
         recoit(d, f, True, 'direct inchangé')
+        fin = s.msm_essai(1077, False, epoch=129456)
+        a.sendall(fin)
+        recoit(fixe, fin, True, 'une seule GGA pendant toute la session')
 
 
 cas['limites'] = ('', parametres('near-km=30 near-gga=2'), limites)
