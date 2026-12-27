@@ -102,8 +102,9 @@ jobs:
     name: Caster C23 (copie épinglée caster/) — construction, essais unitaires, configuration du hub
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    # Durée habituelle : 15 min (apt 1 min, essais du caster 14 min, 14/12/2026). Limite à 45 min :
-    # marge pour un miroir apt lent (borné à part ci-dessous) et une machine chargée.
+    # Durée habituelle : 15 min (apt 1 min, essais du caster 14 min, 14/12/2026), plus sept minutes
+    # environ pour le caster adapté (tools/migration-caster/essai.sh, essais menés ensemble). Limite à
+    # 45 min : marge pour un miroir apt lent (borné à part ci-dessous) et une machine chargée.
     timeout-minutes: 45
     steps:
       # Historique complet : l'essai de l'ancien caster du serveur d'essai (dépôt privé) le compare à

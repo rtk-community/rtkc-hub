@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Régressions sur le caster préparé. Uniquement des sources locales synthétiques."""
 
+import os
+import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -84,6 +87,23 @@ def gps(retard=0):
     return int((time.time() - 315964800 + 18 - retard) * 1000) % 604800000
 
 
+def bases(r, delai=0.3):
+    """Stations des trames MSM reçues depuis la dernière lecture : 7 pour BASE1, 8 pour BASE2."""
+    recu, _ = s.lire(r, delai)
+    stations = []
+    while len(recu) >= 6 and recu[0] == 0xD3:
+        n = int.from_bytes(recu[1:3], "big") & 0x3FF
+        if 1071 <= recu[3] << 4 | recu[4] >> 4 <= 1137:
+            stations.append((recu[4] & 15) << 8 | recu[5])
+        recu = recu[n + 6:]
+    return stations
+
+
+def trajet(travail):
+    """Bases données à l'unique rover NEAR de l'essai, dans l'ordre."""
+    return re.findall(r"Switching virtual source from \S+ to (\S+)", s.journal(travail))
+
+
 def preference(travail, proc):
     # Deux flux figés, une seule GGA, puis retour d'une source avant l'autre.
     with source(1) as a, source(2) as b, client() as r, client("BASE1") as direct:
@@ -129,6 +149,14 @@ def cadencer(a, b, age, duree):
         b.sendall(loin)
         time.sleep(1)
     return proche, loin
+
+
+def pause(a, b, duree):
+    """BASE1 n'envoie plus que des messages auxiliaires, BASE2 reste à l'heure."""
+    for i in range(duree):
+        a.sendall(s.trame(1033, 22, i))
+        b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+        time.sleep(1)
 
 
 def reste(r, proche, nom):
@@ -179,6 +207,142 @@ def retard_voisin(travail, proc):
         with client() as controle:
             proche, _ = cadencer(a, b, 15, 1)
             exact(controle, proche, "retour à 15 s")
+        s.verifie(bases(r)[-1:] == [7], "retour à 15 s du premier rover, une seule GGA")
+
+
+def retour_une_gga(travail, proc):
+    # Une seule GGA, à la connexion. BASE1 s'arrête 40 s, seule autre base à 390 km :
+    # le rover revient dès qu'elle rediffuse, et n'en bouge plus.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        s.verifie(set(bases(r)) == {7}, "une seule GGA : départ sur la base proche")
+        pause(a, b, 40)
+        s.verifie(bases(r)[-1:] == [8], "une seule GGA : base lointaine pendant la pause")
+        cadencer(a, b, 0, 6)
+        bases(r)
+        cadencer(a, b, 0, 12)
+        s.verifie(set(bases(r)) == {7}, "une seule GGA : retour sur la base proche")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "une seule GGA : un seul aller et retour")
+
+
+def retour_reconnexion(travail, proc):
+    # Même pause, mais la source de BASE1 se reconnecte avant de rediffuser.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 40)
+        s.verifie(bases(r)[-1:] == [8], "reconnexion : base lointaine pendant la pause")
+        a.close()
+        time.sleep(1)
+        with source(1) as a2:
+            cadencer(a2, b, 0, 6)
+            bases(r)
+            cadencer(a2, b, 0, 6)
+            s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
+
+
+def fige_puis_retard(travail, proc):
+    # Pause, puis des époques qui avancent avec 45 s de retard (lien qui vide sa file) :
+    # BASE1 n'est plus figée, son retard ne vaut pas un départ à 390 km.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 40)
+        s.verifie(bases(r)[-1:] == [8], "figée : base lointaine")
+        cadencer(a, b, 45, 10)
+        bases(r)
+        cadencer(a, b, 45, 14)
+        s.verifie(set(bases(r)) == {7}, "figée puis en retard : retour malgré le retard")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "figée puis en retard : un seul aller et retour")
+
+
+def fige_puis_retard_voisin(travail, proc):
+    # Même reprise, avec BASE2 à 40 km : y rester sans détour tant que BASE1 est en retard.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 40)
+        cadencer(a, b, 45, 20)
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"], "figée puis en retard, voisine gardée")
+        cadencer(a, b, 0, 6)
+        s.verifie(bases(r)[-1:] == [7], "figée puis en retard, retour à l'heure")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "figée puis en retard, aucun détour")
+
+
+def retour_arriere(travail, proc):
+    # L'heure de BASE1 recule de 1000 s (rejeu, récepteur relancé) puis avance normalement.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        cadencer(a, b, 1000, 45)
+        s.verifie(set(bases(r)) == {7}, "heure en recul qui avance : base gardée")
+
+
+def boucle_courte(travail, proc):
+    # Huit époques rejouées sans fin : la base n'avance pas.
+    with source(1) as a, source(2) as b, client() as r:
+        depart = gps()
+        for i in range(45):
+            a.sendall(s.msm_essai(1077, False, epoch=(depart + i % 8 * 1000) % 604800000))
+            b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+            time.sleep(1)
+        s.verifie(bases(r)[-1:] == [8], "boucle de huit époques, base quittée")
+
+
+def aller_retour(travail, proc):
+    # BASE1 en retard, rover en mouvement sur BASE2 à 40 km : un trou de 12 s de BASE2
+    # ne le renvoie pas sur la base en retard.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 45, 14)
+        s.verifie(bases(r)[-1:] == [8], "départ vers la voisine à l'heure")
+        for i in range(15):
+            if i == 12:
+                r.sendall(s.gga_vbs(48.851, 2.35))
+            a.sendall(s.msm_essai(1077, False, epoch=gps(45)))
+            time.sleep(1)
+        cadencer(a, b, 45, 3)
+        s.verifie(set(bases(r)) == {8}, "trou de 12 s de la voisine, base gardée")
+
+
+def seule(base, station, age, duree):
+    """Une époque par seconde d'une seule base, l'autre muette."""
+    for _ in range(duree):
+        base.sendall(s.msm_essai(1077, False, station=station, epoch=gps(age)))
+        time.sleep(1)
+
+
+def trou_retard(travail, proc):
+    # BASE1 est constatée en retard pendant un trou de sa voisine à 40 km : le rover,
+    # une seule GGA, rejoint celle-ci dès qu'elle rediffuse.
+    with source(1) as a, source(2) as b, client() as r:
+        seule(b, 8, 0, 3)
+        time.sleep(3)
+        seule(a, 7, 45, 14)
+        s.verifie(trajet(travail) == ["BASE1"], "voisine muette : base en retard gardée")
+        cadencer(a, b, 45, 3)
+        s.verifie(bases(r)[-1:] == [8], "voisine revenue : rejointe sans GGA nouvelle")
+
+
+def trou_fige(travail, proc):
+    # Même chose, seule autre base à 390 km : elle se tait plus de 35 s et BASE1 se fige.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 3)
+        seule(a, 7, 0, 5)
+        for i in range(39):
+            a.sendall(s.trame(1033, 22, i))
+            time.sleep(1)
+        s.verifie(trajet(travail) == ["BASE1"], "aucune autre base : dernier recours gardé")
+        pause(a, b, 3)
+        s.verifie(bases(r)[-1:] == [8], "autre base revenue : rejointe sans GGA nouvelle")
+
+
+def reprise_lente(travail, proc):
+    # Une observation toutes les 37 s : après une vraie coupure, trois époques suffisent.
+    with source(1) as a, source(2) as b, client() as r:
+        a.sendall(s.msm_essai(1077, False, epoch=gps()))
+        pause(a, b, 94)
+        s.verifie(bases(r)[-1:] == [8], "base lente coupée")
+        for i in range(3):
+            a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            pause(a, b, 37 if i < 2 else 1)
+        a.sendall(s.msm_essai(1077, False, epoch=gps()))
+        s.verifie(bases(r)[-1:] == [7], "base lente revenue")
 
 
 def premiere_epoque(travail, proc):
@@ -255,10 +419,12 @@ def table_voisine():
     raise ValueError("BASE2 absente de la table d'essai")
 
 
-for scenario in (preference, retard_court, retard_long, retard_modere, retard_voisin,
-                 premiere_epoque, epoque_unique, repetitions, lente):
+VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard)
+for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
+                 retour_arriere, boucle_courte, trou_fige, reprise_lente, premiere_epoque, epoque_unique, repetitions,
+                 lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
-                              table_voisine() if scenario in (retard_modere, retard_voisin) else s.SOURCETABLE,
+                              table_voisine() if scenario in VOISINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)
 
 
@@ -313,13 +479,33 @@ for scenario in (bascule, proprietaire, lent_vbs):
                               s.SOURCETABLE, s.PORT_VBS, scenario)
 
 
-def main():
-    for nom in sys.argv[2:] or cas:
+def jouer(noms):
+    for nom in noms:
         config, table, port, scenario = cas[nom]
         fichiers = [("caster.yaml", config), ("sourcetable.dat", table), ("source.auth", s.AUTH)]
         s.executer(str(racine / "build/test/caster"), [], nom, fichiers, port, scenario, [])
         print(nom, s.nb, s.echecs, flush=True)
-    sys.exit(bool(s.echecs))
+    return bool(s.echecs)
+
+
+def main():
+    if sys.argv[2:]:
+        sys.exit(jouer(sys.argv[2:]))
+    # Sans nom : tous. Les scénarios au dixième de seconde d'abord, seuls. Les autres attendent
+    # surtout : ensemble, chacun son caster et ses dix ports, pour la durée du plus long.
+    seuls = ["filtre", "transparent"]
+    echec = jouer(seuls)
+    lances = []
+    for rang, nom in enumerate((n for n in cas if n not in seuls), 1):
+        env = os.environ | {"CASTER_ESSAI_PORT": str(s.PORT + 10 * rang)}
+        lances.append(subprocess.Popen([sys.executable, "-I", __file__, str(racine), nom], env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+    for p in lances:
+        sortie, _ = p.communicate()
+        sys.stdout.buffer.write(sortie)
+        sys.stdout.flush()
+        echec |= p.returncode != 0
+    sys.exit(echec)
 
 
 if __name__ == "__main__":
