@@ -290,6 +290,28 @@ static void continuite(void)
 	}
 }
 
+/* Base à 30 s et trois constellations : la suite d'une époque arrive 1,5 s plus tard,
+ * dans la fenêtre d'après. Ce n'est ni une répétition ni un flux figé. */
+static void suite_en_retard(void)
+{
+	static mh_qc_analyzer a;
+	mh_qc_init(&a, "OBS", nullptr);
+	for (int k = 0; k < 8; k++) {
+		int64_t t = 1793437200000 + k * 30000;
+		mh_qc_window w;
+		observation(&a, 1077, t, t + 100, true, false);
+		CHECK(!mh_qc_close_window(&a, 10, t + 400, &w));
+		mh_qc_window_free(&w);
+		observation(&a, 1087, t, t + 1600, true, false);
+		observation(&a, 1097, t, t + 1605, false, false);
+		CHECK(!mh_qc_close_window(&a, 10, t + 10400, &w));
+		CHECK(strstr(w.temoin, "\"repetitions\":0") && !strstr(w.temoin, "\"fige\""));
+		CHECK(k < 4 || strstr(w.temoin, "\"attente\""));
+		mh_qc_window_free(&w);
+	}
+	mh_qc_free(&a);
+}
+
 /* Une mesure réservée sur deux, ou un octet de bourrage : l'époque compte quand même pour le témoin. */
 static void continuite_partielle(void)
 {
@@ -348,6 +370,7 @@ int main(void)
 	niveaux_msm();
 	continuite();
 	continuite_partielle();
+	suite_en_retard();
 	fenetre_complete_et_score();
 	banc_meme_antenne();
 	printf("test_qc : %d vérifications, %d échecs\n", checks, failures);

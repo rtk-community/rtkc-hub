@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct {
 	uint32_t recues, repetitions, tardives, futures, inversions, autres, lacunes;
@@ -14,11 +15,15 @@ typedef struct {
 	bool incertain, repete;
 } mh_t_comptes;
 
+/* Types suivis : MSM de 1071 à 1137, puis anciens messages de 1001 à 1012. */
+enum { MH_T_MSM = 1137 - 1071 + 1, MH_T_TYPES = MH_T_MSM + 12 };
+
 typedef struct {
 	mh_t_comptes c;
 	int64_t premier, progression, dernier, dernier_alt;
 	unsigned pas, candidat, suite, station, alternative, consecutives, provisoires;
 	bool identifie, fragment, reprise;
+	uint64_t vus[MH_T_TYPES]; /* satellites déjà reçus à la date en cours, par type */
 } mh_temoin;
 
 /* Les pas longs sont en secondes entières. Même à 30 s, un intervalle
@@ -73,10 +78,23 @@ static inline void mh_t_cadence(mh_temoin *a, int64_t dt)
 	}
 }
 
+/* À une même date, un type de message peut être coupé en plusieurs, mais il ne
+ * porte jamais deux fois le même satellite. Rend vrai si `sats` en contient un
+ * déjà reçu, et les retient. */
+static inline bool mh_t_revenu(mh_temoin *a, unsigned type, uint64_t sats)
+{
+	uint64_t *vus = &a->vus[type >= 1071 ? type - 1071 : type - 1001 + MH_T_MSM];
+	bool revenu = *vus & sats;
+	*vus |= sats;
+	return revenu;
+}
+
 /* Une première observation non vide établit la date. Les autres trames
  * de cette date (y compris une fin vide) ferment le groupe sans le compter
- * deux fois. Une date nouvelle clôt aussi un groupe dont la fin a été filtrée. */
-static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t retard, bool suite)
+ * deux fois. Une date nouvelle clôt aussi un groupe dont la fin a été filtrée.
+ * `type` : 1001 à 1012 ou 1071 à 1137 ; `sats` : un bit par satellite mesuré. */
+static inline void mh_t_epoch(mh_temoin *a, unsigned id, unsigned type, uint64_t sats, int64_t now, int64_t retard,
+			      bool suite)
 {
 	int64_t t = now - retard;
 	if (a->reprise) {
@@ -104,9 +122,10 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 	} else {
 		int64_t dt = t - a->dernier;
 		if (dt <= 0) {
+			/* La suite attendue d'une époque n'est pas une répétition, même en retard. */
 			if (dt < 0)
 				a->c.inversions++;
-			else if (!a->fragment || suite) {
+			else if (mh_t_revenu(a, type, sats) || !a->fragment) {
 				a->c.repetitions++;
 				/* Les fragments d'une même époque se suivent de près. */
 				a->c.repete = a->c.repete || now - a->progression > 1000;
@@ -120,6 +139,8 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 			a->c.intervalle = intervalle;
 		mh_t_cadence(a, dt);
 	}
+	memset(a->vus, 0, sizeof a->vus);
+	(void)mh_t_revenu(a, type, sats);
 	a->consecutives = 0;
 	a->fragment = suite;
 	a->dernier = t;

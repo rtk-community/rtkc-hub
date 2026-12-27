@@ -115,8 +115,8 @@ typedef struct {
 /* Collector : sans entrée-sortie ; l'appelant donne les octets et les deux horloges. */
 typedef struct {
 	mh_qc_analyzer an;
-	bool seen_id, station_mismatch;
-	uint16_t observed_id;
+	bool seen_id, station_mismatch, bascule;
+	uint16_t observed_id, quitte_id; /* identifiant des MSM, et celui d'avant une bascule */
 	uint32_t elapsed_ms;
 	bool has_first_frame;
 	uint32_t first_frame_ms;

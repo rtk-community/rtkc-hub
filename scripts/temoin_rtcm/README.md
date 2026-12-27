@@ -56,9 +56,11 @@ make -C c/rtkc-hub build/test-qc-san
 c/rtkc-hub/build/test-qc-san
 ```
 
-La cible Vigie lance les trois essais JavaScript et `test_suivi.py`. L’essai de bout en bout utilise `tools/base_jetable.sh` pour appliquer les migrations sur des bases neuves, exécuter `test_reseau.sql` et `test_suivi.sql`, puis ouvrir Signal et la fiche sous Chromium. La page virtuelle est testée séparément. Utiliser une nouvelle base jetable pour chaque révision de la migration de brouillon.
+La cible Vigie lance les trois essais JavaScript et `test_suivi.py`. L’essai de bout en bout utilise `tools/base_jetable.sh` pour appliquer les migrations sur des bases neuves, exécuter `test_reseau.sql` et `test_suivi.sql`, puis ouvrir Signal et la fiche sous Chromium. La page virtuelle est testée séparément.
 
 ### Banc facultatif avec le programme Station
+
+Ce banc se lance à la main. Aucune cible `make` ni la CI ne le rejoue : il demande un programme de la Station, un compte non privilégié et un espace réseau isolé, et chaque scénario dure deux à trois minutes. Le relancer après une modification du témoin QC, de la télémétrie des Stations ou des outils de ce dossier.
 
 Préparer les programmes du Hub et du caster du dépôt local. Placer les programmes de PostgreSQL dans le PATH. Définir STATION avec le chemin absolu du binaire C de la Station qui prend en charge les sorties NTRIP et la télémétrie vers le Hub. Le pourcentage de disque utilisé est vérifié lorsqu’il est transmis. Seuls des points de montage et comptes fictifs sont créés dans le dossier temporaire.
 

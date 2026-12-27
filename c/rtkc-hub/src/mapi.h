@@ -81,9 +81,11 @@ typedef struct {
 	size_t n;
 } mh_cnet;
 
-/* Mapi::net : réponse de 64 Mio au plus. 0 et les sessions, ou -1 et le message du Rust dans err. */
+/* Mapi::net : réponse de 64 Mio et 131 072 sessions au plus. 0 et les sessions, ou -1 et le message
+ * du Rust dans err. */
 NODISCARD int mh_mapi_net(const mh_config *cfg, mh_cnet *out, char *err, size_t el);
-/* Lecture seule du texte de /net (fuzzée) : 0, ou -1 (JSON ou types refusés par serde). */
+/* Lecture seule du texte de /net (fuzzée) : 0, ou -1 (JSON ou types refusés par serde, ou trop de
+ * sessions). */
 NODISCARD int mh_cnet_parse(const char *s, size_t n, mh_cnet *out);
 void mh_cnet_free(mh_cnet *net);
 /* Mapi::drop_session : POST /drop id=… ; 0 et la réponse JSON dans *out (si out, à libérer),

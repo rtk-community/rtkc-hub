@@ -54,13 +54,14 @@ static void put_frame(const uint8_t *p, size_t n, mh_buf *out)
 /* MSM4 GPS complet, variantes volontairement inexploitables à CRC valide. */
 enum variante { NORMAL, TRONQUE, AUTRE_ID, VIDE, PARTIEL, INVALIDE };
 static enum variante cas_msm;
+static uint16_t station = 42;
 static void msm(uint16_t t, uint32_t epoch, const uint8_t *sats, size_t ns, const uint8_t *sigs, size_t ng, mh_buf *out)
 {
 	uint8_t p[1023] = {0};
 	gc_bitwriter w;
 	gc_bw_init(&w, p, sizeof p);
 	gc_bw_u(&w, t, 12);
-	gc_bw_u(&w, cas_msm == AUTRE_ID ? 1 : 42, 12);
+	gc_bw_u(&w, cas_msm == AUTRE_ID ? 1 : station, 12);
 	gc_bw_u(&w, epoch, 30);
 	gc_bw_u(&w, 0, 1 + 3 + 7 + 2 + 2 + 1 + 3);
 	uint64_t sm = 0, gm = 0;
@@ -96,7 +97,7 @@ static void msm(uint16_t t, uint32_t epoch, const uint8_t *sats, size_t ns, cons
 
 static void base_1005(mh_buf *out)
 {
-	gc_station_position s = {.msg_type = 1005, .station_id = 42, .gps = true, .x = 4627851.7652, .y = 119640.0711,
+	gc_station_position s = {.msg_type = 1005, .station_id = station, .gps = true, .x = 4627851.7652, .y = 119640.0711,
 				 .z = 4372993.5263};
 	uint8_t p[64];
 	size_t n = 0;
@@ -716,6 +717,56 @@ static void contenu_et_cadence(void)
 	verifier_flux(NORMAL, 1000, 4001, 2, -1, 10, true);
 }
 
+/* Identifiants de station, un message par seconde : majuscule, un 1005 ; minuscule, une époque MSM. */
+static void verifier_identifiants(const char *suite, bool incoherent)
+{
+	mh_probe_settings s;
+	mh_probe_settings_default(&s);
+	s.enough_epochs = 1;
+	mh_probe_collector c;
+	mh_probe_collector_init(&c, "NEAR");
+	int64_t depart = 1793437200000;
+	uint32_t ms = 0;
+	for (const char *p = suite; *p; p++, ms += 1000) {
+		mh_buf st;
+		mh_buf_init(&st, 0);
+		station = (uint16_t)(*p | 32);
+		if (*p < 'a')
+			base_1005(&st);
+		else
+			msm(1074, (uint32_t)gc_gps_tow_ms(depart + ms), SATS, 10, (const uint8_t[]){2, 15}, 2, &st);
+		mh_probe_collector_push(&c, (const uint8_t *)st.data, st.len, ms, depart + ms);
+		mh_buf_free(&st);
+	}
+	station = 42;
+	mh_probe_measurement m;
+	CHECK(!mh_probe_collector_finish(&c, 1, ms, depart + ms, nullptr, &m));
+	mh_probe_verdict v;
+	CHECK(!mh_probe_classify(&m, &s, &v));
+	if (m.station_mismatch != incoherent)
+		fprintf(stderr, "identifiants « %s » : %d\n", suite, m.station_mismatch);
+	CHECK(m.station_mismatch == incoherent);
+	CHECK(v.state == (incoherent ? MH_PROBE_DEGRADED : MH_PROBE_OK) && v.nreasons == incoherent);
+	CHECK(!incoherent || strstr(v.reasons[0], "identifiants de station RTCM incohérents"));
+	mh_probe_verdict_free(&v);
+	mh_probe_measurement_free(&m);
+	mh_probe_collector_free(&c);
+}
+
+static void bascule_de_base(void)
+{
+	static const char *const sains[] = {"Aaaaa", "aaaAa", "aaaaA", /* une seule base */
+					    "Aaabbb", "AaabbBbb", "AaaBbbb", "aabbB", /* un changement durable */
+					    "AaAaabbBbBb"};
+	static const char *const incoherents[] = {"Abbbb", "bbbbA", "bbAbb", /* 1005 d'une autre base */
+						  "Aababa", "AaabbAb", "AaabbBAb", "AaabbbA", /* retour de l'ancienne */
+						  "Aaabbcc", "aaabbC"};
+	for (size_t i = 0; i < sizeof sains / sizeof sains[0]; i++)
+		verifier_identifiants(sains[i], false);
+	for (size_t i = 0; i < sizeof incoherents / sizeof incoherents[0]; i++)
+		verifier_identifiants(incoherents[i], true);
+}
+
 static void cycle_une_epoque_puis_silence(void)
 {
 	fake f;
@@ -974,6 +1025,7 @@ int main(void)
 	reglages_par_defaut_bornes_et_refus();
 	chemin_public_si_configure_sinon_interne();
 	contenu_et_cadence();
+	bascule_de_base();
 	cycle_flux_normal_ok();
 	cycle_une_epoque_puis_silence();
 	requete_du_rover();

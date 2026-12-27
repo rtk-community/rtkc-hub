@@ -20,8 +20,12 @@ if [ -z "$ports" ]; then
   exit 1
 fi
 # État 0A : à l'écoute. L'adresse locale est « ADRESSE:PORT » en hexadécimal. Une table peut manquer (IPv6).
-# shellcheck disable=SC2086 # liste de fichiers
-ouverts=$(cat $tcp 2> /dev/null | awk '$4 == "0A" { sub(/.*:/, "", $2); print $2 }')
+# Le noyau donne les écoutes en premier, puis une ligne par client : dès que tous les ports attendus
+# sont vus, la lecture s'arrête, et sa durée ne dépend pas du nombre de clients.
+# shellcheck disable=SC2086 # listes de ports et de fichiers
+ouverts=$(cat $tcp 2> /dev/null | awk -v attendus="$(printf '%04X ' $ports)" '
+  BEGIN { n = split(attendus, p, " "); for (i = 1; i <= n; i++) manque[p[i]]; reste = 0; for (x in manque) reste++ }
+  $4 == "0A" { sub(/.*:/, "", $2); print $2; if ($2 in manque) { delete manque[$2]; if (--reste == 0) exit } }')
 rc=0
 for p in $ports; do
   if ! printf '%s\n' "$ouverts" | grep -qx "$(printf '%04X' "$p")"; then
