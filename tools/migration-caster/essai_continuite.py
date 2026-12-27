@@ -80,6 +80,89 @@ cas["transparent"] = (s.config_filtre(f"rtcm_filter:\n  - apply: NEAR4\n    pass
                       s.SOURCETABLE_FILTRE, s.PORT + 3, transparent)
 
 
+def gps(retard=0):
+    return int((time.time() - 315964800 + 18 - retard) * 1000) % 604800000
+
+
+def preference(travail, proc):
+    # Deux flux figés, une seule GGA, puis retour d'une source avant l'autre.
+    with source(1) as a, source(2) as b, client() as r, client("BASE1") as direct:
+        fige = s.msm_essai(1077, False, epoch=gps())
+        meta = s.trame(1033, 25)
+        a.sendall(fige)
+        b.sendall(fige)
+        for i in range(8):
+            time.sleep(4.6)
+            a.sendall(meta)
+            b.sendall(fige)
+        with client() as nouveau:
+            a.sendall(meta)
+            s.verifie(meta in s.lire(nouveau, 1, jusqua=meta)[0], "sans alternative, dernier recours")
+            for i in range(4):
+                time.sleep(1)
+                loin = s.msm_essai(1077, False, station=8, epoch=gps())
+                b.sendall(loin)
+                a.sendall(meta)
+            for sock in (r, nouveau):
+                s.verifie(loin in s.lire(sock, 1, jusqua=loin)[0], "reprise avec une seule GGA")
+            s.verifie(meta in s.lire(direct, 1, jusqua=meta)[0], "accès direct conservé")
+            a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            time.sleep(0.2)
+            with client() as controle:
+                b.sendall(loin)
+                exact(controle, loin, "une seule époque ne rétablit pas la préférence")
+            for i in range(3):
+                time.sleep(1)
+                a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            with client() as controle:
+                a.sendall(meta)
+                exact(controle, meta, "retour stable")
+
+
+def retard(travail, proc):
+    with source(1) as a, source(2) as b, client() as r:
+        for i in range(14):
+            proche = s.msm_essai(1077, False, epoch=gps(30))
+            loin = s.msm_essai(1077, False, station=8, epoch=gps())
+            a.sendall(proche)
+            b.sendall(loin)
+            time.sleep(1)
+        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "époques progressives en retard de 30 secondes")
+        with client("BASE1") as direct:
+            a.sendall(proche)
+            exact(direct, proche, "base retardée disponible en direct")
+
+
+def repetitions(travail, proc):
+    with source(1) as a, source(2) as b, client() as r:
+        depart = gps()
+        for i in range(11):
+            e = (depart + (i % 3) * 1000) % 604800000
+            a.sendall(s.msm_essai(1077, True, epoch=e) + s.msm_essai(1137, False, epoch=e, satellite=0)
+                      + s.trame(1029, 20))
+            sain = s.msm_essai(1077, False, station=8, epoch=gps())
+            b.sendall(sain)
+            time.sleep(4.6)
+        s.verifie(sain in s.lire(r, 1, jusqua=sain)[0], "boucle avec fin vide et 1029")
+
+
+def lente(travail, proc):
+    with source(1) as a, source(2) as b, client() as r:
+        for i in range(8):
+            if i in (0, 6):
+                a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            meta = s.trame(1033, 22, i)
+            a.sendall(meta)
+            b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+            time.sleep(5)
+        s.verifie(meta in s.lire(r, 1, jusqua=meta)[0], "base saine à 30 secondes")
+
+
+for scenario in (preference, retard, repetitions, lente):
+    cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
+                              s.SOURCETABLE, s.PORT + 3, scenario)
+
+
 def main():
     for nom in sys.argv[2:] or cas:
         config, table, port, scenario = cas[nom]
