@@ -4,7 +4,6 @@
 import argparse
 import asyncio
 import contextlib
-from io import BytesIO
 import json
 from pathlib import Path
 import socket
@@ -14,7 +13,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bascule
 from deux_casters import exiger, noeud, observation
-from temoin import comparer, lire
+from livraison import relever
 
 AVANT, FIN = 12, 40
 CAS = ("arret", "silence", "rejeu", "secours_fige", "double_silence", "maintenance",
@@ -45,28 +44,25 @@ class Rover:
             exiger(len(self.octets) <= 65536, "sortie excessive")
 
     def mesurer(self, reference, envois):
-        qualite, lus = lire(BytesIO(self.octets))
-        controle = comparer(reference, lus)
-        manquantes = [r for r, trame in enumerate(reference, 1) if trame not in lus]
-        resultat = dict(attendues=len(reference), recues=len(lus), perdues=manquantes,
-                        doublons=controle["doublons_excedentaires_au_rover"],
-                        hors_ordre=controle["hors_ordre_fifo"], ajouts=controle["ajouts_inedits"],
-                        octets_inattendus=qualite["octets_hors_trames"],
-                        crc=qualite["candidats_crc_incorrect"])
+        resultat, _, lus = relever(reference, self.octets, self.instants)
+        resultat["perdues"] = resultat.pop("absences")
+        resultat["hors_ordre"] = resultat.pop("inversions")
+        rangs = resultat.pop("rangs")
         if (not lus or resultat["octets_inattendus"] or resultat["ajouts"]
                 or resultat["doublons"] or resultat["hors_ordre"]):
             return dict(resultat, erreur="capture non conforme")
         temps = {}
         position = 0
-        for trame in lus:
+        for rang, trame in zip(rangs, lus):
             position += len(trame)
-            temps[reference.index(trame) + 1] = self.instants[position - 1]
+            temps[rang] = self.instants[position - 1]
         intervalles = [b - a for a, b in zip(list(temps.values()), list(temps.values())[1:])]
         apres = next((r for r in temps if r > AVANT), None)
         if not apres or AVANT not in temps:
             return dict(resultat, erreur="mesure incomplète à la panne")
         return dict(resultat, premiere_apres=apres, trou_panne_ms=ms(temps[apres] - temps[AVANT]),
                     trou_max_ms=ms(max(intervalles)),
+                    intervalle_p99_ms=ms(sorted(intervalles)[(99 * len(intervalles) - 1) // 100]),
                     attente_max_ms=ms(max(t - envois[r - 1] for r, t in temps.items())))
 
 

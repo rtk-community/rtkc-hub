@@ -82,3 +82,10 @@ Une session TCP existante reste attachée à son serveur. Un changement de poids
 ## Preuves avant activation
 
 Compléter les scénarios locaux `scripts/pannes/p01-postgresql-30s.sh`, `p02-postgresql-10min.sh` et `p04-hub-tue-pendant-ecriture.sh` par le suivi simultané d’une session existante et d’une nouvelle. Quantifier les trous à l’échelle de chaque rover, y compris les déconnexions. Une absence de données fraîches sur les deux nœuds doit être signalée. Elle ne justifie pas une alternance permanente entre deux services incertains.
+
+
+## Comptage des corrections lues
+
+Chaque occurrence attendue ne peut servir qu’une fois. Deux trames identiques attendues et une seule lue donnent une absence. Les rangs partent de 1. Les inversions, octets invalides, CRC incorrects, ajouts et répétitions sont distincts. Le résultat de transport exige la même séquence non vide. Le bilan d’un scénario de panne peut réussir quand il retrouve exactement les pertes injectées. Cela ne signifie pas que la réception a été continue.
+
+Le module commun est dans `scripts/temoin_rtcm/livraison.py`. Vérifier son contrat avec `python3 -I -B scripts/temoin_rtcm/test_livraison.py`.
