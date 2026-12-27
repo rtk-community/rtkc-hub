@@ -84,6 +84,8 @@ class Fichiers(unittest.TestCase):
             if n.startswith("rtkc-hub-sauvegarde."):
                 self.assertNotIn("Alias=", texte)
                 self.assertIn("request.json" if n.endswith(".path") else "--sauvegarde", texte)
+                # Verrou pris par une mise à jour : la demande attend le minuteur, l'unité n'est pas en échec.
+                self.assertEqual("SuccessExitStatus=75\n" in texte, n.endswith(".service"))
             else:
                 self.assertIn(alias, texte, n)
             self.assertNotIn("Description=RTK Community", texte, n)

@@ -3,6 +3,7 @@
 """Réglages et inventaire sur une arborescence temporaire, sans service ni base."""
 import contextlib
 import datetime
+import fcntl
 import gzip
 import importlib.util
 import io
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -213,6 +215,24 @@ class Agent(unittest.TestCase):
             self.assertTrue(resultat['ok'], action)
             self.assertNotIn('refus', resultat)
             self.assertIn(appel, (h / 'appels').read_text().splitlines())
+
+    def test_verrou_pris_un_instant(self):
+        # Demande de Vigie pendant le court passage du minuteur : servie tout de suite après lui.
+        h = self.hub
+        shutil.copytree(SOURCE.parent, h / 'deploy/host')
+        shutil.copy(SOURCE.parents[1] / 'git-depot.sh', h / 'deploy')
+        (h / 'deploy/host/sauvegarde-vigie.py').write_text("open('ordre', 'w').write('servie')\n")
+        with (h / 'backups/.maj.verrou').open('w') as verrou:
+            fcntl.flock(verrou, fcntl.LOCK_EX)
+            p = subprocess.Popen(['bash', str(h / 'deploy/host/rtkc-hub-host.sh'), '--sauvegarde'], stderr=subprocess.PIPE,
+                                 text=True, env={'HUB_DIR': str(h), 'HOME': str(h), 'PATH': '/usr/bin:/bin'})
+            fin = time.monotonic() + 4
+            while p.poll() is None and time.monotonic() < fin:
+                time.sleep(0.1)
+            self.assertFalse((h / 'ordre').exists())
+        _, erreurs = p.communicate(timeout=60)
+        self.assertEqual(p.returncode, 0, erreurs)
+        self.assertEqual((h / 'ordre').read_text(), 'servie')
 
     def test_demande_illisible(self):
         a, demande = self.a, self.hub / 'data/updates/.sauvegarde/request.json'
