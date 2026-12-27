@@ -3,10 +3,11 @@
 
 *[Version française](compatibilite.md), the reference.*
 
-**In short.** Update the hub first, then the Stations. A Station that is already linked does not
-need to be linked again.
+**In short.** Update the hub first, then the Stations. According to the
+[pairing contract](contrat-api/20-appairage.md) (in French), a Station that is already linked stays
+linked; updating a hub that has a linked Station has not been tested yet.
 
-This page only lists what has been tested. "Not tested" does not mean "does not work": nobody has
+The table only marks as tested what really was. "Not tested" does not mean "does not work": nobody has
 checked it.
 
 ## Tested pairs
@@ -35,9 +36,11 @@ that an older hub does not have.
 
 ## When one of them is older
 
-Neither the Station nor the hub refuses the other because of its version number. So no message says
-"version too old". Corrections travel over NTRIP, with the name and password of the base: this path
-does not depend on the versions.
+Neither the Station nor the hub refuses the other because of its version number. Corrections travel
+over NTRIP, with the name and password of the base: this path does not depend on the versions.
+
+When it links to the hub, the Station may answer that this server is not an RTKC Hub "(or its version
+is too old)". Check the address and the port first, then update the hub.
 
 **The Station is older than the hub.**
 

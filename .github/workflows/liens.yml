@@ -40,4 +40,4 @@ jobs:
       - name: Le contrôleur, puis le dépôt
         run: python3 scripts/liens.py --essai && python3 scripts/liens.py
       - name: Fichiers cités mais absents, commentaires corrigés
-        run: python3 scripts/essai-textes-accord.py
+        run: python3 scripts/essai-textes-accord.py --essai && python3 scripts/essai-textes-accord.py

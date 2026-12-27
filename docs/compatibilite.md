@@ -3,11 +3,12 @@
 
 *[English version](compatibilite.en.md)*
 
-**En bref.** Mettez à jour le hub d'abord, les Stations ensuite. Une Station déjà reliée n'a pas
-à être reliée de nouveau.
+**En bref.** Mettez à jour le hub d'abord, les Stations ensuite. D'après le
+[contrat d'appairage](contrat-api/20-appairage.md), une Station déjà reliée le reste ; la mise à
+jour d'un hub qui a une Station reliée n'a pas encore été essayée.
 
-Cette page ne liste que ce qui a été essayé. « Non essayé » ne veut pas dire « ne marche pas » :
-personne ne l'a vérifié.
+Le tableau ne donne comme essayé que ce qui l'a vraiment été. « Non essayé » ne veut pas dire « ne
+marche pas » : personne ne l'a vérifié.
 
 ## Couples essayés
 
@@ -34,9 +35,12 @@ récente peut demander une fonction qu'un hub plus ancien n'a pas.
 
 ## Quand l'un des deux est plus ancien
 
-Ni la Station ni le hub ne refuse l'autre à cause de son numéro de version. Aucun message ne dit
-donc « version trop ancienne ». Les corrections passent par NTRIP, avec le nom et le mot de passe
-de la base : ce chemin ne dépend pas des versions.
+Ni la Station ni le hub ne refuse l'autre à cause de son numéro de version. Les corrections passent
+par NTRIP, avec le nom et le mot de passe de la base : ce chemin ne dépend pas des versions.
+
+Au moment de se relier, la Station peut écrire « Un serveur répond à cette adresse, mais ce n'est
+pas un RTKC Hub (ou sa version est trop ancienne) ». Vérifiez d'abord l'adresse et le port, puis
+mettez le hub à jour.
 
 **La Station est plus ancienne que le hub.**
 
