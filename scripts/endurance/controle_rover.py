@@ -2,14 +2,14 @@
 """Vérification d'une capture du profil de recette GPS, distincte du générateur."""
 import argparse
 from collections import Counter
-from io import BytesIO
 import json
 import math
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "temoin_rtcm"))
-from temoin import comparer, lire, MAX_OCTETS
+from temoin import lire, MAX_OCTETS
+from livraison import relever
 
 SEMAINE = 604800000
 CADENCES = (1, 2, 5, 10, 20)
@@ -89,12 +89,7 @@ def intervalles(dates, limite_ms, anomalies):
 
 def analyser(octets, reference, instants=None, *, hz=None, limite_ms=None):
     """Une 1074 ou 1077 GPS terminale par époque. Le contrôle porte sur une seule base."""
-    qualite, trames = lire(BytesIO(octets))
-    mesure = comparer(reference, trames)
-    if instants is not None:
-        if len(instants) != len(octets) or any(
-                not math.isfinite(t) or (i and t < instants[i - 1]) for i, t in enumerate(instants)):
-            raise ValueError("horodatage incomplet ou non monotone")
+    mesure, qualite, trames = relever(reference, octets, instants)
     if limite_ms is not None and (instants is None or not math.isfinite(limite_ms) or limite_ms <= 0):
         raise ValueError("seuil positif et horodatages requis")
     origine = station = dernier = None
@@ -157,9 +152,9 @@ def analyser(octets, reference, instants=None, *, hz=None, limite_ms=None):
                 reference_presente=origine is not None, crc=qualite["candidats_crc_incorrect"],
                 perdues=len(set(attendues).difference(reelles)), fins_absentes=fins_absentes,
                 distinctes=len(reelles), trou_reference_ms=maximum, manquantes_amont_estimees=manque,
-                trames_non_retrouvees=mesure["manquantes_au_rover"],
-                doublons=mesure["doublons_excedentaires_au_rover"],
-                ajouts=mesure["ajouts_inedits"], inversions=mesure["hors_ordre_fifo"],
+                trames_non_retrouvees=len(mesure["absences"]), rangs_absents=mesure["absences"],
+                doublons=mesure["doublons"],
+                ajouts=mesure["ajouts"], inversions=mesure["inversions"],
                 **temps)
 
 

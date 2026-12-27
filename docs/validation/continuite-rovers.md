@@ -65,3 +65,12 @@ Utiliser deux fichiers locaux distincts et alignés, de 8 Mio maximum chacun. La
 * Les bancs actifs exigent des horodatages de lecture finis et monotones. Ils mesurent l'intervalle maximal et le 99e centile entre corrections progressives, le nombre de pauses de plus de 500 ms et la somme des dépassements de ce seuil. Ils contrôlent aussi la référence à 20 Hz. Ces mesures ne couvrent pas le délai avant la première trame ni un éventuel silence après la dernière.
 
 Le contrôle de qualité suit les cellules effectivement présentes pour les signaux GPS 2 et 8 et l'écart de la position ECEF annoncée à la première position. Trois absences consécutives du même signal ou trois écarts consécutifs de plus de 5 cm déclenchent un avertissement. Ces indices ne démontrent ni le déplacement physique d'une antenne, ni la perte de tous les signaux d'une bande, ni l'obtention d'une solution RTK fixe. Aucune exclusion de base n'est effectuée.
+
+
+## Comptage des corrections lues
+
+Chaque occurrence attendue ne peut servir qu’une fois. Deux trames identiques attendues et une seule lue donnent une absence. Les rangs partent de 1. Les inversions, octets invalides, CRC incorrects, ajouts et répétitions sont distincts. Le résultat de transport exige la même séquence non vide. Le bilan d’un scénario de panne peut réussir quand il retrouve exactement les pertes injectées. Cela ne signifie pas que la réception a été continue.
+
+Le module commun est dans `scripts/temoin_rtcm/livraison.py`. Vérifier son contrat avec `python3 -I -B scripts/temoin_rtcm/test_livraison.py`.
+
+Dans un espace réseau limité à la boucle locale, lancer la recette courte avec `python3 -I -B scripts/endurance/essai_reception.py DOSSIER_CASTER`. Le dossier contient le caster préparé avec les filtres et ses scénarios locaux. La vérification des fins de groupe est systématique dans cette recette. Les arrêts de services jetables restent une étape séparée.
