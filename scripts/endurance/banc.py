@@ -13,6 +13,10 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parents[1]))
+from sante_caster.bilan import page
+from capacite.scenario_caster import simuler
 from mesure import BASES, DUREE, MINUTES, REPRISES, ROVERS, Flux, alertes, derive_caster, verdict
 from pile import IP, TLS, YAML, Pile
 
@@ -138,6 +142,24 @@ def interrompre(*_):
     raise KeyboardInterrupt
 
 
+def prevision(d):
+    # Même graine, même budget. Aucun chiffre du modèle ne sert au verdict.
+    essais = [simuler(bases=100, rovers=1000, budget=50, dispersion=t) for t in (0, 10, 30)]
+    (d / "modele.json").write_text(json.dumps(essais, indent=2) + "\n", encoding="utf-8")
+
+
+def rapport(d, attendues=MINUTES):
+    fichier = d / "minutes.jsonl"
+    if fichier.exists():
+        with fichier.open(encoding="utf-8") as flux:
+            html = page((json.loads(l) for l in flux if l.strip()), attendues)
+    else:
+        html = page([], attendues)
+    tmp = d / "rapport.tmp"
+    tmp.write_text(html, encoding="utf-8")
+    tmp.replace(d / "rapport.html")
+
+
 def campagne(d):
     if sys.platform != "linux" or os.getuid() == 0:
         raise RuntimeError("Linux et utilisateur non privilégié requis")
@@ -148,6 +170,7 @@ def campagne(d):
     publier(d, bilan)
     signal.signal(signal.SIGTERM, interrompre)
     try:
+        prevision(d)
         with tempfile.TemporaryDirectory(dir=d) as prive:
             pile = Pile(Path(prive))
             prises = {}
@@ -165,8 +188,14 @@ def campagne(d):
         journal(d, "incidents.jsonl", minute=bilan["minutes"], arret=cause)
         bilan.update(etat="interrompu", cause=cause)
     publier(d, bilan)
+    try:
+        rapport(d)
+        bilan["rapport"] = "rapport.html"
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError, OSError) as exc:
+        bilan["erreur_rapport"] = type(exc).__name__
+    publier(d, bilan)
     print(json.dumps(bilan))
-    return int(bilan["etat"] != "reussi")
+    return int(bilan["etat"] != "reussi" or "erreur_rapport" in bilan)
 
 
 def a_blanc():
