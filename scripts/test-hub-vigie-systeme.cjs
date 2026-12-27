@@ -218,7 +218,14 @@ function ok(cond, quoi) {
     // ---------- Comptes et droits ----------
     await aller(p, 'comptes.html');
     const roles = (await api(p, 'GET', '/api/v1/roles')).j.rights;
+    // Chaque onglet ne montre que son contenu (test-vigie-comptes-onglets.cjs) : les actions sont essayées dans le leur.
+    const ongletComptes = async (cle) => {
+      await V(p).locator('main .sections-comptes a[href="#' + cle + '"]').click();
+      await V(p).locator('main .sections-comptes a[href="#' + cle + '"][aria-current="page"]').waitFor();
+    };
+    await ongletComptes('roles');
     eq(await section(p, 'Ce que permet chaque rôle').locator('tbody tr').count(), roles.length, 'comptes : une ligne par droit du hub');
+    await ongletComptes('personnes');
     // « Mon compte » : la page compte.html depuis Comptes (le menu de l'en-tête : test-hub-vigie-compte.cjs).
     eq(await section(p, 'Sécurité et notifications').getByRole('link', { name: 'Ouvrir « Mon compte »' }).getAttribute('href'), 'compte.html', 'comptes : lien vers « Mon compte » (compte.html)');
     // Création d'un compte par « Inviter une personne ».
@@ -245,12 +252,13 @@ function ok(cond, quoi) {
     lea = (await api(p, 'GET', '/api/v1/users')).j.find((u) => u.username === 'lea');
     eq(lea.role, 'operator', 'comptes : rôle changé et relu');
     // Rappel de la double vérification : la page montre la réponse du hub (sans serveur de courriel ici).
-    const avert = section(p, 'Personnes').locator('.hw', { hasText: 'lea' });
+    const avert = section(p, 'Personnes').locator('.rappel-dv', { hasText: 'lea' });
     ok((await avert.textContent()).includes('régler tout le réseau'), 'comptes : avertissement pour un compte sans double vérification');
     const rr = await cliquerPuis(p, bouton(avert, 'Lui rappeler'), 'POST', /\/remind$/);
     const msgP = section(p, 'Personnes').locator('.msg');
     ok(await msgP.count() === 1, 'comptes : réponse du rappel affichée (' + rr.status() + ')');
     // Comptes IA : création, proposition, décision, révocation.
+    await ongletComptes('ia');
     await bouton(V(p).locator('main'), 'Nouveau compte IA').click();
     await p.fill('#ia-nom', 'veille d’essai');
     await p.fill('#ia-missions', 'surveiller');
@@ -261,7 +269,7 @@ function ok(cond, quoi) {
     const pr = await fetch(HUB + '/api/v1/agent/proposals', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + jeton[0] },
       body: JSON.stringify({ kind: 'note', title: 'Note d’essai', rationale: 'vérifier la page' }) });
     ok(pr.status === 200 || pr.status === 201, 'comptes : proposition déposée par le compte IA (' + pr.status + ')');
-    await aller(p, 'comptes.html');
+    await p.reload({ waitUntil: 'networkidle' });
     const prop = section(p, 'Comptes IA').locator('div').filter({ hasText: 'Note d’essai' }).filter({ has: p.getByRole('button', { name: 'Accepter' }) }).last();
     ok((await section(p, 'Comptes IA').textContent()).includes('1 proposition à relire'), 'comptes : proposition à relire affichée');
     ok((await V(p).locator('nav a', { hasText: 'Comptes IA' }).textContent()).includes('1'), 'comptes : pastille du nombre de propositions');
@@ -271,6 +279,7 @@ function ok(cond, quoi) {
     await cliquerPuis(p, bouton(dlg(p), 'Révoquer'), 'DELETE', /\/api\/v1\/agents\//);
     ok((await api(p, 'GET', '/api/v1/agents')).j.agents.every((g) => g.revoked_at_utc), 'comptes : compte IA révoqué');
     // Mes notifications.
+    await ongletComptes('personnes');
     await bouton(V(p).locator('main'), 'Mes notifications…').click();
     eq(await p.locator('input[type=password]').count(), 0, 'comptes : notifications, aucun champ de mot de passe à l’ouverture');
     await p.fill('#nt-wh', 'https://exemple.invalid/alertes');

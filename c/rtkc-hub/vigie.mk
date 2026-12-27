@@ -154,6 +154,7 @@ check: vigie-mobile-check
 .PHONY: vigie-commandes-check
 vigie-commandes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-commandes.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-comptes-onglets.cjs vigie $(B)/gen/vigie
 check: vigie-commandes-check
 
 .PHONY: vigie-complement-check

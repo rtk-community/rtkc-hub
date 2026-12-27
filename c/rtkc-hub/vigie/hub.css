@@ -558,7 +558,12 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 
 .app.pages-hub :is(#tl-publier,.save-donnees button):disabled{
   background:var(--p2)!important;color:var(--ink2)!important;border-color:var(--line)!important}
-.app.pages-hub .main:has(.sections-comptes) .c5 .tbl th{white-space:nowrap!important}
+/* Comptes et droits : colonnes remplies de haut en bas ; droits lisibles sans couper un mot. */
+.app.pages-hub .pile{display:flex;flex-direction:column;gap:inherit;min-width:0}
+.app.pages-hub .main .personnes-comptes :is(th,td){white-space:normal;overflow-wrap:break-word}
+.app.pages-hub .main .droits-roles table{min-width:0}
+.app.pages-hub .main .droits-roles :is(th,td):first-child{position:sticky;left:0;z-index:1;min-width:11em;max-width:none;overflow:visible;white-space:normal;overflow-wrap:normal;word-break:normal;background:var(--p)}
+.app.pages-hub .main .droits-roles th:first-child{background:var(--p2)}
 
 /* Réseau : séparer le dernier relevé du réglage qui le produit. */
 .pages-hub .cs-mesures{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
