@@ -57,9 +57,9 @@ def correction(s, rang):
     return observation(s, 1000 * rang)
 
 
-def observation(s, tow_ms):
-    champs = [(1077, 12), (23, 12), (tow_ms, 30), (0, 19), (1 << 60, 64),
-              (1 << 30, 32), (1, 1), (70, 8), (0, 108)]
+def observation(s, tow_ms, msm=7, station=23, distance=70):
+    champs = [(1070 + msm, 12), (station, 12), (tow_ms, 30), (0, 19), (1 << 60, 64),
+              (1 << 30, 32), (1, 1), (distance, 8), (0, 108 if msm == 7 else 58)]
     bits = "".join(f"{n:0{largeur}b}" for n, largeur in champs)
     taille = (len(bits) + 7) // 8
     bloc = b"\xd3" + taille.to_bytes(2, "big") + int(bits.ljust(8 * taille, "0"), 2).to_bytes(taille, "big")

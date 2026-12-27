@@ -16,9 +16,9 @@ import bascule
 from deux_casters import exiger, noeud, observation
 from temoin import comparer, lire
 
-PAS = 0.050
 AVANT, FIN = 12, 40
-CAS = ("arret", "silence", "rejeu", "secours_fige", "double_silence", "maintenance")
+CAS = ("arret", "silence", "rejeu", "secours_fige", "double_silence", "maintenance",
+       "liaison", "desaccord")
 
 
 def ms(duree):
@@ -70,7 +70,7 @@ class Rover:
                     attente_max_ms=ms(max(t - envois[r - 1] for r, t in temps.items())))
 
 
-async def injecter(s, cas, primaire, a, b, operateur=None):
+async def injecter(s, cas, primaire, a, b, profil, operateur=None, lien=None):
     """Horloge indépendante des lectures, sans pause pour attendre la décision."""
     boucle = asyncio.get_running_loop()
     a.setblocking(False)
@@ -78,8 +78,9 @@ async def injecter(s, cas, primaire, a, b, operateur=None):
     reference, envois = [], []
     depart = time.monotonic()
     for rang in range(1, FIN + 1):
-        await asyncio.sleep(max(0, depart + (rang - 1) * PAS - time.monotonic()))
-        trame = observation(s, bascule.heure_gps())
+        await asyncio.sleep(max(0, depart + (rang - 1) / profil.hz - time.monotonic()))
+        tow = bascule.heure_gps()
+        trame = observation(s, tow, profil.msm, profil.station)
         envois.append(time.monotonic())
         reference.append(trame)
         if operateur and rang in (AVANT + 1, 34):
@@ -92,8 +93,15 @@ async def injecter(s, cas, primaire, a, b, operateur=None):
             continue
         ancienne = reference[AVANT - 1] if rang > AVANT else trame
         secours = ancienne if cas == "secours_fige" and AVANT < rang <= 20 else trame
+        if lien is not None and AVANT < rang <= 20:
+            # Fermer uniquement le socket A du premier client, y compris ses nouvelles
+            # tentatives. Les deux autres témoins restent abonnés sur le même caster.
+            if lien.sortie:
+                lien.sortie.close()
+            if cas == "desaccord":
+                secours = observation(s, tow, profil.msm, profil.station, distance=71)
         await boucle.sock_sendall(b, secours)
-        if (rang <= AVANT or (rang > 30 and cas != "arret") or cas == "double_silence"
+        if (lien is not None or rang <= AVANT or (rang > 30 and cas != "arret") or cas == "double_silence"
                 or (cas == "maintenance" and rang > 20)):
             await boucle.sock_sendall(a, trame)
         elif cas == "rejeu":
@@ -102,7 +110,7 @@ async def injecter(s, cas, primaire, a, b, operateur=None):
     return reference, envois
 
 
-async def scenario(s, binaire, cas):
+async def scenario(s, binaire, cas, profil):
     ports = (s.PORT + 7, s.PORT + 8)
     evenements = []
 
@@ -122,12 +130,13 @@ async def scenario(s, binaire, cas):
             for rover in rovers:
                 groupe.create_task(rover.lire_sortie())
             try:
-                async with bascule.suivre(ports, livrer, signaler) as arbitre:
+                async with bascule.suivre(ports, livrer, signaler, profil) as arbitre:
                     async with asyncio.timeout(3):
                         while not all(lien.ouvert for paire in arbitre.liens for lien in paire):
                             await asyncio.sleep(0.005)
                     manuel = arbitre if cas == "maintenance" else None
-                    reference, envois = await injecter(s, cas, primaire, a, b, manuel)
+                    lien = arbitre.liens[0][0] if cas in ("liaison", "desaccord") else None
+                    reference, envois = await injecter(s, cas, primaire, a, b, profil, manuel, lien)
                     # Laisser passer d'éventuels doublons et les dernières lectures.
                     await asyncio.sleep(0.100)
                     exiger(secondaire.poll() is None, "arrêt du secours")
@@ -142,17 +151,22 @@ async def scenario(s, binaire, cas):
     decisions = [e for e in incidents if e["etat"] == "bascule"]
     communes = cas in ("secours_fige", "double_silence")
     pertes = list(range(AVANT + 1, 21)) if communes else []
-    attendu = int(cas not in ("double_silence", "maintenance"))
+    attendu = int(cas in ("arret", "silence", "rejeu", "secours_fige"))
     ok = len(decisions) == attendu and arbitre.actif == attendu
     if cas == "maintenance":
         ok &= [e["etat"] for e in incidents] == ["maintenance", "retour"]
     if communes:
         ok &= [e["etat"] for e in incidents if e["etat"] != "bascule"] == ["degrade", "reprise"]
         ok &= all(e["apres_injection_ms"] >= ms(envois[20] - envois[AVANT]) for e in decisions)
-    for r in bilan:
-        ok &= ("erreur" not in r and r["perdues"] == pertes
-               and r["recues"] == FIN - len(pertes)
-               and r["premiere_apres"] == AVANT + 1 + len(pertes)
+    if cas == "liaison":
+        ok &= arbitre.recuperees[0] >= 8
+    for i, r in enumerate(bilan):
+        attendues = list(range(AVANT + 1, 21)) if cas == "desaccord" and i == 0 else pertes
+        r["recuperees"] = arbitre.recuperees[i]
+        r["absences_attendues"] = attendues
+        ok &= ("erreur" not in r and r["perdues"] == attendues
+               and r["recues"] == FIN - len(attendues)
+               and r["premiere_apres"] == AVANT + 1 + len(attendues)
                and not any(r[k] for k in ("crc", "ajouts", "doublons", "hors_ordre", "octets_inattendus")))
     return dict(cas=cas, conforme=ok, absences_injectees=pertes, evenements=incidents, rovers=bilan,
                 intervalle_envoi_max_ms=ms(max(b - a for a, b in zip(envois, envois[1:]))))
@@ -162,17 +176,22 @@ async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("preparation", type=Path)
     parser.add_argument("--cas", choices=CAS)
+    parser.add_argument("--hz", type=int, choices=bascule.CADENCES, default=20)
+    parser.add_argument("--msm", type=int, choices=(4, 7), default=7)
+    parser.add_argument("--station", type=int, default=23)
     args = parser.parse_args()
+    profil = bascule.Profil(args.hz, args.msm, args.station)
     base = args.preparation.resolve()
     sys.path.insert(0, str(base / "tests"))
     import service as s
 
     resultats = []
     for cas in ([args.cas] if args.cas else CAS):
-        async with asyncio.timeout(12):
-            resultats.append(await scenario(s, base / "build/test/caster", cas))
+        async with asyncio.timeout(10 + FIN / profil.hz):
+            resultats.append(await scenario(s, base / "build/test/caster", cas, profil))
     ok = all(c["conforme"] for c in resultats)
-    print(json.dumps(dict(conforme=ok, scenarios=resultats), ensure_ascii=False))
+    print(json.dumps(dict(conforme=ok, hz=profil.hz, msm=profil.msm, station=profil.station,
+                          scenarios=resultats), ensure_ascii=False))
     return 0 if ok else 1
 
 

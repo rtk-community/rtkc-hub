@@ -47,6 +47,50 @@ class Vote(unittest.TestCase):
         for t in range(0, 601, 50):
             self.tour(t, (0, 1))
         self.assertFalse(self.decisions)
+        self.assertEqual(self.sorties[2], list(range(0, 600, 50)))
+        self.assertEqual(self.a.recuperees, [0, 0, 12])
+
+    def test_reparation_exige_deux_copies_identiques_et_recentes(self):
+        for clients, distance, delai in [((1,), 70, 50), ((1, 2), 71, 50), ((1, 2), 70, 151)]:
+            self.setUp()
+            self.tour(0, clients, ())
+            self.a.recevoir(0, 1, observation(b, 0, distance=distance), 0, 0)
+            self.a.sonder(delai / 1000, delai)
+            self.assertFalse(self.sorties[0])
+
+    def test_reparation_avant_la_suivante_sans_doublon(self):
+        self.tour(0, (1, 2))
+        self.tour(50, (0, 1, 2))
+        self.tour(100, (0, 1, 2))
+        self.assertEqual(self.sorties, [[0, 50, 100]] * 3)
+        self.assertEqual(self.a.recuperees, [1, 0, 0])
+
+    def test_profils(self):
+        for hz in b.CADENCES:
+            p = b.Profil(hz, 4, 4095)
+            self.assertEqual(b.epoque(observation(b, 17, 4, 4095), p), 17)
+            self.assertIsNone(b.epoque(paquet(17), p))
+            self.assertEqual(p.silence, (1000 // hz + 100) / 1000)
+        for args in [(0, 7, 23), (20, 3, 23), (1, 4, 4096)]:
+            with self.assertRaises(ValueError):
+                b.Profil(*args)
+
+    def test_une_hz_trois_tours_et_preuves_precedentes(self):
+        for distance in (70, 71):
+            self.setUp()
+            self.a = b.Arbitre(self.a.livrer, self.a.signaler, b.Profil(1))
+            for a, secours in self.a.liens:
+                a.ouvert = secours.ouvert = True
+            for t in (0, 1000):
+                self.tour(t, (0, 1, 2), ())
+                for i in range(3):
+                    self.a.recevoir(i, 1, observation(b, t, distance=distance), t / 1000, t)
+            self.tour(2000)
+            for t in (2050, 2100, 2150, 2200):
+                self.tour(t, (), ())
+                self.assertEqual(self.a.actif, 0)
+            self.tour(2250, (), ())
+            self.assertEqual(self.a.actif, int(distance == 70))
 
     def test_secours_fige(self):
         self.tour(0)
