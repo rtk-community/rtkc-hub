@@ -240,6 +240,24 @@ def retour_reconnexion(travail, proc):
             s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
 
 
+def intermittente(travail, proc):
+    # BASE1 se fige, revient, puis se fige encore : un sursaut de 5 s ne reprend plus le rover,
+    # une minute d'observations le reprend.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 5)
+        for attendu in (["BASE1", "BASE2"], ["BASE1", "BASE2", "BASE1", "BASE2"]):
+            pause(a, b, 38)
+            s.verifie(trajet(travail) == attendu, f"intermittente : pause, {len(attendu)} choix")
+            cadencer(a, b, 0, 5)
+        s.verifie(trajet(travail) == attendu, "intermittente : sursaut après une rechute ignoré")
+        pause(a, b, 38)
+        s.verifie(set(bases(r)[-38:]) == {8}, "intermittente : observations reçues sans trou")
+        cadencer(a, b, 0, 50)
+        s.verifie(trajet(travail) == attendu, "intermittente : 50 s ne suffisent pas")
+        cadencer(a, b, 0, 14)
+        s.verifie(trajet(travail) == [*attendu, "BASE1"], "intermittente : base rétablie de nouveau suivie")
+
+
 def route(travail, avant, apres, arret=False):
     """BASE1 figée (`arret`) ou en retard de 45 s, rover immobile, puis sur la route de BASE3 avec
     une position par seconde. Deux bases lointaines à 15 s de cadence reviennent tour à tour."""
@@ -469,7 +487,8 @@ def table_lointaines():
     return table_voisine().replace(";49.21;", ";45.76;")
 
 
-VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, en_route, arrivee)
+VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
+            arrivee)
 LOINTAINES = (en_route_retard,)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, boucle_courte, trou_fige, reprise_lente,
