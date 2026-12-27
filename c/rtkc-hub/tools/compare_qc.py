@@ -7,7 +7,7 @@ comparée en entier, telle que serde_json l'écrit (QcWindow : compteurs, msg_co
 last_by_type, satellites et bandes par constellation, latences, 1005/1006, 1033, score et son
 détail), ainsi que le nombre de trames rendues par chaque push.
 
-Flux tirés au hasard (graine) : en-têtes MSM réels (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS,
+Flux tirés au hasard (graine) : MSM complets (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS,
 NavIC ; niveaux 1 à 7 ; époques autour de l'instant de réception, GLONASS avec jour et heure,
 latences dans et hors des bornes, époques répétées), 1005/1006 (positions près de la
 référence, à 1 cm, 3 cm, 10 cm), 1033 (chaînes, octets non UTF-8, espaces), 1230,
@@ -110,8 +110,8 @@ def msm(now_ms, lat=None, cons=None):
     b.u(random.randrange(4), 2)
     b.u(random.randrange(2), 1)
     b.u(random.randrange(8), 3)
-    sats = random.sample(range(1, 65), random.randrange(0, 14))
-    sigs = random.sample(range(1, 33), random.randrange(0, 5))
+    sats = random.sample(range(1, 65), random.randrange(1, 14))
+    sigs = random.sample(range(1, 33), random.randrange(1, 5))
     sm = 0
     for s in sats:
         sm |= 1 << (64 - s)
@@ -121,9 +121,12 @@ def msm(now_ms, lat=None, cons=None):
     b.u(sm, 64)
     b.u(gm, 32)
     ncell = len(sats) * len(sigs)
-    if ncell <= 64:
-        b.u(random.getrandbits(ncell) if ncell else 0, ncell)
-    return b.octets(extra=random.randrange(0, 60) if random.random() < 0.9 else 0)
+    # Corpus commun. Le C exige les mesures, le lecteur historique Rust ne lit
+    # que les en-têtes. Les cas tronqués et partiels sont testés séparément en C.
+    b.u((1 << ncell) - 1, ncell)
+    b.u(0, len(sats) * (0, 10, 10, 10, 18, 36, 18, 36)[level])
+    b.u(0, ncell * (0, 15, 27, 42, 48, 63, 65, 80)[level])
+    return b.octets()
 
 
 def pos1005(ref):

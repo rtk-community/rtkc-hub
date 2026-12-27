@@ -6,6 +6,7 @@
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Bases. « Délier » coupe aussi les anciens accès. « Couper la publication » retire un mot de passe de publication seul. Les noms sont affichés avant accord. Une Station reconnue retrouve ses bases et leur historique après accord, même si le récepteur a changé de nom. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
+- Sonde du caster. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
 - NEAR. Les éphémérides du Hub restent disponibles en accès direct. Les positions et les descriptions de station ne comptent plus comme des observations.
 

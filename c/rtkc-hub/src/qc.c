@@ -109,7 +109,7 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 	switch (gc_family_of(t)) {
 	case GC_FAMILY_MSM: {
 		gc_msm_header h;
-		if (gc_decode_msm_header(payload, pl, &h) != GC_OK)
+		if (gc_msm_observations(payload, pl, &h) != GC_OK)
 			break;
 		int c = (int)h.constellation;
 		if (c < 0 || c >= MH_QC_CONST)
