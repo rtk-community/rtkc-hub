@@ -683,7 +683,7 @@ index 9552447..14446f0 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..9f54438 100644
+index 023807e..6dc5d24 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,6 @@ struct vbs_sortie {
@@ -720,7 +720,7 @@ index 023807e..9f54438 100644
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
 @@ -451,0 +478,2 @@ void near_regler(struct service *s);
-+// L'état d'une base a changé (suivre_corrections) : même révision, au plus une par seconde.
++// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
 @@ -470,0 +499,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
@@ -816,7 +816,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..e0fd6ae 100644
+index c7b1ce8..099352d 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -332,0 +333,56 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -919,7 +919,7 @@ index c7b1ce8..e0fd6ae 100644
 +	size_t restent = reviser(s, s->cfg.near_respect_rights);
 +	s->near_passage_ms = service_millisecondes();
 +	if (restent == 0 || s->cfg.near_respect_rights) {
-@@ -553,0 +633,29 @@ void near_regler(struct service *s)
+@@ -553,0 +633,30 @@ void near_regler(struct service *s)
 +
 +static void groupe_cb(evutil_socket_t fd, short quoi, void *arg)
 +{
@@ -930,14 +930,15 @@ index c7b1ce8..e0fd6ae 100644
 +
 +// Tout un réseau peut changer d'état dans la même seconde (horloge du serveur corrigée), et une
 +// révision parcourt tous les rovers, et toutes les bases pour chaque rover d'une base dégradée.
-+// La première est immédiate. Une seconde au moins après sa fin, une seule autre pour toutes les
-+// bases qui ont changé entre-temps.
++// La première est immédiate. Moins d'une demi-seconde après elle, une seule autre est prévue une
++// seconde plus tard, pour toutes les bases qui changent entre-temps. Une base à 1 Hz dont l'état
++// change à deux époques de suite n'attend donc jamais.
 +void near_revoir(struct service *s)
 +{
 +	if (s->near_groupe != nullptr && evtimer_pending(s->near_groupe, nullptr)) {
 +		return;
 +	}
-+	if (service_millisecondes() - s->near_passage_ms > 1000) {
++	if (service_millisecondes() - s->near_passage_ms > 500) {
 +		near_regler(s);
 +		return;
 +	}
