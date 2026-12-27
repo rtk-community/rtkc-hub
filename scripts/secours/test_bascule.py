@@ -91,6 +91,28 @@ class Vote(unittest.TestCase):
         self.assertFalse(self.a.deplacer(1, .11, 110))
         self.assertEqual(self.a.actif, 0)
 
+    def test_sonde_juste_avant_la_correction(self):
+        for t in (0, 50, 100):
+            self.tour(t, (0, 1, 2))
+        # Le quatrième tour précède la livraison de 5 ms sur les deux nœuds.
+        self.a.sonder(.150, 150)
+        self.tour(155, (0, 1, 2))
+        self.assertTrue(self.a.deplacer(1, .165, 165))
+        self.assertFalse(self.a.deplacer(0, .166, 166))
+
+    def test_pas_de_retour_sur_un_seul_paquet_ou_une_rafale(self):
+        for t in (0, 50, 100):
+            self.tour(t)
+        for t in (200, 201, 202):
+            self.tour(t, (0, 1, 2))
+        self.assertFalse(self.a.deplacer(0, .21, 210))
+        for t in (250, 300, 350):
+            self.tour(t, (0, 1, 2))
+        self.a.liens[1][0].fermer()
+        self.a.liens[1][0].ouvert = True
+        self.a.recevoir(1, 0, paquet(360), .36, 360)
+        self.assertFalse(self.a.deplacer(0, .365, 365))
+
     def test_semaine_et_ordre(self):
         for t in (b.SEMAINE - 50, 0, b.SEMAINE - 50, 50, 50):
             self.a.recevoir(0, 0, paquet(t), 0, 0 if t != 50 else 50)

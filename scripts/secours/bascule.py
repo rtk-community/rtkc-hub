@@ -63,13 +63,28 @@ class Lien:
         self.dernier = None
         self.recu = None
         self.ouvert = False
+        self.serie = 0
+        self.debut = None
 
     def frais(self, maintenant):
         return self.ouvert and self.recu is not None and maintenant - self.recu <= FRAIS
 
+    def confirmer(self, tow, maintenant):
+        # Compter les arrivées distinctes, pas les réveils de la minuterie.
+        if not self.serie or not self.frais(maintenant):
+            self.serie = 0
+            self.debut = maintenant
+        self.serie += 1
+        self.dernier, self.recu = tow, maintenant
+
+    def stable(self, maintenant):
+        return (self.frais(maintenant) and self.serie >= TOURS
+                and self.recu - self.debut >= (TOURS - 1) * PERIODE - 1e-6)
+
     def fermer(self):
         self.ouvert = False
         self.recu = None
+        self.serie = 0
 
 
 class Arbitre:
@@ -83,8 +98,6 @@ class Arbitre:
         self.emises = [None] * TEMOINS
         self.series = [0] * TEMOINS
         self.debuts = [None] * TEMOINS
-        self.stables = [0, 0]
-        self.precedents = [[None] * TEMOINS for _ in range(2)]
         self.actif = 0
         self.sans_service = 0
         self.degrade = False
@@ -101,7 +114,7 @@ class Arbitre:
         if (tow is None or not -20 <= ecart(gps, tow) <= 150
                 or (lien.dernier is not None and ecart(tow, lien.dernier) <= 0)):
             return
-        lien.dernier, lien.recu = tow, maintenant
+        lien.confirmer(tow, maintenant)
         if cote == self.actif:
             self._livrer(i, tow, trame)
         else:
@@ -112,8 +125,9 @@ class Arbitre:
         self.actif = cible
         self.signaler(motif, voix)
         self.series = [0] * TEMOINS
-        self.stables = [0, 0]
         for i, tampon in enumerate(self.reserves):
+            # Un nouveau retour exige des preuves recueillies après le déplacement.
+            self.liens[i][1 - cible].serie = 0
             if self.liens[i][cible].frais(maintenant):
                 for arrivee, tow, trame in tampon:
                     if maintenant - arrivee <= GARDE and -20 <= ecart(gps, tow) <= GARDE * 1000:
@@ -122,8 +136,8 @@ class Arbitre:
 
     def deplacer(self, cible, maintenant, gps):
         """Maintenance ou retour sur demande explicite, trois chemins à jour exigés."""
-        if (cible not in (0, 1) or cible == self.actif or self.stables[cible] < TOURS
-                or any(not paire[cible].frais(maintenant)
+        if (cible not in (0, 1) or cible == self.actif
+                or any(not paire[cible].stable(maintenant)
                        or not -20 <= ecart(gps, paire[cible].dernier) <= 150
                        or (self.emises[i] is not None and ecart(paire[cible].dernier, self.emises[i]) < 0)
                        for i, paire in enumerate(self.liens))):
@@ -137,14 +151,8 @@ class Arbitre:
             return
         if self.dernier_tour is not None and maintenant - self.dernier_tour > FRAIS:
             self.series = [0] * TEMOINS
-            self.stables = [0, 0]
             self.sans_service = 0
         self.dernier_tour = maintenant
-        for cote in range(2):
-            avance = all(p[cote].frais(maintenant) and p[cote].dernier != self.precedents[cote][i]
-                         for i, p in enumerate(self.liens))
-            self.precedents[cote] = [p[cote].dernier for p in self.liens]
-            self.stables[cote] = self.stables[cote] + 1 if avance else 0
         voix = bons = 0
         for i, (a, b) in enumerate(self.liens):
             bons += self.liens[i][self.actif].frais(maintenant)
@@ -207,7 +215,6 @@ async def abonnement(arbitre, i, cote, port):
             if cote == 1 or lien.recu is not None:
                 arbitre.series[i] = 0
             lien.fermer()
-            arbitre.stables[cote] = 0
             if sortie:
                 sortie.close()
         await asyncio.sleep(random.uniform(attente, 1.5 * attente))
