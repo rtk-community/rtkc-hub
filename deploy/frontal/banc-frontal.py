@@ -14,6 +14,7 @@ Le mode --reel place le frontal devant le vrai caster et le vrai back-office de 
 bout : API des rovers, NTRIP 2 en TLS et passerelle WebSocket au travers du frontal.
 """
 import base64
+import ctypes
 import http.client
 import http.server
 import io
@@ -23,6 +24,7 @@ import shutil
 import socket
 import socketserver
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
@@ -57,6 +59,13 @@ class Back(http.server.BaseHTTPRequestHandler):
 
 PROXY_LINES = []
 CLIENT = "127.0.0.2"
+LIBEREE = threading.Event()  # le caster a vu la fin de la connexion au réseau coupé
+
+
+def couper_reseau(s):
+    """Le système jette tout ce qui arrive à ce client : liaison perdue, sans fermeture."""
+    jeter = ctypes.create_string_buffer(struct.pack("HBBI", 0x06, 0, 0, 0))  # BPF : « ret 0 »
+    s.setsockopt(socket.SOL_SOCKET, 26, struct.pack("HL", 1, ctypes.addressof(jeter)))  # SO_ATTACH_FILTER
 
 
 class Caster(socketserver.BaseRequestHandler):
@@ -70,6 +79,10 @@ class Caster(socketserver.BaseRequestHandler):
         # Le frontal envoie d'abord une ligne PROXY (protocole v1) avec l'adresse du client.
         PROXY_LINES.append(data.split(b"\r\n", 1)[0].decode(errors="replace"))
         self.request.sendall(b"ICY 200 OK\r\n\r\n" + bytes([0xD3, 0x00, 0x02, 0x41, 0x42]))
+        if b"GET /ATTENTE " in data:
+            while self.request.recv(1024):
+                pass
+            LIBEREE.set()
         time.sleep(0.2)
 
 
@@ -244,6 +257,12 @@ def main():
             check(f"NTRIP 1 en TLS ({name or 'sans SNI'})", out.startswith(b"ICY 200 OK") and out.endswith(bytes([0xD3, 0, 2, 0x41, 0x42])))
         check("ligne PROXY avec l'adresse du client vers le caster",
               len(PROXY_LINES) == 2 and all(l.startswith(f"PROXY TCP4 {CLIENT} ") for l in PROXY_LINES))
+        # Un rover perd sa liaison : jugé à la fin, la place doit être rendue en 30 s.
+        perdu = tls_open(p443, NTRIP)
+        perdu.sendall(b"GET /ATTENTE HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n")
+        check("rover servi avant la coupure", perdu.recv(4096).startswith(b"ICY 200 OK"))
+        couper_reseau(perdu)
+        coupe = time.monotonic()
         # Port 80 : défi ACME servi, API refusée (426), pages redirigées.
         (w / "acme/.well-known/acme-challenge").mkdir(parents=True, exist_ok=True)
         (w / "acme/.well-known/acme-challenge/jeton").write_text("preuve")
@@ -272,6 +291,8 @@ def main():
             if "essai 2" in subject_cn(peer):
                 break
         check("certificat renouvelé pris en compte (NTRIP)", "essai 2" in subject_cn(peer))
+        check("liaison perdue : place rendue par le frontal", LIBEREE.wait(coupe + 40 - time.monotonic()))
+        check("place rendue par le délai du frontal, pas par une fermeture", time.monotonic() - coupe > 20)
         check("nginx toujours en marche", proc.poll() is None)
     except Exception:
         proc.terminate()

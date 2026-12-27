@@ -127,6 +127,15 @@ def api(page, corps=None, src=HUB):
     return json.loads(d.split(b"\r\n\r\n", 1)[1])
 
 
+def couper_reseau(*connexions):
+    """Le système jette tout ce qui arrive à ces clients : liaison perdue, aucune fermeture vue."""
+    jeter = ctypes.create_string_buffer(struct.pack("HBBI", 0x06, 0, 0, 0))  # BPF : « ret 0 »
+    filtre = struct.pack("HL", 1, ctypes.addressof(jeter))
+    time.sleep(0.4)  # ce qui est parti est confirmé : rien ne sera répété
+    for c in connexions:
+        c.setsockopt(socket.SOL_SOCKET, 26, filtre)  # SO_ATTACH_FILTER
+
+
 def bannissements():
     r = api("bans")
     return r["bans"] if r else []
@@ -382,12 +391,7 @@ def liaison_perdue(travail, proc):
     sain, perdu = abonner("127.0.0.61", "BASE2"), abonner("127.0.0.62", "BASE2")
     muet = abonner("127.0.0.63", "BASE1")  # sa base n'envoie rien : silencieux, mais présent
     absent = abonner("127.0.0.64", "BASE1")
-    # Le système jette tout ce qui arrive à ces deux clients : réseau coupé, aucune fermeture vue.
-    jeter = struct.pack("HBBI", 0x06, 0, 0, 0)  # BPF : « ret 0 »
-    memoire = ctypes.create_string_buffer(jeter)
-    filtre = struct.pack("HL", 1, ctypes.addressof(memoire))
-    for c in (perdu, absent):
-        c.setsockopt(socket.SOL_SOCKET, 26, filtre)  # SO_ATTACH_FILTER
+    couper_reseau(perdu, absent)
     debut, vus = time.time(), {}
     while time.time() - debut < 12 and len(vus) < 2:
         b2.sendall(s.trame(1005, 19))
@@ -402,6 +406,128 @@ def liaison_perdue(travail, proc):
     b1.sendall(s.trame(1005, 19))
     s.verifie(recevoir(muet, 10, 3) >= 10, "rover silencieux : servi dès que sa base reprend")
     s.verifie(recevoir(sain, 10, 3) >= 10, "rover sain : jamais coupé")
+
+
+# ---- Un appareil qui perd sa liaison et revient reprend sa place ; un appareil présent la garde
+
+UNE_SESSION = COMPTES.replace(":10:*", ":1:*")
+
+
+def demander(src, requete):
+    """Connexion laissée ouverte, première ligne de la réponse et délai de celle-ci."""
+    c, debut = s.cnx(s.PORT, src), time.time()
+    c.sendall(requete)
+    d = s.lire(c, 8, jusqua=b"\r\n")[0]
+    return c, d.split(b"\r\n")[0].decode(), time.time() - debut
+
+
+def demander_rover(src, compte="alice", montage="BASE2"):
+    return demander(src, (f"GET /{montage} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n"
+                          f"Authorization: Basic {s.b64(compte, 'mdp-rover-' + compte)}\r\n\r\n").encode())
+
+
+def refuse_vite(src, texte, **k):
+    c, ligne, delai = demander_rover(src, **k)
+    c.close()
+    s.verifie(ligne == "HTTP/1.1 403 Forbidden" and delai < 3, f"{texte} : {ligne} en {delai:.1f} s")
+
+
+@scenario("rover_auth_file: rover.auth\nsession_takeover: true\n", ("rover.auth", UNE_SESSION))
+def reprise_rover(travail, proc):
+    ok = "HTTP/1.1 200 OK"
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    b1 = base("127.0.0.51", "BASE1", "mdp-essai-un")
+    ancien, ligne, _ = demander_rover("127.0.0.71")
+    s.verifie(ligne == ok, "première session ouverte")
+    b2.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(ancien, 10, 3) >= 10, "première session servie")
+    # Second appareil avec le même compte : le premier répond, il garde sa place, à chaque essai.
+    for _ in range(4):
+        refuse_vite("127.0.0.72", "second appareil, le premier est présent")
+        b2.sendall(s.trame(1005, 19))
+        s.verifie(recevoir(ancien, 10, 3) >= 10, "le premier est toujours servi")
+    # Liaison perdue : l'appareil revient, d'une autre adresse, et reprend sa place.
+    couper_reseau(ancien)
+    b2.sendall(s.trame(1005, 19))
+    nouveau, ligne, delai = demander_rover("127.0.0.73")
+    s.verifie(ligne == ok and delai < 6, f"revenu après une coupure : {ligne} en {delai:.1f} s")
+    b2.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(nouveau, 10, 3) >= 10, "servi de nouveau")
+    refuse_vite("127.0.0.74", "un troisième appareil ne le remplace pas")
+    # Rover présent mais silencieux (sa base n'envoie rien) : il répond au système, donc il reste.
+    calme, ligne, _ = demander_rover("127.0.0.75", "bob", "BASE1")
+    s.verifie(ligne == ok, "autre compte servi")
+    time.sleep(1.5)
+    refuse_vite("127.0.0.76", "rover silencieux mais présent", compte="bob", montage="BASE1")
+    b1.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(calme, 10, 3) >= 10, "rover silencieux : gardé et servi")
+    # L'ancienne session finit pendant l'attente : la nouvelle passe aussitôt. Celui qui n'attend plus ne
+    # laisse rien derrière lui.
+    couper_reseau(calme)
+    parti = ouvrir("127.0.0.77", (f"GET /BASE1 HTTP/1.1\r\nAuthorization: Basic {s.b64('bob', 'mdp-rover-bob')}"
+                                  "\r\n\r\n").encode())
+    parti.close()
+    time.sleep(5)
+    calme, ligne, delai = demander_rover("127.0.0.78", "bob", "BASE1")
+    s.verifie(ligne == ok and delai < 6, f"revenu après un essai abandonné : {ligne} en {delai:.1f} s")
+    s.verifie(s.journal(travail).count("link lost, place taken over by") >= 2, "journal : places reprises")
+
+
+@scenario("rover_auth_file: rover.auth\nsession_takeover: true\n",
+          ("rover.auth", COMPTES.replace(":10:*", ":2:*")))
+def reprise_plusieurs_sessions(travail, proc):
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    b1 = base("127.0.0.51", "BASE1", "mdp-essai-un")
+    calme, _, _ = demander_rover("127.0.0.81", montage="BASE1")  # présent, sans rien recevoir
+    time.sleep(1.5)
+    actif, _, _ = demander_rover("127.0.0.82")
+    b2.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(actif, 10, 3) >= 10, "les deux sessions du compte sont ouvertes")
+    c, ligne, delai = demander_rover("127.0.0.83")
+    c.close()
+    s.verifie(ligne == "HTTP/1.1 403 Forbidden" and delai < 6, f"les deux présents : {ligne} en {delai:.1f} s")
+    couper_reseau(actif)
+    nouveau, ligne, delai = demander_rover("127.0.0.84")
+    s.verifie(ligne == "HTTP/1.1 200 OK" and delai < 8, f"l'un des deux revient : {ligne} en {delai:.1f} s")
+    b1.sendall(s.trame(1005, 19))
+    b2.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(calme, 10, 3) >= 10, "l'autre session, silencieuse, n'a pas été touchée")
+    s.verifie(recevoir(nouveau, 10, 3) >= 10, "l'appareil revenu est servi")
+
+
+@scenario("session_takeover: true\n")
+def reprise_base(travail, proc):
+    ntrip2 = (f"POST /BASE2 HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\nContent-Type: gnss/data\r\n"
+              f"Authorization: Basic {s.b64('base2', 'mdp-essai-deux')}\r\n\r\n").encode()
+    pris = "ERROR - Mount Point Taken or Invalid"
+    ancienne = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    for _ in range(3):
+        c, ligne, delai = demander("127.0.0.52", b"SOURCE mdp-essai-deux /BASE2\r\n\r\n")
+        s.verifie(ligne == pris and delai < 3, f"base présente, silencieuse : {ligne} en {delai:.1f} s")
+        c.close()
+        c, ligne, delai = demander("127.0.0.52", ntrip2)
+        s.verifie(ligne == "HTTP/1.1 409 Conflict" and delai < 3, f"de même en NTRIP 2 : {ligne} en {delai:.1f} s")
+        c.close()
+    client = abonner("127.0.0.61", "BASE2")
+    ancienne.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(client, 10, 3) >= 10, "la base présente est toujours relayée")
+    couper_reseau(ancienne)
+    c, ligne, delai = demander("127.0.0.53", b"SOURCE mdp-faux /BASE2\r\n\r\n")
+    s.verifie(ligne == "ERROR - Bad Password" and delai < 1, "autre mot de passe : refusé, sans attendre")
+    c.close()
+    nouvelle, ligne, delai = demander("127.0.0.53", ntrip2)
+    s.verifie(ligne == "HTTP/1.1 200 OK" and delai < 6, f"base revenue : {ligne} en {delai:.1f} s")
+    client = abonner("127.0.0.62", "BASE2")
+    nouvelle.sendall(b"19\r\n" + s.trame(1005, 19) + b"\r\n")
+    s.verifie(recevoir(client, 10, 3) >= 10, "la base revenue est relayée")
+    # Mot de passe commun « * » : la place n'est rendue qu'à la même adresse.
+    j = base("127.0.0.54", "JOK1", "mdp-essai-joker")
+    couper_reseau(j)
+    c, ligne, _ = demander("127.0.0.55", b"SOURCE mdp-essai-joker /JOK1\r\n\r\n")
+    s.verifie(ligne == pris, f"mot de passe commun, autre adresse : {ligne}")
+    c.close()
+    c, ligne, delai = demander("127.0.0.54", b"SOURCE mdp-essai-joker /JOK1\r\n\r\n")
+    s.verifie(ligne == "ICY 200 OK" and delai < 6, f"mot de passe commun, même adresse : {ligne} en {delai:.1f} s")
 
 
 def jouer(noms):

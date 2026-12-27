@@ -193,7 +193,7 @@ index 32f7e96..bdab14a 100644
 @@ -4583,0 +4679 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..d61a420 100644
+index 862ed25..048494f 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -1176 +1176 @@
@@ -212,7 +212,7 @@ index 862ed25..d61a420 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1574,48 @@
+@@ -1561,0 +1574,57 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -260,6 +260,15 @@ index 862ed25..d61a420 100644
 +      "x-sous-onglet": "limites",
 +      "x-application": "rechargement",
 +      "x-unite": "s"
++    },
++    "session_takeover": {
++      "type": "boolean",
++      "default": false,
++      "description": "Un rover dont le compte est au plafond de sessions, ou une base dont le point de montage est déjà servi avec les mêmes identifiants, reprend la place si l'ancienne liaison ne répond plus (vérifié en quelques secondes). Deux appareils vraiment connectés ne se remplacent jamais.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement"
 +    },
 diff --git a/tests/test_bannissement.c b/tests/test_bannissement.c
 index a8fb2f2..d539a98 100644
@@ -314,21 +323,23 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..13c415e 100644
+index cb2543c..ca8b77b 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
-@@ -437,0 +438,5 @@ static void essai_extensions(void)
+@@ -437,0 +438,6 @@ static void essai_extensions(void)
 +		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
 +		VERIFIE_ENTIERS(c.ban_address_failures, 0);
 +		VERIFIE_ENTIERS(c.http_request_max_size, 0);
 +		VERIFIE_ENTIERS(c.connections_memory_max, 0);
 +		VERIFIE_ENTIERS(c.dead_peer_timeout, 0);
-@@ -451,0 +457,5 @@ static void essai_extensions(void)
++		VERIFIE(!c.session_takeover);
+@@ -451,0 +458,6 @@ static void essai_extensions(void)
 +	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "http_request_max_size: 1048577\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "connections_memory_max: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "dead_peer_timeout: 3601\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "session_takeover: 2\n", 3, "");
 diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
 index a0ce649..81b2e9b 100644
 --- a/docs/contrats/admin-api.md
@@ -346,23 +357,69 @@ index a0ce649..81b2e9b 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..0596d42 100644
+index 1b876bc..a72c1e3 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -107,0 +108 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
-@@ -108,0 +110,4 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -108,0 +110,5 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus) |
 +| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
 +| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers les plus en retard fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Jamais les bases ni `hub_addresses` |
 +| `dead_peer_timeout` | entier (s), 0 à 3 600 | 0 : le système décide (plusieurs minutes) | connexion fermée quand le réseau du client n'a rien confirmé depuis ce temps, ou qu'il ne prend plus rien ; une connexion silencieuse est sondée à la moitié du délai. Pour les nouvelles connexions |
++| `session_takeover` | booléen | absente : non | un rover dont le compte est au plafond de sessions, ou une base dont le point de montage est déjà servi avec les mêmes identifiants, reprend la place si l'ancienne liaison ne répond plus ; [`../extensions/acces.md`](../extensions/acces.md) § 8 |
 diff --git a/docs/contrats/evenements.md b/docs/contrats/evenements.md
-index 549bebc..95386e9 100644
+index 549bebc..bf7d51a 100644
 --- a/docs/contrats/evenements.md
 +++ b/docs/contrats/evenements.md
+@@ -137 +137 @@ Source partie (ligne `Unregistered livesource …`). Champs : `connexion`, `mont
+-| `erreur_connexion` | `Got an error on connection: …` |
++| `erreur_connexion` | `Got an error on connection: …`, ou `link lost, place taken over by …` (`session_takeover`) |
+@@ -168 +168 @@ choisie ; son `rover.disconnect` aussi.
+-| `erreur_connexion` | `Got an error on connection: …` |
++| `erreur_connexion` | `Got an error on connection: …`, ou `link lost, place taken over by …` (`session_takeover`) |
 @@ -174 +174 @@ choisie ; son `rover.disconnect` aussi.
 -| `memoire` | `out of memory …` |
 +| `memoire` | `out of memory …`, ou `closed to free memory …` (`connections_memory_max` dépassé, client en retard) |
 @@ -295 +295 @@ signalée sont reportés sur la suivante).
 -| `memoire` | `ntrip` | toute ligne `out of memory` |
 +| `memoire` | `ntrip` | toute ligne `out of memory`, et `connections memory over …` (`connections_memory_max`) |
+diff --git a/docs/contrats/ntrip.md b/docs/contrats/ntrip.md
+index 3bb7cc0..cf29c1b 100644
+--- a/docs/contrats/ntrip.md
++++ b/docs/contrats/ntrip.md
+@@ -97 +97,2 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
+-  reste (p15, p19) ; il n'y a pas de remplacement.
++  reste (p15, p19) ; il n'y a pas de remplacement, sauf avec `session_takeover` (écart voulu) quand la
++  liaison de la première est perdue : [`../extensions/acces.md`](../extensions/acces.md) § 8.
+diff --git a/docs/extensions/acces.md b/docs/extensions/acces.md
+index aaa8396..741ec16 100644
+--- a/docs/extensions/acces.md
++++ b/docs/extensions/acces.md
+@@ -112 +112 @@ Quand `rover_auth_file` est présent :
+-   | plafond de sessions atteint | `403 Forbidden` | `rover account alice: session limit reached (1), refused` |
++   | plafond de sessions atteint | `403 Forbidden` (avec `session_takeover`, après vérification des sessions ouvertes, § 8) | `rover account alice: session limit reached (1), refused` |
+@@ -310,0 +311,23 @@ n'est pas bannie et coûte un calcul d'empreinte par connexion (2,2 ms à 5 000
++
++## 8. Reprise de place après une liaison perdue (`session_takeover`)
++
++Sans la clé (défaut), une connexion dont le réseau est coupé garde sa session, ou son point de montage,
++jusqu'à ce que le caster s'en aperçoive ; l'appareil qui revient est refusé pendant ce temps. Avec
++`session_takeover: true` :
++
++- Le cas est celui d'un rover accepté dont le compte est au plafond de sessions, ou d'une source acceptée
++  dont le point de montage est déjà servi par la même entrée de source.auth. Pour l'entrée `*`, commune à
++  toutes ses bases, l'adresse doit aussi être la même (IPv6 : le même /64). Un relais ou un flux calculé
++  par le caster n'est jamais remplacé.
++- L'ancienne connexion est interrogée par le système chaque seconde. Pour un compte à plusieurs sessions,
++  la plus silencieuse d'abord, puis les autres ; neuf secondes au plus en tout.
++- Aucune réponse en 4 s, ou rien de pris de ce qui l'attend : elle est fermée (`link lost, place taken over
++  by …`, fin `erreur_connexion`) et la nouvelle est servie.
++- Une réponse : elle garde sa place, la nouvelle est refusée comme sans la clé (403 ; 409 ou `Mount Point
++  Taken`), en général en moins de deux secondes.
++- Une seule connexion à la fois attend une place donnée ; les autres sont refusées aussitôt. Rien n'est lu de
++  celle qui attend.
++
++Limites : un client dont le programme est figé, mais dont le système répond encore, garde sa place jusqu'à ce
++que ses tampons soient pleins. Derrière un frontal, c'est le frontal qui répond : à lui de fermer les liaisons
++perdues.

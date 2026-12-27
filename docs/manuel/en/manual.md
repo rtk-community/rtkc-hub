@@ -404,6 +404,9 @@ ITRF2020 and ETRF2000.
   refusing right now, with the time left; **Lift a ban** puts them back in service at once. A device
   with a wrong password only sets its own account aside, not its neighbours on the same address. For a
   trusted network, use **Block addresses** with `-1` sessions allowed: never limited nor banned.
+- **Reconnection**: a rover or a base whose link dropped takes its place back within seconds when it
+  returns. If the previous link still answers, it keeps the place: two devices cannot share an account
+  that allows one session.
 - **Rovers › Devices and applications**: registered devices (`rv1` tokens, dedicated NTRIP
   credentials), fleet applications (`ra1` tokens), operator message to rovers.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view

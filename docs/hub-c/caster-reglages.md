@@ -81,6 +81,23 @@ adresse, ni une box qui héberge plusieurs bases.
 | Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions attendent que la place revienne |
 | Réseau qui ne répond plus (`dead_peer_timeout`) | 30 s | connexion fermée |
 
+### Un appareil qui revient après une coupure
+
+`session_takeover: true` (livré) : quand un compte de rover est à son nombre de sessions permis, ou qu'un
+point de montage est déjà alimenté, le caster interroge l'ancienne connexion avant de répondre.
+
+- Elle ne répond plus pendant 4 secondes : elle est fermée (`link lost, place taken over by …` au
+  journal) et l'appareil revenu prend sa place.
+- Elle répond : elle garde sa place, et le nouvel appareil est refusé (403, ou 409 pour une base), en
+  général en moins de deux secondes. Deux appareils qui partagent un compte à une session ne se chassent
+  donc pas.
+- Une base ne reprend un point de montage qu'avec son propre mot de passe ; avec le mot de passe commun
+  (`*`), il faut aussi la même adresse.
+- Derrière le frontal TLS (port 443), le caster voit le frontal, qui répond toujours : c'est lui qui ferme
+  une liaison coupée, en 30 secondes au plus.
+
+### À savoir
+
 - Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire.
 - Un rover lent (2G) qui reçoit encore ses corrections reste servi : c'est l'absence totale de réponse,
   ou un retard qui grandit sans fin, qui ferme une connexion.

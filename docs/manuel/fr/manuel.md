@@ -406,6 +406,9 @@ ITRF2020 et ETRF2000.
   caster refuse en ce moment, et le temps restant ; **Lever un bannissement** les remet en service tout
   de suite. Un appareil qui se trompe n'écarte que son compte, pas ses voisins de la même adresse. Pour
   un réseau de confiance, **Bloquer des adresses** avec `-1` session permise : jamais limité ni banni.
+- **Reconnexion** : un rover ou une base dont la liaison est coupée reprend sa place à son retour, en
+  quelques secondes. Si l'ancienne liaison répond encore, elle garde la place : deux appareils ne
+  peuvent pas se partager un compte à une session.
 - **Rovers › Appareils et applications** : appareils reconnus (jetons `rv1`, identifiants NTRIP
   propres), applications de flotte (jetons `ra1`), message de l'opérateur aux rovers.
 - **Vie privée** : positions arrondies à 100 m dans les listes et la carte, 10 m dans le détail

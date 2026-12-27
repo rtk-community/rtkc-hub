@@ -77,6 +77,10 @@ ntripsrv_default_read_timeout: 30
 # reçoit encore, n'est pas touché.
 dead_peer_timeout: 30
 
+# Un rover ou une base qui revient avec le même compte reprend sa place, si son ancienne liaison ne répond
+# plus (vérifié en quatre secondes). Un appareil toujours connecté garde la sienne.
+session_takeover: true
+
 # Compte de l'API d'administration (entrée « admin » de source.auth, générée).
 admin_user: admin
 
