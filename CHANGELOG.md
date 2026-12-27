@@ -8,6 +8,30 @@
 - NEAR garde une base proche dont les corrections ont quelques secondes de retard. Au-delà de 30 s, il ne passe à une autre base que si elle est à moins de 50 km ou pas plus loin. Une base figée est toujours remplacée.
 - Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
 - Caster. La sonde de santé suit les ports réglés : elle reste juste en « 443 seulement » et signale un port public réglé mais resté fermé. `hubctl check` rend 1 quand le caster est en erreur.
+- NEAR. Un rover qui n’envoie sa position qu’une seule fois revient tout seul sur sa base proche dès qu’elle rediffuse. Avant, après une pause de cette base, il pouvait rester sur une base à plusieurs centaines de kilomètres jusqu’à sa reconnexion.
+- NEAR. Si la base proche s’arrête ou prend du retard pendant que l’autre base est muette, le rover rejoint cette autre base dès qu’elle revient, sans avoir à renvoyer sa position.
+- NEAR. Une base proche qui reprend avec du retard après un arrêt est de nouveau préférée à une base située à plus de 50 km.
+- NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure.
+- NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer.
+- NEAR. Une courte interruption de la base de remplacement ne renvoie plus le rover vers la base en retard : moins de changements de base inutiles.
+- Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis. Un message dont la suite n’arrive pas est transmis tel quel après 180 ms au plus.
+- VBS. Un rover déjà servi par une base la garde pendant la préparation de la base virtuelle et n’en change qu’à la première observation reçue du VBS. Si le VBS ne répond pas à temps, le repli sur la base se fait avant la coupure pour inactivité.
+- Essais. Tous les essais du choix de base, des messages MSM et du service VBS sont maintenant joués à chaque contrôle automatique, sur le caster réellement livré.
+- Collecte. Le Hub lit le relevé des sessions du caster jusqu’à 64 Mio, au lieu de 8, et le traite avec moins de calcul quand les sessions sont nombreuses.
+- Caster. Le Hub refuse un relevé de plus de 131 072 sessions avant de l’analyser, pour protéger sa mémoire.
+- Restauration. Les adresses du réseau interne (frontal), les processeurs et la mémoire prévus pour la machine ne sont plus remplacés par ceux de la copie.
+- Mise à jour lancée à la main. Elle est refusée tant qu’une restauration interrompue n’est pas reprise, comme depuis Vigie.
+- Sauvegarde. Une demande abîmée est retirée au lieu de bloquer la page, et une demande arrivée pendant un contrôle automatique attend quelques secondes au lieu de cinq minutes.
+- Copie hors de la machine. Les trente jours comptent à partir de la date des données. Télécharger une vieille copie ne fait plus taire l’alerte.
+- Délier une Station. Si la base reçoit ensuite un nouveau mot de passe pour un autre équipement, elle n’est plus proposée à l’ancienne Station.
+- Délier une ancienne Station. Elle ne peut plus revenir sans accord quand sa clé avait déjà été retirée une première fois.
+- Délier une base en observation libère sa place pour les nouvelles Stations.
+- Accepter une Station. Taper le nom d’une base existante en minuscules n’est plus refusé.
+- Appairages. Si la base d’une Station est archivée ou en quarantaine, l’accord avec le même nom est refusé : réactiver la base dans sa fiche, ou donner un autre nom.
+- Relevé du caster. Le Hub ne relit plus tout le journal des actions toutes les cinq secondes après une déliaison.
+- Trajet des corrections. Une base lente et saine n’est plus signalée figée quand la fin d’une époque arrive avec du retard.
+- Sonde du caster. Le contrôle de santé s’arrête dès que tous les ports attendus sont vus. Un grand nombre de clients connectés ne le ralentit plus.
+- Sonde de service. Le passage d’une base à une autre n’est plus signalé comme une incohérence d’identifiants. Des identifiants qui alternent restent signalés.
 - Vigie. « Recharger la page », après une mise à jour du hub, ferme aussi le bandeau vert. Le bouton Index est aussi discret que les rubriques voisines.
 - Vigie. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche.
 - Contrôle qualité. Le Hub suit les observations RTCM anciennes et MSM, même filtrées, sans abonnement supplémentaire. La migration 0197 conserve les bilans et les incidents. Les accès des Stations renvoient à la même fiche.
@@ -327,9 +351,6 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 - Mises à jour du système et du hub demandées depuis le back-office et exécutées par la machine.
 
 ### À venir
-
-- Vigie. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche.
-- Contrôle qualité. Le Hub suit les observations RTCM anciennes et MSM, même filtrées, sans abonnement supplémentaire. La migration 0197 conserve les bilans et les incidents. Les accès des Stations renvoient à la même fiche.
 
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
