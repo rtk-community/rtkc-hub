@@ -1010,7 +1010,7 @@ components:
           type: object
           properties:
             port: { type: integer, examples: [2101] }
-            near_mountpoint: { type: string, examples: [NEAR] }
+            near_mountpoint: { type: [string, "null"], examples: [NEAR], description: "Nul si NEAR est éteint" }
             vbs_mountpoint: { type: [string, "null"], description: "`null` si la base virtuelle est désactivée" }
           description: "le contrat R1 prévoit aussi `tls_port` (NTRIP sur TLS, 443) : **prévu, non implémenté**"
         websocket:
@@ -1148,7 +1148,7 @@ components:
             warnings:
               type: array
               items: { enum: [long_baseline, out_of_coverage, zone_split] }
-              description: "`long_baseline` au-delà de 20 km ; `out_of_coverage` si aucune base saine à moins de `ROVER_MAX_DISTANCE_KM` (50) ; `zone_split` zone demandant plusieurs bases"
+              description: "`long_baseline` au-delà de 20 km ; `out_of_coverage` si aucune base saine dans le rayon réglé dans NEAR (50 km par défaut) ; `zone_split` zone demandant plusieurs bases"
             zone:
               type: object
               description: "présent seulement pour une zone"

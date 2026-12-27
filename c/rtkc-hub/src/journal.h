@@ -25,6 +25,8 @@
 #define MH_JOURNAL_H
 
 #include "compat.h"
+#include <stdint.h>
+uint64_t mh_journal_perdus(void);
 
 /* Lance le fil d'écriture (connexion propre à `database_url`) ; 0, ou -1. */
 NODISCARD int mh_journal_start(const char *database_url);

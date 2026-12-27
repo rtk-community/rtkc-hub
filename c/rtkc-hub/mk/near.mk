@@ -2,8 +2,8 @@
 # Copyright (C) 2024-2026 RTK Community
 #
 # NEAR base par base, PROPRE AU HUB C (migration 0192 ; docs/hub-c/near-bases.md). Les sources sont
-# dans les listes communes du Makefile : near_db.c partout où castercfg.c est lié, near.c et
-# near_poller.c dans mh-poller, near.c et routes_near.c dans mh-backoffice.
+# dans les listes communes du Makefile : near_db.c et near.c partout où castercfg.c est lié,
+# near_poller.c dans mh-poller, routes_near.c dans mh-backoffice.
 #   make near-check      partie pure sous ASan/UBSan (fuites comprises)
 #   make near-valgrind   la même sous valgrind
 #   make fuzz-near       motif, caster.yaml et aperçu
@@ -35,6 +35,16 @@ fuzz-near: $(B)/fuzz_near
 vigie-near-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-near.cjs vigie $(B)/gen/vigie
 # Hors de `make check`, comme essai-comptes-rovers : il faut le caster C23.
+.PHONY: essai-diffusion
+essai-diffusion: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_diffusion.py --c $(B)/mh-backoffice-san \
+	  --poller $(B)/mh-poller-san --caster $(CASTER)
+
 essai-near: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_near_bases.py --c $(B)/mh-backoffice-san \
 	  --poller $(B)/mh-poller-san --caster $(CASTER)
+
+.PHONY: near-general-check
+check: near-general-check
+near-general-check: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_near_general.py $(B)/mh-backoffice-san

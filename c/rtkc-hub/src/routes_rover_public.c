@@ -22,6 +22,7 @@
 #include "text.h"
 #include "vbs.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 #define FRESH_S 30.0
@@ -312,7 +313,7 @@ static double r1(double v)
 
 /* rover::advise_point */
 static json_t *advise_point(const pub_base *b, size_t nb, double lat, double lon, bool vbs, const char *vbs_mount,
-			    double max_km)
+			    double max_km, bool near_actif)
 {
 	cand *cs = calloc(nb + 1, sizeof *cs);
 	if (!cs)
@@ -343,8 +344,8 @@ static json_t *advise_point(const pub_base *b, size_t nb, double lat, double lon
 		json_decref(rec);
 		if (!strcmp(b[nearest->i].mp, x->mp)) {
 			json_array_append_new(reasons, json_string("nearest_healthy"));
-			rec = json_pack("{s:s, s:s, s:f, s:s, s:s, s:s}", "mountpoint", "NEAR", "resolves_to", x->mp,
-					"baseline_km", r1(best->d), "kind", "near", "reference_frame", x->reference_frame,
+			rec = json_pack("{s:s, s:s, s:f, s:s, s:s, s:s}", "mountpoint", near_actif ? "NEAR" : x->mp, "resolves_to", x->mp,
+					"baseline_km", r1(best->d), "kind", near_actif ? "near" : x->kind, "reference_frame", x->reference_frame,
 					"reference_point", x->reference_point);
 		} else {
 			json_array_append_new(reasons, json_string(skipped ? "nearest_signal_degraded_skipped"
@@ -404,8 +405,11 @@ void mh_h_rover_advice_get(mh_ctx *c)
 	if (vbs < 0)
 		goto out;
 	const mh_config *cfg = &c->app->cfg;
+	mh_near_reglage reglage;
+	if (mh_near_lire(db, cfg->rover_max_distance_km, &reglage))
+		reglage.actif = false;
 	json_t *a = advise_point(b, nb, q[0].f, q[1].f, vbs == 1, cfg->vbs_mountpoint ? cfg->vbs_mountpoint : "VBS",
-				 cfg->rover_max_distance_km);
+				 reglage.km, reglage.actif);
 	json_t *env = envelope(inst, 120);
 	if (!a || !env || json_object_update(env, a) != 0) {
 		json_decref(a);
@@ -627,6 +631,9 @@ void mh_h_rover_advice_post(mh_ctx *c)
 	if (instance_id(c, db, inst) != 0 || mh_public_bases(c, db, &b, &nb) != 0)
 		goto out;
 	const mh_config *cfg = &c->app->cfg;
+	mh_near_reglage reglage;
+	if (mh_near_lire(db, cfg->rover_max_distance_km, &reglage))
+		reglage.actif = false;
 	const char *vm = cfg->vbs_mountpoint ? cfg->vbs_mountpoint : "VBS";
 	json_t *env = envelope(inst, 120);
 	if (f[0].present && f[1].present && !f[2].present) {
@@ -639,7 +646,7 @@ void mh_h_rover_advice_post(mh_ctx *c)
 			json_decref(env);
 			goto out;
 		}
-		json_t *a = advise_point(b, nb, f[0].d, f[1].d, vbs == 1, vm, cfg->rover_max_distance_km);
+		json_t *a = advise_point(b, nb, f[0].d, f[1].d, vbs == 1, vm, reglage.km, reglage.actif);
 		if (!a || !env || json_object_update(env, a) != 0) {
 			json_decref(a);
 			json_decref(env);
@@ -673,7 +680,7 @@ void mh_h_rover_advice_post(mh_ctx *c)
 			json_decref(env);
 			goto out;
 		}
-		json_t *a = advise_point(b, nb, clat, clon, vbs == 1, vm, cfg->rover_max_distance_km);
+		json_t *a = advise_point(b, nb, clat, clon, vbs == 1, vm, reglage.km, reglage.actif);
 		json_t *z = advise_zone(b, nb, p, np);
 		if (!a || !z || !env) {
 			json_decref(a);

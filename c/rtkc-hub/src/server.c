@@ -45,6 +45,7 @@
 #include "log.h"
 #include "quotas.h"
 #include "routes.h"
+#include "routes_bases.h"
 #include "db.h"
 #include "json.h"
 #include "ws.h"
@@ -1278,9 +1279,26 @@ static void tls_start(struct server *s)
 	mh_buf_free(&err);
 }
 
+static atomic_flag attente_occupee = ATOMIC_FLAG_INIT;
+
+static void verifier_attente(mh_app *app, void *arg)
+{
+	mh_attente_suivre(app, arg);
+	atomic_flag_clear(&attente_occupee);
+}
+
+static void tour_attente(evutil_socket_t fd, short ev, void *arg)
+{
+	(void)fd;
+	(void)ev;
+	if (!atomic_flag_test_and_set(&attente_occupee) && mh_fond_lancer(arg, verifier_attente, nullptr, nullptr))
+		atomic_flag_clear(&attente_occupee);
+}
+
 int mh_server_run(mh_app *app, void (*arret_demande)(void))
 {
 	struct server s;
+	struct event *attente = nullptr;
 	memset(&s, 0, sizeof s);
 	s.app = app;
 	s.arret_demande = arret_demande;
@@ -1319,6 +1337,10 @@ int mh_server_run(mh_app *app, void (*arret_demande)(void))
 			s.nthreads = i;
 			goto out;
 		}
+	attente = event_new(s.base, -1, EV_PERSIST, tour_attente, app);
+	struct timeval pause = {15, 0};
+	if (!attente || event_add(attente, &pause))
+		goto out;
 	event_base_dispatch(s.base);
 	rc = 0;
 out:
@@ -1340,6 +1362,8 @@ out:
 		evconnlistener_free(s.plain);
 	if (s.tls)
 		evconnlistener_free(s.tls);
+	if (attente)
+		event_free(attente);
 	if (s.tls_renew)
 		event_free(s.tls_renew);
 	if (s.ssl)

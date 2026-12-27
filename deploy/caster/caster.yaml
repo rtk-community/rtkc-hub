@@ -56,7 +56,9 @@ access_log: /dev/stdout
 log:        /dev/stderr
 log_level:  INFO
 
+# début : bloc NEAR géré par le hub
 hysteresis_m:     500.0
+# fin : bloc NEAR géré par le hub
 # NEAR (et le repli du VBS) ne choisit que parmi les bases que le rover pourrait demander par leur
 # nom : celles de son compte, et celles ouvertes à tous. Sans base réservée, rien ne change.
 near_respect_rights: true

@@ -26,6 +26,8 @@ typedef struct {
 	uint8_t *raw; /* trame entière */
 	size_t len;
 	int64_t first_ms, last_sent_ms;
+	uint32_t precedente;
+	bool a_precedente;
 } mh_eph_entry;
 
 typedef struct {

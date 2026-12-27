@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "attente.h"
 #include "conservation_db.h"
 #include "etat_public.h"
 #include "legal.h"
@@ -20,6 +21,7 @@
 #include "routes_publiques.h"
 #include "vbs.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 void mh_publiques_lot_liberer(mh_publiques_lot *lot)
@@ -76,7 +78,7 @@ static int stations_etat(mh_db *db, mh_pub_donnees *d, mh_publiques_lot *lot)
 	PGresult *r = mh_q(db,
 			   "SELECT COALESCE(b.last_seen_at > now() - interval '2 minutes', false),"
 			   " COALESCE(floor(extract(epoch FROM b.last_seen_at))::bigint, 0)"
-			   " FROM bases b WHERE b.origin = 'local' AND b.state IN ('validation', 'active', 'degraded')"
+			   " FROM bases b WHERE b.origin = 'local'" MH_ATTENTE_HORS " AND b.state IN ('validation', 'active', 'degraded')"
 			   " LIMIT 20000",
 			   0, nullptr, nullptr);
 	if (!garder_res(lot, r))
@@ -259,7 +261,7 @@ static int donnees_couverture(mh_db *db, mh_pub_donnees *d, mh_publiques_lot *lo
 			   " FROM bases b CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM settings s"
 			   "  WHERE s.key = '" MH_ETAT_CLE_ACCORD "' || b.mountpoint"
 			   "  AND s.value = '{\"enabled\": true}'::jsonb) AS accord) a"
-			   " WHERE b.origin = 'local' AND b.state IN ('validation', 'active', 'degraded')"
+			   " WHERE b.origin = 'local'" MH_ATTENTE_HORS " AND b.state IN ('validation', 'active', 'degraded')"
 			   " ORDER BY b.mountpoint LIMIT 20000",
 			   0, nullptr, nullptr);
 	if (!garder_res(lot, r))
@@ -413,7 +415,7 @@ static int donnees_aide(mh_db *db, const mh_config *cfg, mh_pub_donnees *d, mh_p
 		return -1;
 	a->caster_hote = cfg->public_caster_host;
 	a->caster_port = cfg->has_public_caster_port ? cfg->public_caster_port : 0;
-	a->point_proche = "NEAR";
+	a->point_proche = mh_near_actif(db) ? "NEAR" : "";
 	PGresult *r = mh_q(db,
 			   "SELECT value->>'contact' FROM settings WHERE key = 'legal:fields'"
 			   " AND jsonb_typeof(value->'contact') = 'string'",

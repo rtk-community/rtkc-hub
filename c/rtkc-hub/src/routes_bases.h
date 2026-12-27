@@ -17,6 +17,8 @@ NODISCARD int mh_bases_load(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, js
  * (bases_validation.h) : `peut_valider` vrai seulement pour l'action de validation d'un opérateur ou
  * d'un administrateur ; un passage refusé répond 409 sans rien changer. `from` (16 octets, peut être
  * nul) : état d'avant le changement (vide si la base est introuvable). */
+json_t *mh_attente_liste(mh_db *db);
+void mh_attente_suivre(mh_app *app, void *arg);
 void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, const char *state, size_t sl,
 			      const char *reason, bool peut_valider, char from[16]);
 

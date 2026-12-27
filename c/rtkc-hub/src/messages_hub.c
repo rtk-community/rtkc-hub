@@ -12,6 +12,8 @@
 
 const mh_msg_gabarit mh_msg_gabarits[] = {
 	/* GABARITS-DEBUT */
+	{"decipede.pps", "PPS du récepteur absent"},
+	{"decipede.inclinaison", "inclinaison de l'antenne changée de {0}° (seuil {1}°) ; le PPP du hub confirmera ou non un déplacement"},
 	{"securite.rafale", "Rafale d'échecs de connexion ({0*}) : connexion suspendue {1} s, puis attente doublée à chaque nouvel échec. Cause probable : quelqu'un essaie des mots de passe, ou un mot de passe oublié. Que faire : si ce n'est pas vous, vérifiez que l'administration n'est pas joignable d'internet (redirections de la box, UPnP, IPv6), gardez HUB_AUTH=on et activez la double authentification ; si c'est vous, attendez la fin du délai ou réinitialisez le mot de passe sur la machine."},
 	{"securite.leurre", "Identifiant piège « {0} » essayé depuis {1}. Aucun compte ne porte ce nom : c'est la signature d'un robot qui essaie des mots de passe. Cause probable : l'administration est joignable par quelqu'un qui ne devrait pas la voir (internet, ou un appareil compromis du réseau local). Que faire : vérifiez les redirections de la box, l'UPnP et l'IPv6 ; si l'adresse est du réseau local, un appareil de votre réseau est peut-être compromis : identifiez-le et isolez-le."},
 	{"securite.piege", "Appareil suspect sur le réseau local : {0} a tenté le(s) port(s) piège {1} ({2}). Aucun service n'y répond ici : seul un balayage ou un logiciel malveillant les essaie. Cause probable : un appareil de votre réseau est peut-être compromis, ou un outil d'inventaire. Que faire : identifiez l'appareil {3} (liste des appareils de la box), isolez-le ou débranchez-le s'il n'est pas à vous, puis changez les mots de passe qu'il a pu voir."},
@@ -30,7 +32,8 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"surv.incertain_reseau_contraire", "ne peut pas juger : écart réseau {0} m (horizontal) / {1} m (vertical) sous le seuil, alors que le contrôle du réseau dit que l'antenne a bougé"},
 	{"surv.incertain_reseau_partage", "ne peut pas juger : écart réseau {0} m (horizontal) / {1} m (vertical) au-delà du seuil, mais le contrôle du réseau ne dit pas que l'antenne a bougé"},
 	{"surv.incertain_partage", "ne peut pas juger : écart {0*} {1} m (horizontal) / {2} m (vertical) au-delà du seuil, mais pour {3} % des solutions seulement (il en faut {4} %)"},
-	{"appairage.demande", "demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station"},
+	{"appairage.demande", "demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages"},
+	{"appairage.demande_ancienne", "demande d'appairage : Station « {0} » ({1}) : à accepter ou refuser dans Bases › Appairages, avec le code affiché sur la Station"},
 	{"appairage.auto", "validée automatiquement : Station « {0} » ({1}) reliée à la nouvelle base {2}, en validation ; annulable dans Bases › Appairages"},
 	{"rtk.mouvement_reference", "mouvement brusque de l'antenne de {0}, vu depuis deux bases qui la prennent pour référence ({1!} vu par {2}) : vérifier son support"},
 	{"ginan.muet", "Ginan ne publie pas sur {0} : conteneur ginan démarré (profil compose « ginan ») ? journal : docker compose logs ginan"},

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "attente.h"
 #include "comptes.h"
 #include "log.h"
 #include "mapi.h"
@@ -55,7 +56,7 @@ static int peser(mh_db *db, const char *sures, bilan *b, char *err, size_t el)
 			    "                OR EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
 			    "                    AND jsonb_typeof(value) = 'object' AND value->'reserve_all' = 'true'::jsonb)) AS possible\n"
 			    "    FROM bases b LEFT JOIN base_near n ON n.mountpoint = b.mountpoint LEFT JOIN base_watch w ON w.mountpoint = b.mountpoint\n"
-			    "   WHERE b.origin = 'local')\n"
+			    "   WHERE b.origin = 'local'" MH_ATTENTE_HORS ")\n"
 			    "SELECT count(*) FILTER (WHERE nouvelle), count(*) FILTER (WHERE nouvelle OR recente OR attente),\n"
 			    "       count(*) FILTER (WHERE possible AND (dehors OR nouvelle)), count(*) FILTER (WHERE possible),\n"
 			    "       COALESCE((SELECT string_agg(mountpoint, ', ') FROM (SELECT mountpoint FROM x WHERE nouvelle\n"

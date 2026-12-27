@@ -56,6 +56,8 @@ typedef struct {
 	bool has_1005, has_1033, has_1230, has_eph;
 	int64_t last_1005, last_1033, last_1230, last_eph;
 	bool glonass_seen;
+	/* Dernière référence 1005 ou 1006 de cette fenêtre, sans la hauteur ajoutée. */
+	int64_t recu_position_ms;
 	bool has_position;
 	gc_station_position last_position;
 	bool has_receiver;
@@ -73,6 +75,8 @@ typedef struct {
 	bool has_latency;
 	double latency_ms_avg, latency_ms_max;
 	bool has_1005, has_1033, has_1230, has_eph;
+	/* Dernière référence 1005 ou 1006 de cette fenêtre, sans la hauteur ajoutée. */
+	int64_t recu_position_ms;
 	bool has_position;
 	gc_station_position position;
 	bool has_pos_dev;

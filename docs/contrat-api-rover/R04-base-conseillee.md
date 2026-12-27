@@ -41,7 +41,7 @@ statistiques de couverture (R10).
 | `nearest_signal_degraded_skipped` | la base la plus proche est saine mais ses signaux sont hors des seuils IGS (multitrajet, sauts de cycle, complétude) ; une base propre à moins de 5 km de détour est nommée |
 | `vbs_available` | une base virtuelle est disponible ici |
 | `long_baseline` (avertissement) | ligne de base au-delà de 20 km : fixe plus lent, précision moindre |
-| `out_of_coverage` (avertissement) | aucune base à moins de 50 km (`ROVER_MAX_DISTANCE_KM`) |
+| `out_of_coverage` (avertissement) | aucune base en deçà de la distance réglée dans NEAR (50 km d’origine, `ROVER_MAX_DISTANCE_KM`) |
 | `zone_split` (avertissement) | la zone demande deux bases : changement de base en cours de mission |
 
 ## Règles

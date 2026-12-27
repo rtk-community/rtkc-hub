@@ -27,6 +27,8 @@ module.exports = {
     'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
   },
   'serveur.html': {
+    'Voir le rapport…': { dlg: /^Rapport technique$/ },
+    'Signaler un problème': { dlg: /^Signaler un problème$/ },
     'Redémarrer…': { dlg: /^Redémarrer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('reboot') },
     'Nettoyer…': { dlg: /^Nettoyer la machine \?$/, req: /^POST \/api\/v1\/host\/request$/, corps: demande('prune') },
     'Annuler': { req: /^DELETE \/api\/v1\/host\/request$/, msg: INTERCEPTEE },
@@ -43,12 +45,16 @@ module.exports = {
     'Remettre les choix recommandés': { rien: true }
   },
   'appairages.html': {
-    'Accepter#1': { dlg: /Accepter « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/ },
+    'Accepter#1': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSA1' && c.create === true && !('code' in c) && !c.replace_existing },
     'Refuser#1': { dlg: /Refuser « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/refuse$/ },
-    'Accepter#2': { dlg: /Accepter « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/ },
+    'Accepter#2': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSB1' && c.create === true && !('code' in c) && !c.replace_existing },
     'Refuser#2': { dlg: /Refuser « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/refuse$/ },
-    'Accepter#3': { dlg: /Accepter « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/ },
+    'Accepter#3': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSC1' && c.create === true && !('code' in c) && !c.replace_existing },
     'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
+    'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Refuser#4': { dlg: /Refuser « Station essai E »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/refuse$/ },
+    'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Refuser#5': { dlg: /Refuser « Station essai F »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/refuse$/ },
     'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
     'Validation automatique : coupé': { dlg: /^Allumer la validation automatique \?$/, req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === true },

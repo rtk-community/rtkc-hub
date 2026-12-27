@@ -302,8 +302,7 @@ pub async fn render(pool: &PgPool, cfg: &Config) -> anyhow::Result<(String, Stri
             }
         }
     }
-    // Flux d'éphémérides du réseau (gnss-qc) : aucun type d'observation dans les détails, donc
-    // jamais choisi par NEAR (caster, patch 0009).
+    // Le flux d'éphémérides du réseau est accessible directement, hors NEAR.
     if let Ok(Some((mp, pw))) = sqlx::query_as::<_, (String, String)>(
         "SELECT eph_mountpoint, eph_password FROM ssr_config WHERE id = 1 AND eph_enabled AND eph_password IS NOT NULL",
     )
@@ -312,7 +311,7 @@ pub async fn render(pool: &PgPool, cfg: &Config) -> anyhow::Result<(String, Stri
     {
         if valid_mountpoint(&mp) {
             st.push_str(&format!(
-                "STR;{mp};Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n"
+                "STR;{mp};Ephemerides du reseau (Hub de RTK Community);RTCM 3.3;1019(30),1020(30),1042(30),1044(30),1045(30),1046(30);0;GPS+GLO+GAL+BDS+QZS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;no-near\n"
             ));
             auth.push_str(&format!("{mp}:hub:{}\n", auth_secret(h, &mp, "hub", &pw)));
         }

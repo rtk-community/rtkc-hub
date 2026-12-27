@@ -157,3 +157,19 @@ Un caster pas encore mis à jour garderait sa base au rover : trente secondes ap
 `make near-check` (calculs), `make fuzz-near`, `make near-valgrind`, et `make essai-near` : vrai
 caster, hub, `mh-poller`, sources et rovers NTRIP sur 127.0.0.1. `make vigie-near-check` : les écrans, dans
 Chromium, contre un faux hub sur 127.0.0.1.
+
+## Réglage général
+
+Dans Réseau › NEAR et VBS, le premier volet règle l’avance pour changer de base
+(500, 1 000, 2 000 ou 5 000 m). À égalité exacte le rover conserve sa base.
+La distance de signalement (20, 50 ou 100 km, ou la valeur d’origine) ne coupe jamais la liaison.
+Le poller la relit à chaque tour. Les modifications partielles sont journalisées dans la même
+transaction. Sans réglage, le fichier et la distance d’installation restent la référence.
+
+Une lecture périmée après 30 s rend les nombres inconnus. Le dessin illustre deux distances
+fictives. La médiane ne prend que les distances connues des rovers sur NEAR servis par une base.
+Un réglage en attente garde sa valeur demandée. Le hub réessaie l’application au prochain passage.
+Quand NEAR est éteint, le conseil indique directement la base. Les connexions existantes restent servies.
+
+Comptes NTRIP sépare NEAR des noms de bases. Le compte peut copier le nom de la base servie
+pour la sélectionner sur le rover. En cas d’arrêt de cette base, il ne recevra plus de corrections.

@@ -23,6 +23,7 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `GET /bases/{mp}/sky?hours=` | viewer (owner : ses bases) | ciel et signaux : dernier instantané (`sats` : azimut, élévation, C/N0 médian par signal, pertes de verrouillage ; `suite` : séquence de messages par époque, cadence, gigue, intervalle par type) et série par tranche (satellites, C/N0 moyen, pertes, cadence) |
 | `GET /bases/{mp}/rinex?from_utc=&to_utc=&interval_s=&systems=&kind=` | operator (owner : ses bases) | portail RINEX : 24 h au plus depuis l'archive RTCM du hub, décimées (`interval_s`, 30 s par défaut) et réduites aux systèmes (`GPS,GAL,GLO,BDS,QZS`) ; `kind=receipt` (défaut) : reçu (époques, couverture, trous, coordonnée diffusée, empreintes, noms longs IGS des fichiers) et conformité au format (`conformity` : verdict, erreurs, remarques, satellites, sauts) ; `kind=obs` ou `nav` : le fichier en gzip ; `format=crx` : observations en Hatanaka (`…_MO.crx.gz`, `gnss_engine::crinex`). Produit gardé 10 min |
 | `GET /stats/rtcm` | staff | analyse globale des flux : C/N0 par tranche d'élévation et constellation, satellites par base, suites de messages, cadences, types et signaux (dernière minute de chaque base suivie) |
+| `GET /host/technical-report` | admin humain | [Rapport technique](hub-c/rapport-technique.md), texte UTF-8 français de 64 Kio au plus, sans cache. 409 si un autre rapport est en cours. |
 | `GET /host` · `GET /host/history?hours=` | staff | serveur : dernier relevé (processeur, température, mémoire, swap, disque, réseau, bridage, conteneurs, interfaces, disques), inventaire, mises à jour disponibles, demande en cours, dernière action, taille de la base, suggestions d'optimisation ; historique par tranche. Avec `GET /host?detail=c`, le champ `code` identifie chaque conseil connu, indépendamment du titre. Un code absent ou inconnu laisse le titre et le détail utilisables. |
 | `POST /host/report` | jeton `X-Host-Token` (agent hub-host) | relevé de l'agent ; rend la demande d'action en attente (une seule fois) |
 | `POST /host/request {"action"}` · `DELETE /host/request` | admin | demande exécutée par l'hôte : `upgrade` (apt), `hub-update` (deploy/update.sh), `prune` (Docker, journaux), `reboot` ; annulation ; hub C : 409 pendant une mise à jour du hub (`DELETE` reste permis si une autre action attend) ; `remplace`, avec `hub-update` : action en attente dont la mise à jour a pris la place ; quand elle est demandée et attend la machine, 409 pour `upgrade`, `prune` et `reboot` (l'annuler d'abord) |
@@ -171,7 +172,7 @@ QField, u-blox, AgOpenGPS, stations sol de drone…).
 | `gga_invalides` | warning | ≥ 5 GGA rejetées et au moins autant que de valides sur 10 min |
 | `gga_trop_frequente` | info | plus de 2 GGA par seconde |
 | `saut_position` | warning | déplacement > 1 km à plus de 540 km/h entre deux GGA |
-| `hors_couverture` | info | distance à la base servie > `ROVER_MAX_DISTANCE_KM` (50) |
+| `hors_couverture` | info | distance à la base servie au-delà du réglage NEAR (50 km d’origine) |
 | `position_fixe` | info | classe `position_fixe` |
 | `sessions_multiples` | info | plus de `ROVER_MAX_SESSIONS_PER_IP` (10) sessions simultanées depuis une adresse |
 | `reconnexions` | warning | plus de `ROVER_MAX_RECONNECTS_10MIN` (30) connexions en 10 min depuis une adresse |
@@ -192,3 +193,10 @@ et laissent les totaux globaux inchangés. La liste accepte `offset` de 0 à 100
 de 1 à 200 (50 par défaut). Utiliser `points=0` pour omettre la cible lors de la pagination.
 
 La réponse de `GET /api/v1/positions` indique aussi `rtk_neighbours` (nombre de voisines configuré) et `ssr_age_s` (plus petit âge SSR valide parmi les solutions fixes de moins de dix minutes). Ces deux champs valent `null` en l’absence de valeur.
+
+### Réglages du réseau NEAR
+
+L’équipe lit `GET /api/v1/near`. Les administrateurs peuvent modifier `enabled`, `hysteresis_m` et `alert_km`
+avec `PUT /api/v1/near`. Une clé omise reste inchangée. `POST /api/v1/near/settings/preview`
+simule une autre avance et partage le quota de 20 aperçus par minute et par compte.
+Voir [NEAR](hub-c/near-bases.md) pour les limites de lecture et les valeurs permises.

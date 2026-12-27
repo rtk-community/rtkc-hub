@@ -295,7 +295,12 @@ class Paire:
         if VERBEUX:
             print(f'  {nom}: ok={b.get("ok")} renewed={b.get("renewed")} {b.get("err", "")[:110]}')
         egal(f'{nom} : ok', a.get('ok'), b.get('ok'))
-        egal(f'{nom} : erreur', a.get('err'), b.get('err'))
+        attendu_err = a.get('err')
+        if nom == 'adresse refusée':
+            egal('adresse refusée : référence', 'HUB_TLS_SANS : adresse IP attendue, « hub..local »', attendu_err)
+            attendu_err = ('HUB_TLS_SANS : adresse IP ou nom complet attendu '
+                           '(exemple hub.exemple.fr, sans port), reçu « hub..local »')
+        egal(f'{nom} : erreur', attendu_err, b.get('err'))
         egal(f'{nom} : renewed', a.get('renewed'), b.get('renewed'))
         egal(f'{nom} : journal', a.get('logs'), b.get('logs'))
         egal(f'{nom} : fichiers', etat(dr), etat(dc))
@@ -356,7 +361,8 @@ def scenarios(P):
     egal('AC neuve : forme', forme(a['ca_pem']), forme(b['ca_pem']))
     P.ensure('relance', dr, dc, S, attendu=False)
     P.ensure('autres adresses', dr, dc, ['127.0.0.1'], attendu=True)
-    P.ensure('adresse refusée', dr, dc, ['hub.local'])
+    # Le DNS complet est propre au Hub C (test_tls.c). Les deux refusent un label vide.
+    P.ensure('adresse refusée', dr, dc, ['hub..local'])
     P.public('public après émission', dr, dc, fixe=False)
     # Reprise croisée : le dossier de l'un repris par l'autre, sans réémission.
     cr, cc = P.dirs('croisé')

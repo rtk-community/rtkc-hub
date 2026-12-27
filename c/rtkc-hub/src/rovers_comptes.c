@@ -166,22 +166,45 @@ static bool montage_ok(const char *m)
 void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout,
 		  mh_buf *out, size_t *sautes)
 {
+	mh_rc_rendre_attente(v, n, reserves, nr, reserve_tout, 0, out, sautes);
+}
+
+void mh_rc_rendre_attente(const mh_rc_compte *v, size_t n, const char *const *reserves, size_t nr, bool reserve_tout, size_t groupes,
+		  mh_buf *out, size_t *sautes)
+{
 	size_t sk = 0;
 	mh_buf_puts(out, "# Comptes des rovers, produits par le Hub de RTK Community : ne pas éditer\n"
 			 "# (back-office : Rovers > Comptes NTRIP).\n");
 	if (reserve_tout) {
 		mh_buf_puts(out, "# Tout le réseau est réservé aux comptes : aucune ligne « public ».\n");
 	} else {
-		size_t lus = 0;
+		/* Le caster refuse une ligne de plus de 8192 octets : « reservees », « reservees2 »… */
+		size_t lus = 0, listes = 0, debut = 0;
 		for (size_t i = 0; i < nr; i++)
 			if (montage_ok(reserves[i])) {
-				mh_buf_puts(out, lus++ ? "," : "group:reservees:");
+				if (lus && out->len - debut + strlen(reserves[i]) + 2 < MH_RC_LIGNE_MAX) {
+					mh_buf_putc(out, ',');
+				} else {
+					if (lus)
+						mh_buf_putc(out, '\n');
+					debut = out->len;
+					mh_buf_puts(out, "group:reservees");
+					if (++listes > 1)
+						mh_buf_putf(out, "%zu", listes);
+					mh_buf_putc(out, ':');
+				}
 				mh_buf_puts(out, reserves[i]);
+				lus++;
 			}
 		if (lus)
-			mh_buf_puts(out, "\npublic:*,!@reservees\n");
-		else
-			mh_buf_puts(out, "public:*\n");
+			mh_buf_putc(out, '\n');
+		mh_buf_puts(out, "public:*");
+		for (size_t j = 1; j <= listes; j++) {
+			mh_buf_puts(out, ",!@reservees");
+			if (j > 1)
+				mh_buf_putf(out, "%zu", j);
+		}
+		mh_buf_putc(out, '\n');
 	}
 	for (size_t i = 0; i < n; i++) {
 		const mh_rc_compte *c = &v[i];
@@ -196,7 +219,11 @@ void mh_rc_rendre(const mh_rc_compte *v, size_t n, const char *const *reserves, 
 		}
 		mh_buf_putf(out, "user:%s:%s:%d:", c->nom, c->empreinte, c->sessions);
 		if (c->tous) {
-			mh_buf_putc(out, '*');
+			if (!groupes || c->service)
+				mh_buf_putc(out, '*');
+			else
+				for (size_t j = 1; j <= groupes; ++j)
+					mh_buf_putf(out, "%s@diffusion%zu", j > 1 ? "," : "", j);
 		} else {
 			size_t k = 0;
 			for (size_t j = 0; j < c->nd; j++)

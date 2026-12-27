@@ -146,23 +146,21 @@ function ok(cond, quoi) {
     ok((await main(p).locator('#rc-mode').textContent()).includes('1 base réservée'), 'accès : page relue (« 1 base réservée »)');
 
     // Tout le réseau : confirmation, « Annuler » par défaut.
-    await p.check('#rc-tout');
     let avant = ecritures.length;
-    await main(p).locator('[data-rc="acces"]').click();
+    await p.locator('#rc-tout').click();
     await dlg(p).waitFor();
     eq(await focusTexte(p), 'Annuler', 'tout réserver : la confirmation a « Annuler » pour bouton par défaut');
     await p.keyboard.press('Enter');
     await dlg(p).waitFor({ state: 'detached' });
     eq(ecritures.length, avant, 'tout réserver : Entrée sur la confirmation = Annuler, rien envoyé');
     eq((await api(p, 'GET', '/api/v1/rover-accounts')).j.reserve_all, false, 'tout réserver : rien changé au hub');
-    ok(await p.isChecked('#rc-tout'), 'tout réserver : la case reste cochée après Annuler');
-    await main(p).locator('[data-rc="acces"]').click();
+    ok(!await p.isChecked('#rc-tout'), 'tout réserver : Annuler rétablit le réglage lu');
+    await p.locator('#rc-tout').click();
     r = await cliquerPuis(p, bouton(dlg(p), 'Tout réserver'), 'PUT', /^\/api\/v1\/rover-access$/);
     eq(corps(r), { reserve_all: true, reserved: ['ESC1'] }, 'tout réserver : requête envoyée après confirmation');
     eq((await api(p, 'GET', '/api/v1/rover-accounts')).j.reserve_all, true, 'tout réserver : relu au hub');
     ok((await main(p).locator('#rc-mode').textContent()).includes('tout réservé'), 'tout réserver : page relue');
-    await p.uncheck('#rc-tout');
-    r = await cliquerPuis(p, main(p).locator('[data-rc="acces"]'), 'PUT', /^\/api\/v1\/rover-access$/);
+    r = await cliquerPuis(p, main(p).locator('#rc-tout'), 'PUT', /^\/api\/v1\/rover-access$/);
     eq(corps(r).reserve_all, false, 'accès : retour à « bases réservées » sans confirmation');
     eq((await api(p, 'GET', '/api/v1/rover-accounts')).j.reserve_all, false, 'accès : relu au hub');
 
@@ -231,15 +229,22 @@ function ok(cond, quoi) {
     sql(`INSERT INTO rover_account_connections (session_id, account_id, mountpoint, started_at, last_seen_at, sent_bytes) VALUES (777001, ${compte.id}, 'ESC1', now() - interval '6 minutes', now() - interval '1 minute', 123456)`);
 
     // Ouvrir le compte, le modifier.
-    const ouvrir = async (id) => { await main(p).locator(`[data-rc="ouvrir"][data-id="${id}"]`).click(); await dlg(p).locator('h2', { hasText: 'Compte' }).waitFor(); };
+    const fiche = main(p).locator('#rc-fiche');
+    const ouvrir = async (id) => {
+      if (await fiche.isVisible()) await fiche.locator('[data-rc="fermer"]').click();
+      await main(p).locator('[data-rc="ouvrir"][data-id="' + id + '"]').click();
+      await fiche.waitFor();
+      eq(new URL(p.url()).searchParams.get("compte"),String(id),"fiche : identifiant dans le lien");
+      if (!await fiche.locator("details.plus").evaluate(el=>el.open)) await fiche.locator("details.plus > summary").click();
+    };
     await ouvrir(compte.id);
-    let t = await dlg(p).textContent();
+    let t = await fiche.textContent();
     ok(t.includes('geometre.essai') && t.includes('1 connexion(s)') && t.includes('ESC1'), 'ouvrir : fiche du compte avec sa connexion');
     ok(t.includes('créé'), 'ouvrir : journal des changements (« créé »)');
     await capture(p, 'apres-comptes-ntrip-fiche');
     await p.fill('#rcf-bases', 'ESC1, ESC2');
     await p.fill('#rcf-max', '5');
-    r = await cliquerPuis(p, dlg(p).locator('[data-rcd="enregistrer"]'), 'PATCH', new RegExp('^/api/v1/rover-accounts/' + compte.id + '$'));
+    r = await cliquerPuis(p, fiche.locator('[data-rcd="enregistrer"]'), 'PATCH', new RegExp('^/api/v1/rover-accounts/' + compte.id + '$'));
     c = corps(r);
     eq([c.all_mounts, c.mounts, c.max_sessions, typeof c.expires_at], [false, ['ESC1', 'ESC2'], 5, 'string'], 'modifier : requête PATCH envoyée');
     let ac = (await api(p, 'GET', '/api/v1/rover-accounts/' + compte.id)).j.account;
@@ -247,7 +252,7 @@ function ok(cond, quoi) {
 
     // Suspendre : confirmation (Annuler par défaut), puis reprendre.
     await ouvrir(compte.id);
-    await dlg(p).locator('[data-rcd="suspendre"]').click();
+    await fiche.locator('[data-rcd="suspendre"]').click();
     await dlg(p).locator('h2', { hasText: 'Suspendre' }).waitFor();
     eq(await focusTexte(p), 'Annuler', 'suspendre : « Annuler » est le bouton par défaut');
     r = await cliquerPuis(p, bouton(dlg(p), 'Suspendre'), 'PATCH', new RegExp('^/api/v1/rover-accounts/' + compte.id + '$'));
@@ -255,13 +260,13 @@ function ok(cond, quoi) {
     eq((await api(p, 'GET', '/api/v1/rover-accounts/' + compte.id)).j.account.state, 'suspended', 'suspendre : compte suspendu au hub');
     ok((await main(p).locator('#rc-liste').textContent()).includes('suspendu'), 'suspendre : liste relue');
     await ouvrir(compte.id);
-    r = await cliquerPuis(p, dlg(p).locator('[data-rcd="reprendre"]'), 'PATCH', new RegExp('^/api/v1/rover-accounts/' + compte.id + '$'));
+    r = await cliquerPuis(p, fiche.locator('[data-rcd="reprendre"]'), 'PATCH', new RegExp('^/api/v1/rover-accounts/' + compte.id + '$'));
     eq(corps(r), { suspended: false }, 'reprendre : requête envoyée');
     eq((await api(p, 'GET', '/api/v1/rover-accounts/' + compte.id)).j.account.state, 'active', 'reprendre : compte actif au hub');
 
     // Nouveau mot de passe : affiché une fois, l'ancien refusé.
     await ouvrir(compte.id);
-    await dlg(p).locator('[data-rcd="mdp"]').click();
+    await fiche.locator('[data-rcd="mdp"]').click();
     await dlg(p).locator('h2', { hasText: 'nouveau mot de passe' }).waitFor();
     eq(await focusTexte(p), 'Annuler', 'nouveau mot de passe : « Annuler » est le bouton par défaut');
     r = await cliquerPuis(p, bouton(dlg(p), 'Nouveau mot de passe'), 'PATCH', new RegExp('^/api/v1/rover-accounts/' + compte.id + '$'));
@@ -313,21 +318,21 @@ function ok(cond, quoi) {
 
     // Supprimer : « Annuler » par défaut (Entrée et Échap n'envoient rien), puis supprimer.
     await ouvrir(flotte.id);
-    await dlg(p).locator('[data-rcd="supprimer"]').click();
+    await fiche.locator('[data-rcd="supprimer"]').click();
     await dlg(p).locator('h2', { hasText: 'Supprimer' }).waitFor();
     eq(await focusTexte(p), 'Annuler', 'supprimer : « Annuler » est le bouton par défaut');
     avant = ecritures.length;
     await p.keyboard.press('Enter');
     await dlg(p).waitFor({ state: 'detached' });
     await ouvrir(flotte.id);
-    await dlg(p).locator('[data-rcd="supprimer"]').click();
+    await fiche.locator('[data-rcd="supprimer"]').click();
     await dlg(p).locator('h2', { hasText: 'Supprimer' }).waitFor();
     await p.keyboard.press('Escape');
     await dlg(p).waitFor({ state: 'detached' });
     eq(ecritures.length, avant, 'supprimer : Entrée (Annuler) et Échap n’envoient rien');
     eq((await api(p, 'GET', '/api/v1/rover-accounts/' + flotte.id)).s, 200, 'supprimer : compte toujours là après Annuler');
     await ouvrir(flotte.id);
-    await dlg(p).locator('[data-rcd="supprimer"]').click();
+    await fiche.locator('[data-rcd="supprimer"]').click();
     await dlg(p).locator('h2', { hasText: 'Supprimer' }).waitFor();
     r = await cliquerPuis(p, bouton(dlg(p), 'Supprimer'), 'DELETE', new RegExp('^/api/v1/rover-accounts/' + flotte.id + '$'));
     eq(r.status(), 200, 'supprimer : requête DELETE acceptée');

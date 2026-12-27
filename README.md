@@ -14,6 +14,11 @@ et les agriculteurs s'y connectent avec leur rover comme à n'importe quel caste
 Le logiciel des bases a son propre dépôt :
 **Station de RTK Community**, [`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station).
 
+Pour [relier une Station](docs/contrat-api/20-appairage.md), ouvrez **Bases → Appairages**.
+Donnez à la Station l’adresse indiquée. Vérifiez le nom du récepteur et la position proposée
+puis cliquez sur **Accepter**. Les corrections servent d’abord à contrôler la position.
+Une base acceptée automatiquement attend votre clic sur **Mettre en service**.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
   <img alt="Accueil de Vigie : 11 bases sur 12 diffusent, 20 rovers connectés, carte du réseau et liste des bases par pays" src="docs/captures/hub-accueil-clair.png">
@@ -201,8 +206,8 @@ dépôt : il est téléchargé chez l'IGS. Citation recommandée par l'IGS :
 - **Questions et problèmes** : les issues du dépôt. Donnez la version (`git log -1`), ce que vous
   avez fait, ce que vous avez vu et ce que vous attendiez. Ne mettez jamais de mot de passe, de
   clé ou de jeton dans une issue.
-- **Propositions de code** : le projet n'accepte pas encore de demandes de fusion (pull requests)
-  extérieures. Signalez plutôt le problème ou l'idée dans une issue.
+- **Propositions de code** : elles sont ouvertes, en brouillon, avec un seul sujet par demande de
+  fusion (pull request). Voir [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - **Pas de support garanti.** Le logiciel est fourni tel quel, sans garantie, dans les termes de
   la licence. Un caster mal réglé peut envoyer de mauvaises corrections : vérifiez vos réglages
   avant la mise en service.

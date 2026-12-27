@@ -38,6 +38,7 @@ Lancé par « make essai-vigie-ui » (et « make essai-vigie-maquettes[-v1] MAQU
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -620,9 +621,22 @@ INSERT INTO pairing_requests (id, state, station_pub, commitment, hub_nonce, ca_
   '198.51.100.7', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{F9P,UM980}', '{r1,r2}', NULL, NULL, NULL, NULL, false, now()),
  ('pr1.essaiC', 'pending', 'ed25519:essai-c', 'essai', 'essai', 'essai', '3HWD-T81C', 'Station essai C', 'station', '2.8.1', '{ESSC1}',
   '198.51.100.41', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{}', '{}', NULL, NULL, NULL, NULL, false, now()),
+ ('pr1.essaiE', 'pending', 'ed25519:essai-e', 'essai', 'essai', 'essai', 'EEEE-1111', 'Station essai E', 'station', '2.8.3', '{ESSE1,esse2}',
+  '198.51.100.52', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{}', '{r1,r2}', NULL, NULL, NULL, NULL, false, now()),
+ ('pr1.essaiF', 'pending', 'ed25519:essai-f', 'essai', 'essai', 'essai', 'FFFF-1111', 'Station essai F', 'station', '2.8.3', '{ESSE1,ESSF2}',
+  '198.51.100.63', now() + interval '15 min', now() + interval '5 min', NULL, NULL, '{}', '{r1,r2}', NULL, NULL, NULL, NULL, false, now()),
  ('pr1.essaiD', 'done', 'ed25519:essai-d', 'essai', 'essai', 'essai', 'TTTT-UUUU', 'Station essai D', 'station', '2.8.3', '{ESSD1}',
   '198.51.100.99', now() + interval '5 min', now() - interval '5 min', NULL, NULL, '{}', '{}', '{"accepted": true}', 'auto',
   now() - interval '10 min', 'ESSD1', false, now() - interval '10 min');
+-- La liste trie par date décroissante. Les demandes ne doivent pas être ex æquo.
+UPDATE pairing_requests SET attente_longue = id IN ('pr1.essaiA', 'pr1.essaiB', 'pr1.essaiE', 'pr1.essaiF'),
+    created_at = now() - CASE id WHEN 'pr1.essaiA' THEN interval '1 minute'
+                                 WHEN 'pr1.essaiB' THEN interval '2 minutes'
+                                 WHEN 'pr1.essaiC' THEN interval '3 minutes'
+                                 WHEN 'pr1.essaiE' THEN interval '4 minutes'
+                                 WHEN 'pr1.essaiF' THEN interval '5 minutes'
+                                 ELSE interval '11 minutes' END
+WHERE id LIKE 'pr1.essai_';
 """
 
 
@@ -630,9 +644,10 @@ def groupe_appairages(base_url):
     def etapes(h, base):
         socle.psql(base_url, base, APPAIRAGES_ESSAI)
         st, js = login(h.port, 'admin', ADMIN_MDP, None)
-        st, _ = requete(h.port, 'POST', '/api/v1/bases', {'mountpoint': 'ESSC1', 'origin': 'local', 'identifier': 'Essai Vigie appairage'},
-                        jeton=(js or {}).get('token', ''))
-        verifier(st == 200, f'base ESSC1 créée par l\'API ({st})')
+        for mp in ('ESSC1', 'ESSE1', 'ESSE2'):
+            st, _ = requete(h.port, 'POST', '/api/v1/bases', {'mountpoint': mp, 'origin': 'local', 'identifier': 'Essai Vigie appairage'},
+                            jeton=(js or {}).get('token', ''))
+            verifier(st == 200, f'base {mp} créée par l\'API ({st})')
         code = node('test-hub-vigie-appairages.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'page « Appairages » dans Chromium (code {code})')
     return etapes
@@ -1057,6 +1072,19 @@ class CasterDemo:
         self.ecoute.close()
 
 
+# Une fraction de seconde peut contenir exactement les chiffres d'une longitude.
+# Ne remplacer que le séparateur des secondes, dans le champ complet de pg_dump
+# ou l'horodatage UTC en tête du journal. Les contenus restent contrôlés en entier.
+_DATE = r'\d{4}-\d{2}-\d{2}'
+_HEURE = r'(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d'
+_DATE_BASE = re.compile(r'(?m)(?<![^\t\n])(' + _DATE + ' ' + _HEURE + r')\.(?=\d{1,6}\+00(?:\t|$))')
+_DATE_LOG = re.compile(r'(?m)^(' + _DATE + 'T' + _HEURE + r')\.(?=\d{1,6}Z )')
+
+
+def texte_positions(texte, format_date):
+    return format_date.sub(r'\1|', texte)
+
+
 def groupe_rover(binaire, base_url, racine):
     """Page publique /rover (application web des rovers) : son propre hub, relié à un caster de
     démonstration local ; puis la recherche de la position précise du faux récepteur dans toute la
@@ -1074,8 +1102,13 @@ def groupe_rover(binaire, base_url, racine):
         r = subprocess.run([str(socle.pg_bin() / 'pg_dump'), '-h', u.hostname, '-p', str(u.port), '-U', u.username,
                             '--data-only', base], capture_output=True, timeout=120)
         verifier(r.returncode == 0, f'base du hub relue en entier (pg_dump, code {r.returncode})')
-        dump = r.stdout.decode(errors='replace')
-        journal = h.texte()
+        dump = texte_positions(r.stdout.decode(errors='replace'), _DATE_BASE)
+        journal = texte_positions(h.texte(), _DATE_LOG)
+        for date, forme in (("x\t2026-01-01 10:11:31.554352+00\t", _DATE_BASE),
+                            ("2026-01-01T10:11:31.554336Z INFO ", _DATE_LOG)):
+            verifier('1.5543' not in texte_positions(date, forme), "horodatage distinct d'une longitude")
+            verifier('1.5543' in texte_positions(date + "-1.554315", forme),
+                     "longitude précise repérée sur la même ligne que l'horodatage")
         for motif in ('47.1234', '47,1234', '4707.407', '1.5543', '1,5543', '00133.258', '47.1235'):
             verifier(motif not in dump, f'RGPD : position précise du récepteur absente de la base (« {motif} »)')
             verifier(motif not in journal, f'RGPD : position précise du récepteur absente du journal du hub (« {motif} »)')
@@ -1348,6 +1381,8 @@ def main():
                     help='développement : seulement le hub neuf sans base ni rover ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-calculs', action='store_true',
                     help='développement : seulement les pages « Calculs GNSS » ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-appairages', action='store_true',
+                    help='développement : seulement la page « Appairages » ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-reseau', action='store_true',
                     help='développement : seulement le groupe « Réseau » et son audit ; jamais à la place de l\'essai complet')
     a = ap.parse_args()
@@ -1377,6 +1412,11 @@ def main():
                        {'SSR_RESERVED_ACCOUNTS': 'partage', 'HOST_AGENT_TOKEN': JETON_AGENT}, groupe_calculs(base_url))
             echecs = ECHECS + socle.ECHECS
             print(f'pages « Calculs GNSS » seules : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
+            return 1 if echecs else 0
+        if a.seul_appairages:
+            hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'appairages', {}, groupe_appairages(base_url))
+            echecs = ECHECS + socle.ECHECS
+            print(f'page « Appairages » seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
         if a.seul_reseau:
             hub_groupe(Path(a.c).resolve(), base_url, Path(d), 'reseau', {}, groupe_reseau)

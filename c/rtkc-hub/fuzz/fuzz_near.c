@@ -19,6 +19,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
+	mh_buf yaml;
+	mh_buf_init(&yaml, 0);
+	if (!mh_near_bloc((const char *)data, size, 2000, &yaml) && mh_near_avance(yaml.data, yaml.len) != 2000)
+		abort();
+	mh_buf_free(&yaml);
 	mh_buf m;
 	mh_buf_init(&m, 0);
 	if (mh_near_motif((const char *)data, size, &m) == 0) {
@@ -53,14 +58,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			r[nr++] = (mh_near_rover){k & 2, la, lo, (int)(k >> 3) - 1, k & 4, paires, 8};
 	}
 	mh_near_bilan o;
-	if (mh_near_simuler(b, nb, r, nr, a, 50.0, &o) != 0)
+	if (mh_near_simuler(b, nb, r, nr, a, a, 50.0, &o) != 0)
 		return 0;
 	if (o.total != nr || o.change + o.sans_base + o.inconnus > nr || o.non_retrouves > o.inconnus ||
 	    o.au_dela > o.change || !isfinite(o.plus_loin_km) || o.plus_loin_km < 0.0 || o.plus_loin_km > 20016.0)
 		abort();
 	for (size_t i = 0; i < nb; i++)
 		b[i].apres = b[i].avant;
-	if (mh_near_simuler(b, nb, r, nr, a, 50.0, &o) == 0 && o.change)
+	if (mh_near_simuler(b, nb, r, nr, a, a, 50.0, &o) == 0 && o.change)
 		abort();
 	return 0;
 }

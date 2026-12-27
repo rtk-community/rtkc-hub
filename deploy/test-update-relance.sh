@@ -17,7 +17,16 @@
 set -euo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d)
-trap 'rm -rf "$t"' EXIT
+# Le suivi de la dernière mise à jour vit encore une seconde après elle et recrée son dossier : le ménage
+# l'attend, cinq secondes au plus.
+menage() {
+  for _ in {1..50}; do
+    pgrep -f "suivi-maj.py veiller $t/" > /dev/null || break
+    sleep 0.1
+  done
+  rm -rf "$t"
+}
+trap menage EXIT
 # Entretien automatique de git coupé dans ces dépôts jetables : lancé en arrière-plan, il écrivait
 # encore pendant le ménage final, qui échouait alors.
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.auto GIT_CONFIG_VALUE_0=false
@@ -55,7 +64,7 @@ export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTE
 # Version A : update.sh et ce qu'il appelle, tels que dans ce dépôt.
 git init -q -b main "$t/a"
 mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host"
-cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
+cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine/deploy/adresse-stations.py" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
 cp "$racine/deploy/host/write-host-report.py" "$t/a/deploy/host/"
 cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml "$t/a/deploy/caster/"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"

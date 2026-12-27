@@ -18,16 +18,16 @@ static inline bool mh_nom_regie(const mh_config *cfg, const char *nom)
 static inline enum mh_nom mh_nom_montage(mh_db *db, const mh_config *cfg, const char *nom,
 					 bool sa_base, bool ses_sorties, bool compter_archivees)
 {
-	if (mh_nom_regie(cfg, nom) || !strcasecmp("NEAR", nom) ||
+	if (mh_nom_regie(cfg, nom) || !strcasecmp("NEAR", nom) || !strcasecmp("NEAR4", nom) ||
 	    (cfg->vbs_mountpoint && !strcasecmp(cfg->vbs_mountpoint, nom)))
 		return MH_NOM_RESERVE;
 	const char *v[] = {nom, sa_base ? "t" : "f", ses_sorties ? "t" : "f", compter_archivees ? "t" : "f"};
 	PGresult *r = mh_q(db, "SELECT (NOT $2::bool AND EXISTS(SELECT 1 FROM bases"
-			      " WHERE mountpoint=$1 AND ($4::bool OR state<>'archived')))"
-			      ", EXISTS(SELECT 1 FROM transform_rules WHERE target_mount=$1)"
+			      " WHERE lower(mountpoint)=lower($1) AND ($4::bool OR state<>'archived')))"
+			      ", EXISTS(SELECT 1 FROM transform_rules WHERE lower(target_mount)=lower($1))"
 			      ", (NOT $3::bool AND EXISTS(SELECT 1 FROM ssr_config WHERE id=1"
-			      " AND $1 IN (btrim(output_mountpoint),btrim(eph_mountpoint),"
-			      " btrim(ginan_mountpoint))))",
+			      " AND lower($1) IN (lower(btrim(output_mountpoint)),lower(btrim(eph_mountpoint)),"
+			      " lower(btrim(ginan_mountpoint)))))",
 			   4, v, nullptr);
 	enum mh_nom etat = MH_NOM_ERREUR;
 	if (mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0))

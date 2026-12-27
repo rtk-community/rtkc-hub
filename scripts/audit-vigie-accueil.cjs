@@ -288,7 +288,7 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
     await arrivee(page, h1, `« ${titre} »`, () => carte(titre).locator('a').last().click());
   }
   for (const [quoi, ou, page, h1] of [['1 base à valider', 0, 'bases-moderation.html', 'Bases'], ['Toutes les alertes', 'Alertes', 'alertes.html', 'Alertes'],
-    ['Comparer et valider', 'Appairages en attente', 'appairages.html', 'Appairages']]) {
+    ['Voir les demandes', 'Appairages en attente', 'appairages.html', 'Appairages']]) {
     await ouvrir();
     const zone = ou === 0 ? main().locator('section').first() : carte(ou);
     await arrivee(page, h1, `« ${quoi} »`, () => zone.locator('button', { hasText: quoi }).click());

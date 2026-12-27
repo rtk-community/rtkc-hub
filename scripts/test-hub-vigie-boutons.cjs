@@ -138,8 +138,6 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   }
   async function relever(page, enMuet, i) {
     await ouvrir(page, enMuet);
-    // Appairages : le code tapé par l'opérateur (sans lui, « Accepter » dit seulement de le taper).
-    for (const c of await V().locator('main [data-pa-code]').all()) { await c.fill('K7Q2-9XMP'); }
     if (page === 'pages-publiques.html') { await p.fill('#pp-0', 'Titre de contrôle'); }
     const avant = await V().locator('main .msg').allTextContents();
     ecrits = [];

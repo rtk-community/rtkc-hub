@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Réseau › Moteurs de correction. Les commandes et observations restent distinctes.
 // Le contrat pilote les panneaux et les formulaires. Aucune valeur simulée dans l'interface.
-/* global Vigie, VigieMenus, VR, VC, CarteMoteurs, ControleMoteurs */
+/* global Near, Vigie, VigieMenus, VR, VC, CarteMoteurs, ControleMoteurs */
 var Moteurs = (function () {
   "use strict";
   var C = ControleMoteurs, esc = Vigie.esc, API = "/api/v1/engines";
@@ -365,9 +365,9 @@ var Moteurs = (function () {
   }
   function page(id, file) {
     var filters = {from:"",to:"",tile:""}, message = "", busy = false;
-    function charger(api) {
+    function chargerConseil(api, connu) {
       function lire(url) { return url ? VR.lire(api,url) : Promise.resolve(null); }
-      return Promise.all([lire("/api/v1/me"), VR.lireVbs(api)]).then(function (reponses) {
+      return (Array.isArray(connu) ? Promise.resolve(connu) : Promise.all([lire("/api/v1/me"), VR.lireVbs(api)])).then(function (reponses) {
         var me = reponses[0];
         if (typeof VigieMenus !== "undefined") { VigieMenus.reseau(me); }
         var d = {role:me && me.role, op:VC.operateur(me), vbs:reponses[1]};
@@ -376,6 +376,7 @@ var Moteurs = (function () {
           return lire(API + "/mountpoints").then(function (r) { d.mounts = r && r.mountpoints; d.choices = r && r.choices; return d; });
         }
         return lire(API).then(function (r) {
+          d.absent = !r;
           d.engines = liste(r && r.engines).filter(function (e) { return e && nom(e.id); });
           d.control = r && r.control;
           d.revision = r && r.recommendation_revision;
@@ -395,9 +396,10 @@ var Moteurs = (function () {
         });
       });
     }
-    function contenu(lg,d) {
+    function contenuConseil(lg,d) {
       var t = mots(lg);
       function titrePage(titre, texte, actions) {
+        if (!id && (d.op || d.role === "viewer")) { return actions || ""; }
         return VR.ph(titre, texte, actions) + VR.rang2(lg, file, VR.eteints(d.vbs));
       }
       if (!d.op) {
@@ -427,7 +429,7 @@ var Moteurs = (function () {
         (capable(e,"witnesses") ? temoins(t,s,lg) : "") +
         (capable(e,"settings") ? reglages(t,e,d.config,lg,d.role,result) : "") + "</div>";
     }
-    function brancher(main,d,o) {
+    function brancherConseil(main,d,o) {
       if (!d.op) { return; }
       var t = mots(o.langue());
       function el(k) { return main.ownerDocument.getElementById(k); }
@@ -523,8 +525,9 @@ var Moteurs = (function () {
         }).finally(function () { busy = false; btn.disabled = false; });
       });
     }
+    if (!id) { Near.page(chargerConseil, contenuConseil, brancherConseil); return; }
     Vigie.page({ onglet:"caster.html", sous:file, titre:{fr:id === "vbs-plus" ? "VBS+" : textes.title[0],en:id === "vbs-plus" ? "VBS+" : textes.title[1]},
-      intervalle:10000, partiel:true, charger:charger, contenu:contenu, brancher:brancher });
+      intervalle:10000, partiel:true, charger:chargerConseil, contenu:contenuConseil, brancher:brancherConseil });
   }
   return {page:page};
 })();

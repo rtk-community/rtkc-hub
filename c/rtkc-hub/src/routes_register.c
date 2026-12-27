@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "castercfg.h"
+#include "attente.h"
 #include "noms_montages.h"
 #include "json.h"
 #include "log.h"
@@ -67,6 +68,7 @@ void mh_h_bases_register(mh_ctx *c)
 			   {.name = "country", .type = MH_T_OPT_STR},  {.name = "contact", .type = MH_T_OPT_STR},
 			   {.name = "receiver", .type = MH_T_OPT_STR}, {.name = "antenna", .type = MH_T_OPT_STR}};
 	mh_db *db = nullptr;
+	bool tx = false;
 	mh_buf rec;
 	mh_buf_init(&rec, 0);
 	char pw[17] = "", tok[33] = "", phc[MH_PHC_MAX] = "";
@@ -101,7 +103,7 @@ void mh_h_bases_register(mh_ctx *c)
 		goto out;
 	}
 	const char *mp = f[F_MP].s;
-	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, false, false, false);
+	enum mh_nom pris = mh_nom_montage(db, &c->app->cfg, mp, false, false, true);
 	if (pris == MH_NOM_ERREUR) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "vérification du nom impossible", 0);
 		goto out;
@@ -133,6 +135,24 @@ void mh_h_bases_register(mh_ctx *c)
 	const char *v[8] = {mp, ident, country, las, los, pw, phc, rec.data};
 	static const unsigned t[8] = {MH_OID_TEXT,   MH_OID_TEXT, MH_OID_TEXT, MH_OID_FLOAT8,
 				      MH_OID_FLOAT8, MH_OID_TEXT, MH_OID_TEXT, MH_OID_JSONB};
+	if (mh_db_begin(db)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "inscription impossible", 0);
+		goto out;
+	}
+	tx = true;
+	int place = mh_attente_place(db);
+	if (place != 1) {
+		mh_api_error(c, place ? MH_E_INTERNAL : MH_E_TOO_MANY, nullptr, "inscription en attente", place ? 0 : 600);
+		goto out;
+	}
+	/* Une demande a pu aboutir pendant le calcul du jeton. Le verrou est
+	 * commun à cette inscription et à l'attribution des noms par appairage. */
+	pris = mh_nom_montage(db, &c->app->cfg, mp, false, false, true);
+	if (pris != MH_NOM_LIBRE) {
+		mh_api_error(c, pris == MH_NOM_ERREUR ? MH_E_INTERNAL : MH_E_CONFLICT, nullptr,
+			     pris == MH_NOM_ERREUR ? "vérification du nom impossible" : "ce mountpoint est déjà pris", 0);
+		goto out;
+	}
 	r = mh_qt(db, SQL_REGISTER_INSERT, 8, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
@@ -140,6 +160,15 @@ void mh_h_bases_register(mh_ctx *c)
 		goto out;
 	}
 	PQclear(r);
+	const char *attente[] = {mp, "false"};
+	r = mh_q(db, MH_ATTENTE_AJOUT, 2, attente, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (!ok || mh_db_commit(db)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "inscription impossible", 0);
+		goto out;
+	}
+	tx = false;
 	char err[512];
 	if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
 		mh_info("configuration du caster après inscription : %s", err);
@@ -151,6 +180,8 @@ void mh_h_bases_register(mh_ctx *c)
 			       "user", mp, "password", pw, "port", (int)c->app->cfg.caster_port, "api_token", tok, "note",
 			       "mot de passe et jeton affichés une seule fois"));
 out:
+	if (tx)
+		mh_db_rollback(db);
 	mh_wipe(pw, sizeof pw);
 	mh_wipe(tok, sizeof tok);
 	mh_buf_free(&rec);

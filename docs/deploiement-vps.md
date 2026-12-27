@@ -191,7 +191,10 @@ construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
    épinglées par les stations et doivent passer telles quelles, sinon chaque station est à
    reprendre à la main :
    - `data/tls/` : l'autorité de certification des stations (leur `ca_file`) et le certificat
-     serveur ; ajouter le nom ou l'adresse du VPS à `HUB_TLS_SANS` (le certificat serveur est
+     serveur ; vérifier le nom ou l'adresse du VPS dans `HUB_TLS_SANS`.
+     L'installation et la mise à jour ajoutent le nom `PUBLIC_API_NAME` et les adresses de
+     publication. Si le port des Stations est exposé, garder `HUB_TLS_ADMIN=vpn`
+     avant toute ouverture externe (le certificat serveur est
      refait, l'AC reste la même) ;
    - `data/updates/signing.key*` : la clé de publication des versions et des firmwares, que les
      stations épinglent (`update_signing_key`). Une clé nouvelle se fait par **Changer de clé**

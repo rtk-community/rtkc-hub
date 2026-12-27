@@ -26,6 +26,7 @@ typedef struct {
 	char *sourcetable_header;
 	char *bind;
 	char *tls_bind; /* NULL : pas de HTTPS */
+	uint16_t tls_port; /* port publié des Stations (HUB_TLS_PORT) ; 0 : celui de tls_bind */
 	char *tls_dir;
 	mh_strlist tls_sans;
 	char *station_plain_http;

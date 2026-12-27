@@ -306,12 +306,91 @@
     if (x.vieux) {return T("Pas encore prise : l’agent ne répond plus.","Not picked up yet: the agent no longer responds.");}
     return T("Part dans 5 minutes au plus.","Starts within 5 minutes.");
   }
+  function ligneRapport(x) {
+    var T=x.T;
+    return '<div id="rapport" tabindex="-1"><b>'+T("Rapport technique","Technical report")+
+      '</b><p>'+T("Un fichier texte à envoyer vous-même à la personne qui vous aide. Sans nom, position, adresse ni mot de passe.",
+        "A text file to send yourself to the person helping you. No name, position, address or password. The file is in French.")+
+      '</p><div class="rt-actions">'+S.bouton(T("Voir le rapport…","View the report…"),{act:"rapport"})+
+      S.bouton(T("Signaler un problème","Report a problem"),{act:"signaler"})+'</div><small>'+
+      T("Pour une faille de sécurité, utilisez le signalement privé indiqué dans SECURITY.md.",
+        "For security issues, use private reporting as described in SECURITY.md.")+'</small></div>';
+  }
+
+  // Reconstruire tous les libellés. Aucune ligne du rapport n'est transmise telle quelle.
+  function lienProbleme(texte) {
+    var version = /^version : (\d{1,5}\.\d{1,5}\.\d{1,5}(?:-(?:rc|beta|alpha)\.?\d{1,4})?)$/m.exec(texte);
+    var machine = "Autre / Other";
+    if (/^modèle : Raspberry Pi [345] \/ architecture : aarch64$/m.test(texte)) { machine = "Raspberry Pi (64 bits / 64-bit)"; }
+    else if (/^modèle : Raspberry Pi [345] \/ architecture : armv7l$/m.test(texte)) { machine = "Raspberry Pi (32 bits / 32-bit)"; }
+    else if (/^modèle : .* \/ architecture : x86_64$/m.test(texte)) { machine = "PC x86_64"; }
+    var url = new URL("https://github.com/rtk-community/rtkc-hub/issues/new");
+    var p = url.searchParams;
+    p.set("template","probleme.yml");
+    p.set("version",version ? version[1] : "");
+    p.set("machine",machine);
+    var codes = ["RAM","LATENCY","RECONNECT","RESTART","PROBE","HOST","DISK","CLOCK","QUEUE","TASK"];
+    var noms = ["mémoire","retards","reconnexions","redémarrages","essais internes","machine","disque","horloge","files","tâches"];
+    var lignes = texte.split("== Signes ==\n").pop().split("\n== ")[0].split("\n"), liste = [];
+    noms.forEach(function (nom,i) {
+      if (lignes.includes("[GRAVE] "+nom)) { liste.push(codes[i]+" = GRAVE"); }
+      else if (lignes.includes("[À SURVEILLER] "+nom)) { liste.push(codes[i]+" = À SURVEILLER"); }
+    });
+    p.set("observe",liste.join("\n"));
+    while (url.href.length >= 2000 && liste.length) {
+      liste.pop();
+      p.set("observe",liste.concat("suite dans le rapport").join("\n"));
+    }
+    return url.href;
+  }
+
+  function preparer(b, o, T, signaler) {
+    var titre = signaler ? T("Signaler un problème","Report a problem") : T("Rapport technique","Technical report");
+    var fermer = [T("Fermer","Close")];
+    var attente = S.dialogue(titre,"<p role=\"status\">"+T("Préparation du rapport…","Preparing the report…")+"</p>",[fermer],b);
+    o.api("/api/v1/host/technical-report",{texte:true}).then(function (texte) {
+      if (!attente || !attente.isConnected) { return; }
+      if (typeof texte !== "string" || !texte.startsWith("RAPPORT TECHNIQUE RTKC\nformat : 1\nproduit : hub\n") ||
+          !texte.endsWith("\nFIN DU RAPPORT\n")) { throw new Error("format"); }
+      if (signaler) {
+        var href = lienProbleme(texte);
+        var v = S.dialogue(titre,"<p>"+T("Ce que vous envoyez sera public. Relisez avant d’envoyer.",
+          "What you send will be public. Review it before submitting.")+"</p>",
+          [[T("Annuler","Cancel")],[T("Ouvrir GitHub","Open GitHub")]],b);
+        var bouton = v.querySelector(".pied button:last-child"), lien = document.createElement("a");
+        lien.target = "_blank"; lien.rel = "noopener noreferrer"; lien.href = href;
+        lien.textContent = bouton.textContent; lien.className = "rt-lien";
+        bouton.replaceWith(lien);
+        v.querySelector('.pied button').focus();
+        return;
+      }
+      var date = /^établi le : (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d) UTC$/m.exec(texte);
+      var nom = "rapport-technique-hub-" + (date ? date[1]+date[2]+date[3]+"-"+date[4]+date[5] : "utc") + ".txt";
+      var dlg = S.dialogue(titre,"<p>"+T("Voici tout le fichier. Rien n’est envoyé. Vous le téléchargez, puis vous choisissez à qui le donner.",
+        "This is the whole file. Nothing is sent. You download it, then choose who to give it to. The file is in French.")+
+        '</p><pre class="rt-texte" lang="fr" tabindex="0">'+Vigie.esc(texte)+"</pre>",
+        [fermer,[T("Télécharger","Download"),{plein:true},function () {
+          var a = document.createElement("a");
+          var fichier = URL.createObjectURL(new Blob([texte],{type:"text/plain;charset=utf-8"}));
+          a.download=nom; a.href=fichier; a.click();
+          setTimeout(function () { URL.revokeObjectURL(fichier); },30000);
+        }]],b);
+      dlg.querySelector(".pied button").focus();
+    }).catch(function (e) {
+      if (!attente || !attente.isConnected) { return; }
+      var message = e.statut === 409 ? T("Un rapport est déjà en préparation. Réessayez dans un instant.",
+        "A report is already being prepared. Try again in a moment.") :
+        T("Le rapport n’a pas pu être fait. Rien n’a été téléchargé.","The report could not be made. Nothing was downloaded.");
+      S.dialogue(titre,'<p role="alert">'+message+"</p>",[fermer],b);
+    });
+  }
+
   function entretien(x) {
     var T=x.T, st=x.st, la=st.last_action, B=x.bouton;
     var nom=function(a){return esc(nomAction(a,TextesHote[x.lg]));};
     return '<section class="p" id="entretien">' + VR.tete("recharger", T("Entretien", "Upkeep")) + S.annonce("page") +
       (!x.ad ? '<p class="nt">'+T("Réservé à l’administrateur.","Administrators only.")+'</p>' :
-      '<div class="ent" id="nettoyer" tabindex="-1"><div><b>' + T("Nettoyer", "Clean up") + "</b><small>" + T("Libère de la place. Rien ne s’arrête.", "Frees space. Nothing stops.") + "</small></div>" + B(T("Nettoyer…", "Clean up…"), "prune") + "</div>" +
+      ligneRapport(x) + '<div class="ent" id="nettoyer" tabindex="-1"><div><b>' + T("Nettoyer", "Clean up") + "</b><small>" + T("Libère de la place. Rien ne s’arrête.", "Frees space. Nothing stops.") + "</small></div>" + B(T("Nettoyer…", "Clean up…"), "prune") + "</div>" +
       '<div class="ent" id="redemarrer" tabindex="-1"><div><b>' + T("Redémarrer", "Restart") + "</b><small>" + T("Coupe bases et rovers une à deux minutes.", "Cuts bases and rovers for one to two minutes.") + "</small></div>" + B(T("Redémarrer…", "Restart…"), "reboot") + "</div>" + (x.vieux ? '<p class="nt">' + T("Boutons grisés : l’agent transmet ces demandes, et il ne répond plus.", "Greyed out: the agent passes on these requests, and it no longer responds.") + "</p>" : "") + S.gele(x.lg)) +
       (st.request ? '<div class="ent att" role="status"><div><b>' + T("En attente : ", "Pending: ") + nom(st.request) + (st.requested_by ? T(" · par "," · by ") + esc(st.requested_by) : "") + "</b><small>" + attente(x) + "</small></div>" + (x.ad ? S.bouton(T("Annuler","Cancel"),{act:"annuler",maj:/^hub-update(@|$)/.test(st.request) && "annuler",desactive:/^hub-update(@|$)/.test(st.request) && !!st.request_sent_at}) : "") + "</div>" : "") +
       '<p class="nt">' + (la ? T("Dernière action : ", "Last action: ") + nom(la.action).toLowerCase() + ", " + S.quand(la.finished_at, x.lg) + ", " + S.bilan(la, x.lg) + ". " + '<button type="button" class="lb" data-sortie>' + T("Voir le compte rendu", "See the report") + "</button>" : T("Aucune action demandée jusqu’ici.", "No action requested so far.")) + "</p></section>";
@@ -340,7 +419,8 @@
   function contenu(lg, d) {
     S.debut();
     var x = lire(d, lg), c = x.l ? constats(x) : [];
-    if (!x.l) { return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + "</div>"; }
+    if (!x.l) { return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) +
+      (x.ad ? '<section class="p">' + ligneRapport(x) + "</section>" : "") + "</div>"; }
     return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + tuiles(x, d) + '<div class="duo">' + services(x) + '<div class="col">' + autour(x, d) + entretien(x) + "</div></div>" + fiche(x) + "</div>";
   }
   Vigie.page({
@@ -382,6 +462,8 @@
         (d.ov.demo?T(" rovers de démonstration"," demo rovers"):T(" rovers connectés"," rovers connected"))+"</b>" :
         T("<b>Toutes les bases et tous les rovers connectés</b> (nombre inconnu)","<b>All connected bases and rovers</b> (number unknown)");
       S.relier(main,{
+        rapport: function (b) { preparer(b, o, T, false); },
+        signaler: function (b) { preparer(b, o, T, true); },
         prune: function (b) { S.confirmer(T("Nettoyer la machine ?", "Clean up the machine?"), T("Retire les images et caches Docker inutilisés, et limite le journal du système à 200 Mo. Bases, mesures, comptes et enregistrements ne sont pas touchés. Rien ne s’arrête.", "Removes unused Docker images and caches, and limits the system log to 200 MB. Bases, measurements, accounts and recordings are untouched. Nothing stops."), T("Nettoyer", "Clean up"), { plein: true }, envoi("prune"), b); },
 
         reboot:function(b){

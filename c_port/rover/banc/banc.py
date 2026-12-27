@@ -20,6 +20,7 @@ import base64
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import signal
@@ -260,7 +261,8 @@ class Caster:
 class Hub:
     """Faux hub : premier appel (dernier numéro 7), puis deux événements, puis attente."""
 
-    def __init__(self, token):
+    def __init__(self, token, etapes=None):
+        self.etapes = etapes
         self.reqs = []
         self.token = token
         self.s = Serveur(self.gerer)
@@ -283,6 +285,16 @@ class Hub:
             req = bytes(buf[:i])
             del buf[:i]
             self.reqs.append(req)
+            if self.etapes is not None:
+                self.etapes[0].put(True)
+                reponse = self.etapes[1].get()
+                if reponse is None:
+                    return
+                statut, corps = reponse
+                texte = json.dumps(corps).encode()
+                c.sendall(f"HTTP/1.1 {statut} Test\r\ncontent-type: application/json\r\n"
+                          f"content-length: {len(texte)}\r\n\r\n".encode() + texte)
+                continue
             k = len(self.reqs)
             if k == 1:
                 corps = {"hub_instance_id": "h1", "last_seq": 7, "events": [{"seq": 3, "type": "base_degraded"}]}
@@ -593,6 +605,111 @@ def journal(dossier):
     t = re.sub(r"/dev/pts/\d+", "/dev/pts/<n>", t)
     # Ensemble des lignes (un seul fil en C : ordre entre tâches libre), aucune ligne écartée.
     return sorted(set(t.splitlines()))
+
+
+def scenario_sessions(binaire, nom):
+    """Chaque transition part d'une alerte visible. Aucun autre événement pendant sa vérification."""
+    d = os.path.join(TMP, nom)
+    os.makedirs(d, exist_ok=True)
+    for f, v in (("mdp", "simulation"), ("jeton", "rv1.abc.sekret")):
+        with open(os.path.join(d, f), "w") as h:
+            h.write(v + "\n")
+        os.chmod(os.path.join(d, f), 0o600)
+    appels, reponses = queue.Queue(), queue.Queue()
+    hub = Hub("rv1.abc.sekret", (appels, reponses))
+    rx = Recepteur()
+    liaisons = queue.Queue()
+
+    def liaison(c, n):
+        lire_entete(c, bytearray())
+        c.sendall(b"ICY 200 OK\r\n\r\n")
+        liaisons.put(c)
+        lire_tout(c, bytearray())
+
+    caster = Serveur(liaison)
+    api, gpsd = port_libre(), port_libre()
+    cfg = f"""version = 1
+[receiver]
+kind = "tcp"
+address = "127.0.0.1:{rx.s.port}"
+[ntrip]
+host = "127.0.0.1"
+port = {caster.port}
+mountpoint = "NEAR"
+user = "rover"
+password_file = "mdp"
+wait_position_s = 20
+[[nmea]]
+kind = "gpsd"
+listen = "127.0.0.1:{gpsd}"
+[api]
+listen = "127.0.0.1:{api}"
+[hub]
+url = "http://127.0.0.1:{hub.s.port}/"
+token_file = "jeton"
+"""
+    p, log = demarrer(binaire, cfg, d)
+    obs = {}
+
+    def etat():
+        msg = http(api, b"GET /api/v1/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        return json.loads(msg.split(b"\r\n\r\n", 1)[1])
+
+    def publier(code, instance, seq, alerte=False):
+        evs = [{"seq": seq, "type": "base_degraded", "mountpoint": "CT01",
+                "severity": "warning", "message": "simulation"}] if alerte else []
+        reponses.put((code, {"hub_instance_id": instance, "last_seq": seq, "events": evs}))
+        appels.get(timeout=12)
+        nombre = len(etat()["hub"]["alerts"])
+        assert nombre == int(alerte), (nom, code, seq, nombre)
+        obs[f"séquence {seq}"] = nombre
+
+    def attendre_session(n):
+        limite = time.monotonic() + 15
+        while etat()["corrections"]["sessions"] < n:
+            assert time.monotonic() < limite
+            rx.envoyer(epoch(n))
+            time.sleep(0.2)
+
+    try:
+        attendre_port(api, p)
+        appels.get(timeout=12)
+        publier(200, "a", 1)
+        with socket.create_connection(("127.0.0.1", gpsd), timeout=10) as client:
+            flux = client.makefile("rb")
+            client.sendall(b'?WATCH={"enable":true,"json":true};\n')
+
+            def lire(classe):
+                while True:
+                    m = json.loads(flux.readline())
+                    if m["class"] == classe:
+                        return m
+
+            lire("WATCH")
+            rx.envoyer(epoch(0))
+            tpv = lire("TPV")
+            assert tpv["mode"] > 1 and "lat" in tpv and "lon" in tpv
+            attente = liaisons.get(timeout=12)
+            attendre_session(1)
+            publier(200, "a", 2, True)
+            attente.shutdown(socket.SHUT_RDWR)
+            attendre_session(2)
+            assert not etat()["hub"]["alerts"]
+            obs["reconnexion"] = True
+            for code, seq, instance in [(409, 3, "a"), (410, 5, "a"), (200, 7, "b")]:
+                publier(200, "a", seq, True)
+                publier(code, instance, seq + 1)
+            # Hors réception, pas de TPV spontané. POLL fournit le TPV courant.
+            time.sleep(3.3)
+            client.sendall(b"?POLL;\n")
+            tpv, = lire("POLL")["tpv"]
+            assert tpv["class"] == "TPV" and tpv["mode"] == 1 and "lat" not in tpv and "lon" not in tpv, tpv
+            obs["TPV périmé"] = tpv["mode"]
+            flux.close()
+    finally:
+        obs["arrêt"] = arreter(p, log)
+        reponses.put(None)
+    return obs
 
 
 def scenario_principal(binaire, nom):
@@ -991,6 +1108,7 @@ def main():
         banc_check()
     scen = [
         ("principal", scenario_principal),
+        ("sessions", scenario_sessions),
         ("mavlink", scenario_mavlink),
         ("série", scenario_serie),
         ("caster 401", lambda b, n: scenario_erreurs(b, n, b"HTTP/1.1 401 Unauthorized\r\n\r\n")),

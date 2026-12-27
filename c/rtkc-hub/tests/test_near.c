@@ -120,7 +120,7 @@ static mh_near_rover ici(double lat, double lon, int base)
 static mh_near_bilan un(const mh_near_base *b, size_t nb, mh_near_rover r)
 {
 	mh_near_bilan o;
-	CHECK(mh_near_simuler(b, nb, &r, 1, 500.0, 50.0, &o) == 0);
+	CHECK(mh_near_simuler(b, nb, &r, 1, 500.0, 500.0, 50.0, &o) == 0);
 	CHECK(o.total == 1);
 	return o;
 }
@@ -183,7 +183,7 @@ static void apercu(void)
 	o = un(t, 3, ici(45.0, 3.0, 99));
 	CHECK(o.change == 1);
 	/* Ni base ni rover. */
-	CHECK(mh_near_simuler(nullptr, 0, nullptr, 0, 500.0, 50.0, &o) == 0 && o.total == 0 && o.inconnus == 0);
+	CHECK(mh_near_simuler(nullptr, 0, nullptr, 0, 500.0, 500.0, 50.0, &o) == 0 && o.total == 0 && o.inconnus == 0);
 	o = un(nullptr, 0, ici(45.0, 3.0, -1));
 	CHECK(o.sans_base == 1 && o.inconnus == 0);
 
@@ -234,7 +234,7 @@ static void grand(void)
 		}
 		mh_near_bilan o;
 		clock_t t0 = clock();
-		CHECK(mh_near_simuler(b, N, r, N, 500.0, 50.0, &o) == 0);
+		CHECK(mh_near_simuler(b, N, r, N, 500.0, 500.0, 50.0, &o) == 0);
 		printf("aperçu, 10 000 bases et 10 000 rovers : %.0f ms\n",
 		       1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC);
 		CHECK(o.total == N && o.change == N / 10 && o.inconnus == 0 && o.sans_base == 0 && o.au_dela == N / 10);
@@ -243,8 +243,41 @@ static void grand(void)
 	free(r);
 }
 
+static void reglage_general(void)
+{
+	const char *cas[] = {
+		"hysteresis_m: 500\n", MH_NEAR_FIN "\n" MH_NEAR_DEBUT "\n",
+		MH_NEAR_DEBUT "\nhysteresis_m: 500\n" MH_NEAR_FIN,
+		MH_NEAR_DEBUT "\nhysteresis_m: 500\n" MH_NEAR_FIN "\n" MH_NEAR_FIN "\n",
+		"hysteresis_m: 500\n" MH_NEAR_DEBUT "\nhysteresis_m: 500\n" MH_NEAR_FIN "\n"};
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	for (size_t i = 0; i < sizeof cas / sizeof *cas; i++)
+		CHECK(mh_near_bloc(cas[i], strlen(cas[i]), 1000, &b) == 1 && !b.len);
+	const char *yaml = "x:\n  hysteresis_m: 77\n" MH_NEAR_DEBUT "\nhysteresis_m: 500\n" MH_NEAR_FIN "\ny: 5\n";
+	CHECK(mh_near_bloc(yaml, strlen(yaml), 2000, &b) == 0);
+	CHECK(!strcmp(b.data, "x:\n  hysteresis_m: 77\n" MH_NEAR_DEBUT "\nhysteresis_m:     2000.0\n" MH_NEAR_FIN "\ny: 5\n"));
+	mh_buf_reset(&b);
+	const char *entete = "CAS;NEAR;\nSTR;NEAR;x\nSTR;NEAR4;y\nSTR;NEARBY;z\nNET;NEAR;";
+	mh_near_entete(entete, strlen(entete), false, &b);
+	CHECK(!strcmp(b.data, "CAS;NEAR;\nSTR;NEAR4;y\nSTR;NEARBY;z\nNET;NEAR;"));
+	mh_buf_reset(&b);
+	mh_near_entete(entete, strlen(entete), true, &b);
+	CHECK(!strcmp(b.data, entete));
+	mh_buf_free(&b);
+	mh_near_base bases[2] = {{45, 3, true, true}, {45 + 20 * KM, 3, true, true}};
+	mh_near_rover r = ici(45 + 10.5 * KM, 3, 0);
+	mh_near_bilan o;
+	CHECK(!mh_near_simuler(bases, 2, &r, 1, 2000, 500, 50, &o) && o.change == 1);
+	CHECK(!mh_near_simuler(bases, 2, &r, 1, 500, 2000, 50, &o) && o.non_retrouves == 1);
+	r.position = false;
+	CHECK(!mh_near_simuler(bases, 2, &r, 1, 500, 2000, 50, &o) && o.inconnus == 1);
+	CHECK(!mh_near_valide(750, true, 0) && mh_near_valide(75, false, 75) && !mh_near_valide(75, false, 50));
+}
+
 int main(void)
 {
+	reglage_general();
 	motifs();
 	part();
 	avance();

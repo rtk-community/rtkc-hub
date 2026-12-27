@@ -230,6 +230,10 @@ by default. Six attempts and a 300-second systemd timeout bound each activation.
 No receiver or stream is started by enrollment. Service templates still need
 platform validation; local tests do not qualify deployment hardware.
 
+La liaison individuelle du [contrat 20](20-appairage.md) conserve la même autorité.
+Elle ne consomme aucune invitation. Les lots restent associés à leurs Stations et à
+leurs bases respectives, avec une activation individuelle à usage unique.
+
 ## Nom DNS commun pour les sites Hub (0125)
 
 La demande de bascule mondiale modifie la restriction historique « IP numérique » :

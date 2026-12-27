@@ -33,6 +33,7 @@
 #include "sql_rust.h"
 #include "travaux_fichiers.h"
 
+#include "near.h"
 #include "mh_common.h"
 
 #define SILENT_DEGRADED_S 10.0
@@ -85,6 +86,7 @@ int mh_rover_watch_once(mh_db *db, const mh_config *cfg, size_t *emitted, char *
 		return -1;
 	}
 	int rc = 0;
+	double alerte_km = mh_near_alerte_km(db, cfg);
 	for (int i = 0; i < PQntuples(rs) && rc == 0; i++) {
 		const char *device = PQgetisnull(rs, i, 6) ? mh_gw_table_device_of(&gw, PQgetvalue(rs, i, 1))
 							  : PQgetvalue(rs, i, 6);
@@ -108,7 +110,7 @@ int mh_rover_watch_once(mh_db *db, const mh_config *cfg, size_t *emitted, char *
 			.quarantined = base && !strcmp(base->state, "quarantine"),
 			.has_rg = base != nullptr,
 			.rg = base ? base->reference_generation : 0,
-			.out_of_coverage = has_dist && dist > cfg->rover_max_distance_km,
+			.out_of_coverage = has_dist && dist > alerte_km,
 		};
 		const char *v2[2] = {device, sid};
 		static const unsigned t2[2] = {MH_OID_TEXT, MH_OID_INT8};

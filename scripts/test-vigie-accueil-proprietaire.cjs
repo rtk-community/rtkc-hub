@@ -76,7 +76,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const beaucoup = Array.from({ length: 60 }, (_, i) => 'M' + i);
   api['/api/v1/bases'] = { items: beaucoup.map((mp) => base(mp, 'active', 0)) };
   api['/api/v1/bases-live'] = { caster_up: true, bases_total: 60, bases_live: 0, bases_silent: 60, items: beaucoup.map((mountpoint) => ({ mountpoint, live: false, silent_s: 900 })) };
-  for (const [nom, url] of [[/^Comparer/, /appairages\.html/], [/60 bases muettes/, /bases\.html/]]) {
+  for (const [nom, url] of [[/^Voir les demandes/, /appairages\.html/], [/60 bases muettes/, /bases\.html/]]) {
     await ouvrir('accueil.html');
     await bloc.locator('main .g > section > div:last-child > button').filter({ hasText: nom }).click();
     await page.waitForURL(url);

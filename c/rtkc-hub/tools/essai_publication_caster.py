@@ -50,6 +50,9 @@ def essai(h, racine, url):
     def fichiers():
         return {nom: ((gen / nom).stat().st_ino, (gen / nom).read_bytes()) for nom in NOMS}
 
+    def ligne_b1(etat):
+        return next(li for li in etat['sourcetable.dat'][1].splitlines() if li.startswith(b'STR;B1;'))
+
     def propre():
         return {p.name for p in gen.iterdir()} == set(NOMS)
 
@@ -59,7 +62,7 @@ def essai(h, racine, url):
     verifier(st in (200, 201), 'création de B1')
     st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': ['B1']}, jeton=jeton)
     avant = fichiers()
-    verifier(st == 200 and doc['caster_reloaded'] and b'no-near' in avant['sourcetable.dat'][1]
+    verifier(st == 200 and doc['caster_reloaded'] and b'no-near' in ligne_b1(avant)
              and b'group:reservees:B1' in avant['rover.auth'][1], 'B1 réservée et exclue de NEAR')
     verifier(propre() and not marqueur.exists() and not incomplet.exists()
              and all((gen / n).stat().st_mode & 0o137 == 0 for n in NOMS),
@@ -117,7 +120,7 @@ def essai(h, racine, url):
     verifier(st == 502 and appels() == nb + 1 and marqueur.is_file() and not incomplet.exists() and heure() == date,
              'refus du caster malgré HTTP 200, date inchangée et rechargement toujours dû')
     verifier(all(apres[n][1] != avant[n][1] for n in NOMS) and propre()
-             and b'no-near' not in apres['sourcetable.dat'][1] and b'public:*\n' in apres['rover.auth'][1],
+             and b'no-near' not in ligne_b1(apres) and b'public:*\n' in apres['rover.auth'][1],
              'quatre nouveaux contenus cohérents en attente de reprise')
     retour.write_text('{"result":"inconnu"}')
     st, _ = recharger()

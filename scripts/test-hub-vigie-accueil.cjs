@@ -203,7 +203,7 @@ const BASES = [
   const enAttente = appair.requests.filter((r) => r.state === 'pending');
   ok(enAttente.length === 2 && enAttente.every((r) => t.includes(r.name) && t.includes(r.proposed[0])), 'appairages : demandes en attente du hub');
   ok(t.includes('Unicore UM980') && t.includes('récepteur non indiqué'), 'appairages : récepteurs annoncés');
-  ok(!/[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) && (t.match(/••••-••••/g) || []).length === 2, 'appairages : aucun code montré, code masqué « ••••-•••• » (il se lit sur la Station)');
+  ok(!/[A-Z0-9]{4}-[A-Z0-9]{4}/.test(t) && !t.includes('••••-••••') && t.includes('Voir les demandes'), 'appairages sans code ni faux champ');
 
   const ca = carte(p, 'Caster');
   t = await texte(ca);
@@ -255,8 +255,14 @@ const BASES = [
   await v;
   ok(true, `base trouvée : sa fiche (${ficheEss5})`);
 
+  // L'accueil interroge le hub en continu. Vérifier la réponse visible
+  // des six bases avant le prochain geste, y compris avant de couper le lien.
+  async function revenirAccueil() {
+    await p.goto(ACCUEIL);
+    await attendreTexte(p, /Le réseau diffuse : 4 bases sur 6\./);
+  }
   // 7. Carte : zoom sur un continent, puis sur un pays ; chemin pour revenir.
-  await p.goto(ACCUEIL, { waitUntil: 'networkidle' });
+  await revenirAccueil();
   const cm = () => carte(p, 'Carte du réseau');
   await cm().locator('svg').first().waitFor();
   ok((await texte(cm())).includes('vue Monde'), 'carte : vue Monde');
@@ -273,8 +279,8 @@ const BASES = [
 
   // 8. Boutons vers les pages de travail (ancienne interface tant que la page Vigie manque).
   for (const [quoi, ou, page, ancienne] of [['1 base à valider', 0, 'bases-moderation.html', '/#/bases/moderation'],
-    ['Toutes les alertes', 'Alertes', 'alertes.html', '/#/alertes'], ['Comparer et valider', 'Appairages en attente', 'appairages.html', '/#/bases/appairages']]) {
-    await p.goto(ACCUEIL, { waitUntil: 'networkidle' });
+    ['Toutes les alertes', 'Alertes', 'alertes.html', '/#/alertes'], ['Voir les demandes', 'Appairages en attente', 'appairages.html', '/#/bases/appairages']]) {
+    await revenirAccueil();
     const zone = ou === 0 ? main(p).locator('section').first() : carte(p, ou);
     const ad = await faite(page) ? '/vigie/' + page : ancienne;
     v = p.waitForURL(HUB + ad);
@@ -284,7 +290,7 @@ const BASES = [
   }
 
   // 9. Hub injoignable : bandeau de la coquille, chiffres gardés et grisés, puis retour.
-  await p.goto(ACCUEIL, { waitUntil: 'networkidle' });
+  await revenirAccueil();
   await p.route('**/api/v1/**', (r) => r.abort('connectionrefused'));
   await p.clock.runFor(30500);
   await vis(p).locator('.offbar').waitFor({ timeout: 20000 });
@@ -307,7 +313,7 @@ const BASES = [
   await p.routeWebSocket('**/api/v1/ws', (ws) => {
     ws.send(JSON.stringify({ type: 'live', caster_up: true, kbps_in: 80, kbps_out: 640, sources: 4, clients: 2 }));
   });
-  await p.goto(ACCUEIL, { waitUntil: 'networkidle' });
+  await p.goto(ACCUEIL);
   await main(p).locator('h1').waitFor();
   eq(await texte(main(p).locator('h1')), 'The network is broadcasting: 4 bases out of 6.', 'anglais : titre');
   t = await texte(main(p));
@@ -323,7 +329,7 @@ const BASES = [
   // 11. Téléphone (360 px) : rien ne déborde, bases muettes en liste.
   ctx = await contexte(360, etat);
   p = await page(ctx);
-  await p.goto(ACCUEIL, { waitUntil: 'networkidle' });
+  await revenirAccueil();
   await main(p).locator('h1').waitFor();
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 360, 'téléphone : rien ne déborde à 360 px');
   ok(await carte(p, 'Bases muettes').locator('table').count() === 0, 'téléphone : bases muettes en liste (maquette téléphone)');

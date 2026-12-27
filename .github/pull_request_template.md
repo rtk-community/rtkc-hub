@@ -1,25 +1,14 @@
-<!-- Une PR = un sujet. En français simple. Voir AGENTS.md, § 3 bis à 4 quater et § 6. -->
+<!-- Une PR = un sujet, en brouillon, en français ou en anglais. Voir CONTRIBUTING.md. -->
 
-## Ce que fait cette PR
+## Ce qui change
 
-<!-- Une ou deux phrases. Si elle dépend d'une autre : « contient #N, à fusionner après #N ». -->
+<!-- Une ou deux phrases. Si elle dépend d'une autre : « contient #N, à fusionner après #N ».
+     Code repris d'un autre projet : fichier, origine, version, licence et ligne dans THIRD_PARTY.md. -->
 
-## Fait et testé
+## Vérifications
 
-<!-- Noms des essais, commandes lancées et résultats chiffrés (avec quel compilateur ou quelle version de Rust). -->
+<!-- Noms des essais, commandes lancées et résultats, avec le compilateur utilisé. -->
 
-## Fait mais non essayé sur du vrai matériel
+## Pas encore vérifié
 
-## Pas fait, ou pas vérifié
-
-<!-- Dire honnêtement ce qui manque. Rien d'annoncé comme fini s'il ne l'est pas. -->
-
-## Mesures (si la PR en contient)
-
-<!-- Commit du protocole, commité seul avant les mesures ; commit « gel : » ; jours ou stations d'épreuve jamais vus. -->
-
-## Code d'autres projets (si la PR en reprend)
-
-<!-- Fichier, origine, version, licence ; ligne ajoutée à THIRD_PARTY.md. -->
-
-## Décision ou action attendue du propriétaire
+<!-- Ce qui manque ou n'a pas été essayé sur du vrai matériel. -->

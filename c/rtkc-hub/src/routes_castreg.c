@@ -35,6 +35,7 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "routes.h"
+#include "quotas.h"
 #include "sql_rust.h"
 
 #include "mh_common.h"
@@ -269,8 +270,33 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 	json_t *corps = nullptr;
 	char err[512] = "";
 	mh_castreg_changement ch;
-	if (mh_step_up(c, db, &u) != 0 || mh_body_value(c, &corps) != 0)
+	if (mh_body_value(c, &corps))
 		goto fin;
+	json_t *mdp = json_object_get(corps, "current_password");
+	json_t *mfa = json_object_get(corps, "mfa");
+	bool seul = json_object_size(corps) == 2 && json_is_string(mdp) && json_is_string(mfa) &&
+		    json_string_length(mfa) == 8 && !strcmp(json_string_value(mfa), "optional");
+	if (seul && u.id && !c->app->cfg.auth_off && !u.agent) {
+		int actif = mh_mfa_enabled(c, db, u.id);
+		if (actif < 0)
+			goto fin;
+		if (!actif) {
+			char cle[64];
+			snprintf(cle, sizeof cle, "mfa-option:%lld", (long long)u.id);
+			uint64_t pause = mh_limiter_check(mh_limiter(), cle, 5, mh_now_s());
+			if (pause) {
+				mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)pause);
+				goto fin;
+			}
+			if (mh_check_password(c, db, u.id, json_string_value(mdp), json_string_length(mdp)))
+				goto fin;
+			json_object_del(corps, "current_password");
+		} else if (mh_step_up(c, db, &u)) {
+			goto fin;
+		}
+	} else if (mh_step_up(c, db, &u)) {
+		goto fin;
+	}
 	if (mh_castreg_put_analyser(corps, &ch, err, sizeof err) != 0) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, err, 0);
 		goto fin;

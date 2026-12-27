@@ -187,6 +187,7 @@ caster_yaml_effectif() {
 # Le bloc est entre deux balises : le back-office le réécrit (ou le vide) quand on allume ou éteint
 # le VBS dans Vigie (Réseau › VBS), puis recharge le caster, sans le redémarrer
 # (c/rtkc-hub/src/castercfg.c, caster_yaml_vbs). VBS_ENABLE ne donne que l'état au démarrage.
+# Au démarrage, le dépôt donne l'avance. Le Hub réapplique ensuite son éventuel réglage.
 {
   caster_yaml_effectif
   echo
@@ -195,7 +196,8 @@ caster_yaml_effectif() {
     sed -e "s/^\(    vbs_mountpoint: *\).*/\1${VBS_MOUNTPOINT:-VBS}/" /etc/rtkc/caster-vbs.yaml
   fi
   echo '# fin : bloc VBS géré par le hub'
-} > "$GEN/caster.yaml"
+} > "$GEN/caster.yaml.tmp"
+mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
 # Le fichier monté porte l'adresse historique. On ne réécrit que cette ligne, et seulement
 # si le réseau vu n'est pas celui d'origine : un trusted_http_proxy modifié à la main est laissé.
 proxy=$(detect_frontal_proxy)

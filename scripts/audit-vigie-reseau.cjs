@@ -267,13 +267,18 @@ const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
     await ouvrir('caster.html');
     await main().locator('nav[aria-label]:not(.r2) a').nth(2).click();
     await p.waitForFunction(() => document.querySelector('#cs-mp'));
-    const vsec = main().locator('section').filter({ hasText: 'Points de montage virtuels' }).first();
+    await main().locator('a[href="moteurs.html#rovers-near"]').click();
+    await main().locator('#rovers-near table').first().waitFor();
+    const vsec = main().locator('#rovers-near section').filter({ hasText: 'Points de montage virtuels' }).first();
     eq(await vsec.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent))),
       [['NEAR', 'NEAR', 'publié', '2'], ['NEAR4', 'NEAR4', 'publié', '1'], ['VBS', 'VBS', 'non publié', '1']], 'caster : points virtuels = relevé du hub');
     eq(virt.mountpoints.map((m) => [m.name, m.rovers]), [['NEAR', 2], ['NEAR4', 1], ['VBS', 1]], 'caster : relevé du hub (contrôle)');
-    const rsec = main().locator('section').filter({ hasText: 'Rovers sur les points virtuels' }).first();
+    const rsec = main().locator('#rovers-near section').filter({ hasText: 'Rovers sur les points virtuels' }).first();
     eq(await rsec.locator('tbody tr').count(), virt.rovers.length, 'caster : rovers des points virtuels = relevé du hub');
     eq(await rsec.locator('tbody tr').first().locator('td').allTextContents(), ['16', 'NEAR', 'base', 'BASE2', await fmt('nombre', 392.1, 'fr', 1) + ' km', '1', '—'], 'caster : premier rover virtuel = relevé du hub');
+    await ouvrir('caster.html');
+    await main().locator('nav[aria-label]:not(.r2) a').nth(2).click();
+    await p.waitForFunction(() => document.querySelector('#cs-mp'));
     // Inspecteur RTCM : écoute réelle (NTRIP v2 du faux caster), trames décodées par le hub.
     await p.fill('#cs-mp', 'AUD_A');
     await p.fill('#cs-s', '1');
