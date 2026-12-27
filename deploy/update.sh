@@ -328,9 +328,10 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
       | rtkc_poser_unite "rtkc-hub-$u.service"
     rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
   done
+  rtkc_unites_sauvegarde "$PWD"
   mkdir -p data/backup && chmod 700 data/backup
   systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service >/dev/null 2>&1 || true
-  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer >/dev/null 2>&1 || true
+  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-sauvegarde.path >/dev/null 2>&1 || true
 fi
 # Services qui tournent en boucle sur un script monté depuis ce dossier, avec une image fixe : compose
 # ne voit aucun changement et garde le conteneur, dont l'interpréteur continue avec l'ancien script.

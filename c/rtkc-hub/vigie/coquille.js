@@ -215,6 +215,10 @@ var Vigie = (function () {
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
     var liens = s.liens.concat(en_plus);
+    if (onglet === "serveur.html" && etat.me && etat.me.role === "admin") {
+      var maj = liens.findIndex(function (l) { return l[0] === "mises-a-jour.html"; });
+      liens.splice(maj + 1, 0, ["sauvegarde.html", lg === "en" ? "Backup and restore" : "Sauvegarde et restauration"]);
+    }
     var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
     var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
     if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }

@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Système. Les administrateurs peuvent sauvegarder le Hub, télécharger les copies de nuit et restaurer une archive vérifiée depuis Vigie. PostgreSQL dispose de 300 secondes pour s’arrêter.
+
 - Vigie. Les mises à jour affichent la progression et reprennent le suivi après le redémarrage. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
 
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.

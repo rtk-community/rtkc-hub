@@ -509,10 +509,11 @@ for u in host backup; do
     | rtkc_poser_unite "rtkc-hub-$u.service"
   rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
 done
+rtkc_unites_sauvegarde "$HUB_DIR"
 mkdir -p data/backup && chmod 700 data/backup
 systemctl daemon-reload
 systemctl enable rtkc-hub-maintenance.service rtkc-hub-host.service rtkc-hub-backup.service >/dev/null
-systemctl enable --now rtkc-hub-maintenance.timer rtkc-hub-host.timer rtkc-hub-backup.timer >/dev/null
+systemctl enable --now rtkc-hub-maintenance.timer rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-sauvegarde.path >/dev/null
 
 IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
 HTTP_PORT="$(envget HUB_HTTP_PORT)"

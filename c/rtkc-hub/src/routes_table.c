@@ -183,6 +183,10 @@ void mh_h_c_seul_offres_refuser(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_offres_retirer(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_osnma(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_ajouter(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_etat(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_demande(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_depot(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_fichier(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_retirer(mh_ctx *c) __attribute__((weak));
@@ -907,6 +911,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/users/last-seen", mh_h_c_seul_users_last_seen, 0, "c_seul::users_last_seen"},
 	{"GET", "/api/v1/host/technical-report", mh_h_c_seul_rapport_technique, 0, "c_seul::rapport_technique"},
 	{"GET", "/api/v1/host/outage", mh_h_c_seul_host_outage, 0, "c_seul::host_outage"},
+	{"GET", "/api/v1/host/backups", mh_h_c_seul_sauvegarde_etat, 0, "c_seul::sauvegarde_etat"},
+	{"POST", "/api/v1/host/backups", mh_h_c_seul_sauvegarde_demande, 0, "c_seul::sauvegarde_demande"},
+	{"GET", "/api/v1/host/backups/{id}", mh_h_c_seul_sauvegarde_fichier, MH_LIMIT_SAUVEGARDE, "c_seul::sauvegarde_fichier"},
+	{"POST", "/api/v1/host/backups/{id}", mh_h_c_seul_sauvegarde_depot, MH_LIMIT_SAUVEGARDE, "c_seul::sauvegarde_depot"},
 	{"GET", "/api/v1/host/scheduled", mh_h_c_seul_planif_lire, 0, "c_seul::planif_lire"},
 	{"PUT", "/api/v1/host/scheduled", mh_h_c_seul_planif_regler, 0, "c_seul::planif_regler"},
 	{"POST", "/api/v1/host/scheduled", mh_h_c_seul_planif_ajouter, 0, "c_seul::planif_ajouter"},

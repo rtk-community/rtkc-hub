@@ -12,6 +12,7 @@
 #include <netinet/in.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "buf.h"
 #include "config.h"
@@ -40,6 +41,9 @@ typedef struct {
 	 * (audit de sécurité de décembre 2026, P-02). Nul si le corps est dans `body`. */
 	const char *body_ref;
 	size_t body_ref_len;
+	/* Pièce jointe lue par tranches, propriété transférée au serveur à l'envoi. */
+	FILE *piece;
+	size_t taille_piece;
 	bool close;     /* fermer la connexion après la réponse */
 	bool bad_header; /* un en-tête refusé (retour à la ligne…) : réponse 500 à l'envoi */
 } mh_resp;

@@ -445,10 +445,11 @@
     // Selon le compte : les offres pour le propriétaire des bases concernées ; les lectures du réseau entier
     // pour l'équipe et ses lecteurs (le hub les refuse à un propriétaire, ou y met les totaux de tout le hub) ;
     // les demandes d'appairage à qui peut y répondre.
-    var equipe = false, proprio = false;
+    var equipe = false, proprio = false, admin = false;
     var compte = L("/api/v1/me").then(function (r) {
       var role = r.ok && r.v ? r.v.role : null;
-      equipe = role === "admin" || role === "operator";
+      admin = role === "admin";
+      equipe = admin || role === "operator";
       proprio = role === "owner";
     });
     var si = function (permis, chemin) { return compte.then(function () { return permis() ? L(chemin) : { ok: false, statut: 403 }; }); };
@@ -460,7 +461,7 @@
       .then(function (r) {
         var of = r[16];
         muet = false; recu = new Date();
-        return { equipe: equipe, proprio: proprio, ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
+        return { equipe: equipe, proprio: proprio, admin: admin, ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
           fixe: r[9], dispo: r[10], caster: r[11], hote: r[12], secours: r[13], maint: r[14], offres: of && of.ok && of.v && Array.isArray(of.v.offers) ? of.v.offers : null };
       }).catch(function (e) { if (e instanceof Vigie.Muet) { muet = true; } throw e; });
   }
@@ -1047,7 +1048,8 @@
       sv = !at ? "—" : jours(at) <= 0 && at.getHours() < 6 ? t.cetteNuit + hm(at) : quand(at, lg);
       if (at && Date.now() - at.getTime() > 48 * 36e5) { svCol = "var(--warnt)"; }
     }
-    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(t.sauvegarde, esc(sv), svCol), "c6");
+    var sauvegarde = d.admin ? '<a href="sauvegarde.html" style="color:inherit;text-decoration:underline">' + t.sauvegarde + "</a>" : t.sauvegarde;
+    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(sauvegarde, esc(sv), svCol), "c6");
   }
 
   // ------------------------------------------------------------------ 10. sous les panneaux de base
