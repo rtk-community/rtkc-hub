@@ -30,6 +30,8 @@ if [ "${2:-}" != --vigie ] || ! [ /proc/self/fd/9 -ef backups/.maj.verrou ]; the
 fi
 flock -w 5 9 || { echo "Restauration refusée : une mise à jour ou une autre opération est en cours. Rien n'a été changé." >&2; exit 75; }
 
+# Une reprise en attente a la priorité sur toute nouvelle restauration.
+[ ! -e data/backup/.vigie/reprise.json ] || exit 75
 psqlb() { docker compose exec -T db psql -X -U hub -q -v ON_ERROR_STOP=1 "$@"; }
 PROV=hub_restauration
 ANCIENNE=hub_remplacee
@@ -50,8 +52,12 @@ psqlb -d "$PROV" -c \
   "DO \$\$ BEGIN IF to_regclass('hub_instance') IS NOT NULL THEN UPDATE hub_instance SET instance_id = gen_random_uuid(), created_at = now(); END IF; END \$\$;" \
   || abandon "identifiant d'instance impossible à renouveler"
 
-# Pour une archive reçue, seule une migration reconnue par ce Hub peut être activée.
+# Tant que le hub tourne, valider toutes les empreintes de la copie puis appliquer
+# localement les migrations suivantes sur la seule base provisoire.
 if [ "${2:-}" = --vigie ]; then
+  read -r version < "${F%/*}/migration" || abandon "version de la copie absente"
+  docker compose exec -T backoffice /usr/local/bin/hubctl migrate-restore finish "$version" \
+    || abandon "historique incompatible ou migration impossible"
   migrations() {
     psqlb -d "$1" -At -c "SELECT version, success, encode(checksum,'hex') FROM _sqlx_migrations ORDER BY version"
   }
@@ -79,24 +85,29 @@ motif='backoffice|qc|transform|ppp|ssr|vbsd|host'
 # Le démarrage relit également les ports et les identifiants de service restaurés.
 if [ "${2:-}" = --vigie ]; then motif="$motif|caster|ginan"; fi
 SVC=$(docker compose config --services | grep -xE "$motif" | tr '\n' ' ')
-trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
+if [ "${2:-}" = --vigie ]; then
+  # Le minuteur reprend ce journal même après une coupure de la machine.
+  # shellcheck disable=SC2086
+  python3 -I deploy/host/sauvegarde-vigie.py commencer "$AVANT" $SVC
+else
+  trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
+fi
 # shellcheck disable=SC2086
 docker compose stop $SVC
 if [ "${2:-}" = --vigie ]; then
-  # Les fichiers sont posés hors ligne. Avant tout renommage raté, les retirer.
-  python3 -I deploy/host/sauvegarde-vigie.py poser || abandon "réglages refusés"
-  trap 'python3 -I deploy/host/sauvegarde-vigie.py annuler || echo "échec du retour des réglages" >&2; rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
+  python3 -I deploy/host/sauvegarde-vigie.py poser
 fi
+
 psqlb -d postgres \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('hub', '$PROV') AND pid <> pg_backend_pid();" \
   -c "BEGIN; ALTER DATABASE hub RENAME TO $ANCIENNE; ALTER DATABASE $PROV RENAME TO hub; COMMIT;" >/dev/null \
   || abandon "échange des bases refusé (une connexion tient encore la base)"
+# L'agent vérifie le démarrage avant de libérer l'ancienne base.
 if [ "${2:-}" = --vigie ]; then
-  trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
-  # start seul ne relit pas les variables du .env restauré.
-  docker compose up -d --no-deps --wait --wait-timeout 180 $SVC || exit 76
-  trap 'rm -f "$AVANT.tmp"' EXIT
+  touch "$AVANT" || true
+  exit 0
 fi
+
 # Une copie ordinaire faite entre l'étape 2 et l'échange contient l'ancienne base : la base écartée
 # est redatée après elle, et la sauvegarde chiffrée (rtkc-hub-backup.sh) ne la reprend pas.
 touch "$AVANT" || true

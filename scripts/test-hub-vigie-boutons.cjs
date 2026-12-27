@@ -11,7 +11,7 @@
 // (le dernier) est cliqué et l'écriture qu'il demande est relevée aussi. Le relevé est comparé à
 // l'action attendue pour le libellé du bouton (ATTENDU).
 // Usage : node scripts/test-hub-vigie-boutons.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
-//         --jeton-agent JETON [--explorer 1] (relevé seul, sans comparaison)
+//         --jeton-agent JETON [--explorer 1] (relevé seul, sans comparaison) [--sauvegarde-seule 1]
 'use strict';
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
@@ -35,7 +35,7 @@ function ok(cond, quoi) {
   if (cond) { console.log('ok    ' + quoi); } else { console.log('ÉCHEC ' + quoi); ECHECS.push(quoi); }
 }
 
-const PAGES = ['mises-a-jour.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
+const PAGES = ['mises-a-jour.html', 'sauvegarde.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
   'dns-repartition.html', 'ginan.html', 'secours.html', 'secours.html#etat', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
@@ -47,7 +47,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   const HUB = a.hub.replace(/\/$/, '');
   const explorer = !!a.explorer;
   const nav = await chromium.launch(OPTIONS_NAVIGATEUR);
-  const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'fr-FR', acceptDownloads: false });
+  const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'fr-FR', timezoneId: 'UTC', acceptDownloads: false });
   let ecrits = [], intercepter = false, muet = false;
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url()), m = r.request().method();
@@ -174,6 +174,11 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   async function passer(page, etat, enMuet) {
     let noms;
     try { await ouvrir(page, enMuet); noms = await boutons(); } catch (e) { ok(false, page + ' (' + etat + ') : page chargée (' + e.message + ')'); return; }
+    if (page === 'sauvegarde.html') {
+      for (const nom of Object.keys(ATTENDU[page])) {
+        ok(noms.filter((n) => n === nom).length === 1, page + ' (' + etat + ') : bouton présent une fois « ' + nom + ' »');
+      }
+    }
     ok(await V().locator('[data-vr], [data-sw]').count() === 0, page + ' (' + etat + ') : aucune marque de liaison laissée dans la page (balisage des maquettes)');
     console.log('\n== ' + page + ' (' + etat + ') : ' + noms.length + ' boutons : ' + JSON.stringify(noms));
     for (let i = 0; i < noms.length; i++) {
@@ -223,6 +228,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       const tous = res.ecrits.concat(res.ecritsDlg);
       let bon = true;
       if (att.dlg) { bon = res.dlg !== null && att.dlg.test(res.dlg); } else { bon = res.dlg === null; }
+      if (page === 'sauvegarde.html' && att.req) { bon = bon && tous.length === 1; }
       if (att.req) { bon = bon && tous.length > 0 && tous.every((e) => att.req.test(e.m + ' ' + e.chemin) && (!att.corps || att.corps(e.corps))); } else { bon = bon && tous.length === 0; }
       if (att.msg) { bon = bon && att.msg.test(res.msg); } else if (att.rien) { bon = bon && !res.msg; }
       if (att.dansDlg) { bon = bon && att.dansDlg.test(res.dansDlg || ''); }
@@ -230,10 +236,12 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       ok(bon, page + ' (' + etat + ') : « ' + res.nom + ' » → ' + vu);
     }
   }
-  for (const page of PAGES) {
+  const sauvegardeSeule = a['sauvegarde-seule'] === '1';
+  for (const page of (sauvegardeSeule ? ['sauvegarde.html'] : PAGES)) {
     await passer(page, 'normal', false);
     await passer(page, 'hub muet', true);
   }
+  if (sauvegardeSeule) { return terminer(); }
   // Demande en attente à l'agent de la machine (bouton « Annuler la demande ») : posée par l'API, jamais lue
   // par un agent ici.
   muet = false;
@@ -320,8 +328,12 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : son réglage seul est envoyé tout de suite (' + ecrits.map(decrire).join(', ') + '), refus dit, valeur du hub gardée (' + changes.join(',') + ' ; ' + msg + ')');
     envoyes.add(cle);
   }
-  ok(erreurs.length === 0, 'aucune erreur de script (' + erreurs.slice(0, 5).join(' | ') + ')');
-  await nav.close();
-  console.log('\n' + n + ' vérifications, ' + ECHECS.length + ' échec(s)');
-  process.exit(ECHECS.length ? 1 : 0);
+  return terminer();
+
+  async function terminer() {
+    ok(erreurs.length === 0, 'aucune erreur de script (' + erreurs.slice(0, 5).join(' | ') + ')');
+    await nav.close();
+    console.log('\n' + n + ' vérifications, ' + ECHECS.length + ' échec(s)');
+    process.exit(ECHECS.length ? 1 : 0);
+  }
 })().catch((e) => { console.error(e); process.exit(1); });

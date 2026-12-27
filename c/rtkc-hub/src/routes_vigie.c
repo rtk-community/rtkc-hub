@@ -29,7 +29,6 @@
 #include "comptes.h"
 #include "csp.h"
 #include "routes.h"
-#include "sauvegarde.h"
 #include "routes_bases.h"
 #include "vigie.h"
 #include "vigie_entetes.h"
@@ -114,9 +113,6 @@ void mh_h_c_seul_vigie(mh_ctx *c)
 		c->resp.status = 404;
 		return;
 	}
-	bool prive = !strcmp(f->nom, "sauvegarde.html");
-	if (prive && !mh_sauvegarde_admin(c, nullptr))
-		return;
 	bool page = strncmp(f->mime, "text/html", 9) == 0;
 	if (page) {
 		pthread_once(&csp_une_fois, csp_calculer);
@@ -139,7 +135,7 @@ void mh_h_c_seul_vigie(mh_ctx *c)
 		mh_resp_static(c, 200, f->mime, (const char *)f->octets, f->taille);
 	bool police = strncmp(f->nom, "polices/", 8) == 0;
 	mh_resp_header(&c->resp, "cache-control",
-		       prive ? "private, no-store" : page ? "no-cache" : police ? "public, max-age=31536000" : "public, max-age=300");
+		       page ? "no-cache" : police ? "public, max-age=31536000" : "public, max-age=300");
 	if (etag)
 		mh_resp_header(&c->resp, "etag", etag);
 	if (v && v->gz)

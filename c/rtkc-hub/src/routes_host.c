@@ -23,6 +23,7 @@
 #include "outils_routes.h"
 #include "planif.h"
 #include "query.h"
+#include "sauvegarde.h"
 #include "sql_rust.h"
 #include "versions_etiquette.h"
 #include "versions_routes.h"
@@ -184,7 +185,7 @@ static bool level_is(const json_t *r, const char *l)
 }
 
 /* check_alerts : stockage, température, disque, mémoire, bridage, conteneurs. */
-static void check_alerts(mh_db *db, const json_t *b)
+static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 {
 	const json_t *storage = at(at(b, "data"), "storage");
 	json_t *findings = mh_host_storage_findings(storage);
@@ -241,7 +242,8 @@ static void check_alerts(mh_db *db, const json_t *b)
 	{
 		mh_buf hm;
 		mh_buf_init(&hm, 0);
-		int e = mh_host_hors_machine(at(b, "inventory"), now_ns(), &hm);
+		int e = mh_sauvegarde_recente(app) ? MH_HORS_MACHINE_OK :
+						      mh_host_hors_machine(at(b, "inventory"), now_ns(), &hm);
 		if (e != MH_HORS_MACHINE_INCONNU && !mh_buf_failed(&hm))
 			alert_set(db, e == MH_HORS_MACHINE_ALERTE, MH_HORS_MACHINE_CLE, "warning", hm.data ? hm.data : "");
 		mh_buf_free(&hm);
@@ -414,7 +416,7 @@ void mh_h_host_report(mh_ctx *c)
 		if (!demande)
 			demande = json_null();
 	}
-	check_alerts(db, b);
+	check_alerts(c->app, db, b);
 	json_t *rep = json_pack("{s:b, s:o}", "ok", 1, "request", pending ? pending : json_null());
 	if (rep && demande)
 		json_object_set_new(rep, "demande", demande);

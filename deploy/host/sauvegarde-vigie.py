@@ -3,6 +3,7 @@
 """Adaptateur de déploiement de rtkc-hub-host.sh. Le descripteur 9 tient .maj.verrou.
 Les deux lecteurs C fonctionnent sans réseau, sans montage et sans accès à Docker.
 Seule une copie privée, jamais le dépôt du navigateur, peut servir à la restauration."""
+from contextlib import contextmanager
 import datetime
 import hashlib
 import json
@@ -58,8 +59,38 @@ def utc(t):
     return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+@contextmanager
+def dossier(p, creation=None):
+    """Descendre depuis la racine locale, sans jamais rouvrir le chemin obtenu."""
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
+    if p == DEPOT and p.parent == Path('/proc/self/fd'):
+        fd, elements = os.dup(int(p.name)), ()
+    else:
+        racine = WG if p.is_relative_to(WG) else HUB
+        elements = p.relative_to(racine).parts
+        exiger(not set(elements).intersection(('.', '..', 'caster', 'firmware')))
+        fd = os.open(racine, flags)
+    try:
+        for part in elements:
+            try:
+                suivant = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                if creation is None:
+                    raise
+                os.mkdir(part, mode=0o700, dir_fd=fd)
+                suivant = os.open(part, flags, dir_fd=fd)
+                os.fchown(suivant, creation, -1)
+                os.fsync(fd)
+            os.close(fd)
+            fd = suivant
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def regulier(p, plafond=MAX):
-    fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with dossier(p.parent) as parent:
+        fd = os.open(p.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
     f = os.fdopen(fd, 'rb')
     st = os.fstat(fd)
     if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > plafond:
@@ -68,14 +99,32 @@ def regulier(p, plafond=MAX):
     return f
 
 
+def present(p):
+    try:
+        with dossier(p.parent) as parent:
+            os.stat(p.name, dir_fd=parent, follow_symlinks=False)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+
 def repertoire(p):
     p.mkdir(mode=0o700, exist_ok=True)
     exiger(stat.S_ISDIR(p.lstat().st_mode))
 
 
-def ecrire(p, contenu, proprietaire=None):
+def synchroniser(d):
+    fd = os.open(d, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def ecrire(p, contenu, proprietaire=None, mode=0o600, groupe=-1):
     """Publication atomique, sans suivre un lien de destination."""
-    fd, tmp = tempfile.mkstemp(dir=p.parent)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix='.sauvegarde-tmp-')
     try:
         with os.fdopen(fd, 'wb') as f:
             if isinstance(contenu, bytes):
@@ -84,9 +133,11 @@ def ecrire(p, contenu, proprietaire=None):
                 shutil.copyfileobj(contenu, f, MIO)
             f.flush()
             if proprietaire is not None:
-                os.fchown(fd, proprietaire, -1)
+                os.fchown(fd, proprietaire, groupe)
+            os.fchmod(fd, mode)
             os.fsync(fd)
         os.replace(tmp, p)
+        synchroniser(p.parent)
     finally:
         Path(tmp).unlink(missing_ok=True)
 
@@ -135,53 +186,101 @@ def fichiers():
     """Même périmètre que la copie age. Les enregistrements et les firmwares restent sur place."""
     for nom in ['.env', '.env.ssr', 'docker-compose.override.yml', 'data/backup/backup.conf',
                 'data/backup/recipients.txt', CLE]:
-        p = WG / 'hub-server.key' if nom == CLE else HUB / nom
-        if p.exists():
+        p = emplacement(nom)
+        if present(p):
             yield nom, p
-    for sous in ['tls', 'wireguard', 'caster-conf', 'decipede', 'antex', 'updates']:
-        d = HUB / 'data' / sous
-        exiger(not d.is_symlink())
-        for racine, dirs, noms in os.walk(d):
-            dirs[:] = [] if sous in ('antex', 'updates') else [x for x in dirs if x not in ('firmware', 'caster')]
-            for nom in noms:
+
+    def parcourir(d, sous):
+        with dossier(d) as fd:
+            for nom in sorted(os.listdir(fd)):
+                if nom in ('firmware', 'caster') or nom.startswith('.sauvegarde-tmp-'):
+                    continue
                 if sous == 'antex' and (not nom.endswith('.atx') or nom == 'igs20.atx'):
                     continue
                 if sous == 'updates' and not nom.startswith('signing.key'):
                     continue
-                p = Path(racine) / nom
-                yield str(p.relative_to(HUB)), p
+                p = d / nom
+                if stat.S_ISDIR(os.stat(nom, dir_fd=fd, follow_symlinks=False).st_mode):
+                    if sous not in ('antex', 'updates'):
+                        yield from parcourir(p, sous)
+                else:
+                    yield str(p.relative_to(HUB)), p
+
+    for sous in ['tls', 'wireguard', 'caster-conf', 'decipede', 'antex', 'updates']:
+        d = HUB / 'data' / sous
+        if present(d):
+            with dossier(d.parent) as fd:
+                st = os.stat(d.name, dir_fd=fd, follow_symlinks=False)
+            if stat.S_ISDIR(st.st_mode):
+                yield from parcourir(d, sous)
+            else:
+                yield str(d.relative_to(HUB)), d
+
 
 
 def libre():
     return min(shutil.disk_usage(p).free for p in (PRIVE, HOST, DEPOT, HUB / 'backups'))
 
 
+def plafond(nom):
+    if nom == 'base.sql.gz':
+        return MAX
+    return (128 if nom.startswith('data/antex/') else 4) * MIO
+
+
+def admissible(nom):
+    if nom.startswith('data/') and nom.count('/') < 2:
+        return False
+    if not re.fullmatch(r'[A-Za-z0-9 ._+@/-]+', nom) or nom == 'data/antex/.atx':
+        return False
+    if any(x.strip() != x or x in ('', '.', '..', 'caster', 'firmware') for x in nom.split('/')):
+        return False
+    try:
+        tarfile.TarInfo(nom).tobuf(format=tarfile.USTAR_FORMAT)
+        return True
+    except ValueError:
+        return False
+
+
 def place_restauration(octets, meta):
-    # Le volume de PostgreSQL peut se trouver sur un autre disque.
+    # La nouvelle base et les index sont créés sur le volume de PostgreSQL.
     ligne = commande(DB + ['sh', '-c', 'df -Pk "$PGDATA"']).splitlines()[-1]
     libre_pg = int(ligne.split()[3]) * 1024
     besoin_pg = 2 * meta['sql_bytes'] + 128 * MIO
-    besoin = etat['needed'] + 3 * octets + besoin_pg
     if libre_pg < besoin_pg:
         return libre_pg, besoin_pg
-    return libre(), besoin
+    # Archive déjà reçue. Extraction, données filtrées et copie de retour sur le hub.
+    return libre(), 2 * octets + etat['needed']
+
+
+COPIE = re.compile(r'(?:[0-9]{8}-[0-9]{4}|avant-(?:maj|restauration)-[0-9]{8}-[0-9]{6})')
 
 
 def inventaire():
     nuits = []
-    for p in (HUB / 'backups').glob('hub-????????-????.sql.gz'):
-        m = re.fullmatch(r'hub-([0-9]{8}-[0-9]{4})\.sql\.gz', p.name)
+    for p in (HUB / 'backups').glob('hub-*.sql.gz'):
+        nom = p.name[4:-7]
         st = p.lstat()
-        if m and stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
-            nuits.append(dict(id=m[1], size=st.st_size, date=utc(st.st_mtime)))
+        if COPIE.fullmatch(nom) and stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
+            genre = ('before_update' if nom.startswith('avant-maj-') else
+                     'before_restore' if nom.startswith('avant-restauration-') else 'nightly')
+            nuits.append(dict(id=nom, size=st.st_size, date=utc(st.st_mtime), kind=genre,
+                              settings=genre == 'before_restore' and (PRIVE / nom / 'liste.json').is_file()))
     etat['nightly'] = sorted(nuits, key=lambda x: x['date'], reverse=True)
     db, migration = commande(SQL + ["SELECT pg_database_size('hub'), max(version) FROM _sqlx_migrations WHERE success"]).split(b'|')
-    config = sum(p.lstat().st_size for _, p in fichiers())
-    etat.update(free=libre(), needed=3 * (int(db) + config) + 128 * MIO)
+    config = 0
+    for nom, p in fichiers():
+        with dossier(p.parent) as fd:
+            st = os.stat(p.name, dir_fd=fd, follow_symlinks=False)
+        if stat.S_ISREG(st.st_mode) and st.st_size <= plafond(nom) and admissible(nom):
+            config += st.st_size
+    taille = next((x['size'] for x in etat['nightly'] if x['kind'] == 'nightly'), int(db) // 3)
+    etat.update(free=libre(), needed=3 * taille + 2 * config + 128 * MIO)
     t = etat.get('task')
     if t and t['state'] == 'done' and t['action'] == 'preview':
         t['free'], t['needed'] = place_restauration(t['size'], t['metadata'])
     return int(migration)
+
 
 
 def place(supplement=0):
@@ -191,13 +290,22 @@ def place(supplement=0):
         raise Refus('space')
 
 
+def reglages(source):
+    if source.startswith('avant-restauration-') and (PRIVE / source / 'liste.json').is_file():
+        avant = PRIVE / source
+        for nom in json.loads((avant / 'liste.json').read_text())['copies']:
+            yield nom, avant / nom
+    else:
+        yield from fichiers()
+
+
 def fabriquer(archive, source):
     noter(step='database', percent=10)
     base = TRAVAIL / 'base.sql.gz'
     date = utc(time.time())
     if source:
         nuit = next((x for x in etat['nightly'] if x['id'] == source), None)
-        exiger(nuit and re.fullmatch('[0-9]{8}-[0-9]{4}', source), 'expired')
+        exiger(nuit and COPIE.fullmatch(source), 'expired')
         date = nuit['date']
         with regulier(HUB / 'backups' / ('hub-' + source + '.sql.gz')) as f:
             ecrire(base, f)
@@ -209,8 +317,22 @@ def fabriquer(archive, source):
     noter(step='files', percent=50)
     sommes = {}
     with tarfile.open(archive, 'x:gz', format=tarfile.USTAR_FORMAT, compresslevel=1) as tar:
-        for nom, p in [('base.sql.gz', base), *fichiers()]:
-            with regulier(p, MAX if nom == 'base.sql.gz' else 4 * MIO) as f:
+        ignores = []
+        total = 0
+        for nom, p in [('base.sql.gz', base), *reglages(source)]:
+            try:
+                exiger(admissible(nom))
+                ouvert = regulier(p, plafond(nom))
+            except (Refus, OSError):
+                if nom in ('base.sql.gz', '.env', CLE, 'data/tls/ca.pem', 'data/tls/ca-bundle.json',
+                           'data/updates/signing.key'):
+                    raise
+                ignores.append(nom)
+                continue
+            with ouvert as f:
+                if nom != 'base.sql.gz':
+                    total += os.fstat(f.fileno()).st_size
+                    exiger(total <= 512 * MIO, 'large')
                 # Empreintes du contenu effectivement copié. Aucun uid, nom de machine ou chemin local.
                 info = tarfile.TarInfo(nom)
                 info.mode = 0o600
@@ -223,6 +345,7 @@ def fabriquer(archive, source):
                         return bloc
                 tar.addfile(info, Lecture())
                 sommes[nom] = h.hexdigest()
+        etat['task']['skipped'] = ignores
         doc = dict(format=1, version=VERSION, migration=migration, date=date, bases=bases,
                    comptes=comptes, sha256=sommes)
         manifeste = TRAVAIL / 'manifeste.json'
@@ -238,23 +361,43 @@ def verifier(archive, migration):
                              IMAGE + ['/usr/local/bin/mh-sauvegarde', VERSION, str(migration)]]))
 
 
-def reconstruire():
-    # Jamais de psql alimenté par l'archive. Les deux parties du schéma proviennent de la
-    # machine locale. Le filtre ne rend que les COPY reconnus et les compteurs des séquences.
+def reconstruire(version, migration):
+    # Pour une copie ancienne, retrouver le catalogue de sa version à partir des seuls
+    # fichiers SQL locaux. Cette base vide ne sert qu'à produire le schéma.
+    ancienne = version < migration
+    if ancienne:
+        admin = DB + ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', 'postgres', '-c']
+        commande(admin + ['CREATE DATABASE hub_restauration OWNER hub'])
+    try:
+        if ancienne:
+            commande(['docker', 'compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl',
+                      'migrate-restore', 'prepare', str(version)])
+        return assembler('hub_restauration' if ancienne else 'hub', version)
+    finally:
+        if ancienne:
+            commande(admin + ['DROP DATABASE hub_restauration WITH (FORCE)'])
+
+
+def assembler(base, version):
+    # Jamais de psql alimenté par l'archive. Les deux parties du schéma et le catalogue
+    # viennent de la même base locale. Le filtre ne rend que les COPY et les compteurs.
+    sql = DB + ['psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', base, '-c']
+    dump = DB + ['pg_dump', '-U', 'hub', '-d', base, '--no-owner']
     source = TRAVAIL / 'contenu/base.sql.gz'
     catalogue = TRAVAIL / 'catalogue'
-    catalogue.write_bytes(commande(SQL + [CATALOGUE]) + b'\n')
+    catalogue.write_bytes(commande(sql + [CATALOGUE]) + b'\n')
     donnees = TRAVAIL / 'donnees.gz'
     with donnees.open('xb') as f:
         tuyau([['bash', '-eo', 'pipefail', '-c', 'cat "$1"; gzip -dc "$2"', 'copie', catalogue, source],
                IMAGE + ['/usr/local/bin/mh-sauvegarde-sql', '--donnees'], ['gzip', '-1']], f)
     cible = TRAVAIL / 'pret.sql.gz'
     with cible.open('xb') as f:
-        tuyau([DUMP + ['--section=pre-data'], ['gzip', '-1']], f)
+        tuyau([dump + ['--section=pre-data'], ['gzip', '-1']], f)
         with donnees.open('rb') as d:
             shutil.copyfileobj(d, f, MIO)
-        tuyau([DUMP + ['--section=post-data'], ['gzip', '-1']], f)
+        tuyau([dump + ['--section=post-data'], ['gzip', '-1']], f)
     donnees.unlink()
+    (TRAVAIL / 'migration').write_text(str(version) + '\n')
     return cible
 
 # L'installation cible garde ses accès à PostgreSQL et ses choix d'exécution.
@@ -266,19 +409,44 @@ LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HU
 
 def environnement(entree, local):
     valeurs = {}
-    for ligne in entree.decode().splitlines():
-        if not ligne.strip() or ligne.lstrip().startswith('#'):
+    for ligne in entree.decode().split('\n'):
+        ligne = ligne.strip(' \t\r')
+        if not ligne or ligne.startswith('#'):
             continue
         cle, sep, valeur = ligne.partition('=')
-        exiger(sep and re.fullmatch('[A-Z][A-Z_0-9]{0,100}', cle))
-        # Une seule ligne littérale. Ne jamais charger le fichier dans l'interpréteur.
-        if not local:
-            exiger(not re.search(r'[\x00-\x1f\x60\x7f]', valeur) and '$(' not in valeur and
-                   '$' + '{' not in valeur and not valeur.endswith('\\'))
-            exiger(not valeur.startswith(("'", '"')) or
-                   (len(valeur) >= 2 and valeur[0] == valeur[-1] and valeur.count(valeur[0]) == 2))
-        valeurs[cle] = valeur
+        cle = cle.strip()
+        def invalide():
+            # Ne jamais reprendre le texte de la ligne dans un message.
+            if re.fullmatch('[A-Z][A-Z_0-9]{0,100}', cle):
+                etat['task']['setting'] = cle
+            raise Refus('setting')
+        if not sep or not re.fullmatch('[A-Z][A-Z_0-9]{0,100}', cle):
+            invalide()
+        valeur = valeur.strip()
+        if re.search(r'[\x00-\x1f\x7f]', valeur):
+            invalide()
+        if valeur.startswith(("'", '"')):
+            quote = valeur[0]
+            m = re.fullmatch(r"""(['"])((?:\\.|(?!\1).)*)\1\s*(?:#.*)?""", valeur)
+            if not m:
+                invalide()
+            v = m[2].replace('\\' + quote, quote)
+            if quote == '"':
+                v = v.replace('\\\\', '\\')
+        else:
+            v = re.split(r'\s+#', valeur, maxsplit=1)[0].rstrip()
+        # Les valeurs importées sont littérales. Ne pas développer les variables
+        # Compose et conserver telles quelles les expressions propres à la cible.
+        if local:
+            valeurs[cle] = valeur
+        elif re.fullmatch('[a-zA-Z0-9:/@+=.,_-]*', v):
+            valeurs[cle] = v
+        elif v.endswith('\\') or "'" in v:
+            valeurs[cle] = '"' + v.replace('\\', '\\\\').replace('"', '\\"').replace('$', '$$') + '"'
+        else:
+            valeurs[cle] = "'" + v + "'"
     return valeurs
+
 
 
 def parametres(contenu):
@@ -287,7 +455,7 @@ def parametres(contenu):
     source = environnement((contenu / '.env').read_bytes(), False)
     exiger(all(source.get(k) for k in ('JWT_SECRET', 'MAPI_PASSWORD', 'DB_PASSWORD')), 'incomplete')
     for nom in ('data/tls/ca.pem', 'data/tls/ca-bundle.json', 'data/updates/signing.key'):
-        if (HUB / nom).exists():
+        if present(HUB / nom):
             exiger((contenu / nom).is_file() and (contenu / nom).stat().st_size, 'incomplete')
     if source.get('WG_ENABLE') == '1':
         exiger((contenu / CLE).is_file() and (contenu / 'data/wireguard/peers.conf').is_file(), 'incomplete')
@@ -303,11 +471,15 @@ def parametres(contenu):
     resultat = {'.env': ''.join(f'{k}={v}\n' for k, v in ici.items()).encode()}
     if (contenu / '.env.ssr').exists():
         ssr = environnement((contenu / '.env.ssr').read_bytes(), False)
-        exiger(all(k.startswith('SSR_') for k in ssr))
+        for k in ssr:
+            if not k.startswith('SSR_'):
+                etat['task']['setting'] = k
+                raise Refus('setting')
+        resultat['.env.ssr'] = ''.join(f'{k}={v}\n' for k, v in ssr.items()).encode()
     if (contenu / CLE).exists():
         cle = (contenu / CLE).read_bytes().strip()
         exiger(re.fullmatch(rb'[A-Za-z0-9+/]{43}=', cle))
-        exiger((WG / 'wghub.base').is_file(), 'tunnel')
+        exiger(present(WG / 'wghub.base'), 'tunnel')
         with regulier(WG / 'wghub.base', 4 * MIO) as f:
             configuration, n = re.subn(rb'(?m)^PrivateKey[ \t]*=[^\n]*', b'PrivateKey = ' + cle, f.read())
             exiger(n == 1)
@@ -327,46 +499,66 @@ def emplacement(nom):
     return HUB / nom
 
 
-def poser_fichier(p, contenu, proprietaire):
-    # Marcher par descripteurs pour ne pas suivre les liens d'un volume partagé.
-    parent = WG if p.parent == WG else HUB
-    chemin = p.relative_to(parent)
-    flags = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
-    fd = os.open(parent, flags)
-    try:
-        for part in chemin.parts[:-1]:
-            try:
-                os.mkdir(part, mode=0o700, dir_fd=fd)
-                os.chown(part, proprietaire, -1, dir_fd=fd, follow_symlinks=False)
-            except FileExistsError:
-                pass
-            suivant = os.open(part, flags, dir_fd=fd)
-            os.close(fd)
-            fd = suivant
-        cible = Path('/proc/self/fd') / str(fd) / chemin.name
+def poser_fichier(p, contenu, proprietaire, mode, groupe):
+    with dossier(p.parent, creation=proprietaire) as fd:
+        cible = Path('/proc/self/fd') / str(fd) / p.name
         if contenu is None:
             cible.unlink(missing_ok=True)
+            os.fsync(fd)
         else:
-            ecrire(cible, contenu, proprietaire)
-    finally:
-        os.close(fd)
+            ecrire(cible, contenu, proprietaire, mode, groupe)
 
 
-def annuler():
-    ancien = PRIVE / (TRAVAIL / 'avant').read_text()
-    for nom, proprietaire in reversed(json.loads((ancien / 'liste.json').read_text())):
-        copie = ancien / nom
-        poser_fichier(emplacement(nom), copie.read_bytes() if copie.exists() else None, proprietaire)
+JOURNAL = PRIVE / 'reprise.json'
+COMPOSE = ['docker', 'compose']
+ADMIN = DB + ['psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', 'postgres', '-c']
+CRITIQUES = ['backoffice', 'caster']
+ANNEXES = ['qc', 'transform', 'ppp', 'ssr', 'vbsd', 'host', 'ginan']
+
+
+def etape(j, phase):
+    j['phase'] = phase
+    ecrire(JOURNAL, json.dumps(j).encode())
+
+
+def commencer():
+    copie = HUB / sys.argv[2]
+    avant = copie.name[4:-7]
+    exiger(COPIE.fullmatch(avant) and avant.startswith('avant-restauration-'))
+    services = sys.argv[3:]
+    exiger(set(CRITIQUES) <= set(services) <= set(CRITIQUES + ANNEXES))
+    # Les OID ne changent pas lors du renommage, même si la confirmation de
+    # COMMIT est perdue. Seul PostgreSQL décide quel état est en service.
+    ids = commande(ADMIN + ["SELECT oid FROM pg_database WHERE datname IN "
+                           "('hub','hub_restauration') ORDER BY datname"]).split()
+    exiger(len(ids) == 2)
+    with regulier(copie) as f:
+        os.fsync(f.fileno())
+    synchroniser(copie.parent)
+    etape(dict(avant=avant, services=services, ancien=int(ids[0]), nouveau=int(ids[1])), 'arret')
+
+
+def annuler(avant):
+    for nom, *droits in reversed(json.loads((avant / 'liste.json').read_text())['pose']):
+        copie = avant / nom
+        poser_fichier(emplacement(nom), copie.read_bytes() if copie.exists() else None, *droits)
+
+
+def mode_initial(nom):
+    if (nom.startswith(('data/antex/', 'data/decipede/', 'data/caster-conf/')) or
+            nom.startswith('data/tls/') and (nom.endswith(('.crt', '.cer', '.pub')) or
+            Path(nom).name in ('ca.pem', 'cert.pem', 'chain.pem', 'fullchain.pem', 'server.pem'))):
+        return 0o644
+    return 0o600
 
 
 def poser():
+    j = json.loads(JOURNAL.read_text())
     contenu = TRAVAIL / 'contenu'
     objets = parametres(contenu)
-    retour = PRIVE / ('avant-' + etat['task']['id'])
+    retour = PRIVE / j['avant']
     retour.mkdir(mode=0o700)
-    (TRAVAIL / 'avant').write_text(retour.name)
     noms = set(json.loads((contenu / 'manifeste.json').read_text())['sha256']) - {'base.sql.gz'}
-    # Un dépôt ne peut pas choisir les services exécutés ni rediriger les prochaines copies.
     reserves = {'docker-compose.override.yml', 'data/backup/backup.conf', 'data/backup/recipients.txt'}
     for nom in noms & reserves:
         dest = retour / 'import' / nom
@@ -376,29 +568,111 @@ def poser():
     anciens = dict(fichiers())
     retirer = {x for x in anciens if x.startswith(('data/tls/', 'data/updates/signing.key'))} - actifs
     ordre = sorted(actifs | retirer, key=lambda x: (x.endswith('peers.conf'), x))
-    liste = []
-    for nom in ordre:
+    liste, copies = [], []
+    # Conserver aussi les réglages non remplacés pour la copie avant restauration.
+    for nom in ordre + sorted(anciens.keys() - set(ordre)):
         p = emplacement(nom)
-        exiger(not p.is_symlink() and p.parent.resolve() == p.parent)
-        if p.exists():
-            dest = retour / nom
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with regulier(p, 4 * MIO) as f:
-                ecrire(dest, f)
-                proprietaire = os.fstat(f.fileno()).st_uid
+        if present(p):
+            try:
+                exiger(admissible(nom))
+                with regulier(p, plafond(nom)) as f:
+                    st = os.fstat(f.fileno())
+                    dest = retour / nom
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    ecrire(dest, f)
+                droits = [st.st_uid, st.st_mode & 0o777, st.st_gid]
+                if nom in anciens:
+                    copies.append(nom)
+            except (OSError, Refus):
+                if nom in actifs:
+                    raise
+                if nom in retirer:
+                    retirer.remove(nom)
+                continue
         else:
-            proprietaire = uid if nom.startswith('data/') else os.getuid()
-        liste.append([nom, proprietaire])
-    (retour / 'liste.json').write_text(json.dumps(liste))
-    try:
-        for nom, proprietaire in liste:
-            valeur = objets.get(nom)
-            if valeur is None and nom not in retirer:
-                valeur = (contenu / nom).read_bytes()
-            poser_fichier(emplacement(nom), valeur, proprietaire)
-    except Exception:
-        annuler()
-        raise
+            droits = [uid if nom.startswith('data/') else os.getuid(), mode_initial(nom), -1]
+        if nom in actifs or nom in retirer:
+            liste.append([nom, *droits])
+    for racine, _, _ in os.walk(retour, topdown=False):
+        synchroniser(racine)
+    ecrire(retour / 'liste.json', json.dumps(dict(pose=liste, copies=copies)).encode())
+    # La liste complète est durable avant le tout premier remplacement.
+    etape(j, 'pose')
+    for nom, *droits in liste:
+        valeur = objets.get(nom)
+        if valeur is None and nom not in retirer:
+            valeur = (contenu / nom).read_bytes()
+        poser_fichier(emplacement(nom), valeur, *droits)
+    etape(j, 'echange')
+
+
+def relancer(services):
+    commande(COMPOSE + ['up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', *services])
+
+
+def terminer():
+    """Reprise idempotente, y compris si le retour arrière est lui-même interrompu."""
+    j = json.loads(JOURNAL.read_text())
+    # La nouvelle configuration peut justement être la cause du refus de
+    # démarrer. Les commandes de secours utilisent les paramètres précédents.
+    secours = COMPOSE if j['phase'] == 'arret' else COMPOSE + ['--env-file', PRIVE / j['avant'] / '.env']
+    admin = secours + ADMIN[len(COMPOSE):]
+    oid = int(commande(admin + ["SELECT oid FROM pg_database WHERE datname='hub'"]))
+    exiger(oid in (j['ancien'], j['nouveau']))
+    nouveau = oid == j['nouveau']
+    deja_valide = j['phase'] == 'valide'
+    if nouveau and j['phase'] not in ('retour', 'valide'):
+        etape(j, 'relance')
+        noter(step='restart', percent=94)
+        try:
+            relancer(CRITIQUES)
+            commande(DB + ['pg_isready', '-U', 'hub', '-d', 'hub'])
+        except sp.CalledProcessError:
+            etape(j, 'retour')
+        else:
+            etape(j, 'valide')
+    if nouveau and j['phase'] == 'retour':
+        commande(secours + ['stop', *CRITIQUES])
+        commande(admin + ["SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE "
+                          "datname IN ('hub','hub_remplacee') AND pid <> pg_backend_pid()",
+                          '-c', 'BEGIN; ALTER DATABASE hub RENAME TO hub_restauration; '
+                          'ALTER DATABASE hub_remplacee RENAME TO hub; COMMIT;'])
+        nouveau = False
+    if not nouveau:
+        if j['phase'] != 'arret':
+            annuler(PRIVE / j['avant'])
+        relancer(CRITIQUES)
+        commande(ADMIN + ['DROP DATABASE IF EXISTS hub_restauration WITH (FORCE)'])
+    else:
+        if deja_valide:
+            relancer(CRITIQUES)
+        commande(ADMIN + ['DROP DATABASE IF EXISTS hub_remplacee WITH (FORCE)'])
+    avertissements = []
+    for service in j['services']:
+        if service in CRITIQUES:
+            continue
+        try:
+            relancer([service])
+        except sp.CalledProcessError:
+            avertissements.append(service)
+    if nouveau:
+        noter(state='done', step='ready', percent=100, services=avertissements)
+    else:
+        noter(state='failed', error='rolled_back', services=avertissements)
+    JOURNAL.unlink()
+    synchroniser(PRIVE)
+    nettoyer()
+
+
+def purger():
+    # Sous le même verrou que la publication et seulement après une reprise.
+    for dossier_tmp in (PRIVE, HOST, DEPOT, HUB):
+        for p in dossier_tmp.glob('.sauvegarde-tmp-*'):
+            p.unlink(missing_ok=True)
+    avant = [p for p in PRIVE.glob('avant-*') if p.is_dir() and not p.is_symlink() and
+             (COPIE.fullmatch(p.name) or re.fullmatch('avant-[a-f0-9]{32}', p.name))]
+    for p in sorted(avant, key=lambda x: x.stat().st_mtime_ns, reverse=True)[3:]:
+        shutil.rmtree(p)
 
 
 def nettoyer():
@@ -428,18 +702,10 @@ def travail(q, migration, precedente):
         commande(['tar', '--no-same-owner', '--no-same-permissions', '-xzf', archive, '-C', contenu])
         parametres(contenu)
         noter(step='database', percent=25)
-        pret = reconstruire()
+        pret = reconstruire(precedente['metadata']['migration'], migration)
         noter(step='swap', percent=65)
-        try:
-            commande(['bash', 'deploy/restore.sh', str(pret), '--vigie'], input=b'oui\n', pass_fds=(9,))
-            noter(step='restart', percent=94)
-            commande(DB + ['pg_isready', '-U', 'hub', '-d', 'hub'])
-        except sp.CalledProcessError as e:
-            if e.returncode == 76 or etat['task']['step'] == 'restart':
-                raise Refus('restart') from e
-            raise
-        nettoyer()
-        noter(state='done', step='ready', percent=100)
+        commande(['bash', 'deploy/restore.sh', str(pret), '--vigie'], input=b'oui\n', pass_fds=(9,))
+        exiger(JOURNAL.exists())
         return
     nettoyer()
     TRAVAIL.mkdir(mode=0o700)
@@ -452,18 +718,19 @@ def travail(q, migration, precedente):
     else:
         exiger((action == 'backup' and not source) or (action in ('preview', 'download') and source))
         taille = next((x['size'] for x in etat['nightly'] if x['id'] == source), 0)
-        place(2 * taille)
+        derniere = next((x['size'] for x in etat['nightly'] if x['kind'] == 'nightly'), 0)
+        place(3 * max(0, taille - derniere))
         fabriquer(archive, source)
     noter(step='check', percent=82)
     meta = verifier(archive, migration)
     taille = archive.stat().st_size
+    # Même contrôle avant publication d'une archive et avant toute restauration.
+    with tempfile.TemporaryDirectory(dir=TRAVAIL) as tmp:
+        commande(['tar', '--no-same-owner', '--no-same-permissions', '--exclude=base.sql.gz',
+                  '-xzf', archive, '-C', tmp])
+        parametres(Path(tmp))
     if action == 'preview':
-        exiger(meta['migration'] == migration, 'schema')
-        # Vérifier aussi la compatibilité des réglages avant d'afficher le bouton Restaurer.
-        with tempfile.TemporaryDirectory(dir=TRAVAIL) as tmp:
-            commande(['tar', '--no-same-owner', '--no-same-permissions', '--exclude=base.sql.gz',
-                      '-xzf', archive, '-C', tmp])
-            parametres(Path(tmp))
+        etat['task']['upgrade'] = meta['migration'] < migration
         dispo, besoin = place_restauration(taille, meta)
         etat['task'].update(free=dispo, needed=besoin)
     else:
@@ -477,9 +744,14 @@ def travail(q, migration, precedente):
 
 
 def traiter():
+    if JOURNAL.exists():
+        terminer()
+    purger()
     precedente = etat.get('task')
     if precedente and precedente['state'] == 'running':
-        # Le verrou a été rendu sans résultat. Ne jamais répéter une restauration.
+        # Avant le journal, aucune interruption des services n'a encore eu lieu.
+        if precedente['action'] == 'restore':
+            commande(ADMIN + ['DROP DATABASE IF EXISTS hub_restauration WITH (FORCE)'])
         nettoyer()
         noter(state='failed', error='interrupted')
     elif precedente and 0 < precedente.get('expires', 0) <= time.time():
@@ -513,9 +785,15 @@ def traiter():
         migration = inventaire()
         travail(q, migration, precedente)
     except Exception as e:
+        if JOURNAL.exists():
+            terminer()
+            return
         nettoyer()
         noter(state='failed', error=str(e) if isinstance(e, Refus) else 'failed')
         print('sauvegarde : opération refusée', etat['task']['error'], file=sys.stderr)
+    else:
+        if JOURNAL.exists():
+            terminer()
     finally:
         if q['source'] == 'upload':
             (DEPOT / 'upload.part').unlink(missing_ok=True)
@@ -532,7 +810,7 @@ def main():
         etat.update(json.loads((PRIVE / 'etat.json').read_bytes()))
     if len(sys.argv) > 1:
         exiger(etat['task']['action'] == 'restore' and etat['task']['state'] == 'running')
-        {'poser': poser, 'annuler': annuler}[sys.argv[1]]()
+        {'commencer': commencer, 'poser': poser}[sys.argv[1]]()
         return
     repertoire(DEPOT)
     fd = os.open(DEPOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

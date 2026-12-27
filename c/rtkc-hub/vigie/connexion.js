@@ -10,7 +10,7 @@
 // dans le balisage de la page.
 (function () {
   "use strict";
-  var SUITE = "accueil.html"; // page ouverte après la connexion : l'accueil Vigie
+  var SUITE = "accueil.html", RESTAURATION = "rtkc.restauration";
   var RELANCE_MS = 5000;
 
   var DISP = "'Bricolage Grotesque','IBM Plex Sans',sans-serif";
@@ -48,6 +48,7 @@
       ident: "Identifiant", mdp: "Mot de passe", entrer: "Se connecter",
       oubli: "Mot de passe oublié ? Un administrateur du réseau peut vous en donner un nouveau.",
       refusee: "Identifiant ou mot de passe incorrect. Vérifiez les majuscules, puis réessayez.",
+      restauration: "Le hub a été restauré ou est en train de l’être. Connectez-vous avec un compte et un mot de passe de la sauvegarde.",
       expiree: "Votre session est finie. Reconnectez-vous pour continuer. Ce que vous aviez déjà enregistré est gardé.",
       injoignable: "Le hub ne répond pas pour le moment. Nouvel essai automatique dans 5 secondes.",
       vide: "Entrez l’identifiant et le mot de passe.",
@@ -78,6 +79,7 @@
       ident: "Username", mdp: "Password", entrer: "Sign in",
       oubli: "Forgot your password? A network administrator can give you a new one.",
       refusee: "Wrong username or password. Check capital letters, then try again.",
+      restauration: "The hub has been restored or is being restored. Sign in with an account and password from the backup.",
       expiree: "Your session has ended. Sign in again to continue. What you had already saved is kept.",
       injoignable: "The hub is not answering right now. Automatic retry in 5 seconds.",
       vide: "Enter the username and password.",
@@ -262,6 +264,9 @@
       st.occupe = false;
       if (r.s === 200) {
         secrets.mdp = ""; secrets.code = "";
+        if (SUITE === "sauvegarde.html") {
+          try { sessionStorage.removeItem(RESTAURATION); } catch (e) { /* stockage désactivé */ }
+        }
         location.assign(SUITE);
         return;
       }
@@ -345,6 +350,17 @@
   } else if (h === "#expiree") {
     st.msg = { genre: "warn", cle: "expiree" };
     try { st.id = sessionStorage.getItem("rtkc.compte") || ""; sessionStorage.removeItem("rtkc.compte"); } catch (e) { st.id = ""; }
+  }
+  // Le remplacement de la base invalide la session et peut changer tous les comptes.
+  if (!h || h === "#expiree") {
+    try {
+      var debut = Number(sessionStorage.getItem(RESTAURATION));
+      if (debut > 0 && Date.now() >= debut && Date.now() - debut < 7200000) {
+        st.id = "";
+        st.msg = { genre: "warn", cle: "restauration" };
+        SUITE = "sauvegarde.html";
+      } else { sessionStorage.removeItem(RESTAURATION); }
+    } catch (e) { /* stockage désactivé */ }
   }
   // Pas de champ choisi d'office à l'ouverture ; l'ordre du clavier commence au menu.
   rendre();

@@ -113,13 +113,15 @@
       return ordre.indexOf(a.n)-ordre.indexOf(b.n) || rang(a.k)-rang(b.k) || String(a.k).localeCompare(String(b.k));
     });
     var bk = inv.backup, sauv = {n:"inc",t:T("inconnue","unknown")};
+    var telechargee = (Date.now() - Date.parse(d.derniereCopie)) / 1000;
     if (!vieux && Object.hasOwn(inv,"backup")) {
       var date = bk && (bk.offsite_at_utc || (bk.ok && bk.remote ? bk.at_utc : null));
       var limite = bk && bk.offsite_max_hours;
       if (!Number.isInteger(limite) || limite<1 || limite>8760) { limite = 72; }
       var age = (Date.now()-Date.parse(date))/1000;
-      if (!bk) { sauv = {n:"warn",t:T("jamais faite","never made")}; }
-      else if (bk.configured && bk.ok===false) { sauv = {n:"err",t:T("la dernière a échoué","the last one failed")}; }
+      if (bk && bk.configured && bk.ok===false) { sauv = {n:"err",t:T("la dernière a échoué","the last one failed")}; }
+      else if (telechargee >= 0 && telechargee < 30*86400) { sauv = {n:"ok",t:T("téléchargée ","downloaded ")+ilya(telechargee)}; }
+      else if (!bk) { sauv = {n:"warn",t:T("jamais faite","never made")}; }
       else if (!Number.isFinite(age)) { sauv = {n:"warn",t:T("seulement sur cette machine","only on this machine")}; }
       else if (age>limite*3600) { sauv = {n:"warn",t:T("trop ancienne, ","too old, ")+ilya(age)}; }
       else { sauv = {n:"ok",t:T("hors machine, ","off site, ")+ilya(age)}; }
@@ -155,7 +157,8 @@
       var b = x.inv.backup, reglee = b && b.configured && (b.offsite_configured || b.remote || b.offsite_at_utc), rate = b && b.configured && !b.ok;
       l.push({ k: "sauv", n: x.sauv.n, ic: IC.backup, t: !b ? T("Aucune sauvegarde.","No backup yet.") : rate ? T("La dernière sauvegarde a échoué.", "The last backup failed.") : reglee ? T("La copie hors de la machine manque ou est trop ancienne.", "The copy outside the machine is missing or too old.") : T("Vos sauvegardes sont seulement sur cette machine.", "Your backups are only on this machine."),
         d: rate ? T("Rien de nouveau n’est mis à l’abri depuis.", "Nothing new has been put in safety since.") : T("Si son disque lâche, le hub et ses copies récentes partent ensemble.", "If its disk fails, the hub and its recent copies go together."),
-        a: x.ad ? '<a href="sauvegarde.html">' + T("Sauvegarde et restauration", "Backup and restore") + "</a>" : "" });
+        a: x.ad ? (rate ? '<a href="sauvegarde.html">' + T("Sauvegarde et restauration", "Backup and restore") :
+          '<a href="sauvegarde.html#sauv-ordinateur">' + T("Sauvegarder sur mon ordinateur", "Back up to my computer")) + "</a>" : "" });
     }
     if (x.bride) { l.push({ k: "bride", n: "err", ic: IC.temp, t: T("La machine se bride.", "The machine is slowing itself down."), d: T("Alimentation trop faible ou trop de chaleur. Utiliser l’alimentation officielle, un câble court, et dégager le boîtier.", "Weak power supply or too much heat. Use the official power supply, a short cable, and clear the case."), a: "" }); }
     if (!x.svc.length) { l.push({ k: "svc", n: "warn", ic: IC.host, t: T("L’état des services est inconnu.", "The state of the services is unknown."), d: T("L’agent de la machine n’a pas pu lire Docker.", "The machine agent could not read Docker."), a: "" }); }
@@ -433,6 +436,10 @@
       var L = function(p){return S.lire(api,"/api/v1/"+p);};
       var r = await Promise.all([api("/api/v1/me"),L("host?detail=c"),L("host/history?hours=24"),L("host/redundancy"),L("overview")]);
       var d = {me:r[0],host:r[1],histoire:r[2],red:r[3],ov:r[4]};
+      if (d.me.role === "admin") {
+        var copies = await api("/api/v1/host/backups").catch(function () { return null; });
+        d.derniereCopie = copies && copies.last_download_utc;
+      }
       var cs = servicesLus(d.host?.last?.data?.containers);
       var arret = cs.filter(function(c){return etatLu(c) && c.state!=="running";}).map(function(c){return c.service;});
       if (arret.includes("vbsd")) {d.vbsOff = (await L("vbs"))?.enabled === false;}

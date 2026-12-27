@@ -1840,15 +1840,21 @@ $(B)/test-sauvegarde-sql-san: src/sauvegarde_sql.c | $(B)
 sauvegarde-check: $(B)/test-sauvegarde-san $(B)/test-sauvegarde-sql-san
 	$(B)/test-sauvegarde-san
 	$(PYTHON) -I tools/test_sauvegarde_sql.py $(B)/test-sauvegarde-sql-san
+	$(PYTHON) -I tools/test_agent_sauvegarde.py
+	$(PYTHON) -I ../../deploy/host/test_unites.py
 .PHONY: essai-sauvegarde-vigie
-essai-sauvegarde-vigie: $(B)/mh-backoffice-san $(B)/mh-sauvegarde $(B)/mh-sauvegarde-sql
+essai-sauvegarde-vigie: $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-sauvegarde $(B)/mh-sauvegarde-sql
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_vigie.py --c $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_ancienne.py --c $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_reprise.py --c $(B)/mh-backoffice-san
 check: essai-sauvegarde-vigie
 check: sauvegarde-check
+FUZZ_SAUVEGARDE_RUNS ?= 10000
+fuzz: fuzz-sauvegarde
 fuzz-sauvegarde: $(B)/fuzz-sauvegarde $(B)/test-sauvegarde-san
 	mkdir -p $(B)/corpus-sauvegarde
 	$(B)/test-sauvegarde-san --seed > $(B)/corpus-sauvegarde/archive
-	$(B)/fuzz-sauvegarde -runs=10000 $(B)/corpus-sauvegarde
+	$(B)/fuzz-sauvegarde -runs=$(FUZZ_SAUVEGARDE_RUNS) $(B)/corpus-sauvegarde
 
 NORMES_CC ?= gcc-14 clang-18
 normes: $(B)/gen/rovers_stats_carte.h

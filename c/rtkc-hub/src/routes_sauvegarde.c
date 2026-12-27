@@ -14,7 +14,10 @@
 #include <unistd.h>
 
 #include "comptes.h"
+#include "host.h"
 #include "log.h"
+#include "nom_hub.h"
+#include "routes_nom_hub.h"
 #include "maj_suivi.h"
 #include "outils_routes.h"
 #include "query.h"
@@ -80,8 +83,16 @@ static bool identifiant(const char *s)
 
 static bool nuit(const char *s)
 {
-	return strlen(s) == 13 && strspn(s, "0123456789") == 8 && s[8] == '-' &&
-	       strspn(s + 9, "0123456789") == 4;
+	size_t fin = 4;
+	if (!strncmp(s, "avant-maj-", 10)) {
+		s += 10;
+		fin = 6;
+	} else if (!strncmp(s, "avant-restauration-", sizeof "avant-restauration-" - 1)) {
+		s += sizeof "avant-restauration-" - 1;
+		fin = 6;
+	}
+	return strlen(s) == 9 + fin && strspn(s, "0123456789") == 8 && s[8] == '-' &&
+	       strspn(s + 9, "0123456789") == fin;
 }
 
 static int hote(void)
@@ -90,9 +101,9 @@ static int hote(void)
 	return open(p && *p ? p : "/var/lib/hub/host", LECTURE | O_DIRECTORY);
 }
 
-static int depot(const mh_ctx *c)
+static int depot(const mh_app *app)
 {
-	int fd = open(c->app->cfg.updates_dir, LECTURE | O_DIRECTORY);
+	int fd = open(app->cfg.updates_dir, LECTURE | O_DIRECTORY);
 	if (fd < 0)
 		return -1;
 	int d = openat(fd, ".sauvegarde", LECTURE | O_DIRECTORY);
@@ -130,6 +141,47 @@ static bool publier(int d, const char *nom, const json_t *objet)
 	return ok;
 }
 
+#define ENVOI "dernier-envoi.json"
+
+static time_t dernier_envoi(int d)
+{
+	json_t *v = lire(d, ENVOI);
+	time_t date = (time_t)nombre(v, "at");
+	json_decref(v);
+	return date;
+}
+
+bool mh_sauvegarde_recente(const mh_app *app)
+{
+	int d = depot(app);
+	if (d < 0)
+		return false;
+	time_t date = dernier_envoi(d), maintenant = time(nullptr);
+	close(d);
+	return date > maintenant - 30 * 86400 && date <= maintenant;
+}
+
+static void envoyee(mh_app *app)
+{
+	pthread_mutex_lock(&verrou);
+	int d = depot(app);
+	json_t *v = json_pack("{s:I}", "at", (json_int_t)time(nullptr));
+	bool ok = d >= 0 && publier(d, ENVOI, v) && fsync(d) == 0;
+	json_decref(v);
+	if (d >= 0)
+		close(d);
+	pthread_mutex_unlock(&verrou);
+	if (!ok) {
+		mh_warn("sauvegarde : date du téléchargement non enregistrée");
+		return;
+	}
+	mh_db *db = mh_db_acquire(app->db, 10000);
+	if (db) {
+		mh_alert_resolve(db, MH_HORS_MACHINE_CLE);
+		mh_db_release(app->db, db);
+	}
+}
+
 static json_t *etat(int d)
 {
 	int h = hote();
@@ -138,6 +190,11 @@ static json_t *etat(int d)
 		close(h);
 	if (!v)
 		v = json_pack("{s:[], s:n}", "nightly", "task");
+	time_t date = dernier_envoi(d);
+	struct tm tm;
+	char iso[32];
+	if (date > 0 && gmtime_r(&date, &tm) && strftime(iso, sizeof iso, "%Y-%m-%dT%H:%M:%SZ", &tm))
+		json_object_set_new(v, "last_download_utc", json_string(iso));
 	json_int_t now = (json_int_t)time(nullptr);
 	json_t *t = json_object_get(v, "task");
 	bool actif = !strcmp(texte(t, "state"), "running");
@@ -269,6 +326,41 @@ fini:
 	json_decref(r);
 }
 
+static void nom_archive(mh_ctx *c, const json_t *meta)
+{
+	char *garde = mh_nom_hub_garde(c->app);
+	const char *nom = garde ? garde : MH_NOM_HUB_DEFAUT;
+	/* ASCII pour les anciens navigateurs et nom UTF-8 encodé pour les autres.
+	 * Le séparateur de chemin n'est permis dans aucun des deux. */
+	char ascii[4 * MH_NOM_HUB_MAX + 1], utf8[12 * MH_NOM_HUB_MAX + 1];
+	size_t a = 0, u = 0;
+	const char *hex = "0123456789ABCDEF";
+	for (size_t i = 0; nom[i] && a + 1 < sizeof ascii && u + 3 < sizeof utf8; i++) {
+		unsigned char b = (unsigned char)nom[i];
+		bool simple = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') ||
+			      (b >= '0' && b <= '9') || b == '-' || b == '_';
+		ascii[a++] = simple ? (char)b : '-';
+		if (b < 128) {
+			utf8[u++] = simple ? (char)b : '-';
+		} else {
+			utf8[u++] = '%';
+			utf8[u++] = hex[b >> 4];
+			utf8[u++] = hex[b & 15];
+		}
+	}
+	free(garde);
+	ascii[a] = utf8[u] = 0;
+	const char *date = texte(meta, "date"), *version = texte(meta, "version");
+	if (strspn(date, "0123456789-") < 10 || !*version ||
+	    strspn(version, "0123456789.rc-") != strlen(version))
+		return;
+	char suffixe[96], valeur[1280];
+	snprintf(suffixe, sizeof suffixe, "-%.10s-v%.60s.tar.gz", date, version);
+	snprintf(valeur, sizeof valeur, "attachment; filename=\"%s%s\"; filename*=UTF-8''%s%s",
+		 ascii, suffixe, utf8, suffixe);
+	mh_resp_header(&c->resp, "content-disposition", valeur);
+}
+
 static void telecharger(mh_ctx *c, int64_t acteur, const char *id, const json_t *v)
 {
 	const json_t *t = json_object_get(v, "task");
@@ -292,7 +384,8 @@ static void telecharger(mh_ctx *c, int64_t acteur, const char *id, const json_t 
 		return;
 	}
 	c->resp.taille_piece = (size_t)st.st_size;
-	mh_resp_header(&c->resp, "content-disposition", "attachment; filename=\"rtkc-hub.tar.gz\"");
+	c->resp.piece_envoyee = envoyee;
+	nom_archive(c, json_object_get(t, "metadata"));
 	mh_resp_header(&c->resp, "content-type", "application/gzip");
 	mh_resp_header(&c->resp, "x-content-type-options", "nosniff");
 	mh_warn("sauvegarde : téléchargement par le compte %" PRId64 " (%zu octets)", acteur, c->resp.taille_piece);
@@ -318,7 +411,7 @@ static void traiter(mh_ctx *c, enum operation op)
 		}
 	}
 	pthread_mutex_lock(&verrou);
-	int d = depot(c);
+	int d = depot(c->app);
 	json_t *v = etat(d);
 	switch (op) {
 	case ETAT:

@@ -150,6 +150,9 @@ class Client:
         exiger(r.status in codes, f'{methode} {chemin} retourne {r.status} au lieu de {codes}')
         if not differer:
             hote.passage(self.hub)
+        if chemin == '/vigie/sauvegarde.html':
+            exiger('text/html' in r.getheader('Content-Type', ''), 'Page sans session ou avec un compte lecteur')
+            return None
         if r.status >= 400:
             return None
         if methode == 'GET' and chemin.startswith(SAUVEGARDES + '/'):
@@ -157,6 +160,7 @@ class Client:
                    and r.getheader('Content-Disposition', '').startswith('attachment')
                    and r.getheader('Content-Type') == 'application/gzip'
                    and contenu.startswith(b'\x1f\x8b'), 'Téléchargement ou protection du cache')
+            self.disposition = r.getheader('Content-Disposition')
             return contenu
         return json.loads(contenu)
 
@@ -242,16 +246,45 @@ def essai(binaire, dossiers, pg):
         meta = c.station(ac, jeton)
         exiger(meta.get('hub_instance_id') and meta.get('update_signing_key'), 'Identité initiale du hub')
         print('2. Sauvegarde, contrôle des droits et téléchargement sans mise en cache')
-        c.appel('GET', '/vigie/sauvegarde.html', vue, codes=(403,))
+        c.appel('GET', '/vigie/sauvegarde.html')
+        c.appel('GET', '/vigie/sauvegarde.html', vue)
+        c.appel('PUT', '/api/v1/branding/name', admin, {'name': 'Hub du Nord'})
+        psql(pg, "UPDATE bases SET identifier=chr(27) || chr(127) WHERE mountpoint='SAUV1'", 'hub')
+        # Éviter qu'une petite archive ne tienne entièrement dans le tampon réseau du système.
+        (a / 'data/antex/ngs20.atx').write_bytes(secrets.token_bytes(5 << 20))
+        (a / 'data/antex/antenne (1).atx').write_text('essai')
+        (a / 'data/decipede/long').write_bytes(bytes((4 << 20) + 1))
+        (a / 'data/tls/lien').symlink_to('ca.pem')
         c.appel('GET', SAUVEGARDES, codes=(401,))
         c.appel('GET', SAUVEGARDES, vue, codes=(403,))
         c.appel('POST', SAUVEGARDES, vue, {'action': 'backup'}, codes=(403,))
+        fichier_env = a / '.env'
+        valide = fichier_env.read_text()
+        fichier_env.write_text(valide + 'SMTP_URL="valeur incomplète\n')
+        invalide = c.demande(admin, 'backup')
+        echec = c.tache(admin, invalide, 'backup', 'failed')
+        exiger(echec['error'] == 'setting' and echec['setting'] == 'SMTP_URL'
+               and 'incomplète' not in str(echec), 'Erreur de réglage non expliquée')
+        fichier_env.write_text(valide)
         ident = c.demande(admin, 'backup')
         tache = c.tache(admin, ident, 'backup')
         chemin = f'{SAUVEGARDES}/{ident}'
         c.appel('GET', chemin, codes=(401,))
         c.appel('GET', chemin, vue, codes=(403,))
+        exiger(set(tache['skipped']) == {'data/antex/antenne (1).atx', 'data/decipede/long', 'data/tls/lien'},
+               'Fichiers écartés non signalés')
+        connexion = http.client.HTTPConnection('127.0.0.1', c.port, timeout=30)
+        connexion.request('GET', chemin, headers={'Authorization': 'Bearer ' + admin})
+        lecture = connexion.getresponse()
+        exiger(lecture.status == 200 and len(lecture.read(1024)) == 1024, 'Début du transfert')
+        lecture.close()
+        connexion.close()
+        exiger(not c.appel('GET', SAUVEGARDES, admin).get('last_download_utc'), 'Envoi partiel comptabilisé')
         archive = c.appel('GET', chemin, admin)
+        m = tache['metadata']
+        exiger(f"Hub-du-Nord-{m['date'][:10]}-v{m['version']}.tar.gz" in c.disposition,
+               'Le nom du fichier doit indiquer le hub, la date et la version')
+        exiger(c.appel('GET', SAUVEGARDES, admin).get('last_download_utc'), 'Envoi complet non enregistré')
         exiger(len(archive) == tache['size'], 'Taille du fichier téléchargé')
         # Le minuteur ne dépend pas d'un onglet resté ouvert.
         prive = a / 'data/backup/.vigie/etat.json'
@@ -268,6 +301,11 @@ def essai(binaire, dossiers, pg):
         hote.passage(a)
         nuits = c.appel('GET', SAUVEGARDES, admin)['nightly']
         exiger(len(nuits) == 1 and nuits[0]['size'] == len(copie) and nuits[0]['id'] == nuit, 'Copies de nuit')
+        avant = 'avant-maj-20261118-035959'
+        (a / 'backups' / f'hub-{avant}.sql.gz').write_bytes(copie)
+        hote.passage(a)
+        ident = c.demande(admin, 'preview', source=avant)
+        c.tache(admin, ident, 'preview')
         ident = c.demande(admin, 'download', source=nuit)
         c.tache(admin, ident, 'download')
         c.appel('GET', f'{SAUVEGARDES}/{ident}', admin)
@@ -334,6 +372,10 @@ def essai(binaire, dossiers, pg):
     hote.passage(b)
     journal(b, 'neuf', confidentiel)
     exiger(any((b / 'backups').glob('hub-avant-restauration-*.sql.gz')), 'Copie de retour absente')
+    exiger(psql(pg, "SELECT identifier = chr(27) || chr(127) FROM bases WHERE mountpoint='SAUV1'", 'hub')
+           == 't', 'Les caractères ESC et DEL doivent traverser la sauvegarde')
+    exiger((b / 'data/antex/ngs20.atx').stat().st_size == 5 << 20 and
+           (b / 'data/antex/ngs20.atx').stat().st_mode & 0o777 == 0o644, 'Taille et droits de la calibration')
     restauree = lire_env(b)
     exiger(restauree['DB_PASSWORD'] == nouvelle['DB_PASSWORD']
            and all(restauree[k] == origine[k] for k in ('JWT_SECRET', 'MAPI_PASSWORD', 'HOST_AGENT_TOKEN')),

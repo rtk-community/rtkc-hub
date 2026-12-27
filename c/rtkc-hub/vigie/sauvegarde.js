@@ -7,65 +7,98 @@
   "use strict";
   var S = Systeme, esc = Vigie.esc, URL_COPIES = "/api/v1/host/backups", TRANCHE = 2 * 1024 * 1024;
   var minuterie, lecture = 0, local = null, incident = null, muet = false;
+  var avance, animation, dateCopie, suivreAction = false, ancreVue = false;
+  var RESTAURATION = "rtkc.restauration", TELECHARGER = "rtkc.telecharger", demandeFichier;
+  var DOC = "https://github.com/rtk-community/rtkc-hub/blob/main/docs/exploitation.md#sauvegarde-chiffrée-locale-et-distante-jalon-10";
   var T = {
     fr: {
       titre: "Sauvegarde et restauration", intro: "Conservez une copie du hub pour le remettre en service sur une autre machine.",
-      interdit: "Cette page est réservée à l’administrateur.", indisponible: "L’agent de la machine est indisponible.",
-      lecture: "Impossible de lire les sauvegardes.", relire: "Réessayer", libre: "Place libre", besoin: "Place nécessaire",
-      copier: "Sauvegarder", maintenant: "Sauvegarder maintenant", contenu: "Base de données, comptes, réglages, clés et certificats. Les enregistrements sont exclus.",
-      alerte: "Ce fichier contient les mots de passe et les clés du hub. Gardez-le en lieu sûr.",
-      prendre: "Télécharger", limite: "Disponible jusqu’au", lire: "Vérifier", choisir: "Choisir un fichier",
-      ouvrir: "Restaurer", source: "Choisissez une archive du hub ou vérifiez une copie de nuit dans la liste. Vous pourrez en consulter le contenu avant de confirmer.",
-      taille: "Taille maximale", nuits: "Copies de nuit", aucune: "Aucune copie de nuit disponible.",
-      note: "Chaque copie contient la base de données de cette nuit. Le hub y ajoute les réglages et les clés actuels pour préparer l’archive.",
+      interdit: "Cette page est réservée à l’administrateur.", indisponible: "Le hub ne peut pas faire de sauvegarde pour le moment. Le service de la machine ne répond pas. Réessayez dans 5 minutes.",
+      preparation: "Le service de sauvegarde se prépare. Patientez quelques minutes.", mfa: "Activez la double authentification dans votre compte pour accéder aux sauvegardes.",
+      lecture: "Impossible de lire les sauvegardes.", relire: "Réessayer", place: function (libre, besoin) { return "Il reste " + libre + ". Une sauvegarde demande " + besoin + "."; },
+      placeRequise: function (libre, besoin) { return "Il reste " + libre + ". Cette opération demande " + besoin + "."; },
+      copier: "Sauvegarder", maintenant: "Sauvegarder sur mon ordinateur", contenu: "Base de données, comptes, réglages, clés et certificats. Les enregistrements sont exclus.",
+      alerte: "Le fichier de sauvegarde contient les mots de passe et les clés du hub. Gardez-le en lieu sûr, ailleurs que sur cette machine.",
+      conseil: "Téléchargez une sauvegarde et rangez-la sur un autre appareil.", doc: "Automatiser la copie hors de la machine",
+      derniere: "Dernière sauvegarde téléchargée", jamais: "Aucun téléchargement complet enregistré.",
+      recu: "Le dernier téléchargement complet date de moins de 30 jours.", rappel: "Téléchargez une nouvelle copie au moins tous les 30 jours.",
+      secours: "Si le téléchargement ne démarre pas, utilisez ce lien.",
+      nuitOk: "Copie de nuit réussie", nuitEchec: "La copie de nuit a échoué", nuitAbsente: "Aucune copie de nuit enregistrée.",
+      nuitInconnue: "État de la copie de nuit inconnu.", nuitDesactivee: "La copie chiffrée de nuit n’est pas configurée.",
+      causes: { destination: "Vérifiez la destination de la copie distante.", chiffrement: "Vérifiez les clés de chiffrement.",
+        dossier: "Vérifiez que le dossier de sauvegarde est accessible.", base: "La base de données n’a pas pu être copiée.",
+        reglage: "Vérifiez les réglages de la copie automatique.", autre: "Consultez le journal de la copie de nuit sur la machine." },
+      omis: "Fichiers laissés de côté", services: "Services à vérifier après la restauration", suite: "Toujours en cours",
+      niveau: "Cette copie vient d’une version antérieure. Elle sera mise à niveau.", avantMaj: "Avant la mise à jour du ", avantRestauration: "Avant la restauration du ",
+      prendre: "Télécharger", limite: "Disponible jusqu’au", lire: "Restaurer cette copie", choisir: "Choisir un fichier",
+      ouvrir: "Restaurer", source: "Choisissez un fichier de sauvegarde, ou une copie de nuit dans la liste. Vous verrez son contenu avant de confirmer.",
+      taille: "Taille maximale", nuits: "Copies disponibles sur la machine", aucune: "Aucune copie disponible.",
+      note: "Les copies de nuit et d’avant mise à jour utilisent les réglages et les clés actuels.",
+      anciens: "avec les réglages de cette date", actuels: "avec les réglages actuels",
       total: "Place totale", date: "Date", version: "Version du hub", bases: "Bases", comptes: "Comptes",
-      confirmer: "Restaurer le hub ?", consequence: "Les données et les réglages actuels seront remplacés. Le hub redémarrera et vous devrez peut-être vous reconnecter.",
+      confirmer: "Restaurer le hub ?", consequence: "Les données et les réglages actuels seront remplacés. Le hub redémarrera. Vous devrez vous reconnecter avec un compte de cette sauvegarde.",
       attente: "Le hub ne répond plus. Nouvelle tentative automatique…", retour: "Le hub redémarre. Reconnexion en cours…",
       actions: { backup: "Sauvegarde", restore: "Restauration", upload: "Envoi du fichier", preview: "Vérification du fichier", download: "Préparation du téléchargement" },
-      etapes: { wait: "En attente de l’agent", database: "Base de données", files: "Fichiers et réglages", check: "Vérification de l’archive",
+      etapes: { wait: "En attente de la machine", database: "Base de données", files: "Fichiers et réglages", check: "Vérification de l’archive",
         ready: "Archive prête", swap: "Remplacement des données", restart: "Redémarrage du hub" },
       autre: "Cette opération a été demandée par un autre administrateur.",
       fini: "Restauration terminée.", verifie: "Archive vérifiée", erreur: "Échec",
       erreurs: {
         busy: "Une opération est déjà en cours. Attendez la fin avant de réessayer.",
         space: "Place insuffisante.", invalid: "Ce fichier est endommagé ou son format est incorrect.",
-        incomplete: "L’archive est incomplète.", newer: "L’archive vient d’une version plus récente du hub.",
+        incomplete: "L’archive est incomplète.", newer: "L’archive vient d’une version plus récente du hub. Mettez le hub à jour avant de restaurer cette copie.",
         large: "Le fichier est trop volumineux.", expired: "Le fichier temporaire a expiré. Préparez-le à nouveau.",
-        schema: "Cette copie nécessite une autre version du schéma de la base.",
-        tunnel: "Les réglages WireGuard de la machine ne correspondent pas au tunnel de cette copie.",
-        restart: "La base a été remplacée. Le redémarrage du hub reste à vérifier.",
-        failed: "L’opération a échoué.", interrupted: "L’opération a été interrompue. Vérifiez son état avant de recommencer.",
-        unavailable: "L’agent de la machine est indisponible.", forbidden: "Cette opération est réservée à l’administrateur."
+        rolled_back: "Le hub est revenu à son état précédent. Vérifiez la sauvegarde avant de réessayer.",
+        setting: "Vérifiez ce réglage du hub avant de réessayer.",
+        tunnel: "Cette sauvegarde utilise un réseau privé (VPN) réglé autrement sur cette machine. Rien n’a été changé.",
+        restart: "Les données sont restaurées, mais le hub n’a pas confirmé son redémarrage. Attendez 5 minutes puis rechargez la page.",
+        failed: "L’opération n’a pas abouti. Vos données n’ont pas été modifiées. Réessayez.", interrupted: "L’opération a été interrompue. Vérifiez son état avant de recommencer.",
+        unavailable: "Le service de la machine ne répond pas. Réessayez dans 5 minutes.", forbidden: "Cette opération est réservée à l’administrateur."
       }
     },
     en: {
       titre: "Backup and restore", intro: "Keep a copy of the hub so you can bring it back online on another machine.",
-      interdit: "This page is for administrators only.", indisponible: "The host agent is unavailable.",
-      lecture: "Could not read the backup list.", relire: "Try again", libre: "Free space", besoin: "Space required",
-      copier: "Back up", maintenant: "Back up now", contenu: "Database, accounts, settings, keys and certificates. Recordings are excluded.",
-      alerte: "This file contains the hub’s passwords and keys. Keep it in a safe place.",
-      prendre: "Download", limite: "Available until", lire: "Check", choisir: "Choose a file",
-      ouvrir: "Restore", source: "Choose a hub archive or check a nightly copy from the list. You can review its contents before confirming.",
-      taille: "Maximum size", nuits: "Nightly copies", aucune: "No nightly copies available.",
-      note: "Each copy contains that night’s database. The hub adds current settings and keys when preparing the archive.",
+      interdit: "This page is for administrators only.", indisponible: "The hub cannot make a backup right now. The service on the machine is not responding. Try again in 5 minutes.",
+      preparation: "The backup service is starting. Wait a few minutes.", mfa: "Enable two-factor authentication in your account to access backups.",
+      lecture: "Could not read the backup list.", relire: "Try again", place: function (libre, besoin) { return libre + " free. A backup needs " + besoin + "."; },
+      placeRequise: function (libre, besoin) { return libre + " free. This operation needs " + besoin + "."; },
+      copier: "Back up", maintenant: "Back up to my computer", contenu: "Database, accounts, settings, keys and certificates. Recordings are excluded.",
+      alerte: "The backup file contains the hub’s passwords and keys. Keep it safe, somewhere other than this machine.",
+      conseil: "Download a backup and store it on a different device.", doc: "Automate off-site backups",
+      derniere: "Last backup downloaded", jamais: "No completed downloads recorded.",
+      recu: "The last completed download was less than 30 days ago.", rappel: "Download a fresh copy at least every 30 days.",
+      secours: "If the download does not start, use this link.",
+      nuitOk: "Nightly copy successful", nuitEchec: "The nightly copy failed", nuitAbsente: "No nightly copy recorded.",
+      nuitInconnue: "Nightly copy status unknown.", nuitDesactivee: "Encrypted nightly backups are not configured.",
+      causes: { destination: "Check the remote backup destination.", chiffrement: "Check the encryption keys.",
+        dossier: "Check that the backup folder is accessible.", base: "The database could not be copied.",
+        reglage: "Check automatic backup settings.", autre: "Check the nightly backup log on the machine." },
+      omis: "Files left out", services: "Services to check after the restore", suite: "Still in progress",
+      niveau: "This copy is from an earlier version. It will be upgraded.", avantMaj: "Before the update on ", avantRestauration: "Before the restore on ",
+      prendre: "Download", limite: "Available until", lire: "Restore this copy", choisir: "Choose a file",
+      ouvrir: "Restore", source: "Choose a backup file, or a nightly copy from the list. You will see its contents before confirming.",
+      taille: "Maximum size", nuits: "Copies available on the machine", aucune: "No copies available.",
+      note: "Nightly and pre-update copies use current settings and keys.",
+      anciens: "with the settings saved at that time", actuels: "with current settings",
       total: "Total space", date: "Date", version: "Hub version", bases: "Bases", comptes: "Accounts",
-      confirmer: "Restore the hub?", consequence: "Current data and settings will be replaced. The hub will restart and you may need to sign in again.",
+      confirmer: "Restore the hub?", consequence: "Current data and settings will be replaced. The hub will restart. You will need to sign in again with an account from this backup.",
       attente: "The hub is not responding. Retrying automatically…", retour: "The hub is restarting. Reconnecting…",
       actions: { backup: "Backup", restore: "Restore", upload: "Uploading file", preview: "Checking file", download: "Preparing download" },
-      etapes: { wait: "Waiting for the host agent", database: "Database", files: "Files and settings", check: "Checking the archive",
+      etapes: { wait: "Waiting for the machine", database: "Database", files: "Files and settings", check: "Checking the archive",
         ready: "Archive ready", swap: "Replacing data", restart: "Restarting the hub" },
       autre: "Another administrator requested this operation.",
       fini: "Restore complete.", verifie: "Archive checked", erreur: "Failed",
       erreurs: {
         busy: "Another operation is in progress. Wait for it to finish before trying again.",
         space: "Insufficient space.", invalid: "The file is damaged or has the wrong format.",
-        incomplete: "The archive is incomplete.", newer: "The archive comes from a newer version of the hub.",
+        incomplete: "The archive is incomplete.", newer: "The archive comes from a newer version of the hub. Update the hub before restoring this backup.",
         large: "The file is too large.", expired: "The temporary file has expired. Prepare it again.",
-        schema: "This backup requires a different database schema.",
-        tunnel: "The machine’s WireGuard settings do not match the tunnel in this backup.",
-        restart: "The database was replaced. The hub restart still needs to be checked.",
-        failed: "The operation failed.", interrupted: "The operation was interrupted. Check its status before trying again.",
-        unavailable: "The host agent is unavailable.", forbidden: "Only an administrator can do this."
+        rolled_back: "The hub returned to its previous state. Check the backup before trying again.",
+        setting: "Check this hub setting before trying again.",
+        tunnel: "This backup uses a private network (VPN) that is set up differently on this machine. Nothing was changed.",
+        restart: "The data was restored, but the hub has not confirmed its restart. Wait 5 minutes, then reload the page.",
+        failed: "The operation did not complete. Your data was not changed. Try again.", interrupted: "The operation was interrupted. Check its status before trying again.",
+        unavailable: "The service on the machine is not responding. Try again in 5 minutes.", forbidden: "Only an administrator can do this."
       }
     }
   };
@@ -82,18 +115,43 @@
   }
   function bloquee(d) { return local || muet || !d.available || enCours(d.task) || manque(d) || Vigie.majGel(); }
   function erreur(e) {
-    var code = e.corps && (e.corps.error || e.corps.code);
+    var code = e.corps && (e.corps.code || e.corps.error);
+    if (code === "mfa_enrolment_required") { return { mfa: true }; }
     var cle = Object.hasOwn(T.fr.erreurs, code) ? code :
       ({ 400: "invalid", 403: "forbidden", 409: "busy", 413: "large", 503: "unavailable", 507: "space" })[e.statut] || "failed";
     return { error: cle, free: e.corps && e.corps.free, needed: e.corps && e.corps.needed };
   }
   function direErreur(t, x, lg) {
     var v = Object.hasOwn(t.erreurs, x.error) ? t.erreurs[x.error] : t.erreurs.failed;
-    if (x.error === "space") { v += " " + espace(t, x, lg); }
+    if (x.mfa) { return S.message("warn", '<a href="compte.html">' + t.mfa + "</a>"); }
+    if (x.error === "space") { v += " " + espace(t, x, lg, true); }
+    if (x.setting && /^[A-Z][A-Z0-9_]*$/.test(x.setting)) { v += " " + esc(x.setting); }
+    if (x.action === "restore" && (x.step === "swap" || x.step === "restart") && x.error === "failed") {
+      v = t.erreurs.interrupted;
+    }
     return S.message("err", v);
   }
-  function espace(t, d, lg) {
-    return t.libre + " " + S.octets(d.free, lg) + " · " + t.besoin + " " + S.octets(d.needed, lg);
+  function espace(t, d, lg, operation) {
+    if (!Number.isFinite(d.free) || !Number.isFinite(d.needed)) { return ""; }
+    return (operation ? t.placeRequise : t.place)(S.octets(d.free, lg), S.octets(d.needed, lg));
+  }
+  // Avance estimée : ne franchir le seuil suivant que sur confirmation de la machine.
+  function position(a) {
+    var p = Number(a.percent) || 0, maintenant = Date.now();
+    if (!enCours(a) || a.action === "upload") { return { part: p }; }
+    var cle = [a.id, a.action, a.step].join("/");
+    if (!avance || avance.cle !== cle) {
+      avance = { cle: cle, depuis: maintenant, depart: p, part: p };
+    }
+    var seuils = a.action === "restore" ? { wait: 10, check: 25, database: 65, swap: 94, restart: 100 } :
+      { wait: 10, database: 50, files: 82, check: 100 };
+    var plafond = seuils[a.step] || p;
+    var s = Math.max(0, (maintenant - avance.depuis) / 1000);
+    if (!muet) {
+      var estimation = avance.depart + Math.floor((plafond - avance.depart) * s / (s + 30));
+      avance.part = Math.max(avance.part, p, Math.min(plafond - 1, estimation));
+    }
+    return { part: avance.part, long: s >= 60 };
   }
   function progression(t, a) {
     var etat = a.state === "done" ? "succes" : a.state === "failed" ? "echec" : "en_cours";
@@ -102,10 +160,41 @@
     else if (a.state === "done") { etape = a.action === "restore" ? t.fini : a.action === "preview" ? t.verifie : t.etapes.ready; }
     else if (a.state === "failed") { etape = t.erreur + " · " + etape; }
     else if (a.action === "upload") { etape = a.detail; }
-    return { titre: t.actions[a.action], etape: etape, pourcent: a.percent, etat: etat };
+    var p = position(a);
+    if (p.long && !muet) { etape += " · " + t.suite; }
+    return { titre: t.actions[a.action], etape: etape, pourcent: p.part, etat: etat };
   }
   function date(v, lg) {
     return S.dateHeure(typeof v === "number" ? new Date(v).toISOString() : v, lg);
+  }
+  function raisonNuit(t, b) {
+    // Ne jamais recopier dans la page une erreur brute de l’hôte (chemin, destination…).
+    var motif = b.reason || b.error || "";
+    if (/space|place|espace/i.test(motif)) { return t.erreurs.space; }
+    if (/rclone|envoi vers|BACKUP_REMOTE/.test(motif)) { return t.causes.destination; }
+    if (/chiffrement|age absent/.test(motif)) { return t.causes.chiffrement; }
+    if (/dossier|disque|montage/i.test(motif)) { return t.causes.dossier; }
+    if (/copie de la base/.test(motif)) { return t.causes.base; }
+    if (/BACKUP_/.test(motif)) { return t.causes.reglage; }
+    return t.causes.autre;
+  }
+  function bilanCopies(d, lg) {
+    var t = T[lg], b = d.nuit, nuit = t.nuitInconnue, genre = "mut";
+    if (b === null) { nuit = t.nuitAbsente; }
+    else if (b && b.configured === false) { nuit = t.nuitDesactivee; }
+    else if (b && typeof b.ok === "boolean") {
+      nuit = (b.ok ? t.nuitOk : t.nuitEchec) + (b.at_utc ? " · " + date(b.at_utc, lg) : "");
+      genre = b.ok ? "ok" : "warn";
+      if (!b.ok) { nuit += ". " + raisonNuit(t, b); }
+    }
+    var age = Date.now() - Date.parse(d.last_download_utc);
+    var recente = age >= 0 && age < 30 * 86400000;
+    var derniere = Number.isFinite(age) ? date(d.last_download_utc, lg) : t.jamais;
+    return S.message(genre, nuit) + '<p><strong>' + t.derniere + "</strong> · " + derniere +
+      "<br>" + (recente ? t.recu : t.rappel) + ' ' + t.conseil + ' <a href="' + DOC + '" target="_blank" rel="noopener noreferrer">' + t.doc + "</a></p>";
+  }
+  function avertir(noms, libelle) {
+    return Array.isArray(noms) && noms.length ? S.message("warn", libelle + " · " + esc(noms.join(", "))) : "";
   }
   function resume(t, m, lg) {
     return '<div class="sauv-contenu">' + S.cle(t.date, date(m.date, lg)) + S.cle(t.version, esc(m.version || "—")) +
@@ -114,29 +203,32 @@
   function suivi(lg, d) {
     var t = T[lg], a = local || d.task;
     if (!a) { return ""; }
-    if (!local && autreCompte(d) && !enCours(a)) { return S.message("mut", t.autre); }
+    if (!local && autreCompte(d) && !enCours(a) && a.action !== "restore") { return S.message("mut", t.autre); }
     if (expire(a)) { return S.message("mut", t.erreurs.expired); }
     var h = S.progression("sauv-progression", progression(t, a));
     if (a.state === "failed") { h += direErreur(t, a, lg); }
+    h += avertir(a.services, t.services) + avertir(a.skipped, t.omis);
     if (a.state === "done" && a.action !== "restore" && identifiant(a.id)) {
       if (a.metadata) { h += resume(t, a.metadata, lg); }
       if (a.action === "preview" && !complete(a.metadata)) { return S.message("err", t.erreurs.incomplete); }
       var fin = a.expires > 0 ? '<small>' + t.limite + " " + date(a.expires * 1000, lg) + "</small>" : "";
       if (a.action === "preview") {
+        if (a.upgrade || a.metadata.upgrade) { h += S.message("mut", t.niveau); }
         if (manque(a)) { h += direErreur(t, { error: "space", free: a.free, needed: a.needed }, lg); }
         h += S.rangee(S.bouton(t.ouvrir, { act: "restore", donnee: a.id, plein: true, desactive: !!bloquee(d) || manque(a) }) + fin);
       } else {
-        h += S.rangee('<a class="sauv-lien" href="' + URL_COPIES + "/" + a.id + '" download>' +
+        h += '<p>' + t.secours + "</p>" + S.rangee('<a class="sauv-lien" id="sauv-telecharger" href="' + URL_COPIES + "/" + a.id + '" download>' +
           S.ico("telecharger", 18, null, 2) + t.prendre + "</a>" + fin);
       }
     }
-    return '<section class="p c12 sauv-suivi">' + h + "</section>";
+    return '<section class="p c12 sauv-suivi" tabindex="-1" aria-label="' + esc(t.actions[a.action]) + '">' + h + "</section>";
   }
   function liste(lg, d, stop) {
     var t = T[lg], nuits = d.nightly || [], taille = 0;
     var lignes = nuits.map(function (n) {
       taille += n.size;
-      var quand = date(n.date, lg);
+      var quand = (n.kind === "before_update" ? t.avantMaj : n.kind === "before_restore" ? t.avantRestauration : "") + date(n.date, lg);
+      if (n.kind === "before_restore") { quand += " · " + (n.settings ? t.anciens : t.actuels); }
       function bouton(act, label) {
         return S.bouton(label, { act: act, donnee: n.id, desactive: stop, attrs: ' aria-label="' + label + ' · ' + quand + '"' });
       }
@@ -150,16 +242,16 @@
   function contenu(lg, d) {
     var t = T[lg], titre = S.enTete(t.titre, t.intro, "");
     S.debut();
-    if (d.interdit) { return titre + S.message("warn", t.interdit); }
+    if (d.interdit) { return titre + (d.mfa ? direErreur(t, d, lg) : S.message("warn", t.interdit)); }
     if (d.illisible) { return titre + S.message("err", t.lecture) + S.rangee(S.bouton(t.relire, { act: "relire" })); }
-    var stop = !!bloquee(d), etat = !d.available ? S.message("warn", t.indisponible) : manque(d) ?
+    var stop = !!bloquee(d), etat = !d.available ? S.message("warn", d.at ? t.indisponible : t.preparation) : manque(d) ?
       direErreur(t, { error: "space", free: d.free, needed: d.needed }, lg) : S.bilanPage(espace(t, d, lg));
     var copie = S.panneau("c6", "disque", t.copier, "", "<p>" + t.contenu + "</p>" +
-      S.rangee(S.bouton(t.maintenant, { act: "backup", plein: true, icone: "plus", desactive: stop })));
+      S.rangee(S.bouton(t.maintenant, { act: "backup", plein: true, icone: "plus", desactive: stop, attrs: ' id="sauv-ordinateur"' })));
     var choix = S.panneau("c6", "relancer", t.ouvrir, "", "<p>" + t.source + '</p><label class="sauv-fichier">' +
       '<span>' + t.choisir + '</span><input type="file" id="sauv-fichier" aria-describedby="sauv-max"' +
       (stop ? " disabled" : "") + '></label><small id="sauv-max">' + t.taille + " · " + S.octets(d.max, lg) + "</small>");
-    return titre + '<div class="sauvegarde">' + etat + S.gele(lg) +
+    return titre + '<div class="sauvegarde">' + bilanCopies(d, lg) + etat + S.gele(lg) +
       (incident ? direErreur(t, incident, lg) : "") + (muet && !enCours(d.task) ? S.message("warn", t.attente) : "") +
       '<p class="sauv-secret">' + S.ico("attention", 18, null, 2) + t.alerte + '</p><div class="g">' +
       suivi(lg, d) + copie + choix + liste(lg, d, stop) + "</div></div>";
@@ -168,12 +260,13 @@
     var me = await api("/api/v1/me");
     if (!me || me.role !== "admin") { return { interdit: true }; }
     try {
-      var d = await api(URL_COPIES);
+      var reponses = await Promise.all([api(URL_COPIES), api("/api/v1/host").catch(function () { return null; })]);
+      var d = reponses[0], h = reponses[1];
       muet = false;
-      return d ? Object.assign(d, { adminId: me.id }) : { illisible: true };
+      return d ? Object.assign(d, { adminId: me.id, nuit: h && !h.stale ? h.state?.inventory?.backup : undefined }) : { illisible: true };
     } catch (e) {
       if (e instanceof Vigie.Muet) { throw e; }
-      return e.statut === 403 ? { interdit: true } : { illisible: true };
+      return e.statut === 403 ? { interdit: true, mfa: e.code === "mfa_enrolment_required" } : { illisible: true };
     }
   }
 
@@ -185,9 +278,11 @@
   // rafraîchir le compte, les droits et la liste à sa cadence habituelle.
   function programmer(d, o) {
     clearTimeout(minuterie);
+    clearInterval(animation);
     var n = ++lecture;
     if (local || d.interdit || d.illisible) { return; }
     var a = d.task;
+    if (enCours(a)) { animation = setInterval(function () { avancer(o, d.task); }, 1000); }
     if (enCours(a) || muet) {
       minuterie = setTimeout(async function () {
         try {
@@ -205,7 +300,7 @@
           muet = false;
         } catch (e) {
           if (n !== lecture) { return; }
-          if (e.statut === 403) { d.interdit = true; }
+          if (e.statut === 403) { d.interdit = true; d.mfa = e.code === "mfa_enrolment_required"; }
           else { muet = true; }
         }
         o.rendre();
@@ -235,6 +330,65 @@
     }
   }
 
+  // Seul l’onglet à l’origine de la demande déclenche le téléchargement,
+  // une seule fois. La date de réception complète vient toujours du hub.
+  function memoriser(cle, valeur) {
+    try {
+      if (valeur) { sessionStorage.setItem(cle, valeur); } else { sessionStorage.removeItem(cle); }
+    } catch (e) { /* navigation avec stockage désactivé */ }
+  }
+  function fichierAttendu(id) {
+    demandeFichier = id;
+    memoriser(TELECHARGER, id);
+  }
+  function centrer(element) {
+    if (!element) { return; }
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  }
+  function suite(main, d, o) {
+    var a = local || d.task, panneau = main.querySelector(".sauv-suivi");
+    var lien = panneau && panneau.querySelector("a[download]");
+    if (lien) {
+      lien.addEventListener("click", function () {
+        // Le clic peut être bloqué ou le transfert interrompu. Interroger le hub
+        // une fois, puis laisser la relecture habituelle suivre les gros fichiers.
+        var n = lecture;
+        clearTimeout(dateCopie);
+        dateCopie = setTimeout(async function () {
+          if (n !== lecture) { return; }
+          var r = await o.api(URL_COPIES).catch(function () { return null; });
+          if (n === lecture && r && r.last_download_utc && r.last_download_utc !== d.last_download_utc) {
+            d.last_download_utc = r.last_download_utc;
+            o.rendre();
+          }
+        }, 2000);
+      });
+    }
+    if (suivreAction) {
+      var fini = incident || !enCours(a);
+      var cible = fini && panneau ? lien || panneau.querySelector("button:enabled") : null;
+      if (incident) {
+        cible = main.querySelector(".sauvegarde > [role=alert]");
+        if (cible) { cible.tabIndex = -1; }
+      }
+      centrer(cible || panneau);
+      if (fini) { suivreAction = false; }
+    } else if (!ancreVue && location.hash === "#sauv-ordinateur") {
+      ancreVue = true;
+      centrer(main.querySelector("#sauv-ordinateur"));
+    }
+    if (local || !a || enCours(a)) { return; }
+    if (a.action === "restore") { memoriser(RESTAURATION, null); }
+    if (demandeFichier === undefined) {
+      try { demandeFichier = sessionStorage.getItem(TELECHARGER); } catch (e) { demandeFichier = null; }
+    }
+    if (demandeFichier && demandeFichier === a.id) {
+      fichierAttendu(null);
+      if (lien && !autreCompte(d) && !expire(a) && (a.action === "backup" || a.action === "download")) { lien.click(); }
+    }
+  }
+
   async function demander(d, o, action, source, fichier) {
     if (bloquee(d)) { return; }
     var corps = { action: action };
@@ -256,11 +410,16 @@
       if (incident) { o.rendre(); return; }
       corps.size = fichier.size;
     }
+    suivreAction = true;
+    avance = null;
+    fichierAttendu(null);
+    if (action === "restore") { memoriser(RESTAURATION, String(Date.now())); }
     local = { action: action, state: "pending", step: "wait", percent: 0, detail: "0 / " + S.octets(corps.size, o.langue()) };
     o.rendre();
     try {
       var recu = await o.api(URL_COPIES, { methode: "POST", corps: corps });
       if (!recu || !identifiant(recu.id)) { throw new Error(); }
+      if (action === "backup" || action === "download") { fichierAttendu(recu.id); }
       if (fichier) { await Vigie.ecriture(function () { return envoyer(fichier, recu.id, o); }); }
       d.task = { id: recu.id, action: fichier ? "preview" : action, state: "pending", percent: 0, step: "wait" };
     } catch (e) {
@@ -269,6 +428,7 @@
         incident = { error: "interrupted" };
       } else {
         incident = erreur(e);
+        if (action === "restore" && e.statut && e.statut !== 401) { memoriser(RESTAURATION, null); }
         if (e.statut === 401) { o.rafraichir(); }
       }
     } finally { local = null; o.rendre(); }
@@ -292,6 +452,7 @@
         }, b);
       }
     });
+    suite(main, d, o);
     var champ = main.querySelector("#sauv-fichier");
     if (champ) {
       champ.addEventListener("change", function () {

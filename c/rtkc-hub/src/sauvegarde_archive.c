@@ -12,7 +12,8 @@
 #define MEMBRES_MAX 16384u
 #define MIO UINT64_C(1048576)
 #define FICHIER_MAX (4 * MIO)
-#define CONFIG_MAX (256 * MIO)
+#define ANTEX_MAX (128 * MIO)
+#define CONFIG_MAX (512 * MIO)
 #define BASE_MAX (8192 * MIO)
 #define SQL_MAX (65536 * MIO)
 #define MANIFESTE "manifeste.json"
@@ -475,7 +476,8 @@ static int parcourir(FILE *f, json_t **doc, json_t *sommes, struct sauvegarde_in
 		uint64_t taille;
 		if (dernier || !entete(b, nom, &taille) || json_object_get(sommes, nom))
 			return SAUVEGARDE_INVALIDE;
-		if (taille > (!strcmp(nom, BASE) ? BASE_MAX : FICHIER_MAX))
+		uint64_t limite = commence(nom, "data/antex/") ? ANTEX_MAX : FICHIER_MAX;
+		if (taille > (!strcmp(nom, BASE) ? BASE_MAX : limite))
 			return SAUVEGARDE_LIMITE;
 		if (!taille && (!strcmp(nom, MANIFESTE) || !strcmp(nom, BASE) || !strcmp(nom, ".env")))
 			return SAUVEGARDE_INCOMPLETE;

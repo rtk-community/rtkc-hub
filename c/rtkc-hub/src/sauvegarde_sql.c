@@ -229,7 +229,7 @@ static bool donnees(struct filtre *f, const char *s)
 			if (++colonne > f->copie.colonnes)
 				return false;
 			debut = p + 1;
-		} else if ((unsigned char)*p < 32 || *p == 127)
+		} else if (*p == '\r' || *p == '\n')
 			return false;
 	}
 	if (colonne != f->copie.colonnes)

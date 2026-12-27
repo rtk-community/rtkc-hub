@@ -8,6 +8,7 @@ const path = require('node:path');
 const dir = path.resolve(process.argv[2] || 'c/rtkc-hub/vigie');
 const essai = require(path.resolve(dir, '../../../scripts/vigie-ergonomie.cjs'));
 
+const piece = {chemin:'/api/v1/host/backups/'+'a'.repeat(32), nom:'Hub-20261118-v1.7.3.tar.gz', contenu:'copie fictive'};
 essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
   const route = '/api/v1/host/backups', id = 'a'.repeat(32), suivant = 'b'.repeat(32);
   const tranche = 2 * 1024 * 1024, ancre = '20261118-0315';
@@ -24,27 +25,36 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
   const copie = main.locator('.sauvegarde .p.c6 button');
   const lignes = main.locator('.sauv-nuits li'), fichier = main.locator('#sauv-fichier');
   const lien = main.locator('a[download]'), valider = main.locator('.sauv-suivi button');
-  let etat, envois, segments, lectures, unePanne, refus;
+  let etat, envois, segments, lectures, unePanne, refus, telechargements, sortie;
   let nombre = 0;
   const echecs = [];
   async function cas(nom, action) {
     nombre++;
     etat = initial(); envois = []; segments = []; lectures = 0; unePanne = false; refus = 0;
+    telechargements = []; sortie = false;
     api['/api/v1/me'].role = 'admin';
     try { await action(); }
     catch (e) { echecs.push(nom + ' — ' + e.message); }
   }
   await page.addInitScript(() => {
-    localStorage.setItem('rtkc.lang', new URLSearchParams(location.search).get('lg') || 'fr');
+    const langue = new URLSearchParams(location.search).get('lg');
+    if (langue) localStorage.setItem('rtkc.lang', langue);
   });
+  page.on('download', fichier => telechargements.push(new URL(fichier.url()).pathname));
   await page.route('**/api/v1/host/backups**', async r => {
     const req = r.request(), url = new URL(req.url());
     if (url.origin !== new URL(page.url()).origin) return r.fallback();
     if (req.method() === 'GET' && url.pathname === route) {
       lectures++;
+      if (etat.mfa) return r.fulfill({status:403,json:{code:'mfa_enrolment_required'}});
+      if (sortie && etat.task?.action === 'restore') {
+        sortie = false;
+        return r.fulfill({ status: 401, json:{code:'unauthorized'} });
+      }
       if (unePanne) { unePanne = false; return r.fulfill({ status: 502, body: '' }); }
       return r.fulfill({ json: etat });
     }
+    if (req.method() === 'GET' && url.pathname === piece.chemin) return r.continue();
     if (req.method() === 'POST' && url.pathname === route) {
       const obj = req.postDataJSON();
       envois.push(obj);
@@ -63,6 +73,10 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
     erreurs.push(req.method() + ' ' + url.pathname);
     return r.abort();
   });
+  await page.route('**/api/v1/auth/login', async r => {
+    if (r.request().method() !== 'POST' || new URL(r.request().url()).origin !== new URL(page.url()).origin) return r.fallback();
+    return r.fulfill({json:{ok:true}});
+  });
   async function ouvrirPage(lg, nom = 'sauvegarde') {
     await ouvrir(nom + '.html?lg=' + lg);
     assert.equal(await page.locator('html').getAttribute('lang'), lg);
@@ -78,7 +92,7 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
     await cas(vue + 'navigation et espace', async () => {
       await ouvrirPage(lg);
       await bloc.locator('nav a[href="mises-a-jour.html"] + a[href="sauvegarde.html"][aria-current="page"]').waitFor();
-      assert.equal(await copie.innerText(), fr ? 'Sauvegarder maintenant' : 'Back up now');
+      assert.equal(await copie.innerText(), fr ? 'Sauvegarder sur mon ordinateur' : 'Back up to my computer');
       assert.match(await main.innerText(), fr ? /mots de passe et les clés du hub/ : /passwords and keys/);
       assert.match(await main.innerText(), fr ? /3 Mo/ : /3 MB/);
       assert.equal(await lignes.count(), 2);
@@ -102,15 +116,28 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
     });
     await cas(vue + 'agent absent', async () => {
       etat.available = false;
+      etat.at = apres(-600);
       await ouvrirPage(lg);
-      assert.match(await main.innerText(), fr ? /agent de la machine est indisponible/ : /agent is unavailable/);
+      assert.match(await main.innerText(), fr ? /service de la machine ne répond pas.*5 minutes/ : /service on the machine is not responding.*5 minutes/);
       assert.ok(await copie.isDisabled());
       assert.ok(await lignes.first().locator('button').first().isDisabled());
     });
     await cas(vue + 'sauvegarde immédiate', async () => {
       await ouvrirPage(lg);
-      await copie.click();
+      const [copieLocale] = await Promise.all([page.waitForEvent('download',{timeout:4500}),copie.click()]);
       await lien.waitFor();
+      assert.equal(copieLocale.suggestedFilename(),piece.nom);
+      assert.equal(await require('node:fs/promises').readFile(await copieLocale.path(),'utf8'),piece.contenu);
+      assert.ok(await lien.evaluate(a => document.activeElement === a), 'lien de secours au clavier');
+      if (fr && width === 390) {
+        assert.match(await main.innerText(), /Aucun téléchargement complet/);
+        etat.last_download_utc = '2024-07-26T14:00:00Z';
+        await main.getByText(/Dernière sauvegarde téléchargée.*2024/).first().waitFor();
+        assert.equal(await lien.count(),1);
+      }
+      await page.reload();
+      await lien.waitFor();
+      assert.deepEqual(telechargements, [route + '/' + id], 'un seul envoi, aucun nouvel envoi au rechargement');
       assert.deepEqual(envois, [{ action: 'backup' }]);
       assert.equal(await lien.getAttribute('href'), route + '/' + id);
       assert.equal(await barre.getAttribute('aria-valuenow'), '100');
@@ -118,8 +145,10 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
     });
     await cas(vue + 'téléchargement de nuit', async () => {
       await ouvrirPage(lg);
-      await lignes.first().locator('button').first().click();
+      await Promise.all([page.waitForEvent('download',{timeout:4500}),lignes.first().locator('button').first().click()]);
       await lien.waitFor();
+      assert.deepEqual(telechargements,[piece.chemin]);
+      assert.ok(await lien.evaluate(a => document.activeElement === a));
       assert.deepEqual(envois, [{ action: 'download', source: ancre }]);
       assert.equal(await lien.getAttribute('href'), route + '/' + id);
       assert.equal(await valider.count(), 0);
@@ -133,6 +162,7 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       await largeur();
       const dialog = page.getByRole('dialog');
       await valider.click();
+      assert.match(await dialog.innerText(), fr ? /reconnecter avec un compte de cette sauvegarde/ : /sign in again with an account from this backup/);
       await dialog.locator('.pied button').first().click();
       await dialog.waitFor({ state: 'detached' });
       assert.deepEqual(envois, [{ action: 'preview', source: ancre }]);
@@ -225,6 +255,95 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
     await main.getByText('Restauration terminée.', { exact: true }).waitFor();
     assert.deepEqual(envois, []);
   });
+  for (const lg of ['fr','en']) {
+    const fr = lg === 'fr';
+    await page.setViewportSize({width:390,height:780});
+    await cas(lg+' · premier démarrage et double authentification', async () => {
+      etat.available = false;
+      await ouvrirPage(lg);
+      assert.match(await main.innerText(),fr ? /service de sauvegarde se prépare/ : /backup service is starting/);
+      assert.ok(await copie.isDisabled());
+      etat.mfa = true;
+      await ouvrir('sauvegarde.html?lg='+lg);
+      await main.locator('a[href="compte.html"]').waitFor({timeout:2000});
+      assert.match(await main.innerText(),fr ? /double authentification/ : /two-factor authentication/);
+      assert.equal(await main.locator('button,input').count(),0);
+      assert.deepEqual(envois,[]);
+    });
+    await cas(lg+' · noms des copies, place, aide et dernier téléchargement', async () => {
+      Object.assign(etat.nightly[0],{kind:'before_update',id:'avant-maj-20261118-031500'});
+      Object.assign(etat.nightly[1],{kind:'before_restore',id:'avant-restauration-20261117-030000',settings:true});
+      etat.last_download_utc = '2024-07-26T14:00:00Z';
+      etat.task = archive('preview',{upgrade:true,skipped:['antenne (1).atx','<test>.txt']});
+      await ouvrirPage(lg);
+      assert.match(await main.innerText(),fr ? /Il reste 8 Go. Une sauvegarde demande 2 Go/ : /8 GB free. A backup needs 2 GB/);
+      assert.match(await lignes.first().innerText(),fr ? /avant la mise à jour/i : /before the update/i);
+      assert.match(await lignes.last().innerText(),fr ? /avant la restauration.*réglages de cette date/i : /before the restore.*settings saved at that time/i);
+      assert.match(await lignes.first().innerText(),fr ? /Restaurer cette copie/ : /Restore this copy/);
+      const texte = await main.innerText();
+      for (const mot of ['2024','antenne (1).atx','<test>.txt',fr ? 'mise à niveau' : 'upgraded']) assert.ok(texte.includes(mot),mot);
+      assert.equal(await main.locator('test').count(),0);
+      assert.ok(await main.locator('a[href*="exploitation.md#"]').count());
+      await largeur();
+    });
+    for (const action of ['preview','download']) {
+      await cas(lg+' · dixième copie · '+action,async () => {
+        etat.nightly = Array.from({length:14},(_,i) => ({...etat.nightly[0],id:'202611'+(30-i)+'-0315'}));
+        await ouvrirPage(lg);
+        const cible = action === 'preview' ? valider : lien;
+        const visible = el => el === document.activeElement && el.getBoundingClientRect().top >= 0 &&
+          el.getBoundingClientRect().bottom <= innerHeight;
+        await lignes.nth(9).locator('button').nth(action === 'preview' ? 1 : 0).click();
+        await barre.waitFor();
+        assert.ok(await main.locator('.sauv-suivi').evaluate(visible), 'suivi visible et actif');
+        await cible.waitFor();
+        assert.ok(await cible.evaluate(visible),'suite visible et active');
+        assert.equal(envois[0].source, etat.nightly[9].id);
+        await largeur();
+      });
+    }
+    await cas(lg+' · progression douce bornée et opération longue',async () => {
+      etat.task = archive('backup',{state:'running',step:'database',percent:10});
+      await ouvrirPage(lg);
+      assert.equal(await barre.getAttribute('aria-valuenow'),'10');
+      await page.evaluate(() => {const t = Date.now; Date.now = () => t() + 180000;});
+      await main.getByText(fr ? /Toujours en cours/ : /Still in progress/).waitFor({timeout:2600});
+      const n = Number(await barre.getAttribute('aria-valuenow'));
+      assert.ok(n > 10 && n < 50, String(n));
+      etat.task = archive('backup',{state:'running',step:'files',percent:50});
+      await main.getByText(fr ? /Fichiers et réglages/ : /Files and settings/).waitFor();
+      assert.ok(Number(await barre.getAttribute('aria-valuenow')) >= 50);
+    });
+    await cas(lg+' · compte de la sauvegarde après restauration',async () => {
+      etat.task = archive('preview'); sortie = true;
+      await ouvrirPage(lg);
+      await valider.click();
+      await page.getByRole('dialog').locator('.pied button').last().click();
+      await page.waitForURL(/connexion\.html/);
+      await bloc.locator('#login-id').waitFor();
+      assert.match(await bloc.innerText(),fr ? /mot de passe de la sauvegarde/ : /password from the backup/);
+      await bloc.locator('#login-id').fill('administrateur');
+      await bloc.locator('#login-mdp').fill('simule-uniquement');
+      await bloc.locator('#login-mdp').press('Enter');
+      await page.waitForURL(/sauvegarde\.html/);
+      await main.getByText(fr ? 'Restauration terminée.' : 'Restore complete.',{exact:true}).waitFor();
+      assert.equal(envois.length,1);
+      await page.goto(new URL('connexion.html#expiree',page.url()).href);
+      await bloc.locator('#login-id').waitFor();
+      assert.doesNotMatch(await bloc.innerText(),fr ? /mot de passe de la sauvegarde/ : /password from the backup/);
+    });
+    await cas(lg+' · erreurs de restauration et services annexes',async () => {
+      for (const [error,mot] of [['rolled_back',fr ? /état précédent/ : /previous state/],
+        ['setting',/SMTP_URL/],['restart',/5 minutes/],['tunnel',/VPN/]]) {
+        etat.task = archive('restore',{state:'failed',error,setting:'SMTP_URL',metadata:null});
+        await ouvrirPage(lg);
+        assert.match(await message.innerText(),mot);
+      }
+      etat.task = archive('restore',{services:['ginan','vbsd']});
+      await ouvrirPage(lg);
+      assert.match(await main.innerText(),/ginan.*vbsd/);
+    });
+  }
   api['/api/v1/host'] = { agent_configured: true, last: { at: new Date().toISOString(), data: {} },
     state: { inventory: { backup: { configured: true, ok: false } } } };
   for (const nom of ['serveur','accueil']) {
@@ -241,6 +360,42 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       assert.equal(await liens.count(), 0);
     });
   }
+  await cas('copie de nuit en échec, cause et date',async () => {
+    const b = api['/api/v1/host'].state.inventory.backup;
+    Object.assign(b,{at_utc:'2025-11-27T05:30:00Z',reason:'space'});
+    await ouvrirPage('fr');
+    const texte = await main.innerText();
+    assert.match(texte,/2025/);
+    assert.match(texte,/copie de nuit.*échoué/i);
+    assert.match(texte,/place insuffisante/i);
+    assert.match(texte,/Téléchargez une sauvegarde et rangez-la sur un autre appareil/);
+  });
+  await cas('seuls les téléchargements entiers de moins de trente jours comptent',async () => {
+    const b = api['/api/v1/host'].state.inventory.backup;
+    Object.assign(b,{configured:true,ok:true,remote:false});
+    const alerte = /Vos sauvegardes sont seulement sur cette machine/;
+    etat.task = archive('backup');
+    await ouvrirPage('fr','serveur');
+    await main.locator('.aut').waitFor();
+    assert.match(await main.innerText(),alerte);
+    etat.last_download_utc = new Date(Date.now() - 29*86400000).toISOString();
+    await ouvrirPage('fr','serveur');
+    await main.locator('.aut').waitFor();
+    assert.doesNotMatch(await main.innerText(),alerte);
+    b.ok = false;
+    await ouvrirPage('fr','serveur');
+    await main.locator('.aut').waitFor();
+    assert.match(await main.innerText(),/dernière sauvegarde a échoué/);
+    b.ok = true;
+    etat.last_download_utc = new Date(Date.now() - 30*86400000).toISOString();
+    await ouvrirPage('fr','serveur');
+    await main.locator('.aut').waitFor();
+    assert.match(await main.innerText(),alerte);
+    await main.locator('a[href="sauvegarde.html#sauv-ordinateur"]').first().click();
+    await copie.waitFor();
+    assert.ok(await copie.evaluate(b => b === document.activeElement));
+    assert.deepEqual(telechargements,[]);
+  });
   assert.equal(echecs.length, 0, echecs.join('\n'));
   console.log(nombre + ' scénarios de sauvegarde et restauration vérifiés.');
-}).catch(e => { console.error(e); process.exitCode = 1; });
+},{telechargement:piece}).catch(e => { console.error(e); process.exitCode = 1; });

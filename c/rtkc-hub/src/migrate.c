@@ -236,7 +236,10 @@ static int64_t now_ns(void)
 		goto out;                                                                          \
 	} while (0)
 
-int mh_migrate(const char *url, const char *dir, bool apply, char *err, size_t errlen)
+enum mode_migration { NORMAL, PREPARER, COMPLETER };
+
+static int migrer(const char *url, const char *dir, bool apply, enum mode_migration mode, int64_t version,
+		  char *err, size_t errlen)
 {
 	migration *m = nullptr;
 	long n = load(dir, &m, err, errlen);
@@ -246,7 +249,7 @@ int mh_migrate(const char *url, const char *dir, bool apply, char *err, size_t e
 	bool locked = false;
 	char lock_s[32] = "";
 	PGresult *r = nullptr;
-	mh_db *db = mh_db_connect_single(url);
+	mh_db *db = mode == NORMAL ? mh_db_connect_single(url) : mh_db_connect_restore(url);
 	if (!db)
 		FAIL("base injoignable pour les migrations");
 
@@ -255,6 +258,8 @@ int mh_migrate(const char *url, const char *dir, bool apply, char *err, size_t e
 	if (!mh_db_ok(r) || PQntuples(r) != 1)
 		FAIL("migrations : nom de la base illisible");
 	const char *dbname = PQgetvalue(r, 0, 0);
+	if (mode != NORMAL && strcmp(dbname, "hub_restauration"))
+		FAIL("migrations : base provisoire attendue");
 	int64_t lock_id = (int64_t)0x3d32ad9e * (int64_t)crc32_iso_hdlc((const unsigned char *)dbname,
 								      strlen(dbname));
 	PQclear(r);
@@ -292,6 +297,24 @@ int mh_migrate(const char *url, const char *dir, bool apply, char *err, size_t e
 	if (!mh_db_ok(r))
 		FAIL("migrations : lecture de la table de suivi");
 	int applied = PQntuples(r);
+	if (mode != NORMAL) {
+		/* Une version peut être absente de la numérotation locale. Comparer les
+		 * lignes dans l'ordre, et non leur seul maximum ou leur seul nombre. */
+		int prefixe = 0;
+		bool connue = false;
+		for (long k = 0; k < n; k++) {
+			if (m[k].down || m[k].version > version)
+				continue;
+			if (mode == COMPLETER) {
+				if (prefixe >= applied || mh_db_i64(r, prefixe, 0) != m[k].version)
+					FAIL("migrations : historique de la copie incomplet ou incompatible");
+				prefixe++;
+			}
+			connue = m[k].version == version;
+		}
+		if (!connue || prefixe != applied)
+			FAIL("migrations : version ou historique de la copie incompatible");
+	}
 	for (int i = 0; i < applied; i++) {
 		int64_t v = mh_db_i64(r, i, 0);
 		const migration *found = nullptr;
@@ -321,7 +344,7 @@ int mh_migrate(const char *url, const char *dir, bool apply, char *err, size_t e
 
 	int todo = 0;
 	for (long k = 0; k < n; k++) {
-		if (m[k].down)
+		if (m[k].down || (mode == PREPARER && m[k].version > version))
 			continue;
 		bool is_done = false;
 		for (int i = 0; i < applied; i++)
@@ -395,4 +418,14 @@ out:
 	mh_db_close_single(db);
 	free_migrations(m, n > 0 ? (size_t)n : 0);
 	return rc;
+}
+
+int mh_migrate(const char *url, const char *dir, bool apply, char *err, size_t errlen)
+{
+	return migrer(url, dir, apply, NORMAL, 0, err, errlen);
+}
+
+int mh_migrate_restore(const char *url, const char *dir, int64_t version, bool prepare, char *err, size_t errlen)
+{
+	return migrer(url, dir, true, prepare ? PREPARER : COMPLETER, version, err, errlen);
 }

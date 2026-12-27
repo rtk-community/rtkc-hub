@@ -16,6 +16,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ICI = Path(__file__).resolve()
@@ -27,6 +28,12 @@ ISOLATION = ['run', '--rm', '-i', '--network=none', '--read-only', '--cap-drop=A
 
 
 def docker(pg_port, pg_bin, args):
+    if args[:2] == ['compose', '--env-file']:
+        chemin = Path(args[2])
+        if (chemin.parent.parent != Path.cwd() / 'data/backup/.vigie' or chemin.name != '.env'
+                or not chemin.parent.name.startswith('avant-restauration-') or not chemin.is_file()):
+            sys.exit('Le retour arrière doit reprendre les réglages précédents')
+        args = ['compose', *args[3:]]
     if args[:len(ISOLATION)] == ISOLATION:
         commande = args[len(ISOLATION):]
         if (len(commande) == 3 and commande[0] == '/usr/local/bin/mh-sauvegarde'
@@ -35,6 +42,15 @@ def docker(pg_port, pg_bin, args):
         if (len(commande) == 2 and commande[0] == '/usr/local/bin/mh-sauvegarde-sql'
                 and commande[1] in ('--inventaire', '--donnees')):
             os.execv(BUILD / 'mh-sauvegarde-sql', commande)
+    if (args[:6] == ['compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl', 'migrate-restore']
+            and len(args) == 8 and args[6] in ('prepare', 'finish') and args[7].isdigit()):
+        migrations = ICI.parents[1] / 'migrations'
+        if not migrations.is_dir():
+            migrations = DEPOT / 'crates/hub/migrations'
+        env = dict(os.environ, MH_MIGRATIONS_DIR=str(migrations), JWT_SECRET=secrets.token_hex(32),
+                   MAPI_PASSWORD=secrets.token_hex(16),
+                   DATABASE_URL=f'postgres://hub@127.0.0.1:{pg_port}/hub?gssencmode=disable')
+        os.execve(BUILD / 'mh-hubctl-san', args[4:], env)
     if args[:4] == ['compose', 'exec', '-T', 'db'] and len(args) > 4:
         outil, options = args[4], args[5:]
         if args[4:] == ['sh', '-c', 'df -Pk "$PGDATA"']:
@@ -59,7 +75,18 @@ def docker(pg_port, pg_bin, args):
         print('db', *SERVICES, sep='\n')
         return
     for debut in (['compose', 'stop'], ['compose', 'start'], ['compose', 'up', '-d', '--no-deps', '--wait', '--wait-timeout', '180']):
-        if args[:len(debut)] == debut and args[len(debut):] and set(args[len(debut):]) == set(SERVICES):
+        if args[:len(debut)] == debut and args[len(debut):] and set(args[len(debut):]) <= set(SERVICES):
+            services = args[len(debut):]
+            with Path('services.log').open('a') as log:
+                print(args[1], *services, file=log)
+            if args[1] == 'up' and Path('interrompre-relance').exists():
+                Path('interrompre-relance').unlink()
+                Path('suspendu').touch()
+                time.sleep(120)
+            refus = Path('refuser-service')
+            if args[1] == 'up' and refus.exists() and refus.read_text() in services:
+                refus.unlink()
+                sys.exit(1)
             return
     sys.exit('Appel non prévu du substitut Docker')
 
@@ -109,9 +136,13 @@ def preparer(hub_dir: Path, pg_port: int, base: str):
     substitut.chmod(0o700)
 
 
-def passage(hub_dir: Path):
-    env = {'HUB_DIR': str(hub_dir), 'HOME': str(hub_dir), 'PATH': str(hub_dir / 'outils-simules'),
+def environnement(hub_dir: Path):
+    return {'HUB_DIR': str(hub_dir), 'HOME': str(hub_dir), 'PATH': str(hub_dir / 'outils-simules'),
            'LANG': 'C.UTF-8', 'PGGSSENCMODE': 'disable', 'DOCKER_HOST': 'unix:///dev/null'}
+
+
+def passage(hub_dir: Path):
+    env = environnement(hub_dir)
     subprocess.run(['bash', 'deploy/host/rtkc-hub-host.sh', '--sauvegarde'], cwd=hub_dir, env=env,
                    stdin=subprocess.DEVNULL, timeout=300, check=True)
 

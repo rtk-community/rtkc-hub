@@ -2,8 +2,6 @@
 
 ## À venir
 
-- Système. Les administrateurs peuvent sauvegarder le Hub, télécharger les copies de nuit et restaurer une archive vérifiée depuis Vigie. PostgreSQL dispose de 300 secondes pour s’arrêter.
-
 - Vigie. Les mises à jour affichent la progression et reprennent le suivi après le redémarrage. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
 
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
@@ -21,6 +19,7 @@
 - Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
 - Vigie. Le Rover public regroupe les options du récepteur et les relevés. Le sommaire du manuel se replie sur les petits écrans.
 - Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
+- Système. Le Hub envoie la sauvegarde sur l’ordinateur de l’administrateur et met à niveau les anciennes copies avant de les restaurer. Le suivi reprend après une coupure. Lecture des fichiers renforcée. PostgreSQL dispose de 300 secondes pour s’arrêter.
 - Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.
 - Vigie. Les listes de rovers, leurs traces et les comptes NTRIP séparent les informations de session et les réglages d’accès.
 - Vigie. L’accueil et les bases présentent les points à surveiller en premier. La fiche regroupe disponibilité, récepteurs et mouvement mesuré.

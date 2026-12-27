@@ -26,6 +26,16 @@ module.exports = {
     'Publier une version…': { dlg: /^Publier une version pour les Stations$/ },
     'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
   },
+  'sauvegarde.html': {
+    'Sauvegarder sur mon ordinateur': { req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'backup' && Object.keys(c).length === 1 },
+    'Télécharger · 18 nov. 2026 03:15': { req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'download' && c.source === '20261118-0315' && Object.keys(c).length === 2 },
+    'Restaurer cette copie · 18 nov. 2026 03:15': { req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'preview' && c.source === '20261118-0315' && Object.keys(c).length === 2 },
+    'Restaurer': { dlg: /^Restaurer le hub \?$/, req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'restore' && c.source === 'f'.repeat(32) && c.confirm === true && Object.keys(c).length === 3 }
+  },
   'serveur.html': {
     'Voir le rapport…': { dlg: /^Rapport technique$/ },
     'Signaler un problème': { dlg: /^Signaler un problème$/ },

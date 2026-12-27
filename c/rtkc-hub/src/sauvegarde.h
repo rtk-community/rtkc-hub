@@ -3,6 +3,7 @@
 #define MH_SAUVEGARDE_H
 #include "app.h"
 
-/* Session administrateur humain, également pour la page et les téléchargements. */
+bool mh_sauvegarde_recente(const mh_app *app);
+/* Session administrateur humain pour les données et les téléchargements. */
 bool mh_sauvegarde_admin(mh_ctx *c, int64_t *acteur);
 #endif

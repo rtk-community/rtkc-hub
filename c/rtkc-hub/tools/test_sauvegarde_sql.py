@@ -60,13 +60,13 @@ def main():
     simple = bases + b'\n' + bases
     for ligne in [b'1\t\\N', b'2\t', b'\ttexte', b'3\tbleu\\tvert\\nrouge\\r',
                   b'4\t\\\\.', b'5\t\\\\N', b'6\t\\\\xdeadbeef', b'7\t\\b\\f\\v',
-                  '8\tÉquipe de l’île'.encode(), b'9\t' + b'z' * 180000]:
+                  b'1\t\x7f', b'1\t\x0b', b'1\t\x08', b'1\t\x1b\x7f', '8\tÉquipe de l’île'.encode(), b'9\t' + b'z' * 180000]:
         verifier('valeur COPY conforme', simple + ligne + b'\n' + fin, bases + ligne + b'\n' + fin)
     cite = b'COPY public."order" (id, "offset") FROM stdin;\n'
     verifier('mot réservé', cite + b'\n' + cite + fin, cite + fin)
     for ligne in [b'1', b'1\t2\t3', b'\\.\t1', b'1\t\\.', b'1\t\\Ntexte', b'1\ttexte\\N',
                   b'1\ttexte\\', b'1\t\\x00', b'1\t\\123', b'1\t\\echo', b'1\t\x00',
-                  b'1\t\r', b'1\t\x7f', b'1\t\x0b', b'1\t\x08']:
+                  b'1\t\r']:
         verifier('ligne COPY invalide', simple + ligne + b'\n' + fin)
     for fragment in [b'\0', b'\r', b'\\echo exemple', b'\\.', b'COPY public.inconnue (id) FROM stdin;']:
         verifier('contenu structurel refusé', complet + fragment + b'\n')
