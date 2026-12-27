@@ -457,6 +457,16 @@ def environnement(entree, local):
     return valeurs
 
 
+def adresses_stations(ici, copie):
+    """Adresses du certificat. La première est annoncée aux Stations : celles de cette machine d'abord,
+    puis les noms DNS de la copie, que des Stations déjà reliées emploient."""
+    def lire(valeur):
+        v = environnement(f'HUB_TLS_SANS={valeur}'.encode(), False)['HUB_TLS_SANS']
+        return [s.strip() for s in v.strip('"\'').split(',') if s.strip()]
+    noms = [s for s in lire(copie) if not re.fullmatch(r'[0-9.]+|.*:.*', s)]
+    return ','.join(dict.fromkeys(lire(ici) + noms))
+
+
 def parametres(contenu):
     with regulier(HUB / '.env', 4 * MIO) as f:
         ici = environnement(f.read(), True)
@@ -474,7 +484,7 @@ def parametres(contenu):
     autorises.update(re.findall(r'^([A-Z][A-Z_0-9]+)=', (HUB / '.env.example').read_text(), re.M))
     for k, v in source.items():
         if k in autorises and k not in LOCAUX and not k.endswith(PROPRES):
-            ici[k] = v
+            ici[k] = v if k != 'HUB_TLS_SANS' else adresses_stations(ici.get(k) or '127.0.0.1,10.88.0.1', v)
     exiger(ici.get('DB_PASSWORD'), 'incomplete')
     resultat = {'.env': ''.join(f'{k}={v}\n' for k, v in ici.items()).encode()}
     if (contenu / '.env.ssr').exists():

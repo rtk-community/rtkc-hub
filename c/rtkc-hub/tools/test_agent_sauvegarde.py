@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -125,6 +126,31 @@ class Agent(unittest.TestCase):
             env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
             self.assertIn('hub.example', env['PUBLIC_API_NAME'])
             self.assertEqual({k: v for k, v in env.items() if 'FRONTAL' in k or 'PROXIES' in k}, ici)
+
+    def test_adresse_stations(self):
+        # Le hub annonce aux Stations la première adresse de HUB_TLS_SANS (mh_station_base_url).
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        ici = '192.168.2.9,127.0.0.1,10.88.0.1'
+        for copie, attendu in (
+                ('192.168.1.8,127.0.0.1,10.88.0.1', ici),
+                ('192.168.1.8,hub.example,127.0.0.1,stations.example', ici + ',hub.example,stations.example'),
+                ('"hub.example, 2001:db8::8, 192.168.2.9" # copie', ici + ',hub.example'),
+                (None, ici)):
+            (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\n'
+                                          'PUBLIC_API_NAME=hub.example\nHUB_LAN_ADDR=192.168.1.8\n'
+                                          + (f'HUB_TLS_SANS={copie}\n' if copie else ''))
+            for locale in (ici, f"'{ici}' # cette machine"):
+                (self.hub / '.env').write_text(f'DB_PASSWORD=local\nHUB_LAN_ADDR=192.168.2.9\nHUB_TLS_SANS={locale}\n')
+                env = self.a.parametres(contenu)['.env'].decode()
+                valeurs = self.a.environnement(env.encode(), True)
+                self.assertEqual(valeurs['HUB_LAN_ADDR'], '192.168.2.9')
+                self.assertEqual(valeurs['HUB_TLS_SANS'], attendu if copie else locale)
+            # La mise à jour suivante garde l'adresse de cette machine en tête.
+            suite = runpy.run_path(str(SOURCE.parents[1] / 'adresse-stations.py'))['preparer'](env)
+            self.assertIn('\nHUB_TLS_SANS=192.168.2.9,', suite)
 
     def test_taille_machine(self):
         for nom in ('docker-compose.yml', '.env.example'):

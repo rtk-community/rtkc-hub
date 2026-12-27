@@ -21,6 +21,7 @@
 - Collecte. Le Hub lit le relevé des sessions du caster jusqu’à 64 Mio, au lieu de 8, et le traite avec moins de calcul quand les sessions sont nombreuses.
 - Caster. Le Hub refuse un relevé de plus de 131 072 sessions avant de l’analyser, pour protéger sa mémoire.
 - Restauration. Les adresses du réseau interne (frontal), les processeurs et la mémoire prévus pour la machine ne sont plus remplacés par ceux de la copie.
+- Restauration sur une autre machine. Le Hub annonce aux Stations l’adresse de cette machine, et non celle de l’ancienne. Les noms DNS de la copie restent dans le certificat.
 - Mise à jour lancée à la main. Elle est refusée tant qu’une restauration interrompue n’est pas reprise, comme depuis Vigie.
 - Sauvegarde. Une demande abîmée est retirée au lieu de bloquer la page, et une demande arrivée pendant un contrôle automatique attend quelques secondes au lieu de cinq minutes.
 - Copie hors de la machine. Les trente jours comptent à partir de la date des données. Télécharger une vieille copie ne fait plus taire l’alerte.
