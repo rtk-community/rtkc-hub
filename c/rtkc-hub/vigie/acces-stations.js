@@ -281,6 +281,7 @@
     if (d.jetons) {
       corps.push(VR.card("pin", L(lg, "Diagnostic Station et Hub", "Station and Hub diagnostics"), null,
         VR.btn(L(lg, "Lire le diagnostic", "Read diagnostics"), null, false, ' data-as="diagnostic"') +
+        (window.VigieContinuite ? " " + window.VigieContinuite.bouton(lg) : "") +
         note(L(lg, "Comparer accès, télémétrie et source sans envoyer de commande à la Station.", "Compare access, telemetry and source without sending any command to the Station.")), "c12"));
     }
     // Jetons de la base.
@@ -425,6 +426,9 @@
   }
 
   function brancher(main, d, o) {
+    if (window.VigieContinuite && equipe() && d.mp) {
+      window.VigieContinuite.brancher(main, d.mp, o.api, o.langue(), true);
+    }
     VR.rattacher();
     VR.surFermeture(o.rendre);
     var lg = o.langue();
