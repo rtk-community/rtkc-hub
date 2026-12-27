@@ -1644,6 +1644,7 @@ out:
 
 /* Une entrée par clé confirmée. Pour une base sans clé, les accès réels
  * font foi, même si les anciennes demandes ne sont plus disponibles.
+ * Un mot de passe seul ne publie que dans les états servis par le caster.
  * La confirmation doit toujours désigner la même installation. */
 #define LIEES \
 	"WITH groupes AS (" \
@@ -1666,7 +1667,7 @@ out:
 	" GROUP BY mountpoint) i USING(mountpoint)" \
 	" WHERE b.origin='local' AND ($1 IS NULL OR b.mountpoint=$1)" \
 	" AND (t.jetons IS NOT NULL OR i.invitations IS NOT NULL OR b.api_token_hash IS NOT NULL" \
-	" OR nullif(b.source_password,'') IS NOT NULL)" \
+	" OR (nullif(b.source_password,'') IS NOT NULL AND b.state IN ('validation','active','degraded')))" \
 	" AND NOT EXISTS (SELECT FROM station_cles c WHERE c.mountpoint=b.mountpoint AND c.revoked_at IS NULL)) "
 
 void mh_h_c_seul_stations_liees(mh_ctx *c)

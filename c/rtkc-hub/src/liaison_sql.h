@@ -73,35 +73,50 @@
 			    " coalesce(d.links,jsonb_build_array(jsonb_build_object('mountpoint',d.mountpoint)))) m)))")
 
 /* Les remises conservées avant 0196 peuvent encore documenter la clé.
+ * Un jeton renouvelé est suivi jusqu'à son remplaçant valable.
  * Ne jamais transformer cette information en droit de reconnexion. La clé
  * est mémorisée comme déliée seulement si un seul titulaire est attesté. */
 #define SQL_LIAISON_MEMOIRE \
-	"WITH accords AS (" \
+	"WITH RECURSIVE suite AS (" \
+	" SELECT token_id origine,token_id,rotated_to,revoked_at,expires_at FROM station_tokens WHERE mountpoint=$1" \
+	" UNION SELECT s.origine,t.token_id,t.rotated_to,t.revoked_at,t.expires_at FROM suite s" \
+	" JOIN station_tokens t ON t.token_id=s.rotated_to AND t.mountpoint=$1)," \
+	" valables AS (SELECT DISTINCT origine FROM suite" \
+	" WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>now()))," \
+	" accords AS (" \
 	" SELECT p.station_pub,coalesce(l->>'pipeline',p.pipelines[1],'') pipeline,p.name,p.updated_at" \
 	" FROM pairing_requests p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l" \
-	" JOIN station_tokens t ON t.token_id=l->>'token_id' AND t.mountpoint=$1" \
-	" WHERE p.state='done' AND l->>'mountpoint'=$1 AND t.revoked_at IS NULL" \
-	" AND (t.expires_at IS NULL OR t.expires_at>now())" \
+	" JOIN valables t ON t.origine=l->>'token_id'" \
+	" WHERE p.state='done' AND l->>'mountpoint'=$1" \
 	" UNION ALL SELECT i.station_pub,''::text,i.station_id,i.created_at FROM station_invitations i" \
-	" JOIN station_tokens t ON t.token_id=i.token_id AND t.mountpoint=i.mountpoint" \
-	" WHERE i.mountpoint=$1 AND i.state='confirmed' AND i.station_pub IS NOT NULL" \
-	" AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>now()))" \
+	" JOIN valables t ON t.origine=i.token_id" \
+	" WHERE i.mountpoint=$1 AND i.state='confirmed' AND i.station_pub IS NOT NULL)" \
 	" INSERT INTO station_cles(station_pub,pipeline,mountpoint,station_name,revoked_at,deliee)" \
 	" SELECT station_pub,pipeline,$1,name,now(),true FROM accords" \
 	" WHERE (SELECT count(DISTINCT station_pub) FROM accords)=1 ORDER BY updated_at DESC LIMIT 1" \
 	" ON CONFLICT(station_pub,pipeline) DO NOTHING"
 
 /* La liste et la décision utilisent la même règle. Un récepteur renommé
- * retrouve une base déliée de la même clé par son nom. Une liaison active
- * du récepteur reste prioritaire. Une archive de cette clé reste visible. */
+ * retrouve une base déliée de la même clé par son nom. Une liaison active du
+ * récepteur, vers une base ni archivée ni en quarantaine, reste prioritaire.
+ * Ensuite vient la base du nom demandé (déliée, archivée ou en quarantaine),
+ * même si la ligne du récepteur désigne une autre base arrêtée. */
 #define SQL_LIAISON_CLE(CLE, PIPE, NOM) \
 	"SELECT x.mountpoint,x.revoked_at,x.deliee,k.source_password IS NULL AS sans_acces,k.state" \
 	" FROM station_cles x JOIN bases k USING(mountpoint)" \
 	" WHERE x.station_pub=" CLE " AND (x.pipeline=" PIPE " OR (lower(x.mountpoint)=lower(" NOM ")" \
 	" AND ((x.deliee AND k.source_password IS NULL) OR k.state IN ('archived','quarantine'))))" \
-	" ORDER BY (x.pipeline=" PIPE " AND x.revoked_at IS NULL) DESC," \
-	" (lower(x.mountpoint)=lower(" NOM ") AND x.deliee AND k.source_password IS NULL) DESC," \
+	" ORDER BY (x.pipeline=" PIPE " AND x.revoked_at IS NULL AND k.state NOT IN ('archived','quarantine')) DESC," \
+	" (lower(x.mountpoint)=lower(" NOM ")" \
+	" AND ((x.deliee AND k.source_password IS NULL) OR k.state IN ('archived','quarantine'))) DESC," \
 	" (x.pipeline=" PIPE ") DESC,x.last_at DESC,x.pipeline LIMIT 1"
+
+/* Une base déliée, archivée ou en quarantaine n'est retenue que pour le même nom, le nom
+ * d'avant le suffixe du Hub ou un nom vide. La clé reste reconnue comme retirée : un autre
+ * nom crée une base, toujours sur accord humain. */
+#define SQL_LIAISON_MEME_NOM(BASE, NOM) \
+	"(coalesce(" NOM ",'')='' OR lower(" BASE ")=lower(" NOM ")" \
+	" OR lower(regexp_replace(" BASE ",'-[0-9]+$',''))=lower(" NOM "))"
 
 #define SQL_LIAISON_IDENTITE \
 	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \
@@ -114,8 +129,9 @@
 	" AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>now()) " \
 	" ORDER BY p.decided_at DESC LIMIT 1) " \
 	"SELECT m.mountpoint, m.retiree OR b.state NOT IN ('active','degraded','validation') OR b.origin<>'local',m.deliee AND b.origin='local' " \
-	" AND b.state IN ('active','degraded','validation') AND b.source_password IS NULL," \
-	" b.state IN ('archived','quarantine') " \
+	" AND b.state IN ('active','degraded','validation') AND b.source_password IS NULL" \
+	" AND " SQL_LIAISON_MEME_NOM("m.mountpoint", "$3") "," \
+	" b.state IN ('archived','quarantine') AND " SQL_LIAISON_MEME_NOM("m.mountpoint", "$3") " " \
 	"FROM (SELECT * FROM connue UNION ALL SELECT * FROM accord WHERE NOT EXISTS (SELECT FROM connue)) m " \
 	"JOIN bases b USING(mountpoint) "
 
@@ -129,7 +145,9 @@
 	" THEN array_fill(''::text,ARRAY[greatest(1,cardinality(p.pipelines))]) " \
 	" ELSE p.proposed END) WITH ORDINALITY n(nom,ord) " \
 	" LEFT JOIN LATERAL (" SQL_LIAISON_CLE("p.station_pub", "coalesce(p.pipelines[n.ord],'')", "n.nom") \
-	" ) c ON c.revoked_at IS NULL OR (c.deliee AND c.sans_acces) OR c.state IN ('archived','quarantine')" \
+	" ) c ON (c.revoked_at IS NULL AND c.state NOT IN ('archived','quarantine')) OR" \
+	" (((c.deliee AND c.sans_acces) OR c.state IN ('archived','quarantine')) AND " \
+	SQL_LIAISON_MEME_NOM("c.mountpoint", "n.nom") ")" \
 	" WHERE p.state='pending'), " \
 	" etats AS (SELECT n.id,n.ord,CASE WHEN count(b.mountpoint)>0 THEN jsonb_build_object( " \
 	" 'mountpoint',(array_agg(b.mountpoint ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \

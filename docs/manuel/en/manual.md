@@ -230,6 +230,7 @@ address, software and proposed base name.
 - Check each base name before selecting **Accept**. If another Station uses the name,
   the Hub shows the available name it proposes. If this Station’s base is archived
   or quarantined, follow the link to its details and reactivate it before accepting.
+  If the Station asks for another name, accepting creates a new base.
   Replacing an older Station may require the code it displays.
 - **Refuse**: with an optional reason, shown by the Station (“refused: reason”).
 - The Station shows the state: “waiting for validation by the administrator”, “validated by the
@@ -240,7 +241,8 @@ address, software and proposed base name.
 Operators and administrators can select **Unlink** under **Linked Stations** or on the
 base details page. Check the list of bases before confirming. The Hub revokes access
 and disconnects the sources. The names and history are kept. The same Station can
-recover its bases with your approval. If a receiver was renamed, propose the original
+recover its bases with your approval. You can also give it another name: the Hub then
+creates a new base. If a receiver was renamed, propose the original
 base name. The Hub recognises the Station by its key.
 
 For an older link with no recorded key, only the listed base is affected. For a base

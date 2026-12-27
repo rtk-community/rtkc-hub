@@ -123,13 +123,22 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
     assert.match(await carte.innerText(), /nom conservé/);
     assert.doesNotMatch(await carte.innerText(), /déjà reliée/);
     const mountpoints = nord.mountpoints.slice(0,n);
-    assert.equal(await carte.locator('[data-pa-mp][readonly]').count(),n);
+    assert.equal(await carte.locator('[data-pa-mp][readonly]').count(),0);
     assert.deepEqual(await carte.locator('[data-pa-mp]').evaluateAll(els => els.map(el => el.value)),mountpoints);
     await carte.getByRole('button',{name:'Accepter',exact:true}).click();
     await carte.waitFor({state:'detached'});
     assert.deepEqual(accords[n-1],[P+'/retour'+n+'/accept',{mountpoints,create:true,exact_mountpoints:true}]);
   }
   assert.equal(accords.length,2);
+  // Le nom conservé est proposé, mais l'opérateur peut en donner un autre.
+  api[P].requests = [{id:'ailleurs', name:'Ailleurs', state:'pending', proposed:['NORD1'], pipelines:['r1'],
+    existing_base:'active', existing_bases:gardes.slice(0,1), wait:true}];
+  await ouvrir('appairages.html');
+  const ailleurs = bloc.locator('.demande-station').filter({hasText:'Ailleurs'});
+  await ailleurs.locator('[data-pa-mp]').fill('MAST');
+  await ailleurs.getByRole('button',{name:'Accepter',exact:true}).click();
+  await ailleurs.waitFor({state:'detached'});
+  assert.deepEqual(accords[2],[P+'/ailleurs/accept',{mountpoints:['MAST'],create:true,exact_mountpoints:true}]);
   const erreurs = [];
   function exiger(condition, message) { if (!condition) erreurs.push(message); }
   for (const [lang,width] of [['fr',390],['en',1440]]) {
@@ -165,6 +174,32 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
       const carte = bloc.locator('.demande-station').filter({hasText:nom});
       exiger(await carte.getByRole('button',{name:nouvelle,exact:true}).isDisabled(),nom+' accord bloqué');
       exiger(await carte.locator('a[href="base.html#NORD2/acces"]').count() === 1,nom+' lien vers la base archivée');
+    }
+    // Un autre nom valide débloque l'accord ; le nom de la base arrêtée le bloque de nouveau.
+    const archivee = bloc.locator('.demande-station').filter({hasText:'Ancienne'});
+    const nom = archivee.locator('[data-pa-mp]'), accord = archivee.getByRole('button',{name:nouvelle,exact:true});
+    exiger(await nom.isEditable(),lang+' nom modifiable pour une base archivée');
+    if (await nom.isEditable()) {
+      for (const [saisie,permis] of [['NEUF',true],['nord2',false],['NEUF 1',false],['',false],['NORD2-3',true],[' NORD2 ',false],['NEUF',true]]) {
+        await nom.fill(saisie);
+        exiger(await accord.isEnabled() === permis,`${lang} accord ${permis ? 'permis' : 'bloqué'} pour « ${saisie} »`);
+      }
+    }
+    // Deux récepteurs : la base arrêtée du second bloque son nom sur les deux champs.
+    const multiple = bloc.locator('.demande-station').filter({hasText:'Multiple'});
+    const accordMultiple = multiple.getByRole('button',{name:nouvelle,exact:true});
+    await multiple.locator('[data-pa-mp]').nth(1).fill('AUTRE');
+    exiger(await accordMultiple.isEnabled(),lang+' accord permis pour deux récepteurs');
+    await multiple.locator('[data-pa-mp]').first().fill('NORD2');
+    exiger(await accordMultiple.isDisabled(),lang+' nom archivé refusé sur l’autre récepteur');
+    if (await accord.isEnabled()) {
+      await accord.click();
+      await archivee.waitFor({state:'detached'});
+      assert.deepEqual(accords.at(-1),[P+'/archive/accept',{mountpoints:['NEUF'],create:true,exact_mountpoints:true}]);
+      // La saisie de l'autre carte survit au nouveau dessin, avec le même état du bouton.
+      exiger(await accordMultiple.isDisabled(),lang+' accord bloqué après un nouveau dessin');
+      await multiple.locator('[data-pa-mp]').first().fill('NORD1');
+      exiger(await accordMultiple.isEnabled(),lang+' accord permis après correction');
     }
     const mixte = bloc.locator('.demande-station').filter({hasText:'Mixte'});
     exiger((await mixte.innerText()).includes('SUD-2') && await mixte.locator('[data-pa-mp]').first().inputValue() === 'SUD',

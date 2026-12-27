@@ -31,6 +31,18 @@ def avant_liaisons(d, binaire, url, sql):
                                          mountpoint,token_id,expires_at,reveal_before,decided_at)
             VALUES ('ancienne','done','{cle}','Ancienne','essai','essai','essai','127.0.0.1',
                     'SGC','ancienjeton1',now(),now(),now())""")
+    # Le jeton remis à l’appairage a été renouvelé et a expiré. Celui de COUPE a ensuite été retiré.
+    for nom, mp, retrait in (('Renouvelee', 'RENOUV', 'NULL'), ('Coupee', 'COUPE', 'now()')):
+        sql(f"""INSERT INTO bases(mountpoint,origin,state,source_user,source_password)
+                VALUES ('{mp}','local','active','{mp}','factice');
+                INSERT INTO station_tokens(token_id,mountpoint,secret_hash,expires_at,rotated_to,revoked_at) VALUES
+                ('{mp}1','{mp}','factice',now()-interval '2 days','{mp}2',NULL),
+                ('{mp}2','{mp}','factice',now()-interval '1 day','{mp}3',NULL),
+                ('{mp}3','{mp}','factice',NULL,NULL,{retrait});
+                INSERT INTO pairing_requests(id,state,station_pub,name,commitment,hub_nonce,ca_fp,peer_ip,
+                                             mountpoint,token_id,expires_at,reveal_before,decided_at)
+                VALUES ('demande-{mp}','done','{banc.cle_station(nom)[1]}','{nom}','essai','essai','essai',
+                        '127.0.0.1','{mp}','{mp}1',now(),now(),now())""")
 
 
 def anciens_parcours(d, port, sql, gestion, ouvrir, station):
@@ -82,6 +94,40 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         accepter('Ancienne', i, 'SGC', False)
         verifier(requete(port, 'GET', '/api/v1/station/generations', jeton=token)[0] == 401,
                  'le nouvel accord ne rétablit aucun ancien jeton')
+
+    def renouvele():
+        verifier(sql("SELECT count(*) FROM pairing_requests WHERE id LIKE 'demande-%'") == '2', 'anciennes demandes présentes')
+        retirer('RENOUV', 'legacy')
+        i = demande('Renouvelee', 'RENOUV')
+        b = carte(i)['existing_bases'][0]
+        verifier(b['linked'] and b.get('unlinked'), 'clé retrouvée après renouvellement du jeton')
+        accepter('Renouvelee', i, 'RENOUV', False)
+        retirer('COUPE', 'password')
+        verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='COUPE'") == '0',
+                 'aucune clé mémorisée si le dernier jeton est retiré')
+        cle = banc.cle_station('Invitee')[1]
+        sql(f"""INSERT INTO bases(mountpoint,origin,state) VALUES ('RINV','local','active');
+                INSERT INTO station_tokens(token_id,mountpoint,secret_hash,expires_at,rotated_to) VALUES
+                ('RINV1','RINV','factice',now()-interval '1 day','RINV2'), ('RINV2','RINV','factice',NULL,NULL);
+                INSERT INTO station_invitation_batches(id,body_sha256) VALUES ('renouvele','essai');
+                INSERT INTO station_invitations(id,batch_id,station_id,mountpoint,secret_sha256,scopes,expires_at,
+                                                state,station_pub,token_id)
+                VALUES ('renouvele','renouvele','invitee','RINV',repeat('1',64),'{{status:read}}',now()+interval '1 day',
+                        'confirmed','{cle}','RINV1')""")
+        retirer('RINV', 'legacy')
+        verifier(sql(f"SELECT deliee FROM station_cles WHERE mountpoint='RINV' AND station_pub='{cle}'") == 't',
+                 'invitation retrouvée après renouvellement du jeton')
+
+    def sans_publication():
+        sql("""INSERT INTO bases(mountpoint,origin,state,source_user,source_password)
+               VALUES ('ARC1','local','archived','ARC1','factice'), ('ARC2','local','quarantine','ARC2','factice'),
+                      ('ARC3','local','archived','ARC3','factice'), ('ARC4','local','degraded','ARC4','factice');
+               INSERT INTO station_tokens(token_id,mountpoint,secret_hash) VALUES ('arc3','ARC3','factice')""")
+        genres = {s['mountpoints'][0]: s['kind'] for s in liees() if s['mountpoints'][0].startswith('ARC')}
+        verifier(genres == {'ARC3': 'legacy', 'ARC4': 'password'} and not liees('ARC1') and not liees('ARC2'),
+                 f'une base arrêtée ne publie pas avec son mot de passe : {genres}')
+        retirer('ARC3', 'legacy')
+        retirer('ARC4', 'password')
 
     def invitation():
         sql("""INSERT INTO bases(mountpoint,origin,state) VALUES ('INV','local','active'),('MAN','local','active');
@@ -144,6 +190,69 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         finally:
             gestion('pairing/auto', regles, methode='PUT')
 
+    def autre_nom():
+        """Un autre nom crée une base, toujours après un accord humain."""
+        for nom, mp in (('Mobile', 'DEPART'), ('Saisie', 'CRI'), ('Reserve', 'VIEUX'), ('Deux', 'GRANGE')):
+            accepter(nom, demande(nom, mp), mp, True)
+            if mp != 'VIEUX':
+                retirer(mp)
+        gestion('bases/VIEUX/state', {'state': 'archived'})
+        regles = gestion('pairing/auto')['policy']
+        gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
+        try:
+            i, corps = ouvrir('Temoin', 'TEMOIN')
+            verifier(station('Temoin', i + '/reveal', corps)['state'] == 'accepted', 'validation automatique en marche')
+            station('Temoin', i + '/confirm', {})
+            for nom, mp in (('Mobile', 'MAST'), ('Reserve', 'NEUF')):
+                i = demande(nom, mp)
+                verifier(carte(i)['existing_bases'] == [None], f'{mp} annoncé comme nouvelle base')
+                accepter(nom, i, mp, True)
+        finally:
+            gestion('pairing/auto', regles, methode='PUT')
+        i = demande('Saisie', 'CRI')
+        verifier(carte(i)['existing_bases'][0]['unlinked'], 'nom conservé proposé')
+        accepter('Saisie', i, 'CRI-NORD', True)
+        # Le récepteur connu change de nom, le nouveau reprend l’ancien.
+        i, corps = ouvrir('Deux', ['MAT', 'GRANGE'], pipes=['R1', 'R2'])
+        verifier(station('Deux', i + '/reveal', corps)['state'] == 'pending', 'accord humain pour deux récepteurs')
+        b = carte(i)['existing_bases']
+        verifier(b[0] is None and b[1]['mountpoint'] == 'GRANGE' and b[1]['unlinked'], 'un nom par récepteur')
+        rep = gestion(f'pairing{i}/accept', {'mountpoints': ['MAT', 'GRANGE'], 'create': True, 'exact_mountpoints': True})
+        verifier(rep['mountpoints'] == ['MAT', 'GRANGE'], 'récepteurs permutés : noms demandés')
+        station('Deux', i + '/confirm', {})
+        verifier(sql("""SELECT string_agg(pipeline||'='||mountpoint,',' ORDER BY pipeline) FROM station_cles
+                 WHERE mountpoint IN ('MAT','GRANGE') AND revoked_at IS NULL""") == 'R1=MAT,R2=GRANGE',
+                 'une clé par récepteur')
+        verifier(sql("""SELECT count(*) FROM bases WHERE source_password IS NULL AND mountpoint IN ('DEPART','CRI')""") == '2'
+                 and sql("SELECT state FROM bases WHERE mountpoint='VIEUX'") == 'archived',
+                 'les anciennes bases restent sans accès ou archivées')
+        # Un récepteur redemande la base arrêtée d’un autre récepteur de la même Station.
+        i, corps = ouvrir('Duo', ['PRE', 'BOIS'], pipes=['R1', 'R2'])
+        verifier(station('Duo', i + '/reveal', corps)['state'] == 'pending', 'Duo attend un accord')
+        gestion(f'pairing{i}/accept', {'mountpoints': ['PRE', 'BOIS'], 'create': True, 'exact_mountpoints': True})
+        station('Duo', i + '/confirm', {})
+        # En service avant l’archivage : refuser une base en observation la délierait.
+        sql("UPDATE bases SET state='active' WHERE mountpoint IN ('PRE','BOIS')")
+        for mp in ('PRE', 'BOIS'):
+            gestion(f'bases/{mp}/state', {'state': 'archived'})
+        verifier(sql("""SELECT count(*) FROM station_cles WHERE mountpoint IN ('PRE','BOIS')
+                 AND revoked_at IS NULL AND NOT deliee""") == '2', 'bases archivées sans déliaison')
+        i = demande('Duo', 'BOIS', 'R1')
+        for etat in ('archived', 'quarantine'):
+            sql(f"UPDATE bases SET state='{etat}' WHERE mountpoint='BOIS'")
+            b = carte(i)['existing_bases'][0]
+            verifier(b and b['mountpoint'] == 'BOIS' and b['linked'] and b['state'] == etat,
+                     f'base du nom demandé reconnue ({etat}) : {b}')
+            gestion(f'pairing{i}/accept', {'mountpoints': ['BOIS'], 'create': True}, 409)
+            verifier(sql("SELECT count(*) FROM bases WHERE mountpoint LIKE 'BOIS-%'") == '0',
+                     f'aucune base suffixée ({etat})')
+        # La liaison active du récepteur garde la priorité sur l’archive du nom demandé.
+        sql("UPDATE bases SET state='active' WHERE mountpoint='PRE'")
+        verifier(carte(i)['existing_bases'][0]['mountpoint'] == 'PRE', 'liaison active prioritaire')
+        sql("UPDATE bases SET state='archived' WHERE mountpoint='PRE'")
+        # Sur la même demande, un autre nom saisi crée une base.
+        accepter('Duo', i, 'BOIS-EST', True)
+
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())
         critere = "version = 198 AND description = 'station deliee'"
@@ -153,8 +262,8 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
                  'une seule migration 0198, déclarée et requise')
 
     echecs = []
-    for test in (ancien, invitation, mot_de_passe, lambda: archives('CAP', True),
-                 lambda: archives('LAC', False), homonyme, migration, recepteur):
+    for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
+                 lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:
