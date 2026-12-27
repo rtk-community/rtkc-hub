@@ -163,6 +163,57 @@ for scenario in (preference, retard, repetitions, lente):
                               s.SOURCETABLE, s.PORT + 3, scenario)
 
 
+def bascule(travail, proc):
+    src, pos = s.base2_vbs(s.PORT_VBS)
+    with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(5)) as r:
+        exact(r, pos, "position initiale")
+        time.sleep(11)
+        r.sendall(s.gga_vbs(s.lat_a(30)))
+        u, _ = v.accept()
+        with u:
+            s.lire(u, 2, jusqua=b"\r\n\r\n")
+            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+            time.sleep(2)
+            obs = s.msm_essai(1077, False)
+            u.sendall(obs)
+            exact(r, obs, "VBS après une ancienne base silencieuse")
+
+
+def proprietaire(travail, proc):
+    src, pos = s.base2_vbs(s.PORT_VBS)
+    with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(5)) as r:
+        exact(r, pos, "position initiale")
+        time.sleep(10.5)
+        src.sendall(pos)
+        exact(r, pos, "ancienne base active")
+        r.sendall(s.gga_vbs(s.lat_a(30)))
+        u, _ = v.accept()
+        with u:
+            s.lire(u, 2, jusqua=b"\r\n\r\n")
+            t = s.trame(4072, 30)
+            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + t)
+            exact(r, t, "VBS de format propriétaire")
+
+
+def lent_vbs(travail, proc):
+    src, _ = s.base2_vbs(s.PORT_VBS)
+    with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(30)) as r:
+        u, _ = v.accept()
+        with u:
+            s.lire(u, 2, jusqua=b"\r\n\r\n")
+            t = s.msm_essai(1077, False)
+            u.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + t)
+            exact(r, t, "VBS initial")
+            time.sleep(12)
+            u.sendall(t)
+            exact(r, t, "VBS au-delà des deux tiers du délai")
+
+
+for scenario in (bascule, proprietaire, lent_vbs):
+    cas[scenario.__name__] = (s.CONFIG_VBS_LONG.replace("delay: 30", "delay: 16"),
+                              s.SOURCETABLE, s.PORT_VBS, scenario)
+
+
 def main():
     for nom in sys.argv[2:] or cas:
         config, table, port, scenario = cas[nom]
