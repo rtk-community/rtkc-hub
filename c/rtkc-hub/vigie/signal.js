@@ -231,9 +231,10 @@
         eq ? lire(api, "/api/v1/stats/flows?minutes=60") : null,
         eq ? lire(api, "/api/v1/stats/rtcm/counts?hours=1") : null,
         eq ? lire(api, "/api/v1/stats/rtcm") : null,
-        lire(api, "/api/v1/osnma")
+        lire(api, "/api/v1/osnma"),
+        mp ? lire(api, "/api/v1/bases/" + encodeURIComponent(mp) + "/qc?signal=true") : null
       ]).then(function (x) {
-        return { me: me, liste: liste, mp: mp, ciel: x[0], flux: x[1], compte: x[2], rtcm: x[3], osnma: x[4], heures: st.heures };
+        return { me: me, liste: liste, mp: mp, ciel: x[0], flux: x[1], compte: x[2], rtcm: x[3], osnma: x[4], qualite: x[5], heures: st.heures };
       });
     });
   }
@@ -483,6 +484,54 @@
       VB.kv(t.sauts, num(q.slips_per_1000) === null ? "—" : VB.nb(num(q.slips_per_1000), 2, l) + " ‰ (" + VB.nb(num(q.slips) || 0, 0, l) + " / " + VB.nb(num(q.phases) || 0, 0, l) + ")") +
       VB.kv(t.completude, num(q.completeness) === null ? "—" : VB.nb(num(q.completeness) * 100, 1, l) + " % (" + VB.nb(num(q.observed) || 0, 0, l) + " / " + VB.nb(num(q.expected) || 0, 0, l) + ")");
   }
+  // Comparaison de la seule base sélectionnée. Aucune commande envoyée au caster.
+  function tendance(d, l) {
+    var en = l === "en", q = d.qualite;
+    var titre = en ? "Last 12 minutes" : "12 dernières minutes";
+    var incomplet = en ? "Insufficient or old readings" : "Mesures incomplètes ou anciennes";
+    function ligne(s) { return VB.kv(titre, VB.esc(s)); }
+    if (!q || q.mountpoint !== d.mp || !Array.isArray(q.points) || q.points.length !== 12) { return ligne(incomplet); }
+    var avant = q.points.slice(0, 9), fin = q.points.slice(9), dernier = 0, maintenant = Date.now();
+    function positif(n) { return Number.isFinite(n) && n >= 0; }
+    for (var i = 0; i < 12; i++) {
+      var m = q.points[i], at = Date.parse(m.at);
+      if (m.window_s !== 60 || !Number.isFinite(at) || at > maintenant ||
+          (i && Math.floor(at / 60000) !== Math.floor(dernier / 60000) + 1)) { return ligne(incomplet); }
+      dernier = at;
+    }
+    if (maintenant - dernier > 120000) { return ligne(incomplet); }
+    var avis = [], profils = q.points.map(function (f) {
+      var b = f.bands, noms = [];
+      if (!b || typeof b !== "object" || Array.isArray(b)) { return null; }
+      for (var k of Object.keys(b)) {
+        if (!k || !Array.isArray(b[k]) || !b[k].length || !b[k].every(function (x) { return typeof x === "string" && x; })) { return null; }
+        b[k].forEach(function (x) { noms.push(k + "/" + x); });
+      }
+      return noms.length ? new Set(noms) : null;
+    });
+    var bandes = profils.every(Boolean);
+    if (bandes) {
+      var perdues = Array.from(profils[0]).filter(function (b) {
+        return profils.slice(0, 9).every(function (p) { return p.has(b); }) &&
+               profils.slice(9).every(function (p) { return !p.has(b); });
+      });
+      if (perdues.length) { avis.push((en ? "Missing bands " : "Bandes absentes ") + perdues.sort().join(", ")); }
+    }
+    var ref = avant.map(function (f) { return f.epochs; });
+    var cadence = ref.every(function (n) { return Number.isInteger(n) && n > 0; }) &&
+      fin.every(function (f) { return Number.isInteger(f.epochs) && f.epochs >= 0; });
+    if (cadence) {
+      var mediane = ref.sort(function (a, b) { return a - b; })[4];
+      if (fin.every(function (f) { return f.epochs < mediane / 2; })) { avis.push(en ? "Persistent epoch drop" : "Baisse persistante des époques"); }
+    }
+    var position = fin.every(function (f) { return positif(f.pos_dev_m); });
+    if (position && fin.every(function (f) { return f.pos_dev_m > 0.05; })) { avis.push(en ? "Check reference position" : "Position annoncée à vérifier"); }
+    var crc = fin.every(function (f) { return Number.isInteger(f.crc_errors) && f.crc_errors >= 0; });
+    if (crc && fin.every(function (f) { return f.crc_errors > 0; })) { avis.push(en ? "Repeated CRC errors" : "Erreurs CRC répétées"); }
+    if (!position || !cadence || !bandes || !crc) { avis.push(incomplet); }
+    return ligne(avis.join(" · ") || (en ? "No persistent change detected" : "Aucune variation persistante détectée"));
+  }
+
   function detail(t, d, l) {
     var b = d.liste.filter(function (x) { return x.mountpoint === d.mp; })[0];
     if (!b) { return ""; }
@@ -493,7 +542,7 @@
       VB.kv(t.places, num(b.n_sats) === null ? "—" : VB.nb(num(b.n_geo) || 0, 0, l) + " / " + VB.nb(num(b.n_sats), 0, l)) +
       VB.kv(t.eph, !b.at ? "—" : b.eph_in_stream ? t.ephFlux : num(b.n_geo) ? t.ephAutre : "—") +
       VB.kv(t.suite, b.pattern ? VB.esc(b.pattern) : "—") +
-      VB.kv(t.cadence, cadence(b, t, l));
+      VB.kv(t.cadence, cadence(b, t, l)) + tendance(d, l);
     if (su && su.bursts) {
       x += VB.kv(t.salves, t.dessalves(VB.nb(Math.round(Number(su.pattern_share) * 100), 0, l), VB.nb(Number(su.bursts), 0, l)));
       var ty = Object.keys(su.types || {}).sort(function (a, z) { return Number(a) - Number(z); });

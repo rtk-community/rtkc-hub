@@ -30,3 +30,10 @@ Ces valeurs sont des hypothèses de revue. Un écart de position annoncé appell
 Une alternative doit être documentée, stable, sans CRC erroné sur la période récente et fournir les bandes récentes ou durablement perdues. La première candidate compatible dans l’ordre fourni est indiquée. En l’absence de preuve suffisante, conserver le choix courant et exposer les motifs, y compris si toutes les bases sont affectées.
 
 Avant toute utilisation automatique, comparer les suggestions et les choix effectifs sur un corpus anonymisé. Mesurer les fausses alertes, les changements supplémentaires et les interruptions évitées, séparément par cadence. Aucun seuil de production ne découle des essais synthétiques.
+
+
+## Signal dans Vigie
+
+La fiche de la base sélectionnée lit les douze fenêtres brutes les plus récentes de cette base avec `GET /api/v1/bases/{mp}/qc?signal=true`. La requête reprend les contrôles de visibilité de la série QC. La fiche signale les bandes présentes pendant neuf minutes puis absentes pendant trois, une cadence passée sous la moitié de la médiane, un écart de référence supérieur à 5 cm ou des erreurs CRC répétées sur trois fenêtres. Une série trouée, trop ancienne ou insuffisante ne prouve aucune continuité.
+
+Les comparaisons entre voisines restent réservées à l’outil hors ligne, où l’opérateur fournit le groupe admissible. La page ne déduit pas le profil ni les droits d’un rover depuis la liste des bases. Aucune de ces indications ne modifie NEAR.

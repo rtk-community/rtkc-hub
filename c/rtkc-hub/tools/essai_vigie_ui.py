@@ -602,6 +602,14 @@ def groupe_signal(base_url):
         st, _ = requete(h.port, 'PUT', '/api/v1/collectes/rtcm', {'enabled': True}, jeton=jeton)
         verifier(st == 200, f'collecte « rtcm » allumée par l\'API ({st})')
         socle.psql(base_url, base, SIGNAL_ESSAI)
+        socle.psql(base_url, base, """
+            INSERT INTO stream_qc (mountpoint, at, window_s, bytes, frames, crc_errors, epochs, msg_counts,
+                                   sats, bands, has_1005, has_1033, has_1230, has_eph, pos_dev_m, score)
+            SELECT 'SIG1', date_trunc('minute', now()) - i * interval '1 minute', 60, 1024, 60, 0,
+                   CASE WHEN i < 3 THEN 10 ELSE 60 END, '{}', '{}',
+                   CASE WHEN i < 3 THEN '{"G":["L1"]}' ELSE '{"G":["L1","L2"]}' END::jsonb,
+                   true, true, true, true, 0.01, 90 FROM generate_series(0, 11) AS i;
+        """)
         code = node('test-hub-vigie-signal.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'page « Signal des bases » dans Chromium (code {code})')
     return etapes
