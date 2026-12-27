@@ -353,8 +353,8 @@ async function phaseCaster(a, session, lecture) {
   await s.pause();
   const placees = fra.filter((b) => typeof b.lat === 'number');
   eq(await main().locator('svg [tabindex]').count(), placees.length, 'carte-reperes : un repère par base placée (API)');
-  ok((await s.panneau('Carte').innerText()).includes(`${placees.length} bases placées`), 'carte-titre : nombre de bases placées');
-  const leg = await s.panneau('Carte').innerText();
+  ok((await s.panneau('Carte · France').innerText()).includes(`${placees.length} bases placées`), 'carte-titre : nombre de bases placées');
+  const leg = await s.panneau('Carte · France').innerText();
   const cf = {};
   fra.forEach((b) => { const e = etatApi(b, d.live); cf[e] = (cf[e] || 0) + 1; });
   ok(leg.includes(`Diffuse (${cf.Diffuse || 0})`) && leg.includes(`Muette (${cf.Muette || 0})`) && leg.includes(`À valider (${cf['À valider'] || 0})`), 'carte-legende : nombres par état (API)');
@@ -540,7 +540,7 @@ async function phaseCaster(a, session, lecture) {
   const filf = f.main().getByRole('navigation', { name: 'Fil d’Ariane' });
   eq([(await filf.innerText()).replace(/\s+/g, ' '), await filf.getByRole('link', { name: 'Bases' }).getAttribute('href'), await filf.getByRole('link', { name: 'France' }).getAttribute('href')],
     ['Bases › France › AUD1', 'bases.html', 'bases.html'], 'fiche-fil : Bases › pays (API extras) › code, liens vers la liste');
-  ok((await f.main().locator('.ph p').innerText()) === `Base AUD1, ${rc.length} récepteur, propriétaire proprio. Reliée au hub depuis le ${cr.getDate()} ${MOIS[cr.getMonth()]} ${cr.getFullYear()}.`,
+  ok((await f.main().locator('.ph p').innerText()) === `Base AUD1, ${rc.length} récepteur, propriétaire proprio. Créée le ${cr.getDate()} ${MOIS[cr.getMonth()]} ${cr.getFullYear()}.`,
     'fiche-phrase : récepteurs, propriétaire et date de création (API)');
   // Durée à la minute : la page l'a écrite à son dernier rendu, entre l'ouverture et maintenant ; les valeurs
   // possibles sont celles de cet intervalle (deux en général). Une page qui écrit autre chose échoue.
