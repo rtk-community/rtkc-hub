@@ -226,6 +226,32 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         verifier(sql("""SELECT count(*) FROM bases WHERE source_password IS NULL AND mountpoint IN ('DEPART','CRI')""") == '2'
                  and sql("SELECT state FROM bases WHERE mountpoint='VIEUX'") == 'archived',
                  'les anciennes bases restent sans accès ou archivées')
+        # Un récepteur redemande la base arrêtée d’un autre récepteur de la même Station.
+        i, corps = ouvrir('Duo', ['PRE', 'BOIS'], pipes=['R1', 'R2'])
+        verifier(station('Duo', i + '/reveal', corps)['state'] == 'pending', 'Duo attend un accord')
+        gestion(f'pairing{i}/accept', {'mountpoints': ['PRE', 'BOIS'], 'create': True, 'exact_mountpoints': True})
+        station('Duo', i + '/confirm', {})
+        # En service avant l’archivage : refuser une base en observation la délierait.
+        sql("UPDATE bases SET state='active' WHERE mountpoint IN ('PRE','BOIS')")
+        for mp in ('PRE', 'BOIS'):
+            gestion(f'bases/{mp}/state', {'state': 'archived'})
+        verifier(sql("""SELECT count(*) FROM station_cles WHERE mountpoint IN ('PRE','BOIS')
+                 AND revoked_at IS NULL AND NOT deliee""") == '2', 'bases archivées sans déliaison')
+        i = demande('Duo', 'BOIS', 'R1')
+        for etat in ('archived', 'quarantine'):
+            sql(f"UPDATE bases SET state='{etat}' WHERE mountpoint='BOIS'")
+            b = carte(i)['existing_bases'][0]
+            verifier(b and b['mountpoint'] == 'BOIS' and b['linked'] and b['state'] == etat,
+                     f'base du nom demandé reconnue ({etat}) : {b}')
+            gestion(f'pairing{i}/accept', {'mountpoints': ['BOIS'], 'create': True}, 409)
+            verifier(sql("SELECT count(*) FROM bases WHERE mountpoint LIKE 'BOIS-%'") == '0',
+                     f'aucune base suffixée ({etat})')
+        # La liaison active du récepteur garde la priorité sur l’archive du nom demandé.
+        sql("UPDATE bases SET state='active' WHERE mountpoint='PRE'")
+        verifier(carte(i)['existing_bases'][0]['mountpoint'] == 'PRE', 'liaison active prioritaire')
+        sql("UPDATE bases SET state='archived' WHERE mountpoint='PRE'")
+        # Sur la même demande, un autre nom saisi crée une base.
+        accepter('Duo', i, 'BOIS-EST', True)
 
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())

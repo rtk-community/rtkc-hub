@@ -227,12 +227,25 @@
     var toutes = prises.length > 0 && noms.length === r.pipelines.length && bases.every(function (b) { return b && b.available && !b.unlinked; });
     return { bases: bases, prises: prises, toutes: toutes, melange: prises.length > 0 && !toutes };
   }
+  // Une base arrêtée bloque l'accord tant que son nom est demandé : même règle que le hub, y compris
+  // le nom d'origine avant le suffixe pour le récepteur relié. Un autre nom crée une nouvelle base.
+  function accordPossible(bloquees, noms) {
+    return noms.every(function (nom, i) {
+      var n = nom.trim().toLowerCase();
+      return /^[a-z0-9_.-]{1,100}$/.test(n) && bloquees.every(function (b) {
+        var mp = b.mountpoint.toLowerCase();
+        return n !== mp && !(b.linked && b.rang === i && n === mp.replace(/-[0-9]+$/, ""));
+      });
+    });
+  }
+  function arretee(b) { return !!b && (b.state === "archived" || b.state === "quarantine"); }
   function carte(r, lg, x) {
     var pipes = r.pipelines || [], noms = proposees(r), exists = !!r.existing_base, k = cleId(r.id), ex = existantes(r);
     // Un nom gardé après déliaison sera repris sur accord, sans remplacer une autre Station.
     var premiere = (r.existing_bases || [])[0], suggestions = r.suggested_mountpoints || [];
-    var bloquees = (r.existing_bases || []).filter(function (b) {
-      return b && b.linked && (b.state === "archived" || b.state === "quarantine");
+    var bloquees = [];
+    (r.existing_bases || []).forEach(function (b, i) {
+      if (arretee(b) && b.linked) { bloquees.push({ mountpoint: b.mountpoint, linked: true, rang: i }); }
     });
     var garde = pipes.length <= 1 && premiere && premiere.unlinked && premiere.linked;
     if (pipes.length <= 1 && premiere && premiere.linked) { noms[0] = premiere.mountpoint; }
@@ -244,7 +257,7 @@
     var etat = premiere && premiere.linked ? premiere.state : r.existing_base;
     var blocage = pipes.length > 1 ? "" : etat === "archived" ? x.archivee : etat === "quarantine" ? x.quarantaine : "";
     if (blocage && !suggestions.length && !bloquees.length && (r.existing_mountpoint || noms[0])) {
-      bloquees.push({ mountpoint: r.existing_mountpoint || noms[0] });
+      bloquees.push({ mountpoint: r.existing_mountpoint || noms[0], linked: false, rang: 0 });
     }
     var interdit = bloquees.length > 0 || (blocage && !suggestions.length);
     if (blocage) { base += " · " + blocage; }
@@ -273,13 +286,13 @@
     var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
       var b = (r.existing_bases || [])[i], id = "pa-mp-" + k + "-" + i;
       var initial = b && (b.linked || c) ? b.mountpoint : (!ex.melange && suggestions[i]) || noms[i] || "";
-      var conserve = b && b.linked && !b.unlinked;
+      var conserve = b && b.linked && !b.unlinked && !arretee(b);
       var valeur = conserve ? initial : c ? (p === null && r.existing_mountpoint || initial) : S.brouillon(id, initial);
       finaux.push(valeur);
       return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), valeur,
         { attrs: ' maxlength="100" data-pa-mp' + (c || conserve ? " readonly" : " required") });
     }).join("");
-    return '<section class="p c4 demande-station"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
+    return '<section class="p c4 demande-station"' + (interdit ? ' data-pa-bloquees="' + esc(JSON.stringify(bloquees)) + '"' : "") + '><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
       ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + "</div>" +
       S.cle(pipes.length > 1 ? x.basesProposees : x.baseProposee, base) + S.cle((r.receivers || []).length > 1 ? x.recepteurs : x.recepteur, rec) +
       S.cle(x.position, pos) + S.cle(x.adresse, esc(r.peer_ip || "—")) +
@@ -290,12 +303,12 @@
       (suggestions.length && !interdit && !ex.melange ?
         S.cle(finaux.length > 1 ? x.nomsFinaux : x.nomFinal, '<span data-pa-finaux>' + esc(finaux.join(", ")) + "</span>") : "") +
       (interdit ? texte((fr ?
-        "Réactivez la base archivée ou en quarantaine depuis sa fiche, ou refusez la demande." :
-        "Reactivate the archived or quarantined base from its details page, or refuse the request.") + " " +
+        "Réactivez la base archivée ou en quarantaine depuis sa fiche, donnez un autre nom pour créer une nouvelle base, ou refusez la demande." :
+        "Reactivate the archived or quarantined base from its details page, enter another name to create a new base, or refuse the request.") + " " +
         bloquees.map(function (b) {
           return '<a href="base.html#' + encodeURIComponent(b.mountpoint) + '/acces">' + esc(b.mountpoint) + "</a>";
         }).join(" · ")) : "") +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: interdit ? " disabled" : "" }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (interdit && !accordPossible(bloquees, finaux) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</section>";
   }
   function stationsReliees(d, lg, x) {
     var r = d.liees;
@@ -530,6 +543,15 @@
       champs.forEach(function (el) {
         el.addEventListener("input", function () {
           ligne.textContent = champs.map(function (champ) { return champ.value.trim(); }).join(", ");
+        });
+      });
+    });
+    main.querySelectorAll("[data-pa-bloquees]").forEach(function (section) {
+      var bloquees = JSON.parse(section.getAttribute("data-pa-bloquees"));
+      var champs = Array.from(section.querySelectorAll("[data-pa-mp]")), bouton = section.querySelector("[data-pa-accepter]");
+      champs.forEach(function (el) {
+        el.addEventListener("input", function () {
+          bouton.disabled = !accordPossible(bloquees, champs.map(function (champ) { return champ.value; }));
         });
       });
     });

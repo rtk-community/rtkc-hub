@@ -97,15 +97,18 @@
 	" ON CONFLICT(station_pub,pipeline) DO NOTHING"
 
 /* La liste et la décision utilisent la même règle. Un récepteur renommé
- * retrouve une base déliée de la même clé par son nom. Une liaison active
- * du récepteur reste prioritaire. Une archive de cette clé reste visible. */
+ * retrouve une base déliée de la même clé par son nom. Une liaison active du
+ * récepteur, vers une base ni archivée ni en quarantaine, reste prioritaire.
+ * Ensuite vient la base du nom demandé (déliée, archivée ou en quarantaine),
+ * même si la ligne du récepteur désigne une autre base arrêtée. */
 #define SQL_LIAISON_CLE(CLE, PIPE, NOM) \
 	"SELECT x.mountpoint,x.revoked_at,x.deliee,k.source_password IS NULL AS sans_acces,k.state" \
 	" FROM station_cles x JOIN bases k USING(mountpoint)" \
 	" WHERE x.station_pub=" CLE " AND (x.pipeline=" PIPE " OR (lower(x.mountpoint)=lower(" NOM ")" \
 	" AND ((x.deliee AND k.source_password IS NULL) OR k.state IN ('archived','quarantine'))))" \
-	" ORDER BY (x.pipeline=" PIPE " AND x.revoked_at IS NULL) DESC," \
-	" (lower(x.mountpoint)=lower(" NOM ") AND x.deliee AND k.source_password IS NULL) DESC," \
+	" ORDER BY (x.pipeline=" PIPE " AND x.revoked_at IS NULL AND k.state NOT IN ('archived','quarantine')) DESC," \
+	" (lower(x.mountpoint)=lower(" NOM ")" \
+	" AND ((x.deliee AND k.source_password IS NULL) OR k.state IN ('archived','quarantine'))) DESC," \
 	" (x.pipeline=" PIPE ") DESC,x.last_at DESC,x.pipeline LIMIT 1"
 
 /* Une base déliée, archivée ou en quarantaine n'est retenue que pour le même nom, le nom

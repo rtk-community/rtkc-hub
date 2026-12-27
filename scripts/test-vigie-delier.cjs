@@ -175,6 +175,32 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
       exiger(await carte.getByRole('button',{name:nouvelle,exact:true}).isDisabled(),nom+' accord bloqué');
       exiger(await carte.locator('a[href="base.html#NORD2/acces"]').count() === 1,nom+' lien vers la base archivée');
     }
+    // Un autre nom valide débloque l'accord ; le nom de la base arrêtée le bloque de nouveau.
+    const archivee = bloc.locator('.demande-station').filter({hasText:'Ancienne'});
+    const nom = archivee.locator('[data-pa-mp]'), accord = archivee.getByRole('button',{name:nouvelle,exact:true});
+    exiger(await nom.isEditable(),lang+' nom modifiable pour une base archivée');
+    if (await nom.isEditable()) {
+      for (const [saisie,permis] of [['NEUF',true],['nord2',false],['NEUF 1',false],['',false],['NORD2-3',true],[' NORD2 ',false],['NEUF',true]]) {
+        await nom.fill(saisie);
+        exiger(await accord.isEnabled() === permis,`${lang} accord ${permis ? 'permis' : 'bloqué'} pour « ${saisie} »`);
+      }
+    }
+    // Deux récepteurs : la base arrêtée du second bloque son nom sur les deux champs.
+    const multiple = bloc.locator('.demande-station').filter({hasText:'Multiple'});
+    const accordMultiple = multiple.getByRole('button',{name:nouvelle,exact:true});
+    await multiple.locator('[data-pa-mp]').nth(1).fill('AUTRE');
+    exiger(await accordMultiple.isEnabled(),lang+' accord permis pour deux récepteurs');
+    await multiple.locator('[data-pa-mp]').first().fill('NORD2');
+    exiger(await accordMultiple.isDisabled(),lang+' nom archivé refusé sur l’autre récepteur');
+    if (await accord.isEnabled()) {
+      await accord.click();
+      await archivee.waitFor({state:'detached'});
+      assert.deepEqual(accords.at(-1),[P+'/archive/accept',{mountpoints:['NEUF'],create:true,exact_mountpoints:true}]);
+      // La saisie de l'autre carte survit au nouveau dessin, avec le même état du bouton.
+      exiger(await accordMultiple.isDisabled(),lang+' accord bloqué après un nouveau dessin');
+      await multiple.locator('[data-pa-mp]').first().fill('NORD1');
+      exiger(await accordMultiple.isEnabled(),lang+' accord permis après correction');
+    }
     const mixte = bloc.locator('.demande-station').filter({hasText:'Mixte'});
     exiger((await mixte.innerText()).includes('SUD-2') && await mixte.locator('[data-pa-mp]').first().inputValue() === 'SUD',
       lang+' le nom libre est suggéré sans être choisi à la place de l’opérateur dans un lot mixte');
