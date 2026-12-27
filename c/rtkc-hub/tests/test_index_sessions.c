@@ -96,6 +96,29 @@ static bool tri_stable(void)
 	return comparaisons_tri && comparaisons_tri <= 32 * N;
 }
 
+/* 131 072 sessions sont lues, une de plus est refusée. Seules les virgules entre sessions comptent,
+ * pas celles d'une session ni d'un texte. */
+static void sessions_bornees(void)
+{
+	enum { MAX = 131072 };
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	for (int n = MAX; n <= MAX + 1; n++) {
+		mh_buf_reset(&b);
+		mh_buf_putc(&b, '{');
+		for (int i = 0; i < n; i++)
+			mh_buf_putf(&b, "%s\"%d,\\\",]\":{\"type\":\"},{\",\"id\":%d,\"autres\":[1,[2,3]]}", i ? "," : "", i, i);
+		mh_buf_putc(&b, '}');
+		mh_cnet net;
+		assert(!mh_buf_failed(&b));
+		int rc = mh_cnet_parse(b.data, b.len, &net);
+		assert(n == MAX ? !rc && net.n == MAX && net.v[MAX - 1].id == MAX - 1 : rc != 0 && !net.n);
+		mh_cnet_free(&net);
+	}
+	assert(relever(b.len, b.data, true) != 0);
+	mh_buf_free(&b);
+}
+
 static bool compteurs(void)
 {
 	enum { N = 4096 };
@@ -171,6 +194,7 @@ int main(void)
 	bool prev_ok = compteurs();
 	assert(tri_ok && prev_ok);
 	collisions();
+	sessions_bornees();
 	const size_t mio = 1024 * 1024;
 	assert(relever(17 * mio, "{}", true) == 0);
 	assert(relever(64 * mio, "{}", true) == 0);

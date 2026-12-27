@@ -33,6 +33,7 @@
 #define MAPI_TIMEOUT_S 10
 #define MAPI_MAX_BYTES ((size_t)8 * 1024 * 1024)
 #define MAPI_NET_MAX_BYTES ((size_t)64 * 1024 * 1024) /* API_CORPS_MAX du caster */
+#define MAPI_NET_MAX_SESSIONS 131072 /* le double de la limite de fichiers du caster (65 536) */
 
 typedef struct {
 	int status;
@@ -466,9 +467,35 @@ static int comparer_session(const void *a, const void *b)
 	return (x->rang > y->rang) - (x->rang < y->rang);
 }
 
+/* Compte les membres de l'objet avant de construire l'arbre JSON : c'est l'arbre qui prend la
+ * mémoire (près de 1 Gio pour un million de petites sessions). */
+static bool trop_de_sessions(const char *s, size_t n)
+{
+	size_t niveau = 0, virgules = 0;
+	for (size_t i = 0; i < n; i++)
+		switch (s[i]) {
+		case '"':
+			while (++i < n && s[i] != '"')
+				i += s[i] == '\\';
+			break;
+		case '{':
+		case '[': niveau++; break;
+		case '}':
+		case ']': niveau -= niveau > 0; break;
+		case ',':
+			if (niveau == 1 && ++virgules >= MAPI_NET_MAX_SESSIONS)
+				return true;
+			break;
+		default: break;
+		}
+	return false;
+}
+
 int mh_cnet_parse(const char *s, size_t n, mh_cnet *out)
 {
 	*out = (mh_cnet){0};
+	if (trop_de_sessions(s, n))
+		return -1;
 	json_t *root = mh_json_parse_serde(s, n);
 	if (!root || !json_is_object(root)) {
 		json_decref(root);
