@@ -1,0 +1,8 @@
+[Unit]
+Description=RTKC Hub - demande de sauvegarde ou de restauration
+After=docker.service
+[Service]
+Type=oneshot
+Environment=HUB_DIR=/opt/rtkc-hub
+ExecStart=/bin/bash ${HUB_DIR}/deploy/host/rtkc-hub-host.sh --sauvegarde
+UMask=0077

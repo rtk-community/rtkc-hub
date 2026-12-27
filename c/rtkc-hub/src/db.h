@@ -61,6 +61,8 @@ NODISCARD PGresult *mh_db_exec_script(mh_db *db, const char *script);
 
 /* Une connexion hors du groupe (migrations, verrou consultatif) ; NULL si échec. */
 NODISCARD mh_db *mh_db_connect_single(const char *url);
+/* Même serveur et mêmes droits, base provisoire de restore.sh exclusivement. */
+NODISCARD mh_db *mh_db_connect_restore(const char *url);
 /* Idem, abandon si une adresse ne répond pas en `secondes` (2 au moins pour libpq). */
 NODISCARD mh_db *mh_db_connect_single_delai(const char *url, unsigned secondes);
 /* Idem, avec le même délai pour chaque requête (mh_q, mh_qt, mh_qa ; pas les transactions ni les

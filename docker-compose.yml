@@ -131,6 +131,7 @@ services:
     # deploy/postgres/monter-postgresql.sh (docs/exploitation/montee-postgresql.md).
     # HUB_POSTGRES_IMAGE sert seulement au retour arrière (postgres:17 sur l'ancien volume).
     image: ${HUB_POSTGRES_IMAGE:-postgres:19}
+    stop_grace_period: 300s
     entrypoint: ["/bin/sh", "/run/rtkc-pg-garde.sh"]
     cpus: ${HUB_DB_CPUS:-2}
     mem_limit: ${HUB_DB_MEMORY:-1g}

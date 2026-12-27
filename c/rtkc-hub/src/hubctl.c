@@ -530,6 +530,24 @@ int main(int argc, char **argv)
 		rc = fail(err);
 		goto out;
 	}
+	/* Appel interne de l'hôte. Aucune connexion à la base en service ni option
+	 * pour choisir une base, un fichier SQL ou un dossier de migrations. */
+	if (n > 0 && eq(a[0], "migrate-restore")) {
+		if (n != 3 || (!eq(a[1], "prepare") && !eq(a[1], "finish")) || !*a[2] ||
+		    strspn(a[2], "0123456789") != strlen(a[2])) {
+			rc = fail("étape ou numéro de migration invalide");
+		} else {
+			errno = 0;
+			uintmax_t version = strtoumax(a[2], nullptr, 10);
+			if (errno == ERANGE || !version || version > INT64_MAX)
+				rc = fail("numéro de migration invalide");
+			else
+				rc = mh_migrate_restore(cfg.database_url, cfg.migrations_dir, (int64_t)version,
+							eq(a[1], "prepare"), err, sizeof err) ? fail(err) : 0;
+		}
+		mh_config_free(&cfg);
+		goto out;
+	}
 	mh_db_pool *pool = mh_db_pool_open(cfg.database_url, 2);
 	if (!pool) {
 		rc = fail("base de données injoignable après 30 tentatives");

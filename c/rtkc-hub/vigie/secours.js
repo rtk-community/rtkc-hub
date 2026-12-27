@@ -423,7 +423,9 @@
     if (!vue) { vue = d.a.current_step || 6; }
     var copie = d.a.copy, actif = d.a.automatic_failover;
     var aJour = copie.state === "recent" && copie.peer_healthy && typeof copie.lag_seconds === "number";
-    var bilan = S.bilanPage(actif ? x.active : x.coupee + " · " + x.copie(copie), actif && aJour ? "ok" : "warn");
+    var detail = copie.state === "recent" && !aJour ? x.copieLong(copie) : x.copie(copie);
+    var message = actif ? x.active + (aJour ? "" : " " + x.copieL + " · " + detail) : x.coupee + " · " + detail;
+    var bilan = S.bilanPage(message, actif && aJour ? "ok" : "warn");
     return S.enTete(x.titre, x.desc) + bilan + navigation(lg,false) + '<div class="g">' + question(d, lg, x) + '<div class="c4" style="display:flex;flex-direction:column;gap:20px;min-width:0">' +
       deja(d, lg, x) + etapes(d, lg, x) + panne(d, lg, x) + "</div></div>" +
       // Bascule du caster (ajout) : partie ajoutée (<!-- vigie:ajouts -->, protocole de comparaison v2).

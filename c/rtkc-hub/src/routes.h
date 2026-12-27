@@ -13,6 +13,7 @@
  * le contrôle du compte ou du jeton, à l'endroit où le Rust extrait `Bytes`. Sans cet appel, la
  * route répondrait toujours sans avoir lu son corps. */
 #define MH_LIMIT_ROVER_PPK ((size_t)32 * 1024 * 1024 + 4096)
+#define MH_LIMIT_SAUVEGARDE ((size_t)2 * 1024 * 1024)
 #define MH_LIMIT_RELEASE ((size_t)256 * 1024 * 1024 + 4096)
 #define MH_LIMIT_FIRMWARE ((size_t)128 * 1024 * 1024 + 4096)
 /* pairing_routes() : RequestBodyLimitLayer::new(16 * 1024) */

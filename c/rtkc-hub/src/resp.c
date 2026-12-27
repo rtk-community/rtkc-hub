@@ -23,12 +23,16 @@ void mh_resp_init(mh_resp *r)
 	mh_buf_init(&r->body, MH_RESP_BODY_MAX);
 	r->body_ref = nullptr;
 	r->body_ref_len = 0;
+	r->piece = nullptr;
+	r->taille_piece = 0;
 	r->close = false;
 	r->bad_header = false;
 }
 
 void mh_resp_free(mh_resp *r)
 {
+	if (r->piece)
+		fclose(r->piece);
 	mh_buf_free(&r->headers);
 	mh_buf_free(&r->body);
 }
@@ -203,7 +207,7 @@ int mh_resp_serialize_ref(const mh_resp *r, int minor, bool head_only, bool keep
 {
 	*ref = nullptr;
 	*ref_len = 0;
-	size_t blen = r->body_ref ? r->body_ref_len : r->body.len;
+	size_t blen = r->piece ? r->taille_piece : r->body_ref ? r->body_ref_len : r->body.len;
 	char date[64];
 	time_t now = time(nullptr);
 	struct tm tm;

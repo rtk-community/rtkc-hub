@@ -79,6 +79,9 @@ struct conn {
 	mh_buf body;
 	bool keep_alive;
 	bool close_after;
+	void (*piece_envoyee)(mh_app *);
+	FILE *piece;
+	size_t reste;
 	bool linger; /* corps non lu : fermeture différée (voir write_cb) */
 	bool dead;
 	bool busy; /* un travail est en cours */
@@ -102,6 +105,9 @@ struct job {
 	/* Corps prêté (mh_resp_static) envoyé par référence après `out`, sans copie (P-02). */
 	const char *ref;
 	size_t ref_len;
+	void (*piece_envoyee)(mh_app *);
+	FILE *piece;
+	size_t reste;
 	bool close;
 	bool ws; /* réponse 101 : la connexion passe en WebSocket */
 	/* Dépôt volumineux : `preflight` = passage avant la lecture du corps ; `go_on` = le
@@ -133,6 +139,8 @@ struct server {
 	pthread_cond_t cv;
 	struct job *queue_head, *queue_tail;
 	struct job *done_head, *done_tail;
+	/* Une seule date de dernier téléchargement, même pour des envois simultanés. */
+	void (*dernier_envoi)(mh_app *);
 	bool stopping_workers;
 	void (*arret_demande)(void); /* au premier signal d'arrêt */
 	bool shutting_down;
@@ -220,6 +228,11 @@ static void run_job(struct server *s, struct job *j)
 		mh_buf_puts(&j->out, "HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\n"
 				     "connection: close\r\n\r\n");
 		ka = false;
+	} else if (ctx.resp.piece && c->head.method != MH_M_HEAD) {
+		j->piece_envoyee = ctx.resp.piece_envoyee;
+		j->piece = ctx.resp.piece;
+		j->reste = ctx.resp.taille_piece;
+		ctx.resp.piece = nullptr;
 	}
 	j->close = !ka;
 	mh_ctx_free(&ctx);
@@ -230,8 +243,15 @@ static void *worker_main(void *arg)
 	struct server *s = arg;
 	for (;;) {
 		pthread_mutex_lock(&s->mu);
-		while (!s->queue_head && !s->stopping_workers)
+		while (!s->queue_head && !s->dernier_envoi && !s->stopping_workers)
 			pthread_cond_wait(&s->cv, &s->mu);
+		if (s->dernier_envoi) {
+			void (*fin)(mh_app *) = s->dernier_envoi;
+			s->dernier_envoi = nullptr;
+			pthread_mutex_unlock(&s->mu);
+			fin(s->app);
+			continue;
+		}
 		if (!s->queue_head && s->stopping_workers) {
 			pthread_mutex_unlock(&s->mu);
 			return nullptr;
@@ -288,6 +308,8 @@ static void conn_free(struct conn *c)
 	s->nconns--;
 	if (c->bev)
 		bufferevent_free(c->bev);
+	if (c->piece)
+		fclose(c->piece);
 	free(c->raw);
 	mh_buf_free(&c->body);
 	if (c->state == ST_WS)
@@ -810,6 +832,31 @@ static void write_cb(struct bufferevent *bev, void *arg)
 	struct conn *c = arg;
 	if (c->state != ST_WRITE || evbuffer_get_length(bufferevent_get_output(bev)) > 0)
 		return;
+	/* Même borne de mémoire en clair et en TLS. Le fichier peut être retiré du
+	 * dossier pendant le transfert sans interrompre celui qui l'a déjà ouvert. */
+	if (c->piece) {
+		unsigned char bloc[65536];
+		size_t n = fread(bloc, 1, c->reste < sizeof bloc ? c->reste : sizeof bloc, c->piece);
+		if (!n || bufferevent_write(bev, bloc, n) != 0) {
+			conn_close(c);
+			return;
+		}
+		c->reste -= n;
+		if (!c->reste) {
+			fclose(c->piece);
+			c->piece = nullptr;
+		}
+		return;
+	}
+	/* Le dernier bloc est sorti du tampon. Une déconnexion ou une erreur
+	 * de lecture ferme la connexion sans passer ici. */
+	if (c->piece_envoyee) {
+		pthread_mutex_lock(&c->srv->mu);
+		c->srv->dernier_envoi = c->piece_envoyee;
+		c->piece_envoyee = nullptr;
+		pthread_cond_signal(&c->srv->cv);
+		pthread_mutex_unlock(&c->srv->mu);
+	}
 	if (c->close_after && c->linger && !c->srv->shutting_down) {
 		/* Corps de la requête non lu (413, garde) : comme hyper, la réponse part puis le reste
 		 * de la requête est lu et jeté jusqu'à la fermeture par le client (2 s au plus) ; une
@@ -978,6 +1025,10 @@ static void done_cb(evutil_socket_t fd, short what, void *arg)
 			if (j->ref_len &&
 			    evbuffer_add_reference(bufferevent_get_output(c->bev), j->ref, j->ref_len, nullptr, nullptr) != 0)
 				bufferevent_write(c->bev, j->ref, j->ref_len);
+			c->piece_envoyee = j->piece_envoyee;
+			c->piece = j->piece;
+			c->reste = j->reste;
+			j->piece = nullptr;
 			c->close_after = j->close;
 			if (j->preflight) {
 				/* Dépôt refusé avant la lecture du corps (401…) : comme hyper, un petit corps
@@ -998,6 +1049,8 @@ static void done_cb(evutil_socket_t fd, short what, void *arg)
 		for (size_t i = 0; i < j->nowned; i++)
 			free(j->owned[i]);
 		free(j->owned);
+		if (j->piece)
+			fclose(j->piece);
 		mh_buf_free(&j->out);
 		if (j->wait_ev)
 			event_free(j->wait_ev);

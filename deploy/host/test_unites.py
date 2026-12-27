@@ -73,14 +73,19 @@ class PoserUnite(unittest.TestCase):
 
 class Fichiers(unittest.TestCase):
     def test_unites_du_depot(self):
-        noms = sorted(p.name for p in HERE.glob("*.service")) + sorted(p.name for p in HERE.glob("*.timer"))
+        noms = [p.name for ext in ("*.service", "*.timer", "*.path") for p in HERE.glob(ext)]
         self.assertEqual(sorted(noms), ["rtkc-hub-backup.service", "rtkc-hub-backup.timer",
-                                        "rtkc-hub-host.service", "rtkc-hub-host.timer"])
+                                        "rtkc-hub-host.service", "rtkc-hub-host.timer",
+                                        "rtkc-hub-sauvegarde.path", "rtkc-hub-sauvegarde.service"])
         for n in noms:
             texte = (HERE / n).read_text()
             # Dans la copie publiée, la marque en fait l'alias de soi-même, retiré à la pose (unites.sh).
             alias = f"Alias={ancien(n)}\n" if MARQUE.exists() else f"Alias={n}\n"
-            self.assertIn(alias, texte, n)
+            if n.startswith("rtkc-hub-sauvegarde."):
+                self.assertNotIn("Alias=", texte)
+                self.assertIn("request.json" if n.endswith(".path") else "--sauvegarde", texte)
+            else:
+                self.assertIn(alias, texte, n)
             self.assertNotIn("Description=RTK Community", texte, n)
 
     def test_scripts_n_ecrivent_plus_les_anciennes_unites(self):
@@ -171,10 +176,10 @@ class CopiePubliee(unittest.TestCase):
         noms = [f"rtkc-hub-{u}.{s}" for u in ("maintenance", "host", "backup") for s in ("service", "timer")]
         self.anciennes(*[ancien(n) for n in noms])
         texte = (self.copie / "deploy/install.sh").read_text()
-        appels = self.lancer("install.sh", bloc(texte, "# --- 6. Maintenance hebdomadaire", "done"))
+        appels = self.lancer("install.sh", bloc(texte, "# --- 6. Maintenance hebdomadaire", "rtkc_unites_sauvegarde"))
         for n in noms:
             self.assertIn(f"systemctl disable --now {ancien(n)}", appels)
-        self.verifier_unites(noms)
+        self.verifier_unites(noms + ["rtkc-hub-sauvegarde.path", "rtkc-hub-sauvegarde.service"])
 
     def test_install_wireguard(self):
         noms = ["rtkc-hub-wg.service", "rtkc-hub-wg.path"]
@@ -201,7 +206,7 @@ class CopiePubliee(unittest.TestCase):
         appels = self.lancer("update.sh", bloc(texte, ". deploy/host/unites.sh", "systemctl enable --now"))
         for n in noms:
             self.assertIn(f"systemctl disable --now {ancien(n)}", appels)
-        self.verifier_unites(noms)
+        self.verifier_unites(noms + ["rtkc-hub-sauvegarde.path", "rtkc-hub-sauvegarde.service"])
 
 
 if __name__ == "__main__":

@@ -461,7 +461,35 @@ var Systeme = (function () {
   }
 
 
-  return { MONO: MONO, bilanPage: bilanPage, durees: durees, relierDurees: relierDurees, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
+  // Barre de progression commune. Seul un succès confirmé ouvre le dernier point.
+  function valeurProgression(o) {
+    return o.etat === "succes" ? 100 : Math.max(0, Math.min(99, Math.floor(o.pourcent || 0)));
+  }
+  function progression(id, o) {
+    var n = valeurProgression(o);
+    return '<div class="suivi-operation" id="' + esc(id) + '" data-suivi="' + esc(o.etat) +
+      '" role="progressbar" aria-label="' + esc(o.titre) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+      n + '" aria-valuetext="' + esc(o.etape) + ' · ' + n + ' %">' +
+      '<strong>' + esc(o.titre) + '</strong><span class="suivi-valeur" aria-hidden="true">' + n + ' %</span>' +
+      '<div class="suivi-piste"><div style="width:' + n + '%"></div></div><span class="suivi-etape">' + esc(o.etape) + "</span></div>";
+  }
+  function avancer(barre, o) {
+    var n = valeurProgression(o);
+    function texte(classe, valeur) {
+      var element = barre.querySelector(classe);
+      if (element.textContent !== valeur) { element.textContent = valeur; }
+    }
+    barre.setAttribute("data-suivi", o.etat);
+    barre.setAttribute("aria-label", o.titre);
+    barre.setAttribute("aria-valuenow", n);
+    barre.setAttribute("aria-valuetext", o.etape + " · " + n + " %");
+    texte("strong", o.titre);
+    texte(".suivi-valeur", n + " %");
+    texte(".suivi-etape", o.etape);
+    barre.querySelector(".suivi-piste > div").style.width = n + "%";
+  }
+
+  return { MONO: MONO, progression: progression, avancer: avancer, bilanPage: bilanPage, durees: durees, relierDurees: relierDurees, DISP: DISP, ajouts: ajouts, ico: ico, bouton: bouton, gele: gele, bilan: bilan, bilanCouleur: bilanCouleur, compteRendu: compteRendu, boutonIcone: boutonIcone, debut: debut, relier: relier, enTete: enTete, tete: tete, panneau: panneau, cle: cle, tuile: tuile,
     suggestion: suggestion, rangee: rangee, champ: champ, vide: vide, message: message, etat: etat, dialogue: dialogue, confirmer: confirmer,
     interrupteur: interrupteur, fermer: fermer, dialogueOuvert: dialogueOuvert, annoncer: annoncer, annonce: annonce, brouillon: brouillon, modifie: modifie, suivre: suivre, oublier: oublier,
     nb: nb, octets: octets, partSur: partSur, jourMois: jourMois, hm: hm, quand: quand, dateHeure: dateHeure, lire: lire, lireEtat: lireEtat };

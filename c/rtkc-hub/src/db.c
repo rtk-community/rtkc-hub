@@ -89,10 +89,12 @@ static PGresult *attendre_resultat(PGconn *c, int envoyee, int ms)
 
 /* `delai` : connect_timeout de libpq, en secondes par adresse essayée ; nul : pas de délai. Un délai
  * écrit dans l'adresse l'emporte (développée après). `borne_ms` > 0 : délai de chaque requête. */
-static mh_db *open_conn(const char *url, const char *delai, int borne_ms)
+static mh_db *open_database(const char *url, const char *delai, int borne_ms, bool restore)
 {
-	const char *const cles[] = {"connect_timeout", "dbname", nullptr};
-	const char *const valeurs[] = {delai, url, nullptr};
+	/* libpq développe la première adresse, puis applique la dernière valeur de dbname.
+	 * Ne jamais reconstruire l'URL à la main ni accepter un nom de base de l'archive. */
+	const char *const cles[] = {"connect_timeout", "dbname", restore ? "dbname" : nullptr, nullptr};
+	const char *const valeurs[] = {delai, url, "hub_restauration", nullptr};
 	PGconn *c = PQconnectdbParams(cles, valeurs, 1);
 	if (!c)
 		return nullptr;
@@ -132,6 +134,16 @@ static mh_db *open_conn(const char *url, const char *delai, int borne_ms)
 	db->conn = c;
 	db->borne_ms = borne_ms;
 	return db;
+}
+
+static mh_db *open_conn(const char *url, const char *delai, int borne_ms)
+{
+	return open_database(url, delai, borne_ms, false);
+}
+
+mh_db *mh_db_connect_restore(const char *url)
+{
+	return open_database(url, nullptr, 0, true);
 }
 
 static void close_conn(mh_db *db)

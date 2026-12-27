@@ -23,10 +23,16 @@ read -r -p "Remplacer la base actuelle par $F ? (oui/non) " ok
 [ "$ok" = "oui" ] || exit 1
 # Même verrou que deploy/update.sh : jamais de restauration pendant une mise à jour, ni l'inverse.
 mkdir -p backups
-exec 9<> backups/.maj.verrou
+# L’agent garde le verrou depuis la validation de l’archive. Ne le reprendre
+# sur son descripteur hérité que s'il désigne bien ce fichier. Toujours flock.
+if [ "${2:-}" != --vigie ] || ! [ /proc/self/fd/9 -ef backups/.maj.verrou ]; then
+  exec 9<> backups/.maj.verrou
+fi
 flock -w 5 9 || { echo "Restauration refusée : une mise à jour ou une autre opération est en cours. Rien n'a été changé." >&2; exit 75; }
 
-psqlb() { docker compose exec -T db psql -U hub -q -v ON_ERROR_STOP=1 "$@"; }
+# Une reprise en attente a la priorité sur toute nouvelle restauration.
+[ ! -e data/backup/.vigie/reprise.json ] || exit 75
+psqlb() { docker compose exec -T db psql -X -U hub -q -v ON_ERROR_STOP=1 "$@"; }
 PROV=hub_restauration
 ANCIENNE=hub_remplacee
 # Restes d'une restauration interrompue : jamais la base en service.
@@ -46,6 +52,19 @@ psqlb -d "$PROV" -c \
   "DO \$\$ BEGIN IF to_regclass('hub_instance') IS NOT NULL THEN UPDATE hub_instance SET instance_id = gen_random_uuid(), created_at = now(); END IF; END \$\$;" \
   || abandon "identifiant d'instance impossible à renouveler"
 
+# Tant que le hub tourne, valider toutes les empreintes de la copie puis appliquer
+# localement les migrations suivantes sur la seule base provisoire.
+if [ "${2:-}" = --vigie ]; then
+  read -r version < "${F%/*}/migration" || abandon "version de la copie absente"
+  docker compose exec -T backoffice /usr/local/bin/hubctl migrate-restore finish "$version" \
+    || abandon "historique incompatible ou migration impossible"
+  migrations() {
+    psqlb -d "$1" -At -c "SELECT version, success, encode(checksum,'hex') FROM _sqlx_migrations ORDER BY version"
+  }
+  ici=$(migrations hub) && la=$(migrations "$PROV") && [ -n "$ici" ] && [ "$ici" = "$la" ] \
+    || abandon "migrations incompatibles"
+fi
+
 # 2. Copie de la base en service : le seul retour possible après l'échange. Nom provisoire puis
 # vérification : tronquée, elle ne doit ni passer pour valide ni laisser la restauration continuer.
 mkdir -p backups
@@ -62,14 +81,33 @@ echo "base actuelle copiée dans $AVANT"
 
 # 3. Échange. Tous les services qui ouvrent la base (DATABASE_URL) sont arrêtés, et relancés même
 # en cas d'échec. Les deux renommages sont dans une transaction : ou les deux, ou aucun.
-SVC=$(docker compose config --services | grep -xE 'backoffice|qc|transform|ppp|ssr|vbsd|host' | tr '\n' ' ')
-trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
+motif='backoffice|qc|transform|ppp|ssr|vbsd|host'
+# Le démarrage relit également les ports et les identifiants de service restaurés.
+if [ "${2:-}" = --vigie ]; then motif="$motif|caster|ginan"; fi
+SVC=$(docker compose config --services | grep -xE "$motif" | tr '\n' ' ')
+if [ "${2:-}" = --vigie ]; then
+  # Le minuteur reprend ce journal même après une coupure de la machine.
+  # shellcheck disable=SC2086
+  python3 -I deploy/host/sauvegarde-vigie.py commencer "$AVANT" $SVC
+else
+  trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
+fi
 # shellcheck disable=SC2086
 docker compose stop $SVC
+if [ "${2:-}" = --vigie ]; then
+  python3 -I deploy/host/sauvegarde-vigie.py poser
+fi
+
 psqlb -d postgres \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('hub', '$PROV') AND pid <> pg_backend_pid();" \
   -c "BEGIN; ALTER DATABASE hub RENAME TO $ANCIENNE; ALTER DATABASE $PROV RENAME TO hub; COMMIT;" >/dev/null \
   || abandon "échange des bases refusé (une connexion tient encore la base)"
+# L'agent vérifie le démarrage avant de libérer l'ancienne base.
+if [ "${2:-}" = --vigie ]; then
+  touch "$AVANT" || true
+  exit 0
+fi
+
 # Une copie ordinaire faite entre l'étape 2 et l'échange contient l'ancienne base : la base écartée
 # est redatée après elle, et la sauvegarde chiffrée (rtkc-hub-backup.sh) ne la reprend pas.
 touch "$AVANT" || true

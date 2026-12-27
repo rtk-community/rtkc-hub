@@ -1,0 +1,6 @@
+[Unit]
+Description=RTKC Hub - demande déposée par Vigie
+[Path]
+PathChanged=/opt/rtkc-hub/data/updates/.sauvegarde/request.json
+[Install]
+WantedBy=multi-user.target

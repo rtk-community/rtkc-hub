@@ -172,10 +172,21 @@ PY
 }
 
 python3 "$HUB_DIR/deploy/host/write-host-report.py" "$D" --mark-installed || exit 1
+# Le minuteur renouvelle l'inventaire et retire les fichiers expirés, y compris
+# sans navigateur. L'unité .path réveille immédiatement le même traitement.
+sauvegarde_vigie() (
+  cd "$HUB_DIR" || exit 1
+  umask 077
+  [ -d data/updates ] && [ ! -L data/updates ] && [ ! -L backups ] || exit 1
+  prendre_verrou || exit 75
+  exec python3 -I deploy/host/sauvegarde-vigie.py
+)
+if [ "${1:-}" = --sauvegarde ]; then sauvegarde_vigie; exit $?; fi
 RECHERCHE=false
 # Suivi resté « en cours » alors que personne ne tient le verrou : refermé.
 if prendre_verrou; then python3 -I "$HUB_DIR/deploy/suivi-maj.py" refermer "$D" 9>&- || true; exec 9>&-; fi
 run_request
+if [ -f "$HUB_DIR/deploy/host/sauvegarde-vigie.py" ]; then sauvegarde_vigie || true; fi
 python3 "$HUB_DIR/deploy/host/storage-smart.py" "$D" || true
 report
 if [ "$RECHERCHE" = true ]; then date -u +%FT%TZ | write_host_file hub-check-done; fi

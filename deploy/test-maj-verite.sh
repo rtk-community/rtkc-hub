@@ -90,7 +90,10 @@ git init -q -b main "$t/a"
 cp -R "$racine/deploy" "$t/a/"
 # Étapes d'update.sh qui écrivent hors du dossier (unités systemd, outil WireGuard) : factices, pour
 # ne jamais toucher à la machine qui lance l'essai.
-echo 'rtkc_poser_unite() { cat > /dev/null; }' > "$t/a/deploy/host/unites.sh"
+echo 'rtkc_poser_unite() { cat > /dev/null; }
+rtkc_unites_sauvegarde() {
+  test -s "$1/deploy/host/rtkc-hub-sauvegarde.path" && test -s "$1/deploy/host/rtkc-hub-sauvegarde.service"
+}' > "$t/a/deploy/host/unites.sh"
 echo 'poser_wg_apply() { :; }' > "$t/a/deploy/host/wg-apply.sh"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A

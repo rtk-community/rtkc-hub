@@ -16,8 +16,10 @@
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 - Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
+- Vigie. La barre de mise à jour reprend sa progression après un redémarrage ou dans un autre onglet. Une demande abandonnée ne montre plus la réussite précédente. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
 - Vigie. Le Rover public regroupe les options du récepteur et les relevés. Le sommaire du manuel se replie sur les petits écrans.
 - Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
+- Système. Le Hub envoie la sauvegarde sur l’ordinateur de l’administrateur et met à niveau les anciennes copies avant de les restaurer. Le suivi reprend après une coupure. Lecture des fichiers renforcée. PostgreSQL dispose de 300 secondes pour s’arrêter.
 - Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.
 - Vigie. Les listes de rovers, leurs traces et les comptes NTRIP séparent les informations de session et les réglages d’accès.
 - Vigie. L’accueil et les bases présentent les points à surveiller en premier. La fiche regroupe disponibilité, récepteurs et mouvement mesuré.

@@ -200,6 +200,8 @@ check: vigie-etats-reseau-check
 .PHONY: vigie-details-systeme-check
 vigie-details-systeme-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-details-systeme.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-progression.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-sauvegarde.cjs vigie $(B)/gen/vigie
 check: vigie-details-systeme-check
 
 .PHONY: vigie-acquittements-check

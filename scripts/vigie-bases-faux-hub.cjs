@@ -77,6 +77,13 @@ function demarrer(dirVigie, dirGen, options = {}) {
   const etat = { requetes: 0, parChemin: {} };
   const srv = http.createServer((q, r) => {
     const u = q.url.split('?')[0];
+    // Une pièce jointe peut être demandée directement par le navigateur, hors du routage Playwright.
+    const fichier = options.telechargement;
+    if (fichier && q.method === 'GET' && u === fichier.chemin) {
+      r.writeHead(200, { 'content-type': 'application/octet-stream',
+        'content-disposition': 'attachment; filename="' + fichier.nom + '"' });
+      return r.end(fichier.contenu);
+    }
     if (API[u]) {
       etat.requetes++; etat.parChemin[u] = (etat.parChemin[u] || 0) + 1;
       r.writeHead(200, { 'content-type': 'application/json' }); return r.end(JSON.stringify(API[u]()));
