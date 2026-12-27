@@ -71,6 +71,7 @@ class Flux:
     def __init__(self, maintenant):
         self.tampon = bytearray()
         self.dernier = maintenant
+        self.premiere_correction_s = None
         self.tow = None
         self.trames = self.crc = self.trou = 0
         self.ages = []
@@ -120,6 +121,9 @@ class Flux:
                 self.retour = dict(minute=minute, delai_s=delai,
                                    absentes=min(saut, pendant, max(0, math.ceil(delai))))
                 self.rotation = None
+            if self.tow is None:
+                # Le temps zéro commun aux rovers reste la référence avant toute réception.
+                self.premiere_correction_s = maintenant - self.dernier
             self.tow = tow
             self.trou = max(self.trou, maintenant - self.dernier)
             self.dernier = maintenant

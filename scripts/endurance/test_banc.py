@@ -92,6 +92,19 @@ class Banc(unittest.TestCase):
         self.assertEqual(m["trou_s"], 1)
         self.assertEqual(flux.relever(12)["trou_s"], 10)
 
+    def test_premiere_correction_distincte_de_la_reprise(self):
+        flux = Flux(100)
+        t = gps(1000)
+        flux.lire(t[:-1] + bytes([t[-1] ^ 1]) + t[:7], 100.5, 500)
+        self.assertIsNone(flux.premiere_correction_s)
+        flux.lire(t[7:] + t, 101.25, 1250)
+        self.assertEqual(flux.premiere_correction_s, 1.25)
+        flux.relever(102)
+        flux.depuis_fermeture(REPRISES[0], 102, 2000)
+        flux.lire(t + gps(3000), 103, 3000)
+        self.assertEqual(flux.retour["delai_s"], 1)
+        self.assertEqual(flux.premiere_correction_s, 1.25)
+
     def test_une_minute_avec_rejeu(self):
         flux = Flux(0)
         # 20 groupes de trois messages dont l'un répète une époque déjà passée.

@@ -84,7 +84,7 @@ def mesurer(d, pile, prises, bilan):
     prochaine_gga = debut + 5
     heures = []
     bilan.update(etat="en_cours", epoques=dict.fromkeys(ROVERS, 0), lacunes_gps=dict.fromkeys(ROVERS, 0),
-                 rotations=[], pire_trou_s=0, pire_p99_ms=0)
+                 premiere_correction_s=dict.fromkeys(ROVERS), rotations=[], pire_trou_s=0, pire_p99_ms=0)
     compter_absentes(bilan)
     publier(d, bilan)
     for minute in range(1, MINUTES + 1):
@@ -131,6 +131,7 @@ def mesurer(d, pile, prises, bilan):
             bilan["incidents"] += 1
         for mp, r in rovers.items():
             bilan["epoques"][mp] += r["epoques"]
+            bilan["premiere_correction_s"][mp] = flux[mp].premiere_correction_s
             bilan["lacunes_gps"][mp] = flux[mp].lacunes
             bilan["pire_trou_s"] = max(bilan["pire_trou_s"], r["trou_s"])
             bilan["pire_p99_ms"] = max(bilan["pire_p99_ms"], r["p99_ms"] or 0)
