@@ -96,8 +96,20 @@ module.exports = {
     'Changer le mot de passe': { dlg: /^Changer le mot de passe$/ },
     'Déconnecter les autres appareils': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE },
     'Double vérification…': { dlg: /^Double vérification$/, req: /^POST \/api\/v1\/auth\/totp\/setup$/ },
-    'Mes notifications…': { dlg: /^Mes notifications$/, req: /^PATCH \/api\/v1\/me\/channels$/ },
-    'Nouveau compte IA': { dlg: /^Nouveau compte IA$/, req: /^POST \/api\/v1\/agents$/ }
+    'Mes notifications…': { dlg: /^Mes notifications$/, req: /^PATCH \/api\/v1\/me\/channels$/ }
+  },
+  'comptes.html#roles': { 'Inviter une personne': { dlg: /^Inviter une personne$/ } },
+  'comptes.html#ia': {
+    'Inviter une personne': { dlg: /^Inviter une personne$/ },
+    'Refuser': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/reject$/, msg: INTERCEPTEE },
+    'Accepter': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/approve$/, msg: INTERCEPTEE },
+    'Nouveau compte IA': { dlg: /^Nouveau compte IA$/, req: /^POST \/api\/v1\/agents$/ },
+    'Révoquer un compte IA…': { dlg: /^Révoquer un compte IA$/, req: /^DELETE \/api\/v1\/agents\/[^/]+$/ }
+  },
+  'comptes.html#appareils': {
+    'Inviter une personne': { dlg: /^Inviter une personne$/ },
+    'Déconnecter : ordinateur (127.0.0.1)': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE },
+    'Déconnecter les autres appareils': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE }
   },
   'decipede.html': {
     'Créer ou renouveler le jeton de réseau': { dlg: /^Créer ou renouveler le jeton de réseau Decipede \?$/, req: /^POST \/api\/v1\/decipede\/network$/ },

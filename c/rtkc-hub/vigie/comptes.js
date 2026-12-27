@@ -18,10 +18,15 @@
   "use strict";
   var S = Systeme;
   var ROLES = ["admin", "operator", "owner", "viewer"];
+  // Onglets de la page, dans l'adresse (« comptes.html#ia ») : un onglet montre seulement son contenu.
+  var ONGLETS = ["personnes", "roles", "ia", "appareils"];
   var T = {
     fr: {
       titre: "Comptes et droits", desc: "Qui peut entrer dans le hub, et ce que chacun a le droit de faire. Un propriétaire ne voit que ses bases.",
       inviter: "Inviter une personne", parties: "Parties des comptes", personnes: "Personnes", personnesInconnu: "La liste des comptes n’a pas pu être lue. La valeur n’est pas zéro : elle n’est pas connue.", roles: "Rôles et droits", ia: "Comptes IA", appareils: "Appareils connectés",
+      rolesInconnus: "Les droits de chaque rôle n’ont pas pu être lus.", iaInconnus: "liste indisponible", propositionsInconnues: "propositions indisponibles",
+      appareilsAide: "Appareils connectés à votre compte. Déconnectez ceux que vous ne reconnaissez pas.", appareil: "Appareil", adresse: "Adresse", ouverte: "Connecté le", activite: "Dernière activité",
+      appareilDeconnecte: "Appareil déconnecté.", deconnecterN: function (n, ip) { return "Déconnecter : " + n + (ip ? " (" + ip + ")" : ""); },
       nComptes: function (n) { return n + (n > 1 ? " comptes" : " compte"); },
       personne: "Personne", role: "Rôle", bases: "Bases", dv: "Double vérification", derniere: "Dernière venue",
       roleL: { admin: "Administrateur", operator: "Opérateur", owner: "Propriétaire", viewer: "Lecteur" },
@@ -70,7 +75,7 @@
       scanner: "Scannez ce code avec l’application d’authentification, ou saisissez la clé : ", premierCode: "Premier code affiché par l’application",
       codesTitre: "Codes de secours", codesTxt: "Chaque code remplace une fois l’application. Gardez-les hors ligne : ils ne seront plus affichés.",
       dvOff: "Double vérification désactivée.", nonDispo: "Sans objet sur ce hub (mode sans connexion).",
-      sessions: "Appareils connectés", cetAppareil: "cet appareil", deconnecter: "Déconnecter", vu: function (q) { return "vu " + q; },
+      cetAppareil: "cet appareil",
       nomIa: "Nom", missions: "Missions", echeance: "Échéance du jeton (jours, 1 à 365)", jetonIa: function (n) { return "Jeton du compte IA « " + n + " »"; },
       jetonTxt: "À déposer dans la configuration de l’agent (variable d’environnement ou fichier 0600), jamais dans une conversation, une adresse ou un dépôt.",
       revoquer: "Révoquer", revoque: "Compte IA révoqué.", choisir: "Compte IA",
@@ -84,6 +89,9 @@
     en: {
       titre: "Accounts and rights", desc: "Who can enter the hub, and what each person may do. An owner only sees their own bases.",
       inviter: "Invite someone", parties: "Account sections", personnes: "People", personnesInconnu: "The account list could not be read. The value is not zero: it is unknown.", roles: "Roles and rights", ia: "AI accounts", appareils: "Signed-in devices",
+      rolesInconnus: "The rights of each role could not be read.", iaInconnus: "list unavailable", propositionsInconnues: "proposals unavailable",
+      appareilsAide: "Devices signed in to your account. Sign out any you do not recognise.", appareil: "Device", adresse: "Address", ouverte: "Signed in on", activite: "Last activity",
+      appareilDeconnecte: "Device signed out.", deconnecterN: function (n, ip) { return "Sign out: " + n + (ip ? " (" + ip + ")" : ""); },
       nComptes: function (n) { return n + (n > 1 ? " accounts" : " account"); },
       personne: "Person", role: "Role", bases: "Bases", dv: "Two-step verification", derniere: "Last seen",
       roleL: { admin: "Administrator", operator: "Operator", owner: "Owner", viewer: "Reader" },
@@ -132,7 +140,7 @@
       scanner: "Scan this code with the authenticator app, or type the key: ", premierCode: "First code shown by the app",
       codesTitre: "Recovery codes", codesTxt: "Each code replaces the app once. Keep them offline: they will not be shown again.",
       dvOff: "Two-step verification disabled.", nonDispo: "Not applicable on this hub (no sign-in mode).",
-      sessions: "Signed-in devices", cetAppareil: "this device", deconnecter: "Sign out", vu: function (q) { return "seen " + q; },
+      cetAppareil: "this device",
       nomIa: "Name", missions: "Missions", echeance: "Token lifetime (days, 1 to 365)", jetonIa: function (n) { return "Token of the AI account “" + n + "”"; },
       jetonTxt: "Put it in the agent configuration (environment variable or 0600 file), never in a conversation, an address or a repository.",
       revoquer: "Revoke", revoque: "AI account revoked.", choisir: "AI account",
@@ -147,6 +155,14 @@
   var LIEN = "flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;font-size:14px;";
   function telephone() { return window.matchMedia("(max-width: 700px)").matches; }
   function admin(d) { return d.me && d.me.role === "admin"; }
+  function equipe(d) { return admin(d) || !!d.me && d.me.role === "operator"; }
+  // Onglets utiles à ce compte. Ils ne dépendent que du rôle : une lecture en échec n'en retire aucun.
+  function ongletsDe(d) {
+    return ONGLETS.filter(function (k) { return k === "ia" ? equipe(d) : k !== "appareils" || !d.me || d.me.auth !== "off"; });
+  }
+  function onglet(d) { var k = location.hash.slice(1); return ongletsDe(d).indexOf(k) >= 0 ? k : "personnes"; }
+  // La double vérification est facultative : couleur neutre, sauf si la règle du hub la demande.
+  function dvDemandee(d) { return !!d.totp && d.totp.policy === "required"; }
   function genre(ua) { return /Mobi|Android|iPhone|iPad/.test(ua || "") ? "telephone" : "ordinateur"; }
 
   // Le hub donne un total et les dix premiers noms, archives comprises.
@@ -239,7 +255,7 @@
   function personnes(d, lg, x) {
     var esc = Vigie.esc, us = d.users || [];
     var role = function (u) { return (x.roleL[u.role] || esc(u.role)) + (u.disabled ? " · " + x.desactive : ""); };
-    var dv = function (u) { return u.totp ? S.etat("ok", x.activee) : S.etat("warn", x.nonActivee); };
+    var dv = function (u) { return u.totp ? S.etat("ok", x.activee) : S.etat(dvDemandee(d) ? "warn" : "mut", x.nonActivee); };
     // Dernière venue (hub C) : jour UTC de la dernière session, rien de plus précis.
     var jours = (d.venues && d.venues.days) || null;
     // Texte nu ; l'aide est dans le title de la cellule.
@@ -265,7 +281,7 @@
           '<span style="font-size:13px;color:var(--mut)">—</span> · ' + envoyee(v) + "</span></div>";
       }).join("");
     } else {
-      corps = '<div class="tbl"><table style="min-width:700px"><thead><tr><th>' + x.personne + "</th><th>" + x.role + "</th><th>" + x.bases + "</th><th>" + x.dv + "</th><th>" + x.derniere +
+      corps = '<div class="tbl personnes-comptes"><table style="min-width:700px"><thead><tr><th>' + x.personne + "</th><th>" + x.role + "</th><th>" + x.bases + "</th><th>" + x.dv + "</th><th>" + x.derniere +
         "</th><th></th></tr></thead><tbody>" + us.map(function (u) {
           return '<tr><td><div style="display:flex;flex-direction:column;gap:2px"><span style="color:var(--ink);font-weight:500">' + esc(u.username) + '</span><span style="font-size:12.5px;color:var(--mut)">' +
             esc(u.email || "—") + "</span></div></td><td>" + role(u) + "</td><td>" + basesDe(d, u, x) + "</td><td>" + dv(u) + '</td><td class="m" title="' + esc(x.venueAide) + '">' + venue(u) + "</td><td>" +
@@ -283,7 +299,8 @@
       var quoi = r.role !== "owner" ? x.reglerTout : droits && droits.total > TAILLE_PAGE ? x.reglerNombre(droits.total) :
         bs.length > 1 ? x.reglerN(bs.join(", ")) : bs.length ? x.regler1(bs[0]) : null;
       if (quoi) {
-        corps += '<div style="margin-top:14px;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent);font-size:13.5px;line-height:1.5;color:var(--ink2)" class="hw"><div style="display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap"><span style="flex:1 1 300px"><b style="color:var(--ink)">' +
+        corps += '<div style="margin-top:14px;padding:12px 14px;border-radius:12px;' + (dvDemandee(d) ? "border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 8%,transparent)" : "border:1px solid var(--line);background:var(--p2)") +
+          ';font-size:13.5px;line-height:1.5;color:var(--ink2)" class="rappel-dv' + (dvDemandee(d) ? " hw" : "") + '"><div style="display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap"><span style="flex:1 1 300px"><b style="color:var(--ink)">' +
           esc(r.username) + "</b>" + esc(x.rappel(r.username, quoi)) + "</span>" + S.bouton(x.rappeler, { act: "rappeler", donnee: r }) + "</div></div>";
       }
     }
@@ -297,7 +314,7 @@
     if (!iv || !admin(d)) { return ""; }
     var l = (iv.items || []).filter(function (v) { return v.state !== "pending"; });
     var c = '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + esc(x.invitationsAide(iv.kept_days_after_end)) + "</p>";
-    if (!l.length) { return S.panneau("c12", "personne", x.invitations, "", c + '<p style="margin:12px 0 0;font-size:13.5px;color:var(--mut)">' + x.aucuneFinie + "</p>"); }
+    if (!l.length) { return S.panneau("", "personne", x.invitations, "", c + '<p style="margin:12px 0 0;font-size:13.5px;color:var(--mut)">' + x.aucuneFinie + "</p>"); }
     c += l.map(function (v) {
       var niv = v.state === "pending" ? "info" : v.state === "used" ? "ok" : "mut";
       var quand = v.state === "pending" ? x.expire(S.dateHeure(v.expires_at, lg)) : x.finie(S.dateHeure(v.ended_at, lg));
@@ -305,7 +322,7 @@
         '</span><span style="font-size:13px;color:var(--ink2)">' + (x.roleL[v.role] || esc(v.role)) + "</span>" + S.etat(niv, x.etatsInv[v.state] || esc(v.state)) +
         '<span style="font-size:12.5px;color:var(--mut);flex:1 1 180px">' + esc(quand) + "</span></div>";
     }).join("");
-    return S.panneau("c12", "personne", x.invitations, S.nb(l.length, lg), c);
+    return S.panneau("", "personne", x.invitations, S.nb(l.length, lg), c);
   }
   function listeSessions(d) {
     var ss = d.sessions && d.sessions.sessions;
@@ -313,20 +330,38 @@
       return s && typeof s.current === "boolean" && (typeof s.id === "string" && s.id.length > 0 || Number.isSafeInteger(s.id));
     }) ? ss : null;
   }
+  // « Déconnecter les autres appareils » : grisé avec sa raison quand il n'y en a pas (ou liste non lue).
+  function autresAppareils(d, x, avant) {
+    var liste = listeSessions(d), raison = !liste ? x.listeIndisponible : liste.some(function (s) { return !s.current; }) ? "" : x.aucunAutre;
+    return S.rangee((avant || "") + S.bouton(x.deconnecterAutres, { act: "autres", attrs: raison ? ' disabled aria-describedby="cpt-autres-etat"' : "" })) +
+      (raison ? '<p id="cpt-autres-etat" style="color:var(--mut);font-size:14px">' + raison + "</p>" : "");
+  }
   function votre(d, lg, x) {
     var esc = Vigie.esc, t = d.totp || {}, liste = listeSessions(d), ss = liste || [];
-    var raison = !liste ? x.listeIndisponible : ss.some(function (s) { return !s.current; }) ? "" : x.aucunAutre;
     var genres = [];
     ss.forEach(function (s) { var g = genre(s.user_agent); if (genres.indexOf(g) < 0) { genres.push(g); } });
     genres.sort();
-    var c = S.cle(x.dv, t.enabled ? x.activee : x.nonActivee, t.enabled ? "var(--okt)" : "var(--warnt)") +
+    var c = S.cle(x.dv, t.enabled ? x.activee : x.nonActivee, t.enabled ? "var(--okt)" : dvDemandee(d) ? "var(--warnt)" : "var(--ink2)") +
       S.cle(x.codes, t.enabled ? x.codesN(t.recovery_left || 0) : "—") +
       S.cle(x.appareils, !liste ? "—" : ss.length + (genres.length ? " · " + genres.map(function (g) { return x[g]; }).join(", ") : ""));
     return '<section class="p c4">' + S.tete("oeil", x.votre, d.me ? esc(d.me.username) : "") + c +
-      S.rangee(S.bouton(x.changerMdp, { act: "mdp" }) + S.bouton(x.deconnecterAutres, { act: "autres",
-        attrs: raison ? ' disabled aria-describedby="cpt-autres-etat"' : "" })) +
-      (raison ? '<p id="cpt-autres-etat" style="color:var(--mut);font-size:14px">' + raison + "</p>" : "") +
-      S.annonce("votre") + "</section>";
+      autresAppareils(d, x, S.bouton(x.changerMdp, { act: "mdp" })) + S.annonce("votre") + "</section>";
+  }
+  // Onglet « Appareils connectés » : mêmes colonnes et même mise en page étroite que « Mon compte ».
+  function appareils(d, lg, x) {
+    var esc = Vigie.esc, liste = listeSessions(d);
+    var c = '<p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.appareilsAide + "</p>";
+    if (liste && liste.length) {
+      c += '<div class="tbl appareils-compte"><table style="min-width:640px"><thead><tr><th>' + x.appareil + "</th><th>" + x.adresse + "</th><th>" + x.ouverte + "</th><th>" + x.activite + "</th><th></th></tr></thead><tbody>" +
+        liste.map(function (s) {
+          var nom = x[genre(s.user_agent)];
+          return '<tr><td><div style="display:flex;flex-direction:column;gap:2px"><span style="color:var(--ink);font-weight:500" title="' + esc(s.user_agent || "") + '">' + nom + "</span>" +
+            (s.current ? '<span style="font-size:12.5px;color:var(--mut)">' + x.cetAppareil + "</span>" : "") + '</div></td><td class="m" data-libelle="' + x.adresse + '">' + esc(s.ip || "—") +
+            '</td><td class="m" data-libelle="' + x.ouverte + '">' + (s.created_at ? esc(S.dateHeure(s.created_at, lg)) : "—") + '</td><td class="m" data-libelle="' + x.activite + '">' + (s.last_seen ? esc(S.quand(s.last_seen, lg)) : "—") +
+            "</td><td>" + (s.current ? "" : S.boutonIcone(esc(x.deconnecterN(nom, s.ip)), "croix", "deconnecter", s)) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+    }
+    return '<section class="p c12" id="cpt-appareils">' + S.tete("oeil", x.appareils, liste ? S.nb(liste.length, lg) : "") + c + autresAppareils(d, x) + S.annonce("appareils") + "</section>";
   }
   // Téléphone : pas de bouton dans les fiches des personnes ; un compte (ou une
   // invitation en attente) se choisit ici pour le modifier (partie ajoutée).
@@ -336,7 +371,7 @@
     var bs = (d.users || []).map(function (u) { return S.bouton(esc(x.modifier(u.username)), { act: "modifier", donnee: u }); }).concat(((d.invitations && d.invitations.items) || []).filter(function (v) {
       return v.state === "pending";
     }).map(function (v) { return S.bouton(esc(x.gererInv(v.username)), { act: "revoquer", donnee: v }); }));
-    return S.panneau("c12", "reglages", x.modifierT, "", S.rangee(bs.join("")));
+    return S.panneau("", "reglages", x.modifierT, "", S.rangee(bs.join("")));
   }
   // Double vérification et notifications (ajout) : partie ajoutée.
   function votreAjouts(d, lg, x) {
@@ -345,7 +380,7 @@
     // que la page relie à « Réessayer »).
     var lien = Vigie.faite("compte.html") ? '<p style="margin:12px 0 0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.monCompteX + ' <a href="compte.html" style="color:var(--ink);font-weight:600">' +
       x.monCompte + "</a></p>" : "";
-    return b || lien ? S.panneau("c6", "oeil", x.securiteT, "", '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.securiteX + "</p>" + (b ? S.rangee(b) : "") + lien) : "";
+    return b || lien ? S.panneau(admin(d) ? "" : "c8", "oeil", x.securiteT, "", '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.securiteX + "</p>" + (b ? S.rangee(b) : "") + lien) : "";
   }
   function permet(d, lg, x) {
     var esc = Vigie.esc, rs = (d.roles && d.roles.rights) || [];
@@ -354,10 +389,11 @@
       if (v === "own") { return '<td style="text-align:center"><span style="font-size:12px;color:var(--ink2)">' + x.sesBases + "</span></td>"; }
       return '<td style="text-align:center"><span role="img" aria-label="' + x.non + '" style="color:var(--mut);display:inline-flex">' + S.ico("croix", 15, "var(--mut)", 2) + "</span></td>";
     };
-    return '<section class="p c5">' + S.tete("reglages", x.permet) + '<div class="tbl"><table style="min-width:420px"><thead><tr><th>' + x.droit + "</th>" +
-      ROLES.map(function (r) { return '<th style="text-align:center;white-space:normal">' + x.roleL[r] + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    if (!rs.length) { return S.vide(lg, "c12", "reglages", x.permet, "inconnu", x.rolesInconnus); }
+    return '<section class="p c12">' + S.tete("reglages", x.permet) + '<div class="tbl droits-roles"><table><thead><tr><th>' + x.droit + "</th>" +
+      ROLES.map(function (r) { return '<th style="text-align:center">' + x.roleL[r] + "</th>"; }).join("") + "</tr></thead><tbody>" +
       rs.map(function (r) {
-        return '<tr><td style="white-space:normal">' + esc(lg === "en" && r.label_en ? r.label_en : r.label) + "</td>" + ROLES.map(function (k) { return cel(r[k]); }).join("") + "</tr>";
+        return "<tr><td>" + esc(lg === "en" && r.label_en ? r.label_en : r.label) + "</td>" + ROLES.map(function (k) { return cel(r[k]); }).join("") + "</tr>";
       }).join("") + "</tbody></table></div></section>";
   }
   function comptesIa(d, lg, x) {
@@ -365,20 +401,21 @@
     var pr = (d.propositions && d.propositions.proposals) || [];
     var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.iaTexte + "</p>";
     ag.forEach(function (a) { c += S.cle(esc(a.name), esc(x.cle(a.id))) + S.cle(x.droits, x.droitsIa); });
-    if (!ag.length) { c += S.cle(x.ia, x.aucunIa, "var(--mut)"); }
+    // Un opérateur relit les propositions ; la liste des comptes IA est réservée à l'administrateur.
+    if (!ag.length && admin(d)) { c += S.cle(x.ia, d.agents ? x.aucunIa : x.iaInconnus, "var(--mut)"); }
     pr.forEach(function (p) {
       var t = Date.parse(p.created_at_utc);
       c += '<div style="display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)"><div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' +
         esc(p.title) + '</span><span style="font-size:12.5px;color:var(--mut)">' + esc(p.rationale) + (isFinite(t) ? " · " + esc(x.proposeA(S.hm(new Date(t)))) : "") + "</span></div>" +
         (d.me && (d.me.role === "admin" || d.me.role === "operator") ? '<div style="display:flex;gap:8px">' + S.bouton(x.refuser, { act: "refuser", donnee: p }) + S.bouton(x.accepter, { icone: "ok", act: "accepter", donnee: p }) + "</div>" : "") + "</div>";
     });
-    return '<section class="p c7">' + S.tete("puce", x.ia, x.aRelire(pr.length)) + c + S.annonce("ia") + "</section>";
+    return '<section class="p ' + (d.agents && admin(d) ? "c7" : "c12") + '">' + S.tete("puce", x.ia, d.propositions ? x.aRelire(pr.length) : x.propositionsInconnues) + c + S.annonce("ia") + "</section>";
   }
   // Création et révocation des comptes IA (ajout) : partie ajoutée.
   function iaAjouts(d, lg, x) {
     if (!d.agents || !admin(d)) { return ""; }
     var ag = ((d.agents && d.agents.agents) || []).filter(function (a) { return !a.revoked_at_utc; });
-    return S.panneau("c6", "puce", x.iaGerer, "", '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.iaGererX + "</p>" +
+    return S.panneau("c5", "puce", x.iaGerer, "", '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.iaGererX + "</p>" +
       S.rangee(S.bouton(x.nouveauIa, { icone: "plus", act: "nouveauIa" }) + (ag.length ? S.bouton(x.revoquerIa, { act: "revoquerIa" }) : "")));
   }
 
@@ -386,8 +423,12 @@
     var x = T[lg];
     S.debut();
     var pr = ((d.propositions && d.propositions.proposals) || []).length;
-    var lien = function (txt, on, extra) {
-      return '<a href="#"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' + txt + (extra || "") + "</a>";
+    // Liens (Entrée au clavier, « Retour » du navigateur, ouverture à part) : même modèle que les onglets du caster.
+    var cur = onglet(d), lien = function (k) {
+      var on = k === cur;
+      return '<a href="#' + k + '"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' +
+        (k === "personnes" && !admin(d) ? x.votre : x[k]) +
+        (k === "ia" && pr ? '<span style="font:600 11.5px ' + "'IBM Plex Mono',ui-monospace,monospace;padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)\">" + pr + "</span>" : "") + "</a>";
     };
     var bilan = "";
     if (admin(d) && d.users) {
@@ -397,11 +438,18 @@
         (invites ? x.nInvitations(invites) + " " + x.etatsInv.pending : ""), invites ? "warn" : "");
     }
     return S.enTete(x.titre, x.desc, admin(d) ? S.bouton(x.inviter, { plein: true, icone: "plus", act: "inviter" }) : "") +
-      bilan + '<nav class="sections-comptes" aria-label="' + x.parties + '" style="display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line)">' + lien(x.personnes, true) + lien(x.roles) +
-      lien(x.ia, false, pr ? '<span style="font:600 11.5px ' + "'IBM Plex Mono',ui-monospace,monospace;padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)\">" + pr + "</span>" : "") + lien(x.appareils) + "</nav>" +
-      '<div class="g">' + (d.users ? personnes(d, lg, x) : d.me && d.me.role === "admin" ? S.vide(lg, "c12", "personne", x.personnes, "inconnu", x.personnesInconnu) : "") + votre(d, lg, x) + permet(d, lg, x) + (d.agents ? comptesIa(d, lg, x) : "") + "</div>" +
-      // Partie ajoutée (<!-- vigie:ajouts -->, protocole de comparaison v2), écrite après les panneaux de base : l'ordre des boutons suit celui du balisage.
-      S.ajouts(modifierTel(d, lg, x) + votreAjouts(d, lg, x) + iaAjouts(d, lg, x) + invitations(d, lg, x));
+      bilan + '<nav class="sections-comptes" aria-label="' + x.parties + '" style="display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)">' + ongletsDe(d).map(lien).join("") + "</nav>" +
+      '<div class="g">' + vue(cur, d, lg, x) + "</div>";
+  }
+  // Contenu de l'onglet choisi. Personnes (administrateur) : deux colonnes qui se remplissent chacune de
+  // haut en bas, sans vide sous une liste courte.
+  function vue(cur, d, lg, x) {
+    if (cur === "roles") { return permet(d, lg, x); }
+    if (cur === "ia") { return comptesIa(d, lg, x) + iaAjouts(d, lg, x); }
+    if (cur === "appareils") { return appareils(d, lg, x); }
+    if (!admin(d)) { return votre(d, lg, x) + votreAjouts(d, lg, x); }
+    return '<div class="c8 pile">' + (d.users ? personnes(d, lg, x) : S.vide(lg, "", "personne", x.personnes, "inconnu", x.personnesInconnu)) + modifierTel(d, lg, x) + invitations(d, lg, x) +
+      '</div><div class="c4 pile">' + votre(d, lg, x) + votreAjouts(d, lg, x) + "</div>";
   }
 
   var ouverte = false;
@@ -448,32 +496,6 @@
       S.dialogue(esc(titre), lignes.map(function (l) { return S.cle(esc(l[0]), esc(l[1])); }).join("") + "<p>" + esc(txt) + "</p>", [[x.fermer, { plein: true }, null]]);
     };
     var choixRoles = ROLES.map(function (r) { return [r, x.roleL[r]]; });
-    var nav = main.querySelectorAll("nav a");
-    var cible = [".p.c8", ".p.c5", ".p.c7"];
-    nav.forEach(function (a, i) {
-      a.addEventListener("click", function (ev) {
-        ev.preventDefault();
-        if (i < 3) { var s = main.querySelector("section" + cible[i]); if (s) { nav.forEach(function (lien) { lien.removeAttribute("aria-current"); }); a.setAttribute("aria-current", "page"); s.scrollIntoView({ behavior: "smooth", block: "start" }); var h = s.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } return; }
-        sessions(a);
-      });
-    });
-    function sessions(retour) {
-      var liste = listeSessions(d), ss = liste || [];
-      var corps = !liste ? x.listeIndisponible : ss.map(function (s, i) {
-        return '<div style="display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)"><div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' +
-          x[genre(s.user_agent)] + (s.current ? " · " + x.cetAppareil : "") + '</span><span style="font-size:12.5px;color:var(--mut)">' + esc(s.ip || "") + " · " + esc(x.vu(S.quand(s.last_seen, lg))) + "</span></div>" +
-          (s.current ? "" : '<button type="button" class="ib" aria-label="' + esc(x.deconnecter) + '" data-i="' + i + '">' + S.ico("croix", 16, null, 1.7) + "</button>") + "</div>";
-      }).join("");
-      var v = S.dialogue(x.sessions, '<div style="margin-top:12px">' + corps + "</div>", [[x.fermer, { plein: true }, null]], retour);
-      if (!v) { return; }
-      v.querySelectorAll("button[data-i]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var s = ss[Number(b.getAttribute("data-i"))];
-          b.disabled = true;
-          api("/api/v1/me/sessions/" + encodeURIComponent(s.id), { methode: "DELETE" }).then(function () { b.closest("div[style]").remove(); outils.rafraichir(); }, function () { b.disabled = false; });
-        });
-      });
-    }
     var actions = {
       reessayer: function () { outils.rafraichir(); },
       inviter: function (b) {
@@ -563,14 +585,20 @@
           });
         }]], b);
       },
+      deconnecter: function (b, s) {
+        b.disabled = true;
+        api("/api/v1/me/sessions/" + encodeURIComponent(s.id), { methode: "DELETE" }).then(function () { apres("appareils", "ok", x.appareilDeconnecte); },
+          function (e) { b.disabled = false; S.annoncer("appareils", "err", e.message); outils.rendre(); });
+      },
       autres: function (b) {
+        var cle = onglet(d) === "appareils" ? "appareils" : "votre";
         var autres = (listeSessions(d) || []).filter(function (s) { return !s.current; });
         if (!autres.length || b.disabled) { return; }
         b.disabled = true;
         // POST /me/sessions/revoke-all fermerait aussi cet appareil : on ferme les autres une à une.
         Promise.all(autres.map(function (s) { return api("/api/v1/me/sessions/" + encodeURIComponent(s.id), { methode: "DELETE" }); }))
-          .then(function () { apres("votre", "ok", x.autresDeconnectes); },
-          function (e) { b.disabled = false; S.annoncer("votre", "err", e.message); outils.rendre(); });
+          .then(function () { apres(cle, "ok", x.autresDeconnectes); },
+          function (e) { b.disabled = false; S.annoncer(cle, "err", e.message); outils.rendre(); });
       },
       dv: function (b) {
         var t = d.totp || {};
@@ -679,6 +707,15 @@
   window.addEventListener("resize", function () {
     var t = telephone();
     if (largeur !== null && t !== largeur && rendreLa) { largeur = t; rendreLa(); }
+  });
+  // Onglet choisi, « Retour » ou lien direct : l'adresse décide, le lien de l'onglet affiché prend le focus.
+  window.addEventListener("hashchange", function () {
+    var k = location.hash.slice(1);
+    if (!rendreLa || (k && ONGLETS.indexOf(k) < 0)) { return; }
+    S.fermer(true);
+    rendreLa();
+    var a = document.querySelector('[data-lang]:not([hidden]) main .sections-comptes a[aria-current="page"]');
+    if (a) { a.focus({ preventScroll: true }); }
   });
   Vigie.page({ onglet: "serveur.html", sous: "comptes.html", titre: { fr: "Comptes et droits", en: "Accounts and rights" }, charger: charger, intervalle: 60000,
     contenu: function (lg, d) { largeur = telephone(); return contenu(lg, d); }, brancher: brancher });

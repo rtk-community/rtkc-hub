@@ -240,18 +240,20 @@ function ok(cond, quoi) {
     await bouton(dlg(pa), 'Fermer').click();
     const codeNeuf = (await api(pa, 'GET', '/api/v1/auth/totp')).j;
     eq(codeNeuf.recovery_left, 10, 'comptes : nouveaux codes relus au hub (10 restants)');
-    // Appareils connectés : la fenêtre liste les sessions du hub ; déconnexion d'une autre session.
+    // Appareils connectés : l'onglet liste les sessions du hub ; déconnexion d'une autre session.
     await aller(pa, 'comptes.html');
     const ss = (await api(pa, 'GET', '/api/v1/me/sessions')).j.sessions;
     await M(pa).locator('nav a', { hasText: 'Appareils connectés' }).click();
-    await dlg(pa).waitFor();
-    eq(await dlg(pa).getByRole('button', { name: 'Déconnecter' }).count(), ss.filter((s) => !s.current).length, 'comptes : « Appareils connectés » liste les sessions du hub (' + ss.length + ')');
+    const seuls = M(pa).locator('#cpt-appareils').getByRole('button', { name: /^Déconnecter : / });
+    await M(pa).locator('#cpt-appareils').waitFor();
+    eq(await M(pa).locator('#cpt-appareils tbody tr').count(), ss.length, 'comptes : une ligne par session du hub');
+    eq(await seuls.count(), ss.filter((s) => !s.current).length, 'comptes : « Appareils connectés » liste les sessions du hub (' + ss.length + ')');
     ok(ss.length === 2, 'comptes : deux appareils de « aud » au hub');
     {
-      await cliquerPuis(pa, dlg(pa).getByRole('button', { name: 'Déconnecter' }).first(), 'DELETE', /\/me\/sessions\//);
-      eq((await api(pa, 'GET', '/api/v1/me/sessions')).j.sessions.length, ss.length - 1, 'comptes : session déconnectée depuis la fenêtre, relue au hub');
+      await cliquerPuis(pa, seuls.first(), 'DELETE', /\/me\/sessions\//);
+      eq((await api(pa, 'GET', '/api/v1/me/sessions')).j.sessions.length, ss.length - 1, 'comptes : session déconnectée depuis l’onglet, relue au hub');
     }
-    if (await dlg(pa).count()) await bouton(dlg(pa), 'Fermer').click();
+    await M(pa).locator('.sections-comptes a[href="#personnes"]').click();
     // Désactivation de la double vérification par la page.
     await bouton(M(pa), 'Double vérification…').click();
     await pa.fill('#dv-mdp', mdpAud);
@@ -264,13 +266,14 @@ function ok(cond, quoi) {
     await ctxA.close();
     await ctxA2.close();
     await aller(p, 'comptes.html');
-    // Liens de la barre : défilement vers la partie, focus sur son titre.
+    // Onglets : seule la partie choisie est affichée, le focus reste sur l'onglet.
     await M(p).locator('nav a', { hasText: 'Rôles et droits' }).click();
     await p.waitForTimeout(300);
-    eq(await p.evaluate(() => document.activeElement && document.activeElement.textContent.trim()), 'Ce que permet chaque rôle', 'comptes : lien « Rôles et droits » mène à sa partie');
+    eq([await p.evaluate(() => document.activeElement.getAttribute('href')), await M(p).locator('section h2').allTextContents()], ['#roles', ['Ce que permet chaque rôle']], 'comptes : onglet « Rôles et droits », sa partie seule');
     await M(p).locator('nav a', { hasText: 'Comptes IA' }).click();
     await p.waitForTimeout(300);
-    ok(/Comptes IA/.test(await p.evaluate(() => document.activeElement && document.activeElement.textContent.trim())), 'comptes : lien « Comptes IA » mène à sa partie');
+    eq([await p.evaluate(() => document.activeElement.getAttribute('href')), await M(p).locator('section h2').allTextContents()], ['#ia', ['Comptes IA', 'Jetons des agents IA']], 'comptes : onglet « Comptes IA », ses parties seules');
+    await M(p).locator('nav a', { hasText: 'Personnes' }).click();
     const audId = (await api(p, 'GET', '/api/v1/users')).j.find((u) => u.username === 'aud').id;
     await section(p, 'Personnes').getByRole('button', { name: 'Modifier aud' }).click();
     await bouton(dlg(p), 'Retirer la double vérification').click();
@@ -291,6 +294,7 @@ function ok(cond, quoi) {
     await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/api\/v1\/users\/\d+$/);
     ok((await api(p, 'GET', '/api/v1/users')).j.find((u) => u.id === audId).disabled === false, 'comptes : compte réactivé par la page, relu au hub');
     // Refuser une proposition d'un compte IA.
+    await M(p).locator('nav a', { hasText: 'Comptes IA' }).click();
     await bouton(M(p), 'Nouveau compte IA').click();
     await p.fill('#ia-nom', 'audit');
     await p.fill('#ia-missions', 'relire');
@@ -300,7 +304,7 @@ function ok(cond, quoi) {
     const pr = await fetch(HUB + '/api/v1/agent/proposals', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + jeton },
       body: JSON.stringify({ kind: 'note', title: 'Proposition à refuser', rationale: 'audit' }) });
     ok(pr.status === 200 || pr.status === 201, 'comptes : proposition déposée par le compte IA (' + pr.status + ')');
-    await aller(p, 'comptes.html');
+    await p.reload({ waitUntil: 'networkidle' });
     const prop = section(p, 'Comptes IA').locator('div').filter({ hasText: 'Proposition à refuser' }).filter({ has: p.getByRole('button', { name: 'Refuser' }) }).last();
     await cliquerPuis(p, bouton(prop, 'Refuser'), 'POST', /\/reject$/);
     const pend = (await api(p, 'GET', '/api/v1/agent/proposals?status=pending')).j.proposals;

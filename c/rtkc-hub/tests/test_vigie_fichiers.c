@@ -167,7 +167,7 @@ int main(void)
 				CHECK(strstr(t, NS_KML) == nullptr);
 			}
 		}
-		/* Deux expressions imposées à l'identique, chacune dans son seul fichier.
+		/* Expressions imposées à l'identique, chacune dans son seul fichier.
 		 * Le protocole est comparé, le signalement est un lien présenté à la
 		 * personne (clic et destination vérifiés par vigie-rapport-technique-check).
 		 * Aucune de ces expressions ne charge de ressource. */
@@ -177,6 +177,11 @@ int main(void)
 		if (!strcmp(f->nom, "serveur.js")) {
 			expression = "var url = new URL(\"https://github.com/rtk-community/rtkc-hub/issues/new\");";
 			CHECK(strstr(t, "lien.rel = \"noopener noreferrer\"; lien.href = href;") != nullptr);
+		}
+		/* sauvegarde.js : un lien vers le guide de la sauvegarde, que la personne suit. */
+		if (!strcmp(f->nom, "sauvegarde.js")) {
+			expression = "var DOC = \"https://github.com/rtk-community/rtkc-hub/blob/main/docs/exploitation.md#";
+			CHECK(strstr(t, "<a href=\"' + DOC + '\" target=\"_blank\" rel=\"noopener noreferrer\">") != nullptr);
 		}
 		if (expression) {
 			char *unique = strstr(t, expression);

@@ -197,6 +197,13 @@ entre deux rendus ; au téléphone, réponse dans la carte, à l'écran), et
 `deploy/caster/test-conf-hub.sh` (fusion du bloc par l'entrypoint, `preparer-conf.sh`, même fichier
 côté hub et côté caster dans `docker compose config`).
 
+La sonde de santé du conteneur du caster (`deploy/docker/caster.Dockerfile`) vise l'écouteur interne
+2103, ouvert dans les trois modes de ports. `tests/test_castreg.c` et `deploy/caster/test-conf-hub.sh`
+relisent ce port dans l'image et vérifient qu'il est ouvert dans chaque mode. La sonde vérifie ensuite
+(`deploy/caster/sonde.sh`) que chaque port du bloc `listen:` de la configuration effective est à
+l'écoute, sans s'y connecter : un port public réglé mais resté fermé met le conteneur en panne, un port
+fermé exprès non. En « 2101 et 443 », un 443 qui ne s'ouvre pas est donc signalé lui aussi.
+
 ### Calcul des fichiers des sources
 
 Le hub C relit les droits à chaque publication et vérifie toujours les fichiers sur disque.

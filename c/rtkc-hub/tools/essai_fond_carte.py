@@ -90,7 +90,10 @@ MENTION_METEO = ('lien("https://open-meteo.com/"', 'lien("https://creativecommon
 ADRESSE_POSEE = 'var ADRESSE_EN_LIGNE = "https://api.open-meteo.com/v1/forecast?'
 # Lien présenté après confirmation, sans charger de ressource dans la page.
 SIGNALEMENT = 'var url = new URL("https://github.com/rtk-community/rtkc-hub/issues/new");'
-EXCEPTIONS = {'coquille.js': MENTION_METEO, 'meteo.js': (ADRESSE_POSEE,), 'serveur.js': (SIGNALEMENT,)}
+# Lien vers le guide de la sauvegarde, que la personne suit. Même exception que tests/test_vigie_fichiers.c.
+GUIDE_SAUVEGARDE = 'var DOC = "https://github.com/rtk-community/rtkc-hub/blob/main/docs/exploitation.md#'
+EXCEPTIONS = {'coquille.js': MENTION_METEO, 'meteo.js': (ADRESSE_POSEE,), 'serveur.js': (SIGNALEMENT,),
+              'sauvegarde.js': (GUIDE_SAUVEGARDE,)}
 
 
 def adresses_exterieures(dossier):
@@ -414,25 +417,34 @@ def jouer(binaire, base_url, racine):
     print('== 7. pages de Vigie sans adresse extérieure')
     vigie = ICI / 'vigie'
     externes = adresses_exterieures(vigie)
-    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention et réglage météo, lien de signalement)',
+    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention et réglage météo, liens de signalement et du guide)',
              '; '.join(externes[:8]))
-    # Contre-épreuve des exceptions de coquille.js, meteo.js et serveur.js, sur des copies fautives : une adresse
-    # de plus, un texte permis écrit deux fois, un texte permis ailleurs que dans son fichier. La copie
+    # Contre-épreuve des exceptions de coquille.js, meteo.js, serveur.js et sauvegarde.js, sur des copies fautives :
+    # une adresse de plus, un texte permis écrit deux fois, un texte permis ailleurs que dans son fichier. La copie
     # sans faute passe : chaque refus vient donc bien de la faute ajoutée.
     coquille = (vigie / 'coquille.js').read_text(errors='replace')
     maitre = (vigie / 'meteo.js').read_text(errors='replace')
     rapport = (vigie / 'serveur.js').read_text(errors='replace')
+    guide = (vigie / 'sauvegarde.js').read_text(errors='replace')
+    verifier('<a href="\' + DOC + \'" target="_blank" rel="noopener noreferrer">' in guide and guide.count('DOC') == 2,
+             'sauvegarde.js : l\'adresse du guide ne sert qu\'au lien')
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'coquille.js').write_text(coquille)
         (Path(d) / 'meteo.js').write_text(maitre)
         (Path(d) / 'serveur.js').write_text(rapport)
+        (Path(d) / 'sauvegarde.js').write_text(guide)
         vues = adresses_exterieures(Path(d))
-        verifier(not vues, 'contre-épreuve : les trois fichiers sans faute passent', repr(vues))
+        verifier(not vues, 'contre-épreuve : les quatre fichiers sans faute passent', repr(vues))
     for quoi, nom, texte in (
             ('un second lien de signalement', 'serveur.js', rapport + '\n' + SIGNALEMENT),
             ('une destination différente', 'serveur.js', rapport.replace('github.com/', 'example.org/')),
             ('le lien dans un autre fichier', 'coquille.js', coquille + '\n' + SIGNALEMENT),
             ('une ressource en plus', 'serveur.js', rapport + '\nfetch("https://example.org/");'),
+            ('un second lien vers le guide', 'sauvegarde.js', guide + '\n' + GUIDE_SAUVEGARDE + '";\n'),
+            ('un guide sur un autre site', 'sauvegarde.js', guide.replace('github.com/', 'example.org/')),
+            ('un guide sur une autre page', 'sauvegarde.js', guide.replace('/docs/exploitation.md', '/docs/autre.md')),
+            ('le lien du guide dans un autre fichier', 'serveur.js', rapport + '\n' + GUIDE_SAUVEGARDE + '";\n'),
+            ('une ressource en plus dans sauvegarde.js', 'sauvegarde.js', guide + '\nfetch("https://github.com/x");\n'),
             ('une autre adresse dans coquille.js', 'coquille.js', coquille + '\nvar x = "https://exemple.org/";\n'),
             ('un lien de la mention écrit deux fois', 'coquille.js', coquille + '\nvar y = ' + MENTION_METEO[0] + ', "x");\n'),
             ('un lien de la mention dans un autre fichier', 'meteo.js', maitre + '\nvar z = ' + MENTION_METEO[1] + ', "x");\n'),
@@ -444,6 +456,7 @@ def jouer(binaire, base_url, racine):
             (Path(d) / 'coquille.js').write_text(coquille)
             (Path(d) / 'meteo.js').write_text(maitre)
             (Path(d) / 'serveur.js').write_text(rapport)
+            (Path(d) / 'sauvegarde.js').write_text(guide)
             (Path(d) / nom).write_text(texte)
             vues = adresses_exterieures(Path(d))
             verifier(bool(vues), f'contre-épreuve : {quoi} reste refusé', repr(vues))

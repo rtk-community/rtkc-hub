@@ -1032,6 +1032,52 @@ class LignesAjoutees(unittest.TestCase):
         self.assertEqual(banc.ecart_c_lignes_ajoutees({}, rust), (rust, []))
 
 
+class Commandes(unittest.TestCase):
+    """Rubrique « commandes » : code de sortie de hubctl voulu autre, vérifié des deux côtés."""
+
+    NOM = 'check : caster injoignable'
+    TEXTE = {'stdout': 'base de données : OK (1 comptes)\ncaster : ERREUR x\n', 'stderr': ''}
+
+    def setUp(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'hubctl_caster_absent')
+
+    def juger(self, rust, c, nom=NOM, **autre):
+        a, b = dict(self.TEXTE, code=rust), dict(self.TEXTE, code=c, **autre)
+        b, faux, _ = banc.ecart_c_commande(a, b, {'nom': nom}, self.rg)
+        return faux + banc.ecarts(a, b)
+
+    def test_codes_exacts(self):
+        self.assertEqual(self.juger(0, 1), [])
+        for rust, c in ((0, 0), (1, 1), (0, 2), (1, 0)):
+            self.assertTrue(self.juger(rust, c), (rust, c))
+        self.assertTrue(self.juger(0, 1, nom='caster-sync : caster injoignable (fichiers écrits, rechargement refusé)'))
+
+    def test_textes_toujours_compares(self):
+        self.assertTrue(self.juger(0, 1, stdout='caster : panne\n'))
+        self.assertTrue(self.juger(0, 1, stderr='x'))
+
+    def test_autre_scenario(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'hubctl_comptes')
+        self.assertTrue(self.juger(0, 1))
+
+    def test_declarations_du_depot(self):
+        entrees = banc.regles()['ecarts_c_commandes_tous']
+        self.assertEqual(sorted(n for e in entrees for n in e['commandes']),
+                         ['check : /net absent (HTTP 404)', 'check : caster injoignable',
+                          "check : mauvais mot de passe de l'API du caster (HTTP 401)"])
+        for e in entrees:
+            self.assertTrue(e.get('raison') and e.get('decision') and e.get('commit'), e)
+            for s in e['scenarios']:
+                scen = dict(json.loads((banc.SCENARIOS / f'{s}.json').read_text()), nom=s)
+                rg = banc.ecarts_c_du_scenario(banc.regles(), s)
+                self.assertEqual(banc.ecart_c_commandes_controle(scen, rg), [])
+                # contre-épreuves : commande absente, en double, codes égaux, nommée deux fois
+                self.assertTrue(banc.ecart_c_commandes_controle(dict(scen, requetes=[]), rg))
+                self.assertTrue(banc.ecart_c_commandes_controle(dict(scen, requetes=scen['requetes'] * 2), rg))
+                self.assertTrue(banc.ecart_c_commandes_controle(scen, {'ecarts_c_commandes': [dict(e, c=0)]}))
+                self.assertTrue(banc.ecart_c_commandes_controle(scen, {'ecarts_c_commandes': [e, e]}))
+
+
 class LiaisonStation(unittest.TestCase):
     def test_decision_et_motifs(self):
         e = next(e for e in json.loads(banc.ECARTS_C.read_text())['requetes'] if e.get('contrat') == 'liaison')

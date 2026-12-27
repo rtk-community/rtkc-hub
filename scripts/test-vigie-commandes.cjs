@@ -71,13 +71,16 @@ essai(async ({ page, bloc, api, ouvrir, erreurs }) => {
     });
     const moi = { id:'actuelle',current:true };
     const quitter = button('Déconnecter les autres appareils');
+    for (const adresse of ['comptes.html','comptes.html#appareils']) {
+    const lieu=adresse.endsWith('appareils')?' (onglet Appareils connectés)':' (Votre compte)';
     for (const [etat,reponse] of [
       ['vide',{sessions:[]}],['courante',{sessions:[moi]}],
       ['erreur',route=>route.fulfill({status:500,json:{}})],
       ['incomplète',{sessions:[{id:'sans-etat'}]}]
-    ]) await scenario(width+' appareils '+etat,async () => {
+    ]) await scenario(width+' appareils '+etat+lieu,async () => {
       get('me/sessions',reponse);
-      await ouvrir('comptes.html');
+      await page.goto('about:blank');
+      await ouvrir(adresse);
       await quitter.waitFor();
       assert(await quitter.isDisabled(),'aucune révocation possible');
       const texte = await principale.innerText();
@@ -85,13 +88,15 @@ essai(async ({ page, bloc, api, ouvrir, erreurs }) => {
       assert.doesNotMatch(texte,/Les autres appareils sont déconnectés/);
       assert.deepEqual(demandes,[]);
     });
-    await scenario(width+' révocation des seules autres sessions',async()=>{
+    await scenario(width+' révocation des seules autres sessions'+lieu,async()=>{
       get('me/sessions',{sessions:[moi,{id:'autre',current:false}]});
-      await ouvrir('comptes.html');
+      await page.goto('about:blank');
+      await ouvrir(adresse);
       await quitter.click();
       await uniquement('DELETE','me/sessions/autre',null);
       await principale.getByText('Les autres appareils sont déconnectés.',{exact:true}).waitFor();
     });
+    }
     await scenario(width+' SSR, accès au formulaire distinct de sa lecture',async()=>{
       await ouvrir('ssr.html');
       assert.equal(await bloc.locator('[data-demo-illisible]').count(),1);

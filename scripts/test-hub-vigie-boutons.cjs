@@ -35,7 +35,7 @@ function ok(cond, quoi) {
   if (cond) { console.log('ok    ' + quoi); } else { console.log('ÉCHEC ' + quoi); ECHECS.push(quoi); }
 }
 
-const PAGES = ['mises-a-jour.html', 'sauvegarde.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
+const PAGES = ['mises-a-jour.html', 'sauvegarde.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'comptes.html#roles', 'comptes.html#ia', 'comptes.html#appareils', 'decipede.html', 'disques.html',
   'dns-repartition.html', 'ginan.html', 'secours.html', 'secours.html#etat', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
@@ -108,6 +108,14 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   // Compte de plus (listes de comptes non vides, boutons par ligne).
   r = await api('POST', '/api/v1/users', { username: 'opessai', password: 'MotDePasseOperateurFactice-0001', role: 'operator' });
   console.log('compte opessai : ' + r.s + ' ' + JSON.stringify(r.j));
+  // Deuxième session de « admin » : l'onglet « Appareils connectés » a un bouton par autre appareil.
+  const autre = await fetch(HUB + '/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: a.mdp }) });
+  ok(autre.status === 200, 'deuxième appareil de « admin » (' + autre.status + ')');
+  // Compte IA et sa proposition : révoquer, accepter et refuser sont essayés aussi.
+  r = await api('POST', '/api/v1/agents', { name: 'iaessai', missions: '', expires_days: 2 });
+  ok(r.s === 200 || r.s === 201, 'compte IA créé (' + r.s + ')');
+  const depot = await fetch(HUB + '/api/v1/agent/proposals', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + r.j.token }, body: JSON.stringify({ kind: 'note', title: 'Note d’essai', rationale: 'essai des boutons' }) });
+  ok(depot.status === 200 || depot.status === 201, 'proposition du compte IA déposée (' + depot.status + ')');
   r = await api('POST', '/api/v1/dns-credentials', { provider: 'cloudflare', zone: 'essai.invalid', credentials: { api_token: 'jeton-factice-essai' } });
   console.log('accès DNS : ' + r.s + ' ' + JSON.stringify(r.j));
 
