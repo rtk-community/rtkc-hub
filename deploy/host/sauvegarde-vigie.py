@@ -367,7 +367,8 @@ def reconstruire(version, migration):
     ancienne = version < migration
     if ancienne:
         admin = DB + ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-U', 'hub', '-d', 'postgres', '-c']
-        commande(admin + ['CREATE DATABASE hub_restauration OWNER hub'])
+        commande(admin + ['DROP DATABASE IF EXISTS hub_restauration WITH (FORCE)', '-c',
+                          'CREATE DATABASE hub_restauration OWNER hub'])
     try:
         if ancienne:
             commande(['docker', 'compose', 'exec', '-T', 'backoffice', '/usr/local/bin/hubctl',
@@ -415,11 +416,13 @@ def environnement(entree, local):
             continue
         cle, sep, valeur = ligne.partition('=')
         cle = cle.strip()
+
         def invalide():
             # Ne jamais reprendre le texte de la ligne dans un message.
             if re.fullmatch('[A-Z][A-Z_0-9]{0,100}', cle):
                 etat['task']['setting'] = cle
             raise Refus('setting')
+
         if not sep or not re.fullmatch('[A-Z][A-Z_0-9]{0,100}', cle):
             invalide()
         valeur = valeur.strip()
@@ -427,7 +430,7 @@ def environnement(entree, local):
             invalide()
         if valeur.startswith(("'", '"')):
             quote = valeur[0]
-            m = re.fullmatch(r"""(['"])((?:\\.|(?!\1).)*)\1\s*(?:#.*)?""", valeur)
+            m = re.fullmatch(r"""(['"])((?:\\.|(?!\1)[^\\])*)\1\s*(?:#.*)?""", valeur)
             if not m:
                 invalide()
             v = m[2].replace('\\' + quote, quote)
@@ -446,7 +449,6 @@ def environnement(entree, local):
         else:
             valeurs[cle] = "'" + v + "'"
     return valeurs
-
 
 
 def parametres(contenu):
@@ -788,6 +790,8 @@ def traiter():
         if JOURNAL.exists():
             terminer()
             return
+        if q['action'] == 'restore' and etat['task']['step'] in ('database', 'swap'):
+            commande(ADMIN + ['DROP DATABASE IF EXISTS hub_restauration WITH (FORCE)'])
         nettoyer()
         noter(state='failed', error=str(e) if isinstance(e, Refus) else 'failed')
         print('sauvegarde : opération refusée', etat['task']['error'], file=sys.stderr)

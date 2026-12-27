@@ -87,6 +87,8 @@ def essai(hub, pg, binaire):
         banc.exiger(t.get('upgrade') and t['metadata']['migration'] == 194, 'Aperçu de la copie importée')
         client.appel('GET', '/api/v1/bases/HIER', admin, codes=(404,))
         restauration = client.demande(admin, 'restore', source=apercu, confirm=True)
+    # Résidu d'une préparation interrompue avant le journal de reprise.
+    banc.psql(pg, 'CREATE DATABASE hub_restauration OWNER hub')
     banc.hote.passage(hub)
     # Contrôler avant le redémarrage : les migrations ordinaires du Hub ne
     # doivent pas pouvoir masquer une migration oubliée par la restauration.

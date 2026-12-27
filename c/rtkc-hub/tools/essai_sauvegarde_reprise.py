@@ -29,7 +29,7 @@ def interrompre(hub, phase):
         script.write_text(shell.replace('docker compose stop $SVC\n', 'docker compose stop $SVC\n' + pause + '\n'))
     elif phase == 'pose':
         code_pause = """os.replace(tmp, p)
-        if p.name == '.env':
+        if p.name == '.env' and p.parent.resolve() == HUB:
             (HUB / 'suspendu').touch()
             time.sleep(120)"""
         agent.write_text(code.replace('os.replace(tmp, p)', code_pause))
@@ -83,6 +83,12 @@ def exercice(racine, pg, binaire, phase):
         passage(hub)
     else:
         interrompre(hub, phase)
+        if phase == 'pose':
+            banc.exiger(banc.lire_env(hub)['MAPI_PASSWORD'] == initial['MAPI_PASSWORD']
+                        and calibration.read_text() == 'avant', 'La coupure doit suivre la première pose')
+            journal = hub / 'data/backup/.vigie/reprise.json'
+            banc.exiger(journal.exists() and json.loads(journal.read_text())['phase'] == 'pose',
+                        'Phase du journal de reprise')
     passage(hub)
     passage(hub)
     apres = phase in ('echange', 'relance', 'ginan')
@@ -96,7 +102,10 @@ def exercice(racine, pg, binaire, phase):
                 ('2' if apres else '1'), 'Base incohérente')
     banc.exiger(not banc.psql(pg, "SELECT datname FROM pg_database WHERE datname IN "
                               "('hub_restauration','hub_remplacee')"), 'Base temporaire restante')
-    banc.exiger('up backoffice caster' in (hub / 'services.log').read_text(), 'Redémarrage manquant')
+    tentatives = (hub / 'services.log').read_text().splitlines().count('up backoffice caster')
+    attendu = 2 if phase in ('relance', 'backoffice', 'caster') else 1
+    banc.exiger(tentatives == attendu, 'Nombre de tentatives de redémarrage incorrect')
+    banc.exiger(not (hub / 'data/backup/.vigie/reprise.json').exists(), 'Journal de reprise encore actif')
     banc.exiger(tache['state'] == ('done' if apres else 'failed'), 'Résultat de la reprise')
     banc.exiger(tache['error'] == ('' if apres else 'rolled_back'), 'Résultat du retour arrière')
     banc.exiger(tache['services'] == (['ginan'] if phase == 'ginan' else []), 'Avertissements')

@@ -129,6 +129,8 @@ class Client:
 
     def appel(self, methode, chemin, jeton=None, corps=None, *, codes=(200,), ac=None, differer=False):
         entetes = {}
+        if chemin == '/api/v1/host/report':
+            entetes['X-Host-Token'] = lire_env(self.hub)['HOST_AGENT_TOKEN']
         if jeton:
             entetes['Authorization'] = f'Bearer {jeton}'
         if isinstance(corps, bytes):
@@ -273,6 +275,14 @@ def essai(binaire, dossiers, pg):
         c.appel('GET', chemin, vue, codes=(403,))
         exiger(set(tache['skipped']) == {'data/antex/antenne (1).atx', 'data/decipede/long', 'data/tls/lien'},
                'Fichiers écartés non signalés')
+        def verifier_alerte(nombre):
+            c.appel('POST', '/api/v1/host/report',
+                    corps={'inventory': {'backup': {'configured': True, 'ok': True, 'remote': False}}})
+            ouvertes = psql(pg, "SELECT count(*) FROM alerts WHERE key='host:backup:offsite'"
+                            " AND resolved_at IS NULL", 'hub')
+            exiger(ouvertes == str(nombre), 'État de l’alerte de copie hors machine')
+
+        verifier_alerte(1)
         connexion = http.client.HTTPConnection('127.0.0.1', c.port, timeout=30)
         connexion.request('GET', chemin, headers={'Authorization': 'Bearer ' + admin})
         lecture = connexion.getresponse()
@@ -280,12 +290,19 @@ def essai(binaire, dossiers, pg):
         lecture.close()
         connexion.close()
         exiger(not c.appel('GET', SAUVEGARDES, admin).get('last_download_utc'), 'Envoi partiel comptabilisé')
+        verifier_alerte(1)
         archive = c.appel('GET', chemin, admin)
         m = tache['metadata']
         exiger(f"Hub-du-Nord-{m['date'][:10]}-v{m['version']}.tar.gz" in c.disposition,
                'Le nom du fichier doit indiquer le hub, la date et la version')
         exiger(c.appel('GET', SAUVEGARDES, admin).get('last_download_utc'), 'Envoi complet non enregistré')
         exiger(len(archive) == tache['size'], 'Taille du fichier téléchargé')
+        verifier_alerte(0)
+        marque = a / 'data/updates/.sauvegarde/dernier-envoi.json'
+        marque.write_text(json.dumps({'at': int(time.time()) - 29 * 86400}))
+        verifier_alerte(0)
+        marque.write_text(json.dumps({'at': int(time.time()) - 30 * 86400}))
+        verifier_alerte(1)
         # Le minuteur ne dépend pas d'un onglet resté ouvert.
         prive = a / 'data/backup/.vigie/etat.json'
         etat = json.loads(prive.read_bytes())
