@@ -54,7 +54,11 @@ def abonner(s, pile, port):
 
 def correction(s, rang):
     """Vecteur 1077 d’une cellule, daté par son rang dans le scénario."""
-    champs = [(1077, 12), (23, 12), (1000 * rang, 30), (0, 19), (1 << 60, 64),
+    return observation(s, 1000 * rang)
+
+
+def observation(s, tow_ms):
+    champs = [(1077, 12), (23, 12), (tow_ms, 30), (0, 19), (1 << 60, 64),
               (1 << 30, 32), (1, 1), (70, 8), (0, 108)]
     bits = "".join(f"{n:0{largeur}b}" for n, largeur in champs)
     taille = (len(bits) + 7) // 8

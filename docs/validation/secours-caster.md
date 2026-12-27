@@ -1,6 +1,46 @@
-# Préparer une maintenance et une panne de caster
+# Bascule automatique côté rover et retour manuel
 
-## Reproduction isolée
+## Utiliser le client local
+
+Le client ouvre trois paires d'abonnements NTRIP 2.0 sur 127.0.0.1. Chaque paire lit directement les deux casters. Le premier flux de sortie est destiné au rover, les deux autres paires participent au vote. Aucun port d'écoute, aucune modification du DNS, de la configuration du Hub ou des casters.
+
+Sous Linux avec Python 3.11 ou plus récent et deux ports locaux déjà alimentés, lancer par exemple
+
+```sh
+python3 -I -B scripts/secours/bascule.py 24207 24208 > rover.rtcm
+```
+
+Le client attend un profil d'essai très précis. Les deux flux bruts sans encodage de transfert doivent reproduire la même source BASE1, sans authentification, station RTCM 23, une seule 1077 GPS complète par époque à 20 Hz. Les autres messages ne sont pas livrés. Les horloges sont alignées, le décalage GPS − UTC du banc vaut 18 s. Ne pas utiliser ce profil pour alimenter un récepteur de terrain. Le client écrit les trames sur la sortie standard et les changements d'état sur la sortie d'erreur. Un consommateur qui bloque la sortie arrête le client avec une erreur.
+
+Chaque lien conserve sa dernière époque au-delà des reconnexions. Une trame incomplète, sans cellule, répétée, en retard de plus de 150 ms, en avance de plus de 20 ms ou au CRC incorrect ne rafraîchit pas le lien. Le passage de semaine GPS est accepté. Le délai des nouvelles tentatives double avec une dispersion aléatoire, jusqu'à 1,5 s.
+
+Toutes les 50 ms, un témoin examine ses deux abonnements. Si A est fermé ou ne progresse plus depuis 150 ms et que B fournit des observations fraîches plus récentes que celles livrées, le témoin cumule les tours de panne. Pour voter, il faut trois tours consécutifs et une progression de B pendant le vote. Deux voix sur trois déclenchent le passage à B. Chaque rover récupère ses propres trames récentes, en ordre, sans réémettre une époque déjà livrée. La réserve est limitée à 32 trames et 600 ms. Une correction absente des deux côtés ou sortie de la réserve peut être perdue. L'absence de majorité de flux actifs frais pendant trois tours est signalée par `degrade`.
+
+Le rétablissement de A ne suffit jamais à revenir. Sur le seul processus du client local, SIGUSR1 demande une maintenance vers B et SIGUSR2 un retour vers A. Les trois chemins cibles doivent avoir progressé pendant trois tours consécutifs et être encore à jour. Un refus laisse le flux actif intact. Si B tombe après la bascule, l'alerte reste active jusqu'à sa reprise ou à un retour explicite accepté. Ces délais accélérés concernent le banc local. Les trois abonnements ne représentent pas trois sites géographiques indépendants.
+
+## Vérification en continu
+
+Avec la préparation d'essais ci-dessous, lancer
+
+```sh
+python3 -I -B scripts/secours/test_bascule.py
+python3 -I -B scripts/secours/essai_bascule.py "$B"
+```
+
+L'essai démarre deux processus temporaires et six abonnements. Trois consommateurs lisent séparément les octets au bout de trois paires de sockets locales. Le générateur continue à produire 40 corrections espacées de 50 ms, sans attendre la décision. Le vote ignore le scénario. La maintenance est le seul cas où le banc envoie une demande de déplacement. Le décodeur du témoin RTCM compare les octets lus à la séquence de référence.
+
+| Cas | Incident à partir de la correction 13 | Attendu par rover |
+|---|---|---|
+| `arret` | Arrêt brutal du processus A créé par le test | 40 corrections, une bascule |
+| `silence` | A garde la connexion mais cesse de transmettre, puis reprend | 40 corrections, maintien sur B |
+| `rejeu` | A répète la dernière correction avec un CRC valide | 40 corrections, maintien sur B |
+| `secours_fige` | A muet et B figé jusqu'à la correction 20 incluse | 32 corrections, alerte puis bascule après la reprise de B |
+| `double_silence` | Les deux flux s'arrêtent de 13 à 20 inclus | 32 corrections, alerte, aucune bascule |
+| `maintenance` | Déplacement demandé vers B, interruption de A, rétablissement puis retour demandé | 40 corrections, deux déplacements explicites |
+
+Le JSON indique les numéros perdus, les doublons, les ajouts, les inversions et les erreurs CRC. `trou_panne_ms` mesure le temps entre la lecture de la correction 12 et la première suivante, `trou_max_ms` le plus grand intervalle de lecture et `attente_max_ms` le pire délai entre injection et réception. Ces mesures incluent l'ordonnancement local. Un délai de réception reste possible même si toutes les corrections finissent par arriver. Toute perte différente de la liste attendue ou tout écart de contenu, d'ordre ou de décision fait échouer l'essai. Pour isoler un scénario, ajouter par exemple `--cas rejeu`.
+
+## Préparation et ancien essai de reconnexion
 
 Sur Linux, utiliser la préparation d’essais de confiance du dépôt. Le script importe son module `tests/service.py`, crée deux répertoires temporaires et lance deux copies de `build/test/caster` sur 127.0.0.1. Les ports utilisés sont `CASTER_ESSAI_PORT` + 7 et + 8. Le script ne reçoit ni hôte ni identifiant de processus. L’injection de panne concerne uniquement son deuxième processus enfant.
 
