@@ -9,7 +9,9 @@ import math
 import sys
 from pathlib import Path
 
-ROVERS = ("END1", "END2", "NEAR")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "endurance"))
+from mesure import ROVERS, MINUTES, MIN_QC, MIN_ROVER, AGE_MAX_MS, TROU_MAX_S, RETARD_MAX_S
+
 ETATS = ("conforme", "inconnu", "dégradé")
 COULEURS = ("bon", "inconnu", "alerte")
 
@@ -29,7 +31,10 @@ def statut(flux, qc=False):
     valeurs = [flux.get("crc"), flux.get("epoques")]
     if not qc:
         valeurs += [flux.get("trou_s"), flux.get("p99_ms")]
-    limites = (0, 40) if qc else (0, 55, 5, 2000)
+    limites = (0, MIN_QC) if qc else (0, MIN_ROVER, TROU_MAX_S, AGE_MAX_MS)
+    if not qc and "age_max_ms" in flux:
+        valeurs.append(flux["age_max_ms"])
+        limites += (AGE_MAX_MS,)
     incertain = False
     for i, (valeur, limite) in enumerate(zip(valeurs, limites)):
         if not mesure(valeur) or (i < 2 and type(valeur) is not int):
@@ -67,7 +72,7 @@ def synthese(lignes, attendues):
         hub = ligne.get("sante")
         verdicts.append(0 if hub is True else 2 if hub is False else 1)
         temps = ligne.get("duree_s")
-        verdicts.append(1 if not mesure(temps) else 2 if abs(temps - 60 * m) > 2 else 0)
+        verdicts.append(1 if not mesure(temps) else 2 if abs(temps - 60 * m) > RETARD_MAX_S else 0)
         c = ligne.get("services", {}).get("caster", {})
         for cle in ("fd", "rss_octets", "sessions", "file_octets"):
             if mesure(c.get(cle)):
@@ -166,7 +171,7 @@ th:first-child{{text-align:left}}thead{{font-size:14px;color:#485f70}}
 <div><span>File de sortie</span><b>{pic("file_octets", " Kio", 1024, 1)}</b></div></div>
 <p>Le PID a changé {changements} fois entre relevés exploitables. Un tiret indique une mesure absente.</p></section>
 <footer>Lecture locale de fenêtres synthétiques. Aucune conclusion mensuelle de disponibilité.
-Les seuils du banc ne s’appliquent pas aux bases à cadence lente.</footer></main></html>"""
+Ces minutes ne suffisent pas à qualifier la campagne. Consulter bilan.json pour les pertes par rover et les reprises. Les seuils du banc ne s’appliquent pas aux bases à cadence lente.</footer></main></html>"""
 
 
 def main():
@@ -174,7 +179,7 @@ def main():
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--demo", action="store_true")
     source.add_argument("--minutes", type=Path)
-    p.add_argument("--attendues", type=int, default=10080)
+    p.add_argument("--attendues", type=int, default=MINUTES)
     a = p.parse_args()
     try:
         if a.demo:

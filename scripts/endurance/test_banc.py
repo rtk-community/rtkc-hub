@@ -10,7 +10,8 @@ from unittest.mock import Mock, patch
 
 import banc
 import pile
-from mesure import Flux, crc24q, verdict, alertes, derive_caster
+from mesure import (Flux, crc24q, verdict, alertes, derive_caster, compter_absentes, conclure,
+                    DUREE, MINUTES, ROVERS, REPRISES, ABSENTES_MAX, REPRISE_MAX_S, AGE_MAX_MS)
 
 
 def gps(tow):
@@ -20,6 +21,12 @@ def gps(tow):
     bits += "0" * (-len(bits) % 8)
     trame = bytes([0xd3, 0, len(bits) // 8]) + int(bits, 2).to_bytes(len(bits) // 8, "big")
     return trame + crc24q(trame).to_bytes(3, "big")
+
+
+def bilan():
+    return dict(minutes=MINUTES, duree_s=DUREE, epoques=dict.fromkeys(ROVERS, DUREE),
+                rotations=[dict(minute=m, absentes=0, delai_s=1) for m in REPRISES],
+                lacunes_gps=dict.fromkeys(ROVERS, 0), reprises=len(REPRISES), incidents=0)
 
 
 class Banc(unittest.TestCase):
@@ -123,10 +130,82 @@ class Banc(unittest.TestCase):
         self.assertTrue(alertes(rovers, dict(qc, END1={"epoques": 0, "crc": 0})))
 
     def test_une_semaine_entiere_exigee(self):
-        self.assertEqual(verdict(604800, 10080, 7, 0), "reussi")
+        self.assertEqual(verdict(604800, 10080, 7, 0, dict.fromkeys(ROVERS, 0)), "reussi")
         for cas in [(604799, 10080, 7, 0), (604800, 10079, 7, 0),
                     (604800, 10080, 6, 0), (604800, 10080, 7, 1)]:
-            self.assertNotEqual(verdict(*cas), "reussi")
+            self.assertNotEqual(verdict(*cas, dict.fromkeys(ROVERS, 0)), "reussi")
+
+    def test_budget_absolu_par_rover(self):
+        self.assertEqual(ABSENTES_MAX, 60)
+        for rover in ROVERS:
+            for n, attendu in ((60, "reussi"), (61, "echec")):
+                b = bilan()
+                b["epoques"][rover] -= n
+                compter_absentes(b)
+                self.assertEqual(b["absentes"][rover], n)
+                self.assertEqual(verdict(DUREE, MINUTES, len(REPRISES), 0, b["absentes"]), attendu)
+        self.assertEqual(verdict(DUREE, MINUTES, len(REPRISES), 0, {}), "incomplet")
+
+    def test_aucun_credit_hors_rotation(self):
+        for rover in ROVERS:
+            b = bilan()
+            conclure(b)
+            self.assertEqual(b["etat"], "reussi")
+            b["epoques"][rover] -= 1
+            conclure(b)
+            self.assertEqual(b["absentes_hors_rotation"][rover], 1)
+            self.assertEqual(b["etat"], "echec")
+
+    def test_absences_durant_les_seules_rotations(self):
+        b = bilan()
+        for r in b["rotations"]:
+            r.update(absentes=3, delai_s=REPRISE_MAX_S)
+        b["epoques"]["END2"] -= 21
+        b["lacunes_gps"]["END2"] = 21
+        conclure(b)
+        self.assertEqual(b["absentes_rotation"], {"END1": 0, "END2": 21, "NEAR": 0})
+        self.assertEqual(b["etat"], "reussi")
+        b["rotations"][0]["delai_s"] += .001
+        conclure(b)
+        self.assertEqual(b["etat"], "echec")
+        self.assertEqual(b["absentes_hors_rotation"]["END2"], 3)
+
+    def test_un_trou_cache_par_un_excedent_reste_observe(self):
+        b = bilan()
+        b["lacunes_gps"]["NEAR"] = 1
+        conclure(b)
+        self.assertEqual(b["etat"], "echec")
+        self.assertEqual(b["absentes_hors_rotation"]["NEAR"], 1)
+
+    def test_une_absence_avant_fermeture_ne_passe_pas_en_rotation(self):
+        f = Flux(0)
+        f.lire(gps(604798000), 0, 604798000)
+        f.depuis_fermeture(REPRISES[0], 1.5, 604799500)
+        f.lire(gps(604798000), 1.8, 604799800)
+        self.assertIsNone(f.retour)
+        f.lire(gps(2000) + gps(3000), 5, 3000)
+        self.assertEqual(f.lacunes, 3)
+        self.assertEqual(f.retour["absentes"], 2)
+        self.assertEqual(f.retour["delai_s"], 3.5)
+
+    def test_minute_tardive_sans_absence(self):
+        f = Flux(0)
+        for i in range(60):
+            f.lire(gps(1000 * i), i + 1, 1000 * i + (AGE_MAX_MS + 1 if i == 30 else 0))
+        releve = f.relever(60)
+        self.assertEqual(releve["epoques"], 60)
+        self.assertTrue(alertes(dict.fromkeys(ROVERS, releve),
+                                dict.fromkeys(pile.BASES, {"epoques": 60, "crc": 0})))
+        b = bilan()
+        b.update(minutes=1, epoques=dict.fromkeys(ROVERS, 60), incidents=1)
+        compter_absentes(b)
+        self.assertEqual(b["absentes"], dict.fromkeys(ROVERS, 0))
+
+    def test_reprises_non_prouvees(self):
+        b = bilan()
+        b["rotations"][-1] = b["rotations"][0]
+        conclure(b)
+        self.assertEqual(b["etat"], "echec")
 
     def test_derives(self):
         depart = {"rss_octets": 10000000, "fd": 20}

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Pile C isolée sur la boucle locale, d'après charge-hub.sh."""
+import hashlib
 import http.client
 import json
 import os
@@ -99,8 +100,37 @@ def ressources(pid):
                 fd=len(list((proc / "fd").iterdir())))
 
 
+PROGRAMMES = ("backoffice", "gnss-qc", "gnss-sim", "mh-poller", "caster")
+
+
+def empreintes(programmes):
+    resultats = {}
+    for nom in PROGRAMMES:
+        chemin = programmes[nom]
+        if not chemin.is_file() or not os.access(chemin, os.X_OK):
+            raise RuntimeError("programme absent ou non exécutable " + nom)
+        h = hashlib.sha256()
+        with chemin.open("rb") as f:
+            for bloc in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(bloc)
+        resultats[nom] = h.hexdigest()
+    return resultats
+
+
+def programmes_livres(racine):
+    donnees = racine / "share/rtkc-hub"
+    for nom in ("migrations", "static", "manuel"):
+        if not (donnees / nom).is_dir():
+            raise RuntimeError("dossier de livraison absent " + nom)
+    if not (donnees / "charte.css").is_file() or not (donnees / "polices").is_dir():
+        raise RuntimeError("charte ou polices absentes de la livraison")
+    return {nom: racine / "bin" / nom for nom in PROGRAMMES}
+
+
 class Pile:
-    def __init__(self, dossier):
+    def __init__(self, dossier, livraison=None):
+        self.livraison = livraison
+        self.caster = CASTER
         self.dossier = dossier
         self.services = {}
         self.env = dict(PATH=os.environ["PATH"], HOME=str(dossier), LC_ALL="C", MH_LOG="warn")
@@ -129,14 +159,42 @@ class Pile:
     def sql(self, requete=SQL):
         return json.loads(self.commande("psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", requete))
 
-    def demarrer(self):
+    def programmes(self):
+        chemins = {nom: self.dossier / "bin" / nom for nom in PROGRAMMES}
+        chemins.update(caster=self.caster)
+        chemins["mh-poller"] = Path(self.env["MH_POLLER"])
+        return chemins
+
+    def preparer(self):
         d = self.dossier
+        if self.livraison is not None:
+            # Travailler avec une copie privée, sans compilation ni repli sur le dépôt.
+            fournis = programmes_livres(self.livraison)
+            attendues = empreintes(fournis)
+            (d / "bin").mkdir()
+            for nom, chemin in fournis.items():
+                shutil.copyfile(chemin, d / "bin" / nom)
+                (d / "bin" / nom).chmod(0o500)
+            self.caster = d / "bin/caster"
+            donnees = self.livraison / "share/rtkc-hub"
+            self.env.update(MH_POLLER=str(d / "bin/mh-poller"),
+                            MH_CHARTE_CSS=str(donnees / "charte.css"),
+                            MH_MANUEL_DIR=str(donnees / "manuel"),
+                            MH_MIGRATIONS_DIR=str(donnees / "migrations"),
+                            MH_STATIC_DIR=str(donnees / "static"))
+            if empreintes(self.programmes()) != attendues:
+                raise RuntimeError("la copie des programmes diffère de la livraison")
+            return
         if not os.access(CASTER, os.X_OK):
             raise RuntimeError("construire le caster C23")
         # Le même montage que charge-hub.sh, sans compilation ni téléchargement durant l'essai.
         cmd = 'set -eu; . "$1"; HUB_C_SANS_CONSTRUCTION=1 hub_c_programmes "$PWD/bin" "$PWD/construction.log"; env -0'
         sortie = self.commande("bash", "-c", cmd, "banc", RACINE / "scripts/hub-c-programmes.sh")
         self.env.update(l.split("=", 1) for l in sortie.split("\0") if l.startswith("MH_"))
+
+    def demarrer(self):
+        d = self.dossier
+        self.preparer()
         for rep in ["gen", "archive", "tls", "surveys", "updates"]:
             (d / rep).mkdir()
         for port in (SOURCE, ADMIN, TLS, HUB, PG):
@@ -165,7 +223,7 @@ class Pile:
         (d / "gen/rover.auth").write_text("public:*\n")
         header = RACINE / "deploy/caster/sourcetable.header"
         shutil.copyfile(header, d / "gen/sourcetable.dat")
-        self.lancer("caster", CASTER, "-c", d / "caster.yaml")
+        self.lancer("caster", self.caster, "-c", d / "caster.yaml")
         self.env.update(DATABASE_URL=f"postgres://hub:{cle}@{IP}:{PG}/postgres",
                         CASTER_HOST=IP, CASTER_PORT=str(SOURCE), CASTER_ADM_PORT=str(ADMIN),
                         MAPI_USER="admin", MAPI_PASSWORD=mapi, NTRIP_SERVICE_PASSWORD=secrets.token_hex(24),
