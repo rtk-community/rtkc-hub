@@ -25,7 +25,7 @@
 - Mise à jour lancée à la main. Elle est refusée tant qu’une restauration interrompue n’est pas reprise, comme depuis Vigie.
 - Sauvegarde. Une demande abîmée est retirée au lieu de bloquer la page, et une demande arrivée pendant un contrôle automatique attend quelques secondes au lieu de cinq minutes.
 - Copie hors de la machine. Les trente jours comptent à partir de la date des données. Télécharger une vieille copie ne fait plus taire l’alerte.
-- Délier une Station. Si la base reçoit ensuite un nouveau mot de passe pour un autre équipement, elle n’est plus proposée à l’ancienne Station, qui attend toujours l’accord d’un opérateur pour revenir.
+- Délier une Station. Si la base reçoit ensuite un nouveau mot de passe pour un autre équipement, elle n’est plus proposée à l’ancienne Station, qui attend toujours l’accord d’un opérateur pour revenir. Appairages affiche cette raison, et non plus un nom déjà pris.
 - Délier une ancienne Station. Elle ne peut plus revenir sans accord quand sa clé avait déjà été retirée une première fois.
 - Délier une base en observation libère sa place pour les nouvelles Stations.
 - Accepter une Station. Taper le nom d’une base existante en minuscules n’est plus refusé.
