@@ -26,5 +26,15 @@ BEGIN
                  b || jsonb_build_object('etat',CASE WHEN i%2=0 THEN 'silence' ELSE 'fige' END));
     END LOOP;
     ASSERT (SELECT count(*) BETWEEN 1 AND 2 FROM vigie_reception_incident WHERE mp='ALTERN6');
+    -- Une base lente alterne entre ok et attente sans perdre la date de début.
+    INSERT INTO bases(mountpoint,origin) VALUES ('LENTE6','local');
+    FOR i IN 0..5 LOOP
+        ASSERT vigie_relever('LENTE6',(t-50+i*10)*1000, CASE WHEN i%3=0
+                 THEN '{"etat":"ok","recues":1,"lacunes":0}'::jsonb
+                 ELSE '{"etat":"attente","recues":0,"lacunes":null}'::jsonb END);
+    END LOOP;
+    ASSERT (SELECT dernier-depuis FROM vigie_reception_jour WHERE mp='LENTE6' ORDER BY jour DESC LIMIT 1)=50;
+    ASSERT vigie_relever('LENTE6',(t+10)*1000,b);
+    ASSERT (SELECT dernier=depuis FROM vigie_reception_jour WHERE mp='LENTE6' ORDER BY jour DESC LIMIT 1);
 END $$;
 ROLLBACK;

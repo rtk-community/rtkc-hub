@@ -49,7 +49,9 @@ BEGIN
     IF debut - avant.dernier < 9 THEN RETURN false; END IF;
     duree := CASE WHEN e IN ('mesure','attente','inconnu','horloge') THEN 0
                   WHEN debut-avant.dernier=9 THEN 9 ELSE 10 END;
-    origine := CASE WHEN avant.etat=e AND debut-avant.dernier<=11 THEN avant.depuis ELSE debut END;
+    -- Entre deux corrections d'une base lente, l'attente prolonge l'état sain.
+    origine := CASE WHEN (avant.etat=e OR (avant.etat IN ('ok','attente') AND e IN ('ok','attente')))
+                          AND debut-avant.dernier<=11 THEN avant.depuis ELSE debut END;
     bilan := jsonb_build_object('pas',(b->>'pas')::integer,'id',(b->>'id')::integer,'recues',n,
         'lacunes',(b->>'lacunes')::integer,'intervalle_ms',(b->>'intervalle_ms')::bigint,
         'crc',(b->>'crc')::integer,'repetitions',(b->>'repetitions')::integer,

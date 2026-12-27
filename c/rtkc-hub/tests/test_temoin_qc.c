@@ -140,6 +140,88 @@ static void variations(void)
 	assert(strstr(doc, "\"irregulier\"") && strstr(doc, "\"lacunes\":0"));
 }
 
+/* Une époque répartie sur plusieurs messages : ses fragments ne sont pas des répétitions. */
+static void epoque(mh_temoin *a, int64_t t, int64_t now, int messages)
+{
+	for (int m = 0; m < messages; m++)
+		mh_t_epoch(a, 23, now + m * 5, now + m * 5 - t, m + 1 < messages);
+}
+
+static void plusieurs_messages(void)
+{
+	char doc[MH_T_JSON];
+	for (int messages = 1; messages <= 5; messages++)
+		for (int pas = 100; pas <= 1000; pas *= 10) {
+			mh_temoin a = {0};
+			for (int t = 0; t < 10000; t += pas)
+				epoque(&a, t, t + 20, messages);
+			mh_t_fermer(&a, 10000, 9000, 0, doc);
+			assert(strstr(doc, "\"ok\""));
+			/* Un à-coup de 2,8 s en fin de fenêtre, tout arrive ensuite. */
+			for (int t = 10000; t < 17200; t += pas)
+				epoque(&a, t, t + 20, messages);
+			mh_t_fermer(&a, 20000, 6000, 0, doc);
+			assert(strstr(doc, "\"irregulier\""));
+			/* Une vraie répétition reste un flux figé. */
+			for (int t = 20000; t < 30000; t += pas)
+				epoque(&a, 17199 / pas * pas, t + 20, messages);
+			mh_t_fermer(&a, 30000, 9000, 0, doc);
+			assert(strstr(doc, "\"fige\""));
+		}
+	/* Salve lente à cheval sur deux fenêtres. */
+	mh_temoin a = {0};
+	for (int k = 0; k < 10; k++) {
+		for (int m = 0; m < 4; m++) {
+			if (m == 2) {
+				mh_t_fermer(&a, 10000 + k * 30000, 400, 0, doc);
+				assert(!strstr(doc, "\"fige\""));
+			}
+			mh_t_epoch(&a, 23, 9950 + k * 30000 + m * 40, 20 + m * 40, m < 3);
+		}
+		for (int f = 1; f < 3; f++) {
+			mh_t_fermer(&a, 10000 + k * 30000 + f * 10000, 50, 0, doc);
+			assert(!strstr(doc, "\"fige\""));
+		}
+	}
+}
+
+static void cadences(void)
+{
+	static const int pas[] = {50, 100, 125, 200, 250, 500, 1000, 2000, 2500, 5000};
+	char doc[MH_T_JSON];
+	for (size_t i = 0; i < sizeof pas / sizeof pas[0]; i++) {
+		mh_temoin a = {0};
+		for (int k = 0; k < 6; k++) {
+			for (int t = k * 10000; t < (k + 1) * 10000; t += pas[i])
+				mh_t_epoch(&a, 23, t, 20, false);
+			mh_t_fermer(&a, (k + 1) * 10000, 9000, 0, doc);
+		}
+		assert(a.pas == (unsigned)pas[i] && strstr(doc, "\"ok\""));
+	}
+}
+
+/* Base à 30 s dont les messages de position arrivent toutes les 10 s. */
+static void base_lente(void)
+{
+	mh_temoin a = {0};
+	char doc[MH_T_JSON];
+	for (int k = 0; k < 18; k++) {
+		if (k % 3 == 0)
+			mh_t_epoch(&a, 23, k * 10000 + 100, 20, false);
+		mh_t_fermer(&a, (k + 1) * 10000, 60, 0, doc);
+		assert(!strstr(doc, "\"inconnu\""));
+	}
+	assert(a.pas == 30000 && strstr(doc, "\"attente\""));
+	/* Un octet abîmé pendant l'attente normale n'est pas une panne... */
+	mh_t_epoch(&a, 23, 180100, 20, false);
+	mh_t_fermer(&a, 190000, 60, 0, doc);
+	mh_t_fermer(&a, 200000, 60, 1, doc);
+	assert(strstr(doc, "\"attente\"") && strstr(doc, "\"crc\":1"));
+	/* ... mais il compte dès que l'attente est dépassée. */
+	mh_t_fermer(&a, 260000, 60, 1, doc);
+	assert(strstr(doc, "\"invalide\""));
+}
+
 static int descripteurs(void)
 {
 	DIR *dir = opendir("/proc/self/fd");
@@ -156,6 +238,9 @@ int main(int argc, char **argv)
 	variations();
 	cas();
 	limites();
+	plusieurs_messages();
+	cadences();
+	base_lente();
 	if (argc == 1) {
 		puts("cas témoin OK");
 		return 0;

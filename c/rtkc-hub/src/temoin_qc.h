@@ -25,7 +25,7 @@ typedef struct {
  * régulier s'apprend sans déduire une interruption des fenêtres vides. */
 static inline unsigned mh_t_pas(int64_t dt)
 {
-	static const unsigned pas[] = {50, 100, 200, 500, 1000, 2000, 5000};
+	static const unsigned pas[] = {50, 100, 125, 200, 250, 500, 1000, 2000, 2500, 5000};
 	for (size_t i = 0; i < sizeof pas / sizeof pas[0]; i++)
 		if (llabs(dt - pas[i]) <= pas[i] / 10)
 			return pas[i];
@@ -108,7 +108,8 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 				a->c.inversions++;
 			else if (!a->fragment || suite) {
 				a->c.repetitions++;
-				a->c.repete = true;
+				/* Les fragments d'une même époque se suivent de près. */
+				a->c.repete = a->c.repete || now - a->progression > 1000;
 			}
 			if (!dt)
 				a->fragment = suite;
@@ -144,10 +145,10 @@ static inline void mh_t_fermer(mh_temoin *a, int64_t now, uint64_t octets, unsig
 	else if (c->repete && (!c->recues || age > seuil) && (a->pas || age > 75000))
 		etat = "fige";
 	else if (!c->recues) {
-		if (crc && octets)
+		if (crc && octets && !(attente && a->pas))
 			etat = "invalide";
 		else if (octets && !c->repetitions && (!a->pas || !attente))
-			etat = "inconnu";
+			etat = attente ? "mesure" : "inconnu";
 		else if (attente)
 			etat = a->pas ? "attente" : "mesure";
 		else

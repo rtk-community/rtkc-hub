@@ -139,7 +139,8 @@ int gc_msm_observations(const uint8_t *payload, size_t len, gc_msm_header *out)
     const size_t ns = h.n_satellites, ng = h.n_signals, mask = ns * ng;
     const unsigned lv = h.level;
     const size_t bits = 169 + mask + ns * sat_bits[lv] + h.cells * cell_bits[lv];
-    if ((bits + 7) / 8 != len) return GC_NONE;
+    /* Trop court : refusé. Un bourrage en trop après les cellules ne change rien. */
+    if ((bits + 7) / 8 > len) return GC_NONE;
 
     gc_bitreader r;
     gc_br_init(&r, payload, len);
