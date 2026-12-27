@@ -1493,8 +1493,8 @@
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
       '<div class="base-entete">' + VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, manque(d, "rc") || (b.demo && !d.rc.length) ? null : Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + "</div>" +
       (trajetLocal(d) ?
-        '<section class="p" style="margin-bottom:14px" data-trajet>' +
-        (l === "en" ? "Reading the correction path…" : "Lecture du trajet…") + "</section>" : "") + ptabs(t, d);
+        '<div class="p" style="margin-bottom:14px" data-trajet>' +
+        (l === "en" ? "Reading the correction path…" : "Lecture du trajet…") + "</div>" : "") + ptabs(t, d);
     var g;
     if (st.onglet === "historique") {
       g = VB.card("clock", t.historique, manque(d, "ev") ? "" : t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");

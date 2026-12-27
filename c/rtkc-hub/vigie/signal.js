@@ -31,7 +31,7 @@
       puces: [["all", "Toutes"], ["on", "Suivies"], ["off", "Non suivies"], ["issue", "À regarder"]],
       basesN: function (n, x) { return x + (n > 1 ? " bases" : " base"); },
       tetes: ["Base", "Verdict", "Sat. G · E · R · C", "C/N0", "Pertes", "Cadence", "Salves conformes", "Score"],
-      verdicts: { fige: "flux figé", silence: "corrections interrompues", retard: "corrections en retard",
+      verdicts: { recu: "reçues", fige: "flux figé", silence: "corrections interrompues", retard: "corrections en retard",
         lacunes: "corrections manquantes", horloge: "horloge à vérifier", invalide: "données inutilisables",
         degrade: "réception dégradée", inconnu: "réception inconnue", attente: "prochaine correction attendue",
         mesure: "mesure en cours", irregulier: "réception irrégulière", off: "non suivie", quar: "quarantaine", muette: "muette", geo: "sans géométrie", pertes: "pertes de verrouillage", cadence: "cadence irrégulière", bon: "bon" },
@@ -108,7 +108,7 @@
       puces: [["all", "All"], ["on", "Followed"], ["off", "Not followed"], ["issue", "To check"]],
       basesN: function (n, x) { return x + (n === 1 ? " base" : " bases"); },
       tetes: ["Base", "Verdict", "Sats G · E · R · C", "C/N0", "Losses", "Rate", "Compliant bursts", "Score"],
-      verdicts: { fige: "frozen stream", silence: "corrections interrupted", retard: "late corrections",
+      verdicts: { recu: "received", fige: "frozen stream", silence: "corrections interrupted", retard: "late corrections",
         lacunes: "missing corrections", horloge: "check clock", invalide: "unusable data",
         degrade: "degraded reception", inconnu: "reception unknown", attente: "awaiting next correction",
         mesure: "measuring", irregulier: "irregular reception", off: "not followed", quar: "quarantine", muette: "silent", geo: "no geometry", pertes: "loss of lock", cadence: "irregular rate", bon: "good" },
@@ -196,11 +196,6 @@
   // Verdict d'une base (monIssue) : suivie mais muette, sans géométrie, avec
   // pertes, cadence irrégulière (gigue > 0,1 s ou moins de 80 % de salves conformes).
   function verdict(b) {
-    var c = b.continuite;
-    if (["fige", "silence", "invalide"].includes(c)) { return [c, "err"]; }
-    if (c === "pertes") { return ["lacunes", "err"]; }
-    if (["retard", "degrade", "horloge", "irregulier"].includes(c)) { return [c, "warn"]; }
-    if (["attente", "mesure", "inconnu"].includes(c)) { return [c, "mut"]; }
     if (!b.followed) { return b.state === "quarantine" ? ["quar", "mut"] : ["off", "mut"]; }
     if (!frais(b)) { return ["muette", "err"]; }
     if (!num(b.n_geo)) { return ["geo", "warn"]; }
@@ -209,13 +204,26 @@
     if ((j !== null && j > 0.1) || (p !== null && p < 0.8)) { return ["cadence", "warn"]; }
     return ["bon", j === null || p === null || num(b.slips) === null ? "mut" : "ok"];
   }
-  function aRegarder(b) {
-    var v = verdict(b);
-    return v[1] === "err" || v[1] === "warn" || (b.followed && v[0] === "inconnu");
+  // L'état du trajet complète le verdict GNSS. Un flux illisible peut
+  // coexister avec une perte de verrouillage mesurée dans la dernière minute.
+  function etatTrajet(b) {
+    var c = b.continuite;
+    if (["fige", "silence", "invalide"].includes(c)) { return [c, "err"]; }
+    if (c === "pertes") { return ["lacunes", "err"]; }
+    if (["retard", "degrade", "horloge", "irregulier"].includes(c)) { return [c, "warn"]; }
+    if (["attente", "mesure", "inconnu"].includes(c)) { return [c, "mut"]; }
+    return c === "ok" ? ["recu", "ok"] : null;
   }
-  function fiche(b, l) {
-    return b.continuite ? ' <a data-trajet-base href="base.html#' + encodeURIComponent(b.mountpoint) +
-      '/qualite">' + (l === "en" ? "View base" : "Fiche") + "</a>" : "";
+  function aRegarder(b) {
+    var r = etatTrajet(b);
+    return b.followed && (verdict(b)[0] !== "bon" ||
+      !!(r && (r[1] === "err" || r[1] === "warn" || r[0] === "inconnu")));
+  }
+  function fiche(b, t, l) {
+    var r = etatTrajet(b);
+    if (!r) { return ""; }
+    return VB.pill(r[1], t.verdicts[r[0]]) + ' <a data-trajet-base href="base.html#' + encodeURIComponent(b.mountpoint) +
+      '/qualite">' + (l === "en" ? "View base" : "Fiche") + "</a>";
   }
   function garde(b, f) {
     return f === "all" || (f === "on" && b.followed) || (f === "off" && !b.followed) || (f === "issue" && aRegarder(b));
@@ -332,16 +340,19 @@
     if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : sansListe(t, d); } else if (VB.tel()) {
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
-        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", VB.pill(vd[1], t.verdicts[vd[0]]) + fiche(b, l),
+        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", VB.pill(vd[1], t.verdicts[vd[0]]) + (b.continuite ? "<br>" + fiche(b, t, l) : ""),
           t.sat + " " + satsSys(b) + " · C/N0 " + (cn === null ? "—" : VB.nb(cn, 0, l)) + " · " + t.score + " " + scoreTel(b, vd, l));
       }).join("");
     } else {
-      corps = VB.tableau(t.tetes, v.map(function (b) {
+      var trajets = v.some(function (b) { return b.continuite; });
+      var colonnes = trajets ? t.tetes.concat(["Corrections"]) : t.tetes;
+      corps = VB.tableau(colonnes, v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg), ps = num(b.pattern_share);
-        return '<tr><td class="m">' + VB.esc(b.mountpoint) + "</td><td>" + VB.pill(vd[1], t.verdicts[vd[0]]) + fiche(b, l) + '</td><td class="m">' + satsSys(b) +
+        return '<tr><td class="m">' + VB.esc(b.mountpoint) + "</td><td>" + VB.pill(vd[1], t.verdicts[vd[0]]) + '</td><td class="m">' + satsSys(b) +
           '</td><td class="m">' + (cn === null ? "—" : VB.nb(cn, 0, l)) + '</td><td class="m">' + pertes(b, t, l) + '</td><td class="m">' + cadence(b, t, l) +
-          '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + scoreCellule(b, vd, l) + "</td></tr>";
-      }), 900);
+          '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + scoreCellule(b, vd, l) + "</td>" +
+          (trajets ? "<td>" + (fiche(b, t, l) || "—") + "</td>" : "") + "</tr>";
+      }), trajets ? 1060 : 900);
     }
     return carte("antenna", titre, enDemo(d) ? "—" : t.basesN(v.length, VB.nb(v.length, 0, l)), corps, "c12 signal-liste");
   }

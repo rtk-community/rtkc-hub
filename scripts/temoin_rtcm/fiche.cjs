@@ -37,6 +37,9 @@ async function verifier() {
       const lien = p.locator('[data-trajet-base]:visible[href*="PARC140"]');
       await lien.waitFor();
       assert.match(await lien.locator('..').innerText(),/flux figé/i);
+      const ligne = lien.locator('xpath=ancestor::tr');
+      assert.match(await ligne.locator('td').nth(1).innerText(),/muette/i);
+      assert.equal(await ligne.locator('td').count(),9);
       // Seul le statut en direct de la source est simulé. Mesure et fiche viennent du Hub.
       await p.route(origine + '/api/v1/bases-live?mountpoints=PARC140', route => {
         sources++;
