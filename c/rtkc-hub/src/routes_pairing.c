@@ -831,11 +831,16 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	int attribution = attribuer(c, db, id, pipes, names, true, false, true, &connues);
 	if (attribution == 500)
 		goto fail;
-	/* Une Station déliée peut redemander avec un autre identifiant de
-	 * récepteur. Ce changement ne vaut pas nouvel accord de l'équipe. */
+	/* Une Station dont une clé a été retirée peut redemander avec un autre
+	 * identifiant de récepteur. Ce changement ne vaut pas nouvel accord de
+	 * l'équipe. La marque deliee ne suffit pas : elle s'efface quand la base
+	 * est confiée à un autre équipement. Une clé renommée par un accord, donc
+	 * active sur la même base, ne compte pas. */
 	if (!attribution && connues < take) {
 		PGresult *retrait = mh_q(db, "SELECT FROM station_cles c JOIN pairing_requests p USING(station_pub)"
-					" WHERE p.id=$1 AND c.deliee LIMIT 1", 1, v, nullptr);
+					" WHERE p.id=$1 AND c.revoked_at IS NOT NULL AND NOT EXISTS (SELECT FROM station_cles a"
+					" WHERE a.station_pub=c.station_pub AND a.mountpoint=c.mountpoint"
+					" AND a.revoked_at IS NULL) LIMIT 1", 1, v, nullptr);
 		if (!mh_db_ok(retrait)) {
 			PQclear(retrait);
 			goto fail;

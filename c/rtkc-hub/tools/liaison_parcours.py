@@ -266,6 +266,28 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         verifier(rep['mountpoints'] == ['CEDRE-2'] and rep['created_base'], 'un accord crée une autre base')
         station('Premiere', i + '/confirm', {})
 
+    def reattribuee_automatique():
+        """Validation automatique : un récepteur renommé ne dispense pas une clé retirée de l’accord."""
+        for nom, mp in (('Seconde', 'TILLEUL'), ('Troisieme', 'HETRE')):
+            accepter(nom, demande(nom, mp), mp, True)
+            retirer(mp)
+        gestion('bases/TILLEUL/credentials', {})
+        accepter('Troisieme', demande('Troisieme', 'HETRE', 'renomme'), 'HETRE', False)
+        regles = gestion('pairing/auto')['policy']
+        gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
+        try:
+            # Une adresse par Station : aucun plafond ne doit expliquer l’attente.
+            for nom, mp, attendu, ip in (('Seconde', 'TILLEUL', 'pending', '127.0.0.41'),
+                                         ('Troisieme', 'CHARME', 'accepted', '127.0.0.42')):
+                i, corps = ouvrir(nom, mp, pipes=['autre'], ip=ip)
+                etat = station(nom, i + '/reveal', corps, ip=ip)['state']
+                verifier(etat == attendu, f'{mp} : {etat}, attendu {attendu}')
+                station(nom, i + ('/confirm' if attendu == 'accepted' else '/withdraw'), {}, ip=ip)
+            verifier(sql("SELECT count(*) FROM bases WHERE mountpoint LIKE 'TILLEUL-%'") == '0',
+                     'aucune base suffixée sans accord')
+        finally:
+            gestion('pairing/auto', regles, methode='PUT')
+
     def ligne_presente():
         """La clé attestée a déjà une ligne retirée sans déliaison, sur cette base ou sur une autre."""
         for nom, mp, autre in (('Presente', 'FRENE', 'FRENE'), ('Ailleurs', 'ERABLE', 'SAULE')):
@@ -332,7 +354,7 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
                  lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
-                 reattribuee, ligne_presente, casse, place_rendue):
+                 reattribuee, reattribuee_automatique, ligne_presente, casse, place_rendue):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:
