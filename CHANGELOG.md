@@ -17,7 +17,7 @@
 - NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend plus les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations.
 - Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis. Un message dont la suite n’arrive pas est transmis tel quel après 180 ms au plus.
 - VBS. Un rover déjà servi par une base la garde pendant la préparation de la base virtuelle et n’en change qu’à la première observation reçue du VBS. Si le VBS ne répond pas à temps, le repli sur la base se fait avant la coupure pour inactivité.
-- Essais. Tous les essais du choix de base, des messages MSM et du service VBS sont maintenant joués à chaque contrôle automatique, sur le caster réellement livré.
+- Essais. Tous les essais du choix de base, des messages MSM et du service VBS sont maintenant joués à chaque contrôle automatique, sur le caster réellement livré. Ceux de l’agent de sauvegarde le sont aussi quand seul le déploiement change.
 - Collecte. Le Hub lit le relevé des sessions du caster jusqu’à 64 Mio, au lieu de 8, et le traite avec moins de calcul quand les sessions sont nombreuses.
 - Caster. Le Hub refuse un relevé de plus de 131 072 sessions avant de l’analyser, pour protéger sa mémoire.
 - Restauration. Les adresses du réseau interne (frontal), les processeurs et la mémoire prévus pour la machine ne sont plus remplacés par ceux de la copie.
