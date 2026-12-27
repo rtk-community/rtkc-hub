@@ -151,11 +151,11 @@ def cadencer(a, b, age, duree):
     return proche, loin
 
 
-def pause(a, b, duree):
-    """BASE1 n'envoie plus que des messages auxiliaires, BASE2 reste à l'heure."""
+def pause(a, b, duree, age=0):
+    """BASE1 n'envoie plus que des messages auxiliaires, BASE2 émet à l'heure ou avec un âge donné."""
     for i in range(duree):
         a.sendall(s.trame(1033, 22, i))
-        b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+        b.sendall(s.msm_essai(1077, False, station=8, epoch=gps(age)))
         time.sleep(1)
 
 
@@ -435,6 +435,21 @@ def trou_fige(travail, proc):
         s.verifie(bases(r)[-1:] == [8], "autre base revenue : rejointe sans GGA nouvelle")
 
 
+def trou_fige_age(travail, proc):
+    # Même trou, l'autre base ayant toujours 15 s de retard : jamais en retard, jamais à l'heure.
+    with source(1) as a, source(2) as b, client() as r:
+        for _ in range(3):
+            a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            seule(b, 8, 15, 1)
+        seule(a, 7, 0, 5)
+        for i in range(39):
+            a.sendall(s.trame(1033, 22, i))
+            time.sleep(1)
+        s.verifie(trajet(travail) == ["BASE1"], "autre base à 15 s muette : dernier recours gardé")
+        pause(a, b, 3, 15)
+        s.verifie(bases(r)[-1:] == [8], "autre base à 15 s revenue : rejointe sans GGA nouvelle")
+
+
 def reprise_lente(travail, proc):
     # Une observation toutes les 37 s : après une vraie coupure, trois époques suffisent.
     with source(1) as a, source(2) as b, client() as r:
@@ -534,7 +549,7 @@ VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour,
             arrivee)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
-                 retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, reprise_lente,
+                 retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
                  premiere_epoque, epoque_unique, repetitions, lente, *LOINTAINES, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else
