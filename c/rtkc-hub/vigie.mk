@@ -370,3 +370,13 @@ captures-readme: $(B)/mh-backoffice
 vigie-syntaxe-check:
 	@set -e; for page in vigie/*.js ../../scripts/*.cjs tests/*.cjs; do node --check "$$page"; done
 check: vigie-syntaxe-check
+
+# Trajet des corrections, de la Station au lecteur du Hub.
+.PHONY: vigie-continuite-check essai-vigie-continuite
+check: vigie-continuite-check essai-vigie-continuite
+vigie-continuite-check:
+	node --test ../../scripts/test-hub-vigie-continuite-station.cjs \
+	  ../../scripts/test-hub-vigie-diagnostic-station.cjs ../../scripts/test-hub-vigie-reseau-temoins.cjs
+	$(PYTHON) -I -B -m unittest discover -s ../../scripts/temoin_rtcm -p test_suivi.py
+essai-vigie-continuite: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I -B tools/essai_continuite.py $<

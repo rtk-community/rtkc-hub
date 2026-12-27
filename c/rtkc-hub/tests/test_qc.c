@@ -226,9 +226,72 @@ static void niveaux_msm(void)
 	}
 }
 
+/* Trames réellement décodées par le lecteur, et non appels directs au témoin. */
+static void observation(mh_qc_analyzer *a, int type, int64_t date, int64_t arrivee, bool suite, bool vide)
+{
+	uint8_t b[64] = {0};
+	gc_bitwriter w;
+	gc_bw_init(&w, b, sizeof b);
+	gc_bw_u(&w, (unsigned)type, 12);
+	gc_bw_u(&w, 23, 12);
+	bool glo = (type >= 1009 && type <= 1012) || type == 1087;
+	int64_t t = glo ? (date + 10800000) % 86400000 : gc_gps_tow_ms(date);
+	if (type == 1087)
+		t += ((date / 86400000 + 4) % 7) << 27;
+	gc_bw_u(&w, (uint64_t)t, glo && type < 1013 ? 27 : 30);
+	gc_bw_bool(&w, suite);
+	size_t bits;
+	if (type < 1013) {
+		static const size_t taille[] = {58, 74, 101, 125, 64, 79, 107, 130};
+		gc_bw_u(&w, 1, 5);
+		gc_bw_u(&w, 0, 4);
+		gc_bw_u(&w, 1, 6);
+		bits = (glo ? 61u : 64u) + taille[type - (glo ? 1005 : 1001)];
+	} else {
+		gc_bw_u(&w, 0, 18);
+		gc_bw_u(&w, 1ULL << 63, 64);
+		gc_bw_u(&w, 1ULL << 31, 32);
+		gc_bw_bool(&w, !vide);
+		bits = 170 + 36 + (vide ? 0u : 80u);
+	}
+	mh_buf s;
+	mh_buf_init(&s, 0);
+	put_frame(&s, b, (bits + 7) / 8);
+	CHECK(mh_qc_push(a, (const uint8_t *)s.data, s.len, arrivee) == 1);
+	mh_buf_free(&s);
+}
+
+static void continuite(void)
+{
+	static mh_qc_analyzer a;
+	const int types[] = {1001, 1002, 1003, 1004, 1009, 1010, 1011, 1012, 1077, 1077, 1077};
+	for (unsigned cas = 0; cas < sizeof types / sizeof types[0]; cas++) {
+		mh_qc_init(&a, "OBS", nullptr);
+		for (int fen = 0; fen < 3; fen++) {
+			int64_t debut = 1793437200000 + fen * 10000;
+			for (int i = 0; i < 10; i++) {
+				if (fen == 1 && i == 3)
+					continue;
+				int64_t now = debut + i * 1000;
+				int64_t t = fen == 2 ? debut - 1000 : now;
+				observation(&a, types[cas], t, now + 50, cas >= 9, false);
+				if (cas == 10)
+					observation(&a, 1087, t, now + 50, false, true);
+			}
+			mh_qc_window w;
+			CHECK(!mh_qc_close_window(&a, 10, debut + 10000, &w));
+			CHECK(strstr(w.temoin, fen == 0 ? "\"ok\"" : fen == 1 ? "\"pertes\"" : "\"fige\""));
+			CHECK(strstr(w.temoin, fen == 0 ? "\"recues\":10" : fen == 1 ? "\"lacunes\":1" : "\"recues\":0"));
+			mh_qc_window_free(&w);
+		}
+		mh_qc_free(&a);
+	}
+}
+
 int main(void)
 {
 	niveaux_msm();
+	continuite();
 	fenetre_complete_et_score();
 	banc_meme_antenne();
 	printf("test_qc : %d vérifications, %d échecs\n", checks, failures);

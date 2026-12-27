@@ -3,6 +3,8 @@
 ## À venir
 
 - Vigie. « Recharger la page », après une mise à jour du hub, ferme aussi le bandeau vert. Le bouton Index est aussi discret que les rubriques voisines.
+- Vigie. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche.
+- Contrôle qualité. Le Hub suit les observations RTCM anciennes et MSM, même filtrées, sans abonnement supplémentaire. La migration 0197 conserve les bilans et les incidents. Les accès des Stations renvoient à la même fiche.
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Bases. « Délier » coupe aussi les anciens accès. « Couper la publication » retire un mot de passe de publication seul. Les noms sont affichés avant accord. Une Station reconnue retrouve ses bases et leur historique après accord, même si le récepteur a changé de nom. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
@@ -319,6 +321,9 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 - Mises à jour du système et du hub demandées depuis le back-office et exécutées par la machine.
 
 ### À venir
+
+- Vigie. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche.
+- Contrôle qualité. Le Hub suit les observations RTCM anciennes et MSM, même filtrées, sans abonnement supplémentaire. La migration 0197 conserve les bilans et les incidents. Les accès des Stations renvoient à la même fiche.
 
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.

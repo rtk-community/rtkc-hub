@@ -166,6 +166,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert.deepEqual(v3.retenues, [], 'fiche complète en deux vagues de lectures (troisième vague : ' + noms(v3.retenues) + ')');
     ecran = await vue();
     assert(ecran.complete, 'fiche complète après deux vagues de lectures');
+    assert(v2.retenues.includes(B + '/receivers?continuity=true'), 'trajet dès que la base locale et le rôle sont connus');
     for (const c of SKY) assert(v2.retenues.includes(c), 'deuxième vague : ' + c + ' (parties : ' + noms(v2.retenues) + ')');
     assert.equal(v3.parties.length, v1.retenues.length + v2.retenues.length, 'aucune lecture hors des deux vagues');
     assert.deepEqual(doubles(v3.parties), [], 'aucune lecture faite deux fois à l’ouverture');
@@ -220,7 +221,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   let r = await ouvrirRetenue('base.html#TEST', nom => lentes.includes(nom));
   const nav = bloc.locator('main nav[aria-label="Parties de la fiche"]');
   await nav.waitFor().catch(() => assert.fail('en-tête et onglets affichés avant la fin des lectures lentes'));
-  assert.deepEqual(r.retenues.slice().sort(), ['/api/v1/bases-live?mountpoints=TEST', B + '/receivers', '/api/v1/stats/bases/TEST?days=30'].sort(), 'les lectures lentes sont encore en vol');
+  assert.deepEqual(r.retenues.slice().sort(), ['/api/v1/bases-live?mountpoints=TEST', B + '/receivers', B + '/receivers?continuity=true', '/api/v1/stats/bases/TEST?days=30'].sort(), 'les lectures lentes sont encore en vol');
   assert.equal(await bloc.locator('main h1').innerText(), 'Essai Nantes');
   assert.equal(await nav.locator('a').count(), 5, 'les cinq onglets');
   const kpis = bloc.locator('main section.p.c12').first();
