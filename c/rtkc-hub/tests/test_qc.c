@@ -215,7 +215,9 @@ static void niveaux_msm(void)
 		CHECK(gc_msm_observations(b, n, &h) == GC_OK);
 		CHECK(h.level == niveau && h.cells == 1 && h.satellites[0] == 64 && h.signals[0] == 32);
 		CHECK(gc_msm_observations(b, n - 1, &h) == GC_NONE);
-		CHECK(gc_msm_observations(b, n + 1, &h) == GC_NONE);
+		/* Un octet de bourrage en trop ne change pas les mesures. */
+		CHECK(gc_msm_observations(b, n + 1, &h) == GC_OK);
+		CHECK(h.level == niveau && h.cells == 1 && h.satellites[0] == 64 && h.signals[0] == 32);
 		/* Valeurs réservées des mesures fines, sans invalider la distance entière. */
 		gc_bw_u(&w, 0, niveau < 4 ? 10 : (niveau == 4 || niveau == 6 ? 18 : 36));
 		if (niveau != 2)

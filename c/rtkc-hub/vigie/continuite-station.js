@@ -14,6 +14,9 @@
   function etat(d, x, age) {
     if (!x || !recente(d, x.at, age, 25000) || !etats.includes(x.etat)) { return "inconnu"; }
     if (x.etat === "ok" && (!Number.isSafeInteger(x.recues) || x.recues <= 0)) { return "inconnu"; }
+    // Une base lente et saine reste verte entre deux corrections. L'attente normale dure au plus 75 s :
+    // au-delà, son début remonte à une réception saine.
+    if (x.etat === "attente" && Date.parse(x.at) - x.depuis * 1000 > 75000) { return "ok"; }
     return d.clock_shift && x.etat === "retard" ? "horloge" : x.etat;
   }
   function reseau(d, age) {
@@ -40,7 +43,7 @@
     var erreur = m && avant && m.uptime > avant.uptime && recente(d, avant.at, age, 360000) &&
       Number.isFinite(m.crc) && Number.isFinite(avant.crc) && m.crc > avant.crc;
     var entree = !m || !Number.isFinite(m.frame) || m.frame < 0 ? "inconnu" :
-      m.frame >= 30 ? "arret" : erreur ? "alerte" : "ok";
+      m.frame >= 30 ? (code === "ok" && source === true ? "inconnu" : "arret") : erreur ? "alerte" : "ok";
     var s = [entree, joint ? "ok" : "inconnu", source === true ? "ok" : "inconnu", "inconnu"];
     var serveur = false, message;
     var depuis = r && Number.isFinite(r.depuis) ? l(" depuis le ", " since ") +
@@ -82,6 +85,9 @@
         "The Hub clock appears incorrect. Check clock synchronization before checking Stations.") :
         l("Les dates des corrections et du Hub ne concordent pas. Vérifiez les deux horloges.",
           "Correction and Hub times disagree. Check both clocks.");
+    } else if (code === "inconnu" && source === true && (d.starting ||
+        !r && (d.ever_source === false || recente(d, d.first_source, age, 180000)))) {
+      message = l("Première mesure en cours, attendez une minute.", "First measurement in progress, allow one minute.");
     } else if (code === "inconnu") {
       serveur = source === true;
       message = serveur ? l("La base diffuse, mais la réception est inconnue. Vérifiez le contrôle qualité dans Système → Serveur.",
