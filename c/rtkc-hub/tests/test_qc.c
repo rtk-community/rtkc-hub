@@ -290,10 +290,64 @@ static void continuite(void)
 	}
 }
 
+/* Une mesure réservée sur deux, ou un octet de bourrage : l'époque compte quand même pour le témoin. */
+static void continuite_partielle(void)
+{
+	static mh_qc_analyzer a;
+	for (int cas = 0; cas < 3; cas++) {
+		bool reserve = cas == 1, bourrage = cas == 2;
+		mh_qc_init(&a, "OBS", nullptr);
+		int64_t debut = 1793437200000;
+		for (int i = 0; i < 10; i++) {
+			int64_t t = debut + i * 1000;
+			uint8_t b[64] = {0};
+			gc_bitwriter w;
+			gc_bw_init(&w, b, sizeof b);
+			gc_bw_u(&w, 1077, 12);
+			gc_bw_u(&w, 23, 12);
+			gc_bw_u(&w, (uint64_t)gc_gps_tow_ms(t), 30);
+			gc_bw_u(&w, 0, 19);
+			gc_bw_u(&w, 3ULL << 62, 64);
+			gc_bw_u(&w, 1ULL << 31, 32);
+			gc_bw_u(&w, 3, 2);
+			gc_bw_u(&w, 0, 36);
+			gc_bw_u(&w, 0, 36);
+			gc_bw_u(&w, 0, 20);
+			gc_bw_u(&w, reserve ? 524288 : 0, 20);
+			gc_bw_u(&w, 0, 24);
+			gc_bw_u(&w, reserve ? 8388608 : 0, 24);
+			gc_bw_u(&w, 0, 36);
+			gc_bw_u(&w, 0, 36);
+			CHECK(!w.overflow);
+			mh_buf s;
+			mh_buf_init(&s, 0);
+			put_frame(&s, b, gc_bw_len_bytes(&w) + (bourrage ? 1u : 0u));
+			CHECK(mh_qc_push(&a, (const uint8_t *)s.data, s.len, t + 50) == 1);
+			mh_buf_free(&s);
+		}
+		mh_qc_window f;
+		CHECK(!mh_qc_close_window(&a, 10, debut + 10000, &f));
+		CHECK(strstr(f.temoin, "\"ok\"") && strstr(f.temoin, "\"recues\":10"));
+		mh_qc_window_free(&f);
+		mh_qc_free(&a);
+	}
+	/* Un message final vide ferme l'époque ; celui d'une autre date ne ferme rien. */
+	mh_qc_init(&a, "OBS", nullptr);
+	int64_t t = 1793437200000;
+	observation(&a, 1077, t, t + 50, true, false);
+	CHECK(a.temoin.fragment);
+	observation(&a, 1087, t + 1000, t + 1050, false, true);
+	CHECK(a.temoin.fragment);
+	observation(&a, 1087, t, t + 60, false, true);
+	CHECK(!a.temoin.fragment && a.temoin.c.recues == 1);
+	mh_qc_free(&a);
+}
+
 int main(void)
 {
 	niveaux_msm();
 	continuite();
+	continuite_partielle();
 	fenetre_complete_et_score();
 	banc_meme_antenne();
 	printf("test_qc : %d vérifications, %d échecs\n", checks, failures);

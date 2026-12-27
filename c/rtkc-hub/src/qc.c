@@ -141,8 +141,15 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 		break;
 	case GC_FAMILY_MSM: {
 		gc_msm_header h;
-		if (gc_msm_observations(payload, pl, &h) != GC_OK)
+		if (gc_msm_observations(payload, pl, &h) != GC_OK) {
+			/* Un dernier message sans mesure ferme quand même l'époque commencée. */
+			int64_t retard;
+			if (gc_decode_msm_header(payload, pl, &h) == GC_OK && !h.cells && !h.multiple_message &&
+			    a->temoin.identifie && a->temoin.station == h.station_id &&
+			    gc_latency_ms(&h.epoch, now_ms, &retard) == GC_OK && now_ms - retard == a->temoin.dernier)
+				a->temoin.fragment = false;
 			break;
+		}
 		int c = (int)h.constellation;
 		if (c < 0 || c >= MH_QC_CONST)
 			break;
@@ -161,23 +168,12 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 		int64_t key = h.epoch.kind == GC_EPOCH_GLONASS
 				      ? (int64_t)h.epoch.day * 86400000 + (int64_t)h.epoch.tod_ms
 				      : (int64_t)h.epoch.tow;
-		/* Le contrôle qualité a déjà vérifié le CRC et décodé cet en-tête. */
+		/* gc_msm_observations a déjà vérifié la longueur et l'heure. L'en-tête rendu ne garde que
+		 * les cellules mesurées : la longueur ne se recalcule pas à partir de lui. */
 		int64_t age;
-		size_t masque = h.n_satellites * h.n_signals;
-		static const unsigned par_cellule[] = {0, 15, 27, 42, 48, 63, 65, 80};
-		size_t bits = 169 + masque + h.n_satellites *
-			(h.level <= 3 ? 10 : h.level == 5 || h.level == 7 ? 36 : 18) +
-			(h.level <= 7 ? h.cells * par_cellule[h.level] : 0);
-		if (masque <= 64 && (bits + 7) / 8 == pl &&
-		    (h.epoch.kind == GC_EPOCH_GLONASS ? h.epoch.day <= 6 && h.epoch.tod_ms < 86400000
-						     : h.epoch.tow < 604800000) &&
-		    gc_latency_ms(&h.epoch, now_ms, &age) == GC_OK) {
-			if (h.cells)
-				mh_t_epoch(&a->temoin, h.station_id, now_ms, age, h.multiple_message);
-			else if (!h.multiple_message && a->temoin.identifie && a->temoin.station == h.station_id &&
-				 now_ms - age == a->temoin.dernier)
-				a->temoin.fragment = false;
-		}
+		if ((h.epoch.kind != GC_EPOCH_GLONASS || h.epoch.day <= 6) &&
+		    gc_latency_ms(&h.epoch, now_ms, &age) == GC_OK)
+			mh_t_epoch(&a->temoin, h.station_id, now_ms, age, h.multiple_message);
 		/* Latence mesurée une fois par époque et par constellation (premier message). */
 		if (epoch_insert(a, h.constellation, key)) {
 			int64_t l;
