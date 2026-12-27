@@ -87,6 +87,7 @@ def gps(retard=0):
 def preference(travail, proc):
     # Deux flux figés, une seule GGA, puis retour d'une source avant l'autre.
     with source(1) as a, source(2) as b, client() as r, client("BASE1") as direct:
+        a.sendall(s.msm_essai(1077, False, epoch=gps(1)))  # deux époques : cadence connue
         fige = s.msm_essai(1077, False, epoch=gps())
         meta = s.trame(1033, 25)
         a.sendall(fige)
@@ -119,18 +120,81 @@ def preference(travail, proc):
                 exact(controle, meta, "retour stable")
 
 
-def retard(travail, proc):
+def cadencer(a, b, age, duree):
+    """Une époque par seconde de chaque base, la première avec un âge donné."""
+    for _ in range(duree):
+        proche = s.msm_essai(1077, False, epoch=gps(age))
+        loin = s.msm_essai(1077, False, station=8, epoch=gps())
+        a.sendall(proche)
+        b.sendall(loin)
+        time.sleep(1)
+    return proche, loin
+
+
+def reste(r, proche, nom):
+    """Le rover a reçu la dernière trame de BASE1 et aucune de BASE2 (station 8)."""
+    recu, _ = s.lire(r, 1, jusqua=proche)
+    s.verifie(proche in recu, f"{nom} : BASE1 servie")
+    s.verifie(recu.count(b"\xd3\x00") == recu.count(proche[:6]), f"{nom} : BASE2 jamais servie")
+
+
+def retard_court(travail, proc):
+    # 12 s de retard, seule autre base à 390 km.
     with source(1) as a, source(2) as b, client() as r:
-        for i in range(14):
-            proche = s.msm_essai(1077, False, epoch=gps(30))
+        reste(r, cadencer(a, b, 12, 14)[0], "12 s de retard contre 390 km")
+
+
+def retard_long(travail, proc):
+    # 45 s de retard, seule autre base à 390 km. Puis BASE1 se fige vraiment.
+    with source(1) as a, source(2) as b, client() as r:
+        proche, _ = cadencer(a, b, 45, 14)
+        reste(r, proche, "45 s de retard contre 390 km")
+        for _ in range(38):
             loin = s.msm_essai(1077, False, station=8, epoch=gps())
             a.sendall(proche)
             b.sendall(loin)
             time.sleep(1)
-        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "époques progressives en retard de 30 secondes")
+        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "retard puis flux figé, reprise à 390 km")
+
+
+def retard_modere(travail, proc):
+    # Sous le seuil de 30 s, même une base fraîche à 40 km ne remplace pas BASE1.
+    with source(1) as a, source(2) as b, client() as r:
+        reste(r, cadencer(a, b, 25, 14)[0], "25 s de retard contre 40 km")
+
+
+def retard_voisin(travail, proc):
+    # BASE2 à 40 km du rover : départ après un long retard, retour à 20 s au plus.
+    with source(1) as a, source(2) as b, client() as r:
+        _, loin = cadencer(a, b, 45, 14)
+        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "45 s de retard, base fraîche à 40 km")
         with client("BASE1") as direct:
-            a.sendall(proche)
+            proche, _ = cadencer(a, b, 45, 1)
             exact(direct, proche, "base retardée disponible en direct")
+        cadencer(a, b, 25, 5)
+        with client() as controle:
+            _, loin = cadencer(a, b, 25, 1)
+            exact(controle, loin, "25 s ne lèvent pas le constat")
+        cadencer(a, b, 15, 5)
+        with client() as controle:
+            proche, _ = cadencer(a, b, 15, 1)
+            exact(controle, proche, "retour à 15 s")
+
+
+def premiere_epoque(travail, proc):
+    # Une seule époque puis des messages auxiliaires : la cadence reste inconnue.
+    with source(1) as a, source(2) as b, client() as r:
+        a.sendall(s.msm_essai(1077, False, epoch=gps()))
+        for i in range(94):
+            meta = s.trame(1033, 22, i)
+            loin = s.msm_essai(1077, False, station=8, epoch=gps())
+            a.sendall(meta)
+            b.sendall(loin)
+            if i == 44:
+                recu, _ = s.lire(r, 1, jusqua=meta)
+                s.verifie(meta in recu, "une seule époque, base gardée à 45 s")
+            time.sleep(1)
+        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "une seule époque, base quittée après 90 s")
 
 
 def repetitions(travail, proc):
@@ -158,9 +222,23 @@ def lente(travail, proc):
         s.verifie(meta in s.lire(r, 1, jusqua=meta)[0], "base saine à 30 secondes")
 
 
-for scenario in (preference, retard, repetitions, lente):
+def table_voisine():
+    """BASE2 ramenée à 40 km au nord du rover."""
+    lignes = s.SOURCETABLE.split("\n")
+    for i, ligne in enumerate(lignes):
+        c = ligne.split(";")
+        if c[:2] == ["STR", "BASE2"]:
+            c[9:11] = "49.21", "2.35"
+            lignes[i] = ";".join(c)
+            return "\n".join(lignes)
+    raise ValueError("BASE2 absente de la table d'essai")
+
+
+for scenario in (preference, retard_court, retard_long, retard_modere, retard_voisin,
+                 premiere_epoque, repetitions, lente):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
-                              s.SOURCETABLE, s.PORT + 3, scenario)
+                              table_voisine() if scenario in (retard_modere, retard_voisin) else s.SOURCETABLE,
+                              s.PORT + 3, scenario)
 
 
 def bascule(travail, proc):
