@@ -164,7 +164,7 @@ static void plusieurs_messages(void)
 			assert(strstr(doc, "\"irregulier\""));
 			/* Une vraie répétition reste un flux figé. */
 			for (int t = 20000; t < 30000; t += pas)
-				epoque(&a, 17199 / pas * pas, t + 20, messages);
+				epoque(&a, (int64_t)17199 / pas * pas, t + 20, messages);
 			mh_t_fermer(&a, 30000, 9000, 0, doc);
 			assert(strstr(doc, "\"fige\""));
 		}
