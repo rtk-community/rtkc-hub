@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Régressions sur le caster préparé. Uniquement des sources locales synthétiques."""
 
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -255,10 +257,10 @@ def table_voisine():
     raise ValueError("BASE2 absente de la table d'essai")
 
 
-for scenario in (preference, retard_court, retard_long, retard_modere, retard_voisin,
-                 premiere_epoque, epoque_unique, repetitions, lente):
+VOISINES = (retard_modere, retard_voisin)
+for scenario in (preference, retard_court, retard_long, premiere_epoque, epoque_unique, repetitions, lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
-                              table_voisine() if scenario in (retard_modere, retard_voisin) else s.SOURCETABLE,
+                              table_voisine() if scenario in VOISINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)
 
 
@@ -313,13 +315,33 @@ for scenario in (bascule, proprietaire, lent_vbs):
                               s.SOURCETABLE, s.PORT_VBS, scenario)
 
 
-def main():
-    for nom in sys.argv[2:] or cas:
+def jouer(noms):
+    for nom in noms:
         config, table, port, scenario = cas[nom]
         fichiers = [("caster.yaml", config), ("sourcetable.dat", table), ("source.auth", s.AUTH)]
         s.executer(str(racine / "build/test/caster"), [], nom, fichiers, port, scenario, [])
         print(nom, s.nb, s.echecs, flush=True)
-    sys.exit(bool(s.echecs))
+    return bool(s.echecs)
+
+
+def main():
+    if sys.argv[2:]:
+        sys.exit(jouer(sys.argv[2:]))
+    # Sans nom : tous. Les scénarios au dixième de seconde d'abord, seuls. Les autres attendent
+    # surtout : ensemble, chacun son caster et ses dix ports, pour la durée du plus long.
+    seuls = ["filtre", "transparent"]
+    echec = jouer(seuls)
+    lances = []
+    for rang, nom in enumerate((n for n in cas if n not in seuls), 1):
+        env = os.environ | {"CASTER_ESSAI_PORT": str(s.PORT + 10 * rang)}
+        lances.append(subprocess.Popen([sys.executable, "-I", __file__, str(racine), nom], env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+    for p in lances:
+        sortie, _ = p.communicate()
+        sys.stdout.buffer.write(sortie)
+        sys.stdout.flush()
+        echec |= p.returncode != 0
+    sys.exit(echec)
 
 
 if __name__ == "__main__":

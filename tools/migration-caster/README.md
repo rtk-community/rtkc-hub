@@ -39,7 +39,7 @@ Le bilan de `caster-reprise` construit depuis les sources préparées signale au
 
 Le script `preparer.sh` reçoit le dossier source, un dossier de destination vide et le choix `production` ou `essais`. Il travaille sur une copie de construction. Il vérifie les empreintes des fichiers concernés, applique l’adaptation C23 puis contrôle le résultat. Tout écart arrête la construction. Le mode d’essai ajoute les jeux de données et les extensions des essais du binaire et de reprise. Les deux modes utilisent le même correctif de production.
 
-Lancer `sh tools/migration-caster/essai.sh` pour contrôler la préparation, le refus d’une source déjà modifiée, la lecture des réglages, le schéma, la reprise et le choix NEAR face à une base en retard ou figée. La chaîne `scripts/essai-caster-c23.sh` inclut ces contrôles. Les essais de la copie épinglée restent indépendants.
+Lancer `sh tools/migration-caster/essai.sh` pour contrôler la préparation, le refus d’une source déjà modifiée, la lecture des réglages, le schéma, la reprise, le service entier du caster adapté, puis tous les scénarios NEAR, MSM et VBS de ce dossier (environ six minutes). La chaîne `scripts/essai-caster-c23.sh` inclut ces contrôles. Les ports partent de 24200, ou de la valeur de `CASTER_ESSAI_PORT`. Pour ne rejouer que certains scénarios, `python3 -I tools/migration-caster/essai_continuite.py DOSSIER_PRÉPARÉ NOM…`, après `make build/test/caster` dans ce dossier. Les essais de la copie épinglée restent indépendants.
 
 ## Mise à jour
 
