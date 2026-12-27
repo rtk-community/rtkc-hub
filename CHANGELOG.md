@@ -11,7 +11,7 @@
 - NEAR. Un rover qui n’envoie sa position qu’une seule fois revient tout seul sur sa base proche dès qu’elle rediffuse. Avant, après une pause de cette base, il pouvait rester sur une base à plusieurs centaines de kilomètres jusqu’à sa reconnexion.
 - NEAR. Si la base proche s’arrête ou prend du retard pendant que l’autre base est muette, le rover rejoint cette autre base dès qu’elle revient, sans avoir à renvoyer sa position. Un rover en route continue de changer de base selon sa position.
 - NEAR. Une base proche qui reprend avec du retard après un arrêt est de nouveau préférée à une base située à plus de 50 km.
-- NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure.
+- NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure, même si sa source se reconnecte.
 - NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer, même lentement.
 - NEAR. Une courte interruption de la base de remplacement ne renvoie plus le rover vers la base en retard : moins de changements de base inutiles.
 - NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend plus les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations.

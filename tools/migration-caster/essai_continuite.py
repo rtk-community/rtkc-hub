@@ -240,6 +240,26 @@ def retour_reconnexion(travail, proc):
             s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
 
 
+def retour_reconnexion_lente(travail, proc):
+    # Même reconnexion, avec une observation toutes les 37 s : la deuxième époque suffit.
+    # BASE4, plus lointaine encore, arrive pendant l'absence de BASE1.
+    with source(1) as a, source(2) as b, client() as r:
+        a.sendall(s.msm_essai(1077, False, epoch=gps()))
+        pause(a, b, 94)
+        s.verifie(bases(r)[-1:] == [8], "reconnexion lente : base lointaine pendant la pause")
+        a.close()
+        time.sleep(1)
+        with source(4) as d:
+            seule(d, 10, 0, 3)
+        with source(1) as a2:
+            a2.sendall(s.msm_essai(1077, False, epoch=gps()))
+            pause(a2, b, 37)
+            s.verifie(bases(r)[-1:] == [8], "reconnexion lente : une seule époque ne suffit pas")
+            a2.sendall(s.msm_essai(1077, False, epoch=gps()))
+            pause(a2, b, 1)
+            s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "reconnexion lente : retour sur la base proche")
+
+
 def intermittente(travail, proc):
     # BASE1 se fige, revient, puis se fige encore : un sursaut de 5 s ne reprend plus le rover,
     # une minute d'observations le reprend.
@@ -512,7 +532,7 @@ def table_lointaines():
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
             arrivee)
-LOINTAINES = (en_route_retard,)
+LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, reprise_lente,
                  premiere_epoque, epoque_unique, repetitions, lente, *LOINTAINES, *VOISINES):
