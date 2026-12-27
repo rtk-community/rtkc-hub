@@ -27,5 +27,8 @@ NODISCARD bool mh_vh_etiquette(const char *s, size_t n, mh_vh_rang *r);
 NODISCARD int mh_vh_comparer(const mh_vh_rang *a, const mh_vh_rang *b);
 /* Étiquette portée par une demande « hub-update@v… » bien formée, sinon nullptr. */
 NODISCARD const char *mh_vh_demandee(const char *action);
+/* Version à dire à l'exploitant : « X.Y.Z-rc.N » quand l'étiquette installée est une candidate de la
+ * version du programme (« X.Y.Z »), sinon `programme`. Rend un des deux textes reçus. */
+NODISCARD const char *mh_vh_installee(const char *etiquette, const char *programme);
 
 #endif

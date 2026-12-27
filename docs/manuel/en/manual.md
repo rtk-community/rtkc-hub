@@ -582,7 +582,8 @@ Probes, coverage and per-position decision are displayed there.
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.
 - **Server**: Raspberry Pi hardware and system, curves, suggestions; updates, cleanup and
-  restart requested from the interface and executed by the host.
+  restart requested from the interface and executed by the host. The machine details give the hub
+  version, release candidates included (for example `1.0.0-rc.1`).
 
 ---
 

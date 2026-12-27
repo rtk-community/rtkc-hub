@@ -180,8 +180,11 @@ l'archive remplacerait la clé avec. Elle vient donc du dépôt, avec le script 
 - Une **version candidate** porte l'étiquette `vX.Y.Z-rc.N` (par exemple `v1.0.0-rc.1`, puis
   `v1.0.0-rc.2`) : N est un nombre entier à partir de 1, précédé d'un point. `X.Y.Z` doit être
   le numéro du fichier `VERSION`. Pour une version candidate, **le fichier `VERSION` ne change
-  pas** : le hub installé depuis l'archive `1.0.0-rc.1` annonce `1.0.0`. C'est le nom de
-  l'archive et de son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle candidate est installée.
+  pas** : le programme de la candidate `1.0.0-rc.1` porte le numéro `1.0.0`. Vigie (**Serveur** et
+  **Mises à jour**), le rapport technique et le lien « Signaler un problème » disent
+  `1.0.0-rc.1`, d'après l'étiquette installée que l'agent de la machine relève dans le dépôt.
+  Sans cette étiquette ou sans l'agent, ils disent `1.0.0` : c'est alors le nom de l'archive et de
+  son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle candidate est installée.
 - **Ordre des versions** : `1.0.0-rc.1`, puis `1.0.0-rc.2`, … `1.0.0-rc.9`, `1.0.0-rc.10`, puis
   `1.0.0`. C'est l'ordre de la norme SemVer.
 - **Le point avant N compte.** SemVer compare comme un nombre un identifiant fait seulement de

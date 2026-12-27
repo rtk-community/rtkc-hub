@@ -26,6 +26,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		const char *it = json_string_value(json_object_get(d, "installed_tag"));
 		mh_vh_rang r, ri = {0};
 		bool rci = it && mh_vh_etiquette(it, strlen(it), &ri) && ri.n[3] == 0;
+		const char *dite = mh_vh_installee(it, "1.0.0");
+		if (strcmp(dite, "1.0.0") != 0 && (!rci || strncmp(dite, "1.0.0-rc.", 9) != 0 || dite != it + 1))
+			__builtin_trap();
 		static const char *const CLES[] = {"version", "banner"};
 		for (int k = 0; k < 2; k++) {
 			const json_t *v = json_object_get(d, CLES[k]);

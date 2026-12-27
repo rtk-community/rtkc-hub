@@ -6,7 +6,7 @@ Le fichier reste local. Relisez-le avant de le transmettre. Deux rapports du mê
 
 ## Format 1
 
-Le fichier UTF-8 est en français, avec fins de ligne LF, 110 colonnes et 64 Kio au maximum. Il commence par `RAPPORT TECHNIQUE RTKC`, le numéro du format, le produit, la version de compilation, la date UTC et la période observée. La dernière ligne est `FIN DU RAPPORT`. Si elle manque, la copie est incomplète.
+Le fichier UTF-8 est en français, avec fins de ligne LF, 110 colonnes et 64 Kio au maximum. Il commence par `RAPPORT TECHNIQUE RTKC`, le numéro du format, le produit, la version, la date UTC et la période observée. La version est celle de compilation, suivie de `-rc.N` quand l'étiquette installée, relevée par l'agent de la machine, est une version candidate de ce numéro. La dernière ligne est `FIN DU RAPPORT`. Si elle manque, la copie est incomplète.
 
 Les rubriques apparaissent toujours dans cet ordre. Signes, Machine, Mémoire des programmes, Retards, Reconnexions, Redémarrages, Essais internes, Files et tâches, Disque et sauvegardes, Horloge, Erreurs comptées, Ce que ce fichier ne dit pas. Un nouveau titre, mot de niveau ou changement d'unité impose un nouveau numéro de format. Les ajouts de lignes restent compatibles.
 

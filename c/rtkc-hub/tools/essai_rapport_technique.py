@@ -63,6 +63,10 @@ def cas(ok, label):
     TOTAL += 1
 
 
+def dite(texte):
+    return re.search(r'^version : (.*)$', texte, re.M)[1]
+
+
 def semer(q):
     trace = ' '.join(INTERDIT) + ' ZXQHV@ZPRYK.invalid /XZBMJ/VDXKQ'
     inv = {'hostname':trace, 'model':'Raspberry Pi 5 '+trace, 'os':'Debian GNU/Linux 13 '+trace,
@@ -166,6 +170,16 @@ def jouer(racine):
         lire(None,401)
         vide = lire(admin)
         cas('[NON MESURÉ] machine' in vide and 'illisible' not in vide, 'sans agent')
+        programme = dite(vide)
+        cas(re.fullmatch(r'\d+\.\d+\.\d+', programme), 'version du programme sans relevé de la machine')
+        for etiquette, attendue, quoi in [
+                (f'v{programme}-rc.1', programme+'-rc.1', 'une version candidate installée est dite'),
+                (f'v{programme}', programme, 'une version définitive ne change rien'),
+                ('v99.0.0-rc.1', programme, "l'étiquette d'une autre version ne compte pas"),
+                (None, programme, 'sans étiquette, rien ne change')]:
+            q("UPDATE host_state SET updates='"+json.dumps({'hub_releases': {'v': 1, 'installed_tag': etiquette}})+"'")
+            cas(dite(lire(admin)) == attendue, quoi)
+        q("UPDATE host_state SET updates='{}'")
         for role in ['viewer','operator','owner']:
             nom = 'rt-'+role
             mdp = secrets.token_hex(18)

@@ -124,6 +124,17 @@ static void etiquettes(void)
 	CHECK(!mh_vh_demandee("hub-update") && !mh_vh_demandee("hub-update@main") && !mh_vh_demandee(nullptr));
 }
 
+/* Version dite par le rapport technique : la candidate installée, sinon le numéro du programme. */
+static void installee(void)
+{
+	CHECK(!strcmp(mh_vh_installee("v1.0.0-rc.1", "1.0.0"), "1.0.0-rc.1"));
+	CHECK(!strcmp(mh_vh_installee("v1.0.0-rc.10", "1.0.0"), "1.0.0-rc.10"));
+	static const char *const AUTRES[] = {nullptr, "", "v1.0.0", "v1.0.1-rc.1", "v1.0.10-rc.1", "v11.0.0-rc.1", "v0.9.0",
+					     "1.0.0-rc.1", "v1.0.0-rc.0", "v1.0.0-rc.1 ", "v1.0.0-beta.1", "main"};
+	for (size_t i = 0; i < sizeof AUTRES / sizeof *AUTRES; i++)
+		CHECK(!strcmp(mh_vh_installee(AUTRES[i], "1.0.0"), "1.0.0"));
+}
+
 static void tirage(void)
 {
 	/* Valeur gardée : changer le calcul changerait le tour de tous les hubs. calculée à part (SHA-256, huit premiers octets). */
@@ -439,6 +450,7 @@ static void resume_nettoye(void)
 int main(void)
 {
 	etiquettes();
+	installee();
 	tirage();
 	etalement();
 	gravite();

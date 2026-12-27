@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Versions candidates. Un hub installé depuis une version candidate le dit dans la page Serveur, le rapport technique et le lien « Signaler un problème » : « 1.0.0-rc.1 », et non plus « 1.0.0 ».
 - Sauvegarde et restauration. Une restauration interrompue ou un caster en panne ne bloque plus les autres services, une sauvegarde réussie n’est plus affichée en échec après 15 minutes, et l’envoi d’un gros fichier sur une connexion lente va au bout. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
 - Bases. Une Station déliée, ou dont la base est archivée, peut recevoir un autre nom de base après votre accord. Les bases arrêtées ne sont plus affichées comme publiant avec un mot de passe.
 - Trajet des corrections. Une base saine n’est plus signalée en panne après un simple à-coup, les bases lentes restent vertes entre deux corrections, et les cadences de 4 Hz, 8 Hz et 2,5 s sont reconnues. Une époque dont une partie des mesures manque est comptée.
