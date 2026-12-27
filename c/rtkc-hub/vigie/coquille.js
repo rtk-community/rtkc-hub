@@ -527,7 +527,8 @@ var Vigie = (function () {
       } else { titre = x.illisible; }
       bouton += b("data-maj-fermer", TXT[lg].fermer);
     }
-    return '<div class="main wrap" style="padding-bottom:0"><div data-maj-bandeau="' + (majActive() ? v.etat : dem ? v.demande ? "demandee" : "perdue" : esc(v.etat)) + '" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0;padding:12px 14px;border-radius:10px;' +
+    var progression = etat.def.progressionMaj ? etat.def.progressionMaj(lg, v, !!maj.muetDepuis) : "";
+    return '<div class="main wrap" style="padding-bottom:0">' + progression + '<div data-maj-bandeau="' + (majActive() ? v.etat : dem ? v.demande ? "demandee" : "perdue" : esc(v.etat)) + '" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0;padding:12px 14px;border-radius:10px;' +
       "font-size:14px;line-height:1.5;color:var(--ink);border:1px solid var(--" + c + ");border-left-width:6px;background:color-mix(in srgb," + (c === "warn" ? "#F5C518 32%" : "var(--" + c + ") 16%") + ',transparent)">' +
       '<div style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px"><div role="status"><strong style="font-weight:600">' + esc(titre) + "</strong>" + (dit ? " " + esc(dit) : "") + "</div>" + etapes +
       (detail.length ? '<div data-maj-detail style="font-size:13px">' + esc(detail.join(" ")) + "</div>" : "") + "</div>" + lienMaj(lg) + bouton + "</div></div>";
@@ -1136,11 +1137,18 @@ var Vigie = (function () {
   }
   function echec(moi, e) {
     if (!aJour(moi)) { return; }
-    // Compte illisible à l'ouverture : rien n'est dessiné ; hub muet, nouvel essai.
-    if (e instanceof CompteIllisible) {
-      if (e.cause instanceof Muet) { setTimeout(function () { page(etat.def); }, RELANCE_MS); return; }
-      throw e.cause;
+    // Si le hub redémarre, la première erreur peut venir du compte ou d’une
+    // lecture parallèle. Reprendre le chargement sans doubler les minuteries.
+    if (!etat.me && (e instanceof Muet || (e instanceof CompteIllisible && e.cause instanceof Muet))) {
+      var vis = blocVisible(), app = vis && vis.querySelector(".app");
+      if (etat.def.progressionMaj && app && !app.firstChild) {
+        var attente = etat.def.progressionMaj(langue(), null, true);
+        if (attente) { app.innerHTML = '<div class="main wrap" role="status">' + attente + "</div>"; }
+      }
+      etat.minuterie = setTimeout(function () { charger(false, api("/api/v1/me")); }, RELANCE_MS);
+      return;
     }
+    if (e instanceof CompteIllisible) { throw e.cause; }
     // Une adresse ouverte directement peut ne pas être autorisée pour ce compte.
     var gestion = document.querySelector(".app.pages-hub");
     if (gestion && e.statut === 403 && !etat.donnees) {

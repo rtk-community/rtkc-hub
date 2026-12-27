@@ -377,10 +377,11 @@
     }
     var durees = "";
     if (c) {
-      var serie = function (n) { return c.series_purged ? x.jours(n) : x.nonPurge; };
-      durees = S.panneau("c6", "horloge", x.durees, x.dureesD(c.origin), S.cle(x.dIdent, x.jours(c.identifiers_days)) + S.cle(x.dAlertes, x.jours(c.open_alerts_days)) +
+      var jours = function (n) { return '<span class="duree-conservee">' + esc(x.jours(n)) + "</span>"; };
+      var serie = function (n) { return c.series_purged ? jours(n) : x.nonPurge; };
+      durees = S.panneau("c6", "horloge", x.durees, x.dureesD(c.origin), S.cle(x.dIdent, jours(c.identifiers_days)) + S.cle(x.dAlertes, jours(c.open_alerts_days)) +
         S.cle(x.dSeries, serie(c.series_days)) + S.cle(x.dLong, serie(c.long_days)) +
-        S.cle(x.dDemarrage, x.jours(c.startup_retention_days) + (c.startup_retention_capped ? x.ramenee(c.series_days) : ""), c.startup_retention_capped ? "var(--warnt)" : null));
+        S.cle(x.dDemarrage, jours(c.startup_retention_days) + (c.startup_retention_capped ? x.ramenee(c.series_days) : ""), c.startup_retention_capped ? "var(--warnt)" : null));
     }
     var mouvement = "";
     var cp = champPositions(d, x);

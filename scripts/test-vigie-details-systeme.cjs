@@ -33,7 +33,7 @@ essai(async ({ page, ouvrir, bloc, api }) => {
     defaults: chiffres, bounds: Object.fromEntries(Object.keys(chiffres).map(k => [k, [1, 180]]))
   };
   api[dns + 'journal'] = { journal: [] };
-  api['/api/v1/conservation'] = { days: 90, max_days: 182, identifiers_days: 90, open_alerts_days: 90,
+  api['/api/v1/conservation'] = { days: 90, max_days: 182, identifiers_days: 182, open_alerts_days: 90,
     series_purged: true, series_days: 30, long_days: 90, startup_retention_days: 30 };
   api['/api/v1/rover-access/journal'] = { days: 7 };
   api['/api/v1/rover-access/usage-daily'] = { enabled: false };
@@ -95,6 +95,12 @@ essai(async ({ page, ouvrir, bloc, api }) => {
       assert.match(texte, langue === 'fr' ? /collectes facultatives et les durées de conservation/ : /optional data collection and retention periods/);
     });
     await cas('plafond de conservation neutre', () => verifierEtat('systeme-donnees', null));
+    await cas('nombre et unité de durée sur la même ligne', async () => {
+      await ouvrir('systeme-donnees.html');
+      const valeur = bloc.locator('.duree-conservee').filter({ hasText: langue === 'fr' ? '182 jours' : '182 days' }).first();
+      assert(await valeur.evaluate(el => el.getClientRects().length === 1 &&
+        el.getBoundingClientRect().right <= innerWidth && el.closest('.p').scrollWidth <= el.closest('.p').clientWidth));
+    });
 
     for (const [nom, etat, mesure, attendu] of [
       ['service allumé', {}, {}, null],
@@ -109,16 +115,38 @@ essai(async ({ page, ouvrir, bloc, api }) => {
           serveurs: [{ ...serveur, mesure: 'ok', presence: 'present', publie: true, ...mesure }] }
       ] };
       await verifierEtat('dns-repartition', attendu);
+      const texte = await bilan.innerText();
+      if (etat.suspendu) assert.match(texte, /Suspendu|Suspended/);
+      if (etat.a_relire) assert.match(texte, /Écriture à relire|Write needs checking/);
+      if (mesure.presence === 'inconnu') assert.match(texte, /nord.+présence dans le DNS inconnue|nord.+presence in DNS unknown/);
+      else if (mesure.mesure === 'panne' && attendu) assert.match(texte, /nord.+encore dans le DNS|nord.+still in DNS/);
+    });
+    await cas('DNS, icônes des cartes vides', async () => {
+      api[dns + 'settings'].settings.groupes = [];
+      api[dns + 'status'] = { allume: true, mode: 'actif', groupes: [] };
+      await ouvrir('dns-repartition.html');
+      const icones = bloc.locator('section.p:has(> .vide) > div:has(> h3) > span:first-child');
+      assert.equal(await icones.count(), 2);
+      assert(await icones.evaluateAll(elements => elements.every(el => {
+        const s = getComputedStyle(el);
+        return el.clientWidth === 28 && el.clientHeight === 28 && s.backgroundColor !== 'rgba(0, 0, 0, 0)';
+      })));
+      api[dns + 'settings'].settings.groupes = [groupe];
     });
     for (const [nom, actif, copie, attendu] of [
       ['bascule coupée, copie récente', false, {}, 'warn'],
       ['copie ancienne', true, { state: 'stale' }, 'warn'],
       ['retard inconnu', true, { lag_seconds: null }, 'warn'],
+      ['machine injoignable', true, { peer_healthy: false }, 'warn'],
       ['copie à jour et bascule active', true, {}, 'ok']
     ]) await cas('Secours, ' + nom, async () => {
       api['/api/v1/bascule/assistant'] = { current_step: 1, automatic_failover: actif,
         copy: { state: 'recent', peer_healthy: true, lag_seconds: 1, ...copie }, answers: {}, steps: [] };
       await verifierEtat('secours', attendu);
+      const texte = await bilan.innerText();
+      if (copie.state === 'stale') assert.match(texte, /état trop ancien|state too old/);
+      if (copie.lag_seconds === null) assert.match(texte, /retard de la copie inconnu|copy delay unknown/);
+      if (copie.peer_healthy === false) assert.match(texte, /pas joignable|not reachable/);
     });
     for (const heures of [0, 4]) await cas('Statistiques, ' + heures + ' h servies', async () => {
       api['/api/v1/stats/rovers/distinct'] = { enabled: true, distinct_rovers: heures ? 1 : 0, served_hours: heures };
