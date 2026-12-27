@@ -7,14 +7,22 @@ comparée en entier, telle que serde_json l'écrit (QcWindow : compteurs, msg_co
 last_by_type, satellites et bandes par constellation, latences, 1005/1006, 1033, score et son
 détail), ainsi que le nombre de trames rendues par chaque push.
 
-Flux tirés au hasard (graine) : MSM complets (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS,
-NavIC ; niveaux 1 à 7 ; époques autour de l'instant de réception, GLONASS avec jour et heure,
-latences dans et hors des bornes, époques répétées), 1005/1006 (positions près de la
+Flux tirés au hasard (graine) : MSM (GPS, GLONASS, Galileo, BeiDou, QZSS, SBAS,
+NavIC ; niveaux 1 à 7 ; en-tête seul ou suivi de ses mesures, sans satellite, sans signal, sans
+cellule, partiels, tronqués, mesures réservées, bourrage ; époques autour de l'instant de réception,
+GLONASS avec jour et heure, latences dans et hors des bornes, époques répétées), 1005/1006 (positions près de la
 référence, à 1 cm, 3 cm, 10 cm), 1033 (chaînes, octets non UTF-8, espaces), 1230,
 éphémérides (1019, 1020, 1042, 1044, 1045, 1046), SSR, propriétaires, trames tronquées, CRC
 faux, octets parasites, morceaux coupés au milieu des trames ; fenêtres de 1 à 60 s, fenêtres
 vides, référence changée en cours. Bancs : 0 à 6 membres, positions et hauteurs d'antenne
 présentes ou non.
+
+Écart voulu (docs/hub-c/architecture.md, section 7 ; commit c964e275) : le Rust compte un MSM dès que
+son en-tête se lit. Le C n'y voit une observation que si les mesures sont là, et ne retient que les
+satellites et les signaux mesurés. Rien n'est mis de côté : le C reçoit le flux d'origine, le Rust le
+même flux où chaque MSM concerné n'annonce plus que ce que le C doit retenir (`retenus`, écrit
+d'après la norme), et les réponses doivent être identiques octet pour octet. La réponse du Rust au
+flux d'origine ne doit s'en écarter que par CHAMPS_ECART. Cas exacts à part : `cas_declares`.
 
 Lot B (sky.rs) : commandes « ciel » (SkyAnalyzer : deux analyseurs, magasin d'éphémérides commun
 ou non, station connue ou non, changée en cours ; flux réels simulés par `mh-gnss archive`, port C
@@ -33,6 +41,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,6 +60,10 @@ def crc24q(b):
 
 
 def frame(payload, corrupt=False):
+    if not corrupt:
+        reduit = reduire(payload)
+        if reduit != payload:
+            REDUITES[trame(payload)] = trame(reduit)
     n = len(payload)
     h = bytes([0xD3, (n >> 8) & 0x03, n & 0xFF]) + payload
     c = crc24q(h)
@@ -75,6 +88,134 @@ class Bits:
         v = self.v << pad
         b = v.to_bytes((self.n + pad) // 8, 'big') if self.n else b''
         return b + bytes(random.getrandbits(8) for _ in range(extra))
+
+
+# Écart voulu : champs d'une fenêtre ou d'une mesure qui dépendent des observations comptées.
+CHAMPS_ECART = {'epochs', 'latency_ms_avg', 'latency_ms_max', 'latency_ms', 'sats', 'bands', 'score', 'score_detail'}
+REDUITES = {}  # trame envoyée au C → trame de même longueur envoyée au Rust (commande en cours)
+# Bits par satellite, puis par cellule, des MSM de niveau 1 à 7.
+BITS_SAT = (0, 10, 10, 10, 18, 36, 18, 36)
+BITS_CELLULE = (0, 15, 27, 42, 48, 63, 65, 80)
+
+
+def fines(niveau):
+    """Largeurs des mesures fines d'une cellule : pseudodistance, puis phase (0 : absente)."""
+    return (0 if niveau == 2 else 20 if niveau >= 6 else 15), (0 if niveau == 1 else 24 if niveau >= 6 else 22)
+
+
+def retenus(p):
+    """Satellites et signaux qui ont au moins une mesure valide dans un MSM ; None s'il n'y en a pas,
+    si une partie des mesures manque ou si l'heure est hors bornes."""
+    v, n = int.from_bytes(p, 'big'), len(p) * 8
+
+    def lire(i, k):
+        return (v >> (n - i - k)) & ((1 << k) - 1)
+    if n < 169:
+        return None
+    t, niveau = lire(0, 12), lire(0, 12) % 10
+    if (lire(27, 27) >= 86400000) if t // 10 == 108 else (lire(24, 30) >= 604800000):
+        return None
+    sats = [i + 1 for i in range(64) if lire(73 + i, 1)]
+    sigs = [i + 1 for i in range(32) if lire(137 + i, 1)]
+    nc = len(sats) * len(sigs)
+    if nc > 64 or 169 + nc > n:
+        return None
+    cellules = [(s, g) for k, (s, g) in enumerate((s, g) for s in sats for g in sigs) if lire(169 + k, 1)]
+    i = 169 + nc
+    if i + len(sats) * BITS_SAT[niveau] + len(cellules) * BITS_CELLULE[niveau] > n:
+        return None
+    # DF397, distance entière en ms : 255 veut dire « inconnue ». Une mesure fine réservée vaut -2^(k-1).
+    valides = {s for k, s in enumerate(sats) if niveau < 4 or lire(i + 8 * k, 8) != 255}
+    i += len(sats) * BITS_SAT[niveau]
+    mesurees = set()
+    for largeur in fines(niveau):
+        for c in cellules if largeur else ():
+            if lire(i, largeur) != 1 << (largeur - 1) and c[0] in valides:
+                mesurees.add(c)
+            i += largeur
+    return ({s for s, _ in mesurees}, {g for _, g in mesurees}) if mesurees else None
+
+
+def reduire(p):
+    """MSM de même longueur dont l'en-tête n'annonce que ce que le C retient (sinon p tel quel).
+    Sans observation, tous les satellites et signaux sont annoncés : plus de 64 cellules, refusé."""
+    n = len(p) * 8
+    t = int.from_bytes(p[:2], 'big') >> 4
+    if n < 169 or not 1071 <= t <= 1137 or not 1 <= t % 10 <= 7:
+        return p
+    v = int.from_bytes(p, 'big')
+    sm, gm = (v >> (n - 137)) & (2 ** 64 - 1), (v >> (n - 169)) & (2 ** 32 - 1)
+    nc = sm.bit_count() * gm.bit_count()
+    if nc > 64 or 169 + nc > n:
+        return p  # en-tête illisible : refusé des deux côtés
+    r = retenus(p)
+    rs, rg = (sum(1 << (64 - s) for s in r[0]), sum(1 << (32 - g) for g in r[1])) if r else (2 ** 64 - 1, 2 ** 32 - 1)
+    if (rs, rg) == (sm, gm):
+        return p
+    return (v ^ (((sm ^ rs) << 32 | (gm ^ rg)) << (n - 169))).to_bytes(len(p), 'big')
+
+
+def pour_le_rust(morceaux):
+    """Mêmes morceaux d'octets, chaque trame concernée remplacée par sa réduction."""
+    tout = b''.join(morceaux)
+    for vraie, reduite in REDUITES.items():
+        tout = tout.replace(vraie, reduite)
+    fin = 0
+    out = []
+    for m in morceaux:
+        out.append(tout[fin:fin + len(m)])
+        fin += len(m)
+    return out
+
+
+def ligne_pour_le_rust(ligne):
+    """Commande « flux », « collecte » ou « vbs » réduite ; la même ligne si l'écart n'y joue pas."""
+    if not REDUITES:
+        return ligne
+    tete, corps = ligne.rsplit(' ', 1)
+    if tete == 'vbs':
+        v = json.loads(bytes.fromhex(corps))
+        octets = pour_le_rust([bytes.fromhex(h) if h != '-' else b'' for _, h in v['chunks']])
+        v['chunks'] = [[t, b.hex() or '-'] for (t, _), b in zip(v['chunks'], octets)]
+        return 'vbs ' + hexj(v)
+    ev = [e.rsplit(':', 1) if e.startswith('p:') else [e] for e in corps.split(',')]
+    p = [e for e in ev if len(e) == 2]
+    for e, b in zip(p, pour_le_rust([bytes.fromhex(e[1]) if e[1] != '-' else b'' for e in p])):
+        e[1] = b.hex() or '-'
+    return tete + ' ' + ','.join(':'.join(e) for e in ev)
+
+
+def champs_differents(x, y):
+    """Champs qui diffèrent entre deux réponses (textes JSON en hexadécimal, ou valeurs nues)."""
+    out = set()
+    xs, ys = (re.split('[ ,]', r) for r in (x, y))
+    if len(xs) != len(ys):
+        return {'nombre de réponses'}
+    for a, b in zip(xs, ys):
+        if a == b:
+            continue
+        if (a, b) == ('1', '0'):  # « assez d'époques » (collecte)
+            out.add('epochs')
+            continue
+        try:
+            ja, jb = json.loads(bytes.fromhex(a)), json.loads(bytes.fromhex(b))
+            out |= {k for k in ja.keys() | jb.keys() if k not in ja or k not in jb or ja[k] != jb[k]}
+        except (ValueError, AttributeError):
+            out.add(f'{a[:40]} / {b[:40]}')
+    return out
+
+
+def repondre(o, c, ligne, vus):
+    """Réponses du Rust et du C à comparer. Le C reçoit la commande d'origine, le Rust la commande
+    réduite ; ses deux réponses, elles, ne diffèrent que par les champs déclarés."""
+    x, y, reduite = o.ask(ligne), c.ask(ligne), ligne_pour_le_rust(ligne)
+    if reduite == ligne:
+        return x, y
+    r = o.ask(reduite)
+    hors = champs_differents(x, r) - CHAMPS_ECART
+    vus[0] += 1
+    vus[1] += x != r
+    return (f'hors de l\'écart déclaré : {sorted(hors)}' if hors else r), y
 
 
 GPS_EPOCH_UNIX = 315964800
@@ -110,23 +251,85 @@ def msm(now_ms, lat=None, cons=None):
     b.u(random.randrange(4), 2)
     b.u(random.randrange(2), 1)
     b.u(random.randrange(8), 3)
-    sats = random.sample(range(1, 65), random.randrange(1, 14))
-    sigs = random.sample(range(1, 33), random.randrange(1, 5))
-    sm = 0
-    for s in sats:
-        sm |= 1 << (64 - s)
-    gm = 0
-    for s in sigs:
-        gm |= 1 << (32 - s)
-    b.u(sm, 64)
-    b.u(gm, 32)
+    sats = random.sample(range(1, 65), random.randrange(0, 14))
+    sigs = random.sample(range(1, 33), random.randrange(0, 5))
     ncell = len(sats) * len(sigs)
-    # Corpus commun. Le C exige les mesures, le lecteur historique Rust ne lit
-    # que les en-têtes. Les cas tronqués et partiels sont testés séparément en C.
-    b.u((1 << ncell) - 1, ncell)
-    b.u(0, len(sats) * (0, 10, 10, 10, 18, 36, 18, 36)[level])
-    b.u(0, ncell * (0, 15, 27, 42, 48, 63, 65, 80)[level])
-    return b.octets()
+    masque = (1 << ncell) - 1 if random.random() < 0.3 else random.getrandbits(ncell) if ncell else 0
+    cellules(b, sats, sigs, masque)
+    if random.random() < 0.7:  # sinon l'en-tête seul, suivi de quelques octets au plus
+        mesures(b, level, len(sats), masque.bit_count(), 0.1)
+    return b.octets(extra=random.randrange(0, 60) if random.random() < 0.9 else 0)
+
+
+def cellules(b, sats, sigs, masque):
+    """Masques d'un MSM : satellites, signaux, cellules."""
+    b.u(sum(1 << (64 - s) for s in sats), 64)
+    b.u(sum(1 << (32 - s) for s in sigs), 32)
+    b.u(masque, len(sats) * len(sigs))
+
+
+def mesures(b, niveau, ns, nc, reservees):
+    """Mesures d'un MSM au hasard ; `reservees` : part des valeurs qui veulent dire « absente »."""
+    if niveau >= 4:
+        for _ in range(ns):
+            b.u(255 if random.random() < reservees else random.randrange(255), 8)
+    b.u(random.getrandbits(1024), ns * (BITS_SAT[niveau] - (8 if niveau >= 4 else 0)))
+    for largeur in fines(niveau):
+        for _ in range(nc if largeur else 0):
+            v = random.randrange(-(1 << (largeur - 1)) + 1, 1 << (largeur - 1))
+            b.s(-(1 << (largeur - 1)) if random.random() < reservees else v, largeur)
+    b.u(random.getrandbits(4096), nc * (BITS_CELLULE[niveau] - sum(fines(niveau))))
+
+
+def cas_declares(o, c):
+    """L'écart voulu, cas par cas : ce que le Rust compte, ce que le C retient. Un MSM7 GPS à l'heure,
+    satellites 3 et 9, signaux L1 et L2. Rend le nombre d'écarts."""
+    now = 1793437200000
+    tow = (now - GPS_EPOCH_UNIX * 1000 + LEAP * 1000) % 604800000
+    tout, rien = ({'G': 2}, {'G': ['L1', 'L2']}, 1), ({}, {}, 0)
+    cas = (  # nom, satellites, signaux, masque, octets retirés ou ajoutés, réserves, Rust, C
+        ('complet', (3, 9), (2, 8), 15, 0, (), tout, tout),
+        ('bourrage', (3, 9), (2, 8), 15, 40, (), tout, tout),
+        ('sans satellite', (), (2, 8), 0, 0, (), ({'G': 0}, {'G': ['L1', 'L2']}, 1), rien),
+        ('sans signal', (3, 9), (), 0, 0, (), ({'G': 2}, {'G': []}, 1), rien),
+        ('aucune cellule', (3, 9), (2, 8), 0, 0, (), tout, rien),
+        ('un octet manque', (3, 9), (2, 8), 15, -1, (), tout, rien),
+        ('en-tête seul', (3, 9), (2, 8), 15, -99, (), tout, rien),
+        ('un satellite sans cellule', (3, 9), (2, 8), 12, 0, (), tout, ({'G': 1}, {'G': ['L1', 'L2']}, 1)),
+        ('un signal sans cellule', (3, 9), (2, 8), 10, 0, (), tout, ({'G': 2}, {'G': ['L1']}, 1)),
+        ('distance inconnue', (3, 9), (2, 8), 15, 0, ('sat',), tout, ({'G': 1}, {'G': ['L1', 'L2']}, 1)),
+        ('mesures toutes réservées', (3, 9), (2, 8), 15, 0, ('fines',), tout, rien))
+    ecarts = 0
+    for nom, sats, sigs, masque, reste, reserves, rust, attendu in cas:
+        b = Bits()
+        b.u(1077, 12)
+        b.u(23, 12)
+        b.u(tow, 30)
+        b.u(0, 19)
+        cellules(b, sats, sigs, masque)
+        nc = masque.bit_count()
+        for i in range(len(sats)):
+            b.u(255 if 'sat' in reserves and i == 0 else 70, 8)
+        b.u(0, 28 * len(sats))
+        for largeur in fines(7):
+            for _ in range(nc):
+                b.u(1 << (largeur - 1) if 'fines' in reserves else 5, largeur)
+        b.u(0, nc * 36)
+        p = b.octets(extra=max(reste, 0))
+        p = p[:max(len(p) + min(reste, 0), 22)]
+        ligne = f'flux {b"CAS".hex()} - p:{now}:{frame(p).hex()},w:{now}:10'
+        lus = []
+        for prog in (o, c):
+            w = json.loads(bytes.fromhex(prog.ask(ligne).split(' ')[1]))
+            lus.append((w['sats'], w['bands'], w['epochs']))
+            if w['frames'] != 1 or w['msg_counts'] != {'1077': 1} or w['bytes'] != len(p) + 6:
+                lus[-1] = w
+        if lus != [rust, attendu]:
+            ecarts += 1
+            print(f'ÉCART déclaré, cas « {nom} » : Rust {lus[0]}, C {lus[1]}\n  attendu {rust}, {attendu}')
+    print(f'écart voulu (MSM sans toutes ses mesures) : {len(cas)} cas exacts, {ecarts} écart(s)')
+    REDUITES.clear()
+    return ecarts
 
 
 def pos1005(ref):
@@ -1172,9 +1375,12 @@ def main():
     a.oracle, a.c = os.path.abspath(a.oracle), os.path.abspath(a.c)
     random.seed(a.graine)
     o, c = Prog([a.oracle]), Prog([a.c])
-    ecarts = fenetres = bancs = 0
+    ecarts = cas_declares(o, c) if a.n else 0
+    fenetres = bancs = 0
     lat = sats = scores100 = 0
+    vus = [0, 0]  # commandes où l'écart voulu joue, et réponses du Rust qu'il change
     for i in range(a.n):
+        REDUITES.clear()
         if random.random() < 0.1:
             ligne = 'banc ' + banc().encode().hex()
             bancs += 1
@@ -1183,7 +1389,7 @@ def main():
             mp = random.choice(['STN', 'BASE01', 'VBS:sonde 1', 'é'])
             ligne = (f'flux {mp.encode().hex()} {",".join(repr(v) for v in ref) if ref else "-"} '
                      + ','.join(flux(ref)))
-        x, y = o.ask(ligne), c.ask(ligne)
+        x, y = repondre(o, c, ligne, vus)
         if x.startswith('fenetres ') and x.split(' ')[1] != '-':
             for h in x.split(' ')[1].split(','):
                 fenetres += 1
@@ -1301,8 +1507,9 @@ def main():
     n_sonde = 0
     genres = {}
     for i in range(a.sonde):
+        REDUITES.clear()
         ligne = sonde_cas()
-        x, y = o.ask(ligne), c.ask(ligne)
+        x, y = repondre(o, c, ligne, vus)
         n_sonde += 1
         g = ligne.split(' ')[0]
         genres[g] = genres.get(g, 0) + 1
@@ -1322,6 +1529,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='hubc-tls-', dir=a.tmp) as d:
             certs = certificats(d)
             for i in range(a.mesure + 1):
+                REDUITES.clear()
                 c_seul = i == a.mesure  # dernier cas : TLS réussi, C seul contre le Rust en clair
                 sc = mesure_scenario() if not c_seul else {'kind': 'icy', 'chunks': [[flux_sonde(int(_time.time() * 1000), 12).hex(), 0.15]]}
                 k = sc['kind']
@@ -1342,7 +1550,10 @@ def main():
                 if k in tls_cert:
                     f = FauxCasterTls({'inner': 'icy', 'chunks': [], 'hold': 0.5}, cert=certs[tls_cert[k]])
                 else:
-                    f = FauxCaster(sc)
+                    # Le Rust reçoit le flux réduit par l'écart voulu ; le C, plus bas, le flux d'origine.
+                    ch = sc.get('chunks', [])
+                    octets = pour_le_rust([bytes.fromhex(h) for h, _ in ch])
+                    f = FauxCaster({**sc, 'chunks': [[b.hex(), t] for b, (_, t) in zip(octets, ch)]})
                 route['port'] = f.port
                 if k == 'refused':  # port lié mais jamais à l'écoute : connexion refusée
                     f.stop()
@@ -1355,6 +1566,8 @@ def main():
                 x = o.ask('mesure ' + hexj(v))
                 rx = list(f.recus)
                 f.recus.clear()
+                if k not in tls_cert:
+                    f.sc = sc
                 if c_seul:  # même flux, en TLS (AC privée) pour le C
                     f.stop()
                     f = FauxCasterTls({'inner': 'icy', 'chunks': sc['chunks']}, cert=certs['srv'])
@@ -1408,6 +1621,10 @@ def main():
         print(f'lot B : {n_ciel} cas « ciel » ({n_fen_ciel} fenêtres, {sats_el} satellites avec élévation, '
               f'{tol_ciel} égalités de motifs acceptées), {n_dbl} cas « doublons » ({n_dup} verdicts « duplicate », '
               f'{tol_dbl} égalités acceptées)')
+    print(f'écart voulu (MSM sans toutes ses mesures) : joue dans {vus[0]} commandes, change {vus[1]} réponses du Rust')
+    if a.n >= 1000 and not vus[1]:
+        ecarts += 1
+        print('ÉCART voulu jamais vu : la déclaration ne sert plus, ou le tirage ne la couvre plus')
     code = c.fin()
     o.fin()
     print(f'compare_qc : {a.n} cas (graine {a.graine}) : {fenetres} fenêtres ({lat} avec latence, '
