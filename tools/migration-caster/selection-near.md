@@ -13,15 +13,13 @@ pour la même station. La qualification repart de zéro à chaque connexion.
 Si aucune base autorisée ne satisfait ce critère, la distance départage les
 candidates comme auparavant. Cette préférence peut conduire à une base plus éloignée.
 
-## Distance et durée de validité de la GGA
+La préférence cesse après un changement de format sans progression MSM, un retard confirmé ou plus de 35 secondes sans avancée. La base reste utilisable en dernier recours. La surveillance ordinaire de la progression reste active sans profil.
 
-Pour un mobile, par exemple, indiquer `near-km=30 near-gga=20` pour limiter les bases
-réelles à 30 km et suspendre les corrections après 20 secondes sans GGA valide.
-Pour un poste fixe qui envoie sa position une seule fois, omettre `near-gga`.
-Les deux entiers positifs sont indépendants (au plus 20 038 km et 86 400 s).
-Une valeur absente, invalide ou nulle laisse la limite désactivée. Le contrôle
-du temps a lieu chaque seconde. Le rover reprend à la prochaine GGA valide dans
-la zone, sous réserve du délai d’inactivité habituel de la connexion.
+## Distance et postes fixes
+
+Le rayon facultatif se règle avec `near-km=30` pour limiter les bases réelles à 30 km. L’entier positif est limité à 20 038 km. Une valeur absente, invalide ou nulle laisse le rayon désactivé. Une nouvelle position valide hors zone suspend la diffusion. Une GGA erronée ne remplace jamais la dernière position valide.
+
+Un poste fixe peut envoyer une seule GGA. L’ancien mot-clé expérimental `near-gga` est ignoré, y compris sur une table existante. Les délais ordinaires du transport restent applicables.
 
 ## Repère des coordonnées
 
