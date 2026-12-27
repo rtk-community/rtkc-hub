@@ -384,8 +384,38 @@ static void categorie(const char *types, const char *attendu)
 	assert(!strcmp(mh_str_category(&s), attendu));
 }
 
+static void choix_ssr(void)
+{
+	PGresult *r = PQmakeEmptyPGresult(nullptr, PGRES_TUPLES_OK);
+	PGresAttDesc a = {.name = "texte", .typid = 25, .typlen = -1};
+	PGresAttDesc cols[] = {a, a};
+	assert(r && PQsetResultAttrs(r, 2, cols));
+	char *types[] = {"{\"1057\":2}", "{\"1057\":1,\"1074\":1}", "{\"1005\":1}"};
+	char *noms[] = {"SSR", "MIX", "BASE"};
+	for (int i = 0; i < 3; i++) {
+		assert(PQsetvalue(r, i, 0, noms[i], (int)strlen(noms[i])));
+		assert(PQsetvalue(r, i, 1, types[i], (int)strlen(types[i])));
+	}
+	index_noms index = {.ssr_seul = true};
+	for (int tri = 0; tri < 2; tri++) {
+		if (tri) {
+			index.noms = indexer_noms(r);
+			assert(index.noms);
+		}
+		assert(chercher_nom(r, index, "SSR") == 0);
+		assert(chercher_nom(r, index, "MIX") == -1);
+		assert(chercher_nom(r, index, "BASE") == -1);
+		assert(chercher_nom(r, index, "INCONNUE") == -1);
+		index_noms positions = {.noms = index.noms};
+		assert(chercher_nom(r, positions, "MIX") == 1);
+	}
+	free(index.noms);
+	PQclear(r);
+}
+
 int main(void)
 {
+	choix_ssr();
 	assert(!corrections_ssr("{\"1005\":1,\"1033\":1}"));
 	assert(!corrections_ssr("{\"4072\":2}"));
 	assert(corrections_ssr("{\"1006\":1,\"1057\":2,\"1078\":2}"));

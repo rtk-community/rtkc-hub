@@ -698,7 +698,7 @@ static nom_source *indexer_noms(const PGresult *r)
 	return noms;
 }
 
-static int chercher_nom(const PGresult *r, const nom_source *index, const char *nom)
+static int ligne_nom(const PGresult *r, const nom_source *index, const char *nom)
 {
 	if (!mh_db_ok(r))
 		return -1;
@@ -712,7 +712,6 @@ static int chercher_nom(const PGresult *r, const nom_source *index, const char *
 			return i;
 	return -1;
 }
-
 
 /* Une fenêtre sans observations ne suffit pas à reconnaître un flux SSR.
  * L'absence temporaire de mesures se traite dans le caster, sans figer la table. */
@@ -740,12 +739,27 @@ static bool corrections_ssr(const char *texte)
 	return ssr;
 }
 
+/* Garder la même sélection avec l'index trié ou avec la recherche
+ * linéaire de repli. La table de positions accepte toutes les lignes. */
+typedef struct {
+	nom_source *noms;
+	bool ssr_seul;
+} index_noms;
+
+static int chercher_nom(const PGresult *r, index_noms index, const char *nom)
+{
+	int ligne = ligne_nom(r, index.noms, nom);
+	if (ligne >= 0 && index.ssr_seul && !corrections_ssr(PQgetvalue(r, ligne, 1)))
+		return -1;
+	return ligne;
+}
+
 static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err, size_t el,
 			  table_source *destination, mh_near_reglage *near)
 {
 	size_t hl = 0;
 	char *header = read_text(cfg->sourcetable_header, &hl);
-	nom_source *refs_ssr = nullptr, *refs_pos = nullptr;
+	index_noms refs_ssr = {.ssr_seul = true}, refs_pos = {0};
 	PGresult *bases = nullptr, *ssr = nullptr, *targets = nullptr, *pos = nullptr, *x = nullptr;
 	int rc = -1;
 	bases = mh_q(db,
@@ -791,8 +805,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	bool h = cfg->caster_hashed_auth;
 	if (h && destination)
 		*destination = reserver_sources((size_t)PQntuples(bases) + (size_t)PQntuples(targets));
-	refs_ssr = indexer_noms(ssr);
-	refs_pos = indexer_noms(pos);
+	refs_ssr.noms = indexer_noms(ssr);
+	refs_pos.noms = indexer_noms(pos);
 	mh_buf_putf(auth, "%s:%s:", cfg->mapi_user, cfg->mapi_user);
 	mh_auth_secret(h, cfg->mapi_user, cfg->mapi_user, cfg->mapi_password, auth);
 	mh_buf_putc(auth, '\n');
@@ -819,8 +833,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 				    PQgetvalue(bases, i, 2), la, lo, &l);
 		}
 		mh_buf_free(&want);
-		int rang_ssr = chercher_nom(ssr, refs_ssr, mp);
-		if (rang_ssr >= 0 && corrections_ssr(PQgetvalue(ssr, rang_ssr, 1)))
+		if (chercher_nom(ssr, refs_ssr, mp) >= 0)
 			mh_mark_ssr(l.data ? l.data : "", l.len, st);
 		else
 			mh_buf_put(st, l.data ? l.data : "", l.len);
@@ -942,8 +955,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 	}
 	rc = 0;
 out:
-	free(refs_pos);
-	free(refs_ssr);
+	free(refs_pos.noms);
+	free(refs_ssr.noms);
 	free(header);
 	PQclear(bases);
 	PQclear(ssr);
