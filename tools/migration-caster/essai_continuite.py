@@ -240,6 +240,32 @@ def retour_reconnexion(travail, proc):
             s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
 
 
+def fige_puis_retard(travail, proc):
+    # Pause, puis des époques qui avancent avec 45 s de retard (lien qui vide sa file) :
+    # BASE1 n'est plus figée, son retard ne vaut pas un départ à 390 km.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 40)
+        s.verifie(bases(r)[-1:] == [8], "figée : base lointaine")
+        cadencer(a, b, 45, 10)
+        bases(r)
+        cadencer(a, b, 45, 14)
+        s.verifie(set(bases(r)) == {7}, "figée puis en retard : retour malgré le retard")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "figée puis en retard : un seul aller et retour")
+
+
+def fige_puis_retard_voisin(travail, proc):
+    # Même reprise, avec BASE2 à 40 km : y rester sans détour tant que BASE1 est en retard.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 40)
+        cadencer(a, b, 45, 20)
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"], "figée puis en retard, voisine gardée")
+        cadencer(a, b, 0, 6)
+        s.verifie(bases(r)[-1:] == [7], "figée puis en retard, retour à l'heure")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "figée puis en retard, aucun détour")
+
+
 def seule(base, station, age, duree):
     """Une époque par seconde d'une seule base, l'autre muette."""
     for _ in range(duree):
@@ -346,9 +372,9 @@ def table_voisine():
     raise ValueError("BASE2 absente de la table d'essai")
 
 
-VOISINES = (retard_modere, retard_voisin, trou_retard)
-for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, trou_fige, premiere_epoque,
-                 epoque_unique, repetitions, lente, *VOISINES):
+VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, trou_retard)
+for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
+                 trou_fige, premiere_epoque, epoque_unique, repetitions, lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)
