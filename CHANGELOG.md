@@ -2,6 +2,12 @@
 
 ## À venir
 
+- Sauvegarde et restauration. Une restauration interrompue ou un caster en panne ne bloque plus les autres services, une sauvegarde réussie n’est plus affichée en échec après 15 minutes, et l’envoi d’un gros fichier sur une connexion lente va au bout. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
+- Bases. Une Station déliée, ou dont la base est archivée, peut recevoir un autre nom de base après votre accord. Les bases arrêtées ne sont plus affichées comme publiant avec un mot de passe.
+- Trajet des corrections. Une base saine n’est plus signalée en panne après un simple à-coup, les bases lentes restent vertes entre deux corrections, et les cadences de 4 Hz, 8 Hz et 2,5 s sont reconnues. Une époque dont une partie des mesures manque est comptée.
+- NEAR garde une base proche dont les corrections ont quelques secondes de retard. Au-delà de 30 s, il ne passe à une autre base que si elle est à moins de 50 km ou pas plus loin. Une base figée est toujours remplacée.
+- Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
+- Caster. La sonde de santé suit les ports réglés : elle reste juste en « 443 seulement » et signale un port public réglé mais resté fermé. `hubctl check` rend 1 quand le caster est en erreur.
 - Vigie. « Recharger la page », après une mise à jour du hub, ferme aussi le bandeau vert. Le bouton Index est aussi discret que les rubriques voisines.
 - Vigie. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche.
 - Contrôle qualité. Le Hub suit les observations RTCM anciennes et MSM, même filtrées, sans abonnement supplémentaire. La migration 0197 conserve les bilans et les incidents. Les accès des Stations renvoient à la même fiche.
