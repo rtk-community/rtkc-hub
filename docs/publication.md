@@ -35,7 +35,7 @@ la main dans l'onglet « Actions ». Il ne démarre jamais pour une « pull requ
 | Qui | Fait quoi |
 | --- | --- |
 | Le mainteneur | prépare les notes et le journal, vérifie que les essais sont verts, pose l'étiquette, relit le brouillon, clique sur « Publier » |
-| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification ou celui d'installation porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
+| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version (pour une version définitive : s'il n'a pas sa rubrique « Hub X.Y.Z — date »), si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification ou celui d'installation porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
 | Le flux, tâche « archive » | fabrique l'archive des sources avec `tools/archive_publication.sh` (`git archive` du commit, deux fois, les deux résultats doivent être identiques), puis la relit |
 | Le flux, tâche « brouillon » | reprend l'archive, la refabrique à partir du commit de l'étiquette et exige le même fichier, relit les règles de l'environnement, écrit `SHA256SUMS`, le signe avec la clé privée (`SHA256SUMS.sig`), vérifie cette signature avec la clé publique du dépôt et avec `deploy/verifier-version.sh`, écrit les notes, crée la version GitHub **en brouillon** avec l'archive, `SHA256SUMS` et `SHA256SUMS.sig` |
 | Le relecteur désigné dans l'environnement `publication` (paragraphe 2) | contrôle l'exécution (paragraphe 4, étape 5), puis donne son accord : sans lui, la tâche « brouillon » ne démarre pas et ne reçoit pas la clé privée |
@@ -210,15 +210,19 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
      vers le dépôt s'écrivent en relatif (`../../README.md`, `../publication.md`) : le flux les
      convertit, et refuse un lien relatif d'une autre forme ;
    - une ligne dans `CHANGELOG.md` qui cite la version entière, par exemple `1.0.0-rc.1` (sans
-     elle, le flux refuse l'étiquette) ;
+     elle, le flux refuse l'étiquette). Une version définitive demande plus : sa rubrique
+     « `## Hub X.Y.Z — date` », écrite par `tools/paquet/nouvelle-version.sh` ;
    - le paragraphe « Installation rapide » du `README.md` : dire qu'une version existe et
      renvoyer au paragraphe 5 de cette page ;
    - `c/rtkc-hub/VERSION`, seulement si le numéro change ;
    - **pour la version définitive qui suit des versions candidates** (`1.0.0` après
      `1.0.0-rc.1`), lancez `tools/paquet/nouvelle-version.sh hub 1.0.0` : `VERSION` porte déjà
      ce numéro et ne change pas, mais la rubrique « À venir » du journal devient
-     « Hub 1.0.0 — date ». L'outil l'accepte une seule fois, tant qu'aucune rubrique ne porte ce
-     numéro et si le journal cite une de ses candidates.
+     « Hub 1.0.0 — date ». **Faites-le en dernier, une fois la dernière candidate validée** :
+     l'outil l'accepte une seule fois, tant qu'aucune rubrique ne porte ce numéro, et ce qui
+     s'ajoute ensuite sous « À venir » serait à déplacer à la main. Il exige l'étiquette d'une de
+     ces candidates dans votre copie du dépôt (`git fetch --tags origin`), mais ne sait pas si
+     elle a été validée : c'est à vous d'en décider.
 2. **Vérifier que les essais sont verts** sur le commit de `main` qu'on va étiqueter (onglet
    « Actions »). Le flux de publication ne rejoue pas ces essais.
 3. **Faire un essai à blanc** : onglet « Actions » › « Publication » › « Run workflow », sur la
