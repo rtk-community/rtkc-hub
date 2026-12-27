@@ -240,6 +240,38 @@ def retour_reconnexion(travail, proc):
             s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
 
 
+def seule(base, station, age, duree):
+    """Une époque par seconde d'une seule base, l'autre muette."""
+    for _ in range(duree):
+        base.sendall(s.msm_essai(1077, False, station=station, epoch=gps(age)))
+        time.sleep(1)
+
+
+def trou_retard(travail, proc):
+    # BASE1 est constatée en retard pendant un trou de sa voisine à 40 km : le rover,
+    # une seule GGA, rejoint celle-ci dès qu'elle rediffuse.
+    with source(1) as a, source(2) as b, client() as r:
+        seule(b, 8, 0, 3)
+        time.sleep(3)
+        seule(a, 7, 45, 14)
+        s.verifie(trajet(travail) == ["BASE1"], "voisine muette : base en retard gardée")
+        cadencer(a, b, 45, 3)
+        s.verifie(bases(r)[-1:] == [8], "voisine revenue : rejointe sans GGA nouvelle")
+
+
+def trou_fige(travail, proc):
+    # Même chose, seule autre base à 390 km : elle se tait plus de 35 s et BASE1 se fige.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 3)
+        seule(a, 7, 0, 5)
+        for i in range(39):
+            a.sendall(s.trame(1033, 22, i))
+            time.sleep(1)
+        s.verifie(trajet(travail) == ["BASE1"], "aucune autre base : dernier recours gardé")
+        pause(a, b, 3)
+        s.verifie(bases(r)[-1:] == [8], "autre base revenue : rejointe sans GGA nouvelle")
+
+
 def premiere_epoque(travail, proc):
     # Une seule époque puis des messages auxiliaires : la cadence reste inconnue.
     with source(1) as a, source(2) as b, client() as r:
@@ -314,8 +346,8 @@ def table_voisine():
     raise ValueError("BASE2 absente de la table d'essai")
 
 
-VOISINES = (retard_modere, retard_voisin)
-for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, premiere_epoque,
+VOISINES = (retard_modere, retard_voisin, trou_retard)
+for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, trou_fige, premiere_epoque,
                  epoque_unique, repetitions, lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else s.SOURCETABLE,

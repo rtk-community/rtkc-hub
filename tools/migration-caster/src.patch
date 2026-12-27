@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..a82a0d2 100644
+index 9552447..32847f4 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
@@ -456,7 +456,7 @@ index 9552447..a82a0d2 100644
 +	return true;
 +}
 +
-@@ -332,0 +443,132 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +443,139 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 +// Les auxiliaires alimentent le constat de silence sans prouver une progression.
 +// La liaison directe ne dépend jamais de cette préférence.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -509,6 +509,8 @@ index 9552447..a82a0d2 100644
 +	bool progressait = b->progression;
 +	bool avance = false;
 +	bool repetee = false;
++	bool revient = false;
++	time_t fraiche = b->derniere_fraiche;
 +	if (e != nullptr && e->mesures) {
 +		unsigned int k = p->type / 10 - 107;
 +		unsigned int periode = e->sans_jour || b->epoques[k].sans_jour ? 86400000U : 604800000U;
@@ -553,6 +555,9 @@ index 9552447..a82a0d2 100644
 +			b->retard = false;
 +			b->reprises = 0;
 +		}
++		// Après un trou, la base peut de nouveau en remplacer une autre (near.c, preferer_progression).
++		revient = maintenant - b->derniere_avance > 35 ||
++			  (b->derniere_fraiche == maintenant && maintenant - fraiche > 10);
 +		b->derniere_avance = maintenant;
 +		b->debut_constat = maintenant;
 +		b->repetitions = 1;
@@ -586,15 +591,17 @@ index 9552447..a82a0d2 100644
 +		}
 +		s->near_generation++;
 +		near_regler(s);
++	} else if (revient && b->progression) {
++		near_regler(s); // les rovers sans GGA nouvelle n'ont pas d'autre occasion
 +	}
 +}
 +
-@@ -391,0 +634,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +641,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +645,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +652,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -603,12 +610,12 @@ index 9552447..a82a0d2 100644
 +		if (r->filtre != nullptr) {
 +			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +650 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +657 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +653 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +660 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +660,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +667,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
