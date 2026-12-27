@@ -775,7 +775,7 @@ Pi 5 (4 GB) on Ethernet is recommended, and several receivers with hourly record
 lists: `docs/materiel/micro-ordinateurs.md` (project repository) (French).
 
 Without a `station.toml` file, the station starts the **setup wizard** (`http://<machine>:8080`);
-enter the ten-character code shown in the log (`ABCDE-FGHJK`, any case) (`docker compose logs station`). Three steps:
+enter the ten-character code shown in the log (`ABCDE-FGHJK`, any case) (with systemd, `journalctl -u rtkc-station`). Three steps:
 connect the receiver (read-only detection, no command sent), set the position
 (manual entry or measured average), connect to the caster (connection test). Saving writes
 `station.toml` and the password in `secrets/caster` (0600), then the station restarts in service.
@@ -1745,8 +1745,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
   individual calibrations as `*.atx` files in the same folder (root permissions: `sudo cp`), then
   `docker compose restart ppp backoffice`.
 - **Surveys**: `data/surveys/` (≈ 150 MB per 24 h survey, IGS products).
-- **Tests**: `./scripts/e2e.sh` (end to end, 90+ checks), `./scripts/essai-pi.sh` (on the
-  installed server), `./scripts/station-essai.sh` (station).
+- **Tests**: `./scripts/e2e.sh` (end to end, 90+ checks), `./scripts/station-essai.sh` (station).
 
 ---
 
