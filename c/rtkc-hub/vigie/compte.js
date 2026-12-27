@@ -263,10 +263,10 @@
     return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:13px;color:var(--mut)">' + lib + "</span>" +
       "<span style=\"font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13.500px;color:var(--" + (couleur || "ink") + ');text-align:right">' + val + "</span></div>";
   }
-  function pastille(on, texte) {
+  function pastille(on, texte, demandee) {
     return '<span style="display:inline-flex;align-items:center;white-space:nowrap;gap:7px;font-size:13px;color:var(--ink)">' +
       (on ? '<span class="" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:50%;background:var(--ok)"></span>'
-        : '<span class="hw" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:2px;background:var(--warn)"></span>') + texte + "</span>";
+        : '<span class="' + (demandee ? "hw" : "") + '" aria-hidden="true" style="flex:none;width:10px;height:10px;border-radius:2px;background:var(--' + (demandee ? "warn" : "mut") + ')"></span>') + texte + "</span>";
   }
   function note(texte) { return '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + texte + "</p>"; }
   function champ(id, lib, attrs, aide) {
@@ -312,7 +312,7 @@
       return h + entetePanneau("deuxfa", t.deuxfa, t.inconnu) + note(d.totpRefus ? t.totpRefus : t.inconnu) + message("totp", l) + "</section>";
     }
     if (!f.available) { return h + entetePanneau("deuxfa", t.deuxfa) + note(t.sansObjet) + "</section>"; }
-    h += entetePanneau("deuxfa", t.deuxfa, f.enabled ? pastille(true, t.activee) : pastille(false, t.desactivee));
+    h += entetePanneau("deuxfa", t.deuxfa, f.enabled ? pastille(true, t.activee) : pastille(false, t.desactivee, f.policy === "required"));
     if (f.enabled) {
       h += ligne(l === "en" ? "Since" : "Depuis", esc(quand(f.enabled_at, l))) + ligne(t.secours, esc(t.restants(f.recovery_left)));
     }
