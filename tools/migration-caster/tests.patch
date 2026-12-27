@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..77e391e 100644
+index 32f7e96..ab567f0 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
@@ -145,7 +145,7 @@ index 32f7e96..77e391e 100644
 @@ -948 +1000 @@ def scenarios_vbs_reessai(travail, proc):
 -    flux = trame(1077, 25, 6)
 +    flux = msm_essai(1077, False, station=6, epoch=124456)
-@@ -1742,0 +1795,88 @@ def scenarios_near_journal(travail, proc):
+@@ -1742,0 +1795,96 @@ def scenarios_near_journal(travail, proc):
 +CONFIG_HISTORIQUE_ROVER = """listen:
 +  - port: %d
 +    ip: 127.0.0.1
@@ -166,8 +166,16 @@ index 32f7e96..77e391e 100644
 +    import csv
 +
 +    def lignes():
-+        with open(os.path.join(travail, "rovers.csv"), encoding="utf-8") as f:
-+            return list(csv.DictReader(f))
++        # Il peut y avoir deux jours au passage de minuit UTC.
++        rows = []
++        for nom in sorted(os.listdir(travail)):
++            if nom.startswith("rovers.") and nom.endswith(".csv"):
++                with open(os.path.join(travail, nom), encoding="utf-8") as f:
++                    rows.extend(csv.DictReader(f))
++        return rows
++
++    verifie(attendre_journal(travail, "kept 30 days"), "historique rover : conservation bornée")
++    verifie(not os.path.exists(os.path.join(travail, "rovers.csv")), "historique rover : pas de série illimitée")
 +
 +    def source(n, mdp):
 +        s = cnx(PORT + 3)
@@ -234,12 +242,12 @@ index 32f7e96..77e391e 100644
 +             PORT + 3, scenarios_historique_rover, ["mdp-essai-un", "mdp-essai-deux"])
 +
 +
-@@ -2555,0 +2696,2 @@ def principal():
+@@ -2555,0 +2704,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
-@@ -2578,0 +2721 @@ def principal():
+@@ -2578,0 +2729 @@ def principal():
 +    une_historique_rover(binaire, lanceur)
-@@ -4531,0 +4675,72 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4683,72 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -312,9 +320,9 @@ index 32f7e96..77e391e 100644
 +    return flux
 +
 +
-@@ -4583,0 +4799 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4807 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
-@@ -4617,0 +4834,21 @@ def scenarios_filtre(travail, proc):
+@@ -4617,0 +4842,21 @@ def scenarios_filtre(travail, proc):
 +    # Même base, trois générations de la configuration et trois flux distincts.
 +    ecrire(travail, "caster.yaml", config_filtre(FILTRE_NEAR4.replace("msm7_4", "msm7_to_msm3")))
 +    verifie(recharger(travail, proc, "Reloading configuration"), "filtre : conversion MSM3 demandée")
@@ -410,17 +418,20 @@ index 862ed25..b3397ff 100644
 +      "x-application": "rechargement"
 +    },
 diff --git a/docs/extensions/historique-gelf.md b/docs/extensions/historique-gelf.md
-index e4b86e8..d18b888 100644
+index e4b86e8..7f29322 100644
 --- a/docs/extensions/historique-gelf.md
 +++ b/docs/extensions/historique-gelf.md
 @@ -26,0 +27 @@ bruts du caster (adresse IP en clair, compte) : 3 mois. **Décision du propriét
 +| `history_rover_csv` | chemin relatif ou absolu | absente, sortie désactivée | chronologie des sessions rover (§ 1.6) |
-@@ -158,0 +160,35 @@ une fonction commune (dossier, préfixe, suffixe donnés) est une **suite** poss
+@@ -158,0 +160,38 @@ une fonction commune (dossier, préfixe, suffixe donnés) est une **suite** poss
 +### 1.6 Chronologie d'une session rover
 +
 +Pour activer la chronologie, ajouter `history_rover_csv: rovers.csv` à `caster.yaml`.
 +Cette sortie fonctionne seule ou avec `history_csv`. Choisir deux fichiers distincts.
-+Les règles de rotation et de conservation du § 1.2 s'appliquent séparément à chaque série.
++La chronologie individuelle est quotidienne et limitée à 30 jours. Une durée positive
++plus courte est respectée. Une durée nulle ou supérieure à 30 jours conserve le
++plafond de 30 jours pour cette seule série. La politique de la synthèse reste inchangée.
++Les anciens fichiers sans date ne sont pas supprimés par ce changement.
 +Les événements sont écrits dès leur détection, dans le fichier du jour de l'événement.
 +Une session ouverte avant l'activation n'est pas reprise en cours de route.
 +
