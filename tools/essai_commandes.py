@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Contrôle hors ligne des commandes du Hub dans Vigie et les guides."""
 import argparse
+import json
 import collections
 import functools
 import os
@@ -20,8 +21,24 @@ START = re.compile(
     r"rtkc-station(?:-master)?(?= --)|rtkc-pare-feu(?= (?:[a-z]+|--))|"
     r"installer-debian\.sh|hubctl|gnss-[\w-]+|vbsd(?= --)|systemctl|journalctl|"
     r"(?:\./)?" + SCRIPT + r")\b")
-BINAIRES = ("hubctl", "gnss-sim", "gnss-ppp", "gnss-qc", "gnss-transform",
-            "gnss-ssr", "backoffice", "mh-poller", "hub-host", "rtkc-mcp")
+def programmes(dockerfile):
+    """Résoudre les copies individuelles et les copies groupées vers /out/."""
+    noms = []
+    for ligne in lignes(dockerfile):
+        if not ligne.lstrip().startswith("RUN "):
+            continue
+        for commande in ligne.strip()[4:].split("&&"):
+            args = shlex.split(commande)
+            if not args or args[0] != "cp" or not args[-1].startswith("/out/"):
+                continue
+            sources = [Path(f).name for f in args[1:-1] if not f.startswith("-")]
+            require(sources and (len(sources) == 1 or args[-1] == "/out/"),
+                    "copie de programmes ambiguë dans le Dockerfile")
+            noms.extend(sources if args[-1] == "/out/" else [Path(args[-1]).name])
+    require(noms and len(noms) == len(set(noms)), "liste vide ou doublon dans le Dockerfile")
+    return frozenset(noms)
+
+
 FLAGS = re.compile(r"(?<![\w-])--?[A-Za-z0-9][A-Za-z0-9-]*\b")
 ENV = dict(os.environ, LC_ALL="C", LANG="C", NO_COLOR="1",
            DB_PASSWORD="local", MAPI_PASSWORD="local", JWT_SECRET="0" * 32)
@@ -66,8 +83,11 @@ def options(args, aide):
 
 
 def fichiers():
-    for nom in ("guides", "manuel", "exploitation"):
-        yield from sorted((ROOT / "docs" / nom).rglob("*.md"))
+    yield ROOT / "README.md"
+    for nom in ("guides", "manuel", "exploitation", "contrat-api"):
+        for p in sorted((ROOT / "docs" / nom).rglob("*.md")):
+            if p != ROOT / "docs/exploitation/voie-a-54.md":
+                yield p
     yield ROOT / "docs/exploitation.md"
     yield ROOT / "docs/deploiement-vps.md"
     for suffix in ("*.js", "*.html"):
@@ -75,7 +95,7 @@ def fichiers():
     yield from sorted((ROOT / "c/rtkc-hub/src").glob("*.c"))
 
 
-def extraits(texte, vigie=False):
+def extraits(texte, vigie=False, binaires=()):
     """Sépare exemples dans du texte, commandes enchaînées et blocs de shell."""
     bloc = False
     for numero, ligne in enumerate(texte.splitlines(), 1):
@@ -133,7 +153,7 @@ def extraits(texte, vigie=False):
             fin = match.start() + len(suite)
             suite = re.sub(r"<[^>]*>", "VALEUR", suite).strip().rstrip(".,)'")
             if nom.startswith("gnss-") and (" · " in suite or
-                    (vigie and nom in BINAIRES and not FLAGS.search(suite))):
+                    (vigie and nom in binaires and not FLAGS.search(suite))):
                 yield numero, "installé", [nom]
                 continue
             if nom.startswith("gnss-") and not bloc and not re.match(
@@ -168,28 +188,76 @@ def lignes(source):
         yield courant
 
 
+def compose_sans_docker():
+    import yaml
+    with (ROOT / "docker-compose.yml").open(encoding="utf-8") as f:
+        return yaml.safe_load(f)["services"]
+
+
+def compose_installe():
+    # Lire uniquement la sortie JSON. Ne pas mélanger les avertissements au modèle,
+    # ne jamais journaliser la configuration résolue.
+    args = ("docker", "compose", "--env-file", ".env.example", "-f",
+            "docker-compose.yml", "--profile", "*", "config", "--format", "json")
+    p = subprocess.run(args, cwd=ROOT, env=ENV, capture_output=True, timeout=30)
+    require(p.returncode == 0, "docker compose config indisponible")
+    return json.loads(p.stdout)["services"]
+
+
+def unites():
+    racines = (ROOT / "deploy/host", ROOT / "deploy/station", ROOT / "deploy/pare-feu")
+    noms = {p.name for dossier in racines for p in dossier.glob("rtkc-*")
+            if p.is_file() and p.suffix in (".service", ".path", ".timer", ".socket")}
+    install = (ROOT / "deploy/install.sh").read_text(encoding="utf-8")
+    noms.update(re.findall(r"(?m)^\s*rtkc_poser_unite\s+(rtkc-[\w-]+\.\w+)", install))
+    pare_feu = (ROOT / "deploy/pare-feu/rtkc-pare-feu").read_text(encoding="utf-8")
+    noms.update(re.findall(r'(?m)^\s*"(rtkc-[\w-]+\.(?:service|path|timer|socket))":', pare_feu))
+    return noms
+
+
+def aide_hubctl():
+    source = (ROOT / "c/rtkc-hub/src/hubctl.c").read_text(encoding="utf-8")
+    m = re.search(r"static const char USAGE\[\]\s*=\s*(.*?);", source, re.S)
+    require(m, "usage de hubctl absent du source")
+    aide = "".join(re.findall(r'"([^"]*)"', m[1]))
+    for cle in commandes_hubctl(aide):
+        test = r"\s*&&\s*".join(r'eq\(a\[' + str(i) + r'\],\s*"' + re.escape(mot) + r'"\)'
+                                for i, mot in enumerate(cle))
+        require(re.search(test, source), "verbe de hubctl sans traitement " + " ".join(cle))
+    return aide
+
+
+def commandes_hubctl(usage):
+    m = re.search(r"usage : hubctl ([^\0\n]+)", usage)
+    require(m, "usage de hubctl absent")
+    verbes = {}
+    for choix in m[1].split(" | "):
+        cle = tuple(choix.split()[:2 if choix.startswith("user ") else 1])
+        verbes[cle] = choix
+    return verbes
+
+
 class Controle:
     def __init__(self, hub, vbsd, station):
+        self.statique = hub is None
         self.station = station
         self.hub, self.vbsd = hub, vbsd
-        base = ("docker", "compose", "--env-file", ".env.example", "-f",
-                "docker-compose.yml", "--profile", "*", "config")
-        self.services = set(run(*base, "--services").split())
-        self.profils = set(run(*base, "--profiles").split())
         self.stats = collections.Counter()
-        self.pg = re.search(r"(?ms)^  db:\n.*?^    image:\s*(postgres:[^\s#]+)",
-                            (ROOT / "docker-compose.yml").read_text(encoding="utf-8"))[1]
+        self.externes = set()
+        self.binaires = programmes((ROOT / "deploy/docker/hub.Dockerfile").read_text(encoding="utf-8"))
+        self.unites = unites()
+        services = compose_sans_docker() if self.statique else compose_installe()
+        self.services = set(services)
+        self.profils = {p for cfg in services.values() for p in cfg.get("profiles", [])}
+        self.verbes = commandes_hubctl(aide_hubctl())
+        if self.statique:
+            return
+        self.pg = services["db"]["image"]
         image(hub, "/bin/sh", "-ec",
-              'for x do test -x "/usr/local/bin/$x" || exit 1; done', "test", *BINAIRES)
-        # hubctl initialise la base avant d'afficher son usage. Lire l'usage dans
-        # l'exécutable installé sans lancer une opération d'administration.
+              'for x do test -x "/usr/local/bin/$x" || exit 1; done', "test", *sorted(self.binaires))
+        # Afficher l'usage par la CLI ouvrirait une connexion à la base.
         usage = image(hub, "/bin/cat", "/usr/local/bin/hubctl")
-        m = re.search(r"usage : hubctl ([^\0\n]+)", usage)
-        require(m, "usage de hubctl absent du programme livré")
-        self.verbes = {}
-        for choix in m[1].split(" | "):
-            cle = tuple(choix.split()[:2 if choix.startswith("user ") else 1])
-            self.verbes[cle] = choix
+        require(commandes_hubctl(usage) == self.verbes, "usage du hubctl installé différent du source")
         self.sim = image(hub, "/usr/local/bin/gnss-sim", "--help", codes=(0, 1, 2))
         self.ppp = image(hub, "/usr/local/bin/gnss-ppp", "--help", codes=(0, 1, 2))
         self.vbs = image(vbsd, "/usr/local/bin/vbsd", "--help", codes=(0, 1, 2))
@@ -200,12 +268,16 @@ class Controle:
         nom, *args = mots
         if nom in SUPPORT:
             require(service == "db", "programme PostgreSQL hors du service db")
-            options(args, image(self.pg, nom, "--help"))
+            if not self.statique:
+                options(args, image(self.pg, nom, "--help"))
             return
         require(nom in CLI or nom == "vbsd", f"programme non reconnu {nom}")
         if service:
             require(nom in CLI and service in {"backoffice", CLI[nom]},
                     f"{nom} hors du service attendu")
+        require(nom == "vbsd" or nom in self.binaires, f"{nom} absent du Dockerfile")
+        if self.statique and nom != "hubctl":
+            return
         if nom == "vbsd":
             options(args, self.vbs)
         elif nom == "hubctl":
@@ -252,6 +324,8 @@ class Controle:
         args = mots[1:]
         require(args, "commande Docker incomplète")
         if args[0] != "compose":
+            if self.statique:
+                return
             n = 2 if args[0] in ("image", "system") else 1
             require(len(args) >= n and all(re.fullmatch("[a-z-]+", x) for x in args[:n]),
                     "sous-commande Docker absente")
@@ -261,20 +335,24 @@ class Controle:
             return
         args = args[1:]
         if not args:
-            run("docker", "compose", "--help")
+            if not self.statique:
+                run("docker", "compose", "--help")
             return
         while args and args[0].startswith("-"):
             require(len(args) > 1 and args[0] == "--profile" and args[1] in self.profils,
                     "option globale ou profil Compose inconnu")
-            options(args[:1], run("docker", "compose", "--help"))
+            if not self.statique:
+                options(args[:1], run("docker", "compose", "--help"))
             args = args[2:]
         require(args and re.fullmatch("[a-z]+", args[0]), "verbe Compose manquant")
         verbe, *args = args
-        aide = run("docker", "compose", verbe, "--help")
-        require(litteral("docker compose " + verbe, aide), f"verbe Compose inconnu {verbe}")
+        if not self.statique:
+            aide = run("docker", "compose", verbe, "--help")
+            require(litteral("docker compose " + verbe, aide), f"verbe Compose inconnu {verbe}")
         while args and args[0].startswith("-"):
             flag = args.pop(0)
-            options([flag], aide)
+            if not self.statique:
+                options([flag], aide)
             if flag in ("--tail", "--since", "--until"):
                 require(args and not args[0].startswith("-"), f"valeur manquante {flag}")
                 args.pop(0)
@@ -289,6 +367,9 @@ class Controle:
 
     def verifier(self, nature, mots):
         nom, *args = mots
+        if self.statique and (nature in ("rtkc-station", "rtkc-station-master", "rtkc-pare-feu")
+                              or (nature == "hôte" and (nom != "make" or args[:2] != ["-C", "c/rtkc-hub"]))):
+            return
         if nature in ("rtkc-station", "rtkc-station-master"):
             exe = str(self.station / nature)
             if args == ["--version"]:
@@ -302,7 +383,7 @@ class Controle:
                 choix = re.search(r"\{([\w,-]+)\}", aide)
                 require(choix and args[0] in choix[1].split(","), "commande pare-feu inconnue")
         elif nature == "installé":
-            require(nom in BINAIRES, "programme absent " + nom)
+            require(nom in self.binaires, "programme absent " + nom)
         elif nature == "docker":
             self.docker(mots)
         elif nature == "script":
@@ -318,15 +399,17 @@ class Controle:
                 code = "\n".join(l for l in code.splitlines() if ".add_argument(" in l)
             options(args, code)
         elif nature in ("systemctl", "journalctl"):
-            aide = run(nom, "--help")
-            if nom == "systemctl":
-                require(args and re.search(r"(?m)^\s+" + re.escape(args[0]) + r"(?:\s|$)", aide),
-                        "verbe systemctl inconnu")
-            options(args, aide)
             for mot in args:
-                if mot.startswith("rtkc-hub-"):
-                    fichier = mot if "." in mot else mot + ".service"
-                    require((ROOT / "deploy/host" / fichier).is_file(), f"unité absente {mot}")
+                unite = mot.removeprefix("--unit=").removeprefix("-u=")
+                if unite.startswith("rtkc-"):
+                    fichier = unite if "." in unite else unite + ".service"
+                    require(fichier in self.unites, f"unité absente {unite}")
+            if not self.statique:
+                aide = run(nom, "--help")
+                if nom == "systemctl":
+                    require(args and re.search(r"(?m)^\s+" + re.escape(args[0]) + r"(?:\s|$)", aide),
+                            "verbe systemctl inconnu")
+                options(args, aide)
         elif nature == "hôte":
             require(nom in HOST, "utilitaire non reconnu")
             if nom == "make" and args[:2] == ["-C", "c/rtkc-hub"]:
@@ -336,6 +419,9 @@ class Controle:
                     re.search(r"(?m)^" + re.escape(args[2]) + ":",
                               f.read_text(encoding="utf-8").replace("$(B)", "build"))
                     for f in cibles), "cible de construction du Hub absente")
+            if self.statique:
+                self.stats["make"] += 1
+                return
             if nom in ("ssh", "scp"):
                 aide = run(nom, "-?", codes=(1, 255))
                 aide += " " + " ".join("-" + x for g in re.findall(r"\[-([a-zA-Z0-9]+)\]", aide) for x in g)
@@ -366,24 +452,32 @@ class Controle:
             "docker compose exec backoffice hubctl user absent",
             "docker compose exec backoffice hubctl purge --generer",
             "docker compose exec db hubctl purge",
-            "docker compose exec ppp gnss-ppp survey --option-absente 1",
-            "docker compose exec ppp gnss-ppp post --antenna",
-            "docker compose exec ppp gnss-ppp survey --base 1",
             "docker compose exec backoffice programme-inconnu",
-            "docker compose exec db pg_dump --option-absente",
             "docker compose logs --tail",
-            "docker compose logs --option-absente db",
             "docker compose up -d service-inconnu",
             "docker compose --profile profil-absent build vbsd",
-            "gnss-sim commande-absente",
             chr(96) + "make -C c/rtkc-hub cible-absente" + chr(96),
-            "vbsd --option-absente",
             "sudo ./deploy/install.sh --nom-ntri",
             "scripts/aucun-outil-rtkc.sh",
-            "rtkc-station --option-absente",
-            "rtkc-pare-feu absent",
             "sudo systemctl status rtkc-hub-inconnu.timer",
+            "journalctl -u rtkc-station-absente",
+            "systemctl start rtkc-pare-feu-inconnu.service",
         )
+        if not self.statique:
+            erreurs += (
+                "docker compose exec ppp gnss-ppp survey --option-absente 1",
+                "docker compose exec ppp gnss-ppp post --antenna",
+                "docker compose exec ppp gnss-ppp survey --base 1",
+                "docker compose exec db pg_dump --option-absente",
+                "docker compose logs --option-absente db",
+                "gnss-sim commande-absente",
+                "vbsd --option-absente",
+                "rtkc-station --option-absente",
+                "rtkc-pare-feu absent",
+            )
+        exemple_dockerfile = "RUN cp mh-test /out/test && cp mh-sauvegarde mh-sauvegarde-sql /out/"
+        require(programmes(exemple_dockerfile) == {"test", "mh-sauvegarde", "mh-sauvegarde-sql"},
+                "copie groupée ou alias du Dockerfile mal lu")
         for exemple in erreurs:
             trouves = list(extraits(exemple))
             require(len(trouves) == 1, "exemple non détecté " + exemple)
@@ -399,6 +493,10 @@ class Controle:
         erreurs = 0
         for p in fichiers():
             t = p.read_text(encoding="utf-8")
+            for unite in re.findall(r"(?<![\w-])rtkc-[\w-]+\.(?:service|path|timer|socket)\b", t):
+                if unite not in self.unites:
+                    print(f"{p.relative_to(ROOT)} — unité absente {unite}", file=sys.stderr)
+                    erreurs += 1
             if p.name == "serveur.js":
                 liste = re.search(r"var NOMS = \{(.*?)\};", t, re.S)
                 require(liste, "liste des services Vigie introuvable")
@@ -407,12 +505,21 @@ class Controle:
             if p.suffix == ".c":
                 t = "\n".join(l if "docker compose " in l or "sudo systemctl " in l else ""
                               for l in t.splitlines())
-            for n, nature, mots in extraits("\n".join(lignes(t)), p.suffix != ".md"):
+            for n, nature, mots in extraits("\n".join(lignes(t)), p.suffix != ".md", self.binaires):
+                if (p.name == "RACCORDEMENT-RTKBASE.md" and mots[0] == "scripts/station-raccordement.sh"
+                        and "il n'est pas dans ce dépôt" in t):
+                    self.externes.add(mots[0])
+                    continue
+                if p.name == "22-etat-moteur-reseau.md" and nature == "gnss-vrs":
+                    self.externes.add(nature)
+                    continue
                 try:
                     self.verifier(nature, mots)
                 except (ValueError, OSError, subprocess.TimeoutExpired) as e:
                     print(f"{p.relative_to(ROOT)}:{n} {nature} — {e}", file=sys.stderr)
                     erreurs += 1
+        if self.externes:
+            print("Programmes externes non vérifiés", ", ".join(sorted(self.externes)))
         for nom in ("hubctl", "docker", "gnss-sim", "gnss-ppp", "vbsd", "script", "systemctl"):
             require(self.stats[nom], f"aucune occurrence vérifiée pour {nom}")
         print(f"{sum(self.stats.values())} contrôles réussis, erreurs = {erreurs}", dict(self.stats))
@@ -423,12 +530,18 @@ class Controle:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hub", required=True, help="image Hub déjà construite localement")
-    parser.add_argument("--vbsd", required=True, help="image du VBS déjà disponible localement")
-    parser.add_argument("--station", required=True, type=Path,
+    parser.add_argument("--sans-docker", action="store_true", help="contrôles statiques de la CI")
+    parser.add_argument("--hub", help="image Hub déjà construite localement")
+    parser.add_argument("--vbsd", help="image du VBS déjà disponible localement")
+    parser.add_argument("--station", type=Path,
                         help="dossier local des deux programmes Station de confiance")
     opts = parser.parse_args()
+    fournis = (opts.hub, opts.vbsd, opts.station)
+    if opts.sans_docker and any(fournis):
+        parser.error("--sans-docker est incompatible avec les images et les programmes installés")
+    if not opts.sans_docker and not all(fournis):
+        parser.error("--hub, --vbsd et --station sont requis pour la vérification complète")
     try:
-        sys.exit(Controle(opts.hub, opts.vbsd, opts.station.resolve()).examiner())
+        sys.exit(Controle(opts.hub, opts.vbsd, opts.station.resolve() if opts.station else None).examiner())
     except (ValueError, OSError, subprocess.TimeoutExpired) as erreur:
         sys.exit(str(erreur))

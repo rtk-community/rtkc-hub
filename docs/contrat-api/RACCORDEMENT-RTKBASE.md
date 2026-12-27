@@ -135,7 +135,7 @@ demandée (SAN IP, Authority Key Identifier présent depuis le profil 2, accept�
 
 ## 7. Ordre proposé, après la campagne et avec l'accord du propriétaire
 
-1. Mise à jour du serveur d'essai à 0451650 ; `./scripts/essai-pi.sh` (attendu 18/18).
+1. Après mise à jour du serveur d’essai, vérifier sa santé locale avec `curl -s localhost/health` puis consulter l’Accueil de Vigie.
 2. Si la base est sur le réseau local : pas de tunnel pour l'API ; `https://192.0.2.8:8443`. Sinon :
    pair WireGuard créé par le hub, installé sur la station.
 3. Remise de l'AC (empreinte comparée hors bande) et d'un jeton `status:read`.

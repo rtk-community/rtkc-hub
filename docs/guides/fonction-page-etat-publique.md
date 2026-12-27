@@ -69,7 +69,6 @@ Source : `CHANGELOG.md`.
 
 ## 6. Ce que le dépôt ne précise pas
 
-- La mise en service du hub en C chez un installateur.
 - Les traductions espagnole, allemande et italienne ne sont pas relues.
 
 Source : `docs/hub-c/langues-a-relire.md`.

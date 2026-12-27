@@ -775,7 +775,10 @@ Pi 5 (4 GB) on Ethernet is recommended, and several receivers with hourly record
 lists: `docs/materiel/micro-ordinateurs.md` (project repository) (French).
 
 Without a `station.toml` file, the station starts the **setup wizard** (`http://<machine>:8080`);
-enter the ten-character code shown in the log (`ABCDE-FGHJK`, any case) (with systemd, `journalctl -u rtkc-station`). Three steps:
+enter the ten-character code shown in the log (`ABCDE-FGHJK`, any case).
+With systemd, use `journalctl -u rtkc-station`. For a containerized Station,
+run `docker compose logs` from the Station's Compose directory.
+Three steps:
 connect the receiver (read-only detection, no command sent), set the position
 (manual entry or measured average), connect to the caster (connection test). Saving writes
 `station.toml` and the password in `secrets/caster` (0600), then the station restarts in service.

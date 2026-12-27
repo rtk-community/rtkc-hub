@@ -203,6 +203,19 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
 
 ## 4. Publier, pas à pas
 
+Avant de publier, vérifier les commandes de Vigie et des guides sur les programmes
+de la version candidate. Suivre la [procédure hors ligne](validation/commandes-installees.md)
+avec les images Hub, VBS et PostgreSQL en cache et le dossier des exécutables Station.
+Depuis le dépôt de la candidate, dans un environnement isolé, exécuter
+
+```sh
+python3 -B tools/essai_commandes.py --hub "$IMAGE_HUB" --vbsd "$IMAGE_VBSD" --station "$BIN_STATION"
+```
+
+Conserver le résultat avec la révision testée. Si une dépendance manque ou si une
+commande échoue, résoudre le problème avant publication. Le contrôle sans Docker de
+la CI ne suffit pas pour valider les programmes livrés.
+
 1. **Préparer, par une modification relue et entrée dans `main` :**
    - les notes `docs/notes-de-version/<version>.md` (par exemple `1.0.0-rc.1.md`). Leurs liens
      vers le dépôt s'écrivent en relatif (`../../README.md`, `../publication.md`) : le flux les

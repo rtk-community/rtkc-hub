@@ -13,15 +13,23 @@ Depuis la racine, renseigner les trois paramètres de la machine d'essai puis la
 python3 -B tools/essai_commandes.py --hub "$IMAGE_HUB" --vbsd "$IMAGE_VBSD" --station "$BIN_STATION"
 ```
 
-Le contrôle lit les guides, les manuels, les fiches d'exploitation, le déploiement VPS,
+Le contrôle lit le README, les contrats d’API, les guides, les manuels, les fiches d'exploitation, le déploiement VPS,
 les pages HTML et JavaScript de Vigie et les messages Compose et systemd du serveur C.
 Les erreurs désignent le fichier et la ligne. Le total compte des occurrences, avec les
 traductions et répétitions. Une commande sur plusieurs lignes est attribuée à sa dernière
 ligne. L'absence d'une dépendance nécessaire ou le rejet d'un exemple arrête la validation.
 
+Le flux de vérification des liens exécute aussi `python3 -B tools/essai_commandes.py --sans-docker`
+avec Python et PyYAML. Ce mode vérifie les services et profils du fichier Compose, les
+unités systemd RTKC, les verbes de hubctl, les noms des programmes du Dockerfile, les
+scripts et les cibles Make. Il ne lance aucun programme de service.
+La fiche archivée `voie-a-54.md` relève de l’ancien banc de migration. Le script de
+raccordement explicitement externe et le moteur gnss-vrs du contrat 22 sont signalés
+à part. Leur installation n’est pas validée par l’image du Hub.
+
 ## Ce que prouve l'essai
 
-- Les dix programmes du Hub sont exécutables dans l'image. Le contrôle utilise l'aide
+- Les programmes définis par le Dockerfile du Hub sont exécutables dans l'image. Le contrôle utilise l'aide
   du simulateur et du VBS, et l'usage incorporé dans le programme hubctl installé, dont
   l'affichage ordinaire demanderait une base. Il vérifie séparément les verbes de gestion
   des utilisateurs. Il ne lance aucune opération d'administration.
