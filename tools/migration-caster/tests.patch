@@ -193,7 +193,7 @@ index 32f7e96..bdab14a 100644
 @@ -4583,0 +4679 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..048494f 100644
+index 862ed25..e93a723 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -1176 +1176 @@
@@ -212,7 +212,7 @@ index 862ed25..048494f 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1574,57 @@
+@@ -1561,0 +1574,66 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -270,6 +270,15 @@ index 862ed25..048494f 100644
 +      "x-sous-onglet": "limites",
 +      "x-application": "rechargement"
 +    },
++    "start_without_bad_lines": {
++      "type": "boolean",
++      "default": false,
++      "description": "Au démarrage, une ligne fautive de sourcetable_file, source_auth_file, host_auth_file, blocklist_file ou rover_auth_file est ignorée, avec un avertissement, au lieu d'empêcher le caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier.",
++      "x-groupe": "acces",
++      "x-onglet": "acces",
++      "x-sous-onglet": "comptes",
++      "x-application": "redemarrage"
++    },
 diff --git a/tests/test_bannissement.c b/tests/test_bannissement.c
 index a8fb2f2..d539a98 100644
 --- a/tests/test_bannissement.c
@@ -323,17 +332,18 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..ca8b77b 100644
+index cb2543c..3342e12 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
-@@ -437,0 +438,6 @@ static void essai_extensions(void)
+@@ -437,0 +438,7 @@ static void essai_extensions(void)
 +		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
 +		VERIFIE_ENTIERS(c.ban_address_failures, 0);
 +		VERIFIE_ENTIERS(c.http_request_max_size, 0);
 +		VERIFIE_ENTIERS(c.connections_memory_max, 0);
 +		VERIFIE_ENTIERS(c.dead_peer_timeout, 0);
 +		VERIFIE(!c.session_takeover);
-@@ -451,0 +458,6 @@ static void essai_extensions(void)
++		VERIFIE(!c.start_without_bad_lines);
+@@ -451,0 +459,6 @@ static void essai_extensions(void)
 +	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "http_request_max_size: 1048577\n", 3, "hors des bornes");
@@ -341,10 +351,17 @@ index cb2543c..ca8b77b 100644
 +	REFUSE(ECOUTE "dead_peer_timeout: 3601\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "session_takeover: 2\n", 3, "");
 diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
-index a0ce649..81b2e9b 100644
+index a0ce649..fc3273a 100644
 --- a/docs/contrats/admin-api.md
 +++ b/docs/contrats/admin-api.md
-@@ -191,0 +192,11 @@ numérique ou absent, p10). Même défaut : connexion laissée ouverte après la
+@@ -182 +182,5 @@ Corps `user=…&password=…` (le banc ajoute `&x=`). Réponse `200`, `{"result"
+-(`Content-Length: 14`) ; relit caster.yaml et les fichiers comme SIGHUP (banc 05). **La connexion
++(`Content-Length: 14`) ; relit caster.yaml et les fichiers comme SIGHUP (banc 05). `{"result": -1}` :
++caster.yaml refusé, rien n'est changé. Écart voulu : quand un fichier est refusé et que son précédent est
++gardé, la réponse le dit, `{"result": 1, "kept": ["sourcetable"]}` (`sourcetable`, `source.auth`,
++`host.auth`, `blocklist`, `rover_auth`, `certificat_tls`, `wasm_regle`, `wasm_filtre`) ; l'ancien caster
++rend 0 et ne l'écrit qu'au journal. **La connexion
+@@ -191,0 +196,11 @@ numérique ou absent, p10). Même défaut : connexion laissée ouverte après la
 +### 2.6 `GET /adm/api/v1/bans` et `POST /adm/api/v1/unban` — bannissements (extension)
 +
 +`bans` : `{ "total": 2, "bans": [ {"id": 1, "kind": "account", "ip": "198.51.100.7", "role": "rover",
@@ -357,17 +374,18 @@ index a0ce649..81b2e9b 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..a72c1e3 100644
+index 1b876bc..219ce88 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -107,0 +108 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
-@@ -108,0 +110,5 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -108,0 +110,6 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus) |
 +| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
 +| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers les plus en retard fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Jamais les bases ni `hub_addresses` |
 +| `dead_peer_timeout` | entier (s), 0 à 3 600 | 0 : le système décide (plusieurs minutes) | connexion fermée quand le réseau du client n'a rien confirmé depuis ce temps, ou qu'il ne prend plus rien ; une connexion silencieuse est sondée à la moitié du délai. Pour les nouvelles connexions |
 +| `session_takeover` | booléen | absente : non | un rover dont le compte est au plafond de sessions, ou une base dont le point de montage est déjà servi avec les mêmes identifiants, reprend la place si l'ancienne liaison ne répond plus ; [`../extensions/acces.md`](../extensions/acces.md) § 8 |
++| `start_without_bad_lines` | booléen | absente : non (le caster refuse de démarrer) | au démarrage, une ligne fautive de la sourcetable, des identifiants, de la liste de blocage ou des comptes est ignorée avec un avertissement (`ligne N : ignorée : …`) ; après 64 lignes, la suite du fichier l'est aussi. Un fichier absent ou trop gros reste un refus. Dans source.auth, une ligne ignorée suspend aussi l'entrée `*`. `--check` et le rechargement restent stricts |
 diff --git a/docs/contrats/evenements.md b/docs/contrats/evenements.md
 index 549bebc..bf7d51a 100644
 --- a/docs/contrats/evenements.md
@@ -423,3 +441,107 @@ index aaa8396..741ec16 100644
 +Limites : un client dont le programme est figé, mais dont le système répond encore, garde sa place jusqu'à ce
 +que ses tampons soient pleins. Derrière un frontal, c'est le frontal qui répond : à lui de fermer les liaisons
 +perdues.
+diff --git a/tests/test_fichiers.c b/tests/test_fichiers.c
+index fe636f3..db3b8ad 100644
+--- a/tests/test_fichiers.c
++++ b/tests/test_fichiers.c
+@@ -229,0 +230,97 @@ static void essai_sans_fichiers(void)
++// Écrit un fichier d'essai (contenu de `n` octets) dans `dossier`.
++static void ecrire_jeu(const char *dossier, const char *nom, const char *texte, size_t n)
++{
++	char chemin[128];
++	snprintf(chemin, sizeof chemin, "%s/%s", dossier, nom);
++	FILE *f = fopen(chemin, "wb");
++	VERIFIE(f != nullptr);
++	if (f != nullptr) {
++		VERIFIE(fwrite(texte, 1, n, f) == n);
++		VERIFIE(fclose(f) == 0);
++	}
++}
++
++#define EMPREINTE "$5$essai$Jo.duP9/g9VhbUtNU9NClFzfyWRF2m8d5D4ZQfCjVl6"
++#define STR_LIGNE(NOM, LAT) "STR;" NOM ";Lieu;RTCM 3.3;;2;GPS;E;FRA;" LAT ";2.35;0;0;E;none;B;N;0;\n"
++
++// Démarrage malgré des lignes fautives (start_without_bad_lines) : elles seules sont ignorées, chacune
++// avec un avertissement ; la lecture stricte (--check, rechargement) les refuse toujours.
++static void essai_sans_fautes(void)
++{
++	static const char CONFIG[] = "listen:\n  - ip: 127.0.0.1\nsourcetable_file: st\nsource_auth_file: sa\n"
++				     "blocklist_file: bl\nrover_auth_file: ra\n";
++	static const char ST[] = STR_LIGNE("A1", "48.85") STR_LIGNE("A2\x01", "48.85") STR_LIGNE("A3", "x")
++		"STR;court\n" STR_LIGNE("A1", "1.0") STR_LIGNE("A4", "2.0");
++	static const char SA[] = "A1:u:mot-un\nsans-deux-points\nA4:u:mot-quatre\n*:u:mot-commun\n";
++	static const char BL[] = "192.0.2.1 0\npas-une-adresse 0\n192.0.2.2 5\n";
++	static const char RA[] = "user:alice:" EMPREINTE ":1:*\nuser:bob:clair:1:*\nuser:carole:" EMPREINTE ":1:@absent\n"
++				 "user:dan:" EMPREINTE ":2:A1\n";
++	char dossier[] = "/tmp/essai-fautes-XXXXXX";
++	VERIFIE(mkdtemp(dossier) != nullptr);
++	ecrire_jeu(dossier, "st", ST, sizeof ST - 1);
++	ecrire_jeu(dossier, "sa", SA, sizeof SA - 1);
++	ecrire_jeu(dossier, "bl", BL, sizeof BL - 1);
++	ecrire_jeu(dossier, "ra", RA, sizeof RA - 1);
++	char yaml[64];
++	snprintf(yaml, sizeof yaml, "%s/caster.yaml", dossier);
++	struct caster_config cfg;
++	struct erreur err;
++	VERIFIE(config_lire_texte(CONFIG, sizeof CONFIG - 1, &cfg, &err));
++	struct caster_fichiers f;
++	char *en_cause;
++	VERIFIE(!fichiers_charger(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE_ENTIERS(err.ligne, 2);
++	free(en_cause);
++	VERIFIE(fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE_ENTIERS(f.sourcetable.nb_str, 2);
++	const struct str_entree *a1 = sourcetable_chercher(&f.sourcetable, "A1");
++	VERIFIE(a1 != nullptr && a1->lat > 48.0 && sourcetable_chercher(&f.sourcetable, "A4") != nullptr);
++	VERIFIE_ENTIERS(f.sourcetable.avertissements.nb, 4);
++	VERIFIE(strstr(f.sourcetable.avertissements.textes[0], "ligne 2 : ignorée : caractère de contrôle") != nullptr);
++	// Bases : le mot de passe commun ne doit pas ouvrir le point de montage de la ligne perdue.
++	VERIFIE(auth_chercher(&f.source_auth, "A1") != nullptr && auth_chercher(&f.source_auth, "A4") != nullptr);
++	VERIFIE(auth_chercher(&f.source_auth, "*") == nullptr);
++	VERIFIE_ENTIERS(f.source_auth.avertissements.nb, 2);
++	VERIFIE_ENTIERS(f.blocklist.nb, 2);
++	VERIFIE(comptes_chercher(&f.rover_auth, "alice") != nullptr && comptes_chercher(&f.rover_auth, "dan") != nullptr);
++	VERIFIE(comptes_chercher(&f.rover_auth, "bob") == nullptr);
++	for (size_t k = 0; k < f.rover_auth.avertissements.nb; k++) {
++		VERIFIE(strstr(f.rover_auth.avertissements.textes[k], "clair:") == nullptr); // jamais le contenu
++	}
++	fichiers_liberer(&f);
++
++	// Sans autre faute, le mot de passe commun reste.
++	ecrire_jeu(dossier, "sa", "A1:u:mot-un\n*:u:mot-commun\n", 27);
++	VERIFIE(fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE(auth_chercher(&f.source_auth, "*") != nullptr && f.source_auth.avertissements.nb == 0);
++	fichiers_liberer(&f);
++
++	// Beaucoup de lignes fautives : le caster démarre quand même, avec ce qui les précède.
++	static char gros[2000 * 9];
++	for (size_t k = 0; k < sizeof gros; k += 9) {
++		memcpy(gros + k, "fautive x", 9);
++		gros[k + 8] = '\n';
++	}
++	memcpy(gros, "10.0.0.1\n", 9);
++	memcpy(gros + 9, "9.9.9.9 0", 8);
++	ecrire_jeu(dossier, "bl", gros, sizeof gros);
++	VERIFIE(fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE_ENTIERS(f.blocklist.avertissements.nb, AVERTISSEMENTS_MAX);
++	fichiers_liberer(&f);
++
++	// Fichier absent : le démarrage est toujours refusé, et le fichier est nommé.
++	char chemin[64];
++	snprintf(chemin, sizeof chemin, "%s/ra", dossier);
++	VERIFIE(unlink(chemin) == 0);
++	VERIFIE(!fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE(en_cause != nullptr && strcmp(en_cause, chemin) == 0);
++	free(en_cause);
++	config_liberer(&cfg);
++	static const char *const NOMS[] = { "st", "sa", "bl" };
++	for (size_t k = 0; k < 3; k++) {
++		snprintf(chemin, sizeof chemin, "%s/%s", dossier, NOMS[k]);
++		VERIFIE(unlink(chemin) == 0);
++	}
++	VERIFIE(rmdir(dossier) == 0);
++}
++
+@@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_sans_fautes);

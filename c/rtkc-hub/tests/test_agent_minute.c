@@ -5,16 +5,44 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int __wrap_mh_caster_sync(mh_db *db, const mh_config *cfg, char *err, size_t taille);
+const char *__wrap_mh_caster_refuses(void);
+
+static int synchro;
+static const char *refuses = "";
 
 int __wrap_mh_caster_sync(mh_db *db, const mh_config *cfg, char *err, size_t taille)
 {
 	(void)db;
 	(void)cfg;
-	(void)err;
-	(void)taille;
-	return 0;
+	snprintf(err, taille, "essai");
+	return synchro;
+}
+
+const char *__wrap_mh_caster_refuses(void)
+{
+	return refuses;
+}
+
+/* Fichier refusé par le caster : une seule alerte tant qu'il ne l'a pas relu ; un caster injoignable
+ * ne l'ouvre ni ne la ferme. */
+static void refus(mh_poller *p, int rc, const char *nom, const char *attendu)
+{
+	synchro = rc;
+	refuses = nom;
+	mh_poll_minute(p);
+	mh_db *db = mh_db_acquire(p->pool, 1000);
+	assert(db);
+	PGresult *r = mh_q(db, "SELECT count(*) FILTER (WHERE resolved_at IS NULL) || '/' || count(*) || ' ' ||"
+			   " coalesce(max(level || ' ' || (message LIKE '%sourcetable.dat%')), '')"
+			   " FROM alerts WHERE key='caster:fichier_refuse'", 0, nullptr, nullptr);
+	assert(mh_db_ok(r) && PQntuples(r) == 1);
+	fprintf(stderr, "Fichier du caster (%d, « %s ») : %s\n", rc, nom, PQgetvalue(r, 0, 0));
+	assert(!strcmp(PQgetvalue(r, 0, 0), attendu));
+	PQclear(r);
+	mh_db_release(p->pool, db);
 }
 
 static void passage(mh_poller *p, const char *nom, int ouvertes, int total)
@@ -70,6 +98,12 @@ int main(void)
 	passage(&p, "Retour", 0, 1);
 	releve(&p, true, true);
 	passage(&p, "Nouveau silence", 1, 2);
+	refus(&p, -1, "", "0/0 ");
+	refus(&p, -1, "table des bases (sourcetable.dat)", "1/1 critical true");
+	refus(&p, -1, "table des bases (sourcetable.dat)", "1/1 critical true");
+	refus(&p, -1, "", "1/1 critical true");
+	refus(&p, 1, "", "0/1 critical true");
+	refus(&p, 0, "", "0/1 critical true");
 	mh_poller_free(&p);
 	mh_db_pool_close(pool);
 	return 0;

@@ -9,6 +9,8 @@
 NODISCARD const char *mh_bases_path(mh_ctx *c, const char *name, size_t *len);
 /* bases::check_owner : 0, ou -1 et l'erreur écrite. */
 NODISCARD int mh_bases_check_owner(mh_ctx *c, mh_db *db, const mh_user *u, const char *mp, size_t mpl);
+/* short_text du Rust : champ absent, ou d'au plus `max` caractères et sans caractère de contrôle. */
+NODISCARD bool mh_bases_texte_court(const mh_field *f, size_t max);
 /* bases::load : 0 et la valeur JSON (à libérer), ou -1 et l'erreur écrite (404 si absente). */
 NODISCARD int mh_bases_load(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, json_t **out);
 

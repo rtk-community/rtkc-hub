@@ -81,6 +81,10 @@ dead_peer_timeout: 30
 # plus (vérifié en quatre secondes). Un appareil toujours connecté garde la sienne.
 session_takeover: true
 
+# Au démarrage, une ligne illisible de la sourcetable, des comptes ou des blocages est ignorée et annoncée
+# dans le journal, sans empêcher le caster de servir les autres.
+start_without_bad_lines: true
+
 # Compte de l'API d'administration (entrée « admin » de source.auth, générée).
 admin_user: admin
 

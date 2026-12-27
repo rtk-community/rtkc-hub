@@ -567,11 +567,15 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
 <a id="alertes"></a>
 ## 11. Alertes, rapports, statistiques et serveur
 
-- **Alertes** : une par clé (`caster:down`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alertes** : une par clé (`caster:down`, `caster:fichier_refuse`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<famille>`, `securite:…`,
   `frontal:…`…).
   - Une alerte d'**état** (caster coupé, base muette, latence…) se résout seule quand la
     condition disparaît.
+  - **Fichier refusé par le caster** : le hub a enregistré un changement (base, compte de rover, adresse
+    bloquée…), mais le caster n'a pas pu lire le fichier nommé et garde l'ancienne version. Le changement
+    n'est donc pas appliqué ; le hub réessaie chaque minute. La ligne en cause est dans le journal du
+    caster (`docker compose logs caster`).
   - Une alerte d'**événement** (sécurité, action automatique de la surveillance) ne se résout pas
     seule : l'acquitter la marque comme vue.
   - Seuils réglables dans `.env` : base muette après `ALERT_SILENT_AFTER_S` secondes (60 par

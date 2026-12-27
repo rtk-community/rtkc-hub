@@ -8,6 +8,7 @@ préfixes de la blocklist, noms de mountpoint, bases mises de côté par le serv
 import argparse
 import collections
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -29,6 +30,18 @@ def texte(r, n=20):
                    for _ in range(r.randint(1, n)))
 
 
+def empreinte_refaite(rendu, clair):
+    """« $6$… » que le caster ne saurait pas relire : le C écrit son empreinte, recalculée ici par openssl
+    avec le sel rendu (le Rust laissait la valeur telle quelle)."""
+    m = re.fullmatch(r"\$6\$([./0-9A-Za-z]{16})\$[./0-9A-Za-z]{86}", bytes.fromhex(rendu).decode() if rendu else "")
+    if not m:
+        return "empreinte attendue"
+    propre = re.sub(r"[;:\r\n]", " ", clair)
+    p = subprocess.run(["openssl", "passwd", "-6", "-salt", m.group(1), "-stdin"], input=propre.encode(),
+                       capture_output=True, timeout=10, check=True)
+    return hx(p.stdout.decode().strip())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--oracle", required=True)
@@ -40,7 +53,14 @@ def main():
     cas = []
     for _ in range(a.n // 6):
         clair = r.choice([texte(r, 40), "$6$deja$hache", "mdp", "x" * r.randint(60, 300)])
-        cas.append(("auth_secret", f"authsecret {r.choice('01')} {hx(texte(r, 12))} {hx(texte(r, 12))} {hx(clair)}"))
+        h, suite = r.choice('01'), f"{hx(texte(r, 12))} {hx(texte(r, 12))} {hx(clair)}"
+        # Écart voulu : un mot de passe que le caster prendrait pour une empreinte (« $a$b$c ») est écrit
+        # par son empreinte, celle que le Rust calcule quand les empreintes sont allumées.
+        empreinte = clair[0] == '$' and clair.count('$') > 2
+        if clair.startswith('$6$'):
+            cas.append(("auth_empreinte", f"authsecret {h} {suite}", clair))
+        else:
+            cas.append(("auth_secret", f"authsecret {h} {suite}", f"authsecret {'1' if empreinte else h} {suite}"))
     for _ in range(a.n):
         k = r.random()
         if k < 0.3:
@@ -52,7 +72,9 @@ def main():
         lo = r.uniform(-180, 180)
         if la != la or abs(la) == float('inf'):
             continue
-        cas.append(("str_line", f"strline {hx(r.choice(['BASE1', 'X']))} {hx(texte(r))} {hx(r.choice(['-', texte(r)]))} {hx(r.choice(['FRA', texte(r, 5)]))} {la!r} {lo!r}"))
+        debut = f"strline {hx(r.choice(['BASE1', 'X']))} {hx(texte(r))} {hx(r.choice(['-', texte(r)]))} {hx(r.choice(['FRA', texte(r, 5)]))}"
+        # Écart voulu : une latitude hors de ±90° est écrite 0.0000, comme une position absente.
+        cas.append(("str_line", f"{debut} {la!r} {lo!r}", f"{debut} {la if abs(la) <= 90 else 0.0!r} {lo!r}"))
     for _ in range(a.n // 3):
         champs = [texte(r, 8) for _ in range(r.randint(0, 22))]
         if r.random() < 0.3 and len(champs) > 18:
@@ -98,10 +120,14 @@ def main():
     for m in ["BASE1", "a.b-c_d", "", "A" * 100, "A" * 101, "é", "a b", "a/b", "a:b"]:
         cas.append(("valid_mountpoint", f"mountpoint {hx(m)}"))
     lines = [c[1] for c in cas]
-    ro, co = run(a.oracle, lines), run(a.c, lines)
+    # Troisième champ d'un cas : la demande faite au Rust (écart voulu), ou le clair d'une empreinte refaite.
+    ro, co = run(a.oracle, [c[2] if len(c) > 2 and c[0] != "auth_empreinte" else c[1] for c in cas]), run(a.c, lines)
+    for i, c in enumerate(cas):
+        if c[0] == "auth_empreinte":
+            ro[i] = empreinte_refaite(co[i], c[2])
     st = collections.defaultdict(collections.Counter)
     fails = 0
-    for (fam, l), x, y in zip(cas, ro, co):
+    for (fam, l, *_), x, y in zip(cas, ro, co):
         v = "identique" if x == y else "ÉCART"
         st[fam][v] += 1
         if v == "ÉCART":

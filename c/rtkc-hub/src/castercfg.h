@@ -48,6 +48,9 @@ NODISCARD bool mh_caster_pending(const mh_config *cfg);
 /* castercfg::sync : 1 si rechargé, 0 si rien à faire, -1 et le message dans err. */
 /* Faux si le dernier passage n'a pas pu régénérer rover.auth (l'ancien reste en service). */
 bool mh_caster_rover_auth_ok(void);
+/* Fichiers que le caster a refusés au dernier passage de ce fil, en clair ; vide sinon. Il garde alors
+ * les anciens, le rechargement échoue et reste à refaire. */
+const char *mh_caster_refuses(void);
 NODISCARD int mh_caster_sync(mh_db *db, const mh_config *cfg, char *err, size_t el);
 /* Idem dans un programme neuf (hubctl caster-sync) : RELOAD_PENDING vaut true au démarrage d'un
  * processus Rust, donc le caster est rechargé même si aucun fichier n'a changé ; le fichier

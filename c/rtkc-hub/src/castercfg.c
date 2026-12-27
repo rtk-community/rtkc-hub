@@ -60,23 +60,49 @@ static void clean(const char *s, size_t n, mh_buf *out)
 	}
 }
 
+static bool controle(char c)
+{
+	return ((unsigned char)c < 0x20 && c != '\t') || c == 0x7F;
+}
+
+/* Texte d'une fiche dans un fichier du caster (propre au hub C) : court et sans caractère de contrôle. */
+#define CHAMP_MAX 400
+static void champ(const char *s, mh_buf *out)
+{
+	size_t n = strlen(s), debut = out->len;
+	if (n > CHAMP_MAX)
+		for (n = CHAMP_MAX; n && ((unsigned char)s[n] & 0xc0) == 0x80;)
+			n--;
+	clean(s, n, out);
+	for (size_t i = debut; !mh_buf_failed(out) && i < out->len; i++)
+		if (controle(out->data[i]))
+			out->data[i] = ' ';
+}
+
+/* Latitude ou longitude : 0 si elle n'est pas un nombre entre -max et max. */
+static double coordonnee(double v, double max)
+{
+	return v >= -max && v <= max ? v : 0.0;
+}
+
 void mh_str_line(const char *mp, const char *identifier, const char *network, const char *country,
 		 double lat, double lon, mh_buf *out)
 {
 	mh_buf_putf(out, "STR;%s;", mp);
-	clean(identifier, strlen(identifier), out);
+	champ(identifier, out);
 	mh_buf_puts(out, ";RTCM 3.3;;2;GPS+GLO+GAL+BDS;");
 	if (!*network)
 		mh_buf_puts(out, "RTKC-HUB");
 	else
-		clean(network, strlen(network), out);
+		champ(network, out);
 	mh_buf_putc(out, ';');
 	if (!*country)
 		mh_buf_puts(out, "FRA");
 	else
-		clean(country, strlen(country), out);
+		champ(country, out);
 	/* {lat:.4} de Rust : arrondi exact au plus proche, égalité au pair, comme printf. */
-	mh_buf_putf(out, ";%.4f;%.4f;0;0;RtkcHub;none;B;N;;", lat, lon);
+	mh_buf_putf(out, ";%.4f;%.4f;0;0;RtkcHub;none;B;N;;", coordonnee(lat, 90.0),
+		    coordonnee(lon, 180.0));
 }
 
 /* Découpe `line` sur « ; » : nombre de champs, positions dans f/fl (au plus max). */
@@ -90,6 +116,42 @@ static size_t split(const char *line, size_t n, const char **f, size_t *fl, size
 			a = i + 1;
 		}
 	return k;
+}
+
+/* Champ numérique d'une ligne STR, comme le caster le lit (caster/src/commun/nombre.c). */
+static bool nombre_ok(const char *s, size_t n, bool entier)
+{
+	char t[64];
+	if (!n || n >= sizeof t)
+		return false;
+	memcpy(t, s, n);
+	t[n] = 0;
+	size_t signe = entier && (*t == '-' || *t == '+');
+	if (strspn(t, entier ? "+-0123456789" : "0123456789.eE+-") != n || !strpbrk(t, "0123456789") ||
+	    (entier && (n - signe > 18 || strspn(t + signe, "0123456789") != n - signe)))
+		return false;
+	char *fin;
+	errno = 0;
+	(void)strtod(t, &fin);
+	return !*fin && !errno;
+}
+
+/* Ligne STR déjà enregistrée (propre au hub C) : ajoutée à out si le caster peut la lire, complétée à
+ * ses 19 champs s'il n'en manque que la fin ; sinon faux, et la ligne se refait depuis la fiche. */
+static bool ligne_gardee(const char *ligne, mh_buf *out)
+{
+	const char *f[20];
+	size_t fl[20], n = strlen(ligne);
+	for (size_t i = 0; i < n; i++)
+		if (controle(ligne[i]))
+			return false;
+	size_t k = split(ligne, n, f, fl, 20);
+	if (n > 8192 || k < 12 || k > 19 || !nombre_ok(f[9], fl[9], false) || !nombre_ok(f[10], fl[10], false) || !nombre_ok(f[11], fl[11], true))
+		return false;
+	mh_buf_put(out, ligne, n);
+	for (; k < 19; k++)
+		mh_buf_putc(out, ';');
+	return true;
 }
 
 void mh_mark_ssr(const char *line, size_t n, mh_buf *out)
@@ -352,13 +414,47 @@ done:
 	return rc;
 }
 
+/* « $6$sel$… » ou « $6$rounds=N$sel$… » que le caster sait relire (caster/src/acces/shacrypt.c). */
+static bool empreinte_ok(const char *s, size_t n)
+{
+	static const char ALPHA[] = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", TOURS[] = "rounds=";
+	size_t i = 3, k;
+	if (n < 3 || memcmp(s, "$6$", 3) || memchr(s, 0, n))
+		return false;
+	if (n - i > sizeof TOURS && !memcmp(s + i, TOURS, sizeof TOURS - 1)) {
+		i += sizeof TOURS - 1;
+		k = strspn(s + i, "0123456789");
+		if (s[i] == '0' || k < 4 || k > 6 || strtoul(s + i, nullptr, 10) > 100000 || s[i + k] != '$')
+			return false;
+		i += k + 1;
+	}
+	k = strspn(s + i, ALPHA);
+	if (!k || k > 16 || s[i + k] != '$')
+		return false;
+	i += k + 1;
+	return n - i == 86 && strspn(s + i, ALPHA) == 86;
+}
+
+/* Mot de passe que le caster ne relirait pas tel quel en clair : son empreinte est alors écrite à la
+ * place (propre au hub C). */
+static bool clair_illisible(const char *s, size_t n)
+{
+	size_t dollars = 0;
+	bool mauvais = n > 1024;
+	for (size_t i = 0; i < n; i++) {
+		mauvais |= controle(s[i]);
+		dollars += i && s[i] == '$';
+	}
+	return mauvais || (n && *s == '$' && dollars >= 2);
+}
+
 void mh_auth_secret(bool hashed, const char *key, const char *user, const char *clear, mh_buf *out)
 {
 	mh_buf c;
 	mh_buf_init(&c, 0);
 	clean(clear, strlen(clear), &c);
 	const char *cs = c.data ? c.data : "";
-	if (!hashed || (c.len >= 3 && !memcmp(cs, "$6$", 3))) {
+	if (empreinte_ok(cs, c.len) || (!hashed && !clair_illisible(cs, c.len))) {
 		mh_buf_put(out, cs, c.len);
 		goto done;
 	}
@@ -600,7 +696,7 @@ static unsigned calculs_sources;
 static void source_ligne(table_source *destination, bool h, const char *mp, const char *user,
 			 const char *pw, mh_buf *out)
 {
-	if (!destination || !destination->v || !h || !strncmp(pw, "$6$", 3)) {
+	if (!destination || !destination->v || !h || empreinte_ok(pw, strlen(pw))) {
 		mh_auth_secret(h, mp, user, pw, out);
 		return;
 	}
@@ -609,7 +705,7 @@ static void source_ligne(table_source *destination, bool h, const char *mp, cons
 	clean(pw, strlen(pw), &propre);
 	empreinte_source e = {0};
 	const char *val = propre.data ? propre.data : "";
-	bool utilise = !mh_buf_failed(&propre) && strncmp(val, "$6$", 3) &&
+	bool utilise = !mh_buf_failed(&propre) && !empreinte_ok(val, propre.len) &&
 		       index_source(&e, mp, user, val);
 	if (propre.data)
 		mh_wipe(propre.data, propre.len);
@@ -661,7 +757,7 @@ static void preparer_sources(mh_db *db, const mh_config *cfg)
 			mh_buf u, ligne;
 			mh_buf_init(&u, 0);
 			mh_buf_init(&ligne, 0);
-			clean(user, strlen(user), &u);
+			champ(user, &u);
 			if (!mh_buf_failed(&u))
 				source_ligne(&t, true, mp, u.data ? u.data : "", PQgetvalue(r, i, 2), &ligne);
 			if (ligne.data)
@@ -831,8 +927,8 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 			mh_buf_init(&want, 0);
 			mh_buf_putf(&want, "STR;%s;", mp);
 			if (cell(bases, i, 6, &line) && !mh_buf_failed(&want) && strlen(line) >= want.len &&
-			    !memcmp(line, want.data, want.len)) {
-				mh_buf_puts(&l, line);
+			    !memcmp(line, want.data, want.len) && ligne_gardee(line, &l)) {
+				;
 			} else {
 				double la = PQgetisnull(bases, i, 4) ? 0.0 : strtod(PQgetvalue(bases, i, 4), nullptr);
 				double lo = PQgetisnull(bases, i, 5) ? 0.0 : strtod(PQgetvalue(bases, i, 5), nullptr);
@@ -851,7 +947,7 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 			const char *user = PQgetisnull(bases, i, 7) ? mp : PQgetvalue(bases, i, 7);
 			mh_buf cu;
 			mh_buf_init(&cu, 0);
-			clean(user, strlen(user), &cu);
+			champ(user, &cu);
 			const char *cus = cu.data ? cu.data : "";
 			mh_buf_putf(auth, "%s:%s:", mp, cus);
 			source_ligne(destination, h, mp, cus, pw, auth);
@@ -1009,9 +1105,11 @@ int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, cha
 		const char *pre = PQgetvalue(r, i, 1);
 		if (mh_normalize_prefix(pre, strlen(pre), &p) && !mh_buf_failed(&p)) {
 			mh_buf_putf(out, "# %s : ", PQgetvalue(r, i, 0));
-			const char *reason = PQgetvalue(r, i, 3);
-			for (const char *c = reason; *c; c++)
-				mh_buf_putc(out, (*c == ';' || *c == '\r' || *c == '\n' || *c == ':' || *c == '#') ? ' ' : *c);
+			size_t debut = out->len;
+			champ(PQgetvalue(r, i, 3), out);
+			for (size_t k = debut; !mh_buf_failed(out) && k < out->len; k++)
+				if (out->data[k] == '#')
+					out->data[k] = ' ';
 			int64_t quota = mh_db_i64(r, i, 2);
 			mh_buf_putf(out, "\n%s %" PRId64 "\n", p.data, quota == MH_BLOC_SANS_LIMITE ? -1 : quota);
 		}
@@ -1390,8 +1488,48 @@ static int lock_dir(const mh_config *cfg)
 	return fd;
 }
 
+/* Fichiers que le caster a refusés au dernier passage de ce fil (mh_caster_refuses). */
+static thread_local char refuses[400];
+
+const char *mh_caster_refuses(void)
+{
+	return refuses;
+}
+
+/* Le caster nomme dans « kept » les fichiers qu'il n'a pas pu relire : il garde les anciens. */
+static void noter_refuses(const json_t *kept)
+{
+	static const char *const NOMS[][2] = {
+		{"sourcetable", "table des bases (sourcetable.dat)"},
+		{"source.auth", "mots de passe des bases (source.auth)"},
+		{"host.auth", "mots de passe par nom d'hôte (host.auth)"},
+		{"blocklist", "adresses bloquées (blocklist)"},
+		{"rover_auth", "comptes des rovers (rover.auth)"},
+		{"certificat_tls", "certificat TLS"},
+	};
+	bool autre = !json_is_array(kept);
+	size_t i, vus = 0;
+	json_t *e;
+	json_array_foreach(kept, i, e) {
+		const char *nom = nullptr;
+		for (size_t k = 0; json_is_string(e) && k < sizeof NOMS / sizeof *NOMS; k++)
+			if (!strcmp(json_string_value(e), NOMS[k][0]) && !(vus >> k & 1)) {
+				nom = NOMS[k][1];
+				vus |= (size_t)1 << k;
+			}
+		if (nom)
+			snprintf(refuses + strlen(refuses), sizeof refuses - strlen(refuses), "%s%s", *refuses ? ", " : "", nom);
+		else
+			autre = true;
+	}
+	if (autre)
+		snprintf(refuses + strlen(refuses), sizeof refuses - strlen(refuses), "%sautre réglage du caster",
+			 *refuses ? ", " : "");
+}
+
 NODISCARD static int reload_locked(const mh_config *cfg, char *err, size_t el)
 {
+	*refuses = 0;
 	if (incomplete(cfg) != 0) {
 		snprintf(err, el, "publication du caster à vérifier : régénérer les quatre fichiers avant de recharger");
 		return -1;
@@ -1407,12 +1545,17 @@ NODISCARD static int reload_locked(const mh_config *cfg, char *err, size_t el)
 		json_t *v = mh_json_parse_serde(body.data ? body.data : "", body.len);
 		/* Le caster peut refuser la configuration avec HTTP 200 et result = -1.
 		 * Les anciennes réponses sans champ result restent acceptées. */
-		json_t *result = json_object_get(v, "result");
+		json_t *result = json_object_get(v, "result"), *kept = json_object_get(v, "kept");
 		if (!json_is_object(v) || (result && !json_is_integer(result))) {
 			snprintf(err, el, "invalid caster JSON response");
 			rc = -1;
 		} else if (result && json_integer_value(result) < 0) {
 			snprintf(err, el, "rechargement refusé par le caster");
+			snprintf(refuses, sizeof refuses, "réglages du caster (caster.yaml)");
+			rc = -1;
+		} else if (kept && !(json_is_array(kept) && !json_array_size(kept))) {
+			noter_refuses(kept);
+			snprintf(err, el, "le caster a refusé un fichier et garde l'ancien : %s", refuses);
 			rc = -1;
 		} else {
 			mh_info("configuration du caster régénérée et rechargée");
@@ -1590,6 +1733,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	bool rendu_ok = false;
 	int rc = -1;
 	rover_auth_ok = false;
+	*refuses = 0;
 	bool tx = false;
 	mh_buf st, auth, bl, rauth;
 	mh_buf_init(&st, 0);

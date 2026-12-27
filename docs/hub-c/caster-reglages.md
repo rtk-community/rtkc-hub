@@ -192,8 +192,20 @@ Une erreur de communication ou un refus explicite du caster, même avec HTTP 200
 génération sur disque et le seul marqueur `reload-pending`. Le lot est cohérent et le
 rechargement direct reste possible. L'heure du dernier succès reste inchangée.
 Le prochain passage vérifie les quatre fichiers et retente le rechargement. Les anciennes réponses
-JSON sans champ `result` restent acceptées. L'acceptation de la demande par le caster ne confirme
-pas l'application de chaque fichier en cas de rechargement partiel.
+JSON sans champ `result` restent acceptées. Le caster nomme les fichiers qu'il n'a pas pu relire
+(`{"result": 1, "kept": ["sourcetable"]}`) : il garde les anciens, le Hub compte ce rechargement comme un
+échec, le retente chaque minute et ouvre l'alerte `caster:fichier_refuse`, close dès que tout est relu.
+
+Les champs d'une fiche de base sont contrôlés à la saisie (100 caractères au plus, aucun caractère de
+contrôle, position en bornes). Une valeur enregistrée avant ce contrôle est corrigée dans le fichier :
+caractère de contrôle remplacé par une espace, texte coupé à 400 octets, position hors bornes écrite
+0.0000, ligne STR illisible refaite depuis la fiche. Un mot de passe que le caster ne lirait pas en clair
+est écrit sous forme d'empreinte.
+
+Au démarrage, `start_without_bad_lines: true` (livré) fait ignorer au caster les seules lignes fautives
+de ces fichiers, chacune annoncée dans son journal : les autres bases et comptes sont servis. Si une ligne
+de `source.auth` est ignorée, le mot de passe commun (`*`) est suspendu, pour ne pas ouvrir le point de
+montage de cette ligne. `caster --check` les refuse toujours.
 
 Le renommage est atomique pour chaque fichier. Un arrêt brutal entre deux renommages ou une
 lecture externe sans le verrou peut exposer deux générations différentes. Les processus du Hub

@@ -530,6 +530,41 @@ def reprise_base(travail, proc):
     s.verifie(ligne == "ICY 200 OK" and delai < 6, f"mot de passe commun, même adresse : {ligne} en {delai:.1f} s")
 
 
+# ---- Un fichier refusé est annoncé ; une ligne fautive n'empêche pas de démarrer
+
+FAUTIFS = [("sourcetable.dat", s.SOURCETABLE + "STR;CASSE\x01;x\n"), ("source.auth", AUTH + "ligne-perdue\n"),
+           ("blocklist", "192.0.2.300 0\n127.0.0.99 0\n"), ("rover.auth", COMPTES + "user:carole:en-clair:1:*\n")]
+
+
+@scenario("rover_auth_file: rover.auth\nstart_without_bad_lines: true\n", *FAUTIFS)
+def fichiers_fautifs(travail, proc):
+    r = subprocess.run([str(racine / "build/test/caster"), "-c", str(Path(travail) / "caster.yaml"), "--check"],
+                       capture_output=True, timeout=20)
+    s.verifie(r.returncode == 1, f"le contrôle avant mise en service refuse ces fichiers : code {r.returncode}")
+    sortie = s.journal(travail, "sortie.txt")
+    s.verifie(sortie.count("ignorée : ") == 5 and "en-clair" not in sortie, "chaque ligne ignorée est annoncée")
+    ok = "HTTP/1.1 200 OK"
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    s.verifie(b2 is not None, "démarré : une base est acceptée")
+    s.verifie(rover("127.0.0.91", "alice", "mdp-rover-alice") == ok, "un compte sain est servi")
+    s.verifie(rover("127.0.0.91", "carole", "en-clair") == "HTTP/1.1 401 Unauthorized", "le compte fautif est refusé")
+    s.verifie(reponse("127.0.0.99", b"GET / HTTP/1.0\r\n\r\n") == b"", "les blocages lisibles restent appliqués")
+    s.verifie(base("127.0.0.51", "JOK1", "mdp-essai-joker") is None,
+              "bases : mot de passe commun suspendu tant qu'une ligne est perdue")
+    tous = ["sourcetable", "source.auth", "blocklist", "rover_auth"]
+    r = api("reload", "x=")
+    s.verifie(r == {"result": 1, "kept": tous}, f"rechargement : les quatre fichiers gardés sont nommés : {r}")
+    # Corrigés l'un après l'autre : la réponse ne nomme que ceux qui restent.
+    propres = {"sourcetable.dat": s.SOURCETABLE, "source.auth": AUTH, "blocklist": "", "rover.auth": COMPTES}
+    for k, (nom, contenu) in enumerate(propres.items()):
+        (Path(travail) / nom).write_text(contenu)
+        r, reste = api("reload", "x="), tous[k + 1:]
+        s.verifie(r == ({"result": 1, "kept": reste} if reste else {"result": 0}), f"{nom} corrigé : {r}")
+    s.verifie(base("127.0.0.51", "JOK1", "mdp-essai-joker") is not None, "mot de passe commun rendu")
+    (Path(travail) / "caster.yaml").write_text("listen: non\n")
+    s.verifie(api("reload", "x=") == {"result": -1}, "réglages refusés : toujours -1")
+
+
 def jouer(noms):
     for nom in noms:
         config, autres, fonction = cas[nom]

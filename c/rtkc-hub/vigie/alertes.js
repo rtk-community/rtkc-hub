@@ -92,6 +92,7 @@
     ["ppp:silent:", "PPP sans solution", "PPP without solution"], ["hybrid:inconsistent:", "Désaccord RTK et PPP", "RTK and PPP disagree"],
     ["fleet:", "Mode commun", "Common mode"], ["base:register:", "Nouvelle base en validation", "New base awaiting validation"],
     ["watch:moved:", "Antenne déplacée", "Antenna moved"], ["caster:down", "Caster arrêté", "Caster down"],
+    ["caster:fichier_refuse", "Fichier refusé par le caster", "File refused by the caster"],
     ["frontal:down", "Frontal arrêté", "Front end down"], ["dns-repartition:", "DNS dynamique", "Dynamic DNS"],
     ["survey-request:", "Nouvelle moyenne demandée par la Station", "New average requested by the Station"]
   ];

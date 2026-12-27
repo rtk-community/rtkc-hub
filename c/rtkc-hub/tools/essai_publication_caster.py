@@ -60,6 +60,24 @@ def essai(h, racine, url):
                     {'mountpoint': 'B1', 'identifier': 'Base 1', 'country': 'FRA',
                      'lat': 45.0, 'lon': 3.0, 'state': 'active'}, jeton=jeton)
     verifier(st in (200, 201), 'création de B1')
+    # Chaque champ d'une fiche va dans la table des bases : une valeur que le caster ne lirait pas est refusée.
+    fiche = "SELECT identifier, country, network, lat, lon FROM bases WHERE mountpoint='B1'"
+    saine, nb = sql(fiche), appels()
+    for corps in ({'identifier': 'Ferme\x01'}, {'identifier': 'Ferme\x7f'}, {'country': 'F\bA'}, {'network': 'a\nb'},
+                  {'identifier': 'n' * 101}, {'lat': 90.1}, {'lat': 1e300}, {'lon': -180.5}, {'identifier': 'Bon', 'lon': 1e70}):
+        st, _ = requete(h.port, 'PATCH', '/api/v1/bases/B1', corps, jeton=jeton)
+        st2, _ = requete(h.port, 'POST', '/api/v1/bases', {'mountpoint': 'B2', **corps}, jeton=jeton)
+        verifier((st, st2) == (400, 400), f'fiche refusée à la modification et à la création : {ascii(corps)[:40]}')
+    verifier(sql(fiche) == saine and sql('SELECT count(*) FROM bases') == '1' and appels() == nb,
+             'aucune valeur refusée enregistrée')
+    st, _ = requete(h.port, 'PATCH', '/api/v1/bases/B1', {'identifier': 'Été « 1 »', 'lat': -90, 'lon': 180}, jeton=jeton)
+    verifier(st == 200, 'accents et bornes exactes acceptés')
+    # Valeurs déjà enregistrées avant ce contrôle : neutralisées dans le fichier.
+    sql("UPDATE bases SET identifier = 'Base' || chr(1) || '1', lat = 1e300, lon = 3 WHERE mountpoint = 'B1'")
+    st, _ = recharger()
+    verifier(st == 200 and ligne_b1(fichiers()).startswith(b'STR;B1;Base 1;')
+             and b';0.0000;3.0000;' in ligne_b1(fichiers()), 'ancienne fiche fautive : ligne lisible par le caster')
+    sql("UPDATE bases SET identifier = 'Base 1', lat = 45 WHERE mountpoint = 'B1'")
     st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': ['B1']}, jeton=jeton)
     avant = fichiers()
     verifier(st == 200 and doc['caster_reloaded'] and b'no-near' in ligne_b1(avant)
@@ -122,6 +140,15 @@ def essai(h, racine, url):
     verifier(all(apres[n][1] != avant[n][1] for n in NOMS) and propre()
              and b'no-near' not in ligne_b1(apres) and b'public:*\n' in apres['rover.auth'][1],
              'quatre nouveaux contenus cohérents en attente de reprise')
+    retour.write_text('{"result":1,"kept":["sourcetable","rover_auth"]}')
+    for demande in (sans_regenerer, recharger):
+        st, doc = demande()
+        verifier(st == 502 and '(sourcetable.dat), comptes des rovers (rover.auth)' in str(doc) and marqueur.is_file()
+                 and heure() == date and fichiers() == apres, 'fichiers gardés par le caster : nommés, rechargement toujours dû')
+    st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': []}, jeton=jeton)
+    verifier(st == 200 and doc['caster_reloaded'] is False and 'rover.auth' in doc['caster_error'],
+             'réglage enregistré, mais jamais annoncé comme pris en compte')
+    nb += 3
     retour.write_text('{"result":"inconnu"}')
     st, _ = recharger()
     verifier(st == 502 and marqueur.is_file() and heure() == date and fichiers() == apres,

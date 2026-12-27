@@ -21,18 +21,20 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
 (
     cd "$travail/essais"
     make -s -j2 build/test/caster build/test/caster-reprise build/test/test_reprise \
-        build/test/test_config build/test/test_schema build/test/test_bannissement build/test/resolveur.so build/test/minuterie.so
+        build/test/test_config build/test/test_schema build/test/test_bannissement build/test/test_fichiers \
+        build/test/resolveur.so build/test/minuterie.so
     build/test/test_reprise
     build/test/test_config
     build/test/test_schema
     build/test/test_bannissement
+    build/test/test_fichiers
     sh tests/binaire.sh build/test/caster
     # La configuration livrée passe le contrôle, et une clé ajoutée au schéma y est connue.
     build/test/caster -c "$ici/../../deploy/caster/caster.yaml" --check-migration > "$travail/livree"
     grep -q ' : near_respect_rights — active$' "$travail/livree"
     grep -q ' : max_clients_per_address — active$' "$travail/livree"
     grep -q ' : ban_address_failures — active$' "$travail/livree"
-    for cle in connections_memory_max http_request_max_size dead_peer_timeout session_takeover; do
+    for cle in connections_memory_max http_request_max_size dead_peer_timeout session_takeover start_without_bad_lines; do
         grep -q " : $cle — active\$" "$travail/livree"
     done
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster

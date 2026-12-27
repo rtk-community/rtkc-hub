@@ -566,11 +566,15 @@ Probes, coverage and per-position decision are displayed there.
 <a id="alerts"></a>
 ## 11. Alerts, reports, statistics and server
 
-- **Alerts**: one per key (`caster:down`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alerts**: one per key (`caster:down`, `caster:fichier_refuse`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
   `frontal:…`…).
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
     disappears.
+  - **File refused by the caster**: the hub saved a change (base, rover account, blocked address…), but
+    the caster could not read the named file and keeps the previous version. The change is therefore not
+    applied; the hub tries again every minute. The faulty line is in the caster log
+    (`docker compose logs caster`).
   - An **event** alert (security, automatic action of the surveillance) does not resolve by
     itself: acknowledging it marks it as seen.
   - Thresholds set in `.env`: silent base after `ALERT_SILENT_AFTER_S` seconds (default 60),
