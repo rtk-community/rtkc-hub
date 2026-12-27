@@ -266,6 +266,25 @@ def fige_puis_retard_voisin(travail, proc):
         s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "figée puis en retard, aucun détour")
 
 
+def retour_arriere(travail, proc):
+    # L'heure de BASE1 recule de 1000 s (rejeu, récepteur relancé) puis avance normalement.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        cadencer(a, b, 1000, 45)
+        s.verifie(set(bases(r)) == {7}, "heure en recul qui avance : base gardée")
+
+
+def boucle_courte(travail, proc):
+    # Huit époques rejouées sans fin : la base n'avance pas.
+    with source(1) as a, source(2) as b, client() as r:
+        depart = gps()
+        for i in range(45):
+            a.sendall(s.msm_essai(1077, False, epoch=(depart + i % 8 * 1000) % 604800000))
+            b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+            time.sleep(1)
+        s.verifie(bases(r)[-1:] == [8], "boucle de huit époques, base quittée")
+
+
 def seule(base, station, age, duree):
     """Une époque par seconde d'une seule base, l'autre muette."""
     for _ in range(duree):
@@ -387,7 +406,8 @@ def table_voisine():
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, trou_retard)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
-                 trou_fige, reprise_lente, premiere_epoque, epoque_unique, repetitions, lente, *VOISINES):
+                 retour_arriere, boucle_courte, trou_fige, reprise_lente, premiere_epoque, epoque_unique, repetitions,
+                 lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)

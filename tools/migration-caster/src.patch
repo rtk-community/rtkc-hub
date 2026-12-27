@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..8c31eb9 100644
+index 9552447..a4a8f35 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
@@ -456,7 +456,7 @@ index 9552447..8c31eb9 100644
 +	return true;
 +}
 +
-@@ -332,0 +443,153 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +443,173 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 +// Les auxiliaires alimentent le constat de silence sans prouver une progression.
 +// La liaison directe ne dépend jamais de cette préférence.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -498,6 +498,22 @@ index 9552447..8c31eb9 100644
 +	}
 +}
 +
++// Heure repartie en arrière (rejeu, récepteur relancé) : trois époques qui avancent sur 10 s
++// au moins refont la référence. Une courte boucle rejouée n'y arrive pas.
++[[nodiscard]] static bool recul_etabli(struct epoque_suivie *m, unsigned int ms, unsigned int periode,
++				       time_t maintenant)
++{
++	unsigned int pas = (ms % periode + periode - m->recul % periode) % periode;
++	if (m->reculs == 0 || pas > 60000) {
++		m->reculs = 1;
++		m->debut_recul = maintenant;
++	} else if (pas > 0 && m->reculs < 3) {
++		m->reculs++;
++	}
++	m->recul = ms;
++	return m->reculs >= 3 && maintenant - m->debut_recul >= 10;
++}
++
 +// Secondes sans époque nouvelle admises avant le constat, et entre deux époques d'une reprise.
 +// Tolérer notamment une observation toutes les 30 s, même entre des 1005 à 1 Hz.
 +// Après une seule époque, la cadence reste inconnue : attendre 90 s, sauf si elle est répétée.
@@ -525,12 +541,16 @@ index 9552447..8c31eb9 100644
 +		unsigned int periode = e->sans_jour || b->epoques[k].sans_jour ? 86400000U : 604800000U;
 +		unsigned int delta = (e->ms % periode + periode - b->epoques[k].ms % periode) % periode;
 +		bool premiere = !b->epoques[k].connue || b->epoques[k].station != e->station;
++		if (!premiere && delta >= periode / 2) {
++			premiere = recul_etabli(&b->epoques[k], e->ms, periode, maintenant);
++		}
 +		// Des archives répétées, des fragments ou un retour en arrière ne rafraîchissent pas la base.
 +		if (premiere || (delta > 0 && delta < periode / 2)) {
 +			b->epoques[k].connue = true;
 +			b->epoques[k].station = e->station;
 +			b->epoques[k].ms = e->ms;
 +			b->epoques[k].sans_jour = e->sans_jour;
++			b->epoques[k].reculs = 0;
 +			if (!premiere) {
 +				if (delta <= 30000) {
 +					b->progression = true;
@@ -610,12 +630,12 @@ index 9552447..8c31eb9 100644
 +	}
 +}
 +
-@@ -391,0 +655,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +675,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +666,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +686,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -624,12 +644,12 @@ index 9552447..8c31eb9 100644
 +		if (r->filtre != nullptr) {
 +			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +671 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +691 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +674 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +694 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +681,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +701,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
@@ -637,7 +657,7 @@ index 9552447..8c31eb9 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..47c896b 100644
+index 023807e..a524b68 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,6 @@ struct vbs_sortie {
@@ -653,16 +673,18 @@ index 023807e..47c896b 100644
 +	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
 @@ -207,0 +216 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +260,8 @@ struct base_vivante {
+@@ -250,0 +260,10 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
-+	struct {
++	struct epoque_suivie {
 +		unsigned int ms, station;
 +		bool connue, sans_jour;
++		unsigned int recul, reculs; // époques en arrière de `ms` : la dernière, et leur nombre
++		time_t debut_recul;
 +	} epoques[7]; // une échelle et un passage de semaine par constellation
 +	time_t debut_constat, debut_retard, derniere_avance, derniere_fraiche;
 +	unsigned int repetitions, retards, reprises, ponctuelles, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
-@@ -470,0 +488,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +490,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
