@@ -253,6 +253,19 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         # Sur la même demande, un autre nom saisi crée une base.
         accepter('Duo', i, 'BOIS-EST', True)
 
+    def reattribuee():
+        """Un nouveau mot de passe confie la base à un autre équipement, même coupé ensuite."""
+        accepter('Premiere', demande('Premiere', 'CEDRE'), 'CEDRE', True)
+        retirer('CEDRE')
+        verifier(gestion('bases/CEDRE/credentials', {})['password'], 'nouveau mot de passe de publication')
+        retirer('CEDRE', 'password')
+        i = demande('Premiere', 'CEDRE')
+        b = carte(i)['existing_bases'][0]
+        verifier(not b['linked'] and 'unlinked' not in b, f'base réattribuée non proposée à l’ancienne Station : {b}')
+        rep = gestion(f'pairing{i}/accept', {'mountpoints': ['CEDRE'], 'create': True})
+        verifier(rep['mountpoints'] == ['CEDRE-2'] and rep['created_base'], 'un accord crée une autre base')
+        station('Premiere', i + '/confirm', {})
+
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())
         critere = "version = 198 AND description = 'station deliee'"
@@ -263,7 +276,8 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
 
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
-                 lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom):
+                 lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
+                 reattribuee):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:
