@@ -11,6 +11,8 @@
 # « make -C c/rtkc-hub essai-image » relit les COPY ci-dessous et démarre le hub avec eux.
 #
 #   docker build -f deploy/docker/hub.Dockerfile -t rtkc-hub/hub:local .
+# Récupérer séparément les symboles de cette construction avec la cible diagnostic.
+# Voir docs/exploitation/symboles-hub.md. Aucun changement de CFLAGS.
 # Image de base épinglée par empreinte (index multi-architecture), relevée le 22/12/2026 ;
 # version lisible : debian:trixie-slim (Debian 13 « trixie »).
 # Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
@@ -36,6 +38,12 @@ RUN rm -rf c/rtkc-hub/build \
  && cp mh-ppp /out/gnss-ppp && cp mh-ssr /out/gnss-ssr && cp mh-gnss-sim /out/gnss-sim \
  && cp mh-hubctl /out/hubctl && cp mh-host /out/hub-host \
  && cp mh-mcp /out/rtkc-mcp
+
+COPY deploy/docker/symboles-hub.sh /src/symboles-hub.sh
+RUN sh /src/symboles-hub.sh /out /diagnostic "$(cat /src/c/rtkc-hub/VERSION)"
+
+FROM scratch AS diagnostic
+COPY --from=construction /diagnostic/ /
 
 # debian:trixie-slim (Debian 13), même empreinte que la construction.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
