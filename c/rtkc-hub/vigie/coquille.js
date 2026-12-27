@@ -1175,10 +1175,12 @@ var Vigie = (function () {
     document.addEventListener("click", function (ev) {
       var p = document.getElementById("compte-panneau");
       if (p && !p.contains(ev.target)) { p.parentNode.remove(); }
-      if (ev.target.closest && ev.target.closest("[data-maj-recharger]")) { location.reload(); }
+      var fermer = function () { try { (maj.vue.debut ? localStorage : sessionStorage).setItem("rtkc.maj.fermee", maj.vue.debut || maj.vue.etat); } catch (e) { maj.vue = null; } };
+      // Recharger suffit : le résultat est lu, il ne revient pas sur la page rechargée.
+      if (ev.target.closest && ev.target.closest("[data-maj-recharger]")) { fermer(); location.reload(); return; }
       if (ev.target.closest && ev.target.closest("[data-maj-fermer]")) {
         if (maj.vue.perdue) { maj.vue.perdue = null; garderMaj(); }
-        else { try { (maj.vue.debut ? localStorage : sessionStorage).setItem("rtkc.maj.fermee", maj.vue.debut || maj.vue.etat); } catch (e) { maj.vue = null; } }
+        else { fermer(); }
         poserMaj();
         var titre = blocVisible().querySelector("main h1");
         if (titre) { titre.tabIndex = -1; titre.focus({ preventScroll: true }); }

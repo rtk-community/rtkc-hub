@@ -28,7 +28,8 @@ button:hover{filter:brightness(1.12)}
 }
 .tabs{display:flex;gap:2px;flex-wrap:wrap;padding:0 8px}
 .tabs .fonctions,.index-barre button{font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;padding:0 14px;cursor:pointer;background:var(--ink);color:var(--bg)}
-.tabs .fonctions{align-self:center;margin-right:8px}
+.tabs .fonctions{align-self:center;margin-right:8px;font-size:14px;font-weight:500;background:transparent;color:var(--mut);border:1px solid var(--line)}
+.tabs .fonctions:hover{color:var(--ink)}
 .index-fonctions{width:min(1060px,96vw);max-height:90dvh;padding:0;overscroll-behavior:contain;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:16px}
 .index-fonctions::backdrop{background:rgba(0,0,0,.58)}
 .index-barre{position:sticky;top:0;padding:14px;display:flex;gap:8px;background:var(--p);border-bottom:1px solid var(--line)}

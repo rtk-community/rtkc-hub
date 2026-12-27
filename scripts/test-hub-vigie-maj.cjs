@@ -197,8 +197,9 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       eq([s.h.pages, await champ.inputValue()], [1, 'Saisie en cours'], 'hub revenu : résultat montré, page jamais rechargée, saisie gardée');
       await s.bloc.locator('[data-maj-recharger]').click();
       await s.page.waitForFunction(() => document.readyState === 'complete');
-      await s.b.waitFor();
-      eq(s.h.pages, 2, '« Recharger la page » la recharge');
+      await s.bloc.locator('main h1').first().waitFor();
+      await s.page.clock.runFor(1000);
+      eq([s.h.pages, await s.b.count()], [2, 0], '« Recharger la page » la recharge, et le bandeau ne revient pas');
       await s.fermer();
     }
     { // hub muet sans qu'on l'attende ; page suivante ouverte : dernier état montré tout de suite
