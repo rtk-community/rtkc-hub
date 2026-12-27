@@ -192,3 +192,122 @@ index 32f7e96..bdab14a 100644
 +
 @@ -4583,0 +4679 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
+diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
+index 862ed25..d834e93 100644
+--- a/docs/contrats/caster-yaml.schema.json
++++ b/docs/contrats/caster-yaml.schema.json
+@@ -1176 +1176 @@
+-      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
++      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
+@@ -1549,0 +1550,12 @@
++    "ban_address_failures": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 100000,
++      "default": 0,
++      "description": "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures.",
++      "x-groupe": "acces",
++      "x-onglet": "acces",
++      "x-sous-onglet": "blocage",
++      "x-application": "rechargement",
++      "x-unite": "échecs"
++    },
+@@ -1561,0 +1574,12 @@
++    "max_clients_per_address": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 10000000,
++      "default": 0,
++      "description": "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement",
++      "x-unite": "connexions"
++    },
+diff --git a/tests/test_bannissement.c b/tests/test_bannissement.c
+index a8fb2f2..d539a98 100644
+--- a/tests/test_bannissement.c
++++ b/tests/test_bannissement.c
+@@ -468,0 +469,45 @@ static void essai_hasard(void)
++// Couples (adresse, compte) : chacun son compte d'échecs, liste et levée (page `bans` de l'API).
++static void essai_comptes_liste_et_levee(void)
++{
++	struct bannissement b;
++	VERIFIE(ban_init(&b, 8, 100, &DEFAUT));
++	struct adresse a = ip("192.0.2.1");
++	struct adresse voisine = ip("192.0.2.2");
++	for (int k = 0; k < 4; k++) {
++		VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:alice", 1000), 0);
++		VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:bob", 1000), 0);
++	}
++	VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:alice", 1000), 60);
++	VERIFIE(ban_actif_compte(&b, &a, "r:alice", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:bob", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:alic", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:alice2", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &voisine, "r:alice", 2000, nullptr));
++	VERIFIE(!ban_actif(&b, &a, 2000, nullptr)); // l'adresse entière n'est pas bannie
++	// Nom trop long : son début, jamais une lecture au-delà.
++	char nom[2 * BAN_COMPTE_MAX];
++	memset(nom, 'x', sizeof nom - 1);
++	nom[sizeof nom - 1] = '\0';
++	for (int k = 0; k < 5; k++) {
++		(void)ban_echec_compte(&b, &a, nom, 3000);
++	}
++	nom[BAN_COMPTE_MAX] = '\0';
++	VERIFIE(ban_actif_compte(&b, &a, nom, 3000, nullptr));
++	struct ban_vue v[2];
++	VERIFIE_ENTIERS(ban_lister(&b, 3000, v, 2), 2);
++	VERIFIE_ENTIERS(strlen(v[0].compte), BAN_COMPTE_MAX); // le plus récent d'abord
++	VERIFIE(strcmp(v[1].compte, "r:alice") == 0 && v[1].fin_ms == 61000 && v[1].niveau == 1);
++	VERIFIE_ENTIERS(ban_lister(&b, 3000, v, 1), 2); // plus que de places : le total quand même
++	VERIFIE_ENTIERS(ban_lister(&b, 100000, v, 2), 0);
++	struct adresse cle;
++	VERIFIE_ENTIERS(ban_lister(&b, 3000, v, 2), 2);
++	uint64_t id = v[1].id;
++	VERIFIE(!ban_lever(&b, 999, 3000, &cle));
++	VERIFIE(ban_lever(&b, id, 3000, &cle) && adresse_egale(&cle, &a));
++	VERIFIE(!ban_lever(&b, id, 3000, &cle));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:alice", 3000, nullptr));
++	VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:alice", 3000), 0); // échecs et durée oubliés
++	VERIFIE(ban_coherente(&b));
++	ban_liberer(&b);
++}
++
+@@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
++	ESSAI(essai_comptes_liste_et_levee);
+diff --git a/tests/test_config.c b/tests/test_config.c
+index cb2543c..c8a76cb 100644
+--- a/tests/test_config.c
++++ b/tests/test_config.c
+@@ -437,0 +438,2 @@ static void essai_extensions(void)
++		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
++		VERIFIE_ENTIERS(c.ban_address_failures, 0);
+@@ -451,0 +454,2 @@ static void essai_extensions(void)
++	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
+diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
+index a0ce649..81b2e9b 100644
+--- a/docs/contrats/admin-api.md
++++ b/docs/contrats/admin-api.md
+@@ -191,0 +192,11 @@ numérique ou absent, p10). Même défaut : connexion laissée ouverte après la
++### 2.6 `GET /adm/api/v1/bans` et `POST /adm/api/v1/unban` — bannissements (extension)
++
++`bans` : `{ "total": 2, "bans": [ {"id": 1, "kind": "account", "ip": "198.51.100.7", "role": "rover",
++"account": "alice", "seconds": 42, "count": 1} ] }`, les plus récents d'abord, 1 000 au plus. `kind` :
++`address` (adresse entière) ou `account` (un compte depuis cette adresse) ; `role` : `rover`, `source`,
++`admin`, ou `null` pour une adresse ; `account` : `null` si le caster ne connaît pas ce compte ; `seconds` :
++temps restant ; `count` : bannissements de suite.
++
++`unban` : corps `user=…&password=…&id=N&kind=address` (ou `account`). Réponse `{"result": 1}` si ce
++bannissement a été levé, `{"result": 0}` sinon (déjà fini).
++
+diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
+index 1b876bc..e68c42b 100644
+--- a/docs/contrats/caster-yaml.md
++++ b/docs/contrats/caster-yaml.md
+@@ -107,0 +108 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
++| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
+@@ -108,0 +110 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
++| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus) |

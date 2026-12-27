@@ -21,16 +21,19 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
 (
     cd "$travail/essais"
     make -s -j2 build/test/caster build/test/caster-reprise build/test/test_reprise \
-        build/test/test_config build/test/test_schema build/test/resolveur.so build/test/minuterie.so
+        build/test/test_config build/test/test_schema build/test/test_bannissement build/test/resolveur.so build/test/minuterie.so
     build/test/test_reprise
     build/test/test_config
     build/test/test_schema
+    build/test/test_bannissement
     sh tests/binaire.sh build/test/caster
     # La configuration livrée passe le contrôle, et une clé ajoutée au schéma y est connue.
     build/test/caster -c "$ici/../../deploy/caster/caster.yaml" --check-migration > "$travail/livree"
     grep -q ' : near_respect_rights — active$' "$travail/livree"
+    grep -q ' : max_clients_per_address — active$' "$travail/livree"
+    grep -q ' : ban_address_failures — active$' "$travail/livree"
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
-    # Service entier du caster adapté, et tous les scénarios NEAR, MSM et VBS de ce dossier. Ils
+    # Service entier du caster adapté, et tous les scénarios NEAR, MSM, VBS et d'accès de ce dossier. Ils
     # attendent surtout : ensemble, sur des ports distincts, environ six minutes.
     port=${CASTER_ESSAI_PORT:-24200}
     lancer() {
@@ -41,6 +44,7 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     lancer "$port" "$ici/essai_continuite.py" "$travail/essais" # et les ports suivants, dix par scénario
     lancer $((port + 400)) "$ici/essai_selection.py" "$travail/essais"
     lancer $((port + 410)) tests/service.py build/test/caster
+    lancer $((port + 420)) "$ici/essai_acces.py" "$travail/essais" # et les ports suivants, dix par scénario
     code=0
     for l in $lances; do
         wait "${l%%:*}" || code=1

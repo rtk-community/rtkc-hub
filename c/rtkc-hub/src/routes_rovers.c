@@ -464,7 +464,7 @@ void mh_h_rovers_create_block(mh_ctx *c)
 				f[3].present ? json_integer(f[3].i) : json_null(), "dropped_sessions", dropped);
 	if (det && s < 0)
 		json_object_set_new(det, "caster_pending", json_string(err));
-	if (log_action(c, db, &u, quota == 0 ? "bloquer" : "limiter", prefix.data, reason.data, det) != 0)
+	if (log_action(c, db, &u, quota == 0 ? "bloquer" : quota == MH_BLOC_SANS_LIMITE ? "exempter" : "limiter", prefix.data, reason.data, det) != 0)
 		goto fields;
 	json_t *rep = json_pack("{s:I,s:s,s:I,s:b,s:O,s:b}", "id", (json_int_t)id, "prefix", prefix.data, "quota",
 				(json_int_t)quota, "reloaded", s == 1, "dropped_sessions", dropped, "caster_pending",
@@ -534,6 +534,103 @@ void mh_h_rovers_lift_block(mh_ctx *c)
 		}
 	}
 	free(prefix);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* Bannissements en cours du caster (page `bans` de son API d'administration) : adresses bannies et
+ * comptes écartés d'une adresse après des mots de passe faux. Lus en direct, jamais enregistrés.
+ * 0, ou -1 et l'erreur écrite. */
+static int lire_bannissements(mh_ctx *c, json_t **out)
+{
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	json_t *v = mh_mapi_get(&c->app->cfg, "bans", &b) == 0 && !mh_buf_failed(&b) && b.len > 0
+			? mh_json_parse_serde(b.data, b.len) : nullptr;
+	mh_buf_free(&b);
+	if (json_is_array(json_object_get(v, "bans")) && json_is_integer(json_object_get(v, "total"))) {
+		*out = v;
+		return 0;
+	}
+	json_decref(v);
+	mh_api_error(c, MH_E_CASTER, nullptr, "liste des bannissements illisible", 0);
+	return -1;
+}
+
+/* GET /api/v1/moderation/bans */
+void mh_h_c_seul_moderation_bannissements(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) == 0) {
+		json_t *v;
+		if (mh_staff(c, &u) && lire_bannissements(c, &v) == 0)
+			mh_resp_json(c, 200, v);
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
+}
+
+/* POST /api/v1/moderation/bans/{id}/lift {kind} : `kind` « address » ou « account ». */
+void mh_h_c_seul_moderation_bannissement_lever(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[1] = {{.name = "kind", .type = MH_T_STR}};
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	int64_t id;
+	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "LiftBan", f, 1) != 0)
+		goto done;
+	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
+		goto fields;
+	bool compte = f[0].len == 7 && !memcmp(f[0].s, "account", 7);
+	if (!compte && !(f[0].len == 7 && !memcmp(f[0].s, "address", 7))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "kind : address ou account attendu", 0);
+		goto fields;
+	}
+	json_t *liste;
+	if (lire_bannissements(c, &liste) != 0)
+		goto fields;
+	json_t *b = nullptr, *x;
+	size_t k;
+	json_array_foreach(json_object_get(liste, "bans"), k, x) {
+		const char *genre = json_string_value(json_object_get(x, "kind"));
+		if (json_integer_value(json_object_get(x, "id")) == id && genre && !strcmp(genre, f[0].s))
+			b = x;
+	}
+	const char *ip = json_string_value(json_object_get(b, "ip"));
+	char extra[64], err[512];
+	snprintf(extra, sizeof extra, "&id=%" PRId64 "&kind=%s", id, compte ? "account" : "address");
+	mh_buf rep;
+	mh_buf_init(&rep, 0);
+	if (!ip) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0); /* déjà fini, ou déjà levé */
+	} else if (mh_mapi_post_err(&c->app->cfg, "unban", extra, &rep, err, sizeof err) != 0) {
+		mh_api_error(c, MH_E_CASTER, nullptr, err, 0);
+	} else {
+		json_t *v = mh_json_parse_serde(rep.data ? rep.data : "", rep.len);
+		bool leve = json_integer_value(json_object_get(v, "result")) == 1;
+		json_decref(v);
+		json_t *det = json_pack("{s:s,s:O?,s:O?}", "kind", f[0].s, "role", json_object_get(b, "role"), "account",
+					json_object_get(b, "account"));
+		if (!leve) {
+			json_decref(det);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		} else if (log_action(c, db, &u, "lever_bannissement", ip, nullptr, det) == 0) {
+			mh_resp_json(c, 200, json_pack("{s:I,s:b,s:s}", "id", (json_int_t)id, "lifted", true, "ip", ip));
+		}
+	}
+	mh_buf_free(&rep);
+	json_decref(liste);
+fields:
+	mh_fields_free(f, 1);
 done:
 	mh_user_free(&u);
 out:

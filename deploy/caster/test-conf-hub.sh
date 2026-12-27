@@ -51,6 +51,41 @@ export CASTER_CONF_YAML="$t/absent.yaml"
 caster_yaml_effectif > "$t/sortie" 2> /dev/null
 verifier 'cmp -s "$t/sortie" "$depot"' 'copie du hub absente : caster.yaml du dépôt tel quel'
 
+# Adresses du hub : l'entrypoint entier, ses chemins ramenés dans un répertoire privé. Table de routage
+# fabriquée : « frontal » 10.9.8.0/29, réseau interne 172.18.0.0/16, route par défaut, autre réseau joint
+# par une passerelle.
+mkdir "$t/etc" "$t/etc/generated"
+cp "$racine"/deploy/caster/{sourcetable.header,blocklist} "$depot" "$t/etc/"
+sed "s|/etc/rtkc|$t/etc|g" "$racine/deploy/caster/entrypoint.sh" > "$t/entrypoint.sh"
+{
+  echo 'Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT'
+  echo 'eth0 00000000 010012AC 0003 0 0 0 00000000 0 0 0'
+  echo 'eth0 000012AC 00000000 0001 0 0 0 0000FFFF 0 0 0'
+  echo 'eth1 0008090A 00000000 0001 0 0 0 F8FFFFFF 0 0 0'
+  echo 'eth0 0000A8C0 010012AC 0003 0 0 0 00FFFFFF 0 0 0'
+} > "$t/route"
+demarrer_entrypoint() { # arguments : VARIABLE=valeur
+  env -u CASTER_CONF_YAML -u CASTER_YAML_DEPOT MAPI_PASSWORD=factice FRONTAL_SUBNET_PREFIX=10.9.8 \
+    FRONTAL_ROUTE_FILE="$t/route" "$@" sh "$t/entrypoint.sh" true > /dev/null 2>&1
+}
+demarrer_entrypoint
+if python3 -I - "$t/etc/generated/caster.yaml" << 'FIN'
+import ipaddress, re, sys
+texte = open(sys.argv[1]).read()
+bloc = re.search(r'^hub_addresses:\n((?:  - .*\n)+)', texte, re.M).group(1)
+reseaux = [ipaddress.ip_network(l.split()[-1]) for l in bloc.splitlines()]
+def hub(ip): return any(ipaddress.ip_address(ip) in r for r in reseaux)
+assert all(map(hub, ('10.9.8.3', '172.18.0.2', '172.18.0.200', '172.18.37.1', '172.18.255.254'))), reseaux
+assert not any(map(hub, ('172.18.0.1', '10.9.8.1', '10.9.8.2', '172.31.254.3', '172.19.0.2', '192.168.0.5',
+                         '8.8.8.8'))), reseaux
+assert re.search(r'^max_clients_per_address: 1000$', texte, re.M)
+FIN
+then ok 'adresses du hub : back-office et réseau interne, sans la passerelle'; else ko 'adresses du hub'; fi
+demarrer_entrypoint HUB_CASTER_MAX_PER_ADDRESS=250
+verifier 'grep -qx "max_clients_per_address: 250" "$t/etc/generated/caster.yaml"' 'limite par adresse réglée dans .env'
+demarrer_entrypoint HUB_CASTER_MAX_PER_ADDRESS=beaucoup
+verifier 'grep -qx "max_clients_per_address: 1000" "$t/etc/generated/caster.yaml"' 'limite par adresse illisible : valeur du dépôt'
+
 # Copie du hub : bloc changé (port 2102 de plus), et une ligne hors bloc modifiée qui ne doit pas compter.
 sed '/^# début : géré par le hub$/a\    - port: 2102 # essai-bloc-du-hub' "$depot" > "$t/conf.yaml"
 printf '# ligne hors bloc, ignorée\n' >> "$t/conf.yaml"

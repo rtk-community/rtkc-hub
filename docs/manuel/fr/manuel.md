@@ -402,7 +402,10 @@ ITRF2020 et ETRF2000.
 - **Rovers › Modération** : signalements (GGA absente ou invalide, saut, hors couverture, GGA
   figée, sessions multiples, reconnexions), **couper** une session, **bloquer** ou **limiter** un
   préfixe d'adresses (écrit dans la blocklist du caster ; /16 au plus large en IPv4, /32 en IPv6),
-  journal.
+  journal. La carte **Écartés après des mots de passe faux** montre les comptes et les adresses que le
+  caster refuse en ce moment, et le temps restant ; **Lever un bannissement** les remet en service tout
+  de suite. Un appareil qui se trompe n'écarte que son compte, pas ses voisins de la même adresse. Pour
+  un réseau de confiance, **Bloquer des adresses** avec `-1` session permise : jamais limité ni banni.
 - **Rovers › Appareils et applications** : appareils reconnus (jetons `rv1`, identifiants NTRIP
   propres), applications de flotte (jetons `ra1`), message de l'opérateur aux rovers.
 - **Vie privée** : positions arrondies à 100 m dans les listes et la carte, 10 m dans le détail

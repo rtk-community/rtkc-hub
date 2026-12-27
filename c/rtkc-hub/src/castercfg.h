@@ -28,6 +28,9 @@ NODISCARD bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out);
 /* prefix_contains */
 NODISCARD bool mh_prefix_contains(const char *prefix, size_t pn, const char *ip, size_t in);
 
+/* Quota d'ip_blocks d'une adresse sans limite et jamais bannie en entier par le caster, écrit « -1 »
+ * dans la blocklist. La base et l'API refusent les nombres négatifs. */
+#define MH_BLOC_SANS_LIMITE 2147483647
 /* render, render_blocklist : 0, ou -1 et un message dans err. */
 NODISCARD int mh_caster_render(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *auth, char *err,
 			       size_t el);

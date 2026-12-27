@@ -400,7 +400,10 @@ ITRF2020 and ETRF2000.
 - **Rovers › Moderation**: flags (missing or invalid GGA, jump, out of coverage, frozen
   GGA, multiple sessions, reconnections), **disconnect** a session, **block** or **rate-limit** an
   address prefix (written to the caster's blocklist; /16 at the widest in IPv4, /32 in IPv6),
-  log.
+  log. The **Set aside after wrong passwords** card shows the accounts and addresses the caster is
+  refusing right now, with the time left; **Lift a ban** puts them back in service at once. A device
+  with a wrong password only sets its own account aside, not its neighbours on the same address. For a
+  trusted network, use **Block addresses** with `-1` sessions allowed: never limited nor banned.
 - **Rovers › Devices and applications**: registered devices (`rv1` tokens, dedicated NTRIP
   credentials), fleet applications (`ra1` tokens), operator message to rovers.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view

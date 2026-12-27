@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index 2888d54..0661f18 100644
+index 2888d54..4d036d3 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -20,7 +20,11 @@ index 2888d54..0661f18 100644
 -			i++;
 -		}
 +		size_t i = indice_champ(champs, nb_champs, p->cle);
-@@ -1653,0 +1661,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1292,0 +1300 @@ static const struct champ CHAMPS_RACINE[] = {
++	CHAMP(struct caster_config, ban_address_failures, T_ENTIER, 0, 100000, false),
+@@ -1293,0 +1302 @@ static const struct champ CHAMPS_RACINE[] = {
++	CHAMP(struct caster_config, max_clients_per_address, T_ENTIER, 0, 10000000, false),
+@@ -1653,0 +1663,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -31,7 +35,7 @@ index 2888d54..0661f18 100644
 +	return nullptr;
 +}
 +
-@@ -1711,6 +1728,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1730,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -43,34 +47,34 @@ index 2888d54..0661f18 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1946 +1962,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +1964,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1955 +1974 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +1976 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1965 +1983,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +1985,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1966,0 +1985 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +1987 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1967,0 +1987 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +1989 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1969 +1989 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +1991 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1972 +1992 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +1994 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1980 +2000 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2002 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1982 +2002 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2004 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1983,0 +2004,16 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2006,16 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -87,7 +91,7 @@ index 2888d54..0661f18 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-@@ -1986,0 +2023,104 @@ void config_liberer(struct caster_config *cfg)
+@@ -1986,0 +2025,104 @@ void config_liberer(struct caster_config *cfg)
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -112,7 +116,7 @@ index 2888d54..0661f18 100644
 +	// Seuls certains zéros éteignent une fonction. Les délais nuls, par exemple, ont un défaut.
 +	if (c->type == T_ENTIER) {
 +		static const char *const interrupteurs[] = {
-+			"ban_failures", "log_retention_days", "log_max_mb", "history_retention_days",
++			"ban_failures", "ban_address_failures", "max_clients_per_address", "log_retention_days", "log_max_mb", "history_retention_days",
 +			"history_max_mb", "clickhouse_ttl_days", "clickhouse_max_mb", "wasm_disable_after_errors",
 +		};
 +		for (size_t i = 0; i < NB(interrupteurs); i++) {
@@ -192,17 +196,35 @@ index 2888d54..0661f18 100644
 +	return ok && !ferror(f);
 +}
 +
+@@ -2140,0 +2283,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
++		if (cfg->ban_address_failures > 0) {
++			(void)fprintf(f, "  bannissement : par compte ; l'adresse entière après %lld échec(s)\n",
++				      (long long)cfg->ban_address_failures);
++		}
+@@ -2157,0 +2304,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
++	if (cfg->max_clients_per_address > 0) {
++		(void)fprintf(f, "  connexions par adresse : %lld au plus, sauf règle de la liste de blocage\n",
++			      (long long)cfg->max_clients_per_address);
++	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..8b6ef56 100644
+index e5d3c89..6cc1990 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
-@@ -298,0 +299,4 @@ struct caster_config {
+@@ -225,0 +226,4 @@ struct caster_config {
++	// 0 : ban_failures échecs bannissent l'adresse. Au-delà : ils n'écartent que le compte en
++	// cause depuis cette adresse ; l'adresse n'est bannie qu'après ce nombre d'échecs, tous
++	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
++	int64_t ban_address_failures;
+@@ -226,0 +231,2 @@ struct caster_config {
++	// Connexions d'une même adresse, sans règle de la liste de blocage pour elle (0 : sans limite).
++	int64_t max_clients_per_address;
+@@ -298,0 +305,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..96b792b 100644
+index 97c2d9a..e06dcf0 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -213,7 +235,23 @@ index 97c2d9a..96b792b 100644
 -	A_SANS_EFFET,   // lue et vérifiée, mais la fonction n'est pas encore servie
 -};
 -
-@@ -640,0 +634,18 @@ struct ecriture {
+@@ -156,0 +150 @@ static const struct {
++	{ "ban_address_failures", "blocage" },
+@@ -159,0 +154 @@ static const struct {
++	{ "max_clients_per_address", "limites" },
+@@ -286 +281,2 @@ static const struct reglage REGLAGES[] = {
+-	  "connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée."),
++	  "connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places "
++	  "sous max_clients. Vide : aucune adresse protégée."),
+@@ -337,0 +334,3 @@ static const struct reglage REGLAGES[] = {
++	R("ban_address_failures", "acces", A_RECHARGEMENT, "échecs", S_AUCUN,
++	  "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse "
++	  "entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures."),
+@@ -339,0 +339,3 @@ static const struct reglage REGLAGES[] = {
++	R("max_clients_per_address", "acces", A_RECHARGEMENT, "connexions", S_AUCUN,
++	  "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage "
++	  "la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite."),
+@@ -640,0 +643,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;
@@ -669,7 +707,7 @@ index 9552447..979e0de 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..70e50aa 100644
+index 023807e..0654df8 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,6 @@ struct vbs_sortie {
@@ -679,13 +717,15 @@ index 023807e..70e50aa 100644
 +	struct rtcm_decoupe preparation;
 +	unsigned char position[NEAR_TRAME_POSITION_MAX];
 +	size_t longueur_position;
-@@ -161,0 +168 @@ struct connexion {
+@@ -139,0 +146 @@ struct connexion {
++	bool du_hub;             // le pair est une adresse du hub (comptée dans nb_connexions_hub)
+@@ -161,0 +169 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -196,0 +204 @@ struct connexion {
+@@ -196,0 +205 @@ struct connexion {
 +	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
-@@ -207,0 +216 @@ struct connexion {
+@@ -207,0 +217 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +260,12 @@ struct base_vivante {
+@@ -250,0 +261,12 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
 +	struct epoque_suivie {
 +		unsigned int ms, station;
@@ -698,9 +738,40 @@ index 023807e..70e50aa 100644
 +	unsigned int repetitions, retards, reprises, ponctuelles, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
 +	bool rechute; // figée de nouveau moins de dix minutes après la dernière levée
-@@ -470,0 +492,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -329,0 +352 @@ struct service {
++	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
+@@ -341,0 +365,2 @@ struct service {
++	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
++	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
+@@ -470,0 +496,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
+@@ -519,4 +546,18 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+-// Plafond global atteint ? (journal : une ligne par seconde au plus)
+-[[nodiscard]] bool acces_plafond(struct service *s);
+-// Une authentification fausse (source ou rover) de c->client.
+-void acces_echec(struct connexion *c);
++// Plafond global atteint ? (journal : une ligne par seconde au plus) Quelques places restent aux
++// adresses du hub (`du_hub`), pour qu'un caster plein reste pilotable.
++[[nodiscard]] bool acces_plafond(struct service *s, bool du_hub);
++// Connexions permises à une adresse : règle de la liste de blocage, sinon max_clients_per_address
++// (jamais pour le hub, ni pour un mandataire de confiance : les adresses qu'il annonce sont
++// comptées à sa place). Négatif : sans limite.
++[[nodiscard]] int64_t acces_quota(const struct service *s, const struct adresse *a);
++// Compte annoncé par c->client, pour les deux fonctions suivantes : `genre` 'r' (rover), 's'
++// (source : point de montage) ou 'a' (administration).
++struct acces_identite {
++	char genre;
++	const char *nom;
++};
++// Ce compte est-il écarté depuis cette adresse (trop de mots de passe faux) ? La réponse est alors
++// un refus d'identifiants, sans contrôler le mot de passe.
++[[nodiscard]] bool acces_ecarte(struct connexion *c, struct acces_identite i);
++// Une authentification fausse de c->client.
++void acces_echec(struct connexion *c, struct acces_identite i);
+@@ -588,0 +630,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
++// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
++void evenements_ban_leve(struct service *s, const struct adresse *cle);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
 index c2f2c19..e17c94f 100644
 --- a/src/rtcm/msm.c
@@ -882,7 +953,7 @@ index c7b1ce8..719f9a8 100644
 +				c->near_calcul_ms = service_millisecondes();
 +			}
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
-index 0131999..c871f9a 100644
+index 0131999..906b864 100644
 --- a/src/ntrip/connexion.c
 +++ b/src/ntrip/connexion.c
 @@ -72,0 +73,4 @@ void connexion_fermer(struct connexion *c)
@@ -890,13 +961,53 @@ index 0131999..c871f9a 100644
 +		// Arrêt du service pendant la préparation, avant la fermeture du rover.
 +		c->vbs->rover->vbs_essai = nullptr;
 +	}
-@@ -356 +360,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -101,0 +106 @@ void connexion_fermer(struct connexion *c)
++	s->nb_connexions_hub -= c->du_hub;
+@@ -356 +361,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -	long long ecoule = (long long)(service_secondes() - c->dernier_envoi);
 +	time_t maintenant = service_secondes();
 +	if (c->vbs_sortante != nullptr || c->vbs_essai != nullptr) {
 +		vbs_veiller(c, maintenant); // peut envoyer la position de la base de repli
 +	}
 +	long long ecoule = (long long)(maintenant - c->dernier_envoi);
+@@ -545 +554,3 @@ static void garder_nom_annonce(struct connexion *c)
+-	if (!auth_source_autorisee(&s->fichiers.source_auth, m, nullptr, mdp, strlen(mdp))) {
++	struct acces_identite moi = { 's', m };
++	bool ecarte = acces_ecarte(c, moi);
++	if (ecarte || !auth_source_autorisee(&s->fichiers.source_auth, m, nullptr, mdp, strlen(mdp))) {
+@@ -547 +558,3 @@ static void garder_nom_annonce(struct connexion *c)
+-		acces_echec(c);
++		if (!ecarte) {
++			acces_echec(c, moi);
++		}
+@@ -584 +597,3 @@ static void garder_nom_annonce(struct connexion *c)
+-	bool ok = auth_source_autorisee(&s->fichiers.source_auth, m, u, p, lp);
++	struct acces_identite moi = { 's', m };
++	bool ecarte = acces_ecarte(c, moi);
++	bool ok = !ecarte && auth_source_autorisee(&s->fichiers.source_auth, m, u, p, lp);
+@@ -605,2 +620,2 @@ static void garder_nom_annonce(struct connexion *c)
+-	if (!ok) {
+-		acces_echec(c);
++	if (!ok && !ecarte) {
++		acces_echec(c, moi);
+@@ -873,2 +888,2 @@ static void garder_nom_annonce(struct connexion *c)
+-	int32_t q = blocklist_quota(&s->fichiers.blocklist, c->client.famille, c->client.octets);
+-	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &c->client);
++	int64_t q = acces_quota(s, &c->client);
++	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &c->client);
+@@ -1371 +1386,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+-	if (acces_plafond(s)) {
++	bool du_hub = service_hub(s, &a);
++	if (acces_plafond(s, du_hub)) {
+@@ -1381,2 +1397,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+-	int32_t q = blocklist_quota(&s->fichiers.blocklist, a.famille, a.octets);
+-	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &a);
++	int64_t q = acces_quota(s, &a);
++	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &a);
+@@ -1414,0 +1431 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
++	c->du_hub = du_hub;
+@@ -1426,0 +1444 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
++	s->nb_connexions_hub += du_hub;
 diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
 index 06ebe3e..399ce50 100644
 --- a/src/ntrip/vbs.c
@@ -1059,3 +1170,535 @@ index 40c2b74..359a9e1 100644
 +++ b/src/rtcm/filtre.h
 @@ -30,0 +31 @@ struct rtcm_filtre {
 +	bool peut_ecarter_msm;
+diff --git a/src/acces/bannissement.c b/src/acces/bannissement.c
+index 67b1dc4..e76684c 100644
+--- a/src/acces/bannissement.c
++++ b/src/acces/bannissement.c
+@@ -23,0 +24,3 @@ struct ban_entree {
++	uint64_t id;
++	size_t nc;             // octets de `compte` (0 : l'adresse entière)
++	char compte[];         // suivi d'un octet nul
+@@ -31 +34 @@ void ban_cle(const struct adresse *a, struct adresse *cle)
+-[[nodiscard]] static size_t case_de(const struct bannissement *b, const struct adresse *cle)
++[[nodiscard]] static size_t case_de(const struct bannissement *b, const struct adresse *cle, const char *compte, size_t nc)
+@@ -37,0 +41,3 @@ void ban_cle(const struct adresse *a, struct adresse *cle)
++	for (size_t k = 0; k < nc; k++) {
++		h = (h ^ (unsigned char)compte[k]) * 1099511628211ULL;
++	}
+@@ -41 +47,2 @@ void ban_cle(const struct adresse *a, struct adresse *cle)
+-[[nodiscard]] static struct ban_entree **chercher(const struct bannissement *b, const struct adresse *cle)
++[[nodiscard]] static struct ban_entree **chercher(const struct bannissement *b, const struct adresse *cle,
++						  const char *compte, size_t nc)
+@@ -43,2 +50,3 @@ void ban_cle(const struct adresse *a, struct adresse *cle)
+-	struct ban_entree **p = &b->cases[case_de(b, cle)];
+-	while (*p != nullptr && !((*p)->cle.famille == cle->famille && memcmp((*p)->cle.octets, cle->octets, 16) == 0)) {
++	struct ban_entree **p = &b->cases[case_de(b, cle, compte, nc)];
++	while (*p != nullptr && !((*p)->cle.famille == cle->famille && memcmp((*p)->cle.octets, cle->octets, 16) == 0 &&
++				  (*p)->nc == nc && memcmp((*p)->compte, compte, nc) == 0)) {
+@@ -80 +88 @@ static void supprimer(struct bannissement *b, struct ban_entree *e)
+-	struct ban_entree **p = chercher(b, &e->cle);
++	struct ban_entree **p = chercher(b, &e->cle, e->compte, e->nc);
+@@ -130 +138,2 @@ void ban_regler(struct bannissement *b, const struct ban_reglage *r)
+-[[nodiscard]] bool ban_actif(const struct bannissement *b, const struct adresse *a, int64_t maintenant, int64_t *fin)
++[[nodiscard]] bool ban_actif_compte(const struct bannissement *b, const struct adresse *a, const char *compte,
++				    int64_t maintenant, int64_t *fin)
+@@ -137 +146 @@ void ban_regler(struct bannissement *b, const struct ban_reglage *r)
+-	const struct ban_entree *e = *chercher(b, &cle);
++	const struct ban_entree *e = *chercher(b, &cle, compte, strnlen(compte, BAN_COMPTE_MAX));
+@@ -146,0 +156,5 @@ void ban_regler(struct bannissement *b, const struct ban_reglage *r)
++[[nodiscard]] bool ban_actif(const struct bannissement *b, const struct adresse *a, int64_t maintenant, int64_t *fin)
++{
++	return ban_actif_compte(b, a, "", maintenant, fin);
++}
++
+@@ -200,0 +215,6 @@ static void evincer(struct bannissement *b, int64_t maintenant)
++{
++	return ban_echec_compte(b, a, "", maintenant);
++}
++
++[[nodiscard]] int64_t ban_echec_compte(struct bannissement *b, const struct adresse *a, const char *compte,
++				       int64_t maintenant)
+@@ -208 +228,2 @@ static void evincer(struct bannissement *b, int64_t maintenant)
+-	struct ban_entree **p = chercher(b, &cle);
++	size_t nc = strnlen(compte, BAN_COMPTE_MAX);
++	struct ban_entree **p = chercher(b, &cle, compte, nc);
+@@ -219 +240 @@ static void evincer(struct bannissement *b, int64_t maintenant)
+-			p = chercher(b, &cle); // l'entrée oubliée pouvait précéder la place cherchée
++			p = chercher(b, &cle, compte, nc); // l'entrée oubliée pouvait précéder la place cherchée
+@@ -225 +246 @@ static void evincer(struct bannissement *b, int64_t maintenant)
+-		struct ban_entree *e = calloc(1, sizeof *e);
++		struct ban_entree *e = calloc(1, sizeof *e + nc + 1);
+@@ -230,0 +252,3 @@ static void evincer(struct bannissement *b, int64_t maintenant)
++		e->id = ++b->dernier_id;
++		e->nc = nc;
++		memcpy(e->compte, compte, nc);
+@@ -269,0 +294,28 @@ static void evincer(struct bannissement *b, int64_t maintenant)
++[[nodiscard]] size_t ban_lister(const struct bannissement *b, int64_t maintenant, struct ban_vue *v, size_t max)
++{
++	size_t n = 0;
++	for (const struct ban_entree *e = b->queue; e != nullptr; e = e->ancienne) {
++		if (e->fin <= maintenant) {
++			continue;
++		}
++		if (n < max) {
++			v[n] = (struct ban_vue){ .id = e->id, .cle = e->cle, .compte = e->compte, .fin_ms = e->fin,
++						 .niveau = e->niveau };
++		}
++		n++;
++	}
++	return n;
++}
++
++[[nodiscard]] bool ban_lever(struct bannissement *b, uint64_t id, int64_t maintenant, struct adresse *cle)
++{
++	for (struct ban_entree *e = b->tete; e != nullptr; e = e->recente) {
++		if (e->id == id && e->fin > maintenant) {
++			*cle = e->cle;
++			supprimer(b, e);
++			return true;
++		}
++	}
++	return false;
++}
++
+@@ -275 +327 @@ static void evincer(struct bannissement *b, int64_t maintenant)
+-		if (e->ancienne != avant || ++n > b->nb || *chercher(b, &e->cle) != e) {
++		if (e->ancienne != avant || ++n > b->nb || *chercher(b, &e->cle, e->compte, e->nc) != e) {
+diff --git a/src/acces/bannissement.h b/src/acces/bannissement.h
+index a36db2d..91100f8 100644
+--- a/src/acces/bannissement.h
++++ b/src/acces/bannissement.h
+@@ -25,0 +26 @@ enum {
++	BAN_COMPTE_MAX = 128,       // octets d'un nom de compte suivi (ban_echec_compte)
+@@ -41,0 +43 @@ struct bannissement {
++	uint64_t dernier_id;
+@@ -68,0 +71,24 @@ void ban_regler(struct bannissement *b, const struct ban_reglage *r);
++// Les mêmes pour le seul couple (adresse, compte) : une table à part, que l'appelant réserve aux
++// comptes. Un appareil au mauvais mot de passe n'écarte alors que son compte, pas ses voisins de
++// la même adresse. `compte` : BAN_COMPTE_MAX octets au plus, le reste est ignoré.
++[[nodiscard]] bool ban_actif_compte(const struct bannissement *b, const struct adresse *a, const char *compte,
++				    int64_t maintenant_ms, int64_t *fin_ms);
++[[nodiscard]] int64_t ban_echec_compte(struct bannissement *b, const struct adresse *a, const char *compte,
++				       int64_t maintenant_ms);
++
++// Bannissements en cours, du plus récemment actif au plus ancien, `max` au plus dans `v` (les
++// textes pointent dans la table, valables jusqu'au prochain appel qui la change). Rend leur nombre
++// total, qui peut dépasser `max`.
++struct ban_vue {
++	uint64_t id;          // pour ban_lever ; jamais réutilisé dans cette table
++	struct adresse cle;   // adresse IPv4, ou /64 d'une adresse IPv6
++	const char *compte;   // « » : l'adresse entière
++	int64_t fin_ms;
++	uint32_t niveau;      // bannissements déjà prononcés
++};
++[[nodiscard]] size_t ban_lister(const struct bannissement *b, int64_t maintenant_ms, struct ban_vue *v, size_t max);
++
++// Lève le bannissement `id` : ses échecs et sa durée doublée sont oubliés aussi. `*cle` reçoit son
++// adresse. Faux s'il n'existe pas ou plus.
++[[nodiscard]] bool ban_lever(struct bannissement *b, uint64_t id, int64_t maintenant_ms, struct adresse *cle);
++
+diff --git a/src/acces/blocklist.c b/src/acces/blocklist.c
+index 158499d..4d8d6ce 100644
+--- a/src/acces/blocklist.c
++++ b/src/acces/blocklist.c
+@@ -224 +224,2 @@ void blocklist_liberer(struct blocklist *b)
+-[[nodiscard]] int32_t blocklist_quota(const struct blocklist *b, int famille, const unsigned char *adresse)
++[[nodiscard]] const struct regle_blocage *blocklist_regle(const struct blocklist *b, int famille,
++							  const unsigned char *adresse)
+@@ -234 +235,7 @@ void blocklist_liberer(struct blocklist *b)
+-	return meilleure != nullptr ? meilleure->quota : BLOCKLIST_SANS_LIMITE;
++	return meilleure;
++}
++
++[[nodiscard]] int32_t blocklist_quota(const struct blocklist *b, int famille, const unsigned char *adresse)
++{
++	const struct regle_blocage *r = blocklist_regle(b, famille, adresse);
++	return r != nullptr ? r->quota : BLOCKLIST_SANS_LIMITE;
+diff --git a/src/acces/blocklist.h b/src/acces/blocklist.h
+index 795c366..289bd42 100644
+--- a/src/acces/blocklist.h
++++ b/src/acces/blocklist.h
+@@ -50,0 +51,3 @@ void blocklist_liberer(struct blocklist *b);
++// La règle elle-même, ou nullptr : distingue « -1 » écrit par l'opérateur d'une absence de règle.
++[[nodiscard]] const struct regle_blocage *blocklist_regle(const struct blocklist *b, int famille,
++							  const unsigned char *adresse);
+diff --git a/src/admin/api.c b/src/admin/api.c
+index 3ee70f7..41cc3f6 100644
+--- a/src/admin/api.c
++++ b/src/admin/api.c
+@@ -749,0 +750,35 @@ static void ecrire_connexion(struct tampon *t, const struct api_connexion *c)
++
++[[nodiscard]] bool api_ecrire_bans(const struct api_ban *b, size_t nb, size_t total, char **corps, size_t *n)
++{
++	struct tampon t = {0};
++	bool p = true;
++	ouvrir(&t, '{');
++	cle(&t, "total", &p);
++	naturel(&t, total);
++	cle(&t, "bans", &p);
++	ouvrir(&t, '[');
++	bool q = true;
++	for (size_t k = 0; k < nb; k++) {
++		element(&t, &q);
++		bool r = true;
++		ouvrir(&t, '{');
++		cle(&t, "id", &r);
++		naturel(&t, b[k].id);
++		cle(&t, "kind", &r);
++		chaine(&t, b[k].par_compte ? "account" : "address");
++		cle(&t, "ip", &r);
++		chaine(&t, b[k].adresse);
++		cle(&t, "role", &r);
++		chaine(&t, b[k].genre);
++		cle(&t, "account", &r);
++		chaine(&t, b[k].compte);
++		cle(&t, "seconds", &r);
++		entier(&t, b[k].reste_s);
++		cle(&t, "count", &r);
++		naturel(&t, b[k].niveau);
++		fermer(&t, '}');
++	}
++	fermer(&t, ']');
++	fermer(&t, '}');
++	return rendre(&t, corps, n);
++}
+diff --git a/src/admin/api.h b/src/admin/api.h
+index 9887a1c..67d6e78 100644
+--- a/src/admin/api.h
++++ b/src/admin/api.h
+@@ -143,0 +144,13 @@ struct api_str {
++// Un bannissement en cours (page `bans`).
++struct api_ban {
++	uint64_t id;
++	bool par_compte;           // un seul compte de cette adresse ; sinon l'adresse entière
++	char adresse[API_IP_MAX];  // IPv4, ou « …::/64 »
++	const char *genre;         // « rover », « source », « admin » ; nullptr : adresse entière
++	const char *compte;        // nom connu du caster ; nullptr sinon (jamais recopié)
++	int64_t reste_s;
++	uint32_t niveau;
++};
++// `{ "total": 2, "bans": [ { "id": 1, "kind": "account", … } ] }`.
++[[nodiscard]] bool api_ecrire_bans(const struct api_ban *b, size_t nb, size_t total, char **corps, size_t *n);
++
+diff --git a/src/ntrip/acces.c b/src/ntrip/acces.c
+index 800b75c..71c9d20 100644
+--- a/src/ntrip/acces.c
++++ b/src/ntrip/acces.c
+@@ -33,0 +34,2 @@ enum {
++	BANS_COMPTES_MAX = 16384, // couples (adresse, compte) suivis au plus
++	PLACES_HUB_MAX = 2048,    // places gardées au hub sous max_clients (au plus, et au plus 1/8)
+@@ -39 +41,3 @@ enum {
+-[[nodiscard]] static struct ban_reglage reglage_de(const struct caster_config *cfg)
++// Réglages des bannissements. `par_compte` : ceux d'un couple (adresse, compte), éteints sans
++// ban_address_failures ; sinon ceux d'une adresse entière.
++[[nodiscard]] static struct ban_reglage reglage_de(const struct caster_config *cfg, bool par_compte)
+@@ -40,0 +45,2 @@ enum {
++	bool comptes = cfg->ban_failures > 0 && cfg->ban_address_failures > 0;
++	int64_t echecs = par_compte && !comptes ? 0 : !par_compte && comptes ? cfg->ban_address_failures : cfg->ban_failures;
+@@ -42 +48 @@ enum {
+-		.echecs = (uint32_t)cfg->ban_failures,
++		.echecs = (uint32_t)echecs,
+@@ -66,0 +73 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
++		ban_purger(&s->bans_comptes, t);
+@@ -156,2 +163,4 @@ static void coupe_bloquees_cb(evutil_socket_t fd, short quoi, void *arg)
+-	struct ban_reglage r = reglage_de(&s->cfg);
+-	if (!ban_init(&s->bans, BANS_CASES, BAN_ENTREES_MAX, &r) || !sessions_init(&s->sessions, SESSIONS_CASES)) {
++	struct ban_reglage r = reglage_de(&s->cfg, false);
++	struct ban_reglage rc = reglage_de(&s->cfg, true);
++	if (!ban_init(&s->bans, BANS_CASES, BAN_ENTREES_MAX, &r) ||
++	    !ban_init(&s->bans_comptes, BANS_CASES, BANS_COMPTES_MAX, &rc) || !sessions_init(&s->sessions, SESSIONS_CASES)) {
+@@ -191,0 +201 @@ void acces_liberer(struct service *s)
++	ban_liberer(&s->bans_comptes);
+@@ -232 +242 @@ void acces_regler(struct service *s)
+-	struct ban_reglage r = reglage_de(&s->cfg);
++	struct ban_reglage r = reglage_de(&s->cfg, false);
+@@ -233,0 +244,2 @@ void acces_regler(struct service *s)
++	r = reglage_de(&s->cfg, true);
++	ban_regler(&s->bans_comptes, &r);
+@@ -261,0 +274,11 @@ void acces_regler(struct service *s)
++// Adresse que l'opérateur a écrite sans limite (-1) dans la liste de blocage : jamais bannie en
++// entier (clé ban_address_failures).
++[[nodiscard]] static bool exemptee_de_ban(const struct service *s, const struct adresse *a)
++{
++	if (s->cfg.ban_address_failures == 0) {
++		return false;
++	}
++	const struct regle_blocage *r = blocklist_regle(&s->fichiers.blocklist, a->famille, a->octets);
++	return r != nullptr && r->quota < 0;
++}
++
+@@ -263,0 +287,3 @@ void acces_regler(struct service *s)
++	if (service_hub(s, a) || exemptee_de_ban(s, a)) {
++		return false; // jamais bannie, même si elle l'a été avant un rechargement
++	}
+@@ -283 +309,23 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+-[[nodiscard]] bool acces_plafond(struct service *s)
++[[nodiscard]] int64_t acces_quota(const struct service *s, const struct adresse *a)
++{
++	const struct regle_blocage *r = blocklist_regle(&s->fichiers.blocklist, a->famille, a->octets);
++	if (r != nullptr) {
++		return r->quota;
++	}
++	if (s->cfg.max_clients_per_address == 0 || service_hub(s, a) || service_mandataire(s, a)) {
++		return BLOCKLIST_SANS_LIMITE;
++	}
++	return s->cfg.max_clients_per_address;
++}
++
++// Places encore gardées au hub : sa réserve, moins celles qu'il occupe déjà.
++[[nodiscard]] static size_t places_du_hub(const struct service *s)
++{
++	if (s->nb_hub == 0) {
++		return 0;
++	}
++	size_t reserve = s->max_clients / 8 < PLACES_HUB_MAX ? s->max_clients / 8 : PLACES_HUB_MAX;
++	return reserve > s->nb_connexions_hub ? reserve - s->nb_connexions_hub : 0;
++}
++
++[[nodiscard]] bool acces_plafond(struct service *s, bool du_hub)
+@@ -287 +335 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+-	if (s->max_clients == 0 || s->nb_connexions < s->max_clients) {
++	if (s->max_clients == 0 || s->nb_connexions + (du_hub ? 0 : places_du_hub(s)) < s->max_clients) {
+@@ -304 +352,7 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+-void acces_echec(struct connexion *c)
++// Nom suivi d'un compte : « r:alice », « s:BASE1 », « a:admin ». Les genres ne se mélangent pas.
++static void nom_suivi(struct acces_identite i, char t[BAN_COMPTE_MAX + 1])
++{
++	(void)snprintf(t, BAN_COMPTE_MAX + 1, "%c:%s", i.genre, i.nom); // nom trop long : son début
++}
++
++[[nodiscard]] bool acces_ecarte(struct connexion *c, struct acces_identite i)
+@@ -306,0 +361,45 @@ void acces_echec(struct connexion *c)
++	char t[BAN_COMPTE_MAX + 1];
++	nom_suivi(i, t);
++	bool ecarte = !service_hub(s, &c->client) &&
++		      ban_actif_compte(&s->bans_comptes, &c->client, t, service_millisecondes(), nullptr);
++	OPENSSL_cleanse(t, sizeof t);
++	if (ecarte) {
++		// Le nom n'est pas écrit : ce pourrait être un mot de passe tapé au mauvais endroit.
++		journal_ecrire(NIVEAU_INFO, "%s account suspended for this address, refused", c->prefixe);
++	}
++	return ecarte;
++}
++
++// Échec compté pour le couple (adresse, compte) ; sans effet si ban_address_failures vaut 0.
++static void echec_du_compte(struct connexion *c, struct acces_identite i)
++{
++	struct service *s = c->service;
++	char t[BAN_COMPTE_MAX + 1];
++	nom_suivi(i, t);
++	int64_t d = ban_echec_compte(&s->bans_comptes, &c->client, t, service_millisecondes());
++	OPENSSL_cleanse(t, sizeof t);
++	if (d > 0) {
++		journal_ecrire(NIVEAU_WARNING,
++			       "%s one account suspended for this address for %lld seconds after %lld failed "
++			       "authentications (other accounts of the address still served)",
++			       c->prefixe, (long long)d, (long long)s->cfg.ban_failures);
++	}
++}
++
++void acces_echec(struct connexion *c, struct acces_identite i)
++{
++	struct service *s = c->service;
++	if (service_hub(s, &c->client)) {
++		// Le hub pilote ce caster et porte les rovers de sa passerelle web : jamais banni.
++		time_t t = service_secondes();
++		if (s->dernier_echec_hub == 0 || t - s->dernier_echec_hub >= 60) {
++			s->dernier_echec_hub = t;
++			journal_ecrire(NIVEAU_WARNING, "%s failed authentication from the hub (hub_addresses), never banned",
++				       c->prefixe);
++		}
++		return;
++	}
++	echec_du_compte(c, i);
++	if (exemptee_de_ban(s, &c->client)) {
++		return;
++	}
+@@ -310,2 +409,2 @@ void acces_echec(struct connexion *c)
+-			       (long long)d, (long long)s->cfg.ban_failures);
+-		evenements_ban(c, d, s->cfg.ban_failures);
++			       (long long)d, (long long)s->bans.reglage.echecs);
++		evenements_ban(c, d, s->bans.reglage.echecs);
+@@ -388,0 +488,5 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
++	if (acces_ecarte(c, (struct acces_identite){ 'r', u })) {
++		http_identifiants_liberer(u, p, lp);
++		evenements_refus(s, c->id, &c->client, "rover", mp, nullptr, 0, "mot_de_passe_faux");
++		return 401;
++	}
+@@ -391 +494,0 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+-	http_identifiants_liberer(u, p, lp);
+@@ -396 +499,2 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+-		acces_echec(c);
++		acces_echec(c, (struct acces_identite){ 'r', u });
++		http_identifiants_liberer(u, p, lp);
+@@ -398,0 +503 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
++	http_identifiants_liberer(u, p, lp);
+@@ -406 +511 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+-		acces_echec(c);
++		acces_echec(c, (struct acces_identite){ 'r', e->nom });
+@@ -412 +517 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+-		acces_echec(c);
++		acces_echec(c, (struct acces_identite){ 'r', e->nom });
+diff --git a/src/ntrip/api.c b/src/ntrip/api.c
+index 494be38..b840002 100644
+--- a/src/ntrip/api.c
++++ b/src/ntrip/api.c
+@@ -38,0 +39,2 @@
++#include "acces/bannissement.h"
++#include "acces/comptes.h"
+@@ -59,0 +62,2 @@ enum route {
++	R_BANS,
++	R_UNBAN,
+@@ -81,0 +86,2 @@ static const struct page PAGES[] = {
++	{"bans", R_BANS, false},   // ajout de ce caster (admin-api.md § 7)
++	{"unban", R_UNBAN, true},
+@@ -194 +200 @@ static void servir_texte(struct connexion *c, const char *texte, bool rester)
+-static void echec(struct connexion *c, bool journal)
++static void echec(struct connexion *c, bool journal, const char *nom)
+@@ -199 +205 @@ static void echec(struct connexion *c, bool journal)
+-	acces_echec(c);
++	acces_echec(c, (struct acces_identite){ 'a', nom });
+@@ -211,0 +218,3 @@ static void echec(struct connexion *c, bool journal)
++		if (acces_ecarte(c, (struct acces_identite){ 'a', s->cfg.admin_user })) {
++			return 401;
++		}
+@@ -213 +222 @@ static void echec(struct connexion *c, bool journal)
+-			echec(c, true);
++			echec(c, true, s->cfg.admin_user);
+@@ -225,5 +234,4 @@ static void echec(struct connexion *c, bool journal)
+-	bool ok = auth_compte_correct(&s->fichiers.source_auth, s->cfg.admin_user, u, p, lp);
+-	http_identifiants_liberer(u, p, lp);
+-	if (!ok) {
+-		echec(c, true);
+-		return 401;
++	bool ecarte = acces_ecarte(c, (struct acces_identite){ 'a', u });
++	bool ok = !ecarte && auth_compte_correct(&s->fichiers.source_auth, s->cfg.admin_user, u, p, lp);
++	if (!ok && !ecarte) {
++		echec(c, true, u);
+@@ -231 +239,2 @@ static void echec(struct connexion *c, bool journal)
+-	return 0;
++	http_identifiants_liberer(u, p, lp);
++	return ok ? 0 : 401;
+@@ -240 +249,3 @@ static void echec(struct connexion *c, bool journal)
+-	bool ok = nom != nullptr && mdp != nullptr && strlen(nom) == lu && strlen(mdp) == lp &&
++	struct acces_identite moi = { 'a', nom != nullptr ? nom : "" };
++	bool ecarte = acces_ecarte(c, moi);
++	bool ok = !ecarte && nom != nullptr && mdp != nullptr && strlen(nom) == lu && strlen(mdp) == lp &&
+@@ -241,0 +253,3 @@ static void echec(struct connexion *c, bool journal)
++	if (!ok && !ecarte) {
++		echec(c, false, moi.nom);
++	}
+@@ -250,5 +264 @@ static void echec(struct connexion *c, bool journal)
+-	if (!ok) {
+-		echec(c, false);
+-		return 401;
+-	}
+-	return 0;
++	return ok ? 0 : 401;
+@@ -566,0 +577,59 @@ static void remplir(const struct service *s, const struct connexion *c, int64_t
++// Bannissements montrés, les plus récents d'abord ; « total » les compte tous.
++enum { BANS_PAGE_MAX = 500 };
++
++// Nom d'un compte écarté, seulement si le caster le connaît : un nom inconnu pourrait être un mot de
++// passe tapé au mauvais endroit.
++[[nodiscard]] static const char *compte_connu(struct service *s, const char *suivi)
++{
++	const char *nom = suivi + 2; // « r:nom » (acces.c)
++	bool connu = suivi[0] == 'r'   ? comptes_chercher(&s->fichiers.rover_auth, nom) != nullptr
++		     : suivi[0] == 's' ? service_montage_connu(s, nom)
++				       : strcmp(nom, s->cfg.admin_user) == 0;
++	return connu ? nom : nullptr;
++}
++
++static void ban_montre(struct service *s, const struct ban_vue *v, int64_t t, struct api_ban *x)
++{
++	bool par_compte = v->compte[0] != '\0';
++	const char *genre = v->compte[0] == 'r' ? "rover" : v->compte[0] == 's' ? "source" : "admin";
++	*x = (struct api_ban){
++		.id = v->id,
++		.par_compte = par_compte,
++		.genre = par_compte ? genre : nullptr,
++		.compte = par_compte ? compte_connu(s, v->compte) : nullptr,
++		.reste_s = (v->fin_ms - t + 999) / 1000,
++		.niveau = v->niveau,
++	};
++	char ip[API_IP_MAX - 4];
++	ecrire_ip(v->cle.famille, v->cle.octets, ip, sizeof ip);
++	(void)snprintf(x->adresse, sizeof x->adresse, "%s%s", ip, v->cle.famille == AF_INET6 ? "/64" : "");
++}
++
++// `bans` : adresses bannies et comptes écartés d'une adresse, en ce moment (rien n'est gardé).
++[[nodiscard]] static bool page_bans(struct service *s, char **corps, size_t *n)
++{
++	struct ban_vue *v = calloc(BANS_PAGE_MAX, sizeof *v);
++	struct api_ban *x = calloc(BANS_PAGE_MAX, sizeof *x);
++	if (v == nullptr || x == nullptr) {
++		free(v);
++		free(x);
++		errno = ENOMEM;
++		return false;
++	}
++	int64_t t = service_millisecondes();
++	size_t total = ban_lister(&s->bans, t, v, BANS_PAGE_MAX);
++	size_t nb = total < BANS_PAGE_MAX ? total : BANS_PAGE_MAX;
++	size_t comptes = ban_lister(&s->bans_comptes, t, v + nb, BANS_PAGE_MAX - nb);
++	total += comptes;
++	nb = total < BANS_PAGE_MAX ? total : BANS_PAGE_MAX;
++	for (size_t k = 0; k < nb; k++) {
++		ban_montre(s, &v[k], t, &x[k]);
++	}
++	bool ok = api_ecrire_bans(x, nb, total, corps, n);
++	int e = errno;
++	free(v);
++	free(x);
++	errno = e;
++	return ok;
++}
++
+@@ -585,0 +655,3 @@ static void servir_page(struct connexion *c, enum route r)
++	case R_BANS:
++		ok = page_bans(s, &corps, &n);
++		break;
+@@ -629,0 +702,16 @@ static void servir_page(struct connexion *c, enum route r)
++// `unban` : lève le bannissement `id` de la page `bans` (`kind` : « address » ou « account »).
++[[nodiscard]] static bool lever(struct connexion *c, uint64_t id, bool par_compte)
++{
++	struct service *s = c->service;
++	struct adresse cle;
++	if (!ban_lever(par_compte ? &s->bans_comptes : &s->bans, id, service_millisecondes(), &cle)) {
++		return false;
++	}
++	if (!par_compte) {
++		evenements_ban_leve(s, &cle);
++	}
++	journal_ecrire(NIVEAU_WARNING, "%s %s lifted by the administration", c->prefixe,
++		       par_compte ? "account suspension" : "address ban");
++	return true;
++}
++
+@@ -637 +725,2 @@ static void traiter_post(struct connexion *c)
+-	if (code == 0 && p->page != nullptr && p->page->route == R_DROP) {
++	bool par_compte = false;
++	if (code == 0 && p->page != nullptr && (p->page->route == R_DROP || p->page->route == R_UNBAN)) {
+@@ -640,0 +730 @@ static void traiter_post(struct connexion *c)
++		par_compte = api_parametre(p->corps, p->nb, "kind", &v, &lv) && lv == 7 && memcmp(v, "account", 7) == 0;
+@@ -660,0 +751,2 @@ static void traiter_post(struct connexion *c)
++	} else if (page->route == R_UNBAN) {
++		resultat = id_lu && lever(c, id, par_compte) ? 1 : 0;
+diff --git a/src/ntrip/evenements.c b/src/ntrip/evenements.c
+index e4e1546..d44f8fa 100644
+--- a/src/ntrip/evenements.c
++++ b/src/ntrip/evenements.c
+@@ -263,0 +264,12 @@ static void voir_debans(struct service *s, bool tous, const char *raison)
++void evenements_ban_leve(struct service *s, const struct adresse *cle)
++{
++	struct evenements *v = s->evt;
++	for (size_t k = 0; v != nullptr && k < v->nb_bans; k++) {
++		struct adresse ck;
++		ban_cle(&v->bans[k].adresse, &ck);
++		if (adresse_egale(&ck, cle)) {
++			v->bans[k].fin_ms = 0;
++		}
++	}
++}
++

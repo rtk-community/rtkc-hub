@@ -115,6 +115,38 @@ detect_frontal_proxy() {
     printf '%s\n' "172.31.254.2"
   fi
 }
+# Adresses du hub et de ses services (hub_addresses), un préfixe par ligne : <préfixe>.3 (argument 1)
+# et les autres réseaux de ce conteneur, où tournent le back-office, le contrôle qualité, le PPP, le
+# VBS… Sans la passerelle du réseau (sa première adresse) : des clients de l'hôte arrivent par elle.
+adresses_du_hub() {
+  printf '%s\n' "$1.3/32"
+  route=${FRONTAL_ROUTE_FILE:-/proc/net/route}
+  [ -r "$route" ] || return 0
+  while read -r _iface dest gw _flags _ref _use _metric mask _; do
+    case "$dest$gw$mask" in
+      *[!0-9a-fA-F]*) continue ;;
+    esac
+    # Réseau joint directement, ni route par défaut, ni lien local. Octets écrits à l'envers.
+    if [ "${#dest}${#gw}${#mask}" != 888 ] || [ "$gw" != 00000000 ] || [ "$dest" = 00000000 ]; then
+      continue
+    fi
+    reseau=$((0x$(printf '%s' "$dest" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')))
+    masque=$((0x$(printf '%s' "$mask" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')))
+    [ "$(ecrire_ip "$reseau")" != "$1.0" ] || continue # le réseau « frontal »
+    n=0
+    while [ "$n" -lt 32 ] && [ $((masque >> (31 - n) & 1)) -eq 1 ]; do n=$((n + 1)); done
+    if [ "$n" -lt 16 ] || [ "$n" -gt 30 ]; then continue; fi
+    # Tout le réseau moins sa première adresse : un préfixe par bit restant.
+    while [ "$n" -lt 32 ]; do
+      n=$((n + 1))
+      bit=$((1 << (32 - n)))
+      printf '%s/%s\n' "$(ecrire_ip $((((reseau + 1) ^ bit) / bit * bit)))" "$n"
+    done
+  done < "$route"
+}
+ecrire_ip() {
+  printf '%s.%s.%s.%s' $(($1 >> 24 & 255)) $(($1 >> 16 & 255)) $(($1 >> 8 & 255)) $(($1 & 255))
+}
 if [ ! -s "$GEN/sourcetable.dat" ]; then
   echo "caster : sourcetable initiale (en attente du back-office)"
   cp /etc/rtkc/sourcetable.header "$GEN/sourcetable.dat"
@@ -214,4 +246,23 @@ if [ "$proxy" != "172.31.254.2" ]; then
   fi
 fi
 echo "caster : proxy de confiance ${proxy}/32"
+# Même règle pour l'adresse du hub : seule la ligne d'origine est remplacée.
+if grep -q '^  - 172\.31\.254\.3/32$' "$GEN/caster.yaml"; then
+  adresses_du_hub "${proxy%.*}" | sed 's/^/  - /' > "$GEN/hub-adresses.tmp"
+  awk -v f="$GEN/hub-adresses.tmp" '
+    $0 == "  - 172.31.254.3/32" { while ((getline l < f) > 0) print l; next }
+    { print }' "$GEN/caster.yaml" > "$GEN/caster.yaml.tmp"
+  mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
+  rm -f "$GEN/hub-adresses.tmp"
+fi
+# Limite de connexions par adresse, réglée dans .env.
+case "${HUB_CASTER_MAX_PER_ADDRESS:-}" in
+  '') ;;
+  *[!0-9]*|????????*) echo "caster : HUB_CASTER_MAX_PER_ADDRESS illisible, valeur du dépôt gardée" >&2 ;;
+  *)
+    sed "s/^max_clients_per_address:.*/max_clients_per_address: $HUB_CASTER_MAX_PER_ADDRESS/" \
+      "$GEN/caster.yaml" > "$GEN/caster.yaml.tmp"
+    mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
+    ;;
+esac
 exec "$@"

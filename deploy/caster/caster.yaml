@@ -73,8 +73,18 @@ admin_user: admin
 metrics:     true
 virtual_api: true
 
-# Adresse du back-office sur le réseau « frontal » (<préfixe>.3, docker-compose.yml) : la liste de
-# blocage ne lui est jamais appliquée. Défaut historique du préfixe ; un autre FRONTAL_SUBNET_PREFIX
-# laisse cette adresse sans effet (rien n'est bloqué de plus).
+# Adresses du hub et de ses services : jamais bannies, jamais limitées par la liste de blocage ni par
+# la limite ci-dessous, et des places leur restent sur un caster plein. Au démarrage, l'entrypoint
+# remplace cette ligne par l'adresse du back-office sur le réseau « frontal » (<préfixe>.3) et par le
+# réseau interne de docker-compose, sans sa passerelle (par où arrivent des clients de l'hôte).
 hub_addresses:
   - 172.31.254.3/32
+
+# Connexions d'une même adresse, au plus. Large : des centaines de rovers d'un opérateur mobile
+# partagent souvent une adresse. À changer par HUB_CASTER_MAX_PER_ADDRESS (.env), ou pour une seule
+# adresse dans Vigie (Rovers › Modération, « Blocages et quotas »). 0 : sans limite.
+max_clients_per_address: 1000
+
+# Cinq mots de passe faux en une minute (ban_failures) n'écartent que le compte en cause, depuis cette
+# adresse : ses voisins restent servis. L'adresse entière n'est bannie qu'au nombre ci-dessous.
+ban_address_failures: 200

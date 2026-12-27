@@ -1012,7 +1012,8 @@ int mh_caster_render_blocklist(mh_db *db, const mh_config *cfg, mh_buf *out, cha
 			const char *reason = PQgetvalue(r, i, 3);
 			for (const char *c = reason; *c; c++)
 				mh_buf_putc(out, (*c == ';' || *c == '\r' || *c == '\n' || *c == ':' || *c == '#') ? ' ' : *c);
-			mh_buf_putf(out, "\n%s %s\n", p.data, PQgetvalue(r, i, 2));
+			int64_t quota = mh_db_i64(r, i, 2);
+			mh_buf_putf(out, "\n%s %" PRId64 "\n", p.data, quota == MH_BLOC_SANS_LIMITE ? -1 : quota);
 		}
 		mh_buf_free(&p);
 	}

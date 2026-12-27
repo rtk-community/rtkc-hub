@@ -13,7 +13,9 @@ le hub Rust, qui répond 502 sans journaliser un blocage pourtant écrit (api/ro
   2. refus inchangés : motif vide, préfixe trop large, levée d'un blocage déjà levé (404) ; rien
      d'écrit ni de journalisé ;
   3. caster joignable (faux caster) : caster_pending faux, rechargement demandé au caster ;
-  4. journal du hub : avertissement noté, aucun rapport d'assainisseur.
+  4. bannissements en cours du caster : liste, levée journalisée par un opérateur seulement, levée
+     d'un bannissement déjà fini (404) ; adresse « sans limite » (quota -1) écrite pour le caster ;
+  5. journal du hub : avertissement noté, aucun rapport d'assainisseur.
 
   tools/base_jetable.sh python3 -I tools/essai_moderation_caster.py --c build/mh-backoffice-san
   (--valgrind : le hub sans assainisseurs, build/mh-backoffice, tourne sous valgrind)
@@ -168,6 +170,72 @@ def avec_caster(binaire, faux, base_url, racine):
         log_fc.close()
 
 
+BANS = '/api/v1/moderation/bans'
+LISTE_BANS = {'total': 3, 'bans': [
+    {'id': 7, 'kind': 'account', 'ip': '198.51.100.20', 'role': 'rover', 'account': 'alice', 'seconds': 40, 'count': 1},
+    {'id': 7, 'kind': 'address', 'ip': '203.0.113.20', 'role': None, 'account': None, 'seconds': 900, 'count': 2},
+    {'id': 8, 'kind': 'account', 'ip': '198.51.100.21', 'role': 'source', 'account': None, 'seconds': 5, 'count': 1}]}
+
+
+def bannissements(binaire, faux, base_url, racine):
+    print('== 4 : bannissements en cours du caster')
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_modc3')
+    q = lambda sql: socle.psql(base_url, 'essai_modc3', sql)  # noqa: E731
+    dossier = racine / 'caster-bans' / 'pages'
+    fc, port_fc, log_fc = faux_caster(faux, dossier)
+    h = socle.Hub(binaire, base_url, 'essai_modc3', racine / 'hub3',
+                  {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(port_fc)})
+    jr = racine / 'caster-bans' / 'faux-caster.journal'
+    try:
+        verifier(h.attendre(), 'le hub démarre')
+        admin = connexion(h)
+        st, _ = requete(h.port, 'GET', BANS, jeton=admin)
+        verifier(st == 502, f'caster sans cette page : 502, pas une liste vide ({st})')
+        (dossier / 'bans').write_text(json.dumps(LISTE_BANS))
+        st, js = requete(h.port, 'GET', BANS, jeton=admin)
+        verifier(st == 200 and js == LISTE_BANS, f'liste du caster rendue telle quelle ({st})', json.dumps(js)[:300])
+        (dossier / 'unban.post').write_text('{"result": 1}')
+        st, js = requete(h.port, 'POST', BANS + '/7/lift', {'kind': 'account'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('ip') == '198.51.100.20', f'compte levé ({st})', json.dumps(js)[:300])
+        verifier('POST unban id=7 kind=account' in jr.read_text(),
+                 'le caster a reçu la levée du bon bannissement', jr.read_text()[-400:])
+        verifier(q("SELECT target || ' ' || (details->>'account') FROM moderation_log"
+                   " WHERE action = 'lever_bannissement'") == '198.51.100.20 alice', 'levée journalisée')
+        for corps, attendu in [({'kind': 'autre'}, 400), ({}, 400), ({'kind': 'address'}, 404)]:
+            st, _ = requete(h.port, 'POST', BANS + '/8/lift', corps, jeton=admin)
+            verifier(st == attendu or (corps == {} and st == 422), f'levée {corps} refusée ({st})')
+        (dossier / 'unban.post').write_text('{"result": 0}')
+        st, _ = requete(h.port, 'POST', BANS + '/7/lift', {'kind': 'address'}, jeton=admin)
+        verifier(st == 404, f'bannissement fini entre-temps : 404 ({st})')
+        verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'lever_bannissement'") == '1',
+                 'rien de journalisé pour un refus')
+        st, _ = requete(h.port, 'POST', '/api/v1/users', {'username': 'lecteur', 'password': ADMIN, 'role': 'viewer'},
+                        jeton=admin)
+        verifier(st in (200, 201), f'compte lecture seule créé ({st})')
+        st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'lecteur', 'password': ADMIN})
+        lecteur = (js or {}).get('token', '')
+        st, _ = requete(h.port, 'POST', BANS + '/7/lift', {'kind': 'account'}, jeton=lecteur)
+        verifier(st == 403, f'levée refusée en lecture seule ({st})')
+        st, _ = requete(h.port, 'GET', BANS)
+        verifier(st == 401, f'liste refusée sans compte ({st})')
+        # Adresse sans limite, jamais bannie : -1 dans la liste de blocage du caster.
+        st, js = requete(h.port, 'POST', B, {'prefix': '198.51.100.30', 'quota': 2147483647, 'reason': 'réseau mobile'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('quota') == 2147483647, f'adresse sans limite acceptée ({st})', json.dumps(js)[:300])
+        texte = (racine / 'hub3' / 'caster' / 'blocklist').read_text()
+        verifier('\n198.51.100.30 -1' in texte, 'écrite « -1 » pour le caster', texte[:300])
+        verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'exempter'") == '1', 'exemption journalisée')
+        st, _ = requete(h.port, 'POST', B, {'prefix': '198.51.100.31', 'quota': -1, 'reason': 'x'}, jeton=admin)
+        verifier(st == 400, f'quota négatif refusé comme avant ({st})')
+    finally:
+        h.arreter()
+        fc.terminate()
+        fc.wait(timeout=10)
+        log_fc.close()
+    socle.ECHECS.clear()
+    socle.sans_rapport_assainisseur(h.texte(), 'journal du hub')
+    ECHECS.extend(socle.ECHECS)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', required=True, help='mh-backoffice (compilé avec les assainisseurs)')
@@ -184,6 +252,7 @@ def main():
         else:
             sans_caster(c, base_url, racine, False)
             avec_caster(c, c.parent / 'faux-caster', base_url, racine)
+            bannissements(c, c.parent / 'faux-caster', base_url, racine)
     finally:
         if ECHECS:
             print('dossier de travail gardé :', racine)

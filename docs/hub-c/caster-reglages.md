@@ -42,10 +42,34 @@ Un réglage que le hub ne sait pas appliquer est montré avec le design de la ma
 | Ports d'écoute | `2101`, `443`, `both` | Le hub réécrit le **bloc balisé** de caster.yaml. Le caster le lit **à son prochain redémarrage** (le rechargement à chaud ne rouvre pas les ports). `443` et `both` sont refusés sans `fullchain.pem` et `privkey.pem` dans `HUB_CASTER_TLS_DIR`. Fichier lisible mais pas inscriptible par le hub : valeur montrée, réglage éteint (`caster_yaml_readonly`). |
 | Certificat du port chiffré | `file`, `auto` | `file` : le hub lit la date de fin de `fullchain.pem`. Sans certificat installé, `current` vaut `null` et `file` est éteint (`tls_files_missing`) : la page ne coche rien. `auto` (certificat automatique) est **éteint** : le certificat de production n'est pas permis (AGENTS.md § 5). |
 | Versions NTRIP acceptées | `all`, `2.0` | **Éteint** : aucune clé connue de la configuration du caster ne règle les versions. Le caster accepte NTRIP 1.0 et 2.0 (manuel du hub). |
-| Mots de passe faux | `never`, `progressive`, `block_15min_10` | Le hub, **tout de suite**, pour la connexion aux **comptes du hub** (page de connexion). `progressive` : règle d'origine (5 essais libres, puis attente qui double, de 30 s à 15 min). `block_15min_10` : verrou de 15 min au 10e échec. `never` : aucun verrou. Le frein de 10 essais par minute et par adresse reste toujours. Les mots de passe NTRIP des rovers sont vérifiés par le caster : ce réglage ne les touche pas. |
+| Mots de passe faux | `never`, `progressive`, `block_15min_10` | Le hub, **tout de suite**, pour la connexion aux **comptes du hub** (page de connexion). `progressive` : règle d'origine (5 essais libres, puis attente qui double, de 30 s à 15 min). `block_15min_10` : verrou de 15 min au 10e échec. `never` : aucun verrou. Le frein de 10 essais par minute et par adresse reste toujours. Les mots de passe NTRIP des rovers et des bases sont vérifiés par le caster : ce réglage ne les touche pas (voir « Connexions et mots de passe faux au caster »). |
 | Comptes sans 2e facteur | `optional`, `staff` | Le hub, **tout de suite**. `staff` : la double authentification est exigée des administrateurs et des opérateurs pour toute action sensible (comme `HUB_MFA=required`, mais pour eux seulement). Le réglage enregistré l'emporte sur `HUB_MFA` ; si `HUB_MFA=required`, cette valeur est montrée et reste la règle tant qu'aucun choix n'est enregistré. |
 | Source muette | `30`, `60` (secondes) | La collecte (`mh-poller`), à son passage suivant (chaque minute) : délai de l'alerte « aucune source connectée » d'une base locale. Le réglage enregistré l'emporte sur `ALERT_SILENT_AFTER_S`. Par défaut, le hub **signale** sans couper (voir la ligne suivante). |
 | Source muette : que faire | `signal`, `cut` | `signal` (défaut, recommandé) : rien n'est coupé. `cut` : mh-poller coupe (API d'administration du caster, `/drop`) la session d'une source locale dont les octets reçus n'ont pas bougé depuis le délai ci-dessus, compté depuis que le hub la voit, à chaque relevé des sessions (toutes les 5 s). **Éteint** (`owner_consent_required`) tant que le hub n'est pas lancé avec `HUB_CASTER_COUPURE_AUTO=1` : coupe des flux réels, accord du propriétaire (AGENTS.md § 5). Sans la variable, mh-poller ne coupe jamais, même si `cut` est gardé en base. Jamais pour une base en quarantaine, en validation ou archivée (seulement `active` et `degraded`), ni pendant une fenêtre de maintenance en cours (`MH_MAINTENANCE_DIR` ; fichier illisible : aucune coupure ; le délai repart de zéro pendant la fenêtre, donc une source restée muette n'est coupée qu’un délai complet après sa fin), ni deux fois en moins d'une minute pour le même point de montage. Chaque coupure va au journal de modération (`caster_silent_cut`, sans compte : point de montage, session, secondes sans données, réponse du caster) et dans l'onglet « Journal ». |
+
+## Connexions et mots de passe faux au caster
+
+Ces limites protègent le caster sans gêner un réseau mobile, où des centaines de rovers partagent une
+adresse, ni une box qui héberge plusieurs bases.
+
+| Limite livrée | Valeur | Où la changer |
+| --- | --- | --- |
+| Connexions ouvertes d'une même adresse (un /64 en IPv6) | 1 000 ; `0` : sans limite | `HUB_CASTER_MAX_PER_ADDRESS` dans `.env`, puis `docker compose up -d caster` |
+| Mots de passe faux avant d'écarter un **compte** depuis une adresse | 5 en une minute, pour 1 min, puis 2, 4… jusqu'à 1 h | `ban_failures`, `ban_window`, `ban_duration`, `ban_max_duration` de `deploy/caster/caster.yaml` |
+| Mots de passe faux avant de bannir l'**adresse entière** | 200 en une minute | `ban_address_failures` du même fichier |
+
+- Un appareil qui répète un mauvais mot de passe n'écarte que son compte : les autres appareils de la
+  même adresse restent servis.
+- Le hub et ses services (passerelle web des rovers, API d'administration, contrôle qualité, VBS) ne sont
+  ni limités ni bannis, et des places leur restent réservées quand le caster est plein. Le conteneur du
+  caster relève lui-même les adresses du réseau de Docker à chaque démarrage. La passerelle de ce réseau
+  n'en fait pas partie : selon l'installation de Docker, elle peut représenter des clients de l'extérieur.
+- **Rovers › Modération** montre qui est écarté en ce moment et permet de lever un bannissement. La liste
+  est lue dans le caster, jamais enregistrée ; la levée va au journal de modération.
+- **Adresse sans limite** : « Bloquer des adresses » avec `-1` session permise. Une adresse ou un réseau
+  ainsi déclaré n'est ni limité ni banni en entier (réseau d'une entreprise, opérateur mobile). Un
+  nombre au-dessus de 0 remplace la limite d'origine pour ce réseau. `docker compose restart caster`
+  oublie aussi tous les bannissements.
 
 ## Variables du hub
 
