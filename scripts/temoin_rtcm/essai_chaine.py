@@ -79,10 +79,8 @@ def exercice(pile, banc, p, binaire):
     admin = pile.api('/api/v1/auth/login', dict(username='admin', password=p.env['ADMIN_PASSWORD']))['token']
     base = pile.api('/api/v1/bases', dict(mountpoint=POINT, lat=45.0, lon=3.0, qc_enabled=True), admin)
     route = 'bases/TEMOIN/receivers?continuity=true'
-    assert api(pile, route, admin) == {'installed': False}
+    assert api(pile, route, admin)['operator'] is True
     assert 'receivers' in api(pile, 'bases/TEMOIN/receivers', admin)
-    for _ in range(2):
-        p.commande('psql', '-X', '-v', 'ON_ERROR_STOP=1', '-f', str(ICI / 'suivi.sql'))
     p.commande('psql', '-X', '-v', 'ON_ERROR_STOP=1', '-f', str(ICI / 'test_suivi.sql'))
     print('Chronologie, fenêtres et isolation des mesures vérifiées', flush=True)
     users = {}
@@ -177,7 +175,7 @@ def exercice(pile, banc, p, binaire):
             assert all(r[k] for k in jalons)
             assert r['samples'][0]['disk'] is not None
             assert sum(x['pertes'] or 0 for x in r['months']) == 103
-            assert any(x['code'] == 'fige' for x in r['history'])
+            assert any(x['code'] == 'fige' and x['canal'] == 'principal' for x in r['history'])
             assert any(x['code'] == 'station_token_issued' for x in r['history'])
             owner = api(pile, route, users['owner'])
             assert owner['operator'] is False and 'station_token_issued' not in str(owner)

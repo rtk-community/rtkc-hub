@@ -36,9 +36,8 @@ function environnement() {
   const v = window.VigieContinuite;
   const texte = () => nodes.map(n => n.textContent || '').join(' ');
   const cliquer = api => {
-    const b = element('button');
-    v.brancher({ querySelector: () => b, closest: () => document.body }, 'A', api, 'fr', true);
-    b.events.click();
+    const b = element('trajet');
+    v.brancher({ querySelector: () => b }, 'A', api, 'fr', true, live);
   };
   return { v, timers, nodes, texte, cliquer, document, location };
 }
@@ -101,13 +100,14 @@ test('maintenance à vérifier si les compteurs manquent ou si un refus survient
     assert.ok(v.analyser(d, live, true).freins.includes('station'));
   }
 });
-test('deux GET sur demande, arrêt du rafraîchissement à la fermeture', async () => {
+test('une seule lecture du suivi, arrêt du rafraîchissement et détails fermés', async () => {
   const e = environnement(), urls = [];
   e.cliquer(async (...args) => { urls.push(args); return urls.length === 1 ? exemple() : live; });
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(urls, [['/api/v1/bases/A/receivers?continuity=true'], ['/api/v1/bases-live']]);
+  assert.deepEqual(urls, [['/api/v1/bases/A/receivers?continuity=true']]);
   assert.deepEqual([...e.timers.values()].sort(), [10000, 15000]);
-  e.nodes.find(x => x.tag === 'dialog').close();
+  assert.equal(e.nodes.find(x => x.tag === 'details').open, false);
+  e.nodes.find(x => x.tag === 'trajet').arreterSuivi();
   assert.equal(e.timers.size, 0);
 });
 test('identité, rôle et extension facultative contrôlés avant la vue caster', async () => {

@@ -10,6 +10,7 @@
  * chaque appel ; rien n'est gardé ni écrit. Aucune donnée personnelle. Mêmes droits que GET
  * /api/v1/bases : tout compte connecté ; un propriétaire ne voit que ses bases.
  *
+ *   ?continuity=true   ensemble des points appairés, équipe uniquement, sans filtre
  *   ?live=true|false   seulement les bases qui diffusent, ou seulement les muettes
  *   ?origin=…          comme /api/v1/bases
  *
@@ -41,15 +42,33 @@ void mh_h_c_seul_bases_live(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[2] = {{.name = "live", .type = MH_Q_BOOL}, {.name = "origin", .type = MH_Q_STR}};
+	mh_qfield q[3] = {{.name = "live", .type = MH_Q_BOOL}, {.name = "origin", .type = MH_Q_STR},
+			  {.name = "continuity", .type = MH_Q_BOOL}};
 	mh_live_set set = {0};
 	mh_buf body, arr;
 	mh_buf_init(&body, 0);
 	mh_buf_init(&arr, 0);
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_query(c, q, 2) != 0)
+	if (mh_query(c, q, 3) != 0)
 		goto done;
+	bool parc = q[2].present && q[2].b;
+	if (parc) {
+		if (!mh_require(c, &u, MH_ROLE_OPERATOR))
+			goto done;
+		PGresult *r = mh_q(db, "SELECT to_regprocedure('vigie_reseau(text[])') IS NOT NULL", 0, nullptr, nullptr);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			PQclear(r);
+			goto done;
+		}
+		bool installe = PQntuples(r) == 1 && mh_db_bool(r, 0, 0);
+		PQclear(r);
+		if (!installe) {
+			mh_resp_json(c, 200, json_pack("{s:b}", "installed", false));
+			goto done;
+		}
+	}
 	if (q[1].present && mh_nul_500(c, q[1].s, q[1].len))
 		goto done;
 	/* Le caster est interrogé sans garder la connexion à la base : rendue puis reprise. */
@@ -74,6 +93,12 @@ void mh_h_c_seul_bases_live(mh_ctx *c)
 	}
 	if (!(db = mh_db_or_500(c)))
 		goto done;
+	if (parc) {
+		const char *points[] = {up ? arr.data : nullptr};
+		static const unsigned types[] = {MH_OID_TEXT_ARRAY};
+		mh_json_reply(c, mh_qt(db, "SELECT vigie_reseau($1)", 1, points, nullptr, types));
+		goto done;
+	}
 	char owner[32];
 	if (u.role == MH_ROLE_OWNER)
 		mh_i64s(u.id, owner);
@@ -101,7 +126,7 @@ void mh_h_c_seul_bases_live(mh_ctx *c)
 		     "        ORDER BY mountpoint) FROM b WHERE $3::bool IS NULL OR live = $3), '[]'::json))",
 		     4, v, nullptr, t));
 done:
-	mh_qfields_free(q, 2);
+	mh_qfields_free(q, 3);
 	mh_user_free(&u);
 out:
 	mh_live_free(&set);

@@ -2,11 +2,6 @@
 // Lecture seule. Les droits et le périmètre propriétaire sont vérifiés par le Hub.
 (function () {
   "use strict";
-  function bouton(lg) {
-    return '<button type="button" class="btn" data-continuite style="min-height:44px;padding:8px 14px;cursor:pointer">' +
-      (lg === "en" ? "Track corrections to the rover" : "Suivre les corrections jusqu’au rover") + "</button>";
-  }
-
   function analyser(d, live, staff) {
     var maintenant = Date.parse(d.at);
     function frais(at, s) {
@@ -47,9 +42,9 @@
     }
     function voie(cle) {
       var x = d.witness && d.witness[cle];
-      return x && frais(x.at, 15) ? x : null;
+      return x && frais(x.at, cle === "hub" ? 25 : 15) ? x : null;
     }
-    var principal = voie("principal"), secours = voie("secours"), freins = [];
+    var hub = voie("hub"), externe = voie("principal"), principal = externe || hub, secours = voie("secours"), freins = [];
     var equipe = staff && d.operator === true;
     if (equipe) {
       if (source !== true) { freins.push("source"); }
@@ -64,7 +59,7 @@
       if (!principal || principal.etat !== "ok" || !(principal.stable >= 60)) { freins.push("principal"); }
       if (!secours || secours.etat !== "ok" || !(secours.stable >= 60)) { freins.push("secours"); }
     }
-    return { source: source, principal: principal, secours: secours, equipe: equipe,
+    return { source: source, hub: hub, externe: externe, principal: principal, secours: secours, equipe: equipe,
       mesure: recent ? sample : null, deltas: deltas, risques: risques, evolution: evolution, freins: freins };
   }
 
@@ -105,10 +100,26 @@
       var p = ecrire(zone, "div", null, "display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px");
       ecrire(p, "span", t); ecrire(p, "strong", valeur, "text-align:right");
     }
-    zone.replaceChildren();
+    var racine = zone, ouvert = zone.querySelector && zone.querySelector("details[open]");
+    racine.replaceChildren();
+    var trajet = diagnostic(v, d, lg);
+    var bande = ecrire(racine, "div", null, "display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px");
+    trajet.points.forEach(function (x, i) {
+      if (i) { ecrire(bande, "span", "→", "color:var(--mut)"); }
+      var ton = { ok: "ok", alerte: "warn", arret: "err", inconnu: "mut" }[x.etat];
+      var marque = ecrire(bande, "strong", x.texte, "display:inline-flex;align-items:center;gap:6px");
+      var pastille = document.createElement("span");
+      pastille.textContent = x.etat === "inconnu" ? "?" : x.etat === "ok" ? "✓" : x.etat === "arret" ? "×" : "!";
+      pastille.style.cssText = "order:-1;color:var(--" + ton + ");border:2px solid currentColor;border-radius:50%;width:20px;height:20px;line-height:16px;text-align:center";
+      marque.appendChild(pastille);
+    });
+    ecrire(racine, "p", trajet.message, "margin:12px 0;line-height:1.55");
+    zone = ecrire(racine, "details", null);
+    zone.open = !!ouvert;
+    ecrire(zone, "summary", l("Mesures et historique", "Measurements and history"), "cursor:pointer;padding:8px 0;font-weight:600");
     var etat = r ? nom(r.etat) : l("Réception non mesurée", "Reception not measured");
     ecrire(zone, "strong", etat, "font-size:21px;color:var(--" + (!r ? "mut" : r.etat === "ok" ? "ok" : "warn") + ")");
-    var conseil = !r ? l("Vérifier que le témoin envoie ses relevés.", "Check that the monitor is reporting.") :
+    var conseil = !r ? l("Vérifier le lecteur de contrôle du Hub.", "Check the Hub monitoring reader.") :
       r.etat === "fige" ? l("Les mêmes corrections se répètent. Vérifier l’horloge du récepteur et la progression à la source.",
         "Corrections are repeating. Check the receiver clock and epoch progression at the source.") :
       r.etat === "ok" ? l("Les époques avancent sur ce témoin. La précision de position reste à vérifier.",
@@ -120,7 +131,7 @@
     ligne(l("Mesure du Hub", "Hub time"), date(d.at));
     ligne(l("Source au caster", "Source at caster"), v.source === null ? inconnu : v.source ? l("Visible", "Visible") : l("Muette", "Silent"));
     var p = d.pairing;
-    ligne(p && p.mode === "invitation" ? l("Invitation créée", "Invitation created") : l("Appairage demandé", "Pairing requested"), date(p && p.created_at));
+    ligne(p && p.mode === "registre" ? l("Liaison enregistrée", "Registered link") : p && p.mode === "invitation" ? l("Invitation créée", "Invitation created") : l("Appairage demandé", "Pairing requested"), date(p && p.created_at));
     ligne(l("Confirmation Station", "Station confirmation"), p && p.state === "accepted" ? l("En attente", "Pending") :
       p && p.state === "done" && !p.updated_at ? l("Confirmée, date inconnue", "Confirmed, date unknown") : date(p && p.updated_at));
     ligne(l("Dernier accès valide observé", "Last valid access observed"), date(d.last_use));
@@ -128,7 +139,11 @@
     ligne(l("Première session source conservée", "First retained source session"), date(d.first_source));
     ligne(l("Première correction du témoin", "First monitor correction"), date(d.first_rover));
     if (r) {
-      titre(l("Rover témoin · dernière fenêtre de 5 s", "Monitor rover · latest 5 s window"));
+      titre(v.externe ? l("Témoin externe · 5 s", "External monitor · 5 s") : l("Témoin du Hub · 10 s", "Hub monitor · 10 s"));
+      if (v.hub) {
+        ligne(l("Point de lecture du Hub", "Hub reader"), nom(v.hub.etat));
+        ligne(l("Station RTCM / période", "RTCM station / period"), nb(v.hub.id) + " / " + (v.hub.pas ? nb(v.hub.pas, " ms") : "—"));
+      }
       ligne(l("Époques reçues en progression", "Progressing epochs"), nb(r.recues));
       ligne(l("Répétitions / inversions", "Repeats / inversions"), nb(r.repetitions) + " / " + nb(r.inversions));
       ligne(l("Intervalle maximal entre lectures", "Longest read interval"), r.intervalle_ms ? nb(r.intervalle_ms, " ms") : "—");
@@ -162,70 +177,115 @@
       ecrire(zone, "p", v.freins.length ? v.freins.map(nom).join(" · ") :
         l("Flux stables depuis au moins 60 s. Vérifier l’image de retour et l’accord local.", "Streams stable for at least 60 s. Check rollback image and local consent."));
     }
-    titre(l("Disponibilité observée · mois UTC", "Observed availability · UTC months"));
+    titre(d.origine_mois === "hub" ? l("Disponibilité du témoin du Hub · mois UTC", "Hub monitor availability · UTC months") :
+      l("Disponibilité du témoin externe · mois UTC", "External monitor availability · UTC months"));
     if (!(d.months || []).length) { ecrire(zone, "p", l("Pas de mesure conservée.", "No retained measurement.")); }
     (d.months || []).forEach(function (x) {
       function taux(n, total) { return total > 0 ? nb(Math.round(10000 * n / total) / 100, " %") : "—"; }
       ligne(x.periode.slice(0, 7), taux(x.bon, x.observe) + l(" saines · couverture ", " healthy · coverage ") + taux(x.observe, x.total));
       ligne(l("Secondes saines / mesurées", "Healthy / measured seconds"), nb(x.bon) + " / " + nb(x.observe));
-      ligne(l("Reçues · absences / référence", "Received · missing / reference"), nb(x.recues) + " · " + nb(x.pertes) + " / " + nb(x.comparees));
+      if (d.origine_mois === "hub") {
+        ligne(l("Reçues · lacunes estimées", "Received · inferred gaps"), nb(x.recues) + " · " + nb(x.lacunes));
+      } else {
+        ligne(l("Reçues · absences / référence", "Received · missing / reference"), nb(x.recues) + " · " + nb(x.pertes) + " / " + nb(x.comparees));
+      }
     });
     titre(l("Historique récent", "Recent history"));
-    var canaux = { principal: l("Principal", "Primary"), secours: l("Secours", "Standby"), acces: l("Accès", "Access"),
+    var canaux = { hub: l("Témoin du Hub", "Hub monitor"), principal: l("Principal", "Primary"), secours: l("Secours", "Standby"), acces: l("Accès", "Access"),
       station: "Station", recepteur: l("Récepteur", "Receiver") };
     (d.history || []).forEach(function (x) {
-      if (v.equipe || x.canal === "principal") { ligne(date(x.at), canaux[x.canal] + " · " + nom(x.code)); }
+      if (v.equipe || x.canal === "principal" || x.canal === "hub") { ligne(date(x.at), canaux[x.canal] + " · " + nom(x.code)); }
     });
     ecrire(zone, "p", l("Un tiret indique une donnée absente. La visibilité au caster ne garantit pas la réception. Aucun ordre envoyé.",
       "A dash means missing data. Caster visibility does not prove reception. No commands sent."), "color:var(--mut);font-size:13px");
   }
 
-  function brancher(main, mp, api, lg, staff) {
-    var ouvrir = main.querySelector("[data-continuite]");
-    if (!ouvrir) { return; }
-    ouvrir.addEventListener("click", function () {
-      var parent = main.closest(".app") || document.body, url = location.href;
-      var dlg = ecrire(parent, "dialog", null, "width:min(640px,95vw);max-height:88vh;overflow:auto;background:var(--p);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px;overflow-wrap:anywhere");
-      var h = ecrire(dlg, "div", null, "display:flex;align-items:center;justify-content:space-between;position:sticky;top:-18px;background:var(--p);padding:10px 0;gap:8px");
-      var titre = (lg === "en" ? "Station to rover" : "Station et rover") + " · " + mp;
-      dlg.setAttribute("aria-label", titre);
-      ecrire(h, "strong", titre);
-      var fermer = ecrire(h, "button", lg === "en" ? "Close" : "Fermer", "min-height:40px;padding:0 12px;cursor:pointer");
-      var zone = ecrire(dlg, "div", lg === "en" ? "Loading…" : "Lecture…"), timer, expiration;
-      function fin() { clearTimeout(timer); clearTimeout(expiration); window.removeEventListener("hashchange", quitter); dlg.remove(); }
-      function quitter() { dlg.close(); fin(); }
-      dlg.addEventListener("close", fin);
-      fermer.addEventListener("click", quitter);
-      window.addEventListener("hashchange", quitter);
-      dlg.showModal();
-      async function lire() {
-        if (!dlg.open || !dlg.isConnected || location.href !== url) { quitter(); return; }
-        if (!document.hidden) {
-          try {
-            var debut = Date.now();
-            var d = await api("/api/v1/bases/" + encodeURIComponent(mp) + "/receivers?continuity=true");
-            if (d && d.installed === false) {
-              zone.textContent = lg === "en" ? "Monitoring is not installed on this Hub." : "Suivi non installé sur ce Hub.";
-              return;
-            }
-            if (!d || d.mountpoint !== mp || !d.at || d.operator !== staff) { throw new Error(); }
-            var live = await api("/api/v1/bases-live").catch(function () { return null; });
-            if (!dlg.open || location.href !== url) { return; }
-            if (Date.now() - debut > 10000) { throw new Error(); }
-            afficher(zone, d, live, lg, staff);
-            clearTimeout(expiration);
-            expiration = setTimeout(function () {
-              zone.textContent = lg === "en" ? "Reading expired. Checking again…" : "Relevé périmé. Nouvelle lecture en attente…";
-            }, 15000);
-          } catch (_) {
-            clearTimeout(expiration);
-            zone.textContent = lg === "en" ? "Monitoring unavailable. Check access." : "Suivi indisponible. Vérifier les accès.";
-          }
-        }
-        if (dlg.open && dlg.isConnected) { timer = setTimeout(lire, 10000); }
-      }
-      lire();
+  function diagnostic(v, d, lg) {
+    function l(fr, en) { return lg === "en" ? en : fr; }
+    var m = v.mesure, r = v.hub || v.externe;
+    var entree = !m || !Number.isFinite(m.frame) || m.frame < 0 ? "inconnu" :
+      m.frame >= 30 ? "arret" : v.deltas.crc > 0 ? "alerte" : "ok";
+    var station = !m ? "inconnu" : v.risques.length || v.evolution.length || v.deltas.errors > 0 ? "alerte" : "ok";
+    var hub = v.source === null ? "inconnu" : v.source ? "ok" : "arret";
+    var rover = !r ? "inconnu" : r.etat === "ok" ? "ok" :
+      ["fige", "silence", "invalide"].includes(r.etat) ? "arret" : "alerte";
+    var points = [l("Récepteur", "Receiver"), "Station", "Hub", "Rover"].map(function (texte, i) {
+      return { texte: texte, etat: [entree, station, hub, rover][i] };
     });
+    var depuis = r && Number.isFinite(r.depuis) ? new Date(r.depuis * 1000).toLocaleString(l("fr-FR", "en-GB")) : null;
+    var duree = depuis ? l(" depuis le ", " since ") + depuis : "";
+    var message;
+    if (r && r.etat === "fige") {
+      message = l("Le témoin reçoit la même époque", "The monitor receives the same epoch") + duree +
+        l(". Contrôler l’horloge du récepteur et les corrections en sortie de Station.", ". Check the receiver clock and Station output.");
+    } else if (entree === "arret") {
+      message = l("Le récepteur n’alimentait plus la Station au dernier relevé. Vérifier son câble et son alimentation.",
+        "The receiver was silent at last sampling. Check power and cabling.");
+    } else if (v.source === false && m && m.output === true) {
+      message = l("La Station signale une sortie NTRIP connectée, mais ce Hub ne voit pas la source. Vérifier le caster et le point de montage.",
+        "The Station reports a connected output but this Hub cannot see the source. Check the caster and mountpoint.");
+    } else if (v.source === false) {
+      message = m ? l("La Station communique avec le Hub sans y diffuser. Vérifier sa sortie NTRIP.",
+        "The Station reports to the Hub without streaming. Check its NTRIP output.") :
+        l("Source absente et Station non observable. Vérifier la connexion et l’alimentation sur place.",
+          "Source missing and Station unobserved. Check connectivity and power locally.");
+    } else if (!r) {
+      message = l("Réception inconnue. Vérifier le lecteur de contrôle du Hub et la fraîcheur des mesures.",
+        "Reception unknown. Check the Hub reader and measurement age.");
+    } else if (r.etat !== "ok") {
+      var raisons = { silence: l("Le témoin ne reçoit plus d’octets", "No bytes at the monitor"),
+        pertes: l("Des corrections manquent ou arrivent par à-coups", "Missing or irregular corrections"),
+        retard: l("Les corrections arrivent en retard", "Corrections are late"),
+        invalide: l("Aucune fin d’époque exploitable", "No usable final epoch"),
+        degrade: l("Réception à contrôler", "Reception needs checking") };
+      message = (raisons[r.etat] || l("État inconnu", "Unknown state")) + duree +
+        l(". Contrôler la cadence, l’horloge et les erreurs CRC.", ". Check rate, clock and CRC errors.");
+    } else if (!m) {
+      message = l("Le témoin progresse. La télémétrie de la Station manque. Vérifier la liaison au Hub.",
+        "Epochs advance. Station telemetry is missing. Check the Hub link.");
+    } else if (points.some(function (p) { return p.etat !== "ok"; })) {
+      message = l("Les corrections progressent. Contrôler les étapes signalées dans le détail.",
+        "Corrections advance. Check the highlighted stages below.");
+    } else {
+      message = l("Les quatre étapes sont opérationnelles. Le témoin reçoit des corrections fraîches",
+        "All four stages are operational. The monitor receives fresh corrections") + duree + ".";
+    }
+    return { points: points, message: message };
   }
-  window.VigieContinuite = { bouton: bouton, brancher: brancher, analyser: analyser, afficher: afficher };
+
+  function brancher(main, mp, api, lg, staff, live) {
+    var zone = main.querySelector("[data-trajet]");
+    if (!zone) { return; }
+    if (zone.arreterSuivi) { zone.arreterSuivi(); }
+    var actif = true, timer, expiration, url = location.href;
+    zone.arreterSuivi = function () { actif = false; clearTimeout(timer); clearTimeout(expiration); };
+    function visible() { return actif && zone.isConnected && location.href === url; }
+    async function lire() {
+      if (!visible()) { return; }
+      if (!document.hidden) {
+        try {
+          var debut = Date.now();
+          var d = await api("/api/v1/bases/" + encodeURIComponent(mp) + "/receivers?continuity=true");
+          if (!visible()) { return; }
+          if (d && d.installed === false) {
+            zone.textContent = lg === "en" ? "Hub upgrade required." : "Mise à jour du Hub nécessaire.";
+            return;
+          }
+          if (!d || d.mountpoint !== mp || !d.at || d.operator !== staff || Date.now() - debut > 5000) { throw new Error(); }
+          afficher(zone, d, live, lg, staff);
+          clearTimeout(expiration);
+          expiration = setTimeout(function () {
+            zone.textContent = lg === "en" ? "Reading expired." : "Mesure périmée.";
+          }, 15000);
+        } catch (_) {
+          if (!visible()) { return; }
+          clearTimeout(expiration);
+          zone.textContent = lg === "en" ? "Monitoring unavailable. Check access." : "Suivi indisponible. Vérifier les accès.";
+        }
+      }
+      if (visible()) { timer = setTimeout(lire, 10000); }
+    }
+    lire();
+  }
+  window.VigieContinuite = { brancher: brancher, analyser: analyser, afficher: afficher, diagnostic: diagnostic };
 })();

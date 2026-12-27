@@ -129,6 +129,18 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 		int64_t key = h.epoch.kind == GC_EPOCH_GLONASS
 				      ? (int64_t)h.epoch.day * 86400000 + (int64_t)h.epoch.tod_ms
 				      : (int64_t)h.epoch.tow;
+		/* Le contrôle qualité a déjà vérifié le CRC et décodé cet en-tête. */
+		int64_t age;
+		size_t masque = h.n_satellites * h.n_signals;
+		static const unsigned par_cellule[] = {0, 15, 27, 42, 48, 63, 65, 80};
+		size_t bits = 169 + masque + h.n_satellites *
+			(h.level <= 3 ? 10 : h.level == 5 || h.level == 7 ? 36 : 18) +
+			(h.level <= 7 ? h.cells * par_cellule[h.level] : 0);
+		if (h.cells && masque <= 64 && (bits + 7) / 8 == pl &&
+		    (h.epoch.kind == GC_EPOCH_GLONASS ? h.epoch.day <= 6 && h.epoch.tod_ms < 86400000
+						     : h.epoch.tow < 604800000) &&
+		    gc_latency_ms(&h.epoch, now_ms, &age) == GC_OK)
+			mh_t_epoch(&a->temoin, h.station_id, now_ms, age, h.multiple_message);
 		/* Latence mesurée une fois par époque et par constellation (premier message). */
 		if (epoch_insert(a, h.constellation, key)) {
 			int64_t l;
@@ -367,6 +379,7 @@ int mh_qc_close_window(mh_qc_analyzer *a, uint32_t window_s, int64_t now_ms, mh_
 	w->frames = a->frames;
 	w->crc_errors = (uint32_t)(crc_now - a->crc_base);
 	w->epochs = (uint32_t)a->nepochs;
+	mh_t_fermer(&a->temoin, now_ms, w->bytes, w->crc_errors, w->temoin);
 	mh_buf_putc(&w->msg_counts, '{');
 	mh_buf_putc(&w->last_by_type, '{');
 	mh_buf_putc(&w->msg_bytes, '{');

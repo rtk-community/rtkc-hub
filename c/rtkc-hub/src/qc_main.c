@@ -387,6 +387,7 @@ static int endpoint_for(const char *mp, endpoint *e, char *err, size_t el)
 
 typedef struct target {
 	char *mp, *origin, *bench;
+	mh_temoin reprise; /* transmis seulement après la fin du lecteur précédent */
 	bool has_ref;
 	double ref[3];
 	pthread_t th;
@@ -441,10 +442,11 @@ static void check_duplicate(const char *mp, const char *bench, const mh_sat_snap
 /* L'heure de fermeture de la fenêtre est celle du lecteur, même si
  * l'insertion finit après plusieurs fenêtres. */
 #define SQL_QC_DATE \
-	"INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max," \
+	"WITH fenetre AS (INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, latency_ms_avg, latency_ms_max," \
 	" msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph, pos_x, pos_y, pos_z, pos_dev_m, score," \
 	" health_detail, last_by_type, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17," \
-	" $18,$19,$20,$21,$22,to_timestamp($23::bigint / 1000.0))"
+	" $18,$19,$20,$21,$22,to_timestamp($23::bigint / 1000.0)) RETURNING mountpoint)" \
+	" SELECT vigie_relever(mountpoint,$23::bigint,$24::jsonb) FROM fenetre"
 #define SQL_CIEL_DATE \
 	"INSERT INTO stream_sky (mountpoint, window_s, sats, suite, at)" \
 	" VALUES ($1,$2,$3,$4,to_timestamp($5::bigint / 1000.0))"
@@ -465,7 +467,7 @@ static int store(const target *t, const mh_qc_window *w, const char *date, bool 
 	f64s(w->position.z, pz);
 	f64s(w->pos_dev_m, pd);
 	snprintf(sc, sizeof sc, "%u", w->score);
-	const char *v[23] = {t->mp,
+	const char *v[24] = {t->mp,
 			     ws,
 			     by,
 			     fr,
@@ -486,8 +488,8 @@ static int store(const target *t, const mh_qc_window *w, const char *date, bool 
 			     w->has_pos_dev ? pd : nullptr,
 			     sc,
 			     w->score_detail.data,
-			     w->last_by_type.data, date};
-	if (EXEC(SQL_QC_DATE, 23, v, err, el) != 0)
+			     w->last_by_type.data, date, strcmp(t->origin, "local") ? nullptr : w->temoin};
+	if (EXEC(SQL_QC_DATE, 24, v, err, el) != 0)
 		return -1;
 	*inseree = true;
 	/* Messages RTCM par type (collecte.h, propre au hub C) : rien si la collecte est éteinte ; un échec
@@ -972,6 +974,7 @@ static void *follow(void *arg)
 	static _Thread_local mh_qc_analyzer a;
 	gc_ecef reference = {t->ref[0], t->ref[1], t->ref[2]};
 	mh_qc_init(&a, t->mp, t->has_ref ? &reference : nullptr);
+	a.temoin = t->reprise;
 	mh_sky sky;
 	if (mh_sky_init(&sky, t->has_ref ? t->ref : nullptr) != 0) {
 		mh_qc_free(&a);
@@ -1015,6 +1018,8 @@ static void *follow(void *arg)
 			/* Connexion établie : relire avant le premier bloc. La boucle de
 			 * lecture et la file d'écriture n'interrogent pas ce réglage. */
 			iono_actualiser();
+			/* La première trame doit encore appartenir à la même Station. */
+			a.temoin.reprise = true;
 			run(t, &a, &sky, c, has_arch ? &arch : nullptr, &io, &masque, err, sizeof err);
 			mh_ntrip_close(c);
 			if (stopped(&t->cancel))
@@ -1048,6 +1053,8 @@ static void *follow(void *arg)
 	if (has_arch)
 		mh_archiver_free(&arch);
 	mh_sky_free(&sky);
+	t->reprise = a.temoin;
+	t->reprise.c = (mh_t_comptes){0};
 	mh_qc_free(&a);
 	attendre_ecritures(t);
 	t->done = true;
@@ -1961,6 +1968,10 @@ static void sync_targets(target **tasks, const PGresult *res)
 		target *t = retires;
 		retires = t->next;
 		pthread_join(t->th, nullptr);
+		/* Une nouvelle référence géodésique peut relancer le QC en plein gel. */
+		int n = *target_slot(&idx, t->mp);
+		if (n && !strcmp(t->origin, "local") && !strcmp(idx.rows[n - 1].t->origin, t->origin))
+			idx.rows[n - 1].t->reprise = t->reprise;
 		target_free(t);
 	}
 	for (int i = 0; i < nw; i++) {

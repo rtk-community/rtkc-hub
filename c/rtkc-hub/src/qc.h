@@ -23,6 +23,8 @@
 #include "gnss_codec/gc_geo.h"
 #include "gnss_codec/gc_station.h"
 
+#include "temoin_qc.h"
+
 enum { MH_QC_TYPES = 4096, MH_QC_CONST = 7 };
 
 typedef struct {
@@ -33,6 +35,7 @@ typedef struct {
 typedef struct {
 	char mountpoint[256];
 	gc_framer framer;
+	mh_temoin temoin;
 	bool has_ref;
 	gc_ecef reference;
 	/* fenêtre courante */
@@ -70,6 +73,7 @@ typedef struct {
 /* Bilan d'une fenêtre (QcWindow) : texte JSON de chaque champ écrit comme serde_json. */
 typedef struct {
 	uint32_t window_s;
+	char temoin[MH_T_JSON];
 	uint64_t bytes;
 	uint32_t frames, crc_errors, epochs;
 	bool has_latency;

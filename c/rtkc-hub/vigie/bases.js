@@ -891,6 +891,10 @@
     var zn = nomZone(d, lg);
     var intro = d.me.role === "owner" && !d.items.length ? t.mienneTitre + "." : t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
     var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
+    if (gestion && window.VigieReseau) {
+      tete += VB.on(function () { window.VigieReseau.ouvrir(CTX.main, CTX.outils.api, lg); }) +
+        VB.btn(lg === "en" ? "Monitor rovers" : "Rovers témoins", "", false);
+    }
     var meteo = bandeauMeteo(t);
     var f = filtres(d, lg, t);
     var cad = cadre(d, zb);

@@ -1521,8 +1521,8 @@
       (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
-      (st.onglet === "recepteurs" && (staff || d.me.role === "owner") && window.VigieContinuite ?
-        '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + window.VigieContinuite.bouton(l) + "</section></div>" : "") +
+      ((st.onglet === "recepteurs" || st.onglet === "qualite") && (staff || d.me.role === "owner") && window.VigieContinuite ?
+        '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + '<div data-trajet></div>' + "</section></div>" : "") +
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
         '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + esc(t.liaisonX) + '</p><p style="margin:12px 0 0;font-size:14px"><a href="acces-stations.html#' +
         encodeURIComponent(d.mp) + '" style="color:var(--ink);font-weight:600">' + esc(t.liaisonLien(d.mp)) + "</a></p></section></div>" : "");
@@ -1834,7 +1834,8 @@
     VB.brancherReg(main);
     if (!d.b) { return; }
     if (window.VigieContinuite && (d.me.role === "owner" || DROITS[d.me.role] >= 2)) {
-      window.VigieContinuite.brancher(main, d.mp, outils.api, lg(), d.me.role !== "owner");
+      window.VigieContinuite.brancher(main, d.mp, outils.api, lg(), d.me.role !== "owner",
+        { caster_up: d.casterUp, items: d.live && d.live[d.mp] ? [d.live[d.mp]] : [] });
     }
     // Onglet ouvert pour la première fois : ses lots partent maintenant (ceux déjà lus ne sont pas relus).
     var partis = d.suivi.p.length;
