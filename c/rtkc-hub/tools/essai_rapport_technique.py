@@ -172,14 +172,19 @@ def jouer(racine):
         cas('[NON MESURÉ] machine' in vide and 'illisible' not in vide, 'sans agent')
         programme = dite(vide)
         cas(re.fullmatch(r'\d+\.\d+\.\d+', programme), 'version du programme sans relevé de la machine')
-        for etiquette, attendue, quoi in [
-                (f'v{programme}-rc.1', programme+'-rc.1', 'une version candidate installée est dite'),
-                (f'v{programme}', programme, 'une version définitive ne change rien'),
-                ('v99.0.0-rc.1', programme, "l'étiquette d'une autre version ne compte pas"),
-                (None, programme, 'sans étiquette, rien ne change')]:
-            q("UPDATE host_state SET updates='"+json.dumps({'hub_releases': {'v': 1, 'installed_tag': etiquette}})+"'")
+        for etiquette, releve, machine, attendue, quoi in [
+                (f'v{programme}-rc.1', 300, 0, programme+'-rc.1', 'une version candidate installée est dite'),
+                (f'v{programme}-rc.1', 4000, 0, programme, "un relevé de plus d'une heure ne compte pas"),
+                (f'v{programme}-rc.1', 300, 700, programme, 'sans nouvelles de la machine, le numéro du programme'),
+                (f'v{programme}', 300, 0, programme, 'une version définitive ne change rien'),
+                ('v99.0.0-rc.1', 300, 0, programme, "l'étiquette d'une autre version ne compte pas"),
+                (None, 300, 0, programme, 'sans étiquette, rien ne change')]:
+            lu = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()-releve))
+            q("UPDATE host_state SET updates='"
+              + json.dumps({'hub_releases': {'v': 1, 'tried_at': lu, 'installed_tag': etiquette}})+"';"
+              f"DELETE FROM host_metrics; INSERT INTO host_metrics(at,data) VALUES (now()-interval '{machine} seconds','{{}}')")
             cas(dite(lire(admin)) == attendue, quoi)
-        q("UPDATE host_state SET updates='{}'")
+        q("UPDATE host_state SET updates='{}'; DELETE FROM host_metrics")
         for role in ['viewer','operator','owner']:
             nom = 'rt-'+role
             mdp = secrets.token_hex(18)

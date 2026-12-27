@@ -55,14 +55,3 @@ const char *mh_vh_demandee(const char *action)
 		return nullptr;
 	return action + p;
 }
-
-const char *mh_vh_installee(const char *etiquette, const char *programme)
-{
-	mh_vh_rang r;
-	size_t p = strlen(programme);
-	/* Le relevé de la machine peut dater d'avant une mise à jour : une autre version ne compte pas. */
-	if (!etiquette || !mh_vh_etiquette(etiquette, strlen(etiquette), &r) || r.n[3] != 0 ||
-	    strncmp(etiquette + 1, programme, p) != 0 || etiquette[1 + p] != '-')
-		return programme;
-	return etiquette + 1;
-}

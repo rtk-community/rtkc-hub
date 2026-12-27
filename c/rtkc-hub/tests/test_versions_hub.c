@@ -125,14 +125,32 @@ static void etiquettes(void)
 }
 
 /* Version dite par le rapport technique : la candidate installée, sinon le numéro du programme. */
+static bool dite(const char *etiquette, const char *lu, const char *attendue)
+{
+	json_t *r = json_pack("{s:s?, s:s?}", "installed_tag", etiquette, "tried_at", lu);
+	const char *v = mh_vh_installee(r, "1.0.0", 1799571600); /* 2027-01-10T09:00:00Z */
+	bool ok = !strcmp(v, attendue);
+	if (!ok)
+		fprintf(stderr, "%s lue à %s : %s\n", etiquette ? etiquette : "(aucune)", lu ? lu : "(aucune)", v);
+	json_decref(r);
+	return ok;
+}
+
 static void installee(void)
 {
-	CHECK(!strcmp(mh_vh_installee("v1.0.0-rc.1", "1.0.0"), "1.0.0-rc.1"));
-	CHECK(!strcmp(mh_vh_installee("v1.0.0-rc.10", "1.0.0"), "1.0.0-rc.10"));
+	CHECK(dite("v1.0.0-rc.1", "2027-01-10T08:55:00Z", "1.0.0-rc.1"));
+	CHECK(dite("v1.0.0-rc.10", "2027-01-10T08:55:00Z", "1.0.0-rc.10"));
 	static const char *const AUTRES[] = {nullptr, "", "v1.0.0", "v1.0.1-rc.1", "v1.0.10-rc.1", "v11.0.0-rc.1", "v0.9.0",
 					     "1.0.0-rc.1", "v1.0.0-rc.0", "v1.0.0-rc.1 ", "v1.0.0-beta.1", "main"};
 	for (size_t i = 0; i < sizeof AUTRES / sizeof *AUTRES; i++)
-		CHECK(!strcmp(mh_vh_installee(AUTRES[i], "1.0.0"), "1.0.0"));
+		CHECK(dite(AUTRES[i], "2027-01-10T08:55:00Z", "1.0.0"));
+	/* Relevé de plus d'une heure, daté du futur ou sans date lisible : le numéro du programme. */
+	CHECK(dite("v1.0.0-rc.1", "2027-01-10T08:00:00Z", "1.0.0-rc.1"));
+	CHECK(dite("v1.0.0-rc.1", "2027-01-10T07:59:59Z", "1.0.0"));
+	CHECK(dite("v1.0.0-rc.1", "2027-01-10T10:00:01Z", "1.0.0"));
+	CHECK(dite("v1.0.0-rc.1", "hier", "1.0.0"));
+	CHECK(dite("v1.0.0-rc.1", nullptr, "1.0.0"));
+	CHECK(!strcmp(mh_vh_installee(nullptr, "1.0.0", 1799571600), "1.0.0"));
 }
 
 static void tirage(void)

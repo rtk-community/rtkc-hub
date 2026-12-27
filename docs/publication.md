@@ -183,8 +183,10 @@ l'archive remplacerait la clé avec. Elle vient donc du dépôt, avec le script 
   pas** : le programme de la candidate `1.0.0-rc.1` porte le numéro `1.0.0`. Vigie (**Serveur** et
   **Mises à jour**), le rapport technique et le lien « Signaler un problème » disent
   `1.0.0-rc.1`, d'après l'étiquette installée que l'agent de la machine relève dans le dépôt.
-  Sans cette étiquette ou sans l'agent, ils disent `1.0.0` : c'est alors le nom de l'archive et de
-  son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle candidate est installée.
+  Sans cette étiquette, ou sans nouvelles de l'agent, **Serveur**, le rapport et le lien disent
+  `1.0.0` : c'est alors le nom de l'archive et de son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle
+  candidate est installée. Pendant un quart d'heure environ après une mise à jour, l'ancienne
+  candidate peut encore être dite.
 - **Ordre des versions** : `1.0.0-rc.1`, puis `1.0.0-rc.2`, … `1.0.0-rc.9`, `1.0.0-rc.10`, puis
   `1.0.0`. C'est l'ordre de la norme SemVer.
 - **Le point avant N compte.** SemVer compare comme un nombre un identifiant fait seulement de

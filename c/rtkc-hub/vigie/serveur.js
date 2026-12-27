@@ -407,9 +407,10 @@
     return k && typeof k.synchronized !== "boolean" && TextesHote[x.lg].horlogeLue?.[k.reason] || "";
   }
   // « 1.0.0-rc.1 » quand l'étiquette installée est une candidate de cette version, comme dans le rapport technique.
+  // Sans relevé depuis une heure, elle ne compte pas : le hub a pu être mis à jour depuis.
   function versionHub(x) {
-    var v = x.inv.hub_version, tag = String((x.up.hub_releases || {}).installed_tag);
-    return v && tag.indexOf("v" + v + "-rc.") === 0 ? tag.slice(1) : v;
+    var v = x.inv.hub_version, r = x.up.hub_releases || {}, tag = String(r.installed_tag);
+    return v && !x.vieux && Math.abs(Date.now() - Date.parse(r.tried_at)) <= 3600000 && tag.indexOf("v" + v + "-rc.") === 0 ? tag.slice(1) : v;
   }
   function fiche(x) {
     var hor = x.data.clock || {};

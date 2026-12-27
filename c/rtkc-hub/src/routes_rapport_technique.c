@@ -14,6 +14,7 @@
 #include "outils_routes.h"
 #include "rapport_technique.h"
 #include "versions_etiquette.h"
+#include "versions_hub.h"
 #include "mh_common.h"
 
 #define N(a) (sizeof(a) / sizeof((a)[0]))
@@ -274,7 +275,7 @@ static void machine(bilan *b, historique *h)
 	PGresult *r=LIRE(b,"SELECT (SELECT inventory FROM host_state LIMIT 1),"
 		"(SELECT data->'storage'->'disks' FROM host_metrics ORDER BY at DESC LIMIT 1),"
 		"extract(epoch FROM now()-(SELECT at FROM host_metrics ORDER BY at DESC LIMIT 1)),"
-		"(SELECT updates->'hub_releases'->>'installed_tag' FROM host_state LIMIT 1)");
+		"(SELECT updates->'hub_releases' FROM host_state LIMIT 1)");
 	if (!r)
 		b->incomplet[RT_TACHE] = b->incomplet[RT_DISK] = true;
 	h->copie=MH_HORS_MACHINE_INCONNU;
@@ -282,7 +283,6 @@ static void machine(bilan *b, historique *h)
 	h->reste=NAN;
 	if (lignes(f,r)) {
 		json_t *o=document(r,0,0), *d=document(r,0,1);
-		snprintf(b->version,sizeof b->version,"%s",mh_vh_installee(PQgetvalue(r,0,3),MH_VERSION));
 		plateforme(f,o);
 		mh_buf buf;
 		mh_buf_init(&buf,0);
@@ -300,6 +300,11 @@ static void machine(bilan *b, historique *h)
 		json_decref(d);
 		b->age=nombre(r,0,2);
 		b->machine_ok=b->age>=0 && b->age<600;
+		if (b->machine_ok) {
+			json_t *v=document(r,0,3);
+			snprintf(b->version,sizeof b->version,"%s",mh_vh_installee(v,MH_VERSION,b->maintenant));
+			json_decref(v);
+		}
 		rt_texte(f,"dernier relevé, il y a : "); rt_duree(f,b->age); rt_texte(f,"\n");
 	}
 	PQclear(r);
