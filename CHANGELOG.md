@@ -2,8 +2,6 @@
 
 ## À venir
 
-- Vigie. Les mises à jour affichent la progression et reprennent le suivi après le redémarrage. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
-
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
@@ -17,6 +15,7 @@
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 - Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
+- Vigie. La barre de mise à jour reprend sa progression après un redémarrage ou dans un autre onglet. Une demande abandonnée ne montre plus la réussite précédente. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
 - Vigie. Le Rover public regroupe les options du récepteur et les relevés. Le sommaire du manuel se replie sur les petits écrans.
 - Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
 - Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.
