@@ -4,6 +4,8 @@
 
 import os
 import re
+import resource
+import socket
 import subprocess
 import sys
 import time
@@ -557,6 +559,73 @@ for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_r
                               s.PORT + 3, scenario)
 
 
+NB_BASES, NB_ROVERS = 300, 1500
+
+
+def table_reseau():
+    """300 bases tous les 30 km environ, par rangées de vingt."""
+    lignes = [f"STR;R{i};R{i};RTCM 3.3;;2;GPS;E;FRA;{43 + i // 20 * 0.27:.2f};{i % 20 * 0.4:.2f};0;0;E;none;B;N;0;"
+              for i in range(NB_BASES)]
+    return "\n".join([*lignes, "STR;NEAR;Proche;RTCM 3.3;;2;GPS;E;FRA;46;2;1;0;E;none;B;N;0;", ""])
+
+
+def calcul(proc):
+    """Secondes de processeur utilisées par le caster."""
+    champs = Path(f"/proc/{proc.pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return (int(champs[11]) + int(champs[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def horloge_en_avance(travail, proc):
+    # Horloge du serveur en avance de 45 s, puis corrigée : 300 bases changent d'état ensemble, deux
+    # fois. Le caster n'a qu'une boucle : au plus une révision des 1500 rovers par seconde.
+    dur = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+    resource.setrlimit(resource.RLIMIT_NOFILE, (min(4096, dur) if dur > 0 else 4096, dur))
+    sources, rovers = [], []
+    try:
+        for i in range(NB_BASES):
+            sources.append(s.cnx(s.PORT + 3))
+            sources[-1].sendall(f"SOURCE mdp-essai-joker /R{i}\r\n\r\n".encode())
+        for prise in sources:  # recv : s.lire (select) s'arrête au descripteur 1024
+            assert prise.recv(4096).startswith(b"ICY 200 OK")
+        for i in range(NB_ROVERS):
+            b = i % NB_BASES
+            gga = s.gga_vbs(43 + b // 20 * 0.27 + 0.03, b % 20 * 0.4 + 0.001 * (i // NB_BASES)).decode().strip()
+            rovers.append(s.cnx(s.PORT + 3))
+            rovers[-1].sendall(f"GET /NEAR HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\nNtrip-GGA: {gga}\r\n\r\n".encode())
+        for prise in rovers:
+            assert prise.recv(4096).startswith(b"HTTP/1.1 200 OK")
+        pire, avant = 0, len(trajet(travail))
+        s.verifie(avant == NB_ROVERS, "réseau de 300 bases : tous les rovers servis")
+        for i in range(24):
+            debut, depart = time.monotonic(), calcul(proc)
+            for k, prise in enumerate(sources):
+                prise.sendall(s.msm_essai(1077, False, station=k, epoch=gps(45 if i < 14 else 0)))
+            with s.cnx(s.PORT + 3) as sonde:  # une demande simple attend la fin de tout le calcul
+                sonde.settimeout(60)
+                sonde.sendall(b"GET /INCONNU HTTP/1.0\r\n\r\n")
+                sonde.recv(4096)
+            pire = max(pire, calcul(proc) - depart)
+            for prise in rovers:
+                try:
+                    prise.recv(65536, socket.MSG_DONTWAIT)
+                except BlockingIOError:
+                    pass
+            time.sleep(max(0, 1 - (time.monotonic() - debut)))
+        s.verifie(s.journal(travail).count(": delayed observations") == NB_BASES, "300 bases constatées en retard")
+        s.verifie(s.journal(travail).count(": observations resumed") == NB_BASES, "300 bases rétablies")
+        # Temps de processeur, pas d'horloge : la charge de la machine ne compte pas.
+        s.verifie(pire < 0.5, f"300 bases, 1500 rovers : {pire:.2f} s de calcul au pire dans une seconde")
+        inutiles = len(trajet(travail)) - avant
+        s.verifie(inutiles < 300, f"horloge corrigée : {inutiles} changements de base inutiles")
+    finally:
+        for prise in sources + rovers:
+            prise.close()
+
+
+cas["horloge_en_avance"] = (s.config_filtre("").replace("delay: 30", "delay: 60"), table_reseau(), s.PORT + 3,
+                            horloge_en_avance)
+
+
 def bascule(travail, proc):
     src, pos = s.base2_vbs(s.PORT_VBS)
     with src, s.ecoute_vbs() as v, s.rover_vbs_cas(s.PORT_VBS, s.lat_a(5)) as r:
@@ -620,9 +689,9 @@ def jouer(noms):
 def main():
     if sys.argv[2:]:
         sys.exit(jouer(sys.argv[2:]))
-    # Sans nom : tous. Les scénarios au dixième de seconde d'abord, seuls. Les autres attendent
-    # surtout : ensemble, chacun son caster et ses dix ports, pour la durée du plus long.
-    seuls = ["filtre", "transparent"]
+    # Sans nom : tous. Les scénarios au dixième de seconde et la charge d'abord, seuls. Les autres
+    # attendent surtout : ensemble, chacun son caster et ses dix ports, pour la durée du plus long.
+    seuls = ["filtre", "transparent", "horloge_en_avance"]
     echec = jouer(seuls)
     lances = []
     for rang, nom in enumerate((n for n in cas if n not in seuls), 1):

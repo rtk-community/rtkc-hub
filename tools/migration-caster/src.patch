@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..979e0de 100644
+index 9552447..6af0e25 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
@@ -636,9 +636,9 @@ index 9552447..979e0de 100644
 +				                              "delayed observations, fallback retained"));
 +		}
 +		s->near_generation++;
-+		near_regler(s);
++		near_revoir(s);
 +	} else if (revient && prouvee) {
-+		near_regler(s); // les rovers sans GGA nouvelle n'ont pas d'autre occasion
++		near_revoir(s); // les rovers sans GGA nouvelle n'ont pas d'autre occasion
 +	}
 +}
 +
@@ -669,7 +669,7 @@ index 9552447..979e0de 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..70e50aa 100644
+index 023807e..46bdb86 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,6 @@ struct vbs_sortie {
@@ -698,7 +698,13 @@ index 023807e..70e50aa 100644
 +	unsigned int repetitions, retards, reprises, ponctuelles, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
 +	bool rechute; // figée de nouveau moins de dix minutes après la dernière levée
-@@ -470,0 +492,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -365,0 +387,2 @@ struct service {
++	struct event *near_groupe;    // passage commun attendu par near_revoir
++	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
+@@ -451,0 +475,2 @@ void near_regler(struct service *s);
++// L'état d'une base a changé (suivre_corrections) : même révision, au plus une par seconde.
++void near_revoir(struct service *s);
+@@ -470,0 +496,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
@@ -792,7 +798,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..719f9a8 100644
+index c7b1ce8..1cd91d3 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -332,0 +333,48 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -881,6 +887,49 @@ index c7b1ce8..719f9a8 100644
 +			if (c->abonnement != b) {
 +				c->near_calcul_ms = service_millisecondes();
 +			}
+@@ -541 +609,3 @@ void near_regler(struct service *s)
+-	if (reviser(s, s->cfg.near_respect_rights) == 0 || s->cfg.near_respect_rights) {
++	size_t restent = reviser(s, s->cfg.near_respect_rights);
++	s->near_passage_ms = service_millisecondes();
++	if (restent == 0 || s->cfg.near_respect_rights) {
+@@ -553,0 +624,29 @@ void near_regler(struct service *s)
++
++static void groupe_cb(evutil_socket_t fd, short quoi, void *arg)
++{
++	(void)fd;
++	(void)quoi;
++	near_regler(arg);
++}
++
++// Tout un réseau peut changer d'état dans la même seconde (horloge du serveur corrigée), et une
++// révision parcourt tous les rovers, et toutes les bases pour chaque rover d'une base dégradée.
++// La première est immédiate. Une seconde au moins après sa fin, une seule autre pour toutes les
++// bases qui ont changé entre-temps.
++void near_revoir(struct service *s)
++{
++	if (s->near_groupe != nullptr && evtimer_pending(s->near_groupe, nullptr)) {
++		return;
++	}
++	if (service_millisecondes() - s->near_passage_ms > 1000) {
++		near_regler(s);
++		return;
++	}
++	if (s->near_groupe == nullptr) {
++		s->near_groupe = evtimer_new(s->base, groupe_cb, s);
++	}
++	const struct timeval delai = {.tv_sec = 1};
++	if (s->near_groupe == nullptr || evtimer_add(s->near_groupe, &delai) != 0) {
++		near_regler(s); // pas de minuterie : tout de suite
++	}
++}
+diff --git a/src/ntrip/service.c b/src/ntrip/service.c
+index 43d0c55..2eda748 100644
+--- a/src/ntrip/service.c
++++ b/src/ntrip/service.c
+@@ -1259,0 +1260,3 @@ static void liberer(struct service *s)
++	if (s->near_groupe != nullptr) {
++		event_free(s->near_groupe);
++	}
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
 index 0131999..c871f9a 100644
 --- a/src/ntrip/connexion.c
