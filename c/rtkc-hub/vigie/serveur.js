@@ -120,7 +120,7 @@
       if (!Number.isInteger(limite) || limite<1 || limite>8760) { limite = 72; }
       var age = (Date.now()-Date.parse(date))/1000;
       if (bk && bk.configured && bk.ok===false) { sauv = {n:"err",t:T("la dernière a échoué","the last one failed")}; }
-      else if (telechargee >= 0 && telechargee < 30*86400) { sauv = {n:"ok",t:T("téléchargée ","downloaded ")+ilya(telechargee)}; }
+      else if (telechargee >= 0 && telechargee < 30*86400) { sauv = {n:"ok",t:T("téléchargée, faite ","downloaded, made ")+ilya(telechargee)}; }
       else if (!bk) { sauv = {n:"warn",t:T("jamais faite","never made")}; }
       else if (!Number.isFinite(age)) { sauv = {n:"warn",t:T("seulement sur cette machine","only on this machine")}; }
       else if (age>limite*3600) { sauv = {n:"warn",t:T("trop ancienne, ","too old, ")+ilya(age)}; }

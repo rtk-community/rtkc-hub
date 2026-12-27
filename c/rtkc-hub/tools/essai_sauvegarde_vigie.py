@@ -334,9 +334,26 @@ def essai(binaire, dossiers, pg):
         hote.passage(a)
         ident = c.demande(admin, 'preview', source=avant)
         c.tache(admin, ident, 'preview')
-        ident = c.demande(admin, 'download', source=nuit)
-        c.tache(admin, ident, 'download')
-        c.appel('GET', f'{SAUVEGARDES}/{ident}', admin)
+        # La date retenue est celle des données : une vieille copie téléchargée aujourd'hui ne rassure pas.
+        def telecharger(source, jours=None):
+            if jours is not None:
+                faite = int(time.time()) - jours * 86400
+                os.utime(a / 'backups' / f'hub-{source}.sql.gz', (faite, faite))
+                hote.passage(a)
+            ident = c.demande(admin, 'download', source=source)
+            date = c.tache(admin, ident, 'download')['metadata']['date']
+            c.appel('GET', f'{SAUVEGARDES}/{ident}', admin)
+            return date, c.appel('GET', SAUVEGARDES, admin)['last_download_utc']
+
+        marque.unlink()
+        date, retenue = telecharger(nuit, 40)
+        exiger(retenue == date, 'Date de la copie téléchargée')
+        verifier_alerte(1)
+        recente, retenue = telecharger(avant, 10)
+        exiger(retenue == recente, 'Date de la copie plus récente')
+        verifier_alerte(0)
+        exiger(telecharger(nuit)[1] == recente, 'Une ancienne copie fait oublier la plus récente')
+        verifier_alerte(0)
         ident = c.demande(admin, 'preview', source=nuit)
         exiger(c.tache(admin, ident, 'preview')['metadata']['bases'] == 1, 'Aperçu de la nuit')
         c.appel('POST', SAUVEGARDES, admin, {'action': 'upload', 'size': (9 << 30) + 1}, codes=(413,))
