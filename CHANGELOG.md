@@ -12,7 +12,7 @@
 - NEAR. Si la base proche s’arrête ou prend du retard pendant que l’autre base est muette, le rover rejoint cette autre base dès qu’elle revient, sans avoir à renvoyer sa position. Un rover en route continue de changer de base selon sa position.
 - NEAR. Une base proche qui reprend avec du retard après un arrêt est de nouveau préférée à une base située à plus de 50 km.
 - NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure.
-- NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer.
+- NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer, même lentement.
 - NEAR. Une courte interruption de la base de remplacement ne renvoie plus le rover vers la base en retard : moins de changements de base inutiles.
 - NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend plus les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations.
 - Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis. Un message dont la suite n’arrive pas est transmis tel quel après 180 ms au plus.

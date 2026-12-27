@@ -334,6 +334,29 @@ def retour_arriere(travail, proc):
         s.verifie(set(bases(r)) == {7}, "heure en recul qui avance : base gardée")
 
 
+def recul_lent(travail, cadence):
+    """Même recul pour une base lente, avec des messages auxiliaires chaque seconde."""
+    with source(1) as a, source(2) as b, client() as r:
+        depart = gps()  # époques au pas exact, comme un vrai récepteur
+        for i in range(8 * cadence):
+            a.sendall(s.trame(1033, 22, i))
+            if i % cadence == 0:
+                recul = 0 if i <= 2 * cadence else 1000
+                a.sendall(s.msm_essai(1077, False, epoch=(depart + (i - recul) * 1000) % 604800000))
+            b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+            time.sleep(1)
+        s.verifie(trajet(travail) == ["BASE1"], f"heure en recul, une époque toutes les {cadence} s : base gardée")
+        s.verifie(bases(r)[-1:] == [7], f"heure en recul, {cadence} s : BASE1 servie")
+
+
+def recul_10(travail, proc):
+    recul_lent(travail, 10)
+
+
+def recul_15(travail, proc):
+    recul_lent(travail, 15)
+
+
 def boucle_courte(travail, proc):
     # Huit époques rejouées sans fin : la base n'avance pas.
     with source(1) as a, source(2) as b, client() as r:
@@ -491,7 +514,7 @@ VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour,
             arrivee)
 LOINTAINES = (en_route_retard,)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
-                 retour_arriere, boucle_courte, trou_fige, reprise_lente,
+                 retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, reprise_lente,
                  premiere_epoque, epoque_unique, repetitions, lente, *LOINTAINES, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else
