@@ -104,6 +104,17 @@ table 0A 2103 > "$t/tcp"
 verifier 'sonder "$t/autre.yaml"' 'sonde : autre écriture du bloc, et « port: » d'"'"'une autre section ignoré'
 printf 'autre: 1\n' > "$t/autre.yaml"
 verifier '! sonder "$t/autre.yaml" && ! sonder "$t/absent.yaml"' 'sonde : configuration absente ou sans port, en panne'
+# Caster très chargé : après les écoutes, la table n'a pas de fin (une ligne par client). La sonde ne la
+# lit pas en entier quand tous les ports sont ouverts.
+rm -f "$t/tcp" && mkfifo "$t/tcp"
+{ table 0A 2101 2103 2104; yes "$(table 01 2101 | tail -n 1)"; } > "$t/tcp" 2> /dev/null &
+if SONDE_CONF=$depot SONDE_TCP="$t/tcp" timeout 10 "$racine/deploy/caster/sonde.sh" 2> "$t/journal"; then
+  ok 'sonde : table sans fin de clients, écoutes vues, sain'
+else
+  ko 'sonde : la table des clients est lue en entier'
+fi
+wait $! || true
+rm -f "$t/tcp"
 # Vraie table du noyau : un écouteur réel sur 127.0.0.1, puis fermé.
 if python3 -I - "$racine/deploy/caster/sonde.sh" "$t/reel.yaml" << 'FIN'
 import os, socket, subprocess, sys
