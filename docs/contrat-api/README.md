@@ -8,6 +8,9 @@ et routes de lecture implémentées sur le hub de test (le serveur d'essai, pi-e
 
 Chaque point est un document autonome, relisible et acceptable **indépendamment** des autres.
 
+Pour savoir quelle Station va avec quel hub, et dans quel ordre les mettre à jour :
+[`docs/compatibilite.md`](../compatibilite.md).
+
 | N° | Document | En une ligne | Revue (1/11) | Hub |
 | --- | --- | --- | --- | --- |
 | 1 | [01-version.md](01-version.md) | `/api/v1/station/…`, `Api-Version`, `GET /api/v1/meta` | accepté | implémenté |

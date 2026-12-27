@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Les textes du dépôt ne citent plus des fichiers absents ni des étapes qui ne tournent pas.
 
-Cinq contrôles, sans réseau et sans rien construire :
+Six contrôles, sans réseau et sans rien construire :
 
   1. les chemins de RETIRES n'existent pas dans le dépôt et ne sont plus cités dans les textes
      que lit un installateur : les pages .md, deploy/, scripts/, .github/ et docker-compose*.yml
@@ -16,7 +16,9 @@ Cinq contrôles, sans réseau et sans rien construire :
      « rapides » lance vraiment, ne présente pas comme lancée une cible qui ne l'est pas, et dit
      combien de tâches partent à la main ;
   4. quelques textes corrigés ne reviennent pas à leur ancienne forme ;
-  5. le flux « Liens internes » part bien quand un des fichiers contrôlés ici change.
+  5. le flux « Liens internes » part bien quand un des fichiers contrôlés ici change ;
+  6. docs/compatibilite.md et sa version anglaise listent les mêmes couples Station et hub, chaque
+     couple essayé donne une date et un lien vers l'essai, et les pages d'accueil y mènent.
 
     python3 scripts/essai-textes-accord.py [racine]    # code 1 au premier écart
 """
@@ -251,11 +253,43 @@ def anciens_textes(racine):
     return ecarts
 
 
+# Pages qui mènent au tableau des couples Station et hub.
+VERS_COMPATIBILITE = {"README.md": "docs/compatibilite.md", "README.en.md": "docs/compatibilite.en.md",
+                      "docs/contrat-api/README.md": "../compatibilite.md"}
+
+
+def couples(racine):
+    """Le tableau des couples : une date et un essai par couple essayé, le même en deux langues."""
+    ecarts, vus = [], []
+    for page, non, oui in (("docs/compatibilite.md", "Non essayé", "Essayé "),
+                           ("docs/compatibilite.en.md", "Not tested", "Tested ")):
+        chemin = racine / page
+        lignes = re.findall(r"(?m)^\| (?!---|Station \|)(.+) \|$",
+                            chemin.read_text(encoding="utf-8") if chemin.is_file() else "")
+        if not lignes:
+            ecarts.append(f"{page} : aucun couple Station et hub")
+        dates = []
+        for ligne in lignes:
+            cases = ligne.split(" | ")
+            essai = cases[2] if len(cases) == 4 else ""
+            date = re.search(r"\b\d\d/\d\d/20\d\d\b", essai)
+            if essai != non and not (essai.startswith(oui) and date and re.search(r"\]\([^)]+\)", essai)):
+                ecarts.append(f"{page} : « {cases[0]} » sans date ou sans lien vers l'essai, ni « {non} »")
+            dates.append(date.group(0) if date else None)
+        vus.append(dates)
+    if vus[0] != vus[1]:
+        ecarts.append("docs/compatibilite.md et sa version anglaise ne listent pas les mêmes couples")
+    for page, lien in VERS_COMPATIBILITE.items():
+        if f"]({lien})" not in (racine / page).read_text(encoding="utf-8"):
+            ecarts.append(f"{page} ne mène pas à {lien}")
+    return ecarts
+
+
 def main():
     racine = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent).resolve()
     fichiers = suivis(racine)
     ecarts = (chemins_retires(racine, fichiers) + pages_citees(racine, fichiers) + preuves_c23(racine)
-              + anciens_textes(racine) + declencheurs(racine, fichiers))
+              + anciens_textes(racine) + declencheurs(racine, fichiers) + couples(racine))
     for e in ecarts:
         print(e)
     print(f"textes d'accord : {len(RETIRES)} chemins retirés, {len(ANCIENS) + 3} textes contrôlés, "

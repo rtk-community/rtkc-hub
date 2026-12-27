@@ -1,4 +1,4 @@
-# Liens internes de README.md et de docs/. Une page .md ne lance pas la CI Rust
+# Liens internes de README.md, README.en.md et de docs/. Une page .md ne lance pas la CI Rust
 # (ci.yml ignore **.md) : ce flux court les vérifie quand même.
 # Il part aussi pour deploy/, scripts/, .github/ et docker-compose*.yml, dont
 # scripts/essai-textes-accord.py contrôle les commentaires (cet essai vérifie ces listes).

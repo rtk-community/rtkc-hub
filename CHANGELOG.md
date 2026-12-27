@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Station et hub. Une page dit quelle Station va avec quel hub, ce qui a vraiment été essayé et dans quel ordre mettre à jour ([`docs/compatibilite.md`](docs/compatibilite.md), aussi en anglais).
 - Sauvegarde et restauration. Une restauration interrompue ou un caster en panne ne bloque plus les autres services, une sauvegarde réussie n’est plus affichée en échec après 15 minutes, et l’envoi d’un gros fichier sur une connexion lente va au bout. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
 - Bases. Une Station déliée, ou dont la base est archivée, peut recevoir un autre nom de base après votre accord. Les bases arrêtées ne sont plus affichées comme publiant avec un mot de passe.
 - Trajet des corrections. Une base saine n’est plus signalée en panne après un simple à-coup, les bases lentes restent vertes entre deux corrections, et les cadences de 4 Hz, 8 Hz et 2,5 s sont reconnues. Une époque dont une partie des mesures manque est comptée.

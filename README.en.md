@@ -10,6 +10,7 @@ connect their rover to it like to any NTRIP caster.
 
 The base station software lives in its own repository:
 [`rtk-community/rtkc-station`](https://github.com/rtk-community/rtkc-station).
+Before an update: [which Station works with which hub](docs/compatibilite.en.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
@@ -138,6 +139,8 @@ follows `main`. It reports pending Debian upgrades without installing them.
 ## Documentation
 
 - User manual in English: [`docs/manuel/en/manual.md`](docs/manuel/en/manual.md).
+- Which Station works with which hub, and in which order to update:
+  [`docs/compatibilite.en.md`](docs/compatibilite.en.md).
 - Operation, backups and restore (in French): [`docs/exploitation.md`](docs/exploitation.md),
   [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md).
 - Release notes (in French): [`docs/notes-de-version/1.0.0-rc.1.md`](docs/notes-de-version/1.0.0-rc.1.md); full change log: [`CHANGELOG.md`](CHANGELOG.md).

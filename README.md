@@ -18,6 +18,7 @@ Pour [relier une Station](docs/contrat-api/20-appairage.md), ouvrez **Bases → 
 Donnez à la Station l’adresse indiquée. Vérifiez le nom du récepteur et la position proposée
 puis cliquez sur **Accepter**. Les corrections servent d’abord à contrôler la position.
 Une base acceptée automatiquement attend votre clic sur **Mettre en service**.
+Avant une mise à jour : [quelle Station va avec quel hub](docs/compatibilite.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
@@ -180,6 +181,7 @@ et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 | Restauration sur une machine neuve (pas à pas ; durées mesurées avec l'ancien hub Rust, pas encore remesurées avec le hub C) | [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md) |
 | Réglages sûrs par défaut | [`docs/exploitation/securite-par-defaut.md`](docs/exploitation/securite-par-defaut.md) |
 | Architecture du hub C | [`docs/hub-c/architecture.md`](docs/hub-c/architecture.md) |
+| Quelle Station va avec quel hub, et dans quel ordre mettre à jour | [`docs/compatibilite.md`](docs/compatibilite.md) ([en anglais](docs/compatibilite.en.md)) |
 | API des Stations | [`docs/contrat-api/`](docs/contrat-api/) |
 | API des rovers et des développeurs | [`docs/api.md`](docs/api.md), [`docs/api-developpeurs/`](docs/api-developpeurs/) |
 | Moteur GNSS (décrit pour la version Rust de référence) | [`docs/moteur.md`](docs/moteur.md) |
