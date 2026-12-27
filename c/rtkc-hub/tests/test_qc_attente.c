@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * run, store, analyseur et lecture NTRIP réels. Le serveur local émet un
- * en-tête MSM7 par seconde virtuelle. Seuls le temps et SQL sont simulés. */
+ * MSM7 complet (un satellite, un signal) par seconde virtuelle. Seuls le temps et SQL sont simulés. */
 #include <assert.h>
 #include <pthread.h>
 #include <time.h>
@@ -94,6 +94,12 @@ static void emettre(int64_t jusqua)
 		gc_bw_u(&w, 1ULL << 63, 64);
 		gc_bw_u(&w, 1ULL << 30, 32);
 		gc_bw_u(&w, 1, 1);
+		/* Mesures de la cellule active (36 bits du satellite, 80 du signal) : distance entière
+		 * de 70 ms et valeurs fines nulles, toutes permises. Sans elles, ce n'est pas une observation. */
+		gc_bw_u(&w, 70, 8);
+		gc_bw_u(&w, 0, 28);
+		gc_bw_u(&w, 0, 40);
+		gc_bw_u(&w, 0, 40);
 		size_t len;
 		assert(!w.overflow && gc_encode_frame(b, gc_bw_len_bytes(&w), bloc + n, sizeof bloc - n, &len) == GC_OK);
 		n += len;
