@@ -9,6 +9,7 @@
 //   GET    /api/v1/station-ca                        certificat de l'AC du hub (hub-ca.pem), port HTTPS des Stations
 //   GET    /api/v1/meta                              portées connues, clé de signature des mises à jour
 //   GET    /api/v1/vpn                               adresse du tunnel de la base, s'il y en a un (bloc [hub])
+//   Sur demande, GET /api/v1/bases/{mp}/receivers et /api/v1/bases-live en plus des accès et de l'AC.
 // Remplacer et révoquer peuvent demander la double authentification (réglage « Comptes sans 2e
 // facteur ») : le refus du hub est montré tel quel. Boutons reliés par data-as (action) et data-id
 // (jeton), jamais par leur position. Saisie gardée d'une relecture à l'autre jusqu'à « Créer ».
@@ -82,6 +83,152 @@
     return '<span title="' + esc(s ? L(lg, s[0], s[1]) : "") + '" style="display:inline-block;margin:2px 4px 2px 0;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font:500 13px ' + MONO + ';color:var(--ink2)">' + esc(x) + "</span>";
   }
 
+  // Instantané en lecture seule. Seuls des codes fermés sortent de cette fonction.
+  function diagnostic(mp, jetons, groupe, flux, ca, maintenant) {
+    var jour = 86400000, recent = 180000; // trois périodes de télémétrie à 60 s
+    function date(v) { return typeof v === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(v) ? Date.parse(v) : NaN; }
+    function age(v) {
+      if (v === null) { return "absent"; }
+      var delta = maintenant - date(v);
+      if (!Number.isFinite(delta)) { return "inconnu"; }
+      return delta < -2000 ? "horloge" : delta > recent ? "ancien" : "recent";
+    }
+    function echeance(v, jours) {
+      var reste = date(v) - maintenant;
+      return !Number.isFinite(reste) ? "inconnu" : reste <= 0 ? "expire" : reste <= jours * jour ? "proche" : "valide";
+    }
+    function unique(liste) {
+      var lignes = Array.isArray(liste) ? liste.filter(function (x) { return x && x.mountpoint === mp; }) : [];
+      return lignes.length === 1 ? lignes[0] : null;
+    }
+    var r = groupe && groupe.mountpoint === mp && unique(groupe.receivers);
+    var f = flux && flux.caster_up === true && unique(flux.items);
+    var b = {
+      groupe: r && groupe.grouped_by === "pairing" ? "apparie" : r ? "non_documente" : "inconnu",
+      https: ca && ca.enabled === false ? "desactive" : ca && ca.enabled === true ? echeance(ca.server_not_after, 30) : "inconnu",
+      acces: "inconnu", usage: "inconnu", rotation: "inconnu", telemetrie_autorisee: "inconnu", mise_a_jour: "inconnu",
+      telemetrie: r ? age(r.telemetry_at) : "inconnu", entree: "inconnu", changements: "inconnu",
+      source: f && f.live === true ? "visible" : f && f.live === false ? "muette" : "inconnu",
+      rover: "non_mesure"
+    };
+    // L'âge indiqué par le récepteur est celui de l'échantillon, jamais une mesure en direct.
+    if (b.telemetrie === "recent") {
+      if (Number.isFinite(r.last_byte_age_s) && r.last_byte_age_s >= 0) {
+        b.entree = r.last_byte_age_s >= 30 ? "silence" : "recente";
+      }
+      if (Number.isSafeInteger(r.switches_last_hour) && r.switches_last_hour >= 0) {
+        b.changements = r.switches_last_hour === 0 ? "aucun" : r.switches_last_hour === 1 ? "un" : "plusieurs";
+      }
+    }
+    if (!Array.isArray(jetons) || !jetons.every(function (t) {
+      return t && typeof t.token_id === "string" && t.token_id && Array.isArray(t.scopes) &&
+        t.scopes.every(function (s) { return typeof s === "string"; }) &&
+        (t.revoked_at === null || Number.isFinite(date(t.revoked_at))) &&
+        (t.expires_at === null || Number.isFinite(date(t.expires_at))) &&
+        (t.rotated_to === null || (typeof t.rotated_to === "string" && t.rotated_to));
+    })) { return b; }
+    var valides = jetons.filter(function (t) { return !t.revoked_at && (t.expires_at === null || date(t.expires_at) > maintenant); });
+    var courants = valides.filter(function (t) { return !t.rotated_to; });
+    var anciens = valides.filter(function (t) { return t.rotated_to; });
+    var usages = courants.map(function (t) { return age(t.last_used_at); });
+    b.acces = !courants.length ? (anciens.length ? "sursis" : "aucun") :
+      courants.some(function (t) { return echeance(t.expires_at, 7) === "proche"; }) ? "proche" : "disponible";
+    b.usage = ["horloge", "recent", "inconnu", "ancien", "absent"].find(function (x) { return usages.indexOf(x) >= 0; }) || "sans_objet";
+    // Un autre jeton utilisé sur la même base ne confirme pas le passage au remplaçant.
+    var utilises = new Set(courants.filter(function (t) { return age(t.last_used_at) === "recent"; })
+      .map(function (t) { return t.token_id; }));
+    b.rotation = !anciens.length ? "aucune" : anciens.every(function (a) {
+      return utilises.has(a.rotated_to);
+    }) ? "observee" : "a_verifier";
+    function autorise(portee) {
+      return valides.some(function (t) { return t.scopes.indexOf(portee) >= 0; }) ? "oui" : "non";
+    }
+    b.telemetrie_autorisee = autorise("telemetry:write");
+    b.mise_a_jour = autorise("receiver:update");
+    return b;
+  }
+
+  function conseil(b, lg) {
+    if (b.source === "muette") {
+      if (b.entree === "silence") { return L(lg, "Vérifier le récepteur, son alimentation et le câble d’entrée.", "Check the receiver, power supply and input cable."); }
+      if (b.entree === "recente") { return L(lg, "Le récepteur signalait des trames. Vérifier la sortie NTRIP et la session source.", "The receiver reported frames. Check NTRIP output and the source session."); }
+      return L(lg, "Vérifier la Station et sa sortie NTRIP. Les données ne permettent pas de localiser la coupure.", "Check the Station and NTRIP output. The interruption cannot be located yet.");
+    }
+    if (b.source === "inconnu") { return L(lg, "Vérifier la disponibilité de la vue du caster avant de conclure à une panne de Station.", "Check caster visibility before diagnosing a Station outage."); }
+    if (b.telemetrie === "horloge" || b.usage === "horloge") { return L(lg, "Comparer les horloges de la Station, du Hub et du poste.", "Compare the Station, Hub and workstation clocks."); }
+    if (b.rotation === "a_verifier") { return L(lg, "Confirmer l’usage du remplaçant avant la fin du délai de transition.", "Confirm use of the replacement before the grace period ends."); }
+    if (b.telemetrie !== "recent") { return L(lg, "Source visible. Vérifier si la télémétrie est souhaitée, activée et acceptée. Préserver la diffusion.", "Source visible. Check whether telemetry is wanted, enabled and accepted. Keep streaming."); }
+    if (b.entree === "silence") { return L(lg, "Comparer l’entrée active et les époques RTCM. La présence de la source ne garantit pas de nouvelles trames.", "Compare the active input and RTCM epochs. A listed source does not guarantee new frames."); }
+    return L(lg, "Contrôler la progression des époques et les interruptions à la sortie d’un rover témoin.", "Check epoch progression and gaps at a monitoring rover.");
+  }
+
+  function bilan(lg, b, zone) {
+    function l(fr, en) { return L(lg, fr, en); }
+    var textes = {
+      inconnu: l("Inconnu", "Unknown"), apparie: l("Groupe issu d’un appairage", "Pairing group"),
+      non_documente: l("Groupe non documenté", "Group not documented"), desactive: l("Désactivé", "Disabled"),
+      expire: l("Expiré", "Expired"), valide: l("Plus de 30 jours", "Over 30 days"),
+      sursis: l("Anciens jetons uniquement", "Grace period only"), aucun: l("Aucun", "None"),
+      disponible: l("Au moins un jeton valide", "At least one valid token"), sans_objet: l("Sans objet", "Not applicable"),
+      horloge: l("Date future", "Future timestamp"), recent: "≤ 3 min", ancien: "> 3 min", absent: l("Aucun relevé", "No record"),
+      aucune: l("Aucun ancien jeton valide", "No valid previous token"), observee: l("Remplaçant utilisé récemment", "Replacement recently used"),
+      a_verifier: l("Usage du remplaçant à confirmer", "Check replacement usage"),
+      oui: l("Oui", "Yes"), non: l("Non", "No"), silence: "≥ 30 s", recente: "< 30 s",
+      un: "1", plusieurs: "≥ 2", visible: l("Visible", "Visible"), muette: l("Muette", "Silent"), non_mesure: l("Non mesurée", "Not measured")
+    };
+    var html = b.source === "muette" ? VR.msg("err", conseil(b, lg)) : "<p>" + conseil(b, lg) + "</p>";
+    if (b.https === "expire" || b.https === "desactive" || b.https === "proche" ||
+        b.acces === "aucun" || b.acces === "proche" || b.acces === "sursis" || b.rotation === "a_verifier") {
+      html += VR.msg("warn", l("Vérifier le certificat et les échéances des accès avec le propriétaire avant toute intervention.",
+        "Check the certificate and access deadlines with the owner before any intervention."));
+    }
+    function ligne(nom, cle) {
+      var code = b[cle], v = code === "proche" ? (cle === "https" ? l("≤ 30 jours", "≤ 30 days") : l("≤ 7 jours", "≤ 7 days")) : textes[code];
+      html += VR.kv(nom, esc(v));
+    }
+    ligne(l("Source au caster", "Caster source"), "source");
+    ligne(l("Réception rover", "Rover reception"), "rover");
+    ligne(l("Récepteurs", "Receivers"), "groupe");
+    ligne(l("Dernière télémétrie de la base", "Latest base telemetry"), "telemetrie");
+    ligne(l("Âge de la trame au relevé", "Frame age at sampling"), "entree");
+    ligne(l("Changements d’entrée sur 1 h", "Input switches in 1 h"), "changements");
+    ligne(l("Certificat HTTPS du Hub", "Hub HTTPS certificate"), "https");
+    ligne(l("Jetons courants", "Current tokens"), "acces");
+    ligne(l("Dernier usage des jetons courants", "Current token usage"), "usage");
+    ligne(l("Transition en cours", "Transition in progress"), "rotation");
+    ligne(l("Droit de télémétrie", "Telemetry permission"), "telemetrie_autorisee");
+    ligne(l("Droit de mise à jour récepteur", "Receiver update permission"), "mise_a_jour");
+    if (b.mise_a_jour === "oui") {
+      html += VR.msg("warn", l("Vérifier avec le propriétaire que le droit de mise à jour est nécessaire. L’accord local reste distinct.",
+        "Check with the owner whether update permission is needed. Local opt-in is separate."));
+    }
+    zone.innerHTML = html + note(l("Droits de tous les jetons valides, anciens inclus. Un droit ne prouve ni l’activation locale ni l’usage.", "Permissions include previous valid tokens. Permission does not prove local enablement or use.")) +
+      '<details class="base-pli"><summary>' + l("Rapport sans identifiants", "Report without identifiers") +
+      '</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(JSON.stringify(b, null, 2)) + "</pre></details>";
+  }
+
+  function examiner(o, lg, d) {
+    if (!equipe() || !d.mp || d.mp !== mpDemande()) { return; }
+    var prefixe = "/api/v1/bases/" + encodeURIComponent(d.mp);
+    var dlg = VR.ouvrir('<h2 id="dlgT">' + L(lg, "Diagnostic de ", "Diagnostics for ") + esc(d.mp) + "</h2>" +
+      note(L(lg, "Instantané demandé le ", "Snapshot requested on ") + esc(quand(Date.now(), lg))) +
+      '<div data-bilan role="status">' + L(lg, "Lecture en cours…", "Reading…") + '</div><div class="pied">' +
+      VR.btn(L(lg, "Fermer", "Close"), null, true, " data-fermer") + "</div>");
+    var zone = dlg.querySelector("[data-bilan]");
+    function indisponible() { zone.textContent = L(lg, "Diagnostic indisponible. Relire les accès.", "Diagnostics unavailable. Reload access details."); }
+    function option(chemin) { return o.api(chemin).catch(function () { return null; }); }
+    // L'accès opérateur est relu avant les autres mesures. Aucun sondage en arrière-plan.
+    return o.api(prefixe + "/station-tokens").then(function (a) {
+      if (!dlg.isConnected || !equipe() || d.mp !== mpDemande() || !a || a.mountpoint !== d.mp || !Array.isArray(a.tokens)) {
+        indisponible(); return;
+      }
+      return Promise.all([option(prefixe + "/receivers"), option("/api/v1/bases-live"), option("/api/v1/station-ca")]).then(function (v) {
+        if (!dlg.isConnected || !equipe() || d.mp !== mpDemande()) { indisponible(); return; }
+        bilan(lg, diagnostic(d.mp, a.tokens, v[0], v[1], v[2], Date.now()), zone);
+      });
+    }).catch(indisponible);
+  }
+
   function contenu(lg, d) {
     st.d = d;
     var head = VR.pageHead(L(lg, "Accès des Stations au hub", "Station access to the hub"),
@@ -130,6 +277,11 @@
       corps.push(VR.card("lock", L(lg, "Jetons", "Tokens"), null, VR.vide("vide", L(lg, "Aucune base choisie", "No base chosen"),
         L(lg, "Choisissez une base pour voir ses jetons.", "Choose a base to see its tokens."), null, lg), "c12"));
       return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>";
+    }
+    if (d.jetons) {
+      corps.push(VR.card("pin", L(lg, "Diagnostic Station et Hub", "Station and Hub diagnostics"), null,
+        VR.btn(L(lg, "Lire le diagnostic", "Read diagnostics"), null, false, ' data-as="diagnostic"') +
+        note(L(lg, "Comparer accès, télémétrie et source sans envoyer de commande à la Station.", "Compare access, telemetry and source without sending any command to the Station.")), "c12"));
     }
     // Jetons de la base.
     var cj, mp = d.mp;
@@ -218,6 +370,7 @@
 
   function agir(o, lg, main, act, id, el) {
     var d = st.d, mp = d.mp;
+    if (act === "diagnostic") { return examiner(o, lg, d); }
     var echec = function (e) { if (el) { el.disabled = false; } st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); };
     if (act === "ca") {
       el.disabled = true;
