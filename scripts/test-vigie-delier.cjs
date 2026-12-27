@@ -123,13 +123,22 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
     assert.match(await carte.innerText(), /nom conservé/);
     assert.doesNotMatch(await carte.innerText(), /déjà reliée/);
     const mountpoints = nord.mountpoints.slice(0,n);
-    assert.equal(await carte.locator('[data-pa-mp][readonly]').count(),n);
+    assert.equal(await carte.locator('[data-pa-mp][readonly]').count(),0);
     assert.deepEqual(await carte.locator('[data-pa-mp]').evaluateAll(els => els.map(el => el.value)),mountpoints);
     await carte.getByRole('button',{name:'Accepter',exact:true}).click();
     await carte.waitFor({state:'detached'});
     assert.deepEqual(accords[n-1],[P+'/retour'+n+'/accept',{mountpoints,create:true,exact_mountpoints:true}]);
   }
   assert.equal(accords.length,2);
+  // Le nom conservé est proposé, mais l'opérateur peut en donner un autre.
+  api[P].requests = [{id:'ailleurs', name:'Ailleurs', state:'pending', proposed:['NORD1'], pipelines:['r1'],
+    existing_base:'active', existing_bases:gardes.slice(0,1), wait:true}];
+  await ouvrir('appairages.html');
+  const ailleurs = bloc.locator('.demande-station').filter({hasText:'Ailleurs'});
+  await ailleurs.locator('[data-pa-mp]').fill('MAST');
+  await ailleurs.getByRole('button',{name:'Accepter',exact:true}).click();
+  await ailleurs.waitFor({state:'detached'});
+  assert.deepEqual(accords[2],[P+'/ailleurs/accept',{mountpoints:['MAST'],create:true,exact_mountpoints:true}]);
   const erreurs = [];
   function exiger(condition, message) { if (!condition) erreurs.push(message); }
   for (const [lang,width] of [['fr',390],['en',1440]]) {

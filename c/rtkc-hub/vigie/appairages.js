@@ -273,7 +273,7 @@
     var champs = (pipes.length > 1 ? pipes : [null]).map(function (p, i) {
       var b = (r.existing_bases || [])[i], id = "pa-mp-" + k + "-" + i;
       var initial = b && (b.linked || c) ? b.mountpoint : (!ex.melange && suggestions[i]) || noms[i] || "";
-      var conserve = b && b.linked;
+      var conserve = b && b.linked && !b.unlinked;
       var valeur = conserve ? initial : c ? (p === null && r.existing_mountpoint || initial) : S.brouillon(id, initial);
       finaux.push(valeur);
       return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), valeur,

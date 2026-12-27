@@ -231,7 +231,8 @@ position approchée, adresse, logiciel et nom de base proposé.
 - Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
   utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
   qui est archivée ou en quarantaine, suivez le lien vers la fiche et réactivez-la avant
-  d’accepter. Le remplacement d’une ancienne Station peut demander le code affiché par celle-ci.
+  d’accepter. Si la Station demande un autre nom, l’accord crée une nouvelle base.
+  Le remplacement d’une ancienne Station peut demander le code affiché par celle-ci.
 - **Refuser** : avec un motif facultatif, que la Station affiche (« refusée : motif »).
 - La Station affiche l'état : « en attente de validation par l'administrateur », « validée par
   l'administrateur » ou « validée automatiquement », « refusée : motif ».
@@ -241,7 +242,8 @@ position approchée, adresse, logiciel et nom de base proposé.
 Dans **Stations reliées** ou dans la fiche de la base, les opérateurs et administrateurs
 peuvent choisir **Délier**. Vérifiez la liste des bases avant de confirmer. Le Hub retire
 les accès et coupe les sources. Les noms et l’historique restent disponibles. La même
-Station peut retrouver ses bases après votre accord. Si le récepteur a changé de nom,
+Station peut retrouver ses bases après votre accord. Vous pouvez aussi lui donner un autre
+nom : le Hub crée alors une nouvelle base. Si le récepteur a changé de nom,
 proposez le nom de base conservé. Le Hub reconnaît la Station par sa clé.
 
 Pour une ancienne liaison sans clé enregistrée, le retrait concerne la seule base
