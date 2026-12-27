@@ -339,7 +339,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..d574764 100644
+index 9552447..8c31eb9 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
@@ -456,7 +456,7 @@ index 9552447..d574764 100644
 +	return true;
 +}
 +
-@@ -332,0 +443,150 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +443,153 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 +// Les auxiliaires alimentent le constat de silence sans prouver une progression.
 +// La liaison directe ne dépend jamais de cette préférence.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -496,6 +496,15 @@ index 9552447..d574764 100644
 +			b->retard = true;
 +		}
 +	}
++}
++
++// Secondes sans époque nouvelle admises avant le constat, et entre deux époques d'une reprise.
++// Tolérer notamment une observation toutes les 30 s, même entre des 1005 à 1 Hz.
++// Après une seule époque, la cadence reste inconnue : attendre 90 s, sauf si elle est répétée.
++[[nodiscard]] static long silence_admis(const struct base_vivante *b, bool repetee)
++{
++	long limite = !b->observations_vues ? 30 : (b->cadence == 0 && !repetee ? 90 : 35);
++	return 3L * b->cadence > limite ? 3L * b->cadence : limite;
 +}
 +
 +static void suivre_corrections(struct service *s, struct base_vivante *b, const struct rtcm_paquet *p,
@@ -547,7 +556,7 @@ index 9552447..d574764 100644
 +		memset(b->epoques, 0, sizeof b->epoques);
 +	}
 +	if (avance) {
-+		if (maintenant - b->derniere_avance > 35) {
++		if (maintenant - b->derniere_avance > silence_admis(b, false)) {
 +			b->reprises = b->ponctuelles = 0;
 +		}
 +		if (b->retards != 0) {
@@ -579,13 +588,7 @@ index 9552447..d574764 100644
 +		if (b->repetitions < 4) {
 +			b->repetitions++;
 +		}
-+		// Tolérer notamment une observation toutes les 30 s, même entre des 1005 à 1 Hz.
-+		// Après une seule époque, la cadence reste inconnue : attendre 90 s, sauf si elle est répétée.
-+		long limite = !b->observations_vues ? 30 : (b->cadence == 0 && !repetee ? 90 : 35);
-+		if (3L * b->cadence > limite) {
-+			limite = 3L * b->cadence;
-+		}
-+		if (b->repetitions >= 4 && maintenant - b->debut_constat >= limite) {
++		if (b->repetitions >= 4 && maintenant - b->debut_constat >= silence_admis(b, repetee)) {
 +			b->sans_corrections = true;
 +			b->reprises = b->ponctuelles = 0;
 +		}
@@ -607,12 +610,12 @@ index 9552447..d574764 100644
 +	}
 +}
 +
-@@ -391,0 +652,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +655,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +663,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +666,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -621,12 +624,12 @@ index 9552447..d574764 100644
 +		if (r->filtre != nullptr) {
 +			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +668 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +671 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +671 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +674 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +678,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +681,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {

@@ -298,6 +298,19 @@ def trou_fige(travail, proc):
         s.verifie(bases(r)[-1:] == [8], "autre base revenue : rejointe sans GGA nouvelle")
 
 
+def reprise_lente(travail, proc):
+    # Une observation toutes les 37 s : après une vraie coupure, trois époques suffisent.
+    with source(1) as a, source(2) as b, client() as r:
+        a.sendall(s.msm_essai(1077, False, epoch=gps()))
+        pause(a, b, 94)
+        s.verifie(bases(r)[-1:] == [8], "base lente coupée")
+        for i in range(3):
+            a.sendall(s.msm_essai(1077, False, epoch=gps()))
+            pause(a, b, 37 if i < 2 else 1)
+        a.sendall(s.msm_essai(1077, False, epoch=gps()))
+        s.verifie(bases(r)[-1:] == [7], "base lente revenue")
+
+
 def premiere_epoque(travail, proc):
     # Une seule époque puis des messages auxiliaires : la cadence reste inconnue.
     with source(1) as a, source(2) as b, client() as r:
@@ -374,7 +387,7 @@ def table_voisine():
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, trou_retard)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
-                 trou_fige, premiere_epoque, epoque_unique, repetitions, lente, *VOISINES):
+                 trou_fige, reprise_lente, premiere_epoque, epoque_unique, repetitions, lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)
