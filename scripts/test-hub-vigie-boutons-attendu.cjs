@@ -13,6 +13,8 @@
 'use strict';
 const demande = (action) => (c) => !!c && c.action === action;
 const INTERCEPTEE = /écriture interceptée par l'essai/;
+// Coupure d'une publication : la liaison montrée par la page est nommée, rien d'autre n'est envoyé.
+const liaison = (c) => !!c && Object.keys(c).length === 1 && /^[0-9a-f]{64}$/.test(c.station_id);
 
 module.exports = {
   'mises-a-jour.html': {
@@ -55,16 +57,20 @@ module.exports = {
     'Remettre les choix recommandés': { rien: true }
   },
   'appairages.html': {
-    'Accepter#1': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSA1' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#1': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSA1' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#1': { dlg: /Refuser « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/refuse$/ },
-    'Accepter#2': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSB1' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#2': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSB1' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#2': { dlg: /Refuser « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/refuse$/ },
-    'Accepter#3': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSC1' && c.create === true && !('code' in c) && !c.replace_existing },
+    // ESSC1 est déjà une base publiant avec un mot de passe : la page propose le nom libre que le hub a
+    // annoncé, et l'accord porte sur ce nom précis.
+    'Accepter#3': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSC1-2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
-    'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#4': { dlg: /Refuser « Station essai E »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/refuse$/ },
-    'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#5': { dlg: /Refuser « Station essai F »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/refuse$/ },
+    'Couper la publication#1': { dlg: /^Couper la publication de DCB1 \?$/, req: /^POST \/api\/v1\/bases\/DCB1\/unlink-station$/, corps: liaison },
+    'Couper la publication#2': { dlg: /^Couper la publication de ESSC1 \?$/, req: /^POST \/api\/v1\/bases\/ESSC1\/unlink-station$/, corps: liaison },
     'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
     'Validation automatique : coupé': { dlg: /^Allumer la validation automatique \?$/, req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === true },
