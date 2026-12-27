@@ -104,7 +104,11 @@
   };
 
   function enCours(t) { return t && (t.state === "pending" || t.state === "running"); }
-  function expire(t) { return t && t.state === "done" && t.action !== "restore" && t.expires > 0 && t.expires * 1000 <= Date.now(); }
+  // Passé le délai, le hub rend « failed » et « expired », mais l’étape reste « ready » : la copie avait réussi.
+  function expire(t) {
+    return t && t.action !== "restore" && ((t.state === "failed" && t.error === "expired" && t.step === "ready") ||
+      (t.state === "done" && t.expires > 0 && t.expires * 1000 <= Date.now()));
+  }
   function identifiant(id) { return typeof id === "string" && /^[a-f0-9]{32}$/i.test(id); }
   function manque(d) { return Number.isFinite(d.free) && Number.isFinite(d.needed) && d.needed > d.free; }
   function autreCompte(d) {
@@ -173,7 +177,7 @@
     if (/space|place|espace/i.test(motif)) { return t.erreurs.space; }
     if (/rclone|envoi vers|BACKUP_REMOTE/.test(motif)) { return t.causes.destination; }
     if (/chiffrement|age absent/.test(motif)) { return t.causes.chiffrement; }
-    if (/dossier|disque|montage/i.test(motif)) { return t.causes.dossier; }
+    if (/dossier|disque|mont(?:age|é)|support|impossible à écrire/i.test(motif)) { return t.causes.dossier; }
     if (/copie de la base/.test(motif)) { return t.causes.base; }
     if (/BACKUP_/.test(motif)) { return t.causes.reglage; }
     return t.causes.autre;

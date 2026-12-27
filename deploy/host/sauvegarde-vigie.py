@@ -433,11 +433,13 @@ def environnement(entree, local):
             m = re.fullmatch(r"""(['"])((?:\\.|(?!\1)[^\\])*)\1\s*(?:#.*)?""", valeur)
             if not m:
                 invalide()
-            v = m[2].replace('\\' + quote, quote)
             if quote == '"':
-                v = v.replace('\\\\', '\\')
+                v = re.sub(r'\\(["\\$])|\$\$', lambda x: x[1] or '$', m[2])
+            else:
+                v = m[2].replace("\\'", "'")
         else:
-            v = re.split(r'\s+#', valeur, maxsplit=1)[0].rstrip()
+            # Hors apostrophes, Compose lit « $$ » comme un seul « $ ».
+            v = re.split(r'\s+#', valeur, maxsplit=1)[0].rstrip().replace('$$', '$')
         # Les valeurs importées sont littérales. Ne pas développer les variables
         # Compose et conserver telles quelles les expressions propres à la cible.
         if local:
@@ -478,7 +480,8 @@ def parametres(contenu):
                 etat['task']['setting'] = k
                 raise Refus('setting')
         resultat['.env.ssr'] = ''.join(f'{k}={v}\n' for k, v in ssr.items()).encode()
-    if (contenu / CLE).exists():
+    # Tunnel éteint dans la copie et jamais installé ici : rien à préparer pour sa clé.
+    if (contenu / CLE).exists() and (source.get('WG_ENABLE') == '1' or present(WG / 'wghub.base')):
         cle = (contenu / CLE).read_bytes().strip()
         exiger(re.fullmatch(rb'[A-Za-z0-9+/]{43}=', cle))
         exiger(present(WG / 'wghub.base'), 'tunnel')
@@ -562,6 +565,8 @@ def poser():
     retour.mkdir(mode=0o700)
     noms = set(json.loads((contenu / 'manifeste.json').read_text())['sha256']) - {'base.sql.gz'}
     reserves = {'docker-compose.override.yml', 'data/backup/backup.conf', 'data/backup/recipients.txt'}
+    if 'etc/wireguard/wghub.base' not in objets:
+        reserves.add(CLE)
     for nom in noms & reserves:
         dest = retour / 'import' / nom
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -608,8 +613,19 @@ def poser():
     etape(j, 'echange')
 
 
+OBSERVATION = 10
+
+
 def relancer(services):
     commande(COMPOSE + ['up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', *services])
+    if 'caster' in services:
+        # Sans contrôle de santé, Docker le dit prêt dès son lancement, même s'il s'arrête aussitôt.
+        lecture = ['docker', 'inspect', '-f', '{{.State.Status}} {{.RestartCount}} {{.State.StartedAt}}',
+                   *commande(COMPOSE + ['ps', '-aq', 'caster']).decode().split()]
+        avant = commande(lecture)
+        time.sleep(OBSERVATION)
+        if not avant.startswith(b'running ') or commande(lecture) != avant:
+            raise sp.CalledProcessError(1, 'caster')
 
 
 def terminer():
@@ -643,15 +659,19 @@ def terminer():
     if not nouveau:
         if j['phase'] != 'arret':
             annuler(PRIVE / j['avant'])
-        relancer(CRITIQUES)
-        commande(ADMIN + ['DROP DATABASE IF EXISTS hub_restauration WITH (FORCE)'])
-    else:
-        if deja_valide:
+    # Ici, un service critique en panne n'empêche plus la reprise de finir.
+    a_relancer = deja_valide or not nouveau
+    if a_relancer:
+        try:
             relancer(CRITIQUES)
-        commande(ADMIN + ['DROP DATABASE IF EXISTS hub_remplacee WITH (FORCE)'])
+            a_relancer = False
+        except sp.CalledProcessError:
+            pass  # Chacun est repris seul ci-dessous. Le service en cause est signalé, les autres repartent.
+    commande(ADMIN + ['DROP DATABASE IF EXISTS ' + ('hub_remplacee' if nouveau else 'hub_restauration') +
+                      ' WITH (FORCE)'])
     avertissements = []
     for service in j['services']:
-        if service in CRITIQUES:
+        if service in CRITIQUES and not a_relancer:
             continue
         try:
             relancer([service])
@@ -666,11 +686,28 @@ def terminer():
     nettoyer()
 
 
+def purger_reglages(d, profond):
+    try:
+        with dossier(d) as fd:
+            for nom in os.listdir(fd):
+                if stat.S_ISDIR(os.stat(nom, dir_fd=fd, follow_symlinks=False).st_mode):
+                    if profond and nom not in ('caster', 'firmware'):
+                        purger_reglages(d / nom, True)
+                elif nom.startswith('.sauvegarde-tmp-'):
+                    os.unlink(nom, dir_fd=fd)
+    except OSError:
+        pass  # Dossier absent, remplacé par un lien ou modifié pendant la lecture. Repris au passage suivant.
+
+
 def purger():
     # Sous le même verrou que la publication et seulement après une reprise.
     for dossier_tmp in (PRIVE, HOST, DEPOT, HUB):
         for p in dossier_tmp.glob('.sauvegarde-tmp-*'):
             p.unlink(missing_ok=True)
+    # Une coupure pendant la pose laisse aussi des clés en clair à côté des réglages.
+    for sous in ('tls', 'wireguard', 'caster-conf', 'decipede', 'antex', 'updates'):
+        purger_reglages(HUB / 'data' / sous, sous not in ('antex', 'updates'))
+    purger_reglages(WG, False)
     avant = [p for p in PRIVE.glob('avant-*') if p.is_dir() and not p.is_symlink() and
              (COPIE.fullmatch(p.name) or re.fullmatch('avant-[a-f0-9]{32}', p.name))]
     for p in sorted(avant, key=lambda x: x.stat().st_mtime_ns, reverse=True)[3:]:
@@ -761,9 +798,10 @@ def traiter():
         noter(state='failed', error='expired', expires=0)
     demande = DEPOT / 'request.json'
     if not demande.exists():
-        for nom in ['upload.part', 'upload.json']:
-            p = DEPOT / nom
-            if p.exists() and p.lstat().st_mtime < time.time() - 3600:
+        # Un envoi lent reste valable tant que des données arrivent.
+        envoi = [p for p in (DEPOT / 'upload.part', DEPOT / 'upload.json') if p.exists()]
+        if all(p.lstat().st_mtime < time.time() - 3600 for p in envoi):
+            for p in envoi:
                 p.unlink()
         inventaire()
         noter()

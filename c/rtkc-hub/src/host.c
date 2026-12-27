@@ -325,9 +325,13 @@ static int64_t hors_machine_heures(const json_t *b)
 	return MH_HORS_MACHINE_HEURES;
 }
 
+static const char BOUTON[] =
+	"Dans Vigie, Système › Sauvegarde et restauration, cliquer « Sauvegarder sur mon ordinateur » (à refaire"
+	" tous les 30 jours). ";
 static const char RISQUE[] =
 	" Un disque qui lâche, un vol ou un incendie emporterait le hub et ses sauvegardes en même temps"
-	" (une clé USB branchée sur ce serveur ne compte pas : elle part avec lui). Que faire : ";
+	" (une clé USB branchée sur ce serveur ne compte pas : elle part avec lui). Que faire pour une copie"
+	" automatique : ";
 static const char REGLER[] =
 	"régler une copie hors de ce serveur dans data/backup/backup.conf : BACKUP_REMOTE (dépôt rclone :"
 	" stockage en ligne, autre serveur) ou BACKUP_DIR vers le disque d'une autre machine avec"
@@ -340,6 +344,7 @@ int mh_host_hors_machine(const json_t *inventory, int64_t now_ns, mh_buf *msg)
 		return MH_HORS_MACHINE_INCONNU;
 	const json_t *b = json_object_get(inventory, "backup");
 	if (!json_is_object(b)) {
+		mh_buf_puts(msg, BOUTON);
 		mh_buf_puts(msg, "Les sauvegardes du hub n'existent que sur ce serveur : la sauvegarde chiffrée de la"
 				 " nuit n'a jamais tourné (minuteur rtkc-hub-backup.timer absent ou jamais lancé).");
 		mh_buf_puts(msg, RISQUE);
@@ -349,6 +354,7 @@ int mh_host_hors_machine(const json_t *inventory, int64_t now_ns, mh_buf *msg)
 		return MH_HORS_MACHINE_ALERTE;
 	}
 	if (!json_is_true(at(b, "configured"))) {
+		mh_buf_puts(msg, BOUTON);
 		mh_buf_puts(msg, "Les sauvegardes du hub n'existent que sur ce serveur : la sauvegarde chiffrée n'est pas"
 				 " configurée.");
 		mh_buf_puts(msg, RISQUE);
@@ -366,6 +372,7 @@ int mh_host_hors_machine(const json_t *inventory, int64_t now_ns, mh_buf *msg)
 	bool date = a && mh_rfc3339_strict(a, strlen(a), &as, &an);
 	bool reglee = json_is_true(at(b, "offsite_configured")) || json_is_true(at(b, "remote")) || date;
 	if (!reglee) {
+		mh_buf_puts(msg, BOUTON);
 		mh_buf_puts(msg, "Les sauvegardes chiffrées du hub restent sur ce serveur : aucune copie hors machine"
 				 " n'est réglée.");
 		mh_buf_puts(msg, RISQUE);
@@ -373,6 +380,7 @@ int mh_host_hors_machine(const json_t *inventory, int64_t now_ns, mh_buf *msg)
 		return MH_HORS_MACHINE_ALERTE;
 	}
 	if (!date) {
+		mh_buf_puts(msg, BOUTON);
 		mh_buf_puts(msg, "Aucune copie hors machine des sauvegardes n'a encore réussi : elles n'existent que sur"
 				 " ce serveur.");
 		mh_buf_puts(msg, RISQUE);
@@ -385,6 +393,7 @@ int mh_host_hors_machine(const json_t *inventory, int64_t now_ns, mh_buf *msg)
 	if (ds > h * 3600 || (ds == h * 3600 && mh_since_nanos(now_ns, as, an) > 0)) {
 		char d[64];
 		dmy_hm(as, d);
+		mh_buf_puts(msg, BOUTON);
 		mh_buf_putf(msg,
 			    "La dernière copie hors machine des sauvegardes date du %s, il y a plus de %" PRId64
 			    " h : depuis, elles n'existent que sur ce serveur.",

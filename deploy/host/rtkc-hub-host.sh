@@ -185,6 +185,8 @@ if [ "${1:-}" = --sauvegarde ]; then sauvegarde_vigie; exit $?; fi
 RECHERCHE=false
 # Suivi resté « en cours » alors que personne ne tient le verrou : refermé.
 if prendre_verrou; then python3 -I "$HUB_DIR/deploy/suivi-maj.py" refermer "$D" 9>&- || true; exec 9>&-; fi
+# Une restauration coupée se termine avant toute demande (mise à jour, redémarrage…).
+if [ -e "$HUB_DIR/data/backup/.vigie/reprise.json" ]; then sauvegarde_vigie || true; fi
 run_request
 if [ -f "$HUB_DIR/deploy/host/sauvegarde-vigie.py" ]; then sauvegarde_vigie || true; fi
 python3 "$HUB_DIR/deploy/host/storage-smart.py" "$D" || true

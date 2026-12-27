@@ -195,7 +195,15 @@ class Client:
                f"Tâche {action}, état {t.get('state')}, erreur {t.get('error')}")
         return t
 
-    def televerser(self, admin, archive):
+    def vieillir(self, *noms):
+        # Comme si l'envoi avait commencé il y a deux heures.
+        depot, date = self.hub / 'data/updates/.sauvegarde', int(time.time()) - 7200
+        demande = json.loads((depot / 'upload.json').read_text())
+        (depot / 'upload.json').write_text(json.dumps(demande | {'at': date}))
+        for nom in ('upload.json', *noms):
+            os.utime(depot / nom, (date, date))
+
+    def televerser(self, admin, archive, lent=False):
         ident = self.demande(admin, 'upload', size=len(archive))
         chemin = f'{SAUVEGARDES}/{ident}?offset='
         self.appel('POST', chemin + '1', admin, archive[:8], codes=(409,))
@@ -203,6 +211,9 @@ class Client:
         for pos in range(0, len(archive), pas):
             v = self.appel('POST', chemin + str(pos), admin, archive[pos:pos + pas], codes=(202,))
             exiger(v.get('id') == ident, 'Changement de tâche pendant le transfert')
+            if lent and pos + pas < len(archive):
+                self.vieillir()
+                hote.passage(self.hub)
         return ident
 
 
@@ -353,7 +364,15 @@ def essai(binaire, dossiers, pg):
                 codes=(409,))
         exiger(lire_env(b) == nouvelle, 'Configuration modifiée par un aperçu en échec')
         c.appel('GET', BASE, admin, codes=(404,))
-        apercu = c.televerser(admin, archive)
+        # Une heure sans données : l'envoi expire.
+        abandon = c.demande(admin, 'upload', size=len(archive))
+        chemin = f'{SAUVEGARDES}/{abandon}?offset='
+        c.appel('POST', chemin + '0', admin, archive[:8], codes=(202,))
+        c.vieillir('upload.part')
+        c.appel('POST', chemin + '8', admin, archive[8:16], codes=(409,))
+        exiger(not (b / 'data/updates/.sauvegarde/upload.part').exists(), 'Envoi abandonné non purgé')
+        # Plus d'une heure en tout, mais des données arrivent toujours : l'envoi va au bout.
+        apercu = c.televerser(admin, archive, lent=True)
         details = c.tache(admin, apercu, 'preview')['metadata']
         exiger(details['bases'] == 1 and details['comptes'] == 2 and details['date'] and details['version'],
                'Contenu annoncé dans l’aperçu')
