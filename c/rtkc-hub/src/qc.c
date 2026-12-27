@@ -121,7 +121,7 @@ static void temoin_ancien(mh_temoin *a, unsigned type, const uint8_t *p, size_t 
 		e.tow = (uint32_t)date;
 	int64_t age;
 	if (gc_latency_ms(&e, now, &age) == GC_OK)
-		mh_t_epoch(a, (unsigned)id, now, age, suite);
+		mh_t_epoch(a, (unsigned)id, type, UINT64_MAX, now, age, suite);
 }
 
 static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
@@ -156,9 +156,11 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 		if (h.constellation == GC_GLONASS)
 			a->glonass_seen = true;
 		a->sats_seen[c] = true;
+		uint64_t sats = 0;
 		for (size_t i = 0; i < h.n_satellites; i++)
 			if (h.satellites[i] >= 1 && h.satellites[i] <= 64)
-				a->sats[c] |= 1ull << (h.satellites[i] - 1);
+				sats |= 1ull << (h.satellites[i] - 1);
+		a->sats[c] |= sats;
 		const char *b[32];
 		size_t nb = 0;
 		a->bands_seen[c] = true;
@@ -173,7 +175,7 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 		int64_t age;
 		if ((h.epoch.kind != GC_EPOCH_GLONASS || h.epoch.day <= 6) &&
 		    gc_latency_ms(&h.epoch, now_ms, &age) == GC_OK)
-			mh_t_epoch(&a->temoin, h.station_id, now_ms, age, h.multiple_message);
+			mh_t_epoch(&a->temoin, h.station_id, t, sats, now_ms, age, h.multiple_message);
 		/* Latence mesurée une fois par époque et par constellation (premier message). */
 		if (epoch_insert(a, h.constellation, key)) {
 			int64_t l;
