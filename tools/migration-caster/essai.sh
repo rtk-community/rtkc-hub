@@ -30,7 +30,7 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     build/test/caster -c "$ici/../../deploy/caster/caster.yaml" --check-migration > "$travail/livree"
     grep -q ' : near_respect_rights — active$' "$travail/livree"
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
-    # Choix NEAR : base en retard, base figée, cadence encore inconnue (environ cinq minutes).
+    # Choix NEAR : base en retard, base figée, cadence encore inconnue, trame répétée (environ cinq minutes).
     python3 -I "$ici/essai_continuite.py" "$travail/essais" preference retard_court retard_long \
-        retard_modere retard_voisin premiere_epoque
+        retard_modere retard_voisin premiere_epoque epoque_unique
 )

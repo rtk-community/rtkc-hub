@@ -197,6 +197,27 @@ def premiere_epoque(travail, proc):
         s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "une seule époque, base quittée après 90 s")
 
 
+def epoque_unique(travail, proc):
+    # La même et unique trame MSM chaque seconde, seule autre base à 390 km :
+    # la répétition suffit au constat, sans les 90 s d'une cadence inconnue.
+    with source(1) as a, source(2) as b, client() as r:
+        proche = s.msm_essai(1077, False, epoch=gps())
+        debut = time.monotonic()
+
+        def repeter(jusqu_a):
+            while time.monotonic() - debut < jusqu_a:
+                loin = s.msm_essai(1077, False, station=8, epoch=gps())
+                a.sendall(proche)
+                b.sendall(loin)
+                time.sleep(1)
+            return loin
+
+        repeter(25)
+        reste(r, proche, "trame unique répétée 25 s")
+        loin = repeter(42)
+        s.verifie(loin in s.lire(r, 1, jusqua=loin)[0], "trame unique répétée, reprise à 390 km vers 40 s")
+
+
 def repetitions(travail, proc):
     with source(1) as a, source(2) as b, client() as r:
         depart = gps()
@@ -235,7 +256,7 @@ def table_voisine():
 
 
 for scenario in (preference, retard_court, retard_long, retard_modere, retard_voisin,
-                 premiere_epoque, repetitions, lente):
+                 premiere_epoque, epoque_unique, repetitions, lente):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in (retard_modere, retard_voisin) else s.SOURCETABLE,
                               s.PORT + 3, scenario)
