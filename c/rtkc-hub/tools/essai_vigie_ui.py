@@ -197,11 +197,12 @@ def verifier(cond, quoi):
         ECHECS.append(quoi)
 
 
-def brut(port, methode, chemin):
+def brut(port, methode, chemin, jeton=None):
     """Requête HTTP/1.1 brute : (statut, en-têtes en minuscules, corps). Corps décodé s'il est en
     morceaux (chunked)."""
     with socket.create_connection(('127.0.0.1', port), timeout=30) as s:
-        s.sendall(f'{methode} {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n'.encode())
+        auth = f'Authorization: Bearer {jeton}\r\n' if jeton else ''
+        s.sendall(f'{methode} {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Connection: close\r\n\r\n'.encode())
         recu = b''
         while True:
             c = s.recv(1 << 20)
@@ -1138,7 +1139,7 @@ def publiques_seules(binaire, base_url, racine, maquettes, seul):
         groupe_rover(binaire, base_url, racine)
 
 
-def jouer(binaire, base_url, racine, maquettes, v2=True):
+def groupe_fichiers_connexion(binaire, base_url, racine, maquettes, v2):
     # Premier hub : fichiers servis, aperçu, comparaison aux maquettes (réponses du jeu à la place du
     # hub), page « Connexion » (qui change le nom du hub et pose la double authentification).
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vigie_ui')
@@ -1147,6 +1148,12 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
         verifier(h.attendre(), 'le hub démarre')
         for nom, mime, src, garde in ATTENDUS:
             st, ent, corps = brut(h.port, 'GET', f'/vigie/{nom}')
+            if nom == 'sauvegarde.html':
+                verifier(st == 401, f'GET /vigie/{nom} : connexion obligatoire ({st})')
+                code, compte = login(h.port, 'admin', ADMIN_MDP, None)
+                verifier(code == 200 and compte and compte.get('token'), 'connexion pour la page de sauvegarde')
+                st, ent, corps = brut(h.port, 'GET', f'/vigie/{nom}', (compte or {}).get('token'))
+                garde = 'private, no-store'
             verifier(st == 200 and corps == src.read_bytes(), f'GET /vigie/{nom} : fichier source octet pour octet ({st}, {len(corps)} octets)')
             verifier(ent.get('content-type') == mime, f'GET /vigie/{nom} : type {mime} ({ent.get("content-type")})')
             verifier(ent.get('cache-control') == garde, f'GET /vigie/{nom} : garde « {garde} » ({ent.get("cache-control")})')
@@ -1182,6 +1189,10 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
         code = h.arreter()
     verifier(code == 0, f'le hub s\'arrête proprement (code {code})')
     socle.sans_rapport_assainisseur(h.texte(), 'journal du hub')
+
+
+def jouer(binaire, base_url, racine, maquettes, v2=True):
+    groupe_fichiers_connexion(binaire, base_url, racine, maquettes, v2)
     # Puis chaque groupe de pages dans son propre hub, sur une base neuve (comme dans sa branche).
     groupe_accueil(binaire, base_url, racine)
     hub_groupe(binaire, base_url, racine, 'reseau', {}, groupe_reseau)

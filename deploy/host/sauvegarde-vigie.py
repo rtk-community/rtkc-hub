@@ -285,7 +285,15 @@ def parametres(contenu):
     with regulier(HUB / '.env', 4 * MIO) as f:
         ici = environnement(f.read(), True)
     source = environnement((contenu / '.env').read_bytes(), False)
-    exiger(source.get('JWT_SECRET') and source.get('DB_PASSWORD'), 'incomplete')
+    exiger(all(source.get(k) for k in ('JWT_SECRET', 'MAPI_PASSWORD', 'DB_PASSWORD')), 'incomplete')
+    for nom in ('data/tls/ca.pem', 'data/tls/ca-bundle.json', 'data/updates/signing.key'):
+        if (HUB / nom).exists():
+            exiger((contenu / nom).is_file() and (contenu / nom).stat().st_size, 'incomplete')
+    if source.get('WG_ENABLE') == '1':
+        exiger((contenu / CLE).is_file() and (contenu / 'data/wireguard/peers.conf').is_file(), 'incomplete')
+        # La liaison d'écoute est publiée par Docker sur l'interface créée à l'installation.
+        reseau = source.get('WG_SUBNET') or '10.88.0'
+        exiger(ici.get('WG_ENABLE') == '1' and (ici.get('WG_SUBNET') or '10.88.0') == reseau, 'tunnel')
     autorises = set(re.findall(r'\$\{([A-Z][A-Z_0-9]+)', (HUB / 'docker-compose.yml').read_text()))
     autorises.update(re.findall(r'^([A-Z][A-Z_0-9]+)=', (HUB / '.env.example').read_text(), re.M))
     for k, v in source.items():
@@ -299,9 +307,16 @@ def parametres(contenu):
     if (contenu / CLE).exists():
         cle = (contenu / CLE).read_bytes().strip()
         exiger(re.fullmatch(rb'[A-Za-z0-9+/]{43}=', cle))
+        exiger((WG / 'wghub.base').is_file(), 'tunnel')
         with regulier(WG / 'wghub.base', 4 * MIO) as f:
             configuration, n = re.subn(rb'(?m)^PrivateKey[ \t]*=[^\n]*', b'PrivateKey = ' + cle, f.read())
             exiger(n == 1)
+            if source.get('WG_ENABLE') == '1':
+                port = source.get('WG_PORT') or '51820'
+                exiger(re.fullmatch('[0-9]{1,5}', port) and 1 <= int(port) <= 65535)
+                configuration, n = re.subn(rb'(?m)^ListenPort[ \t]*=[^\n]*', b'ListenPort = ' + port.encode(),
+                                           configuration)
+                exiger(n == 1, 'tunnel')
             resultat['etc/wireguard/wghub.base'] = configuration
     return resultat
 
@@ -443,6 +458,12 @@ def travail(q, migration, precedente):
     meta = verifier(archive, migration)
     taille = archive.stat().st_size
     if action == 'preview':
+        exiger(meta['migration'] == migration, 'schema')
+        # Vérifier aussi la compatibilité des réglages avant d'afficher le bouton Restaurer.
+        with tempfile.TemporaryDirectory(dir=TRAVAIL) as tmp:
+            commande(['tar', '--no-same-owner', '--no-same-permissions', '--exclude=base.sql.gz',
+                      '-xzf', archive, '-C', tmp])
+            parametres(Path(tmp))
         dispo, besoin = place_restauration(taille, meta)
         etat['task'].update(free=dispo, needed=besoin)
     else:

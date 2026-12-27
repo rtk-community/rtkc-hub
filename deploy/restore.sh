@@ -75,7 +75,10 @@ echo "base actuelle copiée dans $AVANT"
 
 # 3. Échange. Tous les services qui ouvrent la base (DATABASE_URL) sont arrêtés, et relancés même
 # en cas d'échec. Les deux renommages sont dans une transaction : ou les deux, ou aucun.
-SVC=$(docker compose config --services | grep -xE 'backoffice|qc|transform|ppp|ssr|vbsd|host' | tr '\n' ' ')
+motif='backoffice|qc|transform|ppp|ssr|vbsd|host'
+# Le démarrage relit également les ports et les identifiants de service restaurés.
+if [ "${2:-}" = --vigie ]; then motif="$motif|caster|ginan"; fi
+SVC=$(docker compose config --services | grep -xE "$motif" | tr '\n' ' ')
 trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
 # shellcheck disable=SC2086
 docker compose stop $SVC

@@ -21,7 +21,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve()
 DEPOT = ICI.parents[3]
 BUILD = ICI.parents[1] / 'build'
-SERVICES = ('backoffice', 'qc', 'transform', 'ppp', 'ssr', 'vbsd', 'host')
+SERVICES = ('backoffice', 'qc', 'transform', 'ppp', 'ssr', 'vbsd', 'host', 'caster', 'ginan')
 ISOLATION = ['run', '--rm', '-i', '--network=none', '--read-only', '--cap-drop=ALL',
              '--security-opt=no-new-privileges', '--memory=256m', 'rtkc-hub/hub:local']
 
@@ -59,7 +59,7 @@ def docker(pg_port, pg_bin, args):
         print('db', *SERVICES, sep='\n')
         return
     for debut in (['compose', 'stop'], ['compose', 'start'], ['compose', 'up', '-d', '--no-deps', '--wait', '--wait-timeout', '180']):
-        if args[:len(debut)] == debut and args[len(debut):] and set(args[len(debut):]) <= set(SERVICES):
+        if args[:len(debut)] == debut and args[len(debut):] and set(args[len(debut):]) == set(SERVICES):
             return
     sys.exit('Appel non prévu du substitut Docker')
 
@@ -87,7 +87,7 @@ def preparer(hub_dir: Path, pg_port: int, base: str):
     wg.mkdir(mode=0o700)
     cle = base64.b64encode(secrets.token_bytes(32)) + b'\n'
     (wg / 'hub-server.key').write_bytes(cle)
-    (wg / 'wghub.base').write_bytes(b'[Interface]\nPrivateKey = ' + cle)
+    (wg / 'wghub.base').write_bytes(b'[Interface]\nAddress = 10.88.0.1/24\nListenPort = 51820\nPrivateKey = ' + cle)
 
     # Le même choix de version que base_jetable.sh, sans passer par pg_wrapper.
     if os.environ.get('PG_BIN'):

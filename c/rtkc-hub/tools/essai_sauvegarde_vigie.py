@@ -71,6 +71,7 @@ def installer(hub, pg):
         (hub / 'data' / nom).mkdir(parents=True, mode=0o700)
     env = {k: secrets.token_hex(n) for k, n in (
         ('DB_PASSWORD', 16), ('JWT_SECRET', 32), ('MAPI_PASSWORD', 16), ('HOST_AGENT_TOKEN', 20))}
+    env.update(WG_ENABLE='1', WG_SUBNET='10.88.0', WG_PORT='51999' if hub.name == 'premiere' else '51820')
     (hub / '.env').write_text(''.join(f'{k}={v}\n' for k, v in env.items()))
     hote.preparer(hub, pg, 'hub')
     return lire_env(hub)
@@ -223,7 +224,7 @@ def essai(binaire, dossiers, pg):
         (a / nom).write_text(texte)
     enregistrement = 'data/archive/hors-sauvegarde.bin'
     (a / enregistrement).write_bytes(secrets.token_bytes(128))
-    confidentiel = [mdp, lecteur, temporaire, cle_wg.decode().strip(), *origine.values()]
+    confidentiel = [mdp, lecteur, temporaire, cle_wg.decode().strip(), *(v for k, v in origine.items() if not k.startswith('WG_'))]
     print('1. Création des comptes, du réglage et de la Station sur le premier serveur')
     with serveur(binaire, 'depart', a, pg, mdp) as c:
         admin = c.connexion('admin', mdp)
@@ -241,6 +242,7 @@ def essai(binaire, dossiers, pg):
         meta = c.station(ac, jeton)
         exiger(meta.get('hub_instance_id') and meta.get('update_signing_key'), 'Identité initiale du hub')
         print('2. Sauvegarde, contrôle des droits et téléchargement sans mise en cache')
+        c.appel('GET', '/vigie/sauvegarde.html', vue, codes=(403,))
         c.appel('GET', SAUVEGARDES, codes=(401,))
         c.appel('GET', SAUVEGARDES, vue, codes=(403,))
         c.appel('POST', SAUVEGARDES, vue, {'action': 'backup'}, codes=(403,))
@@ -282,7 +284,7 @@ def essai(binaire, dossiers, pg):
     exiger(psql(pg, "SELECT count(*) FROM pg_tables WHERE schemaname='public'", 'hub') == '0',
            'La nouvelle base devrait être vide')
     nouvelle = installer(b, pg)
-    confidentiel.extend(nouvelle.values())
+    confidentiel.extend(v for k, v in nouvelle.items() if not k.startswith('WG_'))
     with serveur(binaire, 'neuf', b, pg, temporaire) as c:
         admin = c.connexion('admin', temporaire)
         confidentiel.append(admin)
@@ -338,7 +340,7 @@ def essai(binaire, dossiers, pg):
            'Paramètres locaux ou secrets de l’installation')
     exiger(not (b / '.env').stat().st_mode & 0o077, 'Droits de lecture du .env trop larges')
     exiger((b / 'wg-factice/hub-server.key').read_bytes() == cle_wg
-           and (b / 'wg-factice/wghub.base').read_bytes() == b'[Interface]\nPrivateKey = ' + cle_wg,
+           and (b / 'wg-factice/wghub.base').read_bytes() == b'[Interface]\nAddress = 10.88.0.1/24\nListenPort = 51999\nPrivateKey = ' + cle_wg,
            'Clé du serveur WireGuard et configuration locale')
     for nom, texte in temoins.items():
         exiger((b / nom).read_text() == texte, f'Fichier local différent après restauration ({nom})')

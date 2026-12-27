@@ -31,6 +31,8 @@
         space: "Place insuffisante.", invalid: "Ce fichier est endommagé ou son format est incorrect.",
         incomplete: "L’archive est incomplète.", newer: "L’archive vient d’une version plus récente du hub.",
         large: "Le fichier est trop volumineux.", expired: "Le fichier temporaire a expiré. Préparez-le à nouveau.",
+        schema: "Cette copie nécessite une autre version du schéma de la base.",
+        tunnel: "Les réglages WireGuard de la machine ne correspondent pas au tunnel de cette copie.",
         restart: "La base a été remplacée. Le redémarrage du hub reste à vérifier.",
         failed: "L’opération a échoué.", interrupted: "L’opération a été interrompue. Vérifiez son état avant de recommencer.",
         unavailable: "L’agent de la machine est indisponible.", forbidden: "Cette opération est réservée à l’administrateur."
@@ -59,6 +61,8 @@
         space: "Insufficient space.", invalid: "The file is damaged or has the wrong format.",
         incomplete: "The archive is incomplete.", newer: "The archive comes from a newer version of the hub.",
         large: "The file is too large.", expired: "The temporary file has expired. Prepare it again.",
+        schema: "This backup requires a different database schema.",
+        tunnel: "The machine’s WireGuard settings do not match the tunnel in this backup.",
         restart: "The database was replaced. The hub restart still needs to be checked.",
         failed: "The operation failed.", interrupted: "The operation was interrupted. Check its status before trying again.",
         unavailable: "The host agent is unavailable.", forbidden: "Only an administrator can do this."
