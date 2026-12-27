@@ -517,6 +517,21 @@ static bool reserve_dans_lot(json_t *noms, size_t i, const char *nom)
 	return false;
 }
 
+/* Mêmes bases dans le même ordre : « exa » désigne la base EXA, que l'accord écrit avec sa casse. */
+static bool memes_noms(const json_t *a, const json_t *b)
+{
+	size_t n = json_array_size(a);
+	if (n != json_array_size(b))
+		return false;
+	for (size_t i = 0; i < n; ++i) {
+		const json_t *x = json_array_get(a, i), *y = json_array_get(b, i);
+		if (json_string_length(x) != json_string_length(y) ||
+		    strcasecmp(json_string_value(x), json_string_value(y)))
+			return false;
+	}
+	return true;
+}
+
 static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t *noms,
 		     bool creer, bool remplacer, bool automatique, size_t *connues)
 {
@@ -2077,7 +2092,7 @@ void mh_h_pairing_accept(mh_ctx *c)
 	json_t *attendus = exact ? json_copy(names) : nullptr;
 	size_t connues;
 	int attribution = attribuer(c, db, id, pipes, names, creer, remplacer, false, &connues);
-	bool changement = exact && !json_equal(names, attendus);
+	bool changement = exact && !memes_noms(names, attendus);
 	json_decref(attendus);
 	if (!attribution && changement) {
 		mh_api_error(c, MH_E_CONFLICT, "mountpoints_changed",

@@ -281,6 +281,16 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
             verifier(sql(f"SELECT mountpoint,deliee FROM station_cles WHERE station_pub='{cle}'") ==
                      f"{autre}|{'t' if autre == mp else 'f'}", f'{mp} : la clé qui tenait la base, et elle seule, est déliée')
 
+    def casse():
+        accepter('Orme', demande('Orme', 'ORME'), 'ORME', True)
+        i = demande('Remplacante', 'orme')
+        corps = {'mountpoints': ['orme'], 'create': True, 'exact_mountpoints': True}
+        gestion(f'pairing{i}/accept', corps, 409)
+        rep = gestion(f'pairing{i}/accept', dict(corps, replace_existing=True))
+        verifier(rep['mountpoints'] == ['ORME'] and rep['created_base'] is False,
+                 'nom confirmé en minuscules : même base, avec son nom d’origine')
+        station('Remplacante', i + '/confirm', {})
+
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())
         critere = "version = 198 AND description = 'station deliee'"
@@ -292,7 +302,7 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
                  lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
-                 reattribuee, ligne_presente):
+                 reattribuee, ligne_presente, casse):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:
