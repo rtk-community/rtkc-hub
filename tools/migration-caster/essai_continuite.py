@@ -161,6 +161,15 @@ def pause(a, b, duree, age=0):
         time.sleep(1)
 
 
+def emettre(duree, *flux):
+    """Chaque seconde, une trame par flux (prise, station, âge). Âge None : message auxiliaire."""
+    for i in range(duree):
+        for prise, station, age in flux:
+            prise.sendall(s.trame(1033, 22, i) if age is None else
+                          s.msm_essai(1077, False, station=station, epoch=gps(age)))
+        time.sleep(1)
+
+
 def reste(r, proche, nom):
     """Le rover a reçu la dernière trame de BASE1 et aucune de BASE2 (station 8)."""
     recu, _ = s.lire(r, 1, jusqua=proche)
@@ -278,6 +287,63 @@ def intermittente(travail, proc):
         s.verifie(trajet(travail) == attendu, "intermittente : 50 s ne suffisent pas")
         cadencer(a, b, 0, 14)
         s.verifie(trajet(travail) == [*attendu, "BASE1"], "intermittente : base rétablie de nouveau suivie")
+
+
+def rechute_loin(travail, proc):
+    # Même base intermittente, seule autre base à 390 km : la minute ne vaut pas une base si
+    # lointaine, le rover revient dès la troisième époque.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 5)
+        pause(a, b, 38)
+        cadencer(a, b, 0, 5)
+        pause(a, b, 38)
+        s.verifie(bases(r)[-1:] == [8], "rechute, autre base à 390 km : départ pendant la pause")
+        cadencer(a, b, 0, 5)
+        s.verifie(bases(r)[-1:] == [7], "rechute, autre base à 390 km : base proche servie aussitôt")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"] * 2 + ["BASE1"], "rechute, autre base à 390 km : retour")
+
+
+def rechute_servie(travail, proc):
+    # BASE1, seule et intermittente, sert son rover : une voisine à 40 km qui arrive pendant la
+    # minute ne le lui prend pas.
+    with source(1) as a, client() as r:
+        for age, duree in (0, 5), (None, 38), (0, 6), (None, 38), (0, 10):
+            emettre(duree, (a, 7, age))
+        with source(2) as b:
+            emettre(6, (a, 7, 0), (b, 8, 0))
+            s.verifie(bases(r)[-1:] == [7], "rechute de la base qui sert : rover servi")
+            s.verifie(trajet(travail) == ["BASE1"], "rechute de la base qui sert : rover gardé")
+
+
+def rechute_remplacante(travail, proc):
+    # BASE1 s'arrête pour de bon pendant la deuxième pause de BASE2 : le rover n'attend pas la
+    # minute de BASE2 pour recevoir ses observations, ni après une troisième pause.
+    with source(1) as a, source(2) as b, client() as r:
+        emettre(5, (a, 7, 0), (b, 8, 0))
+        emettre(38, (a, 7, 0), (b, 8, None))
+        emettre(6, (a, 7, 0), (b, 8, 0))
+        emettre(38, (a, 7, None), (b, 8, None))
+        for tour in "deuxième", "troisième":
+            bases(r)
+            emettre(5, (a, 7, None), (b, 8, 0))
+            s.verifie(bases(r)[-1:] == [8], f"base proche morte, voisine revenue après une {tour} pause")
+            if tour == "deuxième":
+                emettre(12, (a, 7, None), (b, 8, 0))
+                emettre(38, (a, 7, None), (b, 8, None))
+
+
+def remplacante_tardive(travail, proc):
+    # BASE1 morte, BASE2 à 40 km prend 45 s de retard : elle vaut mieux que la base morte,
+    # et mieux que BASE3 à l'heure, à 205 km.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 5)
+        pause(a, b, 38)
+        emettre(34, (a, 7, None), (b, 8, 45))
+        s.verifie("NEAR BASE2: delayed" in s.journal(travail), "voisine constatée en retard")
+        with source(3) as c:
+            emettre(6, (a, 7, None), (b, 8, 45), (c, 9, 0))
+            s.verifie(bases(r)[-1:] == [8], "base proche morte, voisine en retard : rover servi")
+            s.verifie(trajet(travail) == ["BASE1", "BASE2"], "base proche morte, voisine en retard gardée")
 
 
 def route(travail, avant, apres, arret=False):
@@ -548,11 +614,11 @@ def table_lointaines():
 
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
-            arrivee)
+            arrivee, rechute_servie, rechute_remplacante, remplacante_tardive)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
-                 premiere_epoque, epoque_unique, repetitions, lente, *LOINTAINES, *VOISINES):
+                 premiere_epoque, epoque_unique, repetitions, lente, rechute_loin, *LOINTAINES, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else
                               table_lointaines() if scenario in LOINTAINES else s.SOURCETABLE,
