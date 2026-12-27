@@ -2,8 +2,31 @@
 // Lecture seule. Les droits et le périmètre propriétaire sont vérifiés par le Hub.
 (function () {
   "use strict";
-  function analyser(d, live, staff) {
-    var maintenant = Date.parse(d.at);
+  // Même décision dans la liste, la fiche et les préconditions de maintenance.
+  var ordre = ["fige", "silence", "invalide", "retard", "pertes", "degrade", "ok"];
+  function validite(x, at, locale) {
+    if (!x || !ordre.includes(x.etat)) { return 0; }
+    var retard = Date.parse(at) - Date.parse(x.at);
+    return retard >= -1000 ? (locale ? 25000 : 15000) - retard : 0;
+  }
+  function mesure(x, at, age, locale) {
+    if (validite(x, at, locale) <= age) { return null; }
+    if (x.etat === "ok" && (!Number.isSafeInteger(x.recues) || x.recues <= 0)) {
+      return Object.assign({}, x, { etat: "invalide" });
+    }
+    return x;
+  }
+
+  function choisir(hub, externe, hubAttendu) {
+    // Une alerte reste visible même sans mesure locale. Le témoin externe
+    // seul ne valide pas une lecture manquante du parc automatique.
+    if (!hub) { return hubAttendu && externe && externe.etat === "ok" ? null : externe; }
+    return externe && ordre.indexOf(externe.etat) <= ordre.indexOf(hub.etat) ? externe : hub;
+  }
+
+  function analyser(d, live, staff, age) {
+    age = age || 0;
+    var maintenant = Date.parse(d.at) + age;
     function frais(at, s) {
       var delta = maintenant - Date.parse(at);
       return delta >= -2000 && delta <= 1000 * s;
@@ -42,9 +65,10 @@
     }
     function voie(cle) {
       var x = d.witness && d.witness[cle];
-      return x && frais(x.at, cle === "hub" ? 25 : 15) ? x : null;
+      return mesure(x, d.at, age, cle === "hub");
     }
-    var hub = voie("hub"), externe = voie("principal"), principal = externe || hub, secours = voie("secours"), freins = [];
+    var hub = voie("hub"), externe = voie("principal"), secours = voie("secours"), freins = [];
+    var principal = choisir(hub, externe, d.origine_mois === "hub" || (d.witness && d.witness.hub));
     var equipe = staff && d.operator === true;
     if (equipe) {
       if (source !== true) { freins.push("source"); }
@@ -56,7 +80,8 @@
       if (!d.pairing || d.pairing.state !== "done" || !frais(d.last_use, 180)) { freins.push("liaison"); }
       if (d.busy !== false) { freins.push("busy"); }
       if (!d.confirmed || !Number.isFinite(Date.parse(d.confirmed)) || Date.parse(d.confirmed) > maintenant) { freins.push("version"); }
-      if (!principal || principal.etat !== "ok" || !(principal.stable >= 60)) { freins.push("principal"); }
+      if (!principal || principal.etat !== "ok" || (d.witness.principal && !externe) ||
+          (hub && !(hub.stable >= 60)) || (externe && !(externe.stable >= 60))) { freins.push("principal"); }
       if (!secours || secours.etat !== "ok" || !(secours.stable >= 60)) { freins.push("secours"); }
     }
     return { source: source, hub: hub, externe: externe, principal: principal, secours: secours, equipe: equipe,
@@ -71,8 +96,8 @@
     return el;
   }
 
-  function afficher(zone, d, live, lg, staff) {
-    var v = analyser(d, live, staff), r = v.principal;
+  function afficher(zone, d, live, lg, staff, age) {
+    var v = analyser(d, live, staff, age), r = v.principal;
     function l(fr, en) { return lg === "en" ? en : fr; }
     var inconnu = l("Inconnu", "Unknown"), locale = l("fr-FR", "en-GB");
     var noms = {
@@ -85,7 +110,7 @@
       busy: l("Intervention en cours ou inconnue", "Work in progress or unknown"),
       liaison: l("Appairage ou accès récent à confirmer", "Check pairing and recent access"),
       version: l("Version confirmée inconnue", "No confirmed version"),
-      principal: l("Rover principal instable ou absent", "Primary rover unstable or absent"),
+      principal: l("Témoin du Hub ou témoin principal à vérifier", "Check Hub or primary monitor"),
       secours: l("Secours instable ou absent", "Standby unstable or absent"),
       station_token_rotated: l("Rotation d’accès", "Access rotated"), station_token_revoked: l("Accès révoqué", "Access revoked"),
       station_token_issued: l("Accès créé", "Access issued"), receiver_update_ordered: l("Mise à jour demandée", "Update requested"),
@@ -120,6 +145,9 @@
     var etat = r ? nom(r.etat) : l("Réception non mesurée", "Reception not measured");
     ecrire(zone, "strong", etat, "font-size:21px;color:var(--" + (!r ? "mut" : r.etat === "ok" ? "ok" : "warn") + ")");
     var conseil = !r ? l("Vérifier le lecteur de contrôle du Hub.", "Check the Hub monitoring reader.") :
+      r === v.externe && r.etat !== "ok" && v.hub && v.hub.etat === "ok" ?
+        l("Comparer la sortie du caster à la réception du témoin externe et vérifier sa liaison.",
+          "Compare caster output with external monitor reception and check its link.") :
       r.etat === "fige" ? l("Les mêmes corrections se répètent. Vérifier l’horloge du récepteur et la progression à la source.",
         "Corrections are repeating. Check the receiver clock and epoch progression at the source.") :
       r.etat === "ok" ? l("Les époques avancent sur ce témoin. La précision de position reste à vérifier.",
@@ -138,10 +166,11 @@
     ligne(l("Première télémétrie conservée", "First retained telemetry"), date(d.first_telemetry));
     ligne(l("Première session source conservée", "First retained source session"), date(d.first_source));
     ligne(l("Première correction du témoin", "First monitor correction"), date(d.first_rover));
-    if (r) {
-      titre(v.externe ? l("Témoin externe · 5 s", "External monitor · 5 s") : l("Témoin du Hub · 10 s", "Hub monitor · 10 s"));
-      if (v.hub) {
-        ligne(l("Point de lecture du Hub", "Hub reader"), nom(v.hub.etat));
+    function afficherVoie(r) {
+      titre(r === v.externe ? l("Témoin externe · 5 s", "External monitor · 5 s") : l("Témoin du Hub · 10 s", "Hub monitor · 10 s"));
+      ligne(l("État du témoin", "Monitor status"), nom(r.etat));
+      ligne(l("Fin de fenêtre", "Window end"), date(r.at));
+      if (r === v.hub) {
         ligne(l("Station RTCM / période", "RTCM station / period"), nb(v.hub.id) + " / " + (v.hub.pas ? nb(v.hub.pas, " ms") : "—"));
       }
       ligne(l("Époques reçues en progression", "Progressing epochs"), nb(r.recues));
@@ -152,6 +181,8 @@
       ligne(l("CRC / groupes incomplets", "CRC / incomplete groups"), nb(r.crc) + " / " + nb(r.incompletes));
       ligne(l("Hors délai / autre station", "Late / other station"), nb(r.hors_delai) + " / " + nb(r.station));
     }
+    if (v.hub) { afficherVoie(v.hub); }
+    if (v.externe) { afficherVoie(v.externe); }
     titre(l("Station et récepteur", "Station and receiver"));
     if (v.mesure) {
       var m = v.mesure;
@@ -177,19 +208,23 @@
       ecrire(zone, "p", v.freins.length ? v.freins.map(nom).join(" · ") :
         l("Flux stables depuis au moins 60 s. Vérifier l’image de retour et l’accord local.", "Streams stable for at least 60 s. Check rollback image and local consent."));
     }
-    titre(d.origine_mois === "hub" ? l("Disponibilité du témoin du Hub · mois UTC", "Hub monitor availability · UTC months") :
-      l("Disponibilité du témoin externe · mois UTC", "External monitor availability · UTC months"));
-    if (!(d.months || []).length) { ecrire(zone, "p", l("Pas de mesure conservée.", "No retained measurement.")); }
-    (d.months || []).forEach(function (x) {
-      function taux(n, total) { return total > 0 ? nb(Math.round(10000 * n / total) / 100, " %") : "—"; }
-      ligne(x.periode.slice(0, 7), taux(x.bon, x.observe) + l(" saines · couverture ", " healthy · coverage ") + taux(x.observe, x.total));
-      ligne(l("Secondes saines / mesurées", "Healthy / measured seconds"), nb(x.bon) + " / " + nb(x.observe));
-      if (d.origine_mois === "hub") {
-        ligne(l("Reçues · lacunes estimées", "Received · inferred gaps"), nb(x.recues) + " · " + nb(x.lacunes));
-      } else {
-        ligne(l("Reçues · absences / référence", "Received · missing / reference"), nb(x.recues) + " · " + nb(x.pertes) + " / " + nb(x.comparees));
-      }
-    });
+    function bilanMensuel(mois, local) {
+      titre(local ? l("Disponibilité du témoin du Hub · mois UTC", "Hub monitor availability · UTC months") :
+        l("Disponibilité du témoin externe · mois UTC", "External monitor availability · UTC months"));
+      if (!mois.length) { ecrire(zone, "p", l("Pas de mesure conservée.", "No retained measurement.")); }
+      mois.forEach(function (x) {
+        function taux(n, total) { return total > 0 ? nb(Math.round(10000 * n / total) / 100, " %") : "—"; }
+        ligne(x.periode.slice(0, 7), taux(x.bon, x.observe) + l(" saines · couverture ", " healthy · coverage ") + taux(x.observe, x.total));
+        ligne(l("Secondes saines / mesurées", "Healthy / measured seconds"), nb(x.bon) + " / " + nb(x.observe));
+        if (local) {
+          ligne(l("Reçues · lacunes estimées", "Received · inferred gaps"), nb(x.recues) + " · " + nb(x.lacunes));
+        } else {
+          ligne(l("Reçues · absences / référence", "Received · missing / reference"), nb(x.recues) + " · " + nb(x.pertes) + " / " + nb(x.comparees));
+        }
+      });
+    }
+    bilanMensuel(d.months || [], d.origine_mois === "hub");
+    if (d.months_external && d.months_external.length) { bilanMensuel(d.months_external, false); }
     titre(l("Historique récent", "Recent history"));
     var canaux = { hub: l("Témoin du Hub", "Hub monitor"), principal: l("Principal", "Primary"), secours: l("Secours", "Standby"), acces: l("Accès", "Access"),
       station: "Station", recepteur: l("Récepteur", "Receiver") };
@@ -202,7 +237,7 @@
 
   function diagnostic(v, d, lg) {
     function l(fr, en) { return lg === "en" ? en : fr; }
-    var m = v.mesure, r = v.hub || v.externe;
+    var m = v.mesure, r = v.principal;
     var entree = !m || !Number.isFinite(m.frame) || m.frame < 0 ? "inconnu" :
       m.frame >= 30 ? "arret" : v.deltas.crc > 0 ? "alerte" : "ok";
     var station = !m ? "inconnu" : v.risques.length || v.evolution.length || v.deltas.errors > 0 ? "alerte" : "ok";
@@ -250,6 +285,20 @@
       message = l("Les quatre étapes sont opérationnelles. Le témoin reçoit des corrections fraîches",
         "All four stages are operational. The monitor receives fresh corrections") + duree + ".";
     }
+    if (r && r.etat !== "ok" && r === v.externe) {
+      var prefixe = v.hub && v.hub.etat === "ok" ?
+        l("Le Hub progresse. Vérifier la liaison du témoin externe. ", "Hub epochs advance. Check the external monitor link. ") :
+        l("Alerte du témoin externe. ", "External monitor alert. ");
+      message = prefixe + (r.etat === "fige" ?
+        l("Il reçoit la même époque", "It receives the same epoch") + duree + "." : message);
+    } else if (r && r.etat !== "ok" && v.externe && v.externe.etat === "ok") {
+      message = l("Le témoin externe progresse. Contrôler le lecteur du Hub. ",
+        "External epochs advance. Check the Hub reader. ") + message;
+    } else if (r && r.etat === "ok" && !v.externe && d.witness && d.witness.principal) {
+      message = l("La mesure externe est périmée. Seule la réception du Hub est confirmée.",
+        "The external reading expired. Only Hub reception is confirmed.") +
+        (points.some(function (p) { return p.etat !== "ok"; }) ? " " + message : "");
+    }
     return { points: points, message: message };
   }
 
@@ -257,7 +306,7 @@
     var zone = main.querySelector("[data-trajet]");
     if (!zone) { return; }
     if (zone.arreterSuivi) { zone.arreterSuivi(); }
-    var actif = true, timer, expiration, url = location.href;
+    var actif = true, timer, expiration, url = location.href, sourceLue = Date.now();
     zone.arreterSuivi = function () { actif = false; clearTimeout(timer); clearTimeout(expiration); };
     function visible() { return actif && zone.isConnected && location.href === url; }
     async function lire() {
@@ -268,15 +317,40 @@
           var d = await api("/api/v1/bases/" + encodeURIComponent(mp) + "/receivers?continuity=true");
           if (!visible()) { return; }
           if (d && d.installed === false) {
+            clearTimeout(expiration);
             zone.textContent = lg === "en" ? "Hub upgrade required." : "Mise à jour du Hub nécessaire.";
             return;
           }
-          if (!d || d.mountpoint !== mp || !d.at || d.operator !== staff || Date.now() - debut > 5000) { throw new Error(); }
-          afficher(zone, d, live, lg, staff);
+          if (!d || d.mountpoint !== mp || !Number.isFinite(Date.parse(d.at)) ||
+              d.operator !== staff || Date.now() - debut > 5000) { throw new Error(); }
+          // Réutiliser la lecture initiale de la fiche. Une fiche ouverte
+          // longtemps doit aussi renouveler la visibilité de la source.
+          if (debut - sourceLue >= 10000) {
+            live = null;
+            try { live = await api("/api/v1/bases-live?mountpoints=" + encodeURIComponent(mp)); }
+            catch (_) { /* La réception reste observable indépendamment. */ }
+            if (!visible()) { return; }
+            sourceLue = debut;
+            if (Date.now() - debut > 5000) { throw new Error(); }
+          }
           clearTimeout(expiration);
-          expiration = setTimeout(function () {
-            zone.textContent = lg === "en" ? "Reading expired." : "Mesure périmée.";
-          }, 15000);
+          // La date de lecture est celle du serveur. Le temps de la requête
+          // et le temps passé à l'écran consomment la durée de validité.
+          function rendre() {
+            if (!visible()) { return; }
+            var age = Math.max(0, Date.now() - debut), limite = 15000;
+            if (age >= limite) {
+              zone.textContent = lg === "en" ? "Reading expired." : "Mesure périmée.";
+              return;
+            }
+            Object.keys(d.witness || {}).forEach(function (k) {
+              var fin = validite(d.witness[k], d.at, k === "hub");
+              if (fin > age) { limite = Math.min(limite, fin); }
+            });
+            afficher(zone, d, live, lg, staff, age);
+            expiration = setTimeout(rendre, limite - age);
+          }
+          rendre();
         } catch (_) {
           if (!visible()) { return; }
           clearTimeout(expiration);
@@ -287,5 +361,5 @@
     }
     lire();
   }
-  window.VigieContinuite = { brancher: brancher, analyser: analyser, afficher: afficher, diagnostic: diagnostic };
+  window.VigieContinuite = { validite: validite, mesure: mesure, choisir: choisir, ordre: ordre, brancher: brancher, analyser: analyser, afficher: afficher, diagnostic: diagnostic };
 })();

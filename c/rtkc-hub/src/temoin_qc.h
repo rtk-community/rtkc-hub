@@ -11,7 +11,7 @@
 typedef struct {
 	uint32_t recues, repetitions, tardives, inversions, autres, lacunes, incompletes;
 	int64_t intervalle;
-	bool incertain;
+	bool incertain, repete;
 } mh_t_comptes;
 
 typedef struct {
@@ -50,7 +50,8 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 	a->ouvert = t;
 	if (suite)
 		return;
-	if (a->vu && t == a->precedent)
+	a->c.repete = a->vu && t == a->precedent;
+	if (a->c.repete)
 		a->c.repetitions++;
 	a->vu = true;
 	a->precedent = t;
@@ -74,6 +75,8 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 			a->c.intervalle = intervalle;
 		unsigned pas = mh_t_pas(dt);
 		if (!a->pas) {
+			if (!pas || (a->suite && pas != a->candidat))
+				a->c.incertain = true;
 			a->suite = pas && pas == a->candidat ? a->suite + 1 : 1;
 			a->candidat = pas;
 			if (pas && a->suite >= 4)
@@ -98,9 +101,14 @@ static inline void mh_t_fermer(mh_temoin *a, int64_t now, uint64_t octets, unsig
 {
 	mh_t_comptes *c = &a->c;
 	int64_t seuil = a->pas > 400 ? (int64_t)a->pas * 5 / 2 : 1000;
-	bool avance = a->identifie && now >= a->progression && now - a->progression <= seuil;
+	/* Une correction de la fenêtre précédente ne suffit pas à valider
+	 * celle-ci, même aux cadences lentes. Une acquisition tardive ne
+	 * permet pas d'estimer les lacunes du début de la fenêtre de 10 s. */
+	bool avance = c->recues && now >= a->progression && now - a->progression <= seuil;
+	if (c->recues && a->premier > now - 10000 + seuil)
+		c->incertain = true;
 	const char *etat = !octets ? "silence"
-		: !avance && c->repetitions ? "fige"
+		: !avance && c->repete ? "fige"
 		: !avance && c->tardives ? "retard"
 		: !avance && !c->recues ? "invalide"
 		: !avance || c->lacunes || c->intervalle > seuil ? "pertes"

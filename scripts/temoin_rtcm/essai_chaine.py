@@ -75,7 +75,7 @@ reports = false
     p.lancer('station', binaire, '--config', p.dossier / 'station.toml')
 
 
-def exercice(pile, banc, p, binaire):
+def exercice(pile, banc, p, binaire, aval):
     admin = pile.api('/api/v1/auth/login', dict(username='admin', password=p.env['ADMIN_PASSWORD']))['token']
     base = pile.api('/api/v1/bases', dict(mountpoint=POINT, lat=45.0, lon=3.0, qc_enabled=True), admin)
     route = 'bases/TEMOIN/receivers?continuity=true'
@@ -134,11 +134,31 @@ def exercice(pile, banc, p, binaire):
                                     '--postgres'], env=p.env, stdin=subprocess.PIPE, pass_fds=(lecture.fileno(),))
         stop = threading.Event()
 
+        # Le scénario aval ne modifie que les trames synthétiques déjà lues
+        # par ce client TLS. Reconstituer les trames malgré le découpage TCP.
+        remplacements = {}
+        traitees = []
+
         def lire():
+            tampon = bytearray()
             while not stop.is_set():
                 bloc = rover.recv(16384)
                 if not bloc:
                     return
+                if aval:
+                    tampon.extend(bloc)
+                    sortie = bytearray()
+                    while len(tampon) >= 3:
+                        assert tampon[0] == 0xd3
+                        taille = 6 + ((tampon[1] & 3) << 8) + tampon[2]
+                        if len(tampon) < taille:
+                            break
+                        trame = bytes(tampon[:taille])
+                        del tampon[:taille]
+                        if trame in remplacements:
+                            traitees.append(trame)
+                        sortie.extend(remplacements.get(trame, trame))
+                    bloc = sortie
                 obs.stdin.write(bloc)
                 obs.stdin.flush()
 
@@ -148,21 +168,38 @@ def exercice(pile, banc, p, binaire):
             origine = (int(time.time()) // 5 + 1) * 5
             debut = gps(origine, 18)
             etats = []
+            depart = None if aval else 0
+            divergence = False
             for i in range(int((time.time() - origine) * 10), 1806):
                 time.sleep(max(0, origine + i / 10 - time.time()))
                 trame = paquet((debut + i * 100) % SEMAINE)
                 ref.write(trame)
-                if 100 <= i < 200:
-                    trame = paquet((debut + 9900) % SEMAINE)
-                if i not in (30, 31, 32):
+                if aval or i not in (30, 31, 32):
+                    if not aval and 100 <= i < 200:
+                        trame = paquet((debut + 9900) % SEMAINE)
                     entree.sendall(trame)
                 if i >= 65 and i % 50 == 15:
                     r = api(pile, route, users['operator'])
                     w = r['witness']['principal']
                     etats.append(w['etat'])
                     print(i, w['etat'], w['recues'], w['pertes'], flush=True)
-                    if i >= 315 and r['first_telemetry']:
+                    if aval:
+                        hub = r['witness'].get('hub', {})
+                        if hub.get('etat') == 'ok' and hub.get('id') == 23 and hub.get('pas') == 100:
+                            if depart is None:
+                                depart = (i // 50 + 1) * 50
+                                def vecteur(k):
+                                    return paquet((debut + (depart + k) * 100) % SEMAINE)
+                                remplacements = {vecteur(k): b'' for k in (30, 31, 32)}
+                                remplacements.update({vecteur(k): vecteur(99) for k in range(100, 200)})
+                            if w['etat'] == 'fige' and i > depart + 100:
+                                divergence = True
+                                print('Hub en progression, témoin externe figé', flush=True)
+                    if depart is not None and i >= depart + 315 and r['first_telemetry']:
                         break
+            if aval:
+                assert divergence and len(traitees) == len(set(traitees)) == 103
+                assert r['origine_mois'] == 'hub' and r['witness']['hub']['etat'] == 'ok'
             assert 'fige' in etats and 'pertes' in etats and etats[-1] == 'ok'
             jalons = ('first_rover', 'first_source', 'first_telemetry', 'last_use')
             print({k: bool(r[k]) for k in jalons}, flush=True)
@@ -174,12 +211,15 @@ def exercice(pile, banc, p, binaire):
                     print({k: etat.get(k) for k in cles})
             assert all(r[k] for k in jalons)
             assert r['samples'][0]['disk'] is not None
-            assert sum(x['pertes'] or 0 for x in r['months']) == 103
+            externe = r['months_external'] if r['origine_mois'] == 'hub' else r['months']
+            assert sum(x['pertes'] or 0 for x in externe) == 103
+            if r['origine_mois'] == 'hub':
+                assert all(x['comparees'] == 0 for x in r['months'])
             assert any(x['code'] == 'fige' and x['canal'] == 'principal' for x in r['history'])
             assert any(x['code'] == 'station_token_issued' for x in r['history'])
             owner = api(pile, route, users['owner'])
             assert owner['operator'] is False and 'station_token_issued' not in str(owner)
-            print(json.dumps(dict(etats=etats, mois=r['months'], telemetrie=True, droits=True)))
+            print(json.dumps(dict(etats=etats, mois=externe, telemetrie=True, droits=True)))
         finally:
             stop.set()
             rover.shutdown(socket.SHUT_RDWR)
@@ -192,6 +232,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--banc', type=Path, required=True, help='scripts/endurance de la PR #132')
     ap.add_argument('--station', type=Path, required=True, help='binaire C de la Station')
+    ap.add_argument('--aval', action='store_true', help='défaut simulé uniquement après le client TLS')
     args = ap.parse_args()
     if os.getuid() == 0 or {n for _, n in socket.if_nameindex()} != {'lo'}:
         raise RuntimeError('compte non privilégié et boucle locale seule requis')
@@ -205,7 +246,7 @@ def main():
         p.env.update(HUB_TLS_BIND='127.0.0.1:18443', HUB_TLS_SANS='127.0.0.1')
         try:
             p.demarrer()
-            exercice(pile, banc, p, args.station.resolve())
+            exercice(pile, banc, p, args.station.resolve(), args.aval)
         finally:
             p.fermer()
 

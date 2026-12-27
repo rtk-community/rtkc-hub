@@ -53,6 +53,38 @@ static void cas(void)
 	}
 }
 
+/* Une rafale de fin de fenêtre, ou des octets sans progrès, ne valent
+ * jamais dix secondes saines. Un ancien doublon ne prouve pas un gel. */
+static void limites(void)
+{
+	mh_temoin a = {0};
+	char doc[MH_T_JSON];
+	for (int i = 0; i < 5; ++i)
+		mh_t_epoch(&a, 23, 109500 + i * 100, 25, false);
+	mh_t_fermer(&a, 110000, 900, 0, doc);
+	assert(strstr(doc, "\"degrade\"") && strstr(doc, "\"lacunes\":null"));
+	for (int i = 0; i < 100; ++i)
+		mh_t_epoch(&a, 23, 110000 + i * 100, 25, false);
+	mh_t_fermer(&a, 120000, 9000, 0, doc);
+	assert(strstr(doc, "\"ok\"") && strstr(doc, "\"lacunes\":0"));
+	mh_t_epoch(&a, 23, 120000, 125, false);
+	mh_t_epoch(&a, 23, 120010, 35, false);
+	mh_t_fermer(&a, 130000, 100, 0, doc);
+	assert(strstr(doc, "\"pertes\"") && strstr(doc, "\"repetitions\":1"));
+
+	a = (mh_temoin){0};
+	for (int i = 0; i < 5; ++i)
+		mh_t_epoch(&a, 23, 10000 + i * 5000, 25, false);
+	mh_t_fermer(&a, 30001, 500, 0, doc);
+	assert(a.pas == 5000);
+	mh_t_epoch(&a, 23, 35000, 5025, false);
+	mh_t_epoch(&a, 23, 40000, 10025, false);
+	mh_t_fermer(&a, 40001, 300, 0, doc);
+	assert(strstr(doc, "\"fige\"") && strstr(doc, "\"recues\":0"));
+	mh_t_fermer(&a, 50001, 300, 0, doc);
+	assert(strstr(doc, "\"invalide\""));
+}
+
 static int descripteurs(void)
 {
 	DIR *dir = opendir("/proc/self/fd");
@@ -67,6 +99,7 @@ static int descripteurs(void)
 int main(int argc, char **argv)
 {
 	cas();
+	limites();
 	if (argc == 1) {
 		puts("cas témoin OK");
 		return 0;

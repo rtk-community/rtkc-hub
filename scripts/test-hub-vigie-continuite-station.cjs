@@ -31,7 +31,9 @@ function environnement() {
   }
   const document = { body: element('body'), createElement: element };
   const location = { href: 'file:///local#A' };
-  script.runInNewContext({ window, document, location,
+  let instant = 0;
+  class Horloge extends Date { static now() { return instant; } }
+  script.runInNewContext({ window, document, location, Date: Horloge,
     setTimeout(f, ms) { timers.set(f, ms); return f; }, clearTimeout(f) { timers.delete(f); } });
   const v = window.VigieContinuite;
   const texte = () => nodes.map(n => n.textContent || '').join(' ');
@@ -39,7 +41,15 @@ function environnement() {
     const b = element('trajet');
     v.brancher({ querySelector: () => b }, 'A', api, 'fr', true, live);
   };
-  return { v, timers, nodes, texte, cliquer, document, location };
+  function avancer(ms) {
+    instant += ms;
+    for (const [f, delai] of [...timers]) {
+      if (ms < delai) { timers.set(f, delai - ms); continue; }
+      timers.delete(f);
+      f();
+    }
+  }
+  return { v, timers, nodes, texte, cliquer, document, location, avancer };
 }
 
 test('source visible et témoin absent ou périmé, aucune conclusion de réception', () => {
@@ -93,6 +103,13 @@ test('conditions de maintenance indépendantes et refus si un témoin manque', (
   assert.deepEqual([...r.freins], ['source', 'busy', 'version', 'secours']);
   assert.equal(r.source, null);
 });
+test('maintenance bloquée si la mesure native est en panne, périmée ou trop courte', () => {
+  const { v } = environnement(), d = exemple();
+  for (const cas of [{ etat: 'fige' }, { at: at(-26) }, { stable: 59 }, { recues: 0 }]) {
+    d.witness.hub = { ...d.witness.principal, ...cas };
+    assert.ok(v.analyser(d, live, true).freins.includes('principal'));
+  }
+});
 test('maintenance à vérifier si les compteurs manquent ou si un refus survient', () => {
   const { v } = environnement(), d = exemple();
   for (const valeur of [null, 1]) {
@@ -105,10 +122,47 @@ test('une seule lecture du suivi, arrêt du rafraîchissement et détails fermé
   e.cliquer(async (...args) => { urls.push(args); return urls.length === 1 ? exemple() : live; });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(urls, [['/api/v1/bases/A/receivers?continuity=true']]);
-  assert.deepEqual([...e.timers.values()].sort(), [10000, 15000]);
+  assert.deepEqual([...e.timers.values()].sort(), [10000, 12000]);
   assert.equal(e.nodes.find(x => x.tag === 'details').open, false);
   e.nodes.find(x => x.tag === 'trajet').arreterSuivi();
   assert.equal(e.timers.size, 0);
+});
+test('aucun voyant vert prolongé par un rafraîchissement tardif', async () => {
+  const e = environnement(), d = exemple();
+  d.witness = { hub: { at: at(-24), etat: 'ok', recues: 100 } };
+  e.cliquer(async () => d);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok([...e.timers.values()].includes(1000));
+  e.avancer(1000);
+  assert.match(e.texte(), /Réception inconnue/);
+  assert.equal(e.v.analyser(d, live, true, 1000).principal, null);
+});
+test('la source est relue sur une fiche qui reste ouverte', async () => {
+  const e = environnement(), urls = [];
+  e.cliquer(async url => {
+    urls.push(url);
+    return url.includes('bases-live') ? { caster_up: true, items: [{ mountpoint: 'A', live: false }] } : exemple();
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  e.avancer(10000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(urls[2], '/api/v1/bases-live?mountpoints=A');
+  assert.match(e.texte(), /sans y diffuser/);
+});
+test('les deux bilans restent lisibles et distincts dans les deux langues', () => {
+  for (const lg of ['fr', 'en']) {
+    const { document, v, texte } = environnement(), d = exemple();
+    d.origine_mois = 'hub';
+    d.months_external = d.months;
+    d.months = [{ ...d.months[0], recues: 987, lacunes: 7 }];
+    d.witness.hub = { ...d.witness.principal, etat: 'ok' };
+    d.witness.principal.etat = 'fige';
+    v.afficher(document.body, d, live, lg, true);
+    assert.match(texte(), /987 · 7/);
+    assert.match(texte(), /120 · 2 \/ 75/);
+    assert.match(texte(), lg === 'en' ? /external monitor link/ : /liaison du témoin externe/);
+    assert.doesNotMatch(texte(), /quatre étapes sont opérationnelles|four stages are operational/);
+  }
 });
 test('identité, rôle et extension facultative contrôlés avant la vue caster', async () => {
   for (const reply of [{ ...exemple(), mountpoint: 'B' }, { ...exemple(), operator: false }, { installed: false }]) {

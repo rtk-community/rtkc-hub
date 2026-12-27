@@ -2,26 +2,37 @@
 // Bases > Rovers témoins. Une requête groupée, aucun abonnement NTRIP depuis le navigateur.
 (function () {
   "use strict";
-  var ordre = ["fige", "silence", "pertes", "retard", "invalide", "degrade"];
-
   function bilan(d, decalage) {
-    var date = Date.parse(d.at) + (decalage || 0);
-    function etat(v, limite) {
-      var age = date - Date.parse(v.at);
-      if (Date.parse(v.at) > Date.parse(d.at) + 1000 || !(age <= limite)) { return null; }
-      return v.etat === "ok" || ordre.indexOf(v.etat) !== -1 ? v.etat : null;
-    }
+    var suivi = window.VigieContinuite, ordre = suivi.ordre;
     var n = { ok: 0, incident: 0, absent: 0, muettes: 0, lacunes: 0, comptees: 0 };
     var items = d.items.map(function (x) {
-      var p = x.hub, e = etat(p, 25000);
+      var p = suivi.mesure(x.hub, d.at, decalage || 0, true);
+      var externe = suivi.mesure(x.externe, d.at, decalage || 0, false);
+      var temoin = suivi.choisir(p, externe, true), e = temoin && temoin.etat;
       var groupe = !e ? "absent" : e === "ok" ? "ok" : "incident";
       n[groupe]++;
       if (x.live === false) { n.muettes++; }
-      if (e && Number.isSafeInteger(p.lacunes)) { n.comptees++; n.lacunes += p.lacunes; }
-      return { x: x, etat: e, externe: etat(x.externe, 15000), groupe: groupe,
+      if (p && Number.isSafeInteger(p.lacunes)) { n.comptees++; n.lacunes += p.lacunes; }
+      return { x: x, etat: e, hub: p, externe: externe, temoin: temoin, groupe: groupe,
         rang: groupe === "incident" ? ordre.indexOf(e) : groupe === "absent" ? 7 : 8 };
     }).sort(function (a, b) { return a.rang - b.rang || a.x.mp.localeCompare(b.x.mp); });
     return { items: items, n: n };
+  }
+
+  // Une liste de 500 points relue toutes les 20 s laisserait expirer
+  // systématiquement les mesures externes, dont la validité est de 15 s.
+  // Anticiper la prochaine échéance avec 1 s de marge, sans boucler sur
+  // un témoin en panne ni interroger chaque point individuellement.
+  function rythme(d) {
+    var intervalle = d.items.length >= 500 ? 20000 : d.items.length >= 50 ? 15000 : 10000;
+    function adapter(fin) {
+      if (fin > 0) { intervalle = Math.max(10000, Math.min(intervalle, fin - 1000)); }
+    }
+    d.items.forEach(function (x) {
+      adapter(window.VigieContinuite.validite(x.hub, d.at, true));
+      adapter(window.VigieContinuite.validite(x.externe, d.at, false));
+    });
+    return intervalle;
   }
 
   function filtrer(items, texte, groupe) {
@@ -78,7 +89,8 @@
           l("Aucune liaison confirmée admissible.", "No eligible confirmed pairing."));
       }
       lignes.slice(page * taille, (page + 1) * taille).forEach(function (v) {
-        var x = v.x, p = x.hub;
+        var x = v.x, p = v.temoin, local = v.hub;
+        var distant = !!p && p === v.externe;
         var ligne = ajouter(liste, "div", null, "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:9px;padding:14px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere");
         function cellule(texte, suite, couleur) {
           var el = ajouter(ligne, "div", null);
@@ -91,17 +103,27 @@
         var lien = ajouter(cellule(null, source), "a", x.mp, "color:inherit;text-decoration:underline;text-underline-offset:3px");
         lien.href = "base.html#" + encodeURIComponent(x.mp) + "/recepteurs";
         if (detail) { lien.onclick = function (ev) { ev.preventDefault(); detail(x); }; }
-        var profil = p.pas && v.etat ? "RTCM " + p.station + " · " + (1000 / p.pas) + " Hz" : "—";
-        cellule(nom(v.etat || v.groupe), profil,
+        var profil = local && local.pas ? "RTCM " + local.station + " · " + (1000 / local.pas) + " Hz" : "—";
+        if (v.externe) {
+          profil = distant ? "Hub · " + nom(local ? local.etat : "absent") :
+            l("Externe · ", "External · ") + nom(v.externe.etat);
+        } else if (x.externe && x.externe.at) {
+          profil = l("Mesure externe périmée", "External reading expired");
+        }
+        cellule((distant ? l("Externe · ", "External · ") : "Hub · ") + nom(v.etat || v.groupe), profil,
           v.groupe === "incident" ? "var(--warn)" : v.groupe === "ok" ? "var(--ok)" : "var(--mut)");
-        var recues = v.etat ? p.recues + l(" époques", " epochs") : "—";
-        var pertes = v.etat && Number.isFinite(p.lacunes) ? l("Lacunes estimées ", "Estimated gaps ") + p.lacunes : "—";
+        var recues = p && Number.isFinite(p.recues) ? p.recues + l(" époques", " epochs") : "—";
+        var pertes = p && Number.isFinite(p.lacunes) ? l("Lacunes estimées ", "Estimated gaps ") + p.lacunes : "—";
+        if (distant && p.comparees && Number.isFinite(p.pertes)) {
+          pertes = l("Absences vérifiées ", "Verified missing ") + p.pertes + " / " + p.comparees;
+        }
         cellule(recues, pertes);
         var conseil = !x.live && x.live !== null ? l("Vérifier la sortie Station", "Check Station output") :
           !v.etat ? l("Vérifier le lecteur", "Check reader") :
           v.etat === "ok" ? l("Suivi actif", "Monitoring active") :
+          distant && local && local.etat === "ok" ? l("Vérifier la liaison externe", "Check external link") :
           v.etat === "fige" ? l("Contrôler la source", "Check source") : l("Voir la fiche", "Open details");
-        cellule(conseil, p.at ? new Date(p.at).toLocaleTimeString(l("fr-FR", "en-GB")) : "—");
+        cellule(conseil, p && p.at ? new Date(p.at).toLocaleTimeString(l("fr-FR", "en-GB")) : "—");
       });
     }
     recherche.oninput = filtre.onchange = function () { page = 0; dessiner(); };
@@ -128,10 +150,10 @@
       var invite = n.muettes && !n.incident ? l("Vérifier les sources qui ont cessé de diffuser.", "Check silent sources.") :
         n.incident ? l("Contrôler les anomalies en tête de liste.", "Check incidents at the top of the list.") :
         n.absent ? l("Vérifier les points sans mesure.", "Check unmeasured points.") :
-        n.ok ? l("Toutes les corrections progressent.", "All correction streams are progressing.") : "";
+        n.ok ? l("Les témoins du Hub progressent.", "Hub monitors are progressing.") : "";
       ajouter(info, "strong", invite);
       ajouter(info, "div", (d.caster_up ? "" : l("Caster non observable · ", "Caster unavailable · ")) +
-        (n.comptees ? n.lacunes + l(" époques manquantes estimées sur ", " estimated missing epochs across ") +
+        (n.comptees ? n.lacunes + l(" époques manquantes estimées au Hub sur ", " estimated missing epochs at the Hub across ") +
           n.comptees + l(" points dans la dernière fenêtre.", " points in the latest window.") :
           l("Aucune cadence mesurable dans la dernière fenêtre.", "No measurable rate in the last window.")));
       dessiner();
@@ -149,7 +171,7 @@
     var fermer = ajouter(h, "button", en ? "Close" : "Fermer", "cursor:pointer;min-height:42px;padding:0 12px");
     var rendu = panneau(dlg, lg), prochain, expiration, age, intervalle = 10000;
     function nettoyer() {
-      clearTimeout(prochain); clearTimeout(expiration); clearInterval(age);
+      clearTimeout(prochain); clearTimeout(expiration); clearTimeout(age);
       window.removeEventListener("hashchange", quitter);
       dlg.remove();
     }
@@ -168,24 +190,37 @@
           if (!dlg.open || !dlg.isConnected || location.href !== url) { return; }
           if (!d || Date.now() - debut > 5000 || (d.installed !== false &&
               (!d.installed || !Array.isArray(d.items) || !Number.isFinite(Date.parse(d.at))))) { throw new Error(); }
-          clearInterval(age); clearTimeout(expiration);
-          rendu(d, null, Date.now() - debut);
-          if (d.installed) {
-            intervalle = d.items.length >= 500 ? 20000 : d.items.length >= 50 ? 15000 : 10000;
-            age = setInterval(function () { rendu(d, null, Date.now() - debut); }, 5000);
-            expiration = setTimeout(function () {
-              clearInterval(age);
-              rendu(null, en ? "Reading expired." : "Mesure périmée.");
-            }, intervalle + 5000 - (Date.now() - debut));
+          clearTimeout(age); clearTimeout(expiration);
+          if (!d.installed) { rendu(d); return; }
+          intervalle = rythme(d);
+          // Les fins de fenêtre SQL sont alignées sur la seconde.
+          // Reclasser uniquement à l'expiration d'une mesure.
+          var echeances = new Set();
+          d.items.forEach(function (x) {
+            echeances.add(window.VigieContinuite.validite(x.hub, d.at, true));
+            echeances.add(window.VigieContinuite.validite(x.externe, d.at, false));
+          });
+          function rendre() {
+            var ecoule = Math.max(0, Date.now() - debut), prochaine = Infinity;
+            rendu(d, null, ecoule);
+            echeances.forEach(function (fin) {
+              if (fin > ecoule) { prochaine = Math.min(prochaine, fin); }
+            });
+            if (prochaine < intervalle + 5000) { age = setTimeout(rendre, prochaine - ecoule); }
           }
+          rendre();
+          expiration = setTimeout(function () {
+            clearTimeout(age);
+            rendu(null, en ? "Reading expired." : "Mesure périmée.");
+          }, intervalle + 5000 - (Date.now() - debut));
         } catch (_) {
-          clearInterval(age); clearTimeout(expiration);
+          clearTimeout(age); clearTimeout(expiration);
           rendu(null, en ? "Monitoring unavailable. Check access." : "Vue indisponible. Vérifier les accès.");
         }
       }
-      if (dlg.open && dlg.isConnected) { prochain = setTimeout(lire, intervalle); }
+      if (dlg.open && dlg.isConnected) { prochain = setTimeout(lire, Math.max(5000, intervalle - (debut ? Date.now() - debut : 0))); }
     }
     lire();
   }
-  window.VigieReseau = { ouvrir: ouvrir, panneau: panneau, bilan: bilan, filtrer: filtrer };
+  window.VigieReseau = { ouvrir: ouvrir, panneau: panneau, bilan: bilan, filtrer: filtrer, rythme: rythme };
 })();
