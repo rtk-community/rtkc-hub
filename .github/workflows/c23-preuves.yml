@@ -7,7 +7,7 @@ name: Preuves du port C23 (bout en bout)
 #   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
 #     listés plus bas, et à la main) : normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan
 #     (make check, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici), puis
-#     la politique de sécurité de contenu (make verif-csp). « make verif-integration » n'est pas lancé
+#     les symboles de diagnostic et la politique de sécurité de contenu (make verif-csp). « make verif-integration » n'est pas lancé
 #     par cette tâche : son jeu de relevés figés n'est pas dans le dépôt ;
 #   - « chaînes » (chaque dimanche si main a changé dans la semaine, et à la main par
 #     workflow_dispatch : décision du propriétaire du 29/11/2026) : le hub C complet avec le vrai
@@ -23,6 +23,9 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
       - 'c/rtkc-hub/**'
+      - 'tools/essai_symboles_*.sh'
+      - 'deploy/docker/symboles-hub.sh'
+      - 'deploy/docker/hub.Dockerfile'
       - 'c_port/**'
       - 'crates/hub/**'
       - 'crates/gnss-codec/**'
@@ -34,6 +37,9 @@ on:
     branches: [main]
     paths:
       - 'c/rtkc-hub/**'
+      - 'tools/essai_symboles_*.sh'
+      - 'deploy/docker/symboles-hub.sh'
+      - 'deploy/docker/hub.Dockerfile'
       - 'c_port/**'
       - 'crates/hub/**'
       - '.github/workflows/c23-preuves.yml'
@@ -85,6 +91,8 @@ jobs:
         run: make -C c/rtkc-hub -j"$(nproc)" normes
       - name: Essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check
+      - name: Séparer les symboles et retrouver les lignes source des programmes construits
+        run: sh tools/essai_symboles_ci.sh
       # Politique de sécurité de contenu (audit F-09) : en-têtes, parité des pages avec le hub Rust,
       # puis chaque page chargée dans Chrome en mode bloquant et les tentatives d'injection refusées.
       # playwright-core (version figée) pilote le Chrome déjà présent sur la machine : rien d'autre

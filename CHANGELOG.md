@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Hub. L’image sépare les symboles de débogage et permet de conserver une archive privée par construction et par architecture pour relire un arrêt.
+
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
@@ -313,6 +315,8 @@ C'est la première version publique du Hub de RTK Community et de son caster NTR
 - Mises à jour du système et du hub demandées depuis le back-office et exécutées par la machine.
 
 ### À venir
+
+- Hub. L’image sépare les symboles de débogage et permet de conserver une archive privée par construction et par architecture pour relire un arrêt.
 
 Rien n'est daté. Ces travaux sont en cours ; ils arriveront dans une version suivante quand ils
 seront prouvés.
