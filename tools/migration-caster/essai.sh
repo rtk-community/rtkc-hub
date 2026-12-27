@@ -32,6 +32,9 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     grep -q ' : near_respect_rights — active$' "$travail/livree"
     grep -q ' : max_clients_per_address — active$' "$travail/livree"
     grep -q ' : ban_address_failures — active$' "$travail/livree"
+    for cle in connections_memory_max http_request_max_size dead_peer_timeout; do
+        grep -q " : $cle — active\$" "$travail/livree"
+    done
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
     # Service entier du caster adapté, et tous les scénarios NEAR, MSM, VBS et d'accès de ce dossier. Ils
     # attendent surtout : ensemble, sur des ports distincts, environ six minutes.

@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Caster. La mémoire des connexions est plafonnée à la moitié de celle du conteneur : un client muet, trop en retard ou dont le réseau est coupé est fermé sans gêner les autres. Les bases, le Hub et les rovers lents qui reçoivent encore restent servis.
 - Caster. Un mauvais mot de passe répété par un appareil n’écarte plus ses voisins de la même adresse, et le Hub n’est jamais ni banni ni privé de place. Une adresse est limitée à 1 000 connexions, réglable par `HUB_CASTER_MAX_PER_ADDRESS`. Rovers › Modération montre les bannissements en cours, permet de les lever et de déclarer une adresse sans limite.
 - Sauvegarde et restauration. Une restauration interrompue ou un caster en panne ne bloque plus les autres services, une sauvegarde réussie n’est plus affichée en échec après 15 minutes, et l’envoi d’un gros fichier sur une connexion lente va au bout. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
 - Bases. Une Station déliée, ou dont la base est archivée, peut recevoir un autre nom de base après votre accord. Les bases arrêtées ne sont plus affichées comme publiant avec un mot de passe.

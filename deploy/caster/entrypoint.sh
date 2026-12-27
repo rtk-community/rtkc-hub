@@ -255,6 +255,21 @@ if grep -q '^  - 172\.31\.254\.3/32$' "$GEN/caster.yaml"; then
   mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
   rm -f "$GEN/hub-adresses.tmp"
 fi
+# Mémoire des connexions : la moitié de celle du conteneur (HUB_CASTER_MEMORY), au moins 64 Mio. Sans
+# limite, ou illisible : valeur du dépôt.
+memoire=''
+for f in "${CASTER_CGROUP:-/sys/fs/cgroup}/memory.max" "${CASTER_CGROUP:-/sys/fs/cgroup}/memory/memory.limit_in_bytes"; do
+  if [ -r "$f" ]; then memoire=$(cat "$f"); break; fi
+done
+case "$memoire" in
+  ''|*[!0-9]*|?????????????*) ;; # « max », ou plus de 931 Gio : sans limite
+  *)
+    memoire=$((memoire / 2097152))
+    [ "$memoire" -ge 64 ] || memoire=64
+    sed "s|^connections_memory_max: 256\$|connections_memory_max: ${memoire}|" "$GEN/caster.yaml" > "$GEN/caster.yaml.tmp"
+    mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
+    ;;
+esac
 # Limite de connexions par adresse, réglée dans .env.
 case "${HUB_CASTER_MAX_PER_ADDRESS:-}" in
   '') ;;

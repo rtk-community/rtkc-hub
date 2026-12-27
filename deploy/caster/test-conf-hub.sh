@@ -86,6 +86,14 @@ verifier 'grep -qx "max_clients_per_address: 250" "$t/etc/generated/caster.yaml"
 demarrer_entrypoint HUB_CASTER_MAX_PER_ADDRESS=beaucoup
 verifier 'grep -qx "max_clients_per_address: 1000" "$t/etc/generated/caster.yaml"' 'limite par adresse illisible : valeur du dépôt'
 
+# Mémoire des connexions : la moitié de celle du conteneur.
+mkdir -p "$t/cgroup"
+for paire in 1073741824:512 536870912:256 67108864:64 max:256 9223372036854771712:256; do
+  echo "${paire%:*}" > "$t/cgroup/memory.max"
+  demarrer_entrypoint CASTER_CGROUP="$t/cgroup"
+  verifier 'grep -qx "connections_memory_max: ${paire#*:}" "$t/etc/generated/caster.yaml"' "mémoire du conteneur ${paire%:*} : ${paire#*:} Mio pour les connexions"
+done
+
 # Copie du hub : bloc changé (port 2102 de plus), et une ligne hors bloc modifiée qui ne doit pas compter.
 sed '/^# début : géré par le hub$/a\    - port: 2102 # essai-bloc-du-hub' "$depot" > "$t/conf.yaml"
 printf '# ligne hors bloc, ignorée\n' >> "$t/conf.yaml"

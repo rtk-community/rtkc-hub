@@ -71,6 +71,23 @@ adresse, ni une box qui héberge plusieurs bases.
   nombre au-dessus de 0 remplace la limite d'origine pour ce réseau. `docker compose restart caster`
   oublie aussi tous les bannissements.
 
+## Mémoire, clients lents et liaisons perdues
+
+| Limite livrée (`deploy/caster/caster.yaml`) | Valeur | Ce qui se passe au-delà |
+| --- | --- | --- |
+| Requête entière, avant tout mot de passe (`http_request_max_size`) | 16 Kio | réponse 431 |
+| Temps pour l'envoyer (`ntripsrv_default_read_timeout`) | 30 s | connexion fermée |
+| Retard d'un client (`backlog_evbuffer`, après le tampon du système `backlog_socket`) | 16 Kio + 112 Kio | client fermé |
+| Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions attendent que la place revienne |
+| Réseau qui ne répond plus (`dead_peer_timeout`) | 30 s | connexion fermée |
+
+- Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire.
+- Un rover lent (2G) qui reçoit encore ses corrections reste servi : c'est l'absence totale de réponse,
+  ou un retard qui grandit sans fin, qui ferme une connexion.
+- Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB`. Si la ligne
+  revient souvent sans abus visible, augmenter `HUB_CASTER_MEMORY` dans `.env`, puis
+  `docker compose up -d caster`.
+
 ## Variables du hub
 
 - `HUB_CASTER_YAML` : chemin **absolu** de caster.yaml. Sans elle, le réglage des ports est éteint

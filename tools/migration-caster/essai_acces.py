@@ -4,8 +4,11 @@
 
 python3 -I essai_acces.py DOSSIER_PREPARE [scénario ...]"""
 
+import ctypes
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -248,6 +251,157 @@ cas["hub_jamais_banni"] = (BASE % s.PORT + "rover_auth_file: rover.auth\n",
                            [("blocklist", ""), ("rover.auth", COMPTES)], hub_jamais_banni)
 cas["hub_jamais_banni_par_compte"] = (BASE % s.PORT + COMPTES_CFG,
                                       [("blocklist", ""), ("rover.auth", COMPTES)], hub_jamais_banni)
+
+
+# ---- Mémoire des connexions, clients lents, liaisons perdues
+
+def memoire_kio(proc):
+    for ligne in Path(f"/proc/{proc.pid}/status").read_text().splitlines():
+        if ligne.startswith("VmRSS:"):
+            return int(ligne.split()[1])
+    return 0
+
+
+@scenario("http_request_max_size: 16384\n")
+def requete_bornee(travail, proc):
+    ligne = b"X-Essai: " + b"a" * 4000 + b"\r\n"
+    debut = b"GET /BASE1 HTTP/1.1\r\n"
+    s.verifie(s.tete(reponse("127.0.0.60", debut + ligne * 3 + b"\r\n")) == "HTTP/1.1 404 Not Found",
+              "requête de 12 Kio : servie comme avant")
+    s.verifie(s.tete(reponse("127.0.0.60", debut + ligne * 5)) == "HTTP/1.1 431 Request Header Fields Too Large",
+              "requête de 20 Kio, pas encore finie : 431")
+    # Un User-Agent très long est gardé en partie seulement.
+    with base("127.0.0.50", "BASE2", "mdp-essai-deux"):
+        c = s.cnx(s.PORT, "127.0.0.60")
+        c.sendall(b"GET /BASE2 HTTP/1.0\r\nUser-Agent: NTRIP " + b"u" * 5000 + b"\r\n\r\n")
+        s.verifie(s.lire(c, 3, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK"), "rover au nom très long servi")
+        noms = [x.get("user_agent", "") for x in api("net").values() if isinstance(x, dict)]
+        s.verifie(max(map(len, noms), default=0) == 256, f"nom gardé : {max(map(len, noms), default=0)} caractères")
+        c.close()
+
+
+def recevoir(c, attendu, delai):
+    """Octets reçus d'un rover, au plus `attendu`, en `delai` secondes."""
+    c.settimeout(0.2)
+    n, fin = 0, time.time() + delai
+    while n < attendu and time.time() < fin:
+        try:
+            d = c.recv(65536)
+        except TimeoutError:
+            continue
+        except OSError:
+            return n
+        if not d:
+            return n
+        n += len(d)
+    return n
+
+
+def abonner(src, montage, tampon=None):
+    """Rover servi (tampon de réception du système réduit s'il est donné)."""
+    c = s.cnx(s.PORT, src) if tampon is None else petite(src, tampon)
+    c.sendall(f"GET /{montage} HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n".encode())
+    s.verifie(s.lire(c, 3, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK"), f"rover {src} servi par {montage}")
+    return c
+
+
+def petite(src, tampon):
+    c = socket.socket()
+    c.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, tampon)
+    c.bind((src, 0))
+    c.connect(("127.0.0.1", s.PORT))
+    return c
+
+
+@scenario("connections_memory_max: 8\nbacklog_evbuffer: 262144\n")
+def memoire_bornee(travail, proc):
+    # Une base à gros débit et cent rovers qui ne lisent plus ; un rover sain et un rover très lent.
+    gros = base("127.0.0.50", "BASE1", "mdp-essai-un")
+    lente = base("127.0.0.51", "BASE2", "mdp-essai-deux")
+    sain, lent = abonner("127.0.0.61", "BASE1"), abonner("127.0.0.62", "BASE2", 4096)
+    muets = [abonner("127.0.0.63", "BASE1", 4096) for _ in range(100)]
+    trame = s.trame(1077, 900)
+    envoye = recu = 0
+    for _ in range(300):
+        gros.sendall(trame)
+        lente.sendall(s.trame(1005, 19))
+        envoye += len(trame)
+        recu += recevoir(sain, len(trame), 2)
+        time.sleep(0.01)
+    s.verifie(recu == envoye, f"rover sain : {recu} octets sur {envoye}")
+    time.sleep(2.5)
+    coupes = [x for x in s.journal(travail).splitlines() if "closed to free memory" in x]
+    s.verifie(0 < len(coupes) < 100 and all(" 127.0.0.63:" in x for x in coupes),
+              f"rovers qui ne lisent plus : {len(coupes)} coupés sur 100, et eux seulement")
+    s.verifie(memoire_kio(proc) < 40000, f"mémoire du caster : {memoire_kio(proc)} Kio")
+    s.verifie("connections memory over 8 MiB" in s.journal(travail), "journal : plafond de mémoire atteint")
+    # Le rover lent lit 300 trames à 2 Ko/s : jamais coupé.
+    n, attendu = 0, 300 * len(s.trame(1005, 19))
+    while n < attendu:
+        d = recevoir(lent, 1000, 3)
+        if d == 0:
+            break
+        n += d
+        time.sleep(0.3)
+    s.verifie(n == attendu, f"rover très lent : {n} octets sur {attendu}")
+    gros.sendall(trame)
+    s.verifie(recevoir(sain, len(trame), 2) == len(trame), "la base à gros débit et son rover servent encore")
+    with abonner("127.0.0.64", "BASE1"):
+        s.verifie(api("net") is not None, "un nouveau rover et le hub entrent encore")
+    fermer(muets)
+
+
+@scenario("connections_memory_max: 4\nhttp_request_max_size: 16384\n")
+def requetes_inachevees(travail, proc):
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    sain = abonner("127.0.0.61", "BASE2")
+    repos = memoire_kio(proc)
+    corps = b"GET /" + b"a" * 7000 + b" HTTP/1.1\r\nUser-Agent: " + b"a" * 7000 + b"\r\n"
+    foule = []
+    for k in range(900):  # select() des essais : 1 024 descripteurs au plus
+        try:
+            foule.append(ouvrir(f"127.0.{1 + k // 250}.{1 + k % 250}", corps))
+        except OSError:
+            break
+    prise = memoire_kio(proc) - repos
+    s.verifie(prise < 8000, f"mémoire prise par {len(foule)} requêtes inachevées : {prise} Kio")
+    s.verifie(tenues(foule) < 600, "les requêtes inachevées de trop sont fermées")
+    s.verifie(api("net") is not None, "le hub est servi pendant ce temps")
+    b2.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(sain, len(s.trame(1005, 19)), 3) > 0, "le rover déjà servi reçoit toujours")
+    fermer(foule)
+    time.sleep(1.2)
+    with abonner("127.0.0.62", "BASE2"):
+        pass
+
+
+@scenario("dead_peer_timeout: 4\nidle_max_delay: 60\n")
+def liaison_perdue(travail, proc):
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    b1 = base("127.0.0.51", "BASE1", "mdp-essai-un")
+    sain, perdu = abonner("127.0.0.61", "BASE2"), abonner("127.0.0.62", "BASE2")
+    muet = abonner("127.0.0.63", "BASE1")  # sa base n'envoie rien : silencieux, mais présent
+    absent = abonner("127.0.0.64", "BASE1")
+    # Le système jette tout ce qui arrive à ces deux clients : réseau coupé, aucune fermeture vue.
+    jeter = struct.pack("HBBI", 0x06, 0, 0, 0)  # BPF : « ret 0 »
+    memoire = ctypes.create_string_buffer(jeter)
+    filtre = struct.pack("HL", 1, ctypes.addressof(memoire))
+    for c in (perdu, absent):
+        c.setsockopt(socket.SOL_SOCKET, 26, filtre)  # SO_ATTACH_FILTER
+    debut, vus = time.time(), {}
+    while time.time() - debut < 12 and len(vus) < 2:
+        b2.sendall(s.trame(1005, 19))
+        for nom, src in (("perdu", "127.0.0.62"), ("absent", "127.0.0.64")):
+            if nom not in vus and f"{src}:" in "".join(
+                    x for x in s.journal(travail).splitlines(True) if "Got an error on connection" in x):
+                vus[nom] = time.time() - debut
+        time.sleep(0.2)
+    for nom in ("perdu", "absent"):
+        s.verifie(1 < vus.get(nom, 99) < 9, f"client {nom} : fermé après {vus.get(nom, 99):.1f} s (délai 4 s)")
+    s.verifie(tenues([muet]) == 1, "rover silencieux mais présent : gardé")
+    b1.sendall(s.trame(1005, 19))
+    s.verifie(recevoir(muet, 10, 3) >= 10, "rover silencieux : servi dès que sa base reprend")
+    s.verifie(recevoir(sain, 10, 3) >= 10, "rover sain : jamais coupé")
 
 
 def jouer(noms):
