@@ -1170,6 +1170,26 @@ function ok(cond, quoi) {
     eq(p.dialogues.length, natives, 'caster : aucune fenêtre window.confirm du navigateur');
     eq((await api(p, 'GET', '/api/v1/public-status/consent')).j.bases.find((b) => b.mountpoint === 'RESO_B').enabled, false, 'caster : accord retiré, relu dans le hub');
     await modifierPublication(false);
+    // Journal du caster : réduit d'origine ; en garder plus demande un caster à jour (absent du banc), puis une
+    // confirmation qui rappelle la politique de confidentialité.
+    {
+      const URL_REG = '**/api/v1/caster/settings', carte = 'Adresses et positions des rovers', debut = ecritures.length;
+      t = await fs(carte).textContent();
+      ok(/Réduites/.test(t) && /version plus ancienne/.test(t), 'caster : journal réduit d\'origine, « Entières pendant 24 h » éteint sans caster à jour');
+      const permis = async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        const rp = await route.fetch(), j = await rp.json();
+        j.settings.find((x) => x.key === 'log_detail').choices.forEach((c) => Object.assign(c, { available: true, reason: null }));
+        return route.fulfill({ response: rp, json: j });
+      };
+      await p.route(URL_REG, permis);
+      await ouvrir(p, 'caster.html');
+      await onglets.nth(0).click();
+      await fs(carte).locator('label').nth(1).click();
+      ok(/politique de confidentialité/.test(await repondre(false)), 'caster : journal détaillé, la confirmation rappelle la politique de confidentialité');
+      eq(ecritures.length, debut, 'caster : journal détaillé refusé, aucune écriture');
+      await p.unroute(URL_REG, permis);
+    }
     // Limites : source muette, écrite depuis la page, lue par la collecte.
     await onglets.nth(3).click();
     await p.waitForFunction(() => /Source muette/.test(document.querySelector('[data-lang]:not([hidden]) main').textContent));

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import essai_premier_mdp as socle  # noqa: E402
 from essai_journaux_d4 import requete  # noqa: E402
 from essai_moderation_caster import ADMIN, connexion, faux_caster  # noqa: E402
+from essai_vigie_ui import brut  # noqa: E402  (requête brute : statut, en-têtes, corps)
 
 NOMS = ('sourcetable.dat', 'source.auth', 'blocklist', 'rover.auth')
 
@@ -283,6 +284,53 @@ def essai(h, racine, url):
     verifier(st == 200 and presents() == intacts | {'caster.yaml'}
              and (gen / 'caster.yaml').read_bytes() == b'ports: 2102\n' + balises,
              'caster.yaml revenu : le secours devenu inutile est retiré, caster.yaml intact')
+
+    # Journal détaillé du caster : demandé jusqu'à une date ; passée, le bloc est vidé et le caster, rechargé,
+    # efface ce journal.
+    livre = (Path(__file__).resolve().parents[3] / 'deploy/caster/caster.yaml').read_bytes()
+    fin = '# fin : bloc du journal détaillé géré par le hub\n'.encode()
+    allume = livre.replace(fin, b'log_detail_file:  journal-detaille.log\n' + fin)
+    verifier(livre.count(fin) == 1, 'caster.yaml livré : la place du journal détaillé y est, vide')
+
+    def servi(delai):
+        sql("INSERT INTO settings (key, value) VALUES ('caster:reglages', jsonb_build_object('log_detail_until', to_char("
+            f"now() AT TIME ZONE 'UTC' + interval '{delai}', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')))"
+            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+        nb = appels()
+        st, _ = recharger()
+        return st == 200 and appels() == nb + 1 and (gen / 'caster.yaml').read_bytes()
+
+    st, _ = requete(h.port, 'PUT', '/api/v1/public-pages/settings', {'pages_publiques.vie_privee': True, 'pages_publiques.rover': True}, jeton=jeton)
+    verifier(st == 200, 'pages « Vie privée » et « Rover » allumées')
+
+    def annonce():
+        st, _, corps = brut(h.port, 'GET', '/vie-privee')
+        st2, _, corps2 = brut(h.port, 'GET', '/rover')
+        dit = {st == 200 and 'Journal de dépannage' in corps.decode(), st2 == 200 and 'Dépannage en cours' in corps2.decode()}
+        verifier((st, st2) == (200, 200) and len(dit) == 1, 'les deux pages disent la même chose')
+        return dit.pop()
+
+    def choisir(valeur):
+        st, _ = requete(h.port, 'PUT', '/api/v1/caster/settings', {'log_detail': valeur}, jeton=jeton)
+        return st == 200
+
+    (gen / 'caster.yaml').write_bytes(livre)
+    verifier(not annonce(), 'éteint : la page publique n\'annonce aucun journal de dépannage')
+    verifier(choisir('24h') and annonce(), 'choisi dans Vigie : la page publique le dit aussitôt')
+    st, _ = recharger()
+    verifier(st == 200 and (gen / 'caster.yaml').read_bytes() == allume, 'choisi dans Vigie : écrit pour le caster')
+    verifier(choisir('off') and not annonce(), 'éteint dans Vigie : la page publique ne l\'annonce plus')
+    verifier(servi('1 hour') == allume, 'journal détaillé demandé : écrit pour le caster, le reste à l\'octet près')
+    verifier(servi('-1 second') == livre, 'fin passée : retiré')
+    verifier(servi('30 days') == livre, 'plus de 24 h : jamais allumé')
+    verifier(servi('24 hours') == allume, 'encore demandé : écrit')
+    sql("UPDATE settings SET value = '{\"log_detail_until\": 5}' WHERE key = 'caster:reglages'")
+    st, _ = recharger()
+    verifier(st == 200 and (gen / 'caster.yaml').read_bytes() == livre, 'réglage illisible : éteint')
+    a_la_main = livre.replace(fin, b'log_level: DEBUG\n' + fin)
+    (gen / 'caster.yaml').write_bytes(a_la_main)
+    verifier(servi('1 hour') == a_la_main and 'bloc du journal détaillé absent ou modifié à la main' in h.texte(),
+             'bloc modifié à la main : laissé, et dit')
     (gen / 'caster.yaml').unlink()
 
 

@@ -215,6 +215,9 @@ caster_yaml_effectif() {
     $0 == f { saute = 0 }
     !saute { print }' "$depot"
 }
+# Journal détaillé laissé par un arrêt brutal (adresses et positions des rovers) : effacé. S'il est
+# encore demandé dans Vigie, le Hub le rallume dans la minute.
+rm -f "$GEN/journal-detaille.log"
 # Configuration effective : caster.yaml, plus le bloc VBS quand le service vbsd est activé.
 # Le bloc est entre deux balises : le back-office le réécrit (ou le vide) quand on allume ou éteint
 # le VBS dans Vigie (Réseau › VBS), puis recharge le caster, sans le redémarrer

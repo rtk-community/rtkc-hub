@@ -45,6 +45,13 @@ void mh_caster_note_reload(mh_db *db);
 NODISCARD int mh_caster_mark_pending(const mh_config *cfg);
 /* Le caster n'a pas encore repris la dernière configuration écrite. */
 NODISCARD bool mh_caster_pending(const mh_config *cfg);
+/* Bloc « journal détaillé » du caster.yaml en service, propre au hub C : la clé log_detail_file entre ses
+ * deux balises (deploy/caster/caster.yaml) si `actif`, rien sinon. `out` nullptr : contrôle seul. 0, 1
+ * (balises absentes, en double, ou autre chose entre elles) ou -1 (mémoire). */
+#define MH_JOURNAL_DEBUT "# début : bloc du journal détaillé géré par le hub"
+#define MH_JOURNAL_FIN "# fin : bloc du journal détaillé géré par le hub"
+#define MH_JOURNAL_CLE "log_detail_file:  journal-detaille.log"
+NODISCARD int mh_caster_bloc_journal(const char *yaml, size_t n, bool actif, mh_buf *out);
 /* castercfg::sync : 1 si rechargé, 0 si rien à faire, -1 et le message dans err. */
 /* Faux si le dernier passage n'a pas pu régénérer rover.auth (l'ancien reste en service). */
 bool mh_caster_rover_auth_ok(void);

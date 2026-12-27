@@ -23,8 +23,9 @@
   derrière un accès que vous contrôlez.
 - **Données personnelles.** Le hub est prévu pour respecter le RGPD par défaut : rien de personnel
   n'est gardé au-delà du strict nécessaire (par exemple, la position d'un rover sert en direct,
-  puis est arrondie à 0,1° en fin de session). Toute conservation plus longue est un réglage de
-  l'administrateur, désactivé par défaut.
+  puis est arrondie à 0,1° en fin de session). Le journal du caster ne garde que le réseau de chaque
+  client (/24 en IPv4, /48 en IPv6) et la position des rovers à 0,1° près. Toute conservation plus
+  longue est un réglage de l'administrateur, désactivé par défaut.
 - Ne mettez jamais de mot de passe, de clé ou de jeton dans un message public.
 
 ## English
@@ -47,6 +48,7 @@
   network or behind an access you control.
 - **Personal data.** The hub is designed to comply with the GDPR by default: nothing personal is
   kept longer than strictly needed (for example, a rover position is used live, then rounded to
-  0.1° at the end of the session). Any longer retention is an administrator setting, disabled by
-  default.
+  0.1° at the end of the session). The caster log only keeps the network of each client (/24 for IPv4,
+  /48 for IPv6) and rover positions to within 0.1°. Any longer retention is an administrator setting,
+  disabled by default.
 - Never put a password, a key or a token in a public message.

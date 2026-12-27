@@ -55,6 +55,14 @@ sourcetable_file: /etc/rtkc/generated/sourcetable.dat
 access_log: /dev/stdout
 log:        /dev/stderr
 log_level:  INFO
+# Ces journaux restent chez Docker jusqu'à leur rotation (50 Mo au plus, sans limite de durée) : ils
+# n'ont que le réseau des clients (/24, /48) et la position des rovers à 0,1° près, comme l'annoncent
+# SECURITY.md et la page « Vie privée ».
+log_private: true
+# Adresses entières et positions exactes, à part, pour un dépannage : Vigie, Réseau › Caster › Accès et
+# sécurité. Éteint d'origine ; 24 h et 16 Mio au plus, puis effacé.
+# début : bloc du journal détaillé géré par le hub
+# fin : bloc du journal détaillé géré par le hub
 
 # début : bloc NEAR géré par le hub
 hysteresis_m:     500.0

@@ -35,6 +35,7 @@
 #include <unistd.h>
 
 #include "castercfg.h"
+#include "castreg_reglages.h"
 #include "gnss_codec/gc_classify.h"
 #include "noms_montages.h"
 #include "http.h"
@@ -1719,6 +1720,70 @@ static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, si
 	return rc;
 }
 
+int mh_caster_bloc_journal(const char *yaml, size_t n, bool actif, mh_buf *out)
+{
+	static const char vide[] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_FIN "\n";
+	static const char plein[] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_FIN "\n";
+	const char *a = strstr(yaml, vide), *b = strstr(yaml, plein), *bloc = a ? a : b;
+	if (strlen(yaml) != n || !bloc || (a && b) || strstr(bloc + 1, "\n" MH_JOURNAL_DEBUT) ||
+	    strstr(yaml, "\n" MH_JOURNAL_DEBUT) != bloc)
+		return 1;
+	if (!out)
+		return 0;
+	const char *suite = bloc + (a ? sizeof vide : sizeof plein) - 1;
+	mh_buf_put(out, yaml, (size_t)(bloc - yaml));
+	mh_buf_puts(out, actif ? plein : vide);
+	mh_buf_put(out, suite, n - (size_t)(suite - yaml));
+	return mh_buf_failed(out) ? -1 : 0;
+}
+
+/* Journal détaillé demandé dans Vigie (castreg_reglages.h, log_detail) : 1, 0, ou -1. */
+static int detail_demande(mh_db *db)
+{
+	PGresult *r = mh_q(db, MH_CASTREG_DETAIL_SQL, 0, nullptr, nullptr);
+	int d = mh_db_ok(r) ? PQntuples(r) > 0 : -1;
+	PQclear(r);
+	return d;
+}
+
+/* Écrit ou vide ce bloc ; le caster efface le journal détaillé en relisant un bloc vidé. 1 si
+ * caster.yaml a changé, 0 sinon. Fichier absent (autre installation) ou réécrit pendant ce temps par le
+ * démarrage du caster : le passage suivant reprend. */
+static int caster_yaml_journal(mh_db *db, const mh_config *cfg)
+{
+	static atomic_bool averti;
+	char path[4096], err[512] = "bloc du journal détaillé absent ou modifié à la main";
+	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
+	int actif = detail_demande(db), w = 0;
+	size_t n = 0, l = 0;
+	char *yaml = actif < 0 ? nullptr : read_text(path, &n);
+	if (!yaml)
+		return 0;
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	int r = mh_caster_bloc_journal(yaml, n, actif == 1, &b);
+	if (r == 0 && (b.len != n || memcmp(b.data, yaml, n) != 0)) {
+		char *relu = read_text(path, &l);
+		if (relu && l == n && !memcmp(relu, yaml, n)) {
+			caster_file f = {.name = "caster.yaml", .content = &b};
+			w = publish(cfg, &f, 1, false, err, sizeof err);
+		}
+		free(relu);
+	}
+	if (w > 0)
+		mh_info("journal détaillé du caster %s", actif ? "allumé : adresses et positions des rovers, 24 h au plus"
+							       : "éteint : le caster l'efface");
+	if ((r != 0 && actif) || w < 0) {
+		if (!atomic_exchange(&averti, true))
+			mh_warn("journal détaillé du caster : %s", err);
+	} else {
+		atomic_store(&averti, false);
+	}
+	mh_buf_free(&b);
+	free(yaml);
+	return w > 0;
+}
+
 static bool partage_possible(const mh_config *cfg, uint64_t numero, bool force)
 {
 	return !force && couvert_cfg == cfg && numero <= couvert;
@@ -1828,7 +1893,8 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	} else {
 		atomic_store(&averti, false);
 	}
-	if (force || changed || yaml || bloc || mh_caster_pending(cfg)) {
+	int journal = caster_yaml_journal(db, cfg);
+	if (force || changed || yaml || bloc || journal || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;
 			goto out;

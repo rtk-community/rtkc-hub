@@ -411,6 +411,33 @@ static void reglages_modifiables(const char *dir)
 		vu = vu || !strcmp(s(json_array_get(json_object_get(v, "to_apply"), i), "key"), "silent_source_action");
 	CHECK(vu);
 	json_decref(v);
+
+	/* Journal détaillé : éteint d'origine, allumé jusqu'à une date, jamais recommandé. */
+	CHECK(analyser("{\"log_detail\":\"24h\"}", &ch, err) == 0 && ch.a_detail && ch.detail);
+	CHECK(analyser("{\"log_detail\":\"off\"}", &ch, err) == 0 && ch.a_detail && !ch.detail);
+	CHECK(analyser("{\"log_detail\":\"7d\"}", &ch, err) != 0 && strstr(err, "log_detail"));
+	CHECK(analyser("{\"log_detail\":24}", &ch, err) != 0);
+	static const char G5[] = "{\"log_detail_until\":\"2026-12-17T10:00:00.000Z\"}";
+	CHECK(mh_castreg_reglages_lire(G5, sizeof G5 - 1, &r) && !strcmp(r.detail_fin, "2026-12-17T10:00:00.000Z"));
+	j = mh_castreg_reglages_json(&r);
+	t = json_dumps(j, JSON_COMPACT);
+	CHECK(t && !strcmp(t, G5));
+	free(t);
+	json_decref(j);
+	static const char G6[] = "{\"log_detail_until\":\"toujours\"}";
+	CHECK(mh_castreg_reglages_lire(G6, sizeof G6 - 1, &r) && !r.detail_fin[0]);
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "log_detail");
+	CHECK(ra && !strcmp(s(ra, "current"), "off") && json_is_null(json_object_get(ra, "until")));
+	CHECK(ra && !strcmp(s(json_array_get(json_object_get(ra, "choices"), 1), "reason"), "caster_restart_needed"));
+	json_decref(v);
+	e.detail_permis = e.detail_actif = true;
+	memcpy(e.reg.detail_fin, "2026-12-17T10:00:00.000Z", 25);
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "log_detail");
+	CHECK(ra && !strcmp(s(ra, "current"), "24h") && !strcmp(s(ra, "until"), "2026-12-17T10:00:00.000Z"));
+	CHECK(ra && !strcmp(s(ra, "recommended"), "off") && json_is_null(json_object_get(json_array_get(json_object_get(ra, "choices"), 1), "reason")));
+	json_decref(v);
 }
 
 /* Suivi des sources muettes (castreg_muette.c). */

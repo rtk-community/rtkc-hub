@@ -179,6 +179,7 @@ typedef struct {
 	unsigned trace_h; /* trace des positions d'une session (traces des rovers), en heures ; 0 : non lue */
 	bool trace_aucune; /* vrai : aucune trace gardée (réglage à 0, conservation.h) ; trace_h est ignoré */
 	unsigned journal_j; /* journal des connexions (conservation des séries), en jours ; 0 : non purgé */
+	const char *detail_fin; /* fin du journal détaillé du caster (castreg_reglages.h, log_detail) ; nul : éteint */
 } mh_pub_vie_privee;
 
 /* Exploitant par défaut, nommé dans le badge des coûts de /bilan (« écrit par … ») tant que
@@ -209,6 +210,7 @@ typedef struct {
 	 * en heures, dite à côté des corrections ; 0 : non lue (la page le dit). */
 	unsigned rover_trace_h;
 	bool rover_trace_aucune; /* vrai : aucune trace gardée (réglage à 0) ; rover_trace_h est ignoré */
+	const char *rover_detail_fin; /* fin du journal détaillé du caster, comme mh_pub_vie_privee.detail_fin */
 	/* /rover : vrai si l'espace libre-service des comptes NTRIP est éteint (réglage de
 	 * l'administrateur « rovers:comptes:libre_service », éteint par défaut) : « Voir mon compte » et
 	 * « Changer le mot de passe » sont alors désactivés, avec la raison. Faux (valeur nulle) : allumés. */

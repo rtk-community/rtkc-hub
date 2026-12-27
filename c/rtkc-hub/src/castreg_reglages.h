@@ -25,6 +25,10 @@
  *                    qui n'a rien envoyé depuis ce délai. « cut » n'est permis que si le hub est
  *                    lancé avec HUB_CASTER_COUPURE_AUTO=1 (accord du propriétaire : coupe des flux
  *                    réels) ; sans elle, mh-poller ne coupe jamais, quel que soit le réglage.
+ *   log_detail       « off » (défaut) ou « 24h » : le caster écrit à part l'adresse entière et la position
+ *                    exacte des rovers, pour un dépannage (caster/docs/contrats/journaux.md § 4 ter).
+ *                    Gardé comme une date de fin (« log_detail_until ») : passé 24 h, ou à « off »,
+ *                    le caster efface ce journal.
  * Gardés en base dans settings, clé « caster:reglages » (objet JSON, champs absents = défaut).
  */
 #ifndef MH_CASTREG_REGLAGES_H
@@ -39,6 +43,13 @@
 
 #define MH_CASTREG_CLE "caster:reglages"
 #define MH_CASTREG_CLE_RECHARGE "caster:dernier_rechargement"
+/* Une ligne (fin du journal détaillé) s'il est allumé. Une date plus lointaine que 24 h (valeur écrite à la
+ * main) ne l'allume pas. */
+#define MH_CASTREG_DETAIL_SQL                                                                                          \
+	"SELECT value->>'log_detail_until' FROM settings, (SELECT now() AT TIME ZONE 'UTC' AS t) h"                    \
+	" WHERE key = 'caster:reglages' AND (value->>'log_detail_until') COLLATE \"C\""                                \
+	" BETWEEN to_char(t, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"                                                     \
+	" AND to_char(t + interval '24 hours 5 minutes', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"
 /* Balises du bloc géré par le hub dans caster.yaml (lignes entières, blancs de fin permis). */
 #define MH_CASTREG_DEBUT "# début : géré par le hub"
 #define MH_CASTREG_FIN "# fin : géré par le hub"
@@ -55,11 +66,12 @@ typedef struct {
 	int muette_s;         /* 30 ou 60 ; 0 : variable ALERT_SILENT_AFTER_S */
 	mh_muette_action muette_action;
 	char ports_ecrit[32]; /* date du dernier bloc écrit dans caster.yaml, ou "" */
+	char detail_fin[32];  /* fin du journal détaillé, ou "" */
 } mh_castreg_reglages;
 
 /* Changements demandés par PUT /api/v1/caster/settings (champ absent : rien à changer). */
 typedef struct {
-	bool a_ports, a_certificat, a_versions, a_mdp, a_mfa, a_muette, a_action;
+	bool a_ports, a_certificat, a_versions, a_mdp, a_mfa, a_muette, a_action, a_detail;
 	mh_ports ports;
 	bool certificat_auto;
 	bool versions_toutes;
@@ -67,6 +79,7 @@ typedef struct {
 	mh_mfa mfa;
 	int muette_s;
 	mh_muette_action action;
+	bool detail;
 } mh_castreg_changement;
 
 /* Noms des valeurs dans l'API (« both », « never »…), ou nullptr. */

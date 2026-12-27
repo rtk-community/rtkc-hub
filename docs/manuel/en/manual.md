@@ -411,6 +411,9 @@ ITRF2020 and ETRF2000.
   credentials), fleet applications (`ra1` tokens), operator message to rovers.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view
   (team only), limited retention, erasure on request; public page `/vie-privee`.
+  The caster log only keeps the network of each client and rover positions to within 0.1° (about
+  10 km). For troubleshooting, **Network › Caster**, "Full for 24 h", writes full addresses and exact
+  positions to a separate file, erased on its own.
 
 ### Base moderation and antenna movement
 

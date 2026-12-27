@@ -26,7 +26,8 @@
   var ONGLETS = ["acces", "ports", "sourcetable", "limites", "journal"];
   // Titres français des réglages : noms des boutons radio (« s » + 16 lettres).
   var NOMS_FR = { auth_hash: "Mots de passe des sources", ports: "Ports d’écoute", certificate: "Certificat du port chiffré",
-    ntrip_versions: "Versions NTRIP acceptées", wrong_passwords: "Mots de passe faux", mfa: "Comptes sans 2e facteur", silent_source_s: "Source muette", silent_source_action: "Source muette : que faire" };
+    ntrip_versions: "Versions NTRIP acceptées", wrong_passwords: "Mots de passe faux", mfa: "Comptes sans 2e facteur", silent_source_s: "Source muette", silent_source_action: "Source muette : que faire",
+    log_detail: "Adresses et positions des rovers dans le journal" };
   var TXT = {
     fr: {
       titre: "Réglages du caster",
@@ -83,6 +84,10 @@
         silent_source_action: { titre: "Source muette : que faire", court: "Source muette : action",
           texte: "Signaler prévient sans rien couper. Couper ferme la session d’une source locale en service qui n’envoie plus rien (jamais en quarantaine, ni pendant une maintenance) : la base peut se reconnecter aussitôt.",
           choix: { signal: ["Signaler", "Le hub prévient ; il ne coupe rien.", "signaler"], cut: ["Couper", "Le hub coupe la source muette, puis la signale.", "couper"] } },
+        log_detail: { titre: "Adresses et positions des rovers dans le journal", court: "Journal du caster",
+          texte: "Le journal du caster ne garde que le réseau de chaque client et la position des rovers à 0,1° près (environ 10 km). Pour un dépannage, le caster peut écrire à part les adresses entières et les positions exactes.",
+          choix: { off: ["Réduites", "Rien de précis n’est gardé.", "réduites"],
+            "24h": ["Entières pendant 24 h", "Dans un fichier à part, effacé au bout de 24 h ou dès le retour à « Réduites ».", "entières pendant 24 h"] } },
         silent_source_cut: { titre: "Source muette coupée", court: "Source muette coupée", texte: "", choix: {},
           autre: function (n) { return [n, "", /^\d+$/.test(n) ? "coupée après " + n + " s" : n]; } }
       },
@@ -98,6 +103,7 @@
         no_caster_key: ["Le caster accepte toujours NTRIP 1.0 et 2.0 : cela ne se règle pas.", "Aucune clé connue de caster.yaml ne règle les versions (manuel du hub)"],
         env_variable: function (v) { return ["Fixé dans la configuration du serveur : se change là, puis il faut redémarrer le hub.", "Variable " + v + " du hub"]; },
         owner_consent_required: ["Éteint : couper des flux réels demande l’accord du propriétaire. Cela s’allume à l’installation, avec son accord.", "HUB_CASTER_COUPURE_AUTO=1 au déploiement"],
+        caster_restart_needed: ["Éteint : le caster tourne encore avec la configuration d’une version plus ancienne. Redémarrez-le.", "Bloc du journal détaillé absent de caster.yaml (docker compose up -d --force-recreate caster)"],
         mfa_self_required: ["Activez d’abord la double authentification de votre propre compte (page « Mon compte ») : sans elle, vous ne pourriez plus changer ces réglages.", "Refus du hub : mfa_self_required"],
         role: function (r) { return ["Seul un administrateur peut changer ce réglage" + (r ? " (vous êtes connecté comme " + r + ")" : "") + ".", ""]; }
       },
@@ -121,6 +127,8 @@
       portsQ443: " Attention : sans le port 2101, les bases qui envoient sans chiffrement ne pourront plus se connecter non plus.",
       mfaQ: "Après ce changement, administrateurs et opérateurs sans double authentification ne pourront plus faire d’action sensible (ni changer ces réglages) avant de l’activer dans « Mon compte ». Continuer ?",
       coupeQ: "Le hub coupera lui-même les sources locales muettes (flux réels), une fois par minute au plus. Continuer ?",
+      detailQ: "Pendant 24 h, le caster gardera l’adresse IP entière et la position exacte de chaque rover. Ce sont des données personnelles : dites-le dans votre politique de confidentialité. Continuer ?",
+      detailFin: function (h) { return "Fin : " + h + ", puis effacé. À lire sur le serveur : docker compose exec caster cat /etc/rtkc/generated/journal-detaille.log"; },
       prendreQ: function (l) { return "Changer ces réglages ?\n" + l; },
       portsOk: "Réglage enregistré : il s’appliquera au prochain redémarrage du caster.",
       sansMfa: "pas changé : activez d’abord votre double authentification (« Mon compte »)",
@@ -207,6 +215,10 @@
         silent_source_action: { titre: "Silent source: what to do", court: "Silent source: action",
           texte: "Report warns without cutting anything. Cut closes the session of an active local source that sends nothing (never in quarantine, nor during maintenance): the base can reconnect right away.",
           choix: { signal: ["Report", "The hub warns; it cuts nothing.", "report"], cut: ["Cut", "The hub cuts the silent source, then reports it.", "cut"] } },
+        log_detail: { titre: "Rover addresses and positions in the log", court: "Caster log",
+          texte: "The caster log only keeps the network of each client and rover positions to within 0.1° (about 10 km). For troubleshooting, the caster can write full addresses and exact positions to a separate file.",
+          choix: { off: ["Reduced", "Nothing precise is kept.", "reduced"],
+            "24h": ["Full for 24 h", "In a separate file, erased after 24 h or as soon as you go back to “Reduced”.", "full for 24 h"] } },
         silent_source_cut: { titre: "Silent source cut", court: "Silent source cut", texte: "", choix: {},
           autre: function (n) { return [n, "", /^\d+$/.test(n) ? "cut after " + n + " s" : n]; } }
       },
@@ -221,6 +233,7 @@
         no_caster_key: ["The caster always accepts NTRIP 1.0 and 2.0: this cannot be set.", "No known caster.yaml key sets the versions (hub manual)"],
         env_variable: function (v) { return ["Set in the server configuration: change it there, then the hub must be restarted.", "Hub variable " + v]; },
         owner_consent_required: ["Off: cutting real streams needs the owner’s consent. It is turned on at installation, with that consent.", "HUB_CASTER_COUPURE_AUTO=1 at deployment"],
+        caster_restart_needed: ["Off: the caster still runs with the configuration of an older version. Restart it.", "Detailed log block missing from caster.yaml (docker compose up -d --force-recreate caster)"],
         mfa_self_required: ["First turn on two-factor authentication for your own account (“My account” page): without it you could no longer change these settings.", "Hub refusal: mfa_self_required"],
         role: function (r) { return ["Only an administrator can change this setting" + (r ? " (you are signed in as " + r + ")" : "") + ".", ""]; }
       },
@@ -244,6 +257,8 @@
       portsQ443: " Beware: without port 2101, bases that send without encryption can no longer connect either.",
       mfaQ: "After this change, administrators and operators without two-factor authentication can no longer make any sensitive action (nor change these settings) before turning it on in “My account”. Continue?",
       coupeQ: "The hub will itself cut silent local sources (real streams), at most once a minute. Continue?",
+      detailQ: "For 24 h, the caster will keep the full IP address and exact position of each rover. This is personal data: say so in your privacy policy. Continue?",
+      detailFin: function (h) { return "Ends: " + h + ", then erased. Read it on the server: docker compose exec caster cat /etc/rtkc/generated/journal-detaille.log"; },
       prendreQ: function (l) { return "Change these settings?\n" + l; },
       portsOk: "Setting saved: it will apply at the next restart of the caster.",
       sansMfa: "not changed: first turn on your two-factor authentication (“My account”)",
@@ -458,6 +473,7 @@
     // La raison du réglage n'est pas répétée si un choix éteint la montre déjà (versions NTRIP).
     if (!s.editable && s.reason && !raisonsVues[s.reason]) { pied += note(raison(t, s.reason, s)); }
     if (s.key === "ports" && s.written_at) { pied += note(t.ecrit(VR.esc(VR.moment(s.written_at, lg)))); }
+    if (s.key === "log_detail" && s.until) { pied += note(t.detailFin(VR.esc(VR.moment(s.until, lg)))); }
     etatPage.rendus.push({ cle: s.key, valeurs: choix.map(function (c) { return c.value; }) });
     return fieldset(cat.titre, droite, texte, '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">' + o + "</div>" + pied + retourHtml(s.key))
       .replace('<fieldset class="fs"', '<fieldset class="fs" data-cle="' + VR.esc(s.key) + '"');
@@ -679,6 +695,7 @@
         if (corps.ports) { q.push(t.portsQ(texteChoix(t, "ports", corps.ports)[0]) + (corps.ports === "443" ? t.portsQ443 : "")); }
         if (corps.mfa === "staff") { q.push(t.mfaQ); }
         if (corps.silent_source_action === "cut") { q.push(t.coupeQ); }
+        if (corps.log_detail === "24h") { q.push(t.detailQ); }
         return q;
       };
       var nav = main.querySelectorAll("nav[aria-label]:not(.r2) a");

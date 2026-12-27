@@ -96,6 +96,9 @@ bool mh_castreg_reglages_lire(const char *texte, size_t n, mh_castreg_reglages *
 	const char *d = json_string_value(json_object_get(v, "ports_written_at"));
 	if (date_valide(d))
 		memcpy(r->ports_ecrit, d, 25);
+	d = json_string_value(json_object_get(v, "log_detail_until"));
+	if (date_valide(d))
+		memcpy(r->detail_fin, d, 25);
 	json_decref(v);
 	return true;
 }
@@ -116,6 +119,8 @@ json_t *mh_castreg_reglages_json(const mh_castreg_reglages *r)
 		rc |= json_object_set_new(v, "silent_source_action", json_string("cut"));
 	if (date_valide(r->ports_ecrit))
 		rc |= json_object_set_new(v, "ports_written_at", json_string(r->ports_ecrit));
+	if (date_valide(r->detail_fin))
+		rc |= json_object_set_new(v, "log_detail_until", json_string(r->detail_fin));
 	if (rc) {
 		json_decref(v);
 		return nullptr;
@@ -199,6 +204,12 @@ int mh_castreg_put_analyser(const json_t *corps, mh_castreg_changement *ch, char
 				return -1;
 			ch->a_action = true;
 			ch->action = (mh_muette_action)i;
+		} else if (!strcmp(k, "log_detail")) {
+			static const char *const D[] = {"off", "24h"};
+			if (texte_de(v, k, D, 2, &i, err, el) != 0)
+				return -1;
+			ch->a_detail = true;
+			ch->detail = i == 1;
 		} else {
 			char nom[72];
 			nom_sur(k, nom);

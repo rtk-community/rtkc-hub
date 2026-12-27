@@ -1263,6 +1263,18 @@ static void vie_privee_vigie(void)
 	CHECK(contient(b.data, b.len, "<tr><td>Trace des positions d’une session</td><td>aucune trace gardée : la position sert en direct, puis la session n’en garde qu’un arrondi à 0,1°</td></tr>"));
 	v.trace_aucune = false;
 	q.langue = MH_PUB_EN;
+	/* journal détaillé du caster : dit pendant qu'il est allumé, dans les deux langues */
+	CHECK(!contient(b.data, b.len, "Journal de dépannage"));
+	v.detail_fin = "2026-12-17T10:05:00.000Z";
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Troubleshooting log: full IP address and exact position</td><td>24 h at most, erased on 2026-12-17 10:05 UTC</td></tr>"));
+	q.langue = MH_PUB_FR;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Journal de dépannage : adresse IP entière et position exacte</td><td>24 h au plus, effacé le 2026-12-17 10:05 UTC</td></tr>"));
+	v.detail_fin = nullptr;
+	q.langue = MH_PUB_EN;
 	/* durée des séries non purgée (RETENTION_DAYS < 1) : dite */
 	v.journal_j = 0;
 	mh_buf_reset(&b);
@@ -1326,8 +1338,18 @@ static void rover_vigie(void)
 	mh_buf_reset(&b);
 	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
 	CHECK(contient(b.data, b.len, "Le hub ne garde aucune trace des positions : elles servent en direct, puis la session n’en garde qu’un arrondi à 0,1°."));
+	/* journal détaillé du caster : dit pendant qu'il est allumé */
+	CHECK(!contient(b.data, b.len, "Dépannage en cours"));
+	d.rover_detail_fin = "2026-12-17T10:05:00.000Z";
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "Dépannage en cours : le caster garde les positions exactes jusqu’au 2026-12-17 10:05 UTC, puis les efface."));
 	d.rover_trace_aucune = false;
 	q.langue = MH_PUB_EN;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "Troubleshooting under way: the caster keeps exact positions until 2026-12-17 10:05 UTC, then erases them."));
+	d.rover_detail_fin = nullptr;
 	/* nom par défaut du hub : « RTKC Rover », jamais « RTKC Hub Rover » */
 	d.nom_reseau = "RTKC Hub";
 	mh_buf_reset(&b);

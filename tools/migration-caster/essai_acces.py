@@ -7,6 +7,7 @@ python3 -I essai_acces.py DOSSIER_PREPARE [scénario ...]"""
 import ctypes
 import json
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -563,6 +564,101 @@ def fichiers_fautifs(travail, proc):
     s.verifie(base("127.0.0.51", "JOK1", "mdp-essai-joker") is not None, "mot de passe commun rendu")
     (Path(travail) / "caster.yaml").write_text("listen: non\n")
     s.verifie(api("reload", "x=") == {"result": -1}, "réglages refusés : toujours -1")
+
+
+# ---- Journaux : ni adresse entière, ni position exacte ; le détail à part, et seulement sur demande
+
+PRIVE = """trusted_http_proxy:
+  - 127.0.0.35/32
+trusted_http_ip_header: X-Forwarded-For
+hysteresis_m: 500
+vbs:
+  - host: 127.0.0.1
+    port: %d
+    vbs_min_km: 13
+    vbs_max_km: 60
+    vbs_mountpoint: VBS
+log_private: true
+""" % (s.PORT + 1)
+TABLE_VBS = s.SOURCETABLE + "STR;VBS;Calcul;RTCM 3.3;;2;GPS;E;FRA;46;2;1;0;E;none;B;N;0;\n"
+
+
+def positions(texte):
+    """Coordonnées à plus d'une décimale et distances, l'heure de chaque ligne mise à part."""
+    return [m for ligne in texte.splitlines() for m in re.findall(r"(?<![\d.])\d+\.\d{2,}(?![\d.])|dist \S+|km\b", ligne[24:])]
+
+
+@scenario(PRIVE, ("sourcetable.dat", TABLE_VBS))
+def journaux_reduits(travail, proc):
+    fichier, detail = Path(travail) / "caster.yaml", Path(travail) / "detail.log"
+    config = fichier.read_text()
+
+    def mobile(montage, lat, ip):
+        c = s.cnx(s.PORT, "127.0.0.35")
+        c.sendall(f"GET /{montage} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\nX-Forwarded-For: {ip}\r\n\r\n".encode())
+        s.verifie(s.tete(s.lire(c, 3, jusqua=b"\r\n\r\n")[0]) == "HTTP/1.1 200 OK", f"{montage} : {ip} servi")
+        c.sendall(s.gga_vbs(lat, 4.8765432))
+        return c
+
+    def journaux():
+        return "".join(s.journal(travail, n) for n in ("caster.log", "access.log", "sortie.txt"))
+
+    def recharger(suite):  # `config` : celui du moment
+        fichier.write_text(config + suite)
+        s.verifie(api("reload", "x=") == {"result": 0}, "rechargement appliqué")
+
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    b2.sendall(s.trame(1005, 19))
+    api("bans")  # une ligne du hub
+    v = socket.create_server(("127.0.0.1", s.PORT + 1))
+    v.settimeout(5)
+    a = mobile("NEAR", 46.1234567, "203.0.113.77")
+    b = mobile("VBS", 46.2345678, "2001:db8:1:2::77")
+    calcul, _ = v.accept()
+    demande = s.lire(calcul, 3, jusqua=b"\r\n\r\n")[0]
+    s.verifie(b"/46.2345" in demande and b"/4.8765" in demande, f"la position exacte va toujours au calcul : {demande[:40]}")
+    calcul.sendall(b"HTTP/1.1 200 OK\r\n\r\n" + s.trame(1077, 25, 3))
+    s.lire(b, 3, n=31)
+    c = mobile("VBS", 45.9456789, "198.51.100.9")
+    refus, _ = v.accept()
+    s.lire(refus, 3, jusqua=b"\r\n\r\n")
+    refus.sendall(b"HTTP/1.1 404 Not Found\r\n\r\n")
+    s.verifie(s.attendre_journal(travail, "status_code 404"), "calcul refusé : annoncé")
+    calcul.close()
+    s.verifie(s.attendre_journal(travail, "VBS: leaving"), "calcul arrêté : annoncé")
+    j = journaux()
+    s.verifie("dist_table from (46.1, 4.9)" in j and "tile 46.2/4.9" in j, "positions au dixième de degré")
+    s.verifie(not positions(j), f"aucune position exacte ni distance : {positions(j)[:4]}")
+    for entiere, reseau in [("203.0.113.77", "203.0.113.0/24 "), ("2001:db8:1:2::77", "2001:db8:1::/48 "),
+                            ("198.51.100.9", "198.51.100.0/24 "), ("127.0.0.50", "127.0.0.0/24 ")]:
+        s.verifie(entiere not in j and reseau in j, f"{entiere} réduite à son réseau")
+    s.verifie(f"{HUB}:" in s.journal(travail, "access.log"), "adresse du hub entière")
+
+    recharger("log_detail_file: detail.log\n")
+    s.verifie(detail.stat().st_mode & 0o777 == 0o600, "journal détaillé : réservé au compte du caster")
+    s.verifie(re.search(r"connection \d+: client 203\.0\.113\.77", detail.read_text()), "détail : appareil déjà connecté")
+    d = mobile("NEAR", 46.4567891, "192.0.2.44")
+    s.verifie(s.attendre_journal(travail, "dist_table from (46.456", nom="detail.log"), "détail : position exacte")
+    s.verifie("client 192.0.2.44" in detail.read_text(), "détail : adresse entière")
+    j = journaux()
+    s.verifie("192.0.2.44" not in j and not positions(j), "les autres journaux restent réduits")
+    garde = detail.read_text()
+    recharger("log_detail_file: detail.log\n# rien de changé\n")
+    s.verifie(detail.read_text().startswith(garde), "un rechargement ne le vide pas")
+    recharger("")
+    s.verifie(not detail.exists(), "détail retiré : effacé")
+    s.verifie("Detailed log erased" in s.journal(travail), "détail retiré : annoncé")
+    recharger("log_detail_file: absent/detail.log\n")
+    s.verifie("Detailed log: " in s.journal(travail), "fichier impossible : annoncé, le caster continue")
+    config = config.replace("log_private: true\n", "")
+    recharger("log_detail_file: detail.log\n")
+    a.close()
+    s.verifie(s.attendre_journal(travail, "203.0.113.77:0 "), "réglage retiré : adresse entière, appareils connectés compris")
+    fermer([b, c, d])
+    s.verifie(detail.exists(), "journal détaillé rouvert")
+    proc.terminate()
+    proc.wait(20)
+    s.verifie(not detail.exists(), "journal détaillé effacé à l'arrêt")
 
 
 def jouer(noms):

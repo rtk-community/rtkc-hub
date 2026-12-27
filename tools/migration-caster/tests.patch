@@ -193,13 +193,32 @@ index 32f7e96..bdab14a 100644
 @@ -4583,0 +4679 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..e93a723 100644
+index 862ed25..17ba78a 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -1176 +1176 @@
 -      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
 +      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
-@@ -1549,0 +1550,12 @@
+@@ -1308,0 +1309,18 @@
++    "log_private": {
++      "type": "boolean",
++      "default": false,
++      "description": "Oui : les journaux ne gardent ni l'adresse entière des clients (réseau seulement), ni la position exacte des rovers (dixième de degré). Absente : non.",
++      "x-groupe": "journaux",
++      "x-onglet": "journaux",
++      "x-sous-onglet": "fichiers",
++      "x-application": "rechargement"
++    },
++    "log_detail_file": {
++      "type": "string",
++      "minLength": 1,
++      "description": "Fichier où log_private écrit à part l'adresse entière des clients et la position exacte des rovers, pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée. Absente : rien.",
++      "x-groupe": "journaux",
++      "x-onglet": "journaux",
++      "x-sous-onglet": "fichiers",
++      "x-application": "rechargement"
++    },
+@@ -1549,0 +1568,12 @@
 +    "ban_address_failures": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -212,7 +231,7 @@ index 862ed25..e93a723 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1574,66 @@
+@@ -1561,0 +1592,66 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -332,10 +351,10 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..3342e12 100644
+index cb2543c..f85a38d 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
-@@ -437,0 +438,7 @@ static void essai_extensions(void)
+@@ -437,0 +438,9 @@ static void essai_extensions(void)
 +		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
 +		VERIFIE_ENTIERS(c.ban_address_failures, 0);
 +		VERIFIE_ENTIERS(c.http_request_max_size, 0);
@@ -343,7 +362,9 @@ index cb2543c..3342e12 100644
 +		VERIFIE_ENTIERS(c.dead_peer_timeout, 0);
 +		VERIFIE(!c.session_takeover);
 +		VERIFIE(!c.start_without_bad_lines);
-@@ -451,0 +459,6 @@ static void essai_extensions(void)
++		VERIFIE(!c.log_private);
++		VERIFIE(c.log_detail_file == nullptr);
+@@ -451,0 +461,6 @@ static void essai_extensions(void)
 +	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "http_request_max_size: 1048577\n", 3, "hors des bornes");
@@ -374,18 +395,20 @@ index a0ce649..fc3273a 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..219ce88 100644
+index 1b876bc..5093d35 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -107,0 +108 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
-@@ -108,0 +110,6 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -108,0 +110,8 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus) |
 +| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
 +| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers les plus en retard fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Jamais les bases ni `hub_addresses` |
 +| `dead_peer_timeout` | entier (s), 0 à 3 600 | 0 : le système décide (plusieurs minutes) | connexion fermée quand le réseau du client n'a rien confirmé depuis ce temps, ou qu'il ne prend plus rien ; une connexion silencieuse est sondée à la moitié du délai. Pour les nouvelles connexions |
 +| `session_takeover` | booléen | absente : non | un rover dont le compte est au plafond de sessions, ou une base dont le point de montage est déjà servi avec les mêmes identifiants, reprend la place si l'ancienne liaison ne répond plus ; [`../extensions/acces.md`](../extensions/acces.md) § 8 |
 +| `start_without_bad_lines` | booléen | absente : non (le caster refuse de démarrer) | au démarrage, une ligne fautive de la sourcetable, des identifiants, de la liste de blocage ou des comptes est ignorée avec un avertissement (`ligne N : ignorée : …`) ; après 64 lignes, la suite du fichier l'est aussi. Un fichier absent ou trop gros reste un refus. Dans source.auth, une ligne ignorée suspend aussi l'entrée `*`. `--check` et le rechargement restent stricts |
++| `log_private` | booléen | absente : non (journaux de l'ancien caster) | les journaux ne gardent ni l'adresse entière des clients (réseau /24 en IPv4, /48 en IPv6), ni la position exacte des rovers (dixième de degré) : [`journaux.md`](journaux.md) § 4 ter ; relue au rechargement, connexions ouvertes comprises |
++| `log_detail_file` | chemin | absente : rien | avec `log_private`, fichier où vont à part l'adresse entière et la position exacte, pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée et à l'arrêt ; même §. À mettre sur un disque qui n'est pas sauvegardé |
 diff --git a/docs/contrats/evenements.md b/docs/contrats/evenements.md
 index 549bebc..bf7d51a 100644
 --- a/docs/contrats/evenements.md
@@ -545,3 +568,108 @@ index fe636f3..db3b8ad 100644
 +
 @@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_sans_fautes);
+diff --git a/docs/contrats/journaux.md b/docs/contrats/journaux.md
+index 29e5118..3ca5e7c 100644
+--- a/docs/contrats/journaux.md
++++ b/docs/contrats/journaux.md
+@@ -368,0 +369,20 @@ VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un é
++**Journaux réduits (`log_private: true`, extension ; absente : le comportement ci-dessus).** Les deux
++journaux n'écrivent alors ni adresse entière, ni position exacte :
++
++- l'adresse d'un client, en tête de ligne, est réduite à son réseau, sans port : `203.0.113.0/24 12 …`,
++  `2001:db8:1::/48 12 …`. Le numéro de connexion relie toujours les lignes d'un même client. Les adresses
++  de `hub_addresses` restent entières, comme l'hôte des connexions sortantes ;
++- `dist_table from (46.1, 4.9), closest bases BASE1, BASE2` : position au dixième de degré (environ
++  10 km), sans les distances, qui la redonneraient avec les bases nommées ;
++- `VBS: attached at …, tile 46.1/4.9`, sans la distance ; `Connected to … for ?c=12.1`, `failed request
++  on ?c=12.1, …` et `RTCM: N packets sent, … for c=12.1` : `c` est la connexion du rover et son essai.
++  Le caster VBS, lui, reçoit toujours la position exacte.
++
++**Journal détaillé (`log_detail_file`, avec `log_private`)**, pour un dépannage : le caster écrit à part,
++dans ce fichier, `connection 12: client 203.0.113.77:4000` à chaque connexion (et pour celles déjà
++ouvertes) et la ligne `dist_table` entière. Fichier en 0600, vide à l'ouverture, 16 Mio au plus (la suite
++n'est pas écrite). Il est effacé quand la clé est retirée ou change (rechargement), à l'arrêt du caster,
++et 24 h après son ouverture même si la clé reste ; il n'est alors pas rouvert. Lignes INFO au journal
++général : `Detailed log opened: …`, `Detailed log erased` ; WARNING `Detailed log: …` si le fichier ne
++peut pas être ouvert (aucun détail n'est gardé, le caster continue).
++
+diff --git a/tests/test_adresse.c b/tests/test_adresse.c
+index 2874f4d..da0ed7b 100644
+--- a/tests/test_adresse.c
++++ b/tests/test_adresse.c
+@@ -30,0 +31,10 @@ static void essai_ecriture(void)
++	adresse_ecrire_reseau(&a, t, sizeof t);
++	VERIFIE_CHAINES(t, "2001:db8::/48");
++	VERIFIE(adresse_lire("2001:db8:a:b:c:d:e:f", &a));
++	adresse_ecrire_reseau(&a, t, sizeof t);
++	VERIFIE_CHAINES(t, "2001:db8:a::/48");
++	VERIFIE_ENTIERS(a.octets[15], 0x0F); // l'adresse donnée reste entière
++	VERIFIE(adresse_lire("203.0.113.77", &a));
++	a.port = 24100;
++	adresse_ecrire_reseau(&a, t, sizeof t);
++	VERIFIE_CHAINES(t, "203.0.113.0/24");
+diff --git a/tests/test_journal.c b/tests/test_journal.c
+index bde4189..3102e35 100644
+--- a/tests/test_journal.c
++++ b/tests/test_journal.c
+@@ -587,0 +588,58 @@ static void nettoyer(void)
++[[nodiscard]] static off_t taille(const char *nom)
++{
++	struct stat st;
++	return stat(chemin(nom), &st) == 0 ? st.st_size : -1;
++}
++
++// Journal détaillé : ouvert vide et réservé à son propriétaire, borné, effacé au bout de sa durée (et pas
++// rouvert ensuite) ou dès que son chemin change.
++static void essai_detail(void)
++{
++	struct erreur err;
++	char un[256];
++	(void)snprintf(un, sizeof un, "%s", chemin("d.log"));
++	journal_detail("rien n'est ouvert");
++	VERIFIE(!journal_detail_ouvrir(nullptr, &err) && err.texte[0] == '\0');
++	int fd = open(un, O_WRONLY | O_CREAT, 0644);
++	VERIFIE(fd >= 0 && write(fd, "ancien", 6) == 6);
++	close(fd);
++	VERIFIE(journal_detail_ouvrir(un, &err));
++	struct stat st;
++	VERIFIE(stat(un, &st) == 0 && st.st_size == 0 && (st.st_mode & 0777) == 0600);
++	journal_detail("client %s", "203.0.113.77");
++	VERIFIE_ENTIERS(taille("d.log"), HEURE + 19 + 1);
++	VERIFIE(!journal_detail_ouvrir(un, &err)); // même chemin : rien ne change
++	VERIFIE_ENTIERS(taille("d.log"), HEURE + 19 + 1);
++	VERIFIE(!journal_detail_veiller(JOURNAL_DETAIL_DUREE_S));
++	VERIFIE_ENTIERS(taille("d.log"), HEURE + 19 + 1);
++	VERIFIE(journal_detail_veiller(0));
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++	VERIFIE(!journal_detail_veiller(0));
++	VERIFIE(!journal_detail_ouvrir(un, &err) && err.texte[0] == '\0'); // sa durée est passée
++	journal_detail("après");
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++	VERIFIE(journal_detail_ouvrir(chemin("e.log"), &err));
++	VERIFIE(journal_detail_ouvrir(un, &err)); // autre chemin : l'ancien est effacé
++	VERIFIE_ENTIERS(taille("e.log"), -1);
++	VERIFIE_ENTIERS(taille("d.log"), 0);
++	static char longue[2000];
++	memset(longue, 'x', sizeof longue - 1);
++	for (int k = 0; k < JOURNAL_DETAIL_OCTETS / 2000 + 100; k++) {
++		journal_detail("%s", longue);
++	}
++	VERIFIE(taille("d.log") >= JOURNAL_DETAIL_OCTETS && taille("d.log") < JOURNAL_DETAIL_OCTETS + JOURNAL_LIGNE_MAX);
++	VERIFIE(!journal_detail_ouvrir(nullptr, &err));
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++	VERIFIE(!journal_detail_ouvrir(chemin("absent/d.log"), &err) && err.texte[0] != '\0');
++	// Un lien posé à cette place est remplacé, jamais suivi.
++	fd = open(chemin("cible-detail"), O_WRONLY | O_CREAT, 0600);
++	VERIFIE(fd >= 0 && write(fd, "garde", 5) == 5);
++	close(fd);
++	VERIFIE(symlink("cible-detail", un) == 0);
++	VERIFIE(journal_detail_ouvrir(un, &err));
++	journal_detail("ailleurs");
++	VERIFIE_ENTIERS(taille("cible-detail"), 5);
++	VERIFIE(!journal_detail_ouvrir(nullptr, &err));
++	(void)unlink(chemin("cible-detail"));
++}
++
+@@ -603,0 +662 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_detail);

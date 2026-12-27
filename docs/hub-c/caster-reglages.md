@@ -46,6 +46,7 @@ Un réglage que le hub ne sait pas appliquer est montré avec le design de la ma
 | Comptes sans 2e facteur | `optional`, `staff` | Le hub, **tout de suite**. `staff` : la double authentification est exigée des administrateurs et des opérateurs pour toute action sensible (comme `HUB_MFA=required`, mais pour eux seulement). Le réglage enregistré l'emporte sur `HUB_MFA` ; si `HUB_MFA=required`, cette valeur est montrée et reste la règle tant qu'aucun choix n'est enregistré. |
 | Source muette | `30`, `60` (secondes) | La collecte (`mh-poller`), à son passage suivant (chaque minute) : délai de l'alerte « aucune source connectée » d'une base locale. Le réglage enregistré l'emporte sur `ALERT_SILENT_AFTER_S`. Par défaut, le hub **signale** sans couper (voir la ligne suivante). |
 | Source muette : que faire | `signal`, `cut` | `signal` (défaut, recommandé) : rien n'est coupé. `cut` : mh-poller coupe (API d'administration du caster, `/drop`) la session d'une source locale dont les octets reçus n'ont pas bougé depuis le délai ci-dessus, compté depuis que le hub la voit, à chaque relevé des sessions (toutes les 5 s). **Éteint** (`owner_consent_required`) tant que le hub n'est pas lancé avec `HUB_CASTER_COUPURE_AUTO=1` : coupe des flux réels, accord du propriétaire (AGENTS.md § 5). Sans la variable, mh-poller ne coupe jamais, même si `cut` est gardé en base. Jamais pour une base en quarantaine, en validation ou archivée (seulement `active` et `degraded`), ni pendant une fenêtre de maintenance en cours (`MH_MAINTENANCE_DIR` ; fichier illisible : aucune coupure ; le délai repart de zéro pendant la fenêtre, donc une source restée muette n'est coupée qu’un délai complet après sa fin), ni deux fois en moins d'une minute pour le même point de montage. Chaque coupure va au journal de modération (`caster_silent_cut`, sans compte : point de montage, session, secondes sans données, réponse du caster) et dans l'onglet « Journal ». |
+| Adresses et positions des rovers dans le journal | `off`, `24h` | `off` (défaut, recommandé) : le journal du caster ne garde rien de précis. `24h` : le caster écrit à part les adresses entières et les positions exactes, pour un dépannage (voir « Journal du caster et vie privée »). Le caster l'applique dans la minute. Éteint (`caster_restart_needed`) tant que le caster n'a pas redémarré avec le caster.yaml de cette version. |
 
 ## Connexions et mots de passe faux au caster
 
@@ -70,6 +71,25 @@ adresse, ni une box qui héberge plusieurs bases.
   ainsi déclaré n'est ni limité ni banni en entier (réseau d'une entreprise, opérateur mobile). Un
   nombre au-dessus de 0 remplace la limite d'origine pour ce réseau. `docker compose restart caster`
   oublie aussi tous les bannissements.
+
+## Journal du caster et vie privée
+
+Le journal du caster (`docker compose logs caster`) nomme les comptes et les bases, avec l'heure. De chaque
+client il ne garde que le **réseau** (/24 en IPv4, /48 en IPv6, jamais le port), et d'un rover la position à
+**0,1° près** (environ 10 km), sans les distances aux bases, qui permettraient de la retrouver
+(`log_private: true` dans `deploy/caster/caster.yaml`). Le Hub y garde son adresse entière.
+
+- **Ce que Docker garde** : 5 fichiers de 10 Mo au plus (`x-logging` de `docker-compose.yml`). C'est une
+  limite de taille, pas de durée : sur un petit réseau, des lignes peuvent rester des mois. Recréer le
+  conteneur (`docker compose up -d --force-recreate caster`) efface tout ce journal, donc aussi les lignes plus
+  précises des versions d'avant : faites-le une fois après la mise à jour si l'image n'a pas changé d'elle-même.
+- **Pour un dépannage**, un administrateur choisit « Entières pendant 24 h » dans **Réseau › Caster**. Le
+  caster écrit alors les adresses entières et les positions exactes dans un fichier à part, jamais dans la
+  sortie de Docker : `docker compose exec caster cat /etc/rtkc/generated/journal-detaille.log`. Ce fichier est
+  lisible par le seul caster et limité à 16 Mio.
+- **Il s'efface** au bout de 24 h, au retour à « Réduites », et à chaque arrêt ou démarrage du caster.
+- Le choix va au journal de modération, avec le compte. Les pages publiques « Vie privée » et « Rover »
+  l'annoncent pendant qu'il est allumé ; dites-le aussi dans votre politique de confidentialité.
 
 ## Mémoire, clients lents et liaisons perdues
 

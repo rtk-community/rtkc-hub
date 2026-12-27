@@ -86,6 +86,13 @@ verifier 'grep -qx "max_clients_per_address: 250" "$t/etc/generated/caster.yaml"
 demarrer_entrypoint HUB_CASTER_MAX_PER_ADDRESS=beaucoup
 verifier 'grep -qx "max_clients_per_address: 1000" "$t/etc/generated/caster.yaml"' 'limite par adresse illisible : valeur du dépôt'
 
+# Vie privée : journal réduit, et rien ne reste d'un journal détaillé après un arrêt brutal.
+echo 'position exacte' > "$t/etc/generated/journal-detaille.log"
+demarrer_entrypoint
+verifier '[ ! -e "$t/etc/generated/journal-detaille.log" ]' 'journal détaillé laissé par un arrêt brutal : effacé au démarrage'
+verifier 'grep -qx "log_private: true" "$t/etc/generated/caster.yaml" && ! grep -q "^log_detail_file" "$t/etc/generated/caster.yaml"' 'journal du caster réduit, journal détaillé éteint d'"'"'origine'
+verifier 'grep -A1 "^# début : bloc du journal détaillé géré par le hub\$" "$t/etc/generated/caster.yaml" | grep -qx "# fin : bloc du journal détaillé géré par le hub"' 'place du journal détaillé présente et vide'
+
 # Mémoire des connexions : la moitié de celle du conteneur.
 mkdir -p "$t/cgroup"
 for paire in 1073741824:512 536870912:256 67108864:64 max:256 9223372036854771712:256; do

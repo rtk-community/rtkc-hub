@@ -20,12 +20,16 @@ une copie de deploy/caster/caster.yaml et HUB_CASTER_TLS_DIR sur un dossier jeta
     actions sensibles ; mots de passe faux : 15 min de verrou au 10e essai ;
   - seuil de la source muette : requête de mh-poller jouée sur la base, réglage pris ; coupure
     automatique : tools/essai_castreg_coupure.py ;
+  - journal détaillé du caster (adresses et positions des rovers) : éteint d'origine, 24 h au plus,
+    ni prolongé ni allumé sans la place prévue dans caster.yaml, inscrit au journal ; ce que le hub en
+    écrit pour le caster : tools/essai_publication_caster.py ;
   - heure de la sourcetable = date de modification de sourcetable.dat ; fichier absent : null ;
   - journal sans rapport d'assainisseur ni mot de passe.
 
   tools/base_jetable.sh python3 -I tools/essai_castreg.py [--c build/mh-backoffice-san]
 """
 import argparse
+import calendar
 import json
 import os
 import re
@@ -173,7 +177,8 @@ def essais(args, st, racine):
         regs = {r['key']: r for r in v['settings']}
         verifier('réglages dans l\'ordre des onglets',
                  [r['key'] for r in v['settings']] == ['auth_hash', 'ports', 'certificate', 'ntrip_versions',
-                                                       'wrong_passwords', 'mfa', 'silent_source_s', 'silent_source_action'],
+                                                       'wrong_passwords', 'mfa', 'silent_source_s', 'silent_source_action',
+                                                       'log_detail'],
                  message(v['settings']))
         a = regs['auth_hash']
         verifier('CASTER_AUTH_HASH off, fixé par la variable', a['current'] == 'off' and a['source'] == 'env'
@@ -216,7 +221,9 @@ def essais(args, st, racine):
 
         print('PUT : refus')
         for corps, code, quoi in [({}, 400, 'corps vide'), ([], 400, 'pas un objet'), ({'ports': '8080'}, 400, 'valeur'),
-                                  ({'silent_source_s': 45}, 400, '45 s'), ({'auth_hash': 'sha512'}, 400, 'variable'),
+                                  ({'silent_source_s': 45}, 400, '45 s'), ({'log_detail': '7d'}, 400, 'sept jours'),
+                                  ({'log_detail': '24h'}, 409, 'journal détaillé, caster pas encore redémarré'),
+                                  ({'auth_hash': 'sha512'}, 400, 'variable'),
                                   ({'inconnu': 1}, 400, 'clé inconnue'),
                                   ({'certificate': 'auto'}, 403, 'certificat automatique'),
                                   ({'ntrip_versions': '2.0'}, 403, 'versions NTRIP'),
@@ -290,6 +297,28 @@ def essais(args, st, racine):
         verifier('45 s sans source, seuil 30 s : signalée', psql(st['pg_port'], req) == 't')
         appel(port, 'PUT', P, admin, {'silent_source_s': 60})
         verifier('45 s sans source, seuil 60 s : pas encore', psql(st['pg_port'], req) == 'f')
+
+        print('Journal détaillé du caster : éteint d\'origine, 24 h au plus, journalisé')
+        en_service = dossier / 'caster.yaml'
+        en_service.write_bytes(yaml_orig)
+
+        def detail(corps=None):
+            s, v = appel(port, 'PUT' if corps else 'GET', P, admin, corps)
+            r = {r['key']: r for r in v['settings']}['log_detail'] if s == 200 else {}
+            return r.get('current'), r.get('until'), [j for j in v.get('journal', []) if j['key'] == 'log_detail']
+        verifier('éteint d\'origine', detail() == ('off', None, []), str(detail()))
+        c, fin_d, j = detail({'log_detail': '24h'})
+        reste = calendar.timegm(time.strptime(fin_d[:19], '%Y-%m-%dT%H:%M:%S')) - time.time() if fin_d else 0
+        verifier('allumé pour 24 h', c == '24h' and 24 * 3600 - 60 < reste <= 24 * 3600, f'{c} {fin_d}')
+        verifier('changement au journal, avec le compte', [(x['from'], x['to'], x['actor']) for x in j] == [('off', '24h', 'admin')],
+                 message(j))
+        verifier('demandé encore : ni prolongé ni inscrit', detail({'log_detail': '24h'}) == (c, fin_d, j))
+        c, fin_d, j = detail({'log_detail': 'off'})
+        verifier('éteint', c == 'off' and fin_d is None and [x['to'] for x in j] == ['off', '24h'], f'{c} {fin_d} {message(j)}')
+        psql(st['pg_port'], "UPDATE settings SET value = value || '{\"log_detail_until\": \"2026-01-01T00:00:00.000Z\"}'"
+                            " WHERE key = 'caster:reglages'")
+        verifier('date passée : éteint', detail()[:2] == ('off', None))
+        en_service.unlink()
 
         print('Mots de passe faux : 15 min au 10e essai')
         codes = []

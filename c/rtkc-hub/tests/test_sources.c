@@ -595,6 +595,45 @@ static void choix_ssr(void)
 	PQclear(r);
 }
 
+static int bloc(const char *yaml, bool actif, mh_buf *b)
+{
+	mh_buf_reset(b);
+	return mh_caster_bloc_journal(yaml, strlen(yaml), actif, b);
+}
+
+/* Bloc du journal détaillé, dans le caster.yaml livré : posé puis vidé, le reste à l'octet près. */
+static void bloc_journal(void)
+{
+	size_t n = 0;
+	char *yaml = read_text("../../deploy/caster/caster.yaml", &n);
+	assert(yaml && n && !strstr(yaml, "\n" MH_JOURNAL_CLE) && strstr(yaml, "\nlog_private: true\n"));
+	mh_buf a, b;
+	mh_buf_init(&a, 0);
+	mh_buf_init(&b, 0);
+	assert(!bloc(yaml, false, &a) && a.len == n && !memcmp(a.data, yaml, n));
+	assert(!bloc(yaml, true, &a) && a.len == n + sizeof MH_JOURNAL_CLE);
+	assert(strstr(a.data, MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_FIN "\n"));
+	assert(!bloc(a.data, true, &b) && b.len == a.len && !memcmp(a.data, b.data, a.len));
+	assert(!bloc(a.data, false, &b) && b.len == n && !memcmp(b.data, yaml, n));
+	assert(!mh_caster_bloc_journal(yaml, n, true, nullptr));
+	/* Jamais deviné : balises absentes, en double, coupées ou entourant autre chose. */
+	static const char D[] = MH_JOURNAL_DEBUT, F[] = MH_JOURNAL_FIN;
+	const char *formes[][5] = {{"a: 1\n", "", "", "", ""}, {"\n", D, "\n", D, "\n"}, {"\n", D, "\nautre: 1\n", F, "\n"},
+				   {"\n", F, "\n", D, "\n"}, {"\n", D, "\n", F, ""}, {D, "\n", F, "\n", ""}};
+	for (size_t i = 0; i < sizeof formes / sizeof *formes; i++) {
+		char t[512];
+		snprintf(t, sizeof t, "%s%s%s%s%s", formes[i][0], formes[i][1], formes[i][2], formes[i][3], formes[i][4]);
+		assert(bloc(t, true, &a) == 1 && bloc(t, false, &a) == 1);
+	}
+	mh_buf_reset(&b);
+	mh_buf_putf(&b, "%s\n%s\n%s\n", yaml, D, F);
+	assert(bloc(b.data, true, &a) == 1);
+	assert(mh_caster_bloc_journal("a\0b", 3, true, &a) == 1);
+	mh_buf_free(&a);
+	mh_buf_free(&b);
+	free(yaml);
+}
+
 int main(void)
 {
 	choix_ssr();
@@ -634,6 +673,7 @@ int main(void)
 	mh_buf_free(&st);
 	mh_buf_free(&auth);
 	champs_lisibles();
+	bloc_journal();
 	verifier_publication();
 	publication(200, "a", "a", 200);
 	publication(200, "a", "a", 0);
