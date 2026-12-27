@@ -266,6 +266,21 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         verifier(rep['mountpoints'] == ['CEDRE-2'] and rep['created_base'], 'un accord crée une autre base')
         station('Premiere', i + '/confirm', {})
 
+    def ligne_presente():
+        """La clé attestée a déjà une ligne retirée sans déliaison, sur cette base ou sur une autre."""
+        for nom, mp, autre in (('Presente', 'FRENE', 'FRENE'), ('Ailleurs', 'ERABLE', 'SAULE')):
+            cle = banc.cle_station(nom)[1]
+            sql(f"""INSERT INTO bases(mountpoint,origin,state) SELECT DISTINCT unnest(ARRAY['{mp}','{autre}']),'local','active';
+                    INSERT INTO station_tokens(token_id,mountpoint,secret_hash) VALUES ('{mp}1','{mp}','factice');
+                    INSERT INTO pairing_requests(id,state,station_pub,name,commitment,hub_nonce,ca_fp,peer_ip,
+                                                 mountpoint,token_id,expires_at,reveal_before,decided_at)
+                    VALUES ('demande-{mp}','done','{cle}','{nom}','essai','essai','essai','127.0.0.1',
+                            '{mp}','{mp}1',now(),now(),now());
+                    INSERT INTO station_cles(station_pub,pipeline,mountpoint,revoked_at) VALUES ('{cle}','','{autre}',now())""")
+            retirer(mp, 'legacy')
+            verifier(sql(f"SELECT mountpoint,deliee FROM station_cles WHERE station_pub='{cle}'") ==
+                     f"{autre}|{'t' if autre == mp else 'f'}", f'{mp} : la clé qui tenait la base, et elle seule, est déliée')
+
     def migration():
         ecarts = json.loads((Path(__file__).resolve().parents[1] / 'banc/ecarts_c.json').read_text())
         critere = "version = 198 AND description = 'station deliee'"
@@ -277,7 +292,7 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
     echecs = []
     for test in (ancien, renouvele, invitation, sans_publication, mot_de_passe, lambda: archives('CAP', True),
                  lambda: archives('LAC', False), homonyme, migration, recepteur, autre_nom,
-                 reattribuee):
+                 reattribuee, ligne_presente):
         try:
             test()
         except (AssertionError, KeyError, IndexError, RuntimeError) as e:

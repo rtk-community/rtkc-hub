@@ -94,7 +94,8 @@
 	" INSERT INTO station_cles(station_pub,pipeline,mountpoint,station_name,revoked_at,deliee)" \
 	" SELECT station_pub,pipeline,$1,name,now(),true FROM accords" \
 	" WHERE (SELECT count(DISTINCT station_pub) FROM accords)=1 ORDER BY updated_at DESC LIMIT 1" \
-	" ON CONFLICT(station_pub,pipeline) DO NOTHING"
+	" ON CONFLICT(station_pub,pipeline) DO UPDATE SET deliee=true" \
+	" WHERE station_cles.revoked_at IS NOT NULL AND station_cles.mountpoint=excluded.mountpoint"
 
 /* La liste et la décision utilisent la même règle. Un récepteur renommé
  * retrouve une base déliée de la même clé par son nom. Une liaison active du
