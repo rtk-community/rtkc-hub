@@ -408,6 +408,8 @@ LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HU
           'HUB_TLS_PUBLISH_TUNNEL', 'HUB_HTTP_PORT', 'HUB_TLS_PORT', 'CASTER_BIND', 'VBS_EXTRA_ARGS',
           # Réseau du frontal : ces adresses vont avec HUB_TRUSTED_PROXIES.
           'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK'}
+# Images et fichiers installés ici, processeurs et mémoire donnés aux services de cette machine.
+PROPRES = ('_IMAGE', '_FILE', '_CPUS', '_MEMORY', '_THREADS')
 
 
 def environnement(entree, local):
@@ -471,7 +473,7 @@ def parametres(contenu):
     autorises = set(re.findall(r'\$\{([A-Z][A-Z_0-9]+)', (HUB / 'docker-compose.yml').read_text()))
     autorises.update(re.findall(r'^([A-Z][A-Z_0-9]+)=', (HUB / '.env.example').read_text(), re.M))
     for k, v in source.items():
-        if k in autorises and k not in LOCAUX and not k.endswith(('_IMAGE', '_FILE')):
+        if k in autorises and k not in LOCAUX and not k.endswith(PROPRES):
             ici[k] = v
     exiger(ici.get('DB_PASSWORD'), 'incomplete')
     resultat = {'.env': ''.join(f'{k}={v}\n' for k, v in ici.items()).encode()}

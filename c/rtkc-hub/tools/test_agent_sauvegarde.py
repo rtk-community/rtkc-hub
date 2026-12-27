@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -120,6 +121,23 @@ class Agent(unittest.TestCase):
             env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
             self.assertIn('hub.example', env['PUBLIC_API_NAME'])
             self.assertEqual({k: v for k, v in env.items() if 'FRONTAL' in k or 'PROXIES' in k}, ici)
+
+    def test_taille_machine(self):
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        # Processeurs et mémoire réservés aux services, lus dans le vrai fichier Compose.
+        compose = (self.hub / 'docker-compose.yml').read_text()
+        cles = set(re.findall(r'^ +(?:cpus|mem_limit|mem_reservation|shm_size|pids_limit|\w+_NUM_THREADS): \$\{([A-Z_]+)',
+                              compose, re.M))
+        self.assertLessEqual({'HUB_DB_CPUS', 'HUB_DB_MEMORY', 'GINAN_THREADS', 'OPEN_METEO_CPUS'}, cles)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nPUBLIC_API_NAME=hub.example\n'
+                                      + ''.join(f'{k}=16\n' for k in cles))
+        (self.hub / '.env').write_text('DB_PASSWORD=local\nHUB_DB_CPUS=2\n')
+        env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
+        self.assertIn('hub.example', env['PUBLIC_API_NAME'])
+        self.assertEqual({k: v for k, v in env.items() if k in cles}, {'HUB_DB_CPUS': '2'})
 
     def test_restauration_en_attente(self):
         (self.hub / 'deploy').mkdir()
