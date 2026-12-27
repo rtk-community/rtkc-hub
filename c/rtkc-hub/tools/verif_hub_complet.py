@@ -528,7 +528,7 @@ TABLES_HORLOGE = ['stream_qc', 'stream_sky', 'sessions', 'session_traffic', 'rov
 # de sauvegarde hors machine. Le témoin Rust contre Rust reste inchangé.
 SAUVEGARDE = 'host:backup:offsite'
 # Message français complet du cas « sauvegarde chiffrée non configurée ».
-EMPREINTE_SAUVEGARDE = 'c15883309b27ed70b774111749fa3ad11a3d37c0948092f6157f372eaa424839'
+EMPREINTE_SAUVEGARDE = '202825e8efe2c6dba750653f8be4fd538d5c3c82bc37344dc4dc650a8553f717'
 CUMUL = 'pages_publiques.cumul.'
 
 
