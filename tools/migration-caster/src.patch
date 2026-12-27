@@ -778,15 +778,16 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..d8771c9 100644
+index c7b1ce8..51a80d5 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
-@@ -332,0 +333,46 @@ static void abonner(struct connexion *c, struct base_vivante *b)
+@@ -332,0 +333,48 @@ static void abonner(struct connexion *c, struct base_vivante *b)
 +// Conserver la recherche indexée habituelle. Chercher une alternative seulement
 +// si la gagnante est dégradée. Aucune exclusion : sans meilleure preuve, garder
 +// le choix normal, y compris pour un rover qui n'envoie qu'une GGA.
 +// Des corrections en retard restent plus utiles que celles d'une base lointaine :
 +// pour ce seul motif, ne pas dépasser 50 km, sauf sans s'éloigner davantage.
++// Un court trou de la remplaçante déjà servie ne renvoie pas sur la base en retard.
 +[[nodiscard]] static bool preferer_progression(const struct connexion *c, struct near_resultat *r)
 +{
 +	if (r->nb == 0) {
@@ -807,7 +808,8 @@ index c7b1ce8..d8771c9 100644
 +		    heure - b->derniere_avance > 35) {
 +			continue;
 +		}
-+		if (premiere->retard && (!b->derniere_fraiche || heure - b->derniere_fraiche > 10)) {
++		if (premiere->retard && b != c->abonnement &&
++		    (!b->derniere_fraiche || heure - b->derniere_fraiche > 10)) {
 +			continue;
 +		}
 +		float d = near_distance(c->near_pos, a->pos);
@@ -828,22 +830,22 @@ index c7b1ce8..d8771c9 100644
 +	return true;
 +}
 +
-@@ -351,0 +398,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +400,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -365,0 +415 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -365,0 +417 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	bool meilleure = preferer_progression(c, &r);
-@@ -368,0 +419,6 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -368,0 +421,6 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (e != nullptr && r.nb > 0 && (courante->sans_corrections || courante->retard)) {
 +		const struct base_vivante *autre = r.c[0]->base;
 +		if (meilleure || (!autre->sans_corrections && !autre->retard && autre->progression)) {
 +			e = nullptr;
 +		}
 +	}
-@@ -374,0 +431 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -374,0 +433 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	c->near_ecarte = meilleure; // à revoir dès qu'une base change d'état (reviser), sans attendre de GGA
-@@ -510,3 +567,4 @@ void near_regler_ppp(struct service *s)
+@@ -510,3 +569,4 @@ void near_regler_ppp(struct service *s)
 -// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
 -// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
 -// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
@@ -851,7 +853,7 @@ index c7b1ce8..d8771c9 100644
 +// ceux dont la base est figée ou en retard, pour ceux qu'une telle base a fait servir plus loin et,
 +// si `retirer`, pour ceux dont la base n'est plus admise. Rend le nombre de ces derniers. Un choix
 +// n'ôte jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
-@@ -523 +581,3 @@ void near_regler_ppp(struct service *s)
+@@ -523 +583,3 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
 +		    (b != nullptr && !b->vbs && !a_quitter &&

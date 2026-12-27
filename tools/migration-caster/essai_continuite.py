@@ -285,6 +285,21 @@ def boucle_courte(travail, proc):
         s.verifie(bases(r)[-1:] == [8], "boucle de huit époques, base quittée")
 
 
+def aller_retour(travail, proc):
+    # BASE1 en retard, rover en mouvement sur BASE2 à 40 km : un trou de 12 s de BASE2
+    # ne le renvoie pas sur la base en retard.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 45, 14)
+        s.verifie(bases(r)[-1:] == [8], "départ vers la voisine à l'heure")
+        for i in range(15):
+            if i == 12:
+                r.sendall(s.gga_vbs(48.851, 2.35))
+            a.sendall(s.msm_essai(1077, False, epoch=gps(45)))
+            time.sleep(1)
+        cadencer(a, b, 45, 3)
+        s.verifie(set(bases(r)) == {8}, "trou de 12 s de la voisine, base gardée")
+
+
 def seule(base, station, age, duree):
     """Une époque par seconde d'une seule base, l'autre muette."""
     for _ in range(duree):
@@ -404,7 +419,7 @@ def table_voisine():
     raise ValueError("BASE2 absente de la table d'essai")
 
 
-VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, trou_retard)
+VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, boucle_courte, trou_fige, reprise_lente, premiere_epoque, epoque_unique, repetitions,
                  lente, *VOISINES):
