@@ -8,6 +8,11 @@ essai(async ({ page, ouvrir, bloc, api }) => {
   const suivi = '/api/v1/host/update-progress';
   const date = new Date('2030-01-05T12:00:00Z');
   await page.clock.install({ time: date });
+  const ecarts = [];
+  function verifier(ok, message) {
+    if (!ok) ecarts.push(message);
+    console.log(ok ? 'ok   ' : 'ÉCHEC', message);
+  }
   let coupe = false, numero = 0;
   await page.route('**/api/v1/**', r => coupe ? r.fulfill({ status: 502, body: '' }) : r.fallback());
   const barre = bloc.locator('#maj-progression[role=progressbar]');
@@ -51,6 +56,42 @@ essai(async ({ page, ouvrir, bloc, api }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: reduit ? 'reduce' : 'no-preference' });
     await page.evaluate(l => localStorage.setItem('rtkc.lang', l), langue);
+    const contexte = langue + ' ' + width + ' ';
+    const maintenant = await page.evaluate(() => Date.now());
+    const ancienne = { ...nouvelle('verification'), etat: 'reussie',
+      debut: new Date(maintenant - 7200000).toISOString(), fin: new Date(maintenant - 3600000).toISOString() };
+    await ouvrirSuivi({ ...ancienne, demande: { action: 'hub-update', requested_at: new Date(maintenant).toISOString() } });
+    api[suivi] = ancienne;
+    await avancer(610000);
+    await bloc.locator('[data-maj-bandeau="perdue"]').waitFor();
+    verifier(await barre.count() === 0, contexte + 'demande abandonnée, aucune réussite de la mise à jour précédente');
+    api[suivi] = { ...ancienne, debut: new Date(maintenant - 26 * 3600000).toISOString(),
+      fin: new Date(maintenant - 25 * 3600000).toISOString() };
+    await page.evaluate(() => sessionStorage.removeItem('rtkc.maj'));
+    await ouvrir('mises-a-jour.html');
+    await page.waitForFunction(() => window.Vigie?.maj()?.etat === 'reussie');
+    verifier(await barre.count() === 0, contexte + 'aucune barre de réussite après 24 h');
+
+    await ouvrirSuivi({ ...nouvelle('construction'), duree_s: 200, duree_precedente_s: 1600 });
+    const lent = await valeur();
+    await ouvrirSuivi({ ...nouvelle('construction'), duree_s: 200, duree_precedente_s: 600 });
+    const rapide = await valeur();
+    verifier(rapide > lent && rapide < 85, contexte + 'le temps écoulé et la durée précédente situent la construction');
+    const ailleurs = { ...nouvelle('construction'), duree_s: 200, duree_precedente_s: 600,
+      images: { backoffice: ['compilation', 7, 8], frontal: ['assemblage', 3, 4] } };
+    await ouvrirSuivi(ailleurs);
+    const avancement = await valeur();
+    verifier(avancement > rapide && avancement < 85, contexte + 'les étapes des images affinent le premier affichage');
+    api[suivi] = { ...ailleurs, images: {}, duree_s: 5 };
+    const onglet = await page.context().newPage();
+    try {
+      await onglet.goto(page.url());
+      const autreBarre = onglet.locator('[data-lang]:not([hidden]) #maj-progression');
+      await autreBarre.waitFor();
+      const repris = Number(await autreBarre.getAttribute('aria-valuenow'));
+      verifier(repris >= avancement && repris > 20 && repris < 85, contexte + 'la barre ne recule pas dans un nouvel onglet');
+    } finally { await onglet.close(); }
+    const avertissement = en ? /Do not reload this page/ : /Ne rechargez pas cette page/;
     await ouvrirSuivi({ etat: 'aucun', demande: { action: 'hub-update', requested_at: date.toISOString() } });
     assert.equal(await valeur(), 0);
     const v = nouvelle('copie');
@@ -64,6 +105,7 @@ essai(async ({ page, ouvrir, bloc, api }) => {
       assert(n >= dernier && n >= min && n < max, etape + ' dans sa part : ' + n);
       dernier = n;
       if (etape === 'construction') {
+        verifier(avertissement.test(await barre.innerText()), contexte + 'ne pas recharger dès la construction');
         const transition = await barre.locator('.suivi-piste > div').evaluate(e => getComputedStyle(e).transitionDuration);
         assert.equal(transition === '0s', reduit);
         await avancer(7200000);
@@ -73,11 +115,15 @@ essai(async ({ page, ouvrir, bloc, api }) => {
         assert(await barre.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
       }
       if (etape === 'redemarrage') {
+        verifier(avertissement.test(await barre.innerText()), contexte + 'ne pas recharger pendant le redémarrage');
         coupe = true;
         await avancer();
         await barre.filter({ hasText: en ? /Reconnecting/ : /Reconnexion/ }).waitFor();
+        verifier(avertissement.test(await barre.innerText()), contexte + 'avertissement maintenu pendant la coupure');
         assert(await bloc.locator('main h1').isVisible(), 'la page reste affichée pendant la coupure');
         dernier = await valeur();
+        // Le frontal de cet essai sert toujours les fichiers. En accès direct,
+        // le navigateur ne peut pas les redemander pendant l'arrêt du serveur.
         await page.reload();
         await barre.filter({ hasText: en ? /restarting/ : /redémarre/ }).waitFor();
         assert(await valeur() >= dernier, 'le rechargement retrouve la progression');
@@ -119,4 +165,5 @@ essai(async ({ page, ouvrir, bloc, api }) => {
       console.log('ok   ', langue, width, 'échec et arrêt', etape);
     }
   }
+  assert.deepEqual(ecarts, []);
 }).catch(e => { console.error(e); process.exitCode = 1; });

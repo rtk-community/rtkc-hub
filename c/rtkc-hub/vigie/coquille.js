@@ -73,7 +73,8 @@ var Vigie = (function () {
         demandee: function (h) { return "Mise à jour du hub demandée à " + h + ". Elle commence dans 5 minutes au plus."; },
         tardive: function (h) { return "Mise à jour du hub demandée à " + h + ", pas commencée : la machine n’a pas pris la demande. Sur la machine : systemctl status rtkc-hub-host.timer"; }, perdue: "La demande est abandonnée : à refaire.",
         etapes: { copie: "Copie de la base", recuperation: "Récupération", preparation: "Préparation", construction: "Construction", redemarrage: "Redémarrage", verification: "Vérification" },
-        dit: { copie: "Copie de la base.", recuperation: "Récupération du nouveau code.", preparation: "Préparation.", construction: "Construction : le hub continue de fonctionner. Vous pouvez fermer cette page.", verification: "La nouvelle version démarre. Vérification." },
+        dit: { copie: "Copie de la base.", recuperation: "Récupération du nouveau code.", preparation: "Préparation.", construction: "Le hub continue de fonctionner pendant la construction.", verification: "La nouvelle version démarre. Vérification." },
+        garderPage: "Ne rechargez pas cette page. Elle se reconnecte toute seule.",
         caster: { reste: "Vigie va se couper un court instant. Les rovers du caster restent connectés.", remplace: "Vigie et le caster vont se couper un court instant. Les rovers seront déconnectés, puis pourront se reconnecter.", inconnu: "Vigie va se couper un court instant. Les rovers seront peut-être déconnectés." },
         images: { backoffice: "Hub", caster: "Caster", frontal: "Page d’entrée" }, image: function (n, g, a, b) { return n + " : " + g + " " + a + " sur " + b + "."; }, genres: { compilation: "compilation", assemblage: "assemblage" },
         depuis: function (t) { return "Depuis " + t + "."; }, derniere: function (t) { return " La dernière avait pris " + t + "."; }, courte: "moins d’une minute",
@@ -110,7 +111,8 @@ var Vigie = (function () {
         demandee: function (h) { return "Hub update requested at " + h + ". It starts within 5 minutes."; },
         tardive: function (h) { return "Hub update requested at " + h + ", not started: the machine did not take the request. On the machine: systemctl status rtkc-hub-host.timer"; }, perdue: "The request was dropped: ask again.",
         etapes: { copie: "Database copy", recuperation: "Fetching", preparation: "Preparing", construction: "Building", redemarrage: "Restart", verification: "Checking" },
-        dit: { copie: "Copying the database.", recuperation: "Fetching the new code.", preparation: "Preparing.", construction: "Building: the hub keeps working. You can close this page.", verification: "The new version is starting. Checking." },
+        dit: { copie: "Copying the database.", recuperation: "Fetching the new code.", preparation: "Preparing.", construction: "The hub keeps working during the build.", verification: "The new version is starting. Checking." },
+        garderPage: "Do not reload this page. It will reconnect automatically.",
         caster: { reste: "Vigie will drop out briefly. Rovers on the caster stay connected.", remplace: "Vigie and the caster will drop out briefly. Rovers will be disconnected and can then reconnect.", inconnu: "Vigie will drop out briefly. Rovers may be disconnected." },
         images: { backoffice: "Hub", caster: "Caster", frontal: "Front page" }, image: function (n, g, a, b) { return n + ": " + g + " " + a + " of " + b + "."; }, genres: { compilation: "compiling", assemblage: "assembling" },
         depuis: function (t) { return "Running for " + t + "."; }, derniere: function (t) { return " The last one took " + t + "."; }, courte: "less than a minute",
@@ -511,6 +513,7 @@ var Vigie = (function () {
         Object.keys(v.images || {}).sort().forEach(function (k) { var i = v.images[k]; detail.push(x.image(x.images[k] || k, x.genres[i[0]] || "", i[1], i[2])); });
         if (v.sans_avance_s + plus >= 600) { detail.push(x.immobile(duree(v.sans_avance_s + plus, lg), v.limite_s ? duree(v.limite_s, lg) : "")); }
       }
+      if (!etat.def.progressionMaj && !maj.muetDepuis && /^(construction|redemarrage)$/.test(v.etape)) { dit += " " + x.garderPage; }
       if (typeof v.duree_s === "number") { detail.push(x.depuis(duree(v.duree_s + plus, lg)) + (v.duree_precedente_s ? x.derniere(duree(v.duree_precedente_s, lg)) : "")); }
       var rang = Object.keys(x.etapes).indexOf(v.etape);
       etapes = '<ol data-maj-etapes style="list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;font-size:13px">' + Object.keys(x.etapes).map(function (k, i) {
