@@ -3,6 +3,7 @@
 """Régressions sur le caster préparé. Uniquement des sources locales synthétiques."""
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -86,6 +87,23 @@ def gps(retard=0):
     return int((time.time() - 315964800 + 18 - retard) * 1000) % 604800000
 
 
+def bases(r, delai=0.3):
+    """Stations des trames MSM reçues depuis la dernière lecture : 7 pour BASE1, 8 pour BASE2."""
+    recu, _ = s.lire(r, delai)
+    stations = []
+    while len(recu) >= 6 and recu[0] == 0xD3:
+        n = int.from_bytes(recu[1:3], "big") & 0x3FF
+        if 1071 <= recu[3] << 4 | recu[4] >> 4 <= 1137:
+            stations.append((recu[4] & 15) << 8 | recu[5])
+        recu = recu[n + 6:]
+    return stations
+
+
+def trajet(travail):
+    """Bases données à l'unique rover NEAR de l'essai, dans l'ordre."""
+    return re.findall(r"Switching virtual source from \S+ to (\S+)", s.journal(travail))
+
+
 def preference(travail, proc):
     # Deux flux figés, une seule GGA, puis retour d'une source avant l'autre.
     with source(1) as a, source(2) as b, client() as r, client("BASE1") as direct:
@@ -131,6 +149,14 @@ def cadencer(a, b, age, duree):
         b.sendall(loin)
         time.sleep(1)
     return proche, loin
+
+
+def pause(a, b, duree):
+    """BASE1 n'envoie plus que des messages auxiliaires, BASE2 reste à l'heure."""
+    for i in range(duree):
+        a.sendall(s.trame(1033, 22, i))
+        b.sendall(s.msm_essai(1077, False, station=8, epoch=gps()))
+        time.sleep(1)
 
 
 def reste(r, proche, nom):
@@ -181,6 +207,37 @@ def retard_voisin(travail, proc):
         with client() as controle:
             proche, _ = cadencer(a, b, 15, 1)
             exact(controle, proche, "retour à 15 s")
+        s.verifie(bases(r)[-1:] == [7], "retour à 15 s du premier rover, une seule GGA")
+
+
+def retour_une_gga(travail, proc):
+    # Une seule GGA, à la connexion. BASE1 s'arrête 40 s, seule autre base à 390 km :
+    # le rover revient dès qu'elle rediffuse, et n'en bouge plus.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        s.verifie(set(bases(r)) == {7}, "une seule GGA : départ sur la base proche")
+        pause(a, b, 40)
+        s.verifie(bases(r)[-1:] == [8], "une seule GGA : base lointaine pendant la pause")
+        cadencer(a, b, 0, 6)
+        bases(r)
+        cadencer(a, b, 0, 12)
+        s.verifie(set(bases(r)) == {7}, "une seule GGA : retour sur la base proche")
+        s.verifie(trajet(travail) == ["BASE1", "BASE2", "BASE1"], "une seule GGA : un seul aller et retour")
+
+
+def retour_reconnexion(travail, proc):
+    # Même pause, mais la source de BASE1 se reconnecte avant de rediffuser.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 4)
+        pause(a, b, 40)
+        s.verifie(bases(r)[-1:] == [8], "reconnexion : base lointaine pendant la pause")
+        a.close()
+        time.sleep(1)
+        with source(1) as a2:
+            cadencer(a2, b, 0, 6)
+            bases(r)
+            cadencer(a2, b, 0, 6)
+            s.verifie(set(bases(r)) == {7}, "reconnexion : retour sur la base proche")
 
 
 def premiere_epoque(travail, proc):
@@ -258,7 +315,8 @@ def table_voisine():
 
 
 VOISINES = (retard_modere, retard_voisin)
-for scenario in (preference, retard_court, retard_long, premiere_epoque, epoque_unique, repetitions, lente, *VOISINES):
+for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, premiere_epoque,
+                 epoque_unique, repetitions, lente, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else s.SOURCETABLE,
                               s.PORT + 3, scenario)

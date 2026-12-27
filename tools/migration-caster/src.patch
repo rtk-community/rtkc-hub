@@ -616,7 +616,7 @@ index 9552447..a82a0d2 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..d33f881 100644
+index 023807e..3d5dde7 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -88,0 +89,6 @@ struct vbs_sortie {
@@ -628,9 +628,11 @@ index 023807e..d33f881 100644
 +	size_t longueur_position;
 @@ -161,0 +168 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -207,0 +215 @@ struct connexion {
+@@ -196,0 +204 @@ struct connexion {
++	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
+@@ -207,0 +216 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +259,8 @@ struct base_vivante {
+@@ -250,0 +260,8 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
 +	struct {
 +		unsigned int ms, station;
@@ -639,7 +641,7 @@ index 023807e..d33f881 100644
 +	time_t debut_constat, debut_retard, derniere_avance, derniere_fraiche;
 +	unsigned int repetitions, retards, reprises, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
-@@ -470,0 +487,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +488,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
@@ -733,7 +735,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..88069b8 100644
+index c7b1ce8..d8771c9 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -332,0 +333,46 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -796,10 +798,21 @@ index c7b1ce8..88069b8 100644
 +			e = nullptr;
 +		}
 +	}
-@@ -523 +579,2 @@ void near_regler_ppp(struct service *s)
+@@ -374,0 +431 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	c->near_ecarte = meilleure; // à revoir dès qu'une base change d'état (reviser), sans attendre de GGA
+@@ -510,3 +567,4 @@ void near_regler_ppp(struct service *s)
+-// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
+-// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
+-// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
++// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise, pour
++// ceux dont la base est figée ou en retard, pour ceux qu'une telle base a fait servir plus loin et,
++// si `retirer`, pour ceux dont la base n'est plus admise. Rend le nombre de ces derniers. Un choix
++// n'ôte jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
+@@ -523 +581,3 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
-+		    (b != nullptr && !b->vbs && !a_quitter && (b->sans_corrections || b->retard))) {
++		    (b != nullptr && !b->vbs && !a_quitter &&
++		     (b->sans_corrections || b->retard || c->near_ecarte))) {
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
 index 0131999..c871f9a 100644
 --- a/src/ntrip/connexion.c
