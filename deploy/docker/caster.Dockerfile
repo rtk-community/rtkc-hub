@@ -43,13 +43,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=construction /src/build/caster /usr/local/sbin/caster
 COPY --from=construction /sortie/doc /usr/share/doc/caster
 COPY deploy/caster/entrypoint.sh /usr/local/bin/caster-entrypoint
-RUN chmod 0755 /usr/local/bin/caster-entrypoint
+COPY deploy/caster/sonde.sh /usr/local/bin/caster-sonde
+RUN chmod 0755 /usr/local/bin/caster-entrypoint /usr/local/bin/caster-sonde
 USER rtkc
 EXPOSE 2101
 # La sonde vise l'écouteur interne 2103 (administration), présent dans les trois modes de ports de Vigie et
 # dans caster.yaml. Le port public 2101 est fermé en « 443 seulement » : le viser déclarait en panne un
-# caster sain (essais : c/rtkc-hub/tests/test_castreg.c, deploy/caster/test-conf-hub.sh).
+# caster sain. caster-sonde vérifie ensuite que chaque port de la configuration effective est à l'écoute :
+# un port public resté fermé alors qu'il est réglé est vu (essais : c/rtkc-hub/tests/test_castreg.c, deploy/caster/test-conf-hub.sh).
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-  CMD bash -c '</dev/tcp/127.0.0.1/2103' || exit 1
+  CMD bash -c '</dev/tcp/127.0.0.1/2103' && /usr/local/bin/caster-sonde || exit 1
 ENTRYPOINT ["/usr/local/bin/caster-entrypoint"]
 CMD ["/usr/local/sbin/caster", "-c", "/etc/rtkc/generated/caster.yaml"]

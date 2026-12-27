@@ -972,7 +972,7 @@
    "c": 1,
    "raison": "hubctl check rendait 0 même quand le caster répond en erreur (« caster : ERREUR … ») : un script de surveillance ne voyait pas la panne. Le C rend 1 ; les textes ne changent pas (src/hubctl.c)",
    "decision": "défaut du Rust corrigé dans le C seulement ; référence figée et scénarios inchangés (docs/exploitation.md, État et journaux)",
-   "commit": "commit qui ajoute cette rubrique (suite de f097f016)"
+   "commit": "de3e3969"
   },
   {
    "scenarios": [
@@ -985,7 +985,7 @@
    "c": 1,
    "raison": "hubctl check rendait 0 même quand le caster répond en erreur (« caster : ERREUR … ») : un script de surveillance ne voyait pas la panne. Le C rend 1 ; les textes ne changent pas (src/hubctl.c)",
    "decision": "défaut du Rust corrigé dans le C seulement ; référence figée et scénarios inchangés (docs/exploitation.md, État et journaux)",
-   "commit": "commit qui ajoute cette rubrique (suite de f097f016)"
+   "commit": "de3e3969"
   }
  ],
  "obstacles": {

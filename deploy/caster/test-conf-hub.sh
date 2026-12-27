@@ -73,6 +73,51 @@ verifier '[ -n "$sonde" ] && grep -Eq "^  - port: +$sonde\$" "$depot"' "sonde de
 verifier '! grep -Eq "^  - port: +2101\$" "$t/sortie" && grep -Eq "^  - port: +2102\$" "$t/sortie"' 'copie « 443 seulement » : 2101 fermé, 2102 ouvert'
 verifier '[ -n "$sonde" ] && grep -Eq "^  - port: +$sonde\$" "$t/sortie"' 'sonde de santé : port toujours ouvert en « 443 seulement »'
 
+# 2e partie de la sonde (deploy/caster/sonde.sh) : table des sockets fabriquée, un port par argument.
+# Une connexion établie (état 01) sur un port ne compte pas comme une écoute.
+table() { # $1 : état ; ensuite les ports
+  local etat=$1 p
+  shift
+  echo '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode'
+  for p; do printf '   0: 00000000:%04X 00000000:0000 %s 00000000:00000000 00:00000000 00000000 10001 0 1\n' "$p" "$etat"; done
+}
+sonder() { SONDE_CONF=$1 SONDE_TCP="$t/tcp $t/tcp6-absent" "$racine/deploy/caster/sonde.sh" 2> "$t/journal"; }
+awk '/^listen:/ { print; print "  - port:   2102\n    ip:     0.0.0.0\n    tls:    true"; next } { print }' "$depot" > "$t/deux.yaml"
+verifier 'grep -q "^HEALTHCHECK" "$racine/deploy/docker/caster.Dockerfile" && grep -Eq "^  CMD bash -c .*2103. && /usr/local/bin/caster-sonde \|\| exit 1\$" "$racine/deploy/docker/caster.Dockerfile" && grep -q "^COPY deploy/caster/sonde.sh /usr/local/bin/caster-sonde\$" "$racine/deploy/docker/caster.Dockerfile"' 'sonde : posée dans l'"'"'image et appelée'
+for cas in "2101:$depot:2101 2103 2104" "443:$t/443.yaml:2102 2103 2104" "deux:$t/deux.yaml:2101 2102 2103 2104"; do
+  IFS=: read -r mode conf ports <<< "$cas"
+  # shellcheck disable=SC2086
+  table 0A $ports > "$t/tcp"
+  if sonder "$conf"; then ok "sonde, mode $mode : tous les ports réglés ouverts, sain"; else ko "sonde, mode $mode : sain attendu"; fi
+  for ferme in $ports; do
+    # shellcheck disable=SC2086
+    { table 0A ${ports/$ferme/}; table 01 "$ferme"; } > "$t/tcp"
+    if ! sonder "$conf" && [ "$(cat "$t/journal")" = "caster : port $ferme réglé mais fermé" ]; then
+      ok "sonde, mode $mode : port $ferme fermé, en panne, port nommé"
+    else
+      ko "sonde, mode $mode : port $ferme fermé non vu"
+    fi
+  done
+done
+printf 'listen:\n- ip: 0.0.0.0\n  port: 2103 # interne\nautre:\n  - port: 9999\n' > "$t/autre.yaml"
+table 0A 2103 > "$t/tcp"
+verifier 'sonder "$t/autre.yaml"' 'sonde : autre écriture du bloc, et « port: » d'"'"'une autre section ignoré'
+printf 'autre: 1\n' > "$t/autre.yaml"
+verifier '! sonder "$t/autre.yaml" && ! sonder "$t/absent.yaml"' 'sonde : configuration absente ou sans port, en panne'
+# Vraie table du noyau : un écouteur réel sur 127.0.0.1, puis fermé.
+if python3 -I - "$racine/deploy/caster/sonde.sh" "$t/reel.yaml" << 'FIN'
+import os, socket, subprocess, sys
+s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1)
+open(sys.argv[2], 'w').write(f'listen:\n  - port: {s.getsockname()[1]}\n')
+env = {**os.environ, 'SONDE_CONF': sys.argv[2]}
+env.pop('SONDE_TCP', None)
+def sonde(): return subprocess.run([sys.argv[1]], env=env, capture_output=True).returncode
+assert sonde() == 0
+s.close()
+assert sonde() == 1
+FIN
+then ok 'sonde : vrai port ouvert, sain ; fermé, en panne'; else ko 'sonde : vrai port'; fi
+
 grep -v '^# fin : géré par le hub$' "$t/conf.yaml" > "$t/sans-fin.yaml"
 export CASTER_CONF_YAML="$t/sans-fin.yaml"
 caster_yaml_effectif > "$t/sortie" 2> "$t/journal"
