@@ -1765,6 +1765,8 @@ def regles():
     rg['ecarts_c_valeurs_base_tous'] = ec.get('valeurs_base', [])
     rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
+    # Lignes d'un fichier du caster que le C écrit autrement, voulu, limitées aux scénarios nommés.
+    rg['ecarts_c_lignes_caster_tous'] = ec.get('lignes_caster', [])
     return rg
 
 
@@ -2014,6 +2016,8 @@ def ecarts_c_du_scenario(rg, nom):
                                       if nom in e.get('scenarios', ())]
     for r in ('ecarts_c_contexte_ia_textes', 'ecarts_c_colonnes_ajoutees', 'ecarts_c_valeurs_base', 'ecarts_c_propositions_ia'):
         rg[r] = [e for e in rg.get(r + '_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_lignes_caster'] = [e for e in rg.get('ecarts_c_lignes_caster_tous', ())
+                                    if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -2047,7 +2051,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
         + list(rg.get('ecarts_c_propositions_ia_tous', ())) \
-        + list(rg.get('ecarts_c_commandes_tous', ()))
+        + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
@@ -3479,6 +3483,28 @@ def ecart_c_fichiers_caster(rg, fichiers):
             print(f'  écart voulu déclaré, {e["fichier"]} : « {e["ajout"]} » attendu en fin de {n} ligne(s) '
                   f'(fichiers_caster de ecarts_c.json, {e["commit"]})')
     return out
+
+
+def ecart_c_lignes_caster(rg, fichiers):
+    """Lignes d'un fichier du caster que le hub C écrit autrement, voulu (ecarts_c.json, rubrique
+    « lignes_caster ») : dans le relevé du Rust, la ligne entière `rust`, présente une seule fois,
+    devient la ligne entière `c`, puis le fichier est comparé octet pour octet. Une ligne absente du
+    Rust ou en double est un écart. Rend (fichiers, écarts)."""
+    out, fautes = dict(fichiers), []
+    for e in rg.get('ecarts_c_lignes_caster', ()):
+        f, texte = e['fichier'], out.get(e['fichier'])
+        lignes = texte.split('\n') if isinstance(texte, str) else []
+        for l in e['lignes']:
+            n = lignes.count(l['rust'])
+            if n != 1:
+                fautes.append(f'déclaration périmée, {f} : « {l["rust"]} » {n} fois chez le Rust, une fois attendue '
+                              f'(lignes_caster de ecarts_c.json, {e["commit"]})')
+                continue
+            lignes[lignes.index(l['rust'])] = l['c']
+            out[f] = '\n'.join(lignes)
+            print(f'  écart voulu déclaré, {f} : « {l["c"]} » attendu du C '
+                  f'(lignes_caster de ecarts_c.json, {e["commit"]})')
+    return out, fautes
 
 
 def ecart_c_lignes_ajoutees(rg, base):
@@ -5226,6 +5252,8 @@ def un_scenario(st, args, n, f, rg):
                 dire_copie('source_auth', dits)
             if J.mode != 'rejouer' or args.cote == 'c':
                 fx = ecart_c_fichiers_caster(rg, fx)
+                fx, erreurs_lc = ecart_c_lignes_caster(rg, fx)
+                rapport['ecarts'] += erreurs_lc
             rapport['ecarts'] += [f'fichiers du caster : {e}' for e in ecarts(fx, fy)]
             if scen.get('ntrip'):
                 # Requêtes NTRIP de la passerelle, GGA relayées et fermetures, dans l'ordre.
