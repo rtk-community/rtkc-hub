@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Réglages et inventaire sur une arborescence temporaire, sans service ni base."""
+import contextlib
 import datetime
 import gzip
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -211,6 +213,25 @@ class Agent(unittest.TestCase):
             self.assertTrue(resultat['ok'], action)
             self.assertNotIn('refus', resultat)
             self.assertIn(appel, (h / 'appels').read_text().splitlines())
+
+    def test_demande_illisible(self):
+        a, demande = self.a, self.hub / 'data/updates/.sauvegarde/request.json'
+        bonne = {'id': 'a' * 32, 'action': 'backup', 'source': '', 'actor': 1, 'size': 0, 'at': 1}
+        sans_champ = {k: v for k, v in bonne.items() if k != 'at'}
+        for contenu in (b'', b'{"id":', b'\xff', b'[' * 1024, b'[]', json.dumps(sans_champ).encode(),
+                        json.dumps(bonne).encode() + b' ' * 1024):
+            demande.write_bytes(contenu)
+            (a.HOST / 'sauvegarde.json').unlink(missing_ok=True)
+            journal = io.StringIO()
+            with (patch.object(a, 'commande', return_value=b'1000000000|196'),
+                  patch.object(a, 'DEPOT', demande.parent), contextlib.redirect_stderr(journal)):
+                a.traiter()
+            # Retirée, et l'inventaire que lit la page est rafraîchi : une nouvelle demande peut arriver.
+            self.assertFalse(demande.exists(), contenu[:20])
+            etat = json.loads((a.HOST / 'sauvegarde.json').read_text())
+            self.assertGreater(etat['at'], 0)
+            self.assertEqual(etat['task'], {})
+            self.assertIn('demande illisible', journal.getvalue())
 
     def test_espace(self):
         a = self.a

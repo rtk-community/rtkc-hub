@@ -786,6 +786,22 @@ def travail(q, migration, precedente):
           expires=int(time.time()) + 900)
 
 
+def lire_demande(demande):
+    try:
+        with regulier(demande, 1024) as f:
+            q = json.load(f)
+        exiger(isinstance(q, dict) and isinstance(q.get('id'), str) and re.fullmatch('[a-f0-9]{32}', q['id'])
+               and q.get('action') in ('backup', 'download', 'preview', 'restore')
+               and isinstance(q.get('source'), str) and isinstance(q.get('actor'), int) and q['actor'] > 0
+               and isinstance(q.get('size'), int) and 0 <= q['size'] <= MAX and isinstance(q.get('at'), int))
+        return q
+    except Exception:
+        # Gardée, elle arrêterait chaque passage et empêcherait la page d'en déposer une autre.
+        demande.unlink(missing_ok=True)
+        print('sauvegarde : demande illisible, retirée', file=sys.stderr)
+        return None
+
+
 def traiter():
     if JOURNAL.exists():
         terminer()
@@ -801,7 +817,8 @@ def traiter():
         nettoyer()
         noter(state='failed', error='expired', expires=0)
     demande = DEPOT / 'request.json'
-    if not demande.exists():
+    q = lire_demande(demande) if demande.exists() else None
+    if q is None:
         # Un envoi lent reste valable tant que des données arrivent.
         envoi = [p for p in (DEPOT / 'upload.part', DEPOT / 'upload.json') if p.exists()]
         if all(p.lstat().st_mtime < time.time() - 3600 for p in envoi):
@@ -810,12 +827,6 @@ def traiter():
         inventaire()
         noter()
         return
-    with regulier(demande, 1024) as f:
-        q = json.load(f)
-    exiger(isinstance(q, dict) and isinstance(q.get('id'), str) and re.fullmatch('[a-f0-9]{32}', q['id'])
-           and q.get('action') in ('backup', 'download', 'preview', 'restore')
-           and isinstance(q.get('source'), str) and isinstance(q.get('actor'), int) and q['actor'] > 0
-           and isinstance(q.get('size'), int) and 0 <= q['size'] <= MAX and isinstance(q.get('at'), int))
     if precedente and precedente['id'] == q['id']:
         demande.unlink(missing_ok=True)
         return
