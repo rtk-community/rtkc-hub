@@ -2,7 +2,8 @@
 // Une base simulée, un navigateur sans accès hors de l'origine éphémère.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { chromium } = require('playwright-core');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 
 async function verifier() {
   const origine = 'http://127.0.0.1:' + Number(process.argv[2]);

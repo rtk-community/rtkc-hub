@@ -100,7 +100,14 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
         items: [{ tag: 'v9.0.1', published_at: '2026-01-01T10:00:00Z', severity: 'securite', fr: 'Essai.', en: 'Test.', rollout: [[0, 100]], suspended: false, state: 'disponible' }] } },
     last_action: { action: 'upgrade', started_at: '2026-01-01T10:00:50Z', finished_at: '2026-01-01T10:02:30Z', ok: true, output: 'sortie-essai : 3 paquets mis à jour' }
   };
-  const r0 = await fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify(releve) });
+  // Le hub dit un relevé périmé après 120 s et retire alors « Nettoyer… » et « Redémarrer… » : l'essai
+  // dure plus longtemps, il renvoie donc le relevé comme le fait l'agent de la machine.
+  let releveA = 0;
+  const envoyerReleve = () => {
+    releveA = Date.now();
+    return fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify(releve) });
+  };
+  const r0 = await envoyerReleve();
   ok(r0.status === 200 || r0.status === 204, 'relevé de la machine accepté : paquets à mettre à jour, hub en retard, dernière action (' + r0.status + ')');
   // Caster public (fenêtre de ses bases, avec ses demandes) et accès DNS.
   r = await api('POST', '/api/v1/public-casters', { domain: 'caster.essai.invalid', plain_port: 2101, tls_port: 443, contact_email: 'essai@essai.invalid' });
@@ -122,6 +129,10 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   const V = () => p.locator('[data-lang]:not([hidden])');
   async function ouvrir(page, enMuet) {
     muet = false;
+    if (Date.now() - releveA > 30000) {
+      const rr = await envoyerReleve();
+      if (!rr.ok) { ok(false, 'relevé de la machine renvoyé (' + rr.status + ')'); }
+    }
     // Seul « #etat » change après secours.html : sans page vide entre les deux, rien n'est rechargé et le
     // bandeau « hub muet » du passage précédent resterait affiché.
     if (page.includes('#')) { await p.goto('about:blank'); }
