@@ -168,6 +168,12 @@
     "requise": true
    },
    {
+    "ou": "version = 198 AND description = 'station deliee'",
+    "raison": "La migration 0198 du hub C conserve le nom après déliaison. Elle est postérieure à la référence figée.",
+    "commit": "9973097",
+    "requise": true
+   },
+   {
     "ou": "version = 194 AND description = 'moderation mouvement vu'",
     "raison": "migration 0194 : conservation des constats de mouvement déjà lus. Seule la ligne de cette migration du hub C est supplémentaire.",
     "commit": "4af1dc7",

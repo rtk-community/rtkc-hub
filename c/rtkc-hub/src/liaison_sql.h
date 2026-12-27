@@ -72,10 +72,41 @@
 			    " WHERE l->>'mountpoint' IN (SELECT m->>'mountpoint' FROM jsonb_array_elements(" \
 			    " coalesce(d.links,jsonb_build_array(jsonb_build_object('mountpoint',d.mountpoint)))) m)))")
 
+/* Les remises conservées avant 0196 peuvent encore documenter la clé.
+ * Ne jamais transformer cette information en droit de reconnexion. La clé
+ * est mémorisée comme déliée seulement si un seul titulaire est attesté. */
+#define SQL_LIAISON_MEMOIRE \
+	"WITH accords AS (" \
+	" SELECT p.station_pub,coalesce(l->>'pipeline',p.pipelines[1],'') pipeline,p.name,p.updated_at" \
+	" FROM pairing_requests p CROSS JOIN LATERAL " SQL_LIAISON_BASES " l" \
+	" JOIN station_tokens t ON t.token_id=l->>'token_id' AND t.mountpoint=$1" \
+	" WHERE p.state='done' AND l->>'mountpoint'=$1 AND t.revoked_at IS NULL" \
+	" AND (t.expires_at IS NULL OR t.expires_at>now())" \
+	" UNION ALL SELECT i.station_pub,''::text,i.station_id,i.created_at FROM station_invitations i" \
+	" JOIN station_tokens t ON t.token_id=i.token_id AND t.mountpoint=i.mountpoint" \
+	" WHERE i.mountpoint=$1 AND i.state='confirmed' AND i.station_pub IS NOT NULL" \
+	" AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>now()))" \
+	" INSERT INTO station_cles(station_pub,pipeline,mountpoint,station_name,revoked_at,deliee)" \
+	" SELECT station_pub,pipeline,$1,name,now(),true FROM accords" \
+	" WHERE (SELECT count(DISTINCT station_pub) FROM accords)=1 ORDER BY updated_at DESC LIMIT 1" \
+	" ON CONFLICT(station_pub,pipeline) DO NOTHING"
+
+/* La liste et la décision utilisent la même règle. Un récepteur renommé
+ * retrouve une base déliée de la même clé par son nom. Une liaison active
+ * du récepteur reste prioritaire. Une archive de cette clé reste visible. */
+#define SQL_LIAISON_CLE(CLE, PIPE, NOM) \
+	"SELECT x.mountpoint,x.revoked_at,x.deliee,k.source_password IS NULL AS sans_acces,k.state" \
+	" FROM station_cles x JOIN bases k USING(mountpoint)" \
+	" WHERE x.station_pub=" CLE " AND (x.pipeline=" PIPE " OR (lower(x.mountpoint)=lower(" NOM ")" \
+	" AND ((x.deliee AND k.source_password IS NULL) OR k.state IN ('archived','quarantine'))))" \
+	" ORDER BY (x.pipeline=" PIPE " AND x.revoked_at IS NULL) DESC," \
+	" (lower(x.mountpoint)=lower(" NOM ") AND x.deliee AND k.source_password IS NULL) DESC," \
+	" (x.pipeline=" PIPE ") DESC,x.last_at DESC,x.pipeline LIMIT 1"
+
 #define SQL_LIAISON_IDENTITE \
 	"WITH cle AS (SELECT station_pub FROM pairing_requests WHERE id=$1), " \
-	" connue AS (SELECT c.mountpoint,c.revoked_at IS NOT NULL AS retiree,c.deliee FROM station_cles c JOIN cle USING(station_pub) " \
-	" WHERE c.pipeline=$2), " \
+	" connue AS (SELECT c.mountpoint,c.revoked_at IS NOT NULL AS retiree,c.deliee FROM cle CROSS JOIN LATERAL (" \
+	SQL_LIAISON_CLE("cle.station_pub", "$2", "$3") ") c), " \
 	" accord AS (SELECT l->>'mountpoint' AS mountpoint,false AS retiree,false AS deliee FROM pairing_requests p " \
 	" JOIN cle USING(station_pub) CROSS JOIN LATERAL " SQL_LIAISON_BASES " l " \
 	" JOIN station_tokens t ON t.token_id=l->>'token_id' AND t.mountpoint=l->>'mountpoint' " \
@@ -83,7 +114,8 @@
 	" AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>now()) " \
 	" ORDER BY p.decided_at DESC LIMIT 1) " \
 	"SELECT m.mountpoint, m.retiree OR b.state NOT IN ('active','degraded','validation') OR b.origin<>'local',m.deliee AND b.origin='local' " \
-	" AND b.state IN ('active','degraded','validation') AND b.source_password IS NULL " \
+	" AND b.state IN ('active','degraded','validation') AND b.source_password IS NULL," \
+	" b.state IN ('archived','quarantine') " \
 	"FROM (SELECT * FROM connue UNION ALL SELECT * FROM accord WHERE NOT EXISTS (SELECT FROM connue)) m " \
 	"JOIN bases b USING(mountpoint) "
 
@@ -93,11 +125,12 @@
 #define SQL_LIAISON_DEMANDES \
 	"WITH noms AS (SELECT p.id,n.ord,n.nom,c.mountpoint connue,c.deliee FROM pairing_requests p " \
 	" CROSS JOIN LATERAL unnest(CASE WHEN cardinality(p.proposed)=0 AND EXISTS (SELECT FROM station_cles x " \
-	" WHERE x.station_pub=p.station_pub AND x.deliee) THEN array_fill(''::text,ARRAY[greatest(1,cardinality(p.pipelines))]) " \
+	" WHERE x.station_pub=p.station_pub AND (x.deliee OR x.revoked_at IS NULL))" \
+	" THEN array_fill(''::text,ARRAY[greatest(1,cardinality(p.pipelines))]) " \
 	" ELSE p.proposed END) WITH ORDINALITY n(nom,ord) " \
-	" LEFT JOIN (station_cles c JOIN bases k ON k.mountpoint=c.mountpoint AND k.origin='local' " \
-	" AND k.state IN ('active','degraded','validation') AND (c.revoked_at IS NULL OR (c.deliee AND k.source_password IS NULL))) " \
-	" ON c.station_pub=p.station_pub AND c.pipeline=coalesce(p.pipelines[n.ord],'') WHERE p.state='pending'), " \
+	" LEFT JOIN LATERAL (" SQL_LIAISON_CLE("p.station_pub", "coalesce(p.pipelines[n.ord],'')", "n.nom") \
+	" ) c ON c.revoked_at IS NULL OR (c.deliee AND c.sans_acces) OR c.state IN ('archived','quarantine')" \
+	" WHERE p.state='pending'), " \
 	" etats AS (SELECT n.id,n.ord,CASE WHEN count(b.mountpoint)>0 THEN jsonb_build_object( " \
 	" 'mountpoint',(array_agg(b.mountpoint ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \
 	" 'state',(array_agg(b.state ORDER BY (b.mountpoint=coalesce(n.connue,n.nom)) DESC))[1], " \
@@ -135,7 +168,10 @@
 	" WHERE p.id<>$1 AND ancien->>'mountpoint'=a.mountpoint AND coalesce(ancien->>'pipeline','')=a.pipeline " \
 	" AND ancien->>'token_id'<>a.token_id), " \
 	" retrait AS (UPDATE station_tokens t SET revoked_at=now() FROM precedents p " \
-	" WHERE t.token_id=p.token_id AND t.mountpoint=p.mountpoint AND t.revoked_at IS NULL) " \
+	" WHERE t.token_id=p.token_id AND t.mountpoint=p.mountpoint AND t.revoked_at IS NULL)," \
+	" renommes AS (UPDATE station_cles c SET deliee=false FROM attribues a" \
+	" WHERE c.deliee AND c.station_pub=a.station_pub AND c.mountpoint=a.mountpoint" \
+	" AND NOT EXISTS (SELECT FROM attribues n WHERE n.pipeline=c.pipeline)) " \
 	"INSERT INTO station_cles (station_pub,pipeline,mountpoint,station_name) " \
 	" SELECT station_pub,pipeline,mountpoint,name FROM attribues " \
 	" ON CONFLICT(station_pub,pipeline) DO UPDATE SET mountpoint=excluded.mountpoint,station_name=excluded.station_name,last_at=now(),revoked_at=NULL,deliee=false "

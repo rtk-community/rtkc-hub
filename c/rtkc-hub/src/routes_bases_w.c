@@ -1224,7 +1224,8 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	if (!strcmp(courant, "validation") && !strcmp(state, "archived")) {
 		r = mh_q(db, "WITH arret AS (UPDATE base_attente SET apres_position=false WHERE mountpoint=$1 RETURNING mountpoint),"
 			" jetons AS (UPDATE station_tokens SET revoked_at=now() WHERE revoked_at IS NULL AND mountpoint IN (SELECT * FROM arret)),"
-			" cles AS (UPDATE station_cles SET revoked_at=now() WHERE mountpoint IN (SELECT * FROM arret))"
+			" cles AS (UPDATE station_cles SET revoked_at=now(),deliee=true"
+			" WHERE revoked_at IS NULL AND mountpoint IN (SELECT * FROM arret))"
 			" UPDATE bases SET api_token_hash=NULL,source_password=NULL WHERE mountpoint IN (SELECT * FROM arret)",
 			1,uv,nullptr);
 		if (mh_tx_step(c,db,r))

@@ -1377,8 +1377,10 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 	 * subsister après un échec du premier ordre de coupure. Réutiliser
 	 * le relevé courant. Un nouvel accord a rendu un mot de passe à la base. */
 	if (net.n) {
-		PGresult *retraits = mh_q(db, "SELECT DISTINCT c.mountpoint FROM station_cles c"
-					" JOIN bases b USING(mountpoint) WHERE c.deliee AND b.source_password IS NULL",
+		PGresult *retraits = mh_q(db, "SELECT b.mountpoint FROM bases b WHERE b.origin='local'"
+					" AND b.source_password IS NULL AND (EXISTS (SELECT FROM station_cles c"
+					" WHERE c.mountpoint=b.mountpoint AND c.deliee) OR EXISTS (SELECT FROM moderation_log m"
+					" WHERE m.action='station_unlinked' AND m.target=b.mountpoint))",
 					0, nullptr, nullptr);
 		if (!mh_db_ok(retraits) || !mh_couper_sources(p->cfg, &net, retraits))
 			mh_warn("Station déliée : coupure de la source à réessayer");

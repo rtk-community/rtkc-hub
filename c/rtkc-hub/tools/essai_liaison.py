@@ -18,13 +18,14 @@ ICI = Path(__file__).resolve().parent
 sys.path[:0] = [str(ICI), str(ICI.parent / 'banc')]
 from essai_noms_montages_http import socle, requete, verifier, login  # noqa: E402
 from liaison_delier import delier, publication_locale  # noqa: E402
+from liaison_parcours import anciens_parcours, avant_liaisons  # noqa: E402
 from liaison_observation import position  # noqa: E402
 import banc  # noqa: E402
 
 
-def jouer(d, publication=None):
+def jouer(d, publication=None, anciens=False):
     url = os.environ['MH_PUB_DB_URL']
-    db = 'essai_delier' if publication else 'essai_liaison'
+    db = 'essai_parcours' if anciens else 'essai_delier' if publication else 'essai_liaison'
     socle.psql(url, 'postgres', f'CREATE DATABASE {db}')
     port = socle.port_libre()
     mdp = secrets.token_urlsafe(24)
@@ -175,6 +176,8 @@ def jouer(d, publication=None):
         compose = (ICI.parents[2] / 'docker-compose.yml').read_text(encoding='utf-8')
         verifier('HUB_TLS_PORT: ${HUB_TLS_PORT:-8443}' in compose, 'port publié transmis au service')
 
+    if anciens:
+        avant_liaisons(d, Path(sys.argv[1]).resolve(), socle.url_pour(url, db), sql)
     h = demarrer()
     try:
         verifier(h.attendre(), 'hub démarré')
@@ -189,6 +192,9 @@ def jouer(d, publication=None):
         fichier = configuration / 'caster.yaml'
         param = f"rover_auth_file: {configuration}/rover.auth\n"
         fichier.write_text(param)
+        if anciens:
+            anciens_parcours(d, h.port, sql, gestion, ouvrir, station)
+            return
         if publication:
             delier(d, h.port, admin, sql, gestion, ouvrir, station)
             return
@@ -314,8 +320,10 @@ def jouer(d, publication=None):
         verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='AUTRE' AND revoked_at IS NULL") == '1',
                  'nouvelle attribution confirmée')
         retour = demander('Sud', 'exa')
-        verifier(accepter(retour, 'exa')['mountpoint'] == 'exa-3', 'accord humain et archives préservées')
-        station('Sud', retour + '/confirm', {})
+        gestion(f'pairing{retour}/accept', {'mountpoint': 'exa', 'create': True}, 409)
+        verifier(sql("SELECT count(*) FROM bases WHERE lower(mountpoint)='exa-3'") == '0',
+                 'la même Station doit réactiver sa base archivée avant l’accord')
+        station('Sud', retour + '/withdraw', {})
         # Remplir uniquement les places sans accord humain.
         sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state)
              SELECT 'FILE'||n,'local','validation' FROM generate_series(1,10) n RETURNING mountpoint)
@@ -354,9 +362,11 @@ def jouer(d, publication=None):
 
 
 if __name__ == '__main__':
-    if sys.argv[2:] != ['--delier']:
+    if not sys.argv[2:]:
         with tempfile.TemporaryDirectory() as dossier:
             jouer(Path(dossier))
-    with tempfile.TemporaryDirectory() as dossier:
-        with publication_locale(Path(dossier), Path(sys.argv[1]).resolve()) as publication:
-            jouer(Path(dossier), publication)
+    for mode in ('--delier', '--parcours'):
+        if not sys.argv[2:] or sys.argv[2:] == [mode]:
+            with tempfile.TemporaryDirectory() as dossier:
+                with publication_locale(Path(dossier), Path(sys.argv[1]).resolve()) as publication:
+                    jouer(Path(dossier), publication, mode == '--parcours')

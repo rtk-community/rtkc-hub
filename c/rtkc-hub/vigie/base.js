@@ -141,6 +141,11 @@
       delierMfa: "Activez la double authentification dans Compte avant de délier la Station.",
       delierIncertain: "Le hub n’a pas confirmé le résultat. Vérifiez la liste des Stations reliées.",
       stationLiee: "Station reliée", sansNom: "Station sans nom", liaisonIllisible: "Impossible de vérifier la liaison avec la Station.",
+      ancienneLiaison: "Station reliée avec l’ancien parcours",
+      publicationSeule: "Aucune Station appairée. Cette base publie avec un mot de passe.",
+      couperPublication: "Couper la publication", publicationCoupee: "Publication coupée. Le nom et l’historique sont conservés.",
+      couperT: function (mp) { return "Couper la publication de " + mp + " ?"; },
+      couperX: "Le mot de passe sera retiré et la source déconnectée. La base gardera son nom et son historique.",
       delierAide: "Délier coupe les accès de la Station et la publication de toutes ses bases. Archiver retire uniquement cette base de la liste des flux et coupe sa source.",
       archT: function (mp) { return "Archiver " + mp + " ?"; }, archX: "La base est retirée de la sourcetable et sa source est coupée. L’historique est conservé.", archivee2: function (mp) { return mp + " archivée."; },
       enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).", ecefPoint: function (p, deduit) { return "Point de cette position : " + p + (deduit ? ", déduit de l’antenne annoncée" : "") + "."; },
@@ -317,6 +322,11 @@
       delierMfa: "Enable two-factor authentication in Account before unlinking the Station.",
       delierIncertain: "The hub did not confirm the result. Check the list of linked Stations.",
       stationLiee: "Linked Station", sansNom: "Unnamed Station", liaisonIllisible: "Could not check the Station link.",
+      ancienneLiaison: "Station linked using the previous method",
+      publicationSeule: "No paired Station. This base publishes with a password.",
+      couperPublication: "Stop publishing", publicationCoupee: "Publishing stopped. The name and history were kept.",
+      couperT: function (mp) { return "Stop publishing " + mp + "?"; },
+      couperX: "The password will be removed and the source disconnected. The base will keep its name and history.",
       delierAide: "Unlink revokes the Station’s access and stops publication of all its bases. Archive removes just this base from the list of streams and disconnects its source.",
       archT: function (mp) { return "Archive " + mp + "?"; }, archX: "The base leaves the sourcetable and its source is cut. The history is kept.", archivee2: function (mp) { return mp + " archived."; },
       enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).", ecefPoint: function (p, deduit) { return "Point of this position: " + p + (deduit ? ", deduced from the announced antenna" : "") + "."; },
@@ -997,10 +1007,12 @@
       !s.mountpoints.every(function (mp) { return typeof mp === "string" && MP_RE.test(mp); })) {
       return VB.msg("mut", t.liaisonIllisible);
     }
+    var seule = s.kind === "password", ancienne = s.kind === "legacy";
     return '<div style="margin-top:16px;border-top:1px solid var(--line);overflow-wrap:anywhere">' +
-      '<h3 class="nr-grp">' + t.stationLiee + "</h3><strong>" + esc(s.name || t.sansNom) + "</strong> · " + esc(s.mountpoints.join(", ")) +
-      '<p style="font-size:14px;color:var(--ink2);line-height:1.5">' + t.delierAide + "</p>" +
-      VB.on(function () { delier(d.mp, s); }) + VB.btn(t.delier, "", false, " data-base-delier") + "</div>";
+      (seule ? "" : '<h3 class="nr-grp">' + (ancienne ? t.ancienneLiaison : t.stationLiee) + "</h3>" +
+        (ancienne ? "" : "<strong>" + esc(s.name || t.sansNom) + "</strong> · ") + esc(s.mountpoints.join(", "))) +
+      '<p style="font-size:14px;color:var(--ink2);line-height:1.5">' + (seule ? t.publicationSeule : t.delierAide) + "</p>" +
+      VB.on(function () { delier(d.mp, s); }) + VB.btn(seule ? t.couperPublication : t.delier, "", false, " data-base-delier") + "</div>";
   }
   function carteReglages(d, t) {
     var b = d.b, peut = DROITS[d.me.role] >= 2;
@@ -1475,12 +1487,13 @@
     }, true);
   }
   function delier(mp, s) {
-    var t = T[lg()];
-    confirmer(t.delierT(s.name || t.sansNom), t.delierX(s.mountpoints.join(", ")), t.delier, function () {
+    var t = T[lg()], seule = s.kind === "password";
+    confirmer(seule ? t.couperT(mp) : t.delierT(s.name || t.sansNom), seule ? t.couperX : t.delierX(s.mountpoints.join(", ")),
+      seule ? t.couperPublication : t.delier, function () {
       CTX.outils.api("/api/v1/bases/" + encodeURIComponent(mp) + "/unlink-station", {
         methode: "POST", corps: { station_id: s.station_id }
       }).then(function () {
-        VB.fermerDialogue(); VB.annonce("ok", t.deliee); CTX.outils.rafraichir();
+        VB.fermerDialogue(); VB.annonce("ok", seule ? t.publicationCoupee : t.deliee); CTX.outils.rafraichir();
       }, function (e) {
         VB.fermerDialogue();
         if (e && e.statut === 502 && e.code === "publication_pending") { VB.annonce("warn", t.publicationAttente); }

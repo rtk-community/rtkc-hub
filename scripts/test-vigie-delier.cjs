@@ -127,9 +127,79 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
     assert.deepEqual(await carte.locator('[data-pa-mp]').evaluateAll(els => els.map(el => el.value)),mountpoints);
     await carte.getByRole('button',{name:'Accepter',exact:true}).click();
     await carte.waitFor({state:'detached'});
-    assert.deepEqual(accords[n-1],[P+'/retour'+n+'/accept',{mountpoints,create:true}]);
+    assert.deepEqual(accords[n-1],[P+'/retour'+n+'/accept',{mountpoints,create:true,exact_mountpoints:true}]);
   }
   assert.equal(accords.length,2);
+  const erreurs = [];
+  function exiger(condition, message) { if (!condition) erreurs.push(message); }
+  for (const [lang,width] of [['fr',390],['en',1440]]) {
+    const fr = lang === 'fr';
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(l => localStorage.setItem('rtkc.lang',l),lang);
+    const ancien = {...nord, name:'NORD2', kind:'legacy', mountpoints:['NORD2']};
+    const manuel = {...sud, name:'SUD', kind:'password'};
+    api[B+'SUD'] = {...api[B+'NORD2'],mountpoint:'SUD',identifier:'Sud'};
+    stations = [ancien,manuel]; statut = 200;
+    const archive = {mountpoint:'NORD2',state:'archived',linked:true,available:false};
+    api[P].requests = [
+      {id:'archive', name:'Ancienne', proposed:['NORD2'], pipelines:['r1'], wait:true, state:'pending',
+        existing_base:'archived',existing_bases:[archive]},
+      {id:'plusieurs', name:'Multiple', proposed:['NORD1','NORD2'], pipelines:['r1','r2'], wait:true, state:'pending',
+        existing_bases:[gardes[0],{...archive,unlinked:true}]},
+      {id:'melange', name:'Mixte', proposed:['SUD','LIBRE'], pipelines:['r1','r2'], wait:true, state:'pending',
+        existing_base:'active',existing_bases:[{mountpoint:'SUD',state:'active',linked:false,available:true},null],
+        suggested_mountpoints:['SUD-2','LIBRE']},
+      {id:'autre', name:'Homonyme', proposed:['NORD2'], pipelines:['r1'], wait:true, state:'pending',
+        existing_base:'archived',existing_bases:[{...archive,linked:false}], suggested_mountpoints:['NORD2-3']}
+    ];
+    await ouvrir('appairages.html');
+    await liste.locator('li').first().waitFor();
+    const nouvelle = fr ? 'Accepter' : 'Accept';
+    const ancienTexte = fr ? 'Station reliée avec l’ancien parcours' : 'Station linked using the previous method';
+    const coupe = fr ? 'Couper la publication' : 'Stop publishing';
+    const mdp = fr ? 'Aucune Station appairée. Cette base publie avec un mot de passe.' :
+      'No paired Station. This base publishes with a password.';
+    exiger((await liste.innerText()).includes(ancienTexte), lang+' ancien parcours dans la liste');
+    exiger((await liste.innerText()).includes(coupe), lang+' publication seule dans la liste');
+    for (const nom of ['Ancienne','Multiple']) {
+      const carte = bloc.locator('.demande-station').filter({hasText:nom});
+      exiger(await carte.getByRole('button',{name:nouvelle,exact:true}).isDisabled(),nom+' accord bloqué');
+      exiger(await carte.locator('a[href="base.html#NORD2/acces"]').count() === 1,nom+' lien vers la base archivée');
+    }
+    const mixte = bloc.locator('.demande-station').filter({hasText:'Mixte'});
+    exiger((await mixte.innerText()).includes('SUD-2') && await mixte.locator('[data-pa-mp]').first().inputValue() === 'SUD',
+      lang+' le nom libre est suggéré sans être choisi à la place de l’opérateur dans un lot mixte');
+    const autre = bloc.locator('.demande-station').filter({hasText:'Homonyme'});
+    exiger((await autre.innerText()).includes('NORD2-3') && await autre.locator('[data-pa-mp]').inputValue() === 'NORD2-3',
+      lang+' le nom final est annoncé avant accord');
+    const accepter = autre.getByRole('button',{name:nouvelle,exact:true});
+    if (await accepter.isEnabled()) {
+      await accepter.click();
+      await autre.waitFor({state:'detached'});
+      const corps = accords.at(-1)[1];
+      exiger(corps.exact_mountpoints && corps.mountpoints[0] === 'NORD2-3',lang+' accord sur ce nom précis');
+    } else erreurs.push(lang+' autre Station bloquée');
+    await ouvrir('base.html#NORD2/acces');
+    await actionFiche.waitFor();
+    exiger((await actionFiche.locator('..').innerText()).includes(ancienTexte),lang+' ancien parcours sur la fiche');
+    await ouvrir('appairages.html');
+    await ouvrir('base.html#SUD/acces');
+    await actionFiche.waitFor();
+    exiger((await actionFiche.locator('..').innerText()).includes(mdp) && await actionFiche.innerText() === coupe,
+      lang+' publication seule sur la fiche');
+    await actionFiche.click();
+    const dlg = bloc.getByRole('dialog');
+    await dlg.waitFor();
+    exiger((await dlg.innerText()).includes('SUD'),lang+' point annoncé dans la confirmation');
+    const oui = dlg.getByRole('button',{name:coupe,exact:true});
+    if (await oui.count()) {
+      await oui.click();
+      await actionFiche.waitFor({state:'detached'});
+      assert.deepEqual(ecritures.at(-1), [B+'SUD/unlink-station',{station_id:manuel.station_id}]);
+    } else erreurs.push(lang+' confirmation de la coupure');
+  }
+  assert.deepEqual(erreurs,[]);
+  await page.evaluate(() => localStorage.setItem('rtkc.lang','fr'));
   stations = [nord]; api['/api/v1/me'].role = 'owner';
   lectures.length = 0;
   await ouvrir('appairages.html');
