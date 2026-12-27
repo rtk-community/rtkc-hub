@@ -289,7 +289,7 @@ static void ajouter(mh_ctx *c, int d, int64_t acteur, const char *id)
 	json_int_t now = (json_int_t)time(nullptr), fin = nombre(r, "size");
 	if (!offset.present || !c->body_len || offset.u > MAX_OCTETS || fin > MAX_OCTETS ||
 	    (json_int_t)(offset.u + c->body_len) > fin || strcmp(texte(r, "id"), id) ||
-	    nombre(r, "actor") != acteur || nombre(r, "at") < now - 3600) {
+	    nombre(r, "actor") != acteur || (!offset.u && nombre(r, "at") < now - 3600)) {
 		erreur(c, 409, "expired");
 		goto fini;
 	}
@@ -298,6 +298,12 @@ static void ajouter(mh_ctx *c, int d, int64_t acteur, const char *id)
 	struct stat st;
 	bool ok = fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
 		  st.st_size == (off_t)offset.u;
+	/* L'envoi expire après une heure sans données, pas après une heure en tout. */
+	if (ok && offset.u && st.st_mtime < now - 3600) {
+		close(fd);
+		erreur(c, 409, "expired");
+		goto fini;
+	}
 	size_t pos = 0;
 	while (ok && pos < c->body_len) {
 		ssize_t n = write(fd, c->body + pos, c->body_len - pos);

@@ -71,6 +71,18 @@ def docker(pg_port, pg_bin, args):
                     'ALTER DATABASE hub RENAME' in arg for arg in options):
                 sys.exit('Refus simulé de la transaction')
             os.execv(chemin, [str(chemin), '-h', '127.0.0.1', '-p', str(pg_port), *options])
+    boucle = Path('caster-en-boucle')
+    if args == ['compose', 'ps', '-aq', 'caster']:
+        print('conteneur-caster')
+        return
+    if (args[:2] == ['inspect', '-f'] and args[3:] == ['conteneur-caster']
+            and args[2] == '{{.State.Status}} {{.RestartCount}} {{.State.StartedAt}}'):
+        # Un caster qui s'arrête aussitôt : en marche à chaque lecture, mais relancé entre deux.
+        essais = int(boucle.read_text()) + 1 if boucle.exists() else 0
+        if essais:
+            boucle.write_text(str(essais))
+        print('running', essais, '2026-11-18T03:15:00Z')
+        return
     if args == ['compose', 'config', '--services']:
         print('db', *SERVICES, sep='\n')
         return
@@ -83,9 +95,13 @@ def docker(pg_port, pg_bin, args):
                 Path('interrompre-relance').unlink()
                 Path('suspendu').touch()
                 time.sleep(120)
+            if args == ['compose', 'stop', 'backoffice', 'caster']:
+                boucle.unlink(missing_ok=True)  # Retour arrière : les anciens réglages conviennent.
             refus = Path('refuser-service')
-            if args[1] == 'up' and refus.exists() and refus.read_text() in services:
-                refus.unlink()
+            vise, _, toujours = refus.read_text().partition(' ') if refus.exists() else ('', '', '')
+            if args[1] == 'up' and vise in services:
+                if not toujours:
+                    refus.unlink()
                 sys.exit(1)
             return
     sys.exit('Appel non prévu du substitut Docker')
@@ -103,6 +119,7 @@ def preparer(hub_dir: Path, pg_port: int, base: str):
     script = Path('deploy/host/sauvegarde-vigie.py')
     contenu = (DEPOT / script).read_text()
     for avant, apres in (("WG = Path('/etc/wireguard')", "WG = HUB / 'wg-factice'"),
+                         ('OBSERVATION = 10\n', 'OBSERVATION = 0.1\n'),
                          ('uid = 10001 if os.getuid() == 0 else os.getuid()', 'uid = os.getuid()')):
         if contenu.count(avant) != 1:
             raise RuntimeError('Adaptation de l’hôte simulé à revoir')

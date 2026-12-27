@@ -31,7 +31,8 @@ fi
 flock -w 5 9 || { echo "Restauration refusée : une mise à jour ou une autre opération est en cours. Rien n'a été changé." >&2; exit 75; }
 
 # Une reprise en attente a la priorité sur toute nouvelle restauration.
-[ ! -e data/backup/.vigie/reprise.json ] || exit 75
+[ ! -e data/backup/.vigie/reprise.json ] \
+  || { echo "Restauration refusée : une restauration précédente est en cours de reprise. Rien n'a été changé. Réessayez dans 5 minutes." >&2; exit 75; }
 psqlb() { docker compose exec -T db psql -X -U hub -q -v ON_ERROR_STOP=1 "$@"; }
 PROV=hub_restauration
 ANCIENNE=hub_remplacee

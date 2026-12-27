@@ -193,6 +193,18 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       await ouvrirPage(lg);
       assert.equal(await lien.count(), 0);
       assert.match(await main.innerText(), fr ? /expiré/ : /expired/);
+      // Réponses du vrai hub, puis de l’agent : une copie réussie n’est jamais montrée en échec.
+      for (const expires of [apres(-1), 0]) for (const action of ['backup', 'preview']) {
+        etat.task = archive(action, { state: 'failed', error: 'expired', expires });
+        await ouvrirPage(lg);
+        assert.match(await main.innerText(), fr ? /expiré/ : /expired/);
+        assert.equal(await main.locator('#sauv-progression').count(), 0);
+        assert.equal(await message.count(), 0);
+      }
+      // Une demande refusée avant de commencer reste un échec.
+      etat.task = archive('backup', { state: 'failed', step: 'wait', error: 'expired', expires: 0, metadata: null });
+      await ouvrirPage(lg);
+      assert.equal(await main.locator('#sauv-progression').count(), 1);
     });
     for (const [error, texte] of [['invalid', fr ? /endommagé/ : /damaged/],
       ['incomplete',fr ? /incomplète/ : /incomplete/], ['newer',fr ? /plus récente/ : /newer version/]]) {
@@ -362,7 +374,17 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
   }
   await cas('copie de nuit en échec, cause et date',async () => {
     const b = api['/api/v1/host'].state.inventory.backup;
-    Object.assign(b,{at_utc:'2025-11-27T05:30:00Z',reason:'space'});
+    // Textes écrits par deploy/host/rtkc-hub-backup.sh.
+    for (const error of ["rien n'est monté sur /mnt/nuit (clé USB ou partage débranché ?)",
+      'archive impossible à écrire dans /mnt/nuit (support en lecture seule ou plein ?)']) {
+      Object.assign(b,{at_utc:'2025-11-27T05:30:00Z',error});
+      await ouvrirPage('fr');
+      assert.match(await main.innerText(),/Vérifiez que le dossier de sauvegarde est accessible/,error);
+      assert.ok(!(await main.innerText()).includes('/mnt/nuit'));
+      await ouvrirPage('en');
+      assert.match(await main.innerText(),/Check that the backup folder is accessible/,error);
+    }
+    b.error = "plus d'espace sur le disque";
     await ouvrirPage('fr');
     const texte = await main.innerText();
     assert.match(texte,/2025/);

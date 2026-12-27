@@ -106,6 +106,7 @@ prendre_verrou() {
   flock -n 9 || { exec 9>&-; return 1; }
 }
 REFUS_MAJ="Refusé : le hub se met à jour (ou une restauration est en cours). Rien n'a été fait ; à redemander ensuite."
+REPRISE="$HUB_DIR/data/backup/.vigie/reprise.json" # restauration à terminer
 
 run_request() {
   local req faire refus=false tardive code=0
@@ -119,6 +120,8 @@ run_request() {
   faire=$req
   case "$req" in
     upgrade|prune|reboot) prendre_verrou || { refus=true; faire=refus; } ;;
+    # Reprise ratée : une mise à jour partirait d'une installation à moitié restaurée.
+    hub-update*) [ ! -e "$REPRISE" ] || { refus=true; faire=refus; } ;;
   esac
 
   # Le résultat est celui du programme, pas celui de « tail » : pipefail, dans le seul
@@ -144,7 +147,7 @@ run_request() {
     *)
       out="demande inconnue : $req"; ok=false ;;
   esac
-  case "$req" in
+  case "$faire" in
     hub-update*)
       [ "$code" = 0 ] || ok=false
       [ "$code" != 75 ] || refus=true # verrou de mise à jour déjà pris
@@ -185,6 +188,8 @@ if [ "${1:-}" = --sauvegarde ]; then sauvegarde_vigie; exit $?; fi
 RECHERCHE=false
 # Suivi resté « en cours » alors que personne ne tient le verrou : refermé.
 if prendre_verrou; then python3 -I "$HUB_DIR/deploy/suivi-maj.py" refermer "$D" 9>&- || true; exec 9>&-; fi
+# Une restauration coupée se termine avant toute demande (mise à jour, redémarrage…).
+if [ -e "$REPRISE" ]; then sauvegarde_vigie || true; fi
 run_request
 if [ -f "$HUB_DIR/deploy/host/sauvegarde-vigie.py" ]; then sauvegarde_vigie || true; fi
 python3 "$HUB_DIR/deploy/host/storage-smart.py" "$D" || true

@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Réglages et inventaire sur une arborescence temporaire, sans service ni base."""
+import datetime
+import gzip
 import importlib.util
+import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -57,6 +62,120 @@ class Agent(unittest.TestCase):
             self.a.parametres(contenu)
         self.assertEqual(self.a.etat['task'], {'setting': 'SMTP_URL'})
 
+    def test_dollar(self):
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        # Écriture dans .env, puis valeur que Compose donne au hub.
+        for texte, valeur in (('pa$$wd', 'pa$wd'), ('"pa$$wd"', 'pa$wd'), (r'"x\$y"', 'x$y'), (r'"x\\$$y"', r'x\$y'),
+                              ("'pa$$wd'", 'pa$$wd'), ('"it\'s$$5"', "it's$5"), (r'"a\"$$b"', 'a"$b')):
+            for _ in range(3):
+                (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nSMTP_URL=' + texte + '\n')
+                env = self.a.parametres(contenu)['.env'].decode()
+                texte = next(x for x in env.splitlines() if x.startswith('SMTP_URL='))[9:]
+                attendu = ('"' + valeur.replace('\\', '\\\\').replace('$', '$$') + '"' if "'" in valeur
+                           else "'" + valeur + "'")
+                self.assertEqual(texte, attendu)
+
+    def test_tunnel_eteint(self):
+        a, contenu = self.a, self.hub / 'data/backup/.vigie/travail/contenu'
+        cle = contenu / a.CLE
+        cle.parent.mkdir(parents=True)
+        cle.write_bytes(b'A' * 43 + b'=\n')
+        (contenu / 'data/wireguard').mkdir(parents=True)
+        (contenu / 'data/wireguard/peers.conf').write_text('# essai\n')
+        debut = 'DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nWG_ENABLE='
+        (contenu / '.env').write_text(debut + '1\n')
+        with self.assertRaisesRegex(a.Refus, 'tunnel'):
+            a.parametres(contenu)
+        with (self.hub / '.env').open('a') as f:
+            f.write('WG_ENABLE=1\n')
+        with self.assertRaisesRegex(a.Refus, 'tunnel'):
+            a.parametres(contenu)
+        (self.hub / '.env').write_text('DB_PASSWORD=local\nWG_ENABLE=0\n')
+        (contenu / '.env').write_text(debut + '0\n')
+        (contenu / 'manifeste.json').write_text(json.dumps({'sha256': {
+            x: '' for x in ('base.sql.gz', '.env', a.CLE, 'data/wireguard/peers.conf')}}))
+        a.WG.rmdir()  # Machine neuve, sans WireGuard.
+        a.JOURNAL.write_text(json.dumps({'avant': 'avant-restauration-20261226-220000', 'phase': 'arret'}))
+        a.poser()
+        self.assertIn('JWT_SECRET=jwt', (self.hub / '.env').read_text())
+        self.assertFalse(a.WG.exists())
+        garde = a.PRIVE / 'avant-restauration-20261226-220000/import' / a.CLE
+        self.assertEqual(garde.read_bytes(), cle.read_bytes())
+
+    def test_restauration_en_attente(self):
+        (self.hub / 'deploy').mkdir()
+        shutil.copy(SOURCE.parents[1] / 'restore.sh', self.hub / 'deploy')
+        (self.hub / 'copie.sql.gz').write_bytes(gzip.compress(b'-- PostgreSQL database dump complete\n'))
+        self.a.JOURNAL.touch()
+        r = subprocess.run(['bash', 'deploy/restore.sh', 'copie.sql.gz'], input='oui\n', text=True,
+                           capture_output=True, timeout=30)
+        self.assertEqual(r.returncode, 75)
+        self.assertIn('en cours de reprise', r.stderr)
+
+    def test_reprise_avant_demande(self):
+        # Vrai script de l'hôte. Les programmes de la machine sont remplacés par des doublures.
+        h = self.hub
+        shutil.copytree(SOURCE.parent, h / 'deploy/host')
+        shutil.copy(SOURCE.parents[1] / 'git-depot.sh', h / 'deploy')
+        shutil.copy(SOURCE.parents[1] / 'suivi-maj.py', h / 'deploy')
+        (h / 'deploy/host/sauvegarde-vigie.py').write_text(
+            "from pathlib import Path\n"
+            "j = Path('data/backup/.vigie/reprise.json')\n"
+            "with open('ordre', 'a') as f:\n"
+            "    print('reprise' if j.exists() else 'inventaire', file=f)\n"
+            "if Path('reprise-ratee').exists():\n"
+            "    raise SystemExit(1)\n"
+            "j.unlink(missing_ok=True)\n")
+        maj = h / 'deploy/update.sh'
+        maj.write_text('#!/bin/bash\necho maj >> ordre\n')
+        maj.chmod(0o700)
+        outils = h / 'outils'
+        outils.mkdir()
+        for nom in ('git', 'docker', 'apt-get', 'journalctl', 'systemctl', 'vcgencmd', 'smartctl', 'lsblk'):
+            (outils / nom).write_text('#!/bin/sh\nexit 1\n')
+            (outils / nom).chmod(0o700)
+        maintenant = datetime.datetime.now(datetime.timezone.utc)
+        def date(minutes):
+            return (maintenant + datetime.timedelta(minutes=minutes)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        (h / 'data/host/agent-installed').write_text('2020-01-01T00:00:00Z\n')
+
+        numeros = iter(range(9))
+
+        def demander(action):
+            for nom in ('ordre', 'data/host/action-result.json'):
+                (h / nom).unlink(missing_ok=True)
+            (h / 'data/host/request.json').write_text(json.dumps({
+                'action': action, 'id': date(next(numeros)), 'requested_at': date(0), 'requested_by': 'essai', 'not_after': date(10)}))
+            self.a.JOURNAL.touch()
+            r = subprocess.run(['bash', str(h / 'deploy/host/rtkc-hub-host.sh')], capture_output=True, text=True, timeout=60,
+                               env={'HUB_DIR': str(h), 'HOME': str(h), 'PATH': str(outils) + ':/usr/bin:/bin'})
+            ordre = (h / 'ordre').read_text().split() if (h / 'ordre').exists() else r.stderr
+            resultat = json.loads((h / 'data/host/action-result.json').read_text())
+            self.assertEqual(resultat['action'], action, r.stderr)
+            return ordre, resultat
+
+        ordre, resultat = demander('hub-update')
+        self.assertEqual(ordre, ['reprise', 'maj', 'inventaire'])
+        self.assertTrue(resultat['ok'])
+        # Reprise ratée, journal toujours là : aucune mise à jour, le reste passe.
+        (h / 'reprise-ratee').touch()
+        for action in ('hub-update', 'hub-update@v1.2.3'):
+            ordre, resultat = demander(action)
+            self.assertEqual(ordre, ['reprise', 'reprise'])
+            self.assertTrue(self.a.JOURNAL.exists())
+            self.assertFalse(resultat['ok'])
+            self.assertEqual(resultat['refus'], 'maj_en_cours')
+            self.assertIn("Rien n'a été fait", resultat['output'])
+        for nom in ('docker', 'apt-get', 'journalctl', 'systemctl'):
+            (outils / nom).write_text('#!/bin/sh\necho "' + nom + ' $1" >> appels\n')
+        for action, appel in (('upgrade', 'apt-get -y'), ('prune', 'docker image'), ('reboot', 'systemctl reboot')):
+            (h / 'appels').unlink(missing_ok=True)
+            _, resultat = demander(action)
+            self.assertTrue(resultat['ok'], action)
+            self.assertNotIn('refus', resultat)
+            self.assertIn(appel, (h / 'appels').read_text().splitlines())
+
     def test_espace(self):
         a = self.a
         a.etat.clear()
@@ -75,11 +194,27 @@ class Agent(unittest.TestCase):
         a = self.a
         (a.HOST / '.sauvegarde-tmp-exemple').write_bytes(b'incomplet')
         (a.HOST / 'autre').touch()
+        # Coupure pendant la pose : clés en clair à côté des réglages, dans tous les dossiers où l'agent écrit.
+        restes = [self.hub / 'data' / d / '.sauvegarde-tmp-cle' for d in
+                  ('tls', 'tls/essai', 'wireguard', 'caster-conf', 'decipede/sous', 'antex', 'updates')]
+        restes.append(a.WG / '.sauvegarde-tmp-cle')
+        for p in restes:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b'cle')
+            (p.parent / 'voisin').touch()
+        # Jamais à travers un lien.
+        ailleurs = self.hub / 'ailleurs'
+        ailleurs.mkdir()
+        (ailleurs / '.sauvegarde-tmp-cle').touch()
+        (self.hub / 'data/decipede/lien').symlink_to(ailleurs)
         for i in range(5):
             d = a.PRIVE / ('avant-' + str(i) * 32)
             d.mkdir()
             os.utime(d, (i + 1, i + 1))
         a.purger()
+        self.assertEqual([p for p in restes if p.exists()], [])
+        self.assertTrue(all((p.parent / 'voisin').exists() for p in restes))
+        self.assertTrue((ailleurs / '.sauvegarde-tmp-cle').exists())
         self.assertEqual([x.name for x in a.HOST.iterdir()], ['autre'])
         self.assertEqual(sorted(x.name for x in a.PRIVE.iterdir()), ['avant-' + str(i) * 32 for i in (2, 3, 4)])
 

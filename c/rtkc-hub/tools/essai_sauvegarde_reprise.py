@@ -15,7 +15,7 @@ import time
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import essai_sauvegarde_vigie as banc  # noqa: E402
-from hote_sauvegarde import environnement, passage  # noqa: E402
+from hote_sauvegarde import SERVICES, environnement, passage  # noqa: E402
 
 
 def interrompre(hub, phase):
@@ -81,6 +81,12 @@ def exercice(racine, pg, binaire, phase):
     if phase in ('backoffice', 'caster', 'ginan'):
         (hub / 'refuser-service').write_text(phase)
         passage(hub)
+    elif phase == 'caster-toujours':
+        (hub / 'refuser-service').write_text('caster toujours')
+        passage(hub)
+    elif phase == 'caster-boucle':
+        (hub / 'caster-en-boucle').write_text('0')
+        passage(hub)
     else:
         interrompre(hub, phase)
         if phase == 'pose':
@@ -103,12 +109,17 @@ def exercice(racine, pg, binaire, phase):
     banc.exiger(not banc.psql(pg, "SELECT datname FROM pg_database WHERE datname IN "
                               "('hub_restauration','hub_remplacee')"), 'Base temporaire restante')
     tentatives = (hub / 'services.log').read_text().splitlines().count('up backoffice caster')
-    attendu = 2 if phase in ('relance', 'backoffice', 'caster') else 1
+    attendu = 2 if phase in ('relance', 'backoffice', 'caster', 'caster-toujours', 'caster-boucle') else 1
     banc.exiger(tentatives == attendu, 'Nombre de tentatives de redémarrage incorrect')
     banc.exiger(not (hub / 'data/backup/.vigie/reprise.json').exists(), 'Journal de reprise encore actif')
     banc.exiger(tache['state'] == ('done' if apres else 'failed'), 'Résultat de la reprise')
     banc.exiger(tache['error'] == ('' if apres else 'rolled_back'), 'Résultat du retour arrière')
-    banc.exiger(tache['services'] == (['ginan'] if phase == 'ginan' else []), 'Avertissements')
+    en_cause = {'ginan': ['ginan'], 'caster-toujours': ['caster']}.get(phase, [])
+    banc.exiger(tache['services'] == en_cause, 'Avertissements')
+    # Les services arrêtés pour l'échange repartent tous, même quand le caster refuse toujours.
+    relances = {s for ligne in (hub / 'services.log').read_text().splitlines()
+                if ligne.startswith('up ') for s in ligne.split()[1:]}
+    banc.exiger(relances == set(SERVICES), 'Services restés arrêtés')
     if apres:
         avant = next(x for x in etat['nightly'] if x['kind'] == 'before_restore')
         banc.exiger(avant['settings'], 'Réglages absents de la copie de retour')
@@ -131,7 +142,8 @@ def main():
     banc.psql(pg, 'CREATE ROLE hub LOGIN CREATEDB')
     erreurs = []
     with tempfile.TemporaryDirectory(prefix='reprise-vigie.') as dossier:
-        for phase in ('arret', 'pose', 'echange', 'relance', 'backoffice', 'caster', 'ginan'):
+        for phase in ('arret', 'pose', 'echange', 'relance', 'backoffice', 'caster', 'ginan',
+                      'caster-toujours', 'caster-boucle'):
             banc.exiger(banc.grappe_jetable() == pg, 'Changement de grappe')
             banc.psql(pg, 'CREATE DATABASE hub OWNER hub')
             try:
