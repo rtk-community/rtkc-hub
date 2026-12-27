@@ -68,6 +68,16 @@
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
    "commit": "f90d0c1"
   },
+  "vigie_reception_jour": {
+   "ou": "true",
+   "raison": "continuité des corrections reçues des bases locales, par jour et par début d'incident (fiche de la base et Signal dans Vigie), tables de la migration 0197, écrites par le contrôle qualité du hub C seulement ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "08c66b27"
+  },
+  "vigie_reception_incident": {
+   "ou": "true",
+   "raison": "continuité des corrections reçues des bases locales, par jour et par début d'incident (fiche de la base et Signal dans Vigie), tables de la migration 0197, écrites par le contrôle qualité du hub C seulement ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "08c66b27"
+  },
   "traffic_heures": {
    "ou": "true",
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
