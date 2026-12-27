@@ -213,7 +213,12 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
      elle, le flux refuse l'étiquette) ;
    - le paragraphe « Installation rapide » du `README.md` : dire qu'une version existe et
      renvoyer au paragraphe 5 de cette page ;
-   - `c/rtkc-hub/VERSION`, seulement si le numéro change.
+   - `c/rtkc-hub/VERSION`, seulement si le numéro change ;
+   - **pour la version définitive qui suit des versions candidates** (`1.0.0` après
+     `1.0.0-rc.1`), lancez `tools/paquet/nouvelle-version.sh hub 1.0.0` : `VERSION` porte déjà
+     ce numéro et ne change pas, mais la rubrique « À venir » du journal devient
+     « Hub 1.0.0 — date ». L'outil l'accepte une seule fois, tant qu'aucune rubrique ne porte ce
+     numéro et si le journal cite une de ses candidates.
 2. **Vérifier que les essais sont verts** sur le commit de `main` qu'on va étiqueter (onglet
    « Actions »). Le flux de publication ne rejoue pas ces essais.
 3. **Faire un essai à blanc** : onglet « Actions » › « Publication » › « Run workflow », sur la

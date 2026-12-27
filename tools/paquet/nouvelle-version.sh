@@ -6,6 +6,9 @@
 #   tools/paquet/nouvelle-version.sh hub 1.0.1
 #   tools/paquet/nouvelle-version.sh hub 1.0.1 station 1.0.3 [--date AAAA-MM-JJ] [--essai]
 #
+# Version définitive après des candidates (1.0.0 après 1.0.0-rc.1) : donner le numéro déjà en place.
+# Accepté une seule fois ; seule la rubrique du journal change (docs/publication.md, paragraphe 4).
+#
 # --essai : montre la rubrique qui serait écrite, sans rien changer. Rien n'est commité ni publié :
 # relire, commiter, puis tools/paquet/journal-publication.py (notes de version, entrée du canal).
 # Le fichier SHA256SUMS d'une version du hub et sa signature sont écrits par le flux de publication
