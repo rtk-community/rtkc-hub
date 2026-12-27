@@ -101,6 +101,9 @@ int main(int argc, char **argv)
 		setlocale(LC_CTYPE, "");
 	mh_log_init();
 	static mh_app app;
+	struct timespec lancement;
+	if (clock_gettime(CLOCK_MONOTONIC, &lancement) == 0)
+		app.lancement_s = lancement.tv_sec;
 	char err[512] = "";
 	if (mh_config_from_env(&app.cfg, err, sizeof err) != 0) {
 		fprintf(stderr, "Error: %s\n", err);

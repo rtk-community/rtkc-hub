@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Station C, Hub C, caster, PostgreSQL, client TLS et témoin. Pile jetable de #132."""
+"""Station C, Hub C, caster, PostgreSQL, client TLS et témoin. Pile locale jetable."""
 import argparse
 import contextlib
 import http.client
@@ -75,7 +75,7 @@ reports = false
     p.lancer('station', binaire, '--config', p.dossier / 'station.toml')
 
 
-def exercice(pile, banc, p, binaire, aval):
+def exercice(pile, p, binaire, aval):
     admin = pile.api('/api/v1/auth/login', dict(username='admin', password=p.env['ADMIN_PASSWORD']))['token']
     base = pile.api('/api/v1/bases', dict(mountpoint=POINT, lat=45.0, lon=3.0, qc_enabled=True), admin)
     route = 'bases/TEMOIN/receivers?continuity=true'
@@ -120,7 +120,7 @@ def exercice(pile, banc, p, binaire, aval):
             entree.sendall(paquet(gps(time.time(), 18)))
             time.sleep(.1)
             try:
-                rover = fin.enter_context(banc.connecter(p, POINT))
+                rover = fin.enter_context(pile.connecter(p, POINT))
                 break
             except RuntimeError:
                 continue
@@ -130,8 +130,18 @@ def exercice(pile, banc, p, binaire, aval):
         ref = fin.enter_context(os.fdopen(wr, 'wb', buffering=0))
         with os.fdopen(rd, 'rb') as lecture:
             obs = subprocess.Popen([sys.executable, '-I', '-B', str(ICI / 'suivi.py'), '--point', POINT,
-                                    '--station', '23', '--hz', '10', '--reference-fd', str(lecture.fileno()),
-                                    '--postgres'], env=p.env, stdin=subprocess.PIPE, pass_fds=(lecture.fileno(),))
+                                    '--station', '23', '--hz', '10', '--reference-fd', str(lecture.fileno())],
+                                   env={'PATH': os.environ['PATH']}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   pass_fds=(lecture.fileno(),))
+        bilans = []
+
+        def collecter():
+            with obs.stdout:
+                for ligne in obs.stdout:
+                    bilans.append(json.loads(ligne))
+
+        collecte = threading.Thread(target=collecter)
+        collecte.start()
         stop = threading.Event()
 
         # Le scénario aval ne modifie que les trames synthétiques déjà lues
@@ -180,11 +190,13 @@ def exercice(pile, banc, p, binaire, aval):
                     entree.sendall(trame)
                 if i >= 65 and i % 50 == 15:
                     r = api(pile, route, users['operator'])
-                    w = r['witness']['principal']
+                    if not bilans:
+                        continue
+                    w = bilans[-1]
                     etats.append(w['etat'])
                     print(i, w['etat'], w['recues'], w['pertes'], flush=True)
                     if aval:
-                        hub = r['witness'].get('hub', {})
+                        hub = (r.get('witness') or {}).get('hub', {})
                         if hub.get('etat') == 'ok' and hub.get('id') == 23 and hub.get('pas') == 100:
                             if depart is None:
                                 depart = (i // 50 + 1) * 50
@@ -199,7 +211,7 @@ def exercice(pile, banc, p, binaire, aval):
                         break
             if aval:
                 assert divergence and len(traitees) == len(set(traitees)) == 103
-                assert r['origine_mois'] == 'hub' and r['witness']['hub']['etat'] == 'ok'
+                assert set(r['witness']) == {'hub'} and r['witness']['hub']['etat'] == 'ok'
             assert 'fige' in etats and 'pertes' in etats and etats[-1] == 'ok'
             jalons = ('first_rover', 'first_source', 'first_telemetry', 'last_use')
             print({k: bool(r[k]) for k in jalons}, flush=True)
@@ -210,43 +222,38 @@ def exercice(pile, banc, p, binaire, aval):
                     cles = ('requests', 'telemetry_sent', 'telemetry_refused', 'state', 'last_error_code')
                     print({k: etat.get(k) for k in cles})
             assert all(r[k] for k in jalons)
-            assert r['samples'][0]['disk'] is not None
-            externe = r['months_external'] if r['origine_mois'] == 'hub' else r['months']
-            assert sum(x['pertes'] or 0 for x in externe) == 103
-            if r['origine_mois'] == 'hub':
-                assert all(x['comparees'] == 0 for x in r['months'])
-            assert any(x['code'] == 'fige' and x['canal'] == 'principal' for x in r['history'])
-            assert any(x['code'] == 'station_token_issued' for x in r['history'])
+            disque = r['samples'][0].get('disk')
+            assert disque is None or 0 <= disque <= 100
+            pertes = sum(x['pertes'] or 0 for x in bilans)
+            assert pertes == 103, pertes
+            assert 'months_external' not in r and r['months']
             owner = api(pile, route, users['owner'])
             assert owner['operator'] is False and 'station_token_issued' not in str(owner)
-            print(json.dumps(dict(etats=etats, mois=externe, telemetrie=True, droits=True)))
+            print(json.dumps(dict(etats=etats, pertes=pertes, disque=disque is not None, telemetrie=True, droits=True)))
         finally:
             stop.set()
             rover.shutdown(socket.SHUT_RDWR)
             client.join(timeout=5)
             obs.stdin.close()
             assert obs.wait(timeout=12) == 0
+            collecte.join(timeout=3)
+            assert not collecte.is_alive() and not client.is_alive()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--banc', type=Path, required=True, help='scripts/endurance de la PR #132')
     ap.add_argument('--station', type=Path, required=True, help='binaire C de la Station')
     ap.add_argument('--aval', action='store_true', help='défaut simulé uniquement après le client TLS')
     args = ap.parse_args()
     if os.getuid() == 0 or {n for _, n in socket.if_nameindex()} != {'lo'}:
         raise RuntimeError('compte non privilégié et boucle locale seule requis')
-    sys.path.insert(0, str(args.banc.resolve()))
-    import banc
-    import pile
-    pile.RACINE = ICI.parents[1]
-    pile.CASTER = pile.RACINE / 'target/caster-c23/caster'
+    import pile_locale as pile
     with tempfile.TemporaryDirectory() as dossier:
         p = pile.Pile(Path(dossier))
         p.env.update(HUB_TLS_BIND='127.0.0.1:18443', HUB_TLS_SANS='127.0.0.1')
         try:
             p.demarrer()
-            exercice(pile, banc, p, args.station.resolve(), args.aval)
+            exercice(pile, p, args.station.resolve(), args.aval)
         finally:
             p.fermer()
 

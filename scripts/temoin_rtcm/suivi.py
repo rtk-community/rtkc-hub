@@ -9,7 +9,6 @@ from pathlib import Path
 import queue
 import re
 import selectors
-import subprocess
 import sys
 import threading
 import time
@@ -192,15 +191,6 @@ class Temoin:
                                          'crc', 'incompletes', 'station', 'hors_delai', 'repetitions')})
 
 
-def enregistrer(point, role, t, bilan):
-    # L'environnement libpq appartient au service local. Aucun secret en argument.
-    sql = "SELECT vigie_deposer(:'mp', :'role', :'t'::bigint, :'b'::jsonb);"
-    subprocess.run(['psql', '-Xqw', '-v', 'ON_ERROR_STOP=1', '-v', 'mp=' + point,
-                    '-v', 'role=' + role, '-v', 't=' + str(t), '-v', 'b=' + json.dumps(bilan)],
-                   input=sql, text=True, check=True, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL, timeout=4)
-
-
 def lire_flux(args, file):
     temoin = Temoin(args.station, args.hz, args.gps_utc, args.reference_fd is not None)
     with selectors.DefaultSelector() as sel:
@@ -220,7 +210,7 @@ def lire_flux(args, file):
                     try:
                         file.put_nowait((fin - FENETRE, bilan))
                     except queue.Full:
-                        print('Stockage en retard, fenêtre non mesurée.', file=sys.stderr)
+                        print('Lecture en retard, fenêtre non mesurée.', file=sys.stderr)
                 elif abs(now - debut - FENETRE) > .25 and now - debut > FENETRE:
                     temoin = Temoin(args.station, args.hz, args.gps_utc, args.reference_fd is not None)
                 fin = (int(unix) // FENETRE + 1) * FENETRE
@@ -241,9 +231,7 @@ def main():
     p.add_argument('--station', required=True, type=int)
     p.add_argument('--hz', required=True, type=int, choices=(1, 2, 5, 10, 20))
     p.add_argument('--gps-utc', type=int, default=18)
-    p.add_argument('--role', choices=('principal', 'secours'), default='principal')
     p.add_argument('--reference-fd', type=int)
-    p.add_argument('--postgres', action='store_true', help='déposer les mesures dans PostgreSQL')
     args = p.parse_args()
     if (not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}', args.point) or not 0 <= args.station <= 4095
             or not 0 <= args.gps_utc <= 60 or (args.reference_fd is not None and args.reference_fd < 3)):
@@ -253,13 +241,7 @@ def main():
     def sortir():
         while (item := file.get()) is not None:
             t, bilan = item
-            if not args.postgres:
-                print(json.dumps(dict(debut=t, **bilan)), flush=True)
-                continue
-            try:
-                enregistrer(args.point, args.role, t, bilan)
-            except (OSError, subprocess.SubprocessError):
-                print('Dépôt impossible, fenêtre non mesurée.', file=sys.stderr)
+            print(json.dumps(dict(point=args.point, debut=t, **bilan)), flush=True)
 
     travail = threading.Thread(target=sortir)
     travail.start()

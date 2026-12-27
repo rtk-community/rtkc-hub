@@ -189,6 +189,10 @@ static PGresult *simulated_sql(mh_db *db, const char *sql, int count, const char
 			pthread_cond_wait(&cv, &porte);
 		pthread_mutex_unlock(&porte);
 	} else if (plusieurs) {
+		if (strstr(sql, "INSERT INTO stream_qc ")) {
+			assert(count == 24);
+			assert((v[23] == nullptr) == !strcmp(v[0], "DEMO1"));
+		}
 		if (strstr(sql, "INSERT INTO stream_qc ") && !strcmp(v[0], "DEMO0")) {
 			pthread_mutex_lock(&porte);
 			entre = true;
@@ -201,8 +205,9 @@ static PGresult *simulated_sql(mh_db *db, const char *sql, int count, const char
 		assert(count == 5 && atoll(v[4]) == ORIGINE + 60000);
 	} else if (strstr(sql, "INSERT INTO stream_qc ")) {
 		unsigned i = sim.written;
-		assert(i < 12 && count == 23 && !strcmp(v[1], "10") && !strcmp(v[0], "QC"));
+		assert(i < 12 && count == 24 && !strcmp(v[1], "10") && !strcmp(v[0], "QC"));
 		assert(strstr(sql, "to_timestamp($23::bigint / 1000.0)"));
+		assert(v[23] && strstr(v[23], "\"etat\""));
 		int64_t date = atoll(v[22]) - ORIGINE;
 		if (sql_ms < date)
 			sql_ms = date;
@@ -286,7 +291,7 @@ static void scenario(int64_t delay, enum mode mode)
 {
 	static mh_qc_analyzer a;
 	static mh_sky sky;
-	target t = {.mp = "QC"};
+	target t = {.mp = "QC", .origin = "local"};
 	memset(&sim, 0, sizeof sim);
 	sim.delay = delay;
 	sim.mode = mode;
@@ -370,6 +375,7 @@ static void fermeture_commune(void)
 	for (size_t i = 0; i < 2000; i++) {
 		snprintf(noms[i], sizeof noms[i], "DEMO%zu", i);
 		ensemble[i].mp = noms[i];
+		ensemble[i].origin = i == 1 ? "remote" : "local";
 		enfiler((ecriture){.t = &ensemble[i], .capture = 10000});
 	}
 	for (size_t i = 0; i < 2000; i++)
@@ -423,7 +429,7 @@ int main(void)
 	scenario(5000, MULTIPLE);
 	scenario(60000, NORMAL);
 	/* Saturation déterministe, sans démarrer de consommateur. */
-	target t = {.mp = "QC"};
+	target t = {.mp = "QC", .origin = "local"};
 	file_qc *f = &file;
 	f->fin = false;
 	uint64_t pertes = f->perdues[0];

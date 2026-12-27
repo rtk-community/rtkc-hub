@@ -31,7 +31,10 @@
       puces: [["all", "Toutes"], ["on", "Suivies"], ["off", "Non suivies"], ["issue", "À regarder"]],
       basesN: function (n, x) { return x + (n > 1 ? " bases" : " base"); },
       tetes: ["Base", "Verdict", "Sat. G · E · R · C", "C/N0", "Pertes", "Cadence", "Salves conformes", "Score"],
-      verdicts: { off: "non suivie", quar: "quarantaine", muette: "muette", geo: "sans géométrie", pertes: "pertes de verrouillage", cadence: "cadence irrégulière", bon: "bon" },
+      verdicts: { fige: "flux figé", silence: "corrections interrompues", retard: "corrections en retard",
+        lacunes: "corrections manquantes", horloge: "horloge à vérifier", invalide: "données inutilisables",
+        degrade: "réception dégradée", inconnu: "réception inconnue", attente: "prochaine correction attendue",
+        mesure: "mesure en cours", irregulier: "réception irrégulière", off: "non suivie", quar: "quarantaine", muette: "muette", geo: "sans géométrie", pertes: "pertes de verrouillage", cadence: "cadence irrégulière", bon: "bon" },
       parMin: " / min", gigue: "gigue", sat: "sat.", score: "score",
       sansT: "Aucune base sur ce hub", sansX: "Reliez une première base (Bases › Liste et carte), puis suivez-la : ses mesures paraîtront ici.",
       demoT: "Pas de mesures en mode démonstration", demoX: "Les bases montrées ailleurs sont fictives : elles n’envoient aucun signal. Les mesures paraîtront ici avec la première vraie base suivie.",
@@ -105,7 +108,10 @@
       puces: [["all", "All"], ["on", "Followed"], ["off", "Not followed"], ["issue", "To check"]],
       basesN: function (n, x) { return x + (n === 1 ? " base" : " bases"); },
       tetes: ["Base", "Verdict", "Sats G · E · R · C", "C/N0", "Losses", "Rate", "Compliant bursts", "Score"],
-      verdicts: { off: "not followed", quar: "quarantine", muette: "silent", geo: "no geometry", pertes: "loss of lock", cadence: "irregular rate", bon: "good" },
+      verdicts: { fige: "frozen stream", silence: "corrections interrupted", retard: "late corrections",
+        lacunes: "missing corrections", horloge: "check clock", invalide: "unusable data",
+        degrade: "degraded reception", inconnu: "reception unknown", attente: "awaiting next correction",
+        mesure: "measuring", irregulier: "irregular reception", off: "not followed", quar: "quarantine", muette: "silent", geo: "no geometry", pertes: "loss of lock", cadence: "irregular rate", bon: "good" },
       parMin: " / min", gigue: "jitter", sat: "sats", score: "score",
       sansT: "No base on this hub", sansX: "Connect a first base (Bases › List and map), then follow it: its measurements will show here.",
       demoT: "No measurements in demo mode", demoX: "The bases shown elsewhere are made up: they send no signal. Measurements will show here with the first real base followed.",
@@ -190,6 +196,11 @@
   // Verdict d'une base (monIssue) : suivie mais muette, sans géométrie, avec
   // pertes, cadence irrégulière (gigue > 0,1 s ou moins de 80 % de salves conformes).
   function verdict(b) {
+    var c = b.continuite;
+    if (["fige", "silence", "invalide"].includes(c)) { return [c, "err"]; }
+    if (c === "pertes") { return ["lacunes", "err"]; }
+    if (["retard", "degrade", "horloge", "irregulier"].includes(c)) { return [c, "warn"]; }
+    if (["attente", "mesure", "inconnu"].includes(c)) { return [c, "mut"]; }
     if (!b.followed) { return b.state === "quarantine" ? ["quar", "mut"] : ["off", "mut"]; }
     if (!frais(b)) { return ["muette", "err"]; }
     if (!num(b.n_geo)) { return ["geo", "warn"]; }
@@ -198,7 +209,14 @@
     if ((j !== null && j > 0.1) || (p !== null && p < 0.8)) { return ["cadence", "warn"]; }
     return ["bon", j === null || p === null || num(b.slips) === null ? "mut" : "ok"];
   }
-  function aRegarder(b) { return b.followed && verdict(b)[0] !== "bon"; }
+  function aRegarder(b) {
+    var v = verdict(b);
+    return v[1] === "err" || v[1] === "warn" || (b.followed && v[0] === "inconnu");
+  }
+  function fiche(b, l) {
+    return b.continuite ? ' <a data-trajet-base href="base.html#' + encodeURIComponent(b.mountpoint) +
+      '/qualite">' + (l === "en" ? "View base" : "Fiche") + "</a>" : "";
+  }
   function garde(b, f) {
     return f === "all" || (f === "on" && b.followed) || (f === "off" && !b.followed) || (f === "issue" && aRegarder(b));
   }
@@ -253,7 +271,7 @@
       if (!b.followed) { n.off++; return; }
       n.on++;
       var etat = verdict(b);
-      if (etat[0] !== "bon") { n.issue++; }
+      if (aRegarder(b)) { n.issue++; }
       if (etat[1] === "mut") { complet = false; }
     });
     var bilan = n.on ? '<div class="bilan-page" data-etat="' + (n.issue ? "warn" : complet ? "ok" : "") + '">' +
@@ -314,13 +332,13 @@
     if (!v.length) { corps = d.liste.length ? VB.vide("vide", t.videT, t.videX) : sansListe(t, d); } else if (VB.tel()) {
       corps = v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg);
-        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", VB.pill(vd[1], t.verdicts[vd[0]]),
+        return VB.ligneTel(VB.on(function () { choisir(b.mountpoint); }) + '<a href="#" class="signal-base" style="font-family:' + MONO + '">' + VB.esc(b.mountpoint) + "</a>", VB.pill(vd[1], t.verdicts[vd[0]]) + fiche(b, l),
           t.sat + " " + satsSys(b) + " · C/N0 " + (cn === null ? "—" : VB.nb(cn, 0, l)) + " · " + t.score + " " + scoreTel(b, vd, l));
       }).join("");
     } else {
       corps = VB.tableau(t.tetes, v.map(function (b) {
         var vd = verdict(b), cn = num(b.cnr_avg), ps = num(b.pattern_share);
-        return '<tr><td class="m">' + VB.esc(b.mountpoint) + "</td><td>" + VB.pill(vd[1], t.verdicts[vd[0]]) + '</td><td class="m">' + satsSys(b) +
+        return '<tr><td class="m">' + VB.esc(b.mountpoint) + "</td><td>" + VB.pill(vd[1], t.verdicts[vd[0]]) + fiche(b, l) + '</td><td class="m">' + satsSys(b) +
           '</td><td class="m">' + (cn === null ? "—" : VB.nb(cn, 0, l)) + '</td><td class="m">' + pertes(b, t, l) + '</td><td class="m">' + cadence(b, t, l) +
           '</td><td class="m">' + (b.at ? pct(ps, l) : "—") + '</td><td class="m">' + scoreCellule(b, vd, l) + "</td></tr>";
       }), 900);
@@ -643,13 +661,54 @@
     });
   }
 
+  // Une lecture groupée par page, sans relire le ciel ni les statistiques.
+  var tour = 0, prochain;
+  function reception(main, d, outils) {
+    clearTimeout(prochain);
+    var numero = ++tour;
+    if (!operateur(d.me) || Vigie.demo() || !window.VigieContinuite) { return; }
+    function visible() { return numero === tour && main.isConnected && CTX.d === d; }
+    async function lireTrajets() {
+      if (!visible()) { return; }
+      if (!document.hidden) {
+        var debut = Date.now(), rep = await outils.api("/api/v1/bases-live?continuity=true")
+          .catch(function () { return null; });
+        if (!visible()) { return; }
+        var codes = window.VigieContinuite.reseau(rep, Math.max(0, Date.now() - debut)), change = false;
+        d.liste.forEach(function (b) {
+          var code = codes.get(b.mountpoint) || (b.continuite && (!rep || !rep.items) ? "inconnu" : null);
+          if (code && rep && rep.caster_up === false && code === "ok") { code = "inconnu"; }
+          if (b.continuite !== code) { b.continuite = code; change = true; }
+        });
+        d.derniereLecture = Date.now();
+        if (change) {
+          var actif = document.activeElement, id = actif && actif.id;
+          var lien = actif && actif.hasAttribute("data-trajet-base") && actif.href;
+          var position = id === "sg-q" ? actif.selectionStart : null;
+          rendre();
+          var cible = id && main.querySelector("#" + CSS.escape(id));
+          if (lien) {
+            cible = Array.from(main.querySelectorAll("[data-trajet-base]")).find(function (x) { return x.href === lien; });
+          }
+          if (cible) {
+            cible.focus({ preventScroll: true });
+            if (position !== null) { cible.setSelectionRange(position, position); }
+          }
+        }
+      }
+      if (visible()) { prochain = setTimeout(lireTrajets, 10000); }
+    }
+    prochain = setTimeout(lireTrajets, Math.max(0, (d.derniereLecture || 0) + 10000 - Date.now()));
+  }
+
   function brancher(main, d, outils) {
     if (!suivi) { suivi = true; VB.suivreLargeur(outils.rendre); }
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
+    reception(main, d, outils);
     var lignes = main.querySelectorAll(".signal-liste tbody tr");
     lignes.forEach(function (tr, i) {
-      tr.addEventListener("click", function () { if (CTX.lignes[i]) { choisir(CTX.lignes[i]); } });
+      tr.addEventListener("click", function (ev) { if (!ev.target.closest("a") && CTX.lignes[i]) { choisir(CTX.lignes[i]); } });
     });
     var base = main.querySelector("#sg-base");
     if (base) { base.addEventListener("change", function () { if (base.value) { choisir(base.value); } }); }

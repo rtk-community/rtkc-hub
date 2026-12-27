@@ -162,6 +162,12 @@
     "requise": true
    },
    {
+    "ou": "version = 197 AND description = 'vigie continuite'",
+    "raison": "migration 0197 du suivi des corrections dans Vigie, propre au lecteur C.",
+    "commit": "08c66b2",
+    "requise": true
+   },
+   {
     "ou": "version = 196 AND description = 'liaison station'",
     "raison": "migration 0196 du contrat 20, postérieure au témoin. Exiger exactement une ligne.",
     "commit": "6b6f01b",

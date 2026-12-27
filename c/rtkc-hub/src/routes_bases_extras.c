@@ -36,6 +36,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "alti_hub.h"
 #include "bases_hauteur.h"
@@ -279,6 +280,19 @@ void mh_h_c_seul_bases_receivers(mh_ctx *c)
 		goto done;
 	if (u.role == MH_ROLE_OWNER && mh_bases_check_owner(c, db, &u, mp, mpl) != 0)
 		goto done;
+	const char *v1[1] = {mp};
+	PGresult *r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1", 1, v1, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto done;
+	}
+	bool connue = PQntuples(r) == 1;
+	PQclear(r);
+	if (!connue) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		goto done;
+	}
 	mh_qfield suivi = {.name = "continuity", .type = MH_Q_BOOL};
 	if (mh_query(c, &suivi, 1) != 0)
 		goto done;
@@ -301,21 +315,18 @@ void mh_h_c_seul_bases_receivers(mh_ctx *c)
 		}
 		char id[32];
 		mh_i64s(u.id, id);
-		const char *p[] = {mp, u.role >= MH_ROLE_OPERATOR ? "true" : "false", id};
-		mh_json_reply(c, mh_q(db, "SELECT vigie_continuite($1,$2::boolean,$3::bigint)", 3, p, nullptr));
-		goto done;
-	}
-	const char *v1[1] = {mp};
-	PGresult *r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1", 1, v1, nullptr);
-	if (!mh_db_ok(r)) {
-		mh_db_error(c, r);
-		PQclear(r);
-		goto done;
-	}
-	bool connue = PQntuples(r) == 1;
-	PQclear(r);
-	if (!connue) {
-		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		struct timespec maintenant;
+		bool demarre = c->app->lancement_s && clock_gettime(CLOCK_MONOTONIC, &maintenant) == 0 &&
+				maintenant.tv_sec - c->app->lancement_s < 180;
+		const char *p[] = {mp, u.role >= MH_ROLE_OPERATOR ? "true" : "false", id, demarre ? "true" : "false"};
+		PGresult *trajet = mh_q(db, "SELECT vigie_continuite($1,$2::boolean,$3::bigint)"
+					" || jsonb_build_object('starting',$4::boolean)", 4, p, nullptr);
+		if (mh_db_ok(trajet) && (!PQntuples(trajet) || PQgetisnull(trajet, 0, 0))) {
+			PQclear(trajet);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		} else {
+			mh_json_reply(c, trajet);
+		}
 		goto done;
 	}
 	char owner[32];

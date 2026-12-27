@@ -10,7 +10,7 @@
  * chaque appel ; rien n'est gardé ni écrit. Aucune donnée personnelle. Mêmes droits que GET
  * /api/v1/bases : tout compte connecté ; un propriétaire ne voit que ses bases.
  *
- *   ?continuity=true   ensemble des points appairés, équipe uniquement, sans filtre
+ *   ?continuity=true   toutes les bases locales actives, dégradées ou en validation, équipe uniquement, sans filtre
  *   ?live=true|false   seulement les bases qui diffusent, ou seulement les muettes
  *   ?origin=…          comme /api/v1/bases
  *

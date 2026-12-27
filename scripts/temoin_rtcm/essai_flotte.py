@@ -29,7 +29,7 @@ def essai(pile, p, station):
             equipe = token
         else:
             api(pile, route, token, attendu=(403, 404))
-    assert not api(pile, route, equipe)['items']
+    assert {x['mp'] for x in api(pile, route, equipe)['items']} == {'END1', 'END2'}
     p.commande('psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-f', str(ICI / 'test_reseau.sql'))
     assert 'bases_total' in api(pile, 'bases-live', equipe)
     base = pile.api('/api/v1/bases', dict(mountpoint='TEMOIN', lat=45.0, lon=3.0, qc_enabled=True), admin)
@@ -45,24 +45,12 @@ def essai(pile, p, station):
         demarrer_station(pile, p, station, admin, base['source_credentials']['password'])
         entree = fin.enter_context(port.accept()[0])
         entree.settimeout(3)
-        # Données de confirmation fictives du cluster éphémère. Deux pipelines,
-        # une invitation en attente, aucun identifiant dans les résultats Vigie.
-        sql("""INSERT INTO station_cles(station_pub,pipeline,mountpoint) VALUES
-                ('fictif','un','TEMOIN'),('fictif','deux','END1');
-               INSERT INTO station_invitation_batches(id,body_sha256) VALUES ('banc','fictif');
-               INSERT INTO station_invitations(id,batch_id,station_id,mountpoint,secret_sha256,scopes,state,expires_at)
-                 VALUES ('banc','banc','fictif','END2','fictif','{}','claimed',now()+interval '1 hour');""")
-        for mp in ('END1', 'END2'):
-            api(pile, f'bases/{mp}/station-tokens', admin, dict(scopes=['status:read']))
-        sql("""UPDATE station_invitations SET token_id=(SELECT token_id FROM station_tokens
-               WHERE mountpoint='END2' LIMIT 1) WHERE id='banc'""")
-
         def points():
             doc = api(pile, route, equipe)
             assert all(x not in str(doc) for x in ('token_id', 'station_pub', 'fictif', 'password'))
             return {x['mp']: x for x in doc['items']}
 
-        assert set(points()) == {'END1', 'TEMOIN'}
+        assert set(points()) == {'END1', 'END2', 'TEMOIN'}
         # Aucun compte ni client rover supplémentaire. Attendre la découverte
         # de la base par le processus gnss-qc puis retirer 3 époques à 10 Hz.
         debut = time.monotonic()
@@ -78,11 +66,11 @@ def essai(pile, p, station):
             if k not in (30, 31, 32):
                 entree.sendall(paquet(date % SEMAINE))
             if i == 100:
-                sql("UPDATE station_invitations SET state='confirmed' WHERE id='banc'")
-                assert 'END2' in points()
+                sql("UPDATE bases SET state='archived' WHERE mountpoint='END2'")
+                assert 'END2' not in points()
             if i == 200:
-                sql("UPDATE station_cles SET revoked_at=now() WHERE mountpoint='END1'")
-                assert 'END1' not in points()
+                sql("UPDATE bases SET state='active' WHERE mountpoint='END2'")
+                assert 'END2' in points()
             if i % 20:
                 continue
             lignes = points()
@@ -98,7 +86,7 @@ def essai(pile, p, station):
             if k >= 520 and v['etat'] == 'ok':
                 break
         assert depart is not None
-        assert (v['station'], v['pas']) == (23, 100)
+        assert (v['id'], v['pas']) == (23, 100)
         assert any(e['etat'] == 'fige' for e in etats)
         assert any(e['lacunes'] == 3 for e in etats)
         assert any(e['lacunes'] == 230 for e in etats)
@@ -108,24 +96,19 @@ def essai(pile, p, station):
         assert p.sql("SELECT count(*) FROM sessions WHERE mountpoint='TEMOIN' AND kind='client'") == 0
         assert p.sql("SELECT count(*) FROM sessions WHERE mountpoint='TEMOIN' AND kind='hub'") > 0
         print('Le lecteur QC est classé Hub, aucun rover client compté sur le point de montage.')
-        assert detail['origine_mois'] == 'hub' and detail['months'][0]['observe'] >= 50
-        sql("""UPDATE station_invitations SET state='revoked' WHERE id='banc';
-               UPDATE station_cles SET revoked_at=now() WHERE mountpoint='TEMOIN'""")
-        assert not points()
+        assert set(detail['witness']) == {'hub'} and sum(x['observe'] for x in detail['months']) >= 50
+        sql("UPDATE bases SET state='quarantine' WHERE mountpoint='TEMOIN'")
+        assert set(points()) == {'END1', 'END2'}
         print('Reprise, 3 + 230 époques manquantes estimées, ajout et retrait à chaud, droits OK')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--banc', type=Path, required=True)
     parser.add_argument('--station', type=Path, required=True)
     args = parser.parse_args()
     if os.getuid() == 0 or {n for _, n in socket.if_nameindex()} != {'lo'}:
         raise RuntimeError('compte non privilégié et boucle locale seule requis')
-    sys.path.insert(0, str(args.banc.resolve()))
-    import pile
-    pile.RACINE = ICI.parents[1]
-    pile.CASTER = pile.RACINE / 'target/caster-c23/caster'
+    import pile_locale as pile
     with tempfile.TemporaryDirectory() as dossier:
         p = pile.Pile(Path(dossier))
         p.env.update(HUB_TLS_BIND='127.0.0.1:18443', HUB_TLS_SANS='127.0.0.1')

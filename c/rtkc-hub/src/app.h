@@ -20,6 +20,7 @@
 struct mh_db_pool;
 
 typedef struct mh_app {
+	int64_t lancement_s; /* horloge monotone du processus HTTP */
 	mh_config cfg;
 	struct mh_db_pool *db;
 	const char *version; /* comme CARGO_PKG_VERSION du hub Rust */

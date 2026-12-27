@@ -439,6 +439,11 @@
   }
   // Lance les lots voulus qui ne sont pas encore partis (sans effet pour les autres) : à l'ouverture, à
   // l'arrivée du compte et des récepteurs (lots qui en dépendent), au changement d'onglet.
+  function trajetLocal(d) {
+    return d.b && !d.b.demo && d.b.origin === "local" &&
+      ["active", "degraded", "validation"].includes(d.b.state) &&
+      (DROITS[d.me.role] >= 2 || d.me.role === "owner") && !!window.VigieContinuite;
+  }
   function lancer(api, d) {
     var S = d.suivi, e = encodeURIComponent(d.mp), B = "/api/v1/bases/" + e, role = d.me.role;
     // quoi : une adresse, une liste d'adresses, ou null (rien à lire pour ce compte).
@@ -455,6 +460,7 @@
     vouloir();
     lot("rc", B + "/receivers", function (r) { d.rc = r && Array.isArray(r.receivers) ? r.receivers : []; });
     lot("ev", B + "/events?limit=100", function (r) { d.ev = r || { events: [] }; });
+    if (!S.parti.live) { S.depart = Date.now(); }
     lot("live", "/api/v1/bases-live?mountpoints=" + e, function (r) { S.live = r; });
     lot("ext", "/api/v1/bases-extras?mountpoints=" + e, function (r) {
       var ext = null;
@@ -468,6 +474,9 @@
         d.mvLu = !!r; d.mvSeuils = r ? r.thresholds : null;
         d.mv = r && Array.isArray(r.items) ? r.items.filter(function (x) { return x.mountpoint === d.mp; })[0] || null : null;
       });
+    }
+    if (trajetLocal(d)) {
+      lot("trajet", B + "/receivers?continuity=true", function (r) { S.trajet = r; });
     }
     if (S.moi) {
       var staff = DROITS[role] >= 2, suit = staff || role === "owner";
@@ -530,6 +539,7 @@
     var tete = Promise.all([moi, base]).then(function (r) {
       if (!r[1]) { return { mp: mp, inconnue: true, me: d.me }; }
       d.b = r[1];
+      lancer(api, d);
       return d;
     });
     if (relecture) { return tete.then(function (x) { return x.b ? finir(d) : x; }); }
@@ -1481,7 +1491,10 @@
       // Base en pause : le bouton dépend de l'état d'avant la pause (évènements), il attend leur lecture.
       (b.state !== "archived" && !(b.state === "quarantine" && manque(d, "ev")) ? VB.on(pause) + VB.btn(b.state === "quarantine" ? (reprise(d) === "validation" ? t.revalider : t.reprendre) : t.pause, b.state === "quarantine" ? "check" : "pause") : "") : "");
     var tete = VB.fil([[t.bases, "", "bases.html"]].concat(pays ? [[esc(pays), "", "bases.html"]] : []).concat([[esc(d.mp), null]]), t.fil) +
-      '<div class="base-entete">' + VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, manque(d, "rc") || (b.demo && !d.rc.length) ? null : Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + "</div>" + ptabs(t, d);
+      '<div class="base-entete">' + VB.ph(esc(b.identifier || d.mp) + (b.demo === true ? Vigie.fictif(l) : ""), esc(t.phrase(d.mp, manque(d, "rc") || (b.demo && !d.rc.length) ? null : Math.max(1, d.rc.length), proprio, dateLongue(b.created_at, l))), actions) + "</div>" +
+      (trajetLocal(d) ?
+        '<section class="p" style="margin-bottom:14px" data-trajet>' +
+        (l === "en" ? "Reading the correction path…" : "Lecture du trajet…") + "</section>" : "") + ptabs(t, d);
     var g;
     if (st.onglet === "historique") {
       g = VB.card("clock", t.historique, manque(d, "ev") ? "" : t.tous((d.ev.events || []).length), (d.ev.journal_enabled === false && staff ? VB.msg("mut", t.journalCoupe) : "") + evenements(d, t, 100), "c12");
@@ -1521,8 +1534,6 @@
       (st.onglet === "qualite" ? '<!-- vigie:ajouts --><div class="g">' + carteDemande(d, l) + carteIono(d, l) + (VAL.dessin = carteMeteo(d, l)) + carteMouvement(d, t, l) + "</div>" : "") +
       // Partie ajoutée : accès de la Station au hub (jetons), page Bases › Accès des Stations. Lien
       // ordinaire (adresse de page, pas « # ») : il n'entre pas dans les boutons reliés de la fiche.
-      ((st.onglet === "recepteurs" || st.onglet === "qualite") && (staff || d.me.role === "owner") && window.VigieContinuite ?
-        '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + '<div data-trajet></div>' + "</section></div>" : "") +
       (st.onglet === "recepteurs" && staff ? '<!-- vigie:ajouts --><div class="g"><section class="p c12">' + VB.tete("hub", t.liaisonT, "") +
         '<p style="margin:0;font-size:14px;line-height:1.6;color:var(--ink2)">' + esc(t.liaisonX) + '</p><p style="margin:12px 0 0;font-size:14px"><a href="acces-stations.html#' +
         encodeURIComponent(d.mp) + '" style="color:var(--ink);font-weight:600">' + esc(t.liaisonLien(d.mp)) + "</a></p></section></div>" : "");
@@ -1833,9 +1844,8 @@
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
     if (!d.b) { return; }
-    if (window.VigieContinuite && (d.me.role === "owner" || DROITS[d.me.role] >= 2)) {
-      window.VigieContinuite.brancher(main, d.mp, outils.api, lg(), d.me.role !== "owner",
-        { caster_up: d.casterUp, items: d.live && d.live[d.mp] ? [d.live[d.mp]] : [] });
+    if (trajetLocal(d) && d.lu.live && d.lu.trajet) {
+      window.VigieContinuite.brancher(main, d.mp, outils.api, lg(), d.me.role !== "owner", d.suivi);
     }
     // Onglet ouvert pour la première fois : ses lots partent maintenant (ceux déjà lus ne sont pas relus).
     var partis = d.suivi.p.length;

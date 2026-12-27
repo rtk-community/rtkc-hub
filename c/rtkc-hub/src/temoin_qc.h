@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
- * Complément du lecteur QC. Les mesures portent sur les fins d'époque reçues
- * par le client de service du Hub, jamais sur une position calculée. */
+ * Observation par le lecteur QC. Une date reçue ne prouve ni la présence
+ * de toutes les cellules ni la précision du positionnement. */
 #ifndef MH_TEMOIN_QC_H
 #define MH_TEMOIN_QC_H
 #include <inttypes.h>
@@ -9,29 +9,73 @@
 #include <stdlib.h>
 
 typedef struct {
-	uint32_t recues, repetitions, tardives, inversions, autres, lacunes, incompletes;
-	int64_t intervalle;
+	uint32_t recues, repetitions, tardives, futures, inversions, autres, lacunes;
+	int64_t intervalle, age;
 	bool incertain, repete;
 } mh_t_comptes;
 
 typedef struct {
 	mh_t_comptes c;
-	int64_t premier, progression, dernier, precedent, ouvert;
-	unsigned pas, candidat, suite, station;
-	bool identifie, vu, fragment, reprise;
+	int64_t premier, progression, dernier, dernier_alt;
+	unsigned pas, candidat, suite, station, alternative, consecutives, provisoires;
+	bool identifie, fragment, reprise;
 } mh_temoin;
 
+/* Les pas longs sont en secondes entières. Même à 30 s, un intervalle
+ * régulier s'apprend sans déduire une interruption des fenêtres vides. */
 static inline unsigned mh_t_pas(int64_t dt)
 {
 	static const unsigned pas[] = {50, 100, 200, 500, 1000, 2000, 5000};
 	for (size_t i = 0; i < sizeof pas / sizeof pas[0]; i++)
 		if (llabs(dt - pas[i]) <= pas[i] / 10)
 			return pas[i];
+	if (dt >= 3000 && dt <= 30000 && dt % 1000 == 0)
+		return (unsigned)dt;
 	return 0;
 }
 
-/* now - retard est un temps absolu commun aux constellations, y compris
- * pendant le passage de semaine. Garder l'identité entre les fenêtres QC. */
+/* Ne pas déposer des lacunes qui pourraient être un passage durable à
+ * une cadence plus lente. Le retour au pas initial confirme le trou. */
+static inline void mh_t_cadence(mh_temoin *a, int64_t dt)
+{
+	unsigned pas = mh_t_pas(dt);
+	if (pas && pas == a->candidat) {
+		if (a->suite < 5)
+			a->suite++;
+	} else {
+		a->suite = 1;
+		a->candidat = pas;
+	}
+	if (!a->pas) {
+		if (pas && a->suite >= 4)
+			a->pas = pas;
+		return;
+	}
+	if (pas == a->pas) {
+		a->c.lacunes += a->provisoires;
+		a->provisoires = 0;
+		return;
+	}
+	if (pas && a->suite >= 5) {
+		a->pas = pas;
+		a->provisoires = 0;
+		a->c.incertain = true;
+		return;
+	}
+	int64_t n = (dt + a->pas / 2) / a->pas;
+	if (n < 1 || n > 12000 || llabs(dt - n * a->pas) > a->pas / 4) {
+		a->c.incertain = true;
+		a->pas = a->provisoires = 0;
+	} else if (pas && pas > a->pas) {
+		a->provisoires += (unsigned)(n - 1);
+	} else {
+		a->c.lacunes += (unsigned)(n - 1);
+	}
+}
+
+/* Une première observation non vide établit la date. Les autres trames
+ * de cette date (y compris une fin vide) ferment le groupe sans le compter
+ * deux fois. Une date nouvelle clôt aussi un groupe dont la fin a été filtrée. */
 static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t retard, bool suite)
 {
 	int64_t t = now - retard;
@@ -42,22 +86,16 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 	}
 	if (a->identifie && id != a->station) {
 		a->c.autres++;
-		return;
-	}
-	if (a->fragment && t != a->ouvert)
-		a->c.incompletes++;
-	a->fragment = suite;
-	a->ouvert = t;
-	if (suite)
-		return;
-	a->c.repete = a->vu && t == a->precedent;
-	if (a->c.repete)
-		a->c.repetitions++;
-	a->vu = true;
-	a->precedent = t;
-	if (retard < -250 || retard > 3000) {
-		a->c.tardives++;
-		return;
+		if (!a->consecutives || a->alternative != id || t < a->dernier_alt) {
+			a->alternative = id;
+			a->consecutives = 1;
+		} else if (t > a->dernier_alt && a->consecutives < 4) {
+			a->consecutives++;
+		}
+		a->dernier_alt = t;
+		if (a->consecutives < 4 || now - a->progression < (int64_t)a->pas * 2)
+			return;
+		*a = (mh_temoin){0};
 	}
 	if (!a->identifie) {
 		a->station = id;
@@ -68,31 +106,27 @@ static inline void mh_t_epoch(mh_temoin *a, unsigned id, int64_t now, int64_t re
 		if (dt <= 0) {
 			if (dt < 0)
 				a->c.inversions++;
+			else if (!a->fragment || suite) {
+				a->c.repetitions++;
+				a->c.repete = true;
+			}
+			if (!dt)
+				a->fragment = suite;
 			return;
 		}
 		int64_t intervalle = now - a->progression;
 		if (intervalle > a->c.intervalle)
 			a->c.intervalle = intervalle;
-		unsigned pas = mh_t_pas(dt);
-		if (!a->pas) {
-			if (!pas || (a->suite && pas != a->candidat))
-				a->c.incertain = true;
-			a->suite = pas && pas == a->candidat ? a->suite + 1 : 1;
-			a->candidat = pas;
-			if (pas && a->suite >= 4)
-				a->pas = pas;
-		} else {
-			int64_t n = (dt + a->pas / 2) / a->pas;
-			if (n < 1 || n > 12000 || llabs(dt - n * a->pas) > a->pas / 4) {
-				a->c.incertain = true;
-				a->pas = a->suite = 0;
-			} else {
-				a->c.lacunes += (uint32_t)(n - 1);
-			}
-		}
+		mh_t_cadence(a, dt);
 	}
+	a->consecutives = 0;
+	a->fragment = suite;
 	a->dernier = t;
 	a->progression = now;
+	a->c.repete = false;
+	a->c.age = retard;
+	a->c.futures += retard < -1500;
+	a->c.tardives += retard > 3000;
 	a->c.recues++;
 }
 
@@ -101,21 +135,39 @@ static inline void mh_t_fermer(mh_temoin *a, int64_t now, uint64_t octets, unsig
 {
 	mh_t_comptes *c = &a->c;
 	int64_t seuil = a->pas > 400 ? (int64_t)a->pas * 5 / 2 : 1000;
-	/* Une correction de la fenêtre précédente ne suffit pas à valider
-	 * celle-ci, même aux cadences lentes. Une acquisition tardive ne
-	 * permet pas d'estimer les lacunes du début de la fenêtre de 10 s. */
-	bool avance = c->recues && now >= a->progression && now - a->progression <= seuil;
-	if (c->recues && a->premier > now - 10000 + seuil)
-		c->incertain = true;
-	const char *etat = !octets ? "silence"
-		: !avance && c->repete ? "fige"
-		: !avance && c->tardives ? "retard"
-		: !avance && !c->recues ? "invalide"
-		: !avance || c->lacunes || c->intervalle > seuil ? "pertes"
-		: crc || c->tardives || c->inversions || c->autres || c->incompletes ||
-		  c->incertain || !a->pas ? "degrade" : "ok";
+	int64_t age = now - a->progression;
+	bool attente = a->identifie && age >= 0 && age <= (a->pas ? seuil : 75000);
+	bool partiel = a->premier > now - 10000 + seuil;
+	const char *etat;
+	if (a->identifie && age < 0)
+		etat = "horloge";
+	else if (c->repete && (!c->recues || age > seuil) && (a->pas || age > 75000))
+		etat = "fige";
+	else if (!c->recues) {
+		if (crc && octets)
+			etat = "invalide";
+		else if (octets && !c->repetitions && (!a->pas || !attente))
+			etat = "inconnu";
+		else if (attente)
+			etat = a->pas ? "attente" : "mesure";
+		else
+			etat = octets ? "inconnu" : "silence";
+	} else if (c->futures)
+		etat = "horloge";
+	else if (c->tardives)
+		etat = "retard";
+	else if (a->provisoires || c->incertain || !a->pas)
+		etat = "mesure";
+	else if (c->lacunes)
+		etat = "pertes";
+	else if (crc || c->inversions || c->autres || partiel)
+		etat = "degrade";
+	else if (age > seuil || c->intervalle > seuil)
+		etat = "irregulier";
+	else
+		etat = "ok";
 	char manque[24] = "null", premier[32] = "null", station[12] = "null";
-	if (a->pas && !c->incertain && c->recues)
+	if (a->pas && !c->incertain && !a->provisoires && c->recues && !partiel)
 		snprintf(manque, sizeof manque, "%u", c->lacunes);
 	if (a->identifie) {
 		snprintf(premier, sizeof premier, "%" PRId64, a->premier);
@@ -123,9 +175,10 @@ static inline void mh_t_fermer(mh_temoin *a, int64_t now, uint64_t octets, unsig
 	}
 	snprintf(out, MH_T_JSON, "{\"etat\":\"%s\",\"premier_ms\":%s,\"id\":%s,\"pas\":%u,"
 		 "\"recues\":%u,\"comparees\":0,\"lacunes\":%s,\"repetitions\":%u,\"inversions\":%u,"
-		 "\"intervalle_ms\":%" PRId64 ",\"hors_delai\":%u,\"incompletes\":%u,\"station\":%u,\"crc\":%u}",
+		 "\"intervalle_ms\":%" PRId64 ",\"hors_delai\":%u,\"futures\":%u,\"decalage_ms\":%" PRId64 ","
+		 "\"station\":%u,\"crc\":%u}",
 		 etat, premier, station, a->pas, c->recues, manque, c->repetitions, c->inversions,
-		 c->intervalle, c->tardives, c->incompletes, c->autres, crc);
+		 c->intervalle, c->tardives, c->futures, c->age, c->autres, crc);
 	*c = (mh_t_comptes){0};
 }
 #endif
