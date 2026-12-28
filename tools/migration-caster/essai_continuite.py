@@ -302,6 +302,28 @@ def rechute_loin(travail, proc):
         cadencer(a, b, 0, 5)
         s.verifie(bases(r)[-1:] == [7], "rechute, autre base à 390 km : base proche servie aussitôt")
         s.verifie(trajet(travail) == ["BASE1", "BASE2"] * 2 + ["BASE1"], "rechute, autre base à 390 km : retour")
+        # Cette reprise s'interrompt aussi : la minute vaut alors même face à une base lointaine. Sans
+        # cela, deux bases proches en panne tour à tour se renvoient les rovers sans fin.
+        pause(a, b, 38)
+        cadencer(a, b, 0, 6)
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"] * 3, "reprise interrompue : sursaut suivant ignoré")
+        s.verifie(bases(r)[-6:] == [8] * 6, "reprise interrompue : base lointaine servie sans trou")
+
+
+def rechute_voisine_tardive(travail, proc):
+    # Même base intermittente. BASE2 à 40 km émet sans arrêt, avec 45 s de retard : après une
+    # reprise interrompue, elle garde le rover jusqu'à la minute.
+    with source(1) as a, source(2) as b, client() as r:
+        emettre(5, (a, 7, 0), (b, 8, 45))
+        for _ in range(2):
+            emettre(38, (a, 7, None), (b, 8, 45))
+            emettre(5, (a, 7, 0), (b, 8, 45))
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"] * 2 + ["BASE1"], "voisine en retard : retour")
+        emettre(38, (a, 7, None), (b, 8, 45))
+        emettre(50, (a, 7, 0), (b, 8, 45))
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"] * 3, "voisine en retard : gardée, 50 s")
+        emettre(14, (a, 7, 0), (b, 8, 45))
+        s.verifie(bases(r)[-1:] == [7], "voisine en retard : base rétablie servie après la minute")
 
 
 def rechute_servie(travail, proc):
@@ -640,7 +662,8 @@ def table_lointaines():
 
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
-            arrivee, rechute_servie, rechute_remplacante, remplacante_tardive, retard_puis_mort, passage_en_brut)
+            arrivee, rechute_voisine_tardive, rechute_servie, rechute_remplacante, remplacante_tardive, retard_puis_mort,
+            passage_en_brut)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
