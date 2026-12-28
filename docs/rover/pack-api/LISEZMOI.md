@@ -156,8 +156,8 @@ Le client Python gère les deux.
 
 ## 5. Post-traitement (PPK)
 
-**RINEX de la base sur une période** (24 h au plus, dans la durée de conservation de l'archive du
-hub, 20 demandes par jour et par appareil) :
+**RINEX de la base sur une période** (24 h et 14 400 époques au plus, soit 4 h à 1 s ou 24 h à 6 s,
+dans la durée de conservation de l'archive du hub, 20 demandes par jour et par appareil) :
 
 ```bash
 curl -s -X POST "$HUB/api/v1/rover/rinex" \
@@ -165,6 +165,9 @@ curl -s -X POST "$HUB/api/v1/rover/rinex" \
   -H 'content-type: application/json' \
   -d '{"mountpoint":"CT01","from_utc":"2026-11-02T07:30:00Z","to_utc":"2026-11-02T08:30:00Z","interval_s":1,"systems":["GPS","GAL","GLO","BDS"],"format":"rinex3"}'
 ```
+
+Sans `interval_s`, le pas est de 1 s jusqu'à 4 h et de 30 s au-delà. Pour 24 h à 1 s, faire six demandes
+de 4 h.
 
 Le hub répond `202` avec un travail (`job_id`, `state`, `poll_after_s`). Suivre
 `GET /rover/rinex/{job}` toutes les `poll_after_s` secondes jusqu'à `done` (ou `partial`), puis
@@ -209,6 +212,7 @@ Toute erreur est du JSON :
 | `401 token_in_url` | le jeton était dans l'URL : le mettre dans `Authorization` |
 | `403 wrong_audience` | jeton d'une autre famille (station, application) sur une route d'appareil |
 | `403 rinex_not_allowed` | base arrêtée ou fermée aux rovers |
+| `422 rinex_too_large` | plus de 14 400 époques : réduire la période ou augmenter le pas, comme le dit le message |
 
 **Quotas** (R11) :
 - 60 requêtes par minute et par adresse IP. Plusieurs téléphones derrière la même adresse mobile

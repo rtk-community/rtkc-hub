@@ -627,7 +627,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
         "422":
-          description: "`idempotency_conflict`, `invalid_format`, `invalid_time`, `invalid_period` (hors de 1 s à 24 h, ou dans le futur), `invalid_interval`, `invalid_systems`, `invalid_body` (point de montage ou systèmes vides/invalides)"
+          description: "`idempotency_conflict`, `invalid_format`, `invalid_time`, `invalid_period` (hors de 1 s à 24 h, ou dans le futur), `invalid_interval`, `rinex_too_large` (plus de 14 400 époques ; le message donne la durée et le pas possibles), `invalid_systems`, `invalid_body` (point de montage ou systèmes vides/invalides)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
@@ -976,7 +976,7 @@ components:
         `method_not_allowed` ; 409 : `cursor_ahead`, `job_not_ready` ; 410 : `events_expired`,
         `rinex_out_of_retention`, `file_expired` ; 422 : `invalid_zone`, `zone_too_large`,
         `too_many_devices`, `idempotency_conflict`, `invalid_format`, `invalid_time`,
-        `invalid_period`, `invalid_interval`, `invalid_systems` ; 429 : `quota_exceeded` ; 500 :
+        `invalid_period`, `invalid_interval`, `rinex_too_large`, `invalid_systems` ; 429 : `quota_exceeded` ; 500 :
         `internal` ; 503 : `unavailable`, `rinex_unavailable`, `disk_missing`, `quota_exceeded` (passerelle
         saturée) ; 507 : `disk_reserve`.
       properties:
