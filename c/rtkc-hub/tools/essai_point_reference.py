@@ -330,10 +330,23 @@ def reglages_changes(base_url, port, jeton):
     cas('nom de la base changé (sans effet)', arp, a_l_arp, base("identifier = 'autre nom'"), 200)
 
 
+def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.001, 0.001, 0.003), **autres):
+    """Résultat d'un levé comme l'écrit le calcul (survey.c), bon d'origine ; None retire la valeur."""
+    d = {r: {'arp': ad.R1, 'marker': ad.R1, 'l1_pc': ad.R1} for r in ('etrf2000', 'itrf2020')}
+    if ecart is not None:
+        d['check_ge_minus_g_enu'] = ecart
+    if epoques is not None:
+        d['fixed'], d['solutions'] = epoques
+    if sigma is not None:
+        d['sigma_enu'] = sigma
+    d.update(autres)
+    return json.dumps(d).replace("'", "''")
+
+
 def leves(base_url, port, jeton):
     """Adoption d'un levé absolu : son repère au sol a été calculé avec la hauteur de l'antenne ce jour-là."""
     print('== P4e : adoption d\'un levé, hauteur ou antenne changée depuis')
-    pos = json.dumps({r: {'arp': ad.R1, 'marker': ad.R1, 'l1_pc': ad.R1} for r in ('etrf2000', 'itrf2020')}).replace("'", "''")
+    pos = resultat_leve()
 
     def cas(nom, point, hauteur, antenne, attendu, message='', leve='ESSAIUNE        NONE'):
         poser(base_url, ad.R0, 'marker', 2.0)
@@ -399,6 +412,70 @@ def leves(base_url, port, jeton):
             "la hauteur d'antenne de la base a changé")
     pendant('nom de la base en cours de changement (sans effet)', 'arp', "identifier = 'autre nom'", 200)
     q(base_url, f"UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'; DELETE FROM abs_surveys")
+    ad.preparer_base(base_url)
+    q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
+
+
+def leves_douteux(base_url, port, jeton):
+    """Un levé douteux ne devient la référence qu'avec l'accord de l'opérateur, ou pas du tout (docs/hub-c/adoption-leve.md)."""
+    print('== P4f : adoption d\'un levé selon sa qualité')
+    q(base_url, f"DELETE FROM abs_surveys; UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'")
+
+    def cas(nom, resultat, verdict, raisons):
+        poser(base_url, ad.R0, 'arp', None)
+        ident = q(base_url, "INSERT INTO abs_surveys (mountpoint, ends_at, status, result) VALUES "
+                            f"('{MP}', now(), 'done', '{resultat}') RETURNING id").split()[0]
+        s, js = requete(port, 'GET', f'/api/v1/bases/{MP}/surveys', jeton=jeton)
+        avis = (js.get('adoption_checks') or {}).get(ident) or {}
+        verifier(s == 200 and avis.get('verdict') == verdict and avis.get('reasons') == raisons
+                 and bool(avis.get('fr')) == bool(avis.get('en')) == bool(raisons), f'P4f : {nom} : liste {avis}')
+
+        def adopter(corps, attendu, code=None):
+            avant = ad.etat(base_url)
+            s, js = requete(port, 'POST', f'/api/v1/surveys/{ident}/adopt', {'point': 'arp', **corps}, jeton=jeton)
+            apres = ad.etat(base_url)
+            if attendu == 200:
+                ok = s == 200 and proche(apres['ref'], ad.R1)
+            else:
+                ok = s == attendu and apres == avant
+            if code:
+                ok = ok and (js.get('code') == code and js.get('reasons') == raisons and avis.get('fr', '-') in js.get('error', '')
+                             and avis.get('en', '-') in js.get('error_en', ''))
+            verifier(ok, f'P4f : {nom}, {corps or "sans confirmation"} : {s} (attendu {attendu} {code or ""}) {js if s != 200 else ""}')
+
+        adopter({'confirm': 'oui'}, 400)
+        if verdict == 'refused':
+            for corps in ({}, {'confirm': False}, {'confirm': True}):
+                adopter(corps, 409, 'survey_unreliable')
+        elif verdict == 'confirm':
+            for corps in ({}, {'confirm': False}, {'confirm': None}):
+                adopter(corps, 409, 'survey_confirm_required')
+            adopter({'confirm': True}, 200)
+        else:
+            adopter({}, 200)
+
+    r = resultat_leve
+    cas('levé bon', r(), 'ok', [])
+    cas('écart de 1 cm en plan', r(ecart=(0.01, 0, 0.001)), 'ok', [])
+    cas('écart de 1,01 cm en plan', r(ecart=(0, -0.0101, 0.001)), 'confirm', ['solutions_differ'])
+    cas('écart de 2 cm en hauteur', r(ecart=(0.001, 0, -0.02)), 'ok', [])
+    cas('écart de 2,01 cm en hauteur', r(ecart=(0.001, 0, -0.0201)), 'confirm', ['solutions_differ'])
+    cas('écart de 5 cm', r(ecart=(0.05, 0, 0.05)), 'confirm', ['solutions_differ'])
+    cas('écart de 5,01 cm en plan', r(ecart=(-0.0501, 0, 0)), 'refused', ['solutions_disagree'])
+    cas('écart de 5,01 cm en hauteur', r(ecart=(0, 0, 0.0501)), 'refused', ['solutions_disagree'])
+    cas('écart de 40 m, 1589 époques fixées sur 2881, précision inconnue',
+        r(ecart=(-3.902, -0.338, -40.273), epoques=(1589.0, 2881.0), sigma=(None, None, None)), 'refused',
+        ['solutions_disagree', 'few_fixed', 'sigma_missing'])
+    cas('80 % d\'époques fixées', r(epoques=(80, 100)), 'ok', [])
+    cas('79 % d\'époques fixées', r(epoques=(79, 100)), 'confirm', ['few_fixed'])
+    cas('second calcul absent', r(ecart=None), 'confirm', ['check_missing'])
+    cas('un seul système suivi : deux fois le même calcul', r(ecart=(0.0, 0.0, 0.0)), 'confirm', ['check_missing'])
+    cas('précision absente', r(sigma=(None, None, None)), 'confirm', ['sigma_missing'])
+    cas('précision de 3 cm', r(sigma=(0.001, 0.001, 0.03)), 'confirm', ['sigma_high'])
+    cas('précision de 6 cm', r(sigma=(0.001, 0.001, 0.06)), 'refused', ['sigma_too_high'])
+    cas('levé d\'avant la mise à jour, sans ces valeurs', r(ecart=None, epoques=None, sigma=None), 'confirm',
+        ['check_missing', 'fixed_unknown', 'sigma_missing'])
+    q(base_url, 'DELETE FROM abs_surveys')
     ad.preparer_base(base_url)
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
 
@@ -512,6 +589,7 @@ def main():
              f'P4 : sans hauteur, l\'adoption reste en attente avec sa cause ({fa})')
     reglages_changes(base_url, port, jeton)
     leves(base_url, port, jeton)
+    leves_douteux(base_url, port, jeton)
 
     # --- P4b : correction automatique de la surveillance : même règle.
     print('== P4b : correction automatique d\'une base déplacée, référence au repère au sol')

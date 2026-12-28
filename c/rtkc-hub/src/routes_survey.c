@@ -15,12 +15,14 @@
 #include "castercfg.h"
 #include "engine.h"
 #include "json.h"
+#include "leve_adoption_texte.h"
 #include "log.h"
 #include "outils_routes.h"
 #include "query.h"
 #include "routes_bases.h"
 #include "sql_point_reference.h"
 #include "sql_rust.h"
+#include "station.h"
 #include "text.h"
 
 #include "mh_common.h"
@@ -148,6 +150,31 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* Avis d'adoption de chaque levé calculé, par numéro (propre au hub C, docs/hub-c/adoption-leve.md) :
+ * la page montre la même décision que celle de mh_h_survey_adopt. */
+static json_t *avis_des_leves(const json_t *leves)
+{
+	json_t *tous = json_object();
+	size_t i;
+	const json_t *l;
+	json_array_foreach(leves, i, l)
+	{
+		const char *st = json_string_value(json_object_get(l, "status"));
+		const json_t *res = json_object_get(l, "result");
+		if (!st || strcmp(st, "done") != 0 || !json_is_object(res))
+			continue;
+		mh_leve_qualite q = mh_leve_lire(res);
+		mh_leve_decision d = mh_leve_juger(&q);
+		char id[32];
+		mh_i64s(json_integer_value(json_object_get(l, "id")), id);
+		if (json_object_set_new(tous, id, mh_leve_avis(&q, &d)) != 0) {
+			json_decref(tous);
+			return nullptr;
+		}
+	}
+	return tous;
+}
+
 /* GET /api/v1/bases/{mp}/surveys */
 void mh_h_survey_list(mh_ctx *c)
 {
@@ -194,7 +221,12 @@ void mh_h_survey_list(mh_ctx *c)
 	}
 	const char *fr = mh_ppp_frame_of(PQntuples(r) > 0 && !PQgetisnull(r, 0, 0) ? PQgetvalue(r, 0, 0) : nullptr);
 	PQclear(r);
-	mh_resp_json(c, 200, json_pack("{s:o,s:s}", "surveys", v, "frame", fr));
+	json_t *avis = avis_des_leves(v);
+	if (!avis) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto done;
+	}
+	mh_resp_json(c, 200, json_pack("{s:o,s:s,s:o}", "surveys", v, "frame", fr, "adoption_checks", avis));
 	v = nullptr;
 done:
 	mh_user_free(&u);
@@ -257,6 +289,41 @@ static bool as_f64(const json_t *v, double *out)
 	return false;
 }
 
+/* 409 : levé refusé, ou à confirmer (« confirm »: true). Le texte suffit à un client qui ne connaît pas les
+ * codes ; le même en anglais dans « error_en ». */
+static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, const mh_leve_qualite *q, const mh_leve_decision *d)
+{
+	bool refus = d->verdict == MH_LEVE_REFUSE;
+	const char *code = refus ? "survey_unreliable" : "survey_confirm_required";
+	mh_buf fr, en;
+	mh_buf_init(&fr, 0);
+	mh_buf_init(&en, 0);
+	mh_buf_puts(&fr, refus ? "ce levé ne peut pas devenir la position de la base : "
+			       : "ce levé doit être confirmé avant de devenir la position de la base : ");
+	mh_leve_texte(q, d, false, &fr);
+	mh_buf_puts(&fr, refus ? ". Refaire un levé, 24 h de préférence"
+			       : ". Pour l'adopter quand même, recharger la page de la base et confirmer (API : « confirm »: true)");
+	mh_buf_puts(&en, refus ? "this survey cannot become the position of the base: "
+			       : "this survey must be confirmed before it becomes the position of the base: ");
+	mh_leve_texte(q, d, true, &en);
+	mh_buf_puts(&en, refus ? ". Run a new survey, preferably 24 h"
+			       : ". To adopt it anyway, reload the page of the base and confirm (API: \"confirm\": true)");
+	json_t *codes = json_array();
+	for (size_t i = 0; codes && i < d->n; i++)
+		json_array_append_new(codes, json_string(mh_leve_raison_code(d->raisons[i])));
+	json_t *plus = nullptr;
+	if (mh_buf_failed(&fr) || mh_buf_failed(&en) || !codes ||
+	    !(plus = json_pack("{s:O, s:s}", "reasons", codes, "error_en", en.data))) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+	} else {
+		mh_warn("adoption du levé %" PRId64 " sur %s non faite (409 %s) : %s", id, mp, code, fr.data);
+		mh_station_error_details(c, 409, code, fr.data, -1, plus);
+	}
+	json_decref(codes);
+	mh_buf_free(&fr);
+	mh_buf_free(&en);
+}
+
 /* POST /api/v1/surveys/{id}/adopt */
 void mh_h_survey_adopt(mh_ctx *c)
 {
@@ -264,7 +331,7 @@ void mh_h_survey_adopt(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	mh_field f[1] = {{.name = "point", .type = MH_T_STR}};
+	mh_field f[2] = {{.name = "point", .type = MH_T_STR}, {.name = "confirm", .type = MH_T_OPT_BOOL, .c_seul = true}};
 	json_t *res = nullptr;
 	char *mp = nullptr;
 	bool tx = false;
@@ -273,7 +340,7 @@ void mh_h_survey_adopt(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	int64_t id;
-	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "AdoptBody", f, 1) != 0)
+	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "AdoptBody", f, 2) != 0)
 		goto done;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto fields;
@@ -366,6 +433,13 @@ void mh_h_survey_adopt(mh_ctx *c)
 		mh_api_error(c, MH_E_CONFLICT, nullptr, refus, 0);
 		goto fields;
 	}
+	/* Propre au hub C : un levé douteux ne devient pas la référence sans accord, ou pas du tout. */
+	mh_leve_qualite q = mh_leve_lire(res);
+	mh_leve_decision avis = mh_leve_juger(&q);
+	if (avis.verdict == MH_LEVE_REFUSE || (avis.verdict == MH_LEVE_A_CONFIRMER && !(f[1].present && f[1].b))) {
+		refuser_leve(c, id, mp, &q, &avis);
+		goto fields;
+	}
 	char sx[40], sy[40], sz[40];
 	mh_f64s(p[0], sx);
 	mh_f64s(p[1], sy);
@@ -393,13 +467,20 @@ void mh_h_survey_adopt(mh_ctx *c)
 	(void)!mh_caster_sync(db, &c->app->cfg, err, sizeof err);
 	mh_resp_json(c, 200,
 		     json_pack("{s:b,s:s,s:s,s:s%}", "adopted", true, "mountpoint", mp, "frame", frame, "point", pt, pl));
-	/* Journal des bases (propre au hub C, désactivé par défaut) : auteur de la validation. */
-	mh_base_journal_noter(db, mp, strlen(mp), "reference_adopted", u.id, "position de référence validée",
-			      json_pack("{s:I,s:s%,s:s}", "survey_id", (json_int_t)id, "point", pt, pl, "frame", frame));
+	/* Journal des bases (propre au hub C, désactivé par défaut) : auteur de la validation, et accord
+	 * donné à un levé à confirmer. */
+	json_t *note = json_pack("{s:I,s:s%,s:s}", "survey_id", (json_int_t)id, "point", pt, pl, "frame", frame);
+	if (avis.verdict == MH_LEVE_A_CONFIRMER) {
+		mh_buf_reset(&m);
+		mh_leve_texte(&q, &avis, false, &m);
+		mh_info("levé %" PRId64 " adopté sur %s après confirmation : %s", id, mp, mh_buf_failed(&m) ? "" : m.data);
+		json_object_set_new(note, "confirmed", json_string(mh_buf_failed(&m) ? "" : m.data));
+	}
+	mh_base_journal_noter(db, mp, strlen(mp), "reference_adopted", u.id, "position de référence validée", note);
 fields:
 	if (tx)
 		mh_db_rollback(db);
-	mh_fields_free(f, 1);
+	mh_fields_free(f, 2);
 done:
 	mh_user_free(&u);
 out:
