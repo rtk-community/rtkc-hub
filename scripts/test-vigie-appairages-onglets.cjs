@@ -2,7 +2,8 @@
 // Bases › Appairages : un onglet montre seulement son contenu, reste choisi pendant les relectures, suit
 // l'adresse (lien direct, ancienne adresse, Retour, Suivant, Actualiser) et le clavier (flèches, Début, Fin) ;
 // rôles donnés au lecteur d'écran ; les demandes à accepter s'ouvrent d'origine et leur nombre reste sur
-// l'onglet ; les saisies en cours survivent au changement d'onglet ; textes des Stations écrits tels quels.
+// l'onglet ; les saisies en cours survivent au changement d'onglet et ne cachent pas une demande qui arrive ;
+// la réponse du hub se lit dans l'onglet ouvert ; textes des Stations écrits tels quels.
 // Données en mémoire, écritures interceptées.
 // Usage : node scripts/test-vigie-appairages-onglets.cjs <dossier vigie> <dossier de pages.js>
 //         [CAPTURES=dossier : une image par onglet, par langue et par largeur]
@@ -48,10 +49,12 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.routeWebSocket('**/*', () => {});
   const demandes = [];
+  let repondre = null;  // réponse d'une écriture, à la place de la réponse d'origine
   await page.route('**/api/**', async r => {
     const q = r.request(), u = new URL(q.url());
     if (q.method() === 'GET') return r.fallback();
     demandes.push(q.method() + ' ' + u.pathname);
+    if (repondre) return repondre(r);
     const m = /\/pairing\/([^/]+)\/accept$/.exec(u.pathname);
     if (m) suivi.requests = suivi.requests.filter(x => x.id !== decodeURIComponent(m[1]));
     return r.fulfill({ json: { mountpoints: ['SABL'], created_base: true } });
@@ -228,6 +231,57 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   assert.equal(await nomBase.inputValue(), 'SABLONS');
   ok('saisies gardées, onglet gardé pendant les relectures et les échecs');
 
+  // Champ modifié puis quitté, sans enregistrer : la page suit toujours le hub. Une demande qui arrive se voit,
+  // dans un autre onglet comme dans celui des demandes, et la saisie reste marquée « modifié ».
+  const marque = champ => champ.evaluate(e => e.closest('.fd').classList.contains('mod'));
+  const arrive = async (champ, texte, total) => {
+    await champ.click(); await page.keyboard.press('Control+A'); await page.keyboard.type(texte); await page.keyboard.press('Tab');
+    await page.evaluate(() => document.activeElement.blur());
+    suivi.requests.push({ ...modele, id: 'arrivee' + total, name: 'Arrivée ' + total });
+    await relire();
+    await page.waitForFunction(n => new RegExp(n).test(document.querySelector('[data-lang]:not([hidden]) .base-onglets a').textContent), String(total));
+    assert.deepEqual([await champ.inputValue(), await marque(champ)], [texte, true], 'saisie quittée gardée et marquée');
+  };
+  await arrive(nomBase, 'SABLON2', 4);
+  assert.equal(await main.locator('.demande-station').count(), 4, 'demande arrivée affichée malgré une saisie en cours');
+  await onglet('auto').click(); await verifier('auto');
+  await arrive(main.locator('#pa-max'), '6', 5);
+  await onglet('demandes').click(); await verifier('demandes');
+  assert.deepEqual([await nomBase.inputValue(), await marque(nomBase)], ['SABLON2', true], 'marque « modifié » gardée d’un onglet à l’autre');
+  suivi.requests = suivi.requests.filter(r => !/^arrivee/.test(r.id));
+  await relire();
+  await page.waitForFunction(() => /3/.test(document.querySelector('[data-lang]:not([hidden]) .base-onglets a').textContent));
+  ok('une saisie en cours ne cache pas une demande qui arrive');
+
+  // Réponse du hub après un changement d'onglet : lue dans l'onglet ouvert, et une seule fois.
+  let finir;
+  const lente = (statut, erreur) => { repondre = r => new Promise(f => { finir = () => f(r.fulfill({ status: statut, json: { error: erreur } })); }); };
+  const accepter = main.locator('.demande-station').nth(1).getByRole('button', { name: 'Accepter', exact: true });
+  const refus = main.locator('.msg').filter({ hasText: 'refus de l’essai' });
+  lente(409, 'refus de l’essai');
+  await accepter.click();
+  await onglet('liees').click(); await verifier('liees');
+  await onglet('demandes').click(); await verifier('demandes');
+  assert(await accepter.isDisabled(), 'accord en cours d’envoi : pas de second envoi possible');
+  await onglet('liees').click(); await verifier('liees');
+  finir(); await refus.waitFor();
+  await verifier('liees');
+  await onglet('demandes').click(); await verifier('demandes');
+  assert.deepEqual([await refus.count(), await accepter.isEnabled()], [1, true], 'refus lu une fois, accord de nouveau possible');
+  // « Retour » pendant l'envoi : la fenêtre attend la réponse et la montre.
+  lente(500, 'refus de l’essai');
+  await main.locator('.demande-station').nth(1).getByRole('button', { name: 'Refuser', exact: true }).click();
+  const fenetre = bloc.locator('.dlg');
+  await fenetre.getByRole('button', { name: 'Refuser', exact: true }).click();
+  await page.goBack(); await verifier('liees');
+  finir(); await fenetre.locator('.msg').filter({ hasText: 'refus de l’essai' }).waitFor();
+  await fenetre.getByRole('button', { name: 'Annuler', exact: true }).click();
+  assert.equal(await fenetre.count(), 0);
+  await onglet('demandes').click(); await verifier('demandes');
+  assert.deepEqual(demandes.splice(0), ['POST ' + P + '/pr1.maquette2/accept', 'POST ' + P + '/pr1.maquette2/refuse']);
+  repondre = null;
+  ok('réponse du hub lue dans l’onglet ouvert');
+
   // Accepter : une seule demande envoyée, le nombre suit.
   await main.locator('.demande-station').nth(1).getByRole('button', { name: 'Accepter', exact: true }).click();
   await main.getByText(/Nouvelle base reliée : SABL/).waitFor();
@@ -244,6 +298,21 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   assert.equal(await bloc.locator('.dlg').count(), 0);
   assert.equal(demandes.length, 1, 'rien envoyé');
   ok('accord, lien entre onglets et fenêtre fermée au retour');
+
+  // Téléphone, liste longue : le lien suivi depuis le bas de l'onglet mène au début des décisions.
+  await page.setViewportSize({ width: 390, height: 700 });
+  const auto1 = suivi.requests.find(r => r.id === 'pr1.auto'), courtes = suivi.requests;
+  suivi.requests = [...courtes, ...Array.from({ length: 60 }, (_, i) => ({ ...auto1, id: 'longue' + i }))];
+  await aller('appairages.html#auto'); await verifier('auto');
+  const versDecisions = main.getByRole('link', { name: '« Décisions des dernières 24 h »' });
+  assert.match(await versDecisions.evaluate(a => getComputedStyle(a).textDecorationLine), /underline/, 'lien reconnaissable sans la couleur');
+  await versDecisions.evaluate(a => a.scrollIntoView({ block: 'start' }));
+  await versDecisions.click(); await verifier('decisions');
+  const debut = (await main.locator('h2').first().boundingBox()).y;
+  assert(debut >= 0 && debut < 700, 'décisions montrées depuis le haut (' + Math.round(debut) + ' px)');
+  suivi.requests = courtes;
+  await page.setViewportSize({ width: 1726, height: 950 });
+  ok('téléphone : le lien mène au début des décisions');
 
   // Liens directs, adresse inconnue, ancienne adresse du back-office, bouton de l'Accueil.
   for (const k of ONGLETS) { await aller('appairages.html#' + k); await verifier(k); }

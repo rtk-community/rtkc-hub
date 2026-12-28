@@ -19,10 +19,12 @@
   "use strict";
   var S = Systeme, esc = Vigie.esc;
   var MONO = S.MONO, DISP = S.DISP;
-  var st = { apres: "", pages: [], remplacer: {}, mfa: false, fichiers: null };
+  var st = { apres: "", pages: [], remplacer: {}, mfa: false, fichiers: null, envois: {} };
   // Onglets de la page, dans l'adresse (« appairages.html#auto ») : un onglet montre seulement son contenu.
   // « #pa-liees », ancre de la page d'avant, mène aussi à son onglet.
   var ONGLETS = ["demandes", "auto", "decisions", "liees", "invitations"];
+  // Partie nommée par un message et son onglet.
+  var ANNONCES = { demandes: "demandes", bascule: "auto", auto: "auto", decisions: "decisions", liees: "liees", invitations: "invitations" };
   var SCOPES = ["status:read", "telemetry:write", "reference:declare", "metadata:write", "operations:read", "receiver:update"];
 
   var T = {
@@ -94,7 +96,7 @@
       excl: "Exclusions, une par ligne : début d’adresse IP (203.0.113.), morceau du nom de la Station, ou nom de base",
       enregistrer: "Enregistrer", reserveAdmin: "Réglage réservé aux administrateurs.",
       zoneMal: "Zone : latitude, longitude et rayon, ou les trois vides.", autoActive: "Validation automatique active.", autoCoupee: "Validation automatique désactivée.",
-      autoJournal: "Chaque validation automatique est inscrite au journal, signalée par une alerte « validée automatiquement » et peut être annulée dans <a href=\"#decisions\">« Décisions des dernières 24 h »</a>.",
+      autoJournal: "Chaque validation automatique est inscrite au journal, signalée par une alerte « validée automatiquement » et peut être annulée dans <a href=\"#decisions\" style=\"color:var(--ink);text-decoration:underline;text-underline-offset:3px\">« Décisions des dernières 24 h »</a>.",
       invitations: "Invitations du parc", invitationsX: "Une invitation par Station. Les accès déjà créés se gèrent dans la fiche de la base.",
       pmCol: "Point de montage", invCol: "Invitation", echeance: "Échéance", acces: "Accès", gerer: "Gérer les accès de la base",
       invEtats: { issued: "À installer", claimed: "Confirmation attendue", confirmed: "Appairée", revoked: "Révoquée", expired: "Expirée" },
@@ -174,7 +176,7 @@
       excl: "Exclusions, one per line: start of an IP address (203.0.113.), part of the Station name, or base name",
       enregistrer: "Save", reserveAdmin: "Setting reserved to administrators.",
       zoneMal: "Area: latitude, longitude and radius, or all three empty.", autoActive: "Automatic approval on.", autoCoupee: "Automatic approval off.",
-      autoJournal: "Each automatic approval is logged, reported by an “approved automatically” alert and can be cancelled in <a href=\"#decisions\">“Decisions of the last 24 h”</a>.",
+      autoJournal: "Each automatic approval is logged, reported by an “approved automatically” alert and can be cancelled in <a href=\"#decisions\" style=\"color:var(--ink);text-decoration:underline;text-underline-offset:3px\">“Decisions of the last 24 h”</a>.",
       invitations: "Fleet invitations", invitationsX: "One invitation per Station. Access already created is managed on the base page.",
       pmCol: "Mountpoint", invCol: "Invitation", echeance: "Due", acces: "Access", gerer: "Manage the base’s access",
       invEtats: { issued: "To install", claimed: "Awaiting confirmation", confirmed: "Paired", revoked: "Revoked", expired: "Expired" },
@@ -307,7 +309,7 @@
       var valeur = conserve ? initial : c ? (p === null && r.existing_mountpoint || initial) : S.brouillon(id, initial);
       finaux.push(valeur);
       return S.champ(id, p === null ? x.nomBase : x.nomBaseR(esc(p)), valeur,
-        { attrs: ' maxlength="100" data-pa-mp' + (c || conserve ? " readonly" : " required") });
+        { etat: c || conserve ? "" : S.modifie(id, initial), attrs: ' maxlength="100" data-pa-mp' + (c || conserve ? " readonly" : " required") });
     }).join("");
     return '<section class="p ' + largeur + ' demande-station"' + (interdit ? ' data-pa-bloquees="' + esc(JSON.stringify(bloquees)) + '"' : "") + '><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:12px"><span style="font-family:' + DISP +
       ';font-size:19px;font-weight:600">' + esc(nomStation(r, x)) + "</span>" + pastilleAttente(x) + '</div><div class="demande-corps"><div>' +
@@ -325,7 +327,7 @@
         bloquees.map(function (b) {
           return '<a href="base.html#' + encodeURIComponent(b.mountpoint) + '/acces">' + esc(b.mountpoint) + "</a>";
         }).join(" · ")) : "") +
-      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (interdit && !accordPossible(bloquees, finaux) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</div></div></section>";
+      S.rangee(S.bouton(x.accepter, { plein: true, icone: "ok", act: "accepter", donnee: r, attrs: " data-pa-accepter" + (st.envois[r.id] || (interdit && !accordPossible(bloquees, finaux)) ? " disabled" : "") }) + S.bouton(x.refuser, { act: "refuser", donnee: r })) + "</div></div></section>";
   }
   function stationsReliees(d, lg, x) {
     var r = d.liees;
@@ -412,7 +414,7 @@
     var corps = texte(x.invitationsX) + S.annonce("invitations");
     if (admin(d)) {
       corps += '<div class="fd"><label for="pa-lots">' + x.lots + '</label><input id="pa-lots" type="file" accept=".json,application/json" multiple aria-describedby="pa-lotsh"><span class="hint" id="pa-lotsh">' +
-        x.lotsAide + "</span></div>" + S.rangee(S.bouton(x.importer, { act: "importer" }));
+        x.lotsAide + "</span></div>" + S.rangee(S.bouton(x.importer, { act: "importer", attrs: st.envois.lots ? " disabled" : "" }));
     }
     if (!ok(inv)) {
       corps += S.message("err", esc(x.invInconnu + (inv && inv.erreur ? " (" + inv.erreur + ")" : "")));
@@ -517,7 +519,8 @@
       (pend.length ? '<div class="bilan-page">' + S.nb(pend.length, lg) +
         (lg === "en" ? (pend.length > 1 ? " pending requests" : " pending request") : (pend.length > 1 ? " demandes en attente" : " demande en attente")) + "</div>" : "") +
       '<nav class="base-onglets sections-comptes" role="tablist" aria-label="' + x.parties + '">' + ongletsDe(d).map(lien).join("") + "</nav>" +
-      (cur === "demandes" ? S.annonce("demandes") : "") + '<div class="g" role="tabpanel" id="pa-contenu" aria-labelledby="pa-onglet-' + cur + '">' + mfa + vue(cur, d, lg, x, liste, pend) + "</div>";
+      // Réponse à une action d'un autre onglet : elle se lit ici, au lieu de rester cachée dans le sien.
+      Object.keys(ANNONCES).map(function (k) { return k === "demandes" || ANNONCES[k] !== cur ? S.annonce(k) : ""; }).join("") + '<div class="g" role="tabpanel" id="pa-contenu" aria-labelledby="pa-onglet-' + cur + '">' + mfa + vue(cur, d, lg, x, liste, pend) + "</div>";
   }
 
   // ---- lots d'invitations : liste fermée des clés (aucune invitation privée ni clé envoyée par erreur)
@@ -557,6 +560,14 @@
       ev.preventDefault();
       vers.focus();
       vers.click();
+    });
+    // Le lien vers les décisions les montre depuis le haut, même suivi depuis le bas d'un téléphone.
+    var decisionsLa = main.querySelector('#pa-contenu a[href="#decisions"]');
+    if (decisionsLa) { decisionsLa.addEventListener("click", function () { main.querySelector("[role=tablist]").scrollIntoView({ block: "start" }); }); }
+    // Champ modifié puis quitté : son texte est déjà gardé (S.suivre). Il ne retient plus la relecture, sinon une
+    // demande arrivée entre-temps ne se verrait pas avant « Enregistrer » ou « Accepter ».
+    main.querySelectorAll(".fd input:not([type=file]), .fd textarea").forEach(function (el) {
+      el.addEventListener("change", function () { el.defaultValue = el.value; });
     });
     // Fichiers de lots choisis : gardés quand on change d'onglet, comme les champs.
     var lots = main.querySelector("#pa-lots");
@@ -639,8 +650,9 @@
             corps.create = false;
           }
         }
-        b.disabled = true;
+        b.disabled = st.envois[r.id] = true;
         api("/api/v1/pairing/" + encodeURIComponent(r.id) + "/accept", { methode: "POST", corps: corps }).then(function (res) {
+          delete st.envois[r.id];
           S.oublier(champs.map(function (el) { return el.id; }).concat(["pa-code-" + cleId(r.id)]));
           delete st.remplacer[r.id];
           var noms = (res.mountpoints || mps).join(", ");
@@ -649,6 +661,7 @@
             "New base linked: " + noms + ". No rover receives it yet.") : x.accepte);
         }, function (e) {
           b.disabled = false;
+          delete st.envois[r.id];
           st.mfa = e && e.code === "mfa_enrolment_required";
           if (e && e.code === "mountpoints_changed") {
             S.oublier(champs.map(function (el) { return el.id; }));
@@ -705,7 +718,7 @@
         var el = main.querySelector("#pa-lots"), files = el && el.files ? Array.prototype.slice.call(el.files) : [];
         if (!files.length) { fini("invitations", "err", x.aucunFichier); return; }
         if (files.length > 100 || files.some(function (f) { return f.size > 131072; }) || files.reduce(function (n, f) { return n + f.size; }, 0) > 10 * 1024 * 1024) { fini("invitations", "err", x.tropGros); return; }
-        b.disabled = true;
+        b.disabled = st.envois.lots = true;
         var envoyes = 0, lots = [];
         Promise.all(files.map(lireFichier)).then(function (textes) {
           var ids = {}, stations = {};
@@ -721,8 +734,8 @@
           return lots.reduce(function (p, l) {
             return p.then(function () { return api("/api/v1/station-invitations", { methode: "POST", corps: l }).then(function () { envoyes++; }); });
           }, Promise.resolve());
-        }).then(function () { st.fichiers = null; fini("invitations", "ok", x.lotsFaits(envoyes, lots.length)); },
-          function (e) { b.disabled = false; fini("invitations", "err", envoyes || lots.length ? x.lotsCoupe(envoyes, erreur(e)) : erreur(e)); });
+        }).then(function () { st.envois.lots = false; st.fichiers = null; fini("invitations", "ok", x.lotsFaits(envoyes, lots.length)); },
+          function (e) { b.disabled = st.envois.lots = false; fini("invitations", "err", envoyes || lots.length ? x.lotsCoupe(envoyes, erreur(e)) : erreur(e)); });
       }
     });
   }
@@ -731,6 +744,8 @@
   var rendreLa = null;
   window.addEventListener("hashchange", function () {
     if (!rendreLa) { return; }
+    // Fenêtre dont l'action est déjà partie au hub : elle reste ouverte jusqu'à la réponse, qui s'y lit.
+    if (document.querySelector("[data-lang]:not([hidden]) .voile .pied button:disabled")) { rendreLa(); return; }
     S.fermer(true);
     rendreLa();
     var a = document.querySelector('[data-lang]:not([hidden]) main [role=tab][aria-selected=true]');
