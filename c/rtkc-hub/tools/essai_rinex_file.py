@@ -2,9 +2,11 @@
 """File RINEX sur archive fabriquée et base jetable, sans service extérieur."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import gzip
 import hashlib
 import json
 import os
+import subprocess
 import urllib.error
 import urllib.request
 import uuid
@@ -50,7 +52,7 @@ def appel(port, jeton, chemin, corps=None):
     req = urllib.request.Request(f'http://127.0.0.1:{port}{chemin}',
                                  None if corps is None else json.dumps(corps).encode(), entetes)
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=60) as rep:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=120) as rep:
             return rep.status, rep.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -107,6 +109,87 @@ def telecharger(port, rover, travail):
     print('Fichiers téléchargés identiques au reçu')
 
 
+def memoire_mio(hub, champ):
+    """Mémoire du hub lue dans /proc, en Mio : VmRSS (gardée) ou VmHWM (la plus haute)."""
+    for ligne in Path(f'/proc/{hub.p.pid}/status').read_text().splitlines():
+        if ligne.startswith(champ + ':'):
+            return int(ligne.split()[1]) // 1024
+    raise AssertionError(f'{champ} absent de /proc')
+
+
+# Mémoire gardée au repos après les calculs, environ 150 Mio mesurés : le hub seul (25), les trois
+# derniers produits du portail, gardés dix minutes (20 chacun ici), et un reste par fil de travail. Un
+# seul calcul gardé par un seul fil (plus de 300) dépasse la borne.
+GARDE_MAX_MIO = 250
+# Le conteneur livré a 1 Gio (HUB_BACKOFFICE_MEMORY) : le plus haut en laisse au moins un quart libre.
+PIC_MAX_MIO = 768
+
+
+def memoire_bornee(args, url, dossier):
+    """Des demandes de quatre heures à 1 s aboutissent l'une après l'autre, sans que la mémoire monte."""
+    base = 'essai_memoire_rinex'
+    banc.socle.psql(url, 'postgres', f'CREATE DATABASE {base}')
+    quatre_h = 4 * 3600
+    t0 = (int(time.time()) // 3600 - 6) * 3600
+    subprocess.run([str(Path(args.gnss).resolve()), 'archive', str(dossier / 'hub' / 'archive'), 'CT01', str(t0),
+                    str(quatre_h + 600), '1', '7', '1', '45.0', '3.0', '300.0', '0',
+                    str((t0 // 86400 - 1) * 86400), 'plein'], check=True, timeout=600)
+    env = {'ADMIN_PASSWORD': banc.ADMIN, 'HUB_TRUSTED_PROXIES': '127.0.0.1/32', 'HUB_ARCHIVE_DAYS': '30'}
+    hub = banc.socle.Hub(Path(args.c).resolve(), url, base, dossier / 'hub', env)
+    try:
+        assert hub.attendre()
+        banc.socle.psql(url, base, banc.BASE)
+        admin = banc.login(hub.port, 'admin', banc.ADMIN, '192.0.2.10')[1]['token']
+        rover, _ = banc.appareil(hub, banc.compte(hub, admin, 'rinex.memoire'), 'appareil de test')
+        gardees = []
+        print(f'Avant les demandes : {memoire_mio(hub, "VmRSS")} Mio', flush=True)
+
+        def portail(decalage, suite):
+            """Une période par demande : le produit gardé par le hub ne sert pas deux fois."""
+            chemin = f'/api/v1/bases/CT01/rinex?from_utc={utc(t0 + decalage)}&to_utc={utc(t0 + decalage + quatre_h)}'
+            debut = time.time()
+            st, corps = appel(hub.port, admin, chemin + '&interval_s=1' + suite)
+            assert st == 200, (suite, st, corps[:300])
+            time.sleep(1)
+            gardees.append(memoire_mio(hub, 'VmRSS'))
+            print(f'Portail{suite or " reçu"} : {len(corps)} octets en {time.time() - debut - 1:.1f} s, '
+                  f'{gardees[-1]} Mio gardés, {memoire_mio(hub, "VmHWM")} au plus haut', flush=True)
+            return corps
+
+        recu = json.loads(portail(0, ''))
+        assert recu['epochs'] == 14400 or recu['epochs'] == 14401, recu['epochs']
+        obs = gzip.decompress(portail(0, '&kind=obs'))
+        assert hashlib.sha256(obs).hexdigest() == recu['sha256']['obs']
+        # Le cas utile : plus de 45 satellites, et un fichier plus gros que les tampons ordinaires.
+        assert obs.count(b'\n') > 46 * 14400 and recu['files']['obs']['bytes_gz'] > 16 * 1024 * 1024, recu['files']
+        assert hashlib.sha256(gzip.decompress(portail(0, '&kind=nav'))).hexdigest() == recu['sha256']['nav']
+        del obs
+        assert b'COMPACT RINEX FORMAT' in gzip.decompress(portail(0, '&kind=obs&format=crx'))[:200]
+        for i in range(1, 5):
+            portail(60 * i, '&kind=obs')
+        for i in range(5, 7):
+            st, js = appel(hub.port, rover, '/api/v1/rover/rinex', {
+                'mountpoint': 'CT01', 'from_utc': utc(t0 + 60 * i), 'to_utc': utc(t0 + 60 * i + quatre_h),
+                'interval_s': 1})
+            assert st == 202, (st, js)
+            travail = json.loads(js)['job_id']
+            etat = 'queued'
+            while etat in ('queued', 'running'):  # au plus 30 requêtes par minute et par appareil
+                time.sleep(4)
+                etat = json.loads(appel(hub.port, rover, f'/api/v1/rover/rinex/{travail}')[1])['state']
+            assert etat == 'done', etat
+            telecharger(hub.port, rover, travail)
+            time.sleep(1)
+            gardees.append(memoire_mio(hub, 'VmRSS'))
+            print(f'Rover : {gardees[-1]} Mio gardés, {memoire_mio(hub, "VmHWM")} au plus haut', flush=True)
+        assert max(gardees) <= GARDE_MAX_MIO, gardees
+        assert memoire_mio(hub, 'VmHWM') <= PIC_MAX_MIO, memoire_mio(hub, 'VmHWM')
+        print(f'Mémoire gardée après chaque demande : {gardees} Mio, {GARDE_MAX_MIO} au plus')
+    finally:
+        rc = hub.arreter()
+    assert rc == 0 and not banc.ECHECS and not banc.socle.ECHECS
+
+
 def jouer(args, url, dossier):
     base = 'essai_file_rinex'
     banc.socle.psql(url, 'postgres', f'CREATE DATABASE {base}')
@@ -154,8 +237,17 @@ def jouer(args, url, dossier):
                 assert etats() == attendu, etats()
                 portail_occupe(hub.port, admin, arc.t0)
                 print(f'Un travail en cours, onze en attente, administration {st} en {duree:.3f} s')
+                # Une demande du portail arrive pendant le premier travail, onze rovers devant elle.
+                fil = ThreadPoolExecutor(1)
+                demande = fil.submit(appel, hub.port, admin, '/api/v1/bases/CT01/rinex?interval_s=1'
+                                     f'&from_utc={utc(arc.t0)}&to_utc={utc(arc.t0 + 600)}')
+                time.sleep(2)
             finally:
                 assert arc.deboucher(), 'archive non ouverte'
+            st, js = demande.result()
+            finis = int(sql("SELECT count(*) FROM rinex_jobs WHERE state='done'"))
+            assert st == 200 and finis <= 6, (st, finis, js[:300])
+            print(f'Le portail passe entre deux travaux de rovers : servi après {finis} sur 12')
             assert banc.attendre(lambda: etats() == {'done': 12}, 240), etats()
             print('Douze résultats terminés')
             telecharger(hub.port, rover, ident)
@@ -171,7 +263,9 @@ def jouer(args, url, dossier):
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--refus', action='store_true')
+    ap.add_argument('--memoire', action='store_true')
     ap.add_argument('--c', required=True)
     ap.add_argument('--gnss', required=True)
     with tempfile.TemporaryDirectory(prefix='rinex-file-') as tmp:
-        jouer(ap.parse_args(), os.environ['MH_PUB_DB_URL'], Path(tmp))
+        a = ap.parse_args()
+        (memoire_bornee if a.memoire else jouer)(a, os.environ['MH_PUB_DB_URL'], Path(tmp))

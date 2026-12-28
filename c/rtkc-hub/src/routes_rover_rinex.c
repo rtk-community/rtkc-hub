@@ -7,12 +7,14 @@
  * download) est dans routes_rover_events.c.
  */
 #include <errno.h>
+#include <malloc.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "archive.h"
 #include "archive_reglage.h"
@@ -355,23 +357,73 @@ out:
 	return rc;
 }
 
-/* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. */
-static pthread_mutex_t tour_rinex = PTHREAD_MUTEX_INITIALIZER;
+/* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. Celui du RINEX sert les rovers et le
+ * portail : quand les deux attendent, ils passent chacun à leur tour. */
+#define PORTAIL_ATTEND_S 3.0 /* le portail redemande chaque seconde ; au-delà, il n'attend plus */
+static pthread_mutex_t tour_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t tour_libre = PTHREAD_COND_INITIALIZER;
+static bool tour_pris, dernier_portail;
+static unsigned rovers_en_attente;
+static double portail_vu = -PORTAIL_ATTEND_S; /* dernière demande du portail restée sans tour */
+
+static double tour_horloge(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
 
 bool mh_rinex_tour_prendre(void)
 {
-	return pthread_mutex_trylock(&tour_rinex) == 0;
+	pthread_mutex_lock(&tour_mu);
+	bool pris = !tour_pris && !(dernier_portail && rovers_en_attente);
+	if (pris)
+		tour_pris = dernier_portail = true;
+	portail_vu = pris ? -PORTAIL_ATTEND_S : tour_horloge();
+	pthread_mutex_unlock(&tour_mu);
+	return pris;
+}
+
+/* Attend le tour d'un rover ; à l'arrêt du hub, sans laisser passer le portail. */
+static void tour_attendre(void)
+{
+	pthread_mutex_lock(&tour_mu);
+	rovers_en_attente++;
+	for (;;) {
+		if (tour_pris) {
+			pthread_cond_wait(&tour_libre, &tour_mu);
+			continue;
+		}
+		if (dernier_portail || mh_fond_arret_demande() || tour_horloge() - portail_vu >= PORTAIL_ATTEND_S)
+			break;
+		/* Le portail attend et le dernier calcul était pour un rover : place laissée. */
+		struct timespec t;
+		clock_gettime(CLOCK_REALTIME, &t);
+		t.tv_sec++;
+		(void)pthread_cond_timedwait(&tour_libre, &tour_mu, &t);
+	}
+	rovers_en_attente--;
+	tour_pris = true;
+	dernier_portail = false;
+	pthread_mutex_unlock(&tour_mu);
 }
 
 void mh_rinex_tour_rendre(void)
 {
-	pthread_mutex_unlock(&tour_rinex);
+#ifdef __GLIBC__
+	/* La mémoire libérée par le calcul retourne au système ; sans cela, chaque fil la garde. */
+	(void)malloc_trim(0);
+#endif
+	pthread_mutex_lock(&tour_mu);
+	tour_pris = false;
+	pthread_cond_broadcast(&tour_libre);
+	pthread_mutex_unlock(&tour_mu);
 }
 
 static void run_job(mh_app *app, void *arg)
 {
 	const char *id = arg;
-	pthread_mutex_lock(&tour_rinex);
+	tour_attendre();
 	if (mh_fond_arret_demande())
 		goto fin;
 	mh_db *db = mh_db_acquire(app->db, 30000);
@@ -390,7 +442,7 @@ static void run_job(mh_app *app, void *arg)
 	}
 	mh_db_release(app->db, db);
 fin:
-	pthread_mutex_unlock(&tour_rinex);
+	mh_rinex_tour_rendre();
 }
 
 /* ------------------------------------------------------------------ create */

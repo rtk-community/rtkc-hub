@@ -95,9 +95,21 @@ static built_t *cache_get(const char *key)
 	return found;
 }
 
+/* Rend la place en trop d'un tampon qui ne grandira plus (elle peut dépasser la moitié du fichier). */
+static void ajuster(mh_buf *b)
+{
+	char *d = b->data ? realloc(b->data, b->len + 1) : nullptr;
+	if (d) {
+		b->data = d;
+		b->cap = b->len + 1;
+	}
+}
+
 /* Ajoute `b` (référence du cache en plus) ; garde les trois derniers. */
 static void cache_put(built_t *b)
 {
+	ajuster(&b->obs_gz);
+	ajuster(&b->nav_gz);
 	built_t *drop = nullptr;
 	pthread_mutex_lock(&cache_mu);
 	b->refs++;
@@ -415,8 +427,8 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 		if (b) {
 			b->key = key.data;
 			key.data = nullptr;
-			mh_buf_init(&b->obs_gz, 0);
-			mh_buf_init(&b->nav_gz, 0);
+			mh_buf_init(&b->obs_gz, MH_RESP_BODY_MAX); /* 4 h à 1 s dépassent les 16 Mio par défaut */
+			mh_buf_init(&b->nav_gz, MH_RESP_BODY_MAX);
 			b->refs = 1;
 			b->at = mono();
 			b->receipt = receipt;
