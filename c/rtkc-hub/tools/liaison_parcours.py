@@ -170,7 +170,8 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         i = demande('Autre', 'EST')
         verifier(carte(i)['suggested_mountpoints'] == ['EST-3'], 'nom libre annoncé avant accord')
         sql("INSERT INTO bases(mountpoint,origin,state) VALUES ('EST-3','local','active')")
-        gestion(f'pairing{i}/accept', {'mountpoints': ['EST-3'], 'create': True, 'exact_mountpoints': True}, 409)
+        refus = gestion(f'pairing{i}/accept', {'mountpoints': ['EST-3'], 'create': True, 'exact_mountpoints': True}, 409)
+        verifier(refus['code'] == 'mountpoints_changed', 'nom pris entre-temps : le refus le dit à la page')
         verifier(carte(i)['suggested_mountpoints'] == ['EST-4'], 'nouveau nom annoncé si le premier est pris')
         accepter('Autre', i, 'EST-4', True)
 
