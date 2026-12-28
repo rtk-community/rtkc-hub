@@ -372,6 +372,15 @@ garde pour lui.
    l'ARP ; sans cette hauteur, ou si la Station en déclare une autre, il attend et l'indique dans son
    statut.
 
+**Levé douteux.** Le hub juge le levé avant de l'adopter ; la fiche dit la raison.
+
+- **Adoption refusée** : les deux calculs s'écartent de plus de 5 cm, ou la précision estimée dépasse 5 cm. Refaire un
+  levé, de 24 h de préférence.
+- **À confirmer** : écart de plus de 1 cm en plan ou 2 cm en hauteur, moins de 80 % des époques fixées, pas de second
+  calcul, ou précision moins bonne ou inconnue. Un second accord est demandé. En cas de doute, refaire le levé.
+
+Un levé fait avant cette règle est jugé de la même façon ; s'il lui manque une valeur, il est à confirmer.
+
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
 base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en
 1033, c'est l'**ARP**.

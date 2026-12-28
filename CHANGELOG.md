@@ -307,6 +307,7 @@
 - Vigie, Réseau › VBS. Couleurs des tuiles adoucies en thème clair ; la légende suit.
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
+- Levé absolu. Une position dont les deux calculs s’écartent de plus de 5 cm ne peut plus être adoptée. Un levé douteux (écart plus faible, peu d’époques fixées, contrôle ou précision absents) demande une confirmation. La fiche de la base dit la raison.
 
 ## 1.0 — première publication
 

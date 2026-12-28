@@ -101,7 +101,8 @@ La référence des bases et leur historique (`bases`, `base_positions`) restent 
 ## Limites connues
 
 - `POST /api/v1/network/adopt` (alignement sur le réseau) et l'adoption d'un levé absolu
-  (`/api/v1/surveys/{id}/adopt`) n'ont pas toutes ces garanties : ni fiche, ni clé d'idempotence. Pour une
+  (`/api/v1/surveys/{id}/adopt`, gardée selon la qualité du levé : [`adoption-leve.md`](adoption-leve.md))
+  n'ont pas toutes ces garanties : ni fiche, ni clé d'idempotence. Pour une
   seule base, l'alignement accepte l'écart montré (`expected_de`, `expected_dn`, `expected_du`) et répond
   409, sans rien écrire, s'il a changé de plus de 5 mm.
 - Le critère d'adoption ne regarde que le nombre de solutions moyennées, pas leur dispersion ni la
