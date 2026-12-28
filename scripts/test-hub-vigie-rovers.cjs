@@ -219,7 +219,7 @@ function ok(cond, quoi, detail) {
   const leves = [];
   let bans = [{ id: 4, kind: 'account', ip: '198.51.100.40', role: 'rover', account: 'alice<b>', seconds: 125, count: 2 },
     { id: 4, kind: 'address', ip: '203.0.113.40', role: null, account: null, seconds: 30, count: 1 }];
-  await p.route('**/api/v1/moderation/bans', (r) => r.fulfill({ json: { total: bans.length, bans } }));
+  await p.route('**/api/v1/moderation/bans', (r) => r.fulfill({ json: { total: 900, bans } }));
   await p.route('**/api/v1/moderation/bans/*/lift', (r) => {
     leves.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]);
     bans = bans.slice(1);
@@ -230,6 +230,7 @@ function ok(cond, quoi, detail) {
   await dansPage(/198\.51\.100\.40 · rover alice<b>/);
   await dansPage(/203\.0\.113\.40 \(adresse entière\)/);
   ok(/encore 2 min · 2e fois/.test(await main(p).textContent()), 'Modération : comptes et adresses écartés, temps restant');
+  ok(/2 montrés sur 900 : les adresses et les comptes les plus récents/.test(await main(p).textContent()), 'Modération : liste partielle annoncée');
   await main(p).getByRole('button', { name: 'Lever le bannissement' }).click();
   await dansPage(/Choisissez d’abord la ligne/);
   await choisir(p, '#md-ban', /alice/);

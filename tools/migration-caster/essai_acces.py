@@ -175,6 +175,26 @@ def places_du_hub(travail, proc):
     s.verifie(tenues([ouvrir("127.0.1.99")]) == 1, "la foule partie, un client entre")
 
 
+@scenario("max_clients: 40\n")
+def places_de_l_api(travail, proc):
+    def rovers_du_hub(n):
+        """Rovers de la passerelle web du hub : ceux qui sont servis."""
+        r = [ouvrir(HUB, b"GET /BASE2 HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n") for _ in range(n)]
+        return [c for c in r if s.lire(c, 3, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK")]
+
+    with base("127.0.0.50", "BASE2", "mdp-essai-deux"):
+        for avant in (8, 0):
+            servis = rovers_du_hub(avant)
+            s.verifie(len(servis) == avant, f"{len(servis)} rovers du hub servis sur {avant}")
+            foule = [ouvrir(f"127.0.1.{k}") for k in range(1, 61)]
+            s.verifie(0 < tenues(foule) < 40, "caster plein")
+            servis += rovers_du_hub(10)
+            s.verifie(avant or 0 < len(servis) < 10, f"caster plein : {len(servis)} rovers du hub servis sur 10")
+            for k in range(3):
+                s.verifie(api("bans") is not None, f"caster plein, {avant} rovers du hub avant la foule : son API répond")
+            fermer(foule + servis)
+
+
 # ---- Mots de passe faux : un compte, pas toute l'adresse
 
 COMPTES_CFG = "rover_auth_file: rover.auth\nban_address_failures: 30\nban_duration: 60\n"
@@ -226,6 +246,20 @@ def bannissement_par_compte(travail, proc):
     s.verifie(journal.count("lifted by the administration") == 2, "journal : levées")
     for b in (b1, b2):
         b.close()
+
+
+@scenario("rover_auth_file: rover.auth\nban_failures: 1\nban_address_failures: 1\n", ("rover.auth", COMPTES))
+def liste_pleine(travail, proc):
+    for k in range(505):
+        rover(f"127.0.{2 + k // 250}.{1 + k % 250}", "bob", "x")
+    rover("127.0.0.41", "alice", "x")
+    r = api("bans")
+    genres = [x["kind"] for x in r["bans"]]
+    s.verifie(r["total"] == 1012 and len(genres) == 500 and genres.count("account") == 250,
+              f"{r['total']} bannissements, {len(genres)} montrés dont {genres.count('account')} comptes")
+    dernier = [x for x in r["bans"][:2] if x["account"] == "alice" and x["ip"] == "127.0.0.41"]
+    s.verifie(len(dernier) == 1 and api("unban", f"id={dernier[0]['id']}&kind=account") == {"result": 1},
+              f"le plus récent est en tête et peut être levé : {r['bans'][:2]}")
 
 
 # ---- Le hub n'est jamais banni, avec ou sans les bannissements par compte

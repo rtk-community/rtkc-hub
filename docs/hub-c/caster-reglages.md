@@ -61,11 +61,14 @@ adresse, ni une box qui héberge plusieurs bases.
 - Un appareil qui répète un mauvais mot de passe n'écarte que son compte : les autres appareils de la
   même adresse restent servis.
 - Le hub et ses services (passerelle web des rovers, API d'administration, contrôle qualité, VBS) ne sont
-  ni limités ni bannis, et des places leur restent réservées quand le caster est plein. Le conteneur du
-  caster relève lui-même les adresses du réseau de Docker à chaque démarrage. La passerelle de ce réseau
-  n'en fait pas partie : selon l'installation de Docker, elle peut représenter des clients de l'extérieur.
+  ni limités ni bannis, et des places leur restent réservées quand le caster est plein : un huitième du
+  total, 2 048 au plus. Les dernières (16 au plus) ne servent qu'à l'API d'administration, que les rovers
+  de la passerelle web ne privent donc jamais. Le conteneur du caster relève lui-même les adresses du
+  réseau de Docker à chaque démarrage. La passerelle de ce réseau n'en fait pas partie : selon
+  l'installation de Docker, elle peut représenter des clients de l'extérieur.
 - **Rovers › Modération** montre qui est écarté en ce moment et permet de lever un bannissement. La liste
-  est lue dans le caster, jamais enregistrée ; la levée va au journal de modération.
+  est lue dans le caster, jamais enregistrée ; la levée va au journal de modération. La page montre
+  500 lignes au plus, dont une moitié gardée aux comptes.
 - **Adresse sans limite** : « Bloquer des adresses » avec `-1` session permise. Une adresse ou un réseau
   ainsi déclaré n'est ni limité ni banni en entier (réseau d'une entreprise, opérateur mobile). Un
   nombre au-dessus de 0 remplace la limite d'origine pour ce réseau. `docker compose restart caster`
