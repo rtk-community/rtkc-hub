@@ -366,9 +366,17 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	}
 	b = cache_get(key.data);
 	if (!b) {
-		tour = mh_rinex_tour_prendre(TOUR_ATTENTE_S);
+		tour = mh_rinex_tour_prendre();
 		if (!tour) {
 			mh_buf_free(&key);
+			/* Attente sans fil de travail ni connexion à la base : rappel dans une seconde. */
+			double *fin = c->wait_state;
+			if (!fin && (fin = malloc(sizeof *fin)))
+				*fin = mono() + TOUR_ATTENTE_S;
+			if (fin && mono() < *fin) {
+				mh_ctx_wait(c, fin, free, 1.0);
+				goto out;
+			}
 			mh_station_error(c, 503, "rinex_busy",
 					 "un autre RINEX est en préparation : réessayer dans une minute (another RINEX is "
 					 "being prepared: try again in a minute)",

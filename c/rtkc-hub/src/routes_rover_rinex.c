@@ -13,7 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <time.h>
 
 #include "archive.h"
 #include "archive_reglage.h"
@@ -359,12 +358,9 @@ out:
 /* Le RINEX et le PPK ont chacun leur tour de calcul indépendant. */
 static pthread_mutex_t tour_rinex = PTHREAD_MUTEX_INITIALIZER;
 
-bool mh_rinex_tour_prendre(unsigned attente_s)
+bool mh_rinex_tour_prendre(void)
 {
-	struct timespec fin;
-	clock_gettime(CLOCK_REALTIME, &fin);
-	fin.tv_sec += attente_s;
-	return pthread_mutex_timedlock(&tour_rinex, &fin) == 0;
+	return pthread_mutex_trylock(&tour_rinex) == 0;
 }
 
 void mh_rinex_tour_rendre(void)

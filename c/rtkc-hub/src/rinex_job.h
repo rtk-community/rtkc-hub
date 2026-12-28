@@ -75,8 +75,8 @@ NODISCARD int mh_rinex_produce(mh_db *db, const mh_config *cfg, const char *mp, 
 NODISCARD bool mh_rinex_trop_grand(double duree_s, double pas_s, char *msg, size_t ml);
 
 /* Tour de calcul du RINEX, commun aux rovers et au portail : un seul à la fois, pour que la mémoire
- * reste bornée. Le portail attend son tour `attente_s` secondes au plus (faux : pas de tour). */
-NODISCARD bool mh_rinex_tour_prendre(unsigned attente_s);
+ * reste bornée. Faux : un autre calcul est en cours. Rendu par le fil qui l'a pris. */
+NODISCARD bool mh_rinex_tour_prendre(void);
 void mh_rinex_tour_rendre(void);
 
 #endif

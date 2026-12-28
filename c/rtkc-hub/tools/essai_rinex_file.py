@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """File RINEX sur archive fabriquée et base jetable, sans service extérieur."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -53,6 +54,23 @@ def appel(port, jeton, chemin, corps=None):
             return rep.status, rep.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
+
+
+def portail_occupe(port, admin, t0):
+    """Le portail attend son tour, puis dit de réessayer ; pendant ce temps le back-office répond."""
+    chemin = f'/api/v1/bases/CT01/rinex?from_utc={utc(t0)}&to_utc={utc(t0 + 600)}'
+    with ThreadPoolExecutor(10) as fils:  # plus que de fils de travail dans le hub
+        demandes = [fils.submit(appel, port, admin, chemin) for _ in range(10)]
+        time.sleep(2)
+        for _ in range(3):
+            for page in ('/health', '/api/v1/users'):
+                st, _, duree = banc.rapide(port, 'GET', page, jeton=admin)
+                assert st == 200 and duree < 2, (page, st, duree)
+            time.sleep(1)
+        assert not any(d.done() for d in demandes), 'les demandes devaient encore attendre'
+        for occupe, js in (d.result() for d in demandes):
+            assert (occupe, json.loads(js).get('code')) == (503, 'rinex_busy'), (occupe, js)
+    print('Dix demandes au portail pendant un calcul : le back-office répond')
 
 
 def demandes_longues(port, rover, admin, t0, etats):
@@ -134,10 +152,7 @@ def jouer(args, url, dossier):
                 st, _, duree = banc.rapide(hub.port, 'GET', '/api/v1/users', jeton=admin)
                 assert st == 200 and duree < 10, (st, duree)
                 assert etats() == attendu, etats()
-                # Le portail attend son tour, puis dit de réessayer ; il ne calcule pas en même temps.
-                occupe, js = appel(hub.port, admin, f'/api/v1/bases/CT01/rinex?from_utc={utc(arc.t0)}'
-                                                    f'&to_utc={utc(arc.t0 + 600)}')
-                assert (occupe, json.loads(js).get('code')) == (503, 'rinex_busy'), (occupe, js)
+                portail_occupe(hub.port, admin, arc.t0)
                 print(f'Un travail en cours, onze en attente, administration {st} en {duree:.3f} s')
             finally:
                 assert arc.deboucher(), 'archive non ouverte'
