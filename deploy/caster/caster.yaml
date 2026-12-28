@@ -59,8 +59,9 @@ log_level:  INFO
 # n'ont que le réseau des clients (/24, /48) et la position des rovers à 0,1° près, comme l'annoncent
 # SECURITY.md et la page « Vie privée ».
 log_private: true
-# Adresses entières et positions exactes, à part, pour un dépannage : Vigie, Réseau › Caster › Accès et
-# sécurité. Éteint d'origine ; 24 h et 16 Mio au plus, puis effacé.
+# Adresses entières et positions exactes, à part : Vigie, Réseau › Caster › Accès et sécurité. Éteint
+# d'origine ; pour un dépannage (24 h et 16 Mio au plus, puis effacé), ou en permanence (30 jours au plus
+# par ligne, 256 Mio en tout).
 # début : bloc du journal détaillé géré par le hub
 # fin : bloc du journal détaillé géré par le hub
 

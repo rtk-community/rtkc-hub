@@ -412,8 +412,10 @@ ITRF2020 and ETRF2000.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view
   (team only), limited retention, erasure on request; public page `/vie-privee`.
   The caster log only keeps the network of each client and rover positions to within 0.1° (about
-  10 km). For troubleshooting, **Network › Caster**, "Full for 24 h", writes full addresses and exact
-  positions to a separate file, erased on its own.
+  10 km). In **Network › Caster**, an administrator can keep full addresses and exact positions
+  separately: "Full for 24 h", for troubleshooting, or "Full, permanently", where each line is erased
+  after 30 days at most. Going back to "Reduced" erases everything. State this choice in your privacy
+  policy; the public pages announce it too.
 
 ### Base moderation and antenna movement
 

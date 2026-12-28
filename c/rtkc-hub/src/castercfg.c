@@ -35,7 +35,6 @@
 #include <unistd.h>
 
 #include "castercfg.h"
-#include "castreg_reglages.h"
 #include "gnss_codec/gc_classify.h"
 #include "noms_montages.h"
 #include "http.h"
@@ -1740,48 +1739,104 @@ static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, si
 	return rc;
 }
 
-int mh_caster_bloc_journal(const char *yaml, size_t n, bool actif, mh_buf *out)
+int mh_caster_bloc_journal(const char *yaml, size_t n, mh_detail d, mh_buf *out)
 {
-	static const char vide[] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_FIN "\n";
-	static const char plein[] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_FIN "\n";
-	const char *a = strstr(yaml, vide), *b = strstr(yaml, plein), *bloc = a ? a : b;
-	if (strlen(yaml) != n || !bloc || (a && b) || strstr(bloc + 1, "\n" MH_JOURNAL_DEBUT) ||
-	    strstr(yaml, "\n" MH_JOURNAL_DEBUT) != bloc)
+	static const char *const FORMES[] = {
+		[MH_DETAIL_ETEINT] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_FIN "\n",
+		[MH_DETAIL_24H] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_FIN "\n",
+		[MH_DETAIL_PERMANENT] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_GARDER "\n" MH_JOURNAL_FIN "\n",
+	};
+	const char *bloc = strstr(yaml, "\n" MH_JOURNAL_DEBUT);
+	if (strlen(yaml) != n || !bloc || strstr(bloc + 1, "\n" MH_JOURNAL_DEBUT))
+		return 1;
+	size_t l = 0;
+	for (size_t i = 0; i < sizeof FORMES / sizeof *FORMES && !l; i++)
+		if (!strncmp(bloc, FORMES[i], strlen(FORMES[i])))
+			l = strlen(FORMES[i]);
+	if (!l)
 		return 1;
 	if (!out)
 		return 0;
-	const char *suite = bloc + (a ? sizeof vide : sizeof plein) - 1;
 	mh_buf_put(out, yaml, (size_t)(bloc - yaml));
-	mh_buf_puts(out, actif ? plein : vide);
-	mh_buf_put(out, suite, n - (size_t)(suite - yaml));
+	mh_buf_puts(out, FORMES[d]);
+	mh_buf_put(out, bloc + l, n - (size_t)(bloc + l - yaml));
 	return mh_buf_failed(out) ? -1 : 0;
 }
 
-/* Journal détaillé demandé dans Vigie (castreg_reglages.h, log_detail) : 1, 0, ou -1. */
-static int detail_demande(mh_db *db)
+int mh_caster_detail(mh_db *db)
 {
 	PGresult *r = mh_q(db, MH_CASTREG_DETAIL_SQL, 0, nullptr, nullptr);
-	int d = mh_db_ok(r) ? PQntuples(r) > 0 : -1;
+	int d = -1;
+	if (mh_db_ok(r)) {
+		const char *v = PQntuples(r) > 0 ? PQgetvalue(r, 0, 0) : nullptr;
+		d = !v ? MH_DETAIL_ETEINT : !strcmp(v, MH_DETAIL_PERMANENT_NOM) ? MH_DETAIL_PERMANENT : MH_DETAIL_24H;
+	}
 	PQclear(r);
 	return d;
 }
 
-/* Écrit ou vide ce bloc ; le caster efface le journal détaillé en relisant un bloc vidé. 1 si
+/* Heure UTC en suffixe des fichiers gardés, « 20261228T101500Z » : l'ordre des textes est celui des heures. */
+static bool journal_heure(time_t t, char h[static 17])
+{
+	struct tm tm;
+	return gmtime_r(&t, &tm) && strftime(h, 17, "%Y%m%dT%H%M%SZ", &tm) == 16;
+}
+
+size_t mh_caster_journal_menage(const mh_config *cfg, mh_detail d, time_t maintenant)
+{
+	static const char forme[] = "00000000T000000Z";
+	static const size_t nom = sizeof MH_JOURNAL_FICHIER - 1;
+	char vieux[17], futur[17];
+	bool permis = d == MH_DETAIL_PERMANENT && journal_heure(maintenant - 30 * 86400, vieux) &&
+		      journal_heure(maintenant + 86400, futur);
+	DIR *dir = opendir(cfg->caster_config_dir);
+	if (!dir)
+		return errno == ENOENT ? 0 : 1;
+	size_t refus = 0;
+	const struct dirent *e;
+	while ((e = readdir(dir))) {
+		const char *x = e->d_name;
+		if (strncmp(x, MH_JOURNAL_FICHIER, nom) != 0)
+			continue;
+		const char *h = x + nom + 1;
+		if (!x[nom]) {
+			if (d == MH_DETAIL_24H)
+				continue;
+		} else {
+			bool date = x[nom] == '.' && strlen(h) == sizeof forme - 1;
+			for (size_t i = 0; date && forme[i]; i++)
+				date = forme[i] == '0' ? h[i] >= '0' && h[i] <= '9' : h[i] == forme[i];
+			if (!date || (permis && strcmp(h, vieux) > 0 && strcmp(h, futur) <= 0))
+				continue;
+		}
+		if (unlinkat(dirfd(dir), x, 0) != 0 && errno != ENOENT)
+			refus++;
+	}
+	closedir(dir);
+	return refus;
+}
+
+/* Écrit ce bloc selon `detail` (-1 : base illisible, rien) ; le caster change de forme en le relisant. 1 si
  * caster.yaml a changé, 0 sinon. Fichier absent (autre installation) ou réécrit pendant ce temps par le
  * démarrage du caster : le passage suivant reprend. */
-static int caster_yaml_journal(mh_db *db, const mh_config *cfg)
+static int caster_yaml_journal(const mh_config *cfg, int detail)
 {
+	static const char *const DIT[] = {
+		[MH_DETAIL_ETEINT] = "éteint : effacé",
+		[MH_DETAIL_24H] = "allumé : adresses et positions des rovers, 24 h au plus",
+		[MH_DETAIL_PERMANENT] = "allumé en permanence : adresses et positions des rovers, 30 jours au plus par ligne",
+	};
 	static atomic_bool averti;
 	char path[4096], err[512] = "bloc du journal détaillé absent ou modifié à la main";
 	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
-	int actif = detail_demande(db), w = 0;
+	int w = 0;
 	size_t n = 0, l = 0;
-	char *yaml = actif < 0 ? nullptr : read_text(path, &n);
+	char *yaml = detail < 0 ? nullptr : read_text(path, &n);
 	if (!yaml)
 		return 0;
 	mh_buf b;
 	mh_buf_init(&b, 0);
-	int r = mh_caster_bloc_journal(yaml, n, actif == 1, &b);
+	int r = mh_caster_bloc_journal(yaml, n, (mh_detail)detail, &b);
 	if (r == 0 && (b.len != n || memcmp(b.data, yaml, n) != 0)) {
 		char *relu = read_text(path, &l);
 		if (relu && l == n && !memcmp(relu, yaml, n)) {
@@ -1791,9 +1846,8 @@ static int caster_yaml_journal(mh_db *db, const mh_config *cfg)
 		free(relu);
 	}
 	if (w > 0)
-		mh_info("journal détaillé du caster %s", actif ? "allumé : adresses et positions des rovers, 24 h au plus"
-							       : "éteint : le caster l'efface");
-	if ((r != 0 && actif) || w < 0) {
+		mh_info("journal détaillé du caster %s", DIT[detail]);
+	if ((r != 0 && detail != MH_DETAIL_ETEINT) || w < 0) {
 		if (!atomic_exchange(&averti, true))
 			mh_warn("journal détaillé du caster : %s", err);
 	} else {
@@ -1885,6 +1939,16 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		snprintf(err, el, "%s", strerror(errno));
 		goto out;
 	}
+	/* Avant toute écriture : un disque plein n'empêche pas d'effacer. */
+	int detail = mh_caster_detail(db);
+	static atomic_bool garde = false;
+	if (detail >= 0) {
+		size_t refus = mh_caster_journal_menage(cfg, (mh_detail)detail, time(nullptr));
+		if (refus && !atomic_exchange(&garde, true))
+			mh_warn("journal détaillé du caster : %zu fichier(s) impossible(s) à effacer", refus);
+		else if (!refus)
+			atomic_store(&garde, false);
+	}
 	caster_file files[] = {{.name = "sourcetable.dat", .content = &st},
 			       {.name = "source.auth", .content = &auth},
 			       {.name = "blocklist", .content = &bl},
@@ -1913,7 +1977,7 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 	} else {
 		atomic_store(&averti, false);
 	}
-	int journal = caster_yaml_journal(db, cfg);
+	int journal = caster_yaml_journal(cfg, detail);
 	if (force || changed || yaml || bloc || journal || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;

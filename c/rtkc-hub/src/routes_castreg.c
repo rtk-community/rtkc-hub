@@ -168,13 +168,16 @@ static int remplir(mh_ctx *c, mh_db *db, mh_castreg_entree *e, char **yaml, size
 		snprintf(p, sizeof p, "%s/fullchain.pem", e->tls_dir);
 		e->cert_etat = mh_castreg_cert_expire(p, &e->cert_expire, err, sizeof err) == 0 ? 0 : 2;
 	}
-	char p[4096], d[32];
+	char p[4096];
 	snprintf(p, sizeof p, "%s/caster.yaml", cfg->caster_config_dir);
 	size_t n = 0;
 	char *service = mh_castreg_lire_fichier(p, &n);
-	e->detail_permis = service && mh_caster_bloc_journal(service, n, true, nullptr) == 0;
+	e->detail_permis = service && mh_caster_bloc_journal(service, n, MH_DETAIL_ETEINT, nullptr) == 0;
 	free(service);
-	e->detail_actif = mh_castreg_date(time(nullptr), 0, d) && strcmp(e->reg.detail_fin, d) > 0;
+	int det = mh_caster_detail(db);
+	if (det < 0)
+		return -1;
+	e->detail = (mh_detail)det;
 	const char *v[1] = {MH_CASTREG_CLE_RECHARGE};
 	PGresult *r = mh_q(db, "SELECT floor(extract(epoch FROM updated_at) * 1000)::int8 FROM settings WHERE key = $1",
 			   1, v, nullptr);
@@ -366,7 +369,7 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 		mh_api_error(c, MH_E_CONFLICT, nullptr, err, 0);
 		goto deverrouiller;
 	}
-	if (ch.a_detail && ch.detail && !e.detail_permis) {
+	if (ch.a_detail && ch.detail != MH_DETAIL_ETEINT && !e.detail_permis) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr,
 			     "journal détaillé : le caster doit d'abord redémarrer avec la configuration de cette version", 0);
 		goto deverrouiller;
@@ -399,11 +402,13 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 			      nom_ou_null(mh_castreg_action_nom(ch.action)));
 	if (ch.a_action)
 		r.muette_action = ch.action;
-	if (ok && ch.a_detail && ch.detail != e.detail_actif) {
-		ok = inscrire(db, &u, "log_detail", json_string(ch.detail ? "off" : "24h"),
-			      json_string(ch.detail ? "24h" : "off"));
+	bool detail_change = ch.a_detail && ch.detail != e.detail;
+	if (ok && detail_change) {
+		ok = inscrire(db, &u, "log_detail", nom_ou_null(mh_castreg_detail_nom(e.detail)),
+			      nom_ou_null(mh_castreg_detail_nom(ch.detail)));
+		r.detail = ch.detail;
 		r.detail_fin[0] = 0;
-		ok = ok && (!ch.detail || mh_castreg_date(time(nullptr) + 24 * 3600, 0, r.detail_fin));
+		ok = ok && (ch.detail != MH_DETAIL_24H || mh_castreg_date(time(nullptr) + 24 * 3600, 0, r.detail_fin));
 	}
 	if (ok && ecrire_ports) {
 		ok = inscrire(db, &u, "ports", nom_ou_null(mh_castreg_ports_nom(e.ports)),
@@ -452,8 +457,12 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 		mh_info("ports d'écoute du caster : bloc balisé de caster.yaml réécrit (%s) ; s'applique au prochain "
 			"redémarrage du caster",
 			mh_castreg_ports_nom(ch.ports));
-	if (ch.a_detail)
+	if (detail_change) {
 		mh_publiques_oublier(); /* journal détaillé annoncé par la page Vie privée publique */
+		/* Ce qui a été gardé s'efface tout de suite ; le caster injoignable, la collecte reprend chaque minute. */
+		if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
+			mh_warn("journal détaillé du caster : %s", err);
+	}
 	mh_info("réglages du caster changés dans le back-office (compte n° %lld)", (long long)u.id);
 	repondre(c, db);
 deverrouiller:

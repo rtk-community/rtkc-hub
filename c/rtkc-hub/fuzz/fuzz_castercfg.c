@@ -90,18 +90,19 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	case 4:
 		ligne(s, n, &a);
 		break;
-	case 5: { /* bloc du journal détaillé : posé puis vidé, il rend le fichier d'avant */
+	case 5: { /* bloc du journal détaillé : changé puis remis, il rend le fichier d'avant */
+		static const char *const FORMES[] = {"", MH_JOURNAL_CLE "\n", MH_JOURNAL_CLE "\n" MH_JOURNAL_GARDER "\n"};
 		mh_buf y;
 		mh_buf_init(&y, 0);
-		mh_buf_putf(&y, "log: a\n%s\n%s%s\n", MH_JOURNAL_DEBUT, n % 2 ? MH_JOURNAL_CLE "\n" : "", MH_JOURNAL_FIN);
+		mh_buf_putf(&y, "log: a\n%s\n%s%s\n", MH_JOURNAL_DEBUT, FORMES[n % 3], MH_JOURNAL_FIN);
 		size_t k = n ? (size_t)data[0] % (n + 1) : 0;
 		mh_buf z;
 		mh_buf_init(&z, 0);
 		mh_buf_put(&z, s, k);
 		mh_buf_put(&z, y.data, y.len);
 		mh_buf_put(&z, s + k, n - k);
-		if (mh_caster_bloc_journal(z.data, z.len, n % 2 == 0, &a) == 0 &&
-		    (mh_caster_bloc_journal(a.data, a.len, n % 2, &b) != 0 || b.len != z.len || memcmp(b.data, z.data, z.len)))
+		if (mh_caster_bloc_journal(z.data, z.len, (mh_detail)((n + 1 + n / 3 % 2) % 3), &a) == 0 &&
+		    (mh_caster_bloc_journal(a.data, a.len, (mh_detail)(n % 3), &b) != 0 || b.len != z.len || memcmp(b.data, z.data, z.len)))
 			abort();
 		mh_buf_free(&y);
 		mh_buf_free(&z);

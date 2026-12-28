@@ -67,7 +67,7 @@ typedef struct {
 	int64_t silent_env;        /* ALERT_SILENT_AFTER_S */
 	bool coupure_permise;      /* HUB_CASTER_COUPURE_AUTO=1 : la coupure des sources muettes peut être choisie */
 	bool detail_permis;        /* le caster.yaml en service a la place du journal détaillé */
-	bool detail_actif;         /* journal détaillé demandé, 24 h pas encore passées */
+	mh_detail detail;          /* journal détaillé en vigueur : éteint une fois les 24 h passées */
 	bool recharge_connu;       /* dernier rechargement réussi gardé en base */
 	time_t recharge;
 	long recharge_ms;

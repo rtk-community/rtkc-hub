@@ -46,7 +46,7 @@ Un réglage que le hub ne sait pas appliquer est montré avec le design de la ma
 | Comptes sans 2e facteur | `optional`, `staff` | Le hub, **tout de suite**. `staff` : la double authentification est exigée des administrateurs et des opérateurs pour toute action sensible (comme `HUB_MFA=required`, mais pour eux seulement). Le réglage enregistré l'emporte sur `HUB_MFA` ; si `HUB_MFA=required`, cette valeur est montrée et reste la règle tant qu'aucun choix n'est enregistré. |
 | Source muette | `30`, `60` (secondes) | La collecte (`mh-poller`), à son passage suivant (chaque minute) : délai de l'alerte « aucune source connectée » d'une base locale. Le réglage enregistré l'emporte sur `ALERT_SILENT_AFTER_S`. Par défaut, le hub **signale** sans couper (voir la ligne suivante). |
 | Source muette : que faire | `signal`, `cut` | `signal` (défaut, recommandé) : rien n'est coupé. `cut` : mh-poller coupe (API d'administration du caster, `/drop`) la session d'une source locale dont les octets reçus n'ont pas bougé depuis le délai ci-dessus, compté depuis que le hub la voit, à chaque relevé des sessions (toutes les 5 s). **Éteint** (`owner_consent_required`) tant que le hub n'est pas lancé avec `HUB_CASTER_COUPURE_AUTO=1` : coupe des flux réels, accord du propriétaire (AGENTS.md § 5). Sans la variable, mh-poller ne coupe jamais, même si `cut` est gardé en base. Jamais pour une base en quarantaine, en validation ou archivée (seulement `active` et `degraded`), ni pendant une fenêtre de maintenance en cours (`MH_MAINTENANCE_DIR` ; fichier illisible : aucune coupure ; le délai repart de zéro pendant la fenêtre, donc une source restée muette n'est coupée qu’un délai complet après sa fin), ni deux fois en moins d'une minute pour le même point de montage. Chaque coupure va au journal de modération (`caster_silent_cut`, sans compte : point de montage, session, secondes sans données, réponse du caster) et dans l'onglet « Journal ». |
-| Adresses et positions des rovers dans le journal | `off`, `24h` | `off` (défaut, recommandé) : le journal du caster ne garde rien de précis. `24h` : le caster écrit à part les adresses entières et les positions exactes, pour un dépannage (voir « Journal du caster et vie privée »). Le caster l'applique dans la minute. Éteint (`caster_restart_needed`) tant que le caster n'a pas redémarré avec le caster.yaml de cette version. |
+| Adresses et positions des rovers dans le journal | `off`, `24h`, `always` | `off` (défaut, recommandé) : le journal du caster ne garde rien de précis. `24h` : le caster écrit à part les adresses entières et les positions exactes, pour un dépannage, puis le réglage revient à `off`. `always` : de même, jusqu'au prochain changement, chaque ligne 30 jours au plus (voir « Journal du caster et vie privée »). Le caster l'applique dans la minute ; une valeur inconnue vaut `off`. Éteint (`caster_restart_needed`) tant que le caster n'a pas redémarré avec le caster.yaml de cette version. |
 
 ## Connexions et mots de passe faux au caster
 
@@ -86,13 +86,33 @@ client il ne garde que le **réseau** (/24 en IPv4, /48 en IPv6, jamais le port)
   limite de taille, pas de durée : sur un petit réseau, des lignes peuvent rester des mois. Recréer le
   conteneur (`docker compose up -d --force-recreate caster`) efface tout ce journal, donc aussi les lignes plus
   précises des versions d'avant : faites-le une fois après la mise à jour si l'image n'a pas changé d'elle-même.
-- **Pour un dépannage**, un administrateur choisit « Entières pendant 24 h » dans **Réseau › Caster**. Le
-  caster écrit alors les adresses entières et les positions exactes dans un fichier à part, jamais dans la
-  sortie de Docker : `docker compose exec caster cat /etc/rtkc/generated/journal-detaille.log`. Ce fichier est
-  lisible par le seul caster et limité à 16 Mio.
-- **Il s'efface** au bout de 24 h, au retour à « Réduites », et à chaque arrêt ou démarrage du caster.
+- **Garder plus** est un choix de l'administrateur, dans **Réseau › Caster** : le caster écrit alors les
+  adresses entières et les positions exactes à part, jamais dans la sortie de Docker, dans des fichiers
+  réservés à son compte. Pour les lire :
+  `docker compose exec caster sh -c 'cat /etc/rtkc/generated/journal-detaille.log*'`.
 - Le choix va au journal de modération, avec le compte. Les pages publiques « Vie privée » et « Rover »
-  l'annoncent pendant qu'il est allumé ; dites-le aussi dans votre politique de confidentialité.
+  l'annoncent, avec sa durée ; **dites-le aussi dans votre politique de confidentialité**.
+- **Changer de choix efface ce qui a été gardé**, même si le caster est arrêté : le Hub efface aussi les
+  fichiers.
+
+| | « Entières pendant 24 h » | « Entières, en permanence » |
+| --- | --- | --- |
+| Fin | revient tout seul à « Réduites » au bout de 24 h | reste jusqu'au prochain changement |
+| Une ligne est gardée | 24 h au plus | 28 à 29 jours, jamais plus de 30 |
+| Place sur le disque | 16 Mio, puis plus rien ne s'écrit | 256 Mio, puis les plus vieilles lignes partent |
+| Caster ou conteneur redémarré | effacé, un fichier neuf commence dans la minute | gardé, l'écriture continue |
+
+En permanence :
+
+- Sur un réseau très chargé, les 256 Mio peuvent se remplir avant 28 jours : les lignes durent alors moins.
+- Si le caster **et** le Hub restent arrêtés, rien ne s'efface pendant ce temps ; ce qui a dépassé la durée
+  part dès que l'un des deux redémarre.
+- Une horloge fausse de plus d'un jour peut faire effacer tout ce journal : quand l'âge d'une ligne n'est
+  pas sûr, elle est effacée.
+- La sauvegarde du Hub n'emporte pas ces fichiers. Elle emporte le réglage : restaurer une base où il était
+  sur « en permanence » le rallume.
+- Avant de revenir à une version plus ancienne du Hub, choisissez « Réduites » : elle ne connaît pas ces
+  fichiers et ne les effacerait pas.
 
 ## Mémoire, clients lents et liaisons perdues
 

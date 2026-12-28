@@ -414,8 +414,10 @@ ITRF2020 et ETRF2000.
 - **Vie privée** : positions arrondies à 100 m dans les listes et la carte, 10 m dans le détail
   (équipe seulement), conservation limitée, effacement sur demande ; page publique `/vie-privee`.
   Le journal du caster ne garde que le réseau de chaque client et la position des rovers à 0,1° près
-  (environ 10 km). Pour un dépannage, **Réseau › Caster**, « Entières pendant 24 h », écrit les adresses
-  et positions exactes dans un fichier à part, effacé tout seul.
+  (environ 10 km). Dans **Réseau › Caster**, un administrateur peut garder à part les adresses et
+  positions exactes : « Entières pendant 24 h », pour un dépannage, ou « Entières, en permanence », où
+  chaque ligne est effacée au bout de 30 jours au plus. Revenir à « Réduites » efface tout. Dites ce
+  choix dans votre politique de confidentialité ; les pages publiques l’annoncent aussi.
 
 ### Modération des bases et déplacement de l’antenne
 

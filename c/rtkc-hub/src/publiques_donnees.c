@@ -490,13 +490,13 @@ static const char *mentions_html(mh_db *db, mh_pub_langue l, mh_publiques_lot *l
 	return out;
 }
 
-/* Fin du journal détaillé du caster (castreg_reglages.h, log_detail), ou nul s'il est éteint. */
-static int detail_fin(mh_db *db, mh_publiques_lot *lot, const char **fin)
+/* Journal détaillé du caster (mh_pub_vie_privee.detail), ou nul s'il est éteint. */
+static int detail_journal(mh_db *db, mh_publiques_lot *lot, const char **detail)
 {
 	PGresult *r = mh_q(db, MH_CASTREG_DETAIL_SQL, 0, nullptr, nullptr);
 	if (!garder_res(lot, r))
 		return -1;
-	*fin = PQntuples(r) > 0 ? PQgetvalue(r, 0, 0) : nullptr;
+	*detail = PQntuples(r) > 0 ? PQgetvalue(r, 0, 0) : nullptr;
 	return 0;
 }
 
@@ -540,7 +540,7 @@ static int donnees_vie_privee(mh_db *db, const mh_config *cfg, const mh_pub_requ
 	v->journal_j = cons.series > 0 ? (unsigned)cons.series : 0;
 	traces(db, &v->trace_h, &v->trace_aucune);
 	d->vie_privee = v;
-	return detail_fin(db, lot, &v->detail_fin);
+	return detail_journal(db, lot, &v->detail);
 }
 
 /* Espace libre-service des comptes NTRIP des rovers (routes_rovers_comptes.c, réglage
@@ -579,7 +579,7 @@ int mh_publiques_donnees(mh_db *db, const mh_config *cfg, const mh_pub_requete *
 		return donnees_vie_privee(db, cfg, q, d, lot);
 	case MH_PUB_ROVER: /* durée de la trace, et l'interrupteur de l'espace libre-service des comptes */
 		traces(db, &d->rover_trace_h, &d->rover_trace_aucune);
-		if (detail_fin(db, lot, &d->rover_detail_fin) != 0)
+		if (detail_journal(db, lot, &d->rover_detail) != 0)
 			return -1;
 		return rover_libre_service(db, d);
 	default:

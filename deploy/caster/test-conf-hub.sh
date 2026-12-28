@@ -92,6 +92,41 @@ demarrer_entrypoint
 verifier '[ ! -e "$t/etc/generated/journal-detaille.log" ]' 'journal détaillé laissé par un arrêt brutal : effacé au démarrage'
 verifier 'grep -qx "log_private: true" "$t/etc/generated/caster.yaml" && ! grep -q "^log_detail_file" "$t/etc/generated/caster.yaml"' 'journal du caster réduit, journal détaillé éteint d'"'"'origine'
 verifier 'grep -A1 "^# début : bloc du journal détaillé géré par le hub\$" "$t/etc/generated/caster.yaml" | grep -qx "# fin : bloc du journal détaillé géré par le hub"' 'place du journal détaillé présente et vide'
+# « En permanence », tel que le Hub l'écrit (c/rtkc-hub/src/castercfg.h) : bloc et fichiers gardés d'un
+# démarrage à l'autre. Tout autre bloc (24 h, valeur inconnue, balises abîmées) : vidé, et rien ne reste.
+gen="$t/etc/generated"
+cp "$gen/caster.yaml" "$t/reduit.yaml"
+cle() { sed -n "s/^#define $1 \"\(log_[^\"]*\)\".*/\1/p" "$racine/c/rtkc-hub/src/castercfg.h"; }
+fichier="$(cle MH_JOURNAL_CLE)journal-detaille.log"
+garder=$(cle MH_JOURNAL_GARDER)
+poser() { # $@ : lignes du bloc
+  local l=
+  for ligne; do l="$l$ligne"$'\n'; done
+  L="$l" awk '{ print } /^# début : bloc du journal détaillé/ { printf "%s", ENVIRON["L"] }' "$t/reduit.yaml" > "$gen/caster.yaml"
+  echo 'position exacte' | tee "$gen/journal-detaille.log" "$gen/journal-detaille.log.20261220T101500Z" > "$gen/journal-detaille.log.20261221T101500Z"
+}
+restes() { find "$gen" -name 'journal-detaille.log*' -printf '%f\n' | sort | tr '\n' ' '; }
+poser "$fichier" "$garder"
+cp "$gen/caster.yaml" "$t/permanent.yaml"
+demarrer_entrypoint
+verifier 'cmp -s "$gen/caster.yaml" "$t/permanent.yaml" && ! cmp -s "$gen/caster.yaml" "$t/reduit.yaml"' 'journal gardé en permanence : le bloc du Hub reste après un redémarrage'
+verifier '[ "$(restes)" = "journal-detaille.log.20261220T101500Z journal-detaille.log.20261221T101500Z " ]' 'journal gardé en permanence : ses fichiers restent, celui des 24 h est effacé'
+demarrer_entrypoint
+verifier 'cmp -s "$gen/caster.yaml" "$t/permanent.yaml" && [ -n "$(restes)" ]' 'journal gardé en permanence : de même au redémarrage suivant'
+for cas in 24h inconnue ajout vide; do
+  case $cas in
+    24h) poser "$fichier" ;;
+    inconnue) poser "$fichier" 'log_detail_keep:  forever' ;;
+    ajout) poser "$fichier" "$garder" 'log_level: DEBUG' ;;
+    vide) poser ;;
+  esac
+  demarrer_entrypoint
+  verifier 'cmp -s "$gen/caster.yaml" "$t/reduit.yaml" && [ -z "$(restes)" ]' "journal détaillé, bloc « $cas » : vidé, et tout est effacé au démarrage"
+done
+poser "$fichier" "$garder"
+rm "$gen/caster.yaml"
+demarrer_entrypoint
+verifier 'cmp -s "$gen/caster.yaml" "$t/reduit.yaml" && [ -z "$(restes)" ]' 'configuration en service perdue : journal détaillé effacé'
 
 # Mémoire des connexions : la moitié de celle du conteneur.
 mkdir -p "$t/cgroup"

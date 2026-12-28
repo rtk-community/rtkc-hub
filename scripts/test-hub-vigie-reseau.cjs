@@ -1176,6 +1176,7 @@ function ok(cond, quoi) {
       const URL_REG = '**/api/v1/caster/settings', carte = 'Adresses et positions des rovers', debut = ecritures.length;
       t = await fs(carte).textContent();
       ok(/Réduites/.test(t) && /version plus ancienne/.test(t), 'caster : journal réduit d\'origine, « Entières pendant 24 h » éteint sans caster à jour');
+      ok(/Entières, en permanence/.test(t) && await fs(carte).locator('input[type=radio]:not([disabled])').count() === 1, 'caster : trois choix, « en permanence » éteint aussi sans caster à jour');
       const permis = async (route) => {
         if (route.request().method() !== 'GET') return route.fallback();
         const rp = await route.fetch(), j = await rp.json();
@@ -1188,6 +1189,11 @@ function ok(cond, quoi) {
       await fs(carte).locator('label').nth(1).click();
       ok(/politique de confidentialité/.test(await repondre(false)), 'caster : journal détaillé, la confirmation rappelle la politique de confidentialité');
       eq(ecritures.length, debut, 'caster : journal détaillé refusé, aucune écriture');
+      await fs(carte).locator('label').nth(2).click();
+      ok(!/^(transparent|rgba\(.*, 0\))$/.test(await fenetre().locator('.dlg').evaluate((e) => getComputedStyle(e).backgroundColor)), 'caster : la fenêtre de confirmation a un fond, son texte se lit');
+      t = await repondre(false);
+      ok(/Jusqu’à ce que vous changiez/.test(t) && /30 jours au plus/.test(t) && /données personnelles/.test(t) && /politique de confidentialité/.test(t), 'caster : « en permanence », la confirmation dit la durée et rappelle la politique de confidentialité');
+      eq(ecritures.length, debut, 'caster : journal en permanence refusé, aucune écriture');
       await p.unroute(URL_REG, permis);
     }
     // Limites : source muette, écrite depuis la page, lue par la collecte.

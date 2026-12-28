@@ -215,9 +215,18 @@ caster_yaml_effectif() {
     $0 == f { saute = 0 }
     !saute { print }' "$depot"
 }
-# Journal détaillé laissé par un arrêt brutal (adresses et positions des rovers) : effacé. S'il est
-# encore demandé dans Vigie, le Hub le rallume dans la minute.
-rm -f "$GEN/journal-detaille.log"
+# Journal détaillé (adresses et positions exactes des rovers) : le bloc « en permanence » écrit par le Hub
+# (c/rtkc-hub/src/castercfg.h, mh_caster_bloc_journal) est repris plus bas, et ses fichiers restent. Tout
+# autre reste est effacé ; si « 24 h » est encore demandé dans Vigie, le Hub le rallume dans la minute.
+DEBUT_JOURNAL='# début : bloc du journal détaillé géré par le hub'
+FIN_JOURNAL='# fin : bloc du journal détaillé géré par le hub'
+JOURNAL_GARDE='log_detail_file:  journal-detaille.log
+log_detail_keep:  true'
+bloc_journal() { # $1 : fichier ; contenu du bloc
+  awk -v d="$DEBUT_JOURNAL" -v f="$FIN_JOURNAL" '$0 == f { dans = 0 } dans { print } $0 == d { dans = 1 }' "$1"
+}
+journal=''
+if [ -r "$GEN/caster.yaml" ] && [ "$(bloc_journal "$GEN/caster.yaml")" = "$JOURNAL_GARDE" ]; then journal=$JOURNAL_GARDE; fi
 # Configuration effective : caster.yaml, plus le bloc VBS quand le service vbsd est activé.
 # Le bloc est entre deux balises : le back-office le réécrit (ou le vide) quand on allume ou éteint
 # le VBS dans Vigie (Réseau › VBS), puis recharge le caster, sans le redémarrer
@@ -233,6 +242,13 @@ rm -f "$GEN/journal-detaille.log"
   echo '# fin : bloc VBS géré par le hub'
 } > "$GEN/caster.yaml.tmp"
 mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
+if [ -n "$journal" ]; then
+  JOURNAL="$journal" awk -v d="$DEBUT_JOURNAL" '{ print } $0 == d { print ENVIRON["JOURNAL"] }' \
+    "$GEN/caster.yaml" > "$GEN/caster.yaml.tmp"
+  mv "$GEN/caster.yaml.tmp" "$GEN/caster.yaml"
+fi
+rm -f "$GEN/journal-detaille.log"
+if [ "$(bloc_journal "$GEN/caster.yaml")" != "$JOURNAL_GARDE" ]; then rm -f "$GEN"/journal-detaille.log.*; fi
 # Le fichier monté porte l'adresse historique. On ne réécrit que cette ligne, et seulement
 # si le réseau vu n'est pas celui d'origine : un trusted_http_proxy modifié à la main est laissé.
 proxy=$(detect_frontal_proxy)

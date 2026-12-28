@@ -247,10 +247,13 @@ void mh_pub_rover_ajouts(mh_buf *b, mh_pub_langue l, const mh_pub_donnees *d)
 	else
 		mh_buf_puts(b, L(l, "Durée de conservation de la trace : non disponible (non lue).",
 				 "Retention of the trace: not available (not read)."));
-	if (d != nullptr && d->rover_detail_fin != nullptr && strlen(d->rover_detail_fin) > 16) {
+	if (d != nullptr && d->rover_detail != nullptr && !strcmp(d->rover_detail, "always")) {
+		mh_buf_puts(b, L(l, " Le journal du caster, lui, garde les positions exactes 30 jours au plus, puis les efface.",
+				 " The caster log, however, keeps exact positions for 30 days at most, then erases them."));
+	} else if (d != nullptr && d->rover_detail != nullptr && strlen(d->rover_detail) > 16) {
 		mh_buf_puts(b, L(l, " Dépannage en cours : le caster garde les positions exactes jusqu’au ",
 				 " Troubleshooting under way: the caster keeps exact positions until "));
-		mh_buf_putf(b, "%.10s %.5s UTC", d->rover_detail_fin, d->rover_detail_fin + 11);
+		mh_buf_putf(b, "%.10s %.5s UTC", d->rover_detail, d->rover_detail + 11);
 		mh_buf_puts(b, L(l, ", puis les efface.", ", then erases them."));
 	}
 	mh_buf_puts(b, "</p></section>");

@@ -20,9 +20,9 @@ une copie de deploy/caster/caster.yaml et HUB_CASTER_TLS_DIR sur un dossier jeta
     actions sensibles ; mots de passe faux : 15 min de verrou au 10e essai ;
   - seuil de la source muette : requête de mh-poller jouée sur la base, réglage pris ; coupure
     automatique : tools/essai_castreg_coupure.py ;
-  - journal détaillé du caster (adresses et positions des rovers) : éteint d'origine, 24 h au plus,
-    ni prolongé ni allumé sans la place prévue dans caster.yaml, inscrit au journal ; ce que le hub en
-    écrit pour le caster : tools/essai_publication_caster.py ;
+  - journal détaillé du caster (adresses et positions des rovers) : éteint d'origine, 24 h au plus ou en
+    permanence, ni prolongé ni allumé sans la place prévue dans caster.yaml, inscrit au journal, éteint
+    sur une valeur inconnue ; ce que le hub en écrit pour le caster : tools/essai_publication_caster.py ;
   - heure de la sourcetable = date de modification de sourcetable.dat ; fichier absent : null ;
   - journal sans rapport d'assainisseur ni mot de passe.
 
@@ -223,6 +223,7 @@ def essais(args, st, racine):
         for corps, code, quoi in [({}, 400, 'corps vide'), ([], 400, 'pas un objet'), ({'ports': '8080'}, 400, 'valeur'),
                                   ({'silent_source_s': 45}, 400, '45 s'), ({'log_detail': '7d'}, 400, 'sept jours'),
                                   ({'log_detail': '24h'}, 409, 'journal détaillé, caster pas encore redémarré'),
+                                  ({'log_detail': 'always'}, 409, 'journal en permanence, caster pas encore redémarré'),
                                   ({'auth_hash': 'sha512'}, 400, 'variable'),
                                   ({'inconnu': 1}, 400, 'clé inconnue'),
                                   ({'certificate': 'auto'}, 403, 'certificat automatique'),
@@ -298,7 +299,7 @@ def essais(args, st, racine):
         appel(port, 'PUT', P, admin, {'silent_source_s': 60})
         verifier('45 s sans source, seuil 60 s : pas encore', psql(st['pg_port'], req) == 'f')
 
-        print('Journal détaillé du caster : éteint d\'origine, 24 h au plus, journalisé')
+        print('Journal détaillé du caster : éteint d\'origine, 24 h au plus ou en permanence, journalisé')
         en_service = dossier / 'caster.yaml'
         en_service.write_bytes(yaml_orig)
 
@@ -318,6 +319,26 @@ def essais(args, st, racine):
         psql(st['pg_port'], "UPDATE settings SET value = value || '{\"log_detail_until\": \"2026-01-01T00:00:00.000Z\"}'"
                             " WHERE key = 'caster:reglages'")
         verifier('date passée : éteint', detail()[:2] == ('off', None))
+        c, fin_d, j = detail({'log_detail': 'always'})
+        verifier('allumé en permanence, sans date de fin, au journal avec le compte',
+                 (c, fin_d) == ('always', None) and (j[0]['from'], j[0]['to'], j[0]['actor']) == ('off', 'always', 'admin'),
+                 f'{c} {fin_d} {message(j)}')
+        verifier('demandé encore : rien d\'inscrit', detail({'log_detail': 'always'}) == (c, fin_d, j))
+        garde = "SELECT (value - 'log_detail' - 'log_detail_until')::text = value::text, value->>'log_detail', " \
+                "value->>'log_detail_until' IS NULL FROM settings WHERE key = 'caster:reglages'"
+        verifier('gardé en base : « always », sans date', psql(st['pg_port'], garde) == 'f|always|t', psql(st['pg_port'], garde))
+        c, fin_d, j = detail({'log_detail': '24h'})
+        verifier('de la permanence aux 24 h : une date de fin, au journal', c == '24h' and fin_d is not None
+                 and (j[0]['from'], j[0]['to']) == ('always', '24h') and psql(st['pg_port'], garde) == 'f||f', message(j))
+        c, fin_d, j = detail({'log_detail': 'always'})
+        verifier('et retour', (c, fin_d) == ('always', None) and (j[0]['from'], j[0]['to']) == ('24h', 'always'), message(j))
+        for inconnu in ('"7d"', 'true', '7'):
+            psql(st['pg_port'], f"UPDATE settings SET value = value || '{{\"log_detail\": {inconnu}}}' WHERE key = 'caster:reglages'")
+            verifier(f'valeur inconnue en base ({inconnu}) : éteint', detail()[:2] == ('off', None))
+        detail({'log_detail': 'always'})
+        c, fin_d, j = detail({'log_detail': 'off'})
+        verifier('éteint : au journal, plus rien en base', (c, fin_d) == ('off', None) and (j[0]['from'], j[0]['to']) == ('always', 'off')
+                 and psql(st['pg_port'], garde) == 't||t', f'{message(j)} {psql(st["pg_port"], garde)}')
         en_service.unlink()
 
         print('Mots de passe faux : 15 min au 10e essai')

@@ -599,10 +599,10 @@ static void choix_ssr(void)
 	PQclear(r);
 }
 
-static int bloc(const char *yaml, bool actif, mh_buf *b)
+static int bloc(const char *yaml, mh_detail d, mh_buf *b)
 {
 	mh_buf_reset(b);
-	return mh_caster_bloc_journal(yaml, strlen(yaml), actif, b);
+	return mh_caster_bloc_journal(yaml, strlen(yaml), d, b);
 }
 
 /* Bloc du journal détaillé, dans le caster.yaml livré : posé puis vidé, le reste à l'octet près. */
@@ -614,12 +614,25 @@ static void bloc_journal(void)
 	mh_buf a, b;
 	mh_buf_init(&a, 0);
 	mh_buf_init(&b, 0);
-	assert(!bloc(yaml, false, &a) && a.len == n && !memcmp(a.data, yaml, n));
-	assert(!bloc(yaml, true, &a) && a.len == n + sizeof MH_JOURNAL_CLE);
+	assert(!bloc(yaml, MH_DETAIL_ETEINT, &a) && a.len == n && !memcmp(a.data, yaml, n));
+	assert(!bloc(yaml, MH_DETAIL_24H, &a) && a.len == n + sizeof MH_JOURNAL_CLE);
 	assert(strstr(a.data, MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_FIN "\n"));
-	assert(!bloc(a.data, true, &b) && b.len == a.len && !memcmp(a.data, b.data, a.len));
-	assert(!bloc(a.data, false, &b) && b.len == n && !memcmp(b.data, yaml, n));
-	assert(!mh_caster_bloc_journal(yaml, n, true, nullptr));
+	assert(!bloc(a.data, MH_DETAIL_24H, &b) && b.len == a.len && !memcmp(a.data, b.data, a.len));
+	assert(!bloc(a.data, MH_DETAIL_ETEINT, &b) && b.len == n && !memcmp(b.data, yaml, n));
+	assert(!mh_caster_bloc_journal(yaml, n, MH_DETAIL_24H, nullptr));
+	/* En permanence : deux lignes ; de chaque forme à chaque autre, sans rien laisser de la précédente. */
+	assert(!bloc(yaml, MH_DETAIL_PERMANENT, &a) && a.len == n + sizeof MH_JOURNAL_CLE + sizeof MH_JOURNAL_GARDER);
+	assert(strstr(a.data, MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_GARDER "\n" MH_JOURNAL_FIN "\n"));
+	for (int de = MH_DETAIL_ETEINT; de <= MH_DETAIL_PERMANENT; de++)
+		for (int vers = MH_DETAIL_ETEINT; vers <= MH_DETAIL_PERMANENT; vers++) {
+			mh_buf direct, passe;
+			mh_buf_init(&direct, 0);
+			mh_buf_init(&passe, 0);
+			assert(!bloc(yaml, (mh_detail)de, &a) && !bloc(a.data, (mh_detail)vers, &passe));
+			assert(!bloc(yaml, (mh_detail)vers, &direct) && !strcmp(direct.data, passe.data));
+			mh_buf_free(&direct);
+			mh_buf_free(&passe);
+		}
 	/* Jamais deviné : balises absentes, en double, coupées ou entourant autre chose. */
 	static const char D[] = MH_JOURNAL_DEBUT, F[] = MH_JOURNAL_FIN;
 	const char *formes[][5] = {{"a: 1\n", "", "", "", ""}, {"\n", D, "\n", D, "\n"}, {"\n", D, "\nautre: 1\n", F, "\n"},
@@ -627,19 +640,67 @@ static void bloc_journal(void)
 	for (size_t i = 0; i < sizeof formes / sizeof *formes; i++) {
 		char t[512];
 		snprintf(t, sizeof t, "%s%s%s%s%s", formes[i][0], formes[i][1], formes[i][2], formes[i][3], formes[i][4]);
-		assert(bloc(t, true, &a) == 1 && bloc(t, false, &a) == 1);
+		assert(bloc(t, MH_DETAIL_24H, &a) == 1 && bloc(t, MH_DETAIL_ETEINT, &a) == 1 && bloc(t, MH_DETAIL_PERMANENT, &a) == 1);
 	}
 	mh_buf_reset(&b);
 	mh_buf_putf(&b, "%s\n%s\n%s\n", yaml, D, F);
-	assert(bloc(b.data, true, &a) == 1);
-	assert(mh_caster_bloc_journal("a\0b", 3, true, &a) == 1);
+	assert(bloc(b.data, MH_DETAIL_24H, &a) == 1);
+	assert(mh_caster_bloc_journal("a\0b", 3, MH_DETAIL_24H, &a) == 1);
 	mh_buf_free(&a);
 	mh_buf_free(&b);
 	free(yaml);
 }
 
+static const char *dans(const mh_config *cfg, const char *nom, char p[static 4096])
+{
+	snprintf(p, 4096, "%s/%s", cfg->caster_config_dir, nom);
+	return p;
+}
+
+/* Le hub efface lui-même ce que le réglage ne permet pas : le caster peut être arrêté. `reste` : lettres des
+ * fichiers attendus après le ménage, a pour celui des 24 h, puis dans l'ordre d'AGES (en heures). */
+static void menage(const mh_config *cfg, mh_detail d, const char *reste)
+{
+	static const int AGES[] = {-365 * 24, -31 * 24, -29 * 24, 0, 12, 3 * 24};
+	enum { DATES = sizeof AGES / sizeof *AGES };
+	static const char *const AUTRES[] = {"caster.yaml", "journal-detaille.log.gz", "journal-detaille.logs",
+					     "journal-detaille.log.20261301T000000Z.x", "journal-detaille.log.2026"};
+	enum { ETRANGERS = sizeof AUTRES / sizeof *AUTRES };
+	char noms[1 + DATES][64] = {MH_JOURNAL_FICHIER}, p[4096], cible[4096];
+	time_t t = time(nullptr);
+	for (int i = 0; i < DATES; i++) {
+		char h[17];
+		assert(journal_heure(t + AGES[i] * 3600, h));
+		snprintf(noms[1 + i], sizeof *noms, "%s.%s", MH_JOURNAL_FICHIER, h);
+	}
+	for (int i = 0; i < 1 + DATES + ETRANGERS; i++) {
+		FILE *f = fopen(dans(cfg, i <= DATES ? noms[i] : AUTRES[i - DATES - 1], p), "w");
+		assert(f && fputs("position exacte\n", f) >= 0 && fclose(f) == 0);
+	}
+	/* Le plus vieux est un lien : effacé, jamais suivi. */
+	assert(unlink(dans(cfg, noms[1], p)) == 0 && symlink(dans(cfg, "caster.yaml", cible), p) == 0);
+	assert(mh_caster_journal_menage(cfg, d, t) == 0);
+	for (int i = 0; i <= DATES; i++)
+		assert((unlink(dans(cfg, noms[i], p)) == 0) == (strchr(reste, 'a' + i) != nullptr));
+	for (int i = 0; i < ETRANGERS; i++)
+		assert(unlink(dans(cfg, AUTRES[i], p)) == 0);
+}
+
+static void menage_journal(void)
+{
+	char d[] = "/tmp/mh-journal-XXXXXX";
+	assert(mkdtemp(d));
+	const mh_config cfg = {.caster_config_dir = d};
+	menage(&cfg, MH_DETAIL_ETEINT, "");
+	menage(&cfg, MH_DETAIL_24H, "a");
+	menage(&cfg, MH_DETAIL_PERMANENT, "def");
+	assert(rmdir(d) == 0);
+	assert(mh_caster_journal_menage(&cfg, MH_DETAIL_ETEINT, time(nullptr)) == 0); /* pas de dossier */
+}
+
 int main(void)
 {
+	menage_journal();
 	choix_ssr();
 	assert(!corrections_ssr("{\"1005\":1,\"1033\":1}"));
 	assert(!corrections_ssr("{\"4072\":2}"));

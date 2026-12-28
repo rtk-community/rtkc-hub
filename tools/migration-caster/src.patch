@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index 2888d54..fd114b8 100644
+index 2888d54..2a2928c 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -20,19 +20,20 @@ index 2888d54..fd114b8 100644
 -			i++;
 -		}
 +		size_t i = indice_champ(champs, nb_champs, p->cle);
-@@ -1269,0 +1277,2 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1269,0 +1277,3 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, log_private, T_BOOLEEN, 0, 0, false), // extension (journaux.md § 4 ter)
 +	CHAMP(struct caster_config, log_detail_file, T_TEXTE, 0, 0, false),
-@@ -1292,0 +1302 @@ static const struct champ CHAMPS_RACINE[] = {
++	CHAMP(struct caster_config, log_detail_keep, T_BOOLEEN, 0, 0, false),
+@@ -1292,0 +1303 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, ban_address_failures, T_ENTIER, 0, 100000, false),
-@@ -1293,0 +1304,6 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1293,0 +1305,6 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, max_clients_per_address, T_ENTIER, 0, 10000000, false),
 +	CHAMP(struct caster_config, http_request_max_size, T_ENTIER, 0, 1048576, false),
 +	CHAMP(struct caster_config, connections_memory_max, T_ENTIER, 0, 1048576, false),
 +	CHAMP(struct caster_config, dead_peer_timeout, T_ENTIER, 0, 3600, false),
 +	CHAMP(struct caster_config, session_takeover, T_BOOLEEN, 0, 0, false),
 +	CHAMP(struct caster_config, start_without_bad_lines, T_BOOLEEN, 0, 0, false),
-@@ -1653,0 +1670,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1653,0 +1671,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -43,7 +44,7 @@ index 2888d54..fd114b8 100644
 +	return nullptr;
 +}
 +
-@@ -1711,6 +1737,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1738,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -55,36 +56,36 @@ index 2888d54..fd114b8 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1924,0 +1950 @@ void config_liberer(struct caster_config *cfg)
+@@ -1924,0 +1951 @@ void config_liberer(struct caster_config *cfg)
 +	free(cfg->log_detail_file);
-@@ -1946 +1972,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +1973,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1955 +1984 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +1985 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1965 +1993,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +1994,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1966,0 +1995 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +1996 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1967,0 +1997 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +1998 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1969 +1999 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +2000 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1972 +2002 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +2003 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1980 +2010 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2011 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1982 +2012 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2013 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1983,0 +2014,16 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2015,16 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -101,7 +102,7 @@ index 2888d54..fd114b8 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-@@ -1986,0 +2033,105 @@ void config_liberer(struct caster_config *cfg)
+@@ -1986,0 +2034,105 @@ void config_liberer(struct caster_config *cfg)
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -207,19 +208,20 @@ index 2888d54..fd114b8 100644
 +	return ok && !ferror(f);
 +}
 +
-@@ -2078,0 +2230,6 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2078,0 +2231,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->log_private) {
 +		(void)fprintf(f, "  adresses des clients réduites à leur réseau, positions des rovers au dixième de degré\n");
 +	}
 +	if (cfg->log_detail_file != nullptr) {
-+		(void)fprintf(f, "  journal détaillé, 24 h au plus : %s\n", cfg->log_detail_file);
++		(void)fprintf(f, "  journal détaillé, %s : %s\n",
++			      cfg->log_detail_keep ? "gardé, 30 jours au plus par ligne" : "24 h au plus", cfg->log_detail_file);
 +	}
-@@ -2140,0 +2298,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2140,0 +2300,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +		if (cfg->ban_address_failures > 0) {
 +			(void)fprintf(f, "  bannissement : par compte ; l'adresse entière après %lld échec(s)\n",
 +				      (long long)cfg->ban_address_failures);
 +		}
-@@ -2157,0 +2319,20 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2157,0 +2321,20 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->max_clients_per_address > 0) {
 +		(void)fprintf(f, "  connexions par adresse : %lld au plus, sauf règle de la liste de blocage\n",
 +			      (long long)cfg->max_clients_per_address);
@@ -241,19 +243,20 @@ index 2888d54..fd114b8 100644
 +		(void)fprintf(f, "  démarrage : une ligne fautive des fichiers d'accès est ignorée, avec un avertissement\n");
 +	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..faeeb0e 100644
+index e5d3c89..00d5315 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
-@@ -197,0 +198,3 @@ struct caster_config {
+@@ -197,0 +198,4 @@ struct caster_config {
 +	// Journaux sans adresse entière ni position exacte (journaux.md § 4 ter) ; absente : non.
 +	bool log_private;
 +	char *log_detail_file; // ce que log_private retire, 24 h au plus, pour un dépannage
-@@ -225,0 +229,4 @@ struct caster_config {
++	bool log_detail_keep;  // gardé plutôt en permanence, 30 jours au plus par ligne
+@@ -225,0 +230,4 @@ struct caster_config {
 +	// 0 : ban_failures échecs bannissent l'adresse. Au-delà : ils n'écartent que le compte en
 +	// cause depuis cette adresse ; l'adresse n'est bannie qu'après ce nombre d'échecs, tous
 +	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
 +	int64_t ban_address_failures;
-@@ -226,0 +234,7 @@ struct caster_config {
+@@ -226,0 +235,7 @@ struct caster_config {
 +	int64_t http_request_max_size;  // requête entière, en-têtes compris (octets ; 0 : lignes bornées seulement)
 +	int64_t connections_memory_max; // mémoire de toutes les connexions ensemble (Mio ; 0 : sans plafond)
 +	int64_t dead_peer_timeout;      // liaison sans réponse coupée après ce temps (s ; 0 : le système décide)
@@ -261,13 +264,13 @@ index e5d3c89..faeeb0e 100644
 +	bool start_without_bad_lines;   // au démarrage, une ligne fautive d'un fichier est ignorée, pas refusée
 +	// Connexions d'une même adresse, sans règle de la liste de blocage pour elle (0 : sans limite).
 +	int64_t max_clients_per_address;
-@@ -298,0 +313,4 @@ struct caster_config {
+@@ -298,0 +314,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..112a8c8 100644
+index 97c2d9a..6f80d9d 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -291,18 +294,21 @@ index 97c2d9a..112a8c8 100644
 -	  "connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée."),
 +	  "connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places "
 +	  "sous max_clients. Vide : aucune adresse protégée."),
-@@ -300,0 +302,6 @@ static const struct reglage REGLAGES[] = {
+@@ -300,0 +302,9 @@ static const struct reglage REGLAGES[] = {
 +	R("log_private", "journaux", A_RECHARGEMENT, nullptr, S_AUCUN,
 +	  "Oui : les journaux ne gardent ni l'adresse entière des clients (réseau seulement), ni la position "
 +	  "exacte des rovers (dixième de degré). Absente : non."),
 +	R("log_detail_file", "journaux", A_RECHARGEMENT, nullptr, S_AUCUN,
 +	  "Fichier où log_private écrit à part l'adresse entière des clients et la position exacte des rovers, "
 +	  "pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée. Absente : rien."),
-@@ -337,0 +345,3 @@ static const struct reglage REGLAGES[] = {
++	R("log_detail_keep", "journaux", A_RECHARGEMENT, nullptr, S_AUCUN,
++	  "Oui : log_detail_file est gardé en permanence, chaque ligne 30 jours au plus, 256 Mio en tout, et "
++	  "survit à un redémarrage. Absente : non, 24 h au plus."),
+@@ -337,0 +348,3 @@ static const struct reglage REGLAGES[] = {
 +	R("ban_address_failures", "acces", A_RECHARGEMENT, "échecs", S_AUCUN,
 +	  "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse "
 +	  "entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures."),
-@@ -339,0 +350,22 @@ static const struct reglage REGLAGES[] = {
+@@ -339,0 +353,22 @@ static const struct reglage REGLAGES[] = {
 +	R("max_clients_per_address", "acces", A_RECHARGEMENT, "connexions", S_AUCUN,
 +	  "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage "
 +	  "la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite."),
@@ -325,7 +331,7 @@ index 97c2d9a..112a8c8 100644
 +	  "Au démarrage, une ligne fautive de sourcetable_file, source_auth_file, host_auth_file, "
 +	  "blocklist_file ou rover_auth_file est ignorée, avec un avertissement, au lieu d'empêcher le "
 +	  "caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier."),
-@@ -640,0 +673,18 @@ struct ecriture {
+@@ -640,0 +676,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;
@@ -2750,37 +2756,42 @@ index 7fc119e..a6e3569 100644
 +						struct caster_fichiers *f, char **en_cause, struct erreur *err);
 +
 diff --git a/src/ntrip/service.c b/src/ntrip/service.c
-index 43d0c55..5eb34d6 100644
+index 43d0c55..3ffcae9 100644
 --- a/src/ntrip/service.c
 +++ b/src/ntrip/service.c
-@@ -914,0 +915,18 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -914,0 +915,23 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +// Journal détaillé selon log_detail_file ; `avait` : la clé était réglée. Vrai s'il vient d'être ouvert.
 +[[nodiscard]] static bool detail_regler(struct service *s, bool avait)
 +{
 +	const char *cle = s->cfg.log_detail_file;
 +	char *chemin = cle != nullptr ? fichier_chemin(s->chemin_config, cle) : nullptr;
++	if (cle != nullptr && chemin == nullptr) {
++		return false; // mémoire : rien ne change
++	}
 +	struct erreur err;
-+	bool ouvert = journal_detail_ouvrir(chemin, &err);
++	bool ouvert = journal_detail_ouvrir(chemin, s->cfg.log_detail_keep, &err);
 +	if (err.texte[0] != '\0') {
 +		journal_ecrire(NIVEAU_WARNING, "Detailed log: %s", err.texte);
-+	} else if (ouvert) {
-+		journal_ecrire(NIVEAU_INFO, "Detailed log opened: full client addresses and rover positions, erased after 24 h");
-+	} else if (avait && chemin == nullptr) {
++	}
++	if (ouvert) {
++		journal_ecrire(NIVEAU_INFO, "Detailed log opened: full client addresses and rover positions, %s",
++			       s->cfg.log_detail_keep ? "each line erased within 30 days" : "erased after 24 h");
++	} else if (avait && chemin == nullptr && err.texte[0] == '\0') {
 +		journal_ecrire(NIVEAU_INFO, "Detailed log erased");
 +	}
 +	free(chemin);
 +	return ouvert;
 +}
 +
-@@ -917 +935,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -917 +940,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -[[nodiscard]] static enum api_resultat recharger(struct service *s, enum api_origine origine, struct demande_hub *h)
 +// `rendu` : s'il n'est pas nul, reçoit les fichiers gardés tels qu'avant (rien si caster.yaml est refusé).
 +[[nodiscard]] static enum api_resultat recharger(struct service *s, enum api_origine origine, struct demande_hub *h,
 +						 struct bilan_rechargement *rendu)
-@@ -1018,0 +1039,2 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1018,0 +1044,2 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +	bool prive = cfg.log_private != s->cfg.log_private;
 +	bool detaille = s->cfg.log_detail_file != nullptr;
-@@ -1048,0 +1071,8 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1048,0 +1076,8 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +	if (detail_regler(s, detaille) || prive) {
 +		// Connexions déjà ouvertes : tête de leurs lignes suivantes, et leur adresse au journal détaillé.
 +		for (struct connexion *c = s->connexions; c != nullptr; c = c->suivante) {
@@ -2789,61 +2800,72 @@ index 43d0c55..5eb34d6 100644
 +			}
 +		}
 +	}
-@@ -1088,0 +1119,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1088,0 +1124,3 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 +	if (rendu != nullptr) {
 +		*rendu = bilan;
 +	}
-@@ -1092 +1125 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1092 +1130 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -[[nodiscard]] bool service_recharger(struct service *s, bool par_api)
 +[[nodiscard]] bool service_recharger(struct service *s, struct bilan_rechargement *b)
-@@ -1094 +1127 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1094 +1132 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -	return recharger(s, par_api ? API_ORIGINE_API_JSON : API_ORIGINE_SIGNAL, nullptr) != API_RESULTAT_REFUSE;
 +	return recharger(s, b != nullptr ? API_ORIGINE_API_JSON : API_ORIGINE_SIGNAL, nullptr, b) != API_RESULTAT_REFUSE;
-@@ -1099 +1132 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
+@@ -1099 +1137 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
 -	return recharger(s, API_ORIGINE_API, h);
 +	return recharger(s, API_ORIGINE_API, h, nullptr);
-@@ -1107 +1140 @@ static void signal_cb(evutil_socket_t numero, short quoi, void *arg)
+@@ -1107 +1145 @@ static void signal_cb(evutil_socket_t numero, short quoi, void *arg)
 -		(void)service_recharger(s, false);
 +		(void)service_recharger(s, nullptr);
-@@ -1211,0 +1245,3 @@ static void journaux_cb(evutil_socket_t, short, void *arg)
-+	if (journal_detail_veiller(JOURNAL_DETAIL_DUREE_S)) {
+@@ -1211,0 +1250,7 @@ static void journaux_cb(evutil_socket_t, short, void *arg)
++	struct erreur err_detail;
++	if (journal_detail_veiller(JOURNAL_DETAIL_DUREE_S, &err_detail)) {
 +		journal_ecrire(NIVEAU_INFO, "Detailed log erased, 24 h after its opening");
 +	}
-@@ -1259,0 +1296,3 @@ static void liberer(struct service *s)
++	if (err_detail.texte[0] != '\0') {
++		journal_ecrire(NIVEAU_WARNING, "Detailed log: %s", err_detail.texte);
++	}
+@@ -1259,0 +1305,3 @@ static void liberer(struct service *s)
 +	if (s->near_groupe != nullptr) {
 +		event_free(s->near_groupe);
 +	}
-@@ -1285,0 +1325,2 @@ static void liberer(struct service *s)
-+	struct erreur err;
-+	(void)journal_detail_ouvrir(nullptr, &err); // effacé à l'arrêt
-@@ -1334,0 +1376 @@ static void liberer(struct service *s)
+@@ -1285,0 +1334 @@ static void liberer(struct service *s)
++	journal_detail_arreter();
+@@ -1334,0 +1384 @@ static void liberer(struct service *s)
 +	(void)detail_regler(s, false);
 diff --git a/src/journal/journal.c b/src/journal/journal.c
-index ef58c2a..19fcdbd 100644
+index ef58c2a..7dbe300 100644
 --- a/src/journal/journal.c
 +++ b/src/journal/journal.c
-@@ -27,0 +28,6 @@ static bool a_rouvrir;
-+// Journal détaillé : chemin réglé (gardé après son effacement, pour ne pas le rouvrir), octets écrits
-+// et heure d'ouverture (horloge qui ne saute pas).
-+static int fd_detail = -1;
-+static char *chemin_detail;
-+static size_t octets_detail;
-+static time_t debut_detail;
-@@ -459 +465 @@ struct date_fichier {
+@@ -10,0 +11 @@
++#include <limits.h>
+@@ -27,0 +29,12 @@ static bool a_rouvrir;
++// Heure UTC en suffixe, « 20261228T101500Z » et l'octet nul : l'ordre des textes est celui des heures.
++enum { HEURE_TAILLE = 17, JOUR_S = 24 * 3600 };
++// Journal détaillé (journal.h).
++static struct {
++	char *chemin; // réglé ; gardé après l'effacement au bout de 24 h, pour ne pas le rouvrir
++	bool garder;
++	int fd;
++	uint64_t octets;	  // du fichier ouvert
++	time_t debut;		  // 24 h : heure d'ouverture (horloge qui ne saute pas)
++	char heure[HEURE_TAILLE]; // gardé : suffixe du fichier ouvert
++	bool annonce;		  // gardé : dernier passage en échec, déjà annoncé
++} detail = {.fd = -1};
+@@ -459 +472 @@ struct date_fichier {
 -static void ecrire(int fd, const char *format, va_list ap)
-+[[nodiscard]] static size_t ecrire(int fd, const char *format, va_list ap)
-@@ -462 +468 @@ static void ecrire(int fd, const char *format, va_list ap)
++[[nodiscard]] static size_t ecrire(int fd, const char *format, va_list ap) // 0 : ligne pas écrite en entier
+@@ -462 +475 @@ static void ecrire(int fd, const char *format, va_list ap)
 -		return;
 +		return 0;
-@@ -491 +497 @@ static void ecrire(int fd, const char *format, va_list ap)
+@@ -491 +504 @@ static void ecrire(int fd, const char *format, va_list ap)
 -			return; // un journal plein ou fermé n'arrête pas le service
-+			break; // un journal plein ou fermé n'arrête pas le service
-@@ -494,0 +501 @@ static void ecrire(int fd, const char *format, va_list ap)
++			return 0; // un journal plein ou fermé n'arrête pas le service
+@@ -494,0 +508 @@ static void ecrire(int fd, const char *format, va_list ap)
 +	return fait;
-@@ -590 +597 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
+@@ -590 +604 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
 -	ecrire(fd_general, format, ap);
 +	(void)ecrire(fd_general, format, ap);
-@@ -598 +605,63 @@ void journal_acces(const char *format, ...)
+@@ -598 +612,310 @@ void journal_acces(const char *format, ...)
 -	ecrire(fd_acces, format, ap);
 +	(void)ecrire(fd_acces, format, ap);
 +	va_end(ap);
@@ -2856,77 +2878,347 @@ index ef58c2a..19fcdbd 100644
 +	return ts.tv_sec;
 +}
 +
-+static void detail_effacer(void)
++static void detail_fermer(void)
 +{
-+	if (fd_detail >= 0) {
-+		(void)unlink(chemin_detail);
-+		close(fd_detail);
-+		fd_detail = -1;
++	if (detail.fd >= 0) {
++		close(detail.fd);
++		detail.fd = -1;
 +	}
 +}
 +
-+[[nodiscard]] bool journal_detail_ouvrir(const char *chemin, struct erreur *err)
++// Vrai si `st` est le fichier ouvert.
++[[nodiscard]] static bool detail_ouvert(const struct stat *st)
 +{
-+	*err = (struct erreur){};
-+	if (chemin != nullptr && chemin_detail != nullptr && strcmp(chemin, chemin_detail) == 0) {
++	struct stat o;
++	return detail.fd >= 0 && fstat(detail.fd, &o) == 0 && o.st_dev == st->st_dev && o.st_ino == st->st_ino;
++}
++
++[[nodiscard]] static bool heure_de(time_t t, char h[static HEURE_TAILLE])
++{
++	struct tm tm;
++	return gmtime_r(&t, &tm) != nullptr && strftime(h, HEURE_TAILLE, "%Y%m%dT%H%M%SZ", &tm) == HEURE_TAILLE - 1;
++}
++
++[[nodiscard]] static bool heure_valide(const char *h)
++{
++	static const char FORME[] = "00000000T000000Z";
++	for (size_t k = 0; k < sizeof FORME; k++) {
++		if (FORME[k] == '0' ? h[k] < '0' || h[k] > '9' : h[k] != FORME[k]) {
++			return false;
++		}
++	}
++	return true;
++}
++
++struct fichier_detail {
++	char heure[HEURE_TAILLE];
++	uint64_t taille;
++};
++
++// Efface « nom.heure » ; faux si c'est refusé.
++[[nodiscard]] static bool detail_retirer(int dossier, const char *nom, const char *heure, struct erreur *err)
++{
++	char x[NAME_MAX + 1];
++	(void)snprintf(x, sizeof x, "%s.%s", nom, heure);
++	if (unlinkat(dossier, x, 0) != 0 && errno != ENOENT) {
++		erreur_fixer(err, 0, "impossible d'effacer « %s » : %s", x, strerror(errno));
 +		return false;
 +	}
-+	detail_effacer();
-+	free(chemin_detail);
-+	chemin_detail = chemin != nullptr ? strdup(chemin) : nullptr;
-+	if (chemin_detail == nullptr) {
++	return true;
++}
++
++// Ménage des fichiers du journal gardé (« chemin.heure ») : efface tout si `tout`, sinon ceux dont une
++// ligne passerait 30 jours, ceux datés de plus d'un jour dans le futur (l'horloge a reculé : leur âge est
++// inconnu), ce qui n'est pas un fichier ordinaire (un lien n'est jamais suivi), et les plus vieux au-delà
++// du plafond. `dernier` : le plus récent gardé ; `courant` : le fichier ouvert est toujours là. Faux,
++// message dans `err`, si un effacement est refusé.
++[[nodiscard]] static bool detail_menage(bool tout, struct fichier_detail *dernier, bool *courant, struct erreur *err)
++{
++	enum { FICHIERS_MAX = 64 }; // 30 par la durée, 32 par la taille
++	*dernier = (struct fichier_detail){};
++	*courant = false;
++	// Un fichier reçoit des lignes pendant un jour, et l'horloge peut être fausse d'autant.
++	char vieux[HEURE_TAILLE];
++	char futur[HEURE_TAILLE];
++	time_t t = time(nullptr);
++	tout = tout || !heure_de(t - (time_t)(JOURNAL_DETAIL_JOURS - 1) * JOUR_S, vieux) || !heure_de(t + JOUR_S, futur);
++	const char *barre = strrchr(detail.chemin, '/');
++	const char *nom = barre != nullptr ? barre + 1 : detail.chemin;
++	size_t ln = strlen(nom);
++	char *dossier = barre != nullptr ? strndup(detail.chemin, (size_t)(barre - detail.chemin) + 1) : strdup(".");
++	DIR *d = dossier != nullptr ? opendir(dossier) : nullptr;
++	if (d == nullptr) {
++		if (tout && dossier != nullptr && (errno == ENOENT || errno == ENOTDIR)) {
++			free(dossier);
++			return true;
++		}
++		erreur_fixer(err, 0, "impossible de lire le dossier du journal détaillé : %s", strerror(errno));
++		free(dossier);
++		return false;
++	}
++	free(dossier);
++	struct fichier_detail liste[FICHIERS_MAX]; // du plus récent au plus vieux
++	size_t n = 0;
++	bool ok = true;
++	const struct dirent *f;
++	while ((f = readdir(d)) != nullptr) {
++		const char *x = f->d_name;
++		if (strlen(x) != ln + HEURE_TAILLE || strncmp(x, nom, ln) != 0 || x[ln] != '.' || !heure_valide(x + ln + 1)) {
++			continue;
++		}
++		const char *h = x + ln + 1;
++		struct stat st;
++		if (tout || strcmp(h, vieux) <= 0 || strcmp(h, futur) > 0 ||
++		    fstatat(dirfd(d), x, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode) ||
++		    (n == FICHIERS_MAX && strcmp(h, liste[n - 1].heure) < 0)) {
++			ok = detail_retirer(dirfd(d), nom, h, err) && ok;
++			continue;
++		}
++		*courant = *courant || detail_ouvert(&st);
++		if (n == FICHIERS_MAX) {
++			n--;
++			ok = detail_retirer(dirfd(d), nom, liste[n].heure, err) && ok;
++		}
++		size_t k = n++;
++		for (; k > 0 && strcmp(h, liste[k - 1].heure) > 0; k--) {
++			liste[k] = liste[k - 1];
++		}
++		memcpy(liste[k].heure, h, sizeof liste[k].heure);
++		liste[k].taille = st.st_size > 0 ? (uint64_t)st.st_size : 0;
++	}
++	// Le plus récent et celui qui s'ouvrira après lui sont comptés pleins.
++	uint64_t total = 2 * (uint64_t)JOURNAL_DETAIL_FICHIER;
++	for (size_t k = 1; k < n; k++) {
++		total += liste[k].taille;
++		if (total > JOURNAL_DETAIL_GARDE) {
++			ok = detail_retirer(dirfd(d), nom, liste[k].heure, err) && ok;
++		}
++	}
++	closedir(d);
++	if (n > 0) {
++		*dernier = liste[0];
++	}
++	return ok;
++}
++
++// Reprend un fichier du journal gardé, laissé par un arrêt ; faux s'il n'est pas à nous.
++[[nodiscard]] static bool detail_reprendre(const char *chemin)
++{
++	int fd = open(chemin, O_RDWR | O_APPEND | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
++	struct stat st;
++	if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_nlink != 1 || st.st_uid != geteuid() ||
++	    fchmod(fd, 0600) != 0) {
++		if (fd >= 0) {
++			close(fd);
++		}
++		return false;
++	}
++	// Ligne coupée par un arrêt brutal : la suivante commence à la ligne.
++	char fin = '\n';
++	if (st.st_size > 0 && pread(fd, &fin, 1, st.st_size - 1) == 1 && fin != '\n' && write(fd, "\n", 1) == 1) {
++		st.st_size++;
++	}
++	detail.fd = fd;
++	detail.octets = (uint64_t)st.st_size;
++	return true;
++}
++
++// Journal gardé : ménage, puis un fichier ouvert depuis moins d'un jour et pas plein. Faux, message dans
++// `err`, si quelque chose est refusé.
++[[nodiscard]] static bool detail_continuer(struct erreur *err)
++{
++	struct fichier_detail dernier;
++	bool courant;
++	bool ok = detail_menage(false, &dernier, &courant, err);
++	time_t t = time(nullptr);
++	char hier[HEURE_TAILLE];
++	if (!heure_de(t - JOUR_S, hier)) {
++		detail_fermer();
++		erreur_fixer(err, 0, "heure illisible");
++		return false;
++	}
++	if (courant && strcmp(detail.heure, hier) > 0 && detail.octets < JOURNAL_DETAIL_FICHIER) {
++		return ok;
++	}
++	detail_fermer();
++	size_t n = strlen(detail.chemin) + 1 + HEURE_TAILLE;
++	char *x = malloc(n);
++	if (x == nullptr) {
++		erreur_fixer(err, 0, "mémoire épuisée");
++		return false;
++	}
++	if (strcmp(dernier.heure, hier) > 0 && dernier.taille < JOURNAL_DETAIL_FICHIER) {
++		memcpy(detail.heure, dernier.heure, sizeof detail.heure);
++		(void)snprintf(x, n, "%s.%s", detail.chemin, detail.heure);
++		if (detail_reprendre(x)) {
++			free(x);
++			return ok;
++		}
++		(void)unlink(x);
++	}
++	for (time_t k = 0; k < 5 && detail.fd < 0; k++) { // deux ouvertures dans la même seconde : la suivante
++		if (!heure_de(t + k, detail.heure)) {
++			break;
++		}
++		(void)snprintf(x, n, "%s.%s", detail.chemin, detail.heure);
++		detail.fd = open(x, O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0600);
++		if (detail.fd < 0 && errno != EEXIST) {
++			break;
++		}
++	}
++	detail.octets = 0;
++	if (detail.fd < 0) {
++		erreur_fixer(err, 0, "impossible d'ouvrir le journal détaillé « %s » : %s", x, strerror(errno));
++		ok = false;
++	}
++	free(x);
++	return ok;
++}
++
++// Ferme et efface tout, dans les deux formes.
++[[nodiscard]] static bool detail_effacer(struct erreur *err)
++{
++	detail_fermer();
++	if (detail.chemin == nullptr) {
++		return true;
++	}
++	bool ok = unlink(detail.chemin) == 0 || errno == ENOENT || errno == ENOTDIR;
++	if (!ok) {
++		erreur_fixer(err, 0, "impossible d'effacer le journal détaillé « %s » : %s", detail.chemin, strerror(errno));
++	}
++	struct fichier_detail dernier;
++	bool courant;
++	return detail_menage(true, &dernier, &courant, err) && ok;
++}
++
++[[nodiscard]] bool journal_detail_ouvrir(const char *chemin, bool garder, struct erreur *err)
++{
++	*err = (struct erreur){};
++	if (chemin != nullptr && detail.chemin != nullptr && strcmp(chemin, detail.chemin) == 0 && garder == detail.garder) {
++		struct stat st;
++		if (garder) {
++			char avant[HEURE_TAILLE];
++			memcpy(avant, detail.heure, sizeof avant);
++			bool ferme = detail.fd < 0;
++			detail.annonce = !detail_continuer(err);
++			return detail.fd >= 0 && (ferme || strcmp(avant, detail.heure) != 0);
++		}
++		// Effacé par un autre pendant qu'il est ouvert : on en rouvre un.
++		if (detail.fd < 0 || (lstat(chemin, &st) == 0 && detail_ouvert(&st))) {
++			return false;
++		}
++	}
++	(void)detail_effacer(err);
++	free(detail.chemin);
++	detail.chemin = chemin != nullptr ? strdup(chemin) : nullptr;
++	detail.garder = garder;
++	if (detail.chemin == nullptr) {
 +		return false;
 +	}
 +	// Un reste d'un arrêt brutal est effacé, jamais suivi s'il est un lien.
-+	(void)unlink(chemin_detail);
-+	fd_detail = open(chemin_detail, O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0600);
-+	if (fd_detail < 0) {
++	(void)unlink(detail.chemin);
++	if (garder) {
++		detail.annonce = !detail_continuer(err);
++		return detail.fd >= 0;
++	}
++	struct fichier_detail dernier;
++	bool courant;
++	(void)detail_menage(true, &dernier, &courant, err);
++	detail.fd = open(detail.chemin, O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0600);
++	if (detail.fd < 0) {
 +		erreur_fixer(err, 0, "impossible d'ouvrir le journal détaillé « %s » : %s", chemin, strerror(errno));
-+		free(chemin_detail);
-+		chemin_detail = nullptr;
++		free(detail.chemin);
++		detail.chemin = nullptr;
 +		return false;
 +	}
-+	octets_detail = 0;
-+	debut_detail = secondes();
++	detail.octets = 0;
++	detail.debut = secondes();
 +	return true;
 +}
 +
-+[[nodiscard]] bool journal_detail_veiller(time_t duree_s)
++void journal_detail_arreter(void)
 +{
-+	if (fd_detail < 0 || secondes() - debut_detail < duree_s) {
++	struct erreur err = {};
++	if (detail.garder) {
++		detail_fermer();
++	} else {
++		(void)detail_effacer(&err);
++	}
++	free(detail.chemin);
++	detail.chemin = nullptr;
++}
++
++[[nodiscard]] bool journal_detail_veiller(time_t duree_s, struct erreur *err)
++{
++	*err = (struct erreur){};
++	if (detail.chemin != nullptr && detail.garder) {
++		bool deja = detail.annonce;
++		detail.annonce = !detail_continuer(err);
++		if (deja) {
++			*err = (struct erreur){};
++		}
 +		return false;
 +	}
-+	detail_effacer();
-+	return true;
++	if (detail.fd < 0 || secondes() - detail.debut < duree_s) {
++		return false;
++	}
++	return detail_effacer(err);
 +}
 +
 +void journal_detail(const char *format, ...)
 +{
-+	if (fd_detail < 0 || octets_detail >= JOURNAL_DETAIL_OCTETS) {
++	if (detail.fd >= 0 && detail.garder && detail.octets >= JOURNAL_DETAIL_FICHIER) {
++		struct erreur err = {};
++		(void)detail_continuer(&err); // échec : redit et retenté à la minute suivante
++	}
++	if (detail.fd < 0 || (!detail.garder && detail.octets >= JOURNAL_DETAIL_OCTETS)) {
 +		return;
 +	}
 +	va_list ap;
 +	va_start(ap, format);
-+	octets_detail += ecrire(fd_detail, format, ap);
++	size_t n = ecrire(detail.fd, format, ap);
+@@ -599,0 +923,6 @@ void journal_acces(const char *format, ...)
++	detail.octets += n;
++	struct stat st;
++	if (n == 0 && fstat(detail.fd, &st) == 0 && (uint64_t)st.st_size > detail.octets &&
++	    ftruncate(detail.fd, (off_t)detail.octets) != 0) {
++		detail_fermer(); // ligne coupée par un disque plein, impossible à retirer
++	}
 diff --git a/src/journal/journal.h b/src/journal/journal.h
-index b1d9ba3..a8a2ade 100644
+index b1d9ba3..aeff730 100644
 --- a/src/journal/journal.h
 +++ b/src/journal/journal.h
 @@ -12,0 +13 @@
 +#include <time.h>
-@@ -67,0 +69,14 @@ enum journal_reouverture { JOURNAL_REOUVERTURE_RIEN, JOURNAL_REOUVERTS, JOURNAL_
-+// Journal détaillé (journaux.md § 4 ter), pour un dépannage : adresse entière des clients et position
-+// exacte des rovers, que le journal général réduit quand log_private est réglée. Ouvre `chemin`, vidé ;
-+// nullptr : ferme et efface l'ancien. Rappelé avec le même chemin : rien ne change. Vrai si un fichier
-+// vient d'être ouvert. Fichier refusé : faux, message dans `err`, aucun détail gardé.
-+enum { JOURNAL_DETAIL_OCTETS = 16 * 1024 * 1024, JOURNAL_DETAIL_DUREE_S = 24 * 3600 };
-+[[nodiscard]] bool journal_detail_ouvrir(const char *chemin, struct erreur *err);
+@@ -67,0 +69,30 @@ enum journal_reouverture { JOURNAL_REOUVERTURE_RIEN, JOURNAL_REOUVERTS, JOURNAL_
++// Journal détaillé (journaux.md § 4 ter) : adresse entière des clients et position exacte des rovers, que
++// le journal général réduit quand log_private est réglée. Deux formes :
++// - pour un dépannage (`garder` faux) : `chemin`, vide à l'ouverture, 24 h et 16 Mio au plus ;
++// - gardé (`garder` vrai) : fichiers « chemin.AAAAMMJJTHHMMSSZ » (heure UTC d'ouverture), un nouveau par
++//   jour ou tous les 8 Mio. Aucune ligne ne passe 30 jours, et le tout reste sous 256 Mio : les plus vieux
++//   fichiers partent d'abord. Repris après un arrêt.
++enum {
++	JOURNAL_DETAIL_OCTETS = 16 * 1024 * 1024,
++	JOURNAL_DETAIL_DUREE_S = 24 * 3600,
++	JOURNAL_DETAIL_JOURS = 30,
++	JOURNAL_DETAIL_FICHIER = 8 * 1024 * 1024,
++	JOURNAL_DETAIL_GARDE = 256 * 1024 * 1024,
++};
 +
-+// Efface le fichier ouvert depuis `duree_s` secondes ou plus, même si la clé reste. Vrai s'il vient de
-+// l'être. À appeler chaque minute.
-+[[nodiscard]] bool journal_detail_veiller(time_t duree_s);
++// Ouvre cette forme et efface l'autre ; nullptr, ou un autre chemin : l'ancien est effacé en entier.
++// Rappelé avec les mêmes valeurs : rien ne change. Vrai si un fichier vient d'être ouvert. Fichier refusé :
++// faux, message dans `err`, aucun détail gardé. Effacement refusé : message aussi.
++[[nodiscard]] bool journal_detail_ouvrir(const char *chemin, bool garder, struct erreur *err);
 +
-+// Écrit dans le journal détaillé ; rien s'il n'est pas ouvert, ou s'il a atteint 16 Mio.
++// À appeler chaque minute. Dépannage : efface le fichier ouvert depuis `duree_s` secondes ou plus, même si
++// la clé reste ; vrai s'il vient de l'être. Gardé : efface les lignes trop vieilles, change de fichier, et
++// retente ce qui a échoué ; message dans `err` au premier échec seulement.
++[[nodiscard]] bool journal_detail_veiller(time_t duree_s, struct erreur *err);
++
++// Arrêt du caster : la forme de dépannage est effacée, l'autre reste.
++void journal_detail_arreter(void);
++
++// Écrit dans le journal détaillé ; rien s'il n'est pas ouvert, ou si la forme de dépannage a atteint 16 Mio.
 +[[gnu::format(printf, 1, 2)]] void journal_detail(const char *format, ...);
 +
 diff --git a/src/net/adresse.c b/src/net/adresse.c

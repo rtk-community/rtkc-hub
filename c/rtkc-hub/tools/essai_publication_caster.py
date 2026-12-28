@@ -6,6 +6,7 @@ import argparse
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -23,7 +24,7 @@ def verifier(ok, quoi):
     print('ok  ', quoi)
 
 
-def essai(h, racine, url):
+def essai(h, racine, url, fc):
     gen = racine / 'hub' / 'caster'
     prive = racine / 'prive'
     marqueur = prive / 'reload-pending'
@@ -333,10 +334,58 @@ def essai(h, racine, url):
     sql("UPDATE settings SET value = '{\"log_detail_until\": 5}' WHERE key = 'caster:reglages'")
     st, _ = recharger()
     verifier(st == 200 and (gen / 'caster.yaml').read_bytes() == livre, 'réglage illisible : éteint')
+
+    # En permanence : reste jusqu'au choix suivant. Le hub efface lui-même les fichiers que le réglage ne
+    # permet pas, aussitôt et sans attendre le caster (ici un faux : il n'efface rien).
+    permanent = livre.replace(fin, b'log_detail_file:  journal-detaille.log\nlog_detail_keep:  true\n' + fin)
+
+    def date(jours):
+        return time.strftime('journal-detaille.log.%Y%m%dT%H%M%SZ', time.gmtime(time.time() + 86400 * jours))
+
+    def poser(*noms):
+        for nom in noms:
+            (gen / nom).write_text('position exacte\n')
+
+    def restes():
+        return sorted(p.name for p in gen.glob('journal-detaille.log*'))
+
+    def en_service():
+        return (gen / 'caster.yaml').read_bytes()
+
+    def dit(page):
+        return brut(h.port, 'GET', page)[2].decode()
+
+    recent, vieux = [date(-1), date(-28)], [date(-31), date(-400), date(5)]
+    poser('journal-detaille.log', *recent, *vieux)
+    nb = appels()
+    verifier(choisir('always') and en_service() == permanent and appels() == nb + 1,
+             'en permanence : écrit et rechargé aussitôt')
+    verifier(restes() == sorted(recent), f'en permanence : ne restent que les fichiers de moins de 30 jours : {restes()}')
+    verifier('30 jours au plus, puis effacées' in dit('/vie-privee') and '30 jours au plus, puis les efface' in dit('/rover'),
+             'en permanence : les deux pages publiques donnent la durée')
+    verifier('30 days at most, then erased' in dit('/vie-privee?lang=en') and '30 days at most, then erases' in dit('/rover?lang=en'),
+             'et en anglais')
+    nb = appels()
+    verifier(choisir('always') and appels() == nb and restes() == sorted(recent), 'même choix : rien ne bouge')
+    verifier(choisir('24h') and en_service() == allume and restes() == [], 'de la permanence aux 24 h : tout est effacé')
+    poser('journal-detaille.log')
+    verifier(choisir('always') and en_service() == permanent and restes() == [], 'des 24 h à la permanence : de même')
+    poser(*recent)
+    sql("UPDATE settings SET value = '{\"log_detail\": \"7d\"}' WHERE key = 'caster:reglages'")
+    st, _ = recharger()
+    verifier(st == 200 and en_service() == livre and restes() == [], 'valeur inconnue en base : « Réduites »')
     a_la_main = livre.replace(fin, b'log_level: DEBUG\n' + fin)
     (gen / 'caster.yaml').write_bytes(a_la_main)
     verifier(servi('1 hour') == a_la_main and 'bloc du journal détaillé absent ou modifié à la main' in h.texte(),
              'bloc modifié à la main : laissé, et dit')
+    (gen / 'caster.yaml').write_bytes(livre)
+    verifier(choisir('always') and en_service() == permanent, 'en permanence, avant l\'arrêt du caster')
+    poser(*recent)
+    fc.terminate()
+    fc.wait(timeout=10)
+    verifier(choisir('off') and en_service() == livre and restes() == [], 'éteint, caster arrêté : tout est effacé aussitôt')
+    verifier('30 jours au plus' not in dit('/vie-privee') and '30 jours au plus' not in dit('/rover'),
+             'éteint : plus rien d\'annoncé')
     (gen / 'caster.yaml').unlink()
 
 
@@ -354,7 +403,7 @@ def main():
             h = socle.Hub(binaire, url, 'publication', racine / 'hub',
                           {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(port), 'MH_RUN_DIR': str(racine / 'prive')})
             try:
-                essai(h, racine, url)
+                essai(h, racine, url, fc)
             finally:
                 code = h.arreter()
             verifier(code == 0, 'arrêt propre du hub')

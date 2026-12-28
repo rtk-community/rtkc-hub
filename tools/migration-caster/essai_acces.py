@@ -721,6 +721,87 @@ def journaux_reduits(travail, proc):
     s.verifie(not detail.exists(), "journal détaillé effacé à l'arrêt")
 
 
+@scenario("log_private: true\nlog_detail_file: detail.log\nlog_detail_keep: true\n")
+def journal_permanent(travail, proc):
+    dossier, fichier = Path(travail), Path(travail) / "caster.yaml"
+    permanent = fichier.read_text()
+    reduit = permanent.replace("log_detail_file: detail.log\nlog_detail_keep: true\n", "")
+    b2 = [base("127.0.0.50", "BASE2", "mdp-essai-deux")]
+
+    def restes():
+        return sorted(p.name for p in dossier.glob("detail.log*"))
+
+    def mobile(lat):
+        c = s.cnx(s.PORT, "127.0.0.61")
+        c.sendall(b"GET /NEAR HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
+        s.verifie(s.tete(s.lire(c, 3, jusqua=b"\r\n\r\n")[0]) == "HTTP/1.1 200 OK", "appareil servi")
+        c.sendall(s.gga_vbs(lat, 4.8765432))
+        return c
+
+    def recharger(texte):
+        fichier.write_text(texte)
+        s.verifie(api("reload", "x=") == {"result": 0}, "rechargement appliqué")
+
+    def date(jours):
+        return time.strftime("detail.log.%Y%m%dT%H%M%SZ", time.gmtime(time.time() + 86400 * jours))
+
+    def poser(nom):
+        (dossier / nom).write_text("position exacte\n")
+
+    b2[0].sendall(s.trame(1005, 19))
+    a = mobile(46.1234567)
+    noms = restes()
+    s.verifie(len(noms) == 1 and re.fullmatch(r"detail\.log\.\d{8}T\d{6}Z", noms[0]), f"un seul fichier, daté : {noms}")
+    garde = noms[0]
+    s.verifie((dossier / garde).stat().st_mode & 0o777 == 0o600, "réservé au compte du caster")
+    s.verifie(s.attendre_journal(travail, "dist_table from (46.123", nom=garde), "position exacte gardée à part")
+    s.verifie("client 127.0.0.61" in (dossier / garde).read_text(), "adresse entière gardée à part")
+    s.verifie("each line erased within 30 days" in s.journal(travail), "durée dite au journal général")
+    s.verifie("46.123" not in s.journal(travail) and "127.0.0.61" not in s.journal(travail), "journal général réduit")
+    recharger(permanent + "# rien de changé\n")
+    s.verifie(restes() == [garde], "un rechargement garde le fichier")
+
+    # Arrêt normal, puis un caster resté arrêté longtemps : au retour, rien de plus vieux que promis.
+    fermer([a, *b2])
+    proc.terminate()
+    s.verifie(proc.wait(20) == 0 and restes() == [garde], "gardé après un arrêt normal")
+    avant = (dossier / garde).read_text()
+    cible = dossier / "ailleurs"
+    cible.write_text("intact\n")
+    for nom in (date(-400), date(-31), date(-29.1), date(2), "detail.log"):
+        poser(nom)
+    (dossier / date(-3)).symlink_to(cible)
+    poser(jeune := date(-20))
+    suite = s.lancer(str(racine / "build/test/caster"), [], travail, [("caster.yaml", permanent)], s.PORT)
+    try:
+        s.verifie(suite.poll() is None, "redémarré")
+        s.verifie(restes() == sorted([jeune, garde]), f"au retour : trop vieux, futur et lien effacés : {restes()}")
+        s.verifie(cible.read_text() == "intact\n", "un lien n'est pas suivi")
+        b2 = [base("127.0.0.50", "BASE2", "mdp-essai-deux")]
+        b2[0].sendall(s.trame(1005, 19))
+        a = mobile(46.2345678)
+        s.verifie(s.attendre_journal(travail, "dist_table from (46.234", nom=garde), "même fichier continué")
+        s.verifie((dossier / garde).read_text().startswith(avant), "rien de perdu")
+
+        recharger(permanent.replace("log_detail_keep: true\n", ""))
+        s.verifie(restes() == ["detail.log"], f"permanence vers 24 h : tout ce qui était gardé est effacé : {restes()}")
+        s.verifie("46.234" not in (dossier / "detail.log").read_text(), "24 h : fichier neuf")
+        recharger(permanent)
+        noms = restes()
+        s.verifie(len(noms) == 1 and noms != ["detail.log"], f"24 h vers permanence : les 24 h sont effacées : {noms}")
+        poser(jeune)
+        recharger(reduit)
+        s.verifie(restes() == [], "« Réduites » : tout est effacé tout de suite")
+        a.sendall(s.gga_vbs(46.3456789, 4.8765432))
+        time.sleep(1)
+        s.verifie(restes() == [] and "46.345" not in s.journal(travail), "et plus rien de précis ne s'écrit")
+        fermer([a, *b2])
+    finally:
+        suite.terminate()
+        s.verifie(suite.wait(20) == 0, "second arrêt")
+        suite.sortie.close()
+
+
 def jouer(noms):
     for nom in noms:
         config, autres, fonction = cas[nom]
