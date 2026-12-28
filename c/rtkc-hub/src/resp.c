@@ -306,6 +306,13 @@ static void api_error(mh_ctx *c, mh_api_err e, const char *mcode, const char *ms
 	case MH_E_CONFLICT: status = 409; code = "conflict"; text = msg; break;
 	case MH_E_CASTER:
 		status = 502;
+		retryable = true;
+		ra = 10;
+		if (mcode) { /* il répond, mais refuse */
+			code = mcode;
+			text = msg;
+			break;
+		}
 		code = "caster_unavailable";
 		if (msg && strlen(msg) + 32 > sizeof buf && (big = malloc(strlen(msg) + 32)) != nullptr) {
 			snprintf(big, strlen(msg) + 32, "caster injoignable : %s", msg);
@@ -314,8 +321,6 @@ static void api_error(mh_ctx *c, mh_api_err e, const char *mcode, const char *ms
 			snprintf(buf, sizeof buf, "caster injoignable : %s", msg ? msg : "");
 			text = buf;
 		}
-		retryable = true;
-		ra = 10;
 		break;
 	case MH_E_TOO_MANY:
 		status = 429;

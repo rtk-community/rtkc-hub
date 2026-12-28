@@ -573,7 +573,7 @@ Probes, coverage and per-position decision are displayed there.
     disappears.
   - **File refused by the caster**: the hub saved a change (base, rover account, blocked address…), but
     the caster could not read the named file and keeps the previous version. The change is therefore not
-    applied; the hub tries again every minute. The faulty line is in the caster log
+    applied; those of the other files are. The hub tries again every minute. The faulty line is in the caster log
     (`docker compose logs caster`).
   - An **event** alert (security, automatic action of the surveillance) does not resolve by
     itself: acknowledging it marks it as seen.

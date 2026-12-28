@@ -82,12 +82,13 @@ static void recharger(mh_ctx *c, mh_db *db, json_t *doc)
 {
 	char err[512] = "";
 	int r = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
-	if (r >= 0 && !mh_caster_rover_auth_ok()) {
-		r = -1;
+	bool fait = mh_caster_repris(r, "rover_auth");
+	if (fait && !mh_caster_rover_auth_ok()) {
+		fait = false;
 		snprintf(err, sizeof err, "rover.auth non régénéré (journal du hub)");
 	}
-	json_object_set_new(doc, "caster_reloaded", json_boolean(r >= 0));
-	if (r < 0) {
+	json_object_set_new(doc, "caster_reloaded", json_boolean(fait));
+	if (!fait) {
 		mh_warn("comptes des rovers : caster non rechargé : %s", err);
 		json_object_set_new(doc, "caster_error", json_string(err[0] ? err : "erreur"));
 	}

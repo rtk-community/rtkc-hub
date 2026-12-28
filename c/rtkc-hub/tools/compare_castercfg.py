@@ -7,6 +7,7 @@ préfixes de la blocklist, noms de mountpoint, bases mises de côté par le serv
 """
 import argparse
 import collections
+import ipaddress
 import random
 import re
 import struct
@@ -40,6 +41,17 @@ def empreinte_refaite(rendu, clair):
     p = subprocess.run(["openssl", "passwd", "-6", "-salt", m.group(1), "-stdin"], input=propre.encode(),
                        capture_output=True, timeout=10, check=True)
     return hx(p.stdout.decode().strip())
+
+
+def reseau(p):
+    """Écart voulu : le C met à zéro ce qui dépasse la longueur (le caster lit des réseaux exacts), le Rust le garde."""
+    ip, _, n = p.strip().partition("/")
+    if "%" in p or not re.fullmatch(r"\+?[0-9]+", n):
+        return p
+    try:
+        return f"{ipaddress.ip_network((ipaddress.ip_address(ip).packed, int(n)), strict=False).network_address}/{int(n)}"
+    except ValueError:
+        return p
 
 
 def main():
@@ -108,6 +120,7 @@ def main():
            "2001:db8::1", "2001:DB8:0:0::/32", "::ffff:1.2.3.4", "::1/128", "::/0", "fe80::1%eth0", "1.2.3.4/+8",
            "1.2.3.4/08", "1.2.3.4/-1", "1.2.3", "a.b.c.d", "", "/24", "1.2.3.4/", "1.2.3.4/256", "1.2.3.4 /24",
            " 1.2.3.4 ", "2001:0db8:0000:0000:0000:0000:0000:0001", "1:2:3:4:5:6:7:8", "1::2:0:0:3"]
+    pre += ["203.0.113.77/24", " 2001:db8::77/64 ", "10.255.255.255/9", "2001:db8:ffff::/33", "1.2.3.5/31"]
     for _ in range(a.n // 3):
         if r.random() < 0.5:
             p = ".".join(str(r.randint(0, 300)) for _ in range(4))
@@ -116,7 +129,7 @@ def main():
         if r.random() < 0.5:
             p += "/" + str(r.randint(0, 140))
         pre.append(p)
-    cas += [("normalize_prefix", f"prefix {hx(p)}") for p in pre]
+    cas += [("normalize_prefix", f"prefix {hx(p)}", f"prefix {hx(reseau(p))}") for p in pre]
     for m in ["BASE1", "a.b-c_d", "", "A" * 100, "A" * 101, "é", "a b", "a/b", "a:b"]:
         cas.append(("valid_mountpoint", f"mountpoint {hx(m)}"))
     lines = [c[1] for c in cas]

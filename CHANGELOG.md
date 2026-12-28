@@ -2,7 +2,7 @@
 
 ## À venir
 
-- Caster. Une fiche de base mal remplie ne bloque plus les autres : ses champs sont contrôlés à la saisie, les anciennes valeurs sont corrigées, et le caster démarre toujours avec les lignes lisibles. Si le caster garde l’ancienne version d’un fichier, Vigie ouvre l’alerte « Fichier refusé par le caster » au lieu d’annoncer un rechargement réussi.
+- Caster. Une fiche de base ou une plage d’adresses mal remplie ne bloque plus les autres : les champs sont contrôlés à la saisie, les anciennes valeurs sont corrigées, et le caster démarre toujours avec les lignes lisibles. Si le caster garde l’ancienne version d’un fichier, Vigie ouvre l’alerte « Fichier refusé par le caster » au lieu d’annoncer un rechargement réussi.
 - Caster. Un rover ou une base dont la liaison est coupée reprend sa place à son retour, en quelques secondes (jusqu’à une minute par l’accès TLS sur un réseau mobile lent), au lieu d’être refusé pendant plusieurs minutes. Deux appareils réellement connectés avec le même compte ne se remplacent pas : le premier garde sa place.
 - Caster. La mémoire des connexions est plafonnée à la moitié de celle du conteneur : un client muet, trop en retard ou dont le réseau est coupé est fermé sans gêner les autres. Les bases, le Hub et les rovers lents qui reçoivent encore restent servis. Quand la mémoire est presque pleine, seuls les nouveaux rovers sont refusés.
 - Caster. Un mauvais mot de passe répété par un appareil n’écarte plus ses voisins de la même adresse, et le Hub n’est jamais ni banni ni privé de place. Une adresse est limitée à 1 000 connexions, réglable par `HUB_CASTER_MAX_PER_ADDRESS`. Rovers › Modération montre les bannissements en cours, permet de les lever et de déclarer une adresse sans limite.

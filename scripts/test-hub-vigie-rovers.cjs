@@ -244,6 +244,15 @@ function ok(cond, quoi, detail) {
   await dlg(p).getByRole('button', { name: 'Valider' }).click();
   await resultat();
   await dansPage(/sans limite, jamais bannie/);
+  // Le caster répond mais a refusé la liste : ne pas le dire injoignable.
+  await p.route('**/api/v1/moderation/blocks', (q) => q.request().method() !== 'POST' ? q.continue()
+    : q.fulfill({ json: { id: 9, prefix: '203.0.113.0/24', quota: 0, reloaded: false, dropped_sessions: [], caster_pending: true, caster_refused: true } }));
+  await main(p).getByRole('button', { name: 'Bloquer des adresses' }).click();
+  await p.fill('#md-pre', '203.0.113.77/24');
+  await p.fill('#md-motif', 'essai de refus');
+  await dlg(p).getByRole('button', { name: 'Valider' }).click();
+  const refus = await resultat();
+  ok(/203\.0\.113\.0\/24/.test(refus) && /a refusé la liste/.test(refus) && !/ne répond pas/.test(refus), 'Modération : refus du caster annoncé comme un refus (' + refus.slice(0, 120) + ')');
   ok(/203\.0\.113\.99 sans limite/.test(await main(p).textContent()), 'Modération : adresse sans limite, listée et au journal');
   await sansMarques(p, 'Modération');
   await p.close();

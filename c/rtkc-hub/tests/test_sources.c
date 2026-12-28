@@ -331,7 +331,7 @@ static void verifier_reprise(void)
 }
 
 /* Le caster a gardé un ancien fichier : le hub ne se dit pas à jour, nomme le fichier et réessaie. */
-static void fichier_refuse(const char *reponse, const char *nomme)
+static void fichier_refuse(const char *reponse, const char *nomme, bool liste_reprise)
 {
 	char err[512] = "";
 	unsigned compteur = recharges;
@@ -340,22 +340,26 @@ static void fichier_refuse(const char *reponse, const char *nomme)
 	for (unsigned i = 1; i <= 2; i++) {
 		assert(mh_caster_sync(nullptr, &conf, err, sizeof err) < 0 && recharges == compteur + i);
 		assert(mh_caster_pending(&conf) && strstr(mh_caster_refuses(), nomme));
+		assert(mh_caster_repris(-1, "blocklist") == liste_reprise && !mh_caster_repris(-1, "inconnu"));
 	}
 	assert(mh_caster_reload(&conf, err, sizeof err) < 0 && strstr(err, "refusé"));
 	reponse_caster = "{\"result\": 0}";
 	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1 && !mh_caster_pending(&conf));
 	assert(!*mh_caster_refuses());
+	/* Rien de refusé, mais un échec (caster injoignable) : rien n'est repris. */
+	assert(mh_caster_repris(0, "blocklist") && !mh_caster_repris(-1, "blocklist"));
 	reponse_caster = "{}";
 }
 
 static void verifier_refus(void)
 {
-	fichier_refuse("{\"result\": 1, \"kept\": [\"sourcetable\"]}", "table des bases (sourcetable.dat)");
+	fichier_refuse("{\"result\": 1, \"kept\": [\"sourcetable\"]}", "table des bases (sourcetable.dat)", true);
 	fichier_refuse("{\"result\": 1, \"kept\": [\"source.auth\", \"rover_auth\", \"rover_auth\"]}",
-		       "mots de passe des bases (source.auth), comptes des rovers (rover.auth), autre réglage");
-	fichier_refuse("{\"result\": 1, \"kept\": [\"<b>\", 3]}", "autre réglage du caster");
-	fichier_refuse("{\"result\": 1, \"kept\": \"blocklist\"}", "autre réglage du caster");
-	fichier_refuse("{\"result\": -1}", "caster.yaml");
+		       "mots de passe des bases (source.auth), comptes des rovers (rover.auth), autre réglage", false);
+	fichier_refuse("{\"result\": 1, \"kept\": [\"host.auth\", \"blocklist\"]}", "adresses bloquées (blocklist)", false);
+	fichier_refuse("{\"result\": 1, \"kept\": [\"<b>\", 3]}", "autre réglage du caster", false);
+	fichier_refuse("{\"result\": 1, \"kept\": \"blocklist\"}", "autre réglage du caster", false);
+	fichier_refuse("{\"result\": -1}", "caster.yaml", false);
 }
 
 static void verifier_publication(void)

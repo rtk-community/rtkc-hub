@@ -305,7 +305,7 @@
         o.api("/api/v1/moderation/blocks", { methode: "POST", corps: corps }).then(function (r) {
           var n = r.dropped_sessions && r.dropped_sessions.length;
           VR.ouvrir(VR.resultat(r.caster_pending ? "warn" : true, q < 0 ? L(lg, "Adresses sans limite", "Addresses without limit") : q > 0 ? L(lg, "Adresses limitées", "Addresses limited") : L(lg, "Adresses bloquées", "Addresses blocked"),
-            esc(r.prefix) + (r.caster_pending ? " : " + VR.attenteCaster(lg) : (r.reloaded ? L(lg, " : liste du caster rechargée", ": caster list reloaded") : L(lg, " : le caster relira la liste à son prochain rechargement", ": the caster will read the list at its next reload")) +
+            esc(r.prefix) + (r.caster_pending ? " : " + VR.attenteCaster(lg, r) : (r.reloaded ? L(lg, " : liste du caster rechargée", ": caster list reloaded") : L(lg, " : le caster relira la liste à son prochain rechargement", ": the caster will read the list at its next reload")) +
             (n ? L(lg, " ; sessions coupées : ", "; sessions cut: ") + n : "") + "."), lg));
           o.rafraichir();
         }, function (e) {
@@ -360,7 +360,7 @@
           VR.confirmer(L(lg, "Lever le blocage de ", "Lift the block on ") + esc(bl.prefix) + " ?", L(lg, "Les adresses pourront de nouveau se connecter. C’est inscrit au journal.", "The addresses will be able to connect again. This is written to the log."), L(lg, "Lever", "Lift"), lg).then(function (ok) {
             if (!ok) { return; }
             o.api("/api/v1/moderation/blocks/" + Number(bl.id), { methode: "DELETE" }).then(function (r) {
-              st.message = r && r.caster_pending ? VR.msg("warn", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + ". " + VR.attenteCaster(lg))
+              st.message = r && r.caster_pending ? VR.msg("warn", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + ". " + VR.attenteCaster(lg, r))
                 : VR.msg("ok", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + "."); o.rafraichir();
             }, function (e) { st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); });
           });

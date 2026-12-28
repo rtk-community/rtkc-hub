@@ -203,6 +203,8 @@ Le prochain passage vérifie les quatre fichiers et retente le rechargement. Les
 JSON sans champ `result` restent acceptées. Le caster nomme les fichiers qu'il n'a pas pu relire
 (`{"result": 1, "kept": ["sourcetable"]}`) : il garde les anciens, le Hub compte ce rechargement comme un
 échec, le retente chaque minute et ouvre l'alerte `caster:fichier_refuse`, close dès que tout est relu.
+Les autres fichiers, eux, sont en service : seule une action qui dépend du fichier nommé est annoncée « pas
+encore appliquée », et jamais « caster injoignable ».
 
 Les champs d'une fiche de base sont contrôlés à la saisie (100 caractères au plus, aucun caractère de
 contrôle, position en bornes). Une valeur enregistrée avant ce contrôle est corrigée dans le fichier :

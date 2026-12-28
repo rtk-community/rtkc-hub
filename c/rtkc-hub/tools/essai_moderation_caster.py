@@ -13,6 +13,9 @@ le hub Rust, qui répond 502 sans journaliser un blocage pourtant écrit (api/ro
   2. refus inchangés : motif vide, préfixe trop large, levée d'un blocage déjà levé (404) ; rien
      d'écrit ni de journalisé ;
   3. caster joignable (faux caster) : caster_pending faux, rechargement demandé au caster ;
+     une plage écrite avec des bits en trop est ramenée à son réseau, à la création comme pour une ligne
+     déjà en base, et les blocages suivants passent ; un fichier refusé par le caster ne retarde que ce
+     qu'il contient, et la réponse ne dit pas le caster injoignable ;
   4. bannissements en cours du caster : liste, levée journalisée par un opérateur seulement, levée
      d'un bannissement déjà fini (404) ; adresse « sans limite » (quota -1) écrite pour le caster ;
   5. journal du hub : avertissement noté, aucun rapport d'assainisseur.
@@ -161,6 +164,29 @@ def avec_caster(binaire, faux, base_url, racine):
                  f'caster joignable : caster_pending faux, pas de message ({st})', json.dumps(js)[:300])
         st, js = requete(h.port, 'DELETE', f'{B}/{js.get("id")}', jeton=admin)
         verifier(st == 200 and (js or {}).get('caster_pending') is False, f'levée : caster_pending faux ({st})')
+        liste = racine / 'hub2' / 'caster' / 'blocklist'
+        socle.psql(base_url, 'essai_modc2', "INSERT INTO ip_blocks (prefix, quota, reason) VALUES ('2001:db8:5::77/64', 0, 'ancienne')")
+        st, js = requete(h.port, 'POST', B, {'prefix': '203.0.113.77/24', 'reason': 'plage'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('prefix') == '203.0.113.0/24',
+                 f'plage 203.0.113.77/24 : enregistrée et montrée 203.0.113.0/24 ({st})', json.dumps(js)[:300])
+        st, _ = requete(h.port, 'POST', B, {'prefix': '203.0.113.200/25', 'quota': 2147483647, 'reason': 'mobile'}, jeton=admin)
+        regles = [li for li in liste.read_text().splitlines() if li and li[0] != '#']
+        verifier(regles[-3:] == ['2001:db8:5::/64 0', '203.0.113.0/24 0', '203.0.113.128/25 -1'],
+                 'le fichier du caster ne contient que des réseaux exacts, ancienne ligne comprise', regles)
+        retour = racine / 'caster-faux' / 'reload.post'
+        for refuse, attend in ((['host.auth'], False), (['blocklist'], True)):
+            retour.write_text(json.dumps({'result': 1, 'kept': refuse}))
+            st, js = requete(h.port, 'POST', B, {'prefix': '198.51.100.10', 'reason': 'essai'}, jeton=admin)
+            st2, lev = requete(h.port, 'DELETE', f'{B}/{(js or {}).get("id")}', jeton=admin)
+            for quoi, code, d in (('blocage', st, js or {}), ('levée', st2, lev or {})):
+                verifier(code == 200 and d.get('caster_pending') is attend and ('message' in d) is attend
+                         and 'injoignable' not in d.get('message', ''),
+                         f'{refuse[0]} refusé par le caster : {quoi} {"en attente" if attend else "en service"}',
+                         json.dumps(d, ensure_ascii=False)[:300])
+        verifier('garde l\'ancienne liste' in lev.get('message', '') and 'blocklist' in lev.get('message', '')
+                 and lev.get('caster_refused') is True, 'la réponse dit que le caster a refusé la liste',
+                 lev.get('message', ''))
+        retour.unlink()
         jr = racine / 'faux-caster.journal'
         verifier(jr.exists() and 'POST' in jr.read_text(), 'le faux caster a reçu la demande de rechargement')
     finally:
