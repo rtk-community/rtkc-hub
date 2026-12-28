@@ -97,7 +97,8 @@ point de montage est déjà alimenté, le caster interroge l'ancienne connexion 
 - Une base ne reprend un point de montage qu'avec son propre mot de passe ; avec le mot de passe commun
   (`*`), il faut aussi la même adresse.
 - Derrière le frontal TLS (port 443), le caster voit le frontal, qui répond toujours : c'est lui qui ferme
-  une liaison coupée, en 30 secondes au plus.
+  une liaison coupée, en 30 secondes en général, jusqu'à une minute sur un réseau mobile lent. Un appareil
+  qui revient avant est refusé, et réessaie.
 
 ### À savoir
 
