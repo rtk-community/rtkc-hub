@@ -2170,7 +2170,7 @@ The hub records who notified whom and when, not the text; this is purged with th
 ## 24. Acknowledgements
 
 RTKC Hub is free software under the AGPL-3.0 licence. The bottom of the Vigie pages, sign-in
-included, and of the public pages says so and leads to the **source code** of the version being
+included, of the public pages and of this manual says so and leads to the **source code** of the version being
 served, without an account. If you open a hub you have modified to other people, publish your code and give
 its address in `HUB_SOURCE_URL` ([settings](#installation)): the licence requires it (section 13). An
 unmodified hub needs no setting.

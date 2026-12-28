@@ -2275,8 +2275,8 @@ texte ; c'est purgé avec la durée choisie (182 jours au plus). La décocher **
 ## 24. Remerciements
 
 RTKC Hub est un logiciel libre, sous licence AGPL-3.0. Le bas des pages de Vigie, connexion comprise,
-et des pages publiques le dit et mène au **code source** de la version servie, sans compte. Si vous
-ouvrez à d'autres un hub que vous avez modifié, publiez votre code et donnez son adresse dans
+des pages publiques et de ce manuel le dit et mène au **code source** de la version servie, sans
+compte. Si vous ouvrez à d'autres un hub que vous avez modifié, publiez votre code et donnez son adresse dans
 `HUB_SOURCE_URL` ([réglages](#installation)) : la licence le demande (article 13). Un hub non modifié
 n'a rien à régler.
 

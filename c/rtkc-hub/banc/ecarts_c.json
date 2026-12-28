@@ -551,6 +551,11 @@
      "fois": 1
     },
     {
+     "rust": "</main></div>",
+     "c": "<hr>\n<footer>Logiciel libre, licence AGPL-3.0 · <a href=\"/source\">Code source</a></footer></main></div>",
+     "fois": 1
+    },
+    {
      "rust": "<header><b>Hub de RTK Community</b>",
      "c": "<header><b>RTKC Hub</b>",
      "fois": 1
@@ -571,7 +576,7 @@
      "fois": 1
     }
    ],
-   "raison": "le manuel des opérateurs du hub C est à /manuel (même page que /aide du Rust, octet pour octet une fois les écarts du manuel appliqués au corps du Rust : nom du produit « RTKC Hub » dans l'en-tête et le titre, « Retour » vers l'accueil Vigie au lieu de « / », rel=\"noopener noreferrer\" sur les deux liens extérieurs) ; /aide y est la page publique des utilisateurs ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
+   "raison": "le manuel des opérateurs du hub C est à /manuel (même page que /aide du Rust, octet pour octet une fois les écarts du manuel appliqués au corps du Rust : nom du produit « RTKC Hub » dans l'en-tête et le titre, « Retour » vers l'accueil Vigie au lieu de « / », rel=\"noopener noreferrer\" sur les deux liens extérieurs) ; /aide y est la page publique des utilisateurs ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; licence et lien vers le code source au bas de la page (AGPL-3.0, article 13) ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
    "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)",
    "commit": "2b9e813"
   },
@@ -600,6 +605,11 @@
      "fois": 1
     },
     {
+     "rust": "</main></div>",
+     "c": "<hr>\n<footer>Logiciel libre, licence AGPL-3.0 · <a href=\"/source\">Code source</a></footer></main></div>",
+     "fois": 1
+    },
+    {
      "rust": "<header><b>Hub de RTK Community</b>",
      "c": "<header><b>RTKC Hub</b>",
      "fois": 1
@@ -620,7 +630,7 @@
      "fois": 1
     }
    ],
-   "raison": "même chose, chaîne de requête comprise (ignorée par le Rust ; le hub C n'y lit que « lang=fr|en », qui choisit la langue du manuel : « lang=fr » donne la page française du Rust) ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
+   "raison": "même chose, chaîne de requête comprise (ignorée par le Rust ; le hub C n'y lit que « lang=fr|en », qui choisit la langue du manuel : « lang=fr » donne la page française du Rust) ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; licence et lien vers le code source au bas de la page (AGPL-3.0, article 13) ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
    "decision": "décision d’un agent du 16/12/2026 (travail/vigie-publiques-suites : /aide est la page publique Vigie, éteinte par défaut) et /manuel (travail/vigie-publiques-suites-2) ; écarts du manuel (nom du produit, retour vers Vigie, liens extérieurs) : recette de l'interface Vigie du 17/12/2026 (src/routes_help.c, REMPLACEMENTS) et renommage rtkc (docs/renommage-rtkc.md)",
    "commit": "2b9e813"
   },
@@ -661,6 +671,11 @@
      "fois": 1
     },
     {
+     "rust": "</main></div>",
+     "c": "<hr>\n<footer>Free software, AGPL-3.0 licence · <a href=\"/source\">Source code</a></footer></main></div>",
+     "fois": 1
+    },
+    {
      "rust": "href=\"/aide\"",
      "c": "href=\"/manuel?lang=fr\"",
      "fois": 1
@@ -686,7 +701,7 @@
      "fois": 1
     }
    ],
-   "raison": "le lien « Français » du manuel anglais (/help) mène au manuel des opérateurs, /manuel?lang=fr sur le hub C (src/routes_help.c ; « lang=fr » car /manuel suit sinon la langue du navigateur), et non à /aide (page publique Vigie, éteinte par défaut) ; plus les écarts du manuel (voir /manuel) ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
+   "raison": "le lien « Français » du manuel anglais (/help) mène au manuel des opérateurs, /manuel?lang=fr sur le hub C (src/routes_help.c ; « lang=fr » car /manuel suit sinon la langue du navigateur), et non à /aide (page publique Vigie, éteinte par défaut) ; plus les écarts du manuel (voir /manuel) ; nouvelle présentation du manuel (src/manuel_vue.h) : feuille de style, thème du navigateur, sommaire repliable au téléphone ; licence et lien vers le code source au bas de la page (AGPL-3.0, article 13) ; le texte du manuel et les liens du sommaire restent comparés octet pour octet",
    "decision": "travail/vigie-publiques-manuel-liens (17/12/2026) ; écarts du manuel : recette de l'interface Vigie du 17/12/2026 et renommage rtkc",
    "commit": "2b9e813"
   },
