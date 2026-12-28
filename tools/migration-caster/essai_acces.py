@@ -409,6 +409,32 @@ def requetes_inachevees(travail, proc):
         pass
 
 
+@scenario("connections_memory_max: 4\n")
+def rovers_nombreux(travail, proc):
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    servis, refus = [], []
+    for k in range(560):
+        c = ouvrir(f"127.0.{1 + k // 250}.{1 + k % 250}", b"GET /BASE2 HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
+        d = s.lire(c, 3, jusqua=b"\r\n\r\n")[0]
+        if d.startswith(b"HTTP/1.1 200"):
+            servis.append(c)
+        else:
+            refus.append(s.tete(d))
+            c.close()
+    s.verifie(420 < len(servis) < 500, f"{len(servis)} rovers sains servis avec 4 Mio")
+    s.verifie(refus and all(x.startswith("HTTP/1.1 503") for x in refus), f"les suivants ont une réponse claire : {refus[:2]}")
+    s.verifie(s.journal(travail).count("new rovers refused, bases still accepted") == 1, "journal : dit une fois")
+    b1 = base("127.0.0.51", "BASE1", "mdp-essai-un")
+    s.verifie(b1 is not None and api("net") is not None, "une base et le hub entrent encore")
+    b2.sendall(s.trame(1005, 19))
+    recus = sum(recevoir(c, 10, 3) >= 10 for c in servis[::60])
+    s.verifie(recus == len(servis[::60]), f"rovers déjà servis : {recus} sur {len(servis[::60])} reçoivent")
+    fermer(servis[:50])
+    with abonner("127.0.0.62", "BASE2"):
+        s.verifie(b1 is not None and tenues([b1]) == 1, "la place revenue, un rover entre ; la base est restée")
+    fermer(servis)
+
+
 @scenario("dead_peer_timeout: 4\nidle_max_delay: 60\n")
 def liaison_perdue(travail, proc):
     b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")

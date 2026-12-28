@@ -81,15 +81,19 @@ adresse, ni une box qui héberge plusieurs bases.
 | Requête entière, avant tout mot de passe (`http_request_max_size`) | 16 Kio | réponse 431 |
 | Temps pour l'envoyer (`ntripsrv_default_read_timeout`) | 30 s | connexion fermée |
 | Retard d'un client (`backlog_evbuffer`, après le tampon du système `backlog_socket`) | 16 Kio + 112 Kio | client fermé |
-| Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions attendent que la place revienne |
+| Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions sont refusées tant que la place n'est pas revenue |
 | Réseau qui ne répond plus (`dead_peer_timeout`) | 30 s | connexion fermée |
 
-- Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire.
+- Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire. Quand elle est
+  presque pleine, les clients les plus en retard sont fermés et les nouveaux rovers refusés (503) ; la
+  place qui reste est gardée aux bases.
+- Ordre de grandeur : une connexion compte 8 Kio, ou 48 Kio si le caster fait lui-même le TLS. Avec
+  256 Mio, environ 30 000 rovers, ou 5 000 en TLS dans le caster. Au-delà, augmenter `HUB_CASTER_MEMORY`.
 - Un rover lent (2G) qui reçoit encore ses corrections reste servi : c'est l'absence totale de réponse,
   ou un retard qui grandit sans fin, qui ferme une connexion.
-- Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB`. Si la ligne
-  revient souvent sans abus visible, augmenter `HUB_CASTER_MEMORY` dans `.env`, puis
-  `docker compose up -d caster`.
+- Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB` (ou
+  `close to`), et `connections memory almost full` quand des rovers sont refusés. Si la ligne revient souvent sans abus
+  visible, augmenter `HUB_CASTER_MEMORY` dans `.env`, puis `docker compose up -d caster`.
 
 ## Variables du hub
 

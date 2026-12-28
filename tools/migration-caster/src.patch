@@ -221,7 +221,7 @@ index 2888d54..388cc6d 100644
 +		(void)fprintf(f, "  liaison perdue : coupée après %lld s sans réponse\n", (long long)cfg->dead_peer_timeout);
 +	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..986adf2 100644
+index e5d3c89..e9093c0 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
 @@ -225,0 +226,4 @@ struct caster_config {
@@ -230,10 +230,10 @@ index e5d3c89..986adf2 100644
 +	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
 +	int64_t ban_address_failures;
 @@ -226,0 +231,5 @@ struct caster_config {
++	int64_t http_request_max_size;  // requête entière, en-têtes compris (octets ; 0 : lignes bornées seulement)
++	int64_t connections_memory_max; // mémoire de toutes les connexions ensemble (Mio ; 0 : sans plafond)
++	int64_t dead_peer_timeout;      // liaison sans réponse coupée après ce temps (s ; 0 : le système décide)
 +	// Connexions d'une même adresse, sans règle de la liste de blocage pour elle (0 : sans limite).
-+	int64_t http_request_max_size;
-+	int64_t connections_memory_max;
-+	int64_t dead_peer_timeout;
 +	int64_t max_clients_per_address;
 @@ -298,0 +308,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
@@ -241,7 +241,7 @@ index e5d3c89..986adf2 100644
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..aac16cd 100644
+index 97c2d9a..c24e867 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -267,7 +267,7 @@ index 97c2d9a..aac16cd 100644
 +	R("ban_address_failures", "acces", A_RECHARGEMENT, "échecs", S_AUCUN,
 +	  "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse "
 +	  "entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures."),
-@@ -339,0 +342,13 @@ static const struct reglage REGLAGES[] = {
+@@ -339,0 +342,14 @@ static const struct reglage REGLAGES[] = {
 +	R("max_clients_per_address", "acces", A_RECHARGEMENT, "connexions", S_AUCUN,
 +	  "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage "
 +	  "la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite."),
@@ -277,11 +277,12 @@ index 97c2d9a..aac16cd 100644
 +	R("connections_memory_max", "acces", A_RECHARGEMENT, "Mio", S_AUCUN,
 +	  "Mémoire que toutes les connexions peuvent tenir ensemble, tampons du système compris. Au-delà, "
 +	  "les requêtes inachevées puis les clients les plus en retard sont fermés, et les nouvelles "
-+	  "connexions refusées ; jamais celles du hub. 0 : sans plafond."),
++	  "connexions refusées ; jamais celles du hub. Juste avant, les nouveaux rovers sont refusés pour "
++	  "garder une place aux bases. 0 : sans plafond."),
 +	R("dead_peer_timeout", "acces", A_RECHARGEMENT, "s", S_AUCUN,
 +	  "Client ou base dont le réseau ne répond plus depuis ce temps : connexion fermée. Un client lent "
 +	  "qui reçoit encore n'est pas touché. Pour les nouvelles connexions. 0 : le système décide."),
-@@ -640,0 +656,18 @@ struct ecriture {
+@@ -640,0 +657,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;
@@ -751,7 +752,7 @@ index 9552447..14446f0 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..5df0a81 100644
+index 023807e..0a39d3e 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -44,0 +45 @@ enum {
@@ -788,27 +789,28 @@ index 023807e..5df0a81 100644
 +	unsigned int repetitions, retards, reprises, ponctuelles, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
 +	bool rechute; // figée de nouveau moins de dix minutes après la dernière levée
-@@ -329,0 +356,3 @@ struct service {
+@@ -329,0 +356,4 @@ struct service {
 +	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
-+	time_t dernier_memoire;        // dernière ligne « connections memory over »
-@@ -341,0 +371,2 @@ struct service {
++	time_t dernier_memoire;        // dernière ligne « connections memory over » ou « close to »
++	time_t dernier_rover_memoire;  // et dernière ligne « connections memory almost full »
+@@ -341,0 +372,2 @@ struct service {
 +	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
 +	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
-@@ -365,0 +397,2 @@ struct service {
+@@ -365,0 +398,2 @@ struct service {
 +	struct event *near_groupe;    // passage commun attendu par near_revoir
 +	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
-@@ -430,0 +464,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -430,0 +465,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +488,2 @@ void near_regler(struct service *s);
+@@ -451,0 +489,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +509,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +510,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -519,4 +559,27 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -519,4 +560,29 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -823,6 +825,8 @@ index 023807e..5df0a81 100644
 +void acces_noter_trop(struct service *s);
 +// Mémoire des connexions (connections_memory_max) : reste-t-il de la place ? Toujours vrai pour le hub.
 +[[nodiscard]] bool acces_memoire_libre(const struct service *s, bool du_hub);
++// Reste-t-il de la place pour un nouveau rover ? Refusé un peu avant le plafond : le reste est aux bases.
++[[nodiscard]] bool acces_memoire_rover(struct service *s, bool du_hub);
 +// Compte la mémoire que `c` tient en ce moment ; `noyau` : tampons du système compris (un appel système).
 +void acces_memoire_noter(struct connexion *c, bool noyau);
 +// Connexions permises à une adresse : règle de la liste de blocage, sinon max_clients_per_address
@@ -840,7 +844,7 @@ index 023807e..5df0a81 100644
 +[[nodiscard]] bool acces_ecarte(struct connexion *c, struct acces_identite i);
 +// Une authentification fausse de c->client.
 +void acces_echec(struct connexion *c, struct acces_identite i);
-@@ -588,0 +652,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +655,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
@@ -1069,7 +1073,7 @@ index c7b1ce8..099352d 100644
 +	}
 +}
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
-index 0131999..8a00f1c 100644
+index 0131999..b0b3bb9 100644
 --- a/src/ntrip/connexion.c
 +++ b/src/ntrip/connexion.c
 @@ -9,0 +10 @@
@@ -1114,44 +1118,48 @@ index 0131999..8a00f1c 100644
 +	return false;
 +}
 +
-@@ -403,0 +428,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -403,0 +428,7 @@ static void garder_nom_annonce(struct connexion *c)
 +	if (!place_pour_flux(c)) {
 +		return false;
 +	}
-@@ -461,0 +489 @@ static void garder_nom_annonce(struct connexion *c)
++	if (!acces_memoire_rover(c->service, c->du_hub)) {
++		repondre_refus_rover(c, 503);
++		return false;
++	}
+@@ -461,0 +493 @@ static void garder_nom_annonce(struct connexion *c)
 +	c->requete_octets = 0;
-@@ -466,0 +495,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -466,0 +499,3 @@ static void garder_nom_annonce(struct connexion *c)
 +	if (!place_pour_flux(c)) {
 +		return false;
 +	}
-@@ -491,0 +523 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -491,0 +527 @@ static void garder_nom_annonce(struct connexion *c)
 +	c->requete_octets = 0;
-@@ -545 +577,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -545 +581,3 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (!auth_source_autorisee(&s->fichiers.source_auth, m, nullptr, mdp, strlen(mdp))) {
 +	struct acces_identite moi = { 's', m };
 +	bool ecarte = acces_ecarte(c, moi);
 +	if (ecarte || !auth_source_autorisee(&s->fichiers.source_auth, m, nullptr, mdp, strlen(mdp))) {
-@@ -547 +581,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -547 +585,3 @@ static void garder_nom_annonce(struct connexion *c)
 -		acces_echec(c);
 +		if (!ecarte) {
 +			acces_echec(c, moi);
 +		}
-@@ -584 +620,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -584 +624,3 @@ static void garder_nom_annonce(struct connexion *c)
 -	bool ok = auth_source_autorisee(&s->fichiers.source_auth, m, u, p, lp);
 +	struct acces_identite moi = { 's', m };
 +	bool ecarte = acces_ecarte(c, moi);
 +	bool ok = !ecarte && auth_source_autorisee(&s->fichiers.source_auth, m, u, p, lp);
-@@ -605,2 +643,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -605,2 +647,2 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (!ok) {
 -		acces_echec(c);
 +	if (!ok && !ecarte) {
 +		acces_echec(c, moi);
-@@ -873,2 +911,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -873,2 +915,2 @@ static void garder_nom_annonce(struct connexion *c)
 -	int32_t q = blocklist_quota(&s->fichiers.blocklist, c->client.famille, c->client.octets);
 -	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &c->client);
 +	int64_t q = acces_quota(s, &c->client);
 +	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &c->client);
-@@ -1048,0 +1087,7 @@ static void refuser_ligne_longue(struct connexion *c)
+@@ -1048,0 +1091,7 @@ static void refuser_ligne_longue(struct connexion *c)
 +		// Requête entière bornée elle aussi : chaque ligne permise n'autorise pas une requête sans fin.
 +		size_t entier = (size_t)c->service->cfg.http_request_max_size;
 +		c->requete_octets += n + longueur_fin;
@@ -1159,14 +1167,14 @@ index 0131999..8a00f1c 100644
 +			refuser_requete(c, c->etat == CNX_ENTETES ? 431 : 400, "request too large");
 +			return false;
 +		}
-@@ -1229,0 +1275,6 @@ static void lire_cb(struct bufferevent *bev, void *arg)
+@@ -1229,0 +1279,6 @@ static void lire_cb(struct bufferevent *bev, void *arg)
 +			acces_memoire_noter(c, false);
 +			if (!acces_memoire_libre(c->service, c->du_hub)) {
 +				fin_raison(c, "memoire");
 +				connexion_fermer(c);
 +				return;
 +			}
-@@ -1351,0 +1403,21 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
+@@ -1351,0 +1407,21 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
 +// Liaison perdue sans fermeture (réseau coupé, appareil éteint) : le système ferme la connexion quand
 +// rien ne lui a été confirmé depuis dead_peer_timeout secondes, ou quand le client ne prend plus rien.
 +// Une connexion silencieuse est sondée à la moitié de ce délai. Un client lent, qui confirme encore ce
@@ -1188,22 +1196,22 @@ index 0131999..8a00f1c 100644
 +	(void)setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, &ms, sizeof ms);
 +}
 +
-@@ -1371 +1443,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1371 +1447,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	if (acces_plafond(s)) {
 +	bool du_hub = service_hub(s, &a);
 +	if (acces_plafond(s, du_hub)) {
-@@ -1381,2 +1454,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1381,2 +1458,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	int32_t q = blocklist_quota(&s->fichiers.blocklist, a.famille, a.octets);
 -	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &a);
 +	int64_t q = acces_quota(s, &a);
 +	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &a);
-@@ -1414,0 +1488 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1414,0 +1492 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	c->du_hub = du_hub;
-@@ -1426,0 +1501 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1426,0 +1505 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	s->nb_connexions_hub += du_hub;
-@@ -1431,0 +1507 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1431,0 +1511 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	surveiller_liaison(fd, s->cfg.dead_peer_timeout);
-@@ -1469,0 +1546 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1469,0 +1550 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	acces_memoire_noter(c, false);
 diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
 index 06ebe3e..67bd5f6 100644
@@ -1582,7 +1590,7 @@ index 9887a1c..67d6e78 100644
 +[[nodiscard]] bool api_ecrire_bans(const struct api_ban *b, size_t nb, size_t total, char **corps, size_t *n);
 +
 diff --git a/src/ntrip/acces.c b/src/ntrip/acces.c
-index 800b75c..9dde710 100644
+index 800b75c..7be7e24 100644
 --- a/src/ntrip/acces.c
 +++ b/src/ntrip/acces.c
 @@ -10,0 +11 @@
@@ -1606,7 +1614,7 @@ index 800b75c..9dde710 100644
 @@ -42 +52 @@ enum {
 -		.echecs = (uint32_t)cfg->ban_failures,
 +		.echecs = (uint32_t)echecs,
-@@ -55,0 +66,102 @@ static void fermer_tous(const int *fds, size_t n)
+@@ -55,0 +66,131 @@ static void fermer_tous(const int *fds, size_t n)
 +// Mémoire tenue par une connexion, comptée large : ses structures (caster, libevent, noyau), la requête
 +// lue, ce qui attend dans les tampons du caster et, si `noyau`, dans ceux du système.
 +enum {
@@ -1614,6 +1622,7 @@ index 800b75c..9dde710 100644
 +	MEMOIRE_TLS = 40 * 1024,    // en plus, une écoute TLS (tampons d'OpenSSL)
 +	MEMOIRE_RETARD = 32 * 1024, // en dessous, un client en service n'est pas en retard : jamais coupé
 +	MEMOIRE_GROS = 1024 * 1024,
++	MEMOIRE_PATIENCE_MS = 5000, // sous le plafond, temps laissé à une requête pour arriver
 +};
 +
 +void acces_memoire_noter(struct connexion *c, bool noyau)
@@ -1646,6 +1655,29 @@ index 800b75c..9dde710 100644
 +	return du_hub || s->cfg.connections_memory_max == 0 || s->memoire <= memoire_max(s);
 +}
 +
++// Presque plein : les nouveaux rovers sont refusés, et les clients en retard commencent à être fermés.
++[[nodiscard]] static size_t memoire_presque(const struct service *s)
++{
++	return memoire_max(s) - memoire_max(s) / 16;
++}
++
++[[nodiscard]] bool acces_memoire_rover(struct service *s, bool du_hub)
++{
++	if (du_hub || s->cfg.connections_memory_max == 0 || s->memoire <= memoire_presque(s)) {
++		return true;
++	}
++	time_t t = service_secondes();
++	if (s->dernier_rover_memoire == 0 || t - s->dernier_rover_memoire >= 60) {
++		s->dernier_rover_memoire = t;
++		journal_ecrire(NIVEAU_WARNING,
++			       "connections memory almost full (connections_memory_max %lld MiB): new rovers refused, "
++			       "bases still accepted",
++			       (long long)s->cfg.connections_memory_max);
++		evenements_alerte(s, ALERTE_MEMOIRE, 1);
++	}
++	return false;
++}
++
 +// Connexion à fermer d'abord quand la mémoire manque : `requetes`, requête pas encore finie ou réponse
 +// pas encore lue ; sinon rover en retard. Jamais une base, ni le hub.
 +[[nodiscard]] static bool memoire_coupable(const struct connexion *c, bool requetes, size_t seuil)
@@ -1660,8 +1692,8 @@ index 800b75c..9dde710 100644
 +	return c->etat == CNX_ROVER;
 +}
 +
-+// Chaque seconde. Au-delà du plafond, les plus gros sont fermés d'abord, jusqu'aux sept huitièmes ; les
-+// nouvelles connexions sont refusées entre-temps (acces_plafond).
++// Chaque seconde. Dès que la mémoire est presque pleine, les plus gros sont fermés d'abord, jusqu'aux sept
++// huitièmes ; au-delà du plafond, les nouvelles connexions sont refusées entre-temps (acces_plafond).
 +static void memoire_veiller(struct service *s)
 +{
 +	size_t max = memoire_max(s);
@@ -1671,17 +1703,21 @@ index 800b75c..9dde710 100644
 +	for (struct connexion *c = s->connexions; c != nullptr; c = c->suivante) {
 +		acces_memoire_noter(c, true);
 +	}
-+	if (s->memoire <= max) {
++	if (s->memoire <= memoire_presque(s)) {
 +		return;
 +	}
 +	size_t avant = s->memoire;
++	// Sous le plafond, une base qui envoie sa requête n'est pas coupée : seulement ce qui traîne.
++	int64_t ouverte_avant = avant > max ? INT64_MAX : service_millisecondes() - MEMOIRE_PATIENCE_MS;
++	int64_t delai = (int64_t)s->delai_lecture * 1000;
 +	size_t coupees = 0;
 +	for (int passe = 0; passe < 2; passe++) {
 +		size_t plancher = passe == 0 ? MEMOIRE_FIXE : MEMOIRE_RETARD;
 +		for (size_t seuil = MEMOIRE_GROS; seuil >= plancher; seuil /= 2) {
 +			struct connexion *c = s->connexions;
 +			while (c != nullptr && s->memoire > max - max / 8) {
-+				if (!memoire_coupable(c, passe == 0, seuil)) {
++				if (!memoire_coupable(c, passe == 0, seuil) ||
++				    (passe == 0 && c->limite_requete_ms - delai > ouverte_avant)) {
 +					c = c->suivante;
 +					continue;
 +				}
@@ -1699,36 +1735,37 @@ index 800b75c..9dde710 100644
 +		}
 +	}
 +	time_t t = service_secondes();
-+	if (s->dernier_memoire == 0 || t - s->dernier_memoire >= 60) {
++	if ((avant > max || coupees > 0) && (s->dernier_memoire == 0 || t - s->dernier_memoire >= 60)) {
 +		s->dernier_memoire = t;
 +		journal_ecrire(NIVEAU_WARNING,
-+			       "connections memory over %lld MiB (connections_memory_max): %zu MiB held, %zu late or "
++			       "connections memory %s %lld MiB (connections_memory_max): %zu MiB held, %zu late or "
 +			       "unfinished connection(s) closed",
-+			       (long long)s->cfg.connections_memory_max, avant / (1024 * 1024), coupees);
++			       avant > max ? "over" : "close to", (long long)s->cfg.connections_memory_max,
++			       avant / (1024 * 1024), coupees);
 +		evenements_alerte(s, ALERTE_MEMOIRE, 1);
 +	}
 +}
 +
-@@ -66,0 +179 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -66,0 +208 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 +		ban_purger(&s->bans_comptes, t);
-@@ -67,0 +181 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -67,0 +210 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 +	memoire_veiller(s);
-@@ -156,2 +270,4 @@ static void coupe_bloquees_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -156,2 +299,4 @@ static void coupe_bloquees_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct ban_reglage r = reglage_de(&s->cfg);
 -	if (!ban_init(&s->bans, BANS_CASES, BAN_ENTREES_MAX, &r) || !sessions_init(&s->sessions, SESSIONS_CASES)) {
 +	struct ban_reglage r = reglage_de(&s->cfg, false);
 +	struct ban_reglage rc = reglage_de(&s->cfg, true);
 +	if (!ban_init(&s->bans, BANS_CASES, BAN_ENTREES_MAX, &r) ||
 +	    !ban_init(&s->bans_comptes, BANS_CASES, BANS_COMPTES_MAX, &rc) || !sessions_init(&s->sessions, SESSIONS_CASES)) {
-@@ -191,0 +308 @@ void acces_liberer(struct service *s)
+@@ -191,0 +337 @@ void acces_liberer(struct service *s)
 +	ban_liberer(&s->bans_comptes);
-@@ -232 +349 @@ void acces_regler(struct service *s)
+@@ -232 +378 @@ void acces_regler(struct service *s)
 -	struct ban_reglage r = reglage_de(&s->cfg);
 +	struct ban_reglage r = reglage_de(&s->cfg, false);
-@@ -233,0 +351,2 @@ void acces_regler(struct service *s)
+@@ -233,0 +380,2 @@ void acces_regler(struct service *s)
 +	r = reglage_de(&s->cfg, true);
 +	ban_regler(&s->bans_comptes, &r);
-@@ -261,0 +381,11 @@ void acces_regler(struct service *s)
+@@ -261,0 +410,11 @@ void acces_regler(struct service *s)
 +// Adresse que l'opérateur a écrite sans limite (-1) dans la liste de blocage : jamais bannie en
 +// entier (clé ban_address_failures).
 +[[nodiscard]] static bool exemptee_de_ban(const struct service *s, const struct adresse *a)
@@ -1740,14 +1777,14 @@ index 800b75c..9dde710 100644
 +	return r != nullptr && r->quota < 0;
 +}
 +
-@@ -263,0 +394,3 @@ void acces_regler(struct service *s)
+@@ -263,0 +423,3 @@ void acces_regler(struct service *s)
 +	if (service_hub(s, a) || exemptee_de_ban(s, a)) {
 +		return false; // jamais bannie, même si elle l'a été avant un rechargement
 +	}
-@@ -273,0 +407,2 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -273,0 +436,2 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 +	int petit = 4096; // rien n'en sera lu : le système n'en garde presque rien
 +	(void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &petit, sizeof petit);
-@@ -283 +418,39 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -283 +447,39 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -[[nodiscard]] bool acces_plafond(struct service *s)
 +[[nodiscard]] int64_t acces_quota(const struct service *s, const struct adresse *a)
 +{
@@ -1788,22 +1825,22 @@ index 800b75c..9dde710 100644
 +}
 +
 +[[nodiscard]] bool acces_plafond(struct service *s, bool du_hub)
-@@ -287 +460,4 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -287 +489,4 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -	if (s->max_clients == 0 || s->nb_connexions < s->max_clients) {
 +	if (!acces_memoire_libre(s, du_hub)) {
 +		return true; // dit une fois par minute par memoire_veiller
 +	}
 +	if (s->max_clients == 0 || s->nb_connexions + (du_hub ? 0 : places_du_hub(s)) < s->max_clients) {
-@@ -289,0 +466,6 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -289,0 +495,6 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 +	acces_noter_trop(s);
 +	return true;
 +}
 +
 +void acces_noter_trop(struct service *s)
 +{
-@@ -301 +482,0 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -301 +511,0 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -	return true;
-@@ -304 +485,38 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -304 +514,7 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -void acces_echec(struct connexion *c)
 +// Nom suivi d'un compte : « r:alice », « s:BASE1 », « a:admin ». Les genres ne se mélangent pas.
 +static void nom_suivi(struct acces_identite i, char t[BAN_COMPTE_MAX + 1])
@@ -1812,8 +1849,7 @@ index 800b75c..9dde710 100644
 +}
 +
 +[[nodiscard]] bool acces_ecarte(struct connexion *c, struct acces_identite i)
-+{
-+	struct service *s = c->service;
+@@ -306,0 +523,45 @@ void acces_echec(struct connexion *c)
 +	char t[BAN_COMPTE_MAX + 1];
 +	nom_suivi(i, t);
 +	bool ecarte = !service_hub(s, &c->client) &&
@@ -1843,7 +1879,8 @@ index 800b75c..9dde710 100644
 +}
 +
 +void acces_echec(struct connexion *c, struct acces_identite i)
-@@ -306,0 +525,14 @@ void acces_echec(struct connexion *c)
++{
++	struct service *s = c->service;
 +	if (service_hub(s, &c->client)) {
 +		// Le hub pilote ce caster et porte les rovers de sa passerelle web : jamais banni.
 +		time_t t = service_secondes();
@@ -1858,29 +1895,29 @@ index 800b75c..9dde710 100644
 +	if (exemptee_de_ban(s, &c->client)) {
 +		return;
 +	}
-@@ -310,2 +542,2 @@ void acces_echec(struct connexion *c)
+@@ -310,2 +571,2 @@ void acces_echec(struct connexion *c)
 -			       (long long)d, (long long)s->cfg.ban_failures);
 -		evenements_ban(c, d, s->cfg.ban_failures);
 +			       (long long)d, (long long)s->bans.reglage.echecs);
 +		evenements_ban(c, d, s->bans.reglage.echecs);
-@@ -388,0 +621,5 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -388,0 +650,5 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 +	if (acces_ecarte(c, (struct acces_identite){ 'r', u })) {
 +		http_identifiants_liberer(u, p, lp);
 +		evenements_refus(s, c->id, &c->client, "rover", mp, nullptr, 0, "mot_de_passe_faux");
 +		return 401;
 +	}
-@@ -391 +627,0 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -391 +656,0 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -	http_identifiants_liberer(u, p, lp);
-@@ -396 +632,2 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -396 +661,2 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -		acces_echec(c);
 +		acces_echec(c, (struct acces_identite){ 'r', u });
 +		http_identifiants_liberer(u, p, lp);
-@@ -398,0 +636 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -398,0 +665 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 +	http_identifiants_liberer(u, p, lp);
-@@ -406 +644 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -406 +673 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -		acces_echec(c);
 +		acces_echec(c, (struct acces_identite){ 'r', e->nom });
-@@ -412 +650 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -412 +679 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -		acces_echec(c);
 +		acces_echec(c, (struct acces_identite){ 'r', e->nom });
 diff --git a/src/ntrip/api.c b/src/ntrip/api.c
