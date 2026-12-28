@@ -67,8 +67,9 @@ backlog_evbuffer: 16384
 
 # Mémoire tenue par les connexions, tampons du système compris, en Mio. Au-delà, le caster ferme les
 # requêtes inachevées, puis les clients les plus en retard, et refuse les nouvelles connexions ; jamais
-# celles du hub. Au démarrage, l'entrypoint écrit ici la moitié de la mémoire du conteneur
-# (HUB_CASTER_MEMORY, .env). Une requête entière tient en 16 Kio et doit arriver en 30 s.
+# celles du hub. Un peu avant, il refuse les nouveaux rovers et garde le reste aux bases. Au démarrage,
+# l'entrypoint écrit ici la moitié de la mémoire du conteneur (HUB_CASTER_MEMORY, .env). Une requête
+# entière tient en 16 Kio et doit arriver en 30 s.
 connections_memory_max: 256
 http_request_max_size: 16384
 ntripsrv_default_read_timeout: 30

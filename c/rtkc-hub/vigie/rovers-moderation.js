@@ -192,7 +192,7 @@
     else {
       cn = st.bans.map(function (b) {
         return VR.kv(nomBan(b, lg), L(lg, "encore ", "still ") + VR.duree(b.seconds, lg) + (b.count > 1 ? L(lg, " · " + b.count + "e fois", " · " + b.count + " times") : ""));
-      }).join("") + (d.bans.total > st.bans.length ? VR.note(L(lg, "Les " + st.bans.length + " plus récents sur " + d.bans.total + ".", "The latest " + st.bans.length + " of " + d.bans.total + ".")) : "");
+      }).join("") + (d.bans.total > st.bans.length ? VR.note(L(lg, st.bans.length + " montrés sur " + d.bans.total + " : les adresses et les comptes les plus récents.", st.bans.length + " shown of " + d.bans.total + ": the most recent addresses and accounts.")) : "");
     }
     cn += VR.note(L(lg, "Cinq mots de passe faux en une minute écartent le compte en cause depuis cette adresse, sans gêner ses voisins. L’adresse entière n’est bannie qu’après un grand nombre d’échecs. Pour qu’une adresse ne soit jamais limitée ni bannie, utilisez « Bloquer des adresses » avec -1 session permise.",
       "Five wrong passwords within a minute set the account aside from that address, without affecting its neighbours. The whole address is banned only after many failures. To make an address never limited nor banned, use “Block addresses” with -1 sessions allowed."));

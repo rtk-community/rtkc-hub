@@ -223,6 +223,29 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(out['sessions'], base['sessions'])
         self.assertEqual(banc.ecart_c_lignes_rust({}, base), base)
 
+    def test_constat_sans_observation(self):
+        # Le constat du flux sans observation disparaît du relevé attendu, avec son évènement et son compteur.
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'series')
+        l = lambda **x: json.dumps(x, sort_keys=True)  # noqa: E731
+        data = {'code': 'antenna_generic', 'present': True, 'severity': 'info'}
+
+        def releve(code='antenna_generic', seq=1):
+            return {'station_advice_state': [l(mountpoint=m, codes={code: 'info'}) for m in ('LYON1', 'PROX3')],
+                    'station_events': [l(mountpoint=m, seq=1, type='advice_changed', data=dict(data, code=code))
+                                       for m in ('LYON1', 'PROX3')],
+                    'station_state': [l(mountpoint='LYON1', event_seq=1), l(mountpoint='PROX3', event_seq=seq)]}
+        rust = releve()
+        c = {'station_advice_state': rust['station_advice_state'][:1], 'station_events': rust['station_events'][:1],
+             'station_state': sorted([rust['station_state'][0], l(mountpoint='PROX3', event_seq=0)])}
+        self.assertEqual(banc.comparer_bases(banc.ecart_c_lignes_rust(rg, rust), c), [])
+        self.assertEqual(rust, releve())
+        # Un C qui écrirait encore le constat, un autre constat ou un autre compteur restent des écarts.
+        self.assertTrue(banc.comparer_bases(banc.ecart_c_lignes_rust(rg, rust), rust))
+        for autre in (releve(code='autre'), releve(seq=2)):
+            self.assertEqual(banc.ecart_c_lignes_rust(rg, autre)['station_state'], autre['station_state'])
+            self.assertTrue(banc.comparer_bases(banc.ecart_c_lignes_rust(rg, autre), c))
+        self.assertEqual(banc.ecarts_c_du_scenario(rg, 'rovers')['ecarts_c_lignes_rust'], [])
+
     def test_fichiers_caster_verifies(self):
         rg = {'ecarts_c_fichiers_caster': json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['fichiers_caster']}
         self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_fichiers_caster']))
@@ -1090,6 +1113,7 @@ class LiaisonStation(unittest.TestCase):
         d = attendu['corps']['requests'][0]
         self.assertEqual((d['peer_ip'], d['wait'], d['existing_base']), ('127.0.0.x', False, 'active'))
         self.assertEqual(d['existing_bases'], [{'mountpoint': 'EXIST1', 'state': 'active', 'available': True, 'linked': False}])
+        self.assertEqual(d['suggested_mountpoints'], ['EXIST1-2'])
         self.assertEqual(d['auto_checks']['reasons'], ['exclusion', 'zone', 'plafond par adresse atteint (2 en 24 h)'])
         self.assertEqual(len(avant['auto_checks']['reasons']), 3)
         r = banc.reference_liaison(json.loads(json.dumps(avant)))

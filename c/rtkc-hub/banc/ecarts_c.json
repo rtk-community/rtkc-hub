@@ -68,6 +68,16 @@
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
    "commit": "f90d0c1"
   },
+  "vigie_reception_jour": {
+   "ou": "true",
+   "raison": "continuité des corrections reçues des bases locales, par jour et par début d'incident (fiche de la base et Signal dans Vigie), tables de la migration 0197, écrites par le contrôle qualité du hub C seulement ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "08c66b27"
+  },
+  "vigie_reception_incident": {
+   "ou": "true",
+   "raison": "continuité des corrections reçues des bases locales, par jour et par début d'incident (fiche de la base et Signal dans Vigie), tables de la migration 0197, écrites par le contrôle qualité du hub C seulement ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
+   "commit": "08c66b27"
+  },
   "traffic_heures": {
    "ou": "true",
    "raison": "cumuls du trafic par minute (traffic_minutes) et par heure UTC et point de montage (traffic_heures) pour les statistiques du réseau (vitesse de Vigie, docs/hub-c/vigie-vitesse-criteres.md), tables de la migration 0186, tenues par des déclencheurs sur traffic ; les références figées du Rust ont été relevées avant cette migration et n'ont donc pas ces tables",
@@ -492,7 +502,7 @@
     "réglage (défaut)"
    ],
    "contrat": "liaison",
-   "raison": "Adresse des Stations, observation, adresse abrégée et plafonds des nouvelles bases. Pour le client historique, attente_longue vaut faux. Le suffixe libre remplace le motif du nom occupé. Les deux créations du premier accord automatique consomment les deux places du jour pour son adresse, dans la liste et en base.",
+   "raison": "Adresse des Stations, observation, adresse abrégée et plafonds des nouvelles bases. Pour le client historique, attente_longue vaut faux. Le suffixe libre remplace le motif du nom occupé. suggested_mountpoints annonce ce nom à l'opérateur (5b6abf38). Les deux créations du premier accord automatique consomment les deux places du jour pour son adresse, dans la liste et en base.",
    "scenarios": [
     "appairage"
    ],
@@ -2044,6 +2054,49 @@
    "raison": "ROVER_TRACK_HOURS illisible (« x ») : le Rust revient à son défaut de 24 h et garde le point d'une heure ; le hub C revient à SON défaut, aucune trace gardée (src/conservation.h, RGPD par défaut), et efface tous les points. Les autres scénarios ont ROVER_TRACK_HOURS=24 posé pour les deux hubs (banc.py, env_hub) ou leur propre valeur lisible, et restent comparés",
    "decision": "règle du projet « données personnelles : rien de gardé par défaut » (10/11/2026) ; audit RGPD de décembre 2026 : ROVER_TRACK_HOURS=0 accepté, et 0 par défaut",
    "commit": "branche claude/traces-rovers-interrupteur"
+  },
+  {
+   "table": "station_advice_state",
+   "scenarios": [
+    "series"
+   ],
+   "egal": {
+    "mountpoint": "PROX3",
+    "codes": {
+     "antenna_generic": "info"
+    }
+   },
+   "raison": "le flux de PROX3 ne porte qu'une position et des éphémérides (types 1006 et 1042) : le hub C n'y compte plus d'observations (src/rover_fond.c, has_obs) et n'écrit donc plus le constat « antenna_generic », ni son évènement. Le compteur event_seq de PROX3 reste à 0",
+   "decision": "Seuls 1001 à 1004, 1009 à 1012 et les MSM sont des observations (CHANGELOG, NEAR).",
+   "commit": "993c2c15"
+  },
+  {
+   "table": "station_events",
+   "scenarios": [
+    "series"
+   ],
+   "egal": {
+    "mountpoint": "PROX3",
+    "seq": 1,
+    "type": "advice_changed",
+    "data": {
+     "code": "antenna_generic",
+     "present": true,
+     "severity": "info"
+    }
+   },
+   "compteur": {
+    "table": "station_state",
+    "egal": {
+     "mountpoint": "PROX3"
+    },
+    "colonne": "event_seq",
+    "rust": 1,
+    "c": 0
+   },
+   "raison": "le flux de PROX3 ne porte qu'une position et des éphémérides (types 1006 et 1042) : le hub C n'y compte plus d'observations (src/rover_fond.c, has_obs) et n'écrit donc plus le constat « antenna_generic », ni son évènement. Le compteur event_seq de PROX3 reste à 0",
+   "decision": "Seuls 1001 à 1004, 1009 à 1012 et les MSM sont des observations (CHANGELOG, NEAR).",
+   "commit": "993c2c15"
   }
  ],
  "textes_rust": [
