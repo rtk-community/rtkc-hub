@@ -152,6 +152,50 @@ class Agent(unittest.TestCase):
             suite = runpy.run_path(str(SOURCE.parents[1] / 'adresse-stations.py'))['preparer'](env)
             self.assertIn('\nHUB_TLS_SANS=192.168.2.9,', suite)
 
+    def test_adresses_publiques(self):
+        # L'adresse IP de l'ancienne machine devient celle de cette machine. Un nom DNS, ou l'adresse
+        # publique d'une box, suit la copie.
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        ancienne = 'HUB_LAN_ADDR=192.168.1.8\nHUB_TLS_SANS=192.168.1.8,127.0.0.1\n'
+        serveur = 'HUB_LAN_ADDR=127.0.0.2\nHUB_TLS_PUBLISH_LAN=203.0.113.8\n'
+        ici = 'HUB_LAN_ADDR=192.168.2.9\nWG_ENDPOINT=192.168.2.9:51820\n'
+        for cle, copie, locale, attendu in (
+                # install.sh écrit l'adresse de la machine ; le port d'écoute est repris de la copie.
+                ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=192.168.1.8:51820', ici, '192.168.2.9:51820'),
+                ('WG_ENDPOINT', serveur + 'WG_ENDPOINT=203.0.113.8:51999', ici, '192.168.2.9:51999'),
+                ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=192.168.1.8:51820',
+                 "WG_ENDPOINT='hub-neuf.example:51820' # nom d'ici\n", 'hub-neuf.example:51820'),
+                ('WG_ENDPOINT', 'HUB_TLS_SANS=127.0.0.1,2001:db8::8\nWG_ENDPOINT="[2001:db8::8]:51820"', ici,
+                 '192.168.2.9:51820'),
+                ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=198.51.100.7:51820', ici, '198.51.100.7:51820'),
+                ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=hub.example:51820', ici, 'hub.example:51820'),
+                ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=192.168.1.8:51820', '', '192.168.1.8:51820'),
+                ('HUB_PUBLIC_CASTER_HOST', ancienne + 'HUB_PUBLIC_CASTER_HOST=192.168.1.8', ici, '192.168.2.9'),
+                ('HUB_PUBLIC_CASTER_HOST', serveur + 'HUB_PUBLIC_CASTER_HOST=203.0.113.8',
+                 serveur.replace('.8', '.9'), '203.0.113.9'),
+                ('HUB_PUBLIC_CASTER_HOST', ancienne + 'HUB_PUBLIC_CASTER_HOST=198.51.100.7', ici, '198.51.100.7'),
+                ('HUB_PUBLIC_CASTER_HOST', ancienne + 'HUB_PUBLIC_CASTER_HOST=ntrip.example', ici, 'ntrip.example'),
+                ('HUB_PUBLIC_CASTER_HOST', 'HUB_TLS_SANS=192.168.1.8,10.88.0.1\nHUB_PUBLIC_CASTER_HOST=10.88.0.1',
+                 ici, '10.88.0.1'),
+                ('HUB_PUBLIC_URL', ancienne + 'HUB_PUBLIC_URL=http://192.168.1.8:8080/hub', ici,
+                 'http://192.168.2.9:8080/hub'),
+                ('HUB_PUBLIC_URL', ancienne + 'HUB_PUBLIC_URL=https://hub.example', ici, 'https://hub.example'),
+                # Machine sans HUB_TLS_SANS : son adresse passe quand même en tête.
+                ('HUB_TLS_SANS', 'HUB_TLS_SANS=192.168.1.8,hub.example,127.0.0.1', ici,
+                 '192.168.2.9,127.0.0.1,10.88.0.1,hub.example'),
+                ('HUB_TLS_SANS', 'HUB_TLS_SANS=192.168.1.8,hub.example', 'HUB_TLS_SANS=\n' + serveur,
+                 '203.0.113.8,127.0.0.1,10.88.0.1,hub.example'),
+                ('HUB_TLS_SANS', 'HUB_TLS_SANS=192.168.1.8,hub.example', 'HUB_LAN_ADDR=127.0.0.2\n',
+                 '127.0.0.1,10.88.0.1,hub.example')):
+            with self.subTest(cle=cle, copie=copie, ici=locale):
+                (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\n' + copie + '\n')
+                (self.hub / '.env').write_text('DB_PASSWORD=local\n' + locale)
+                env = self.a.environnement(self.a.parametres(contenu)['.env'], False)
+                self.assertEqual(env[cle], attendu)
+
     def test_taille_machine(self):
         for nom in ('docker-compose.yml', '.env.example'):
             shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)

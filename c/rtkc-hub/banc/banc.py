@@ -2250,7 +2250,8 @@ def ecart_c_contrat(e, req, a):
                     if nom == 'liste finale':
                         demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
                     if demande['proposed'] == ['EXIST1']:
-                        demande.update(existing_mountpoint='EXIST1', existing_base='active', existing_bases=[
+                        demande.update(suggested_mountpoints=['EXIST1-2'], existing_mountpoint='EXIST1',
+                                       existing_base='active', existing_bases=[
                             {'mountpoint': 'EXIST1', 'state': 'active', 'available': True, 'linked': False}])
                         motifs = demande['auto_checks']['reasons']
                         if not motifs or motifs[0] != MOTIF_OCCUPE:
@@ -3244,11 +3245,24 @@ def comparer_fin_recu(regle, scenario, ref, c):
     return {**ref, table: sorted(map(ajuster, ref[table]))}, []
 
 
+def compteur_c(base, c):
+    """Passer la colonne déclarée (`compteur` d'une entrée d'ecarts_c.json) de `rust` à `c` sur la seule
+    ligne désignée par `egal`. False, sans rien changer, si cette ligne unique n'a pas la valeur `rust`."""
+    lignes = [json.loads(l) for l in base.get(c['table'], [])]
+    vises = [x for x in lignes if all(x.get(k) == v for k, v in c['egal'].items())]
+    if len(vises) != 1 or vises[0].get(c['colonne']) != c['rust']:
+        return False
+    vises[0][c['colonne']] = c['c']
+    base[c['table']] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+    return True
+
+
 def ecart_c_lignes_rust(rg, base):
     """Lignes que le Rust garde et que le hub C efface, voulu (ecarts_c.json, rubrique « lignes_rust »,
     limitée aux scénarios nommés) : retirées du relevé du Rust (base vivante ou référence figée), et
     dites ; une entrée qui ne retire rien est dite aussi (déclaration périmée ?). `base` : {table:
-    [ligne JSON]} ; chaque entrée donne `table` et `egal` ({colonne: valeur}, toutes égales)."""
+    [ligne JSON]} ; chaque entrée donne `table` et `egal` ({colonne: valeur}, toutes égales). Le
+    `compteur` éventuel des lignes effacées n'est corrigé que si l'une d'elles a été retirée."""
     if not isinstance(base, dict):
         return base
     out = dict(base)
@@ -3273,6 +3287,9 @@ def ecart_c_lignes_rust(rg, base):
                   f'(lignes_rust de ecarts_c.json, {e["commit"]})')
         if t in out:
             out[t] = garde
+        if retirees and 'compteur' in e and not compteur_c(out, e['compteur']):
+            print(f'  ÉCART compteur sans effet, table {e["compteur"]["table"]} '
+                  f'(lignes_rust de ecarts_c.json, {e["commit"]})')
     return out
 
 
@@ -3326,16 +3343,12 @@ def ecart_c_lignes_ajoutees(rg, base):
         return base, []
     out, fautes = dict(base), []
     for e in rg.get('ecarts_c_lignes_ajoutees', ()):
-        t, c = e['table'], e['compteur']
+        t = e['table']
         ligne = json.dumps(e['ligne'], sort_keys=True, ensure_ascii=False)
-        compteurs = [json.loads(l) for l in out.get(c['table'], [])]
-        vises = [x for x in compteurs if all(x.get(k) == v for k, v in c['egal'].items())]
-        if ligne in out.get(t, []) or len(vises) != 1 or vises[0].get(c['colonne']) != c['rust']:
+        if ligne in out.get(t, []) or not compteur_c(out, e['compteur']):
             fautes.append(f'déclaration périmée, table {t} (lignes_ajoutees de ecarts_c.json, {e["commit"]})')
             continue
-        vises[0][c['colonne']] = c['c']
         out[t] = sorted(out.get(t, []) + [ligne])
-        out[c['table']] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in compteurs)
         print(f'  écart voulu déclaré, table {t} : 1 ligne en plus attendue du C '
               f'(lignes_ajoutees de ecarts_c.json, {e["commit"]})')
     return out, fautes

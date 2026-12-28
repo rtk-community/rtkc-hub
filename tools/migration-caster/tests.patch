@@ -330,14 +330,15 @@ index cb2543c..13c415e 100644
 +	REFUSE(ECOUTE "connections_memory_max: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "dead_peer_timeout: 3601\n", 3, "hors des bornes");
 diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
-index a0ce649..81b2e9b 100644
+index a0ce649..547f3b0 100644
 --- a/docs/contrats/admin-api.md
 +++ b/docs/contrats/admin-api.md
-@@ -191,0 +192,11 @@ numérique ou absent, p10). Même défaut : connexion laissée ouverte après la
+@@ -191,0 +192,12 @@ numérique ou absent, p10). Même défaut : connexion laissée ouverte après la
 +### 2.6 `GET /adm/api/v1/bans` et `POST /adm/api/v1/unban` — bannissements (extension)
 +
 +`bans` : `{ "total": 2, "bans": [ {"id": 1, "kind": "account", "ip": "198.51.100.7", "role": "rover",
-+"account": "alice", "seconds": 42, "count": 1} ] }`, les plus récents d'abord, 1 000 au plus. `kind` :
++"account": "alice", "seconds": 42, "count": 1} ] }`, les plus récents d'abord, 500 au plus, dont la moitié
++gardée aux comptes et l'autre aux adresses s'il y en a davantage ; `total` les compte tous. `kind` :
 +`address` (adresse entière) ou `account` (un compte depuis cette adresse) ; `role` : `rover`, `source`,
 +`admin`, ou `null` pour une adresse ; `account` : `null` si le caster ne connaît pas ce compte ; `seconds` :
 +temps restant ; `count` : bannissements de suite.
@@ -346,13 +347,13 @@ index a0ce649..81b2e9b 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..0596d42 100644
+index 1b876bc..e78411b 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -107,0 +108 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
 @@ -108,0 +110,4 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
-+| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus) |
++| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus), dont les dernières (la moitié, 16 au plus) pour la seule API d'administration : aucun flux ne les prend, pas même ceux du hub |
 +| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
 +| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers les plus en retard fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Jamais les bases ni `hub_addresses` |
 +| `dead_peer_timeout` | entier (s), 0 à 3 600 | 0 : le système décide (plusieurs minutes) | connexion fermée quand le réseau du client n'a rien confirmé depuis ce temps, ou qu'il ne prend plus rien ; une connexion silencieuse est sondée à la moitié du délai. Pour les nouvelles connexions |
