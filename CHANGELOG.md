@@ -2,47 +2,24 @@
 
 ## À venir
 
-- Sauvegarde et restauration. Une restauration interrompue ou un caster en panne ne bloque plus les autres services, une sauvegarde réussie n’est plus affichée en échec après 15 minutes, et l’envoi d’un gros fichier sur une connexion lente va au bout. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
-- Bases. Une Station déliée, ou dont la base est archivée, peut recevoir un autre nom de base après votre accord. Les bases arrêtées ne sont plus affichées comme publiant avec un mot de passe.
-- Trajet des corrections. Une base saine n’est plus signalée en panne après un simple à-coup, les bases lentes restent vertes entre deux corrections, et les cadences de 4 Hz, 8 Hz et 2,5 s sont reconnues. Une époque dont une partie des mesures manque est comptée.
-- NEAR garde une base proche dont les corrections ont quelques secondes de retard. Au-delà de 30 s, il ne passe à une autre base que si elle est à moins de 50 km ou pas plus loin. Une base figée est toujours remplacée, au besoin par une voisine en retard.
-- Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
-- Caster. La sonde de santé suit les ports réglés : elle reste juste en « 443 seulement » et signale un port public réglé mais resté fermé. `hubctl check` rend 1 quand le caster est en erreur.
-- NEAR. Un rover qui n’envoie sa position qu’une seule fois revient tout seul sur sa base proche dès qu’elle rediffuse. Avant, après une pause de cette base, il pouvait rester sur une base à plusieurs centaines de kilomètres jusqu’à sa reconnexion.
-- NEAR. Si la base proche s’arrête ou prend du retard pendant que l’autre base est muette, le rover rejoint cette autre base dès qu’elle revient, sans avoir à renvoyer sa position. Un rover en route continue de changer de base selon sa position.
-- NEAR. Une base proche qui reprend avec du retard après un arrêt est de nouveau préférée à une base située à plus de 50 km.
-- NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure, même si sa source se reconnecte.
-- NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer, même lentement.
-- NEAR. Une courte interruption de la base de remplacement ne renvoie plus le rover vers la base en retard : moins de changements de base inutiles.
-- NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend plus les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations, même quand sa source se reconnecte à chaque arrêt. Si aucune autre base à l’heure n’est à moins de 50 km, elle peut les reprendre aussitôt, une seule fois.
-- Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis. Un message dont la suite n’arrive pas est transmis tel quel après 180 ms au plus.
+- Sauvegarde et restauration depuis Vigie. L’administrateur télécharge une copie du Hub sur son ordinateur et la remet en service, sur la même machine ou sur une autre. Une ancienne copie est mise à niveau avant d’être restaurée, et le suivi reprend après une coupure. Vigie rappelle de télécharger une nouvelle copie quand les données de la dernière ont trente jours. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
+- Restauration sur une autre machine. Les processeurs, la mémoire et les adresses internes de cette machine sont gardés. Les nouvelles liaisons reçoivent son adresse, y compris pour le tunnel WireGuard et l’adresse publique du caster. Les noms DNS de la copie et l’adresse publique d’une box sont gardés. Une Station ou un tunnel déjà réglé sur l’ancienne adresse IP doit être corrigé sur place, ou l’ancienne adresse redonnée à la nouvelle machine.
+- Délier une Station. « Délier » retire tous ses accès à la base et garde l’historique. La Station ne revient qu’avec l’accord d’un opérateur. Elle retrouve alors ses bases, même si le récepteur a changé de nom, ou reçoit un autre nom. Si sa base est archivée ou en quarantaine, l’accord avec le même nom est refusé : réactiver la base dans sa fiche, ou donner un autre nom. « Couper la publication » retire un mot de passe de publication seul.
+- Trajet des corrections. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche. Le Hub reconnaît la cadence de chaque base, compte les époques incomplètes et suit les observations RTCM anciennes et MSM, même filtrées, sans lecture supplémentaire sur le caster.
+- NEAR. Une base proche dont les observations n’avancent plus est remplacée, au besoin par une voisine en retard. Avec quelques secondes de retard, elle est gardée ; au-delà de 30 s, NEAR ne passe à une autre base que si elle est à moins de 50 km ou pas plus loin. La remplaçante doit envoyer ses observations en MSM seuls : une base qui y ajoute les messages 1004 ou 1012, réglage d’origine de RTKBase, n’est pas encore choisie à ce titre.
+- NEAR. Si la base proche s’est figée ou a pris du retard, un rover qui n’envoie sa position qu’une fois y revient tout seul. Si la connexion de la base a été coupée net, il attend encore sa position suivante, comme avant.
+- NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend pas les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations, même quand sa source se reconnecte à chaque arrêt. Si aucune autre base à l’heure n’est à moins de 50 km, elle peut les reprendre aussitôt, une seule fois.
+- NEAR. Les positions et les descriptions de station ne comptent pas comme des observations. Les éphémérides du Hub restent disponibles en accès direct.
+- Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis.
 - VBS. Un rover déjà servi par une base la garde pendant la préparation de la base virtuelle et n’en change qu’à la première observation reçue du VBS. Si le VBS ne répond pas à temps, le repli sur la base se fait avant la coupure pour inactivité.
-- Essais. Tous les essais du choix de base, des messages MSM et du service VBS sont maintenant joués à chaque contrôle automatique, sur le caster réellement livré. Ceux de l’agent de sauvegarde le sont aussi quand seul le déploiement change.
-- Collecte. Le Hub lit le relevé des sessions du caster jusqu’à 64 Mio, au lieu de 8, et le traite avec moins de calcul quand les sessions sont nombreuses.
-- Caster. Le Hub refuse un relevé de plus de 131 072 sessions avant de l’analyser, pour protéger sa mémoire.
-- Restauration. Les adresses du réseau interne (frontal), les processeurs et la mémoire prévus pour la machine ne sont plus remplacés par ceux de la copie.
-- Restauration sur une autre machine. Les nouvelles liaisons reçoivent l’adresse de cette machine, y compris pour le tunnel WireGuard et l’adresse publique du caster. Les noms DNS de la copie et l’adresse publique d’une box sont gardés. Une Station ou un tunnel déjà réglé sur l’ancienne adresse IP doit être corrigé sur place, ou l’ancienne adresse redonnée à la nouvelle machine.
-- Mise à jour lancée à la main. Elle est refusée tant qu’une restauration interrompue n’est pas reprise, comme depuis Vigie.
-- Sauvegarde. Une demande abîmée est retirée au lieu de bloquer la page, et une demande arrivée pendant un contrôle automatique attend quelques secondes au lieu de cinq minutes.
-- Copie hors de la machine. Les trente jours comptent à partir de la date des données. Télécharger une vieille copie ne fait plus taire l’alerte.
-- Délier une Station. Si la base reçoit ensuite un nouveau mot de passe pour un autre équipement, elle n’est plus proposée à l’ancienne Station, qui attend toujours l’accord d’un opérateur pour revenir. Appairages affiche cette raison, et non plus un nom déjà pris.
-- Délier une ancienne Station. Elle ne peut plus revenir sans accord quand sa clé avait déjà été retirée une première fois.
-- Délier une base en observation libère sa place pour les nouvelles Stations.
-- Accepter une Station. Taper le nom d’une base existante en minuscules n’est plus refusé.
-- Appairages. Si la base d’une Station est archivée ou en quarantaine, l’accord avec le même nom est refusé : réactiver la base dans sa fiche, ou donner un autre nom.
-- Relevé du caster. Le Hub ne relit plus tout le journal des actions toutes les cinq secondes après une déliaison.
-- Trajet des corrections. Une base lente et saine n’est plus signalée figée quand la fin d’une époque arrive avec du retard.
-- Sonde du caster. Le contrôle de santé s’arrête dès que tous les ports attendus sont vus. Un grand nombre de clients connectés ne le ralentit plus.
-- Sonde de service. Le passage d’une base à une autre n’est plus signalé comme une incohérence d’identifiants. Des identifiants qui alternent restent signalés.
-- Vigie. « Recharger la page », après une mise à jour du hub, ferme aussi le bandeau vert. Le bouton Index est aussi discret que les rubriques voisines.
-- Vigie. La fiche de chaque base locale indique où les corrections s’interrompent et quoi vérifier. La page Signal des bases rassemble les alertes et mène à la fiche.
-- Contrôle qualité. Le Hub suit les observations RTCM anciennes et MSM, même filtrées, sans abonnement supplémentaire. La migration 0197 conserve les bilans et les incidents. Les accès des Stations renvoient à la même fiche.
+- Santé du caster. Le contrôle suit les ports réglés : un caster en « 443 seulement » n’est plus déclaré en panne, et un port public réglé mais resté fermé est signalé. `hubctl check` rend 1 quand le caster est en erreur.
+- Sonde de service. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés, sans signaler le passage normal d’une base à une autre.
+- Collecte. Le relevé des sessions d’un réseau très chargé n’est plus refusé et demande moins de calcul.
+- Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
-- Bases. « Délier » coupe aussi les anciens accès. « Couper la publication » retire un mot de passe de publication seul. Les noms sont affichés avant accord. Une Station reconnue retrouve ses bases et leur historique après accord, même si le récepteur a changé de nom. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
-- Sonde du caster. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés.
+- Bases. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
-- NEAR. Les éphémérides du Hub restent disponibles en accès direct. Les positions et les descriptions de station ne comptent plus comme des observations.
 
 - Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.
 
@@ -53,10 +30,10 @@
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.
 - Vigie. Les pages Caster, Transformations et VBS regroupent les mesures et les réglages dans des panneaux adaptés au téléphone.
-- Vigie. La barre de mise à jour reprend sa progression après un redémarrage ou dans un autre onglet. Une demande abandonnée ne montre plus la réussite précédente. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
+- Vigie. La barre de mise à jour reprend sa progression après un redémarrage ou dans un autre onglet. Une demande abandonnée ne montre plus la réussite précédente. « Recharger la page » ferme aussi le bandeau vert. Les bandeaux DNS et Secours précisent le motif des alertes. Les cartes DNS vides et les durées sur téléphone sont corrigées.
 - Vigie. Le Rover public regroupe les options du récepteur et les relevés. Le sommaire du manuel se replie sur les petits écrans.
 - Vigie. Données réunit les durées de conservation. Les pages de gestion des comptes, du secours et de la répartition distinguent les réglages des états relevés.
-- Système. Le Hub envoie la sauvegarde sur l’ordinateur de l’administrateur et met à niveau les anciennes copies avant de les restaurer. Le suivi reprend après une coupure. Lecture des fichiers renforcée. PostgreSQL dispose de 300 secondes pour s’arrêter.
+- Système. PostgreSQL dispose de 300 secondes pour s’arrêter.
 - Vigie. Les alertes et les agents présentent les états en tête et regroupent les réglages et les explications par thème.
 - Vigie. Les listes de rovers, leurs traces et les comptes NTRIP séparent les informations de session et les réglages d’accès.
 - Vigie. L’accueil et les bases présentent les points à surveiller en premier. La fiche regroupe disponibilité, récepteurs et mouvement mesuré.
