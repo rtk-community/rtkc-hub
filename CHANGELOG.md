@@ -3,13 +3,13 @@
 ## À venir
 
 - Caster. Une fiche de base mal remplie ne bloque plus les autres : ses champs sont contrôlés à la saisie, les anciennes valeurs sont corrigées, et le caster démarre toujours avec les lignes lisibles. Si le caster garde l’ancienne version d’un fichier, Vigie ouvre l’alerte « Fichier refusé par le caster » au lieu d’annoncer un rechargement réussi.
-- Caster. Un rover ou une base dont la liaison est coupée reprend sa place en quelques secondes à son retour, au lieu d’être refusé pendant plusieurs minutes. Deux appareils réellement connectés avec le même compte ne se remplacent pas : le premier garde sa place.
-- Caster. La mémoire des connexions est plafonnée à la moitié de celle du conteneur : un client muet, trop en retard ou dont le réseau est coupé est fermé sans gêner les autres. Les bases, le Hub et les rovers lents qui reçoivent encore restent servis.
+- Caster. Un rover ou une base dont la liaison est coupée reprend sa place à son retour, en quelques secondes (jusqu’à une minute par l’accès TLS sur un réseau mobile lent), au lieu d’être refusé pendant plusieurs minutes. Deux appareils réellement connectés avec le même compte ne se remplacent pas : le premier garde sa place.
+- Caster. La mémoire des connexions est plafonnée à la moitié de celle du conteneur : un client muet, trop en retard ou dont le réseau est coupé est fermé sans gêner les autres. Les bases, le Hub et les rovers lents qui reçoivent encore restent servis. Quand la mémoire est presque pleine, seuls les nouveaux rovers sont refusés.
 - Caster. Un mauvais mot de passe répété par un appareil n’écarte plus ses voisins de la même adresse, et le Hub n’est jamais ni banni ni privé de place. Une adresse est limitée à 1 000 connexions, réglable par `HUB_CASTER_MAX_PER_ADDRESS`. Rovers › Modération montre les bannissements en cours, permet de les lever et de déclarer une adresse sans limite.
 - Sauvegarde et restauration. Une restauration interrompue ou un caster en panne ne bloque plus les autres services, une sauvegarde réussie n’est plus affichée en échec après 15 minutes, et l’envoi d’un gros fichier sur une connexion lente va au bout. Une mise à jour est refusée tant qu’une restauration interrompue n’est pas reprise.
 - Bases. Une Station déliée, ou dont la base est archivée, peut recevoir un autre nom de base après votre accord. Les bases arrêtées ne sont plus affichées comme publiant avec un mot de passe.
 - Trajet des corrections. Une base saine n’est plus signalée en panne après un simple à-coup, les bases lentes restent vertes entre deux corrections, et les cadences de 4 Hz, 8 Hz et 2,5 s sont reconnues. Une époque dont une partie des mesures manque est comptée.
-- NEAR garde une base proche dont les corrections ont quelques secondes de retard. Au-delà de 30 s, il ne passe à une autre base que si elle est à moins de 50 km ou pas plus loin. Une base figée est toujours remplacée.
+- NEAR garde une base proche dont les corrections ont quelques secondes de retard. Au-delà de 30 s, il ne passe à une autre base que si elle est à moins de 50 km ou pas plus loin. Une base figée est toujours remplacée, au besoin par une voisine en retard.
 - Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
 - Caster. La sonde de santé suit les ports réglés : elle reste juste en « 443 seulement » et signale un port public réglé mais resté fermé. `hubctl check` rend 1 quand le caster est en erreur.
 - NEAR. Un rover qui n’envoie sa position qu’une seule fois revient tout seul sur sa base proche dès qu’elle rediffuse. Avant, après une pause de cette base, il pouvait rester sur une base à plusieurs centaines de kilomètres jusqu’à sa reconnexion.
@@ -18,18 +18,18 @@
 - NEAR. Une base qui envoie une observation toutes les 36 à 90 secondes est de nouveau reconnue comme active après une coupure, même si sa source se reconnecte.
 - NEAR. Une base dont l’heure repart en arrière (rejeu d’un fichier, récepteur redémarré) n’est plus considérée comme arrêtée si ses données continuent d’avancer, même lentement.
 - NEAR. Une courte interruption de la base de remplacement ne renvoie plus le rover vers la base en retard : moins de changements de base inutiles.
-- NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend plus les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations.
+- NEAR. Une base dont les observations s’arrêtent et reprennent sans cesse ne reprend plus les rovers à chaque sursaut. Si elle s’arrête de nouveau moins de dix minutes après sa reprise, elle les retrouve après une minute d’observations. Elle les retrouve aussitôt si aucune autre base n’émet à moins de 50 km.
 - Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis. Un message dont la suite n’arrive pas est transmis tel quel après 180 ms au plus.
 - VBS. Un rover déjà servi par une base la garde pendant la préparation de la base virtuelle et n’en change qu’à la première observation reçue du VBS. Si le VBS ne répond pas à temps, le repli sur la base se fait avant la coupure pour inactivité.
 - Essais. Tous les essais du choix de base, des messages MSM et du service VBS sont maintenant joués à chaque contrôle automatique, sur le caster réellement livré. Ceux de l’agent de sauvegarde le sont aussi quand seul le déploiement change.
 - Collecte. Le Hub lit le relevé des sessions du caster jusqu’à 64 Mio, au lieu de 8, et le traite avec moins de calcul quand les sessions sont nombreuses.
 - Caster. Le Hub refuse un relevé de plus de 131 072 sessions avant de l’analyser, pour protéger sa mémoire.
 - Restauration. Les adresses du réseau interne (frontal), les processeurs et la mémoire prévus pour la machine ne sont plus remplacés par ceux de la copie.
-- Restauration sur une autre machine. Le Hub annonce aux Stations l’adresse de cette machine, et non celle de l’ancienne. Les noms DNS de la copie restent dans le certificat.
+- Restauration sur une autre machine. Le Hub annonce aux Stations l’adresse de cette machine, et non celle de l’ancienne, y compris pour le tunnel WireGuard et l’adresse publique du caster. Les noms DNS de la copie sont gardés.
 - Mise à jour lancée à la main. Elle est refusée tant qu’une restauration interrompue n’est pas reprise, comme depuis Vigie.
 - Sauvegarde. Une demande abîmée est retirée au lieu de bloquer la page, et une demande arrivée pendant un contrôle automatique attend quelques secondes au lieu de cinq minutes.
 - Copie hors de la machine. Les trente jours comptent à partir de la date des données. Télécharger une vieille copie ne fait plus taire l’alerte.
-- Délier une Station. Si la base reçoit ensuite un nouveau mot de passe pour un autre équipement, elle n’est plus proposée à l’ancienne Station, qui attend toujours l’accord d’un opérateur pour revenir.
+- Délier une Station. Si la base reçoit ensuite un nouveau mot de passe pour un autre équipement, elle n’est plus proposée à l’ancienne Station, qui attend toujours l’accord d’un opérateur pour revenir. Appairages affiche cette raison, et non plus un nom déjà pris.
 - Délier une ancienne Station. Elle ne peut plus revenir sans accord quand sa clé avait déjà été retirée une première fois.
 - Délier une base en observation libère sa place pour les nouvelles Stations.
 - Accepter une Station. Taper le nom d’une base existante en minuscules n’est plus refusé.

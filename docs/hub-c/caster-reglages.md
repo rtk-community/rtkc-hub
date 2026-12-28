@@ -61,11 +61,14 @@ adresse, ni une box qui héberge plusieurs bases.
 - Un appareil qui répète un mauvais mot de passe n'écarte que son compte : les autres appareils de la
   même adresse restent servis.
 - Le hub et ses services (passerelle web des rovers, API d'administration, contrôle qualité, VBS) ne sont
-  ni limités ni bannis, et des places leur restent réservées quand le caster est plein. Le conteneur du
-  caster relève lui-même les adresses du réseau de Docker à chaque démarrage. La passerelle de ce réseau
-  n'en fait pas partie : selon l'installation de Docker, elle peut représenter des clients de l'extérieur.
+  ni limités ni bannis, et des places leur restent réservées quand le caster est plein : un huitième du
+  total, 2 048 au plus. Les dernières (16 au plus) ne servent qu'à l'API d'administration, que les rovers
+  de la passerelle web ne privent donc jamais. Le conteneur du caster relève lui-même les adresses du
+  réseau de Docker à chaque démarrage. La passerelle de ce réseau n'en fait pas partie : selon
+  l'installation de Docker, elle peut représenter des clients de l'extérieur.
 - **Rovers › Modération** montre qui est écarté en ce moment et permet de lever un bannissement. La liste
-  est lue dans le caster, jamais enregistrée ; la levée va au journal de modération.
+  est lue dans le caster, jamais enregistrée ; la levée va au journal de modération. La page montre
+  500 lignes au plus, dont une moitié gardée aux comptes.
 - **Adresse sans limite** : « Bloquer des adresses » avec `-1` session permise. Une adresse ou un réseau
   ainsi déclaré n'est ni limité ni banni en entier (réseau d'une entreprise, opérateur mobile). Un
   nombre au-dessus de 0 remplace la limite d'origine pour ce réseau. `docker compose restart caster`
@@ -78,7 +81,7 @@ adresse, ni une box qui héberge plusieurs bases.
 | Requête entière, avant tout mot de passe (`http_request_max_size`) | 16 Kio | réponse 431 |
 | Temps pour l'envoyer (`ntripsrv_default_read_timeout`) | 30 s | connexion fermée |
 | Retard d'un client (`backlog_evbuffer`, après le tampon du système `backlog_socket`) | 16 Kio + 112 Kio | client fermé |
-| Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions attendent que la place revienne |
+| Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions sont refusées tant que la place n'est pas revenue |
 | Réseau qui ne répond plus (`dead_peer_timeout`) | 30 s | connexion fermée |
 
 ### Un appareil qui revient après une coupure
@@ -94,16 +97,21 @@ point de montage est déjà alimenté, le caster interroge l'ancienne connexion 
 - Une base ne reprend un point de montage qu'avec son propre mot de passe ; avec le mot de passe commun
   (`*`), il faut aussi la même adresse.
 - Derrière le frontal TLS (port 443), le caster voit le frontal, qui répond toujours : c'est lui qui ferme
-  une liaison coupée, en 30 secondes au plus.
+  une liaison coupée, en 30 secondes en général, jusqu'à une minute sur un réseau mobile lent. Un appareil
+  qui revient avant est refusé, et réessaie.
 
 ### À savoir
 
-- Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire.
+- Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire. Quand elle est
+  presque pleine, les clients les plus en retard sont fermés et les nouveaux rovers refusés (503) ; la
+  place qui reste est gardée aux bases.
+- Ordre de grandeur : une connexion compte 8 Kio, ou 48 Kio si le caster fait lui-même le TLS. Avec
+  256 Mio, environ 30 000 rovers, ou 5 000 en TLS dans le caster. Au-delà, augmenter `HUB_CASTER_MEMORY`.
 - Un rover lent (2G) qui reçoit encore ses corrections reste servi : c'est l'absence totale de réponse,
   ou un retard qui grandit sans fin, qui ferme une connexion.
-- Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB`. Si la ligne
-  revient souvent sans abus visible, augmenter `HUB_CASTER_MEMORY` dans `.env`, puis
-  `docker compose up -d caster`.
+- Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB` (ou
+  `close to`), et `connections memory almost full` quand des rovers sont refusés. Si la ligne revient
+  souvent sans abus visible, augmenter `HUB_CASTER_MEMORY` dans `.env`, puis `docker compose up -d caster`.
 
 ## Variables du hub
 

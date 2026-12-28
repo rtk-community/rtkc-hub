@@ -549,7 +549,7 @@ static int attribuer(mh_ctx *c, mh_db *db, const char *id, json_t *pipes, json_t
 			bool retiree = mh_db_bool(r, 0, 1);
 			if (mh_db_bool(r, 0, 3) || (retiree && (automatique || (!creer && !remplacer)))) {
 				PQclear(r);
-				return 409;
+				return automatique ? 403 : 409;
 			}
 			/* Un retrait explicite exige un nouvel accord. Ne jamais rendre
 			 * automatiquement l'ancien nom ni reprendre une base réattribuée. */
@@ -835,8 +835,9 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	 * identifiant de récepteur. Ce changement ne vaut pas nouvel accord de
 	 * l'équipe. La marque deliee ne suffit pas : elle s'efface quand la base
 	 * est confiée à un autre équipement. Une clé renommée par un accord, donc
-	 * active sur la même base, ne compte pas. */
-	if (!attribution && connues < take) {
+	 * active sur la même base, ne compte pas. 403 : liaison retirée ou base
+	 * arrêtée, même si le nom demandé est libre. 409 : nom déjà pris. */
+	if (attribution != 403 && connues < take) {
 		PGresult *retrait = mh_q(db, "SELECT FROM station_cles c JOIN pairing_requests p USING(station_pub)"
 					" WHERE p.id=$1 AND c.revoked_at IS NOT NULL AND NOT EXISTS (SELECT FROM station_cles a"
 					" WHERE a.station_pub=c.station_pub AND a.mountpoint=c.mountpoint"
@@ -846,7 +847,7 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 			goto fail;
 		}
 		if (PQntuples(retrait))
-			attribution = 409;
+			attribution = 403;
 		PQclear(retrait);
 	}
 	bool reprise = !attribution && connues && connues == take;
@@ -860,9 +861,12 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 			rc = 0;
 			goto out;
 		}
+		if (attribution == 403)
+			json_array_append_new(why, json_string("un accès de cette Station a été retiré, ou sa base est arrêtée :"
+							       " l'accord d'un opérateur est nécessaire"));
 		for (size_t i = 0; i < (take ? take : 1); ++i) {
 			const char *demande = json_string_value(json_array_get(proposed, i));
-			decide(p, ip, PQgetvalue(row, 0, 0), demande, libre, has_pos, lat, lon, all, mine, why);
+			decide(p, ip, PQgetvalue(row, 0, 0), demande, attribution != 409, has_pos, lat, lon, all, mine, why);
 			if (json_array_size(why))
 				break;
 		}

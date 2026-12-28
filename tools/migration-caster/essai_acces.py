@@ -187,6 +187,26 @@ def places_du_hub(travail, proc):
     s.verifie(tenues([ouvrir("127.0.1.99")]) == 1, "la foule partie, un client entre")
 
 
+@scenario("max_clients: 40\n")
+def places_de_l_api(travail, proc):
+    def rovers_du_hub(n):
+        """Rovers de la passerelle web du hub : ceux qui sont servis."""
+        r = [ouvrir(HUB, b"GET /BASE2 HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n") for _ in range(n)]
+        return [c for c in r if s.lire(c, 3, jusqua=b"\r\n\r\n")[0].startswith(b"ICY 200 OK")]
+
+    with base("127.0.0.50", "BASE2", "mdp-essai-deux"):
+        for avant in (8, 0):
+            servis = rovers_du_hub(avant)
+            s.verifie(len(servis) == avant, f"{len(servis)} rovers du hub servis sur {avant}")
+            foule = [ouvrir(f"127.0.1.{k}") for k in range(1, 61)]
+            s.verifie(0 < tenues(foule) < 40, "caster plein")
+            servis += rovers_du_hub(10)
+            s.verifie(avant or 0 < len(servis) < 10, f"caster plein : {len(servis)} rovers du hub servis sur 10")
+            for k in range(3):
+                s.verifie(api("bans") is not None, f"caster plein, {avant} rovers du hub avant la foule : son API répond")
+            fermer(foule + servis)
+
+
 # ---- Mots de passe faux : un compte, pas toute l'adresse
 
 COMPTES_CFG = "rover_auth_file: rover.auth\nban_address_failures: 30\nban_duration: 60\n"
@@ -238,6 +258,20 @@ def bannissement_par_compte(travail, proc):
     s.verifie(journal.count("lifted by the administration") == 2, "journal : levées")
     for b in (b1, b2):
         b.close()
+
+
+@scenario("rover_auth_file: rover.auth\nban_failures: 1\nban_address_failures: 1\n", ("rover.auth", COMPTES))
+def liste_pleine(travail, proc):
+    for k in range(505):
+        rover(f"127.0.{2 + k // 250}.{1 + k % 250}", "bob", "x")
+    rover("127.0.0.41", "alice", "x")
+    r = api("bans")
+    genres = [x["kind"] for x in r["bans"]]
+    s.verifie(r["total"] == 1012 and len(genres) == 500 and genres.count("account") == 250,
+              f"{r['total']} bannissements, {len(genres)} montrés dont {genres.count('account')} comptes")
+    dernier = [x for x in r["bans"][:2] if x["account"] == "alice" and x["ip"] == "127.0.0.41"]
+    s.verifie(len(dernier) == 1 and api("unban", f"id={dernier[0]['id']}&kind=account") == {"result": 1},
+              f"le plus récent est en tête et peut être levé : {r['bans'][:2]}")
 
 
 # ---- Le hub n'est jamais banni, avec ou sans les bannissements par compte
@@ -382,6 +416,32 @@ def requetes_inachevees(travail, proc):
     time.sleep(1.2)
     with abonner("127.0.0.62", "BASE2"):
         pass
+
+
+@scenario("connections_memory_max: 4\n")
+def rovers_nombreux(travail, proc):
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    servis, refus = [], []
+    for k in range(560):
+        c = ouvrir(f"127.0.{1 + k // 250}.{1 + k % 250}", b"GET /BASE2 HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
+        d = s.lire(c, 3, jusqua=b"\r\n\r\n")[0]
+        if d.startswith(b"HTTP/1.1 200"):
+            servis.append(c)
+        else:
+            refus.append(s.tete(d))
+            c.close()
+    s.verifie(420 < len(servis) < 500, f"{len(servis)} rovers sains servis avec 4 Mio")
+    s.verifie(refus and all(x.startswith("HTTP/1.1 503") for x in refus), f"les suivants ont une réponse claire : {refus[:2]}")
+    s.verifie(s.journal(travail).count("new rovers refused, bases still accepted") == 1, "journal : dit une fois")
+    b1 = base("127.0.0.51", "BASE1", "mdp-essai-un")
+    s.verifie(b1 is not None and api("net") is not None, "une base et le hub entrent encore")
+    b2.sendall(s.trame(1005, 19))
+    recus = sum(recevoir(c, 10, 3) >= 10 for c in servis[::60])
+    s.verifie(recus == len(servis[::60]), f"rovers déjà servis : {recus} sur {len(servis[::60])} reçoivent")
+    fermer(servis[:50])
+    with abonner("127.0.0.62", "BASE2"):
+        s.verifie(b1 is not None and tenues([b1]) == 1, "la place revenue, un rover entre ; la base est restée")
+    fermer(servis)
 
 
 @scenario("dead_peer_timeout: 4\nidle_max_delay: 60\n")

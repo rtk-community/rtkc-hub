@@ -277,11 +277,16 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         gestion('pairing/auto', dict(regles, enabled=True), methode='PUT')
         try:
             # Une adresse par Station : aucun plafond ne doit expliquer l’attente.
-            for nom, mp, attendu, ip in (('Seconde', 'TILLEUL', 'pending', '127.0.0.41'),
-                                         ('Troisieme', 'CHARME', 'accepted', '127.0.0.42')):
-                i, corps = ouvrir(nom, mp, pipes=['autre'], ip=ip)
+            for nom, mp, pipeline, attendu, ip in (('Seconde', 'TILLEUL', 'autre', 'pending', '127.0.0.41'),
+                                                   ('Seconde', 'NEUF', 'autre', 'pending', '127.0.0.43'),
+                                                   ('Seconde', 'NEUF', 'R1', 'pending', '127.0.0.44'),
+                                                   ('Troisieme', 'CHARME', 'autre', 'accepted', '127.0.0.42')):
+                i, corps = ouvrir(nom, mp, pipes=[pipeline], ip=ip)
                 etat = station(nom, i + '/reveal', corps, ip=ip)['state']
                 verifier(etat == attendu, f'{mp} : {etat}, attendu {attendu}')
+                if attendu == 'pending':
+                    motifs = carte(i)['auto_checks']['reasons']
+                    verifier(len(motifs) == 1 and 'accès de cette Station' in motifs[0], f'{mp} : motif juste, {motifs}')
                 station(nom, i + ('/confirm' if attendu == 'accepted' else '/withdraw'), {}, ip=ip)
             verifier(sql("SELECT count(*) FROM bases WHERE mountpoint LIKE 'TILLEUL-%'") == '0',
                      'aucune base suffixée sans accord')
