@@ -326,6 +326,26 @@ def rechute_voisine_tardive(travail, proc):
         s.verifie(bases(r)[-1:] == [7], "voisine en retard : base rétablie servie après la minute")
 
 
+def rechute_reconnectee(travail, proc):
+    # Une source qui se reconnecte à chaque blocage n'efface pas la rechute.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 5)
+        pause(a, b, 38)
+        s.verifie(trajet(travail) == ["BASE1", "BASE2"], "source relancée : départ pendant la pause")
+        a.close()
+        with source(1) as a2:
+            cadencer(a2, b, 0, 5)
+            s.verifie(trajet(travail)[2:] == ["BASE1"], "source relancée une fois : retour aussitôt")
+            pause(a2, b, 38)
+        attendu = ["BASE1", "BASE2"] * 2
+        with source(1) as a3:
+            cadencer(a3, b, 0, 50)
+            s.verifie(trajet(travail) == attendu, "source relancée après une rechute : 50 s ne suffisent pas")
+            s.verifie(set(bases(r)[-50:]) == {8}, "source relancée après une rechute : rover servi sans trou")
+            cadencer(a3, b, 0, 14)
+            s.verifie(trajet(travail) == [*attendu, "BASE1"], "source relancée : base rétablie de nouveau suivie")
+
+
 def rechute_servie(travail, proc):
     # BASE1, seule et intermittente, sert son rover : une voisine à 40 km qui arrive pendant la
     # minute ne le lui prend pas.
@@ -662,8 +682,8 @@ def table_lointaines():
 
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
-            arrivee, rechute_voisine_tardive, rechute_servie, rechute_remplacante, remplacante_tardive, retard_puis_mort,
-            passage_en_brut)
+            arrivee, rechute_voisine_tardive, rechute_reconnectee, rechute_servie, rechute_remplacante,
+            remplacante_tardive, retard_puis_mort, passage_en_brut)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
