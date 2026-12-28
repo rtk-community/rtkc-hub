@@ -23,7 +23,8 @@ void mh_mark_set_aside(const char *table, size_t tn, const char *list, size_t ln
 NODISCARD int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned char *salt, size_t sl,
 			      unsigned rounds, char out[87]);
 void mh_auth_secret(bool hashed, const char *key, const char *user, const char *clear, mh_buf *out);
-/* normalize_prefix : vrai et le préfixe canonique ajouté à out, ou faux. */
+/* normalize_prefix : vrai et le préfixe canonique ajouté à out, ou faux. Les bits au-delà de la longueur
+ * sont mis à zéro (écart voulu avec le Rust, qui les garde). */
 NODISCARD bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out);
 /* prefix_contains */
 NODISCARD bool mh_prefix_contains(const char *prefix, size_t pn, const char *ip, size_t in);
@@ -58,6 +59,9 @@ bool mh_caster_rover_auth_ok(void);
 /* Fichiers que le caster a refusés au dernier passage de ce fil, en clair ; vide sinon. Il garde alors
  * les anciens, le rechargement échoue et reste à refaire. */
 const char *mh_caster_refuses(void);
+/* `fichier` (« blocklist », « source.auth », « rover_auth »…) est en service après un passage de ce fil
+ * qui a rendu `sync` : vrai aussi quand le caster n'en a refusé que d'autres. */
+NODISCARD bool mh_caster_repris(int sync, const char *fichier);
 NODISCARD int mh_caster_sync(mh_db *db, const mh_config *cfg, char *err, size_t el);
 /* Idem dans un programme neuf (hubctl caster-sync) : RELOAD_PENDING vaut true au démarrage d'un
  * processus Rust, donc le caster est rechargé même si aucun fichier n'a changé ; le fichier

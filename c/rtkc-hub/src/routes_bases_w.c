@@ -222,7 +222,8 @@ void mh_h_bases_create(mh_ctx *c)
 	}
 	PQclear(r);
 	char err[512];
-	bool reloaded = mh_caster_sync(db, &c->app->cfg, err, sizeof err) >= 0;
+	int sync = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+	bool reloaded = mh_caster_repris(sync, "sourcetable") && mh_caster_repris(sync, "source.auth");
 	json_t *b;
 	if (mh_bases_load(c, db, mp, mpl, &b) != 0)
 		goto fields;
@@ -1417,7 +1418,7 @@ void mh_h_bases_regenerate_credentials(mh_ctx *c)
 	 * qui répond 502 ici). Les fichiers du caster restent marqués « à recharger » et la tâche de
 	 * la minute (mh_poll_minute) refait la synchronisation : l'avertissement le dit. */
 	char err[512];
-	bool reloaded = mh_caster_sync(db, &c->app->cfg, err, sizeof err) >= 0;
+	bool reloaded = mh_caster_repris(mh_caster_sync(db, &c->app->cfg, err, sizeof err), "source.auth");
 	if (!reloaded)
 		mh_warn("identifiants de source de %.*s : caster pas encore à jour : %s", (int)mpl, mp, err);
 	json_t *doc = json_pack("{s:s%, s:s%, s:s, s:b}", "mountpoint", mp, mpl, "user", mp, mpl, "password", pw,

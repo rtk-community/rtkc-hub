@@ -407,7 +407,7 @@ ITRF2020 et ETRF2000.
   de suite. Un appareil qui se trompe n'écarte que son compte, pas ses voisins de la même adresse. Pour
   un réseau de confiance, **Bloquer des adresses** avec `-1` session permise : jamais limité ni banni.
 - **Reconnexion** : un rover ou une base dont la liaison est coupée reprend sa place à son retour, en
-  quelques secondes. Si l'ancienne liaison répond encore, elle garde la place : deux appareils ne
+  quelques secondes (jusqu'à une minute par l'accès TLS, sur un réseau mobile lent). Si l'ancienne liaison répond encore, elle garde la place : deux appareils ne
   peuvent pas se partager un compte à une session.
 - **Rovers › Appareils et applications** : appareils reconnus (jetons `rv1`, identifiants NTRIP
   propres), applications de flotte (jetons `ra1`), message de l'opérateur aux rovers.
@@ -577,7 +577,7 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
     condition disparaît.
   - **Fichier refusé par le caster** : le hub a enregistré un changement (base, compte de rover, adresse
     bloquée…), mais le caster n'a pas pu lire le fichier nommé et garde l'ancienne version. Le changement
-    n'est donc pas appliqué ; le hub réessaie chaque minute. La ligne en cause est dans le journal du
+    n'est donc pas appliqué ; ceux des autres fichiers le sont. Le hub réessaie chaque minute. La ligne en cause est dans le journal du
     caster (`docker compose logs caster`).
   - Une alerte d'**événement** (sécurité, action automatique de la surveillance) ne se résout pas
     seule : l'acquitter la marque comme vue.

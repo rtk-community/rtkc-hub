@@ -478,7 +478,7 @@ void mh_h_c_seul_caster_hot_reload(mh_ctx *c)
 		return;
 	char err[512] = "";
 	if (mh_caster_reload(&c->app->cfg, err, sizeof err) != 0) {
-		mh_api_error(c, MH_E_CASTER, nullptr, err, 0);
+		mh_api_error(c, MH_E_CASTER, *mh_caster_refuses() ? "caster_refused" : nullptr, err, 0);
 	} else {
 		mh_caster_note_reload(db);
 		mh_resp_json(c, 200, json_pack("{s:b}", "ok", 1));

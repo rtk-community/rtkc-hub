@@ -457,14 +457,41 @@ def environnement(entree, local):
     return valeurs
 
 
+def lire(valeurs, cle):
+    """Valeur sans guillemets ni commentaire, vide si elle manque."""
+    return environnement(f'{cle}={valeurs.get(cle, "")}'.encode(), False)[cle].strip('"\'')
+
+
+def adresses(liste):
+    return [s.strip() for s in liste.split(',') if s.strip()]
+
+
+def adresse_machine(valeurs):
+    """Adresse publiée par la machine, comme deploy/adresse-stations.py."""
+    return next((s for s in (lire(valeurs, 'HUB_TLS_PUBLISH_LAN'), lire(valeurs, 'HUB_LAN_ADDR'))
+                 if s and not s.startswith('127.') and s not in ('0.0.0.0', '::')), '')
+
+
 def adresses_stations(ici, copie):
     """Adresses du certificat. La première est annoncée aux Stations : celles de cette machine d'abord,
     puis les noms DNS de la copie, que des Stations déjà reliées emploient."""
-    def lire(valeur):
-        v = environnement(f'HUB_TLS_SANS={valeur}'.encode(), False)['HUB_TLS_SANS']
-        return [s.strip() for s in v.strip('"\'').split(',') if s.strip()]
-    noms = [s for s in lire(copie) if not re.fullmatch(r'[0-9.]+|.*:.*', s)]
-    return ','.join(dict.fromkeys(lire(ici) + noms))
+    locales = adresses(lire(ici, 'HUB_TLS_SANS')) or [adresse_machine(ici), '127.0.0.1', '10.88.0.1']
+    noms = [s for s in adresses(lire(copie, 'HUB_TLS_SANS')) if not re.fullmatch(r'[0-9.]+|.*:.*', s)]
+    return ','.join(dict.fromkeys(s for s in locales + noms if s))
+
+
+def adresse_publique(cle, ici, copie):
+    """Une adresse IP de l'ancienne machine devient celle de cette machine. Un nom DNS, ou l'adresse
+    publique d'une box, suit la copie."""
+    def hote(valeurs):
+        return re.match(r'(?:https?://)?(\[[^]]*\]|[^:/]*)', lire(valeurs, cle))[1]
+    # Ni les noms DNS de la copie, ni les adresses communes (boucle locale, tunnel).
+    anciennes = {adresse_machine(copie), *adresses(lire(copie, 'HUB_TLS_SANS'))}.difference(
+        adresses(adresses_stations(ici, copie)))
+    ancien = hote(copie)
+    if not ancien or ancien.strip('[]') not in anciennes:
+        return copie[cle]
+    return copie[cle].replace(ancien, hote(ici) or adresse_machine(ici) or ancien, 1)
 
 
 def parametres(contenu):
@@ -482,9 +509,13 @@ def parametres(contenu):
         exiger(ici.get('WG_ENABLE') == '1' and (ici.get('WG_SUBNET') or '10.88.0') == reseau, 'tunnel')
     autorises = set(re.findall(r'\$\{([A-Z][A-Z_0-9]+)', (HUB / 'docker-compose.yml').read_text()))
     autorises.update(re.findall(r'^([A-Z][A-Z_0-9]+)=', (HUB / '.env.example').read_text(), re.M))
-    for k, v in source.items():
-        if k in autorises and k not in LOCAUX and not k.endswith(PROPRES):
-            ici[k] = v if k != 'HUB_TLS_SANS' else adresses_stations(ici.get(k) or '127.0.0.1,10.88.0.1', v)
+    repris = {k: v for k, v in source.items() if k in autorises and k not in LOCAUX and not k.endswith(PROPRES)}
+    for k in repris:
+        if k == 'HUB_TLS_SANS':
+            repris[k] = adresses_stations(ici, source)
+        elif k in ('WG_ENDPOINT', 'HUB_PUBLIC_URL', 'HUB_PUBLIC_CASTER_HOST'):
+            repris[k] = adresse_publique(k, ici, source)
+    ici.update(repris)
     exiger(ici.get('DB_PASSWORD'), 'incomplete')
     resultat = {'.env': ''.join(f'{k}={v}\n' for k, v in ici.items()).encode()}
     if (contenu / '.env.ssr').exists():

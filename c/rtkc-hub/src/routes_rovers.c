@@ -28,11 +28,20 @@ static int64_t clampi(int64_t v, int64_t lo, int64_t hi)
 	return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* Réponse d'une action enregistrée alors que le caster ne répond pas (« caster_pending »). */
-#define MSG_ATTENTE " ; le caster n'est pas encore à jour (injoignable), le hub réessaie toutes les minutes"
-#define MSG_BLOC_ATTENTE "blocage enregistré et journalisé" MSG_ATTENTE
-#define MSG_LIMITE_ATTENTE "limitation enregistrée et journalisée" MSG_ATTENTE
-#define MSG_LEVEE_ATTENTE "levée du blocage enregistrée et journalisée" MSG_ATTENTE
+/* Action enregistrée mais pas encore en service : le caster ne répond pas, ou refuse la liste. */
+static void dire_attente(json_t *rep, const char *fait)
+{
+	const char *refuses = mh_caster_refuses();
+	char m[600];
+	if (*refuses)
+		snprintf(m, sizeof m, "%s ; le caster répond mais garde l'ancienne liste (refusé : %s), "
+				      "le hub réessaie toutes les minutes", fait, refuses);
+	else
+		snprintf(m, sizeof m, "%s ; le caster n'est pas encore à jour (injoignable), "
+				      "le hub réessaie toutes les minutes", fait);
+	json_object_set_new(rep, "message", json_string(m));
+	json_object_set_new(rep, "caster_refused", json_boolean(*refuses != 0));
+}
 
 /* log_action : 0, ou -1 et l'erreur écrite. Prend `details`. */
 static int log_action(mh_ctx *c, mh_db *db, const mh_user *u, const char *action, const char *target,
@@ -441,6 +450,7 @@ void mh_h_rovers_create_block(mh_ctx *c)
 	 * base). Les fichiers du caster sont réécrits et le caster rechargé à la tâche de la minute. */
 	char err[512];
 	int s = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+	bool attente = !mh_caster_repris(s, "blocklist"); /* un autre fichier refusé n'empêche pas ce blocage */
 	if (s < 0)
 		mh_warn("blocage %" PRId64 " enregistré, caster pas encore à jour : %s", id, err);
 	if (quota == 0 && (!f[4].present || f[4].b)) {
@@ -462,15 +472,15 @@ void mh_h_rovers_create_block(mh_ctx *c)
 	}
 	json_t *det = json_pack("{s:I,s:I,s:o,s:O}", "block_id", (json_int_t)id, "quota", (json_int_t)quota, "hours",
 				f[3].present ? json_integer(f[3].i) : json_null(), "dropped_sessions", dropped);
-	if (det && s < 0)
+	if (det && attente)
 		json_object_set_new(det, "caster_pending", json_string(err));
 	if (log_action(c, db, &u, quota == 0 ? "bloquer" : quota == MH_BLOC_SANS_LIMITE ? "exempter" : "limiter", prefix.data, reason.data, det) != 0)
 		goto fields;
 	json_t *rep = json_pack("{s:I,s:s,s:I,s:b,s:O,s:b}", "id", (json_int_t)id, "prefix", prefix.data, "quota",
-				(json_int_t)quota, "reloaded", s == 1, "dropped_sessions", dropped, "caster_pending",
-				s < 0);
-	if (rep && s < 0)
-		json_object_set_new(rep, "message", json_string(quota == 0 ? MSG_BLOC_ATTENTE : MSG_LIMITE_ATTENTE));
+				(json_int_t)quota, "reloaded", s != 0 && !attente, "dropped_sessions", dropped,
+				"caster_pending", attente);
+	if (rep && attente)
+		dire_attente(rep, quota == 0 ? "blocage enregistré et journalisé" : "limitation enregistrée et journalisée");
 	mh_resp_json(c, 200, rep);
 fields:
 	mh_fields_free(f, 5);
@@ -519,17 +529,17 @@ void mh_h_rovers_lift_block(mh_ctx *c)
 	} else {
 		/* Levée enregistrée : journalisée même si le caster ne répond pas (voir create_block). */
 		int s = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+		bool attente = !mh_caster_repris(s, "blocklist");
 		json_t *det = json_pack("{s:I}", "block_id", (json_int_t)id);
-		if (s < 0) {
+		if (s < 0)
 			mh_warn("levée du blocage %" PRId64 " enregistrée, caster pas encore à jour : %s", id, err);
-			if (det)
-				json_object_set_new(det, "caster_pending", json_string(err));
-		}
+		if (det && attente)
+			json_object_set_new(det, "caster_pending", json_string(err));
 		if (log_action(c, db, &u, "debloquer", prefix, nullptr, det) == 0) {
 			json_t *rep = json_pack("{s:I,s:b,s:b}", "id", (json_int_t)id, "lifted", true, "caster_pending",
-						s < 0);
-			if (rep && s < 0)
-				json_object_set_new(rep, "message", json_string(MSG_LEVEE_ATTENTE));
+						attente);
+			if (rep && attente)
+				dire_attente(rep, "levée du blocage enregistrée et journalisée");
 			mh_resp_json(c, 200, rep);
 		}
 	}

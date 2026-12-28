@@ -197,8 +197,10 @@ void mh_near_dire_caster(const mh_config *cfg, json_t *doc, const mh_user *u, in
 	/* L'échec a pu venir avant la marque « à reprendre » : posée ici, le hub réessaie. */
 	if (sync < 0 && mh_caster_mark_pending(cfg) != 0)
 		mh_warn("NEAR : reprise de la table du caster non notée");
-	json_object_set_new(doc, "caster_reloaded", json_boolean(sync >= 0));
-	if (sync < 0 && u->role >= MH_ROLE_OPERATOR)
+	/* Un autre fichier refusé par le caster n'empêche pas ces changements d'être en service. */
+	bool fait = mh_caster_repris(sync, "sourcetable") && mh_caster_repris(sync, "source.auth");
+	json_object_set_new(doc, "caster_reloaded", json_boolean(fait));
+	if (!fait && u->role >= MH_ROLE_OPERATOR)
 		json_object_set_new(doc, "caster_error", json_string(err[0] ? err : "erreur"));
 }
 

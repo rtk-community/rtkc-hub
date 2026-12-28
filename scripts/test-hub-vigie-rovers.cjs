@@ -219,7 +219,7 @@ function ok(cond, quoi, detail) {
   const leves = [];
   let bans = [{ id: 4, kind: 'account', ip: '198.51.100.40', role: 'rover', account: 'alice<b>', seconds: 125, count: 2 },
     { id: 4, kind: 'address', ip: '203.0.113.40', role: null, account: null, seconds: 30, count: 1 }];
-  await p.route('**/api/v1/moderation/bans', (r) => r.fulfill({ json: { total: bans.length, bans } }));
+  await p.route('**/api/v1/moderation/bans', (r) => r.fulfill({ json: { total: 900, bans } }));
   await p.route('**/api/v1/moderation/bans/*/lift', (r) => {
     leves.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]);
     bans = bans.slice(1);
@@ -230,6 +230,7 @@ function ok(cond, quoi, detail) {
   await dansPage(/198\.51\.100\.40 · rover alice<b>/);
   await dansPage(/203\.0\.113\.40 \(adresse entière\)/);
   ok(/encore 2 min · 2e fois/.test(await main(p).textContent()), 'Modération : comptes et adresses écartés, temps restant');
+  ok(/2 montrés sur 900 : les adresses et les comptes les plus récents/.test(await main(p).textContent()), 'Modération : liste partielle annoncée');
   await main(p).getByRole('button', { name: 'Lever le bannissement' }).click();
   await dansPage(/Choisissez d’abord la ligne/);
   await choisir(p, '#md-ban', /alice/);
@@ -243,6 +244,15 @@ function ok(cond, quoi, detail) {
   await dlg(p).getByRole('button', { name: 'Valider' }).click();
   await resultat();
   await dansPage(/sans limite, jamais bannie/);
+  // Le caster répond mais a refusé la liste : ne pas le dire injoignable.
+  await p.route('**/api/v1/moderation/blocks', (q) => q.request().method() !== 'POST' ? q.continue()
+    : q.fulfill({ json: { id: 9, prefix: '203.0.113.0/24', quota: 0, reloaded: false, dropped_sessions: [], caster_pending: true, caster_refused: true } }));
+  await main(p).getByRole('button', { name: 'Bloquer des adresses' }).click();
+  await p.fill('#md-pre', '203.0.113.77/24');
+  await p.fill('#md-motif', 'essai de refus');
+  await dlg(p).getByRole('button', { name: 'Valider' }).click();
+  const refus = await resultat();
+  ok(/203\.0\.113\.0\/24/.test(refus) && /a refusé la liste/.test(refus) && !/ne répond pas/.test(refus), 'Modération : refus du caster annoncé comme un refus (' + refus.slice(0, 120) + ')');
   ok(/203\.0\.113\.99 sans limite/.test(await main(p).textContent()), 'Modération : adresse sans limite, listée et au journal');
   await sansMarques(p, 'Modération');
   await p.close();

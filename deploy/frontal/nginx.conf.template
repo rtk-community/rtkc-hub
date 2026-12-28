@@ -23,7 +23,8 @@ stream {
     }
     server {
         # Client dont le réseau est coupé : fermé en 30 s, pour qu'il reprenne sa place à son retour. Quand
-        # des données l'attendent, c'est tcp_retries2 (docker-compose.yml) qui compte.
+        # des données l'attendent, c'est tcp_retries2 (docker-compose.yml) qui compte : jusqu'à une minute
+        # sur un réseau mobile lent.
         listen ${LISTEN_HTTPS} so_keepalive=15s:5s:3;
         ssl_preread on;
         proxy_protocol on;

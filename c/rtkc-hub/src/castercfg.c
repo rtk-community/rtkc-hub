@@ -531,6 +531,10 @@ bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out)
 	if (!k)
 		return false;
 	int max = k == 4 ? 32 : 128;
+	/* Propre au hub C : 203.0.113.77/24 devient 203.0.113.0/24, les mêmes adresses. Le caster ne lit que
+	 * des réseaux exacts. */
+	for (int bit = len; len >= 0 && bit < max; bit++)
+		ip[bit / 8] &= (unsigned char)~(0x80u >> (bit % 8));
 	char txt[64];
 	if (k == 4)
 		snprintf(txt, sizeof txt, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
@@ -1489,25 +1493,39 @@ static int lock_dir(const mh_config *cfg)
 	return fd;
 }
 
-/* Fichiers que le caster a refusés au dernier passage de ce fil (mh_caster_refuses). */
+/* Fichiers du caster, sous le nom qu'il leur donne dans « kept », puis celui montré. */
+static const char *const NOMS[][2] = {
+	{"sourcetable", "table des bases (sourcetable.dat)"},
+	{"source.auth", "mots de passe des bases (source.auth)"},
+	{"host.auth", "mots de passe par nom d'hôte (host.auth)"},
+	{"blocklist", "adresses bloquées (blocklist)"},
+	{"rover_auth", "comptes des rovers (rover.auth)"},
+	{"certificat_tls", "certificat TLS"},
+};
+
+/* Fichiers que le caster a refusés au dernier passage de ce fil (mh_caster_refuses) : en clair, et un
+ * bit par ligne de NOMS (tous si on ne sait pas lesquels). */
 static thread_local char refuses[400];
+static thread_local size_t refus_vus;
 
 const char *mh_caster_refuses(void)
 {
 	return refuses;
 }
 
+bool mh_caster_repris(int sync, const char *fichier)
+{
+	if (sync >= 0)
+		return true;
+	for (size_t k = 0; *refuses && k < sizeof NOMS / sizeof *NOMS; k++)
+		if (!strcmp(fichier, NOMS[k][0]))
+			return !(refus_vus >> k & 1);
+	return false;
+}
+
 /* Le caster nomme dans « kept » les fichiers qu'il n'a pas pu relire : il garde les anciens. */
 static void noter_refuses(const json_t *kept)
 {
-	static const char *const NOMS[][2] = {
-		{"sourcetable", "table des bases (sourcetable.dat)"},
-		{"source.auth", "mots de passe des bases (source.auth)"},
-		{"host.auth", "mots de passe par nom d'hôte (host.auth)"},
-		{"blocklist", "adresses bloquées (blocklist)"},
-		{"rover_auth", "comptes des rovers (rover.auth)"},
-		{"certificat_tls", "certificat TLS"},
-	};
 	bool autre = !json_is_array(kept);
 	size_t i, vus = 0;
 	json_t *e;
@@ -1523,6 +1541,7 @@ static void noter_refuses(const json_t *kept)
 		else
 			autre = true;
 	}
+	refus_vus = autre ? SIZE_MAX : vus;
 	if (autre)
 		snprintf(refuses + strlen(refuses), sizeof refuses - strlen(refuses), "%sautre réglage du caster",
 			 *refuses ? ", " : "");
@@ -1552,7 +1571,8 @@ NODISCARD static int reload_locked(const mh_config *cfg, char *err, size_t el)
 			rc = -1;
 		} else if (result && json_integer_value(result) < 0) {
 			snprintf(err, el, "rechargement refusé par le caster");
-			snprintf(refuses, sizeof refuses, "réglages du caster (caster.yaml)");
+			snprintf(refuses, sizeof refuses, "réglages du caster (caster.yaml), et donc tous ses fichiers");
+			refus_vus = SIZE_MAX; /* aucun fichier relu */
 			rc = -1;
 		} else if (kept && !(json_is_array(kept) && !json_array_size(kept))) {
 			noter_refuses(kept);

@@ -192,7 +192,7 @@
     else {
       cn = st.bans.map(function (b) {
         return VR.kv(nomBan(b, lg), L(lg, "encore ", "still ") + VR.duree(b.seconds, lg) + (b.count > 1 ? L(lg, " · " + b.count + "e fois", " · " + b.count + " times") : ""));
-      }).join("") + (d.bans.total > st.bans.length ? VR.note(L(lg, "Les " + st.bans.length + " plus récents sur " + d.bans.total + ".", "The latest " + st.bans.length + " of " + d.bans.total + ".")) : "");
+      }).join("") + (d.bans.total > st.bans.length ? VR.note(L(lg, st.bans.length + " montrés sur " + d.bans.total + " : les adresses et les comptes les plus récents.", st.bans.length + " shown of " + d.bans.total + ": the most recent addresses and accounts.")) : "");
     }
     cn += VR.note(L(lg, "Cinq mots de passe faux en une minute écartent le compte en cause depuis cette adresse, sans gêner ses voisins. L’adresse entière n’est bannie qu’après un grand nombre d’échecs. Pour qu’une adresse ne soit jamais limitée ni bannie, utilisez « Bloquer des adresses » avec -1 session permise.",
       "Five wrong passwords within a minute set the account aside from that address, without affecting its neighbours. The whole address is banned only after many failures. To make an address never limited nor banned, use “Block addresses” with -1 sessions allowed."));
@@ -305,7 +305,7 @@
         o.api("/api/v1/moderation/blocks", { methode: "POST", corps: corps }).then(function (r) {
           var n = r.dropped_sessions && r.dropped_sessions.length;
           VR.ouvrir(VR.resultat(r.caster_pending ? "warn" : true, q < 0 ? L(lg, "Adresses sans limite", "Addresses without limit") : q > 0 ? L(lg, "Adresses limitées", "Addresses limited") : L(lg, "Adresses bloquées", "Addresses blocked"),
-            esc(r.prefix) + (r.caster_pending ? " : " + VR.attenteCaster(lg) : (r.reloaded ? L(lg, " : liste du caster rechargée", ": caster list reloaded") : L(lg, " : le caster relira la liste à son prochain rechargement", ": the caster will read the list at its next reload")) +
+            esc(r.prefix) + (r.caster_pending ? " : " + VR.attenteCaster(lg, r) : (r.reloaded ? L(lg, " : liste du caster rechargée", ": caster list reloaded") : L(lg, " : le caster relira la liste à son prochain rechargement", ": the caster will read the list at its next reload")) +
             (n ? L(lg, " ; sessions coupées : ", "; sessions cut: ") + n : "") + "."), lg));
           o.rafraichir();
         }, function (e) {
@@ -360,7 +360,7 @@
           VR.confirmer(L(lg, "Lever le blocage de ", "Lift the block on ") + esc(bl.prefix) + " ?", L(lg, "Les adresses pourront de nouveau se connecter. C’est inscrit au journal.", "The addresses will be able to connect again. This is written to the log."), L(lg, "Lever", "Lift"), lg).then(function (ok) {
             if (!ok) { return; }
             o.api("/api/v1/moderation/blocks/" + Number(bl.id), { methode: "DELETE" }).then(function (r) {
-              st.message = r && r.caster_pending ? VR.msg("warn", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + ". " + VR.attenteCaster(lg))
+              st.message = r && r.caster_pending ? VR.msg("warn", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + ". " + VR.attenteCaster(lg, r))
                 : VR.msg("ok", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + "."); o.rafraichir();
             }, function (e) { st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); });
           });

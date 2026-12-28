@@ -145,11 +145,17 @@ def essai(h, racine, url):
     for demande in (sans_regenerer, recharger):
         st, doc = demande()
         verifier(st == 502 and '(sourcetable.dat), comptes des rovers (rover.auth)' in str(doc) and marqueur.is_file()
+                 and doc['code'] == 'caster_refused' and 'injoignable' not in doc['error']
                  and heure() == date and fichiers() == apres, 'fichiers gardés par le caster : nommés, rechargement toujours dû')
     st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': []}, jeton=jeton)
     verifier(st == 200 and doc['caster_reloaded'] is False and 'rover.auth' in doc['caster_error'],
              'réglage enregistré, mais jamais annoncé comme pris en compte')
-    nb += 3
+    # Refus d'un autre fichier : ce réglage-là est bien en service.
+    retour.write_text('{"result":1,"kept":["blocklist"]}')
+    st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': []}, jeton=jeton)
+    verifier(st == 200 and doc['caster_reloaded'] is True and 'caster_error' not in doc and marqueur.is_file(),
+             'autre fichier refusé : comptes des rovers annoncés en service, rechargement toujours dû')
+    nb += 4
     retour.write_text('{"result":"inconnu"}')
     st, _ = recharger()
     verifier(st == 502 and marqueur.is_file() and heure() == date and fichiers() == apres,
