@@ -11,6 +11,7 @@
 //     POST ne part, la station ne peut pas être changée, et une lecture en retard n'efface pas le résultat ;
 //   - un refus du hub est dit en clair, et le bouton redevient utilisable ;
 //   - opérateur : il voit, sans rien pouvoir changer ; propriétaire : rien n'est lu ni montré ;
+//   - données RINEX : un téléchargement refusé montre la raison donnée par le hub ;
 //   - hub sans ces routes (404) : le bloc n'est pas affiché, le reste de la fiche si.
 // Les réponses des trois routes EPN sont fabriquées par l'essai (aucun fichier n'est téléchargé, aucun
 // service n'est contacté, toute adresse autre que 127.0.0.1 est refusée).
@@ -344,6 +345,27 @@ function donneesFausses(etat) {
       await vis().locator('main').getByText('Aucune adoption PPP.').waitFor();
       ok(await bloc().count() === 0 && epn.demandes.length === i0, 'propriétaire : bloc absent, aucune requête EPN');
       etat.role = 'admin';
+    }
+
+    if (a.faux) {
+      // ---- Données RINEX : le refus d'un téléchargement montre la raison du hub ; sans elle, le code HTTP.
+      const refus = { statut: 503, corps: { code: 'rinex_busy', error: 'un autre RINEX est en préparation : réessayer dans une minute' } };
+      await p.route(/\/api\/v1\/bases\/[^/]+\/rinex\?/, (r) => {
+        if (new URL(r.request().url()).searchParams.get('kind') === 'receipt') {
+          return r.fulfill({ json: { epochs: 120, expected_epochs: 120, coverage_pct: 100, files: { obs: { name: 'essai_MO.rnx.gz' }, nav: { name: 'essai_MN.rnx.gz' } } } });
+        }
+        return r.fulfill(refus.corps ? { status: refus.statut, json: refus.corps } : { status: refus.statut, body: 'Bad Gateway' });
+      });
+      await ouvrir();
+      await vis().locator('#au-rnx-d').fill('2026-12-01T10:00');
+      await vis().locator('[data-rnx]').click();
+      await vis().locator('[data-rnx-dl="obs"]').click();
+      await p.getByText('Le hub a refusé : un autre RINEX est en préparation : réessayer dans une minute').first().waitFor();
+      ok(true, 'RINEX : le refus d\'un téléchargement dit la raison donnée par le hub');
+      Object.assign(refus, { statut: 502, corps: null });
+      await vis().locator('[data-rnx-dl="nav"]').click();
+      await p.getByText('HTTP 502').first().waitFor();
+      ok(true, 'RINEX : sans raison du hub, le code HTTP est affiché');
     }
 
     // ---- 7. Hub sans ces routes (404) : le bloc n'est pas affiché, le reste de la fiche si.
