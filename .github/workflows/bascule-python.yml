@@ -46,7 +46,10 @@ jobs:
 
       # Outils de l'hôte (comptes rendus, unités, pairs WireGuard) : dossiers temporaires seulement.
       - name: Essais des outils de l'hôte
-        run: python3 -m unittest discover -s deploy/host -p 'test_*.py' -v
+        run: |
+          python3 -m unittest discover -s deploy/host -p 'test_*.py' -v
+          # Une seconde fois en root : le journal de la Station reste au compte de la Station.
+          sudo python3 -I deploy/host/test_surveillance_pare_feu.py -v
 
       - name: Sauvegardes, certificats et frontal simulé
         run: |

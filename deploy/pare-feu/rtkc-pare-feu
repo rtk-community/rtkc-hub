@@ -40,6 +40,7 @@ import ipaddress
 import json
 import os
 import pathlib
+import pwd
 import re
 import shutil
 import subprocess
@@ -570,6 +571,44 @@ def analyser(lignes):
     return vus
 
 
+# Lancé par « ajouter_au_journal » avec les droits du compte qui tient le dossier : fichier ordinaire
+# seulement, aucun lien suivi. Un journal laissé à root par une version d'avant est repris au compte.
+AJOUT = """\
+import os, stat, sys
+chemin, ligne = sys.argv[1], sys.stdin.buffer.read()
+def ouvrir(chemin, options, mode):
+    f = os.open(chemin, options | os.O_NOFOLLOW | os.O_NONBLOCK, 0o640)
+    s = os.fstat(f)
+    if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1:
+        raise OSError("pas un fichier ordinaire : " + chemin)
+    return os.fdopen(f, mode)
+try:
+    with ouvrir(chemin, os.O_WRONLY | os.O_APPEND | os.O_CREAT, "ab") as f:
+        f.write(ligne)
+except PermissionError:
+    with ouvrir(chemin, os.O_RDONLY, "rb") as f:
+        ligne = f.read() + ligne
+    if os.path.lexists(chemin + ".tmp"):
+        os.unlink(chemin + ".tmp")
+    with ouvrir(chemin + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_EXCL, "wb") as f:
+        f.write(ligne)
+    os.replace(chemin + ".tmp", chemin)
+"""
+
+
+def ajouter_au_journal(journal, ligne):
+    """Ajoute une ligne au journal de la Station. Son dossier est au compte de la Station : root n'y
+    écrit jamais lui-même, l'ajout se fait avec les seuls droits de ce compte."""
+    droits = {}
+    if os.geteuid() == 0:
+        compte = pwd.getpwuid(journal.parent.stat().st_uid)
+        droits = {"user": compte.pw_uid, "group": compte.pw_gid, "extra_groups": []}
+    r = subprocess.run([sys.executable, "-I", "-c", AJOUT, str(journal.absolute())], input=ligne.encode(),
+                       capture_output=True, timeout=30, cwd="/", **droits)
+    if r.returncode != 0:
+        raise OSError((r.stderr.decode(errors="replace").strip().splitlines() or ["échec"])[-1])
+
+
 def cmd_surveiller(args):
     try:
         out = subprocess.run(["journalctl", "-k", "--since", "-2min", "-o", "cat", "--no-pager"],
@@ -614,11 +653,9 @@ def cmd_surveiller(args):
                 "todo": "identifiez l'appareil à cette adresse (liste des appareils de la box) et isolez-le s'il n'est pas à vous" if kind == "piege" or not bloque else "rien si l'adresse est bloquée ; vérifiez qu'aucun port n'est redirigé vers la station sur la box",
                 "link": None,
             }
-            journal = src.parent / "journal-etats.jsonl"
             try:
-                with open(journal, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(entree, ensure_ascii=False) + "\n")
-            except OSError as e:
+                ajouter_au_journal(src.parent / "journal-etats.jsonl", json.dumps(entree, ensure_ascii=False) + "\n")
+            except (OSError, KeyError, subprocess.SubprocessError) as e:
                 print(f"Diagnostics non écrit : {e}", file=sys.stderr)
     ETAT_SURVEILLANCE.parent.mkdir(parents=True, exist_ok=True)
     ETAT_SURVEILLANCE.write_text(json.dumps(deja))
