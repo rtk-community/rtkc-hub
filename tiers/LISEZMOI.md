@@ -37,7 +37,7 @@ réponse du 15/12/2026, passation § 14.1). Le dépôt garde seulement nos fichi
 5. **Salle blanche du caster** : le code de flux et de caster NTRIP (`stream.c`, `streamsvr.c`,
    `str2str` ; `mrtk_stream.c`, `mrtk_streamsvr.c`, `apps/str2str`) n'est jamais lu pour le caster.
 6. MRTKLIB reste épinglée au **même commit** que celui que compile `vbsd`
-   (`deploy/docker/vbsd.Dockerfile`) : `verifier` refuse sinon. Les deux changent dans la même PR.
+   (`deploy/vbsd/Dockerfile`) : `verifier` refuse sinon. Les deux changent dans la même PR.
 
 Ce qui est gardé de chaque source (et donc vérifié) : sources, en-têtes, programmes en ligne de
 commande, fichiers de construction, licences, et pour RTKLIB-EX ses données d'essai publiques
@@ -76,7 +76,7 @@ tiers/tiers.sh essayer mrtklib v0.7.20
    (époques, qualité de la solution, écart 3D médian et maximal, lignes RINEX changées).
 
 Si le rapport convient : `tiers/tiers.sh adopter mrtklib v0.7.20` (réécrit `versions/mrtklib.ORIGINE`
-et le manifeste), puis une PR qui ne porte que cette mise à jour (et, pour MRTKLIB, `vbsd.Dockerfile` et `bench/mrtklib/Dockerfile`), avec le
+et le manifeste), puis une PR qui ne porte que cette mise à jour (et, pour MRTKLIB, `deploy/vbsd/Dockerfile` et `bench/mrtklib/Dockerfile`), avec le
 rapport rangé dans `tiers/rapports/`. Le rapport **détecte** un changement, il ne dit pas quelle
 version a raison : un changement de résultats de positionnement qui compte pour nous se mesure
 selon AGENTS.md § 4 ter (protocole gelé avant la mesure).

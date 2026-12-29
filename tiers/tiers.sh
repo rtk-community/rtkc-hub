@@ -140,12 +140,12 @@ verifier() {
 		ok=1
 	fi
 	# MRTKLIB : la version épinglée suit le commit que compile vbsd (une seule version).
-	local vbsd="$ICI/../deploy/docker/vbsd.Dockerfile" c_vbsd c_tiers
+	local vbsd="$ICI/../deploy/vbsd/Dockerfile" c_vbsd c_tiers
 	if [ -f "$vbsd" ] && [ -f "$VERSIONS/mrtklib.ORIGINE" ]; then
 		c_vbsd="$(sed -n 's/^ARG MRTKLIB_COMMIT=\([0-9a-f]\{40\}\).*/\1/p' "$vbsd")"
 		c_tiers="$(origine mrtklib commit)"
 		if [ "$c_vbsd" != "$c_tiers" ]; then
-			echo "mrtklib : épinglée au commit $c_tiers, vbsd.Dockerfile au commit $c_vbsd : mettre les deux à la même version" >&2
+			echo "mrtklib : épinglée au commit $c_tiers, deploy/vbsd/Dockerfile au commit $c_vbsd : mettre les deux à la même version" >&2
 			ok=1
 		fi
 	fi

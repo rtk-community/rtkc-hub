@@ -146,6 +146,8 @@ jobs:
       - run: deploy/test-update-relance.sh
       # Serveur météo à la première installation : en dernier, et refusé par HUB_METEO=off dès la commande.
       - run: deploy/test-installation-meteo.sh
+      # Moteur du VBS : installé à part, éteint, refusable, gardé par une installation qui s'en sert déjà.
+      - run: shellcheck -x deploy/vbsd/installer.sh deploy/vbsd/essai-installer.sh && deploy/vbsd/essai-installer.sh
       # Installation sur une Debian 13 neuve : refus, reprises et signatures avec des doublures, puis un
       # vrai passage dans un conteneur Debian 13, jusqu'à l'appel de install.sh.
       - run: |

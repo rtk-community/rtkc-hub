@@ -39,12 +39,28 @@ esac
 echo "$$" > "$ici/pid"
 printf '%s\n' "$*" >> "$ici/departs"
 echo "vbsd client 10.0.0.2: 47.1234 -1.5123 -> tile" >&2
+echo "2026-01-01 00:00:00 vbsd client ::ffff:127.0.0.1#5: closed (sourcetable), 1 bytes, 0 dropped, 0 s" >&2
+if [ -e "$ici/port-pris" ]; then
+  echo "2026-01-01 00:00:00 vbsd cannot listen on port 2102: Address already in use" >&2
+  exit 1
+fi
+if [ -e "$ici/port" ]; then exec python3 -I "$ici/repond.py" "$(cat "$ici/port")"; fi
 echo "sortie standard privée 47.1234"
 trap 'echo hup >> "$ici/hup"; echo "rechargé 47.1234"' HUP
 trap 'exit 0' TERM
 while :; do sleep 0.2; done
 EOF
 chmod 700 "$faux/vbsd"
+# Moteur qui répond sur son port : une ligne par connexion, comme vbsd.
+cat > "$faux/repond.py" <<'EOF'
+import socket, sys
+s = socket.create_server(("127.0.0.1", int(sys.argv[1])))
+while True:
+    c, _ = s.accept()
+    c.recv(100)
+    c.sendall(b"SOURCETABLE 200 OK\r\n\r\n")
+    c.close()
+EOF
 # Faux mv, pour le lanceur seulement : refuse de poser zones-en-service.txt tant que le fichier
 # « mv-en-panne » existe, et passe tout le reste au vrai mv.
 vrai_mv=$(command -v mv)
@@ -80,14 +96,17 @@ publier() { # CACHE COORDONNÉES MANIFESTE, dans l'ordre du Hub, chaque fichier 
 }
 marquer() { printf 'actif=%s\n' "$1" > "$conf/.a" && mv "$conf/.a" "$conf/actif.conf"; }
 conserver() { printf 'jours=%s\n' "$1" > "$conf/.j" && mv "$conf/.j" "$conf/journal.conf"; }
+etat() { grep -q -- "$1" "$bin/moteur-etat.json"; }
+port_libre() { python3 -I -c 'import socket; s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 mort() { ! kill -0 "$(cat "$faux/pid")" 2>/dev/null; }
 
 conserver 7
 touch "$journal/vbsd-2000-01-01.log" "$journal/autre.log"
 : > "$racine/joker"
+port=$(port_libre)
 (
   cd "$racine"
-  TMPDIR="$racine/tmp" VBS_LIB_DIR="$dossier" VBS_CONFIG_DIR="$conf" VBS_BIN_DIR="$bin" \
+  VBSD_COMMIT=essai-v MRTKLIB_COMMIT=essai-m VBS_LISTEN="$port" VBS_SONDE=1 TMPDIR="$racine/tmp" VBS_LIB_DIR="$dossier" VBS_CONFIG_DIR="$conf" VBS_BIN_DIR="$bin" \
     VBS_JOURNAL_DIR="$journal" VBS_MOTEUR="$faux/vbsd" VBS_PERIODE=1 VBS_REPRISE=1 \
     NTRIP_SERVICE_PASSWORD=secret-essai VBS_EXTRA_ARGS='--option *' PATH="$faux/outils:$PATH" \
     exec sh "$dossier/entrypoint.sh"
@@ -97,6 +116,8 @@ lanceur=$!
 attendre "repos et purge au démarrage" dit 'consigne=repos jours=7 supprimes=1'
 [ ! -e "$journal/vbsd-2000-01-01.log" ] && [ -f "$journal/autre.log" ] && [ -x "$bin/vbsd" ] || echec "purge ou copie"
 [ ! -e "$faux/departs" ] || echec "moteur lancé au repos"
+attendre "état dit au repos" etat '"order":"repos","engine":"stopped"'
+etat '"schema_version":1,"at":[0-9]*,' && etat '"version":"essai-v","mrtklib":"essai-m"' || echec "état illisible"
 echo 'ok    au repos : programme copié, journal purgé, moteur non lancé'
 
 printf 'zone a hex 100 box 44 5 46 8\n' > "$conf/zones.txt"
@@ -110,7 +131,7 @@ attendre "démarrage" lignes "$faux/departs" 1
 attendre "bilan de la demande" dit 'consigne=demande jours=7 supprimes=0'
 a=$(cat "$faux/departs")
 case " $a " in
-  *" --cache $conf/base_cache.json --coords $conf/coordinates.json --caster caster:2101 --listen 2102 "*) ;;
+  *" --cache $conf/base_cache.json --coords $conf/coordinates.json --caster caster:2101 --listen $port "*) ;;
   *) echec "arguments du moteur : $a" ;;
 esac
 case " $a " in
@@ -166,11 +187,34 @@ dit 'zones non appliquées' || echec "copie des zones impossible non dite"
 rm -f -- "$faux/mv-en-panne"
 echo 'ok    copie des zones impossible : état « unwritable », moteur lancé sans zones'
 
+# État dit au Hub, refus de démarrer, puis moteur figé.
+rm -f -- "$bin/moteur-etat.json"
+marquer 0
+attendre "repos dit" etat '"engine":"stopped","started_at":[0-9]*,"falls":0,"exit_code":null,"cause":""'
+touch "$faux/port-pris"
+marquer 1
+attendre "refus de démarrer dit" etat '"order":"demande","engine":"failed","started_at":[0-9]*,"falls":[1-9][0-9]*,"exit_code":1,"cause":"port_busy"'
+rm -f -- "$faux/port-pris"
+marquer 0
+attendre "repos dit" etat '"falls":0'
+echo "$port" > "$faux/port"
+marquer 1
+attendre "moteur qui répond" etat '"engine":"running","started_at":[0-9]*,"falls":0,'
+fige=$(cat "$faux/pid")
+kill -STOP "$fige"
+attendre "moteur figé relancé" etat '"engine":"running","started_at":[0-9]*,"falls":1,"exit_code":137,"cause":"frozen"'
+[ "$(cat "$faux/pid")" != "$fige" ] && ! kill -0 "$fige" 2>/dev/null || echec "moteur figé encore là"
+dit 'moteur sans réponse' || echec "moteur figé non dit"
+! grep -q '127\.0\.0\.1' "$journal"/vbsd-*.log || echec "sondes du lanceur rangées dans le journal"
+if grep -q -e '47\.1234' "$bin/moteur-etat.json"; then echec "position dans l'état"; fi
+echo 'ok    état dit au Hub : repos, refus de démarrer et sa cause, marche ; moteur figé relancé'
+
 kill -TERM "$lanceur"
 rc=0
 wait "$lanceur" || rc=$?
 lanceur=
 [ "$rc" = 0 ] && mort || echec "arrêt du lanceur (code $rc)"
+etat '"order":"arret","engine":"stopped"' || echec "arrêt du lanceur non dit"
 [ -z "$(ls -A "$racine/tmp")" ] || echec "fichiers de travail laissés"
 if grep -q -e '47\.1234' -e 'privée' -e 'secret-essai' "$sortie"; then
   echec "ligne du moteur ou mot de passe sur la sortie du conteneur"

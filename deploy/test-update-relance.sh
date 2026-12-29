@@ -52,6 +52,9 @@ case "$*" in
   "image inspect"*open-meteo*) [ ! -e "$ESSAI_APPELS.sans-meteo" ] || exit 1 ;;
   "compose --profile meteo-inclus pull -q open-meteo") [ ! -e "$ESSAI_APPELS.ghcr-panne" ] || exit 1; rm -f "$ESSAI_APPELS.sans-meteo" ;;
   "compose --profile meteo-inclus ps -aq open-meteo") echo id-meteo ;;
+  "compose --profile vbs-moteur config --services") [ ! -e "$ESSAI_APPELS.vbs" ] || echo vbsd ;;
+  "image inspect"*rtkc-hub/vbsd:local) cat "$ESSAI_APPELS.vbsd" 2>/dev/null || exit 1 ;;
+  "compose --profile vbs-moteur build -q vbsd") [ ! -e "$ESSAI_APPELS.vbs-panne" ] || exit 1; echo "$VBS_RECETTE" > "$ESSAI_APPELS.vbsd" ;;
   *RestartCount*id-meteo) if [ -e "$ESSAI_APPELS.boucle" ]; then echo 3; else echo 0; fi ;;
 esac
 exit 0
@@ -75,7 +78,8 @@ export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTE
 
 # Version A : update.sh et ce qu'il appelle, tels que dans ce dépôt.
 git init -q -b main "$t/a"
-mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host"
+mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host" "$t/a/deploy/vbsd"
+cp "$racine"/deploy/vbsd/{Dockerfile,entrypoint.sh,journal.sh,supervision.sh,installer.sh} "$t/a/deploy/vbsd/"
 cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine/deploy/adresse-stations.py" "$racine/deploy/serveur-meteo.sh" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
 cp "$racine/deploy/host/write-host-report.py" "$t/a/deploy/host/"
 cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml "$t/a/deploy/caster/"
@@ -263,6 +267,14 @@ rm "$t/appels.boucle"; echo 'HUB_METEO=peut-être' >> "$t/m/.env"; maj m
 verifier '[ "$code" = 0 ] && ! pris && ! lance && grep -q "pas compris" "$t/sortie"' "8. HUB_METEO illisible : rien n'est lancé, et c'est dit"
 sed -i '/^HUB_METEO=/d' "$t/m/.env"; printf 'OPEN_METEO_MEMORY=1g\nCOMPOSE_PROFILES=vbs,meteo\n' >> "$t/m/.env"; maj m
 verifier '[ "$code" = 0 ] && grep -q "OPEN_METEO_… et le profil « meteo » n.ont plus d.effet" "$t/sortie"' "8. anciennes lignes OPEN_METEO_… et profil « meteo » : signalés comme sans effet"
+
+# 9. Moteur du VBS : ancien COMPOSE_PROFILES=vbs dans .env (ajouté ci-dessus), construit à part après le hub.
+V='docker compose --profile vbs-moteur'
+touch "$t/appels.vbs" "$t/appels.vbs-panne"; suivant vbs-1; VBS_PAUSE=0 maj m
+verifier '[ "$code" = 0 ] && sur m main && [ "$(rang "docker compose up -d --remove-orphans")" -lt "$(rang "$V build -q vbsd")" ]' "9. moteur du VBS impossible à construire : le hub est à jour d'abord, code 0 ($code)"
+verifier 'grep -q "Le moteur du VBS n.a pas pu être installé" "$t/sortie" && grep -q "n.a plus d.effet et peut être retiré" "$t/sortie"' "9. ... c'est dit, et l'ancien profil aussi"
+rm "$t/appels.vbs-panne"; VBS_PAUSE=0 maj m
+verifier '[ "$code" = 0 ] && ! construit && grep -qx "$V build -q vbsd" "$t/appels" && grep -qx "$V up -d --no-deps vbsd" "$t/appels"' "9. déjà à jour : le moteur seul est réessayé, puis lancé"
 
 if [ "$echecs" -ne 0 ]; then
   echo "--- sortie de la dernière mise à jour ---"

@@ -16,16 +16,16 @@
 nom = "MRTKLIB"
 depot = "https://github.com/h-shiono/MRTKLIB.git"
 suivi = "tag"
-fichier = "deploy/docker/vbsd.Dockerfile"
+fichier = "deploy/vbsd/Dockerfile"
 motif = 'ARG MRTKLIB_COMMIT=([0-9a-f]{40})'
 forme = "commit"
-role = "bibliothèque de vbsd, moteur du VBS (image du profil vbs)"
+role = "bibliothèque de vbsd, moteur du VBS (image du profil vbs-moteur)"
 
 [[outil]]
 nom = "vbsd (millipede-vbs-service)"
 depot = "https://github.com/philippebourcier/millipede-vbs-service.git"
 suivi = "head"
-fichier = "deploy/docker/vbsd.Dockerfile"
+fichier = "deploy/vbsd/Dockerfile"
 motif = 'ARG VBS_COMMIT=([0-9a-f]{40})'
 forme = "commit"
 role = "service VBS (base virtuelle) de Philippe Bourcier"

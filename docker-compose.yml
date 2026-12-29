@@ -459,20 +459,25 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # VBS (station virtuelle), facultatif : profil « vbs ». L'image se construit ici : la recette
-  # deploy/docker/vbsd.Dockerfile récupère le moteur externe vbsd et MRTKLIB à des commits épinglés
-  # et y pose le lanceur deploy/vbsd/entrypoint.sh. Vigie écrit /etc/vbs/actif.conf (« actif=0 »
-  # ou « actif=1 ») ; le lanceur applique ce réglage et gère la conservation du journal comme
-  # décrit dans deploy/vbsd/README.md, même lorsque le moteur est au repos.
+  # Moteur du VBS (station virtuelle) : service externe vbsd, facultatif. Tout ce qui le concerne est dans
+  # deploy/vbsd/ : la recette, qui récupère vbsd et MRTKLIB à des commits épinglés, le lanceur, l'installation
+  # et le mode d'emploi (deploy/vbsd/README.md). Le code du moteur n'est pas dans ce dépôt.
+  # Profil « vbs-moteur » : à ne PAS ajouter à COMPOSE_PROFILES. deploy/vbsd/installer.sh construit et lance ce
+  # service à part, une fois le hub démarré, d'après HUB_VBS : sans son image, « docker compose up -d » démarre
+  # quand même tout le reste. Aucun autre service ne l'attend.
+  # Il est ÉTEINT D'ORIGINE : Vigie écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 ») ; le lanceur applique
+  # ce réglage et gère la conservation du journal, même lorsque le moteur est au repos.
   # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
   vbsd:
-    security_opt: ["no-new-privileges:true"]
+    <<: *durci
     build:
       context: .
-      dockerfile: deploy/docker/vbsd.Dockerfile
+      dockerfile: deploy/vbsd/Dockerfile
+      args:
+        VBS_RECETTE: ${VBS_RECETTE:-}
     image: rtkc-hub/vbsd:local
-    # Sans le profil « vbs », le service n'est ni construit ni lancé.
-    profiles: [vbs]
+    profiles: [vbs-moteur]
+    mem_limit: ${HUB_VBS_MEMORY:-512m}
     environment:
       VBS_CASTER: caster:2101
       NTRIP_SERVICE_PASSWORD: ${NTRIP_SERVICE_PASSWORD:-}
