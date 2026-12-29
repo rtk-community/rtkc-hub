@@ -254,6 +254,18 @@ int main(void)
 	      "[\"7\",\"+0.012\",\"-0.004\",\"+0.031\"]");
 	essai(cat, "référence alignée sur le réseau par exploitant : E +0.012 N -0.004 U +0.031 m", "reseau.reference_alignee",
 	      "[\"exploitant\",\"+0.012\",\"-0.004\",\"+0.031\"]");
+	essai(cat, "le dossier des archives du hub ne s'écrit plus : des enregistrements peuvent manquer, et un blocage des tâches de fond ne se verrait pas (elles tournent toujours). Cause probable : disque en panne ou passé en lecture seule, ou droits du dossier changés. Que faire : docker compose logs backoffice, puis l'état du disque des archives. L'alerte se referme quand il s'écrit de nouveau.",
+	      "hub.archives_fermees", "[]");
+	essai(cat, "tâches de fond du hub arrêtées (tuées par le signal 9, souvent le manque de mémoire) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_memoire\",\"params\":[\"9\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (tuées par le signal 11) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_signal\",\"params\":[\"11\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (bloquées, sans signe de vie depuis 120 s) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_bloquees\",\"params\":[\"120\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (code de sortie 2) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_code\",\"params\":[\"2\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (programme non lancé) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_non_lancees\",\"params\":[]},\"10\"]");
 	essai(cat, "aucune source connectée", "base.sans_source", "[]");
 	essai(cat, "relais sans compte rendu depuis 5 min : R1, R2", "hub.relais_muets", "[[\"R1\",\"R2\"]]");
 	essai(cat,

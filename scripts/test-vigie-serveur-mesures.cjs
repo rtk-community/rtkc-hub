@@ -8,7 +8,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   const date = s=>new Date(instant-1000*s).toISOString();
   const probleme = etat==='controle';
   const containers = ['caster','db','backoffice','vbsd','ginan','futur'].map((service,i)=>({
-    service,state:i===3||i===4?'exited':'running',health:probleme&&i===0?'unhealthy':'healthy',
+    service,state:i===3||i===4?'exited':'running',health:probleme&&i===0||i===2&&['controle','incomplet'].includes(etat)?'unhealthy':'healthy',
     image:'image-'+service,cpu_pct:3*i,mem_bytes:8000000*(i+1),restarts:0,started_at:date(300)}));
   if (etat==='inconnu') containers.push(null, {service:'incertain'}, {service:'nom invalide',state:'exited'});
   const last = {at:date(etat==='ancien'?8280:12),cpu_pct:probleme?70:17,mem_used_pct:probleme?92:58,
@@ -18,6 +18,9 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
   if (etat!=='incomplet') inventory.backup = etat==='neuf'?null:{configured:true,ok:true,offsite_at_utc:date(60*3600)};
   api['/api/v1/host']={last:etat==='vide'?null:last,state:{inventory},stale:etat==='ancien',agent_configured:true,
     suggestions:probleme?[{level:'warn',title:'Conseil inédit',detail:'Une précision',code:'autre'}]:[]};
+  // Tâches de fond du hub (surveillance, alertes) : absentes de la réponse si ce hub ne les lance pas.
+  if(!['modele','vide'].includes(etat)) api['/api/v1/host'].background_tasks=probleme?
+    {ok:false,last_sign_at:date(240),stops:3}:etat==='neuf'?{ok:true,last_sign_at:null,stops:0}:{ok:true,last_sign_at:date(4),stops:0};
   if(etat==='sans-agent')Object.assign(api['/api/v1/host'],{agent_configured:false,last:null});
   if(etat==='inconnu') {
     delete inventory.hostname;
@@ -164,9 +167,24 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     assert.match(texte,/Une partition du disque nvme0n1 est presque pleine|A partition of disk nvme0n1 is nearly full/);
     assert.doesNotMatch(texte,/autre disque|Another disk/);
   }
+  const fond=main.locator('.aut a').filter({hasText:/Tâches de fond|Background tasks/});
+  if (['normal','neuf','controle','modele'].includes(etat)) assert.equal(await fond.count(),etat==='modele'?0:1);
+  if (etat==='normal') {
+    assert.match(await fond.innerText(),/en marche, dernier signe de vie|running, last sign of life/);
+    assert.doesNotMatch(texte,/tâches de fond du hub sont arrêtées|background tasks are stopped/);
+  }
   if (etat==='controle') {
+    assert.match(await fond.innerText(),lg==='fr'?/arrêtées, dernier signe de vie .*4 min.*: 3/s:/stopped, last sign of life .*4 min.*: 3/s);
+    const arret=main.locator('.cst li').filter({hasText:/Les tâches de fond du hub sont arrêtées|The hub’s background tasks are stopped/});
+    assert.equal(await arret.count(),1);
+    assert.equal(await arret.locator('a[href="alertes.html"]').count(),1);
+  }
+  // Sonde du back-office en défaut : une carte, sauf si « tâches de fond arrêtées » le dit déjà.
+  if (['controle','incomplet'].includes(etat)) {
     const commandes=await main.locator('.cst code.cmd').allTextContents();
-    assert.deepEqual(commandes.filter(c=>c.endsWith(' caster')),['docker compose logs --tail 50 caster','docker compose restart caster']);
+    assert.deepEqual(commandes.filter(c=>/ (caster|backoffice)$/.test(c)),etat==='controle'?
+      ['docker compose logs --tail 50 caster','docker compose restart caster','docker compose logs --tail 50 backoffice']:
+      ['docker compose logs --tail 50 backoffice','docker compose restart backoffice']);
   }
   if (etat==='probleme') {
     assert.match(texte,/La copie de nuit a échoué, ou manque depuis plus de 26 heures|The night copy failed, or has been missing for more than 26 hours/);

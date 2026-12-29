@@ -150,7 +150,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/rover_type.c src/srtm.c src/routes_rovers_mouvement.c src/rover_donnees.c src/routes_rover_donnees.c src/rover_controles.c \
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \
-           src/main.c
+           src/poller_relance.c src/main.c
 # Compression gzip des réponses JSON de l'API (propre au hub C, api_gzip.h) ; elle lit Accept-Encoding
 # comme les fichiers de Vigie (vigie_entetes.c, lié ici à tout le hub plutôt qu'à la seule interface).
 HUB_SRC += src/api_gzip.c src/vigie_entetes.c

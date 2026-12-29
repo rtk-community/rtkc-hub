@@ -210,6 +210,13 @@ def essais(args, st, racine):
         verifier('conteneur arrêté : dit comme les autres', 'Exited (1)' in (o or {}).get('message', ''), json.dumps(o))
         releve(port, None, [nuit])
 
+        print('Sonde du back-office en défaut, tâches de fond en marche')
+        hub_mal = {'service': 'backoffice', 'state': 'running', 'health': 'unhealthy', 'status': 'Up 3 hours (unhealthy)'}
+        releve(port, None, [hub_mal])
+        o, _, _ = alerte(port, admin, 'host:container:backoffice')
+        verifier('alerte ouverte', o is not None and o.get('level') == 'critical', json.dumps(o))
+        releve(port, None, [dict(hub_mal, health='healthy')])
+
         print("Inventaire sans état de sauvegarde (ancien agent) : rien")
         verifier('relevé sans inventaire : 200', releve(port, None) == 200)
         verifier('relevé, inventaire sans « backup » : 200', releve(port, {'hostname': 'essai'}) == 200)

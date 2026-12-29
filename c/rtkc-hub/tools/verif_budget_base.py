@@ -17,7 +17,7 @@ RESERVE_SUPER = 3     # superuser_reserved_connections, défaut de PostgreSQL
 PG_DUMP = 1           # deploy/backup.sh
 MARGE = 5             # au moins : psql de l'exploitant, reconnexions avant la fermeture de l'ancienne
 # Connexions hors groupe du back-office, une à la fois chacune.
-HORS_GROUPE = {'server.c': 1, 'rover_ws_base.c': 1, 'routes_dns_repartition.c': 1}
+HORS_GROUPE = {'server.c': 1, 'rover_ws_base.c': 1, 'routes_dns_repartition.c': 1, 'poller_relance.c': 1}
 # Emploient le groupe du back-office en plus des fils HTTP : surveillance du frontal, calcul PPK.
 AUTRES_FILS = 2
 

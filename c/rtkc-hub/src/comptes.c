@@ -339,13 +339,18 @@ void mh_securite_alerte_cfg(const mh_config *cfg, mh_db *db, const char *cle, co
 	}
 	bool fresh = mh_alert_raise(db, key.data, level, "securite", message);
 	mh_buf_free(&key);
-	if (!fresh || !cfg->smtp_url || !cfg->smtp_from)
+	if (fresh)
+		mh_courriel_admins(cfg, db, "Hub de RTK Community : alerte de sécurité", message);
+}
+
+void mh_courriel_admins(const mh_config *cfg, mh_db *db, const char *sujet, const char *message)
+{
+	if (!cfg->smtp_url || !cfg->smtp_from)
 		return;
 	PGresult *r = mh_q(db, SQL_SECURITE_ADMIN_EMAILS, 0, nullptr, nullptr);
 	for (int i = 0; mh_db_ok(r) && i < PQntuples(r); i++)
-		if (mh_mail_send(cfg, PQgetvalue(r, i, 0), "Hub de RTK Community : alerte de sécurité",
-				 message) < 0)
-			mh_warn("alerte de sécurité non envoyée par courriel");
+		if (mh_mail_send(cfg, PQgetvalue(r, i, 0), sujet, message) < 0)
+			mh_warn("alerte non envoyée par courriel aux administrateurs");
 	PQclear(r); /* erreur de lecture : aucun envoi (unwrap_or_default du Rust) */
 }
 

@@ -560,7 +560,7 @@ Probes, coverage and per-position decision are displayed there.
 <a id="alerts"></a>
 ## 11. Alerts, reports, statistics and server
 
-- **Alerts**: one per key (`caster:down`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alerts**: one per key (`caster:down`, `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
   `frontal:…`…).
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
@@ -574,7 +574,9 @@ Probes, coverage and per-position decision are displayed there.
   - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
     `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
-    administrators, for security alerts. The end of an alert is sent too. With none of these
+    administrators, for security alerts and when the hub's background tasks stop (`hub:poller`,
+    restarted by the hub itself). The end of an alert is sent too, except by e-mail to the
+    administrators: it then shows in the tab. With none of these
     settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
     target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
     in `.env`.
@@ -1745,7 +1747,7 @@ the exchange in the core's tests.
 cd ~/rtkc-hub
 docker compose ps                           # service status
 docker compose logs -f backoffice ppp       # logs
-curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, and the version
+curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, "poller":true, and the version
 ./deploy/restore.sh backups/<file>.sql.gz
 ```
 
