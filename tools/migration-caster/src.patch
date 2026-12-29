@@ -2833,7 +2833,7 @@ index 43d0c55..3ffcae9 100644
 @@ -1334,0 +1384 @@ static void liberer(struct service *s)
 +	(void)detail_regler(s, false);
 diff --git a/src/journal/journal.c b/src/journal/journal.c
-index ef58c2a..7dbe300 100644
+index ef58c2a..c8f5b6a 100644
 --- a/src/journal/journal.c
 +++ b/src/journal/journal.c
 @@ -10,0 +11 @@
@@ -2865,7 +2865,7 @@ index ef58c2a..7dbe300 100644
 @@ -590 +604 @@ void journal_ecrire(enum niveau_journal niveau, const char *format, ...)
 -	ecrire(fd_general, format, ap);
 +	(void)ecrire(fd_general, format, ap);
-@@ -598 +612,310 @@ void journal_acces(const char *format, ...)
+@@ -598 +612,323 @@ void journal_acces(const char *format, ...)
 -	ecrire(fd_acces, format, ap);
 +	(void)ecrire(fd_acces, format, ap);
 +	va_end(ap);
@@ -2910,6 +2910,15 @@ index ef58c2a..7dbe300 100644
 +	return true;
 +}
 +
++// Suffixe d'un fichier du journal gardé, « nom.heure » ; nullptr pour tout autre nom.
++[[nodiscard]] static const char *heure_du_nom(const char *x, const char *nom)
++{
++	size_t ln = strlen(nom);
++	return strlen(x) == ln + HEURE_TAILLE && strncmp(x, nom, ln) == 0 && x[ln] == '.' && heure_valide(x + ln + 1)
++		       ? x + ln + 1
++		       : nullptr;
++}
++
 +struct fichier_detail {
 +	char heure[HEURE_TAILLE];
 +	uint64_t taille;
@@ -2927,24 +2936,24 @@ index ef58c2a..7dbe300 100644
 +	return true;
 +}
 +
-+// Ménage des fichiers du journal gardé (« chemin.heure ») : efface tout si `tout`, sinon ceux dont une
-+// ligne passerait 30 jours, ceux datés de plus d'un jour dans le futur (l'horloge a reculé : leur âge est
-+// inconnu), ce qui n'est pas un fichier ordinaire (un lien n'est jamais suivi), et les plus vieux au-delà
-+// du plafond. `dernier` : le plus récent gardé ; `courant` : le fichier ouvert est toujours là. Faux,
-+// message dans `err`, si un effacement est refusé.
++// Ménage des fichiers du journal gardé (« chemin.heure ») : efface tout si `tout`, ou si l'un d'eux est daté
++// de plus d'un jour dans le futur (l'horloge a reculé : plus aucun âge n'est sûr) ; sinon ceux dont une
++// ligne passerait 30 jours, ce qui n'est pas un fichier ordinaire (un lien n'est jamais suivi), et les plus
++// vieux au-delà du plafond. `dernier` : le plus récent gardé ; `courant` : le fichier ouvert est toujours là.
++// Faux, message dans `err`, si un effacement est refusé.
 +[[nodiscard]] static bool detail_menage(bool tout, struct fichier_detail *dernier, bool *courant, struct erreur *err)
 +{
-+	enum { FICHIERS_MAX = 64 }; // 30 par la durée, 32 par la taille
++	enum { FICHIERS_MAX = 64 }; // 29 par la durée, 32 par la taille
 +	*dernier = (struct fichier_detail){};
 +	*courant = false;
-+	// Un fichier reçoit des lignes pendant un jour, et l'horloge peut être fausse d'autant.
++	// L'horloge peut avoir reculé de deux jours sans qu'aucun fichier le montre : le plus récent est ouvert
++	// depuis un jour au plus, et daté d'un jour au plus dans le futur.
 +	char vieux[HEURE_TAILLE];
 +	char futur[HEURE_TAILLE];
 +	time_t t = time(nullptr);
-+	tout = tout || !heure_de(t - (time_t)(JOURNAL_DETAIL_JOURS - 1) * JOUR_S, vieux) || !heure_de(t + JOUR_S, futur);
++	tout = tout || !heure_de(t - (time_t)(JOURNAL_DETAIL_JOURS - 2) * JOUR_S, vieux) || !heure_de(t + JOUR_S, futur);
 +	const char *barre = strrchr(detail.chemin, '/');
 +	const char *nom = barre != nullptr ? barre + 1 : detail.chemin;
-+	size_t ln = strlen(nom);
 +	char *dossier = barre != nullptr ? strndup(detail.chemin, (size_t)(barre - detail.chemin) + 1) : strdup(".");
 +	DIR *d = dossier != nullptr ? opendir(dossier) : nullptr;
 +	if (d == nullptr) {
@@ -2957,20 +2966,24 @@ index ef58c2a..7dbe300 100644
 +		return false;
 +	}
 +	free(dossier);
++	const struct dirent *f;
++	const char *h;
++	while (!tout && (f = readdir(d)) != nullptr) {
++		h = heure_du_nom(f->d_name, nom);
++		tout = h != nullptr && strcmp(h, futur) > 0;
++	}
++	rewinddir(d);
 +	struct fichier_detail liste[FICHIERS_MAX]; // du plus récent au plus vieux
 +	size_t n = 0;
 +	bool ok = true;
-+	const struct dirent *f;
 +	while ((f = readdir(d)) != nullptr) {
-+		const char *x = f->d_name;
-+		if (strlen(x) != ln + HEURE_TAILLE || strncmp(x, nom, ln) != 0 || x[ln] != '.' || !heure_valide(x + ln + 1)) {
++		h = heure_du_nom(f->d_name, nom);
++		if (h == nullptr) {
 +			continue;
 +		}
-+		const char *h = x + ln + 1;
 +		struct stat st;
-+		if (tout || strcmp(h, vieux) <= 0 || strcmp(h, futur) > 0 ||
-+		    fstatat(dirfd(d), x, &st, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(st.st_mode) ||
-+		    (n == FICHIERS_MAX && strcmp(h, liste[n - 1].heure) < 0)) {
++		if (tout || strcmp(h, vieux) <= 0 || fstatat(dirfd(d), f->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 ||
++		    !S_ISREG(st.st_mode) || (n == FICHIERS_MAX && strcmp(h, liste[n - 1].heure) < 0)) {
 +			ok = detail_retirer(dirfd(d), nom, h, err) && ok;
 +			continue;
 +		}
@@ -3177,7 +3190,7 @@ index ef58c2a..7dbe300 100644
 +	va_list ap;
 +	va_start(ap, format);
 +	size_t n = ecrire(detail.fd, format, ap);
-@@ -599,0 +923,6 @@ void journal_acces(const char *format, ...)
+@@ -599,0 +936,6 @@ void journal_acces(const char *format, ...)
 +	detail.octets += n;
 +	struct stat st;
 +	if (n == 0 && fstat(detail.fd, &st) == 0 && (uint64_t)st.st_size > detail.octets &&
@@ -3185,7 +3198,7 @@ index ef58c2a..7dbe300 100644
 +		detail_fermer(); // ligne coupée par un disque plein, impossible à retirer
 +	}
 diff --git a/src/journal/journal.h b/src/journal/journal.h
-index b1d9ba3..aeff730 100644
+index b1d9ba3..d22ff42 100644
 --- a/src/journal/journal.h
 +++ b/src/journal/journal.h
 @@ -12,0 +13 @@
@@ -3195,8 +3208,8 @@ index b1d9ba3..aeff730 100644
 +// le journal général réduit quand log_private est réglée. Deux formes :
 +// - pour un dépannage (`garder` faux) : `chemin`, vide à l'ouverture, 24 h et 16 Mio au plus ;
 +// - gardé (`garder` vrai) : fichiers « chemin.AAAAMMJJTHHMMSSZ » (heure UTC d'ouverture), un nouveau par
-+//   jour ou tous les 8 Mio. Aucune ligne ne passe 30 jours, et le tout reste sous 256 Mio : les plus vieux
-+//   fichiers partent d'abord. Repris après un arrêt.
++//   jour ou tous les 8 Mio. Une ligne vit 27 à 28 jours, 30 au plus si l'horloge recule une fois, et le tout
++//   reste sous 256 Mio : les plus vieux fichiers partent d'abord. Repris après un arrêt.
 +enum {
 +	JOURNAL_DETAIL_OCTETS = 16 * 1024 * 1024,
 +	JOURNAL_DETAIL_DUREE_S = 24 * 3600,

@@ -581,10 +581,10 @@ index fe636f3..db3b8ad 100644
 @@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_sans_fautes);
 diff --git a/docs/contrats/journaux.md b/docs/contrats/journaux.md
-index 29e5118..7ff03a0 100644
+index 29e5118..eccfc14 100644
 --- a/docs/contrats/journaux.md
 +++ b/docs/contrats/journaux.md
-@@ -366,2 +366,40 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
+@@ -366,2 +366,42 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
 -03/12/2026 : position gardée**, telle quelle, au journal général (cette ligne et les quatre lignes
 -VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un écart voulu au banc.
 +28/12/2026, qui remplace celle du 03/12/2026 (« position gardée telle quelle »)** : l'administrateur
@@ -617,17 +617,19 @@ index 29e5118..7ff03a0 100644
 +`nom.20261228T101500Z` (heure UTC d'ouverture, donc dans l'ordre), en 0600, un nouveau par jour ou tous
 +les 8 Mio. Ils restent après un arrêt, et le caster continue le dernier à son retour.
 +
-+- **Durée** : un fichier est effacé 29 jours après son ouverture, à la minute près. Une ligne vit donc 28 à
-+  29 jours, jamais plus de 30 même si l'horloge est fausse d'un jour. Un caster resté arrêté efface à son
-+  démarrage ce qui est trop vieux.
++- **Durée** : un fichier est effacé 28 jours après son ouverture, à la minute près. Une ligne vit donc 27 à
++  28 jours. Un caster resté arrêté efface à son démarrage ce qui est trop vieux.
 +- **Taille** : 256 Mio en tout et 64 fichiers au plus, les plus vieux partent d'abord.
-+- **Horloge** : un fichier daté de plus d'un jour dans le futur a un âge inconnu : il est effacé. Une horloge
-+  fausse de plus d'un jour, dans un sens ou dans l'autre, peut donc effacer tout ce journal.
++- **Horloge** : la durée suppose une horloge juste. Un seul fichier daté de plus d'un jour dans le futur montre
++  que l'horloge a reculé : plus aucun âge n'est sûr, tout est effacé. Un recul de deux jours au plus peut ne pas
++  se voir ; une ligne reste alors 30 jours au plus. Une horloge qui avance peut aussi tout effacer. Ce que rien ne
++  montre : un caster arrêté dont l'horloge repart à une date déjà passée (le temps de l'arrêt n'est pas
++  compté), ou plusieurs petits reculs qui s'ajoutent.
 +- **Tout est effacé** quand `log_detail_file` est retirée ou change, ou quand `log_detail_keep` change : une
 +  ligne ne reste jamais plus longtemps que ce qui était promis quand elle a été écrite.
 +- Disque plein : une ligne qui ne tient pas est perdue, le caster continue. Fichier effacé ou remplacé
 +  pendant la marche : un autre s'ouvre dans la minute ; un lien est effacé, jamais suivi.
-@@ -374,4 +412,4 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
+@@ -374,4 +414,4 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
 -packets sent, … for 46.000000/4.840000/147.0?c=3.1` (nom du flux). Gardées telles quelles pour
 -que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO, effacement après 6
 -mois : § 6 et § 6.1). Les retirer ou les arrondir serait un écart voulu au banc 10, avec un nouvel
@@ -652,14 +654,14 @@ index 2874f4d..da0ed7b 100644
 +	adresse_ecrire_reseau(&a, t, sizeof t);
 +	VERIFIE_CHAINES(t, "203.0.113.0/24");
 diff --git a/tests/test_journal.c b/tests/test_journal.c
-index bde4189..1b22d12 100644
+index bde4189..408149c 100644
 --- a/tests/test_journal.c
 +++ b/tests/test_journal.c
 @@ -10,0 +11 @@
 +#include <dirent.h>
 @@ -11,0 +13 @@
 +#include <signal.h>
-@@ -587,0 +590,278 @@ static void nettoyer(void)
+@@ -587,0 +590,338 @@ static void nettoyer(void)
 +[[nodiscard]] static off_t taille(const char *nom)
 +{
 +	struct stat st;
@@ -837,12 +839,11 @@ index bde4189..1b22d12 100644
 +	journal_detail_arreter();
 +	VERIFIE(unlink(chemin(dernier)) == 0);
 +
-+	// Au démarrage : ni ligne de plus de 30 jours (caster longtemps arrêté), ni fichier daté de plus tard
-+	// (l'horloge a reculé) ; les autres noms ne sont pas touchés.
++	// Au démarrage : aucune ligne de plus de 28 jours (caster longtemps arrêté) ; les autres noms ne sont
++	// pas touchés.
 +	(void)ancien(400 * JOURS, 10);
-+	(void)ancien(29 * JOURS, 10);
-+	(void)ancien(-2 * JOURS, 10);
-+	(void)snprintf(nom, sizeof nom, "%s", ancien(29 * JOURS - HEURES, 10));
++	(void)ancien(28 * JOURS, 10);
++	(void)snprintf(nom, sizeof nom, "%s", ancien(28 * JOURS - HEURES, 10));
 +	(void)snprintf(dernier, sizeof dernier, "%s", ancien(-HEURES, JOURNAL_DETAIL_FICHIER));
 +	VERIFIE(close(open(chemin("k.log.2026-12-28"), O_WRONLY | O_CREAT, 0600)) == 0);
 +	VERIFIE(close(open(chemin("k.log.20200101T000000Zx"), O_WRONLY | O_CREAT, 0600)) == 0);
@@ -857,6 +858,10 @@ index bde4189..1b22d12 100644
 +		VERIFIE(!journal_detail_veiller(0, &err));
 +	}
 +	VERIFIE_ENTIERS(gardes(&poids, dernier), 3);
++	// Un seul fichier daté de plus d'un jour dans le futur : l'horloge a reculé, tous les âges sont faux.
++	(void)ancien(-JOURS - HEURES, 10);
++	VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == 0);
 +
 +	// Retour à une autre forme, ou plus rien : tout part.
 +	VERIFIE(journal_detail_ouvrir(un, false, &err) && err.texte[0] == '\0');
@@ -904,7 +909,7 @@ index bde4189..1b22d12 100644
 +}
 +
 +// Deux mois de marche, une ligne toutes les six heures : après chaque passage d'une minute, aucune ligne
-+// n'a 30 jours, et toutes celles des 28 derniers jours sont là. Puis l'horloge saute.
++// n'a plus de 28 jours, et toutes celles des 27 derniers jours sont là. Puis l'horloge saute.
 +static void essai_detail_durees(void)
 +{
 +	enum { PAS = 6 * HEURES, TOURS = 60 * 4 };
@@ -919,13 +924,13 @@ index bde4189..1b22d12 100644
 +		// Chaque ligne a le même poids, et les plus vieilles partent d'abord : leur nombre dit l'âge.
 +		(void)gardes(&poids, dernier);
 +		int lignes = (int)(poids / (HEURE + 7));
-+		VERIFIE(poids % (HEURE + 7) == 0 && lignes * PAS < 30 * JOURS);
-+		VERIFIE(lignes == k + 1 || lignes * PAS >= 28 * JOURS);
++		VERIFIE(poids % (HEURE + 7) == 0 && lignes * PAS <= 28 * JOURS);
++		VERIFIE(lignes == k + 1 || lignes * PAS >= 27 * JOURS);
 +	}
 +	decalage -= JOURS / 2; // une demi-journée en arrière : rien n'est perdu
 +	VERIFIE(!journal_detail_veiller(0, &err));
 +	(void)gardes(&poids, dernier);
-+	VERIFIE(poids / (HEURE + 7) * PAS >= 28 * JOURS);
++	VERIFIE(poids / (HEURE + 7) * PAS >= 27 * JOURS);
 +	decalage -= 40 * JOURS; // l'âge des lignes n'est plus connu : tout part, et le journal continue
 +	VERIFIE(!journal_detail_veiller(0, &err));
 +	journal_detail("%06d", 1);
@@ -938,7 +943,65 @@ index bde4189..1b22d12 100644
 +	decalage = 0;
 +}
 +
-@@ -603,0 +884,3 @@ int main(void) // nodiscard: non, point d'entrée du programme
++// Première ligne (son numéro) de chaque fichier gardé : la plus petite est la plus vieille ligne du disque.
++[[nodiscard]] static int plus_vieille(int sinon)
++{
++	DIR *d = opendir(dossier);
++	VERIFIE(d != nullptr);
++	const struct dirent *f;
++	while (d != nullptr && (f = readdir(d)) != nullptr) {
++		char ligne[HEURE + 8] = "";
++		int fd = strncmp(f->d_name, "k.log.", 6) == 0 ? open(chemin(f->d_name), O_RDONLY) : -1;
++		if (fd >= 0) {
++			if (read(fd, ligne, HEURE + 7) == HEURE + 7) {
++				int k = (int)strtol(ligne + HEURE, nullptr, 10);
++				sinon = k < sinon ? k : sinon;
++			}
++			close(fd);
++		}
++	}
++	if (d != nullptr) {
++		closedir(d);
++	}
++	return sinon;
++}
++
++// L'horloge recule après quatre semaines et reste fausse : l'âge vrai d'une ligne, compté en tours, ne
++// passe jamais 30 jours. Le recul tombe à différents moments de la vie du fichier ouvert.
++static void essai_detail_recul(void)
++{
++	enum { PAS = 6 * HEURES, PAR_JOUR = JOURS / PAS, AVANT = 28 * PAR_JOUR, TOURS = AVANT + 35 * PAR_JOUR };
++	static const int RECULS[] = {24, 30, 36, 42, 48, 54, 72, 7 * 24, 10 * 24, 19 * 24 + 12, 27 * 24}; // heures
++	struct erreur err;
++	off_t poids;
++	char dernier[64];
++	for (size_t r = 0; r < sizeof RECULS / sizeof *RECULS; r++) {
++		for (int phase = 0; phase < PAR_JOUR; phase++) {
++			int pire = 0;
++			VERIFIE(journal_detail_ouvrir(chemin("k.log"), true, &err));
++			for (int k = 0; k < TOURS; k++) {
++				journal_detail("%06d", k);
++				decalage += PAS;
++				if (k == AVANT + phase) {
++					decalage -= (time_t)RECULS[r] * HEURES;
++				}
++				VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++				int age = k + 1 - plus_vieille(k + 1);
++				pire = age > pire ? age : pire;
++			}
++			if (pire > 30 * PAR_JOUR) {
++				printf("recul de %d h : une ligne reste %d h\n", RECULS[r], pire * 24 / PAR_JOUR);
++			}
++			VERIFIE(pire <= 30 * PAR_JOUR);
++			VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++			VERIFIE_ENTIERS(gardes(&poids, dernier), 0);
++			decalage = 0;
++		}
++	}
++}
++
+@@ -603,0 +944,4 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_detail);
 +	ESSAI(essai_detail_garde);
 +	ESSAI(essai_detail_durees);
++	ESSAI(essai_detail_recul);

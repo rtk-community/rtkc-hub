@@ -355,18 +355,22 @@ def essai(h, racine, url, fc):
     def dit(page):
         return brut(h.port, 'GET', page)[2].decode()
 
-    recent, vieux = [date(-1), date(-28)], [date(-31), date(-400), date(5)]
+    recent, vieux = [date(-1), date(-27)], [date(-28.1), date(-31), date(-400)]
     poser('journal-detaille.log', *recent, *vieux)
     nb = appels()
     verifier(choisir('always') and en_service() == permanent and appels() == nb + 1,
              'en permanence : écrit et rechargé aussitôt')
-    verifier(restes() == sorted(recent), f'en permanence : ne restent que les fichiers de moins de 30 jours : {restes()}')
+    verifier(restes() == sorted(recent), f'en permanence : ne restent que les fichiers ouverts il y a moins de 28 jours : {restes()}')
     verifier('30 jours au plus, puis effacées' in dit('/vie-privee') and '30 jours au plus, puis les efface' in dit('/rover'),
              'en permanence : les deux pages publiques donnent la durée')
     verifier('30 days at most, then erased' in dit('/vie-privee?lang=en') and '30 days at most, then erases' in dit('/rover?lang=en'),
              'et en anglais')
     nb = appels()
     verifier(choisir('always') and appels() == nb and restes() == sorted(recent), 'même choix : rien ne bouge')
+    poser(date(5))
+    verifier(recharger()[0] == 200 and en_service() == permanent and restes() == [],
+             "un fichier daté du futur (l'horloge a reculé) : tous les âges sont faux, tout est effacé")
+    poser(*recent)
     verifier(choisir('24h') and en_service() == allume and restes() == [], 'de la permanence aux 24 h : tout est effacé')
     poser('journal-detaille.log')
     verifier(choisir('always') and en_service() == permanent and restes() == [], 'des 24 h à la permanence : de même')

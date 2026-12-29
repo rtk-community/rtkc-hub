@@ -658,10 +658,11 @@ static const char *dans(const mh_config *cfg, const char *nom, char p[static 409
 }
 
 /* Le hub efface lui-même ce que le réglage ne permet pas : le caster peut être arrêté. `reste` : lettres des
- * fichiers attendus après le ménage, a pour celui des 24 h, puis dans l'ordre d'AGES (en heures). */
-static void menage(const mh_config *cfg, mh_detail d, const char *reste)
+ * fichiers attendus après le ménage, a pour celui des 24 h, puis dans l'ordre d'AGES (en heures) ; le dernier
+ * est daté de `plus_tard` heures dans le futur. */
+static void menage(const mh_config *cfg, mh_detail d, int plus_tard, const char *reste)
 {
-	static const int AGES[] = {-365 * 24, -31 * 24, -29 * 24, 0, 12, 3 * 24};
+	const int AGES[] = {-365 * 24, -31 * 24, -28 * 24 - 1, -27 * 24, 0, 12, plus_tard};
 	enum { DATES = sizeof AGES / sizeof *AGES };
 	static const char *const AUTRES[] = {"caster.yaml", "journal-detaille.log.gz", "journal-detaille.logs",
 					     "journal-detaille.log.20261301T000000Z.x", "journal-detaille.log.2026"};
@@ -686,14 +687,44 @@ static void menage(const mh_config *cfg, mh_detail d, const char *reste)
 		assert(unlink(dans(cfg, AUTRES[i], p)) == 0);
 }
 
+/* Caster arrêté après quatre semaines de journal, puis l'horloge recule et reste fausse de `recul` heures : le
+ * hub passe toutes les six heures, et aucune ligne n'a plus de 30 vrais jours. Le fichier ouvert l'est depuis
+ * `depuis` heures. */
+static void menage_recul(const mh_config *cfg, int recul, int depuis)
+{
+	enum { JOURS = 28 };
+	char noms[JOURS][64], p[4096];
+	const time_t t = time(nullptr);
+	for (int i = 0; i < JOURS; i++) {
+		char h[17];
+		assert(journal_heure(t - (i * 24 + depuis) * 3600, h));
+		snprintf(noms[i], sizeof *noms, "%s.%s", MH_JOURNAL_FICHIER, h);
+		FILE *f = fopen(dans(cfg, noms[i], p), "w");
+		assert(f && fclose(f) == 0);
+	}
+	for (int k = 0; k < 40 * 24; k += 6) {
+		assert(mh_caster_journal_menage(cfg, MH_DETAIL_PERMANENT, t + (k - recul) * 3600) == 0);
+		for (int i = 0; i < JOURS; i++)
+			assert(k + i * 24 + depuis <= 30 * 24 || access(dans(cfg, noms[i], p), F_OK) != 0);
+	}
+	for (int i = 0; i < JOURS; i++)
+		assert(access(dans(cfg, noms[i], p), F_OK) != 0);
+}
+
 static void menage_journal(void)
 {
 	char d[] = "/tmp/mh-journal-XXXXXX";
 	assert(mkdtemp(d));
 	const mh_config cfg = {.caster_config_dir = d};
-	menage(&cfg, MH_DETAIL_ETEINT, "");
-	menage(&cfg, MH_DETAIL_24H, "a");
-	menage(&cfg, MH_DETAIL_PERMANENT, "def");
+	menage(&cfg, MH_DETAIL_ETEINT, 23, "");
+	menage(&cfg, MH_DETAIL_24H, 23, "a");
+	menage(&cfg, MH_DETAIL_PERMANENT, 23, "efgh");
+	menage(&cfg, MH_DETAIL_PERMANENT, 25, ""); /* l'horloge a reculé : plus aucun âge n'est sûr */
+	menage(&cfg, MH_DETAIL_PERMANENT, 72, "");
+	static const int RECULS[] = {0, 24, 36, 48, 72, 10 * 24, 27 * 24};
+	for (size_t i = 0; i < sizeof RECULS / sizeof *RECULS; i++)
+		for (int depuis = 0; depuis < 24; depuis += 6)
+			menage_recul(&cfg, RECULS[i], depuis);
 	assert(rmdir(d) == 0);
 	assert(mh_caster_journal_menage(&cfg, MH_DETAIL_ETEINT, time(nullptr)) == 0); /* pas de dossier */
 }

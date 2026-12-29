@@ -98,17 +98,22 @@ client il ne garde que le **réseau** (/24 en IPv4, /48 en IPv6, jamais le port)
 | | « Entières pendant 24 h » | « Entières, en permanence » |
 | --- | --- | --- |
 | Fin | revient tout seul à « Réduites » au bout de 24 h | reste jusqu'au prochain changement |
-| Une ligne est gardée | 24 h au plus | 28 à 29 jours, jamais plus de 30 |
+| Une ligne est gardée | 24 h au plus | 27 à 28 jours |
 | Place sur le disque | 16 Mio, puis plus rien ne s'écrit | 256 Mio, puis les plus vieilles lignes partent |
 | Caster ou conteneur redémarré | effacé, un fichier neuf commence dans la minute | gardé, l'écriture continue |
 
 En permanence :
 
-- Sur un réseau très chargé, les 256 Mio peuvent se remplir avant 28 jours : les lignes durent alors moins.
+- Sur un réseau très chargé, les 256 Mio peuvent se remplir avant 27 jours : les lignes durent alors moins.
 - Si le caster **et** le Hub restent arrêtés, rien ne s'efface pendant ce temps ; ce qui a dépassé la durée
   part dès que l'un des deux redémarre.
-- Une horloge fausse de plus d'un jour peut faire effacer tout ce journal : quand l'âge d'une ligne n'est
-  pas sûr, elle est effacée.
+- **La durée suppose une horloge juste** (heure réglée par le réseau) :
+  - si l'horloge recule de plus de deux jours, l'âge des lignes n'est plus sûr : tout ce journal est effacé ;
+  - si elle recule de moins, cela peut ne pas se voir : une ligne reste alors 30 jours au plus ;
+  - si elle avance, des lignes sont effacées trop tôt ;
+  - si le serveur reste éteint et repart avec une date déjà passée, le temps de l'arrêt n'est pas compté :
+    rien ne permet de le voir, et des lignes restent d'autant plus longtemps. De même si l'horloge recule
+    un peu, plusieurs fois.
 - La sauvegarde du Hub n'emporte pas ces fichiers. Elle emporte le réglage : restaurer une base où il était
   sur « en permanence » le rallume.
 - Avant de revenir à une version plus ancienne du Hub, choisissez « Réduites » : elle ne connaît pas ces

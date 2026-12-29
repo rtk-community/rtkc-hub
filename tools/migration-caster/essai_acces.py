@@ -768,14 +768,14 @@ def journal_permanent(travail, proc):
     avant = (dossier / garde).read_text()
     cible = dossier / "ailleurs"
     cible.write_text("intact\n")
-    for nom in (date(-400), date(-31), date(-29.1), date(2), "detail.log"):
+    for nom in (date(-400), date(-31), date(-28.1), "detail.log"):
         poser(nom)
     (dossier / date(-3)).symlink_to(cible)
     poser(jeune := date(-20))
     suite = s.lancer(str(racine / "build/test/caster"), [], travail, [("caster.yaml", permanent)], s.PORT)
     try:
         s.verifie(suite.poll() is None, "redémarré")
-        s.verifie(restes() == sorted([jeune, garde]), f"au retour : trop vieux, futur et lien effacés : {restes()}")
+        s.verifie(restes() == sorted([jeune, garde]), f"au retour : trop vieux et lien effacés : {restes()}")
         s.verifie(cible.read_text() == "intact\n", "un lien n'est pas suivi")
         b2 = [base("127.0.0.50", "BASE2", "mdp-essai-deux")]
         b2[0].sendall(s.trame(1005, 19))
@@ -792,6 +792,14 @@ def journal_permanent(travail, proc):
         poser(jeune)
         recharger(reduit)
         s.verifie(restes() == [], "« Réduites » : tout est effacé tout de suite")
+        poser(jeune)
+        poser(date(3))
+        recharger(permanent)
+        noms = restes()
+        s.verifie(len(noms) == 1 and noms[0] not in (jeune, date(3)) and "position exacte" not in (dossier / noms[0]).read_text(),
+                  f"un fichier daté du futur (l'horloge a reculé) : tous les âges sont faux, tout est effacé : {noms}")
+        recharger(reduit)
+        s.verifie(restes() == [], "de nouveau « Réduites »")
         a.sendall(s.gga_vbs(46.3456789, 4.8765432))
         time.sleep(1)
         s.verifie(restes() == [] and "46.345" not in s.journal(travail), "et plus rien de précis ne s'écrit")

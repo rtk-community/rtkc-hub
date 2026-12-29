@@ -1782,33 +1782,39 @@ static bool journal_heure(time_t t, char h[static 17])
 	return gmtime_r(&t, &tm) && strftime(h, 17, "%Y%m%dT%H%M%SZ", &tm) == 16;
 }
 
-size_t mh_caster_journal_menage(const mh_config *cfg, mh_detail d, time_t maintenant)
+/* Suffixe d'un fichier gardé ; nullptr pour tout autre nom. */
+static const char *journal_date(const char *x)
 {
 	static const char forme[] = "00000000T000000Z";
 	static const size_t nom = sizeof MH_JOURNAL_FICHIER - 1;
+	if (strncmp(x, MH_JOURNAL_FICHIER ".", nom + 1) != 0 || strlen(x + nom + 1) != sizeof forme - 1)
+		return nullptr;
+	const char *h = x + nom + 1;
+	for (size_t i = 0; forme[i]; i++)
+		if (forme[i] == '0' ? h[i] < '0' || h[i] > '9' : h[i] != forme[i])
+			return nullptr;
+	return h;
+}
+
+size_t mh_caster_journal_menage(const mh_config *cfg, mh_detail d, time_t maintenant)
+{
 	char vieux[17], futur[17];
-	bool permis = d == MH_DETAIL_PERMANENT && journal_heure(maintenant - 30 * 86400, vieux) &&
+	bool permis = d == MH_DETAIL_PERMANENT && journal_heure(maintenant - 28 * 86400, vieux) &&
 		      journal_heure(maintenant + 86400, futur);
 	DIR *dir = opendir(cfg->caster_config_dir);
 	if (!dir)
 		return errno == ENOENT ? 0 : 1;
 	size_t refus = 0;
 	const struct dirent *e;
+	while (permis && (e = readdir(dir))) {
+		const char *h = journal_date(e->d_name);
+		permis = !h || strcmp(h, futur) <= 0;
+	}
+	rewinddir(dir);
 	while ((e = readdir(dir))) {
-		const char *x = e->d_name;
-		if (strncmp(x, MH_JOURNAL_FICHIER, nom) != 0)
+		const char *x = e->d_name, *h = journal_date(x);
+		if (h ? permis && strcmp(h, vieux) > 0 : d == MH_DETAIL_24H || strcmp(x, MH_JOURNAL_FICHIER) != 0)
 			continue;
-		const char *h = x + nom + 1;
-		if (!x[nom]) {
-			if (d == MH_DETAIL_24H)
-				continue;
-		} else {
-			bool date = x[nom] == '.' && strlen(h) == sizeof forme - 1;
-			for (size_t i = 0; date && forme[i]; i++)
-				date = forme[i] == '0' ? h[i] >= '0' && h[i] <= '9' : h[i] == forme[i];
-			if (!date || (permis && strcmp(h, vieux) > 0 && strcmp(h, futur) <= 0))
-				continue;
-		}
 		if (unlinkat(dirfd(dir), x, 0) != 0 && errno != ENOENT)
 			refus++;
 	}

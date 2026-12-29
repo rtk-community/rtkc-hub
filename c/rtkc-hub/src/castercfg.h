@@ -59,9 +59,10 @@ NODISCARD bool mh_caster_pending(const mh_config *cfg);
 NODISCARD int mh_caster_bloc_journal(const char *yaml, size_t n, mh_detail d, mh_buf *out);
 /* Journal détaillé demandé dans Vigie et encore en vigueur (mh_detail), ou -1 (base). */
 NODISCARD int mh_caster_detail(mh_db *db);
-/* Efface les fichiers de ce journal que `d` ne permet pas : ceux d'une autre forme, et ceux qui passent 30
- * jours. Le caster le fait lui-même ; ceci vaut aussi quand il est arrêté. Rend le nombre d'effacements
- * refusés. */
+/* Efface les fichiers de ce journal que `d` ne permet pas : ceux d'une autre forme, ceux ouverts il y a 28
+ * jours ou plus (une ligne n'en passe ainsi pas 30, même si l'horloge a reculé de deux jours), et tous si l'un
+ * d'eux est daté de plus d'un jour dans le futur : l'horloge a reculé, plus aucun âge n'est sûr. Le caster
+ * le fait lui-même ; ceci vaut aussi quand il est arrêté. Rend le nombre d'effacements refusés. */
 NODISCARD size_t mh_caster_journal_menage(const mh_config *cfg, mh_detail d, time_t maintenant);
 /* castercfg::sync : 1 si rechargé, 0 si rien à faire, -1 et le message dans err. */
 /* Faux si le dernier passage n'a pas pu régénérer rover.auth (l'ancien reste en service). */
