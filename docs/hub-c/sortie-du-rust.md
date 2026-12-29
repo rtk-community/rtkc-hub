@@ -103,7 +103,7 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
 | `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | tâche « Chaînes complètes » (dimanche) |
 | `verif-integration` | 33 essais d'intégration du Rust rejoués contre le C | non | **jeu absent de cette copie** (voir « À faire ») | à la main |
-| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** | à la main (`make valgrind`) |
+| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** ; 8 réponses de `valgrind-survey` sont celles du C (LISEZ-MOI du jeu) | à la main (`make valgrind`) |
 | `compare` (9 outils : jetons, MFA, courriel, JSON, caster, rovers, mises à jour, rapports, surveillance) | au bit près contre `oracle/` | oui | non | à la main |
 | `compare-qc`, `compare-qc-service` | contrôle qualité | oui | non | à la main |
 | `compare-transform` | relais transformateur | oui | **oui : `compare-transform-fige`** (même nombre de cas) | à la main ; le figé dans `make check` |
