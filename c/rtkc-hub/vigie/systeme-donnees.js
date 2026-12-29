@@ -25,12 +25,12 @@
     fr: {
       titre: "Données", desc: "Le hub garde certaines données pour faire fonctionner le réseau. Cette page détaille les collectes facultatives et les durées de conservation.",
       gardees: "Données gardées", rien: "aucun réglage allumé ici", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
-      garde: "Statistiques, envois d’alerte et journaux", journalAcces: "Journal des connexions", totaux: "Totaux par jour", journalDns: "Journal DNS",
+      garde: "Statistiques, envois d’alerte et journaux", journalAcces: "Journal des connexions", totaux: "Totaux par jour", journalDns: "Journal DNS", demandesIa: "Demandes à l’assistant IA",
       bilan: function (n) { return "Le plafond de conservation des données avec identifiant est de " + n + " jours."; },
       pasLu: "Une partie des réglages n’a pas pu être lue.",
       active: "activé", coupe: "coupé", deuxPoints: " : ", parDefaut: "Désactivé par défaut", perso: " Donnée personnelle : si vous l’allumez, indiquez-le dans votre politique de confidentialité.",
       journal: "Journal des bases", journalX: "Note qui a validé la position de référence d’une base et qui a changé son état (fiche de la base, « Historique »). Le couper efface ce qui a été noté.",
-      prevenir: "Prévenir le propriétaire", prevenirX: "Permet d’envoyer un courriel au propriétaire d’une base, à la main ou sur alerte. Au plus un message par heure et par base. Permet aussi le rappel d’accord pour la météo (Réseau › Météo et ionosphère) : un courriel par propriétaire, au plus un tous les 7 jours.",
+      prevenir: "Prévenir le propriétaire", prevenirX: "Permet d’envoyer un courriel au propriétaire d’une base, à la main ou sur alerte. Au plus un message par heure et par base. Avec un service météo extérieur, permet aussi le rappel d’accord (Réseau › Météo et ionosphère) : un courriel par propriétaire, au plus un tous les 7 jours.",
       duree: "Durée de conservation", dureeX: "Plafond de tout ce qui porte un identifiant : adresses de connexion, journal des bases, alertes, historiques. Au-delà, c’est effacé au passage de la purge, chaque heure.",
       dureeL: "Durée (jours)", entre: function (m) { return "Entre 1 et " + m + " jours."; }, auPlus: function (m) { return m + " jours au plus"; },
       trop: function (v, m) { return v + " jours, c’est trop : " + m + " jours au plus."; }, pasNombre: function (m) { return "Un nombre entier de jours, entre 1 et " + m + "."; },
@@ -89,12 +89,12 @@
     en: {
       titre: "Data", desc: "The hub keeps some data to run the network. This page lists optional data collection and retention periods.",
       gardees: "Data kept", rien: "no setting is on here", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
-      garde: "Statistics, alert deliveries and logs", journalAcces: "Connection log", totaux: "Daily totals", journalDns: "DNS log",
+      garde: "Statistics, alert deliveries and logs", journalAcces: "Connection log", totaux: "Daily totals", journalDns: "DNS log", demandesIa: "AI assistant requests",
       bilan: function (n) { return "Data with an identifier is kept for up to " + n + " days."; },
       pasLu: "Some settings could not be read.",
       active: "on", coupe: "off", deuxPoints: ": ", parDefaut: "Off by default", perso: " Personal data: if you turn it on, say so in your privacy policy.",
       journal: "Base log", journalX: "Records who approved a base’s reference position and who changed its state (base page, “History”). Turning it off erases what was recorded.",
-      prevenir: "Notify the owner", prevenirX: "Allows an email to the owner of a base, by hand or on an alert. At most one message an hour per base. Also allows the weather consent reminder (Network › Weather and ionosphere): one email per owner, at most one every 7 days.",
+      prevenir: "Notify the owner", prevenirX: "Allows an email to the owner of a base, by hand or on an alert. At most one message an hour per base. With an outside weather service, also allows the consent reminder (Network › Weather and ionosphere): one email per owner, at most one every 7 days.",
       duree: "Retention period", dureeX: "Ceiling for everything that carries an identifier: sign-in addresses, base log, alerts, history. Beyond that, it is erased by the purge, every hour.",
       dureeL: "Period (days)", entre: function (m) { return "Between 1 and " + m + " days."; }, auPlus: function (m) { return m + " days at most"; },
       trop: function (v, m) { return v + " days is too long: " + m + " days at most."; }, pasNombre: function (m) { return "A whole number of days, between 1 and " + m + "."; },
@@ -425,13 +425,14 @@
     return S.durees(lg, r) + '<div class="liens-garde">' +
       '<a href="rovers-comptes.html#rc-journal">' + x.journalAcces + " · " + jours(r.journal && r.journal.days) + "</a>" +
       '<a href="rovers-comptes.html#rc-totaux">' + x.totaux + " · " + totaux + "</a>" +
-      '<a href="dns-repartition.html#dns-journal">' + x.journalDns + " · " + jours(dns && dns.journal_jours) + "</a></div>";
+      '<a href="dns-repartition.html#dns-journal">' + x.journalDns + " · " + jours(dns && dns.journal_jours) + "</a>" +
+      '<a href="agents.html#ia-garde-carte">' + x.demandesIa + " · " + jours(r.demandesIa && r.demandesIa.days) + "</a></div>";
   }
   function lireDurees(api, me) {
     return Promise.all([S.lireEtat(api, "/api/v1/stats/retention"), S.lireEtat(api, "/api/v1/alert-deliveries/settings"),
       S.lireEtat(api, "/api/v1/rover-access/journal"), S.lireEtat(api, "/api/v1/rover-access/usage-daily"),
-      S.lireEtat(api, "/api/v1/dns/repartition/settings")]).then(function (r) {
-      return { me: me, garde: r[0], envoisReglage: r[1], journal: r[2], totaux: r[3], dns: r[4] };
+      S.lireEtat(api, "/api/v1/dns/repartition/settings"), S.lireEtat(api, "/api/v1/ai/requests/settings")]).then(function (r) {
+      return { me: me, garde: r[0], envoisReglage: r[1], journal: r[2], totaux: r[3], dns: r[4], demandesIa: r[5] };
     });
   }
   function brancherConservation(main, d, outils) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Interface Vigie du hub C : éléments communs des pages « Alertes », « Rapports », « Agents IA » et
+// Interface Vigie du hub C : éléments communs des pages « Alertes », « Rapports », « Assistant IA » et
 // « Statistiques ». Composants (balisage exact) :
 // en-tête de page, panneau, ligne clé-valeur, pastilles de choix, barres, chiffre clé, ligne de
 // liste du téléphone, constat, états sans donnée (alertes-etats-vides.html, stats-etats-vides.html)

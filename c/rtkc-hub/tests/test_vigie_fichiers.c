@@ -206,16 +206,31 @@ int main(void)
 				}
 			}
 		}
-		/* meteo.js : une seule exception, l'adresse que l'interrupteur d'ensemble pose quand aucune n'est réglée.
-		 * C'est un réglage envoyé au hub (qui, lui, appelle la source), jamais une ressource que la page charge
-		 * ni un lien ; écrite une seule fois. Toute autre adresse dans ce fichier reste refusée. */
-		if (!strcmp(f->nom, "meteo.js")) {
-			static const char POSEE[] = "var ADRESSE_EN_LIGNE = \"https://api.open-meteo.com/v1/forecast?";
-			char *a = strstr(t, POSEE);
-			CHECK(a != nullptr);
-			if (a != nullptr) {
-				memset(a, ' ', sizeof POSEE - 1);
-				CHECK(strstr(t, POSEE) == nullptr);
+		/* agents.js (« Assistant IA ») : des adresses d'exemple et d'aide, écrites en toutes lettres pour la
+		 * personne, en français et en anglais, et la comparaison du protocole de la page. Chaque phrase est
+		 * imposée, présente une seule fois et effacée ici ; aucune n'est un lien ni une ressource. Toute autre
+		 * adresse dans ce fichier reste refusée. */
+		if (!strcmp(f->nom, "agents.js")) {
+			static const char *const PHRASES[] = {
+				"pas « localhost ». Exemple : http://192.168.1.20:11434/v1\"",
+				"not “localhost”. Example: http://192.168.1.20:11434/v1\"",
+				"donnée par ce fournisseur. Exemple : https://api.exemple.fr/v1\"",
+				"given by this provider. Example: https://api.example.com/v1\"",
+				"\"elle doit ressembler à http://192.168.1.20:11434/v1 ou https://api.exemple.fr/v1\"",
+				"\"it must look like http://192.168.1.20:11434/v1 or https://api.example.com/v1\"",
+				"https: \"elle doit commencer par https://\"",
+				"https: \"it must start with https://\"",
+				"(HUB_URL) y commence par https:// ; http:// n’est accepté que si l’outil tourne sur l’ordinateur du hub.\"",
+				"(HUB_URL) there starts with https://; http:// is only accepted when the tool runs on the hub’s own computer.\"",
+				"if (location.protocol !== \"https:\" && ",
+			};
+			for (size_t k = 0; k < sizeof PHRASES / sizeof PHRASES[0]; k++) {
+				char *p = strstr(t, PHRASES[k]);
+				CHECK(p != nullptr);
+				if (p != nullptr) {
+					memset(p, ' ', strlen(PHRASES[k]));
+					CHECK(strstr(t, PHRASES[k]) == nullptr);
+				}
 			}
 		}
 		CHECK(strstr(t, "http:") == nullptr && strstr(t, "https:") == nullptr);

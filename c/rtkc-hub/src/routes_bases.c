@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ai_contexte.h"
 #include "banc.h"
 #include "comptes.h"
 #include "json.h"
@@ -15,6 +16,7 @@
 #include "routes_near.h"
 #include "outils_routes.h"
 #include "routes.h"
+#include "routes_search.h"
 #include "score_base.h"
 #include "sql_bases.h"
 
@@ -136,6 +138,47 @@ static void bases_droits(mh_ctx *c, mh_db *db, const mh_user *u, const mh_qfield
 		4, v, nullptr));
 }
 
+/* Filtres d'un compte IA : comme pour la recherche, une base n'est ni rendue ni comptée parce qu'un texte
+ * masqué contient la question. Écrit dans `noms` (text[]) les bases dont le nom ou l'identifiant lisible la
+ * contient ; 0, ou -1 et l'erreur écrite. */
+static int bases_visibles(mh_ctx *c, mh_db *db, const mh_qfield *terme, const mh_qfield *banc, mh_buf *noms)
+{
+	size_t n = 0;
+	char *p = banc->present ? mh_ai_texte_proteger(banc->s, banc->len, &n, nullptr) : nullptr;
+	bool cache = banc->present && (!p || n != banc->len || memcmp(p, banc->s, n) != 0);
+	free(p);
+	mh_buf q;
+	mh_buf_init(&q, 0);
+	mh_recherche_minuscules(terme->present ? terme->s : "", terme->present ? terme->len : 0, &q);
+	mh_buf_puts(&q, "");
+	PGresult *r = mh_q(db, "SELECT mountpoint, COALESCE(identifier, '') FROM bases", 0, nullptr, nullptr);
+	size_t nb = mh_db_ok(r) ? (size_t)PQntuples(r) : 0, k = 0;
+	char **v = calloc(nb + 1, sizeof *v);
+	size_t *l = calloc(nb + 1, sizeof *l);
+	int rc = -1;
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		goto fin;
+	}
+	for (int i = 0; v && l && !cache && !mh_buf_failed(&q) && i < (int)nb; i++)
+		if (mh_recherche_visible(PQgetvalue(r, i, 0), q.data) || mh_recherche_visible(PQgetvalue(r, i, 1), q.data)) {
+			v[k] = PQgetvalue(r, i, 0);
+			l[k++] = strlen(PQgetvalue(r, i, 0));
+		}
+	if (v && l)
+		mh_pg_text_array(v, l, k, noms);
+	if (!v || !l || mh_buf_failed(&q) || mh_buf_failed(noms))
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+	else
+		rc = 0;
+fin:
+	PQclear(r);
+	free(v);
+	free(l);
+	mh_buf_free(&q);
+	return rc;
+}
+
 /* GET /api/v1/bases?origin&state&q&qc&bench&limit&offset ou ?rights=owners|owner|rover */
 void mh_h_bases_list(mh_ctx *c)
 {
@@ -143,6 +186,8 @@ void mh_h_bases_list(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
+	mh_buf noms;
+	mh_buf_init(&noms, 0);
 	mh_qfield q[NQ_BASES] = {[ORIGINE] = {.name = "origin", .type = MH_Q_STR},
 			     [ETAT] = {.name = "state", .type = MH_Q_STR},
 			     [TERME] = {.name = "q", .type = MH_Q_STR},
@@ -173,17 +218,22 @@ void mh_h_bases_list(mh_ctx *c)
 	o = o < 0 ? 0 : o;
 	mh_i64s(l, lim);
 	mh_i64s(o, off);
-	const char *v[8] = {q[ORIGINE].present ? q[ORIGINE].s : nullptr, q[ETAT].present ? q[ETAT].s : nullptr,
-			    q[TERME].present ? q[TERME].s : nullptr, q[QC].present ? (q[QC].b ? "true" : "false") : nullptr,
-			    q[BANC].present ? q[BANC].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off};
+	bool choix = u.agent && (q[TERME].present || q[BANC].present);
+	if (choix && bases_visibles(c, db, &q[TERME], &q[BANC], &noms) != 0)
+		goto done;
+	const char *v[9] = {q[ORIGINE].present ? q[ORIGINE].s : nullptr, q[ETAT].present ? q[ETAT].s : nullptr,
+			    q[TERME].present && !choix ? q[TERME].s : nullptr, q[QC].present ? (q[QC].b ? "true" : "false") : nullptr,
+			    q[BANC].present ? q[BANC].s : nullptr, u.role == MH_ROLE_OWNER ? owner : nullptr, lim, off,
+			    choix ? noms.data : nullptr};
 	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
-	json_t *lv = mh_json_cell(c, mh_q(db, SQL_BASES_LIST, 8, v, nullptr));
+	json_t *lv = mh_json_cell(c, mh_q(db, SQL_BASES_LIST, 9, v, nullptr));
 	if (lv && mh_near_joindre_ou_liberer(c, db, lv, nullptr) == 0)
 		mh_score_repondre(c, db, lv, MH_SCORE_ITEMS, nullptr);
 done:
 	mh_qfields_free(q, NQ_BASES);
 	mh_user_free(&u);
 out:
+	mh_buf_free(&noms);
 	mh_db_release(c->app->db, db);
 }
 

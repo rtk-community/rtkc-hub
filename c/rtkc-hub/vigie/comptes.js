@@ -5,26 +5,28 @@
 //   chaque propriétaire), GET /api/v1/roles (droits de chaque rôle), GET /api/v1/auth/totp et
 //   POST /api/v1/auth/totp/… (double vérification du compte connecté), POST /api/v1/me/password,
 //   GET /api/v1/me/sessions et DELETE /api/v1/me/sessions/{id} (appareils connectés), GET/PATCH
-//   /api/v1/me/channels (mes notifications), GET/POST/DELETE /api/v1/agents (comptes
-//   IA), GET /api/v1/agent/proposals?status=pending et POST …/approve|reject (propositions) ;
+//   /api/v1/me/channels (mes notifications) ;
 //   propres au hub C : GET/POST /api/v1/account-invitations, POST …/{id}/revoke (invitations par
 //   lien à usage unique), GET /api/v1/users/last-seen (dernière venue, arrondie au jour).
 // Fonctions reprises de la page « Comptes » : création d'un compte (« Inviter une
 // personne »), modification (courriel, rôle, actif, mot de passe), retrait de la double
-// vérification, suppression, mot de passe et double vérification du compte connecté, comptes IA
-// (création, révocation) ; les fenêtres de dialogue reprennent celle.
+// vérification, suppression, mot de passe et double vérification du compte connecté. Les comptes
+// des IA extérieures sont sur la page « Assistant IA » (agents.html#exterieures).
 /* global Vigie, Systeme */
 (function () {
   "use strict";
   var S = Systeme;
   var ROLES = ["admin", "operator", "owner", "viewer"];
-  // Onglets de la page, dans l'adresse (« comptes.html#ia ») : un onglet montre seulement son contenu.
-  var ONGLETS = ["personnes", "roles", "ia", "appareils"];
+  // Onglets de la page, dans l'adresse (« comptes.html#roles ») : un onglet montre seulement son contenu.
+  var ONGLETS = ["personnes", "roles", "appareils"];
+  // Les comptes des IA extérieures sont sur la page « Assistant IA » : l'ancienne adresse y mène (un
+  // propriétaire ou un lecteur, qui n'avait pas cet onglet, reste ici, premier onglet).
+  var ANCRE_IA = "#ia", PAGE_IA = "agents.html#exterieures";
   var T = {
     fr: {
       titre: "Comptes et droits", desc: "Qui peut entrer dans le hub, et ce que chacun a le droit de faire. Un propriétaire ne voit que ses bases.",
-      inviter: "Inviter une personne", parties: "Parties des comptes", personnes: "Personnes", personnesInconnu: "La liste des comptes n’a pas pu être lue. La valeur n’est pas zéro : elle n’est pas connue.", roles: "Rôles et droits", ia: "Comptes IA", appareils: "Appareils connectés",
-      rolesInconnus: "Les droits de chaque rôle n’ont pas pu être lus.", iaInconnus: "liste indisponible", propositionsInconnues: "propositions indisponibles",
+      inviter: "Inviter une personne", parties: "Parties des comptes", personnes: "Personnes", personnesInconnu: "La liste des comptes n’a pas pu être lue. La valeur n’est pas zéro : elle n’est pas connue.", roles: "Rôles et droits", appareils: "Appareils connectés",
+      rolesInconnus: "Les droits de chaque rôle n’ont pas pu être lus.",
       appareilsAide: "Appareils connectés à votre compte. Déconnectez ceux que vous ne reconnaissez pas.", appareil: "Appareil", adresse: "Adresse", ouverte: "Connecté le", activite: "Dernière activité",
       appareilDeconnecte: "Appareil déconnecté.", deconnecterN: function (n, ip) { return "Déconnecter : " + n + (ip ? " (" + ip + ")" : ""); },
       nComptes: function (n) { return n + (n > 1 ? " comptes" : " compte"); },
@@ -42,17 +44,11 @@
       gererDv: "Double vérification…", autresDeconnectes: "Les autres appareils sont déconnectés.",
       aucunAutre: "Aucun autre appareil connecté.", listeIndisponible: "Liste des appareils indisponible.",
       monCompte: "Ouvrir « Mon compte »", monCompteX: "Tout votre compte sur une page : mot de passe, double vérification, appareils connectés et notifications.",
-      permet: "Ce que permet chaque rôle", droit: "Droit", oui: "oui", non: "non", sesBases: "ses bases",
-      aRelire: function (n) { return n ? n + (n > 1 ? " propositions à relire" : " proposition à relire") : "aucune proposition à relire"; },
-      iaTexte: "Un compte IA <b>propose</b> ; une personne opérateur ou administrateur <b>accepte ou refuse</b>. Il n’agit jamais seul.",
-      cle: function (id) { return "clé ai1.••••••••" + id.slice(-3); }, droits: "Droits", droitsIa: "voir le réseau, proposer",
-      proposeA: function (h) { return "proposé à " + h; }, refuser: "Refuser", accepter: "Accepter", decide: "Décision enregistrée.",
-      nouveauIa: "Nouveau compte IA", revoquerIa: "Révoquer un compte IA…", aucunIa: "Aucun compte IA.",
+      comptesIa: "Comptes des IA extérieures", permet: "Ce que permet chaque rôle", droit: "Droit", oui: "oui", non: "non", sesBases: "ses bases",
       venueInconnue: "inconnue", venueAide: "jour de la dernière session dans le navigateur (UTC) ; inconnue au-delà de la conservation du hub",
       envoyee: function (q) { return "envoyée le " + q; }, parInvitation: " · invitation", lienUnique: "lien à usage unique",
       gererInv: function (n) { return "Gérer l’invitation de " + n; }, nInvitations: function (n) { return n > 1 ? ", " + n + " invitations" : ", 1 invitation"; },
       aucuneFinie: "Aucune invitation finie.", modifierT: "Modifier un compte", securiteT: "Sécurité et notifications", securiteX: "Double vérification de votre compte et canaux d’alerte pour les bases dont vous êtes propriétaire.",
-      iaGerer: "Jetons des agents IA", iaGererX: "Un compte IA reçoit un jeton à durée limitée ; il ne fait que proposer, un humain accepte ou refuse.",
       invitations: "Invitations", invitationsAide: function (j) { return "Lien à usage unique : la personne choisit son mot de passe. Le hub ne garde que l’empreinte du lien ; une invitation finie est effacée après " + j + " jours."; },
       aucuneInvitation: "Aucune invitation.", etatsInv: { pending: "en attente", used: "utilisée", revoked: "révoquée", expired: "expirée" },
       expire: function (q) { return "valable jusqu’au " + q; }, finie: function (q) { return "finie le " + q; }, revoquer: "Révoquer", revoquerN: function (n) { return "Révoquer l’invitation de " + n; },
@@ -76,9 +72,6 @@
       codesTitre: "Codes de secours", codesTxt: "Chaque code remplace une fois l’application. Gardez-les hors ligne : ils ne seront plus affichés.",
       dvOff: "Double vérification désactivée.", nonDispo: "Sans objet sur ce hub (mode sans connexion).",
       cetAppareil: "cet appareil",
-      nomIa: "Nom", missions: "Missions", echeance: "Échéance du jeton (jours, 1 à 365)", jetonIa: function (n) { return "Jeton du compte IA « " + n + " »"; },
-      jetonTxt: "À déposer dans la configuration de l’agent (variable d’environnement ou fichier 0600), jamais dans une conversation, une adresse ou un dépôt.",
-      revoquer: "Révoquer", revoque: "Compte IA révoqué.", choisir: "Compte IA",
       notifs: "Mes notifications…", notifsT: "Mes notifications", notifsTxt: "Alertes de la surveillance sur les bases dont vous êtes propriétaire, envoyées par courriel, Telegram ou webhook.",
       telegram: "Telegram : identifiant de conversation (chat id)", webhook: "Webhook (adresse https qui reçoit un JSON {text, level, mountpoint, message})",
       sansSmtp: "Aucun serveur de courriel réglé sur le hub : l’adresse est gardée pour plus tard.", sansTelegram: "Aucun robot Telegram réglé sur le hub : seul le webhook sert.",
@@ -88,8 +81,8 @@
     },
     en: {
       titre: "Accounts and rights", desc: "Who can enter the hub, and what each person may do. An owner only sees their own bases.",
-      inviter: "Invite someone", parties: "Account sections", personnes: "People", personnesInconnu: "The account list could not be read. The value is not zero: it is unknown.", roles: "Roles and rights", ia: "AI accounts", appareils: "Signed-in devices",
-      rolesInconnus: "The rights of each role could not be read.", iaInconnus: "list unavailable", propositionsInconnues: "proposals unavailable",
+      inviter: "Invite someone", parties: "Account sections", personnes: "People", personnesInconnu: "The account list could not be read. The value is not zero: it is unknown.", roles: "Roles and rights", appareils: "Signed-in devices",
+      rolesInconnus: "The rights of each role could not be read.",
       appareilsAide: "Devices signed in to your account. Sign out any you do not recognise.", appareil: "Device", adresse: "Address", ouverte: "Signed in on", activite: "Last activity",
       appareilDeconnecte: "Device signed out.", deconnecterN: function (n, ip) { return "Sign out: " + n + (ip ? " (" + ip + ")" : ""); },
       nComptes: function (n) { return n + (n > 1 ? " accounts" : " account"); },
@@ -107,17 +100,11 @@
       gererDv: "Two-step verification…", autresDeconnectes: "Other devices are signed out.",
       aucunAutre: "No other devices signed in.", listeIndisponible: "Device list unavailable.",
       monCompte: "Open “My account”", monCompteX: "Your whole account on one page: password, two-step verification, signed-in devices and notifications.",
-      permet: "What each role allows", droit: "Right", oui: "yes", non: "no", sesBases: "own bases",
-      aRelire: function (n) { return n ? n + (n > 1 ? " proposals to review" : " proposal to review") : "no proposal to review"; },
-      iaTexte: "An AI account <b>proposes</b> ; an operator or administrator <b>accepts or refuses</b>. It never acts alone.",
-      cle: function (id) { return "key ai1.••••••••" + id.slice(-3); }, droits: "Rights", droitsIa: "see the network, propose",
-      proposeA: function (h) { return "proposed at " + h; }, refuser: "Refuse", accepter: "Accept", decide: "Decision saved.",
-      nouveauIa: "New AI account", revoquerIa: "Revoke an AI account…", aucunIa: "No AI account.",
+      comptesIa: "Accounts of outside AIs", permet: "What each role allows", droit: "Right", oui: "yes", non: "no", sesBases: "own bases",
       venueInconnue: "unknown", venueAide: "day of the last browser session (UTC); unknown beyond the hub's retention",
       envoyee: function (q) { return "sent " + q; }, parInvitation: " · invitation", lienUnique: "single-use link",
       gererInv: function (n) { return "Manage the invitation of " + n; }, nInvitations: function (n) { return n > 1 ? ", " + n + " invitations" : ", 1 invitation"; },
       aucuneFinie: "No finished invitation.", modifierT: "Change an account", securiteT: "Security and notifications", securiteX: "Two-step verification of your account and alert channels for the bases you own.",
-      iaGerer: "AI agent tokens", iaGererX: "An AI account gets a token with a limited lifetime; it only proposes, a human accepts or refuses.",
       invitations: "Invitations", invitationsAide: function (j) { return "Single-use link: the person chooses their password. The hub only keeps the link's fingerprint; a finished invitation is erased after " + j + " days."; },
       aucuneInvitation: "No invitation.", etatsInv: { pending: "pending", used: "used", revoked: "revoked", expired: "expired" },
       expire: function (q) { return "valid until " + q; }, finie: function (q) { return "ended on " + q; }, revoquer: "Revoke", revoquerN: function (n) { return "Revoke the invitation of " + n; },
@@ -141,9 +128,6 @@
       codesTitre: "Recovery codes", codesTxt: "Each code replaces the app once. Keep them offline: they will not be shown again.",
       dvOff: "Two-step verification disabled.", nonDispo: "Not applicable on this hub (no sign-in mode).",
       cetAppareil: "this device",
-      nomIa: "Name", missions: "Missions", echeance: "Token lifetime (days, 1 to 365)", jetonIa: function (n) { return "Token of the AI account “" + n + "”"; },
-      jetonTxt: "Put it in the agent configuration (environment variable or 0600 file), never in a conversation, an address or a repository.",
-      revoquer: "Revoke", revoque: "AI account revoked.", choisir: "AI account",
       notifs: "My notifications…", notifsT: "My notifications", notifsTxt: "Monitoring alerts on the bases you own, sent by email, Telegram or webhook.",
       telegram: "Telegram: chat id", webhook: "Webhook (https address receiving a JSON {text, level, mountpoint, message})",
       sansSmtp: "No mail server set up on the hub: the address is kept for later.", sansTelegram: "No Telegram bot set up on the hub: only the webhook is used.",
@@ -158,7 +142,7 @@
   function equipe(d) { return admin(d) || !!d.me && d.me.role === "operator"; }
   // Onglets utiles à ce compte. Ils ne dépendent que du rôle : une lecture en échec n'en retire aucun.
   function ongletsDe(d) {
-    return ONGLETS.filter(function (k) { return k === "ia" ? equipe(d) : k !== "appareils" || !d.me || d.me.auth !== "off"; });
+    return ONGLETS.filter(function (k) { return k !== "appareils" || !d.me || d.me.auth !== "off"; });
   }
   function onglet(d) { var k = location.hash.slice(1); return ongletsDe(d).indexOf(k) >= 0 ? k : "personnes"; }
   // La double vérification est facultative : couleur neutre, sauf si la règle du hub la demande.
@@ -394,41 +378,17 @@
       ROLES.map(function (r) { return '<th style="text-align:center">' + x.roleL[r] + "</th>"; }).join("") + "</tr></thead><tbody>" +
       rs.map(function (r) {
         return "<tr><td>" + esc(lg === "en" && r.label_en ? r.label_en : r.label) + "</td>" + ROLES.map(function (k) { return cel(r[k]); }).join("") + "</tr>";
-      }).join("") + "</tbody></table></div></section>";
-  }
-  function comptesIa(d, lg, x) {
-    var esc = Vigie.esc, ag = ((d.agents && d.agents.agents) || []).filter(function (a) { return !a.revoked_at_utc; });
-    var pr = (d.propositions && d.propositions.proposals) || [];
-    var c = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.iaTexte + "</p>";
-    ag.forEach(function (a) { c += S.cle(esc(a.name), esc(x.cle(a.id))) + S.cle(x.droits, x.droitsIa); });
-    // Un opérateur relit les propositions ; la liste des comptes IA est réservée à l'administrateur.
-    if (!ag.length && admin(d)) { c += S.cle(x.ia, d.agents ? x.aucunIa : x.iaInconnus, "var(--mut)"); }
-    pr.forEach(function (p) {
-      var t = Date.parse(p.created_at_utc);
-      c += '<div style="display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)"><div style="flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px">' +
-        esc(p.title) + '</span><span style="font-size:12.5px;color:var(--mut)">' + esc(p.rationale) + (isFinite(t) ? " · " + esc(x.proposeA(S.hm(new Date(t)))) : "") + "</span></div>" +
-        (d.me && (d.me.role === "admin" || d.me.role === "operator") ? '<div style="display:flex;gap:8px">' + S.bouton(x.refuser, { act: "refuser", donnee: p }) + S.bouton(x.accepter, { icone: "ok", act: "accepter", donnee: p }) + "</div>" : "") + "</div>";
-    });
-    return '<section class="p ' + (d.agents && admin(d) ? "c7" : "c12") + '">' + S.tete("puce", x.ia, d.propositions ? x.aRelire(pr.length) : x.propositionsInconnues) + c + S.annonce("ia") + "</section>";
-  }
-  // Création et révocation des comptes IA (ajout) : partie ajoutée.
-  function iaAjouts(d, lg, x) {
-    if (!d.agents || !admin(d)) { return ""; }
-    var ag = ((d.agents && d.agents.agents) || []).filter(function (a) { return !a.revoked_at_utc; });
-    return S.panneau("c5", "puce", x.iaGerer, "", '<p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + x.iaGererX + "</p>" +
-      S.rangee(S.bouton(x.nouveauIa, { icone: "plus", act: "nouveauIa" }) + (ag.length ? S.bouton(x.revoquerIa, { act: "revoquerIa" }) : "")));
+      }).join("") + "</tbody></table></div>" + (equipe(d) ? '<p style="margin:14px 0 0;font-size:14px"><a href="' + PAGE_IA + '" style="color:var(--ink);font-weight:600">' + x.comptesIa + "</a></p>" : "") + "</section>";
   }
 
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
-    var pr = ((d.propositions && d.propositions.proposals) || []).length;
     // Liens (Entrée au clavier, « Retour » du navigateur, ouverture à part) : même modèle que les onglets du caster.
     var cur = onglet(d), lien = function (k) {
       var on = k === cur;
       return '<a href="#' + k + '"' + (on ? ' aria-current="page"' : "") + ' style="' + LIEN + (on ? "font-weight:600;color:var(--ink);border-bottom:2px solid var(--ink)" : "font-weight:500;color:var(--mut);border-bottom:2px solid transparent") + '">' +
-        (k === "personnes" && !admin(d) ? x.votre : x[k]) +
-        (k === "ia" && pr ? '<span style="font:600 11.5px ' + "'IBM Plex Mono',ui-monospace,monospace;padding:1px 7px;border-radius:9px;background:var(--warn);color:var(--onacc)\">" + pr + "</span>" : "") + "</a>";
+        (k === "personnes" && !admin(d) ? x.votre : x[k]) + "</a>";
     };
     var bilan = "";
     if (admin(d) && d.users) {
@@ -445,7 +405,6 @@
   // haut en bas, sans vide sous une liste courte.
   function vue(cur, d, lg, x) {
     if (cur === "roles") { return permet(d, lg, x); }
-    if (cur === "ia") { return comptesIa(d, lg, x) + iaAjouts(d, lg, x); }
     if (cur === "appareils") { return appareils(d, lg, x); }
     if (!admin(d)) { return votre(d, lg, x) + votreAjouts(d, lg, x); }
     return '<div class="c8 pile">' + (d.users ? personnes(d, lg, x) : S.vide(lg, "", "personne", x.personnes, "inconnu", x.personnesInconnu)) + modifierTel(d, lg, x) + invitations(d, lg, x) +
@@ -456,11 +415,11 @@
   function charger(api) {
     var L = function (c) { return S.lire(api, c); };
     return api("/api/v1/me").then(function (me) {
-      var staff = me.role === "admin" || me.role === "operator";
+      if (location.hash === ANCRE_IA && (me.role === "admin" || me.role === "operator")) { location.replace(PAGE_IA); }
       return Promise.all([me.role === "admin" ? L("/api/v1/users") : null, L("/api/v1/roles"), L("/api/v1/auth/totp"),
-        L("/api/v1/me/sessions"), me.role === "admin" ? L("/api/v1/agents") : null, staff ? L("/api/v1/agent/proposals?status=pending") : null, L("/api/v1/me/channels"),
+        L("/api/v1/me/sessions"), L("/api/v1/me/channels"),
         me.role === "admin" ? L("/api/v1/account-invitations") : null, me.role === "admin" ? L("/api/v1/users/last-seen") : null]).then(function (r) {
-        var d = { me: me, users: r[0], roles: r[1], totp: r[2], sessions: r[3], agents: r[4], propositions: r[5], canaux: r[6], invitations: r[7], venues: r[8] };
+        var d = { me: me, users: r[0], roles: r[1], totp: r[2], sessions: r[3], canaux: r[4], invitations: r[5], venues: r[6] };
         if (!admin(d) || !(d.users || []).some(function (u) { return u.role === "owner"; })) { return d; }
         // À l’ouverture, montrer les personnes tout de suite. Les relectures périodiques
         // incluent ensuite les droits dans la comparaison de la coquille.
@@ -672,30 +631,6 @@
           });
         }]], b);
         if (w) { w.querySelector("#nt-mail").addEventListener("input", function () { champMdp(w); }); }
-      },
-      refuser: function (b, p) {
-        b.disabled = true;
-        api("/api/v1/agent/proposals/" + p.id + "/reject", { methode: "POST", corps: {} }).then(function () { apres("ia", "ok", x.decide); }, function (e) { S.annoncer("ia", "err", e.message); outils.rendre(); });
-      },
-      accepter: function (b, p) {
-        b.disabled = true;
-        api("/api/v1/agent/proposals/" + p.id + "/approve", { methode: "POST", corps: {} }).then(function () { apres("ia", "ok", x.decide); }, function (e) { S.annoncer("ia", "err", e.message); outils.rendre(); });
-      },
-      nouveauIa: function (b) {
-        S.dialogue(x.nouveauIa, '<div class="fg" style="margin-top:14px">' + S.champ("ia-nom", x.nomIa, "", { attrs: ' autocomplete="off"' }) + S.champ("ia-missions", x.missions, "", {}) +
-          S.champ("ia-jours", x.echeance, "90", { attrs: ' type="number" min="1" max="365"' }) + "</div>",
-        [[x.annuler, null, null], [x.creer, { plein: true, icone: "plus" }, function (v) {
-          return api("/api/v1/agents", { methode: "POST", corps: { name: lire(v, "ia-nom").trim(), missions: lire(v, "ia-missions"), expires_days: Number(lire(v, "ia-jours")) || 90 } }).then(function (r) {
-            S.fermer(); outils.rafraichir(); secret(x.jetonIa(r.name), [["ai1", r.token]], x.jetonTxt); return false;
-          });
-        }]], b);
-      },
-      revoquerIa: function (b) {
-        var ag = ((d.agents && d.agents.agents) || []).filter(function (a) { return !a.revoked_at_utc; });
-        S.dialogue(x.revoquerIa.replace("…", ""), '<div class="fg" style="margin-top:14px">' + S.champ("ia-choix", x.choisir, ag[0] && ag[0].id, { choix: ag.map(function (a) { return [a.id, esc(a.name)]; }), valeurs: true }) + "</div>",
-          [[x.annuler, null, null], [x.revoquer, { danger: true }, function (v) {
-            return api("/api/v1/agents/" + encodeURIComponent(lire(v, "ia-choix")), { methode: "DELETE" }).then(function () { apres("ia", "ok", x.revoque); });
-          }]], b);
       }
     };
     S.relier(main, actions);
@@ -711,6 +646,7 @@
   // Onglet choisi, « Retour » ou lien direct : l'adresse décide, le lien de l'onglet affiché prend le focus.
   window.addEventListener("hashchange", function () {
     var k = location.hash.slice(1);
+    if (location.hash === ANCRE_IA && rendreLa) { Vigie.relire(); return; }
     if (!rendreLa || (k && ONGLETS.indexOf(k) < 0)) { return; }
     S.fermer(true);
     rendreLa();

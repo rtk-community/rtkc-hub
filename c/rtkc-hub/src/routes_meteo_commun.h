@@ -23,6 +23,8 @@ NODISCARD mh_db *mh_meteo_entree(mh_ctx *c, mh_user *u, bool admin);
 NODISCARD int mh_meteo_reglage_charger(mh_db *db, mh_meteo_reglage *g);
 /* Pourquoi la météo n'est pas proposée sur ce hub, ou nul si elle l'est. */
 NODISCARD const char *mh_meteo_absente(const mh_meteo_reglage *g);
+/* L'accord du propriétaire est-il exigé avec cette source ? Faux seulement pour le serveur inclus dans le hub. */
+NODISCARD bool mh_meteo_accord_requis(const mh_meteo_reglage *g);
 /* Mention d'origine de la source choisie, ou null JSON. */
 NODISCARD json_t *mh_meteo_attribution(const mh_meteo_reglage *g);
 

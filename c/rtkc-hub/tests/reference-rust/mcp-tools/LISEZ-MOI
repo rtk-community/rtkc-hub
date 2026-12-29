@@ -10,8 +10,10 @@ Entrées synthétiques seulement (aucune donnée réelle).
 
 Table des outils du serveur MCP tirée de bin/mcp.rs, avec l'écart voulu (propose et help corrigés en C, CORRIGES de tools/mcp_tools.py ; help lit /manuel depuis 315233153). Refigée à la réunion du hub (17/12/2026) : mcp.rs inchangé, seule l'entrée « c » de help a changé. make mcp-tools-check vérifie que src/mcp_tools.h lui est identique.
 
+Refigée le 27/12/2026 (page « Assistant IA », docs/hub-c/assistant-ia.md) : mcp.rs inchangé, même commande ; second écart voulu, l'outil reports de mcp.rs n'est plus dans la table du C (RETIRES de tools/mcp_tools.py). Sa route, GET /api/v1/reports, est refusée (403) à tout compte IA par le hub C : l'outil était annoncé à l'IA sans pouvoir servir. La table compte 17 outils au lieu de 18 ; la génération vérifie toujours que mcp.rs porte l'entrée reports d'origine.
+
 Sommes recalculées à l'export après l'anonymisation et le changement de nom (marque) pour les fichiers qu'elles ont changés, directement ou par l'empreinte d'une source changée (migration, règles ou scénario du banc) : mcp_tools.h.
 
 ## Sommes SHA-256
 
-76170dbb061c8736a8b1b26936ecf85eb8c5913f21d3404da67f0d89f0d704f2  mcp_tools.h
+9d094c8473016afad4ac984448b8276980958b32bc67213d8c6c7cab011ee516  mcp_tools.h

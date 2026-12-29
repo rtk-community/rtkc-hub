@@ -87,6 +87,27 @@ bool mh_conservation_series_lire(const char *txt, size_t n, int32_t *jours)
 	return true;
 }
 
+bool mh_ia_demandes_jours_valides(int64_t j)
+{
+	return j >= MH_IA_DEMANDES_MIN_JOURS && j <= MH_IA_DEMANDES_MAX_JOURS;
+}
+
+int32_t mh_ia_demandes_jours(int64_t reglage, int32_t plafond)
+{
+	int32_t j = mh_ia_demandes_jours_valides(reglage) ? (int32_t)reglage : MH_IA_DEMANDES_DEFAUT_JOURS;
+	return plafond >= 1 && plafond < j ? plafond : j;
+}
+
+int32_t mh_ia_demandes_ligne_jours(int32_t jours)
+{
+	return jours > MH_IA_DEMANDES_CHIFFRES_JOURS ? jours : MH_IA_DEMANDES_CHIFFRES_JOURS;
+}
+
+bool mh_ia_demandes_reglage_lire(const char *txt, size_t n, int32_t *jours)
+{
+	return lire_jours(txt, n, mh_ia_demandes_jours_valides, jours);
+}
+
 bool mh_traces_heures_valides(int64_t h)
 {
 	return h >= 0 && h <= MH_TRACES_MAX_HEURES;

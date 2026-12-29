@@ -37,6 +37,21 @@ NODISCARD int mh_db_positions_bases_purger(mh_db *db, int32_t jours, uint64_t *n
  * illisible ou hors de 7..182 : 0 et *illisible vrai. 0, ou -1 si la base refuse (err). */
 NODISCARD int mh_db_conservation_series(mh_db *db, int32_t *jours, bool *illisible, char *err, size_t el);
 
+/* Demandes à l'assistant IA (conservation.h) : réglage lu en base, *reglage = 0 s'il est absent ;
+ * illisible : 0 et *illisible vrai. 0, ou -1 si la base refuse (err). */
+NODISCARD int mh_db_ia_demandes_reglage(mh_db *db, int32_t *reglage, bool *illisible, char *err, size_t el);
+
+/* Efface le texte des demandes de plus de `jours` jours (question, réponse, message d'erreur, base
+ * visée, compte, empreinte du résumé envoyé), puis les lignes entières de plus de `jours` jours et de
+ * plus de 31 jours. Demandes dont le texte est effacé ajoutées à *textes, lignes effacées à *lignes.
+ * 0, ou -1 (err). */
+NODISCARD int mh_db_ia_demandes_purger(mh_db *db, int32_t jours, uint64_t *textes, uint64_t *lignes, char *err,
+				       size_t el);
+
+/* Passe en échec les demandes restées « en cours » plus de 10 minutes : elles ne comptent plus dans
+ * le plafond du mois. Demandes touchées ajoutées à *n. 0, ou -1 (err). */
+NODISCARD int mh_db_ia_demandes_abandonner(mh_db *db, uint64_t *n, char *err, size_t el);
+
 /* Traces des rovers (conservation.h) : durée en vigueur en heures (0 : aucune trace gardée), son
  * origine, et *illisible si le réglage ou la variable ROVER_TRACK_HOURS est illisible (durée 0).
  * 0, ou -1 si la base refuse (err). */

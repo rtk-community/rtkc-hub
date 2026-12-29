@@ -20,7 +20,7 @@ var VigieMeteoIono = (function () {
   var KP_ANCIEN_S = 9 * 3600;
   var T = {
     fr: {
-      titre: "Ionosphère", active: "activé", coupe: "coupé",
+      titre: "Ionosphère", active: "allumé", coupe: "éteint",
       roti: "Agitation mesurée par vos bases (ROTI)",
       rotiX: "Agitation de l’ionosphère, tirée des signaux de vos propres bases. Aucun service extérieur, aucune position envoyée.",
       kp: "Indice Kp de la NOAA",

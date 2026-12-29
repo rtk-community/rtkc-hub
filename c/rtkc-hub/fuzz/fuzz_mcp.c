@@ -4,7 +4,8 @@
  * Fuzzing des entrées extérieures de mh-mcp (premier octet : laquelle) :
  *   0  ligne JSON-RPC de l'entrée, sans hub : au plus une ligne de sortie, JSON relisible ;
  *   1  réponse HTTP du hub (mcp_http_parse), connexion ouverte puis fermée : bornes vérifiées ;
- *   2  adresse (HUB_URL, Location) : écrite puis relue, même écriture ; requête ajoutée ;
+ *   2  adresse (HUB_URL, Location) : écrite puis relue, même écriture et même refus de http:// hors de
+ *      ce poste ; une adresse admise en http:// ne nomme que la boucle locale ; requête ajoutée ;
  *   3  corps JSON du hub : relu, écrit (compact et « pretty »), les deux relus : même valeur ;
  *   4  ligne JSON-RPC avec un hub « ftp://h » (refusé avant toute connexion) : construction de
  *      l'adresse, de la requête et du corps de la proposition, sans réseau.
@@ -88,6 +89,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 					abort();
 				mu_write(&v, &b);
 				mh_buf_putc(&b, 0);
+				if (mcp_http_clair_refuse(&u) != mcp_http_clair_refuse(&v))
+					abort();
+				if (!strcmp(u.scheme, "http") && !mcp_http_clair_refuse(&u) &&
+				    strcmp(v.host, "127.0.0.1") && strcmp(v.host, "[::1]") && strcmp(v.host, "localhost"))
+					abort();
 				if (!mh_buf_failed(&b) && strcmp(a.data, b.data) != 0)
 					abort();
 				/* relative à elle-même (Location) */

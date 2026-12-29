@@ -35,7 +35,7 @@ Le menu est en haut de la page. Il porte ces noms :
 - **SSR et PPP** (dans Réseau) : le calcul PPP et les flux SSR (voir plus bas).
 - **Système**, puis l'onglet **Serveur** : la machine elle-même, les services, les sauvegardes.
 
-D'autres entrées (Banc, Carte, Statistiques, Transformations, VBS, Caster, Comptes, Agents IA) servent aux réglages. Un compte au rôle **propriétaire** ne voit que ses propres bases, pas tout le réseau.
+D'autres entrées (Banc, Carte, Statistiques, Transformations, VBS, Caster, Comptes, Assistant IA) servent aux réglages. Un compte au rôle **propriétaire** ne voit que ses propres bases, pas tout le réseau.
 
 <a id="guide-apercu"></a>
 ## La vue d'ensemble

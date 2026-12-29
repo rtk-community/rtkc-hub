@@ -22,7 +22,12 @@ Sans hub ni base de données. Vérifie que la mise de côté est étroite :
     vaut exactement celle déclarée (« empreintes_migrations »), les colonnes retirées par le C sont
     remises à null (« colonnes_retirees ») et une valeur non nulle de la référence reste un écart ;
   - un élément propre au C dans une liste (« elements ») et une valeur voulue autre (« valeurs »)
-    ne sont mis de côté que sur la route, la requête et les valeurs déclarées.
+    ne sont mis de côté que sur la route, la requête et les valeurs déclarées ;
+  - l'assistant IA : la référence est réécrite comme le C doit écrire (consigne et résumé envoyés au
+    fournisseur, journal lu par un lecteur, réponse vide), et tout le reste demeure comparé : l'ancienne
+    forme, un texte rendu à un lecteur, un autre champ ou un jeton de trop restent des écarts ; les
+    colonnes en plus du C ne sont retirées qu'avec leur valeur attendue, l'empreinte étant recalculée
+    sur le résumé vraiment reçu.
 
     python3 -I banc/essai_ecarts_c.py        (aussi : make banc-controle)
 """
@@ -110,6 +115,23 @@ class EcartsC(unittest.TestCase):
                     dits = banc.ecart_c_champs(rep(surveys=[], adoption_checks=valeur), req, self.rg)
                     self.assertEqual(bool(dits), voulu, (base, nom, valeur))
 
+    def test_champ_dans_une_liste(self):
+        """Pointeur à plusieurs niveaux : seul l'élément désigné perd le champ, et seulement s'il a la valeur déclarée."""
+        rg = {'ecarts_c_champs': [{'methode': 'GET', 'chemin': '^/p$', 'pointeur': '/l/1/a', 'valeur': {'n': 1}, 'commit': 'x'}]}
+        req = {'methode': 'GET', 'chemin': '/p'}
+
+        def rep(*valeurs):
+            corps = {'l': [{'a': v, 'b': 0} for v in valeurs]}
+            return {'statut': 200, 'corps': corps, 'texte': json.dumps(corps, separators=(',', ':'))}
+        r = rep(None, {'n': 1})
+        self.assertEqual(len(banc.ecart_c_champs(r, req, rg)), 1)
+        self.assertEqual(r['corps'], {'l': [{'a': None, 'b': 0}, {'b': 0}]})
+        self.assertEqual(json.loads(r['texte']), r['corps'])
+        for autre in (rep({'n': 1}), rep({'n': 1}, {'n': 2}), {'statut': 200, 'corps': {'l': 3}}, {'statut': 200, 'corps': {}}):
+            avant = json.dumps(autre)
+            self.assertEqual(banc.ecart_c_champs(autre, req, rg), [])
+            self.assertEqual(json.dumps(autre), avant)
+
     def test_corps_non_objet(self):
         r = {'statut': 200, 'entetes': {}, 'corps': [{'caster_reloaded': True}]}
         self.assertEqual(banc.ecart_c_champs(r, CRED, self.rg), [])
@@ -186,6 +208,16 @@ class EcartsC(unittest.TestCase):
             self.assertTrue(ec.get(k), k)
             for e in ec[k]:
                 self.assertTrue(e.get('raison') and e.get('commit'), e)
+        for k in ('contexte_ia_textes', 'colonnes_ajoutees', 'valeurs_base'):
+            self.assertTrue(ec.get(k), k)
+            for e in ec[k]:
+                self.assertTrue(e.get('raison') and e.get('commit') and e.get('scenarios'), e)
+
+    def test_scenario_inconnu(self):
+        self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])
+        for k in ('contexte_ia_textes', 'colonnes_ajoutees', 'valeurs_base'):
+            rg = dict(self.rg, **{f'ecarts_c_{k}_tous': [{'scenarios': ['ia_absent']}]})
+            self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1, k)
 
     def test_sql_avant_c_pour_le_c_seulement(self):
         # Réglage propre au C posé dans la base du C seulement ; jamais pour le Rust (témoin, gel).
@@ -719,6 +751,304 @@ class ContexteIA(unittest.TestCase):
         self.assertNotEqual(c, rust)
 
 
+class ContexteIATextes(unittest.TestCase):
+    """Consigne et textes extérieurs du contexte envoyé au fournisseur d'IA (contexte_ia_textes)."""
+    BASE = {'antenna_real': None, 'country': 'FRA', 'decipede': {}, 'identifier': 'Nom', 'mountpoint': 'A', 'network_name': ''}
+    RAPPORTS = [{'code': 'b', 'count_24h': 2, 'message': 'x', 'origin': 'hub'}, {'code': 'a', 'count_24h': 1, 'message': 'y'},
+                {'code': 'a', 'count_24h': 1, 'message': 'z'}]
+
+    def setUp(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'ia_demander')
+        self.e = self.rg['ecarts_c_contexte_ia_textes'][0]
+
+    def appel(self, consigne='rust', **ctx):
+        return {'chemin': '/v1/messages', 'corps': {
+            'max_tokens': 2000, 'model': 'm', 'system': f'Avant. {self.e["consigne"][consigne]} Après.',
+            'messages': [{'role': 'user', 'content': self.e['debut'] + serde(ctx) + self.e['fin'] + ' : x'}]}}
+
+    def rust(self):
+        return [self.appel(base=dict(self.BASE), error_reports_24h=[dict(x) for x in self.RAPPORTS], z=1), self.appel(z=2)]
+
+    def c(self):
+        base = {'antenna_real': None, 'mountpoint': 'A',
+                'texte_exterieur': {'country': 'FRA', 'decipede': {}, 'identifier': 'Nom', 'network_name': ''}}
+        return [self.appel('c', base=base, z=1, error_reports_24h=[
+            {'count_24h': 2, 'texte_exterieur': {'code': 'a'}}, {'count_24h': 2, 'texte_exterieur': {'code': 'b'}}]),
+            self.appel('c', z=2)]
+
+    def test_reference_reecrite_exactement(self):
+        avant = self.rust()
+        neuf, fautes = banc.ecart_c_contexte_ia_textes(avant, self.rg)
+        self.assertEqual((neuf, fautes), (self.c(), []))
+        self.assertEqual(avant, self.rust())  # la référence elle-même ne change pas
+
+    def test_tout_autre_changement_reste_un_ecart(self):
+        neuf, _ = banc.ecart_c_contexte_ia_textes(self.rust(), self.rg)
+        for faux in (self.rust(),  # le C revenu à l'ancienne forme
+                     [self.appel('c', base=dict(self.BASE), error_reports_24h=[], z=1), self.appel('c', z=2)],
+                     [self.c()[0], self.appel('c', z=3)], [self.c()[0], dict(self.c()[1], chemin='/v2')], self.c()[:1]):
+            self.assertTrue(banc.ecarts(neuf, faux) or len(neuf) != len(faux))
+
+    def test_reference_inattendue(self):
+        for r in ([self.appel('c', z=1)], ['x'], [{'corps': {'system': self.e['consigne']['rust'], 'messages': []}}]):
+            neuf, fautes = banc.ecart_c_contexte_ia_textes(r, self.rg)
+            self.assertEqual(neuf, r)
+            self.assertTrue(any('consigne ou contexte inattendu' in x for x in fautes))
+        r = self.rust()
+        r[1]['corps']['messages'][0]['content'] = r[1]['corps']['messages'][0]['content'].replace('"z":2', '"z": 2')
+        self.assertTrue(banc.ecart_c_contexte_ia_textes(r, self.rg)[1])  # texte pas écrit comme serde_json
+
+    def test_declaration_sans_effet(self):
+        r = self.rust()
+        r[0] = self.appel(base=dict(self.BASE, country=None), error_reports_24h=[], z=1)
+        neuf, fautes = banc.ecart_c_contexte_ia_textes(r, self.rg)
+        self.assertEqual([x.split('»')[0] for x in fautes],
+                         ['déclaration sans effet : « base.country ', 'déclaration sans effet : « error_reports_24h '])
+        self.assertIn('"country":null', neuf[0]['corps']['messages'][0]['content'])
+
+    def test_scenarios_nommes_seulement(self):
+        for nom in ('ia_injoignable', 'agents', 'aide', 'autre'):
+            rg = banc.ecarts_c_du_scenario(banc.regles(), nom)
+            self.assertEqual(banc.ecart_c_contexte_ia_textes(self.rust(), rg), (self.rust(), []))
+
+
+class JournalIA(unittest.TestCase):
+    """Journal de l'assistant et réponse vide : contrats ia_journal_lecteur et ia_reponse_vide."""
+    JOURNAL = {'methode': 'GET', 'chemin': '/api/v1/ai/requests', 'nom': 'journal des demandes',
+               'entetes': {'Authorization': 'Bearer ${jeton_l}'}}
+    VIDE = {'methode': 'POST', 'chemin': '/api/v1/ai/ask', 'nom': '2 : réponse vide, modèle du budget'}
+
+    def setUp(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'ia_demander')
+        # Le journal d'essai n'a que trois demandes : « sans_issue » a son essai à part (test_partie_sans_reponse_lisible).
+        for e in self.rg['ecarts_c_requetes']:
+            if e.get('contrat') == 'ia_journal_lecteur':
+                self.assertEqual(set(e.pop('sans_issue')), {'5', '8'})
+
+    def contrat(self, req, a, rg=None):
+        e = banc.ecart_c_requete(req, 0, rg or self.rg)
+        self.assertIsNotNone(e)
+        return banc.ecart_c_contrat(e, req, a)
+
+    @staticmethod
+    def lignes():
+        return [{'id': 3, 'status': 'refused', 'question': 'q3', 'answer': None, 'error': 'non', 'cost_eur': None},
+                {'id': 2, 'status': 'done', 'question': 'q2', 'answer': '', 'error': None, 'cost_eur': 0.0},
+                {'id': 1, 'status': 'done', 'question': 'q1', 'answer': 'r', 'error': None, 'cost_eur': 0.1}]
+
+    def attendu(self):
+        nul = {'question': None, 'answer': None, 'error': None}
+        etats = ('refused', 'failed', 'done')
+        return {'requests': [dict(x, status=s, **nul) for x, s in zip(self.lignes(), etats)], 'text_restricted': True}
+
+    def test_journal_du_lecteur(self):
+        r = {'statut': 200, 'corps': {'requests': self.lignes()}}
+        r['texte'] = serde(r['corps'])
+        a, fautes = self.contrat(self.JOURNAL, r)
+        self.assertEqual((a['corps'], a['texte'], fautes), (self.attendu(), serde(self.attendu()), []))
+        self.assertEqual(r['corps'], {'requests': self.lignes()})
+        # Un texte rendu au lecteur, une ligne de moins, un coût changé : toujours des écarts.
+        for change in (lambda c: c['requests'][2].update(question='q1'), lambda c: c['requests'].pop(),
+                       lambda c: c['requests'][2].update(cost_eur=0.2), lambda c: c.pop('text_restricted'),
+                       lambda c: c['requests'][1].update(status='done')):
+            c = self.attendu()
+            change(c)
+            self.assertTrue(banc.ecarts(a, dict(a, corps=c)))
+
+    def test_journal_reference_inattendue(self):
+        bon = {'statut': 200, 'corps': {'requests': self.lignes()}}
+        operateur = dict(self.JOURNAL, entetes={'Authorization': 'Bearer ${jeton_o}'})
+        deux = self.lignes()
+        deux[2]['answer'] = ''
+        for req, r in ((operateur, bon), (dict(self.JOURNAL, chemin='/api/v1/ai/budget'), bon), (self.JOURNAL, dict(bon, statut=403)),
+                       (self.JOURNAL, dict(bon, corps={'requests': []})), (self.JOURNAL, dict(bon, corps={'requests': deux})),
+                       (self.JOURNAL, dict(bon, corps={'requests': self.lignes()[::2]})), (self.JOURNAL, dict(bon, texte='{}')),
+                       (self.JOURNAL, dict(bon, corps={'requests': self.lignes(), 'text_restricted': True}))):
+            a, fautes = self.contrat(req, r)
+            self.assertEqual(a, r)
+            self.assertTrue(fautes)
+
+    def test_partie_sans_reponse_lisible(self):
+        """Demande partie sans réponse lisible : coût estimé et « outcome_unknown » attendus sur sa seule ligne."""
+        lignes = [dict(x, input_tokens=x['cost_eur'] and 5) for x in self.lignes()]
+        lignes.append({'id': 0, 'status': 'failed', 'question': 'q0', 'answer': None, 'error': 'illisible', 'cost_eur': None, 'input_tokens': None})
+        r = {'statut': 200, 'corps': {'requests': lignes}}
+        e = next(e for e in self.rg['ecarts_c_requetes'] if e.get('contrat') == 'ia_journal_lecteur')
+        e['sans_issue'] = {'1': 0.03}
+        a, fautes = self.contrat(self.JOURNAL, r)
+        self.assertEqual(fautes, [])
+        derniere = a['corps']['requests'][-1]
+        self.assertEqual((derniere['cost_eur'], derniere['outcome_unknown'], derniere['error']), (0.03, True, None))
+        self.assertFalse(any('outcome_unknown' in x for x in a['corps']['requests'][:-1]))
+        # Chez le Rust, une demande répondue, ou déjà avec un coût : déclaration périmée.
+        for change in ({'status': 'done'}, {'cost_eur': 0.0}, {'input_tokens': 3}):
+            faux = {'statut': 200, 'corps': {'requests': lignes[:-1] + [dict(lignes[-1], **change)]}}
+            self.assertTrue(self.contrat(self.JOURNAL, faux)[1], change)
+        e['sans_issue'] = {'9': 0.03}
+        self.assertTrue(self.contrat(self.JOURNAL, r)[1])
+
+    def test_reponse_vide(self):
+        corps = {'answer': '', 'cost_eur': 0.0, 'id': 2, 'input_tokens': 9, 'model': 'm', 'output_tokens': 1, 'status': 'done'}
+        r = {'statut': 200, 'corps': corps}
+        a, fautes = self.contrat(self.VIDE, r)
+        self.assertEqual(fautes, [])
+        self.assertEqual(a['corps'], {'cost_eur': 0.0, 'error': 'réponse vide du fournisseur d’IA', 'id': 2, 'input_tokens': 9,
+                                      'model': 'm', 'output_tokens': 1, 'status': 'failed'})
+        # Jetons facturés perdus (défaut corrigé avec cette règle) : un écart.
+        sans = {k: v for k, v in a['corps'].items() if k not in ('input_tokens', 'output_tokens', 'cost_eur')}
+        self.assertTrue(banc.ecarts(a, dict(a, corps=sans)))
+        for autre in (dict(corps, answer='r'), dict(corps, status='failed'), dict(corps, error='x')):
+            self.assertTrue(self.contrat(self.VIDE, {'statut': 200, 'corps': autre})[1])
+        self.assertTrue(self.contrat(self.VIDE, {'statut': 500, 'corps': corps})[1])
+
+    def test_autres_requetes_comparees(self):
+        for nom in ('1 : réponse en trois blocs (tool_use ignoré)', 'budget après les demandes', '3 : HTTP 429 et message'):
+            self.assertIsNone(banc.ecart_c_requete({'nom': nom}, 0, self.rg))
+
+
+class BaseIA(unittest.TestCase):
+    """Table ai_requests : colonnes en plus du C vérifiées puis retirées, ligne de la réponse vide."""
+
+    def setUp(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'ia_demander')
+        self.e = self.rg['ecarts_c_colonnes_ajoutees'][0]
+        # Les lignes d'essai ne sont que trois ou moins ; la colonne « vrai_pour » a son essai à part.
+        self.assertEqual(self.e['colonnes'].pop('issue_inconnue'), {'vrai_pour': [5, 8]})
+
+    def test_colonne_vraie_pour_des_lignes_nommees(self):
+        self.e['colonnes'] = {'issue_inconnue': {'vrai_pour': [2]}}
+        bons = [dict(id=1, issue_inconnue=False), dict(id=2, issue_inconnue=True)]
+        base, fautes = self.colonnes(bons, ())
+        self.assertEqual((base['ai_requests'], fautes), ([self.ligne(id=1), self.ligne(id=2)], []))
+        for faux in ([dict(bons[0], issue_inconnue=True), bons[1]], [bons[0], dict(bons[1], issue_inconnue=False)], bons[:1],
+                     [bons[0], dict(bons[1], issue_inconnue=1)], [bons[0], dict(id=2)]):
+            self.assertTrue(self.colonnes(faux, ())[1], faux)
+        # valeur booléenne : la même pour toutes les lignes
+        self.e['colonnes'] = {'issue_inconnue': False}
+        self.assertEqual(self.colonnes(bons[:1], ())[1], [])
+        self.assertTrue(self.colonnes(bons, ())[1])
+        self.assertTrue(self.colonnes([dict(id=1, issue_inconnue=None)], ())[1])
+
+    @staticmethod
+    def ligne(**x):
+        return json.dumps(x, sort_keys=True, ensure_ascii=False)
+
+    def brut(self, ctx):
+        return json.dumps({'messages': [{'content': self.e['debut'] + ctx + self.e['fin'] + ' : q'}]}).encode()
+
+    def colonnes(self, lignes, bruts, rg=None):
+        return banc.ecart_c_colonnes_ajoutees(rg or self.rg, {'ai_requests': [self.ligne(**x) for x in lignes]}, bruts)
+
+    def test_empreinte_du_resume_recu(self):
+        import hashlib
+        h = [hashlib.sha256(x.encode()).hexdigest() for x in ('{"é":1}', '{"b":2}')]
+        nul = {'provider': None, 'cost_usd': None}
+        bons = [dict(id=1, status='done', context_sha256=h[0], **nul), dict(id=2, status='refused', context_sha256=None, **nul),
+                dict(id=10, status='failed', context_sha256=h[1], **nul)]
+        bruts = [self.brut('{"é":1}'), self.brut('{"b":2}')]
+        base, fautes = self.colonnes(bons, bruts)
+        self.assertEqual(fautes, [])
+        self.assertEqual(base['ai_requests'], sorted(self.ligne(id=x['id'], status=x['status']) for x in bons))
+
+        def change(i, **k):
+            return [dict(x, **k) if j == i else x for j, x in enumerate(bons)]
+        for lignes, recus in ((change(0, context_sha256=h[1]), bruts), (change(0, context_sha256=None), bruts),
+                              (change(1, context_sha256=h[0]), bruts), (change(0, provider='anthropic'), bruts),
+                              (change(2, cost_usd=0.1), bruts), (bons, bruts[::-1]), (bons, bruts[:1]), (bons, bruts + bruts[:1]),
+                              ([{'id': 1, 'status': 'done'}], bruts[:1]), ([], [])):
+            self.assertTrue(self.colonnes(lignes, recus)[1], (lignes, recus))
+        # La colonne fautive reste dans la ligne : la comparaison des bases la montre aussi.
+        self.assertIn('anthropic', self.colonnes(change(0, provider='anthropic'), bruts)[0]['ai_requests'][0])
+
+    def test_forme_de_l_empreinte(self):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'ia_injoignable')
+        x = {'id': 1, 'status': 'failed', 'provider': None, 'cost_usd': None, 'issue_inconnue': False}
+        self.assertEqual(self.colonnes([dict(x, context_sha256='0a' * 32)], (), rg)[1], [])
+        for faux in (None, '', '0A' * 32, '0a' * 31, 12):
+            self.assertTrue(self.colonnes([dict(x, context_sha256=faux)], (), rg)[1], faux)
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'agents')
+        self.assertTrue(self.colonnes([dict(x, context_sha256='0a' * 32)], (), rg)[1])
+        self.assertEqual(self.colonnes([dict(x, context_sha256=None)], (), rg)[1], [])
+
+    def test_ligne_de_la_reponse_vide(self):
+        self.rg['ecarts_c_valeurs_base'] = [e for e in self.rg['ecarts_c_valeurs_base'] if e['egal'] == {'id': 2}]
+        rust = [dict(id=1, status='done', answer='r', error=None, cost_eur=1), dict(id=2, status='done', answer='', error=None, cost_eur=0)]
+        base, fautes = banc.ecart_c_valeurs_base(self.rg, {'ai_requests': [self.ligne(**x) for x in rust]})
+        self.assertEqual(fautes, [])
+        self.assertEqual([json.loads(x) for x in base['ai_requests'] if '"id": 1' in x], rust[:1])
+        self.assertEqual([json.loads(x) for x in base['ai_requests'] if '"id": 2' in x],
+                         [dict(id=2, status='failed', answer=None, error='réponse vide du fournisseur d’IA', cost_eur=0)])
+        for faux in (rust[:1], rust + rust[1:], [dict(rust[1], answer='r')], [dict(rust[1], status='failed')],
+                     [{'id': 2, 'status': 'done', 'answer': ''}]):
+            lignes = {'ai_requests': [self.ligne(**x) for x in faux]}
+            base, fautes = banc.ecart_c_valeurs_base(self.rg, lignes)
+            self.assertEqual((base, len(fautes)), (lignes, 1))
+
+    def test_reglages_d_installation_seulement(self):
+        ou = self.rg['ecarts_voulus']['ai_reglages']
+        for x in ('id = 1', 'actif IS NULL', 'fournisseur IS NULL', "adresse = ''", "modele = ''", 'cle_scellee IS NULL', "cle_fin = ''",
+                  'cle_saisie_le IS NULL', 'limite_demandes = 100', 'plafond_usd = 20', 'par_demande_usd = 1', 'revision = 1'):
+            self.assertIn(x, ou.split(' AND '))
+
+    def test_scenarios_nommes_seulement(self):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'aide')
+        lignes = {'ai_requests': [self.ligne(id=2, status='done', answer='', error=None, provider='x')]}
+        self.assertEqual(banc.ecart_c_valeurs_base(rg, lignes), (lignes, []))
+        self.assertEqual(banc.ecart_c_colonnes_ajoutees(rg, lignes), (lignes, []))
+
+
+class PropositionsIA(unittest.TestCase):
+    """Alerte née d'une proposition d'un compte IA : sans base attachée chez le C, rien ne part à la Station."""
+
+    @staticmethod
+    def releve(**t):
+        return {k: sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in v) for k, v in t.items()}
+
+    def rust(self):
+        ev = lambda seq, typ, cle, mp='LOC1': {'mountpoint': mp, 'seq': seq, 'type': typ, 'data': {'alert': cle}}  # noqa: E731
+        return dict(
+            alerts=[{'key': 'agent:proposal:2', 'mountpoint': 'LOC1', 'data': {'proposal': 2}},
+                    {'key': 'agent:proposal:3', 'mountpoint': None, 'data': {'proposal': 3}},
+                    {'key': 'essai:1', 'mountpoint': 'LOC1', 'data': None}],
+            station_events=[ev(1, 'alert_opened', 'agent:proposal:2'), ev(2, 'alert_opened', 'essai:1'), ev(3, 'alert_closed', 'agent:proposal:2'),
+                            ev(4, 'alert_closed', 'essai:1'), ev(4, 'alert_opened', 'essai:2', 'LOC9')],
+            station_state=[{'mountpoint': 'LOC1', 'event_seq': 4}, {'mountpoint': 'LOC9', 'event_seq': 4}],
+            agent_proposals=[{'id': 3, 'result': {'event_seq': 3}}, {'id': 2, 'result': {'state': 'x'}}],
+            moderation_log=[{'action': 'agent_proposal_approved', 'target': '3', 'details': {'result': {'event_seq': 3}}},
+                            {'action': 'autre', 'target': '3', 'details': {}}])
+
+    def setUp(self):
+        self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'agents')
+        self.rg['ecarts_c_propositions_ia'][0]['evenements'] = 2
+
+    def test_releve_reecrit(self):
+        base, fautes = banc.ecart_c_propositions_ia(self.rg, self.releve(**self.rust()))
+        self.assertEqual(fautes, [])
+        lu = {t: [json.loads(x) for x in v] for t, v in base.items()}
+        self.assertEqual([(x['key'], x['mountpoint'], (x['data'] or {}).get('mountpoint', 'rien')) for x in sorted(lu['alerts'], key=lambda x: x['key'])],
+                         [('agent:proposal:2', None, 'LOC1'), ('agent:proposal:3', None, None), ('essai:1', 'LOC1', 'rien')])
+        self.assertEqual(sorted((x['mountpoint'], x['seq'], x['type'], x['data']['alert']) for x in lu['station_events']),
+                         [('LOC1', 1, 'alert_opened', 'essai:1'), ('LOC1', 2, 'alert_closed', 'essai:1'), ('LOC9', 4, 'alert_opened', 'essai:2')])
+        self.assertEqual(sorted((x['mountpoint'], x['event_seq']) for x in lu['station_state']), [('LOC1', 2), ('LOC9', 4)])
+        self.assertIn({'id': 3, 'result': {'event_seq': 1}}, lu['agent_proposals'])
+        self.assertIn({'id': 2, 'result': {'state': 'x'}}, lu['agent_proposals'])
+        self.assertIn(1, [x['details'].get('result', {}).get('event_seq') for x in lu['moderation_log']])
+
+    def test_reference_inattendue(self):
+        def change(t, i, **k):
+            r = self.rust()
+            r[t][i] = dict(r[t][i], **k)
+            return r
+        for r in (dict(self.rust(), alerts=[]), change('alerts', 0, data={'mountpoint': None}), change('station_events', 0, type='state_changed'),
+                  change('agent_proposals', 0, result={'event_seq': 2}), dict(self.rust(), moderation_log=[])):
+            self.assertTrue(banc.ecart_c_propositions_ia(self.rg, self.releve(**r))[1])
+
+    def test_scenario_nomme_seulement(self):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), 'aide')
+        r = self.releve(**self.rust())
+        self.assertEqual(banc.ecart_c_propositions_ia(rg, r), (r, []))
+
+
 class ElementsEtValeurs(unittest.TestCase):
     STATUS = {'methode': 'GET', 'chemin': '/api/v1/station/status'}
 
@@ -758,6 +1088,16 @@ class ElementsEtValeurs(unittest.TestCase):
                               (a, {'nom': 'état : vbsd absent'}, scen), (a, req, {'nom': 'vbs_routes'})):
             b3, dits = banc.ecart_c_valeurs(a2, b, req2, sc2, self.rg)
             self.assertEqual((b3, dits), (b, []))
+
+
+    def test_valeur_dans_une_liste(self):
+        scen, req = {'nom': 'agents'}, {'nom': 'propositions après décisions'}
+        corps = lambda seq, rang=4: {'proposals': [{'result': {'event_seq': seq} if i == rang else None} for i in range(6)]}  # noqa: E731
+        a, b = ({'statut': 200, 'corps': corps(s), 'texte': serde(corps(s))} for s in (3, 1))
+        b2, dits = banc.ecart_c_valeurs(a, b, req, scen, self.rg)
+        self.assertEqual((b2, len(dits)), (a, 1))
+        for a2, x in ((a, dict(b, corps=corps(2))), (dict(a, corps=corps(3, 5)), b), (a, dict(b, corps={'proposals': []}))):
+            self.assertEqual(banc.ecart_c_valeurs(a2, x, req, scen, self.rg), (x, []))
 
 
 class DureeSurveillance(unittest.TestCase):
