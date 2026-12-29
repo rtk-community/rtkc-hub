@@ -581,10 +581,15 @@ index fe636f3..db3b8ad 100644
 @@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_sans_fautes);
 diff --git a/docs/contrats/journaux.md b/docs/contrats/journaux.md
-index 29e5118..eccfc14 100644
+index 29e5118..e5a254f 100644
 --- a/docs/contrats/journaux.md
 +++ b/docs/contrats/journaux.md
-@@ -366,2 +366,42 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
+@@ -360,2 +360,2 @@ quelle pour que le banc compare (03, 10, 11). Volume borné (écart voulu, relec
+-35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. Aucune autre
+-ligne, aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
++35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. En dehors des
++lignes VBS, aucune autre ligne ni aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
+@@ -366,2 +366,43 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
 -03/12/2026 : position gardée**, telle quelle, au journal général (cette ligne et les quatre lignes
 -VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un écart voulu au banc.
 +28/12/2026, qui remplace celle du 03/12/2026 (« position gardée telle quelle »)** : l'administrateur
@@ -603,11 +608,12 @@ index 29e5118..eccfc14 100644
 +  10 km), sans les distances, qui la redonneraient avec les bases nommées ;
 +- `VBS: attached at …, tile 46.1/4.9`, sans la distance ; `Connected to … for ?c=12.1`, `failed request
 +  on ?c=12.1, …` et `RTCM: N packets sent, … for c=12.1` : `c` est la connexion du rover et son essai.
-+  Le caster VBS, lui, reçoit toujours la position exacte.
++  Le caster VBS, lui, reçoit toujours la position exacte ;
++- `VBS: leaving (nearest base out of window)` : sans la distance à la base la plus proche.
 +
 +**Journal détaillé (`log_detail_file`, avec `log_private`)**, pour un dépannage : le caster écrit à part,
 +dans ce fichier, `connection 12: client 203.0.113.77:4000` à chaque connexion (et pour celles déjà
-+ouvertes) et la ligne `dist_table` entière. Fichier en 0600, vide à l'ouverture, 16 Mio au plus (la suite
++ouvertes), et les lignes `dist_table` et `VBS: leaving` entières. Fichier en 0600, vide à l'ouverture, 16 Mio au plus (la suite
 +n'est pas écrite). Il est effacé quand la clé est retirée ou change (rechargement), à l'arrêt du caster,
 +et 24 h après son ouverture même si la clé reste ; il n'est alors pas rouvert. Lignes INFO au journal
 +général : `Detailed log opened: …`, `Detailed log erased` ; WARNING `Detailed log: …` si le fichier ne
@@ -629,7 +635,7 @@ index 29e5118..eccfc14 100644
 +  ligne ne reste jamais plus longtemps que ce qui était promis quand elle a été écrite.
 +- Disque plein : une ligne qui ne tient pas est perdue, le caster continue. Fichier effacé ou remplacé
 +  pendant la marche : un autre s'ouvre dans la minute ; un lien est effacé, jamais suivi.
-@@ -374,4 +414,4 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
+@@ -374,4 +415,6 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
 -packets sent, … for 46.000000/4.840000/147.0?c=3.1` (nom du flux). Gardées telles quelles pour
 -que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO, effacement après 6
 -mois : § 6 et § 6.1). Les retirer ou les arrondir serait un écart voulu au banc 10, avec un nouvel
@@ -638,6 +644,8 @@ index 29e5118..eccfc14 100644
 +telles quelles pour que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO,
 +effacement après 6 mois : § 6 et § 6.1). Avec `log_private`, elles perdent la position, et ce qui est
 +gardé en plus suit le choix de l'administrateur (décision du propriétaire du 28/12/2026, ci-dessus).
++La ligne `VBS: leaving (nearest base 12.2 km, out of window)`, propre à ce caster, donne une distance :
++avec `log_private`, elle la perd aussi (ci-dessus).
 diff --git a/tests/test_adresse.c b/tests/test_adresse.c
 index 2874f4d..da0ed7b 100644
 --- a/tests/test_adresse.c
