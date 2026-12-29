@@ -89,21 +89,25 @@ vbs_image_recette() { # empreinte portée par l'image en place ; rend 1 sans ima
   docker image inspect --format '{{index .Config.Labels "rtkc.vbs.recette"}}' rtkc-hub/vbsd:local 2>/dev/null
 }
 
-# Retire le conteneur, et le programme laissé dans le volume partagé : le hub le dirait encore installé. Les
+# Pose le programme de l'image dans le volume que le hub lit (carte de couverture, outil de décision).
+vbs_poser() { vbs_compose run --rm --no-deps -T vbsd-programme </dev/null >/dev/null 2>&1; }
+
+# Retire le conteneur, son état et le programme posé pour le hub : il le dirait encore installé. Les
 # réglages du VBS et son journal restent.
 vbs_retirer() {
   vbs_compose rm -sf vbsd >/dev/null 2>&1 || true
   if vbs_image_recette >/dev/null; then
     # shellcheck disable=SC2016
     vbs_compose run --rm --no-deps -T --entrypoint sh vbsd -c \
-      'rm -f /var/lib/vbs/bin/vbsd /var/lib/vbs/bin/moteur-etat.json' </dev/null >/dev/null 2>&1 || true
+      'rm -f /var/lib/vbs/bin/moteur-etat.json' </dev/null >/dev/null 2>&1 || true
+    vbs_compose run --rm --no-deps -T --entrypoint rm vbsd-programme -f /programme/vbsd </dev/null >/dev/null 2>&1 || true
   fi
 }
 
 # vbs_installer LANCEUR… : applique HUB_VBS. LANCEUR borne la durée (« borne » ou « timeout »). Ne fait jamais
 # échouer l'installation ni la mise à jour ; seul un arrêt demandé (Ctrl-C) rend 130.
 vbs_installer() {
-  local code=0 choix id avant relances services recette place
+  local code=0 choix id avant relances services recette place garde=
   # Lue en entier avant d'y chercher, comme dans deploy/serveur-meteo.sh.
   services=$(vbs_compose config --services 2>/dev/null) || return 0
   grep -qx vbsd <<< "$services" || return 0
@@ -120,6 +124,7 @@ vbs_installer() {
       return 0 ;;
     *) echo "HUB_VBS=$choix n'est pas compris (on, off ou vide) : le moteur du VBS n'est pas touché."; return 0 ;;
   esac
+  ! vbs_deja_voulu || garde=1
   recette=$(vbs_recette)
   place=$(vbs_image_recette) || place=absente
   if [ "$place" != "$recette" ]; then
@@ -129,9 +134,11 @@ vbs_installer() {
     if [ "$code" -ne 0 ] || [ "$(vbs_image_recette)" != "$recette" ]; then
       [ "$place" != absente ] || { echo "$VBS_ABSENT"; return 0; }
       echo "Le moteur du VBS n'a pas pu être mis à jour : la version en place est gardée, il sera réessayé à la prochaine mise à jour."
+      garde=ancienne
     fi
     code=0
   fi
+  vbs_poser || echo "Le programme du moteur du VBS n'a pas pu être posé pour le hub : Vigie peut le dire absent. Relancer deploy/update.sh."
   "$@" 10m docker compose --profile vbs-moteur up -d --no-deps vbsd || code=$?
   [ "$code" -ne 130 ] || return 130
   [ "$code" -eq 0 ] || { echo "$VBS_ABSENT"; return 0; }
@@ -146,5 +153,9 @@ vbs_installer() {
     echo "Le moteur du VBS s'arrête dès son lancement sur cette machine : il est retiré. HUB_VBS=off dans .env évite de le réessayer."
     return 0
   fi
-  echo "Moteur du VBS installé. Il reste éteint tant qu'un administrateur n'allume pas le VBS (Réseau › NEAR et VBS › VBS)."
+  case "$garde" in
+    ancienne) ;; # déjà dit
+    1) echo "Moteur du VBS à jour. Il garde le réglage de Vigie, allumé ou éteint (Réseau › NEAR et VBS › VBS)." ;;
+    *) echo "Moteur du VBS installé. Il ne tourne que si un administrateur a allumé le VBS (Réseau › NEAR et VBS › VBS)." ;;
+  esac
 }

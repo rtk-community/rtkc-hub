@@ -90,6 +90,7 @@ typedef struct {
 	char *vbs_mountpoint;
 	char *vbs_config_dir;
 	char *vbsd_bin;
+	char *vbsd_etat; /* chemin dans le dossier où le lanceur de vbsd dit son état */
 	char *vbs_frame;
 	int64_t vbs_live_after_s;
 	double vbs_coverage_step_km;

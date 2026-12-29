@@ -274,22 +274,27 @@ function Install-Vbs {
     cmd /c 'docker compose --profile vbs-moteur rm -sf vbsd >nul 2>&1'
     cmd /c 'docker image inspect rtkc-hub/vbsd:local >nul 2>&1'
     if ($LASTEXITCODE -eq 0) {
-      cmd /c 'docker compose --profile vbs-moteur run --rm --no-deps -T --entrypoint rm vbsd -f /var/lib/vbs/bin/vbsd /var/lib/vbs/bin/moteur-etat.json >nul 2>&1 <nul'
+      cmd /c 'docker compose --profile vbs-moteur run --rm --no-deps -T --entrypoint rm vbsd -f /var/lib/vbs/bin/moteur-etat.json >nul 2>&1 <nul'
+      cmd /c 'docker compose --profile vbs-moteur run --rm --no-deps -T --entrypoint rm vbsd-programme -f /programme/vbsd >nul 2>&1 <nul'
     }
     return "Moteur du VBS refusé (HUB_VBS=off dans .env). Si le VBS est allumé dans Vigie, l'y éteindre aussi."
   }
   if ($choix -notin '', 'auto', 'on', '1') { return "HUB_VBS=$choix n'est pas compris (on, off ou vide) : le moteur du VBS n'est pas touché." }
   $voulu = Select-String -Path '.env' -Pattern '^(VBS_ENABLE=1|COMPOSE_PROFILES=(.*[,"''])?vbs([,"'' ]|$))' -Quiet
-  if ($choix -in '', 'auto' -and -not $voulu -and -not (docker @compose ps -aq vbsd)) {
+  $garde = $voulu -or (docker @compose ps -aq vbsd)
+  if ($choix -in '', 'auto' -and -not $garde) {
     $infos = "$(docker info --format '{{.Architecture}} {{.MemTotal}}')".Split(' ')
     if ($infos[0] -notin 'x86_64', 'amd64', 'aarch64', 'arm64') { return "Moteur du VBS non installé : pas essayé sur cette sorte de machine ($($infos[0])). HUB_VBS=on dans .env pour l'essayer." }
     if ([int64]$infos[1] -lt 1843200000) { return "Moteur du VBS non installé : moins de 1,8 Go de mémoire pour Docker. HUB_VBS=on dans .env pour l'essayer." }
   }
   docker @compose build -q vbsd | Out-Null
   if ($LASTEXITCODE -ne 0) { return "Le moteur du VBS n'a pas pu être installé. Le hub marche sans lui. Pour réessayer : docker compose --profile vbs-moteur up -d vbsd" }
+  cmd /c 'docker compose --profile vbs-moteur run --rm --no-deps -T vbsd-programme >nul 2>&1 <nul'
+  if ($LASTEXITCODE -ne 0) { Write-Host "Le programme du moteur du VBS n'a pas pu être posé pour le hub : Vigie peut le dire absent. Relancer ce script." }
   docker @compose up -d --no-deps vbsd | Out-Null
   if ($LASTEXITCODE -ne 0) { return "Le moteur du VBS n'a pas pu être lancé. Le hub marche sans lui." }
-  return "Moteur du VBS installé. Il reste éteint tant qu'un administrateur n'allume pas le VBS (Réseau > NEAR et VBS > VBS)."
+  if ($garde) { return "Moteur du VBS à jour. Il garde le réglage de Vigie, allumé ou éteint (Réseau > NEAR et VBS > VBS)." }
+  return "Moteur du VBS installé. Il ne tourne que si un administrateur a allumé le VBS (Réseau > NEAR et VBS > VBS)."
 }
 if ($up) {
   Say "Moteur du VBS (facultatif, à compiler)"

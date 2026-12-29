@@ -636,6 +636,14 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 	c->vbs_mountpoint = var_or("VBS_MOUNTPOINT", "VBS");
 	c->vbs_config_dir = var_or("VBS_CONFIG_DIR", "/etc/vbs");
 	c->vbsd_bin = sdup(var("VBSD_BIN"));
+	{
+		/* Sans VBS_ETAT_DIR, l'état est à côté du programme. */
+		const char *v = var("VBS_ETAT_DIR");
+		size_t l = v ? strlen(v) + sizeof "/etat" : 0;
+		c->vbsd_etat = v ? malloc(l) : sdup(c->vbsd_bin);
+		if (v && c->vbsd_etat)
+			snprintf(c->vbsd_etat, l, "%s/etat", v);
+	}
 	c->vbs_frame = var_or("VBS_FRAME", "ETRF2000");
 	TRY(get_i64("VBS_LIVE_AFTER_S", "180", &c->vbs_live_after_s, err, n));
 	TRY(get_f64("VBS_COVERAGE_STEP_KM", "9", &c->vbs_coverage_step_km, err, n));
@@ -798,7 +806,7 @@ void mh_config_free(mh_config *c)
 			  &c->anthropic_api_url, &c->smtp_from, &c->archive_dir, &c->public_url, &c->totp_issuer,
 			  &c->public_caster_host, &c->operator_name, &c->operator_contact, &c->decipede_dir,
 			  &c->decipede_url, &c->updates_dir,
-			  &c->blocklist_base, &c->vbs_mountpoint, &c->vbs_config_dir, &c->vbsd_bin,
+			  &c->blocklist_base, &c->vbs_mountpoint, &c->vbs_config_dir, &c->vbsd_bin, &c->vbsd_etat,
 			  &c->vbs_frame, &c->vbs_tiles, &c->vrs_set_aside_file, &c->migrations_dir,
 			  &c->static_dir, &c->charte_css, &c->manuel_dir, &c->maintenance_dir,
 			  &c->bascule_dir, &c->secours_caster_etat, &c->srtm_dir, &c->alti_dir, &c->admin_password_file};

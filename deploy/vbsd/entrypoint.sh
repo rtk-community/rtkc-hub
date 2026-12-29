@@ -70,13 +70,8 @@ dire_une_fois() {
   [ "$1" = "$l_dit" ] || { l_dit=$1; dire "$1"; }
 }
 
-# Copie du programme dans le volume partagé : le Hub y vérifie sa présence et s'en sert pour
-# l'outil de décision. Le moteur lancé ici reste celui de l'image.
-if cp -f -- "$MOTEUR" "$BIN_DIR/vbsd.tmp" 2>/dev/null && mv -f -- "$BIN_DIR/vbsd.tmp" "$BIN_DIR/vbsd"; then
-  :
-else
-  dire "programme non copié dans $BIN_DIR : le Hub le verra absent"
-fi
+# Le Hub ne prend plus de programme dans ce dossier : la copie laissée par une version d'avant est retirée.
+rm -f -- "$BIN_DIR/vbsd" "$BIN_DIR/vbsd.tmp" 2>/dev/null || :
 
 # l_publier CONSIGNE : écrit moteur-etat.json, lu par le Hub, à chaque changement et sinon toutes les 20 s.
 l_publier() {
@@ -348,7 +343,7 @@ trap 'l_fin=1' TERM INT
 l_bilan=
 l_erreur=
 while [ -z "$l_fin" ]; do
-  vbs_passage "$CONF" "$JOURNAL" "$BIN_DIR/vbsd" > "$l_tmp/bilan" 2> "$l_tmp/erreur" || :
+  vbs_passage "$CONF" "$JOURNAL" "$MOTEUR" > "$l_tmp/bilan" 2> "$l_tmp/erreur" || :
   l_b=
   l_e=
   read -r l_b < "$l_tmp/bilan" || :

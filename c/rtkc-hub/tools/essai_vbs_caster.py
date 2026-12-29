@@ -350,7 +350,8 @@ def essais(args, st, racine):
         env = banc.env_hub(st, 'essai', port, racine)
         env.update({'CASTER_CONFIG_DIR': str(gen), 'CASTER_PORT': str(ntrip), 'CASTER_ADM_PORT': str(adm),
                     'MH_POLLER': str(Path(args.poller).resolve()), 'VBS_MOUNTPOINT': 'VBS',
-                    'CASTER_VBS_YAML': str(etc / 'caster-vbs.yaml'), 'VBSD_BIN': str(racine / 'vbs-bin' / 'vbsd'),
+                    'CASTER_VBS_YAML': str(etc / 'caster-vbs.yaml'), 'VBSD_BIN': str(racine / 'programme' / 'vbsd'),
+                    'VBS_ETAT_DIR': str(racine / 'vbs-bin'),
                     'SOURCETABLE_HEADER': str(etc / 'sourcetable.header'), 'BLOCKLIST_BASE': str(etc / 'blocklist')})
         hub = banc.Hub('c-vbs-caster', Path(args.c).resolve(), env, port, racine)
         hub.attendre(120)

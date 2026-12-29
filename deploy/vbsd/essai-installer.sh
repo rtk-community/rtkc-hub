@@ -31,6 +31,7 @@ case "$*" in
     [ ! -e "$ESSAI/panne" ] || exit 1
     echo "$VBS_RECETTE" > "$ESSAI/image" ;;
   *"up -d --no-deps vbsd") touch "$ESSAI/conteneur" ;;
+  *"run --rm --no-deps -T vbsd-programme") [ ! -e "$ESSAI/panne-pose" ] || exit 1 ;;
   *"rm -sf vbsd") rm -f "$ESSAI/conteneur" ;;
   *"ps -aq vbsd") [ ! -e "$ESSAI/conteneur" ] || echo id-vbsd ;;
   *RestartCount*id-vbsd) r=$(cat "$ESSAI/relances"); echo "$r"; [ ! -e "$ESSAI/boucle" ] || echo $((r + 1)) > "$ESSAI/relances" ;;
@@ -43,7 +44,7 @@ chmod +x "$t/bin/"*
 export PATH="$t/bin:$PATH" ESSAI="$t" VBS_MEMINFO="$t/meminfo" VBS_PAUSE=0
 
 neuf() { # .env : machine ordinaire, rien d'installé
-  rm -f "$t/image" "$t/conteneur" "$t/panne" "$t/boucle" "$t/ctrl-c"
+  rm -f "$t/image" "$t/conteneur" "$t/panne" "$t/panne-pose" "$t/boucle" "$t/ctrl-c"
   echo x86_64 > "$t/machine"; echo 9000000 > "$t/libre"; echo 0 > "$t/relances"
   echo 'MemTotal: 4000000 kB' > "$VBS_MEMINFO"
   printf '%s\n' "$@" > "$t/hub/.env"
@@ -56,10 +57,12 @@ jouer() {
 construit() { grep -q "build -q vbsd" "$t/appels"; }
 lance() { grep -qx "docker compose --profile vbs-moteur up -d --no-deps vbsd" "$t/appels"; }
 retire() { grep -qx "docker compose --profile vbs-moteur rm -sf vbsd" "$t/appels"; }
+rang() { grep -nF -- "$1" "$t/appels" | head -1 | cut -d: -f1; }
 dit() { grep -q -- "$1" "$t/sortie"; }
 
 neuf 'HUB_VBS='; jouer
-verifier '[ "$code" = 0 ] && construit && lance && dit "reste éteint tant qu"' "1. machine ordinaire : construit, lancé, et dit éteint"
+verifier '[ "$code" = 0 ] && construit && lance && dit "ne tourne que si un administrateur" && ! dit "à jour"' "1. machine ordinaire : construit, lancé, et dit à allumer dans Vigie"
+verifier '[ "$(rang "run --rm --no-deps -T vbsd-programme")" -gt "$(rang "build -q vbsd")" ] && [ "$(rang "run --rm --no-deps -T vbsd-programme")" -lt "$(rang "up -d --no-deps vbsd")" ]' "1. ... programme posé pour le hub entre la construction et le lancement"
 verifier '! grep -q "COMPOSE_PROFILES" "$t/hub/.env"' "1. ... le profil n'est pas activé dans .env"
 for v in off 0; do
   neuf "HUB_VBS=$v   # non"; jouer
@@ -67,7 +70,7 @@ for v in off 0; do
   verifier '! grep -q " run " "$t/appels"' "1. ... rien à effacer sans image"
 done
 neuf 'HUB_VBS='; jouer; sed -i 's/^HUB_VBS=.*/HUB_VBS=off/' "$t/hub/.env"; jouer
-verifier 'grep -q "run --rm --no-deps -T --entrypoint sh vbsd -c rm -f /var/lib/vbs/bin/vbsd" "$t/appels"' "1. refusé après coup : le programme est retiré du volume, le hub le dira non installé"
+verifier 'grep -q "run --rm --no-deps -T --entrypoint sh vbsd -c rm -f /var/lib/vbs/bin/moteur-etat.json" "$t/appels" && grep -q -- "--entrypoint rm vbsd-programme -f /programme/vbsd" "$t/appels"' "1. refusé après coup : le programme est retiré du volume, le hub le dira non installé"
 neuf 'HUB_VBS=peut-être'; jouer
 verifier '[ "$code" = 0 ] && ! construit && ! lance && ! retire && dit "pas compris"' "1. valeur illisible : rien n'est touché, et c'est dit"
 choisir() { printf '%s' "$1" > "$t/hub/.env"; (cd "$t/hub" && HUB_VBS=$2 bash -c 'set -euo pipefail; . deploy/vbsd/installer.sh; vbs_choisir') > "$t/sortie" 2>&1; code=$?; }
@@ -91,7 +94,7 @@ neuf 'HUB_VBS='; echo aarch64 > "$t/machine"; jouer
 verifier 'construit && lance' "2. ARM 64 bits : installé d'office"
 for ancien in 'COMPOSE_PROFILES=public,vbs' 'VBS_ENABLE=1'; do
   neuf "$ancien"; echo 'MemTotal: 1000000 kB' > "$VBS_MEMINFO"; jouer
-  verifier '[ "$code" = 0 ] && construit && lance' "2. installation d'avant ($ancien) : garde le moteur, même sur une petite machine"
+  verifier '[ "$code" = 0 ] && construit && lance && dit "garde le réglage de Vigie" && ! dit "ne tourne que"' "2. installation d'avant ($ancien) : garde le moteur, même sur une petite machine"
 done
 neuf 'VBS_ENABLE=0'; touch "$t/conteneur"; echo 1000 > "$t/libre"; jouer
 verifier 'lance && ! retire' "2. conteneur déjà là : gardé"
@@ -101,14 +104,16 @@ neuf 'COMPOSE_PROFILES=vbs-moteur-2'; jouer
 verifier '! dit "plus d.effet"' "2. ... un autre nom de profil n'est pas pris pour lui"
 
 neuf 'HUB_VBS='; jouer; jouer
-verifier '! construit && lance' "3. recette inchangée : l'image n'est pas reconstruite"
+verifier '! construit && lance && dit "à jour. Il garde le réglage"' "3. recette inchangée : l'image n'est pas reconstruite, message de mise à jour"
 echo '# modifié' >> "$t/hub/deploy/vbsd/supervision.sh"; jouer
 verifier 'construit && lance' "3. lanceur changé : l'image est reconstruite"
 echo '# encore' >> "$t/hub/deploy/vbsd/Dockerfile"; touch "$t/panne"; jouer
-verifier '[ "$code" = 0 ] && construit && lance && dit "la version en place est gardée"' "3. construction en panne : la version en place reste, et c'est dit"
+verifier '[ "$code" = 0 ] && construit && lance && dit "la version en place est gardée" && ! dit "Moteur du VBS à jour" && ! dit "Moteur du VBS installé"' "3. construction en panne : la version en place reste, c'est dit, et rien ne dit le contraire ensuite"
 neuf 'HUB_VBS='; touch "$t/panne"; jouer
 verifier '[ "$code" = 0 ] && ! lance && dit "Le hub marche sans lui"' "3. construction en panne, rien en place : dit, code 0"
 
+neuf 'HUB_VBS='; touch "$t/panne-pose"; jouer
+verifier '[ "$code" = 0 ] && lance && dit "pas pu être posé pour le hub"' "4. programme non posé pour le hub : dit, moteur lancé, code 0"
 neuf 'HUB_VBS='; touch "$t/boucle"; jouer
 verifier '[ "$code" = 0 ] && lance && retire && dit "il est retiré"' "4. lanceur qui s'arrête dès son départ : retiré"
 neuf 'HUB_VBS='; echo 3 > "$t/relances"; jouer
@@ -119,6 +124,11 @@ verifier '[ "$code" != 0 ] && ! lance' "4. Ctrl-C pendant la construction : rien
 service=$(sed -n '/^  vbsd:$/,/^  [a-z]/p' "$racine/docker-compose.yml")
 verifier 'grep -q "profiles: \[vbs-moteur\]" <<< "$service" && grep -q "dockerfile: deploy/vbsd/Dockerfile" <<< "$service"' "5. docker-compose.yml : profil à part, recette de ce dossier"
 verifier 'grep -q "<<: \*durci" <<< "$service" && grep -q "mem_limit:" <<< "$service" && ! grep -q "ports:" <<< "$service"' "5. ... conteneur durci, mémoire bornée, aucun port publié"
+pose=$(sed -n '/^  vbsd-programme:$/,/^  [a-z#]/p' "$racine/docker-compose.yml")
+hub=$(sed -n '/^  backoffice:$/,/^  [a-z#]/p' "$racine/docker-compose.yml")
+verifier '! grep -q "vbs-programme" <<< "$service" && grep -q "vbs-programme:/programme$" <<< "$pose" && grep -q "network_mode: none" <<< "$pose" && grep -q "vbs-programme:/var/lib/vbs/programme:ro" <<< "$hub"' "5. ... le programme que lit le hub est posé à part, sans réseau ; le moteur n'a pas ce volume"
+verifier '[ "$(sed -n "/^    networks:/,/^    [a-z]*_/p" <<< "$service" | grep -E "^      [a-z]" | tr -d " ")" = vbs: ] && [ "$(grep -cx "      vbs:" "$racine/docker-compose.yml")" = 2 ] && sed -n "/^networks:/,/^volumes:/p" "$racine/docker-compose.yml" | sed -n "/^  vbs:/,/^  [a-z#]/p" | grep -q "internal: true"' "5. ... seul avec le caster sur un réseau interne"
+verifier 'grep -q "VBS_SONDE: \${VBS_SONDE:-1}" <<< "$service"' "5. ... VBS_SONDE de .env est transmis"
 verifier '! grep -q "^COMPOSE_PROFILES=.*vbs" "$racine/.env.example" && grep -qx "HUB_VBS=" "$racine/.env.example" && grep -q "HUB_VBS=off" "$racine/.env.example"' "5. .env.example : profil non activé, refus expliqué"
 verifier '[ -z "$(cd "$racine" && git ls-files deploy/vbsd | grep -vE "^deploy/vbsd/(Dockerfile|README\.md|[a-z-]+\.sh)$")" ]' "5. ce dossier ne contient que la recette, les scripts et le mode d'emploi, aucune source du moteur"
 verifier '[ "$(cat "$racine"/deploy/vbsd/Dockerfile | grep -cE "^ARG (VBS|MRTKLIB)_COMMIT=[0-9a-f]{40}$")" = 2 ]' "5. versions épinglées à un commit entier"

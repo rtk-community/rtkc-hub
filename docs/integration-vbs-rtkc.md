@@ -38,7 +38,7 @@ au relais d'une base physique : vérifier le flux avec un rover témoin.
 
 ## Ce que le hub lit du lanceur
 
-Le lanceur fourni écrit `dirname(VBSD_BIN)/moteur-etat.json` à chaque changement, et au moins toutes les 20 s.
+Le lanceur fourni écrit `moteur-etat.json` dans `VBS_ETAT_DIR` (sans cette variable : dans le dossier de `VBSD_BIN`) à chaque changement, et au moins toutes les 20 s.
 `GET /api/v1/vbs` en tire la clé `engine` :
 
 - `state` : `absent` (programme non installé), `unknown` (lanceur qui n'écrit pas ce fichier), `invalid`,
@@ -55,7 +55,7 @@ moteur est installé ou recréé après lui.
 
 ### Rapport d'état `runtime.json`
 
-Lu dans le dossier du programme (`dirname(VBSD_BIN)/runtime.json`), au plus 16 Kio, sans suivre de
+Lu dans le même dossier (`VBS_ETAT_DIR/runtime.json`), au plus 16 Kio, sans suivre de
 lien symbolique. `GET /api/v1/vbs` (personnel seulement) ajoute la clé `runtime` :
 
 - `state` : `disabled` (VBS éteint), `missing_binary`, `unknown` (aucun rapport : cas d'un `vbsd`
@@ -82,7 +82,7 @@ ne mesure pas la précision.
 
 ### Références appliquées (moteur supervisé)
 
-Si un lien `dirname(VBSD_BIN)/applied` pointe vers `ref-<empreinte>/`, `--decide` lit les fichiers de
+Si un lien `VBS_ETAT_DIR/applied` pointe vers `ref-<empreinte>/`, `--decide` lit les fichiers de
 cette génération (et ajoute `--require-inside-hull` si le fichier `inside-hull` y existe). Sans ce
 lien, et sans fichier `supervised`, le comportement est celui d'avant : fichiers de `VBS_CONFIG_DIR`
 et zones en service.

@@ -189,7 +189,7 @@ done:
 	return result ? result : state_only(state);
 }
 
-/* moteur-etat.json, à côté du programme ; nullptr s'il manque (*missing) ou ne se lit pas. */
+/* moteur-etat.json, dans le dossier du chemin `bin` ; nullptr s'il manque (*missing) ou ne se lit pas. */
 static json_t *read_engine(const char *bin, bool *missing)
 {
 	char path[4200];

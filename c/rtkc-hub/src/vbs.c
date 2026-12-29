@@ -1587,6 +1587,12 @@ static int run(char *const argv[], mh_buf *o, mh_buf *e, int *code, char *err, s
 		goto out;
 	}
 	at_ok = true;
+	/* Environnement réduit à la recherche des programmes et au fuseau. */
+	char *env[3] = {nullptr};
+	size_t ne = 0;
+	for (char **v = environ; v && *v; v++)
+		if (ne < 2 && (!strncmp(*v, "PATH=", 5) || !strncmp(*v, "TZ=", 3)))
+			env[ne++] = *v;
 	sigset_t none, def;
 	sigemptyset(&none);
 	sigemptyset(&def);
@@ -1601,7 +1607,7 @@ static int run(char *const argv[], mh_buf *o, mh_buf *e, int *code, char *err, s
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
-	int sr = posix_spawn(&pid, argv[0], &fa, &at, argv, environ);
+	int sr = posix_spawn(&pid, argv[0], &fa, &at, argv, env);
 	if (sr != 0) {
 		pid = -1;
 		io_err(sr, err, el);
@@ -1685,7 +1691,7 @@ out:
 
 bool mh_vbs_zones_en_service(const mh_config *cfg, char *chemin, size_t n)
 {
-	const char *b = cfg->vbsd_bin;
+	const char *b = cfg->vbsd_etat;
 	if (!b || !*b)
 		return false;
 	const char *s = strrchr(b, '/');
@@ -1713,9 +1719,10 @@ int mh_vbs_decide(const mh_config *cfg, double lat, double lon, mh_vbs_decision 
 	const char *dir = cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs";
 	/* Le superviseur publie le lien après acquittement. Résoudre sa cible une seule
 	 * fois pour garder les deux fichiers et la politique de la même génération. */
-	const char *slash = strrchr(cfg->vbsd_bin, '/');
-	int dl = slash ? (int)(slash - cfg->vbsd_bin) : 1;
-	const char *root = slash ? cfg->vbsd_bin : ".";
+	const char *etat = cfg->vbsd_etat ? cfg->vbsd_etat : cfg->vbsd_bin;
+	const char *slash = strrchr(etat, '/');
+	int dl = slash ? (int)(slash - etat) : 1;
+	const char *root = slash ? etat : ".";
 	char link[4200], target[96], applied[4200], cache[4200], coords[4200], flag[4200];
 	bool hull = false;
 	if ((size_t)snprintf(link, sizeof link, "%.*s/applied", dl, root) >= sizeof link)
@@ -1747,8 +1754,8 @@ bad_pair:
 	snprintf(lo, sizeof lo, "%.6f", lon);
 	char *argv[] = {cfg->vbsd_bin, "--cache", cache, "--coords", coords, "--tiles",
 			cfg->vbs_tiles ? cfg->vbs_tiles : "hex", "--decide", la, lo, nullptr, nullptr, nullptr};
-	/* Propre au hub C : zones de vbsd en service (copie faite par son conteneur au démarrage, à
-	 * côté du binaire ; vbs_zones.h) : le même fichier que le service, sinon la tuile diffère. */
+	/* Propre au hub C : zones de vbsd en service (copie faite par son conteneur au démarrage,
+	 * dans son dossier d'état ; vbs_zones.h) : le même fichier que le service, sinon la tuile diffère. */
 	char zones[4200];
 	if (hull)
 		argv[10] = "--require-inside-hull";
@@ -2257,11 +2264,11 @@ bool mh_vbs_coverage_tick(mh_vbs_loop *l, struct mh_db_pool *pool, const mh_conf
 	mh_buf_free(&a);
 	mh_buf_free(&b);
 	/* Réessayer après acquittement même si les fichiers demandés ne bougent plus. */
-	if (cfg->vbsd_bin) {
-		const char *slash = strrchr(cfg->vbsd_bin, '/');
+	if (cfg->vbsd_etat) {
+		const char *slash = strrchr(cfg->vbsd_etat, '/');
 		char link[4200], target[96];
-		if ((size_t)snprintf(link, sizeof link, "%.*s/applied", slash ? (int)(slash - cfg->vbsd_bin) : 1,
-				     slash ? cfg->vbsd_bin : ".") < sizeof link) {
+		if ((size_t)snprintf(link, sizeof link, "%.*s/applied", slash ? (int)(slash - cfg->vbsd_etat) : 1,
+				     slash ? cfg->vbsd_etat : ".") < sizeof link) {
 			ssize_t n = readlink(link, target, sizeof target);
 			if (n > 0) {
 				if (sig.len) sig.len--;

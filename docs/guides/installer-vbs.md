@@ -88,11 +88,12 @@ sans moteur.
 
    | Quoi | Où, dans le conteneur `vbsd` |
    | --- | --- |
-   | le programme | `/usr/local/bin/vbsd` ; le lanceur en dépose une copie dans `/var/lib/vbs/bin/vbsd`, que le hub lit pour l'outil de décision |
+   | le programme | `/usr/local/bin/vbsd` ; l'installation en pose une copie dans un volume à part (`vbs-programme`), que le hub lit pour l'outil de décision et que ce conteneur n'a pas |
+   | l'état dit au hub | `/var/lib/vbs/bin` |
    | les fichiers écrits par le hub | `/etc/vbs`, en lecture seule |
    | le journal du moteur | `/var/log/vbsd` |
    | le caster à joindre | `caster:2101` (variable `VBS_CASTER` du conteneur), avec le mot de passe `NTRIP_SERVICE_PASSWORD` |
-   | le port d'écoute | `2102` (variable `VBS_LISTEN` ; aucun port n'est publié : seul le caster s'y connecte) |
+   | le port d'écoute | `2102` (variable `VBS_LISTEN` ; aucun port n'est publié : le moteur est seul avec le caster sur le réseau interne `vbs`, sans accès à internet) |
 
    Le lanceur relit la consigne du hub toutes les cinq secondes. Il ne démarre le moteur que
    lorsque le hub le demande (étape 6) et que ses fichiers sont écrits (étape 10).

@@ -1505,7 +1505,7 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 		/* Le caster ne cherche l'adresse du moteur qu'à son démarrage et au rechargement. Un moteur lancé
 		 * ou recréé après lui resterait introuvable : sa marque change le bloc, donc recharge. */
 		char marque[256];
-		mh_vbs_engine_mark(cfg->vbsd_bin, marque);
+		mh_vbs_engine_mark(cfg->vbsd_etat, marque);
 		size_t ml = strlen(marque);
 		if (ml) {
 			bool fin = !fl || frag[fl - 1] == '\n';

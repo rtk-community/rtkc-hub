@@ -101,7 +101,7 @@ port_libre() { python3 -I -c 'import socket; s = socket.create_server(("127.0.0.
 mort() { ! kill -0 "$(cat "$faux/pid")" 2>/dev/null; }
 
 conserver 7
-touch "$journal/vbsd-2000-01-01.log" "$journal/autre.log"
+touch "$journal/vbsd-2000-01-01.log" "$journal/autre.log" "$bin/vbsd"
 : > "$racine/joker"
 port=$(port_libre)
 (
@@ -114,11 +114,11 @@ port=$(port_libre)
 lanceur=$!
 
 attendre "repos et purge au démarrage" dit 'consigne=repos jours=7 supprimes=1'
-[ ! -e "$journal/vbsd-2000-01-01.log" ] && [ -f "$journal/autre.log" ] && [ -x "$bin/vbsd" ] || echec "purge ou copie"
+[ ! -e "$journal/vbsd-2000-01-01.log" ] && [ -f "$journal/autre.log" ] && [ ! -e "$bin/vbsd" ] || echec "purge, ou programme laissé dans le dossier d'état"
 [ ! -e "$faux/departs" ] || echec "moteur lancé au repos"
 attendre "état dit au repos" etat '"order":"repos","engine":"stopped"'
 etat '"schema_version":1,"at":[0-9]*,' && etat '"version":"essai-v","mrtklib":"essai-m"' || echec "état illisible"
-echo 'ok    au repos : programme copié, journal purgé, moteur non lancé'
+echo 'ok    au repos : programme laissé dans le dossier commun retiré, journal purgé, moteur non lancé'
 
 printf 'zone a hex 100 box 44 5 46 8\n' > "$conf/zones.txt"
 publier abc abc "$M_ABD"

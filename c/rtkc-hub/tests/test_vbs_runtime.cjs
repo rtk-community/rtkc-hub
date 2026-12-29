@@ -100,7 +100,7 @@ const avec = (engine, plus, lg) => draw(Object.assign({ engine, runtime: { state
 h = avec(moteur("running"));
 assert.match(etat(h), /^\[ok\] En marche, aucun rover/);
 assert.match(T(h), /Moteur en marche, depuis /);
-assert.match(T(h), /vbsd 0810713 · MRTKLIB 49b28df/);
+assert.match(T(h), /vbsd 0810713 · MRTKLIB e71ec9f/);
 assert.match(T(h), /vbsd n’en tire que pour un rover connecté/);
 assert.doesNotMatch(T(h), /Arrêts imprévus/);
 assert.match(etat(avec(moteur("running"), { sessions: { vbsd_feeds: 4, rovers_vbs: 1 } })), /^\[ok\] vbsd connecté au caster/);
