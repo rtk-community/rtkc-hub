@@ -53,6 +53,8 @@ DATE_PGM = re.compile(rb'^.{60}PGM / RUN BY / DATE *$', re.M)
 T0_UNIX = calendar.timegm((2026, 10, 31, 10, 0, 0))
 T0_GPS = T0_UNIX - 315964800 + 18
 # « convert » lit un RTCM sans repère de semaine : il prend la semaine la plus proche du jour où il tourne.
+SEMAINE_SUPPOSEE = re.compile("^attention : sans --near, la semaine est la plus proche d'aujourd'hui ; premières mesures datées du "
+                              "\\d{4}-\\d\\d-\\d\\d\\. Pour un enregistrement de plus de trois jours, donner sa date : --near AAAA-MM-JJ\n".encode(), re.M)
 JOUR_DU_GEL_MS = calendar.timegm((2026, 12, 17, 12, 0, 0)) * 1000
 
 
@@ -87,7 +89,13 @@ class Banc(cs.Banc):
                 f = d / s
                 fichiers.append(masque(f.read_bytes()) if f.exists() else None)
             req = list(self.caster.requetes) if self.caster else []
-            return sans_racine([p.returncode, p.stdout, p.stderr, fichiers, req], self.racine)
+            dit = p.stderr
+            if k and args[:1] == ['convert']:
+                # Écart voulu, propre au C : la semaine supposée est annoncée, une fois, dès qu'une époque est lue.
+                dit, n = SEMAINE_SUPPOSEE.subn(b'', dit)
+                if n > 1 or n == 0 and p.returncode == 0:
+                    self.ecart('semaine supposée de « convert »', '1 annonce', f'{n} annonce(s)')
+            return sans_racine([p.returncode, p.stdout, dit, fichiers, req], self.racine)
         rust = lambda: un(0, [self.oracle])  # noqa: E731
         if self.gel:
             cle = cle_cas(self.cas, args, env, self.racine, list(sorties), prep.__name__ if prep else None,
