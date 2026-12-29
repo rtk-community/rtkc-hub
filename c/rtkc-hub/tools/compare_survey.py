@@ -28,6 +28,11 @@ src/ppp_post.c et src/ppp_main.c (C, mh-ppp et mh-survey-cli), au bit près. Gra
    survey_fetch (un fichier) et survey_find (recherche complète, finaux seuls ou non, avec un
    dossier de produits propre à chaque programme). Comparés : réponses et fichiers écrits.
 
+4. Écart voulu « antennes_satellite » (banc/ecarts_c.json) : le C applique la variation du centre de
+   phase des antennes de satellite, le Rust non. Avec une variation nulle les deux rendent la même
+   chose ; avec une variation, le Rust ne change pas et le C s'écarte dans la limite déclarée. Oracle
+   vivant seulement (pas avec --gel). Les tables des autres cas n'ont pas de satellite : aucun écart.
+
     python3 -I tools/compare_survey.py --oracle …/hub-gnss-oracle --c build/mh-ppp-san \
         --cli build/mh-survey-san
 """
@@ -50,6 +55,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
+import essai_antenne_satellite as eas  # noqa: E402
 from compare_gnss import gz_fixe  # noqa: E402
 from compare_gnss_sim import nom_du_releve  # noqa: E402
 from rust_fige import Gel, ProgFige, cle_cas, forme, sans_racine  # noqa: E402
@@ -273,6 +279,41 @@ def jeux(banc, sim, rnd, n_jeux):
         banc.lancer(['survey', '--rtcm', r], env_propre(SURVEY_DIR='leves', SURVEY_DOWNLOAD='0'), [])
         shutil.rmtree(j, ignore_errors=True)
         print(f'jeu {k} : {banc.cas} cas, {banc.ecarts} écarts', flush=True)
+
+
+def antennes_satellite(banc, sim):
+    """Écart voulu, vérifié des deux côtés : rien n'est mis de côté."""
+    regle = json.loads((ICI.parent / 'banc/ecarts_c.json').read_text(encoding='utf-8'))['antennes_satellite']
+    if not all(regle.get(k) for k in ('raison', 'commit', 'commandes', 'ecart_max_m')):
+        raise ValueError("écart « antennes_satellite » incomplet")
+    d = banc.racine / 'satellites'
+    subprocess.run([str(sim), 'files', str(d), '7200', '30', '7'], check=True, capture_output=True, env=env_propre(),
+                   timeout=600)
+    tables = {}
+    for nom, k in (('nulle', 0), ('variation', 1)):
+        tables[nom] = d / nom / 'a.atx'
+        tables[nom].parent.mkdir()
+        tables[nom].write_text(eas.table(k))
+    env = env_propre(SURVEY_DIR=str(d / 'leves'), SURVEY_DOWNLOAD='0')
+    for commande in regle['commandes']:
+        a = [commande] + [x for o, e in (('--obs', 'obs'), ('--nav', 'nav'), ('--sp3', 'sp3'), ('--clk', 'clk'),
+                                         ('--bia', 'bia')) for x in (o, str(d / f'sim.{e}'))]
+        r = {}
+        for qui, prog in (('rust', [banc.oracle]), ('c', banc.vg + [banc.c])):
+            for nom, t in tables.items():
+                banc.cas += 1
+                p = subprocess.run(prog + a + ['--atx', str(t)], cwd=d, env=env, capture_output=True, timeout=1200)
+                r[qui, nom] = (p.returncode, norm(p.stdout), p.stderr)
+        if r['rust', 'nulle'] != r['c', 'nulle']:
+            banc.ecart(f'{commande}, variation satellite nulle', r['rust', 'nulle'][1], r['c', 'nulle'][1])
+        if r['rust', 'variation'] != r['rust', 'nulle']:
+            banc.ecart(f'{commande} : le Rust applique la variation satellite', *(r['rust', x][1] for x in tables))
+        x, y = (json.loads(r['c', n][1].replace(b'"elapsed_s": X', b'"elapsed_s": 0')) for n in tables)
+        p, q = ((v['last'][k] for k in 'xyz') if commande == 'post' else v['itrf2020']['arp'] for v in (x, y))
+        ec = math.dist(list(p), list(q))
+        print(f'antennes de satellite, {commande} : écart voulu de {ec * 1000:.1f} mm ({regle["commit"]})')
+        if not 0.001 < ec <= regle['ecart_max_m']:
+            banc.ecart(f'{commande} : variation satellite', str(regle['ecart_max_m']), str(ec))
 
 
 def depot_manuel(s, c, b):
@@ -726,6 +767,8 @@ def main():
             ecarts += 1
             print('ÉCART : mh-survey-cli ne s\'est pas arrêté proprement (valgrind ou ASan)')
         jeux(banc, sim, rnd, args.jeux)
+        if gel is None:
+            antennes_satellite(banc, sim)
         ecarts += banc.ecarts
         defauts = gel.fin() if gel else []
         for x in defauts:
