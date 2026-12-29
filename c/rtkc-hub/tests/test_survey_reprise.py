@@ -127,6 +127,27 @@ def parcours(service, ppp, simulation, hubctl):
         assert etat == ([f'failed|produits incomplets : {quoi}|f'] if vieux
                         else [f'waiting_products|produits incomplets, attente de produits entiers : {quoi}|t'])
         horloges.write_text(entieres)
+        # Panne passagère de l'étape « mesures » : reprise plus tard, trois fois, sans perdre le compte ; puis échec. Panne finie
+        # à la deuxième reprise : le levé est calculé.
+        panne = racine / 'panne.sh'
+        panne.write_text('#!/bin/sh\nif [ "$1" = mesures ]; then echo "Error: No space left on device" >&2; exit 1; fi\n'
+                         f'exec "{Path(ppp).resolve()}" "$@"\n')
+        panne.chmod(0o755)
+        for n, tours in ((20, 'ppppp'), (21, 'ppb')):
+            sql(f"""INSERT INTO abs_surveys(id,mountpoint,starts_at,ends_at,status,file,next_try_at)
+                    VALUES ({n},'B0',to_timestamp({cl.T0}),to_timestamp({cl.T0 + 599}),'waiting_products','{present}',now())""")
+            vus = []
+            for x in tours:
+                tour(panne if x == 'p' else ppp)
+                vus += sql(f"SELECT status, coalesce(round(extract(epoch FROM next_try_at - now()) / 60)::text, ''), coalesce(detail, '') FROM abs_surveys WHERE id={n}")
+                sql(f"UPDATE abs_surveys SET next_try_at = now() WHERE id={n} AND next_try_at IS NOT NULL")
+            print(vus)
+            fin = ' : calcul des mesures en échec : Error: No space left on device'
+            attendu = [f'waiting_products|{m}|calcul en échec, essai n° {k} dans {m} min{fin}' for k, m in ((2, 5), (3, 30), (4, 120))]
+            if n == 20:
+                assert vus == attendu + ['failed||' + fin[3:]] * 2, vus
+            else:
+                assert vus == attendu[:2] + ['done||'], vus
         print('Reprise vérifiée avec le service, le calcul PPP et les produits simulés.')
 
 

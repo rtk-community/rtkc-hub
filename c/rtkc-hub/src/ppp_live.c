@@ -2735,7 +2735,24 @@ typedef struct {
 	char *status, *file, *antenna, *products;
 	bool has_arp_height;
 	double arp_height_m;
+	int essais; /* calculs déjà en échec, lus dans `detail` (ESSAI) */
 } job;
+
+/* Calcul en échec : repris tant que l'enregistrement existe, après 5 min, 30 min puis 2 h ; ensuite, l'échec est définitif.
+ * Le compte est gardé dans `detail`, que l'écran montre : pas de colonne de plus, et il survit à un arrêt du service. */
+#define ESSAI "essai n° "
+static const int REPRISES_S[] = {300, 1800, 7200};
+#define N_REPRISES ((int)(sizeof REPRISES_S / sizeof *REPRISES_S))
+
+/* Un calcul refait donnerait la même réponse : inutile de le reprendre. */
+static bool echec_definitif(const char *e)
+{
+	static const char *const SUR[] = {"enregistrement introuvable", "produits incomplets", "calcul sans solution", "aucune époque"};
+	for (size_t i = 0; i < sizeof SUR / sizeof *SUR; i++)
+		if (strstr(e, SUR[i]))
+			return true;
+	return false;
+}
 
 static void job_free(job *j)
 {
@@ -3064,6 +3081,8 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 		mh_buf d;
 		mh_buf_init(&d, 0);
 		mh_buf_putf(&d, "calcul PPP statique (%s)", p.family);
+		if (j->essais > 0) /* gardé pendant le calcul : un arrêt du service ne remet pas le compte à zéro */
+			mh_buf_putf(&d, ", " ESSAI "%d", j->essais + 1);
 		if (!mh_buf_failed(&d))
 			survey_set(l, j->id, "computing", d.data);
 		mh_buf_free(&d);
@@ -3164,7 +3183,7 @@ void mh_live_survey_step(mh_live *l)
 	if (!db)
 		return;
 	PGresult *r = mh_q(db,
-			   "SELECT id, mountpoint, starts_at, ends_at, status, file, antenna, arp_height_m, products\n"
+			   "SELECT id, mountpoint, starts_at, ends_at, status, file, antenna, arp_height_m, products, detail\n"
 			   "               FROM abs_surveys\n"
 			   "              WHERE status IN ('recording', 'computing')\n"
 			   "                 OR (status IN ('waiting_products', 'done') AND next_try_at IS NOT NULL AND "
@@ -3194,6 +3213,9 @@ void mh_live_survey_step(mh_live *l)
 		j->has_arp_height = !PQgetisnull(r, i, 7);
 		j->arp_height_m = j->has_arp_height ? strtod(PQgetvalue(r, i, 7), nullptr) : 0.0;
 		j->products = PQgetisnull(r, i, 8) ? nullptr : strdup(PQgetvalue(r, i, 8));
+		const char *essai = PQgetisnull(r, i, 9) ? nullptr : strstr(PQgetvalue(r, i, 9), ESSAI);
+		long no = essai ? strtol(essai + strlen(ESSAI), nullptr, 10) : 1;
+		j->essais = no > 1 && no < 100 ? (int)no - 1 : 0;
 		if (!ok || !j->mountpoint || !j->status) {
 			/* décodage impossible : la requête entière échoue (sqlx) */
 			mh_debug("levés : décodage impossible");
@@ -3244,9 +3266,25 @@ void mh_live_survey_step(mh_live *l)
 			mh_warn("levé %" PRId64 " (%s) : %s", j->id, j->mountpoint, e.data ? e.data : "");
 			char ids[24];
 			snprintf(ids, sizeof ids, "%" PRId64, j->id);
+			const char *quoi = e.data ? e.data : "";
+			bool reprendre = strcmp(j->status, "done") != 0 && j->essais < N_REPRISES && !echec_definitif(quoi);
 			db = db_get(l);
-			if (db) {
-				const char *v[2] = {ids, e.data ? e.data : ""};
+			if (db && reprendre) {
+				mh_buf d;
+				mh_buf_init(&d, 0);
+				int s = REPRISES_S[j->essais];
+				mh_buf_putf(&d, "calcul en échec, " ESSAI "%d dans %d min : %s", j->essais + 2, s / 60, quoi);
+				char ss[16];
+				snprintf(ss, sizeof ss, "%d", s);
+				const char *v[3] = {ids, d.data ? d.data : "", ss};
+				PQclear(mh_q(db,
+					     "UPDATE abs_surveys SET detail = $2, status = 'waiting_products', next_try_at = now() + "
+					     "make_interval(secs => $3::int), updated_at = now() WHERE id = $1 AND status <> 'cancelled'",
+					     3, v, nullptr));
+				mh_buf_free(&d);
+				db_put(l, db);
+			} else if (db) {
+				const char *v[2] = {ids, quoi};
 				PQclear(mh_q(db,
 					     "UPDATE abs_surveys SET status = CASE WHEN status = 'done' THEN 'done' "
 					     "ELSE 'failed' END, detail = $2, next_try_at = CASE WHEN status = 'done' "
