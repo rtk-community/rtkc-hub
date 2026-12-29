@@ -19,8 +19,8 @@ rien ne sort de la machine. On vérifie :
   6. MapLibre servi par le hub (/vendor/maplibre/…, octet pour octet), noms refusés ; puis, dans
      Chromium, en mode démonstration (scripts/test-hub-fond-carte.cjs) : éteint d'abord, aucune
      requête du navigateur hors du hub, noms des bases au zoom, fond MapLibre allumé puis éteint ;
-  7. pages de Vigie : aucune adresse extérieure (hors espaces de noms XML et les deux liens de la
-     mention d'origine d'Open-Meteo, dans coquille.js seulement), fond-carte.js chargé par les
+  7. pages de Vigie : aucune adresse extérieure (hors espaces de noms XML et les liens que la
+     personne suit, déclarés un par un dans EXCEPTIONS), fond-carte.js chargé par les
      quatre pages de carte ;
   8. journal du hub sans rapport d'assainisseur, ni nom de compte, ni mot de passe.
 
@@ -93,8 +93,15 @@ GUIDE_SAUVEGARDE = 'var DOC = "https://github.com/rtk-community/rtkc-hub/blob/ma
 # refus, en français et en anglais. Ni lien, ni ressource. Même exception que tests/test_vigie_fichiers.c.
 EXEMPLES_IA = ('Exemple : https://api.exemple.fr/v1"', 'Example: https://api.example.com/v1"',
                'ou https://api.exemple.fr/v1"', 'or https://api.example.com/v1"')
+# Écran « Programmes utilisés » : le site officiel de chaque programme, un lien que l'administrateur suit,
+# jamais une ressource. Même exception que tests/test_vigie_fichiers.c.
+SITES_PROGRAMMES = ('["PostgreSQL", "https://www.postgresql.org/", ', '["MongoDB", "https://www.mongodb.com/", ',
+                    '["Ginan", "https://github.com/GeoscienceAustralia/ginan", ', '["Open-Meteo", "https://open-meteo.com/", ',
+                    '["nginx", "https://nginx.org/", ', '["Certbot", "https://certbot.eff.org/", ',
+                    '["vbsd", "https://github.com/philippebourcier/millipede-vbs-service", ',
+                    '["MRTKLIB", "https://github.com/h-shiono/MRTKLIB", ')
 EXCEPTIONS = {'agents.js': EXEMPLES_IA, 'coquille.js': MENTION_METEO, 'serveur.js': (SIGNALEMENT,),
-              'sauvegarde.js': (GUIDE_SAUVEGARDE,)}
+              'sauvegarde.js': (GUIDE_SAUVEGARDE,), 'mises-a-jour.js': SITES_PROGRAMMES}
 
 
 def adresses_exterieures(dossier):
@@ -418,7 +425,7 @@ def jouer(binaire, base_url, racine):
     print('== 7. pages de Vigie sans adresse extérieure')
     vigie = ICI / 'vigie'
     externes = adresses_exterieures(vigie)
-    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention météo, liens de signalement et du guide)',
+    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention météo, liens de signalement, du guide et des programmes utilisés)',
              '; '.join(externes[:8]))
     # Contre-épreuve des exceptions de coquille.js, serveur.js et sauvegarde.js (meteo.js n'en a aucune), sur des copies
     # fautives : une adresse de plus, un texte permis écrit deux fois, un texte permis ailleurs que dans son fichier. La copie
@@ -429,6 +436,7 @@ def jouer(binaire, base_url, racine):
     guide = (vigie / 'sauvegarde.js').read_text(errors='replace')
     verifier('<a href="\' + DOC + \'" target="_blank" rel="noopener noreferrer">' in guide and guide.count('DOC') == 2,
              'sauvegarde.js : l\'adresse du guide ne sert qu\'au lien')
+    programmes = (vigie / 'mises-a-jour.js').read_text(errors='replace')
     agents = (vigie / 'agents.js').read_text(errors='replace')
     verifier(not adresses_exterieures(vigie) and all(agents.count(x) == 1 for x in EXEMPLES_IA), 'agents.js : chaque exemple écrit une fois')
     with tempfile.TemporaryDirectory() as d:
@@ -442,6 +450,9 @@ def jouer(binaire, base_url, racine):
             ('une autre adresse dans agents.js', 'agents.js', agents + '\nfetch("https://api.exemple.fr/v1/x");'),
             ('un exemple écrit deux fois', 'agents.js', agents + '\nvar x = "' + EXEMPLES_IA[0] + ';'),
             ('un exemple dans un autre fichier', 'meteo.js', maitre + '\nvar x = "' + EXEMPLES_IA[1] + ';'),
+            ('un autre site dans mises-a-jour.js', 'mises-a-jour.js', programmes + '\nvar x = "https://nginx.org/autre";\n'),
+            ('le site d\'un programme changé', 'mises-a-jour.js', programmes.replace('https://nginx.org/', 'https://nginx.example.org/')),
+            ('le site d\'un programme dans un autre fichier', 'meteo.js', maitre + '\nvar x = ' + SITES_PROGRAMMES[4] + '1];\n'),
             ('un second lien de signalement', 'serveur.js', rapport + '\n' + SIGNALEMENT),
             ('une destination différente', 'serveur.js', rapport.replace('github.com/', 'example.org/')),
             ('le lien dans un autre fichier', 'coquille.js', coquille + '\n' + SIGNALEMENT),
