@@ -535,7 +535,7 @@ void mh_h_c_seul_legal_publish(mh_ctx *c)
 	mh_buf_init(&html, (size_t)4 * 1024 * 1024);
 	const char *langue;
 	const mh_legal_doc *d = doc_de(c, &langue, q);
-	if (!d || mh_step_up(c, db, &u) != 0 || charger(c, db, &cases, &v) != 0)
+	if (!d || charger(c, db, &cases, &v) != 0)
 		goto out;
 	if (etat_lire(db, d, langue, &v, &e) != 0 ||
 	    mh_markdown_html(e.rempli.data ? e.rempli.data : "", e.rempli.len, &html) != 0) {

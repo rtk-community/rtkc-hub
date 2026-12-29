@@ -27,6 +27,7 @@
 #include "quotas.h"
 #include "sql_rust.h"
 #include "station.h"
+#include "jeton_rapide.h"
 #include "tls.h"
 #include "text.h"
 #include "updates.h"
@@ -451,6 +452,23 @@ static bool contains(const char *s, size_t n, const char *lit)
 	return false;
 }
 
+/* Empreinte d'avant src/jeton_rapide.h remplacée, au premier usage réussi. Le jeton vient d'être vérifié : un échec ici ne
+ * refuse rien, la conversion se refera. Rien n'est écrit si le jeton a changé ou vient d'être révoqué. */
+static void convertir(mh_db *db, const char *id, const char *secret, const char *ancienne)
+{
+	char neuve[MH_PHC_MAX];
+	if (mh_jeton_empreinte(secret, 32, neuve) != 0)
+		return;
+	const char *v[3] = {id, neuve, ancienne};
+	static const unsigned t[3] = {MH_OID_TEXT, MH_OID_TEXT, MH_OID_TEXT};
+	PGresult *r = mh_qt(db,
+			    "UPDATE station_tokens SET secret_hash = $2 WHERE token_id = $1 AND secret_hash = $3 AND revoked_at IS NULL", 3, v,
+			    nullptr, t);
+	if (!mh_db_ok(r))
+		mh_warn("jeton de Station : empreinte non convertie (%s)", PQresultErrorMessage(r));
+	PQclear(r);
+}
+
 int mh_station_auth(mh_ctx *c, mh_db *db, mh_station *s)
 {
 	memset(s, 0, sizeof *s);
@@ -508,8 +526,8 @@ int mh_station_auth(mh_ctx *c, mh_db *db, mh_station *s)
 		mh_station_error(c, 401, "token_expired", unauth, -1);
 		return -1;
 	}
-	bool ok = mh_password_verify(secret, 32, PQgetvalue(r, 0, 1), (size_t)PQgetlength(r, 0, 1), 0);
-	if (!ok) {
+	mh_jeton_verdict verdict = mh_jeton_verifier(secret, 32, PQgetvalue(r, 0, 1), (size_t)PQgetlength(r, 0, 1));
+	if (verdict == MH_JETON_FAUX) {
 		PQclear(r);
 		mh_station_error(c, 401, "token_unknown", unauth, -1);
 		return -1;
@@ -529,6 +547,8 @@ int mh_station_auth(mh_ctx *c, mh_db *db, mh_station *s)
 		mh_buf_free(&m);
 		return -1;
 	}
+	if (verdict == MH_JETON_BON_ANCIEN)
+		convertir(db, s->token_id, secret, PQgetvalue(r, 0, 1));
 	bool touch = mh_db_bool(r, 0, 5);
 	if (!(s->mountpoint = strdup(PQgetvalue(r, 0, 0))) || pg_text_array(PQgetvalue(r, 0, 2), &s->scopes, &s->nscopes)) {
 		PQclear(r);

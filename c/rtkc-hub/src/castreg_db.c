@@ -47,5 +47,5 @@ bool mh_castreg_mfa_requise(const char *politique, mh_role role)
 {
 	if (!strcmp(politique, "required"))
 		return true;
-	return !strcmp(politique, "staff") && role >= MH_ROLE_OPERATOR;
+	return !strcmp(politique, "staff") && role >= MH_ROLE_ADMIN;
 }

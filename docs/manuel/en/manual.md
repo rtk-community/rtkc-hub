@@ -586,9 +586,12 @@ Probes, coverage and per-position decision are displayed there.
 <a id="alerts"></a>
 ## 11. Alerts, reports, statistics and server
 
-- **Alerts**: one per key (`caster:down`, `caster:fichier_refuse`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alerts**: one per key (`caster:down`, `caster:fichier_refuse`,
+  `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
-  `frontal:…`…).
+  `frontal:…`…). When the database or the hub stops, the machine itself warns you through the channel set in
+  `.env` (`ALERT_WEBHOOK_URL` or Telegram); the Alerts page says whether this watch is on. For the machine
+  itself, and on Windows, set up an outside probe (`docs/exploitation/veille.md`).
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
     disappears.
   - **File refused by the caster**: the hub saved a change (base, rover account, blocked address…), but
@@ -604,10 +607,16 @@ Probes, coverage and per-position decision are displayed there.
   - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
     `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
-    administrators, for security alerts. The end of an alert is sent too. With none of these
+    administrators, for security alerts and when the hub's background tasks stop (`hub:poller`,
+    restarted by the hub itself). The end of an alert is sent too, except by e-mail to the
+    administrators: it then shows in the tab. With none of these
     settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
     target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
     in `.env`.
+    Write `SMTP_URL` as `smtp://account:password@server:587?tls=required`, or
+    `smtps://account:password@server:465`: the password and the "forgotten password" links then
+    travel encrypted. To a server outside the local network, the hub never sends a password in clear
+    text, unless you set `?tls=none`; an alert then says so in Vigie.
 - **Reports**: error reports from stations, rovers, applications and the hub, redacted and
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.
@@ -649,7 +658,7 @@ shown once. From then on, login asks for a code; it is not asked again gesture b
 the session opened at login is enough until you sign out. A code works only once; the secret is
 encrypted in the database. Lost phone: a recovery code, another administrator ("Retirer la 2FA"),
 or as a last resort `hubctl user totp-off <account>` on the hub machine. `HUB_MFA=required`
-(`.env`) refuses sensitive actions to accounts without it (default: `optional`). Planned, as
+(`.env`) refuses critical actions, never everyday work, to accounts without it (default: `optional`). Planned, as
 options, not done yet: WebAuthn passkeys (Face ID, Windows Hello, fingerprint: no
 biometric data leaves the device), QR-code login from a phone, and two-factor authentication on the
 Station; never face recognition by the server or by a camera.
@@ -1832,11 +1841,13 @@ the exchange in the core's tests.
 cd ~/rtkc-hub
 docker compose ps                           # service status
 docker compose logs -f backoffice ppp       # logs
-curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, and the version
+curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, "poller":true, and the version
 ./deploy/restore.sh backups/<file>.sql.gz
 ```
 
-- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update.
+- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update. A nightly copy
+  that fails, or is missing for more than 26 h, raises a critical alert. To make one right away:
+  `docker compose exec backup sh /usr/local/bin/hub-backup maintenant`.
   Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option

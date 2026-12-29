@@ -37,7 +37,7 @@
 #include "notify.h"
 
 /* La vraie boucle des notifications (loop_notify), sans le reste de mh-poller. */
-int main_de_mh_poller(void);
+int main_de_mh_poller(int argc, char **argv);
 #define main main_de_mh_poller
 #include "../src/poller_main.c"
 #undef main

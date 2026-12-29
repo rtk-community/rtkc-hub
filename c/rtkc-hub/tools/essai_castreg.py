@@ -371,7 +371,7 @@ def essais(args, st, racine):
         verifier('10 essais refusés (401), puis verrou de 15 min', [c for c, _ in codes[:10]] == [401] * 10
                  and codes[10][0] == 429 and codes[10][1] >= 890, message(codes))
 
-        print('Comptes sans 2e facteur : demandé aux opérateurs')
+        print('Comptes sans 2e facteur : demandé aux administrateurs')
         # L'administrateur qui clique n'a pas de double authentification : refusé (il se fermerait
         # lui-même toute action sensible, y compris le retour en arrière), rien ne change.
         s, v = appel(port, 'PUT', P, admin, {'mfa': 'staff'})
@@ -399,6 +399,17 @@ def essais(args, st, racine):
         verifier('règle vue par un lecteur : optional', s == 200 and v['policy'] == 'optional', message(v))
         s, v = appel(port, 'PUT', P, admin2, {'silent_source_s': 30})
         verifier('action sensible sans double authentification : 403 mfa_enrolment_required',
+                 s == 403 and v.get('code') == 'mfa_enrolment_required', f'{s} {message(v)}')
+        # Travail courant : jamais bloqué, même pour un administrateur sans double authentification.
+        for qui, jeton in (('administrateur', admin2), ('opérateur', jetons['operator'])):
+            s, v = appel(port, 'POST', '/api/v1/bases/ESSAI_INCONNUE/station-tokens', jeton, {'scopes': ['telemetry']})
+            verifier(f'travail courant ({qui}) : pas de double authentification demandée',
+                     s != 500 and v.get('code') != 'mfa_enrolment_required', f'{s} {message(v)}')
+        s, v = appel(port, 'GET', '/api/v1/auth/totp', jetons['operator'])
+        verifier('règle vue par un opérateur : optional', s == 200 and v['policy'] == 'optional', message(v))
+        s, v = appel(port, 'POST', '/api/v1/users', admin2,
+                     {'username': 'essai-critique', 'role': 'viewer', 'password': secrets.token_urlsafe(18)})
+        verifier('action critique (créer un compte) : 403 mfa_enrolment_required',
                  s == 403 and v.get('code') == 'mfa_enrolment_required', f'{s} {message(v)}')
         choix = {'mfa': 'optional', 'current_password': mdp2}
         s, _ = appel(port, 'PUT', P, admin2, dict(choix, current_password=secrets.token_urlsafe(18)))

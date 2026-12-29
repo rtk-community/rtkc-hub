@@ -206,6 +206,30 @@ int main(void)
 				}
 			}
 		}
+		/* mises-a-jour.js (« Programmes utilisés ») : le site officiel de chaque programme, un lien que
+		 * l'administrateur clique, jamais une ressource. Chaque adresse est imposée, présente une seule fois et
+		 * effacée ici, avec son nom de projet ; toute autre adresse dans ce fichier reste refusée. */
+		if (!strcmp(f->nom, "mises-a-jour.js")) {
+			static const char *const SITES[] = {
+				"[\"PostgreSQL\", \"https://www.postgresql.org/\", ",
+				"[\"MongoDB\", \"https://www.mongodb.com/\", ",
+				"[\"Ginan\", \"https://github.com/GeoscienceAustralia/ginan\", ",
+				"[\"Open-Meteo\", \"https://open-meteo.com/\", ",
+				"[\"nginx\", \"https://nginx.org/\", ",
+				"[\"Certbot\", \"https://certbot.eff.org/\", ",
+				"[\"vbsd\", \"https://github.com/philippebourcier/millipede-vbs-service\", ",
+				"[\"MRTKLIB\", \"https://github.com/h-shiono/MRTKLIB\", ",
+			};
+			CHECK(strstr(t, "<a href=\"' + q[1] + '\" target=\"_blank\" rel=\"noopener noreferrer\">") != nullptr);
+			for (size_t k = 0; k < sizeof SITES / sizeof SITES[0]; k++) {
+				char *p = strstr(t, SITES[k]);
+				CHECK(p != nullptr);
+				if (p != nullptr) {
+					memset(p, ' ', strlen(SITES[k]));
+					CHECK(strstr(t, SITES[k]) == nullptr);
+				}
+			}
+		}
 		/* agents.js (« Assistant IA ») : des adresses d'exemple et d'aide, écrites en toutes lettres pour la
 		 * personne, en français et en anglais, et la comparaison du protocole de la page. Chaque phrase est
 		 * imposée, présente une seule fois et effacée ici ; aucune n'est un lien ni une ressource. Toute autre

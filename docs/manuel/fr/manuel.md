@@ -586,9 +586,12 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
 <a id="alertes"></a>
 ## 11. Alertes, rapports, statistiques et serveur
 
-- **Alertes** : une par clé (`caster:down`, `caster:fichier_refuse`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alertes** : une par clé (`caster:down`, `caster:fichier_refuse`,
+  `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<famille>`, `securite:…`,
-  `frontal:…`…).
+  `frontal:…`…). Quand la base de données ou le hub s'arrêtent, c'est la machine qui prévient, par le canal
+  réglé dans `.env` (`ALERT_WEBHOOK_URL` ou Telegram) ; la page Alertes dit si cette veille est active. Pour
+  la machine elle-même, et sous Windows, régler un veilleur extérieur (`docs/exploitation/veille.md`).
   - Une alerte d'**état** (caster coupé, base muette, latence…) se résout seule quand la
     condition disparaît.
   - **Fichier refusé par le caster** : le hub a enregistré un changement (base, compte de rover, adresse
@@ -605,10 +608,16 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
   - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
     `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**
     (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
-    sa base, et vers les administrateurs, pour les alertes de sécurité. La fin d'une alerte est
-    envoyée aussi. Sans aucun de ces réglages, rien ne part : les alertes restent dans l'onglet.
+    sa base, et vers les administrateurs, pour les alertes de sécurité et l'arrêt des tâches de fond
+    du hub (`hub:poller`, qu'il relance seul). La fin d'une alerte est envoyée aussi, sauf le
+    courriel aux administrateurs : elle se lit alors dans l'onglet. Sans aucun de ces réglages, rien
+    ne part : les alertes restent dans l'onglet.
     Le webhook personnel d'un compte ne peut viser qu'une adresse publique ; pour un service
     du réseau local, poser `ALERT_WEBHOOK_PRIVE=1` dans `.env`.
+    `SMTP_URL` s'écrit `smtp://compte:motdepasse@serveur:587?tls=required`, ou
+    `smtps://compte:motdepasse@serveur:465` : le mot de passe et les liens « mot de passe oublié »
+    voyagent chiffrés. Vers un serveur hors du réseau local, le hub n'envoie jamais un mot de passe en
+    clair, sauf avec `?tls=none` ; une alerte le dit alors dans Vigie.
 - **Rapports** : rapports d'erreur des stations, rovers, applications et du hub, expurgés et
   regroupés (document 15).
 - **Statistiques** : trafic, disponibilité, rovers, flux RTCM du réseau, export CSV.
@@ -651,7 +660,7 @@ redemandé geste par geste : la session ouverte à la
 connexion suffit jusqu'à la déconnexion. Un code ne sert qu'une fois ; le secret est chiffré dans la base de données. Téléphone
 perdu : un code de secours, ou un autre administrateur (« Retirer la 2FA »), ou en dernier recours
 `hubctl user totp-off <compte>` sur la machine du hub. `HUB_MFA=required` (`.env`) refuse les
-actions sensibles aux comptes qui ne l'ont pas activée (défaut : `optional`). Prévu, en
+actions critiques aux comptes qui ne l'ont pas activée, jamais le travail courant (défaut : `optional`). Prévu, en
 option, pas encore fait : clés d'accès WebAuthn (Face ID, Windows Hello, empreinte : aucune
 donnée biométrique ne quitte l'appareil), connexion par QR code depuis un téléphone, et la double
 authentification sur la Station ; jamais de reconnaissance faciale par le serveur ni par une caméra.
@@ -1900,11 +1909,13 @@ vérifie l'échange dans les essais du cœur.
 cd ~/rtkc-hub
 docker compose ps                           # état des services
 docker compose logs -f backoffice ppp       # journaux
-curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, et la version
+curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, "poller":true, et la version
 ./deploy/restore.sh backups/<fichier>.sql.gz
 ```
 
-- **Sauvegardes** : chaque jour à 02:30 dans `backups/` (14 jours), et avant chaque mise à jour.
+- **Sauvegardes** : chaque jour à 02:30 dans `backups/` (14 jours), et avant chaque mise à jour. Une
+  copie de nuit en échec, ou absente depuis plus de 26 h, lève une alerte critique. Pour en faire une
+  tout de suite : `docker compose exec backup sh /usr/local/bin/hub-backup maintenant`.
   Copier `backups/`, `.env` et `.env.ssr` (s'il existe) hors du Pi.
 - **PostgreSQL 19** (depuis le 28/11/2026) : une installation qui tournait en PostgreSQL 17 passe
   une fois, à la main, à PostgreSQL 19 avec `./deploy/postgres/monter-postgresql.sh`, retour

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Côté hôte, toutes les 5 min (systemd timer rtkc-hub-host.timer, ancien nom rtkc-hub-host.timer, root) :
 #  - écrit data/host/updates.json : paquets à mettre à jour, redémarrage requis, bridage (vcgencmd),
-#    versions Docker et du dépôt du hub ;
+#    versions Docker et du dépôt du hub, programmes extérieurs (programmes.py : version, en marche ou non) ;
 #  - exécute la demande déposée par l'agent hub-host dans data/host/request.json (datée, annulable :
 #    l'agent la retire dès qu'elle est annulée dans Vigie) ou, ancien format, data/host/request :
 #    upgrade (apt-get upgrade), prune (nettoyage Docker), reboot, hub-update (dernier code de la
@@ -27,7 +27,7 @@ write_host_file() {
 }
 
 report() {
-  local upg upg_su=true reboot thr thr_hex rev branch behind target target_tag upcoming debut recupere=false versions
+  local upg upg_su=true reboot thr thr_hex rev branch behind target target_tag upcoming debut recupere=false versions programmes
   # Liste des paquets à mettre à jour (sans toucher au système). Par défaut, « apt-get update » réussit
   # même quand aucun dépôt ne répond ; Error-Mode=any le fait échouer. Une liste vide après un échec
   # donne un nombre « null » (non vérifiable), jamais 0 ; des paquets déjà connus restent comptés.
@@ -68,21 +68,23 @@ report() {
   upcoming=$(git_depot "$HUB_DIR" log --format='%h%x09%s' -n 20 "HEAD..origin/$branch" 2>/dev/null || echo "")
   # Versions publiées (deploy/versions-publiees.json de la branche main), lues au même endroit.
   versions=$(python3 -I "$HUB_DIR/deploy/host/versions_publiees.py" releve "$HUB_DIR" "$debut" "$recupere" || echo null)
+  # Programmes extérieurs (PostgreSQL, Ginan…) : lecture seule, sans réseau.
+  programmes=$(timeout 90 python3 -I "$HUB_DIR/deploy/host/programmes.py" "$HUB_DIR" || echo null)
   # Les textes de longueur libre passent par des descripteurs : un argument de commande est limité à
   # 128 Kio, et une liste trop longue empêchait d'écrire tout le relevé.
-  python3 - updates.json "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" <<'PY' 3<<<"$upg" 4<<<"$upcoming" 5<<<"$versions" | write_host_file updates.json
+  python3 - updates.json "$reboot" "$thr" "$thr_hex" "$rev" "$branch" "$behind" "$target" "$target_tag" "$HUB_DIR/deploy/host/write-host-report.py" "$upg_su" <<'PY' 3<<<"$upg" 4<<<"$upcoming" 5<<<"$versions" 6<<<"$programmes" | write_host_file updates.json
 import json, runpy, sys, datetime
 f, reboot, thr, thr_hex, rev, branch, behind, target, target_tag, helper, upg_su = sys.argv[1:12]
-upg, upcoming, versions = (open(d, encoding="utf-8", errors="replace").read() for d in (3, 4, 5))
-def releases():
-    # Lecture des versions ratée, illisible ou démesurée : la clé manque, le reste du relevé est écrit.
+upg, upcoming, versions, programmes = (open(d, encoding="utf-8", errors="replace").read() for d in (3, 4, 5, 6))
+def partie(cle, texte, nom):
+    # Lecture ratée, illisible ou démesurée : la clé manque, le reste du relevé est écrit.
     try:
-        rel = json.loads(versions) if len(versions.encode()) <= 256 * 1024 else None
+        lu = json.loads(texte) if len(texte.encode()) <= 256 * 1024 else None
     except (ValueError, RecursionError):
-        rel = None
-    if isinstance(rel, dict):
-        return {"hub_releases": rel}
-    print("rtkc-hub-host : versions publiées : relevé absent ou illisible", file=sys.stderr)
+        lu = None
+    if isinstance(lu, dict):
+        return {cle: lu}
+    print("rtkc-hub-host : " + nom + " : relevé absent ou illisible", file=sys.stderr)
     return {}
 hub_notes = runpy.run_path(helper)["hub_notes"]
 pk = [l for l in upg.splitlines() if l.strip()]
@@ -93,7 +95,7 @@ json.dump({
   "hub_rev": rev, "hub_branch": branch, "hub_behind": None if behind == "null" else int(behind),
   "hub_target_rev": target[:12] or None, "hub_target_tag": target_tag[:64] or None,
   "hub_upcoming": hub_notes(upcoming),
-  **releases(),
+  **partie("hub_releases", versions, "versions publiées"), **partie("programs", programmes, "programmes utilisés"),
 }, sys.stdout)
 PY
 }

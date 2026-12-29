@@ -254,6 +254,18 @@ int main(void)
 	      "[\"7\",\"+0.012\",\"-0.004\",\"+0.031\"]");
 	essai(cat, "référence alignée sur le réseau par exploitant : E +0.012 N -0.004 U +0.031 m", "reseau.reference_alignee",
 	      "[\"exploitant\",\"+0.012\",\"-0.004\",\"+0.031\"]");
+	essai(cat, "le dossier des archives du hub ne s'écrit plus : des enregistrements peuvent manquer, et un blocage des tâches de fond ne se verrait pas (elles tournent toujours). Cause probable : disque en panne ou passé en lecture seule, ou droits du dossier changés. Que faire : docker compose logs backoffice, puis l'état du disque des archives. L'alerte se referme quand il s'écrit de nouveau.",
+	      "hub.archives_fermees", "[]");
+	essai(cat, "tâches de fond du hub arrêtées (tuées par le signal 9, souvent le manque de mémoire) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_memoire\",\"params\":[\"9\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (tuées par le signal 11) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_signal\",\"params\":[\"11\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (bloquées, sans signe de vie depuis 120 s) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_bloquees\",\"params\":[\"120\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (code de sortie 2) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_code\",\"params\":[\"2\"]},\"10\"]");
+	essai(cat, "tâches de fond du hub arrêtées (programme non lancé) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
+	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_non_lancees\",\"params\":[]},\"10\"]");
 	essai(cat, "aucune source connectée", "base.sans_source", "[]");
 	essai(cat, "relais sans compte rendu depuis 5 min : R1, R2", "hub.relais_muets", "[[\"R1\",\"R2\"]]");
 	essai(cat,
@@ -341,6 +353,8 @@ int main(void)
 	essai(cat, "Nouveau compte administrateur n° 7, créé par le compte n° 1. Cause probable : une action d'un administrateur. Que faire : si personne ne l'a faite, traitez-la comme une intrusion : changez les mots de passe administrateur (hubctl reset-password), annulez ce qui n'est pas de vous (versions et déploiements, pairs, comptes) et lisez docs/securite/audit-exterieur-2026-11.md § 5.4.",
 	      "securite.evenement", "[{\"msg_code\":\"securite.admin_cree\",\"params\":[\"7\",\"1\"]}]");
 	essai(cat, "état → quarantine (surveillance automatique)", "base.etat_auto", "[\"quarantine\"]");
+	essai(cat, "sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base, ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie réussie ; pour la faire tout de suite : docker compose exec backup sh /usr/local/bin/hub-backup maintenant",
+	      "hub.copie_nuit", "[]");
 	essai(cat, "score santé 41", "qc.score", "[\"41\"]");
 	/* Textes sans gabarit : pas de code. */
 	essai(cat, "", nullptr, nullptr);
@@ -352,6 +366,10 @@ int main(void)
 	essai(cat, "PPS du récepteur absent", "decipede.pps", "[]");
 	essai(cat, "inclinaison de l'antenne changée de 1.50° (seuil 1°) ; le PPP du hub confirmera ou non un déplacement",
 	      "decipede.inclinaison", "[\"1.50\",\"1\"]");
+	essai(cat, "Les courriels du hub partent en clair, ou le peuvent si le serveur ne propose pas le chiffrement : les liens « mot de passe oublié », et le mot de passe SMTP s'il y en a un, peuvent être lus en chemin. Cause probable : SMTP_URL sans chiffrement exigé, ou avec ?tls=none. Que faire : dans .env, ajouter ?tls=required à la fin de SMTP_URL (à la place du tls= déjà écrit). Si les courriels ne partent plus, la raison est dans docker compose logs backoffice : sans STARTTLS, employer smtps://…:465 ; certificat refusé, en mettre un valable sur le serveur. Un serveur de votre réseau qui ne sait pas chiffrer : ?tls=none, tout part alors en clair. Puis docker compose up -d backoffice (docs/exploitation/securite-par-defaut.md, § 5).",
+	      "securite.courriel_clair", "[]");
+	essai(cat, "SMTP_URL porte un mot de passe sans exiger le chiffrement : le hub exige maintenant STARTTLS, et n'envoie plus aucun courriel si le serveur ne le propose pas ou si son certificat n'est pas reconnu. Cause probable : SMTP_URL sans ?tls=required. Que faire : dans .env, ajouter ?tls=required à la fin de SMTP_URL (à la place du tls= déjà écrit). Si les courriels ne partent plus, la raison est dans docker compose logs backoffice : sans STARTTLS, employer smtps://…:465 ; certificat refusé, en mettre un valable sur le serveur. Un serveur de votre réseau qui ne sait pas chiffrer : ?tls=none, tout part alors en clair. Puis docker compose up -d backoffice (docs/exploitation/securite-par-defaut.md, § 5).",
+	      "securite.courriel_starttls", "[]");
 	essai(cat, "caster injoignable", "reseau.caster", "[]");
 	/* Entrées dures : longues, répétitives, octets quelconques (pas de plantage ni de fuite). */
 	{

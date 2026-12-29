@@ -129,9 +129,17 @@ if [ -z "$SUITE" ] && [ -e data/backup/.vigie/reprise.json ]; then
   echo "Mise à jour refusée : une restauration précédente est en cours de reprise. Rien n'a été changé. Réessayez dans 5 minutes." >&2
   exit 75
 fi
-# Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
-if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
-  echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
+# Un « git » coupé net (panne de courant) laisse son verrou, qui ferait échouer toutes les suivantes : celui des
+# fichiers (index.lock) ou des références (packed-refs.lock, refs/…). Plus récent que le démarrage : gardé, un
+# git travaille peut-être.
+if [ -d .git ]; then
+  demarrage=$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))
+  { find .git -maxdepth 1 -type f -name '*.lock' -print0; find .git/refs -type f -name '*.lock' -print0; } |
+    while IFS= read -r -d '' verrou; do
+      quand=$(stat -c %Y "$verrou" 2>/dev/null) || continue
+      [ "$quand" -lt "$demarrage" ] || continue
+      echo "==> $verrou d'avant le démarrage de la machine : retiré"; rm -f "$verrou"
+    done
 fi
 # Code pris sur une branche, même s'il a été publié depuis : dernier mouvement noté par git (avancer, « git
 # pull », clone d'une branche). Dans le doute (rien de noté, autre commande), non : main n'est pas prise en silence.
@@ -331,15 +339,16 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
   # passage, copie publiée comprise (deploy/host/unites.sh) ; Alias= de l'ancien nom dans le dépôt.
   # Sauvegarde chiffrée (jalon 10) : inactive tant que data/backup/recipients.txt n'existe pas.
   . deploy/host/unites.sh
-  for u in host backup; do
-    sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" "deploy/host/rtkc-hub-$u.service" \
+  for u in host backup veille; do
+    sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" \
+        -e "s|^ConditionPathExists=/opt/rtkc-hub/|ConditionPathExists=$PWD/|" "deploy/host/rtkc-hub-$u.service" \
       | rtkc_poser_unite "rtkc-hub-$u.service"
     rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
   done
   rtkc_unites_sauvegarde "$PWD"
   mkdir -p data/backup && chmod 700 data/backup
-  systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service >/dev/null 2>&1 || true
-  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-sauvegarde.path >/dev/null 2>&1 || true
+  systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service rtkc-hub-veille.service >/dev/null 2>&1 || true
+  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-veille.timer rtkc-hub-sauvegarde.path >/dev/null 2>&1 || true
 fi
 # Services qui tournent en boucle sur un script monté depuis ce dossier, avec une image fixe : compose
 # ne voit aucun changement et garde le conteneur, dont l'interpréteur continue avec l'ancien script.

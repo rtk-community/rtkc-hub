@@ -7,10 +7,9 @@
  *
  *   GET    /api/v1/host/scheduled        administrateur : réglage, actions planifiées et leur
  *                                        fenêtre, conditions (fenêtres, agent, signature)
- *   PUT    /api/v1/host/scheduled        administrateur humain : {"enabled": bool} (double
- *                                        vérification si MFA_POLICY=required pour activer) ;
+ *   PUT    /api/v1/host/scheduled        administrateur humain : {"enabled": bool} ;
  *                                        désactiver efface les actions planifiées
- *   POST   /api/v1/host/scheduled        administrateur humain, double vérification :
+ *   POST   /api/v1/host/scheduled        administrateur humain :
  *                                        {"action": hub-update|prune|reboot, "window_id": "f-…"}
  *   DELETE /api/v1/host/scheduled/{id}   administrateur : retire une action planifiée
  *
@@ -259,8 +258,6 @@ void mh_h_c_seul_planif_regler(mh_ctx *c)
 		goto out;
 	}
 	bool actif = json_is_true(e);
-	if ((actif && mh_step_up(c, db, &u) != 0))
-		goto out;
 	if (lire_verrou(db, &stock, &tx) != 0) {
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "réglage hote:planification illisible : rien n’a été changé", 0);
 		goto out;
@@ -307,8 +304,6 @@ void mh_h_c_seul_planif_ajouter(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "corps attendu : {\"action\": …, \"window_id\": \"f-…\"}", 0);
 		goto out;
 	}
-	if (mh_step_up(c, db, &u) != 0)
-		goto out;
 	if (!c->app->cfg.maintenance_dir) {
 		mh_api_error(c, MH_E_DISABLED, nullptr, "fenêtres de maintenance fermées sur ce hub (MH_MAINTENANCE_DIR)", 0);
 		goto out;

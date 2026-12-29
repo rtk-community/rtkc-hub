@@ -8,8 +8,14 @@ use argon2::password_hash::{
 use argon2::Argon2;
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
-use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::crypto::{CryptoProvider, JwtSigner, JwtVerifier, KeyUtils};
+use jsonwebtoken::errors::{ErrorKind, Result as JwtResult};
+use jsonwebtoken::signature::{Error as SignatureError, Signer, Verifier};
+use jsonwebtoken::{
+    decode, encode, Algorithm, AlgorithmFamily, DecodingKey, EncodingKey, Header, Validation,
+};
 use rand::Rng;
+use ring::hmac;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
 
@@ -78,6 +84,65 @@ pub struct Claims {
     pub gen: Option<i64>,
 }
 
+/// HMAC-SHA256 de `ring` pour jsonwebtoken, qui n'embarque plus de cryptographie depuis sa version
+/// 10. Même calcul qu'avant : les jetons déjà émis restent valables. HS256 seulement, le seul
+/// algorithme du hub ; tout autre est refusé.
+struct Hs256(hmac::Key);
+
+impl Signer<Vec<u8>> for Hs256 {
+    fn try_sign(&self, msg: &[u8]) -> Result<Vec<u8>, SignatureError> {
+        Ok(hmac::sign(&self.0, msg).as_ref().to_vec())
+    }
+}
+
+impl JwtSigner for Hs256 {
+    fn algorithm(&self) -> Algorithm {
+        Algorithm::HS256
+    }
+}
+
+impl Verifier<Vec<u8>> for Hs256 {
+    /// Comparaison à temps constant (`ring::hmac::verify`).
+    fn verify(&self, msg: &[u8], signature: &Vec<u8>) -> Result<(), SignatureError> {
+        hmac::verify(&self.0, msg, signature).map_err(|_| SignatureError::new())
+    }
+}
+
+impl JwtVerifier for Hs256 {
+    fn algorithm(&self) -> Algorithm {
+        Algorithm::HS256
+    }
+}
+
+/// Clé HS256, refusée si l'algorithme ou la famille de la clé n'est pas celle du hub.
+fn hs256(alg: &Algorithm, family: AlgorithmFamily, secret: &[u8]) -> JwtResult<Hs256> {
+    if *alg != Algorithm::HS256 || family != AlgorithmFamily::Hmac {
+        return Err(ErrorKind::InvalidAlgorithm.into());
+    }
+    Ok(Hs256(hmac::Key::new(hmac::HMAC_SHA256, secret)))
+}
+
+static JWT_CRYPTO: CryptoProvider = CryptoProvider {
+    signer_factory: |alg, key| Ok(Box::new(hs256(alg, key.family(), key.as_bytes())?)),
+    verifier_factory: |alg, key| Ok(Box::new(hs256(alg, key.family(), key.try_get_as_bytes()?)?)),
+    // Clés au format JWK : le hub n'en lit pas.
+    key_utils: KeyUtils::new_unimplemented(),
+};
+
+/// À appeler avant tout `encode` ou `decode`. Sans effet dès le deuxième appel.
+fn jwt_crypto() {
+    let _ = JWT_CRYPTO.install_default();
+}
+
+fn sign_claims(secret: &str, c: &Claims) -> anyhow::Result<String> {
+    jwt_crypto();
+    Ok(encode(
+        &Header::default(),
+        c,
+        &EncodingKey::from_secret(secret.as_bytes())?,
+    )?)
+}
+
 pub fn issue_token(
     secret: &str,
     id: i64,
@@ -94,11 +159,7 @@ pub fn issue_token(
         exp,
         gen: None,
     };
-    Ok(encode(
-        &Header::default(),
-        &c,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )?)
+    sign_claims(secret, &c)
 }
 
 /// Jeton de session d'un compte, lié à sa génération de sessions (`users.session_gen`).
@@ -119,11 +180,7 @@ pub fn issue_session_token(
         exp,
         gen: Some(gen),
     };
-    Ok(encode(
-        &Header::default(),
-        &c,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )?)
+    sign_claims(secret, &c)
 }
 
 /// Session encore valable : compte actif et même génération (sinon le mot de passe a changé, ou
@@ -142,13 +199,11 @@ async fn session_current(state: &AppState, c: &Claims, gen: i64) -> Result<Role,
 }
 
 pub fn check_token(secret: &str, token: &str) -> Option<Claims> {
-    decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &Validation::default(),
-    )
-    .ok()
-    .map(|d| d.claims)
+    jwt_crypto();
+    let key = DecodingKey::from_secret(secret.as_bytes()).ok()?;
+    decode::<Claims>(token, &key, &Validation::default())
+        .ok()
+        .map(|d| d.claims)
 }
 
 /// Utilisateur authentifié : `Authorization: Bearer <jwt>` (scripts), cookie de session du
@@ -339,6 +394,55 @@ mod tests {
         assert!(check_token(&"y".repeat(40), &t).is_none());
         assert!(Role::Admin > Role::Operator && Role::Operator > Role::Viewer);
         assert_eq!(random_token(24).len(), 24);
+    }
+
+    /// Jeton émis par une version précédente (même vecteur que `tests/test_auth.c` du hub C) :
+    /// toujours valable, et refait à l'octet près.
+    #[test]
+    fn jeton_deja_emis_toujours_valable() {
+        const ANCIEN: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.\
+            eyJzdWIiOjcsIm5hbWUiOiJhbGljZSIsInJvbGUiOiJvcGVyYXRvciIsImV4cCI6MjAwMDAwMDAwMCwiZ2VuIjozfQ.\
+            mw9YwtKk6AG7I6LAklZQZ-EY8doJHkTt5DO5WukdYCE";
+        let secret = "x".repeat(40);
+        let c = check_token(&secret, ANCIEN).unwrap();
+        assert_eq!(
+            (c.sub, c.name.as_str(), c.role),
+            (7, "alice", Role::Operator)
+        );
+        assert_eq!((c.exp, c.gen), (2_000_000_000, Some(3)));
+        assert_eq!(sign_claims(&secret, &c).unwrap(), ANCIEN);
+    }
+
+    /// HS256 seulement, extension indispensable inconnue refusée, clé vide refusée.
+    #[test]
+    fn jetons_refuses() {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        let secret = "x".repeat(40);
+        let forge = |cle: &str, tete: &str| {
+            let charge = r#"{"sub":7,"name":"a","role":"admin","exp":2000000000}"#;
+            let m = format!(
+                "{}.{}",
+                URL_SAFE_NO_PAD.encode(tete),
+                URL_SAFE_NO_PAD.encode(charge)
+            );
+            let k = hmac::Key::new(hmac::HMAC_SHA256, cle.as_bytes());
+            let s = URL_SAFE_NO_PAD.encode(hmac::sign(&k, m.as_bytes()));
+            format!("{m}.{s}")
+        };
+        assert!(check_token(&secret, &forge(&secret, r#"{"alg":"HS256"}"#)).is_some());
+        for tete in [
+            r#"{"alg":"HS384"}"#,
+            r#"{"alg":"RS256"}"#,
+            r#"{"alg":"none"}"#,
+            r#"{"alg":"HS256","crit":["zz"],"zz":1}"#,
+        ] {
+            assert!(
+                check_token(&secret, &forge(&secret, tete)).is_none(),
+                "{tete}"
+            );
+        }
+        assert!(check_token("", &forge("", r#"{"alg":"HS256"}"#)).is_none());
+        assert!(issue_token("", 1, "a", Role::Viewer, 1).is_err());
     }
 
     /// État minimal, sans base de données : la garde se décide avant toute requête SQL.

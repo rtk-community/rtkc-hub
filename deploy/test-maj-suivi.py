@@ -294,6 +294,18 @@ def refus_pendant():
     poser("pause", 0.3)
 
 
+def verrous_git():
+    """Verrous laissés par un git tué net."""
+    return [*(I / ".git").glob("*.lock"), *(I / ".git/refs").rglob("*.lock")]
+
+
+def redemarrer():
+    """/run est vide et les verrous de git datent d'avant le démarrage, comme après une panne de courant."""
+    shutil.rmtree(T / "run")
+    for f in verrous_git():
+        os.utime(f, (1e9, 1e9))
+
+
 def coupures():
     print("== coupures")
     for etape in ("copie", "recuperation", "preparation", "construction", "redemarrage", "verification"):
@@ -330,18 +342,19 @@ def coupures():
     os.killpg(p.pid, signal.SIGKILL)
     p.wait()
     avant = suivi()
-    shutil.rmtree(T / "run")
+    redemarrer()
     attendre(libre)
     agent()
     s = suivi()
     verifier(avant["etat"] == "en_cours" and s["etat"] == "interrompue" and s["cause"] == "redemarrage" and s["etape"] == "construction"
              and s["action"] == "hub-update", "courant coupé (/run vide) : interrompue, étape et action gardées", (avant, s))
-    publier()
-    (I / ".git/index.lock").write_text("")
-    os.utime(I / ".git/index.lock", (1e9, 1e9))
-    p = lancer("main")
-    p.wait()
-    verifier(p.returncode == 0, ".git/index.lock d'avant le démarrage : retiré", sortie())
+    for nom in ("index.lock", "packed-refs.lock", "refs/rtkc/maj-faite.lock"):
+        publier()
+        (I / ".git" / nom).write_text("")
+        os.utime(I / ".git" / nom, (1e9, 1e9))
+        p = lancer("main")
+        p.wait()
+        verifier(p.returncode == 0 and not verrous_git(), ".git/%s d'avant le démarrage : retiré" % nom, sortie())
     publier()
     (I / ".git/index.lock").write_text("")
     p = lancer("main")

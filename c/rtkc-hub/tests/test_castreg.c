@@ -585,7 +585,7 @@ int main(void)
 	CHECK(!strcmp(s(r0, "current"), "sha512") && !strcmp(s(r0, "recommended"), "sha512"));
 	CHECK(!strcmp(s(r0, "source"), "default") && json_is_false(json_object_get(r0, "editable")));
 	/* Défauts : verrou progressif, HUB_MFA permis, 60 s ; recommandés : 15 min après 10 essais,
-	 * demandé aux opérateurs, 30 s ; ports non lus (HUB_CASTER_YAML vide) ; certificat
+	 * demandé aux administrateurs, 30 s ; ports non lus (HUB_CASTER_YAML vide) ; certificat
 	 * automatique éteint, donc ni différence ni changement pour lui. */
 	CHECK(json_array_size(json_object_get(v, "diff")) == 3);
 	CHECK(json_array_size(json_object_get(v, "to_apply")) == 3);

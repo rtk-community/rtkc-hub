@@ -5,17 +5,11 @@
  * premier démarrage (bootstrap.c), tâches de fond (programme mh-poller ; surveillance du frontal
  * public dans un fil, frontal.c), arrêt propre. Voir docs/hub-c/suivi.md.
  */
-/* posix_spawn_file_actions_addclosefrom_np (glibc ≥ 2.34) : P-11. */
-#define _DEFAULT_SOURCE 1
 #include <inttypes.h>
-#include <errno.h>
 #include <locale.h>
-#include <signal.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <time.h>
 
 #include "conservation.h"
@@ -31,9 +25,11 @@
 #include "fond.h"
 #include "frontal.h"
 #include "log.h"
+#include "mail.h"
 #include "mapi.h"
 #include "journal.h"
 #include "migrate.h"
+#include "poller_relance.h"
 #include "rinex_job.h"
 #include "server.h"
 
@@ -44,38 +40,53 @@
 
 #include "mh_common.h"
 
-extern char **environ;
-
 /* Une alerte du démarrage : journal (tracing::warn!) puis securite::alerte au niveau critique. */
 struct demarrage_ctx {
 	const mh_config *cfg;
 	mh_db *db;
 };
 
+/* SMTP_URL sans chiffrement demandé, vers un serveur non local (mail.c) : une alerte dans Vigie, refermée
+ * au démarrage qui suit la correction. Pas de courriel ici : il retarderait le démarrage si le serveur de
+ * courriel ne répond pas. */
+static void controle_courriel(const mh_config *cfg, mh_db *db)
+{
+#define COURRIEL_QUE_FAIRE                                                                                              \
+	" Que faire : dans .env, ajouter ?tls=required à la fin de SMTP_URL (à la place du tls= déjà écrit). Si les "      \
+	"courriels ne partent plus, la raison est dans docker compose logs backoffice : sans STARTTLS, employer "          \
+	"smtps://…:465 ; certificat refusé, en mettre un valable sur le serveur. Un serveur de votre réseau qui ne sait "  \
+	"pas chiffrer : ?tls=none, tout part alors en clair. Puis docker compose up -d backoffice "                        \
+	"(docs/exploitation/securite-par-defaut.md, § 5)."
+	static const struct {
+		int cas;
+		const char *cle, *message;
+	} A[] = {
+		{MH_SMTP_CLAIR_OUI, "securite:demarrage:courriel-clair",
+		 "Les courriels du hub partent en clair, ou le peuvent si le serveur ne propose pas le chiffrement : les "
+		 "liens « mot de passe oublié », et le mot de passe SMTP s'il y en a un, peuvent être lus en chemin. Cause "
+		 "probable : SMTP_URL sans chiffrement exigé, ou avec ?tls=none." COURRIEL_QUE_FAIRE},
+		{MH_SMTP_CLAIR_REFUSE, "securite:demarrage:courriel-starttls",
+		 "SMTP_URL porte un mot de passe sans exiger le chiffrement : le hub exige maintenant STARTTLS, et n'envoie "
+		 "plus aucun courriel si le serveur ne le propose pas ou si son certificat n'est pas reconnu. Cause "
+		 "probable : SMTP_URL sans ?tls=required." COURRIEL_QUE_FAIRE},
+	};
+	int cas = cfg->smtp_url && cfg->smtp_from ? mh_smtp_clair(cfg->smtp_url) : MH_SMTP_CLAIR_NON;
+	for (size_t i = 0; i < sizeof A / sizeof A[0]; i++) {
+		if (A[i].cas != cas) {
+			(void)mh_alert_resolve(db, A[i].cle);
+			continue;
+		}
+		mh_warn("%s", A[i].message);
+		(void)mh_alert_raise(db, A[i].cle, "warning", "securite", A[i].message);
+	}
+#undef COURRIEL_QUE_FAIRE
+}
+
 static void alerte_demarrage(void *ctx, const char *cle, const char *message)
 {
 	struct demarrage_ctx *dc = ctx;
 	mh_warn("%s", message);
 	mh_securite_alerte_cfg(dc->cfg, dc->db, cle, "critical", message);
-}
-
-/* mh-poller, tant qu'il n'a pas été attendu : tué avec le hub si l'arrêt est forcé. */
-static _Atomic pid_t poller_vif;
-
-/* Attend la fin de mh-poller, au plus MH_ARRET_ATTENTE_POLLER_S (il se borne lui-même avant) ; 0 et son
- * état dans st, -1 s'il a fallu le tuer. */
-static int attendre_poller(pid_t poller, int *st)
-{
-	for (unsigned i = 0; i < MH_ARRET_ATTENTE_POLLER_S * 20; i++) {
-		pid_t r = waitpid(poller, st, WNOHANG);
-		if (r == poller || (r < 0 && errno != EINTR))
-			return 0;
-		(void)nanosleep(&(struct timespec){.tv_nsec = 50000000L}, nullptr);
-	}
-	kill(poller, SIGKILL);
-	while (waitpid(poller, st, 0) < 0 && errno == EINTR)
-		;
-	return -1;
 }
 
 /* Appelé par le serveur au premier SIGTERM ou SIGINT, avant tout le reste de l'arrêt ; et par main quand
@@ -86,7 +97,7 @@ static void arret_demande(void)
 	if (fait)
 		return;
 	fait = true;
-	if (mh_arret_borner(MH_ARRET_HUB_S, "mh-backoffice", &poller_vif) != 0)
+	if (mh_arret_borner(MH_ARRET_HUB_S, "mh-backoffice", &mh_poller_vif) != 0)
 		mh_warn("durée de l'arrêt non bornée");
 }
 
@@ -203,30 +214,14 @@ int main(int argc, char **argv)
 		if (mh_securite_verifier_demarrage(app.cfg.auth_off, pub, pub ? strlen(pub) : 0,
 						   alerte_demarrage, &dc) < 0)
 			mh_error("contrôles de sécurité du démarrage interrompus : mémoire insuffisante");
+		controle_courriel(&app.cfg, db0);
 		mh_db_release(app.db, db0);
 	} else {
 		mh_error("contrôles de sécurité du démarrage impossibles : base injoignable");
 	}
 	/* Tâches de fond (poller.rs) : programme mh-poller, lancé après la première génération des
-	 * fichiers du caster comme spawn_all du Rust ; MH_POLLER donne son chemin. */
-	pid_t poller = -1;
-	const char *pp = getenv("MH_POLLER");
-	if (pp && *pp) {
-		char *pargv[] = {(char *)pp, nullptr};
-		/* mh-poller n'hérite que de l'entrée et des sorties standard (P-11). */
-		posix_spawn_file_actions_t fa;
-		bool fa_ok = posix_spawn_file_actions_init(&fa) == 0;
-		if (!fa_ok || posix_spawn_file_actions_addclosefrom_np(&fa, 3) != 0 ||
-		    posix_spawn(&poller, pp, &fa, nullptr, pargv, environ) != 0) {
-			mh_error("mh-poller non lancé (%s)", pp);
-			poller = -1;
-		}
-		poller_vif = poller > 0 ? poller : 0;
-		if (fa_ok && posix_spawn_file_actions_destroy(&fa) != 0)
-			mh_warn("posix_spawn_file_actions_destroy");
-	} else {
-		mh_warn("MH_POLLER absent : tâches de fond (collecte des sessions, sourcetables) non lancées");
-	}
+	 * fichiers du caster comme spawn_all du Rust, et gardé en marche (poller_relance.h). */
+	mh_poller_garder(&app.cfg);
 	/* Frontal public (frontal::spawn, R12) : certificat servi sur 443 surveillé. */
 	if (mh_frontal_start(app.db) != 0)
 		mh_warn("surveillance du frontal public non lancée");
@@ -239,18 +234,8 @@ int main(int argc, char **argv)
 	mh_frontal_stop();
 	/* Travaux détachés (suites vers le caster) : finis avant de fermer le groupe. */
 	mh_fond_attendre();
-	if (poller > 0) {
-		int st = 0;
-		kill(poller, SIGTERM);
-		bool tue = attendre_poller(poller, &st) != 0;
-		poller_vif = 0;
-		if (tue)
-			mh_error("mh-poller ne s'arrêtait pas : tué");
-		if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
-			mh_error("mh-poller arrêté anormalement (état %d)", st);
-			rc = rc ? rc : 1;
-		}
-	}
+	if (mh_poller_arreter() != 0)
+		rc = rc ? rc : 1;
 	mh_journal_stop();
 	mh_db_pool_close(app.db);
 	mh_config_free(&app.cfg);

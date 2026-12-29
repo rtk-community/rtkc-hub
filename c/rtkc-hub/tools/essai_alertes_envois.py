@@ -14,11 +14,14 @@ machine. L'essai vérifie :
     (1 à 182 jours, 90 par défaut ; 403 pour un opérateur, 400 hors bornes), journal de modération ;
   - la purge (mh-hubctl purge, même code que la purge horaire de mh-poller) efface à la seconde
     près au-delà de la durée réglée, réduite ensuite à 1 jour, et jamais au-delà du plafond de
-    conservation.
+    conservation ;
+  - la veille du hub par la machine (vrai deploy/host/veille-hub.py) : GET /api/v1/me/channels?watch=true dit si
+    elle tourne et par quel canal elle prévient ; hub arrêté, elle envoie un message par ce canal.
 Lancé par « make essai-alertes-envois » sous tools/base_jetable.sh.
 """
 import argparse
 import http.server
+import json
 import os
 import shutil
 import subprocess
@@ -48,7 +51,7 @@ def verifier(cond, quoi):
 class Crochet(http.server.BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         n = int(self.headers.get('Content-Length') or 0)
-        self.rfile.read(n)
+        ETAT['dernier'] = self.rfile.read(n)
         ETAT['recus'] += 1
         self.send_response(ETAT['statut'])
         self.send_header('Content-Length', '0')
@@ -56,6 +59,31 @@ class Crochet(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+
+def tour_veille(machine):
+    r = subprocess.run([sys.executable, '-I', str(machine / 'deploy/host/veille-hub.py')], capture_output=True, text=True,
+                       timeout=60, env={'PATH': os.environ['PATH'], 'HUB_DIR': str(machine), 'STATE_DIRECTORY': str(machine),
+                                         'RUNTIME_DIRECTORY': str(machine / 'run')})
+    return r.returncode == 0 and 'crochet-secret' not in r.stderr
+
+
+def veille(machine, port, crochet, lire):
+    outils = Path(__file__).resolve().parents[3] / 'deploy' / 'host'
+    shutil.copytree(outils, machine / 'deploy' / 'host')
+
+    def vue(etat, canaux):
+        st, js = lire()
+        return st == 200 and js.get('watch') == {'etat': etat, 'canaux': canaux, 'envoi_ok': None, 'envoi_at': None}
+
+    verifier(vue('absente', []), 'veille : pas installée, le hub le dit')
+    (machine / '.env').write_text(f'HUB_HTTP_BIND=127.0.0.1:{port}\n')
+    verifier(tour_veille(machine) and vue('eteinte', []), 'veille : aucun canal réglé, le hub le dit')
+    with open(machine / '.env', 'a') as f:
+        f.write(f'ALERT_WEBHOOK_URL=http://127.0.0.1:{crochet}/crochet-secret\n')
+    verifier(tour_veille(machine) and vue('active', ['webhook']), 'veille : active, par le webhook')
+    etat = json.loads((machine / 'etat.json').read_text())
+    verifier((etat['echecs'], etat['bons']) == (0, 1), 'veille : le vrai hub répond à la sonde')
 
 
 def attendre(q, sql, attendu, delai=40):
@@ -74,8 +102,10 @@ def jouer(binaire, poller, hubctl, base_url, racine):
     q = lambda sql: socle.psql(base_url, 'essai_envois', sql)  # noqa: E731
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Crochet)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    machine = racine / 'machine'
+    (machine / 'data' / 'host').mkdir(parents=True)
     h = socle.Hub(binaire, base_url, 'essai_envois', racine / 'a',
-                  {'ADMIN_PASSWORD': ADMIN, 'MH_POLLER': str(poller), 'RETENTION_DAYS': '30',
+                  {'HUB_HOST_DIR': str(machine / 'data' / 'host'), 'ADMIN_PASSWORD': ADMIN, 'MH_POLLER': str(poller), 'RETENTION_DAYS': '30',
                    'ALERT_WEBHOOK_URL': f'http://127.0.0.1:{srv.server_address[1]}/crochet-secret'})
     try:
         verifier(h.attendre(), 'le hub démarre (avec mh-poller)')
@@ -129,6 +159,14 @@ def jouer(binaire, poller, hubctl, base_url, racine):
         verifier(st == 200 and len(miens) == 4 and [x['ok'] for x in miens if x['alert_id'] == int(b)] == [False, True]
                  and all(set(x) == {'alert_id', 'channel', 'owner', 'resolution', 'ok', 'at'} for x in js),
                  f'liste pour le personnel : 4 envois des deux alertes, échec puis réussite, champs fermés ({st}, {miens})')
+        canaux = lambda: requete(h.port, 'GET', '/api/v1/me/channels?watch=true', jeton=oper)  # noqa: E731
+        veille(machine, h.port, srv.server_address[1], canaux)
+        st, js = requete(h.port, 'GET', '/api/v1/me/channels', jeton=oper)
+        verifier(st == 200 and 'watch' not in js, 'veille : absente de la réponse sans le paramètre')
+        st, _ = requete(h.port, 'POST', '/api/v1/users', {'username': 'proprio.envois', 'password': MDP, 'role': 'owner'}, jeton=admin)
+        proprio = login(h.port, 'proprio.envois', MDP, None)[1]['token']
+        st, js = requete(h.port, 'GET', '/api/v1/me/channels?watch=true', jeton=proprio)
+        verifier(st == 200 and 'watch' not in js, 'veille : pas montrée à un propriétaire de base')
         st, js = requete(h.port, 'GET', '/api/v1/alert-deliveries/settings', jeton=oper)
         js = js or {}
         verifier(st == 200 and js.get('days') == 90 and js.get('origin') == 'defaut' and js.get('max_days') == 182
@@ -170,6 +208,11 @@ def jouer(binaire, poller, hubctl, base_url, racine):
         q("DELETE FROM settings WHERE key = 'conservation:jours'")
     finally:
         code = h.arreter()
+        if (machine / 'etat.json').exists():
+            avant = ETAT['recus']
+            verifier(all([tour_veille(machine) for _ in range(5)]) and ETAT['recus'] == avant + 1
+                     and 'le back-office ne répond plus' in json.loads(ETAT['dernier'])['text'],
+                     'veille : hub arrêté, un seul message part par le webhook')
         srv.shutdown()
     verifier(code == 0, f'arrêt propre du hub (code {code})')
     journal = h.texte()

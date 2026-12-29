@@ -95,6 +95,8 @@ void mh_securite_alerte(mh_ctx *c, mh_db *db, const char *cle, const char *level
 /* Idem sans requête (hubctl : securite::reset_password_local). */
 void mh_securite_alerte_cfg(const mh_config *cfg, mh_db *db, const char *cle, const char *level,
 			    const char *message);
+/* Courriel à chaque administrateur qui a une adresse ; rien si l'envoi de courriel n'est pas réglé. */
+void mh_courriel_admins(const mh_config *cfg, mh_db *db, const char *sujet, const char *message);
 
 /* securite::evenement : alerte « quoi:<millisecondes> » (niveau warning) avec le message des
  * actions d'administrateur. */
@@ -113,7 +115,10 @@ void mh_no_store(mh_ctx *c);
 /* Path<i64> d'axum : 0, ou -1 et la réponse 400 « Invalid URL: Cannot parse … » écrite. */
 NODISCARD int mh_path_id(mh_ctx *c, const char *name, int64_t *id);
 NODISCARD bool mh_path_i64(const char *s, int64_t *out);
-/* mfa::step_up (HUB_MFA=required) : 0, ou -1 et l'erreur écrite. */
+/* Action critique : double authentification activée, si elle est exigée de ce compte. 0, ou -1 et
+ * l'erreur écrite. À réserver à ce qui donne la main sur le hub ou sur le matériel, sort des secrets
+ * ou peut tout effacer ou couper : comptes, IA, clés, publications, sauvegardes, stockage, bascule,
+ * DNS, réglages du caster. Jamais pour le travail courant (décision du propriétaire, 29/12/2026). */
 NODISCARD int mh_step_up(mh_ctx *c, mh_db *db, const mh_user *u);
 /* mfa::enabled : 1, 0, ou -1 (erreur écrite). */
 NODISCARD int mh_mfa_enabled(mh_ctx *c, mh_db *db, int64_t id);

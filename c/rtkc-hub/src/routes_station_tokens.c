@@ -1,7 +1,7 @@
 /*
  * Jetons des stations et message de l'opérateur (crates/hub/src/api/station.rs : issue_token,
  * mint_token_tx, list_tokens, rotate_token, revoke_token, operator_message). Le secret d'un
- * jeton `st1.<id12>.<secret32>` n'est rendu qu'une fois ; seule son empreinte argon2 est gardée.
+ * jeton `st1.<id12>.<secret32>` n'est rendu qu'une fois ; seule son empreinte est gardée (jeton_rapide.h).
  */
 #include <inttypes.h>
 #include <stdio.h>
@@ -21,6 +21,7 @@
 #include "sql_rust.h"
 #include "suivi_stations.h"
 #include "station.h"
+#include "jeton_rapide.h"
 #include "text.h"
 
 #include "mh_common.h"
@@ -65,8 +66,7 @@ void mh_h_station_issue_token(mh_ctx *c)
 		goto out;
 	size_t mpl;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_body(c, "IssueToken", f, 2) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR) ||
-	    mh_step_up(c, db, &u) != 0)
+	if (!mp || mh_body(c, "IssueToken", f, 2) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	/* scopes.unwrap_or(["status:read"]) */
 	char *def[1] = {(char *)"status:read"};
@@ -103,7 +103,7 @@ void mh_h_station_issue_token(mh_ctx *c)
 		goto done;
 	}
 	if (mh_random_token(id, 12) != 0 || mh_random_token(secret, 32) != 0 ||
-	    mh_password_hash(secret, 32, hash) != 0) {
+	    mh_jeton_empreinte(secret, 32, hash) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);
 		goto done;
@@ -202,7 +202,7 @@ void mh_h_station_rotate_token(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_step_up(c, db, &u) != 0)
+	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -243,7 +243,7 @@ void mh_h_station_rotate_token(mh_ctx *c)
 		goto done;
 	}
 	if (mh_random_token(nid, 12) != 0 || mh_random_token(secret, 32) != 0 ||
-	    mh_password_hash(secret, 32, hash) != 0) {
+	    mh_jeton_empreinte(secret, 32, hash) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);
 		goto done;
@@ -350,7 +350,7 @@ void mh_h_station_revoke_token(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_step_up(c, db, &u) != 0)
+	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -542,7 +542,7 @@ void mh_h_invitations_revoke(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (!id || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -626,7 +626,7 @@ int mh_station_mint_tx(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, char *c
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 		goto out;
 	}
-	if (mh_random_token(id, 12) != 0 || mh_random_token(secret, 32) != 0 || mh_password_hash(secret, 32, hash) != 0) {
+	if (mh_random_token(id, 12) != 0 || mh_random_token(secret, 32) != 0 || mh_jeton_empreinte(secret, 32, hash) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);
 		goto out;
@@ -783,7 +783,7 @@ void mh_h_invitations_create(mh_ctx *c)
 		mh_buf_free(&err);
 	}
 	parsed = true;
-	if (!mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (!mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	json_t *entries = f[1].j;
 	size_t ne = json_array_size(entries);
