@@ -25,7 +25,8 @@ BUILD   ?= build
 # hors de libgnss_codec.a, qui reste sans dépendance externe (cibles « *-full » plus bas).
 SRCS    := $(filter-out src/gc_rtcm_full.c,$(wildcard src/*.c))
 OBJS    := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRCS))
-TSRCS   := $(wildcard tests/*.c)
+# test_fma.c a son propre programme (cible test-fma) : il ne va pas dans test_parity.
+TSRCS   := $(filter-out tests/test_fma.c,$(wildcard tests/*.c))
 TOBJS   := $(patsubst tests/%.c,$(BUILD)/tobj/%.o,$(TSRCS))
 LIB     := $(BUILD)/libgnss_codec.a
 TEST    := $(BUILD)/test_parity
