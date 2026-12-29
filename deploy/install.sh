@@ -90,12 +90,11 @@ say "Paquets de base"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
-  ca-certificates curl gnupg git openssl iproute2 unattended-upgrades apt-listchanges
+  ca-certificates curl gnupg git openssl iproute2 unattended-upgrades apt-listchanges tzdata
 if ! systemctl is-active --quiet chrony 2>/dev/null; then
   apt-get install -y -q --no-install-recommends systemd-timesyncd
   systemctl enable --now systemd-timesyncd
 fi
-timedatectl set-timezone Europe/Paris || true
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 
 # Chien de garde matériel : le Pi redémarre seul s'il se fige (le noyau ne répond plus). Une
@@ -228,6 +227,12 @@ if [ -n "$DOCKER_GID" ]; then
   grep -q '^DOCKER_GID=' .env && sed -i "s/^DOCKER_GID=.*/DOCKER_GID=$DOCKER_GID/" .env || echo "DOCKER_GID=$DOCKER_GID" >> .env
 fi
 envget() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
+# Le calendrier des seules tâches du hub suit le même fuseau que les services.
+fuseau="$(envget HUB_TIMEZONE || true)"
+fuseau="${fuseau:-Europe/Paris}"
+if [[ ! "$fuseau" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ || ! -f "/usr/share/zoneinfo/$fuseau" ]]; then
+  die "HUB_TIMEZONE invalide dans .env (exemple : Europe/Paris)"
+fi
 envset() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
 # Serveur météo refusé ou demandé à la commande (HUB_METEO=off ou on) : noté dans .env dès maintenant.
 . deploy/serveur-meteo.sh; meteo_choisir || die "HUB_METEO : on, off ou vide"
@@ -505,7 +510,7 @@ rtkc_poser_unite rtkc-hub-maintenance.timer <<EOF
 [Unit]
 Description=RTKC Hub - nettoyage Docker hebdomadaire
 [Timer]
-OnCalendar=Sun 04:30
+OnCalendar=Sun 04:30 $fuseau
 Persistent=true
 [Install]
 WantedBy=timers.target
@@ -518,7 +523,7 @@ for u in host backup veille; do
   sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$HUB_DIR|" \
       -e "s|^ConditionPathExists=/opt/rtkc-hub/|ConditionPathExists=$HUB_DIR/|" "deploy/host/rtkc-hub-$u.service" \
     | rtkc_poser_unite "rtkc-hub-$u.service"
-  rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
+  sed "s|^OnCalendar=.*|& $fuseau|" "deploy/host/rtkc-hub-$u.timer" | rtkc_poser_unite "rtkc-hub-$u.timer"
 done
 rtkc_unites_sauvegarde "$HUB_DIR"
 mkdir -p data/backup && chmod 700 data/backup
