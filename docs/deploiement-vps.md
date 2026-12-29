@@ -52,7 +52,7 @@ tableau.
   pour PostgreSQL, qui garde son cache.
 - **Disque** : c'est l'archive RTCM qui compte. Elle prend **≈ 145 Mo par base et par jour** à
   1 Hz en quatre constellations. Elle sert au post-traitement des rovers, au portail RINEX et au
-  banc Ginan, et sa durée de conservation (`HUB_ARCHIVE_DAYS`) décide de la taille du disque.
+  banc Ginan, et sa durée de conservation (Vigie, Système › Données, ou `HUB_ARCHIVE_DAYS`) décide de la taille du disque.
   Depuis le 6/11, les heures closes sont compressées (`HH.rtcm3.gz`, `HUB_ARCHIVE_GZIP=1` par
   défaut) : environ deux fois moins de place sur un flux simulé, à confirmer sur les flux réels.
   Sans la compression, puis avec :
@@ -172,7 +172,7 @@ construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
        NTRIP 1 en TLS, ligne PROXY vers le caster, ACME, rechargement du certificat).
 2. **Hub** : réglages dans `.env` puis `docker compose up -d` après chaque changement.
    - TLS (`HUB_TLS_*`) et double authentification des comptes.
-   - `HUB_ARCHIVE_DAYS` choisi selon le disque (§1).
+   - Jours de mesures gardés choisis selon le disque (§1) : Vigie, Système › Données, ou `HUB_ARCHIVE_DAYS`.
    - Sauvegardes chiffrées (`deploy/backup.sh`, clé age gardée hors du serveur) vers un dépôt
      distant.
 3. **Ginan** (étape 2 du plan) : profil compose `ginan` (`COMPOSE_PROFILES=ginan`), services

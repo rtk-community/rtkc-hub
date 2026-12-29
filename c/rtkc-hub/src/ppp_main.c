@@ -24,6 +24,8 @@
 #include "journal.h"
 #include "json.h"
 #include "log.h"
+#include "alertes_directes.h"
+#include "notify.h"
 #include "ppp.h"
 #include "ppp_cli.h"
 #include "ppp_outils.h"
@@ -521,6 +523,7 @@ static int live_cmd(char *err, size_t el)
 		return 1;
 	}
 	mh_journal_set_reporter("gnss-ppp");
+	mh_alertes_directes_regler(&cfg);
 	if (mh_journal_start(cfg.database_url) != 0)
 		mh_warn("journal des avertissements en base non lancé");
 	for (;;) {

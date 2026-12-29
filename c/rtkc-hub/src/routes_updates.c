@@ -18,6 +18,7 @@
 #include <openssl/evp.h>
 
 #include "chrono.h"
+#include "disque_reserve.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
@@ -405,6 +406,10 @@ void mh_h_updates_release_create(mh_ctx *c)
 	m[0] = '\0';
 	if (!manifest) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto done;
+	}
+	if (!mh_reserve_permet(path, c->body_len)) {
+		mh_api_error(c, MH_E_DISQUE, nullptr, nullptr, 0);
 		goto done;
 	}
 	if (mh_upd_signing_key(dir, seed, pub) != 0) {

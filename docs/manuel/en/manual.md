@@ -166,7 +166,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
-| `HUB_ARCHIVE_DAYS` | archive of the bases' streams, for the rovers' RINEX and PPK; default: 0, meaning **off** (about 145 MB per base per day) |
+| `HUB_ARCHIVE_DAYS` | days of base measurements kept, for the rovers' RINEX and PPK; default: 0, meaning **nothing is recorded**. The Vigie setting takes precedence (System › Data, “Recording of base measurements”, see [§ 16](#base-recording)) |
 
 ---
 
@@ -1761,8 +1761,8 @@ repository contains, not a shipped feature.
 **Rovers (R1 to R12)**: `/api/v1/rover/…`; anonymous access, device (`rv1.…` with dedicated NTRIP
 credentials) or application (`ra1.…`). Public map of the bases (R3), **recommended base** for a
 point (R4), WebSocket gateway for corrections (R5), "my session as seen by the hub" (R6), events
-(R7), base RINEX for post-processing (R9, **off by default**: it needs the bases' archive,
-`HUB_ARCHIVE_DAYS` in § 2), personal data (R10), quotas (R11).
+(R7), base RINEX for post-processing (R9, **off by default**: it needs the recording of
+base measurements, [below](#base-recording)), personal data (R10), quotas (R11).
 Details: `docs/contrat-api-rover/`.
 
 **Rover web app** (`/rover`, installable on the home screen): choice of base (recommended,
@@ -1792,8 +1792,32 @@ server: Android app (`android/README.md`).
 credentials, recommended base for a mission, events, RINEX for PPK. Guide:
 `docs/api-developpeurs/en/getting-started.md`.
 
-**PPK (post-processed kinematic)**, **off by default** like RINEX (it needs `HUB_ARCHIVE_DAYS`;
-without the archive the hub answers that the bases' archive is disabled on this hub): the application uploads the rover's raw log
+<a id="base-recording"></a>
+**Recording of base measurements**, **off by default**. It is used for post-processing by rovers
+(survey, drone flight), to compute the position of bases without RTKC Station (a Station computes its own),
+and to check a base after an incident. An administrator turns it on in Vigie, System › Data, and chooses how many days are kept; the page shows the space used by each base. Allow
+about 145 MB per base per day, roughly half once finished hours are compressed. No service needs a
+restart: a change is applied within about 30 seconds.
+
+- Lowering the number of days erases the extra days. Stopping erases nothing at once: kept days go on
+  their date. “Erase” and “Erase all” remove them immediately, for good, along with the RINEX and
+  results already prepared for rovers.
+- A single base can be stopped on its page (Access and rights, “RINEX data”): nothing more is written for
+  it, and its measurements are no longer handed out to anyone. Only an administrator can change it. A
+  base that is only closed to the rovers' RINEX is still recorded and readable in Vigie.
+- An absolute survey remains possible while recording is stopped: it keeps its own measurements, about
+  150 MB for 24 h. They count in the space used and do not go by themselves: “Erase” removes those of
+  finished surveys (the result stays, without a new computation) and keeps the survey in progress.
+- The hub keeps a free reserve on the disk: 10%, between 5 and 20 GB. When it is reached, recording and
+  absolute surveys are suspended, then resume by themselves when space is available again; nothing is erased
+  and broadcasting continues. The page shows the free space, the size per day and the days left, and warns
+  before you turn recording on if there will not be enough space. An alert is sent 14 days then 3 days before
+  recording stops, and a critical alert when it stops.
+- If your recordings are on a separate disk and it is missing, nothing is written on the system disk.
+- The Vigie Index leads to both places with the word “rinex”.
+
+**PPK (post-processed kinematic)**, **off by default** like RINEX (it needs
+the recording of base measurements, above; without it the hub answers `503 rinex_unavailable`): the application uploads the rover's raw log
 (`POST /api/v1/rover/ppk?mountpoint=…`, device token); the hub pairs it with the base's archived
 observations and returns epoch-by-epoch positions (CSV: position, fixed/float, σ, satellites)
 with a summary and the reference coordinate used. Same computation from two files:
@@ -1829,7 +1853,8 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 - **ANTEX**: `data/antex/igs20.atx` (downloaded at installation and at each update); place
   individual calibrations as `*.atx` files in the same folder (root permissions: `sudo cp`), then
   `docker compose restart ppp backoffice`.
-- **Surveys**: `data/surveys/` (≈ 150 MB per 24 h survey, IGS products).
+- **Surveys**: `data/surveys/` (≈ 150 MB per 24 h survey, IGS products). The measurements of finished
+  surveys can be erased in Vigie, System › Data.
 - **Tests**: `./scripts/e2e.sh` (end to end, 90+ checks), `./scripts/essai-pi.sh` (on the
   installed server), `./scripts/station-essai.sh` (station).
 

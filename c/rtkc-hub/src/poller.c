@@ -24,6 +24,8 @@
 #include "rovers_comptes_db.h"
 #include "rovers_comptes.h"
 #include "castreg_muette.h"
+#include "disque_separe.h"
+#include "disques_hub.h"
 #include "fenetres.h"
 #include "rover_controles.h"
 #include "collecte.h"
@@ -38,6 +40,8 @@
 #include "text.h"
 
 #include "near.h"
+#include "alertes_directes.h"
+#include "notify.h"
 #include "mh_common.h"
 
 /* ------------------------------------------------------------------ dates */
@@ -2213,8 +2217,134 @@ void mh_check_agent(mh_poller *p, mh_db *db)
 				      strtod(PQgetvalue(r, 0, 1), nullptr));
 	PQclear(r);
 	if (constat >= 0)
-		alert_set(db, constat == 1, "host:agent", "warning", "serveur", nullptr,
-			  "la machine ne donne plus de nouvelles depuis plus de 10 min");
+		alert_set(db, constat > 0, "host:agent", "warning", "serveur", nullptr,
+			  constat == 2 ? "l'agent de la machine n'a encore rien envoyé : la température, la mémoire et le disque de la "
+					 "base de données ne sont pas surveillés"
+				       : "la machine ne donne plus de nouvelles depuis plus de 10 min : la température, la mémoire et "
+					 "le disque de la base de données ne sont plus surveillés");
+}
+
+/* ------------------------------------------------------------------ réserve des disques */
+
+/* Disques vus par l'agent (mh_ha_volumes). Faux s'il en a déjà donné et ne donne plus rien : ses alertes
+ * restent alors ouvertes, host:agent dit que plus rien ne les surveille. *age : secondes depuis ce relevé. */
+static bool disques_agent(mh_db *db, mh_disques *l, int64_t *age)
+{
+	PGresult *r = mh_q(db,
+			   "SELECT (data->'hub_volumes')::text, at > now() - interval '10 minutes',"
+			   " greatest(0, extract(epoch FROM now() - at))::int8 FROM host_metrics"
+			   " ORDER BY at DESC LIMIT 1",
+			   0, nullptr, nullptr);
+	bool complet = mh_db_ok(r) && PQntuples(r) == 0;
+	if (mh_db_ok(r) && PQntuples(r) == 1 && mh_db_bool(r, 0, 1)) {
+		json_t *v = PQgetisnull(r, 0, 0) ? nullptr : json_loads(PQgetvalue(r, 0, 0), JSON_REJECT_DUPLICATES, nullptr);
+		complet = true;
+		*age = mh_db_i64(r, 0, 2);
+		mh_disques_volumes(l, v);
+		json_decref(v);
+	}
+	PQclear(r);
+	return complet;
+}
+
+/* Disque à part des enregistrements qui manque (disque_separe.h) : rien n'est écrit à sa place. */
+static void check_absents(const mh_config *cfg, mh_db *db)
+{
+	const char *leves = getenv("SURVEY_DIR");
+	const char *const t[][3] = {{MH_DISQUE_ARCHIVE, cfg->archive_dir, "data/archive"},
+				    {MH_DISQUE_LEVES, leves ? leves : "/var/lib/hub/surveys", "data/surveys"}};
+	for (size_t i = 0; i < sizeof t / sizeof *t; i++) {
+		int a = t[i][1] && *t[i][1] ? mh_disque_absent(db, t[i][0], t[i][1]) : 0;
+		if (a < 0)
+			continue;
+		char cle[64], m[400];
+		snprintf(cle, sizeof cle, "host:disk_missing:%s", t[i][0]);
+		snprintf(m, sizeof m,
+			 "le disque des enregistrements manque (%s) : rien n'est écrit sur le disque du système. Rebrancher le disque puis "
+			 "relancer le hub, ou éteindre puis rallumer l'enregistrement pour écrire ici",
+			 t[i][2]);
+		alert_set(db, a == 1, cle, "critical", "serveur", nullptr, m);
+	}
+}
+
+/* Alertes de disque ouvertes en base au dernier tour : la base muette ne les fait pas dire une seconde fois. */
+static char ouvertes[2 * MH_DISQUES_MAX][64];
+
+/* Base de données muette : les disques vus d'ici sont dits quand même, sans elle. */
+static void disques_sans_base(const mh_config *cfg)
+{
+	mh_disques l = {.n = 0};
+	mh_disques_locaux(&l, cfg);
+	for (size_t i = 0; i < l.n; i++) {
+		char cle[64], m[400];
+		mh_disque_cle(&l.d[i], cle);
+		mh_disque_message(&l.d[i], m);
+		bool connue = false, dite = mh_alerte_directe_age(cle) >= 0;
+		for (size_t k = 0; k < sizeof ouvertes / sizeof *ouvertes; k++)
+			connue = connue || !strcmp(ouvertes[k], cle);
+		if (connue)
+			continue;
+		if (mh_reserve_suspendre(l.d[i].place.total, l.d[i].place.libre, dite))
+			mh_alerte_directe(cle, "critical", "serveur", nullptr, m);
+		else if (dite)
+			mh_alerte_directe_finie(cle);
+	}
+}
+
+void mh_check_disques(mh_poller *p, mh_db *db)
+{
+	if (!db) {
+		disques_sans_base(p->cfg);
+		return;
+	}
+	mh_alertes_directes_destinataires(db);
+	check_absents(p->cfg, db);
+	mh_disques l = {.n = 0};
+	mh_disques_locaux(&l, p->cfg);
+	size_t locaux = l.n;
+	int64_t releve = 0;
+	bool complet = disques_agent(db, &l, &releve);
+	PGresult *r = mh_q(db, "SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE '" MH_RESERVE_CLE "%'", 0, nullptr,
+			   nullptr);
+	if (!mh_db_ok(r)) {
+		mh_warn("réserve des disques : alertes illisibles");
+		PQclear(r);
+		return;
+	}
+	int no = PQntuples(r);
+	for (int k = 0; k < (int)(sizeof ouvertes / sizeof *ouvertes); k++)
+		snprintf(ouvertes[k], sizeof ouvertes[k], "%s", k < no ? PQgetvalue(r, k, 0) : "");
+	for (size_t i = 0; i < l.n; i++) {
+		const mh_disque *d = &l.d[i];
+		char cle[64], m[400];
+		mh_disque_cle(d, cle);
+		bool ouverte = false;
+		for (int k = 0; k < no; k++)
+			ouverte = ouverte || !strcmp(PQgetvalue(r, k, 0), cle);
+		int64_t age = mh_alerte_directe_age(cle);
+		bool dite = age >= 0; /* partie sans avoir pu être inscrite */
+		bool bas = mh_reserve_suspendre(d->place.total, d->place.libre, ouverte || dite);
+		/* Le dernier relevé rangé est d'avant l'alerte : il ne dit pas qu'elle est finie. */
+		if (!bas && dite && !ouverte && i >= locaux && releve >= age)
+			continue;
+		if (bas == ouverte && !dite)
+			continue;
+		mh_disque_message(d, m);
+		alert_set(db, bas, cle, "critical", "serveur", nullptr, m);
+	}
+	/* Disque retiré ou renuméroté depuis : rien ne résoudrait son alerte. */
+	for (int k = 0; complet && k < no; k++) {
+		const char *cle = PQgetvalue(r, k, 0);
+		bool vu = false;
+		for (size_t i = 0; i < l.n && !vu; i++) {
+			char c[64];
+			mh_disque_cle(&l.d[i], c);
+			vu = !strcmp(c, cle);
+		}
+		if (!vu)
+			mh_alert_resolve(db, cle);
+	}
+	PQclear(r);
 }
 
 void mh_check_hub_services(mh_poller *p, mh_db *db)
@@ -2438,6 +2568,7 @@ void mh_poll_minute(mh_poller *p)
 	mh_db *db = mh_db_acquire(p->pool, 10000);
 	if (!db) {
 		mh_warn("tâches de la minute : base injoignable");
+		mh_check_disques(p, nullptr);
 		return;
 	}
 	char err[512];
@@ -2478,6 +2609,7 @@ void mh_poll_minute(mh_poller *p)
 		mh_warn("ordres firmware sans suite : %s", err);
 	mh_check_hub_services(p, db);
 	mh_check_agent(p, db);
+	mh_check_disques(p, db);
 	/* Rovers distincts (collecte.h) : rien si la collecte est éteinte. */
 	if (mh_collecte_distincts_relever(db, err, sizeof err) != 0)
 		mh_warn("rovers distincts : %s", err);

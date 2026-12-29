@@ -15,6 +15,37 @@ rm -f "$probe"
 # quand l'ordonnanceur du disque sait le faire (ionice est sans effet sinon).
 DOUX="nice -n 19"
 command -v ionice >/dev/null 2>&1 && DOUX="ionice -c 3 $DOUX"
+# Réserve du disque : la copie ne remplit jamais le disque de la base (place faite au besoin : faire_place).
+RESERVE=${RTKC_RESERVE_SH:-/run/rtkc-reserve.sh}
+if [ -r "$RESERVE" ]; then . "$RESERVE"; else rtkc_place_ok() { return 0; }; fi
+# pg_dump vers le fichier $1, arrêté si la réserve est entamée en route.
+copier() {
+  $DOUX pg_dump -h db -U hub -d hub --no-owner -Z 6 -f "$1" &
+  copie=$!
+  while kill -0 "$copie" 2>/dev/null; do
+    if ! rtkc_place_ok /backups; then
+      kill "$copie" 2>/dev/null || true
+      wait "$copie" 2>/dev/null || true
+      echo "ALERTE : sauvegarde arrêtée, $RTKC_PLACE" >&2
+      return 1
+    fi
+    timeout 10 tail -s 0.2 --pid="$copie" -f /dev/null || true
+  done
+  wait "$copie"
+}
+entiere() { gzip -t "$1" 2>/dev/null && gunzip -c "$1" | tail -n 5 | grep -q 'PostgreSQL database dump complete'; }
+# La place manque : les copies déjà au-delà de la durée réglée partent avant la nouvelle, et elles seules. Les
+# deux dernières copies entières restent, même plus vieilles.
+faire_place() {
+  gardees=0
+  ls -1t /backups/hub-*.sql.gz 2>/dev/null | while IFS= read -r vieille; do
+    if [ "$gardees" -lt 2 ] && entiere "$vieille"; then
+      gardees=$((gardees + 1))
+    elif [ "$gardees" -ge 2 ] && [ -n "$(find "$vieille" -mtime +"$KEEP" 2>/dev/null)" ]; then
+      rm -f "$vieille" && echo "place : copie de plus de $KEEP jours effacée ($vieille)"
+    fi
+  done
+}
 echo "sauvegarde quotidienne à $AT, conservation $KEEP jours"
 while true; do
   now=$(date +%s)
@@ -24,6 +55,16 @@ while true; do
   fi
   sleep $((next - now))
   f="/backups/hub-$(date +%Y%m%d-%H%M).sql.gz"
+  # Taille attendue : celle de la dernière copie.
+  derniere=$(ls -1t /backups/hub-*.sql.gz 2>/dev/null | head -n 1)
+  taille=0
+  [ -z "$derniere" ] || taille=$(stat -c %s "$derniere" 2>/dev/null || echo 0)
+  rtkc_place_ok /backups "$taille" || faire_place
+  if ! rtkc_place_ok /backups "$taille"; then
+    touch /tmp/rtkc-backup-failed
+    echo "ALERTE : sauvegarde non faite, $RTKC_PLACE" >&2
+    continue
+  fi
   compressed=$(mktemp /backups/.hub-compressed.XXXXXX)
   # pg_dump compresse lui-même au fil de l'eau (-Z) et écrit le fichier d'un seul jet, en priorité
   # basse. Avant, la copie entière était écrite non compressée (plusieurs Go) puis relue par
@@ -32,7 +73,7 @@ while true; do
   # Pas de tube : l'échec de pg_dump n'est pas masqué (sh sans pipefail : une copie vide ou
   # tronquée passait pour valide, puis partait chiffrée). Une copie complète se termine par la
   # ligne « PostgreSQL database dump complete ».
-  if $DOUX pg_dump -h db -U hub -d hub --no-owner -Z 6 -f "$compressed" \
+  if copier "$compressed" \
      && gzip -t "$compressed" \
      && gunzip -c "$compressed" | tail -n 5 | grep -q 'PostgreSQL database dump complete' \
      && mv -fT "$compressed" "$f"; then

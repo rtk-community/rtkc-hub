@@ -10,6 +10,7 @@
 
 #include "comptes.h"
 #include "db.h"
+#include "disques_hub.h"
 #include "fond.h"
 #include "json.h"
 #include "outils_routes.h"
@@ -154,10 +155,14 @@ void mh_h_core_health(mh_ctx *c)
 		}
 	}
 	bool db_ok = w->db_ok;
-	mh_resp_json(c, 200,
-		     json_pack("{s:s, s:b, s:b, s:s, s:s}", "status", db_ok ? "ok" : "degraded", "db",
-			       db_ok, "caster", caster, "version", c->app->version, "auth",
-			       c->app->cfg.auth_off ? "off" : "on"));
+	/* Propre au hub C : réserve d'un disque entamée, ou écriture refusée faute de place. Le code reste 200 : le
+	 * hub répond et ne gagnerait rien à être relancé (sondes de Docker et de l'installation). */
+	bool bas = mh_disques_bas(&c->app->cfg), refus = mh_db_place_refusee();
+	json_t *o = json_pack("{s:s, s:b, s:b, s:s, s:s}", "status", db_ok && !bas && !refus ? "ok" : "degraded", "db", db_ok,
+			      "caster", caster, "version", c->app->version, "auth", c->app->cfg.auth_off ? "off" : "on");
+	if (o && (bas || refus))
+		(void)json_object_set_new(o, "disk", json_string(refus ? "write_refused" : "reserve"));
+	mh_resp_json(c, 200, o);
 }
 
 /* decipede::station_base_url */

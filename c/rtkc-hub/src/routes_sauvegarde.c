@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "comptes.h"
+#include "disque_reserve.h"
 #include "host.h"
 #include "log.h"
 #include "nom_hub.h"
@@ -318,6 +319,12 @@ static void ajouter(mh_ctx *c, int d, int64_t acteur, const char *id)
 	if (ok && offset.u && st.st_mtime < now - 3600) {
 		close(fd);
 		erreur(c, 409, "expired");
+		goto fini;
+	}
+	mh_place p;
+	if (ok && mh_place_fichier(fd, &p) == 0 && !mh_reserve_tient(p.total, p.libre, c->body_len)) {
+		close(fd);
+		mh_api_error(c, MH_E_DISQUE, nullptr, nullptr, 0);
 		goto fini;
 	}
 	size_t pos = 0;

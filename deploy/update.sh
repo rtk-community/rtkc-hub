@@ -129,6 +129,19 @@ if [ -z "$SUITE" ] && [ -e data/backup/.vigie/reprise.json ]; then
   echo "Mise à jour refusée : une restauration précédente est en cours de reprise. Rien n'a été changé. Réessayez dans 5 minutes." >&2
   exit 75
 fi
+# Place : 10 Go, comme l'installation, pour le code et les images, et la copie de la base (la dernière en donne
+# la taille). Refusé avant de rien changer.
+if [ -z "$SUITE" ] && [ -r deploy/reserve-disque.sh ]; then
+  . deploy/reserve-disque.sh
+  derniere=$(ls -1t backups/hub-*.sql.gz 2>/dev/null | head -n 1 || true)
+  besoin=$((10 * 1024 * 1024 * 1024 + $(stat -c %s "$derniere" 2>/dev/null || echo 0)))
+  for d in . "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"; do
+    if [ -d "$d" ] && ! rtkc_libre_ok "$d" "$besoin"; then
+      echo "Mise à jour refusée : place insuffisante, $RTKC_PLACE. Rien n'a été changé. Faire de la place : docs/exploitation/incidents/disque-plein.md" >&2
+      exit 1
+    fi
+  done
+fi
 # Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
 if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
   echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock

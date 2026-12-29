@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "disque_reserve.h"
 #include "gnss_engine/ge_rinexqc.h"
 #include "rinex_job.h"
 
@@ -61,6 +62,10 @@ int mh_write_file(const char *path, const void *data, size_t n, char *err, size_
 {
 	/* Fichiers d'un travail de rover (journal, positions, RINEX) : lisibles par le hub seul,
 	 * et jamais écrits à travers un lien symbolique. */
+	if (!mh_reserve_permet(path, n)) {
+		snprintf(err, el, "%s", MH_RESERVE_TEXTE);
+		return -1;
+	}
 	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
 	if (fd < 0) {
 		snprintf(err, el, "%s (os error %d)", strerror(errno), errno);
@@ -81,6 +86,7 @@ int mh_write_file(const char *path, const void *data, size_t n, char *err, size_
 	if (close(fd) != 0 && !e)
 		e = errno;
 	if (e) {
+		(void)unlink(path); /* un fichier coupé ne sert à rien et garde de la place */
 		snprintf(err, el, "%s (os error %d)", strerror(e), e);
 		return -1;
 	}

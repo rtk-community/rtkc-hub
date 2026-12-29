@@ -118,7 +118,8 @@ CFLAGS  ?= -O2 -g
 CPPFLAGS += -Iinclude -Isrc -I../../c_port/include -isystem /usr/include/postgresql -DMH_VERSION='"$(MH_VERSION_NUM)"'
 LIBS    = -largon2 -ljansson -lcrypto
 HUB_LIBS = -levent_openssl -levent_pthreads -levent -lssl -lcrypto -lpq -ljansson -largon2 -lz -lpthread -lm
-SAN     = -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+# MH_RESERVE_ESSAI : réserve du disque réduite, réglable par les essais (src/disque_reserve.h).
+SAN     = -O1 -g -DMH_RESERVE_ESSAI -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
 
 # mh_auth (preuve de faisabilité, phase 1)
 SRC     = src/auth.c src/b64.c
@@ -144,7 +145,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_sauvegarde.c src/routes_rapport_technique.c src/rapport_technique.c src/routes_resources.c \
-           src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
+           src/markdown.c src/routes_help.c src/notify.c src/alertes_directes.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
            src/rover_gw.c src/rover_gga.c src/rover_ws.c src/rover_ws_base.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
            src/rover_type.c src/srtm.c src/routes_rovers_mouvement.c src/rover_donnees.c src/routes_rover_donnees.c src/rover_controles.c \
@@ -162,6 +163,9 @@ VBSV_SRC = src/vbs_vigie.c
 HUB_SRC += src/vbs_vigie.c src/routes_vbs_vigie.c
 # Traces des rovers (propre au hub C ; aucune gardée par défaut, conservation.h).
 HUB_SRC += src/routes_traces_rovers.c
+# Enregistrement des mesures des bases (propre au hub C : réglage de Vigie, arrêt base par base).
+HUB_SRC += src/archive_garde.c src/archive_reglage.c src/routes_archive.c
+HUB_SRC += src/disques_hub.c
 HUB_HDR  = $(HDR) $(wildcard src/*.h) $(B)/gen/rovers_stats_carte.h
 HUB_SRC += src/moteurs.c src/moteurs_reglages.c src/moteurs_controle.c src/vbs_plus_read.c src/routes_moteurs.c
 HUB_HDR += include/moteurs.h include/moteurs_controle.h include/vbs_plus_read.h
@@ -387,10 +391,12 @@ $(GNSS_LIB_FUZZ): $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss-fuzz/%.o,$(GNSS_SRC))
 # mh-poller : tâches de fond (poller.rs), lancé par mh-backoffice (MH_POLLER).
 POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c src/json.c \
              src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near_poller.c src/near.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
-             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/travaux_fichiers.c src/advice.c src/rover_gw.c $(CPORT_SRC)
+             src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_directes.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/travaux_fichiers.c src/advice.c src/rover_gw.c $(CPORT_SRC)
 POLLER_SRC += $(wildcard src/collecte_*.c)
 # Interrupteurs des contrôles automatiques des rovers (propre au hub C, migration 0159).
 POLLER_SRC += src/rover_controles.c
+# Disques qui portent des données du hub (réserve, disque_reserve.h ; propre au hub C).
+POLLER_SRC += src/disques_hub.c
 # Contrôle de la diffusion des positions de référence adoptées (propre au hub C, migration 0182) :
 # lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
 # seulement (POLLER_SRC sert aussi à d'autres programmes). Ginan observé (propre au hub C, migration
@@ -447,7 +453,7 @@ $(B)/mh-frontal-cli: tools/mh_frontal_cli.c $(FRONTAL_SRC) src/frontal_fond.c $(
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_frontal_cli.c $(FRONTAL_SRC) src/frontal_fond.c -ljansson -lssl -lcrypto -lpthread -o $@
 
 # Côté C de la comparaison du contrôle qualité avec l'oracle Rust (oracle-qc) : src/qc.c.
-QC_CLI_SRC = src/qc.c src/sky.c src/ephstream.c src/archive.c src/archive_w.c src/gz.c src/chrono.c src/service_probe.c src/ntrip.c src/b64.c src/json.c src/http.c src/buf.c src/text.c $(CPORT_SRC)
+QC_CLI_SRC = src/qc.c src/sky.c src/ephstream.c src/archive.c src/archive_w.c src/archive_garde.c src/gz.c src/chrono.c src/service_probe.c src/ntrip.c src/b64.c src/json.c src/http.c src/buf.c src/text.c $(CPORT_SRC)
 $(B)/mh-qc-cli: tools/mh_qc_cli.c $(QC_CLI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_qc_cli.c $(QC_CLI_SRC) $(GNSS_LIB_SAN) -ljansson -levent -lssl -lcrypto -lz -lm -lpthread -o $@
 # mh-transform : relais transformateur (bin/gnss_transform.rs) ; modules de mh-poller, plus
@@ -491,7 +497,7 @@ compare-mcp: $(B)/mh-mcp-san
 # plus l'analyse (qc.c, sky.c), le flux d'éphémérides, l'archive, les rovers de contrôle et le
 # client et la source NTRIP, et c_port (gnss).
 QC_MAIN_SRC = $(filter-out src/poller_main.c,$(POLLER_SRC)) src/qc_main.c src/qc.c src/sky.c src/ephstream.c \
-              src/archive.c src/archive_w.c src/archive_log.c src/gz.c src/service_probe.c src/ntrip.c src/storage_lease.c
+              src/archive.c src/archive_w.c src/archive_log.c src/archive_garde.c src/archive_reglage.c src/gz.c src/service_probe.c src/ntrip.c src/storage_lease.c
 $(B)/mh-qc: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(QC_MAIN_SRC))) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
 # Compilé avec les assainisseurs : c'est lui que tools/compare_qc_service.py compare au Rust.
@@ -742,7 +748,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 # Mêmes essais sous valgrind : compilés sans assainisseurs (-O1 -g), toute erreur et toute fuite
 # (--errors-for-leak-kinds=all) font échouer.
 VG      = valgrind --leak-check=full --errors-for-leak-kinds=all --error-exitcode=99 -q
-VGFLAGS = -O1 -g
+VGFLAGS = -O1 -g -DMH_RESERVE_ESSAI
 $(B)/test-auth-vg: tests/test_auth.c $(SRC) $(HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_auth.c $(SRC) $(LIBS) -o $@
 $(B)/test-socle-vg: tests/test_socle.c $(SRC) $(CORE_SRC) src/mfa.c src/quotas.c src/qr.c src/securite_demarrage.c $(HUB_HDR) | $(B)
@@ -980,7 +986,7 @@ $(B)/fuzz_probe: fuzz/fuzz_probe.c $(PROBE_FUZZ_SRC) $(HUB_HDR) $(GNSS_LIB_FUZZ)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(PROBE_FUZZ_SRC) $(GNSS_LIB_FUZZ) -ljansson -levent -lssl -lcrypto -lm -lpthread -o $@
 # Lot C : flux d'éphémérides et écriture de l'archive (ephstream.c, archive_w.c).
-ARCH_FUZZ_SRC = src/ephstream.c src/archive.c src/archive_w.c src/gz.c src/chrono.c src/json.c src/http.c src/buf.c src/text.c ../../c_port/src/gc_geo.c
+ARCH_FUZZ_SRC = src/ephstream.c src/archive.c src/archive_w.c src/archive_garde.c src/gz.c src/chrono.c src/json.c src/http.c src/buf.c src/text.c ../../c_port/src/gc_geo.c
 $(B)/fuzz_archive: fuzz/fuzz_archive.c $(ARCH_FUZZ_SRC) $(HUB_HDR) $(GNSS_LIB_FUZZ) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(ARCH_FUZZ_SRC) $(GNSS_LIB_FUZZ) -ljansson -lcrypto -lz -lm -lpthread -o $@
@@ -1489,6 +1495,13 @@ essai-age-corrections: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 # coupure = effacement immédiat et journal ; ROVER_TRACK_HOURS=0 accepté ; page Vigie FR et EN.
 essai-traces-rovers: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_traces_rovers.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --hubctl $(B)/mh-hubctl-san
+
+# Enregistrement des mesures des bases (propre au hub C ; éteint par défaut) : le hub C, mh-qc et un faux
+# caster ; réglage pris en compte sans relance, base arrêtée seule, ménage, effacement ; pages Vigie.
+.PHONY: essai-enregistrement-bases
+check: essai-enregistrement-bases
+essai-enregistrement-bases: $(B)/mh-backoffice-san $(B)/mh-qc-san $(B)/mh-ppp-san $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_enregistrement_bases.py --c $(B)/mh-backoffice-san --qc $(B)/mh-qc-san --ppp $(B)/mh-ppp-san --gnss $(B)/mh-gnss
 
 # File des calculs PPK et fichiers des travaux des rovers : le hub C (4 connexions à la base) et son
 # mh-poller sur une base jetable ; calculs en attente sans connexion, calculs interrompus clos au

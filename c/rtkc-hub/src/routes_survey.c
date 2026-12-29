@@ -13,6 +13,7 @@
 
 #include "bases_journal.h"
 #include "castercfg.h"
+#include "disque_separe.h"
 #include "engine.h"
 #include "json.h"
 #include "log.h"
@@ -118,6 +119,17 @@ void mh_h_survey_create(mh_ctx *c)
 		mh_buf_put(&m, mp, mpl);
 		mh_buf_puts(&m, " est déjà en cours");
 		mh_api_error(c, MH_E_CONFLICT, nullptr, mh_buf_failed(&m) ? "" : m.data, 0);
+		goto fields;
+	}
+	const char *sd = getenv("SURVEY_DIR"); /* même règle que mh_survey_dir (survey.c) */
+	if (!sd)
+		sd = "/var/lib/hub/surveys";
+	if (mh_disque_absent(db, MH_DISQUE_LEVES, sd) == 1) {
+		mh_api_error(c, MH_E_SANS_DISQUE, nullptr, nullptr, 0);
+		goto fields;
+	}
+	if (!mh_reserve_permet(sd, 0)) {
+		mh_api_error(c, MH_E_DISQUE, nullptr, nullptr, 0);
 		goto fields;
 	}
 	if (mh_buf_failed(&ant) || mh_nul_500(c, u.name, u.name_len)) {

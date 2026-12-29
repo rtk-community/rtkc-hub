@@ -184,8 +184,8 @@ Rien de ceci ne s'allume tout seul après l'installation :
   `--courriel-acme`.
 - **Ginan** : seulement avec `--ginan`, puis à activer aussi dans le hub (Réseau › SSR et PPP › Ginan).
 - **SSH par clé seule** : seulement avec `--ssh-cles-seules`.
-- **Archive des flux des bases** (`HUB_ARCHIVE_DAYS=0`) : sans elle, pas de fichiers RINEX ni de
-  post-traitement pour les rovers.
+- **Enregistrement des mesures des bases** : sans lui, pas de fichiers RINEX ni de post-traitement
+  pour les rovers. Il s'allume dans Vigie, Système › Données.
 - **Station virtuelle VBS** (`VBS_ENABLE=0`).
 - **Mise à jour à distance du firmware des récepteurs** (tant que `HUB_RECEIVER_FIRMWARE=on`
   n'est pas dans `.env`).

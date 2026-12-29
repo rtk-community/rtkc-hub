@@ -977,3 +977,28 @@ int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 			  1, v, nullptr),
 		     err, el);
 }
+
+/* ------------------------------------------------------------------ alerte non inscrite */
+
+bool mh_notifier_administrateurs(const mh_config *cfg, const char *level, const char *source, const char *mp, const char *message,
+				 bool resolved, const char *note, char *const *courriels, size_t n)
+{
+	mh_buf x;
+	mh_buf_init(&x, 0);
+	mh_buf_putf(&x, "%s Hub de RTK Community — %s%s%s%s : %s%s\n(%s)", icon(resolved, level), source, mp ? " [" : "", mp ? mp : "",
+		    mp ? "]" : "", resolved ? "résolu — " : "", message, note);
+	mh_buf_putc(&x, 0);
+	bool partie = false, ok = !mh_buf_failed(&x);
+	if (ok && cfg->webhook_url)
+		partie = poster(cfg->webhook_url,
+				json_pack("{s:s, s:s, s:s, s:s?, s:b, s:s}", "text", x.data, "level", level, "source", source, "mountpoint",
+					  mp, "resolved", resolved, "message", message),
+				false) == ENVOI_OK;
+	if (ok && cfg->telegram_token && cfg->telegram_chat_id)
+		partie = telegram(cfg, cfg->telegram_chat_id, x.data) == ENVOI_OK || partie;
+	for (size_t i = 0; ok && i < n; i++)
+		if (courriels[i] && cfg->smtp_url && cfg->smtp_from)
+			partie = mh_mail_send(cfg, courriels[i], "Hub de RTK Community : alerte", x.data) == 0 || partie;
+	mh_buf_free(&x);
+	return partie;
+}

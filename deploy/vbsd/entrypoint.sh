@@ -13,6 +13,12 @@ set -eu
 BIBLIO=${VBS_LIB_DIR:-/usr/local/lib/vbsd}
 . "$BIBLIO/journal.sh"
 . "$BIBLIO/supervision.sh"
+if [ -r "$BIBLIO/reserve-disque.sh" ]; then
+  RTKC_RESERVE_H="$BIBLIO/disque_reserve.h"
+  . "$BIBLIO/reserve-disque.sh"
+else
+  rtkc_place_ok() { return 0; }
+fi
 
 CONF=${VBS_CONFIG_DIR:-/etc/vbs}
 BIN_DIR=${VBS_BIN_DIR:-/var/lib/vbs/bin}
@@ -53,6 +59,7 @@ l_ecrivain=  # processus qui lit le tube
 l_mode=      # ecrire ou ecarter
 l_dit=       # dernier message répété, pour ne le dire qu'une fois
 l_fin=
+l_plein=     # « reprise » tant que le journal attend de la place
 
 dire_une_fois() {
   [ "$1" = "$l_dit" ] || { l_dit=$1; dire "$1"; }
@@ -95,8 +102,16 @@ l_journal() {
   l_voulu=ecarter
   l_jours=0
   if [ "$1" != 0 ] && [ -d "$JOURNAL" ] && [ ! -L "$JOURNAL" ] && [ -w "$JOURNAL" ]; then
-    l_voulu=ecrire
-    l_jours=$1
+    # Réserve du disque : le journal attend, le moteur continue.
+    if rtkc_place_ok "$JOURNAL" 0 "$l_plein"; then
+      l_voulu=ecrire
+      l_jours=$1
+      [ -z "$l_plein" ] || dire "journal : la place est revenue"
+      l_plein=
+    else
+      [ -n "$l_plein" ] || dire "journal suspendu, $RTKC_PLACE"
+      l_plein=reprise
+    fi
   fi
   l_auj=$(date -u +%Y-%m-%d) || return 1
   printf '%s %s\n' "$l_jours" "$l_auj" > "$l_etat.tmp" && mv -f "$l_etat.tmp" "$l_etat" || return 1

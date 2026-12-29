@@ -167,7 +167,7 @@ courriel), Diagnostics de la Station.
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
-| `HUB_ARCHIVE_DAYS` | archive des flux des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **éteinte** (environ 145 Mo par base et par jour) |
+| `HUB_ARCHIVE_DAYS` | jours gardés des mesures des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **rien d'enregistré**. Le réglage de Vigie l'emporte (Système › Données, « Enregistrement des mesures des bases », voir [§ 16](#enregistrement-bases)) |
 
 ---
 
@@ -1827,8 +1827,8 @@ l'allume pas dans Vigie. Ce qui suit décrit ce que contient le dépôt, pas une
 **Rovers (R1 à R12)** : `/api/v1/rover/…` ; accès anonyme, appareil (`rv1.…` avec identifiants NTRIP
 propres) ou application (`ra1.…`). Carte publique des bases (R3), **base conseillée** pour un
 point (R4), passerelle WebSocket des corrections (R5), « ma session vue du hub » (R6), événements
-(R7), RINEX de la base pour le post-traitement (R9, **éteint par défaut** : il demande l'archive
-des bases, `HUB_ARCHIVE_DAYS` au § 2), données personnelles (R10), quotas (R11).
+(R7), RINEX de la base pour le post-traitement (R9, **éteint par défaut** : il demande l'enregistrement
+des mesures des bases, [plus bas](#enregistrement-bases)), données personnelles (R10), quotas (R11).
 Détail : `docs/contrat-api-rover/`.
 
 **Application web du rover** (`/rover`, installable sur l'écran d'accueil) : choix de la base
@@ -1858,8 +1858,32 @@ fictive Android (seule voie vers SW Maps), sortie NMEA en TCP vers QField et ser
 appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Guide :
 `docs/api-developpeurs/en/getting-started.md` (en anglais).
 
+<a id="enregistrement-bases"></a>
+**Enregistrement des mesures des bases**, **éteint par défaut**. Il sert au calcul après coup des rovers
+(levé, vol de drone), à calculer la position des bases sans RTKC Station (une Station calcule la sienne
+elle-même), et à vérifier une base après un incident. Un administrateur l'allume dans Vigie, Système › Données, et choisit le nombre de jours gardés ; la page montre la place prise par base. Prévoir
+environ 145 Mo par base et par jour, à peu près moitié moins une fois les heures finies compressées.
+Aucun service n'est à relancer : le changement est pris en compte en 30 secondes environ.
+
+- Baisser le nombre de jours efface les jours en trop. Arrêter n'efface rien tout de suite : les jours
+  gardés partent à leur date. « Effacer » et « Tout effacer » les suppriment aussitôt, définitivement,
+  avec les RINEX et les calculs déjà préparés pour les rovers.
+- Une base peut être arrêtée seule, dans sa fiche (Accès et droits, « Données RINEX ») : plus rien n'est
+  écrit pour elle, et ses mesures ne sont plus remises à personne. Seul un administrateur le change. Une base seulement
+  fermée au RINEX des rovers reste, elle, enregistrée et lisible dans Vigie.
+- Un levé absolu reste possible quand l'enregistrement est arrêté : il garde ses propres mesures, environ
+  150 Mo pour 24 h. Elles comptent dans la place prise et ne partent pas toutes seules : « Effacer »
+  supprime celles des levés finis (le résultat reste, sans nouveau calcul) et garde le levé en cours.
+- Le hub garde une réserve libre sur le disque : 10 %, entre 5 et 20 Go. Quand elle est entamée,
+  l'enregistrement et les levés absolus se suspendent, puis reprennent seuls quand la place revient ; rien
+  n'est effacé et la diffusion continue. La page montre la place libre, le poids par jour et les jours
+  restants, et avertit avant d'allumer si la place ne suffira pas. Une alerte part 14 jours puis 3 jours avant
+  l'arrêt, et une alerte critique à l'arrêt.
+- Si vos enregistrements sont sur un disque à part et qu'il manque, rien n'est écrit sur celui du système.
+- L'Index de Vigie mène aux deux endroits avec le mot « rinex ».
+
 **PPK (post-traitement cinématique)**, **éteint par défaut** comme le RINEX (il demande
-`HUB_ARCHIVE_DAYS` ; sans archive, le hub répond « archive des bases désactivée sur ce hub ») : l'application dépose le journal brut du rover
+l'enregistrement des mesures des bases, ci-dessus ; sans lui, le hub répond `503 rinex_unavailable`) : l'application dépose le journal brut du rover
 (`POST /api/v1/rover/ppk?mountpoint=…`, jeton d'appareil) ; le hub l'apparie aux observations
 archivées de la base et rend les positions époque par époque (CSV : position, état fixé/flottant,
 σ, satellites) avec un bilan et la coordonnée de référence utilisée. Même calcul depuis deux
@@ -1897,7 +1921,8 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 - **ANTEX** : `data/antex/igs20.atx` (téléchargé à l'installation et à la mise à jour) ; déposer les
   calibrations individuelles en `*.atx` dans le même dossier (droits root : `sudo cp`), puis
   `docker compose restart ppp backoffice`.
-- **Levés** : `data/surveys/` (≈ 150 Mo par levé de 24 h, produits IGS).
+- **Levés** : `data/surveys/` (≈ 150 Mo par levé de 24 h, produits IGS). Les mesures des levés finis
+  s'effacent dans Vigie, Système › Données.
 - **Essais** : `./scripts/e2e.sh` (bout en bout, 90 contrôles et plus), `./scripts/essai-pi.sh` (sur le
   serveur installé), `./scripts/station-essai.sh` (station).
 

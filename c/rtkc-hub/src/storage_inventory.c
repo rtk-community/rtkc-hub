@@ -383,6 +383,8 @@ json_t *mh_storage_collect(const char *sys, const char *mounts, const char *root
 	}
 	json_t *placements = json_array();
 	for (size_t k = 0; k < nimp; k++) {
+		if (!strcmp(imp[k].label, MH_PLACE_SAUVEGARDES))
+			continue;
 		char *rel = mh_hf_strip_prefix(imp[k].path, "/");
 		char *local = mh_hf_join(root, rel ? rel : imp[k].path);
 		free(rel);

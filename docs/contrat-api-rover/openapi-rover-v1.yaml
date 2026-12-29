@@ -567,7 +567,7 @@ paths:
       summary: Demander le RINEX d'une base sur une période (R9)
       description: |
         Pour le post-traitement (PPK). Bases réelles de ce caster seulement ; période de 24 h au plus,
-        dans la rétention de l'archive (`HUB_ARCHIVE_DAYS`) ; pas de 1 à 60 s ; systèmes GPS, GLO,
+        dans les jours gardés par le hub ; pas de 1 à 60 s ; systèmes GPS, GLO,
         GAL, BDS, QZS. 20 demandes par 24 h et par appareil (sinon `429 quota_exceeded`,
         `retry_after_s: 3600`). `503 rinex_unavailable` si l'archive est désactivée (la
         fonction `rinex` est alors absente de `meta.rover.features`). Les champs inconnus du corps
@@ -612,7 +612,7 @@ paths:
               schema: { $ref: "#/components/schemas/Erreur" }
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "403":
-          description: "`scope_missing`, `wrong_audience`, ou `rinex_not_allowed` (le propriétaire de la base ne sert pas ses données en RINEX)"
+          description: "`scope_missing`, `wrong_audience`, ou `rinex_not_allowed` (base arrêtée ou fermée aux rovers)"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
@@ -633,7 +633,12 @@ paths:
               schema: { $ref: "#/components/schemas/Erreur" }
         "429": { $ref: "#/components/responses/QuotaDepasse" }
         "503":
-          description: "`rinex_unavailable` : archive des bases désactivée sur ce hub ; ou `unavailable` (base de données, `retryable: true`)"
+          description: "`rinex_unavailable` : enregistrement des mesures arrêté sur ce hub ; `disk_missing` : disque des enregistrements absent ; ou `unavailable` (base de données, `retryable: true`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "507":
+          description: "`disk_reserve` : disque du hub presque plein, réessayer plus tard"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
@@ -705,6 +710,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
+        "410":
+          description: "`file_expired` : fichiers effacés par l'administrateur du hub avant leurs 24 h"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
         "429": { $ref: "#/components/responses/QuotaDepasse" }
         default: { $ref: "#/components/responses/Erreur" }
   /rover/rinex/{job}/files/{name}:
@@ -739,7 +749,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
         "410":
-          description: "`file_expired` : fichier purgé (24 h) ou absent"
+          description: "`file_expired` : fichier purgé (24 h), effacé par l'administrateur du hub, ou absent"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
@@ -795,7 +805,12 @@ paths:
               schema: { $ref: "#/components/schemas/Erreur" }
         "429": { $ref: "#/components/responses/QuotaDepasse" }
         "503":
-          description: "`rinex_unavailable` : archive désactivée"
+          description: "`rinex_unavailable` : archive désactivée ; `disk_missing` : disque des enregistrements absent"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
+        "507":
+          description: "`disk_reserve` : disque du hub presque plein, réessayer plus tard"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erreur" }
@@ -956,9 +971,11 @@ components:
         `rinex_out_of_retention`, `file_expired` ; 422 : `invalid_zone`, `zone_too_large`,
         `too_many_devices`, `idempotency_conflict`, `invalid_format`, `invalid_time`,
         `invalid_period`, `invalid_interval`, `invalid_systems` ; 429 : `quota_exceeded` ; 500 :
-        `internal` ; 503 : `unavailable`, `rinex_unavailable`, `quota_exceeded` (passerelle saturée).
+        `internal` ; 503 : `unavailable`, `rinex_unavailable`, `disk_missing`, `quota_exceeded` (passerelle
+        saturée) ; 507 : `disk_reserve`.
       properties:
         error: { type: string, description: message lisible }
+        error_en: { type: string, description: "même message en anglais (`disk_reserve`, `disk_missing`)" }
         code: { type: string, description: code stable, examples: [quota_exceeded] }
         retryable: { type: boolean }
         retry_after_s: { type: [integer, "null"] }

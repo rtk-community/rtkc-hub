@@ -25,6 +25,7 @@
 #include "log.h"
 #include "near.h"
 #include "alertes_escalade_db.h"
+#include "alertes_directes.h"
 #include "notify.h"
 #include "poller.h"
 #include "rapport_qualite_db.h"
@@ -291,6 +292,7 @@ int main(void)
 	}
 	/* reports::spawn_writer : le Rust fait tourner ses tâches de fond dans le back-office, sous le
 	 * même nom d'émetteur (« backoffice »). */
+	mh_alertes_directes_regler(&cfg);
 	if (mh_journal_start(cfg.database_url) != 0)
 		mh_warn("journal des avertissements en base non lancé");
 	mh_poller p;

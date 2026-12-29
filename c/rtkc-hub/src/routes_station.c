@@ -12,6 +12,7 @@
 
 #include <openssl/evp.h>
 
+#include "archive_reglage.h"
 #include "fleet.h"
 #include "gnss_codec/gc_geo.h"
 #include "json.h"
@@ -136,7 +137,8 @@ static json_t *merge(json_t *env, json_t *m)
 static json_t *rover_meta(mh_db *db, const mh_config *cfg)
 {
 	json_t *f = json_pack("[s, s, s, s, s, s]", "bases", "advice", "websocket", "devices", "session", "events");
-	if (f && cfg->archive_days > 0 && json_array_append_new(f, json_string("rinex")) != 0) {
+	mh_arch_reglage r;
+	if (f && mh_archive_reglage(db, cfg->archive_days, &r) == 0 && r.jours > 0 && json_array_append_new(f, json_string("rinex")) != 0) {
 		json_decref(f);
 		f = nullptr;
 	}

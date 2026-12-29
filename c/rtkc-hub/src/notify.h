@@ -65,6 +65,11 @@ typedef enum {
 } mh_http_issue;
 NODISCARD mh_http_issue mh_http_demander(const mh_http_demande *d, int *status, mh_buf *resp);
 
+/* Un message aux administrateurs sans passer par la base (alertes_directes.h) : webhook, Telegram et courriel ;
+ * `note` finit le texte. Vrai si un canal au moins l'a pris. */
+bool mh_notifier_administrateurs(const mh_config *cfg, const char *level, const char *source, const char *mp, const char *message,
+				 bool resolved, const char *note, char *const *courriels, size_t n);
+
 /* alerts::dispatch : 0, ou -1 (message dans err). */
 NODISCARD int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el);
 

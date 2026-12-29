@@ -19,6 +19,10 @@ import tarfile
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.dont_write_bytecode = True
+import reserve_disque  # noqa: E402
+
 HUB = Path.cwd()
 HOST = HUB / 'data/host'
 PRIVE = HUB / 'data/backup/.vigie'
@@ -243,11 +247,16 @@ def admissible(nom):
         return False
 
 
+def reserve():
+    """Ce que le hub garde libre (deploy/reserve_disque.py) : le plus exigeant des disques de libre()."""
+    return max(reserve_disque.reserve(shutil.disk_usage(p).total) for p in (PRIVE, HOST, DEPOT, HUB / 'backups'))
+
+
 def place_restauration(octets, meta):
     # La nouvelle base et les index sont créés sur le volume de PostgreSQL.
     ligne = commande(DB + ['sh', '-c', 'df -Pk "$PGDATA"']).splitlines()[-1]
     libre_pg = int(ligne.split()[3]) * 1024
-    besoin_pg = 2 * meta['sql_bytes'] + 128 * MIO
+    besoin_pg = 2 * meta['sql_bytes'] + 128 * MIO + reserve_disque.reserve(int(ligne.split()[1]) * 1024)
     if libre_pg < besoin_pg:
         return libre_pg, besoin_pg
     # Archive déjà reçue. Extraction, données filtrées et copie de retour sur le hub.
@@ -276,7 +285,7 @@ def inventaire():
         if stat.S_ISREG(st.st_mode) and st.st_size <= plafond(nom) and admissible(nom):
             config += st.st_size
     taille = next((x['size'] for x in etat['nightly'] if x['kind'] == 'nightly'), int(db) // 3)
-    etat.update(free=libre(), needed=3 * taille + 2 * config + 128 * MIO)
+    etat.update(free=libre(), needed=3 * taille + 2 * config + 128 * MIO + reserve())
     t = etat.get('task')
     if t and t['state'] == 'done' and t['action'] == 'preview':
         t['free'], t['needed'] = place_restauration(t['size'], t['metadata'])

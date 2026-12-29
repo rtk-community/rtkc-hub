@@ -196,7 +196,26 @@
       epnDh: "Écart d’altitude (base − station)", epnEpoques: "Époques comparées", epnSansBase: "Époques de la station sans mesure de la base",
       epnBrut: "Écart brut (base − station)", epnReduit: "Écart ramené à la même altitude", epnCols: ["", "Moyenne (mm)", "Écart-type (mm)", "Minimum (mm)", "Maximum (mm)", "Quadratique (mm)"],
       epnNote: "Écarts bruts, sans seuil : le hub ne juge pas la base. Un seuil se fixe par un protocole de mesure écrit avant la mesure.",
-      rnxT: "Données RINEX", rnxX: "Observations et navigation tirées de l’archive du flux de la base.", rnxDebut: "Début (UTC)", rnxHeures: "Durée (heures)", rnxPreparer: "Préparer",
+      rnxT: "Données RINEX", rnxX: "Observations et navigation de la base, pour recalculer après coup un levé ou un vol de drone, et pour vérifier une base après un incident.",
+      recNom: "Enregistrer les mesures de cette base", recAide: "Garde les mesures brutes de la base sur le disque du hub, pour le RINEX et le calcul après coup des rovers.",
+      recSusp: { disk_reserve: "Enregistrement suspendu, disque presque plein. Les mesures gardées restent ; il reprend seul dès que la place revient.", disk_missing: "Enregistrement arrêté : le disque des enregistrements du hub manque.", write_error: "Mesures non écrites : le disque du hub refuse l’écriture. Le hub réessaie seul." },
+      levPlein: "Levé suspendu, disque presque plein. Les mesures déjà prises sont gardées ; il reprend seul dès que la place revient.",
+      recSansEffet: "Sans effet tant que l’enregistrement est arrêté sur ce hub.", recSeulAdmin: "Seul un administrateur peut le changer.",
+      recArretHub: "L’enregistrement des mesures est arrêté sur ce hub.", recOuvrir: "Ouvrir le réglage", recDemander: "Demandez à l’administrateur du hub de l’allumer.",
+      recArretBase: function (n) { return "L’enregistrement des mesures est arrêté pour cette base : rien n’est remis, ni ici ni aux rovers. " + (n ? "Seul le levé absolu en cours garde ses propres mesures." : "Plus rien n’est enregistré."); },
+      recLeveCours: "Le levé absolu en cours garde ses propres mesures jusqu’à sa fin.", recLeves: function (o) { return " Fichiers de levés absolus : " + o + ", gardés jusqu’à ce qu’un administrateur les efface."; },
+      levMesures: function (arret) { return "Ce levé garde ses propres mesures, environ 150 Mo pour 24 h" + (arret ? ", même si l’enregistrement est arrêté." : "."); },
+      recGardees: function (a, b, o) { return "Mesures gardées : du " + a + " au " + b + ", " + o + "."; }, recParJour: function (o) { return " Environ " + o + " par jour."; },
+      recRien: "Aucune mesure gardée pour cette base pour l’instant.", recReste: " Elles restent téléchargeables jusqu’à leur effacement.",
+      recDate: function (n) { return " Chaque jour s’efface tout seul au bout de " + n + (n > 1 ? " jours." : " jour."); }, recSansDate: " Aucune durée n’est réglée : elles restent jusqu’à ce qu’un administrateur les efface.",
+      recPlaceJour: "Place par jour", recJour: "Jour (UTC)", recPlace: "Place", recEffacer: "Effacer les mesures gardées",
+      recEffacerQ: function (mp) { return "Effacer les mesures gardées de " + mp + " ?"; }, recMfa: "Activez la double authentification dans Compte avant d’effacer des mesures.", recEffacerX: function (o) { return o + " au plus sont effacés tout de suite et définitivement : mesures de la base, fichiers de ses levés absolus finis, RINEX et calculs déjà préparés pour les rovers. Les résultats des levés restent, mais ne seront plus recalculés. L’enregistrement, s’il est en marche, continue."; },
+      recEffacerCours: " Le levé en cours est gardé.",
+      recEfface: function (o, n) { return "Mesures effacées : " + o + "." + (n ? " Le levé en cours est gardé." : ""); },
+      recArreterQ: function (mp) { return "Arrêter l’enregistrement de " + mp + " ?"; }, recArreterX: "En 30 secondes environ, plus rien n’est écrit pour cette base. Ses mesures ne sont plus remises, ni ici ni aux rovers.",
+      recArreterDate: " Celles déjà gardées ne sont pas effacées maintenant : elles partent à leur date, ou par le bouton « Effacer les mesures gardées ».", recArreter: "Arrêter l’enregistrement",
+      recFait: function (mp, on) { return "Enregistrement des mesures de " + mp + (on ? " : en marche." : " : arrêté."); }, recLocales: "Le hub n’enregistre que les bases reliées directement à lui.",
+      rnxDebut: "Début (UTC)", rnxHeures: "Durée (heures)", rnxPreparer: "Préparer",
       rnxRecu: function (e, a, p) { return e + " époques sur " + a + " attendues (" + p + " %)."; }, rnxObs: "Observations", rnxNav: "Navigation",
       voirAussi: "Voir aussi", voirSignal: "Ciel et signal des bases", voirPpp: "PPP des bases", illisible: "Donnée non lue : le hub n’a pas répondu.",
       casterMuet: "Le caster ne répond pas : le hub ne sait pas si cette base diffuse en ce moment (état « inconnu », pas « muette »).",
@@ -387,7 +406,26 @@
       epnDh: "Height difference (base − station)", epnEpoques: "Epochs compared", epnSansBase: "Station epochs without a measurement from the base",
       epnBrut: "Raw gap (base − station)", epnReduit: "Gap brought to the same height", epnCols: ["", "Mean (mm)", "Std deviation (mm)", "Minimum (mm)", "Maximum (mm)", "RMS (mm)"],
       epnNote: "Raw gaps, without a threshold: the hub does not judge the base. A threshold is set by a measurement protocol written before measuring.",
-      rnxT: "RINEX data", rnxX: "Observations and navigation taken from the archive of the base stream.", rnxDebut: "Start (UTC)", rnxHeures: "Length (hours)", rnxPreparer: "Prepare",
+      rnxT: "RINEX data", rnxX: "Observations and navigation of the base, to reprocess a survey or a drone flight afterwards, and to check a base after an incident.",
+      recNom: "Record this base’s measurements", recAide: "Keeps the base’s raw measurements on the hub’s disk, for RINEX and for post-processing by rovers.",
+      recSusp: { disk_reserve: "Recording suspended, disk almost full. The kept measurements stay; it resumes by itself as soon as space is available again.", disk_missing: "Recording stopped: the hub’s recordings disk is missing.", write_error: "Measurements not written: the hub’s disk refuses writes. The hub retries by itself." },
+      levPlein: "Survey suspended, disk almost full. The measurements already taken are kept; it resumes by itself as soon as space is available again.",
+      recSansEffet: "No effect while recording is stopped on this hub.", recSeulAdmin: "Only an administrator can change it.",
+      recArretHub: "Measurement recording is stopped on this hub.", recOuvrir: "Open the setting", recDemander: "Ask the hub administrator to turn it on.",
+      recArretBase: function (n) { return "Measurement recording is stopped for this base: nothing is handed out, here or to rovers. " + (n ? "Only the absolute survey in progress keeps its own measurements." : "Nothing more is recorded."); },
+      recLeveCours: "The absolute survey in progress keeps its own measurements until it ends.", recLeves: function (o) { return " Absolute survey files: " + o + ", kept until an administrator erases them."; },
+      levMesures: function (arret) { return "This survey keeps its own measurements, about 150 MB for 24 h" + (arret ? ", even though recording is stopped." : "."); },
+      recGardees: function (a, b, o) { return "Measurements kept: from " + a + " to " + b + ", " + o + "."; }, recParJour: function (o) { return " About " + o + " per day."; },
+      recRien: "No measurements kept for this base yet.", recReste: " They can be downloaded until they are erased.",
+      recDate: function (n) { return " Each day is erased by itself after " + n + (n === 1 ? " day." : " days."); }, recSansDate: " No period is set: they stay until an administrator erases them.",
+      recPlaceJour: "Space per day", recJour: "Day (UTC)", recPlace: "Space", recEffacer: "Erase the kept measurements",
+      recEffacerQ: function (mp) { return "Erase the measurements kept for " + mp + "?"; }, recMfa: "Enable two-factor authentication in Account before erasing measurements.", recEffacerX: function (o) { return "Up to " + o + " are erased now, for good: the base’s measurements, the files of its finished absolute surveys, and the RINEX and results already prepared for rovers. Survey results stay, but will not be computed again. Recording, if on, continues."; },
+      recEffacerCours: " The survey in progress is kept.",
+      recEfface: function (o, n) { return "Measurements erased: " + o + "." + (n ? " The survey in progress is kept." : ""); },
+      recArreterQ: function (mp) { return "Stop recording " + mp + "?"; }, recArreterX: "Within about 30 seconds, nothing more is written for this base. Its measurements are no longer handed out, here or to rovers.",
+      recArreterDate: " Those already kept are not erased now: they go on their date, or with the “Erase the kept measurements” button.", recArreter: "Stop recording",
+      recFait: function (mp, on) { return "Recording of " + mp + (on ? ": on." : ": stopped."); }, recLocales: "The hub only records bases connected directly to it.",
+      rnxDebut: "Start (UTC)", rnxHeures: "Length (hours)", rnxPreparer: "Prepare",
       rnxRecu: function (e, a, p) { return e + " epochs out of " + a + " expected (" + p + " %)."; }, rnxObs: "Observations", rnxNav: "Navigation",
       voirAussi: "See also", voirSignal: "Sky and signal of the bases", voirPpp: "PPP of the bases", illisible: "Not read: the hub did not answer.",
       casterMuet: "The caster does not answer: the hub does not know whether this base is broadcasting right now (status “unknown”, not “silent”).",
@@ -1211,10 +1249,11 @@
       var list = A.lev.surveys || [], actif = list.filter(function (x) { return ["recording", "waiting_products", "computing"].indexOf(x.status) >= 0; })[0];
       var fait = list.filter(function (x) { return x.status === "done" && x.result; })[0];
       if (actif) {
-        c += VB.kv(esc(t.levN(actif.id)), esc(t.levEtat[actif.status] || actif.status)) +
+        c += VB.kv(esc(t.levN(actif.id)), esc(t.levEtat[actif.status] || actif.status)) + (/disque presque plein/.test(actif.detail || "") ? VB.msg("err", t.levPlein) : "") +
           (staff ? '<div style="margin:10px 0">' + VB.btn(t.levAnnuler, "", false, ' data-lev-annuler="' + esc(String(actif.id)) + '"') + "</div>" : "");
       } else if (staff) {
         c += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+          '<p data-lev-mesures style="flex:1 1 100%;margin:0;font-size:13.5px;color:var(--ink2);line-height:1.5">' + t.levMesures(!!(A.rec && !A.rec.absent && !(A.rec.enabled && A.rec.hub_enabled))) + "</p>" +
           VB.champ("au-lev-h", t.levDuree, { options: [[24, "24 h"], [48, "48 h"], [6, "6 h"], [1, "1 h"]], valeur: 24 }) +
           VB.btn(t.levLancer, "arrow", true, " data-lev-lancer") + "</div>";
       }
@@ -1244,11 +1283,13 @@
       }
     } else if (A) { c += VB.msg("mut", t.illisible); }
     c += carteEpn(A, d, t, l, sous, p);
-    c += sous(t.rnxT) + p(t.rnxX) + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
+    var rec = blocEnregistrement(A, d, t, l, p);
+    c += '<div data-rnx-bloc tabindex="-1">' + sous(t.rnxT) + p(t.rnxX) + rec.html + "</div>";
+    if (rec.formulaire) { c += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 10px">' +
       VB.champ("au-rnx-d", t.rnxDebut, { type: "datetime-local", valeur: A && A.rnxDebut ? A.rnxDebut : "" }) +
       VB.champ("au-rnx-h", t.rnxHeures, { options: [[1, "1"], [2, "2"], [6, "6"], [24, "24"]], valeur: A && A.rnxH ? A.rnxH : 1 }) +
-      VB.btn(t.rnxPreparer, "", true, " data-rnx") + "</div>";
-    if (A && A.rnx) {
+      VB.btn(t.rnxPreparer, "", true, " data-rnx") + "</div>"; }
+    if (rec.formulaire && A && A.rnx) {
       var x = A.rnx;
       c += A.rnx.erreur ? VB.msg("err", esc(A.rnx.erreur)) : p(esc(t.rnxRecu(VB.nb(Number(x.epochs) || 0, 0, l), VB.nb(Number(x.expected_epochs) || 0, 0, l), VB.nb(Number(x.coverage_pct) || 0, 1, l)))) +
         (x.files ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + VB.btn(t.rnxObs + " · " + esc(x.files.obs.name), "", false, ' data-rnx-dl="obs"') +
@@ -1258,6 +1299,72 @@
       '</a><a href="positions.html#ppp-bases" style="color:var(--ink)">' + t.voirPpp + "</a></p>";
     return VB.card("list", t.autres, t.autresDroite, c, "c12");
   }
+  function placeDisque(o, l) {
+    var u = l === "en" ? ["kB", "MB", "GB", "TB"] : ["ko", "Mo", "Go", "To"], k = 0, v = Number(o) / 1000;
+    while (v >= 1000 && k < 3) { v /= 1000; k++; }
+    return VB.nb(v, v < 10 ? 1 : 0, l) + " " + u[k];
+  }
+  // Enregistrement des mesures (route propre au hub C, GET et PUT /api/v1/bases/{mp}/recording) : son
+  // état, son interrupteur et la place prise. Rend aussi si le formulaire RINEX a une raison d'être :
+  // pas pour une base arrêtée, ni sur un hub arrêté où rien n'est gardé.
+  function blocEnregistrement(A, d, t, l, p) {
+    var R = A && A.rec, admin = d.me.role === "admin";
+    if (!A || !A.lu) { return { html: p("…"), formulaire: false }; }
+    if (R && R.absent) { return d.b.origin === "local" ? { html: "", formulaire: true } : { html: p(t.recLocales), formulaire: false }; }
+    if (!R) { return { html: VB.msg("mut", t.illisible), formulaire: true }; }
+    var u = R.usage || {}, leves = Number(u.survey_bytes) || 0, tout = Number(u.bytes) || 0, octets = tout - leves, cours = (R.surveys_running || []).length, avis = "", jours = R.days || [], j = function (x) { return dateLongue(x + "T12:00:00", l); };
+    var c = VNear.ligne({ id: "rg-rec", on: R.enabled, gris: !admin, icone: VB.I.down, nom: t.recNom,
+      aide: t.recAide + (R.hub_enabled ? "" : " " + t.recSansEffet) + (admin ? "" : " " + t.recSeulAdmin) }, l);
+    if (R.suspended) { avis += VB.msg("err", t.recSusp[R.suspended]); }
+    if (!R.enabled) { avis += VB.msg("warn", t.recArretBase(cours)); }
+    if (!R.hub_enabled) {
+      avis += VB.msg("warn", t.recArretHub + (cours && R.enabled ? " " + t.recLeveCours : "") + " " + (admin ? '<a href="systeme-donnees.html#enregistrement" style="color:inherit;font-weight:600;text-decoration:underline">' + t.recOuvrir + "</a>" : t.recDemander));
+    }
+    if (avis) { c += '<div class="nr-avis" style="margin:12px 0">' + avis + "</div>"; }
+    var texte = octets ? t.recGardees(j(u.first_day), j(u.last_day), placeDisque(octets, l)) + (u.bytes_per_day ? t.recParJour(placeDisque(u.bytes_per_day, l)) : "") +
+      (R.enabled && !R.hub_enabled ? t.recReste : "") + (R.kept_days > 0 ? t.recDate(R.kept_days) : t.recSansDate) : R.usage ? t.recRien : t.illisible;
+    if (leves) { texte += t.recLeves(placeDisque(leves, l)); }
+    c += '<div style="margin-top:10px">' + p(esc(texte)) + "</div>";
+    if (octets) {
+      c += '<details style="margin:0 0 10px"><summary>' + t.recPlaceJour + "</summary>" + VB.tableau([t.recJour, t.recPlace], jours.slice().reverse().map(function (x) {
+        return "<tr><td>" + esc(x.day) + '</td><td class="m">' + placeDisque(x.bytes, l) + "</td></tr>";
+      }), 240) + "</details>";
+    }
+    if (tout) {
+      if (admin) { c += '<div style="margin:0 0 12px">' + VB.btn(t.recEffacer, "", false, " data-rec-effacer") + "</div>"; }
+    }
+    return { html: c, formulaire: R.enabled && (R.hub_enabled || octets > 0) };
+  }
+  function brancherEnregistrement(main, d) {
+    var t = T[lg()], A = CTX.aut && CTX.aut.mp === d.mp ? CTX.aut : null, api = CTX.outils.api, l = lg();
+    var sw = main.querySelector("#rg-rec"), eff = main.querySelector("[data-rec-effacer]");
+    var relire = function () { return lire(api, "/api/v1/bases/" + encodeURIComponent(d.mp) + "/recording").then(function (r) { A.rec = r; A.rnx = null; rendre(); }); };
+    var refus = function (x) { VB.fermerDialogue(); VB.annonce("err", VB.refus(x, l)); rendre(); };
+    if (!A || !A.rec || d.me.role !== "admin") { return; }
+    if (sw) {
+      sw.addEventListener("change", function () {
+        var on = sw.checked, poser = function () {
+          sw.disabled = true;
+          api("/api/v1/bases/" + encodeURIComponent(d.mp) + "/recording", { methode: "PUT", corps: { enabled: on } }).then(function (r) {
+            A.rec = r; A.rnx = null; VB.fermerDialogue(); VB.annonce("ok", t.recFait(d.mp, on)); rendre();
+          }, refus);
+        };
+        if (on) { poser(); return; }
+        sw.checked = true;
+        confirmer(t.recArreterQ(d.mp), t.recArreterX + ((A.rec.surveys_running || []).length ? " " + t.recLeveCours : "") + (A.rec.usage && A.rec.usage.bytes ? t.recArreterDate : ""), t.recArreter, poser, true);
+      });
+    }
+    if (eff) {
+      eff.addEventListener("click", function () {
+        confirmer(t.recEffacerQ(d.mp), t.recEffacerX(placeDisque(A.rec.usage.bytes, l)) + ((A.rec.surveys_running || []).length ? t.recEffacerCours : ""), t.recEffacer, function () {
+          api("/api/v1/bases-recording/erase", { methode: "POST", corps: { mountpoint: d.mp } }).then(function (r) {
+            VB.fermerDialogue(); VB.annonce("ok", t.recEfface(placeDisque(r.erased_bytes, l), (r.surveys_kept || []).length)); return relire();
+          }, function (x) { refus(x && x.code === "mfa_enrolment_required" ? { message: t.recMfa } : x); });
+        }, true);
+      });
+    }
+  }
+
   // Adoption de la moyenne PPP (route propre au hub C) : état honnête de la dernière adoption,
   // « enregistrée, diffusion en attente » tant que le hub n'a pas relu la nouvelle 1005 sur le flux
   // de chaque relais (docs/hub-c/adoption-ppp.md).
@@ -1337,14 +1444,15 @@
   // n'est pas employé dans ces pages).
   function refusEpn(x) { return VB.refus(x, lg()).replace(/\bproduit\b/g, "fichier"); }
   function lireAutres(d) {
-    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null, adop: null, epn: null };
+    var e = encodeURIComponent(d.mp), api = CTX.outils.api, A = { mp: d.mp, lev: null, tro: null, rnx: null, adop: null, epn: null, rec: null };
     var l = function (ch) { return api(ch).catch(function () { return null; }); };
     // EPN : l'équipe seulement (le propriétaire n'y a pas droit) ; 404 = hub sans cette route, bloc absent.
     var epn = DROITS[d.me.role] >= 2 ? api("/api/v1/bases/" + e + "/tropo/epn").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; }) : Promise.resolve({ absent: true });
     var n = EPN.n;
     CTX.aut = A;
-    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo"), l("/api/v1/ppp/bases/" + e + "/adoption"), epn]).then(function (r) {
-      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; A.epn = r[3]; A.lu = true;
+    return Promise.all([l("/api/v1/bases/" + e + "/surveys"), l("/api/v1/bases/" + e + "/tropo"), l("/api/v1/ppp/bases/" + e + "/adoption"), epn,
+      api("/api/v1/bases/" + e + "/recording").catch(function (x) { return x && x.statut === 404 ? { absent: true } : null; })]).then(function (r) {
+      A.lev = r[0]; A.tro = r[1]; A.adop = r[2]; A.epn = r[3]; A.rec = r[4]; A.lu = true;
       if (A.epn && EPN.n !== n) { Object.assign(A.epn, EPN.maj); }
       rendre();
     });
@@ -2014,11 +2122,16 @@
       if (!CTX.aut || CTX.aut.mp !== d.mp) { lireAutres(d); }
       if (MET.vue !== d) { lireMeteo(d); }
       brancherAutres(main, d);
+      brancherEnregistrement(main, d);
+      // Adresse « #BASE/rinex » (Index) : la fiche s'ouvre sur les données RINEX, une seule fois.
+      var bloc = st.rinex && CTX.aut && CTX.aut.lu && main.querySelector("[data-rnx-bloc]");
+      if (bloc) { st.rinex = false; bloc.focus({ preventScroll: true }); bloc.scrollIntoView({ block: "start" }); }
     }
   }
   function lireOnglet() {
     var p = decodeURIComponent((location.hash || "").replace(/^#/, "")).split("/")[1];
-    st.onglet = ONGLETS.indexOf(p) >= 0 ? p : "qualite";
+    st.rinex = p === "rinex";
+    st.onglet = st.rinex ? "acces" : ONGLETS.indexOf(p) >= 0 ? p : "qualite";
   }
   lireOnglet();
 
