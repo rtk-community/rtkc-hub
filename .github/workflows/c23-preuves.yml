@@ -14,6 +14,8 @@ name: Preuves du port C23 (bout en bout)
 #     caster, la Station C seule, la Station C et le rover C avec le hub C (appairage, télémétrie,
 #     mise à jour, passerelle), et la chaîne complète des corrections avec la station virtuelle.
 #     Ces bancs durent : ils ne partent pas à chaque PR (minutes d'Actions comptées, AGENTS.md § 3).
+#   - « relevés » (mêmes conditions que « chaînes ») : calculs et services GNSS du hub C contre des réponses
+#     enregistrées, sous valgrind ; ce qui n'y est pas est dit au-dessus de la tâche.
 #
 # PostgreSQL 19 (décision du propriétaire) vient d'apt.postgresql.org, clé vérifiée par son empreinte.
 
@@ -37,12 +39,12 @@ on:
       - 'c_port/**'
       - 'crates/hub/**'
       - '.github/workflows/c23-preuves.yml'
-  # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement la tâche « chaînes ».
+  # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement les tâches « chaînes » et « relevés ».
   # Chaque jour (03 h 17 UTC) : seulement la tâche « banc » (décision du propriétaire du 14/12/2026).
   schedule:
     - cron: '41 2 * * 0'
     - cron: '17 3 * * *'
-  # À la main (onglet Actions, « Run workflow ») : les trois tâches (rapides, chaînes, banc).
+  # À la main (onglet Actions, « Run workflow ») : les quatre tâches (rapides, chaînes, relevés, banc).
   workflow_dispatch:
 
 permissions:
@@ -180,6 +182,42 @@ jobs:
             c/rtkc-hub/build/verif-chaine-corrections/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Calculs et services GNSS du hub C contre des réponses enregistrées (c/rtkc-hub/tests/reference-rust),
+  # sous valgrind : simulateur, levé, PPK, conversion RINEX, trafic des rovers, outils de diagnostic, liaisons
+  # RTK, service PPP en direct, corrections SSR et réglages de Ginan. Aucun programme Rust n'est construit ni
+  # lancé.
+  # Durée : environ 1 h 07 min sur une machine de 4 cœurs très occupée, dont 26 min pour valgrind-diag et
+  # 12 min pour valgrind-gnss-sim ; pas encore mesurée sur une machine de GitHub.
+  # N'y sont pas : valgrind-ppp et valgrind-ginan, dont les réponses enregistrées ne sont pas publiées
+  # (LISEZ-MOI du même dossier) ; ces deux cibles échouent donc dans ce dépôt.
+  releves:
+    name: Calculs GNSS du hub C contre les réponses enregistrées (valgrind)
+    if: (github.event_name == 'schedule' && github.event.schedule == '41 2 * * 0') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      # Huit jours, un de plus que l'intervalle : un passage parti en retard n'oublie aucun changement.
+      - name: main a-t-il changé ?
+        id: change
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" != schedule ] || [ -n "$(git log -1 --since='8 days ago' --format=%H)" ]; then
+            echo "oui=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main n'a pas changé depuis 8 jours : rien à rejouer."
+          fi
+      - name: Outils et PostgreSQL 19
+        if: steps.change.outputs.oui == '1'
+        run: .github/scripts/c23-preuves-outils.sh
+      # -k : une comparaison en échec n'empêche pas les autres.
+      - name: Comparaisons
+        if: steps.change.outputs.oui == '1'
+        run: >-
+          make -C c/rtkc-hub -k valgrind-gnss-ppp valgrind-diag valgrind-gnss-sim-net valgrind-survey
+          valgrind-gnss-sim valgrind-exemples valgrind-rtk valgrind-sim-flotte valgrind-sim-scenarios
+          valgrind-ppp-live valgrind-ssr valgrind-ginan-sync
 
   # Banc des scénarios du hub C contre le hub Rust (make banc : réponses, bases, courriels, dialogue
   # SMTP, écritures vers le caster comparés). Depuis la sortie du Rust, étape 5, le hub C rejoue seul

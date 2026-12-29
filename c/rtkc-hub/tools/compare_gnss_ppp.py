@@ -44,6 +44,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_survey as cs  # noqa: E402
+from compare_gnss_sim import agent_du_releve, entrees_du_releve, nom_du_releve  # noqa: E402
 from rust_fige import Gel, cle_cas, forme, sans_racine  # noqa: E402
 
 PORT = 18574
@@ -51,6 +52,8 @@ DATE_PGM = re.compile(rb'^.{60}PGM / RUN BY / DATE *$', re.M)
 # 2026-10-31 10:00:00 UTC (jeux de gnss-sim files)
 T0_UNIX = calendar.timegm((2026, 10, 31, 10, 0, 0))
 T0_GPS = T0_UNIX - 315964800 + 18
+# « convert » lit un RTCM sans repère de semaine : il prend la semaine la plus proche du jour où il tourne.
+JOUR_DU_GEL_MS = calendar.timegm((2026, 12, 17, 12, 0, 0)) * 1000
 
 
 def masque(b):
@@ -58,8 +61,9 @@ def masque(b):
 
 
 class Banc(cs.Banc):
-    def __init__(self, *a, caster=None, gel=None):
+    def __init__(self, *a, caster=None, gel=None, horloge=None):
         super().__init__(*a)
+        self.horloge = horloge
         self.caster = caster
         self.gel = gel
 
@@ -74,7 +78,10 @@ class Banc(cs.Banc):
                 prep(d)
             if self.caster:
                 self.caster.requetes.clear()
-            p = subprocess.run(prog + args, cwd=d, env=dict(env), capture_output=True, timeout=timeout)
+            propre = dict(env)
+            if k and args[:1] == ['convert'] and self.gel and not self.gel.enregistrer:
+                propre.update(LD_PRELOAD=self.horloge, MH_HORLOGE_DEPART_MS=str(JOUR_DU_GEL_MS))
+            p = subprocess.run(prog + args, cwd=d, env=propre, capture_output=True, timeout=timeout)
             fichiers = []
             for s in sorties:
                 f = d / s
@@ -85,7 +92,10 @@ class Banc(cs.Banc):
         if self.gel:
             cle = cle_cas(self.cas, args, env, self.racine, list(sorties), prep.__name__ if prep else None,
                           self.caster.scenario if self.caster else None)
-            res = [self.gel.rust(cle, rust), forme(un(1, self.vg + [self.c]))]
+            # Relevé d'avant le changement de nom du logiciel : le nom écrit par le C y est ramené, rien d'autre.
+            code, so, eo, fichiers, req = un(1, self.vg + [self.c])
+            fichiers = [v if v is None else nom_du_releve({'': v})[''] for v in fichiers]
+            res = [self.gel.rust(cle, rust), forme([code, so, eo, fichiers, [agent_du_releve(r) for r in req]])]
         else:
             res = [rust(), un(1, self.vg + [self.c])]
         (ro, so, eo, fo, qo), (rc, sc, ec, fc, qc) = res
@@ -481,7 +491,10 @@ def main():
     ap.add_argument('--valgrind', action='store_true')
     ap.add_argument('--gnss-sim', help='générateur des jeux (défaut : l\'oracle, sous le nom gnss-sim)')
     ap.add_argument('--gel', help='cible du gel du côté Rust (tools/rust_fige.py)')
+    ap.add_argument('--horloge', help='horloge_pas.so, demandée avec --gel : « convert » rejoué au jour du gel')
     args = ap.parse_args()
+    if args.gel and not args.horloge:
+        ap.error('--horloge est demandé avec --gel')
     gel = Gel(args.gel) if args.gel else None
     rnd = random.Random(args.graine)
     racine = Path(tempfile.mkdtemp(prefix='gnss-ppp-'))
@@ -492,10 +505,13 @@ def main():
         oracle = str(Path(args.oracle).resolve())
         sim = racine / 'gnss-sim'
         sim.symlink_to(str(Path(args.gnss_sim).resolve()) if args.gnss_sim else oracle)
-        banc = Banc(oracle, str(Path(args.c).resolve()), vg, racine, caster=caster, gel=gel)
+        banc = Banc(oracle, str(Path(args.c).resolve()), vg, racine, caster=caster, gel=gel,
+                    horloge=args.horloge and str(Path(args.horloge).resolve()))
         rtcm_record = None
         for k in range(args.jeux):
             base, rover, duree = paire(sim, racine, rnd, k)
+            if gel and not gel.enregistrer:
+                entrees_du_releve([base, rover])
             atx = cs.antex(racine / f'atx{k}', rnd)
             cas_convert(banc, rnd, base / 'sim.rtcm', racine)
             cas_ppk(banc, rnd, base, rover, duree, atx)

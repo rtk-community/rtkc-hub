@@ -42,6 +42,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cgi  # noqa: E402
+from compare_gnss_sim import entrees_du_releve  # noqa: E402
 from rust_fige import Gel, cle_de, forme, taille  # noqa: E402
 
 VARS = ('SYS', 'BANDS2', 'TOL', 'MAXVAR', 'MINARC', 'ANT', 'NOPB', 'NOAR', 'RUST_BACKTRACE', 'Q', 'N',
@@ -245,6 +246,8 @@ def main():
                           {k: v.replace(rac, '<racine>') for k, v in sorted(env.items())}, entrees)
         if a.ar_rust and a.ar_c:
             js = jeux(gs, racine, rnd, a.jeux)
+            if gel and not gel.enregistrer:
+                entrees_du_releve(sorted(racine.glob('jeu*')))   # au nom du logiciel près
             (racine / 'atx').mkdir()
             atx = cgi.fichiers_antex(racine / 'atx', rnd)
             noms = ['TRM59800.00     NONE', 'LEIAR20         LEIM', 'HXCGNSS_A       NONE', 'TRM57971.00     NONE']
