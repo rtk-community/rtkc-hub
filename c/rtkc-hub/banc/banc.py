@@ -1765,6 +1765,7 @@ def regles():
     rg['ecarts_c_valeurs_base_tous'] = ec.get('valeurs_base', [])
     rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
+    rg['ecarts_c_cadre_vbs'] = ec.get('cadre_vbs', [])
     return rg
 
 
@@ -2050,6 +2051,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_commandes_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
+    entrees += [{'scenarios': [e['scenario']]} for e in rg.get('ecarts_c_cadre_vbs', ())]
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
             for e in entrees for s in e.get('scenarios', ()) if s not in noms]
 
@@ -3479,6 +3481,38 @@ def ecart_c_fichiers_caster(rg, fichiers):
             print(f'  écart voulu déclaré, {e["fichier"]} : « {e["ajout"]} » attendu en fin de {n} ligne(s) '
                   f'(fichiers_caster de ecarts_c.json, {e["commit"]})')
     return out
+
+
+def ecart_c_cadre_vbs(rg, scenario, fichiers):
+    """Repère du hub écrit par le C dans vbs/coordinates.json (ecarts_c.json, rubrique « cadre_vbs ») : ajouté
+    aux seules bases désignées du relevé du Rust, qui ne doivent pas en avoir. Rend (relevé, écarts)."""
+    nom = 'vbs/coordinates.json'
+    for e in rg.get('ecarts_c_cadre_vbs', ()):
+        if e['scenario'] != scenario or not e['bases']:
+            continue
+        doc = json.loads(fichiers.get(nom) or '{}')
+        sans = [b for b, v in doc.get('sources', {}).items() if 'reference_frame' not in v]
+        if sorted(sans) != sorted(e['bases']):
+            return fichiers, [f'{nom} : bases sans repère dans la référence {sans}, déclarées {e["bases"]} (cadre_vbs)']
+        for b in sans:
+            doc['sources'][b]['reference_frame'] = e['repere']
+        print(f'  écart voulu déclaré, {nom} : repère {e["repere"]} attendu pour {", ".join(sans)} '
+              f'(cadre_vbs de ecarts_c.json, {e["commit"]})')
+        return dict(fichiers, **{nom: json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False) + '\n'}), []
+    return fichiers, []
+
+
+def ecart_c_cadre_vbs_taille(rg, scenario, requete, a):
+    """Taille de coordinates.json rendue par le Rust, avec les lignes de repère que le C y ajoute."""
+    for e in rg.get('ecarts_c_cadre_vbs', ()):
+        n = e['reponses'].get(requete, 0) if e['scenario'] == scenario else 0
+        if n:
+            a = json.loads(json.dumps(a))
+            ajout = n * len(f'      "reference_frame": "{e["repere"]}",\n')
+            a['corps']['files']['coordinates']['bytes'] += ajout
+            a.pop('texte', None)
+            return a, [f'coordinates.json : {ajout} octets de repère en plus ({e["commit"]})']
+    return a, []
 
 
 def ecart_c_lignes_ajoutees(rg, base):
@@ -5038,6 +5072,13 @@ def un_scenario(st, args, n, f, rg):
                         b = dict(b)
                         b.pop('texte', None)
                     dire_copie(rubrique, [f'requête {i + 1} : {d}' for d in dits])
+                if not hubs[-1].rust:
+                    a, dits = ecart_c_cadre_vbs_taille(rg, scen['nom'], req.get('nom'), a)
+                    if dits:
+                        b = dict(b)
+                        b.pop('texte', None)
+                    for d in dits:
+                        print(f'  écart voulu déclaré, requête {i + 1} : {d}')
                 if copie_publique.requete_manuel(cp, scen.get('nom', ''), req.get('nom')):
                     ma, mb = copie_publique.manuel(a.get('corps')), copie_publique.manuel(b.get('corps'))
                     if ma is not None and mb is not None:
@@ -5236,6 +5277,9 @@ def un_scenario(st, args, n, f, rg):
                     d[nom] = t
                 fx.append(d)
             x, y = couverture.ajuster('fichiers_hubs', *J.paire('fichiers_hubs', fx))
+            if not hubs[-1].rust:
+                x, fautes = ecart_c_cadre_vbs(rg, scen['nom'], x)
+                rapport['ecarts'] += fautes
             rapport['ecarts'] += [f'fichiers des hubs : {e}' for e in ecarts(x, y)]
         if getattr(args, 'mutation_c', None):
             psql(st, dbs[-1], args.mutation_c)

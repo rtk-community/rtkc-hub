@@ -16,9 +16,9 @@
                                    PostgreSQL 19 (+ sauvegarde quotidienne)
 ```
 
-- **VBS** : `vbsd` (millipede-vbs-service) est un service à part, atteint par le caster seulement
+- **VBS** : `vbsd` (millipede-vbs-service) est un service à part, seul avec le caster sur un réseau interne
   (`GET /<lat>/<lon>/<alt>` + GGA) ; il tire les bases physiques du caster en NTRIP
-  ordinaire. Le hub lui écrit `base_cache.json` et `coordinates.json` (volume partagé ; le lanceur du
+  ordinaire. Le hub lui écrit `base_cache.json` et `coordinates.json` (volume que `vbsd` ne fait que lire ; le lanceur du
   conteneur envoie SIGHUP au moteur quand le manifeste `reference-manifest.json` change) et lance
   son `--decide` pour la décision et la couverture ([integration-vbs-rtkc.md](integration-vbs-rtkc.md)).
 - **Le caster reste le seul serveur NTRIP.** Le hub lit son état par l'API admin, génère

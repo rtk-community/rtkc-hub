@@ -11,7 +11,7 @@ let page;
 const join = (...a) => a.filter((x) => typeof x === "string").join(" ");
 const rendu = {
   point: (c, t) => "[" + c + "] " + t, tete: (i, titre, droite) => "<h2>" + titre + "</h2><b>" + droite + "</b>", ph: join, vide: join, message: join, inconnu: join,
-  nombre: (x) => String(x), esc: (s) => String(s).replaceAll("<", "&lt;"), bouton: join, eteinte: (d) => d.phrases.join(" "),
+  nombre: (x) => String(x), esc: (s) => String(s).replaceAll("<", "&lt;"), bouton: join, eteinte: (d) => "[" + d.pastille + "] " + d.phrases.join(" "),
   moment: String, tel: () => false, MONO: ""
 };
 // Fond de carte (vigie/fond-carte.js, toujours chargé avant vbs.js) : sans fond réel ici.
@@ -93,4 +93,37 @@ assert.doesNotMatch(T(h), /NaN|undefined/);
 h = draw({ runtime: { state: "unknown" } });
 assert.match(T(h), /\[mut\] Allumé \(réglage\)/);
 assert.match(T(draw({ runtime: { state: "unknown" } }, "en")), /\[mut\] On \(setting\)/);
+// 5. État dit par le lanceur du moteur : en marche sans rover, éteint, en panne et pourquoi, conteneur arrêté.
+const moteur = (state, plus) => Object.assign({ state, age_s: 1, started_at: 1700000000, falls: 0, exit_code: null, cause: null,
+  version: "081071364d6a9316c9919f8f0cae96cf8ee5a2e7", mrtklib: "e71ec9f3f24af38b9817aa965d4efd93d9138c6a" }, plus);
+const avec = (engine, plus, lg) => draw(Object.assign({ engine, runtime: { state: "unknown" } }, plus), lg);
+h = avec(moteur("running"));
+assert.match(etat(h), /^\[ok\] En marche, aucun rover/);
+assert.match(T(h), /Moteur en marche, depuis /);
+assert.match(T(h), /vbsd 0810713 · MRTKLIB e71ec9f/);
+assert.match(T(h), /vbsd n’en tire que pour un rover connecté/);
+assert.doesNotMatch(T(h), /Arrêts imprévus/);
+assert.match(etat(avec(moteur("running"), { sessions: { vbsd_feeds: 4, rovers_vbs: 1 } })), /^\[ok\] vbsd connecté au caster/);
+assert.match(etat(avec(moteur("running"), { sessions: { vbsd_feeds: 0, rovers_vbs: 1 } })), /^\[warn\] vbsd ne tire aucun flux/);
+for (const [state, couleur, texte] of [["off", "warn", "Consigne pas encore appliquée"], ["waiting", "warn", "Attend les références"], ["starting", "warn", "Démarrage"],
+  ["silent", "err", "Conteneur du moteur arrêté"], ["failed", "err", "En panne, relancé"], ["invalid", "err", "État du moteur illisible"]]) {
+  assert.ok(etat(avec(moteur(state))).startsWith("[" + couleur + "] " + texte), state);
+}
+h = avec(moteur("failed", { falls: 3, exit_code: 1, cause: "port_busy" }));
+assert.match(T(h), /Le moteur s’est arrêté : son port est déjà pris \(code 1\)/);
+assert.match(T(h), /Arrêts imprévus 3 \(son port est déjà pris\)/);
+assert.doesNotMatch(T(h), /aucune base à lui donner/);
+assert.match(T(avec(moteur("failed", { falls: 1, exit_code: 1, cause: "exited" }), { bases: { included: 0 } })), /aucune base à lui donner/);
+assert.match(T(avec(moteur("silent"))), /--profile vbs-moteur up -d vbsd/);
+assert.match(T(avec(moteur("silent"), {}, "en")), /engine container is stopped/);
+assert.match(T(avec(moteur("failed", { cause: "<script>" }), {}, "en")), /The engine stopped: it stopped on its own/);
+assert.doesNotMatch(avec(moteur("running", { version: "<script>" })), /<script/i);
+// Lanceur qui n'écrit pas cet état : comme avant.
+assert.match(etat(avec({ state: "unknown" })), /^\[warn\] vbsd ne tire aucun flux/);
+// VBS éteint, conteneur du moteur arrêté : dit avant d'allumer. Moteur absent : comment l'installer.
+const eteint = (v) => T(page.contenu("fr", { vbs: Object.assign({}, base, { enabled: false }, v), reg: null, me: { role: "admin" } }));
+assert.match(eteint({ engine: moteur("silent") }), /ne calculerait rien une fois allumé/);
+assert.doesNotMatch(eteint({ engine: moteur("off") }), /ne calculerait rien/);
+assert.match(eteint({ decide_available: false }), /\[Moteur non installé\].*HUB_VBS=on/);
+assert.match(eteint({}), /\[Éteinte sur ce hub\]/);
 console.log("Vigie VBS, état observé FR/EN OK");

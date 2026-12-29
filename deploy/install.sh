@@ -23,6 +23,7 @@
 #
 #   HUB_METEO=off devant la commande (« sudo HUB_METEO=off ./deploy/install.sh ») : ne télécharge pas le
 #   serveur météo inclus ; noté dans .env (docs/exploitation/meteo-serveur-local.md).
+#   HUB_VBS=off de même : n'installe pas le moteur du VBS (docs/guides/installer-vbs.md).
 #
 #   En --vps, l'administration du hub n'est plus publiée en clair sur internet : HUB_HTTP_BIND
 #   devient 127.0.0.1:8080 (tunnel SSH ou WireGuard), l'API des stations reste en HTTPS (8443).
@@ -72,8 +73,9 @@ fi
 HUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$HUB_DIR/docker-compose.yml" ] || die "docker-compose.yml introuvable dans $HUB_DIR"
 cd "$HUB_DIR"
-# Choix du serveur météo contrôlé avant toute installation ; noté dans .env plus bas.
+# Choix du serveur météo et du moteur du VBS contrôlés avant toute installation ; notés dans .env plus bas.
 . deploy/serveur-meteo.sh; meteo_choix > /dev/null || die "HUB_METEO : on, off ou vide"
+. deploy/vbsd/installer.sh; vbs_choix > /dev/null || die "HUB_VBS : on, off ou vide"
 
 . /etc/os-release
 ARCH="$(dpkg --print-architecture)"
@@ -231,6 +233,8 @@ envget() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
 envset() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
 # Serveur météo refusé ou demandé à la commande (HUB_METEO=off ou on) : noté dans .env dès maintenant.
 . deploy/serveur-meteo.sh; meteo_choisir || die "HUB_METEO : on, off ou vide"
+# De même pour le moteur du VBS (HUB_VBS=off ou on).
+. deploy/vbsd/installer.sh; vbs_choisir || die "HUB_VBS : on, off ou vide"
 # Adresses où Docker publie l'administration et l'HTTPS des stations (audit F-03) : l'adresse
 # locale de la machine (HUB_LAN_ADDR), jamais toutes les interfaces ni l'IPv6. Une valeur déjà
 # présente est gardée. L'adresse doit rester stable (réservation DHCP sur la box).
@@ -549,13 +553,15 @@ else
   echo "  Compte : admin (mot de passe défini lors de la première installation)"
 fi
 echo "  Mise à jour : sudo ./deploy/update.sh — Journaux : docker compose logs -f"
-echo "  Tout arrêter : docker compose --profile meteo-inclus down"
+echo "  Tout arrêter : docker compose --profile meteo-inclus --profile vbs-moteur down"
 
-# --- 7. Serveur météo inclus ----------------------------------------------------------------
-# Facultatif et long à télécharger : en dernier, quand tout le reste est en place et affiché. Un arrêt ici
-# (Ctrl-C) ne défait rien ; il est réessayé à la prochaine mise à jour.
+# --- 7. Serveur météo inclus et moteur du VBS -------------------------------------------------
+# Facultatifs et longs à télécharger : en dernier, quand tout le reste est en place et affiché. Un arrêt ici
+# (Ctrl-C) ne défait rien ; ce qui manque est réessayé à la prochaine mise à jour.
 if [ "$HUB_UP" = 1 ]; then
   say "Serveur météo (facultatif ; l'installation est déjà finie)"
   trap ':' INT # Ctrl-C arrête le téléchargement, pas ce script : il finit normalement
   . deploy/serveur-meteo.sh; meteo_installer timeout --foreground || echo "$METEO_ABSENTE"
+  say "Moteur du VBS (facultatif ; l'installation est déjà finie)"
+  . deploy/vbsd/installer.sh; vbs_installer timeout --foreground || echo "$VBS_ABSENT"
 fi

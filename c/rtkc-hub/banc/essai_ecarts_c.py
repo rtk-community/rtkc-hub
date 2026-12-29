@@ -289,6 +289,23 @@ class EcartsC(unittest.TestCase):
         vide = {'sourcetable.dat': None}
         self.assertEqual(banc.ecart_c_fichiers_caster(rg, vide), vide)
 
+    def test_cadre_vbs_verifie(self):
+        rg = {'ecarts_c_cadre_vbs': json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['cadre_vbs']}
+        self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_cadre_vbs']))
+        nom, xyz = 'vbs/coordinates.json', {'x_m': 1.5, 'y_m': 2.5, 'z_m': 3.5}
+        ecrit = lambda s: {nom: json.dumps({'sources': s}, sort_keys=True, indent=2) + '\n', 'autre': 'x'}  # noqa: E731
+        rust = ecrit({'W_DECL': xyz, 'W_OK': dict(xyz, reference_frame='ITRF2020')})
+        attendu = ecrit({'W_DECL': dict(xyz, reference_frame='ETRF2000'), 'W_OK': dict(xyz, reference_frame='ITRF2020')})
+        self.assertEqual(banc.ecart_c_cadre_vbs(rg, 'surveillance_vbs', rust), (attendu, []))
+        self.assertEqual(banc.ecart_c_cadre_vbs(rg, 'vbs_decide', rust), (rust, []))
+        # Une autre base sans repère, ou plus aucune : déclaration à revoir.
+        for faux in (ecrit({'W_DECL': xyz, 'W_OK': xyz}), attendu, {nom: None}):
+            self.assertEqual(len(banc.ecart_c_cadre_vbs(rg, 'surveillance_vbs', faux)[1]), 1)
+        a = {'texte': '…', 'corps': {'files': {'coordinates': {'bytes': 565}}}}
+        b, dits = banc.ecart_c_cadre_vbs_taille(rg, 'vbs_routes', 'état après import', a)
+        self.assertEqual((b['corps']['files']['coordinates']['bytes'], len(dits)), (565 + 2 * 35, 1))
+        self.assertEqual(banc.ecart_c_cadre_vbs_taille(rg, 'vbs_routes', 'autre', a), (a, []))
+
     def test_textes_rust_verifies(self):
         rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'moteur_surveillance')
         self.assertEqual([e['table'] for e in rg['ecarts_c_textes_rust']], ['alerts', 'station_events'])

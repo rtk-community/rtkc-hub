@@ -410,7 +410,7 @@ LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HU
           # Réseau du frontal : ces adresses vont avec HUB_TRUSTED_PROXIES.
           'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK',
           # Serveur météo inclus : refusé ou forcé selon cette machine.
-          'HUB_METEO'}
+          'HUB_METEO', 'HUB_VBS', 'HUB_VBS_MEMORY'}
 # Images et fichiers installés ici, processeurs et mémoire donnés aux services de cette machine.
 PROPRES = ('_IMAGE', '_FILE', '_CPUS', '_MEMORY', '_THREADS')
 # Adresses données aux bases, aux rovers et dans les courriels.
@@ -705,7 +705,9 @@ OBSERVATION = 10
 
 
 def relancer(services):
-    commande(COMPOSE + ['up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', *services])
+    # Le moteur du VBS a son propre profil, hors de COMPOSE_PROFILES.
+    profil = ['--profile', 'vbs-moteur'] if 'vbsd' in services else []
+    commande(COMPOSE + profil + ['up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', *services])
     if 'caster' in services:
         # Sans contrôle de santé, Docker le dit prêt dès son lancement, même s'il s'arrête aussitôt.
         lecture = ['docker', 'inspect', '-f', '{{.State.Status}} {{.RestartCount}} {{.State.StartedAt}}',

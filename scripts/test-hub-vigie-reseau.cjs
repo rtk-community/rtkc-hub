@@ -895,7 +895,7 @@ function ok(cond, quoi) {
     // Le banc n'a pas vbsd : la page le dit avant d'allumer, avec le guide ; le mode d'emploi du bouton
     // (sans redémarrage, sans variable du serveur) est celui d'un hub où le programme est là (réponse remplacée).
     eq(vbs.decide_available, false, 'vbs : programme vbsd absent du banc (hub)');
-    ok(/n’est pas installé sur ce serveur/.test(tv) && /installer-vbs\.md/.test(tv) && /estimation/.test(tv) && !/cliquez sur « Allumer le VBS »/.test(tv), 'vbs : programme absent, dit avant d\'allumer, avec le guide');
+    ok(/n’est pas installé sur ce serveur/.test(tv) && /installer-vbs\.md/.test(tv) && /HUB_VBS=on/.test(tv) && !/cliquez sur « Allumer le VBS »/.test(tv), 'vbs : programme absent, dit avant d\'allumer, avec le réglage et le guide');
     await p.route('**/api/v1/vbs', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...vbs, decide_available: true }) }));
     await ouvrir(p, 'vbs.html');
     tv = await main(p).locator('.offcard').textContent();
