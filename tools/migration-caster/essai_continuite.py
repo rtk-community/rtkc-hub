@@ -996,6 +996,11 @@ def code_l2(travail, proc):
                 recu(msm_l2(t, None, niveau=niveau, l2c=l2c, suite=True) + suivant,
                      f"MSM{niveau}, L2C {l2c}, suite Galileo et satellite retiré", r, r2)
 
+            epoque[0] += 1000
+            vide = msm_l2(epoque[0], None, niveau=niveau, l2c=None, seul=True)
+            a.sendall(vide)
+            recu(vide, f"MSM{niveau} sans satellite et sans signal, fin intacte", r, r2)
+
         def etat_l2():
             page, _ = s.api_get("adm/api/v1/rtcm?user=surveillant&password=" + s.MDP_API, port=s.PORT + 3)
             return s.json_api(page, "état de la base")["BASE1"].get("gps_l2py")
