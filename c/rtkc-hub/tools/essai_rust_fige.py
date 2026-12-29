@@ -10,7 +10,9 @@ sans Rust ni programme C : un faux « Rust » en Python, enregistré puis rejou�
   - même clé deux fois : arrêt (cas en double) ;
   - clé d'un lancement sans le dossier du passage (deux dossiers, même clé ; contenu d'un fichier
     d'entrée changé : autre clé) ;
-  - ProgFige : réponse et effets relevés, dossier du passage remis à sa place au rejeu.
+  - ProgFige : réponse et effets relevés, dossier du passage remis à sa place au rejeu ;
+  - ce que les pilotes ramènent au relevé (nom du logiciel) ou déclarent (bascule SSR sans relève) : ces
+    champs-là, au texte exact, et rien d'autre.
 
     python3 -I tools/essai_rust_fige.py        (aussi : make rust-fige-check, dans make check)
 """
@@ -22,6 +24,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import compare_gnss_sim  # noqa: E402
+import compare_ssr  # noqa: E402
 import reference_rust  # noqa: E402
 import rust_fige  # noqa: E402
 
@@ -129,6 +133,14 @@ class Gel(unittest.TestCase):
         p = rust_fige.ProgFige(g, None, r2)
         with self.assertRaises(rust_fige.AbsentDuGel):
             p.ask('cmd ' + f'{{"dir": "{r2}"}}'.encode().hex(), effets=lambda: None, contexte=['autre page'])
+
+
+class Ramenes(unittest.TestCase):
+    def test_noms_du_releve(self):
+        compare_gnss_sim.essai()
+
+    def test_bascule_solitaire(self):
+        compare_ssr.essai()
 
 
 if __name__ == '__main__':

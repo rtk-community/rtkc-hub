@@ -26,6 +26,12 @@ les sorties du serveur MCP. Tout est sur 127.0.0.1, dans l'espace privé de veri
     python3 -I tools/verif_hub_complet.py --rust-dir …/target/debug --c-dir build --caster …/caster [--secondes 45]
     python3 -I tools/verif_hub_complet.py --rust-dir … --c-dir build --caster … --figer DOSSIER
     python3 -I tools/verif_hub_complet.py --reference DOSSIER --c-dir build --caster …
+    python3 -I tools/verif_hub_complet.py --c-seul --c-dir build --caster …
+
+--c-seul : la pile C seule, sans comparaison. Restent les contrôles propres à cette pile : contrats du hub C
+(scores, OSNMA, alerte de sauvegarde, cumuls mensuels), réponses de l'API, du caster et du serveur MCP sans erreur,
+octets et trames comptés par le contrôle qualité, étapes menées à leur terme, octets reçus par le rover de la base et
+par celui du relais, arrêt propre de chaque programme, rapports d'assainisseur.
 
 Sortie du Rust, étape 4 : --figer écrit, après un passage vert, ce que la pile Rust a donné (relevé,
 bases, fichiers du caster, empreinte des octets reçus par les rovers, contrôle qualité) dans DOSSIER
@@ -765,6 +771,29 @@ def fermer_piles(piles):
                 p.defauts.append(f'démontage du disque d’essai impossible ({type(e).__name__})')
 
 
+def defauts_c_seul(releve, comptes, attendus):
+    """Ce que la comparaison à une autre pile voyait et que la pile seule doit dire. `releve` : réponses et notes, dans
+    l'ordre ; `comptes` : {base: [octets, trames, trames au CRC faux]} du contrôle qualité ; `attendus` : les mêmes,
+    d'après ce que le pilote a poussé."""
+    r, notes = [], dict(releve)
+    r += [f'{nom} : réponse {v.get("statut")}' for nom, v in releve if isinstance(v, dict) and 'statut' in v and v['statut'] != 200]
+    for qui in ('sources', 'rovers'):
+        rep = notes.get(f'réponse du caster aux {qui}') or {}
+        r += [f'réponse du caster aux {qui}, {mp} : {x[:80]!r}' for mp, x in rep.items() if not x.startswith('ICY 200 OK')]
+        if len(rep) != 2:
+            r.append(f'réponse du caster aux {qui} : {len(rep)} au lieu de 2')
+    if notes.get('serveur MCP : code de sortie et erreur standard') != [0, '']:
+        r.append(f'serveur MCP : {notes.get("serveur MCP : code de sortie et erreur standard")}')
+    mcp = notes.get('serveur MCP : réponses') or []
+    # La question de rang 4 porte sur une base qui n'existe pas : seule cette réponse est une erreur.
+    erreurs = [k for k, m in enumerate(mcp) if 'result' not in m or m['result'].get('isError')]
+    if len(mcp) != 7 or erreurs != [4]:
+        r.append(f'serveur MCP : {len(mcp)} réponses, en erreur (rang) : {erreurs}')
+    if comptes != attendus:
+        r.append(f'contrôle qualité [octets, trames, CRC faux] : {comptes} pour {attendus} poussés')
+    return r
+
+
 def jouer(pil, args, cadre, banc):
     import compare_host
     import compare_qc_service as qcs
@@ -803,7 +832,7 @@ def jouer(pil, args, cadre, banc):
                 if li.startswith('STR;EPH;Ephemerides du reseau (') else li for li in lignes)
         pil.n_essai += 1
     try:
-        for cote in (('c',) if fige else ('rust', 'c')):
+        for cote in (('c',) if fige or args.c_seul else ('rust', 'c')):
             pil.n_essai += 1
             piles.append(Pile(pil, cadre, banc, cote, args))
         # Les tâches de fond font leur premier tour au démarrage, puis toutes les 5 s, 10 s ou 60 s.
@@ -838,7 +867,8 @@ def jouer(pil, args, cadre, banc):
         fx = [p.fichiers_caster(p.secrets) for p in piles]
         if fige:
             fx = [fige.extra['fx'], cadre.en_json(fx[0])]
-        ecarts += [f'fichiers du caster : {x}' for x in banc.ecarts(*fx)]
+        if len(fx) == 2:
+            ecarts += [f'fichiers du caster : {x}' for x in banc.ecarts(*fx)]
         for p in piles:
             p.e.note('fichiers du caster après la création', p.fichiers_caster(p.secrets))
 
@@ -929,7 +959,7 @@ def jouer(pil, args, cadre, banc):
 
         # 7. Fin : rovers puis sources fermés ; le hub le voit.
         tous(piles, lambda p: [r.fermer() for r in p.rov.values()])
-        for mp in ('B1', 'B1T'):
+        for mp in () if args.c_seul else ('B1', 'B1T'):
             # empreinte (taille, SHA-256) : c'est ce qui est figé du côté Rust
             a, b = ([len(p.rov[mp].recu), hashlib.sha256(bytes(p.rov[mp].recu)).hexdigest()] for p in piles) \
                 if not fige else (fige.extra['rovers'][mp], [len(piles[0].rov[mp].recu),
@@ -946,6 +976,9 @@ def jouer(pil, args, cadre, banc):
         for p in piles:
             if not 0 < len(p.rov['B1T'].recu) < len(p.rov['B1'].recu):
                 p.defauts.append(f'rover du relais ({p.cote}) : {len(p.rov["B1T"].recu)} octets pour {len(p.rov["B1"].recu)} sur la base')
+            servies = [t for t in qcs.trames(envoye['B1']) if (t[3] << 4) | (t[4] >> 4) != 1046]
+            if qcs.trames(bytes(p.rov['B1T'].recu)) != servies:
+                p.defauts.append(f'rover du relais ({p.cote}) : pas le flux de la base, éphémérides Galileo en moins')
         # Les deux sources partent à trois secondes d'écart : deux fins au même instant sont
         # signalées par deux tâches concurrentes, dans un ordre qui dépend de l'ordonnancement (le
         # dernier rapport d'erreur de même empreinte remplace le texte du précédent).
@@ -999,6 +1032,12 @@ def jouer(pil, args, cadre, banc):
         #    « caster:down » au relevé suivant, selon le temps écoulé jusqu'au relevé de sa base
         #    (instabilité vue le 16/12/2026, aussi au témoin Rust contre Rust).
         tous(piles, lambda p: p.e.figer_bases())
+        if args.c_seul:
+            p = piles[0]
+            comptes = json.loads(p.e.sql(p.h, "SELECT json_object_agg(mountpoint, n) FROM (SELECT mountpoint, json_build_array("
+                                              "sum(bytes), sum(frames), sum(crc_errors)) n FROM stream_qc WHERE mountpoint IN "
+                                              "('B1', 'B2') GROUP BY 1) x"))
+            p.defauts += defauts_c_seul(p.e.releve, comptes, {mp: [len(x), len(qcs.trames(x)), 0] for mp, x in envoye.items()})
         #    Puis arrêt des services et relevé du contrôle qualité (comme tools/compare_qc_service.py).
         for p in piles:
             p.arreter_services()
@@ -1010,10 +1049,10 @@ def jouer(pil, args, cadre, banc):
         qc_rust = rel[0]
         if not args.temoin:
             try:
-                rel[1] = dict(rel[1], alerts=sans_sauvegarde_sql(rel[1]['alerts']))
+                rel[-1] = dict(rel[-1], alerts=sans_sauvegarde_sql(rel[-1]['alerts']))
             except (KeyError, TypeError, ValueError, AttributeError) as e:
                 ecarts.append(f'contrat du Hub C, contrôle qualité : {e}')
-        for k in sorted(set(rel[0]) | set(rel[1])):
+        for k in sorted(set(rel[0]) | set(rel[1])) if len(rel) == 2 else ():
             a, b = rel[0].get(k), rel[1].get(k)
             if a == b or (k == 'stream_qc' and qcs.comparer_fenetres(a, b)):
                 continue
@@ -1033,7 +1072,7 @@ def jouer(pil, args, cadre, banc):
             shutil.rmtree(sortie / p.cote, ignore_errors=True)
             shutil.copytree(p.e.racine, sortie / p.cote, ignore=shutil.ignore_patterns('docker.sock', 'proc', 'sys', 'root', 'archive', 'tls'))
     # Comparaison des relevés (réponses de l'API, notes) et des bases, comme à l'étape 1.
-    if piles and (len(piles) == 2 or fige):
+    if piles and (len(piles) == 2 or fige or args.c_seul):
         import verif_integration as vi
         # station_generations.caster_session_id : numéro de connexion du caster, remplacé par le rang
         # de la connexion parmi les connexions NTRIP (voir connexions_adm).
@@ -1048,14 +1087,15 @@ def jouer(pil, args, cadre, banc):
                         d['caster_session_id'] = f'<connexion NTRIP n° {rang.get(d["caster_session_id"], "?")}>'
                     out.append(json.dumps(d, sort_keys=True, ensure_ascii=False))
                 p.e.bases['hub']['station_generations'] = sorted(out)
-        rust, c = (fige, cadre.CoteRelu(piles[0].e)) if fige else (piles[0].e, piles[1].e)
+        rust, c = (fige, cadre.CoteRelu(piles[0].e)) if len(piles) == 1 else (piles[0].e, piles[1].e)
         if not args.temoin:
             try:
                 c = projection_c(c, lancement, int(time.time()))
                 print('Contrats du Hub C vérifiés : 13 scores actuels, OSNMA, alerte de sauvegarde et cumuls mensuels')
             except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
                 ecarts.append(f'contrat du Hub C, API, MCP et réglages : {e}')
-        ecarts += vi.comparer(rust, c, banc)
+        if not args.c_seul:
+            ecarts += vi.comparer(rust, c, banc)
     for p in piles:
         for x in p.defauts:
             print(f'DÉFAUT ({p.cote}) {x}')
@@ -1077,8 +1117,8 @@ def jouer(pil, args, cadre, banc):
         n_tables = len(p.e.bases.get('hub', {}))
         print(f'flux poussés : {len(envoye["B1"])} et {len(envoye["B2"])} octets ; reçus par le rover de la base : '
               f'{len(p.rov["B1"].recu)} ; par le rover du relais : {len(p.rov["B1T"].recu)} ; '
-              f'{n_tables} tables comparées ligne à ligne, {len(PROJECTIONS)} par leur contenu stable')
-    print(f'TOTAL : {n_rep} relevés comparés (réponses de l\'API, fichiers du caster, sorties MCP, rovers, tables), '
+              f'{n_tables} tables {"relevées" if args.c_seul else "comparées ligne à ligne"}, {len(PROJECTIONS)} par leur contenu stable')
+    print(f'TOTAL : {n_rep} relevés {"lus" if args.c_seul else "comparés"} (réponses de l\'API, fichiers du caster, sorties MCP, rovers, tables), '
           f'contrôle qualité {bilan}, {len(ecarts)} écart(s), {sum(len(p.defauts) for p in piles)} défaut(s)')
     code = 1 if ecarts or any(p.defauts for p in piles) or not piles else 0
     if args.figer:
@@ -1109,6 +1149,7 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument('--rust-dir', help='dossier des programmes Rust (target/debug)')
     g.add_argument('--reference', help='pile Rust figée (tests/reference-rust/verif-hub-complet)')
+    g.add_argument('--c-seul', action='store_true', help='la pile C seule, jugée par ses propres contrôles')
     ap.add_argument('--figer', help='après un passage vert, écrit la pile Rust dans ce dossier')
     ap.add_argument('--c-dir', required=True, help='dossier des programmes C (build)')
     ap.add_argument('--caster', required=True, help="le vrai caster (caster C23 : scripts/caster-c23.sh donne son chemin)")
@@ -1125,6 +1166,8 @@ def main():
         if args.temoin or args.figer:
             sys.exit('--reference : ni --temoin ni --figer')
         args.reference = cadre.charger_reference(Path(args.reference).resolve())
+    if args.c_seul and (args.temoin or args.figer):
+        sys.exit('--c-seul : ni --temoin ni --figer')
     if args.figer:
         if args.temoin:
             sys.exit('--figer : pas avec --temoin')

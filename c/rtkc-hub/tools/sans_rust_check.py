@@ -45,6 +45,11 @@ SOI = {ICI / 'sans_rust_check.py', ICI / 'essai_sans_rust_check.py'}
 PERMIS = {
     ('tools/verif_csp.py', "'make verif-csp-figer RUST=…/target/debug/backoffice'"):
         'texte de la commande de gel écrit dans le LISEZ-MOI (mode --figer, cible verif-csp-figer)',
+    # (Lus parce que make essai-roles-station importe les outils de la chaîne, qui s'en servent.)
+    ('tools/verif_integration.py', "'make verif-integration-figer RUST=…/target/debug/backoffice'"):
+        'texte de la commande de gel écrit dans le LISEZ-MOI (mode --figer, cible verif-integration-figer)',
+    ('tools/verif_hub_complet.py', "f'make verif-hub-complet-figer RUST=…/target/debug/backoffice (--secondes {args.secondes})'"):
+        'texte de la commande de gel écrit dans le LISEZ-MOI (mode --figer, cible verif-hub-complet-figer)',
 }
 
 

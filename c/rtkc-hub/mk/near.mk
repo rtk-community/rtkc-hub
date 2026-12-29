@@ -48,3 +48,9 @@ essai-near: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
 check: near-general-check
 near-general-check: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_near_general.py $(B)/mh-backoffice-san
+
+# Position donnée par le propriétaire d'une base : refusée loin de la 1005, sinon confirmée avant d'entrer dans NEAR.
+.PHONY: check-position-proprietaire
+check: check-position-proprietaire
+check-position-proprietaire: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_position_proprietaire.py $<

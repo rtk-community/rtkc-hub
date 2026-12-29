@@ -41,6 +41,9 @@ tables de sa base, les requêtes reçues par son faux caster et les octets qu'il
 la base jetable et port du faux caster, propres au passage, remplacés par « <base> », « <port> ».
 Enregistré avec l'oracle (RUST_FIGE_ENREGISTRER=1), rejoué sans lui : ni oracle, ni base, ni faux
 caster du côté Rust ; la base du C reçoit le schéma de mh-hubctl migrate (rust_fige.migrer_c).
+Le relevé date d'avant le changement de nom du logiciel : au rejeu, les scénarios reprennent le point
+de montage d'office de ce moment et le nom du client NTRIP de ssr_calc est ramené au sien
+(compare_gnss_sim.py). Un écart voulu : sans_bascule_solitaire.
 """
 import argparse
 import base64
@@ -59,6 +62,7 @@ sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
 import compare_ginan_sync as cs  # noqa: E402
 import compare_ppp as cp  # noqa: E402
+from compare_gnss_sim import SORTIE_DU_RELEVE, calcul_du_releve  # noqa: E402
 from rust_fige import Gel, cle_de, forme, migrer_c, sans_valeurs, taille  # noqa: E402
 
 b = cg.bits
@@ -168,7 +172,7 @@ def source(rnd, i=None):
 def config(rnd):
     return {
         'enabled': rnd.random() < 0.7,
-        'output_mountpoint': rnd.choice(['SSRA00RTK0', 'GINAN0', 'X', '', ' SSRA00RTK0']),
+        'output_mountpoint': rnd.choice([cg.SORTIE_SSR, 'GINAN0', 'X', '', f' {cg.SORTIE_SSR}']),
         'output_password': rnd.choice(['pw', '', 'é:x']),
         'update_interval_s': b(reel(rnd, 5, 10)),
         'max_clock_dev_m': b(reel(rnd, 0.3, 0.3)),
@@ -177,13 +181,13 @@ def config(rnd):
         'phase_bias_from': opt(rnd, ['IGS', 'CNES', 'ginan', '', 'eph'], 0.4),
         'provider_id': rnd.choice([0, 1, 65535, 65536, -1, 70000, 2 ** 31 - 1]),
         'solution_id': rnd.choice([0, 1, 255, 256, -1, 300]),
-        'ppp_mountpoint': opt(rnd, ['SSRA00RTK0', ''], 0.5),
+        'ppp_mountpoint': opt(rnd, [cg.SORTIE_SSR, ''], 0.5),
         'ppp_interval_s': b(5.0), 'ppp_log_interval_s': b(60.0), 'ppp_offset_warn_m': b(0.05),
         'ppp_ar': True, 'atmo_enabled': rnd.random() < 0.5, 'ppp_iono_constraint': False,
         'eph_enabled': True, 'eph_mountpoint': 'EPH',
         'ginan_enabled': rnd.random() < 0.5,
-        'ginan_mountpoint': cg.blancs(rnd, rnd.choice(['GINAN0', 'X', '', 'SSRA00RTK0'])),
-        'ginan_orbit_mountpoint': opt(rnd, ['', '  ', 'SSRA00RTK0', ' SSRA00RTK0 ', 'X', 'GINAN0'], 0.4),
+        'ginan_mountpoint': cg.blancs(rnd, rnd.choice(['GINAN0', 'X', '', cg.SORTIE_SSR])),
+        'ginan_orbit_mountpoint': opt(rnd, ['', '  ', cg.SORTIE_SSR, f' {cg.SORTIE_SSR} ', 'X', 'GINAN0'], 0.4),
     }
 
 
@@ -207,7 +211,7 @@ def cas_calc(rnd, ca):
     }
 
 
-def calculs(o, c, rnd, n, dossier):
+def calculs(o, c, rnd, n, dossier, rejeu=False):
     ca = str(Path(dossier) / 'ca.pem')
     Path(ca).write_bytes(b'-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n\xff')
     ecarts = 0
@@ -215,6 +219,8 @@ def calculs(o, c, rnd, n, dossier):
     for _ in range(n):
         ligne = 'ssr_calc ' + cg.hx(json.dumps(cas_calc(rnd, ca)))
         a, bb = o.ask(ligne), c.ask(ligne)
+        if rejeu:
+            bb = calcul_du_releve(bb)
         compte[a.split(' ')[0]] = compte.get(a.split(' ')[0], 0) + 1
         if a != bb or a == 'skip':
             ecarts += 1
@@ -603,6 +609,53 @@ class FauxCaster:
                 pass
 
 
+# ----------------------------------------------------------------------------- écart voulu avec le Rust
+
+def sans_bascule_solitaire(lignes, srcs):
+    """Tables du Rust figé, sans l'alerte « bascule dans le groupe » d'une source seule dans son groupe : aucune
+    autre source ne peut la relayer, il n'y a donc pas de bascule, et le C n'annonce rien (ssr_service.c,
+    suivre_bascules ; éprouvé par tests/test_alertes_sources.c). L'alerte et sa notification partent ensemble, au
+    texte exact ; un groupe d'au moins deux sources reste comparé tel quel. Rend (lignes, alertes retirées)."""
+    groupes = {}
+    for s in srcs:
+        if s['kind'] == 'ssr':
+            groupes.setdefault((s['groupe'] or '').strip() or f'#{s["id"]}', []).append(s['name'])
+    retirees = 0
+    for g, noms in groupes.items():
+        if len(noms) != 1:
+            continue
+        cle, texte = f'ssr:failover:{g}', f'source SSR {noms[0]} hors service : bascule dans le groupe {g}'
+        alerte = ['a', cle, 'warning', 'ssr', '~', texte, '~', 'true']
+        notif = ['n', 'hub_events', json.dumps({'key': cle, 'level': 'warning', 'message': texte, 'mountpoint': None,
+                                                'source': 'ssr', 'type': 'alert'}, ensure_ascii=False, separators=(',', ':'))]
+        if lignes.count(alerte) == 1 and lignes.count(notif) == 1:
+            lignes = [x for x in lignes if x not in (alerte, notif)]
+            retirees += 1
+    return lignes, retirees
+
+
+def essai():
+    def src(i, nom_src, groupe, genre='ssr'):
+        return {'id': i, 'name': nom_src, 'groupe': groupe, 'kind': genre}
+
+    def bascule(nom_src, g, niveau='warning'):
+        t = f'source SSR {nom_src} hors service : bascule dans le groupe {g}'
+        return [['a', f'ssr:failover:{g}', niveau, 'ssr', '~', t, '~', 'true'],
+                ['n', 'hub_events', f'{{"key":"ssr:failover:{g}","level":"{niveau}","message":"{t}","mountpoint":null,'
+                                    '"source":"ssr","type":"alert"}']]
+    autre = ['a', 'ssr:publish', 'warning', 'ssr', 'HUB0', 'x', '~', 'true']
+    seule, deux = [src(10, 'é', None), src(1, 'eph', None, 'eph')], [src(10, 'é', 'g'), src(11, 'b', ' g ')]
+    a, n = bascule('é', '#10')
+    assert sans_bascule_solitaire([a, autre, n], seule) == ([autre], 1)
+    a2, n2 = bascule('é', 'g')
+    assert sans_bascule_solitaire([a2, autre, n2], [src(10, 'é', 'g'), src(11, 'b', 'h')]) == ([autre], 1)
+    # tout le reste demeure : source relayée, alerte ou notification sans l'autre, texte, niveau ou état différents
+    for lignes, srcs in (([a2, autre, n2], deux), ([a, autre], seule), ([autre, n], seule), ([a, a, n], seule),
+                         (bascule('b', '#10'), seule), (bascule('é', '#11'), seule), (bascule('é', '#10', 'info'), seule),
+                         ([a[:-1] + ['false'], n], seule), ([autre], seule)):
+        assert sans_bascule_solitaire(lignes, srcs) == (lignes, 0), lignes
+
+
 # ----------------------------------------------------------------------------- service
 
 T0_MS = 1793440830000   # 2026-10-31T10:00:30Z : le monde simulé commence à 10:00
@@ -852,6 +905,9 @@ def service(o, c, rnd, n, gel=None, hubctl=None):
             # côté Rust : tables, requêtes et octets reçus par son faux caster (relevés ensemble)
             er, (qa, pa) = releve_rust(gel, cle_de('ssr_phase_releve', k, p),
                                        lambda: [etat_db(ur, masque), cotes[0].caster.bilan()], valeurs)
+            er, retirees = sans_bascule_solitaire(er, sc['srcs'])
+            if retirees:
+                compte['écart voulu, phases sans annonce de bascule'] = compte.get('écart voulu, phases sans annonce de bascule', 0) + 1
             ec = forme(sans_valeurs(etat_db(uc, masque), {uc: 'base'}))
             qc, pc = forme(cotes[1].caster.bilan())
             for x in er:
@@ -876,6 +932,8 @@ def service(o, c, rnd, n, gel=None, hubctl=None):
                 e.append(f'phase {p} : publication\n  Rust { {m: v.hex()[:200] for m, v in pa.items()} }'
                          f'\n  C    { {m: v.hex()[:200] for m, v in pc.items()} }')
             if e:
+                if rejeu:   # les demandes suivantes, décalées, seraient « absentes du gel » : dire l'écart et s'arrêter
+                    sys.exit(f'ÉCART scénario du service {k} :\n' + '\n'.join(x[:4000] for x in e))
                 break
         if not e and qref[0] != qref[1]:
             e.append(f'requêtes refusées\n  Rust {sorted(qref[0])}\n  C    {sorted(qref[1])}')
@@ -908,7 +966,11 @@ def main():
     ap.add_argument('--gel', help='cible du gel du côté Rust (tools/rust_fige.py)')
     ap.add_argument('--hubctl', help='mh-hubctl (schéma de la base du C au rejeu ; défaut build/mh-hubctl-san)')
     args = ap.parse_args()
+    essai()
     gel = Gel(args.gel) if args.gel else None
+    rejeu = gel is not None and not gel.enregistrer
+    if rejeu:
+        cg.SORTIE_SSR = SORTIE_DU_RELEVE
     rnd = random.Random(args.graine)
     for k, v in ENV_FIXE.items():
         os.environ[k] = v
@@ -923,7 +985,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         if gel:
             o.valeurs = {d: 'racine'}
-        ecarts = calculs(o, c, rnd, args.cas, d)
+        ecarts = calculs(o, c, rnd, args.cas, d, rejeu)
     if args.scenarios:
         ecarts += base_de_donnees(o, c, rnd, args.scenarios * 10, gel, args.hubctl)
         ecarts += service(o, c, rnd, args.scenarios, gel, args.hubctl)

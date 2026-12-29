@@ -22,7 +22,7 @@ var VNear = (function () {
   function s(n) { return n > 1 ? "s" : ""; }
   var T = {
     fr: {
-      places: { oui: "par NEAR", retiree: "retirée de NEAR", deplacee: "antenne déplacée", reservee: "réservée" },
+      places: { oui: "par NEAR", retiree: "retirée de NEAR", deplacee: "antenne déplacée", reservee: "réservée", attente: "position à contrôler" },
       titre: "Si vous enregistrez", calcul: "Calcul de l’aperçu…",
       change: function (n) { return n > 1 ? "rovers changeront de base" : "rover changera de base"; }, km: "la plus longue distance ensuite",
       loin: function (n, k) { return n > 1 ? "rovers à plus de " + k + " km de leur base" : "rover à plus de " + k + " km de sa base"; },
@@ -39,7 +39,7 @@ var VNear = (function () {
       annule: "Changement annulé."
     },
     en: {
-      places: { oui: "by NEAR", retiree: "removed from NEAR", deplacee: "antenna moved", reservee: "reserved" },
+      places: { oui: "by NEAR", retiree: "removed from NEAR", deplacee: "antenna moved", reservee: "reserved", attente: "position to check" },
       titre: "If you save", calcul: "Computing the preview…",
       change: function (n) { return "rover" + s(n) + " will change base"; }, km: "longest distance afterwards",
       loin: function (n, k) { return n > 1 ? "rovers more than " + k + " km from their base" : "rover more than " + k + " km from its base"; },
@@ -58,24 +58,26 @@ var VNear = (function () {
   };
   function lg() { return document.documentElement.lang === "en" ? "en" : "fr"; }
 
+  // Retirée par l'équipe, ou en attente d'un contrôle de sa position (le hub donne alors « pending »).
+  function hors(n) { return n.pending ? "attente" : "retiree"; }
   // Place d'une base dans NEAR. « near » (réponse du hub) manque quand rien n'écarte la base.
   function place(b) {
     var n = b.near || {};
     if (b.origin !== "local") { return "relayee"; }
     if (b.state === "archived") { return "archivee"; }
     if (b.state === "quarantine") { return "quarantaine"; }
-    return n.reserved ? "reservee" : n.excluded ? "retiree" : n.moved_at ? "deplacee" : "oui";
+    return n.reserved ? "reservee" : n.excluded ? hors(n) : n.moved_at ? "deplacee" : "oui";
   }
   // Tout ce qui écarte une base (la place n'en montre qu'une raison) : pour les filtres et la fiche.
   function places(b) {
     var p = place(b), n = b.near || {}, o = [p];
-    if (p === "reservee" || p === "retiree") {
-      if (n.excluded && p !== "retiree") { o.push("retiree"); }
+    if (p === "reservee" || p === "retiree" || p === "attente") {
+      if (n.excluded && p === "reservee") { o.push(hors(n)); }
       if (n.moved_at) { o.push("deplacee"); }
     }
     return o;
   }
-  var PASTILLE = { oui: ["near", ""], retiree: ["arret", " mut"], deplacee: ["warn", " dep"], reservee: ["lock", " mut"] };
+  var PASTILLE = { oui: ["near", ""], retiree: ["arret", " mut"], deplacee: ["warn", " dep"], reservee: ["lock", " mut"], attente: ["eye", " mut"] };
   // Pastille de la liste ; tiret pour une base que NEAR ne donne jamais (relayée) ou coupée pour tous.
   function pastille(p, l) {
     var x = PASTILLE[p];
