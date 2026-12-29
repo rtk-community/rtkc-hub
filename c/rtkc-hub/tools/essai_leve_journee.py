@@ -6,8 +6,8 @@
 tests/leve_ciel.c écrit le ciel, tests/leve_seul.c fait le levé par les sources communes au hub et à la Station.
 Lancé par « make check-leve-partage » (dans make check). Rien ne sort de la machine.
 
-  --tableau FICHIER   en plus : les journées bonnes et les déplacements de fin de journée, valeur par valeur, pour choisir
-                      le seuil de MH_LEVE_FIN_PLAN_M et MH_LEVE_FIN_HAUT_M (quelques minutes).
+  --tableau FICHIER   à la place : bonnes journées et déplacements de fin de journée, valeur par valeur, pour choisir le
+                      seuil MH_LEVE_FIN_M (une demi-heure environ).
 """
 import argparse
 import json
@@ -87,6 +87,12 @@ class Banc:
         return [round(1000 * (sum(x * y for x, y in zip(d, a)) - v), 1) for a, v in zip((e, n, u), enu)]
 
 
+def gps_seul(texte):
+    """Mesures d'un récepteur sans Galileo."""
+    tete, corps = epoques(texte)
+    return tete + ''.join(re.sub(r'(?m)^E\d\d.*\n', '', re.sub(r'^(.{32})...', lambda x, e=e: x[1] + f'{e.count(chr(10) + "G"):3d}', e)) for e in corps)
+
+
 def decaler(texte, apres_h, s, pas=30):
     """Récepteur dont l'horloge prend `s` secondes à partir de `apres_h` : heures écrites ET mesures de ces heures-là (chaque
     valeur est avancée de sa pente, lue sur les époques voisines)."""
@@ -142,17 +148,41 @@ def essai(b):
             **{g: couper(s[g], g, h)})
     # Horloge du récepteur en avance de 2 ms à partir de 4 h : les mesures servent toutes.
     cas('heures en avance de 2 ms', s, 'ok', [], 5, lambda r: r['solutions'] == 2880, obs=decaler(s['obs'], 4, 0.002))
+    # Base montée de 5 cm à 20 h : les moitiés s'accordent, les dernières heures non.
+    m = b.simuler(deplacement=(20, 0, 0, 0.05), bruit=(1.0, 0.005))
+    cas('base montée de 5 cm à 20 h', m, 'confirm', ['end_differs'], verifier=lambda r: r['mesures_n']['fin_haut_m'] > 0.04)
     print(f'essai_leve_journee : {n} contrôles, {echecs} échec(s)')
     return echecs
+
+
+def tableau(b, f):
+    """Dernières heures contre position retenue : bonnes journées, puis base déplacée. Bruit d'origine du simulateur, et bruit
+    fort (code 1 m, phase 5 mm)."""
+    fort = (1.0, 0.005)
+    cas = [(f'bonne journée {g}{", bruit fort" if br else ""}{", GPS seul" if gps else ""}', g, None, br, gps)
+           for br, gps, graines in (((), False, range(1, 7)), (fort, False, range(1, 7)), (fort, True, range(1, 4))) for g in graines]
+    cas += [(f'{round(100 * d)} cm vers {"le haut" if haut else "l est"} à {h} h, bruit fort', 5, (h, 0 if haut else d, 0, d if haut else 0), fort, False)
+            for d in (0.05, 0.10) for haut in (True, False) for h in (16, 18, 20, 22, 23)]
+    print('journée | fin, plan (mm) | fin, hauteur (mm) | moitiés, plan et hauteur (mm) | verdict', file=f)
+    for nom, graine, dep, bruit, gps in cas:
+        s = b.simuler(graine, dep, bruit)
+        avis, r = b.leve(s, **({'obs': gps_seul(s['obs'])} if gps else {}))
+        m = {k: '-' if v is None else f'{1000 * v:.1f}' for k, v in r['mesures_n'].items() if k[-2:] == '_m' and not isinstance(v, str)}
+        print(nom, m['fin_plan_m'], m['fin_haut_m'], f"{m['moities_plan_m']} et {m['moities_haut_m']}",
+              f"{avis['verdict']} {' '.join(avis['reasons'])}", sep=' | ', file=f, flush=True)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for o in ('--ciel', '--seul'):
         ap.add_argument(o, required=True, type=lambda p: pathlib.Path(p).resolve())
+    ap.add_argument('--tableau', type=argparse.FileType('w'))
     a = ap.parse_args()
     with tempfile.TemporaryDirectory(prefix='leve-journee-') as t:
-        return 1 if essai(Banc(a.ciel, a.seul, t)) else 0
+        b = Banc(a.ciel, a.seul, t)
+        if a.tableau:
+            return tableau(b, a.tableau)
+        return 1 if essai(b) else 0
 
 
 if __name__ == '__main__':

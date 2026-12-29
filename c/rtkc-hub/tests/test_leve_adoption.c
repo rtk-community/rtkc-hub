@@ -47,6 +47,8 @@ static mh_leve_mesures bon(void)
 	m.moyenne_haut_m = 0.002;
 	m.moities_plan_m = 0.003;
 	m.moities_haut_m = 0.005;
+	m.fin_plan_m = 0.004;
+	m.fin_haut_m = 0.006;
 	m.sigma_plan_m = 0.001;
 	m.sigma_haut_m = 0.003;
 	m.autonome_plan_m = 1.5;
@@ -183,7 +185,8 @@ static void n1_a_n6(void)
 	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = (double)NAN);
 	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = apres(1));
 	/* Levé qui ne dit rien de son calcul : le reste est jugé, et il n'est jamais accepté sans accord. */
-	CONFIRMER(MH_LEVE_ANCIEN, q.ancien_calcul = true; q.part_calculee = q.duree_calcul_h = q.trou_calcul_h = (double)NAN);
+	CONFIRMER(MH_LEVE_ANCIEN, q.ancien_calcul = true; q.part_calculee = q.duree_calcul_h = q.trou_calcul_h = q.fin_plan_m = q.fin_haut_m =
+						(double)NAN);
 	mh_leve_mesures c = bon();
 	mh_leve_calcul_bilan(371, 30, 0, 2880, &c);
 	CHECK(fabs(c.duree_calcul_h - 371.0 / 120) < 1e-12 && c.trou_calcul_h <= 0.0 && fabs(c.part_calculee - 371.0 / 2880) < 1e-12);
@@ -243,6 +246,13 @@ static void n7_a_n13(void)
 	CONFIRMER(MH_LEVE_MOITIES, q.c_haut_m = INFINITY; q.moities_haut_m = 0.021);
 	ACCEPTE(q.c_plan_m = 0.001; q.moities_plan_m = 0.01);
 	ACCEPTE(q.c_haut_m = 0.001; q.moities_haut_m = 0.02);
+	/* N9, dernières heures : le même seuil en plan et en hauteur, jamais un refus. */
+	ACCEPTE(q.fin_plan_m = q.fin_haut_m = MH_LEVE_FIN_M);
+	CONFIRMER(MH_LEVE_FIN, q.fin_plan_m = apres(MH_LEVE_FIN_M));
+	CONFIRMER(MH_LEVE_FIN, q.fin_haut_m = apres(MH_LEVE_FIN_M));
+	CONFIRMER(MH_LEVE_FIN, q.fin_haut_m = INFINITY);
+	ABSENTS(fin_plan_m, fin_haut_m, CONFIRMER, MH_LEVE_SANS_FIN);
+	CHECK(MH_LEVE_FIN_M >= 0.01 && MH_LEVE_FIN_M < 0.05);
 	/* N10 */
 	SEUILS(sigma_plan_m, sigma_haut_m, 0.01, 0.02, MH_LEVE_SIGMA, MH_LEVE_SIGMA_REFUS);
 	ABSENTS(sigma_plan_m, sigma_haut_m, CONFIRMER, MH_LEVE_SANS_SIGMA);
@@ -294,7 +304,7 @@ static void codes(void)
 	    "antenna_missing", "antenna_not_in_table", "satellite_antennas_missing", "equipment_changed", "antenna_differs_from_file", "products_other_day",
 	    "products_mixed", "incomplete_solution", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
 	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
-	    "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "sigma_high",
+	    "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "end_differs", "end_missing", "sigma_high",
 	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version"};
 	for (int r = 0; r < MH_LEVE_N_RAISONS; r++) {
 		CHECK(!strcmp(mh_leve_raison_code((mh_leve_raison)r), ATTENDUS[r]));
@@ -351,7 +361,7 @@ static void aller_retour(void)
 	json_object_set_new(mn, "part_calculee", json_null());
 	r = mh_leve_lire(o);
 	CHECK(rend(r, MH_LEVE_REFUSE, MH_LEVE_INCOMPLET));
-	static const char *const NOUVELLES[] = {"part_calculee", "duree_calcul_h", "trou_calcul_h"};
+	static const char *const NOUVELLES[] = {"part_calculee", "duree_calcul_h", "trou_calcul_h", "fin_plan_m", "fin_haut_m"};
 	for (size_t i = 0; i < sizeof NOUVELLES / sizeof *NOUVELLES; i++)
 		json_object_del(mn, NOUVELLES[i]);
 	r = mh_leve_lire(o);
@@ -500,6 +510,11 @@ static void textes(void)
 	    "two halves of the measurements differ by 1.60 cm horizontally and 0.50 cm in height (expected: 1.5 cm and 2 cm)",
 	    q.c_plan_m = 0.015; q.moities_plan_m = 0.016);
 	DIT("une moitié des mesures ne donne pas de position", "one half of the measurements gives no position", q.moities_plan_m = (double)NAN);
+	DIT("les 4 dernières heures, calculées seules, s'écartent de la position de 0,40 cm en plan et de 4,70 cm en hauteur",
+	    "the last 4 hours, computed alone, differ from the position by 0.40 cm horizontally and 4.70 cm in height", q.fin_haut_m = 0.047);
+	DIT("l'antenne a peut-être bougé vers la fin", "the antenna may have moved near the end", q.fin_plan_m = 0.03);
+	DIT("les dernières heures, calculées seules, ne donnent pas de position", "the last hours, computed alone, give no position",
+	    q.fin_plan_m = (double)NAN);
 	DIT("il y a 22,9 h de mesures (attendu : 23 h)", "there are 22.9 h of measurements (expected: 23 h)", q.duree_h = 22.999);
 	DIT("il y a 6,0 h de mesures (limite : 12 h)", "there are 6.0 h of measurements (limit: 12 h)", q.duree_h = 6);
 	DIT("seulement 13,0 h de mesures ont été calculées (attendu : 23 h)", "only 13.0 h of measurements were computed (expected: 23 h)",

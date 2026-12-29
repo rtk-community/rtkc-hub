@@ -43,6 +43,11 @@
 #define MH_LEVE_C_HAUT_M 0.02
 #define MH_LEVE_C_PLAN_MAX_M 0.02
 #define MH_LEVE_C_HAUT_MAX_M 0.03
+/* N9, fin des mesures : les MH_LEVE_FIN_H dernières heures calculées seules, contre la position retenue ; en plan comme en
+ * hauteur. PROVISOIRE : choisi sur des ciels fabriqués, plus calmes que le vrai (docs/hub-c/adoption-leve.md), à régler sur
+ * des jours de réglage. Seul endroit à changer. */
+#define MH_LEVE_FIN_H 4.0
+#define MH_LEVE_FIN_M 0.02
 /* Produits : trou admis entre deux époques, et aux bords d'une journée (le plus long pas des centres, 15 min, plus une
  * époque de mesures). */
 #define MH_LEVE_PRODUIT_PAS_S 930.0
@@ -81,6 +86,7 @@ typedef struct {
 	mh_leve_reponse moyenne_retenue;				  /* N8 */
 	double moyenne_plan_m, moyenne_haut_m;
 	double moities_plan_m, moities_haut_m, c_plan_m, c_haut_m;	  /* N9 */
+	double fin_plan_m, fin_haut_m;					  /* N9 : dernières heures seules contre position retenue */
 	double sigma_plan_m, sigma_haut_m;				  /* N10 */
 	mh_leve_reponse radome_exact, etalonnage_l1, etalonnage_l2;	  /* N11 */
 	mh_leve_reponse voisine;					  /* N12 */
@@ -187,6 +193,8 @@ bool mh_leve_position_retenue(const mh_leve_position *p, double pos[3], bool *mo
 void mh_leve_ecart(const double a[3], const double b[3], double *plan, double *haut);
 /* N7 à N9. `gps_seul` : le calcul retenu est GPS seul (`g`), sinon GPS + Galileo (`ge`) ; `moitie1` et `moitie2` sont
  * les demi-journées du calcul retenu. Un calcul absent (nullptr ou sans solution) : écart inconnu, jamais nul. */
+/* N9 : `fin` est le calcul des dernières heures seules, `retenu` le calcul retenu, avec les mêmes satellites. */
+void mh_leve_fin_ecart(const mh_leve_position *retenu, const mh_leve_position *fin, mh_leve_mesures *m);
 /* N4 et N5 dans le calcul retenu : `pas_couverts` et `intervalle_s` sont « steps » et « longest_gap_s » de `post` (NaN :
  * inconnu), `pas_s` le pas compté (0 : 30 s), `epoques` les époques présentes dans les mesures. */
 void mh_leve_calcul_bilan(double pas_couverts, double intervalle_s, double pas_s, double epoques, mh_leve_mesures *m);

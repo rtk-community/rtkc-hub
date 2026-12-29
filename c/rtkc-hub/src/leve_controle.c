@@ -26,7 +26,7 @@ mh_leve_mesures mh_leve_mesures_vides(void)
 				 .part_calculee = NAN, .part_5gps = NAN, .part_4gal = NAN,
 				 .ecart_plan_m = NAN, .ecart_haut_m = NAN, .moyenne_plan_m = NAN, .moyenne_haut_m = NAN,
 				 .moities_plan_m = NAN, .moities_haut_m = NAN, .c_plan_m = NAN, .c_haut_m = NAN,
-				 .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
+				 .fin_plan_m = NAN, .fin_haut_m = NAN, .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
 				 .total = NAN};
 }
 
@@ -134,6 +134,10 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 		r[MH_LEVE_MOITIES_REFUS] = n9 == TROP;
 		r[MH_LEVE_MOITIES] = n9 == AU_DELA;
 		r[MH_LEVE_SANS_MOITIE] = !moities;
+		/* N9, fin des mesures : jamais un refus à elle seule. */
+		bool fin = mesure(m->fin_plan_m) && mesure(m->fin_haut_m);
+		r[MH_LEVE_FIN] = fin && (m->fin_plan_m > MH_LEVE_FIN_M || m->fin_haut_m > MH_LEVE_FIN_M);
+		r[MH_LEVE_SANS_FIN] = !fin && !m->ancien_calcul;
 	}
 	/* N7. Deux positions exactement égales : le même calcul fait deux fois, donc pas de second avis. */
 	bool ecart = mesure(m->ecart_plan_m) && mesure(m->ecart_haut_m);
@@ -725,6 +729,11 @@ static void ecart_retenues(const mh_leve_position *a, const mh_leve_position *b,
 	*plan = *haut = NAN;
 	if (mh_leve_position_retenue(a, x, &m) && mh_leve_position_retenue(b, y, &m))
 		mh_leve_ecart(x, y, plan, haut);
+}
+
+void mh_leve_fin_ecart(const mh_leve_position *retenu, const mh_leve_position *fin, mh_leve_mesures *m)
+{
+	ecart_retenues(fin, retenu, &m->fin_plan_m, &m->fin_haut_m);
 }
 
 void mh_leve_calcul_bilan(double pas_couverts, double intervalle_s, double pas_s, double epoques, mh_leve_mesures *m)

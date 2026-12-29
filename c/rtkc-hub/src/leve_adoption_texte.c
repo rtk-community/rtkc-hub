@@ -63,6 +63,8 @@ static const struct {
     CLE(duree_calcul_h, NOMBRE, N | C),
     CLE(trou_calcul_h, NOMBRE, N | C),
     CLE(part_calculee, NOMBRE, N | C),
+    CLE(fin_plan_m, NOMBRE, N | C),
+    CLE(fin_haut_m, NOMBRE, N | C),
 };
 #undef N
 #undef M
@@ -433,6 +435,24 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 	case MH_LEVE_SANS_MOITIE:
 		DIRE("une moitié des mesures ne donne pas de position : rien ne dit si l'antenne a bougé",
 		     "one half of the measurements gives no position: it is not known whether the antenna moved");
+		break;
+	case MH_LEVE_FIN: {
+		char a_[48], b_[48];
+		longueur(m->fin_plan_m, MH_LEVE_FIN_M, en, a_);
+		longueur(m->fin_haut_m, MH_LEVE_FIN_M, en, b_);
+		snprintf(v, sizeof v, "%.4g cm", MH_LEVE_FIN_M * 100.0);
+		virgule(v, en);
+		mh_buf_putf(o,
+			    en ? "the last %.0f hours, computed alone, differ from the position by %s horizontally and %s in height (expected: "
+				 "%s): the antenna may have moved near the end"
+			       : "les %.0f dernières heures, calculées seules, s'écartent de la position de %s en plan et de %s en hauteur "
+				 "(attendu : %s) : l'antenne a peut-être bougé vers la fin",
+			    MH_LEVE_FIN_H, a_, b_, v);
+		break;
+	}
+	case MH_LEVE_SANS_FIN:
+		DIRE("les dernières heures, calculées seules, ne donnent pas de position : rien ne dit si l'antenne a bougé vers la fin",
+		     "the last hours, computed alone, give no position: it is not known whether the antenna moved near the end");
 		break;
 	case MH_LEVE_SIGMA_REFUS:
 	case MH_LEVE_SIGMA:

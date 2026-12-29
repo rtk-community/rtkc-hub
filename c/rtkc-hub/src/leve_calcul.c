@@ -921,16 +921,16 @@ static int copier(mh_paths *a, const mh_paths *b)
 }
 
 /* run_post(tag, systems, base) : 0, le résumé et les époques (json_t à libérer), ou -1 et le message. `debut` et
- * `fin` : une partie de la session seulement (secondes GPS, NaN : sans limite), sous un autre nom de fichier. */
+ * `fin` : une partie de la session seulement (secondes GPS, NaN : sans limite) ; `partie`, fin du nom de son fichier. */
 static int run_post(mh_survey_post_fn *post, void *ctx, const char *tag, const char *systems, const mh_paths *base,
-		    double debut, double fin, json_t **summary, json_t **epochs, char *err, size_t el)
+		    const char *partie, double debut, double fin, json_t **summary, json_t **epochs, char *err, size_t el)
 {
 	char suffixe[40];
 	size_t k = 0;
 	for (const char *c = systems; *c && k + 8 < sizeof suffixe; c++)
 		if (*c != ',')
 			suffixe[k++] = *c;
-	snprintf(suffixe + k, sizeof suffixe - k, "%s", !isnan(fin) ? "-1" : !isnan(debut) ? "-2" : "");
+	snprintf(suffixe + k, sizeof suffixe - k, "%s", partie);
 	mh_paths args = {0};
 	bool oom = copier(&args, base) != 0 || mh_paths_push(&args, "--systems") != 0 || mh_paths_push(&args, systems) != 0;
 	const double bornes[2] = {debut, fin};
@@ -972,6 +972,17 @@ static double milieu(const json_t *epoques)
 		if (num(at(json_array_get(epoques, i), "t_gps"), &t) && t - a >= (b - a) / 2.0)
 			return t;
 	return NAN;
+}
+
+/* Début des MH_LEVE_FIN_H dernières heures calculées (secondes GPS) ; NaN si la session n'est pas plus longue. */
+static double dernieres_heures(const json_t *epoques)
+{
+	size_t n = json_array_size(epoques);
+	double a, b;
+	if (!n || !num(at(json_array_get(epoques, 0), "t_gps"), &a) || !num(at(json_array_get(epoques, n - 1), "t_gps"), &b))
+		return NAN;
+	b -= MH_LEVE_FIN_H * 3600.0;
+	return b > a ? b : NAN;
 }
 
 /* a - b (ECEF) en est, nord, haut au point b. */
@@ -1088,7 +1099,8 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	for (int k = 0; k < 2 && !isnan(t); k++) {
 		json_t *s = nullptr, *e = nullptr;
 		char perdu[MH_CLI_ERR];
-		if (run_post(post, ctx, inp->tag, gps_seul ? "G" : "G,E", base, k ? t : NAN, k ? NAN : t, &s, &e, perdu, sizeof perdu) == 0) {
+		if (run_post(post, ctx, inp->tag, gps_seul ? "G" : "G,E", base, k ? "-2" : "-1", k ? t : NAN, k ? NAN : t, &s, &e, perdu,
+			     sizeof perdu) == 0) {
 			moitie[k] = mh_leve_position_lire(s);
 			oom |= signaler(sig, s) != 0;
 		}
@@ -1097,6 +1109,21 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	}
 	mh_leve_position tous[2] = {mh_leve_position_lire(ge), mh_leve_position_lire(g)};
 	mh_leve_ecarts(&tous[0], &tous[1], gps_seul, &moitie[0], &moitie[1], &m);
+	/* Les dernières heures seules. Session plus courte : elles sont toute la session, déjà calculée. */
+	mh_leve_position fin = tous[gps_seul];
+	double debut = dernieres_heures(epoques);
+	if (!isnan(debut)) {
+		json_t *s = nullptr, *e = nullptr;
+		char perdu[MH_CLI_ERR];
+		fin = (mh_leve_position){0};
+		if (run_post(post, ctx, inp->tag, gps_seul ? "G" : "G,E", base, "-3", debut, NAN, &s, &e, perdu, sizeof perdu) == 0) {
+			fin = mh_leve_position_lire(s);
+			oom |= signaler(sig, s) != 0;
+		}
+		json_decref(s);
+		json_decref(e);
+	}
+	mh_leve_fin_ecart(&tous[gps_seul], &fin, &m);
 	double v[3];
 	if (v3(at(res, "sigma_enu"), v) && v[0] >= 0.0 && v[1] >= 0.0) {
 		m.sigma_plan_m = hypot(v[0], v[1]);
@@ -1167,9 +1194,9 @@ int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input 
 		mh_cli_ioerr(ENOMEM, err, el);
 		goto out;
 	}
-	if (run_post(post, ctx, inp->tag, "G,E", &base, NAN, NAN, &ge, &ge_ep, err, el) != 0)
+	if (run_post(post, ctx, inp->tag, "G,E", &base, "", NAN, NAN, &ge, &ge_ep, err, el) != 0)
 		goto out;
-	if (run_post(post, ctx, inp->tag, "G", &base, NAN, NAN, &g, &g_ep, err, el) != 0)
+	if (run_post(post, ctx, inp->tag, "G", &base, "", NAN, NAN, &g, &g_ep, err, el) != 0)
 		goto out;
 	const json_t *pco = at(at(ge, "antenna"), "pco_neu");
 	bool has_pco = json_is_object(pco);

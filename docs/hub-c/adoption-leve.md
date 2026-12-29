@@ -26,6 +26,7 @@ raison la plus grave décide ; toutes sont dites. Le plan est la distance horizo
 | N7 | GPS + Galileo contre GPS seul, positions retenues | plus de 1 cm / 2 cm : `solutions_differ` ; pas de second avis : `no_second_opinion` | plus de 5 cm : `solutions_disagree` |
 | N8 | moyenne fixée contre dernière solution, si la moyenne est retenue | plus de 1 cm / 2 cm : `mean_differs` | plus de 5 cm : `mean_disagrees` |
 | N9 | première contre seconde moitié des mesures | plus de c : `halves_differ` ; une moitié sans solution : `half_missing` | plus de 5 cm : `halves_disagree` |
+| N9 | les 4 dernières heures calculées seules contre la position retenue | plus de 2 cm en plan ou en hauteur (**provisoire**) : `end_differs` ; pas de solution : `end_missing` | |
 | N10 | précision estimée | plus de 1 cm / 2 cm : `sigma_high` ; absente : `sigma_missing` | plus de 5 cm : `sigma_too_high` |
 | N11 | étalonnage sans le bon radôme ; sans L1 ou L2 | `radome_not_calibrated` ; `calibration_incomplete` | |
 | N12 | mesures venant d'une base voisine (Station seulement) | | `neighbour_data` |
@@ -37,6 +38,12 @@ N13). N12 et N13 viennent de la Station : le hub, qui ne sait pas, répond « sa
 **c** (N9) sera réglé par l'épreuve, entre 1 et 2 cm en plan et 2 et 3 cm en hauteur. En attendant, le hub emploie la
 borne la plus sévère, 1 cm et 2 cm : valeur **provisoire**, à un seul endroit (`MH_LEVE_C_PLAN_M`, `MH_LEVE_C_HAUT_M`).
 
+**Fin des mesures** (N9) : une antenne déplacée après la coupure du milieu change peu les deux moitiés. Les 4 dernières
+heures seules le montrent mieux. Le seuil est **provisoire** lui aussi, à un seul endroit (`MH_LEVE_FIN_M`) : 2 cm, choisi
+sur des ciels fabriqués, plus calmes que le vrai, et à régler sur de vraies journées. **Un déplacement dans les dernières
+heures peut rester invisible** : dans ces essais, une antenne montée de 5 cm, ou même de 10 cm, à 23 h ne se voit pas.
+Ne pas toucher à l'antenne avant la fin du levé, et refaire un levé en cas de doute.
+
 **La part d'époques fixées n'est pas une raison.** Elle est affichée avec le résultat. Une bonne journée peut n'avoir que
 quelques pour cent d'époques fixées ; demander une confirmation à chaque fois cacherait les vrais avertissements.
 
@@ -45,8 +52,9 @@ quelques pour cent d'époques fixées ; demander une confirmation à chaque fois
 La position adoptée est celle que le calcul **retient** : la moyenne des solutions fixées quand au moins la moitié des
 solutions le sont, sinon la dernière solution. Pour chaque levé, le hub fait maintenant deux calculs de plus, sur les deux
 moitiés des mesures, avec les mêmes satellites que le calcul retenu ; la coupure est la première époque à partir du
-milieu (12 h pour une journée entière), et elle est dans les deux moitiés. Une antenne qui a bougé se voit là, et nulle
-part ailleurs avec un récepteur GPS seul.
+milieu (12 h pour une journée entière), et elle est dans les deux moitiés. Une antenne qui a bougé vers le milieu se voit
+là, et nulle part ailleurs avec un récepteur GPS seul. Un troisième calcul, sur les 4 dernières heures seules, montre un
+déplacement plus tardif (environ un dixième de temps de calcul en plus).
 
 Le résultat enregistré porte, en plus des champs du calcul :
 
@@ -96,6 +104,29 @@ mesures, elle compte 30 s par époque, donc plutôt trop peu.
 - **Antennes de satellite** : sans elles, l'erreur de hauteur peut dépasser 10 cm, et les deux calculs la partagent. Une
   table qui ne contient que des antennes de réception fait donc refuser le levé. S'il ne manque que quelques satellites,
   ils sont écartés du calcul, comptés et nommés dans les avertissements ; au-delà de deux, mettre la table à jour.
+
+### Valeurs vues pour le seuil des 4 dernières heures
+
+Ciels entièrement fabriqués (`tools/essai_leve_journee.py --tableau`), 24 h à 30 s, GPS + Galileo sauf mention, en mm ;
+bruit fort : 1 m sur le code, 5 mm sur la phase. Écart entre les 4 dernières heures seules et la position retenue :
+
+| Bonnes journées | Nombre | En plan | En hauteur |
+|---|---|---|---|
+| bruit d'origine | 6 | 0 à 2 | 0 à 6 |
+| bruit fort | 6 | 2 à 5 | 1 à 10 |
+| bruit fort, GPS seul | 3 | 2 à 4 | 0 à 4 |
+
+| Antenne déplacée (bruit fort) | 5 cm, en haut | 5 cm, à l'est | 10 cm, en haut | 10 cm, à l'est |
+|---|---|---|---|---|
+| à 16 h | 4 / 48, vu | 39 / 6, vu | 4 / 99, vu | 79 / 10, vu |
+| à 18 h | 4 / 49, vu | 54 / 2, vu | 5 / 101, vu | 84 / 13, vu |
+| à 20 h | 5 / 51, vu | 52 / 4, vu | 5 / 100, vu | 102 / 5, vu |
+| à 22 h | 7 / 22, vu | 27 / 52, vu | 10 / 42, vu | 41 / 86, vu |
+| à 23 h | 6 / 10, **non vu** | 23 / 53, vu | 8 / 19, **non vu** | 39 / 64, vu |
+
+Chaque case : écart en plan / en hauteur, et si `end_differs` sort. La plus mauvaise des bonnes journées est à 10 mm, le
+plus petit déplacement visible à 22 mm : 2 cm les sépare, sans marge pour un vrai ciel. À 23 h, une antenne montée n'est
+vue par aucun contrôle.
 
 Ces seuils n'ont pas été réglés sur les jeux d'essai.
 

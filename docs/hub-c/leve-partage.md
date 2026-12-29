@@ -34,7 +34,7 @@ mesures simulées que le levé est celui de `mh-ppp survey`, au bit près.
 pas d'antenne dans la table, et rend leurs noms (`satellites_without_antenna`) et le nombre des autres
 (`satellites_with_antenna`). Au-delà de deux, la table est sans doute trop vieille. Si aucun satellite employé n'y est,
 rien n'est écarté : la règle N refuse le levé, et la commande `mh-ppp survey` s'arrête avec une erreur. Les avertissements
-du levé nomment une fois chaque satellite écarté par l'un de ses calculs (retenu, contrôle, moitiés), et chaque satellite
+du levé nomment une fois chaque satellite écarté par l'un de ses calculs (retenu, contrôle, moitiés, dernières heures), et chaque satellite
 dont une bande n'a pas de variation dans la table (`satellites_without_variation`).
 
 ## Ajouts à la règle N
@@ -50,6 +50,8 @@ toujours à confirmer (`older_version`). Une clé présente et nulle, ou une cl�
 | Raison | Contrôle | Verdict | Quand |
 |---|---|---|---|
 | `incomplete_solution` | N4 | refusé | moins de 95 % des époques présentes ont une solution, ou part inconnue |
+| `end_differs` | N9 | à confirmer | les 4 dernières heures calculées seules s'écartent de la position retenue de plus de `MH_LEVE_FIN_M`, en plan ou en hauteur (**provisoire**, 2 cm) |
+| `end_missing` | N9 | à confirmer | elles ne donnent pas de position, ou écart inconnu |
 
 ### Clés de `mesures_n` et de `mh-leve-regles N`
 
@@ -58,6 +60,7 @@ toujours à confirmer (`older_version`). Une clé présente et nulle, ou une cl�
 | `duree_calcul_h` | N4 | pas couverts par le calcul retenu × 30 s (ou le pas de la base, s'il est plus long) ; la durée jugée est la plus courte avec `duree_h` | `too_short` |
 | `trou_calcul_h` | N5 | plus grand trou entre deux solutions du calcul retenu ; le trou jugé est le plus grand avec `trou_h` | `long_gap` |
 | `part_calculee` | N4 | pas couverts par le calcul retenu ÷ époques présentes, au plus 1 | `incomplete_solution` |
+| `fin_plan_m`, `fin_haut_m` | N9 | position des 4 dernières heures calculées seules (`post --start`, fin de la dernière solution moins 4 h, mêmes satellites que le calcul retenu) contre la position retenue ; session de 4 h ou moins : écart nul, le même calcul | `end_missing` |
 
 Ces clés forment un groupe à part (`MH_LEVE_CLES_CALCUL`) : les réponses de `MESURES` et d'`ECARTS` ne changent pas, un
 script qui refuse une clé de trop continue de marcher.

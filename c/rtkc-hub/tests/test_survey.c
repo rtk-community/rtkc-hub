@@ -482,7 +482,7 @@ static void position_retenue_controlee(void)
 	if (!f)
 		return;
 	fprintf(f, "#!/bin/sh\ns=$1\nwhile [ $# -gt 1 ]; do case $1 in --systems) s=$2;; --json) o=$2;; --end) m=-1;; --start) m=-2;; "
-		   "esac; shift; done\ncp \"%s/$s$m.json\" \"$o\"\n", d);
+		   "esac; shift; done\ncase $o in *-3.json) m=-3;; esac\ncp \"%s/$s$m.json\" \"$o\"\n", d);
 	fclose(f);
 	CHECK(chmod(exe, 0700) == 0);
 	setenv("SURVEY_DIR", d, 1);
@@ -566,6 +566,28 @@ static void position_retenue_controlee(void)
 		snprintf(p, sizeof p, "%s/G,E-2.json", d);
 		unlink(p);
 	}
+	/* Les quatre dernières heures d'une session plus longue : calculées à part, contre la position retenue ; sans solution,
+	 * l'écart est inconnu. Ici la fin est 3 cm plus haut. */
+	faux_calcul(d, "G,E-2", 9, 0.0, 0.0, 16);
+	faux_calcul(d, "G,E-3", 9, 0.0, 0.03, 16);
+	snprintf(p, sizeof p, "%s/G,E.json", d);
+	json_t *longue = json_load_file(p, 0, nullptr);
+	json_object_set_new(json_array_get(json_object_get(longue, "epochs"), 0), "t_gps", json_real(1.4e9 - 5 * 3600));
+	CHECK(json_dump_file(longue, p, JSON_REAL_PRECISION(17)) == 0);
+	json_decref(longue);
+	for (int k = 0; k < 2; k++) {
+		json_t *r = nullptr, *prim = nullptr;
+		char err[256] = "";
+		CHECK(mh_survey_compute(mh_survey_post_programme, exe, &jn, &prod, &r, &prim, err, sizeof err) == 0);
+		const json_t *n = json_object_get(r, "mesures_n");
+		double plan = num(json_object_get(n, "fin_plan_m")), haut = num(json_object_get(n, "fin_haut_m"));
+		CHECK(k ? json_is_null(json_object_get(n, "fin_plan_m")) : fabs(hypot(plan, haut) - 0.03) < 1e-6);
+		json_decref(r);
+		json_decref(prim);
+		snprintf(p, sizeof p, "%s/G,E-3.json", d);
+		unlink(p);
+	}
+	faux_calcul(d, "G,E", 9, 0.0, 0.0, 16);
 	/* Satellites signalés par n'importe quel calcul du levé (retenu, contrôle, moitiés) : dits une fois. */
 	faux_calcul(d, "G,E-2", 9, 0.0, 0.0, 16);
 	faux_satellites(d, "G,E", 12, json_pack("[ss]", "G09", "E05"), json_pack("[s]", "G11"));
