@@ -41,6 +41,7 @@
 - Suivi GNSS. Le banc écarte les mesures périmées, la sélection SSR tient compte de l’âge des corrections d’horloge et un envoi bloqué rend la main après dix secondes.
 - Contrôle qualité. Le suivi garde l’heure de capture et continue à lire les flux pendant les écritures. Une base retardée laisse les autres avancer dans la limite de la mémoire réservée.
 - Contrôle qualité. Le suivi des bases retrouve les flux par leur nom dans un index et garde moins longtemps le verrou des instantanés. Si la mémoire manque pendant la préparation, le tour est abandonné. Les suivis en place continuent et le superviseur réessaie au tour suivant.
+- Hub C. Chaque dimanche, douze essais des calculs et des services GNSS sont rejoués contre des réponses enregistrées, si le code a changé. Aucun programme Rust n’est construit ni lancé.
 - Décipède. Traduction des alertes d’inclinaison et de PPS. Essais de reprise des levés, de changement de session du rover, du frontal et des sauvegardes.
 
 - NEAR. Réglage de la disponibilité, de l’avance et de la distance de signalement, aperçu des changements et droits NEAR dans Comptes NTRIP.
