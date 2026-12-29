@@ -46,6 +46,7 @@
 #include "rovers_comptes_db.h"
 #include "text.h"
 #include "vbs.h"
+#include "vbs_runtime.h"
 
 #include "mh_common.h"
 
@@ -1500,6 +1501,22 @@ static int caster_yaml_vbs(const mh_config *cfg, bool actif)
 			bloc_vbs_avertir("fragment illisible", fp);
 			free(yaml);
 			return 0;
+		}
+		/* Le caster ne cherche l'adresse du moteur qu'à son démarrage et au rechargement. Un moteur lancé
+		 * ou recréé après lui resterait introuvable : sa marque change le bloc, donc recharge. */
+		char marque[256];
+		mh_vbs_engine_mark(cfg->vbsd_bin, marque);
+		size_t ml = strlen(marque);
+		if (ml) {
+			bool fin = !fl || frag[fl - 1] == '\n';
+			char *plus = realloc(frag, fl + ml + 3);
+			if (!plus) {
+				free(frag);
+				free(yaml);
+				return 0;
+			}
+			frag = plus;
+			fl += (size_t)snprintf(frag + fl, ml + 3, "%s%s\n", fin ? "" : "\n", marque);
 		}
 	}
 	int w = 0;

@@ -684,7 +684,10 @@ static int render(mh_db *db, const mh_config *cfg, mh_buf *cache, mh_buf *coords
 		json_t *o = json_pack("{s:o, s:o, s:o}", "x_m", jf64(x), "y_m", jf64(y), "z_m", jf64(z));
 		if (!o || json_object_set_new(sources, mp, o) != 0)
 			goto mem;
-		if (cell(r, i, 4) && json_object_set_new(o, "reference_frame", json_string(cell(r, i, 4))) != 0)
+		/* Repère absent du document importé : celui du cache ci-dessus (VBS_FRAME). Sans lui, vbsd efface
+		 * le repère de la base et la refuse partout. */
+		const char *repere = cell(r, i, 4) ? cell(r, i, 4) : (cfg->vbs_frame ? cfg->vbs_frame : "ETRF2000");
+		if (json_object_set_new(o, "reference_frame", json_string(repere)) != 0)
 			goto mem;
 		if (cell(r, i, 5) && json_object_set_new(o, "calculation_quality", json_string(cell(r, i, 5))) != 0)
 			goto mem;

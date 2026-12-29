@@ -23,6 +23,8 @@ une base créée par l'API et sa source NTRIP. On vérifie :
   3. allumé dans Vigie : bloc écrit, identique octet pour octet à celui de l'entrypoint avec
      VBS_ENABLE=1, caster rechargé sans redémarrage (même processus) ; un rover VBS dans la
      fenêtre est aiguillé vers vbsd ; un rover NEAR ne l'est toujours pas ;
+  3 bis. conteneur du moteur lancé ou recréé après le caster : le bloc change avec lui, le caster est
+     rechargé et relit son adresse ; ensuite, plus rien ;
   4. caster redémarré avec VBS_ENABLE=0 alors que Vigie dit allumé : mh-poller remet le bloc au
      tour suivant (une minute au plus) ;
   5. éteint dans Vigie : bloc vidé, même processus, plus aucun appel de vbsd ;
@@ -348,7 +350,7 @@ def essais(args, st, racine):
         env = banc.env_hub(st, 'essai', port, racine)
         env.update({'CASTER_CONFIG_DIR': str(gen), 'CASTER_PORT': str(ntrip), 'CASTER_ADM_PORT': str(adm),
                     'MH_POLLER': str(Path(args.poller).resolve()), 'VBS_MOUNTPOINT': 'VBS',
-                    'CASTER_VBS_YAML': str(etc / 'caster-vbs.yaml'),
+                    'CASTER_VBS_YAML': str(etc / 'caster-vbs.yaml'), 'VBSD_BIN': str(racine / 'vbs-bin' / 'vbsd'),
                     'SOURCETABLE_HEADER': str(etc / 'sourcetable.header'), 'BLOCKLIST_BASE': str(etc / 'blocklist')})
         hub = banc.Hub('c-vbs-caster', Path(args.c).resolve(), env, port, racine)
         hub.attendre(120)
@@ -413,6 +415,29 @@ def essais(args, st, racine):
                  ok and appele and vbsd.derniere().startswith('GET /45.'), f'{r.statut} {vbsd.derniere()!r}')
         verifier('allumé : vbsd refuse (404), rover servi par B1 (repli)', repli)
         rover_near('allumé')
+
+        print('3 bis. Conteneur du moteur recréé : le caster doit relire son adresse')
+        (racine / 'vbs-bin').mkdir()
+        lancement = racine / 'vbs-bin' / 'moteur-etat.json'
+        recharges = lambda: journal(jhub).count('configuration du caster régénérée et rechargée')  # noqa: E731
+        for depart in (1700000000, 1700000900):
+            avant = recharges()
+            lancement.write_text(json.dumps({'schema_version': 1, 'address': '172.31.0.9', 'launched_at': depart}) + '\n')
+            verifier(f'moteur lancé à {depart} : bloc changé et caster rechargé au tour suivant (90 s au plus)',
+                     attendre(lambda: f'lancé à {depart}.' in (gen / 'caster.yaml').read_text()
+                              and recharges() > avant, 90), (gen / 'caster.yaml').read_text()[-400:])
+        verifier('... même processus du caster', caster.poll() is None and caster.pid == pid)
+        n0 = vbsd.nombre()
+        r = Rover(ntrip, 'VBS')
+        ok = r.statut == '200' and r.envoyer(gga(LAT_ROVER, LON_ROVER))
+        verifier('... un rover VBS est toujours aiguillé vers vbsd', ok and attendre(lambda: vbsd.nombre() > n0, 10))
+        r.fermer()
+        avant = recharges()
+        time.sleep(65)
+        verifier('... rien de changé : pas de nouveau rechargement', recharges() == avant)
+        lancement.unlink()
+        verifier('état du lanceur retiré : bloc d\'origine', attendre(
+            lambda: (gen / 'caster.yaml').read_text() == allume, 90))
 
         print('4. Caster redémarré avec VBS_ENABLE=0, Vigie dit allumé')
         entrypoint(racine, etc, {'VBS_ENABLE': '0'}, st['mapi_password'])
