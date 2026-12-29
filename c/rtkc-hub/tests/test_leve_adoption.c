@@ -39,7 +39,8 @@ static mh_leve_mesures bon(void)
 	m.duree_h = m.duree_calcul_h = 24;
 	m.trou_h = m.trou_calcul_h = 0;
 	m.part_calculee = 1;
-	m.part_5gps = m.part_4gal = 1;
+	m.part_5gps = m.part_4gal = m.part_4gal_calcul = 1;
+	m.satellites_ecartes = 0;
 	m.ecart_plan_m = 0.002;
 	m.ecart_haut_m = 0.004;
 	m.moyenne_retenue = MH_LEVE_OUI;
@@ -130,6 +131,8 @@ static void n1_a_n6(void)
 	REFUSER(MH_LEVE_SANS_SATELLITES, q.satellites_dans_table = MH_LEVE_INCONNU);
 	ACCEPTE(q.satellites_dans_table = MH_LEVE_SANS_OBJET);
 	ACCEPTE(q.satellites_ecartes = 3);
+	CONFIRMER(MH_LEVE_ECARTES, q.satellites_ecartes = 4);
+	CONFIRMER(MH_LEVE_ECARTES, q.satellites_ecartes = (double)NAN);
 	/* N2 */
 	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_OUI);
 	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_OUI; q.antenne_confirmee = MH_LEVE_OUI);
@@ -186,7 +189,7 @@ static void n1_a_n6(void)
 	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = apres(1));
 	/* Levé qui ne dit rien de son calcul : le reste est jugé, et il n'est jamais accepté sans accord. */
 	CONFIRMER(MH_LEVE_ANCIEN, q.ancien_calcul = true; q.part_calculee = q.duree_calcul_h = q.trou_calcul_h = q.fin_plan_m = q.fin_haut_m =
-						(double)NAN);
+						q.part_4gal_calcul = (double)NAN);
 	mh_leve_mesures c = bon();
 	mh_leve_calcul_bilan(371, 30, 0, 2880, &c);
 	CHECK(fabs(c.duree_calcul_h - 371.0 / 120) < 1e-12 && c.trou_calcul_h <= 0.0 && fabs(c.part_calculee - 371.0 / 2880) < 1e-12);
@@ -219,6 +222,16 @@ static void n7_a_n13(void)
 	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = 0);
 	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = (double)NAN);
 	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = INFINITY);
+	/* Galileo observé mais pas employé : pas un second avis. */
+	ACCEPTE(q.part_4gal_calcul = 0.80);
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal_calcul = avant(0.80));
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal_calcul = 0);
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal_calcul = (double)NAN);
+	mh_leve_mesures g = bon();
+	mh_leve_galileo_bilan(720, 2880, &g);
+	CHECK(fabs(g.part_4gal_calcul - 0.25) < 1e-12);
+	mh_leve_galileo_bilan((double)NAN, 2880, &g);
+	CHECK(isnan(g.part_4gal_calcul));
 	/* Écart nul sur les deux axes : le même calcul fait deux fois. Un seul axe nul reste un contrôle. */
 	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.ecart_plan_m = 0; q.ecart_haut_m = 0);
 	ACCEPTE(q.ecart_plan_m = 0);
@@ -304,7 +317,7 @@ static void codes(void)
 	    "antenna_missing", "antenna_not_in_table", "satellite_antennas_missing", "equipment_changed", "antenna_differs_from_file", "products_other_day",
 	    "products_mixed", "incomplete_solution", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
 	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
-	    "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "end_differs", "end_missing", "sigma_high",
+	    "satellites_excluded", "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "end_differs", "end_missing", "sigma_high",
 	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version"};
 	for (int r = 0; r < MH_LEVE_N_RAISONS; r++) {
 		CHECK(!strcmp(mh_leve_raison_code((mh_leve_raison)r), ATTENDUS[r]));
@@ -361,7 +374,7 @@ static void aller_retour(void)
 	json_object_set_new(mn, "part_calculee", json_null());
 	r = mh_leve_lire(o);
 	CHECK(rend(r, MH_LEVE_REFUSE, MH_LEVE_INCOMPLET));
-	static const char *const NOUVELLES[] = {"part_calculee", "duree_calcul_h", "trou_calcul_h", "fin_plan_m", "fin_haut_m"};
+	static const char *const NOUVELLES[] = {"part_calculee", "duree_calcul_h", "trou_calcul_h", "fin_plan_m", "fin_haut_m", "part_4gal_calcul"};
 	for (size_t i = 0; i < sizeof NOUVELLES / sizeof *NOUVELLES; i++)
 		json_object_del(mn, NOUVELLES[i]);
 	r = mh_leve_lire(o);
@@ -533,6 +546,9 @@ static void textes(void)
 	DIT("l'antenne « ESSAIUNE        NONE » n'est pas dans la table", "“ESSAIUNE        NONE” is not in the IGS antenna table",
 	    q.antenne_dans_table = MH_LEVE_NON);
 	DIT("aucun des satellites employés", "none of the satellites used", q.satellites_dans_table = MH_LEVE_NON);
+	DIT("22 satellites manquent dans la table d'antennes et ont été écartés du calcul (attendu : 3 au plus)",
+	    "22 satellites are missing from the antenna table and were left out of the computation (expected: 3 at most)", q.satellites_ecartes = 22);
+	DIT("rien ne dit combien de satellites", "it is not known how many satellites", q.satellites_ecartes = (double)NAN);
 	DIT("a changé pendant les mesures", "changed during the measurements", q.changement = MH_LEVE_OUI);
 	DIT("rien ne dit si l'antenne", "it is not known whether the antenna", q.changement = MH_LEVE_INCONNU);
 	DIT("n'est pas celle que la base annonçait", "is not the one the base announced", q.reglage_differe = MH_LEVE_OUI);

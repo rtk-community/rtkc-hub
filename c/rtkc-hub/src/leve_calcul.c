@@ -1080,6 +1080,9 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	(void)!num(at(gps_seul ? g : ge, "steps"), &couverts);
 	(void)!num(at(gps_seul ? g : ge, "longest_gap_s"), &intervalle);
 	mh_leve_calcul_bilan(couverts, intervalle, compte_s, m.epoques, &m);
+	double galileo = NAN;
+	(void)!num(at(ge, "galileo_steps"), &galileo);
+	mh_leve_galileo_bilan(galileo, couverts, &m);
 	/* Comptés par le calcul lui-même : il a écarté ceux que la table n'a pas, s'il en reste. */
 	double avec;
 	const json_t *sans = at(gps_seul ? g : ge, "satellites_without_antenna");

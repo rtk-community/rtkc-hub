@@ -972,6 +972,7 @@ typedef struct {
 	gc_sat *sat_sans, *sat_sans_pcv;
 	size_t n_sat_sans, n_sat_sans_pcv;
 	size_t n_steps;	   /* pas qui ont une solution */
+	size_t n_galileo;  /* ceux où au moins MH_LEVE_N_GALILEO Galileo ont servi */
 	double gap_s;	   /* plus long intervalle entre deux solutions */
 	size_t n_sat_avec; /* --sat-antennas : satellites employés, trouvés dans la table */
 } run_state;
@@ -1145,9 +1146,11 @@ static void garder_epoques(run_state *st, epochs *eps)
 	eps->n = w;
 }
 
-/* Pas couverts par les solutions, et plus long intervalle entre deux d'entre elles (règle N : N4 et N5 du calcul). */
-static void noter_pas(run_state *st, ge_epoch t)
+/* Pas couverts par les solutions, plus long intervalle entre deux d'entre elles, et pas où Galileo a servi (règle N : N4, N5
+ * et N7 du calcul). */
+static void noter_pas(run_state *st, const ge_ppp_solution *s)
 {
+	ge_epoch t = s->t;
 	double dec = st->args->has_dec && st->args->dec > 0.0 ? st->args->dec : 0.0;
 	if (st->n_steps) {
 		double dt = ge_epoch_diff(t, st->last.t);
@@ -1156,6 +1159,15 @@ static void noter_pas(run_state *st, ge_epoch t)
 			return;
 	}
 	st->n_steps++;
+	/* Galileo que la solution a employés : la phase d'au moins deux bandes, gardée par le filtre. */
+	size_t galileo = 0;
+	for (size_t i = 0; i < s->n_sats; i++) {
+		size_t bandes = 0;
+		for (size_t k = 0; k < s->sats[i].n_residuals; k++)
+			bandes += s->sats[i].residuals[k].has_phase;
+		galileo += s->sats[i].sat.sys == GC_GALILEO && bandes >= 2;
+	}
+	st->n_galileo += galileo >= MH_LEVE_N_GALILEO;
 }
 
 static void process(run_state *st, const ge_epoch_obs *e, const ge_sat_provider *prov)
@@ -1168,7 +1180,7 @@ static void process(run_state *st, const ge_epoch_obs *e, const ge_sat_provider 
 	int r = ge_ppp_process(&st->ppp, e, prov, &s, &perr);
 	if (r == GC_OK) {
 		sats_sans_antenne(st, &s);
-		noter_pas(st, s.t);
+		noter_pas(st, &s);
 		if (s.fixed)
 			st->n_fixed++;
 		if (mh_ppp_solid_fix(&s))
@@ -1734,6 +1746,7 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 		json_object_set_new(sum, "satellites_with_antenna", json_integer((json_int_t)st.n_sat_avec));
 		json_object_set_new(sum, "steps", json_integer((json_int_t)st.n_steps));
 		json_object_set_new(sum, "longest_gap_s", mh_cli_jf(st.gap_s));
+		json_object_set_new(sum, "galileo_steps", json_integer((json_int_t)st.n_galileo));
 	}
 	json_object_set_new(sum, "ocean_loading", ocean_info ? json_incref(ocean_info) : json_null());
 	if (args.has_pole) {

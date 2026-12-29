@@ -139,7 +139,7 @@ def essai(b):
         return r
 
     s = b.simuler()
-    cas('bonne journée', s, 'ok', [], 5, lambda r: r['mesures_n']['part_calculee'] == 1 and r['mesures_n']['duree_calcul_h'] == 24)
+    cas('bonne journée', s, 'ok', [], 5, lambda r: r['mesures_n']['part_calculee'] == r['mesures_n']['part_4gal_calcul'] == 1 and r['mesures_n']['duree_calcul_h'] == 24)
     # Le fichier de mesures couvre la journée, pas les produits : la durée est celle du calcul.
     for nom, g, h, raisons in (('horloges arrêtées à 3 h', 'clk', 3, ['incomplete_solution', 'too_short']),
                                ('orbites arrêtées à 6 h', 'sp3', 6, ['incomplete_solution', 'too_short']),
@@ -148,6 +148,15 @@ def essai(b):
             **{g: couper(s[g], g, h)})
     # Horloge du récepteur en avance de 2 ms à partir de 4 h : les mesures servent toutes.
     cas('heures en avance de 2 ms', s, 'ok', [], 5, lambda r: r['solutions'] == 2880, obs=decaler(s['obs'], 4, 0.002))
+    # Deux Galileo seulement dans les orbites, puis dans la table d'antennes : « GPS + Galileo » est presque GPS seul.
+    def peu_employe(r):
+        return r['mesures_n']['part_4gal'] == 1 and r['mesures_n']['part_4gal_calcul'] < 0.1
+    deux = re.sub(r'(?m)^PE(?!01|09)\d\d.*\n', '', s['sp3'])
+    cas('orbites de deux Galileo', s, 'confirm', ['no_second_opinion'], 5, peu_employe, sp3=deux)
+    b.atx.write_text(table(sauf=[f'E{k:02d}' for k in range(1, 37) if k not in (1, 9)]))
+    cas('antennes de deux Galileo', s, 'confirm', ['satellites_excluded', 'no_second_opinion'], 5,
+        lambda r: peu_employe(r) and r['mesures_n']['satellites_ecartes'] > 3)
+    b.atx.write_text(table())
     # Base montée de 5 cm à 20 h : les moitiés s'accordent, les dernières heures non.
     m = b.simuler(deplacement=(20, 0, 0, 0.05), bruit=(1.0, 0.005))
     cas('base montée de 5 cm à 20 h', m, 'confirm', ['end_differs'], verifier=lambda r: r['mesures_n']['fin_haut_m'] > 0.04)

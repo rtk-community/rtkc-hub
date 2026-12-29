@@ -63,6 +63,7 @@ static const struct {
     CLE(duree_calcul_h, NOMBRE, N | C),
     CLE(trou_calcul_h, NOMBRE, N | C),
     CLE(part_calculee, NOMBRE, N | C),
+    CLE(part_4gal_calcul, NOMBRE, N | C),
     CLE(fin_plan_m, NOMBRE, N | C),
     CLE(fin_haut_m, NOMBRE, N | C),
 };
@@ -402,6 +403,18 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 			    v);
 		mh_buf_putf(o, refus ? en ? " (limit: %.0f%%)" : " (limite : %.0f %%)" : en ? " (expected: %.0f%%)" : " (attendu : %.0f %%)",
 			    100.0 * (refus ? MH_LEVE_PART_GPS_REFUS : MH_LEVE_PART_GPS));
+		break;
+	case MH_LEVE_ECARTES:
+		if (!(m->satellites_ecartes >= 0.0) || isinf(m->satellites_ecartes)) {
+			DIRE("rien ne dit combien de satellites la table d'antennes n'a pas",
+			     "it is not known how many satellites the antenna table lacks");
+			break;
+		}
+		mh_buf_putf(o,
+			    en ? "%.0f satellites are missing from the antenna table and were left out of the computation (expected: %d at "
+				 "most)"
+			       : "%.0f satellites manquent dans la table d'antennes et ont été écartés du calcul (attendu : %d au plus)",
+			    m->satellites_ecartes, MH_LEVE_ECARTES_MAX);
 		break;
 	case MH_LEVE_ECART_REFUS:
 	case MH_LEVE_ECART:

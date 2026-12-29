@@ -36,6 +36,9 @@
 #define MH_LEVE_PART_GPS_REFUS 0.80
 #define MH_LEVE_N_GALILEO 4		/* N7 : satellites Galileo à deux bandes ayant un biais de phase */
 #define MH_LEVE_PART_GALILEO 0.80
+/* N1 : satellites écartés du calcul, faute d'antenne dans la table. PROVISOIRE : jusqu'à trois, des satellites lancés depuis
+ * la table (Galileo par deux, GPS un par un) ; au-delà, la table est trop vieille ou incomplète. Seul endroit à changer. */
+#define MH_LEVE_ECARTES_MAX 3
 #define MH_LEVE_AUTONOME_M 10.0		/* N13 */
 /* N9, seuil c : réglé par l'épreuve (protocole, § 6.3) entre 1 et 2 cm en plan, 2 et 3 cm en hauteur.
  * PROVISOIRE : l'épreuve n'a pas encore eu lieu, c'est la borne basse, la plus sévère. Seul endroit à changer. */
@@ -75,7 +78,7 @@ typedef struct {
 	const char *antenne; /* N1 : nom et radôme déclarés ; nullptr ou vide : rien de déclaré */
 	mh_leve_reponse antenne_dans_table;
 	mh_leve_reponse satellites_dans_table; /* N1 : la table a l'antenne d'un satellite employé au moins */
-	double satellites_ecartes;	       /* pour information : ceux qu'elle n'a pas (contrat, P4) */
+	double satellites_ecartes;	       /* N1 : ceux qu'elle n'a pas, écartés du calcul */
 	mh_leve_reponse changement, reglage_differe, antenne_confirmee;	  /* N2 */
 	mh_leve_jours jour, jour_orbites, jour_horloges, jour_biais;	  /* N3 */
 	mh_leve_famille famille_orbites, famille_horloges, famille_biais; /* N3 */
@@ -83,6 +86,7 @@ typedef struct {
 	double duree_h, trou_h, part_5gps;				  /* N4, N5, N6 */
 	double duree_calcul_h, trou_calcul_h, part_calculee;		  /* N4, N5 : les mêmes, dans le calcul retenu */
 	double part_4gal, ecart_plan_m, ecart_haut_m;			  /* N7 */
+	double part_4gal_calcul; /* N7 : part des époques calculées où GPS + Galileo a employé MH_LEVE_N_GALILEO Galileo */
 	mh_leve_reponse moyenne_retenue;				  /* N8 */
 	double moyenne_plan_m, moyenne_haut_m;
 	double moities_plan_m, moities_haut_m, c_plan_m, c_haut_m;	  /* N9 */
@@ -193,6 +197,8 @@ bool mh_leve_position_retenue(const mh_leve_position *p, double pos[3], bool *mo
 void mh_leve_ecart(const double a[3], const double b[3], double *plan, double *haut);
 /* N7 à N9. `gps_seul` : le calcul retenu est GPS seul (`g`), sinon GPS + Galileo (`ge`) ; `moitie1` et `moitie2` sont
  * les demi-journées du calcul retenu. Un calcul absent (nullptr ou sans solution) : écart inconnu, jamais nul. */
+/* N7 : `pas_galileo` est « galileo_steps » du calcul GPS + Galileo, `pas_couverts` « steps » du calcul retenu (NaN : inconnu). */
+void mh_leve_galileo_bilan(double pas_galileo, double pas_couverts, mh_leve_mesures *m);
 /* N9 : `fin` est le calcul des dernières heures seules, `retenu` le calcul retenu, avec les mêmes satellites. */
 void mh_leve_fin_ecart(const mh_leve_position *retenu, const mh_leve_position *fin, mh_leve_mesures *m);
 /* N4 et N5 dans le calcul retenu : `pas_couverts` et `intervalle_s` sont « steps » et « longest_gap_s » de `post` (NaN :

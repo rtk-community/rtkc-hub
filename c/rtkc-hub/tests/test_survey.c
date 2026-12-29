@@ -429,6 +429,8 @@ static void faux_calcul(const char *d, const char *systemes, int fix, double dz,
 	json_object_set_new(s, "satellites_with_antenna", json_integer(12));
 	json_object_set_new(s, "steps", json_integer(10));
 	json_object_set_new(s, "longest_gap_s", json_real(7230.0));
+	/* Seul GPS + Galileo dit combien Galileo a servi. */
+	json_object_set_new(s, "galileo_steps", json_integer(strchr(systemes, 'E') ? 4 : 0));
 	json_object_set_new(s, "satellites_without_antenna", json_pack("[ss]", "G01", "E05"));
 	char p[256];
 	snprintf(p, sizeof p, "%s/%s.json", d, systemes);
@@ -543,6 +545,7 @@ static void position_retenue_controlee(void)
 		CHECK(num(json_object_get(n, "duree_h")) == 24 && num(json_object_get(n, "part_4gal")) == 0.5 &&
 		      json_is_false(json_object_get(n, "changement")) && json_is_true(json_object_get(n, "antenne_confirmee")));
 		/* Le calcul retenu dit ce qu'il a fait : 10 pas sur 40, et deux heures sans solution. */
+		CHECK(num(json_object_get(n, "part_4gal_calcul")) == 0.4);
 		CHECK(num(json_object_get(n, "part_calculee")) == 0.25 && num(json_object_get(n, "trou_calcul_h")) == 2 &&
 		      fabs(num(json_object_get(n, "duree_calcul_h")) - 1.0 / 12) < 1e-12);
 		CHECK(!strcmp(json_string_value(json_object_get(n, "jour")), "2026-306") &&

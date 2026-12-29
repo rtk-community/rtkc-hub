@@ -23,7 +23,7 @@
 mh_leve_mesures mh_leve_mesures_vides(void)
 {
 	return (mh_leve_mesures){.satellites_ecartes = NAN, .epoques = NAN, .duree_h = NAN, .trou_h = NAN, .duree_calcul_h = NAN, .trou_calcul_h = NAN,
-				 .part_calculee = NAN, .part_5gps = NAN, .part_4gal = NAN,
+				 .part_calculee = NAN, .part_5gps = NAN, .part_4gal = NAN, .part_4gal_calcul = NAN,
 				 .ecart_plan_m = NAN, .ecart_haut_m = NAN, .moyenne_plan_m = NAN, .moyenne_haut_m = NAN,
 				 .moities_plan_m = NAN, .moities_haut_m = NAN, .c_plan_m = NAN, .c_haut_m = NAN,
 				 .fin_plan_m = NAN, .fin_haut_m = NAN, .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
@@ -104,6 +104,7 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 		r[MH_LEVE_ANCIEN] = true;
 	else {
 		r[MH_LEVE_SANS_SATELLITES] = m->satellites_dans_table != MH_LEVE_OUI && m->satellites_dans_table != MH_LEVE_SANS_OBJET;
+		r[MH_LEVE_ECARTES] = !mesure(m->satellites_ecartes) || m->satellites_ecartes > MH_LEVE_ECARTES_MAX;
 		/* N2 */
 		r[MH_LEVE_MATERIEL_CHANGE] = m->changement != MH_LEVE_NON;
 		r[MH_LEVE_REGLAGE_DIFFERENT] =
@@ -144,7 +145,10 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 	niveau n7 = ecart ? depasse(m->ecart_plan_m, m->ecart_haut_m, MH_LEVE_PLAN_M, MH_LEVE_HAUT_M) : BON;
 	r[MH_LEVE_ECART_REFUS] = n7 == TROP;
 	r[MH_LEVE_ECART] = n7 == AU_DELA;
-	r[MH_LEVE_SANS_CONTROLE] = !ecart || !part(m->part_4gal) || m->part_4gal < MH_LEVE_PART_GALILEO ||
+	/* Galileo observé ne suffit pas : sans orbite, horloge ou antenne, il n'a pas servi. */
+	bool observe = part(m->part_4gal) && m->part_4gal >= MH_LEVE_PART_GALILEO;
+	bool employe = m->ancien_calcul || (part(m->part_4gal_calcul) && m->part_4gal_calcul >= MH_LEVE_PART_GALILEO);
+	r[MH_LEVE_SANS_CONTROLE] = !ecart || !observe || !employe ||
 				   !(m->ecart_plan_m > 0.0 || m->ecart_haut_m > 0.0);
 	/* N8 */
 	if (m->moyenne_retenue != MH_LEVE_NON && !(m->ancien && m->moyenne_retenue == MH_LEVE_INCONNU)) {
@@ -729,6 +733,11 @@ static void ecart_retenues(const mh_leve_position *a, const mh_leve_position *b,
 	*plan = *haut = NAN;
 	if (mh_leve_position_retenue(a, x, &m) && mh_leve_position_retenue(b, y, &m))
 		mh_leve_ecart(x, y, plan, haut);
+}
+
+void mh_leve_galileo_bilan(double pas_galileo, double pas_couverts, mh_leve_mesures *m)
+{
+	m->part_4gal_calcul = mesure(pas_galileo) && pas_couverts > 0.0 ? fmin(pas_galileo / pas_couverts, 1.0) : (double)NAN;
 }
 
 void mh_leve_fin_ecart(const mh_leve_position *retenu, const mh_leve_position *fin, mh_leve_mesures *m)

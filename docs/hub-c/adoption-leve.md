@@ -17,6 +17,7 @@ raison la plus grave décide ; toutes sont dites. Le plan est la distance horizo
 | | Constat | À confirmer | Refusé |
 |---|---|---|---|
 | N1 | antenne vide ou `ADVNULLANTENNA` ; absente de la table ; table sans l'antenne d'aucun satellite employé, ou pas de table | | `antenna_missing` ; `antenna_not_in_table` ; `satellite_antennas_missing` |
+| N1 | satellites écartés du calcul, faute d'antenne dans la table | plus de 3 (**provisoire**) : `satellites_excluded` | |
 | N2 | antenne, radôme, numéro, hauteur ou récepteur changés pendant les mesures ; antenne déclarée autre que celle annoncée, sans confirmation qu'elle était en place | | `equipment_changed` ; `antenna_differs_from_file` |
 | N3 | jours lus **dans** les orbites, horloges et biais différents des jours mesurés ; produits rapides et finaux mélangés | | `products_other_day` ; `products_mixed` |
 | N4 | durée : la plus courte de celle des mesures et de celle du calcul retenu | moins de 23 h : `short_session` | moins de 12 h : `too_short` |
@@ -71,7 +72,8 @@ Le résultat enregistré porte, en plus des champs du calcul :
 d'une version plus ancienne, sans `check_retained_enu`.
 
 **Second avis** : N7 n'en a un que si 80 % des époques ont au moins quatre Galileo à deux bandes **ayant un biais de
-phase** dans les produits. Un récepteur GPS seul, ou Galileo E1/E5b (CODE ne publie pas de biais E5b), n'en a donc
+phase** dans les produits, et si le calcul GPS + Galileo en a **vraiment employé** au moins quatre, avec la phase de deux
+bandes, dans 80 % des époques calculées : un Galileo observé sans orbite, sans horloge ou sans antenne ne compte pas. Un récepteur GPS seul, ou Galileo E1/E5b (CODE ne publie pas de biais E5b), n'en a donc
 jamais. Deux positions exactement égales n'en font pas un non plus : c'est le même calcul fait deux fois.
 
 **Produits** : les jours sont lus dans les dates des fichiers, pas dans leur nom. CODE ferme ses orbites et ses biais à 0 h
@@ -103,7 +105,9 @@ mesures, elle compte 30 s par époque, donc plutôt trop peu.
 - **Antenne** : sans étalonnage, la hauteur est fausse de plusieurs centimètres, et rien dans le calcul ne le montre.
 - **Antennes de satellite** : sans elles, l'erreur de hauteur peut dépasser 10 cm, et les deux calculs la partagent. Une
   table qui ne contient que des antennes de réception fait donc refuser le levé. S'il ne manque que quelques satellites,
-  ils sont écartés du calcul, comptés et nommés dans les avertissements ; au-delà de deux, mettre la table à jour.
+  ils sont écartés du calcul, comptés et nommés dans les avertissements. Au-delà de trois, le levé est à confirmer et la
+  table est à mettre à jour. Trois est un seuil **provisoire**, à un seul endroit (`MH_LEVE_ECARTES_MAX`) : c'est ce que
+  donnent des lancements plus récents que la table (Galileo part par deux, GPS un par un).
 
 ### Valeurs vues pour le seuil des 4 dernières heures
 

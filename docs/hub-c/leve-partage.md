@@ -32,7 +32,7 @@ mesures simulées que le levé est celui de `mh-ppp survey`, au bit près.
 
 **Satellites sans antenne** : `post --sat-antennas`, l'option du levé, écarte du calcul ceux qui ont orbite et horloge mais
 pas d'antenne dans la table, et rend leurs noms (`satellites_without_antenna`) et le nombre des autres
-(`satellites_with_antenna`). Au-delà de deux, la table est sans doute trop vieille. Si aucun satellite employé n'y est,
+(`satellites_with_antenna`). Au-delà de trois, la table est sans doute trop vieille : le levé est à confirmer. Si aucun satellite employé n'y est,
 rien n'est écarté : la règle N refuse le levé, et la commande `mh-ppp survey` s'arrête avec une erreur. Les avertissements
 du levé nomment une fois chaque satellite écarté par l'un de ses calculs (retenu, contrôle, moitiés, dernières heures), et chaque satellite
 dont une bande n'a pas de variation dans la table (`satellites_without_variation`).
@@ -50,6 +50,7 @@ toujours à confirmer (`older_version`). Une clé présente et nulle, ou une cl�
 | Raison | Contrôle | Verdict | Quand |
 |---|---|---|---|
 | `incomplete_solution` | N4 | refusé | moins de 95 % des époques présentes ont une solution, ou part inconnue |
+| `satellites_excluded` | N1 | à confirmer | plus de `MH_LEVE_ECARTES_MAX` satellites écartés du calcul (**provisoire**, 3), ou nombre inconnu |
 | `end_differs` | N9 | à confirmer | les 4 dernières heures calculées seules s'écartent de la position retenue de plus de `MH_LEVE_FIN_M`, en plan ou en hauteur (**provisoire**, 2 cm) |
 | `end_missing` | N9 | à confirmer | elles ne donnent pas de position, ou écart inconnu |
 
@@ -60,6 +61,7 @@ toujours à confirmer (`older_version`). Une clé présente et nulle, ou une cl�
 | `duree_calcul_h` | N4 | pas couverts par le calcul retenu × 30 s (ou le pas de la base, s'il est plus long) ; la durée jugée est la plus courte avec `duree_h` | `too_short` |
 | `trou_calcul_h` | N5 | plus grand trou entre deux solutions du calcul retenu ; le trou jugé est le plus grand avec `trou_h` | `long_gap` |
 | `part_calculee` | N4 | pas couverts par le calcul retenu ÷ époques présentes, au plus 1 | `incomplete_solution` |
+| `part_4gal_calcul` | N7 | pas où le calcul GPS + Galileo a employé au moins 4 Galileo, avec la phase de deux bandes ÷ pas couverts par le calcul retenu ; il faut 0,80, comme pour `part_4gal` | `no_second_opinion` |
 | `fin_plan_m`, `fin_haut_m` | N9 | position des 4 dernières heures calculées seules (`post --start`, fin de la dernière solution moins 4 h, mêmes satellites que le calcul retenu) contre la position retenue ; session de 4 h ou moins : écart nul, le même calcul | `end_missing` |
 
 Ces clés forment un groupe à part (`MH_LEVE_CLES_CALCUL`) : les réponses de `MESURES` et d'`ECARTS` ne changent pas, un
@@ -73,6 +75,9 @@ Champs ajoutés au résumé :
 |---|---|
 | `steps` | pas de `--decimate` qui ont au moins une solution |
 | `longest_gap_s` | plus long intervalle entre deux solutions, en secondes |
+| `galileo_steps` | pas où la solution emploie au moins 4 Galileo, avec la phase de deux bandes |
+
+`satellites_ecartes` existait déjà, « pour information » : elle est maintenant jugée, et une clé non donnée est à confirmer.
 
 `post --decimate` sur des fichiers garde aussi une époque à moins d'une demi-seconde de son pas (`MH_LEVE_HEURE_S`), quand
 ce pas n'a aucune époque à l'heure exacte. Les calculs dont les heures étaient déjà exactes ne changent pas d'un bit.
