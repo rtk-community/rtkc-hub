@@ -38,16 +38,28 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
     # Service entier du caster adapté, et tous les scénarios NEAR, MSM, VBS et d'accès de ce dossier. Ils
     # attendent surtout : ensemble, sur des ports distincts, environ six minutes.
-    port=${CASTER_ESSAI_PORT:-24200}
+    port=${CASTER_ESSAI_PORT:-}
+    if [ -z "$port" ]; then
+        # Premier bloc de 800 ports libre, à l'écart des ports fixes des autres essais du caster (24xxx).
+        # Le verrou, gardé jusqu'à la fin, l'ôte aux autres exécutions.
+        for port in $(seq 25600 800 31200) aucun; do
+            [ "$port" != aucun ] || { echo "Aucun bloc de 800 ports libre" >&2; exit 1; }
+            verrou="${TMPDIR:-/tmp}/caster-essai-ports-$port"
+            (: >> "$verrou") 2> /dev/null || continue
+            exec 9>> "$verrou"
+            flock -n 9 && python3 -I "$ici/ports_libres.py" "$port" 800 && break
+        done
+    fi
+    echo "ports à partir de $port"
     lancer() {
         CASTER_ESSAI_PORT=$1 python3 -I "$2" "$3" > "$travail/sortie.$1" 2>&1 &
         lances="$lances $!:$1"
     }
     lances=''
     lancer "$port" "$ici/essai_continuite.py" "$travail/essais" # et les ports suivants, dix par scénario
-    lancer $((port + 400)) "$ici/essai_selection.py" "$travail/essais"
-    lancer $((port + 410)) tests/service.py build/test/caster
-    lancer $((port + 420)) "$ici/essai_acces.py" "$travail/essais" # et les ports suivants, dix par scénario
+    lancer $((port + 480)) "$ici/essai_selection.py" "$travail/essais"
+    lancer $((port + 490)) tests/service.py build/test/caster
+    lancer $((port + 500)) "$ici/essai_acces.py" "$travail/essais" # et les ports suivants, dix par scénario
     code=0
     for l in $lances; do
         wait "${l%%:*}" || code=1

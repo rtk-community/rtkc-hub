@@ -83,10 +83,44 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..bdab14a 100644
+index 32f7e96..b2c6273 100644
 --- a/tests/service.py
 +++ b/tests/service.py
-@@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
+@@ -15,0 +16 @@ import datetime
++import errno
+@@ -302,0 +304,16 @@ def corps_conforme(d):
++def ports_pris(fichiers):
++    """Ports d'écoute de caster.yaml déjà pris sur cette machine. Sans ce contrôle, l'essai parlerait au
++    programme qui les tient, pendant que son propre caster s'arrête (code 1, « Can't open listener »)."""
++    pris = []
++    for texte in (f[1] for f in fichiers if f[0] == "caster.yaml"):
++        for p in re.findall(r"^\s*- port:\s*(\d+)", texte, re.M):
++            with socket.socket() as s:
++                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
++                try:
++                    s.bind(("", int(p)))
++                except OSError as e:
++                    if e.errno == errno.EADDRINUSE:
++                        pris.append(p)
++    return pris
++
++
+@@ -304,0 +322,4 @@ def lancer(binaire, lanceur, travail, fichiers, port, limite_fd=None, env=None):
++    pris = ports_pris(fichiers)
++    if pris:
++        raise RuntimeError("port déjà pris par un autre programme : %s (CASTER_ESSAI_PORT en choisit d'autres)"
++                           % ", ".join(pris))
+@@ -335,0 +357 @@ def executer(binaire, lanceur, nom, fichiers, port, jouer, secrets, limite_fd=No
++    montres = False
+@@ -361,0 +384 @@ def executer(binaire, lanceur, nom, fichiers, port, jouer, secrets, limite_fd=No
++            montres = True
+@@ -363,0 +387,5 @@ def executer(binaire, lanceur, nom, fichiers, port, jouer, secrets, limite_fd=No
++    except BaseException:
++        if not montres:  # scénario interrompu : le journal du caster dit pourquoi
++            print("---- journaux (%s, scénario interrompu) ----" % nom)
++            print("".join(journal(travail, n) for n in ("caster.log", "access.log", "sortie.txt")), flush=True)
++        raise
+@@ -863,0 +892,52 @@ def ecoute_vbs(backlog=64):
 +# Même rapport entre les deux délais qu'avec les réglages d'origine (60 s chacun).
 +CONFIG_VBS_CONTINUITE = CONFIG_VBS.replace("idle_max_delay: 30", "idle_max_delay: 6").replace(
 +    "ntripcli_default_read_timeout: 2", "ntripcli_default_read_timeout: 6")
@@ -139,16 +173,16 @@ index 32f7e96..bdab14a 100644
 +                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
 +
 +
-@@ -894 +946 @@ def scenarios_vbs_reessai(travail, proc):
+@@ -894 +974 @@ def scenarios_vbs_reessai(travail, proc):
 -    t = trame(1077, 30, 5)
 +    t = msm_essai(1077, False, station=5)
-@@ -948 +1000 @@ def scenarios_vbs_reessai(travail, proc):
+@@ -948 +1028 @@ def scenarios_vbs_reessai(travail, proc):
 -    flux = trame(1077, 25, 6)
 +    flux = msm_essai(1077, False, station=6, epoch=124456)
-@@ -2555,0 +2608,2 @@ def principal():
+@@ -2555,0 +2636,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
-@@ -4531,0 +4586,41 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4614,41 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -190,7 +224,7 @@ index 32f7e96..bdab14a 100644
 +    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
 +
 +
-@@ -4583,0 +4679 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4707 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
 index 862ed25..4a403a6 100644
