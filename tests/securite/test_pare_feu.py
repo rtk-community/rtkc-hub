@@ -1,17 +1,26 @@
 """Pare-feu du hub et de la Station (deploy/pare-feu/rtkc-pare-feu).
 
-    python3 -m unittest tests/securite/test_pare_feu.py
+    python3 -I tests/securite/test_pare_feu.py
+    sudo env NFT_EXIGE=1 python3 -I tests/securite/test_pare_feu.py     (CI : syntaxe toujours vérifiée)
 
 Génération des règles pour plusieurs configurations, syntaxe vérifiée par « nft -c » quand nft
 est présent (et utilisable), minuteur de retour, sorties jamais filtrées, seuil de détection des
-balayages, réseau local jamais bloqué, ports pièges.
+balayages, réseau local jamais bloqué, ports pièges, reprise du pare-feu d'une installation de
+l'ancien hub (noms en PREFIXE_ANCIEN). Aucune règle n'est chargée, aucun service n'est touché.
 """
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
+import os
 import pathlib
+import pty
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import types
 import unittest
 
 RACINE = pathlib.Path(__file__).resolve().parent.parent.parent
@@ -19,6 +28,7 @@ OUTIL = RACINE / "deploy" / "pare-feu" / "rtkc-pare-feu"
 
 
 def charger():
+    sys.dont_write_bytecode = True  # rien à côté de l'outil, même lancé avec sudo
     loader = importlib.machinery.SourceFileLoader("rtkc_pare_feu", str(OUTIL))
     spec = importlib.util.spec_from_loader("rtkc_pare_feu", loader)
     mod = importlib.util.module_from_spec(spec)
@@ -27,6 +37,7 @@ def charger():
 
 
 pf = charger()
+ANCIEN = f"{pf.PREFIXE_ANCIEN}-pare-feu"
 
 
 def nft_utilisable():
@@ -39,11 +50,13 @@ def nft_utilisable():
 
 
 NFT = nft_utilisable()
+if os.environ.get("NFT_EXIGE") and not NFT:
+    sys.exit("NFT_EXIGE : « nft -c » absent ou inutilisable ici, la syntaxe des règles ne serait pas vérifiée")
 
 HUB_PI = {"WG_ENABLE": "1", "WG_PORT": "51820", "HUB_HTTP_PORT": "80", "CASTER_PORT_PUBLIC": "2101"}
 HUB_VPS = {
     "WG_ENABLE": "1", "HUB_HTTP_PORT": "8080", "COMPOSE_PROFILES": "public,ginan",
-    "PARE_FEU_SSH_PARTOUT": "1", "PARE_FEU_CASTER_INTERNET": "1",
+    "PARE_FEU_SSH_PARTOUT": "1", "PARE_FEU_CASTER_INTERNET": "1", "PARE_FEU_TLS_INTERNET": "1", "HUB_TLS_ADMIN": "vpn",
 }
 HUB_SANS_WG = {"WG_ENABLE": "0", "HUB_ADMIN_NETWORKS": "192.168.1.0/24", "PARE_FEU_PIEGES": "0"}
 
@@ -101,6 +114,34 @@ class Generation(unittest.TestCase):
         self.assertIn("ct status dnat meta l4proto tcp ct original proto-dst { 2101 } accept", t)
         self.assertIn('ip saddr @lan4 meta l4proto tcp ct original proto-dst { 8080 } accept', t)
         self.verifier_syntaxe(t)
+
+    def test_port_des_stations_sur_un_serveur_loue(self):
+        """8443 à internet, comme l'annonce install.sh --vps, mais seulement si le hub y refuse les comptes."""
+        ouvert = "ct status dnat meta l4proto tcp ct original proto-dst { 8443 } accept"
+        self.assertIn(ouvert, pf.regles(pf.modele_hub(HUB_VPS, ssh=[22])))
+        self.assertIn("8443 depuis partout", pf.explication(pf.modele_hub(HUB_VPS, ssh=[22])))
+        self.assertNotIn(ouvert, pf.regles(pf.modele_hub(HUB_PI, ssh=[22])), "hub à la maison : réseau local et tunnel")
+        for admin in ("open", ""):
+            m = pf.modele_hub(dict(HUB_VPS, HUB_TLS_ADMIN=admin), ssh=[22])
+            self.assertNotIn(ouvert, pf.regles(m), "l'administration serait ouverte à internet")
+            self.assertIn("PARE_FEU_TLS_INTERNET ignoré", pf.explication(m))
+            self.assertRegex(pf.explication(m), "HUB_TLS_ADMIN=vpn.*docker compose up -d backoffice.*puis")
+        ferme = pf.modele_hub(dict(HUB_VPS, PARE_FEU_TLS_INTERNET="0"), ssh=[22])
+        self.assertNotIn(ouvert, pf.regles(ferme), "choix de l'exploitant")
+        # L'administration, elle, n'est jamais ouverte.
+        self.assertNotIn("ct status dnat meta l4proto tcp ct original proto-dst { 8080 } accept", pf.regles(pf.modele_hub(HUB_VPS, ssh=[22])))
+
+    def test_installateur_et_pare_feu_d_accord(self):
+        """Les réglages que pose « install.sh --vps » (sa partie serveur loué, lue dans le script) ouvrent 8443."""
+        lignes = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8").split("\n")
+        debut = next(i for i, l in enumerate(lignes) if l == 'if [ "$VPS" = 1 ]; then' and "PARE_FEU_SSH_PARTOUT" in "".join(lignes[i:i + 6]))
+        partie = lignes[debut:lignes.index("fi", debut)]
+        env = dict(re.findall(r"envset (\w+) (\S+)$", "\n".join(partie), re.M))
+        self.assertIn("8443 depuis internet : stations seulement", "\n".join(lignes))
+        for _, ports, source, _ in pf.modele_hub(env, ssh=[22]).ouvertures:
+            if 8443 in ports and source == "partout":
+                return
+        self.fail(f"install.sh annonce 8443 depuis internet, le pare-feu le ferme avec {env}")
 
     def test_hub_sans_tunnel_reseau_declare(self):
         m = pf.modele_hub(HUB_SANS_WG, ssh=[22])
@@ -185,7 +226,7 @@ class DetectionEtPieges(unittest.TestCase):
         self.assertEqual(m.pieges, [23, 3389, 5900], "un port déjà en service n'est jamais un piège")
         t = pf.regles(m)
         self.assertIn('ip saddr @lan4 tcp dport { 23, 3389, 5900 } limit rate 10/minute log prefix "rtkc-piege "', t)
-        self.assertNotIn("rtkc-", t.replace("inet rtkc", ""), "anciens préfixes du journal plus générés")
+        self.assertNotIn(f"{pf.PREFIXE_ANCIEN}-", t, "anciens préfixes du journal plus générés")
         self.assertEqual(pf.modele_station(STATION).pieges, [], "option, éteinte par défaut sur la Station")
 
     def test_analyse_du_journal(self):
@@ -200,10 +241,11 @@ class DetectionEtPieges(unittest.TestCase):
         self.assertEqual(vus[("piege", "192.168.1.66", False)], {445, 3389})
         self.assertEqual(vus[("balayage", "203.0.113.9", True)], {8888})
         self.assertEqual(vus[("balayage", "192.168.1.70", False)], {21})
-        # Préfixes des règles générées depuis le renommage, mêlés aux anciens (règles d'avant).
-        nouvelles = [l.replace("rtkc-", "rtkc-", 1) for l in lignes]
-        self.assertEqual(pf.analyser(nouvelles), vus)
-        self.assertEqual(pf.analyser(lignes[:2] + nouvelles[2:]), vus)
+        # Préfixes des règles d'avant le renommage, seuls ou mêlés aux nouveaux.
+        anciennes = [l.replace("rtkc-", f"{pf.PREFIXE_ANCIEN}-", 1) for l in lignes]
+        self.assertNotEqual(anciennes, lignes)
+        self.assertEqual(pf.analyser(anciennes), vus)
+        self.assertEqual(pf.analyser(lignes[:2] + anciennes[2:]), vus)
         # Contre-épreuve : un autre préfixe n'est jamais lu.
         self.assertEqual(pf.analyser([l.replace("rtkc-", "autre-", 1) for l in lignes]), {})
 
@@ -211,7 +253,6 @@ class DetectionEtPieges(unittest.TestCase):
 class AntiBlocage(unittest.TestCase):
     def appliquer(self, retour_ok=True):
         """Lance « appliquer » en remplaçant nft, systemctl et systemd-run ; rend les appels."""
-        import types
         appels = []
         sauve = (pf.nft, pf.systemctl, pf.subprocess.run, pf.detecter, pf.REGLES)
         d = tempfile.TemporaryDirectory()
@@ -229,10 +270,8 @@ class AntiBlocage(unittest.TestCase):
             pf.detecter = lambda args: (pf.modele_hub(HUB_PI, ssh=[22]), pathlib.Path("/x/.env"))
             pf.REGLES = pathlib.Path(d.name) / "pare-feu.nft"
             args = types.SimpleNamespace(automatique=False, hub=None, station=None)
-            try:
+            with contextlib.suppress(SystemExit), contextlib.redirect_stdout(io.StringIO()):
                 pf.cmd_appliquer(args)
-            except SystemExit:
-                pass
         finally:
             pf.nft, pf.systemctl, pf.subprocess.run, pf.detecter, pf.REGLES = sauve
             d.cleanup()
@@ -268,35 +307,111 @@ class AntiBlocage(unittest.TestCase):
             self.assertIn(attendu, texte)
 
 
+class SansNftables(unittest.TestCase):
+    """nftables absent : une phrase dit quoi installer et quoi relancer, sans trace Python."""
+
+    def lancer(self, *commande, apt=None):
+        """L'outil dans un PATH où nft manque ; `apt` : code de sortie d'un faux apt-get, ou aucun."""
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / ".env").write_text("WG_ENABLE=1\n")
+            (d / "bin").mkdir()
+            if apt is not None:
+                (d / "bin" / "apt-get").write_text(f"#!/bin/sh\necho \"$*\" > {d}/demande\nexit {apt}\n")
+                (d / "bin" / "apt-get").chmod(0o755)
+            # Rien n'est posé sur la machine de l'essai, même par un outil qui n'aurait pas ce contrôle.
+            code = (f"import runpy, sys; sys.dont_write_bytecode = True; sys.argv = {[str(OUTIL), '--hub', str(d), *commande]!r}\n"
+                    "m = runpy.run_path(sys.argv[0])\n"
+                    "g = m['main'].__globals__\n"
+                    "g['os'].geteuid = lambda: 0\n"
+                    "g['poser_outil'] = g['poser_unites'] = lambda *a, **k: print('POSÉ')\n"
+                    f"g['REGLES'] = g['pathlib'].Path({str(d / 'pare-feu.nft')!r})\n"
+                    "g['systemctl'] = lambda *a: g['subprocess'].CompletedProcess(a, 1, '', '')\n"
+                    "m['main']()\n")
+            r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60,
+                               env={"PATH": str(d / "bin"), "LANG": "C.UTF-8"})
+            demande = (d / "demande").read_text().split() if (d / "demande").exists() else []
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+        self.assertIn("sudo apt-get install nftables", r.stderr)
+        self.assertIn(f"{OUTIL} --hub {d} {' '.join(commande)} ».", r.stderr)
+        self.assertNotIn("POSÉ", r.stdout)
+        return demande
+
+    def test_installer(self):
+        self.assertEqual(self.lancer("installer", "--sans-appliquer", apt=100)[-1], "nftables")
+        self.assertEqual(self.lancer("installer", "--sans-appliquer"), [], "sans apt-get non plus")
+
+    def test_autres_commandes(self):
+        for commande in ("etat", "appliquer", "confirmer", "couper"):
+            with self.subTest(commande=commande):
+                self.lancer(commande)
+
+    def test_installateur(self):
+        """install.sh ne dit « installé » que si l'outil l'est, et ne conseille qu'une commande qui existe."""
+        texte = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8")
+        debut = texte.index("  if [ -t 0 ]; then\n    python3 deploy/pare-feu/")
+        partie = texte[debut:texte.index("\n  fi\n", debut) + 6]
+        relancer = f"sudo python3 {OUTIL} --hub {RACINE} installer"
+        maitre, terminal = pty.openpty()
+        try:
+            for nom, entree, code, attendus in (
+                    ("sans terminal", subprocess.DEVNULL, 0, ["installé mais PAS appliqué"]),
+                    ("sans terminal", subprocess.DEVNULL, 1, ["outil du pare-feu non installé"]),
+                    ("terminal", terminal, 0, []),
+                    ("terminal", terminal, 1, [relancer])):
+                with self.subTest(nom, code=code):
+                    r = subprocess.run(["bash", "-euo", "pipefail", "-c", f"HUB_DIR={RACINE}; warn() {{ echo \"$*\"; }}; python3() {{ return {code}; }}\n{partie}"],
+                                       stdin=entree, capture_output=True, text=True, timeout=30)
+                    lignes = r.stdout.splitlines()
+                    self.assertEqual((r.returncode, len(lignes)), (0, len(attendus)), r.stdout + r.stderr)
+                    for ligne, attendu in zip(lignes, attendus):
+                        self.assertIn(attendu, ligne)
+        finally:
+            os.close(maitre)
+            os.close(terminal)
+
+    def test_installateur_station(self):
+        """Celui de la Station non plus ne conseille pas un outil qui n'est peut-être pas posé."""
+        texte = (RACINE / "deploy" / "station" / "install.sh").read_text(encoding="utf-8")
+        debut = texte.index('      python3 "$FW_TOOL" --station "$ETC/station.toml" installer < /dev/tty')
+        partie = texte[debut:texte.index("\n    else\n", debut)].replace("< /dev/tty", "< /dev/null")
+        r = subprocess.run(["bash", "-euo", "pipefail", "-c", f"FW_TOOL={OUTIL}; ETC=/x; warn() {{ echo \"$*\"; }}; python3() {{ return 1; }}\n{partie}"],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"sudo python3 {OUTIL} --station /x/station.toml installer", r.stdout)
+
+
 class NomsRtkc(unittest.TestCase):
-    """Renommage rtkc (docs/renommage-rtkc.md) : outil posé sous rtkc-pare-feu, ancien nom en lien."""
+    """Outil posé sous rtkc-pare-feu : un fichier ordinaire, jamais un lien vers lui-même."""
 
     def test_pose_neuve_puis_reprise(self):
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d)
-            outil = pf.poser_outil(d)
-            self.assertEqual(outil, d / "rtkc-pare-feu")
-            self.assertFalse(outil.is_symlink())
-            self.assertEqual(outil.read_bytes(), OUTIL.read_bytes())
-            self.assertEqual(outil.stat().st_mode & 0o777, 0o755)
-            ancien = d / "rtkc-pare-feu"
-            self.assertTrue(ancien.is_symlink())
-            self.assertEqual(ancien.resolve(), outil.resolve())
-            # l'ancien nom lance le même outil
-            r = subprocess.run(["python3", "-I", str(ancien), "--help"], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0)
-            # reprise idempotente, aucun fichier en trop
-            pf.poser_outil(d)
-            self.assertEqual(sorted(p.name for p in d.iterdir()), ["rtkc-pare-feu", "rtkc-pare-feu"])
+            for _ in range(2):  # reprise idempotente, aucun fichier en trop
+                outil = pf.poser_outil(d)
+                self.assertEqual(outil, d / "rtkc-pare-feu")
+                self.assertFalse(outil.is_symlink(), "l'outil remplacé par un lien")
+                self.assertEqual(outil.read_bytes(), OUTIL.read_bytes())
+                self.assertEqual(outil.stat().st_mode & 0o777, 0o755)
+                self.assertEqual([p.name for p in d.iterdir()], ["rtkc-pare-feu"])
+            r = subprocess.run(["python3", "-I", str(outil), "--help"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_ancien_fichier_remplace_par_un_lien(self):
-        # contre-épreuve : une installation d'avant (fichier ordinaire rtkc-pare-feu) est reprise
+    def test_outil_d_avant_remplace(self):
+        # Une version d'avant, ou un lien laissé à sa place, laisse l'outil d'aujourd'hui.
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d)
-            (d / "rtkc-pare-feu").write_text("ancien outil")
-            pf.poser_outil(d)
-            self.assertTrue((d / "rtkc-pare-feu").is_symlink())
-            self.assertEqual((d / "rtkc-pare-feu").read_bytes(), OUTIL.read_bytes())
+            ailleurs = d / "ailleurs"
+            ailleurs.write_text("ancien outil")
+            for poser in (lambda: (d / "rtkc-pare-feu").write_text("ancien outil"),
+                          lambda: (d / "rtkc-pare-feu").symlink_to(ailleurs)):
+                poser()
+                outil = pf.poser_outil(d)
+                self.assertFalse(outil.is_symlink())
+                self.assertEqual(outil.read_bytes(), OUTIL.read_bytes())
+                self.assertEqual(ailleurs.read_text(), "ancien outil")
+                outil.unlink()
 
     def test_services_lancent_le_nouveau_nom(self):
         for nom, texte in pf.UNITES.items():
@@ -305,17 +420,13 @@ class NomsRtkc(unittest.TestCase):
                     self.assertTrue(ligne.startswith("ExecStart=/usr/local/sbin/rtkc-pare-feu "), nom)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CheminsEtUnitesRtkc(unittest.TestCase):
     """Renommage rtkc : nouveaux chemins et services, anciens acceptés (rien n'est déplacé)."""
 
     def test_chemin_choisi(self):
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d)
-            nouveau, ancien = d / "rtkc" / "pare-feu.nft", d / "rtkc" / "pare-feu.nft"
+            nouveau, ancien = d / "rtkc" / "pare-feu.nft", d / pf.PREFIXE_ANCIEN / "pare-feu.nft"
             self.assertEqual(pf.chemin_choisi(nouveau, ancien), nouveau, "installation neuve : nouveau chemin")
             ancien.parent.mkdir()
             ancien.write_text("ancien")
@@ -326,7 +437,7 @@ class CheminsEtUnitesRtkc(unittest.TestCase):
             self.assertEqual(ancien.read_text(), "ancien", "rien n'est déplacé ni effacé")
 
     def test_defauts(self):
-        self.assertEqual(pf.chemin_choisi("/inexistant/rtkc/a", "/inexistant/rtkc/a"), pathlib.Path("/inexistant/rtkc/a"))
+        self.assertEqual(pf.chemin_choisi("/inexistant/rtkc/a", "/inexistant/ancien/a"), pathlib.Path("/inexistant/rtkc/a"))
         for nom in ("REGLES", "ETAT_SURVEILLANCE", "CONFIG_STATION", "DOSSIER_HUB"):
             self.assertIsInstance(getattr(pf, nom), pathlib.Path, nom)
 
@@ -334,13 +445,13 @@ class CheminsEtUnitesRtkc(unittest.TestCase):
         for nom, texte in pf.UNITES.items():
             self.assertTrue(nom.startswith("rtkc-pare-feu"), nom)
             self.assertNotIn("RTK Community", texte, nom)
+            self.assertNotIn(pf.PREFIXE_ANCIEN, texte, nom)
             if "[Install]" in texte:
-                self.assertIn(f"Alias={nom.replace('rtkc-', 'rtkc-', 1)}", texte, nom)
+                self.assertIn(f"Alias={nom}", texte, nom)  # retiré à la pose (test_unites_sans_alias_de_soi)
         r = pf.UNITES["rtkc-pare-feu.service"].format(config="/x", option="", regles="/etc/rtkc/pare-feu.nft")
         self.assertIn("ExecStart=/usr/sbin/nft -f /etc/rtkc/pare-feu.nft", r)
 
     def ctl(self, actives=()):
-        import types
         appels = []
 
         def ctl(*a):
@@ -362,14 +473,17 @@ class CheminsEtUnitesRtkc(unittest.TestCase):
             d = pathlib.Path(d)
             for a in pf.ANCIENNES_UNITES.values():
                 (d / a).write_text("ancienne")
-            self.assertEqual(pf.unite_pare_feu(d), "rtkc-pare-feu", "avant installer : anciennes unités pilotées")
-            ctl, appels = self.ctl(actives=("rtkc-pare-feu.service",))
+            self.assertEqual(pf.unite_pare_feu(d), ANCIEN, "avant installer : anciennes unités pilotées")
+            ctl, appels = self.ctl(actives=(pf.ANCIEN_SERVICE,))
             self.assertTrue(pf.poser_unites("/x/.env", "--hub /x", d, ctl))
             self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(pf.UNITES), "anciens fichiers retirés")
             self.assertIn(("enable", "rtkc-pare-feu.service"), appels, "toujours gardé au démarrage")
             i_dis = next(i for i, a in enumerate(appels) if a[0] == "disable")
+            self.assertEqual(sorted(appels[i_dis][1:]), [f"{ANCIEN}-config.path", f"{ANCIEN}-surveiller.timer", f"{ANCIEN}.service"])
             i_en = next(i for i, a in enumerate(appels) if a[0] == "enable")
             self.assertLess(i_dis, i_en)
+            for p in d.iterdir():
+                self.assertNotIn("Alias=", p.read_text(encoding="utf-8"), p.name)
             self.assertEqual(pf.unite_pare_feu(d), "rtkc-pare-feu")
 
     def test_contre_epreuve_reprise_non_gardee(self):
@@ -391,51 +505,26 @@ class CheminsEtUnitesRtkc(unittest.TestCase):
             d = pathlib.Path(d)
             for a in pf.ANCIENNES_UNITES.values():
                 (d / a).write_text("ancienne")
-            ctl, appels = self.ctl(actives=("rtkc-pare-feu.service",))
+            ctl, appels = self.ctl(actives=(pf.ANCIEN_SERVICE,))
             self.assertFalse(pf.poser_unites("/x/.env", "--hub /x", d, ctl, reprise=False))
             for a in pf.ANCIENNES_UNITES.values():
                 self.assertEqual((d / a).read_text(), "ancienne", a)
             self.assertFalse(any(a[0] in ("enable", "disable") for a in appels), appels)
 
-@unittest.skipUnless((RACINE / "tools/marque/marque.py").exists(), "outil de marque absent (copie publiée)")
-class OutilRenomme(unittest.TestCase):
-    """Outil renommé par la marque (paquet rtkc-station, tools/marque) : ancien et nouveau noms se
-    confondent. Défaut trouvé par le banc de la voie A : « installer » remplaçait l'outil par un
-    lien vers lui-même (« Too many levels of symbolic links ») et posait des unités qui étaient
-    leur propre alias."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
-        src = pathlib.Path(cls.tmp.name) / "outil"
-        src.mkdir()
-        shutil.copy2(OUTIL, src / OUTIL.name)
-        subprocess.run(["python3", "-I", str(RACINE / "tools/marque/marque.py"), "appliquer", str(src)], check=True,
-                       capture_output=True)
-        cls.chemin = src / "rtkc-pare-feu"
-        loader = importlib.machinery.SourceFileLoader("rtkc_pare_feu", str(cls.chemin))
-        spec = importlib.util.spec_from_loader("rtkc_pare_feu", loader)
-        cls.pf = importlib.util.module_from_spec(spec)
-        loader.exec_module(cls.pf)
+class AncienPareFeu(unittest.TestCase):
+    """L'outil garde le nom d'avant (PREFIXE_ANCIEN) et reprend le pare-feu d'une machine de l'ancien
+    hub. Défauts vus en service : l'outil remplacé par un lien vers lui-même (« Too many levels of
+    symbolic links »), des unités qui étaient leur propre alias, et, le 20/12/2026, l'ancien
+    pare-feu laissé activé à côté du nouveau."""
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
-
-    def test_outil_pose_sans_lien_vers_lui_meme(self):
-        with tempfile.TemporaryDirectory() as d:
-            d = pathlib.Path(d)
-            for _ in range(2):
-                outil = self.pf.poser_outil(d)
-                self.assertEqual(outil, d / "rtkc-pare-feu")
-                self.assertFalse(outil.is_symlink(), "l'outil remplacé par un lien")
-                self.assertEqual(outil.read_bytes(), self.chemin.read_bytes())
-                self.assertEqual([p.name for p in d.iterdir()], ["rtkc-pare-feu"])
-            r = subprocess.run(["python3", "-I", str(d / "rtkc-pare-feu"), "--help"], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stderr)
+    def test_anciens_noms(self):
+        self.assertEqual(pf.PREFIXE_ANCIEN, "millipede")
+        self.assertEqual(pf.ANCIENNES_UNITES.get("rtkc-pare-feu.service"), "millipede-pare-feu.service")
+        self.assertEqual(sorted(pf.ANCIENNES_UNITES), sorted(pf.UNITES), "chaque unité a son ancien nom")
+        self.assertEqual(pf.ANCIENNE_UNITE_RETOUR, "millipede-pare-feu-retour")
 
     def test_unites_sans_alias_de_soi(self):
-        import types
         with tempfile.TemporaryDirectory() as d:
             d = pathlib.Path(d)
             appels = []
@@ -444,64 +533,49 @@ class OutilRenomme(unittest.TestCase):
                 appels.append(a)
                 return types.SimpleNamespace(returncode=1)
             for _ in range(2):
-                self.assertFalse(self.pf.poser_unites("/x/station.toml", "--station /x/station.toml", d, ctl))
-                self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(self.pf.UNITES))
+                self.assertFalse(pf.poser_unites("/x/station.toml", "--station /x/station.toml", d, ctl))
+                self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(pf.UNITES))
                 for p in d.iterdir():
-                    self.assertNotIn(f"Alias={p.name}\n", p.read_text(encoding="utf-8") + "\n", p.name)
+                    self.assertNotIn("Alias=", p.read_text(encoding="utf-8"), p.name)
             self.assertFalse(any(a[0] in ("enable", "disable") for a in appels), appels)
 
-    def test_copie_reprend_l_ancien_pare_feu(self):
-        # Défaut vu en service le 20/12/2026 : la copie publiée, installée sur une machine de l'ancien
-        # hub, laissait l'ancien pare-feu (rtkc-pare-feu*) activé à côté du nouveau.
-        import types
-        self.assertEqual(self.pf.PREFIXE_ANCIEN, "rtkc")
-        self.assertEqual(self.pf.ANCIENNES_UNITES.get("rtkc-pare-feu.service"), "rtkc-pare-feu.service")
-        self.assertEqual(self.pf.ANCIENNE_UNITE_RETOUR, "rtkc-pare-feu-retour")
-        with tempfile.TemporaryDirectory() as d:
-            d = pathlib.Path(d)
-            for a in self.pf.ANCIENNES_UNITES.values():
-                (d / a).write_text("ancienne")
-            self.assertEqual(self.pf.unite_pare_feu(d), "rtkc-pare-feu")
-            appels = []
-
-            def ctl(*a):
-                appels.append(a)
-                return types.SimpleNamespace(returncode=0 if a == ("is-enabled", "rtkc-pare-feu.service") else 1)
-            self.assertTrue(self.pf.poser_unites("/x/.env", "--hub /x", d, ctl))
-            self.assertEqual(sorted(p.name for p in d.iterdir()), sorted(self.pf.UNITES), "anciens fichiers retirés")
-            desactivees = next(a for a in appels if a[0] == "disable")[1:]
-            self.assertEqual(sorted(desactivees), ["rtkc-pare-feu-config.path",
-                                                   "rtkc-pare-feu-surveiller.timer", "rtkc-pare-feu.service"])
-            self.assertIn(("enable", "rtkc-pare-feu.service"), appels, "toujours gardé au démarrage")
-            for p in d.iterdir():
-                self.assertNotIn("Alias=", p.read_text(encoding="utf-8"), p.name)
-
-    def test_copie_retire_l_ancienne_table_une_fois_gardee(self):
-        import types
+    def confirmer(self, ancienne_table):
+        """Lance « confirmer » avec nft et systemctl remplacés ; rend les appels."""
         appels = []
-        mod = self.pf
-        anciens = mod.systemctl, mod.nft, mod.DOSSIER_UNITES
+        anciens = pf.systemctl, pf.nft, pf.DOSSIER_UNITES
         try:
-            mod.systemctl = lambda *a: appels.append(("systemctl",) + a) or types.SimpleNamespace(returncode=1)
-            mod.nft = lambda *a, **k: appels.append(("nft",) + a) or types.SimpleNamespace(returncode=0, stderr="")
-            with tempfile.TemporaryDirectory() as d:
-                mod.DOSSIER_UNITES = pathlib.Path(d)
-                mod.cmd_confirmer(None)
+            pf.systemctl = lambda *a: appels.append(("systemctl",) + a) or types.SimpleNamespace(returncode=1)
+            pf.nft = lambda *a, **k: appels.append(("nft",) + a) or types.SimpleNamespace(
+                returncode=0 if ancienne_table else 1, stderr="")
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+                pf.DOSSIER_UNITES = pathlib.Path(d)
+                pf.cmd_confirmer(None)
         finally:
-            mod.systemctl, mod.nft, mod.DOSSIER_UNITES = anciens
-        self.assertEqual(mod.TABLE, "rtkc")
-        retrait = ("nft", "delete", "table", "inet", "rtkc")
+            pf.systemctl, pf.nft, pf.DOSSIER_UNITES = anciens
+        return appels
+
+    def test_ancienne_table_retiree_une_fois_le_nouveau_garde(self):
+        appels = self.confirmer(ancienne_table=True)
+        self.assertEqual(pf.TABLE, "rtkc")
+        retrait = ("nft", "delete", "table", "inet", "millipede")
         self.assertIn(retrait, appels)
+        self.assertNotIn(("nft", "delete", "table", "inet", "rtkc"), appels, "la table en service reste")
         self.assertLess(appels.index(("systemctl", "enable", "rtkc-pare-feu.service")), appels.index(retrait),
                         "ancienne table retirée seulement une fois le nouveau pare-feu gardé")
 
-    def test_contre_epreuve_depot_garde_sa_table(self):
-        # Dépôt : ancienne et nouvelle table ont le même nom, rien n'est retiré.
+    def test_contre_epreuve_sans_ancienne_table(self):
+        self.assertFalse([a for a in self.confirmer(ancienne_table=False) if a[:2] == ("nft", "delete")])
+        # Ancienne et nouvelle table du même nom : la table en service n'est même pas cherchée.
         appels = []
-        ancien = pf.nft
+        ancien = pf.nft, pf.PREFIXE_ANCIEN
         try:
             pf.nft = lambda *a, **k: appels.append(a)
+            pf.PREFIXE_ANCIEN = pf.TABLE
             pf.retirer_ancienne_table()
         finally:
-            pf.nft = ancien
+            pf.nft, pf.PREFIXE_ANCIEN = ancien
         self.assertEqual(appels, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

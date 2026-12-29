@@ -1041,7 +1041,7 @@ if [ "${NO_FW:-0}" = 0 ] && [ "$ACTION" != rollback ] && [ "$ACTION" != uninstal
     say "Pare-feu de la machine (retour automatique en 2 min sans confirmation)"
     if [ "${YES:-0}" != 1 ] && [ -r /dev/tty ]; then
       python3 "$FW_TOOL" --station "$ETC/station.toml" installer < /dev/tty \
-        || warn "pare-feu non posé ; plus tard : sudo rtkc-pare-feu appliquer"
+        || warn "pare-feu non appliqué ; plus tard : sudo python3 $FW_TOOL --station $ETC/station.toml installer"
     else
       python3 "$FW_TOOL" --station "$ETC/station.toml" installer --sans-appliquer \
         || warn "outil du pare-feu non installé"

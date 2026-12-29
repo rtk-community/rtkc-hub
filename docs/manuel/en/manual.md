@@ -128,7 +128,7 @@ real configuration (`.env`, `station.toml`) and regenerated when it changes.
 | Machine | Open | From |
 | --- | --- | --- |
 | Hub | SSH (sshd port); administration (80) | declared local network |
-| Hub | station HTTPS (8443), caster (2101) | local network and WireGuard tunnel (caster: internet only if the installation asked for it) |
+| Hub | station HTTPS (8443), caster (2101) | local network and WireGuard tunnel; internet only if the installation asked for it, as on a rented server (`PARE_FEU_CASTER_INTERNET=1`, `PARE_FEU_TLS_INTERNET=1`; 8443 then refuses accounts outside the tunnel) |
 | Hub | WireGuard (UDP 51820) | anywhere (that is its job) |
 | Station | SSH, interface (8080), configured local outputs (5016…), receiver relay (8091), SNMP if set | declared local network (the interface also through the hub tunnel) |
 
