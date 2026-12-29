@@ -12,6 +12,8 @@
  *   - Un canal qui revient reçoit d'abord les alertes récentes, puis l'arriéré (plus de 2 min) à
  *     raison de 3 messages par tour en plus, les alertes encore ouvertes et critiques en tête.
  *   - Une alerte refusée par un canal qui répond passe après les autres pendant 10 min.
+ *   - Bases muettes en même temps (caster arrêté, redémarré, accès réseau coupé) : un message qui
+ *     résume et une seule fin, au lieu d'un message par base (regrouper).
  *   - Propriétaires : de même, par propriétaire et par canal ; un canal en échec attend 10 s, 20 s…
  *     jusqu'à 10 min.
  */

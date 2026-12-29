@@ -44,6 +44,7 @@ typedef struct {
 	mh_prev_bytes *prev; /* table de hachage des octets par session du caster */
 	size_t nprev, capprev;
 	unsigned failures;
+	bool caster_vu; /* relevé réussi depuis le démarrage : « caster:down » d'avant est close */
 	bool positions_nettoyees;
 	mh_ip_flags multi, reco; /* « sessions_multiples », « reconnexions » */
 	int64_t last_reconnect_check_ms;

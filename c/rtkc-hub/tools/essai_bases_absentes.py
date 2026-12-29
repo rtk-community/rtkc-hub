@@ -254,7 +254,12 @@ def jouer(args, base_url, racine):
 
         print('== 5. retour dans la table des sources')
         e.caster(['R002'])
+        # Alerte laissée ouverte par un mh-poller arrêté pendant la panne du caster.
+        q("INSERT INTO alerts (key, level, source, message) VALUES ('caster:down', 'critical', 'caster', 'caster injoignable : essai')")
         e.hub(8 * JOUR)
+        v = attendre_lignes(q, "SELECT count(*) FROM alerts WHERE key = 'caster:down' AND resolved_at IS NULL",
+                            lambda v: v == '0', delai=30)
+        verifier(v == '0', 'caster revenu pendant l\'arrêt du hub : son alerte se ferme au démarrage')
         v = attendre_lignes(q, "SELECT count(*) FROM base_sourcetable_presence WHERE absent_since IS NOT NULL",
                             lambda v: v == '49', delai=60)
         verifier(v == '49' and q("SELECT absent_since IS NULL FROM base_sourcetable_presence WHERE mountpoint = 'R002'") == 't',

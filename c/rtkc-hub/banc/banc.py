@@ -1765,6 +1765,7 @@ def regles():
     rg['ecarts_c_valeurs_base_tous'] = ec.get('valeurs_base', [])
     rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
     rg['ecarts_c_jetons_rapides_tous'] = ec.get('jetons_rapides', [])
+    rg['ecarts_c_notifications_tous'] = ec.get('notifications', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
     # Lignes d'un fichier du caster que le C écrit autrement, voulu, limitées aux scénarios nommés.
     rg['ecarts_c_lignes_caster_tous'] = ec.get('lignes_caster', [])
@@ -2054,7 +2055,8 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
         + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
-        + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ()))
+        + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ())) \
+        + list(rg.get('ecarts_c_notifications_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
@@ -3381,6 +3383,30 @@ def reference_rinex(rg, scen, base):
             brut = json.dumps(ligne, ensure_ascii=False, sort_keys=True)
         lignes.append(brut)
     return dict(base, rinex_jobs=sorted(lignes))
+
+
+def ecart_c_notifications(rg, scenario, recues):
+    """Notifications attendues du C d'après celles du Rust (rubrique « notifications » de ecarts_c.json) :
+    chaque message nommé dans « rust » est présent une seule fois, et remplacé par le texte « c », ou retiré
+    si « c » est null. Rend (attendues, écarts)."""
+    out = [json.loads(x) for x in recues]
+    dits = []
+    for e in rg.get('ecarts_c_notifications_tous', ()):
+        if scenario not in e['scenarios']:
+            continue
+        for m in e['messages']:
+            trouves = [x for x in out if x.get('chemin') == m['chemin'] and x['corps'].get('text') == m['rust']]
+            if len(trouves) != 1:
+                dits.append(f'ecarts_c.json, notifications : « {m["rust"]} » reçue {len(trouves)} fois du Rust (1 attendue)')
+                continue
+            if m['c'] is None:
+                out.remove(trouves[0])
+            else:
+                corps = trouves[0]['corps']
+                corps['text'] = corps['text'].replace(corps['message'], m['c'])
+                corps['message'] = m['c']
+        print(f'  écart voulu déclaré, notifications : {len(e["messages"])} message(s) ({e["commit"]})')
+    return [json.dumps(x, sort_keys=True, ensure_ascii=False) for x in out], dits
 
 
 def comparer_fin_recu(regle, scenario, ref, c):
@@ -5231,6 +5257,9 @@ def un_scenario(st, args, n, f, rg):
             time.sleep(1.0)
             wx, wy = J.paire('notifications', [sorted(json.dumps(x, sort_keys=True, ensure_ascii=False)
                                                       for x in h.crochet.recus) for h in hubs])
+            if not hubs[-1].rust:
+                wx, dits = ecart_c_notifications(rg, scen.get('nom', ''), wx)
+                rapport['ecarts'] += dits
             wx, wy = sorted(wx), sorted(wy)
             rapport['notifications'] = len(wx)
             rapport['ecarts'] += [f'notifications : {e}' for e in ecarts(wx, wy)]
