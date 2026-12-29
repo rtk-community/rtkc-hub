@@ -4,7 +4,7 @@
 # un flux vide. Recette de Geoscience Australia (docker/ginan-env.Dockerfile, docker/Dockerfile de
 # Ginan 4.1.4) : Ubuntu 24.04, pilote mongo-cxx r3.10.1 construit, libmongoc du système.
 #
-#   docker build -t rtkc/ginan:4.1.4 --build-arg GINAN_REF=v4.1.4 deploy/ginan
+#   docker build -t rtkc/ginan:4.1.4 deploy/ginan
 #
 # Sur un serveur x86 (VPS), l'image officielle gnssanalysis/ginan:v4.1.4 convient telle quelle
 # (même recette) ; celle-ci sert pour arm64 et pour garder la main sur la construction.
@@ -16,8 +16,14 @@
 # Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
 ARG BASE=ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 FROM ${BASE} AS build
+# Sources épinglées au commit : la construction s'arrête si l'étiquette ne mène plus à ce commit.
+# Changer de version : donner l'étiquette et le commit ensemble, ici et dans THIRD_PARTY.md.
+ARG GINAN_REPO=https://github.com/GeoscienceAustralia/ginan.git
 ARG GINAN_REF=v4.1.4
+ARG GINAN_COMMIT=5033996b279a4b128b70df9ecc6544cf0600248c
+ARG MONGOCXX_REPO=https://github.com/mongodb/mongo-cxx-driver.git
 ARG MONGOCXX_REF=r3.10.1
+ARG MONGOCXX_COMMIT=feb0ae8a4f8d8ccab0ca7a80a5e95d39590911df
 ARG BUILD_THREADS=2
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -27,13 +33,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libyaml-cpp-dev libmongoc-dev libbson-dev \
     && rm -rf /var/lib/apt/lists/*
 # Pilote C++ de MongoDB (absent des dépôts Ubuntu), contre la libmongoc du système.
-RUN git clone --depth 1 --branch ${MONGOCXX_REF} https://github.com/mongodb/mongo-cxx-driver.git /tmp/mongocxx \
+RUN git clone --depth 1 --branch ${MONGOCXX_REF} ${MONGOCXX_REPO} /tmp/mongocxx \
+    && { [ "$(git -C /tmp/mongocxx rev-parse HEAD)" = "${MONGOCXX_COMMIT}" ] \
+         || { echo "pilote MongoDB : ${MONGOCXX_REF} n'est pas le commit ${MONGOCXX_COMMIT}" >&2; exit 1; }; } \
     && cmake -S /tmp/mongocxx -B /tmp/mongocxx/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
     && cmake --build /tmp/mongocxx/build -j${BUILD_THREADS} \
     && cmake --install /tmp/mongocxx/build \
     && rm -rf /tmp/mongocxx
 WORKDIR /ginan
-RUN git clone --depth 1 --branch ${GINAN_REF} https://github.com/GeoscienceAustralia/ginan.git . \
+RUN git clone --depth 1 --branch ${GINAN_REF} ${GINAN_REPO} . \
+    && { [ "$(git rev-parse HEAD)" = "${GINAN_COMMIT}" ] \
+         || { echo "Ginan : ${GINAN_REF} n'est pas le commit ${GINAN_COMMIT}" >&2; exit 1; }; } \
     && mkdir -p src/build && cd src/build \
     && cmake -DCMAKE_BUILD_TYPE=Release -DENABLE_MONGODB=ON \
              -DENABLE_ARCHITECTURE_OPTIMISATION=OFF -DENABLE_OPTIMISATION=ON \
