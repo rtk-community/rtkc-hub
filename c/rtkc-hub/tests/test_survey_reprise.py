@@ -80,6 +80,11 @@ def parcours(service, ppp, simulation, hubctl):
         assert sql("SELECT result = '{\"conserve\":true}'::jsonb FROM abs_surveys WHERE id=3") == ['t']
         # Le levé calculé porte le pas de ses mesures : Vigie affiche alors la durée du hub telle quelle.
         assert sql("SELECT (result->>'step_s')::float = 30 AND result ? 'hours' FROM abs_surveys WHERE id=1") == ['t']
+        # Champs qui jugent la position retenue, enregistrés avec le levé (docs/hub-c/adoption-leve.md).
+        controles = sql("SELECT jsonb_array_length(result->'check_retained_enu'), jsonb_array_length(result->'check_retained_minus_last_enu'),"
+                        " (result->>'galileo_share')::float FROM abs_surveys WHERE id=1")
+        print(controles)
+        assert controles == ['3|3|1']
         # Même contrôle d'occupation et même insertion que la route de création.
         source = (Path(__file__).resolve().parents[1] / "src/sql_rust.h").read_text()
         def macro(nom):

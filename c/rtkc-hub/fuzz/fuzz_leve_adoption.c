@@ -20,7 +20,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	json_t *a = mh_leve_avis(&q, &d);
 	if (!a || (d.verdict == MH_LEVE_ACCEPTE) != (d.n == 0) || d.n > MH_LEVE_N_RAISONS)
 		abort();
-	if (d.verdict == MH_LEVE_ACCEPTE && !(q.controle && q.epoques && q.sigma))
+	if (d.verdict == MH_LEVE_ACCEPTE && !(q.controle && q.retenue && q.antenne && q.epoques && q.sigma))
 		abort();
 	if (d.n && (!json_string_length(json_object_get(a, "fr")) || !json_string_length(json_object_get(a, "en")) ||
 		    json_array_size(json_object_get(a, "reasons")) != d.n))

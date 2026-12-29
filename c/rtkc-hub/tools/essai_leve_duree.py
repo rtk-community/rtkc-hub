@@ -52,7 +52,7 @@ def main():
                 # Une époque de plus ou de moins aux bords.
                 bon = isinstance(leve['hours'], float) and abs(leve['hours'] - attendu) <= max(pas, 30) * 1.01 / 3600
                 bon &= any(f'session de {attendu:.1f} h' in x for x in leve['warnings'])
-                bon &= 'step_s' not in leve   # sortie de la commande inchangée
+                bon &= not {'step_s', 'check_retained_enu', 'check_retained_minus_last_enu', 'galileo_share'} & set(leve)   # sortie de la commande inchangée
                 echecs += not bon
                 print(f'  {"ok   " if bon else "ÉCHEC"} mesures toutes les {pas} s{", lacune de 30 min" if lacune else ""} : '
                       f'{leve["hours"]} h pour {attendu} attendues, {leve["solutions"]:.0f} solutions')

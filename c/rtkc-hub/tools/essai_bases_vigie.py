@@ -249,7 +249,8 @@ def partie_journal(h, q, admin, lecteur, proprio):
     st, _ = requete(h.port, 'PATCH', '/api/v1/bases/QVNT', {'identifier': 'Quatre-Vents'}, jeton=admin)
     verifier(st == 200 and nb() == 2, 'autre modification de la base : rien de noté')
     sid = q("INSERT INTO abs_surveys (mountpoint, ends_at, status, result) VALUES ('BRSL', now(), 'done',"
-            " '{\"check_ge_minus_g_enu\": [0.002, 0.001, 0.004], \"fixed\": 1589, \"solutions\": 2881,"
+            " '{\"check_retained_enu\": [0.002, 0.001, 0.004], \"check_retained_minus_last_enu\": [0.001, 0, 0.001],"
+            " \"antenna\": {\"name\": \"ESSAI\"}, \"check_ge_minus_g_enu\": [0.002, 0.001, 0.004], \"fixed\": 1589, \"solutions\": 2881,"
             " \"sigma_enu\": [0.001, 0.001, 0.003], \"etrf2000\": {\"arp\": [4202000.5, 181000.25, 4778000.75]},"
             " \"itrf2020\": {\"arp\": [4202000.5, 181000.25, 4778000.75]}}') RETURNING id")
     n = nb()

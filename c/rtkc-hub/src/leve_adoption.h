@@ -18,14 +18,24 @@
 /* Écart d'une base que la surveillance du hub signale d'origine comme « déplacée » (watch_config.move_warn_m,
  * 5 cm sur chaque axe). Fixe ici : relâcher la surveillance ne doit pas ouvrir l'adoption. Au-delà, refus. */
 #define MH_LEVE_REFUS_M 0.05
-/* Part d'époques exigée par la surveillance pour conclure (watch.c, 80 %). En dessous, l'opérateur confirme. */
+/* Part d'époques fixées en dessous de laquelle l'opérateur confirme : un choix prudent, pas une limite mesurée. */
 #define MH_LEVE_PART_FIXEE 0.80
+/* Le second calcul n'en est un que si Galileo sert vraiment : part des époques où il apporte au moins quatre
+ * satellites. Part inconnue (levé d'avant ce champ) : deux calculs à moins de 0,1 mm n'en font qu'un. */
+#define MH_LEVE_PART_GALILEO 0.80
+#define MH_LEVE_ECART_MIN_M 1e-4
 
 /* Une valeur négative ou NaN vaut « absente ». Une valeur infinie est au-delà de tout seuil. */
 typedef struct {
 	bool controle;		  /* second calcul fait */
-	double ecart_plan_m;	  /* écart entre les deux calculs, en plan */
+	double ecart_plan_m;	  /* écart entre les positions retenues des deux calculs, en plan */
 	double ecart_haut_m;	  /* et en hauteur, sans signe */
+	bool galileo;		  /* participation de Galileo connue */
+	double part_galileo;
+	bool retenue;		  /* les écarts portent sur la position retenue ; faux : levé d'une ancienne version */
+	double dernier_plan_m;	  /* position retenue contre dernière solution du même calcul */
+	double dernier_haut_m;
+	bool antenne;		  /* modèle d'antenne trouvé et appliqué */
 	bool epoques;		  /* nombres d'époques connus */
 	double fixees, total;
 	bool sigma;		  /* précision estimée connue */
@@ -36,9 +46,13 @@ typedef enum { MH_LEVE_ACCEPTE, MH_LEVE_A_CONFIRMER, MH_LEVE_REFUSE } mh_leve_ve
 
 typedef enum {
 	MH_LEVE_ECART_REFUS,	/* les deux calculs s'écartent au-delà de MH_LEVE_REFUS_M : refus */
+	MH_LEVE_MOYENNE_REFUS,	/* position retenue et dernière solution s'écartent au-delà de MH_LEVE_REFUS_M : refus */
 	MH_LEVE_SIGMA_REFUS,	/* précision estimée au-delà de MH_LEVE_REFUS_M : refus */
 	MH_LEVE_ECART,		/* écart au-delà de la précision attendue */
 	MH_LEVE_SANS_CONTROLE,	/* pas de second calcul indépendant */
+	MH_LEVE_MOYENNE,	/* position retenue et dernière solution : écart au-delà de la précision attendue */
+	MH_LEVE_RETENUE_INCONNUE,
+	MH_LEVE_SANS_ANTENNE,	/* pas de modèle d'antenne : hauteur incertaine de plusieurs centimètres */
 	MH_LEVE_PEU_FIXEES,	/* moins de MH_LEVE_PART_FIXEE des époques fixées */
 	MH_LEVE_FIXEES_INCONNUES,
 	MH_LEVE_SIGMA,		/* précision estimée moins bonne que la précision attendue */

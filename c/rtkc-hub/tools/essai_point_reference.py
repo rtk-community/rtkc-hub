@@ -330,11 +330,16 @@ def reglages_changes(base_url, port, jeton):
     cas('nom de la base changé (sans effet)', arp, a_l_arp, base("identifier = 'autre nom'"), 200)
 
 
-def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.001, 0.001, 0.003), **autres):
+def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.001, 0.001, 0.003), derniere=(0.001, 0, 0.002),
+                  antenne=True, **autres):
     """Résultat d'un levé comme l'écrit le calcul (survey.c), bon d'origine ; None retire la valeur."""
     d = {r: {'arp': ad.R1, 'marker': ad.R1, 'l1_pc': ad.R1} for r in ('etrf2000', 'itrf2020')}
     if ecart is not None:
-        d['check_ge_minus_g_enu'] = ecart
+        d['check_ge_minus_g_enu'] = d['check_retained_enu'] = ecart
+    if derniere is not None:
+        d['check_retained_minus_last_enu'] = derniere
+    if antenne:
+        d['antenna'] = {'name': 'ESSAIUNE        NONE'}
     if epoques is not None:
         d['fixed'], d['solutions'] = epoques
     if sigma is not None:
@@ -473,8 +478,18 @@ def leves_douteux(base_url, port, jeton):
     cas('précision absente', r(sigma=(None, None, None)), 'confirm', ['sigma_missing'])
     cas('précision de 3 cm', r(sigma=(0.001, 0.001, 0.03)), 'confirm', ['sigma_high'])
     cas('précision de 6 cm', r(sigma=(0.001, 0.001, 0.06)), 'refused', ['sigma_too_high'])
-    cas('levé d\'avant la mise à jour, sans ces valeurs', r(ecart=None, epoques=None, sigma=None), 'confirm',
-        ['check_missing', 'fixed_unknown', 'sigma_missing'])
+    cas('levé d\'avant la mise à jour, sans ces valeurs', r(ecart=None, epoques=None, sigma=None, derniere=None,
+        antenne=False), 'confirm', ['check_missing', 'retained_unknown', 'antenna_no_model', 'fixed_unknown', 'sigma_missing'])
+    # Les dernières solutions s'accordent (check_ge_minus_g_enu), pas la position retenue.
+    accord = {'check_ge_minus_g_enu': (0.001, 0.001, 0.001)}
+    cas('position retenue à 99 cm de la dernière solution', r(derniere=(0.7, 0, 0.7), **accord), 'refused', ['mean_disagrees'])
+    cas('position retenue à 3 cm de la dernière solution', r(derniere=(0, 0, 0.03), **accord), 'confirm', ['mean_differs'])
+    cas('positions retenues des deux calculs à 30 cm', r(ecart=(0.3, 0, 0), **accord), 'refused', ['solutions_disagree'])
+    cas('levé sans l\'écart des positions retenues', r(check_retained_enu=None), 'confirm', ['retained_unknown'])
+    cas('sans modèle d\'antenne', r(antenne=False), 'confirm', ['antenna_no_model'])
+    cas('deux calculs à un milliardième de mètre', r(ecart=(1e-9, 0, 0)), 'confirm', ['check_missing'])
+    cas('Galileo suivi une époque sur deux', r(galileo_share=0.5), 'confirm', ['check_missing'])
+    cas('Galileo suivi à toutes les époques', r(galileo_share=1.0), 'ok', [])
     q(base_url, 'DELETE FROM abs_surveys')
     ad.preparer_base(base_url)
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")

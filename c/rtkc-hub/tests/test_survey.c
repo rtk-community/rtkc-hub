@@ -376,6 +376,90 @@ static void antex_station(void)
 	CHECK(mh_antex_station_load(nullptr, &v, &n) == 0);
 }
 
+/* Résumé d'un calcul : `fix` solutions fixées sur 10, dernière solution au point de base plus `dz` (m) sur Z,
+ * moyenne fixée plus `mz`, `sat` satellites à chaque époque. */
+#define BX 4506727.331382301
+#define BY 315141.0745822487
+#define BZ 4487489.830222157
+static void faux_calcul(const char *d, const char *systemes, int fix, double dz, double mz, int sat)
+{
+	json_t *e = json_array();
+	for (int i = 0; i < 10; i++)
+		json_array_append_new(e, json_pack("{s:f,s:i}", "t_gps", 1.4e9 + 30.0 * i, "n_sat", sat));
+	json_t *doc = json_pack("{s:o,s:{s:i,s:i,s:{s:f,s:f,s:f,s:f,s:f,s:f,s:b},s:[f,f,f],s:n}}", "epochs", e, "summary",
+				"solutions", 10, "fixed", fix, "last", "x", BX, "y", BY, "z", BZ + dz, "sigma_e", 0.001,
+				"sigma_n", 0.001, "sigma_u", 0.003, "fixed", 1, "fixed_mean_ecef", BX, BY, BZ + mz, "antenna");
+	char p[256];
+	snprintf(p, sizeof p, "%s/%s.json", d, systemes);
+	CHECK(doc && json_dump_file(doc, p, JSON_REAL_PRECISION(17)) == 0);
+	json_decref(doc);
+}
+
+static double norme(const json_t *r, const char *cle)
+{
+	const json_t *v = json_object_get(r, cle);
+	double s = 0.0;
+	for (size_t i = 0; i < 3; i++)
+		s += num(json_array_get(v, i)) * num(json_array_get(v, i));
+	return sqrt(s); /* champ absent : NaN */
+}
+
+/* La position retenue est comparée aux dernières solutions et à celle de l'autre calcul (faux programme `post`). */
+static void position_retenue_controlee(void)
+{
+	char d[] = "/tmp/test-survey-XXXXXX", exe[64], p[128];
+	CHECK(mkdtemp(d) != nullptr);
+	snprintf(exe, sizeof exe, "%s/post", d);
+	FILE *f = fopen(exe, "w");
+	CHECK(f != nullptr);
+	if (!f)
+		return;
+	fprintf(f, "#!/bin/sh\nwhile [ $# -gt 1 ]; do case $1 in --systems) s=$2;; --json) o=$2;; esac; shift; done\n"
+		   "cp \"%s/$s.json\" \"$o\"\n", d);
+	fclose(f);
+	CHECK(chmod(exe, 0700) == 0);
+	setenv("SURVEY_DIR", d, 1);
+	mh_survey_input j = {.tag = "essai", .starts_at = {T_2026_11_02, 0}, .ends_at = {T_2026_11_02 + 300, 0}};
+	mh_survey_products prod = {.family = "essai", .kind = "final"};
+	/* fixées, moyenne et satellites de GPS + Galileo, puis de GPS seul ; écarts et part de Galileo attendus. */
+	static const struct {
+		int fix_ge;
+		double m_ge;
+		int sat_ge, fix_g;
+		double m_g;
+		int sat_g;
+		double adoptee, derniere, retenues, part;
+	} CAS[] = {
+	    {9, 0.99, 16, 9, 0.99, 8, 0.99, 0.99, 0.002, 1.0}, /* moyenne loin des deux dernières solutions */
+	    {9, 0.0, 16, 9, 0.3, 8, 0.0, 0.0, 0.3, 1.0},       /* moyennes des deux calculs éloignées */
+	    {4, 0.99, 11, 4, 0.99, 8, 0.0, 0.0, 0.002, 0.0},   /* flottant : dernière solution ; Galileo trop peu suivi */
+	    {5, 0.5, 12, 4, 0.5, 8, 0.5, 0.5, 0.498, 1.0},     /* fixé contre flottant */
+	};
+	for (size_t i = 0; i < sizeof CAS / sizeof *CAS; i++) {
+		faux_calcul(d, "G,E", CAS[i].fix_ge, 0.0, CAS[i].m_ge, CAS[i].sat_ge);
+		faux_calcul(d, "G", CAS[i].fix_g, 0.002, CAS[i].m_g + (CAS[i].m_ge == CAS[i].m_g ? 0.002 : 0.0), CAS[i].sat_g);
+		json_t *r = nullptr, *prim = nullptr;
+		char err[256] = "";
+		CHECK(mh_survey_compute(exe, &j, &prod, &r, &prim, err, sizeof err) == 0);
+		const json_t *arp = json_object_get(json_object_get(r, "itrf2020"), "arp");
+		CHECK(num(json_array_get(arp, 0)) == BX && num(json_array_get(arp, 2)) == BZ + CAS[i].adoptee);
+		CHECK(fabs(norme(r, "check_retained_minus_last_enu") - CAS[i].derniere) < 1e-6);
+		CHECK(fabs(norme(r, "check_retained_enu") - CAS[i].retenues) < 1e-6);
+		CHECK(num(json_object_get(r, "galileo_share")) == CAS[i].part);
+		/* Écart des dernières solutions : inchangé, comme dans le Rust. */
+		CHECK(fabs(norme(r, "check_ge_minus_g_enu") - 0.002) < 1e-6);
+		json_decref(r);
+		json_decref(prim);
+	}
+	unsetenv("SURVEY_DIR");
+	for (int i = 0; i < 2; i++) {
+		snprintf(p, sizeof p, "%s/%s.json", d, i ? "G" : "G,E");
+		unlink(p);
+	}
+	unlink(exe);
+	CHECK(rmdir(d) == 0);
+}
+
 int main(void)
 {
 	mh_log_off();
@@ -383,6 +467,7 @@ int main(void)
 	antenne_nulle();
 	resultat_assemble();
 	pas_des_solutions();
+	position_retenue_controlee();
 	constat_f13_produit_gzip_decompresse_sans_borne();
 	options_de_maree();
 	repli_sans_radome_signale();

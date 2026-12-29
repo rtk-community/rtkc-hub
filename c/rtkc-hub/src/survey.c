@@ -1140,27 +1140,37 @@ bool mh_survey_step(const json_t *epochs, double *step)
 	return ok;
 }
 
+/* Dernière solution d'un calcul et position qu'il retient : la moyenne des solutions fixées si la moitié au
+ * moins des solutions le sont, sinon la dernière. Faux : calcul sans solution. */
+static bool retenue(const json_t *sum, double derniere[3], double pos[3], bool *moyenne)
+{
+	const json_t *last = at(sum, "last");
+	if (!num(at(last, "x"), &derniere[0]) || !num(at(last, "y"), &derniere[1]) || !num(at(last, "z"), &derniere[2]))
+		return false;
+	double n_sol = 0.0, n_fix = 0.0, m[3];
+	if (!num(at(sum, "solutions"), &n_sol))
+		n_sol = 0.0;
+	if (!num(at(sum, "fixed"), &n_fix))
+		n_fix = 0.0;
+	*moyenne = v3(at(sum, "fixed_mean_ecef"), m) && n_sol > 0.0 && n_fix / n_sol >= 0.5;
+	memcpy(pos, *moyenne ? m : derniere, 3 * sizeof *pos);
+	return true;
+}
+
 json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p)
 {
 	const json_t *last = at(sum, "last");
-	double st[3];
-	if (!num(at(last, "x"), &st[0]) || !num(at(last, "y"), &st[1]) || !num(at(last, "z"), &st[2]))
+	double st[3], pos[3];
+	bool moyenne;
+	if (!retenue(sum, st, pos, &moyenne))
 		return nullptr;
 	double n_sol = 0.0, n_fix = 0.0;
 	if (!num(at(sum, "solutions"), &n_sol))
 		n_sol = 0.0;
 	if (!num(at(sum, "fixed"), &n_fix))
 		n_fix = 0.0;
-	double m[3], pos[3];
-	const char *solution;
-	bool moyenne = v3(at(sum, "fixed_mean_ecef"), m) && n_sol > 0.0 && n_fix / n_sol >= 0.5;
-	if (moyenne) {
-		solution = "fixée (moyenne des solutions fixées)";
-		memcpy(pos, m, sizeof pos);
-	} else {
-		solution = "flottante (estimation statique finale)";
-		memcpy(pos, st, sizeof pos);
-	}
+	const char *solution =
+	    moyenne ? "fixée (moyenne des solutions fixées)" : "flottante (estimation statique finale)";
 	double sigma[3];
 	const char *sk[3] = {"sigma_e", "sigma_n", "sigma_u"};
 	for (int k = 0; k < 3; k++)
@@ -1431,9 +1441,9 @@ static int run_capture(const char *exe, char *const argv[], bool *success, mh_bu
 	return 0;
 }
 
-/* run_post(tag, systems, base) : 0 et le résumé (json_t à libérer), ou -1 et le message. */
+/* run_post(tag, systems, base) : 0, le résumé et les époques (json_t à libérer), ou -1 et le message. */
 static int run_post(const char *exe, const char *tag, const char *systems, const char *const *base, size_t nb,
-		    json_t **summary, char *err, size_t el)
+		    json_t **summary, json_t **epochs, char *err, size_t el)
 {
 	char *sd = mh_survey_dir();
 	if (!sd) {
@@ -1529,8 +1539,43 @@ static int run_post(const char *exe, const char *tag, const char *systems, const
 	if (json_is_object(s))
 		json_object_set_new(s, "step_s", mh_survey_step(json_object_get(v, "epochs"), &pas) ? mh_cli_jf(pas) : json_null());
 	*summary = s ? json_incref(s) : json_null();
+	*epochs = json_incref(json_object_get(v, "epochs"));
 	json_decref(v);
 	return 0;
+}
+
+/* Part des solutions GPS + Galileo où Galileo apporte au moins quatre satellites de plus que le calcul GPS seul
+ * à la même époque : quatre suffisent à calculer une position. Faux : époques illisibles. */
+static bool part_galileo(const json_t *ge, const json_t *g, double *part)
+{
+	size_t n = json_array_size(ge), m = json_array_size(g), k = 0, avec = 0;
+	if (!n || !json_is_array(g))
+		return false;
+	for (size_t i = 0; i < n; i++) {
+		const json_t *e = json_array_get(ge, i);
+		double t, tg = NAN, sat, sat_g = 0.0;
+		if (!num(at(e, "t_gps"), &t) || !num(at(e, "n_sat"), &sat))
+			return false;
+		for (; k < m; k++) {
+			if (!num(at(json_array_get(g, k), "t_gps"), &tg))
+				return false;
+			if (tg >= t)
+				break;
+		}
+		if (k < m && tg == t && !num(at(json_array_get(g, k), "n_sat"), &sat_g))
+			return false;
+		avec += sat - sat_g >= 4.0;
+	}
+	*part = (double)avec / (double)n;
+	return true;
+}
+
+/* a - b (ECEF) en est, nord, haut au point b. */
+static void ecart_enu(const double a[3], const double b[3], double enu[3])
+{
+	ge_geodetic geo = ge_geodetic_from_ecef(b);
+	double s[3] = {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+	ge_geodetic_to_enu(&geo, s, enu);
 }
 
 int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_survey_products *p, json_t **result,
@@ -1539,7 +1584,7 @@ int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_surv
 	*result = *primary = nullptr;
 	mh_paths base = {0};
 	mh_paths atx = {0};
-	json_t *ge = nullptr, *g = nullptr;
+	json_t *ge = nullptr, *g = nullptr, *ge_ep = nullptr, *g_ep = nullptr;
 	int rc = -1;
 	bool oom = mh_paths_push(&base, "post") != 0;
 	for (size_t i = 0; i < inp->n_source; i++)
@@ -1580,9 +1625,9 @@ int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_surv
 		mh_cli_ioerr(ENOMEM, err, el);
 		goto out;
 	}
-	if (run_post(exe, inp->tag, "G,E", (const char *const *)base.v, base.n, &ge, err, el) != 0)
+	if (run_post(exe, inp->tag, "G,E", (const char *const *)base.v, base.n, &ge, &ge_ep, err, el) != 0)
 		goto out;
-	if (run_post(exe, inp->tag, "G", (const char *const *)base.v, base.n, &g, err, el) != 0)
+	if (run_post(exe, inp->tag, "G", (const char *const *)base.v, base.n, &g, &g_ep, err, el) != 0)
 		goto out;
 	const json_t *pco = at(at(ge, "antenna"), "pco_neu");
 	bool has_pco = json_is_object(pco);
@@ -1594,14 +1639,23 @@ int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_surv
 		snprintf(err, el, "calcul sans solution");
 		goto out;
 	}
-	double a[3] = {0}, b[3] = {0};
-	const json_t *la = at(ge, "last"), *lb = at(g, "last");
-	bool pa = num(at(la, "x"), &a[0]) && num(at(la, "y"), &a[1]) && num(at(la, "z"), &a[2]);
-	bool pb = num(at(lb, "x"), &b[0]) && num(at(lb, "y"), &b[1]) && num(at(lb, "z"), &b[2]);
+	double a[3], b[3], ra[3], rb[3], d[3];
+	bool moyenne;
+	bool pa = retenue(ge, a, ra, &moyenne), pb = retenue(g, b, rb, &moyenne);
+	/* Propres au C, pour l'adoption (docs/hub-c/adoption-leve.md) : la position retenue contre la dernière
+	 * solution du même calcul, puis contre celle de l'autre calcul. Aucun ne change la position. */
+	if (gps_only)
+		ecart_enu(rb, b, d);
+	else
+		ecart_enu(ra, a, d);
+	json_object_set_new(res, "check_retained_minus_last_enu", mh_cli_jv(d, 3));
+	double part;
+	if (part_galileo(ge_ep, g_ep, &part))
+		json_object_set_new(res, "galileo_share", mh_cli_jf(part));
 	if (pa && pb) {
-		ge_geodetic geo = ge_geodetic_from_ecef(b);
-		double s[3] = {a[0] - b[0], a[1] - b[1], a[2] - b[2]}, d[3];
-		ge_geodetic_to_enu(&geo, s, d);
+		ecart_enu(ra, rb, d);
+		json_object_set_new(res, "check_retained_enu", mh_cli_jv(d, 3));
+		ecart_enu(a, b, d);
 		json_object_set_new(res, "systems", json_string(gps_only ? "GPS" : "GPS + Galileo"));
 		json_object_set_new(res, "check_ge_minus_g_enu", mh_cli_jv(d, 3));
 		json_t *w = json_object_get(res, "warnings");
@@ -1633,7 +1687,16 @@ int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_surv
 out:
 	json_decref(ge);
 	json_decref(g);
+	json_decref(ge_ep);
+	json_decref(g_ep);
 	mh_paths_free(&base);
 	mh_paths_free(&atx);
 	return rc;
+}
+
+void mh_survey_sans_propres(json_t *result)
+{
+	json_object_del(result, "check_retained_enu");
+	json_object_del(result, "check_retained_minus_last_enu");
+	json_object_del(result, "galileo_share");
 }

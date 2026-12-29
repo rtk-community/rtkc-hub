@@ -415,6 +415,8 @@ static int survey_cli(int argc, char **a, char *err, size_t el)
 	exe[xl] = '\0';
 	if (mh_survey_compute(exe, &inp, &pr, &result, &primary, err, el) != 0)
 		goto out;
+	/* Sortie de la commande inchangée, comparée à celle du Rust. */
+	mh_survey_sans_propres(result);
 	mh_buf t;
 	mh_buf_init(&t, SIZE_MAX / 4);
 	if (mh_json_dump_pretty(result, &t) != 0) {

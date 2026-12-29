@@ -2405,13 +2405,16 @@ def ecart_c_journal(st, db, rep, req, rg):
 
 def ecart_c_champs(rep, req, rg):
     """Réponse du hub C : retire les champs déclarés dans ecarts_c.json (même méthode, chemin et
-    valeur), et dit lesquels. Le pointeur est à un seul niveau sous /corps."""
+    valeur ; « requetes » : ces requêtes nommées seulement), et dit lesquels. Le pointeur est à un
+    seul niveau sous /corps."""
     dits = []
     corps = rep.get('corps')
     if not isinstance(corps, dict):
         return dits
     for e in rg.get('ecarts_c_champs', ()):
         if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
+            continue
+        if 'requetes' in e and req.get('nom') not in e['requetes']:
             continue
         k = e['pointeur'].strip('/')
         if k in corps and corps[k] == e['valeur']:
