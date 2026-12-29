@@ -1105,7 +1105,10 @@ static int place_refusee(mh_db *db, bool file, const char *ip, const char *cle)
 	if (mh_db_ok(k) && PQntuples(k) == 1) {
 		policy_t p;
 		policy_load(db, &p);
-		mh_place_refus x = mh_place_libre(mh_places_compter(r, ip), p.max_pending, p.max_pending_per_ip, mh_db_bool(k, 0, 0));
+		mh_places places = mh_places_compter(r, ip);
+		/* Dans la file, la clé est prouvée et n'a qu'une demande (SQL_LIAISON_REMPLACER). */
+		places.cle = file ? 0 : strtoll(PQgetvalue(k, 0, 1), nullptr, 10);
+		mh_place_refus x = mh_place_libre(places, p.max_pending, p.max_pending_per_ip, mh_db_bool(k, 0, 0));
 		policy_free(&p);
 		rc = x != MH_PLACE_LIBRE;
 	}

@@ -99,11 +99,12 @@ def main():
                 actuel = gestion('pairing/auto')[1]['policy']
                 return gestion('pairing/auto', dict(actuel, **r), 'PUT')
 
-            # Station reliée avant l'affluence.
-            s, etat, ident = demander('Ancienne', 'ANCIENNE', '127.0.9.1')
-            verifier((s, etat) == (200, 'pending'), 'première demande : en attente')
-            verifier(gestion(f'pairing/{ident}/accept', {'mountpoint': 'ANCIENNE', 'create': True})[0] == 200, 'accord donné')
-            verifier(station('Ancienne', f'/api/v1/pairing/{ident}/confirm', {}, '127.0.9.1')[0] == 200, 'Station reliée')
+            # Stations reliées avant l'affluence.
+            for nom in ('Ancienne', 'Reliee'):
+                s, etat, ident = demander(nom, nom.upper(), '127.0.9.1')
+                verifier((s, etat) == (200, 'pending'), f'{nom}, première demande : en attente')
+                verifier(gestion(f'pairing/{ident}/accept', {'mountpoint': nom.upper(), 'create': True})[0] == 200, f'{nom} : accord donné')
+                verifier(station(nom, f'/api/v1/pairing/{ident}/confirm', {}, '127.0.9.1')[0] == 200, f'{nom} : Station reliée')
 
             # Les ouvertures d'un seul réseau n'empêchent plus les autres.
             remplir('opened', 10, '192.0.2')
@@ -116,6 +117,18 @@ def main():
             for i in range(3):
                 verifier(ouvrir(f'Meme{i}', 'MEME', '127.0.4.1')[0] == 201, f'demande {i + 1} de la même adresse')
             verifier(ouvrir('Meme3', 'MEME', '127.0.4.1')[0] == 429, 'quatrième demande de la même adresse : refusée')
+            vider()
+
+            # Station déjà reliée : ni l'adresse ni le réseau ne comptent, mais sa clé a sa propre limite.
+            remplir('opened', 50, '127.0.16')
+            for i in range(3):
+                verifier(ouvrir('Ancienne', 'ANCIENNE', '127.0.16.210')[0] == 201, f'Station reliée : demande ouverte {i + 1} sur 3')
+            s, _, delai, _ = ouvrir('Ancienne', 'ANCIENNE', '127.0.14.1')
+            verifier(s == 429 and int(delai) > 0, 'Station reliée : la quatrième attend, même d\'une autre adresse')
+            verifier(ouvrir('Reliee', 'RELIEE', '127.0.16.210')[0] == 201, 'une autre Station reliée passe encore')
+            verifier(ouvrir('Inconnue', 'INCO', '127.0.15.1')[0] == 201, 'une Station inconnue passe encore')
+            sql("UPDATE pairing_requests SET reveal_before=now() WHERE state='opened'")
+            verifier(ouvrir('Ancienne', 'ANCIENNE', '127.0.16.210')[0] == 201, 'demandes échues : la Station reliée repasse')
             vider()
 
             # Même partage pour les demandes révélées, qui attendent un accord.

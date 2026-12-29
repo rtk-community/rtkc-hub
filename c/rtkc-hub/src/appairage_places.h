@@ -25,6 +25,7 @@ NODISCARD mh_proche mh_adresses_proches(const char *a, const char *b);
 
 typedef struct {
 	int64_t tout, adresse, reseau;
+	int64_t cle; /* de la même clé de Station ; rempli par l'appelant */
 } mh_places;
 
 /* Lignes (peer_ip, nombre) d'un relevé groupé par adresse. */
@@ -37,11 +38,13 @@ typedef enum {
 	MH_PLACE_LIBRE = 0,
 	MH_PLACE_ADRESSE,
 	MH_PLACE_RESEAU,
+	MH_PLACE_CLE,
 	MH_PLACE_TOUT,
 } mh_place_refus;
 
 /* Une demande de plus est-elle possible ? `connue` : Station déjà reliée à ce hub. Elle n'est comptée ni par adresse ni par
- * réseau et dispose de places en plus (un dixième de `tout`), que les autres demandes ne prennent pas. */
+ * réseau, mais par clé (`p.cle`, au plus `par_adresse`) : à l'ouverture, la clé est annoncée, pas encore prouvée par une
+ * signature. Elle dispose de places en plus (un dixième de `tout`), que les autres demandes ne prennent pas. */
 NODISCARD mh_place_refus mh_place_libre(mh_places p, int64_t tout, int64_t par_adresse, bool connue);
 
 #endif

@@ -67,15 +67,20 @@ static void places(void)
 {
 	VERIFIER(mh_places_reseau(100, 3) == 50 && mh_places_reseau(10, 3) == 5 && mh_places_reseau(1, 3) == 3);
 	VERIFIER(mh_place_libre((mh_places){0}, 100, 3, false) == MH_PLACE_LIBRE);
-	VERIFIER(mh_place_libre((mh_places){99, 2, 49}, 100, 3, false) == MH_PLACE_LIBRE);
-	VERIFIER(mh_place_libre((mh_places){3, 3, 3}, 100, 3, false) == MH_PLACE_ADRESSE);
-	VERIFIER(mh_place_libre((mh_places){50, 0, 50}, 100, 3, false) == MH_PLACE_RESEAU);
-	VERIFIER(mh_place_libre((mh_places){50, 0, 0}, 100, 3, false) == MH_PLACE_LIBRE);
-	VERIFIER(mh_place_libre((mh_places){100, 0, 0}, 100, 3, false) == MH_PLACE_TOUT);
+	VERIFIER(mh_place_libre((mh_places){99, 2, 49, 0}, 100, 3, false) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){3, 3, 3, 0}, 100, 3, false) == MH_PLACE_ADRESSE);
+	VERIFIER(mh_place_libre((mh_places){50, 0, 50, 0}, 100, 3, false) == MH_PLACE_RESEAU);
+	VERIFIER(mh_place_libre((mh_places){50, 0, 0, 0}, 100, 3, false) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){100, 0, 0, 0}, 100, 3, false) == MH_PLACE_TOUT);
 	/* Station déjà reliée : dix places de plus, sans compte par adresse ni par réseau. */
-	VERIFIER(mh_place_libre((mh_places){100, 3, 50}, 100, 3, true) == MH_PLACE_LIBRE);
-	VERIFIER(mh_place_libre((mh_places){109, 3, 50}, 100, 3, true) == MH_PLACE_LIBRE);
-	VERIFIER(mh_place_libre((mh_places){110, 0, 0}, 100, 3, true) == MH_PLACE_TOUT);
+	VERIFIER(mh_place_libre((mh_places){100, 3, 50, 0}, 100, 3, true) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){109, 3, 50, 0}, 100, 3, true) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){110, 0, 0, 0}, 100, 3, true) == MH_PLACE_TOUT);
+	/* Mais pas plus de demandes ouvertes pour sa clé que pour une adresse. */
+	VERIFIER(mh_place_libre((mh_places){.tout = 2, .cle = 2}, 100, 3, true) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 3, .cle = 3}, 100, 3, true) == MH_PLACE_CLE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 1, .cle = 1}, 100, 1, true) == MH_PLACE_CLE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 3, .cle = 3}, 100, 3, false) == MH_PLACE_LIBRE);
 }
 
 int main(void)
