@@ -615,3 +615,18 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
   .app.pages-hub .sauv-nuits li>div button{flex:1}
   .app.pages-hub .sauv-nuits li>span{margin-left:auto}
 }
+
+/* Système, mises à jour : programmes utilisés ; sur téléphone, une fiche par programme. */
+.app .main .programmes :is(th,td){white-space:normal;padding:10px 12px}
+.app .programmes a{display:inline-block;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.app .programmes small{font:13px Verdana,Geneva,'DejaVu Sans',sans-serif;color:var(--mut)}
+@container(max-width:700px){
+  .app .programmes :is(table,tbody){display:block;width:100%}
+  .app .programmes thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .app .programmes tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-top:1px solid var(--line)}
+  .app .main .programmes td{grid-column:1/-1;padding:0;max-width:none;border:0}
+  .app .main .programmes td:first-child{grid-area:1/1}
+  .app .main .programmes td:nth-child(4){grid-area:1/2}
+  .app .programmes td:is(:nth-child(3),:last-child):before{content:attr(data-libelle) " · ";font:13px Verdana,Geneva,'DejaVu Sans',sans-serif;color:var(--mut)}
+  .app .programmes a{padding:6px 0}
+}

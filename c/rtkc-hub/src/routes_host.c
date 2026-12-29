@@ -22,6 +22,7 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "planif.h"
+#include "programmes.h"
 #include "query.h"
 #include "sauvegarde.h"
 #include "sql_rust.h"
@@ -497,6 +498,7 @@ void mh_h_host_get(mh_ctx *c)
 		mh_host_codes(sug);
 	else if (last)
 		mh_host_sans_detail_c(last);
+	mh_programmes_vue(state, now); /* propre au C : programmes extérieurs, valeurs contrôlées */
 	/* stale : relevé de plus de 120 s (num_seconds), ou absent, ou date illisible */
 	bool stale = true;
 	const json_t *a = at(last, "at");

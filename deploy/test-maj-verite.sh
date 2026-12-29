@@ -31,6 +31,10 @@ mkdir -p "$t/bin" "$t/etat"
 cat > "$t/bin/docker" <<'EOS'
 #!/usr/bin/env bash
 echo "docker $*" >> "$ESSAI/appels"
+if [ -e "$ESSAI/recherche" ]; then
+  printf '%q ' "$@" >> "$ESSAI/recherche"
+  printf '\n' >> "$ESSAI/recherche"
+fi
 case "$*" in
   *pg_dump*)
     [ -e "$ESSAI/etat/base-tronquee" ] && { echo "-- base factice"; exit 0; }
@@ -225,11 +229,17 @@ f = lambda d: d.strftime('%Y-%m-%dT%H:%M:%SZ')
 json.dump({'action': 'hub-check', 'id': t.strftime('%Y-%m-%dT%H:%M:%S.%fZ'), 'requested_at': f(t),
            'not_after': f(t + datetime.timedelta(minutes=10)), 'requested_by': 'essai'}, open(sys.argv[1], 'w'))
 EOS
-rm "$I/data/host/updates.json"; : > "$t/appels"
+rm "$I/data/host/updates.json"; : > "$t/appels"; : > "$t/recherche"
 HUB_DIR="$I" bash "$I/deploy/host/rtkc-hub-host.sh" > "$t/sortie" 2>&1
 verifier '[ -s "$I/data/host/hub-check-done" ] && [ "$(etat_version v9.0.1)" = disponible ]' "recherche : la version est trouvée, l'agent est prévenu"
 verifier 'cmp -s "$t/resultat" "$I/data/host/action-result.json"' "recherche : le compte rendu de la dernière action est gardé"
-verifier '[ "$(tete "$I/.git")" = "$avant" ] && ! grep -q "docker" "$t/appels"' "recherche : rien n'est installé"
+# Sans conteneur ni fichier Compose dans cette copie, le relevé ne peut faire
+# qu'une seule lecture. Comparer tous les arguments, dans l'ordre et sans ajout.
+printf '%s \n' 'ps -aq --no-trunc --filter label=com.docker.compose.service' > "$t/lecture"
+verifier '[ "$(tete "$I/.git")" = "$avant" ] && cmp -s "$t/lecture" "$t/recherche"' "recherche : rien n'est installé"
+printf '%s\n' 'compose up -d' >> "$t/recherche"
+verifier '! cmp -s "$t/lecture" "$t/recherche"' "recherche : même une commande ajoutée après la lecture est refusée"
+rm "$t/recherche"
 demander hub-update@v9.0.1
 verifier '[ "$(lire action-result.json ok)" = true ] && [ "$(lire action-result.json action)" = "\"hub-update@v9.0.1\"" ]' "version précise : installée"
 verifier '[ "$(tete "$I/.git")" = "$V1" ] && [ "$V1" != "$(tete "$t/origine.git")" ] && grep -q "compose build" "$t/appels"' "exactement l'étiquette, alors que main est plus loin"

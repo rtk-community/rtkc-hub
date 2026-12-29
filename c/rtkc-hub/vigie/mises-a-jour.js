@@ -13,6 +13,8 @@
 //   Un seul bouton principal : « Reprendre » après une mise à jour coupée ou ratée (Vigie.maj, lue par la
 //   coquille), sinon « Mettre à jour », qui installe exactement la version montrée. Le dernier code de la branche
 //   suivie, publié ou non, est dans le volet « Avancé », et bien visible tant qu'aucune version n'est publiée.
+//   « Programmes utilisés » : updates.programs de GET /api/v1/host, relevé par la machine (deploy/host/programmes.py)
+//   et contrôlé par le hub (src/programmes.c) ; ce qui n'est pas su s'écrit « inconnue ».
 // Partie ajoutée, avec ses éléments (onglet « Bases › Mises à jour » d'origine) : tableau des versions
 // publiées (binaire et manifeste signé à télécharger, retrait), publication d'une version, changement
 // de clé de publication, tableau des plans de déploiement et leur détail (annuler, reprendre).
@@ -485,6 +487,62 @@
     return '<section class="p c7">' + tete + c + S.annonce("stations") + "</section>";
   }
 
+  // Programmes extérieurs : nom, adresse du projet, rôle.
+  var PROGRAMMES = {
+    postgresql: ["PostgreSQL", "https://www.postgresql.org/", { fr: "base de données du hub", en: "hub database" }],
+    mongodb: ["MongoDB", "https://www.mongodb.com/", { fr: "base de données de Ginan", en: "Ginan database" }],
+    ginan: ["Ginan", "https://github.com/GeoscienceAustralia/ginan", { fr: "corrections SSR régionales", en: "regional SSR corrections" }],
+    "open-meteo": ["Open-Meteo", "https://open-meteo.com/", { fr: "météo des bases", en: "weather at the bases" }],
+    nginx: ["nginx", "https://nginx.org/", { fr: "accès public chiffré", en: "encrypted public access" }],
+    certbot: ["Certbot", "https://certbot.eff.org/", { fr: "certificat de l’accès public", en: "public access certificate" }],
+    vbsd: ["vbsd", "https://github.com/philippebourcier/millipede-vbs-service", { fr: "base virtuelle (VBS)", en: "virtual base (VBS)" }],
+    mrtklib: ["MRTKLIB", "https://github.com/h-shiono/MRTKLIB", { fr: "calculs de vbsd", en: "vbsd computations" }]
+  };
+  var TP = {
+    fr: { titre: "Programmes utilisés", th: ["Programme", "Rôle", "Version", "État", "Mis à jour par"],
+      debian: { oui: "Debian installe seul ses correctifs de sécurité.",
+        non: "Sur cette machine, Debian n’installe pas seul ses correctifs de sécurité : un administrateur les installe avec « Mettre à jour le système ».",
+        inconnu: "On ne sait pas si Debian installe seul ses correctifs de sécurité sur cette machine." },
+      regle: "La dernière colonne indique comment chaque programme est mis à jour. Une image locale peut conserver une version plus ancienne.",
+      paquets: function (n) { return n + (n > 1 ? " paquets de Debian à mettre à jour." : " paquet de Debian à mettre à jour."); }, redem: "La machine attend un redémarrage.",
+      on: "Allumé", idle: "Au repos", off: "Éteint", paused: "En pause", restarting: "Redémarrage en cours", etatInconnu: "inconnu", inconnue: "inconnue", prevue: "prévue",
+      par: { hub: "une version du hub", image: "l’image locale", setting: "le réglage .env de cette machine" },
+      notePrevue: "« Prévue » : version retenue par le hub installé ; le programme est éteint ou ne donne pas la sienne.",
+      noteRepos: "« Au repos » : le programme est prêt, son calcul ne tourne pas.",
+      absent: "La machine n’a pas envoyé le relevé des programmes. Il arrive en général moins de 20 minutes après la mise à jour du hub.",
+      ancien: function (q) { return "Dernier relevé : " + q + ". Il est trop ancien pour dire ce qui tourne maintenant."; } },
+    en: { titre: "Programs in use", th: ["Program", "Role", "Version", "State", "Updated by"],
+      debian: { oui: "Debian installs its security fixes on its own.",
+        non: "On this machine, Debian does not install its security fixes on its own: an administrator installs them with “Update the system”.",
+        inconnu: "It is not known whether Debian installs its security fixes on its own on this machine." },
+      regle: "The last column shows how each program is updated. A local image may keep an older version.",
+      paquets: function (n) { return n + (n > 1 ? " Debian packages to update." : " Debian package to update."); }, redem: "The machine is waiting for a restart.",
+      on: "On", idle: "Idle", off: "Off", paused: "Paused", restarting: "Restarting", etatInconnu: "unknown", inconnue: "unknown", prevue: "planned",
+      par: { hub: "a hub version", image: "the local image", setting: "this machine’s .env setting" },
+      notePrevue: "“Planned”: version set by the installed hub; the program is off or does not state its own.",
+      noteRepos: "“Idle”: the program is ready, its computation is not running.",
+      absent: "The machine has not sent the list of programs. It usually arrives within 20 minutes of the hub update.",
+      ancien: function (q) { return "Last report: " + q + ". It is too old to tell what is running now."; } }
+  };
+  function programmesPanneau(d, lg) {
+    var esc = Vigie.esc, t = TP[lg], up = d.host && d.host.state && d.host.state.updates || {}, r = up.programs;
+    var p = function (s, couleur) { return '<p style="margin:0 0 8px;font-size:13.5px;line-height:1.5;color:' + (couleur || "var(--ink2)") + '">' + s + "</p>"; };
+    if (!r || !Array.isArray(r.items)) { return S.panneau("c12 programmes", "puce", t.titre, "", p(t.regle) + p(t.absent)); }
+    var debian = r.stale || typeof r.debian_auto !== "boolean" ? "inconnu" : r.debian_auto ? "oui" : "non", prevue = false, repos = false;
+    var c = p(t.debian[debian] + " " + t.regle), reste = (up.apt_count > 0 ? [t.paquets(up.apt_count)] : []).concat(up.reboot_required ? [t.redem] : []);
+    if (reste.length) { c += p(reste.join(" "), "var(--warnt)"); }
+    if (r.stale) { c += p(t.ancien(S.dateHeure(up.at, lg)), "var(--warnt)"); }
+    var lignes = r.items.filter(function (i) { return PROGRAMMES[i.id]; }).map(function (i) {
+      var q = PROGRAMMES[i.id], e = r.stale ? null : i.state, plan = i.version && i.source !== "running" && i.source !== "container";
+      prevue = prevue || plan; repos = repos || e === "idle";
+      return '<tr data-programme="' + i.id + '"><td><a href="' + q[1] + '" target="_blank" rel="noopener noreferrer">' + q[0] + "</a></td><td>" + q[2][lg] + '</td><td class="m" data-libelle="' + t.th[2] + '">' +
+        (i.version ? (/^[0-9a-f]{12}$/.test(i.version) ? "commit " : "") + esc(i.version) + (plan ? " <small>" + t.prevue + "</small>" : "") : t.inconnue) +
+        '</td><td data-libelle="' + t.th[3] + '">' + S.etat(e === "on" ? "ok" : "mut", t[e] || t.etatInconnu) + '</td><td data-libelle="' + t.th[4] + '">' + (t.par[i.by] || t.etatInconnu) + "</td></tr>";
+    });
+    var notes = (prevue ? [t.notePrevue] : []).concat(repos ? [t.noteRepos] : []);
+    return S.panneau("c12 programmes", "puce", t.titre, "", c + tableau(t.th, lignes, 0) + (notes.length ? '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + notes.join(" ") + "</p>" : ""));
+  }
+
   function versionsPanneau(d, lg, x) {
     var esc = Vigie.esc, r = d.rel;
     if (!r || r.erreur) { return ""; }
@@ -517,8 +575,8 @@
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
-    // Versions publiées et plans de déploiement (ajout) : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
-    return S.enTete(x.titre, x.desc, "") + '<div class="g">' + hubPanneau(d, lg, x) + stationsPanneau(d, lg, x) + "</div>" + S.ajouts(versionsPanneau(d, lg, x) + plansPanneau(d, lg, x));
+    // Programmes utilisés, versions publiées et plans de déploiement (ajout) : partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->, protocole de comparaison v2).
+    return S.enTete(x.titre, x.desc, "") + '<div class="g">' + hubPanneau(d, lg, x) + stationsPanneau(d, lg, x) + "</div>" + S.ajouts(programmesPanneau(d, lg) + versionsPanneau(d, lg, x) + plansPanneau(d, lg, x));
   }
 
   function charger(api) {
