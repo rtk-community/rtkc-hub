@@ -127,7 +127,7 @@ depuis la configuration réelle (`.env`, `station.toml`) et régénérées quand
 | Machine | Ouvert | Depuis |
 | --- | --- | --- |
 | Hub | SSH (port de sshd) ; administration (80) | réseau local déclaré |
-| Hub | HTTPS des stations (8443), caster (2101) | réseau local et tunnel WireGuard (caster : internet seulement si l'installation l'a demandé) |
+| Hub | HTTPS des stations (8443), caster (2101) | réseau local et tunnel WireGuard ; internet seulement si l'installation l'a demandé, comme sur un serveur loué (`PARE_FEU_CASTER_INTERNET=1`, `PARE_FEU_TLS_INTERNET=1` ; 8443 y refuse les comptes hors du tunnel) |
 | Hub | WireGuard (UDP 51820) | partout (c'est son rôle) |
 | Station | SSH, interface (8080), sorties locales configurées (5016…), relais du récepteur (8091), SNMP s'il est réglé | réseau local déclaré (l'interface aussi par le tunnel du hub) |
 
@@ -228,6 +228,11 @@ demande arrive **tout de suite**, sans recharger : pastille avec le nombre de de
 Appairages › Demandes** montre la fiche de chaque demande : nom de la Station, récepteurs,
 position approchée, adresse, logiciel et nom de base proposé.
 
+L'adresse à taper dans la Station est affichée dans **Bases › Appairages** (« Adresse à donner aux
+Stations »). Avec une Station 1.0.0-rc.2 ou plus ancienne, si le port affiché n'est pas 8443, tapez
+cette adresse avec `https://` devant (par exemple `https://192.0.2.10:9443`). Sinon, la Station
+affiche qu'aucun Hub ne répond.
+
 - Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
   utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
   qui est archivée ou en quarantaine, suivez le lien vers la fiche et réactivez-la avant
@@ -305,6 +310,14 @@ actions groupées.
   stable, si le suivi PPP ou le contrôle RTK est actif. Le hub ne vide jamais NEAR de lui-même : si trop
   de bases semblent bouger, il ouvre une alerte et vous laisse décider.
 - Une base **à valider** est déjà donnée par NEAR, et sa position n'est pas encore surveillée. La mettre en quarantaine la coupe pour tout le monde.
+- Une base acceptée à l'appairage est mise en service dès sa première position. On peut alors la demander
+  par son nom, mais elle n'est **pas encore dans NEAR : position à contrôler**. Vérifiez sa position, puis
+  touchez **Position contrôlée : faire entrer dans NEAR** sur sa fiche. Si son suivi PPP ou son contrôle RTK
+  est allumé, elle y entre seule après une heure de position stable.
+- Une base dont le propriétaire a donné la position avant qu'elle n'émette son message 1005 est marquée
+  **position à contrôler** : on peut la demander par son nom, mais NEAR ne la donne pas. Elle y entre seule
+  quand la 1005 est à 500 m au plus de cette position, ou quand un opérateur allume **Servie par NEAR**. Un
+  propriétaire ne peut pas placer sa base à plus de 500 m de sa 1005 ; un opérateur, si.
 - S'il ne reste aucune base à donner à un rover, l'envoi s'arrête ; il reprend seul quand une base revient.
 - Quand **tout le réseau est réservé** aux comptes, NEAR ne donne à un compte que les bases de sa liste. Un
   compte qui n'a que `NEAR` ne reçoit rien : lui ajouter ses bases, ou lui donner toutes les bases. La page

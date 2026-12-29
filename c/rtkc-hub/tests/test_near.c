@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * NEAR base par base (src/near.c, propre au hub C), partie pure : motif (80 caractères, blancs,
- * contrôles, UTF-8), garde-fou « trop d'antennes déplacées à la fois », avance et droits lus dans caster.yaml,
+ * contrôles, UTF-8), garde-fou « trop d'antennes déplacées à la fois », écart entre deux positions, avance et droits lus dans caster.yaml,
  * et aperçu : avance de 480 et 520 m, égalité, rover sans position, plus aucune base, situation non
  * retrouvée, compte limité à une liste, distance d'alerte, méridien 180°, 10 000 bases et 10 000 rovers.
  */
@@ -85,6 +85,23 @@ static void part(void)
 	CHECK(!mh_near_viderait(50, 100));
 	CHECK(mh_near_viderait(51, 100));
 	CHECK(mh_near_viderait(SIZE_MAX, SIZE_MAX));
+}
+
+/* Position donnée par un propriétaire : 500 m au plus de la 1005, 180e méridien et pôles compris. */
+static void ecart(void)
+{
+	double k = KM / 1000.0;
+	CHECK(mh_near_ecart_m(48.58, 7.75, 48.58, 7.75) == 0.0);
+	CHECK(fabs(mh_near_ecart_m(48.58, 7.75, 48.58 + 499.0 * k, 7.75) - 499.0) < 0.01);
+	CHECK(fabs(mh_near_ecart_m(48.58, 7.75, 48.58 + 501.0 * k, 7.75) - 501.0) < 0.01);
+	CHECK(fabs(mh_near_ecart_m(60.0, 7.75, 60.0, 7.75 + 800.0 * k) - 400.0) < 0.01);
+	CHECK(fabs(mh_near_ecart_m(0.0, 179.999, 0.0, -179.999) - 222.4) < 0.1);
+	CHECK(mh_near_ecart_m(12.0, 180.0, 12.0, -180.0) < 0.01);
+	CHECK(mh_near_ecart_m(90.0, 0.0, 90.0, 137.0) < 0.01);
+	CHECK(fabs(mh_near_ecart_m(-89.999, 10.0, -89.999, -170.0) - 222.4) < 0.1);
+	CHECK(fabs(mh_near_ecart_m(43.6, 1.44, 48.58, 7.75) - 735000.0) < 20000.0);
+	CHECK(fabs(mh_near_ecart_m(0.0, 0.0, 0.0, 180.0) - 20015087.0) < 1.0);
+	CHECK(!(mh_near_ecart_m(NAN, 0.0, 0.0, 0.0) <= MH_NEAR_PROPRIETAIRE_M));
 }
 
 static double av(const char *s) { return mh_near_avance(s, strlen(s)); }
@@ -280,6 +297,7 @@ int main(void)
 	reglage_general();
 	motifs();
 	part();
+	ecart();
 	avance();
 	apercu();
 	grand();

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Vérification de bout en bout, étape 3, premier volet : la Station AUTONOME.
 
-Décision du propriétaire (29/11/2026) : la Station C seule, sans hub ni caster d'origine, comparée
-à la Station Rust dans les mêmes conditions. Les deux Stations tournent côte à côte dans l'espace
-réseau privé de verif_cadre.py : il n'y existe AUCUN hub, et rien ne peut sortir de la machine.
+La Station C seule, sans hub ni caster d'origine. Deux passages de la même Station tournent côte à côte dans
+l'espace réseau privé de verif_cadre.py : il n'y existe AUCUN hub, et rien ne peut sortir de la machine.
 
-    python3 -I tools/verif_station.py autonome --rust …/rtkc-station --c …/rtkc-station [--temoin]
+    python3 -I tools/verif_station.py autonome --c …/rtkc-station
 
-Trois configurations, la même pour les deux Stations (ports à part) :
+Trois configurations, la même pour les deux passages (ports à part) :
   - « sans hub » : aucune liaison `[[hub]]` ;
   - « hub injoignable » : une liaison `[[hub]]` vers une adresse où rien n'écoute (jeton et AC
     présents) : la Station doit démarrer et diffuser quand même, sans attendre le hub ;
@@ -17,18 +16,19 @@ et sort : un serveur TCP local, un caster NTRIP local, une source NTRIP vers un 
 (faux caster du pilote sur 127.0.0.1), des fichiers RTCM horaires et du RINEX.
 
 Vérifié sur CHAQUE Station : prête en moins de 15 s ; interface locale qui répond (état, réglages,
-premier mot de passe) ; chaque sortie reçoit le flux ; arrêt propre. Comparé entre les deux :
-réponses de l'interface, octets de chaque sortie, fichiers écrits.
+premier mot de passe) ; chaque sortie reçoit le flux ; arrêt propre. Comparé entre les deux passages, pour que la
+Station rende toujours la même chose : réponses de l'interface, octets de chaque sortie, fichiers écrits.
 
-Variante « Station C seule » (`--station-c-seule`, `make verif-station-autonome-c`) : la Station C
-des deux côtés, deux passages identiques comparés entre eux. Preuve de référence depuis la décision
-du propriétaire du 16/12/2026 (la Station passe sans Rust) : chaque contrôle de chaque Station reste
-fait ; la comparaison ne mesure plus la parité avec le Rust (dernier résultat contre la Station Rust
-: c_port/docs/station-parite-instantane.md) mais la constance de la Station C d'un passage à
-l'autre.
+L'état de l'horloge ne dépend pas de la machine d'essai : la Station C ne date et ne publie ses RINEX
+qu'une fois l'heure sûre, et une machine sans serveur de temps la dit « pas sûre ». Le pilote donne
+donc l'état lui-même par ST_HORLOGE_ETAT, prévu par la Station pour ses essais (son
+c_port/include/station/st_horloge.h, `st_horloge_etat_noyau`) : « synchro » pour les trois
+configurations. Une quatrième, « heure pas sûre », sur chaque Station C : rien n'est publié, chaque trame
+attend sur disque ; relancée l'heure sûre, la Station publie les mêmes observations que si elle l'avait
+toujours été.
 
-La Station n'a pas de sortie NMEA (ni en Rust ni en C : c'est une sortie du rover) ; le pilote le
-vérifie en demandant une sortie « nmea », que les deux doivent refuser de la même façon.
+La Station n'a pas de sortie NMEA (c'est une sortie du rover) ; le pilote le vérifie en demandant une sortie
+« nmea », qu'elle doit refuser.
 """
 import argparse
 import base64
@@ -42,18 +42,22 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path[:0] = [str(ICI.parent / 'banc'), str(ICI)]
 MDP = 'mot de passe de la page locale'
 PRET_S = 15
+# La Station attend une heure sûre avant de se relier au hub ou de dater un RINEX. Une machine d'essai
+# sans serveur de temps est à l'heure, mais son noyau ne le dit pas : le dire à sa place.
+HORLOGE = {'ST_HORLOGE_ETAT': 'synchro'}
 
 
 def port_libre():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1', 0))
-        return s.getsockname()[1]
+    """Port du banc : jamais donné deux fois, et jamais pris par le système entre-temps."""
+    import banc
+    return banc.port_libre()
 
 
 class Ecoute(threading.Thread):
@@ -302,24 +306,6 @@ VOLATILES = {'requests', 'mem_available_mb', 'load1'}
 DATE = re.compile(rb'\d{8} \d{6} (UTC|LCL)')
 
 
-def tout_pro_ramene(a, b, est_c):
-    """Réponse de /api/settings du côté C, ramenée à celle du Rust pour les seules clés des écarts
-    voulus T1, T3, T6, T7 (vérifiées à part sur chaque Station C), quand un seul des deux côtés est
-    la Station C ; tout le reste est comparé tel quel."""
-    if est_c['rust'] == est_c['c'] or not (isinstance(a, (list, tuple)) and isinstance(b, (list, tuple))):
-        return b
-    ra, rb = a[1], b[1]
-    if not (isinstance(ra, dict) and isinstance(rb, dict)):
-        return b
-    rb = dict(rb)
-    for k in ('mode', 'max_outputs', 'auto_receivers', 'mode_setting'):
-        if k in ra:
-            rb[k] = ra[k]
-        else:
-            rb.pop(k, None)
-    return (b[0], rb) + tuple(b[2:])
-
-
 def fichiers(d):
     """Fichiers écrits par la Station (archives RTCM, RINEX), comme le banc des chaînes : dates des
     lignes de programme du RINEX masquées, fichiers .gz comparés décompressés."""
@@ -340,11 +326,39 @@ def fichiers(d):
     return out
 
 
-def simuler(mh_gnss, d, n, qcs, par_epoque=False):
+def trames_en_attente(d):
+    """Trames gardées par la Station C tant que l'heure n'est pas sûre (`rinex/.attente-<démarrage>.rtcm`,
+    format décrit par c_port/station-rinex/src/st_attente.h de la Station : 16 octets de tête, puis
+    longueur sur 4 octets, instant sur 8, trame ; bit de poids fort de la longueur : antenne déclarée,
+    pas une trame). None : pas exactement un fichier d'attente, ou un fichier mal formé."""
+    f = list((d / 'rinex').glob('.attente-*.rtcm'))
+    if len(f) != 1:
+        return None
+    b, i, out = f[0].read_bytes(), 16, []
+    while i < len(b):
+        n = int.from_bytes(b[i:i + 4], 'little')
+        antenne, n = n >> 31, n & 0x7FFFFFFF
+        if not n or i + 12 + n > len(b):
+            return None
+        if not antenne:
+            out.append(b[i + 12:i + 12 + n])
+        i += 12 + n
+    return out
+
+
+def observations(f):
+    """Époques de tous les RINEX d'observation de `fichiers`, avec leurs mesures, dans l'ordre."""
+    out = []
+    for nom, b in sorted(f.items()):
+        if nom.startswith('rinex/') and b'OBSERVATION DATA' in b and b'END OF HEADER' in b:
+            out += b.partition(b'END OF HEADER')[2].split(b'\n>')[1:]
+    return sorted(x.rstrip() for x in out)
+
+
+def simuler(mh_gnss, d, n, qcs, par_epoque=False, t0=1793437200 + 3600 - 100):
     """Flux RTCM simulé (mh-gnss archive : MSM7, éphémérides, 1005), un morceau par seconde poussée,
-    dix époques par morceau. Il commence 100 s avant une heure ronde : la Station clôt alors un
-    fichier RINEX horaire pendant l'essai."""
-    t0 = 1793437200 + 3600 - 100
+    dix époques par morceau. Il commence à `t0` (secondes Unix), par défaut 100 s avant une heure
+    ronde : la Station clôt alors un fichier RINEX horaire pendant l'essai."""
     sub = d / 'sim-station'
     subprocess.run([str(mh_gnss), 'archive', str(sub), 'B', str(t0), str((1 if par_epoque else 10) * (n + 2)), '1', '7', '8',
                     repr(qcs.REF1[0]), repr(qcs.REF1[1]), repr(qcs.REF1[2]), '0', str(t0 - 86400)],
@@ -376,21 +390,27 @@ def sans_taille_gzip(etat):
     return etat
 
 
+# Un compteur d'octets peut avoir exactement la valeur du port de l'API.
+# Dans une chaîne, ne remplacer que l'adresse du banc ou une ligne de réglages.
+_PORT_LOCAL = re.compile(r'(?m)(127\.0\.0\.1:|\[::1\]:|localhost:|^[ \t]*(?:\w+_)?port[ \t]*=[ \t]*)([0-9]+)\b')
+
+
 def roles(v, ports):
-    """Chaque Station a ses ports : remplacés par leur rôle dans ce qui est comparé."""
-    par_port = sorted(ports.items(), key=lambda x: -x[1])
-    if isinstance(v, dict):
-        return {k: roles(x, ports) for k, x in v.items()}
-    if isinstance(v, list):
-        return [roles(x, ports) for x in v]
-    if isinstance(v, int) and not isinstance(v, bool):
-        for role, port in par_port:
-            if v == port:
-                return f'<port {role}>'
-    if isinstance(v, str):
-        for role, port in par_port:
-            v = v.replace(str(port), f'<port {role}>')
-    return v
+    """Identifier les ports locaux sans jamais transformer les mesures de la Station."""
+    noms = {str(port): f'<port {role}>' for role, port in ports.items()}
+
+    def remplacer(x, cle=''):
+        if isinstance(x, dict):
+            return {k: remplacer(y, k) for k, y in x.items()}
+        if isinstance(x, list):
+            return [remplacer(y) for y in x]
+        if (cle == 'port' or cle.endswith('_port')) and type(x) in (str, int):
+            return noms.get(str(x), x)
+        if isinstance(x, str):
+            return _PORT_LOCAL.sub(lambda m: m[1] + noms.get(m[2], m[2]), x)
+        return x
+
+    return remplacer(v)
 
 
 class Station:
@@ -412,6 +432,7 @@ class Station:
         (dossier / 'station.toml').write_text(TOML.format(mode=mode, hub=hub, **self.p))
         self.journal = (dossier / 'station.log').open('wb')
         self.binaire = binaire
+        self.heure = 'synchro'
         self.proc = None
 
     def lancer(self):
@@ -420,6 +441,7 @@ class Station:
                                      stdout=self.journal, stderr=subprocess.STDOUT,
                                      env={'PATH': '/usr/bin:/bin', 'HOME': str(self.d), 'RUST_LOG': 'info',
                                           'STATION_BASE_DIR': str(self.d),
+                                          'ST_HORLOGE_ETAT': self.heure,
                                           'ASAN_OPTIONS': 'detect_leaks=1:abort_on_error=1',
                                           'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=1'})
 
@@ -459,6 +481,11 @@ def refus_nmea(binaire, dossier):
     return p.returncode, (p.stdout + p.stderr).decode(errors='replace')
 
 
+def echecs_comparaison(bilan):
+    """Une comparaison peut signaler plusieurs champs différents."""
+    return sum(1 for _, cote, _, ok in bilan if cote == 'p1/p2' and not ok)
+
+
 def autonome(args):
     import compare_qc_service as qcs
     import verif_cadre as cadre
@@ -469,15 +496,7 @@ def autonome(args):
     if racine.exists():
         shutil.rmtree(racine)
     racine.mkdir(parents=True)
-    if args.station_c_seule:
-        # côté « rust » : un second passage de la Station C
-        binaires = {'rust': Path(args.c).resolve(), 'c': Path(args.c).resolve()}
-        print('Station C seule : la Station C des deux côtés ; parité avec la Station Rust NON VÉRIFIÉE ici')
-    else:
-        binaires = {'rust': Path(args.rust).resolve(), 'c': Path(args.rust if args.temoin else args.c).resolve()}
-    # Côtés qui lancent la Station C (tout pro d'origine) : le côté C, sauf en témoin ; les deux en
-    # « Station C seule ».
-    est_c = {'rust': args.station_c_seule, 'c': not args.temoin}
+    binaires = {c: Path(args.c).resolve() for c in ('p1', 'p2')}   # deux passages de la même Station
     n = args.secondes
     flux = simuler(ICI.parent / 'build' / 'mh-gnss', racine, n, qcs)
     envoye = b''.join(flux)
@@ -490,18 +509,18 @@ def autonome(args):
             defauts.append(f'{variante} ({cote}) : {quoi} — {str(detail)[:400]}')
 
     def comparer(variante, quoi, a, b):
-        bilan.append((variante, 'rust/c', quoi, a == b))
+        bilan.append((variante, 'p1/p2', quoi, a == b))
         if a != b:
-            for x in (banc.ecarts(a, b) if isinstance(a, (dict, list)) else [f'Rust {str(a)[:300]} ≠ C {str(b)[:300]}'])[:8]:
+            for x in (banc.ecarts(a, b) if isinstance(a, (dict, list)) else [f'{str(a)[:300]} ≠ {str(b)[:300]}'])[:8]:
                 ecarts.append(f'{variante} : {quoi} : {x[:700]}')
 
-    # La Station n'a pas de sortie NMEA : même refus des deux côtés.
+    # La Station n'a pas de sortie NMEA : même refus aux deux passages.
     r = {c: refus_nmea(b, racine / f'nmea-{c}') for c, b in binaires.items()}
     for c, (code, texte) in r.items():
         verifier(c, 'sortie NMEA', code != 0, 'une sortie « nmea » est refusée par --check (elle n\'existe pas pour la Station)', texte[-300:])
-    comparer('sortie NMEA', 'code de sortie de --check', r['rust'][0], r['c'][0])
+    comparer('sortie NMEA', 'code de sortie de --check', r['p1'][0], r['p2'][0])
 
-    ferme = port_libre()
+    ferme, sures = port_libre(), {}
     for variante in ('sans hub', 'hub injoignable', 'mode pro'):
         st = {c: Station(c, b, racine / variante.replace(' ', '-') / c, variante, ferme) for c, b in binaires.items()}
         rx = {c: Recepteur(s.p['rx'], flux) for c, s in st.items()}
@@ -529,15 +548,14 @@ def autonome(args):
                 verifier(c, variante, rep[c]['premier mot de passe'][0] == 200, 'premier mot de passe de la page locale accepté', rep[c]['premier mot de passe'])
                 reg = rep[c]['réglages'][1] if isinstance(rep[c]['réglages'][1], dict) else {}
                 # Station C : tout est pro d'origine, écart voulu T1 (docs/migration-c/ecarts-station-tout-pro.md).
-                attendu = 'pro' if variante == 'mode pro' or est_c[c] else 'simple'
+                attendu = 'pro'
                 verifier(c, variante, rep[c]['réglages'][0] == 200 and reg.get('mode') == attendu,
                          f'page des réglages : 200, mode « {attendu} »', (rep[c]['réglages'][0], reg.get('mode')))
-                if est_c[c]:
-                    # T3, T6, T7 : casters sans plafond, plus de carte du mode, pas d'ajout automatique
-                    verifier(c, variante, reg.get('max_outputs') is None and 'mode_setting' not in reg
-                             and reg.get('auto_receivers') is False,
-                             'tout pro : max_outputs nul, pas de mode_setting, auto_receivers faux (écarts T3, T6, T7)',
-                             {k: reg.get(k) for k in ('max_outputs', 'mode_setting', 'auto_receivers')})
+                # T3, T6, T7 : casters sans plafond, plus de carte du mode, pas d'ajout automatique
+                verifier(c, variante, reg.get('max_outputs') is None and 'mode_setting' not in reg
+                         and reg.get('auto_receivers') is False,
+                         'tout pro : max_outputs nul, pas de mode_setting, auto_receivers faux (écarts T3, T6, T7)',
+                         {k: reg.get(k) for k in ('max_outputs', 'mode_setting', 'auto_receivers')})
             # Clients des sorties locales, puis le flux.
             cl = {c: {'serveur TCP': Client(s.p['tcp']),
                       'caster local': Client(s.p['local'], b'GET /LOCAL HTTP/1.0\r\nUser-Agent: NTRIP verif-station\r\n'
@@ -556,15 +574,14 @@ def autonome(args):
             # passe à « aucune donnée du récepteur » au bout de quelques secondes : lire à ce moment-là
             # donnerait l'un ou l'autre selon l'instant).
             time.sleep(n - 3 + 0.5)
-            etats = {c: http(s.p['api'], 'GET', '/api/status') for c, s in st.items()}
+            etats = {c: http(s.p['api'], 'GET', '/api/status', auth=True) for c, s in st.items()}
             time.sleep(3 + 4)
             recus = {c: {k: x.fermer() for k, x in cl[c].items()} for c in st}
             for c, s in st.items():
                 code = s.arreter()
                 texte = s.texte_journal()
-                if c == 'c' and not args.temoin:
-                    verifier(c, variante, not any(m in texte for m in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:')),
-                             'aucun rapport d\'assainisseur', texte[-400:])
+                verifier(c, variante, not any(m in texte for m in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:')),
+                         'aucun rapport d\'assainisseur', texte[-400:])
                 rep[c]['code de sortie à l\'arrêt'] = code
                 # Fichiers de secret lisibles par d'autres comptes (mode 644 ici) : la Station le dit.
                 n_avert = texte.count('est lisible par d\'autres comptes (chmod 600 conseillé)')
@@ -574,8 +591,7 @@ def autonome(args):
                 tcp = recus[c]['serveur TCP']
                 loc = recus[c]['caster local']
                 tete_loc, _, corps_loc = loc.partition(b'\r\n\r\n')
-                # La Station ne recopie pas le flux tel quel (elle en retire une partie, la même en
-                # Rust et en C) : chaque trame servie doit être une trame du récepteur, intacte.
+                # La Station ne recopie pas le flux tel quel (elle en retire une partie) : chaque trame servie doit être une trame du récepteur, intacte.
                 servies = qcs.trames(tcp)
                 verifier(c, variante, len(tcp) > len(envoye) // 2 and b''.join(servies) == tcp and set(servies) <= trames_envoyees,
                          'serveur TCP local : plus de la moitié du flux, uniquement des trames du récepteur, intactes',
@@ -593,22 +609,22 @@ def autonome(args):
                     hub = etats[c][1].get('hub') if isinstance(etats[c][1], dict) else None
                     verifier(c, variante, isinstance(hub, dict) and hub.get('state') in ('retry', 'error'),
                              'l\'état dit la liaison au hub en échec (elle réessaie), la diffusion continue', hub)
-            # Comparaison Rust / C.
+            # Les deux passages rendent la même chose.
             for k in ('santé', 'premier mot de passe', 'réglages', 'réglages sans mot de passe', 'configuration', 'page d\'accueil'):
-                a, b = rep['rust'][k], rep['c'][k]
-                if k == 'réglages':
-                    b = tout_pro_ramene(a, b, est_c)
-                comparer(variante, f'interface locale : {k}', roles(masquer(json.loads(json.dumps(a))), st['rust'].p),
-                         roles(masquer(json.loads(json.dumps(b))), st['c'].p))
+                a, b = rep['p1'][k], rep['p2'][k]
+                comparer(variante, f'interface locale : {k}', roles(masquer(json.loads(json.dumps(a))), st['p1'].p),
+                         roles(masquer(json.loads(json.dumps(b))), st['p2'].p))
             comparer(variante, 'état (/api/status)',
-                     roles(masquer(sans_taille_gzip(json.loads(json.dumps(etats['rust'])))), st['rust'].p),
-                     roles(masquer(sans_taille_gzip(json.loads(json.dumps(etats['c'])))), st['c'].p))
-            (racine / f'etat-{variante.replace(" ", "-")}.json').write_text(json.dumps(etats['rust'], ensure_ascii=False, indent=1))
+                     roles(masquer(sans_taille_gzip(json.loads(json.dumps(etats['p1'])))), st['p1'].p),
+                     roles(masquer(sans_taille_gzip(json.loads(json.dumps(etats['p2'])))), st['p2'].p))
+            (racine / f'etat-{variante.replace(" ", "-")}.json').write_text(json.dumps(etats['p1'], ensure_ascii=False, indent=1))
             for k in ('serveur TCP', 'caster local'):
-                comparer(variante, f'octets reçus du {k}', recus['rust'][k], recus['c'][k])
-            comparer(variante, 'demande de la source au caster quelconque', ca['rust'].tete, ca['c'].tete)
-            comparer(variante, 'octets reçus par le caster quelconque', bytes(ca['rust'].corps), bytes(ca['c'].corps))
-            fa, fb = fichiers(st['rust'].d), fichiers(st['c'].d)
+                comparer(variante, f'octets reçus du {k}', recus['p1'][k], recus['p2'][k])
+            comparer(variante, 'demande de la source au caster quelconque', ca['p1'].tete, ca['p2'].tete)
+            comparer(variante, 'octets reçus par le caster quelconque', bytes(ca['p1'].corps), bytes(ca['p2'].corps))
+            fa, fb = fichiers(st['p1'].d), fichiers(st['p2'].d)
+            if variante == 'sans hub':
+                sures = {'p1': fa, 'p2': fb}
             comparer(variante, 'liste des fichiers écrits', sorted(fa), sorted(fb))
             for nom in sorted(set(fa) & set(fb)):
                 comparer(variante, f'fichier {nom}', fa[nom], fb[nom])
@@ -617,6 +633,69 @@ def autonome(args):
                 s.arreter()
             for x in list(rx.values()) + list(ca.values()):
                 x.fin.set()
+
+    # Heure pas sûre.
+    variante, coupe = 'heure pas sûre', n * 3 // 5   # l'heure ronde du flux (10e morceau) tombe pendant l'attente
+
+    def heure_pas_sure(c):
+        s = Station(c, binaires[c], racine / 'heure-pas-sure' / c, variante, ferme)
+        ca = CasterQuelconque(s.p['caster'])
+        ouverts = [ca]
+
+        def diffuser(heure, morceaux, quoi):
+            """Lance la Station, lui donne `morceaux` ; rend les octets de sa sortie TCP."""
+            s.heure = heure
+            rx = Recepteur(s.p['rx'], morceaux)
+            ouverts.append(rx)
+            s.lancer()
+            t = s.prete()
+            verifier(c, variante, t is not None and t < PRET_S, f'{quoi} : la Station démarre', s.texte_journal()[-300:])
+            tcp = Client(s.p['tcp'])
+            fin = time.time() + 20
+            while time.time() < fin and not rx.connexions:
+                time.sleep(0.1)
+            time.sleep(1.0)
+            rx.go.set()
+            time.sleep(len(morceaux) + 3)
+            rx.fin.set()
+            rx.join(timeout=5)   # port rendu pour la relance
+            return tcp.fermer()
+        try:
+            servi = diffuser('non', flux[:coupe], 'heure pas sûre')
+            gardees, ecrits = trames_en_attente(s.d), fichiers(s.d)
+            verifier(c, variante, len(servi) > len(b''.join(flux[:coupe])) // 2 and set(qcs.trames(servi)) <= trames_envoyees,
+                     'le flux est diffusé sans attendre l\'heure', len(servi))
+            verifier(c, variante, gardees and gardees == qcs.trames(servi),
+                     'chaque trame diffusée est gardée en attente pour le RINEX, dans l\'ordre',
+                     (None if gardees is None else len(gardees), len(qcs.trames(servi))))
+            rinex = [k for k in ecrits if k.startswith('rinex/')]
+            verifier(c, variante, len(rinex) == 1 and rinex[0].startswith('rinex/.attente-'), 'aucun RINEX publié ni commencé', rinex)
+            code = s.arreter()
+            verifier(c, variante, code == 0 and trames_en_attente(s.d) == gardees, 'arrêt propre, trames toujours en attente', code)
+            s.journal = (s.d / 'station.log').open('ab')
+            diffuser('synchro', flux[coupe:], 'heure devenue sûre')
+            verifier(c, variante, not list((s.d / 'rinex').glob('.attente-*')), 'heure devenue sûre : plus rien en attente',
+                     sorted(fichiers(s.d)))
+            code = s.arreter()
+            apres, attendues = observations(fichiers(s.d)), observations(sures.get(c, {}))
+            verifier(c, variante, code == 0 and attendues and apres == attendues,
+                     'heure devenue sûre : RINEX aux mêmes observations, aux mêmes dates, que si l\'heure l\'avait toujours été',
+                     (code, len(apres), len(attendues)))
+            texte = s.texte_journal()
+            verifier(c, variante, not any(m in texte for m in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:')),
+                     'aucun rapport d\'assainisseur', texte[-400:])
+        except Exception:
+            verifier(c, variante, False, 'étape menée à son terme', traceback.format_exc(limit=5))
+        finally:
+            s.arreter()
+            for x in ouverts:
+                x.fin.set()
+    fils = [threading.Thread(target=heure_pas_sure, args=(c,)) for c in binaires]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join()
+
     sortie = ICI.parent / 'build' / 'verif-station'
     shutil.rmtree(sortie, ignore_errors=True)
     shutil.copytree(racine, sortie, ignore=shutil.ignore_patterns('*.rtcm3', 'sim-*'))
@@ -627,9 +706,10 @@ def autonome(args):
         print(f'ÉCART {x}')
     (sortie / 'ecarts.txt').write_text('\n'.join(ecarts) + '\n')
     n_ok = sum(1 for b in bilan if b[3])
-    titre = 'Station autonome, Station C seule' if args.station_c_seule else 'Station autonome'
-    print(f'TOTAL ({titre}) : {len(bilan)} contrôles, {n_ok} réussis ; flux de {len(envoye)} octets par variante ; '
-          f'{len(ecarts)} écart(s) {"entre les deux passages C" if args.station_c_seule else "Rust / C"}, {len(defauts)} défaut(s)')
+    print(f'Échecs : {echecs_comparaison(bilan)} comparaison(s) entre les passages, '
+          f'{len(defauts)} contrôle(s) propre(s) à un passage')
+    print(f'TOTAL (Station autonome) : {len(bilan)} contrôles, {n_ok} réussis ; flux de {len(envoye)} octets par variante ; '
+          f'{len(ecarts)} écart(s) entre les deux passages, {len(defauts)} défaut(s)')
     return 1 if ecarts or defauts else 0
 
 
@@ -637,17 +717,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest='cmd', required=True)
     a = sp.add_parser('autonome')
-    a.add_argument('--rust', help='rtkc-station (Rust) ; inutile avec --station-c-seule')
-    a.add_argument('--c', required=True, help='rtkc-station (C)')
+    a.add_argument('--c', required=True, help='rtkc-station')
     a.add_argument('--secondes', type=int, default=20)
-    a.add_argument('--temoin', action='store_true', help='la Station Rust comparée à elle-même (réglage des masques)')
-    a.add_argument('--station-c-seule', action='store_true',
-                   help='la Station C des deux côtés (sans la Station Rust) : deux passages comparés')
     args = ap.parse_args()
-    if not args.station_c_seule and not args.rust:
-        ap.error('--rust est demandé, sauf avec --station-c-seule')
-    if args.station_c_seule and args.temoin:
-        ap.error('--temoin et --station-c-seule s\'excluent')
     os.environ['BANC_DIR'] = os.environ.get('VERIF_DIR', '/var/tmp/hubc-verif3')
     return autonome(args)
 
