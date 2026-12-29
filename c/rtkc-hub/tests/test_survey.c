@@ -27,6 +27,8 @@
 #include "ppp_post.h"
 #include "survey.h"
 
+#include "gnss_engine/ge_frames.h"
+
 static int failures, checks;
 
 #define CHECK(cond)                                                                                \
@@ -639,6 +641,201 @@ static void position_retenue_controlee(void)
 	CHECK(rmdir(d) == 0);
 }
 
+/* ---- Ce que le levé demande à `post` et à `mesures`, et ce qu'il fait de leurs réponses ---- */
+
+/* Faux programme dans le processus : note chaque commande, et répond un calcul régulier de `heures` heures au pas `pas`,
+ * retenu à BX, BY, BZ plus `dz[k]` (0 : GPS + Galileo, 1 : GPS, 2 et 3 : moitiés, 4 : dernières heures). */
+typedef struct {
+	int n;
+	char cmd[8][900];
+	double pas, heures, dz[5], derniere[2]; /* `derniere` : dernière solution moins moyenne, GPS + Galileo puis GPS */
+	bool sans_l5, irregulier;
+} faux;
+
+static const char *option(int argc, char *const argv[], const char *nom)
+{
+	for (int i = 1; i + 1 < argc; i++)
+		if (!strcmp(argv[i], nom))
+			return argv[i + 1];
+	return nullptr;
+}
+
+static int faux_post(void *ctx, int argc, char *const argv[], mh_buf *raison, char *err, size_t el)
+{
+	faux *f = ctx;
+	(void)raison;
+	(void)err;
+	(void)el;
+	size_t k = 0;
+	char *c = f->cmd[f->n++ % 8];
+	*c = '\0';
+	for (int i = 0; i < argc && k < sizeof f->cmd[0]; i++)
+		if (strcmp(argv[i], "--json") != 0)
+			k += (size_t)snprintf(c + k, sizeof f->cmd[0] - k, "%s ", argv[i]);
+		else
+			i++;
+	json_t *doc;
+	if (!strcmp(argv[0], "mesures"))
+		doc = json_pack("{s:{s:f,s:i,s:f,s:f,s:b}}", "measures", "duree_h", f->heures, "epoques", (int)(f->heures * 3600 / f->pas), "part_5gps",
+				1.0, "part_4gal", 1.0, "changement", 0);
+	else {
+		const char *deb = option(argc, argv, "--start"), *fin = option(argc, argv, "--end");
+		bool gps = !strcmp(option(argc, argv, "--systems"), "G");
+		const char *sortie = option(argc, argv, "--json");
+		double z = f->dz[strstr(sortie, "-3.json") ? 4 : deb ? 3 : fin ? 2 : gps], x[3], der[3];
+		/* Déplacement vers le haut, au point de base. */
+		ge_geodetic g = ge_geodetic_from_ecef((double[3]){BX, BY, BZ});
+		ge_geodetic_from_enu(&g, (double[3]){0.0, 0.0, z}, x);
+		ge_geodetic_from_enu(&g, (double[3]){0.0, 0.0, z + f->derniere[gps]}, der);
+		json_t *e = json_array();
+		int n = (int)(f->heures * 3600 / f->pas);
+		for (int i = 0; i < n; i++)
+			json_array_append_new(e, json_pack("{s:f}", "t_gps", 1.4e9 + f->pas * i + (f->irregulier ? i * 37 % 100 : 0)));
+		doc = json_pack("{s:o,s:{s:i,s:i,s:i,s:f,s:i,s:i,s:{s:f,s:f,s:f,s:f,s:f,s:f,s:b},s:[f,f,f],s:{s:s,s:{s:[f,f,f],s:[f,f,f]}}}}", "epochs", e,
+				"summary", "solutions", n, "fixed", n, "steps", n, "longest_gap_s", f->pas, "galileo_steps", gps ? 0 : n,
+				"satellites_with_antenna", 12, "last", "x", BX + der[0], "y", BY + der[1], "z", BZ + der[2], "sigma_e", 0.003,
+				"sigma_n", 0.004, "sigma_u", 0.006, "fixed", 1, "fixed_mean_ecef", BX + x[0], BY + x[1], BZ + x[2], "antenna", "name",
+				"ESSAIUNE", "pco_neu", "G1", 0.0, 0.0, 0.0, "G2", 0.0, 0.0, 0.0);
+		if (!f->sans_l5)
+			json_object_set_new(json_object_get(json_object_get(json_object_get(doc, "summary"), "antenna"), "pco_neu"), "G5",
+					    json_pack("[fff]", 0.0, 0.0, 0.0));
+	}
+	CHECK(doc && json_dump_file(doc, option(argc, argv, "--json"), JSON_REAL_PRECISION(17)) == 0);
+	json_decref(doc);
+	return 0;
+}
+
+/* Levé fait par le faux programme ; rend « mesures_n » (à libérer), et vérifie la suite des commandes. */
+static json_t *leve_faux(faux *f, mh_survey_input *j)
+{
+	mh_survey_products prod = {.family = "essai", .kind = "final"};
+	json_t *r = nullptr, *prim = nullptr;
+	char err[256] = "";
+	f->n = 0;
+	CHECK(mh_paths_push(&prod.sp3, "/x/a.sp3") == 0 && mh_paths_push(&prod.clk, "/x/a.clk") == 0 && mh_paths_push(&prod.bia, "/x/a.bia") == 0);
+	CHECK(mh_survey_compute(faux_post, f, j, &prod, &r, &prim, err, sizeof err) == 0);
+	json_t *n = json_incref(json_object_get(r, "mesures_n"));
+	json_decref(r);
+	json_decref(prim);
+	mh_survey_products_free(&prod);
+	return n;
+}
+
+/* La commande `i` contient-elle « nom valeur » ? `valeur` nullptr : l'option n'y est pas. */
+static bool demande(const faux *f, int i, const char *nom, const char *valeur)
+{
+	char x[96];
+	snprintf(x, sizeof x, " %s %s ", nom, valeur ? valeur : "");
+	if (!valeur)
+		x[strlen(x) - 1] = '\0';
+	return (strstr(f->cmd[i], x) != nullptr) == (valeur != nullptr);
+}
+
+static void demandes_du_leve(void)
+{
+	char d[] = "/tmp/test-survey-XXXXXX";
+	CHECK(mkdtemp(d) != nullptr);
+	setenv("SURVEY_DIR", d, 1);
+	const char *source[] = {"--obs", "/x/un.rnx", "--obs", "/x/deux.rnx"};
+	mh_survey_input j = {.tag = "f", .source = source, .n_source = 4, .starts_at = {T_2026_11_02, 0}, .ends_at = {T_2026_11_02 + 86370, 0},
+			     .antenna = "ESSAIUNE        NONE", .controles = true, .antenne_confirmee = MH_LEVE_OUI,
+			     .voisine = MH_LEVE_SANS_OBJET, .autonome = MH_LEVE_SANS_OBJET};
+	/* Journée entière : GPS + Galileo, GPS, mesures, deux moitiés coupées à 12 h, puis les 4 dernières heures. */
+	for (int gps = 0; gps < 2; gps++) {
+		faux f = {.pas = 30, .heures = 24, .sans_l5 = gps, .dz = {0.001, 0.003, 0.002, 0.009, 0.015}, .derniere = {0.004, 0.007}};
+		json_t *n = leve_faux(&f, &j);
+		const char *retenu = gps ? "G" : "G,E";
+		CHECK(f.n == 6 && demande(&f, 0, "--systems", "G,E") && demande(&f, 1, "--systems", "G"));
+		CHECK(demande(&f, 0, "--start", nullptr) && demande(&f, 0, "--end", nullptr) && demande(&f, 1, "--start", nullptr));
+		CHECK(!strncmp(f.cmd[2], "mesures ", 8) && demande(&f, 2, "--pas", nullptr) && demande(&f, 2, "--sp3", "/x/a.sp3") &&
+		      demande(&f, 2, "--clk", "/x/a.clk") && demande(&f, 2, "--bia", "/x/a.bia") && demande(&f, 2, "--obs", "/x/un.rnx") &&
+		      demande(&f, 2, "--obs", "/x/deux.rnx") && demande(&f, 2, "--antenna", "ESSAIUNE        NONE"));
+		CHECK(demande(&f, 3, "--systems", retenu) && demande(&f, 3, "--start", nullptr) && demande(&f, 3, "--end", "1400043200"));
+		CHECK(demande(&f, 4, "--systems", retenu) && demande(&f, 4, "--start", "1400043200") && demande(&f, 4, "--end", nullptr));
+		CHECK(demande(&f, 5, "--systems", retenu) && demande(&f, 5, "--start", "1400071970") && demande(&f, 5, "--end", nullptr));
+		for (int i = 0; i < 6; i++)
+			CHECK(demande(&f, i, "--decimate", i == 2 ? nullptr : "30"));
+		/* Écarts, chacun entre les bons calculs. */
+		CHECK(fabs(num(json_object_get(n, "ecart_haut_m")) - 0.002) < 1e-6 && fabs(num(json_object_get(n, "moities_haut_m")) - 0.007) < 1e-6);
+		CHECK(fabs(num(json_object_get(n, "moyenne_haut_m")) - (gps ? 0.007 : 0.004)) < 1e-6);
+		CHECK(fabs(num(json_object_get(n, "fin_haut_m")) - (gps ? 0.012 : 0.014)) < 1e-6);
+		CHECK(fabs(num(json_object_get(n, "sigma_plan_m")) - 0.005) < 1e-9 && fabs(num(json_object_get(n, "sigma_haut_m")) - 0.006) < 1e-9);
+		CHECK(!strcmp(json_string_value(json_object_get(n, "jour")), "2026-306") && num(json_object_get(n, "pas_calcul_s")) == 30);
+		CHECK(num(json_object_get(n, "part_4gal_calcul")) == 1 && num(json_object_get(n, "duree_calcul_h")) == 24);
+		json_decref(n);
+	}
+	/* Pas compté : celui d'une base plus lente que 30 s ; une cadence irrégulière garde 30 s. */
+	{
+		faux f = {.pas = 60, .heures = 24};
+		json_t *n = leve_faux(&f, &j);
+		CHECK(demande(&f, 2, "--pas", "60") && num(json_object_get(n, "duree_calcul_h")) == 24 && num(json_object_get(n, "pas_calcul_s")) == 60);
+		json_decref(n);
+		f = (faux){.pas = 60, .heures = 24, .irregulier = true};
+		n = leve_faux(&f, &j);
+		CHECK(demande(&f, 2, "--pas", nullptr) && json_is_null(json_object_get(n, "pas_calcul_s")));
+		json_decref(n);
+	}
+	/* Deux jours : les produits doivent être ceux des deux. Base voisine, position autonome : dites par l'appelant. */
+	mh_survey_input k = j;
+	k.starts_at.secs += 43200;
+	k.ends_at.secs += 43200;
+	k.voisine = MH_LEVE_OUI;
+	k.autonome = MH_LEVE_OUI;
+	ge_geodetic g = ge_geodetic_from_ecef((double[3]){BX, BY, BZ});
+	static const struct {
+		double enu[3], attendu;
+	} AUTONOMES[] = {{{0, 11, 0}, 11}, {{3, 4, 100}, 5}};
+	for (size_t i = 0; i < 2; i++) {
+		double x[3];
+		ge_geodetic_from_enu(&g, AUTONOMES[i].enu, x);
+		k.autonome_ecef[0] = BX + x[0];
+		k.autonome_ecef[1] = BY + x[1];
+		k.autonome_ecef[2] = BZ + x[2];
+		faux f = {.pas = 30, .heures = 24};
+		json_t *n = leve_faux(&f, &k);
+		CHECK(!strcmp(json_string_value(json_object_get(n, "jour")), "2026-306,2026-307") && json_is_true(json_object_get(n, "voisine")));
+		CHECK(fabs(num(json_object_get(n, "autonome_plan_m")) - AUTONOMES[i].attendu) < 1e-3);
+		json_decref(n);
+	}
+	unsetenv("SURVEY_DIR");
+	CHECK(rmdir(d) == 0);
+}
+
+/* Levé fait de deux fichiers RINEX : les deux sont mesurés, et une antenne différente dans le second se voit. */
+static void deux_rinex(void)
+{
+	char d[] = "/tmp/test-survey-XXXXXX", f[2][64], err[256] = "";
+	CHECK(mkdtemp(d) != nullptr);
+	for (int q = 0; q < 2; q++) {
+		for (int i = 0; i < 2; i++) {
+			snprintf(f[i], sizeof f[i], "%s/%d.rnx", d, i);
+			FILE *o = fopen(f[i], "w");
+			CHECK(o != nullptr);
+			if (!o)
+				return;
+			fprintf(o, "%-60sRINEX VERSION / TYPE\n%-20s%-40sANT # / TYPE\n%-60sSYS / # / OBS TYPES\n%-60sEND OF HEADER\n",
+				"     3.04           OBSERVATION DATA    M", "1", q && i ? "ESSAIDEUX       NONE" : "ESSAIUNE        NONE",
+				"G    4 C1C L1C C2W L2W", "");
+			for (int e = 0; e < 10; e++) {
+				fprintf(o, "> 2026 11 02 %02d %02d %010.7f  0  5\n", i, e / 2, e % 2 * 30.0);
+				for (int s = 1; s <= 5; s++)
+					fprintf(o, "G%02d%14.3f  %14.3f  %14.3f  %14.3f\n", s, 2.2e7, 1.1e8, 2.2e7, 9.0e7);
+			}
+			fclose(o);
+		}
+		const char *obs[] = {f[0], f[1]};
+		mh_paths vide = {0};
+		mh_leve_entrees e = {.obs = obs, .n_obs = 2, .sp3 = &vide, .clk = &vide, .bia = &vide, .atx = &vide, .antenne = "ESSAIUNE        NONE", .max = 2880};
+		mh_leve_mesures m = mh_leve_mesures_vides();
+		CHECK(mh_leve_mesurer(&e, &m, err, sizeof err) == 0);
+		CHECK(m.epoques == 20.0 && m.part_5gps == 1.0 && fabs(m.trou_h - 110.0 / 120) < 1e-12);
+		CHECK(m.changement == (q ? MH_LEVE_OUI : MH_LEVE_NON) && m.reglage_differe == MH_LEVE_NON);
+	}
+	unlink(f[0]);
+	unlink(f[1]);
+	CHECK(rmdir(d) == 0);
+}
+
 /* Produits du 2 novembre 2026, une ligne tous les quarts d'heure jusqu'à la minute `fin`. */
 static void produit_du_jour(const char *chemin, bool horloges, int fin)
 {
@@ -707,6 +904,8 @@ int main(void)
 	pas_des_solutions();
 	position_retenue_controlee();
 	produits_de_toute_la_periode();
+	demandes_du_leve();
+	deux_rinex();
 	constat_f13_produit_gzip_decompresse_sans_borne();
 	options_de_maree();
 	repli_sans_radome_signale();
