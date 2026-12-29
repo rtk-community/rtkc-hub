@@ -1,0 +1,52 @@
+# Veille hebdomadaire des programmes extérieurs (moteurs, images officielles, bibliothèques web) : leur
+# liste est dans scripts/veille-outils.toml. Le flux signale les nouvelles versions dans une seule
+# issue, « Veille des outils ». Le projet examine et essaie les versions avant adoption.
+# Seulement « git ls-remote » et l'empreinte des images auprès des registres : ni téléchargement, ni
+# construction. Un flux planifié ne tourne que sur la branche par défaut (main).
+name: Veille des outils
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"   # lundi, 05:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+# Deux exécutions à la fois ouvriraient deux issues.
+concurrency:
+  group: veille-outils
+  cancel-in-progress: false
+
+jobs:
+  outils:
+    name: Nouvelles versions
+    # Lancement à la main depuis une autre branche : la liste de main fait foi pour l'issue.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # Jeton qui écrit (issues) : action épinglée par empreinte, comme dans publication.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Essais des scripts
+        run: python3 -I scripts/test_veille_outils.py
+      - name: Veille
+        id: veille
+        run: |
+          rc=0
+          python3 -I scripts/veille-outils.py > "$RUNNER_TEMP/outils.md" || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/outils.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Issue
+        if: steps.veille.outputs.rc == '0' || steps.veille.outputs.rc == '10'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 -I scripts/veille-outils-issue.py "$RUNNER_TEMP/outils.md"
+      - name: Liste des outils à corriger
+        if: steps.veille.outputs.rc != '0' && steps.veille.outputs.rc != '10'
+        run: exit 1
