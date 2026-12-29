@@ -164,6 +164,7 @@ courriel), Diagnostics de la Station.
 | `SSR_TLS_CA_FILE` | autorité de certification supplémentaire pour un caster SSR en TLS |
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
 | `PPP_SILENT_AFTER_S` | alerte quand une base suivie en PPP n'a plus de solution neuve depuis ce nombre de secondes (défaut `1800`, soit 30 minutes) |
+| `PPP_SSR_SAT_PCV` | `1` : le PPP en direct des bases applique aussi la variation du centre de phase des antennes de satellite (à l'essai, défaut `0`) ; les levés l'appliquent toujours quand la table d'antennes la donne |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |

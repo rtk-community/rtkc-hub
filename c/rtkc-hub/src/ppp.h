@@ -103,4 +103,9 @@ void mh_fmt_fixed(mh_buf *out, double v, int prec, bool plus);
  * ou 0 et !*has (None) ; -1 si la mémoire manque. */
 NODISCARD int mh_antex_load(const char *env, ge_antex *out, bool *has);
 
+/* Table à donner au fournisseur SSR pour la variation du centre de phase des satellites : `atx` si
+ * PPP_SSR_SAT_PCV vaut « 1 », sinon nullptr (défaut : comme avant). Les produits précis l'appliquent
+ * toujours. */
+const ge_antex *mh_ppp_ssr_sat_antex(const ge_antex *atx);
+
 #endif

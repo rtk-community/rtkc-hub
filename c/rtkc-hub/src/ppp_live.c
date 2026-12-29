@@ -706,6 +706,7 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 			prov.nav = &feeder.nav;
 			prov.ssr = &pt->ssr->store;
 			prov.fallback_broadcast = false;
+			prov.sat_antex = l->has_antex ? mh_ppp_ssr_sat_antex(&l->antex) : nullptr;
 			ge_ssr_vtec vtec = {.store = &pt->ssr->store, .max_age_s = 600.0};
 			ge_iono_model im = ge_ssr_vtec_model(&vtec);
 			int prc = ge_ppp_process_with(&fs->ppp, e, &prov, settings->iono_constraint ? &im : nullptr,

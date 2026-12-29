@@ -565,7 +565,7 @@ Framer du lot 1 (aucun octet poussé) : corrigée, sans effet sur la parité.
 | `simatmo::Atmosphere` | `ge_atmosphere` (+ `ge_atmosphere_*`) |
 | `combine::*` | `ge_combine`, `ge_combine_biases`, `ge_combine_to_messages`, `ge_combine_result_to_store`, `ge_combine_header`, `ge_corrections_from_state` |
 | `stream::Feeder` | `ge_feeder` (+ `ge_feeder_*`) |
-| `products::*`, `PreciseProvider` | `ge_parse_*`, `ge_write_*`, `ge_antex*`, `ge_precise_provider` (+ `ge_precise_provider_as`) |
+| `products::*`, `PreciseProvider` | `ge_parse_*`, `ge_write_*`, `ge_antex*`, `ge_precise_provider` (+ `ge_precise_provider_as`) ; écart voulu avec le Rust : variation du centre de phase des antennes de satellite (`ge_antex_satellite_variation`, `docs/moteur.md`) |
 | `sim::SimWorld`, `SimConfig`, `TruthProvider` | `ge_sim_world`, `ge_sim_config`, `ge_sim_provider`, `ge_sim_ssr_provider` |
 | `ppp::Ppp`, `PppConfig`, `Solution`, `PppError`, `StateKey` | `ge_ppp`, `ge_ppp_config`, `ge_ppp_solution`, `ge_ppp_error`, `ge_state_key` |
 | `ar::{resolve, ArConfig, ArRefusal, ArSummary, ArResult, ArMemory}` | `ge_ar_resolve`, `ge_ar_config`, `ge_ar_refusal` (+ `_format`), `ge_ar_summary`, `ge_ar_result`, `ge_ar_memory` |

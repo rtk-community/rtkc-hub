@@ -8,6 +8,7 @@
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "engine.h"
@@ -417,4 +418,10 @@ void mh_fmt_fixed(mh_buf *o, double v, int prec, bool plus)
 		mh_buf_puts(o, v > 0 ? (plus ? "+inf" : "inf") : "-inf");
 	else
 		mh_buf_putf(o, plus ? "%+.*f" : "%.*f", prec, v);
+}
+
+const ge_antex *mh_ppp_ssr_sat_antex(const ge_antex *atx)
+{
+	const char *v = getenv("PPP_SSR_SAT_PCV");
+	return v && !strcmp(v, "1") ? atx : nullptr;
 }

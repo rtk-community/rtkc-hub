@@ -963,7 +963,35 @@ typedef struct {
 	const post_args *args;
 	bool has_t0;
 	ge_epoch t0;
+	/* antennes de satellite : table des produits précis, satellites calculés sans entrée valable */
+	const ge_antex *sat_atx;
+	gc_sat *sat_sans;
+	size_t n_sat_sans;
 } run_state;
+
+/* Satellites de la solution absents de la table à cette date : ni décalage ni variation pour eux. */
+static void sats_sans_antenne(run_state *st, const ge_ppp_solution *s)
+{
+	if (!st->sat_atx || st->sat_atx->n_sats == 0)
+		return;
+	for (size_t i = 0; i < s->n_sats; i++) {
+		gc_sat sat = s->sats[i].sat;
+		size_t k = 0;
+		while (k < st->n_sat_sans && gc_sat_cmp(st->sat_sans[k], sat) != 0)
+			k++;
+		if (k < st->n_sat_sans || ge_antex_satellite(st->sat_atx, sat, s->t))
+			continue;
+		gc_sat *p = realloc(st->sat_sans, (st->n_sat_sans + 1) * sizeof *p);
+		if (!p) {
+			st->oom = true;
+			return;
+		}
+		st->sat_sans = p;
+		for (k = st->n_sat_sans++; k > 0 && gc_sat_cmp(p[k - 1], sat) > 0; k--)
+			p[k] = p[k - 1];
+		p[k] = sat;
+	}
+}
 
 static bool keep(run_state *st, ge_epoch t)
 {
@@ -994,6 +1022,7 @@ static void process(run_state *st, const ge_epoch_obs *e, const ge_sat_provider 
 	memset(&s, 0, sizeof s);
 	int r = ge_ppp_process(&st->ppp, e, prov, &s, &perr);
 	if (r == GC_OK) {
+		sats_sans_antenne(st, &s);
 		if (s.fixed)
 			st->n_fixed++;
 		if (mh_ppp_solid_fix(&s))
@@ -1047,6 +1076,7 @@ static int on_stream_epoch(void *ctx, ge_epoch_obs *e, const ge_feeder *fd)
 		prov.nav = &fd->nav;
 		prov.ssr = &fd->ssr;
 		prov.fallback_broadcast = false;
+		prov.sat_antex = st->sat_atx;
 	}
 	process(st, e, &prov);
 	return st->oom ? -1 : 0;
@@ -1468,6 +1498,7 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 	}
 	ppp_made = true;
 	st.n_epochs = eps.n;
+	st.sat_atx = !has_atx ? nullptr : has_sp3 ? &atx : mh_ppp_ssr_sat_antex(&atx);
 	if (streaming_ssr) {
 		st.n_epochs = 0;
 		ge_feeder fd;
@@ -1493,6 +1524,7 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 			prov.kind = GE_PROVIDER_SSR;
 			prov.ssr = &ssr;
 			prov.fallback_broadcast = false;
+			prov.sat_antex = st.sat_atx;
 		} else {
 			prov.kind = GE_PROVIDER_BROADCAST;
 			prov.bias = GE_BIAS_BROADCAST;
@@ -1547,6 +1579,24 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 		json_object_set_new(sum, "fixed_mean_llh", json_null());
 	json_object_set_new(sum, "fixed_mean_n", json_integer((json_int_t)st.fixed_mean.n));
 	json_object_set_new(sum, "antenna", antenna_info ? json_incref(antenna_info) : json_null());
+	if (st.n_sat_sans) {
+		mh_buf noms;
+		mh_buf_init(&noms, 0);
+		json_t *l = json_array();
+		for (size_t i = 0; l && i < st.n_sat_sans; i++) {
+			char nom[16];
+			gc_sat_format(st.sat_sans[i], nom, sizeof nom);
+			mh_buf_putf(&noms, "%s%s", i ? ", " : "", nom);
+			json_array_append_new(l, json_string(nom));
+		}
+		json_object_set_new(sum, "satellites_without_antenna", l);
+		if (!mh_buf_failed(&noms))
+			fprintf(stderr,
+				"attention : satellites absents de la table des antennes à cette date, calculés sans "
+				"correction d'antenne : %s\n",
+				noms.data);
+		mh_buf_free(&noms);
+	}
 	json_object_set_new(sum, "ocean_loading", ocean_info ? json_incref(ocean_info) : json_null());
 	if (args.has_pole) {
 		json_t *pa = json_array();
@@ -1603,6 +1653,7 @@ out:
 	for (size_t i = 0; i < st.n_rows; i++)
 		free(st.rows[i].ar_reason);
 	free(st.rows);
+	free(st.sat_sans);
 	if (st.has_last)
 		ge_ppp_solution_free(&st.last);
 	counter_free(&st.errors);
