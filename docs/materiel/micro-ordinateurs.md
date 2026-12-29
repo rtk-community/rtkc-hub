@@ -25,7 +25,7 @@ fin 2026, à vérifier au moment de l'achat.
 | **Base RTK** (Station de RTK Community, édition conviviale : un ou plusieurs récepteurs, un à trois casters par récepteur) | Raspberry Pi Zero 2 W (512 Mo) ou Pi 3B+, carte microSD industrielle | **Raspberry Pi 4 (2 Go)** ou Pi 5 (4 Go), **Ethernet**, alimentation 5 V officielle, carte microSD industrielle ou SSD USB |
 | **Base RTK Master** (entrées de secours, serveur TCP, fichiers RTCM, console complète) | Raspberry Pi 4 (4 Go), SSD USB | **Raspberry Pi 5 (8 Go) + NVMe** (HAT M.2), ventilateur actif, RTC avec pile, onduleur ou batterie |
 | **Fournisseur SSR régional** (Ginan, cloisonné) | ~~Raspberry Pi 5 (16 Go)~~ : remplacé le 6/11 | **Serveur du hub** (VPS x86), dans son conteneur : [`../deploiement-vps.md`](../deploiement-vps.md) |
-| **Caster + hub** | un serveur ou un PC, jusqu'à 100 bases : 4 cœurs, 8 Go, SSD de 250 Go | pour 1 000 bases (objectif) : 8 cœurs, 32 Go, SSD NVMe de 500 Go |
+| **Caster + hub** | un serveur ou un PC, jusqu'à 100 bases : 4 cœurs, 8 Go, SSD de 250 Go | pour 1 500 bases (objectif) : 8 cœurs, 32 Go, SSD NVMe de 1 To |
 
 Règles communes : **Ethernet** plutôt que Wi-Fi pour tout ce qui sert des flux ; **jamais une
 microSD grand public** pour un service qui écrit en continu (PostgreSQL, archives, RINEX) ; une

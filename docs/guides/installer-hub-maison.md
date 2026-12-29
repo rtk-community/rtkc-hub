@@ -6,11 +6,11 @@ recommande plutôt un serveur loué : [Installer le hub sur un VPS](installer-hu
 
 ## 1. Le matériel
 
-| | Petit réseau (100 bases) | Nominal (1 000 bases) | Optimal |
+| | Petit réseau (100 bases) | Nominal (1 500 bases) | Optimal |
 | --- | --- | --- | --- |
 | Processeur (x86, 64 bits) | 4 cœurs | 8 cœurs | 16 cœurs réels |
 | Mémoire | 8 Go | 32 Go | 64 Go |
-| Disque | SSD de 250 Go | SSD NVMe de 500 Go | SSD NVMe de 2 To |
+| Disque | SSD de 250 Go | SSD NVMe de 1 To | SSD NVMe de 4 To |
 
 Ce qui est mesuré, et ce qui est seulement calculé : [README, configuration de la machine](../../README.md#configuration-de-la-machine).
 Le Raspberry Pi est réservé à la Station : il n'est pas prévu pour le hub.
