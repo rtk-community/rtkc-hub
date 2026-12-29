@@ -1441,6 +1441,26 @@ class Commandes(unittest.TestCase):
                 self.assertTrue(banc.ecart_c_commandes_controle(scen, {'ecarts_c_commandes': [e, e]}))
 
 
+class PositionDecipede(unittest.TestCase):
+    """Contrat decipede_releve : position fixe du Rust, relevé du C, le reste comparé."""
+    REQ = {'nom': 'config : base avec référence', 'chemin': '/api/v1/decipede/${dtok}/config.json?b=0123456789ABCDEF'}
+
+    def test_releve(self):
+        e = next(e for e in json.loads(banc.ECARTS_C.read_text())['requetes'] if e.get('contrat') == 'decipede_releve')
+        self.assertEqual(e['scenarios'], ['decipede_firmware'])
+        corps = {**e['champs_rust'], 'ntrip_mountpoint': 'DEC1', 'rtcm_interval': 1}
+        a = {'statut': 200, 'corps': corps, 'texte': serde(corps)}
+        attendu = {**e['champs_c'], 'ntrip_mountpoint': 'DEC1', 'rtcm_interval': 1}
+        b, fautes = banc.ecart_c_contrat(e, self.REQ, a)
+        self.assertEqual((b['corps'], b['texte'], fautes), (attendu, serde(attendu), []))
+        for change in ({'base_duration': 60}, {'base_mode': 'fixed'}, {'base_lat': 44.9}, {'rtcm_interval': 2}):
+            self.assertTrue(banc.ecarts(b, dict(b, corps={**attendu, **change})))
+        # Une autre position chez le Rust, ou une base déjà en relevé : déclaration périmée.
+        for change in ({'base_lat': 45.0}, {'base_mode': 'time'}, {'base_duration': 300}):
+            c = {**corps, **change}
+            self.assertTrue(banc.ecart_c_contrat(e, self.REQ, dict(a, corps=c, texte=serde(c)))[1])
+
+
 class LiaisonStation(unittest.TestCase):
     def test_decision_et_motifs(self):
         e = next(e for e in json.loads(banc.ECARTS_C.read_text())['requetes'] if e.get('contrat') == 'liaison')
