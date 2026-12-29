@@ -27,7 +27,7 @@ La Station garde sa clé privée Ed25519 dans un fichier de mode 0600. Elle doit
 
 La liste affiche la demande et les récepteurs proposés. Pour une nouvelle base, envoyer au POST d’acceptation du § 20.5 un nom ou une liste de noms, avec `"create":true`. Le code est facultatif. Si le nom appartient à une autre Station, le Hub propose le premier suffixe libre en commençant par `-2`, sans distinction de casse et archives comprises. Si la clé correspond à une base archivée ou en quarantaine et que le nom donné à l’accord est le sien, ou manque, l’accord est bloqué jusqu’à sa réactivation dans sa fiche. Le nom d’origine compte comme le même nom quand le Hub avait ajouté un suffixe. Avec un autre nom, l’accord crée une nouvelle base. Les noms des services, en particulier NEAR et NEAR4, sont réservés. Pour rattacher une nouvelle clé à une base existante, choisir explicitement la base et transmettre `"replace_existing":true`, ou le code correct d’une ancienne Station. Le remplacement renouvelle la publication et révoque les anciens accès. Aucune base suspendue ou archivée ni clé refusée n’est réactivée automatiquement.
 
-Les demandes non révélées sont limitées à dix, dont trois par adresse. La file révélée contient au plus cent demandes, dont trois par adresse. La validation automatique est désactivée à l’installation. Une fois choisie, ses plafonds sont dix par jour et trois par adresse. Les demandes différées sont réexaminées au plus une fois toutes les dix minutes. Les inscriptions et les créations automatiques partagent dix places d’observation. Une base déliée rend la sienne. Un accord humain ne consomme aucune de ces places et reste possible quand les dix sont occupées. Les exclusions et la zone configurées continuent à s’appliquer.
+Les demandes non révélées sont limitées à cent, dont trois par adresse. La file révélée contient aussi au plus cent demandes, dont trois par adresse. Un même réseau d’adresses (IPv4 /24, IPv6 /48) prend au plus la moitié des places ; une adresse IPv6 est comptée par /64. Une Station déjà reliée, dont l’accès n’a pas été retiré, n’est comptée ni par adresse ni par réseau et dispose d’un dixième de places en plus. L’enrôlement par invitation ne passe pas par cette file. La validation automatique est désactivée à l’installation. Une fois choisie, ses plafonds sont dix par jour et trois par adresse, et la moitié du jour au plus pour un même réseau. Les demandes différées sont réexaminées au plus une fois toutes les dix minutes. Les inscriptions et les créations automatiques partagent dix places d’observation (`max_observed`). Une base déliée rend la sienne. Un accord humain ne consomme aucune de ces places et reste possible quand elles sont toutes occupées. Les exclusions et la zone configurées continuent à s’appliquer.
 
 Pour une base créée par un clic sur « Accepter », la première position cohérente permet la mise en service sans seconde action. Une base acceptée automatiquement ou inscrite par `/api/v1/register` exige « Mettre en service ». Dans les deux cas, prendre la plus récente des observations RTCM 1005 ou 1006 reçues pendant l’attente, de moins de deux minutes. Refuser les coordonnées non valides et les écarts supérieurs à 5 km avec la déclaration. La référence est alors cette dernière position et les coordonnées manquantes sont complétées. Les autres règles de validation restent applicables.
 
@@ -198,15 +198,19 @@ Signer les octets UTF-8 sans saut de ligne final, avec un espace entre les cinq 
 
 Désactivée par défaut. `GET /api/v1/pairing/auto` (opérateur) rend `{ "policy": {…},
 "auto_today": n, "can_edit": bool }` ; `PUT /api/v1/pairing/auto` (administrateur, journalisé)
-enregistre `{ "enabled": bool, "max_per_day": 1–10, "max_per_ip_per_day": 1–3,
+enregistre `{ "enabled": bool, "max_per_day": 1–500, "max_per_ip_per_day": 1–10,
+"max_pending": 10–1000, "max_pending_per_ip": 1–50, "max_observed": 1–500,
 "zone": null | { "lat", "lon", "radius_km": 1–5000 }, "exclusions": ["203.0.113.", "essai", "EXA"] }`.
+`max_pending` et `max_pending_per_ip` valent pour les demandes non révélées et pour la file révélée,
+séparément. Absents du PUT, les trois derniers nombres gardent leur valeur. La version précédente du hub
+ignore ces trois réglages et ramène les deux premiers à 10 et 3.
 À la révélation, une demande est acceptée sans humain si tous les critères tiennent : nom de base
 proposé valable et **libre** (une base existante ne se relie jamais automatiquement), aucune
 exclusion (début d'adresse IP, morceau du nom de la Station, nom de base ; sans casse), aucun accès
 retiré à cette clé (Station déliée ou remplacée, jeton révoqué ; un seul retrait suffit, même ancien
 et suivi d'accords pour d'autres bases, sauf si la même base lui a été rendue : chaque récepteur
 ajouté attend alors un opérateur), position
-dans la zone si une zone est réglée, et plafonds sur 24 h (en tout, et par adresse ; une validation
+dans la zone si une zone est réglée, et plafonds sur 24 h (en tout, par adresse et par réseau ; une validation
 annulée compte toujours). La base est créée « en validation », le jeton émis comme par un
 opérateur ; le journal de modération reçoit `pairing_auto_accepted`, et une alerte
 `pairing-auto:<id>` (avertissement) « validée automatiquement : … » prévient l'administrateur.

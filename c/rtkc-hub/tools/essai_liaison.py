@@ -189,6 +189,7 @@ def jouer(d, publication=None, anciens=False):
         regles = gestion('pairing/auto')['policy']
         verifier(not regles['enabled'] and regles['max_per_day'] == 10 and regles['max_per_ip_per_day'] == 3,
                  'automatisme éteint et plafonds')
+        verifier((regles['max_pending'], regles['max_pending_per_ip'], regles['max_observed']) == (100, 3, 10), 'nombre de places')
         configuration = Path(h.env_hubctl['CASTER_CONFIG_DIR'])
         fichier = configuration / 'caster.yaml'
         param = f"rover_auth_file: {configuration}/rover.auth\n"
@@ -352,8 +353,13 @@ def jouer(d, publication=None, anciens=False):
         sql("UPDATE pairing_requests SET state='cancelled' WHERE state IN ('opened','pending')")
         for i in range(10):
             ouvrir(f'Ouverture{i}', ip=f'127.0.0.{i+1}')
-        ouvrir('Onzieme', statut=429)
-        verifier(sql("SELECT count(*) FROM pairing_requests WHERE state='opened'") == '10', 'plafond des ouvertures')
+        sql("""INSERT INTO pairing_requests(id,state,station_pub,commitment,hub_nonce,ca_fp,peer_ip,
+               expires_at,reveal_before)
+               SELECT 'ouverte-'||n,'opened','pub-'||n,'essai','essai','essai','192.0.2.'||n,
+               now()+interval '1 hour',now()+interval '2 minutes' FROM generate_series(1,89) n""")
+        ouvrir('Centieme', ip='127.0.1.1')
+        ouvrir('Suivante', ip='127.0.2.1', statut=429)
+        verifier(sql("SELECT count(*) FROM pairing_requests WHERE state='opened'") == '100', 'plafond des ouvertures')
         retraits(regles)
         demandes()
     finally:

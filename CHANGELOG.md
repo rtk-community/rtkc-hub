@@ -37,6 +37,7 @@
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Bases. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.
+- Appairages. Les places sont mieux partagées quand beaucoup de Stations se présentent en même temps : 100 demandes ouvertes au lieu de 10, et au plus la moitié pour un même réseau d’adresses. Une Station déjà reliée garde une place pour revenir. Dans Bases › Appairages, l’administrateur règle le nombre de demandes en attente, de bases en observation et de validations automatiques par jour (jusqu’à 500, 10 par adresse). Les réglages en place ne changent pas : 10 par jour et 3 par adresse.
 - Appairages. Une Station peut attendre la décision du Hub et retrouver sa base après un redémarrage. La page affiche les observations de position, l’accès des rovers et le résultat de la mise en service. Les nouvelles liaisons se font sans code à recopier.
 
 - Stations. Le certificat du Hub accepte aussi un nom DNS complet. La page Appairages donne l’adresse à saisir et l’annonce HTTPS fournit l’empreinte de l’autorité du Hub.

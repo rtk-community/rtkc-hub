@@ -254,7 +254,9 @@ Révoquer un jeton seul laisse la publication par mot de passe possible.
 **désactivée** par défaut) : un « robot » accepte sans attendre une **nouvelle** base qui remplit
 **tous** les critères — nom de base libre, aucune exclusion (début d'adresse IP, morceau du nom de
 la Station, nom de base), position dans la zone autorisée (centre et rayon, facultatif), et au plus
-N bases par jour en tout et par adresse IP. Le code d'appairage reste vérifié par le serveur. Une
+N bases par jour en tout et par adresse IP, la moitié au plus pour un même réseau d'adresses. Le
+même réglage donne le nombre de demandes en attente (en tout et par adresse) et de bases en
+observation. Une Station déjà reliée garde une place pour revenir. Le code d'appairage reste vérifié par le serveur. Une
 base existante, ou une demande hors critères, attend toujours l'administrateur ; la fiche dit quel
 critère a manqué. Chaque validation automatique est inscrite au journal et signalée par une alerte
 « validée automatiquement : … » ; **Annuler la validation** (tableau « Décisions des dernières

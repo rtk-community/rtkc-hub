@@ -237,6 +237,10 @@ function lotInvitations(id, nb, debut) {
     eq((await api(p, 'GET', '/api/v1/pairing/auto')).j.policy.zone, null, 'zone incomplète : rien enregistré (API)');
     await p.fill('#pa-max', '5');
     await p.fill('#pa-ip', '2');
+    eq([await p.inputValue('#pa-att'), await p.inputValue('#pa-attip'), await p.inputValue('#pa-obs')], ['100', '3', '10'], 'nombre de places : valeurs d\'origine');
+    await p.fill('#pa-att', '300');
+    await p.fill('#pa-attip', '8');
+    await p.fill('#pa-obs', '25');
     await p.fill('#pa-lon', '-1.6');
     await p.fill('#pa-r', '100');
     await p.fill('#pa-excl', '203.0.113.\nferme');
@@ -275,6 +279,7 @@ function lotInvitations(id, nb, debut) {
     ok(await attendreTexte(p, 'Validation automatique active.'), 'interrupteur au clavier : allumé, message');
     const pol = (await api(p, 'GET', '/api/v1/pairing/auto')).j.policy;
     eq([pol.enabled, pol.max_per_day, pol.max_per_ip_per_day, pol.zone, pol.exclusions], [true, 5, 2, { lat: 48.1, lon: -1.6, radius_km: 100 }, ['203.0.113.', 'ferme']], 'réglage : relu par l\'API');
+    eq([pol.max_pending, pol.max_pending_per_ip, pol.max_observed], [300, 8, 25], 'nombre de places : enregistré, gardé en allumant (API)');
     const auto = main(p).locator('.g').first().locator('section.p.c12', { has: p.locator('h2', { hasText: /^Validation automatique$/ }) });
     eq(await auto.locator('h2 + span').textContent(), 'active', 'panneau de la maquette : « active »');
     ok((await auto.textContent()).includes('100 km autour de 48,1°, -1,6°') && (await auto.textContent()).includes('au plus 5 bases par jour et 2 par adresse'), 'panneau de la maquette : critères réels');

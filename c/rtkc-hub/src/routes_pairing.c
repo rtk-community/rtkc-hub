@@ -18,6 +18,7 @@
 #include "castercfg.h"
 #include "noms_montages.h"
 #include "attente.h"
+#include "appairage_places.h"
 #include "liaison_sql.h"
 #include "liaison_coupure.h"
 #include "query.h"
@@ -35,10 +36,12 @@
 
 #include "mh_common.h"
 
+/* Plafonds de la validation automatique, en 24 h. */
+#define MAX_JOUR 500
+#define MAX_JOUR_ADRESSE 10
+#define PLAFONDS_CHOISIS "plafonds_choisis"
 #define TTL_MIN "10"
 #define REVEAL_MIN "2"
-#define MAX_PENDING 10
-#define MAX_PER_IP 3
 #define OID_TSTZ 1184u
 #define OID_FLOAT8_ 701u
 
@@ -318,6 +321,7 @@ static char *signed_path(const char *id, size_t idl, const char *suffix)
 typedef struct {
 	bool enabled;
 	int64_t max_per_day, max_per_ip_per_day;
+	int64_t max_pending, max_pending_per_ip, max_observed; /* propres au hub C */
 	bool has_zone;
 	double zlat, zlon, zr;
 	json_t *exclusions; /* tableau de chaînes */
@@ -325,13 +329,30 @@ typedef struct {
 
 static void policy_default(policy_t *p)
 {
-	*p = (policy_t){.enabled = false, .max_per_day = 10, .max_per_ip_per_day = 3, .exclusions = json_array()};
+	*p = (policy_t){.enabled = false, .max_per_day = 10, .max_per_ip_per_day = 3, .max_pending = 100, .max_pending_per_ip = 3,
+			.max_observed = MH_ATTENTE_PLACES, .exclusions = json_array()};
 }
 
 static void policy_free(policy_t *p)
 {
 	json_decref(p->exclusions);
 	p->exclusions = nullptr;
+}
+
+/* Réglages du nombre de places, propres au hub C : nom, bornes et texte du refus. */
+enum { N_PLACES = 3 };
+static const struct {
+	const char *nom, *refus;
+	long min, max;
+} PLACES[N_PLACES] = {
+	{"max_pending", "demandes en attente : de 10 à 1 000", 10, 1000},
+	{"max_pending_per_ip", "demandes en attente par adresse : de 1 à 50", 1, 50},
+	{"max_observed", "bases en observation : de 1 à 500", 1, MH_ATTENTE_PLACES_MAX},
+};
+
+static int64_t *place_reglage(policy_t *p, size_t i)
+{
+	return i == 0 ? &p->max_pending : i == 1 ? &p->max_pending_per_ip : &p->max_observed;
 }
 
 /* serde_json::from_value::<AutoPolicy> : faux si la valeur ne se lit pas. */
@@ -393,21 +414,53 @@ static void policy_load(mh_db *db, policy_t *p)
 		policy_free(p);
 		policy_default(p);
 	}
-	/* Une installation conserve ses plafonds plus bas. */
-	if (p->max_per_day > 10)
-		p->max_per_day = 10;
-	if (p->max_per_ip_per_day > 3)
-		p->max_per_ip_per_day = 3;
+	/* Une installation conserve ses plafonds plus bas. Des plafonds plus hauts ne valent que s'ils ont été choisis avec
+	 * cette version : un ancien réglage, ramené jusqu'ici à 10 et 3, ne monte pas tout seul. */
+	bool choisis = json_is_true(json_object_get(v, PLAFONDS_CHOISIS));
+	if (p->max_per_day > (choisis ? MAX_JOUR : 10))
+		p->max_per_day = choisis ? MAX_JOUR : 10;
+	if (p->max_per_ip_per_day > (choisis ? MAX_JOUR_ADRESSE : 3))
+		p->max_per_ip_per_day = choisis ? MAX_JOUR_ADRESSE : 3;
+	for (size_t i = 0; i < N_PLACES; i++) {
+		json_t *x = json_object_get(v, PLACES[i].nom);
+		if (json_is_integer(x) && json_integer_value(x) >= PLACES[i].min && json_integer_value(x) <= PLACES[i].max)
+			*place_reglage(p, i) = json_integer_value(x);
+	}
 	json_decref(v);
 }
 
-static json_t *policy_json(const policy_t *p)
+static json_t *policy_commun(const policy_t *p)
 {
 	return json_pack("{s:b, s:I, s:I, s:o, s:O}", "enabled", p->enabled, "max_per_day", (json_int_t)p->max_per_day,
 			 "max_per_ip_per_day", (json_int_t)p->max_per_ip_per_day, "zone",
 			 p->has_zone ? json_pack("{s:f, s:f, s:f}", "lat", p->zlat, "lon", p->zlon, "radius_km", p->zr)
 				     : json_null(),
 			 "exclusions", p->exclusions ? p->exclusions : json_array());
+}
+
+/* Réglage rendu par l'API : complet. */
+static json_t *policy_json(const policy_t *p)
+{
+	policy_t q = *p;
+	json_t *o = policy_commun(p);
+	for (size_t i = 0; i < N_PLACES; i++)
+		json_object_set_new(o, PLACES[i].nom, json_integer(*place_reglage(&q, i)));
+	return o;
+}
+
+/* Réglage gardé en base : ce que la version précédente ne connaît pas n'y est que s'il a été changé. */
+static json_t *policy_garde(const policy_t *p)
+{
+	policy_t q = *p, d;
+	policy_default(&d);
+	json_t *o = policy_commun(p);
+	for (size_t i = 0; i < N_PLACES; i++)
+		if (*place_reglage(&q, i) != *place_reglage(&d, i))
+			json_object_set_new(o, PLACES[i].nom, json_integer(*place_reglage(&q, i)));
+	if (p->max_per_day > 10 || p->max_per_ip_per_day > 3)
+		json_object_set_new(o, PLAFONDS_CHOISIS, json_true());
+	policy_free(&d);
+	return o;
 }
 
 /* distance_km (sphère de 6 371 km) */
@@ -423,7 +476,7 @@ static double distance_km(double lat1, double lon1, double lat2, double lon2)
 
 /* pairing_auto::decide : 0 et rien dans `why` si accepté ; sinon les raisons. */
 static void decide(const policy_t *p, const char *ip, const char *name, const char *mp, bool free_, bool has_pos,
-		   double lat, double lon, int64_t all, int64_t mine, json_t *why)
+		   double lat, double lon, mh_places jour, json_t *why)
 {
 	if (!p->enabled) {
 		json_array_append_new(why, json_string("validation automatique désactivée"));
@@ -495,12 +548,15 @@ static void decide(const policy_t *p, const char *ip, const char *name, const ch
 					      json_string("position approchée absente : la zone autorisée ne peut pas être vérifiée"));
 		}
 	}
-	if (all >= p->max_per_day) {
-		snprintf(m, sizeof m, "plafond du jour atteint (%" PRId64 " base(s) validée(s) automatiquement en 24 h)", all);
+	if (jour.tout >= p->max_per_day) {
+		snprintf(m, sizeof m, "plafond du jour atteint (%" PRId64 " base(s) validée(s) automatiquement en 24 h)", jour.tout);
 		json_array_append_new(why, json_string(m));
 	}
-	if (mine >= p->max_per_ip_per_day) {
-		snprintf(m, sizeof m, "plafond par adresse atteint (%" PRId64 " en 24 h)", mine);
+	if (jour.adresse >= p->max_per_ip_per_day) {
+		snprintf(m, sizeof m, "plafond par adresse atteint (%" PRId64 " en 24 h)", jour.adresse);
+		json_array_append_new(why, json_string(m));
+	} else if (jour.reseau >= mh_places_reseau(p->max_per_day, p->max_per_ip_per_day)) {
+		snprintf(m, sizeof m, "plafond par réseau d'adresses atteint (%" PRId64 " en 24 h)", jour.reseau);
 		json_array_append_new(why, json_string(m));
 	}
 }
@@ -802,15 +858,15 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 	}
 	/* name, peer_ip, proposed, pipelines, lat, lon */
 	const char *ip = PQgetvalue(row, 0, 1);
-	const char *v1[1] = {ip};
-	r = mh_qt(db, SQL_LIAISON_JOUR_IP, 1, v1, nullptr, t);
-	if (!mh_db_ok(r) || PQntuples(r) != 1) {
+	r = mh_q(db, SQL_LIAISON_JOUR_IP, 0, nullptr, nullptr);
+	if (!mh_db_ok(r)) {
 		PQclear(r);
 		PQclear(row);
 		mh_db_rollback(db);
 		return -1;
 	}
-	int64_t all = mh_db_i64(r, 0, 0), mine = mh_db_i64(r, 0, 1);
+	mh_places jour = mh_places_compter(r, ip);
+	int64_t all = jour.tout, mine = jour.adresse;
 	PQclear(r);
 	json_t *proposed = pg_text_array_json(PQgetvalue(row, 0, 2)), *pipes = pg_text_array_json(PQgetvalue(row, 0, 3));
 	json_t *names = json_array(), *why = json_array(), *links = json_array(), *pairs = json_array();
@@ -866,14 +922,14 @@ static int accept_inner(mh_ctx *c, mh_db *db, const char *id, const policy_t *p,
 							       " l'accord d'un opérateur est nécessaire"));
 		for (size_t i = 0; i < (take ? take : 1); ++i) {
 			const char *demande = json_string_value(json_array_get(proposed, i));
-			decide(p, ip, PQgetvalue(row, 0, 0), demande, attribution != 409, has_pos, lat, lon, all, mine, why);
+			decide(p, ip, PQgetvalue(row, 0, 0), demande, attribution != 409, has_pos, lat, lon, jour, why);
 			if (json_array_size(why))
 				break;
 		}
 		/* decide indique déjà les plafonds atteints avant le lot. */
-		if (all < p->max_per_day && mine < p->max_per_ip_per_day &&
-		    (all + (int64_t)(take - connues) > p->max_per_day ||
-		     mine + (int64_t)(take - connues) > p->max_per_ip_per_day))
+		int64_t reseau = mh_places_reseau(p->max_per_day, p->max_per_ip_per_day), neuves = (int64_t)(take - connues);
+		if (all < p->max_per_day && mine < p->max_per_ip_per_day && jour.reseau < reseau &&
+		    (all + neuves > p->max_per_day || mine + neuves > p->max_per_ip_per_day || jour.reseau + neuves > reseau))
 			json_array_append_new(why, json_string("plafond quotidien de bases atteint"));
 	}
 	if (json_array_size(why)) {
@@ -1037,6 +1093,27 @@ void mh_h_pairing_open(mh_ctx *c)
 	mh_pairing_no_store(c);
 }
 
+/* Demandes révélées (`file`) ou seulement ouvertes : 1 s'il n'y a pas de place pour une de plus, 0 s'il y en a une, -1 en cas
+ * d'erreur. */
+static int place_refusee(mh_db *db, bool file, const char *ip, const char *cle)
+{
+	const char *v[1] = {cle};
+	static const unsigned t[1] = {MH_OID_TEXT};
+	PGresult *r = file ? mh_q(db, SQL_LIAISON_FILE, 0, nullptr, nullptr) : mh_q(db, SQL_LIAISON_OUVERTES, 0, nullptr, nullptr);
+	PGresult *k = mh_db_ok(r) ? mh_qt(db, SQL_LIAISON_CONNUE, 1, v, nullptr, t) : nullptr;
+	int rc = -1;
+	if (mh_db_ok(k) && PQntuples(k) == 1) {
+		policy_t p;
+		policy_load(db, &p);
+		mh_place_refus x = mh_place_libre(mh_places_compter(r, ip), p.max_pending, p.max_pending_per_ip, mh_db_bool(k, 0, 0));
+		policy_free(&p);
+		rc = x != MH_PLACE_LIBRE;
+	}
+	PQclear(k);
+	PQclear(r);
+	return rc;
+}
+
 static void open_req(mh_ctx *c)
 {
 	mh_field f[NF_OPEN] = {
@@ -1098,17 +1175,16 @@ static void open_req(mh_ctx *c)
 		perr(c, 500, "internal", "erreur interne");
 		goto out;
 	}
-	const char *vip[1] = {c->peer_ip};
-	static const unsigned tip[1] = {MH_OID_TEXT};
-	r = mh_qt(db, SQL_LIAISON_OUVERTES, 1, vip, nullptr, tip);
-	if (!mh_db_ok(r) || PQntuples(r) != 1) {
-		PQclear(r);
+	size_t pa, pl;
+	mh_trim_unicode(f[F_PUB].s, f[F_PUB].len, &pa, &pl);
+	char *cle = strndup(f[F_PUB].s + pa, pl);
+	int refus = cle ? place_refusee(db, false, c->peer_ip, cle) : -1;
+	free(cle);
+	if (refus < 0) {
 		perr(c, 500, "internal", "erreur interne");
 		goto out;
 	}
-	int64_t all = mh_db_i64(r, 0, 0), mine = mh_db_i64(r, 0, 1);
-	PQclear(r);
-	if (all >= MAX_PENDING || mine >= MAX_PER_IP) {
+	if (refus) {
 		mh_resp_header(&c->resp, "retry-after", "120");
 		perr(c, 429, "too_many_requests", "trop de demandes d'appairage en attente : réessayer dans quelques minutes");
 		goto out;
@@ -1187,8 +1263,6 @@ static void open_req(mh_ctx *c)
 	name = clean(f[F_NAME].present ? f[F_NAME].s : nullptr, f[F_NAME].len, 64);
 	edition = clean(f[F_EDITION].present ? f[F_EDITION].s : nullptr, f[F_EDITION].len, 16);
 	version = clean(f[F_VERSION].present ? f[F_VERSION].s : nullptr, f[F_VERSION].len, 32);
-	size_t pa, pl;
-	mh_trim_unicode(f[F_PUB].s, f[F_PUB].len, &pa, &pl);
 	char *pub = strndup(f[F_PUB].s + pa, pl);
 	text_array(mps, &amps);
 	text_array(recv, &arecv);
@@ -1338,9 +1412,9 @@ static void reveal(mh_ctx *c)
 	bool verrou = mh_db_ok(u);
 	PQclear(u);
 	PGresult *anciennes = verrou ? mh_q(db, SQL_LIAISON_REMPLACER, 2, meme, nullptr) : nullptr;
-	u = mh_db_ok(anciennes) ? mh_q(db, SQL_LIAISON_FILE, 1, meme, nullptr) : nullptr;
-	bool lisible = mh_db_ok(u) && PQntuples(u) == 1;
-	bool plein = lisible && (mh_db_i64(u, 0, 0) >= 100 || mh_db_i64(u, 0, 1) >= MAX_PER_IP);
+	u = mh_db_ok(anciennes) ? mh_q(db, "SELECT coalesce(peer_ip,'') FROM pairing_requests WHERE id=$1", 1, meme, nullptr) : nullptr;
+	int refus = mh_db_ok(u) && PQntuples(u) == 1 ? place_refusee(db, true, PQgetvalue(u, 0, 0), meme[1]) : -1;
+	bool lisible = refus >= 0, plein = refus > 0;
 	PQclear(u);
 	if (!lisible || plein) {
 		free(sn);
@@ -2413,18 +2487,27 @@ void mh_h_pairing_auto_put_policy(mh_ctx *c)
 	mh_user u;
 	mh_field zone[3] = {{.name = "lat", .type = MH_T_F64}, {.name = "lon", .type = MH_T_F64},
 			    {.name = "radius_km", .type = MH_T_F64}};
-	mh_field f[5] = {{.name = "enabled", .type = MH_T_BOOL, .dflt = true},
+	enum { N_CHAMPS = 5 + N_PLACES };
+	mh_field f[N_CHAMPS] = {{.name = "enabled", .type = MH_T_BOOL, .dflt = true},
 			 {.name = "max_per_day", .type = MH_T_I64, .dflt = true},
 			 {.name = "max_per_ip_per_day", .type = MH_T_I64, .dflt = true},
 			 {.name = "zone", .type = MH_T_OPT_STRUCT, .dflt = true, .sub = zone, .nsub = 3, .sub_name = "Zone"},
 			 {.name = "exclusions", .type = MH_T_STRVEC, .dflt = true}};
+	for (size_t i = 0; i < N_PLACES; i++)
+		f[5 + i] = (mh_field){.name = PLACES[i].nom, .type = MH_T_I64, .dflt = true};
 	policy_t p;
 	policy_default(&p);
 	char *vj = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body(c, "AutoPolicy", f, 5) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
+	if (mh_body(c, "AutoPolicy", f, N_CHAMPS) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
+	/* Nombre de places : absent de la demande (page ou outil d'avant), il garde sa valeur. */
+	policy_t actuel;
+	policy_load(db, &actuel);
+	for (size_t i = 0; i < N_PLACES; i++)
+		*place_reglage(&p, i) = f[5 + i].present ? f[5 + i].i : *place_reglage(&actuel, i);
+	policy_free(&actuel);
 	if (f[0].present)
 		p.enabled = f[0].b;
 	if (f[1].present)
@@ -2447,10 +2530,15 @@ void mh_h_pairing_auto_put_policy(mh_ctx *c)
 	json_decref(p.exclusions);
 	p.exclusions = ex;
 	const char *bad = nullptr;
-	if (p.max_per_day < 1 || p.max_per_day > 10)
-		bad = "plafond du jour : de 1 à 10 bases";
-	else if (p.max_per_ip_per_day < 1 || p.max_per_ip_per_day > 3)
-		bad = "plafond par adresse : de 1 à 3 bases";
+	for (size_t i = N_PLACES; i-- > 0;)
+		if (*place_reglage(&p, i) < PLACES[i].min || *place_reglage(&p, i) > PLACES[i].max)
+			bad = PLACES[i].refus;
+	if (p.max_per_day < 1 || p.max_per_day > MAX_JOUR)
+		bad = "plafond du jour : de 1 à 500 bases";
+	else if (p.max_per_ip_per_day < 1 || p.max_per_ip_per_day > MAX_JOUR_ADRESSE)
+		bad = "plafond par adresse : de 1 à 10 bases";
+	else if (bad)
+		;
 	else if (p.has_zone && !(p.zlat >= -90.0 && p.zlat <= 90.0 && p.zlon >= -180.0 && p.zlon <= 180.0 &&
 				 p.zr >= 1.0 && p.zr <= 5000.0))
 		bad = "zone : latitude, longitude en degrés, rayon de 1 à 5 000 km";
@@ -2470,7 +2558,7 @@ void mh_h_pairing_auto_put_policy(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, bad, 0);
 		goto done;
 	}
-	vj = dump(policy_json(&p));
+	vj = dump(policy_garde(&p));
 	if (!vj) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
@@ -2499,6 +2587,6 @@ out:
 	free(vj);
 	policy_free(&p);
 	mh_fields_free(zone, 3);
-	mh_fields_free(f, 5);
+	mh_fields_free(f, N_CHAMPS);
 	mh_db_release(c->app->db, db);
 }

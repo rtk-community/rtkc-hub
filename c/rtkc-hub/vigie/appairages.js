@@ -86,6 +86,8 @@
       allumerQ: "Allumer la validation automatique ?", allumer: "Allumer",
       allumerX: function (p) { return "Une nouvelle base qui remplit tous les critères sera acceptée sans attendre personne, au plus " + nb(p.max_per_day) + " par jour" + (p.zone ? "" : ", où qu’elle soit (aucune zone réglée)") + ". Vous pourrez annuler chaque validation."; },
       maxJour: "Bases validées automatiquement par jour, au plus", maxIp: "Depuis une même adresse IP, par jour, au plus",
+      maxAttente: "Demandes en attente, au plus", maxAttenteIp: "Demandes en attente d’une même adresse IP, au plus", maxObserv: "Bases en observation sans accord, au plus",
+      partage: "Un même réseau d’adresses prend au plus la moitié des places. Les Stations déjà reliées gardent quelques places de plus ; une Station invitée n’en a pas besoin.",
       zLat: "Zone autorisée : latitude du centre (°, vide : partout)", zLon: "Longitude du centre (°)", zR: "Rayon (km)",
       excl: "Exclusions, une par ligne : début d’adresse IP (203.0.113.), morceau du nom de la Station, ou nom de base",
       enregistrer: "Enregistrer", reserveAdmin: "Réglage réservé aux administrateurs.",
@@ -165,6 +167,8 @@
       allumerQ: "Turn automatic approval on?", allumer: "Turn on",
       allumerX: function (p) { return "A new base that meets every criterion will be accepted without waiting for anyone, at most " + nbEn(p.max_per_day) + " per day" + (p.zone ? "" : ", wherever it is (no area set)") + ". You can cancel each approval."; },
       maxJour: "Bases approved automatically per day, at most", maxIp: "From one IP address, per day, at most",
+      maxAttente: "Pending requests, at most", maxAttenteIp: "Pending requests from one IP address, at most", maxObserv: "Bases under observation without approval, at most",
+      partage: "One address network takes at most half of the places. Stations already linked keep a few extra places; an invited Station does not need one.",
       zLat: "Allowed area: latitude of the centre (°, empty: anywhere)", zLon: "Longitude of the centre (°)", zR: "Radius (km)",
       excl: "Exclusions, one per line: start of an IP address (203.0.113.), part of the Station name, or base name",
       enregistrer: "Save", reserveAdmin: "Setting reserved to administrators.",
@@ -383,9 +387,11 @@
     var excl = (p.exclusions || []).join("\n");
     return S.panneau("c12", "reglages", x.reglage, p.enabled ? x.active : x.desactivee, S.annonce("auto") + texte(x.autoJournal) +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">' +
-      champ("pa-max", x.maxJour, num(p.max_per_day), ' type="number" min="1" max="10"') + champ("pa-ip", x.maxIp, num(p.max_per_ip_per_day), ' type="number" min="1" max="3"') +
+      champ("pa-max", x.maxJour, num(p.max_per_day), ' type="number" min="1" max="500"') + champ("pa-ip", x.maxIp, num(p.max_per_ip_per_day), ' type="number" min="1" max="10"') +
+      champ("pa-att", x.maxAttente, num(p.max_pending), ' type="number" min="10" max="1000"') + champ("pa-attip", x.maxAttenteIp, num(p.max_pending_per_ip), ' type="number" min="1" max="50"') +
+      champ("pa-obs", x.maxObserv, num(p.max_observed), ' type="number" min="1" max="500"') +
       champ("pa-lat", x.zLat, num(z.lat), ' inputmode="decimal"') + champ("pa-lon", x.zLon, num(z.lon), ' inputmode="decimal"') +
-      champ("pa-r", x.zR, num(z.radius_km), ' type="number" min="1" max="5000"') + "</div>" +
+      champ("pa-r", x.zR, num(z.radius_km), ' type="number" min="1" max="5000"') + "</div>" + texte(x.partage) +
       '<div class="fd ' + m("pa-excl", excl) + '" style="margin-top:12px"><label for="pa-excl">' + x.excl + '</label><textarea id="pa-excl" rows="3" spellcheck="false"' + dis +
       ' style="padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px ' + MONO + ';width:100%;box-sizing:border-box;resize:vertical">' +
       esc(v("pa-excl", excl)) + "</textarea></div>" +
@@ -656,11 +662,12 @@
         var val = function (id) { var el = main.querySelector("#" + id); return el ? String(el.value).trim() : ""; };
         var zs = [val("pa-lat"), val("pa-lon"), val("pa-r")], zone = zs.some(Boolean) ? { lat: Number(zs[0].replace(",", ".")), lon: Number(zs[1].replace(",", ".")), radius_km: Number(zs[2].replace(",", ".")) } : null;
         if (zone && !(zs.every(Boolean) && [zone.lat, zone.lon, zone.radius_km].every(isFinite))) { fini("auto", "err", x.zoneMal); return; }
-        var corps = { enabled: !!(d.auto.policy || {}).enabled, max_per_day: Number(val("pa-max")), max_per_ip_per_day: Number(val("pa-ip")), zone: zone,
+        var corps = { enabled: !!(d.auto.policy || {}).enabled, max_per_day: Number(val("pa-max")), max_per_ip_per_day: Number(val("pa-ip")),
+          max_pending: Number(val("pa-att")), max_pending_per_ip: Number(val("pa-attip")), max_observed: Number(val("pa-obs")), zone: zone,
           exclusions: val("pa-excl").split("\n").map(function (s) { return s.trim(); }).filter(Boolean) };
         b.disabled = true;
         api("/api/v1/pairing/auto", { methode: "PUT", corps: corps }).then(function () {
-          S.oublier(["pa-max", "pa-ip", "pa-lat", "pa-lon", "pa-r", "pa-excl"]);
+          S.oublier(["pa-max", "pa-ip", "pa-att", "pa-attip", "pa-obs", "pa-lat", "pa-lon", "pa-r", "pa-excl"]);
           fini("auto", "ok", x.limitesOk);
         }, function (e) { b.disabled = false; fini("auto", "err", erreur(e)); });
       },
