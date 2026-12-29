@@ -14,7 +14,7 @@ la comparaison avec une station EPN dans la fiche d'une base (scripts/test-hub-v
 l'accord du propriétaire pour la météo, puis les valeurs d'une base (scripts/test-hub-vigie-base-meteo.cjs, source fictive sur 127.0.0.1)
 et les bases couvertes (scripts/test-hub-vigie-meteo-bases.cjs),
 l'agitation de l'ionosphère de deux bases simulées (scripts/test-hub-vigie-meteo-iono.cjs),
-« Bases », « Rovers », « Alertes », « Rapports », « Agents IA » et « Statistiques »
+« Bases », « Rovers », « Alertes », « Rapports », « Assistant IA » et « Statistiques »
 (scripts/test-hub-vigie-alertes.cjs), du groupe « Système » (scripts/test-hub-vigie-systeme.cjs, et son
 audit scripts/audit-vigie-systeme.cjs), « DNS dynamique » (scripts/test-hub-vigie-dns.cjs), « Météo et ionosphère » (scripts/audit-vigie-meteo.cjs, hub neuf et faux serveur météo sur 127.0.0.1), « Mon compte » (scripts/test-hub-vigie-compte.cjs),
 « Comptes NTRIP » et « Accès des Stations » (scripts/test-hub-vigie-comptes-jetons.cjs), « Calculs GNSS »
@@ -108,7 +108,7 @@ def jour_utc_sur(quoi):
         print(f'{quoi} : {int(s // 3600):02d}:{int(s % 3600 // 60):02d} UTC, trop près de minuit : '
               f'attente de {attente:.0f} s (00:15 UTC)', flush=True)
         time.sleep(attente)
-# Alertes de l'essai des pages « Alertes » et « Agents IA » (scripts/test-hub-vigie-alertes.cjs).
+# Alertes de l'essai des pages « Alertes » et « Assistant IA » (scripts/test-hub-vigie-alertes.cjs).
 ALERTES_ESSAI = (
     "INSERT INTO alerts (key, level, source, mountpoint, message, opened_at, resolved_at, notified_at, resolve_notified_at, owner_notified_at) VALUES "
     "('base:silent:ESSA', 'critical', 'watch', 'ESSA', 'depuis 03:12', now() - interval '2 hours', NULL, now(), now(), now()), "
@@ -522,11 +522,11 @@ def groupe_alertes(base_url):
                    "INSERT INTO alert_deliveries (alert_id, channel, owner, ok) SELECT id, c, o, k FROM alerts,"
                    " (VALUES ('email', true, true), ('webhook', false, false)) v(c, o, k) WHERE key = 'base:silent:ESSA'")
         code = node('test-hub-vigie-alertes.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
-        verifier(code == 0, f'pages « Alertes », « Rapports », « Agents IA », « Statistiques » dans Chromium (code {code})')
+        verifier(code == 0, f'pages « Alertes », « Rapports », « Assistant IA », « Statistiques » dans Chromium (code {code})')
         # Audit du groupe : chaque élément des quatre pages, avec les relevés que seul le hub calcule.
         socle.psql(base_url, base, AUDIT_ESSAI)
         code = node('audit-vigie-alertes.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
-        verifier(code == 0, f'audit des pages « Alertes », « Rapports », « Agents IA », « Statistiques » (code {code})')
+        verifier(code == 0, f'audit des pages « Alertes », « Rapports », « Assistant IA », « Statistiques » (code {code})')
     return etapes
 
 

@@ -14,7 +14,9 @@
 #include "outils_routes.h"
 #include "query.h"
 #include "routes.h"
+#include "routes_search.h"
 #include "routes_upd.h"
+#include "sql_agent.h"
 #include "sql_rust.h"
 #include "station.h"
 #include "text.h"
@@ -34,7 +36,7 @@ static void like_pattern(const char *s, size_t n, mh_buf *out)
 }
 
 /* str::to_lowercase (towlower, locale C.UTF-8). */
-static void to_lower(const char *s, size_t n, mh_buf *out)
+void mh_recherche_minuscules(const char *s, size_t n, mh_buf *out)
 {
 	const unsigned char *p = (const unsigned char *)s;
 	for (size_t i = 0; i < n;) {
@@ -90,7 +92,23 @@ typedef struct {
 	size_t total;
 	bool fail;
 	const char *ia; /* compte IA : la question, en minuscules ; nullptr sinon */
+	size_t max;	/* compte IA : résultats par groupe, une fois écarté ce qu'il ne lit pas */
 } acc;
+
+bool mh_recherche_visible(const char *texte, const char *q)
+{
+	size_t n = 0;
+	char *p = mh_ai_texte_proteger(texte, strlen(texte), &n, nullptr);
+	mh_buf m;
+	mh_buf_init(&m, 0);
+	if (p)
+		mh_recherche_minuscules(p, n, &m);
+	mh_buf_puts(&m, "");
+	bool vu = p && !mh_buf_failed(&m) && m.data && strstr(m.data, q);
+	mh_buf_free(&m);
+	free(p);
+	return vu;
+}
 
 /* Compte IA : ne garde que les résultats dont le texte rendu, une fois protégé, contient encore la
  * question. Un résultat trouvé par une donnée masquée ou non montrée la confirmerait. */
@@ -101,16 +119,7 @@ static bool garder_visibles(json_t *items, const char *q)
 		bool vu = false;
 		for (int k = 0; k < 2 && !vu; k++) {
 			const char *s = json_string_value(json_object_get(json_array_get(items, i), CHAMPS[k]));
-			size_t n = 0;
-			char *p = s ? mh_ai_texte_proteger(s, strlen(s), &n, nullptr) : nullptr;
-			mh_buf m;
-			mh_buf_init(&m, 0);
-			if (p)
-				to_lower(p, n, &m);
-			mh_buf_puts(&m, "");
-			vu = p && !mh_buf_failed(&m) && m.data && strstr(m.data, q);
-			mh_buf_free(&m);
-			free(p);
+			vu = s && mh_recherche_visible(s, q);
 		}
 		if (!vu && json_array_remove(items, i) != 0)
 			return false;
@@ -129,6 +138,9 @@ static void push(acc *a, const char *key, const char *label, json_t *items)
 		a->fail = true;
 		return;
 	}
+	while (a->ia && json_array_size(items) > a->max)
+		if (json_array_remove(items, json_array_size(items) - 1) != 0)
+			break;
 	if (json_array_size(items) == 0) {
 		json_decref(items);
 		return;
@@ -211,7 +223,7 @@ void mh_h_search_search(mh_ctx *c)
 	mh_buf_puts(&pre, pat.data + 1); /* trim_start_matches('%') : un seul « % » de tête */
 	int64_t lim = q[1].present ? q[1].i : 8;
 	lim = lim < 1 ? 1 : lim > 25 ? 25 : lim;
-	to_lower(text.data, text.len, &low);
+	mh_recherche_minuscules(text.data, text.len, &low);
 	mh_buf_puts(&low, "");
 	if (mh_buf_failed(&text) || mh_buf_failed(&pat) || mh_buf_failed(&pre) || mh_buf_failed(&low) || !a.groups) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
@@ -222,6 +234,11 @@ void mh_h_search_search(mh_ctx *c)
 		goto done;
 	}
 	char ls[32], os[32];
+	/* compte IA : la limite s'applique après le tri de ce qu'il peut lire (push), sinon une page courte dirait
+	 * que des résultats ont été écartés */
+	a.max = (size_t)lim;
+	if (u.agent)
+		lim = INT32_MAX;
 	mh_i64s(lim, ls);
 	mh_i64s(u.id, os);
 	/* Compte IA : ni sessions ni rapports d'erreur (chercher une adresse ou un appareil les
@@ -310,12 +327,12 @@ void mh_h_search_search(mh_ctx *c)
 
 	/* Alertes */
 	const char *va[3] = {pat.data, ls, own};
-	r = mh_qt(db, SQL_SEARCH_ALERTS, 3, va, nullptr, t3);
+	r = mh_qt(db, SQL_IA_CHERCHER_ALERTES, 3, va, nullptr, t3);
 	if (!mh_db_ok(r))
 		goto dberr;
 	items = json_array();
 	for (int i = 0; items && i < PQntuples(r); i++) {
-		if (u.agent && mh_ai_alerte_ecartee(cell(r, i, "key")))
+		if (u.agent && mh_ai_alerte_ecartee(cell(r, i, "key"), cell(r, i, "source")))
 			continue;
 		mh_buf_reset(&b);
 		mh_buf_putf(&b, "%s · %s%s", cell(r, i, "level"), cell(r, i, "mountpoint"),
@@ -413,7 +430,7 @@ void mh_h_search_search(mh_ctx *c)
 			static const int FIELDS[5] = {1, 2, 3, 4, 7};
 			for (int k = 0; k < 5 && !hit; k++) {
 				mh_buf_reset(&stl);
-				to_lower(f[FIELDS[k]], fl[FIELDS[k]], &stl);
+				mh_recherche_minuscules(f[FIELDS[k]], fl[FIELDS[k]], &stl);
 				mh_buf_puts(&stl, "");
 				hit = !mh_buf_failed(&stl) && strstr(stl.data, low.data) != nullptr;
 			}

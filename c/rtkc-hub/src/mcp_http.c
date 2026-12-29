@@ -10,6 +10,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -491,8 +492,32 @@ static bool is_ip(const char *h)
 	return inet_pton(AF_INET, h, b) == 1 || inet_pton(AF_INET6, h, b) == 1;
 }
 
+bool mcp_http_clair_refuse(const mu_url *u)
+{
+	if (strcmp(u->scheme, "http"))
+		return false;
+	const char *h = u->host ? u->host : "";
+	return strcmp(h, "127.0.0.1") && strcmp(h, "[::1]") && strcmp(h, "localhost");
+}
+
+bool mcp_http_boucle_locale(const struct sockaddr *a)
+{
+	if (a->sa_family == AF_INET) {
+		struct sockaddr_in v4;
+		memcpy(&v4, a, sizeof v4);
+		return ntohl(v4.sin_addr.s_addr) >> 24 == 127;
+	}
+	if (a->sa_family == AF_INET6) {
+		struct sockaddr_in6 v6;
+		memcpy(&v6, a, sizeof v6);
+		return IN6_IS_ADDR_LOOPBACK(&v6.sin6_addr);
+	}
+	return false;
+}
+
 static int conn_open(SSL_CTX *ctx, const mu_url *u, int64_t deadline, conn *c)
 {
+	bool tls = !strcmp(u->scheme, "https");
 	c->fd = -1;
 	c->ssl = nullptr;
 	c->deadline = deadline;
@@ -506,11 +531,12 @@ static int conn_open(SSL_CTX *ctx, const mu_url *u, int64_t deadline, conn *c)
 	if (getaddrinfo(host, port, &hints, &res) != 0)
 		return -1;
 	for (struct addrinfo *a = res; a && c->fd < 0; a = a->ai_next)
-		c->fd = connect_one(a, deadline);
+		if (tls || mcp_http_boucle_locale(a->ai_addr)) /* sans TLS : jamais hors de ce poste */
+			c->fd = connect_one(a, deadline);
 	freeaddrinfo(res);
 	if (c->fd < 0)
 		return -1;
-	if (strcmp(u->scheme, "https"))
+	if (!tls)
 		return 0;
 	c->ssl = SSL_new(ctx);
 	if (!c->ssl || SSL_set_fd(c->ssl, c->fd) != 1)
@@ -789,6 +815,9 @@ static int exchange(SSL_CTX *ctx, const char *method, const mu_url *u, const hdr
 	return rc;
 }
 
+/* Fin des messages de refus d'une adresse en http://. */
+#define CLAIR_REGLE "rien ne part en clair hors de ce poste (127.0.0.1, ::1 ou localhost)"
+
 static bool is_redirect(int s) { return s == 301 || s == 302 || s == 303 || s == 307 || s == 308; }
 
 int mcp_http_send(SSL_CTX *ctx, const char *method_in, const mu_url *url_in, const char *token, const char *body,
@@ -803,6 +832,11 @@ int mcp_http_send(SSL_CTX *ctx, const char *method_in, const mu_url *url_in, con
 	}
 	if (strcmp(u.scheme, "http") && strcmp(u.scheme, "https")) {
 		url_err(err, "builder error", &u);
+		mu_free(&u);
+		return -1;
+	}
+	if (mcp_http_clair_refuse(&u)) {
+		mh_buf_puts(err, "adresse en http:// refusée : " CLAIR_REGLE);
 		mu_free(&u);
 		return -1;
 	}
@@ -866,9 +900,10 @@ int mcp_http_send(SSL_CTX *ctx, const char *method_in, const mu_url *url_in, con
 	const char *b = body;
 	size_t blen = bl;
 	size_t nprev = 0;
-	/* `hs` : en-têtes gardés par FollowRedirect (ceux du premier envoi, moins les en-têtes de
-	 * corps quand une redirection change POST en GET) ; `cur` : ceux de l'envoi en cours
-	 * (on_request de reqwest : identifiants retirés vers un autre hôte, Referer ajouté). */
+	/* `hs` : en-têtes gardés d'un envoi à l'autre (ceux du premier, moins les en-têtes de corps
+	 * quand une redirection change POST en GET, et moins les identifiants, pour de bon, dès
+	 * qu'une redirection change d'hôte, de port ou de protocole : écart voulu, mcp_http.h) ;
+	 * `cur` : ceux de l'envoi en cours (Referer ajouté). */
 	hdrs cur;
 	if (hdrs_clone(&hs, &cur) != 0) {
 		hdrs_free(&hs);
@@ -940,20 +975,26 @@ int mcp_http_send(SSL_CTX *ctx, const char *method_in, const mu_url *url_in, con
 			rc = -1;
 			break;
 		}
+		if (mcp_http_clair_refuse(&next)) {
+			mh_buf_puts(err, "redirection vers une adresse en http:// refusée : " CLAIR_REGLE);
+			mu_free(&next);
+			rc = -1;
+			break;
+		}
+		if (strcmp(next.host ? next.host : "", u.host ? u.host : "") || strcmp(next.scheme, u.scheme) ||
+		    mu_port_or_default(&next) != mu_port_or_default(&u)) {
+			hdr_remove(&hs, "authorization");
+			hdr_remove(&hs, "cookie");
+			hdr_remove(&hs, "cookie2");
+			hdr_remove(&hs, "proxy-authorization");
+			hdr_remove(&hs, "www-authenticate");
+		}
 		hdrs_free(&cur);
 		if (hdrs_clone(&hs, &cur) != 0) {
 			mu_free(&next);
 			url_err(err, "error sending request", &first);
 			rc = -1;
 			break;
-		}
-		if (strcmp(next.host ? next.host : "", u.host ? u.host : "") ||
-		    mu_port_or_default(&next) != mu_port_or_default(&u)) {
-			hdr_remove(&cur, "authorization");
-			hdr_remove(&cur, "cookie");
-			hdr_remove(&cur, "cookie2");
-			hdr_remove(&cur, "proxy-authorization");
-			hdr_remove(&cur, "www-authenticate");
 		}
 		if (!(strcmp(next.scheme, "http") == 0 && strcmp(u.scheme, "https") == 0)) {
 			mh_buf ref;

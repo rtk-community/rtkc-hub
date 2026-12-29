@@ -6,6 +6,8 @@
  * docs/conception/meteo-sources.md ; guide : docs/guides/fonction-meteo-gnss.md.
  *
  * TOUT EST ÉTEINT PAR DÉFAUT : interrupteur général éteint, aucun module actif, aucun accord de base.
+ * L'adresse du serveur Open-Meteo inclus dans le hub est déjà remplie ; avec elle seule, aucun accord n'est
+ * demandé. Avec toute autre adresse, l'accord du propriétaire de chaque base est exigé (accord_requis, SEUL endroit qui en décide), relu au moment de l'appel et du rangement.
  * Réglage de l'administrateur (settings « meteo:sources », jamais de clé dedans), état de chaque
  * module (« meteo:sources:etat:<id> » : compteur du jour, refus, attentes), accord par base
  * (« meteo:accord:<MP> »), valeurs reçues (table meteo_obs, migration 0153).
@@ -63,7 +65,8 @@
 	"Valeurs d'un modèle météo public rangées par cellule de grille (jamais la position exacte de la base) ; "     \
 	"ce qui est vérifié par un appel réel est dit pour chaque source (« non vérifié » sinon) ; une pression « dérivée » est calculée par la source."
 
-static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER; /* état des modules et appel sortant : un seul à la fois */
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER; /* réglage et état des modules ; jamais tenu pendant une requête */
+static pthread_mutex_t g_appel = PTHREAD_MUTEX_INITIALIZER; /* appel sortant : un seul à la fois ; pris AVANT g_mu */
 
 static void effacer(void *p, size_t n)
 {
@@ -146,6 +149,18 @@ static int reglage_lire(mh_db *db, mh_meteo_reglage *g, bool *illisible, json_t 
 	return 0;
 }
 
+/* Nom de l'état d'un module. Le serveur inclus a le sien : ses appels (gratuits, sans limite extérieure) ne
+ * mangent pas le quota du jour d'une offre en ligne, et la pause ou la suspension d'une offre en ligne est
+ * retrouvée si l'administrateur y revient. */
+static const char *etat_id(const mh_meteo_reglage *g, int rang)
+{
+	const char *id = mh_meteo_registre(&(size_t){0})[rang]->id;
+	mh_meteo_reglage x = {0};
+	snprintf(x.module, sizeof x.module, "%s", id);
+	x.m[rang] = g->m[rang];
+	return mh_meteo_source_locale(&x) ? MH_METEO_LOCAL_MODULE ".hub" : id;
+}
+
 /* État d'un module : 0 (lu, ou absent = zéros), 1 (illisible), -1 (base en échec). */
 static int etat_lire(mh_db *db, const char *id, mh_meteo_etat *e)
 {
@@ -220,7 +235,7 @@ static mh_meteo_limites limites_de(const mh_meteo_reglage *g, int rang, char hot
 {
 	if (!mh_meteo_url_hote(g->m[rang].url, hote, MH_METEO_HOTE_MAX + 1))
 		hote[0] = 0;
-	return (mh_meteo_limites){.par_min = g->m[rang].par_min, .quota_jour = g->m[rang].quota_jour,
+	return (mh_meteo_limites){.par_min = mh_meteo_par_min(g, rang), .quota_jour = mh_meteo_quota_jour(g, rang),
 				  .alerte_pct = g->alerte_pct, .hote = hote};
 }
 
@@ -308,13 +323,14 @@ typedef enum {
 	APP_ERREUR,    /* base de données, adresse */
 	APP_REJET_SOURCE, /* 400 : la source refuse la demande (réglage, position) ; pas une panne */
 	APP_SANS_ACCORD,  /* accord effacé pendant l'appel : la réponse n'est ni gardée ni montrée */
+	APP_CHANGE,	  /* réglage changé entre la demande et l'appel : rien n'est envoyé */
 } app_res;
 
 static const char *app_nom(app_res r)
 {
 	static const char *const n[] = {"ok",       "sans_donnee", "rejetee", "refus",   "echec",  "debit",
 					"attente", "quota",       "suspendue", "occupe", "cle_illisible", "erreur",
-					"rejet_source", "sans_accord"};
+					"rejet_source", "sans_accord", "reglage_change"};
 	return n[r];
 }
 
@@ -392,15 +408,47 @@ static bool obs_ranger(mh_db *db, const char *source, const char *kind, const mh
 
 static bool accord_donne(mh_db *db, const char *mp);
 
-/* Range la réponse obtenue pour la base `mp`, si son accord est ENCORE là. L'appel à la source dure plusieurs
- * secondes : relu et rangé sous le verrou des accords, un accord effacé entre-temps ne laisse rien derrière lui. */
+/* L'accord du propriétaire est exigé dès que la position peut sortir du hub : toute source, sauf le serveur
+ * inclus. Seul endroit du hub qui en décide. */
+static bool accord_requis(const mh_meteo_reglage *g)
+{
+	return !mh_meteo_source_locale(g);
+}
+
+static bool base_en_service(mh_db *db, const char *mp)
+{
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1 AND origin = 'local' AND state <> 'archived'", 1, v,
+			   nullptr);
+	bool ok = mh_db_ok(r) && PQntuples(r) == 1;
+	PQclear(r);
+	return ok;
+}
+
+/* La météo de cette base peut-elle être demandée et montrée avec ce réglage ? */
+static bool base_permise(mh_db *db, const mh_meteo_reglage *g, const char *mp)
+{
+	return accord_requis(g) ? accord_donne(db, mp) : base_en_service(db, mp);
+}
+
+/* Même question avec le réglage gardé À CET INSTANT ; faux si la base de données ne répond pas. */
+static bool base_permise_maintenant(mh_db *db, const char *mp)
+{
+	mh_meteo_reglage g;
+	bool ill;
+	return reglage_lire(db, &g, &ill, nullptr) == 0 && base_permise(db, &g, mp);
+}
+
+/* Range la réponse obtenue pour la base `mp`, si elle est ENCORE permise. L'appel à la source dure plusieurs
+ * secondes : réglage et accord sont relus et la valeur rangée sous le verrou des accords ; un accord effacé
+ * entre-temps ne laisse rien derrière lui. */
 static app_res obs_ranger_accord(mh_db *db, const char *mp, const mh_meteo_module *mod, const mh_meteo_cellule *c,
 				 const mh_meteo_obs *o)
 {
 	if (mh_db_begin(db) != 0)
 		return APP_ERREUR;
 	app_res res = !mh_meteo_accords_verrouiller(db) ? APP_ERREUR
-		      : !accord_donne(db, mp)		? APP_SANS_ACCORD
+		      : !base_permise_maintenant(db, mp) ? APP_SANS_ACCORD
 		      : obs_ranger(db, mod->id, mod->kind, c, o) ? APP_OK
 								 : APP_ERREUR;
 	if (res != APP_OK || mh_db_commit(db) != 0) {
@@ -450,8 +498,53 @@ static void partage_garder(const char *module, const char *url, int64_t now, con
 	snprintf(g_part.url, sizeof g_part.url, "%s", url);
 }
 
-/* Un appel à la source pour une cellule : limites, clé, requête bornée, analyse, état. Le verrou garde
- * l'état et l'appel sortant : jamais deux appels en même temps. `mp` : la base dont l'accord permet cet appel,
+/* Binaires d'essai seulement (-DMH_METEO_MODULE_ESSAI, jamais en production) : le nom « open-meteo » n'existe que
+ * dans le réseau Docker du hub. MH_ESSAI_METEO_LOCAL=« 127.0.0.1:port » donne où joindre à sa place le serveur
+ * d'essai ; rien d'autre ne change (réglage, accord, limites, adresse demandée). */
+static void adresse_essai(char *url, size_t n)
+{
+#ifdef MH_METEO_MODULE_ESSAI
+	static const char inclus[] = "http://" MH_METEO_LOCAL_HOTE "/";
+	const char *ou = getenv("MH_ESSAI_METEO_LOCAL");
+	if (!ou || strncmp(url, inclus, sizeof inclus - 1) != 0)
+		return;
+	char suite[4096];
+	snprintf(suite, sizeof suite, "%s", url + sizeof inclus - 1);
+	int k = snprintf(url, n, "http://%s/%s", ou, suite);
+	if (k < 0 || (size_t)k >= n)
+		url[0] = 0;
+#else
+	(void)url;
+	(void)n;
+#endif
+}
+
+/* L'état du module `eid` après une requête faite sans g_mu (repris ici) : relu, un réglage enregistré entre-temps
+ * a pu lever un arrêt ou effacer l'état. `change` : la source n'est plus celle de l'appel (éteinte, autre module,
+ * autre adresse, autre grille), sa réponse ne vaut plus. Faux si la base de données ne répond pas. */
+static bool reprendre_apres_requete(mh_db *db, const mh_meteo_reglage *g, int rang, const char *eid, mh_meteo_etat *e,
+				    bool *change)
+{
+	mh_meteo_reglage a;
+	bool ill;
+	pthread_mutex_lock(&g_mu);
+	if (reglage_lire(db, &a, &ill, nullptr) != 0 || etat_lire(db, eid, e) != 0)
+		return false;
+	*change = !a.actif || a.grille_cd != g->grille_cd || strcmp(a.module, g->module) != 0 ||
+		  strcmp(a.m[rang].url, g->m[rang].url) != 0;
+	return true;
+}
+
+static void dire_change(app_sortie *s)
+{
+	s->res = APP_CHANGE;
+	s->obs = (mh_meteo_obs){0};
+	snprintf(s->motif, sizeof s->motif, "réglage de la source changé : réponse ni gardée ni montrée");
+}
+
+/* Un appel à la source pour une cellule : limites, clé, requête bornée, analyse, état. g_appel : jamais deux
+ * appels en même temps. g_mu garde le réglage et l'état, et il est RENDU pendant la requête : éteindre la source
+ * n'attend jamais une source lente, et la réponse d'une source éteinte entre-temps est jetée. `mp` : la base dont l'accord permet cet appel,
  * relu avant de ranger la réponse ; nul (appel d'essai) : rien n'est rangé. */
 static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_meteo_cellule *c, const char *mp,
 		    app_sortie *s)
@@ -459,11 +552,27 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 	*s = (app_sortie){.res = APP_ERREUR};
 	const mh_meteo_module *mod = mh_meteo_registre(&(size_t){0})[rang];
 	const mh_meteo_reglage_module *m = &g->m[rang];
-	if (pthread_mutex_trylock(&g_mu) != 0) {
+	if (pthread_mutex_trylock(&g_appel) != 0) {
 		s->res = APP_OCCUPE;
 		return;
 	}
+	pthread_mutex_lock(&g_mu);
 	mh_meteo_etat e;
+	bool change = false;
+	/* Le réglage ne change que sous g_mu : relu ici, il est celui de l'appel. Une source passée du serveur
+	 * inclus à une adresse extérieure (ou l'inverse) depuis la demande n'est jamais interrogée. */
+	mh_meteo_reglage actuel;
+	bool ill_actuel;
+	if (reglage_lire(db, &actuel, &ill_actuel, nullptr) != 0) {
+		snprintf(s->motif, sizeof s->motif, "base de données en échec");
+		goto fin;
+	}
+	if (!actuel.actif || strcmp(actuel.module, g->module) != 0 || strcmp(actuel.m[rang].url, m->url) != 0) {
+		s->res = APP_CHANGE;
+		snprintf(s->motif, sizeof s->motif, "réglage de la source changé : rien n'est envoyé");
+		goto fin;
+	}
+	int delai = (int)mh_meteo_delai(g, rang);
 	int64_t now = (int64_t)time(nullptr);
 	char url0[1100] = "";
 	if (mh_meteo_gabarit_partage(m->url) && mh_meteo_gabarit_remplir_t(m->url, c, now, url0, sizeof url0) == 0 &&
@@ -482,14 +591,15 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		snprintf(s->motif, sizeof s->motif, "%s", s->res == APP_OK ? "" : err[0] ? err : "pas de valeur pour cette cellule");
 		goto fin;
 	}
-	int er = etat_lire(db, mod->id, &e);
+	const char *eid = etat_id(g, rang);
+	int er = etat_lire(db, eid, &e);
 	if (er != 0) {
 		snprintf(s->motif, sizeof s->motif, er < 0 ? "base de données en échec" : "état du module illisible : reprise nécessaire");
 		goto fin;
 	}
 	/* pause finie ou à l'échéance fausse (plus de 24 h) : rangée tout de suite, sinon la borne de 24 h
 	 * repartirait de zéro à chaque passage et la pause ne finirait jamais */
-	if (mh_meteo_limite_borner(&e, now) && !etat_ecrire(db, mod->id, &e)) {
+	if (mh_meteo_limite_borner(&e, now) && !etat_ecrire(db, eid, &e)) {
 		snprintf(s->motif, sizeof s->motif, "base de données en échec");
 		goto fin;
 	}
@@ -502,29 +612,39 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		char xu[1200], xm[80], xe[96];
 		if (mod->exec_adresse(m->url, xu, sizeof xu, xm, sizeof xm, xe, sizeof xe) && mh_meteo_url_ok(xu)) {
 			mh_meteo_note_appel(&e, now);
-			if (!etat_ecrire(db, mod->id, &e)) {
+			if (!etat_ecrire(db, eid, &e)) {
 				snprintf(s->motif, sizeof s->motif, "base de données en échec");
 				goto fin;
 			}
+			adresse_essai(xu, sizeof xu);
 			mh_buf xc;
 			mh_buf_init(&xc, mod->exec_max_reponse);
 			int xs = 0, xr = -1;
 			mh_meteo_quota xq = {0};
 			mh_meteo_execution x;
 			int64_t xf;
-			if (mh_meteo_get_q(xu, nullptr, nullptr, (int)g->delai_s, mod->exec_max_reponse, &xs, &xr, &xq, &xc) != 0)
+			pthread_mutex_unlock(&g_mu);
+			if (mh_meteo_get_q(xu, nullptr, nullptr, delai, mod->exec_max_reponse, &xs, &xr, &xq, &xc) != 0)
 				xs = 0;
 			xf = (int64_t)time(nullptr);
 			if (xs == 200 && !mod->exec_analyser(xc.data ? xc.data : "", xc.len, xf, &x, xe, sizeof xe))
 				xs = -1;
 			mh_buf_free(&xc);
+			if (!reprendre_apres_requete(db, g, rang, eid, &e, &change)) {
+				snprintf(s->motif, sizeof s->motif, "base de données en échec");
+				goto fin;
+			}
+			if (change) {
+				dire_change(s);
+				goto fin;
+			}
 			mh_meteo_note_exec(&e, xf, xs, xs == 200 ? &x : nullptr);
 			if (xs != 200)
 				mh_warn("météo : module %s : exécution du modèle non lue (%d)", mod->id, xs);
 		} else {
 			mh_meteo_note_exec(&e, now, -1, nullptr); /* adresse impossible : réglage refusé avant, garde-fou */
 		}
-		if (!etat_ecrire(db, mod->id, &e)) {
+		if (!etat_ecrire(db, eid, &e)) {
 			snprintf(s->motif, sizeof s->motif, "base de données en échec");
 			goto fin;
 		}
@@ -558,7 +678,7 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		snprintf(s->motif, sizeof s->motif, "adresse de la source trop longue");
 		goto fin;
 	}
-	if (m->cle_mode != MH_CLE_AUCUNE && m->cle_fichier[0]) {
+	if (m->cle_mode != MH_CLE_AUCUNE && m->cle_fichier[0] && !mh_meteo_source_locale(g)) {
 		if (mh_meteo_cle_lire(m->cle_fichier, m->cle_nom, cle, sizeof cle) != 0) {
 			s->res = APP_CLE;
 			snprintf(s->motif, sizeof s->motif, "clé d'API illisible dans le fichier de secrets : rien n'est envoyé");
@@ -588,16 +708,18 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 	bool partage = url0[0] != 0; /* adresse sans cellule : la réponse sera gardée pour les autres cellules */
 	/* le compteur est tenu AVANT la requête : il ne sous-compte jamais */
 	mh_meteo_note_appel(&e, now);
-	if (!etat_ecrire(db, mod->id, &e)) {
+	if (!etat_ecrire(db, eid, &e)) {
 		snprintf(s->motif, sizeof s->motif, "base de données en échec");
 		goto nettoyer;
 	}
+	adresse_essai(url, sizeof url);
 	mh_buf corps;
 	mh_buf_init(&corps, mod->max_reponse);
 	int status = 0, retry = -1;
 	mh_meteo_quota qt = {0};
 	mh_meteo_issue issue;
-	if (mh_meteo_get_q(url, ent_nom, ent_val, (int)g->delai_s, mod->max_reponse, &status, &retry, &qt, &corps) != 0) {
+	pthread_mutex_unlock(&g_mu);
+	if (mh_meteo_get_q(url, ent_nom, ent_val, delai, mod->max_reponse, &status, &retry, &qt, &corps) != 0) {
 		issue = MH_METEO_ISSUE_RESEAU;
 		s->res = APP_ECHEC;
 	} else if (status != 200) {
@@ -608,13 +730,25 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 		s->http = 200;
 		char err[96] = "";
 		mh_meteo_an an = analyser_reponse(mod, &corps, now, c, &s->obs, err, sizeof err);
-		if (partage)
-			partage_garder(mod->id, url0, now, &corps);
 		issue = an == MH_METEO_AN_OK ? MH_METEO_ISSUE_OK
 			: an == MH_METEO_AN_SANS_DONNEE ? MH_METEO_ISSUE_SANS_DONNEE : MH_METEO_ISSUE_REJETEE;
 		s->res = an == MH_METEO_AN_OK ? APP_OK : an == MH_METEO_AN_SANS_DONNEE ? APP_SANS_DONNEE : APP_REJETEE;
 	}
+	if (!reprendre_apres_requete(db, g, rang, eid, &e, &change)) {
+		mh_buf_free(&corps);
+		*s = (app_sortie){.res = APP_ERREUR};
+		snprintf(s->motif, sizeof s->motif, "base de données en échec");
+		goto nettoyer;
+	}
+	if (partage && status == 200 && !change)
+		partage_garder(mod->id, url0, now, &corps);
 	mh_buf_free(&corps);
+	if (change) {
+		/* seule la pause demandée par la source (429) est retenue : elle vaut pour son hôte */
+		dire_change(s);
+		if (status != 429)
+			goto nettoyer;
+	}
 	if (s->res == APP_OK && mp) {
 		s->res = obs_ranger_accord(db, mp, mod, c, &s->obs);
 		if (s->res == APP_ERREUR)
@@ -631,12 +765,15 @@ static void appeler(mh_db *db, const mh_meteo_reglage *g, int rang, const mh_met
 	}
 	mh_meteo_note_issue_h(&e, fin_req, issue, status, retry, hote);
 	mh_meteo_note_quota(&e, fin_req, &qt);
-	if (!etat_ecrire(db, mod->id, &e))
+	if (!etat_ecrire(db, eid, &e))
 		mh_warn("météo : état du module %s non rangé", mod->id);
+	if (change)
+		goto nettoyer;
 	snprintf(s->motif, sizeof s->motif, "%s", e.motif);
-	s->dans_s = e.attente_jusqu > now ? e.attente_jusqu - now : 0;
-	if (mh_meteo_limite_active(&e, hote, now) && e.limite_jusqu - now > s->dans_s)
-		s->dans_s = e.limite_jusqu - now;
+	/* compté depuis la fin de la requête, comme la pause elle-même */
+	s->dans_s = e.attente_jusqu > fin_req ? e.attente_jusqu - fin_req : 0;
+	if (mh_meteo_limite_active(&e, hote, fin_req) && e.limite_jusqu - fin_req > s->dans_s)
+		s->dans_s = e.limite_jusqu - fin_req;
 	if (s->res == APP_SANS_ACCORD)
 		mh_info("météo : accord effacé pendant un appel, réponse non gardée");
 	else if (s->res != APP_OK)
@@ -648,6 +785,7 @@ nettoyer:
 	effacer(url, sizeof url);
 fin:
 	pthread_mutex_unlock(&g_mu);
+	pthread_mutex_unlock(&g_appel);
 }
 
 /* ------------------------------------------------------------------ vues JSON */
@@ -670,6 +808,26 @@ static json_t *vue_module_reglage(const mh_meteo_reglage_module *m)
 			 "local_run_check", m->exec_lire, "max_run_age_s", (json_int_t)m->exec_age_max_s);
 }
 
+/* Mention d'origine de la source choisie : connue pour Open-Meteo seulement, null sinon. `modified` est toujours
+ * null ici : une valeur ramenée à l'altitude de l'antenne porte sa propre mention. `model` : le service dont
+ * viennent les données du modèle, quand l'adresse nomme un modèle du centre européen ; ses conditions
+ * (https://apps.ecmwf.int/datasets/licences/general/, lues le 27/12/2026) demandent cette phrase. */
+static json_t *vue_attribution(const mh_meteo_reglage *g)
+{
+	if (strcmp(g->module, "open-meteo") != 0)
+		return json_null();
+	int rang = mh_meteo_module_rang(g->module);
+	json_t *modele = rang >= 0 && strstr(g->m[rang].url, "ecmwf_")
+				 ? json_pack("{s:s, s:s, s:s}", "name", "ECMWF", "text",
+					     "Based on data and products of the European Centre for Medium-Range Weather "
+					     "Forecasts (ECMWF)",
+					     "url", "https://www.ecmwf.int/")
+				 : json_null();
+	return json_pack("{s:s, s:s, s:s, s:s, s:n, s:o}", "text", "Weather data by Open-Meteo.com", "url", "https://open-meteo.com/",
+			 "license", "CC BY 4.0", "license_url", "https://creativecommons.org/licenses/by/4.0/", "modified", "model",
+			 modele);
+}
+
 static json_t *vue_reglage(const mh_meteo_reglage *g, bool illisible)
 {
 	size_t n;
@@ -685,6 +843,8 @@ static json_t *vue_reglage(const mh_meteo_reglage *g, bool illisible)
 		if (o && reg[i]->verification)
 			(void)json_object_set_new(o, "verification", json_string(reg[i]->verification));
 		if (o)
+			(void)json_object_set_new(o, "included_server", json_boolean(mh_meteo_module_local(g, (int)i)));
+		if (o)
 			(void)json_object_set_new(o, "run_check_available", json_boolean(reg[i]->exec_adresse && reg[i]->exec_analyser));
 		if (o)
 			(void)json_array_append_new(mods, o);
@@ -693,8 +853,9 @@ static json_t *vue_reglage(const mh_meteo_reglage *g, bool illisible)
 		(void)json_array_append_new(act, json_string(g->module));
 	mh_meteo_reglage d;
 	mh_meteo_reglage_defaut(&d);
-	return json_pack("{s:b, s:o, s:i, s:f, s:f, s:f, s:I, s:I, s:I, s:I, s:I, s:b, s:o, s:{s:f, s:I, s:I, s:I, s:I, s:I, s:I, s:I}}",
-			 "enabled", g->actif, "active_modules", act, "max_active_modules", MH_METEO_ACTIFS_MAX, "grid_deg",
+	return json_pack("{s:o, s:b, s:b, s:b, s:o, s:i, s:f, s:f, s:f, s:I, s:I, s:I, s:I, s:I, s:b, s:o, s:{s:f, s:I, s:I, s:I, s:I, s:I, s:I, s:I}}",
+			 "attribution", vue_attribution(g),
+			 "enabled", g->actif, "local", mh_meteo_source_locale(g), "consent_required", accord_requis(g), "active_modules", act, "max_active_modules", MH_METEO_ACTIFS_MAX, "grid_deg",
 			 (double)g->grille_cd / 100.0, "min_grid_deg", (double)MH_METEO_GRILLE_CD_MIN / 100.0, "max_grid_deg",
 			 (double)MH_METEO_GRILLE_CD_MAX / 100.0, "refresh_s", (json_int_t)g->refresh_s, "max_age_s",
 			 (json_int_t)g->age_max_s, "retention_days", (json_int_t)g->conservation_j, "timeout_s",
@@ -921,6 +1082,7 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, err, 0);
 		goto out;
 	}
+	mh_meteo_reglage_completer(&g); /* Open-Meteo sans adresse : le serveur inclus */
 	if (!mh_meteo_reglage_ok(&g, err, sizeof err)) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, err, 0);
 		goto out;
@@ -1000,7 +1162,7 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		/* levée de l'arrêt : le compteur du jour et la pause demandée par la source sont gardés, seules
 		 * l'attente de panne et la suspension tombent */
 		mh_meteo_etat e;
-		if (etat_lire_reprise(db, g.module, &e) >= 0) {
+		if (etat_lire_reprise(db, etat_id(&g, ra), &e) >= 0) {
 			mh_meteo_etat_reprendre(&e);
 			if (reglage_module_change) {
 				/* adresse, modèle ou lecture de l'exécution changés : l'exécution se relit au prochain appel */
@@ -1009,7 +1171,7 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 				e.exec_statut = 0;
 				e.exec = (mh_meteo_execution){0};
 			}
-			ok = etat_ecrire(db, g.module, &e);
+			ok = etat_ecrire(db, etat_id(&g, ra), &e);
 		}
 	}
 	if (ok && rep >= 0) {
@@ -1019,9 +1181,9 @@ void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c)
 		ok = journaliser(db, u.id, "meteo_sources_reprise", "sources", det);
 		if (ok && rep != ra) {
 			mh_meteo_etat e;
-			if (etat_lire_reprise(db, mh_meteo_registre(&nn)[rep]->id, &e) >= 0) {
+			if (etat_lire_reprise(db, etat_id(&g, rep), &e) >= 0) {
 				mh_meteo_etat_reprendre(&e);
-				ok = etat_ecrire(db, mh_meteo_registre(&nn)[rep]->id, &e);
+				ok = etat_ecrire(db, etat_id(&g, rep), &e);
 			}
 		}
 	}
@@ -1137,7 +1299,7 @@ void mh_h_c_seul_meteo_sources_etat(mh_ctx *c)
 	for (size_t i = 0; mods && i < n; i++) {
 		bool actif = g.actif && g.module[0] && !strcmp(g.module, reg[i]->id);
 		mh_meteo_etat e = {0};
-		int er = actif ? etat_lire(db, reg[i]->id, &e) : 0;
+		int er = actif ? etat_lire(db, etat_id(&g, (int)i), &e) : 0;
 		char hote[MH_METEO_HOTE_MAX + 1];
 		mh_meteo_limites lim = limites_de(&g, (int)i, hote);
 		int64_t attente = 0;
@@ -1184,7 +1346,8 @@ void mh_h_c_seul_meteo_sources_etat(mh_ctx *c)
 	PGresult *r = mh_q(db, "SELECT count(*) FROM meteo_obs WHERE source = $1", 1, vn, nullptr);
 	int64_t nobs = mh_db_ok(r) && PQntuples(r) == 1 ? mh_db_i64(r, 0, 0) : 0;
 	PQclear(r);
-	json_t *doc = mods ? json_pack("{s:b, s:o, s:I, s:s}", "enabled", g.actif, "modules", mods, "stored_observations",
+	json_t *doc = mods ? json_pack("{s:b, s:b, s:b, s:o, s:I, s:s}", "enabled", g.actif, "local", mh_meteo_source_locale(&g),
+				       "consent_required", accord_requis(&g), "modules", mods, "stored_observations",
 				       (json_int_t)nobs, "note", NOTE)
 			   : nullptr;
 	if (doc) {
@@ -1304,7 +1467,8 @@ static int cellule_accord(mh_db *db, const mh_meteo_cellule *cel)
 /* POST /api/v1/meteo/sources/{id}/essai : {lat, lon} — UN appel à la demande, sur la cellule de ce point,
  * rien n'est rangé. Le module doit être le module actif, allumé, avec une adresse. L'essai ne contourne pas
  * l'accord par base : la case d'une base locale dont aucune n'a donné son accord est refusée (409), sans
- * aucun appel ; une case sans base, ou avec une base d'accord, passe. */
+ * aucun appel ; une case sans base, ou avec une base d'accord, passe. Avec le serveur inclus, aucun accord
+ * n'est requis. */
 void mh_h_c_seul_meteo_sources_essai(mh_ctx *c)
 {
 	mh_user u;
@@ -1337,7 +1501,7 @@ void mh_h_c_seul_meteo_sources_essai(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "lat, lon : position en degrés", 0);
 		goto corps;
 	}
-	int acc = cellule_accord(db, &cel);
+	int acc = accord_requis(&g) ? cellule_accord(db, &cel) : 1;
 	if (acc < 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto corps;
@@ -1432,11 +1596,13 @@ static int cellule_partagee(mh_db *db, const char *mp, const mh_meteo_cellule *c
 }
 
 /* Valeurs de la case où se trouve la base `mp`, dont l'accord vient d'être effacé : effacées elles aussi, sauf si
- * une autre base avec accord est dans cette case. Vrai si tout s'est bien passé (position inconnue comprise). */
+ * une autre base avec accord est dans cette case, ou si la source est le serveur inclus. Vrai si tout s'est bien passé (position inconnue comprise). */
 static bool cellule_oublier(mh_db *db, const char *mp, const mh_meteo_reglage *g)
 {
 	double lat, lon;
 	mh_meteo_cellule cel;
+	if (!accord_requis(g))
+		return true; /* serveur inclus : ces valeurs ne dépendent d'aucun accord */
 	int p = base_position(db, mp, &lat, &lon);
 	if (p != 1 || !mh_meteo_cellule_de(lat, lon, g->grille_cd, &cel))
 		return p != -1;
@@ -1606,20 +1772,12 @@ static json_t *vue_case(const PGresult *r, int ligne, int clat, int pas_cd)
 	return json_pack("{s:f, s:f}", "lat", (double)cel.lat_cd / 100.0, "lon", (double)cel.lon_cd / 100.0);
 }
 
-/* Mention d'origine de la source choisie : connue pour Open-Meteo seulement, null sinon. Cette route ne rend
- * aucune valeur : `modified` est donc toujours null. */
-static json_t *vue_attribution(const mh_meteo_reglage *g)
-{
-	if (strcmp(g->module, "open-meteo") != 0)
-		return json_null();
-	return json_pack("{s:s, s:s, s:s, s:s, s:n}", "text", "Weather data by Open-Meteo.com", "url", "https://open-meteo.com/",
-			 "license", "CC BY 4.0", "license_url", "https://creativecommons.org/licenses/by/4.0/", "modified");
-}
 
 /* GET /api/v1/bases/{mp}/meteo/accord : le propriétaire de la base, ou le personnel. `enabled` : accord donné
  * (comme la réponse du PUT) ; `available` : la météo est proposée sur ce hub ; `reason` : ce qui empêche de
  * demander la météo de cette base, null si rien ; `can_give`, `can_withdraw` : ce que CE compte peut faire
- * maintenant (mêmes règles que le PUT) ; `cell` est rendue même sans accord : c'est ce qui partirait. */
+ * maintenant (mêmes règles que le PUT) ; `consent_required` faux : la source est le serveur inclus, il n'y a
+ * rien à demander et un accord déjà donné est gardé tel quel ; `cell` est rendue même sans accord : c'est ce qui partirait. */
 void mh_h_c_seul_bases_meteo_accord_lire(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -1663,15 +1821,16 @@ void mh_h_c_seul_bases_meteo_accord_lire(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto out;
 	}
-	bool accord = PQgetvalue(r, 0, 3)[0] == 't';
+	bool accord = PQgetvalue(r, 0, 3)[0] == 't', requis = accord_requis(&g);
 	const char *absente = source_absente(&g), *raison = absente;
 	json_t *cel = vue_case(r, 0, 1, g.grille_cd);
-	if (!raison && !accord)
+	if (!raison && requis && !accord)
 		raison = proprietaire ? "pas d'accord pour cette base" : "base sans propriétaire : personne ne peut donner l'accord";
 	else if (!raison && json_is_null(cel))
 		raison = "position de la base inconnue";
-	json_t *doc = json_pack("{s:s, s:b, s:b, s:s?, s:b, s:b, s:b, s:o, s:f, s:o, s:o}", "mountpoint", mp, "enabled", accord,
-				"available", absente == nullptr, "reason", raison, "can_give", mienne && !accord, "can_withdraw",
+	json_t *doc = json_pack("{s:s, s:b, s:b, s:b, s:b, s:s?, s:b, s:b, s:b, s:o, s:f, s:o, s:o}", "mountpoint", mp, "enabled",
+				accord, "local", !requis, "consent_required", requis, "available", absente == nullptr, "reason",
+				raison, "can_give", requis && mienne && !accord, "can_withdraw",
 				accord && (mienne || u.role >= MH_ROLE_ADMIN), "has_owner", proprietaire, "cell", cel, "grid_deg",
 				(double)g.grille_cd / 100.0, "source", vue_source(&g), "attribution", vue_attribution(&g));
 	if (doc)
@@ -1719,7 +1878,7 @@ void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c)
 	json_int_t sans = 0;
 	for (int i = 0; bases && i < PQntuples(r); i++) {
 		bool accord = PQgetvalue(r, i, 3)[0] == 't';
-		sans += !accord;
+		sans += accord_requis(&g) && !accord;
 		json_t *b = json_pack("{s:s, s:b, s:o}", "mountpoint", PQgetvalue(r, i, 0), "consent", accord, "cell",
 				      vue_case(r, i, 1, g.grille_cd));
 		if (!b || json_array_append_new(bases, b) != 0) {
@@ -1727,7 +1886,8 @@ void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c)
 			bases = nullptr;
 		}
 	}
-	json_t *doc = bases ? json_pack("{s:b, s:o, s:I, s:f, s:o}", "enabled", source_absente(&g) == nullptr, "bases", bases,
+	json_t *doc = bases ? json_pack("{s:b, s:b, s:b, s:o, s:I, s:f, s:o}", "enabled", source_absente(&g) == nullptr, "local",
+					!accord_requis(&g), "consent_required", accord_requis(&g), "bases", bases,
 					"without_consent", sans, "grid_deg", (double)g.grille_cd / 100.0, "source", vue_source(&g))
 			    : nullptr;
 	if (doc)
@@ -1771,7 +1931,7 @@ void mh_h_c_seul_bases_meteo(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 		goto out;
 	}
-	bool accord = accord_donne(db, mp);
+	bool accord = accord_donne(db, mp), requis = accord_requis(&g), permise = base_permise(db, &g, mp);
 	int rang = g.module[0] ? mh_meteo_module_rang(g.module) : -1;
 	const char *raison = nullptr;
 	mh_meteo_cellule cel = {0};
@@ -1780,8 +1940,8 @@ void mh_h_c_seul_bases_meteo(mh_ctx *c)
 		raison = "sources météo éteintes";
 	else if (rang < 0)
 		raison = "aucun module choisi";
-	else if (!accord)
-		raison = "pas d'accord pour cette base";
+	else if (!permise)
+		raison = requis ? "pas d'accord pour cette base" : "base d'un autre réseau ou archivée : pas de météo";
 	else if (pos != 1 || !mh_meteo_cellule_de(lat, lon, g.grille_cd, &cel))
 		raison = "position de la base inconnue";
 	else if (!g.m[rang].url[0])
@@ -1811,9 +1971,14 @@ void mh_h_c_seul_bases_meteo(mh_ctx *c)
 		if (!frais) {
 			app_sortie s;
 			appeler(db, &g, rang, &cel, mp, &s);
-			if (!accord_donne(db, mp)) {
-				/* effacé pendant l'appel : même réponse que sans accord, aucune valeur, pas de case */
+			if (s.res == APP_CHANGE) {
+				raison = "réglage de la source changé pendant la demande : demandez de nouveau";
+				cel = (mh_meteo_cellule){0};
+			} else if (!base_permise_maintenant(db, mp)) {
+				/* accord effacé, ou source devenue extérieure, pendant l'appel : même réponse que sans
+				 * accord, aucune valeur, pas de case */
 				accord = false;
+				requis = true;
 				raison = "pas d'accord pour cette base";
 				cel = (mh_meteo_cellule){0};
 			}
@@ -1880,8 +2045,9 @@ void mh_h_c_seul_bases_meteo(mh_ctx *c)
 	}
 	if (dernier && json_is_object(dernier))
 		altitude_ajouter(c, db, mp, &cel, dernier);
-	json_t *doc = json_pack("{s:b, s:s, s:b, s:s, s:I, s:o, s:o, s:o, s:s}", "enabled", actif, "mountpoint", mp, "consent",
-				accord, "module", g.module, "max_age_s", (json_int_t)g.age_max_s, "cell",
+	json_t *doc = json_pack("{s:b, s:s, s:b, s:b, s:b, s:s, s:I, s:o, s:o, s:o, s:o, s:s}", "enabled", actif, "mountpoint", mp,
+				"consent", accord, "consent_required", requis, "local", !requis, "module", g.module, "max_age_s", (json_int_t)g.age_max_s,
+				"attribution", vue_attribution(&g), "cell",
 				raison && !cel.pas_cd ? json_null() : vue_cellule(&cel), "latest", dernier ? dernier : json_null(),
 				"series", serie, "note", NOTE);
 	serie = nullptr;
@@ -1915,6 +2081,11 @@ int mh_meteo_reglage_charger(mh_db *db, mh_meteo_reglage *g)
 const char *mh_meteo_absente(const mh_meteo_reglage *g)
 {
 	return source_absente(g);
+}
+
+bool mh_meteo_accord_requis(const mh_meteo_reglage *g)
+{
+	return accord_requis(g);
 }
 
 json_t *mh_meteo_attribution(const mh_meteo_reglage *g)

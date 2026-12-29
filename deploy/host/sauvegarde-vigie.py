@@ -6,6 +6,7 @@ Seule une copie privée, jamais le dépôt du navigateur, peut servir à la rest
 from contextlib import contextmanager
 import datetime
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -407,9 +408,17 @@ LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HU
           'HUB_ADMIN_NETWORKS', 'HUB_HTTP_BIND', 'HUB_LAN_ADDR', 'HUB_TLS_PUBLISH_LAN',
           'HUB_TLS_PUBLISH_TUNNEL', 'HUB_HTTP_PORT', 'HUB_TLS_PORT', 'CASTER_BIND', 'VBS_EXTRA_ARGS',
           # Réseau du frontal : ces adresses vont avec HUB_TRUSTED_PROXIES.
-          'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK'}
+          'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK',
+          # Serveur météo inclus : refusé ou forcé selon cette machine.
+          'HUB_METEO'}
 # Images et fichiers installés ici, processeurs et mémoire donnés aux services de cette machine.
 PROPRES = ('_IMAGE', '_FILE', '_CPUS', '_MEMORY', '_THREADS')
+# Adresses données aux bases, aux rovers et dans les courriels.
+PUBLIQUES = ('WG_ENDPOINT', 'HUB_PUBLIC_URL', 'HUB_PUBLIC_CASTER_HOST')
+# Mêmes plages que deploy/adresse-stations.py.
+RESEAUX_LOCAUX = tuple(map(ipaddress.ip_network, (
+    '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8',
+    '169.254.0.0/16', '100.64.0.0/10', '::1/128', 'fc00::/7', 'fe80::/10')))
 
 
 def environnement(entree, local):
@@ -466,32 +475,63 @@ def adresses(liste):
     return [s.strip() for s in liste.split(',') if s.strip()]
 
 
+def ip(texte):
+    """Adresse IP, avec ou sans crochets. None pour un nom."""
+    try:
+        return ipaddress.ip_address(texte.strip('[]'))
+    except ValueError:
+        return None
+
+
+def hote(valeurs, cle):
+    """Hôte d'une adresse publique, tel qu'il est écrit. Une IPv6 seule peut être sans crochets."""
+    return re.match(r'(?i:https?://)?(\[[^]]*\]|[^:/]*:[^:/]*:[^/]*|[^:/]*)', lire(valeurs, cle))[1]
+
+
 def adresse_machine(valeurs):
     """Adresse publiée par la machine, comme deploy/adresse-stations.py."""
-    return next((s for s in (lire(valeurs, 'HUB_TLS_PUBLISH_LAN'), lire(valeurs, 'HUB_LAN_ADDR'))
-                 if s and not s.startswith('127.') and s not in ('0.0.0.0', '::')), '')
+    publiees = (lire(valeurs, k).strip('[]') for k in ('HUB_TLS_PUBLISH_LAN', 'HUB_LAN_ADDR'))
+    return next((s for s in publiees if s and not s.startswith('127.') and s not in ('0.0.0.0', '::')), '')
+
+
+def adresses_propres(copie):
+    """Adresses IP de l'ancienne machine : celle qu'elle publiait, et celles du réseau local dans son
+    certificat. Une autre adresse du certificat est celle d'une box. Sans adresse publiée connue, toutes
+    celles du certificat sont les siennes."""
+    publiee = ip(adresse_machine(copie))
+    certificat = {ip(s) for s in adresses(lire(copie, 'HUB_TLS_SANS'))} - {None}
+    if publiee:
+        certificat = {a for a in certificat if any(a in r for r in RESEAUX_LOCAUX)} | {publiee}
+    return certificat
 
 
 def adresses_stations(ici, copie):
     """Adresses du certificat. La première est annoncée aux Stations : celles de cette machine d'abord,
-    puis les noms DNS de la copie, que des Stations déjà reliées emploient."""
+    puis les noms DNS de la copie et l'adresse de sa box, que des Stations déjà reliées emploient."""
     locales = adresses(lire(ici, 'HUB_TLS_SANS')) or [adresse_machine(ici), '127.0.0.1', '10.88.0.1']
-    noms = [s for s in adresses(lire(copie, 'HUB_TLS_SANS')) if not re.fullmatch(r'[0-9.]+|.*:.*', s)]
-    return ','.join(dict.fromkeys(s for s in locales + noms if s))
+    box = {ip(hote(copie, k)) for k in PUBLIQUES} - adresses_propres(copie)
+    suivent = [s for s in adresses(lire(copie, 'HUB_TLS_SANS'))
+               if ip(s) in box or not re.fullmatch(r'[0-9.]+|.*:.*', s)]
+    return ','.join(dict.fromkeys(s for s in locales + suivent if s))
 
 
 def adresse_publique(cle, ici, copie):
     """Une adresse IP de l'ancienne machine devient celle de cette machine. Un nom DNS, ou l'adresse
     publique d'une box, suit la copie."""
-    def hote(valeurs):
-        return re.match(r'(?:https?://)?(\[[^]]*\]|[^:/]*)', lire(valeurs, cle))[1]
-    # Ni les noms DNS de la copie, ni les adresses communes (boucle locale, tunnel).
-    anciennes = {adresse_machine(copie), *adresses(lire(copie, 'HUB_TLS_SANS'))}.difference(
-        adresses(adresses_stations(ici, copie)))
-    ancien = hote(copie)
-    if not ancien or ancien.strip('[]') not in anciennes:
+    ancien = hote(copie, cle)
+    # Les adresses communes (boucle locale, tunnel) restent.
+    communes = {ip(s) for s in adresses(adresses_stations(ici, copie))}
+    if ip(ancien) not in adresses_propres(copie) - communes:
         return copie[cle]
-    return copie[cle].replace(ancien, hote(ici) or adresse_machine(ici) or ancien, 1)
+    # Déjà réglée ici : garder aussi le port et « https ». Le port du tunnel vient de la copie.
+    if lire(ici, cle) and cle != 'WG_ENDPOINT':
+        return ici[cle]
+    neuf = hote(ici, cle).strip('[]') or adresse_machine(ici)
+    if not neuf:
+        return copie[cle]
+    if ':' in neuf and lire(copie, cle) != ancien:
+        neuf = f'[{neuf}]'
+    return copie[cle].replace(ancien, neuf, 1)
 
 
 def parametres(contenu):
@@ -513,8 +553,11 @@ def parametres(contenu):
     for k in repris:
         if k == 'HUB_TLS_SANS':
             repris[k] = adresses_stations(ici, source)
-        elif k in ('WG_ENDPOINT', 'HUB_PUBLIC_URL', 'HUB_PUBLIC_CASTER_HOST'):
+        elif k in PUBLIQUES:
             repris[k] = adresse_publique(k, ici, source)
+    caster = repris.get('HUB_PUBLIC_CASTER_HOST')
+    if caster != source.get('HUB_PUBLIC_CASTER_HOST') and caster == ici.get('HUB_PUBLIC_CASTER_HOST'):
+        repris.pop('HUB_PUBLIC_CASTER_PORT', None)  # l'adresse gardée d'ici garde aussi son port
     ici.update(repris)
     exiger(ici.get('DB_PASSWORD'), 'incomplete')
     resultat = {'.env': ''.join(f'{k}={v}\n' for k, v in ici.items()).encode()}

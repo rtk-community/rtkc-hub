@@ -159,7 +159,13 @@ static void reglage(const uint8_t *d, size_t n)
 		json_t *w = mh_meteo_reglage_vers_json(&g, j);
 		mh_meteo_reglage h;
 		if (!w || !mh_meteo_reglage_de_json(w, &h) || h.actif != g.actif || h.grille_cd != g.grille_cd ||
-		    strcmp(h.module, g.module))
+		    strcmp(h.module, g.module) || mh_meteo_source_locale(&h) != mh_meteo_source_locale(&g))
+			abort();
+		/* accord dispensé : seulement pour l'adresse d'origine, dont l'hôte est relu par l'autre analyseur */
+		char hote[MH_METEO_HOTE_MAX + 1];
+		if (mh_meteo_source_locale(&g) &&
+		    (!mh_meteo_url_hote(g.m[mh_meteo_module_rang(g.module)].url, hote, sizeof hote) ||
+		     strcmp(hote, MH_METEO_LOCAL_HOTE)))
 			abort();
 		json_decref(w);
 	} else if (g.actif || g.module[0]) {
