@@ -9,10 +9,13 @@
  * tools/compare_mcp.py.
  *
  * Écart voulu avec le Rust (29/11/2026) : propose et help, faux dans mcp.rs, sont corrigés en C
- * (CORRIGES de tools/mcp_tools.py) ; leurs essais vérifient ici le comportement corrigé.
+ * (CORRIGES de tools/mcp_tools.py) ; leurs essais vérifient ici le comportement corrigé. L'outil
+ * reports du Rust n'est plus annoncé (RETIRES) : son appel répond « outil inconnu ». Autre écart
+ * voulu (27/12/2026) : le jeton ne part ni en clair hors de ce poste, ni vers un autre hôte.
  */
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -101,7 +104,13 @@ static void test_protocole_sans_hub(void)
 	CHECK(list && strstr(list, "{\"description\":\"Manuel du hub (manuel des opérateurs /manuel, en français) : la page "
 				   "entière en HTML, table des matières puis texte, tronquée à la limite des réponses.\","
 				   "\"inputSchema\":{\"properties\":{},\"type\":\"object\"},\"name\":\"help\"}"));
+	/* Écart voulu avec mcp.rs : reports n'est plus annoncé, sa route est refusée à un compte IA. */
+	CHECK(list && !strstr(list, "\"name\":\"reports\"") && !strstr(list, "/api/v1/reports"));
 	free(list);
+	char *retire = handle_txt(nullptr, "pas de jeton",
+				  "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"reports\",\"arguments\":{}}}");
+	CHECK_STR(retire, "{\"error\":{\"code\":-32602,\"message\":\"outil inconnu : reports\"},\"id\":5,\"jsonrpc\":\"2.0\"}");
+	free(retire);
 	char *call = handle_txt(nullptr, "pas de jeton",
 				"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"brief\",\"arguments\":{}}}");
 	CHECK_STR(call, "{\"id\":3,\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"text\":\"configuration : pas de "
@@ -690,6 +699,240 @@ static void test_http(void)
 	CHECK(mcp_status_reason(299) == nullptr);
 }
 
+/* ------------------------------------------------------------------ le jeton : ni en clair, ni ailleurs */
+
+/* Écarts voulus avec le Rust (27/12/2026, mcp_http.h). Le même parcours, avec le vrai programme et
+ * HTTPS, est fait par tools/essai_ia_jeton.py. */
+static const char CLAIR[] =
+	"HUB_URL en http:// refusée : le jeton passerait en clair sur le réseau. Mettre l'adresse https:// du hub "
+	"(HUB_CA_FILE : son autorité, si elle est privée) ; http:// n'est admis que vers ce poste (127.0.0.1, ::1 "
+	"ou localhost)";
+static const char *const CLAIR_REFUSEES[] = {
+	"http://192.168.1.7:8080", "HTTP://192.168.1.7", "hTtP://Hub.Exemple.Invalid/", "http://127.0.0.2:1", "http://127.2:1",
+	"http://2130706434:1", "http://0x7f.0.0.0x2:1", "http://0177.0.0.02:1", "http://0.0.0.0:1", "http://0:1",
+	"http://[::ffff:127.0.0.1]:1", "http://[::ffff:192.168.1.7]:1", "http://[::127.0.0.1]:1", "http://[::]:1",
+	"http://[fd00::1]:1", "http://[::2]:1", "http://127.0.0.1@192.168.1.7", "http://127.0.0.1:80@192.168.1.7:1",
+	"http://localhost:x@hub.exemple.invalid", "http://%5B::1%5D@192.168.1.7", "http://a@127.0.0.1@192.168.1.7",
+	"http://192.168.1.7#@127.0.0.1", "http://192.168.1.7?@127.0.0.1", "http://192.168.1.7\\@127.0.0.1",
+	"http:192.168.1.7", "http:/192.168.1.7", "http:\\\\192.168.1.7", "http:////192.168.1.7", "ht\ttp://192.168.1.7",
+	"  http://192.168.1.7  ", "http://localhost.", "http://localhost.exemple.invalid", "http://pas-localhost",
+	"http://127.0.0.1.exemple.invalid", "http://ip6-localhost", "http:", "http://",
+};
+static const char *const CLAIR_ADMISES[] = {
+	"http://127.0.0.1", "http://127.0.0.1:8080/", "HTTP://127.0.0.1:1", "http://127.1:1", "http://2130706433:1",
+	"http://0x7f000001:1", "http://[::1]:1", "http://[0:0:0:0:0:0:0:1]:1", "http://localhost:1", "http://LocalHost:1",
+	"http://%6cocalhost:1", "http://192.168.1.7@127.0.0.1:1", "http://127.0.0.1:1/192.168.1.7",
+	"https://192.168.1.7:8443", "HTTPS://hub.exemple.invalid", "https://127.0.0.1@hub.exemple.invalid", "https://[fd00::1]",
+	/* pas du http:// : refusée plus tard, sans connexion (« builder error ») */
+	"ftp://192.168.1.7", "adresse illisible",
+};
+
+static void test_clair_refuse(void)
+{
+	/* sans jeton : l'adresse est refusée d'abord, le jeton n'est même pas lu */
+	CHECK(unsetenv("RTKC_TOKEN") == 0 && unsetenv("RTKC_TOKEN_FILE") == 0);
+	CHECK(unsetenv("RTKC_TOKEN") == 0 && unsetenv("RTKC_TOKEN_FILE") == 0 && unsetenv("HUB_CA_FILE") == 0);
+	for (size_t i = 0; i < sizeof CLAIR_REFUSEES / sizeof *CLAIR_REFUSEES; i++) {
+		CHECK(setenv("HUB_URL", CLAIR_REFUSEES[i], 1) == 0);
+		int avant = failures;
+		from_env_err(CLAIR);
+		if (failures != avant)
+			fprintf(stderr, "  HUB_URL admise à tort : %s\n", CLAIR_REFUSEES[i]);
+	}
+	CHECK(setenv("RTKC_TOKEN", "ai1.x", 1) == 0);
+	for (size_t i = 0; i < sizeof CLAIR_ADMISES / sizeof *CLAIR_ADMISES; i++) {
+		CHECK(setenv("HUB_URL", CLAIR_ADMISES[i], 1) == 0);
+		mcp_hub h;
+		mh_buf err;
+		mh_buf_init(&err, 0);
+		int r = mcp_hub_from_env(&h, &err);
+		CHECK(r == 0);
+		if (r == 0)
+			mcp_hub_free(&h);
+		else
+			fprintf(stderr, "  HUB_URL refusée à tort : %s\n", CLAIR_ADMISES[i]);
+		mh_buf_free(&err);
+	}
+	/* http:// : la connexion n'est ouverte que vers la boucle locale, quoi que dise le DNS */
+	static const struct {
+		const char *ip;
+		bool oui;
+	} IP[] = {{"127.0.0.1", true}, {"127.255.255.254", true}, {"::1", true}, {"126.255.255.255", false}, {"128.0.0.1", false},
+		  {"1.0.0.127", false}, {"192.168.1.7", false}, {"0.0.0.0", false}, {"::", false}, {"::2", false},
+		  {"::ffff:127.0.0.1", false}, {"fd00::1", false}, {"100::", false}};
+	for (size_t i = 0; i < sizeof IP / sizeof *IP; i++) {
+		struct sockaddr_storage s;
+		memset(&s, 0, sizeof s);
+		struct sockaddr_in v4 = {.sin_family = AF_INET};
+		struct sockaddr_in6 v6 = {.sin6_family = AF_INET6};
+		if (inet_pton(AF_INET, IP[i].ip, &v4.sin_addr) == 1) {
+			memcpy(&s, &v4, sizeof v4);
+		} else {
+			CHECK(inet_pton(AF_INET6, IP[i].ip, &v6.sin6_addr) == 1);
+			memcpy(&s, &v6, sizeof v6);
+		}
+		CHECK(mcp_http_boucle_locale((const struct sockaddr *)&s) == IP[i].oui);
+	}
+	struct sockaddr_storage autre;
+	memset(&autre, 0, sizeof autre);
+	autre.ss_family = AF_UNIX;
+	CHECK(!mcp_http_boucle_locale((const struct sockaddr *)&autre));
+}
+
+#define JETON_ESSAI "ai1.essai0000001.abcdefghijklmnopqrstuvwxyz0123456789"
+
+/* Faux serveur : répond `rep[0]`, `rep[1]`… à autant de connexions, et garde chaque demande. Sans
+ * connexion pendant 3 s, il s'arrête. */
+typedef struct {
+	int ls, port, n, vues;
+	char rep[4][256];
+	char req[4][2048];
+	pthread_t fil;
+} suite;
+
+static void *suite_fil(void *arg)
+{
+	suite *s = arg;
+	for (int i = 0; i < s->n; i++) {
+		struct pollfd p = {s->ls, POLLIN, 0};
+		if (poll(&p, 1, 3000) != 1)
+			break;
+		int c = accept(s->ls, nullptr, nullptr);
+		if (c < 0)
+			break;
+		size_t n = 0;
+		while (n < sizeof s->req[i] - 1 && !strstr(s->req[i], "\r\n\r\n")) {
+			ssize_t k = read(c, s->req[i] + n, sizeof s->req[i] - 1 - n);
+			if (k <= 0)
+				break;
+			n += (size_t)k;
+			s->req[i][n] = 0;
+		}
+		s->vues++;
+		size_t l = strlen(s->rep[i]);
+		if (write(c, s->rep[i], l) != (ssize_t)l)
+			s->req[i][0] = 0;
+		close(c);
+	}
+	return nullptr;
+}
+
+static bool suite_ouvrir(suite *s)
+{
+	memset(s, 0, sizeof *s);
+	s->ls = ecoute(&s->port);
+	return s->ls >= 0;
+}
+
+/* L'un après l'autre : un GET vers `a`, les deux serveurs prêts, puis arrêtés. */
+static int suite_envoi(suite *a, suite *b, mh_buf *err)
+{
+	char adr[64];
+	snprintf(adr, sizeof adr, "http://nom:secret@127.0.0.1:%d/depart", a->port);
+	mu_url u;
+	CHECK(mu_parse(adr, nullptr, &u) == 0);
+	CHECK(pthread_create(&a->fil, nullptr, suite_fil, a) == 0);
+	CHECK(b->n == 0 || pthread_create(&b->fil, nullptr, suite_fil, b) == 0);
+	mcp_resp r;
+	int rc = mcp_http_send(nullptr, "GET", &u, JETON_ESSAI, nullptr, 0, "essai", 5000, &r, err);
+	int statut = r.status;
+	mcp_resp_free(&r);
+	mu_free(&u);
+	CHECK(pthread_join(a->fil, nullptr) == 0);
+	CHECK(b->n == 0 || pthread_join(b->fil, nullptr) == 0);
+	close(a->ls);
+	close(b->ls);
+	mh_buf_putc(err, 0);
+	return rc == 0 ? statut : -1;
+}
+
+static void renvoi(char *out, size_t on, const char *vers)
+{
+	snprintf(out, on, "HTTP/1.1 302 Found\r\nlocation: %s\r\ncontent-length: 0\r\n\r\n", vers);
+}
+
+static const char FIN[] = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}";
+
+static void test_redirections(void)
+{
+	static suite a, b;
+	char l[128];
+	mh_buf err;
+	/* autre hôte (port), qui redirige chez lui, puis renvoie au premier : le jeton ne part qu'une fois */
+	if (!suite_ouvrir(&a) || !suite_ouvrir(&b)) {
+		CHECK(!"écoute sur 127.0.0.1");
+		return;
+	}
+	mh_buf_init(&err, 0);
+	snprintf(l, sizeof l, "http://127.0.0.1:%d/1", b.port);
+	renvoi(a.rep[0], sizeof a.rep[0], l);
+	renvoi(b.rep[0], sizeof b.rep[0], "/2");
+	renvoi(b.rep[1], sizeof b.rep[1], "/3");
+	snprintf(l, sizeof l, "http://127.0.0.1:%d/retour", a.port);
+	renvoi(b.rep[2], sizeof b.rep[2], l);
+	snprintf(a.rep[1], sizeof a.rep[1], "%s", FIN);
+	a.n = 2;
+	b.n = 3;
+	CHECK(suite_envoi(&a, &b, &err) == 200);
+	mh_buf_free(&err);
+	CHECK(a.vues == 2 && b.vues == 3);
+	CHECK(strstr(a.req[0], "Bearer " JETON_ESSAI) && strstr(a.req[0], "authorization: Basic "));
+	for (int i = 0; i < 3; i++) {
+		CHECK(!strncmp(b.req[i], "GET /", 5) && !strstr(b.req[i], "authorization:") && !strstr(b.req[i], JETON_ESSAI));
+		CHECK(!strstr(b.req[i], "nom") && !strstr(b.req[i], "secret"));
+	}
+	CHECK(!strncmp(a.req[1], "GET /retour", 11) && !strstr(a.req[1], "authorization:"));
+	/* même hôte et même port : suivie, avec le jeton (contre-épreuve) */
+	if (!suite_ouvrir(&a) || !suite_ouvrir(&b)) {
+		CHECK(!"écoute sur 127.0.0.1");
+		return;
+	}
+	mh_buf_init(&err, 0);
+	renvoi(a.rep[0], sizeof a.rep[0], "/ici");
+	snprintf(a.rep[1], sizeof a.rep[1], "%s", FIN);
+	a.n = 2;
+	CHECK(suite_envoi(&a, &b, &err) == 200);
+	mh_buf_free(&err);
+	CHECK(a.vues == 2 && strstr(a.req[1], "Bearer " JETON_ESSAI));
+	/* vers http:// hors de ce poste : refusée, dit pourquoi, sans connexion (adresse de cette machine,
+	 * hors de la liste : un serveur y écoute et ne voit rien) */
+	static const char *const VERS[] = {"http://127.0.0.2:", "HTTP://127.2:", "http://127.0.0.1@127.0.0.2:",
+					   "http:\\\\127.0.0.2:"};
+	for (size_t i = 0; i < sizeof VERS / sizeof *VERS; i++) {
+		if (!suite_ouvrir(&a)) {
+			CHECK(!"écoute sur 127.0.0.1");
+			return;
+		}
+		memset(&b, 0, sizeof b);
+		b.ls = socket(AF_INET, SOCK_STREAM, 0);
+		struct sockaddr_in s = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK + 1)};
+		socklen_t sl = sizeof s;
+		CHECK(b.ls >= 0 && bind(b.ls, (struct sockaddr *)&s, sizeof s) == 0 && listen(b.ls, 4) == 0 &&
+		      getsockname(b.ls, (struct sockaddr *)&s, &sl) == 0);
+		snprintf(l, sizeof l, "%s%d/x", VERS[i], ntohs(s.sin_port));
+		renvoi(a.rep[0], sizeof a.rep[0], l);
+		snprintf(b.rep[0], sizeof b.rep[0], "%s", FIN);
+		a.n = b.n = 1;
+		mh_buf_init(&err, 0);
+		CHECK(suite_envoi(&a, &b, &err) == -1);
+		CHECK_STR(err.data, "redirection vers une adresse en http:// refusée : rien ne part en clair hors de ce "
+				    "poste (127.0.0.1, ::1 ou localhost)");
+		CHECK(a.vues == 1 && b.vues == 0);
+		mh_buf_free(&err);
+	}
+	/* mcp_http_send refuse aussi la première adresse, sans passer par la configuration */
+	mu_url u;
+	CHECK(mu_parse("http://127.0.0.2:1/x", nullptr, &u) == 0);
+	mcp_resp r;
+	mh_buf_init(&err, 0);
+	CHECK(mcp_http_send(nullptr, "GET", &u, JETON_ESSAI, nullptr, 0, "essai", 1000, &r, &err) == -1);
+	mh_buf_putc(&err, 0);
+	CHECK_STR(err.data, "adresse en http:// refusée : rien ne part en clair hors de ce poste (127.0.0.1, ::1 ou localhost)");
+	mh_buf_free(&err);
+	mcp_resp_free(&r);
+	mu_free(&u);
+}
+
 int main(void)
 {
 	if (signal(SIGPIPE, SIG_IGN) == SIG_ERR)
@@ -703,6 +946,8 @@ int main(void)
 	test_url();
 	test_json();
 	test_http();
+	test_clair_refuse();
+	test_redirections();
 	printf("test_mcp : %d vérifications, %d échecs\n", checks, failures);
 	return failures ? 1 : 0;
 }

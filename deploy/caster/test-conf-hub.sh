@@ -22,6 +22,7 @@ verifier() { if eval "$1"; then ok "$2"; else ko "$2"; fi; }
 # 1. Fusion : on prend les fonctions de l'entrypoint (de DEBUT_HUB= à la fin de caster_yaml_effectif).
 awk '/^DEBUT_HUB=/ { p = 1 } p { print } p && /^}$/ && f { exit } /^caster_yaml_effectif\(\) \{/ { f = 1 }' \
   "$racine/deploy/caster/entrypoint.sh" > "$t/fonctions.sh"
+awk '/^(garder|remplacer)\(\) \{/ { p = 1 } p { print } /^}$/ { p = 0 }' "$racine/deploy/caster/entrypoint.sh" >> "$t/fonctions.sh"
 verifier 'grep -q "^caster_yaml_effectif()" "$t/fonctions.sh"' 'entrypoint : fonctions de fusion trouvées'
 # shellcheck disable=SC1091
 . "$t/fonctions.sh"
@@ -31,14 +32,15 @@ export CASTER_YAML_DEPOT="$depot"
 GEN="$t/generation"
 mkdir "$GEN"
 export CASTER_CONF_YAML="$t/absent.yaml" VBS_ENABLE=0
-awk '/^# Configuration effective :/ {p=1} p && !/^#/ {print} /^mv .*caster.yaml.tmp.*caster.yaml"/ {exit}' \
+awk '/^# Configuration effective :/ {p=1} /^proxy=/ {exit} p && !/^#/ {print}' \
   "$racine/deploy/caster/entrypoint.sh" > "$t/demarrage.sh"
+echo 'remplacer caster.yaml "$yaml"' >> "$t/demarrage.sh"
 for ancien in 2000 0 10000001 faux 500.0; do
   for valeur in 500.0 2000.0 750.0; do
     sed "s/^hysteresis_m:.*/hysteresis_m: $ancien/" "$depot" > "$GEN/caster.yaml"
     sed "s/^hysteresis_m:.*/hysteresis_m: $valeur/" "$depot" > "$t/depot.yaml"
     export CASTER_YAML_DEPOT="$t/depot.yaml"
-    # shellcheck disable=SC1090
+    # shellcheck disable=SC1090,SC1091
     ( . "$t/demarrage.sh" )
     verifier '[ "$(awk "/^hysteresis_m:/ {print \$2}" "$GEN/caster.yaml")" = "$valeur" ]' "avance du dépôt $valeur après $ancien"
     verifier '[ "$(grep -c "^hysteresis_m:" "$GEN/caster.yaml")" = 1 ]' 'clé unique'

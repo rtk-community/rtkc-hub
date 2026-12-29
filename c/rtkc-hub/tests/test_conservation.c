@@ -266,9 +266,74 @@ static void traces(void)
 	RESOUDRE(false, false, 0, true, -3, 0, MH_TRACES_ENVIRONNEMENT);
 }
 
+/* Demandes à l'assistant IA : texte gardé de 1 à 182 jours (30 sans réglage, jamais plus que le
+ * plafond) ; la ligne entière part quand ses chiffres ne servent plus au compte du mois (31 jours). */
+static bool lit_ia(const char *s, int32_t *j)
+{
+	return mh_ia_demandes_reglage_lire(s, strlen(s), j);
+}
+
+static void demandes_ia(void)
+{
+	CHECK(MH_IA_DEMANDES_DEFAUT_JOURS == 30);
+	CHECK(MH_IA_DEMANDES_MIN_JOURS == 1);
+	CHECK(MH_IA_DEMANDES_MAX_JOURS == 182 && MH_CONSERVATION_MAX_JOURS == 182); /* jamais plus que le plafond dur */
+	CHECK(MH_IA_DEMANDES_CHIFFRES_JOURS == 31); /* le plus long mois : une demande du mois en cours reste comptée */
+	CHECK(mh_ia_demandes_jours_valides(MH_IA_DEMANDES_DEFAUT_JOURS));
+	CHECK(strcmp(MH_IA_DEMANDES_CLE, MH_CONSERVATION_CLE) != 0 && strcmp(MH_IA_DEMANDES_CLE, MH_TRACES_CLE) != 0);
+	CHECK(strstr(MH_IA_SQL_ABANDONNEE, "status = 'pending'") && strstr(MH_IA_SQL_ABANDONNEE, "interval '10 minutes'"));
+	/* partie sans réponse lisible : comptée dans le mois, donc gardée avec les autres chiffres */
+	CHECK(strstr(MH_IA_SQL_COMPTEE, "input_tokens IS NOT NULL OR issue_inconnue"));
+	const int64_t bons[] = {1, 2, 7, 29, 30, 31, 90, 181, 182};
+	for (size_t i = 0; i < sizeof bons / sizeof *bons; i++)
+		CHECK(mh_ia_demandes_jours_valides(bons[i]));
+	const int64_t hors[] = {0, -1, -30, 183, 365, 3650, INT64_MAX, INT64_MIN};
+	for (size_t i = 0; i < sizeof hors / sizeof *hors; i++)
+		CHECK(!mh_ia_demandes_jours_valides(hors[i]));
+	/* durée du texte : le réglage s'il est valable, sinon 30 ; jamais plus que le plafond */
+	CHECK(mh_ia_demandes_jours(0, 182) == 30);
+	CHECK(mh_ia_demandes_jours(7, 182) == 7);
+	CHECK(mh_ia_demandes_jours(1, 182) == 1);
+	CHECK(mh_ia_demandes_jours(182, 182) == 182);
+	CHECK(mh_ia_demandes_jours(90, 60) == 60);
+	CHECK(mh_ia_demandes_jours(0, 10) == 10);
+	CHECK(mh_ia_demandes_jours(0, 30) == 30);
+	CHECK(mh_ia_demandes_jours(0, 31) == 30);
+	CHECK(mh_ia_demandes_jours(5, 1) == 1);
+	CHECK(mh_ia_demandes_jours(183, 182) == 30); /* réglage hors bornes : ignoré */
+	CHECK(mh_ia_demandes_jours(-4, 182) == 30);
+	CHECK(mh_ia_demandes_jours(INT64_MAX, 182) == 30);
+	CHECK(mh_ia_demandes_jours(INT64_MIN, 182) == 30);
+	CHECK(mh_ia_demandes_jours(45, 0) == 45); /* plafond invalide : n'allonge ni ne raccourcit rien */
+	CHECK(mh_ia_demandes_jours(45, -3) == 45);
+	for (int64_t r = -2; r <= 200; r++)
+		for (int32_t p = 1; p <= 182; p++) {
+			int32_t j = mh_ia_demandes_jours(r, p);
+			CHECK(mh_ia_demandes_jours_valides(j) && j <= p && j <= (mh_ia_demandes_jours_valides(r) ? r : 30));
+		}
+	/* la ligne entière : jamais avant 31 jours, jamais avant le texte */
+	CHECK(mh_ia_demandes_ligne_jours(1) == 31);
+	CHECK(mh_ia_demandes_ligne_jours(30) == 31);
+	CHECK(mh_ia_demandes_ligne_jours(31) == 31);
+	CHECK(mh_ia_demandes_ligne_jours(32) == 32);
+	CHECK(mh_ia_demandes_ligne_jours(182) == 182);
+	int32_t j = -7;
+	CHECK(lit_ia("{\"jours\": 1}", &j) && j == 1);
+	CHECK(lit_ia("{\"jours\": 30}", &j) && j == 30);
+	CHECK(lit_ia("{\"jours\":182}", &j) && j == 182);
+	j = -7;
+	const char *mauvais[] = {"{\"jours\": 0}", "{\"jours\": 183}", "{\"jours\": -1}", "{\"jours\": \"30\"}",
+				 "{\"jours\": 30.0}", "{\"jours\": null}", "{}", "[]", "30", "", "{\"jours\": 30",
+				 "{\"days\": 30}", "null", "{\"jours\": 99999999999999999999}"};
+	for (size_t i = 0; i < sizeof mauvais / sizeof *mauvais; i++)
+		CHECK(!lit_ia(mauvais[i], &j) && j == -7);
+	CHECK(!mh_ia_demandes_reglage_lire("{\"jours\": 12\0}", 14, &j) && j == -7);
+}
+
 int main(void)
 {
 	traces();
+	demandes_ia();
 	positions_bases();
 	series();
 	durees();

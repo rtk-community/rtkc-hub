@@ -21,6 +21,9 @@
 #            certificat Let's Encrypt (l'adresse sert de contact ; la donner vaut acceptation des
 #            conditions de Let's Encrypt). Les deux noms DNS doivent déjà pointer sur le serveur.
 #
+#   HUB_METEO=off devant la commande (« sudo HUB_METEO=off ./deploy/install.sh ») : ne télécharge pas le
+#   serveur météo inclus ; noté dans .env (docs/exploitation/meteo-serveur-local.md).
+#
 #   En --vps, l'administration du hub n'est plus publiée en clair sur internet : HUB_HTTP_BIND
 #   devient 127.0.0.1:8080 (tunnel SSH ou WireGuard), l'API des stations reste en HTTPS (8443).
 #
@@ -31,7 +34,8 @@
 #   3. swap si la mémoire est faible (compilation des images) ;
 #   4. fichier .env avec des secrets générés ;
 #   5. construction des images sur place et démarrage de la pile ;
-#   6. tâche de maintenance hebdomadaire (nettoyage des images Docker).
+#   6. tâche de maintenance hebdomadaire (nettoyage des images Docker) ;
+#   7. en dernier, serveur météo inclus (facultatif, météo éteinte).
 set -euo pipefail
 
 say()  { printf '\033[1;36m==> %s\033[0m\n' "$*"; }
@@ -68,6 +72,8 @@ fi
 HUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ -f "$HUB_DIR/docker-compose.yml" ] || die "docker-compose.yml introuvable dans $HUB_DIR"
 cd "$HUB_DIR"
+# Choix du serveur météo contrôlé avant toute installation ; noté dans .env plus bas.
+. deploy/serveur-meteo.sh; meteo_choix > /dev/null || die "HUB_METEO : on, off ou vide"
 
 . /etc/os-release
 ARCH="$(dpkg --print-architecture)"
@@ -223,6 +229,8 @@ if [ -n "$DOCKER_GID" ]; then
 fi
 envget() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
 envset() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
+# Serveur météo refusé ou demandé à la commande (HUB_METEO=off ou on) : noté dans .env dès maintenant.
+. deploy/serveur-meteo.sh; meteo_choisir || die "HUB_METEO : on, off ou vide"
 # Adresses où Docker publie l'administration et l'HTTPS des stations (audit F-03) : l'adresse
 # locale de la machine (HUB_LAN_ADDR), jamais toutes les interfaces ni l'IPv6. Une valeur déjà
 # présente est gardée. L'adresse doit rester stable (réservation DHCP sur la box).
@@ -540,3 +548,13 @@ else
   echo "  Compte : admin (mot de passe défini lors de la première installation)"
 fi
 echo "  Mise à jour : sudo ./deploy/update.sh — Journaux : docker compose logs -f"
+echo "  Tout arrêter : docker compose --profile meteo-inclus down"
+
+# --- 7. Serveur météo inclus ----------------------------------------------------------------
+# Facultatif et long à télécharger : en dernier, quand tout le reste est en place et affiché. Un arrêt ici
+# (Ctrl-C) ne défait rien ; il est réessayé à la prochaine mise à jour.
+if [ "$HUB_UP" = 1 ]; then
+  say "Serveur météo (facultatif ; l'installation est déjà finie)"
+  trap ':' INT # Ctrl-C arrête le téléchargement, pas ce script : il finit normalement
+  . deploy/serveur-meteo.sh; meteo_installer timeout --foreground || echo "$METEO_ABSENTE"
+fi

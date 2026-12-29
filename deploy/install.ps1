@@ -15,6 +15,7 @@
 #
 # Variables facultatives : $env:HUB_DIR (dossier, défaut $HOME\rtkc-hub), $env:HUB_HTTP_PORT
 # (défaut 8080), $env:CASTER_PORT_PUBLIC (défaut 2101), $env:VBS=1 pour activer la station virtuelle,
+# $env:HUB_METEO='off' pour ne pas télécharger le serveur météo inclus (noté dans .env),
 # $env:FRONTAL_SUBNET_PREFIX (trois octets, défaut 172.31.254) pour un essai à côté d'une autre
 # pile : le réseau Docker « frontal » devient <préfixe>.0/29, et HUB_TRUSTED_PROXIES ainsi que
 # HUB_FRONTAL_CHECK suivent l'adresse .2. Si .env existe déjà, HUB_TRUSTED_PROXIES n'est réécrit
@@ -81,6 +82,8 @@ function Set-FrontalEnv([string]$text, [string]$prefix, [bool]$keepTrusted = $fa
 if (-not [Environment]::Is64BitOperatingSystem) { Die "Windows 64 bits requis" }
 $HubDir  = if ($env:HUB_DIR) { $env:HUB_DIR } else { Join-Path $HOME 'rtkc-hub' }
 $HttpPort = if ($env:HUB_HTTP_PORT) { $env:HUB_HTTP_PORT } else { '8080' }
+$ChoixMeteo = "$($env:HUB_METEO)".ToLower()
+if ($ChoixMeteo -notin '', 'auto', 'on', 'off', '1', '0') { Die "`$env:HUB_METEO : on, off ou vide" }
 $CasterPort = if ($env:CASTER_PORT_PUBLIC) { $env:CASTER_PORT_PUBLIC } else { '2101' }
 
 # --- Outils --------------------------------------------------------------------------------
@@ -178,6 +181,18 @@ if (-not (Test-Path '.env')) {
     [IO.File]::WriteAllText($envPath, $envText, (New-Object Text.UTF8Encoding $false))
   }
 }
+# Serveur météo refusé ou demandé par $env:HUB_METEO : noté dans .env, nouveau ou déjà là.
+if ($ChoixMeteo) {
+  $envPath = Join-Path $HubDir '.env'
+  $envText = [IO.File]::ReadAllText($envPath)
+  if ($envText -match '(?m)^HUB_METEO=') {
+    $envText = $envText -replace '(?m)^HUB_METEO=[^\r\n]*', "HUB_METEO=$ChoixMeteo"
+  } else {
+    if ($envText.Length -gt 0 -and -not $envText.EndsWith("`n")) { $envText += "`n" }
+    $envText += "HUB_METEO=$ChoixMeteo`n"
+  }
+  [IO.File]::WriteAllText($envPath, $envText, (New-Object Text.UTF8Encoding $false))
+}
 New-Item -ItemType Directory -Force -Path 'data\wireguard', 'backups' | Out-Null
 
 # --- Construction et démarrage ---------------------------------------------------------------
@@ -208,5 +223,38 @@ else {
   Write-Host "Hub de RTK Community prêt : http://127.0.0.1:$HttpPort  (compte admin)" -ForegroundColor Green
   Write-Host "Caster NTRIP : 127.0.0.1:$CasterPort"
   Write-Host "Essai sans matériel : docker compose exec backoffice gnss-sim world caster 2101 SIM0 <mdp> ssr=SSRA00SIM0:<mdp0>"
-  Write-Host "Journaux : docker compose logs -f ; arrêt : docker compose down"
+  Write-Host "Journaux : docker compose logs -f ; arrêt : docker compose --profile meteo-inclus down"
+}
+
+# Serveur météo inclus : téléchargé et lancé à part, une fois le hub démarré, d'après HUB_METEO dans .env (mêmes
+# règles que deploy/serveur-meteo.sh). La météo reste éteinte dans le hub ; sans ce serveur, le hub marche.
+function Install-Meteo {
+  $ligne = Select-String -Path '.env' -Pattern '^HUB_METEO=([^#]*)' | Select-Object -Last 1
+  $choix = if ($ligne) { $ligne.Matches[0].Groups[1].Value.Trim().Trim('"', "'").ToLower() } else { '' }
+  $compose = @('compose', '--profile', 'meteo-inclus')
+  $retirer = 'docker compose --profile meteo-inclus rm -sf open-meteo >nul 2>&1'
+  if ($choix -in 'off', '0') {
+    cmd /c $retirer
+    return "Serveur météo refusé (HUB_METEO=off dans .env)."
+  }
+  if ($choix -notin '', 'auto', 'on', '1') { return "HUB_METEO=$choix n'est pas compris (on, off ou vide) : le serveur météo n'est pas lancé." }
+  if ($choix -in '', 'auto') {
+    $infos = "$(docker info --format '{{.Architecture}} {{.MemTotal}}')".Split(' ')
+    if ($infos[0] -notin 'x86_64', 'amd64') { cmd /c $retirer; return "Serveur météo non lancé : pas encore essayé sur cette sorte de machine ($($infos[0])). HUB_METEO=on dans .env pour l'essayer." }
+    if ([int64]$infos[1] -lt 1843200000) { cmd /c $retirer; return "Serveur météo non lancé : moins de 1,8 Go de mémoire pour Docker. HUB_METEO=on dans .env pour l'essayer." }
+    cmd /c "docker compose exec -T db grep -qw avx2 /proc/cpuinfo >nul 2>&1"
+    if ($LASTEXITCODE -ne 0) { cmd /c $retirer; return "Serveur météo non lancé : le processeur n'a pas les instructions AVX2 qu'il demande. HUB_METEO=on dans .env pour l'essayer." }
+  }
+  $prise = Start-Process docker -ArgumentList ($compose + 'pull', '-q', 'open-meteo') -NoNewWindow -PassThru
+  if (-not $prise.WaitForExit(900000)) { Stop-Process -Id $prise.Id -Force -ErrorAction SilentlyContinue }
+  $image = docker @compose config --images open-meteo | Select-Object -First 1
+  cmd /c "docker image inspect $image >nul 2>&1"
+  if ($LASTEXITCODE -ne 0) { return "Le serveur météo n'a pas pu être installé. Pour réessayer : docker compose --profile meteo-inclus up -d open-meteo" }
+  docker @compose up -d --no-deps open-meteo | Out-Null
+  if ($LASTEXITCODE -ne 0) { return "Le serveur météo n'a pas pu être lancé. Le hub marche sans lui." }
+  return "Serveur météo lancé. La météo reste éteinte tant qu'un administrateur ne l'allume pas (Réseau > Météo et ionosphère)."
+}
+if ($up) {
+  Say "Serveur météo (facultatif)"
+  Write-Host (Install-Meteo)
 }

@@ -81,6 +81,19 @@ def exercice(racine, pg, binaire, phase):
     if phase in ('backoffice', 'caster', 'ginan'):
         (hub / 'refuser-service').write_text(phase)
         passage(hub)
+    elif phase == 'autovacuum':
+        (hub / 'refuser-service').write_text('caster')
+        (hub / 'tenir-autovacuum').touch()
+        banc.psql(pg, "ALTER SYSTEM SET autovacuum_naptime='1s'")
+        banc.psql(pg, 'SELECT pg_reload_conf()')
+        try:
+            passage(hub)
+        finally:
+            banc.psql(pg, 'ALTER SYSTEM RESET autovacuum_naptime')
+            banc.psql(pg, 'SELECT pg_reload_conf()')
+        # Échange, retour arrière, puis suppression de la base écartée.
+        banc.exiger((hub / 'autovacuum.log').read_text().splitlines() ==
+                    ['fin hub', 'fin hub', 'suppression hub_restauration'], 'Nettoyage automatique non tenu')
     elif phase == 'caster-toujours':
         (hub / 'refuser-service').write_text('caster toujours')
         passage(hub)
@@ -109,7 +122,8 @@ def exercice(racine, pg, binaire, phase):
     banc.exiger(not banc.psql(pg, "SELECT datname FROM pg_database WHERE datname IN "
                               "('hub_restauration','hub_remplacee')"), 'Base temporaire restante')
     tentatives = (hub / 'services.log').read_text().splitlines().count('up backoffice caster')
-    attendu = 2 if phase in ('relance', 'backoffice', 'caster', 'caster-toujours', 'caster-boucle') else 1
+    attendu = 2 if phase in ('relance', 'backoffice', 'caster', 'autovacuum', 'caster-toujours',
+                              'caster-boucle') else 1
     banc.exiger(tentatives == attendu, 'Nombre de tentatives de redémarrage incorrect')
     banc.exiger(not (hub / 'data/backup/.vigie/reprise.json').exists(), 'Journal de reprise encore actif')
     banc.exiger(tache['state'] == ('done' if apres else 'failed'), 'Résultat de la reprise')
@@ -139,10 +153,12 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     pg = banc.grappe_jetable()
-    banc.psql(pg, 'CREATE ROLE hub LOGIN CREATEDB')
+    # Superutilisateur, comme le rôle créé par POSTGRES_USER sur un vrai hub : sans ce droit, PostgreSQL
+    # refuse d'arrêter un nettoyage automatique en cours, et la reprise échoue au hasard.
+    banc.psql(pg, 'CREATE ROLE hub LOGIN SUPERUSER')
     erreurs = []
     with tempfile.TemporaryDirectory(prefix='reprise-vigie.') as dossier:
-        for phase in ('arret', 'pose', 'echange', 'relance', 'backoffice', 'caster', 'ginan',
+        for phase in ('arret', 'pose', 'echange', 'relance', 'backoffice', 'caster', 'autovacuum', 'ginan',
                       'caster-toujours', 'caster-boucle'):
             banc.exiger(banc.grappe_jetable() == pg, 'Changement de grappe')
             banc.psql(pg, 'CREATE DATABASE hub OWNER hub')

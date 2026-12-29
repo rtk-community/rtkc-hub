@@ -86,6 +86,13 @@ void mh_h_c_seul_bascule_put(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_absentes_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_apercu(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_duree_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_duree_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_essai(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_modifier(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_reglages(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ai_retirer_cle(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_demandes_moyenne(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_events(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_bases_extras(mh_ctx *c) __attribute__((weak));
@@ -1116,5 +1123,14 @@ const mh_route mh_routes[] = {
 	/* Aperçu de ce qui partirait chez le fournisseur d'IA, sans rien envoyer (src/routes_agent.c,
 	 * src/ai_contexte.c ; docs/hub-c/assistant-ia.md). */
 	{"POST", "/api/v1/ai/apercu", mh_h_c_seul_ai_apercu, 0, "c_seul::ai_apercu"},
+	/* Page « Assistant IA » : fournisseur, clé, interrupteur, limites (src/routes_ai.c). */
+	{"GET", "/api/v1/ai/reglages", mh_h_c_seul_ai_reglages, 0, "c_seul::ai_reglages"},
+	{"PUT", "/api/v1/ai/reglages", mh_h_c_seul_ai_regler, 0, "c_seul::ai_regler"},
+	{"PATCH", "/api/v1/ai/reglages", mh_h_c_seul_ai_modifier, 0, "c_seul::ai_modifier"},
+	{"POST", "/api/v1/ai/reglages/essai", mh_h_c_seul_ai_essai, 0, "c_seul::ai_essai"},
+	{"DELETE", "/api/v1/ai/reglages/cle", mh_h_c_seul_ai_retirer_cle, 0, "c_seul::ai_retirer_cle"},
+	/* durée gardée du texte des demandes à l'assistant (conservation.h) */
+	{"GET", "/api/v1/ai/requests/settings", mh_h_c_seul_ai_duree_lire, 0, "c_seul::ai_duree_lire"},
+	{"PUT", "/api/v1/ai/requests/settings", mh_h_c_seul_ai_duree_regler, 0, "c_seul::ai_duree_regler"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };
