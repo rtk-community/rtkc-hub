@@ -90,16 +90,20 @@ def gps(retard=0):
     return int((time.time() - 315964800 + 18 - retard) * 1000) % 604800000
 
 
-def bases(r, delai=0.3):
-    """Stations des trames MSM reçues depuis la dernière lecture : 7 pour BASE1, 8 pour BASE2."""
-    recu, _ = s.lire(r, delai)
-    stations = []
+def stations(recu):
+    """Stations des trames MSM de ces octets : 7 pour BASE1, 8 pour BASE2."""
+    vues = []
     while len(recu) >= 6 and recu[0] == 0xD3:
         n = int.from_bytes(recu[1:3], "big") & 0x3FF
         if 1071 <= recu[3] << 4 | recu[4] >> 4 <= 1137:
-            stations.append((recu[4] & 15) << 8 | recu[5])
+            vues.append((recu[4] & 15) << 8 | recu[5])
         recu = recu[n + 6:]
-    return stations
+    return vues
+
+
+def bases(r, delai=0.3):
+    """Stations des trames MSM reçues depuis la dernière lecture."""
+    return stations(s.lire(r, delai)[0])
 
 
 def trajet(travail):
@@ -175,7 +179,7 @@ def reste(r, proche, nom):
     """Le rover a reçu la dernière trame de BASE1 et aucune de BASE2 (station 8)."""
     recu, _ = s.lire(r, 1, jusqua=proche)
     s.verifie(proche in recu, f"{nom} : BASE1 servie")
-    s.verifie(recu.count(b"\xd3\x00") == recu.count(proche[:6]), f"{nom} : BASE2 jamais servie")
+    s.verifie(set(stations(recu)) == {7}, f"{nom} : BASE2 jamais servie")
 
 
 def retard_court(travail, proc):
@@ -344,6 +348,79 @@ def rechute_reconnectee(travail, proc):
             s.verifie(set(bases(r)[-50:]) == {8}, "source relancée après une rechute : rover servi sans trou")
             cadencer(a3, b, 0, 14)
             s.verifie(trajet(travail) == [*attendu, "BASE1"], "source relancée : base rétablie de nouveau suivie")
+
+
+def figee_relancee(travail, proc):
+    # BASE1, figée, se reconnecte sans cesse et n'envoie toujours aucune observation : aucun rover ne lui est
+    # confié tant que BASE2 émet. Deux époques la rétablissent. Seule, elle sert comme avant.
+    with source(1) as a, source(2) as b, client() as r:
+        cadencer(a, b, 0, 5)
+        pause(a, b, 38)
+        s.verifie(bases(r)[-1:] == [8], "figée puis relancée : départ pendant la pause")
+        for tour in range(3):
+            a.close()
+            time.sleep(0.5)
+            a = source(1)
+            with client() as nouveau:
+                pause(a, b, 3)
+                s.verifie(set(bases(nouveau)) == {8}, f"figée puis relancée, tour {tour + 1} : nouveau rover sur la voisine")
+        bases(r)
+        cadencer(a, b, 0, 4)
+        s.verifie(bases(r)[-1:] == [7], "figée puis relancée : reprise dès que les observations avancent")
+        pause(a, b, 38)
+        a.close()
+        b.close()
+        time.sleep(0.5)
+        with source(1) as seule_ici, client() as nouveau:
+            meta = s.trame(1033, 25)
+            seule_ici.sendall(meta)
+            exact(nouveau, meta, "figée puis relancée, seule : servie faute de mieux")
+
+
+def rouler(r, duree, *flux):
+    """emettre(), et une position du rover par seconde, comme un vrai récepteur."""
+    for i in range(duree):
+        r.sendall(s.gga_vbs(48.85, 2.35))
+        emettre(1, *flux)
+
+
+def coupures_repetees(travail, proc):
+    # BASE1, coupée net une première fois, retrouve ses rovers aussitôt. Coupée de nouveau dans les dix
+    # minutes, elle les retrouve après une minute d'observations.
+    with source(2) as b, client() as r:
+        a = source(1)
+        rouler(r, 12, (a, 7, 0), (b, 8, 0))
+        s.verifie(bases(r)[-1:] == [7], "coupures : départ sur la base proche")
+        a.close()
+        rouler(r, 3, (b, 8, 0))
+        s.verifie(bases(r)[-1:] == [8], "première coupure : voisine servie")
+        a = source(1)
+        rouler(r, 14, (a, 7, 0), (b, 8, 0))
+        s.verifie(bases(r)[-1:] == [7], "une seule coupure : retour sans attendre la minute")
+        attendu = trajet(travail)
+        for tour in "deuxième", "troisième":
+            a.close()
+            rouler(r, 3, (b, 8, 0))
+            bases(r)
+            a = source(1)
+            rouler(r, 25, (a, 7, 0), (b, 8, 0))
+            s.verifie(set(bases(r)) == {8}, f"{tour} coupure : voisine gardée, sans trou")
+        s.verifie(len(trajet(travail)) == len(attendu) + 1, "coupures : le rover ne suit plus la base à chaque tour")
+        rouler(r, 25, (a, 7, 0), (b, 8, 0))
+        s.verifie(set(bases(r)) == {8}, "coupures : 50 s ne suffisent pas")
+        rouler(r, 25, (a, 7, 0), (b, 8, 0))
+        s.verifie(bases(r)[-1:] == [7], "coupures : base rétablie de nouveau suivie")
+        a.close()
+
+
+def coupures_seule(travail, proc):
+    # Sans autre base, une base coupée sans cesse sert dès son retour.
+    with client() as r:
+        for tour in range(4):
+            with source(1) as a:
+                rouler(r, 5, (a, 7, 0))
+                s.verifie(len(bases(r)) >= 3, f"base seule, retour {tour} : rover servi aussitôt")
+            rouler(r, 2)
 
 
 def rechute_servie(travail, proc):
@@ -682,12 +759,12 @@ def table_lointaines():
 
 
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
-            arrivee, rechute_voisine_tardive, rechute_reconnectee, rechute_servie, rechute_remplacante,
+            arrivee, rechute_voisine_tardive, rechute_reconnectee, figee_relancee, coupures_repetees, rechute_servie, rechute_remplacante,
             remplacante_tardive, retard_puis_mort, passage_en_brut)
 LOINTAINES = (en_route_retard, retour_reconnexion_lente)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
-                 premiere_epoque, epoque_unique, repetitions, lente, rechute_loin, *LOINTAINES, *VOISINES):
+                 premiere_epoque, epoque_unique, repetitions, lente, rechute_loin, coupures_seule, *LOINTAINES, *VOISINES):
     cas[scenario.__name__] = (s.config_filtre("").replace("delay: 30", "delay: 60"),
                               table_voisine() if scenario in VOISINES else
                               table_lointaines() if scenario in LOINTAINES else s.SOURCETABLE,
