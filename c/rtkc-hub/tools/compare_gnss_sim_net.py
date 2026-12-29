@@ -62,6 +62,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from compare_gnss_sim import agent_du_releve, rtcm_du_releve  # noqa: E402
 from rust_fige import Gel, cle_de, forme, taille  # noqa: E402
 
 DEPART_MS = 1793440800000  # 31/10/2026 10:00:00 UTC (début d'heure : t0 du monde simulé)
@@ -327,6 +328,16 @@ def vers_gel(obs, prefixe_fixe):
         else:
             out[k] = v
     return forme(out)
+
+
+def au_nom_du_releve(obs):
+    """Le relevé date d'avant le changement de nom du logiciel : le nom écrit par le C dans ses requêtes et ses
+    messages 1033 y est ramené, rien d'autre (compare_gnss_sim.py)."""
+    out = dict(obs, **({'requetes': [agent_du_releve(r) for r in obs['requetes']]} if 'requetes' in obs else {}))
+    for k, v in obs.items():
+        if k.startswith('flux ') and isinstance(v, Prefixe):
+            out[k] = Prefixe([rtcm_du_releve(b) for b in v.v], v.mini)
+    return out
 
 
 def sans_ensembles(v):
@@ -948,7 +959,7 @@ def un_cas(banc, i, cas, base):
         res[1]['_min_sec'] = res[0]['_min_sec']
     if banc.gel is not None:
         # les deux côtés sous la forme du gel (C : en entier ; Rust : préfixe fixe, voir plus haut)
-        res[1] = depuis_gel(vers_gel(res[1], False))
+        res[1] = depuis_gel(vers_gel(au_nom_du_releve(res[1]), False))
         res[0] = depuis_gel(banc.gel.rust(cle_de('cas', i, sans_ensembles(cas)), lambda: vers_gel(res[0], True)))
     diffs = comparer(res[0], res[1])
     # cumul de ce qui a été comparé

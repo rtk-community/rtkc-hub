@@ -65,6 +65,63 @@ def nom_du_releve(fichiers):
     return r
 
 
+def entrees_du_releve(dossiers):
+    """Au rejeu du gel, les fichiers d'un jeu simulé redeviennent ceux que le Rust a reçus, au nom du logiciel
+    près : la clé d'un cas couvre tous les octets de ses entrées."""
+    fichiers = {f: f.read_bytes() for d in dossiers for f in (Path(d) / n for n in ('sim.obs', 'sim.nav', 'sim.sp3', 'sim.clk'))}
+    for f, v in nom_du_releve(fichiers).items():
+        if v != fichiers[f]:
+            f.write_bytes(v)
+
+
+# Nom du client NTRIP et du récepteur simulé (message 1033) : nom écrit par le C, nom du relevé.
+AGENT = (b'\r\nUser-Agent: NTRIP RtkcHub/0.1.0\r\n', b'\r\nUser-Agent: ' + B('TlRSSVAgTWlsbGlwZWRlSHViLzAuMS4w') + b'\r\n')
+RECEPTEURS = {b'RTKC GNSS-SIM': B('TUlMTElQRURFIEdOU1MtU0lN'), b'RTKC GNSS-SIM WORLD': B('TUlMTElQRURFIEdOU1MtU0lNIFdPUkxE')}
+
+
+def agent_du_releve(requete):
+    """Requête NTRIP du C, nom du client ramené à celui du relevé figé (octets ou texte)."""
+    if isinstance(requete, str):
+        return requete.replace(*(x.decode() for x in AGENT), 1)
+    return requete.replace(*AGENT, 1)
+
+
+def _crc24q(b):
+    crc = 0
+    for x in b:
+        crc ^= x << 16
+        for _ in range(8):
+            crc = (crc << 1) ^ (0x1864CFB if crc & 0x800000 else 0)
+    return crc.to_bytes(3, 'big')
+
+
+def rtcm_du_releve(flux):
+    """Flux RTCM du C : dans un message 1033 entier et juste, le nom du récepteur simulé est ramené à celui
+    du relevé (longueurs et contrôle refaits). Tout le reste passe tel quel."""
+    out, i = b'', 0
+    while i < len(flux):
+        n = int.from_bytes(flux[i + 1:i + 3], 'big')
+        t = flux[i:i + n + 6]
+        if flux[i] != 0xD3 or n > 1023 or len(t) != n + 6 or _crc24q(t[:-3]) != t[-3:]:
+            return out + flux[i:]
+        p = t[3:-3]
+        i += len(t)
+        if p[:1] == b'\x40' and len(p) > 4 and p[1] >> 4 == 9:   # 1033 sur 12 bits
+            champs, k = [], 3                                    # antenne (et sa pose), série, récepteur, version, série
+            for apres in (1, 0, 0, 0, 0):
+                fin = k + 1 + p[k] if k < len(p) else len(p) + 1
+                champs.append((k, fin))
+                k = fin + apres
+            debut, fin = champs[2]
+            if k == len(p) and p[debut + 1:fin] in RECEPTEURS:
+                nom = RECEPTEURS[p[debut + 1:fin]]
+                p = p[:debut] + bytes([len(nom)]) + nom + p[fin:]
+                t = b'\xd3' + len(p).to_bytes(2, 'big') + p
+                t += _crc24q(t)
+        out += t
+    return out
+
+
 def heure_trame(nav):
     """UTC depuis dimanche en C, heure de Moscou dans la référence historique."""
     lignes = nav.splitlines(keepends=True)
@@ -102,6 +159,20 @@ def essai():
     for v in (b'autre'.ljust(40) + pgm, b'rtkc-hub'.ljust(60) + b'COMMENT', b'rtkc-hub', b'<dossier>',
               b'rtkc-hub 9.9.9'.ljust(40) + pgm, b'Hub de RTK Community'.ljust(60) + b'OBSERVER / AGENCY'):
         assert nom_du_releve({'a': v})['a'] == v, v
+    requete = b'GET /M HTTP/1.1\r\nUser-Agent: NTRIP %s\r\n\r\n'
+    assert agent_du_releve(requete % b'RtkcHub/0.1.0') == requete % B('TWlsbGlwZWRlSHViLzAuMS4w')
+    assert agent_du_releve((requete % b'RtkcHub/0.1.0').decode()) == (requete % B('TWlsbGlwZWRlSHViLzAuMS4w')).decode()
+    assert agent_du_releve(requete % b'RtkcHub/0.2.0') == requete % b'RtkcHub/0.2.0'
+
+    def m1033(recepteur, station=b'\x07'):
+        p = b'\x40\x90' + station + b'\x06SIMANT\x00\x00' + bytes([len(recepteur)]) + recepteur + b'\x050.1.0\x00'
+        t = b'\xd3' + len(p).to_bytes(2, 'big') + p
+        return t + _crc24q(t)
+    autre = b'\xd3\x00\x02\x3e\xd0' + _crc24q(b'\xd3\x00\x02\x3e\xd0')
+    for c, r in RECEPTEURS.items():
+        assert rtcm_du_releve(autre + m1033(c) + autre) == autre + m1033(r) + autre
+    for v in (m1033(b'RTKC GNSS-SIM 2'), m1033(b'RTKC GNSS-SIM')[:-1] + b'x', m1033(b'RTKC GNSS-SIM')[:-4], b'texte', b'', autre * 3):
+        assert rtcm_du_releve(v) == v, v
 
 
 class Banc:
