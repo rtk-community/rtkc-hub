@@ -48,6 +48,12 @@ static void rinex(const char *t, size_t n, mh_leve_mesures *m)
 static void produit(mh_leve_genre g, const char *t, size_t n, mh_leve_jours *j, mh_leve_famille *f)
 {
 	mh_leve_produit p = {0};
+	/* Couverture : jamais avant le début demandé, et « couvert » veut dire atteint. */
+	double jusqu_a;
+	if (mh_leve_produit_couvre(g, t, n, 1.79e9, 1.79e9 + 86400.0, &jusqu_a) && jusqu_a < 1.79e9 + 86400.0 - MH_LEVE_PRODUIT_PAS_S)
+		abort();
+	if (!(jusqu_a >= 1.79e9))
+		abort();
 	mh_leve_produit_lire(&p, g, t, n);
 	mh_leve_produit_bilan(&p, j, f);
 	exiger(!j->sans_objet && (j->n == 0) == p.illisible);
