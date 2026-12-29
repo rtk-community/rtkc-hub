@@ -155,6 +155,20 @@ static void resultat_assemble(void)
 	}
 	CHECK(dite);
 	json_decref(r);
+	/* Une ou deux solutions : trop peu, pas une cadence irrégulière. */
+	for (int k = 1; k <= 3; k++) {
+		json_object_set_new(sum, "solutions", json_integer(k));
+		r = mh_survey_assemble(sum, &j, &prod);
+		CHECK(json_is_null(json_object_get(r, "hours")));
+		bool peu = false, irreg = false;
+		json_array_foreach(json_object_get(r, "warnings"), i, v)
+		{
+			peu |= strstr(json_string_value(v), "trop peu de solutions") != nullptr;
+			irreg |= strstr(json_string_value(v), "mesures irrégulières") != nullptr;
+		}
+		CHECK(peu == (k < 3) && irreg == (k == 3));
+		json_decref(r);
+	}
 	json_decref(sum);
 }
 
@@ -189,6 +203,28 @@ static void pas_des_solutions(void)
 				t[n++] = 1.4e9 + (double)i * pas[k];
 		CHECK(pas_de(t, n) == pas[k]);
 	}
+	/* Deux cadences : pas moyen, sans la lacune qui les sépare. 1 h à 30 s, 1 h de trou, 2 h à 60 s : 3 h. */
+	double u[400];
+	size_t n = 0;
+	for (size_t i = 0; i <= 120; i++)
+		u[n++] = 1.4e9 + 30.0 * (double)i;
+	for (size_t i = 0; i <= 120; i++)
+		u[n++] = 1.4e9 + 7200.0 + 60.0 * (double)i;
+	CHECK(fabs((double)n * pas_de(u, n) - 3 * 3600.0) <= 120.0);
+	/* 2 h à 60 s, puis 2 h à 30 s : 4 h. */
+	n = 0;
+	for (size_t i = 0; i < 120; i++)
+		u[n++] = 1.4e9 + 60.0 * (double)i;
+	for (size_t i = 0; i <= 240; i++)
+		u[n++] = 1.4e9 + 7200.0 + 30.0 * (double)i;
+	CHECK(fabs((double)n * pas_de(u, n) - 4 * 3600.0) <= 120.0);
+	/* Une seule solution entre deux longues lacunes, et une lacune dans un levé de quatre solutions. */
+	n = 0;
+	for (size_t i = 0; i < 100; i++)
+		u[n++] = 1.4e9 + 30.0 * (double)i + (i > 50 ? 3600.0 : 0.0) + (i > 51 ? 3600.0 : 0.0);
+	CHECK(pas_de(u, n) == 30.0);
+	double trois[] = {0.0, 30.0, 3630.0};
+	CHECK(pas_de(trois, 3) == 30.0);
 	double s = 1.4e9;
 	for (size_t i = 0; i < 200; i++)
 		t[i] = s += 30.0 + (double)(i * 37 % 100); /* sans cadence */

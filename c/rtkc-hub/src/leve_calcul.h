@@ -97,7 +97,7 @@ typedef struct {
 	double autonome_ecef[3];
 } mh_survey_input;
 
-/* Pas (s) des solutions d'un calcul (`epochs` de « post »), lacunes ignorées. Faux : moins de trois solutions, ou
+/* Pas moyen (s) des solutions d'un calcul (`epochs` de « post »), lacunes ignorées. Faux : moins de trois solutions, ou
  * cadence irrégulière. */
 NODISCARD bool mh_survey_step(const json_t *epochs, double *step);
 /* assemble(sum, j, p) : résultat, ou nullptr (None). */
