@@ -1,7 +1,7 @@
 /*
  * Jetons des stations et message de l'opérateur (crates/hub/src/api/station.rs : issue_token,
  * mint_token_tx, list_tokens, rotate_token, revoke_token, operator_message). Le secret d'un
- * jeton `st1.<id12>.<secret32>` n'est rendu qu'une fois ; seule son empreinte argon2 est gardée.
+ * jeton `st1.<id12>.<secret32>` n'est rendu qu'une fois ; seule son empreinte est gardée (jeton_rapide.h).
  */
 #include <inttypes.h>
 #include <stdio.h>
@@ -21,6 +21,7 @@
 #include "sql_rust.h"
 #include "suivi_stations.h"
 #include "station.h"
+#include "jeton_rapide.h"
 #include "text.h"
 
 #include "mh_common.h"
@@ -102,7 +103,7 @@ void mh_h_station_issue_token(mh_ctx *c)
 		goto done;
 	}
 	if (mh_random_token(id, 12) != 0 || mh_random_token(secret, 32) != 0 ||
-	    mh_password_hash(secret, 32, hash) != 0) {
+	    mh_jeton_empreinte(secret, 32, hash) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);
 		goto done;
@@ -242,7 +243,7 @@ void mh_h_station_rotate_token(mh_ctx *c)
 		goto done;
 	}
 	if (mh_random_token(nid, 12) != 0 || mh_random_token(secret, 32) != 0 ||
-	    mh_password_hash(secret, 32, hash) != 0) {
+	    mh_jeton_empreinte(secret, 32, hash) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);
 		goto done;
@@ -625,7 +626,7 @@ int mh_station_mint_tx(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, char *c
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 		goto out;
 	}
-	if (mh_random_token(id, 12) != 0 || mh_random_token(secret, 32) != 0 || mh_password_hash(secret, 32, hash) != 0) {
+	if (mh_random_token(id, 12) != 0 || mh_random_token(secret, 32) != 0 || mh_jeton_empreinte(secret, 32, hash) != 0) {
 		mh_db_rollback(db);
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);
 		goto out;

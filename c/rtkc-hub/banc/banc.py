@@ -1764,6 +1764,7 @@ def regles():
     rg['ecarts_c_colonnes_ajoutees_tous'] = ec.get('colonnes_ajoutees', [])
     rg['ecarts_c_valeurs_base_tous'] = ec.get('valeurs_base', [])
     rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
+    rg['ecarts_c_jetons_rapides_tous'] = ec.get('jetons_rapides', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
     # Lignes d'un fichier du caster que le C écrit autrement, voulu, limitées aux scénarios nommés.
     rg['ecarts_c_lignes_caster_tous'] = ec.get('lignes_caster', [])
@@ -2014,10 +2015,12 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
                                       if nom in e.get('scenarios', ())]
-    for r in ('ecarts_c_contexte_ia_textes', 'ecarts_c_colonnes_ajoutees', 'ecarts_c_valeurs_base', 'ecarts_c_propositions_ia'):
+    for r in ('ecarts_c_contexte_ia_textes', 'ecarts_c_colonnes_ajoutees', 'ecarts_c_valeurs_base', 'ecarts_c_propositions_ia',
+              'ecarts_c_jetons_rapides'):
         rg[r] = [e for e in rg.get(r + '_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_caster'] = [e for e in rg.get('ecarts_c_lignes_caster_tous', ())
                                     if nom in e.get('scenarios', ())]
+    rg['scenario_c'] = nom
     return rg
 
 
@@ -2050,7 +2053,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
-        + list(rg.get('ecarts_c_propositions_ia_tous', ())) \
+        + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
         + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
@@ -3682,6 +3685,34 @@ def ecart_c_colonnes_ajoutees(rg, base, bruts=()):
     return out, fautes
 
 
+FORME_JETON_RAPIDE = re.compile(r'(\$argon2id\$v=19\$m=19456,t=2,p=1),data=[A-Za-z0-9+/]{43}(\$<sel>\$<empreinte>)')
+
+
+def ecart_c_jetons_rapides(rg, base):
+    """Empreinte des jetons de Station, que le hub C écrit avec une somme en plus (ecarts_c.json, rubrique
+    « jetons_rapides ») : dans SON relevé, la forme exacte est vérifiée puis ramenée à celle du Rust, pour le
+    nombre de lignes déclaré dans chaque scénario, et tout est comparé. Un autre nombre est un écart ; une
+    autre forme reste telle quelle, donc un écart aussi. Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+    for e in rg.get('ecarts_c_jetons_rapides', ()):
+        t, col, n = e['table'], e['colonne'], 0
+        lignes = [json.loads(l) for l in out.get(t, [])]
+        for x in lignes:
+            m = FORME_JETON_RAPIDE.fullmatch(str(x.get(col)))
+            if m:
+                x[col], n = m[1] + m[2], n + 1
+        out[t] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+        voulu = e['scenarios'][rg['scenario_c']]
+        if n != voulu:
+            fautes.append(f'table {t}, {col} : {n} empreinte(s) rapide(s) chez le C, {voulu} attendue(s) '
+                          f'(jetons_rapides de ecarts_c.json, {e["commit"]})')
+        print(f'  écart voulu déclaré, table {t} : {n} empreinte(s) rapide(s) de jeton vérifiée(s) puis ramenée(s) à la '
+              f'forme du Rust (jetons_rapides de ecarts_c.json, {e["commit"]})')
+    return out, fautes
+
+
 def comparer_bases(a, b):
     out = []
     for t in sorted(set(a) | set(b)):
@@ -5308,7 +5339,8 @@ def un_scenario(st, args, n, f, rg):
             ref_apres, erreurs_val = ecart_c_valeurs_base(rg, ref_apres)
             ia_c = getattr(hubs[-1], 'fournisseur_ia', None)
             c_apres, erreurs_col = ecart_c_colonnes_ajoutees(rg, c_apres, ia_c.bruts if ia_c else ())
-            rapport['ecarts'] += erreurs_val + erreurs_col
+            c_apres, erreurs_jet = ecart_c_jetons_rapides(rg, c_apres)
+            rapport['ecarts'] += erreurs_val + erreurs_col + erreurs_jet
             ref_apres = reference_rinex(rg, scen, ref_apres)
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp
