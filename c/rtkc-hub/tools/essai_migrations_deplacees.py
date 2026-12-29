@@ -13,7 +13,10 @@ Cet essai prouve que le déplacement ne casse pas une base existante :
   3. migrations copiées telles quelles dans un dossier au NOUVEAU nom, mh-hubctl relancé dessus :
      rien à appliquer, aucune erreur, table _sqlx_migrations identique ligne pour ligne ;
   4. contre-épreuve : une copie où un seul octet d'une migration appliquée a changé est refusée,
-     et une copie où un fichier a été renuméroté aussi (migration connue absente ou inconnue).
+     et une copie où un fichier a été renuméroté aussi (migration connue absente ou inconnue) ;
+  5. une sauvegarde faite avec ces migrations se restaure dans une version suivante dont les
+     migrations viennent après ; un numéro libre repris après coup la fait refuser (règle tenue par
+     scripts/migrations-figees.py).
 
   tools/base_jetable.sh python3 -I tools/essai_migrations_deplacees.py --hubctl build/mh-hubctl-san \
       --migrations ../../crates/hub/migrations
@@ -51,13 +54,13 @@ def table(url):
                      'FROM _sqlx_migrations ORDER BY version')
 
 
-def migrer(hubctl, url, dossier):
+def migrer(hubctl, url, dossier, commande=('migrate',)):
     # Valeurs d'essai visiblement factices (Config::from_env les exige) ; rien ne sort de la machine.
     with tempfile.TemporaryDirectory() as t:
-        return _migrer(hubctl, url, dossier, t)
+        return _migrer(hubctl, url, dossier, commande, t)
 
 
-def _migrer(hubctl, url, dossier, t):
+def _migrer(hubctl, url, dossier, commande, t):
     env = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'DATABASE_URL': url, 'HOME': t,
            'JWT_SECRET': 'essai-factice-essai-factice-essai-factice', 'ADMIN_PASSWORD': 'essai-factice-1',
            'MAPI_PASSWORD': 'essai-factice-2', 'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': '9',
@@ -67,7 +70,7 @@ def _migrer(hubctl, url, dossier, t):
            'MH_MIGRATIONS_DIR': str(dossier),
            'ASAN_OPTIONS': 'detect_leaks=1:abort_on_error=1',
            'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=1'}
-    r = subprocess.run([hubctl, 'migrate'], capture_output=True, text=True, env=env, timeout=300)
+    r = subprocess.run([hubctl, *commande], capture_output=True, text=True, env=env, timeout=300)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -120,6 +123,20 @@ def main():
         rc, sortie = migrer(a.hubctl, url, renum)
         verifier(f'{fichiers[-1].name} renuméroté : refusé', rc != 0, sortie[-200:])
         verifier('suivi inchangé après les refus', table(url) == avant)
+
+        # Version suivante du hub : la sauvegarde d'aujourd'hui se restaure si ses migrations viennent après
+        # la dernière d'ici ; un numéro resté libre avant elle, repris ensuite, la ferait refuser.
+        dernier = max(attendu)
+        libre = next(v for v in range(dernier - 1, 0, -1) if v not in attendu)
+        for v, accepte in ((dernier + 1, True), (libre, False)):
+            suivante = Path(d) / f'suivante-{v}'
+            shutil.copytree(ancien, suivante)
+            (suivante / f'{v:04d}_version_suivante.sql').write_text('CREATE TABLE version_suivante (n int);\n')
+            psql(url, 'CREATE DATABASE hub_restauration TEMPLATE ' + url.rsplit('/', 1)[1].split('?')[0])
+            rc, sortie = migrer(a.hubctl, url, suivante, ('migrate-restore', 'finish', str(dernier)))
+            verifier('sauvegarde restaurée dans une version suivante' if accepte
+                     else 'numéro libre repris après coup : restauration refusée', (rc == 0) == accepte, sortie[-300:])
+            psql(url, 'DROP DATABASE hub_restauration')
 
     print(f'essai_migrations_deplacees : {passes} vérifications, {len(echecs)} échec(s)')
     return 1 if echecs else 0

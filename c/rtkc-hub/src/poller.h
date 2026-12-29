@@ -72,6 +72,9 @@ void mh_poll_hour(mh_poller *p);
 void mh_pairing_expire(mh_poller *p);
 
 void mh_check_agent(mh_poller *p, mh_db *db);
+/* Alerte critique « host:reserve:<disque> » : un disque qui porte des données du hub est sous la
+ * réserve (disque_reserve.h). Dossiers du hub mesurés ici, base et sauvegardes par l'agent. */
+void mh_check_disques(mh_poller *p, mh_db *db);
 void mh_check_hub_services(mh_poller *p, mh_db *db);
 /* Règle de l'alerte « hub:qc_stalled » : celle du Rust, plus 5 minutes de grâce tant que le QC n'a
  * rien écrit (écart voulu, issue #163). */

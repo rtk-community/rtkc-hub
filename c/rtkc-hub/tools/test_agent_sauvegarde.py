@@ -378,11 +378,13 @@ class Agent(unittest.TestCase):
         (self.hub / 'backups/hub-avant-restauration-20261226-220000.sql.gz').touch()
         with patch.object(a, 'commande', return_value=b'1000000000|196'):
             a.inventaire()
-        self.assertLess(a.etat['needed'], 129 * a.MIO)
+        # La réserve du disque s'ajoute à ce que la sauvegarde écrit.
+        self.assertGreater(a.etat['needed'], a.reserve())
+        self.assertLess(a.etat['needed'] - a.reserve(), 129 * a.MIO)
         self.assertEqual({x['kind'] for x in a.etat['nightly']}, {'nightly', 'before_restore', 'before_update'})
         with patch.object(a, 'commande', return_value=b'disque 1 1 9999999 1% /base'):
             _, besoin = a.place_restauration(1024, {'sql_bytes': 400 * a.MIO})
-        self.assertLess(besoin, 130 * a.MIO)
+        self.assertLess(besoin - a.reserve(), 130 * a.MIO)
 
     def test_purge(self):
         a = self.a

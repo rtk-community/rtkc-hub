@@ -25,7 +25,9 @@
 #include "fond.h"
 #include "frontal.h"
 #include "log.h"
+#include "alertes_directes.h"
 #include "mail.h"
+#include "notify.h"
 #include "mapi.h"
 #include "journal.h"
 #include "migrate.h"
@@ -149,6 +151,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	/* reports::spawn_writer : erreurs et avertissements du hub en base (origine « hub »). */
+	mh_alertes_directes_regler(&app.cfg);
 	if (mh_journal_start(app.cfg.database_url) != 0)
 		mh_warn("journal des avertissements en base non lancé");
 	/* Migrations : appliquées comme sqlx (MH_MIGRATIONS=verifier pour seulement vérifier). */

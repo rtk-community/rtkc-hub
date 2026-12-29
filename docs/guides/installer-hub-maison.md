@@ -161,8 +161,8 @@ Source : `deploy/install.sh` (chien de garde, synchronisation horaire), `docker-
   `PARE_FEU_CASTER_INTERNET=1` n'est pas dans `.env`.
 - **Frontal public** (HTTPS sur 443, certificat).
 - **Ginan**, **station virtuelle VBS** (`VBS_ENABLE=0`).
-- **Archive des flux des bases** (`HUB_ARCHIVE_DAYS=0`) : pas de RINEX ni de post-traitement pour
-  les rovers.
+- **Enregistrement des mesures des bases** : sans lui, pas de fichiers RINEX ni de post-traitement
+  pour les rovers. Il s'allume dans Vigie, Système › Données.
 - **Firmware des récepteurs à distance** (`HUB_RECEIVER_FIRMWARE`).
 - **Copie chiffrée** : inactive sans `data/backup/recipients.txt`.
 - **Envois d'alertes** (courriel, Telegram, webhook) et **« Demander à l’assistant IA »** (sans clé

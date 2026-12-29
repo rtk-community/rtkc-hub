@@ -239,6 +239,23 @@ void mh_notify_event(mh_db *db, json_t *ev)
 	json_decref(ev);
 }
 
+const mh_alertes_refusees *mh_alertes_refus;
+
+/* Refusée par une base qui répond (53 : place, connexions ; 58 : entrée-sortie). Une erreur de la requête
+ * elle-même n'est pas une alerte perdue. */
+static void refus(mh_db *db, const PGresult *r, const char *key, const char *level, const char *source, const char *mp,
+		  const char *message)
+{
+	const char *e = mh_db_state(r);
+	if (mh_alertes_refus && (!strncmp(e, "53", 2) || !strncmp(e, "58", 2)))
+		mh_alertes_refus->refusee(db, key, level, source, mp, message);
+}
+
+static char deja_dite(const char *key, const char *level)
+{
+	return mh_alertes_refus ? mh_alertes_refus->deja_dite(key, level) : 'n';
+}
+
 bool mh_alert_raise(mh_db *db, const char *key, const char *level, const char *source,
 		    const char *message)
 {
@@ -251,25 +268,31 @@ bool mh_alert_raise_mp(mh_db *db, const char *key, const char *level, const char
 	return mh_alert_raise_data(db, key, level, source, mountpoint, message, nullptr);
 }
 
-/* Relève une alerte ouverte à un niveau plus bas ($4 : rang du nouveau niveau), à prévenir de nouveau. Propre au
+/* Relève une alerte ouverte à un niveau plus bas ($4 : rang du nouveau niveau ; $5 : vrai si déjà envoyée
+ * sans la base), à prévenir de nouveau sinon. Propre au
  * hub C : « acquittée » s'efface aussi. Qui a répondu à l'avertissement n'a pas vu l'alerte critique ; le Rust, lui,
  * la laissait « déjà vue » (docs/hub-c/alertes-escalade.md). */
 #define SQL_RELEVER \
-	"UPDATE alerts SET level = $2, message = $3, notified_at = NULL, owner_notified_at = NULL,\n" \
-	"                  acked_at = NULL, acked_by = NULL\n" \
+	"UPDATE alerts SET level = $2, message = $3, notified_at = CASE WHEN $5::boolean THEN now() END,\n" \
+	"                  resolve_notified_at = NULL, owner_notified_at = NULL, acked_at = NULL, acked_by = NULL\n" \
 	"          WHERE key = $1 AND resolved_at IS NULL AND CASE level WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END < $4"
 
 bool mh_alert_raise_data(mh_db *db, const char *key, const char *level, const char *source,
 			 const char *mountpoint, const char *message, const char *data)
 {
-	const char *v[6] = {key, level, source, mountpoint, message, data};
+	/* Déjà envoyée pendant que la base la refusait : inscrite comme telle, jamais envoyée deux fois. Dite dans un
+	 * message groupé : sa fin l'est aussi. */
+	char d = deja_dite(key, level);
+	const char *v[8] = {key, level, source, mountpoint, message, data, d == 's' || d == 'g' ? "t" : "f", d == 'g' ? "t" : "f"};
 	PGresult *r = mh_q(db,
-			   "INSERT INTO alerts (key, level, source, mountpoint, message, data) VALUES ($1, $2, $3, $4, $5, $6)\n"
+			   "INSERT INTO alerts (key, level, source, mountpoint, message, data, notified_at, resolve_notified_at)\n"
+			   "         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::boolean THEN now() END, CASE WHEN $8::boolean THEN now() END)\n"
 			   "         ON CONFLICT (key) WHERE resolved_at IS NULL DO NOTHING",
-			   6, v, nullptr);
+			   8, v, nullptr);
 	bool fresh = false, notify = false;
 	if (!mh_db_ok(r)) {
 		mh_error("enregistrement d'alerte impossible : %s", mh_db_state(r));
+		refus(db, r, key, level, source, mountpoint, message);
 		PQclear(r);
 		return false;
 	}
@@ -279,14 +302,30 @@ bool mh_alert_raise_data(mh_db *db, const char *key, const char *level, const ch
 	} else {
 		/* escalate : relève une alerte ouverte à un niveau plus bas. */
 		const char *rank = !strcmp(level, "critical") ? "3" : !strcmp(level, "warning") ? "2" : "1";
-		const char *e[4] = {key, level, message, rank};
-		PGresult *u = mh_q(db, SQL_RELEVER, 4, e, nullptr);
+		const char *e[5] = {key, level, message, rank, v[6]};
+		PGresult *u = mh_q(db, SQL_RELEVER, 5, e, nullptr);
 		notify = mh_db_ok(u) && strcmp(PQcmdTuples(u), "0") != 0;
+		if (!mh_db_ok(u)) {
+			refus(db, u, key, level, source, mountpoint, message);
+			PQclear(u);
+			PQclear(r);
+			return false;
+		}
 		PQclear(u);
+		if (d == 's' || d == 'g' || d == 'e') {
+			/* Ouverte en base et dite sans elle (elle ne répondait plus), ou envoi à refaire. */
+			const char *n[2] = {key, d == 'e' ? "f" : "t"};
+			PQclear(mh_q(db,
+				     "UPDATE alerts SET notified_at = CASE WHEN $2::boolean THEN COALESCE(notified_at, now()) END\n"
+				     "          WHERE key = $1 AND resolved_at IS NULL",
+				     2, n, nullptr));
+		}
 		if (notify)
 			mh_warn("[alerte relevée à %s] %s %s : %s", level, source, mountpoint ? mountpoint : "-",
 				message);
 	}
+	if (mh_alertes_refus)
+		mh_alertes_refus->inscrite(key);
 	PQclear(r);
 	if (notify)
 		mh_notify_event(db, json_pack("{s:s, s:s, s:s, s:s, s:o, s:s}", "type", "alert", "key", key,
@@ -298,10 +337,15 @@ bool mh_alert_raise_data(mh_db *db, const char *key, const char *level, const ch
 
 bool mh_alert_escalate(mh_db *db, const char *key, const char *level, const char *message)
 {
+	char d = deja_dite(key, level);
 	const char *rank = !strcmp(level, "critical") ? "3" : !strcmp(level, "warning") ? "2" : "1";
-	const char *v[4] = {key, level, message, rank};
-	PGresult *r = mh_q(db, SQL_RELEVER, 4, v, nullptr);
+	const char *v[5] = {key, level, message, rank, d == 's' || d == 'g' ? "t" : "f"};
+	PGresult *r = mh_q(db, SQL_RELEVER, 5, v, nullptr);
 	bool changed = mh_db_ok(r) && strcmp(PQcmdTuples(r), "0") != 0;
+	if (!mh_db_ok(r))
+		refus(db, r, key, level, "qc", nullptr, message);
+	else if (changed && mh_alertes_refus)
+		mh_alertes_refus->inscrite(key);
 	PQclear(r);
 	return changed;
 }
@@ -313,6 +357,10 @@ bool mh_alert_resolve(mh_db *db, const char *key)
 			   "UPDATE alerts SET resolved_at = now() WHERE key = $1 AND resolved_at IS NULL RETURNING mountpoint",
 			   1, v, nullptr);
 	bool done = mh_db_ok(r) && PQntuples(r) >= 1;
+	/* Ouverte en base : sa fin part par le chemin ordinaire. Jamais inscrite : elle part sans la base. Fin
+	 * refusée par la base : l'appelant la redemande à son prochain tour. */
+	if (mh_alertes_refus && mh_db_ok(r))
+		(done ? mh_alertes_refus->inscrite : mh_alertes_refus->finie)(key);
 	if (done) {
 		mh_info("[alerte résolue] %s", key);
 		mh_notify_event(db, json_pack("{s:s, s:s, s:o}", "type", "alert_resolved", "key", key,
@@ -339,7 +387,8 @@ void mh_securite_alerte_cfg(const mh_config *cfg, mh_db *db, const char *cle, co
 		mh_buf_free(&key);
 		return;
 	}
-	bool fresh = mh_alert_raise(db, key.data, level, "securite", message);
+	bool dite = deja_dite(key.data, level) == 's';
+	bool fresh = mh_alert_raise(db, key.data, level, "securite", message) && !dite;
 	mh_buf_free(&key);
 	if (fresh)
 		mh_courriel_admins(cfg, db, "Hub de RTK Community : alerte de sécurité", message);

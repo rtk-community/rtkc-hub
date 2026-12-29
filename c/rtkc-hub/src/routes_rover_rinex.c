@@ -15,9 +15,11 @@
 #include <sys/stat.h>
 
 #include "archive.h"
+#include "archive_reglage.h"
 #include "attente.h"
 #include "chrono.h"
 #include "comptes.h"
+#include "disque_separe.h"
 #include "fond.h"
 #include "json.h"
 #include "log.h"
@@ -287,12 +289,17 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	size_t nsys = 0;
 	mh_arch_product prod = {0};
 	json_t *receipt = nullptr;
+	bool lecture = false;
 	if (!mp || !mh_pg_ts(PQgetvalue(j, 0, mh_upd_col(j, "from_utc")), &fs, &fns) ||
 	    !mh_pg_ts(PQgetvalue(j, 0, mh_upd_col(j, "to_utc")), &ts, &tns) ||
 	    mh_pg_text_array_parse(PQgetvalue(j, 0, mh_upd_col(j, "systems")), &sys, &nsys) != 0) {
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
+	if (mh_archive_lecture(db, mp, err, el) != 0)
+		goto out;
+	/* Tenue jusqu'au travail fini : un effacement voit tous ses fichiers. */
+	lecture = true;
 	if (mh_rinex_produce(db, &app->cfg, mp, fs, fns, ts, tns, interval, sys, nsys, &prod, &receipt, err, el) != 0)
 		goto out;
 	char dir[4096], f[4200];
@@ -330,6 +337,8 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	PQclear(r);
 	rc = 0;
 out:
+	if (lecture)
+		mh_archive_lecture_fin();
 	json_decref(receipt);
 	mh_arch_product_free(&prod);
 	mh_pg_text_array_free(sys, nsys);
@@ -373,6 +382,51 @@ static int64_t now_cmp(int64_t as, int32_t ans, int64_t bs, int32_t bns)
 	return as != bs ? (as < bs ? -1 : 1) : (ans < bns ? -1 : ans > bns ? 1 : 0);
 }
 
+bool mh_rinex_archive_ouverte(mh_ctx *c, mh_db *db, int64_t *jours)
+{
+	mh_arch_reglage r;
+	if (mh_archive_reglage(db, c->app->cfg.archive_days, &r) != 0) {
+		mh_station_unavailable(c, nullptr);
+		return false;
+	}
+	*jours = r.jours;
+	if (r.jours <= 0)
+		mh_station_error(c, 503, "rinex_unavailable",
+				 r.reglage ? "enregistrement des mesures des bases arrêté sur ce hub"
+					   : "archive des bases désactivée sur ce hub (HUB_ARCHIVE_DAYS)",
+				 -1);
+	else if (mh_disque_absent(db, MH_DISQUE_ARCHIVE, c->app->cfg.archive_dir) == 1) {
+		mh_station_error_details(c, 503, MH_ABSENT_CODE, MH_ABSENT_TEXTE, MH_RESERVE_REESSAYER_S,
+					 json_pack("{s:s}", "error_en", MH_ABSENT_TEXTE_EN));
+		return false;
+	}
+	return r.jours > 0;
+}
+
+bool mh_rover_disque_plein(mh_ctx *c, uint64_t octets)
+{
+	char dir[4096];
+	int n = snprintf(dir, sizeof dir, "%s/_jobs", c->app->cfg.archive_dir);
+	if (n < 0 || (size_t)n >= sizeof dir || mh_reserve_permet(dir, octets))
+		return false;
+	mh_station_error_details(c, 507, MH_RESERVE_CODE, MH_RESERVE_TEXTE, MH_RESERVE_REESSAYER_S,
+				 json_pack("{s:s}", "error_en", MH_RESERVE_TEXTE_EN));
+	return true;
+}
+
+bool mh_rinex_base_arretee(mh_ctx *c, mh_db *db, const char *mp)
+{
+	char err[200];
+	int l = mh_archive_lecture(db, mp, err, sizeof err);
+	if (l == 0)
+		mh_archive_lecture_fin();
+	else if (l == -1)
+		mh_station_error(c, 403, "rinex_not_allowed", err, -1);
+	else
+		mh_station_unavailable(c, nullptr);
+	return l != 0;
+}
+
 /* POST /api/v1/rover/rinex */
 void mh_h_rover_rinex_create(mh_ctx *c)
 {
@@ -400,11 +454,9 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_station_error(c, 401, "token_missing", "jeton d'appareil refusé", -1);
 	if (dr != 1 || !mh_device_require(c, &d, "files:request"))
 		goto out;
-	if (c->app->cfg.archive_days <= 0) {
-		mh_station_error(c, 503, "rinex_unavailable", "archive des bases désactivée sur ce hub (HUB_ARCHIVE_DAYS)",
-				 -1);
+	int64_t jours;
+	if (!mh_rinex_archive_ouverte(c, db, &jours))
 		goto out;
-	}
 	char key[37];
 	if (!mh_rinex_idem_key(c, key)) {
 		mh_station_error(c, 400, "idempotency_key_required", "en-tête Idempotency-Key (UUID) obligatoire", -1);
@@ -473,9 +525,9 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_station_error(c, 422, "invalid_period", "période dans le futur", -1);
 		goto out;
 	}
-	if (now_cmp(fs, fns, ns_s - c->app->cfg.archive_days * 86400, ns_ns) < 0) {
+	if (now_cmp(fs, fns, ns_s - jours * 86400, ns_ns) < 0) {
 		char m[96];
-		snprintf(m, sizeof m, "archive gardée %lld jours", (long long)c->app->cfg.archive_days);
+		snprintf(m, sizeof m, "archive gardée %lld jours", (long long)jours);
 		mh_station_error(c, 410, "rinex_out_of_retention", m, -1);
 		goto out;
 	}
@@ -538,6 +590,8 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_station_error(c, 403, "rinex_not_allowed", "le propriétaire de la base ne sert pas ses données en RINEX", -1);
 		goto out;
 	}
+	if (mh_rinex_base_arretee(c, db, f[0].s))
+		goto out;
 	PQclear(r);
 	const char *vd[1] = {d.id};
 	r = mh_qt(db, SQL_RJ_TODAY, 1, vd, nullptr, tb);
@@ -550,6 +604,9 @@ void mh_h_rover_rinex_create(mh_ctx *c)
 		mh_station_error(c, 429, "quota_exceeded", "20 demandes de RINEX par jour et par appareil", 3600);
 		goto out;
 	}
+	/* Taille inconnue avant le calcul : refusé sous la réserve, puis contrôlé à l'écriture. */
+	if (mh_rover_disque_plein(c, 0))
+		goto out;
 	PQclear(r);
 	r = nullptr;
 	char id[17], fpg[64], tpg[64], iv[40];

@@ -204,7 +204,7 @@ Toute erreur est du JSON :
 | `retryable: false` (400, 401, 403, 404, 422) | ne pas répéter la même requête ; corriger |
 | `401 token_in_url` | le jeton était dans l'URL : le mettre dans `Authorization` |
 | `403 wrong_audience` | jeton d'une autre famille (station, application) sur une route d'appareil |
-| `403 rinex_not_allowed` | le propriétaire de la base ne sert pas ses données en RINEX |
+| `403 rinex_not_allowed` | base arrêtée ou fermée aux rovers |
 
 **Quotas** (R11) :
 - 60 requêtes par minute et par adresse IP. Plusieurs téléphones derrière la même adresse mobile

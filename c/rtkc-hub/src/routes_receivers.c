@@ -15,6 +15,7 @@
 #include <openssl/crypto.h>
 
 #include "chrono.h"
+#include "disque_reserve.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
@@ -244,6 +245,10 @@ void mh_h_receivers_firmware_upload(mh_ctx *c)
 	pthread_mutex_lock(&mh_upd_rotation);
 	locked = true;
 	const char *dir = c->app->cfg.updates_dir;
+	if (!mh_reserve_permet(dir, c->body_len)) {
+		mh_api_error(c, MH_E_DISQUE, nullptr, nullptr, 0);
+		goto done;
+	}
 	unsigned char seed[32], pub[32];
 	char sig[100], e[600] = "";
 	if (mh_upd_signing_key(dir, seed, pub) != 0) {

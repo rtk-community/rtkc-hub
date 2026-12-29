@@ -20,6 +20,7 @@
 #include <jansson.h>
 #include <openssl/evp.h>
 
+#include "disque_reserve.h"
 #include "fond_carte.h"
 #include "log.h"
 #include "meteo_http.h"
@@ -491,6 +492,9 @@ static void ecrire_cache(const mh_fond_cfg *cfg, const char *chemin, const mh_bu
 	char tmp[600];
 	int w = snprintf(tmp, sizeof tmp, "%s/.tmp-%ld-%u", cfg->dir, (long)getpid(), atomic_fetch_add(&tmp_n, 1));
 	if (w <= 0 || (size_t)w >= sizeof tmp)
+		return;
+	/* Sous la réserve du disque, la carte est servie sans être gardée. */
+	if (!mh_reserve_permet(tmp, corps->len))
 		return;
 	int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
 	/* Dossier absent : créé (privé, 0700), son parent doit exister. */

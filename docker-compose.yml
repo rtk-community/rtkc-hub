@@ -44,7 +44,7 @@ x-hub-env: &hub-env
   # Lu par le hub C seulement (docs/exploitation/conservation-controle-qualite.md).
   QC_DETAIL_DAYS: ${QC_DETAIL_DAYS:-}
   # Archive RTCM des bases locales pour le RINEX de post-traitement (API des rovers, R9) :
-  # 0 = désactivée ; mesuré le 6/11 : environ 145 Mo par base et par jour à 1 Hz (MSM7, quatre
+  # 0 = désactivée ; le réglage de Vigie l'emporte ; mesuré le 6/11 : environ 145 Mo par base et par jour à 1 Hz (MSM7, quatre
   # constellations), à peu près deux fois moins une fois les heures closes compressées.
   HUB_ARCHIVE_DAYS: ${HUB_ARCHIVE_DAYS:-0}
   # Heures closes de l'archive compressées en HH.rtcm3.gz (1, défaut) ou non (0).
@@ -295,6 +295,8 @@ services:
       - ./data/tls:/var/lib/hub/tls
       # Archive RTCM des bases (écrite par qc) et fichiers RINEX produits (lus ici).
       - ./data/archive:/var/lib/hub/archive
+      # Mesures des levés absolus (écrites par ppp) : place comptée et effacement depuis Vigie.
+      - ./data/surveys:/var/lib/hub/surveys
       # Versions de Station de RTK Community publiées et clé de signature Ed25519 (contrat 17) : à
       # sauvegarder avec data/tls ; perdre signing.key oblige à ré-épingler la clé sur les stations.
       - ./data/updates:/var/lib/hub/updates
@@ -373,6 +375,8 @@ services:
     environment: *hub-env
     volumes:
       - ./data/archive:/var/lib/hub/archive
+      # Reconnaît le disque du hub : rien n'y est enregistré à la place d'un disque à part qui manque.
+      - ./data/host:/var/lib/hub/host:ro
     depends_on:
       backoffice: { condition: service_started }
     restart: unless-stopped
@@ -402,6 +406,8 @@ services:
       - ./data/antex:/var/lib/hub/antex:ro
       # Levés absolus : enregistrements 24 h (≈ 150 Mo chacun) et produits IGS.
       - ./data/surveys:/var/lib/hub/surveys
+      # Reconnaît le disque du hub (voir qc).
+      - ./data/host:/var/lib/hub/host:ro
     depends_on:
       backoffice: { condition: service_started }
     restart: unless-stopped
@@ -629,6 +635,9 @@ services:
     volumes:
       - ./backups:/backups
       - ./deploy/backup.sh:/usr/local/bin/hub-backup:ro
+      # Réserve du disque, la même que celle du hub.
+      - ./deploy/reserve-disque.sh:/run/rtkc-reserve.sh:ro
+      - ./c/rtkc-hub/src/disque_reserve.h:/run/rtkc-reserve.h:ro
     entrypoint: ["/bin/sh", "/usr/local/bin/hub-backup"]
     # Copie en échec, ou absente depuis plus de 26 h : « unhealthy », donc alerte host:container:backup.
     healthcheck:

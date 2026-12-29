@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "archive.h"
+#include "archive_reglage.h"
 #include "attente.h"
 #include "chrono.h"
 #include "comptes.h"
@@ -115,7 +116,7 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	mh_buf rover;
 	mh_buf_init(&rover, 0);
 	mh_ppk_result res = {0};
-	bool has_res = false;
+	bool has_res = false, lecture = false;
 	json_t *sv = nullptr;
 	if (!mp) {
 		snprintf(err, el, "mémoire");
@@ -182,7 +183,11 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	    .now_s = (double)now_s,
 	    .deadline_mono_s = deadline,
 	};
-	int cr = mh_buf_failed(&rover) ? -1 : mh_ppk_compute(&pj, &res, err, el);
+	int cr = mh_buf_failed(&rover) ? -1 : mh_archive_lecture(db, mp, err, el);
+	if (cr == 0) {
+		lecture = true; /* tenue jusqu'au travail fini : un effacement voit tous ses fichiers */
+		cr = mh_ppk_compute(&pj, &res, err, el);
+	}
 	free(receiver);
 	if (cr != 0)
 		goto out;
@@ -236,6 +241,8 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	PQclear(r);
 	rc = 0;
 out:
+	if (lecture)
+		mh_archive_lecture_fin();
 	json_decref(sv);
 	if (has_res)
 		mh_ppk_result_free(&res);
@@ -324,11 +331,9 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		goto out;
 	if (!mh_device_require(c, &d, "files:request"))
 		goto out;
-	if (c->app->cfg.archive_days <= 0) {
-		mh_station_error(c, 503, "rinex_unavailable", "archive des bases désactivée sur ce hub (HUB_ARCHIVE_DAYS)",
-				 -1);
+	int64_t jours;
+	if (!mh_rinex_archive_ouverte(c, db, &jours))
 		goto out;
-	}
 	char key[37];
 	if (!mh_rinex_idem_key(c, key)) {
 		mh_station_error(c, 400, "idempotency_key_required", "en-tête Idempotency-Key (UUID) obligatoire", -1);
@@ -391,6 +396,8 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 				 "le propriétaire de la base ne sert pas ses données de post-traitement", -1);
 		goto out;
 	}
+	if (mh_rinex_base_arretee(c, db, q[0].s))
+		goto out;
 	PQclear(r);
 	const char *vd[1] = {d.id};
 	r = mh_qt(db, SQL_PPK_TODAY, 1, vd, nullptr, tb);
@@ -403,6 +410,8 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		mh_station_error(c, 429, "quota_exceeded", "20 calculs PPK par jour et par appareil", 3600);
 		goto out;
 	}
+	if (mh_rover_disque_plein(c, c->body_len))
+		goto out;
 	PQclear(r);
 	r = nullptr;
 	char id[17], dir[4096], f[4200], err[512];

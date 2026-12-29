@@ -34,9 +34,13 @@ void mh_travail_effacer(const mh_config *cfg, const char *id)
 	int k = alnum(id) ? snprintf(dir, sizeof dir, "%s/_jobs/%s", cfg->archive_dir, id) : -1;
 	if (k <= 0 || (size_t)k >= sizeof dir)
 		return;
-	DIR *dd = opendir(dir);
-	if (!dd)
+	int fd = open(dir, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC); /* un vrai dossier, pas un lien */
+	DIR *dd = fd >= 0 ? fdopendir(fd) : nullptr;
+	if (!dd) {
+		if (fd >= 0)
+			close(fd);
 		return;
+	}
 	const struct dirent *e;
 	while ((e = readdir(dd))) {
 		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))

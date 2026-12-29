@@ -579,6 +579,8 @@ int main(void)
 		char *mi = mh_hf_join(p.proc, "1/mountinfo");
 		json_t *storage = mi ? mh_storage_collect(p.sys, mi, p.root, places, nplaces) : json_null();
 		free(mi);
+		/* propre au hub C : place des disques qui portent ses données */
+		json_object_set_new(data, "hub_volumes", mh_ha_volumes(&p, places, nplaces));
 		mh_ha_places_free(places, nplaces);
 		mh_storage_enrich_smart(storage, native);
 		if (!native) {
