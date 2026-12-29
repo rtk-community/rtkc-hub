@@ -504,6 +504,19 @@
  "requetes": [
   {
    "requetes": [
+    "propriétaire : champs de base, champs d'opérateur ignorés (vpn_required false résout quand même)"
+   ],
+   "remplacements": [],
+   "sql_avant": "INSERT INTO base_positions(id,mountpoint,source,x,y,z) VALUES (-1,'MIEN1','rtcm1005',4505564.567,-330867.979,4487454.475)",
+   "sql_apres": "DELETE FROM base_positions WHERE id = -1",
+   "raison": "le hub C n'accepte d'un propriétaire qu'une position à 500 m au plus de la dernière 1005 ou 1006 reçue de la base ; sans aucune 1005, il la garde mais met la base hors de NEAR jusqu'à confirmation (docs/hub-c/near-bases.md, § 1). Le scénario figé ne donne pas de 1005 : elle est posée dans la base du C le temps de la requête, à la position écrite, pour que la réponse, la base et les fichiers du caster restent comparés à ceux du Rust ; les refus et l'attente sont essayés par tools/essai_position_proprietaire.py",
+   "scenarios": [
+    "bases_modification"
+   ],
+   "decision": "décision du propriétaire du projet : refuser à un simple propriétaire de base une position à plus de 500 m de celle que la base envoie"
+  },
+  {
+   "requetes": [
     "réglage : plafond 0"
    ],
    "remplacements": [
