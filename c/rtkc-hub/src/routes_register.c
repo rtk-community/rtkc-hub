@@ -9,6 +9,7 @@
 #include "castercfg.h"
 #include "attente.h"
 #include "noms_montages.h"
+#include "jeton_rapide.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
@@ -112,7 +113,7 @@ void mh_h_bases_register(mh_ctx *c)
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
 		goto out;
 	}
-	if (mh_random_token(pw, 16) != 0 || mh_random_token(tok, 32) != 0 || mh_password_hash(tok, 32, phc) != 0) {
+	if (mh_random_token(pw, 16) != 0 || mh_random_token(tok, 32) != 0 || mh_jeton_empreinte(tok, 32, phc) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa", 0);
 		goto out;
 	}
@@ -224,7 +225,7 @@ void mh_h_bases_telemetry(mh_ctx *c)
 		goto out;
 	}
 	bool ok = PQntuples(r) > 0 && !PQgetisnull(r, 0, 0) &&
-		  mh_password_verify(colon + 1, tl, PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0), 0);
+		  mh_jeton_verifier(colon + 1, tl, PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0)) != MH_JETON_FAUX;
 	PQclear(r);
 	if (!ok) {
 		mh_api_error(c, MH_E_UNAUTHORIZED, nullptr, nullptr, 0);
