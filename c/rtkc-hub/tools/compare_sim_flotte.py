@@ -70,6 +70,10 @@ DEPART_MS = 1793440800000  # 31/10/2026 10:00:00 UTC
 SCENARIOS = ['statique', 'pieton', 'geometre', 'tracteur', 'moissonneuse', 'pulverisateur', 'voiture',
              'train', 'bateau', 'drone', 'avion', 'Géomètre', ' piéton ', 'PULVÉRISATEUR']
 
+# Métiers propres au C (src/sim_scenarios.h), que la liste des métiers connus nomme après ceux du Rust :
+# seule différence admise, à cette place exacte et en entier.
+METIERS_C = 'bateau, drone, avion, navire, drone_marin, drone_agricole, helicoptere, engin)'
+
 VG_ERREUR = re.compile(r'^==\d+== ', re.M)
 
 
@@ -368,7 +372,12 @@ def un_cas_fichier(banc, c, t):
     def lancer(cote):
         p = banc.lancer(cote, ['flotte', nom] + c['opts'], d, horloge=False, isole=True)
         code, out, err = banc.finir(p, 4 * banc.lent)
-        return (code, out, banc.messages(err))
+        e = banc.messages(err)
+        if cote != 0 and 'scénario inconnu : ' in e:
+            if METIERS_C not in e:
+                e += '\nmétiers propres au C absents de la liste'
+            e = e.replace(METIERS_C, 'bateau, drone, avion)')
+        return (code, out, e)
 
     def rust():
         r = lancer(0)

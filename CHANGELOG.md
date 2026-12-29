@@ -3,6 +3,7 @@
 ## À venir
 
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
+- Rovers simulés : cinq métiers de plus (navire, drone marin, drone agricole, hélicoptère, engin de chantier) et une flotte d’essai de 10 000 rovers qui mélange tous les métiers.
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 - Calcul GNSS. Les grands produits de matrices utilisent la multiplication-addition fusionnée du processeur quand elle existe et conservent le même ordre de calcul.
 

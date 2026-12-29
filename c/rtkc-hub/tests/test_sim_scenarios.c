@@ -334,6 +334,73 @@ static void bateau_et_train_restent_plausibles(void)
 	parcours_free(&p);
 }
 
+static void rang_des_anciens_metiers_inchange(void)
+{
+	/* Le banc et les références figées désignent un métier par son rang. */
+	CHECK(MH_SC_AVION == 10 && MH_SC_NAVIRE == 11);
+	CHECK(mh_scenario_parse("H\xc3\xa9licopt\xc3\xa8re", strlen("H\xc3\xa9licopt\xc3\xa8re")) == MH_SC_HELICOPTERE);
+}
+
+static void navire_route_longue_et_houle(void)
+{
+	for (uint64_t g = 0; g < 4; g++) {
+		parcours p = parcourir(MH_SC_NAVIRE, g, 4.0 * 3600.0, 1.0);
+		CHECK(p.t.compteurs.distance_m > 4.0 * 3600.0 * 4.0);
+		bool houle = true;
+		double bas = INFINITY, haut = -INFINITY;
+		for (size_t i = 0; i < p.n; i++) {
+			houle &= fabs(p.ech[i].e.alt_m - 100.0 - p.t.hauteur) <= 1.0 + 1e-9;
+			bas = fmin(bas, p.ech[i].e.alt_m);
+			haut = fmax(haut, p.ech[i].e.alt_m);
+		}
+		CHECK(houle && haut - bas > 1.5);
+		parcours_free(&p);
+	}
+}
+
+static void drone_marin_lignes_au_ras_de_l_eau(void)
+{
+	for (uint64_t g = 0; g < 4; g++) {
+		parcours p = parcourir(MH_SC_DRONE_MARIN, g, 3.0 * 3600.0, 1.0);
+		CHECK(p.t.compteurs.demi_tours >= 3);
+		bool ras = true, reste = true;
+		for (size_t i = 0; i < p.n; i++) {
+			ras &= p.ech[i].e.alt_m > 100.0 && p.ech[i].e.alt_m < 102.0;
+			reste &= hypot(p.ech[i].e.est_m, p.ech[i].e.nord_m) < 1300.0;
+		}
+		CHECK(ras && reste);
+		parcours_free(&p);
+	}
+}
+
+/* Hauteur atteinte, jamais dépassée, et retour au point de départ. */
+static void vol_et_retour(mh_scenario s, double hmin, double hmax, double dt)
+{
+	for (uint64_t g = 0; g < 4; g++) {
+		parcours p = parcourir(s, g, 3.0 * 3600.0, dt);
+		double haut = 0.0;
+		for (size_t i = 0; i < p.n; i++)
+			haut = fmax(haut, p.ech[i].e.alt_m - 100.0);
+		CHECK(haut >= hmin && haut <= hmax);
+		CHECK(p.t.fini && p.t.agl <= 0.0 && hypot(p.t.e, p.t.n) < 1e-6);
+		CHECK(p.t.compteurs.demi_tours >= 1);
+		parcours_free(&p);
+	}
+}
+
+static void engin_reste_sur_le_chantier(void)
+{
+	for (uint64_t g = 0; g < 4; g++) {
+		parcours p = parcourir(MH_SC_ENGIN, g, 3.0 * 3600.0, 1.0);
+		CHECK(p.t.compteurs.arrets >= 3 && p.t.compteurs.demi_tours > 20);
+		bool reste = true;
+		for (size_t i = 0; i < p.n; i++)
+			reste &= hypot(p.ech[i].e.est_m, p.ech[i].e.nord_m) < 160.0;
+		CHECK(reste);
+		parcours_free(&p);
+	}
+}
+
 static void decoupage_du_temps_sans_effet(void)
 {
 	for (int s = 0; s < MH_SC_NB; s++) {
@@ -377,6 +444,12 @@ int main(void)
 	geometre_stationne_et_reste_sur_le_chantier();
 	tracteur_passes_paralleles_bien_espacees();
 	moissonneuse_vidange_toutes_les_dix_minutes();
+	rang_des_anciens_metiers_inchange();
+	navire_route_longue_et_houle();
+	drone_marin_lignes_au_ras_de_l_eau();
+	vol_et_retour(MH_SC_DRONE_AGRICOLE, 2.0, 5.0, 0.2);
+	vol_et_retour(MH_SC_HELICOPTERE, 50.0, 300.0, 0.5);
+	engin_reste_sur_le_chantier();
 	voiture_coupures_et_longue_distance();
 	drone_enveloppe_altitude_et_atterrissage();
 	avion_longues_branches_en_altitude();
