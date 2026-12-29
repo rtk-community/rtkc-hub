@@ -107,7 +107,8 @@ l_publier() {
 # fichier d'état, sans lancer de processus par ligne. Le fichier est rouvert à chaque ligne : rien
 # ne reste ouvert quand le journal est désactivé. Les refus de démarrer connus sont notés d'un mot
 # pour l_tombe ; les connexions de l_sonder, faites depuis ce conteneur, ne sont pas rangées.
-l_ecrire() (
+# Entre accolades : « & » donne déjà un processus à part ; un second survivrait à l_ecrivain_arreter.
+l_ecrire() {
   umask 027
   while IFS= read -r l_ligne || [ -n "$l_ligne" ]; do
     case "$l_ligne" in
@@ -126,7 +127,7 @@ l_ecrire() (
         printf '%s\n' "$l_ligne" >> "$JOURNAL/vbsd-$l_jour.log" || : ;;
     esac
   done
-)
+}
 
 l_ecrivain_arreter() {
   [ -n "$l_ecrivain" ] || return 0

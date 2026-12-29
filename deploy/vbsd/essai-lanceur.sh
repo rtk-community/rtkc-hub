@@ -216,6 +216,9 @@ lanceur=
 [ "$rc" = 0 ] && mort || echec "arrêt du lanceur (code $rc)"
 etat '"order":"arret","engine":"stopped"' || echec "arrêt du lanceur non dit"
 [ -z "$(ls -A "$racine/tmp")" ] || echec "fichiers de travail laissés"
+# Le lecteur du journal est remplacé quand le journal est activé ou coupé : aucun ne doit rester.
+sleep 1
+! pgrep -f "sh $dossier/entrypoint.sh" >/dev/null || echec "lecteur du journal laissé en marche"
 if grep -q -e '47\.1234' -e 'privée' -e 'secret-essai' "$sortie"; then
   echec "ligne du moteur ou mot de passe sur la sortie du conteneur"
 fi
