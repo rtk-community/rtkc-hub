@@ -13,6 +13,7 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
 | retirée | un opérateur, avec un motif facultatif (80 caractères) | un opérateur |
 | antenne déplacée | la surveillance | d'office, après une heure de verdict « ok » appuyé par trois positions au moins ; ou un opérateur |
 | réservée à des comptes | l'administrateur (Comptes NTRIP) | l'administrateur |
+| mise en service automatique, position à contrôler | le hub | d'office, après une heure de contrôle « ok » ; ou un opérateur |
 | position du propriétaire à confirmer | le hub | d'office, dès qu'une 1005 ou 1006 est à 500 m au plus ; ou un opérateur |
 
 - **Antenne déplacée** : la même condition que les autres actions de la surveillance (verdict
@@ -39,6 +40,24 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
   est levé : celui du hub reste.
 - **Tout le réseau réservé** : la marque des bases retirées reste posée, et NEAR suit la liste de chaque
   compte (§ 4).
+- **Base mise en service automatiquement** (accord donné à l'appairage, puis première 1005 reçue ;
+  `docs/contrat-api/20-appairage.md`) : personne n'a encore regardé sa position. On peut la demander par
+  son nom, mais elle reste hors de NEAR jusqu'au contrôle de cette position :
+  - par le hub : verdict « ok » de la surveillance, appuyé par au moins 3 solutions PPP ou RTK et tenu
+    **une heure**, et position publiée à 500 m au plus de la position de référence. Il faut donc que le
+    suivi PPP ou le contrôle RTK de la base soit allumé. L'heure compte à partir des premières positions,
+    pas de la mise en service : un flux régulier a aussi le verdict « ok » quand rien ne calcule sa position ;
+  - ou par un opérateur, d'un clic : « Position contrôlée : faire entrer dans NEAR » sur la fiche. Le bouton
+    manque si l'antenne est aussi jugée déplacée : l'interrupteur lève alors l'attente, puis l'autre retrait ;
+  - ou parce qu'un opérateur lui donne sa position (`lat`, `lon`), ou la remet lui-même en service après un
+    retour « à valider ». La suspendre puis la rétablir ne change rien à l'attente.
+
+  Dès cette mise en service, la table des sources publie la position reçue (1005 ou 1006), à la place de celle
+  donnée avant, même par un opérateur : la demande d'appairage n'en porte qu'une approchée, au centième de
+  degré, jusqu'à près de 800 m plus loin. Un opérateur peut ensuite en enregistrer une autre.
+
+  Une base qu'un opérateur met lui-même en service (« Mettre en service ») entre dans NEAR comme avant, avec
+  la position déclarée, et les bases déjà en service ne changent pas.
 - **Position donnée par le propriétaire** (`lat` et `lon` de `PATCH /bases/{mp}`). NEAR choisit d'après la
   position de la table des sources : celle du propriétaire est comparée à celle que la base envoie.
   - Elle doit être à **500 m au plus de la dernière 1005 ou 1006 reçue** de la base, sinon le hub la
@@ -66,7 +85,10 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
 `GET /bases-compact`, **seulement si quelque chose écarte la base** :
 `{"excluded": bool, "reason": texte|null, "pending": texte|null, "excluded_at": date|null, "moved_at": date|null, "moved_state": texte|null, "reserved": bool}`.
 `pending` dit qu'une base retirée attend le contrôle de sa position, et pourquoi : `owner_position`,
-donnée par le propriétaire et pas encore confirmée.
+donnée par le propriétaire et pas encore confirmée ; `automatic_service`, base mise en service
+automatiquement et pas encore contrôlée (`excluded_at` est alors le début de son heure de contrôle : il avance
+tant qu'aucune position n'est calculée). `GET /pairing` nomme ces bases dans `near_pending`, et `GET /near`
+les compte dans `bases.outside.pending`.
 `moved_state` accompagne `moved_at` : `moved`, encore jugée déplacée ; `stable`, position de nouveau bonne,
 retour seul au bout d'une heure ; `unknown`, position non contrôlée, elle ne reviendra pas seule.
 
@@ -84,7 +106,7 @@ Réponse à un changement :
 Le journal de modération garde l'auteur, la date, les bases et le motif (`base_near_exclude`,
 `base_near_include`), et les actions du hub (`base_near_moved`, `base_near_restored`,
 `near_reserved_cut`, sans auteur ; `base_near_pending` et `base_near_confirmed`, avec le compte qui a donné
-la position, ou sans auteur si c'est la 1005 qui la confirme). Une action groupée y tient en une ligne ; elle paraît aussi dans
+la position ou remis la base en service, ou sans auteur si c'est la 1005 ou la surveillance qui la confirme). Une action groupée y tient en une ligne ; elle paraît aussi dans
 l'historique de chaque base changée (`GET /bases/{mp}/events`).
 
 ## 3. Aperçu
@@ -170,8 +192,9 @@ Un caster pas encore mis à jour garderait sa base au rover : trente secondes ap
   puis le dit et s'efface.
 - **Base à valider** : NEAR la donne déjà, et sa position n'est pas surveillée ; la fiche dit les deux.
 - **Position à contrôler** : la fiche dit « Pas encore dans NEAR : position à contrôler », pourquoi, et ce qui
-  la fera entrer ; la liste a la pastille et le filtre. Le refus d'une position trop loin est dit dans la
-  langue de la page.
+  la fera entrer, ou que l'antenne est aussi jugée déplacée ; après une mise en service automatique, elle dit
+  l'écart si la base est publiée à plus de 500 m de sa référence ; la liste a la pastille et le filtre. Le
+  refus d'une position trop loin est dit dans la langue de la page.
 - **Base réservée et retirée** (ou déplacée) : la fiche dit les deux, et les deux filtres la comptent.
 - **Comptes NTRIP** : quand tout le réseau est réservé, la page dit que NEAR ne donne à un compte que les
   bases de sa liste, compte les comptes actifs qui ont NEAR sans aucune base, et la fiche d'un tel compte
@@ -180,8 +203,8 @@ Un caster pas encore mis à jour garderait sa base au rover : trente secondes ap
 
 ## 7. Essais
 
-`make near-check` (calculs), `make check-position-proprietaire` (position du propriétaire : hub, `mh-poller`
-et faux caster), `make fuzz-near`, `make near-valgrind`, et `make essai-near` : vrai
+`make near-check` (calculs), `make check-position-proprietaire` (position du propriétaire et mise en
+service automatique : hub, `mh-poller` et faux caster), `make fuzz-near`, `make near-valgrind`, et `make essai-near` : vrai
 caster, hub, `mh-poller`, sources et rovers NTRIP sur 127.0.0.1. `make vigie-near-check` : les écrans, dans
 Chromium, contre un faux hub sur 127.0.0.1.
 

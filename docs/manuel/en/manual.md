@@ -303,6 +303,10 @@ bases: tick them, then **remove from NEAR** in the bulk actions.
   stable position, if PPP tracking or the RTK check is on. The hub never empties NEAR by itself: if too
   many bases seem to move, it opens an alert and leaves the decision to you.
 - A base **to approve** is already given by NEAR, and its position is not monitored yet. Putting it in quarantine cuts it for everyone.
+- A base accepted by pairing goes into service as soon as it sends a position. It can then be requested by
+  name, but it is **not in NEAR yet: position to be checked**. Check its position, then press **Position
+  checked: let it into NEAR** on its record. If its PPP tracking or RTK check is on, it enters by itself
+  after one hour of stable position.
 - A base whose owner gave its position before it sent its 1005 message is marked **position to check**: it can
   be requested by name, but NEAR does not give it. It enters by itself once the 1005 is within 500 m of that
   position, or when an operator turns **Served by NEAR** on. An owner cannot place a base more than 500 m from

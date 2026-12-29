@@ -619,7 +619,7 @@ static int execute(mh_ctx *c, mh_db *db, const mh_user *u, int64_t id, const cha
 		mh_resp_init(&t.resp);
 		/* Une proposition d'un compte IA ne valide jamais une base (bases_validation.h). */
 		mh_bases_set_state_inner(&t, db, mp ? mp : "", mp ? strlen(mp) : 0, s, strlen(s), reason, false,
-					 nullptr);
+					 u->id, nullptr);
 		int status = t.resp.status;
 		if (status != 200) {
 			json_t *b = json_loadb(t.resp.body.data ? t.resp.body.data : "", t.resp.body.len, 0, nullptr);

@@ -5,7 +5,7 @@
  *
  * NEAR donne au rover la base la plus proche. Toutes les bases y sont d'origine ; en sortent celles
  * qu'un opérateur retire, celles dont l'antenne a bougé d'après la surveillance, et celles dont la
- * position, donnée par leur propriétaire, attend une confirmation. Le retrait est la
+ * position attend un contrôle : donnée par leur propriétaire, ou base mise en service automatiquement. Le retrait est la
  * marque « no-near » de la sourcetable, que le caster connaît déjà : la base reste ouverte à qui la
  * demande par son nom.
  *
@@ -118,11 +118,20 @@ NODISCARD double mh_near_ecart_m(double lat1, double lon1, double lat2, double l
 #define MH_NEAR_PROPRIETAIRE_M 500.0
 #define MH_NEAR_A_CONFIRMER "position donnée par le propriétaire, à confirmer"
 
+/* Base mise en service automatiquement à sa première position (mh_attente_suivre) : elle attend de même,
+ * jusqu'à une heure de verdict « ok » de la surveillance, appuyé par des positions, ou qu'un opérateur la
+ * rende, lui donne sa position ou la remette lui-même en service. */
+#define MH_NEAR_A_CONTROLER "mise en service automatique, position à contrôler"
+#define MH_NEAR_SQL_ATTENTES "('" MH_NEAR_A_CONFIRMER "', '" MH_NEAR_A_CONTROLER "')"
+
 /* Écart entre une position (degrés) et la dernière 1005 ou 1006 plausible reçue de la base, quel que
  * soit son âge. 1 et *m ; 0 : aucune reçue ; -1 : erreur. */
 NODISCARD int mh_near_ecart_1005(mh_db *db, const char *mp, double lat, double lon, double *m);
+/* De même avec la position de référence du hub, celle que la surveillance contrôle. */
+NODISCARD int mh_near_ecart_reference(mh_db *db, const char *mp, double lat, double lon, double *m);
 
-/* Mise en attente d'une base locale (sans effet si elle est déjà retirée) et levée de cette attente,
+/* Mise en attente d'une base locale (sans effet si elle est déjà retirée ; le contrôle d'une mise en
+ * service automatique remplace toutefois une simple confirmation) et levée de cette attente,
  * avec leur ligne au journal, dans la transaction de l'appelant. `acteur` : compte, ou nullptr pour le
  * hub. 1 : la base a changé ; 0 ; -1 : erreur. */
 NODISCARD int mh_near_attendre(mh_db *db, const char *mp, const char *motif, const char *acteur);
@@ -146,8 +155,9 @@ static_assert(MH_NEAR_SOLUTIONS_MIN == 3);
 /* Fin d'un passage de la surveillance. `sures` : bases locales dont l'antenne a sûrement bougé
  * (moved_sure de watch_db.c) ; `controlees` : bases locales dont la position est contrôlée. Retire
  * les premières de NEAR, sauf part anormale du réseau ou NEAR à moitié vidé (alerte, rien n'est
- * retiré) ; remet celles dont
- * le verdict est « ok » depuis une heure. *change : la sourcetable est à refaire. 0, ou -1. */
+ * retiré) ; remet celles dont le verdict est « ok » depuis une heure, et fait entrer celles qui
+ * attendaient ce contrôle depuis leur mise en service automatique, après une heure de positions, si
+ * elles sont publiées à 500 m au plus de la référence. *change : la sourcetable est à refaire. 0, ou -1. */
 NODISCARD int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees, bool *change, char *err,
 			       size_t el);
 

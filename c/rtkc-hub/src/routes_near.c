@@ -100,17 +100,17 @@ int mh_near_appliquer(mh_ctx *c, mh_db *db, const mh_near_demande *d, const char
 		return -1;
 	}
 	if (d->exclure) {
-		/* Déjà retirée : date gardée ; motif changé seulement s'il est donné. En attente d'une confirmation : le
+		/* Déjà retirée : date gardée ; motif changé seulement s'il est donné. En attente d'un contrôle : le
 		 * retrait devient celui de l'équipe, que le hub ne lève pas seul. */
 		r = mh_qt(db,
 			  "INSERT INTO base_near AS n (mountpoint, excluded, reason, excluded_at)\n"
 			  "SELECT mountpoint, true, NULLIF($2, ''), now() FROM bases\n"
 			  " WHERE mountpoint = ANY($1) AND origin = 'local' AND state <> 'archived'\n"
 			  "ON CONFLICT (mountpoint) DO UPDATE SET excluded = true,\n"
-			  "   reason = CASE WHEN $2 IS NULL AND n.reason <> '" MH_NEAR_A_CONFIRMER "' THEN n.reason ELSE EXCLUDED.reason END,\n"
+			  "   reason = CASE WHEN $2 IS NULL AND n.reason NOT IN " MH_NEAR_SQL_ATTENTES " THEN n.reason ELSE EXCLUDED.reason END,\n"
 			  "   excluded_at = COALESCE(n.excluded_at, now())\n"
 			  " WHERE NOT n.excluded OR ($2 IS NOT NULL AND n.reason IS DISTINCT FROM EXCLUDED.reason)\n"
-			  "    OR ($2 IS NULL AND n.reason = '" MH_NEAR_A_CONFIRMER "')\n"
+			  "    OR ($2 IS NULL AND n.reason IN " MH_NEAR_SQL_ATTENTES ")\n"
 			  "RETURNING mountpoint",
 			  2, v, nullptr, t);
 	} else {
@@ -221,7 +221,8 @@ int mh_near_joindre(mh_ctx *c, mh_db *db, json_t *doc, const char *mp)
 			    "       to_json(n.excluded_at) #>> '{}', to_json(n.moved_at) #>> '{}', s.mountpoint IS NOT NULL,\n"
 			    "       CASE WHEN n.moved_at IS NULL THEN NULL WHEN w.verdict = 'moved' AND " MH_NEAR_SQL_RECENT " THEN 'moved'\n"
 			    "            WHEN " MH_NEAR_SQL_APPUYE " THEN 'stable' ELSE 'unknown' END,\n"
-			    "       CASE n.reason WHEN '" MH_NEAR_A_CONFIRMER "' THEN 'owner_position' END\n"
+			    "       CASE n.reason WHEN '" MH_NEAR_A_CONFIRMER "' THEN 'owner_position'\n"
+			    "            WHEN '" MH_NEAR_A_CONTROLER "' THEN 'automatic_service' END\n"
 			    "  FROM (SELECT * FROM base_near WHERE $1 IS NULL OR mountpoint = $1) n\n"
 			    "  FULL JOIN (SELECT mountpoint FROM rover_reserved_mounts WHERE ($1 IS NULL OR mountpoint = $1)\n"
 			    "              AND NOT EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
@@ -855,6 +856,7 @@ static json_t *comptages(mh_db *db, json_t *releve_caster)
 		"WITH b AS (SELECT x.mountpoint mp, b.state, CASE WHEN x.near_candidate THEN 'ok' "
 		"WHEN n.moved_at IS NOT NULL THEN 'moved' WHEN m.mountpoint IS NOT NULL AND NOT EXISTS "
 		"(SELECT 1 FROM settings WHERE key='" MH_RC_REGLAGE "' AND value->'reserve_all'='true'::jsonb) THEN 'reserved' "
+		"WHEN n.excluded AND n.reason IN " MH_NEAR_SQL_ATTENTES " THEN 'pending' "
 		"WHEN n.excluded THEN 'removed' ELSE 'other' END statut "
 		"FROM jsonb_to_recordset($1::jsonb->'bases') x(mountpoint text, near_candidate boolean, exclusion text) "
 		"LEFT JOIN bases b USING(mountpoint) LEFT JOIN base_near n USING(mountpoint) "
@@ -866,6 +868,7 @@ static json_t *comptages(mh_db *db, json_t *releve_caster)
 		"'offered_to_validate',count(*) FILTER(WHERE statut='ok' AND state='validation'),"
 		"'outside',jsonb_build_object('moved',count(*) FILTER(WHERE statut='moved'),"
 		"'reserved',count(*) FILTER(WHERE statut='reserved'),'removed',count(*) FILTER(WHERE statut='removed'),"
+		"'pending',count(*) FILTER(WHERE statut='pending'),"
 		"'other',count(*) FILTER(WHERE statut='other')),'moved_mountpoint',"
 		"CASE WHEN count(*) FILTER(WHERE statut='moved')=1 THEN min(mp) FILTER(WHERE statut='moved') END)::text,"
 		"(SELECT jsonb_build_object('connected',count(*),'served',count(*) FILTER(WHERE served_by<>'none'),"

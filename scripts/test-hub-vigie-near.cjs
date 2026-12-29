@@ -46,9 +46,11 @@ function hubNeuf(role) {
   h.compte = { id: 7, username: 'client', label: '', enabled: true, status: 'active', all_mounts: false, mounts: ['NEAR', 'NEUILL'], max_sessions: 1, expires_at: null, created_at: D, updated_at: D };
   const trouver = (mp) => h.bases.find((b) => b.mountpoint === mp);
   // Règle du hub (mh_near_appliquer) : un retrait d'office n'est levé que seul, et par la fiche de la base.
+  // Motifs réservés au hub (near.h) : la base attend un contrôle.
+  const ATTENTES = { 'position donnée par le propriétaire, à confirmer': 'owner_position', 'mise en service automatique, position à contrôler': 'automatic_service' };
   const changer = (b, ex, motif, fiche) => {
     const x = b.near || { excluded: false, moved_at: null, reserved: false }, bouge = x.moved_at && !(fiche && !ex && !x.excluded) ? x.moved_at : null;
-    if (ex || bouge || x.reserved) { b.near = { excluded: ex, reason: ex ? motif || null : null, excluded_at: ex ? D : null, moved_at: bouge, moved_state: bouge ? x.moved_state : null, reserved: x.reserved }; } else { delete b.near; }
+    if (ex || bouge || x.reserved) { b.near = { excluded: ex, reason: ex ? motif || null : null, pending: ex && ATTENTES[motif] || null, excluded_at: ex ? D : null, moved_at: bouge, moved_state: bouge ? x.moved_state : null, reserved: x.reserved }; } else { delete b.near; }
   };
   h.repondre = async (methode, p, corps) => {
     const m = /^\/api\/v1\/bases\/([^/]+)$/.exec(p), b = m && trouver(m[1]);
@@ -162,6 +164,13 @@ function hubNeuf(role) {
       await s.l('[data-near="save"]:enabled').click();
       await s.l('[data-near="save"]').waitFor({state:"detached"});
       eq(h.ecritures,[["PUT","/api/v1/near",{alert_km:50}]],"la valeur de repli peut être enregistrée telle quelle");
+      await s.fermer();
+    }
+    for (const [langue,dit] of [["fr","3 en attente : position à contrôler"],["en","3 waiting: position to be checked"]]) {
+      const h = hubNeuf();
+      h.reglage.bases.total += 3; h.reglage.bases.outside.pending = 3;
+      const s = await ouvrir(h,"moteurs.html",{langue,attendre:"#sw-near"});
+      ok((await s.texte("main")).includes(dit),"bases hors de NEAR : " + dit);
       await s.fermer();
     }
     for (const langue of ["fr","en"]) for (const theme of ["light","dark"]) for (const largeur of [1440,390]) {
@@ -372,7 +381,44 @@ function hubNeuf(role) {
           eq(await li.l('input[data-coche]').evaluateAll((e) => e.map((x) => x.getAttribute('data-coche'))), ['ATTEND'], 'liste : filtre de ces bases');
           await li.fermer();
         }
+        { // mise en service automatique : la raison, puis un seul clic, sans aperçu ; refusé par le hub, c'est dit
+          const etat = { excluded: true, reason: 'mise en service automatique, position à contrôler', pending: 'automatic_service', excluded_at: D, moved_at: null, reserved: false };
+          // Référence à 100 m puis à 2 km de la position publiée (47,2 ; 0,1), à 150 m de hauteur (tools/liaison_observation.py, ecef).
+          const PRES = { ref_x: 4341421.9, ref_y: 7577.2, ref_z: 4657078.3 }, A_2_KM = { ref_x: 4340027.8, ref_y: 7574.8, ref_z: 4658368.8 };
+          for (const [langue, dit, suivi, bouton, loin] of [['fr', /^Pas encore dans NEAR : position à contrôler\..*demander par son nom\. .*après une heure de position stable, à 500 m au plus de sa référence/, 'Suivi PPP et contrôle RTK éteints', 'Position contrôlée : faire entrer dans NEAR', 'Elle est publiée à 2,0 km de sa référence'],
+            ['en', /^Not in NEAR yet: position to be checked\..*requested by name\. .*after one hour of stable position, within 500 m of its reference/, 'PPP tracking and RTK check off', 'Position checked: let it into NEAR', 'It is published 2.0 km from its reference']]) {
+            const h = hubNeuf();
+            h.bases.push(base('AUTO', { near: { ...etat }, ppp_enabled: false, rtk_enabled: false, ...PRES }), base('SUIVIE', { near: { ...etat }, ppp_enabled: true, ...A_2_KM }));
+            const s = await fiche(h, 'AUTO', { langue }), t = await s.aide();
+            ok(dit.test(t) && t.includes(suivi) && !/ est publiée| is published/.test(t), 'mise en service automatique, ' + langue + ' : « ' + t + ' »');
+            const b = s.bloc.getByRole('button', { name: bouton, exact: true });
+            await s.capture('fiche-controle-' + langue, '#rg-near');
+            await b.click(); await s.l('#nr-defaire').waitFor();
+            eq([h.ecritures, await s.near.isChecked(), await b.count()], [[['PATCH', '/api/v1/bases/AUTO', { near_excluded: false }]], true, 0], 'un seul clic : elle est dans NEAR');
+            await s.l('#nr-defaire').click(); await b.waitFor();
+            eq(h.ecritures[1][2], { near_excluded: true, near_reason: etat.reason }, 'annuler : elle attend de nouveau');
+            await s.fermer();
+            const v = await fiche(h, 'SUIVIE', { langue });
+            ok(!(await v.aide()).includes(suivi), 'suivi PPP allumé : rien à allumer');
+            ok((await v.aide()).includes(loin), 'publiée trop loin de sa référence : écart dit, ' + langue + ' : « ' + loin + ' »');
+            await v.capture('fiche-loin-' + langue, '#rg-near');
+            await v.fermer();
+          }
+          // Antenne aussi jugée déplacée : un clic ne la ferait pas entrer. Pas de bouton qui le promet, et les deux retraits sont dits.
+          for (const [langue, dit, reste] of [['fr', /^Pas encore dans NEAR.*Le hub juge aussi son antenne déplacée\. .*lève d’abord l’attente, puis ce retrait\.$/, /^Retrait de BOUGEE levé, mais NEAR ne la donne toujours pas/],
+            ['en', /^Not in NEAR yet.*also considers its antenna moved\. .*first ends the wait, then this removal\.$/, /^Removal of BOUGEE lifted, but NEAR still does not give it/]]) {
+            const h = hubNeuf(); h.bases.push(base('BOUGEE', { near: { ...etat, moved_at: D, moved_state: 'moved' }, ppp_enabled: true }));
+            h.apercu = { still_out: 1 };
+            const s = await fiche(h, 'BOUGEE', { langue }), t = await s.aide();
+            eq([dit.test(t), await s.l('[data-nr-entrer]').count(), await s.near.isDisabled()], [true, 0, false], 'en attente et déplacée, ' + langue + ' : « ' + t + ' »');
+            await s.capture('fiche-attente-deplacee-' + langue, '#rg-near');
+            await s.near.click(); await s.pret(); await s.enregistrer.click(); await s.avis.waitFor();
+            ok(reste.test(await s.texte('[data-nr-avis]')) && !(await s.near.isChecked()), 'attente levée : pas annoncée servie');
+            await s.fermer();
+          }
+        }
         const p = await fiche(hubAttente('owner'), 'ATTEND');
+        eq(await p.l('[data-nr-entrer]').count(), 0, 'propriétaire : pas de bouton');
         ok((await p.aide()).startsWith('Pas encore dans NEAR') && await p.near.isDisabled(), 'propriétaire : la raison est dite, rien à changer');
         await p.fermer();
       }

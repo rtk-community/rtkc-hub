@@ -52,14 +52,9 @@ int mh_near_marquer(mh_db *db, mh_buf *st, char *err, size_t el)
 	return rc;
 }
 
-int mh_near_ecart_1005(mh_db *db, const char *mp, double lat, double lon, double *m)
+/* `r` : x, y, z d'une base ; aucune ligne s'il n'y en a pas. */
+static int ecart(PGresult *r, double lat, double lon, double *m)
 {
-	const char *v[1] = {mp};
-	/* base_positions ne reçoit une 1005 que si elle change : la dernière ligne est la position actuelle. */
-	PGresult *r = mh_q(db,
-			   "SELECT x, y, z FROM base_positions WHERE mountpoint = $1 AND source = 'rtcm1005'\n"
-			   "   AND sqrt(x * x + y * y + z * z) BETWEEN 6300000 AND 6400000 ORDER BY at DESC, id DESC LIMIT 1",
-			   1, v, nullptr);
 	int rc = mh_db_ok(r) ? PQntuples(r) : -1;
 	if (rc > 0) {
 		gc_llh p = gc_ecef_to_llh((gc_ecef){strtod(PQgetvalue(r, 0, 0), nullptr), strtod(PQgetvalue(r, 0, 1), nullptr),
@@ -68,6 +63,27 @@ int mh_near_ecart_1005(mh_db *db, const char *mp, double lat, double lon, double
 	}
 	PQclear(r);
 	return rc;
+}
+
+int mh_near_ecart_1005(mh_db *db, const char *mp, double lat, double lon, double *m)
+{
+	const char *v[1] = {mp};
+	/* base_positions ne reçoit une 1005 que si elle change : la dernière ligne est la position actuelle. */
+	return ecart(mh_q(db,
+			  "SELECT x, y, z FROM base_positions WHERE mountpoint = $1 AND source = 'rtcm1005'\n"
+			  "   AND sqrt(x * x + y * y + z * z) BETWEEN 6300000 AND 6400000 ORDER BY at DESC, id DESC LIMIT 1",
+			  1, v, nullptr),
+		     lat, lon, m);
+}
+
+int mh_near_ecart_reference(mh_db *db, const char *mp, double lat, double lon, double *m)
+{
+	const char *v[1] = {mp};
+	return ecart(mh_q(db,
+			  "SELECT ref_x, ref_y, ref_z FROM bases WHERE mountpoint = $1 AND ref_x IS NOT NULL AND ref_y IS NOT NULL\n"
+			  "   AND ref_z IS NOT NULL",
+			  1, v, nullptr),
+		     lat, lon, m);
 }
 
 /* Une ligne rendue : la base a changé. */
@@ -85,7 +101,9 @@ int mh_near_attendre(mh_db *db, const char *mp, const char *motif, const char *a
 			   "WITH n AS (INSERT INTO base_near AS b (mountpoint, excluded, reason, excluded_at)\n"
 			   "           SELECT mountpoint, true, $2, now() FROM bases WHERE mountpoint = $1 AND origin = 'local'\n"
 			   "           ON CONFLICT (mountpoint) DO UPDATE SET excluded = true, reason = EXCLUDED.reason,\n"
-			   "              excluded_at = EXCLUDED.excluded_at WHERE NOT b.excluded RETURNING mountpoint)\n"
+			   "              excluded_at = EXCLUDED.excluded_at\n"
+			   "              WHERE NOT b.excluded OR (b.reason = '" MH_NEAR_A_CONFIRMER "' AND b.reason <> $2)\n"
+			   "           RETURNING mountpoint)\n"
 			   "INSERT INTO moderation_log (actor, action, target, reason, details)\n"
 			   "SELECT $3::bigint, 'base_near_pending', mountpoint, $2, '{\"automatic\": true}'::jsonb FROM n RETURNING target",
 			   3, v, nullptr));

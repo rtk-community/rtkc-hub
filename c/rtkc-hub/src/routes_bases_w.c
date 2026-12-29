@@ -547,11 +547,12 @@ void mh_h_bases_update(mh_ctx *c)
 	SET_F64("lat", U_LAT);
 	SET_F64("lon", U_LON);
 	if (operator) {
-		/* Position donnée par l'équipe : plus rien à confirmer. */
+		/* Position donnée par l'équipe : plus rien à confirmer ni à contrôler. */
 		if (place && !mpnul) {
 			char t[32];
 			mh_i64s(u.id, t);
-			if (mh_near_confirmee(db, mp, MH_NEAR_A_CONFIRMER, t) < 0) {
+			if (mh_near_confirmee(db, mp, MH_NEAR_A_CONFIRMER, t) < 0 ||
+			    mh_near_confirmee(db, mp, MH_NEAR_A_CONTROLER, t) < 0) {
 				mh_db_rollback(db);
 				mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
 				goto fields;
@@ -1099,8 +1100,10 @@ out:
 }
 
 /* Une 1005 ou 1006 répétée à l'identique reste récente : la date du changement de
- * coordonnées dans base_positions ne donne pas celle de la dernière trame. */
-static const char *attente_position(mh_db *db, const char *mp, bool appliquer, json_t *info)
+ * coordonnées dans base_positions ne donne pas celle de la dernière trame.
+ * `publier` : la position reçue remplace aussi celle de la table des sources. L'appairage n'en donne qu'une
+ * approchée, au centième de degré : jusqu'à près de 800 m d'écart, trop pour entrer dans NEAR (near.h). */
+static const char *attente_position(mh_db *db, const char *mp, bool appliquer, bool publier, json_t *info)
 {
 	const char *v[] = {mp};
 	PGresult *r = mh_q(db, "SELECT b.lat,b.lon,a.x_1005,a.y_1005,a.z_1005,"
@@ -1144,13 +1147,14 @@ static const char *attente_position(mh_db *db, const char *mp, bool appliquer, j
 		char la[40], lo[40];
 		f64s(l.lat, la);
 		f64s(l.lon, lo);
-		const char *a[] = {mp, PQgetvalue(r, 0, 2), PQgetvalue(r, 0, 3), PQgetvalue(r, 0, 4), la, lo};
+		const char *a[] = {mp, PQgetvalue(r, 0, 2), PQgetvalue(r, 0, 3), PQgetvalue(r, 0, 4), la, lo, publier ? "t" : "f"};
 		PGresult *u = mh_q(db,"WITH accord AS (DELETE FROM base_attente WHERE mountpoint=$1 RETURNING mountpoint),"
 			" trace AS (INSERT INTO moderation_log(action,target,details)"
 			" SELECT 'base_service',mountpoint,'{\"source\":\"rtcm1005\"}'::jsonb FROM accord)"
 			" UPDATE bases SET ref_x=$2,ref_y=$3,ref_z=$4,ref_source='rtcm1005',"
-			"ref_point=NULLIF(ref_point,'marker'),lat=coalesce(lat,$5),lon=coalesce(lon,$6) "
-			"WHERE mountpoint=$1 AND state='validation'", 6, a, nullptr);
+			"ref_point=NULLIF(ref_point,'marker'),lat=CASE WHEN $7 THEN $5 ELSE coalesce(lat,$5) END,"
+			"lon=CASE WHEN $7 THEN $6 ELSE coalesce(lon,$6) END "
+			"WHERE mountpoint=$1 AND state='validation'", 7, a, nullptr);
 		if (!mh_db_ok(u) || strcmp(PQcmdTuples(u),"1"))
 			refus = "référence non enregistrée";
 		PQclear(u);
@@ -1178,7 +1182,7 @@ json_t *mh_attente_liste(mh_db *db)
 				if (isfinite(ecart))
 					json_object_set_new(j, k == 2 ? "ppp_m" : "neighbours_m", json_real(ecart));
 			}
-		const char *refus = attente_position(db, mp, false, j);
+		const char *refus = attente_position(db, mp, false, false, j);
 		if (!refus)
 			refus = mh_br_refus_mer(db, mp, strlen(mp));
 		if (refus)
@@ -1207,14 +1211,15 @@ void mh_attente_suivre(mh_app *app, void *arg)
 			1, v, nullptr);
 		bool ok = mh_db_ok(q) && PQntuples(q) == 1;
 		PQclear(q);
-		if (!ok || attente_position(db, mp, true, nullptr) || mh_br_refus_mer(db, mp, strlen(mp))) {
+		if (!ok || attente_position(db, mp, true, true, nullptr) || mh_br_refus_mer(db, mp, strlen(mp))) {
 			mh_db_rollback(db);
 			continue;
 		}
 		q = mh_q(db, "UPDATE bases SET state='active',updated_at=now() WHERE mountpoint=$1", 1, v, nullptr);
 		ok = mh_db_ok(q);
 		PQclear(q);
-		if (!ok || mh_db_commit(db))
+		/* Personne ne l'a regardée : joignable par son nom, mais NEAR attend le contrôle de sa position. */
+		if (!ok || mh_near_attendre(db, mp, MH_NEAR_A_CONTROLER, nullptr) < 0 || mh_db_commit(db))
 			mh_db_rollback(db);
 		else
 			mis = true;
@@ -1232,7 +1237,7 @@ void mh_attente_suivre(mh_app *app, void *arg)
  * courant verrouillé, passage refusé (409) d'une base non validée vers active ou degraded sans
  * l'action de validation ; un retour « à valider » oublie l'état d'avant noté par la surveillance. */
 void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, const char *state,
-			    size_t sl, const char *reason, bool peut_valider, char from[16])
+			    size_t sl, const char *reason, bool peut_valider, int64_t compte, char from[16])
 {
 	if (from)
 		from[0] = 0;
@@ -1290,7 +1295,7 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	/* Règle « mer » des bases (bases_regles.h, propre au hub C) : une base en mer non déclarée reste
 	 * en validation. */
 	if (!refus && !strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")))
-		refus = attente_position(db, mp, true, nullptr);
+		refus = attente_position(db, mp, true, false, nullptr);
 	if (!refus && !strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")))
 		refus = mh_br_refus_mer(db, mp, mpl);
 	if (refus) {
@@ -1311,6 +1316,15 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	r = mh_q(db, "UPDATE bases SET state = $2, updated_at = now() WHERE mountpoint = $1", 2, uv, nullptr);
 	if (mh_tx_step(c, db, r) != 0)
 		return;
+	/* Mise en service à la main d'une base qui l'avait été automatiquement : un opérateur l'a regardée. */
+	char acteur[32];
+	mh_i64s(compte, acteur);
+	if (!strcmp(courant, "validation") && (!strcmp(state, "active") || !strcmp(state, "degraded")) &&
+	    mh_near_confirmee(db, mp, MH_NEAR_A_CONTROLER, acteur) < 0) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return;
+	}
 	/* Une base revenue « à valider » attend un nouveau clic de mise en service : l'accord donné à
 	 * l'appairage ne vaut plus. */
 	if (!strcmp(state, "validation") && strcmp(courant, "validation") &&
@@ -1380,7 +1394,7 @@ void mh_h_bases_archive(mh_ctx *c)
 	if (u.role < MH_ROLE_OPERATOR)
 		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 	else
-		mh_bases_set_state_inner(c, db, mp, mpl, "archived", 8, "archive", false, from);
+		mh_bases_set_state_inner(c, db, mp, mpl, "archived", 8, "archive", false, u.id, from);
 	if (c->resp.status == 200) /* journal des bases (propre au hub C, désactivé par défaut) */
 		mh_base_journal_noter(db, mp, mpl, "state_set", u.id, "base archivée",
 				      json_pack("{s:s, s:s}", "from", from, "to", "archived"));
@@ -1411,7 +1425,7 @@ void mh_h_bases_set_state(mh_ctx *c)
 	if (u.role < MH_ROLE_OPERATOR)
 		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 	else
-		mh_bases_set_state_inner(c, db, mp, mpl, f[0].s, f[0].len, "manual", true, from);
+		mh_bases_set_state_inner(c, db, mp, mpl, f[0].s, f[0].len, "manual", true, u.id, from);
 	if (c->resp.status == 200) { /* journal des bases (propre au hub C, désactivé par défaut) */
 		bool validee = !strcmp(from, "validation") && !strcmp(f[0].s, "active");
 		mh_base_journal_noter(db, mp, mpl, "state_set", u.id, validee ? "base validée" : "état de la base changé",
