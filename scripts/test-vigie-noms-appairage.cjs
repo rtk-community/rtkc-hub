@@ -58,8 +58,32 @@ essai(async ({page, bloc, api, ouvrir}) => {
   for (const mot of ['hub.local:8443','Adresse locale','Position non contrôlée','Accord déjà donné',
                     'PPP','Voisines','plus de 5 km','Suspendre']) assert.ok(textePage.includes(mot),mot);
   assert.equal(await annuler.count(),1);
-  assert.equal(await bloc.getByRole('link',{name:'L’activer',exact:true}).getAttribute('href'),'compte.html');
-  assert.equal(await bloc.getByRole('link',{name:'La rendre facultative',exact:true}).getAttribute('href'),'caster.html#acces');
+  // Administrateur sans double authentification, même exigée : ni bandeau ni lien, et les gestes
+  // de la page partent du premier coup.
+  const sansBandeau = async () => {
+    assert.doesNotMatch(await bloc.locator('main').innerText(),/double authentification/i);
+    assert.equal(await bloc.getByRole('link',{name:'L’activer',exact:true}).count(),0);
+    assert.equal(await bloc.getByRole('link',{name:'La rendre facultative',exact:true}).count(),0);
+  };
+  await sansBandeau();
+  const envois = [];
+  const recevoir = json => async route => {
+    const req = route.request();
+    envois.push([req.method(), new URL(req.url()).pathname, req.postDataJSON()]);
+    await route.fulfill({json});
+  };
+  await page.route('**/api/v1/pairing/s2/accept', recevoir({mountpoints:['BASE2']}));
+  await page.route('**/api/v1/bases/MES/state', recevoir({}));
+  await bloc.locator('[data-pa-accepter]:enabled').click();
+  await bloc.getByText('Appairage accepté.').waitFor();
+  await service.nth(1).click();
+  await bloc.getByText('MES · État enregistré.').waitFor();
+  assert.deepEqual(envois,[
+    ['POST','/api/v1/pairing/s2/accept',{mountpoints:['BASE2'],create:true,exact_mountpoints:true}],
+    ['POST','/api/v1/bases/MES/state',{state:'active'}]
+  ]);
+  assert.equal(await page.locator('[role="dialog"]:visible, dialog[open]').count(),0);
+  await sansBandeau();
   assert.equal(await bloc.locator('[data-pa-code]').count(),0);
   await bloc.locator('[data-pa-remplacer]').check();
   assert.equal(await bloc.locator('[data-pa-code]').count(),0);
