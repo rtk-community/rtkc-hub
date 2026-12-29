@@ -34,6 +34,10 @@ survey.rs) contre src/ppp_live.c (C, mh-service-cli), au bit près. Graine fixe.
    faux caster et leur base : attente du schéma, requêtes du lecteur SSR et des bases, états
    écrits ; arrêt propre du C (SIGTERM, ASan sans fuite).
 
+Écart voulu, table abs_surveys seulement (leve_voulu) : la durée utile d'un levé compte les mesures reçues et
+non sa fenêtre, et le résultat enregistré par le C porte quatre champs de plus (docs/hub-c/adoption-leve.md). La
+durée, son avertissement et ces champs sont vérifiés ; tout le reste du levé est comparé au Rust.
+
     tools/base_jetable.sh python3 -I tools/compare_gnss_ppp_live.py --oracle …/hub-gnss-oracle \\
       --c build/mh-service-san --ppp build/mh-ppp-san --heure build/heure_figee.so
 
@@ -412,6 +416,59 @@ def etat_db(url, dossier):
     return out
 
 
+# ----------------------------------------------------------------------------- écart voulu des levés
+
+def resultat_du_leve(ligne):
+    """Colonnes d'un levé (texte de cols()) : avant le résultat, le résultat (nombres gardés en texte), après."""
+    for m in re.finditer(r'\{', ligne):
+        try:
+            v, fin = json.JSONDecoder(parse_float=lambda t: ('n', t), parse_int=lambda t: ('n', t)).raw_decode(ligne, m.start())
+        except ValueError:
+            continue
+        if 'itrf2020' in v:
+            return ligne[:m.start()], v, ligne[fin:]
+    return None
+
+
+def leve_voulu(rust, c):
+    """Le levé `c` est-il celui du Rust, à la durée utile et aux champs propres au C près, tous vérifiés ?"""
+    try:
+        (avant_r, r, apres_r), (avant_c, v, apres_c) = resultat_du_leve(rust), resultat_du_leve(c)
+        nombre = lambda x: float(x[1])  # noqa: E731
+        n, fenetre_h = nombre(r['solutions']), nombre(r['hours'])
+        pas, h = v.pop('step_s'), v.pop('hours')
+        r.pop('hours')
+        if n < 3:
+            # Trop peu de solutions pour un pas : aucune durée, et l'avertissement le dit.
+            bon = pas is None and h is None
+            message = 'trop peu de solutions, durée utile inconnue : 24 h recommandées pour le centimètre en hauteur'
+        else:
+            utile = min(fenetre_h, n * nombre(pas) / 3600.0)
+            bon = nombre(pas) >= 29.9 and nombre(h) == utile
+            message = f'session de {utile:.1f} h : 24 h recommandées pour le centimètre en hauteur'
+        r['warnings'] = [message if a.startswith('session de ') else a for a in r['warnings']]
+        derniere, retenues = v.pop('check_retained_minus_last_enu'), v.pop('check_retained_enu')
+        part = nombre(v.pop('galileo_share'))
+        bon = bon and len(derniere) == len(retenues) == 3 and 0.0 <= part <= 1.0
+        [nombre(x) for x in retenues]
+        if r['solution'].startswith('flottante'):
+            bon = bon and not any(nombre(x) for x in derniere)
+        return bon and (avant_r, r, apres_r) == (avant_c, v, apres_c)
+    except (TypeError, KeyError, ValueError, IndexError, AttributeError):
+        return False
+
+
+def ecart_des_leves(er, ec):
+    """Relevé du C où chaque levé voulu est remplacé par celui du Rust, et leur nombre."""
+    out, n = [], 0
+    for i, y in enumerate(ec):
+        x = er[i] if i < len(er) else None
+        if x and x != y and x[0] == y[0] == 'v' and x[1] == y[1] and len(x) == len(y) == 3 and leve_voulu(x[2], y[2]):
+            y, n = x, n + 1
+        out.append(y)
+    return out, n
+
+
 # ----------------------------------------------------------------------------- scénario
 
 ANTENNES = [None, 'TRM59800.00     NONE', 'LEIAR20         LEIM', 'TRM59800.00     XXXX', 'INCONNUE NONE']
@@ -691,6 +748,9 @@ def service(o, c, args, rnd, n, racine, gel=None):
             er, qa = css.releve_rust(gel, cle_de('live_releve', k, p),
                                      lambda: [etat_db(ur, cotes[0].dossier), cotes[0].caster.bilan()], valeurs)
             ec = forme(sans_valeurs(etat_db(uc, cotes[1].dossier), valeurs_c))
+            ec, voulus = ecart_des_leves(er, ec)
+            if voulus:
+                compte['levés à durée utile (écart voulu)'] = compte.get('levés à durée utile (écart voulu)', 0) + voulus
             qc = forme(cotes[1].caster.bilan())
             for x in er:
                 compte[NOMS[x[0]]] = compte.get(NOMS[x[0]], 0) + 1
