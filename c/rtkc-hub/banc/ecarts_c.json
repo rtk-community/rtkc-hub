@@ -340,6 +340,54 @@
    },
    "raison": "alerte à acquitter, telle que le hub la connaît, rendue à l'équipe avec la proposition (src/routes_agent.c, docs/hub-c/assistant-ia.md, « Une proposition n'est décidée qu'une fois ») : le Rust ne rendait que son numéro. Valeur exacte ; seulement la troisième proposition du scénario « agents »",
    "commit": "0b205fd6"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending",
+   "valeur": 100,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending_per_ip",
+   "valeur": 3,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_observed",
+   "valeur": 10,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending",
+   "valeur": 100,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending_per_ip",
+   "valeur": 3,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_observed",
+   "valeur": 10,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
   }
  ],
  "reponses": [
@@ -482,34 +530,16 @@
    "remplacements": [
     {
      "rust": "plafond du jour : de 1 à 50 bases",
-     "c": "plafond du jour : de 1 à 10 bases",
+     "c": "plafond du jour : de 1 à 500 bases",
      "fois": 1
     }
    ],
-   "raison": "Le message indique la borne effective de la validation automatique.",
+   "raison": "Le message indique la borne de la validation automatique, réglable plus haut pour un grand réseau.",
    "scenarios": [
     "appairage"
    ],
    "decision": "Contrat 20, liaison des Stations sans saisie de code.",
-   "commit": "6b6f01b"
-  },
-  {
-   "requetes": [
-    "réglage : adresse 11"
-   ],
-   "remplacements": [
-    {
-     "rust": "plafond par adresse : de 1 à 10 bases",
-     "c": "plafond par adresse : de 1 à 3 bases",
-     "fois": 1
-    }
-   ],
-   "raison": "Le message indique la borne effective de la validation automatique.",
-   "scenarios": [
-    "appairage"
-   ],
-   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
-   "commit": "6b6f01b"
+   "commit": "401c77d7"
   },
   {
    "requetes": [
