@@ -2172,5 +2172,12 @@
    "raison": "le flux d’éphémérides du hub porte la marque no-near : NEAR ne le choisit plus comme une base (src/castercfg.c)",
    "commit": "b5bc5502"
   }
+ ],
+ "date_ppk": [
+  {
+   "scenarios": ["rovers_ppk"],
+   "raison": "un calcul PPK dit la date du journal et d'où il la tient (summary.date ; mention au bout d'une erreur) : le Rust le place sans le dire dans la semaine la plus proche d'aujourd'hui. Seule une date lue dans le journal et égale à la première mesure du bilan est mise de côté",
+   "commit": "8f0ca242"
+  }
  ]
 }

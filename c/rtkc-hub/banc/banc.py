@@ -1755,6 +1755,8 @@ def regles():
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
     rg['ecarts_c_lignes_ajoutees_tous'] = ec.get('lignes_ajoutees', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
+    # Date du journal annoncée par les calculs PPK du hub C.
+    rg['ecarts_c_date_ppk_tous'] = ec.get('date_ppk', [])
     return rg
 
 
@@ -1928,6 +1930,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
                                       if nom in e.get('scenarios', ())]
+    rg['ecarts_c_date_ppk'] = [e for e in rg.get('ecarts_c_date_ppk_tous', ()) if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -1957,7 +1960,7 @@ def ecarts_c_scenarios_inconnus(rg):
     noms = {f.stem for f in SCENARIOS.glob('*.json')}
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
-        + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
+        + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_date_ppk_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_commandes_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
@@ -3319,6 +3322,59 @@ def ecart_c_textes_rust(rg, base):
     return out, fautes
 
 
+DATE_PPK = re.compile(r'"date": ?\{"source": ?"journal", ?"start_utc": ?"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\.000Z"\}, ?')
+SANS_EPOQUE_PPK = re.compile(r'aucune époque résolue \(journal du \d{4}-\d\d-\d\d, date lue dans le journal\)')
+
+
+def sans_date_ppk(texte):
+    """Texte sans la date annoncée par un calcul PPK du C (bilan ou erreur), et les dates retirées."""
+    dates = DATE_PPK.findall(texte)
+    neuf, n = SANS_EPOQUE_PPK.subn('aucune époque résolue : ', DATE_PPK.sub('', texte))
+    return neuf, dates, n
+
+
+def ecart_c_date_ppk(rep, req, rg):
+    """Calcul PPK du hub C (ecarts_c.json, `date_ppk`) : la date du journal, lue dans ses propres
+    messages et égale à la première mesure du bilan (first_unix), est retirée de la réponse ; dans
+    l'erreur « aucune époque résolue », la mention de la date aussi. Toute autre forme (date supposée,
+    autre instant) reste un écart. Rend ce qui a été retiré."""
+    corps = rep.get('corps')
+    if not rg.get('ecarts_c_date_ppk') or not isinstance(corps, dict) or '/api/v1/rover/ppk' not in req.get('chemin', ''):
+        return []
+    neuf, dates, n = sans_date_ppk(json.dumps(corps, ensure_ascii=False))
+    bilan = corps.get('summary')
+    if dates:
+        debut = bilan.get('first_unix') if isinstance(bilan, dict) else None
+        if not isinstance(debut, (int, float)) or \
+                horloge.datetime.fromtimestamp(debut, horloge.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S') != dates[0]:
+            return []
+    if not dates and not n:
+        return []
+    rep['corps'] = json.loads(neuf)
+    if 'texte' in rep:
+        rep['texte'] = sans_date_ppk(rep['texte'])[0]
+    rg['date_ppk_vue'] = True
+    return [f'date du journal ({dates[0] if dates else "dans l’erreur"})']
+
+
+def ecart_c_date_ppk_base(rg, base):
+    """Même date dans la table ppk_jobs du C. Rend (relevé, écarts) : déclaration sans effet, écart."""
+    if not rg.get('ecarts_c_date_ppk') or not isinstance(base, dict):
+        return base, []
+    out = dict(base)
+    vues = 0
+    lignes = []
+    for l in out.get('ppk_jobs', []):
+        neuf, dates, n = sans_date_ppk(l)
+        vues += len(dates) + n
+        lignes.append(neuf)
+    out['ppk_jobs'] = sorted(lignes)
+    if vues and rg.get('date_ppk_vue'):
+        print(f'  écart voulu déclaré, table ppk_jobs : date du journal mise de côté sur {vues} ligne(s) (date_ppk de ecarts_c.json)')
+        return out, []
+    return out, ['déclaration sans effet : date du journal d’un calcul PPK (date_ppk de ecarts_c.json)']
+
+
 def ecart_c_fichiers_caster(rg, fichiers):
     """Fin de ligne que le hub C ajoute à un fichier du caster, voulue (ecarts_c.json, rubrique
     « fichiers_caster ») : ajoutée à la seule ligne décrite du relevé du Rust, puis comparée."""
@@ -4636,6 +4692,8 @@ def un_scenario(st, args, n, f, rg):
                 if not h.rust:
                     for d in ecart_c_champs(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : champ {d} propre au C mis de côté (ecarts_c.json)')
+                    for d in ecart_c_date_ppk(reps[-1], req, rg):
+                        print(f'  écart voulu déclaré, requête {i + 1} : {d} propre au C mise de côté (ecarts_c.json)')
                     for d in ecart_c_elements(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : liste {d} propre au C mis de côté (ecarts_c.json)')
                     for d in ecart_c_scores(reps[-1], req, rg):
@@ -4968,6 +5026,8 @@ def un_scenario(st, args, n, f, rg):
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt
+            c_apres, erreurs_ppk = ecart_c_date_ppk_base(rg, c_apres)
+            rapport['ecarts'] += erreurs_ppk
             ref_apres, erreurs_aj = ecart_c_lignes_ajoutees(rg, ref_apres)
             rapport['ecarts'] += erreurs_aj
             ref_apres = reference_rinex(rg, scen, ref_apres)
