@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Fonctions pures communes au levé absolu et au PPP en direct, sans base de données ni réseau. Le hub et la
- * Station compilent ce fichier tel quel, avec text.c et buf.c. Chaque fonction
+ * Station compilent ce fichier tel quel (docs/hub-c/leve-partage.md). Chaque fonction
  * porte le nom de la fonction Rust qu'elle reproduit.
  */
 #ifndef MH_LEVE_OUTILS_H
