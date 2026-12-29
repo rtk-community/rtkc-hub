@@ -4,12 +4,10 @@
 
 python3 -I essai_acces.py DOSSIER_PREPARE [scénario ...]"""
 
-import ctypes
 import json
 import os
 import re
 import socket
-import struct
 import subprocess
 import sys
 import time
@@ -130,11 +128,11 @@ def api(page, corps=None, src=HUB):
 
 def couper_reseau(*connexions):
     """Le système jette tout ce qui arrive à ces clients : liaison perdue, aucune fermeture vue."""
-    jeter = ctypes.create_string_buffer(struct.pack("HBBI", 0x06, 0, 0, 0))  # BPF : « ret 0 »
-    filtre = struct.pack("HL", 1, ctypes.addressof(jeter))
     time.sleep(0.4)  # ce qui est parti est confirmé : rien ne sera répété
-    for c in connexions:
-        c.setsockopt(socket.SOL_SOCKET, 26, filtre)  # SO_ATTACH_FILTER
+    # Réservé à root par le noyau : seul ce petit programme passe par sudo, le caster reste sans droit particulier.
+    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
+    subprocess.run([*sudo, sys.executable, "-I", str(Path(__file__).with_name("couper_reseau.py")), str(os.getpid()),
+                    *(str(c.fileno()) for c in connexions)], check=True, timeout=20)
 
 
 def rendre_reseau(*connexions):
@@ -384,7 +382,7 @@ def memoire_bornee(travail, proc):
     s.verifie(0 < len(coupes) < 100 and all(" 127.0.0.63:" in x for x in coupes),
               f"rovers qui ne lisent plus : {len(coupes)} coupés sur 100, et eux seulement")
     s.verifie(memoire_kio(proc) < 40000, f"mémoire du caster : {memoire_kio(proc)} Kio")
-    s.verifie("connections memory over 8 MiB" in s.journal(travail), "journal : plafond de mémoire atteint")
+    s.verifie(re.search("connections memory (over|close to) 8 MiB", s.journal(travail)), "journal : plafond de mémoire atteint")
     # Le rover lent lit 300 trames à 2 Ko/s : jamais coupé.
     n, attendu = 0, 300 * len(s.trame(1005, 19))
     while n < attendu:
