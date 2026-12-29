@@ -50,6 +50,7 @@ typedef struct mh_ssr_task {
 	int64_t tour_connexion;
 	unsigned perimees, indisponibles;
 	bool perimee; /* réservée à la boucle de supervision */
+	int64_t lente_ms; /* idem : dernière fois où ses horloges arrivaient trop lentement (0 : jamais, ou périmées) */
 	const mh_ssr_ctx *ctx;
 	struct mh_ssr_task *next;
 } mh_ssr_task;

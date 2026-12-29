@@ -53,6 +53,10 @@
 - Bases. Une nouvelle inscription reste en observation avant diffusion. L’accord donné dans Appairages permet la mise en service à réception d’une position RTCM 1005 ou 1006 récente et cohérente. La table NTRIP conserve le nom technique avec la mention « Observation » et des coordonnées neutres.
 - Stations. La révocation explicite retire aussi la reprise de la liaison. La mise à jour conserve le choix d’administration et privilégie l’adresse locale quand le port des Stations reste local.
 - NEAR ne choisit plus le flux d’éphémérides du hub comme une base. Ce flux reste lisible par son nom.
+- SSR. Le flux combiné et les sources IGS SSR (4076) suivent la norme IGS SSR 1.00 à la lettre. Le Hub accepte les sources qui envoient orbites et horloges à part. Les récepteurs lisent le bon IOD, le bon fournisseur et le bon signal pour chaque biais, dont L2C. Rien à changer dans les réglages.
+- SSR. BeiDou : les corrections IGS SSR désignent l’éphéméride par son heure de référence, comme la norme le demande, à la lecture et à la publication. Un satellite dont l’éphéméride ne peut pas être désignée ainsi n’est pas publié.
+- SSR. Quand les corrections d’une source se figent, la source de secours prend le relais sans interruption du flux combiné. Une source trop lente ne fait plus d’aller-retour.
+- SSR. Les corrections sont datées juste aux cadences de 1 s et à celles que la norme n’a pas, comme 7 s.
 - NEAR et SSR. L’avance du fichier est lue au démarrage. La distance affichée peut être enregistrée après un changement de configuration. Les alertes des groupes SSR retirés se ferment au rechargement.
 - Montages. Le Hub signale les noms indisponibles, distingue un relais absent d’un changement enregistré et permet d’annuler une validation automatique expirée. Une base archivée ou en quarantaine reste dans cet état.
 - VBS et météo. Une couverture incomplète conserve la carte précédente. Le calcul se limite aux alentours des bases. Les mesures d’ionosphère suivent le temps GPS, les grilles d’altitude et la durée des appels météo sont contrôlées.

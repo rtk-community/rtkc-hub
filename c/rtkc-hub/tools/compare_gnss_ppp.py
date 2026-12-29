@@ -46,6 +46,8 @@ sys.path.insert(0, str(ICI))
 import compare_survey as cs  # noqa: E402
 from compare_gnss_sim import agent_du_releve, entrees_du_releve, nom_du_releve  # noqa: E402
 from rust_fige import Gel, cle_cas, forme, sans_racine  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'c_port' / 'tools'))
+import corpus_igs_norme as igs  # noqa: E402
 
 PORT = 18574
 DATE_PGM = re.compile(rb'^.{60}PGM / RUN BY / DATE *$', re.M)
@@ -512,6 +514,8 @@ def main():
             base, rover, duree = paire(sim, racine, rnd, k)
             if gel and not gel.enregistrer:
                 entrees_du_releve([base, rover])
+                for j in (base, rover):     # orbites IGS SSR dans la disposition du Rust, que ces commandes ne lisent pas
+                    (j / 'sim.rtcm').write_bytes(igs.trames((j / 'sim.rtcm').read_bytes(), retour=True))
             atx = cs.antex(racine / f'atx{k}', rnd)
             cas_convert(banc, rnd, base / 'sim.rtcm', racine)
             cas_ppk(banc, rnd, base, rover, duree, atx)

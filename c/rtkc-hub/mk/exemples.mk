@@ -114,8 +114,9 @@ check-diag: $(B)/ex-diag-ar-san $(B)/ex-diag-base-nulle-san
 	$(B)/ex-diag-base-nulle-san $(B)/check-diag/vide $(B)/check-diag/vide 1,2,3 0 > $(B)/check-diag/out
 	@echo "check-diag : 6 vérifications, 0 échec"
 valgrind: valgrind-diag
-valgrind-diag: $(B)/ex-diag-ar-vg $(B)/ex-diag-base-nulle-vg $(B)/mh-gnss-sim-san
-	$(PYTHON) -I tools/compare_diag.py --gnss-sim $(B)/mh-gnss-sim-san --ar-rust $(EX_DIAG_AR) --ar-c $(B)/ex-diag-ar-vg \
+# Flux simulés aux conventions SSR du Rust, comme au gel (mk/ssr.mk).
+valgrind-diag: $(B)/ex-diag-ar-vg $(B)/ex-diag-base-nulle-vg conventions-rust
+	$(PYTHON) -I tools/compare_diag.py --gnss-sim $(CONV_RUST_BIN)/mh-gnss-sim-san --ar-rust $(EX_DIAG_AR) --ar-c $(B)/ex-diag-ar-vg \
 	  --bn-rust $(EX_DIAG_BN) --bn-c $(B)/ex-diag-base-nulle-vg --cas 20 --jeux 2 --cas-bn 12 --paires 2 --valgrind --gel $@
 compare-diag: $(B)/ex-diag-ar $(B)/ex-diag-base-nulle
 	$(PYTHON) -I tools/compare_diag.py --gnss-sim $(ORACLE_GNSS) --ar-rust $(EX_DIAG_AR) --ar-c $(B)/ex-diag-ar \
