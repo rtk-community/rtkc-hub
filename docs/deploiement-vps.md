@@ -138,7 +138,7 @@ construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
      serveur`, puis `http://127.0.0.1:8080/`), ou par WireGuard. Le port 8443 (HTTPS des stations)
      reste publié, mais `HUB_TLS_ADMIN=vpn` y refuse la connexion des comptes et toute route
      d'administration hors du tunnel WireGuard et de la boucle locale (403) : depuis internet,
-     seules les stations, les Decipede et les routes publiques y répondent ;
+     seules les stations, les Decipede (si le hub a un jeton de réseau) et les routes publiques y répondent ;
    - `--nom-ntrip=NOM --nom-api=NOM --courriel-acme=ADRESSE` : **frontal public** (contrat des
      rovers R12, profil compose `public`, `deploy/frontal/`). Prérequis : deux noms DNS (par
      exemple `caster.exemple.fr` et `api.exemple.fr`) qui pointent déjà sur le serveur.

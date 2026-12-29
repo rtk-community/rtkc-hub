@@ -181,6 +181,7 @@ Rien de ceci ne s'allume tout seul après l'installation :
 - **Station virtuelle VBS** (`VBS_ENABLE=0`).
 - **Mise à jour à distance du firmware des récepteurs** (tant que `HUB_RECEIVER_FIRMWARE=on`
   n'est pas dans `.env`).
+- **Configuration des Decipede par le hub** (`HUB_DECIPEDE`) : une Decipede se branche comme une base NTRIP ordinaire.
 - **Copie chiffrée** : inactive tant que `data/backup/recipients.txt` n'existe pas.
 - **Envois d'alertes** par courriel, Telegram ou webhook : vides tant que vous ne les réglez pas.
 - **« Demander à l’assistant IA »** : inactif sans clé d'API.

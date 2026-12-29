@@ -78,6 +78,9 @@ x-hub-env: &hub-env
   SERVICE_PROBE_RESOLVE_AFTER: ${SERVICE_PROBE_RESOLVE_AFTER:-2}
   # Firmware des récepteurs sur ordre du hub (contrat 18) : fermé par défaut ; « on » pour l'ouvrir.
   HUB_RECEIVER_FIRMWARE: ${HUB_RECEIVER_FIRMWARE:-off}
+  # Configuration des Decipede par le hub (contrat 16) : éteinte par défaut ; « on » permet de créer un
+  # jeton de réseau. Un jeton déjà créé continue de marcher dans les deux cas.
+  HUB_DECIPEDE: ${HUB_DECIPEDE:-off}
   WG_ENABLE: ${WG_ENABLE:-0}
   WG_DIR: /var/lib/hub/wireguard
   WG_ENDPOINT: ${WG_ENDPOINT:-}

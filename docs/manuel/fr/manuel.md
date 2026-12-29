@@ -168,6 +168,7 @@ courriel), Diagnostics de la Station.
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
 | `HUB_ARCHIVE_DAYS` | archive des flux des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **éteinte** (environ 145 Mo par base et par jour) |
+| `HUB_DECIPEDE` | configuration et télémétrie des Decipede par le hub : `off` (défaut, pas encore proposées) ou `on` (voir [Brancher une Decipede](#decipede)) |
 
 ---
 
@@ -178,7 +179,7 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
 
 - **Navigation** : sept groupes en haut, et sous eux les pages du groupe ouvert :
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
-  Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
+  Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
   (Alertes, Rapports, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
   SSR et PPP, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Pages publiques, Disques,
   Comptes, Assistant IA). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
@@ -219,6 +220,18 @@ depuis le caster amont), **distante** (caster externe lu par le hub).
 Le mot de passe NTRIP de la source est **affiché une seule fois**. Dans RTKBase, « NTRIP A » :
 caster = adresse du hub (ou `10.88.0.1` par le VPN), port 2101, ce point de montage et ce mot de
 passe.
+
+<a id="decipede"></a>
+### Brancher une Decipede
+
+- **En base** : comme une base NTRIP ordinaire. Créez la base (**Nouvelle base**), puis donnez à la Decipede l'adresse
+  du caster, le port, le point de montage et les identifiants, par la configuration signée de son propre réseau.
+- **En rover** : comme un rover NTRIP ordinaire, avec l'adresse du caster, un point de montage et, si la base en
+  demande un, un compte NTRIP.
+
+La configuration et la télémétrie des Decipede par le hub ne sont pas encore proposées : la page **Bases › Decipede**
+n'est pas au menu. Un hub qui a déjà un jeton de réseau Decipede garde cette page et tout ce qu'elle fait. Si vous
+retirez ce jeton, le hub n'en crée un autre que si `HUB_DECIPEDE=on` est dans `.env`.
 
 ### Relier une nouvelle base : appairage (11/11)
 

@@ -161,6 +161,7 @@ Source : `deploy/install.sh` (chien de garde, synchronisation horaire), `docker-
 - **Archive des flux des bases** (`HUB_ARCHIVE_DAYS=0`) : pas de RINEX ni de post-traitement pour
   les rovers.
 - **Firmware des récepteurs à distance** (`HUB_RECEIVER_FIRMWARE`).
+- **Configuration des Decipede par le hub** (`HUB_DECIPEDE`) : une Decipede se branche comme une base NTRIP ordinaire.
 - **Copie chiffrée** : inactive sans `data/backup/recipients.txt`.
 - **Envois d'alertes** (courriel, Telegram, webhook) et **« Demander à l’assistant IA »** (sans clé
   d'API).

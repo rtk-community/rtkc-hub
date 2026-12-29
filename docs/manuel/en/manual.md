@@ -167,6 +167,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
 | `HUB_ARCHIVE_DAYS` | archive of the bases' streams, for the rovers' RINEX and PPK; default: 0, meaning **off** (about 145 MB per base per day) |
+| `HUB_DECIPEDE` | configuration and telemetry of Decipede units by the hub: `off` (default, not offered yet) or `on` (see [Connecting a Decipede](#decipede)) |
 
 ---
 
@@ -177,7 +178,7 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
 
 - **Navigation**: seven groups at the top, and below them the pages of the open group:
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
-  Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
+  Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
   (Alerts, Reports, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
   SSR and PPP, Weather and ionosphere) · **System** (Server, Updates, Public casters, Public pages, Disks, Accounts, AI assistant).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
@@ -218,6 +219,18 @@ from the upstream caster), **remote** (external caster read by the hub).
 The NTRIP source password is **displayed only once**. In RTKBase, "NTRIP A":
 caster = hub address (or `10.88.0.1` through the VPN), port 2101, this mountpoint and this
 password.
+
+<a id="decipede"></a>
+### Connecting a Decipede
+
+- **As a base**: like any NTRIP base. Create the base (**New base**), then give the Decipede the caster address, the
+  port, the mountpoint and the credentials, through the signed configuration of its own network.
+- **As a rover**: like any NTRIP rover, with the caster address, a mountpoint and, if the base requires one, an NTRIP
+  account.
+
+Configuration and telemetry of Decipede units by the hub are not offered yet: the **Bases › Decipede** page is not in
+the menu. A hub that already has a Decipede network token keeps this page and everything it does. If you remove that
+token, the hub creates another one only if `HUB_DECIPEDE=on` is in `.env`.
 
 ### Linking a new base: pairing (11/11)
 
