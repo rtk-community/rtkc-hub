@@ -1795,6 +1795,15 @@
   ],
   "decision": "La durée est estimée au pas de 30 secondes et plafonnée par la fenêtre. La dernière précision flottante ne décrit pas une moyenne fixée."
  },
+ "antennes_satellite": {
+  "raison": "le calcul du C ajoute la variation du centre de phase des antennes de satellite donnée par la table ANTEX (c_port/engine/src/ge_products.c, docs/moteur.md « Antennes de satellite ») ; le Rust ne lit que le décalage fixe et rend une hauteur trop basse. Seulement avec des orbites précises et une table qui donne une variation non nulle : sans elle, tout reste comparé au bit près. Vérifié des deux côtés par tools/compare_survey.py (antennes_satellite), rien n'est mis de côté. Aucun calcul des autres comparaisons, des gels ni des scénarios du banc ne reçoit d'antenne de satellite.",
+  "commit": "bc40d048",
+  "commandes": [
+   "post",
+   "survey"
+  ],
+  "ecart_max_m": 0.1
+ },
  "scores": [
   {
    "methode": "GET",
