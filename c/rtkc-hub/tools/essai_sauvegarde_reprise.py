@@ -26,7 +26,7 @@ def interrompre(hub, phase):
     shell, code = script.read_text(), agent.read_text()
     pause = """python3 -c 'import pathlib,time; pathlib.Path("suspendu").touch(); time.sleep(120)'"""
     if phase == 'arret':
-        script.write_text(shell.replace('docker compose stop $SVC\n', 'docker compose stop $SVC\n' + pause + '\n'))
+        script.write_text(shell.replace('docker compose $PROFIL stop $SVC\n', 'docker compose $PROFIL stop $SVC\n' + pause + '\n'))
     elif phase == 'pose':
         code_pause = """os.replace(tmp, p)
         if p.name == '.env' and p.parent.resolve() == HUB:

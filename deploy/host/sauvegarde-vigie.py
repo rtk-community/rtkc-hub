@@ -705,7 +705,9 @@ OBSERVATION = 10
 
 
 def relancer(services):
-    commande(COMPOSE + ['up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', *services])
+    # Le moteur du VBS a son propre profil, hors de COMPOSE_PROFILES.
+    profil = ['--profile', 'vbs-moteur'] if 'vbsd' in services else []
+    commande(COMPOSE + profil + ['up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', *services])
     if 'caster' in services:
         # Sans contrôle de santé, Docker le dit prêt dès son lancement, même s'il s'arrête aussitôt.
         lecture = ['docker', 'inspect', '-f', '{{.State.Status}} {{.RestartCount}} {{.State.StartedAt}}',
