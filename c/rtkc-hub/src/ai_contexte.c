@@ -132,10 +132,19 @@ static size_t ipv4(const char *s, size_t n, size_t i, bool libre)
 	return j - i;
 }
 
+/* Fin du port (« :2101 ») écrit en u[j], ou j. */
+static size_t port(const unsigned char *u, size_t n, size_t j)
+{
+	size_t k = j + 1;
+	while (k < n && k - j <= 5 && chiffre(u[k]))
+		k++;
+	return j < n && u[j] == ':' && k > j + 1 && (k == n || (!alnum(u[k]) && u[k] != ':' && u[k] != '_')) ? k : j;
+}
+
 /* Adresse IPv6 (ou adresse matérielle « aa:bb:… ») commençant en s[i] : longueur, ou 0. Au moins
  * deux « : », des groupes de 4 chiffres hexadécimaux au plus, et « :: » ou une lettre a-f : une
  * heure « 12:34:56 » ou un chemin « hub::erreur » ne sont pas pris. La forme abrégée de
- * mh_ip_tronquee (« a:b:c::x ») est prise aussi. */
+ * mh_ip_tronquee (« a:b:c::x ») est prise aussi, comme une IPv4 à la fin (« ::ffff:a.b.c.d »), avec son port. */
 static size_t ipv6(const char *s, size_t n, size_t i, bool libre)
 {
 	const unsigned char *u = (const unsigned char *)s;
@@ -157,16 +166,35 @@ static size_t ipv6(const char *s, size_t n, size_t i, bool libre)
 		}
 		j++;
 	}
-	if (j < n && u[j] == 'x' && double_colon && u[j - 1] == ':' && u[j - 2] == ':')
+	/* fin en IPv4, entière, abrégée (« .x ») ou incomplète : « ::ffff:192.0.2.1 » */
+	bool v4 = false;
+	while (j + 1 < n && u[j] == '.' && groupe && (chiffre(u[j + 1]) || (v4 && u[j + 1] == 'x'))) {
+		v4 = true;
+		for (j += 2; j < n && chiffre(u[j]); j++)
+			;
+	}
+	if (!v4 && j < n && u[j] == 'x' && double_colon && u[j - 1] == ':' && u[j - 2] == ':')
 		j++;
 	if (j < n && (alnum(u[j]) || u[j] == '_'))
 		return 0;
-	if (colons < 2 || chiffres < (double_colon ? 1u : 2u) || !(lettre || double_colon))
+	/* huit groupes, dont deux pour l'IPv4 finale : une adresse entière, même toute en chiffres */
+	bool entiere = colons == (v4 ? 6u : 7u);
+	if (colons < 2 || chiffres < (double_colon ? 1u : 2u) || !(lettre || double_colon || entiere))
 		return 0;
+	if (v4)
+		return port(u, n, j) - i;
 	/* un « : » seul à la fin n'en fait pas partie (« fe80::1: ») */
 	if (u[j - 1] == ':' && !(j - i >= 2 && u[j - 2] == ':'))
 		j--;
 	return j - i;
+}
+
+/* Adresse IPv6 entre crochets, avec ou sans port (« [2001:db8::1]:2101 »), en s[i] : longueur, ou 0. */
+static size_t ipv6_crochets(const char *s, size_t n, size_t i)
+{
+	const unsigned char *u = (const unsigned char *)s;
+	size_t l = u[i] == '[' && i + 1 < n ? ipv6(s, n, i + 1, true) : 0;
+	return l && i + 1 + l < n && u[i + 1 + l] == ']' ? port(u, n, i + l + 2) - i : 0;
 }
 
 /* Une passe : chaque adresse ou courriel du texte remplacé. */
@@ -197,7 +225,7 @@ static char *passe(const char *s, size_t n, size_t *out_len, mh_ai_retraits *r)
 			k += sizeof COURRIEL - 1;
 			if (r)
 				r->courriels++;
-		} else if ((l = ipv6(s, n, i, libre)) > 0) {
+		} else if ((l = ipv6_crochets(s, n, i)) > 0 || (l = ipv6(s, n, i, libre)) > 0) {
 			memcpy(o + k, IP, sizeof IP - 1);
 			k += sizeof IP - 1;
 			if (r)
@@ -317,13 +345,18 @@ static int chaine(json_t *v, mh_ai_retraits *r)
 	return rc;
 }
 
-bool mh_ai_alerte_ecartee(const char *cle)
+/* « agent:proposal: » : alerte née d'une proposition d'IA (routes_agent.c). Son texte reprend le nom du compte IA
+ * et le titre qu'il a écrit : une IA ne lit pas ce qu'une autre a écrit. */
+const char *const MH_AI_ALERTES_CLES[] = {"securite:", "pairing:", "pairing-auto:", "network:adopt:", "agent:proposal:", nullptr};
+const char *const MH_AI_ALERTES_SOURCES[] = {"securite", "pairing", "ia", nullptr};
+
+bool mh_ai_alerte_ecartee(const char *cle, const char *source)
 {
-	/* « agent:proposal: » : alerte née d'une proposition d'IA (routes_agent.c). Son texte reprend le
-	 * nom du compte IA et le titre qu'il a écrit : une IA ne lit pas ce qu'une autre a écrit. */
-	static const char *const DEBUTS[] = {"securite:", "pairing:", "pairing-auto:", "network:adopt:", "agent:proposal:"};
-	for (size_t i = 0; cle && i < sizeof DEBUTS / sizeof DEBUTS[0]; i++)
-		if (!strncmp(cle, DEBUTS[i], strlen(DEBUTS[i])))
+	for (size_t i = 0; cle && MH_AI_ALERTES_CLES[i]; i++)
+		if (!strncmp(cle, MH_AI_ALERTES_CLES[i], strlen(MH_AI_ALERTES_CLES[i])))
+			return true;
+	for (size_t i = 0; source && MH_AI_ALERTES_SOURCES[i]; i++)
+		if (!strcmp(source, MH_AI_ALERTES_SOURCES[i]))
 			return true;
 	return false;
 }
@@ -332,8 +365,7 @@ bool mh_ai_alerte_ecartee(const char *cle)
 static bool alerte_ecartee(const json_t *x)
 {
 	const char *s = json_string_value(json_object_get(x, "source"));
-	return (s && (!strcmp(s, "securite") || !strcmp(s, "pairing") || !strcmp(s, "ia"))) ||
-	       (s && mh_ai_alerte_ecartee(json_string_value(json_object_get(x, "key"))));
+	return s && mh_ai_alerte_ecartee(json_string_value(json_object_get(x, "key")), s);
 }
 
 static int proteger(json_t *v, mh_ai_retraits *r, int prof)

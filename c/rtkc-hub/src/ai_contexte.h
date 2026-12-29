@@ -58,7 +58,7 @@ typedef struct {
 
 /* Version des règles de protection : à augmenter quand elles changent. Un aperçu n'est envoyé qu'avec les
  * règles sous lesquelles il a été préparé (routes_agent.c). */
-#define MH_AI_PROTECTION_VERSION 4
+#define MH_AI_PROTECTION_VERSION 5
 
 /* Arrondi des positions : au dixième de degré. */
 #define MH_AI_DIXIEMES 10.0
@@ -80,8 +80,12 @@ NODISCARD char *mh_ai_texte_proteger(const char *s, size_t n, size_t *out_len, m
  * Mêmes retours que mh_ai_texte_proteger. */
 NODISCARD char *mh_ai_question_proteger(const char *s, size_t n, size_t max, size_t *out_len, mh_ai_retraits *r, bool *coupee);
 
-/* Alerte qui ne sort pas du tout, d'après sa clé (alerts.key). */
-bool mh_ai_alerte_ecartee(const char *cle);
+/* Débuts de clé et sources des alertes qui ne sortent pas (listes finies par nullptr). */
+extern const char *const MH_AI_ALERTES_CLES[];
+extern const char *const MH_AI_ALERTES_SOURCES[];
+
+/* Alerte qui ne sort pas du tout, d'après sa clé (alerts.key) ou sa source (alerts.source). */
+bool mh_ai_alerte_ecartee(const char *cle, const char *source);
 
 /* Réponse JSON d'un compte IA (jeton ai1), appelée par mh_resp_json : même protection, et sans la
  * carte des rovers. 0, ou -1 (la réponse ne doit alors pas partir). */

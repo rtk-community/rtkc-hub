@@ -342,6 +342,16 @@ function ok(cond, quoi) { n++; assert(cond, quoi); console.log('ok    ' + quoi);
     await attendre(prop('Note à refuser'), 'refusée');
     ok((await prop('').count()) === 2, 'propositions acceptée et refusée, relues avec « toutes »');
     ok((await ext.locator('[data-ia-ajout]').count()) === 0, 'une note n’est pas un message : aucune mention annoncée');
+    // Alerte à acquitter : niveau, base et texte viennent du hub, quel que soit le titre de la proposition.
+    const alerte = (await api(p, 'GET', '/api/v1/alerts?open=true&limit=2000')).j.find((x) => x.key === 'essai:acquitter');
+    assert.equal((await api(p, 'POST', '/api/v1/agent/proposals', { kind: 'ack_alert', title: 'Un autre titre', rationale: 'Raison de l’essai.', params: { alert_id: alerte.id } }, jeton)).s, 200);
+    await p.reload({ waitUntil: 'networkidle' });
+    await attendre(prop('Un autre titre'), `Action proposée : acquitter une alerte n° ${alerte.id} · critique · ${a.base} : « ${alerte.message} »`);
+    ok(true, 'alerte à acquitter : la page montre son niveau, sa base et son texte');
+    await capture(p, 'alerte-a-acquitter');
+    await prop('Un autre titre').getByRole('button', { name: 'Approuver et exécuter' }).click();
+    await attendre(ext, 'Proposition traitée.');
+    ok((await api(p, 'GET', '/api/v1/alerts?open=true&limit=2000')).j.find((x) => x.id === alerte.id).acked_by !== null, 'approuvé : l’alerte est acquittée');
     // Message à une Station : proposé par une IA, il part avec la mention annoncée ; écrit à la main, sans.
     const TEXTE = 'Vérifiez le câble de l’antenne.';
     assert.equal((await api(p, 'POST', '/api/v1/agent/proposals', { kind: 'station_message', mountpoint: a.base, title: 'Message à la Station',
@@ -364,10 +374,29 @@ function ok(cond, quoi) { n++; assert(cond, quoi); console.log('ok    ' + quoi);
     ok(JSON.stringify((await partis())[0]) === JSON.stringify(TEXTE) && (await partis()).length === 2, 'écrit à la main sur la fiche de la base : le même texte part sans mention');
     await p.goto(HUB + '/vigie/agents.html#exterieures', { waitUntil: 'networkidle' });
     await ext.waitFor();
+    assert.equal((await api(p, 'POST', '/api/v1/agent/proposals', { kind: 'note', title: 'Note laissée en attente', rationale: 'Raison de l’essai.' }, jeton)).s, 200);
     await m.getByRole('button', { name: 'Révoquer un compte IA' }).click();
     await p.locator('.dlg').getByRole('button', { name: 'Révoquer' }).click();
     await attendre(ext, 'Compte IA révoqué.');
     await attendre(ext, 'Aucun compte IA.');
+    // Proposition périmée : la date et la raison, sans « par » personne, dans les deux langues.
+    const perimee = async (lg, filtre) => {
+      const l = p.locator('[data-lang]:not([hidden]) main #exterieures');
+      if (await l.locator('#ag-filtre').inputValue() !== '') await l.locator('#ag-filtre').selectOption('');
+      const x = l.locator('#ag-props [data-id]').filter({ hasText: 'Note laissée en attente' });
+      await attendre(x, filtre);
+      return !/ par —| by —/.test(await x.innerText());
+    };
+    ok(await perimee('fr', ' : compte IA échu ou retiré'), 'proposition périmée avec son compte : la date et la raison');
+    await p.route('**/api/v1/agent/proposals*', async (rt) => {
+      const rep = await rt.fetch(), j = await rep.json();
+      j.proposals.forEach((x) => { if (x.status === 'expired') x.decision_note = null; });
+      await rt.fulfill({ response: rep, json: j });
+    });
+    await p.reload({ waitUntil: 'networkidle' });
+    await ext.waitFor();
+    ok(await perimee('fr', ' : plus de 7 jours sans réponse'), 'proposition périmée après 7 jours : la date et la raison');
+    await p.unroute('**/api/v1/agent/proposals*');
     ok((await api(p, 'GET', '/api/v1/agent/proposals', null, jeton)).s === 401, 'compte IA créé puis révoqué ; son jeton ne sert plus');
     ok((await m.innerText()).includes('Toujours en marche, sans IA, sans clé et sans coût : ce sont des règles fixes du hub. Rien à activer.'), 'surveillance interne : montrée pour ce qu’elle est');
     ok((await m.locator('section', { hasText: 'Surveillance automatique du hub (sans IA)' }).count()) >= 1 && !(await m.innerText()).includes('sans IA extérieure'), 'surveillance interne : le titre dit « sans IA »');
@@ -400,6 +429,10 @@ function ok(cond, quoi) { n++; assert(cond, quoi); console.log('ok    ' + quoi);
     ok(!/whatever its brand/.test(extEn) && !/[éèàùç]|\bIA\b/.test(await op.m.locator('#ia-familles').innerText()) && extEn.includes('No AI has been tried for real with this hub yet.')
       && (await op.m.locator('#ia-familles tbody tr').allInnerTexts()).filter((l) => l.includes('not tried')).length === 5
       && (await op.m.innerText()).includes('The hub’s automatic monitoring (no AI)'), 'anglais : même tableau « not tried », surveillance « no AI »');
+    await op.m.locator('#ag-filtre').selectOption('');
+    const enPerimee = op.m.locator('#ag-props [data-id]').filter({ hasText: 'Note laissée en attente' });
+    await attendre(enPerimee, ': AI account expired or revoked');
+    ok(!/ by —|échu/.test(await enPerimee.innerText()), 'anglais : proposition périmée, raison traduite');
     ok((await op.m.locator('#ia-garde-txt').innerText()).endsWith('This text is erased after 7 days.') && (await op.m.locator('#ia-garde, #ia-garde-ok').count()) === 0
       && /Fingerprint of the summary sent \(SHA-256\): [0-9a-f]{64}/.test(await op.m.locator('#ia-question').innerText()),
       'opérateur, en anglais : durée gardée lue, non réglable ; empreinte du résumé envoyé');

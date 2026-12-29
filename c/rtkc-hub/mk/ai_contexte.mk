@@ -62,3 +62,10 @@ essai-ia-conservation: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
 check: essai-ia-mention
 essai-ia-mention: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ia_mention.py --c $(B)/mh-backoffice-san
+
+# Décision d'une proposition d'un compte IA (« Une proposition n'est décidée qu'une fois »,
+# docs/hub-c/assistant-ia.md) : réponses en même temps, échéance, arrêt du hub, acquittement d'une alerte.
+.PHONY: essai-ia-gestes
+check: essai-ia-gestes
+essai-ia-gestes: $(B)/mh-backoffice-san tools/essai_ia_mention.py
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_ia_gestes.py --c $(B)/mh-backoffice-san

@@ -11,8 +11,8 @@
 enum { ECART_MAX = 32, CHIFFRES_MAX = 7, LISTE_MAX = 8 };
 
 /* Ce qui est écrit entre deux nombres : « N » ou « S », latitude ou longitude nommée, « ° », « m », « et »,
- * autre mot permis. */
-enum { NORD = 1, NOMME = 2, DEGRES = 4, METRES = 8, ET = 16, PERMIS = 32 };
+ * hauteur nommée, « km », autre mot permis. */
+enum { NORD = 1, NOMME = 2, DEGRES = 4, METRES = 8, ET = 16, PERMIS = 32, HAUTEUR = 64, KILOMETRES = 128 };
 
 typedef struct {
 	double v;
@@ -105,25 +105,84 @@ static bool lire(const char *s, size_t n, size_t i, char v, nombre *o)
 	return o->entiers && !(j + 1 < n && s[j] == '.' && chiffre(s[j + 1]));
 }
 
-/* Nombre, ou angle en degrés et minutes (« 48° 51,28′ », « 48°51′17″ ») ramené en degrés. */
+/* Point cardinal en toutes lettres, en français ou en anglais : NORD (ou sud), PERMIS (est, ouest), ou 0. */
+static unsigned cardinal(const char *m, size_t l)
+{
+	static const char *const NOMS[] = {"nord", "sud", "north", "south", "est", "ouest", "east", "west"};
+	for (size_t i = 0; i < sizeof NOMS / sizeof NOMS[0]; i++)
+		if (l == strlen(NOMS[i]) && !strncasecmp(m, NOMS[i], l))
+			return i < 4 ? NORD : PERMIS;
+	return 0;
+}
+
+/* Point cardinal, une lettre ou le mot entier, en s[i] ou juste après une espace. */
+static bool cardinal_apres(const char *s, size_t n, size_t i)
+{
+	size_t d = apres_espace(s, n, i), f = d;
+	while (f < n && lettre(s[f]))
+		f++;
+	return f > d && (f - d == 1 ? strchr("NSEWO", s[d]) != nullptr : cardinal(s + d, f - d) != 0);
+}
+
+/* Point cardinal, une lettre ou le mot entier, juste avant s[i] (« N 48 », « N48 »). */
+static bool cardinal_avant(const char *s, size_t i)
+{
+	size_t f = i;
+	while (f > 0 && i - f < 2 && s[f - 1] == ' ')
+		f--;
+	size_t d = f;
+	while (d > 0 && f - d < 6 && lettre(s[d - 1]))
+		d--;
+	return f > d && (f - d == 1 ? strchr("NSEWO", s[d]) != nullptr : cardinal(s + d, f - d) != 0);
+}
+
+/* Signe des minutes (`mots` : « min ») ou des secondes (« sec », « s »), espace d'avant comprise : sa fin, ou i. */
+static size_t marque(const char *s, size_t n, size_t i, const char *const *signes, const char *const *mots)
+{
+	size_t j = apres_espace(s, n, i), l = signe(s, n, j, signes);
+	if (l)
+		return j + l;
+	for (; *mots; mots++) {
+		l = strlen(*mots);
+		if (l <= n - j && !strncasecmp(s + j, *mots, l) && (l == n - j || !lettre(s[j + l])))
+			return j + l + (j + l < n && s[j + l] == '.');
+	}
+	return i;
+}
+
+/* Nombre, ou angle en degrés et minutes, avec ou sans secondes, ramené en degrés. Reconnu à « ° » et au signe des
+ * minutes (« 48° 51,28′ », « 48°51′17″ »), ou à un point cardinal devant ou derrière si l'un des deux manque
+ * (« 48 deg 51.28 N », « 48 51 17.1 N », « N 48 51.28 »). */
 static bool coordonnee(const char *s, size_t n, size_t i, char v, nombre *o)
 {
-	nombre m;
-	size_t j, l;
+	static const char *const MIN[] = {"minutes", "minute", "min", "mn", nullptr}, *const SEC[] = {"secondes", "seconds", "sec", "s", nullptr};
+	nombre m, x;
 	if (!lire(s, n, i, v, o))
 		return false;
-	j = o->fin + signe(s, n, o->fin, ESPACE);
-	if (o->decimales || !(l = degre(s, n, j)) || !lire(s, n, apres_espace(s, n, j + l), v, &m) ||
-	    !(l = signe(s, n, j = apres_espace(s, n, m.fin), MINUTE)))
+	size_t j = apres_espace(s, n, o->fin), l = degre(s, n, j);
+	if (o->decimales || o->v > 180.0 || (!l && j == o->fin))
 		return true;
-	o->v += m.v / 60.0;
-	o->fin = j + l;
+	size_t d = j + l;
+	d += l && d < n && s[d] == '.'; /* « deg. » */
+	if (!lire(s, n, apres_espace(s, n, d), v, &m) || m.v >= 60.0)
+		return true;
+	size_t fin = marque(s, n, m.fin, MINUTE, MIN);
+	bool signee = l && fin > m.fin;
+	double a = m.v / 60.0;
+	if (!m.decimales && (signee || apres_espace(s, n, fin) > fin) && lire(s, n, apres_espace(s, n, fin), v, &x) && x.v < 60.0) {
+		size_t f = marque(s, n, x.fin, SECONDE, SEC);
+		if (f > x.fin || cardinal_apres(s, n, f) || cardinal_avant(s, i)) {
+			a += x.v / 3600.0;
+			fin = f;
+		}
+	}
+	/* sans aucun signe, un compte (« 12 14 N ») n'est pas un angle : il faut des décimales ou des secondes */
+	if (!signee && (!(cardinal_apres(s, n, fin) || cardinal_avant(s, i)) || (!l && !m.decimales && fin == m.fin)))
+		return true;
+	o->v += a;
+	o->fin = fin;
 	o->decimales = 3;
 	o->minutes = true;
-	if (lire(s, n, apres_espace(s, n, o->fin), v, &m) && (l = signe(s, n, j = apres_espace(s, n, m.fin), SECONDE))) {
-		o->v += m.v / 3600.0;
-		o->fin = j + l;
-	}
 	return true;
 }
 
@@ -137,20 +196,20 @@ static bool nom_degres(const char *m, size_t l)
 	return false;
 }
 
+/* Nom d'une hauteur, qui peut se glisser entre la latitude et la longitude. */
+static bool nom_hauteur(const char *m, size_t l)
+{
+	static const char *const NOMS[] = {"alt", "altitude", "elevation", "hauteur", "height"};
+	for (size_t i = 0; i < sizeof NOMS / sizeof NOMS[0]; i++)
+		if (l == strlen(NOMS[i]) && !strncasecmp(m, NOMS[i], l))
+			return true;
+	return false;
+}
+
 /* Nom d'un axe (« X », « ecef_x »), quelle que soit la casse. */
 static bool nom_axe(const char *m, size_t l)
 {
 	return l && strchr("xyzXYZ", m[l - 1]) && (l == 1 || m[l - 2] == '_');
-}
-
-/* Point cardinal en toutes lettres, en français ou en anglais : NORD (ou sud), PERMIS (est, ouest), ou 0. */
-static unsigned cardinal(const char *m, size_t l)
-{
-	static const char *const NOMS[] = {"nord", "sud", "north", "south", "est", "ouest", "east", "west"};
-	for (size_t i = 0; i < sizeof NOMS / sizeof NOMS[0]; i++)
-		if (l == strlen(NOMS[i]) && !strncasecmp(m, NOMS[i], l))
-			return i < 4 ? NORD : PERMIS;
-	return 0;
 }
 
 static bool rayon_terrestre(double a, double b, double c)
@@ -169,6 +228,10 @@ static unsigned mot(const char *m, size_t l)
 		return NOMME;
 	if (nom_axe(m, l))
 		return PERMIS;
+	if (nom_hauteur(m, l))
+		return HAUTEUR;
+	if (l == 2 && !memcmp(m, "km", 2))
+		return METRES | KILOMETRES;
 	if ((l == 2 && !memcmp(m, "et", 2)) || (l == 3 && !memcmp(m, "and", 3)))
 		return ET;
 	return l != 1 ? cardinal(m, l) : m[0] == 'N' || m[0] == 'S' ? NORD : m[0] == 'm' ? METRES : strchr("EWO", m[0]) ? PERMIS : 0;
@@ -228,8 +291,16 @@ static size_t position(const char *s, size_t n, size_t i, char v)
 	unsigned vu = 0, x = 0;
 	if (!coordonnee(s, n, i, v, &a) || !suivant(s, n, a.fin, v, &b, &vu))
 		return 0;
-	if (suivant(s, n, b.fin, v, &c, &x) && rayon_terrestre(a.v, b.v, c.v))
-		return c.fin - i;
+	if (suivant(s, n, b.fin, v, &c, &x)) {
+		if (rayon_terrestre(a.v, b.v, c.v) ||
+		    ((vu & x & KILOMETRES) && rayon_terrestre(a.v * 1000.0, b.v * 1000.0, c.v * 1000.0)))
+			return c.fin - i;
+		/* « latitude 48.85 / altitude 35.2 m / longitude 2.35 » : la hauteur est passée */
+		if ((vu & HAUTEUR) && (x & NOMME)) {
+			b = c;
+			vu = (vu & ~(unsigned)HAUTEUR) | (x & ~(unsigned)METRES);
+		}
+	}
 	/* « lat 45.12 » : le nom peut être devant le premier nombre */
 	size_t f = i;
 	while (f > 0 && i - f < 4 && !lettre(s[f - 1]) && !chiffre(s[f - 1]))
@@ -241,7 +312,7 @@ static size_t position(const char *s, size_t n, size_t i, char v)
 	/* NMEA : ddmm.mm,N,dddmm.mm */
 	if ((vu & NORD) && a.entiers == 4 && b.entiers == 5 && a.decimales && b.decimales)
 		return b.fin - i;
-	if ((vu & METRES) || mesures(s, n, &a, b, v, vu))
+	if ((vu & (METRES | HAUTEUR)) || mesures(s, n, &a, b, v, vu))
 		return 0;
 	/* « 10,200,30,400 » : quatre entiers plutôt que deux nombres à virgule */
 	bool entiers = v == ',' && s[a.fin] == ',' && b.debut == a.fin + 1;

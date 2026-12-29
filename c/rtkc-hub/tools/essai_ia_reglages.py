@@ -517,6 +517,9 @@ def page(e, b, captures, *options):
     if not shutil.which('node'):
         verifier(False, 'node absent')
         return
+    # alerte à acquitter, proposée puis approuvée sur la page
+    e.q("INSERT INTO alerts (key, level, source, mountpoint, message) VALUES "
+        "('essai:acquitter', 'critical', 'surveillance', 'ESSAIIA', 'ESSAIIA : plus de données') ON CONFLICT DO NOTHING")
     r = subprocess.run(['node', str(RACINE / 'scripts' / 'test-hub-vigie-assistant-ia.cjs'), '--hub', f'http://127.0.0.1:{e.h.port}',
                         '--mdp', ADMIN, '--local', b.url, '--base', 'ESSAIIA', *(['--captures', captures] if captures else []), *options],
                        cwd=RACINE, timeout=900, env={**os.environ, 'TZ': 'UTC'})

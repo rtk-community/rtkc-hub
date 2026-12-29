@@ -77,6 +77,7 @@
 #include "routes_bases.h"
 #include "score_base.h"
 #include "sql_bases.h"
+#include "sql_agent.h"
 #include "sql_rust.h"
 #include "station.h"
 #include "text.h"
@@ -304,6 +305,32 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* Ferme les alertes des propositions périmées, celles d'avant cette version comprises. 0, ou -1 et l'erreur écrite. */
+static int fermer_perimees(mh_ctx *c, mh_db *db)
+{
+	PGresult *r = mh_q(db, SQL_IA_ALERTES_PERIMEES, 0, nullptr, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		return -1;
+	}
+	for (int i = 0; i < PQntuples(r); i++)
+		(void)!mh_alert_resolve(db, PQgetvalue(r, i, 0));
+	PQclear(r);
+	return 0;
+}
+
+/* Marque les propositions périmées et ferme leurs alertes. 0, ou -1 et l'erreur écrite. */
+static int perimer(mh_ctx *c, mh_db *db)
+{
+	PGresult *r = mh_q(db, SQL_IA_PERIMER, 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
+	if (!ok)
+		mh_db_error(c, r);
+	PQclear(r);
+	return ok ? fermer_perimees(c, db) : -1;
+}
+
 /* DELETE /api/v1/agents/{id} (administrateur) */
 void mh_h_agent_revoke(mh_ctx *c)
 {
@@ -356,6 +383,8 @@ void mh_h_agent_revoke(mh_ctx *c)
 		goto done;
 	}
 	PQclear(r);
+	if (fermer_perimees(c, db) != 0)
+		goto done;
 	reply(c, json_pack("{s:s%, s:b}", "id", id, idl, "revoked", 1));
 done:
 	mh_user_free(&u);
@@ -364,6 +393,8 @@ out:
 }
 
 /* ---------------------------------------------------------------- propositions */
+
+static const char ALERTE_INCONNUE[] = "params.alert_id : alerte inconnue ou déjà acquittée";
 
 static json_t *field(json_t *params, const char *k)
 {
@@ -455,16 +486,17 @@ static int validate(mh_ctx *c, mh_db *db, const char *kind, size_t kl, const mh_
 		mh_i64s(id, ids);
 		const char *v[1] = {ids};
 		static const unsigned t[1] = {MH_OID_INT8};
-		PGresult *r = mh_qt(db, SQL_AG_ALERT_OPEN, 1, v, nullptr, t);
+		PGresult *r = mh_qt(db, SQL_IA_ALERTE_OUVERTE, 1, v, nullptr, t);
 		if (!mh_db_ok(r)) {
 			mh_db_error(c, r);
 			PQclear(r);
 			return -1;
 		}
-		bool open = PQntuples(r) > 0;
+		/* une alerte qu'un compte IA ne lit pas répond comme un numéro inconnu */
+		bool open = PQntuples(r) > 0 && !mh_ai_alerte_ecartee(PQgetvalue(r, 0, 0), PQgetvalue(r, 0, 1));
 		PQclear(r);
 		if (!open) {
-			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "params.alert_id : alerte inconnue ou déjà acquittée", 0);
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, ALERTE_INCONNUE, 0);
 			return -1;
 		}
 		*out = json_pack("{s:I}", "alert_id", (json_int_t)id);
@@ -619,13 +651,8 @@ void mh_h_agent_proposals(mh_ctx *c)
 		goto out;
 	if (mh_query(c, q, 2) != 0 || !mh_staff(c, &u))
 		goto done;
-	PGresult *r = mh_q(db, SQL_AG_EXPIRE_OLD, 0, nullptr, nullptr);
-	if (!mh_db_ok(r)) {
-		mh_db_error(c, r);
-		PQclear(r);
+	if (perimer(c, db) != 0)
 		goto done;
-	}
-	PQclear(r);
 	bool st = q[0].present && q[0].len > 0;
 	if (st && mh_nul_500(c, q[0].s, q[0].len))
 		goto done;
@@ -636,7 +663,7 @@ void mh_h_agent_proposals(mh_ctx *c)
 	mh_i64s(lim, ls);
 	const char *v[3] = {st ? q[0].s : nullptr, u.agent ? own : nullptr, ls};
 	static const unsigned t[3] = {MH_OID_TEXT, MH_OID_INT8, MH_OID_INT8};
-	r = mh_qt(db, SQL_AG_PROPOSALS, 3, v, nullptr, t);
+	PGresult *r = mh_qt(db, SQL_IA_PROPOSITIONS, 3, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		PQclear(r);
@@ -646,7 +673,8 @@ void mh_h_agent_proposals(mh_ctx *c)
 	    c_k = PQfnumber(r, "kind"), c_mp = PQfnumber(r, "mountpoint"), c_pa = PQfnumber(r, "params"),
 	    c_ti = PQfnumber(r, "title"), c_ra = PQfnumber(r, "rationale"), c_ev = PQfnumber(r, "evidence"),
 	    c_st = PQfnumber(r, "status"), c_ca = PQfnumber(r, "created_at"), c_da = PQfnumber(r, "decided_at"),
-	    c_db = PQfnumber(r, "decided_by_name"), c_dn = PQfnumber(r, "decision_note"), c_re = PQfnumber(r, "result");
+	    c_db = PQfnumber(r, "decided_by_name"), c_dn = PQfnumber(r, "decision_note"), c_re = PQfnumber(r, "result"),
+	    c_al = PQfnumber(r, "alerte");
 	json_t *items = json_array();
 	int64_t pend = 0;
 	for (int i = 0; items && i < PQntuples(r); i++) {
@@ -658,12 +686,16 @@ void mh_h_agent_proposals(mh_ctx *c)
 				      "evidence", ev, "status", PQgetvalue(r, i, c_st), "created_at_utc",
 				      mh_utc3_cell(r, i, c_ca), "decided_at_utc", mh_utc3_cell(r, i, c_da), "decided_by",
 				      tcell(r, i, c_db), "decision_note", tcell(r, i, c_dn), "result", re);
-		if (!o || !pa || !ev || !re || json_array_append_new(items, o) != 0) {
+		/* l'alerte à acquitter, telle que le hub la connaît, pour l'équipe qui décide */
+		bool al = !u.agent && !PQgetisnull(r, i, c_al);
+		if (!o || !pa || !ev || !re || (al && json_object_set_new(o, "alert", jcell(r, i, c_al)) != 0) ||
+		    json_array_append(items, o) != 0) {
 			json_decref(o);
 			json_decref(items);
 			items = nullptr;
 			break;
 		}
+		json_decref(o);
 		pend += !strcmp(PQgetvalue(r, i, c_st), "pending");
 	}
 	PQclear(r);
@@ -780,11 +812,22 @@ static int execute(mh_ctx *c, mh_db *db, const mh_user *u, int64_t id, const cha
 		mh_i64s(json_is_integer(a) ? (int64_t)json_integer_value(a) : 0, as);
 		const char *v[2] = {as, nm};
 		static const unsigned t[2] = {MH_OID_INT8, MH_OID_TEXT};
-		PGresult *r = nm ? mh_qt(db, SQL_AG_ACK, 2, v, nullptr, t) : nullptr;
+		/* proposition gardée d'avant le contrôle au dépôt */
+		PGresult *r = nm ? mh_qt(db, SQL_IA_ALERTE_OUVERTE, 1, v, nullptr, t) : nullptr;
+		bool ecartee = mh_db_ok(r) && PQntuples(r) > 0 && mh_ai_alerte_ecartee(PQgetvalue(r, 0, 0), PQgetvalue(r, 0, 1));
+		if (mh_db_ok(r) && !ecartee) {
+			PQclear(r);
+			r = mh_qt(db, SQL_AG_ACK, 2, v, nullptr, t);
+		}
 		free(nm);
 		if (!mh_db_ok(r)) {
 			PQclear(r);
 			snprintf(err, el, "erreur interne");
+			return -1;
+		}
+		if (ecartee) {
+			PQclear(r);
+			snprintf(err, el, "%s", ALERTE_INCONNUE);
 			return -1;
 		}
 		*res = json_pack("{s:b}", "acked", !strcmp(PQcmdTuples(r), "1"));
@@ -809,6 +852,10 @@ static int decision_body(mh_ctx *c, mh_field *f)
 	return 0;
 }
 
+/* Résultat d'une proposition acceptée tant que l'issue du geste n'est pas écrite (arrêt du hub, base perdue). */
+static const char GESTE_INCONNU[] =
+	"{\"error\": \"le hub s'est arrêté pendant le geste : à vérifier, il a pu être fait\"}";
+
 static void decide(mh_ctx *c, bool approve)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -827,30 +874,6 @@ static void decide(mh_ctx *c, bool approve)
 		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		goto done;
 	}
-	char ids[32];
-	mh_i64s(id, ids);
-	const char *v[1] = {ids};
-	static const unsigned t[1] = {MH_OID_INT8};
-	PGresult *r = mh_qt(db, SQL_AG_DECIDE_SELECT, 1, v, nullptr, t);
-	if (!mh_db_ok(r)) {
-		mh_db_error(c, r);
-		PQclear(r);
-		goto done;
-	}
-	if (PQntuples(r) == 0) {
-		PQclear(r);
-		mh_api_error(c, MH_E_CONFLICT, nullptr, "proposition inconnue ou déjà traitée", 0);
-		goto done;
-	}
-	kind = strdup(PQgetvalue(r, 0, 0));
-	mp = PQgetisnull(r, 0, 1) ? nullptr : strdup(PQgetvalue(r, 0, 1));
-	params = jcell(r, 0, 2);
-	bool mp_bad = !PQgetisnull(r, 0, 1) && !mp;
-	PQclear(r);
-	if (!kind || mp_bad || !params) {
-		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
-		goto done;
-	}
 	size_t nl = 0;
 	if (f[0].present && !(note = clean(f[0].s, f[0].len, 500, &nl))) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
@@ -860,38 +883,46 @@ static void decide(mh_ctx *c, bool approve)
 		free(note);
 		note = nullptr;
 	}
-	const char *status = "rejected";
-	if (approve) {
-		char err[512];
-		if (execute(c, db, &u, id, kind, mp, params, &result, err, sizeof err) == 0) {
-			status = !strcmp(kind, "note") ? "noted" : "approved";
-		} else {
-			status = "failed";
-			result = json_pack("{s:s}", "error", err);
-		}
-	}
-	mh_buf rj;
-	mh_buf_init(&rj, 0);
-	if (result && mh_json_dump(result, &rj) != 0) {
-		mh_buf_free(&rj);
-		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
-		goto done;
-	}
-	char by[32];
+	/* La proposition est prise avant d'agir : une autre réponse, ou la même après un arrêt du hub, ne la
+	 * trouve plus en attente. Tant que l'issue du geste n'est pas écrite, elle vaut « échec, à vérifier ». */
+	char ids[32], by[32];
+	mh_i64s(id, ids);
 	mh_i64s(u.id, by);
-	const char *vu[5] = {ids, status, by, note, result ? rj.data : nullptr};
-	static const unsigned tu[5] = {MH_OID_INT8, MH_OID_TEXT, MH_OID_INT8, MH_OID_TEXT, MH_OID_JSONB};
-	r = mh_qt(db, SQL_AG_DECIDE_UPDATE, 5, vu, nullptr, tu);
-	mh_buf_free(&rj);
+	const char *status = approve ? "failed" : "rejected";
+	const char *v[5] = {ids, status, by, note, approve ? GESTE_INCONNU : nullptr};
+	static const unsigned t[5] = {MH_OID_INT8, MH_OID_TEXT, MH_OID_INT8, MH_OID_TEXT, MH_OID_JSONB};
+	PGresult *r = mh_qt(db, SQL_IA_PRENDRE, 5, v, nullptr, t);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		PQclear(r);
 		goto done;
 	}
-	bool none = !strcmp(PQcmdTuples(r), "0");
+	if (PQntuples(r) == 0) {
+		PQclear(r);
+		/* marque ce qui est périmé, puis dit pourquoi celle-ci n'est plus à décider */
+		if (perimer(c, db) != 0)
+			goto done;
+		r = mh_qt(db, "SELECT 1 FROM agent_proposals WHERE id = $1 AND status = 'expired'", 1, v, nullptr, t);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			PQclear(r);
+			goto done;
+		}
+		bool perimee = PQntuples(r) > 0;
+		PQclear(r);
+		mh_api_error(c, MH_E_CONFLICT, nullptr,
+			     perimee ? "proposition périmée : plus de 7 jours, ou compte IA échu ou retiré" :
+				       "proposition inconnue ou déjà traitée",
+			     0);
+		goto done;
+	}
+	kind = strdup(PQgetvalue(r, 0, 0));
+	mp = PQgetisnull(r, 0, 1) ? nullptr : strdup(PQgetvalue(r, 0, 1));
+	params = jcell(r, 0, 2);
+	bool mp_bad = !PQgetisnull(r, 0, 1) && !mp;
 	PQclear(r);
-	if (none) {
-		mh_api_error(c, MH_E_CONFLICT, nullptr, "proposition déjà traitée", 0);
+	if (!kind || mp_bad || !params) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
 	}
 	char key[64], act[64];
@@ -908,6 +939,32 @@ static void decide(mh_ctx *c, bool approve)
 	}
 	PQclear(r);
 	(void)!mh_alert_resolve(db, key);
+	if (approve) {
+		char err[512];
+		if (execute(c, db, &u, id, kind, mp, params, &result, err, sizeof err) == 0) {
+			status = !strcmp(kind, "note") ? "noted" : "approved";
+		} else {
+			status = "failed";
+			result = json_pack("{s:s}", "error", err);
+		}
+		mh_buf rj;
+		mh_buf_init(&rj, 0);
+		if (!result || mh_json_dump(result, &rj) != 0) {
+			mh_buf_free(&rj);
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+			goto done;
+		}
+		const char *vi[3] = {ids, status, rj.data};
+		static const unsigned ti[3] = {MH_OID_INT8, MH_OID_TEXT, MH_OID_JSONB};
+		r = mh_qt(db, SQL_IA_ISSUE, 3, vi, nullptr, ti);
+		mh_buf_free(&rj);
+		if (!mh_db_ok(r)) {
+			mh_db_error(c, r);
+			PQclear(r);
+			goto done;
+		}
+		PQclear(r);
+	}
 	snprintf(act, sizeof act, "agent_proposal_%s", status);
 	json_t *det = json_pack("{s:s, s:o, s:O?}", "kind", kind, "mountpoint", mp ? json_string(mp) : json_null(),
 				"result", result);

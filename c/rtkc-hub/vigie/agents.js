@@ -86,7 +86,7 @@
       avertListe: "Liste complète",
       avertDetails: ["Résumé de situation : noms et états des bases, scores, alertes ouvertes, code et nombre des rapports d’erreur des dernières 24 h (jamais leur texte), nombre de sessions, état du SSR et des agents internes.",
         "Les textes venus de l’extérieur (message d’une alerte, nom d’une base, télémétrie d’une Station) sont rangés sous la clé « texte_exterieur » et coupés à 300 caractères ; la consigne dit à l’IA de ne pas leur obéir. Rien ne garantit qu’elle ne le fera pas : sa réponse reste un avis à vérifier.",
-        "Pour la base indiquée : sa fiche technique et sa suite de messages RTCM. La fiche donne, quand le hub les a calculés, le nom et la distance (à 10 km près) des bases voisines, et les écarts à la position de référence (est, nord, hauteur, en mètres).", "Sont aussi retirés les identifiants matériels.", "N’écrivez rien de personnel dans la question."],
+        "Pour la base indiquée : sa fiche technique et sa suite de messages RTCM. La fiche donne, quand le hub les a calculés, le nom et la distance (à 10 km près) des bases voisines, et les écarts à la position de référence (est, nord, hauteur, en mètres).", "Sont aussi retirés les identifiants matériels.", "Une position écrite dans un texte est retirée sous ses formes courantes, pas sous toutes.", "N’écrivez rien de personnel dans la question."],
       limite: "Limite et dépense", mois: "Ce mois", demandes: function (n) { return n + (n === "1" || n === "0" ? " demande" : " demandes"); }, sur: " sur ",
       jetonsM: function (n) { return n + " jetons"; }, prixInconnu: "Prix inconnu du hub : il compte les demandes et les jetons. Le coût réel est chez votre fournisseur.",
       jetonsAide: "Un jeton est un petit morceau de texte (3 à 4 lettres) : les fournisseurs facturent au jeton.",
@@ -143,8 +143,10 @@
       props: "Propositions", attente: "Propositions en attente", voirAttente: function (n) { return n > 1 ? "Voir les propositions" : "Voir la proposition"; }, acceptees: "Acceptées cette semaine", refusees: "Refusées cette semaine", propsInconnues: "propositions indisponibles",
       afficher: "Afficher", enAttente: "en attente", toutes: "toutes", aucune: "Aucune proposition en attente.", aucuneTout: "Aucune proposition.",
       introProps: "Rien n’est fait sans la validation d’un opérateur. Une action approuvée est faite à votre nom, le numéro de la proposition en motif.",
-      statuts: { pending: "en attente", approved: "approuvée", noted: "lue", rejected: "refusée", failed: "échec", expired: "expirée" },
+      statuts: { pending: "en attente", approved: "approuvée", noted: "lue", rejected: "refusée", failed: "échec", expired: "périmée" },
       genres: { note: "note d’analyse", set_state: "état de la base", station_message: "message à la station", engine_toggle: "moteur PPP/RTK", ack_alert: "acquitter une alerte" },
+      niveaux: { critical: "critique", warning: "avertissement", info: "information" }, alerteClose: "déjà close", alerteAbsente: "alerte introuvable",
+      deuxPoints: " : ", perimee7: "plus de 7 jours sans réponse", perimeeCompte: "compte IA échu ou retiré",
       action: "Action proposée : ", mentionStation: function (m) { return "Le hub ajoute à la fin du message : « " + m + " ». Le nom de votre compte n’est pas envoyé à la Station."; }, elements: "éléments fournis", approuver: "Approuver et exécuter", lue: "Marquer comme lue", refuser: "Refuser",
       par: function (s, q, w) { return s + " par " + q + " · " + w; }, traitee: "Proposition traitée.", echecAction: function (m) { return "Échec de l’action : " + m; }, refusee: "Proposition refusée.",
       // 6. Surveillance automatique
@@ -214,7 +216,7 @@
       avertListe: "Full list",
       avertDetails: ["Situation summary: base names and states, scores, open alerts, code and count of the error reports of the last 24 h (never their text), session counts, SSR and internal agents status.",
         "Text from outside the hub (an alert message, a base name, a Station’s telemetry) is placed under the “texte_exterieur” key and cut to 300 characters; the instructions tell the AI not to obey it. Nothing guarantees that it will not: its answer remains advice to check.",
-        "For the base given: its technical record and its RTCM message suite. When the hub has computed them, the record gives the name and distance (to the nearest 10 km) of neighbouring bases, and the offsets from the reference position (east, north, height, in metres).", "Hardware identifiers are also removed.", "Do not write anything personal in the question."],
+        "For the base given: its technical record and its RTCM message suite. When the hub has computed them, the record gives the name and distance (to the nearest 10 km) of neighbouring bases, and the offsets from the reference position (east, north, height, in metres).", "Hardware identifiers are also removed.", "A position written in a text is removed in its usual forms, not in all of them.", "Do not write anything personal in the question."],
       limite: "Limit and spending", mois: "This month", demandes: function (n) { return n + (n === "1" ? " request" : " requests"); }, sur: " of ",
       jetonsM: function (n) { return n + " tokens"; }, prixInconnu: "Price unknown to the hub: it counts requests and tokens. The real cost is at your provider.",
       jetonsAide: "A token is a small piece of text (3 to 4 letters): providers charge per token.",
@@ -269,6 +271,8 @@
       introProps: "Nothing is done without an operator’s approval. An approved action is done in your name, with the proposal number as the reason.",
       statuts: { pending: "pending", approved: "approved", noted: "read", rejected: "refused", failed: "failed", expired: "expired" },
       genres: { note: "analysis note", set_state: "base state", station_message: "message to the station", engine_toggle: "PPP/RTK engine", ack_alert: "acknowledge an alert" },
+      niveaux: { critical: "critical", warning: "warning", info: "information" }, alerteClose: "already closed", alerteAbsente: "alert not found",
+      deuxPoints: ": ", perimee7: "no answer for more than 7 days", perimeeCompte: "AI account expired or revoked",
       action: "Proposed action: ", mentionStation: function (m) { return "The hub adds at the end of the message: “" + m + "” (written with an AI, approved by an operator). Your account name is not sent to the Station."; }, elements: "evidence provided", approuver: "Approve and run", lue: "Mark as read", refuser: "Refuse",
       par: function (s, q, w) { return s + " by " + q + " · " + w; }, traitee: "Proposal handled.", echecAction: function (m) { return "Action failed: " + m; }, refusee: "Proposal refused.",
       interne: "The hub’s automatic monitoring (no AI)", interneMeta: "fixed rules, not an AI", interneToujours: "Always running, with no AI, no key and no cost: these are fixed rules of the hub. Nothing to turn on.",
@@ -536,7 +540,9 @@
       case "station_message": return p.mountpoint + " (" + x.severity + ") : « " + x.message + " »";
       case "engine_toggle": return p.mountpoint + " : " + [x.ppp_enabled !== null && x.ppp_enabled !== undefined ? "PPP " + (x.ppp_enabled ? "on" : "off") : "",
         x.rtk_enabled !== null && x.rtk_enabled !== undefined ? "RTK " + (x.rtk_enabled ? "on" : "off") : ""].filter(Boolean).join(", ");
-      case "ack_alert": return (t.genres.ack_alert) + " n° " + x.alert_id;
+      // niveau, base et texte viennent du hub, pas de l'IA : c'est eux que l'opérateur approuve
+      case "ack_alert": return t.genres.ack_alert + " n° " + x.alert_id + (p.alert ? " · " + (t.niveaux[p.alert.level] || p.alert.level) +
+        (p.alert.mountpoint ? " · " + p.alert.mountpoint : "") + (p.alert.open ? "" : " · " + t.alerteClose) + " : « " + p.alert.message + " »" : " (" + t.alerteAbsente + ")");
       default: return p.mountpoint || "";
     }
   }
@@ -556,7 +562,9 @@
           esc(JSON.stringify(p.evidence, null, 2)) + "</pre></details>" : "") +
         (p.status === "pending" && op ? '<span style="display:flex;gap:10px;flex-wrap:wrap">' + S.bouton(p.kind === "note" ? t.lue : t.approuver, { plein: true, act: "accepter", donnee: p }) +
           S.bouton(t.refuser, { act: "refuser", donnee: p }) + "</span>" : "") +
-        (p.decided_at_utc ? '<span style="font-size:12.5px;color:var(--mut)">' + esc(t.par(s, p.decided_by || "—", VA.jourHeure(p.decided_at_utc, lg))) +
+        (p.status === "expired" ? '<span style="font-size:12.5px;color:var(--mut)">' + esc(s + (p.decided_at_utc ? " · " + VA.jourHeure(p.decided_at_utc, lg) : "") + t.deuxPoints +
+          (!p.decision_note ? t.perimee7 : /^(compte IA échu ou retiré|agent révoqué)$/.test(p.decision_note) ? t.perimeeCompte : p.decision_note)) + "</span>"
+          : p.decided_at_utc ? '<span style="font-size:12.5px;color:var(--mut)">' + esc(t.par(s, p.decided_by || "—", VA.jourHeure(p.decided_at_utc, lg))) +
           (p.decision_note ? " : " + esc(p.decision_note) : "") + (p.result && p.result.error ? " — " + esc(p.result.error) : "") + "</span>" : "") + "</div>";
     }).join("");
   }

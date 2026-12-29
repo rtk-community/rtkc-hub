@@ -419,6 +419,41 @@ def essais(args, st, racine):
                   '203.0', 'REP-STATION', 'repcompte-operateur', '2001:db8'):
             s, b = appel(port, 'GET', f'/api/v1/search?q={q}', ia)
             verifier(f'recherche de « {q} » : rien à confirmer', s == 200 and json.loads(b)['total'] == 0, b[:300])
+        # Filtres de la liste des bases : même règle que la recherche, un texte masqué n'est ni trouvé ni compté.
+        psql(st['pg_port'], "INSERT INTO benches (name) VALUES ('banc de jean.essai@exemple.invalid')")
+        psql(st['pg_port'], "UPDATE bases SET identifier = 'Mairie, chez jean.essai@exemple.invalid, 203.0.113.88', "
+             "bench = 'banc de jean.essai@exemple.invalid' WHERE mountpoint = 'ESSAI_A'")
+        for q, attendu in (('jean.es', 0), ('jean.essai@exemple', 0), ('203.0.113', 0), ('Mairie', 1), ('mairie, CHEZ', 1), ('essai_a', 1),
+                           ('ESSAI%25A', 0), ('courriel', 1)):
+            s, b = appel(port, 'GET', '/api/v1/bases?q=' + q.replace(' ', '%20'), ia)
+            r = json.loads(b)
+            verifier(f'liste des bases, filtre « {q} »', s == 200 and (r['total'], len(r['items'])) == (attendu, attendu), b[:300])
+        for q, jeton, attendu in (('jean.es', admin, 1), ('203.0.113', admin, 1)):
+            verifier(f"témoin : l'administrateur trouve « {q} »", json.loads(appel(port, 'GET', f'/api/v1/bases?q={q}', jeton)[1])['total'] == attendu)
+        for jeton, attendu in ((ia, 0), (admin, 1)):
+            s, b = appel(port, 'GET', '/api/v1/bases?bench=banc%20de%20jean.essai@exemple.invalid', jeton)
+            verifier(f'liste des bases, filtre par banc : {attendu}', s == 200 and json.loads(b)['total'] == attendu, b[:300])
+        psql(st['pg_port'], "INSERT INTO bases (mountpoint, origin, state, identifier) SELECT 'ZPAGE' || i, 'remote', 'active', 'Mairie' "
+             "FROM generate_series(1, 3) i")
+        s, b = appel(port, 'GET', '/api/v1/bases?q=mairie&limit=2&offset=1', ia)
+        verifier('liste des bases : pages et total après le filtre', json.loads(b)['total'] == 4
+                 and [x['mountpoint'] for x in json.loads(b)['items']] == ['ZPAGE1', 'ZPAGE2'], b[:300])
+        # une page courte de résultats ne dit rien de ce qui a été écarté avant elle
+        psql(st['pg_port'], "INSERT INTO alerts (key, level, source, message, opened_at) VALUES "
+             "('securite:zpage', 'warning', 'securite', 'zpage écartée', now() + interval '1 minute'), "
+             "('essai:zpage', 'warning', 'caster', 'zpage lue', now()), ('essai:zpage2', 'warning', 'pairing', 'zpage écartée', now())")
+        s, b = appel(port, 'GET', '/api/v1/search?q=zpage%20&limit=1', ia)
+        g = {x['key']: [y['title'] for y in x['items']] for x in json.loads(b)['groups']}
+        verifier('recherche : la limite compte après ce qui est écarté', g.get('alerts') == ['zpage lue'], g)
+        s, b = appel(port, 'GET', '/api/v1/alerts?limit=1', ia)
+        r = json.loads(b)
+        verifier('alertes : la limite compte après ce qui est écarté', [x['key'] for x in r] == ['essai:zpage'], b[:300])
+        s, b = appel(port, 'GET', '/api/v1/alerts?limit=1', admin)
+        verifier("témoin : l'administrateur a la plus récente", [x['key'] for x in json.loads(b)] == ['securite:zpage'], b[:300])
+        s, b = appel(port, 'GET', '/api/v1/alerts?open=true&mountpoint=ESSAI_A&limit=2000', ia)
+        verifier('alertes : filtres gardés', {x['mountpoint'] for x in json.loads(b)} == {'ESSAI_A'}, b[:300])
+        s, b = appel(port, 'GET', '/api/v1/search?q=zpage%20&limit=25', ia)
+        verifier('recherche : une alerte écartée par sa source ne sort pas', 'écartée' not in b, b[:300])
         s, b = appel(port, 'GET', '/api/v1/rovers/stats', ia)
         verifier('statistiques des rovers : comptes, sans carte', json.loads(b)['sessions'] == 4
                  and json.loads(b)['heatmap'] == [], b[:300])

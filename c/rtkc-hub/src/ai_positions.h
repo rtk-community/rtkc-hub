@@ -24,9 +24,11 @@
 
 /* Position écrite en s[i] : longueur, ou 0. Nombres à point ou à virgule, avec ou sans espace des milliers ; des
  * écarts ou des durées suivis de leur unité ne sont pas une position. Sont reconnues, quel que soit le texte autour :
- *   - trois nombres dont la norme est un rayon terrestre (coordonnées ECEF en mètres) ;
+ *   - trois nombres dont la norme est un rayon terrestre (coordonnées ECEF en mètres, ou en « km » si l'unité est
+ *     écrite) ;
  *   - une latitude et une longitude en degrés, à trois décimales ou plus, à deux si elles sont nommées ou
- *     suivies de « ° » ou de « degrés », à quatre si seul « et » les sépare ; ou en degrés et minutes, avec ou sans secondes ;
+ *     suivies de « ° » ou de « degrés », à quatre si seul « et » les sépare ; ou en degrés et minutes, avec ou sans
+ *     secondes, écrits avec leurs signes ou avec un point cardinal (« 48 51 23.8 N ») ; une hauteur peut les séparer ;
  *   - la latitude et la longitude d'une phrase NMEA (« 4851.28,N,00220.95 »).
  * `libre` : le caractère qui précède n'est pas à regarder. */
 size_t mh_ai_position(const char *s, size_t n, size_t i, bool libre);

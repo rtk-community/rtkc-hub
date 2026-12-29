@@ -620,7 +620,7 @@ void mh_h_c_seul_ai_duree_regler(mh_ctx *c)
 	char err[256];
 	if (!mh_ia_demandes_jours_valides(f[DAYS].i)) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
-			     "demandes à l'assistant IA : de 1 à 182 jours (6 mois au plus, décision du propriétaire)", 0);
+			     "demandes à l'assistant IA : de 1 à 182 jours (6 mois au plus)", 0);
 		goto champs;
 	}
 	if (mh_db_conservation(db, c->app->cfg.retention_days, &cons, &plafond_reglage, &ill1, err, sizeof err) != 0 ||

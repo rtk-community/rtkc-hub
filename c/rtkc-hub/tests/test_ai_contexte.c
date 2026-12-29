@@ -65,12 +65,25 @@ static void textes(void)
 	texte_egal("45.123456, 4.2", "45.123456, 4.2");
 	/* IPv6 et adresses matérielles */
 	texte_egal("source 2001:db8::1 refusée", "source [adresse IP] refusée");
-	texte_egal("[fe80::a1b2:3c4d]", "[[adresse IP]]");
+	texte_egal("[fe80::a1b2:3c4d]", "[adresse IP]");
 	texte_egal("::1", "[adresse IP]");
 	texte_egal("carte aa:bb:cc:dd:ee:ff", "carte [adresse IP]");
 	/* formes abrégées de mh_ip_tronquee */
 	texte_egal("Station essai (203.0.113.x) : à accepter", "Station essai ([adresse IP]) : à accepter");
 	texte_egal("depuis 2001:db8:0::x", "depuis [adresse IP]");
+	/* IPv4 écrite à la fin d'une IPv6, entière ou abrégée, avec ou sans crochets et port */
+	texte_egal("source refusée depuis ::ffff:203.0.113.77", "source refusée depuis [adresse IP]");
+	texte_egal("depuis ::FFFF:203.0.113.77.", "depuis [adresse IP].");
+	texte_egal("depuis ::ffff:203.0.113.x, 2 fois", "depuis [adresse IP], 2 fois");
+	texte_egal("64:ff9b::203.0.113.77/96", "[adresse IP]/96");
+	texte_egal("0:0:0:0:0:65535:203.0.113.77", "0:0:0:0:0:65535:[adresse IP]"); /* groupe de cinq chiffres : pas une IPv6 */
+	texte_egal("0:0:0:0:0:0:203.0.113.77", "[adresse IP]");
+	texte_egal("2001:0:0:0:0:0:0:1", "[adresse IP]");
+	texte_egal("vers [::ffff:203.0.113.77]:2101 fermé", "vers [adresse IP] fermé");
+	texte_egal("vers ::ffff:203.0.113.77:2101 fermé", "vers [adresse IP] fermé");
+	texte_egal("vers [2001:db8::1]:443", "vers [adresse IP]");
+	texte_egal("::ffff:203.0.113 et ::ffff:203.0.113.77.5", "[adresse IP] et [adresse IP]");
+	texte_egal("à 12:34:56.789 le 1.2.3", "à 12:34:56.789 le 1.2.3");
 	texte_egal("depuis 0:0:0::x.", "depuis [adresse IP].");
 	texte_egal("1.2.x, 1.2.3.xy, a::xy, hub::x", "1.2.x, 1.2.3.xy, a::xy, hub::x");
 	/* pas des adresses : heures, chemins Rust, dates */
@@ -301,6 +314,18 @@ static void positions(void)
 		{"48,85 degré nord et 2,35 DEGRÉS est", "[position] DEGRÉS est"},
 		{"lat 48.85 deg. N, lon 2.35 deg. E", "lat [position] deg. E"},
 		{"48 degrés 51,28' Nord, 2 degrés 20,94' Est", "[position] Est"},
+		/* degrés et minutes sans signe des minutes, degrés minutes secondes séparés par des espaces */
+		{"48 deg 51.3968 N, 2 deg 21.1333 E", "[position] E"},
+		{"48° 51.3968 N, 2° 21.1333 E", "[position] E"},
+		{"48 deg 51 min 23.8 sec N, 2 deg 21 min 08.0 sec E", "[position] E"},
+		{"48 51 23.8 N 2 21 08.0 E", "[position] E"},
+		{"48 51 23,8 Nord, 2 21 08,0 Est", "[position] Est"},
+		{"N 48 51.397 E 002 21.133", "N [position]"},
+		{"N48 51 23.8 E002 21 08.0", "N[position]"},
+		/* hauteur entre la latitude et la longitude, coordonnées ECEF en kilomètres */
+		{"latitude 48.856613 / altitude 35.2 / longitude 2.352222", "latitude [position]"},
+		{"lat=48.8566, alt=35.2 m, lon=2.3522", "lat=[position]"},
+		{"X=4201.234567 km, Y=172.345678 km, Z=4780.123456 km", "X=[position] km"},
 		/* une hauteur en mètres après la latitude et la longitude */
 		{"48.854745, 2.349106, 236.2 m", "[position], 236.2 m"},
 		{"48.855, 2.349, 236.156 m", "[position], 236.156 m"},
@@ -318,6 +343,9 @@ static void positions(void)
 		"référence alignée sur le réseau : E +1.234 N -0.020 U +0.030 m", "E +12,345 N -0,020 U +0,030 m",
 		"rtt min/avg/max/mdev = 12.345/15.678/20.111/3.222 ms", "Résidus 1.234, 0.012, 0.045 m",
 		"résidus 1,234 ; 0,012 ; 0,045 m", "cadences 1.000, 2.500 s",
+		/* suites de nombres sans point cardinal, comptes suivis d'un point cardinal, distances en kilomètres */
+		"48 51 23.8 puis 2 21 08.0", "canaux 12 14 16 18", "10 bases N, 20 bases E", "le 28 12 à 10 h 30", "vues : 12 34, 56 78",
+		"12.345 km, 15.678 km et 20.111 km", "satellites 12 20.5 dB, 14 21.5 dB", "température 12 degrés, puis 20 le soir",
 	};
 	for (size_t i = 0; i < sizeof caches / sizeof caches[0]; i++) {
 		size_t n = 0;
@@ -428,8 +456,8 @@ static void compte_ia(void)
 		free(s);
 		json_decref(v);
 	}
-	CHECK(mh_ai_alerte_ecartee("pairing-auto:pr1.a") && !mh_ai_alerte_ecartee("essai:silence") &&
-	      !mh_ai_alerte_ecartee(nullptr));
+	CHECK(mh_ai_alerte_ecartee("pairing-auto:pr1.a", "caster") && !mh_ai_alerte_ecartee("essai:silence", "caster") &&
+	      !mh_ai_alerte_ecartee(nullptr, "caster"));
 }
 
 /* ------------------------------------------------------------------ textes venus de l'extérieur */
@@ -720,7 +748,9 @@ static void exterieurs(void)
 	free(s);
 	json_decref(v);
 	/* compte IA : l'alerte née d'une proposition d'IA ne lui est pas rendue non plus */
-	CHECK(mh_ai_alerte_ecartee("agent:proposal:12") && !mh_ai_alerte_ecartee("agent:autre"));
+	CHECK(mh_ai_alerte_ecartee("agent:proposal:12", "caster") && !mh_ai_alerte_ecartee("agent:autre", "caster"));
+	CHECK(mh_ai_alerte_ecartee("essai:silence", "pairing") && mh_ai_alerte_ecartee(nullptr, "ia") &&
+	      !mh_ai_alerte_ecartee(nullptr, nullptr));
 	v = json_loads("[{\"key\":\"agent:proposal:12\",\"source\":\"ia\",\"message\":\"x\"},{\"source\":\"ia\"},"
 		       "{\"key\":\"essai:silence\",\"source\":\"surveillance\",\"message\":\"y\"}]",
 		       0, nullptr);
