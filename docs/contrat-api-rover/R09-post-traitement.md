@@ -101,10 +101,12 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   distances mesurées des autres la redonnent à 10 m près, avec des satellites assez bien répartis. Sinon
   elle est rendue `float`, avec des `sigma_*_m` élargis à ce que ces distances permettent.
   `summary.downgraded` compte ces époques (absent s'il n'y en a pas).
-- Limites. Une distance mesurée ne vérifie pas le centimètre : une position `fixed` peut encore être fausse
-  d'une dizaine de mètres. Avec un seul satellite défaillant, une position `float` peut être fausse
-  d'environ 500 m dans nos simulations, sans garantie ; ses sigma le montrent en général. Avec deux
-  satellites défaillants à la fois et peu de satellites, l'erreur peut atteindre plusieurs kilomètres.
+- Limites, d'après nos simulations et sans garantie. Une distance mesurée ne vérifie pas le centimètre.
+  Avec un seul satellite défaillant, une position `fixed` peut encore être fausse de dix à vingt-cinq
+  mètres, surtout pour un petit défaut (8 à 20 m) ; une position `float`, d'environ 700 m, et ses sigma le
+  montrent en général. Avec deux satellites défaillants à la fois et peu de satellites, une position
+  `fixed` peut être fausse de plusieurs centaines de mètres avec un sigma d'environ 1 cm, et une position
+  `float` de plusieurs kilomètres.
 - Ce que ces vérifications coûtent à un bon journal, par satellites reçus. Simulation : 40 journaux de
   10 minutes par ciel, une époque toutes les 10 s, base à 5 km, tirés après le choix des seuils. Un ciel
   mal réparti le reste souvent : la perte touche peu de journaux, mais presque en entier.
@@ -122,12 +124,16 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   | ciel plein, GPS et Galileo | 0 % | 0 sur 40 | 0 | 0 % / 1 % |
   | quatre constellations | 0 % | 0 sur 40 | 0 | 0 % / 0 % |
 
-  Quatre satellites : toutes les positions sont retirées.
+  Quatre satellites : toutes les positions sont retirées. Cinq GPS : presque plus aucune position `fixed`.
+  Les nombres de journaux sont ceux que l'ancien calcul rendait à 90 % au moins ; les autres sont écartés.
+  Avec 5 GPS, les pertes varient beaucoup d'un tirage à l'autre (22 % et 47 % en moyenne sur deux séries).
+  Le `fixed` perdu est une moyenne : avec 6 GPS et des codes bruités de 1 m, 9 journaux fixés sur 13 en
+  perdent plus de la moitié ; 5 sur 24 avec 7 GPS, 4 sur 31 avec 8 GPS, 3 sur 5 avec 4 GPS + 3 Galileo.
 - `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
   base, σ moyens des époques fixées, `reference` (coordonnée de la base, son point, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.
 - États : `queued`, `running`, `done` (une position rendue pour au moins 90 % des époques
-  du rover ; ni retirée, ni en erreur), `partial`, `failed`
+  du rover ; ni retirée, ni en erreur : `done` dit combien de positions sont rendues, pas leur justesse), `partial`, `failed`
   (journal sans MSM, pas d'archive sur la période, aucune époque résolue…). Un seul calcul à la
   fois sur le hub : les autres attendent en `queued`. Un calcul interrompu par un redémarrage du hub
   passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.

@@ -1734,10 +1734,11 @@ the summary (`withdrawn`), if a faulty satellite has corrupted it or if there ar
 check it (four are not enough). A position that these distances do not confirm to within 10 m is never
 labelled "fixed": it is returned as "float", with a wider σ, and counted too (`downgraded`). With few
 satellites (five to eight), even a good log can lose a large share of its positions or of its "fixed"
-status. This check has limits. A "fixed" position can still be wrong by about ten metres. With one faulty
-satellite, a "float" position can be wrong by about 500 m in our simulations, with no guarantee. With two
-faulty satellites and few satellites in view, the error can reach several kilometres. The log is kept 24
-h with the result, never in the database.
+status. This check has limits. In our simulations, with no guarantee, a single faulty satellite can still
+make a "fixed" position wrong by ten to twenty-five metres, and a "float" position by about 700 m. With two
+faulty satellites and few satellites in view, a "fixed" position can be wrong by several hundred metres,
+and a "float" position by several kilometres. With only five GPS satellites, almost no position is labelled
+"fixed". The log is kept 24 h with the result, never in the database.
 
 **Drones (MAVLink)**: the rover for computers as a companion computer or at the ground station, with
 `[receiver] kind = "mavlink"` (telemetry serial port, or TCP to mavlink-router / MAVProxy): the
