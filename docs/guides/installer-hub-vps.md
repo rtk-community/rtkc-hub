@@ -34,7 +34,9 @@ Recommandation du dépôt **si vous voulez aussi Ginan** (calcul de corrections 
 | Démarrage : jusqu'à 50 bases | 8 processeurs virtuels, 16 Go | 160 Go |
 | Réseau régional : jusqu'à 150 bases | 16 processeurs virtuels, 32 Go | 320 Go et un volume pour l'archive |
 
-Sans Ginan, la taille minimale d'un VPS n'est **pas précisée dans le dépôt**. Le script crée un
+Sans Ginan, comptez **4 cœurs, 8 Go et 250 Go de SSD** jusqu'à 100 bases, et **8 cœurs, 32 Go et 1 To de NVMe** pour 1 500 bases
+(objectif calculé, pas encore prouvé) :
+[README, configuration de la machine](../../README.md#configuration-de-la-machine). Le script crée un
 fichier d'échange (swap) de 2 Go si la machine a moins de 3,5 Go de mémoire, pour la
 compilation.
 
@@ -87,9 +89,8 @@ Source : `docs/deploiement-vps.md` § 1 à 3, `deploy/install.sh` (étape 3).
    si vous ne confirmez pas. Ouvrez alors une **deuxième** session SSH (sans fermer la première) ;
    si elle marche, répondez « o » dans la première.
 
-7. **Attendez la fin.** Le script construit les programmes sur place, puis démarre tout. Sur un
-   Raspberry Pi, cela prend 15 à 30 minutes la première fois ; la durée sur un VPS n'est **pas
-   précisée dans le dépôt**. À la fin, il affiche l'état des services, l'adresse du caster
+7. **Attendez la fin.** Le script construit les programmes sur place, puis démarre tout. Cela prend
+   plusieurs minutes la première fois ; la durée exacte n'est **pas mesurée**. À la fin, il affiche l'état des services, l'adresse du caster
    (port 2101) et la façon d'ouvrir le back-office.
 
 8. **Facultatif : servir les rovers en HTTPS.** Créez d'abord, chez le fournisseur de votre nom
