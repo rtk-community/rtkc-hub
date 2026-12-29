@@ -423,6 +423,18 @@ def coupures_seule(travail, proc):
             rouler(r, 2)
 
 
+def coupures_loin(travail, proc):
+    # Seule autre base à 345 km : BASE1, coupée net plusieurs fois mais à l'heure entre deux, reprend ses
+    # rovers à chaque retour. Une coupure se voit aussitôt et ne les laisse pas sans observations.
+    with source(2) as b, client() as r:
+        for tour in range(5):
+            with source(1) as a:
+                rouler(r, 15, (a, 7, 0), (b, 8, 0))  # la position du rover est relue toutes les dix secondes
+                s.verifie(bases(r)[-3:] == [7] * 3, f"coupures, autre base à 345 km, retour {tour} : base proche servie")
+            rouler(r, 3, (b, 8, 0))
+            s.verifie(bases(r)[-1:] == [8], f"coupures, autre base à 345 km, coupure {tour + 1} : base lointaine servie")
+
+
 def rechute_servie(travail, proc):
     # BASE1, seule et intermittente, sert son rover : une voisine à 40 km qui arrive pendant la
     # minute ne le lui prend pas.
@@ -761,7 +773,7 @@ def table_lointaines():
 VOISINES = (retard_modere, retard_voisin, fige_puis_retard_voisin, aller_retour, trou_retard, intermittente, en_route,
             arrivee, rechute_voisine_tardive, rechute_reconnectee, figee_relancee, coupures_repetees, rechute_servie, rechute_remplacante,
             remplacante_tardive, retard_puis_mort, passage_en_brut)
-LOINTAINES = (en_route_retard, retour_reconnexion_lente)
+LOINTAINES = (en_route_retard, retour_reconnexion_lente, coupures_loin)
 for scenario in (preference, retard_court, retard_long, retour_une_gga, retour_reconnexion, fige_puis_retard,
                  retour_arriere, recul_10, recul_15, boucle_courte, trou_fige, trou_fige_age, reprise_lente,
                  premiere_epoque, epoque_unique, repetitions, lente, rechute_loin, coupures_seule, *LOINTAINES, *VOISINES):

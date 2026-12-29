@@ -462,7 +462,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..fd8abf5 100644
+index 9552447..f559eca 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -18 +18,7 @@
@@ -482,7 +482,7 @@ index 9552447..fd8abf5 100644
 +[[nodiscard]] static size_t case_de(const struct service *s, const char *m)
 +{
 +	return (size_t)(empreinte_montage(m) % s->nb_cases_bases);
-@@ -35,0 +47,42 @@
+@@ -35,0 +47,43 @@
 +[[nodiscard]] static bool interrompue_depuis_peu(const struct base_vivante *b, time_t maintenant)
 +{
 +	return b->derniere_reprise != 0 && maintenant - b->derniere_reprise < RECHUTE_S;
@@ -491,8 +491,9 @@ index 9552447..fd8abf5 100644
 +// Une source qui se reconnecte n'efface pas l'état de sa base (suivre_corrections) : sans cela, une base
 +// relancée à chaque blocage, ou coupée sans cesse, passerait pour neuve et reprendrait ses rovers à chaque
 +// fois. Une coupure nette compte comme un gel : la première est sans suite, la suivante dans les dix minutes
-+// est une rechute. Base saine sans époques qui avancent (messages classiques, ou partie trop tôt) : rien
-+// n'est appris, la note précédente reste.
++// est une rechute. Elle ne rompt pas une reprise (`rompue`) : NEAR la voit aussitôt et donne une autre base,
++// sans le long silence d'un gel ; la base proche reste donc préférée à une base lointaine. Base saine sans
++// époques qui avancent (messages classiques, ou partie trop tôt) : rien n'est appris, la note précédente reste.
 +static void noter_gel(struct service *s, const struct base_vivante *b)
 +{
 +	time_t maintenant = service_secondes();
@@ -504,7 +505,7 @@ index 9552447..fd8abf5 100644
 +			.fin = maintenant + RECHUTE_S,
 +			.figee = b->sans_corrections,
 +			.rechute = rechute,
-+			.rompue = rechute && (b->rompue || en_reprise(b)),
++			.rompue = b->sans_corrections && b->rompue,
 +		};
 +	}
 +}
@@ -525,16 +526,16 @@ index 9552447..fd8abf5 100644
 +	}
 +}
 +
-@@ -54,0 +108 @@
+@@ -54,0 +109 @@
 +	reprendre_gel(s, b);
-@@ -93,0 +148 @@ void base_retirer(struct service *s, struct base_vivante *b)
+@@ -93,0 +149 @@ void base_retirer(struct service *s, struct base_vivante *b)
 +		noter_gel(s, b);
-@@ -191,0 +247,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
+@@ -191,0 +248,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
 +static void liberer_attente(struct connexion *rover);
 +
-@@ -193,0 +251 @@ void base_desabonner(struct connexion *rover)
+@@ -193,0 +252 @@ void base_desabonner(struct connexion *rover)
 +	liberer_attente(rover);
-@@ -248,0 +307,7 @@ void filtres_liberer(struct service *s)
+@@ -248,0 +308,7 @@ void filtres_liberer(struct service *s)
 +		// Un filtre passant tous les MSM ne doit introduire aucune latence.
 +		for (unsigned int t_msm = 1071; t_msm <= 1137; t_msm++) {
 +			if (t_msm % 10 >= 1 && t_msm % 10 <= 7 && t[k]->action[t_msm] != RTCM_PASSER) {
@@ -542,7 +543,7 @@ index 9552447..fd8abf5 100644
 +				break;
 +			}
 +		}
-@@ -310,0 +376,100 @@ struct conversion {
+@@ -310,0 +377,100 @@ struct conversion {
 +// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
 +// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
 +struct attente_msm {
@@ -643,7 +644,7 @@ index 9552447..fd8abf5 100644
 +	return true;
 +}
 +
-@@ -332,0 +498,199 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +499,199 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 +// Les auxiliaires alimentent le constat de silence sans prouver une progression.
 +// La liaison directe ne dépend jamais de cette préférence.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -843,12 +844,12 @@ index 9552447..fd8abf5 100644
 +	}
 +}
 +
-@@ -391,0 +756,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +757,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +767,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +768,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -857,12 +858,12 @@ index 9552447..fd8abf5 100644
 +		if (r->filtre != nullptr) {
 +			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +772 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +773 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +775 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +776 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +782,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +783,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
@@ -870,7 +871,7 @@ index 9552447..fd8abf5 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..2028ffd 100644
+index 023807e..eafcd5a 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -44,0 +45 @@ enum {
@@ -931,7 +932,7 @@ index 023807e..2028ffd 100644
 +	bool observations_vues, sans_corrections, retard, progression;
 +	bool rechute; // interrompue de nouveau moins de RECHUTE_S après la dernière reprise
 +	bool relancee; // source revenue sur une base figée, sans rechute : deux époques lèvent le gel
-+	bool rompue;  // une reprise après rechute s'est interrompue avant la minute
++	bool rompue;  // une reprise après rechute s'est figée avant la minute
 @@ -329,0 +378,4 @@ struct service {
 +	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
@@ -1117,11 +1118,11 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..67de783 100644
+index c7b1ce8..3f082c4 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -326,0 +327,6 @@ static void abonner(struct connexion *c, struct base_vivante *b)
-+// Base en observation dont une reprise s'est déjà interrompue, et qui ne sert pas ce rover.
++// Base en observation dont une reprise s'est déjà figée, et qui ne sert pas ce rover.
 +[[nodiscard]] static bool douteuse(const struct connexion *c, const struct base_vivante *b)
 +{
 +	return b->sans_corrections && b->rompue && b != c->abonnement;
@@ -1137,7 +1138,7 @@ index c7b1ce8..67de783 100644
 +// dégradée qui émet à cette distance, une base saine au-delà, puis une dégradée.
 +// Un court trou de la remplaçante déjà servie ne renvoie pas sur la base en retard, et une base
 +// en observation garde les rovers qu'elle sert.
-+// Une base dont la reprise s'est déjà interrompue (douteuse) ne compte plus avant la minute, sauf si
++// Une base dont la reprise s'est déjà figée (douteuse) ne compte plus avant la minute, sauf si
 +// aucune autre n'émet : deux voisines en panne tour à tour se renverraient sinon leurs rovers, sans
 +// observation presque toujours.
 +[[nodiscard]] static bool preferer_progression(const struct connexion *c, struct near_resultat *r)
