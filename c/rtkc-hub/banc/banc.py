@@ -3645,6 +3645,19 @@ def ecart_c_repere_reponse(rg, a):
     return a, n
 
 
+def ecart_c_repere_contexte(rg, appels):
+    """Appels du Rust au fournisseur d'IA : fiches de base du résumé réécrites comme dans les réponses."""
+    e = rg.get('ecart_c_repere')
+    if not e or not isinstance(appels, list):
+        return appels
+    out = json.loads(json.dumps(appels))
+    for a in out:
+        for m in (a.get('corps') or {}).get('messages') or ():
+            if isinstance(m.get('content'), str):
+                m['content'] = _repere_texte(e, m['content'])
+    return out
+
+
 def ecart_c_colonnes_ajoutees(rg, base, bruts=()):
     """Colonnes que le hub C a en plus dans une table commune (ecarts_c.json, rubrique
     « colonnes_ajoutees ») : retirées de chaque ligne de SON relevé, et seulement après contrôle de leur
@@ -5243,6 +5256,8 @@ def un_scenario(st, args, n, f, rg):
                                                   f'({nx} contexte(s) de la référence, {ny} du hub rejoué)'])
             if not hubs[-1].rust and J.mode != 'enregistrer':
                 ax, erreurs_ia = ecart_c_contexte_ia_textes(ax, rg)
+                # La fiche de la base est aussi dans le résumé envoyé : même règle que pour les réponses.
+                ax = ecart_c_repere_contexte(rg, ax)
                 rapport['ecarts'] += erreurs_ia
             rapport['fournisseur_ia'] = len(ax)
             rapport['ecarts'] += [f'appels au fournisseur d’IA : {e}' for e in ecarts(ax, ay)]

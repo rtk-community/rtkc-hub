@@ -220,6 +220,8 @@ class EcartsC(unittest.TestCase):
         corps = b(None, None)
         a, _ = banc.ecart_c_repere_reponse(self.rg, {'statut': 200, 'corps': corps, 'texte': ecrire(corps)})
         self.assertEqual(a['texte'], ecrire(b(None, None, **vide)))
+        appel = lambda x: [{'corps': {'messages': [{'content': 'Résumé :' + ecrire({'base': x})}]}}]  # noqa: E731
+        self.assertEqual(banc.ecart_c_repere_contexte(self.rg, appel(b(None, 1.5))), appel(b('ETRF2000', 1.5, **vide)))
         autre = {'statut': 200, 'corps': {'ref_frame': None}, 'texte': '{"ref_frame":null}'}
         self.assertEqual(banc.ecart_c_repere_reponse(self.rg, autre), (autre, 0))
 
