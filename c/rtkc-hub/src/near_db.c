@@ -3,8 +3,10 @@
 /* NEAR base par base (near.h) : marques de la sourcetable, posées partout où castercfg.c est lié. */
 #include <stdio.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 
 #include "castercfg.h"
+#include "gnss_codec/gc_geo.h"
 #include "near.h"
 #include "json.h"
 #include "log.h"
@@ -47,6 +49,63 @@ int mh_near_marquer(mh_db *db, mh_buf *st, char *err, size_t el)
 		snprintf(err, el, "mémoire");
 	mh_buf_free(&liste);
 	mh_buf_free(&marquee);
+	return rc;
+}
+
+int mh_near_ecart_1005(mh_db *db, const char *mp, double lat, double lon, double *m)
+{
+	const char *v[1] = {mp};
+	/* base_positions ne reçoit une 1005 que si elle change : la dernière ligne est la position actuelle. */
+	PGresult *r = mh_q(db,
+			   "SELECT x, y, z FROM base_positions WHERE mountpoint = $1 AND source = 'rtcm1005'\n"
+			   "   AND sqrt(x * x + y * y + z * z) BETWEEN 6300000 AND 6400000 ORDER BY at DESC, id DESC LIMIT 1",
+			   1, v, nullptr);
+	int rc = mh_db_ok(r) ? PQntuples(r) : -1;
+	if (rc > 0) {
+		gc_llh p = gc_ecef_to_llh((gc_ecef){strtod(PQgetvalue(r, 0, 0), nullptr), strtod(PQgetvalue(r, 0, 1), nullptr),
+						    strtod(PQgetvalue(r, 0, 2), nullptr)});
+		*m = mh_near_ecart_m(lat, lon, p.lat, p.lon);
+	}
+	PQclear(r);
+	return rc;
+}
+
+/* Une ligne rendue : la base a changé. */
+static int change(PGresult *r)
+{
+	int rc = mh_db_ok(r) ? PQntuples(r) : -1;
+	PQclear(r);
+	return rc;
+}
+
+int mh_near_attendre(mh_db *db, const char *mp, const char *motif, const char *acteur)
+{
+	const char *v[3] = {mp, motif, acteur};
+	return change(mh_q(db,
+			   "WITH n AS (INSERT INTO base_near AS b (mountpoint, excluded, reason, excluded_at)\n"
+			   "           SELECT mountpoint, true, $2, now() FROM bases WHERE mountpoint = $1 AND origin = 'local'\n"
+			   "           ON CONFLICT (mountpoint) DO UPDATE SET excluded = true, reason = EXCLUDED.reason,\n"
+			   "              excluded_at = EXCLUDED.excluded_at WHERE NOT b.excluded RETURNING mountpoint)\n"
+			   "INSERT INTO moderation_log (actor, action, target, reason, details)\n"
+			   "SELECT $3::bigint, 'base_near_pending', mountpoint, $2, '{\"automatic\": true}'::jsonb FROM n RETURNING target",
+			   3, v, nullptr));
+}
+
+int mh_near_confirmee(mh_db *db, const char *mp, const char *motif, const char *acteur)
+{
+	const char *v[3] = {mp, motif, acteur};
+	int rc = change(mh_q(db,
+			     "WITH n AS (UPDATE base_near SET excluded = false, reason = NULL, excluded_at = NULL\n"
+			     "            WHERE mountpoint = $1 AND excluded AND reason = $2 RETURNING mountpoint)\n"
+			     "INSERT INTO moderation_log (actor, action, target, details)\n"
+			     "SELECT $3::bigint, 'base_near_confirmed', mountpoint, '{\"automatic\": true}'::jsonb FROM n RETURNING target",
+			     3, v, nullptr));
+	if (rc <= 0)
+		return rc;
+	/* Antenne aussi jugée déplacée : la ligne reste, pour cette seule raison. */
+	PGresult *r = mh_q(db, "DELETE FROM base_near WHERE mountpoint = $1 AND NOT excluded AND moved_at IS NULL", 1, v, nullptr);
+	rc = mh_db_ok(r) ? 1 : -1;
+	PQclear(r);
 	return rc;
 }
 

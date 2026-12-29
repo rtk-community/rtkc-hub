@@ -23,6 +23,7 @@
 #include "json.h"
 #include "log.h"
 #include "mapi.h"
+#include "near.h"
 #include "outils_routes.h"
 #include "routes.h"
 #include "bases_validation.h"
@@ -409,6 +410,69 @@ static int proprietaire_change(mh_ctx *c, mh_db *db, const char *mp, int64_t nou
 	return -1;
 }
 
+/* Position donnée par un simple propriétaire (PROPRE AU HUB C, docs/hub-c/near-bases.md, § 1) : la table des
+ * sources la publie et NEAR s'en sert, elle ne peut donc pas s'écarter de celle que la base envoie. Jugée sur
+ * les deux coordonnées ensemble, base verrouillée. La même position renvoyée passe toujours : elle a pu être
+ * fixée par l'équipe. 0, ou -1 (transaction annulée, réponse écrite). */
+static int position_proprietaire(mh_ctx *c, mh_db *db, const char *mp, const mh_field *la, const mh_field *lo, int64_t compte)
+{
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, "SELECT lat, lon FROM bases WHERE mountpoint = $1 FOR UPDATE", 1, v, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1) {
+		if (mh_db_ok(r))
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		else
+			mh_db_error(c, r);
+		PQclear(r);
+		mh_db_rollback(db);
+		return -1;
+	}
+	double p[2];
+	bool change = false, seule = false;
+	const mh_field *f[2] = {la, lo};
+	for (int i = 0; i < 2; i++) {
+		bool vide = PQgetisnull(r, 0, i);
+		double avant = vide ? 0.0 : strtod(PQgetvalue(r, 0, i), nullptr);
+		p[i] = f[i]->present ? f[i]->d : avant;
+		seule = seule || (vide && !f[i]->present);
+		change = change || (f[i]->present && (vide || f[i]->d < avant || f[i]->d > avant));
+	}
+	PQclear(r);
+	if (!change)
+		return 0;
+	if (seule || !(fabs(p[0]) <= 90.0 && fabs(p[1]) <= 180.0)) {
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_BAD_REQUEST, seule ? "position_incomplete" : "position_invalid",
+			     seule ? "latitude et longitude vont ensemble : donnez les deux"
+				   : "position hors du globe : latitude de -90 à 90 degrés, longitude de -180 à 180",
+			     0);
+		return -1;
+	}
+	double m = 0.0;
+	int k = mh_near_ecart_1005(db, mp, p[0], p[1], &m);
+	if (k > 0 && !(m <= MH_NEAR_PROPRIETAIRE_M)) {
+		char msg[320];
+		snprintf(msg, sizeof msg,
+			 "position à %.0f %s de celle que la base envoie (message RTCM 1005 ou 1006), pour 500 m au plus. "
+			 "Vérifiez la latitude et la longitude, ou réglez la position dans la Station ; un opérateur du hub peut "
+			 "enregistrer une autre position",
+			 m < 10000.0 ? m : m / 1000.0, m < 10000.0 ? "m" : "km");
+		mh_db_rollback(db);
+		mh_api_error(c, MH_E_CONFLICT, "position_far", msg, 0);
+		return -1;
+	}
+	char acteur[32];
+	mh_i64s(compte, acteur);
+	/* Aucune 1005 encore reçue (base neuve) : gardée, mais NEAR attend que quelque chose la confirme. */
+	if (k >= 0)
+		k = k > 0 ? mh_near_confirmee(db, mp, MH_NEAR_A_CONFIRMER, acteur) : mh_near_attendre(db, mp, MH_NEAR_A_CONFIRMER, acteur);
+	if (k >= 0)
+		return 0;
+	mh_db_rollback(db);
+	mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+	return -1;
+}
+
 /* Base inconnue : 404 avant de parler de NEAR. */
 static int near_existe(mh_ctx *c, mh_db *db, const char *mp)
 {
@@ -474,12 +538,25 @@ void mh_h_bases_update(mh_ctx *c)
 	}
 	if (operator && f[U_OWNER].present && !mpnul && proprietaire_change(c, db, mp, f[U_OWNER].i, u.id) != 0)
 		goto fields;
+	bool place = f[U_LAT].present || f[U_LON].present;
+	if (place && !operator && !mpnul && position_proprietaire(c, db, mp, &f[U_LAT], &f[U_LON], u.id) != 0)
+		goto fields;
 	SET_STR("identifier", U_ID);
 	SET_STR("country", U_COUNTRY);
 	SET_STR("network", U_NET);
 	SET_F64("lat", U_LAT);
 	SET_F64("lon", U_LON);
 	if (operator) {
+		/* Position donnée par l'équipe : plus rien à confirmer. */
+		if (place && !mpnul) {
+			char t[32];
+			mh_i64s(u.id, t);
+			if (mh_near_confirmee(db, mp, MH_NEAR_A_CONFIRMER, t) < 0) {
+				mh_db_rollback(db);
+				mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+				goto fields;
+			}
+		}
 		SET_BOOL("qc_enabled", U_QC);
 		if (f[U_BENCH].present)
 			SET("bench", f[U_BENCH].len ? f[U_BENCH].s : nullptr, nul(f[U_BENCH].s, f[U_BENCH].len));

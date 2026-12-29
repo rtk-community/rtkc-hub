@@ -108,7 +108,11 @@
       grpSert: "À quoi elle sert", grpSuivi: "Contrôles et liaison", vbs: "Utilisée par le VBS", vbsX: "aide à calculer la station virtuelle", oui: "oui", non: "non",
       near: "Servie par NEAR", nearX: {
         oui: "donnée aux rovers proches", retiree: "Retirée de NEAR", deplacee: "Antenne déplacée : retirée d’office", reservee: "Réservée aux comptes : NEAR ne la donne pas.",
-        quarantaine: "En quarantaine : coupée pour tout le monde.", archivee: "Archivée : coupée pour tout le monde.", relayee: "Lue sur un autre caster : NEAR ne donne que les bases locales."
+        quarantaine: "En quarantaine : coupée pour tout le monde.", archivee: "Archivée : coupée pour tout le monde.", relayee: "Lue sur un autre caster : NEAR ne donne que les bases locales.",
+        attente: "Pas encore dans NEAR : position à contrôler"
+      },
+      nearAttente: {
+        owner_position: "La position vient du propriétaire, et la base n’a encore rien envoyé (message 1005 ou 1006) qui la confirme à 500 m près. Elle entrera seule dans NEAR dès que ce sera le cas ; un opérateur peut la faire entrer tout de suite."
       },
       nearLe: function (j) { return " le " + j; }, nearMotif: "motif : ", nearAcces: "Voir l’accès",
       nearEtat: {
@@ -289,7 +293,11 @@
       grpSert: "What it is used for", grpSuivi: "Checks and link", vbs: "Used by VBS", vbsX: "helps compute the virtual station", oui: "yes", non: "no",
       near: "Served by NEAR", nearX: {
         oui: "given to nearby rovers", retiree: "Removed from NEAR", deplacee: "Antenna moved: removed automatically", reservee: "Reserved for accounts: NEAR does not give it.",
-        quarantaine: "In quarantine: cut for everyone.", archivee: "Archived: cut for everyone.", relayee: "Read from another caster: NEAR only gives local bases."
+        quarantaine: "In quarantine: cut for everyone.", archivee: "Archived: cut for everyone.", relayee: "Read from another caster: NEAR only gives local bases.",
+        attente: "Not in NEAR yet: position to be checked"
+      },
+      nearAttente: {
+        owner_position: "The owner gave this position, and the base has not sent anything yet (message 1005 or 1006) that confirms it within 500 m. It will enter NEAR by itself once it does; an operator can let it in right away."
       },
       nearLe: function (j) { return " on " + j; }, nearMotif: "reason: ", nearAcces: "See access",
       nearEtat: {
@@ -991,13 +999,16 @@
     // La surveillance ne suit pas une base à valider, même suivi PPP allumé (docs/hub-c/near-bases.md, § 1).
     var valider = b.state === "validation", quitte = t.nearEtat[n.moved_state] || t.nearEtat.unknown;
     var retrait = (n.excluded_at ? t.nearLe(dateLongue(n.excluded_at, l)) : "") + (n.reason ? " · " + t.nearMotif + esc(n.reason) : "");
-    var aide = t.nearX[ou], gris = !peut || ["reservee", "quarantaine", "archivee", "relayee"].indexOf(ou) >= 0;
+    var attente = n.pending ? t.nearX.attente + ".<br>" + t.nearAttente[n.pending] : "";
+    var aide = ou === "attente" ? attente : t.nearX[ou], gris = !peut || ["reservee", "quarantaine", "archivee", "relayee"].indexOf(ou) >= 0;
     if (ou === "retiree") {
       aide += retrait + (n.moved_at ? "<br>" + t.nearBouge : "");
+    } else if (ou === "attente") {
+      aide += n.moved_at ? "<br>" + t.nearBouge : "";
     } else if (ou === "deplacee") {
       aide += (n.moved_at ? t.nearLe(dateLongue(n.moved_at, l)) : "") + ".<br>" + quitte;
     } else if (ou === "reservee") {
-      aide += (peut ? ' <a href="rovers-comptes.html">' + t.nearAcces + "</a>" : "") + (n.excluded ? "<br>" + t.nearAussi + retrait + "." : "") + (n.moved_at ? "<br>" + t.nearBouge : "");
+      aide += (peut ? ' <a href="rovers-comptes.html">' + t.nearAcces + "</a>" : "") + (n.excluded ? "<br>" + (attente || t.nearAussi + retrait + ".") : "") + (n.moved_at ? "<br>" + t.nearBouge : "");
     } else if (ou === "oui") {
       aide += valider ? "<br>" + t.nearAValider + " " + t.nearSansValider : controle ? "" : "<br>" + t.nearSansControle;
     }

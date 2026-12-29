@@ -305,6 +305,10 @@ actions groupées.
   stable, si le suivi PPP ou le contrôle RTK est actif. Le hub ne vide jamais NEAR de lui-même : si trop
   de bases semblent bouger, il ouvre une alerte et vous laisse décider.
 - Une base **à valider** est déjà donnée par NEAR, et sa position n'est pas encore surveillée. La mettre en quarantaine la coupe pour tout le monde.
+- Une base dont le propriétaire a donné la position avant qu'elle n'émette son message 1005 est marquée
+  **position à contrôler** : on peut la demander par son nom, mais NEAR ne la donne pas. Elle y entre seule
+  quand la 1005 est à 500 m au plus de cette position, ou quand un opérateur allume **Servie par NEAR**. Un
+  propriétaire ne peut pas placer sa base à plus de 500 m de sa 1005 ; un opérateur, si.
 - S'il ne reste aucune base à donner à un rover, l'envoi s'arrête ; il reprend seul quand une base revient.
 - Quand **tout le réseau est réservé** aux comptes, NEAR ne donne à un compte que les bases de sa liste. Un
   compte qui n'a que `NEAR` ne reçoit rien : lui ajouter ses bases, ou lui donner toutes les bases. La page

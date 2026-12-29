@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * NEAR base par base (near.h), tâches de mh-poller : base dont l'antenne a bougé (watch_db.c),
- * sessions d'une base devenue réservée (poller_main.c).
+ * NEAR base par base (near.h), tâches de mh-poller : base dont l'antenne a bougé (watch_db.c), position
+ * d'un propriétaire confirmée (poller.c), sessions d'une base devenue réservée (poller_main.c).
  */
 #include <inttypes.h>
 #include <stdio.h>
@@ -177,6 +177,50 @@ int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees
 	*change = *change || PQntuples(r) > 0;
 	PQclear(r);
 	return 0;
+}
+
+/* ---- position donnée par un propriétaire, confirmée par une 1005 ---- */
+
+/* Base verrouillée d'abord : une nouvelle position du propriétaire attend, et sera jugée sur la 1005. */
+static int confirmer(mh_db *db, const char *mp)
+{
+	if (mh_db_begin(db) != 0)
+		return -1;
+	const char *v[1] = {mp};
+	PGresult *r = mh_q(db, "SELECT lat, lon FROM bases WHERE mountpoint = $1 AND lat IS NOT NULL AND lon IS NOT NULL FOR UPDATE", 1,
+			   v, nullptr);
+	double m = 0;
+	int rc = mh_db_ok(r) ? PQntuples(r) : -1;
+	if (rc > 0)
+		rc = mh_near_ecart_1005(db, mp, strtod(PQgetvalue(r, 0, 0), nullptr), strtod(PQgetvalue(r, 0, 1), nullptr), &m);
+	PQclear(r);
+	if (rc > 0)
+		rc = m <= MH_NEAR_PROPRIETAIRE_M ? mh_near_confirmee(db, mp, MH_NEAR_A_CONFIRMER, nullptr) : 0;
+	if (rc > 0 && mh_db_commit(db) == 0)
+		return 1;
+	mh_db_rollback(db);
+	return rc > 0 ? -1 : rc;
+}
+
+int mh_near_confirmer(mh_db *db, char *err, size_t el)
+{
+	const char *v[1] = {MH_NEAR_A_CONFIRMER};
+	PGresult *r = mh_q(db, "SELECT mountpoint FROM base_near WHERE excluded AND reason = $1 ORDER BY mountpoint", 1, v, nullptr);
+	if (!mh_db_ok(r))
+		return echec(r, "positions à confirmer", err, el);
+	int rc = 0;
+	for (int i = 0; i < PQntuples(r); i++) {
+		const char *mp = PQgetvalue(r, i, 0);
+		int k = confirmer(db, mp);
+		if (k > 0)
+			mh_info("NEAR : %s, position du propriétaire confirmée par la 1005 reçue", mp);
+		if (k < 0) {
+			snprintf(err, el, "position de %s non confirmée", mp);
+			rc = -1;
+		}
+	}
+	PQclear(r);
+	return rc;
 }
 
 /* ---- base devenue réservée ---- */

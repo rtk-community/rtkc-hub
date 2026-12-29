@@ -100,15 +100,17 @@ int mh_near_appliquer(mh_ctx *c, mh_db *db, const mh_near_demande *d, const char
 		return -1;
 	}
 	if (d->exclure) {
-		/* Déjà retirée : date gardée ; motif changé seulement s'il est donné. */
+		/* Déjà retirée : date gardée ; motif changé seulement s'il est donné. En attente d'une confirmation : le
+		 * retrait devient celui de l'équipe, que le hub ne lève pas seul. */
 		r = mh_qt(db,
 			  "INSERT INTO base_near AS n (mountpoint, excluded, reason, excluded_at)\n"
 			  "SELECT mountpoint, true, NULLIF($2, ''), now() FROM bases\n"
 			  " WHERE mountpoint = ANY($1) AND origin = 'local' AND state <> 'archived'\n"
 			  "ON CONFLICT (mountpoint) DO UPDATE SET excluded = true,\n"
-			  "   reason = CASE WHEN $2 IS NULL THEN n.reason ELSE EXCLUDED.reason END,\n"
+			  "   reason = CASE WHEN $2 IS NULL AND n.reason <> '" MH_NEAR_A_CONFIRMER "' THEN n.reason ELSE EXCLUDED.reason END,\n"
 			  "   excluded_at = COALESCE(n.excluded_at, now())\n"
 			  " WHERE NOT n.excluded OR ($2 IS NOT NULL AND n.reason IS DISTINCT FROM EXCLUDED.reason)\n"
+			  "    OR ($2 IS NULL AND n.reason = '" MH_NEAR_A_CONFIRMER "')\n"
 			  "RETURNING mountpoint",
 			  2, v, nullptr, t);
 	} else {
@@ -218,7 +220,8 @@ int mh_near_joindre(mh_ctx *c, mh_db *db, json_t *doc, const char *mp)
 			    "SELECT COALESCE(n.mountpoint, s.mountpoint), COALESCE(n.excluded, false), n.reason,\n"
 			    "       to_json(n.excluded_at) #>> '{}', to_json(n.moved_at) #>> '{}', s.mountpoint IS NOT NULL,\n"
 			    "       CASE WHEN n.moved_at IS NULL THEN NULL WHEN w.verdict = 'moved' AND " MH_NEAR_SQL_RECENT " THEN 'moved'\n"
-			    "            WHEN " MH_NEAR_SQL_APPUYE " THEN 'stable' ELSE 'unknown' END\n"
+			    "            WHEN " MH_NEAR_SQL_APPUYE " THEN 'stable' ELSE 'unknown' END,\n"
+			    "       CASE n.reason WHEN '" MH_NEAR_A_CONFIRMER "' THEN 'owner_position' END\n"
 			    "  FROM (SELECT * FROM base_near WHERE $1 IS NULL OR mountpoint = $1) n\n"
 			    "  FULL JOIN (SELECT mountpoint FROM rover_reserved_mounts WHERE ($1 IS NULL OR mountpoint = $1)\n"
 			    "              AND NOT EXISTS (SELECT 1 FROM settings WHERE key = '" MH_RC_REGLAGE "'\n"
@@ -235,9 +238,10 @@ int mh_near_joindre(mh_ctx *c, mh_db *db, json_t *doc, const char *mp)
 	bool ok = par != nullptr;
 	for (int i = 0; ok && i < n; i++)
 		ok = json_object_set_new(par, PQgetvalue(r, i, 0),
-					 json_pack("{s:b, s:o, s:o, s:o, s:o, s:b}", "excluded", mh_db_bool(r, i, 1), "reason",
-						   cellule(r, i, 2), "excluded_at", cellule(r, i, 3), "moved_at",
-						   cellule(r, i, 4), "moved_state", cellule(r, i, 6), "reserved", mh_db_bool(r, i, 5))) == 0;
+					 json_pack("{s:b, s:o, s:o, s:o, s:o, s:o, s:b}", "excluded", mh_db_bool(r, i, 1), "reason",
+						   cellule(r, i, 2), "pending", cellule(r, i, 7), "excluded_at", cellule(r, i, 3),
+						   "moved_at", cellule(r, i, 4), "moved_state", cellule(r, i, 6), "reserved",
+						   mh_db_bool(r, i, 5))) == 0;
 	PQclear(r);
 	json_t *items = mp ? nullptr : json_object_get(doc, "items"), *b;
 	size_t k;

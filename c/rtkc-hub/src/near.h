@@ -4,7 +4,8 @@
  * NEAR base par base, PROPRE AU HUB C (docs/hub-c/near-bases.md, migration 0192).
  *
  * NEAR donne au rover la base la plus proche. Toutes les bases y sont d'origine ; en sortent celles
- * qu'un opérateur retire et celles dont l'antenne a bougé d'après la surveillance. Le retrait est la
+ * qu'un opérateur retire, celles dont l'antenne a bougé d'après la surveillance, et celles dont la
+ * position, donnée par leur propriétaire, attend une confirmation. Le retrait est la
  * marque « no-near » de la sourcetable, que le caster connaît déjà : la base reste ouverte à qui la
  * demande par son nom.
  *
@@ -105,7 +106,31 @@ bool mh_near_actif(mh_db *db);
 double mh_near_alerte_km(mh_db *db, const mh_config *cfg);
 NODISCARD int mh_near_lire(mh_db *db, double origine, mh_near_reglage *r);
 
+/* Mètres au sol entre deux positions (degrés), sur la sphère du caster : le 180e méridien et les pôles
+ * ne sont pas des cas à part. */
+NODISCARD double mh_near_ecart_m(double lat1, double lon1, double lat2, double lon2);
+
 /* ---- base de données (near_db.c, near_poller.c) ---- */
+
+/* Position donnée par le propriétaire de la base : jamais à plus de cette distance de la 1005 ou 1006
+ * reçue. Sans 1005 connue, la base attend hors de NEAR : ligne de base_near retirée avec ce motif, que
+ * seul le hub écrit (aucune colonne ajoutée ; un opérateur la rend comme une autre). */
+#define MH_NEAR_PROPRIETAIRE_M 500.0
+#define MH_NEAR_A_CONFIRMER "position donnée par le propriétaire, à confirmer"
+
+/* Écart entre une position (degrés) et la dernière 1005 ou 1006 plausible reçue de la base, quel que
+ * soit son âge. 1 et *m ; 0 : aucune reçue ; -1 : erreur. */
+NODISCARD int mh_near_ecart_1005(mh_db *db, const char *mp, double lat, double lon, double *m);
+
+/* Mise en attente d'une base locale (sans effet si elle est déjà retirée) et levée de cette attente,
+ * avec leur ligne au journal, dans la transaction de l'appelant. `acteur` : compte, ou nullptr pour le
+ * hub. 1 : la base a changé ; 0 ; -1 : erreur. */
+NODISCARD int mh_near_attendre(mh_db *db, const char *mp, const char *motif, const char *acteur);
+NODISCARD int mh_near_confirmee(mh_db *db, const char *mp, const char *motif, const char *acteur);
+
+/* mh-poller, chaque minute : rend à NEAR les bases en attente dont la 1005 est à moins de 500 m de la
+ * position donnée. La sourcetable est refaite juste après par l'appelant. 0, ou -1. */
+NODISCARD int mh_near_confirmer(mh_db *db, char *err, size_t el);
 
 /* Bases retirées de NEAR : marque « no-near » dans la sourcetable `st`, que le réseau soit réservé
  * ou non. 0, ou -1 et la raison. */

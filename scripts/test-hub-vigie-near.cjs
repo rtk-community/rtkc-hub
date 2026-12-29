@@ -347,6 +347,35 @@ function hubNeuf(role) {
         ok(/^Retrait de BOUGE levé, mais NEAR ne la donne toujours pas/.test(await s.texte('[data-nr-avis]')) && !(await s.near.isChecked()), 'enregistré : pas annoncée servie');
         await s.fermer();
       }
+      { // position donnée par le propriétaire, pas encore confirmée : dite dans les deux langues, et l'équipe la fait entrer d'un clic
+        const hubAttente = (role) => {
+          const h = hubNeuf(role);
+          h.bases.push(base('ATTEND', { near: { excluded: true, reason: 'position donnée par le propriétaire, à confirmer', pending: 'owner_position', excluded_at: D, moved_at: null, reserved: false } }));
+          return h;
+        };
+        for (const [langue, etat, suite, puce, refus] of [['fr', 'Pas encore dans NEAR : position à contrôler.', /message 1005 ou 1006.*à 500 m près.*un opérateur peut la faire entrer/, 'position à contrôler', 'Le hub a refusé : position à 600 km'],
+          ['en', 'Not in NEAR yet: position to be checked.', /message 1005 or 1006.*within 500 m.*an operator can let it in/, 'position to check', 'The hub refused: this position is more than 500 m from the one the base sends']]) {
+          const h = hubAttente(), s = await fiche(h, 'ATTEND', { langue }), t = await s.aide();
+          ok(t.startsWith(etat) && suite.test(t) && !/position donnée par le propriétaire, à confirmer/.test(t), 'position à confirmer, ' + langue + ' : « ' + t + ' »');
+          eq([await s.near.isDisabled(), await s.near.isChecked()], [false, false], 'ATTEND : interrupteur éteint, actif pour l\'équipe');
+          ok((await s.page.evaluate((l) => VB.refus({ code: 'position_far', message: 'position à 600 km' }, l), langue)).startsWith(refus), 'position refusée : raison dite en ' + langue);
+          await s.capture('fiche-attente-' + langue, '#rg-near');
+          await s.near.click(); await s.pret(); await s.enregistrer.click(); await s.l('#nr-defaire').waitFor();
+          eq([h.ecritures, await s.near.isChecked()], [[['PATCH', '/api/v1/bases/ATTEND', { near_excluded: false }]], true], 'un clic de l\'équipe la fait entrer dans NEAR');
+          await s.l('#nr-defaire').click(); await s.voir('[data-nr-avis]', langue === 'fr' ? /Changement annulé/ : /Change undone/);
+          eq(h.ecritures[1][2], { near_excluded: true, near_reason: 'position donnée par le propriétaire, à confirmer' }, 'annuler : elle attend de nouveau');
+          await s.fermer();
+          const li = await liste(hubAttente(), { langue });
+          ok((await li.texte('main')).includes(puce), 'liste : pastille « ' + puce + ' »');
+          await li.l('#b-filtres > summary').click();
+          await li.bloc.locator('main a[href="#"]', { hasText: langue === 'fr' ? 'Position à contrôler' : 'Position to check' }).first().click();
+          eq(await li.l('input[data-coche]').evaluateAll((e) => e.map((x) => x.getAttribute('data-coche'))), ['ATTEND'], 'liste : filtre de ces bases');
+          await li.fermer();
+        }
+        const p = await fiche(hubAttente('owner'), 'ATTEND');
+        ok((await p.aide()).startsWith('Pas encore dans NEAR') && await p.near.isDisabled(), 'propriétaire : la raison est dite, rien à changer');
+        await p.fermer();
+      }
       { // réservée et retirée : les deux sont dits, et les filtres la comptent
         const h = hubNeuf(); h.bases.find((b) => b.mountpoint === 'RESERV').near = { excluded: true, reason: 'mât', excluded_at: D, moved_at: D, moved_state: 'unknown', reserved: true };
         const s = await fiche(h, 'RESERV');
