@@ -50,6 +50,10 @@ def essais(args, st, racine):
             verifier(f'{role} : programme lu', (p.get('items') or [None])[0] == BON and len(p['items']) == 8 and p['debian_auto'] is True
                      and p['stale'] is False, json.dumps(p))
         verifier('même réponse avec « detail=c »', lire(quoi='?detail=c') == lire())
+        for etat in ('paused', 'restarting'):
+            mesure = dict(BON, state=etat, by='image', source='container')
+            envoyer({'debian_auto': True, 'items': [mesure]})
+            verifier(f'{etat} : état, version du conteneur et origine conservés', lire()['programs']['items'][0] == mesure)
         for nom, jeton, attendu in (('propriétaire d’une base', jetons['owner'], 403), ('sans compte', None, 401)):
             s = appel(port, 'GET', '/api/v1/host', jeton)[0]
             verifier(f'{nom} : refusé', s == attendu, str(s))

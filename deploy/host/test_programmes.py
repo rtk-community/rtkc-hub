@@ -195,7 +195,9 @@ class ProgrammesTest(unittest.TestCase):
             return json.loads((self.hub / "data/host/updates.json").read_text()), r.stderr
 
         maj, _ = passer()
-        self.assertEqual({(i["state"], i["by"]) for i in maj["programs"]["items"]}, {("off", "hub")})
+        ids = ["postgresql", "mongodb", "ginan", "open-meteo", "nginx", "certbot", "vbsd", "mrtklib"]
+        self.assertEqual([(i["id"], i["state"], i["by"]) for i in maj["programs"]["items"]],
+                         [(nom, "off", "image" if nom in ("postgresql", "mongodb") else "hub") for nom in ids])
         for corps in ("import sys\nsys.exit(1)\n", "print('[1, 2')\n", "print('[]')\n", "print('{\"a\": \"' + 'x' * 300000 + '\"}')\n"):
             (self.hub / "deploy/host/programmes.py").write_text(corps)
             maj, erreurs = passer()
