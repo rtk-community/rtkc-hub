@@ -819,7 +819,7 @@ index 2874f4d..da0ed7b 100644
 +	adresse_ecrire_reseau(&a, t, sizeof t);
 +	VERIFIE_CHAINES(t, "203.0.113.0/24");
 diff --git a/tests/test_journal.c b/tests/test_journal.c
-index bde4189..408149c 100644
+index bde4189..d12cdc9 100644
 --- a/tests/test_journal.c
 +++ b/tests/test_journal.c
 @@ -10,0 +11 @@
@@ -896,7 +896,7 @@ index bde4189..408149c 100644
 +
 +// Horloge du journal gardé (journal.c n'appelle time que pour lui), décalée par l'essai ci-dessous.
 +static time_t decalage;
-+time_t time(time_t *t)
++[[nodiscard]] time_t time(time_t *t)
 +{
 +	struct timespec ts = {};
 +	VERIFIE(clock_gettime(CLOCK_REALTIME, &ts) == 0);
@@ -907,7 +907,7 @@ index bde4189..408149c 100644
 +}
 +
 +// Fichier du journal gardé ouvert il y a `age` secondes, de `octets` octets ; rend son nom.
-+static const char *ancien(time_t age, off_t octets)
++[[nodiscard]] static const char *ancien(time_t age, off_t octets)
 +{
 +	static char nom[32];
 +	time_t t = time(nullptr) - age;
@@ -1198,7 +1198,7 @@ index d7736fe..d5c4a16 100644
 -		VERIFIE_ENTIERS(l.echantillons, 137 + 4 * BASES);
 +		VERIFIE_ENTIERS(l.echantillons, 141 + 4 * BASES);
 diff --git a/tests/test_vbs.c b/tests/test_vbs.c
-index 76d2fa6..5ce2179 100644
+index 76d2fa6..799661a 100644
 --- a/tests/test_vbs.c
 +++ b/tests/test_vbs.c
 @@ -6 +6,2 @@
@@ -1207,7 +1207,7 @@ index 76d2fa6..5ce2179 100644
 +// partage des places (§ 6.2) : réserve, lieux connus, flottes, horloge, réglages relus, mémoire.
 @@ -12,0 +14 @@
 +#include <sys/socket.h>
-@@ -144,0 +147,251 @@ static void essai_reponse(void)
+@@ -144,0 +147,255 @@ static void essai_reponse(void)
 +static const struct vbs_reglage LIVRE = {.connexions = 16, .tuiles = 12, .delai_s = 10};
 +
 +// Position à `x` km vers l'est et `y` km vers le nord d'un point du centre de la France.
@@ -1362,6 +1362,10 @@ index 76d2fa6..5ce2179 100644
 +	// Sur place : transmis, et la référence ne suit pas un lent glissement.
 +	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(0.1, 0)) == VBS_TRANSMETTRE && lieu.lon == km(0, 0).lon);
 +	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(0.2, 0)) == VBS_ATTENDRE && lieu.lon == km(0, 0).lon);
++	// Arrêté à 200 m du lieu retenu : jamais coupé ni compté, une heure durant.
++	for (int k = 0; k < 3600; k++) {
++		VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(0.2, 0)) == VBS_ATTENDRE);
++	}
 +	// Un saut par GGA : une tuile chacun, puis la dernière est gardée.
 +	for (int k = 1; k < 12; k++) {
 +		VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(20 * k, 0)) == VBS_TRANSMETTRE);
@@ -1459,7 +1463,7 @@ index 76d2fa6..5ce2179 100644
 +	VERIFIE_ENTIERS(t.nb, 0);
 +}
 +
-@@ -149,0 +403,6 @@ int main(void) // nodiscard: non, point d'entrée du programme
+@@ -149,0 +407,6 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_reserve);
 +	ESSAI(essai_reglage_relu);
 +	ESSAI(essai_avancer);

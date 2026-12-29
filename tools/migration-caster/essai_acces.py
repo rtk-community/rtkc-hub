@@ -386,7 +386,9 @@ def memoire_bornee(travail, proc):
     s.verifie(0 < len(coupes) < 100 and all(" 127.0.0.63:" in x for x in coupes),
               f"rovers qui ne lisent plus : {len(coupes)} coupés sur 100, et eux seulement")
     s.verifie(memoire_kio(proc) < 40000, f"mémoire du caster : {memoire_kio(proc)} Kio")
-    s.verifie("connections memory over 8 MiB" in s.journal(travail), "journal : plafond de mémoire atteint")
+    # Le passage d'une seconde voit la mémoire juste avant ou juste après le plafond : deux débuts de ligne possibles.
+    s.verifie(re.search(r"connections memory (over|close to) 8 MiB \(connections_memory_max\): \d+ MiB held, "
+                        r"[1-9]\d* late", s.journal(travail)), "journal : plafond de mémoire atteint, rovers coupés")
     # Le rover lent lit 300 trames à 2 Ko/s : jamais coupé.
     n, attendu = 0, 300 * len(s.trame(1005, 19))
     while n < attendu:
@@ -966,9 +968,9 @@ LIMITE = "vbs_connections_per_client: 3\n"
 RESERVE = "vbs_new_tiles_per_client: 3\nvbs_new_tile_delay: 6\n"
 
 
-def lieu(k):
+def lieu(k, nord=0.0):
     """GGA du lieu `k`, à 25 km de BASE2, chacun à plus de 6 km des autres."""
-    return s.gga_vbs(45.76 + 0.2245 * math.cos(k / 4), 4.84 + 0.3222 * math.sin(k / 4))
+    return s.gga_vbs(45.76 + nord + 0.2245 * math.cos(k / 4), 4.84 + 0.3222 * math.sin(k / 4))
 
 
 def mobile_vbs(src, k, compte=None):
@@ -1093,6 +1095,13 @@ def vbs_places_tuiles(travail, proc, calcul):
         d.sendall(lieu(13))
     time.sleep(0.6)
     s.verifie(len(calcul.cnx[2]["gga"]) == avant + 5, "rover arrêté : toutes ses GGA sont transmises")
+    # Arrêté à 200 m du lieu retenu : position gardée ici, et le VBS le sert toujours.
+    servi_par(d)  # vide ce qui est déjà reçu
+    avant = len(calcul.cnx[2]["gga"])
+    for _ in range(5):
+        d.sendall(lieu(13, 0.0018))
+    time.sleep(0.6)
+    s.verifie(len(calcul.cnx[2]["gga"]) == avant and servi_par(d) == "vbs", "rover arrêté à 200 m : reste servi par le VBS")
     time.sleep(5)
     a.sendall(lieu(8))
     time.sleep(0.6)

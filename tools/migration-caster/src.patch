@@ -3858,7 +3858,7 @@ index 0f70acf..ba8f209 100644
 +	return VBS_TRANSMETTRE;
 +}
 diff --git a/src/near/vbs.h b/src/near/vbs.h
-index 4ac3187..a1ecb19 100644
+index 4ac3187..80ca106 100644
 --- a/src/near/vbs.h
 +++ b/src/near/vbs.h
 @@ -5,2 +5,2 @@
@@ -3870,10 +3870,10 @@ index 4ac3187..a1ecb19 100644
 +#include "net/adresse.h"
 @@ -68,0 +70,77 @@ void vbs_reponse_init(struct vbs_reponse *r);
 +// Partage des places du VBS (ntrip.md § 6.2). Un client est un compte vérifié ou, sur un point de
-+// montage public, une adresse (un /64 en IPv6). Le caster VBS calcule une tuile à la fois par connexion et la garde un moment :
-+// chaque position qui peut en ouvrir une autre est prise sur la réserve du client. Le caster ne
-+// connaît pas la grille : une position ouvre une tuile au plus, et seules celles qui s'éloignent
-+// assez de la précédente sont transmises.
++// montage public, une adresse (un /64 en IPv6). Le caster VBS calcule une tuile à la fois par
++// connexion et la garde un moment : chaque position qui peut en ouvrir une autre est prise sur la
++// réserve du client. Le caster ne connaît pas la grille : une position ouvre une tuile au plus, et
++// seules celles qui s'éloignent assez de la précédente sont transmises.
 +enum {
 +	VBS_CLIENTS_MAX = 4096,     // clients suivis ; au-delà, le plus ancien sans connexion est oublié
 +	VBS_CLIENTS_CASES = 1024,
