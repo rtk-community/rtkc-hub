@@ -90,7 +90,7 @@ static bool fiche_ok(mh_ctx *c, const mh_field *const textes[3], const mh_field 
 			return false;
 		}
 	if ((lat->present && !(lat->d >= -90.0 && lat->d <= 90.0)) || (lon->present && !(lon->d >= -180.0 && lon->d <= 180.0))) {
-		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "position : latitude de -90 à 90, longitude de -180 à 180", 0);
+		mh_api_error(c, MH_E_BAD_REQUEST, "position_invalid", "position : latitude de -90 à 90, longitude de -180 à 180", 0);
 		return false;
 	}
 	return true;
