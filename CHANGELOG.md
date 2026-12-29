@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Essais. Les sommes de référence permettent de vérifier le codec, le moteur et gnss-vrs sans Rust après conservation des entrées.
+
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 
