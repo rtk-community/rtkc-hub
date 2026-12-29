@@ -1092,7 +1092,8 @@ Fuzz : `rv_json`, `rl_call`, `rl_antex`, `rv_nmea`, `rv_demux`, `rv_mavlink`, `r
 `rv_addr`, `rv_gpsd` sur les lecteurs, et `rv_reseau` (`rover/fuzz/fz_rover_reseau.c`) : le rover
 entier démarré sur 127.0.0.1, l'entrée envoyée par TCP à l'une de sept portes (requêtes de l'API
 et WebSocket, réponse du caster aux corrections, NTRIP local, gpsd, flux du récepteur, réponse du
-caster à la source, réponse du hub). Dictionnaire `rover/fuzz/reseau.dict` ; graines engendrées
+caster à la source, réponse du hub), après trois démarrages refusés (port déjà pris) où tout doit
+être rendu. Dictionnaire `rover/fuzz/reseau.dict` ; graines engendrées
 dans `build-rover/fuzz` par `rover/fuzz/graines_reseau.py` ; aucun corpus ni `crash-*` dans Git.
 Couches (`rover/fuzz/fz_rover_couches.c`) : `rl_couches` joue une requête JSON par ligne sur un
 projet neuf (`projet_ouvrir` écarté : rien ne s'écrit hors du dossier du harnais ; graines
