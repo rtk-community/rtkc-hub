@@ -83,9 +83,10 @@ connections_memory_max: 256
 http_request_max_size: 16384
 ntripsrv_default_read_timeout: 30
 
-# Client ou base dont le réseau ne répond plus depuis 30 s : sa connexion est fermée. Un rover lent, qui
-# reçoit encore, n'est pas touché.
-dead_peer_timeout: 30
+# Client ou base dont le réseau ne répond plus depuis 2 minutes : sa connexion est fermée. Un rover lent,
+# qui reçoit encore, n'est pas touché. Pas moins : un rover qui n'envoie rien ne voit pas une fermeture
+# faite pendant qu'il est sans réseau (tunnel) et attendrait ensuite des corrections qui ne viennent plus.
+dead_peer_timeout: 120
 
 # Un rover ou une base qui revient avec le même compte reprend sa place, si son ancienne liaison ne répond
 # plus (vérifié en quatre secondes). Un appareil toujours connecté garde la sienne.

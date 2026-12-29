@@ -90,7 +90,8 @@ La réponse du point 2 ressemble à :
   corrections et vos pertes de fixe, d'où des diagnostics utiles (§ 4).
 - Identifiants : ceux de l'appareil (`rv-…`) si vous en avez, sinon ceux publiés par le réseau.
 
-Reconnexion NTRIP (R11) : attendre 2 s, puis doubler jusqu'à 5 min, avec une gigue (±50 %). Ne
+Reconnexion NTRIP (R11) : se reconnecter après 30 s sans données, même si la connexion semble encore
+ouverte (une fermeture faite pendant une coupure de réseau n'arrive pas au rover). Attendre 2 s, puis doubler jusqu'à 5 min, avec une gigue (±50 %). Ne
 jamais se reconnecter en boucle serrée : un caster coupe les clients trop pressants.
 
 ### WebSocket (navigateur, PWA)

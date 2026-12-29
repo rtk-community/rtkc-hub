@@ -127,7 +127,7 @@ En permanence :
 | Temps pour l'envoyer (`ntripsrv_default_read_timeout`) | 30 s | connexion fermée |
 | Retard d'un client (`backlog_evbuffer`, après le tampon du système `backlog_socket`) | 16 Kio + 112 Kio | client fermé |
 | Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions sont refusées tant que la place n'est pas revenue |
-| Réseau qui ne répond plus (`dead_peer_timeout`) | 30 s | connexion fermée |
+| Réseau qui ne répond plus (`dead_peer_timeout`) | 2 minutes | connexion fermée |
 
 ### Un appareil qui revient après une coupure
 
@@ -152,6 +152,12 @@ point de montage est déjà alimenté, le caster interroge l'ancienne connexion 
   place qui reste est gardée aux bases.
 - Ordre de grandeur : une connexion compte 8 Kio, ou 48 Kio si le caster fait lui-même le TLS. Avec
   256 Mio, environ 30 000 rovers, ou 5 000 en TLS dans le caster. Au-delà, augmenter `HUB_CASTER_MEMORY`.
+- Un rover sans réseau pendant moins de deux minutes (tunnel, zone sans réseau) retrouve ses corrections sur
+  la même connexion, si son retard tient dans les tampons ci-dessus. La reprise peut prendre à peu près
+  autant de temps que la coupure : c'est le rythme des répétitions du système. Au-delà, sa connexion est
+  fermée. **Un rover qui n'envoie rien ne le voit pas** : il doit se reconnecter de lui-même après 30 s
+  sans données (`docs/contrat-api-rover/R11-cadences-reconnexion.md`). Par le frontal TLS (port 443), la
+  fermeture vient plus tôt, après 30 secondes en général.
 - Un rover lent (2G) qui reçoit encore ses corrections reste servi : c'est l'absence totale de réponse,
   ou un retard qui grandit sans fin, qui ferme une connexion.
 - Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB` (ou

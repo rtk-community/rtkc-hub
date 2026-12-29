@@ -137,6 +137,12 @@ def couper_reseau(*connexions):
         c.setsockopt(socket.SOL_SOCKET, 26, filtre)  # SO_ATTACH_FILTER
 
 
+def rendre_reseau(*connexions):
+    """Le réseau de ces clients revient ; le caster répète alors ce qui n'a pas été confirmé."""
+    for c in connexions:
+        c.setsockopt(socket.SOL_SOCKET, 27, 0)  # SO_DETACH_FILTER
+
+
 def bannissements():
     r = api("bans")
     return r["bans"] if r else []
@@ -502,6 +508,44 @@ def liaison_perdue(travail, proc):
     b1.sendall(s.trame(1005, 19))
     s.verifie(recevoir(muet, 10, 3) >= 10, "rover silencieux : servi dès que sa base reprend")
     s.verifie(recevoir(sain, 10, 3) >= 10, "rover sain : jamais coupé")
+
+
+LIVREE = (Path(__file__).resolve().parents[2] / "deploy/caster/caster.yaml").read_text()
+REGLAGES_LIVRES = "".join(re.findall(r"^(?:dead_peer_timeout|backlog_socket|backlog_evbuffer):.*\n", LIVREE, re.M))
+
+
+@scenario(REGLAGES_LIVRES + "idle_max_delay: 60\n")
+def trou_de_reseau(travail, proc):
+    # Réglages livrés, réseau perdu 40 s (tunnel, zone sans réseau) : le rover qui n'envoie rien n'a aucun
+    # moyen de voir une fermeture faite pendant ce temps. Il doit recevoir de nouveau sans se reconnecter.
+    s.verifie(REGLAGES_LIVRES.count("\n") == 3, "réglages livrés lus dans caster.yaml")
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    muet, parlant = abonner("127.0.0.61", "BASE2"), abonner("127.0.0.62", "BASE2")
+    muet.setblocking(False)
+    parlant.setblocking(False)
+
+    def rouler(duree):
+        recus = [0, 0]
+        for _ in range(duree):
+            b2.sendall(s.trame(1005, 494))
+            time.sleep(1)
+            for k, c in enumerate((muet, parlant)):
+                try:
+                    recus[k] += len(c.recv(1 << 20))
+                except OSError:
+                    pass
+        return recus
+
+    s.verifie(min(rouler(3)) >= 1000, "les deux rovers sont servis")
+    couper_reseau(muet, parlant)
+    s.verifie(rouler(40) == [0, 0], "réseau perdu 40 s : rien ne passe")
+    rendre_reseau(muet, parlant)
+    parlant.sendall(s.gga_vbs(48.85, 2.35))
+    recus = rouler(35)
+    # Les 40 s perdues et les 35 suivantes, à 500 octets par seconde.
+    for nom, n in zip(("muet", "qui envoie sa position"), recus):
+        s.verifie(n >= 30000, f"rover {nom} : {n} octets reçus dans les 35 s qui suivent")
+    s.verifie("Got an error on connection" not in s.journal(travail), "journal : aucun rover fermé")
 
 
 # ---- Un appareil qui perd sa liaison et revient reprend sa place ; un appareil présent la garde
