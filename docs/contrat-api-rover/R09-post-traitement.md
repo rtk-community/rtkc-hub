@@ -87,13 +87,20 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
 - `near` et le journal se contredisent : `failed`. Mesures du rover ou de la base qui ne correspondent
   pas à la position des satellites à cette date : `failed`, sans aucune position ; la distance entre le
   rover et la base n'y joue pas. Trop peu de satellites, ou aucune éphéméride, pour vérifier une date que
-  le journal ne porte pas : `failed` aussi. Un journal qui porte sa date est calculé, avec ou sans `near`.
+  le journal ne porte pas : `failed` aussi.
 - Journal enregistré autour d'un changement de semaine GPS, qui en admet deux : la seconde est essayée,
   puis la première si la seconde ne donne rien de sûr ; l'erreur nomme les deux dates essayées.
+- Position vérifiée à chaque époque par les distances mesurées (code), comparées à celles de la base. Elle
+  est retirée de `positions.csv` si ces distances la démentent (satellite défaillant, ou coordonnée de la
+  base très fausse), ou si trop peu de satellites, ou mal répartis, permettent de la vérifier : il en faut
+  au moins un de plus que pour un calcul de position, donc jamais quatre seulement. `summary.withdrawn`
+  compte ces époques (absent s'il n'y en a pas) et `summary.last_error` dit la dernière raison. Aucune
+  position gardée : `failed`. Une erreur de quelques centaines de mètres peut encore passer.
 - `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
   base, σ moyens des époques fixées, `reference` (coordonnée de la base, son point, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.
-- États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed`
+- États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées, sans compter
+  celles retirées), `partial`, `failed`
   (journal sans MSM, pas d'archive sur la période, aucune époque résolue…). Un seul calcul à la
   fois sur le hub : les autres attendent en `queued`. Un calcul interrompu par un redémarrage du hub
   passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.

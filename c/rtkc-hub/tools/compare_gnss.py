@@ -11,6 +11,8 @@ DATE », horloge du système dans le Rust comme dans le C), masquée dans les fi
 Écart voulu, contrôlé : un journal de rover de 30 jours. Le Rust le place dans la semaine la plus proche
 d'aujourd'hui et n'y trouve pas d'archive ; le C lit la semaine dans ses éphémérides et rend, octet pour
 octet, ce que le Rust rend pour ce même journal le jour même (premier cas ppk).
+Écart voulu contrôlé (ppk, base GZ) : la coordonnée donnée à cette base est fausse de 136 km. Le Rust rend des
+positions fausses de plus de 100 km ; le C doit les retirer toutes et le dire (`withdrawn`).
 
 Moteur côté hub (api/engine.rs, api/survey.rs) : noms d'antennes des fichiers ANTEX (ppp::load_antex,
 fichier principal et autres « *.atx » du dossier, octets non UTF-8), lignes STR et flux classés d'une
@@ -26,6 +28,7 @@ Les données (archive RTCM 3 de bases, journaux de rovers) sont simulées par `m
 import argparse
 import datetime
 import gzip
+import json
 import os
 import random
 import re
@@ -297,6 +300,17 @@ def cas_ppk(a, r):
     return out
 
 
+def base_fausse(rust, c, positions):
+    """Coordonnée de la base fausse : le Rust rend des positions, le C les retire toutes et le dit."""
+    if not rust.startswith('ok ') or not c.startswith('ok '):
+        return False
+    (_, de, a, br), (_, de2, a2, bc) = rust.split(' ', 3), c.split(' ', 3)
+    br, bc = json.loads(br), json.loads(bc)
+    return ((de, a) == (de2, a2) and br['solved'] > 0 and bc['solved'] == 0 and bc['withdrawn'] == br['solved']
+            and bc['paired'] == br['paired'] and 'coordonnée de la base' in (bc['last_error'] or '')
+            and positions.count('\n') == 1)
+
+
 STR_BASE = [
     'STR;SSRA00CNE0;CNES;RTCM 3 SSR;1057(5),1058(5),1059(5);0;GPS;IGS;FRA;43.56;1.48;0;1;gen;none;B;N;3000;',
     'STR;BCEP00BKG0;BKG;RTCM 3.3;1019(5),1020(5),1045(5);0;GPS;IGS;DEU;0;0;0;1;gen;none;B;N;3000;',
@@ -414,7 +428,7 @@ def main():
                 'ppk': cas_ppk(a, r), 'moteur': cas_moteur(d, rnd, args.moteur)}
     familles['textes'] = cas_fichiers(d, da)
     o, c = Prog([args.oracle]), Prog([str(Path(args.c).resolve()), 'oracle'])
-    total = ecarts = grilles = intervalles = dates = 0
+    total = ecarts = grilles = intervalles = dates = dementies = 0
     jour_meme = None
     for fam in list(familles) + ['produits']:
         cas = familles[fam] if fam != 'produits' else cas_produits(da)
@@ -433,6 +447,10 @@ def main():
                 if ra != 'err aucune donnée archivée de la base pour la période du journal' or rc != jour_meme[0] or \
                         (dc / f"ppk{ligne.split('/ppk')[-1]}.csv").read_bytes() != jour_meme[1]:
                     e.append(f'date du journal : Rust {ra[:300]!r}, C {rc[:300]!r}')
+            elif fam == 'ppk' and ligne.split()[2] == 'GZ':
+                dementies += 1
+                if not base_fausse(ra, rc, (dc / f"ppk{ligne.split('/ppk')[-1]}.csv").read_text(encoding='utf-8')):
+                    e.append(f'positions démenties : Rust {ra[:300]!r}, C {rc[:300]!r}')
             elif ra != rc:
                 e.append(f'réponse : Rust {ra[:300]!r} ≠ C {rc[:300]!r}')
             if fam == 'rinex' and ra.startswith('ok'):
@@ -449,7 +467,7 @@ def main():
                 k = ligne.split('{sortie}/')[-1]
                 if (da / k).read_bytes() != (dc / k).read_bytes():
                     e.append('fichier compressé différent')
-            if fam == 'ppk' and ra.startswith('ok'):
+            if fam == 'ppk' and ra.startswith('ok') and ligne.split()[2] != 'GZ':
                 k = ligne.split('/ppk')[-1]
                 jour_meme = jour_meme or (ra, (da / f'ppk{k}.csv').read_bytes())
                 if (da / f'ppk{k}.csv').read_bytes() != (dc / f'ppk{k}.csv').read_bytes():
@@ -465,7 +483,7 @@ def main():
         ecarts += 1
         print('mh-gnss : arrêt anormal')
     print(f'Grilles GPS contrôlées : {grilles}, intervalles observés contrôlés : {intervalles}, '
-          f'dates de journal contrôlées : {dates}')
+          f'dates de journal contrôlées : {dates}, positions démenties contrôlées : {dementies}')
     print(f'TOTAL : {total} cas, {ecarts} écarts')
     if not args.dossier:
         shutil.rmtree(d)

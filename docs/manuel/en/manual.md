@@ -1729,7 +1729,10 @@ with a summary and the reference coordinate used. Same computation from two file
 otherwise the hub reads it from the log's ephemerides, or assumes the most recent past week, and the
 summary says which date was used. If the measurements do not match that date, no position is
 returned. None is returned either if nothing can confirm it: neither the log's ephemerides nor enough
-satellites. The log is kept 24 h with the result, never in the database.
+satellites. Each position is also checked against the measured distances: it is withdrawn, and counted in
+the summary (`withdrawn`), if a faulty satellite has corrupted it or if there are too few satellites to
+check it (four are not enough). An error of a few hundred metres can still get through. The log is kept 24 h
+with the result, never in the database.
 
 **Drones (MAVLink)**: the rover for computers as a companion computer or at the ground station, with
 `[receiver] kind = "mavlink"` (telemetry serial port, or TCP to mavlink-router / MAVProxy): the

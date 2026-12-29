@@ -1794,8 +1794,11 @@ fichiers : `gnss-ppp ppk --base … --rover …`. Un journal RTCM ne porte pas s
 date : `&near=AAAA-MM-JJ` la donne ; sinon le hub la lit dans les éphémérides du journal, ou suppose la
 dernière semaine écoulée, et le bilan dit laquelle il a retenue. Aucune position n'est rendue si les
 mesures ne correspondent pas à cette date. Il n'y en a pas non plus si rien ne permet de la vérifier :
-ni les éphémérides du journal, ni assez de satellites. Le journal est gardé 24 h avec le résultat, jamais
-en base de données.
+ni les éphémérides du journal, ni assez de satellites. Chaque position est aussi comparée aux distances
+mesurées : elle est retirée, et comptée dans le bilan (`withdrawn`), si un satellite défaillant l'a faussée
+ou s'il y a trop peu de satellites pour la vérifier (quatre ne suffisent pas). Une erreur de
+quelques centaines de mètres peut encore passer. Le journal est gardé 24 h avec le résultat, jamais en base
+de données.
 
 **Drones (MAVLink)** : le rover pour ordinateur en compagnon (ordinateur de bord) ou à la station sol,
 avec `[receiver] kind = "mavlink"` (port série de télémétrie ou TCP vers mavlink-router /

@@ -48,6 +48,8 @@ typedef struct {
 	size_t pannes;
 	double panne_m, panne_de, panne_a;
 	bool panne_code_seul;
+	double bruit_code_m; /* bruit du code des deux récepteurs (0 : celui du simulateur) */
+	double reflet_m;     /* chez le rover, un satellite sur dix à chaque époque : code allongé d'autant au plus */
 } cas;
 
 static char racine[] = "/tmp/test-ppk-XXXXXX";
@@ -73,6 +75,8 @@ static void monde(ge_sim_world *w, const cas *c, bool rover)
 	s.clk_rcv_s = rover ? 9e-4 : 1e-4;
 	if (rover)
 		s.motion = c->trajet;
+	if (c->bruit_code_m > 0.0)
+		s.noise_code = c->bruit_code_m;
 	if (c->quatre) {
 		s.systems[s.n_systems++] = GC_GLONASS;
 		s.systems[s.n_systems++] = GC_BEIDOU;
@@ -137,6 +141,7 @@ static void simuler(const cas *c, bool rover, mh_buf *o)
 {
 	ge_sim_world w;
 	liste gardes = {0};
+	uint32_t hasard = (uint32_t)c->graine * 2654435761u + 1u;
 	monde(&w, c, rover);
 	size_t k = 0;
 	for (double s = rover ? 0.0 : -30.0; s <= c->duree + (rover ? 0.0 : 30.0); s += c->pas, k++) {
@@ -172,6 +177,12 @@ static void simuler(const cas *c, bool rover, mh_buf *o)
 				if (!c->panne_code_seul && gc_frequency(x->sat.sys, g->sig.band, x->has_glo_channel, x->glo_channel, &f) == GC_OK)
 					g->phase += d * f / GC_C;
 			}
+		}
+		for (size_t i = 0; rover && c->reflet_m > 0.0 && i < e.n_sats; i++) {
+			hasard = hasard * 1664525u + 1013904223u;
+			double u = (double)(hasard >> 8) / 16777216.0;
+			for (size_t j = 0; u < 0.1 && j < e.sats[i].n_signals; j++)
+				e.sats[i].signals[j].code += u * 10.0 * c->reflet_m;
 		}
 		ge_payloads p = {0};
 		if (ge_encode_msm7(&e, 7, &p) != GC_OK)
@@ -291,7 +302,7 @@ static bool contient(const char *t, const char *m)
 /* Quatre satellites GPS : les mesures ne vérifient pas la date. Le journal la porte ; near la répète. */
 static void near_repete_le_journal(void)
 {
-	size_t sans = 0, avec = 0, pareils = 0, positions = 0;
+	size_t sans = 0, avec = 0, pareils = 0, retirees = 0;
 	for (uint64_t g = 1; g <= 6; g++) {
 		cas c = {.debut = MERCREDI, .duree = 300.0, .pas = 5.0, .graine = g, .gps = 4, .nord_km = 5.0, .q = 1500.0};
 		bilan a, b;
@@ -299,8 +310,8 @@ static void near_repete_le_journal(void)
 		calculer(&c, MERCREDI + 9.0 * 86400.0, true, MERCREDI, &b);
 		sans += a.rc == 0;
 		avec += b.rc == 0;
-		positions += b.rendues;
-		pareils += a.rc == b.rc && a.rendues == b.rendues;
+		retirees += b.r.summary.withdrawn;
+		pareils += a.rc == b.rc && a.rendues == b.rendues && a.r.summary.withdrawn == b.r.summary.withdrawn;
 		if (b.rc != 0)
 			printf("  tirage %d : %s\n", (int)g, b.err);
 		verifier(b.rc != 0 || b.r.date.source == MH_PPK_DEMANDE, "near exact : source « demande »");
@@ -311,7 +322,7 @@ static void near_repete_le_journal(void)
 		verifier(b.rc != 0 && contient(b.err, "vérifier la date"), "near seul, journal sans date : refusé");
 		mh_ppk_result_free(&b.r);
 	}
-	verifier(sans == 6 && avec == 6 && pareils == 6 && positions > 0, "near exact ne change rien à un journal qui porte sa date");
+	verifier(sans == 6 && avec == 6 && pareils == 6 && retirees > 0, "near exact ne change rien à un journal qui porte sa date");
 }
 
 /* Journal commencé dix minutes avant le changement de semaine, éphémérides de la semaine suivante seulement :
@@ -395,6 +406,86 @@ static void date_et_satellite_en_panne(void)
 	mh_ppk_result_free(&b.r);
 }
 
+/* ---- Satellite en panne : jamais de position fausse de plusieurs kilomètres ---- */
+
+static bool compte_juste(const bilan *b)
+{
+	const mh_ppk_summary *s = &b->r.summary;
+	json_t *j = mh_ppk_summary_json(s);
+	bool ok = j && s->solved == b->rendues && s->solved + s->withdrawn + s->errors == s->paired &&
+		  (json_object_get(j, "withdrawn") != nullptr) == (s->withdrawn > 0) &&
+		  json_integer_value(json_object_get(j, "withdrawn")) == (json_int_t)s->withdrawn;
+	json_decref(j);
+	return b->rc != 0 || ok;
+}
+
+static void satellite_en_panne(void)
+{
+	static const struct {
+		size_t gps, gal, pannes;
+	} C[] = {{5, 3, 1}, {4, 3, 1}, {8, 0, 1}, {5, 0, 1}, {4, 0, 1}, {8, 6, 2}};
+	static const double M[] = {5000.0, 299792.458};
+	for (size_t i = 0; i < sizeof C / sizeof *C; i++)
+		for (size_t m = 0; m < 2; m++)
+			for (int long_ = 0; long_ < 2; long_++) {
+				double pire = 0.0;
+				size_t retirees = 0, apres = 0;
+				bool justes = true;
+				for (uint64_t g = 1; g <= 4; g++) {
+					cas c = {.debut = MERCREDI + 5000.0 * (double)g, .duree = 600.0, .pas = 10.0, .graine = g,
+						 .gps = C[i].gps, .gal = C[i].gal, .nord_km = 5.0, .q = 1500.0,
+						 .pannes = C[i].pannes, .panne_m = M[m], .panne_a = long_ ? 1e9 : 200.0};
+					bilan b;
+					calculer(&c, MERCREDI + 86400.0, false, 0.0, &b);
+					pire = fmax(pire, b.pire_m);
+					retirees += b.r.summary.withdrawn;
+					apres += b.rendues;
+					justes = justes && compte_juste(&b);
+					mh_ppk_result_free(&b.r);
+				}
+				char q[240];
+				snprintf(q, sizeof q,
+					 "%zu GPS + %zu Galileo, %zu en panne de %.0f km %s : %zu rendues, %zu retirées, au pire à %.0f m",
+					 C[i].gps, C[i].gal, C[i].pannes, M[m] / 1000.0, long_ ? "tout le long" : "200 s", apres,
+					 retirees, pire);
+				verifier(justes && pire < 1000.0, q);
+				if (!long_ && C[i].gps + C[i].gal >= 8)
+					verifier(apres > 80, "  et le calcul repart quand la panne cesse");
+			}
+}
+
+/* Bons journaux : rien n'est retiré, et le bilan reste celui d'avant. */
+static void bons_journaux(void)
+{
+	static const char *const NOMS[] = {"immobile", "cercle de 200 m", "60 m/s", "base à 500 km", "code bruité, reflets de 60 m",
+					   "quatre constellations"};
+	for (int k = 0; k < 6; k++) {
+		size_t retirees = 0, rendues = 0;
+		double pire = 0.0;
+		bool justes = true;
+		for (uint64_t g = 1; g <= 2; g++) {
+			cas c = {.debut = MERCREDI + 5000.0 * (double)g, .duree = 600.0, .pas = 10.0, .graine = 7 * g,
+				 .quatre = k == 5, .nord_km = k == 3 ? 500.0 : 5.0, .q = k == 0 ? 0.0 : 1500.0};
+			if (k == 1 || k == 4)
+				c.trajet = (ge_motion){.kind = GE_MOTION_CIRCLE, .radius_m = 200.0, .period_s = 60.0};
+			if (k == 2)
+				c.trajet = (ge_motion){.kind = GE_MOTION_LINE, .speed_mps = 60.0, .azimuth = 1.0, .length_m = 60000.0};
+			if (k == 4)
+				c.bruit_code_m = 1.0, c.reflet_m = 60.0;
+			bilan b;
+			calculer(&c, MERCREDI + 86400.0, false, 0.0, &b);
+			retirees += b.r.summary.withdrawn;
+			rendues += b.rendues;
+			pire = fmax(pire, b.pire_m);
+			justes = justes && b.rc == 0 && compte_juste(&b);
+			mh_ppk_result_free(&b.r);
+		}
+		char q[200];
+		snprintf(q, sizeof q, "bon journal, %s : %zu rendues, %zu retirées, au pire à %.1f m", NOMS[k], rendues, retirees, pire);
+		verifier(justes && retirees == 0 && rendues > 110 && pire < 20.0, q);
+	}
+}
+
 int main(void)
 {
 	if (!mkdtemp(racine))
@@ -402,6 +493,8 @@ int main(void)
 	near_repete_le_journal();
 	changement_de_semaine();
 	date_et_satellite_en_panne();
+	satellite_en_panne();
+	bons_journaux();
 	(void)rmdir(racine);
 	printf("test_ppk : %d contrôles, %d échecs\n", controles, echecs);
 	return echecs != 0;

@@ -27,6 +27,13 @@
 #define MIN_ARC_S 10.0
 #define MIN_ARC_EPOCHS 2u
 #define MAX_VAR_CYCLES2 1.0
+#define SATS_MAX 64
+/* Dispersion admise entre satellites d'accord : codes à quelques mètres, trajets multiples, atmosphère d'une
+ * longue ligne de base. */
+#define ACCORD_CODE_M 50.0
+/* Au-delà, un petit écart de distance devient un grand écart de position : 20 garde l'erreur
+ * sous le kilomètre environ quand un seul satellite est en panne. */
+#define DILUTION_MAX 20.0
 
 double mh_ppk_mono_s(void)
 {
@@ -233,6 +240,117 @@ static void set_error(mh_ppk_summary *s, const char *m)
 	s->last_error = strdup(m);
 }
 
+typedef enum { CONFIRMEE, INVERIFIABLE, DEMENTIE } avis_position;
+
+/* Même bande chez les deux récepteurs ; faux si aucun code commun. */
+static bool codes_communs(const ge_sat_obs *a, const ge_sat_obs *b, double *ca, double *cb)
+{
+	for (size_t i = 0; i < a->n_signals; i++)
+		for (size_t k = 0; k < b->n_signals; k++)
+			if (a->signals[i].sig.band == b->signals[k].sig.band && a->signals[i].has_code && b->signals[k].has_code) {
+				*ca = a->signals[i].code;
+				*cb = b->signals[k].code;
+				return true;
+			}
+	return false;
+}
+
+typedef struct {
+	double ecart; /* distance mesurée moins distance géométrique (base retranchée) */
+	double dir[3];
+	bool accord;
+} code_sat;
+
+static int cmp_code(const void *a, const void *b)
+{
+	return cmp_f64(&((const code_sat *)a)->ecart, &((const code_sat *)b)->ecart);
+}
+
+/* Écart entre la distance mesurée par le code et celle du point p ; faux sans éphéméride. */
+static bool ecart_code(const ge_nav_store *nav, gc_sat sat, ge_epoch t, double code, const double p[3], code_sat *o)
+{
+	ge_epoch tx = ge_epoch_add_secs(t, -(code / GC_C));
+	const ge_ephemeris *e = ge_nav_store_select(nav, sat, tx);
+	if (!e)
+		return false;
+	ge_sat_state st = ge_eph_state(e, tx);
+	o->ecart = code - ge_geometric_range(p, st.pos, o->dir, nullptr);
+	return isfinite(o->ecart);
+}
+
+/* Les satellites d'accord, moins un, fixent-ils bien un point ? `sans` : satellite laissé de côté. */
+static bool fixe_un_point(code_sat v[GC_N_CONSTELLATIONS][SATS_MAX], const size_t n[GC_N_CONSTELLATIONS], const code_sat *sans)
+{
+	double m[3][3] = {0};
+	for (size_t s = 0; s < GC_N_CONSTELLATIONS; s++) {
+		double moy[3] = {0}, k = 0.0; /* l'horloge de la constellation est inconnue : écarts à la moyenne */
+		for (size_t i = 0; i < n[s]; i++)
+			if (v[s][i].accord && &v[s][i] != sans) {
+				k += 1.0;
+				for (int c = 0; c < 3; c++)
+					moy[c] += (v[s][i].dir[c] - moy[c]) / k;
+			}
+		for (size_t i = 0; i < n[s]; i++)
+			for (int c = 0; v[s][i].accord && &v[s][i] != sans && c < 9; c++)
+				m[c / 3][c % 3] += (v[s][i].dir[c / 3] - moy[c / 3]) * (v[s][i].dir[c % 3] - moy[c % 3]);
+	}
+	/* Trace de l'inverse : carré de la dilution de position. */
+	double cx = m[1][1] * m[2][2] - m[1][2] * m[2][1], cy = m[0][0] * m[2][2] - m[0][2] * m[2][0],
+	       cz = m[0][0] * m[1][1] - m[0][1] * m[1][0];
+	double det = m[0][0] * cx - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+		     m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+	return det > 1e-12 && (cx + cy + cz) / det <= DILUTION_MAX * DILUTION_MAX;
+}
+
+/* Les codes confirment-ils la position du rover ? Différences avec la base, dont la position est connue : les
+ * erreurs d'orbite, d'horloge et d'atmosphère s'annulent presque. Quel que soit le satellite laissé de côté, les
+ * autres satellites d'accord avec cette position doivent suffire à fixer un point : un satellite en panne ne peut
+ * donc pas l'emporter loin. Toutes les constellations comptent, même celles que le calcul n'emploie pas. */
+static avis_position juger_position(const ge_epoch_obs *base, const ge_epoch_obs *rover, const ge_nav_store *nav,
+				    const double base_pos[3], const double p[3])
+{
+	code_sat v[GC_N_CONSTELLATIONS][SATS_MAX];
+	size_t n[GC_N_CONSTELLATIONS] = {0}, accord = 0, desaccord = 0;
+	if (!isfinite(ge_norm(p)))
+		return DEMENTIE;
+	for (size_t i = 0; i < rover->n_sats; i++) {
+		const ge_sat_obs *r = &rover->sats[i], *b = nullptr;
+		for (size_t k = 0; k < base->n_sats && !b; k++)
+			if (base->sats[k].sat.sys == r->sat.sys && base->sats[k].sat.prn == r->sat.prn)
+				b = &base->sats[k];
+		size_t s = (size_t)r->sat.sys;
+		double cr, cb;
+		code_sat x = {0}, y;
+		if (b && s < GC_N_CONSTELLATIONS && n[s] < SATS_MAX && codes_communs(r, b, &cr, &cb) &&
+		    ecart_code(nav, r->sat, base->t, cb, base_pos, &y) && ecart_code(nav, r->sat, rover->t, cr, p, &x)) {
+			x.ecart -= y.ecart;
+			v[s][n[s]++] = x;
+		}
+	}
+	for (size_t s = 0; s < GC_N_CONSTELLATIONS; s++) {
+		if (n[s] < 2)
+			continue; /* seul, il ne donne que son horloge */
+		/* Le plus grand groupe de satellites aux écarts voisins. */
+		size_t debut = 0, groupe = 0;
+		qsort(v[s], n[s], sizeof v[s][0], cmp_code);
+		for (size_t de = 0, a = 0; a < n[s]; a++) {
+			while (v[s][a].ecart - v[s][de].ecart > ACCORD_CODE_M)
+				de++;
+			if (a - de + 1 > groupe)
+				groupe = a - de + 1, debut = de;
+		}
+		for (size_t i = 0; i < groupe; i++)
+			v[s][debut + i].accord = true;
+		accord += groupe;
+		desaccord += n[s] - groupe;
+	}
+	bool sur = accord > 2 * desaccord;
+	for (size_t s = 0; s < GC_N_CONSTELLATIONS; s++)
+		for (size_t i = 0; sur && i < n[s]; i++)
+			sur = !v[s][i].accord || fixe_un_point(v, n, &v[s][i]);
+	return sur ? CONFIRMEE : desaccord ? DEMENTIE : INVERIFIABLE;
+}
+
 int mh_ppk_run(const mh_ppk_decoded *base, const mh_ppk_decoded *rover, const ge_nav_store *nav, const double base_pos[3],
 	       const mh_ppk_options *o, mh_ppk_epoch **out, size_t *nout, mh_ppk_summary *s, char **signals)
 {
@@ -283,6 +401,7 @@ int mh_ppk_run(const mh_ppk_decoded *base, const mh_ppk_decoded *rover, const ge
 		ge_baseline_free(&bl);
 		return -1;
 	}
+	bool repartir = false;
 	double sh = 0.0, su = 0.0;
 	size_t ns = 0, i = 0;
 	int rc = 0;
@@ -300,11 +419,24 @@ int mh_ppk_run(const mh_ppk_decoded *base, const mh_ppk_decoded *rover, const ge
 		if (fabs(ge_epoch_diff(b->t, r->t)) > PAIR_TOL_S)
 			continue;
 		s->paired++;
+		if (repartir && ge_baseline_reset(&bl) != GC_OK) {
+			rc = -1;
+			break;
+		}
+		repartir = false;
 		ge_ppp_solution sol;
 		ge_ppp_error err;
 		memset(&sol, 0, sizeof sol);
 		int pr = ge_baseline_process_pair(&bl, b, r, nav, &sol, &err);
-		if (pr == GC_OK) {
+		avis_position avis = pr == GC_OK ? juger_position(b, r, nav, base_pos, sol.pos) : CONFIRMEE;
+		if (avis != CONFIRMEE) {
+			/* Position fausse, ou que rien ne vérifie : retirée. Démentie, elle a faussé le filtre : il repart. */
+			s->withdrawn++;
+			repartir = avis == DEMENTIE;
+			set_error(s, repartir ? "position démentie par les mesures : satellite défaillant, ou coordonnée de la base fausse"
+					      : "trop peu de satellites pour vérifier la position");
+			ge_ppp_solution_free(&sol);
+		} else if (pr == GC_OK) {
 			s->solved++;
 			ge_geodetic g = ge_geodetic_from_ecef(sol.pos);
 			bool fixed = sol.fixed;
@@ -427,7 +559,7 @@ static json_t *opt_real(bool has, double v)
 
 json_t *mh_ppk_summary_json(const mh_ppk_summary *s)
 {
-	return json_pack("{s:I, s:I, s:I, s:I, s:I, s:f, s:o, s:o, s:o, s:o, s:o, s:o, s:I, s:o, s:o, s:I}",
+	json_t *o = json_pack("{s:I, s:I, s:I, s:I, s:I, s:f, s:o, s:o, s:o, s:o, s:o, s:o, s:I, s:o, s:o, s:I}",
 			 "rover_epochs", (json_int_t)s->rover_epochs, "base_epochs", (json_int_t)s->base_epochs, "paired",
 			 (json_int_t)s->paired, "solved", (json_int_t)s->solved, "fixed", (json_int_t)s->fixed,
 			 "fixed_pct", s->fixed_pct, "first_unix", opt_real(s->has_first, s->first_unix), "last_unix",
@@ -437,6 +569,12 @@ json_t *mh_ppk_summary_json(const mh_ppk_summary *s)
 			 opt_real(s->has_nsat, s->n_sat_mean), "errors", (json_int_t)s->errors, "last_error",
 			 s->last_error ? json_string(s->last_error) : json_null(), "interval_s",
 			 opt_real(s->has_interval, s->interval_s), "min_arc_epochs", (json_int_t)s->min_arc_epochs);
+	/* Propre au hub C : seulement s'il y en a, le bilan ordinaire reste celui du Rust. */
+	if (o && s->withdrawn && json_object_set_new(o, "withdrawn", json_integer((json_int_t)s->withdrawn)) != 0) {
+		json_decref(o);
+		return nullptr;
+	}
+	return o;
 }
 
 /* {:.N} de Rust (NaN : « NaN » ; le reste comme printf, arrondi exact au plus proche pair). */

@@ -49,6 +49,7 @@ typedef struct {
 /* ppk::Summary */
 typedef struct {
 	size_t rover_epochs, base_epochs, paired, solved, fixed, errors;
+	size_t withdrawn; /* époques calculées puis retirées : position démentie ou non vérifiée par les codes */
 	double fixed_pct;
 	bool has_first, has_last, has_baseline, has_sigma, has_nsat, has_interval;
 	double first_unix, last_unix, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, interval_s;

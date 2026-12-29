@@ -227,7 +227,7 @@ static int job_inner(mh_app *app, mh_db *db, const travail *tr, char *err, size_
 		goto out;
 	}
 	const char *state =
-	    (double)res.summary.paired >= 0.9 * (double)res.summary.rover_epochs ? "done" : "partial";
+	    (double)(res.summary.paired - res.summary.withdrawn) >= 0.9 * (double)res.summary.rover_epochs ? "done" : "partial";
 	sv = mh_ppk_summary_json(&res.summary);
 	char gen[64];
 	snprintf(gen, sizeof gen, "rtkc-hub %s", MH_VERSION);

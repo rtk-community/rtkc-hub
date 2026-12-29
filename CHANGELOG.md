@@ -309,6 +309,7 @@
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
 - Conversion d’un enregistrement RTCM (`gnss-ppp convert`). `--near AAAA-MM-JJ` donne la date de l’enregistrement. Un fichier RTCM ne porte pas sa semaine : sans cette date, la commande prend la semaine la plus proche d’aujourd’hui, et le dit maintenant.
 - Calcul PPK des rovers. Un journal de plusieurs jours est placé à sa vraie date : celle donnée avec la demande (`near`), sinon celle lue dans le journal. Si rien ne la donne, le Hub prend la dernière semaine écoulée et le dit. Aucune position n’est rendue quand les mesures ne correspondent pas à la date retenue, ou quand rien ne permet de la vérifier : ni le journal, ni les mesures.
+- Calcul PPK des rovers. Un satellite défaillant ne donne plus de position fausse de plusieurs kilomètres. Chaque position est comparée aux distances mesurées ; elle est retirée si elles la démentent, ou si trop peu de satellites permettent de la vérifier. Le bilan compte les positions retirées (`withdrawn`). Un journal reçu avec quatre satellites seulement ne donne donc plus de position. Une erreur de quelques centaines de mètres peut encore passer quand le défaut est lui-même de cet ordre. Essai : `make test-ppk`.
 
 ## 1.0 — première publication
 
