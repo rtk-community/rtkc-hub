@@ -13,9 +13,7 @@
 - Essais. Les sommes de référence permettent de vérifier le codec, le moteur et gnss-vrs sans Rust après conservation des entrées.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
-- Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
 - Rovers simulés : cinq métiers de plus (navire, drone marin, drone agricole, hélicoptère, engin de chantier) et une flotte d’essai de 10 000 rovers qui mélange tous les métiers.
-- Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 - Calcul GNSS. Les grands produits de matrices utilisent la multiplication-addition fusionnée du processeur quand elle existe et conservent le même ordre de calcul.
 
 - **Mises à jour.** Le tableau « Programmes utilisés » montre la version, l’état et le mode de mise à jour des programmes du hub et indique si Debian installe automatiquement ses correctifs.
