@@ -4,6 +4,7 @@
 
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
+- Calcul GNSS. Les grands produits de matrices utilisent la multiplication-addition fusionnée du processeur quand elle existe et conservent le même ordre de calcul.
 
 - **Mises à jour.** Le tableau « Programmes utilisés » montre la version, l’état et le mode de mise à jour des programmes du hub et indique si Debian installe automatiquement ses correctifs.
 - Panne totale. La machine prévient quand le hub ou sa base de données ne répond plus : après 2 à 3 minutes, un message par le canal déjà réglé dans `.env` (`ALERT_WEBHOOK_URL` ou Telegram), puis un « résolu ». `update.sh` l'installe. Sans canal réglé, cette veille reste éteinte et la page Alertes le dit. Pour une machine éteinte, réglez aussi un veilleur extérieur (`docs/exploitation/veille.md`).

@@ -368,6 +368,8 @@ $(B)/mh-backoffice-san: $(HUB_SRC) $(VIGIE_UI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | 
 
 # Archives du port C de gnss-codec et gnss-engine.
 GNSS_OBJ = $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss/%.o,$(GNSS_SRC))
+# Même isolement de VFPv4 que dans c_port/Makefile.
+$(B)/gnss/engine/src/cp_fma_arm.o $(B)/gnss-san/engine/src/cp_fma_arm.o: private CPORT_FLAGS += $(if $(filter arm%,$(shell $(CC) -dumpmachine)),-mfpu=vfpv4-d16)
 $(B)/gnss/%.o: $(CPORT_DIR)/%.c $(GNSS_HDR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPORT_FLAGS) $(HARDEN) $(CFLAGS) -c $< -o $@
