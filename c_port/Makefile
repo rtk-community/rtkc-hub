@@ -357,3 +357,18 @@ compare-full: $(BUILD)/gc-full-cli-san
 # Lot D (espace-rover : releve, rover-core, exécutable rtkc-rover) : cibles rover,
 # test-rover, banc-rover, normes-rover, asan-rover, valgrind-rover, fuzz-rover.
 include rover/rover.mk
+
+# Les trois témoins sont contrôlés au complet. Seule la préparation lance Rust.
+GEL_ENTREES ?= $(BUILD)/gel
+.PHONY: preparer-preuves preuves-moteur preuves-codec falsifier-preuves
+preparer-preuves: corpus
+	python3 -I tools/preuves.py preparer "$(BUILD)" "$(GEL_ENTREES)"
+
+preuves-moteur: $(TEST) $(ETEST) $(VTEST)
+	python3 -I tools/preuves.py verifier "$(BUILD)" "$(GEL_ENTREES)"
+
+preuves-codec: $(TEST)
+	python3 -I tools/preuves.py codec "$(BUILD)" "$(GEL_ENTREES)"
+
+falsifier-preuves: preuves-moteur
+	+bash tools/gel_falsification.sh "$(GEL_ENTREES)"
