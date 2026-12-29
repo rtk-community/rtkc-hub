@@ -308,6 +308,7 @@
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
 - Levé absolu. Une position dont les deux calculs s’écartent de plus de 5 cm ne peut plus être adoptée. Un levé douteux (écart plus faible, peu d’époques fixées, contrôle ou précision absents) demande une confirmation. La fiche de la base dit la raison.
+- Levé absolu. La durée utile est juste pour une base qui envoie une mesure toutes les 60 secondes : elle était divisée par deux, avec un conseil inutile de refaire 24 h. Si la cadence est irrégulière, aucune durée n’est affichée. Les positions calculées ne changent pas.
 
 ## 1.0 — première publication
 

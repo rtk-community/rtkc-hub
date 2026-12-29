@@ -1139,7 +1139,9 @@
   // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
   // troposphériques et données RINEX de la base, lus à l'ouverture de l'onglet (…/surveys, …/tropo,
   // …/rinex) ; ciel et PPP sont sur leurs pages Vigie.
+  // Durée utile donnée par le hub ; un levé d'avant « step_s » compte 30 s par solution.
   function dureeLeve(r) {
+    if ("step_s" in r) { return r.hours; }
     return Number.isFinite(r.solutions) && Number.isFinite(r.hours) ?
       Math.min(r.hours, r.solutions * 30 / 3600) : r.hours;
   }

@@ -1104,6 +1104,42 @@ void mh_hdate_display(mh_hdate t, mh_buf *out)
 	mh_buf_puts(out, " UTC");
 }
 
+static int par_valeur(const void *a, const void *b)
+{
+	double x = *(const double *)a, y = *(const double *)b;
+	return (x > y) - (x < y);
+}
+
+bool mh_survey_step(const json_t *epochs, double *step)
+{
+	size_t n = json_array_size(epochs), m = 0;
+	double *d = n > 2 ? malloc((n - 1) * sizeof *d) : nullptr;
+	if (!d)
+		return false;
+	double avant = NAN;
+	for (size_t i = 0; i < n; i++) {
+		double t;
+		if (!num(at(json_array_get(epochs, i), "t_gps"), &t))
+			break;
+		if (t - avant > 0.0)
+			d[m++] = t - avant;
+		avant = t;
+	}
+	/* Valeur du milieu : une lacune n'y change rien. Moins de la moitié des intervalles à 10 % près : pas
+	 * de cadence régulière. */
+	bool ok = m == n - 1;
+	if (ok) {
+		qsort(d, m, sizeof *d, par_valeur);
+		*step = d[m / 2];
+		size_t proches = 0;
+		for (size_t i = 0; i < m; i++)
+			proches += fabs(d[i] - *step) <= 0.1 * *step;
+		ok = 2 * proches >= m;
+	}
+	free(d);
+	return ok;
+}
+
 json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p)
 {
 	const json_t *last = at(sum, "last");
@@ -1184,9 +1220,16 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 							    "finaux (environ deux semaines après)"));
 	if (p->bia.n == 0)
 		json_array_append_new(warnings, json_string("sans biais de phase (OSB) : ambiguïtés flottantes"));
-	/* Le calcul statique sous-échantillonne à 30 s. Ne pas compter les lacunes. */
-	double hours = fmin(mh_survey_hours(j->starts_at, j->ends_at), n_sol * 30.0 / 3600.0);
-	if (hours < 23.0) {
+	/* Durée utile, sans les lacunes : nombre de solutions fois leur pas (run_post le mesure : 30 s, ou plus
+	 * pour une base plus lente). Pas inconnu : aucune durée. Résumé sans ce champ : pas du calcul, 30 s. */
+	const json_t *pas = at(sum, "step_s");
+	double pas_s = 30.0;
+	bool connue = !pas || num(pas, &pas_s);
+	double hours = connue ? fmin(mh_survey_hours(j->starts_at, j->ends_at), n_sol * pas_s / 3600.0) : NAN;
+	if (!connue)
+		json_array_append_new(warnings, json_string("mesures irrégulières, durée utile inconnue : 24 h recommandées "
+							    "pour le centimètre en hauteur"));
+	else if (hours < 23.0) {
 		mh_buf_reset(&w);
 		mh_buf_puts(&w, "session de ");
 		mh_fmt_fixed(&w, hours, 1, false);
@@ -1482,6 +1525,9 @@ static int run_post(const char *exe, const char *tag, const char *systems, const
 	unlink(out);
 	free(out);
 	json_t *s = json_object_get(v, "summary");
+	double pas;
+	if (json_is_object(s))
+		json_object_set_new(s, "step_s", mh_survey_step(json_object_get(v, "epochs"), &pas) ? mh_cli_jf(pas) : json_null());
 	*summary = s ? json_incref(s) : json_null();
 	json_decref(v);
 	return 0;

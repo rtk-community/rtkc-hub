@@ -78,6 +78,8 @@ def parcours(service, ppp, simulation, hubctl):
         assert etats == ['done||t|t|t', 'failed|enregistrement introuvable|f|t|f',
                          'done|enregistrement introuvable|t|t|f', 'cancelled|arrêt demandé|f|f|f']
         assert sql("SELECT result = '{\"conserve\":true}'::jsonb FROM abs_surveys WHERE id=3") == ['t']
+        # Le levé calculé porte le pas de ses mesures : Vigie affiche alors la durée du hub telle quelle.
+        assert sql("SELECT (result->>'step_s')::float = 30 AND result ? 'hours' FROM abs_surveys WHERE id=1") == ['t']
         # Même contrôle d'occupation et même insertion que la route de création.
         source = (Path(__file__).resolve().parents[1] / "src/sql_rust.h").read_text()
         def macro(nom):

@@ -139,7 +139,66 @@ static void resultat_assemble(void)
 	r = mh_survey_assemble(sum, &j, &prod);
 	CHECK(num(json_array_get(json_object_get(r, "sigma_enu"), 0)) == 0.004);
 	json_decref(r);
+	/* Durée utile : 480 solutions à 60 s font 8 h ; pas inconnu, aucune durée inventée. */
+	json_object_set_new(sum, "step_s", json_real(60.0));
+	r = mh_survey_assemble(sum, &j, &prod);
+	CHECK(num(json_object_get(r, "hours")) == 8);
+	json_decref(r);
+	json_object_set_new(sum, "step_s", json_null());
+	r = mh_survey_assemble(sum, &j, &prod);
+	CHECK(json_is_null(json_object_get(r, "hours")));
+	bool dite = false;
+	json_array_foreach(json_object_get(r, "warnings"), i, v)
+	{
+		CHECK(!strstr(json_string_value(v), "session de"));
+		dite |= strstr(json_string_value(v), "durée utile inconnue") != nullptr;
+	}
+	CHECK(dite);
+	json_decref(r);
 	json_decref(sum);
+}
+
+/* Époques aux secondes données ; rend le pas trouvé, 0 si aucun. */
+static double pas_de(const double *t, size_t n)
+{
+	json_t *e = json_array();
+	for (size_t i = 0; i < n; i++)
+		json_array_append_new(e, json_pack("{s:f}", "t_gps", t[i]));
+	double pas = 0.0;
+	bool ok = mh_survey_step(e, &pas);
+	json_decref(e);
+	return ok ? pas : 0.0;
+}
+
+static void pas_des_solutions(void)
+{
+	double t[200];
+	const double pas[] = {30.0, 45.0, 60.0, 90.0};
+	for (size_t k = 0; k < 4; k++) {
+		for (size_t i = 0; i < 200; i++)
+			t[i] = 1.4e9 + (double)i * pas[k];
+		CHECK(pas_de(t, 200) == pas[k]);
+		CHECK(pas_de(t, 3) == pas[k]);
+		CHECK(pas_de(t, 2) == 0.0);
+		/* Lacune dès la première différence, puis une époque sur cinq perdue. */
+		t[0] -= 7200.0;
+		CHECK(pas_de(t, 200) == pas[k]);
+		size_t n = 0;
+		for (size_t i = 0; i < 200; i++)
+			if (i % 5 != 4)
+				t[n++] = 1.4e9 + (double)i * pas[k];
+		CHECK(pas_de(t, n) == pas[k]);
+	}
+	double s = 1.4e9;
+	for (size_t i = 0; i < 200; i++)
+		t[i] = s += 30.0 + (double)(i * 37 % 100); /* sans cadence */
+	CHECK(pas_de(t, 200) == 0.0);
+	t[100] = t[99]; /* temps qui n'avance pas */
+	CHECK(pas_de(t, 200) == 0.0);
+	json_t *e = json_pack("[{s:f},{s:n},{s:f},{s:f}]", "t_gps", 1.0, "t_gps", "t_gps", 3.0, "t_gps", 4.0);
+	double x;
+	CHECK(!mh_survey_step(e, &x) && !mh_survey_step(nullptr, &x));
+	json_decref(e);
 }
 
 /* ------------------------------------------------------------------ F-13 : gzip sans borne */
@@ -323,6 +382,7 @@ int main(void)
 	jours_et_modeles();
 	antenne_nulle();
 	resultat_assemble();
+	pas_des_solutions();
 	constat_f13_produit_gzip_decompresse_sans_borne();
 	options_de_maree();
 	repli_sans_radome_signale();
