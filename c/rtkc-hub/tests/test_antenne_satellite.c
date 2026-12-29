@@ -42,6 +42,9 @@ typedef struct {
 	bool l2;	  /* la table a la deuxième fréquence */
 	bool perimee;	  /* entrée d'avant, très différente, à ne pas prendre */
 	double seconde_z; /* décalage vertical de la deuxième fréquence (mm) */
+	int abime;	  /* ce satellite porte `valeur` dans sa table, à la deuxième fréquence */
+	const char *valeur; /* sur 8 caractères au plus ; nullptr : ligne de variation absente */
+	bool abime_pco;	  /* dans le décalage, et non dans la variation */
 } table;
 
 /* Décalages (mm), et variation (mm) selon le nadir et l'azimut (degrés) : valeurs inventées, de la taille
@@ -58,15 +61,21 @@ static void ligne(char **p, const char *fin, const char *txt, const char *label)
 	*p += snprintf(*p, (size_t)(fin - *p), "%-60s%s\n", txt, label);
 }
 
-static void frequence(char **p, const char *fin, char sys, int band, const double pco[3], int prn, bool pcv, double k)
+static void frequence(char **p, const char *fin, char sys, int band, const double pco[3], int prn, bool pcv, double k,
+		      const table *abime)
 {
 	char t[80];
 	snprintf(t, sizeof t, "   %c%02d", sys, band);
 	ligne(p, fin, t, "START OF FREQUENCY");
-	snprintf(t, sizeof t, "%10.2f%10.2f%10.2f", pco[0], pco[1], pco[2]);
+	int n = snprintf(t, sizeof t, "%10.2f%10.2f", pco[0], pco[1]);
+	if (abime && abime->abime_pco)
+		snprintf(t + n, sizeof t - (size_t)n, "%10s", abime->valeur);
+	else
+		snprintf(t + n, sizeof t - (size_t)n, "%10.2f", pco[2]);
 	ligne(p, fin, t, "NORTH / EAST / UP");
 	bool azimut = prn % 3 == 0;
-	for (int a = -1; a <= (azimut ? 72 : -1); a++) {
+	bool sans_ligne = abime && !abime->valeur;
+	for (int a = sans_ligne ? 73 : -1; a <= (azimut ? 72 : -1); a++) {
 		if (a < 0)
 			*p += snprintf(*p, (size_t)(fin - *p), "   NOAZI");
 		else
@@ -74,7 +83,10 @@ static void frequence(char **p, const char *fin, char sys, int band, const doubl
 		for (int z = 0; z <= 34; z++) {
 			/* La ligne sans azimut d'un motif qui en dépend est volontairement fausse. */
 			double v = a < 0 && azimut ? 99.0 : motif(prn, 0.5 * z, 5.0 * a);
-			*p += snprintf(*p, (size_t)(fin - *p), "%8.2f", pcv ? k * v : 0.0);
+			if (abime && !abime->abime_pco && a == -1 && z == 20)
+				*p += snprintf(*p, (size_t)(fin - *p), "%8s", abime->valeur);
+			else
+				*p += snprintf(*p, (size_t)(fin - *p), "%8.2f", pcv ? k * v : 0.0);
 		}
 		*p += snprintf(*p, (size_t)(fin - *p), "\n");
 	}
@@ -96,9 +108,9 @@ static void antenne(char **p, const char *fin, char sys, int prn, const table *o
 	if (a)
 		ligne(p, fin, a, "VALID UNTIL");
 	double p2[3] = {PCO2[0], PCO2[1], o->seconde_z != 0.0 ? o->seconde_z : PCO2[2]};
-	frequence(p, fin, sys, 1, o->pco ? PCO1 : zero, prn, o->pcv, k);
+	frequence(p, fin, sys, 1, o->pco ? PCO1 : zero, prn, o->pcv, k, nullptr);
 	if (o->l2)
-		frequence(p, fin, sys, sys == 'G' ? 2 : 5, o->pco ? p2 : zero, prn, o->pcv, k);
+		frequence(p, fin, sys, sys == 'G' ? 2 : 5, o->pco ? p2 : zero, prn, o->pcv, k, prn == o->abime ? o : nullptr);
 	ligne(p, fin, "", "END OF ANTENNA");
 }
 
@@ -115,7 +127,7 @@ static bool table_lire(const table *o, ge_antex *atx)
 		for (int prn = 1; prn <= (s ? 36 : 32); prn++) {
 			if (o->perimee)
 				antenne(&p, fin, "GE"[s], prn, o, "  2020     1     1     0     0    0.0000000",
-					"  2026    11     9    23    59   59.9999999", -40.0);
+					"  2026    11     9    23    59   59.9999999", -1.5);
 			antenne(&p, fin, "GE"[s], prn, o, o->perimee ? "  2026    11    10     0     0    0.0000000" : nullptr,
 				nullptr, 1.0);
 		}
@@ -231,7 +243,7 @@ static bool produits(monde *m)
 	return ok;
 }
 
-static bool monde_faire(monde *m, bool galileo, double duree)
+static bool monde_faire(monde *m, bool galileo, double duree, double bruit_code)
 {
 	memset(m, 0, sizeof *m);
 	ge_sim_config c;
@@ -243,7 +255,7 @@ static bool monde_faire(monde *m, bool galileo, double duree)
 	c.n_systems = galileo ? 2 : 1;
 	c.signals[0].n = 2;
 	c.signals[1].n = 2;
-	c.noise_code = 0.1;
+	c.noise_code = bruit_code;
 	c.noise_phase = 0.0005;
 	c.sat_code_bias_m = c.sat_phase_bias_m = c.rcv_code_bias_m = c.rcv_phase_bias_m = 0.0;
 	if (ge_sim_world_new(&m->w, &c) != GC_OK || ge_sim_generate(&m->w, &m->eps, nullptr, &m->n) != GC_OK)
@@ -261,6 +273,15 @@ static void monde_vider(monde *m)
 	ge_sp3_free(&m->cdp);
 	ge_clock_file_free(&m->clk);
 	ge_sim_world_free(&m->w);
+}
+
+/* Ne garde que les mesures de code. */
+static void code_seul(monde *m)
+{
+	for (size_t i = 0; i < m->n; i++)
+		for (size_t s = 0; s < m->eps[i].n_sats; s++)
+			for (size_t g = 0; g < m->eps[i].sats[s].n_signals; g++)
+				m->eps[i].sats[s].signals[g].has_phase = false;
 }
 
 /* Ajoute aux mesures la variation (`pcv`) et l'écart de décalage de la deuxième fréquence (`pco`). */
@@ -295,6 +316,9 @@ static bool ajouter(monde *m, bool pco, bool pcv)
 	return true;
 }
 
+/* Mesures éloignées du modèle : écartées par défaut. Toutes gardées, l'effet d'une table est linéaire. */
+static bool tout_garder;
+
 /* Position finale du PPP statique (ARP), et son écart au vrai en est, nord, haut (m). */
 static bool calculer(const monde *m, const ge_sp3 *sp3, const ge_antex *atx, double pos[3], double enu[3])
 {
@@ -302,6 +326,8 @@ static bool calculer(const monde *m, const ge_sp3 *sp3, const ge_antex *atx, dou
 	ge_ppp_config_default(&pc);
 	pc.mode.kind = GE_POS_STATIC;
 	pc.elevation_mask_deg = 10.0;
+	if (tout_garder)
+		pc.outlier_sigma = 1e6;
 	pc.n_systems = m->w.cfg.n_systems;
 	pc.systems[0] = GC_GPS;
 	pc.systems[1] = GC_GALILEO;
@@ -358,7 +384,7 @@ static void position_retrouvee(bool galileo)
 	double p[3], q[3], e[3];
 
 	/* Mesures sans antennes de satellite. */
-	CHECK(monde_faire(&m, galileo, 21600.0));
+	CHECK(monde_faire(&m, galileo, 21600.0, 0.1));
 	CHECK(calculer(&m, &m.cdp, nullptr, p, e));
 	montrer("mesures et calcul sans antennes", e);
 	CHECK(norme(e) < 0.005);
@@ -371,11 +397,28 @@ static void position_retrouvee(bool galileo)
 		q[k] -= p[k];
 	montrer("mêmes mesures, variation dans la table seulement", e);
 	CHECK(norme(q) > 0.01);
+	double nu[3], table_seule[3], mesures_seules[3];
+	tout_garder = true;
+	CHECK(calculer(&m, &m.cdp, &sans, q, nu) && calculer(&m, &m.cdp, &avec, q, table_seule));
+	tout_garder = false;
 	/* Variation dans les mesures, puis dans la table aussi. */
 	CHECK(ajouter(&m, false, true));
 	CHECK(calculer(&m, &m.cdp, &sans, p, e));
 	montrer("variation dans les mesures, absente de la table", e);
 	CHECK(norme(e) > 0.01);
+	/* L'effet de la table est l'opposé de celui des mesures : même taille et sens contraire, en est, nord et haut. */
+	tout_garder = true;
+	CHECK(calculer(&m, &m.cdp, &sans, q, mesures_seules));
+	tout_garder = false;
+	for (int k = 0; k < 3; k++) {
+		table_seule[k] -= nu[k];
+		mesures_seules[k] -= nu[k];
+	}
+	montrer("effet de la table seule", table_seule);
+	montrer("effet des mesures seules", mesures_seules);
+	CHECK(fabs(table_seule[2]) > 0.01);
+	for (int k = 0; k < 3; k++)
+		CHECK(fabs(table_seule[k] + mesures_seules[k]) < 0.002);
 	CHECK(calculer(&m, &m.cdp, &avec, p, e));
 	montrer("variation dans les mesures et dans la table", e);
 	CHECK(norme(e) < 0.005);
@@ -383,7 +426,7 @@ static void position_retrouvee(bool galileo)
 
 	/* Avec le décalage fixe : orbites au centre de masse, mesures au centre de phase de chaque
 	 * fréquence. Compté deux fois, il déplacerait la position ; retrouvée, il l'est une seule. */
-	CHECK(monde_faire(&m, galileo, 21600.0));
+	CHECK(monde_faire(&m, galileo, 21600.0, 0.1));
 	CHECK(ajouter(&m, true, true));
 	CHECK(calculer(&m, &m.cdm, &avec_pco, p, e));
 	montrer("décalage et variation, mesures et table", e);
@@ -398,6 +441,73 @@ static void position_retrouvee(bool galileo)
 	ge_antex_free(&avec_pco);
 }
 
+/* Code seul, presque sans bruit : la phase ne peut pas cacher une variation oubliée sur le code. */
+static void position_code(bool galileo)
+{
+	ge_antex sans, avec;
+	CHECK(table_lire(&(table){.l2 = true}, &sans));
+	CHECK(table_lire(&(table){.l2 = true, .pcv = true}, &avec));
+	monde m;
+	double p[3], nu[3], e[3];
+	CHECK(monde_faire(&m, galileo, 7200.0, 0.001));
+	code_seul(&m);
+	CHECK(calculer(&m, &m.cdp, &sans, p, nu));
+	montrer("code seul, sans variation", nu);
+	CHECK(ajouter(&m, false, true));
+	CHECK(calculer(&m, &m.cdp, &sans, p, e));
+	montrer("code seul, variation dans les mesures seulement", e);
+	for (int k = 0; k < 3; k++)
+		e[k] -= nu[k];
+	CHECK(norme(e) > 0.005);
+	CHECK(calculer(&m, &m.cdp, &avec, p, e));
+	montrer("code seul, variation dans les mesures et dans la table", e);
+	for (int k = 0; k < 3; k++)
+		CHECK(fabs(e[k] - nu[k]) < 0.002);
+	monde_vider(&m);
+	ge_antex_free(&sans);
+	ge_antex_free(&avec);
+}
+
+/* ------------------------------------------------------------------ entrées inutilisables */
+
+static void entrees_inutilisables(void)
+{
+	const gc_sat g04 = {GC_GPS, 4}, g06 = {GC_GPS, 6}, e04 = {GC_GALILEO, 4}, g07 = {GC_GPS, 7};
+	const ge_epoch t = ge_epoch_from_utc(2026, 11, 10, 12, 0, 0.0);
+	const double sat[3] = {26560e3, 0.0, 0.0}, r[3] = {6378e3 * cos(0.7), 6378e3 * sin(0.7), 0.0};
+	const struct {
+		const char *valeur;
+		bool pco, ecartee;
+	} CAS[] = {{"nan", false, true}, {"inf", false, true}, {"-inf", true, true}, {"nan", true, true},
+		   {"1e300", false, true}, {"999.99", false, true}, {"-200.01", false, true}, {"-199.99", false, false},
+		   {"90000.0", true, true}, {"9999.0", true, false}};
+	double v;
+	for (size_t i = 0; i < sizeof CAS / sizeof *CAS; i++) {
+		ge_antex a;
+		CHECK(table_lire(&(table){.l2 = true, .pcv = true, .pco = true, .abime = 4, .valeur = CAS[i].valeur, .abime_pco = CAS[i].pco}, &a));
+		CHECK((ge_antex_satellite_utile(&a, g04, t) == nullptr) == CAS[i].ecartee);
+		CHECK((ge_antex_satellite_utile(&a, e04, t) == nullptr) == CAS[i].ecartee);
+		CHECK((ge_antex_satellite_variation(&a, g04, 1, t, sat, r, &v) == GC_NONE) == CAS[i].ecartee);
+		CHECK(ge_antex_satellite_utile(&a, g07, t) != nullptr);
+		ge_antex_free(&a);
+	}
+	/* Une bande sans variation : le satellite garde son décalage, aucune de ses bandes n'est corrigée. */
+	static const int PRN[2] = {4, 6}; /* sans et avec azimut */
+	const gc_sat s[2] = {g04, g06};
+	for (int i = 0; i < 2; i++) {
+		ge_antex a;
+		CHECK(table_lire(&(table){.l2 = true, .pcv = true, .pco = true, .abime = PRN[i]}, &a));
+		CHECK(ge_antex_satellite_utile(&a, s[i], t) != nullptr);
+		CHECK(!ge_antenna_satellite_variation_complete(ge_antex_satellite_utile(&a, s[i], t)));
+		CHECK(ge_antex_satellite_variation(&a, s[i], 1, t, sat, r, &v) == GC_NONE);
+		CHECK(ge_antex_satellite_variation(&a, s[i], 2, t, sat, r, &v) == GC_NONE);
+		CHECK(ge_antenna_satellite_variation_complete(ge_antex_satellite_utile(&a, g07, t)));
+		CHECK(ge_antex_satellite_variation(&a, g07, 2, t, sat, r, &v) == GC_OK && v != 0.0);
+		ge_antex_free(&a);
+	}
+	CHECK(!ge_antenna_satellite_variation_complete(nullptr));
+}
+
 /* ------------------------------------------------------------------ valeur, signe, angles, entrées */
 
 static void valeurs(void)
@@ -407,14 +517,14 @@ static void valeurs(void)
 	ge_antex avec, pco, loin, sans_l2, vieux;
 	CHECK(table_lire(&(table){.l2 = true, .pcv = true}, &avec));
 	CHECK(table_lire(&(table){.l2 = true, .pcv = true, .pco = true}, &pco));
-	CHECK(table_lire(&(table){.l2 = true, .pcv = true, .pco = true, .seconde_z = 90000.0}, &loin));
+	CHECK(table_lire(&(table){.l2 = true, .pcv = true, .pco = true, .seconde_z = 9000.0}, &loin));
 	CHECK(table_lire(&(table){.pcv = true, .pco = true}, &sans_l2));
 	CHECK(table_lire(&(table){.l2 = true, .pcv = true, .perimee = true}, &vieux));
 
 	/* Satellite sur l'axe X, Soleil vers Z : y du satellite = +Y, x du satellite = +Z. Un récepteur
 	 * décalé vers +Y est à l'azimut 0, vers +Z à 90°. */
 	const double sat[3] = {26560e3, 0.0, 0.0}, sun[3] = {26560e3, 0.0, 1.5e11};
-	const ge_antenna_model *a3 = ge_antex_satellite(&avec, g03, t);
+	const ge_antenna_model *a3 = ge_antex_satellite_utile(&avec, g03, t);
 	CHECK(a3 != nullptr);
 	for (int k = 0; a3 && k < 16; k++) {
 		double az = 22.5 * k, nad = 3.0 + 0.65 * k, l = 21000e3;
@@ -425,7 +535,7 @@ static void valeurs(void)
 	}
 	/* Au-delà de la table (17°) : dernière valeur. Fréquence absente : 0. */
 	const double rasant[3] = {sat[0] - 21000e3 * cos(25.0 / DEG), 21000e3 * sin(25.0 / DEG), 0.0};
-	const ge_antenna_model *a1 = ge_antex_satellite(&avec, g01, t);
+	const ge_antenna_model *a1 = ge_antex_satellite_utile(&avec, g01, t);
 	CHECK(fabs(ge_antenna_satellite_variation(a1, (ge_ant_key){'G', 1}, sat, rasant, sun) * 1e3 - motif(1, 17.0, 0.0)) < 0.01);
 	CHECK(ge_antenna_satellite_variation(a1, (ge_ant_key){'G', 7}, sat, rasant, sun) == 0.0);
 	CHECK(ge_antenna_satellite_variation(nullptr, (ge_ant_key){'G', 1}, sat, rasant, sun) == 0.0);
@@ -446,7 +556,7 @@ static void valeurs(void)
 	/* Date de validité ; satellite absent ; pas de table. */
 	CHECK(ge_antex_satellite_variation(&vieux, g01, 1, t, sat, r, &v) == GC_OK && fabs(v * 1e3 - motif(1, nadir, azi)) < TOL);
 	CHECK(ge_antex_satellite_variation(&vieux, g01, 1, avant, sat, r, &v) == GC_OK &&
-	      fabs(v * 1e3 + 40.0 * motif(1, nadir, azi)) < 2.0);
+	      fabs(v * 1e3 + 1.5 * motif(1, nadir, azi)) < 1.5 * TOL);
 	CHECK(ge_antex_satellite_variation(&avec, g40, 1, t, sat, r, &v) == GC_NONE);
 	CHECK(ge_antex_satellite_variation(nullptr, g01, 1, t, sat, r, &v) == GC_NONE);
 
@@ -496,7 +606,7 @@ static void vraies_tables(const char *chemin)
 	for (int g = 0; g < 2; g++) {
 		monde m;
 		double p[3], q[3], e[3], h[3];
-		CHECK(monde_faire(&m, g == 1, 43200.0));
+		CHECK(monde_faire(&m, g == 1, 43200.0, 0.1));
 		CHECK(calculer(&m, &m.cdp, &sans, p, e) && calculer(&m, &m.cdp, &avec, q, h));
 		for (int k = 0; k < 3; k++)
 			h[k] -= e[k];
@@ -510,8 +620,11 @@ static void vraies_tables(const char *chemin)
 int main(void)
 {
 	valeurs();
+	entrees_inutilisables();
 	position_retrouvee(false);
 	position_retrouvee(true);
+	position_code(false);
+	position_code(true);
 	if (getenv("TEST_ATX"))
 		vraies_tables(getenv("TEST_ATX"));
 	printf("antenne satellite : %d contrôles, %d échec(s)\n", checks, failures);
