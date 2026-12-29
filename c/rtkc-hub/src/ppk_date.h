@@ -22,7 +22,8 @@ typedef enum { MH_PPK_SUPPOSEE = 0, MH_PPK_JOURNAL, MH_PPK_DEMANDE } mh_ppk_sour
 typedef struct {
 	double debut_unix;    /* première observation */
 	mh_ppk_source source; /* d'où vient la semaine */
-	/* Journal enregistré autour du changement de semaine : deux semaines restent possibles. */
+	/* Journal enregistré autour du changement de semaine : deux semaines restent possibles, celle-ci et
+	 * celle d'avant. */
 	bool deux_semaines;
 } mh_ppk_date;
 
@@ -37,10 +38,10 @@ NODISCARD int mh_ppk_dater(const uint8_t *b, size_t n, double now_s, bool a_near
 const char *mh_ppk_source_nom(mh_ppk_source s);
 /* Jour UTC, AAAA-MM-JJ. */
 const char *mh_ppk_jour(double unix_s, char o[16]);
-/* Faux si les distances mesurées aux satellites (époques datées, prises depuis `pos` ou à moins de
- * 200 km) ne sont pas celles que donnent leurs éphémérides à cette date ; *vue : assez de satellites
- * pour en juger (sinon vrai). */
-NODISCARD bool mh_ppk_date_plausible(const ge_epoch_obs *e, size_t n, const ge_nav_store *nav, const double pos[3],
+/* Faux si les distances mesurées aux satellites ne désignent pas un même point avec les éphémérides de cette
+ * date ; la distance à la base n'y change rien. `depart` : point de départ du calcul. *vue faux : jamais assez
+ * de satellites pour en juger. */
+NODISCARD bool mh_ppk_date_plausible(const ge_epoch_obs *e, size_t n, const ge_nav_store *nav, const double depart[3],
 				     bool *vue);
 
 #endif

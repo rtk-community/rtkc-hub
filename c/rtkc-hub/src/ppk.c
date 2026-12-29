@@ -503,9 +503,12 @@ static bool ts_ok(double s, int64_t *out)
 	return v >= -8334632851200LL && v <= 8210298412799LL;
 }
 
-int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
+/* Calcul à une date. *autre_date vrai (échec) : rien ne va à cette date, une autre serait à essayer. */
+static int calculer(const mh_ppk_job *j, const mh_ppk_date *date, mh_ppk_result *r, bool *autre_date, char *err, size_t el)
 {
 	memset(r, 0, sizeof *r);
+	r->date = *date;
+	*autre_date = false;
 	mh_buf_init(&r->csv, 0);
 	mh_ppk_decoded rover = {0}, base = {0};
 	mh_arch_hour *files = nullptr;
@@ -519,8 +522,7 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 	int rc = -1;
 	ge_nav_store_default(&rover.nav);
 	ge_nav_store_default(&base.nav);
-	if (mh_ppk_dater(j->rover, j->rover_len, j->now_s, j->a_near, j->near_s, &r->date, err, el) != 0 ||
-	    mh_ppk_decode_bounded(j->rover, j->rover_len, r->date.debut_unix, &rover, err, el) != 0)
+	if (mh_ppk_decode_bounded(j->rover, j->rover_len, r->date.debut_unix, &rover, err, el) != 0)
 		goto out;
 	if (rover.n == 0) {
 		snprintf(err, el, "aucune époque d'observation (MSM) dans le journal du rover");
@@ -543,6 +545,7 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 		goto out;
 	}
 	if (nf == 0) {
+		*autre_date = true;
 		snprintf(err, el, "aucune donnée archivée de la base pour la période du journal");
 		goto out;
 	}
@@ -585,6 +588,12 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 	    !mh_ppk_date_plausible(rover.epochs, rover.n, &nav, j->base_pos, &vue_rover)) {
 		snprintf(err, el,
 			 "les mesures ne correspondent pas à la position des satellites à cette date : aucune position calculée");
+		*autre_date = true;
+		goto out;
+	}
+	/* Ni le journal ni les mesures ne disent la date : une erreur d'une semaine ne se verrait pas. */
+	if (!vue_rover && r->date.source != MH_PPK_JOURNAL) {
+		snprintf(err, el, "trop peu de satellites, ou pas d'éphémérides, pour vérifier la date : aucune position calculée");
 		goto out;
 	}
 	if (r->date.deux_semaines && vue_base && vue_rover)
@@ -612,5 +621,22 @@ out:
 	mh_buf_free(&bb);
 	if (rc != 0)
 		mh_ppk_result_free(r);
+	return rc;
+}
+
+int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
+{
+	mh_ppk_date d;
+	bool autre;
+	memset(r, 0, sizeof *r);
+	mh_buf_init(&r->csv, 0);
+	if (mh_ppk_dater(j->rover, j->rover_len, j->now_s, j->a_near, j->near_s, &d, err, el) != 0)
+		return -1;
+	int rc = calculer(j, &d, r, &autre, err, el);
+	if (rc != 0 && autre && d.deux_semaines) {
+		/* Deux semaines possibles : la seconde est démentie, la première est essayée. */
+		d.debut_unix -= 604800.0;
+		rc = calculer(j, &d, r, &autre, err, el);
+	}
 	return rc;
 }

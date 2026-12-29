@@ -244,7 +244,7 @@ static int date_near(const char *v, ge_epoch *out, char *err, size_t el)
 		snprintf(err, el, "--near : date « %s » impossible", v);
 		return -1;
 	}
-	if (mh_cli_f64(v, &t, err, el) != 0 || !isfinite(t)) {
+	if (!v || mh_cli_f64(v, &t, err, el) != 0 || !isfinite(t)) {
 		snprintf(err, el, "--near : une date AAAA-MM-JJ ou des secondes Unix sont attendues");
 		return -1;
 	}

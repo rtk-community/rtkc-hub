@@ -19,9 +19,11 @@
 #define EPH_RETARD_S 900.0     /* délai entre l'émission d'une éphéméride et sa sortie du récepteur */
 #define DATES_MAX 8            /* messages datés retenus, pour ne pas couvrir les satellites */
 #define MIN_VOIX 2             /* un seul élément ne décide pas */
-/* Un satellite se déplace de milliers de kilomètres d'une semaine à la même heure de l'autre ; rover et
- * base voisins, l'écart des distances mesurées reste sous la distance qui les sépare. */
-#define ECART_M 250e3
+/* Une semaine plus tard à la même heure, un satellite est à des centaines ou des milliers de kilomètres : les
+ * distances mesurées ne désignent plus un même point. À la bonne date, elles s'accordent à moins de 200 m. */
+#define ECART_M 1000.0
+#define MESURES_MAX 96
+#define INCONNUES (3 + GC_N_CONSTELLATIONS)
 #define N_SYS 4
 #define N_PRN 64
 #define N_VOIX (N_SYS * N_PRN + DATES_MAX)
@@ -328,51 +330,174 @@ int mh_ppk_dater(const uint8_t *b, size_t n, double now_s, bool a_near, double n
 	return 0;
 }
 
-static int cmp(const void *a, const void *b)
-{
-	double x = *(const double *)a, y = *(const double *)b;
-	return (x > y) - (x < y);
-}
+typedef struct {
+	int sys;
+	double sat[3], d; /* satellite à l'émission, distance mesurée, horloge du satellite retirée */
+	bool garde;
+} mesure;
 
-/* Une époque : distances mesurées moins distances calculées depuis `pos`, à l'horloge près. */
-static void coherence(const ge_epoch_obs *e, const ge_nav_store *nav, const double pos[3], size_t *vus, size_t *faux)
+/* Mesures de code d'une époque dont le satellite a une éphéméride à cette date. */
+static size_t mesures(const ge_epoch_obs *e, const ge_nav_store *nav, mesure m[MESURES_MAX])
 {
-	for (int sys = 0; sys < GC_N_CONSTELLATIONS; sys++) {
-		double r[N_PRN], t[N_PRN];
-		size_t n = 0;
-		for (size_t i = 0; i < e->n_sats && n < N_PRN; i++) {
-			const ge_sat_obs *o = &e->sats[i];
-			if ((int)o->sat.sys != sys)
-				continue;
-			const ge_obs_signal *g = nullptr;
-			for (size_t k = 0; k < o->n_signals && !g; k++)
-				if (o->signals[k].has_code && o->signals[k].code > 1e6 && o->signals[k].code < 1e8)
-					g = &o->signals[k];
-			if (!g)
-				continue;
-			ge_epoch tx = ge_epoch_add_secs(e->t, -(g->code / GC_C));
-			const ge_ephemeris *eph = ge_nav_store_select(nav, o->sat, tx);
-			if (!eph)
-				continue;
-			ge_sat_state st = ge_eph_state(eph, tx);
-			double d = g->code + GC_C * st.clk - ge_geometric_range(pos, st.pos, nullptr, nullptr);
-			if (isfinite(d))
-				r[n] = t[n] = d, n++;
-		}
-		if (n < 4)
+	size_t n = 0;
+	for (size_t i = 0; i < e->n_sats && n < MESURES_MAX; i++) {
+		const ge_sat_obs *o = &e->sats[i];
+		const ge_obs_signal *g = nullptr;
+		for (size_t k = 0; k < o->n_signals && !g; k++)
+			if (o->signals[k].has_code && o->signals[k].code > 1e6 && o->signals[k].code < 1e8)
+				g = &o->signals[k];
+		if (!g)
 			continue;
-		qsort(t, n, sizeof *t, cmp);
-		*vus += n;
-		for (size_t i = 0; i < n; i++)
-			*faux += fabs(r[i] - t[n / 2]) > ECART_M;
+		ge_epoch tx = ge_epoch_add_secs(e->t, -(g->code / GC_C));
+		const ge_ephemeris *eph = ge_nav_store_select(nav, o->sat, tx);
+		if (!eph)
+			continue;
+		ge_sat_state st = ge_eph_state(eph, tx);
+		mesure x = {.sys = (int)o->sat.sys, .d = g->code + GC_C * st.clk, .garde = true};
+		memcpy(x.sat, st.pos, sizeof x.sat);
+		if (isfinite(x.d) && isfinite(x.sat[0]) && isfinite(x.sat[1]) && isfinite(x.sat[2]) && ge_norm(x.sat) > 1e7)
+			m[n++] = x;
 	}
+	return n;
 }
 
-bool mh_ppk_date_plausible(const ge_epoch_obs *e, size_t n, const ge_nav_store *nav, const double pos[3], bool *vue)
+/* Résout a·x = b (pivot partiel) ; faux si la géométrie ne le permet pas. */
+static bool resoudre(double a[INCONNUES][INCONNUES + 1], int n, double x[INCONNUES])
 {
-	size_t vus = 0, faux = 0;
-	for (size_t k = 0; n > 0 && k < 3; k++)
-		coherence(&e[(n - 1) * k / 2], nav, pos, &vus, &faux);
-	*vue = vus >= 5;
-	return faux * 4 < vus || !*vue;
+	for (int c = 0; c < n; c++) {
+		int p = c;
+		for (int l = c + 1; l < n; l++)
+			if (fabs(a[l][c]) > fabs(a[p][c]))
+				p = l;
+		if (!(fabs(a[p][c]) > 1e-9))
+			return false;
+		for (int k = c; p != c && k <= n; k++) {
+			double t = a[c][k];
+			a[c][k] = a[p][k];
+			a[p][k] = t;
+		}
+		for (int l = c + 1; l < n; l++) {
+			double f = a[l][c] / a[c][c];
+			for (int k = c; k <= n; k++)
+				a[l][k] -= f * a[c][k];
+		}
+	}
+	for (int l = n - 1; l >= 0; l--) {
+		x[l] = a[l][n];
+		for (int k = l + 1; k < n; k++)
+			x[l] -= a[l][k] * x[k];
+		x[l] /= a[l][l];
+	}
+	return true;
+}
+
+typedef enum { INCONNU, JUSTE, FAUX } avis;
+
+/* Position et horloges (une par constellation) par moindres carrés sur le code. *reste : le plus grand
+ * écart d'une mesure ; faux si le calcul n'aboutit pas à un point de la Terre ou au-dessus. */
+static bool ajuster(const mesure *m, size_t n, const int col[GC_N_CONSTELLATIONS], int ni, const double depart[3],
+		    double *reste)
+{
+	double p[3] = {depart[0], depart[1], depart[2]}, h[INCONNUES] = {0};
+	bool fini = false;
+	for (int tour = 0; tour < 20 && !fini; tour++) {
+		double a[INCONNUES][INCONNUES + 1] = {0}, x[INCONNUES] = {0};
+		for (size_t i = 0; i < n; i++) {
+			if (!m[i].garde)
+				continue;
+			double e[3], l[INCONNUES] = {0};
+			double r = m[i].d - ge_geometric_range(p, m[i].sat, e, nullptr) - h[col[m[i].sys]];
+			for (int k = 0; k < 3; k++)
+				l[k] = -e[k];
+			l[col[m[i].sys]] = 1.0;
+			for (int u = 0; u < ni; u++) {
+				for (int v = 0; v < ni; v++)
+					a[u][v] += l[u] * l[v];
+				a[u][ni] += l[u] * r;
+			}
+		}
+		if (!resoudre(a, ni, x))
+			return false;
+		for (int k = 0; k < 3; k++)
+			p[k] += x[k];
+		for (int k = 3; k < ni; k++)
+			h[k] += x[k];
+		if (!isfinite(ge_norm(p)))
+			return false;
+		fini = fabs(x[0]) + fabs(x[1]) + fabs(x[2]) < 1.0;
+	}
+	if (!fini || ge_norm(p) < 6.3e6)
+		return false;
+	double haut = ge_geodetic_from_ecef(p).h;
+	*reste = 0.0;
+	for (size_t i = 0; i < n; i++) {
+		double r = m[i].garde ? fabs(m[i].d - ge_geometric_range(p, m[i].sat, nullptr, nullptr) - h[col[m[i].sys]]) : 0.0;
+		if (r > *reste)
+			*reste = r;
+	}
+	return haut > -5e3 && haut < 1e5;
+}
+
+/* Colonne de l'horloge de chaque constellation gardée ; rend le nombre d'inconnues. */
+static int colonnes(const mesure *m, size_t n, int col[GC_N_CONSTELLATIONS])
+{
+	int ni = 3;
+	for (int s = 0; s < GC_N_CONSTELLATIONS; s++) {
+		bool la = false;
+		for (size_t i = 0; i < n; i++)
+			la = la || (m[i].garde && m[i].sys == s);
+		col[s] = la ? ni++ : 0;
+	}
+	return ni;
+}
+
+/* Une époque : les distances mesurées désignent-elles un même point ? Il faut une mesure de plus que
+ * d'inconnues. Un quart des satellites au plus, trois au plus, peut être écarté (satellite en panne). */
+static avis juger(const ge_epoch_obs *e, const ge_nav_store *nav, const double depart[3])
+{
+	mesure m[MESURES_MAX] = {0};
+	size_t n = mesures(e, nav, m);
+	int col[GC_N_CONSTELLATIONS], ni = colonnes(m, n, col);
+	double reste;
+	if (n <= (size_t)ni)
+		return INCONNU;
+	if (ajuster(m, n, col, ni, depart, &reste) && reste < ECART_M)
+		return JUSTE;
+	for (size_t ote = 1; ote <= 3 && ote * 4 <= n; ote++) {
+		/* Celui sans lequel les autres s'accordent le mieux. */
+		size_t meilleur = n;
+		double min = INFINITY;
+		for (size_t i = 0; i < n; i++) {
+			if (!m[i].garde)
+				continue;
+			m[i].garde = false;
+			ni = colonnes(m, n, col);
+			/* Écarter jusqu'à n'avoir plus rien à vérifier rendrait juste n'importe quoi. */
+			if (n - ote >= (size_t)ni + 2 && ajuster(m, n, col, ni, depart, &reste) && reste < min)
+				min = reste, meilleur = i;
+			m[i].garde = true;
+		}
+		if (meilleur == n)
+			return FAUX;
+		if (min < ECART_M)
+			return JUSTE;
+		m[meilleur].garde = false;
+	}
+	return FAUX;
+}
+
+bool mh_ppk_date_plausible(const ge_epoch_obs *e, size_t n, const ge_nav_store *nav, const double depart[3], bool *vue)
+{
+	size_t justes = 0, faux = 0;
+	/* Quarante époques réparties sur le journal ; si aucune ne permet de juger, deux mille. */
+	for (size_t passe = 0; passe < 2 && justes + faux == 0; passe++) {
+		size_t pas = n / (passe ? 2000 : 40) + 1;
+		for (size_t k = 0; k < n && justes + faux < 7; k += pas) {
+			avis a = juger(&e[k], nav, depart);
+			justes += a == JUSTE;
+			faux += a == FAUX;
+		}
+	}
+	*vue = justes + faux > 0;
+	return justes >= faux;
 }

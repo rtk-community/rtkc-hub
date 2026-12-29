@@ -8,6 +8,8 @@
 
 #include "gnss_codec/gc_bits.h"
 #include "gnss_codec/gc_frame.h"
+#include "gnss_engine/ge_models.h"
+#include "gnss_engine/ge_sim.h"
 #include "ppk_date.h"
 
 static int echecs, controles;
@@ -104,6 +106,125 @@ static void attendu(const journal *j, double now, int64_t sem, double s, mh_ppk_
 	verifier(ok, quoi);
 }
 
+/* ---- Contrôle de la date par les mesures : ciel simulé ---- */
+
+#define PI 3.14159265358979323846
+
+/* Monde simulé à l'instant t, vu de (lat, lon). `semaines` : ciel de k semaines plus tard, à la même heure (28 min
+ * d'avance par semaine), dont les éphémérides sont datées de t. */
+static void monde(ge_sim_world *w, ge_epoch t, double lat, double lon, int quatre, int semaines)
+{
+	ge_sim_config c;
+	ge_sim_config_default(&c);
+	c.start = ge_epoch_add_secs(t, -14400.0 - 1680.0 * semaines);
+	c.duration_s = 30000.0;
+	c.marker = (ge_geodetic){lat * PI / 180.0, lon * PI / 180.0, 150.0};
+	if (quatre) {
+		c.systems[c.n_systems++] = GC_GLONASS;
+		c.systems[c.n_systems++] = GC_BEIDOU;
+		c.signals[c.n_signals++] = (ge_sim_signals){GC_GLONASS, {{1, 'C'}, {2, 'C'}}, 2};
+		c.signals[c.n_signals++] = (ge_sim_signals){GC_BEIDOU, {{2, 'I'}, {7, 'I'}}, 2};
+	}
+	size_t n;
+	if (ge_sim_world_new(w, &c) != GC_OK || ge_sim_extend_nav(w, t, &n) != GC_OK)
+		abort();
+}
+
+/* Garde au plus `par` satellites de chaque constellation. */
+static void reduire(ge_epoch_obs *e, size_t par)
+{
+	size_t vus[GC_N_CONSTELLATIONS] = {0}, k = 0;
+	for (size_t i = 0; i < e->n_sats; i++) {
+		if (vus[e->sats[i].sat.sys]++ < par)
+			e->sats[k++] = e->sats[i];
+		else
+			ge_sat_obs_free(&e->sats[i]);
+	}
+	e->n_sats = k;
+}
+
+static void ciel(void)
+{
+	/* Par nombre de satellites gardés : bonnes dates jugées et refusées, fausses dates acceptées. */
+	static const size_t PAR[] = {99, 5, 4, 3, 2, 1};
+	for (int quatre = 0; quatre < 2; quatre++) {
+		size_t bon_refuse = 0, bon_muet = 0, faux_accepte = 0, bons = 0, fausses = 0, bon_muet_plein = 0;
+		for (int k = 0; k < 20; k++) {
+			double lat = -65.0 + 130.0 * ((k * 7) % 20) / 20.0, lon = -180.0 + 18.0 * k;
+			ge_epoch t = ge_epoch_from_gps(2450, 1800.0 + 28800.0 * k);
+			ge_sim_world w;
+			monde(&w, t, lat, lon, quatre, 0);
+			ge_sim_world f[8];
+			for (int s = 0; s < 8; s++)
+				if (s != 3)
+					monde(&f[s], t, lat, lon, quatre, s - 3);
+			for (size_t p = 0; p < sizeof PAR / sizeof *PAR; p++) {
+				ge_epoch_obs e;
+				if (ge_sim_next_epoch(&w, t, &e, nullptr) != GC_OK)
+					abort();
+				reduire(&e, PAR[p]);
+				/* Le point de départ (la base) est de 0 à 5 000 km. */
+				static const double LOIN[] = {0.0, 3.0, 8.0, 45.0};
+				for (size_t l = 0; l < sizeof LOIN / sizeof *LOIN; l++) {
+					double d[3];
+					ge_geodetic_to_ecef((ge_geodetic){(lat - (lat > 0 ? 1 : -1) * LOIN[l]) * PI / 180.0, lon * PI / 180.0, 0.0}, d);
+					bool vue, ok = mh_ppk_date_plausible(&e, 1, &w.nav, d, &vue);
+					bons++;
+					bon_refuse += !ok;
+					bon_muet += !vue;
+					bon_muet_plein += !vue && PAR[p] >= 5;
+				}
+				for (int s = 0; s < 8; s++) {
+					if (s == 3)
+						continue;
+					double d[3];
+					ge_geodetic_to_ecef((ge_geodetic){lat * PI / 180.0, lon * PI / 180.0, 0.0}, d);
+					bool vue, ok = mh_ppk_date_plausible(&e, 1, &f[s].nav, d, &vue);
+					fausses++;
+					faux_accepte += vue && ok;
+				}
+				ge_epoch_obs_free(&e);
+			}
+			for (int s = 0; s < 8; s++)
+				if (s != 3)
+					ge_sim_world_free(&f[s]);
+			ge_sim_world_free(&w);
+		}
+		printf("ciel, %d constellations : bonne date %zu essais, %zu refus, %zu sans réponse ; fausse semaine %zu essais, "
+		       "%zu acceptées\n",
+		       quatre ? 4 : 2, bons, bon_refuse, bon_muet, fausses, faux_accepte);
+		verifier(bon_refuse == 0, "bonne date jamais refusée, base jusqu'à 5 000 km");
+		verifier(bon_muet_plein == 0, "bonne date toujours jugée avec cinq satellites par constellation");
+		verifier(faux_accepte == 0, "fausse semaine jamais acceptée");
+	}
+	/* Un satellite en panne (300 km d'erreur) n'invalide pas la date ; un journal pauvre est jugé là où il le peut. */
+	ge_epoch t = ge_epoch_from_gps(2450, 200000.0);
+	ge_sim_world w;
+	monde(&w, t, 45.0, 3.0, 1, 0);
+	ge_epoch_obs e[45];
+	for (size_t i = 0; i < 45; i++) {
+		if (ge_sim_next_epoch(&w, ge_epoch_add_secs(t, (double)i), &e[i], nullptr) != GC_OK)
+			abort();
+		if (i != 31)
+			reduire(&e[i], 1);
+	}
+	double d[3];
+	ge_geodetic_to_ecef((ge_geodetic){45.0 * PI / 180.0, 3.0 * PI / 180.0, 0.0}, d);
+	bool vue;
+	verifier(mh_ppk_date_plausible(e, 45, &w.nav, d, &vue) && vue, "une seule époque riche sur 45 suffit à juger");
+	for (size_t k = 0; k < e[31].sats[2].n_signals; k++)
+		e[31].sats[2].signals[k].code += 3e5;
+	verifier(mh_ppk_date_plausible(&e[31], 1, &w.nav, d, &vue) && vue, "un satellite en panne est écarté");
+	verifier(mh_ppk_date_plausible(e, 31, &w.nav, d, &vue) && !vue, "un satellite par constellation : sans réponse");
+	ge_nav_store vide;
+	ge_nav_store_default(&vide);
+	verifier(mh_ppk_date_plausible(&e[31], 1, &vide, d, &vue) && !vue, "sans éphémérides : sans réponse");
+	for (size_t i = 0; i < 45; i++)
+		ge_epoch_obs_free(&e[i]);
+	ge_nav_store_free(&vide);
+	ge_sim_world_free(&w);
+}
+
 #define W 2450
 #define MERC 300000.0 /* mercredi */
 
@@ -148,6 +269,9 @@ int main(void)
 	attendu(&j, now, W + 2, MERC, MH_PPK_SUPPOSEE, false, "deux qui se contredisent ne décident pas");
 	eph(&j, 1046, 7, W, MERC);
 	attendu(&j, now, W, MERC, MH_PPK_JOURNAL, false, "deux contre une");
+	eph(&j, 1046, 8, W - 31, MERC);
+	eph(&j, 1046, 9, W - 32, MERC);
+	attendu(&j, now, W + 2, MERC, MH_PPK_SUPPOSEE, false, "deux contre trois toutes différentes : pas de majorité");
 	j.n = 0;
 	msm(&j, 1077, MERC);
 	for (unsigned p = 1; p < 9; p++)
@@ -214,6 +338,13 @@ int main(void)
 	eph(&j, 1019, 3, W, 7200.0);
 	attendu(&j, a(W, 0) + 15.0 * 86400.0, W, 60.0, MH_PPK_JOURNAL, false, "une minute après : émissions des deux semaines");
 
+	j.n = 0;
+	msm(&j, 1077, 300.0);
+	eph(&j, 1019, 1, W - 1, 0.0);
+	eph(&j, 1019, 2, W - 1, 0.0);
+	attendu(&j, a(W, 300.0) + 3600.0, W, 300.0, MH_PPK_SUPPOSEE, true,
+		"cinq minutes après, éphémérides encore de la semaine passée");
+
 	/* Date donnée avec la demande. */
 	j.n = 0;
 	msm(&j, 1077, MERC);
@@ -248,6 +379,8 @@ int main(void)
 		verifier(N[i].u < 0 ? rc == -1 : rc == 0 && fabs(u - N[i].u) < 0.01, q);
 	}
 	verifier(mh_ppk_near("2026-12-24\0x", 12, now, &u, err, sizeof err) == -1, "near avec un octet nul");
+
+	ciel();
 
 	/* Journaux abîmés ou vides : pas de plantage. */
 	verifier(mh_ppk_dater((const uint8_t *)"", 0, now, false, 0.0, &d, err, sizeof err) == 0 && d.source == MH_PPK_SUPPOSEE,

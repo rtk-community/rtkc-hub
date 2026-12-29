@@ -98,7 +98,13 @@ static void dire_date(const mh_ppk_date *d, char *err, size_t el)
 	while (n > 0 && (err[n - 1] == ' ' || err[n - 1] == ':')) /* pas de détail à la suite du texte */
 		n--;
 	(void)mh_ppk_jour(d->debut_unix, j);
-	if (d->source == MH_PPK_SUPPOSEE)
+	if (d->deux_semaines && d->source == MH_PPK_SUPPOSEE) {
+		char autre[16];
+		snprintf(err + n, el - n,
+			 " (journal enregistré autour d'un changement de semaine : essayé au %s et au %s ; déposer à nouveau "
+			 "avec near=AAAA-MM-JJ)",
+			 mh_ppk_jour(d->debut_unix + 604800.0, autre), j);
+	} else if (d->source == MH_PPK_SUPPOSEE)
 		snprintf(err + n, el - n,
 			 " (date supposée du journal, qui ne la porte pas : %s ; si ce n'est pas la bonne, déposer à "
 			 "nouveau avec near=AAAA-MM-JJ)",

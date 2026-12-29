@@ -36,6 +36,7 @@ from essai_journaux_d4 import login, requete  # noqa: E402
 
 DB = 'essai_ppk_date'
 JOUR, SEMAINE, GPS0, INTERCALAIRES = 86400, 604800, 315964800, 18
+FAKETIME = '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1'
 LAT, LON, H = 45.0005, 3.0, 302.0
 EPHEMERIDES = {1019, 1020, 1042, 1044, 1045, 1046}
 verifier, attendre = ppk.verifier, ppk.attendre
@@ -58,13 +59,13 @@ def jour(t):
     return time.strftime('%Y-%m-%d', time.gmtime(t))
 
 
-def sans_ephemerides(b):
-    """Le même journal, éphémérides retirées."""
+def sans_ephemerides(b, garder=lambda charge: False):
+    """Le même journal, éphémérides retirées, sauf celles que `garder` retient."""
     out, i = bytearray(), 0
     while i + 6 <= len(b):
         n = ((b[i + 1] & 3) << 8 | b[i + 2]) + 6
         assert b[i] == 0xD3, 'journal simulé mal tramé'
-        if (b[i + 3] << 4 | b[i + 4] >> 4) not in EPHEMERIDES:
+        if (b[i + 3] << 4 | b[i + 4] >> 4) not in EPHEMERIDES or garder(b[i + 3:i + n - 3]):
             out += b[i:i + n]
         i += n
     return bytes(out)
@@ -80,7 +81,7 @@ class Ciel:
     def _lancer(self, *a):
         subprocess.run([self.gnss, *map(str, a)], check=True, timeout=600, env={'ASAN_OPTIONS': 'detect_leaks=1'})
 
-    def journal(self, mp, t):
+    def journal(self, mp, t, lat=LAT):
         """Une base par cas : ses archives ne portent que ces semaines-là."""
         ref = (t // JOUR - 1) * JOUR
         for k in range(-2, 3):
@@ -96,7 +97,7 @@ class Ciel:
                     shutil.copyfile(f, d)
                 shutil.rmtree(tmp)
         f = self.racine / f'{mp}.rtcm3'
-        self._lancer('rover', f, t, 60, 1, 7, 9, LAT, LON, H, 0, 0, ref)
+        self._lancer('rover', f, t, 60, 1, 7, 9, lat, LON, H, 0, 0, ref)
         return f.read_bytes()
 
 
@@ -142,23 +143,23 @@ def calcul(h, rv, mp, corps, near=None):
     return r, lire_csv(h.port, rv, js['job_id']) if r['state'] in ('done', 'partial') else []
 
 
-def justes(lignes, t):
+def justes(lignes, t, lat=LAT):
     """Positions à la bonne date et au bon endroit : une minute de mesures donne mieux que 2 m, une autre
     semaine des kilomètres, ou rien."""
     if not lignes:
         return False
     for x in lignes:
-        dn = (float(x['lat_deg']) - LAT) * 111132.0
-        de = (float(x['lon_deg']) - LON) * 111320.0 * math.cos(math.radians(LAT))
+        dn = (float(x['lat_deg']) - lat) * 111132.0
+        de = (float(x['lon_deg']) - LON) * 111320.0 * math.cos(math.radians(lat))
         if not (t - 1 <= float(x['unix_s']) <= t + 61 and math.hypot(dn, de) < 2 and abs(float(x['h_ell_m']) - H) < 3):
             return False
     return True
 
 
-def reussi(h, rv, mp, corps, t, source, quoi, near=None):
+def reussi(h, rv, mp, corps, t, source, quoi, near=None, lat=LAT):
     r, lignes = calcul(h, rv, mp, corps, near)
     d = (r.get('summary') or {}).get('date') or {}
-    verifier(r['state'] == 'done' and justes(lignes, t), f'{quoi} : positions justes',
+    verifier(r['state'] == 'done' and justes(lignes, t, lat), f'{quoi} : positions justes',
              f"{r['state']} {r.get('error')} {d} {lignes[:1]}")
     verifier(d.get('source') == source and d.get('start_utc', '')[:10] == jour(t) and ('note' in d) == (source == 'supposée'),
              f'{quoi} : date {jour(t)}, {source}', d)
@@ -173,10 +174,10 @@ def refuse(h, rv, mp, corps, attendu, quoi, near=None):
 def jouer(args, base_url, racine):
     socle.psql(base_url, 'postgres', f'CREATE DATABASE {DB}')
     q = lambda sql: socle.psql(base_url, DB, sql)  # noqa: E731
-    now = int(time.time())
+    now = int(time.time()) + args.decalage
     ciel = Ciel(Path(args.gnss).resolve(), racine, now)
-    heure = now // 3600 * 3600
-    cas = {f'{k} jours': heure - k * JOUR - 7200 for k in (1, 2, 5, 10)}
+    # Heures fixes, paires et impaires, dont minuit : l'essai ne dépend pas de l'heure où il est joué.
+    cas = {f'{k} jours': now // JOUR * JOUR - k * JOUR + h * 3600 for k, h in ((1, 21), (2, 0), (5, 1), (10, 14))}
     # Changement de semaine GPS : minuit UTC moins 18 s, dans la nuit de samedi à dimanche.
     dim = (now - GPS0) // SEMAINE * SEMAINE + GPS0 - INTERCALAIRES
     if dim > now - 7200:
@@ -192,6 +193,9 @@ def jouer(args, base_url, racine):
         lus = ex.map(lambda x: ciel.journal(f'CT{x[0]:02}', x[1]), enumerate(cas.values(), 1))
         journaux = {k: (f'CT{i:02}', t, b) for i, ((k, t), b) in enumerate(zip(cas.items(), lus), 1)}
     env = {'ADMIN_PASSWORD': ppk.ADMIN, 'HUB_TRUSTED_PROXIES': '127.0.0.1/32', 'HUB_ARCHIVE_DAYS': '30'}
+    if args.decalage:
+        env |= {'LD_PRELOAD': FAKETIME, 'FAKETIME': f'{args.decalage:+d}s',
+                'ASAN_OPTIONS': 'detect_leaks=1:verify_asan_link_order=0'}
     h = socle.Hub(Path(args.c).resolve(), base_url, DB, racine / 'hub', env)
     try:
         verifier(h.attendre(), 'le hub démarre')
@@ -207,7 +211,7 @@ def jouer(args, base_url, racine):
         print('== journaux sans éphémérides, date donnée')
         for i, (k, (mp, t, b)) in enumerate(journaux.items()):
             rv = next(engins) if i % 5 == 0 else rv
-            reussi(h, rv, mp, sans_ephemerides(b), t, 'demande', k, jour(t) if i % 2 else t + 40000)
+            reussi(h, rv, mp, sans_ephemerides(b), t, 'demande', k, jour(t) if i % 2 else min(t + 40000, now))
         print('== journaux sans éphémérides, sans date')
         rv = next(engins)
         for k, (mp, t, b) in journaux.items():
@@ -237,6 +241,24 @@ def jouer(args, base_url, racine):
             de, vers = (ciel.archive / mp5 / time.strftime('%Y%m%d/%H.rtcm3', time.gmtime(y)) for y in (x - SEMAINE, x))
             shutil.copyfile(de, vers)
         refuse(h, rv, mp5, b5, ['mesures ne correspondent pas', 'aucune position', 'journal'], 'mesures de la base d\'une autre semaine')
+        print('== contrôle par les mesures')
+        loin = ciel.journal('CT20', t, 53.0)
+        q(ppk.BASE.replace('CT01', 'CT20').replace('Ct01', 'Ct20'))
+        rv = next(engins)
+        reussi(h, rv, 'CT20', loin, t, 'journal', 'base à 890 km', lat=53.0)
+        reussi(h, rv, 'CT20', sans_ephemerides(loin), t, 'demande', 'base à 890 km, date donnée', jour(t), lat=53.0)
+        for f in (ciel.archive / 'CT20').glob('*/*.rtcm3'):
+            f.write_bytes(sans_ephemerides(f.read_bytes()))
+        refuse(h, rv, 'CT20', sans_ephemerides(loin), ['vérifier la date', 'aucune position', 'demande'],
+               'aucune éphéméride nulle part', jour(t))
+        # Seules éphémérides GPS gardées : heure de référence (octets 36 et 37, pas de 16 s) le dimanche matin.
+        mp6, t6, b6 = journaux['juste avant le changement de semaine']
+        gps = sans_ephemerides(b6, lambda c: c[0] << 4 | c[1] >> 4 == 1019 and int.from_bytes(c[36:38], 'big') < 1000)
+        reussi(h, rv, mp6, gps, t6, 'journal', 'deux semaines possibles, la première est la bonne')
+        for x in (t6 - 60, t6 + 120):
+            shutil.rmtree(ciel.archive / mp6 / time.strftime('%Y%m%d', time.gmtime(x)), ignore_errors=True)
+        refuse(h, rv, mp6, gps, ['changement de semaine', jour(t6), jour(t6 + SEMAINE), 'near='],
+               'deux semaines possibles, aucune ne va')
         print('== paramètre near')
         rv = next(engins)
         for v in ('hier', '', '2026-02-30', '-1', '1e9', jour(now + 3 * JOUR), str(now + 90000)):
@@ -261,6 +283,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', required=True, help='mh-backoffice (assainisseurs)')
     ap.add_argument('--gnss', required=True, help='mh-gnss (archive et journaux simulés)')
+    ap.add_argument('--decalage', type=int, default=0, metavar='S',
+                    help='horloge du hub et de l\'essai décalée de S secondes (libfaketime), pour le jouer à une autre heure')
     args = ap.parse_args()
     base_url = os.environ.get('MH_PUB_DB_URL')
     if not base_url:

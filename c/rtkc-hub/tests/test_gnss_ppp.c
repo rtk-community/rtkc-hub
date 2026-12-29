@@ -129,6 +129,10 @@ static void convert_date_donnee(const char *dir)
 		err[0] = '\0';
 		CHECK(convertir(dir, FAUSSES[i], jour, dit, err) != 0 && strstr(err, "--near"));
 	}
+	/* « --near » en dernier, sans valeur. */
+	err[0] = '\0';
+	char *sans[] = {"--rtcm", "absent.rtcm", "--near"};
+	CHECK(mh_ppp_convert(3, sans, err, MH_CLI_ERR) != 0 && strstr(err, "--near"));
 }
 
 /* convert_ecrit_le_rapport_signal_sur_bruit : MSM7 tramés → fichier → convert → RINEX relu. */

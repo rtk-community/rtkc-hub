@@ -1792,7 +1792,9 @@ archivées de la base et rend les positions époque par époque (CSV : position,
 σ, satellites) avec un bilan et la coordonnée de référence utilisée. Même calcul depuis deux
 fichiers : `gnss-ppp ppk --base … --rover …`. Un journal RTCM ne porte pas sa
 date : `&near=AAAA-MM-JJ` la donne ; sinon le hub la lit dans les éphémérides du journal, ou suppose la
-dernière semaine écoulée, et le bilan dit laquelle il a retenue. Le journal est gardé 24 h avec le
+dernière semaine écoulée, et le bilan dit laquelle il a
+retenue. Si les mesures ne correspondent pas à cette date, ou ne permettent pas de la vérifier, aucune
+position n'est rendue. Le journal est gardé 24 h avec le
 résultat, jamais en base de données.
 
 **Drones (MAVLink)** : le rover pour ordinateur en compagnon (ordinateur de bord) ou à la station sol,
