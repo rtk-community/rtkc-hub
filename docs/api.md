@@ -194,7 +194,7 @@ Aucune action n'est automatique : couper, bloquer ou limiter reste une décision
 
 `GET /api/v1/corrections` renvoie `rtkc.corrections/1` sans paramètre ni mise en cache.
 Lecture par l’équipe (401 sans connexion, 403 pour le propriétaire d’une base).
-Le lecteur ne voit pas VBS+. Voir [le contrat et les limites](hub-c/corrections.md).
+Voir [le contrat et les limites](hub-c/corrections.md).
 
 ### Position des bases
 

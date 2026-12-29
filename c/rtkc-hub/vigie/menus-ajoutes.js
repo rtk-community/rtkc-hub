@@ -5,7 +5,7 @@
 //   Bases › Rapports de qualité (bases-qualite.html), le verdict de chaque jour ;
 //   Alertes › À faire (a-faire.html), les alertes rangées en dossiers ;
 //   Alertes › Seuils et escalade (alertes-seuils.html) ;
-//   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier) ;
+//   Réseau › Moteurs de correction ;
 //   Réseau › Météo et ionosphère (meteo.html), en dernier.
 // La coquille lit les sous-onglets dans VIGIE_GABARITS à chaque rendu (gabarits.js, produit par
 // tools/vigie_gabarits.py, ne se modifie pas à la main). vigie.mk intègre les ajouts à pages.js.
@@ -31,6 +31,9 @@ var VigieMenus = (function () {
       });
     });
   });
+  // VBS+ est à l'étude : retiré des menus, de l'index, des moteurs et des flux. Seule sa page, par son
+  // adresse directe, dit qu'il n'est pas disponible. « true » remet toute son interface (exploitation).
+  var VBS_PLUS = false;
   var groupes = {}, equipe = false;
   function famille(lg, page) {
     return (groupes[lg] || []).find(function (f) {
@@ -44,7 +47,7 @@ var VigieMenus = (function () {
       if (!s) { return; }
       groupes[lg] = [
         {page:"flux.html", nom:"Corrections", liens:[["flux.html", en ? "Path" : "Trajet"], ["sessions.html", en ? "Connections" : "Connexions"]]},
-        {page:"moteurs.html", nom:en ? "NEAR and VBS" : "NEAR et VBS", liens:[["moteurs.html",equipe ? "NEAR" : en ? "Mountpoints" : "Points de montage"], ["vbs.html","VBS"]].concat(equipe ? [["vbs-plus.html","VBS+"]] : [])},
+        {page:"moteurs.html", nom:en ? "NEAR and VBS" : "NEAR et VBS", liens:[["moteurs.html",equipe ? "NEAR" : en ? "Mountpoints" : "Points de montage"], ["vbs.html","VBS"]].concat(equipe && VBS_PLUS ? [["vbs-plus.html","VBS+"]] : [])},
         {page:"positions.html", nom:en ? "SSR and PPP" : "SSR et PPP", liens:[
           ["positions.html",en ? "Base positions" : "Position des bases"], ["ssr.html",en ? "SSR sources" : "Sources SSR"], ["ginan.html","Ginan"]]},
         {page:"caster.html", nom:"Caster", liens:[["caster.html","Caster"], ["transformations.html","Transformations"]]},
@@ -55,5 +58,5 @@ var VigieMenus = (function () {
     return equipe;
   }
   reseau(null);
-  return {reseau:reseau, famille:famille, equipe:function () { return equipe; }};
+  return {vbsPlus:VBS_PLUS, reseau:reseau, famille:famille, equipe:function () { return equipe; }};
 })();

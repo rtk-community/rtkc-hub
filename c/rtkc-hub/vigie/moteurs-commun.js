@@ -127,7 +127,9 @@ var Moteurs = (function () {
   // Tout autre moteur non relié (MRTKLIB, RTKLIB-EX : aucun programme dans le hub) n'est pas montré.
   var PAGES = { vbs: ["vbs.html", "ownVbs"], ppp: ["positions.html#ppp-bases", "ownPpp"], ssr: ["ssr.html", "ownSsr"] };
   function ailleurs(e) { return e && e.connected === false && Object.prototype.hasOwnProperty.call(PAGES, e.id) ? PAGES[e.id] : null; }
-  function montre(e) { return !!e && (e.connected !== false || !!ailleurs(e)); }
+  // VBS+ est à l'étude : ni fiche, ni conseil possible (voir menus-ajoutes.js).
+  function reserve(id) { return id === "vbs-plus" && !(typeof VigieMenus !== "undefined" && VigieMenus.vbsPlus); }
+  function montre(e) { return !!e && !reserve(e.id) && (e.connected !== false || !!ailleurs(e)); }
   function projet(t, e) {
     var a = ailleurs(e);
     return "<strong>" + t.ownPage + "</strong>" + VC.note(t[a[1]]) + '<div class="mot-bas">' + lien(a[0], t.openPage) + "</div>";
@@ -380,7 +382,8 @@ var Moteurs = (function () {
           d.engines = liste(r && r.engines).filter(function (e) { return e && nom(e.id); });
           d.control = r && r.control;
           d.revision = r && r.recommendation_revision;
-          d.recommendations = r && r.recommendations;
+          d.recommendations = Object.assign({}, r && r.recommendations);
+          if (reserve(d.recommendations.rtk_network)) { d.recommendations.rtk_network = null; }
           d.engine = d.engines.find(function (e) { return e.id === id; });
           var e = d.engine;
           if (!e || !e.connected) { return d; }

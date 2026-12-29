@@ -165,6 +165,7 @@ static json_t *report(mh_db *db, const mh_config *cfg, bool privileged)
 	if (privileged) {
 		inputs.desired = mh_engine_load(getenv("MH_VBS_PLUS_CONFIG"));
 		inputs.observed = mh_vbs_plus_read(state && *state ? state : "/var/lib/vbs-direct/state.json",now,-1,0,0);
+		mh_vbs_plus_effective(inputs.desired,inputs.observed);
 	}
 	json_t *engines = mh_engines(&inputs);
 	in.near = mh_engine_get(engines,"near");

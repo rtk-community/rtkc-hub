@@ -2,6 +2,7 @@
 #include "corrections.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void check(const mh_corr_input *in, size_t i, const char *state, const char *cause)
@@ -227,8 +228,16 @@ int main(int argc, char **argv)
 	check(&in,5,"warn","ssr_no_computation");
 	json_object_set_new(in.net,"computed",json_null());
 	check(&in,5,"warn","ssr_waiting");
-	in.privileged = false;
+	/* VBS+ éteint : absent des lignes et de la liste « off », même pour l'exploitation. */
+	json_object_set_new(in.plus,"enabled",json_false());
 	json_t *doc = mh_corr_report(&in);
+	char *lu = json_dumps(doc,JSON_COMPACT);
+	assert(lu && !strstr(lu,"vbsp"));
+	free(lu);
+	json_decref(doc);
+	json_object_set_new(in.plus,"enabled",json_true());
+	in.privileged = false;
+	doc = mh_corr_report(&in);
 	assert(json_array_size(json_object_get(doc,"lines")) == 5);
 	assert(json_integer_value(json_object_get(json_object_get(doc,"rovers"),"other")) == 2);
 	json_decref(doc);

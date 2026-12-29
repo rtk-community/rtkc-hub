@@ -97,7 +97,7 @@ clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
 - **Alertes** : ce qui demande votre attention, et les seuils qui déclenchent une alerte.
 - **Statistiques** : le trafic et les rovers sur 24 heures, 7 jours ou 30 jours ; les historiques
   détaillés sont éteints d'origine.
-- **Réseau** : le trajet des corrections, les sessions ouvertes et le caster. Les pages VBS, VBS+ et
+- **Réseau** : le trajet des corrections, les sessions ouvertes et le caster. Les pages VBS et
   SSR et PPP (position des bases, sources SSR, Ginan) sont expérimentales.
 - **Système** : le serveur, les mises à jour, les comptes et leurs droits, les données conservées.
 

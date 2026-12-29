@@ -1,6 +1,6 @@
 # Moteurs de correction dans Vigie
 
-Dans Réseau, **Moteurs de correction** regroupe les services par usage et affiche les points de montage disponibles. **VBS+** ouvre directement l’état, la carte, le journal, les témoins et les réglages. Le navigateur reprend la langue et le thème de Vigie.
+Dans Réseau, **Moteurs de correction** regroupe les services par usage et affiche les points de montage disponibles. Le navigateur reprend la langue et le thème de Vigie.
 
 ## Quand plusieurs moteurs sont actifs
 
@@ -9,14 +9,15 @@ Chaque moteur de corrections garde son point de montage. Un exploitant peut en c
 | Usage | Moteur | Rôle et sortie | Intégration dans cette version |
 |---|---|---|---|
 | RTK proche | NEAR | Sélection de la base admissible la plus proche et relais de ses corrections sur NEAR | Service de base en lecture seule, allumé par défaut |
-| RTK réseau | VBS+ | Station virtuelle, flux VBSP | Supervision et demande locale, éteint par défaut, non validé |
 | RTK réseau | VBS | Station virtuelle, flux de corrections | Réglé dans sa page (**Réseau › NEAR et VBS › VBS**) |
 | PPP/SSR | PPP | Position précise des bases, pour contrôler leurs coordonnées ; aucun flux pour les rovers | Réglé dans sa page (**Réseau › SSR et PPP › Position des bases**) |
 | PPP/SSR | SSR | Combinaison de corrections d’orbite et d’horloge, publiée sur le caster | Réglé dans sa page (**Réseau › SSR et PPP › Sources SSR**) |
 
 Les fiches VBS, PPP et SSR mènent à la page où chaque service se règle ; elles n’activent rien. Le catalogue de l’API garde deux emplacements réservés, MRTKLIB et RTKLIB-EX (`connected: false`) : aucun de ces programmes n’est dans le hub, donc Vigie ne les montre pas. Le catalogue ne configure ni le routage NTRIP ni la table des sources.
 
-Le badge « Non validé » identifie les moteurs concernés. Sur VBS+, un liseré et la mention « Allumé sans validation » signalent une activation demandée ou un service observé en diffusion. Vérifier séparément l’état daté. Une demande enregistrée peut rester sans effet si aucune intégration ne la lit.
+Le badge « Non validé » identifie les moteurs concernés.
+
+**À l’étude : VBS+.** Aucun programme VBS+ n’est livré et aucun essai n’a montré de gain face à NEAR ou à un VRS. Il est éteint et non disponible, et Vigie ne le montre plus. Son code et ses routes restent dans le dépôt : la suite de ce document les décrit pour plus tard. Tant qu’aucun moteur ne publie d’état récent, le Hub refuse de l’allumer ou de le conseiller (422, `vbs_plus_unavailable`) et une ancienne demande « allumé » se lit « éteint ».
 
 Aucune bibliothèque externe n’est ajoutée. Tout raccordement ultérieur exige une vérification des licences et de la provenance selon le § 4 quater du guide de contribution. Conserver les mentions d’origine, inscrire chaque apport dans `THIRD_PARTY.md` avec « à remplacer » et exclure les sources complètes d’un autre projet. Tout envoi à MRTKLIB nécessite un accord préalable.
 
@@ -100,7 +101,7 @@ Le budget correspond aux capacités visibles **depuis le conteneur du Hub** sous
 
 Le maximum des fractions mémoire et processeur sert à la décision. Au-delà de 70 %, un avertissement apparaît. Au-delà de 90 %, la demande est refusée sauf confirmation explicite distincte `override_budget:true`. À 90 % exactement, l’avertissement demeure. Une capacité indisponible est signalée, sans substitution par zéro. Un dépassement prouvé par les ressources connues suffit à refuser. Les conflits ne peuvent jamais être levés ainsi. La décision est recalculée par le serveur lors de l’activation. Les valeurs estimées et l’éventuelle dérogation sont enregistrées avec la révision.
 
-## Consignes VBS+
+## Consignes VBS+ (à l’étude, non disponible)
 
 `mh_engine_schema` publie les valeurs initiales et les bornes. Le réglage initial est `enabled: false`, révision 0. `apply: restart` indique à une intégration compatible de lire la consigne au prochain démarrage de VBS+. Le Hub enregistre la demande localement. Il ne lance aucun calculateur. Sans intégration séparée, la demande seule n’a aucun effet sur le service, même après redémarrage.
 

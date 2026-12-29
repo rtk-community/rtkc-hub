@@ -112,6 +112,17 @@ static void near_status(json_t *e, const mh_engine_inputs *input)
 		observed(e, "serving", nullptr);
 }
 
+bool mh_vbs_plus_publishes(const json_t *observed)
+{
+	return equals(json_object_get(observed, "direct"), "state", "ok");
+}
+
+void mh_vbs_plus_effective(json_t *desired, const json_t *observed)
+{
+	if (json_is_true(json_object_get(desired, "enabled")) && !mh_vbs_plus_publishes(observed))
+		json_object_set_new(desired, "enabled", json_false());
+}
+
 static void vbs_plus_status(json_t *e, const mh_engine_inputs *input)
 {
 	const json_t *s = input->observed;
