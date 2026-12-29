@@ -179,9 +179,17 @@ def avec_caster(binaire, faux, base_url, racine):
                  f'plage IPv4 écrite en IPv6 : enregistrée 192.0.2.0/24 ({st})', json.dumps(js)[:300])
         st, js = requete(h.port, 'POST', B, {'prefix': '::ffff:192.0.2.99', 'reason': 'écrite en IPv6'}, jeton=admin)
         verifier(st == 200 and (js or {}).get('prefix') == '192.0.2.99', f'adresse IPv4 écrite en IPv6 ({st})', json.dumps(js)[:300])
-        for refusee in '::ffff:192.0.2.77/24', '::ffff:192.0.2.77/96':
+        # Même limite qu'en IPv4 : /112 vaut /16.
+        for refusee in '::ffff:192.0.2.77/24', '::ffff:192.0.2.77/96', '::ffff:192.0.2.77/111':
             st, _ = requete(h.port, 'POST', B, {'prefix': refusee, 'reason': 'trop large'}, jeton=admin)
             verifier(st == 400, f'{refusee} : refusée, elle ne couvrirait pas ce qui est écrit ({st})')
+        # Ancienne ligne qui couvre tout l'IPv4 : elle n'est plus écrite ; les autres le restent.
+        socle.psql(base_url, 'essai_modc2', "INSERT INTO ip_blocks (prefix, quota, reason) VALUES ('::ffff:0:0/96', 0, 'ancienne'), ('::ffff:198.18.0.0/111', 5, 'ancienne')")
+        st, _ = requete(h.port, 'POST', B, {'prefix': '198.51.100.0/24', 'reason': 'après une ancienne ligne'}, jeton=admin)
+        regles = [li for li in liste.read_text().splitlines() if li and li[0] != '#']
+        verifier(st == 200 and regles[-2:] == ['198.18.0.0/15 5', '198.51.100.0/24 0']
+                 and not any(li.startswith(('::ffff:', '0.0.0.0')) for li in regles),
+                 "ancienne ligne ::ffff:0:0/96 : absente du fichier, les autres écrites", regles)
         retour = racine / 'caster-faux' / 'reload.post'
         for refuse, attend in ((['host.auth'], False), (['blocklist'], True)):
             retour.write_text(json.dumps({'result': 1, 'kept': refuse}))
