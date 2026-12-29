@@ -1935,6 +1935,8 @@ essai-vbs-zones: $(B)/mh-backoffice-san
 ALL_C += tests/test_vbs_zones.c
 # Un fichier par domaine de données (sources, essais), inclus en dernier.
 include $(sort $(wildcard mk/*.mk))
+# Après les fragments : leurs cibles, ajoutées à FUZZ_TARGETS, sont construites aussi.
+fuzz: $(addprefix $(B)/,$(FUZZ_TARGETS))
 
 # Sans hub Rust (sortie du Rust, étape 1 : docs/hub-c/sortie-du-rust.md). Les oracles Rust
 # (oracle*/Cargo.toml) dépendent de crates/hub : sans lui, ils ne se construisent pas.
