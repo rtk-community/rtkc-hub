@@ -293,6 +293,9 @@ constructions non comprises :
 | `verif-chaine-corrections-c` | quatre récepteurs simulés, Station, station virtuelle, rover, base la plus proche | 22 | 2 min 25 s |
 | `verif-hub-complet-c` | le hub complet avec le vrai caster : contrats, relais, serveur MCP, arrêts | non comptés | 2 min 20 s |
 
+Le calcul de la station virtuelle a son propre essai en C, joué à chaque PR sortie du brouillon par la tâche
+« rapides » (`c_port/vrs/tests/c_materiel.c`, programme `test_vrs --c-seul`) : position servie, code et phase comparés à
+ceux d'un récepteur simulé au même endroit (2 mm au plus), et une époque entière comparée à ses valeurs enregistrées.
 Non vu par ces bancs : les fuites de mémoire du rover et de `gnss-vrs`, qui s'arrêtent sur SIGTERM sans finir leur
 programme ; `gnss-vrs` y est de plus construit sans ASan.
 

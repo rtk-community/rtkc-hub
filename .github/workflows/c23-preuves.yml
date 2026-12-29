@@ -8,7 +8,8 @@ name: Preuves du port C23 (bout en bout)
 #
 #   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
 #     listés plus bas, et à la main) : normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan
-#     (make check, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici), puis
+#     (make check, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici), calcul de
+#     la station virtuelle contre ses valeurs attendues (c_port/vrs/tests), puis
 #     la politique de sécurité de contenu (make verif-csp). « make verif-integration » n'est pas lancé
 #     par cette tâche : son jeu de relevés figés n'est pas dans le dépôt ;
 #   - « appairage » (mêmes jours que « chaînes », dans une tâche à part) : l'appairage et la première
@@ -88,6 +89,13 @@ jobs:
           echo "CSP_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - name: Normes (gcc-14 et clang-18, -std=c23 -Werror)
         run: make -C c/rtkc-hub -j"$(nproc)" normes
+      # Une seconde d'essai : positions, code et phase contre un récepteur simulé au même endroit et des valeurs enregistrées.
+      - name: Station virtuelle, valeurs attendues (ASan, UBSan)
+        run: |
+          set -eu
+          san='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
+          make -C c_port -j"$(nproc)" BUILD=build-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined build-asan/test_vrs
+          c_port/build-asan/test_vrs --c-seul
       - name: Essais du hub C (ASan, UBSan)
         run: make -C c/rtkc-hub -j"$(nproc)" check
       # Politique de sécurité de contenu (audit F-09) : en-têtes, parité des pages avec le hub Rust,

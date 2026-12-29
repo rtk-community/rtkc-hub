@@ -2,7 +2,8 @@
  * Copyright (C) 2024-2026 RTK Community */
 /* Essais de la voie réseau : la 1005 servie est bien à la position demandée, et la 1033 annoncée
  * correspond à la neutralisation d'antenne appliquée aux observations (écart voulu avec le Rust,
- * décision du 16/12/2026 : ADVNULLANTENNA, comme la voie tuile et le VBS+).
+ * décision du 16/12/2026 : ADVNULLANTENNA, comme la voie tuile et le VBS+) ; les observations servies valent celles
+ * d'un vrai récepteur au même endroit, et une époque entière est comparée à ses valeurs enregistrées.
  *
  * Scène : trois bases simulées (gv-jeux n'est pas nécessaire), dont les observations portent la
  * correction d'une antenne d'essai décalée (comme `antenne_bases` du banc de parité). */
@@ -204,7 +205,9 @@ static bool servir_k(scene_t *s, size_t k, ge_msm7_encoder *enc, gv_decision *d,
                         .station_id = 2101,
                         .methode = GV_LINEAIRE};
     memcpy(dem->position, s->rover, sizeof dem->position);
-    return gv_servir(&s->core, &s->eps[k], dem, enc, d) == GC_OK && d->sert;
+    if (gv_servir(&s->core, &s->eps[k], dem, enc, d) != GC_OK) return false;
+    if (!d->sert) gv_decision_free(d); /* la raison du refus */
+    return d->sert;
 }
 
 /* Décode les trames : 1005/1006 (position) et 1033 (matériel). */
@@ -279,6 +282,105 @@ static int joindre(gv_decision *d, size_t n_noms, bool actif, size_t *ancre_out)
     return rc;
 }
 
+/* Valeurs enregistrées d'une époque servie (scène sans antenne, dixième époque servie) : code (m) et phase
+ * (cycles). Écrites par ce même essai (GV_VALEURS=1), une fois l'écart à la vérité ci-dessous vérifié. */
+typedef struct {
+    char sys;
+    uint8_t prn, band;
+    double code, phase;
+} valeur_t;
+static const valeur_t ATTENDUES[] = {
+    {'G', 2, 1, 21930863.7613, 115245966.6170}, {'G', 2, 2, 21930847.7513, 89805314.1655},
+    {'G', 2, 5, 21930848.9942, 86059283.6950}, {'G', 3, 1, 23397454.9270, 122954090.6886},
+    {'G', 3, 2, 23397441.7287, 95806415.7434}, {'G', 3, 5, 23397440.6251, 91815341.6852},
+    {'G', 6, 1, 20666222.2536, 108600633.8137}, {'G', 6, 2, 20666204.7084, 84623865.3111},
+    {'G', 6, 5, 20666205.5069, 81098289.5361}, {'G', 9, 1, 20548272.2681, 107981090.3281},
+    {'G', 9, 2, 20548254.0145, 84141106.9895}, {'G', 9, 5, 20548256.8229, 80636208.7040},
+    {'G', 13, 1, 22180934.7892, 116560607.0352}, {'G', 13, 2, 22180919.1361, 90827825.7412},
+    {'G', 13, 5, 22180920.5021, 87039960.7525}, {'G', 22, 1, 23590876.4345, 123970343.8589},
+    {'G', 22, 2, 23590866.2079, 96600145.7160}, {'G', 22, 5, 23590867.7739, 92577925.9818},
+    {'E', 3, 1, 24901602.4285, 130858070.0625}, {'E', 3, 5, 24901790.0179, 97714672.7228},
+    {'E', 3, 7, 24901771.8848, 100268242.7387}, {'E', 4, 1, 23634012.3611, 124197061.7209},
+    {'E', 4, 5, 23634200.7075, 92739622.7253}, {'E', 4, 7, 23634178.5993, 95164559.4182},
+    {'E', 5, 1, 26610230.2377, 139836185.9607}, {'E', 5, 5, 26610417.4770, 104422449.5123},
+    {'E', 5, 7, 26610398.3008, 107144318.7974}, {'E', 9, 1, 24717615.4843, 129888978.4748},
+    {'E', 9, 5, 24717803.0704, 96993076.0757}, {'E', 9, 7, 24717784.5578, 99526489.8151},
+    {'E', 10, 1, 23235794.1254, 122105354.1990}, {'E', 10, 5, 23235973.9979, 91179666.9920},
+    {'E', 10, 7, 23235957.3235, 93557369.3139}, {'E', 11, 1, 26025907.2038, 136764005.2004},
+    {'E', 11, 5, 26026092.6827, 102126421.3551}, {'E', 11, 7, 26026075.1149, 104795510.9304},
+};
+#define N_ATTENDUES (sizeof ATTENDUES / sizeof ATTENDUES[0])
+
+/* La station virtuelle vaut un récepteur posé au même endroit : ses observations, comparées à celles que la
+ * simulation donne là (sans bruit, et que le réseau n'a pas vues), en différences entre satellites pour ôter les
+ * horloges, à l'entier de cycles près pour la phase. Rend le nombre de comparaisons ; `code`, `phase` : pires écarts (m). */
+static size_t ecart_au_vrai(const ge_epoch_obs *vrs, const ge_epoch_obs *vrai, double *code, double *phase)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < vrs->n_sats; i++) {
+        const ge_sat_obs *s = &vrs->sats[i], *v = ge_epoch_obs_sat(vrai, s->sat);
+        for (size_t q = 0; v && q < s->n_signals; q++) {
+            const ge_obs_signal *x = &s->signals[q], *y = ge_sat_obs_signal(v, x->sig);
+            double f;
+            if (!y || !x->has_code || !y->has_code || !x->has_phase || !y->has_phase) continue;
+            if (gc_frequency(s->sat.sys, x->sig.band, s->has_glo_channel, s->glo_channel, &f) != GC_OK) continue;
+            /* Premier satellite de la même constellation qui porte ce signal. */
+            for (size_t j = 0; j < i; j++) {
+                const ge_sat_obs *r = &vrs->sats[j], *w = ge_epoch_obs_sat(vrai, r->sat);
+                const ge_obs_signal *a = r->sat.sys == s->sat.sys ? ge_sat_obs_signal(r, x->sig) : nullptr;
+                const ge_obs_signal *b = w ? ge_sat_obs_signal(w, x->sig) : nullptr;
+                if (!a || !b || !a->has_code || !b->has_code || !a->has_phase || !b->has_phase) continue;
+                double dp = (x->phase - y->phase) - (a->phase - b->phase);
+                *code = fmax(*code, fabs((x->code - y->code) - (a->code - b->code)));
+                *phase = fmax(*phase, fabs(dp - round(dp)) * GC_C / f);
+                n++;
+                break;
+            }
+        }
+    }
+    return n;
+}
+
+static void valeurs_checks(scene_t *s)
+{
+    ge_msm7_encoder enc;
+    ge_msm7_encoder_init(&enc);
+    size_t servies = 0, comparees = 0, vues = 0;
+    double code = 0.0, phase = 0.0;
+    for (size_t k = 0; k < s->n; k++) {
+        gv_decision d;
+        gv_demande dem;
+        if (!servir_k(s, k, &enc, &d, &dem)) continue;
+        servies++;
+        const ge_epoch_obs *o = &d.synthese.epoch;
+        const ge_epoch_obs *vrai = obs_a(&s->run.receivers[3], s->run.receivers[0].truth[k].t);
+        C_CHECK(vrai != nullptr, "valeurs : époque du récepteur de référence");
+        if (vrai) comparees += ecart_au_vrai(o, vrai, &code, &phase);
+        for (size_t i = 0; servies == 10 && i < o->n_sats; i++) {
+            const ge_sat_obs *so = &o->sats[i];
+            for (size_t q = 0; q < so->n_signals; q++) {
+                const ge_obs_signal *x = &so->signals[q];
+                char sys = gc_sys_letter(so->sat.sys);
+                if (getenv("GV_VALEURS"))
+                    printf("    {'%c', %u, %u, %.4f, %.4f},\n", sys, so->sat.prn, x->sig.band, x->code, x->phase);
+                const valeur_t *a = vues < N_ATTENDUES ? &ATTENDUES[vues] : nullptr;
+                C_CHECK(a && a->sys == sys && a->prn == so->sat.prn && a->band == x->sig.band &&
+                            fabs(a->code - x->code) < 1e-3 && fabs(a->phase - x->phase) < 5e-3,
+                        "valeurs : code et phase enregistrés");
+                vues++;
+            }
+        }
+        gv_decision_free(&d);
+    }
+    if (getenv("GV_VALEURS"))
+        printf("servies %zu, comparaisons %zu, pire code %.4f m, pire phase %.4f m\n", servies, comparees, code, phase);
+    C_CHECK(servies >= 10 && vues == N_ATTENDUES, "valeurs : même liste de satellites et de signaux");
+    C_CHECK(comparees >= 10 * servies, "valeurs : assez de satellites comparés au vrai récepteur");
+    C_CHECK(code < 0.002, "valeurs : code à 2 mm du vrai récepteur");
+    C_CHECK(phase < 0.002, "valeurs : phase à 2 mm du vrai récepteur");
+    ge_msm7_encoder_free(&enc);
+}
+
 void run_c_materiel(void)
 {
     scene_t a, b, c;
@@ -287,6 +389,7 @@ void run_c_materiel(void)
     bool ok_c = scene_faire(&c, true, false);  /* antenne portée mais absente de l'ATX : rien de retiré */
     C_CHECK(ok_a && ok_b && ok_c && a.n >= N_EPOQUES && b.n == a.n && c.n == a.n, "matériel : scènes simulées");
     if (!(ok_a && ok_b && ok_c)) goto fin;
+    valeurs_checks(&b);
 
     ge_msm7_encoder ea, eb, ec;
     ge_msm7_encoder_init(&ea);
