@@ -95,8 +95,36 @@ light theme, on computers and phones. Its menu has seven sections:
 
 ## Quick install
 
-The target machine is a small ARM64 server (for example a Raspberry Pi 5) or an x86 one, freshly
-installed with a minimal **Debian 13**, with at least 2 GB of memory and 10 GB free. Over SSH:
+The hub runs on a **rented server or a PC**, freshly installed with a minimal **Debian 13**. The Raspberry Pi is for the
+[Station](https://github.com/rtk-community/rtkc-station), next to the receiver: it is not meant for the hub.
+
+### Machine configuration
+
+| | Small network | **Nominal** | **Optimal** |
+| --- | --- | --- | --- |
+| Network size | up to 100 bases | **1,500 bases and 10,000 rovers** | the same size with every computation, and room to grow |
+| Processor (64-bit x86) | 4 cores | **8 cores** | **16 physical cores** |
+| Memory | 8 GB | **32 GB** | **64 GB** |
+| Disk | 250 GB SSD | **1 TB NVMe SSD** | **4 TB NVMe SSD** |
+| Network | 100 Mbit/s | **1 Gbit/s** | 1 Gbit/s |
+| What runs | caster, back office, quality control, weather | the same | the same, plus VBS, PPP monitoring of every base, Ginan and 14 days of stream archive |
+
+For a simple trial with a few bases, 2 cores, 4 GB of memory and 60 GB of disk are enough.
+
+- **Measured**: 100 bases, 100 rovers and 5 users on a simulated machine with 2 cores and 4 GB, at a quarter of its power.
+  On that same small machine, the limit was between 300 and 400 Stations ([capacity](docs/exploitation/capacite.md), in French).
+- **Goal, not proven yet**: 1,500 bases and 10,000 rovers. The nominal and optimal columns are calculated; a trial on a real server, with simulated
+  bases and rovers, has to confirm them. The table will be corrected from its results.
+- **Settings for 1,500 bases**, in `.env`: `QC_DETAIL_DAYS=2` (2 days of detailed quality measurements, then a summary; keeping
+  every detail would take about 800 GB in 30 days) and `HUB_DB_MEMORY=8g` (database memory, 1 GB by default).
+- **Stream archive**, off by default: about 145 MB per base per day, roughly half that once compressed. For 1,500 bases, count
+  110 to 220 GB per day.
+- **Traffic**: about 14 kbit/s per connected rover. 10,000 rovers connected all the time make 140 Mbit/s, about 44 TB per month:
+  check your provider's quota.
+
+### Install
+
+Over SSH:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
@@ -120,7 +148,7 @@ branch, neither published nor signed: `git clone https://github.com/rtk-communit
 
 `deploy/install.sh`, which the first script calls, installs Docker, time synchronisation, security updates and WireGuard, sets up a
 firewall (`--sans-pare-feu` to skip it), creates the secrets in `.env`, builds the images on the
-machine (15 to 30 minutes the first time on a Raspberry Pi, according to the script; not
+machine (several minutes the first time; not
 measured) and starts everything. It asks for the `admin` password; if you give none, it creates
 one and shows it **only once**, at the end, with the back-office address. The firewall removes
 itself after 2 minutes unless you confirm it from a new SSH session; without a terminal it is
@@ -129,7 +157,7 @@ installed but not applied.
 Automated tests only check that the stack starts in Docker, with a `.env` file prepared the way
 the script does it, on an x86 machine and without WireGuard. They also play `installer-debian.sh`
 in an x86 Debian 13 container, up to the call to `deploy/install.sh`. The full `deploy/install.sh`
-(packages, WireGuard, firewall) on Debian 13 or on a Raspberry Pi, and the `--vps` option, are not
+(packages, WireGuard, firewall) on Debian 13, and the `--vps` option, are not
 replayed by any automated test.
 
 Rented server (x86 VPS): `--vps`, see [`docs/deploiement-vps.md`](docs/deploiement-vps.md) (in
