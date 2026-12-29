@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Écarts déclarés du hub C et règle d’horloge du banc. Ce fichier est À PART de regles.json : il n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Pour les ajouts du C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations », « colonnes_retirees » et « colonnes_par_defaut » (rejeu contre la référence figée seulement) : migration changée, colonnes retirées, ou colonne ajoutée et gardée à sa valeur par défaut, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite. Rubrique « fichiers_caster » : fin de ligne que le C ajoute à un fichier du caster, ajoutée au relevé du Rust pour la seule ligne décrite puis comparée (banc.py, ecart_c_fichiers_caster). Rubrique « textes_rust » : texte que le C écrit autrement en base, remplacé dans le relevé du Rust, scénarios nommés seulement, puis comparé (banc.py, ecart_c_textes_rust) ; une entrée sans effet est un écart. Dans requetes, contrat désigne le contrôle exact qui remplace la comparaison directe (vbs_lecteur ou ppp_atomique). Pour vbs_lecteur, champs_absents_lecteur énumère et motive les douze champs de la référence interdits dans la réponse du lecteur C. Dans tables._sqlx_migrations, requise impose une ligne conforme, présente exactement une fois avant son retrait. duree_surveillance est une règle d’horloge du banc appliquée aux deux hubs dans les seuls scénarios indiqués. Elle vérifie la durée avant de rapporter le libellé W_SILENT à la première constatation. Rubriques de l'assistant IA (scénarios nommés seulement ; banc.py, essais dans banc/essai_ecarts_c.py) : « contexte_ia_textes » : la consigne et le résumé envoyés au fournisseur d'IA par le Rust sont réécrits comme le C doit les écrire, puis comparés octet pour octet (ecart_c_contexte_ia_textes) ; « colonnes_ajoutees » : colonnes que le C a en plus dans une table commune, retirées de son relevé après contrôle de chaque valeur (ecart_c_colonnes_ajoutees) ; « valeurs_base » : la seule ligne désignée du Rust, avec exactement les valeurs déclarées, reçoit celles du C, puis reste comparée (ecart_c_valeurs_base). Contrats ia_journal_lecteur et ia_reponse_vide de la rubrique « requetes » : réponse du Rust transformée puis comparée en entier. Une déclaration sans effet y est un écart. Rubrique « propositions_ia » : alerte née de la proposition d'un compte IA, sans base attachée chez le C ; alertes, événements de Station et compteurs du relevé du Rust réécrits ainsi, puis comparés (banc.py, ecart_c_propositions_ia). Rubrique « commandes » : code de sortie de hubctl voulu autre que celui du Rust, pour des commandes nommées, vérifié des deux côtés ; stdout et stderr restent comparés (banc.py, ecart_c_commande ; essais : banc/essai_ecarts_c.py).",
+ "_lisez_moi": "Écarts déclarés du hub C et règle d’horloge du banc. Ce fichier est À PART de regles.json : il n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Pour les ajouts du C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations », « colonnes_retirees » et « colonnes_par_defaut » (rejeu contre la référence figée seulement) : migration changée, colonnes retirées, ou colonne ajoutée et gardée à sa valeur par défaut, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite. Rubrique « fichiers_caster » : fin de ligne que le C ajoute à un fichier du caster, ajoutée au relevé du Rust pour la seule ligne décrite puis comparée (banc.py, ecart_c_fichiers_caster). Rubrique « lignes_caster » : ligne entière d'un fichier du caster que le C écrit autrement, scénarios nommés seulement ; elle remplace celle du Rust, qui doit s'y trouver une seule fois, puis le fichier est comparé (banc.py, ecart_c_lignes_caster). Rubrique « textes_rust » : texte que le C écrit autrement en base, remplacé dans le relevé du Rust, scénarios nommés seulement, puis comparé (banc.py, ecart_c_textes_rust) ; une entrée sans effet est un écart. Dans requetes, contrat désigne le contrôle exact qui remplace la comparaison directe (vbs_lecteur ou ppp_atomique). Pour vbs_lecteur, champs_absents_lecteur énumère et motive les douze champs de la référence interdits dans la réponse du lecteur C. Dans tables._sqlx_migrations, requise impose une ligne conforme, présente exactement une fois avant son retrait. duree_surveillance est une règle d’horloge du banc appliquée aux deux hubs dans les seuls scénarios indiqués. Elle vérifie la durée avant de rapporter le libellé W_SILENT à la première constatation. Rubriques de l'assistant IA (scénarios nommés seulement ; banc.py, essais dans banc/essai_ecarts_c.py) : « contexte_ia_textes » : la consigne et le résumé envoyés au fournisseur d'IA par le Rust sont réécrits comme le C doit les écrire, puis comparés octet pour octet (ecart_c_contexte_ia_textes) ; « colonnes_ajoutees » : colonnes que le C a en plus dans une table commune, retirées de son relevé après contrôle de chaque valeur (ecart_c_colonnes_ajoutees) ; « valeurs_base » : la seule ligne désignée du Rust, avec exactement les valeurs déclarées, reçoit celles du C, puis reste comparée (ecart_c_valeurs_base). Contrats ia_journal_lecteur et ia_reponse_vide de la rubrique « requetes » : réponse du Rust transformée puis comparée en entier. Une déclaration sans effet y est un écart. Rubrique « propositions_ia » : alerte née de la proposition d'un compte IA, sans base attachée chez le C ; alertes, événements de Station et compteurs du relevé du Rust réécrits ainsi, puis comparés (banc.py, ecart_c_propositions_ia). Rubrique « commandes » : code de sortie de hubctl voulu autre que celui du Rust, pour des commandes nommées, vérifié des deux côtés ; stdout et stderr restent comparés (banc.py, ecart_c_commande ; essais : banc/essai_ecarts_c.py).",
  "tables": {
   "settings": [
    {
@@ -481,6 +481,24 @@
   ]
  },
  "requetes": [
+  {
+   "scenarios": [
+    "inscription"
+   ],
+   "requetes": [
+    "nom d'une base archivée (clé primaire)"
+   ],
+   "remplacements": [
+    {
+     "rust": "existe déjà",
+     "c": "ce mountpoint est déjà pris",
+     "fois": 1
+    }
+   ],
+   "raison": "le nom d'une base archivée est vu comme pris dès le contrôle des noms (src/noms_montages.h), avec le même message que celui d'une base en service ; le Rust ne le voyait qu'à l'écriture, par la clé primaire, et répondait « existe déjà ». Le refus reste un 409 et le reste de la réponse est comparé",
+   "decision": "noms de montage : une base archivée garde son nom et son état (CHANGELOG, « Montages »)",
+   "commit": "e191651b"
+  },
   {
    "requetes": [
     "propriétaire : champs de base, champs d'opérateur ignorés (vpn_required false résout quand même)"
@@ -2569,6 +2587,13 @@
    ],
    "prefixe": "agent:proposal:",
    "evenements": 4,
+   "fermees": {
+    "propositions": [
+     8
+    ],
+    "raison": "une proposition périmée, ou dont le compte IA est échu ou retiré, ferme aussi son alerte ; le Rust la laissait ouverte pour toujours (docs/hub-c/assistant-ia.md, « Une proposition de plus de 7 jours… » ; tools/essai_ia_gestes.py). Exigé avant d'appliquer : alerte ouverte et proposition « expired » dans la référence ; l'état de la proposition reste comparé à celui du C",
+    "commit": "0b205fd6, 9d1d8e82"
+   },
    "messages": [
     {
      "proposition": 3,
@@ -2578,6 +2603,26 @@
    ],
    "raison": "l'alerte née de la proposition d'un compte IA n'est plus attachée à la base, qui est nommée dans ses données : la Station la recevait dès le dépôt, avec le titre écrit par l'IA, avant toute décision (docs/hub-c/assistant-ia.md, « Dire qu'une IA a écrit » ; tools/essai_ia_mention.py). La référence est réécrite ainsi, puis tout est comparé : quatre événements de moins pour LOC1, numéros resserrés ; le message approuvé de LOC2 devient son premier événement",
    "commit": "ffc6fc0f"
+  }
+ ],
+ "lignes_caster": [
+  {
+   "scenarios": [
+    "inscription"
+   ],
+   "fichier": "sourcetable.dat",
+   "lignes": [
+    {
+     "rust": "STR;NEUVE1;NEUVE1;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;45.5000;-0.2500;0;0;RtkcHub;none;B;N;;",
+     "c": "STR;NEUVE1;Observation;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;;0.0000;0.0000;0;0;RtkcHub;none;B;N;;no-near"
+    },
+    {
+     "rust": "STR;NEUVE2;éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;BELGIQUE;-90.0000;180.0000;0;0;RtkcHub;none;B;N;;",
+     "c": "STR;NEUVE2;Observation;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;;0.0000;0.0000;0;0;RtkcHub;none;B;N;;no-near"
+    }
+   ],
+   "raison": "une nouvelle inscription reste en observation avant diffusion : la table NTRIP garde son nom technique, avec la mention « Observation », des coordonnées neutres et la marque no-near (src/castercfg.c) ; le Rust publiait tout de suite l'identifiant, le pays et la position déclarés. Essayé avec un vrai caster par tools/essai_diffusion.py",
+   "commit": "72c50174"
   }
  ]
 }
