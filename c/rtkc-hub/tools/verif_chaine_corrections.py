@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Vérification de bout en bout, étape 4 : la chaîne complète des corrections, en C comme en Rust.
+"""Vérification de bout en bout, étape 4 : la chaîne complète des corrections, tout en C.
 
     récepteurs (réseau simulé, rejoué) → Station → caster → station virtuelle (VRS) → rover
                                                          └→ base la plus proche (NEAR) → client
 
-Deux piles tournent côte à côte dans un espace réseau privé (rien ne sort de la machine) :
+Une pile tourne dans un espace réseau privé (rien ne sort de la machine) :
 
-  pile Rust : rejeu (gnss-vrs Rust) → Station Rust → caster → service VRS (gnss-vrs Rust) → rover Rust
-  pile C    : rejeu (gnss-vrs C)    → Station C    → caster → service VRS (gnss-vrs C)    → rover C
+  rejeu (gnss-vrs) → Station → caster → service VRS (gnss-vrs) → rover
 
 Le caster est le vrai caster du dépôt (caster C23 de la copie épinglée caster/, construit par
-scripts/caster-c23.sh), le même des deux côtés, avec deux points de
+scripts/caster-c23.sh), avec deux points de
 montage virtuels : VRS (il demande la station virtuelle au service) et NEAR (base la plus proche).
 Les mêmes fichiers d'un réseau simulé de quatre bases (`gnss-sim network`, reproductible) sont
-rejoués des deux côtés, à la même horloge (une époque de 30 s toutes les 0,5 s) :
+rejoués, à une horloge accélérée (une époque de 30 s toutes les 0,5 s) :
 
   1. `gnss-vrs repetition rejeu` joue les quatre récepteurs : il remet le flux RTCM de chaque base
      au pilote, qui le sert à la Station comme le ferait un récepteur sur son port ;
@@ -23,25 +22,18 @@ rejoués des deux côtés, à la même horloge (une époque de 30 s toutes les 0
   4. le rover (faux récepteur NMEA) s'abonne au point de montage VRS : le caster relaie sa position
      au service et lui rend la station virtuelle ; un client NTRIP s'abonne à NEAR.
 
-Vérifié sur chaque pile, et comparé entre les deux : ce que la Station publie (trames des quatre
-bases), la station virtuelle reçue par le récepteur du rover et la base la plus proche reçue par
-le client (époque par époque, à l'octet près), le journal du service (réseau fixé, satellites),
-l'état de la Station et du rover.
-
-Variante « Station C seule » (`--station-c-seule`, `make verif-chaine-corrections-c`) : la Station C
-prend aussi la place de la Station Rust dans la pile Rust (gnss-vrs et rover Rust inchangés). Preuve
-de référence depuis la décision du propriétaire du 16/12/2026 (la Station passe sans Rust) : chaque
-contrôle de chaque pile reste fait, et la comparaison mesure toujours gnss-vrs C et le rover C
-contre leurs versions Rust, avec la même Station ; la parité de la Station elle-même avec la Station
-Rust n'est plus mesurée ici (dernier résultat : c_port/docs/station-parite-instantane.md).
+Vérifié : les quatre bases passent par la Station et le caster ; le réseau est fixé et servi sans interruption ;
+la station virtuelle reçue par le récepteur du rover (trames entières, placée à la position du rover, une époque
+toutes les 30 s sans trou) ; la base la plus
+proche reçue par le client, trame pour trame celle que son récepteur a émise ; l'état de la Station et du rover ; l'arrêt propre de chaque programme.
 
     python3 -I tools/verif_chaine_corrections.py --sim …/gnss-sim --caster …/caster \\
-        --vrs-rust …/gnss-vrs --vrs-c …/gnss-vrs --station-rust … --station-c … \\
-        --rover-rust … --rover-c … [--temoin]
+        --vrs-c …/gnss-vrs --station-c … --rover-c …
 """
 import argparse
 import calendar
 import json
+import math
 import os
 import shutil
 import socket
@@ -62,6 +54,9 @@ ROVER = (46.02, 4.03, 280)
 PROCHE = (46.075, 4.06, 300)
 VITESSE, PAS = 60, 30          # une époque de 30 s toutes les 0,5 s d'horloge
 FIXE_AU_PLUS_TARD, MESURE_S = 150, 60
+# Codes d'arrêt admis quand ce n'est pas 0 : gnss-vrs et le rover n'interceptent pas SIGTERM. Leurs fuites de mémoire
+# ne se voient donc pas ici (LeakSanitizer ne parle qu'à une fin normale).
+ARRETS = {'rejeu': (0, -15), 'service': (0, -15), 'rover': (0, -15)}
 
 ANTEX_VIDE = ('     1.4            M                                       ANTEX VERSION / SYST\n'
               'A                                                           PCV TYPE / REFANT\n'
@@ -164,27 +159,23 @@ def epoque_de(trame):
     return (msg, None)
 
 
+def position_de(trame):
+    """Position ECEF (m) d'une trame RTCM 1005 ou 1006."""
+    n = int.from_bytes(trame[3:22], 'big')   # 152 bits
+    def signe(debut):
+        v = (n >> (152 - debut - 38)) & ((1 << 38) - 1)
+        return (v - (1 << 38) if v >> 37 else v) * 1e-4
+    return signe(34), signe(74), signe(114)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--sim', required=True, help='gnss-sim (réseau simulé écrit en fichiers, les mêmes pour les deux piles)')
+    ap.add_argument('--sim', required=True, help='gnss-sim (réseau simulé écrit en fichiers)')
     ap.add_argument('--caster', required=True)
-    ap.add_argument('--vrs-rust', required=True)
     ap.add_argument('--vrs-c', required=True)
-    ap.add_argument('--station-rust', help='inutile avec --station-c-seule')
     ap.add_argument('--station-c', required=True)
-    ap.add_argument('--rover-rust', required=True)
     ap.add_argument('--rover-c', required=True)
-    ap.add_argument('--temoin', action='store_true', help='pile Rust contre une seconde pile Rust (réglage des masques)')
-    ap.add_argument('--station-c-seule', action='store_true',
-                    help='la Station C dans les deux piles (sans la Station Rust)')
     args = ap.parse_args()
-    if not args.station_c_seule and not args.station_rust:
-        ap.error('--station-rust est demandé, sauf avec --station-c-seule')
-    if args.station_c_seule and args.temoin:
-        ap.error('--temoin et --station-c-seule s\'excluent')
-    if args.station_c_seule:
-        args.station_rust = args.station_c
-        print('Station C seule : la Station C dans les deux piles ; parité de la Station avec le Rust NON VÉRIFIÉE ici')
     os.environ.setdefault('BANC_DIR', os.environ.get('VERIF_DIR', '/var/tmp/hubc-verif6') + '-banc')
     import compare_qc_service as qcs
     import verif_cadre as cadre
@@ -196,21 +187,14 @@ def main():
     racine = Path(os.environ.get('VERIF_DIR', '/var/tmp/hubc-verif6'))
     shutil.rmtree(racine, ignore_errors=True)
     racine.mkdir(parents=True)
-    binaires = {
-        'rust': {'vrs': args.vrs_rust, 'station': args.station_rust, 'rover': args.rover_rust},
-        'c': {'vrs': args.vrs_rust if args.temoin else args.vrs_c,
-              'station': args.station_rust if args.temoin else args.station_c,
-              'rover': args.rover_rust if args.temoin else args.rover_c}}
-    for cote in binaires:
-        for k in binaires[cote]:
-            binaires[cote][k] = str(Path(binaires[cote][k]).resolve())
+    binaires = {k: str(Path(v).resolve()) for k, v in (('vrs', args.vrs_c), ('station', args.station_c), ('rover', args.rover_c))}
     caster = str(Path(args.caster).resolve())
 
     class Recepteur(vs.Ecoute):
         """Port d'un récepteur de la Station : le pilote y sert le flux que le rejeu lui remet."""
 
         def __init__(self, port):
-            self.conn, self.remis = None, 0
+            self.conn, self.remis = None, bytearray()
             super().__init__(port)
 
         def servir(self, c):
@@ -224,7 +208,7 @@ def main():
                     continue
 
         def remettre(self, octets):
-            self.remis += len(octets)
+            self.remis += octets
             c = self.conn
             if c:
                 try:
@@ -267,7 +251,7 @@ def main():
 
     class RecepteurRover(vs.Ecoute):
         """Faux récepteur du rover : sa position (RMC et GGA, solution fixe) chaque seconde ; garde
-        ce que le rover lui écrit (les corrections reçues du caster)."""
+        ce que le rover lui écrit (les corrections recues du caster)."""
 
         def __init__(self, port):
             self.recu = bytearray()
@@ -383,9 +367,9 @@ def main():
         cles = lignes[0].split(',') if lignes else []
         return [dict(zip(cles, l.split(','))) for l in lignes[1:] if l.count(',') == len(cles) - 1]
 
-    piles, ecarts, fini = [], [], False
+    piles, interrompu, fini = [], None, False
     try:
-        # Le réseau simulé : les mêmes fichiers pour les deux piles.
+        # Le réseau simulé : rejoué par le pilote.
         duree_s = (FIXE_AU_PLUS_TARD + MESURE_S + 90) * VITESSE
         donnees = racine / 'reseau'
         r = subprocess.run([str(Path(args.sim).resolve()), 'network', str(donnees), str(duree_s), str(PAS), '7',
@@ -406,8 +390,7 @@ def main():
             raise RuntimeError('début du réseau simulé illisible')
         (racine / 'vide.atx').write_text(ANTEX_VIDE)
 
-        for cote in ('rust', 'c'):
-            piles.append(Pile(cote))
+        piles.append(Pile('c'))
 
         # Caster, récepteurs du pilote, Station.
         def socle(p):
@@ -432,16 +415,16 @@ def main():
                 os.chmod(ds / 'secrets' / b, 0o600)
                 texte += TOML_CHAINE.format(id=b.lower(), rx=p.ports[f'rx_{b}'], pc=p.ports['caster'], mp=b)
             (ds / 'station.toml').write_text(texte)
-            p.station = p.programme('station', [binaires[p.cote]['station'], '--config', ds / 'station.toml'], ds)
+            p.station = p.programme('station', [binaires['station'], '--config', ds / 'station.toml'], ds)
             p.verifier(http_ok(p.ports['api'], '/health'), 'la Station (mode pro, quatre récepteurs) démarre', p.station.texte()[-400:])
         tous(socle)
 
-        # Rejeu des récepteurs et service de station virtuelle, à la même horloge dans les deux piles.
+        # Rejeu des récepteurs et service de station virtuelle, à la même horloge.
         depart = int(time.time()) + 6
         horloge = ['--decalage', str(depart - debut_unix), '--vitesse', str(VITESSE), '--depart-mur', str(depart)]
 
         def chaine(p):
-            vrs = binaires[p.cote]['vrs']
+            vrs = binaires['vrs']
             p.rejeu = p.programme('rejeu', [vrs, 'repetition', 'rejeu', '--simule', donnees, '--caster', f'127.0.0.1:{p.ports["collecte"]}',
                                             '--mdp', ','.join(f'{b}=mdp-{b}' for b in BASES), '--debut-h', debut_h,
                                             '--heures', str(duree_s // 3600 + 1)] + horloge)
@@ -469,15 +452,17 @@ def main():
             p.rover_rx = RecepteurRover(p.ports['rover_rx'])
             (d / 'rover.toml').write_text(TOML_ROVER.format(rx=p.ports['rover_rx'], pc=p.ports['caster'], api=p.ports['rover_api'],
                                                            nmea=p.ports['rover_nmea']))
-            p.rover = p.programme('rover', [binaires[p.cote]['rover'], '--config', d / 'rover.toml'], d)
+            p.rover = p.programme('rover', [binaires['rover'], '--config', d / 'rover.toml'], d)
             p.verifier(http_ok(p.ports['rover_api'], '/api/v1/status'), 'le rover démarre', p.rover.texte()[-300:])
             p.proche = vhc.Rover(p.ports['caster'], 'NEAR', vhc.gga(PROCHE[0], PROCHE[1]))
         tous(clients)
+        for p in piles:
+            p.avant = len(journal(p))   # lignes du service écrites avant la mesure
         servis = attendre('rover servi par la station virtuelle, client servi par la base la plus proche',
                           lambda p: len(p.rover_rx.recu) > 2000 and len(p.proche.recu) > 2000, 60)
         time.sleep(MESURE_S)
         # États relevés sans leurs compteurs (octets, trames, positions envoyées) : le flux coule pendant
-        # la lecture, et chaque rover s'est branché à sa seconde.
+        # la lecture, et le rover s'est branché à sa seconde.
         def etats(p):
             st = vs.http(p.ports['api'], 'GET', '/api/status')
             chaines = st[1].get('pipelines') if isinstance(st[1], dict) else None
@@ -508,13 +493,10 @@ def main():
                     epoques.setdefault(ep, []).append(bytes(t))
             return epoques, autres
 
-        recus = {}
         for p in piles:
             p.proche.fermer()
             virtuelle, autres_v = par_epoque(p.rover_rx.recu)
             proche, autres_p = par_epoque(p.proche.recu)
-            recus[p.cote] = {'la station virtuelle reçue par le récepteur du rover': (virtuelle, autres_v),
-                             'la base la plus proche reçue par le client NEAR': (proche, autres_p)}
             # (le flux coule encore : la dernière trame peut être en cours d'écriture)
             entieres, tout = b''.join(qcs.trames(bytes(p.rover_rx.recu))), bytes(p.rover_rx.recu)
             p.verifier(servis and len(virtuelle) >= MESURE_S and tout.startswith(entieres) and len(tout) - len(entieres) < 1500,
@@ -524,71 +506,54 @@ def main():
             p.verifier({1005, 1006} & set(types_v) and any(1071 <= m <= 1127 for m in types_v),
                        'station virtuelle : position de référence et observations MSM', types_v)
             p.note('types de messages de la station virtuelle', types_v)
+            # Placée là où est le rover, à la finesse près de sa phrase GGA (position à 2 cm, altitude au millimètre).
+            places = {position_de(t) for t in autres_v if epoque_de(t)[0] in (1005, 1006)}
+            ecarts_m = [math.dist(x, qcs.ecef(*ROVER)) for x in places]
+            p.verifier(ecarts_m and max(ecarts_m) < 0.05, 'station virtuelle : à la position du rover, à 5 cm près', ecarts_m)
+            suivies = sorted(virtuelle)
+            trous = [(a, b) for a, b in zip(suivies, suivies[1:]) if b - a != PAS * 1000]
+            p.verifier(not trous, f'station virtuelle : une époque toutes les {PAS} s, sans trou', trous[:5])
             p.verifier(len(proche) >= MESURE_S, 'le client NEAR reçoit la base la plus proche', (len(proche), p.proche.reponse[:80]))
+            # Le client NEAR est à 0,9 km de V3 : il reçoit chaque époque telle que le récepteur de V3 l'a émise.
+            # (sans la première ni la dernière, peut-être coupées ; la Station retire une partie des autres trames)
+            emise, _ = par_epoque(p.rx['V3'].remis)
+            suite = sorted(emise)
+            bornes = [suite.index(e) for e in (min(proche, default=None), max(proche, default=None)) if e in emise]
+            milieu = suite[bornes[0] + 1:bornes[1]] if len(bornes) == 2 else []
+            fausses = [e for e in milieu if proche.get(e) != emise[e]]
+            p.verifier(len(milieu) >= MESURE_S // 2 and not fausses and set(proche) <= set(emise),
+                       'la base la plus proche est V3, chaque époque telle que son récepteur l\'a émise, sans perte',
+                       (len(milieu), len(fausses), fausses[:3], len(set(proche) - set(emise))))
             p.note('types de messages de la base la plus proche',
                    sorted({epoque_de(t)[0] for ts in proche.values() for t in ts} | {epoque_de(t)[0] for t in autres_p}))
-            j = journal(p)
-            p.verifier(sum(1 for l in j if l.get('sonde') == 'SERT') >= MESURE_S, 'le service sert sans interruption pendant la mesure',
-                       j[-3:] if j else None)
-            p.verifier(not any(m in p.station.texte() + p.rover.texte() + p.service.texte() + p.rejeu.texte()
-                               for m in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:')),
-                       'aucun rapport d\'assainisseur (Station, rover, service, rejeu)')
+            j = journal(p)[p.avant:]
+            refus = [l for l in j if l.get('sonde') != 'SERT']
+            p.verifier(len(j) >= MESURE_S and not refus, 'le service sert sans interruption pendant la mesure', (len(j), refus[:3]))
             for prog in (p.rejeu, p.service, p.station, p.rover, p.caster):
                 p.verifier(prog.vivant(), f'{prog.nom} : toujours en marche à la fin de la mesure', prog.texte()[-300:])
-        if len(piles) == 2:
-            a, b = piles
-            for quoi in recus[a.cote]:
-                (ea, xa), (eb, xb) = recus[a.cote][quoi], recus[b.cote][quoi]
-                communes = sorted(set(ea) & set(eb))[1:-1]     # sans la première ni la dernière (peut-être coupées)
-                differentes = [e for e in communes if ea[e] != eb[e]]
-                if len(communes) < MESURE_S // 2:
-                    ecarts.append(f'{quoi} : {len(communes)} époques communes seulement ({len(ea)} côté Rust, {len(eb)} côté C)')
-                if differentes:
-                    ecarts.append(f'{quoi} : {len(differentes)} époque(s) sur {len(communes)} diffèrent entre Rust et C '
-                                  f'(première : {differentes[0]} ms)')
-                if xa != xb:
-                    ecarts.append(f'{quoi} : messages hors observations différents ({len(xa - xb)} seulement côté Rust, '
-                                  f'{len(xb - xa)} seulement côté C)')
-                for p in piles:
-                    p.note(f'{quoi} : époques comparées', len(communes) > 0)
-                print(f'{quoi} : {len(communes)} époques communes comparées, {len(differentes)} différente(s)', flush=True)
-            # Journal du service : pour les époques traitées des deux côtés une fois le réseau fixé.
-            ja = {l['sod']: l for l in journal(a) if l.get('sonde') == 'SERT'}
-            jb = {l['sod']: l for l in journal(b) if l.get('sonde') == 'SERT'}
-            cles = ('bases', 'liaisons', 'sats_fermes', 'echecs', 'sonde', 'sonde_n_sat', 'sonde_fermes_min')
-            sods = sorted(set(ja) & set(jb), key=float)
-            diff = [s for s in sods if any(ja[s].get(k) != jb[s].get(k) for k in cles)]
-            if diff:
-                ecarts.append(f'journal du service : {len(diff)} époque(s) sur {len(sods)} diffèrent '
-                              f'(première : {diff[0]} : {[(k, ja[diff[0]].get(k), jb[diff[0]].get(k)) for k in cles]})')
-            print(f'journal du service : {len(sods)} époques communes comparées, {len(diff)} différente(s)', flush=True)
-            for i, ((na, va), (nb, vb)) in enumerate(zip(a.releve, b.releve)):
-                if na != nb or va != vb:
-                    ecarts.append(f'relevé {i} « {na} » : Rust {json.dumps(va, ensure_ascii=False)[:500]} ≠ C {json.dumps(vb, ensure_ascii=False)[:500]}')
         fini = True
     except Exception:
-        ecarts.append('pilote interrompu : ' + traceback.format_exc(limit=8))
+        interrompu = 'pilote interrompu : ' + traceback.format_exc(limit=8)
     finally:
         for p in piles:
             for prog in reversed(p.progs):
-                prog.arreter()
+                code = prog.arreter()
+                # Après l'arrêt : les fuites de mémoire ne sont dites qu'à ce moment-là.
+                rapport = [m for m in ('AddressSanitizer', 'LeakSanitizer', 'runtime error:') if m in prog.texte()]
+                p.verifier(code in ARRETS.get(prog.nom, (0,)) and not rapport, f'{prog.nom} : arrêt propre, aucun rapport d\'assainisseur',
+                           (code, rapport, prog.texte()[-300:]))
         sortie = ICI.parent / 'build' / 'verif-chaine-corrections'
         shutil.rmtree(sortie, ignore_errors=True)
         sortie.mkdir(parents=True, exist_ok=True)
         for p in piles:
             shutil.copytree(p.d, sortie / p.cote, ignore=shutil.ignore_patterns('*.obs', 'secrets'))
             (sortie / f'releve-{p.cote}.json').write_text(json.dumps(p.releve, ensure_ascii=False, indent=1, default=str))
-        (sortie / 'ecarts.txt').write_text('\n'.join(ecarts) + '\n')
         shutil.rmtree(racine, ignore_errors=True)
-    for p in piles:
-        for x in p.defauts:
-            print(f'DÉFAUT ({p.cote}) {x[:700]}')
-    for x in ecarts[:40]:
-        print(f'ÉCART {x[:1200]}')
-    n_v = len(piles[0].verifs) if piles else 0
-    print(f'TOTAL (chaîne des corrections{", Station C seule" if args.station_c_seule else ""}) : {n_v} contrôles par pile, {len(piles[0].releve) if piles else 0} relevés comparés, '
-          f'{len(ecarts)} écart(s) Rust / C, {sum(len(p.defauts) for p in piles)} défaut(s)')
-    return 1 if not fini or ecarts or any(p.defauts for p in piles) else 0
+    defauts = ([interrompu] if interrompu else []) + [x for p in piles for x in p.defauts]
+    for x in defauts:
+        print(f'DÉFAUT {x[:1500]}')
+    print(f'TOTAL (chaîne des corrections, tout en C) : {sum(len(p.verifs) for p in piles)} contrôles, {len(defauts)} défaut(s)')
+    return 1 if not fini or defauts else 0
 
 
 if __name__ == '__main__':

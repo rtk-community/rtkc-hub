@@ -179,9 +179,9 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
 - **Navigation** : sept groupes en haut, et sous eux les pages du groupe ouvert :
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
   Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
-  (Alertes, Rapports, Agents IA, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
+  (Alertes, Rapports, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
   SSR et PPP, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Pages publiques, Disques,
-  Comptes). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
+  Comptes, Assistant IA). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
   haut à droite. Les adresses des pages n'ont pas changé : un ancien lien ou favori ouvre la même
   page. Le rôle « propriétaire » ne voit que ses bases.
 - **Thème** : bouton ◐ (automatique, clair ☀, sombre ☾), mémorisé par le navigateur.
@@ -227,6 +227,11 @@ demande arrive **tout de suite**, sans recharger : pastille avec le nombre de de
 « Bases » et « Appairages » dans le menu, bandeau en haut de toutes les pages. **Bases ›
 Appairages › Demandes** montre la fiche de chaque demande : nom de la Station, récepteurs,
 position approchée, adresse, logiciel et nom de base proposé.
+
+L'adresse à taper dans la Station est affichée dans **Bases › Appairages** (« Adresse à donner aux
+Stations »). Avec une Station 1.0.0-rc.2 ou plus ancienne, si le port affiché n'est pas 8443, tapez
+cette adresse avec `https://` devant (par exemple `https://192.0.2.10:9443`). Sinon, la Station
+affiche qu'aucun Hub ne répond.
 
 - Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
   utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
@@ -305,6 +310,14 @@ actions groupées.
   stable, si le suivi PPP ou le contrôle RTK est actif. Le hub ne vide jamais NEAR de lui-même : si trop
   de bases semblent bouger, il ouvre une alerte et vous laisse décider.
 - Une base **à valider** est déjà donnée par NEAR, et sa position n'est pas encore surveillée. La mettre en quarantaine la coupe pour tout le monde.
+- Une base acceptée à l'appairage est mise en service dès sa première position. On peut alors la demander
+  par son nom, mais elle n'est **pas encore dans NEAR : position à contrôler**. Vérifiez sa position, puis
+  touchez **Position contrôlée : faire entrer dans NEAR** sur sa fiche. Si son suivi PPP ou son contrôle RTK
+  est allumé, elle y entre seule après une heure de position stable.
+- Une base dont le propriétaire a donné la position avant qu'elle n'émette son message 1005 est marquée
+  **position à contrôler** : on peut la demander par son nom, mais NEAR ne la donne pas. Elle y entre seule
+  quand la 1005 est à 500 m au plus de cette position, ou quand un opérateur allume **Servie par NEAR**. Un
+  propriétaire ne peut pas placer sa base à plus de 500 m de sa 1005 ; un opérateur, si.
 - S'il ne reste aucune base à donner à un rover, l'envoi s'arrête ; il reprend seul quand une base revient.
 - Quand **tout le réseau est réservé** aux comptes, NEAR ne donne à un compte que les bases de sa liste. Un
   compte qui n'a que `NEAR` ne reçoit rien : lui ajouter ses bases, ou lui donner toutes les bases. La page
@@ -340,9 +353,10 @@ valeur et son heure. Un propriétaire voit les rapports de ses bases. Détails :
 
 **Météo et ionosphère** (hub C, tout est éteint d'origine) : page **Réseau › Météo et ionosphère**. Un
 administrateur peut tout allumer d'un geste, ou une partie à la fois : Open-Meteo, agitation de l'ionosphère (ROTI),
-indice Kp, export SINEX-TRO, comparaison avec l'EPN. C'est le seul endroit où ces réglages se changent. Open-Meteo
-n'est interrogé que pour les bases dont le propriétaire a donné son accord (page **Bases**, ou fiche de la base, onglet
-**Accès et droits**). Détails : `docs/guides/fonction-meteo-gnss.md`.
+indice Kp, export SINEX-TRO, comparaison avec l'EPN. Le serveur d'Open-Meteo est inclus dans le hub : rien à régler, et
+aucune position n'est envoyée ; la page dit ce que voit l'hébergeur de ses données. C'est le seul endroit où ces réglages se changent. Si le hub est réglé sur un
+service météo extérieur, seules les bases dont le propriétaire a donné son accord sont interrogées (page **Bases**, ou
+fiche de la base, onglet **Réglages et accès**). Détails : `docs/guides/fonction-meteo-gnss.md`.
 
 ---
 
@@ -529,7 +543,7 @@ aucune action automatique sur ce verdict (pas de rétrogradation, de quarantaine
 quand plusieurs bases « bougent » ensemble), alertes par base au niveau information (« antenne
 déplacée » gardée, annotée), une alerte `fleet:<famille>` pour les opérateurs, et chaque station
 prévenue (`GET /api/v1/station/fleet-context`, sans le nom des autres bases). Vue détaillée dans
-l'onglet **Agents IA**, bloc **Agents internes** (`GET /api/v1/fleet/agents`), reprise dans le
+**Système › Assistant IA**, bloc **Surveillance automatique du hub (sans IA)** (`GET /api/v1/fleet/agents`), reprise dans le
 résumé de situation des comptes IA.
 
 ### Post-traitement
@@ -586,6 +600,21 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
 - **Serveur** : matériel et système du Raspberry Pi, courbes, suggestions ; mises à jour,
   nettoyage et redémarrage demandés depuis l'interface et exécutés par l'hôte.
 
+<a id="pannes-non-vues"></a>
+### Ce que le hub ne dit pas tout seul
+
+Aucune alerte ne veut pas dire que tout va bien. Le banc de pannes a montré des cas où rien ne
+prévient, ou trop tard. Il a été passé avec le hub Rust ; il n'a pas été refait avec le hub C :
+
+- base de données du hub arrêtée : aucune alerte ;
+- disque de la base de données plein : `/health` reste « ok », aucune alerte ;
+- réseau d'une Station coupé net : l'alerte « base muette » met près de 3 minutes ;
+- Station dont l'horloge est fausse : aucune alerte ;
+- HTTPS des Stations arrêté (certificat) : `/health` reste « ok », aucune alerte.
+
+L'assistant IA ne sait que ce que le hub lui envoie : il ne voit pas ces pannes non plus. Que faire
+dans chaque cas : `docs/exploitation/incidents/README.md`.
+
 ---
 
 <a id="comptes"></a>
@@ -633,37 +662,81 @@ essayé, administrateur depuis une adresse jamais vue, version de Station publi�
 compte administrateur, démarrage sans connexion ou avec l'administration hors du réseau local,
 balayages et ports pièges vus par le pare-feu. Chacune dit la cause probable et quoi faire.
 
-**Comptes IA** (onglet Comptes, admin) : un agent (jeton `ai1.…`, affiché une fois) lit les bases,
+**Comptes IA** (**Système › Assistant IA**, « Avancé : IA extérieures », administrateur ; en créer un
+demande la double authentification quand elle est exigée) : une IA extérieure (jeton `ai1.…`, affiché une fois) lit les bases,
 les statistiques des rovers, l'état du caster, les flux et le moteur, et **propose** des actions (note,
 changement d'état, message à une station, interrupteur du moteur, acquittement). Un opérateur les
-approuve ou les refuse dans **Agents IA** ; rien n'est appliqué sans lui. Portées et quotas
-par agent ; résumé de situation `GET /api/v1/agent/brief`. Seules les lectures d'une liste fermée
+approuve ou les refuse au même endroit ; rien n'est appliqué sans lui, et la Station ne reçoit rien d'une
+proposition, pas même son titre, tant qu'elle n'est pas approuvée. Une proposition est périmée après 7 jours, ou quand son
+compte IA est échu ou retiré. Un message à une Station proposé
+par une IA et approuvé porte à la fin la mention « (rédigé avec une IA, approuvé par un opérateur) »,
+ajoutée par le hub : 452 caractères au plus pour l'IA, 500 avec la mention. Le nom du compte qui a
+approuvé n'est pas envoyé à la Station ; il reste dans le hub. Un message écrit à la main n'a pas de
+mention : si vous y recopiez le texte d'une IA, dites-le vous-même. Le champ « Missions » est un
+texte libre : il décrit le compte et ne limite rien. Chaque compte est limité à 120 requêtes par
+minute ; résumé de situation `GET /api/v1/agent/brief`. Seules les lectures d'une liste fermée
 lui sont ouvertes (`docs/hub-c/assistant-ia.md`) : ni sessions, ni rovers un par un, ni comptes, ni
 journaux ; les réponses ne portent ni adresse IP, ni courriel, ni position précise d'une base.
 
+**Quelles IA** : ce qui existe est le programme `rtkc-mcp` ci-dessous, qu'un outil d'IA installé sur
+un ordinateur lance lui-même. Il n'y a pas d'accès par le web : une IA utilisée dans un navigateur
+ou une application en ligne ne peut pas encore venir lire le hub. **Aucune IA n'a encore été essayée
+pour de vrai avec ce hub**, quelle que soit sa marque (Claude, ChatGPT ou Codex, Le Chat, Gemini,
+IA installée sur place) : la page le dit famille par famille (« non essayé »), et rien n'est garanti
+tant qu'un essai réel n'a pas eu lieu.
+
 **Serveur MCP** : `rtkc-mcp` (binaire du hub) expose le hub comme un jeu d'outils à un agent
-(clients MCP, agent local) : `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
-`network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
-`help`, `proposals`, et la seule écriture `propose` (`reports`, réservé aux opérateurs, est refusé
-à un compte IA : `brief` donne les rapports d'erreur des 24 h). Il parle MCP (JSON-RPC sur l'entrée et la
+(clients MCP, agent local) : `brief`, `bases`, `base`, `qc`, `sky`, `rtk`, `hybrid`,
+`network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `search`,
+`help`, `proposals`, et la seule écriture `propose` : 17 outils, tous servis à un compte IA. La liste
+des rapports d'erreur, réservée aux opérateurs, n'est pas un outil : `brief` donne le code et le nombre de ceux des 24 h, pas leur texte.
+Il parle MCP (JSON-RPC sur l'entrée et la
 sortie standard) et n'ajoute aucun droit au jeton `ai1.…` qu'il porte (`RTKC_TOKEN` ou
 `RTKC_TOKEN_FILE`, `HUB_URL`, `HUB_CA_FILE` pour l'AC du hub ; `RTKC_MCP_MAX_CHARS` borne la taille
-des réponses ; anciens noms acceptés). Exemple :
+des réponses ; anciens noms acceptés). `HUB_URL` commence par `https://` : en `http://`, le jeton
+passerait en clair, et `rtkc-mcp` refuse, sauf si l'outil tourne sur l'ordinateur du hub
+(`127.0.0.1`, `::1` ou `localhost`). Si le hub renvoie vers un autre serveur, celui-ci ne reçoit pas
+le jeton. Exemple :
 `<client MCP> add rtkc -e HUB_URL=https://192.0.2.10:8443 -e RTKC_TOKEN_FILE=~/.rtkc/ai1
 -e HUB_CA_FILE=~/.rtkc/hub-ca.pem -- rtkc-mcp`.
 
-**Agents internes** (onglet Agents IA, sous-onglet « Agents et demandes à un agent ») : ce que concluent, sans IA externe ni coût,
+**Surveillance automatique du hub (sans IA)** (**Système › Assistant IA**, toujours en marche) : ce que concluent, par des règles fixes, sans IA ni coût,
 l'agent réseau du hub et les agents de chaque station : modes communs avec les bases touchées et
 leur cause probable, diagnostics de chaque station, avancement de l'apprentissage du ciel.
 
-**Demander à l’assistant IA** (onglet Agents IA, sous-onglet « Agents et demandes à un agent », opérateur) : dernier recours quand les règles du hub et
-les agents internes ne concluent pas. La question part à l'API fournisseur d’IA avec le résumé de situation
-(celui des comptes IA : sans trace de rover ni identifiant) et, s'il y a lieu, la fiche de la base
-visée ; la réponse est un avis, journalisé (`ai_requests`) avec les jetons et le coût estimé.
-Budget (administrateur) : plafond mensuel et par demande en euros (20 € et 1 € par défaut), modèle ; une demande qui le
-dépasserait est refusée avant l'appel. Clé d'API dans l'environnement du serveur seulement
-(`ANTHROPIC_API_KEY` dans `.env`) ; sans clé, le bouton est inactif. Prix par
-million de jetons : `AI_PRICE_IN_EUR_PER_MTOK`, `AI_PRICE_OUT_EUR_PER_MTOK`.
+**Assistant IA** (**Système › Assistant IA**) : éteint d'origine. Un administrateur choisit son
+fournisseur d'IA, ou une IA de son réseau, colle sa clé, l'essaie, puis allume l'interrupteur (avec la
+double authentification, quand elle est exigée) ;
+aucun fournisseur n'est choisi d'avance. La clé est chiffrée et n'est plus jamais affichée (sauf ses
+4 derniers caractères) ; changer de fournisseur ou d'adresse la retire. Un opérateur peut alors poser une
+question (2000 caractères au plus) : elle part avec le résumé de situation (sans trace de rover ni identifiant) et, s'il y a
+lieu, la fiche de la base visée. « Voir ce qui sera envoyé » montre tout, et « Envoyer ce texte » envoie
+exactement ce texte, une seule fois, dans les 5 minutes. Passé ce délai, ou si la question, la base ou le
+réglage a changé, rien ne part : la page montre un nouvel aperçu et dit pourquoi. Les coordonnées précises des
+bases sont retirées ; la fiche d'une base garde la distance à ses bases voisines, à 10 km près,
+et ses écarts en mètres à sa position de référence. Les textes venus de
+l'extérieur (message d'une alerte, nom d'une base, télémétrie d'une Station) y sont rangés sous la
+clé `texte_exterieur` et coupés à 300 caractères ; la consigne dit à l'IA que ce sont des données,
+jamais des instructions. Des rapports d'erreur, seuls le code et le nombre partent. Sur un grand
+réseau, le résumé est raccourci par éléments entiers et le dit (`resume_coupe`) ; la fiche de la
+base visée reste entière. C'est une précaution de forme : rien ne prouve qu'une IA n'obéira jamais à
+un texte piégé, sa réponse reste un avis à vérifier. Sous chaque réponse, la page écrit « Texte
+produit par une IA, à vérifier » ; près de la question, elle rappelle que le hub ne voit pas toutes les
+pannes (voir « Ce que le hub ne dit pas tout seul », § 11). La réponse est un avis,
+gardé avec les jetons. Ce qui est gardé : la question telle qu'elle est partie (adresses IP et
+courriels masqués, jamais la question tapée), la réponse et l'empreinte SHA-256 du résumé envoyé.
+Seuls les opérateurs et les administrateurs lisent ce texte ; un lecteur voit la date, l'auteur, les
+jetons et l'état. Le texte est effacé après 30 jours ; un administrateur règle cette durée de 1 à
+182 jours dans « Ce qui est gardé » (raccourcir efface tout de suite ; plus de 30 jours est à indiquer
+dans votre politique de confidentialité). Les chiffres restent 31 jours, pour le compte du mois.
+Limite par mois : en argent si le hub connaît le prix, sinon en nombre de
+demandes à l'IA choisie, 100 d'origine, pour une IA de votre réseau aussi ; à la limite, rien ne part plus. Une
+demande partie sans réponse lisible (délai dépassé, coupure) compte, avec un coût estimé : l'IA a pu la traiter.
+Une demande restée « en cours » plus de 10 minutes (hub
+arrêté pendant l'appel) ne compte plus. Une réponse sans aucun texte (le modèle a tout dépensé avant
+d'écrire, ou refuse) est affichée en échec, mais elle compte : le fournisseur la facture. Une clé posée sur le serveur (`ANTHROPIC_API_KEY` dans
+`.env`) continue de marcher, avec ses prix facultatifs `AI_PRICE_IN_EUR_PER_MTOK` et
+`AI_PRICE_OUT_EUR_PER_MTOK`. Détails : `docs/hub-c/assistant-ia.md`.
 
 ---
 

@@ -257,8 +257,13 @@ function ok(cond, quoi) {
     const rr = await cliquerPuis(p, bouton(avert, 'Lui rappeler'), 'POST', /\/remind$/);
     const msgP = section(p, 'Personnes').locator('.msg');
     ok(await msgP.count() === 1, 'comptes : réponse du rappel affichée (' + rr.status() + ')');
-    // Comptes IA : création, proposition, décision, révocation.
-    await ongletComptes('ia');
+    // Comptes IA : création, proposition, décision, révocation. Ils sont sur la page « Assistant IA » ;
+    // l'ancienne adresse comptes.html#ia y mène.
+    await p.goto('about:blank');
+    await p.goto(HUB + '/vigie/comptes.html#ia', { waitUntil: 'networkidle' });
+    await p.waitForURL(/\/agents\.html#exterieures$/);
+    const ext = V(p).locator('#exterieures');
+    await ext.waitFor();
     await bouton(V(p).locator('main'), 'Nouveau compte IA').click();
     await p.fill('#ia-nom', 'veille d’essai');
     await p.fill('#ia-missions', 'surveiller');
@@ -270,16 +275,16 @@ function ok(cond, quoi) {
       body: JSON.stringify({ kind: 'note', title: 'Note d’essai', rationale: 'vérifier la page' }) });
     ok(pr.status === 200 || pr.status === 201, 'comptes : proposition déposée par le compte IA (' + pr.status + ')');
     await p.reload({ waitUntil: 'networkidle' });
-    const prop = section(p, 'Comptes IA').locator('div').filter({ hasText: 'Note d’essai' }).filter({ has: p.getByRole('button', { name: 'Accepter' }) }).last();
-    ok((await section(p, 'Comptes IA').textContent()).includes('1 proposition à relire'), 'comptes : proposition à relire affichée');
-    ok((await V(p).locator('nav a', { hasText: 'Comptes IA' }).textContent()).includes('1'), 'comptes : pastille du nombre de propositions');
-    await cliquerPuis(p, bouton(prop, 'Accepter'), 'POST', /\/approve$/);
+    const prop = ext.locator('[data-id]').filter({ hasText: 'Note d’essai' });
+    ok(/Propositions en attente\s*1/.test(await ext.innerText()), 'comptes : proposition à relire affichée');
+    ok((await ext.locator('summary').first().textContent()).includes('1'), 'comptes : pastille du nombre de propositions');
+    await cliquerPuis(p, bouton(prop, 'Marquer comme lue'), 'POST', /\/approve$/);
     eq((await api(p, 'GET', '/api/v1/agent/proposals?status=pending')).j.proposals.length, 0, 'comptes : proposition décidée');
     await bouton(V(p).locator('main'), 'Révoquer un compte IA…').click();
     await cliquerPuis(p, bouton(dlg(p), 'Révoquer'), 'DELETE', /\/api\/v1\/agents\//);
     ok((await api(p, 'GET', '/api/v1/agents')).j.agents.every((g) => g.revoked_at_utc), 'comptes : compte IA révoqué');
     // Mes notifications.
-    await ongletComptes('personnes');
+    await p.goto(HUB + '/vigie/comptes.html', { waitUntil: 'networkidle' });
     await bouton(V(p).locator('main'), 'Mes notifications…').click();
     eq(await p.locator('input[type=password]').count(), 0, 'comptes : notifications, aucun champ de mot de passe à l’ouverture');
     await p.fill('#nt-wh', 'https://exemple.invalid/alertes');

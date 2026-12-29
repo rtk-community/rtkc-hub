@@ -915,8 +915,11 @@ def essais(args, st, racine):
     verifier('journaux du hub et du caster sans mot de passe', not vus, f'{len(vus)} trouvé(s)')
 
 
-def main():
+def main(programmes=()):
+    """`programmes` : noms des programmes en plus, un argument obligatoire pour chacun."""
     ap = argparse.ArgumentParser()
+    for nom in programmes:
+        ap.add_argument(f'--{nom}', required=True, type=lambda p: str(Path(p).resolve()))
     ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
     ap.add_argument('--poller', default=str(ICI.parent / 'build' / 'mh-poller-san'))
     ap.add_argument('--fuzz', type=int, default=400, help='nombre de corps quelconques envoyés à l\'API')

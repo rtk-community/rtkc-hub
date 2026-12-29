@@ -150,12 +150,55 @@ void mcp_hub_free(mcp_hub *h)
 	memset(h, 0, sizeof *h);
 }
 
+/* HUB_URL en http:// vers un autre hôte que ce poste ? L'adresse est lue seule, puis comme `call` la
+ * lit (suivie d'un chemin : « http: » y prend le chemin pour hôte). Une adresse illisible n'est pas
+ * jugée ici : aucune requête ne part avec elle (« builder error »). 1 à refuser, 0 non, -1 mémoire. */
+static int url_en_clair(const char *url, size_t n)
+{
+	static const char *const suite[] = {"", "/api/v1"};
+	for (size_t i = 0; i < sizeof suite / sizeof *suite; i++) {
+		mh_buf b;
+		mh_buf_init(&b, 0);
+		mh_buf_put(&b, url, n);
+		mh_buf_puts(&b, suite[i]);
+		mh_buf_putc(&b, 0);
+		if (mh_buf_failed(&b)) {
+			mh_buf_free(&b);
+			return -1;
+		}
+		mu_url u;
+		bool refus = false;
+		if (mu_parse(b.data, nullptr, &u) == 0) {
+			refus = mcp_http_clair_refuse(&u);
+			mu_free(&u);
+		}
+		mh_buf_free(&b);
+		if (refus)
+			return 1;
+	}
+	return 0;
+}
+
 int mcp_hub_from_env(mcp_hub *h, mh_buf *err)
 {
 	memset(h, 0, sizeof *h);
 	const char *url = env_utf8("HUB_URL");
 	if (!url) {
 		mh_buf_puts(err, "HUB_URL manquant (ex. https://192.168.1.7:8443)");
+		return -1;
+	}
+	/* trim_end_matches('/') */
+	size_t ul = strlen(url);
+	while (ul && url[ul - 1] == '/')
+		ul--;
+	/* avant toute lecture du jeton */
+	int clair = url_en_clair(url, ul);
+	if (clair < 0)
+		goto oom;
+	if (clair) {
+		mh_buf_puts(err, "HUB_URL en http:// refusée : le jeton passerait en clair sur le réseau. Mettre l'adresse "
+				 "https:// du hub (HUB_CA_FILE : son autorité, si elle est privée) ; http:// n'est admis que "
+				 "vers ce poste (127.0.0.1, ::1 ou localhost)");
 		return -1;
 	}
 	/* Noms RTKC_* d'abord, RTKC_* acceptés avec un avertissement (docs/renommage-rtkc.md). */
@@ -240,10 +283,6 @@ int mcp_hub_from_env(mcp_hub *h, mh_buf *err)
 		return -1;
 	}
 	mh_buf_free(&pem);
-	/* trim_end_matches('/') */
-	size_t ul = strlen(url);
-	while (ul && url[ul - 1] == '/')
-		ul--;
 	h->url = malloc(ul + 1);
 	if (!h->url) {
 		mcp_hub_free(h);

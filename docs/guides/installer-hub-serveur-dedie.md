@@ -11,7 +11,8 @@ Source : `docs/exploitation/mise-en-service-casters-publics.md` § 0.
 
 - **Système** : Debian 13 (« trixie »).
 - **Installation** : `sudo ./deploy/install.sh --vps`, avec les mêmes options (`--ginan`,
-  `--ssh-cles-seules`, `--nom-ntrip`, `--nom-api`, `--courriel-acme`).
+  `--ssh-cles-seules`, `--nom-ntrip`, `--nom-api`, `--courriel-acme`). Sans le serveur météo inclus :
+  `sudo HUB_METEO=off ./deploy/install.sh --vps`.
 - **Back-office** : jamais publié sur internet ; on l'ouvre par un tunnel SSH
   (`ssh -L 8080:127.0.0.1:8080 utilisateur@192.0.2.10`, puis `http://127.0.0.1:8080/`).
 - **Adresse publique** : fixe, donnée par l'hébergeur.

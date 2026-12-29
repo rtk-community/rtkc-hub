@@ -46,7 +46,7 @@ suivi = "tag"
 fichier = "docker-compose.yml"
 motif = 'ghcr\.io/open-meteo/open-meteo:([0-9][0-9.]*)@'
 forme = "etiquette"
-role = "serveur météo local, option de l'installateur (profil meteo ; changer aussi l'empreinte)"
+role = "serveur météo inclus dans le hub (changer aussi l'empreinte)"
 
 [[outil]]
 nom = "gitleaks"

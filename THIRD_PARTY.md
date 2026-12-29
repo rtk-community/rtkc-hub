@@ -113,6 +113,21 @@ ses fichiers ANTEX peuvent être redistribués (pages ANTCAL, avertissement et p
 jour-là) : le fichier est sorti du dépôt (il reste dans l'historique), se télécharge à la source, et les essais lisent `tests/donnees/antenne-fictive.atx`,
 fichier à nous aux valeurs inventées.
 
+### Programmes publiés par d'autres, lancés à côté du hub sans être modifiés
+
+Leur code n'est ni dans ce dépôt, ni recopié, ni compilé par nous : Docker télécharge l'image publiée.
+
+- Open-Meteo 1.9.0, https://github.com/open-meteo/open-meteo : service `open-meteo` de `docker-compose.yml` (serveur météo
+  inclus, météo éteinte d'origine), image `ghcr.io/open-meteo/open-meteo` épinglée par empreinte
+  (`sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da`), **AGPL-3.0**. Données lues par ce
+  serveur : **CC BY 4.0**, mention « Weather data by Open-Meteo.com » affichée avec les valeurs.
+- Modèle météo `ecmwf_ifs025` du Centre européen pour les prévisions météorologiques à moyen terme (**ECMWF**,
+  https://www.ecmwf.int/), lu par ce serveur : **CC BY 4.0** et conditions d'usage de l'ECMWF
+  (https://apps.ecmwf.int/datasets/licences/general/, lues le 27/12/2026). « Based on data and products of the European
+  Centre for Medium-Range Weather Forecasts (ECMWF) », affiché avec les valeurs et rendu par l'API. **Données modifiées** :
+  converties par Open-Meteo ; la pression ramenée à l'altitude de l'antenne par le hub est signalée comme telle. L'ECMWF ne
+  garantit pas ces données et n'est pas responsable de leur usage.
+
 ### À inventorier
 
 Composants tiers compilés trouvés par le contrôle, **pas encore relevés** (version, commit,
