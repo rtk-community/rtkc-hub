@@ -54,8 +54,8 @@ essai(async ({ page, ouvrir, bloc, api }) => {
     changements.push([r.request().method(), r.request().postDataJSON()]);
     await r.fulfill({ json: { code:'altitude', enabled:true } });
   });
-  await regle.press('Enter');
-  await page.waitForLoadState();
+  // Attendre l’envoi lui-même : la page est déjà chargée, son état ne dit rien de la requête.
+  await Promise.all([page.waitForResponse('**/api/v1/moderation/base-rules/altitude'), regle.press('Enter')]);
   assert.deepEqual(changements,[['PUT',{enabled:true}]]);
   assert.equal(await page.getByRole('dialog').count(),0);
   api['/api/v1/watch'] = {config:{enabled:true}};

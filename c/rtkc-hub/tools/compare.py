@@ -142,13 +142,25 @@ def jwt_cases(r, n, now):
         (b'{"alg":"HS256","kid":3}', "eq"), (b'{"alg":"HS256","x5c":[]}', "eq"),
         (b'{"alg":"HS256","x5c":["a"]}', "eq"), (b'{"alg":"HS256","x5c":[1]}', "eq"),
         (b'{"alg":"HS256","x5c":"a"}', "eq"), (b'{"alg":"HS256","jwk":null}', "eq"),
-        (b'{"alg":"HS256","jwk":{}}', "eq"), (b'{"alg":"HS256","jwk":{"kty":"oct","k":"AAAA"}}', "strict-ok"),
+        (b'{"alg":"HS256","jwk":{}}', "strict-ok"), (b'{"alg":"HS256","jwk":{"kty":"oct","k":"AAAA"}}', "strict-ok"),
         (b'{"alg":"HS256","alg":"HS256"}', "eq"), (b'{"alg":"HS256","zz":1,"zz":2}', "strict-ok"),
         (b'[null,"HS256",null,null,null,null,null,null,null,null]', "strict-ok"),
         (b'{"alg":"HS256"}x', "eq"), (b'{"alg":"HS256","z":"\xff"}', "strict-ok"),
         (b'{"\\u0061lg":"HS256"}', "eq"), (b'{"alg":"HS256","x5t#S256":"a"}', "eq"),
         (b'{"alg":"HS256","x5t#S256":1}', "eq"), (b'', "eq"), (b'null', "eq"), (b'"HS256"', "eq"),
         (b'{"alg":"HS256","z":' + deep(300).encode() + b'}', "eq"),
+        (b'{"alg":"HS256","z":' + deep(126).encode() + b'}', "eq"),
+        (b'{"alg":"HS256","z":' + deep(127).encode() + b'}', "eq"),
+        (b'{"alg":"HS256","crit":null}', "eq"), (b'{"alg":"HS256","crit":[]}', "eq"),
+        (b'{"alg":"HS256","crit":["zz"],"zz":1}', "eq"), (b'{"alg":"HS256","crit":"b64"}', "eq"),
+        (b'{"alg":"HS256","crit":["b64"]}', "eq"), (b'{"alg":"HS256","crit":[1],"b64":true}', "eq"),
+        (b'{"alg":"HS256","crit":["b64"],"b64":true}', "eq"),
+        (b'{"alg":"HS256","crit":["b64","b64"],"b64":true}', "eq"),
+        (b'{"alg":"HS256","b64":true}', "eq"), (b'{"alg":"HS256","b64":false}', "eq"),
+        (b'{"alg":"HS256","b64":null}', "eq"), (b'{"alg":"HS256","b64":1}', "eq"),
+        (b'{"alg":"HS256","enc":"x"}', "eq"), (b'{"alg":"HS256","enc":1}', "eq"),
+        (b'{"alg":"HS256","zip":"DEF"}', "eq"), (b'{"alg":"HS256","zip":1}', "eq"),
+        (b'{"alg":"HS256","url":1}', "eq"), (b'{"alg":"HS256","nonce":[1]}', "eq"),
         (b'{"alg":"HS256","z":' + deep(2100).encode() + b'}', "strict-ok"),
     ]
     for h, e in headers:
@@ -475,7 +487,7 @@ def main():
         name = rand_name(r)
         gen = r.choice(["-", str(r.randint(-3, 10 ** 12))])
         ttl = r.choice([1, 12, 24 * 365, -1])
-        sec = r.choice([SECRET, b"", b"k", "é".encode() * 20])
+        sec = r.choice([SECRET, b"k", "é".encode() * 20])
         issue_lines.append(f"issue {hx(sec)} {r.randint(-2**63, 2**63 - 1)} {hx(name)} {r.choice(ROLES)} {ttl} {gen}")
     ro = run(a.oracle, issue_lines)
     # Le C relit l'heure ; on lui donne celle du Rust (exp - ttl) pour comparer octet par octet.
@@ -495,6 +507,11 @@ def main():
         sec = line.split(" ")[1]
         cases.append(("émission-rust→c", f"check {sec} {hx(x)}", "eq"))
         cases.append(("émission-c→rust", f"check {sec} {hx(y)}", "eq"))
+    # Clé vide : aucun des deux n'émet de jeton.
+    vides = [f"issue {hx(b'')} {i} {hx('admin')} {role} 12 1" for i, role in enumerate(ROLES)]
+    for x, y in zip(run(a.oracle, vides), run(a.c, vides)):
+        for v in (x, y):  # Le Rust ajoute le nom de l'erreur.
+            cases.append(("émission-clé-vide", f"__pair {v.split(' ')[0]} err", "eq"))
     pws = ["s3cret!", "", "é😀 mot de passe", "x" * 200]
     hash_lines = [f"hash {hx(p)}" for p in pws]
     hr, hc = run(a.oracle, hash_lines), run(a.c, hash_lines)

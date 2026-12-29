@@ -67,12 +67,13 @@ tower-http = { version = "0.6", features = ["cors", "trace", "limit"] }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "time", "uuid", "json"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 argon2 = "0.5"
-jsonwebtoken = "9"
+# Sans cryptographie embarquée : HS256 par ring (src/auth.rs), sans clés PEM.
+jsonwebtoken = { version = "12", default-features = false }
 rand = "0.8"
 rand_distr = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
 flate2 = "1"
-pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 futures = "0.3"
 urlencoding = "2"
 x25519-dalek = { version = "2", features = ["static_secrets"] }

@@ -4,7 +4,7 @@
  *
  * Règle de cette conversion : la version Rust est l'oracle. Chaque règle de lecture ci-dessous
  * reprend celle de la crate Rust utilisée par le hub (password-hash 0.5, argon2 0.5,
- * jsonwebtoken 9, serde_json 1, base64 0.22, base64ct 1.8), avec la ligne de règle en commentaire.
+ * jsonwebtoken 12, serde_json 1, base64 0.22, base64ct 1.8), avec la ligne de règle en commentaire.
  * Quand la bibliothèque C (jansson) ne permet pas la même tolérance, le C REFUSE (il n'accepte
  * jamais ce que le Rust refuse) ; ces cas sont listés dans docs/hub-c/architecture.md.
  *
@@ -522,7 +522,7 @@ char *mh_jwt_issue_sid(const char *secret, size_t secret_len, int64_t sub, const
 		       size_t name_len, mh_role role, uint64_t exp, bool has_gen, int64_t gen, const char *sid)
 {
 	const char *rs = mh_role_str(role);
-	if (!rs)
+	if (!rs || secret_len == 0) /* clé vide refusée, comme EncodingKey::from_secret */
 		return nullptr;
 	if (sid && !*sid)
 		sid = nullptr;
@@ -633,11 +633,24 @@ static bool opt_string(const json_t *o, const char *key)
 	return !v || json_is_null(v) || json_is_string(v);
 }
 
-/* Profondeur maximale d'une valeur mise en mémoire tampon par serde (énumérations « untagged ») :
- * l'objet des revendications consomme un niveau sur 128 (serde_json, remaining_depth). */
+/* Profondeur maximale d'une valeur mise en mémoire tampon par serde (énumérations « untagged »,
+ * champs inconnus de l'en-tête) : l'objet qui la contient consomme un niveau sur 128 (serde_json,
+ * remaining_depth). */
 #define SERDE_BUFFERED_MAX_DEPTH 126
 
-/* Header::from_encoded (jsonwebtoken 9) : JSON, puis « alg » doit valoir HS256. */
+/* Champs de l'en-tête que jsonwebtoken lit lui-même ; les autres vont dans Header::extras. */
+static bool champ_d_entete(const char *k)
+{
+	static const char *const CONNUS[] = {"typ", "alg", "cty", "jku", "jwk", "kid", "x5u", "x5c",
+					     "x5t", "x5t#S256", "crit", "enc", "zip", "url", "nonce"};
+	for (size_t i = 0; i < sizeof CONNUS / sizeof *CONNUS; i++)
+		if (!strcmp(k, CONNUS[i]))
+			return true;
+	return false;
+}
+
+/* Header::from_encoded (jsonwebtoken 12) : JSON, « alg » doit valoir HS256, et une extension déclarée
+ * indispensable (« crit », RFC 7515 § 4.1.11) mais inconnue fait refuser le jeton. */
 static bool header_ok(const unsigned char *d, size_t n)
 {
 	json_error_t err;
@@ -647,14 +660,15 @@ static bool header_ok(const unsigned char *d, size_t n)
 	size_t alg_len;
 	if (!h)
 		return false;
-	if (!json_is_object(h)) /* le Rust accepte aussi un tableau de 10 éléments : refusé ici */
+	if (!json_is_object(h)) /* comme le Rust, qui refuse un en-tête en tableau */
 		goto out;
 	if (!unit_variant(json_object_get(h, "alg"), &alg, &alg_len) ||
 	    !eq(alg, alg_len, "HS256"))
 		goto out;
 	if (!opt_string(h, "typ") || !opt_string(h, "cty") || !opt_string(h, "jku") ||
 	    !opt_string(h, "kid") || !opt_string(h, "x5u") || !opt_string(h, "x5t") ||
-	    !opt_string(h, "x5t#S256"))
+	    !opt_string(h, "x5t#S256") || !opt_string(h, "enc") || !opt_string(h, "zip") ||
+	    !opt_string(h, "url") || !opt_string(h, "nonce"))
 		goto out;
 	const json_t *x5c = json_object_get(h, "x5c");
 	if (x5c && !json_is_null(x5c)) {
@@ -667,6 +681,23 @@ static bool header_ok(const unsigned char *d, size_t n)
 	const json_t *jwk = json_object_get(h, "jwk");
 	if (jwk && !json_is_null(jwk)) /* clé publique embarquée : jamais émise par le hub, refusée */
 		goto out;
+	/* « b64 » : absent, ou vrai. « crit » : absent, null, ou exactement ["b64"] avec « b64 » présent. */
+	const json_t *b64 = json_object_get(h, "b64"), *crit = json_object_get(h, "crit");
+	if (b64 && !json_is_true(b64))
+		goto out;
+	if (crit && !json_is_null(crit)) {
+		const json_t *e = json_array_get(crit, 0);
+		if (!b64 || json_array_size(crit) != 1 || !json_is_string(e) ||
+		    !eq(json_string_value(e), json_string_length(e), "b64"))
+			goto out;
+	}
+	const char *k;
+	json_t *v;
+	json_object_foreach(h, k, v)
+	{
+		if (!champ_d_entete(k) && json_depth(v) > SERDE_BUFFERED_MAX_DEPTH)
+			goto out;
+	}
 	ok = true;
 out:
 	json_decref(h);
@@ -731,31 +762,22 @@ static bool claims_ok(const unsigned char *d, size_t n, uint64_t now, mh_claims 
 
 	/* ClaimsForValidation : « nbf » en tableau ou objet NON VIDE fait perdre sa place au lecteur
 	 * serde_json (deserialize_any puis end_seq/end_map) et le jeton est refusé ; vide ([] ou {}),
-	 * il est accepté. « aud » et « iss » sont mis en tampon (profondeur bornée). */
+	 * il est accepté. « iss » est mis en tampon (profondeur bornée). */
 	const json_t *nbf = json_object_get(c, "nbf");
 	if (nbf && ((json_is_array(nbf) && json_array_size(nbf) > 0) ||
 		    (json_is_object(nbf) && json_object_size(nbf) > 0)))
 		goto out;
 	const json_t *aud = json_object_get(c, "aud"), *iss = json_object_get(c, "iss");
-	if ((aud && json_depth(aud) > SERDE_BUFFERED_MAX_DEPTH) ||
-	    (iss && json_depth(iss) > SERDE_BUFFERED_MAX_DEPTH))
+	if (iss && json_depth(iss) > SERDE_BUFFERED_MAX_DEPTH)
 		goto out;
 
 	/* validate() : exp < now - 60 → expiré (u64, comme le Rust). */
 	uint64_t e = (uint64_t)json_integer_value(exp);
 	if (e < now - 60)
 		goto out;
-	/* aud présent et lisible (chaîne, ou tableau de chaînes) sans audience attendue → refus */
-	if (aud && json_is_string(aud))
+	/* « aud » présent sans audience attendue → refus, lisible ou non (null compte pour absent) */
+	if (aud && !json_is_null(aud))
 		goto out;
-	if (aud && json_is_array(aud)) {
-		size_t i;
-		const json_t *x;
-		bool all_str = true;
-		json_array_foreach(aud, i, x) if (!json_is_string(x)) all_str = false;
-		if (all_str)
-			goto out;
-	}
 
 	size_t nl = json_string_length(name);
 	out->name = malloc(nl + 1);
@@ -787,6 +809,8 @@ bool mh_jwt_check(const char *secret, size_t secret_len, const char *tok, size_t
 {
 	memset(out, 0, sizeof *out);
 	out->role = MH_ROLE_NONE;
+	if (secret_len == 0) /* clé vide refusée, comme DecodingKey::from_secret */
+		return false;
 	/* rsplitn(2, '.') deux fois : signature après le dernier point, charge utile avant. */
 	const char *last = nullptr;
 	for (size_t i = tok_len; i > 0; i--)
