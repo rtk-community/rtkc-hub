@@ -15,6 +15,7 @@ Chaque emprunt est provisoire : on le remplace par notre propre version dès qu'
 | `c/rtkc-hub/src/gz.c` (dans le hub) : compresseur deflate, **porté** de `src/deflate/core.rs`, et en-tête gzip d'après flate2 | miniz_oxide, https://github.com/Frommi/miniz_oxide ; flate2, https://github.com/rust-lang/flate2-rs | le fichier dit miniz_oxide 0.9 et flate2 1.1 ; `Cargo.lock` : 0.9.1 et 1.1.11 | MIT OR Zlib OR Apache-2.0 ; MIT OR Apache-2.0 ; pris sous MIT, texte plus bas | zlib, déjà liée au hub, quand la sortie n'a plus à suivre celle du Rust octet pour octet |
 | `c/rtkc-hub/src/chrono.c` (dans le hub) : lecture et écriture des dates, **adaptées** de `src/format/scan.rs`, `parse.rs`, `parsed.rs` et `formatting.rs` | chrono, https://github.com/chronotope/chrono | 0.4.45 | MIT OR Apache-2.0, pris sous MIT ; texte plus bas | notre propre lecteur de dates RFC 3339 |
 | `c/rtkc-hub/src/mail.c` (dans le hub) : pliage des en-têtes du courriel (fonctions `ew_*`, `rfc2047`, `quoted_string`), **adapté** de email-encoding ; codage quoted-printable (`qp_*`), **adapté** de quoted_printable ; construction du message d'après lettre. L'envoi SMTP est à nous | email-encoding, https://github.com/lettre/email-encoding ; lettre, https://github.com/lettre/lettre ; quoted_printable, https://crates.io/crates/quoted_printable | 0.4.4, 0.11.26 ; 0.5.2 | MIT OR Apache-2.0 (email-encoding), MIT (lettre), pris sous MIT, texte plus bas ; 0BSD (quoted_printable, « Copyright (C) 2019 by Kartikaya Gupta », aucun avis exigé) | notre propre écriture, d'après les RFC 2045, 2047 et 5322 |
+| `c_port/engine/src/cp_linalg.c` et `c_port/include/c_port/linalg.h` : calcul matriciel (produit, Cholesky, LU, SVD), **porté** pas à pas du Rust vers le C pour des résultats identiques | nalgebra, https://github.com/dimforge/nalgebra ; noyau du produit de matrices de matrixmultiply, https://github.com/bluss/matrixmultiply | nalgebra 0.33.3 ; matrixmultiply 0.3.11 | nalgebra : Apache-2.0 ([texte](c_port/engine/LICENSE-nalgebra.txt)) ; matrixmultiply : MIT OR Apache-2.0, pris sous MIT, texte plus bas | notre propre calcul matriciel, quand les résultats n'ont plus à suivre ceux du Rust au bit près |
 | `c_port/engine/src/cp_rng.c` et `c_port/include/c_port/rng.h` (dans le hub, pour le simulateur) : générateur aléatoire reproductible, **porté** ; `c_port/engine/src/cp_zig_tables.h` : tables recopiées de `rand_distr` (`ziggurat_tables.rs`) | projet Rand, https://github.com/rust-random/rand (crates `rand`, `rand_chacha`, `rand_core`, `rand_distr`) | séries 0.8, 0.3, 0.6 et 0.4.3 ; `Cargo.lock` : 0.8.8, 0.3.1, 0.6.4 et 0.4.3 | MIT OR Apache-2.0, pris sous MIT ; texte plus bas | notre propre générateur, quand les scénarios simulés n'ont plus à suivre ceux du Rust |
 | `c/rtkc-hub/src/qr_tables.h` (produit par `tools/qr_tables.py`) | crate `qrcode` (kennytm), https://crates.io/crates/qrcode : tables de la norme ISO/IEC 18004 relevées dans ses sources | 0.14.1 | MIT OR Apache-2.0 | tables recalculées depuis la norme |
 | `c/rtkc-hub/src/md_tables.h` (produit par `tools/markdown_tables.py`) | crate `pulldown-cmark`, https://crates.io/crates/pulldown-cmark (`src/entities.rs`, `src/puncttable.rs`) ; repliement de casse de la crate `unicase` | 0.12.2 ; 2.10.0 | MIT ; MIT OR Apache-2.0 | tables tirées des données HTML5 et Unicode |
@@ -55,6 +56,8 @@ fichier qui réunit les deux licences au choix).
 - email-encoding : « Copyright (c) 2021-2026 Paolo Barbolini »
 - lettre : « Copyright (c) 2014-2024 Alexis Mousset », « Copyright (c) 2019-2025 Paolo Barbolini »,
   « Copyright (c) 2018 K. »
+- matrixmultiply : « Copyright (c) 2016 - 2023 Ulrik Sverdrup "bluss" », « Copyright (c) 2018 R. Janis
+  Goldschmidt », « Copyright (c) 2021 DutchGhost »
 - rand, rand_chacha, rand_core : « Copyright 2018 Developers of the Rand project », « Copyright (c) 2014 The
   Rust Project Developers » ; rand_distr : la première mention seulement
 - rtcm-rs (tables) : « Copyright (c) 2023 martinhakansson »
@@ -128,9 +131,13 @@ license.
 ### Emprunts possibles, à examiner
 
 Ces fichiers **disent** suivre un autre projet. Aucune comparaison ligne à ligne n'a été faite : rien n'est
-affirmé ici.
+affirmé ici, et la liste n'est pas complète.
 
 - `c/rtkc-hub/src/json.c` : écriture et lecture comme `serde_json`, nombres au format de `zmij`.
+- `c/rtkc-hub/src/serde.c`, `serde_toml.c` : messages et règles de `serde_json`, `serde_path_to_error`, `toml`.
+- `c/rtkc-hub/src/query.c` : lecture des paramètres comme `axum`.
+- `c/rtkc-hub/src/archive.c` : lecture des fichiers compressés comme `flate2`.
+- `c/rtkc-hub/src/auth.c` : règles des crates `password-hash`, `argon2` et `jsonwebtoken`.
 - `c/rtkc-hub/src/http.c` : règles de `httparse` et `hyper`.
 - `c/rtkc-hub/src/mcp_url.c` : adresses lues comme la crate `url`.
 - `c/rtkc-hub/src/pem.c` : lecture comme les crates `pem` 4.0.0 et `base64` 0.23.1.

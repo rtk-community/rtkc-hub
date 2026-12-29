@@ -200,7 +200,8 @@ verifier() {
 	double="$(for nom in $(noms); do [ ! -f "$ICI/$nom/ORIGINE" ] || origine "$nom" depot; done | sort | uniq -d)"
 	[ -z "$double" ] || { echo "tiers/ : le même logiciel dans deux dossiers, donc deux versions : $double" >&2; ok=1; }
 	# Aucune source d'un autre projet versionnée dans le dépôt (§ 4 quater).
-	etrangers="$(fichiers_tiers | grep -vE "$PERMIS" || true)"
+	# fiches/ et rapports/ ne sont pas des logiciels : du texte seulement.
+	etrangers="$(fichiers_tiers | grep -vE "$PERMIS" || true; fichiers_tiers | grep -E '^tiers/(fiches|rapports)/' | grep -vE '^[^/]+/[^/]+/[^/]+\.md$' || true)"
 	if [ -n "$etrangers" ]; then
 		printf 'tiers/ : fichier hors de la convention (pas à nous, ou mal rangé) :\n%s\n' "$etrangers" >&2
 		ok=1
@@ -315,6 +316,7 @@ essai() { # le contrôle « verifier » lui-même, sur une copie jetable du dép
 	echo 'int main(void);' >"$c/tiers/rtklib-ex/lambda.c"; attendu "source étrangère" "fichier hors de la convention"
 	copie; mkdir "$c/tiers/versions"; echo x >"$c/tiers/versions/mrtklib.ORIGINE"; attendu "ancien rangement" "fichier hors de la convention"
 	copie; echo x >"$c/tiers/notes.txt"; attendu "fichier de plus à la racine" "fichier hors de la convention"
+	copie; mkdir -p "$c/tiers/fiches"; echo 'int x;' >"$c/tiers/fiches/recette.sh"; attendu "source parmi les fiches" "fichier hors de la convention"
 	copie; sed -i 's/^\(commit=.\{12\}\).*/\1/' "$c/tiers/rtklib-ex/ORIGINE"; attendu "commit tronqué" "commit incomplet"
 	copie; echo etiquette=v0.0.1 >>"$c/tiers/mrtklib/ORIGINE"; attendu "deux versions dans ORIGINE" "une fois, et une seule"
 	copie; sed -i "s/^ARG MRTKLIB_COMMIT=.*/ARG MRTKLIB_COMMIT=$faux/" "$c/$vbsd"; attendu "autre commit dans vbsd" "mettre les deux à la même version"
