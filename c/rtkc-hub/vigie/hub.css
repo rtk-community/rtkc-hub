@@ -420,8 +420,9 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
   background:var(--ink)!important;color:var(--onacc)!important;border-color:var(--ink)!important}
 .pages-hub .main .interrupteur:is([data-on=true],:checked){background:var(--ok)}
 .pages-hub .main .interrupteur{flex:none}
+.pages-hub .bilan-page>*{min-width:0}
 .pages-hub .bilan-page{
-  --etat:var(--mut);display:flex;align-items:center;gap:12px;padding:14px 18px;
+  overflow-wrap:anywhere;min-width:0;--etat:var(--mut);display:flex;align-items:center;gap:12px;padding:14px 18px;
   border-radius:14px;line-height:1.5;font-weight:600;color:var(--ink);
   background:color-mix(in srgb,var(--etat) 8%,var(--p));
   border:1px solid color-mix(in srgb,var(--etat) 40%,var(--p))}
@@ -432,6 +433,8 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .pages-hub .bilan-page[data-etat=ok]::before{content:"✓"}
 .pages-hub .bilan-page[data-etat=warn]{--etat:var(--warn)}
 .pages-hub .bilan-page[data-etat=warn]::before{content:"!";border-radius:5px}
+.pages-hub .bilan-page[data-etat=err]{--etat:var(--err)}
+.pages-hub .bilan-page[data-etat=err]::before{content:"!"}
 @container(max-width:640px){
   .pages-hub .main .p{padding:16px}
   .pages-hub .p>div>h2{font-size:18px!important}

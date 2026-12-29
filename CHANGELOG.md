@@ -2,6 +2,7 @@
 
 ## À venir
 
+- **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - Essais : l’essai de bout en bout attend la fin des programmes qu’il a lancés avant d’effacer son dossier de travail. Il pouvait finir en échec alors que tous ses contrôles étaient réussis.
 - **Assistant IA.** Nouvelle page **Système › Assistant IA**, au même endroit : interrupteur, fournisseur, clé, modèle, limite, questions et comptes des IA extérieures. L’onglet « Comptes IA » de Comptes et droits disparaît ; son ancienne adresse mène à la nouvelle page. L’assistant est éteint d’origine et aucun fournisseur n’est choisi d’avance : Anthropic, Mistral AI, OpenAI, une IA de votre réseau, ou un autre service compatible OpenAI. Aucun n’a encore été essayé avec une vraie clé.
 - Assistant IA. Ce qui est montré est ce qui part : « Envoyer ce texte » envoie exactement l’aperçu affiché, une seule fois, dans les 5 minutes. Si la question, la base ou le réglage a changé, rien ne part et la page montre un nouvel aperçu. `POST /api/v1/ai/ask` accepte pour cela le numéro d’un aperçu (`apercu`) ; sans lui, la route marche comme avant.

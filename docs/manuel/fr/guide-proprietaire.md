@@ -99,6 +99,8 @@ Beaucoup d'alertes se ferment seules quand la situation revient. Le bouton **Acq
 
 Le menu affiche un compteur à côté d'**Alertes** tant qu'il en reste d'ouvertes.
 
+La page **À faire** range ces alertes : une panne, un dossier, le plus urgent d'abord, avec le premier geste et le passage à lire. Elle propose une cause quand les mesures suffisent, sinon elle dit qu'elle ne peut pas trancher ; elle peut se tromper. Elle liste aussi ce qu'elle n'a pas pu voir.
+
 <a id="guide-moteur"></a>
 ## PPP et SSR
 

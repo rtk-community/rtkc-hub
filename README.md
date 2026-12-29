@@ -183,6 +183,7 @@ essayé avec le hub hors Docker ; son conteneur n'a pas encore été lancé pour
 | Restauration sur une machine neuve (pas à pas ; durées mesurées avec l'ancien hub Rust, pas encore remesurées avec le hub C) | [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md) |
 | Réglages sûrs par défaut | [`docs/exploitation/securite-par-defaut.md`](docs/exploitation/securite-par-defaut.md) |
 | Architecture du hub C | [`docs/hub-c/architecture.md`](docs/hub-c/architecture.md) |
+| IA interne du hub (dossiers et causes des pannes, par règles) | [`docs/hub-c/ia-interne.md`](docs/hub-c/ia-interne.md) |
 | API des Stations | [`docs/contrat-api/`](docs/contrat-api/) |
 | API des rovers et des développeurs | [`docs/api.md`](docs/api.md), [`docs/api-developpeurs/`](docs/api-developpeurs/) |
 | Moteur GNSS (décrit pour la version Rust de référence) | [`docs/moteur.md`](docs/moteur.md) |

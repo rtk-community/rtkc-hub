@@ -1,0 +1,12 @@
+h 100 800000
+b 2 5 1 ESSAI001
+b 3 4 0 ESSAI002
+a fleet:position||critical|3000|-2|0|{"mountpoints":["ESSAI001","ESSAI002"],"sources":["hub"]}
+a watch:moved:ESSAI001|ESSAI001|critical|3100|-2|0|null
+a watch:moved:ESSAI002|ESSAI002|warning|2900|-2|1|null
+a watch:action:ESSAI002:1796385600|ESSAI002|warning|2890|-2|0|null
+a near:antennes||warning|2880|-2|0|null
+a fleet:flux.latency||warning|400|-2|0|{"mountpoints":["ESSAI005","ESSAI006"],"sources":["stations"]}
+a qc:latency:ESSAI005|ESSAI005|warning|450|-2|0|null
+a qc:latency:ESSAI006|ESSAI006|warning|500|100|0|null
+a decipede:tilt:ESSAI001|ESSAI001|warning|90000|-2|0|null

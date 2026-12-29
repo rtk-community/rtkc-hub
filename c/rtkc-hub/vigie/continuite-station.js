@@ -4,6 +4,7 @@
   "use strict";
   var etats = ["ok", "fige", "silence", "pertes", "retard", "irregulier", "degrade",
     "invalide", "inconnu", "mesure", "attente", "horloge"];
+  var TONS = { ok: ["✓", "ok"], alerte: ["!", "warn"], arret: ["×", "err"], inconnu: ["?", "mut"] };
 
   function ageDe(d, date, age) {
     return Date.parse(d.at) - Date.parse(date) + age;
@@ -15,7 +16,7 @@
     if (!x || !recente(d, x.at, age, 25000) || !etats.includes(x.etat)) { return "inconnu"; }
     if (x.etat === "ok" && (!Number.isSafeInteger(x.recues) || x.recues <= 0)) { return "inconnu"; }
     // Une base lente et saine reste verte entre deux corrections. L'attente normale dure au plus 75 s :
-    // au-delà, son début remonte à une réception saine.
+    // au-delà, son début remonte à une réception saine. Même règle que mh_interne_reception_de (src/interne_faits.c).
     if (x.etat === "attente" && Date.parse(x.at) - x.depuis * 1000 > 75000) { return "ok"; }
     return d.clock_shift && x.etat === "retard" ? "horloge" : x.etat;
   }
@@ -28,113 +29,71 @@
     }
     return suivi;
   }
-  function diagnostic(d, live, lg, age) {
+  // Ce que le hub voit de cette base (src/interne_faits.c, mh_interne_constater) : un fait, jamais une cause. La cause vient
+  // du hub elle aussi, avec les mots de causes.js. {{depuis}} : la date où cet état a commencé.
+  var CONSTATS = {
+    recepteur_muet: ["Le récepteur n’envoie plus rien à la Station.", "The receiver no longer sends anything to the Station."],
+    demarrage: ["Le Hub vient de redémarrer. Attendez deux à trois minutes que les bases se reconnectent.", "The Hub just restarted. Allow two to three minutes for bases to reconnect."],
+    caster: ["Le caster du Hub ne répond pas. Vérifiez son état dans Système → Serveur.", "The Hub caster is not responding. Check System → Server."],
+    jamais: ["Aucune correction enregistrée pour cette base. Reliez la Station dans Bases → Appairages ou configurez sa sortie NTRIP.",
+      "No corrections recorded for this base. Pair the Station under Bases → Pairing or set up its NTRIP output."],
+    source_absente: ["La base n’envoie plus de corrections à ce Hub.", "The base is no longer sending corrections to this Hub."],
+    horloge: ["Les dates des corrections et celle du Hub ne concordent pas.", "Correction times and the Hub time disagree."],
+    premiere: ["Première mesure en cours, attendez une minute.", "First measurement in progress, allow one minute."],
+    non_lue: ["La base diffuse, mais la réception est inconnue. Vérifiez le contrôle qualité dans Système → Serveur.",
+      "The base is streaming but reception is unknown. Check quality control under System → Server."],
+    inconnue: ["Réception inconnue. Vérifiez le suivi du Hub.", "Reception unknown. Check Hub monitoring."],
+    mesure: ["Mesure de la cadence en cours.", "Measuring the correction rate."],
+    attente: ["En attente de la prochaine correction à la cadence de cette base.", "Waiting for the next correction at this base’s normal rate."],
+    ok: ["Tout va bien{{depuis}}. Les corrections arrivent à la sortie du caster.", "All clear{{depuis}}. Corrections are arriving at the caster output."],
+    ok_source_inconnue: ["Dernière réception confirmée, état actuel de la source inconnu.", "Last reception confirmed, current source status unknown."],
+    crc: ["Les corrections arrivent, mais les erreurs CRC augmentent.", "Corrections are arriving but CRC errors are increasing."],
+    irregulier: ["La réception est irrégulière{{depuis}}. Aucune correction manquante détectée.", "Reception is irregular{{depuis}}. No missing corrections detected."],
+    fige: ["La base répète les mêmes corrections{{depuis}}. Redémarrez le récepteur, puis la Station si cela continue.",
+      "The base repeats the same corrections{{depuis}}. Restart the receiver, then the Station if the problem persists."],
+    silence: ["Plus aucune correction n’arrive{{depuis}}.", "No corrections have arrived{{depuis}}."],
+    pertes: ["Des corrections manquent{{depuis}}.", "Corrections are missing{{depuis}}."],
+    retard: ["Les corrections arrivent trop tard{{depuis}}.", "Corrections are arriving late{{depuis}}."],
+    invalide: ["Le Hub reçoit des données inutilisables{{depuis}}. Dans la Station, vérifiez le format RTCM 3 et les messages d’observation.",
+      "The Hub is receiving unusable data{{depuis}}. Check the RTCM 3 output format."],
+    degrade: ["Les corrections arrivent avec quelques défauts{{depuis}}.", "Some correction errors were detected{{depuis}}."]
+  };
+  // Une autre panne est ouverte sur cette base : « tout va bien » serait faux.
+  var OK_MAIS = ["Les corrections arrivent à la sortie du caster{{depuis}}.", "Corrections are arriving at the caster output{{depuis}}."];
+  var RECEPTION = ["horloge", "mesure", "attente", "ok", "ok_source_inconnue", "crc", "irregulier", "fige", "silence", "pertes", "retard", "invalide", "degrade"];
+
+  // `d` : le trajet lu par le hub ; `vu` : sa réponse pour cette base (GET /api/v1/ia-interne/causes).
+  function diagnostic(d, vu, lg, age) {
     age = age || 0;
-    function l(fr, en) { return lg === "en" ? en : fr; }
-    var caster = live ? live.caster_up : null;
-    var sources = caster && Array.isArray(live.items) ? live.items.filter(function (x) {
-      return x.mountpoint === d.mountpoint;
-    }) : [];
-    var source = sources.length === 1 ? sources[0].live : null;
-    var r = d.witness && d.witness.hub, code = etat(d, r, age);
-    var m = d.samples && d.samples[0], avant = d.samples && d.samples[1];
+    var C = window.VigieCauses, i = lg === "en" ? 1 : 0;
+    function l(fr, en) { return i ? en : fr; }
+    var m = d.samples && d.samples[0];
     if (!m || !recente(d, m.at, age, 180000)) { m = null; }
-    var joint = m || recente(d, d.last_use, age, 180000);
-    var erreur = m && avant && m.uptime > avant.uptime && recente(d, avant.at, age, 360000) &&
-      Number.isFinite(m.crc) && Number.isFinite(avant.crc) && m.crc > avant.crc;
-    var entree = !m || !Number.isFinite(m.frame) || m.frame < 0 ? "inconnu" :
-      m.frame >= 30 ? (code === "ok" && source === true ? "inconnu" : "arret") : erreur ? "alerte" : "ok";
-    var s = [entree, joint ? "ok" : "inconnu", source === true ? "ok" : "inconnu", "inconnu"];
-    var serveur = false, message;
-    var depuis = r && Number.isFinite(r.depuis) ? l(" depuis le ", " since ") +
-      new Date(r.depuis * 1000).toLocaleString(l("fr-FR", "en-GB")) : "";
-    if (entree === "arret") {
-      var delai = m.frame + Math.max(0, ageDe(d, m.at, age)) / 1000;
-      var duree = delai >= 60 ? Math.floor(delai / 60) + " min" : Math.floor(delai) + " s";
-      s = ["arret", "inconnu", "inconnu", "inconnu"];
-      message = l("Le récepteur n’envoie plus rien depuis ", "No receiver data for ") + duree +
-        l(". Vérifiez son câble USB ou série et son alimentation.", ". Check the USB or serial cable and power.");
-    } else if (d.starting && source !== true && code !== "ok" && code !== "fige") {
-      message = l("Le Hub vient de redémarrer. Attendez deux à trois minutes que les bases se reconnectent.",
-        "The Hub just restarted. Allow two to three minutes for bases to reconnect.");
-    } else if (caster === false) {
-      s[2] = "arret";
-      serveur = true;
-      message = l("Le caster du Hub ne répond pas. Vérifiez son état dans Système → Serveur.",
-        "The Hub caster is not responding. Check System → Server.");
-    } else if (source === false) {
-      if (!joint && d.ever_source === false) {
-        message = l("Aucune correction enregistrée pour cette base. Reliez la Station dans Bases → Appairages ou configurez sa sortie NTRIP.",
-          "No corrections recorded for this base. Pair the Station under Bases → Pairing or set up its NTRIP output.");
-      } else {
-        s[2] = "arret";
-        if (joint) {
-          message = (m && m.output ?
-            l("Une sortie est connectée, peut-être à un autre serveur. ", "An output is connected, possibly to another server. ") :
-            l("La Station communique avec le Hub sans lui envoyer de corrections. ", "The Station contacted the Hub without sending corrections. ")) +
-            l("Dans la Station, ajoutez ou réactivez la sortie NTRIP vers ce Hub avec le point de montage ",
-              "On the Station, add or re-enable the NTRIP output to this Hub using mountpoint ") + d.mountpoint + ".";
-        } else {
-          message = l("La base ne diffuse plus vers ce Hub. Vérifiez la connexion et l’alimentation de la Station.",
-            "The base is no longer streaming to this Hub. Check the Station’s network and power.");
-        }
-      }
-    } else if (code === "horloge") {
-      serveur = true;
-      message = d.clock_shift ? l("L’horloge du Hub semble fausse. Vérifiez sa synchronisation avant de contrôler les Stations.",
-        "The Hub clock appears incorrect. Check clock synchronization before checking Stations.") :
-        l("Les dates des corrections et du Hub ne concordent pas. Vérifiez les deux horloges.",
-          "Correction and Hub times disagree. Check both clocks.");
-    } else if (code === "inconnu" && source === true && (d.starting ||
-        !r && (d.ever_source === false || recente(d, d.first_source, age, 180000)))) {
-      message = l("Première mesure en cours, attendez une minute.", "First measurement in progress, allow one minute.");
-    } else if (code === "inconnu") {
-      serveur = source === true;
-      message = serveur ? l("La base diffuse, mais la réception est inconnue. Vérifiez le contrôle qualité dans Système → Serveur.",
-        "The base is streaming but reception is unknown. Check quality control under System → Server.") :
-        l("Réception inconnue. Vérifiez le suivi du Hub.", "Reception unknown. Check Hub monitoring.");
-    } else if (code === "mesure" || code === "attente") {
-      message = code === "attente" ? l("En attente de la prochaine correction à la cadence de cette base.",
-        "Waiting for the next correction at this base’s normal rate.") :
-        l("Mesure de la cadence en cours.", "Measuring the correction rate.");
-    } else if (code === "ok") {
-      s[3] = "ok";
-      if (erreur) {
-        message = l("Les corrections arrivent, mais les erreurs CRC augmentent. Vérifiez le câble du récepteur.",
-          "Corrections are arriving but CRC errors are increasing. Check the receiver cable.");
-      } else if (source !== true) {
-        message = l("Dernière réception confirmée, état actuel de la source inconnu.",
-          "Last reception confirmed, current source status unknown.");
-      } else {
-        message = l("Tout va bien", "All clear") + depuis + l(". Les corrections arrivent à la sortie du caster.",
-          ". Corrections are arriving at the caster output.");
-      }
-    } else {
-      var alertes = {
-        fige: [l("La base répète les mêmes corrections", "The base repeats the same corrections"),
-          l("Redémarrez le récepteur, puis la Station si cela continue.", "Restart the receiver, then the Station if the problem persists.")],
-        silence: [l("Plus aucune correction n’arrive", "No corrections have arrived"),
-          l("Vérifiez que la Station est allumée et connectée.", "Check Station power and connectivity.")],
-        pertes: [l("Des corrections manquent", "Corrections are missing"),
-          l("Vérifiez la connexion Internet de la Station (Wi-Fi, 4G ou câble réseau).", "Check the Station’s internet connection.")],
-        retard: [l("Les corrections arrivent trop tard", "Corrections are arriving late"),
-          l("Contrôlez la connexion de la Station et les horloges.", "Check connectivity and clocks.")],
-        irregulier: [l("La réception est irrégulière", "Reception is irregular"),
-          l("Aucune correction manquante détectée.", "No missing corrections detected.")],
-        invalide: [l("Le Hub reçoit des données inutilisables", "The Hub is receiving unusable data"),
-          l("Dans la Station, vérifiez le format RTCM 3 et les messages d’observation.", "Check the RTCM 3 output format.")],
-        degrade: [l("Les corrections arrivent avec quelques défauts", "Some correction errors were detected"),
-          l("Si cela persiste, vérifiez le câble du récepteur.", "Check the receiver cable if this persists.")]
-      };
-      s[3] = ["fige", "silence", "invalide"].includes(code) ? "arret" : "alerte";
-      message = alertes[code][0] + depuis + ". " + alertes[code][1];
+    var k = vu && Object.prototype.hasOwnProperty.call(CONSTATS, vu.constat) ? vu.constat : "", s = vu && Array.isArray(vu.trajet) ? vu.trajet.slice(0, 4) : [];
+    // La mesure du hub vieillit pendant que la page est ouverte : passé son délai, elle ne dit plus rien.
+    if (RECEPTION.indexOf(k) >= 0 && !(vu.valable_s > 0 && age < vu.valable_s * 1000)) {
+      k = s[2] === "ok" ? (d.starting ? "premiere" : "non_lue") : d.starting ? "demarrage" : "inconnue";
+      s[3] = "inconnu";
     }
-    return { points: [l("Récepteur", "Receiver"), "Station", "Hub", "Rover"].map(function (texte, i) {
-      return { texte: texte, etat: s[i] };
-    }), message: message, serveur: serveur, mesure: m, code: code };
+    var causes = k && vu && C ? (vu.causes || []).filter(function (c) {
+      return C.aDire(c) && !(k === "demarrage" && c.cause === "hub_redemarre") && !(k === "jamais" && c.cause === "hors_table");
+    }) : [];
+    var r = d.witness && d.witness.hub, depuis = r && Number.isFinite(r.depuis) && RECEPTION.indexOf(k) >= 0 ? l(" depuis le ", " since ") +
+      new Date(r.depuis * 1000).toLocaleString(l("fr-FR", "en-GB")) : "";
+    var constat = (k === "ok" && causes.length ? OK_MAIS : k ? CONSTATS[k] :
+      ["Le hub n’a pas pu dire si cette base fonctionne. Pour le savoir, réessayez dans une minute.", "The hub could not read the status of this base. To check whether it works, try again in a minute."])[i].replace("{{depuis}}", depuis);
+    if (d.operator === false && ["caster", "non_lue"].indexOf(k) >= 0) {
+      constat = constat.split(". ")[0] + ". " + l("Prévenez les personnes qui gèrent le hub.", "Notify the people who run the hub.");
+    }
+    var lignes = causes.map(function (c, n) { return C.lignes(c, lg, { geste: !n, base: d.mountpoint, role: d.operator === false ? "owner" : "operator" }); });
+    return { points: [l("Récepteur", "Receiver"), "Station", "Hub", "Rover"].map(function (texte, n) {
+      return { texte: texte, etat: TONS[s[n]] ? s[n] : "inconnu" };
+    }), constat: constat, lignes: lignes, message: [constat].concat(lignes.map(function (v) {
+      return v.map(function (x) { return x[0] + C.deux(lg) + x[1]; }).join(" ");
+    })).join(" ").replace(/\u00a0/g, " "), serveur: d.operator !== false && ["caster", "horloge", "non_lue"].indexOf(k) >= 0, mesure: m, code: k };
   }
 
-  function afficher(zone, d, live, lg, age) {
+  function afficher(zone, d, vu, lg, age) {
     function l(fr, en) { return lg === "en" ? en : fr; }
     function date(t) { return Number.isFinite(Date.parse(t)) ? new Date(t).toLocaleString(l("fr-FR", "en-GB")) : "—"; }
     function nb(x) { return Number.isFinite(x) ? String(x) : "—"; }
@@ -144,7 +103,7 @@
       parent.appendChild(el);
       return el;
     }
-    var v = diagnostic(d, live, lg, age);
+    var v = diagnostic(d, vu, lg, age);
     var bande = zone.querySelector("[data-etapes]"), pli = zone.querySelector("details");
     if (!bande) {
       zone.replaceChildren();
@@ -152,6 +111,7 @@
       bande.setAttribute("data-etapes", "");
       bande.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap";
       ajouter(zone, "p");
+      ajouter(zone, "div").setAttribute("data-causes", "");
       pli = ajouter(zone, "details");
       ajouter(pli, "summary", l("Détail de la réception", "Reception details")).style.cursor = "pointer";
       ajouter(pli, "div");
@@ -159,16 +119,29 @@
     bande.replaceChildren();
     v.points.forEach(function (p, i) {
       if (i) { ajouter(bande, "span", "→"); }
-      var ton = { ok: ["✓", "ok"], alerte: ["!", "warn"], arret: ["×", "err"], inconnu: ["?", "mut"] }[p.etat];
+      var ton = TONS[p.etat];
       ajouter(bande, "strong", ton[0] + " " + p.texte).style.color = "var(--" + ton[1] + ")";
     });
     var texte = zone.querySelector("p");
     if (!texte.firstChild) { texte.appendChild(document.createTextNode("")); }
-    texte.firstChild.nodeValue = v.message;
+    texte.firstChild.nodeValue = v.constat;
     var lien = texte.querySelector("a");
     if (v.serveur && !lien) {
       ajouter(texte, "a", l(" Ouvrir Serveur", " Open Server")).href = "serveur.html";
     } else if (!v.serveur && lien) { lien.remove(); }
+    // La cause trouvée par le hub, ce qui la montre, ce qui manque, et quoi faire d'abord ; puis les autres pannes de la base.
+    var causes = zone.querySelector("[data-causes]");
+    causes.replaceChildren();
+    v.lignes.forEach(function (c, n) {
+      var bloc = ajouter(causes, "div");
+      bloc.style.cssText = "margin:0 0 12px;font-size:14px;line-height:1.55;overflow-wrap:anywhere";
+      if (n) { ajouter(bloc, "div", window.VigieCauses.aussi(lg)).style.color = "var(--mut)"; }
+      c.forEach(function (x) {
+        var p = ajouter(bloc, "div");
+        ajouter(p, "strong", x[0] + window.VigieCauses.deux(lg));
+        p.appendChild(document.createTextNode(x[1]));
+      });
+    });
     var lignes = pli.querySelector("div");
     lignes.replaceChildren();
     function ligne(titre, valeur) {
@@ -211,15 +184,15 @@
       if (!document.hidden) {
         var debut = initial ? serie.depart : Date.now(), code = encodeURIComponent(mp);
         try {
-          var rep = initial ? [serie.trajet, serie.live] : await Promise.all([api("/api/v1/bases/" + code + "/receivers?continuity=true"),
-            api("/api/v1/bases-live?mountpoints=" + code).catch(function () { return null; })]);
+          var rep = initial ? [serie.trajet, serie.causes] : await Promise.all([api("/api/v1/bases/" + code + "/receivers?continuity=true"),
+            api("/api/v1/ia-interne/causes?mountpoint=" + code).catch(function () { return null; })]);
           if (!visible()) { return; }
-          var d = rep[0];
+          var d = rep[0], vu = rep[1] && Array.isArray(rep[1].items) ? rep[1].items.filter(function (x) { return x.mountpoint === mp; })[0] : null;
           if (!d || d.mountpoint !== mp || !Number.isFinite(Date.parse(d.at)) || d.operator !== staff ||
               Date.now() - debut > (initial ? 15000 : 5000)) { throw new Error(); }
           if (!initial) {
             serie.trajet = d;
-            serie.live = rep[1];
+            serie.causes = rep[1];
             serie.depart = debut;
           }
           clearTimeout(expiration);
@@ -227,9 +200,9 @@
             if (!visible()) { return; }
             var age = Math.max(0, Date.now() - debut), limite = 15000;
             if (age >= limite) { zone.textContent = lg === "en" ? "Reading expired." : "Mesure périmée."; return; }
-            var r = d.witness && d.witness.hub, fin = r && 25000 - ageDe(d, r.at, 0);
+            var fin = vu && vu.valable_s > 0 ? vu.valable_s * 1000 : 0;
             if (fin > age) { limite = Math.min(limite, fin); }
-            afficher(zone, d, rep[1], lg, age);
+            afficher(zone, d, vu, lg, age);
             expiration = setTimeout(rendre, limite - age);
           }
           rendre();

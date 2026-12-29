@@ -124,7 +124,7 @@
   // par vigie/messages.js ; sans code, code inconnu ou catalogue absent : le texte du hub.
   function raison(w, l) {
     var M = window.VigieMessages, x = w.summary || "";
-    return M && w.summary_code ? M.texte(x, w.summary_code, w.summary_params, l) : x;
+    return window.VigieCauses.sansCause(M && w.summary_code ? M.texte(x, w.summary_code, w.summary_params, l) : x);
   }
   // Bases « ne peut pas juger » : ni conformes ni en anomalie ; bloc absent s'il n'y en a aucune.
   function incertaines(t, d, l) {
@@ -483,7 +483,7 @@
     var detail=!o?"":'<div class="dt"><dl>'+infos.map(function(i){
       return '<div><dt>'+i[0]+'</dt><dd>'+i[1]+'</dd></div>';
     }).join("")+'</dl>'+
-      x.a.slice(0,12).map(function(a){return '<p>'+esc(a.message)+'</p>';}).join("")+
+      x.a.slice(0,12).map(function(a){return '<p>'+esc(window.VigieCauses.sansCause(a.message))+'</p>';}).join("")+
       '<div class="aa"><a class="lb" href="base.html#'+encodeURIComponent(m)+'">'+tr("Ouvrir la fiche","Open details")+'</a>'+
       (op?plus.map(function(a){return action(a,x);}).join("")+action("prevenir",x):"")+'</div></div>';
     if (k==="muet") {

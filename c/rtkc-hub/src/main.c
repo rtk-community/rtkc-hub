@@ -131,6 +131,7 @@ int main(int argc, char **argv)
 	}
 	if (atexit(mh_help_free) != 0)
 		mh_warn("atexit refusé : pages d'aide non libérées à la sortie");
+	mh_fiches_charger(&app.cfg); /* fiches d'incident : le hub démarre sans */
 	app.db = mh_db_pool_open(app.cfg.database_url, app.cfg.db_pool);
 	if (!app.db) {
 		mh_config_free(&app.cfg);

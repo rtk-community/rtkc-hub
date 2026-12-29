@@ -7,9 +7,9 @@
 // sur la page « Statistiques »). Les messages des alertes sont écrits par le
 // hub, en français.
 //
-// Partie ajoutée : la fenêtre « Réglages des notifications » (champs et boutons), les filtres par niveau et par texte (affichés dès que la liste
+// Partie ajoutée : le lien « Voir par panne » vers la page « À faire », la fenêtre « Réglages des notifications » (champs et boutons), les filtres par niveau et par texte (affichés dès que la liste
 // dépasse 10 alertes) et les données jointes aux alertes (affichées seulement quand une alerte en a).
-// Les filtres sont au-dessus de la liste, dans la grille de base (bloc <!-- vigie:ajouts-haut -->,
+// Le lien et les filtres sont au-dessus de la liste, dans la grille de base (bloc <!-- vigie:ajouts-haut -->,
 // décision du propriétaire du 16/12/2026, quatrième amendement du protocole de comparaison) ; les données
 // jointes sont dans la partie ajoutée, après les panneaux de base (<!-- vigie:ajouts -->).
 /* global Vigie, VA */
@@ -25,7 +25,7 @@
       reglages: "Réglages des notifications", encours: "En cours", acquittees: "Acquittées", resolues: "Résolues, 7 jours",
       canaux: "Canaux de notification", courriel: "Courriel", telegram: "Telegram", webhook: "Webhook", nonRegle: "non réglé",
       francais: "Les messages des alertes restent en français, quelle que soit la langue de la page.",
-      acquitter: "Acquitter", serveur: "serveur du hub",
+      acquitter: "Acquitter", serveur: "serveur du hub", parPanne: "Voir par panne, le plus urgent d’abord",
       pasAcquittee: "Pas encore acquittée",
       prevenu: function (l) { return "Prévenu par : " + l; }, personne: "—", echecEnvoi: "échec",
       canauxEnvoi: { email: "courriel", telegram: "Telegram", webhook: "webhook" },
@@ -56,7 +56,7 @@
       reglages: "Notification settings", encours: "Ongoing", acquittees: "Acknowledged", resolues: "Resolved, 7 days",
       canaux: "Notification channels", courriel: "Email", telegram: "Telegram", webhook: "Webhook", nonRegle: "not set",
       francais: "Alert messages stay in French, whatever the page language.",
-      acquitter: "Acknowledge", serveur: "hub server",
+      acquitter: "Acknowledge", serveur: "hub server", parPanne: "View by failure, most urgent first",
       pasAcquittee: "Not acknowledged yet",
       prevenu: function (l) { return "Notified by: " + l; }, personne: "—", echecEnvoi: "failed",
       canauxEnvoi: { email: "email", telegram: "Telegram", webhook: "webhook" },
@@ -153,9 +153,9 @@
     var suivi = etapes.join(" · ");
     return '<div class="al-ligne" style="display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap"><span style="color:' + n[1] +
       ';display:flex;padding-top:2px">' + VA.ico(n[3], 18, n[2], 2) + '</span><div style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px">' +
-      '<span style="font-weight:600;font-size:14.5px">' + esc(fam || a.message) + ' <span style="font-family:' + VA.MONO +
+      '<span style="font-weight:600;font-size:14.5px">' + esc(fam || window.VigieCauses.sansCause(a.message)) + ' <span style="font-family:' + VA.MONO +
       ';font-size:12px;font-weight:400;color:var(--mut)">' + esc(a.key) + "</span></span>" +
-      '<span style="font-size:13.5px;color:var(--ink2)">' + esc(lieu) + (fam ? " · " + esc(a.message) : "") + "</span>" +
+      '<span style="font-size:13.5px;color:var(--ink2)">' + esc(lieu) + (fam ? " · " + esc(window.VigieCauses.sansCause(a.message)) : "") + "</span>" +
       '<span style="font-size:12px;color:var(--mut)">' + suivi + "</span>" +
       (!a.resolved_at && a.mountpoint && String(a.key).indexOf("survey-request:") === 0 ? '<a href="base.html#' + encodeURIComponent(a.mountpoint) +
         '" style="font-size:13px;color:var(--ink);text-decoration:underline">' + REPONDRE[lg === "en" ? "en" : "fr"] + "</a>" : "") + "</div>" +
@@ -206,7 +206,10 @@
       var critiques = L.encours.filter(function (a) { return a.level === "critical"; }).length;
       h += VA.bilan(t.encours + " · " + compte(L.encours) + " · " + t.critique + " · " + VA.nb(critiques, lg), L.encours.length ? "warn" : "");
     }
-    var liste = L[st.vue], corps, ajouts = "", haut = "";
+    // Lien vers « À faire » (a-faire.html), qui range les mêmes alertes par panne : en tête, dès qu'une alerte est ouverte.
+    var parPanne = L.encours && L.encours.length + L.acquittees.length ? '<p id="al-par-panne" class="c12" style="margin:0"><a href="a-faire.html" style="' +
+      'display:inline-flex;align-items:center;min-height:40px;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px">' + t.parPanne + "</a></p>" : "";
+    var liste = L[st.vue], corps, ajouts = "", haut = parPanne;
     st.lignes = [];
     if (!liste) {
       corps = VA.etat("inconnu", t.inconnuT, t.inconnu, { href: "alertes.html", texte: t.reessayer, attrs: " data-reessayer" });
@@ -216,7 +219,7 @@
       var resultat = resultats(liste, d, lg);
       corps = resultat.lignes;
       ajouts = resultat.joints;
-      if (liste.length > FILTRES_DES || st.niveau || st.q) { haut = VA.carte("sliders", t.filtresT, "", filtres(lg, t), "c12", ' id="al-filtres"'); }
+      if (liste.length > FILTRES_DES || st.niveau || st.q) { haut = VA.carte("sliders", t.filtresT, "", parPanne + filtres(lg, t), "c12", ' id="al-filtres"'); }
     }
     var titre = st.vue === "encours" ? t.encours : st.vue === "acquittees" ? t.acquittees : t.resolues;
     var g = VA.carte("bell", titre, compte(liste), corps, "c8");
@@ -229,7 +232,7 @@
       cc = VA.cv(t.courriel, a[0], a[1]) + VA.cv(t.telegram, b[0], b[1]) + VA.cv(t.webhook, w[0], w[1]) + VA.note(t.francais);
     }
     g += VA.carte("sliders", t.canaux, "", cc, "c4");
-    // Fonctions ajoutées : filtres en haut (bloc vigie:ajouts-haut, avant les
+    // Fonctions ajoutées : lien « par panne » et filtres en haut (bloc vigie:ajouts-haut, avant les
     // panneaux de base), données jointes après les panneaux de base (partie ajoutée).
     return (st.msg ? VA.message(st.msg[0], st.msg[1]) : "") + h + '<div class="g">' +
       (haut ? "<!-- vigie:ajouts-haut -->" + haut + "<!-- /vigie:ajouts-haut -->" : "") + g + "</div>" +

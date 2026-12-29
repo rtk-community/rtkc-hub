@@ -265,6 +265,28 @@ critère a manqué. Chaque validation automatique est inscrite au journal et sig
 « validée automatiquement : … » ; **Annuler la validation** (tableau « Décisions des dernières
 24 h ») révoque l'accès de la Station et archive la base créée pour elle.
 
+<a id="base-muette"></a>
+### Base muette
+
+Une base est muette quand le caster ne reçoit plus son flux. Ses rovers n'ont plus de corrections. Dans
+l'ordre :
+
+1. **Une seule base, ou presque toutes ?** Si presque toutes sont muettes ensemble, regardez d'abord le
+   caster et le réseau du serveur : fiche « des rovers ne reçoivent plus de corrections ».
+2. **Le hub vient-il de démarrer ?** Attendez quelques minutes : des alertes s'ouvrent au démarrage et se
+   referment seules.
+3. **Sinon, voyez avec le propriétaire de la Station** : est-elle sous tension ? A-t-elle internet (box,
+   4G) ? Son écran ou sa page locale montre-t-il une erreur ?
+4. **Ne recréez pas la base et ne changez pas son mot de passe** : la Station revient avec ses réglages, et
+   l'alerte se referme seule.
+
+La page **Accueil** liste les bases muettes et leur cause quand les mesures suffisent, « très probable » ou
+« possible ». La page **À faire** et la fiche de la base disent la même, avec ce qui la montre et ce qui manque.
+« Je ne peux pas trancher » : vu du hub, une coupure de courant, une panne d'internet, une sortie NTRIP arrêtée
+et un câble débranché se ressemblent. Le compte rendu de la Station (télémétrie, facultative) les départage en
+partie : allumez-le dans la Station. Pour une base d'un autre caster, en quarantaine ou archivée, le hub le dit :
+la Station n'est pas à dépanner.
+
 ### Cycle de vie
 
 `en validation` → `active` → `dégradée` → `quarantaine` → `archivée`. En quarantaine, la base est
@@ -587,6 +609,13 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
     `ALERT_POSITION_M` (0,05 m).
   - **Seuils et escalade** (hub C) : une page réunit les principaux seuils d'alerte. L'administrateur peut
     y faire prévenir une deuxième personne quand une alerte reste sans réponse (éteint d'origine).
+  - **À faire** (hub C) : les alertes ouvertes rangées en dossiers, une panne par dossier, la plus urgente
+    d'abord, avec le premier geste et la fiche ou le chapitre du manuel qui correspond. La page est faite de
+    règles écrites dans le hub : elle peut se tromper et n'envoie rien à l'extérieur. Elle
+    propose une cause quand les mesures suffisent, avec ses preuves ; sinon elle dit qu'elle ne peut pas trancher.
+    Elle liste aussi ce qu'elle n'a pas pu voir. « J'ai vu » fait la même chose qu'« Acquitter », pour les
+    alertes que le bouton annonce. Un dossier déjà vu reste affiché tant que la panne dure, et redevient « à
+    voir » si une alerte s'aggrave ou s'ouvre.
   - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
     `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**
     (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
@@ -657,6 +686,7 @@ au courriel des alertes. Comme ce lien arrive à l'adresse du compte, **changer 
 courriel** (« Mon compte », « Mes notifications ») demande le **mot de passe actuel** ; un
 administrateur peut toujours la changer pour un autre compte (**Système › Comptes**).
 
+<a id="alertes-de-securite"></a>
 **Alertes de sécurité** (source `securite`) : rafale d'échecs de connexion, identifiant piège
 essayé, administrateur depuis une adresse jamais vue, version de Station publiée, pair WireGuard,
 compte administrateur, démarrage sans connexion ou avec l'administration hors du réseau local,
