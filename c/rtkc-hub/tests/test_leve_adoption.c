@@ -474,6 +474,21 @@ static void textes(void)
 	DIT("est à plus de 10 m de celle", "is more than 10 m away", q.autonome_plan_m = 10.001);
 	DIT("est à 312,40 m de celle", "is 312.40 m away", q.autonome_plan_m = 312.4);
 	DIT("le récepteur seul n'est pas connue", "by the receiver alone is unknown", q.autonome_plan_m = (double)NAN);
+	/* Nom très long : coupé entre deux caractères, et l'avis reste lisible. */
+	for (int i = 0; i < 4; i++) {
+		char nom[160] = "";
+		for (int k = 0; k < i; k++)
+			strcat(nom, "x");
+		while (strlen(nom) < 120)
+			strcat(nom, "é");
+		mh_leve_mesures q = bon();
+		q.antenne = nom;
+		q.antenne_dans_table = MH_LEVE_NON;
+		mh_leve_decision d = mh_leve_controler(&q);
+		json_t *a = mh_leve_avis(&q, &d);
+		CHECK(a && strstr(json_string_value(json_object_get(a, "fr")), "é » n'est pas dans la table"));
+		json_decref(a);
+	}
 	/* Chaque raison a un texte dans chaque langue. */
 	mh_leve_mesures m = bon();
 	for (int r = 0; r < MH_LEVE_N_RAISONS; r++)

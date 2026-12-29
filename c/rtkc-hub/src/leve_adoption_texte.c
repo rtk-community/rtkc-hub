@@ -296,7 +296,11 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 	char v[48], nom[80];
 	size_t a, l;
 	mh_trim_unicode(antenne, strlen(antenne), &a, &l);
-	snprintf(nom, sizeof nom, "%.*s", (int)(l < 60 ? l : 60), antenne + a);
+	/* Un nom trop long est coupé entre deux caractères. */
+	if (l > 60)
+		for (l = 60; l > 0 && ((unsigned char)antenne[a + l] & 0xc0) == 0x80; l--) {
+		}
+	snprintf(nom, sizeof nom, "%.*s", (int)l, antenne + a);
 #define DIRE(fr, anglais) mh_buf_puts(o, en ? anglais : fr)
 	switch (r) {
 	case MH_LEVE_ANTENNE_ABSENTE:
