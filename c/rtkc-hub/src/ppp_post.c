@@ -971,6 +971,8 @@ typedef struct {
 	bool sat_antennes; /* le calcul applique les antennes de satellite : dire celles qui manquent */
 	gc_sat *sat_sans, *sat_sans_pcv;
 	size_t n_sat_sans, n_sat_sans_pcv;
+	size_t n_steps;	   /* pas qui ont une solution */
+	double gap_s;	   /* plus long intervalle entre deux solutions */
 	size_t n_sat_avec; /* --sat-antennas : satellites employés, trouvés dans la table */
 } run_state;
 
@@ -1077,24 +1079,83 @@ static void dire_sats(json_t *sum, const char *cle, const gc_sat *v, size_t n, c
 	mh_buf_free(&noms);
 }
 
+static bool dans_la_fenetre(const post_args *a, ge_epoch t)
+{
+	int64_t w;
+	double tow;
+	ge_epoch_to_gps(t, &w, &tow);
+	double g = (double)w * 604800.0 + tow;
+	return (!a->has_start || g >= a->start) && (!a->has_end || g <= a->end);
+}
+
+/* Flux temps réel : époque à l'heure exacte du pas seulement, on ne sait pas encore si une meilleure vient. */
 static bool keep(run_state *st, ge_epoch t)
 {
 	ge_epoch base = st->has_t0 ? st->t0 : t;
 	st->t0 = base;
 	st->has_t0 = true;
-	int64_t w;
-	double tow;
-	ge_epoch_to_gps(t, &w, &tow);
-	double g = (double)w * 604800.0 + tow;
 	const post_args *a = st->args;
-	bool in_window = (!a->has_start || g >= a->start) && (!a->has_end || g <= a->end);
 	double dec = a->has_dec ? a->dec : 0.0;
-	if (!in_window)
+	if (!dans_la_fenetre(a, t))
 		return false;
 	if (dec <= 0.0)
 		return true;
 	double q = ge_epoch_diff(t, base) / dec;
 	return fabs(q - round(q)) < 1e-6;
+}
+
+/* Fichiers : fenêtre et décimation. Un pas qui a une époque à l'heure exacte garde celle-là, comme toujours ; sinon il
+ * garde la plus proche, à moins d'une demi-seconde (MH_LEVE_HEURE_S, la même tolérance que la règle N). */
+static void garder_epoques(run_state *st, epochs *eps)
+{
+	const post_args *a = st->args;
+	double dec = a->has_dec ? a->dec : 0.0;
+	size_t w = 0;
+	for (size_t i = 0; i < eps->n;) {
+		/* Époques i à j-1 : celles du même pas. */
+		size_t j = i + 1, proche = i;
+		bool exacte = dec <= 0.0;
+		double ecart = INFINITY;
+		if (dec > 0.0) {
+			double rang = round(ge_epoch_diff(eps->v[i].t, st->t0) / dec);
+			for (j = i; j < eps->n; j++) {
+				double dt = ge_epoch_diff(eps->v[j].t, st->t0);
+				if (j > i && (round(dt / dec) > rang || round(dt / dec) < rang))
+					break;
+				if (!dans_la_fenetre(a, eps->v[j].t))
+					continue;
+				exacte = exacte || fabs(dt / dec - rang) < 1e-6;
+				if (fabs(dt - rang * dec) < ecart) {
+					ecart = fabs(dt - rang * dec);
+					proche = j;
+				}
+			}
+		}
+		for (size_t k = i; k < j; k++) {
+			double q = dec > 0.0 ? ge_epoch_diff(eps->v[k].t, st->t0) / dec : 0.0;
+			bool garde = dans_la_fenetre(a, eps->v[k].t) &&
+				     (exacte ? fabs(q - round(q)) < 1e-6 : k == proche && ecart < MH_LEVE_HEURE_S);
+			if (garde)
+				eps->v[w++] = eps->v[k];
+			else
+				ge_epoch_obs_free(&eps->v[k]);
+		}
+		i = j;
+	}
+	eps->n = w;
+}
+
+/* Pas couverts par les solutions, et plus long intervalle entre deux d'entre elles (règle N : N4 et N5 du calcul). */
+static void noter_pas(run_state *st, ge_epoch t)
+{
+	double dec = st->args->has_dec && st->args->dec > 0.0 ? st->args->dec : 0.0;
+	if (st->n_steps) {
+		double dt = ge_epoch_diff(t, st->last.t);
+		st->gap_s = fmax(st->gap_s, dt);
+		if (dec > 0.0 && round(ge_epoch_diff(t, st->t0) / dec) <= round(ge_epoch_diff(st->last.t, st->t0) / dec))
+			return;
+	}
+	st->n_steps++;
 }
 
 static void process(run_state *st, const ge_epoch_obs *e, const ge_sat_provider *prov)
@@ -1107,6 +1168,7 @@ static void process(run_state *st, const ge_epoch_obs *e, const ge_sat_provider 
 	int r = ge_ppp_process(&st->ppp, e, prov, &s, &perr);
 	if (r == GC_OK) {
 		sats_sans_antenne(st, &s);
+		noter_pas(st, s.t);
 		if (s.fixed)
 			st->n_fixed++;
 		if (mh_ppp_solid_fix(&s))
@@ -1362,16 +1424,7 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 		st.has_t0 = true;
 		st.t0 = eps.v[0].t;
 	}
-	{
-		size_t w = 0;
-		for (size_t i = 0; i < eps.n; i++) {
-			if (keep(&st, eps.v[i].t))
-				eps.v[w++] = eps.v[i];
-			else
-				ge_epoch_obs_free(&eps.v[i]);
-		}
-		eps.n = w;
-	}
+	garder_epoques(&st, &eps);
 	if (eps.n == 0 && !streaming_ssr) {
 		snprintf(err, el, "aucune époque dans la fenêtre");
 		goto out;
@@ -1677,8 +1730,11 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 			  : "satellites absents de la table des antennes à cette date, calculés sans correction d'antenne");
 	dire_sats(sum, "satellites_without_variation", st.sat_sans_pcv, st.n_sat_sans_pcv,
 		  "satellites dont une bande n'a pas de variation dans la table des antennes, calculés avec le décalage seul");
-	if (args.sat_antennas)
+	if (args.sat_antennas) {
 		json_object_set_new(sum, "satellites_with_antenna", json_integer((json_int_t)st.n_sat_avec));
+		json_object_set_new(sum, "steps", json_integer((json_int_t)st.n_steps));
+		json_object_set_new(sum, "longest_gap_s", mh_cli_jf(st.gap_s));
+	}
 	json_object_set_new(sum, "ocean_loading", ocean_info ? json_incref(ocean_info) : json_null());
 	if (args.has_pole) {
 		json_t *pa = json_array();

@@ -11,7 +11,7 @@ LEVE_PARTAGE = buf text json chrono ppp_cli ppp_post leve_outils leve_calcul lev
 LEVE_PARTAGE_FICHIERS = $(foreach f,$(LEVE_PARTAGE),src/$(f).c src/$(f).h) src/compat.h src/mh_common.h \
                        src/leve_controle_raisons.def
 LEVE_PARTAGE_CC = gcc-14 clang-18
-ALL_C += tests/leve_seul.c tools/mh_leve_regles.c
+ALL_C += tests/leve_seul.c tests/leve_ciel.c tools/mh_leve_regles.c
 LEVE_PARTAGE_SRC = $(patsubst %,src/%.c,$(LEVE_PARTAGE))
 # Règle N en ligne de commande, pour les scripts de l'épreuve (scripts/leve-absolu/regles.py).
 all: $(B)/mh-leve-regles
@@ -19,8 +19,14 @@ $(B)/mh-leve-regles: tools/mh_leve_regles.c $(LEVE_PARTAGE_SRC) src/leve_control
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(LDHARDEN) $< $(LEVE_PARTAGE_SRC) $(CPORT_SRC) $(GNSS_LIB) -ljansson -lz -lm -o $@
 $(B)/mh-leve-regles-san: tools/mh_leve_regles.c $(LEVE_PARTAGE_SRC) src/leve_controle_raisons.def $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(LEVE_PARTAGE_SRC) $(CPORT_SRC) $(GNSS_LIB_SAN) -ljansson -lz -lm -o $@
+# Ciel fabriqué d'une journée entière : heure de départ et déplacement de l'antenne choisis.
+$(B)/leve-ciel: tests/leve_ciel.c $(GNSS_SIM_LIB_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(LDHARDEN) -Wl,--wrap=ge_sim_world_new $< $(GNSS_SIM_LIB_SRC) \
+	  $(GNSS_LIB) $(HUB_LIBS) -o $@
+$(B)/leve-seul: tests/leve_seul.c $(LEVE_PARTAGE_SRC) src/leve_controle_raisons.def $(HUB_HDR) $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(LDHARDEN) $< $(LEVE_PARTAGE_SRC) $(CPORT_SRC) $(GNSS_LIB) -ljansson -lz -lm -o $@
 # Copiées à part : un en-tête du hub absent de la liste n'y est pas trouvé.
-.PHONY: check-leve-partage
+.PHONY: check-leve-partage essai-leve-journee
 check: check-leve-partage
 check-leve-partage: $(GNSS_LIB) $(B)/mh-ppp $(B)/mh-gnss-sim $(B)/mh-leve-regles
 	@rm -f $(B)/leve-partage/src/*; mkdir -p $(B)/leve-partage/src; cp $(LEVE_PARTAGE_FICHIERS) $(B)/leve-partage/src/
@@ -34,3 +40,7 @@ check-leve-partage: $(GNSS_LIB) $(B)/mh-ppp $(B)/mh-gnss-sim $(B)/mh-leve-regles
 	  $(patsubst %,--seul $(B)/leve-partage/leve-seul-%,$(LEVE_PARTAGE_CC))
 	$(PYTHON) -I tools/essai_leve_regles.py --sim $(B)/mh-gnss-sim --seul $(B)/leve-partage/leve-seul-gcc-14 \
 	  --regles $(B)/mh-leve-regles
+# Journées entières fabriquées (environ deux minutes) : ce que la règle N doit accepter, et ce qu'elle doit voir.
+check-leve-partage: essai-leve-journee
+essai-leve-journee: $(B)/leve-ciel $(B)/leve-seul
+	$(PYTHON) -I tools/essai_leve_journee.py --ciel $(B)/leve-ciel --seul $(B)/leve-seul

@@ -427,6 +427,8 @@ static void faux_calcul(const char *d, const char *systemes, int fix, double dz,
 				"sigma_n", 0.001, "sigma_u", 0.003, "fixed", 1, "fixed_mean_ecef", BX, BY, BZ + mz, "antenna");
 	json_t *s = json_object_get(doc, "summary");
 	json_object_set_new(s, "satellites_with_antenna", json_integer(12));
+	json_object_set_new(s, "steps", json_integer(10));
+	json_object_set_new(s, "longest_gap_s", json_real(7230.0));
 	json_object_set_new(s, "satellites_without_antenna", json_pack("[ss]", "G01", "E05"));
 	char p[256];
 	snprintf(p, sizeof p, "%s/%s.json", d, systemes);
@@ -519,7 +521,7 @@ static void position_retenue_controlee(void)
 	/* Règle N : les deux moitiés du calcul retenu et les mesures s'ajoutent, sans changer le reste. */
 	snprintf(p, sizeof p, "%s/mesures.json", d);
 	f = fopen(p, "w");
-	CHECK(f != nullptr && fputs("{\"measures\": {\"duree_h\": 24.0, \"part_4gal\": 0.5, \"changement\": false}}", f) >= 0 && fclose(f) == 0);
+	CHECK(f != nullptr && fputs("{\"measures\": {\"duree_h\": 24.0, \"epoques\": 40, \"part_4gal\": 0.5, \"changement\": false}}", f) >= 0 && fclose(f) == 0);
 	faux_calcul(d, "G,E", 9, 0.0, 0.0, 16);
 	faux_calcul(d, "G", 9, 0.0, 0.3, 8);
 	faux_calcul(d, "G,E-1", 9, 0.0, 0.0, 16);
@@ -540,6 +542,9 @@ static void position_retenue_controlee(void)
 			: fabs(sqrt(plan * plan + haut * haut) - 0.1) < 1e-6);
 		CHECK(num(json_object_get(n, "duree_h")) == 24 && num(json_object_get(n, "part_4gal")) == 0.5 &&
 		      json_is_false(json_object_get(n, "changement")) && json_is_true(json_object_get(n, "antenne_confirmee")));
+		/* Le calcul retenu dit ce qu'il a fait : 10 pas sur 40, et deux heures sans solution. */
+		CHECK(num(json_object_get(n, "part_calculee")) == 0.25 && num(json_object_get(n, "trou_calcul_h")) == 2 &&
+		      fabs(num(json_object_get(n, "duree_calcul_h")) - 1.0 / 12) < 1e-12);
 		CHECK(!strcmp(json_string_value(json_object_get(n, "jour")), "2026-306") &&
 		      !strcmp(json_string_value(json_object_get(n, "voisine")), "sans_objet") &&
 		      !strcmp(json_string_value(json_object_get(n, "antenne")), jn.antenna));
@@ -609,6 +614,65 @@ static void position_retenue_controlee(void)
 	CHECK(rmdir(d) == 0);
 }
 
+/* Produits du 2 novembre 2026, une ligne tous les quarts d'heure jusqu'à la minute `fin`. */
+static void produit_du_jour(const char *chemin, bool horloges, int fin)
+{
+	FILE *f = fopen(chemin, "w");
+	CHECK(f != nullptr);
+	for (int m = 0; f && m <= fin; m += 15)
+		fprintf(f, horloges ? "AS G01  2026 11 02 %02d %02d  0.0 1 0.1E-03\n" : "*  2026 11  2 %2d %2d  0.0\n", m / 60, m % 60);
+	if (f)
+		fclose(f);
+}
+
+/* Produits plus courts que le levé : laissés de côté et dits ; ceux qui ont été téléchargés sont effacés, pour être repris. */
+static void produits_de_toute_la_periode(void)
+{
+	char d[] = "/tmp/test-survey-XXXXXX", p[200], man[200], sp3[200], clk[200], dsp3[200], dclk[200], manque[128], err[512] = "";
+	CHECK(mkdtemp(d) != nullptr);
+	snprintf(p, sizeof p, "%s/products", d);
+	snprintf(man, sizeof man, "%s/products/manuel", d);
+	CHECK(mkdir(p, 0700) == 0 && mkdir(man, 0700) == 0);
+	snprintf(sp3, sizeof sp3, "%s/products/X2026306.SP3", d);
+	snprintf(clk, sizeof clk, "%s/products/X2026306.CLK", d);
+	snprintf(dsp3, sizeof dsp3, "%s/products/manuel/M_20263060000_ORB.SP3", d);
+	snprintf(dclk, sizeof dclk, "%s/products/manuel/M_20263060000_CLK.CLK", d);
+	setenv("SURVEY_DIR", d, 1);
+	/* Port 1 : rien n'y répond, seuls les fichiers déjà là servent. */
+	static const char *const O[] = {"http://127.0.0.1:1/X{yyyy}{ddd}.SP3"}, *const C[] = {"http://127.0.0.1:1/X{yyyy}{ddd}.CLK"};
+	mh_survey_family f = {"essai", "final", O, 1, C, 1, nullptr, 0};
+	mh_hdate a = {T_2026_11_02 + 3600, 0}, b = {T_2026_11_02 + 23 * 3600, 0}, court = {T_2026_11_02 + 5 * 3600, 0};
+	mh_survey_products out;
+#define CHERCHE(fin) mh_survey_find_products_periode(&f, 1, a, fin, false, &out, manque, sizeof manque, err, sizeof err)
+	CHECK(CHERCHE(b) == 0 && !*manque);
+	produit_du_jour(sp3, false, 1425);
+	produit_du_jour(clk, true, 360);
+	/* Un levé qui finit avant la coupure a tout ce qu'il lui faut. */
+	CHECK(CHERCHE(court) == 1 && out.sp3.n == 1 && out.clk.n == 1);
+	mh_survey_products_free(&out);
+	CHECK(CHERCHE(b) == 0 && strstr(manque, "horloges du jour 2026-306 arrêtées à 06:00"));
+	CHECK(access(clk, F_OK) != 0 && access(sp3, F_OK) == 0);
+	produit_du_jour(clk, true, 1425);
+	CHECK(CHERCHE(b) == 1);
+	mh_survey_products_free(&out);
+	/* Dépôt manuel trop court : gardé, dit, et la recherche continue. */
+	produit_du_jour(dsp3, false, 120);
+	produit_du_jour(dclk, true, 1425);
+	CHECK(CHERCHE(b) == 1 && !strcmp(out.family, "essai"));
+	mh_survey_products_free(&out);
+	setenv("SURVEY_DOWNLOAD", "0", 1);
+	CHECK(CHERCHE(b) == 0 && strstr(manque, "orbites du jour 2026-306 arrêtées à 02:00") && access(dsp3, F_OK) == 0);
+	produit_du_jour(dsp3, false, 1425);
+	CHECK(CHERCHE(b) == 1 && !strcmp(out.family, "dépôt manuel"));
+	mh_survey_products_free(&out);
+	unsetenv("SURVEY_DOWNLOAD");
+	unsetenv("SURVEY_DIR");
+	const char *const restes[] = {sp3, clk, dsp3, dclk};
+	for (size_t i = 0; i < 4; i++)
+		CHECK(unlink(restes[i]) == 0);
+	CHECK(rmdir(man) == 0 && rmdir(p) == 0 && rmdir(d) == 0);
+}
+
 int main(void)
 {
 	mh_log_off();
@@ -617,6 +681,7 @@ int main(void)
 	resultat_assemble();
 	pas_des_solutions();
 	position_retenue_controlee();
+	produits_de_toute_la_periode();
 	constat_f13_produit_gzip_decompresse_sans_borne();
 	options_de_maree();
 	repli_sans_radome_signale();

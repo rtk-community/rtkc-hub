@@ -19,8 +19,9 @@ raison la plus grave décide ; toutes sont dites. Le plan est la distance horizo
 | N1 | antenne vide ou `ADVNULLANTENNA` ; absente de la table ; table sans l'antenne d'aucun satellite employé, ou pas de table | | `antenna_missing` ; `antenna_not_in_table` ; `satellite_antennas_missing` |
 | N2 | antenne, radôme, numéro, hauteur ou récepteur changés pendant les mesures ; antenne déclarée autre que celle annoncée, sans confirmation qu'elle était en place | | `equipment_changed` ; `antenna_differs_from_file` |
 | N3 | jours lus **dans** les orbites, horloges et biais différents des jours mesurés ; produits rapides et finaux mélangés | | `products_other_day` ; `products_mixed` |
-| N4 | durée des mesures | moins de 23 h : `short_session` | moins de 12 h : `too_short` |
-| N5 | plus grand trou, sans le début ni la fin | plus de 2 h : `long_gap` | |
+| N4 | durée : la plus courte de celle des mesures et de celle du calcul retenu | moins de 23 h : `short_session` | moins de 12 h : `too_short` |
+| N4 | part des époques présentes qui ont une solution dans le calcul retenu | | moins de 95 % : `incomplete_solution` |
+| N5 | plus grand trou, dans les mesures ou dans le calcul retenu, sans le début ni la fin | plus de 2 h : `long_gap` | |
 | N6 | époques avec au moins 5 GPS à deux fréquences, code et phase | moins de 95 % : `few_dual_gps` | moins de 80 % : `too_few_dual_gps` |
 | N7 | GPS + Galileo contre GPS seul, positions retenues | plus de 1 cm / 2 cm : `solutions_differ` ; pas de second avis : `no_second_opinion` | plus de 5 cm : `solutions_disagree` |
 | N8 | moyenne fixée contre dernière solution, si la moyenne est retenue | plus de 1 cm / 2 cm : `mean_differs` | plus de 5 cm : `mean_disagrees` |
@@ -69,6 +70,14 @@ jamais. Deux positions exactement égales n'en font pas un non plus : c'est le m
 du lendemain, compris : ce jour-là n'est pas compté. Une date illisible, ou un fichier vide, donne des jours inconnus,
 donc un refus. Des produits sans fichier de biais (IGS) ne sont pas refusés pour cela : il manque alors le second avis. Une
 famille qui ne se lit pas dans le fichier ne prouve pas un mélange.
+
+**Produits entiers** : avant le calcul, le hub vérifie que les orbites, les horloges et les biais de chaque jour vont du
+début à la fin du levé, sans trou de plus de 15 minutes. Sinon il essaie la famille suivante, puis attend : l'état du levé
+dit ce qui manque. Un fichier téléchargé trop court est effacé et repris à l'essai suivant ; un fichier déposé à la main
+n'est jamais effacé. Trente jours après la fin du levé, il échoue avec cette raison.
+
+**Heure des mesures** : une mesure compte si son heure est à moins d'une demi-seconde de celle du pas (30 s), dans la règle
+comme dans le calcul. Quand un pas a une mesure à l'heure exacte, le calcul prend celle-là.
 
 **Antenne** : celle notée au lancement du levé, avant ses mesures ; elle était donc en place. Une base qui diffuse
 `ADVNULLANTENNA` et dont l'antenne réelle est déclarée au hub n'est pas refusée pour cette différence.

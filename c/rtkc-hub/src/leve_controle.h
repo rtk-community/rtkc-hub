@@ -29,6 +29,8 @@
 #define MH_LEVE_DUREE_H 23.0		/* N4 */
 #define MH_LEVE_DUREE_REFUS_H 12.0
 #define MH_LEVE_TROU_H 2.0		/* N5 */
+#define MH_LEVE_PART_CALCULEE 0.95	/* N4 : part des époques présentes qui ont une solution */
+#define MH_LEVE_HEURE_S 0.5		/* écart admis entre l'heure d'une époque et celle de son pas */
 #define MH_LEVE_N_GPS 5			/* N6 : satellites GPS à deux fréquences */
 #define MH_LEVE_PART_GPS 0.95
 #define MH_LEVE_PART_GPS_REFUS 0.80
@@ -41,6 +43,9 @@
 #define MH_LEVE_C_HAUT_M 0.02
 #define MH_LEVE_C_PLAN_MAX_M 0.02
 #define MH_LEVE_C_HAUT_MAX_M 0.03
+/* Produits : trou admis entre deux époques, et aux bords d'une journée (le plus long pas des centres, 15 min, plus une
+ * époque de mesures). */
+#define MH_LEVE_PRODUIT_PAS_S 930.0
 /* Une époque toutes les 30 s (N4 à N6). */
 #define MH_LEVE_PAS_S 30.0
 
@@ -71,6 +76,7 @@ typedef struct {
 	mh_leve_famille famille_orbites, famille_horloges, famille_biais; /* N3 */
 	double epoques;							  /* pour information */
 	double duree_h, trou_h, part_5gps;				  /* N4, N5, N6 */
+	double duree_calcul_h, trou_calcul_h, part_calculee;		  /* N4, N5 : les mêmes, dans le calcul retenu */
 	double part_4gal, ecart_plan_m, ecart_haut_m;			  /* N7 */
 	mh_leve_reponse moyenne_retenue;				  /* N8 */
 	double moyenne_plan_m, moyenne_haut_m;
@@ -84,16 +90,22 @@ typedef struct {
 	/* Hub : levé d'une version qui ne mesurait pas N2 à N6 ni N9. Avec antenne_dans_table à MH_LEVE_SANS_OBJET, il ne
 	 * dit rien non plus de l'antenne. */
 	bool ancien;
+	/* Levé dont les « mesures_n » ne disent rien du calcul lui-même (version de passage) : le reste est jugé, et il est à
+	 * confirmer comme un ancien levé. */
+	bool ancien_calcul;
 } mh_leve_mesures;
 
 mh_leve_mesures mh_leve_mesures_vides(void);
 /* Seuil c employé : celui de *m, à défaut le provisoire ; hors des bornes du protocole, la borne la plus sévère. */
 void mh_leve_seuil_c(const mh_leve_mesures *m, double *plan, double *haut);
+/* Durée (N4) et plus grand trou (N5) jugés : le pire des mesures et du calcul ; NaN si l'un des deux est inconnu. */
+double mh_leve_duree(const mh_leve_mesures *m);
+double mh_leve_trou(const mh_leve_mesures *m);
 mh_leve_decision mh_leve_controler(const mh_leve_mesures *m);
 
 /* ---- Mesures ------------------------------------------------------------------------------------------------- */
 
-/* Époques présentes, une par pas depuis `debut` ; une époque compte à moins d'une demi-seconde du pas. */
+/* Époques présentes, une par pas depuis `debut` ; une époque compte à moins de MH_LEVE_HEURE_S du pas, comme dans `post`. */
 typedef struct {
 	int64_t rang;
 	size_t ordre;
@@ -142,6 +154,9 @@ typedef struct {
 void mh_leve_produit_lire(mh_leve_produit *p, mh_leve_genre genre, const char *texte, size_t n);
 /* *jours et *famille : aucun fichier lu, « sans objet ». */
 void mh_leve_produit_bilan(const mh_leve_produit *p, mh_leve_jours *jours, mh_leve_famille *famille);
+/* Le produit va-t-il de `a` à `b` (secondes depuis 1970) sans trou de plus de MH_LEVE_PRODUIT_PAS_S ? *jusqu_a : la fin de
+ * ce qu'il couvre depuis `a`. */
+NODISCARD bool mh_leve_produit_couvre(mh_leve_genre genre, const char *texte, size_t n, double a, double b, double *jusqu_a);
 /* Ajoute un jour ; au-delà de MH_LEVE_JOURS_MAX, la liste ne peut plus être égale à une autre. */
 void mh_leve_jours_ajouter(mh_leve_jours *l, int32_t jour);
 /* « 2026-348,2026-349 », ou « inconnu » ; et sa lecture (faux : illisible). */
@@ -172,6 +187,9 @@ bool mh_leve_position_retenue(const mh_leve_position *p, double pos[3], bool *mo
 void mh_leve_ecart(const double a[3], const double b[3], double *plan, double *haut);
 /* N7 à N9. `gps_seul` : le calcul retenu est GPS seul (`g`), sinon GPS + Galileo (`ge`) ; `moitie1` et `moitie2` sont
  * les demi-journées du calcul retenu. Un calcul absent (nullptr ou sans solution) : écart inconnu, jamais nul. */
+/* N4 et N5 dans le calcul retenu : `pas_couverts` et `intervalle_s` sont « steps » et « longest_gap_s » de `post` (NaN :
+ * inconnu), `pas_s` le pas compté (0 : 30 s), `epoques` les époques présentes dans les mesures. */
+void mh_leve_calcul_bilan(double pas_couverts, double intervalle_s, double pas_s, double epoques, mh_leve_mesures *m);
 void mh_leve_ecarts(const mh_leve_position *ge, const mh_leve_position *g, bool gps_seul, const mh_leve_position *moitie1,
 		    const mh_leve_position *moitie2, mh_leve_mesures *m);
 

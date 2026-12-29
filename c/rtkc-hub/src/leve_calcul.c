@@ -1043,10 +1043,11 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 		oom |= mh_paths_push(&a, "--antenna") != 0 || mh_paths_push(&a, inp->antenna) != 0;
 	/* Base plus lente que 30 s : une époque par pas, comme la durée utile. Pas moyen d'une base qui change de cadence :
 	 * 30 s, et la durée est alors sous-estimée. */
-	double pas;
+	double pas = 0.0, compte_s = 0.0;
 	if (num(at(gps_seul ? g : ge, "step_s"), &pas) && pas > MH_LEVE_PAS_S && fabs(remainder(pas, MH_LEVE_PAS_S)) < 1e-6) {
 		mh_buf t;
 		mh_buf_init(&t, 0);
+		compte_s = pas;
 		mh_f64_display(pas, &t);
 		oom |= mh_buf_failed(&t) || mh_paths_push(&a, "--pas") != 0 || mh_paths_push(&a, t.data) != 0;
 		mh_buf_free(&t);
@@ -1063,6 +1064,11 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	m.antenne = inp->antenna;
 	m.antenne_confirmee = inp->antenne_confirmee;
 	m.voisine = inp->voisine;
+	/* Époques réellement calculées, par le calcul retenu. */
+	double couverts = NAN, intervalle = NAN;
+	(void)!num(at(gps_seul ? g : ge, "steps"), &couverts);
+	(void)!num(at(gps_seul ? g : ge, "longest_gap_s"), &intervalle);
+	mh_leve_calcul_bilan(couverts, intervalle, compte_s, m.epoques, &m);
 	/* Comptés par le calcul lui-même : il a écarté ceux que la table n'a pas, s'il en reste. */
 	double avec;
 	const json_t *sans = at(gps_seul ? g : ge, "satellites_without_antenna");

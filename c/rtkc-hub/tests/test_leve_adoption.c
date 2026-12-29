@@ -36,8 +36,9 @@ static mh_leve_mesures bon(void)
 	m.changement = m.reglage_differe = m.antenne_confirmee = m.voisine = MH_LEVE_NON;
 	m.jour = m.jour_orbites = m.jour_horloges = m.jour_biais = jours("2026-348");
 	m.famille_orbites = m.famille_horloges = m.famille_biais = MH_LEVE_FINAL;
-	m.duree_h = 24;
-	m.trou_h = 0;
+	m.duree_h = m.duree_calcul_h = 24;
+	m.trou_h = m.trou_calcul_h = 0;
+	m.part_calculee = 1;
 	m.part_5gps = m.part_4gal = 1;
 	m.ecart_plan_m = 0.002;
 	m.ecart_haut_m = 0.004;
@@ -167,6 +168,33 @@ static void n1_a_n6(void)
 	CONFIRMER(MH_LEVE_TROU, q.trou_h = INFINITY);
 	CONFIRMER(MH_LEVE_TROU, q.trou_h = (double)NAN);
 	CONFIRMER(MH_LEVE_TROU, q.trou_h = -1);
+	/* N4 et N5 : le pire des mesures et du calcul, et ce qui manque au calcul. */
+	ACCEPTE(q.duree_calcul_h = 23);
+	CONFIRMER(MH_LEVE_DUREE, q.duree_calcul_h = avant(23));
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_calcul_h = avant(12));
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_calcul_h = (double)NAN);
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_calcul_h = -1);
+	ACCEPTE(q.trou_calcul_h = 2);
+	CONFIRMER(MH_LEVE_TROU, q.trou_calcul_h = apres(2));
+	CONFIRMER(MH_LEVE_TROU, q.trou_calcul_h = (double)NAN);
+	ACCEPTE(q.part_calculee = 0.95);
+	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = avant(0.95));
+	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = 0);
+	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = (double)NAN);
+	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = apres(1));
+	/* Levé qui ne dit rien de son calcul : le reste est jugé, et il n'est jamais accepté sans accord. */
+	CONFIRMER(MH_LEVE_ANCIEN, q.ancien_calcul = true; q.part_calculee = q.duree_calcul_h = q.trou_calcul_h = (double)NAN);
+	mh_leve_mesures c = bon();
+	mh_leve_calcul_bilan(371, 30, 0, 2880, &c);
+	CHECK(fabs(c.duree_calcul_h - 371.0 / 120) < 1e-12 && c.trou_calcul_h <= 0.0 && fabs(c.part_calculee - 371.0 / 2880) < 1e-12);
+	mh_leve_calcul_bilan(700, 7200.4, 60, 720, &c);
+	CHECK(fabs(c.duree_calcul_h - 700.0 / 60) < 1e-12 && fabs(c.trou_calcul_h - 119.0 / 60) < 1e-12);
+	mh_leve_calcul_bilan(2881, 0, 30, 2880, &c);
+	CHECK(c.part_calculee <= 1.0 && c.part_calculee >= 1.0 && c.trou_calcul_h <= 0.0);
+	mh_leve_calcul_bilan((double)NAN, (double)NAN, 30, 2880, &c);
+	CHECK(isnan(c.duree_calcul_h) && isnan(c.trou_calcul_h) && isnan(c.part_calculee));
+	mh_leve_calcul_bilan(10, 30, 30, (double)NAN, &c);
+	CHECK(isnan(c.part_calculee));
 	/* N6 */
 	ACCEPTE(q.part_5gps = 0.95);
 	CONFIRMER(MH_LEVE_GPS, q.part_5gps = avant(0.95));
@@ -264,7 +292,7 @@ static void codes(void)
 {
 	static const char *const ATTENDUS[MH_LEVE_N_RAISONS] = {
 	    "antenna_missing", "antenna_not_in_table", "satellite_antennas_missing", "equipment_changed", "antenna_differs_from_file", "products_other_day",
-	    "products_mixed", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
+	    "products_mixed", "incomplete_solution", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
 	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
 	    "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "sigma_high",
 	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version"};
@@ -312,8 +340,23 @@ static void aller_retour(void)
 	x = mh_leve_mesures_vides();
 	mh_leve_mesures_relire(o, &x);
 	CHECK(x.changement == MH_LEVE_INCONNU && x.famille_biais == MH_LEVE_FAMILLE_INCONNUE);
-	json_decref(o);
 	json_decref(o2);
+	/* Résultat enregistré sans ces clés : ancien, jamais accepté, jamais refusé pour ce seul manque. Clé nulle : refusé. */
+	m.moities_haut_m = 0.005;
+	json_decref(o);
+	o = json_pack("{s:o}", "mesures_n", mh_leve_mesures_json(&m, MH_LEVE_CLES_TOUTES));
+	json_t *mn = json_object_get(o, "mesures_n");
+	r = mh_leve_lire(o);
+	CHECK(rend(r, MH_LEVE_ACCEPTE, MH_LEVE_N_RAISONS));
+	json_object_set_new(mn, "part_calculee", json_null());
+	r = mh_leve_lire(o);
+	CHECK(rend(r, MH_LEVE_REFUSE, MH_LEVE_INCOMPLET));
+	static const char *const NOUVELLES[] = {"part_calculee", "duree_calcul_h", "trou_calcul_h"};
+	for (size_t i = 0; i < sizeof NOUVELLES / sizeof *NOUVELLES; i++)
+		json_object_del(mn, NOUVELLES[i]);
+	r = mh_leve_lire(o);
+	CHECK(rend(r, MH_LEVE_A_CONFIRMER, MH_LEVE_ANCIEN));
+	json_decref(o);
 	/* Texte « cle=valeur ». */
 	mh_leve_mesures t = mh_leve_mesures_vides();
 #define POSER(cle, v) mh_leve_poser(&t, mh_leve_cle(cle, strlen(cle), MH_LEVE_CLES_N), v)
@@ -459,6 +502,12 @@ static void textes(void)
 	DIT("une moitié des mesures ne donne pas de position", "one half of the measurements gives no position", q.moities_plan_m = (double)NAN);
 	DIT("il y a 22,9 h de mesures (attendu : 23 h)", "there are 22.9 h of measurements (expected: 23 h)", q.duree_h = 22.999);
 	DIT("il y a 6,0 h de mesures (limite : 12 h)", "there are 6.0 h of measurements (limit: 12 h)", q.duree_h = 6);
+	DIT("seulement 13,0 h de mesures ont été calculées (attendu : 23 h)", "only 13.0 h of measurements were computed (expected: 23 h)",
+	    q.duree_calcul_h = 13.09);
+	DIT("calcul incomplet : seulement 94,9 % des mesures ont donné une position (limite : 95 %)",
+	    "incomplete computation: only 94.9% of the measurements gave a position (limit: 95%)", q.part_calculee = 0.94999);
+	DIT("rien ne dit quelle part des mesures", "it is not known how much", q.part_calculee = (double)NAN);
+	DIT("il manque 3,0 h", "3.0 h of measurements", q.trou_calcul_h = 3);
 	DIT("la durée des mesures n'est pas connue", "duration of the measurements is unknown", q.duree_h = (double)NAN);
 	DIT("il manque 2,1 h de mesures à la suite (attendu : 2 h au plus)", "2.1 h of measurements are missing in a row", q.trou_h = 2.001);
 	DIT("il manque 5,0 h", "5.0 h of measurements", q.trou_h = 5);

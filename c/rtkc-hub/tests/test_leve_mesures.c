@@ -346,6 +346,41 @@ static void produits(void)
 	CHECK(j.n == 2 && f == MH_LEVE_MELANGE);
 }
 
+/* Un produit va-t-il d'un bout à l'autre de la période ? Trou admis : 15 min et une époque. */
+static void produits_entiers(void)
+{
+	static char t[1 << 16];
+	const double jour = 20801.0 * 86400.0; /* 14 décembre 2026 */
+	for (int g = 0; g < 2; g++)
+		for (int cas = 0; cas < 5; cas++) {
+			/* 0 : entier ; 1 : arrêté à 6 h ; 2 : trou de 30 min à 8 h ; 3 : commence à 1 h ; 4 : sans la dernière demi-heure. */
+			size_t k = 0;
+			for (int q = 0; q < 96; q++) {
+				int m = 15 * q;
+				if ((cas == 1 && m > 360) || (cas == 2 && (m == 480 || m == 495)) || (cas == 3 && m < 60) || (cas == 4 && m > 1410))
+					continue;
+				k += (size_t)snprintf(t + k, sizeof t - k, g ? "AS G01  2026 12 14 %02d %02d  0.0 1 0.1E-03\n" : "*  2026 12 14 %2d %2d  0.0\n", m / 60, m % 60);
+			}
+			double fin = 0.0;
+			mh_leve_genre genre = g ? MH_LEVE_CLK : MH_LEVE_SP3;
+			CHECK(mh_leve_produit_couvre(genre, t, k, jour, jour + 86400.0, &fin) == (cas == 0));
+			if (cas == 1)
+				CHECK(fabs(fin - jour - 21600.0) < 1e-6);
+			/* Seule la période du levé compte. */
+			CHECK(mh_leve_produit_couvre(genre, t, k, jour + 3600.0, jour + 21600.0, &fin));
+			CHECK(mh_leve_produit_couvre(genre, t, k, jour + 43200.0, jour + 84600.0, &fin) == (cas != 1));
+			CHECK(mh_leve_produit_couvre(genre, t, k, jour + 43200.0, jour + 43300.0, &fin) == (cas != 1));
+		}
+	double fin;
+	const char *b = OSB("2026:348:00000", "2026:349:00000"), *c = OSB("2026:348:00000", "2026:348:43200") OSB("2026:348:43200", "2026:349:00000"),
+		   *d = OSB("2026:348:00000", "2026:348:43200");
+	CHECK(mh_leve_produit_couvre(MH_LEVE_BIA, b, strlen(b), jour, jour + 86400.0, &fin));
+	CHECK(mh_leve_produit_couvre(MH_LEVE_BIA, c, strlen(c), jour, jour + 86400.0, &fin));
+	CHECK(!mh_leve_produit_couvre(MH_LEVE_BIA, d, strlen(d), jour, jour + 86400.0, &fin));
+	CHECK(!mh_leve_produit_couvre(MH_LEVE_SP3, "", 0, jour, jour + 60.0, &fin) && !(fin > jour));
+	CHECK(!mh_leve_produit_couvre(MH_LEVE_SP3, "*  2026 13 14 0 0 0.0\n", 23, jour, jour + 60.0, &fin));
+}
+
 /* ---- antennes ---- */
 
 static void bloc(char *o, size_t cap, const char *type, const char *bandes)
@@ -458,6 +493,7 @@ int main(void)
 	materiel();
 	materiel_rtcm();
 	produits();
+	produits_entiers();
 	antennes();
 	ecarts();
 	printf("mesures de la règle N : %d contrôles, %d échec(s)\n", checks, failures);

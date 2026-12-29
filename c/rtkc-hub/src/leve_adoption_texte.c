@@ -18,6 +18,7 @@ typedef enum { TEXTE, REPONSE, JOURS, FAMILLE, NOMBRE, ENTIER } genre;
 #define N MH_LEVE_CLES_N
 #define M MH_LEVE_CLES_MESURES
 #define E MH_LEVE_CLES_ECARTS
+#define C MH_LEVE_CLES_CALCUL
 static const struct {
 	const char *nom;
 	genre genre;
@@ -59,10 +60,14 @@ static const struct {
     CLE(etalonnage_l2, REPONSE, N | M),
     CLE(voisine, REPONSE, N),
     CLE(autonome_plan_m, NOMBRE, N | E),
+    CLE(duree_calcul_h, NOMBRE, N | C),
+    CLE(trou_calcul_h, NOMBRE, N | C),
+    CLE(part_calculee, NOMBRE, N | C),
 };
 #undef N
 #undef M
 #undef E
+#undef C
 #undef CLE
 #define N_CLES (sizeof CLES / sizeof *CLES)
 #define SANS_OBJET "sans_objet"
@@ -227,8 +232,11 @@ mh_leve_mesures mh_leve_lire(const json_t *result)
 {
 	mh_leve_mesures m = mh_leve_mesures_vides();
 	const json_t *n = json_object_get(result, "mesures_n");
-	if (json_is_object(n))
+	if (json_is_object(n)) {
 		mh_leve_mesures_relire(n, &m);
+		/* Clé absente, et non pas nulle : levé d'une version qui ne la connaissait pas. */
+		m.ancien_calcul = !json_object_get(n, "part_calculee");
+	}
 	else
 		lire_ancien(result, &m);
 	const json_t *f = json_object_get(result, "fixed"), *s = json_object_get(result, "solutions");
@@ -337,28 +345,47 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 	case MH_LEVE_PRODUITS_FAMILLES:
 		DIRE("des produits rapides et des produits finaux ont été mélangés", "rapid and final products were mixed");
 		break;
+	case MH_LEVE_INCOMPLET:
+		if (!(m->part_calculee >= 0.0 && m->part_calculee <= 1.0)) {
+			DIRE("rien ne dit quelle part des mesures a servi au calcul", "it is not known how much of the measurements was used");
+			break;
+		}
+		decimale(m->part_calculee * 100.0, false, en, v);
+		mh_buf_putf(o,
+			    en ? "incomplete computation: only %s%% of the measurements gave a position (limit: %.0f%%)"
+			       : "calcul incomplet : seulement %s %% des mesures ont donné une position (limite : %.0f %%)",
+			    v, 100.0 * MH_LEVE_PART_CALCULEE);
+		break;
 	case MH_LEVE_DUREE_REFUS:
-	case MH_LEVE_DUREE:
-		if (!(m->duree_h >= 0.0) || isinf(m->duree_h)) {
+	case MH_LEVE_DUREE: {
+		double h = mh_leve_duree(m);
+		if (!(h >= 0.0) || isinf(h)) {
 			DIRE("la durée des mesures n'est pas connue", "the duration of the measurements is unknown");
 			break;
 		}
-		decimale(m->duree_h, false, en, v);
-		mh_buf_putf(o, en ? "there are %s h of measurements" : "il y a %s h de mesures", v);
+		decimale(h, false, en, v);
+		/* Calcul plus court que les mesures : le dire, sinon la durée surprend. */
+		mh_buf_putf(o,
+			    h < m->duree_h ? en ? "only %s h of measurements were computed" : "seulement %s h de mesures ont été calculées"
+					   : en ? "there are %s h of measurements" : "il y a %s h de mesures",
+			    v);
 		mh_buf_putf(o, refus ? en ? " (limit: %.0f h)" : " (limite : %.0f h)" : en ? " (expected: %.0f h)" : " (attendu : %.0f h)",
 			    refus ? MH_LEVE_DUREE_REFUS_H : MH_LEVE_DUREE_H);
 		break;
-	case MH_LEVE_TROU:
-		if (!(m->trou_h >= 0.0) || isinf(m->trou_h)) {
+	}
+	case MH_LEVE_TROU: {
+		double trou = mh_leve_trou(m);
+		if (!(trou >= 0.0) || isinf(trou)) {
 			DIRE("rien ne dit s'il manque des mesures", "it is not known whether measurements are missing");
 			break;
 		}
-		decimale(m->trou_h, true, en, v);
+		decimale(trou, true, en, v);
 		mh_buf_putf(o,
 			    en ? "%s h of measurements are missing in a row (expected: %.0f h at most)"
 			       : "il manque %s h de mesures à la suite (attendu : %.0f h au plus)",
 			    v, MH_LEVE_TROU_H);
 		break;
+	}
 	case MH_LEVE_GPS_REFUS:
 	case MH_LEVE_GPS:
 		if (!(m->part_5gps >= 0.0 && m->part_5gps <= 1.0)) {

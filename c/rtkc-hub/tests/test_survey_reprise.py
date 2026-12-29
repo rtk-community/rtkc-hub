@@ -22,6 +22,7 @@ def parcours(service, ppp, simulation, hubctl):
     import random
     import sys
     import tempfile
+    import time
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
     import compare_ginan as cg
@@ -61,17 +62,21 @@ def parcours(service, ppp, simulation, hubctl):
         CREATE TRIGGER arret AFTER UPDATE OF status ON abs_surveys FOR EACH ROW
         WHEN (NEW.id=4 AND NEW.status='computing') EXECUTE FUNCTION annuler_leve();
         """)
-        prog = cg.Prog([str(Path(service).resolve()), 'oracle'])
-        try:
-            env = {'DATABASE_URL': url, 'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': '1',
-                   'SURVEY_DIR': tmp, 'SURVEY_DOWNLOAD': '0'}
-            debut = {'env': env, 'exe': str(Path(ppp).resolve())}
-            assert prog.ask('live_debut ' + cg.hx(json.dumps(debut))) == 'ok'
-            ops = {'ops': [{'op': 'leve'}]}
-            assert prog.ask('live_phase ' + cg.hx(json.dumps(ops))) == 'ok ' + cg.hx('ok')
-            assert prog.ask('live_fin -') == 'ok'
-        finally:
-            assert prog.close() == 0
+
+        def tour(programme=ppp):
+            prog = cg.Prog([str(Path(service).resolve()), 'oracle'])
+            try:
+                env = {'DATABASE_URL': url, 'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': '1',
+                       'SURVEY_DIR': tmp, 'SURVEY_DOWNLOAD': '0'}
+                debut = {'env': env, 'exe': str(Path(programme).resolve())}
+                assert prog.ask('live_debut ' + cg.hx(json.dumps(debut))) == 'ok'
+                ops = {'ops': [{'op': 'leve'}]}
+                assert prog.ask('live_phase ' + cg.hx(json.dumps(ops))) == 'ok ' + cg.hx('ok')
+                assert prog.ask('live_fin -') == 'ok'
+            finally:
+                assert prog.close() == 0
+
+        tour()
         etats = sql("""SELECT status, coalesce(detail,''), result IS NOT NULL, next_try_at IS NULL,
                        computed_at IS NOT NULL FROM abs_surveys ORDER BY id""")
         print(etats)
@@ -107,6 +112,21 @@ def parcours(service, ppp, simulation, hubctl):
         SELECT status FROM abs_surveys WHERE id IN (2,5) ORDER BY id;
         ROLLBACK;
         """) == ['4', 'f', '5', 't', 'failed', 'recording']
+        # Produits qui ne vont pas jusqu'au levé : il attend des produits entiers et le dit ; un mois après, il échoue.
+        horloges = racine / 'products/manuel/COD0OPSFIN_20263040000_01D_30S_CLK.CLK'
+        entieres = horloges.read_text()
+        horloges.write_text(re.sub(r'(?m)^AS \S+ +2026 10 31 (?!09 00).*\n', '', entieres))
+        sql(f"""INSERT INTO abs_surveys(id,mountpoint,starts_at,ends_at,status,file,next_try_at)
+                VALUES (10,'B0',to_timestamp({cl.T0}),to_timestamp({cl.T0 + 599}),'waiting_products','{present}',now())""")
+        tour()
+        # Horloge de la machine d'essai : plus ou moins d'un mois après le jour simulé.
+        vieux = time.time() - cl.T0 > 30 * 86400
+        etat = sql("SELECT status, detail, coalesce(next_try_at > now(), false) FROM abs_surveys WHERE id=10")
+        print(etat)
+        quoi = 'horloges du jour 2026-304 absentes au début du levé'
+        assert etat == ([f'failed|produits incomplets : {quoi}|f'] if vieux
+                        else [f'waiting_products|produits incomplets, attente de produits entiers : {quoi}|t'])
+        horloges.write_text(entieres)
         print('Reprise vérifiée avec le service, le calcul PPP et les produits simulés.')
 
 

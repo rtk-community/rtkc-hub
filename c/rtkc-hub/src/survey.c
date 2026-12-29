@@ -30,6 +30,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "chrono.h"
 #include "http.h"
 #include "log.h"
 #include "ppp_cli.h"
@@ -456,8 +457,45 @@ done:
 	return rc;
 }
 
-int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh_survey_day *days, size_t nd,
-			       bool want_final_only, mh_survey_products *out, char *err, size_t el)
+/* Période à couvrir ; nullptr : aucun contrôle. */
+typedef struct {
+	mh_hdate debut, fin;
+	char *manque;
+	size_t nm;
+} periode;
+
+/* Le produit `f` du jour `d` va-t-il assez loin ? 1, ou 0 (dit dans p->manque) ; -1 et le message. */
+static int couvre(const periode *p, const mh_survey_day *d, mh_leve_genre g, const char *f, char *err, size_t el)
+{
+	static const char *const NOMS[] = {[MH_LEVE_SP3] = "orbites", [MH_LEVE_CLK] = "horloges", [MH_LEVE_BIA] = "biais"};
+	if (!p)
+		return 1;
+	mh_buf t;
+	mh_buf_init(&t, PRODUIT_DECOMPRESSE_MAX);
+	char m[MH_CLI_ERR];
+	if (mh_cli_read(f, &t, m, sizeof m) != 0) {
+		snprintf(err, el, "%s : %s", f, m);
+		mh_buf_free(&t);
+		return -1;
+	}
+	double jour = (double)(mh_days_from_civil(d->year, 1, 1) + (int64_t)d->doy - 1) * 86400.0, jusqu_a = 0.0;
+	double a = (double)p->debut.secs, b = (double)p->fin.secs;
+	a = a > jour ? a : jour;
+	b = b < jour + 86400.0 ? b : jour + 86400.0;
+	bool ok = mh_leve_produit_couvre(g, t.data ? t.data : "", t.len, a, b, &jusqu_a);
+	mh_buf_free(&t);
+	if (!ok) {
+		int h = (int)((jusqu_a - jour) / 60.0);
+		if (jusqu_a > a)
+			snprintf(p->manque, p->nm, "%s du jour %04d-%03u arrêtées à %02d:%02d", NOMS[g], (int)d->year, (unsigned)d->doy, h / 60, h % 60);
+		else
+			snprintf(p->manque, p->nm, "%s du jour %04d-%03u absentes au début du levé", NOMS[g], (int)d->year, (unsigned)d->doy);
+	}
+	return ok;
+}
+
+static int chercher(const mh_survey_family *fams, size_t nf, const mh_survey_day *days, size_t nd, bool want_final_only,
+		    const periode *per, mh_survey_products *out, char *err, size_t el)
 {
 	memset(out, 0, sizeof *out);
 	char *sd = mh_survey_dir();
@@ -478,8 +516,20 @@ int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh
 	int m = mh_survey_manual_products(man, days, nd, out);
 	free(man);
 	if (m == 1) {
-		rc = 1;
-		goto out;
+		/* Dépôt trop court : rien n'est effacé, et la recherche continue. */
+		mh_paths *l[3] = {&out->sp3, &out->clk, &out->bia};
+		bool tous_les_biais = out->bia.n == nd;
+		int c = 1;
+		for (size_t k = 0; k < nd && c == 1; k++)
+			for (int s = 0; s < 3 && c == 1; s++)
+				if (s < 2 || tous_les_biais)
+					c = couvre(per, &days[k], (mh_leve_genre)s, l[s]->v[k], err, el);
+		if (c != 1)
+			mh_survey_products_free(out);
+		if (c != 0) {
+			rc = c;
+			goto out;
+		}
 	}
 	if (m < 0) {
 		mh_cli_ioerr(ENOMEM, err, el);
@@ -527,6 +577,15 @@ int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh
 						mh_survey_products_free(&p);
 						goto out;
 					}
+					if (r == 1 && (r = couvre(per, &days[k], (mh_leve_genre)s, dest, err, el)) == 0) {
+						mh_info("levé : produit trop court, à reprendre : %s (%s)", dest, per->manque);
+						unlink(dest);
+					}
+					if (r < 0) {
+						free(dest);
+						mh_survey_products_free(&p);
+						goto out;
+					}
 					if (r == 1) {
 						if (mh_paths_push(outs[s], dest) != 0) {
 							free(dest);
@@ -553,6 +612,30 @@ int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh
 	rc = 0;
 out:
 	free(pdir);
+	return rc;
+}
+
+int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh_survey_day *days, size_t nd,
+			       bool want_final_only, mh_survey_products *out, char *err, size_t el)
+{
+	return chercher(fams, nf, days, nd, want_final_only, nullptr, out, err, el);
+}
+
+int mh_survey_find_products_periode(const mh_survey_family *fams, size_t nf, mh_hdate debut, mh_hdate fin,
+				    bool want_final_only, mh_survey_products *out, char *manque, size_t nm, char *err, size_t el)
+{
+	size_t nd = 0;
+	mh_survey_day *days = mh_survey_days(debut, fin, &nd);
+	*manque = '\0';
+	if (!days) {
+		mh_cli_ioerr(ENOMEM, err, el);
+		return -1;
+	}
+	if (!fams)
+		fams = mh_survey_families(&nf);
+	periode p = {debut, fin, manque, nm};
+	int rc = chercher(fams, nf, days, nd, want_final_only, &p, out, err, el);
+	free(days);
 	return rc;
 }
 

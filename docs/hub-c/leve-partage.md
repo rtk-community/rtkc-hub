@@ -36,3 +36,40 @@ pas d'antenne dans la table, et rend leurs noms (`satellites_without_antenna`) e
 rien n'est écarté : la règle N refuse le levé, et la commande `mh-ppp survey` s'arrête avec une erreur. Les avertissements
 du levé nomment une fois chaque satellite écarté par l'un de ses calculs (retenu, contrôle, moitiés), et chaque satellite
 dont une bande n'a pas de variation dans la table (`satellites_without_variation`).
+
+## Ajouts à la règle N
+
+Champs, raisons et options ajoutés après la première version de la règle. Rien n'est renommé ni retiré.
+
+Un résultat enregistré qui n'a pas la clé `part_calculee` vient d'une version de passage : il est jugé sur le reste, et
+toujours à confirmer (`older_version`). Une clé présente et nulle, ou une clé non donnée à `mh-leve-regles N`, est
+« inconnue » : la valeur la plus sévère s'applique, jamais `ok`.
+
+### Raisons
+
+| Raison | Contrôle | Verdict | Quand |
+|---|---|---|---|
+| `incomplete_solution` | N4 | refusé | moins de 95 % des époques présentes ont une solution, ou part inconnue |
+
+### Clés de `mesures_n` et de `mh-leve-regles N`
+
+| Clé | Contrôle | Contenu | Inconnue |
+|---|---|---|---|
+| `duree_calcul_h` | N4 | pas couverts par le calcul retenu × 30 s (ou le pas de la base, s'il est plus long) ; la durée jugée est la plus courte avec `duree_h` | `too_short` |
+| `trou_calcul_h` | N5 | plus grand trou entre deux solutions du calcul retenu ; le trou jugé est le plus grand avec `trou_h` | `long_gap` |
+| `part_calculee` | N4 | pas couverts par le calcul retenu ÷ époques présentes, au plus 1 | `incomplete_solution` |
+
+Ces clés forment un groupe à part (`MH_LEVE_CLES_CALCUL`) : les réponses de `MESURES` et d'`ECARTS` ne changent pas, un
+script qui refuse une clé de trop continue de marcher.
+
+### `post --sat-antennas`
+
+Champs ajoutés au résumé :
+
+| Champ | Contenu |
+|---|---|
+| `steps` | pas de `--decimate` qui ont au moins une solution |
+| `longest_gap_s` | plus long intervalle entre deux solutions, en secondes |
+
+`post --decimate` sur des fichiers garde aussi une époque à moins d'une demi-seconde de son pas (`MH_LEVE_HEURE_S`), quand
+ce pas n'a aucune époque à l'heure exacte. Les calculs dont les heures étaient déjà exactes ne changent pas d'un bit.

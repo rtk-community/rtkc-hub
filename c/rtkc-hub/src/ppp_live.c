@@ -3023,25 +3023,25 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 		mh_buf_puts(errm, "enregistrement introuvable");
 		return -1;
 	}
-	size_t nd = 0;
-	mh_survey_day *ds = mh_survey_days(j->starts_at, j->ends_at, &nd);
-	if (!ds && nd) {
-		mh_buf_puts(errm, "mémoire épuisée");
-		return -1;
-	}
 	bool final_only = !strcmp(j->status, "done") && j->products && !strcmp(j->products, "rapid");
 	mh_survey_products p;
-	char err[2048] = "";
-	int fr = l->x.fams ? mh_survey_find_products_in(l->x.fams, l->x.n_fams, ds, nd, final_only, &p, err, sizeof err)
-			   : mh_survey_find_products(ds, nd, final_only, &p, err, sizeof err);
+	char err[2048] = "", manque[128];
+	int fr = mh_survey_find_products_periode(l->x.fams, l->x.n_fams, j->starts_at, j->ends_at, final_only, &p, manque, sizeof manque,
+						 err, sizeof err);
 	if (fr < 0) {
-		free(ds);
 		mh_buf_puts(errm, err);
 		return -1;
 	}
 	if (fr == 0) {
-		free(ds);
+		char court[200];
+		snprintf(court, sizeof court, "produits incomplets, attente de produits entiers : %s", manque);
+		/* Les produits finaux paraissent environ deux semaines après : un mois plus tard, rien ne viendra plus. */
+		if (*manque && !final_only && mh_live_now_ms() / 1000 - j->ends_at.secs > 30 * 86400) {
+			mh_buf_putf(errm, "produits incomplets : %s", manque);
+			return -1;
+		}
 		const char *detail = final_only ? "produits finaux pas encore publiés (résultat rapide affiché)"
+				     : *manque	? court
 						: "produits IGS du jour pas encore publiés (rapides : environ un jour après)";
 		const char *retry = final_only ? "12" : "1";
 		mh_db *db = db_get(l);
@@ -3060,7 +3060,6 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			survey_set(l, j->id, "waiting_products", detail);
 		return 0;
 	}
-	free(ds);
 	if (!final_only) {
 		mh_buf d;
 		mh_buf_init(&d, 0);

@@ -22,7 +22,8 @@
 
 mh_leve_mesures mh_leve_mesures_vides(void)
 {
-	return (mh_leve_mesures){.satellites_ecartes = NAN, .epoques = NAN, .duree_h = NAN, .trou_h = NAN, .part_5gps = NAN, .part_4gal = NAN,
+	return (mh_leve_mesures){.satellites_ecartes = NAN, .epoques = NAN, .duree_h = NAN, .trou_h = NAN, .duree_calcul_h = NAN, .trou_calcul_h = NAN,
+				 .part_calculee = NAN, .part_5gps = NAN, .part_4gal = NAN,
 				 .ecart_plan_m = NAN, .ecart_haut_m = NAN, .moyenne_plan_m = NAN, .moyenne_haut_m = NAN,
 				 .moities_plan_m = NAN, .moities_haut_m = NAN, .c_plan_m = NAN, .c_haut_m = NAN,
 				 .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
@@ -75,6 +76,22 @@ static bool familles_melangees(const mh_leve_mesures *m)
 	return vue[MH_LEVE_MELANGE] || (vue[MH_LEVE_RAPIDE] && vue[MH_LEVE_FINAL]);
 }
 
+/* Le calcul ne se tait pas : durée ou trou inconnu d'un côté, rien ne les remplace, sauf pour un ancien levé. */
+double mh_leve_duree(const mh_leve_mesures *m)
+{
+	if (m->ancien_calcul)
+		return m->duree_h;
+	double court = fmin(m->duree_h, m->duree_calcul_h), longue = fmax(m->duree_h, m->duree_calcul_h);
+	return mesure(m->duree_h) && mesure(m->duree_calcul_h) && !isinf(longue) ? court : (double)NAN;
+}
+
+double mh_leve_trou(const mh_leve_mesures *m)
+{
+	if (m->ancien_calcul)
+		return m->trou_h;
+	return mesure(m->trou_h) && mesure(m->trou_calcul_h) ? fmax(m->trou_h, m->trou_calcul_h) : (double)NAN;
+}
+
 mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 {
 	bool r[MH_LEVE_N_RAISONS] = {false};
@@ -95,12 +112,17 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 		r[MH_LEVE_PRODUITS_JOUR] = autre_jour(&m->jour_orbites, &m->jour) || autre_jour(&m->jour_horloges, &m->jour) ||
 					   autre_jour(&m->jour_biais, &m->jour);
 		r[MH_LEVE_PRODUITS_FAMILLES] = familles_melangees(m);
-		/* N4 */
-		bool duree = mesure(m->duree_h) && !isinf(m->duree_h);
-		r[MH_LEVE_DUREE_REFUS] = !duree || m->duree_h < MH_LEVE_DUREE_REFUS_H;
-		r[MH_LEVE_DUREE] = duree && !r[MH_LEVE_DUREE_REFUS] && m->duree_h < MH_LEVE_DUREE_H;
+		/* N4 : le pire des mesures et du calcul. Ce que le calcul n'a pas fait est dit à part. */
+		double h = mh_leve_duree(m), trou = mh_leve_trou(m);
+		bool duree = mesure(h) && !isinf(h);
+		if (m->ancien_calcul)
+			r[MH_LEVE_ANCIEN] = true;
+		else
+			r[MH_LEVE_INCOMPLET] = !part(m->part_calculee) || m->part_calculee < MH_LEVE_PART_CALCULEE;
+		r[MH_LEVE_DUREE_REFUS] = !duree || h < MH_LEVE_DUREE_REFUS_H;
+		r[MH_LEVE_DUREE] = duree && !r[MH_LEVE_DUREE_REFUS] && h < MH_LEVE_DUREE_H;
 		/* N5 */
-		r[MH_LEVE_TROU] = !mesure(m->trou_h) || m->trou_h > MH_LEVE_TROU_H;
+		r[MH_LEVE_TROU] = !mesure(trou) || trou > MH_LEVE_TROU_H;
 		/* N6 */
 		r[MH_LEVE_GPS_REFUS] = !part(m->part_5gps) || m->part_5gps < MH_LEVE_PART_GPS_REFUS;
 		r[MH_LEVE_GPS] = !r[MH_LEVE_GPS_REFUS] && m->part_5gps < MH_LEVE_PART_GPS;
@@ -189,7 +211,7 @@ int mh_leve_compter(mh_leve_compte *c, const ge_epoch_obs *e)
 {
 	double pas = c->pas_s > 0.0 ? c->pas_s : MH_LEVE_PAS_S;
 	double dt = ge_epoch_diff(e->t, c->debut), q = round(dt / pas);
-	if (!(q >= 0.0 && q < (double)c->max) || !(fabs(dt - q * pas) < 0.5) || e->n_sats == 0)
+	if (!(q >= 0.0 && q < (double)c->max) || !(fabs(dt - q * pas) < MH_LEVE_HEURE_S) || e->n_sats == 0)
 		return 0;
 	size_t gps = 0, galileo = 0;
 	for (size_t i = 0; i < e->n_sats; i++) {
@@ -562,6 +584,43 @@ static bool contient_mot(const char *l, size_t n, const char *mot)
 	return false;
 }
 
+/* Dates d'une ligne de produit : aucune (*nd nul), une époque (SP3, CLK), ou un début et une fin (BIA). Faux : illisible. */
+static bool dates_produit(mh_leve_genre genre, const char *l, size_t ll, double d[2], size_t *nd)
+{
+	bool lisible = true;
+	*nd = 0;
+	if (genre == MH_LEVE_SP3 && commence(l, ll, "* ")) {
+		lisible = date_civile(l + 1, ll - 1, &d[0]);
+		*nd = 1;
+	} else if (genre == MH_LEVE_CLK && commence(l, ll, "AS ")) {
+		lisible = ll > 8 && date_civile(l + 8, ll - 8, &d[0]);
+		*nd = 1;
+	} else if (genre == MH_LEVE_BIA && commence(l, ll, " OSB ")) {
+		size_t q = 35, a, k;
+		for (; *nd < 2 && lisible; (*nd)++)
+			lisible = mh_next_word(l, ll < 64 ? ll : 64, &q, &a, &k) && date_sinex(l + a, k, &d[*nd]);
+	}
+	return lisible;
+}
+
+bool mh_leve_produit_couvre(mh_leve_genre genre, const char *t, size_t n, double a, double b, double *jusqu_a)
+{
+	/* `atteint` : jusqu'où le produit va sans trou. Lignes dans l'ordre du temps, comme dans tout produit. */
+	double atteint = NAN;
+	size_t pos = 0, ll;
+	const char *l;
+	while (ligne_suivante(t, n, &pos, &l, &ll)) {
+		double d[2];
+		size_t nd;
+		if (!dates_produit(genre, l, ll, d, &nd) || !nd || d[nd - 1] < a - MH_LEVE_PRODUIT_PAS_S)
+			continue;
+		if (d[0] <= (isnan(atteint) ? a : atteint) + MH_LEVE_PRODUIT_PAS_S)
+			atteint = fmax(atteint, d[nd - 1]);
+	}
+	*jusqu_a = fmax(atteint, a);
+	return atteint >= b - MH_LEVE_PRODUIT_PAS_S;
+}
+
 void mh_leve_produit_lire(mh_leve_produit *p, mh_leve_genre genre, const char *t, size_t n)
 {
 	double premier = INFINITY, dernier = -INFINITY;
@@ -574,19 +633,8 @@ void mh_leve_produit_lire(mh_leve_produit *p, mh_leve_genre genre, const char *t
 			final = final || contient_mot(l, ll, "final");
 		}
 		double d[2];
-		size_t nd = 0;
-		bool lisible = true;
-		if (genre == MH_LEVE_SP3 && commence(l, ll, "* ")) {
-			lisible = date_civile(l + 1, ll - 1, &d[0]);
-			nd = 1;
-		} else if (genre == MH_LEVE_CLK && commence(l, ll, "AS ")) {
-			lisible = ll > 8 && date_civile(l + 8, ll - 8, &d[0]);
-			nd = 1;
-		} else if (genre == MH_LEVE_BIA && commence(l, ll, " OSB ")) {
-			size_t q = 35, a, k;
-			for (; nd < 2 && lisible; nd++)
-				lisible = mh_next_word(l, ll < 64 ? ll : 64, &q, &a, &k) && date_sinex(l + a, k, &d[nd]);
-		}
+		size_t nd;
+		bool lisible = dates_produit(genre, l, ll, d, &nd);
 		if (!lisible)
 			p->illisible = true;
 		for (size_t i = 0; lisible && i < nd; i++) {
@@ -677,6 +725,14 @@ static void ecart_retenues(const mh_leve_position *a, const mh_leve_position *b,
 	*plan = *haut = NAN;
 	if (mh_leve_position_retenue(a, x, &m) && mh_leve_position_retenue(b, y, &m))
 		mh_leve_ecart(x, y, plan, haut);
+}
+
+void mh_leve_calcul_bilan(double pas_couverts, double intervalle_s, double pas_s, double epoques, mh_leve_mesures *m)
+{
+	double pas = pas_s > 0.0 ? pas_s : MH_LEVE_PAS_S;
+	m->duree_calcul_h = mesure(pas_couverts) ? pas_couverts * pas / 3600.0 : (double)NAN;
+	m->trou_calcul_h = mesure(intervalle_s) ? fmax(round(intervalle_s / pas) - 1.0, 0.0) * pas / 3600.0 : (double)NAN;
+	m->part_calculee = mesure(pas_couverts) && epoques > 0.0 ? fmin(pas_couverts / epoques, 1.0) : (double)NAN;
 }
 
 void mh_leve_ecarts(const mh_leve_position *ge, const mh_leve_position *g, bool gps_seul, const mh_leve_position *moitie1,
