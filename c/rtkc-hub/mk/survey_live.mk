@@ -15,7 +15,7 @@
 #                          sur 127.0.0.1, base PostgreSQL jetable, heure figée ; puis le vrai
 #                          `gnss-ppp live` des deux côtés
 #   make essai-ppp-relance réglages d'une base changés en cours de route, alerte sans solution neuve,
-#                          époque en avance : le service face à un faux caster (127.0.0.1)
+#                          époque en avance, antennes de satellite : le service face à un faux caster (127.0.0.1)
 #   make valgrind-ppp-live essais et comparaison réduite sous valgrind
 #   make fuzz-ppp-live     libFuzzer (flux de corrections SSR reçu)
 LIVE_SRC = src/ppp_live.c
