@@ -25,7 +25,7 @@ const engine = {resources,preflight:control(),id:"vbs-plus", name:"VBS+", usage:
   status_url:"/api/v1/vbs-plus/status", settings_url:"/api/v1/vbs-plus/settings"};
 const catalog = [engine,{id:"near",name:"NEAR",usage:"rtk_near",connected:true,default_enabled:true,enabled:null,recommended:true,
     validation:"base_relay",state:"unavailable",cause:"near_no_base",mountpoints:["NEAR"]},
-  {id:"mrtklib",name:"MRTKLIB",usage:"ppp_ssr",connected:false,validation:"unvalidated",planned_version:"v0.7.20",license:"BSD-2-Clause",role:"ppp_rtk",output:"corrections"},
+  {id:"mrtklib",name:"MRTKLIB",usage:"ppp_ssr",connected:false,validation:"unvalidated",planned_version:"v0.7.21",license:"BSD-2-Clause",role:"ppp_rtk",output:"corrections"},
   {id:"rtklib-ex",name:"RTKLIB-EX",usage:"base_control",connected:false,validation:"unvalidated",planned_version:"v2.5.1",license:"BSD-2-Clause",role:"position_control",output:"positions_and_checks"},
   {id:"vbs",name:"VBS",usage:"rtk_network",connected:false,role:"virtual_station",output:"corrections"},
   {id:"ppp",name:"PPP",usage:"ppp_ssr",connected:false,role:"precise_positioning",output:"corrections"},
@@ -371,7 +371,7 @@ async function verifier(lg) {
   assert.ok(multi.includes(advice)); assert.ok(!cards.includes(advice));
   for (const mount of ["VBSP","OTHER"]) assert.ok(multi.includes(mount));
   // Programmes absents du hub : ni fiche, ni nom, ni promesse ; les moteurs présents mènent à leur page.
-  for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.20","v2.5.1","BSD-2-Clause","Pas encore branché","Not connected yet","Rôle envisagé","Planned role",
+  for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.21","v2.5.1","BSD-2-Clause","Pas encore branché","Not connected yet","Rôle envisagé","Planned role",
     "Sortie prévue","Planned output","Calculé par Ginan","Computed by Ginan"]) assert.ok(!cards.includes(text),text);
   for (const [id,page] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
     const carte=cards.slice(cards.indexOf('data-engine="'+id+'"')).split("</section>")[0];

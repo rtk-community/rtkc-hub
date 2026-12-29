@@ -95,7 +95,7 @@ assert.match(T(h), /\[mut\] Allumé \(réglage\)/);
 assert.match(T(draw({ runtime: { state: "unknown" } }, "en")), /\[mut\] On \(setting\)/);
 // 5. État dit par le lanceur du moteur : en marche sans rover, éteint, en panne et pourquoi, conteneur arrêté.
 const moteur = (state, plus) => Object.assign({ state, age_s: 1, started_at: 1700000000, falls: 0, exit_code: null, cause: null,
-  version: "081071364d6a9316c9919f8f0cae96cf8ee5a2e7", mrtklib: "49b28df4a7d2019eadb3ba56ee4dd2750612a2f1" }, plus);
+  version: "081071364d6a9316c9919f8f0cae96cf8ee5a2e7", mrtklib: "e71ec9f3f24af38b9817aa965d4efd93d9138c6a" }, plus);
 const avec = (engine, plus, lg) => draw(Object.assign({ engine, runtime: { state: "unknown" } }, plus), lg);
 h = avec(moteur("running"));
 assert.match(etat(h), /^\[ok\] En marche, aucun rover/);
