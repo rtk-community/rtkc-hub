@@ -1450,3 +1450,12 @@ index 76d2fa6..5ce2179 100644
 +	ESSAI(essai_usage_normal);
 +	ESSAI(essai_lieux);
 +	ESSAI(essai_clients);
+diff --git a/banc/gel/10-vbs.txt b/banc/gel/10-vbs.txt
+index a406939..723a895 100644
+--- a/banc/gel/10-vbs.txt
++++ b/banc/gel/10-vbs.txt
+@@ -36 +36 @@ $GPGGA,120000.00,4600.0000000,N,00450.4000000,E,4,12,0.90,100.000,M,47.000,M,,*5
+-recv u1 : [DÉLAI, toujours ouverte]
++recv u1 : [EOF]
+@@ -117 +116,0 @@ journal caster.log (lignes triées) :
+-<horodatage> 127.0.0.1:24103 4 Server EOF
