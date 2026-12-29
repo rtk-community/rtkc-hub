@@ -118,7 +118,7 @@ Le hub s'installe sur un **serveur loué ou un PC**, neuf, sous **Debian 13** mi
 
 | | Petit réseau | **Nominale** | **Optimale** |
 | --- | --- | --- | --- |
-| Pour quel réseau | jusqu'à 100 bases | **1 500 bases et 1 500 rovers** | 1 500 bases avec tous les calculs, et de la marge pour grandir |
+| Pour quel réseau | jusqu'à 100 bases | **1 500 bases et 10 000 rovers** | la même taille avec tous les calculs, et de la marge pour grandir |
 | Processeur (x86, 64 bits) | 4 cœurs | **8 cœurs** | **16 cœurs réels** |
 | Mémoire | 8 Go | **32 Go** | **64 Go** |
 | Disque | SSD de 250 Go | **SSD NVMe de 1 To** | **SSD NVMe de 4 To** |
@@ -129,12 +129,14 @@ Pour un simple essai avec quelques bases, 2 cœurs, 4 Go de mémoire et 60 Go de
 
 - **Mesuré** : 100 bases, 100 rovers et 5 utilisateurs, sur une machine simulée de 2 cœurs et 4 Go, au quart de sa
   puissance. Sur cette même petite machine, la limite était entre 300 et 400 Stations ([capacité](docs/exploitation/capacite.md)).
-- **Objectif, pas encore prouvé** : 1 500 bases. Les colonnes nominale et optimale sont calculées ; un essai sur un vrai serveur,
+- **Objectif, pas encore prouvé** : 1 500 bases et 10 000 rovers. Les colonnes nominale et optimale sont calculées ; un essai sur un vrai serveur,
   avec des bases et des rovers simulés, doit les confirmer. Le tableau sera corrigé d'après ses résultats.
 - **Réglages pour 1 500 bases**, dans `.env` : `QC_DETAIL_DAYS=2` (2 jours de mesures de qualité en détail, puis un résumé ;
   tout garder en détail prendrait environ 800 Go en 30 jours) et `HUB_DB_MEMORY=8g` (mémoire de la base de données, 1 Go d'origine).
 - **Archive des flux**, éteinte d'origine : environ 145 Mo par base et par jour, à peu près deux fois moins une fois compressée.
   Pour 1 500 bases, comptez 110 à 220 Go par jour.
+- **Trafic** : environ 14 kbit/s par rover connecté. 10 000 rovers connectés sans arrêt font 140 Mbit/s, soit environ 44 To par
+  mois : vérifiez le quota de votre hébergeur.
 
 ### Installer
 

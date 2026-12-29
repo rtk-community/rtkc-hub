@@ -102,7 +102,7 @@ The hub runs on a **rented server or a PC**, freshly installed with a minimal **
 
 | | Small network | **Nominal** | **Optimal** |
 | --- | --- | --- | --- |
-| Network size | up to 100 bases | **1,500 bases and 1,500 rovers** | 1,500 bases with every computation, and room to grow |
+| Network size | up to 100 bases | **1,500 bases and 10,000 rovers** | the same size with every computation, and room to grow |
 | Processor (64-bit x86) | 4 cores | **8 cores** | **16 physical cores** |
 | Memory | 8 GB | **32 GB** | **64 GB** |
 | Disk | 250 GB SSD | **1 TB NVMe SSD** | **4 TB NVMe SSD** |
@@ -113,12 +113,14 @@ For a simple trial with a few bases, 2 cores, 4 GB of memory and 60 GB of disk a
 
 - **Measured**: 100 bases, 100 rovers and 5 users on a simulated machine with 2 cores and 4 GB, at a quarter of its power.
   On that same small machine, the limit was between 300 and 400 Stations ([capacity](docs/exploitation/capacite.md), in French).
-- **Goal, not proven yet**: 1,500 bases. The nominal and optimal columns are calculated; a trial on a real server, with simulated
+- **Goal, not proven yet**: 1,500 bases and 10,000 rovers. The nominal and optimal columns are calculated; a trial on a real server, with simulated
   bases and rovers, has to confirm them. The table will be corrected from its results.
 - **Settings for 1,500 bases**, in `.env`: `QC_DETAIL_DAYS=2` (2 days of detailed quality measurements, then a summary; keeping
   every detail would take about 800 GB in 30 days) and `HUB_DB_MEMORY=8g` (database memory, 1 GB by default).
 - **Stream archive**, off by default: about 145 MB per base per day, roughly half that once compressed. For 1,500 bases, count
   110 to 220 GB per day.
+- **Traffic**: about 14 kbit/s per connected rover. 10,000 rovers connected all the time make 140 Mbit/s, about 44 TB per month:
+  check your provider's quota.
 
 ### Install
 
