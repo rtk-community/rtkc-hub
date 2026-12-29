@@ -34,7 +34,8 @@ Recommandation du dépôt **si vous voulez aussi Ginan** (calcul de corrections 
 | Démarrage : jusqu'à 50 bases | 8 processeurs virtuels, 16 Go | 160 Go |
 | Réseau régional : jusqu'à 150 bases | 16 processeurs virtuels, 32 Go | 320 Go et un volume pour l'archive |
 
-Sans Ginan, la configuration nominale est de **4 cœurs, 8 Go de mémoire et 250 Go de SSD**, jusqu'à 100 bases :
+Sans Ginan, comptez **4 cœurs, 8 Go et 250 Go de SSD** jusqu'à 100 bases, et **8 cœurs, 32 Go et 500 Go de NVMe** pour 1 000 bases
+(objectif calculé, pas encore prouvé) :
 [README, configuration de la machine](../../README.md#configuration-de-la-machine). Le script crée un
 fichier d'échange (swap) de 2 Go si la machine a moins de 3,5 Go de mémoire, pour la
 compilation.

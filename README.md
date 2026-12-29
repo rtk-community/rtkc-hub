@@ -116,25 +116,25 @@ Le hub s'installe sur un **serveur loué ou un PC**, neuf, sous **Debian 13** mi
 
 ### Configuration de la machine
 
-| | **Nominale** | **Optimale** |
-| --- | --- | --- |
-| Pour quel réseau | jusqu'à 100 bases et une centaine de rovers | jusqu'à 150 bases, avec tous les calculs |
-| Processeur (x86, 64 bits) | **4 cœurs** | **8 cœurs réels**, ou 16 processeurs virtuels chez un hébergeur |
-| Mémoire | **8 Go** | **32 Go** |
-| Disque | **SSD de 250 Go** | **SSD NVMe de 1 To** |
-| Réseau | câble, 100 Mbit/s | câble, 1 Gbit/s |
-| Ce qui tourne | caster, back-office, contrôle qualité, météo ou VBS pour une petite région | la même chose, plus Ginan et 30 jours d'archive des flux |
+| | Petit réseau | **Nominale** | **Optimale** |
+| --- | --- | --- | --- |
+| Pour quel réseau | jusqu'à 100 bases | **1 000 bases et 1 000 rovers** | 1 000 bases avec tous les calculs, et de la marge pour grandir |
+| Processeur (x86, 64 bits) | 4 cœurs | **8 cœurs** | **16 cœurs réels** |
+| Mémoire | 8 Go | **32 Go** | **64 Go** |
+| Disque | SSD de 250 Go | **SSD NVMe de 500 Go** | **SSD NVMe de 2 To** |
+| Réseau | 100 Mbit/s | **1 Gbit/s** | 1 Gbit/s |
+| Ce qui tourne | caster, back-office, contrôle qualité, météo | la même chose | la même chose, plus VBS, contrôle PPP de chaque base, Ginan et 14 jours d'archive des flux |
 
 Pour un simple essai avec quelques bases, 2 cœurs, 4 Go de mémoire et 60 Go de disque suffisent.
 
 - **Mesuré** : 100 bases, 100 rovers et 5 utilisateurs, sur une machine simulée de 2 cœurs et 4 Go, au quart de sa
-  puissance ([capacité](docs/exploitation/capacite.md)). La configuration nominale double cette machine.
-- **Calculé, pas encore essayé** : la configuration optimale et les tailles de disque. Ginan en est la plus grosse part, avec 4 cœurs et
-  8 Go réservés d'origine.
-- **Disque** : les mesures de qualité prennent environ 18 Mo par base et par jour, plus leurs sauvegardes. Au-delà de
-  30 bases, mettez `QC_DETAIL_DAYS=2` dans `.env` : le hub garde 2 jours de détail, puis un résumé. L'archive des flux, éteinte
-  d'origine, ajoute environ 145 Mo par base et par jour, à peu près deux fois moins une fois compressée.
-- **Au-delà de 150 bases**, la taille de la machine n'est pas encore prouvée : avancez par étapes, en surveillant la page Serveur.
+  puissance. Sur cette même petite machine, la limite était entre 300 et 400 Stations ([capacité](docs/exploitation/capacite.md)).
+- **Objectif, pas encore prouvé** : 1 000 bases. Les colonnes nominale et optimale sont calculées ; un essai sur un vrai serveur,
+  avec des bases et des rovers simulés, doit les confirmer. Le tableau sera corrigé d'après ses résultats.
+- **Réglages pour 1 000 bases**, dans `.env` : `QC_DETAIL_DAYS=2` (2 jours de mesures de qualité en détail, puis un résumé ;
+  tout garder en détail prendrait environ 540 Go en 30 jours) et `HUB_DB_MEMORY=8g` (mémoire de la base de données, 1 Go d'origine).
+- **Archive des flux**, éteinte d'origine : environ 145 Mo par base et par jour, à peu près deux fois moins une fois compressée.
+  Pour 1 000 bases, comptez 70 à 145 Go par jour.
 
 ### Installer
 

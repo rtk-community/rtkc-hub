@@ -100,25 +100,25 @@ The hub runs on a **rented server or a PC**, freshly installed with a minimal **
 
 ### Machine configuration
 
-| | **Nominal** | **Optimal** |
-| --- | --- | --- |
-| Network size | up to 100 bases and about a hundred rovers | up to 150 bases, with every computation |
-| Processor (64-bit x86) | **4 cores** | **8 physical cores**, or 16 virtual processors at a hosting provider |
-| Memory | **8 GB** | **32 GB** |
-| Disk | **250 GB SSD** | **1 TB NVMe SSD** |
-| Network | wired, 100 Mbit/s | wired, 1 Gbit/s |
-| What runs | caster, back office, quality control, weather or VBS for a small region | the same, plus Ginan and 30 days of stream archive |
+| | Small network | **Nominal** | **Optimal** |
+| --- | --- | --- | --- |
+| Network size | up to 100 bases | **1,000 bases and 1,000 rovers** | 1,000 bases with every computation, and room to grow |
+| Processor (64-bit x86) | 4 cores | **8 cores** | **16 physical cores** |
+| Memory | 8 GB | **32 GB** | **64 GB** |
+| Disk | 250 GB SSD | **500 GB NVMe SSD** | **2 TB NVMe SSD** |
+| Network | 100 Mbit/s | **1 Gbit/s** | 1 Gbit/s |
+| What runs | caster, back office, quality control, weather | the same | the same, plus VBS, PPP monitoring of every base, Ginan and 14 days of stream archive |
 
 For a simple trial with a few bases, 2 cores, 4 GB of memory and 60 GB of disk are enough.
 
-- **Measured**: 100 bases, 100 rovers and 5 users on a simulated machine with 2 cores and 4 GB, at a quarter of its power
-  ([capacity](docs/exploitation/capacite.md), in French). The nominal configuration doubles that machine.
-- **Calculated, not tried yet**: the optimal configuration and the disk sizes. Ginan takes the largest share, with 4 cores and
-  8 GB set aside by default.
-- **Disk**: quality measurements take about 18 MB per base per day, plus their backups. Above 30 bases, set
-  `QC_DETAIL_DAYS=2` in `.env`: the hub keeps 2 days of detail, then a summary. The stream archive, off by default, adds about
-  145 MB per base per day, roughly half that once compressed.
-- **Above 150 bases**, the machine size is not proven yet: grow step by step and watch the Server page.
+- **Measured**: 100 bases, 100 rovers and 5 users on a simulated machine with 2 cores and 4 GB, at a quarter of its power.
+  On that same small machine, the limit was between 300 and 400 Stations ([capacity](docs/exploitation/capacite.md), in French).
+- **Goal, not proven yet**: 1,000 bases. The nominal and optimal columns are calculated; a trial on a real server, with simulated
+  bases and rovers, has to confirm them. The table will be corrected from its results.
+- **Settings for 1,000 bases**, in `.env`: `QC_DETAIL_DAYS=2` (2 days of detailed quality measurements, then a summary; keeping
+  every detail would take about 540 GB in 30 days) and `HUB_DB_MEMORY=8g` (database memory, 1 GB by default).
+- **Stream archive**, off by default: about 145 MB per base per day, roughly half that once compressed. For 1,000 bases, count
+  70 to 145 GB per day.
 
 ### Install
 
