@@ -48,10 +48,11 @@ static niveau depasse(double plan, double haut, double s_plan, double s_haut)
 	return plan > MH_LEVE_REFUS_M || haut > MH_LEVE_REFUS_M ? TROP : plan > s_plan || haut > s_haut ? AU_DELA : BON;
 }
 
-/* Seuil c hors de ses bornes, ou inconnu : la plus sévère. */
-static double seuil_c(double c, double bas, double haut)
+void mh_leve_seuil_c(const mh_leve_mesures *m, double *plan, double *haut)
 {
-	return c >= bas && c <= haut ? c : bas;
+	double p = isnan(m->c_plan_m) ? MH_LEVE_C_PLAN_M : m->c_plan_m, h = isnan(m->c_haut_m) ? MH_LEVE_C_HAUT_M : m->c_haut_m;
+	*plan = p >= MH_LEVE_PLAN_M && p <= MH_LEVE_C_PLAN_MAX_M ? p : MH_LEVE_PLAN_M;
+	*haut = h >= MH_LEVE_HAUT_M && h <= MH_LEVE_C_HAUT_MAX_M ? h : MH_LEVE_HAUT_M;
 }
 
 static bool jours_egaux(const mh_leve_jours *a, const mh_leve_jours *b)
@@ -105,10 +106,9 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 		r[MH_LEVE_GPS] = !r[MH_LEVE_GPS_REFUS] && m->part_5gps < MH_LEVE_PART_GPS;
 		/* N9 */
 		bool moities = mesure(m->moities_plan_m) && mesure(m->moities_haut_m);
-		niveau n9 = !moities ? BON
-				     : depasse(m->moities_plan_m, m->moities_haut_m,
-					       seuil_c(m->c_plan_m, MH_LEVE_PLAN_M, MH_LEVE_C_PLAN_MAX_M),
-					       seuil_c(m->c_haut_m, MH_LEVE_HAUT_M, MH_LEVE_C_HAUT_MAX_M));
+		double c_plan, c_haut;
+		mh_leve_seuil_c(m, &c_plan, &c_haut);
+		niveau n9 = moities ? depasse(m->moities_plan_m, m->moities_haut_m, c_plan, c_haut) : BON;
 		r[MH_LEVE_MOITIES_REFUS] = n9 == TROP;
 		r[MH_LEVE_MOITIES] = n9 == AU_DELA;
 		r[MH_LEVE_SANS_MOITIE] = !moities;

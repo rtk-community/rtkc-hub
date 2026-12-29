@@ -395,12 +395,14 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 			    MH_LEVE_PLAN_M, MH_LEVE_HAUT_M, refus);
 		break;
 	case MH_LEVE_MOITIES_REFUS:
-	case MH_LEVE_MOITIES:
+	case MH_LEVE_MOITIES: {
+		double c_plan, c_haut;
+		mh_leve_seuil_c(m, &c_plan, &c_haut);
 		ecart_texte(o, "les positions des deux moitiés des mesures s'écartent",
 			    "the positions of the two halves of the measurements differ by", en, m->moities_plan_m, m->moities_haut_m,
-			    m->c_plan_m >= MH_LEVE_PLAN_M ? m->c_plan_m : MH_LEVE_C_PLAN_M,
-			    m->c_haut_m >= MH_LEVE_HAUT_M ? m->c_haut_m : MH_LEVE_C_HAUT_M, refus);
+			    c_plan, c_haut, refus);
 		break;
+	}
 	case MH_LEVE_SANS_MOITIE:
 		DIRE("une moitié des mesures ne donne pas de position : rien ne dit si l'antenne a bougé",
 		     "one half of the measurements gives no position: it is not known whether the antenna moved");

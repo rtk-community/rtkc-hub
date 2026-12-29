@@ -214,6 +214,7 @@ static void n7_a_n13(void)
 	CONFIRMER(MH_LEVE_MOITIES, q.c_plan_m = apres(0.02); q.moities_plan_m = 0.015);
 	CONFIRMER(MH_LEVE_MOITIES, q.c_haut_m = INFINITY; q.moities_haut_m = 0.021);
 	ACCEPTE(q.c_plan_m = 0.001; q.moities_plan_m = 0.01);
+	ACCEPTE(q.c_haut_m = 0.001; q.moities_haut_m = 0.02);
 	/* N10 */
 	SEUILS(sigma_plan_m, sigma_haut_m, 0.01, 0.02, MH_LEVE_SIGMA, MH_LEVE_SIGMA_REFUS);
 	ABSENTS(sigma_plan_m, sigma_haut_m, CONFIRMER, MH_LEVE_SANS_SIGMA);

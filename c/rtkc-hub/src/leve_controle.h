@@ -87,6 +87,8 @@ typedef struct {
 } mh_leve_mesures;
 
 mh_leve_mesures mh_leve_mesures_vides(void);
+/* Seuil c employé : celui de *m, à défaut le provisoire ; hors des bornes du protocole, la borne la plus sévère. */
+void mh_leve_seuil_c(const mh_leve_mesures *m, double *plan, double *haut);
 mh_leve_decision mh_leve_controler(const mh_leve_mesures *m);
 
 /* ---- Mesures ------------------------------------------------------------------------------------------------- */
