@@ -3,7 +3,10 @@
 # Essai du démarrage du caster (deploy/caster/entrypoint.sh) quand generated/ n'a plus de place :
 #   - il démarre avec les derniers fichiers complets, et le journal le dit ;
 #   - un fichier n'est remplacé que par un fichier complet, droits et propriétaire gardés ;
-#   - un premier démarrage sans place est refusé, jamais fait avec des comptes partiels.
+#   - un premier démarrage sans place est refusé, jamais fait avec des comptes partiels ;
+#   - un fichier vide est un reste : refait et annoncé, sans jamais ouvrir l'accès des rovers ;
+#   - un fichier publié par le hub pendant le démarrage n'est jamais recouvert ;
+#   - une configuration du dépôt incomplète ou refusée par le caster ne remplace pas la dernière.
 # Chaque cas est joué avec dash et avec bash --posix, sous l'utilisateur 10001 de l'image, sur un petit
 # tmpfs démonté à la fin. Demande root (sudo -n sinon) pour monter ce tmpfs. Aucun réseau, aucun caster lancé.
 # ENTREE : script essayé (défaut : celui du dépôt).
@@ -41,7 +44,7 @@ demarrer() { # rend le code du démarrage ; « DÉMARRÉ » remplace le programm
   # shellcheck disable=SC2086 # nom du shell et ses options
   setpriv --reuid 10001 --regid 10001 --clear-groups env -i PATH="${chemin:+$chemin:}/usr/bin:/bin" \
     MAPI_PASSWORD="${mdp:-essai}" FRONTAL_SUBNET_PREFIX="${prefixe:-172.31.254}" VBS_ENABLE="${vbs:-0}" \
-    ${limite:+prlimit --fsize="$limite"} $sh "$etc/entree.sh" echo DÉMARRÉ > "$t/journal" 2>&1 || code=$?
+    ${limite:+prlimit --fsize="$limite"} $sh "$etc/entree.sh" ${commande:-echo DÉMARRÉ} > "$t/journal" 2>&1 || code=$?
   return "$code"
 } 2> /dev/null
 demarre() { demarrer && grep -qx DÉMARRÉ "$t/journal"; }
@@ -119,17 +122,30 @@ for sh in dash 'bash --posix'; do
     fi
   done
 
-  nom="$sh, fichier vide voulu"
+  nom="$sh, fichier vide"
   installer
   demarrer
-  : > "$G/blocklist"
-  : > "$G/rover.auth"
-  verifier 'demarre && [ -e "$G/blocklist" ] && [ ! -s "$G/blocklist" ] && [ -e "$G/rover.auth" ] && [ ! -s "$G/rover.auth" ]' 'blocklist et rover.auth vides restent vides'
-  : > "$G/source.auth"
-  verifier 'demarre && [ "$(cat "$G/source.auth")" = admin:admin:essai ]' 'source.auth vide : compte admin seul'
-  : > "$G/source.auth"
-  remplir 0
-  verifier 'demarre && [ ! -s "$G/source.auth" ]' 'source.auth vide, 0 bloc libre : démarre, reste vide'
+  publier
+  vider() { : > "$G/$1"; chown 10001:10001 "$G/$1"; chmod 640 "$G/$1"; }
+  vider blocklist
+  verifier 'demarre && [ "$(cat "$G/blocklist")" = "$(cat "$etc/blocklist")" ] && grep -q "blocklist vide" "$t/journal"' 'blocklist refaite, journal'
+  vider sourcetable.dat
+  verifier 'demarre && [ "$(cat "$G/sourcetable.dat")" = "$(cat "$etc/sourcetable.header")" ] && grep -q "sourcetable.dat vide" "$t/journal"' 'sourcetable refaite, journal'
+  vider rover.auth
+  verifier 'demarre && [ -s "$G/rover.auth" ] && ! grep -qv "^#" "$G/rover.auth" && grep -q "accès des rovers fermé" "$t/journal"' 'rover.auth : accès fermé, jamais ouvert, journal'
+  verifier 'demarre && ! grep -qv "^#" "$G/rover.auth" && grep -q "accès des rovers fermé" "$t/journal"' 'rover.auth : rappelé au démarrage suivant'
+  printf '# Fichier du hub\npublic:*\n' > "$G/rover.auth"
+  verifier 'demarre && grep -qx "public:\*" "$G/rover.auth" && ! grep -q "accès des rovers fermé" "$t/journal"' 'rover.auth réécrit par le hub : gardé, plus de rappel'
+  vider source.auth
+  verifier 'demarre && [ "$(cat "$G/source.auth")" = admin:admin:essai ] && grep -q "source.auth vide" "$t/journal"' 'source.auth : compte admin seul, journal'
+  for f in source.auth sourcetable.dat blocklist rover.auth caster.yaml; do
+    publier
+    vider "$f"
+    remplir 0
+    verifier 'refuse && [ ! -s "$G/$f" ] && grep -q "démarrage refusé, $f est vide" "$t/journal" && ! grep -q "$f non mis à jour" "$t/journal"' "$f, 0 bloc libre : refusé, jamais annoncé complet"
+    rm -f "$G/lest"
+    verifier 'demarre && [ -s "$G/$f" ]' "$f, place rendue : démarre"
+  done
 
   nom="$sh, écriture coupée"
   installer
@@ -159,6 +175,81 @@ for sh in dash 'bash --posix'; do
   chmod 755 "$etc/faux/sync"
   rm "$etc/faux/grep"
   verifier 'chemin=$etc/faux mdp=neuf demarre && [ "$(comptes)" = 99 ] && ! grep -q "^BASE50:" "$G/source.auth"' 'le compte qu'"'"'il retire ne revient pas'
+
+  # Le hub publie juste avant l'appel de $1 (mv, ln ou sync) qui porte sur le fichier $2.
+  publie_avant() {
+    rm -f "$etc"/faux/*
+    { echo '#!/bin/sh'
+      echo "case \"\$*\" in *$2*) [ ! -e $G/neuf ] || /bin/mv -f $G/neuf $G/$2 ;; esac"
+      echo "exec /usr/bin/$1 \"\$@\""; } > "$etc/faux/$1"
+    chmod 755 "$etc/faux/$1"
+    chown 10001:10001 "$G/neuf"
+  }
+  for appel in mv ln; do
+    nom="$sh, hub qui publie au moment du remplacement ($appel)"
+    publier
+    sed '/^BASE50:/d' "$G/source.auth" > "$G/neuf"
+    publie_avant "$appel" source.auth
+    verifier 'chemin=$etc/faux mdp=autre$appel demarre && [ ! -e "$G/neuf" ] && [ "$(comptes)" = 99 ] && ! grep -q "^BASE50:" "$G/source.auth"' 'sa liste est gardée'
+    verifier '! ls "$G"/*.tmp "$G"/*.ancien > /dev/null 2>&1' 'aucun reste'
+  done
+  nom="$sh, premier démarrage, hub qui publie en même temps"
+  for appel in sync ln; do
+    for f in source.auth sourcetable.dat blocklist rover.auth; do
+      installer
+      mkdir -p "$etc/faux"
+      chmod 755 "$etc/faux"
+      printf '# Fichier du hub\nliste-du-hub\n' > "$G/neuf"
+      publie_avant "$appel" "$f"
+      verifier 'chemin=$etc/faux demarre && [ ! -e "$G/neuf" ] && grep -qx liste-du-hub "$G/$f" && grep -q "$f publié par le hub" "$t/journal"' "$f gardé ($appel)"
+    done
+  done
+
+  nom="$sh, arrêt brutal pendant le remplacement"
+  installer
+  mkdir -p "$etc/faux"
+  chmod 755 "$etc/faux"
+  demarrer
+  publier
+  printf '#!/bin/sh\nkill -9 "$PPID"\n' > "$etc/faux/ln"
+  chmod 755 "$etc/faux/ln"
+  verifier 'chemin=$etc/faux mdp=neuf refuse && [ ! -e "$G/source.auth" ] && [ -s "$G/source.auth.ancien" ]' 'ancien fichier encore là, sous un autre nom'
+  remplir 0
+  verifier 'demarre && [ "$(comptes)" = 100 ] && [ ! -e "$G/source.auth.ancien" ]' 'relance, 0 bloc libre : 100 comptes'
+  rm -f "$G/lest" "$etc/faux/ln"
+  # Un ancien démarrage encore en cours entre les deux étapes : le suivant l'attend.
+  printf '#!/bin/sh\ncase "$*" in *source.auth) : > %s/ecarte; sleep 1 ;; esac\nexec /usr/bin/ln "$@"\n' "$G" > "$etc/faux/ln"
+  chmod 755 "$etc/faux/ln"
+  (chemin=$etc/faux mdp=premier demarrer) &
+  premier=$!
+  for _ in $(seq 100); do [ ! -e "$G/ecarte" ] || break; sleep 0.1; done
+  verifier '[ -e "$G/ecarte" ] && mdp=second demarre && wait "$premier" && [ "$(comptes)" = 100 ] && grep -qx admin:admin:second "$G/source.auth"' 'deux démarrages en même temps : 100 comptes'
+  rm -f "$etc/faux/ln" "$G/ecarte"
+  : > "$G/tenu"
+  flock "$G" sh -c "sleep 1; rm '$G/tenu'" &
+  for _ in $(seq 100); do flock -n "$G" true || break; sleep 0.1; done
+  verifier 'demarre && [ ! -e "$G/tenu" ]' 'dossier tenu par un autre démarrage : attendu'
+  wait
+  verifier 'commande="flock -n $G echo DÉMARRÉ" demarre' 'verrou rendu avant de lancer le caster'
+
+  nom="$sh, configuration du dépôt abîmée"
+  cp "$etc/caster.yaml" "$t/entier.yaml"
+  taille=$(stat -c %s "$t/entier.yaml")
+  demarrer
+  perdue=$(grep -b '^admin_user:' "$t/entier.yaml" | cut -d: -f1)
+  avant=$(photo)
+  for octets in 0 500 1500 "$perdue"; do
+    head -c "$octets" "$t/entier.yaml" > "$etc/caster.yaml"
+    verifier 'demarre && [ "$(photo)" = "$avant" ] && grep -q "caster.yaml non mis à jour (configuration du dépôt" "$t/journal"' "coupée à $octets octets sur $taille : dernière gardée, journal"
+  done
+  cp "$t/entier.yaml" "$etc/caster.yaml"
+  # Faux caster : refuse toute configuration qui porte « cle_inconnue ».
+  printf '#!/bin/sh\n! grep -q "^cle_inconnue" "$2" || { echo "clé inconnue" >&2; exit 1; }\n[ "${3:-}" = --check ] || echo DÉMARRÉ\n' > "$etc/faux/caster"
+  chmod 755 "$etc/faux/caster"
+  echo 'cle_inconnue: 1' >> "$etc/caster.yaml"
+  verifier 'commande="$etc/faux/caster -c $G/caster.yaml" demarre && [ "$(photo)" = "$avant" ] && grep -q "refusée par le caster" "$t/journal"' 'refusée par le caster : dernière gardée, journal'
+  sed 's/^hysteresis_m:.*/hysteresis_m: 750.0/' "$t/entier.yaml" > "$etc/caster.yaml"
+  verifier 'commande="$etc/faux/caster -c $G/caster.yaml" demarre && grep -qx "hysteresis_m: 750.0" "$G/caster.yaml"' 'acceptée par le caster : mise en place'
 done
 
 echo "$n vérifications, $echecs échec(s)"

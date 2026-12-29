@@ -4,25 +4,45 @@
 # back-office la remplace ensuite et recharge le caster par son API.
 # Un fichier de generated/ n'est remplacé que par un fichier entièrement écrit et relu. Si l'écriture
 # échoue (disque plein), le caster démarre avec le dernier fichier complet et le journal le dit.
+# Un fichier vide n'est jamais un choix : le hub écrit toujours un en-tête. C'est un reste, à refaire.
 set -eu
 GEN=/etc/rtkc/generated
+# Programme qui peut vérifier caster.yaml avant sa mise en place (commande de l'image : caster -c …).
+controle=''
+if [ "${2:-}" = -c ]; then controle=$1; fi
 
-# $1 : fichier de generated/ ; $2 : raison. Garde le fichier en place ; sans lui, démarrage refusé.
+# $1 : fichier de generated/ ; $2 : raison ; $3, facultatif : conseil. Garde le fichier en place ;
+# sans lui, ou s'il est vide, démarrage refusé.
 garder() {
-  if [ ! -f "$GEN/$1" ]; then
-    echo "caster : démarrage refusé, $1 n'existe pas encore et n'a pas pu être créé ($2). Vérifier la place libre et les droits de $GEN" >&2
+  conseil=${3:-"Vérifier la place libre et les droits de $GEN"}
+  if [ ! -e "$GEN/$1" ]; then
+    echo "caster : démarrage refusé, $1 n'existe pas encore et n'a pas pu être créé ($2). $conseil" >&2
+    exit 1
+  elif [ ! -s "$GEN/$1" ]; then
+    echo "caster : démarrage refusé, $1 est vide et n'a pas pu être refait ($2). $conseil" >&2
     exit 1
   fi
-  echo "caster : $1 non mis à jour ($2), démarrage avec le dernier fichier complet. Vérifier la place libre, puis redémarrer le caster" >&2
+  echo "caster : $1 non mis à jour ($2), démarrage avec le dernier fichier complet. $conseil, puis redémarrer le caster" >&2
   if [ "$1" = source.auth ]; then
     echo "caster : un compte de base retiré ou un mot de passe changé que le hub n'a pas encore pu écrire dans source.auth garde son ancien accès" >&2
   fi
 }
-# $1 : fichier de generated/ ; $2 : contenu, sans la dernière fin de ligne ; $3, facultatif : numéro
-# d'inode du fichier dont vient ce contenu. Droits et propriétaire de l'ancien fichier gardés.
-# Rend 1 si l'ancien fichier est gardé.
+# État d'un fichier (inode, taille, date), vide s'il est absent : change à chaque publication du hub.
+etat() { if [ -e "$1" ]; then stat -c '%i %s %y' "$1" || echo illisible; fi; }
+garder_hub() {
+  rm -f "$GEN/$1.tmp" "$GEN/$1.ancien" || :
+  echo "caster : $1 publié par le hub pendant le démarrage, gardé tel quel" >&2
+}
+# $1 : fichier de generated/ ; $2 : contenu, sans la dernière fin de ligne ; $3, facultatif : état du
+# fichier vu au départ (vide : absent). Avec $3, un fichier publié entre-temps par le hub n'est jamais
+# recouvert. Droits et propriétaire de l'ancien fichier gardés. Rend 1 si l'ancien fichier est gardé.
 remplacer() {
+  # Jamais réécrit sur place : après un arrêt brutal, ce nom peut être un lien vers le fichier en service.
   rm -f "$GEN/$1.tmp" || :
+  if [ -e "$GEN/$1.tmp" ]; then
+    garder "$1" "ancien fichier provisoire impossible à retirer"
+    return 1
+  fi
   if [ -f "$GEN/$1" ] && printf '%s\n' "$2" | cmp -s - "$GEN/$1"; then
     return 0
   fi
@@ -33,20 +53,71 @@ remplacer() {
     garder "$1" "écriture incomplète"
     return 1
   fi
+  if [ "$1" = caster.yaml ] && [ -n "${controle:-}" ] \
+    && ! "$controle" -c "$GEN/$1.tmp" --check --yaml-seul > /dev/null; then
+    rm -f "$GEN/$1.tmp" || :
+    garder "$1" "configuration refusée par le caster" "Vérifier deploy/caster/caster.yaml"
+    return 1
+  fi
   if [ -f "$GEN/$1" ]; then
     chown --reference="$GEN/$1" "$GEN/$1.tmp" 2> /dev/null || : # sans effet hors de root
     chmod --reference="$GEN/$1" "$GEN/$1.tmp" || :
   fi
-  # Le hub vient de publier ce fichier : sa liste est la bonne, l'ancienne ne doit pas la recouvrir.
-  if [ -n "${3:-}" ] && [ "$(stat -c %i "$GEN/$1")" != "$3" ]; then
-    rm -f "$GEN/$1.tmp" || :
-    echo "caster : $1 publié par le hub pendant le démarrage, gardé tel quel" >&2
+  if [ -z "${3+x}" ]; then
+    if ! mv -f "$GEN/$1.tmp" "$GEN/$1"; then
+      rm -f "$GEN/$1.tmp" || :
+      garder "$1" "remplacement refusé"
+      return 1
+    fi
     return 0
   fi
-  if ! mv -f "$GEN/$1.tmp" "$GEN/$1"; then
+  if [ "$(etat "$GEN/$1")" != "$3" ]; then
+    garder_hub "$1"
+    return 0
+  fi
+  # L'ancien fichier est écarté, puis contrôlé : s'il a changé, c'est celui du hub et il est remis.
+  # « ln » ne remplace jamais un nom déjà pris : ce que le hub publie entre-temps reste en place.
+  if [ -n "$3" ]; then
+    if ! mv -f "$GEN/$1" "$GEN/$1.ancien"; then
+      rm -f "$GEN/$1.tmp" || :
+      garder "$1" "remplacement refusé"
+      return 1
+    fi
+    if [ "$(etat "$GEN/$1.ancien")" != "$3" ]; then
+      remettre "$1"
+      garder_hub "$1"
+      return 0
+    fi
+  fi
+  if ln "$GEN/$1.tmp" "$GEN/$1"; then
+    rm -f "$GEN/$1.tmp" "$GEN/$1.ancien" || :
+  elif [ -s "$GEN/$1" ]; then
+    garder_hub "$1"
+  else
+    remettre "$1"
     rm -f "$GEN/$1.tmp" || :
     garder "$1" "remplacement refusé"
     return 1
+  fi
+}
+# Remet un fichier écarté par « remplacer », sauf si le hub en a publié un autre.
+remettre() {
+  if [ -e "$GEN/$1.ancien" ]; then
+    if [ ! -e "$GEN/$1" ] && ! ln "$GEN/$1.ancien" "$GEN/$1" && [ ! -e "$GEN/$1" ]; then
+      echo "caster : démarrage refusé, $1 n'a pas pu être remis depuis $1.ancien. Vérifier la place libre et les droits de $GEN" >&2
+      exit 1
+    fi
+    rm -f "$GEN/$1.ancien" || :
+  fi
+}
+# $1 : fichier. Vrai s'il est absent ou vide, donc à créer. Note son état dans « vu ». Après un arrêt
+# brutal pendant un remplacement, l'ancien fichier est remis d'abord.
+a_creer() {
+  remettre "$1"
+  vu=$(etat "$GEN/$1")
+  [ ! -s "$GEN/$1" ] || return 1
+  if [ -n "$vu" ]; then
+    echo "caster : $1 vide, reste d'une écriture interrompue : refait en attendant le hub" >&2
   fi
 }
 
@@ -160,10 +231,20 @@ detect_frontal_proxy() {
     printf '%s\n' "172.31.254.2"
   fi
 }
-if [ ! -s "$GEN/sourcetable.dat" ]; then
+# Un seul démarrage à la fois touche à ces fichiers : verrou sur le dossier, rendu avant de lancer le caster.
+exec 9< "$GEN"
+pris=0
+flock -w 30 -E 75 9 || pris=$?
+if [ "$pris" = 75 ]; then
+  echo "caster : démarrage refusé, un autre démarrage du caster prépare encore ses fichiers" >&2
+  exit 1
+elif [ "$pris" != 0 ]; then
+  echo "caster : verrou du dossier $GEN indisponible (code $pris), démarrage sans lui" >&2
+fi
+if a_creer sourcetable.dat; then
   echo "caster : sourcetable initiale (en attente du back-office)"
   contenu=$(cat /etc/rtkc/sourcetable.header)
-  remplacer sourcetable.dat "$contenu" || :
+  remplacer sourcetable.dat "$contenu" "$vu" || :
 fi
 # Compte d'administration : toujours celui de l'environnement (.env), même si source.auth existe
 # déjà. Sans cela, un changement de MAPI_PASSWORD laissait l'ancien mot de passe au caster, et le
@@ -171,29 +252,39 @@ fi
 : "${MAPI_PASSWORD:?MAPI_PASSWORD manquant}"
 umask 027
 U="${MAPI_USER:-admin}"
-comptes='' inode='' lu=0
-if [ -e "$GEN/source.auth" ]; then
-  inode=$(stat -c %i "$GEN/source.auth")
+comptes='' lu=0
+if ! a_creer source.auth; then
   # Code 1 de grep : aucun autre compte, liste vide voulue. Au-delà : lecture en échec.
   comptes=$(grep -a -v "^$U:$U:" "$GEN/source.auth") || lu=$?
 fi
 if [ "$lu" -le 1 ]; then
-  remplacer source.auth "$(printf '%s\n' "$U:$U:$MAPI_PASSWORD" ${comptes:+"$comptes"})" "$inode" || :
+  remplacer source.auth "$(printf '%s\n' "$U:$U:$MAPI_PASSWORD" ${comptes:+"$comptes"})" "$vu" || :
 else
   garder source.auth "lecture impossible, code $lu"
 fi
-# Un fichier vide est un choix (aucune règle) : seul un fichier absent est créé.
-if [ ! -e "$GEN/blocklist" ]; then
+if a_creer blocklist; then
   contenu=$(cat /etc/rtkc/blocklist)
-  remplacer blocklist "$contenu" || :
+  remplacer blocklist "$contenu" "$vu" || :
 fi
 # Comptes des rovers (caster C23 seulement, rover_auth_file de caster.yaml) : tant que le hub
 # n'a pas écrit rover.auth, accès ouvert à tous comme avant (« public:* », comme Centipède). Le hub
 # le remplace dès son premier passage (Rovers > Comptes NTRIP) ; un fichier déjà écrit est gardé.
-if grep -q '^rover_auth_file:' /etc/rtkc/caster.yaml && [ ! -e "$GEN/rover.auth" ]; then
-  echo "caster : rover.auth initial, accès ouvert (en attente du back-office)"
-  remplacer rover.auth '# Accès ouvert en attendant le Hub de RTK Community (deploy/caster/entrypoint.sh).
-public:*' || :
+# Un fichier vide a pu porter des comptes : l'accès reste alors fermé jusqu'au passage du hub.
+ferme='# Accès fermé en attendant le Hub de RTK Community : fichier trouvé vide (deploy/caster/entrypoint.sh).'
+if grep -qs '^rover_auth_file:' /etc/rtkc/caster.yaml "$GEN/caster.yaml"; then
+  if a_creer rover.auth; then
+    if [ -z "$vu" ]; then
+      echo "caster : rover.auth initial, accès ouvert (en attente du back-office)"
+      contenu='# Accès ouvert en attendant le Hub de RTK Community (deploy/caster/entrypoint.sh).
+public:*'
+    else
+      contenu=$ferme
+    fi
+    remplacer rover.auth "$contenu" "$vu" || :
+  fi
+  if grep -qxF "$ferme" "$GEN/rover.auth"; then
+    echo "caster : accès des rovers fermé, comptes perdus (rover.auth trouvé vide). Le hub les réécrit à son prochain passage ; sinon, vérifier qu'il fonctionne" >&2
+  fi
 fi
 # Bloc des ports d'écoute réglé depuis le hub (Réseau › Réglages du caster) : le hub réécrit le bloc
 # balisé d'une copie de caster.yaml (CASTER_CONF_YAML, dossier data/caster-conf monté en lecture
@@ -251,6 +342,16 @@ caster_yaml_complet() {
   echo '# fin : bloc VBS géré par le hub'
 }
 yaml=$(caster_yaml_complet) || yaml=''
+manque=''
+for cle in listen source_auth_file blocklist_file sourcetable_file; do
+  printf '%s\n' "$yaml" | grep "^$cle:" > /dev/null || manque="$manque $cle"
+done
+# Facultatives, mais leur perte changerait les droits : exigées si le dernier fichier les porte.
+for cle in rover_auth_file admin_user near_respect_rights; do
+  if grep -qs "^$cle:" "$GEN/caster.yaml"; then
+    printf '%s\n' "$yaml" | grep "^$cle:" > /dev/null || manque="$manque $cle"
+  fi
+done
 # Le fichier monté porte l'adresse historique. On ne réécrit que cette ligne, et seulement
 # si le réseau vu n'est pas celui d'origine : un trusted_http_proxy modifié à la main est laissé.
 proxy=$(detect_frontal_proxy)
@@ -266,8 +367,12 @@ if [ "$proxy" != "172.31.254.2" ]; then
   fi
 fi
 if [ -z "$yaml" ]; then
-  garder caster.yaml "configuration du dépôt illisible"
+  garder caster.yaml "configuration du dépôt illisible" "Vérifier deploy/caster/caster.yaml"
+elif [ -n "$manque" ]; then
+  garder caster.yaml "configuration du dépôt incomplète, il manque :$manque" \
+    "Vérifier deploy/caster/caster.yaml ; pour retirer une clé exprès, effacer $GEN/caster.yaml"
 elif remplacer caster.yaml "$yaml"; then
   echo "caster : proxy de confiance ${proxy}/32"
 fi
+exec 9<&-
 exec "$@"
