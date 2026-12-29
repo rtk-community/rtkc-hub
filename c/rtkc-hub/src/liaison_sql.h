@@ -10,11 +10,11 @@
 	" WHERE p.decided_how='auto' AND p.decided_at>now()-interval '1 day' " \
 	" AND coalesce((l->>'created')::boolean,p.created_base) "
 #define SQL_LIAISON_JOUR "SELECT count(*)" SQL_LIAISON_CREATIONS
-#define SQL_LIAISON_JOUR_IP "SELECT count(*), count(*) FILTER (WHERE peer_ip=$1)" SQL_LIAISON_CREATIONS
+#define SQL_LIAISON_JOUR_IP "SELECT coalesce(peer_ip,''), count(*)" SQL_LIAISON_CREATIONS " GROUP BY 1"
 
 #define SQL_LIAISON_OUVERTES \
-	"SELECT count(*), count(*) FILTER (WHERE peer_ip=$1) FROM pairing_requests " \
-	"WHERE state='opened' AND reveal_before>clock_timestamp() AND expires_at>clock_timestamp() "
+	"SELECT coalesce(peer_ip,''), count(*) FROM pairing_requests " \
+	"WHERE state='opened' AND reveal_before>clock_timestamp() AND expires_at>clock_timestamp() GROUP BY 1"
 
 #define SQL_LIAISON_FIN_OUVERTURE \
 	"UPDATE pairing_requests SET state='expired', updated_at=now() " \
@@ -25,8 +25,14 @@
 	"WHERE station_pub=$2 AND state='pending' AND id<>$1 RETURNING id "
 
 #define SQL_LIAISON_FILE \
-	"SELECT count(*), count(*) FILTER (WHERE peer_ip=(SELECT peer_ip FROM pairing_requests WHERE id=$1)) " \
-	"FROM pairing_requests WHERE state='pending' AND expires_at>clock_timestamp() "
+	"SELECT coalesce(peer_ip,''), count(*) FROM pairing_requests " \
+	"WHERE state='pending' AND expires_at>clock_timestamp() GROUP BY 1"
+
+/* Station déjà reliée à ce hub et dont l'accès n'a pas été retiré ; ses demandes ouvertes, pas encore révélées. */
+#define SQL_LIAISON_CONNUE \
+	"SELECT EXISTS (SELECT FROM station_cles WHERE station_pub=$1 AND revoked_at IS NULL), " \
+	"(SELECT count(*) FROM pairing_requests WHERE station_pub=$1 AND state='opened' " \
+	"AND reveal_before>clock_timestamp() AND expires_at>clock_timestamp())"
 
 #define SQL_LIAISON_PROLONGER \
 	"WITH demande AS (SELECT id, updated_at<=now()-interval '10 minutes' AS revoir " \

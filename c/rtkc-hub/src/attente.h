@@ -5,6 +5,12 @@
 #include "db.h"
 #include "liaison_sql.h"
 
+/* Bases en observation à la fois, sans accord humain : réglable (max_observed de « pairing:auto »). */
+#define MH_ATTENTE_PLACES 10
+#define MH_ATTENTE_PLACES_MAX 500
+#define MH_ATTENTE_TEXTE_(x) #x
+#define MH_ATTENTE_TEXTE(x) MH_ATTENTE_TEXTE_(x)
+
 /* Verrou commun à l'inscription et aux acceptations. La transaction de l'appelant
  * couvre aussi la création de la base et de sa marque. Une base déliée ne reçoit plus
  * rien à observer : elle garde sa marque, mais rend sa place. */
@@ -15,9 +21,13 @@ static inline int mh_attente_place(mh_db *db)
 	PQclear(r);
 	if (!ok)
 		return -1;
-	r = mh_q(db, "SELECT count(*) FROM bases_en_attente a JOIN bases b ON b.mountpoint=a.mountpoint"
-		     " WHERE NOT a.apres_position AND NOT (" SQL_LIAISON_DELIEE ")", 0, nullptr, nullptr);
-	int place = mh_db_ok(r) && PQntuples(r) == 1 ? mh_db_i64(r, 0, 0) < 10 : -1;
+	r = mh_q(db,
+		 "SELECT count(*) < coalesce((SELECT CASE WHEN value->>'max_observed' ~ '^[1-9][0-9]{0,2}$'"
+		 " THEN least((value->>'max_observed')::int," MH_ATTENTE_TEXTE(MH_ATTENTE_PLACES_MAX) ") END"
+		 " FROM settings WHERE key='pairing:auto')," MH_ATTENTE_TEXTE(MH_ATTENTE_PLACES) ")"
+		 " FROM bases_en_attente a JOIN bases b ON b.mountpoint=a.mountpoint"
+		 " WHERE NOT a.apres_position AND NOT (" SQL_LIAISON_DELIEE ")", 0, nullptr, nullptr);
+	int place = mh_db_ok(r) && PQntuples(r) == 1 ? mh_db_bool(r, 0, 0) : -1;
 	PQclear(r);
 	return place;
 }
