@@ -65,8 +65,7 @@ void mh_h_station_issue_token(mh_ctx *c)
 		goto out;
 	size_t mpl;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_body(c, "IssueToken", f, 2) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR) ||
-	    mh_step_up(c, db, &u) != 0)
+	if (!mp || mh_body(c, "IssueToken", f, 2) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	/* scopes.unwrap_or(["status:read"]) */
 	char *def[1] = {(char *)"status:read"};
@@ -202,7 +201,7 @@ void mh_h_station_rotate_token(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_step_up(c, db, &u) != 0)
+	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -350,7 +349,7 @@ void mh_h_station_revoke_token(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_step_up(c, db, &u) != 0)
+	if (!id || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -542,7 +541,7 @@ void mh_h_invitations_revoke(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (!id || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -783,7 +782,7 @@ void mh_h_invitations_create(mh_ctx *c)
 		mh_buf_free(&err);
 	}
 	parsed = true;
-	if (!mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (!mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	json_t *entries = f[1].j;
 	size_t ne = json_array_size(entries);

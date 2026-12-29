@@ -272,7 +272,7 @@ void mh_h_resources_save(mh_ctx *c)
 	mh_buf_init(&dd, 0);
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body_deny(c, "Budget", f, NF) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (mh_body_deny(c, "Budget", f, NF) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	if (observation(c, db, &obs) != 0)
 		goto done;
@@ -393,7 +393,7 @@ void mh_h_resources_apply(mh_ctx *c)
 	mh_buf_init(&d, 0);
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body_deny(c, "Apply", f, 3) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (mh_body_deny(c, "Apply", f, 3) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	if (!f[2].b || f[1].i < 1) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "confirmation et révision requises", 0);
@@ -532,7 +532,7 @@ void mh_h_resources_reconcile(mh_ctx *c)
 	mh_buf_init(&d, 0);
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body_deny(c, "Apply", f, 3) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (mh_body_deny(c, "Apply", f, 3) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	if (!f[2].b || f[1].i < 1) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "confirmation requise", 0);

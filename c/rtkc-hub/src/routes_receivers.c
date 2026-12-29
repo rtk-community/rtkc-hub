@@ -380,7 +380,7 @@ void mh_h_receivers_firmware_delete(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	int64_t id;
-	if (mh_path_id(c, "id", &id) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (mh_path_id(c, "id", &id) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	char ids[32], by[32];
 	mh_i64s(id, ids);

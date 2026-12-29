@@ -362,8 +362,6 @@ static void decider(mh_ctx *c, mh_offre_action a)
 		if (note_lue(c, &f[0], &garder) != 0)
 			goto done;
 	}
-	if (a == MH_OFFRE_ACCEPTER && mh_step_up(c, db, &u) != 0)
-		goto done;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
 		goto done;

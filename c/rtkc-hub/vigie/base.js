@@ -146,7 +146,6 @@
       deliee: "Station déliée. Accès retirés et publication coupée.",
       publicationAttente: "Station déliée et accès retirés. Vérifiez que la publication est bien coupée.",
       liaisonChangee: "La liaison a changé. Vérifiez la Station avant de réessayer.",
-      delierMfa: "Activez la double authentification dans Compte avant de délier la Station.",
       delierIncertain: "Le hub n’a pas confirmé le résultat. Vérifiez la liste des Stations reliées.",
       stationLiee: "Station reliée", sansNom: "Station sans nom", liaisonIllisible: "Impossible de vérifier la liaison avec la Station.",
       ancienneLiaison: "Station reliée avec l’ancien parcours",
@@ -337,7 +336,6 @@
       deliee: "Station unlinked. Access revoked and publication stopped.",
       publicationAttente: "Station unlinked and access revoked. Check that publication has stopped.",
       liaisonChangee: "The link has changed. Check the Station before trying again.",
-      delierMfa: "Enable two-factor authentication in Account before unlinking the Station.",
       delierIncertain: "The hub did not confirm the result. Check the list of linked Stations.",
       stationLiee: "Linked Station", sansNom: "Unnamed Station", liaisonIllisible: "Could not check the Station link.",
       ancienneLiaison: "Station linked using the previous method",
@@ -1553,7 +1551,6 @@
       }, function (e) {
         VB.fermerDialogue();
         if (e && e.statut === 502 && e.code === "publication_pending") { VB.annonce("warn", t.publicationAttente); }
-        else if (e && e.code === "mfa_enrolment_required") { VB.annonce("err", t.delierMfa); }
         else if (e instanceof Vigie.Muet) { VB.annonce("warn", t.delierIncertain); }
         else { VB.annonce("err", e && e.statut === 409 ? t.liaisonChangee : VB.refus(e, lg())); }
         CTX.outils.rafraichir();
