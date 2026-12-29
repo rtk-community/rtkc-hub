@@ -9,6 +9,9 @@
  *   $argon2id$v=19$m=19456,t=2,p=1,data=<SHA-256>$<sel>$<empreinte argon2 du jeton et de data>
  * Un hub d'avant ce format la vérifie sans rien changer (il fait le calcul argon2) : revenir à la version précédente
  * garde les mêmes jetons.
+ *
+ * Jetons déjà donnés : ceux des Stations (station_tokens) passent à cette forme à leur premier usage. L'ancien jeton de
+ * télémétrie d'une base (bases.api_token_hash) reste accepté sans être converti : il garde le calcul argon2 complet.
  */
 #ifndef MH_JETON_RAPIDE_H
 #define MH_JETON_RAPIDE_H
