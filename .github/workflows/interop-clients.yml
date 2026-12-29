@@ -24,8 +24,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential gcc-14 pkg-config curl rtklib \
-            libevent-dev libcyaml-dev libssl-dev libjson-c-dev
+            build-essential gcc-14 pkg-config cmake curl rtklib \
+            libevent-dev libssl-dev libcrypt-dev libjansson-dev libprotobuf-c-dev
+      - name: vérifier le lanceur et les trames synthétiques
+        run: python3 -I scripts/test_interop_clients.py
       - name: essai
         env:
           INTEROP_EXIGER_STR2STR: "1"

@@ -13,6 +13,8 @@
 'use strict';
 const demande = (action) => (c) => !!c && c.action === action;
 const INTERCEPTEE = /écriture interceptée par l'essai/;
+// Coupure d'une publication : la liaison montrée par la page est nommée, rien d'autre n'est envoyé.
+const liaison = (c) => !!c && Object.keys(c).length === 1 && /^[0-9a-f]{64}$/.test(c.station_id);
 
 module.exports = {
   'mises-a-jour.html': {
@@ -25,6 +27,16 @@ module.exports = {
     'Compte rendu': { dlg: /^Compte rendu$/ },
     'Publier une version…': { dlg: /^Publier une version pour les Stations$/ },
     'Changer de clé…': { dlg: /^Changer la clé de publication du hub \?$/, req: /^POST \/api\/v1\/updates\/signing-key\/rotate$/ }
+  },
+  'sauvegarde.html': {
+    'Sauvegarder sur mon ordinateur': { req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'backup' && Object.keys(c).length === 1 },
+    'Télécharger · 18 nov. 2026 03:15': { req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'download' && c.source === '20261118-0315' && Object.keys(c).length === 2 },
+    'Restaurer cette copie · 18 nov. 2026 03:15': { req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'preview' && c.source === '20261118-0315' && Object.keys(c).length === 2 },
+    'Restaurer': { dlg: /^Restaurer le hub \?$/, req: /^POST \/api\/v1\/host\/backups$/,
+      corps: (c) => c && c.action === 'restore' && c.source === 'f'.repeat(32) && c.confirm === true && Object.keys(c).length === 3 }
   },
   'serveur.html': {
     'Voir le rapport…': { dlg: /^Rapport technique$/ },
@@ -45,16 +57,20 @@ module.exports = {
     'Remettre les choix recommandés': { rien: true }
   },
   'appairages.html': {
-    'Accepter#1': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSA1' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#1': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSA1' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#1': { dlg: /Refuser « Station essai A »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiA\/refuse$/ },
-    'Accepter#2': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSB1' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#2': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSB1' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#2': { dlg: /Refuser « Station essai B »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiB\/refuse$/ },
-    'Accepter#3': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSC1' && c.create === true && !('code' in c) && !c.replace_existing },
+    // ESSC1 est déjà une base publiant avec un mot de passe : la page propose le nom libre que le hub a
+    // annoncé, et l'accord porte sur ce nom précis.
+    'Accepter#3': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSC1-2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#3': { dlg: /Refuser « Station essai C »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiC\/refuse$/ },
-    'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#4': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'esse2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#4': { dlg: /Refuser « Station essai E »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiE\/refuse$/ },
-    'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && !('code' in c) && !c.replace_existing },
+    'Accepter#5': { req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/accept$/, msg: INTERCEPTEE, corps: (c) => c && c.mountpoints[0] === 'ESSE1' && c.mountpoints[1] === 'ESSF2' && c.create === true && c.exact_mountpoints === true && !('code' in c) && !c.replace_existing },
     'Refuser#5': { dlg: /Refuser « Station essai F »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiF\/refuse$/ },
+    'Couper la publication#1': { dlg: /^Couper la publication de DCB1 \?$/, req: /^POST \/api\/v1\/bases\/DCB1\/unlink-station$/, corps: liaison },
+    'Couper la publication#2': { dlg: /^Couper la publication de ESSC1 \?$/, req: /^POST \/api\/v1\/bases\/ESSC1\/unlink-station$/, corps: liaison },
     'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ },
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
     'Validation automatique : coupé': { dlg: /^Allumer la validation automatique \?$/, req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === true },
@@ -80,8 +96,20 @@ module.exports = {
     'Changer le mot de passe': { dlg: /^Changer le mot de passe$/ },
     'Déconnecter les autres appareils': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE },
     'Double vérification…': { dlg: /^Double vérification$/, req: /^POST \/api\/v1\/auth\/totp\/setup$/ },
-    'Mes notifications…': { dlg: /^Mes notifications$/, req: /^PATCH \/api\/v1\/me\/channels$/ },
-    'Nouveau compte IA': { dlg: /^Nouveau compte IA$/, req: /^POST \/api\/v1\/agents$/ }
+    'Mes notifications…': { dlg: /^Mes notifications$/, req: /^PATCH \/api\/v1\/me\/channels$/ }
+  },
+  'comptes.html#roles': { 'Inviter une personne': { dlg: /^Inviter une personne$/ } },
+  'comptes.html#ia': {
+    'Inviter une personne': { dlg: /^Inviter une personne$/ },
+    'Refuser': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/reject$/, msg: INTERCEPTEE },
+    'Accepter': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/approve$/, msg: INTERCEPTEE },
+    'Nouveau compte IA': { dlg: /^Nouveau compte IA$/, req: /^POST \/api\/v1\/agents$/ },
+    'Révoquer un compte IA…': { dlg: /^Révoquer un compte IA$/, req: /^DELETE \/api\/v1\/agents\/[^/]+$/ }
+  },
+  'comptes.html#appareils': {
+    'Inviter une personne': { dlg: /^Inviter une personne$/ },
+    'Déconnecter : ordinateur (127.0.0.1)': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE },
+    'Déconnecter les autres appareils': { req: /^DELETE \/api\/v1\/me\/sessions\/[^/]+$/, msg: INTERCEPTEE }
   },
   'decipede.html': {
     'Créer ou renouveler le jeton de réseau': { dlg: /^Créer ou renouveler le jeton de réseau Decipede \?$/, req: /^POST \/api\/v1\/decipede\/network$/ },

@@ -11,7 +11,7 @@
 // (le dernier) est cliqué et l'écriture qu'il demande est relevée aussi. Le relevé est comparé à
 // l'action attendue pour le libellé du bouton (ATTENDU).
 // Usage : node scripts/test-hub-vigie-boutons.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
-//         --jeton-agent JETON [--explorer 1] (relevé seul, sans comparaison)
+//         --jeton-agent JETON [--explorer 1] (relevé seul, sans comparaison) [--sauvegarde-seule 1]
 'use strict';
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
@@ -35,7 +35,7 @@ function ok(cond, quoi) {
   if (cond) { console.log('ok    ' + quoi); } else { console.log('ÉCHEC ' + quoi); ECHECS.push(quoi); }
 }
 
-const PAGES = ['mises-a-jour.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'decipede.html', 'disques.html',
+const PAGES = ['mises-a-jour.html', 'sauvegarde.html', 'serveur.html', 'pages-publiques.html', 'appairages.html', 'casters-publics.html', 'comptes.html', 'comptes.html#roles', 'comptes.html#ia', 'comptes.html#appareils', 'decipede.html', 'disques.html',
   'dns-repartition.html', 'ginan.html', 'secours.html', 'secours.html#etat', 'systeme-donnees.html', 'textes-legaux.html', 'meteo.html'];
 
 // Action attendue pour chaque bouton : scripts/test-hub-vigie-boutons-attendu.cjs.
@@ -47,7 +47,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   const HUB = a.hub.replace(/\/$/, '');
   const explorer = !!a.explorer;
   const nav = await chromium.launch(OPTIONS_NAVIGATEUR);
-  const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'fr-FR', acceptDownloads: false });
+  const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'fr-FR', timezoneId: 'UTC', acceptDownloads: false });
   let ecrits = [], intercepter = false, muet = false;
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url()), m = r.request().method();
@@ -100,7 +100,14 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
         items: [{ tag: 'v9.0.1', published_at: '2026-01-01T10:00:00Z', severity: 'securite', fr: 'Essai.', en: 'Test.', rollout: [[0, 100]], suspended: false, state: 'disponible' }] } },
     last_action: { action: 'upgrade', started_at: '2026-01-01T10:00:50Z', finished_at: '2026-01-01T10:02:30Z', ok: true, output: 'sortie-essai : 3 paquets mis à jour' }
   };
-  const r0 = await fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify(releve) });
+  // Le hub dit un relevé périmé après 120 s et retire alors « Nettoyer… » et « Redémarrer… » : l'essai
+  // dure plus longtemps, il renvoie donc le relevé comme le fait l'agent de la machine.
+  let releveA = 0;
+  const envoyerReleve = () => {
+    releveA = Date.now();
+    return fetch(HUB + '/api/v1/host/report', { method: 'POST', headers: { 'content-type': 'application/json', 'x-host-token': a['jeton-agent'] }, body: JSON.stringify(releve) });
+  };
+  const r0 = await envoyerReleve();
   ok(r0.status === 200 || r0.status === 204, 'relevé de la machine accepté : paquets à mettre à jour, hub en retard, dernière action (' + r0.status + ')');
   // Caster public (fenêtre de ses bases, avec ses demandes) et accès DNS.
   r = await api('POST', '/api/v1/public-casters', { domain: 'caster.essai.invalid', plain_port: 2101, tls_port: 443, contact_email: 'essai@essai.invalid' });
@@ -108,12 +115,24 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   // Compte de plus (listes de comptes non vides, boutons par ligne).
   r = await api('POST', '/api/v1/users', { username: 'opessai', password: 'MotDePasseOperateurFactice-0001', role: 'operator' });
   console.log('compte opessai : ' + r.s + ' ' + JSON.stringify(r.j));
+  // Deuxième session de « admin » : l'onglet « Appareils connectés » a un bouton par autre appareil.
+  const autre = await fetch(HUB + '/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: a.mdp }) });
+  ok(autre.status === 200, 'deuxième appareil de « admin » (' + autre.status + ')');
+  // Compte IA et sa proposition : révoquer, accepter et refuser sont essayés aussi.
+  r = await api('POST', '/api/v1/agents', { name: 'iaessai', missions: '', expires_days: 2 });
+  ok(r.s === 200 || r.s === 201, 'compte IA créé (' + r.s + ')');
+  const depot = await fetch(HUB + '/api/v1/agent/proposals', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + r.j.token }, body: JSON.stringify({ kind: 'note', title: 'Note d’essai', rationale: 'essai des boutons' }) });
+  ok(depot.status === 200 || depot.status === 201, 'proposition du compte IA déposée (' + depot.status + ')');
   r = await api('POST', '/api/v1/dns-credentials', { provider: 'cloudflare', zone: 'essai.invalid', credentials: { api_token: 'jeton-factice-essai' } });
   console.log('accès DNS : ' + r.s + ' ' + JSON.stringify(r.j));
 
   const V = () => p.locator('[data-lang]:not([hidden])');
   async function ouvrir(page, enMuet) {
     muet = false;
+    if (Date.now() - releveA > 30000) {
+      const rr = await envoyerReleve();
+      if (!rr.ok) { ok(false, 'relevé de la machine renvoyé (' + rr.status + ')'); }
+    }
     // Seul « #etat » change après secours.html : sans page vide entre les deux, rien n'est rechargé et le
     // bandeau « hub muet » du passage précédent resterait affiché.
     if (page.includes('#')) { await p.goto('about:blank'); }
@@ -174,6 +193,11 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
   async function passer(page, etat, enMuet) {
     let noms;
     try { await ouvrir(page, enMuet); noms = await boutons(); } catch (e) { ok(false, page + ' (' + etat + ') : page chargée (' + e.message + ')'); return; }
+    if (page === 'sauvegarde.html') {
+      for (const nom of Object.keys(ATTENDU[page])) {
+        ok(noms.filter((n) => n === nom).length === 1, page + ' (' + etat + ') : bouton présent une fois « ' + nom + ' »');
+      }
+    }
     ok(await V().locator('[data-vr], [data-sw]').count() === 0, page + ' (' + etat + ') : aucune marque de liaison laissée dans la page (balisage des maquettes)');
     console.log('\n== ' + page + ' (' + etat + ') : ' + noms.length + ' boutons : ' + JSON.stringify(noms));
     for (let i = 0; i < noms.length; i++) {
@@ -223,6 +247,7 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       const tous = res.ecrits.concat(res.ecritsDlg);
       let bon = true;
       if (att.dlg) { bon = res.dlg !== null && att.dlg.test(res.dlg); } else { bon = res.dlg === null; }
+      if (page === 'sauvegarde.html' && att.req) { bon = bon && tous.length === 1; }
       if (att.req) { bon = bon && tous.length > 0 && tous.every((e) => att.req.test(e.m + ' ' + e.chemin) && (!att.corps || att.corps(e.corps))); } else { bon = bon && tous.length === 0; }
       if (att.msg) { bon = bon && att.msg.test(res.msg); } else if (att.rien) { bon = bon && !res.msg; }
       if (att.dansDlg) { bon = bon && att.dansDlg.test(res.dansDlg || ''); }
@@ -230,10 +255,12 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       ok(bon, page + ' (' + etat + ') : « ' + res.nom + ' » → ' + vu);
     }
   }
-  for (const page of PAGES) {
+  const sauvegardeSeule = a['sauvegarde-seule'] === '1';
+  for (const page of (sauvegardeSeule ? ['sauvegarde.html'] : PAGES)) {
     await passer(page, 'normal', false);
     await passer(page, 'hub muet', true);
   }
+  if (sauvegardeSeule) { return terminer(); }
   // Demande en attente à l'agent de la machine (bouton « Annuler la demande ») : posée par l'API, jamais lue
   // par un agent ici.
   muet = false;
@@ -320,8 +347,12 @@ const INTERCEPTEE = /écriture interceptée par l'essai/;
       'données : clic sur l\'interrupteur ' + i + ' (' + e0[i] + ') : son réglage seul est envoyé tout de suite (' + ecrits.map(decrire).join(', ') + '), refus dit, valeur du hub gardée (' + changes.join(',') + ' ; ' + msg + ')');
     envoyes.add(cle);
   }
-  ok(erreurs.length === 0, 'aucune erreur de script (' + erreurs.slice(0, 5).join(' | ') + ')');
-  await nav.close();
-  console.log('\n' + n + ' vérifications, ' + ECHECS.length + ' échec(s)');
-  process.exit(ECHECS.length ? 1 : 0);
+  return terminer();
+
+  async function terminer() {
+    ok(erreurs.length === 0, 'aucune erreur de script (' + erreurs.slice(0, 5).join(' | ') + ')');
+    await nav.close();
+    console.log('\n' + n + ' vérifications, ' + ECHECS.length + ' échec(s)');
+    process.exit(ECHECS.length ? 1 : 0);
+  }
 })().catch((e) => { console.error(e); process.exit(1); });

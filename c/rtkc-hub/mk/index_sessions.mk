@@ -4,6 +4,7 @@ ALL_C += tests/test_index_sessions.c
 check: check-index_sessions
 check-index_sessions: $(B)/test-index_sessions-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $<
-$(B)/test-index_sessions-san: tests/test_index_sessions.c src/poller.c src/castreg_muette.c $(HUB_HDR) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $< \
-	  src/castreg_muette.c $(HUB_LIBS) -Wl,--gc-sections -o $@
+INDEX_SESSIONS_SRC = src/castreg_muette.c src/mapi.c src/buf.c src/http.c src/json.c src/text.c src/resp.c
+$(B)/test-index_sessions-san: tests/test_index_sessions.c src/poller.c $(INDEX_SESSIONS_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -DMH_ESSAI_TRI -ffunction-sections -fdata-sections $< \
+	  $(INDEX_SESSIONS_SRC) $(HUB_LIBS) -Wl,--gc-sections -o $@

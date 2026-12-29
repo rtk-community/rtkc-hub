@@ -7,10 +7,10 @@ const faux = require('./vigie-bases-faux-hub.cjs');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 
-module.exports = async function essai(verifier) {
+module.exports = async function essai(verifier, options = {}) {
   const dir = path.resolve(process.argv[2] || 'c/rtkc-hub/vigie');
   const gen = path.resolve(process.argv[3] || 'c/rtkc-hub/build/gen/vigie');
-  const srv = await faux.demarrer(dir, gen);
+  const srv = await faux.demarrer(dir, gen, options);
   let nav;
   try {
     nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME } : {});

@@ -154,6 +154,7 @@ check: vigie-mobile-check
 .PHONY: vigie-commandes-check
 vigie-commandes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-commandes.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-comptes-onglets.cjs vigie $(B)/gen/vigie
 check: vigie-commandes-check
 
 .PHONY: vigie-complement-check
@@ -200,6 +201,8 @@ check: vigie-etats-reseau-check
 .PHONY: vigie-details-systeme-check
 vigie-details-systeme-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-details-systeme.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-progression.cjs vigie $(B)/gen/vigie
+	node ../../scripts/test-vigie-sauvegarde.cjs vigie $(B)/gen/vigie
 check: vigie-details-systeme-check
 
 .PHONY: vigie-acquittements-check
@@ -368,3 +371,13 @@ captures-readme: $(B)/mh-backoffice
 vigie-syntaxe-check:
 	@set -e; for page in vigie/*.js ../../scripts/*.cjs tests/*.cjs; do node --check "$$page"; done
 check: vigie-syntaxe-check
+
+# Trajet des corrections, de la Station au lecteur du Hub.
+.PHONY: vigie-continuite-check essai-vigie-continuite
+check: vigie-continuite-check essai-vigie-continuite
+vigie-continuite-check:
+	node --test ../../scripts/test-hub-vigie-continuite-station.cjs \
+	  ../../scripts/test-hub-vigie-diagnostic-station.cjs ../../scripts/test-hub-vigie-reseau-temoins.cjs
+	$(PYTHON) -I -B -m unittest discover -s ../../scripts/temoin_rtcm -p test_suivi.py
+essai-vigie-continuite: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I -B tools/essai_continuite.py $<

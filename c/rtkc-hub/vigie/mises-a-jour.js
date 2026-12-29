@@ -187,8 +187,129 @@
     }
   };
   var EDITIONS = ["station", "master"], ARCHS = ["aarch64-musl", "armv7-musl", "x86_64-musl", "aarch64-gnu", "x86_64-gnu"];
-  var ETAPES = { fr: { copie: "copie de la base", recuperation: "récupération", preparation: "préparation", construction: "construction", redemarrage: "redémarrage" },
-    en: { copie: "database copy", recuperation: "fetching", preparation: "preparing", construction: "building", redemarrage: "restart" } };
+  var ETAPES = { fr: { copie: "copie de la base", recuperation: "récupération", preparation: "préparation", construction: "construction", redemarrage: "redémarrage", verification: "vérification" },
+    en: { copie: "database copy", recuperation: "fetching", preparation: "preparing", construction: "building", redemarrage: "restart", verification: "verification" } };
+  // L’agent indique l’étape mais pas combien de temps il lui reste. Chaque phase
+  // a une part fixe. La construction, habituellement la plus longue, prend les
+  // deux tiers. La durée précédente aide à situer une mise à jour déjà commencée.
+  // [début, limite exclue, durée indicative en secondes].
+  var PARTS = {
+    copie: [0, 10, 40], recuperation: [10, 16, 20], preparation: [16, 20, 15],
+    construction: [20, 85, 360], redemarrage: [85, 94, 45], verification: [94, 100, 30]
+  };
+  var CLE = "rtkc.maj.avance", avance = null, animation;
+  function secondesEtape(v, part) {
+    // duree_s couvre toute la mise à jour. Retirer le temps estimé des étapes
+    // précédentes. Sans historique, additionner leurs durées indicatives.
+    var avant = v.duree_precedente_s > 0 ? v.duree_precedente_s * part[0] / 100 :
+      Object.keys(PARTS).reduce(function (s, k) { return s + (PARTS[k][0] < part[0] ? PARTS[k][2] : 0); }, 0);
+    return Math.max(0, (v.duree_s || 0) - avant, v.sans_avance_s || 0);
+  }
+  function partImages(images) {
+    // Docker annonce le numéro de l'étape en cours. Seules les précédentes
+    // sont finies, même si toutes les images indiquent leur dernière étape.
+    var faites = 0, total = 0;
+    Object.keys(images || {}).forEach(function (k) {
+      var i = images[k];
+      if (Array.isArray(i) && Number.isInteger(i[1]) && Number.isInteger(i[2]) && i[1] > 0 && i[1] <= i[2]) {
+        faites += i[1] - 1; total += i[2];
+      }
+    });
+    return total ? faites / total : 0;
+  }
+  function lireAvance(stockage) {
+    try { return JSON.parse(window[stockage].getItem(CLE)); } catch (e) { return null; }
+  }
+  function progressionMaj(lg, v, muet) {
+    clearInterval(animation);
+    var en = lg === "en";
+    if (!v) {
+      // Rechargement pendant la coupure : pas de nom de compte, de révision ni de
+      // commandes tant que le hub n’a pas confirmé le rôle de la personne.
+      var g;
+      try { g = JSON.parse(sessionStorage.getItem("rtkc.maj")); } catch (e) { return ""; }
+      if (!g || Date.now() - g.lu >= 600000 || !g.vue || !/^(en_cours|sans_nouvelles)$/.test(g.vue.etat)) { return ""; }
+      v = g.vue;
+    }
+    var titre = en ? "Hub update" : "Mise à jour du hub";
+    var active = v.etat === "en_cours" || v.etat === "sans_nouvelles";
+    if (!active && v.demande) {
+      return S.progression("maj-progression", { titre: titre, etape: en ? "Waiting to start" : "En attente de démarrage", etat: "en_cours", pourcent: 0 });
+    }
+    if (!active && v.perdue) { return ""; }
+    var succes = v.etat === "reussie" && v.etape === "verification" && Date.now() - Date.parse(v.fin) <= 86400000;
+    var echec = v.etat === "echec" || v.etat === "interrompue";
+    var part = PARTS[v.etape];
+    if (!Array.isArray(part) || !(active || succes || echec)) { return ""; }
+    var maintenant = Date.now();
+    var images = v.etape === "construction" ? partImages(v.images) : 0;
+    function valable(a) {
+      return a && a.debut === v.debut && Number.isFinite(a.depuis) && Number.isInteger(a.pourcent) &&
+        a.pourcent >= part[0] && a.pourcent < part[1];
+    }
+    if (v.debut) {
+      [lireAvance("sessionStorage"), lireAvance("localStorage")].forEach(function (a) {
+        if (valable(a) && (!valable(avance) || a.pourcent > avance.pourcent)) { avance = a; }
+      });
+    }
+    if (!valable(avance)) {
+      var observee = avance && avance.debut === v.debut && avance.pourcent < part[0];
+      var secondes = active && !observee ? secondesEtape(v, part) : 0;
+      avance = { debut: v.debut, depuis: maintenant - secondes * 1000, pourcent: part[0] };
+    }
+    var duree = v.etape === "construction" && v.duree_precedente_s > 0 ? Math.max(30, v.duree_precedente_s * 0.65) : part[2];
+    var etape = ETAPES[lg][v.etape];
+    etape = etape.charAt(0).toUpperCase() + etape.slice(1);
+    var etat = succes ? "succes" : echec ? "echec" : "en_cours";
+    function position() {
+      var s = Math.max(0, (Date.now() - avance.depuis) / 1000), texte = etape;
+      if (succes) { texte = en ? "Final check passed" : "Vérification finale réussie"; }
+      else if (echec) {
+        texte += v.etat === "echec" ? (en ? " · Failed" : " · Échec") : (en ? " · Interrupted" : " · Interruption");
+      } else {
+        if (v.etat === "en_cours") {
+          // L’asymptote reste dans la part de l’étape. Une horloge corrigée ou
+          // un relevé tardif ne peut pas faire reculer la barre.
+          var fraction = Math.max(images, s / (s + duree / 2));
+          avance.pourcent = Math.max(avance.pourcent, part[0] + Math.floor((part[1] - part[0]) * fraction));
+        }
+        if (v.etape === "redemarrage" || (muet && v.etape === "verification")) {
+          texte = en ? "The hub is restarting" : "Le hub redémarre";
+        }
+        if (v.etape === "construction" || v.etape === "redemarrage" || (muet && v.etape === "verification")) {
+          texte += en ? " · Do not reload this page." : " · Ne rechargez pas cette page.";
+          if (!muet) { texte += en ? " It will reconnect automatically." : " Elle se reconnecte toute seule."; }
+        }
+        if (muet) { texte += en ? " · Reconnecting automatically" : " · Reconnexion automatique"; }
+        else if (v.etat === "sans_nouvelles") { texte += en ? " · Waiting for news" : " · En attente de nouvelles"; }
+        else if (s >= duree || v.sans_avance_s >= duree) { texte += en ? " · Still in progress" : " · Toujours en cours"; }
+      }
+      return { titre: titre, etape: texte, etat: etat, pourcent: avance.pourcent };
+    }
+    function garder() {
+      if (!v.debut || !active) { return; }
+      try { sessionStorage.setItem(CLE, JSON.stringify(avance)); } catch (e) { /* suivi en mémoire */ }
+      var autre = lireAvance("localStorage");
+      if (autre && (Date.parse(autre.debut) > Date.parse(v.debut) ||
+          (autre.debut === v.debut && autre.pourcent >= avance.pourcent))) { return; }
+      try { localStorage.setItem(CLE, JSON.stringify(avance)); } catch (e) { /* onglet seul */ }
+    }
+    var vue = position();
+    garder();
+    if (active) {
+      animation = setInterval(function () {
+        var barre = document.getElementById("maj-progression");
+        if (!barre) { clearInterval(animation); return; }
+        var nouvelle = position();
+        if (nouvelle.pourcent === vue.pourcent && nouvelle.etape === vue.etape) { return; }
+        vue = nouvelle;
+        garder();
+        S.avancer(barre, vue);
+      }, 1000);
+    }
+    return S.progression("maj-progression", vue);
+  }
+
   function role(d, r) { var o = { viewer: 0, operator: 1, admin: 2 }; return d.me && (o[d.me.role] || 0) >= o[r]; }
   function svgBase(t) {
     return '<svg aria-hidden="true" width="' + t + '" height="' + t + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none">' + BASE + "</svg>";
@@ -560,5 +681,5 @@
   }
 
   Vigie.page({ onglet: "serveur.html", sous: "mises-a-jour.html", titre: { fr: "Mises à jour", en: "Updates" }, charger: charger, intervalle: 30000, annonceDirecte: true,
-    contenu: contenu, brancher: brancher });
+    contenu: contenu, brancher: brancher, progressionMaj: progressionMaj });
 })();

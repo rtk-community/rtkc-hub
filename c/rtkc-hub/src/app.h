@@ -12,6 +12,7 @@
 #include <netinet/in.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "buf.h"
 #include "config.h"
@@ -20,6 +21,7 @@
 struct mh_db_pool;
 
 typedef struct mh_app {
+	int64_t lancement_s; /* horloge monotone du processus HTTP */
 	mh_config cfg;
 	struct mh_db_pool *db;
 	const char *version; /* comme CARGO_PKG_VERSION du hub Rust */
@@ -40,6 +42,12 @@ typedef struct {
 	 * (audit de sécurité de décembre 2026, P-02). Nul si le corps est dans `body`. */
 	const char *body_ref;
 	size_t body_ref_len;
+	/* Pièce jointe lue par tranches, propriété transférée au serveur à l'envoi. */
+	FILE *piece;
+	size_t taille_piece;
+	/* Après vidage du dernier bloc, hors boucle réseau ; reçoit la date des données de la pièce. */
+	void (*piece_envoyee)(mh_app *, int64_t date);
+	int64_t date_piece;
 	bool close;     /* fermer la connexion après la réponse */
 	bool bad_header; /* un en-tête refusé (retour à la ligne…) : réponse 500 à l'envoi */
 } mh_resp;
@@ -163,7 +171,7 @@ typedef enum {
 	MH_E_MFA,
 	MH_E_DISABLED,
 } mh_api_err;
-/* `msg` : texte pour BadRequest, Conflict, Caster, Mfa, Disabled ; `code` : pour Mfa ;
+/* `msg` : texte pour BadRequest, Conflict, Caster, Mfa, Disabled ; `code` : pour Mfa et Conflict ;
  * `retry` : secondes pour TooMany. */
 void mh_api_error(mh_ctx *c, mh_api_err e, const char *code, const char *msg, long retry);
 /* Idem pour BadRequest, Conflict, Disabled, avec un message de `n` octets (octets nuls compris,

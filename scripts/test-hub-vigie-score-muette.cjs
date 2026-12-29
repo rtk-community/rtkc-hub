@@ -83,7 +83,16 @@ const T = {
       await main().locator(':scope > div:nth-child(2) > a', { hasText: lg === 'en' ? /^All/ : /^Toutes/ }).first().click();
       await attendre('VIVE');
       const ligne = async (mp) => (await main().locator('tr', { has: p.locator('td.m', { hasText: new RegExp('^' + mp + '$') }) }).first().innerText());
-      const cellule = async (mp) => (await main().locator('tr', { has: p.locator('td.m', { hasText: new RegExp('^' + mp + '$') }) }).first().locator('td').last().innerText()).trim();
+      // Cellule sous l'en-tête « Score », trouvée par son titre : la colonne « Corrections » s'ajoute à droite
+      // dès que l'état du trajet est lu. En-tête et cellule lus d'un coup : la page se redessine entre-temps.
+      const cellule = async (mp) => p.evaluate((nom) => {
+        const l = [...document.querySelectorAll('[data-lang]:not([hidden]) main .signal-liste tr')];
+        const tetes = [...l[0].querySelectorAll('th')].map((x) => x.textContent.trim());
+        const lignes = l.filter((tr) => tr.cells[0].matches('td.m') && tr.cells[0].textContent.trim() === nom);
+        if (tetes.filter((x) => x === 'Score').length !== 1) throw new Error('colonne « Score » attendue une fois : ' + tetes.join(' | '));
+        if (lignes.length !== 1 || lignes[0].cells.length !== tetes.length) throw new Error('ligne ' + nom + ' : une seule attendue, autant de cellules que de titres');
+        return lignes[0].cells[tetes.indexOf('Score')].innerText.trim();
+      }, mp);
       ok((await cellule('VIVE')) === '91', `${lg} · Signal : VIVE garde son score (91)`);
       ok((await cellule('JUSTE')) === '100', `${lg} · Signal : JUSTE (4 minutes de silence, sous le seuil) garde son score (100)`);
       if (muette) {

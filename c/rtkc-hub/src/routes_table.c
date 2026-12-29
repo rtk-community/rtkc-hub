@@ -183,6 +183,10 @@ void mh_h_c_seul_offres_refuser(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_offres_retirer(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_osnma(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_ajouter(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_etat(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_demande(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_depot(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_sauvegarde_fichier(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_planif_retirer(mh_ctx *c) __attribute__((weak));
@@ -385,6 +389,8 @@ void mh_h_pairing_accept(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_cancel(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_confirm(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_list(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_stations_liees(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_station_delier(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_open(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_poll(mh_ctx *c) __attribute__((weak));
 void mh_h_pairing_refuse(mh_ctx *c) __attribute__((weak));
@@ -760,6 +766,8 @@ const mh_route mh_routes[] = {
 	{"POST", "/api/v1/station-enrollment/{id}/confirm", mh_h_invitations_confirm, MH_LIMIT_PAIRING, "invitations::confirm"},
 	{"POST", "/api/v1/pairing", mh_h_pairing_open, MH_LIMIT_PAIRING, "pairing::open"},
 	{"GET", "/api/v1/pairing", mh_h_pairing_list, MH_LIMIT_PAIRING, "pairing::list"},
+	{"GET", "/api/v1/pairing/linked", mh_h_c_seul_stations_liees, MH_LIMIT_PAIRING, "c_seul::stations_liees"},
+	{"POST", "/api/v1/bases/{mp}/unlink-station", mh_h_c_seul_station_delier, 0, "c_seul::station_delier"},
 	{"GET", "/api/v1/pairing/{id}", mh_h_pairing_poll, MH_LIMIT_PAIRING, "pairing::poll"},
 	{"POST", "/api/v1/pairing/{id}/reveal", mh_h_pairing_reveal, MH_LIMIT_PAIRING, "pairing::reveal"},
 	{"POST", "/api/v1/pairing/{id}/confirm", mh_h_pairing_confirm, MH_LIMIT_PAIRING, "pairing::confirm"},
@@ -907,6 +915,10 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/users/last-seen", mh_h_c_seul_users_last_seen, 0, "c_seul::users_last_seen"},
 	{"GET", "/api/v1/host/technical-report", mh_h_c_seul_rapport_technique, 0, "c_seul::rapport_technique"},
 	{"GET", "/api/v1/host/outage", mh_h_c_seul_host_outage, 0, "c_seul::host_outage"},
+	{"GET", "/api/v1/host/backups", mh_h_c_seul_sauvegarde_etat, 0, "c_seul::sauvegarde_etat"},
+	{"POST", "/api/v1/host/backups", mh_h_c_seul_sauvegarde_demande, 0, "c_seul::sauvegarde_demande"},
+	{"GET", "/api/v1/host/backups/{id}", mh_h_c_seul_sauvegarde_fichier, MH_LIMIT_SAUVEGARDE, "c_seul::sauvegarde_fichier"},
+	{"POST", "/api/v1/host/backups/{id}", mh_h_c_seul_sauvegarde_depot, MH_LIMIT_SAUVEGARDE, "c_seul::sauvegarde_depot"},
 	{"GET", "/api/v1/host/scheduled", mh_h_c_seul_planif_lire, 0, "c_seul::planif_lire"},
 	{"PUT", "/api/v1/host/scheduled", mh_h_c_seul_planif_regler, 0, "c_seul::planif_regler"},
 	{"POST", "/api/v1/host/scheduled", mh_h_c_seul_planif_ajouter, 0, "c_seul::planif_ajouter"},

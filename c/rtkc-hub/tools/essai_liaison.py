@@ -17,12 +17,16 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path[:0] = [str(ICI), str(ICI.parent / 'banc')]
 from essai_noms_montages_http import socle, requete, verifier, login  # noqa: E402
+from liaison_delier import delier, publication_locale  # noqa: E402
+from liaison_parcours import anciens_parcours, avant_liaisons  # noqa: E402
 from liaison_observation import position  # noqa: E402
+from liaison_releve import releve  # noqa: E402
 import banc  # noqa: E402
 
 
-def jouer(d):
-    url, db = os.environ['MH_PUB_DB_URL'], 'essai_liaison'
+def jouer(d, publication=None, anciens=False):
+    url = os.environ['MH_PUB_DB_URL']
+    db = 'essai_parcours' if anciens else 'essai_delier' if publication else 'essai_liaison'
     socle.psql(url, 'postgres', f'CREATE DATABASE {db}')
     port = socle.port_libre()
     mdp = secrets.token_urlsafe(24)
@@ -31,7 +35,7 @@ def jouer(d):
         return socle.Hub(Path(sys.argv[1]).resolve(), url, db, d,
                          {'ADMIN_PASSWORD': mdp, 'HUB_TLS_BIND': f'127.0.0.1:{port}',
                           'HUB_TLS_SANS': '127.0.0.1,hub.exemple.fr', 'HUB_TLS_ADMIN': 'vpn',
-                          'HUB_TLS_PORT': '9443'})
+                          'HUB_TLS_PORT': '9443', **(publication or {})})
 
     def sql(texte):
         return socle.psql(url, db, texte)
@@ -173,6 +177,8 @@ def jouer(d):
         compose = (ICI.parents[2] / 'docker-compose.yml').read_text(encoding='utf-8')
         verifier('HUB_TLS_PORT: ${HUB_TLS_PORT:-8443}' in compose, 'port publié transmis au service')
 
+    if anciens:
+        avant_liaisons(d, Path(sys.argv[1]).resolve(), socle.url_pour(url, db), sql)
     h = demarrer()
     try:
         verifier(h.attendre(), 'hub démarré')
@@ -183,9 +189,17 @@ def jouer(d):
         regles = gestion('pairing/auto')['policy']
         verifier(not regles['enabled'] and regles['max_per_day'] == 10 and regles['max_per_ip_per_day'] == 3,
                  'automatisme éteint et plafonds')
-        fichier = d / 'caster' / 'caster.yaml'
-        param = f"rover_auth_file: {d}/caster/rover.auth\n"
+        configuration = Path(h.env_hubctl['CASTER_CONFIG_DIR'])
+        fichier = configuration / 'caster.yaml'
+        param = f"rover_auth_file: {configuration}/rover.auth\n"
         fichier.write_text(param)
+        if anciens:
+            anciens_parcours(d, h.port, sql, gestion, ouvrir, station)
+            return
+        if publication:
+            delier(d, h.port, admin, sql, gestion, ouvrir, station)
+            releve(d, sql, h.env_hubctl, Path(sys.argv[1]).resolve())
+            return
         a = demander('Nord')
         verifier(ligne(a, "expires_at>now()+interval '6 days' AND token IS NULL") == 't' and
                  sql('SELECT count(*) FROM bases') == '0', 'aucune base avant accord')
@@ -308,8 +322,10 @@ def jouer(d):
         verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='AUTRE' AND revoked_at IS NULL") == '1',
                  'nouvelle attribution confirmée')
         retour = demander('Sud', 'exa')
-        verifier(accepter(retour, 'exa')['mountpoint'] == 'exa-3', 'accord humain et archives préservées')
-        station('Sud', retour + '/confirm', {})
+        gestion(f'pairing{retour}/accept', {'mountpoint': 'exa', 'create': True}, 409)
+        verifier(sql("SELECT count(*) FROM bases WHERE lower(mountpoint)='exa-3'") == '0',
+                 'la même Station doit réactiver sa base archivée avant l’accord')
+        station('Sud', retour + '/withdraw', {})
         # Remplir uniquement les places sans accord humain.
         sql("""WITH t AS (INSERT INTO bases(mountpoint,origin,state)
              SELECT 'FILE'||n,'local','validation' FROM generate_series(1,10) n RETURNING mountpoint)
@@ -344,8 +360,15 @@ def jouer(d):
         banc.oublier_station()
         verifier(h.arreter() == 0, 'arrêt propre')
         socle.sans_rapport_assainisseur(h.texte(), 'liaison')
+        verifier(not socle.ECHECS, 'aucune erreur des assainisseurs')
 
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory() as dossier:
-        jouer(Path(dossier))
+    if not sys.argv[2:]:
+        with tempfile.TemporaryDirectory() as dossier:
+            jouer(Path(dossier))
+    for mode in ('--delier', '--parcours'):
+        if not sys.argv[2:] or sys.argv[2:] == [mode]:
+            with tempfile.TemporaryDirectory() as dossier:
+                with publication_locale(Path(dossier), Path(sys.argv[1]).resolve()) as publication:
+                    jouer(Path(dossier), publication, mode == '--parcours')

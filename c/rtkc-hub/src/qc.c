@@ -15,6 +15,7 @@
 #include "json.h"
 #include "qc.h"
 
+#include "gnss_codec/gc_bits.h"
 #include "gnss_codec/gc_classify.h"
 #include "gnss_codec/gc_msm.h"
 #include "gnss_codec/gc_time.h"
@@ -95,6 +96,34 @@ static void latency_push(mh_qc_analyzer *a, double l)
 	a->latencies[a->nlat++] = l;
 }
 
+/* Les anciens messages GLONASS portent l'heure de la journée sans le
+ * jour de semaine. Le codec choisit alors la journée la plus proche. */
+static void temoin_ancien(mh_temoin *a, unsigned type, const uint8_t *p, size_t n, int64_t now)
+{
+	static const unsigned bits[] = {58, 74, 101, 125, 64, 79, 107, 130};
+	if (!((type >= 1001 && type <= 1004) || (type >= 1009 && type <= 1012)))
+		return;
+	bool glo = type >= 1009;
+	gc_bitreader r;
+	gc_br_init(&r, p, n);
+	uint64_t id, date, ns;
+	bool suite;
+	if (!gc_br_skip(&r, 12) || !gc_br_u(&r, 12, &id) || !gc_br_u(&r, glo ? 27 : 30, &date) ||
+	    !gc_br_bool(&r, &suite) || !gc_br_u(&r, 5, &ns) || !ns || !gc_br_skip(&r, 4))
+		return;
+	if ((gc_br_pos(&r) + ns * bits[type - (glo ? 1005u : 1001u)] + 7) / 8 != n ||
+	    date >= (glo ? 86400000u : 604800000u))
+		return;
+	gc_msm_epoch e = {.kind = glo ? GC_EPOCH_GLONASS : GC_EPOCH_GPS_TOW, .day = 7};
+	if (glo)
+		e.tod_ms = (uint32_t)date;
+	else
+		e.tow = (uint32_t)date;
+	int64_t age;
+	if (gc_latency_ms(&e, now, &age) == GC_OK)
+		mh_t_epoch(a, (unsigned)id, type, UINT64_MAX, now, age, suite);
+}
+
 static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 {
 	a->frames++;
@@ -107,19 +136,31 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 	gc_frame_payload(f->raw, f->len, &off, &pl);
 	const uint8_t *payload = f->raw + off;
 	switch (gc_family_of(t)) {
+	case GC_FAMILY_LEGACY_OBS:
+		temoin_ancien(&a->temoin, t, payload, pl, now_ms);
+		break;
 	case GC_FAMILY_MSM: {
 		gc_msm_header h;
-		if (gc_decode_msm_header(payload, pl, &h) != GC_OK)
+		if (gc_msm_observations(payload, pl, &h) != GC_OK) {
+			/* Un dernier message sans mesure ferme quand même l'époque commencée. */
+			int64_t retard;
+			if (gc_decode_msm_header(payload, pl, &h) == GC_OK && !h.cells && !h.multiple_message &&
+			    a->temoin.identifie && a->temoin.station == h.station_id &&
+			    gc_latency_ms(&h.epoch, now_ms, &retard) == GC_OK && now_ms - retard == a->temoin.dernier)
+				a->temoin.fragment = false;
 			break;
+		}
 		int c = (int)h.constellation;
 		if (c < 0 || c >= MH_QC_CONST)
 			break;
 		if (h.constellation == GC_GLONASS)
 			a->glonass_seen = true;
 		a->sats_seen[c] = true;
+		uint64_t sats = 0;
 		for (size_t i = 0; i < h.n_satellites; i++)
 			if (h.satellites[i] >= 1 && h.satellites[i] <= 64)
-				a->sats[c] |= 1ull << (h.satellites[i] - 1);
+				sats |= 1ull << (h.satellites[i] - 1);
+		a->sats[c] |= sats;
 		const char *b[32];
 		size_t nb = 0;
 		a->bands_seen[c] = true;
@@ -129,6 +170,12 @@ static void on_frame(mh_qc_analyzer *a, const gc_frame *f, int64_t now_ms)
 		int64_t key = h.epoch.kind == GC_EPOCH_GLONASS
 				      ? (int64_t)h.epoch.day * 86400000 + (int64_t)h.epoch.tod_ms
 				      : (int64_t)h.epoch.tow;
+		/* gc_msm_observations a déjà vérifié la longueur et l'heure. L'en-tête rendu ne garde que
+		 * les cellules mesurées : la longueur ne se recalcule pas à partir de lui. */
+		int64_t age;
+		if ((h.epoch.kind != GC_EPOCH_GLONASS || h.epoch.day <= 6) &&
+		    gc_latency_ms(&h.epoch, now_ms, &age) == GC_OK)
+			mh_t_epoch(&a->temoin, h.station_id, t, sats, now_ms, age, h.multiple_message);
 		/* Latence mesurée une fois par époque et par constellation (premier message). */
 		if (epoch_insert(a, h.constellation, key)) {
 			int64_t l;
@@ -367,6 +414,7 @@ int mh_qc_close_window(mh_qc_analyzer *a, uint32_t window_s, int64_t now_ms, mh_
 	w->frames = a->frames;
 	w->crc_errors = (uint32_t)(crc_now - a->crc_base);
 	w->epochs = (uint32_t)a->nepochs;
+	mh_t_fermer(&a->temoin, now_ms, w->bytes, w->crc_errors, w->temoin);
 	mh_buf_putc(&w->msg_counts, '{');
 	mh_buf_putc(&w->last_by_type, '{');
 	mh_buf_putc(&w->msg_bytes, '{');

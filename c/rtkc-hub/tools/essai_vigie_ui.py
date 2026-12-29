@@ -197,11 +197,12 @@ def verifier(cond, quoi):
         ECHECS.append(quoi)
 
 
-def brut(port, methode, chemin):
+def brut(port, methode, chemin, jeton=None):
     """Requête HTTP/1.1 brute : (statut, en-têtes en minuscules, corps). Corps décodé s'il est en
     morceaux (chunked)."""
     with socket.create_connection(('127.0.0.1', port), timeout=30) as s:
-        s.sendall(f'{methode} {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n'.encode())
+        auth = f'Authorization: Bearer {jeton}\r\n' if jeton else ''
+        s.sendall(f'{methode} {chemin} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Connection: close\r\n\r\n'.encode())
         recu = b''
         while True:
             c = s.recv(1 << 20)
@@ -765,13 +766,14 @@ def groupe_accord_meteo(base_url):
     return etapes
 
 
-def groupe_boutons(binaire, base_url, racine):
+def groupe_boutons(binaire, base_url, racine, sauvegarde_seule=False):
     """Chaque bouton des pages reliées par systeme-commun.js (S.relier) déclenche SA propre action
     (scripts/test-hub-vigie-boutons.cjs) : demandes d'appairage en attente, casters publics et accès
     DNS, comptes, demande à l'agent de la machine en attente, collectes, hub muet (bandeau
     « Réessayer »). Les écritures de la page sont interceptées et notées (jamais envoyées au hub)."""
-    for nom in ('maintenance-boutons', 'bascule-boutons', 'decipede-boutons'):
+    for nom in ('maintenance-boutons', 'bascule-boutons', 'decipede-boutons', 'host-boutons'):
         (racine / nom).mkdir()
+    (racine / 'updates-boutons' / '.sauvegarde').mkdir(parents=True)
     (racine / 'decipede-boutons' / 'firmware.json').write_text('{"version": "0.0.0-essai", "files": []}\n', encoding='utf-8')
 
     def etapes(h, base):
@@ -783,12 +785,30 @@ def groupe_boutons(binaire, base_url, racine):
             verifier(st == 200, f'base {mp} créée par l\'API ({st})')
         socle.psql(base_url, base, "INSERT INTO decipede_seen (hardware_id, first_seen_at, last_seen_at, last_ip, hits) VALUES"
                                    " ('a1b2c3d4e5f60708', now() - interval '3 h', now() - interval '2 min', '198.51.100.88', 14)")
+        # Simuler uniquement le relevé de l'agent. Aucun fichier de sauvegarde ni service de machine.
+        st, compte = requete(h.port, 'GET', '/api/v1/me', jeton=(js or {}).get('token', ''))
+        verifier(st == 200 and compte.get('id'), 'compte de la demande de restauration')
+        maintenant = int(time.time())
+        date = '2026-11-18T03:15:00Z'
+        # L'horloge de Chromium avance de 601 s à chaque clic en mode muet, y compris sur
+        # les autres pages. L'aperçu fictif reste valable pendant toute cette journée simulée.
+        releve = {
+            'at': maintenant, 'free': 8_000_000_000, 'needed': 2_000_000_000,
+            'nightly': [{'id': '20261118-0315', 'date': date, 'size': 2_000_000, 'kind': 'nightly'}],
+            'task': {'action': 'preview', 'state': 'done', 'step': 'ready', 'percent': 100, 'id': 'f' * 32,
+                     'actor': compte['id'], 'expires': maintenant + 24 * 3600,
+                     'metadata': {'date': date, 'version': 'v1.7.3', 'bases': 17, 'comptes': 23}}
+        }
+        (racine / 'host-boutons' / 'sauvegarde.json').write_text(json.dumps(releve), encoding='utf-8')
         code = node('test-hub-vigie-boutons.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--jeton-agent', JETON_AGENT,
+                    *(['--sauvegarde-seule', '1'] if sauvegarde_seule else []),
                     *(['--explorer', '1'] if os.environ.get('VIGIE_BOUTONS_EXPLORER') else []))
         verifier(code == 0, f'chaque bouton relié à sa propre action (S.relier) dans Chromium (code {code})')
     hub_groupe(binaire, base_url, racine, 'boutons', {'HOST_AGENT_TOKEN': JETON_AGENT, 'MH_MAINTENANCE_DIR': str(racine / 'maintenance-boutons'),
                                                       'MH_BASCULE_DIR': str(racine / 'bascule-boutons'),
                                                       'HUB_DECIPEDE_DIR': str(racine / 'decipede-boutons'),
+                                                      'HUB_HOST_DIR': str(racine / 'host-boutons'),
+                                                      'HUB_UPDATES_DIR': str(racine / 'updates-boutons'),
                                                       'HUB_PUBLIC_CASTER_HOST': 'caster.essai.invalid', 'HUB_PUBLIC_CASTER_PORT': '2101'}, etapes)
 
 
@@ -1138,7 +1158,7 @@ def publiques_seules(binaire, base_url, racine, maquettes, seul):
         groupe_rover(binaire, base_url, racine)
 
 
-def jouer(binaire, base_url, racine, maquettes, v2=True):
+def groupe_fichiers_connexion(binaire, base_url, racine, maquettes, v2):
     # Premier hub : fichiers servis, aperçu, comparaison aux maquettes (réponses du jeu à la place du
     # hub), page « Connexion » (qui change le nom du hub et pose la double authentification).
     socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vigie_ui')
@@ -1147,6 +1167,10 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
         verifier(h.attendre(), 'le hub démarre')
         for nom, mime, src, garde in ATTENDUS:
             st, ent, corps = brut(h.port, 'GET', f'/vigie/{nom}')
+            if nom == 'sauvegarde.html':
+                # Le HTML public laisse la coquille demander la connexion. L'API reste privée.
+                code, _, _ = brut(h.port, 'GET', '/api/v1/host/backups')
+                verifier(code == 401, f'GET /api/v1/host/backups sans session : connexion obligatoire ({code})')
             verifier(st == 200 and corps == src.read_bytes(), f'GET /vigie/{nom} : fichier source octet pour octet ({st}, {len(corps)} octets)')
             verifier(ent.get('content-type') == mime, f'GET /vigie/{nom} : type {mime} ({ent.get("content-type")})')
             verifier(ent.get('cache-control') == garde, f'GET /vigie/{nom} : garde « {garde} » ({ent.get("cache-control")})')
@@ -1182,6 +1206,10 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
         code = h.arreter()
     verifier(code == 0, f'le hub s\'arrête proprement (code {code})')
     socle.sans_rapport_assainisseur(h.texte(), 'journal du hub')
+
+
+def jouer(binaire, base_url, racine, maquettes, v2=True):
+    groupe_fichiers_connexion(binaire, base_url, racine, maquettes, v2)
     # Puis chaque groupe de pages dans son propre hub, sur une base neuve (comme dans sa branche).
     groupe_accueil(binaire, base_url, racine)
     hub_groupe(binaire, base_url, racine, 'reseau', {}, groupe_reseau)
@@ -1373,6 +1401,8 @@ def main():
                     help='développement : seulement l\'accord du propriétaire pour la météo ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-iono', action='store_true',
                     help='développement : seulement l\'ionosphère visible ; jamais à la place de l\'essai complet')
+    ap.add_argument('--seul-boutons-sauvegarde', action='store_true',
+                    help="développement : seulement les boutons de Sauvegarde, avec et sans réponse du hub")
     ap.add_argument('--seul-boutons', action='store_true',
                     help='développement : seulement l\'essai des boutons reliés (S.relier) ; jamais à la place de l\'essai complet')
     ap.add_argument('--seul-alertes', action='store_true',
@@ -1464,8 +1494,8 @@ def main():
             echecs = ECHECS + socle.ECHECS
             print(f'ionosphère visible seule : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0
-        if a.seul_boutons:
-            groupe_boutons(Path(a.c).resolve(), base_url, Path(d))
+        if a.seul_boutons or a.seul_boutons_sauvegarde:
+            groupe_boutons(Path(a.c).resolve(), base_url, Path(d), sauvegarde_seule=a.seul_boutons_sauvegarde)
             echecs = ECHECS + socle.ECHECS
             print(f'boutons reliés seuls : {"OK" if not echecs else str(len(echecs)) + " échec(s)"}')
             return 1 if echecs else 0

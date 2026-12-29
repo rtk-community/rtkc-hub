@@ -124,6 +124,11 @@ if [ -z "$SUITE" ] && command -v flock >/dev/null 2>&1; then
   flock -w 5 9 || { # 5 s : l'agent de l'hôte le prend un instant à chaque passage
     echo "Mise à jour refusée : une autre mise à jour ou une autre opération est en cours." >&2; exit 75; }
 fi
+# Restauration coupée : l'installation est à moitié restaurée tant que sa reprise n'est pas finie.
+if [ -z "$SUITE" ] && [ -e data/backup/.vigie/reprise.json ]; then
+  echo "Mise à jour refusée : une restauration précédente est en cours de reprise. Rien n'a été changé. Réessayez dans 5 minutes." >&2
+  exit 75
+fi
 # Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
 if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
   echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
@@ -328,9 +333,10 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
       | rtkc_poser_unite "rtkc-hub-$u.service"
     rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
   done
+  rtkc_unites_sauvegarde "$PWD"
   mkdir -p data/backup && chmod 700 data/backup
   systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service >/dev/null 2>&1 || true
-  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer >/dev/null 2>&1 || true
+  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-sauvegarde.path >/dev/null 2>&1 || true
 fi
 # Services qui tournent en boucle sur un script monté depuis ce dossier, avec une image fixe : compose
 # ne voit aucun changement et garde le conteneur, dont l'interpréteur continue avec l'ancien script.

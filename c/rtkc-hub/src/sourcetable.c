@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "gnss_codec/gc_classify.h"
 #include <sys/socket.h>
 #include <time.h>
 
@@ -526,8 +527,8 @@ const char *mh_str_category(const mh_strline *s)
 	bool any_ssr = false, any_obs = false, any_eph = false;
 	for (size_t i = 0; i < n; i++) {
 		uint16_t m = v[i];
-		any_ssr |= (m >= 1057 && m <= 1068) || (m >= 1240 && m <= 1270) || m == 4076;
-		any_obs |= (m >= 1071 && m <= 1137) || (m >= 1001 && m <= 1012);
+		any_ssr |= gc_type_ssr_ou_igs(m);
+		any_obs |= gc_type_observation(m);
 		any_eph |= m == 1019 || m == 1020 || m == 1041 || m == 1042 || m == 1044 || m == 1045 || m == 1046;
 	}
 	if (v != stackv)

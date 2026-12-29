@@ -1224,7 +1224,8 @@ void mh_bases_set_state_inner(mh_ctx *c, mh_db *db, const char *mp, size_t mpl, 
 	if (!strcmp(courant, "validation") && !strcmp(state, "archived")) {
 		r = mh_q(db, "WITH arret AS (UPDATE base_attente SET apres_position=false WHERE mountpoint=$1 RETURNING mountpoint),"
 			" jetons AS (UPDATE station_tokens SET revoked_at=now() WHERE revoked_at IS NULL AND mountpoint IN (SELECT * FROM arret)),"
-			" cles AS (UPDATE station_cles SET revoked_at=now() WHERE mountpoint IN (SELECT * FROM arret))"
+			" cles AS (UPDATE station_cles SET revoked_at=now(),deliee=true"
+			" WHERE revoked_at IS NULL AND mountpoint IN (SELECT * FROM arret))"
 			" UPDATE bases SET api_token_hash=NULL,source_password=NULL WHERE mountpoint IN (SELECT * FROM arret)",
 			1,uv,nullptr);
 		if (mh_tx_step(c,db,r))
@@ -1372,9 +1373,12 @@ void mh_h_bases_regenerate_credentials(mh_ctx *c)
 		internal_nul(c);
 		goto done;
 	}
+	/* Une base déliée qui reçoit un mot de passe est confiée à un autre équipement : son ancienne
+	 * Station ne la retrouve plus, même si cette publication est coupée ensuite. */
 	const char *v[2] = {mp, pw};
 	PGresult *r = mh_q(db,
-			   "UPDATE bases SET source_user = mountpoint, source_password = $2, updated_at = now() WHERE mountpoint = $1 AND origin = 'local'",
+			   "WITH cles AS (UPDATE station_cles SET deliee = false WHERE mountpoint = $1 AND deliee)"
+			   " UPDATE bases SET source_user = mountpoint, source_password = $2, updated_at = now() WHERE mountpoint = $1 AND origin = 'local'",
 			   2, v, nullptr);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);

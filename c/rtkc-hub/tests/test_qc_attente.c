@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * run, store, analyseur et lecture NTRIP réels. Le serveur local émet un
- * en-tête MSM7 par seconde virtuelle. Seuls le temps et SQL sont simulés. */
+ * MSM7 complet (un satellite, un signal) par seconde virtuelle. Seuls le temps et SQL sont simulés. */
 #include <assert.h>
 #include <pthread.h>
 #include <time.h>
@@ -94,6 +94,12 @@ static void emettre(int64_t jusqua)
 		gc_bw_u(&w, 1ULL << 63, 64);
 		gc_bw_u(&w, 1ULL << 30, 32);
 		gc_bw_u(&w, 1, 1);
+		/* Mesures de la cellule active (36 bits du satellite, 80 du signal) : distance entière
+		 * de 70 ms et valeurs fines nulles, toutes permises. Sans elles, ce n'est pas une observation. */
+		gc_bw_u(&w, 70, 8);
+		gc_bw_u(&w, 0, 28);
+		gc_bw_u(&w, 0, 40);
+		gc_bw_u(&w, 0, 40);
 		size_t len;
 		assert(!w.overflow && gc_encode_frame(b, gc_bw_len_bytes(&w), bloc + n, sizeof bloc - n, &len) == GC_OK);
 		n += len;
@@ -189,6 +195,10 @@ static PGresult *simulated_sql(mh_db *db, const char *sql, int count, const char
 			pthread_cond_wait(&cv, &porte);
 		pthread_mutex_unlock(&porte);
 	} else if (plusieurs) {
+		if (strstr(sql, "INSERT INTO stream_qc ")) {
+			assert(count == 24);
+			assert((v[23] == nullptr) == !strcmp(v[0], "DEMO1"));
+		}
 		if (strstr(sql, "INSERT INTO stream_qc ") && !strcmp(v[0], "DEMO0")) {
 			pthread_mutex_lock(&porte);
 			entre = true;
@@ -201,8 +211,9 @@ static PGresult *simulated_sql(mh_db *db, const char *sql, int count, const char
 		assert(count == 5 && atoll(v[4]) == ORIGINE + 60000);
 	} else if (strstr(sql, "INSERT INTO stream_qc ")) {
 		unsigned i = sim.written;
-		assert(i < 12 && count == 23 && !strcmp(v[1], "10") && !strcmp(v[0], "QC"));
+		assert(i < 12 && count == 24 && !strcmp(v[1], "10") && !strcmp(v[0], "QC"));
 		assert(strstr(sql, "to_timestamp($23::bigint / 1000.0)"));
+		assert(v[23] && strstr(v[23], "\"etat\""));
 		int64_t date = atoll(v[22]) - ORIGINE;
 		if (sql_ms < date)
 			sql_ms = date;
@@ -286,7 +297,7 @@ static void scenario(int64_t delay, enum mode mode)
 {
 	static mh_qc_analyzer a;
 	static mh_sky sky;
-	target t = {.mp = "QC"};
+	target t = {.mp = "QC", .origin = "local"};
 	memset(&sim, 0, sizeof sim);
 	sim.delay = delay;
 	sim.mode = mode;
@@ -370,6 +381,7 @@ static void fermeture_commune(void)
 	for (size_t i = 0; i < 2000; i++) {
 		snprintf(noms[i], sizeof noms[i], "DEMO%zu", i);
 		ensemble[i].mp = noms[i];
+		ensemble[i].origin = i == 1 ? "remote" : "local";
 		enfiler((ecriture){.t = &ensemble[i], .capture = 10000});
 	}
 	for (size_t i = 0; i < 2000; i++)
@@ -423,7 +435,7 @@ int main(void)
 	scenario(5000, MULTIPLE);
 	scenario(60000, NORMAL);
 	/* Saturation déterministe, sans démarrer de consommateur. */
-	target t = {.mp = "QC"};
+	target t = {.mp = "QC", .origin = "local"};
 	file_qc *f = &file;
 	f->fin = false;
 	uint64_t pertes = f->perdues[0];

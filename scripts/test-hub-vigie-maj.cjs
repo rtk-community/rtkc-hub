@@ -112,7 +112,7 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       ['copie', suivi({ etape: 'copie' }), /^Mise à jour du hub en cours\. N’éteignez pas et ne redémarrez pas la machine\. Copie de la base\. ▸ Copie de la base ○ Récupération/, /^Hub update in progress\. Do not power off or restart the machine\. Copying the database\./],
       ['recuperation', suivi({ etape: 'recuperation' }), /Récupération du nouveau code\. ✓ Copie de la base ▸ Récupération ○ Préparation/, /Fetching the new code\./],
       ['preparation', suivi({ etape: 'preparation' }), / Préparation\. ✓/, / Preparing\. ✓/],
-      ['construction', suivi({ images: LONGUE }), /Construction : le hub continue de fonctionner\. Vous pouvez fermer cette page\..*autre-image : assemblage 1 sur 2\. Hub : compilation 5 sur 12\. Caster : assemblage 2 sur 2\. Page d’entrée : assemblage 1 sur 3\. Depuis 12 min\. La dernière avait pris 31 min\./, /Building: the hub keeps working\. You can close this page\..*Hub: compiling 5 of 12\. Caster: assembling 2 of 2\..*Running for 12 min\. The last one took 31 min\./],
+      ['construction', suivi({ images: LONGUE }), /Le hub continue de fonctionner pendant la construction\. Ne rechargez pas cette page\..*autre-image : assemblage 1 sur 2\. Hub : compilation 5 sur 12\. Caster : assemblage 2 sur 2\. Page d’entrée : assemblage 1 sur 3\. Depuis 12 min\. La dernière avait pris 31 min\./, /The hub keeps working during the build\. Do not reload this page\..*Hub: compiling 5 of 12\. Caster: assembling 2 of 2\..*Running for 12 min\. The last one took 31 min\./],
       ['immobile', suivi({ sans_avance_s: 840 }), /Aucune avancée visible depuis 14 min : une longue compilation peut l’expliquer\. Arrêt automatique après 3 h de construction\./, /No visible progress for 14 min: a long compilation can explain it\. Building stops automatically after 3 h\./],
       ['redemarrage-reste', RED('reste'), /Vigie va se couper un court instant\. Les rovers du caster restent connectés\./, /Vigie will drop out briefly\. Rovers on the caster stay connected\./],
       ['redemarrage-remplace', RED('remplace'), /Vigie et le caster vont se couper un court instant\. Les rovers seront déconnectés, puis pourront se reconnecter\./, /Rovers will be disconnected and can then reconnect\./],
@@ -197,8 +197,9 @@ const LONGUE = { backoffice: ['compilation', 5, 12], caster: ['assemblage', 2, 2
       eq([s.h.pages, await champ.inputValue()], [1, 'Saisie en cours'], 'hub revenu : résultat montré, page jamais rechargée, saisie gardée');
       await s.bloc.locator('[data-maj-recharger]').click();
       await s.page.waitForFunction(() => document.readyState === 'complete');
-      await s.b.waitFor();
-      eq(s.h.pages, 2, '« Recharger la page » la recharge');
+      await s.bloc.locator('main h1').first().waitFor();
+      await s.page.clock.runFor(1000);
+      eq([s.h.pages, await s.b.count()], [2, 0], '« Recharger la page » la recharge, et le bandeau ne revient pas');
       await s.fermer();
     }
     { // hub muet sans qu'on l'attende ; page suivante ouverte : dernier état montré tout de suite

@@ -38,7 +38,7 @@
       statuts: { pending: "en attente", approved: "approuvée", noted: "lue", rejected: "refusée", failed: "échec", expired: "expirée" },
       genres: { note: "note d’analyse", set_state: "état de la base", station_message: "message à la station", engine_toggle: "moteur PPP/RTK", ack_alert: "acquitter une alerte" },
       action: "Action proposée : ", elements: "éléments fournis", approuver: "Approuver et exécuter", lue: "Marquer comme lue", refuser: "Refuser",
-      par: function (s, q, w) { return s + " par " + q + " · " + w; }, fermer: "Fermer",
+      par: function (s, q, w) { return s + " par " + q + " · " + w; }, fermer: "Fermer", versComptes: "Ouvrir « Comptes IA »",
       introProps: "Rien n’est fait sans la validation d’un opérateur. Une action approuvée est faite à votre nom, le numéro de la proposition en motif.",
       traitee: "Proposition traitée.", echecAction: function (m) { return "Échec de l’action : " + m; }, refusee: "Proposition refusée.",
       echec: function (m) { return "Refusé par le hub : " + m; },
@@ -84,7 +84,7 @@
       statuts: { pending: "pending", approved: "approved", noted: "read", rejected: "refused", failed: "failed", expired: "expired" },
       genres: { note: "analysis note", set_state: "base state", station_message: "message to the station", engine_toggle: "PPP/RTK engine", ack_alert: "acknowledge an alert" },
       action: "Proposed action: ", elements: "evidence provided", approuver: "Approve and run", lue: "Mark as read", refuser: "Refuse",
-      par: function (s, q, w) { return s + " by " + q + " · " + w; }, fermer: "Close",
+      par: function (s, q, w) { return s + " by " + q + " · " + w; }, fermer: "Close", versComptes: "Open “AI accounts”",
       introProps: "Nothing is done without an operator’s approval. An approved action is done in your name, with the proposal number as the reason.",
       traitee: "Proposal handled.", echecAction: function (m) { return "Action failed: " + m; }, refusee: "Proposal refused.",
       echec: function (m) { return "Refused by the hub: " + m; },
@@ -184,7 +184,7 @@
     var ref = pr ? pr.filter(function (p) { return p.status === "rejected" && dansSemaine(p.decided_at_utc); }).length : null;
     corps += VA.cv(t.attente, attente === null ? "—" : VA.nb(attente, lg), attente ? "var(--warnt)" : null) +
       VA.cv(t.acceptees, acc === null ? "—" : VA.nb(acc, lg)) + VA.cv(t.refusees, ref === null ? "—" : VA.nb(ref, lg));
-    corps += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><a href="comptes.html" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:14px">' +
+    corps += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><a href="comptes.html#ia" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:14px">' +
       VA.ico("arrow", 16, "currentColor", 2) + t.relire + "</a></div>";
     var actifs = ag ? ag.filter(function (a) { return !a.revoked_at_utc; }).length : null;
     return VA.carte("chip", t.comptes, actifs === null ? "—" : VA.nb(actifs, lg), corps, "c5");
@@ -316,7 +316,8 @@
     var corps = "<p>" + t.introProps + '</p><div class="fg" style="margin-top:14px">' +
       VA.champ(t.afficher, st.filtre, { id: "ag-filtre", options: [["pending", t.enAttente], ["", t.toutes]] }) +
       '</div><div id="ag-props-msg" style="margin-top:12px"></div><div id="ag-props" aria-live="polite"></div>';
-    VA.dialogue(t.props, corps, VA.bouton(t.fermer), function (dlg) {
+    // Même liste à relire dans Système › Comptes et droits, onglet « Comptes IA » (équipe seulement).
+    VA.dialogue(t.props, corps, (op ? '<a href="comptes.html#ia" style="display:inline-flex;align-items:center;min-height:44px;margin-right:auto;color:var(--ink);font-weight:600;font-size:14px">' + t.versComptes + "</a>" : "") + VA.bouton(t.fermer), function (dlg) {
       var zone = dlg.querySelector("#ag-props"), msg = dlg.querySelector("#ag-props-msg");
       var charger = function () {
         return outils.api("/api/v1/agent/proposals" + (st.filtre ? "?status=" + st.filtre : "")).then(function (r) {
@@ -357,7 +358,7 @@
     brancher: function (main, d, outils) {
       var t = T[outils.langue()];
       VA.reessayer(main, outils);
-      var lien = main.querySelector("section.c5 a[href='comptes.html']");
+      var lien = main.querySelector("section.c5 a[href='comptes.html#ia']");
       if (lien) { lien.addEventListener("click", function (ev) { ev.preventDefault(); propositions(d, outils); }); }
       var zone = main.querySelector("#ag-assistant-msg");
       ["ag-question", "ag-base", "ag-mois", "ag-plafond", "ag-modele"].forEach(function (id) {

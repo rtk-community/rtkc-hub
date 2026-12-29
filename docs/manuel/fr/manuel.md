@@ -226,16 +226,29 @@ Le créateur de la base appuie sur **« Relier la station au hub »** dans sa St
 demande arrive **tout de suite**, sans recharger : pastille avec le nombre de demandes sur
 « Bases » et « Appairages » dans le menu, bandeau en haut de toutes les pages. **Bases ›
 Appairages › Demandes** montre la fiche de chaque demande : nom de la Station, récepteurs,
-position approchée (lien vers une carte), adresse, logiciel, nom de base proposé (« nouvelle
-base » ou « base existante ») et le **code à comparer** avec celui affiché par la Station.
+position approchée, adresse, logiciel et nom de base proposé.
 
-- **Accepter** : saisir le code lu sur la Station ; « Créer la base si elle n'existe pas » crée la
-  base (locale, « en validation », position approchée) en même temps que l'accès de la Station.
+- Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
+  utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
+  qui est archivée ou en quarantaine, suivez le lien vers la fiche et réactivez-la avant
+  d’accepter. Si la Station demande un autre nom, l’accord crée une nouvelle base.
+  Le remplacement d’une ancienne Station peut demander le code affiché par celle-ci.
 - **Refuser** : avec un motif facultatif, que la Station affiche (« refusée : motif »).
 - La Station affiche l'état : « en attente de validation par l'administrateur », « validée par
   l'administrateur » ou « validée automatiquement », « refusée : motif ».
 - L'administrateur est prévenu par une alerte « avertissement », envoyée par Telegram et webhook
   s'ils sont réglés (pas par courriel).
+
+Dans **Stations reliées** ou dans la fiche de la base, les opérateurs et administrateurs
+peuvent choisir **Délier**. Vérifiez la liste des bases avant de confirmer. Le Hub retire
+les accès et coupe les sources. Les noms et l’historique restent disponibles. La même
+Station peut retrouver ses bases après votre accord. Vous pouvez aussi lui donner un autre
+nom : le Hub crée alors une nouvelle base. Si le récepteur a changé de nom,
+proposez le nom de base conservé. Le Hub reconnaît la Station par sa clé.
+
+Pour une ancienne liaison sans clé enregistrée, le retrait concerne la seule base
+indiquée. Si elle publie uniquement avec un mot de passe, choisissez **Couper la publication**.
+Révoquer un jeton seul laisse la publication par mot de passe possible.
 
 **Validation automatique** (onglet du même nom ; réglage réservé aux administrateurs,
 **désactivée** par défaut) : un « robot » accepte sans attendre une **nouvelle** base qui remplit

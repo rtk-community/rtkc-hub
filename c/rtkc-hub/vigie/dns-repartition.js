@@ -36,6 +36,7 @@
       panneDns: function (l, n) { return "En panne et encore présent dans le DNS : " + l + ". Lancez le cycle : il faut " + n + " cycle(s) concordant(s) avant un retrait, un seul si le hub n’a encore retenu aucune mesure du serveur. Le hub garde toujours au moins une adresse IPv4 et une adresse IPv6 s’il y en a, et le nombre minimum de serveurs réglé."; },
       panneSusp: function (l, n) { return "En panne et présent dans le DNS : " + l + ". Le groupe est suspendu : le hub n’y écrit rien avant « Reprendre ». Reprenez le groupe, puis lancez des cycles. Le retrait demande " + n + " cycle(s) concordant(s), un seul si le hub n’a encore retenu aucune mesure du serveur. Le minimum de serveurs et une adresse par famille disponible sont conservés."; },
       panneInc: function (l) { return "En panne, et peut-être encore dans le DNS : " + l + ". Le hub ne le sait pas tant qu’un cycle réussi n’a pas lu le fournisseur. Lancez le cycle (après « Reprendre » si le groupe est suspendu)."; },
+      aRelire: "Écriture à relire", pannePubliee: "En panne, encore dans le DNS", panneDoute: "En panne, présence dans le DNS inconnue",
       relire: "La dernière écriture a échoué ou a été coupée : la liste publiée affichée ici n’est pas sûre. Le prochain cycle relit le fournisseur avant de décider.",
       cyclesAide: "chaque cycle est lancé à la main",
       illisible: "Les réglages gardés par le hub sont illisibles : la fonction reste éteinte tant qu’ils ne sont pas réécrits.",
@@ -86,6 +87,7 @@
       panneDns: function (l, n) { return "Down and still in the DNS: " + l + ". Run the round: " + n + " matching round(s) are needed before a removal, only one if the hub has not kept any measure of the server yet. The hub always keeps at least one IPv4 address and one IPv6 address if there are any, and the minimum number of servers you set."; },
       panneSusp: function (l, n) { return "Down and present in the DNS: " + l + ". The group is suspended: the hub writes nothing there until “Resume”. Resume the group, then run rounds. Removal requires " + n + " matching round(s), only one if the hub has not kept a measurement for that server yet. The minimum server count and one address per available family are preserved."; },
       panneInc: function (l) { return "Down, and maybe still in the DNS: " + l + ". The hub does not know until a successful round has read the provider. Run the round (after “Resume” if the group is suspended)."; },
+      aRelire: "Write needs checking", pannePubliee: "Down, still in DNS", panneDoute: "Down, presence in DNS unknown",
       relire: "The last write failed or was cut short: the published list shown here is not certain. The next round reads the provider again before deciding.",
       cyclesAide: "each round is started by hand",
       illisible: "The settings kept by the hub are unreadable: the feature stays off until they are written again.",
@@ -288,15 +290,17 @@
     S.debut();
     var mode = cfg(d);
     var etat = !mode.allume ? x.eteinte : mode.mode === "actif" ? x.actif : x.blanc;
-    var groupesLus = d.st.groupes || [];
-    var arret = groupesLus.filter(function (g) { return g.suspendu; });
-    var attention = groupesLus.some(function (g) {
-      return g.suspendu || g.a_relire || (g.serveurs || []).some(function (s) {
-        return s.mesure === "panne" && (s.publie || s.presence === "inconnu");
+    var raisons = [etat];
+    (d.st.groupes || []).forEach(function (g) {
+      if (g.suspendu) { raisons.push(g.id + " · " + x.suspendu); }
+      if (g.a_relire) { raisons.push(g.id + " · " + x.aRelire); }
+      (g.serveurs || []).forEach(function (s) {
+        if (s.mesure === "panne" && (s.publie || s.presence === "inconnu")) {
+          raisons.push(s.nom + " · " + (s.presence === "inconnu" ? x.panneDoute : x.pannePubliee));
+        }
       });
     });
-    var bilan = etat + (arret.length ? " · " + arret.map(function (g) { return g.id; }).join(", ") + " · " + x.suspendu : "");
-    return S.enTete(x.titre, Vigie.esc(x.desc)) + S.bilanPage(bilan, attention ? "warn" : "") +
+    return S.enTete(x.titre, Vigie.esc(x.desc)) + S.bilanPage(raisons.join(" · "), raisons.length > 1 ? "warn" : "") +
       '<div class="g">' + general(d, lg, x) + journal(d, lg, x) + groupes(d, lg, x) + "</div>" +
       '<p style="margin:18px 0 0;font-size:13px;color:var(--mut)">' + Vigie.esc(x.note) + "</p>";
   }

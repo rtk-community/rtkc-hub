@@ -35,6 +35,9 @@ static int eval(const char *inventaire, char *msg, size_t n)
 	mh_buf m;
 	mh_buf_init(&m, 0);
 	int r = mh_host_hors_machine(v, MAINTENANT, &m);
+	/* Toute alerte commence par le bouton de Vigie, le moyen le plus simple. */
+	static const char BOUTON[] = "Dans Vigie, Système › Sauvegarde et restauration, cliquer « Sauvegarder sur mon ordinateur »";
+	CHECK(r != MH_HORS_MACHINE_ALERTE || (m.data && !strncmp(m.data, BOUTON, sizeof BOUTON - 1)));
 	snprintf(msg, n, "%s", m.data ? m.data : "");
 	mh_buf_free(&m);
 	json_decref(v);

@@ -36,6 +36,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "alti_hub.h"
 #include "bases_hauteur.h"
@@ -290,6 +291,42 @@ void mh_h_c_seul_bases_receivers(mh_ctx *c)
 	PQclear(r);
 	if (!connue) {
 		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		goto done;
+	}
+	mh_qfield suivi = {.name = "continuity", .type = MH_Q_BOOL};
+	if (mh_query(c, &suivi, 1) != 0)
+		goto done;
+	if (suivi.present && suivi.b) {
+		if (!mh_require(c, &u, MH_ROLE_OWNER))
+			goto done;
+		/* Extension facultative, sans lecture des secrets ou des journaux bruts. */
+		PGresult *dispo = mh_q(db, "SELECT to_regprocedure('vigie_continuite(text,boolean,bigint)') IS NOT NULL",
+				       0, nullptr, nullptr);
+		if (!mh_db_ok(dispo)) {
+			mh_db_error(c, dispo);
+			PQclear(dispo);
+			goto done;
+		}
+		bool installe = PQntuples(dispo) == 1 && mh_db_bool(dispo, 0, 0);
+		PQclear(dispo);
+		if (!installe) {
+			mh_resp_json(c, 200, json_pack("{s:b}", "installed", false));
+			goto done;
+		}
+		char id[32];
+		mh_i64s(u.id, id);
+		struct timespec maintenant;
+		bool demarre = c->app->lancement_s && clock_gettime(CLOCK_MONOTONIC, &maintenant) == 0 &&
+				maintenant.tv_sec - c->app->lancement_s < 180;
+		const char *p[] = {mp, u.role >= MH_ROLE_OPERATOR ? "true" : "false", id, demarre ? "true" : "false"};
+		PGresult *trajet = mh_q(db, "SELECT vigie_continuite($1,$2::boolean,$3::bigint)"
+					" || jsonb_build_object('starting',$4::boolean)", 4, p, nullptr);
+		if (mh_db_ok(trajet) && (!PQntuples(trajet) || PQgetisnull(trajet, 0, 0))) {
+			PQclear(trajet);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		} else {
+			mh_json_reply(c, trajet);
+		}
 		goto done;
 	}
 	char owner[32];

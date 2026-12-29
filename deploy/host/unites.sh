@@ -19,6 +19,15 @@
 # Les anciens noms se construisent avec cette variable, jamais écrits en entier.
 RTKC_ANCIEN_PREFIXE=millipede
 
+# Le chemin réveille seulement la partie sauvegarde, sans lancer apt ni git.
+rtkc_unites_sauvegarde() {
+  local ext
+  for ext in service path; do
+    sed "s|/opt/rtkc-hub|$1|g" "deploy/host/rtkc-hub-sauvegarde.$ext" \
+      | rtkc_poser_unite "rtkc-hub-sauvegarde.$ext"
+  done
+}
+
 # Ancien nom d'une unité rtkc-… (rtkc-hub-host.timer → <ancien préfixe>-hub-host.timer).
 rtkc_ancien_nom() {
   printf '%s-%s\n' "$RTKC_ANCIEN_PREFIXE" "${1#rtkc-}"

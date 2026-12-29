@@ -90,7 +90,10 @@ git init -q -b main "$t/a"
 cp -R "$racine/deploy" "$t/a/"
 # Étapes d'update.sh qui écrivent hors du dossier (unités systemd, outil WireGuard) : factices, pour
 # ne jamais toucher à la machine qui lance l'essai.
-echo 'rtkc_poser_unite() { cat > /dev/null; }' > "$t/a/deploy/host/unites.sh"
+echo 'rtkc_poser_unite() { cat > /dev/null; }
+rtkc_unites_sauvegarde() {
+  test -s "$1/deploy/host/rtkc-hub-sauvegarde.path" && test -s "$1/deploy/host/rtkc-hub-sauvegarde.service"
+}' > "$t/a/deploy/host/unites.sh"
 echo 'poser_wg_apply() { :; }' > "$t/a/deploy/host/wg-apply.sh"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
 git -C "$t/a" add -A && git -C "$t/a" commit -qm A
@@ -161,6 +164,16 @@ echo "# correction" >> "$t/b/deploy/ginan/entrypoint.sh"; publier "ginan corrig�
 demander hub-update
 verifier '[ "$(grep -c force-recreate "$t/appels")" = 1 ] && grep -q "force-recreate ginan$" "$t/appels"' "ginan/entrypoint.sh changé : lui seul est recréé"
 rm "$t/etat/demarre-ginan"
+
+echo "== restauration à reprendre : mise à jour lancée à la main"
+echo 3 > "$t/b/NOTES"; publier "pendant une restauration"
+lancer() { : > "$t/appels"; code=0; "$I/deploy/update.sh" > "$t/sortie" 2>&1 < /dev/null || code=$?; }
+mkdir -p "$I/data/backup/.vigie"; : > "$I/data/backup/.vigie/reprise.json"; avant=$(tete "$I/.git")
+lancer
+verifier '[ "$code" = 75 ] && grep -q "restauration.*en cours de reprise" "$t/sortie"' "refusée, avec sa raison"
+verifier '[ "$(tete "$I/.git")" = "$avant" ] && ! grep -q "compose build\|pg_dump\|compose up" "$t/appels" && [ -e "$I/data/backup/.vigie/reprise.json" ]' "rien n'est récupéré, copié ni construit ; la reprise reste à faire"
+rm "$I/data/backup/.vigie/reprise.json"; lancer
+verifier '[ "$code" = 0 ] && [ "$(tete "$I/.git")" = "$(tete "$t/origine.git")" ]' "restauration reprise : la mise à jour passe"
 
 echo "== version non vérifiable"
 demander ""

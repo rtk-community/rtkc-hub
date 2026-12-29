@@ -34,7 +34,8 @@ RUN rm -rf c/rtkc-hub/build \
  && cp mh-backoffice /out/backoffice && cp mh-poller /out/mh-poller \
  && cp mh-qc /out/gnss-qc && cp mh-transform /out/gnss-transform \
  && cp mh-ppp /out/gnss-ppp && cp mh-ssr /out/gnss-ssr && cp mh-gnss-sim /out/gnss-sim \
- && cp mh-hubctl /out/hubctl && cp mh-host /out/hub-host \
+ && cp mh-hubctl /out/hubctl && cp mh-sauvegarde mh-sauvegarde-sql /out/ \
+ && cp mh-host /out/hub-host \
  && cp mh-mcp /out/rtkc-mcp
 
 # debian:trixie-slim (Debian 13), même empreinte que la construction.

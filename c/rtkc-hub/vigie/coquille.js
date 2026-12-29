@@ -73,7 +73,8 @@ var Vigie = (function () {
         demandee: function (h) { return "Mise à jour du hub demandée à " + h + ". Elle commence dans 5 minutes au plus."; },
         tardive: function (h) { return "Mise à jour du hub demandée à " + h + ", pas commencée : la machine n’a pas pris la demande. Sur la machine : systemctl status rtkc-hub-host.timer"; }, perdue: "La demande est abandonnée : à refaire.",
         etapes: { copie: "Copie de la base", recuperation: "Récupération", preparation: "Préparation", construction: "Construction", redemarrage: "Redémarrage", verification: "Vérification" },
-        dit: { copie: "Copie de la base.", recuperation: "Récupération du nouveau code.", preparation: "Préparation.", construction: "Construction : le hub continue de fonctionner. Vous pouvez fermer cette page.", verification: "La nouvelle version démarre. Vérification." },
+        dit: { copie: "Copie de la base.", recuperation: "Récupération du nouveau code.", preparation: "Préparation.", construction: "Le hub continue de fonctionner pendant la construction.", verification: "La nouvelle version démarre. Vérification." },
+        garderPage: "Ne rechargez pas cette page. Elle se reconnecte toute seule.",
         caster: { reste: "Vigie va se couper un court instant. Les rovers du caster restent connectés.", remplace: "Vigie et le caster vont se couper un court instant. Les rovers seront déconnectés, puis pourront se reconnecter.", inconnu: "Vigie va se couper un court instant. Les rovers seront peut-être déconnectés." },
         images: { backoffice: "Hub", caster: "Caster", frontal: "Page d’entrée" }, image: function (n, g, a, b) { return n + " : " + g + " " + a + " sur " + b + "."; }, genres: { compilation: "compilation", assemblage: "assemblage" },
         depuis: function (t) { return "Depuis " + t + "."; }, derniere: function (t) { return " La dernière avait pris " + t + "."; }, courte: "moins d’une minute",
@@ -110,7 +111,8 @@ var Vigie = (function () {
         demandee: function (h) { return "Hub update requested at " + h + ". It starts within 5 minutes."; },
         tardive: function (h) { return "Hub update requested at " + h + ", not started: the machine did not take the request. On the machine: systemctl status rtkc-hub-host.timer"; }, perdue: "The request was dropped: ask again.",
         etapes: { copie: "Database copy", recuperation: "Fetching", preparation: "Preparing", construction: "Building", redemarrage: "Restart", verification: "Checking" },
-        dit: { copie: "Copying the database.", recuperation: "Fetching the new code.", preparation: "Preparing.", construction: "Building: the hub keeps working. You can close this page.", verification: "The new version is starting. Checking." },
+        dit: { copie: "Copying the database.", recuperation: "Fetching the new code.", preparation: "Preparing.", construction: "The hub keeps working during the build.", verification: "The new version is starting. Checking." },
+        garderPage: "Do not reload this page. It will reconnect automatically.",
         caster: { reste: "Vigie will drop out briefly. Rovers on the caster stay connected.", remplace: "Vigie and the caster will drop out briefly. Rovers will be disconnected and can then reconnect.", inconnu: "Vigie will drop out briefly. Rovers may be disconnected." },
         images: { backoffice: "Hub", caster: "Caster", frontal: "Front page" }, image: function (n, g, a, b) { return n + ": " + g + " " + a + " of " + b + "."; }, genres: { compilation: "compiling", assemblage: "assembling" },
         depuis: function (t) { return "Running for " + t + "."; }, derniere: function (t) { return " The last one took " + t + "."; }, courte: "less than a minute",
@@ -215,6 +217,10 @@ var Vigie = (function () {
     if (!s) { return permise(onglet) ? [[onglet, ""]] : []; }
     var en_plus = (SOUS_AJOUTES[onglet] || {})[lg] || [];
     var liens = s.liens.concat(en_plus);
+    if (onglet === "serveur.html" && etat.me && etat.me.role === "admin") {
+      var maj = liens.findIndex(function (l) { return l[0] === "mises-a-jour.html"; });
+      liens.splice(maj + 1, 0, ["sauvegarde.html", lg === "en" ? "Backup and restore" : "Sauvegarde et restauration"]);
+    }
     var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
     var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
     if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }
@@ -507,6 +513,7 @@ var Vigie = (function () {
         Object.keys(v.images || {}).sort().forEach(function (k) { var i = v.images[k]; detail.push(x.image(x.images[k] || k, x.genres[i[0]] || "", i[1], i[2])); });
         if (v.sans_avance_s + plus >= 600) { detail.push(x.immobile(duree(v.sans_avance_s + plus, lg), v.limite_s ? duree(v.limite_s, lg) : "")); }
       }
+      if (!etat.def.progressionMaj && !maj.muetDepuis && /^(construction|redemarrage)$/.test(v.etape)) { dit += " " + x.garderPage; }
       if (typeof v.duree_s === "number") { detail.push(x.depuis(duree(v.duree_s + plus, lg)) + (v.duree_precedente_s ? x.derniere(duree(v.duree_precedente_s, lg)) : "")); }
       var rang = Object.keys(x.etapes).indexOf(v.etape);
       etapes = '<ol data-maj-etapes style="list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:0;font-size:13px">' + Object.keys(x.etapes).map(function (k, i) {
@@ -527,7 +534,8 @@ var Vigie = (function () {
       } else { titre = x.illisible; }
       bouton += b("data-maj-fermer", TXT[lg].fermer);
     }
-    return '<div class="main wrap" style="padding-bottom:0"><div data-maj-bandeau="' + (majActive() ? v.etat : dem ? v.demande ? "demandee" : "perdue" : esc(v.etat)) + '" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0;padding:12px 14px;border-radius:10px;' +
+    var progression = etat.def.progressionMaj ? etat.def.progressionMaj(lg, v, !!maj.muetDepuis) : "";
+    return '<div class="main wrap" style="padding-bottom:0">' + progression + '<div data-maj-bandeau="' + (majActive() ? v.etat : dem ? v.demande ? "demandee" : "perdue" : esc(v.etat)) + '" style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0;padding:12px 14px;border-radius:10px;' +
       "font-size:14px;line-height:1.5;color:var(--ink);border:1px solid var(--" + c + ");border-left-width:6px;background:color-mix(in srgb," + (c === "warn" ? "#F5C518 32%" : "var(--" + c + ") 16%") + ',transparent)">' +
       '<div style="flex:1 1 280px;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:6px"><div role="status"><strong style="font-weight:600">' + esc(titre) + "</strong>" + (dit ? " " + esc(dit) : "") + "</div>" + etapes +
       (detail.length ? '<div data-maj-detail style="font-size:13px">' + esc(detail.join(" ")) + "</div>" : "") + "</div>" + lienMaj(lg) + bouton + "</div></div>";
@@ -1136,11 +1144,18 @@ var Vigie = (function () {
   }
   function echec(moi, e) {
     if (!aJour(moi)) { return; }
-    // Compte illisible à l'ouverture : rien n'est dessiné ; hub muet, nouvel essai.
-    if (e instanceof CompteIllisible) {
-      if (e.cause instanceof Muet) { setTimeout(function () { page(etat.def); }, RELANCE_MS); return; }
-      throw e.cause;
+    // Si le hub redémarre, la première erreur peut venir du compte ou d’une
+    // lecture parallèle. Reprendre le chargement sans doubler les minuteries.
+    if (!etat.me && (e instanceof Muet || (e instanceof CompteIllisible && e.cause instanceof Muet))) {
+      var vis = blocVisible(), app = vis && vis.querySelector(".app");
+      if (etat.def.progressionMaj && app && !app.firstChild) {
+        var attente = etat.def.progressionMaj(langue(), null, true);
+        if (attente) { app.innerHTML = '<div class="main wrap" role="status">' + attente + "</div>"; }
+      }
+      etat.minuterie = setTimeout(function () { charger(false, api("/api/v1/me")); }, RELANCE_MS);
+      return;
     }
+    if (e instanceof CompteIllisible) { throw e.cause; }
     // Une adresse ouverte directement peut ne pas être autorisée pour ce compte.
     var gestion = document.querySelector(".app.pages-hub");
     if (gestion && e.statut === 403 && !etat.donnees) {
@@ -1175,10 +1190,12 @@ var Vigie = (function () {
     document.addEventListener("click", function (ev) {
       var p = document.getElementById("compte-panneau");
       if (p && !p.contains(ev.target)) { p.parentNode.remove(); }
-      if (ev.target.closest && ev.target.closest("[data-maj-recharger]")) { location.reload(); }
+      var fermer = function () { try { (maj.vue.debut ? localStorage : sessionStorage).setItem("rtkc.maj.fermee", maj.vue.debut || maj.vue.etat); } catch (e) { maj.vue = null; } };
+      // Recharger suffit : le résultat est lu, il ne revient pas sur la page rechargée.
+      if (ev.target.closest && ev.target.closest("[data-maj-recharger]")) { fermer(); location.reload(); return; }
       if (ev.target.closest && ev.target.closest("[data-maj-fermer]")) {
         if (maj.vue.perdue) { maj.vue.perdue = null; garderMaj(); }
-        else { try { (maj.vue.debut ? localStorage : sessionStorage).setItem("rtkc.maj.fermee", maj.vue.debut || maj.vue.etat); } catch (e) { maj.vue = null; } }
+        else { fermer(); }
         poserMaj();
         var titre = blocVisible().querySelector("main h1");
         if (titre) { titre.tabIndex = -1; titre.focus({ preventScroll: true }); }

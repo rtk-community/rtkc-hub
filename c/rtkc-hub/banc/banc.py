@@ -1734,6 +1734,8 @@ def regles():
     rg['ecarts_c_journaux_tous'] = ec.get('journaux', {})
     # Requêtes nommées d'un scénario que le hub C traite autrement, voulu (ecart_c_requete).
     rg['ecarts_c_requetes_tous'] = ec.get('requetes', [])
+    # Commandes hubctl nommées dont le code de sortie est voulu autre côté C (ecart_c_commande).
+    rg['ecarts_c_commandes_tous'] = ec.get('commandes', [])
     rg['ecart_duree_surveillance'] = ec.get('duree_surveillance', {})
     # Champs ajoutés au corps JSON d'une requête nommée, pour le hub C seulement (ecart_c_corps).
     rg['ecarts_c_corps_tous'] = ec.get('corps_c', [])
@@ -1920,6 +1922,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_journaux'] = {t: e for t, e in ((t, journal_c_du_scenario(es, nom))
                                                  for t, es in rg.get('ecarts_c_journaux_tous', {}).items()) if e}
     rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_commandes'] = [e for e in rg.get('ecarts_c_commandes_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_corps'] = [e for e in rg.get('ecarts_c_corps_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
@@ -1955,7 +1958,7 @@ def ecarts_c_scenarios_inconnus(rg):
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
-        + list(rg.get('ecarts_c_lignes_ajoutees_tous', ()))
+        + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_commandes_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
@@ -1994,6 +1997,44 @@ def ecart_c_requetes_controle(scen, rg):
         if ('c' in e) != ('rust' in e):
             out.append(f'ecarts_c.json, requetes : « c » et « rust » vont ensemble ({e["requetes"]})')
     return out
+
+
+# ---- Code de sortie propre au hub C (ecarts_c.json, rubrique « commandes ») ----
+# Étape `commande` (hubctl) dont le C sort, voulu, avec un autre code que le Rust. Chaque entrée nomme
+# ses scénarios et ses commandes (champ « nom »), sa raison et sa décision, et donne les deux codes :
+# « rust » (ancien comportement, vérifié) et « c » (nouveau, vérifié). Rien d'autre n'est mis de côté :
+# stdout, stderr et appels au contrôleur restent comparés. Jamais appliquée quand c'est le Rust qui
+# joue. Refusé (écart) : commande absente ou en double, codes absents ou égaux, commande nommée deux
+# fois, entrée qui n'a pas servi pendant le scénario.
+
+
+def ecart_c_commandes_controle(scen, rg):
+    """Écarts : déclarations « commandes » fausses pour ce scénario."""
+    noms = [r.get('nom') for r in scen.get('requetes', []) if 'commande' in r]
+    vus, out = set(), []
+    for e in rg.get('ecarts_c_commandes', ()):
+        if type(e.get('rust')) is not int or type(e.get('c')) is not int or e['rust'] == e['c']:
+            out.append(f'ecarts_c.json, commandes : codes « rust » et « c » absents ou égaux ({e["commandes"]})')
+        for n in e['commandes']:
+            if noms.count(n) != 1:
+                out.append(f'ecarts_c.json, commandes : « {n} » trouvée {noms.count(n)} fois dans le scénario '
+                           f'{scen.get("nom")} (une fois attendue)')
+            if n in vus:
+                out.append(f'ecarts_c.json, commandes : « {n} » nommée deux fois')
+            vus.add(n)
+    return out
+
+
+def ecart_c_commande(a, b, req, rg):
+    """(b, écarts, entrée) : `b` (hub C) avec le code du Rust si, et seulement si, les deux codes sont
+    ceux de la déclaration ; sinon `b` tel quel et l'écart dit. Entrée None : commande non déclarée."""
+    for e in rg.get('ecarts_c_commandes', ()):
+        if req.get('nom') not in e['commandes']:
+            continue
+        out = [f'écart voulu (ecarts_c.json) : le {cote} sort avec {r.get("code")} (déclaré : {e[cle]})'
+               for cote, cle, r in (('Rust', 'rust', a), ('C', 'c', b)) if r.get('code') != e[cle]]
+        return (b if out else dict(b, code=a['code'])), out, e
+    return b, [], None
 
 
 # ---- Corps propre au hub C (ecarts_c.json, rubrique « corps_c ») ----
@@ -2209,7 +2250,8 @@ def ecart_c_contrat(e, req, a):
                     if nom == 'liste finale':
                         demande['auto_checks']['reasons'].append(PLAFOND_LIAISON)
                     if demande['proposed'] == ['EXIST1']:
-                        demande.update(existing_mountpoint='EXIST1', existing_base='active', existing_bases=[
+                        demande.update(suggested_mountpoints=['EXIST1-2'], existing_mountpoint='EXIST1',
+                                       existing_base='active', existing_bases=[
                             {'mountpoint': 'EXIST1', 'state': 'active', 'available': True, 'linked': False}])
                         motifs = demande['auto_checks']['reasons']
                         if not motifs or motifs[0] != MOTIF_OCCUPE:
@@ -3203,11 +3245,24 @@ def comparer_fin_recu(regle, scenario, ref, c):
     return {**ref, table: sorted(map(ajuster, ref[table]))}, []
 
 
+def compteur_c(base, c):
+    """Passer la colonne déclarée (`compteur` d'une entrée d'ecarts_c.json) de `rust` à `c` sur la seule
+    ligne désignée par `egal`. False, sans rien changer, si cette ligne unique n'a pas la valeur `rust`."""
+    lignes = [json.loads(l) for l in base.get(c['table'], [])]
+    vises = [x for x in lignes if all(x.get(k) == v for k, v in c['egal'].items())]
+    if len(vises) != 1 or vises[0].get(c['colonne']) != c['rust']:
+        return False
+    vises[0][c['colonne']] = c['c']
+    base[c['table']] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+    return True
+
+
 def ecart_c_lignes_rust(rg, base):
     """Lignes que le Rust garde et que le hub C efface, voulu (ecarts_c.json, rubrique « lignes_rust »,
     limitée aux scénarios nommés) : retirées du relevé du Rust (base vivante ou référence figée), et
     dites ; une entrée qui ne retire rien est dite aussi (déclaration périmée ?). `base` : {table:
-    [ligne JSON]} ; chaque entrée donne `table` et `egal` ({colonne: valeur}, toutes égales)."""
+    [ligne JSON]} ; chaque entrée donne `table` et `egal` ({colonne: valeur}, toutes égales). Le
+    `compteur` éventuel des lignes effacées n'est corrigé que si l'une d'elles a été retirée."""
     if not isinstance(base, dict):
         return base
     out = dict(base)
@@ -3232,6 +3287,9 @@ def ecart_c_lignes_rust(rg, base):
                   f'(lignes_rust de ecarts_c.json, {e["commit"]})')
         if t in out:
             out[t] = garde
+        if retirees and 'compteur' in e and not compteur_c(out, e['compteur']):
+            print(f'  ÉCART compteur sans effet, table {e["compteur"]["table"]} '
+                  f'(lignes_rust de ecarts_c.json, {e["commit"]})')
     return out
 
 
@@ -3285,16 +3343,12 @@ def ecart_c_lignes_ajoutees(rg, base):
         return base, []
     out, fautes = dict(base), []
     for e in rg.get('ecarts_c_lignes_ajoutees', ()):
-        t, c = e['table'], e['compteur']
+        t = e['table']
         ligne = json.dumps(e['ligne'], sort_keys=True, ensure_ascii=False)
-        compteurs = [json.loads(l) for l in out.get(c['table'], [])]
-        vises = [x for x in compteurs if all(x.get(k) == v for k, v in c['egal'].items())]
-        if ligne in out.get(t, []) or len(vises) != 1 or vises[0].get(c['colonne']) != c['rust']:
+        if ligne in out.get(t, []) or not compteur_c(out, e['compteur']):
             fautes.append(f'déclaration périmée, table {t} (lignes_ajoutees de ecarts_c.json, {e["commit"]})')
             continue
-        vises[0][c['colonne']] = c['c']
         out[t] = sorted(out.get(t, []) + [ligne])
-        out[c['table']] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in compteurs)
         print(f'  écart voulu déclaré, table {t} : 1 ligne en plus attendue du C '
               f'(lignes_ajoutees de ecarts_c.json, {e["commit"]})')
     return out, fautes
@@ -4103,7 +4157,12 @@ def un_scenario(st, args, n, f, rg):
                               rg.get('obstacles', {}) if ecarts_c_actifs else {})
     ecarts_c_servis = set()
     corps_c_servis = set()
+    commandes_c_servies = set()
     if ecarts_c_actifs:
+        rapport['ecarts'] += ecart_c_commandes_controle(scen, rg)
+        for e in rg.get('ecarts_c_commandes', ()):
+            print(f'  écart voulu déclaré (ecarts_c.json, commandes : {", ".join(e["commandes"])}) : '
+                  f'code du Rust {e["rust"]}, du C {e["c"]} ({e["decision"]}) : {e["raison"]}')
         rapport['ecarts'] += ecart_c_requetes_controle(scen, rg)
         rapport['ecarts'] += ecart_c_corps_controle(scen, rg)
         for e in rg.get('ecarts_c_corps', ()):
@@ -4455,16 +4514,25 @@ def un_scenario(st, args, n, f, rg):
                 rapport['commandes'] = rapport.get('commandes', 0) + 1
                 nom = req.get('nom', 'hubctl ' + ' '.join(req['commande']))
                 a, b = J.paire(f'r{i}', reps)
-                e = ecarts(a, b)
+                code_c, voulue, faux = b['code'], None, []
+                if ecarts_c_actifs:
+                    b, faux, voulue = ecart_c_commande(a, b, req, rg)
+                    if voulue:
+                        commandes_c_servies.add(req['nom'])
+                e = faux + ecarts(a, b)
                 if 'code' in req and a['code'] != req['code']:
                     rapport['ecarts'].append(f'requête {i + 1} « {nom} » : scénario à revoir, '
                                              f'le Rust sort avec {a["code"]} (attendu {req["code"]})')
                 if e:
                     rapport['ecarts'] += [f'requête {i + 1} « {nom} » : {x}' for x in e]
+                elif voulue:
+                    # Conforme à sa déclaration : ni identique ni écart (compté à part, et dit).
+                    rapport['ecarts_voulus'] = rapport.get('ecarts_voulus', 0) + 1
                 else:
                     rapport['identiques'] += 1
                 if args.verbeux:
-                    print(f'  [{i + 1}] {nom} : code {a["code"]} / {b["code"]}{" ÉCART" if e else ""}')
+                    print(f'  [{i + 1}] {nom} : code {a["code"]} / {code_c}'
+                          f'{" ÉCART" if e else " (écart voulu déclaré)" if voulue else ""}')
                     if os.environ.get('BANC_CORPS'):
                         print('      ' + json.dumps(a, ensure_ascii=False)[:600])
                 continue
@@ -4749,6 +4817,11 @@ def un_scenario(st, args, n, f, rg):
                     if n_c not in ecarts_c_servis:
                         rapport['ecarts'].append(f'ecarts_c.json, requetes : la déclaration de « {n_c} » n\'a pas '
                                                  f'servi (requête jamais jouée) : déclaration en trop ou périmée')
+            for e_c in rg.get('ecarts_c_commandes', ()):
+                for n_c in e_c['commandes']:
+                    if n_c not in commandes_c_servies:
+                        rapport['ecarts'].append(f'ecarts_c.json, commandes : la déclaration de « {n_c} » n\'a pas '
+                                                 f'servi (commande jamais jouée) : déclaration en trop ou périmée')
             for e_c in rg.get('ecarts_c_corps', ()):
                 for n_c in e_c['requetes']:
                     if n_c not in corps_c_servis:

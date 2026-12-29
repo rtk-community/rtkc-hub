@@ -143,7 +143,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/routes_near.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
            src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
-           src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_rapport_technique.c src/rapport_technique.c src/routes_resources.c \
+           src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_sauvegarde.c src/routes_rapport_technique.c src/rapport_technique.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
            src/rover_gw.c src/rover_gga.c src/rover_ws.c src/rover_ws_base.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
@@ -331,7 +331,7 @@ essai-inspection-rtcm: $(B)/mh-backoffice-san
 
 .PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
 
-all: $(B)/mh-backoffice $(B)/mh-mcp $(B)/mh-poller $(B)/mh-transform $(B)/mh-hubctl $(B)/mh-qc $(B)/mh-host $(B)/mh-auth-cli $(B)/libmhauth.a
+all: $(B)/mh-sauvegarde $(B)/mh-backoffice $(B)/mh-mcp $(B)/mh-poller $(B)/mh-transform $(B)/mh-hubctl $(B)/mh-qc $(B)/mh-host $(B)/mh-auth-cli $(B)/libmhauth.a
 
 $(B):
 	mkdir -p $(B)
@@ -1821,6 +1821,41 @@ essai-sites: $(B)/mh-sites-san
 
 # Contrôle de la diffusion des adoptions (mh-poller seulement) et son essai.
 ALL_C += src/adoption_diffusion.c src/adoption_pur.c tests/test_adoption.c
+# Lecteur isolé de l'archive et reconstruction des seules données PostgreSQL.
+SAUV_SRC = src/sauvegarde_archive.c src/versions_etiquette.c
+SAUV_LIB = -ljansson -lcrypto -lz
+ALL_C += $(SAUV_SRC) src/sauvegarde_main.c src/sauvegarde_sql.c tests/test_sauvegarde_archive.c fuzz/fuzz_sauvegarde.c
+$(B)/mh-sauvegarde: src/sauvegarde_main.c $(SAUV_SRC) src/sauvegarde_archive.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $(filter %.c,$^) $(SAUV_LIB) -o $@
+$(B)/mh-sauvegarde-sql: src/sauvegarde_sql.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) $< -o $@
+all: $(B)/mh-sauvegarde-sql
+$(B)/test-sauvegarde-san: tests/test_sauvegarde_archive.c $(SAUV_SRC) src/sauvegarde_archive.h | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(filter %.c,$^) $(SAUV_LIB) -o $@
+$(B)/fuzz-sauvegarde: fuzz/fuzz_sauvegarde.c $(SAUV_SRC) src/sauvegarde_archive.h | $(B)
+	clang-18 $(CPPFLAGS) $(WARN) $(SAN) -fsanitize=fuzzer $(filter %.c,$^) $(SAUV_LIB) -o $@
+.PHONY: sauvegarde-check fuzz-sauvegarde
+$(B)/test-sauvegarde-sql-san: src/sauvegarde_sql.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< -o $@
+sauvegarde-check: $(B)/test-sauvegarde-san $(B)/test-sauvegarde-sql-san
+	$(B)/test-sauvegarde-san
+	$(PYTHON) -I tools/test_sauvegarde_sql.py $(B)/test-sauvegarde-sql-san
+	$(PYTHON) -I tools/test_agent_sauvegarde.py
+	$(PYTHON) -I ../../deploy/host/test_unites.py
+.PHONY: essai-sauvegarde-vigie
+essai-sauvegarde-vigie: $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-sauvegarde $(B)/mh-sauvegarde-sql
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_vigie.py --c $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_ancienne.py --c $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_reprise.py --c $(B)/mh-backoffice-san
+check: essai-sauvegarde-vigie
+check: sauvegarde-check
+FUZZ_SAUVEGARDE_RUNS ?= 10000
+fuzz: fuzz-sauvegarde
+fuzz-sauvegarde: $(B)/fuzz-sauvegarde $(B)/test-sauvegarde-san
+	mkdir -p $(B)/corpus-sauvegarde
+	$(B)/test-sauvegarde-san --seed > $(B)/corpus-sauvegarde/archive
+	$(B)/fuzz-sauvegarde -runs=$(FUZZ_SAUVEGARDE_RUNS) $(B)/corpus-sauvegarde
+
 NORMES_CC ?= gcc-14 clang-18
 normes: $(B)/gen/rovers_stats_carte.h
 	@set -e; for cc in $(NORMES_CC); do \
