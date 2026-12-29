@@ -14,7 +14,7 @@ publish = false
 
 [dependencies]
 anyhow = "=1.0.104"
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 x509-parser = { version = "=0.18.1", features = ["verify"] }
 tokio = { version = "=1.54.1", features = ["full"] }
 horodate = { path = "../../../crates/horodate" }
