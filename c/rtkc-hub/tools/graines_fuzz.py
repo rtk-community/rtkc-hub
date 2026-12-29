@@ -245,6 +245,8 @@ def graines_simples():
         'fuzz_publiques_recepteurs': {'premiere_liste': objet(receivers=[recepteur]),
                                       'liste_changee': objet(receivers=[recepteur], history=[]) + b'\0' +
                                       objet(receivers=[{**recepteur, 'compat': 'partial'}])},
+        'fuzz_rovers_comptes': {'compte': b'\x0aalice\nBASE1', 'tous': b'\x07bob-2\n@GROUPE',
+                                'mot_de_passe': b'\x0cmot de passe factice', 'controle': b'\x01al:ice\x01\nBASE 1'},
         'fuzz_vigie_entetes': {'gzip': b'\x01gzip, deflate;q=0.5, br;q=0', 'etiquettes': b'\x01"zz", "0123456789abcdef01234567"',
                                'etiquette_faible': b'\0W/"0123456789abcdef01234567-gz"'},
     }
