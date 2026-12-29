@@ -451,19 +451,20 @@ def verifier_leve(ligne, ro, rc, regle):
     fixe = rust['solution'].startswith('fixée')
     attendu = [None] * 3 if fixe and (donnees.get('last') or {}).get('fixed') is not True else sigma
 
-    def reste(texte, duree, ecarts):
+    def reste(texte, duree, ecarts, promesse=''):
+        # Le C ne promet pas de précision : « pour le centimètre en hauteur » n'est que dans la phrase du Rust.
         obj = json.loads(texte)
         if obj.pop('hours') != duree or obj.pop('sigma_enu') != ecarts:
             raise ValueError("durée ou précision du levé")
         avert = obj['warnings']
         if duree < 23:
-            msg = f'session de {duree:.1f} h : 24 h recommandées'
+            msg = f'session de {duree:.1f} h : 24 h recommandées{promesse}'
             if not avert or avert.pop() != msg:
                 raise ValueError("avertissement de durée")
         if any(m.startswith('session de ') for m in avert):
             raise ValueError("avertissement de durée inattendu")
         return json.dumps(obj, ensure_ascii=False)
-    return reste(ro, h, sigma) == reste(rc, utile, attendu)
+    return reste(ro, h, sigma, ' pour le centimètre en hauteur') == reste(rc, utile, attendu)
 
 
 def calculs(banc, o, c, rnd, n_cas):

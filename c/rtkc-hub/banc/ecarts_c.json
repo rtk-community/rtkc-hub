@@ -329,6 +329,79 @@
    "commit": "b3f4e88"
   },
   {
+   "methode": "POST",
+   "chemin": "^/api/v1/bases/[^/]+/surveys$",
+   "requetes": [
+    "création : sans antenne ni hauteur"
+   ],
+   "pointeur": "/warnings",
+   "valeur": [
+    {
+     "code": "antenna_missing",
+     "en": "no calibrated antenna is declared: without it, the height would be wrong by several centimetres",
+     "fr": "aucune antenne étalonnée n'est déclarée : sans elle, la hauteur serait fausse de plusieurs centimètres",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "POST",
+   "chemin": "^/api/v1/bases/NICE3/surveys$",
+   "requetes": [
+    "création : NICE3 après annulation"
+   ],
+   "pointeur": "/warnings",
+   "valeur": [
+    {
+     "code": "antenna_not_in_table",
+     "en": "antenna “JAVRINGANT_DM   NONE” is not in the IGS antenna table",
+     "fr": "l'antenne « JAVRINGANT_DM   NONE » n'est pas dans la table d'antennes de l'IGS",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/NICE3/surveys$",
+   "requetes": [
+    "liste : NICE3 (RGF93)",
+    "liste finale NICE3"
+   ],
+   "pointeur": "/launch_checks",
+   "valeur": [
+    {
+     "code": "antenna_not_in_table",
+     "en": "antenna “JAVRINGANT_DM   NONE” is not in the IGS antenna table",
+     "fr": "l'antenne « JAVRINGANT_DM   NONE » n'est pas dans la table d'antennes de l'IGS",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/VIEUX/surveys$",
+   "requetes": [
+    "liste : repère inconnu"
+   ],
+   "pointeur": "/launch_checks",
+   "valeur": [
+    {
+     "code": "antenna_missing",
+     "en": "no calibrated antenna is declared: without it, the height would be wrong by several centimetres",
+     "fr": "aucune antenne étalonnée n'est déclarée : sans elle, la hauteur serait fausse de plusieurs centimètres",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
    "methode": "GET",
    "chemin": "^/api/v1/bases/(VIEUX|INCONNU|LYON1)/surveys$",
    "requetes": [

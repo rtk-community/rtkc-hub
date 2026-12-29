@@ -232,7 +232,7 @@ Une position **déjà adoptée** n'est ni retirée ni jugée de nouveau : la sur
 ## Écart voulu avec le hub Rust
 
 Le Rust adopte tout levé calculé. Déclaré dans `c/rtkc-hub/banc/ecarts_c.json` (`corps_c` : la confirmation ;
-`champs` : `adoption_checks`). Essais : `make check-leve-adoption`, `make check-leve-partage`,
+`champs` : `adoption_checks`, `launch_checks` et `warnings`). Essais : `make check-leve-adoption`, `make check-leve-partage`,
 `make essai-point-reference`, `make vigie-leve-check`.
 
 La comparaison du service PPP avec le Rust (`tools/compare_gnss_ppp_live.py`) admet, dans le résultat enregistré, ces
