@@ -61,7 +61,7 @@ selection() {
 			existants src app/consapp test/data/rinex test/data/rcvraw license.txt readme.txt
 			;;
 		mrtklib)
-			existants src include apps cmake conf tests/utest tests/fuzz tests/cmake packaging/wasm \
+			existants src include apps cmake conf tests/utest tests/fuzz tests/cmake tests/consumer packaging/wasm \
 				docs/getting-started/browser.md \
 				CMakeLists.txt CMakePresets.json LICENSE README.md CHANGELOG.md
 			[ ! -d tests/data ] || find tests/data -type f \( -name '*.in' -o -name '*.cmake' -o -name '*.toml' \
@@ -232,6 +232,8 @@ epingler() { # NOM GIT ETIQUETTE : écrit tiers/versions/NOM.* depuis le clone G
 	tmp="$(mktemp -d "$BUILD/epingler-$1.XXXXXX")"
 	copier_selection "$1" "$2" "$tmp/source"
 	manifeste "$tmp/source" >"$VERSIONS/$1.MANIFESTE.sha256"
+	# Clé facultative écrite à la main (bibliothèque du système demandée), gardée d'une version à l'autre.
+	local demande; demande="$(origine "$1" demande)"
 	cat >"$VERSIONS/$1.ORIGINE" <<FIN
 nom=$1
 depot=$(depot_de "$1")
@@ -240,6 +242,7 @@ commit=$(git -C "$2" rev-parse HEAD)
 epingle=$(date -u +%Y-%m-%d)
 fichiers=$(wc -l <"$VERSIONS/$1.MANIFESTE.sha256")
 FIN
+	[ -z "$demande" ] || echo "demande=$demande" >>"$VERSIONS/$1.ORIGINE"
 	rm -rf "$SOURCES/$1"
 	mkdir -p "$SOURCES"
 	mv "$tmp/source" "$SOURCES/$1"
