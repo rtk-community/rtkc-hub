@@ -495,6 +495,61 @@ def leves_douteux(base_url, port, jeton):
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
 
 
+def leve_change(base_url, port, jeton, journal):
+    """L'accord vaut pour le levé montré : recalculé ou jugé autrement entre-temps, il est montré de nouveau."""
+    print('== P4g : levé changé entre l\'affichage et l\'accord')
+
+    def montrer():
+        s, js = requete(port, 'GET', f'/api/v1/bases/{MP}/surveys', jeton=jeton)
+        return js['surveys'][0]['computed_at'], js['adoption_checks'][ident]['reasons']
+
+    def adopter(nom, corps, attendu, code=None, contient=''):
+        poser(base_url, ad.R0, 'arp', None)
+        avant = ad.etat(base_url)
+        s, js = requete(port, 'POST', f'/api/v1/surveys/{ident}/adopt', {'point': 'arp', **corps}, jeton=jeton)
+        apres = ad.etat(base_url)
+        ok = s == attendu and (proche(apres['ref'], ad.R1) if attendu == 200 else apres == avant)
+        ok = ok and (code is None or (js.get('code') == code and contient in js.get('error', '') and bool(js.get('error_en'))))
+        verifier(ok, f'P4g : {nom} : {s} (attendu {attendu} {code or ""}) {js if s != 200 else ""}')
+        return js
+
+    def poser_leve(resultat, quand):
+        q(base_url, f"UPDATE abs_surveys SET result = '{resultat}', computed_at = '{quand}' WHERE id = {ident}")
+
+    r = resultat_leve
+    ident = q(base_url, "INSERT INTO abs_surveys (mountpoint, ends_at, status, result, computed_at) VALUES "
+                        f"('{MP}', now(), 'done', '{r(ecart=(0.012, 0, 0.001))}', '2026-12-01 10:00:00.123456+00') RETURNING id").split()[0]
+    quand, raisons = montrer()
+    vu = {'expected_computed_at': quand, 'expected_reasons': raisons}
+    verifier(raisons == ['solutions_differ'], f'P4g : raisons montrées ({raisons}, calculé le {quand})')
+    adopter('sans accord', vu, 409, 'survey_confirm_required')
+    adopter('accord donné à ce qui a été montré', {'confirm': True, **vu}, 200)
+    lignes = [x for x in journal() if f'levé {ident} ' in x]
+    verifier(any('adopté' in x and 'par le compte ' in x for x in lignes) and any('non faite' in x and 'par le compte ' in x for x in lignes),
+             f'P4g : le journal du hub nomme le compte ({lignes[-2:]})')
+    poser_leve(r(ecart=(0.049, 0, 0.049), epoques=(1, 2880), sigma=None), '2026-12-15 10:00:00.123456+00')
+    js = adopter('recalculé depuis l\'affichage', {'confirm': True, **vu}, 409, 'survey_changed', 'seulement 1 époque fixée sur 2880')
+    verifier(js.get('reasons') == ['solutions_differ', 'few_fixed', 'sigma_missing'], f'P4g : les nouvelles raisons sont rendues ({js})')
+    quand, raisons = montrer()
+    adopter('accord donné aux nouvelles raisons', {'confirm': True, 'expected_computed_at': quand, 'expected_reasons': raisons[::-1]}, 200)
+    adopter('même calcul, raison jamais montrée', {'confirm': True, 'expected_computed_at': quand, 'expected_reasons': raisons[:2]}, 409,
+            'survey_changed')
+    adopter('raison en double', {'confirm': True, 'expected_reasons': raisons[:2] + raisons[:1]}, 409, 'survey_changed')
+    adopter('client qui n\'envoie que « confirm »', {'confirm': True}, 200)
+    adopter('champs nuls', {'confirm': True, 'expected_computed_at': None, 'expected_reasons': None}, 200)
+    adopter('date illisible', {'confirm': True, 'expected_computed_at': 'hier'}, 400)
+    adopter('raisons d\'une autre forme', {'confirm': True, 'expected_reasons': 'few_fixed'}, 400)
+    # Levé sans reproche : une autre position que celle montrée n'est pas adoptée non plus.
+    poser_leve(r(), '2026-12-16 10:00:00+00')
+    adopter('levé bon, recalculé depuis l\'affichage', {'expected_computed_at': quand, 'expected_reasons': []}, 409, 'survey_changed')
+    adopter('levé bon, tel que montré', {'expected_computed_at': montrer()[0], 'expected_reasons': []}, 200)
+    poser_leve(r(ecart=(0.3, 0, 0)), '2026-12-17 10:00:00+00')
+    adopter('devenu contradictoire', {'confirm': True, **vu}, 409, 'survey_unreliable')
+    q(base_url, 'DELETE FROM abs_surveys')
+    ad.preparer_base(base_url)
+    q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
+
+
 def migration_des_bases_en_place(base_url):
     """Avant la migration 0191, une 1005 prise comme référence gardait le point « repère au sol »."""
     print('== C11 : migration 0191 sur des bases existantes')
@@ -605,6 +660,7 @@ def main():
     reglages_changes(base_url, port, jeton)
     leves(base_url, port, jeton)
     leves_douteux(base_url, port, jeton)
+    leve_change(base_url, port, jeton, lambda: pile.h.texte().splitlines())
 
     # --- P4b : correction automatique de la surveillance : même règle.
     print('== P4b : correction automatique d\'une base déplacée, référence au repère au sol')

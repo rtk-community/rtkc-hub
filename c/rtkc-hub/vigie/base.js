@@ -1166,7 +1166,7 @@
   // pas. Sans avis, le hub tranche à l'envoi.
   function avisLeve(lev, id) {
     var a = (lev.adoption_checks || {})[id] || {};
-    return { verdict: a.verdict, raison: a[lg()] || "" };
+    return { verdict: a.verdict, raison: a[lg()] || "", raisons: a.reasons };
   }
 
   function carteAutres(d, t) {
@@ -1391,14 +1391,17 @@
         var resume = [qualiteLeve(leve.result)].concat(avertissementsLeve(leve.result)).join("\n");
         if (!window.confirm(resume + "\n\n" + t.levAdopterQ(t.levPoint[k] || k, k === "marker"))) { return; }
         // Levé douteux : accord demandé à part. Le hub l'exige aussi, et refuse seul un levé inutilisable.
+        // La réponse part avec ce qui a été montré : le hub refuse si le levé a été recalculé ou jugé autrement depuis.
         var avis = avisLeve(CTX.aut.lev, id), corps = { point: k };
+        if (leve.computed_at) { corps.expected_computed_at = leve.computed_at; }
+        if (avis.raisons) { corps.expected_reasons = avis.raisons; }
         if (avis.verdict === "confirm") {
           if (!window.confirm(t.levConfirmeQ(avis.raison))) { return; }
           corps.confirm = true;
         }
         api("/api/v1/surveys/" + encodeURIComponent(id) + "/adopt", { methode: "POST", corps: corps })
           .then(function () { VB.annonce("ok", t.levAdopte); CTX.outils.rafraichir(); }, function (e) {
-            // Levé recalculé depuis l'affichage : le bloc relu montre le nouvel avis.
+            // Levé changé depuis l'affichage (survey_changed) : le bloc relu montre la nouvelle position et ses raisons.
             if (lg() === "en" && e && e.corps && e.corps.error_en) { e.message = e.corps.error_en; }
             refus(e); lireAutres(d);
           });

@@ -289,24 +289,45 @@ static bool as_f64(const json_t *v, double *out)
 	return false;
 }
 
-/* 409 : levé refusé, ou à confirmer (« confirm »: true). Le texte suffit à un client qui ne connaît pas les
- * codes ; le même en anglais dans « error_en ». */
-static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, const mh_leve_qualite *q, const mh_leve_decision *d)
+/* Les raisons montrées à l'opérateur (« expected_reasons ») sont-elles celles d'aujourd'hui, sans égard à l'ordre ? */
+static bool memes_raisons(const mh_field *vues, const mh_leve_decision *d)
+{
+	bool memes = vues->nsv == d->n;
+	for (size_t i = 0; memes && i < d->n; i++) {
+		const char *code = mh_leve_raison_code(d->raisons[i]);
+		memes = false;
+		for (size_t j = 0; j < vues->nsv && !memes; j++)
+			memes = vues->svl[j] == strlen(code) && !memcmp(vues->sv[j], code, vues->svl[j]);
+	}
+	return memes;
+}
+
+/* 409 : levé refusé, changé depuis l'affichage, ou à confirmer (« confirm »: true). Le texte suffit à un client
+ * qui ne connaît pas les codes ; le même en anglais dans « error_en ». */
+static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, bool change, const mh_leve_qualite *q,
+			 const mh_leve_decision *d)
 {
 	bool refus = d->verdict == MH_LEVE_REFUSE;
-	const char *code = refus ? "survey_unreliable" : "survey_confirm_required";
+	const char *code = refus ? "survey_unreliable" : change ? "survey_changed" : "survey_confirm_required";
 	mh_buf fr, en;
 	mh_buf_init(&fr, 0);
 	mh_buf_init(&en, 0);
 	mh_buf_puts(&fr, refus ? "ce levé ne peut pas devenir la position de la base : "
-			       : "ce levé doit être confirmé avant de devenir la position de la base : ");
+			 : change
+			     ? d->n ? "ce levé a changé depuis son affichage, et doit être confirmé : " : "ce levé a changé depuis son affichage"
+			     : "ce levé doit être confirmé avant de devenir la position de la base : ");
 	mh_leve_texte(q, d, false, &fr);
-	mh_buf_puts(&fr, refus ? ". Refaire un levé, 24 h de préférence"
+	mh_buf_puts(&fr, refus	  ? ". Refaire un levé, 24 h de préférence"
+			 : change ? ". Relire sa position et ses avertissements dans la page de la base avant de l'adopter"
 			       : ". Pour l'adopter quand même, recharger la page de la base et confirmer (API : « confirm »: true)");
 	mh_buf_puts(&en, refus ? "this survey cannot become the position of the base: "
-			       : "this survey must be confirmed before it becomes the position of the base: ");
+			 : change
+			     ? d->n ? "this survey has changed since it was displayed, and must be confirmed: "
+				    : "this survey has changed since it was displayed"
+			     : "this survey must be confirmed before it becomes the position of the base: ");
 	mh_leve_texte(q, d, true, &en);
-	mh_buf_puts(&en, refus ? ". Run a new survey, preferably 24 h"
+	mh_buf_puts(&en, refus	  ? ". Run a new survey, preferably 24 h"
+			 : change ? ". Read its position and its warnings again on the page of the base before adopting it"
 			       : ". To adopt it anyway, reload the page of the base and confirm (API: \"confirm\": true)");
 	json_t *codes = json_array();
 	for (size_t i = 0; codes && i < d->n; i++)
@@ -316,7 +337,8 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, const mh_leve_qu
 	    !(plus = json_pack("{s:O, s:s}", "reasons", codes, "error_en", en.data))) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 	} else {
-		mh_warn("adoption du levé %" PRId64 " sur %s non faite (409 %s) : %s", id, mp, code, fr.data);
+		mh_warn("adoption du levé %" PRId64 " sur %s par le compte %" PRId64 " non faite (409 %s) : %s", id, mp, compte,
+			code, fr.data);
 		mh_station_error_details(c, 409, code, fr.data, -1, plus);
 	}
 	json_decref(codes);
@@ -331,7 +353,13 @@ void mh_h_survey_adopt(mh_ctx *c)
 	if (!db)
 		return;
 	mh_user u;
-	mh_field f[2] = {{.name = "point", .type = MH_T_STR}, {.name = "confirm", .type = MH_T_OPT_BOOL, .c_seul = true}};
+	/* « expected_* » : le levé tel qu'il a été montré. Facultatifs : un client qui ne les envoie pas adopte le
+	 * levé d'aujourd'hui, avec « confirm » seul s'il le faut. */
+	enum { POINT, CONFIRM, VU_CALCUL, VU_RAISONS, NF };
+	mh_field f[NF] = {[POINT] = {.name = "point", .type = MH_T_STR},
+			  [CONFIRM] = {.name = "confirm", .type = MH_T_OPT_BOOL, .c_seul = true},
+			  [VU_CALCUL] = {.name = "expected_computed_at", .type = MH_T_OPT_UTC, .c_seul = true},
+			  [VU_RAISONS] = {.name = "expected_reasons", .type = MH_T_OPT_STRVEC, .c_seul = true}};
 	json_t *res = nullptr;
 	char *mp = nullptr;
 	bool tx = false;
@@ -340,7 +368,7 @@ void mh_h_survey_adopt(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	int64_t id;
-	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "AdoptBody", f, 2) != 0)
+	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "AdoptBody", f, NF) != 0)
 		goto done;
 	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto fields;
@@ -348,7 +376,7 @@ void mh_h_survey_adopt(mh_ctx *c)
 	mh_i64s(id, ids);
 	const char *vi[1] = {ids};
 	static const unsigned ti[1] = {MH_OID_INT8};
-	PGresult *r = mh_qt(db, SQL_SURVEY_ROW, 1, vi, nullptr, ti);
+	PGresult *r = mh_qt(db, SQL_LEVE_LIGNE, 1, vi, nullptr, ti);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		PQclear(r);
@@ -364,6 +392,8 @@ void mh_h_survey_adopt(mh_ctx *c)
 	if (!PQgetisnull(r, 0, 1) && done_)
 		res = mh_json_parse_serde(PQgetvalue(r, 0, 1), (size_t)PQgetlength(r, 0, 1));
 	bool had = !PQgetisnull(r, 0, 1) && done_;
+	bool change = f[VU_CALCUL].present && (PQgetisnull(r, 0, 3) ||
+					       mh_db_i64(r, 0, 3) != f[VU_CALCUL].i * 1000000 + f[VU_CALCUL].ns / 1000);
 	PQclear(r);
 	if (!mp || (had && !res)) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
@@ -373,8 +403,8 @@ void mh_h_survey_adopt(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "levé sans résultat", 0);
 		goto fields;
 	}
-	const char *pt = f[0].s;
-	size_t pl = f[0].len;
+	const char *pt = f[POINT].s;
+	size_t pl = f[POINT].len;
 	bool l1 = pl == 5 && !memcmp(pt, "l1_pc", 5), arp = pl == 3 && !memcmp(pt, "arp", 3),
 	     marker = pl == 6 && !memcmp(pt, "marker", 6);
 	if (!l1 && !arp && !marker) {
@@ -429,15 +459,18 @@ void mh_h_survey_adopt(mh_ctx *c)
 		goto fields;
 	}
 	if (refus) {
-		mh_warn("adoption du levé %" PRId64 " sur %s refusée (409) : %s", id, mp, refus);
+		mh_warn("adoption du levé %" PRId64 " sur %s par le compte %" PRId64 " refusée (409) : %s", id, mp, u.id, refus);
 		mh_api_error(c, MH_E_CONFLICT, nullptr, refus, 0);
 		goto fields;
 	}
-	/* Propre au hub C : un levé douteux ne devient pas la référence sans accord, ou pas du tout. */
+	/* Propre au hub C : un levé douteux ne devient pas la référence sans accord, ou pas du tout. L'accord vaut
+	 * pour le résultat et les raisons qui ont été montrés, pas pour un calcul refait entre-temps. */
 	mh_leve_qualite q = mh_leve_lire(res);
 	mh_leve_decision avis = mh_leve_juger(&q);
-	if (avis.verdict == MH_LEVE_REFUSE || (avis.verdict == MH_LEVE_A_CONFIRMER && !(f[1].present && f[1].b))) {
-		refuser_leve(c, id, mp, &q, &avis);
+	change = change || (f[VU_RAISONS].present && !memes_raisons(&f[VU_RAISONS], &avis));
+	if (avis.verdict == MH_LEVE_REFUSE || change ||
+	    (avis.verdict == MH_LEVE_A_CONFIRMER && !(f[CONFIRM].present && f[CONFIRM].b))) {
+		refuser_leve(c, id, mp, u.id, change, &q, &avis);
 		goto fields;
 	}
 	char sx[40], sy[40], sz[40];
@@ -473,14 +506,15 @@ void mh_h_survey_adopt(mh_ctx *c)
 	if (avis.verdict == MH_LEVE_A_CONFIRMER) {
 		mh_buf_reset(&m);
 		mh_leve_texte(&q, &avis, false, &m);
-		mh_info("levé %" PRId64 " adopté sur %s après confirmation : %s", id, mp, mh_buf_failed(&m) ? "" : m.data);
+		mh_info("levé %" PRId64 " adopté sur %s après confirmation par le compte %" PRId64 " : %s", id, mp, u.id,
+			mh_buf_failed(&m) ? "" : m.data);
 		json_object_set_new(note, "confirmed", json_string(mh_buf_failed(&m) ? "" : m.data));
 	}
 	mh_base_journal_noter(db, mp, strlen(mp), "reference_adopted", u.id, "position de référence validée", note);
 fields:
 	if (tx)
 		mh_db_rollback(db);
-	mh_fields_free(f, 2);
+	mh_fields_free(f, NF);
 done:
 	mh_user_free(&u);
 out:

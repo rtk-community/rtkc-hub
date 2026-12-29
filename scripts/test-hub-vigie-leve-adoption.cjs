@@ -14,19 +14,22 @@ try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(
 const B = '/api/v1/bases/TEST';
 const point = [4343000.1, -117000.2, 4655000.3], llh = [47.2, -1.55, 87.3];
 const repere = { arp: point, arp_llh: llh, marker: point, marker_llh: llh, l1_pc: null, l1_pc_llh: null };
-const leve = { id: 7, mountpoint: 'TEST', status: 'done', result: { solution: 'fixée (moyenne des solutions fixées)', solutions: 2880, fixed: 2800, hours: 24,
+const leve = { id: 7, mountpoint: 'TEST', status: 'done', computed_at: '2026-12-01T10:00:00.123456+00:00', result: { solution: 'fixée (moyenne des solutions fixées)', solutions: 2880, fixed: 2800, hours: 24,
   products: 'IGS', products_kind: 'final', sigma_enu: [0.001, 0.001, 0.003], warnings: [], etrf2000: repere, itrf2020: repere } };
 const AVIS = {
   ok: { verdict: 'ok', reasons: [], fr: '', en: '' },
   confirm: { verdict: 'confirm', reasons: ['solutions_differ'], fr: 'raison douteuse d’essai', en: 'doubtful test reason' },
+  autre: { verdict: 'confirm', reasons: ['few_fixed'], fr: 'autre raison d’essai', en: 'another test reason' },
   refused: { verdict: 'refused', reasons: ['solutions_disagree'], fr: 'raison de refus d’essai', en: 'refusal test reason' }
 };
 const REFUS = { error: 'ce levé doit être confirmé : raison du hub', error_en: 'this survey must be confirmed: hub reason', code: 'survey_confirm_required', reasons: ['few_fixed'] };
+const CHANGE = { error: 'ce levé a changé depuis son affichage : autre raison', error_en: 'this survey has changed since it was displayed: another reason',
+  code: 'survey_changed', reasons: ['few_fixed'] };
 const TEXTES = {
   fr: { autres: 'Données RINEX', adopter: 'Adopter', confirmer: 'Adopter après confirmation', refuse: 'Adoption refusée', refusX: 'Ce levé ne peut pas devenir la position de la base : raison de refus d’essai.',
-    douteux: 'Levé à confirmer : raison douteuse d’essai.', quand: 'L’adopter quand même ?', hub: 'raison du hub' },
+    douteux: 'Levé à confirmer : raison douteuse d’essai.', quand: 'L’adopter quand même ?', hub: 'raison du hub', change: 'a changé depuis son affichage' },
   en: { autres: 'RINEX data', adopter: 'Adopt', confirmer: 'Adopt after confirmation', refuse: 'Adoption refused', refusX: 'This survey cannot become the position of the base: refusal test reason.',
-    douteux: 'Survey to confirm: doubtful test reason.', quand: 'Adopt it anyway?', hub: 'hub reason' }
+    douteux: 'Survey to confirm: doubtful test reason.', quand: 'Adopt it anyway?', hub: 'hub reason', change: 'has changed since it was displayed' }
 };
 
 (async () => {
@@ -37,7 +40,7 @@ const TEXTES = {
     nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME } : {});
     for (const lg of ['fr', 'en']) {
       const t = TEXTES[lg], erreurs = [], envois = [], questions = [];
-      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0;
+      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at;
       const api = {
         '/api/v1/me': () => ({ id: 1, username: 'essai', role, auth: 'session' }),
         '/api/v1/branding/name': { name: 'Essai' }, '/api/v1/branding': { tagline: '' }, '/api/v1/demo/settings': { enabled: false },
@@ -47,7 +50,7 @@ const TEXTES = {
         [B + '/update-offers']: { offers: [] }, '/api/v1/bases-live': { items: [] }, '/api/v1/users': [], '/api/v1/sessions': [],
         '/api/v1/updates/releases': { releases: [] }, [B + '/tropo']: { enabled: false },
         '/api/v1/ppp/bases/TEST/adoption': { adoptions: [], generation: 1, min_n_serveur: 720 },
-        [B + '/surveys']: () => { lectures++; return { surveys: [leve], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
+        [B + '/surveys']: () => { lectures++; return { surveys: [{ ...leve, computed_at: calcul }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
       };
       const ctx = await nav.newContext({ locale: lg === 'en' ? 'en-GB' : 'fr-FR', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
       await ctx.addInitScript(l => { try { localStorage.setItem('rtkc.lang', l); } catch { /* page vide */ } }, lg);
@@ -80,7 +83,7 @@ const TEXTES = {
       await cliquer(t.adopter, [true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
       ok(questions.length === 1, lg + ' : levé accepté : une seule question');
-      assert.deepEqual(envois, [{ point: 'arp' }], lg + ' : levé accepté : envoi inchangé');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: leve.computed_at, expected_reasons: [] }], lg + ' : levé accepté : envoi, avec le calcul montré');
 
       await ouvrir('confirm');
       await contient(t.douteux);
@@ -90,7 +93,23 @@ const TEXTES = {
       ok(envois.length === 0, lg + ' : second accord non donné : rien envoyé');
       await cliquer(t.confirmer, [true, true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
-      assert.deepEqual(envois, [{ point: 'arp', confirm: true }], lg + ' : accord donné : « confirm » envoyé');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: leve.computed_at, expected_reasons: ['solutions_differ'], confirm: true }], lg + ' : accord donné : « confirm » envoyé, avec le calcul et les raisons montrés');
+
+      // Levé recalculé depuis l'affichage : le hub le dit, la page montre les nouvelles raisons, l'accord suivant porte sur elles.
+      await ouvrir('confirm');
+      reponse = { status: 409, json: CHANGE };
+      avis = 'autre'; calcul = '2026-12-15T10:00:00+00:00';
+      await cliquer(t.confirmer, [true, true]);
+      await page.locator('#vb-annonce').getByText(t.change, { exact: false }).waitFor();
+      await contient(AVIS.autre[lg]);
+      ok(await main.getByText(AVIS.confirm[lg], { exact: false }).count() === 0, lg + ' : levé changé : les anciennes raisons ne sont plus là');
+      reponse = { status: 200, json: { adopted: true } };
+      envois.length = questions.length = 0;
+      await cliquer(t.confirmer, [true, true]);
+      await page.waitForFunction(() => document.getElementById('vb-annonce'));
+      ok(questions.length === 2 && questions[1].includes(AVIS.autre[lg]), lg + ' : levé changé : la question donne les nouvelles raisons');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: calcul, expected_reasons: ['few_fixed'], confirm: true }], lg + ' : levé changé : l’accord porte sur le nouveau calcul');
+      calcul = leve.computed_at;
 
       await ouvrir('refused');
       await contient(t.refusX);

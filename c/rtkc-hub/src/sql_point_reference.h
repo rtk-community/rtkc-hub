@@ -109,6 +109,10 @@ NODISCARD static inline bool mh_reference_periode(const PGresult *r, int col, in
 	"SELECT b.mountpoint FROM bases b, base_network n WHERE" SQL_RESEAU_ALIGNABLES                \
 	" AND b.ref_point = 'marker' ORDER BY b.mountpoint"
 
+/* SQL_SURVEY_ROW, et l'instant du calcul en microsecondes depuis 1970 (NULL : inconnu), lus ensemble. */
+#define SQL_LEVE_LIGNE                                                                             \
+	"SELECT mountpoint, result, status, (extract(epoch FROM computed_at) * 1000000)::int8 FROM abs_surveys WHERE id = $1"
+
 /* Adoption d'un levé (SQL_SURVEY_ADOPT_FRAME), $2 = numéro du levé, $3 = point : 0 comme elle ; 1, le
  * repère au sol du levé a été calculé avec une autre hauteur que celle de la base, qui y sera ajoutée ;
  * 2, le levé a été calculé avec un autre modèle d'antenne (espaces et « NONE » ignorés ; antenne inconnue
