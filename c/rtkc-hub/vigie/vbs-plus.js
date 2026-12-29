@@ -7,11 +7,13 @@ if (VigieMenus.vbsPlus) {
 } else {
   Vigie.page({
     onglet: "caster.html", sous: "vbs.html", titre: { fr: "VBS+", en: "VBS+" },
-    charger: function (api) { return api("/api/v1/me").then(VigieMenus.reseau); },
-    contenu: function (lg) {
-      var en = lg === "en";
+    // Toujours un objet : sans données, la coquille laisse la page vide.
+    charger: function (api) { return api("/api/v1/me").then(function (me) { VigieMenus.reseau(me); return { me: me }; }); },
+    contenu: function (lg, d) {
+      // La page VBS est fermée aux propriétaires de bases : la phrase reste, sans le lien.
+      var en = lg === "en", droit = !!d.me && d.me.role !== "owner";
       return VR.ph("VBS+", en ? "VBS+ is under study. It is off and not available." : "VBS+ est à l’étude. Il est éteint et non disponible.",
-        '<a class="mot-lien" href="vbs.html">' + (en ? "Open the VBS page" : "Ouvrir la page VBS") + VR.ico(VR.I.fleche, { taille: 15 }) + "</a>");
+        droit ? '<a class="mot-lien" href="vbs.html">' + (en ? "Open the VBS page" : "Ouvrir la page VBS") + VR.ico(VR.I.fleche, { taille: 15 }) + "</a>" : "");
     }
   });
 }

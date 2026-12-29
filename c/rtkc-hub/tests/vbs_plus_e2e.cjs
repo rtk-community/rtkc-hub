@@ -462,6 +462,43 @@ async function verifierRetrait(browser,quand) {
   log("interface livrée : ni menu, ni recherche, ni moteur, ni flux VBS+ ; phrase et lien VBS — " + quand);
 }
 
+// Le lecteur et le propriétaire de base lisent la même phrase. Le lien n'est là que si la page VBS leur est ouverte.
+async function verifierAdresseDirecte(browser) {
+  const admin = await connexion(browser,"admin","light","fr",false,true);
+  try {
+    for (const role of ["viewer","owner"]) {
+      await requete(admin,api+"users","POST",{username:role,password:secret,role},[200,201]);
+    }
+  } finally { await admin.context().close(); }
+  for (const [role,droit] of [["viewer",true],["owner",false]]) for (const lang of ["fr","en"]) {
+    const page = await connexion(browser,role,"light",lang,false,true);
+    try {
+      await requete(page,api+"vbs","GET",undefined,[droit ? 200 : 403]);
+      const phrase = lang==="en" ? "VBS+ is under study. It is off and not available." : "VBS+ est à l’étude. Il est éteint et non disponible.";
+      for (const width of [1280,390]) {
+        await page.setViewportSize({width,height:900});
+        for (const adresse of ["vbs-plus.html","moteurs.html?engine=vbs-plus"]) {
+          await page.goto("/vigie/"+adresse);
+          await page.waitForURL("**/vigie/vbs-plus.html");
+          await ctrl(page,"main").getByText(phrase).waitFor();
+          assert.equal(await ctrl(page,"main h1").innerText(),"VBS+");
+          assert.equal(await ctrl(page,"main").locator("input,select,button").count(),0);
+          assert.equal(await page.locator("[data-lang]:not([hidden]) main a").count(),droit ? 1 : 0,role+" : lien");
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,role);
+        }
+        await page.evaluate(()=>document.fonts.ready);
+        await page.screenshot({path:path.join(output,["retrait",role,"vbs-plus",lang,width].join("-")+".png"),fullPage:true,animations:"disabled",scale:"device"});
+      }
+      if (droit) {
+        await ctrl(page,"main a.mot-lien[href='vbs.html']").click();
+        await page.waitForURL("**/vigie/vbs.html");
+        await ctrl(page,"main .offcard").waitFor();
+      }
+    } finally { await page.context().close(); }
+    log("adresse directe, "+role+", "+lang+" : phrase lue, "+(droit ? "lien VBS suivi" : "aucun lien vers une page interdite"));
+  }
+}
+
 async function testCandidat(browser) {
   const page = await connexion(browser,"admin");
   for (const role of ["operator","viewer"]) {
@@ -776,6 +813,7 @@ async function verifierConflit(browser,theme) {
 
 async function verifierAvertissement(browser) {
   await verifierRetrait(browser,"neuf");
+  await verifierAdresseDirecte(browser);
   for (const theme of ["light","dark"]) await verifierConflit(browser,theme);
   const sombre = await connexion(browser,"admin","dark");
   try {

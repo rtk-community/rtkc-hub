@@ -2,7 +2,7 @@
 
 ## À venir
 
-- VBS+. Il est à l’étude, éteint et non disponible : il sort des menus, de la recherche, des moteurs et du schéma des flux. Son ancienne adresse le dit et mène au VBS. Le hub refuse de l’allumer tant qu’aucun moteur ne publie ; une ancienne demande « allumé » reste sans effet.
+- VBS+. Il est à l’étude, éteint et non disponible : il sort des menus, de la recherche, des moteurs et du schéma des flux. Son ancienne adresse le dit à tous les comptes et mène au VBS ceux qui y ont droit. Le hub refuse de l’allumer tant qu’aucun moteur ne publie ; une ancienne demande « allumé » reste sans effet.
 - **Assistant IA.** Nouvelle page **Système › Assistant IA**, au même endroit : interrupteur, fournisseur, clé, modèle, limite, questions et comptes des IA extérieures. L’onglet « Comptes IA » de Comptes et droits disparaît ; son ancienne adresse mène à la nouvelle page. L’assistant est éteint d’origine et aucun fournisseur n’est choisi d’avance : Anthropic, Mistral AI, OpenAI, une IA de votre réseau, ou un autre service compatible OpenAI. Aucun n’a encore été essayé avec une vraie clé.
 - Assistant IA. Ce qui est montré est ce qui part : « Envoyer ce texte » envoie exactement l’aperçu affiché, une seule fois, dans les 5 minutes. Si la question, la base ou le réglage a changé, rien ne part et la page montre un nouvel aperçu. `POST /api/v1/ai/ask` accepte pour cela le numéro d’un aperçu (`apercu`) ; sans lui, la route marche comme avant.
 - Assistant IA. La clé se colle sur la page. Elle est essayée, puis gardée chiffrée ; seuls ses 4 derniers caractères sont montrés. Changer de fournisseur ou d’adresse la retire. Changer `JWT_SECRET` oblige à la coller de nouveau. `http://` n’est accepté que vers une IA de votre réseau.

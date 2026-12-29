@@ -43,7 +43,7 @@ const status = {engine, direct:{state:"ok",active:1,tiles:3,workers:3,down:1},
   events:{state:"ok",items:[{epoch:1768870779,tile:1,mode:0,status:"missing",reason:5}]}};
 
 function testPage(file, lg, options={}) {
-  let page, refresh=0, confirm=false;
+  let page, donnees, refresh=0, confirm=false;
   const recommendationWrites=[],prompts=[], calls=[], writes=[], visible={}, menu=file === "moteurs.html";
   // Le tableau de bord de VBS+ est gardé en réserve : ses essais le rallument, comme VBS_PLUS dans menus-ajoutes.js.
   // La version livrée, VBS+ retiré, est essayée par retrait().
@@ -94,10 +94,10 @@ function testPage(file, lg, options={}) {
     throw new Error("Route inattendue " + url);
   };
   return {
-    calls,writes,prompts,visible,recommendationWrites, get refresh() {return refresh;},
+    calls,writes,prompts,visible,recommendationWrites, get refresh() {return refresh;}, get donnees() {return donnees;},
     enableConsent() {confirm=true;},
     async render() {
-      const data=await page.charger(api);
+      const data=donnees=await page.charger(api);
       const html=page.contenu(lg,data);
       const ids=Array.from(html.matchAll(/ id="([a-zA-Z0-9_-]+)"/g),x=>x[1]);
       assert.equal(new Set(ids).size,ids.length);
@@ -130,6 +130,13 @@ async function retrait(lg) {
   assert.match(page,/<a class="mot-lien" href="vbs\.html">/);
   assert.doesNotMatch(page,/vbsp-|role="switch"|<input|<button/);
   assert.deepEqual(directe.calls,["/api/v1/me"]);
+  // La coquille n'écrit la page que si « charger » rend des données : c'est vérifié pour chaque compte.
+  for (const role of ["admin","operator","viewer","owner"]) {
+    const compte=testPage("vbs-plus.html",lg,{livre:true,role}), html=await compte.render();
+    assert.ok(compte.donnees && typeof compte.donnees==="object",role+" : données de la page");
+    assert.ok(html.includes(en?"VBS+ is under study.":"VBS+ est à l’étude."),role);
+    assert.equal(html.includes('href="vbs.html"'),role!=="owner",role+" : lien VBS");
+  }
 }
 // Les liens sont obtenus avec le gabarit et la coquille réels, sans réécriture.
 async function navigation(lg, role, file="caster.html") {
