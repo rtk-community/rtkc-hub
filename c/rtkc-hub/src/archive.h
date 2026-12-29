@@ -83,7 +83,7 @@ void mh_archive_log_warn(void *ctx, const char *msg);
 /* Archiver : fichier de l'heure courante ouvert en ajout (créé avec ses dossiers). */
 typedef struct {
 	char *dir, *mp;
-	char *cur; /* chemin du fichier ouvert, ou nullptr */
+	char *cur; /* chemin du dernier fichier écrit, ou nullptr */
 	int fd;
 	uint64_t bytes, errors;
 } mh_archiver;
@@ -92,8 +92,16 @@ typedef struct {
 NODISCARD bool mh_archiver_new(mh_archiver *a, const char *dir, const char *mp);
 void mh_archiver_free(mh_archiver *a);
 /* push(data, now) ; `now_s` : secondes Unix de l'instant. Avertit « archive MP : erreur » à la
- * 1re, 101e, … erreur d'ouverture. */
+ * 1re, 101e, … erreur d'ouverture ou d'écriture. */
 void mh_archiver_push(mh_archiver *a, const void *data, size_t n, int64_t now_s, mh_arch_warn_fn fn, void *ctx);
+
+/* Ferme le fichier de l'heure ; un push de la même heure le rouvre en ajout. */
+void mh_archiver_fermer(mh_archiver *a);
+/* Fin d'une connexion : ferme le fichier de l'heure et retient son nom. */
+void mh_archiver_quitter(mh_archiver *a);
+/* Vrai si le dernier fichier écrit, ouvert ou quitté, a été effacé du disque (rien ne doit plus y
+ * être écrit). Compressé, il n'est pas effacé. */
+NODISCARD bool mh_archiver_effacee(const mh_archiver *a);
 
 /* purge(dir, days, now) : jours AAAAMMJJ antérieurs à now − days effacés ; 0 (nombre dans
  * *removed) ou MH_ARCH_PANIC. */

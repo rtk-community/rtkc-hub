@@ -341,6 +341,7 @@ def masque(rep):
     for d in st.get('disks', []) if isinstance(st, dict) else []:
         d.pop('transport', None)
     r.get('data', {}).pop('clock', None)
+    r.get('data', {}).pop('hub_volumes', None)
     for c in r.get('data', {}).get('containers', []) or []:
         if isinstance(c, dict):
             c.pop('image_version', None)

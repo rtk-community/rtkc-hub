@@ -114,6 +114,9 @@ serveur | hub:poller | critical | hub
 serveur | hub:archives | critical | hub
 serveur | host:agent | warning | serveur
 serveur | host:disk | warning | serveur
+serveur | host:reserve:* | critical | serveur
+serveur | host:disk_missing:* | critical | serveur
+serveur | host:archive_days:* | warning | serveur
 serveur | host:mem | warning | serveur
 serveur | host:temp | critical | serveur
 serveur | host:throttled | critical | serveur

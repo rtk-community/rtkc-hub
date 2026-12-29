@@ -304,6 +304,9 @@ AUTOUR = {'mh_securite_alerte': 'securite:{}', 'mh_securite_alerte_cfg': 'securi
 AILLEURS = {('main.c', 'cle'): ('securite:demarrage:*', '"demarrage:publication:"'),
             ('main.c', 'A[i].cle'): ('securite:demarrage:courriel-*', '"securite:demarrage:courriel-clair"'),
             ('qc_main.c', 'key.data'): ('service:probe:*', '"service:probe:%s"'),
+            ('qc_main.c', 'seuils[i].cle'): ('host:archive_days:*', '"host:archive_days:14"'),
+            ('poller.c', 'cle'): ('host:reserve:*', 'MH_RESERVE_CLE "%u:%u"'),
+            ('routes_host.c', 'cle'): ('host:reserve:*', 'MH_RESERVE_CLE "%u:%u"'),
             ('routes_dns_repartition.c', 'nom'): ('dns-repartition:*:*', '"dns-repartition:"')}
 
 

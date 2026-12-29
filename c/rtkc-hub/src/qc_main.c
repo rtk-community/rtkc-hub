@@ -32,6 +32,7 @@
 #include <openssl/rand.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,17 +42,21 @@
 #include <jansson.h>
 
 #include "archive.h"
+#include "archive_reglage.h"
 #include "banc.h"
 #include "collecte.h"
 #include "chrono.h"
 #include "comptes.h"
 #include "config.h"
 #include "db.h"
+#include "disque_separe.h"
 #include "ephstream.h"
 #include "iono_flux.h"
 #include "journal.h"
 #include "json.h"
 #include "log.h"
+#include "alertes_directes.h"
+#include "notify.h"
 #include "ntrip.h"
 #include "poller.h"
 #include "qc.h"
@@ -348,7 +353,7 @@ static void eph_try_send(const gc_frame *f)
  * inchangée pour la comparaison avec le témoin. */
 #define SQL_QC_CIBLES \
 	"SELECT mountpoint, origin, ref_x, ref_y, ref_z, bench," \
-	" remote_host, remote_port, remote_user, remote_password FROM bases" \
+	" remote_host, remote_port, remote_user, remote_password, enregistrement FROM bases" \
 	" WHERE state NOT IN ('archived', 'quarantine') AND (qc_enabled OR origin = 'local')"
 
 enum { DIST_HOTE, DIST_PORT, DIST_USAGER, DIST_MDP, DIST_NB };
@@ -359,6 +364,7 @@ typedef struct target {
 	char *mp, *origin, *bench;
 	char *source[DIST_NB]; /* immuable, seulement pour remote */
 	mh_temoin reprise; /* transmis seulement après la fin du lecteur précédent */
+	uint64_t pause; /* voir archiver() ; gardé d'une connexion à l'autre */
 	bool has_ref; /* référence en service : au seul fil de suivi dès qu'il est lancé */
 	double ref[3];
 	bool has_voulue; /* référence demandée, sous cible_mu, comme `bench` */
@@ -366,6 +372,14 @@ typedef struct target {
 	_Atomic bool ref_neuve;
 	pthread_t th;
 	_Atomic bool cancel, done;
+	_Atomic bool enregistrer; /* bases.enregistrement ; faux : rien d'écrit pour elle */
+	_Atomic int ecriture;	  /* MH_ECRITURE_… (archive_garde.h), lu par archive_publier */
+	/* Au seul lecteur : */
+	char *dossier; /* <archive>/<base> */
+	mh_garde_disque garde;
+	int64_t reessai_ms; /* après un échec d'écriture */
+	int64_t heure;	    /* du dernier morceau, en heures Unix */
+	bool sans_disque;
 	bool en_cours;
 	size_t en_attente; /* sous le verrou de la file */
 	struct target *next;
@@ -383,6 +397,7 @@ static void target_free(target *t)
 		mh_wipe(t->source[DIST_MDP], strlen(t->source[DIST_MDP]));
 	for (int k = 0; k < DIST_NB; k++)
 		free(t->source[k]);
+	free(t->dossier);
 	free(t);
 }
 
@@ -757,6 +772,7 @@ static bool ouvrir_ecritures(void)
  * « meteo:iono » de l'administrateur, relu chaque minute. Chaque bloc de 5 min fermé est ajouté à
  * « meteo:roti:<MP> » (24 h gardées), seulement si le réglage est encore allumé. */
 #define IONO_RELIRE_MS 60000
+#define ARCH_REESSAI_MS 30000 /* après un échec d'écriture de l'archive */
 
 static bool iono_reglage(double *masque, bool *actif)
 {
@@ -871,6 +887,152 @@ static void iono_suivre(const target *t, const mh_qc_analyzer *a, mh_iono_flux *
 	}
 }
 
+/* ------------------------------------------------------------------ enregistrement des bases */
+
+/* Réglage relu à chaque tour (30 s) ; base de données en échec : le dernier lu reste. -1 tant qu'il
+ * n'a jamais été lu : rien n'est écrit ni effacé. Un tour porte le numéro de son départ ; il est
+ * publié (arch_lu) une fois l'interrupteur de chaque base relu aussi. */
+static _Atomic int64_t arch_jours = -1, arch_garde = -1;
+static _Atomic uint64_t arch_parti, arch_lu;
+static _Atomic bool arch_separe; /* l'archive a déjà été vue sur un disque à part (disque_separe.h) */
+
+static uint64_t archive_relire(void)
+{
+	uint64_t tour = ++arch_parti;
+	mh_db *db = mh_db_acquire(pool, 30000);
+	mh_arch_reglage r;
+	int separe = db ? mh_disque_separe(db, MH_DISQUE_ARCHIVE, cfg.archive_dir ? cfg.archive_dir : "") : -1;
+	bool ok = separe >= 0 && mh_archive_reglage(db, cfg.archive_days, &r) == 0;
+	if (db)
+		mh_db_release(pool, db);
+	if (!ok) {
+		mh_warn("enregistrement des bases : réglage non lu, le dernier connu reste");
+		return 0;
+	}
+	if (r.jours != arch_jours && (r.jours > 0 || arch_jours > 0 || r.reglage))
+		mh_info("archive RTCM des bases locales : %s (dossier %s, %" PRId64 " jours gardés)%s",
+			r.jours > 0 ? "enregistrement allumé" : "enregistrement arrêté",
+			cfg.archive_dir ? cfg.archive_dir : "", r.garde, r.illisible ? ", réglage illisible" : "");
+	arch_separe = separe == 1;
+	arch_jours = r.jours;
+	arch_garde = r.garde;
+	return tour;
+}
+
+/* Échecs d'écriture : une ligne par minute au plus pour toutes les bases ; archive_publier dit le reste. */
+static void avertir_archive(void *ctx, const char *msg)
+{
+	static _Atomic int64_t prochain;
+	int64_t m = mono_ms(), p = prochain;
+	if (m >= p && atomic_compare_exchange_strong(&prochain, &p, m + 60000))
+		mh_archive_log_warn(ctx, msg);
+}
+
+/* Un morceau de flux. `pause` : tour en cours quand le fichier de l'heure a été effacé par le hub ;
+ * il n'est recréé qu'après une lecture partie ensuite, qui sait si la base est encore enregistrée. */
+static void archiver(target *t, mh_archiver *ar, uint64_t *pause, const uint8_t *b, size_t n)
+{
+	if (arch_jours <= 0 || !t->enregistrer) {
+		mh_archiver_fermer(ar);
+		t->ecriture = MH_ECRITURE_OK;
+		return;
+	}
+	if (mh_archiver_effacee(ar)) {
+		mh_archiver_fermer(ar);
+		*pause = arch_parti;
+	}
+	if (arch_lu <= *pause && *pause)
+		return;
+	int64_t ms = mono_ms(), heure = now_unix_ms() / 3600000;
+	/* Relu aussi avant d'ouvrir un fichier : le premier, puis celui de chaque heure. */
+	if (heure != t->heure || (ar->fd < 0 && t->ecriture == MH_ECRITURE_OK))
+		t->garde.prochain_ms = 0;
+	t->heure = heure;
+	if (ms >= t->garde.prochain_ms)
+		t->sans_disque = arch_separe && mh_disque_sur_systeme(cfg.archive_dir ? cfg.archive_dir : "");
+	/* Les mesures de cette base s'arrêtent ; son contrôle et sa diffusion continuent. */
+	bool place = mh_garde_disque_ouverte(&t->garde, ar->fd, t->dossier, ms);
+	if (!place || t->sans_disque) {
+		mh_archiver_fermer(ar);
+		t->ecriture = t->sans_disque ? MH_ECRITURE_SANS_DISQUE : MH_ECRITURE_SUSPENDUE;
+		return;
+	}
+	if (ms < t->reessai_ms)
+		return;
+	uint64_t echecs = ar->errors;
+	mh_archiver_push(ar, b, n, now_unix_ms() / 1000, avertir_archive, nullptr);
+	if (ar->errors == echecs) {
+		t->ecriture = MH_ECRITURE_OK;
+	} else {
+		t->ecriture = MH_ECRITURE_ECHEC;
+		t->reessai_ms = ms + ARCH_REESSAI_MS;
+	}
+}
+
+/* Dit au journal, puis à Vigie (réglage MH_ARCHIVE_CLE_ETAT), ce qui n'est pas écrit : une ligne quand cela
+ * change, rien tant que tout va bien. */
+static void archive_publier(const target *tasks)
+{
+	static bool su;	     /* l'état rangé en base est le bon */
+	static char *range;  /* sa valeur, nullptr : aucune */
+	static const char *const cles[MH_ECRITURE_N] = {nullptr, "suspendues", "en_echec", "sans_disque"};
+	size_t n[MH_ECRITURE_N] = {0}, total = 0;
+	json_t *o = json_object();
+	mh_place place = {0};
+	for (const target *t = tasks; t; t = t->next) {
+		int e = t->ecriture;
+		if (e <= MH_ECRITURE_OK || e >= MH_ECRITURE_N)
+			continue;
+		if (!n[e]++)
+			(void)json_object_set_new(o, cles[e], json_array());
+		(void)json_array_append_new(json_object_get(o, cles[e]), json_string(t->mp));
+		total++;
+	}
+	mh_buf v;
+	mh_buf_init(&v, 0);
+	bool rien = !total;
+	bool ok = o && mh_json_dump(o, &v) == 0 && !mh_buf_failed(&v);
+	json_decref(o);
+	if (!ok || (su && (rien ? !range : range && !strcmp(range, v.data)))) {
+		mh_buf_free(&v);
+		return;
+	}
+	static size_t dit[MH_ECRITURE_N];
+	if (n[1] && !dit[1]) {
+		char q[96] = "place inconnue";
+		if (mh_place_chemin(cfg.archive_dir ? cfg.archive_dir : "", &place) == 0)
+			mh_place_texte(&place, q, sizeof q);
+		mh_warn("enregistrement des bases suspendu, disque presque plein (%s) : %zu base(s)", q, n[1]);
+	} else if (!n[1] && dit[1]) {
+		mh_info("enregistrement des bases : la place est revenue, reprise");
+	}
+	if (n[2] && !dit[2])
+		mh_warn("enregistrement des bases en échec d'écriture : %zu base(s)", n[2]);
+	else if (!n[2] && dit[2])
+		mh_info("enregistrement des bases : les écritures passent de nouveau");
+	if (n[3] && !dit[3])
+		mh_warn("enregistrement des bases arrêté : %s (%s)", MH_ABSENT_TEXTE, cfg.archive_dir ? cfg.archive_dir : "");
+	else if (!n[3] && dit[3])
+		mh_info("enregistrement des bases : le disque des enregistrements est revenu");
+	memcpy(dit, n, sizeof dit);
+	mh_db *db = mh_db_acquire(pool, 30000);
+	const char *p[2] = {MH_ARCHIVE_CLE_ETAT, v.data};
+	PGresult *r = !db   ? nullptr
+		      : rien ? mh_q(db, "DELETE FROM settings WHERE key = $1", 1, p, nullptr)
+			     : mh_q(db,
+				    "INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())"
+				    " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+				    2, p, nullptr);
+	bool range_ok = mh_db_ok(r);
+	PQclear(r);
+	if (db)
+		mh_db_release(pool, db);
+	su = range_ok;
+	free(range);
+	range = rien ? nullptr : mh_buf_steal(&v, nullptr);
+	mh_buf_free(&v);
+}
+
 static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archiver *ar, mh_iono_flux **io,
 		double *masque, char *err, size_t el)
 {
@@ -915,7 +1077,7 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 						eph_try_send(&f);
 			}
 			if (ar)
-				mh_archiver_push(ar, buf, n, now_unix_ms() / 1000, mh_archive_log_warn, nullptr);
+				archiver(t, ar, &t->pause, buf, n);
 			if (*io) {
 				mh_iono_flux_push(*io, buf, n, now);
 				mh_roti_bloc b;
@@ -974,6 +1136,8 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 		}
 	}
 	gc_framer_free(&ef);
+	if (ar)
+		mh_archiver_quitter(ar);
 }
 
 /* Une reconnexion reprend la source de la référence courante. Une autre requête
@@ -1013,8 +1177,19 @@ static void *follow(void *arg)
 	bool down = false, premiere = true;
 	int64_t down_since = 0;
 	mh_archiver arch;
-	bool has_arch = cfg.archive_days > 0 && !strcmp(t->origin, "local") &&
+	bool has_arch = !strcmp(t->origin, "local") &&
 			mh_archiver_new(&arch, cfg.archive_dir ? cfg.archive_dir : "", t->mp);
+	if (has_arch) {
+		mh_buf d;
+		mh_buf_init(&d, 0);
+		mh_buf_putf(&d, "%s/%s", arch.dir, arch.mp);
+		t->dossier = mh_buf_failed(&d) ? nullptr : mh_buf_steal(&d, nullptr);
+		mh_buf_free(&d);
+		if (!t->dossier) {
+			mh_archiver_free(&arch);
+			has_arch = false;
+		}
+	}
 	char key[600];
 	snprintf(key, sizeof key, "qc:unreachable:%s", t->mp);
 	mh_iono_flux *io = nullptr;
@@ -1036,6 +1211,7 @@ static void *follow(void *arg)
 			a.temoin.reprise = true;
 			run(t, &a, &sky, c, has_arch ? &arch : nullptr, &io, &masque, err, sizeof err);
 			mh_ntrip_close(c);
+			t->ecriture = MH_ECRITURE_OK; /* sans flux, rien n'est à écrire */
 			if (stopped(&t->cancel))
 				break;
 			mh_warn("%s : flux interrompu (%s)", t->mp, err);
@@ -1812,12 +1988,49 @@ static void *benches_main(void *arg)
 
 /* ------------------------------------------------------------------ archive */
 
+/* Jours avant l'arrêt de l'enregistrement : avertissement à 14 jours, un second à 3 ; l'arrêt lui-même a son
+ * alerte critique (host:reserve, mh_check_disques). */
+static void archive_prevoir(const char *dir)
+{
+	PGresult *r = Q("SELECT count(*) FROM bases WHERE origin = 'local' AND enregistrement AND state NOT IN ('archived', 'quarantine')",
+			0, nullptr);
+	bool ok = mh_db_ok(r) && PQntuples(r) == 1;
+	size_t bases = ok ? strtoull(PQgetvalue(r, 0, 0), nullptr, 10) : 0;
+	PQclear(r);
+	mh_place d;
+	mh_arch_place *p = nullptr;
+	size_t n = 0;
+	int64_t jours = arch_jours;
+	if (!ok || mh_place_chemin(dir, &d) != 0 || mh_archive_places(dir, nullptr, now_unix_ms() / 1000, &p, &n) != 0)
+		return;
+	mh_arch_prevision v;
+	mh_archive_prevoir(p, n, bases, jours, d.libre, mh_reserve_octets(d.total), &v);
+	mh_archive_places_free(p, n);
+	static const struct {
+		int64_t jours;
+		const char *cle;
+	} seuils[] = {{14, "host:archive_days:14"}, {3, "host:archive_days:3"}};
+	for (size_t i = 0; i < 2; i++) {
+		char m[300], q[96];
+		mh_place_texte(&d, q, sizeof q);
+		snprintf(m, sizeof m,
+			 "l'enregistrement des bases s'arrêtera dans %" PRId64 " jour(s), faute de place (%s) : baisser le nombre de jours "
+			 "gardés, ou agrandir le disque",
+			 v.jours, q);
+		alert_set(jours > 0 && v.jours >= 0 && v.jours <= seuils[i].jours, seuils[i].cle, "warning", "serveur", nullptr, m,
+			  nullptr);
+	}
+}
+
 static void *archive_main(void *arg)
 {
 	(void)arg;
 	ticker t = ticker_new(3600000);
+	int64_t faite = -1; /* durée appliquée au dernier ménage : raccourcie, il repasse aussitôt */
 	while (!stop_all) {
-		if (tick_due(&t)) {
+		int64_t garde = arch_garde;
+		if (garde > 0 && (tick_due(&t) || garde != faite)) {
+			faite = garde;
 			/* heures closes compressées (HH.rtcm3.gz), sauf HUB_ARCHIVE_GZIP=0 */
 			const char *gz = getenv("HUB_ARCHIVE_GZIP");
 			bool gzip = !gz || strcmp(gz, "0");
@@ -1826,9 +2039,9 @@ static void *archive_main(void *arg)
 			uint64_t saved = 0;
 			const char *dir = cfg.archive_dir ? cfg.archive_dir : "";
 			/* spawn_blocking(…).unwrap_or((0, (0, 0))) : une panique du Rust ne compte rien */
-			if (mh_archive_purge(dir, cfg.archive_days, now, &removed) == MH_ARCH_PANIC)
+			if (mh_archive_purge(dir, garde, now, &removed) == MH_ARCH_PANIC)
 				removed = 0;
-			else if (gzip) {
+			else if (gzip && !(arch_separe && mh_disque_sur_systeme(dir))) {
 				int rc = mh_archive_compress_closed(dir, now, &packed, &saved, mh_archive_log_warn, nullptr);
 				if (rc != 0) {
 					removed = 0;
@@ -1840,8 +2053,9 @@ static void *archive_main(void *arg)
 				mh_info("archive : %zu jours purgés", removed);
 			if (packed > 0)
 				mh_info("archive : %zu heures compressées, %" PRIu64 " Mo gagnés", packed, saved / 1000000);
+			archive_prevoir(dir);
 		}
-		if (!pause_ms(nullptr, t.next - mono_ms()))
+		if (!pause_ms(nullptr, 1000))
 			break;
 	}
 	return nullptr;
@@ -1954,8 +2168,11 @@ static void snap_retain(const qc_index *idx)
 }
 
 /* Bases suivies : retire ce qui a changé ou fini, lance ce qui manque. */
-static void sync_targets(target **tasks, const PGresult *res)
+/* SQL_QC_TARGETS du Rust, et l'interrupteur d'enregistrement de chaque base. */
+/* Faux si la mémoire manque : le tour ne compte pas. */
+static bool sync_targets(target **tasks, const PGresult *res)
 {
+	bool fait = false;
 	int nw = PQntuples(res);
 	qc_index idx = {.capacity = (size_t)nw * 2 + 1};
 	idx.rows = calloc((size_t)(nw ? nw : 1), sizeof *idx.rows);
@@ -1974,6 +2191,8 @@ static void sync_targets(target **tasks, const PGresult *res)
 		t->has_voulue = t->has_ref;
 		memcpy(t->voulue, t->ref, sizeof t->voulue);
 		const char *bench = pq_str(res, i, 5);
+		const char *enr = pq_str(res, i, 6 + DIST_NB);
+		t->enregistrer = enr && enr[0] == 't';
 		t->bench = sdup(bench);
 		if (!t->mp || !t->origin || (bench && !t->bench)) {
 			target_free(t);
@@ -2009,6 +2228,10 @@ static void sync_targets(target **tasks, const PGresult *res)
 		target *t = *pp;
 		int n = *target_slot(&idx, t->mp);
 		if (n && same_target(idx.rows[n - 1].t, t) && !t->done) {
+			bool enr = idx.rows[n - 1].t->enregistrer;
+			if (enr != t->enregistrer)
+				mh_info("%s : enregistrement des mesures %s", t->mp, enr ? "rallumé" : "arrêté");
+			t->enregistrer = enr;
 			idx.rows[n - 1].active = true;
 			changer_cible(t, idx.rows[n - 1].t);
 			pp = &t->next;
@@ -2035,7 +2258,8 @@ static void sync_targets(target **tasks, const PGresult *res)
 		target *t = row->t;
 		if (!t || row->active)
 			continue;
-		mh_info("suivi QC de %s (%s)", t->mp, t->origin);
+		mh_info("suivi QC de %s (%s)%s", t->mp, t->origin,
+			strcmp(t->origin, "local") || t->enregistrer ? "" : ", mesures non enregistrées");
 		if (pthread_create(&t->th, nullptr, follow, t) != 0)
 			continue;
 		t->next = *tasks;
@@ -2043,6 +2267,7 @@ static void sync_targets(target **tasks, const PGresult *res)
 		row->active = row->launched = true;
 	}
 	snap_retain(&idx);
+	fait = true;
 	goto cleanup;
 memoire:
 	mh_warn("suivi QC : mémoire insuffisante, tour reporté");
@@ -2053,6 +2278,7 @@ cleanup:
 				target_free(idx.rows[i].t);
 	free(idx.rows);
 	free(idx.slots);
+	return fait;
 }
 
 /* Sondes du VBS. VBS éteint (interrupteur de Vigie, propre au hub C) : aucune sonde voulue, celles
@@ -2245,6 +2471,7 @@ int main(void)
 		return 1;
 	}
 	mh_journal_set_reporter("gnss-qc");
+	mh_alertes_directes_regler(&cfg);
 	if (mh_journal_start(cfg.database_url) != 0)
 		mh_warn("journal des avertissements en base non lancé");
 	/* le back-office applique les migrations ; on attend qu'elles soient là */
@@ -2263,12 +2490,7 @@ int main(void)
 	pthread_t th_eph, th_bench, th_arch;
 	bool has_eph = pthread_create(&th_eph, nullptr, eph_publisher, nullptr) == 0;
 	bool has_bench = pthread_create(&th_bench, nullptr, benches_main, nullptr) == 0;
-	bool has_arch = false;
-	if (cfg.archive_days > 0) {
-		mh_info("archive RTCM des bases locales dans %s (%" PRId64 " jours)", cfg.archive_dir ? cfg.archive_dir : "",
-			cfg.archive_days);
-		has_arch = pthread_create(&th_arch, nullptr, archive_main, nullptr) == 0;
-	}
+	bool has_arch = pthread_create(&th_arch, nullptr, archive_main, nullptr) == 0;
 	target *tasks = nullptr;
 	probe *ptasks = nullptr;
 	sprobe *stasks = nullptr;
@@ -2284,6 +2506,7 @@ int main(void)
 			prochain_iono = mono_ms() + IONO_RELIRE_MS;
 			iono_actualiser();
 		}
+		uint64_t tour = archive_relire();
 		PGresult *res = Q(SQL_QC_CIBLES, 0, nullptr);
 		if (!mh_db_ok(res)) {
 			db_err(res, err, sizeof err);
@@ -2291,8 +2514,10 @@ int main(void)
 			PQclear(res);
 			continue;
 		}
-		sync_targets(&tasks, res);
+		if (sync_targets(&tasks, res) && tour)
+			arch_lu = tour;
 		PQclear(res);
+		archive_publier(tasks);
 		/* Interrupteur du VBS relu à chaque tour (cache de 10 s) : allumé ou éteint sans redémarrage. */
 		bool vbs = mh_vbs_actif_pool(pool, &cfg);
 		sync_probes(&ptasks, vbs);

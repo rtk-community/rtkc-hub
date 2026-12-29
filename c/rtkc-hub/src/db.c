@@ -363,10 +363,28 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 	return PQexecPrepared(db->conn, name, n, vals, nullptr, nullptr, 0);
 }
 
+static _Atomic int64_t place_refusee_s; /* horloge monotone ; 0 : jamais */
+
+static int64_t mono_s(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t)t.tv_sec + 1;
+}
+
 bool mh_db_ok(const PGresult *r)
 {
 	ExecStatusType s = PQresultStatus(r);
-	return r && (s == PGRES_TUPLES_OK || s == PGRES_COMMAND_OK);
+	bool ok = r && (s == PGRES_TUPLES_OK || s == PGRES_COMMAND_OK);
+	if (!ok && !strcmp(mh_db_state(r), "53100")) /* disk_full */
+		place_refusee_s = mono_s();
+	return ok;
+}
+
+bool mh_db_place_refusee(void)
+{
+	int64_t t = place_refusee_s;
+	return t && mono_s() - t < 300;
 }
 
 const char *mh_db_state(const PGresult *r)

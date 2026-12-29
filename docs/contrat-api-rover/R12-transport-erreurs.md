@@ -34,7 +34,10 @@ Codes propres aux rovers :
 | --- | --- | --- |
 | `out_of_coverage` | 200 (avertissement dans le conseil) | aucune base à portée |
 | `mountpoint_unknown` | 404 | base inconnue |
-| `rinex_not_allowed` | 403 | le propriétaire de la base refuse le RINEX |
+| `rinex_not_allowed` | 403 | base arrêtée ou fermée aux rovers (RINEX, PPK) |
+| `rinex_unavailable` | 503 | enregistrement des mesures arrêté sur ce hub |
+| `disk_reserve` | 507 | disque du hub presque plein : RINEX et PPK refusés, réessayer plus tard (`Retry-After`) ; texte anglais dans `error_en` |
+| `disk_missing` | 503 | disque des enregistrements du hub absent (`error_en` aussi) |
 | `rinex_out_of_retention` | 410 | période au-delà de la rétention |
 | `zone_too_large` | 422 | polygone de conseil trop grand |
 | `ticket_invalid` | 401 | ticket WebSocket consommé ou expiré |

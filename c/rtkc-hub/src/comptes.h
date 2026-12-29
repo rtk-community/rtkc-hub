@@ -88,6 +88,16 @@ bool mh_alert_escalate(mh_db *db, const char *key, const char *level, const char
 bool mh_alert_resolve(mh_db *db, const char *key);
 /* alerts::notify_event (pg_notify sur « hub_events ») ; prend `ev`. */
 void mh_notify_event(mh_db *db, json_t *ev);
+/* Alertes que la base refuse d'inscrire (alertes_directes.h, posé au démarrage des services ; nullptr : rien). */
+typedef struct {
+	/* refusée : à dire sans elle */
+	void (*refusee)(mh_db *db, const char *cle, const char *level, const char *source, const char *mp, const char *message);
+	/* avant d'inscrire : 'n' jamais dite, 's' déjà envoyée seule, 'g' dite dans un message groupé, 'e' envoi en échec */
+	char (*deja_dite)(const char *cle, const char *level);
+	void (*inscrite)(const char *cle); /* elle est dans la base */
+	void (*finie)(const char *cle);	   /* résolue sans y être jamais entrée */
+} mh_alertes_refusees;
+extern const mh_alertes_refusees *mh_alertes_refus;
 /* securite::alerte (clé préfixée « securite: », source « securite ») ; une alerte nouvelle est
  * envoyée par courriel aux administrateurs (SMTP_URL et SMTP_FROM réglés). */
 void mh_securite_alerte(mh_ctx *c, mh_db *db, const char *cle, const char *level,

@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "app.h"
+#include "disque_separe.h"
 #include "log.h"
 #include "mh_auth.h"
 
@@ -336,6 +337,20 @@ static void api_error(mh_ctx *c, mh_api_err e, const char *mcode, const char *ms
 		text = msg;
 		break;
 	case MH_E_DISABLED: status = 403; code = "feature_disabled"; text = msg; break;
+	case MH_E_DISQUE:
+		status = 507;
+		code = MH_RESERVE_CODE;
+		text = MH_RESERVE_TEXTE;
+		retryable = true;
+		ra = MH_RESERVE_REESSAYER_S;
+		break;
+	case MH_E_SANS_DISQUE:
+		status = 503;
+		code = MH_ABSENT_CODE;
+		text = MH_ABSENT_TEXTE;
+		retryable = true;
+		ra = MH_RESERVE_REESSAYER_S;
+		break;
 	case MH_E_INTERNAL:
 	default:
 		status = 500;
@@ -366,6 +381,9 @@ static void api_error(mh_ctx *c, mh_api_err e, const char *mcode, const char *ms
 	json_t *b = json_pack("{s:s%, s:s, s:b, s:o, s:s}", "error", text, tl, "code", code,
 			      "retryable", retryable, "retry_after_s",
 			      ra >= 0 ? json_integer(ra) : json_null(), "request_id", rid);
+	if (b && (e == MH_E_DISQUE || e == MH_E_SANS_DISQUE))
+		(void)json_object_set_new(b, "error_en",
+					  json_string(e == MH_E_DISQUE ? MH_RESERVE_TEXTE_EN : MH_ABSENT_TEXTE_EN));
 	free(big);
 	mh_resp_json(c, status, b);
 }

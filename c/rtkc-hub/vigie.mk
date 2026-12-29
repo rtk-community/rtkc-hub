@@ -293,6 +293,7 @@ check: vigie-base-meteo-check
 .PHONY: vigie-base-epn-check
 vigie-base-epn-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-base-epn.cjs --faux vigie $(B)/gen/vigie
+	node ../../scripts/test-hub-vigie-enregistrement.cjs --faux vigie $(B)/gen/vigie
 check: vigie-base-epn-check
 
 .PHONY: vigie-interrupteurs-check

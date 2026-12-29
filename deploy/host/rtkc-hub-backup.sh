@@ -162,6 +162,13 @@ REFUS="$(dossier_refuse "$DIR")"
 if [ -z "$REFUS" ] && ! mkdir -p "$DIR"; then REFUS="dossier $DIR impossible à créer (clé USB montée ?)"; fi
 [ -z "$REFUS" ] || replier "$REFUS"
 
+# Réserve du disque du hub. Une clé ou un partage n'en a pas : il peut être rempli jusqu'au bout.
+place_ok() { # dossier octets
+  [ -r deploy/reserve-disque.sh ] || return 0
+  . deploy/reserve-disque.sh
+  [ "$(stat -c %d "$1")" != "$(stat -c %d .)" ] || rtkc_place_ok "$1" "$2"
+}
+
 # Copie de la base : la plus récente du conteneur « backup » (moins de 26 h), sinon une copie
 # faite ici.
 # Une copie reprise est d'abord relue (gzip, fin de pg_dump) : la plus récente peut être une
@@ -174,6 +181,8 @@ dump_ok() { gzip -t "$1" 2>/dev/null && gunzip -c "$1" | tail -n 5 | grep -q 'Po
 DUMP="$(ls -1t backups/hub-*.sql.gz 2>/dev/null | grep -v '^backups/hub-avant-restauration-' | head -1)"
 ECARTEE="$(ls -1t backups/hub-avant-restauration-*.sql.gz 2>/dev/null | head -1)"
 if [ -z "$DUMP" ] || { [ -n "$ECARTEE" ] && ! [ "$DUMP" -nt "$ECARTEE" ]; } || [ -n "$(find "$DUMP" -mmin +1560 2>/dev/null)" ] || ! dump_ok "$DUMP"; then
+  # Taille attendue : celle de la dernière copie.
+  place_ok backups "$(stat -c %s "$DUMP" 2>/dev/null || echo 0)" || fail "copie de la base non faite : $RTKC_PLACE"
   DUMP="backups/hub-$(date +%Y%m%d-%H%M)-chiffree.sql.gz"
   ${HUB_PG_DUMP:-docker compose exec -T db pg_dump -U hub -d hub --no-owner} | gzip -9 > "$DUMP.tmp" \
     && gzip -t "$DUMP.tmp" && mv "$DUMP.tmp" "$DUMP" || { rm -f "$DUMP.tmp"; fail "copie de la base impossible"; }
@@ -207,6 +216,7 @@ HOST="$(hostname -s 2>/dev/null | tr -c 'A-Za-z0-9\n' '-' | tr 'A-Z' 'a-z')"
 NAME="rtkc-hub-${HOST:-hub}-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.age"
 archiver() {
   OUT="$DIR/$NAME"
+  place_ok "$DIR" "$(stat -c %s "$DUMP")" || { echo "attention : $RTKC_PLACE" >&2; REFUS="${REFUS:+$REFUS ; }$RTKC_PLACE"; return 1; }
   tar -czf - --files-from="$LIST" | age -R "$RECIP" -o "$OUT.part" && mv "$OUT.part" "$OUT" \
     || { rm -f "$OUT.part"; return 1; }
 }

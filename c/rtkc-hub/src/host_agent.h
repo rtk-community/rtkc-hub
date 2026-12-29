@@ -61,6 +61,9 @@ NODISCARD char *mh_ha_data_mount(const json_t *info, const char *key, const char
  * plus 256, chemins alloués), ou -1 (socket injoignable, réponse illisible). */
 NODISCARD int mh_ha_docker_stats(const mh_ha_paths *p, json_t **containers, mh_storage_place **places,
 				 size_t *nplaces);
+/* Disques qui portent des données du hub, PROPRE AU HUB C : [{data: [noms], dev, total_bytes, free_bytes}],
+ * une entrée par disque, pour l'alerte de la réserve (disque_reserve.h ; mh_check_disques du poller). */
+NODISCARD json_t *mh_ha_volumes(const mh_ha_paths *p, const mh_storage_place *pl, size_t n);
 void mh_ha_places_free(mh_storage_place *pl, size_t n);
 
 /* Demande d'action de l'hôte (propre au hub C, incident du 20/12/2026 : une demande annulée dans

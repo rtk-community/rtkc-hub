@@ -173,7 +173,7 @@ int main(void)
 	PGresult *r = mh_db_exec_script(db,
 		"SET search_path = pg_temp;"
 		"CREATE TEMP TABLE alerts (key text,level text,source text,mountpoint text,message text,"
-		" data jsonb,resolved_at timestamptz,notified_at timestamptz,owner_notified_at timestamptz,"
+		" data jsonb,resolved_at timestamptz,notified_at timestamptz,resolve_notified_at timestamptz,owner_notified_at timestamptz,"
 		" acked_at timestamptz,acked_by text);"
 		"CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL;"
 		"CREATE TEMP TABLE settings (key text,value jsonb);"
