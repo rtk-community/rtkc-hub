@@ -47,7 +47,8 @@
 #define MH_CASTREG_CLE_RECHARGE "caster:dernier_rechargement"
 #define MH_DETAIL_PERMANENT_NOM "always"
 /* Une ligne si le journal détaillé est allumé : MH_DETAIL_PERMANENT_NOM, ou la date de fin des 24 h. Une
- * date passée, ou plus lointaine que 24 h (valeur écrite à la main), ne l'allume pas. */
+ * date passée, ou à plus de 24 h 05 (valeur écrite à la main), ne l'allume pas : cinq minutes sont admises
+ * entre l'horloge du hub, qui écrit la date, et celle de la base, qui la compare. */
 #define MH_CASTREG_DETAIL_SQL                                                                                          \
 	"SELECT COALESCE(value->>'log_detail', value->>'log_detail_until')"                                            \
 	" FROM settings, (SELECT now() AT TIME ZONE 'UTC' AS t) h"                                                     \

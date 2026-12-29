@@ -331,6 +331,8 @@ def essai(h, racine, url, fc):
     verifier(servi('-1 second') == livre, 'fin passée : retiré')
     verifier(servi('30 days') == livre, 'plus de 24 h : jamais allumé')
     verifier(servi('24 hours') == allume, 'encore demandé : écrit')
+    verifier(servi('24 hours 10 minutes') == livre, 'à plus de 24 h 05 : jamais allumé')
+    verifier(servi('24 hours 4 minutes') == allume, 'horloge du hub en avance de moins de 5 minutes : écrit')
     sql("UPDATE settings SET value = '{\"log_detail_until\": 5}' WHERE key = 'caster:reglages'")
     st, _ = recharger()
     verifier(st == 200 and (gen / 'caster.yaml').read_bytes() == livre, 'réglage illisible : éteint')
