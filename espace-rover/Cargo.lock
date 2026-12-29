@@ -1554,26 +1554,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
-name = "rtkc-pairing"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "ring",
-]
-
-[[package]]
-name = "rtkc-rover"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "rover-core",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2300,6 +2280,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "rtkc-pairing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "ring",
+]
+
+[[package]]
+name = "rtkc-rover"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rover-core",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "rusqlite"
 version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2754,12 +2754,12 @@ dependencies = [
  "horodate",
  "lettre",
  "libc",
- "rtkc-pairing",
  "ntrip",
  "qrcode",
  "rand 0.8.8",
  "reqwest",
  "ring",
+ "rtkc-pairing",
  "rustls",
  "semver",
  "serde",
