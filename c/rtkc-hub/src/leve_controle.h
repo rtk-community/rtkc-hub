@@ -64,6 +64,8 @@ typedef struct {
 typedef struct {
 	const char *antenne; /* N1 : nom et radôme déclarés ; nullptr ou vide : rien de déclaré */
 	mh_leve_reponse antenne_dans_table;
+	mh_leve_reponse satellites_dans_table; /* N1 : la table a l'antenne d'un satellite employé au moins */
+	double satellites_ecartes;	       /* pour information : ceux qu'elle n'a pas (contrat, P4) */
 	mh_leve_reponse changement, reglage_differe, antenne_confirmee;	  /* N2 */
 	mh_leve_jours jour, jour_orbites, jour_horloges, jour_biais;	  /* N3 */
 	mh_leve_famille famille_orbites, famille_horloges, famille_biais; /* N3 */
@@ -148,7 +150,7 @@ const char *mh_leve_famille_nom(mh_leve_famille f);
 /* N1 et N11 : l'étalonnage que le calcul emploie pour cette antenne, repli sans radôme compris. */
 void mh_leve_antenne_mesurer(const ge_antex *atx, const char *antenne, mh_leve_mesures *m);
 /* Satellites GPS et Galileo qui ont orbite ET horloge, mais pas d'antenne dans la table à l'instant t (contrat, P4) :
- * nombre, et les `cap` premiers dans `out`. */
+ * nombre, et les `cap` premiers dans `out`. `clk` nullptr : horloges des orbites. */
 size_t mh_leve_satellites_sans_antenne(const ge_sp3 *sp3, const ge_clock_file *clk, const ge_antex *atx, ge_epoch t,
 				       gc_sat *out, size_t cap);
 

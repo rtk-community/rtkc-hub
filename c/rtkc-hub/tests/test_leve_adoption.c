@@ -32,7 +32,7 @@ static mh_leve_mesures bon(void)
 {
 	mh_leve_mesures m = mh_leve_mesures_vides();
 	m.antenne = "ESSAIUNE        NONE";
-	m.antenne_dans_table = m.radome_exact = m.etalonnage_l1 = m.etalonnage_l2 = MH_LEVE_OUI;
+	m.antenne_dans_table = m.satellites_dans_table = m.radome_exact = m.etalonnage_l1 = m.etalonnage_l2 = MH_LEVE_OUI;
 	m.changement = m.reglage_differe = m.antenne_confirmee = m.voisine = MH_LEVE_NON;
 	m.jour = m.jour_orbites = m.jour_horloges = m.jour_biais = jours("2026-348");
 	m.famille_orbites = m.famille_horloges = m.famille_biais = MH_LEVE_FINAL;
@@ -123,6 +123,10 @@ static void n1_a_n6(void)
 	REFUSER(MH_LEVE_ANTENNE_INCONNUE, q.antenne_dans_table = MH_LEVE_NON);
 	REFUSER(MH_LEVE_ANTENNE_INCONNUE, q.antenne_dans_table = MH_LEVE_INCONNU);
 	REFUSER(MH_LEVE_ANTENNE_INCONNUE, q.antenne_dans_table = q.radome_exact = q.etalonnage_l1 = q.etalonnage_l2 = MH_LEVE_NON);
+	REFUSER(MH_LEVE_SANS_SATELLITES, q.satellites_dans_table = MH_LEVE_NON);
+	REFUSER(MH_LEVE_SANS_SATELLITES, q.satellites_dans_table = MH_LEVE_INCONNU);
+	ACCEPTE(q.satellites_dans_table = MH_LEVE_SANS_OBJET);
+	ACCEPTE(q.satellites_ecartes = 3);
 	/* N2 */
 	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_OUI);
 	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_OUI; q.antenne_confirmee = MH_LEVE_OUI);
@@ -258,7 +262,7 @@ static void inconnu(void)
 static void codes(void)
 {
 	static const char *const ATTENDUS[MH_LEVE_N_RAISONS] = {
-	    "antenna_missing", "antenna_not_in_table", "equipment_changed", "antenna_differs_from_file", "products_other_day",
+	    "antenna_missing", "antenna_not_in_table", "satellite_antennas_missing", "equipment_changed", "antenna_differs_from_file", "products_other_day",
 	    "products_mixed", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
 	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
 	    "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "sigma_high",
@@ -463,6 +467,7 @@ static void textes(void)
 	DIT("aucune antenne étalonnée n'est déclarée", "no calibrated antenna is declared", q.antenne = "ADVNULLANTENNA");
 	DIT("l'antenne « ESSAIUNE        NONE » n'est pas dans la table", "“ESSAIUNE        NONE” is not in the IGS antenna table",
 	    q.antenne_dans_table = MH_LEVE_NON);
+	DIT("aucun des satellites employés", "none of the satellites used", q.satellites_dans_table = MH_LEVE_NON);
 	DIT("a changé pendant les mesures", "changed during the measurements", q.changement = MH_LEVE_OUI);
 	DIT("rien ne dit si l'antenne", "it is not known whether the antenna", q.changement = MH_LEVE_INCONNU);
 	DIT("n'est pas celle que la base annonçait", "is not the one the base announced", q.reglage_differe = MH_LEVE_OUI);

@@ -182,7 +182,7 @@ x = y × z ; azimut compté de y vers x. L'azimut ne sert que si la table en dé
 | --- | --- |
 | Plusieurs entrées pour un satellite | celle valable à l'heure d'émission |
 | Bande sans étalonnage (L5 des GPS IIR et IIF) | décalage **et** variation de la bande 1, jamais l'un sans l'autre |
-| Satellite absent de la table à cette date | ni décalage ni variation, comme avant ; `post` le nomme à l'écran et dans `satellites_without_antenna` |
+| Satellite absent de la table à cette date | ni décalage ni variation ; `post` le nomme à l'écran et dans `satellites_without_antenna` ; un levé (`survey`) l'écarte du calcul |
 | Table sans antenne de satellite, ou variation nulle | résultat identique au bit près à celui d'avant |
 | Plusieurs fichiers ANTEX | les satellites viennent du premier seulement |
 | Orbites SSR (`live`, `post --rtcm`) | variation si `PPP_SSR_SAT_PCV=1`. Le standard [IGS SSR 1.00](https://files.igs.org/pub/data/format/igs_ssr_v1.pdf), § 4.1, la demande, mais elle n'a pas été mesurée sur un flux réel : éteinte par défaut |

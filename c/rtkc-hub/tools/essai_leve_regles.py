@@ -25,8 +25,8 @@ ANTENNE = 'ESSAIUNE        NONE'
 COURT = ['too_short']
 
 
-def table():
-    """ANTEX : deux antennes de récepteur au décalage nul, l'une sans L2 ; aucun satellite."""
+def table(sauf=(), satellites=True, haut_mm=0.0):
+    """ANTEX : deux antennes de récepteur au décalage nul, l'une sans L2 ; satellites GPS et Galileo, sauf ceux nommés."""
     t = f'{"     1.4            M":<60}ANTEX VERSION / SYST\n{"":<60}END OF HEADER\n'
     for nom, bandes in ((ANTENNE, ('G01', 'G02', 'G05', 'E01', 'E05')), ('ESSAIDEUX       NONE', ('G01', 'G05', 'E01', 'E05'))):
         t += f'{"":<60}START OF ANTENNA\n{nom:<60}TYPE / SERIAL NO\n{"     0.0":<60}DAZI\n{"     0.0  90.0  90.0":<60}ZEN1 / ZEN2 / DZEN\n'
@@ -34,6 +34,16 @@ def table():
             t += (f'{"   " + b:<60}START OF FREQUENCY\n{"      0.00      0.00      0.00":<60}NORTH / EAST / UP\n'
                   f'   NOAZI    0.00    0.00\n{"   " + b:<60}END OF FREQUENCY\n')
         t += f'{"":<60}END OF ANTENNA\n'
+    for s, n, bandes in (('G', 32, (1, 2, 5)), ('E', 36, (1, 5, 7))) if satellites else ():
+        for prn in range(1, n + 1):
+            if f'{s}{prn:02d}' in sauf:
+                continue
+            t += (f'{"":<60}START OF ANTENNA\n{"BLOC D ESSAI":<20}{f"{s}{prn:02d}":<40}TYPE / SERIAL NO\n'
+                  f'{"     0.0":<60}DAZI\n{"     0.0  17.0  17.0":<60}ZEN1 / ZEN2 / DZEN\n')
+            for b in bandes:
+                t += (f'{f"   {s}{b:02d}":<60}START OF FREQUENCY\n{f"      0.00      0.00{haut_mm:10.2f}":<60}NORTH / EAST / UP\n'
+                      f'   NOAZI    0.00    0.00\n{f"   {s}{b:02d}":<60}END OF FREQUENCY\n')
+            t += f'{"":<60}END OF ANTENNA\n'
     return t
 
 
@@ -162,6 +172,22 @@ def main():
         exiger(x['raisons'] == COURT, 'antenne corrigée et confirmée en place : plus de raison', x)
         cas('étalonnage sans L2', 'refused', [*COURT, 'calibration_incomplete'], antenne_annoncee(un, 'ESSAIDEUX       NONE'), antenne='ESSAIDEUX       NONE')
         cas('radôme non étalonné', 'refused', [*COURT, 'radome_not_calibrated'], antenne_annoncee(un, 'ESSAIUNE        SCIS'), antenne='ESSAIUNE        SCIS')
+
+        # Table d'antennes sans satellite : les deux calculs partagent l'erreur de hauteur, rien d'autre ne la montre.
+        atx = d / 'atx' / 'essai.atx'
+        atx.write_text(table(satellites=False))
+        cas('table sans aucune antenne de satellite', 'refused', ['satellite_antennas_missing', *COURT], un)
+        # Quelques satellites absents : écartés, nommés, comptés ; le levé reste jugé sur les autres.
+        atx.write_text(table(sauf=('G02', 'E04')))
+        r = cas('deux satellites absents de la table', 'refused', COURT, un)
+        exiger(r and r['satellites_without_antenna'] == ['G02', 'E04'] and r['mesures_n']['satellites_ecartes'] == 2
+               and any('écartés du calcul : G02, E04' in x for x in r['warnings']), 'satellites écartés nommés et comptés', r)
+        sans = tete + ''.join(re.sub(r'(?m)^(G02|E04).*\n', '', re.sub(r'^(.{32})...', lambda x, e=e: x[1] + f'{e.count(chr(10) + "G") + e.count(chr(10) + "E") - e.count(chr(10) + "G02") - e.count(chr(10) + "E04"):3d}', e))
+                              for e in corps)
+        atx.write_text(table())
+        r2 = leve('sans ces satellites', sans)[1]
+        exiger(r and r2 and r['itrf2020'] == r2['itrf2020'], 'satellites écartés : même position que sans leurs mesures', (r, r2))
+        exiger(bon['mesures_n']['satellites_ecartes'] == 0 and 'satellites_without_antenna' not in bon, 'table complète : rien d\'écarté')
 
         # Hauteur d'antenne absente, nulle, juste ou fausse : le même ARP, à 0,1 mm, et le même avis.
         ref = bon['itrf2020']['arp']

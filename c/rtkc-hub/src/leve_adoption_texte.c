@@ -26,6 +26,8 @@ static const struct {
 } CLES[] = {
     CLE(antenne, TEXTE, N),
     CLE(antenne_dans_table, REPONSE, N | M),
+    CLE(satellites_dans_table, REPONSE, N),
+    CLE(satellites_ecartes, ENTIER, N),
     CLE(changement, REPONSE, N | M),
     CLE(reglage_differe, REPONSE, N | M),
     CLE(antenne_confirmee, REPONSE, N),
@@ -311,6 +313,10 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 		mh_buf_putf(o,
 			    en ? "antenna “%s” is not in the IGS antenna table" : "l'antenne « %s » n'est pas dans la table d'antennes de l'IGS",
 			    nom);
+		break;
+	case MH_LEVE_SANS_SATELLITES:
+		DIRE("la table d'antennes ne contient aucun des satellites employés : la hauteur peut être fausse de plus de 10 cm",
+		     "the antenna table contains none of the satellites used: the height may be wrong by more than 10 cm");
 		break;
 	case MH_LEVE_MATERIEL_CHANGE:
 		if (m->changement == MH_LEVE_OUI)

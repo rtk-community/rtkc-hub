@@ -331,7 +331,7 @@ def reglages_changes(base_url, port, jeton):
 
 
 CLES_N = ('changement', 'reglage_differe', 'jour_orbites', 'famille_biais', 'duree_h', 'trou_h', 'part_5gps', 'part_4gal', 'moities_plan_m',
-          'moities_haut_m', 'antenne', 'antenne_dans_table', 'radome_exact', 'etalonnage_l2', 'moyenne_retenue')
+          'moities_haut_m', 'satellites_dans_table', 'antenne', 'antenne_dans_table', 'radome_exact', 'etalonnage_l2', 'moyenne_retenue')
 
 
 def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.001, 0.001, 0.003), derniere=(0.001, 0, 0.002),
@@ -340,7 +340,7 @@ def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.0
     d = {r: {'arp': ad.R1, 'marker': ad.R1, 'l1_pc': ad.R1} for r in ('etrf2000', 'itrf2020')}
     # Ce que juge la règle N (leve_controle.h), écrit par le calcul dans « mesures_n ».
     n = {'antenne': antenne if isinstance(antenne, str) else 'ESSAIUNE        NONE' if antenne else '',
-         **{k: bool(antenne) for k in ('antenne_dans_table', 'radome_exact', 'etalonnage_l1', 'etalonnage_l2')}, 'changement': False, 'reglage_differe': False, 'antenne_confirmee': True,
+         **{k: bool(antenne) for k in ('antenne_dans_table', 'radome_exact', 'etalonnage_l1', 'etalonnage_l2')}, 'satellites_dans_table': True, 'changement': False, 'reglage_differe': False, 'antenne_confirmee': True,
          **{k: '2026-348' for k in ('jour', 'jour_orbites', 'jour_horloges', 'jour_biais')},
          **{f'famille_{k}': 'final' for k in ('orbites', 'horloges', 'biais')},
          'duree_h': 24.0, 'trou_h': 0.0, 'part_5gps': 1.0, 'part_4gal': 1.0, 'moyenne_retenue': True,
@@ -430,6 +430,44 @@ def leves(base_url, port, jeton):
     pendant('hauteur en cours de changement, repère au sol', 'marker', 'arp_height_m = 1.5', 409,
             "la hauteur d'antenne de la base a changé")
     pendant('nom de la base en cours de changement (sans effet)', 'arp', "identifier = 'autre nom'", 200)
+
+    # Levé recalculé pendant que la demande attend le verrou de la base : c'est le nouveau qui est jugé.
+    def recalcul(nom, resultat, code, corps):
+        poser(base_url, ad.R0, 'arp', None)
+        ident = q(base_url, "INSERT INTO abs_surveys (mountpoint, ends_at, status, result, computed_at) VALUES "
+                            f"('{MP}', now(), 'done', '{pos}', '2026-12-01 10:00:00+00') RETURNING id").split()[0]
+        u = urllib.parse.urlsplit(base_url)
+        tr = subprocess.Popen([str(socle.pg_bin() / 'psql'), '-X', '-h', u.hostname, '-p', str(u.port), '-U', u.username,
+                               '-d', 'adopt', '-v', 'ON_ERROR_STOP=1', '-Atq'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        rep = []
+        try:
+            tr.stdin.write(f"BEGIN;\nSELECT 'ouverte' FROM bases WHERE mountpoint = '{MP}' FOR UPDATE;\n")
+            tr.stdin.flush()
+            ouverte = tr.stdout.readline().strip() == 'ouverte'
+            fil = threading.Thread(target=lambda: rep.append(requete(
+                port, 'POST', f'/api/v1/surveys/{ident}/adopt', {'point': 'arp', **corps}, jeton=jeton)))
+            fil.start()
+            attente = attendre(lambda: q(base_url, "SELECT count(*) FROM pg_stat_activity WHERE datname = 'adopt' AND "
+                                                   "wait_event_type = 'Lock' AND query LIKE '%FROM bases%FOR UPDATE%'") != '0', 10)
+            q(base_url, f"UPDATE abs_surveys SET result = {resultat}, computed_at = '2026-12-15 10:00:00+00' WHERE id = {ident}")
+            tr.stdin.write('COMMIT;\n')
+            tr.stdin.close()
+            tr.wait(timeout=30)
+            fil.join(60)
+        finally:
+            if tr.poll() is None:
+                tr.kill()
+                tr.wait()
+            tr.stdout.close()
+        s, js = rep[0] if rep else (None, {})
+        ok = ouverte and attente and s == (409 if code else 400) and proche(ad.etat(base_url)['ref'], ad.R0) and (not code or js.get('code') == code)
+        verifier(ok, f'P4e : {nom} : {s} {js.get("code")} (attendu {code or 400}), demande en attente du verrou : {bool(attente)}')
+
+    vu = {'confirm': True, 'expected_computed_at': '2026-12-01T10:00:00+00:00', 'expected_reasons': []}
+    recalcul('levé recalculé, devenu contradictoire', f"'{resultat_leve(ecart=(0.3, 0, 0))}'", 'survey_unreliable', vu)
+    recalcul('levé recalculé, toujours bon', f"'{resultat_leve(ecart=(0.003, 0, 0))}'", 'survey_changed', vu)
+    recalcul('levé recalculé, sans date attendue', f"'{resultat_leve(ecart=(0.3, 0, 0))}'", 'survey_unreliable', {'confirm': True})
+    recalcul('résultat retiré', 'NULL', None, vu)
     q(base_url, f"UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'; DELETE FROM abs_surveys")
     ad.preparer_base(base_url)
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
@@ -511,6 +549,8 @@ def leves_douteux(base_url, port, jeton):
     cas('sans antenne', r(antenne=False), 'refused', ['antenna_missing'])
     cas('ADVNULLANTENNA', r(antenne='ADVNULLANTENNA'), 'refused', ['antenna_missing'])
     cas('antenne absente de la table', r(antenne_dans_table=False), 'refused', ['antenna_not_in_table'])
+    cas('table d\'antennes sans satellite', r(satellites_dans_table=False), 'refused', ['satellite_antennas_missing'])
+    cas('étalonnage sans L2', r(etalonnage_l2=False), 'confirm', ['calibration_incomplete'])
     cas('étalonnage sans le radôme', r(radome_exact=False), 'confirm', ['radome_not_calibrated'])
     # Levés d'avant « mesures_n » : jugés sur ce qu'ils portent, jamais acceptés sans accord.
     ancien = {'mesures_n': None}

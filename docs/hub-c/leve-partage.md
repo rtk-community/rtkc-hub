@@ -30,5 +30,7 @@ mesures simulées que le levé est celui de `mh-ppp survey`, au bit près.
 `build/mh-leve-regles` répond à la même règle en ligne de commande, pour les scripts de l'épreuve : `N`, `MESURES`,
 `ECARTS`. La première règle d'adoption (commit b565f496) est gardée dans `tools/regle-h/`, pour la comparaison seulement.
 
-**Satellites sans antenne** (`satellites_without_antenna`) : le calcul les emploie sans correction d'antenne, et un
-avertissement du levé les nomme. Au-delà de deux, la table d'antennes est sans doute trop vieille : la mettre à jour.
+**Satellites sans antenne** : `post --sat-antennas`, l'option du levé, écarte du calcul ceux qui ont orbite et horloge mais
+pas d'antenne dans la table, et rend leurs noms (`satellites_without_antenna`) et le nombre des autres
+(`satellites_with_antenna`). Au-delà de deux, la table est sans doute trop vieille. Si aucun satellite employé n'y est,
+rien n'est écarté : la règle N refuse le levé.

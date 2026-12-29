@@ -249,7 +249,7 @@ def partie_journal(h, q, admin, lecteur, proprio):
     st, _ = requete(h.port, 'PATCH', '/api/v1/bases/QVNT', {'identifier': 'Quatre-Vents'}, jeton=admin)
     verifier(st == 200 and nb() == 2, 'autre modification de la base : rien de noté')
     sid = q("INSERT INTO abs_surveys (mountpoint, ends_at, status, result) VALUES ('BRSL', now(), 'done',"
-            " '{\"mesures_n\": {\"antenne\": \"ESSAI\", \"antenne_dans_table\": true, \"radome_exact\": true, \"etalonnage_l1\": true,"
+            " '{\"mesures_n\": {\"antenne\": \"ESSAI\", \"antenne_dans_table\": true, \"satellites_dans_table\": true, \"radome_exact\": true, \"etalonnage_l1\": true,"
             " \"etalonnage_l2\": true, \"changement\": false, \"reglage_differe\": false, \"jour\": \"2026-348\", \"jour_orbites\": \"2026-348\","
             " \"jour_horloges\": \"2026-348\", \"jour_biais\": \"2026-348\", \"duree_h\": 24, \"trou_h\": 0, \"part_5gps\": 1, \"part_4gal\": 0,"
             " \"ecart_plan_m\": 0, \"ecart_haut_m\": 0, \"moyenne_retenue\": false, \"moities_plan_m\": 0.001, \"moities_haut_m\": 0.002,"

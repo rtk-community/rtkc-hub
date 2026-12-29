@@ -702,7 +702,7 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	size_t is;
 	if (json_array_size(sans)) {
 		mh_buf_reset(&w);
-		mh_buf_puts(&w, "satellites absents de la table d'antennes, calculés sans correction d'antenne : ");
+		mh_buf_puts(&w, "satellites absents de la table d'antennes, écartés du calcul : ");
 		json_array_foreach(sans, is, nom)
 			if (json_is_string(nom))
 				mh_buf_putf(&w, "%s%s", is ? ", " : "", json_string_value(nom));
@@ -1032,6 +1032,13 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	m.antenne = inp->antenna;
 	m.antenne_confirmee = inp->antenne_confirmee;
 	m.voisine = inp->voisine;
+	/* Comptés par le calcul lui-même : il a écarté ceux que la table n'a pas, s'il en reste. */
+	double avec;
+	json_t *sans = json_object_get(gps_seul ? g : ge, "satellites_without_antenna");
+	if (num(at(gps_seul ? g : ge, "satellites_with_antenna"), &avec)) {
+		m.satellites_dans_table = avec > 0.0 ? MH_LEVE_OUI : MH_LEVE_NON;
+		m.satellites_ecartes = (double)json_array_size(sans);
+	}
 	size_t nd = 0;
 	mh_survey_day *jours = mh_survey_days(inp->starts_at, inp->ends_at, &nd);
 	for (size_t i = 0; jours && i < nd; i++)
@@ -1063,7 +1070,6 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	json_object_del(o, "c_plan_m");
 	json_object_del(o, "c_haut_m");
 	rc = o ? json_object_set_new(res, "mesures_n", o) : -1;
-	json_t *sans = json_object_get(doc, "satellites_without_antenna");
 	if (json_array_size(sans))
 		json_object_set(res, "satellites_without_antenna", sans);
 	json_decref(doc);
@@ -1083,8 +1089,8 @@ int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input 
 	bool oom = mh_paths_push(&base, "post") != 0;
 	for (size_t i = 0; i < inp->n_source; i++)
 		oom |= mh_paths_push(&base, inp->source[i]) != 0;
-	const char *fixed[] = {"--mode", "static", "--decimate", "30", "--quiet"};
-	for (size_t i = 0; i < 5; i++)
+	const char *fixed[] = {"--mode", "static", "--decimate", "30", "--quiet", "--sat-antennas"};
+	for (size_t i = 0; i < 6; i++)
 		oom |= mh_paths_push(&base, fixed[i]) != 0;
 	const char *flags[3] = {"--sp3", "--clk", "--bia"};
 	const mh_paths *lists[3] = {&p->sp3, &p->clk, &p->bia};
@@ -1333,50 +1339,7 @@ static int lire_antex(const mh_paths *l, ge_antex *atx, char *err, size_t el)
 	return 0;
 }
 
-/* Jour par jour : orbites et horloges de même rang, à midi. */
-static int satellites_sans_antenne(const mh_leve_entrees *e, const ge_antex *atx, mh_leve_satellites *s, char *err, size_t el)
-{
-	int rc = 0;
-	for (size_t i = 0; rc == 0 && i < e->sp3->n && i < e->clk->n; i++) {
-		mh_buf a, b;
-		if (lire(e->sp3->v[i], &a, err, el) != 0)
-			return -1;
-		if (lire(e->clk->v[i], &b, err, el) != 0) {
-			mh_buf_free(&a);
-			return -1;
-		}
-		ge_sp3 sp3 = {0};
-		ge_clock_file clk = {0};
-		ge_string m = {0};
-		int p1 = ge_parse_sp3(a.data ? a.data : "", a.len, &sp3, &m), p2 = ge_parse_clk(b.data ? b.data : "", b.len, &clk);
-		mh_buf_free(&a);
-		mh_buf_free(&b);
-		if (p1 == GC_ERR_DOMAIN) {
-			snprintf(err, el, "%s : %s", e->sp3->v[i], m.s ? m.s : "");
-			rc = -1;
-		} else if (p1 != GC_OK || p2 != GC_OK)
-			rc = memoire(err, el);
-		else if (sp3.n_sats && sp3.sats[0].n) {
-			gc_sat v[128];
-			size_t n = mh_leve_satellites_sans_antenne(&sp3, &clk, atx, ge_epoch_add_secs(sp3.sats[0].v[0].t, 43200.0), v, 128);
-			for (size_t k = 0; k < n && k < 128; k++) {
-				size_t j = 0;
-				while (j < s->n && gc_sat_cmp(s->v[j], v[k]) != 0)
-					j++;
-				if (j == s->n && s->n < 128)
-					s->v[s->n++] = v[k];
-			}
-		}
-		ge_string_free(&m);
-		if (p1 == GC_OK)
-			ge_sp3_free(&sp3);
-		if (p2 == GC_OK)
-			ge_clock_file_free(&clk);
-	}
-	return rc;
-}
-
-int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, mh_leve_satellites *sats, char *err, size_t el)
+int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, char *err, size_t el)
 {
 	int rc = -1;
 	ge_bias_file bia = {0};
@@ -1402,8 +1365,6 @@ int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, mh_leve_satell
 	m->reglage_differe = e->rtcm && !mat.antenne[0]			  ? MH_LEVE_SANS_OBJET
 			     : mh_leve_meme_antenne(e->antenne, mat.antenne) ? MH_LEVE_NON
 									  : MH_LEVE_OUI;
-	if (sats && e->satellites && e->sp3 && e->clk && satellites_sans_antenne(e, &atx, sats, err, el) != 0)
-		goto fin;
 	rc = 0;
 fin:
 	mh_leve_compte_free(&c);
@@ -1415,7 +1376,7 @@ fin:
 int mh_leve_mesures_commande(int argc, char **a, char *err, size_t el)
 {
 	mh_paths obs = {0}, sp3 = {0}, clk = {0}, bia = {0}, atx = {0};
-	mh_leve_entrees e = {.sp3 = &sp3, .clk = &clk, .bia = &bia, .atx = &atx, .max = INT64_C(1) << 40, .satellites = true};
+	mh_leve_entrees e = {.sp3 = &sp3, .clk = &clk, .bia = &bia, .atx = &atx, .max = INT64_C(1) << 40};
 	const char *json = nullptr;
 	int rc = -1;
 	for (int i = 0; i < argc; i += 2) {
@@ -1461,16 +1422,9 @@ int mh_leve_mesures_commande(int argc, char **a, char *err, size_t el)
 		goto fin;
 	}
 	mh_leve_mesures m = mh_leve_mesures_vides();
-	mh_leve_satellites s = {0};
-	if (mh_leve_mesurer(&e, &m, &s, err, el) != 0)
+	if (mh_leve_mesurer(&e, &m, err, el) != 0)
 		goto fin;
-	json_t *noms = json_array(), *doc = nullptr;
-	for (size_t i = 0; i < s.n; i++) {
-		char nom[16];
-		gc_sat_format(s.v[i], nom, sizeof nom);
-		json_array_append_new(noms, json_string(nom));
-	}
-	doc = json_pack("{s:o,s:o}", "measures", mh_leve_mesures_json(&m, MH_LEVE_CLES_MESURES), "satellites_without_antenna", noms);
+	json_t *doc = json_pack("{s:o}", "measures", mh_leve_mesures_json(&m, MH_LEVE_CLES_MESURES));
 	mh_buf t;
 	mh_buf_init(&t, SIZE_MAX / 4);
 	if (doc && mh_json_dump_pretty(doc, &t) == 0 && !mh_buf_failed(&t))

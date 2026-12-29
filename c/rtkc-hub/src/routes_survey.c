@@ -309,7 +309,8 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, 
 {
 	bool refus = d->verdict == MH_LEVE_REFUSE;
 	/* Refus pour l'antenne : un nouveau levé n'y changerait rien tant qu'elle n'est pas déclarée. */
-	bool antenne = refus && !strcmp(mh_leve_raison_controle(d->raisons[0]), "N1");
+	bool antenne = refus && (d->raisons[0] == MH_LEVE_ANTENNE_ABSENTE || d->raisons[0] == MH_LEVE_ANTENNE_INCONNUE);
+	bool table = refus && d->raisons[0] == MH_LEVE_SANS_SATELLITES;
 	const char *code = refus ? "survey_unreliable" : change ? "survey_changed" : "survey_confirm_required";
 	mh_buf fr, en;
 	mh_buf_init(&fr, 0);
@@ -320,6 +321,7 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, 
 			     : "ce levé doit être confirmé avant de devenir la position de la base : ");
 	mh_leve_texte(q, d, false, &fr);
 	mh_buf_puts(&fr, antenne  ? ". Déclarer l'antenne de la base, puis refaire un levé de 24 h"
+			 : table  ? ". Mettre à jour la table d'antennes de l'IGS (igs20.atx), puis refaire le levé"
 			 : refus  ? ". Refaire un levé, 24 h de préférence"
 			 : change ? ". Relire sa position et ses avertissements dans la page de la base avant de l'adopter"
 			       : ". Pour l'adopter quand même, recharger la page de la base et confirmer (API : « confirm »: true)");
@@ -330,6 +332,7 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, 
 			     : "this survey must be confirmed before it becomes the position of the base: ");
 	mh_leve_texte(q, d, true, &en);
 	mh_buf_puts(&en, antenne  ? ". Declare the antenna of the base, then run a new 24 h survey"
+			 : table  ? ". Update the IGS antenna table (igs20.atx), then run the survey again"
 			 : refus  ? ". Run a new survey, preferably 24 h"
 			 : change ? ". Read its position and its warnings again on the page of the base before adopting it"
 			       : ". To adopt it anyway, reload the page of the base and confirm (API: \"confirm\": true)");
@@ -348,6 +351,19 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, 
 	json_decref(codes);
 	mh_buf_free(&fr);
 	mh_buf_free(&en);
+}
+
+/* Ligne de SQL_LEVE_LIGNE : résultat dans *res (nullptr si illisible), et si ce calcul n'est pas celui que l'opérateur a
+ * vu. Faux : levé sans résultat. */
+static bool leve_lu(const PGresult *r, const mh_field *vu, json_t **res, bool *change)
+{
+	json_decref(*res);
+	*res = nullptr;
+	*change = vu->present && (PQgetisnull(r, 0, 3) || mh_db_i64(r, 0, 3) != vu->i * 1000000 + vu->ns / 1000);
+	if (PQgetisnull(r, 0, 1) || strcmp(PQgetvalue(r, 0, 2), "done") != 0)
+		return false;
+	*res = mh_json_parse_serde(PQgetvalue(r, 0, 1), (size_t)PQgetlength(r, 0, 1));
+	return true;
 }
 
 /* POST /api/v1/surveys/{id}/adopt */
@@ -392,12 +408,7 @@ void mh_h_survey_adopt(mh_ctx *c)
 		goto fields;
 	}
 	mp = strdup(PQgetvalue(r, 0, 0));
-	bool done_ = !strcmp(PQgetvalue(r, 0, 2), "done");
-	if (!PQgetisnull(r, 0, 1) && done_)
-		res = mh_json_parse_serde(PQgetvalue(r, 0, 1), (size_t)PQgetlength(r, 0, 1));
-	bool had = !PQgetisnull(r, 0, 1) && done_;
-	bool change = f[VU_CALCUL].present && (PQgetisnull(r, 0, 3) ||
-					       mh_db_i64(r, 0, 3) != f[VU_CALCUL].i * 1000000 + f[VU_CALCUL].ns / 1000);
+	bool change, had = leve_lu(r, &f[VU_CALCUL], &res, &change);
 	PQclear(r);
 	if (!mp || (had && !res)) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
@@ -431,6 +442,27 @@ void mh_h_survey_adopt(mh_ctx *c)
 		goto fields;
 	}
 	PQclear(r);
+	/* Le levé a pu être recalculé pendant l'attente du verrou : c'est celui de maintenant qui est jugé, et il ne
+	 * change plus jusqu'à l'écriture. */
+	r = mh_qt(db, SQL_LEVE_LIGNE " FOR SHARE", 1, vi, nullptr, ti);
+	if (!mh_db_ok(r) || PQntuples(r) == 0) {
+		if (mh_db_ok(r))
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		else
+			mh_db_error(c, r);
+		PQclear(r);
+		goto fields;
+	}
+	had = leve_lu(r, &f[VU_CALCUL], &res, &change);
+	PQclear(r);
+	if (!had) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "levé sans résultat", 0);
+		goto fields;
+	}
+	if (!res) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto fields;
+	}
 	const char *vm[3] = {mp, ids, l1 ? "apc_l1" : arp ? "arp" : "marker"};
 	static const unsigned tm[3] = {MH_OID_TEXT, MH_OID_INT8, MH_OID_TEXT};
 	r = mh_qt(db, SQL_LEVE_ADOPTION, 3, vm, nullptr, tm);

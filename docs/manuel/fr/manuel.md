@@ -377,6 +377,7 @@ garde pour lui.
 **Levé douteux.** Le hub juge le levé avant de l'adopter ; la fiche dit la raison.
 
 - **Adoption refusée** : aucune antenne étalonnée déclarée (rien, `ADVNULLANTENNA`, ou un nom absent de la table de l'IGS) ;
+  table d'antennes sans aucun des satellites employés (`igs20.atx` manquant) ;
   antenne, hauteur ou récepteur changés pendant les mesures ; orbites, horloges ou biais d'un autre jour ; moins de 12 h
   de mesures ; moins de 80 % des époques avec cinq satellites GPS à deux fréquences ; ou plus de 5 cm entre les deux
   calculs, entre les deux moitiés des mesures, entre la position retenue et la dernière solution, ou en précision
@@ -392,8 +393,8 @@ peu. Une mauvaise antenne choisie dans la liste ne peut pas être détectée.
 L'accord vaut pour le levé affiché. S'il a été recalculé entre-temps, rien n'est adopté : la fiche montre la nouvelle
 position et ses raisons, à relire avant d'accepter.
 
-Un levé calculé avant cette règle est jugé sur ce qu'il contient, et toujours à confirmer ; sans modèle d'antenne, il est
-refusé.
+Tous les levés calculés avant cette version sont à confirmer ; ils sont refusés si les deux calculs s'écartent de plus de
+5 cm, si la précision estimée dépasse 5 cm, ou s'ils ont été calculés sans modèle d'antenne.
 
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
 base ; la coordonnée à diffuser est celle du **centre de phase L1** (déclarer quand même l'antenne réelle dans les

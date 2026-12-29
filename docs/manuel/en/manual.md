@@ -375,6 +375,7 @@ NRCan), and keeps it to itself.
 **Doubtful survey.** The hub judges the survey before adopting it; the detail page gives the reason.
 
 - **Adoption refused**: no calibrated antenna declared (nothing, `ADVNULLANTENNA`, or a name missing from the IGS table);
+  antenna table without any of the satellites used (`igs20.atx` missing);
   antenna, height or receiver changed during the measurements; orbits, clocks or biases of another day; less than 12 h of
   measurements; less than 80% of epochs with five dual-frequency GPS satellites; or more than 5 cm between the two
   computations, between the two halves of the measurements, between the position kept and the last solution, or in
@@ -390,8 +391,8 @@ wrong antenna chosen from the list cannot be detected.
 Your agreement applies to the survey on display. If it has been computed again in the meantime, nothing is adopted: the
 detail page shows the new position and its reasons, to be read before you accept.
 
-A survey computed before this rule is judged on what it contains, and must always be confirmed; without an antenna model it
-is refused.
+All surveys computed before this version must be confirmed; they are refused if the two computations differ by more than
+5 cm, if the estimated precision is above 5 cm, or if they were computed without an antenna model.
 
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
 antenna; the coordinate to broadcast is that of the **L1 phase centre** (still declare the real antenna in the base's

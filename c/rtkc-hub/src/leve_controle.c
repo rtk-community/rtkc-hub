@@ -22,7 +22,7 @@
 
 mh_leve_mesures mh_leve_mesures_vides(void)
 {
-	return (mh_leve_mesures){.epoques = NAN, .duree_h = NAN, .trou_h = NAN, .part_5gps = NAN, .part_4gal = NAN,
+	return (mh_leve_mesures){.satellites_ecartes = NAN, .epoques = NAN, .duree_h = NAN, .trou_h = NAN, .part_5gps = NAN, .part_4gal = NAN,
 				 .ecart_plan_m = NAN, .ecart_haut_m = NAN, .moyenne_plan_m = NAN, .moyenne_haut_m = NAN,
 				 .moities_plan_m = NAN, .moities_haut_m = NAN, .c_plan_m = NAN, .c_haut_m = NAN,
 				 .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
@@ -85,6 +85,7 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 	if (m->ancien)
 		r[MH_LEVE_ANCIEN] = true;
 	else {
+		r[MH_LEVE_SANS_SATELLITES] = m->satellites_dans_table != MH_LEVE_OUI && m->satellites_dans_table != MH_LEVE_SANS_OBJET;
 		/* N2 */
 		r[MH_LEVE_MATERIEL_CHANGE] = m->changement != MH_LEVE_NON;
 		r[MH_LEVE_REGLAGE_DIFFERENT] =
@@ -640,7 +641,7 @@ size_t mh_leve_satellites_sans_antenne(const ge_sp3 *sp3, const ge_clock_file *c
 		if ((s.sys != GC_GPS && s.sys != GC_GALILEO) || !sp3->sats[i].n)
 			continue;
 		const ge_clk_series *c = ge_clk_series_of(clk, s);
-		if (!c || !c->n || ge_antex_satellite(atx, s, t))
+		if ((clk && (!c || !c->n)) || ge_antex_satellite(atx, s, t))
 			continue;
 		if (n < cap)
 			out[n] = s;

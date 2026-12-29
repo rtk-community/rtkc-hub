@@ -19,6 +19,7 @@
 #include <time.h>
 
 #include "json.h"
+#include "leve_controle.h"
 #include "leve_outils.h"
 #include "ppp_cli.h"
 #include "text.h"
@@ -54,7 +55,7 @@ static int strv_push(strv *s, const char *x)
 typedef struct {
 	strv obs, nav, sp3, clk, bia, atx;
 	const char *rtcm, *blq, *blq_station, *antenna, *mode, *systems, *csv, *json;
-	bool has_pole, has_arp_height, has_near, has_ar, ar, has_elev, has_ref, has_start, has_end, has_dec, quiet;
+	bool has_pole, has_arp_height, has_near, has_ar, ar, has_elev, has_ref, has_start, has_end, has_dec, quiet, sat_antennas;
 	double pole[2], arp_height, elev, ref[3], start, end, dec;
 	ge_epoch near;
 } post_args;
@@ -196,6 +197,8 @@ static int parse_post_args(int argc, char **a, post_args *p, char *err, size_t e
 			p->json = v;
 		} else if (!strcmp(o, "--quiet"))
 			p->quiet = true;
+		else if (!strcmp(o, "--sat-antennas")) /* propre au C : levé absolu (leve_calcul.c) */
+			p->sat_antennas = true;
 		else {
 			snprintf(err, el, "option inconnue : %s", o);
 			return -1;
@@ -967,7 +970,67 @@ typedef struct {
 	const ge_antex *sat_atx;
 	gc_sat *sat_sans;
 	size_t n_sat_sans;
+	size_t n_sat_avec; /* --sat-antennas : satellites employés, trouvés dans la table */
 } run_state;
+
+/* --sat-antennas : satellites qui ont orbite et horloge, mais pas d'antenne dans la table, écartés du calcul. Si aucun
+ * satellite employé n'y est, rien n'est écarté : le compte nul le dit, et le levé sera refusé (règle N). */
+static int ecarter_sans_antenne(run_state *st, epochs *eps, const ge_ppp_config *cfg, const ge_sp3 *sp3, const ge_clock_file *clk,
+				const ge_antex *atx)
+{
+	enum { MAX = 128 };
+	gc_sat avec[MAX], sans[MAX], absents[MAX];
+	size_t na = 0, ns = 0, n = 0;
+	if (atx && eps->n)
+		n = mh_leve_satellites_sans_antenne(sp3, clk, atx, eps->v[eps->n / 2].t, absents, MAX);
+	if (n > MAX)
+		n = MAX;
+	for (size_t i = 0; atx && i < eps->n; i++)
+		for (size_t k = 0; k < eps->v[i].n_sats; k++) {
+			gc_sat s = eps->v[i].sats[k].sat;
+			bool employe = false, absent = false, vu = false;
+			for (size_t q = 0; q < cfg->n_systems; q++)
+				employe = employe || cfg->systems[q] == s.sys;
+			if (!employe || !ge_sp3_series_of(sp3, s) || (clk && !ge_clk_series_of(clk, s)))
+				continue;
+			for (size_t q = 0; q < n && !absent; q++)
+				absent = gc_sat_cmp(absents[q], s) == 0;
+			gc_sat *l = absent ? sans : avec;
+			size_t *nl = absent ? &ns : &na;
+			for (size_t q = 0; q < *nl && !vu; q++)
+				vu = gc_sat_cmp(l[q], s) == 0;
+			if (!vu && *nl < MAX)
+				l[(*nl)++] = s;
+		}
+	st->n_sat_avec = na;
+	if (na == 0 || ns == 0)
+		return 0;
+	for (size_t i = 0; i < eps->n; i++) {
+		size_t w = 0;
+		for (size_t k = 0; k < eps->v[i].n_sats; k++) {
+			bool absent = false;
+			for (size_t q = 0; q < ns && !absent; q++)
+				absent = gc_sat_cmp(sans[q], eps->v[i].sats[k].sat) == 0;
+			if (absent)
+				ge_sat_obs_free(&eps->v[i].sats[k]);
+			else
+				eps->v[i].sats[w++] = eps->v[i].sats[k];
+		}
+		eps->v[i].n_sats = w;
+	}
+	st->sat_sans = malloc(ns * sizeof *st->sat_sans);
+	if (!st->sat_sans)
+		return -1;
+	/* Triés, comme ceux que le calcul note lui-même. */
+	for (size_t q = 0; q < ns; q++) {
+		size_t k = q;
+		for (; k > 0 && gc_sat_cmp(st->sat_sans[k - 1], sans[q]) > 0; k--)
+			st->sat_sans[k] = st->sat_sans[k - 1];
+		st->sat_sans[k] = sans[q];
+	}
+	st->n_sat_sans = ns;
+	return 0;
+}
 
 /* Satellites de la solution absents de la table à cette date : ni décalage ni variation pour eux. */
 static void sats_sans_antenne(run_state *st, const ge_ppp_solution *s)
@@ -1514,6 +1577,11 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 					  .nav = &nav,
 					  .n_points = 10};
 		ge_sat_provider prov = ge_precise_provider_as(&pp);
+		if (args.sat_antennas &&
+		    ecarter_sans_antenne(&st, &eps, &cfg, &sp3, has_clk ? &clk : nullptr, has_atx ? &atx : nullptr) != 0) {
+			mh_cli_ioerr(ENOMEM, err, el);
+			goto out;
+		}
 		for (size_t i = 0; i < eps.n; i++)
 			process(&st, &eps.v[i], &prov);
 	} else {
@@ -1592,11 +1660,12 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 		json_object_set_new(sum, "satellites_without_antenna", l);
 		if (!mh_buf_failed(&noms))
 			fprintf(stderr,
-				"attention : satellites absents de la table des antennes à cette date, calculés sans "
-				"correction d'antenne : %s\n",
-				noms.data);
+				"attention : satellites absents de la table des antennes à cette date, %s : %s\n",
+				args.sat_antennas ? "écartés du calcul" : "calculés sans correction d'antenne", noms.data);
 		mh_buf_free(&noms);
 	}
+	if (args.sat_antennas)
+		json_object_set_new(sum, "satellites_with_antenna", json_integer((json_int_t)st.n_sat_avec));
 	json_object_set_new(sum, "ocean_loading", ocean_info ? json_incref(ocean_info) : json_null());
 	if (args.has_pole) {
 		json_t *pa = json_array();

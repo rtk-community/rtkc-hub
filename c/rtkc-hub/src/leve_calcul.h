@@ -136,16 +136,10 @@ typedef struct {
 	ge_epoch debut;
 	double pas_s;		/* 0 : 30 s */
 	int64_t max;		/* nombre de pas de la session */
-	bool satellites;	/* compter les satellites sans antenne : relit orbites et horloges en entier */
 } mh_leve_entrees;
-/* Satellites GPS et Galileo avec orbite et horloge, mais sans antenne dans la table (contrat, P4). */
-typedef struct {
-	size_t n;
-	gc_sat v[128];
-} mh_leve_satellites;
 /* Remplit N1 à N6, N11 et la part de Galileo de *m, à partir des seuls fichiers d'entrée : aucun calcul de position.
- * `sats` peut être nullptr. 0, ou -1 et le message. */
-NODISCARD int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, mh_leve_satellites *sats, char *err, size_t el);
+ * 0, ou -1 et le message. */
+NODISCARD int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, char *err, size_t el);
 /* Commande `mesures` de mh-ppp : les options de `post` qu'elle connaît, --pas et --json ; écrit {"measures": …}. */
 NODISCARD int mh_leve_mesures_commande(int argc, char **argv, char *err, size_t el);
 /* Position d'un calcul d'après son résumé (« summary » de `post`). */

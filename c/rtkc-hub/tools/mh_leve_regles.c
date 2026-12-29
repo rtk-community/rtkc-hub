@@ -52,6 +52,8 @@ static bool ranger(int argc, char **argv, const char *const *noms, size_t n, con
 static int regle_n(int argc, char **argv)
 {
 	mh_leve_mesures m = mh_leve_mesures_vides();
+	/* regles.py ne connaît pas encore cette clé : non donnée, la question ne se pose pas. */
+	m.satellites_dans_table = MH_LEVE_SANS_OBJET;
 	bool vues[64] = {false};
 	for (int i = 0; i < argc; i++) {
 		const char *egal = strchr(argv[i], '=');
@@ -126,7 +128,7 @@ static int mesures(int argc, char **argv)
 			     .debut = ge_epoch_new(s, 0.0),
 			     .max = 2880};
 	mh_leve_mesures m = mh_leve_mesures_vides();
-	if (ok && mh_leve_mesurer(&e, &m, nullptr, err, sizeof err) == 0)
+	if (ok && mh_leve_mesurer(&e, &m, err, sizeof err) == 0)
 		rc = regle("MESURES", &m, MH_LEVE_CLES_MESURES);
 	else
 		fprintf(stderr, "%s\n", err);

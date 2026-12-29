@@ -16,7 +16,7 @@ raison la plus grave décide ; toutes sont dites. Le plan est la distance horizo
 
 | | Constat | À confirmer | Refusé |
 |---|---|---|---|
-| N1 | antenne vide ou `ADVNULLANTENNA` ; absente de la table | | `antenna_missing` ; `antenna_not_in_table` |
+| N1 | antenne vide ou `ADVNULLANTENNA` ; absente de la table ; table sans l'antenne d'aucun satellite employé, ou pas de table | | `antenna_missing` ; `antenna_not_in_table` ; `satellite_antennas_missing` |
 | N2 | antenne, radôme, numéro, hauteur ou récepteur changés pendant les mesures ; antenne déclarée autre que celle annoncée, sans confirmation qu'elle était en place | | `equipment_changed` ; `antenna_differs_from_file` |
 | N3 | jours lus **dans** les orbites, horloges et biais différents des jours mesurés ; produits rapides et finaux mélangés | | `products_other_day` ; `products_mixed` |
 | N4 | durée des mesures | moins de 23 h : `short_session` | moins de 12 h : `too_short` |
@@ -54,7 +54,9 @@ Le résultat enregistré porte, en plus des champs du calcul :
 | `mesures_n` | tout ce que juge la règle N, valeur par valeur ; `null` : inconnu ; `sans_objet` : ne se pose pas au hub |
 | `check_retained_enu` | position retenue de GPS + Galileo moins celle de GPS seul : est, nord, haut, en mètres |
 | `check_retained_minus_last_enu` | position retenue moins dernière solution du même calcul ; nul si la dernière solution est retenue |
-| `satellites_without_antenna` | satellites GPS et Galileo ayant orbite et horloge, mais absents de la table d'antennes |
+| `satellites_without_antenna` | satellites écartés du calcul : ils ont orbite et horloge, mais pas d'antenne dans la table ; absent si aucun |
+| `step_s` | pas moyen des solutions, en secondes, lacunes ignorées ; `null` : cadence irrégulière ou moins de trois solutions |
+| `hours` | durée utile : solutions × `step_s`, au plus la session ; `null` quand `step_s` l'est, et un avertissement dit pourquoi |
 
 `check_ge_minus_g_enu`, l'écart des **dernières** solutions, reste comme avant. Il ne sert à la décision que pour un levé
 d'une version plus ancienne, sans `check_retained_enu`.
@@ -82,6 +84,9 @@ mesures, elle compte 30 s par époque, donc plutôt trop peu.
   pas le réglage de la surveillance : la relâcher ne doit pas ouvrir l'adoption. Un tel écart entre deux calculs est une
   contradiction : au moins un des deux est faux, rien ne dit lequel, et aucune confirmation n'est proposée.
 - **Antenne** : sans étalonnage, la hauteur est fausse de plusieurs centimètres, et rien dans le calcul ne le montre.
+- **Antennes de satellite** : sans elles, l'erreur de hauteur peut dépasser 10 cm, et les deux calculs la partagent. Une
+  table qui ne contient que des antennes de réception fait donc refuser le levé. S'il ne manque que quelques satellites,
+  ils sont écartés du calcul, comptés et nommés dans les avertissements ; au-delà de deux, mettre la table à jour.
 
 Ces seuils n'ont pas été réglés sur les jeux d'essai.
 
@@ -98,7 +103,8 @@ Seul `point` est obligatoire ; `confirm` vaut faux d'origine. `expected_computed
 levé a été montré : le `computed_at` du levé et les `reasons` de son avis, repris tels quels de la liste (l'ordre des
 raisons est libre). Un levé peut être recalculé tout seul, avec les produits finaux, entre l'affichage et l'accord : si
 l'un des deux a changé, le hub répond 409 et n'adopte rien, même pour un levé sans reproche. La page de la base les
-envoie toujours, puis montre le nouveau levé et ses raisons.
+envoie toujours, puis montre le nouveau levé et ses raisons. Le levé est relu et gardé en l'état jusqu'à l'écriture : un
+recalcul arrivé pendant la demande est vu aussi.
 
 **Compatibilité** : un client qui n'envoie pas ces deux champs garde l'ancien comportement. Son `confirm` vaut alors
 pour le levé tel qu'il est au moment de la demande, sans que le hub puisse vérifier ce qui a été lu. Les envoyer est
@@ -121,8 +127,9 @@ sa raison sont aussi notés dans le journal des bases, s'il est allumé.
 
 ## Levés d'avant la mise à jour
 
-Ils sont jugés au moment de l'adoption, sur leurs valeurs enregistrées, et portent toujours la raison `older_version` :
-à confirmer, jamais acceptés d'office. Calculés sans modèle d'antenne, ils sont refusés.
+Tous les levés calculés avant cette version sont à confirmer ; ils sont refusés si les deux calculs s'écartent de plus de
+5 cm, si la précision estimée dépasse 5 cm, ou s'ils ont été calculés sans modèle d'antenne. Ils sont jugés au moment de
+l'adoption, sur leurs valeurs enregistrées, avec la raison `older_version`.
 Une position **déjà adoptée** n'est ni retirée ni jugée de nouveau : la surveillance PPP de la base la contrôle.
 
 ## Autres voies qui écrivent la position

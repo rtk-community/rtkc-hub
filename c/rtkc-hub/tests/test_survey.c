@@ -425,6 +425,9 @@ static void faux_calcul(const char *d, const char *systemes, int fix, double dz,
 	json_t *doc = json_pack("{s:o,s:{s:i,s:i,s:{s:f,s:f,s:f,s:f,s:f,s:f,s:b},s:[f,f,f],s:n}}", "epochs", e, "summary",
 				"solutions", 10, "fixed", fix, "last", "x", BX, "y", BY, "z", BZ + dz, "sigma_e", 0.001,
 				"sigma_n", 0.001, "sigma_u", 0.003, "fixed", 1, "fixed_mean_ecef", BX, BY, BZ + mz, "antenna");
+	json_t *s = json_object_get(doc, "summary");
+	json_object_set_new(s, "satellites_with_antenna", json_integer(12));
+	json_object_set_new(s, "satellites_without_antenna", json_pack("[ss]", "G01", "E05"));
 	char p[256];
 	snprintf(p, sizeof p, "%s/%s.json", d, systemes);
 	CHECK(doc && json_dump_file(doc, p, JSON_REAL_PRECISION(17)) == 0);
@@ -490,8 +493,7 @@ static void position_retenue_controlee(void)
 	/* Règle N : les deux moitiés du calcul retenu et les mesures s'ajoutent, sans changer le reste. */
 	snprintf(p, sizeof p, "%s/mesures.json", d);
 	f = fopen(p, "w");
-	CHECK(f != nullptr && fputs("{\"measures\": {\"duree_h\": 24.0, \"part_4gal\": 0.5, \"changement\": false}, "
-				    "\"satellites_without_antenna\": [\"G01\"]}", f) >= 0 && fclose(f) == 0);
+	CHECK(f != nullptr && fputs("{\"measures\": {\"duree_h\": 24.0, \"part_4gal\": 0.5, \"changement\": false}}", f) >= 0 && fclose(f) == 0);
 	faux_calcul(d, "G,E", 9, 0.0, 0.0, 16);
 	faux_calcul(d, "G", 9, 0.0, 0.3, 8);
 	faux_calcul(d, "G,E-1", 9, 0.0, 0.0, 16);
@@ -515,7 +517,12 @@ static void position_retenue_controlee(void)
 		CHECK(!strcmp(json_string_value(json_object_get(n, "jour")), "2026-306") &&
 		      !strcmp(json_string_value(json_object_get(n, "voisine")), "sans_objet") &&
 		      !strcmp(json_string_value(json_object_get(n, "antenne")), jn.antenna));
-		CHECK(json_array_size(json_object_get(r, "satellites_without_antenna")) == 1);
+		CHECK(json_array_size(json_object_get(r, "satellites_without_antenna")) == 2 &&
+		      json_is_true(json_object_get(n, "satellites_dans_table")) && num(json_object_get(n, "satellites_ecartes")) == 2);
+		bool dit = false;
+		for (size_t i = 0; i < json_array_size(json_object_get(r, "warnings")); i++)
+			dit = dit || strstr(json_string_value(json_array_get(json_object_get(r, "warnings"), i)), "écartés du calcul : G01, E05");
+		CHECK(dit);
 		j.antenna = jn.antenna;
 		CHECK(mh_survey_compute(mh_survey_post_programme, exe, &j, &prod, &sans, &prim2, err, sizeof err) == 0);
 		mh_survey_sans_propres(r);
