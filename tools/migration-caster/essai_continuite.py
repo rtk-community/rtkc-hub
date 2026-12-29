@@ -901,10 +901,147 @@ for scenario in (bascule, proprietaire, lent_vbs):
                               s.SOURCETABLE, s.PORT_VBS, scenario)
 
 
+def msm_l2(epoque, decalage=5000, *, niveau=7, l2c=17, suite=False, gps=True, seul=False):
+    """Trame de référence construite par colonne. None omet entièrement 2W."""
+    type_msm = (1070 if gps else 1090) + niveau
+    identifiants = [1, 3, 5, 6, 8, 21, 26, 32]
+    signaux = ([] if seul else [2]) + ([] if decalage is None else [10]) + ([l2c] if l2c else [])
+    observations = [(sat, sig) for sat in identifiants for sig in signaux
+                    if sig == 10 or (sat != 5 and (sig == 2 or sat <= 21))]
+    sats = sorted({sat for sat, _ in observations})
+    b = f"{type_msm:012b}{7:012b}{epoque:030b}{int(suite):01b}{0:018b}"
+    b += "".join(str(int(k in sats)) for k in range(1, 65))
+    b += "".join(str(int(k in signaux)) for k in range(1, 33))
+    b += "".join(str(int((sat, sig) in observations)) for sat in sats for sig in signaux)
+
+    def champ(val, largeur):
+        return format(val & ((1 << largeur) - 1), f"0{largeur}b")
+
+    for i, largeur in enumerate([8, 4, 10, 14] if niveau in (5, 7) else [8, 10]):
+        b += "".join(champ(70 + 151 * i + sat, largeur) for sat in sats)
+    tailles = [20, 24, 10, 1, 10] if niveau >= 6 else [15, 22, 4, 1, 6]
+    for i, largeur in enumerate(tailles + ([15] if niveau in (5, 7) else [])):
+        for sat, sig in observations:
+            valeur = (decalage if sig == 10 else 0) + 733 * sat + 31 * sig - 9000
+            b += champ(valeur + i * 341, largeur)
+    b += "0" * (-len(b) % 8)
+    t = bytes([0xD3, len(b) // 8 >> 8, len(b) // 8 & 255]) + int(b, 2).to_bytes(len(b) // 8, "big")
+    return t + s.crc24q(t).to_bytes(3, "big")
+
+
+def recepteur(nom, micrologiciel="R4.10Build25621"):
+    """Annonce 1033 : antenne, récepteur, micrologiciel."""
+    c = bytes([1033 >> 4, (1033 & 15) << 4, 7])
+    for k, champ in enumerate((b"ANT", b"1", nom.encode(), micrologiciel.encode(), b"2")):
+        c += bytes([len(champ)]) + champ + (b"\0" if k == 0 else b"")
+    t = bytes([0xD3, 0, len(c)]) + c
+    return t + s.crc24q(t).to_bytes(3, "big")
+
+
+def code_l2(travail, proc):
+    """gps_l2py_correction : éteinte, rien ne change ; allumée, le signal 2W est retiré en présence de L2C."""
+    pas = 5000  # environ 2,8 m
+    reglage = Path(travail) / "caster.yaml"
+    origine = reglage.read_text()
+
+    def regler(texte):
+        n = s.journal(travail).count("Reloading blocklist")
+        reglage.write_text(origine + texte)
+        proc.send_signal(signal.SIGHUP)
+        fin = time.monotonic() + 5
+        while time.monotonic() < fin and s.journal(travail).count("Reloading blocklist") == n:
+            time.sleep(0.05)
+        time.sleep(0.2)
+
+    with source(1) as a, source(2) as b, client("BASE1") as r, client("BASE1") as r2, client("BASE2") as v:
+        epoque = [1000000]
+
+        def envoyer(nb, nom1="UNICORE UM980", mic="R4.10Build25621"):
+            """Même suite aux deux bases (BASE2 : un autre récepteur) ; rend ce qui est parti de chacune."""
+            un, deux = recepteur(nom1, mic), recepteur("AUTRE")
+            for _ in range(nb):
+                epoque[0] += 1000
+                un += msm_l2(epoque[0], pas)
+                deux += msm_l2(epoque[0], pas)
+            a.sendall(un)
+            b.sendall(deux)
+            return un, deux
+
+        def recu(attendu, nom, *rovers):
+            for k, c in enumerate(rovers):
+                exact(c, attendu, f"{nom}, rover {k + 1}", 3)
+
+        un, deux = envoyer(20)
+        recu(un, "éteinte : octets identiques", r, r2)
+        recu(deux, "éteinte, autre récepteur", v)
+        regler("gps_l2py_correction: true\n")
+        # Récepteur annoncé clé éteinte : la première trame est déjà traitée.
+        premiere = msm_l2(epoque[0] + 500, pas)
+        a.sendall(premiere)
+        recu(msm_l2(epoque[0] + 500, None), "allumée : sans attendre l'annonce suivante", r, r2)
+        un, deux = envoyer(20)
+        attendu = recepteur("UNICORE UM980") + b"".join(msm_l2(epoque[0] - 1000 * k, None) for k in range(19, -1, -1))
+        recu(attendu, "allumée : signal 2W retiré, le reste au bit près", r, r2)
+        recu(deux, "allumée, autre récepteur : octets identiques", v)
+        s.verifie("GPS L2 P(Y) signal removed for BASE1" in s.journal(travail), "dit au journal")
+        s.verifie(s.journal(travail).count("signal removed") == 1, "une seule fois")
+        # Le satellite 5 n'a que 2W. Les autres ont des champs distincts
+        # pour détecter les décalages entre colonnes, même à longueur égale.
+        for niveau in range(4, 8):
+            for l2c in (15, 16, 17):
+                epoque[0] += 1000
+                t = epoque[0]
+                suivant = msm_l2(t, niveau=niveau, gps=False)
+                a.sendall(msm_l2(t, niveau=niveau, l2c=l2c, suite=True) + suivant)
+                recu(msm_l2(t, None, niveau=niveau, l2c=l2c, suite=True) + suivant,
+                     f"MSM{niveau}, L2C {l2c}, suite Galileo et satellite retiré", r, r2)
+
+        def etat_l2():
+            page, _ = s.api_get("adm/api/v1/rtcm?user=surveillant&password=" + s.MDP_API, port=s.PORT + 3)
+            return s.json_api(page, "état de la base")["BASE1"].get("gps_l2py")
+
+        for seul in (False, True):
+            epoque[0] += 1000
+            trame = msm_l2(epoque[0], l2c=None, seul=seul)
+            a.sendall(trame)
+            recu(trame, "sans L2C, original conservé", r, r2)
+            s.verifie(etat_l2() == "kept_no_l2c", "signale le maintien de 2W sans L2C")
+        epoque[0] += 1000
+        a.sendall(msm_l2(epoque[0]))
+        recu(msm_l2(epoque[0], None), "reprise avec L2C", r, r2)
+        s.verifie(etat_l2() is None, "fin du maintien")
+        # Récepteur changé sur la même connexion : plus rien n'est touché dès son annonce.
+        un, _ = envoyer(5, "SEPT MOSAIC-X5", "4.14")
+        recu(un, "autre récepteur annoncé : octets identiques", r, r2)
+        un, _ = envoyer(5)
+        recu(recepteur("UNICORE UM980") + b"".join(msm_l2(epoque[0] - 1000 * k, None) for k in range(4, -1, -1)),
+             "UM980 de nouveau : signal 2W retiré", r, r2)
+        faux = msm_l2(epoque[0] + 1000, pas)
+        faux = faux[:-1] + bytes([faux[-1] ^ 1])
+        a.sendall(faux)
+        recu(faux, "CRC faux : relayé tel quel", r, r2)
+        regler("gps_l2py_correction: true\ngps_l2py_fixed_build: 25621\n")
+        epoque[0] += 1000
+        avant = msm_l2(epoque[0])
+        a.sendall(avant)
+        recu(avant, "seuil rechargé avant une nouvelle 1033", r, r2)
+        un, _ = envoyer(20)
+        recu(un, "micrologiciel au seuil : octets identiques", r, r2)
+        regler("")
+        un, _ = envoyer(20)
+        recu(un, "éteinte de nouveau : octets identiques", r, r2)
+        s.verifie(s.journal(travail).count("livesource BASE1 created") == 1, "aucune coupure de la base")
+
+
+cas["code_l2"] = (s.config_filtre("admin_user: chef\n"), s.SOURCETABLE_FILTRE, s.PORT + 3, code_l2)
+
+
 def jouer(noms):
     for nom in noms:
         config, table, port, scenario = cas[nom]
         fichiers = [("caster.yaml", config), ("sourcetable.dat", table), ("source.auth", s.AUTH)]
+        if nom == "code_l2":
+            fichiers[-1] = ("source.auth", s.AUTH + s.AUTH_API.splitlines(keepends=True)[0])
         s.executer(str(racine / "build/test/caster"), [], nom, fichiers, port, scenario, [])
         print(nom, s.nb, s.echecs, flush=True)
     return bool(s.echecs)

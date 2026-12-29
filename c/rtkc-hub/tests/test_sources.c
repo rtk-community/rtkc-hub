@@ -605,6 +605,30 @@ static int bloc(const char *yaml, mh_detail d, mh_buf *b)
 	return mh_caster_bloc_journal(yaml, strlen(yaml), d, b);
 }
 
+/* Bloc de la correction GPS L2, dans le caster.yaml livré : vide d'origine, posé puis vidé, le reste à l'octet près. */
+static void bloc_l2(void)
+{
+	size_t n = 0;
+	char *yaml = read_text("../../deploy/caster/caster.yaml", &n);
+	assert(yaml && n && !strstr(yaml, "\n" MH_L2_CLE) && strstr(yaml, "\ngps_l2py_fixed_build: 0\n"));
+	mh_buf a, b;
+	mh_buf_init(&a, 0);
+	mh_buf_init(&b, 0);
+	assert(!mh_caster_bloc_l2(yaml, n, false, &a) && a.len == n && !memcmp(a.data, yaml, n));
+	a.len = 0;
+	assert(!mh_caster_bloc_l2(yaml, n, true, &a) && a.len == n + sizeof MH_L2_CLE);
+	assert(strstr(a.data, MH_L2_DEBUT "\n" MH_L2_CLE "\n" MH_L2_FIN "\n"));
+	assert(!mh_caster_bloc_l2(a.data, a.len, false, &b) && b.len == n && !memcmp(b.data, yaml, n));
+	assert(!mh_caster_bloc_l2(yaml, n, true, nullptr));
+	static const char *const REFUS[] = {"", "\n" MH_L2_DEBUT "\n", "\n" MH_L2_DEBUT "\nautre: 1\n" MH_L2_FIN "\n",
+					    "\n" MH_L2_DEBUT "\n" MH_L2_FIN "\n" MH_L2_DEBUT "\n" MH_L2_FIN "\n"};
+	for (size_t i = 0; i < sizeof REFUS / sizeof *REFUS; i++)
+		assert(mh_caster_bloc_l2(REFUS[i], strlen(REFUS[i]), true, &a) == 1);
+	mh_buf_free(&a);
+	mh_buf_free(&b);
+	free(yaml);
+}
+
 /* Bloc du journal détaillé, dans le caster.yaml livré : posé puis vidé, le reste à l'octet près. */
 static void bloc_journal(void)
 {
@@ -770,6 +794,7 @@ int main(void)
 	mh_buf_free(&auth);
 	champs_lisibles();
 	bloc_journal();
+	bloc_l2();
 	verifier_publication();
 	publication(200, "a", "a", 200);
 	publication(200, "a", "a", 0);

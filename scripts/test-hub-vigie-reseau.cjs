@@ -1237,6 +1237,13 @@ function ok(cond, quoi) {
     await p.waitForFunction(() => /Enregistré : « Signalée après 30 s ». S’applique dans la minute\./.test(((document.querySelector('[data-lang]:not([hidden]) [data-retour="silent_source_s"]') || {}).textContent || '').replace(/\u00a0/g, ' ')));
     reglages = (await api(p, 'GET', '/api/v1/caster/settings')).j;
     eq(reg('silent_source_s').current, 30, 'caster : source muette → 30 s, relue dans le hub');
+    // Signal GPS L2 des UM980 : éteint d'origine ; sans caster à jour (absent du banc), « Retirer le signal » est refusé.
+    t = await fs('Signal GPS L2 P(Y) des bases UM980').textContent();
+    ok(/Ne rien changer/.test(t) && /Pas encore essayé avec un vrai récepteur/.test(t) && /version plus ancienne/.test(t), 'caster : signal GPS L2 des UM980, éteint d\'origine, dit ce qui n\'est pas essayé');
+    ok(/Retirer le signal/.test(t) && /sans L2C ne donnent plus de L2/.test(t) && /aucun L2C, il reste intact/.test(t) &&
+      !/corrig|moins sur L2/i.test(t), 'caster : conséquences du retrait de P(Y) et cas sans L2C');
+    eq(await fs('Signal GPS L2 P(Y) des bases UM980').locator('input[type=radio]:not([disabled])').count(), 1, 'caster : « Retirer le signal » éteint sans caster à jour');
+    eq((await api(p, 'PUT', '/api/v1/caster/settings', { gps_l2_correction: 'on' })).s, 409, 'caster : « Retirer le signal » refusé par le hub (409)');
     // Sourcetable : fichiers écrits par le hub, sources, points virtuels, inspecteur, détails.
     await onglets.nth(2).click();
     await p.waitForFunction(() => document.querySelector('#cs-mp'));

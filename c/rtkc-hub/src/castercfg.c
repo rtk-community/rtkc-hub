@@ -1752,6 +1752,43 @@ static int caster_yaml_near(const mh_config *cfg, double avance_m, char *err, si
 	return rc;
 }
 
+/* Pose la forme `d` à la place de celle, parmi `formes`, qui suit la balise `debut`. */
+static int bloc_poser(const char *yaml, size_t n, const char *debut, const char *const *formes, size_t nf, size_t d,
+		      mh_buf *out)
+{
+	const char *bloc = strstr(yaml, debut);
+	if (strlen(yaml) != n || !bloc || strstr(bloc + 1, debut))
+		return 1;
+	size_t l = 0;
+	for (size_t i = 0; i < nf && !l; i++)
+		if (!strncmp(bloc, formes[i], strlen(formes[i])))
+			l = strlen(formes[i]);
+	if (!l)
+		return 1;
+	if (!out)
+		return 0;
+	mh_buf_put(out, yaml, (size_t)(bloc - yaml));
+	mh_buf_puts(out, formes[d]);
+	mh_buf_put(out, bloc + l, n - (size_t)(bloc + l - yaml));
+	return mh_buf_failed(out) ? -1 : 0;
+}
+
+int mh_caster_bloc_l2(const char *yaml, size_t n, bool allumee, mh_buf *out)
+{
+	static const char *const FORMES[] = {"\n" MH_L2_DEBUT "\n" MH_L2_FIN "\n",
+					     "\n" MH_L2_DEBUT "\n" MH_L2_CLE "\n" MH_L2_FIN "\n"};
+	return bloc_poser(yaml, n, "\n" MH_L2_DEBUT, FORMES, 2, allumee, out);
+}
+
+/* Option de retrait GPS L2 P(Y) demandée dans Vigie : 0, 1, ou -1 (base). */
+static int l2_demandee(mh_db *db)
+{
+	PGresult *r = mh_q(db, MH_CASTREG_L2_SQL, 0, nullptr, nullptr);
+	int d = mh_db_ok(r) ? PQntuples(r) > 0 : -1;
+	PQclear(r);
+	return d;
+}
+
 int mh_caster_bloc_journal(const char *yaml, size_t n, mh_detail d, mh_buf *out)
 {
 	static const char *const FORMES[] = {
@@ -1759,21 +1796,7 @@ int mh_caster_bloc_journal(const char *yaml, size_t n, mh_detail d, mh_buf *out)
 		[MH_DETAIL_24H] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_FIN "\n",
 		[MH_DETAIL_PERMANENT] = "\n" MH_JOURNAL_DEBUT "\n" MH_JOURNAL_CLE "\n" MH_JOURNAL_GARDER "\n" MH_JOURNAL_FIN "\n",
 	};
-	const char *bloc = strstr(yaml, "\n" MH_JOURNAL_DEBUT);
-	if (strlen(yaml) != n || !bloc || strstr(bloc + 1, "\n" MH_JOURNAL_DEBUT))
-		return 1;
-	size_t l = 0;
-	for (size_t i = 0; i < sizeof FORMES / sizeof *FORMES && !l; i++)
-		if (!strncmp(bloc, FORMES[i], strlen(FORMES[i])))
-			l = strlen(FORMES[i]);
-	if (!l)
-		return 1;
-	if (!out)
-		return 0;
-	mh_buf_put(out, yaml, (size_t)(bloc - yaml));
-	mh_buf_puts(out, FORMES[d]);
-	mh_buf_put(out, bloc + l, n - (size_t)(bloc + l - yaml));
-	return mh_buf_failed(out) ? -1 : 0;
+	return bloc_poser(yaml, n, "\n" MH_JOURNAL_DEBUT, FORMES, sizeof FORMES / sizeof *FORMES, d, out);
 }
 
 int mh_caster_detail(mh_db *db)
@@ -1869,6 +1892,41 @@ static int caster_yaml_journal(const mh_config *cfg, int detail)
 	if ((r != 0 && detail != MH_DETAIL_ETEINT) || w < 0) {
 		if (!atomic_exchange(&averti, true))
 			mh_warn("journal détaillé du caster : %s", err);
+	} else {
+		atomic_store(&averti, false);
+	}
+	mh_buf_free(&b);
+	free(yaml);
+	return w > 0;
+}
+
+/* De même pour l’option de retrait GPS L2 P(Y) (`voulue` -1 : base illisible, rien). Le caster la suit au rechargement,
+ * sans couper un flux. */
+static int caster_yaml_l2(const mh_config *cfg, int voulue)
+{
+	static atomic_bool averti;
+	char path[4096], err[512] = "bloc absent ou modifié à la main";
+	snprintf(path, sizeof path, "%s/caster.yaml", cfg->caster_config_dir);
+	size_t n = 0, l = 0;
+	char *yaml = voulue < 0 ? nullptr : read_text(path, &n);
+	if (!yaml)
+		return 0;
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	int w = 0, r = mh_caster_bloc_l2(yaml, n, voulue > 0, &b);
+	if (r == 0 && (b.len != n || memcmp(b.data, yaml, n) != 0)) {
+		char *relu = read_text(path, &l);
+		if (relu && l == n && !memcmp(relu, yaml, n)) {
+			caster_file f = {.name = "caster.yaml", .content = &b};
+			w = publish(cfg, &f, 1, false, err, sizeof err);
+		}
+		free(relu);
+	}
+	if (w > 0)
+		mh_info("option de retrait GPS L2 P(Y) des bases UM980 %s", voulue ? "allumée" : "éteinte");
+	if ((r != 0 && voulue) || w < 0) {
+		if (!atomic_exchange(&averti, true))
+			mh_warn("option de retrait GPS L2 P(Y) des bases UM980 : %s", err);
 	} else {
 		atomic_store(&averti, false);
 	}
@@ -1997,7 +2055,8 @@ static int sync_impl(mh_db *db, const mh_config *cfg, bool force, char *err, siz
 		atomic_store(&averti, false);
 	}
 	int journal = caster_yaml_journal(cfg, detail);
-	if (force || changed || yaml || bloc || journal || mh_caster_pending(cfg)) {
+	int l2 = caster_yaml_l2(cfg, l2_demandee(db));
+	if (force || changed || yaml || bloc || journal || l2 || mh_caster_pending(cfg)) {
 		if (reload_locked(cfg, err, el) != 0) {
 			rc = -1;
 			goto out;

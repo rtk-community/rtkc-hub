@@ -178,7 +178,7 @@ def essais(args, st, racine):
         verifier('réglages dans l\'ordre des onglets',
                  [r['key'] for r in v['settings']] == ['auth_hash', 'ports', 'certificate', 'ntrip_versions',
                                                        'wrong_passwords', 'mfa', 'silent_source_s', 'silent_source_action',
-                                                       'log_detail'],
+                                                       'log_detail', 'gps_l2_correction'],
                  message(v['settings']))
         a = regs['auth_hash']
         verifier('CASTER_AUTH_HASH off, fixé par la variable', a['current'] == 'off' and a['source'] == 'env'
@@ -223,6 +223,7 @@ def essais(args, st, racine):
         for corps, code, quoi in [({}, 400, 'corps vide'), ([], 400, 'pas un objet'), ({'ports': '8080'}, 400, 'valeur'),
                                   ({'silent_source_s': 45}, 400, '45 s'), ({'log_detail': '7d'}, 400, 'sept jours'),
                                   ({'log_detail': '24h'}, 409, 'journal détaillé, caster pas encore redémarré'),
+                                  ({'gps_l2_correction': 'on'}, 409, 'retrait GPS L2 P(Y), caster pas encore redémarré'),
                                   ({'log_detail': 'always'}, 409, 'journal en permanence, caster pas encore redémarré'),
                                   ({'auth_hash': 'sha512'}, 400, 'variable'),
                                   ({'inconnu': 1}, 400, 'clé inconnue'),
@@ -339,6 +340,22 @@ def essais(args, st, racine):
         c, fin_d, j = detail({'log_detail': 'off'})
         verifier('éteint : au journal, plus rien en base', (c, fin_d) == ('off', None) and (j[0]['from'], j[0]['to']) == ('always', 'off')
                  and psql(st['pg_port'], garde) == 't||t', f'{message(j)} {psql(st["pg_port"], garde)}')
+
+        print('Option de retrait GPS L2 P(Y) : éteinte d\'origine, écrite dans le caster.yaml en service, journalisée')
+
+        def l2(corps=None):
+            s, v = appel(port, 'PUT' if corps else 'GET', P, admin, corps)
+            r = {r['key']: r for r in v['settings']}['gps_l2_correction'] if s == 200 else {}
+            return (r.get('current'), b'\ngps_l2py_correction: true\n' in en_service.read_bytes(),
+                    [(j['from'], j['to'], j['actor']) for j in v.get('journal', []) if j['key'] == 'gps_l2_correction'])
+        avant = en_service.read_bytes()
+        verifier('éteinte d\'origine', l2() == ('off', False, []), str(l2()))
+        x = l2({'gps_l2_correction': 'on'})
+        verifier('allumée : écrite dans la configuration du caster, au journal', x == ('on', True, [('off', 'on', 'admin')]), str(x))
+        verifier('demandée encore : rien d\'inscrit', l2({'gps_l2_correction': 'on'}) == x)
+        x = l2({'gps_l2_correction': 'off'})
+        verifier('éteinte : configuration d\'avant à l\'octet près', x == ('off', False, [('on', 'off', 'admin'), ('off', 'on', 'admin')])
+                 and en_service.read_bytes() == avant, str(x))
         en_service.unlink()
 
         print('Mots de passe faux : 15 min au 10e essai')

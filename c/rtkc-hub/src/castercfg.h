@@ -57,6 +57,12 @@ NODISCARD bool mh_caster_pending(const mh_config *cfg);
 #define MH_JOURNAL_CLE "log_detail_file:  " MH_JOURNAL_FICHIER
 #define MH_JOURNAL_GARDER "log_detail_keep:  true"
 NODISCARD int mh_caster_bloc_journal(const char *yaml, size_t n, mh_detail d, mh_buf *out);
+/* Bloc « correction GPS L2 » du même fichier, entre ses deux balises : la clé gps_l2py_correction si elle est
+ * allumée, rien sinon. Mêmes retours que mh_caster_bloc_journal. */
+#define MH_L2_DEBUT "# début : bloc de la correction GPS L2 géré par le hub"
+#define MH_L2_FIN "# fin : bloc de la correction GPS L2 géré par le hub"
+#define MH_L2_CLE "gps_l2py_correction: true"
+NODISCARD int mh_caster_bloc_l2(const char *yaml, size_t n, bool allumee, mh_buf *out);
 /* Journal détaillé demandé dans Vigie et encore en vigueur (mh_detail), ou -1 (base). */
 NODISCARD int mh_caster_detail(mh_db *db);
 /* Efface les fichiers de ce journal que `d` ne permet pas : ceux d'une autre forme, ceux ouverts il y a 28
