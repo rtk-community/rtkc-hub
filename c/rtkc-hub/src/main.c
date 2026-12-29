@@ -25,6 +25,7 @@
 #include "fond.h"
 #include "frontal.h"
 #include "log.h"
+#include "mail.h"
 #include "mapi.h"
 #include "journal.h"
 #include "migrate.h"
@@ -44,6 +45,42 @@ struct demarrage_ctx {
 	const mh_config *cfg;
 	mh_db *db;
 };
+
+/* SMTP_URL sans chiffrement demandé, vers un serveur non local (mail.c) : une alerte dans Vigie, refermée
+ * au démarrage qui suit la correction. Pas de courriel ici : il retarderait le démarrage si le serveur de
+ * courriel ne répond pas. */
+static void controle_courriel(const mh_config *cfg, mh_db *db)
+{
+#define COURRIEL_QUE_FAIRE                                                                                              \
+	" Que faire : dans .env, ajouter ?tls=required à la fin de SMTP_URL (à la place du tls= déjà écrit). Si les "      \
+	"courriels ne partent plus, la raison est dans docker compose logs backoffice : sans STARTTLS, employer "          \
+	"smtps://…:465 ; certificat refusé, en mettre un valable sur le serveur. Un serveur de votre réseau qui ne sait "  \
+	"pas chiffrer : ?tls=none, tout part alors en clair. Puis docker compose up -d backoffice "                        \
+	"(docs/exploitation/securite-par-defaut.md, § 5)."
+	static const struct {
+		int cas;
+		const char *cle, *message;
+	} A[] = {
+		{MH_SMTP_CLAIR_OUI, "securite:demarrage:courriel-clair",
+		 "Les courriels du hub partent en clair, ou le peuvent si le serveur ne propose pas le chiffrement : les "
+		 "liens « mot de passe oublié », et le mot de passe SMTP s'il y en a un, peuvent être lus en chemin. Cause "
+		 "probable : SMTP_URL sans chiffrement exigé, ou avec ?tls=none." COURRIEL_QUE_FAIRE},
+		{MH_SMTP_CLAIR_REFUSE, "securite:demarrage:courriel-starttls",
+		 "SMTP_URL porte un mot de passe sans exiger le chiffrement : le hub exige maintenant STARTTLS, et n'envoie "
+		 "plus aucun courriel si le serveur ne le propose pas ou si son certificat n'est pas reconnu. Cause "
+		 "probable : SMTP_URL sans ?tls=required." COURRIEL_QUE_FAIRE},
+	};
+	int cas = cfg->smtp_url && cfg->smtp_from ? mh_smtp_clair(cfg->smtp_url) : MH_SMTP_CLAIR_NON;
+	for (size_t i = 0; i < sizeof A / sizeof A[0]; i++) {
+		if (A[i].cas != cas) {
+			(void)mh_alert_resolve(db, A[i].cle);
+			continue;
+		}
+		mh_warn("%s", A[i].message);
+		(void)mh_alert_raise(db, A[i].cle, "warning", "securite", A[i].message);
+	}
+#undef COURRIEL_QUE_FAIRE
+}
 
 static void alerte_demarrage(void *ctx, const char *cle, const char *message)
 {
@@ -177,6 +214,7 @@ int main(int argc, char **argv)
 		if (mh_securite_verifier_demarrage(app.cfg.auth_off, pub, pub ? strlen(pub) : 0,
 						   alerte_demarrage, &dc) < 0)
 			mh_error("contrôles de sécurité du démarrage interrompus : mémoire insuffisante");
+		controle_courriel(&app.cfg, db0);
 		mh_db_release(app.db, db0);
 	} else {
 		mh_error("contrôles de sécurité du démarrage impossibles : base injoignable");

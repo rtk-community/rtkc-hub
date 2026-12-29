@@ -512,6 +512,7 @@ $(B)/mh-outil: tools/mh_outil.c src/mfa.c src/b64.c src/text.c src/buf.c src/mai
 
 # Chemin TLS réussi de l'envoi SMTP (STARTTLS, smtps), contre un faux serveur chiffré local avec
 # une autorité d'essai ; non comparable au Rust (webpki-roots), voir docs/hub-c/suivi.md.
+check: essai-smtp-tls
 essai-smtp-tls: $(B)/mh-outil
 	$(PYTHON) -I tools/essai_smtp_tls.py --outil $(B)/mh-outil
 

@@ -580,6 +580,10 @@ Probes, coverage and per-position decision are displayed there.
     settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
     target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
     in `.env`.
+    Write `SMTP_URL` as `smtp://account:password@server:587?tls=required`, or
+    `smtps://account:password@server:465`: the password and the "forgotten password" links then
+    travel encrypted. To a server outside the local network, the hub never sends a password in clear
+    text, unless you set `?tls=none`; an alert then says so in Vigie.
 - **Reports**: error reports from stations, rovers, applications and the hub, redacted and
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.

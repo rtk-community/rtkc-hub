@@ -366,6 +366,10 @@ int main(void)
 	essai(cat, "PPS du récepteur absent", "decipede.pps", "[]");
 	essai(cat, "inclinaison de l'antenne changée de 1.50° (seuil 1°) ; le PPP du hub confirmera ou non un déplacement",
 	      "decipede.inclinaison", "[\"1.50\",\"1\"]");
+	essai(cat, "Les courriels du hub partent en clair, ou le peuvent si le serveur ne propose pas le chiffrement : les liens « mot de passe oublié », et le mot de passe SMTP s'il y en a un, peuvent être lus en chemin. Cause probable : SMTP_URL sans chiffrement exigé, ou avec ?tls=none. Que faire : dans .env, ajouter ?tls=required à la fin de SMTP_URL (à la place du tls= déjà écrit). Si les courriels ne partent plus, la raison est dans docker compose logs backoffice : sans STARTTLS, employer smtps://…:465 ; certificat refusé, en mettre un valable sur le serveur. Un serveur de votre réseau qui ne sait pas chiffrer : ?tls=none, tout part alors en clair. Puis docker compose up -d backoffice (docs/exploitation/securite-par-defaut.md, § 5).",
+	      "securite.courriel_clair", "[]");
+	essai(cat, "SMTP_URL porte un mot de passe sans exiger le chiffrement : le hub exige maintenant STARTTLS, et n'envoie plus aucun courriel si le serveur ne le propose pas ou si son certificat n'est pas reconnu. Cause probable : SMTP_URL sans ?tls=required. Que faire : dans .env, ajouter ?tls=required à la fin de SMTP_URL (à la place du tls= déjà écrit). Si les courriels ne partent plus, la raison est dans docker compose logs backoffice : sans STARTTLS, employer smtps://…:465 ; certificat refusé, en mettre un valable sur le serveur. Un serveur de votre réseau qui ne sait pas chiffrer : ?tls=none, tout part alors en clair. Puis docker compose up -d backoffice (docs/exploitation/securite-par-defaut.md, § 5).",
+	      "securite.courriel_starttls", "[]");
 	essai(cat, "caster injoignable", "reseau.caster", "[]");
 	/* Entrées dures : longues, répétitives, octets quelconques (pas de plantage ni de fuite). */
 	{

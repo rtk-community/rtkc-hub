@@ -582,6 +582,10 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
     ne part : les alertes restent dans l'onglet.
     Le webhook personnel d'un compte ne peut viser qu'une adresse publique ; pour un service
     du réseau local, poser `ALERT_WEBHOOK_PRIVE=1` dans `.env`.
+    `SMTP_URL` s'écrit `smtp://compte:motdepasse@serveur:587?tls=required`, ou
+    `smtps://compte:motdepasse@serveur:465` : le mot de passe et les liens « mot de passe oublié »
+    voyagent chiffrés. Vers un serveur hors du réseau local, le hub n'envoie jamais un mot de passe en
+    clair, sauf avec `?tls=none` ; une alerte le dit alors dans Vigie.
 - **Rapports** : rapports d'erreur des stations, rovers, applications et du hub, expurgés et
   regroupés (document 15).
 - **Statistiques** : trafic, disponibilité, rovers, flux RTCM du réseau, export CSV.
