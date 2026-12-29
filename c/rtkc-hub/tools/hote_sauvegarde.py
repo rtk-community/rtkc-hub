@@ -27,6 +27,31 @@ ISOLATION = ['run', '--rm', '-i', '--network=none', '--read-only', '--cap-drop=A
              '--security-opt=no-new-privileges', '--memory=256m', 'rtkc-hub/hub:local']
 
 
+def tenir_autovacuum(pg_port, pg_bin, ordre):
+    """Un nettoyage automatique tient chaque base visée quand l'agent la libère, comme il peut arriver seul."""
+    def sql(base, texte):
+        return subprocess.run([Path(pg_bin) / 'psql', '-XAtq', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres',
+                               '-d', base, '-v', 'ON_ERROR_STOP=1', '-c', texte], check=True, timeout=60,
+                              stdout=subprocess.PIPE, text=True).stdout.split()
+
+    if 'pg_terminate_backend' in ordre:
+        base = 'hub'
+    else:
+        base = re.search(r'DROP DATABASE IF EXISTS (\w+) WITH \(FORCE\)', ordre)[1]
+    if not sql('postgres', f"SELECT 1 FROM pg_database WHERE datname='{base}'"):
+        return
+    sql(base, 'CREATE TABLE IF NOT EXISTS essai_autovacuum WITH (autovacuum_vacuum_cost_delay=100, '
+              'autovacuum_vacuum_cost_limit=1) AS SELECT generate_series(1, 200000)')
+    fin = time.monotonic() + 60
+    while not sql('postgres', "SELECT 1 FROM pg_stat_activity WHERE backend_type='autovacuum worker' "
+                              f"AND datname='{base}'"):
+        if time.monotonic() > fin:
+            sys.exit('Aucun nettoyage automatique en cours')
+        time.sleep(0.02)
+    with Path('autovacuum.log').open('a') as log:
+        print('fin' if base == 'hub' else 'suppression', base, file=log)
+
+
 def docker(pg_port, pg_bin, args):
     if args[:2] == ['compose', '--env-file']:
         chemin = Path(args[2])
@@ -70,6 +95,10 @@ def docker(pg_port, pg_bin, args):
             if outil == 'psql' and (Path.cwd() / 'refuser-echange').exists() and any(
                     'ALTER DATABASE hub RENAME' in arg for arg in options):
                 sys.exit('Refus simulé de la transaction')
+            if outil == 'psql' and Path('tenir-autovacuum').exists():
+                for ordre in options:
+                    if 'pg_terminate_backend' in ordre or 'WITH (FORCE)' in ordre:
+                        tenir_autovacuum(pg_port, pg_bin, ordre)
             os.execv(chemin, [str(chemin), '-h', '127.0.0.1', '-p', str(pg_port), *options])
     boucle = Path('caster-en-boucle')
     if args == ['compose', 'ps', '-aq', 'caster']:
