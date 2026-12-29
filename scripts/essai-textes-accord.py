@@ -204,7 +204,8 @@ def preuves_c23(racine):
     # Le commentaire de workflow_dispatch compte les tâches qui partent à la main.
     taches = re.split(r"(?m)^  (?=[a-z-]+:$)", texte.split("\njobs:\n", 1)[1])[1:]
     a_la_main = sum(1 for t in taches if "workflow_dispatch" in t or "github.event_name != 'schedule'" in t)
-    mot = {1: "la tâche", 2: "les deux tâches", 3: "les trois tâches", 4: "les quatre tâches"}.get(a_la_main)
+    mot = {1: "la tâche", 2: "les deux tâches", 3: "les trois tâches", 4: "les quatre tâches",
+           5: "les cinq tâches"}.get(a_la_main)
     if mot is None or not re.search(r"(?m)^  # À la main .*: " + mot, texte):
         ecarts.append(f"c23-preuves.yml : {a_la_main} tâches partent à la main, le commentaire ne le dit pas")
     return ecarts

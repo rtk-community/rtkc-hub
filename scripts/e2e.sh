@@ -3360,9 +3360,10 @@ echo "== liaison Station ↔ Hub : appairage (même code, mauvais code, refus, e
 # Les essais d'appairage complet créent puis suppriment une base PostgreSQL à côté de celle de
 # l'essai : ils ne sont lancés que si le rôle de DATABASE_URL peut créer une base.
 if [ "$E2E_HUB" = c ]; then
-  # Essai Rust qui lie le hub Rust comme bibliothèque : rien à essayer avec le hub C. Ses cas sont
-  # rejoués contre le hub C par « make -C c/rtkc-hub verif-integration » (liaison_station).
-  echo "  SAUTÉ liaison Station ↔ Hub (cargo test liaison_station) : hub C essayé ; voir make verif-integration"
+  # Essai Rust qui lie le hub Rust comme bibliothèque : rien à essayer avec le hub C. L'appairage et
+  # la première diffusion d'une vraie Station avec le hub C : « make -C c/rtkc-hub
+  # essai-appairage-station » (chaque semaine, c23-preuves.yml).
+  echo "  SAUTÉ liaison Station ↔ Hub (cargo test liaison_station) : hub C essayé ; voir make essai-appairage-station"
 elif [ "$(psql "$DATABASE_URL" -tAc "SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user" 2>/dev/null)" = t ]; then
   (cd "$ROOT" && env -u HUB_ANTEX -u STATION_ANTEX_EXPECTED PAIRING_TEST_DATABASE_URL="$DATABASE_URL" cargo test -q -p rtkc-hub --test liaison_station -- --include-ignored) \
     > "$W/liaison-station.log" 2>&1 || fail "liaison Station ↔ Hub : $(grep -E -A2 'panicked|FAILED' "$W/liaison-station.log" | head -20)"

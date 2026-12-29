@@ -48,7 +48,8 @@ Enregistré avec l'oracle (RUST_FIGE_ENREGISTRER=1), rejoué sans lui : ni oracl
 caster du côté Rust ; la base du C reçoit le schéma de mh-hubctl migrate (rust_fige.migrer_c).
 Les bases simulées viennent du vrai gnss-sim à l'enregistrement, de --sim (mh-gnss-sim, le
 simulateur du hub C, mêmes fichiers octet pour octet : compare-gnss-sim) au rejeu ; la somme de
-chaque fichier simulé par le Rust est dans le gel et ceux du rejeu lui sont comparés.
+chaque fichier simulé par le Rust est dans le gel et ceux du rejeu lui sont comparés, au nom du
+logiciel près (compare_gnss_sim.py : le relevé date d'avant son changement).
 Valeurs propres au passage (adresse de la base jetable, port du faux caster, dossier temporaire,
 programme mh-ppp) remplacées par « <base> », « <port> », « <racine> », « <ppp> ».
 """
@@ -75,6 +76,7 @@ import compare_ginan as cg  # noqa: E402
 import compare_ginan_sync as cs  # noqa: E402
 import compare_ppp as cp  # noqa: E402
 import compare_ssr as css  # noqa: E402
+from compare_gnss_sim import entrees_du_releve  # noqa: E402
 from rust_fige import Gel, cle_de, forme, sans_valeurs  # noqa: E402
 
 ENV_FIXE = {'JWT_SECRET': 'x' * 40, 'MAPI_PASSWORD': 'essai', 'RUST_LOG': 'off', 'MH_LOG': 'error'}
@@ -147,6 +149,8 @@ def simuler(sim, d, rnd, n_bases, duree, gel=None, scen=0, ecarts=None):
         rep = d / f'b{k}'
         subprocess.run([str(sim), 'files', str(rep), str(duree), '1', str(graine)] + opts, check=True,
                        capture_output=True, timeout=600)
+        if gel and not gel.enregistrer:
+            entrees_du_releve([rep])   # au nom du logiciel près
         if gel:
             ici = sommes(rep)
             rust = gel.rust(cle_de('simuler', scen, k, duree, graine, opts), lambda: ici)
@@ -766,6 +770,8 @@ def service(o, c, args, rnd, n, racine, gel=None):
                 e.append(f'phase {p} : requêtes au caster\n  Rust {qa[:6]}\n  C    {qc[:6]}')
             compte['phases'] = compte.get('phases', 0) + 1
             if e:
+                if rejeu:   # les demandes suivantes, décalées, seraient « absentes du gel » : dire l'écart et s'arrêter
+                    sys.exit(f'ÉCART scénario {k} :\n' + '\n'.join(x[:4000] for x in e))
                 break
         for cote in cotes:
             r = cote.prog.ask('live_fin -')

@@ -467,7 +467,9 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     pg = grappe_jetable()
-    psql(pg, 'CREATE ROLE hub LOGIN CREATEDB')
+    # Superutilisateur, comme le rôle créé par POSTGRES_USER sur un vrai hub : sans ce droit, PostgreSQL
+    # refuse d'arrêter un nettoyage automatique en cours, et la reprise échoue au hasard.
+    psql(pg, 'CREATE ROLE hub LOGIN SUPERUSER')
     psql(pg, 'CREATE DATABASE hub OWNER hub')
     with tempfile.TemporaryDirectory(prefix='sauvegarde-vigie.') as chemin:
         essai(args.c.resolve(), Path(chemin), pg)

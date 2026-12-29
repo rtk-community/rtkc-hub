@@ -228,6 +228,11 @@ request arrives **right away**, without reloading: a badge with the number of re
 Pairing requests › Requests** shows the Station name, receivers, approximate position,
 address, software and proposed base name.
 
+The address to type in the Station is shown in **Bases › Pairing requests** (“Address to give
+Stations”). With a Station 1.0.0-rc.2 or older, if the port shown is not 8443, type this address
+with `https://` in front (for example `https://192.0.2.10:9443`). Otherwise the Station says
+that no Hub is responding.
+
 - Check each base name before selecting **Accept**. If another Station uses the name,
   the Hub shows the available name it proposes. If this Station’s base is archived
   or quarantined, follow the link to its details and reactivate it before accepting.
@@ -304,6 +309,14 @@ bases: tick them, then **remove from NEAR** in the bulk actions.
   stable position, if PPP tracking or the RTK check is on. The hub never empties NEAR by itself: if too
   many bases seem to move, it opens an alert and leaves the decision to you.
 - A base **to approve** is already given by NEAR, and its position is not monitored yet. Putting it in quarantine cuts it for everyone.
+- A base accepted by pairing goes into service as soon as it sends a position. It can then be requested by
+  name, but it is **not in NEAR yet: position to be checked**. Check its position, then press **Position
+  checked: let it into NEAR** on its record. If its PPP tracking or RTK check is on, it enters by itself
+  after one hour of stable position.
+- A base whose owner gave its position before it sent its 1005 message is marked **position to check**: it can
+  be requested by name, but NEAR does not give it. It enters by itself once the 1005 is within 500 m of that
+  position, or when an operator turns **Served by NEAR** on. An owner cannot place a base more than 500 m from
+  its 1005; an operator can.
 - If no base is left to give a rover, the stream stops; it resumes by itself when a base comes back.
 - When **the whole network is reserved** to accounts, NEAR gives an account only the bases in its list. An
   account that only has `NEAR` gets nothing: add its bases, or give it all bases. The **NTRIP accounts**
