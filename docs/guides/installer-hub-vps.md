@@ -46,6 +46,35 @@ puis d'ajuster. Exemples d'offres et prix (relevés de novembre 2026, à revéri
 
 Source : `docs/deploiement-vps.md` § 1 à 3, `deploy/install.sh` (étape 3).
 
+### Réserver des places pour les bases et les rovers
+
+Le profil public démarre avec un cœur et 256 Mio. Avant d'augmenter le nombre
+de liaisons, vérifiez la mémoire et le processeur disponibles. Dans `.env`,
+vous pouvez régler les quatre valeurs suivantes.
+
+| Réglage | Valeur initiale | Effet |
+| --- | --- | --- |
+| `HUB_FRONTAL_CPUS` | `1` | Nombre entier de cœurs et de processus nginx, de 1 à 64 |
+| `HUB_FRONTAL_MEMORY` | `256m` | Mémoire maximale du conteneur |
+| `HUB_FRONTAL_CONNECTIONS` | `4096` | Connexions nginx par processus, de 256 à 65 472 |
+| `HUB_FRONTAL_WEB` | vide | Connexions web simultanées pour tous les processus, par protocole |
+
+Un flux NTRIP chiffré consomme quatre connexions nginx, en comptant les liaisons
+internes. Gardez une marge pour le web, les fichiers et les arrivées simultanées.
+Au démarrage, le frontal exige au moins 64 fichiers ouverts disponibles en plus
+des connexions par processus. Compose fixe la limite à 65 536 par processus.
+
+Par défaut, le web reçoit un seizième du nombre de connexions par processus,
+soit 256 places HTTPS partagées entre l'API et les pages, et autant en HTTP.
+Vous pouvez fixer ce plafond entre une place et un douzième de ce nombre.
+Quand le quota est atteint, le frontal ferme les nouvelles liaisons web du
+protocole concerné. Les connexions NTRIP ont leur propre destination.
+
+Ces plafonds s'appliquent après l'aiguillage. Les connexions qui n'ont pas encore
+fourni le nom demandé peuvent temporairement occuper des places. La lecture
+initiale attend au plus cinq secondes. La capacité réelle dépend aussi de la
+mémoire, de la répartition des connexions entre processus et du trafic.
+
 ## 3. Pas à pas
 
 1. **Déposez votre clé SSH** sur le serveur (recommandé). Sans clé, l'option qui interdit les
