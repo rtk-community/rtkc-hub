@@ -107,7 +107,7 @@ x-hub-env: &hub-env
   REF_FRAME: ${REF_FRAME:-ETRF2000}
   # Levés absolus : enregistrements et produits IGS téléchargés.
   SURVEY_DIR: /var/lib/hub/surveys
-  TZ: Europe/Paris
+  TZ: ${HUB_TIMEZONE:-Europe/Paris}
   # Niveau des journaux du hub C (error, warn, info, debug) ; RUST_LOG, ancien nom, est encore lu.
   MH_LOG: ${MH_LOG:-${RUST_LOG:-info}}
 
@@ -142,7 +142,7 @@ services:
       # Depuis PostgreSQL 18, l'image range les données dans /var/lib/postgresql/<version>/docker.
       # On garde l'emplacement historique (volume db-data, sauvegardes, agent hôte, bascule).
       PGDATA: /var/lib/postgresql/data
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
     # Réglages modestes adaptés à un Raspberry Pi.
     # Budget des connexions, au plus fort : backoffice 16 (groupe de 12, journal, événements, passerelle
     # des rovers, veille du DNS) + mh-poller 9 (8 et son journal) + qc 6 + ppp 6 + ssr 6 + transform 4
@@ -342,7 +342,7 @@ services:
       HUB_URL: http://127.0.0.1:${HUB_HTTP_PORT:-80}
       HOST_AGENT_TOKEN: ${HOST_AGENT_TOKEN:-}
       HOST_INTERVAL_S: "30"
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
       MH_LOG: ${MH_LOG:-${RUST_LOG:-info}}
     network_mode: host
     pid: host
@@ -485,7 +485,7 @@ services:
       VBS_LISTEN: "2102"
       VBS_TILES: ${VBS_TILES:-hex}
       VBS_EXTRA_ARGS: ${VBS_EXTRA_ARGS:-}
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
     volumes:
       - vbs-config:/etc/vbs:ro
       - vbs-bin:/var/lib/vbs/bin
@@ -608,7 +608,7 @@ services:
     image: postgres:19
     environment:
       PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
     volumes:
       - ./backups:/backups
       - ./deploy/backup.sh:/usr/local/bin/hub-backup:ro

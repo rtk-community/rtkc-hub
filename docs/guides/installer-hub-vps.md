@@ -46,6 +46,22 @@ puis d'ajuster. Exemples d'offres et prix (relevés de novembre 2026, à revéri
 
 Source : `docs/deploiement-vps.md` § 1 à 3, `deploy/install.sh` (étape 3).
 
+### Heure des sauvegardes
+
+Le Hub utilise `Europe/Paris` par défaut, y compris si votre ancien fichier `.env`
+ne contient aucun fuseau. Pour choisir une autre zone, inscrivez par exemple
+`HUB_TIMEZONE=America/Toronto` dans `.env`, sans guillemets. L'installation
+conserve le fuseau du serveur. L'heure des conteneurs suit le réglage à leur
+recréation. Les minuteries de maintenance et de sauvegarde chiffrée reçoivent
+le fuseau à leur installation. Modifier seulement `.env` ne réécrit pas les
+minuteries déjà installées.
+
+La sauvegarde SQL vise 02 h 30 locales. Lors du saut d'une heure au printemps,
+elle peut passer à 03 h 30. Si l'heure se répète, la copie complète du même
+créneau est conservée. Le chiffrement programmé à 03 h 15 peut donc encore
+prendre la copie précédente le jour du saut. Les archives RTCM gardent leurs
+dates UTC, comme les calculs de conservation du Hub.
+
 ## 3. Pas à pas
 
 1. **Déposez votre clé SSH** sur le serveur (recommandé). Sans clé, l'option qui interdit les

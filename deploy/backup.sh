@@ -16,14 +16,34 @@ rm -f "$probe"
 DOUX="nice -n 19"
 command -v ionice >/dev/null 2>&1 && DOUX="ionice -c 3 $DOUX"
 echo "sauvegarde quotidienne à $AT, conservation $KEEP jours"
+case "$AT" in
+  [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;;
+  *) echo "BACKUP_AT incorrect (HH:MM)" >&2; exit 1 ;;
+esac
+dernier=
 while true; do
   now=$(date +%s)
-  # Le passage à l'heure d'été peut supprimer le prochain créneau.
-  if ! next=$(date -d "today $AT" +%s 2>/dev/null) || [ "$next" -le "$now" ]; then
+  # Démarrage le jour du saut de printemps. Si l'heure demandée
+  # n'existe pas, avancer au créneau de l'heure suivante.
+  if ! next=$(date -d "today $AT" +%s 2>/dev/null); then
+    h=${AT%:*}
+    next=$(date -d "today $((${h#0} + 1)):${AT#*:}" +%s 2>/dev/null) || next=0
+  fi
+  # En automne, la deuxième occurrence d'une heure appartient au même jour.
+  if [ "$dernier" = "$(date +%F)" ] || [ "$next" -le "$now" ]; then
     next=$(date -d "tomorrow $AT" +%s 2>/dev/null) || next=$((now + 86400))
   fi
   sleep $((next - now))
+  jour=$(date +%F)
+  if [ "$jour" = "$dernier" ]; then continue; fi
+  dernier=$jour
   f="/backups/hub-$(date +%Y%m%d-%H%M).sql.gz"
+  # Après un redémarrage pendant l'heure répétée, garder la première copie complète.
+  if [ ! -L "$f" ] && [ -f "$f" ] && gzip -t "$f" 2>/dev/null \
+     && gunzip -c "$f" | tail -n 5 | grep -q 'PostgreSQL database dump complete'; then
+    echo "sauvegarde déjà réalisée : $f"
+    continue
+  fi
   compressed=$(mktemp /backups/.hub-compressed.XXXXXX)
   # pg_dump compresse lui-même au fil de l'eau (-Z) et écrit le fichier d'un seul jet, en priorité
   # basse. Avant, la copie entière était écrite non compressée (plusieurs Go) puis relue par
