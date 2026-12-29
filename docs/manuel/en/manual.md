@@ -227,6 +227,11 @@ request arrives **right away**, without reloading: a badge with the number of re
 Pairing requests › Requests** shows the Station name, receivers, approximate position,
 address, software and proposed base name.
 
+The address to type in the Station is shown in **Bases › Pairing requests** (“Address to give
+Stations”). With a Station 1.0.0-rc.2 or older, if the port shown is not 8443, type this address
+with `https://` in front (for example `https://192.0.2.10:9443`). Otherwise the Station says
+that no Hub is responding.
+
 - Check each base name before selecting **Accept**. If another Station uses the name,
   the Hub shows the available name it proposes. If this Station’s base is archived
   or quarantined, follow the link to its details and reactivate it before accepting.

@@ -96,13 +96,15 @@ class RoverNear(Rover):
         super().fermer()
 
 
-def preparer(args, st, racine):
+def preparer(args, st, racine, plus=None):
+    """`plus` : variables du hub en plus (« {ntrip} » : port NTRIP du caster)."""
     dep = ecr.RACINE / 'deploy' / 'caster'
     port, ntrip, adm = banc.port_libre(), banc.port_libre(), banc.port_libre()
     env = banc.env_hub(st, 'essai', port, racine)
     env['NTRIP_SERVICE_PASSWORD'] = secrets.token_urlsafe(24)
     env.update({'CASTER_PORT': str(ntrip), 'CASTER_ADM_PORT': str(adm), 'MH_POLLER': str(Path(args.poller).resolve()),
                 'SOURCETABLE_HEADER': str(dep / 'sourcetable.header'), 'BLOCKLIST_BASE': str(dep / 'blocklist')})
+    env.update({k: v.replace('{ntrip}', str(ntrip)) for k, v in (plus or {}).items()})
     gen = Path(env['CASTER_CONFIG_DIR'])
     dc = racine / 'caster-c23'
     dc.mkdir()

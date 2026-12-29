@@ -28,7 +28,9 @@ après la génération, fichiers de son dossier) vient du gel (tools/rust_fige.p
 l'oracle (RUST_FIGE_ENREGISTRER=1), rejoué sans lui. L'heure est alors figée des deux côtés
 (--heure : tools/heure_figee.c, MH_HEURE_FIGEE_MS = HEURE_GEL) et l'heure « courante » des scénarios
 est HEURE_GEL : sans cela, les lignes posées (heures des sessions) changeaient à chaque passage. Au
-rejeu, la base du C reçoit le schéma de mh-hubctl migrate (tools/rust_fige.migrer_c).
+rejeu, la base du C reçoit le schéma de mh-hubctl migrate (tools/rust_fige.migrer_c). Le relevé date
+d'avant le changement de nom du logiciel : les scénarios reprennent le point de montage d'office de ce
+moment, et le nom écrit par le C dans stations.yaml et secret.yaml est ramené au sien (compare_gnss_sim.py).
 """
 import argparse
 import json
@@ -47,6 +49,7 @@ from urllib.parse import urlsplit, urlunsplit
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
+from compare_gnss_sim import SORTIE_DU_RELEVE, ginan_du_releve  # noqa: E402
 from rust_fige import Gel, cle_de, forme, migrer_c, sans_valeurs  # noqa: E402
 
 # Heure figée des passages avec --gel (17/12/2026 12:00:00 UTC) : celle des deux programmes
@@ -268,6 +271,8 @@ def main():
         ap.error('--gel demande --heure')
     gel = Gel(args.gel) if args.gel else None
     rust_lance = gel is None or gel.enregistrer
+    if not rust_lance:
+        cg.SORTIE_SSR = SORTIE_DU_RELEVE
     base_url = os.environ['MH_PUB_DB_URL']
     rnd = random.Random(args.graine)
     racine = Path(tempfile.mkdtemp(prefix='ginan-sync-'))
@@ -348,7 +353,10 @@ def main():
                 ec = sans_valeurs([[norm(x, dc) for x in ligne] for ligne in etat_db(uc)], {uc: 'base', str(racine): 'racine'})
                 if er != ec:
                     e.append(f'tables :\n  Rust {er}\n  C    {ec}')
-                fc = forme(sans_valeurs(etat_dir(dc), {uc: 'base', str(racine): 'racine'}))
+                fc = etat_dir(dc)
+                if not rust_lance:
+                    fc = [(f, droits, ginan_du_releve(f, v)) for f, droits, v in fc]
+                fc = forme(sans_valeurs(fc, {uc: 'base', str(racine): 'racine'}))
                 if fr != fc:
                     e.append(f'dossier :\n  Rust {fr}\n  C    {fc}')
                 if e:

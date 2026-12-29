@@ -242,14 +242,17 @@ def cas_station(rnd, n, atx):
     return out
 
 
+SORTIE_SSR = 'SSRA00RTK0'   # point de montage proposé d'office (celui du relevé au rejeu : compare_gnss_sim.py)
+
+
 def reglages(rnd):
     return {
         'ginan_enabled': rnd.random() < 0.9,
         'ginan_mountpoint': rnd.choice(['GINAN0', 'GIN"AN', 'g é', '', alnum(rnd, 6)]),
         'ginan_password': opt(rnd, ['pw', '', 'a"b\\c', 'p\x01w', 'é' * 3], 0.2),
-        'ginan_orbit_mountpoint': opt(rnd, ['', ' ', ' SSRA00CNE0 ', 'SSRA00RTK0', '　X　'], 0.5),
+        'ginan_orbit_mountpoint': opt(rnd, ['', ' ', ' SSRA00CNE0 ', SORTIE_SSR, '　X　'], 0.5),
         'enabled': rnd.random() < 0.7,
-        'output_mountpoint': rnd.choice(['SSRA00RTK0', ' SP ', '', 'é']),
+        'output_mountpoint': rnd.choice([SORTIE_SSR, ' SP ', '', 'é']),
         'eph_enabled': rnd.random() < 0.7,
         'eph_mountpoint': rnd.choice(['EPH', '', ' E P H ', 'é"']),
         'provider_id': rnd.choice([7, 0, -1, 65535, 65536, -2147483648, 2147483647, rnd.randint(0, 70000)]),
