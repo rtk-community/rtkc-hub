@@ -227,6 +227,10 @@ services:
       HUB_TLS_ADMIN: ${HUB_TLS_ADMIN:-open}
       # Double authentification : optional (défaut) ou required (actions sensibles refusées sans elle).
       HUB_MFA: ${HUB_MFA:-optional}
+      # Connexions ouvertes par adresse (0 : sans limite) et secondes laissées à un client pour chaque
+      # requête (docs/exploitation/securite-par-defaut.md, « Le back-office reste joignable »).
+      HUB_MAX_CONNECTIONS_PER_IP: ${HUB_MAX_CONNECTIONS_PER_IP:-128}
+      HUB_REQUEST_TIMEOUT_S: ${HUB_REQUEST_TIMEOUT_S:-60}
       # Frontal public (profil « public ») : certificat servi sur 443 surveillé (alertes frontal:*).
       HUB_FRONTAL_CHECK: ${HUB_FRONTAL_CHECK:-}
       PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
@@ -250,6 +254,8 @@ services:
     # Plafonds : l'analyse des journaux déposés par les rovers tourne ici (audit F-06).
     mem_limit: ${HUB_BACKOFFICE_MEMORY:-1g}
     pids_limit: 512
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
     # Ports liés à des adresses déclarées seulement (audit F-03) ; jamais « toutes les
     # interfaces », et jamais en IPv6 (Docker ne publie alors qu'en IPv4).
     # - HUB_HTTP_BIND (défaut 127.0.0.1:80) : la machine elle-même (agent « host », tunnel SSH) ;

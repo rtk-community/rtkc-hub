@@ -335,6 +335,9 @@ static PGresult *metrique(mh_ctx *c, PGresult *r)
 /* GET /metrics */
 void mh_h_core_metrics(mh_ctx *c)
 {
+	/* Propre au hub C : jamais à internet par le port des Stations (HUB_TLS_ADMIN=vpn). */
+	if (!mh_guard_tls_admin(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;

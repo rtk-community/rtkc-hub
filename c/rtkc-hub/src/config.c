@@ -279,7 +279,7 @@ static int url_host(const char *u, mh_strlist *out)
 }
 
 /* garde::parse_proc_route : passerelles et sous-réseaux reliés du conteneur. */
-static void docker_networks(mh_netlist *deny)
+static void docker_networks(mh_netlist *deny, mh_netlist *passerelles)
 {
 	if (access("/.dockerenv", F_OK) != 0)
 		return;
@@ -309,6 +309,11 @@ static void docker_networks(mh_netlist *deny)
 				if (v) {
 					deny->v = v;
 					deny->v[deny->n++] = net;
+				}
+				v = realloc(passerelles->v, (passerelles->n + 1) * sizeof *v);
+				if (v) {
+					passerelles->v = v;
+					passerelles->v[passerelles->n++] = net;
 				}
 			}
 		}
@@ -413,7 +418,7 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 			c->admin_deny.v[0] = net;
 			c->admin_deny.n = 1;
 		}
-		docker_networks(&c->admin_deny);
+		docker_networks(&c->admin_deny, &c->passerelles);
 		for (size_t k = 0; k < c->trusted_proxies.n; k++) {
 			mh_net *v = realloc(c->admin_deny.v, (c->admin_deny.n + 1) * sizeof *v);
 			if (!v)
@@ -664,6 +669,19 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 			fail(err, n, "MH_DB_POOL : 1 à 256");
 			goto bad;
 		}
+		uint64_t part = 128, delai = 60;
+		if (var("HUB_MAX_CONNECTIONS_PER_IP") &&
+		    !parse_u64_rust(var("HUB_MAX_CONNECTIONS_PER_IP"), 4096, &part)) {
+			fail(err, n, "HUB_MAX_CONNECTIONS_PER_IP : 0 (sans limite) à 4096");
+			goto bad;
+		}
+		if (var("HUB_REQUEST_TIMEOUT_S") &&
+		    (!parse_u64_rust(var("HUB_REQUEST_TIMEOUT_S"), 3600, &delai) || delai < 5)) {
+			fail(err, n, "HUB_REQUEST_TIMEOUT_S : 5 à 3600 secondes");
+			goto bad;
+		}
+		c->max_connections_per_ip = (unsigned)part;
+		c->request_timeout_s = (unsigned)delai;
 		c->workers = (unsigned)w;
 		c->db_pool = (unsigned)p;
 	}
@@ -820,4 +838,5 @@ void mh_config_free(mh_config *c)
 	mh_netlist_free(&c->admin_allow);
 	mh_netlist_free(&c->admin_deny);
 	mh_netlist_free(&c->trusted_proxies);
+	mh_netlist_free(&c->passerelles);
 }
