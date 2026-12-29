@@ -354,9 +354,10 @@ fi
 # --- 4 ter. Serveur loué : pare-feu de l'hôte, SSH par clé, Ginan -----------------------------
 if [ "$VPS" = 1 ]; then
   # Pare-feu : celui de toutes les installations (deploy/pare-feu, plus bas, étape 5 bis) ;
-  # sur un serveur loué, SSH reste ouvert de partout et le caster à internet.
+  # sur un serveur loué, SSH reste ouvert de partout, le caster et l'HTTPS des Stations à internet.
   envset PARE_FEU_SSH_PARTOUT 1
   [ -n "$(envget PARE_FEU_CASTER_INTERNET)" ] || envset PARE_FEU_CASTER_INTERNET 1
+  [ -n "$(envget PARE_FEU_TLS_INTERNET)" ] || envset PARE_FEU_TLS_INTERNET 1
 
   # SSH par clé seule : seulement sur demande (--ssh-cles-seules) et si une clé est déjà en place
   # (sinon on s'enfermerait dehors).

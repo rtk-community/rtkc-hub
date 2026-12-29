@@ -220,7 +220,14 @@ def modele_hub(env, ssh=(22,), ecoutes=(), client=None):
     caster = int(env.get("CASTER_PORT_PUBLIC") or 2101)
     public = "public" in [p.strip() for p in (env.get("COMPOSE_PROFILES") or "").split(",")]
     m.publier([admin], "lan", "administration du hub (réseau local seulement, jamais le tunnel)")
-    m.publier([tls], "lan", "HTTPS des stations du réseau local")
+    # À internet (serveur loué) seulement si le hub y refuse les comptes : sans HUB_TLS_ADMIN=vpn, ce port
+    # sert aussi l'administration (c/rtkc-hub/tools/essai_port_stations.py).
+    if oui(env.get("PARE_FEU_TLS_INTERNET")) and env.get("HUB_TLS_ADMIN") == "vpn":
+        m.publier([tls], "partout", "HTTPS des stations ouvert à internet (choix de l'installation) ; comptes refusés hors du tunnel")
+    else:
+        m.publier([tls], "lan", "HTTPS des stations du réseau local" + (
+            " ; PARE_FEU_TLS_INTERNET ignoré : ajoutez d'abord HUB_TLS_ADMIN=vpn à .env, lancez « docker compose up -d "
+            "backoffice » (le hub ne lit .env qu'à ce moment), puis de nouveau le pare-feu" if oui(env.get("PARE_FEU_TLS_INTERNET")) else ""))
     if wg:
         m.publier([tls], "tunnel", "HTTPS des stations par le tunnel WireGuard")
         m.publier([caster], "tunnel", "caster NTRIP : bases par le tunnel")

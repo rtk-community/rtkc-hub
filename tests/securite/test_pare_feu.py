@@ -15,6 +15,7 @@ import io
 import os
 import pathlib
 import pty
+import re
 import shutil
 import subprocess
 import sys
@@ -55,7 +56,7 @@ if os.environ.get("NFT_EXIGE") and not NFT:
 HUB_PI = {"WG_ENABLE": "1", "WG_PORT": "51820", "HUB_HTTP_PORT": "80", "CASTER_PORT_PUBLIC": "2101"}
 HUB_VPS = {
     "WG_ENABLE": "1", "HUB_HTTP_PORT": "8080", "COMPOSE_PROFILES": "public,ginan",
-    "PARE_FEU_SSH_PARTOUT": "1", "PARE_FEU_CASTER_INTERNET": "1",
+    "PARE_FEU_SSH_PARTOUT": "1", "PARE_FEU_CASTER_INTERNET": "1", "PARE_FEU_TLS_INTERNET": "1", "HUB_TLS_ADMIN": "vpn",
 }
 HUB_SANS_WG = {"WG_ENABLE": "0", "HUB_ADMIN_NETWORKS": "192.168.1.0/24", "PARE_FEU_PIEGES": "0"}
 
@@ -113,6 +114,34 @@ class Generation(unittest.TestCase):
         self.assertIn("ct status dnat meta l4proto tcp ct original proto-dst { 2101 } accept", t)
         self.assertIn('ip saddr @lan4 meta l4proto tcp ct original proto-dst { 8080 } accept', t)
         self.verifier_syntaxe(t)
+
+    def test_port_des_stations_sur_un_serveur_loue(self):
+        """8443 à internet, comme l'annonce install.sh --vps, mais seulement si le hub y refuse les comptes."""
+        ouvert = "ct status dnat meta l4proto tcp ct original proto-dst { 8443 } accept"
+        self.assertIn(ouvert, pf.regles(pf.modele_hub(HUB_VPS, ssh=[22])))
+        self.assertIn("8443 depuis partout", pf.explication(pf.modele_hub(HUB_VPS, ssh=[22])))
+        self.assertNotIn(ouvert, pf.regles(pf.modele_hub(HUB_PI, ssh=[22])), "hub à la maison : réseau local et tunnel")
+        for admin in ("open", ""):
+            m = pf.modele_hub(dict(HUB_VPS, HUB_TLS_ADMIN=admin), ssh=[22])
+            self.assertNotIn(ouvert, pf.regles(m), "l'administration serait ouverte à internet")
+            self.assertIn("PARE_FEU_TLS_INTERNET ignoré", pf.explication(m))
+            self.assertRegex(pf.explication(m), "HUB_TLS_ADMIN=vpn.*docker compose up -d backoffice.*puis")
+        ferme = pf.modele_hub(dict(HUB_VPS, PARE_FEU_TLS_INTERNET="0"), ssh=[22])
+        self.assertNotIn(ouvert, pf.regles(ferme), "choix de l'exploitant")
+        # L'administration, elle, n'est jamais ouverte.
+        self.assertNotIn("ct status dnat meta l4proto tcp ct original proto-dst { 8080 } accept", pf.regles(pf.modele_hub(HUB_VPS, ssh=[22])))
+
+    def test_installateur_et_pare_feu_d_accord(self):
+        """Les réglages que pose « install.sh --vps » (sa partie serveur loué, lue dans le script) ouvrent 8443."""
+        lignes = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8").split("\n")
+        debut = next(i for i, l in enumerate(lignes) if l == 'if [ "$VPS" = 1 ]; then' and "PARE_FEU_SSH_PARTOUT" in "".join(lignes[i:i + 6]))
+        partie = lignes[debut:lignes.index("fi", debut)]
+        env = dict(re.findall(r"envset (\w+) (\S+)$", "\n".join(partie), re.M))
+        self.assertIn("8443 depuis internet : stations seulement", "\n".join(lignes))
+        for _, ports, source, _ in pf.modele_hub(env, ssh=[22]).ouvertures:
+            if 8443 in ports and source == "partout":
+                return
+        self.fail(f"install.sh annonce 8443 depuis internet, le pare-feu le ferme avec {env}")
 
     def test_hub_sans_tunnel_reseau_declare(self):
         m = pf.modele_hub(HUB_SANS_WG, ssh=[22])
