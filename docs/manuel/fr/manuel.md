@@ -563,7 +563,9 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
 
 - **Alertes** : une par clé (`caster:down`, `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<famille>`, `securite:…`,
-  `frontal:…`…).
+  `frontal:…`…). Quand la base de données ou le hub s'arrêtent, c'est la machine qui prévient, par le canal
+  réglé dans `.env` (`ALERT_WEBHOOK_URL` ou Telegram) ; la page Alertes dit si cette veille est active. Pour
+  la machine elle-même, et sous Windows, régler un veilleur extérieur (`docs/exploitation/veille.md`).
   - Une alerte d'**état** (caster coupé, base muette, latence…) se résout seule quand la
     condition disparaît.
   - Une alerte d'**événement** (sécurité, action automatique de la surveillance) ne se résout pas

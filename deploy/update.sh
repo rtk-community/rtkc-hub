@@ -328,15 +328,16 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
   # passage, copie publiée comprise (deploy/host/unites.sh) ; Alias= de l'ancien nom dans le dépôt.
   # Sauvegarde chiffrée (jalon 10) : inactive tant que data/backup/recipients.txt n'existe pas.
   . deploy/host/unites.sh
-  for u in host backup; do
-    sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" "deploy/host/rtkc-hub-$u.service" \
+  for u in host backup veille; do
+    sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" \
+        -e "s|^ConditionPathExists=/opt/rtkc-hub/|ConditionPathExists=$PWD/|" "deploy/host/rtkc-hub-$u.service" \
       | rtkc_poser_unite "rtkc-hub-$u.service"
     rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
   done
   rtkc_unites_sauvegarde "$PWD"
   mkdir -p data/backup && chmod 700 data/backup
-  systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service >/dev/null 2>&1 || true
-  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-sauvegarde.path >/dev/null 2>&1 || true
+  systemctl daemon-reload && systemctl enable rtkc-hub-host.service rtkc-hub-backup.service rtkc-hub-veille.service >/dev/null 2>&1 || true
+  systemctl enable --now rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-veille.timer rtkc-hub-sauvegarde.path >/dev/null 2>&1 || true
 fi
 # Services qui tournent en boucle sur un script monté depuis ce dossier, avec une image fixe : compose
 # ne voit aucun changement et garde le conteneur, dont l'interpréteur continue avec l'ancien script.

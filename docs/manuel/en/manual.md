@@ -562,7 +562,9 @@ Probes, coverage and per-position decision are displayed there.
 
 - **Alerts**: one per key (`caster:down`, `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
-  `frontal:…`…).
+  `frontal:…`…). When the database or the hub stops, the machine itself warns you through the channel set in
+  `.env` (`ALERT_WEBHOOK_URL` or Telegram); the Alerts page says whether this watch is on. For the machine
+  itself, and on Windows, set up an outside probe (`docs/exploitation/veille.md`).
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
     disappears.
   - An **event** alert (security, automatic action of the surveillance) does not resolve by
