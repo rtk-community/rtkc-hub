@@ -7,6 +7,7 @@ on:
       - "deploy/**"
       - ".github/workflows/bascule-python.yml"
       - "tests/local/probe-update-storage-guard.sh"
+      - "tests/securite/test_pare_feu.py"
   pull_request:
     # Brouillon : rien ne tourne (AGENTS.md, règle 6) ; la sortie du brouillon le relance.
     types: [opened, reopened, synchronize, ready_for_review]
@@ -14,6 +15,7 @@ on:
       - "deploy/**"
       - ".github/workflows/bascule-python.yml"
       - "tests/local/probe-update-storage-guard.sh"
+      - "tests/securite/test_pare_feu.py"
   workflow_dispatch:
 
 # Une nouvelle poussée annule l'exécution précédente, comme la CI principale.
@@ -44,7 +46,10 @@ jobs:
 
       # Outils de l'hôte (comptes rendus, unités, pairs WireGuard) : dossiers temporaires seulement.
       - name: Essais des outils de l'hôte
-        run: python3 -m unittest discover -s deploy/host -p 'test_*.py' -v
+        run: |
+          python3 -m unittest discover -s deploy/host -p 'test_*.py' -v
+          # Une seconde fois en root : le journal de la Station reste au compte de la Station.
+          sudo python3 -I deploy/host/test_surveillance_pare_feu.py -v
 
       - name: Sauvegardes, certificats et frontal simulé
         run: |
@@ -53,6 +58,13 @@ jobs:
           python3 deploy/test_backup_permissions.py -v
           python3 deploy/frontal/test_certificat.py -v
           python3 deploy/frontal/banc-frontal.py
+
+      # Avec sudo : « nft -c » relit la syntaxe des règles générées. Rien n'est chargé, aucun service
+      # n'est touché. NFT_EXIGE : sans nft utilisable, l'essai échoue au lieu de sauter la syntaxe.
+      - name: Pare-feu du hub et de la Station
+        run: |
+          sudo apt-get install -y nftables
+          sudo env NFT_EXIGE=1 python3 -I tests/securite/test_pare_feu.py -v
 
       - name: Garde PostgreSQL après arrêt de Compose
         run: bash tests/local/probe-update-storage-guard.sh

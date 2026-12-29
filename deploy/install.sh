@@ -362,9 +362,10 @@ fi
 # --- 4 ter. Serveur loué : pare-feu de l'hôte, SSH par clé, Ginan -----------------------------
 if [ "$VPS" = 1 ]; then
   # Pare-feu : celui de toutes les installations (deploy/pare-feu, plus bas, étape 5 bis) ;
-  # sur un serveur loué, SSH reste ouvert de partout et le caster à internet.
+  # sur un serveur loué, SSH reste ouvert de partout, le caster et l'HTTPS des Stations à internet.
   envset PARE_FEU_SSH_PARTOUT 1
   [ -n "$(envget PARE_FEU_CASTER_INTERNET)" ] || envset PARE_FEU_CASTER_INTERNET 1
+  [ -n "$(envget PARE_FEU_TLS_INTERNET)" ] || envset PARE_FEU_TLS_INTERNET 1
 
   # SSH par clé seule : seulement sur demande (--ssh-cles-seules) et si une clé est déjà en place
   # (sinon on s'enfermerait dehors).
@@ -477,11 +478,11 @@ if [ "$NO_FW" = 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd
   # « installer » (deploy/pare-feu : PREFIXE_ANCIEN, ANCIENNES_UNITES).
   if [ -t 0 ]; then
     python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer \
-      || warn "pare-feu non posé ; plus tard : sudo rtkc-pare-feu appliquer"
+      || warn "pare-feu non appliqué ; plus tard : sudo python3 $HUB_DIR/deploy/pare-feu/rtkc-pare-feu --hub $HUB_DIR installer"
   else
     python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer --sans-appliquer \
+      && warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer" \
       || warn "outil du pare-feu non installé"
-    warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer"
   fi
 fi
 

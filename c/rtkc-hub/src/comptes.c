@@ -554,17 +554,21 @@ out:
 
 /* ------------------------------------------------------------------ compte de la requête */
 
-bool mh_tls_admin_allowed(const mh_ctx *c)
+bool mh_peer_tunnel(const unsigned char *ip, size_t len)
 {
-	if (strcmp(c->app->cfg.tls_admin, "vpn") != 0 || c->transport != MH_TRANSPORT_TLS)
-		return true;
 	/* station::vpn_allowed(peer, vpn, "required"), sur l'adresse brute de la connexion */
 	const char *subnet = getenv("WG_SUBNET");
 	bool blank = true;
 	for (const char *p = subnet; p && *p; p++)
 		if (!(*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r'))
 			blank = false;
-	return mh_peer_vpn_allowed(c->peer_bin, c->peer_len, blank ? "10.88.0" : subnet);
+	return mh_peer_vpn_allowed(ip, len, blank ? "10.88.0" : subnet);
+}
+
+bool mh_tls_admin_allowed(const mh_ctx *c)
+{
+	return strcmp(c->app->cfg.tls_admin, "vpn") != 0 || c->transport != MH_TRANSPORT_TLS ||
+	       mh_peer_tunnel(c->peer_bin, c->peer_len);
 }
 
 static bool loopback(const unsigned char *ip, size_t len)
