@@ -605,6 +605,14 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 	}
 	c->decipede_dir = var_or("HUB_DECIPEDE_DIR", "/var/lib/hub/decipede");
 	c->decipede_url = sdup(var("HUB_DECIPEDE_URL"));
+	{
+		int dc = mh_on_off(var("HUB_DECIPEDE") ? var("HUB_DECIPEDE") : "off");
+		if (dc < 0) {
+			fail(err, n, "HUB_DECIPEDE : valeur inconnue (on ou off)");
+			goto bad;
+		}
+		c->decipede_creation = dc;
+	}
 	c->updates_dir = var_or("HUB_UPDATES_DIR", "/var/lib/hub/updates");
 	{
 		int rf = mh_on_off(var("HUB_RECEIVER_FIRMWARE") ? var("HUB_RECEIVER_FIRMWARE") : "off");

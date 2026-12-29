@@ -51,6 +51,9 @@ void mh_strip_control(const char *s, size_t n, size_t take, mh_buf *out);
 /* decipede::station_base_url (routes_core.c) : adresse HTTPS du hub pour les stations ; allouée. */
 NODISCARD char *mh_station_base_url(const mh_config *cfg);
 
+/* Jeton de réseau Decipede (routes_decipede.c) : 1 s'il existe, 0 sinon, -1 si la base ne répond pas. */
+NODISCARD int mh_decipede_jeton(mh_db *db);
+
 /* From<sqlx::Error> for StationError : 503 « unavailable », nouvel essai dans 30 s ; prend `r`. */
 void mh_station_unavailable(mh_ctx *c, PGresult *r);
 /* rover_devices::rate_limit (60 par minute et par adresse) : vrai si permis, sinon 429 écrit. */

@@ -88,6 +88,7 @@ void mh_h_c_seul_bases_absentes_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_apercu(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_duree_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_duree_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_decipede_retirer(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_essai(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_modifier(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_ai_reglages(mh_ctx *c) __attribute__((weak));
@@ -1127,5 +1128,7 @@ const mh_route mh_routes[] = {
 	/* durée gardée du texte des demandes à l'assistant (conservation.h) */
 	{"GET", "/api/v1/ai/requests/settings", mh_h_c_seul_ai_duree_lire, 0, "c_seul::ai_duree_lire"},
 	{"PUT", "/api/v1/ai/requests/settings", mh_h_c_seul_ai_duree_regler, 0, "c_seul::ai_duree_regler"},
+	/* Retrait du jeton de réseau Decipede (src/routes_decipede.c, contrat 16). */
+	{"DELETE", "/api/v1/decipede/network", mh_h_c_seul_decipede_retirer, 0, "c_seul::decipede_retirer"},
 	{nullptr, nullptr, nullptr, 0, nullptr},
 };
