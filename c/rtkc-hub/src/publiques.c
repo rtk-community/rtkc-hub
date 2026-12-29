@@ -1352,6 +1352,19 @@ static void page_vie_privee(mh_buf *b, mh_pub_langue l, const mh_pub_donnees *d)
 		mh_buf_puts(b, LG(l, "non disponible (durée de conservation non réglée : RETENTION_DAYS)",
 				  "not available (retention period not set: RETENTION_DAYS)"));
 	}
+	/* Journal détaillé du caster : seulement pendant qu'il est allumé. */
+	if (v != nullptr && v->detail != nullptr && !strcmp(v->detail, "always")) {
+		mh_buf_putf(b, "</td></tr><tr><td>%s</td><td>%s",
+			    LG(l, "Journal du caster : adresse IP entière et position exacte",
+			       "Caster log: full IP address and exact position"),
+			    LG(l, "30 jours au plus, puis effacées", "30 days at most, then erased"));
+	} else if (v != nullptr && v->detail != nullptr && strlen(v->detail) > 16) {
+		mh_buf_putf(b, "</td></tr><tr><td>%s</td><td>%s ",
+			    LG(l, "Journal de dépannage : adresse IP entière et position exacte",
+			       "Troubleshooting log: full IP address and exact position"),
+			    LG(l, "24 h au plus, effacé le", "24 h at most, erased on"));
+		mh_buf_putf(b, "%.10s %.5s UTC", v->detail, v->detail + 11);
+	}
 	mh_buf_putf(b, "</td></tr><tr><td>%s</td><td>%s</td></tr>", LG(l, "Compte et adresse de courriel", "Account and e-mail address"),
 		    LG(l, "tant que le compte existe", "as long as the account exists"));
 	mh_pubv_tableau_fin(b);

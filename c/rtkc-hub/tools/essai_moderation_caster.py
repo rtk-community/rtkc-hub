@@ -13,7 +13,12 @@ le hub Rust, qui répond 502 sans journaliser un blocage pourtant écrit (api/ro
   2. refus inchangés : motif vide, préfixe trop large, levée d'un blocage déjà levé (404) ; rien
      d'écrit ni de journalisé ;
   3. caster joignable (faux caster) : caster_pending faux, rechargement demandé au caster ;
-  4. journal du hub : avertissement noté, aucun rapport d'assainisseur.
+     une plage écrite avec des bits en trop est ramenée à son réseau, à la création comme pour une ligne
+     déjà en base, et les blocages suivants passent ; un fichier refusé par le caster ne retarde que ce
+     qu'il contient, et la réponse ne dit pas le caster injoignable ;
+  4. bannissements en cours du caster : liste, levée journalisée par un opérateur seulement, levée
+     d'un bannissement déjà fini (404) ; adresse « sans limite » (quota -1) écrite pour le caster ;
+  5. journal du hub : avertissement noté, aucun rapport d'assainisseur.
 
   tools/base_jetable.sh python3 -I tools/essai_moderation_caster.py --c build/mh-backoffice-san
   (--valgrind : le hub sans assainisseurs, build/mh-backoffice, tourne sous valgrind)
@@ -159,6 +164,46 @@ def avec_caster(binaire, faux, base_url, racine):
                  f'caster joignable : caster_pending faux, pas de message ({st})', json.dumps(js)[:300])
         st, js = requete(h.port, 'DELETE', f'{B}/{js.get("id")}', jeton=admin)
         verifier(st == 200 and (js or {}).get('caster_pending') is False, f'levée : caster_pending faux ({st})')
+        liste = racine / 'hub2' / 'caster' / 'blocklist'
+        socle.psql(base_url, 'essai_modc2', "INSERT INTO ip_blocks (prefix, quota, reason) VALUES ('2001:db8:5::77/64', 0, 'ancienne')")
+        st, js = requete(h.port, 'POST', B, {'prefix': '203.0.113.77/24', 'reason': 'plage'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('prefix') == '203.0.113.0/24',
+                 f'plage 203.0.113.77/24 : enregistrée et montrée 203.0.113.0/24 ({st})', json.dumps(js)[:300])
+        st, _ = requete(h.port, 'POST', B, {'prefix': '203.0.113.200/25', 'quota': 2147483647, 'reason': 'mobile'}, jeton=admin)
+        regles = [li for li in liste.read_text().splitlines() if li and li[0] != '#']
+        verifier(regles[-3:] == ['2001:db8:5::/64 0', '203.0.113.0/24 0', '203.0.113.128/25 -1'],
+                 'le fichier du caster ne contient que des réseaux exacts, ancienne ligne comprise', regles)
+        # IPv4 écrite en IPv6 : le caster compare en IPv4, la règle est donc écrite ainsi.
+        st, js = requete(h.port, 'POST', B, {'prefix': '::ffff:192.0.2.77/120', 'reason': 'écrite en IPv6'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('prefix') == '192.0.2.0/24' and '192.0.2.0/24 0' in liste.read_text().splitlines(),
+                 f'plage IPv4 écrite en IPv6 : enregistrée 192.0.2.0/24 ({st})', json.dumps(js)[:300])
+        st, js = requete(h.port, 'POST', B, {'prefix': '::ffff:192.0.2.99', 'reason': 'écrite en IPv6'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('prefix') == '192.0.2.99', f'adresse IPv4 écrite en IPv6 ({st})', json.dumps(js)[:300])
+        # Même limite qu'en IPv4 : /112 vaut /16.
+        for refusee in '::ffff:192.0.2.77/24', '::ffff:192.0.2.77/96', '::ffff:192.0.2.77/111':
+            st, _ = requete(h.port, 'POST', B, {'prefix': refusee, 'reason': 'trop large'}, jeton=admin)
+            verifier(st == 400, f'{refusee} : refusée, elle ne couvrirait pas ce qui est écrit ({st})')
+        # Ancienne ligne qui couvre tout l'IPv4 : elle n'est plus écrite ; les autres le restent.
+        socle.psql(base_url, 'essai_modc2', "INSERT INTO ip_blocks (prefix, quota, reason) VALUES ('::ffff:0:0/96', 0, 'ancienne'), ('::ffff:198.18.0.0/111', 5, 'ancienne')")
+        st, _ = requete(h.port, 'POST', B, {'prefix': '198.51.100.0/24', 'reason': 'après une ancienne ligne'}, jeton=admin)
+        regles = [li for li in liste.read_text().splitlines() if li and li[0] != '#']
+        verifier(st == 200 and regles[-2:] == ['198.18.0.0/15 5', '198.51.100.0/24 0']
+                 and not any(li.startswith(('::ffff:', '0.0.0.0')) for li in regles),
+                 "ancienne ligne ::ffff:0:0/96 : absente du fichier, les autres écrites", regles)
+        retour = racine / 'caster-faux' / 'reload.post'
+        for refuse, attend in ((['host.auth'], False), (['blocklist'], True)):
+            retour.write_text(json.dumps({'result': 1, 'kept': refuse}))
+            st, js = requete(h.port, 'POST', B, {'prefix': '198.51.100.10', 'reason': 'essai'}, jeton=admin)
+            st2, lev = requete(h.port, 'DELETE', f'{B}/{(js or {}).get("id")}', jeton=admin)
+            for quoi, code, d in (('blocage', st, js or {}), ('levée', st2, lev or {})):
+                verifier(code == 200 and d.get('caster_pending') is attend and ('message' in d) is attend
+                         and 'injoignable' not in d.get('message', ''),
+                         f'{refuse[0]} refusé par le caster : {quoi} {"en attente" if attend else "en service"}',
+                         json.dumps(d, ensure_ascii=False)[:300])
+        verifier('garde l\'ancienne liste' in lev.get('message', '') and 'blocklist' in lev.get('message', '')
+                 and lev.get('caster_refused') is True, 'la réponse dit que le caster a refusé la liste',
+                 lev.get('message', ''))
+        retour.unlink()
         jr = racine / 'faux-caster.journal'
         verifier(jr.exists() and 'POST' in jr.read_text(), 'le faux caster a reçu la demande de rechargement')
     finally:
@@ -166,6 +211,72 @@ def avec_caster(binaire, faux, base_url, racine):
         fc.terminate()
         fc.wait(timeout=10)
         log_fc.close()
+
+
+BANS = '/api/v1/moderation/bans'
+LISTE_BANS = {'total': 3, 'bans': [
+    {'id': 7, 'kind': 'account', 'ip': '198.51.100.20', 'role': 'rover', 'account': 'alice', 'seconds': 40, 'count': 1},
+    {'id': 7, 'kind': 'address', 'ip': '203.0.113.20', 'role': None, 'account': None, 'seconds': 900, 'count': 2},
+    {'id': 8, 'kind': 'account', 'ip': '198.51.100.21', 'role': 'source', 'account': None, 'seconds': 5, 'count': 1}]}
+
+
+def bannissements(binaire, faux, base_url, racine):
+    print('== 4 : bannissements en cours du caster')
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_modc3')
+    q = lambda sql: socle.psql(base_url, 'essai_modc3', sql)  # noqa: E731
+    dossier = racine / 'caster-bans' / 'pages'
+    fc, port_fc, log_fc = faux_caster(faux, dossier)
+    h = socle.Hub(binaire, base_url, 'essai_modc3', racine / 'hub3',
+                  {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(port_fc)})
+    jr = racine / 'caster-bans' / 'faux-caster.journal'
+    try:
+        verifier(h.attendre(), 'le hub démarre')
+        admin = connexion(h)
+        st, _ = requete(h.port, 'GET', BANS, jeton=admin)
+        verifier(st == 502, f'caster sans cette page : 502, pas une liste vide ({st})')
+        (dossier / 'bans').write_text(json.dumps(LISTE_BANS))
+        st, js = requete(h.port, 'GET', BANS, jeton=admin)
+        verifier(st == 200 and js == LISTE_BANS, f'liste du caster rendue telle quelle ({st})', json.dumps(js)[:300])
+        (dossier / 'unban.post').write_text('{"result": 1}')
+        st, js = requete(h.port, 'POST', BANS + '/7/lift', {'kind': 'account'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('ip') == '198.51.100.20', f'compte levé ({st})', json.dumps(js)[:300])
+        verifier('POST unban id=7 kind=account' in jr.read_text(),
+                 'le caster a reçu la levée du bon bannissement', jr.read_text()[-400:])
+        verifier(q("SELECT target || ' ' || (details->>'account') FROM moderation_log"
+                   " WHERE action = 'lever_bannissement'") == '198.51.100.20 alice', 'levée journalisée')
+        for corps, attendu in [({'kind': 'autre'}, 400), ({}, 400), ({'kind': 'address'}, 404)]:
+            st, _ = requete(h.port, 'POST', BANS + '/8/lift', corps, jeton=admin)
+            verifier(st == attendu or (corps == {} and st == 422), f'levée {corps} refusée ({st})')
+        (dossier / 'unban.post').write_text('{"result": 0}')
+        st, _ = requete(h.port, 'POST', BANS + '/7/lift', {'kind': 'address'}, jeton=admin)
+        verifier(st == 404, f'bannissement fini entre-temps : 404 ({st})')
+        verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'lever_bannissement'") == '1',
+                 'rien de journalisé pour un refus')
+        st, _ = requete(h.port, 'POST', '/api/v1/users', {'username': 'lecteur', 'password': ADMIN, 'role': 'viewer'},
+                        jeton=admin)
+        verifier(st in (200, 201), f'compte lecture seule créé ({st})')
+        st, js = requete(h.port, 'POST', '/api/v1/auth/login', {'username': 'lecteur', 'password': ADMIN})
+        lecteur = (js or {}).get('token', '')
+        st, _ = requete(h.port, 'POST', BANS + '/7/lift', {'kind': 'account'}, jeton=lecteur)
+        verifier(st == 403, f'levée refusée en lecture seule ({st})')
+        st, _ = requete(h.port, 'GET', BANS)
+        verifier(st == 401, f'liste refusée sans compte ({st})')
+        # Adresse sans limite, jamais bannie : -1 dans la liste de blocage du caster.
+        st, js = requete(h.port, 'POST', B, {'prefix': '198.51.100.30', 'quota': 2147483647, 'reason': 'réseau mobile'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('quota') == 2147483647, f'adresse sans limite acceptée ({st})', json.dumps(js)[:300])
+        texte = (racine / 'hub3' / 'caster' / 'blocklist').read_text()
+        verifier('\n198.51.100.30 -1' in texte, 'écrite « -1 » pour le caster', texte[:300])
+        verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'exempter'") == '1', 'exemption journalisée')
+        st, _ = requete(h.port, 'POST', B, {'prefix': '198.51.100.31', 'quota': -1, 'reason': 'x'}, jeton=admin)
+        verifier(st == 400, f'quota négatif refusé comme avant ({st})')
+    finally:
+        h.arreter()
+        fc.terminate()
+        fc.wait(timeout=10)
+        log_fc.close()
+    socle.ECHECS.clear()
+    socle.sans_rapport_assainisseur(h.texte(), 'journal du hub')
+    ECHECS.extend(socle.ECHECS)
 
 
 def main():
@@ -184,6 +295,7 @@ def main():
         else:
             sans_caster(c, base_url, racine, False)
             avec_caster(c, c.parent / 'faux-caster', base_url, racine)
+            bannissements(c, c.parent / 'faux-caster', base_url, racine)
     finally:
         if ECHECS:
             print('dossier de travail gardé :', racine)

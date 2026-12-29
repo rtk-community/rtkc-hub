@@ -9,10 +9,12 @@
 #include "castercfg.h"
 #include "attente.h"
 #include "noms_montages.h"
+#include "jeton_rapide.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
 #include "quotas.h"
+#include "routes_bases.h"
 #include "sql_rust.h"
 #include "text.h"
 
@@ -33,8 +35,8 @@ static bool public_quota(mh_ctx *c, const char *what, double cap, bool per_hour)
 	return false;
 }
 
-/* short_text : au plus `max` caractères, aucun caractère de contrôle (char::is_control). */
-static bool short_text(const mh_field *f, size_t max)
+/* short_text : voir routes_bases.h. */
+bool mh_bases_texte_court(const mh_field *f, size_t max)
 {
 	if (!f->present)
 		return true;
@@ -82,8 +84,8 @@ void mh_h_bases_register(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mountpoint ou position invalide", 0);
 		goto out;
 	}
-	if (!short_text(&f[F_ID], 100) || !short_text(&f[F_COUNTRY], 8) || !short_text(&f[F_CONTACT], 200) ||
-	    !short_text(&f[F_RECEIVER], 100) || !short_text(&f[F_ANTENNA], 100)) {
+	if (!mh_bases_texte_court(&f[F_ID], 100) || !mh_bases_texte_court(&f[F_COUNTRY], 8) || !mh_bases_texte_court(&f[F_CONTACT], 200) ||
+	    !mh_bases_texte_court(&f[F_RECEIVER], 100) || !mh_bases_texte_court(&f[F_ANTENNA], 100)) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
 			     "champ trop long ou illisible (identifiant, pays, contact, récepteur, antenne)", 0);
 		goto out;
@@ -112,7 +114,7 @@ void mh_h_bases_register(mh_ctx *c)
 		mh_api_error(c, MH_E_CONFLICT, nullptr, "ce mountpoint est déjà pris", 0);
 		goto out;
 	}
-	if (mh_random_token(pw, 16) != 0 || mh_random_token(tok, 32) != 0 || mh_password_hash(tok, 32, phc) != 0) {
+	if (mh_random_token(pw, 16) != 0 || mh_random_token(tok, 32) != 0 || mh_jeton_empreinte(tok, 32, phc) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa", 0);
 		goto out;
 	}
@@ -224,7 +226,7 @@ void mh_h_bases_telemetry(mh_ctx *c)
 		goto out;
 	}
 	bool ok = PQntuples(r) > 0 && !PQgetisnull(r, 0, 0) &&
-		  mh_password_verify(colon + 1, tl, PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0), 0);
+		  mh_jeton_verifier(colon + 1, tl, PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0)) != MH_JETON_FAUX;
 	PQclear(r);
 	if (!ok) {
 		mh_api_error(c, MH_E_UNAUTHORIZED, nullptr, nullptr, 0);

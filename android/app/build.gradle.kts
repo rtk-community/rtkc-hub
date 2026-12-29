@@ -58,5 +58,5 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     // org.json réel pour les essais sur la JVM (celui d'android.jar n'y est qu'une coquille).
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
 }

@@ -3,9 +3,11 @@
  * mh-backoffice (MH_POLLER) après la première génération des fichiers du caster. Deux fils :
  * collecte des sessions toutes les 5 s, sourcetables et surveillance toutes les 60 s ; chacun
  * fait son premier tour tout de suite (tokio::time::interval). Les deux programmes ne se parlent
- * que par la base et par le dossier du caster (castercfg.c). Arrêt propre sur SIGTERM/SIGINT.
+ * que par la base, par le dossier du caster (castercfg.c) et par le signe de vie (poller_vie.h).
+ * Arrêt propre sur SIGTERM/SIGINT.
  */
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <event2/thread.h>
 #include <locale.h>
@@ -14,7 +16,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "adoption_diffusion.h"
 #include "arret.h"
@@ -27,6 +32,8 @@
 #include "alertes_escalade_db.h"
 #include "notify.h"
 #include "poller.h"
+#include "poller_vie.h"
+#include "prive.h"
 #include "rapport_qualite_db.h"
 #include "rover_fond.h"
 #include "vbs.h"
@@ -56,11 +63,17 @@ static bool wait_until(int64_t ms)
 	return go;
 }
 
-static int64_t mono_ms(void)
+#define mono_ms mh_poller_mono_ms
+
+/* Boucles courtes, dont dépend le signe de vie (poller_vie.h) : début du tour en cours, 0 entre deux. */
+enum { B_SESSIONS, B_MINUTE, B_APPAIRAGES, B_ENVOIS, B_ROVERS, N_BOUCLES };
+static _Atomic int64_t tour_debut[N_BOUCLES];
+
+/* Fin d'un tour : attend le suivant ; faux si l'arrêt est demandé. */
+static bool tour_fini(size_t boucle, int64_t next)
 {
-	struct timespec t;
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+	tour_debut[boucle] = 0;
+	return wait_until(next);
 }
 
 static void *loop_sessions(void *arg)
@@ -68,6 +81,7 @@ static void *loop_sessions(void *arg)
 	mh_poller *p = arg;
 	int64_t next = mono_ms();
 	do {
+		tour_debut[B_SESSIONS] = mono_ms();
 		char err[512];
 		if (mh_poll_sessions(p, err, sizeof err) != 0)
 			mh_error("collecte des sessions : %s", err);
@@ -76,7 +90,7 @@ static void *loop_sessions(void *arg)
 		/* Base devenue réservée, encore servie par NEAR : propre au hub C (near.h). */
 		(void)mh_near_couper_reservees(p->cfg, p->pool);
 		next += 5000;
-	} while (wait_until(next));
+	} while (tour_fini(B_SESSIONS, next));
 	return nullptr;
 }
 
@@ -85,12 +99,13 @@ static void *loop_minute(void *arg)
 	mh_poller *p = arg;
 	int64_t next = mono_ms();
 	do {
+		tour_debut[B_MINUTE] = mono_ms();
 		char err[512];
 		if (mh_poll_tables(p, err, sizeof err) != 0)
 			mh_warn("synchronisation des sourcetables : %s", err);
 		mh_poll_minute(p);
 		next += 60000;
-	} while (wait_until(next));
+	} while (tour_fini(B_MINUTE, next));
 	return nullptr;
 }
 
@@ -131,6 +146,7 @@ static void *loop_notify(void *arg)
 	mh_poller *p = arg;
 	int64_t next = mono_ms();
 	do {
+		tour_debut[B_ENVOIS] = mono_ms();
 		mh_db *db = mh_db_acquire(p->pool, 10000);
 		if (db) {
 			char err[512];
@@ -144,7 +160,7 @@ static void *loop_notify(void *arg)
 		next += 10000;
 		if (next < mono_ms()) /* tour long (canal muet) : les tours manqués ne se rattrapent pas */
 			next = mono_ms();
-	} while (wait_until(next));
+	} while (tour_fini(B_ENVOIS, next));
 	return nullptr;
 }
 
@@ -160,6 +176,7 @@ static void *loop_rovers(void *arg)
 	int64_t next = mono_ms();
 	uint64_t n = 0;
 	do {
+		tour_debut[B_ROVERS] = mono_ms();
 		mh_db *db = mh_db_acquire(p->pool, 10000);
 		if (db) {
 			char err[512];
@@ -174,7 +191,7 @@ static void *loop_rovers(void *arg)
 			mh_db_release(p->pool, db);
 		}
 		next += 10000;
-	} while (wait_until(next));
+	} while (tour_fini(B_ROVERS, next));
 	return nullptr;
 }
 
@@ -245,14 +262,92 @@ static void *loop_second(void *arg)
 	mh_poller *p = arg;
 	int64_t next = mono_ms();
 	do {
+		tour_debut[B_APPAIRAGES] = mono_ms();
 		mh_pairing_expire(p);
 		next += 1000;
-	} while (wait_until(next));
+	} while (tour_fini(B_APPAIRAGES, next));
 	return nullptr;
 }
 
-int main(void)
+/* Prend le verrou du signe de vie, essayé `essais` fois de plus toutes les 0,1 s (un mh-poller qui
+ * finit). Rend le descripteur, gardé jusqu'à la fin ; -1 si un autre mh-poller tourne ; -2 (errno) si le
+ * fichier ne s'ouvre pas : ni verrou ni signe de vie. */
+static int vie_prendre(const mh_config *cfg, int essais)
 {
+	char ch[4200];
+	struct stat st;
+	errno = EACCES; /* dossier privé refusé : dit par mh_prive_chemin */
+	int fd = mh_prive_chemin(cfg, MH_POLLER_VIE, ch, sizeof ch) == 0
+			 ? open(ch, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600)
+			 : -1;
+	if (fd < 0)
+		return -2;
+	if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid()) {
+		(void)close(fd);
+		errno = EPERM;
+		return -2;
+	}
+	struct flock fl = {.l_type = F_WRLCK, .l_whence = SEEK_SET};
+	for (int i = 0; fcntl(fd, F_SETLK, &fl) != 0; i++) {
+		/* Seuls EACCES et EAGAIN disent « tenu par un autre » (fcntl(2)). */
+		if (errno != EACCES && errno != EAGAIN) {
+			mh_warn("mh-poller : verrou %s refusé par le système de fichiers (%s), un deuxième mh-poller ne se "
+				"verrait pas",
+				ch, strerror(errno));
+			break;
+		}
+		if (i >= essais) {
+			(void)close(fd);
+			return -1;
+		}
+		(void)nanosleep(&(struct timespec){.tv_nsec = 100000000L}, nullptr);
+	}
+	return fd;
+}
+
+/* Renouvelle le signe de vie, sauf si une boucle courte ne tourne plus : dit une fois au journal. Fichier
+ * qui ne s'écrit plus (disque en lecture seule) : dit une fois, et réessayé à chaque appel. */
+static void vie_donner(const mh_config *cfg, int *fd)
+{
+	static const char *const NOMS[N_BOUCLES] = {"sessions", "surveillance", "appairages", "envoi des alertes",
+						    "rovers"};
+	static bool dit;
+	const int64_t t = mono_ms(), max = mh_poller_duree_("MH_POLLER_ESSAI_BOUCLE_S", MH_POLLER_BOUCLE_S) * 1000;
+	for (size_t i = 0; i < N_BOUCLES; i++) {
+		const int64_t debut = tour_debut[i];
+		if (debut && t - debut > max) {
+			if (!dit)
+				mh_error("mh-poller : boucle « %s » bloquée depuis %" PRId64 " s, plus de signe de vie", NOMS[i],
+					 (t - debut) / 1000);
+			dit = true;
+			return;
+		}
+	}
+	dit = false;
+	static bool refus;
+	struct stat st;
+	if (*fd >= 0 && fstat(*fd, &st) == 0 && st.st_nlink == 0) { /* fichier effacé : à recréer */
+		(void)close(*fd);
+		*fd = -2;
+	}
+	if (*fd < 0)
+		*fd = vie_prendre(cfg, 0);
+	if (*fd >= 0 && futimens(*fd, nullptr) == 0) {
+		if (refus)
+			mh_info("mh-poller : signe de vie de nouveau écrit");
+		refus = false;
+	} else if (!refus) {
+		mh_warn("mh-poller : signe de vie impossible à écrire (%s), un blocage ne se verra pas", strerror(errno));
+		refus = true;
+	}
+}
+
+int main(int argc, char **argv)
+{
+	/* Lancé par mh-backoffice, qui donne son numéro : finir avec lui, même s'il est tué. Sans cela,
+	 * mh-poller continuerait seul, à côté de celui du hub relancé. */
+	if (argc > 1 && (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || (long)getppid() != strtol(argv[1], nullptr, 10)))
+		return 1;
 	if (!setlocale(LC_CTYPE, "C.UTF-8"))
 		setlocale(LC_CTYPE, "");
 	mh_log_init();
@@ -284,8 +379,13 @@ int main(void)
 		mh_config_free(&cfg);
 		return 1;
 	}
-	struct mh_db_pool *pool = mh_db_pool_open(cfg.database_url, 8);
+	int vie = vie_prendre(&cfg, 100);
+	if (vie == -1)
+		mh_error("mh-poller : un autre mh-poller tourne déjà (verrou " MH_POLLER_VIE ")");
+	struct mh_db_pool *pool = vie == -1 ? nullptr : mh_db_pool_open(cfg.database_url, 8);
 	if (!pool) {
+		if (vie >= 0)
+			(void)close(vie);
 		mh_config_free(&cfg);
 		return 1;
 	}
@@ -309,9 +409,11 @@ int main(void)
 	int rc = ta && tb && te && th && tn && tr && tv && tad && tgi ? 0 : 1;
 	if (rc == 0) {
 		sigdelset(&set, SIGPIPE);
+		const struct timespec pas = {.tv_sec = MH_POLLER_VIE_PAS_S};
 		int sig;
-		while (sigwait(&set, &sig) != 0)
-			;
+		do
+			vie_donner(&cfg, &vie);
+		while ((sig = sigtimedwait(&set, nullptr, &pas)) < 0);
 		mh_info("mh-poller : arrêt demandé (signal %d)", sig);
 		if (mh_arret_borner(MH_ARRET_POLLER_S, "mh-poller", nullptr) != 0)
 			mh_warn("mh-poller : durée de l'arrêt non bornée");
@@ -345,6 +447,8 @@ int main(void)
 	mh_poller_free(&p);
 	mh_db_pool_close(pool);
 	mh_config_free(&cfg);
+	if (vie >= 0)
+		(void)close(vie);
 	pthread_cond_destroy(&cv);
 	mh_info("mh-poller : arrêt terminé");
 	return rc;

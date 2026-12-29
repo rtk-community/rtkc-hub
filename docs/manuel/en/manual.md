@@ -415,11 +415,22 @@ ITRF2020 and ETRF2000.
 - **Rovers › Moderation**: flags (missing or invalid GGA, jump, out of coverage, frozen
   GGA, multiple sessions, reconnections), **disconnect** a session, **block** or **rate-limit** an
   address prefix (written to the caster's blocklist; /16 at the widest in IPv4, /32 in IPv6),
-  log.
+  log. The **Set aside after wrong passwords** card shows the accounts and addresses the caster is
+  refusing right now, with the time left; **Lift a ban** puts them back in service at once. A device
+  with a wrong password only sets its own account aside, not its neighbours on the same address. For a
+  trusted network, use **Block addresses** with `-1` sessions allowed: never limited nor banned.
+- **Reconnection**: a rover or a base whose link dropped takes its place back within seconds when it
+  returns (up to one minute over the TLS access, on a slow mobile network). If the previous link still answers, it keeps the place: two devices cannot share an account
+  that allows one session.
 - **Rovers › Devices and applications**: registered devices (`rv1` tokens, dedicated NTRIP
   credentials), fleet applications (`ra1` tokens), operator message to rovers.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view
   (team only), limited retention, erasure on request; public page `/vie-privee`.
+  The caster log only keeps the network of each client and rover positions to within 0.1° (about
+  10 km). In **Network › Caster**, an administrator can keep full addresses and exact positions
+  separately: "Full for 24 h", for troubleshooting, or "Full, permanently", where each line is erased
+  after 30 days at most. Going back to "Reduced" erases everything. State this choice in your privacy
+  policy; the public pages announce it too.
 
 ### Base moderation and antenna movement
 
@@ -575,11 +586,18 @@ Probes, coverage and per-position decision are displayed there.
 <a id="alerts"></a>
 ## 11. Alerts, reports, statistics and server
 
-- **Alerts**: one per key (`caster:down`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alerts**: one per key (`caster:down`, `caster:fichier_refuse`,
+  `hub:poller`, `hub:archives`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
-  `frontal:…`…).
+  `frontal:…`…). When the database or the hub stops, the machine itself warns you through the channel set in
+  `.env` (`ALERT_WEBHOOK_URL` or Telegram); the Alerts page says whether this watch is on. For the machine
+  itself, and on Windows, set up an outside probe (`docs/exploitation/veille.md`).
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
     disappears.
+  - **File refused by the caster**: the hub saved a change (base, rover account, blocked address…), but
+    the caster could not read the named file and keeps the previous version. The change is therefore not
+    applied; those of the other files are. The hub tries again every minute. The faulty line is in the caster log
+    (`docker compose logs caster`).
   - An **event** alert (security, automatic action of the surveillance) does not resolve by
     itself: acknowledging it marks it as seen.
   - Thresholds set in `.env`: silent base after `ALERT_SILENT_AFTER_S` seconds (default 60),
@@ -589,10 +607,16 @@ Probes, coverage and per-position decision are displayed there.
   - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
     `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
-    administrators, for security alerts. The end of an alert is sent too. With none of these
+    administrators, for security alerts and when the hub's background tasks stop (`hub:poller`,
+    restarted by the hub itself). The end of an alert is sent too, except by e-mail to the
+    administrators: it then shows in the tab. With none of these
     settings, nothing is sent: alerts stay in the tab. An account's personal webhook can only
     target a public address; for a service on the local network, set `ALERT_WEBHOOK_PRIVE=1`
     in `.env`.
+    Write `SMTP_URL` as `smtp://account:password@server:587?tls=required`, or
+    `smtps://account:password@server:465`: the password and the "forgotten password" links then
+    travel encrypted. To a server outside the local network, the hub never sends a password in clear
+    text, unless you set `?tls=none`; an alert then says so in Vigie.
 - **Reports**: error reports from stations, rovers, applications and the hub, redacted and
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.
@@ -1817,11 +1841,13 @@ the exchange in the core's tests.
 cd ~/rtkc-hub
 docker compose ps                           # service status
 docker compose logs -f backoffice ppp       # logs
-curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, and the version
+curl -s localhost/health                    # "status":"ok", "db":true, "caster":true, "poller":true, and the version
 ./deploy/restore.sh backups/<file>.sql.gz
 ```
 
-- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update.
+- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update. A nightly copy
+  that fails, or is missing for more than 26 h, raises a critical alert. To make one right away:
+  `docker compose exec backup sh /usr/local/bin/hub-backup maintenant`.
   Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option

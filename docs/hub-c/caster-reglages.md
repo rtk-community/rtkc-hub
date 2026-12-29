@@ -42,10 +42,127 @@ Un réglage que le hub ne sait pas appliquer est montré avec le design de la ma
 | Ports d'écoute | `2101`, `443`, `both` | Le hub réécrit le **bloc balisé** de caster.yaml. Le caster le lit **à son prochain redémarrage** (le rechargement à chaud ne rouvre pas les ports). `443` et `both` sont refusés sans `fullchain.pem` et `privkey.pem` dans `HUB_CASTER_TLS_DIR`. Fichier lisible mais pas inscriptible par le hub : valeur montrée, réglage éteint (`caster_yaml_readonly`). |
 | Certificat du port chiffré | `file`, `auto` | `file` : le hub lit la date de fin de `fullchain.pem`. Sans certificat installé, `current` vaut `null` et `file` est éteint (`tls_files_missing`) : la page ne coche rien. `auto` (certificat automatique) est **éteint** : le certificat de production n'est pas permis (AGENTS.md § 5). |
 | Versions NTRIP acceptées | `all`, `2.0` | **Éteint** : aucune clé connue de la configuration du caster ne règle les versions. Le caster accepte NTRIP 1.0 et 2.0 (manuel du hub). |
-| Mots de passe faux | `never`, `progressive`, `block_15min_10` | Le hub, **tout de suite**, pour la connexion aux **comptes du hub** (page de connexion). `progressive` : règle d'origine (5 essais libres, puis attente qui double, de 30 s à 15 min). `block_15min_10` : verrou de 15 min au 10e échec. `never` : aucun verrou. Le frein de 10 essais par minute et par adresse reste toujours. Les mots de passe NTRIP des rovers sont vérifiés par le caster : ce réglage ne les touche pas. |
+| Mots de passe faux | `never`, `progressive`, `block_15min_10` | Le hub, **tout de suite**, pour la connexion aux **comptes du hub** (page de connexion). `progressive` : règle d'origine (5 essais libres, puis attente qui double, de 30 s à 15 min). `block_15min_10` : verrou de 15 min au 10e échec. `never` : aucun verrou. Le frein de 10 essais par minute et par adresse reste toujours. Les mots de passe NTRIP des rovers et des bases sont vérifiés par le caster : ce réglage ne les touche pas (voir « Connexions et mots de passe faux au caster »). |
 | Comptes sans 2e facteur | `optional`, `staff` | Le hub, **tout de suite**. `staff` : la double authentification est exigée des administrateurs, pour les actions critiques seulement (comme `HUB_MFA=required`, mais pour eux seulement). Le réglage enregistré l'emporte sur `HUB_MFA` ; si `HUB_MFA=required`, cette valeur est montrée et reste la règle tant qu'aucun choix n'est enregistré. |
 | Source muette | `30`, `60` (secondes) | La collecte (`mh-poller`), à son passage suivant (chaque minute) : délai de l'alerte « aucune source connectée » d'une base locale. Le réglage enregistré l'emporte sur `ALERT_SILENT_AFTER_S`. Par défaut, le hub **signale** sans couper (voir la ligne suivante). |
 | Source muette : que faire | `signal`, `cut` | `signal` (défaut, recommandé) : rien n'est coupé. `cut` : mh-poller coupe (API d'administration du caster, `/drop`) la session d'une source locale dont les octets reçus n'ont pas bougé depuis le délai ci-dessus, compté depuis que le hub la voit, à chaque relevé des sessions (toutes les 5 s). **Éteint** (`owner_consent_required`) tant que le hub n'est pas lancé avec `HUB_CASTER_COUPURE_AUTO=1` : coupe des flux réels, accord du propriétaire (AGENTS.md § 5). Sans la variable, mh-poller ne coupe jamais, même si `cut` est gardé en base. Jamais pour une base en quarantaine, en validation ou archivée (seulement `active` et `degraded`), ni pendant une fenêtre de maintenance en cours (`MH_MAINTENANCE_DIR` ; fichier illisible : aucune coupure ; le délai repart de zéro pendant la fenêtre, donc une source restée muette n'est coupée qu’un délai complet après sa fin), ni deux fois en moins d'une minute pour le même point de montage. Chaque coupure va au journal de modération (`caster_silent_cut`, sans compte : point de montage, session, secondes sans données, réponse du caster) et dans l'onglet « Journal ». |
+| Adresses et positions des rovers dans le journal | `off`, `24h`, `always` | `off` (défaut, recommandé) : le journal du caster ne garde rien de précis. `24h` : le caster écrit à part les adresses entières et les positions exactes, pour un dépannage, puis le réglage revient à `off`. `always` : de même, jusqu'au prochain changement, chaque ligne 30 jours au plus (voir « Journal du caster et vie privée »). Le caster l'applique dans la minute ; une valeur inconnue vaut `off`. Éteint (`caster_restart_needed`) tant que le caster n'a pas redémarré avec le caster.yaml de cette version. |
+
+## Connexions et mots de passe faux au caster
+
+Ces limites protègent le caster sans gêner un réseau mobile, où des centaines de rovers partagent une
+adresse, ni une box qui héberge plusieurs bases.
+
+| Limite livrée | Valeur | Où la changer |
+| --- | --- | --- |
+| Connexions ouvertes d'une même adresse (un /64 en IPv6) | 1 000 ; `0` : sans limite | `HUB_CASTER_MAX_PER_ADDRESS` dans `.env`, puis `docker compose up -d caster` |
+| Mots de passe faux avant d'écarter un **compte** depuis une adresse | 5 en une minute, pour 1 min, puis 2, 4… jusqu'à 1 h | `ban_failures`, `ban_window`, `ban_duration`, `ban_max_duration` de `deploy/caster/caster.yaml` |
+| Mots de passe faux avant de bannir l'**adresse entière** | 200 en une minute | `ban_address_failures` du même fichier |
+
+- Un appareil qui répète un mauvais mot de passe n'écarte que son compte : les autres appareils de la
+  même adresse restent servis.
+- Le hub et ses services (passerelle web des rovers, API d'administration, contrôle qualité, VBS) ne sont
+  ni limités ni bannis, et des places leur restent réservées quand le caster est plein : un huitième du
+  total, 2 048 au plus. Les dernières (16 au plus) ne servent qu'à l'API d'administration, que les rovers
+  de la passerelle web ne privent donc jamais. Le conteneur du caster relève lui-même les adresses du
+  réseau de Docker à chaque démarrage. La passerelle de ce réseau n'en fait pas partie : selon
+  l'installation de Docker, elle peut représenter des clients de l'extérieur.
+- **Rovers › Modération** montre qui est écarté en ce moment et permet de lever un bannissement. La liste
+  est lue dans le caster, jamais enregistrée ; la levée va au journal de modération. La page montre
+  500 lignes au plus, dont une moitié gardée aux comptes.
+- **Adresse sans limite** : « Bloquer des adresses » avec `-1` session permise. Une adresse ou un réseau
+  ainsi déclaré n'est ni limité ni banni en entier (réseau d'une entreprise, opérateur mobile). Un
+  nombre au-dessus de 0 remplace la limite d'origine pour ce réseau. `docker compose restart caster`
+  oublie aussi tous les bannissements.
+
+## Journal du caster et vie privée
+
+Le journal du caster (`docker compose logs caster`) nomme les comptes et les bases, avec l'heure. De chaque
+client il ne garde que le **réseau** (/24 en IPv4, /48 en IPv6, jamais le port), et d'un rover la position à
+**0,1° près** (environ 10 km), sans les distances aux bases, qui permettraient de la retrouver
+(`log_private: true` dans `deploy/caster/caster.yaml`). Le Hub y garde son adresse entière.
+
+- **Ce que Docker garde** : 5 fichiers de 10 Mo au plus (`x-logging` de `docker-compose.yml`). C'est une
+  limite de taille, pas de durée : sur un petit réseau, des lignes peuvent rester des mois. Recréer le
+  conteneur (`docker compose up -d --force-recreate caster`) efface tout ce journal, donc aussi les lignes plus
+  précises des versions d'avant : faites-le une fois après la mise à jour si l'image n'a pas changé d'elle-même.
+- **Garder plus** est un choix de l'administrateur, dans **Réseau › Caster** : le caster écrit alors les
+  adresses entières et les positions exactes à part, jamais dans la sortie de Docker, dans des fichiers
+  réservés à son compte. Pour les lire :
+  `docker compose exec caster sh -c 'cat /etc/rtkc/generated/journal-detaille.log*'`.
+- Le choix va au journal de modération, avec le compte. Les pages publiques « Vie privée » et « Rover »
+  l'annoncent, avec sa durée ; **dites-le aussi dans votre politique de confidentialité**.
+- **Changer de choix efface ce qui a été gardé**, même si le caster est arrêté : le Hub efface aussi les
+  fichiers.
+
+| | « Entières pendant 24 h » | « Entières, en permanence » |
+| --- | --- | --- |
+| Fin | revient tout seul à « Réduites » au bout de 24 h | reste jusqu'au prochain changement |
+| Une ligne est gardée | 24 h au plus | 27 à 28 jours |
+| Place sur le disque | 16 Mio, puis plus rien ne s'écrit | 256 Mio, puis les plus vieilles lignes partent |
+| Caster ou conteneur redémarré | effacé, un fichier neuf commence dans la minute | gardé, l'écriture continue |
+
+En permanence :
+
+- Sur un réseau très chargé, les 256 Mio peuvent se remplir avant 27 jours : les lignes durent alors moins.
+- Si le caster **et** le Hub restent arrêtés, rien ne s'efface pendant ce temps ; ce qui a dépassé la durée
+  part dès que l'un des deux redémarre.
+- **La durée suppose une horloge juste** (heure réglée par le réseau) :
+  - si l'horloge recule de plus de deux jours, l'âge des lignes n'est plus sûr : tout ce journal est effacé ;
+  - si elle recule de moins, cela peut ne pas se voir : une ligne reste alors 30 jours au plus ;
+  - si elle avance, des lignes sont effacées trop tôt ;
+  - si le serveur reste éteint et repart avec une date déjà passée, le temps de l'arrêt n'est pas compté :
+    rien ne permet de le voir, et des lignes restent d'autant plus longtemps. De même si l'horloge recule
+    un peu, plusieurs fois.
+- La sauvegarde du Hub n'emporte pas ces fichiers. Elle emporte le réglage : restaurer une base où il était
+  sur « en permanence » le rallume.
+- Avant de revenir à une version plus ancienne du Hub, choisissez « Réduites » : elle ne connaît pas ces
+  fichiers et ne les effacerait pas.
+
+## Mémoire, clients lents et liaisons perdues
+
+| Limite livrée (`deploy/caster/caster.yaml`) | Valeur | Ce qui se passe au-delà |
+| --- | --- | --- |
+| Requête entière, avant tout mot de passe (`http_request_max_size`) | 16 Kio | réponse 431 |
+| Temps pour l'envoyer (`ntripsrv_default_read_timeout`) | 30 s | connexion fermée |
+| Retard d'un client (`backlog_evbuffer`, après le tampon du système `backlog_socket`) | 16 Kio + 112 Kio | client fermé |
+| Mémoire de toutes les connexions (`connections_memory_max`) | moitié de `HUB_CASTER_MEMORY` (256 Mio) | les requêtes inachevées, puis les clients les plus en retard sont fermés ; les nouvelles connexions sont refusées tant que la place n'est pas revenue |
+| Réseau qui ne répond plus (`dead_peer_timeout`) | 2 minutes | connexion fermée |
+
+### Un appareil qui revient après une coupure
+
+`session_takeover: true` (livré) : quand un compte de rover est à son nombre de sessions permis, ou qu'un
+point de montage est déjà alimenté, le caster interroge l'ancienne connexion avant de répondre.
+
+- Elle ne répond plus pendant 4 secondes : elle est fermée (`link lost, place taken over by …` au
+  journal) et l'appareil revenu prend sa place.
+- Elle répond : elle garde sa place, et le nouvel appareil est refusé (403, ou 409 pour une base), en
+  général en moins de deux secondes. Deux appareils qui partagent un compte à une session ne se chassent
+  donc pas.
+- Une base ne reprend un point de montage qu'avec son propre mot de passe ; avec le mot de passe commun
+  (`*`), il faut aussi la même adresse.
+- Derrière le frontal TLS (port 443), le caster voit le frontal, qui répond toujours : c'est lui qui ferme
+  une liaison coupée, en 30 secondes en général, jusqu'à une minute sur un réseau mobile lent. Un appareil
+  qui revient avant est refusé, et réessaie.
+
+### À savoir
+
+- Les connexions du hub et les bases ne sont jamais fermées pour libérer de la mémoire. Quand elle est
+  presque pleine, les clients les plus en retard sont fermés et les nouveaux rovers refusés (503) ; la
+  place qui reste est gardée aux bases.
+- Ordre de grandeur : une connexion compte 8 Kio, ou 48 Kio si le caster fait lui-même le TLS. Avec
+  256 Mio, environ 30 000 rovers, ou 5 000 en TLS dans le caster. Au-delà, augmenter `HUB_CASTER_MEMORY`.
+- Un rover sans réseau pendant moins de deux minutes (tunnel, zone sans réseau) retrouve ses corrections sur
+  la même connexion, si son retard tient dans les tampons ci-dessus. La reprise peut prendre à peu près
+  autant de temps que la coupure : c'est le rythme des répétitions du système. Au-delà, sa connexion est
+  fermée. **Un rover qui n'envoie rien ne le voit pas** : il doit se reconnecter de lui-même après 30 s
+  sans données (`docs/contrat-api-rover/R11-cadences-reconnexion.md`). Par le frontal TLS (port 443), la
+  fermeture vient plus tôt, après 30 secondes en général.
+- Un rover lent (2G) qui reçoit encore ses corrections reste servi : c'est l'absence totale de réponse,
+  ou un retard qui grandit sans fin, qui ferme une connexion.
+- Le journal du caster le dit une fois par minute au plus : `connections memory over … MiB` (ou
+  `close to`), et `connections memory almost full` quand des rovers sont refusés. Si la ligne revient
+  souvent sans abus visible, augmenter `HUB_CASTER_MEMORY` dans `.env`, puis `docker compose up -d caster`.
 
 ## Variables du hub
 
@@ -134,8 +251,22 @@ Une erreur de communication ou un refus explicite du caster, même avec HTTP 200
 génération sur disque et le seul marqueur `reload-pending`. Le lot est cohérent et le
 rechargement direct reste possible. L'heure du dernier succès reste inchangée.
 Le prochain passage vérifie les quatre fichiers et retente le rechargement. Les anciennes réponses
-JSON sans champ `result` restent acceptées. L'acceptation de la demande par le caster ne confirme
-pas l'application de chaque fichier en cas de rechargement partiel.
+JSON sans champ `result` restent acceptées. Le caster nomme les fichiers qu'il n'a pas pu relire
+(`{"result": 1, "kept": ["sourcetable"]}`) : il garde les anciens, le Hub compte ce rechargement comme un
+échec, le retente chaque minute et ouvre l'alerte `caster:fichier_refuse`, close dès que tout est relu.
+Les autres fichiers, eux, sont en service : seule une action qui dépend du fichier nommé est annoncée « pas
+encore appliquée », et jamais « caster injoignable ».
+
+Les champs d'une fiche de base sont contrôlés à la saisie (100 caractères au plus, aucun caractère de
+contrôle, position en bornes). Une valeur enregistrée avant ce contrôle est corrigée dans le fichier :
+caractère de contrôle remplacé par une espace, texte coupé à 400 octets, position hors bornes écrite
+0.0000, ligne STR illisible refaite depuis la fiche. Un mot de passe que le caster ne lirait pas en clair
+est écrit sous forme d'empreinte.
+
+Au démarrage, `start_without_bad_lines: true` (livré) fait ignorer au caster les seules lignes fautives
+de ces fichiers, chacune annoncée dans son journal : les autres bases et comptes sont servis. Si une ligne
+de `source.auth` est ignorée, le mot de passe commun (`*`) est suspendu, pour ne pas ouvrir le point de
+montage de cette ligne. `caster --check` les refuse toujours.
 
 Le renommage est atomique pour chaque fichier. Un arrêt brutal entre deux renommages ou une
 lecture externe sans le verrou peut exposer deux générations différentes. Les processus du Hub

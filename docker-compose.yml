@@ -144,10 +144,10 @@ services:
       PGDATA: /var/lib/postgresql/data
       TZ: Europe/Paris
     # Réglages modestes adaptés à un Raspberry Pi.
-    # Budget des connexions, au plus fort : backoffice 16 (groupe de 12, journal, événements, passerelle
-    # des rovers, veille du DNS) + mh-poller 9 (8 et son journal) + qc 6 + ppp 6 + ssr 6 + transform 4
-    # (chacun avec son journal) + hubctl 2 + pg_dump 1 = 50. Avec les 3 réservées au superutilisateur :
-    # 53 sur 60, restent 7 places pour l'exploitant (psql) et les reconnexions.
+    # Budget des connexions, au plus fort : backoffice 17 (groupe de 12, journal, événements, passerelle
+    # des rovers, veille du DNS, relance de mh-poller) + mh-poller 9 (8 et son journal) + qc 6 + ppp 6
+    # + ssr 6 + transform 4 (chacun avec son journal) + hubctl 2 + pg_dump 1 = 51. Avec les 3 réservées
+    # au superutilisateur : 54 sur 60, restent 6 places pour l'exploitant (psql) et les reconnexions.
     # Compte refait d'après le code par « make budget-base-check ».
     command: >
       postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=4MB
@@ -176,6 +176,8 @@ services:
       VBS_ENABLE: ${VBS_ENABLE:-0}
       VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
       FRONTAL_SUBNET_PREFIX: ${FRONTAL_SUBNET_PREFIX:-172.31.254}
+      # Connexions d'une même adresse, au plus (vide : valeur de deploy/caster/caster.yaml).
+      HUB_CASTER_MAX_PER_ADDRESS: ${HUB_CASTER_MAX_PER_ADDRESS:-}
       # Copie de caster.yaml dont le hub réécrit le bloc des ports (Réseau › Réglages du caster) :
       # l'entrypoint en reprend ce seul bloc au démarrage (même fichier que HUB_CASTER_YAML du hub).
       CASTER_CONF_YAML: /etc/rtkc/caster-conf/caster.yaml
@@ -311,8 +313,13 @@ services:
     depends_on:
       db: { condition: service_healthy }
       caster: { condition: service_started }
+    # Le hub répond, et les tâches de fond (mh-poller : surveillance, alertes, collecte) ont donné signe
+    # de vie depuis moins de 5 min. Si ce signe ne peut pas s'écrire (disque en lecture seule), il ne dit
+    # rien : seule la réponse du hub compte, et l'alerte « hub:archives » le signale. Le hub relance
+    # mh-poller lui-même (c/rtkc-hub/src/poller_relance.h) ; « unhealthy » ne redémarre pas le conteneur,
+    # il se voit dans Vigie et dans « docker compose ps ».
     healthcheck:
-      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      test: ["CMD", "bash", "-c", "f=/var/lib/hub/archive/_jobs/.prive/mh-poller.vie; w=$$f; [ -e $$f ] || w=$${f%/*}; </dev/tcp/127.0.0.1/8080 && { (( $$(date +%s) - $$(stat -c %Y $$f || echo 0) < 300 )) || [ ! -w $$w ]; }"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -578,6 +585,10 @@ services:
       backoffice: { condition: service_started }
     cpus: 1
     mem_limit: 256m
+    # Client dont le réseau est coupé pendant un envoi : fermé en 25 s environ, jusqu'à une minute si sa
+    # liaison était déjà lente, au lieu d'un quart d'heure (réglage du seul réseau de ce conteneur).
+    sysctls:
+      net.ipv4.tcp_retries2: "6"
     restart: unless-stopped
     logging: *logging
 
@@ -613,6 +624,12 @@ services:
       - ./backups:/backups
       - ./deploy/backup.sh:/usr/local/bin/hub-backup:ro
     entrypoint: ["/bin/sh", "/usr/local/bin/hub-backup"]
+    # Copie en échec, ou absente depuis plus de 26 h : « unhealthy », donc alerte host:container:backup.
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/usr/local/bin/hub-backup", "sante"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
     depends_on:
       db: { condition: service_healthy }
     restart: unless-stopped

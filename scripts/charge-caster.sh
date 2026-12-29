@@ -7,6 +7,8 @@
 #
 #   ./scripts/charge-caster.sh                        # paliers de deploy/demo/flotte-charge-caster.toml
 #   FLOTTE=autre.toml ./scripts/charge-caster.sh      # autre fichier de flotte (même port 12201)
+#   GRILLE=france FLOTTE=deploy/demo/flotte-tous-metiers.toml ./scripts/charge-caster.sh
+#                                                     # 36 bases sur toute la France, tous les métiers
 #
 # Prérequis : dépendances du caster (voir CI « Caster C »), `cargo build --release --bin gnss-sim`
 # (ou GNSS_SIM=chemin), `ulimit -n` ≥ 10 100 pour 10 000 rovers. Sort avec le code de la flotte
@@ -29,9 +31,14 @@ CASTER_BIN="$("$ROOT/scripts/caster-c23.sh")"  # caster C23 de la copie épingl�
 cp "$ROOT/deploy/caster/sourcetable.header" "$W/gen/sourcetable.dat"
 : > "$W/gen/source.auth"
 BASES=()
-for i in 1 2 3; do
-  for j in 1 2 3; do
-    lat=$(echo "43.70 43.95 44.20" | cut -d' ' -f$i); lon=$(echo "4.45 4.80 5.15" | cut -d' ' -f$j)
+case "${GRILLE:-avignon}" in
+  avignon) LATS=(43.70 43.95 44.20); LONS=(4.45 4.80 5.15) ;;
+  france) LATS=(42.90 44.30 45.70 47.10 48.50 49.90); LONS=(-4.00 -1.90 0.20 2.30 4.40 6.50) ;;
+  *) echo "GRILLE : avignon ou france" >&2; exit 2 ;;
+esac
+for i in $(seq 1 ${#LATS[@]}); do
+  for j in $(seq 1 ${#LONS[@]}); do
+    lat=${LATS[$((i - 1))]}; lon=${LONS[$((j - 1))]}
     m="BASE$i$j"; BASES+=("$m $lat $lon")
     echo "STR;$m;Charge;RTCM3;1005(10),1006(10),1033(10),1077(1),1087(1),1097(1),1127(1),1230(10);2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;$lat;$lon;0;0;gnss-sim;none;N;N;9600;" >> "$W/gen/sourcetable.dat"
     echo "$m:$m:pw-$m" >> "$W/gen/source.auth"
@@ -61,7 +68,7 @@ for b in "${BASES[@]}"; do
 done
 sleep 3
 n=$(curl -s --max-time 3 "http://127.0.0.1:$PORT/" -H 'Ntrip-Version: Ntrip/2.0' | grep -c '^STR;BASE' || true)
-[ "$n" = 9 ] || { echo "seulement $n bases en ligne sur le caster" >&2; exit 1; }
+[ "$n" = "${#BASES[@]}" ] || { echo "seulement $n bases en ligne sur le caster" >&2; exit 1; }
 python3 -I "$ROOT/scripts/charge-caster-releve.py" "$W/releve.csv" "$CP" "$PORT" 2> "$W/releve.err" & PIDS+=($!)
 
 echo "== flotte ($FLOTTE), dossier $W"

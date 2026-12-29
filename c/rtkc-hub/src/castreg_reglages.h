@@ -25,6 +25,12 @@
  *                    qui n'a rien envoyé depuis ce délai. « cut » n'est permis que si le hub est
  *                    lancé avec HUB_CASTER_COUPURE_AUTO=1 (accord du propriétaire : coupe des flux
  *                    réels) ; sans elle, mh-poller ne coupe jamais, quel que soit le réglage.
+ *   log_detail       « off » (défaut), « 24h » ou « always » : le caster écrit à part l'adresse entière et la
+ *                    position exacte des rovers (caster/docs/contrats/journaux.md § 4 ter). « 24h », pour un
+ *                    dépannage, est gardé comme une date de fin (« log_detail_until ») ; « always »
+ *                    (« log_detail ») reste jusqu'à ce que l'administrateur change, chaque ligne 30 jours au
+ *                    plus. Changer de choix efface ce qui a été gardé. Valeur inconnue (hub plus récent) :
+ *                    « off ».
  * Gardés en base dans settings, clé « caster:reglages » (objet JSON, champs absents = défaut).
  */
 #ifndef MH_CASTREG_REGLAGES_H
@@ -39,6 +45,18 @@
 
 #define MH_CASTREG_CLE "caster:reglages"
 #define MH_CASTREG_CLE_RECHARGE "caster:dernier_rechargement"
+#define MH_DETAIL_PERMANENT_NOM "always"
+/* Une ligne si le journal détaillé est allumé : MH_DETAIL_PERMANENT_NOM, ou la date de fin des 24 h. Une
+ * date passée, ou à plus de 24 h 05 (valeur écrite à la main), ne l'allume pas : cinq minutes sont admises
+ * entre l'horloge du hub, qui écrit la date, et celle de la base, qui la compare. */
+#define MH_CASTREG_DETAIL_SQL                                                                                          \
+	"SELECT COALESCE(value->>'log_detail', value->>'log_detail_until')"                                            \
+	" FROM settings, (SELECT now() AT TIME ZONE 'UTC' AS t) h"                                                     \
+	" WHERE key = 'caster:reglages' AND CASE WHEN value->'log_detail' IS NOT NULL"                                 \
+	" THEN value->'log_detail' = '\"" MH_DETAIL_PERMANENT_NOM "\"'"                                                \
+	" ELSE (value->>'log_detail_until') COLLATE \"C\""                                                             \
+	" BETWEEN to_char(t, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"                                                     \
+	" AND to_char(t + interval '24 hours 5 minutes', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') END"
 /* Balises du bloc géré par le hub dans caster.yaml (lignes entières, blancs de fin permis). */
 #define MH_CASTREG_DEBUT "# début : géré par le hub"
 #define MH_CASTREG_FIN "# fin : géré par le hub"
@@ -47,6 +65,7 @@ typedef enum { MH_PORTS_INCONNU = -1, MH_PORTS_2101 = 0, MH_PORTS_443, MH_PORTS_
 typedef enum { MH_MDP_DEFAUT = -1, MH_MDP_JAMAIS = 0, MH_MDP_PROGRESSIF, MH_MDP_15MIN_10 } mh_mdp;
 typedef enum { MH_MFA_DEFAUT = -1, MH_MFA_PERMIS = 0, MH_MFA_OPERATEURS } mh_mfa;
 typedef enum { MH_MUETTE_SIGNALER = 0, MH_MUETTE_COUPER } mh_muette_action;
+typedef enum { MH_DETAIL_ETEINT = 0, MH_DETAIL_24H, MH_DETAIL_PERMANENT } mh_detail;
 
 /* Valeurs gardées en base (absentes : -1 ou 0). */
 typedef struct {
@@ -55,11 +74,13 @@ typedef struct {
 	int muette_s;         /* 30 ou 60 ; 0 : variable ALERT_SILENT_AFTER_S */
 	mh_muette_action muette_action;
 	char ports_ecrit[32]; /* date du dernier bloc écrit dans caster.yaml, ou "" */
+	mh_detail detail;     /* journal détaillé ; 24 h : seulement jusqu'à detail_fin (MH_CASTREG_DETAIL_SQL) */
+	char detail_fin[32];  /* fin des 24 h, ou "" */
 } mh_castreg_reglages;
 
 /* Changements demandés par PUT /api/v1/caster/settings (champ absent : rien à changer). */
 typedef struct {
-	bool a_ports, a_certificat, a_versions, a_mdp, a_mfa, a_muette, a_action;
+	bool a_ports, a_certificat, a_versions, a_mdp, a_mfa, a_muette, a_action, a_detail;
 	mh_ports ports;
 	bool certificat_auto;
 	bool versions_toutes;
@@ -67,6 +88,7 @@ typedef struct {
 	mh_mfa mfa;
 	int muette_s;
 	mh_muette_action action;
+	mh_detail detail;
 } mh_castreg_changement;
 
 /* Noms des valeurs dans l'API (« both », « never »…), ou nullptr. */
@@ -74,6 +96,7 @@ const char *mh_castreg_ports_nom(mh_ports p);
 const char *mh_castreg_mdp_nom(mh_mdp m);
 const char *mh_castreg_mfa_nom(mh_mfa m);
 const char *mh_castreg_action_nom(mh_muette_action a);
+const char *mh_castreg_detail_nom(mh_detail d);
 
 /* Valeur gardée (texte JSON de settings.value). Faux si le texte n'est pas un objet JSON ; un
  * champ inconnu ou une valeur hors liste est ignoré (valeur par défaut). */

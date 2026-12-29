@@ -82,6 +82,18 @@ class EcartsC(unittest.TestCase):
             self.assertEqual(banc.ecart_c_champs(r, req, self.rg), [], req)
             self.assertIn('caster_reloaded', r['corps'])
 
+    def test_requete_brute(self):
+        for brut in ('GET /health HTTP/1.0\r\n\r\n', 'GET http://127.0.0.1/health HTTP/1.1\r\nHost: x\r\n\r\n',
+                     'GET /health HTTP/1.1\nHost: x\n\n'):
+            r = rep(poller=True, db=True)
+            self.assertEqual(len(banc.ecart_c_champs(r, {'brut': brut}, self.rg)), 1, brut)
+            self.assertEqual(r['corps'], {'db': True})
+        r = rep(poller=False)  # tâches de fond arrêtées : reste un écart
+        self.assertEqual(banc.ecart_c_champs(r, {'chemin': '/health'}, self.rg), [])
+        for brut in ('POST /health HTTP/1.1\r\n\r\n', 'GET /autre HTTP/1.1\r\n\r\n', 'illisible'):
+            r = rep(poller=True)
+            self.assertEqual(banc.ecart_c_champs(r, {'brut': brut}, self.rg), [], brut)
+
     def test_autre_champ_garde(self):
         r = rep(caster_reloaded=True, caster_error='x')
         banc.ecart_c_champs(r, CRED, self.rg)
@@ -1015,6 +1027,30 @@ class BaseIA(unittest.TestCase):
         lignes = {'ai_requests': [self.ligne(id=2, status='done', answer='', error=None, provider='x')]}
         self.assertEqual(banc.ecart_c_valeurs_base(rg, lignes), (lignes, []))
         self.assertEqual(banc.ecart_c_colonnes_ajoutees(rg, lignes), (lignes, []))
+
+
+class JetonsRapides(unittest.TestCase):
+    """Empreinte rapide des jetons de Station : forme exacte et nombre déclaré, rien d'autre n'est mis de côté."""
+    RUST = '$argon2id$v=19$m=19456,t=2,p=1$<sel>$<empreinte>'
+    C = RUST.replace('p=1$', 'p=1,data=' + 'aB3+/' * 8 + 'xyz$')
+
+    def passer(self, valeurs, nom='firmwares_fermes'):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), nom)
+        base = {'station_tokens': [json.dumps({'mountpoint': f'M{i}', 'secret_hash': v}, sort_keys=True) for i, v in enumerate(valeurs)]}
+        out, fautes = banc.ecart_c_jetons_rapides(rg, base)
+        return [json.loads(x)['secret_hash'] for x in out['station_tokens']], len(fautes)
+
+    def test_forme_et_nombre(self):
+        self.assertEqual(self.passer([self.C]), ([self.RUST], 0))
+        self.assertEqual(self.passer([self.C, 'x']), ([self.RUST, 'x'], 0))
+        self.assertEqual(self.passer([]), ([], 1))
+        self.assertEqual(self.passer([self.RUST]), ([self.RUST], 1))
+        self.assertEqual(self.passer([self.C, self.C]), ([self.RUST] * 2, 1))
+        for faux in (self.C.replace('xyz$', 'xy$'), self.C.replace('t=2', 't=1'), self.C.replace('data', 'keyid'), self.C + '$', None):
+            self.assertEqual(self.passer([faux]), ([faux], 1), faux)
+
+    def test_scenarios_nommes_seulement(self):
+        self.assertEqual(self.passer([self.C], 'aide'), ([self.C], 0))
 
 
 class PropositionsIA(unittest.TestCase):

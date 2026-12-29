@@ -129,7 +129,9 @@ fallu reproduire :
 - un rôle écrit `{"admin": null}` est accepté comme `"admin"` (forme d'énumération de serde) ;
 - un champ `nbf` vide (`[]` ou `{}`) est accepté, mais non vide il fait **refuser** le jeton (le
   lecteur serde perd sa place dans le texte) ;
-- `aud` et `iss` sont lus avec une limite de 126 niveaux d'imbrication ;
+- `iss` et les champs inconnus de l'en-tête sont lus avec une limite de 126 niveaux d'imbrication ;
+- depuis jsonwebtoken 12, `aud` illisible (nombre, objet…), une extension `crit` inconnue et une clé
+  vide font refuser le jeton ;
 - dans une chaîne PHC, un paramètre en double (`m=8,m=16`) est permis et **le dernier gagne** ;
 - `str::trim()` de Rust retire 25 sortes de blancs Unicode, pas seulement les espaces ASCII.
 
@@ -200,8 +202,8 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 
 | Famille | Rust | C | Pourquoi c'est sans risque |
 |---|---|---|---|
-| Revendications ou en-tête JWT en **tableau** au lieu d'un objet | accepte | refuse | le hub n'émet que des objets |
-| En-tête JWT avec une clé `jwk` | accepte si la clé est bien formée | refuse | le hub n'émet jamais de `jwk` |
+| Revendications JWT en **tableau** au lieu d'un objet | accepte | refuse | le hub n'émet que des objets |
+| En-tête JWT avec une clé `jwk` | accepte tout objet lisible, même vide (depuis jsonwebtoken 12) | refuse | le hub n'émet jamais de `jwk` |
 | Clé **inconnue** en double dans un JSON | accepte | refuse | doublons interdits par jansson |
 | UTF-8 invalide ou surrogat isolé dans une chaîne **ignorée** | accepte | refuse | jansson valide toutes les chaînes |
 | Nombre hors limites dans un champ **ignoré** (`1e400`, 30 chiffres) | accepte | refuse | jansson refuse le nombre |
@@ -220,10 +222,12 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 | Mot de passe généré du compte « admin » au premier démarrage | affiché sur la sortie d'erreur (journal du conteneur) | fichier privé 0600, effacé à la première connexion ; jamais dans le journal | audit de conservation, G3, décision D5 du 08/12/2026 |
 | Identifiants dans les journaux et les alertes | adresse IP entière, nom du compte, texte tapé dans le champ « identifiant » | adresse abrégée (`198.51.100.x`, `2001:db8:1234::x`), « compte n° N », « compte inconnu » ; l'adresse entière reste dans les tables affichées par le back-office | audit de conservation, G2 et M8, décision D4 du 08/12/2026 |
 | Lien « mot de passe oublié » sans `HUB_PUBLIC_URL` | l'en-tête `Host` est recopié | adresse reconstruite à partir du nom et du port validés, en minuscules ; autre forme : aucun lien, même réponse | plus strict ; `make essai-lien-mot-de-passe` |
+| `SMTP_URL` avec un mot de passe, serveur non local, sans `tls=` ou avec `tls=opportunistic` | chiffrement selon `tls=` | STARTTLS exigé, sinon rien n'est envoyé ; `tls=none` (refusé par le Rust) demande le clair ; alerte au démarrage ; raison d'un échec TLS au journal | plus strict ; `make essai-smtp-tls`. Les scénarios du banc emploient 127.0.0.1, sans écart |
 | Liens « mot de passe oublié » en cours quand le mot de passe ou l'adresse de courriel du compte change, ou quand le compte est désactivé | gardés jusqu'à 30 minutes (inutilisables pendant la désactivation seulement) | annulés, même si la demande croise un changement d'adresse ou une désactivation | plus strict ; même essai |
 | Canal d'alerte en panne (webhook, Telegram, courriel) | les alertes suivantes attendent, sur tous les canaux, qu'il revienne ; mémoire des envois perdue au redémarrage | chaque canal avance seul (`src/notify.c`) ; envois partiels inscrits dans `settings` (`alertes:canaux_servis`), ligne retirée dès que tous les canaux sont servis ; arriéré (plus de 2 min) rendu à raison de 3 messages par tour ; un tour commence au plus toutes les 10 s, un tour long n'est pas rattrapé en rafale (le Rust le rattrape) ; l'administrateur passe avant les propriétaires | défaut du Rust ; mêmes messages quand tout marche ; `make essai-alertes-canaux` |
 | Journal des erreurs en base après une coupure de PostgreSQL | un message émis pendant la coupure est perdu | la connexion se rouvre (jusqu'à 30 s entre deux essais) et les messages en attente, 1 000 au plus, sont écrits au retour, à l'heure de leur écriture ; ouverture abandonnée après 5 s sans réponse | `src/journal.c` ; `make essai-journal-reprise` |
 | Arrêt demandé alors que PostgreSQL ne répond plus | attend sans limite de durée | arrêt forcé, dit au journal : `mh-poller` 30 s après son signal, le hub 50 s après le sien ; code de sortie 1 | `src/arret.h`, `stop_grace_period` de 60 s dans `docker-compose.yml` ; `make essai-arret-base-muette` |
+| Tâches de fond qui s'arrêtent ou se bloquent | dans le back-office, sans relance | `mh-backoffice` relance `mh-poller` (1 s, puis le double, 5 min au plus) s'il s'arrête, ou s'il ne donne plus signe de vie depuis 2 min alors que PostgreSQL répond ; signe de vie qui ne peut pas s'écrire : aucun jugement, alerte `hub:archives` ; alerte critique `hub:poller`, envoyée même sans `mh-poller` ; `"poller"` dans `/health` et `background_tasks` dans `GET /host?detail=c` ; `mh-poller` meurt avec le hub qui l'a lancé, et un verrou interdit d'en avoir deux | `src/poller_relance.c`, `src/poller_vie.h` ; `make essai-poller-relance` |
 | Passerelle WebSocket des rovers : rover qui ne lit plus | attendu sans limite de durée, place gardée | coupé après 30 s sans que le noyau prenne un octet de plus, ou dès que la file de sortie dépasserait 256 Kio (PONG et événements compris) ; la lecture du caster est suspendue avant, à 224 Kio. Limites du délai de 30 s : il ne part qu'une fois les tampons du noyau pleins (un client qui ne lit pas un flux à très faible débit garde sa place bien plus longtemps, mémoire bornée) ; un rover qui lit à quelques ko/s un flux plus rapide que lui peut être coupé | borne mémoire et places de session ; `src/rover_ws.c` ; `make essai-rover-ws-limites` |
 | Silence du flux rover | attente relancée par les contrôles périodiques | fermeture 1011 après 30 s sans données hors pause de lecture | R05 et R11, essai des limites de la passerelle |
 | Alertes de base du rover | reprise des alertes précédentes | état courant remis à zéro après reconnexion ou resynchronisation, historique gardé | un ancien événement livré tardivement peut encore être affiché |
@@ -272,8 +276,8 @@ Le plan ci-dessus a été suivi ; ces points ont changé en le réalisant :
   requête libéré d'un bloc, tampons `mh_buf` bornés à erreur collante) et ASan/LSan tournent sur
   tout le banc. À reconsidérer si les routes deviennent plus complexes.
 - **PR #283** (étape 2, suite) : `mh-poller` est un programme à part, lancé par mh-backoffice
-  (`posix_spawn`, chemin `MH_POLLER`) après la première génération des fichiers du caster, arrêté
-  par SIGTERM à la fin ; les deux programmes partagent l'état « rechargement du caster en attente »
+  (`posix_spawn`, chemin `MH_POLLER`) après la première génération des fichiers du caster, relancé
+  s'il s'arrête ou se bloque (`src/poller_relance.c`), arrêté par SIGTERM à la fin ; les deux programmes partagent l'état « rechargement du caster en attente »
   par un fichier du dossier du caster, sous verrou fcntl (le Rust : un `AtomicBool` et un mutex
   dans un seul processus). **LISTEN/NOTIFY** remplace bien le canal `tokio::broadcast` : la
   connexion LISTEN est surveillée par la boucle libevent du fil réseau (`PQsocket`), qui écrit les

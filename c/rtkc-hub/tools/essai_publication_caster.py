@@ -6,12 +6,14 @@ import argparse
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import essai_premier_mdp as socle  # noqa: E402
 from essai_journaux_d4 import requete  # noqa: E402
 from essai_moderation_caster import ADMIN, connexion, faux_caster  # noqa: E402
+from essai_vigie_ui import brut  # noqa: E402  (requête brute : statut, en-têtes, corps)
 
 NOMS = ('sourcetable.dat', 'source.auth', 'blocklist', 'rover.auth')
 
@@ -22,7 +24,7 @@ def verifier(ok, quoi):
     print('ok  ', quoi)
 
 
-def essai(h, racine, url):
+def essai(h, racine, url, fc):
     gen = racine / 'hub' / 'caster'
     prive = racine / 'prive'
     marqueur = prive / 'reload-pending'
@@ -60,6 +62,24 @@ def essai(h, racine, url):
                     {'mountpoint': 'B1', 'identifier': 'Base 1', 'country': 'FRA',
                      'lat': 45.0, 'lon': 3.0, 'state': 'active'}, jeton=jeton)
     verifier(st in (200, 201), 'création de B1')
+    # Chaque champ d'une fiche va dans la table des bases : une valeur que le caster ne lirait pas est refusée.
+    fiche = "SELECT identifier, country, network, lat, lon FROM bases WHERE mountpoint='B1'"
+    saine, nb = sql(fiche), appels()
+    for corps in ({'identifier': 'Ferme\x01'}, {'identifier': 'Ferme\x7f'}, {'country': 'F\bA'}, {'network': 'a\nb'},
+                  {'identifier': 'n' * 101}, {'lat': 90.1}, {'lat': 1e300}, {'lon': -180.5}, {'identifier': 'Bon', 'lon': 1e70}):
+        st, _ = requete(h.port, 'PATCH', '/api/v1/bases/B1', corps, jeton=jeton)
+        st2, _ = requete(h.port, 'POST', '/api/v1/bases', {'mountpoint': 'B2', **corps}, jeton=jeton)
+        verifier((st, st2) == (400, 400), f'fiche refusée à la modification et à la création : {ascii(corps)[:40]}')
+    verifier(sql(fiche) == saine and sql('SELECT count(*) FROM bases') == '1' and appels() == nb,
+             'aucune valeur refusée enregistrée')
+    st, _ = requete(h.port, 'PATCH', '/api/v1/bases/B1', {'identifier': 'Été « 1 »', 'lat': -90, 'lon': 180}, jeton=jeton)
+    verifier(st == 200, 'accents et bornes exactes acceptés')
+    # Valeurs déjà enregistrées avant ce contrôle : neutralisées dans le fichier.
+    sql("UPDATE bases SET identifier = 'Base' || chr(1) || '1', lat = 1e300, lon = 3 WHERE mountpoint = 'B1'")
+    st, _ = recharger()
+    verifier(st == 200 and ligne_b1(fichiers()).startswith(b'STR;B1;Base 1;')
+             and b';0.0000;3.0000;' in ligne_b1(fichiers()), 'ancienne fiche fautive : ligne lisible par le caster')
+    sql("UPDATE bases SET identifier = 'Base 1', lat = 45 WHERE mountpoint = 'B1'")
     st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': ['B1']}, jeton=jeton)
     avant = fichiers()
     verifier(st == 200 and doc['caster_reloaded'] and b'no-near' in ligne_b1(avant)
@@ -122,6 +142,21 @@ def essai(h, racine, url):
     verifier(all(apres[n][1] != avant[n][1] for n in NOMS) and propre()
              and b'no-near' not in ligne_b1(apres) and b'public:*\n' in apres['rover.auth'][1],
              'quatre nouveaux contenus cohérents en attente de reprise')
+    retour.write_text('{"result":1,"kept":["sourcetable","rover_auth"]}')
+    for demande in (sans_regenerer, recharger):
+        st, doc = demande()
+        verifier(st == 502 and '(sourcetable.dat), comptes des rovers (rover.auth)' in str(doc) and marqueur.is_file()
+                 and doc['code'] == 'caster_refused' and 'injoignable' not in doc['error']
+                 and heure() == date and fichiers() == apres, 'fichiers gardés par le caster : nommés, rechargement toujours dû')
+    st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': []}, jeton=jeton)
+    verifier(st == 200 and doc['caster_reloaded'] is False and 'rover.auth' in doc['caster_error'],
+             'réglage enregistré, mais jamais annoncé comme pris en compte')
+    # Refus d'un autre fichier : ce réglage-là est bien en service.
+    retour.write_text('{"result":1,"kept":["blocklist"]}')
+    st, doc = requete(h.port, 'PUT', '/api/v1/rover-access', {'reserved': []}, jeton=jeton)
+    verifier(st == 200 and doc['caster_reloaded'] is True and 'caster_error' not in doc and marqueur.is_file(),
+             'autre fichier refusé : comptes des rovers annoncés en service, rechargement toujours dû')
+    nb += 4
     retour.write_text('{"result":"inconnu"}')
     st, _ = recharger()
     verifier(st == 502 and marqueur.is_file() and heure() == date and fichiers() == apres,
@@ -256,6 +291,107 @@ def essai(h, racine, url):
     verifier(st == 200 and presents() == intacts | {'caster.yaml'}
              and (gen / 'caster.yaml').read_bytes() == b'ports: 2102\n' + balises,
              'caster.yaml revenu : le secours devenu inutile est retiré, caster.yaml intact')
+
+    # Journal détaillé du caster : demandé jusqu'à une date ; passée, le bloc est vidé et le caster, rechargé,
+    # efface ce journal.
+    livre = (Path(__file__).resolve().parents[3] / 'deploy/caster/caster.yaml').read_bytes()
+    fin = '# fin : bloc du journal détaillé géré par le hub\n'.encode()
+    allume = livre.replace(fin, b'log_detail_file:  journal-detaille.log\n' + fin)
+    verifier(livre.count(fin) == 1, 'caster.yaml livré : la place du journal détaillé y est, vide')
+
+    def servi(delai):
+        sql("INSERT INTO settings (key, value) VALUES ('caster:reglages', jsonb_build_object('log_detail_until', to_char("
+            f"now() AT TIME ZONE 'UTC' + interval '{delai}', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')))"
+            " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+        nb = appels()
+        st, _ = recharger()
+        return st == 200 and appels() == nb + 1 and (gen / 'caster.yaml').read_bytes()
+
+    st, _ = requete(h.port, 'PUT', '/api/v1/public-pages/settings', {'pages_publiques.vie_privee': True, 'pages_publiques.rover': True}, jeton=jeton)
+    verifier(st == 200, 'pages « Vie privée » et « Rover » allumées')
+
+    def annonce():
+        st, _, corps = brut(h.port, 'GET', '/vie-privee')
+        st2, _, corps2 = brut(h.port, 'GET', '/rover')
+        dit = {st == 200 and 'Journal de dépannage' in corps.decode(), st2 == 200 and 'Dépannage en cours' in corps2.decode()}
+        verifier((st, st2) == (200, 200) and len(dit) == 1, 'les deux pages disent la même chose')
+        return dit.pop()
+
+    def choisir(valeur):
+        st, _ = requete(h.port, 'PUT', '/api/v1/caster/settings', {'log_detail': valeur}, jeton=jeton)
+        return st == 200
+
+    (gen / 'caster.yaml').write_bytes(livre)
+    verifier(not annonce(), 'éteint : la page publique n\'annonce aucun journal de dépannage')
+    verifier(choisir('24h') and annonce(), 'choisi dans Vigie : la page publique le dit aussitôt')
+    st, _ = recharger()
+    verifier(st == 200 and (gen / 'caster.yaml').read_bytes() == allume, 'choisi dans Vigie : écrit pour le caster')
+    verifier(choisir('off') and not annonce(), 'éteint dans Vigie : la page publique ne l\'annonce plus')
+    verifier(servi('1 hour') == allume, 'journal détaillé demandé : écrit pour le caster, le reste à l\'octet près')
+    verifier(servi('-1 second') == livre, 'fin passée : retiré')
+    verifier(servi('30 days') == livre, 'plus de 24 h : jamais allumé')
+    verifier(servi('24 hours') == allume, 'encore demandé : écrit')
+    verifier(servi('24 hours 10 minutes') == livre, 'à plus de 24 h 05 : jamais allumé')
+    verifier(servi('24 hours 4 minutes') == allume, 'horloge du hub en avance de moins de 5 minutes : écrit')
+    sql("UPDATE settings SET value = '{\"log_detail_until\": 5}' WHERE key = 'caster:reglages'")
+    st, _ = recharger()
+    verifier(st == 200 and (gen / 'caster.yaml').read_bytes() == livre, 'réglage illisible : éteint')
+
+    # En permanence : reste jusqu'au choix suivant. Le hub efface lui-même les fichiers que le réglage ne
+    # permet pas, aussitôt et sans attendre le caster (ici un faux : il n'efface rien).
+    permanent = livre.replace(fin, b'log_detail_file:  journal-detaille.log\nlog_detail_keep:  true\n' + fin)
+
+    def date(jours):
+        return time.strftime('journal-detaille.log.%Y%m%dT%H%M%SZ', time.gmtime(time.time() + 86400 * jours))
+
+    def poser(*noms):
+        for nom in noms:
+            (gen / nom).write_text('position exacte\n')
+
+    def restes():
+        return sorted(p.name for p in gen.glob('journal-detaille.log*'))
+
+    def en_service():
+        return (gen / 'caster.yaml').read_bytes()
+
+    def dit(page):
+        return brut(h.port, 'GET', page)[2].decode()
+
+    recent, vieux = [date(-1), date(-27)], [date(-28.1), date(-31), date(-400)]
+    poser('journal-detaille.log', *recent, *vieux)
+    nb = appels()
+    verifier(choisir('always') and en_service() == permanent and appels() == nb + 1,
+             'en permanence : écrit et rechargé aussitôt')
+    verifier(restes() == sorted(recent), f'en permanence : ne restent que les fichiers ouverts il y a moins de 28 jours : {restes()}')
+    verifier('30 jours au plus, puis effacées' in dit('/vie-privee') and '30 jours au plus, puis les efface' in dit('/rover'),
+             'en permanence : les deux pages publiques donnent la durée')
+    verifier('30 days at most, then erased' in dit('/vie-privee?lang=en') and '30 days at most, then erases' in dit('/rover?lang=en'),
+             'et en anglais')
+    nb = appels()
+    verifier(choisir('always') and appels() == nb and restes() == sorted(recent), 'même choix : rien ne bouge')
+    poser(date(5))
+    verifier(recharger()[0] == 200 and en_service() == permanent and restes() == [],
+             "un fichier daté du futur (l'horloge a reculé) : tous les âges sont faux, tout est effacé")
+    poser(*recent)
+    verifier(choisir('24h') and en_service() == allume and restes() == [], 'de la permanence aux 24 h : tout est effacé')
+    poser('journal-detaille.log')
+    verifier(choisir('always') and en_service() == permanent and restes() == [], 'des 24 h à la permanence : de même')
+    poser(*recent)
+    sql("UPDATE settings SET value = '{\"log_detail\": \"7d\"}' WHERE key = 'caster:reglages'")
+    st, _ = recharger()
+    verifier(st == 200 and en_service() == livre and restes() == [], 'valeur inconnue en base : « Réduites »')
+    a_la_main = livre.replace(fin, b'log_level: DEBUG\n' + fin)
+    (gen / 'caster.yaml').write_bytes(a_la_main)
+    verifier(servi('1 hour') == a_la_main and 'bloc du journal détaillé absent ou modifié à la main' in h.texte(),
+             'bloc modifié à la main : laissé, et dit')
+    (gen / 'caster.yaml').write_bytes(livre)
+    verifier(choisir('always') and en_service() == permanent, 'en permanence, avant l\'arrêt du caster')
+    poser(*recent)
+    fc.terminate()
+    fc.wait(timeout=10)
+    verifier(choisir('off') and en_service() == livre and restes() == [], 'éteint, caster arrêté : tout est effacé aussitôt')
+    verifier('30 jours au plus' not in dit('/vie-privee') and '30 jours au plus' not in dit('/rover'),
+             'éteint : plus rien d\'annoncé')
     (gen / 'caster.yaml').unlink()
 
 
@@ -273,7 +409,7 @@ def main():
             h = socle.Hub(binaire, url, 'publication', racine / 'hub',
                           {'ADMIN_PASSWORD': ADMIN, 'CASTER_ADM_PORT': str(port), 'MH_RUN_DIR': str(racine / 'prive')})
             try:
-                essai(h, racine, url)
+                essai(h, racine, url, fc)
             finally:
                 code = h.arreter()
             verifier(code == 0, 'arrêt propre du hub')

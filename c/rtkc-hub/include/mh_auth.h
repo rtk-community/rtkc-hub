@@ -79,8 +79,9 @@ NODISCARD char *mh_jwt_issue(const char *secret, size_t secret_len, int64_t sub,
 NODISCARD char *mh_jwt_issue_sid(const char *secret, size_t secret_len, int64_t sub, const char *name,
 		       size_t name_len, mh_role role, uint64_t exp, bool has_gen, int64_t gen, const char *sid);
 
-/* Comme auth::check_token (jsonwebtoken 9, Validation::default : HS256 seul, « exp » exigé,
- * 60 s de tolérance, « aud » refusé), avec l'heure `now` donnée par l'appelant.
+/* Comme auth::check_token (jsonwebtoken 12, Validation::default : HS256 seul, « exp » exigé,
+ * 60 s de tolérance, « aud », extensions « crit » inconnues et clé vide refusés), avec l'heure
+ * `now` donnée par l'appelant.
  * Vrai et `out` rempli si le jeton est accepté (libérer ensuite avec mh_claims_free). */
 NODISCARD bool mh_jwt_check(const char *secret, size_t secret_len, const char *tok, size_t tok_len,
 		  uint64_t now, mh_claims *out);

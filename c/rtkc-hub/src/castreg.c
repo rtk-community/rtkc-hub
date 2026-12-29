@@ -215,6 +215,19 @@ static int reglages_modifiables(const mh_castreg_entree *e, json_t *liste, json_
 			     e->reg.muette_action == MH_MUETTE_COUPER ? "setting" : "default", "editable", 1, "reason",
 			     "applies", "poller_5s", "choices", c)))
 		return -1;
+	/* Journal détaillé du caster : adresses entières et positions exactes des rovers. */
+	const char *rd = e->detail_permis ? nullptr : "caster_restart_needed";
+	if (!(c = json_array()) || choix(c, json_string("off"), true, nullptr) ||
+	    choix(c, json_string("24h"), e->detail_permis, rd) ||
+	    choix(c, json_string(MH_DETAIL_PERMANENT_NOM), e->detail_permis, rd))
+		goto mauvais;
+	if (ranger(liste, diff, appl,
+		   json_pack("{s:s, s:s, s:s, s:s, s:s, s:b, s:n, s:s, s:o, s:o}", "key", "log_detail", "tab", "acces",
+			     "current", mh_castreg_detail_nom(e->detail), "recommended", "off", "source",
+			     e->detail != MH_DETAIL_ETEINT ? "setting" : "default", "editable", 1, "reason", "applies",
+			     "poller_minute", "choices", c, "until",
+			     e->detail == MH_DETAIL_24H ? json_string(e->reg.detail_fin) : json_null())))
+		return -1;
 	return 0;
 mauvais:
 	json_decref(c);

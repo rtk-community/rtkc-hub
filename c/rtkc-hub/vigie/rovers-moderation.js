@@ -3,6 +3,7 @@
 //   GET /api/v1/moderation/flags?open=true&limit=200 (ou sans open : tous)   signalements
 //   POST /api/v1/moderation/flags/{id}/ack                                    acquitter (opérateur)
 //   GET/POST /api/v1/moderation/blocks, DELETE /api/v1/moderation/blocks/{id} blocages d'adresses
+//   GET /api/v1/moderation/bans, POST /api/v1/moderation/bans/{id}/lift       bannissements du caster
 //   GET /api/v1/moderation/journal?limit=200                                  journal de modération
 //   POST /api/v1/rovers/{id}/drop                                             couper une session
 //   GET /api/v1/rovers, /api/v1/rovers/motion                                 zone, milieu et type
@@ -13,6 +14,7 @@
   "use strict";
   var L = VR.L, esc = VR.esc;
   var st = { tous: false, milieu: "", type: "", zone: ["", "", ""], ordreMil: [], ordreType: [], chemins: [], lignes: [], blocs: [], regles: [], message: null, role: "" };
+  var SANS_LIMITE = 2147483647; // quota d'une adresse sans limite, tapé « -1 » dans la page
   // Contrôles du hub (rovers.c, poller.c) : chacun peut être coupé par un opérateur (GET et PUT
   // /api/v1/moderation/controls, propres au hub C ; allumés par défaut) ; aucun ne coupe un rover.
   var REGLES = [
@@ -25,7 +27,8 @@
     ["sessions_multiples", "Trop de sessions depuis une adresse", "Too many sessions from one address", "signalé au-delà du nombre réglé sur le hub", "flagged beyond the number set on the hub"],
     ["reconnexions", "Reconnexions en boucle", "Reconnection loop", "signalé au-delà du nombre réglé sur 10 min", "flagged beyond the number set over 10 min"]
   ];
-  var ACTIONS = { couper: ["session coupée", "session cut"], bloquer: ["blocage", "block"], limiter: ["limitation", "limit"], debloquer: ["levée de blocage", "block lifted"], acquitter: ["acquittement", "acknowledgement"],
+  var ACTIONS = { couper: ["session coupée", "session cut"], bloquer: ["blocage", "block"], limiter: ["limitation", "limit"], debloquer: ["levée de blocage", "block lifted"], exempter: ["adresse sans limite", "address without limit"],
+    lever_bannissement: ["bannissement levé", "ban lifted"], acquitter: ["acquittement", "acknowledgement"],
     rovers_mouvement_on: ["Mouvement des rovers allumé", "Rover motion turned on"], rovers_mouvement_off: ["Mouvement des rovers éteint", "Rover motion turned off"],
     rovers_agl_on: ["Hauteur au-dessus du sol allumée", "Height above ground turned on"], rovers_agl_off: ["Hauteur au-dessus du sol éteinte", "Height above ground turned off"],
     rovers_types_regles: ["Règles de type changées", "Type rules changed"],
@@ -55,13 +58,14 @@
   function charger(api) {
     return Promise.all([lire(api, "/api/v1/moderation/flags?" + (st.tous ? "" : "open=true&") + "limit=200"), lire(api, "/api/v1/moderation/blocks"),
       lire(api, "/api/v1/moderation/journal?limit=200"), lire(api, "/api/v1/rovers"), lire(api, "/api/v1/rovers/motion"), lire(api, "/api/v1/me"),
-      lire(api, "/api/v1/moderation/controls")]).then(function (r) {
+      lire(api, "/api/v1/moderation/controls"), lire(api, "/api/v1/moderation/bans")]).then(function (r) {
       var liste = Array.isArray(r[3]) ? r[3] : [];
       st.role = r[5] && r[5].role ? r[5].role : "";
       var pts = liste.filter(function (s) { return typeof s.lat === "number" && typeof s.lon === "number"; }).map(function (s) { return [s.lat, s.lon]; });
       return VR.chargerZones(pts).then(function () {
         return { flags: Array.isArray(r[0]) ? r[0] : null, erreurFlags: r[0] && r[0].erreur, refuse: VR.refuse(r[0] && r[0].erreur), blocks: Array.isArray(r[1]) ? r[1] : null, journal: Array.isArray(r[2]) ? r[2] : null,
-          rovers: VR.reunir(liste, r[4] && !r[4].erreur ? r[4] : null), controles: controles(r[6]) };
+          rovers: VR.reunir(liste, r[4] && !r[4].erreur ? r[4] : null), controles: controles(r[6]),
+          bans: r[7] && Array.isArray(r[7].bans) ? r[7] : null };
       });
     });
   }
@@ -170,7 +174,7 @@
     else if (!d.blocks.length) { cb = VR.videVide(L(lg, "Chaque adresse bloquée ou limitée", "Each blocked or limited address"), L(lg, "dès le premier blocage", "from the first block"), lg); }
     else {
       cb = d.blocks.map(function (b, i) {
-        var t = b.quota > 0 ? L(lg, "limité à " + b.quota + " session" + (b.quota > 1 ? "s" : ""), "limited to " + b.quota + " session" + (b.quota > 1 ? "s" : "")) : L(lg, "bloqué", "blocked");
+        var t = b.quota === SANS_LIMITE ? L(lg, "sans limite, jamais bannie", "no limit, never banned") : b.quota > 0 ? L(lg, "limité à " + b.quota + " session" + (b.quota > 1 ? "s" : ""), "limited to " + b.quota + " session" + (b.quota > 1 ? "s" : "")) : L(lg, "bloqué", "blocked");
         if (!b.active) { t = b.lifted_at ? L(lg, "levé ", "lifted ") + VR.quand(b.lifted_at, lg) : L(lg, "expiré", "expired"); }
         t += " · " + VR.quand(b.created_at, lg) + (b.created_by ? " · " + esc(b.created_by) : "");
         if (b.active && b.expires_at) { t += L(lg, " · jusqu’au ", " · until ") + VR.quand(b.expires_at, lg); }
@@ -179,6 +183,20 @@
     }
     cb += VR.note(L(lg, "Le blocage le plus large possible est /16 en IPv4 et /32 en IPv6.", "The widest possible block is /16 in IPv4 and /32 in IPv6."));
     corps.push(VR.card("stop", L(lg, "Adresses bloquées ou limitées", "Blocked or limited addresses"), L(lg, "écrit dans la liste de blocage du caster", "written to the caster blocklist"), cb, "c6"));
+    // Bannissements en cours du caster (mots de passe faux répétés) : ils finissent tout seuls.
+    var cn;
+    st.bans = d.bans ? d.bans.bans : [];
+    if (!d.bans && d.refuse) { cn = VR.videReserve(L(lg, "Les bannissements", "Bans"), lg); }
+    else if (!d.bans) { cn = VR.videInconnu(L(lg, "Le caster n’a pas donné la liste des bannissements.", "The caster did not return the list of bans."), lg); }
+    else if (!st.bans.length) { cn = VR.videVide(L(lg, "Chaque adresse ou compte écarté après des mots de passe faux", "Each address or account set aside after wrong passwords"), L(lg, "dès le premier", "from the first one"), lg); }
+    else {
+      cn = st.bans.map(function (b) {
+        return VR.kv(nomBan(b, lg), L(lg, "encore ", "still ") + VR.duree(b.seconds, lg) + (b.count > 1 ? L(lg, " · " + b.count + "e fois", " · " + b.count + " times") : ""));
+      }).join("") + (d.bans.total > st.bans.length ? VR.note(L(lg, st.bans.length + " montrés sur " + d.bans.total + " : les adresses et les comptes les plus récents.", st.bans.length + " shown of " + d.bans.total + ": the most recent addresses and accounts.")) : "");
+    }
+    cn += VR.note(L(lg, "Cinq mots de passe faux en une minute écartent le compte en cause depuis cette adresse, sans gêner ses voisins. L’adresse entière n’est bannie qu’après un grand nombre d’échecs. Pour qu’une adresse ne soit jamais limitée ni bannie, utilisez « Bloquer des adresses » avec -1 session permise.",
+      "Five wrong passwords within a minute set the account aside from that address, without affecting its neighbours. The whole address is banned only after many failures. To make an address never limited nor banned, use “Block addresses” with -1 sessions allowed."));
+    corps.push(VR.card("lock", L(lg, "Écartés après des mots de passe faux", "Set aside after wrong passwords"), L(lg, "en ce moment, vu par le caster", "right now, as seen by the caster"), cn, "c12"));
     // Journal.
     var cj;
     if (!d.journal && d.refuse) { cj = VR.videReserve(L(lg, "Le journal de modération", "The moderation log"), lg); }
@@ -190,6 +208,8 @@
         if (j.action === "couper") { t = L(lg, "Session de " + cible + " coupée", cible + " session cut"); }
         else if (j.action === "bloquer") { t = L(lg, cible + " bloqué", cible + " blocked"); k = "warn"; }
         else if (j.action === "limiter") { t = L(lg, cible + " limité", cible + " limited"); k = "warn"; }
+        else if (j.action === "exempter") { t = L(lg, cible + " sans limite", cible + " without limit"); }
+        else if (j.action === "lever_bannissement") { t = L(lg, "Bannissement levé pour " + cible, "Ban lifted for " + cible); k = "ok"; }
         else if (j.action === "debloquer") { t = L(lg, "Blocage de " + cible + " levé", "Block on " + cible + " lifted"); k = "ok"; }
         else if (j.action === "controle_off") { t = L(lg, "Règle « " + nomRegle(j.target, lg) + " » coupée", "Rule “" + nomRegle(j.target, lg) + "” turned off"); k = "warn"; }
         else if (j.action === "controle_on") { t = L(lg, "Règle « " + nomRegle(j.target, lg) + " » rallumée", "Rule “" + nomRegle(j.target, lg) + "” turned back on"); k = "ok"; }
@@ -217,6 +237,8 @@
         return esc(f.message || f.code) + " · " + esc(f.user_agent || f.ip || "—"); })), L(lg, "Acquitter", "Acknowledge"), "ack") +
         ligneAction("md-lever", L(lg, "Lever un blocage", "Lift a block"), [L(lg, "Choisir un blocage…", "Choose a block…")].concat(st.aLever.map(function (b) {
           return esc(b.prefix) + (b.reason ? " · " + esc(b.reason) : ""); })), L(lg, "Lever", "Lift"), "lever") +
+        (st.bans.length ? ligneAction("md-ban", L(lg, "Lever un bannissement", "Lift a ban"), [L(lg, "Choisir une ligne…", "Choose a line…")].concat(st.bans.map(function (b) {
+          return nomBan(b, lg); })), L(lg, "Lever le bannissement", "Lift the ban"), "deban") : "") +
         '<div>' + VR.btn(L(lg, "Bloquer des adresses", "Block addresses"), "lock", false, ' data-md="bloquer-libre"') + "</div>";
       if (st.regles.length) {
         autres += ligneAction("md-regle", L(lg, "Couper ou rallumer une règle automatique", "Turn an automatic rule off or back on"), [L(lg, "Choisir une règle…", "Choose a rule…")].concat(st.regles.map(function (x) {
@@ -236,6 +258,13 @@
     return head + VR.recent(st) + '<div class="g">' + corps.join("") + "</div>" + VR.ajouts(plus);
   }
 
+  // « 192.0.2.7 (adresse entière) », « 192.0.2.7 · rover alice ». Un nom inconnu du caster n'est pas donné.
+  function nomBan(b, lg) {
+    if (b.kind !== "account") { return esc(b.ip) + L(lg, " (adresse entière)", " (whole address)"); }
+    var role = b.role === "source" ? L(lg, "base", "base") : b.role === "admin" ? L(lg, "administration", "administration") : L(lg, "rover", "rover");
+    return esc(b.ip) + " · " + role + " " + (b.account ? esc(b.account) : L(lg, "(compte inconnu)", "(unknown account)"));
+  }
+
   // Champ de choix et son bouton, côte à côte.
   function ligneAction(id, label, opts, bouton, act) {
     return '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><div style="flex:1 1 260px;min-width:0">' + VR.champ(id, label, VR.choix(id, opts)) + "</div>" +
@@ -250,7 +279,7 @@
       L(lg, " Le blocage ou la limite s’applique à toutes les adresses du préfixe choisi.", " The block or limit applies to every address in the selected prefix.") +
       '</p><div class="fg" style="margin-top:14px">' +
       VR.champ("md-pre", L(lg, "Adresse ou préfixe", "Address or prefix"), '<input id="md-pre" value="' + esc(pre || "") + '" required aria-describedby="md-preh">', L(lg, "Ex. 192.0.2.7 ou 192.0.2.0/24 ; /16 au plus large en IPv4, /32 en IPv6.", "E.g. 192.0.2.7 or 192.0.2.0/24; /16 at widest in IPv4, /32 in IPv6.")) +
-      VR.champ("md-quota", L(lg, "Sessions permises (0 : bloqué)", "Sessions allowed (0: blocked)"), '<input id="md-quota" inputmode="numeric" value="' + (quota || 0) + '">') +
+      VR.champ("md-quota", L(lg, "Sessions permises (0 : bloqué, -1 : sans limite)", "Sessions allowed (0: blocked, -1: no limit)"), '<input id="md-quota" value="' + (quota || 0) + '">') +
       VR.champ("md-h", L(lg, "Durée en heures (vide : sans fin)", "Duration in hours (empty: no end)"), '<input id="md-h" inputmode="numeric" value="">') +
       VR.champ("md-motif", L(lg, "Motif", "Reason"), '<input id="md-motif" maxlength="300" required>') +
       '<label style="display:flex;gap:10px;align-items:center;font-size:14px"><input type="checkbox" id="md-drop" checked> ' + L(lg, "Couper aussi les sessions en cours de ces adresses (blocage seulement)", "Also cut current sessions from these addresses (block only)") + "</label>" +
@@ -268,15 +297,15 @@
       dlg.querySelector("[data-ok]").addEventListener("click", function () {
         var err = dlg.querySelector(".err"), p = dlg.querySelector("#md-pre").value.trim(), m = dlg.querySelector("#md-motif").value.trim();
         var q = parseInt(dlg.querySelector("#md-quota").value, 10), hs = dlg.querySelector("#md-h").value.trim(), h = hs ? parseInt(hs, 10) : null;
-        var faux = !p ? L(lg, "Adresse requise.", "Address required.") : !m ? L(lg, "Motif requis.", "Reason required.") : !(q >= 0) ? L(lg, "Nombre de sessions invalide.", "Invalid number of sessions.") : hs && !(h > 0) ? L(lg, "Durée invalide.", "Invalid duration.") : "";
+        var faux = !p ? L(lg, "Adresse requise.", "Address required.") : !m ? L(lg, "Motif requis.", "Reason required.") : !(q >= -1) ? L(lg, "Nombre de sessions invalide.", "Invalid number of sessions.") : hs && !(h > 0) ? L(lg, "Durée invalide.", "Invalid duration.") : "";
         if (faux) { err.hidden = false; err.textContent = faux; return; }
-        var corps = { prefix: p, reason: m, quota: q, drop_sessions: q === 0 && dlg.querySelector("#md-drop").checked };
+        var corps = { prefix: p, reason: m, quota: q < 0 ? SANS_LIMITE : q, drop_sessions: q === 0 && dlg.querySelector("#md-drop").checked };
         if (h) { corps.hours = h; }
         this.disabled = true;
         o.api("/api/v1/moderation/blocks", { methode: "POST", corps: corps }).then(function (r) {
           var n = r.dropped_sessions && r.dropped_sessions.length;
-          VR.ouvrir(VR.resultat(r.caster_pending ? "warn" : true, q > 0 ? L(lg, "Adresses limitées", "Addresses limited") : L(lg, "Adresses bloquées", "Addresses blocked"),
-            esc(r.prefix) + (r.caster_pending ? " : " + VR.attenteCaster(lg) : (r.reloaded ? L(lg, " : liste du caster rechargée", ": caster list reloaded") : L(lg, " : le caster relira la liste à son prochain rechargement", ": the caster will read the list at its next reload")) +
+          VR.ouvrir(VR.resultat(r.caster_pending ? "warn" : true, q < 0 ? L(lg, "Adresses sans limite", "Addresses without limit") : q > 0 ? L(lg, "Adresses limitées", "Addresses limited") : L(lg, "Adresses bloquées", "Addresses blocked"),
+            esc(r.prefix) + (r.caster_pending ? " : " + VR.attenteCaster(lg, r) : (r.reloaded ? L(lg, " : liste du caster rechargée", ": caster list reloaded") : L(lg, " : le caster relira la liste à son prochain rechargement", ": the caster will read the list at its next reload")) +
             (n ? L(lg, " ; sessions coupées : ", "; sessions cut: ") + n : "") + "."), lg));
           o.rafraichir();
         }, function (e) {
@@ -331,9 +360,20 @@
           VR.confirmer(L(lg, "Lever le blocage de ", "Lift the block on ") + esc(bl.prefix) + " ?", L(lg, "Les adresses pourront de nouveau se connecter. C’est inscrit au journal.", "The addresses will be able to connect again. This is written to the log."), L(lg, "Lever", "Lift"), lg).then(function (ok) {
             if (!ok) { return; }
             o.api("/api/v1/moderation/blocks/" + Number(bl.id), { methode: "DELETE" }).then(function (r) {
-              st.message = r && r.caster_pending ? VR.msg("warn", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + ". " + VR.attenteCaster(lg))
+              st.message = r && r.caster_pending ? VR.msg("warn", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + ". " + VR.attenteCaster(lg, r))
                 : VR.msg("ok", L(lg, "Blocage levé : ", "Block lifted: ") + esc(bl.prefix) + "."); o.rafraichir();
             }, function (e) { st.message = VR.msg("err", VR.erreur(e, lg)); o.rendre(); });
+          });
+          return;
+        }
+        if (a === "deban") {
+          var bn = st.bans[main.querySelector("#md-ban").selectedIndex - 1];
+          if (!bn) { st.message = VR.msg("warn", L(lg, "Choisissez d’abord la ligne à lever.", "Choose the line to lift first.")); o.rendre(); return; }
+          b.disabled = true;
+          o.api("/api/v1/moderation/bans/" + Number(bn.id) + "/lift", { methode: "POST", corps: { kind: bn.kind } }).then(function () {
+            st.message = VR.msg("ok", L(lg, "Bannissement levé : ", "Ban lifted: ") + nomBan(bn, lg) + "."); o.rafraichir();
+          }, function (e) {
+            st.message = e && e.statut === 404 ? VR.msg("ok", L(lg, "Ce bannissement était déjà fini.", "This ban was already over.")) : VR.msg("err", VR.erreur(e, lg)); o.rafraichir();
           });
           return;
         }

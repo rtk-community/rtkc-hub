@@ -340,6 +340,14 @@
    },
    "raison": "alerte à acquitter, telle que le hub la connaît, rendue à l'équipe avec la proposition (src/routes_agent.c, docs/hub-c/assistant-ia.md, « Une proposition n'est décidée qu'une fois ») : le Rust ne rendait que son numéro. Valeur exacte ; seulement la troisième proposition du scénario « agents »",
    "commit": "0b205fd6"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/health(\\?|$)",
+   "pointeur": "/poller",
+   "valeur": true,
+   "raison": "tâches de fond du hub (mh-poller) en marche (src/poller_relance.c), dit par le hub C seul : le Rust les fait tourner dans le back-office. Seul « true » est mis de côté ; tâches arrêtées ou bloquées resteraient un écart",
+   "commit": "1dc1f99a"
   }
  ],
  "reponses": [
@@ -2385,6 +2393,27 @@
    "ajout": "no-near",
    "raison": "le flux d’éphémérides du hub porte la marque no-near : NEAR ne le choisit plus comme une base (src/castercfg.c)",
    "commit": "b5bc5502"
+  },
+  {
+   "fichier": "source.auth",
+   "motif": "^(BASE2:utilisateur 2:)\\$6\\$deja\\$hache$",
+   "ajout": "$6$MBXD7wSr1HuSIEFv$DvBSgZd0ebaMZQSSLk3gOdN.Jo.vhTgiyxJkKO8pqii8c6F2p0WvA.mpH/Nj/S7vOlo2l1RpScutMt82r2AcE0",
+   "raison": "un mot de passe qui commence comme une empreinte sans en être une était illisible pour le caster et la base ne pouvait pas se connecter : le hub en écrit l’empreinte, au sel tiré de la clé et du compte (src/castercfg.c)",
+   "commit": "4c132d0f"
+  },
+  {
+   "fichier": "sourcetable.dat",
+   "motif": "^(STR;MMMM;)court$",
+   "ajout": "Mmmm;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;0.0000;5.2000;0;0;RtkcHub;none;B;N;;",
+   "raison": "une ligne STR écrite à la main avec trop peu de champs était refusée par le caster avec tout le fichier : le hub la refait depuis la fiche de la base (src/castercfg.c)",
+   "commit": "4c132d0f"
+  },
+  {
+   "fichier": "sourcetable.dat",
+   "motif": "^(STR;(?:NNNN;Nnnn|OOOO;Oooo);RTCM 3\\.2;(?:[^;]*;){9}[^;]*)$",
+   "ajout": ";;;;;",
+   "raison": "une ligne STR écrite à la main sans ses derniers champs était refusée par le caster avec tout le fichier : le hub la complète à 19 champs (src/castercfg.c)",
+   "commit": "4c132d0f"
   }
  ],
  "contexte_ia_textes": [
@@ -2588,6 +2617,38 @@
    ],
    "raison": "l'alerte née de la proposition d'un compte IA n'est plus attachée à la base, qui est nommée dans ses données : la Station la recevait dès le dépôt, avec le titre écrit par l'IA, avant toute décision (docs/hub-c/assistant-ia.md, « Dire qu'une IA a écrit » ; tools/essai_ia_mention.py). La référence est réécrite ainsi, puis tout est comparé : quatre événements de moins pour LOC1, numéros resserrés ; le message approuvé de LOC2 devient son premier événement",
    "commit": "ffc6fc0f"
+  }
+ ],
+ "jetons_rapides": [
+  {
+   "table": "station_tokens",
+   "colonne": "secret_hash",
+   "scenarios": {
+    "appairage": 4,
+    "firmwares": 3,
+    "firmwares_fermes": 1,
+    "jetons_stations": 8,
+    "mises_a_jour": 4,
+    "rapports": 1,
+    "stations_conseils": 6,
+    "stations_ecriture": 3,
+    "stations_enrolement": 2,
+    "stations_lecture": 7,
+    "stations_quota": 2,
+    "surveillance": 3,
+    "surveillance_vbs": 3
+   },
+   "raison": "un jeton de Station, tiré au hasard par le hub, se vérifie par une somme rapide, gardée dans le champ « data » de son empreinte (src/jeton_rapide.h ; tools/essai_jeton_station.py). Le reste de l'empreinte a la forme du Rust. Un nombre par scénario : les jetons émis ou convertis",
+   "commit": "f13bd516"
+  },
+  {
+   "table": "bases",
+   "colonne": "api_token_hash",
+   "scenarios": {
+    "inscription": 2
+   },
+   "raison": "même empreinte pour le jeton de télémétrie d'une base inscrite",
+   "commit": "f13bd516"
   }
  ],
  "lignes_caster": [

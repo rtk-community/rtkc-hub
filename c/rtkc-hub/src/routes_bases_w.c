@@ -79,6 +79,23 @@ static const char *opt(const mh_field *f)
 	return f->present ? f->s : nullptr;
 }
 
+/* Fiche d'une base (propre au hub C) : textes courts et position en bornes, comme à l'inscription
+ * publique. Vrai, ou 400 rendu. L'octet nul garde son refus à lui. */
+static bool fiche_ok(mh_ctx *c, const mh_field *const textes[3], const mh_field *lat, const mh_field *lon)
+{
+	for (size_t k = 0; k < 3; k++)
+		if (textes[k]->present && !nul(textes[k]->s, textes[k]->len) && !mh_bases_texte_court(textes[k], 100)) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr,
+				     "identifiant, pays ou réseau : 100 caractères au plus, sans caractère de contrôle", 0);
+			return false;
+		}
+	if ((lat->present && !(lat->d >= -90.0 && lat->d <= 90.0)) || (lon->present && !(lon->d >= -180.0 && lon->d <= 180.0))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, "position_invalid", "position : latitude de -90 à 90, longitude de -180 à 180", 0);
+		return false;
+	}
+	return true;
+}
+
 /* ------------------------------------------------------------------ POST /api/v1/bases */
 
 enum {
@@ -155,6 +172,8 @@ void mh_h_bases_create(mh_ctx *c)
 			internal_nul(c);
 			goto fields;
 		}
+	if (!fiche_ok(c, (const mh_field *const[]){&f[C_ID], &f[C_COUNTRY], &f[C_NET]}, &f[C_LAT], &f[C_LON]))
+		goto fields;
 	char owner[32], lat[40], lon[40], port[32], rx[40], ry[40], rz[40];
 	if (f[C_OWNER].present)
 		mh_i64s(f[C_OWNER].i, owner);
@@ -204,7 +223,8 @@ void mh_h_bases_create(mh_ctx *c)
 	}
 	PQclear(r);
 	char err[512];
-	bool reloaded = mh_caster_sync(db, &c->app->cfg, err, sizeof err) >= 0;
+	int sync = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+	bool reloaded = mh_caster_repris(sync, "sourcetable") && mh_caster_repris(sync, "source.auth");
 	json_t *b;
 	if (mh_bases_load(c, db, mp, mpl, &b) != 0)
 		goto fields;
@@ -531,6 +551,8 @@ void mh_h_bases_update(mh_ctx *c)
 	if ((f[U_NEAR].present || f[U_NEAR_MOTIF].present) && !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto fields;
 	if (mh_near_demande_lire(c, &f[U_NEAR], &f[U_NEAR_MOTIF], &near) != 0)
+		goto fields;
+	if (!fiche_ok(c, (const mh_field *const[]){&f[U_ID], &f[U_COUNTRY], &f[U_NET]}, &f[U_LAT], &f[U_LON]))
 		goto fields;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN refusé", 0);
@@ -1487,7 +1509,7 @@ void mh_h_bases_regenerate_credentials(mh_ctx *c)
 	 * qui répond 502 ici). Les fichiers du caster restent marqués « à recharger » et la tâche de
 	 * la minute (mh_poll_minute) refait la synchronisation : l'avertissement le dit. */
 	char err[512];
-	bool reloaded = mh_caster_sync(db, &c->app->cfg, err, sizeof err) >= 0;
+	bool reloaded = mh_caster_repris(mh_caster_sync(db, &c->app->cfg, err, sizeof err), "source.auth");
 	if (!reloaded)
 		mh_warn("identifiants de source de %.*s : caster pas encore à jour : %s", (int)mpl, mp, err);
 	json_t *doc = json_pack("{s:s%, s:s%, s:s, s:b}", "mountpoint", mp, mpl, "user", mp, mpl, "password", pw,

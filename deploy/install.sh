@@ -513,16 +513,18 @@ Alias=rtkc-hub-maintenance.timer
 EOF
 # Relevé hôte (mises à jour disponibles, bridage, demandes d'action de l'interface Serveur).
 # Sauvegarde chiffrée (jalon 10) : inactive tant que data/backup/recipients.txt n'existe pas.
-for u in host backup; do
-  sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$HUB_DIR|" "deploy/host/rtkc-hub-$u.service" \
+# Veille du hub, chaque minute : ne sonde rien tant qu'aucun canal d'alerte n'est réglé dans .env.
+for u in host backup veille; do
+  sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$HUB_DIR|" \
+      -e "s|^ConditionPathExists=/opt/rtkc-hub/|ConditionPathExists=$HUB_DIR/|" "deploy/host/rtkc-hub-$u.service" \
     | rtkc_poser_unite "rtkc-hub-$u.service"
   rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
 done
 rtkc_unites_sauvegarde "$HUB_DIR"
 mkdir -p data/backup && chmod 700 data/backup
 systemctl daemon-reload
-systemctl enable rtkc-hub-maintenance.service rtkc-hub-host.service rtkc-hub-backup.service >/dev/null
-systemctl enable --now rtkc-hub-maintenance.timer rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-sauvegarde.path >/dev/null
+systemctl enable rtkc-hub-maintenance.service rtkc-hub-host.service rtkc-hub-backup.service rtkc-hub-veille.service >/dev/null
+systemctl enable --now rtkc-hub-maintenance.timer rtkc-hub-host.timer rtkc-hub-backup.timer rtkc-hub-veille.timer rtkc-hub-sauvegarde.path >/dev/null
 
 IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
 HTTP_PORT="$(envget HUB_HTTP_PORT)"

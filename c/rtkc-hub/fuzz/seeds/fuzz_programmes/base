@@ -1,0 +1,1 @@
+{"at":"2026-12-25T11:55:00Z","programs":{"debian_auto":true,"items":[{"id":"postgresql","state":"on","version":"19.0","source":"running","by":"hub"},{"id":"vbsd","state":"idle","version":"081071364d6a","source":"planned","by":"setting"}]}}

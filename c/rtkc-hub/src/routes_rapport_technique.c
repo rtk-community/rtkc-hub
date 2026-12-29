@@ -614,9 +614,9 @@ static void stockage(bilan *b,historique *h)
 
 static void erreurs(bilan *b)
 {
-	static const char *const alertes[]={"caster:down","host:agent","host:temp","host:disk","host:mem",
+	static const char *const alertes[]={"caster:down","caster:fichier_refuse","host:agent","host:temp","host:disk","host:mem",
 		"host:throttled","host:backup:offsite","host:storage:fill","host:storage:smart","host:storage:placement",
-		"host:container:","hub:qc_stalled","hub:transform_stalled","frontal:down","base:silent:","base:state:",
+		"host:container:","hub:poller","hub:archives","hub:qc_stalled","hub:transform_stalled","frontal:down","base:silent:","base:state:",
 		"transform:","ssr:","ginan:silent","frontal:cert:","qc:","service:probe:","ppp:","near:","vbs:","meteo:"};
 	static const char *const modules[]={"backoffice","poller","near","db","frontal","host","qc","auth",
 		"accounts","caster","ppp","ppk","rinex","ssr","ginan","transform","vbs","meteo","bases","journal","server"};
@@ -624,6 +624,7 @@ static void erreurs(bilan *b)
 	rt_section(f,RT_ERREUR);
 	static const char *const libelles[] = {
 		"Diffusion interrompue",
+		"Fichier refusé par le caster",
 		"Relevés du serveur",
 		"Température",
 		"Occupation du disque",
@@ -634,6 +635,8 @@ static void erreurs(bilan *b)
 		"Santé du stockage",
 		"Emplacement des données",
 		"État des programmes",
+		"Tâches de fond arrêtées",
+		"Archives fermées en écriture",
 		"Contrôle qualité interrompu",
 		"Transformation interrompue",
 		"Frontal indisponible",

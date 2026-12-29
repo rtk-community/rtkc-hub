@@ -48,10 +48,14 @@ def delais():
 
 
 def descendants(pid):
-    try:
-        return [int(x) for x in Path(f'/proc/{pid}/task/{pid}/children').read_text().split()]
-    except FileNotFoundError:
-        return []
+    """Enfants du processus, lancés par n'importe lequel de ses fils."""
+    r = []
+    for f in Path(f'/proc/{pid}/task').glob('*/children'):
+        try:
+            r += map(int, f.read_text().split())
+        except (FileNotFoundError, ProcessLookupError):
+            pass  # fil fini entre-temps
+    return r
 
 
 def vivant(pid):

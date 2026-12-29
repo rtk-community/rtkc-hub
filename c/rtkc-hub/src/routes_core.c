@@ -13,6 +13,7 @@
 #include "fond.h"
 #include "json.h"
 #include "outils_routes.h"
+#include "poller_relance.h"
 #include "log.h"
 #include "mapi.h"
 #include "nom_hub.h"
@@ -154,10 +155,16 @@ void mh_h_core_health(mh_ctx *c)
 		}
 	}
 	bool db_ok = w->db_ok;
-	mh_resp_json(c, 200,
-		     json_pack("{s:s, s:b, s:b, s:s, s:s}", "status", db_ok ? "ok" : "degraded", "db",
-			       db_ok, "caster", caster, "version", c->app->version, "auth",
-			       c->app->cfg.auth_off ? "off" : "on"));
+	/* Tâches de fond (propre au hub C, poller_relance.h) : arrêtées ou bloquées, plus aucune alerte. */
+	const mh_poller_etat fond = mh_poller_etat_lire();
+	bool ok = db_ok && (!fond.voulu || fond.ok);
+	json_t *j = json_pack("{s:s, s:b, s:b, s:s, s:s}", "status", ok ? "ok" : "degraded", "db", db_ok, "caster",
+			      caster, "version", c->app->version, "auth", c->app->cfg.auth_off ? "off" : "on");
+	if (j && fond.voulu && json_object_set_new(j, "poller", json_boolean(fond.ok)) != 0) {
+		json_decref(j);
+		j = nullptr;
+	}
+	mh_resp_json(c, 200, j);
 }
 
 /* decipede::station_base_url */
