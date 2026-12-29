@@ -139,7 +139,8 @@ static void essai_base(void)
 	commande(db, "CREATE TEMP TABLE transform_rules (target_mount text, enabled boolean, status_at timestamptz,"
 		     " created_at timestamptz)");
 	commande(db, "CREATE TEMP TABLE alerts (key text, level text, source text, mountpoint text, message text,"
-		     " data jsonb, resolved_at timestamptz)");
+		     " data jsonb, resolved_at timestamptz, notified_at timestamptz, resolve_notified_at timestamptz,"
+		     " owner_notified_at timestamptz)");
 	commande(db, "CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
 
 	essai_agent(db);
