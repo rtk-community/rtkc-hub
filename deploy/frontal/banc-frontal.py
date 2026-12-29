@@ -7,7 +7,7 @@ aiguillage par le nom (SNI), routes publiques seulement, adresse du client non u
 en TLS, port 80 (ACME, 426, redirection), certificat provisoire puis Let's Encrypt pris en compte
 sans redémarrage.
 
-    python3 deploy/frontal/banc-frontal.py
+    sudo python3 deploy/frontal/banc-frontal.py
     python3 deploy/frontal/banc-frontal.py --reel PORT_CASTER PORT_BACKOFFICE MONTAGE
 
 Le mode --reel place le frontal devant le vrai caster et le vrai back-office de l'essai de bout en
@@ -179,6 +179,8 @@ def subject_cn(der):
 
 
 def main():
+    if os.geteuid() != 0:
+        raise SystemExit("banc-frontal : à lancer avec sudo, l'essai de liaison perdue coupe un client du réseau")
     for tool in ("nginx", "openssl", "envsubst"):
         if not shutil.which(tool):
             sys.exit(f"{tool} manquant")

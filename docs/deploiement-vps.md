@@ -167,7 +167,7 @@ construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
        lève une alerte `frontal:cert:<nom>` à moins de 21 jours de l'échéance (critique à 7), ou si
        le certificat provisoire est encore servi une heure après le démarrage ; `frontal:down` si
        le frontal ne répond pas.
-     - Banc local sans Docker : `python3 deploy/frontal/banc-frontal.py` (nginx avec le module
+     - Banc local sans Docker : `sudo python3 deploy/frontal/banc-frontal.py` (nginx avec le module
        stream ; 18 vérifications : aiguillage, routes publiques seulement, adresse non usurpable,
        NTRIP 1 en TLS, ligne PROXY vers le caster, ACME, rechargement du certificat).
 2. **Hub** : réglages dans `.env` puis `docker compose up -d` après chaque changement.
