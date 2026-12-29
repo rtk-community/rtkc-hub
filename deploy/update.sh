@@ -129,9 +129,17 @@ if [ -z "$SUITE" ] && [ -e data/backup/.vigie/reprise.json ]; then
   echo "Mise à jour refusée : une restauration précédente est en cours de reprise. Rien n'a été changé. Réessayez dans 5 minutes." >&2
   exit 75
 fi
-# Un « git » coupé net (panne de courant) laisse ce fichier, qui ferait échouer toutes les suivantes.
-if [ -f .git/index.lock ] && [ "$(stat -c %Y .git/index.lock)" -lt "$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))" ]; then
-  echo "==> .git/index.lock d'avant le démarrage de la machine : retiré"; rm -f .git/index.lock
+# Un « git » coupé net (panne de courant) laisse son verrou, qui ferait échouer toutes les suivantes : celui des
+# fichiers (index.lock) ou des références (packed-refs.lock, refs/…). Plus récent que le démarrage : gardé, un
+# git travaille peut-être.
+if [ -d .git ]; then
+  demarrage=$(($(date +%s) - $(cut -d. -f1 /proc/uptime)))
+  { find .git -maxdepth 1 -type f -name '*.lock' -print0; find .git/refs -type f -name '*.lock' -print0; } |
+    while IFS= read -r -d '' verrou; do
+      quand=$(stat -c %Y "$verrou" 2>/dev/null) || continue
+      [ "$quand" -lt "$demarrage" ] || continue
+      echo "==> $verrou d'avant le démarrage de la machine : retiré"; rm -f "$verrou"
+    done
 fi
 # Code pris sur une branche, même s'il a été publié depuis : dernier mouvement noté par git (avancer, « git
 # pull », clone d'une branche). Dans le doute (rien de noté, autre commande), non : main n'est pas prise en silence.
