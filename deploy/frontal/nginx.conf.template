@@ -11,19 +11,35 @@
 # puis par X-Forwarded-For (écrasé, jamais repris du client) vers le back-office, qui ne fait
 # confiance qu'à l'adresse du frontal (HUB_TRUSTED_PROXIES).
 ${NGINX_LOAD_STREAM}
-worker_processes auto;
+worker_processes ${HUB_FRONTAL_CPUS};
 pid ${FRONTAL_RUN_DIR}/nginx.pid;
 error_log stderr warn;
-events { worker_connections 4096; }
+events { worker_connections ${HUB_FRONTAL_CONNECTIONS}; }
 
 stream {
+    # Le nom est connu après la lecture du SNI. Le plafond de chaque destination
+    # compte les connexions ouvertes, même au repos, sur tous les processus.
+    upstream web_tls {
+        zone web_tls 64k;
+        server 127.0.0.1:${INNER_API_PORT} max_conns=${HUB_FRONTAL_WEB};
+    }
+    upstream web_http {
+        zone web_http 64k;
+        server 127.0.0.1:${INNER_HTTP_PORT} max_conns=${HUB_FRONTAL_WEB};
+    }
+    server {
+        listen ${LISTEN_HTTP};
+        proxy_pass web_http;
+        proxy_timeout 30s;
+    }
     map $ssl_preread_server_name $rtkc_route {
-        ${PUBLIC_API_NAME} 127.0.0.1:${INNER_API_PORT};
+        ${PUBLIC_API_NAME} web_tls;
         default            127.0.0.1:${INNER_NTRIP_PORT};
     }
     server {
         listen ${LISTEN_HTTPS};
         ssl_preread on;
+        preread_timeout 5s;
         proxy_protocol on;
         proxy_pass $rtkc_route;
         proxy_connect_timeout 5s;
@@ -53,7 +69,7 @@ http {
     map $http_upgrade $connection_upgrade { default upgrade; '' close; }
 
     server {
-        listen ${LISTEN_HTTP};
+        listen 127.0.0.1:${INNER_HTTP_PORT};
         location /.well-known/acme-challenge/ { root ${ACME_ROOT}; }
         location /api/ {
             default_type application/json;

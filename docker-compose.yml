@@ -562,6 +562,9 @@ services:
     environment:
       PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
       PUBLIC_NTRIP_NAME: ${PUBLIC_NTRIP_NAME:-}
+      HUB_FRONTAL_CONNECTIONS: ${HUB_FRONTAL_CONNECTIONS:-4096}
+      HUB_FRONTAL_CPUS: ${HUB_FRONTAL_CPUS:-1}
+      HUB_FRONTAL_WEB: ${HUB_FRONTAL_WEB:-}
       CASTER_UPSTREAM: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.4:2104
       BACKOFFICE_UPSTREAM: http://${FRONTAL_SUBNET_PREFIX:-172.31.254}.3:8080
     ports:
@@ -576,8 +579,10 @@ services:
     depends_on:
       caster: { condition: service_started }
       backoffice: { condition: service_started }
-    cpus: 1
-    mem_limit: 256m
+    cpus: ${HUB_FRONTAL_CPUS:-1}
+    mem_limit: ${HUB_FRONTAL_MEMORY:-256m}
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
     restart: unless-stopped
     logging: *logging
 

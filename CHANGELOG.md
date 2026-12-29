@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Frontal public. Les places, la mémoire et les cœurs deviennent réglables. Le site et l’API partagent un quota qui laisse de la place aux corrections.
+
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 

@@ -14,6 +14,7 @@ Le mode --reel place le frontal devant le vrai caster et le vrai back-office de 
 bout : API des rovers, NTRIP 2 en TLS et passerelle WebSocket au travers du frontal.
 """
 import base64
+from contextlib import ExitStack
 import http.client
 import http.server
 import io
@@ -185,9 +186,9 @@ def main():
                LE_DIR=str(w / "le"), ACME_ROOT=str(w / "acme"),
                NGINX_LOAD_STREAM=f"load_module {STREAM_MODULE};" if Path(STREAM_MODULE).exists() else "",
                LISTEN_HTTPS=f"127.0.0.1:{p443}", LISTEN_HTTP=f"127.0.0.1:{p80}",
-               INNER_API_PORT=str(free_port()), INNER_NTRIP_PORT=str(free_port()),
+               INNER_API_PORT=str(free_port()), INNER_NTRIP_PORT=str(free_port()), INNER_HTTP_PORT=str(free_port()),
                CASTER_UPSTREAM=f"127.0.0.1:{pc}", BACKOFFICE_UPSTREAM=f"http://127.0.0.1:{pb}",
-               FRONTAL_CHECK_S="1")
+               FRONTAL_CHECK_S="1", HUB_FRONTAL_CONNECTIONS="512", HUB_FRONTAL_CPUS="2", HUB_FRONTAL_WEB="2")
     proc = subprocess.Popen(["sh", str(HERE / "entrypoint.sh")], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
@@ -244,6 +245,35 @@ def main():
             check(f"NTRIP 1 en TLS ({name or 'sans SNI'})", out.startswith(b"ICY 200 OK") and out.endswith(bytes([0xD3, 0, 2, 0x41, 0x42])))
         check("ligne PROXY avec l'adresse du client vers le caster",
               len(PROXY_LINES) == 2 and all(l.startswith(f"PROXY TCP4 {CLIENT} ") for l in PROXY_LINES))
+        # Deux places web pour deux processus. Les réservations sont communes aux processus.
+        with ExitStack() as stack:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+
+            def ouvrir():
+                raw = stack.enter_context(socket.create_connection(('127.0.0.1', p443), timeout=4))
+                return stack.enter_context(ctx.wrap_socket(raw, server_hostname=API))
+
+            clients = [ouvrir(), ouvrir()]
+            try:
+                ouvrir()
+            except (ssl.SSLEOFError, ConnectionResetError):
+                refuse = True
+            else:
+                refuse = False
+            check("troisième liaison web refusée avant HTTP", refuse)
+            out, _ = tls(p443, NTRIP, b"GET /STN HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n")
+            check("NTRIP disponible pendant que les places web sont prises",
+                  out.endswith(bytes([0xD3, 0, 2, 0x41, 0x42])))
+            for client, path in zip(clients, (b'/api/v1/meta', b'/vie-privee')):
+                client.sendall(b"GET " + path + b" HTTP/1.1\r\nHost: " + API.encode() + b"\r\nConnection: close\r\n\r\n")
+                check("connexion web conservée " + path.decode(), read_http(client).startswith(b'HTTP/1.1 200'))
+        out, _ = tls(p443, API, b"GET /health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        check("place web rendue après fermeture", out.startswith(b'HTTP/1.1 200'))
+        conf = (w / 'run/nginx.conf').read_text()
+        check("nombre de places et de processus appliqué",
+              'worker_connections 512;' in conf and 'worker_processes 2;' in conf)
         # Port 80 : défi ACME servi, API refusée (426), pages redirigées.
         (w / "acme/.well-known/acme-challenge").mkdir(parents=True, exist_ok=True)
         (w / "acme/.well-known/acme-challenge/jeton").write_text("preuve")
@@ -257,6 +287,18 @@ def main():
         check("défi ACME servi sur le port 80", http80(b"/.well-known/acme-challenge/jeton").endswith(b"preuve"))
         check("API en clair : 426", http80(b"/api/v1/rover/bases").startswith(b"HTTP/1.1 426"))
         check("pages en clair : redirection HTTPS", http80(b"/rover").startswith(b"HTTP/1.1 301"))
+        with ExitStack() as stack:
+            for _ in range(2):
+                actif = stack.enter_context(socket.create_connection(('127.0.0.1', p80), timeout=4))
+                actif.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+                check("place HTTP occupée", read_http(actif, header_only=True).startswith(b'HTTP/1.1 301'))
+            try:
+                ferme = not http80(b"/rover")
+            except ConnectionResetError:
+                ferme = True
+            check("troisième liaison HTTP refusée", ferme)
+            out, _ = tls(p443, NTRIP, b"GET /STN HTTP/1.0\r\nUser-Agent: NTRIP essai\r\n\r\n")
+            check("NTRIP disponible pendant que les places HTTP sont prises", out.startswith(b"ICY 200 OK"))
         # Certificat Let's Encrypt déposé : pris en compte sans redémarrage, puis renouvelé.
         cert(w / "le/live/rtkc", "Lets Encrypt essai 1")
         for _ in range(40):
@@ -294,7 +336,7 @@ def start(w, caster_port, back_port):
                LE_DIR=str(w / "le"), ACME_ROOT=str(w / "acme"),
                NGINX_LOAD_STREAM=f"load_module {STREAM_MODULE};" if Path(STREAM_MODULE).exists() else "",
                LISTEN_HTTPS=f"127.0.0.1:{p443}", LISTEN_HTTP=f"127.0.0.1:{p80}",
-               INNER_API_PORT=str(free_port()), INNER_NTRIP_PORT=str(free_port()),
+               INNER_API_PORT=str(free_port()), INNER_NTRIP_PORT=str(free_port()), INNER_HTTP_PORT=str(free_port()),
                CASTER_UPSTREAM=f"127.0.0.1:{caster_port}", BACKOFFICE_UPSTREAM=f"http://127.0.0.1:{back_port}",
                FRONTAL_CHECK_S="1")
     proc = subprocess.Popen(["sh", str(HERE / "entrypoint.sh")], env=env,
