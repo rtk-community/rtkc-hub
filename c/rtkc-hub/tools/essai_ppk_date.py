@@ -214,9 +214,9 @@ def jouer(args, base_url, racine):
             if now - t < SEMAINE:
                 reussi(h, rv, mp, sans_ephemerides(b), t, 'supposée', k)
         mp, t, b = journaux['10 jours']
-        refuse(h, rv, mp, sans_ephemerides(b), ['mesures du rover', 'date supposée', jour(t + SEMAINE), 'near='],
+        refuse(h, rv, mp, sans_ephemerides(b), ['mesures ne correspondent pas', 'date supposée', jour(t + SEMAINE), 'near='],
                '10 jours, rien ne le date')
-        refuse(h, rv, mp, sans_ephemerides(b), ['mesures du rover', 'demande', jour(t - SEMAINE)],
+        refuse(h, rv, mp, sans_ephemerides(b), ['mesures ne correspondent pas', 'demande', jour(t - SEMAINE)],
                '10 jours sans éphémérides, fausse date donnée', jour(t - SEMAINE))
         print('== désaccords')
         rv = next(engins)
@@ -226,14 +226,17 @@ def jouer(args, base_url, racine):
         verifier(r['state'] == 'failed' and 'aucune donnée archivée' in r['error'] and jour(vieux) in r['error']
                  and 'demande' in r['error'], 'base sans archive à la date donnée : dit, avec la date', r)
         mp2, t2, b2 = journaux['2 jours']
-        shutil.rmtree(ciel.archive / mp2 / time.strftime('%Y%m%d', time.gmtime(t2)))
+        # Une base peut avoir l'heure d'avant minuit dans un autre dossier : les deux jours sont retirés.
+        for x in (t2 - 60, t2 + 120):
+            shutil.rmtree(ciel.archive / mp2 / time.strftime('%Y%m%d', time.gmtime(x)), ignore_errors=True)
         refuse(h, rv, mp2, sans_ephemerides(b2), ['aucune donnée archivée', 'date supposée', jour(t2), 'near='],
                'base sans archive, date supposée')
         # Archive rangée à une fausse date.
         mp5, t5, b5 = journaux['5 jours']
-        for f in (ciel.archive / mp5 / time.strftime('%Y%m%d', time.gmtime(t5 - SEMAINE))).glob('*.rtcm3'):
-            shutil.copyfile(f, ciel.archive / mp5 / time.strftime('%Y%m%d', time.gmtime(t5)) / f.name)
-        refuse(h, rv, mp5, b5, ['mesures de la base', 'aucune position', 'journal'], 'mesures de la base d\'une autre semaine')
+        for x in (t5 - 60, t5 + 120):
+            de, vers = (ciel.archive / mp5 / time.strftime('%Y%m%d/%H.rtcm3', time.gmtime(y)) for y in (x - SEMAINE, x))
+            shutil.copyfile(de, vers)
+        refuse(h, rv, mp5, b5, ['mesures ne correspondent pas', 'aucune position', 'journal'], 'mesures de la base d\'une autre semaine')
         print('== paramètre near')
         rv = next(engins)
         for v in ('hier', '', '2026-02-30', '-1', '1e9', jour(now + 3 * JOUR), str(now + 90000)):

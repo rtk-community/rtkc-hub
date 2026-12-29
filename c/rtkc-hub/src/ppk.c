@@ -581,12 +581,10 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 	}
 	/* Date vérifiée par les mesures elles-mêmes : jamais de position avec des orbites d'une autre semaine. */
 	bool vue_base, vue_rover;
-	bool base_ok = mh_ppk_date_plausible(base.epochs, base.n, &nav, j->base_pos, &vue_base);
-	if (!base_ok || !mh_ppk_date_plausible(rover.epochs, rover.n, &nav, j->base_pos, &vue_rover)) {
+	if (!mh_ppk_date_plausible(base.epochs, base.n, &nav, j->base_pos, &vue_base) ||
+	    !mh_ppk_date_plausible(rover.epochs, rover.n, &nav, j->base_pos, &vue_rover)) {
 		snprintf(err, el,
-			 "les mesures %s ne correspondent pas à la position des satellites à cette date : aucune position "
-			 "calculée",
-			 base_ok ? "du rover" : "de la base");
+			 "les mesures ne correspondent pas à la position des satellites à cette date : aucune position calculée");
 		goto out;
 	}
 	if (r->date.deux_semaines && vue_base && vue_rover)
