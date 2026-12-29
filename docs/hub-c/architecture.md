@@ -129,7 +129,9 @@ fallu reproduire :
 - un rôle écrit `{"admin": null}` est accepté comme `"admin"` (forme d'énumération de serde) ;
 - un champ `nbf` vide (`[]` ou `{}`) est accepté, mais non vide il fait **refuser** le jeton (le
   lecteur serde perd sa place dans le texte) ;
-- `aud` et `iss` sont lus avec une limite de 126 niveaux d'imbrication ;
+- `iss` et les champs inconnus de l'en-tête sont lus avec une limite de 126 niveaux d'imbrication ;
+- depuis jsonwebtoken 12, `aud` illisible (nombre, objet…), une extension `crit` inconnue et une clé
+  vide font refuser le jeton ;
 - dans une chaîne PHC, un paramètre en double (`m=8,m=16`) est permis et **le dernier gagne** ;
 - `str::trim()` de Rust retire 25 sortes de blancs Unicode, pas seulement les espaces ASCII.
 
@@ -200,8 +202,8 @@ base, sans répondre à personne ; on compare les journaux. Rien sur le serveur 
 
 | Famille | Rust | C | Pourquoi c'est sans risque |
 |---|---|---|---|
-| Revendications ou en-tête JWT en **tableau** au lieu d'un objet | accepte | refuse | le hub n'émet que des objets |
-| En-tête JWT avec une clé `jwk` | accepte si la clé est bien formée | refuse | le hub n'émet jamais de `jwk` |
+| Revendications JWT en **tableau** au lieu d'un objet | accepte | refuse | le hub n'émet que des objets |
+| En-tête JWT avec une clé `jwk` | accepte tout objet lisible, même vide (depuis jsonwebtoken 12) | refuse | le hub n'émet jamais de `jwk` |
 | Clé **inconnue** en double dans un JSON | accepte | refuse | doublons interdits par jansson |
 | UTF-8 invalide ou surrogat isolé dans une chaîne **ignorée** | accepte | refuse | jansson valide toutes les chaînes |
 | Nombre hors limites dans un champ **ignoré** (`1e400`, 30 chiffres) | accepte | refuse | jansson refuse le nombre |

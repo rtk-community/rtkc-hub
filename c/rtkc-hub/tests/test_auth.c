@@ -143,16 +143,21 @@ static char *forge(const char *secret, const char *hdr, const char *payload)
 	return t;
 }
 
-static bool forged_ok(const char *payload)
+static bool forged_hdr_ok(const char *hdr, const char *payload)
 {
 	const char *secret = "k";
-	char *t = forge(secret, "{\"alg\":\"HS256\"}", payload);
+	char *t = forge(secret, hdr, payload);
 	mh_claims c;
 	bool ok = check(secret, t, &c);
 	if (ok)
 		mh_claims_free(&c);
 	free(t);
 	return ok;
+}
+
+static bool forged_ok(const char *payload)
+{
+	return forged_hdr_ok("{\"alg\":\"HS256\"}", payload);
 }
 
 /* « sid » dans un jeton reçu : pris s'il est bien formé ; sinon le jeton reste accepté (le Rust
@@ -196,9 +201,11 @@ static void cas_limites_json(void)
 	/* rôle sous forme d'énumération serde {"admin":null} : accepté comme le Rust */
 	CHECK(P("{\"sub\":7,\"name\":\"a\",\"role\":{\"admin\":null},\"exp\":%u}", 1900000000u));
 	CHECK(!P("{\"sub\":7,\"name\":\"a\",\"role\":{\"admin\":1},\"exp\":%u}", 1900000000u));
-	/* « aud » présent : refusé ; « nbf » vide accepté, non vide refusé */
+	/* « aud » présent : refusé, lisible ou non ; « nbf » vide accepté, non vide refusé */
 	CHECK(!P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"aud\":[]}", 1900000000u));
-	CHECK(P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"aud\":[1]}", 1900000000u));
+	CHECK(!P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"aud\":[1]}", 1900000000u));
+	CHECK(!P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"aud\":5}", 1900000000u));
+	CHECK(P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"aud\":null}", 1900000000u));
 	CHECK(P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"nbf\":[]}", 1900000000u));
 	CHECK(!P("{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":%u,\"nbf\":[1]}", 1900000000u));
 	/* doublon d'un champ connu : refusé (serde « duplicate field ») */
@@ -206,6 +213,29 @@ static void cas_limites_json(void)
 	/* octet nul dans le nom : accepté, longueur exacte */
 	CHECK(P("{\"sub\":7,\"name\":\"a\\u0000b\",\"role\":\"admin\",\"exp\":%u}", 1900000000u));
 #undef P
+}
+
+/* En-tête : extension indispensable inconnue refusée (RFC 7515 § 4.1.11), clé vide refusée. */
+static void entete_et_cle_vide(void)
+{
+	static const char CHARGE[] = "{\"sub\":7,\"name\":\"a\",\"role\":\"admin\",\"exp\":1900000000}";
+	static const char *const OK[] = {
+	    "{\"alg\":\"HS256\"}", "{\"alg\":\"HS256\",\"crit\":null}", "{\"alg\":\"HS256\",\"zz\":1}",
+	    "{\"alg\":\"HS256\",\"b64\":true}", "{\"alg\":\"HS256\",\"b64\":true,\"crit\":[\"b64\"]}"};
+	static const char *const KO[] = {
+	    "{\"alg\":\"HS256\",\"crit\":[]}", "{\"alg\":\"HS256\",\"crit\":\"b64\"}",
+	    "{\"alg\":\"HS256\",\"crit\":[\"b64\"]}", "{\"alg\":\"HS256\",\"zz\":1,\"crit\":[\"zz\"]}",
+	    "{\"alg\":\"HS256\",\"b64\":true,\"crit\":[\"b64\",\"b64\"]}", "{\"alg\":\"HS256\",\"b64\":false}",
+	    "{\"alg\":\"HS256\",\"b64\":null}", "{\"alg\":\"HS256\",\"nonce\":1}"};
+	for (size_t i = 0; i < sizeof OK / sizeof *OK; i++)
+		CHECK(forged_hdr_ok(OK[i], CHARGE));
+	for (size_t i = 0; i < sizeof KO / sizeof *KO; i++)
+		CHECK(!forged_hdr_ok(KO[i], CHARGE));
+	mh_claims c;
+	char *t = forge("", "{\"alg\":\"HS256\"}", CHARGE);
+	CHECK(!check("", t, &c));
+	free(t);
+	CHECK(mh_jwt_issue("", 0, 7, S("a"), MH_ROLE_ADMIN, NOW + 60, false, 0) == nullptr);
 }
 
 /* auth.rs : adresses_privees */
@@ -306,6 +336,7 @@ int main(void)
 	jeton_de_reference();
 	jeton_de_session();
 	cas_limites_json();
+	entete_et_cle_vide();
 	sid_lu();
 	adresses_privees();
 	format_du_jeton();
