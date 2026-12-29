@@ -182,6 +182,10 @@ corps (32 Mio et 6 h au plus) et une `Idempotency-Key`. Le hub rend un travail, 
 `GET /rover/ppk/{job}/positions.csv` : positions époque par époque, ambiguïtés fixées ou non. Le
 journal décrit votre trajectoire : il est gardé 24 h avec le résultat, jamais en base de données.
 
+Un journal RTCM 3 ne porte pas sa date. **Donnez-la si vous la connaissez** : `&near=2026-12-24` (ou des
+secondes Unix). Sinon le hub la lit dans les éphémérides du journal, ou suppose la dernière semaine
+écoulée et le dit (`summary.date`, `source` = `supposée`).
+
 **Idempotence** : une même clé avec le même corps rejoue le même travail
 (`Idempotent-Replayed: true`). La même clé avec un autre corps est refusée
 (`422 idempotency_conflict`). Une nouvelle demande prend une nouvelle clé.

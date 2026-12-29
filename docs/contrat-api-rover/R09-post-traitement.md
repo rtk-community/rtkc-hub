@@ -64,7 +64,8 @@ observations archivées de cette base et rend, époque par époque, la position 
 de base (ambiguïtés fixées ; `crate::ppk`, moteur `gnss-engine::baseline` en mode cinématique).
 
 ```
-POST /api/v1/rover/ppk?mountpoint=XXXX[&q=1500]      corps : le journal ; Idempotency-Key (UUID)
+POST /api/v1/rover/ppk?mountpoint=XXXX[&q=1500][&near=2026-12-24]
+                                                      corps : le journal ; Idempotency-Key (UUID)
 → 202 { "job_id", "state": "queued", "positions_url", "poll_after_s": 10, … }
 GET  /api/v1/rover/ppk/{job}                          état ; une fois `done` ou `partial` : `summary`
 GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_deg, h_ell_m, x_m,
@@ -74,6 +75,18 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
 
 - `q` : densité de la marche aléatoire de position (m²/s) ; `0` pour un rover immobile (levé
   statique), défaut 1 500 (vol).
+- `near` (facultatif) : date de l'enregistrement, `AAAA-MM-JJ` ou secondes Unix. Un journal RTCM 3 ne
+  porte que l'heure dans la semaine, jamais la semaine. Date illisible ou dans le futur : `400
+  invalid_near`. **À donner dès que l'application connaît la date**, surtout pour un journal de plus
+  d'une semaine ou sans éphémérides.
+- Date retenue : celle de `near` ; sinon la semaine lue dans le journal (éphémérides 1019, 1042, 1044,
+  1045, 1046, messages datés 1013 et 1029 ; il en faut au moins deux d'accord) ; sinon la dernière
+  semaine écoulée. `summary.date` la donne : `start_utc` (première mesure), `source` (`demande`,
+  `journal` ou `supposée`) et, si elle est supposée, `note`. Un échec dit aussi la date et sa source
+  dans `error`.
+- `near` et le journal se contredisent : `failed`. Mesures du rover ou de la base qui ne correspondent
+  pas à la position des satellites à cette date : `failed`, sans aucune position. Au-delà d'environ
+  200 km entre le rover et la base, le même refus peut tomber avec une bonne date.
 - `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
   base, σ moyens des époques fixées, `reference` (coordonnée de la base, son point, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.
@@ -83,8 +96,8 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.
 - Mêmes règles que le RINEX : bases réelles de ce caster dont le propriétaire sert ses données
   (`403 rinex_not_allowed`), archive activée (`503 rinex_unavailable`), **20 par jour et par
-  appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
-  true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
+  appareil**, idempotence par `Idempotency-Key` (même corps et même `near` : même travail, `Idempotent-Replayed:
+  true` ; autre corps ou autre `near` : `422 idempotency_conflict`), `413 log_too_large`.
 - Données personnelles : le journal du rover décrit sa trajectoire ; il n'est lu que pour ce
   calcul, gardé 24 h après la fin du calcul avec les fichiers du travail (puis effacé), jamais en
   base de données ; le hub ne l'exploite pour rien d'autre. Un calcul qui n'a pas pu finir (base de

@@ -519,13 +519,16 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 	int rc = -1;
 	ge_nav_store_default(&rover.nav);
 	ge_nav_store_default(&base.nav);
-	if (mh_ppk_decode_bounded(j->rover, j->rover_len, j->now_s, &rover, err, el) != 0)
+	if (mh_ppk_dater(j->rover, j->rover_len, j->now_s, j->a_near, j->near_s, &r->date, err, el) != 0 ||
+	    mh_ppk_decode_bounded(j->rover, j->rover_len, r->date.debut_unix, &rover, err, el) != 0)
 		goto out;
 	if (rover.n == 0) {
 		snprintf(err, el, "aucune époque d'observation (MSM) dans le journal du rover");
 		goto out;
 	}
 	double first = ge_epoch_to_unix_utc(rover.epochs[0].t, nullptr);
+	r->date.debut_unix = first;
+	r->date_utile = true;
 	double last = ge_epoch_to_unix_utc(rover.epochs[rover.n - 1].t, nullptr);
 	if (last - first > MAX_SPAN_H * 3600.0) {
 		snprintf(err, el, "journal de plus de 6 h");
@@ -576,6 +579,18 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
+	/* Date vérifiée par les mesures elles-mêmes : jamais de position avec des orbites d'une autre semaine. */
+	bool vue_base, vue_rover;
+	bool base_ok = mh_ppk_date_plausible(base.epochs, base.n, &nav, j->base_pos, &vue_base);
+	if (!base_ok || !mh_ppk_date_plausible(rover.epochs, rover.n, &nav, j->base_pos, &vue_rover)) {
+		snprintf(err, el,
+			 "les mesures %s ne correspondent pas à la position des satellites à cette date : aucune position "
+			 "calculée",
+			 base_ok ? "du rover" : "de la base");
+		goto out;
+	}
+	if (r->date.deux_semaines && vue_base && vue_rover)
+		r->date.source = MH_PPK_JOURNAL;
 	mh_ppk_options o = {.q = j->q,
 			    .avoid_gps_l2w_base = ge_l2w_unreliable(j->base_receiver, strlen(j->base_receiver)),
 			    .deadline_mono_s = j->deadline_mono_s};

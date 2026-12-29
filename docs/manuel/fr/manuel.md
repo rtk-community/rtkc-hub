@@ -1790,8 +1790,10 @@ appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Gu
 (`POST /api/v1/rover/ppk?mountpoint=…`, jeton d'appareil) ; le hub l'apparie aux observations
 archivées de la base et rend les positions époque par époque (CSV : position, état fixé/flottant,
 σ, satellites) avec un bilan et la coordonnée de référence utilisée. Même calcul depuis deux
-fichiers : `gnss-ppp ppk --base … --rover …`. Le journal est gardé 24 h avec le résultat, jamais en
-base de données.
+fichiers : `gnss-ppp ppk --base … --rover …`. Un journal RTCM ne porte pas sa
+date : `&near=AAAA-MM-JJ` la donne ; sinon le hub la lit dans les éphémérides du journal, ou suppose la
+dernière semaine écoulée, et le bilan dit laquelle il a retenue. Le journal est gardé 24 h avec le
+résultat, jamais en base de données.
 
 **Drones (MAVLink)** : le rover pour ordinateur en compagnon (ordinateur de bord) ou à la station sol,
 avec `[receiver] kind = "mavlink"` (port série de télémétrie ou TCP vers mavlink-router /

@@ -752,12 +752,13 @@ paths:
       x-portee: files:request
       tags: [rinex]
       summary: Déposer le journal brut d'un rover pour un calcul PPK (R9 bis)
-      description: "Corps : le journal RTCM 3 du rover (MSM et éphémérides, 32 Mio au plus, 6 h au plus). Le hub l'apparie aux observations archivées de la base `mountpoint` et calcule, époque par époque, la position du rover par ligne de base (ambiguïtés fixées, mode cinématique). Idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed: true` ; autre corps : `422 idempotency_conflict`). 20 par jour et par appareil. Le journal décrit la trajectoire du rover : gardé 24 h avec le résultat, jamais en base de données."
+      description: "Corps : le journal RTCM 3 du rover (MSM et éphémérides, 32 Mio au plus, 6 h au plus). Le hub l'apparie aux observations archivées de la base `mountpoint` et calcule, époque par époque, la position du rover par ligne de base (ambiguïtés fixées, mode cinématique). Idempotence par `Idempotency-Key` (même corps et même `near` : même travail, `Idempotent-Replayed: true` ; sinon : `422 idempotency_conflict`). 20 par jour et par appareil. Le journal décrit la trajectoire du rover : gardé 24 h avec le résultat, jamais en base de données."
       security:
         - jetonAppareil: []
       parameters:
         - { name: mountpoint, in: query, required: true, schema: { type: string }, description: "base réelle de ce caster dont le propriétaire sert ses données" }
         - { name: q, in: query, required: false, schema: { type: number, minimum: 0, maximum: 100000, default: 1500 }, description: "densité de la marche aléatoire de position (m²/s) ; 0 : rover immobile" }
+        - { name: near, in: query, required: false, schema: { type: string }, example: "2026-12-24", description: "date de l'enregistrement, AAAA-MM-JJ ou secondes Unix ; absente : lue dans le journal, sinon supposée (dernière semaine écoulée)" }
         - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
@@ -772,6 +773,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TravailPpk" }
+        "400":
+          description: "`invalid_near` : date illisible ou dans le futur"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erreur" }
         "401": { $ref: "#/components/responses/NonAuthentifie" }
         "403":
           description: "`scope_missing` ou `rinex_not_allowed`"
@@ -933,7 +939,7 @@ components:
         error: { type: [string, "null"] }
         summary:
           type: [object, "null"]
-          description: "rover_epochs, base_epochs, paired, solved, fixed, fixed_pct, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, errors, last_error, reference {point, x_m, y_m, z_m, source, generation, frame}, generator"
+          description: "rover_epochs, base_epochs, paired, solved, fixed, fixed_pct, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, errors, last_error, reference {point, x_m, y_m, z_m, source, generation, frame}, date {start_utc, source : demande, journal ou supposée, note si supposée}, generator"
         positions_url: { type: string }
         created_at_utc: { type: string, format: date-time }
         finished_at_utc: { type: [string, "null"], format: date-time }

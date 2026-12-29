@@ -22,6 +22,7 @@
 #include "json.h"
 #include "ntrip.h"
 #include "ppk.h"
+#include "ppk_date.h"
 #include "ppp_cli.h"
 #include "ppp_post.h"
 #include "text.h"
@@ -235,17 +236,13 @@ static int set_str(ge_string *d, const char *s, size_t n)
 /* Date d'un enregistrement donnée par l'utilisateur : AAAA-MM-JJ (midi UTC), ou secondes Unix comme ailleurs. */
 static int date_near(const char *v, ge_epoch *out, char *err, size_t el)
 {
-	int y, m, d, n = 0;
 	double t;
-	if (v && strlen(v) == 10 && sscanf(v, "%4d-%2d-%2d%n", &y, &m, &d, &n) == 3 && n == 10) {
-		static const int J[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-		bool bis = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-		if (y < 1980 || m < 1 || m > 12 || d < 1 || d > J[m - 1] + (m == 2 && bis)) {
-			snprintf(err, el, "--near : date « %s » impossible", v);
-			return -1;
-		}
-		*out = ge_epoch_from_utc(y, (uint32_t)m, (uint32_t)d, 12, 0, 0.0);
+	bool forme;
+	if (mh_date_jour(v, out, &forme))
 		return 0;
+	if (forme) {
+		snprintf(err, el, "--near : date « %s » impossible", v);
+		return -1;
 	}
 	if (mh_cli_f64(v, &t, err, el) != 0 || !isfinite(t)) {
 		snprintf(err, el, "--near : une date AAAA-MM-JJ ou des secondes Unix sont attendues");

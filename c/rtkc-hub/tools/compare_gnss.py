@@ -8,6 +8,10 @@ l'identique) et vers `mh-gnss oracle` (le C) ; réponses et fichiers produits so
 pour octet. Seule exception, documentée : la date de création des RINEX (ligne « PGM / RUN BY /
 DATE », horloge du système dans le Rust comme dans le C), masquée dans les fichiers.
 
+Écart voulu, contrôlé : un journal de rover de 30 jours. Le Rust le place dans la semaine la plus proche
+d'aujourd'hui et n'y trouve pas d'archive ; le C lit la semaine dans ses éphémérides et rend, octet pour
+octet, ce que le Rust rend pour ce même journal le jour même (premier cas ppk).
+
 Moteur côté hub (api/engine.rs, api/survey.rs) : noms d'antennes des fichiers ANTEX (ppp::load_antex,
 fichier principal et autres « *.atx » du dossier, octets non UTF-8), lignes STR et flux classés d'une
 sourcetable (ntrip::parse_str_line, engine::str_category), repère d'une base (ppp::frame_of),
@@ -410,7 +414,8 @@ def main():
                 'ppk': cas_ppk(a, r), 'moteur': cas_moteur(d, rnd, args.moteur)}
     familles['textes'] = cas_fichiers(d, da)
     o, c = Prog([args.oracle]), Prog([str(Path(args.c).resolve()), 'oracle'])
-    total = ecarts = grilles = intervalles = 0
+    total = ecarts = grilles = intervalles = dates = 0
+    jour_meme = None
     for fam in list(familles) + ['produits']:
         cas = familles[fam] if fam != 'produits' else cas_produits(da)
         n_ok = 0
@@ -423,6 +428,11 @@ def main():
                 e.append('oracle : skip')
             if fam == 'rinex' and ra != rc and ra.startswith('ok ') and grille(ligne, ra, rc):
                 grilles += 1
+            elif fam == 'ppk' and int(ligne.split()[9]) > T0 + 5000:
+                dates += 1
+                if ra != 'err aucune donnée archivée de la base pour la période du journal' or rc != jour_meme[0] or \
+                        (dc / f"ppk{ligne.split('/ppk')[-1]}.csv").read_bytes() != jour_meme[1]:
+                    e.append(f'date du journal : Rust {ra[:300]!r}, C {rc[:300]!r}')
             elif ra != rc:
                 e.append(f'réponse : Rust {ra[:300]!r} ≠ C {rc[:300]!r}')
             if fam == 'rinex' and ra.startswith('ok'):
@@ -441,6 +451,7 @@ def main():
                     e.append('fichier compressé différent')
             if fam == 'ppk' and ra.startswith('ok'):
                 k = ligne.split('/ppk')[-1]
+                jour_meme = jour_meme or (ra, (da / f'ppk{k}.csv').read_bytes())
                 if (da / f'ppk{k}.csv').read_bytes() != (dc / f'ppk{k}.csv').read_bytes():
                     e.append('positions.csv différent')
             if e:
@@ -453,7 +464,8 @@ def main():
     if c.close() != 0:
         ecarts += 1
         print('mh-gnss : arrêt anormal')
-    print(f'Grilles GPS contrôlées : {grilles}, intervalles observés contrôlés : {intervalles}')
+    print(f'Grilles GPS contrôlées : {grilles}, intervalles observés contrôlés : {intervalles}, '
+          f'dates de journal contrôlées : {dates}')
     print(f'TOTAL : {total} cas, {ecarts} écarts')
     if not args.dossier:
         shutil.rmtree(d)
