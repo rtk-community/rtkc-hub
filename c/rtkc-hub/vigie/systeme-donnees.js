@@ -25,7 +25,7 @@
     fr: {
       titre: "Données", desc: "Le hub garde certaines données pour faire fonctionner le réseau. Cette page détaille les collectes facultatives et les durées de conservation.",
       gardees: "Données gardées", rien: "aucun réglage allumé ici", allumes: function (n) { return n + (n > 1 ? " réglages allumés" : " réglage allumé"); },
-      garde: "Statistiques, envois d’alerte et journaux", journalAcces: "Journal des connexions", totaux: "Totaux par jour", journalDns: "Journal DNS",
+      garde: "Statistiques, envois d’alerte et journaux", journalAcces: "Journal des connexions", totaux: "Totaux par jour", journalDns: "Journal DNS", demandesIa: "Demandes à l’assistant IA",
       bilan: function (n) { return "Le plafond de conservation des données avec identifiant est de " + n + " jours."; },
       pasLu: "Une partie des réglages n’a pas pu être lue.",
       active: "activé", coupe: "coupé", deuxPoints: " : ", parDefaut: "Désactivé par défaut", perso: " Donnée personnelle : si vous l’allumez, indiquez-le dans votre politique de confidentialité.",
@@ -89,7 +89,7 @@
     en: {
       titre: "Data", desc: "The hub keeps some data to run the network. This page lists optional data collection and retention periods.",
       gardees: "Data kept", rien: "no setting is on here", allumes: function (n) { return n + (n > 1 ? " settings on" : " setting on"); },
-      garde: "Statistics, alert deliveries and logs", journalAcces: "Connection log", totaux: "Daily totals", journalDns: "DNS log",
+      garde: "Statistics, alert deliveries and logs", journalAcces: "Connection log", totaux: "Daily totals", journalDns: "DNS log", demandesIa: "AI assistant requests",
       bilan: function (n) { return "Data with an identifier is kept for up to " + n + " days."; },
       pasLu: "Some settings could not be read.",
       active: "on", coupe: "off", deuxPoints: ": ", parDefaut: "Off by default", perso: " Personal data: if you turn it on, say so in your privacy policy.",
@@ -425,13 +425,14 @@
     return S.durees(lg, r) + '<div class="liens-garde">' +
       '<a href="rovers-comptes.html#rc-journal">' + x.journalAcces + " · " + jours(r.journal && r.journal.days) + "</a>" +
       '<a href="rovers-comptes.html#rc-totaux">' + x.totaux + " · " + totaux + "</a>" +
-      '<a href="dns-repartition.html#dns-journal">' + x.journalDns + " · " + jours(dns && dns.journal_jours) + "</a></div>";
+      '<a href="dns-repartition.html#dns-journal">' + x.journalDns + " · " + jours(dns && dns.journal_jours) + "</a>" +
+      '<a href="agents.html#ia-garde-carte">' + x.demandesIa + " · " + jours(r.demandesIa && r.demandesIa.days) + "</a></div>";
   }
   function lireDurees(api, me) {
     return Promise.all([S.lireEtat(api, "/api/v1/stats/retention"), S.lireEtat(api, "/api/v1/alert-deliveries/settings"),
       S.lireEtat(api, "/api/v1/rover-access/journal"), S.lireEtat(api, "/api/v1/rover-access/usage-daily"),
-      S.lireEtat(api, "/api/v1/dns/repartition/settings")]).then(function (r) {
-      return { me: me, garde: r[0], envoisReglage: r[1], journal: r[2], totaux: r[3], dns: r[4] };
+      S.lireEtat(api, "/api/v1/dns/repartition/settings"), S.lireEtat(api, "/api/v1/ai/requests/settings")]).then(function (r) {
+      return { me: me, garde: r[0], envoisReglage: r[1], journal: r[2], totaux: r[3], dns: r[4], demandesIa: r[5] };
     });
   }
   function brancherConservation(main, d, outils) {

@@ -99,10 +99,12 @@ module.exports = {
     'Mes notifications…': { dlg: /^Mes notifications$/, req: /^PATCH \/api\/v1\/me\/channels$/ }
   },
   'comptes.html#roles': { 'Inviter une personne': { dlg: /^Inviter une personne$/ } },
-  'comptes.html#ia': {
-    'Inviter une personne': { dlg: /^Inviter une personne$/ },
+  // Comptes des IA extérieures et propositions : page « Assistant IA » (ancien onglet « Comptes IA »).
+  'agents.html#exterieures': {
+    // Carte « Ce qui est gardé » : durée gardée du texte des demandes.
+    'Enregistrer': { req: /^PUT \/api\/v1\/ai\/requests\/settings$/, msg: INTERCEPTEE },
     'Refuser': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/reject$/, msg: INTERCEPTEE },
-    'Accepter': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/approve$/, msg: INTERCEPTEE },
+    'Marquer comme lue': { req: /^POST \/api\/v1\/agent\/proposals\/\d+\/approve$/, msg: INTERCEPTEE },
     'Nouveau compte IA': { dlg: /^Nouveau compte IA$/, req: /^POST \/api\/v1\/agents$/ },
     'Révoquer un compte IA…': { dlg: /^Révoquer un compte IA$/, req: /^DELETE \/api\/v1\/agents\/[^/]+$/ }
   },

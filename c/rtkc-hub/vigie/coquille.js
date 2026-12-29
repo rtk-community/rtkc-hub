@@ -221,6 +221,12 @@ var Vigie = (function () {
       var maj = liens.findIndex(function (l) { return l[0] === "mises-a-jour.html"; });
       liens.splice(maj + 1, 0, ["sauvegarde.html", lg === "en" ? "Backup and restore" : "Sauvegarde et restauration"]);
     }
+    // Toute l'IA du hub est sur une seule page, rangée dans Système (les gabarits la mettaient dans Alertes).
+    if (onglet === "alertes.html") { liens = liens.filter(function (l) { return l[0] !== "agents.html"; }); }
+    if (onglet === "serveur.html") {
+      var apres = liens.findIndex(function (l) { return l[0] === "comptes.html"; });
+      liens.splice(apres + 1, 0, ["agents.html", lg === "en" ? "AI assistant" : "Assistant IA"]);
+    }
     var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
     var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
     if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }
@@ -263,6 +269,9 @@ var Vigie = (function () {
       if (g[0] === "serveur.html" && permise("serveur.html")) {
         items.push(["serveur.html#services","Services"],
           ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
+      }
+      if (equipe && g[0] === "serveur.html") {
+        items.push(["agents.html#ia-votre", fr ? "Clé de l’IA" : "AI key"], ["agents.html#exterieures", fr ? "Comptes IA · IA extérieures" : "AI accounts · outside AIs"]);
       }
       if (g[0] === "serveur.html" && role === "admin") {
         items.push(["serveur.html#rapport", fr ? "Rapport technique" : "Technical report"],

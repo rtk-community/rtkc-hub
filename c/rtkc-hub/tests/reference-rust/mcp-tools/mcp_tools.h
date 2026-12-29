@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /* Produit par tools/mcp_tools.py depuis crates/hub/src/bin/mcp.rs : ne pas éditer.
- * Écart voulu (CORRIGES de tools/mcp_tools.py) : propose, help corrigés en C. */
+ * Écart voulu (CORRIGES de tools/mcp_tools.py) : propose, help corrigés en C.
+ * Écart voulu (RETIRES de tools/mcp_tools.py) : reports retiré du C, sa route étant
+ * refusée à un compte IA. */
 static const struct {
 	const char *name, *description, *path;
 	const char *query[4];
@@ -34,8 +36,6 @@ static const struct {
 	 "{\"type\":\"object\",\"properties\":{}}"},
 	{"ssr", "État de la combinaison SSR : sources, fournisseurs, écarts, flux publié, éphémérides du réseau.", "/api/v1/ssr", {nullptr}, {nullptr},
 	 "{\"type\":\"object\",\"properties\":{}}"},
-	{"reports", "Rapports d'erreur reçus des stations, rovers et applications (regroupés par empreinte).", "/api/v1/reports", {"limit", nullptr}, {nullptr},
-	 "{\"type\":\"object\",\"properties\":{\"limit\":{\"type\":\"integer\"}}}"},
 	{"search", "Recherche dans le back-office (bases, rovers, alertes, documentation).", "/api/v1/search", {"q", nullptr}, {nullptr},
 	 "{\"type\":\"object\",\"required\":[\"q\"],\"properties\":{\"q\":{\"type\":\"string\"}}}"},
 	{"help", "Manuel du hub (manuel des opérateurs /manuel, en français) : la page entière en HTML, table des matières puis texte, tronquée à la limite des réponses.", "/manuel", {nullptr}, {nullptr},

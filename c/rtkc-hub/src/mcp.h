@@ -8,7 +8,10 @@
  * (RTKC_TOKEN ou RTKC_TOKEN_FILE ; anciens noms RTKC_* acceptés, avec un avertissement) ;
  * une seule écriture, une proposition qu'un opérateur approuve. Réponses tronquées à RTKC_MCP_MAX_CHARS caractères (60 000).
  * Écart voulu avec mcp.rs (29/11/2026) : les outils propose et help, faux dans le Rust, sont
- * corrigés ici (CORRIGES de tools/mcp_tools.py) ; tout le reste suit le Rust à l'octet près.
+ * corrigés ici (CORRIGES de tools/mcp_tools.py) ; l'outil reports du Rust n'est plus annoncé, sa
+ * route étant refusée à un compte IA (RETIRES, 27/12/2026). Autre écart voulu (27/12/2026) : HUB_URL
+ * en http:// est refusée sauf vers ce poste (127.0.0.1, ::1, localhost), et une redirection ne rend
+ * plus le jeton à un autre hôte (mcp_http.h). Tout le reste suit le Rust à l'octet près.
  */
 #ifndef MH_MCP_H
 #define MH_MCP_H

@@ -10,13 +10,19 @@ administrateur crée un compte IA, qui appelle TOUTES les routes GET de src/rout
   - une route sous compte n'est servie que si elle est dans LECTURES ci-dessous ; une route nouvelle
     est donc refusée (403) tant qu'on ne l'a pas ajoutée ici et dans src/garde.c, exprès ;
   - aucune réponse rendue au compte IA ne contient un repère ;
+  - aucune réponse ne donne la position d'une base ou d'un rover à moins de 1 km : la valeur elle-même est
+    cherchée (coordonnées ECEF, latitude, longitude, hauteur ; en nombre comme dans un texte), sans
+    dépendre du nom des champs, dans des lignes qui en portent dans chaque table lue ;
   - témoin : l'administrateur, lui, retrouve les repères (l'essai voit donc bien une fuite) ;
-  - les outils de rtkc-mcp (src/mcp_tools.h) lisent tous une route permise.
+  - CHAQUE outil annoncé par rtkc-mcp (src/mcp_tools.h), sans exception, lit une route permise, et
+    le compte IA qui l'appelle pour de vrai reçoit autre chose qu'un refus (ni 401 ni 403) : la même
+    réponse que l'administrateur. Un outil annoncé à l'IA mais refusé par le hub fait échouer l'essai.
 
   tools/base_jetable.sh python3 -I tools/essai_portee_ia.py [--c build/mh-backoffice-san] [--liste]
 """
 import argparse
 import json
+import math
 import os
 import re
 import secrets
@@ -71,7 +77,8 @@ LECTURES = {
 # Repère (expression cherchée dans les réponses) → ce que c'est.
 REPERES = {
     r'198\.51\.100\.23|198\.51\.100\.0/24': "adresse IP d'un rover",
-    r'41\.23\d*|\b41\.2\b|73\.45\d*|\b73\.[45]\b': "position d'un rover",
+    r'41[.,]23\d*|\b41\.2\b|73[.,]45\d*|\b73\.[45]\b': "position d'un rover",
+    r'4114\.07|7327\.40': "position d'un rover",
     r'REP-AGENT-ROVER': "logiciel d'un rover (user-agent)",
     r'reprovdevice1|REP-NOM-ROVER': "identifiant ou nom d'un rover",
     r'repcompterover': "compte NTRIP d'un rover",
@@ -95,10 +102,48 @@ REPERES = {
 # Repères que l'administrateur doit retrouver (les secrets, eux, ne sortent pour personne).
 TEMOINS = {d for r, d in REPERES.items() if d not in ('secret', "empreinte de l'identifiant d'un rover", "appareil d'un compte")}
 
+# Position de la base (ECEF, puis latitude, longitude et hauteur du même point) et d'un rover.
+BASE_ECEF = (4201234.567, 172345.678, 4780123.456)
+BASE_GEO = (48.854745109, 2.349106239, 236.1556)
+ROVER_GEO = (41.2345, 73.4567, 312.47)
+
+
+def ecef(lat, lon, h):
+    la, lo, e2 = math.radians(lat), math.radians(lon), 0.00669437999014
+    n = 6378137.0 / math.sqrt(1 - e2 * math.sin(la) ** 2)
+    return (n + h) * math.cos(la) * math.cos(lo), (n + h) * math.cos(la) * math.sin(lo), (n * (1 - e2) + h) * math.sin(la)
+
+
+# Valeurs à ne jamais trouver : (ce que c'est, valeur, marge). 1 km fait 1000 m sur un axe ECEF et 0,009° de
+# latitude ; la même marge en longitude est plus stricte. La hauteur est cherchée au mètre près.
+VALEURS = []
+for de_qui, geo in (('base', BASE_GEO), ('rover', ROVER_GEO)):
+    VALEURS += [(f'{axe} ECEF, {de_qui}', v, 1000.0) for axe, v in zip('XYZ', ecef(*geo))]
+    VALEURS += [(f'{axe} ECEF en km, {de_qui}', v / 1000, 1.0) for axe, v in zip('XYZ', ecef(*geo))]
+    for quoi, v in zip(('latitude', 'longitude'), geo):
+        VALEURS += [(f'{quoi}, {de_qui}', v, 0.009), (f'{quoi} en radians, {de_qui}', math.radians(v), 0.009 * math.pi / 180)]
+    VALEURS.append((f'hauteur, {de_qui}', geo[2], 1.0))
+
+
+def positions(corps, valeurs=None):
+    """Valeurs d'une position dans une réponse : tous ses nombres, ceux des textes compris (dates retirées), à point
+    ou à virgule, avec ou sans espace des milliers."""
+    corps = re.sub(r'\d{4}-\d\d-\d\d[T ][\d:.]+', '', corps)
+    vus = {}
+    serre = re.sub(r'(?<=\d)[ \u00a0\u202f](?=\d{3}(?!\d))', '', corps)
+    a_virgule = re.findall(r'(?<![\w.,])\d{1,7},\d{3,}(?!\w|,\d)', serre)
+    a_point = re.findall(r'(?<![\w.])\d+\.\d+|(?<![\w.])\d{6,7}(?![\w.])', corps + ' ; ' + serre)
+    for t in a_point + [t.replace(',', '.') for t in a_virgule]:
+        for quoi, v, marge in valeurs or VALEURS:
+            if abs(float(t) - abs(v)) <= marge:
+                vus.setdefault(quoi, t)
+    return vus
+
+
 GRAINE = """
 INSERT INTO bases (mountpoint, origin, state, owner_id, identifier, country, lat, lon, ref_x, ref_y, ref_z, ref_source,
     source_user, source_password, remote_host, remote_port, remote_user, remote_password, api_token_hash, last_seen_at)
-  SELECT m, 'remote', 'active', {proprio}, 'Base essai', 'FRA', 10.5, 20.5, 1, 2, 3, 'declared', 'repidentifiantcaster',
+  SELECT m, 'remote', 'active', {proprio}, 'Base essai', 'FRA', 48.854745109, 2.349106239, 1, 2, 3, 'declared', 'repidentifiantcaster',
     'REP-SECRET', '203.0.113.88', 2101, 'repidentifiantcaster', 'REP-SECRET', 'REP-SECRET', now() FROM unnest(ARRAY['ESSAI_A']) m;
 UPDATE users SET email = 'rep-courriel@exemple.invalid', telegram_chat_id = 'REP-TELEGRAM', webhook_url = 'http://127.0.0.1/REP-WEBHOOK'
   WHERE id = {proprio};
@@ -116,9 +161,9 @@ INSERT INTO sessions (id, caster_id, kind, mountpoint, ip, port, user_agent, sta
     FROM unnest(ARRAY[904, 905]) i;
 UPDATE sessions SET ended_at = now() - interval '1 hour' WHERE id = 902;
 INSERT INTO rover_sessions (session_id, class, software, last_quality, last_nsats, first_gga_at, first_fix_at, gga_count, last_alt)
-  SELECT i, 'agri', 'Logiciel essai', 4, 20, now() - interval '1 hour', now() - interval '50 minutes', 50, 100 FROM unnest(ARRAY[901, 902, 904, 905]) i;
+  SELECT i, 'agri', 'Logiciel essai', 4, 20, now() - interval '1 hour', now() - interval '50 minutes', 50, 312.47 FROM unnest(ARRAY[901, 902, 904, 905]) i;
 INSERT INTO gga_points (session_id, at, lat, lon, mountpoint, alt, quality, nsats)
-  SELECT s, now() - i * interval '1 minute', 41.2345 + i * 0.0001, 73.4567, 'ESSAI_A', 100, 4, 20
+  SELECT s, now() - i * interval '1 minute', 41.2345 + i * 0.0001, 73.4567, 'ESSAI_A', 312.47, 4, 20
     FROM unnest(ARRAY[901, 902, 904, 905]) s, generate_series(1, 20) i;
 INSERT INTO rover_flags (session_id, ip, code, level, message) VALUES (901, '198.51.100.23', 'flap', 'warning', 'REP-AGENT-ROVER 198.51.100.23');
 INSERT INTO rover_apps (id, name, created_by, token_hash, description) VALUES ('repappli0001', 'REP-FLOTTE', {proprio}, 'REP-SECRET', 'REP-FLOTTE');
@@ -145,13 +190,23 @@ INSERT INTO alerts (key, level, source, mountpoint, message) VALUES
   ('vpn:outside:ESSAI_A', 'warning', 'vpn', 'ESSAI_A', 'source refusée hors tunnel depuis 203.0.113.x'),
   ('network:adopt:ESSAI_A:1', 'info', 'réseau', 'ESSAI_A', 'référence alignée sur le réseau par repcompte-operateur : E +0.010 N +0.020 U +0.030 m');
 UPDATE bases SET ppp_enabled = true, rtk_enabled = true WHERE mountpoint = 'ESSAI_A';
+-- champ libre de la fiche : la position sous d'autres noms, en nombres, en liste et en texte
+UPDATE bases SET decipede = '{{"latitude": 48.854745109, "Longitude": 2.349106239, "ecef": [4201234.567, 172345.678, 4780123.456],
+  "pos": {{"X": 4201234.567, "ecef_y": 172345.678, "Z": 4780123.456}}, "note": "antenne en 48.854745, 2.349106", "temperature": 41.5}}'
+  WHERE mountpoint = 'ESSAI_A';
 INSERT INTO base_ppp_state (mountpoint, status, at, x, y, z, lat, lon, h, mean_x, mean_y, mean_z, mean_n)
-  VALUES ('ESSAI_A', 'fixed', now(), 4201234.567, 172345.678, 4780123.456, 10.5, 20.5, 77, 4201234.567, 172345.678, 4780123.456, 50);
+  VALUES ('ESSAI_A', 'fixed', now(), 4201234.567, 172345.678, 4780123.456, 48.854745109, 2.349106239, 236.1556, 4201234.567, 172345.678, 4780123.456, 50);
 INSERT INTO base_ppp (mountpoint, fixed, x, y, z) VALUES ('ESSAI_A', true, 4201234.567, 172345.678, 4780123.456);
 INSERT INTO base_rtk_state (mountpoint, status, x, y, z, mean_x, mean_y, mean_z, mean_n)
   VALUES ('ESSAI_A', 'fixed', 4201234.567, 172345.678, 4780123.456, 4201234.567, 172345.678, 4780123.456, 50);
+UPDATE base_rtk_state SET reference = 'VOISINE1', baseline_km = 19.70158578347489;
+INSERT INTO base_rtk_links (mountpoint, reference, is_primary, baseline_km, status)
+  VALUES ('ESSAI_A', 'VOISINE1', true, 19.70158578347489, 'fixed'), ('ESSAI_A', 'VOISINE2', false, 0.42, 'fixed');
 INSERT INTO base_rtk (mountpoint, fixed, x, y, z, ref_x, ref_y, ref_z)
   VALUES ('ESSAI_A', true, 4201234.567, 172345.678, 4780123.456, 4201234.567, 172345.678, 4780123.456);
+INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, has_1033, has_1230, has_eph,
+    pos_x, pos_y, pos_z, pos_dev_m, score)
+  VALUES ('ESSAI_A', 60, 1000, 60, 0, 60, '{{}}', '{{}}', '{{}}', true, true, true, true, 4201234.5678, 172345.6789, 4780123.4567, 0.01, 90);
 INSERT INTO error_reports (origin, reporter, software, version, level, code, message, context, fingerprint, hour, first_at, last_at) VALUES
   ('rover', 'device:reprovdevice1', 'essai-rover', '1', 'error', 'essai', 'liaison perdue avec 198.51.100.23', '{{"device": "reprovdevice1"}}',
    'aaaaaaaaaaaaaaaaaaaaaaaa', date_trunc('hour', now()), now(), now());
@@ -162,6 +217,30 @@ INSERT INTO ssr_sources (name, kind, host, port, mountpoint, username, password)
 INSERT INTO station_tokens (token_id, mountpoint, secret_hash, created_by) VALUES ('jetonessai01', 'ESSAI_A', 'REP-SECRET', {proprio});
 INSERT INTO base_network (mountpoint, verdict, de, dn, du, x, y, z, prior_weight, n_links, n_obs, component_size, identifiable)
   VALUES ('ESSAI_A', 'moved', 0.01, 0.02, 0.03, 4201234.567, 172345.678, 4780123.456, 1, 3, 30, 4, true);
+INSERT INTO base_network_history (mountpoint, at, verdict, de, dn, du, prior_weight) VALUES ('ESSAI_A', now(), 'moved', 0.01, 0.02, 0.03, 1);
+INSERT INTO base_hybrid_state (mountpoint, updated_at, at, mode, x, y, z, de, dn, du)
+  VALUES ('ESSAI_A', now(), now(), 'fused', 4201234.567, 172345.678, 4780123.456, 0.01, 0.02, 0.03);
+INSERT INTO base_hybrid (mountpoint, at, mode, de, dn, du) VALUES ('ESSAI_A', now(), 'fused', 0.01, 0.02, 0.03);
+INSERT INTO stream_sky (mountpoint, window_s, sats, suite)
+  VALUES ('ESSAI_A', 60, '[{{"sat": "G01", "sys": "GPS", "az": 123.4, "el": 47.6, "cnr": {{"1C": 45.5}}, "n": 60, "slips": 0}}]', '{{"cadence_s": 1.0}}');
+INSERT INTO ssr_state (id, status, updated_at, atmo) VALUES (1, 'publishing', now(),
+    '{{"grad_lat_tecu_deg": -0.42, "h0": 236.1556, "lat0": 48.854745109, "lon0": 2.349106239, "n_stations": 1, "stations": ["ESSAI_A"]}}')
+  ON CONFLICT (id) DO UPDATE SET atmo = EXCLUDED.atmo;
+INSERT INTO ginan_state (id, status, stations) VALUES (1, 'written', '[{{"id": "E000", "mountpoint": "ESSAI_A", "antenna_type": null,
+    "receiver_type": null, "apriori_itrf2020": [4201234.567, 172345.678, 4780123.456]}}]')
+  ON CONFLICT (id) DO UPDATE SET stations = EXCLUDED.stations;
+INSERT INTO alerts (key, level, source, mountpoint, message) VALUES
+  ('adoption:ESSAI_A', 'warning', 'adoption', 'ESSAI_A', 'position de référence adoptée (n° 1) non diffusée depuis 45 min : flux ESSAI_A : la 1005 lue '
+    '(4201234.5670 ; 172345.6780 ; 4780123.4560) n''est pas la position adoptée'),
+  ('essai:position', 'info', 'surveillance', 'ESSAI_A', 'base vue en 48.854745, 2.349106'),
+  ('essai:position-fr', 'info', 'surveillance', 'ESSAI_A', 'base vue en 48,854745° N, 2,349106° E');
+INSERT INTO error_reports (origin, reporter, software, version, level, code, message, context, fingerprint, hour, first_at, last_at) VALUES
+  ('station', 'station:ESSAI_A', 'essai-station', '1', 'error', 'essai', 'position lat=48.854745 lon=2.349106 refusée', '{{}}',
+   'bbbbbbbbbbbbbbbbbbbbbbbb', date_trunc('hour', now()), now(), now()),
+  ('rover', 'device:reprovdevice1', 'essai-rover', '1', 'error', 'essai', 'phrase GGA illisible : $GPGGA,123519,4114.0700,N,07327.4020,E,4,20', '{{}}',
+   'cccccccccccccccccccccccc', date_trunc('hour', now()), now(), now()),
+  ('rover', 'anonyme', 'essai-rover', '1', 'error', 'essai', 'rover hors zone : 41,234500 ; 73,456700', '{{}}',
+   'dddddddddddddddddddddddd', date_trunc('hour', now()), now(), now());
 """
 
 # Valeurs des paramètres de chemin.
@@ -176,7 +255,7 @@ VARIANTES = ['/api/v1/sessions?open=false', '/api/v1/sessions?kind=client', '/ap
              '/api/v1/rovers/stats?days=30', '/api/v1/rovers/stats?part=heatmap',
              '/api/v1/rovers/stats?part=summary', '/api/v1/rovers/stats?part=summary&days=1', '/api/v1/alerts?state=all',
              '/api/v1/alerts?open=false', '/api/v1/search?q=REP-STATION',
-             '/api/v1/stats/network?hours=24']
+             '/api/v1/stats/network?hours=24', '/api/v1/search?q=position']
 
 
 def routes_get():
@@ -199,9 +278,10 @@ def trouves(corps):
 
 
 def outils_mcp():
-    """Chemins lus par rtkc-mcp : la route GET de chaque outil."""
+    """Outils annoncés par rtkc-mcp : (nom, méthode, route) de chaque ligne de la table."""
     texte = (ICI.parent / 'src' / 'mcp_tools.h').read_text()
-    return re.findall(r'^\t\{"(\w+)", "[^\n]*?", "(/[^"]+)", \{', texte, re.M)
+    return [(nom, 'POST' if post else 'GET', route)
+            for nom, post, route in re.findall(r'^\t\{"(\w+)", "[^\n]*?", "(POST )?(/[^"]+)", \{', texte, re.M)]
 
 
 def essais(args, st, racine):
@@ -211,7 +291,7 @@ def essais(args, st, racine):
         hub.attendre(120)
         s, b = appel(port, 'POST', '/api/v1/auth/login', None, {'username': 'admin', 'password': st['admin_password']})
         admin = json.loads(b)['token']
-        ids = {}
+        ids, tables = {}, {}  # tables : valeurs d'une position vues par l'administrateur, par route
         for role in ('owner', 'viewer', 'operator'):
             nom = {'owner': 'repcompte-proprio', 'viewer': 'repcompte-lecteur', 'operator': 'repcompte-operateur'}[role]
             mdp = secrets.token_urlsafe(18)
@@ -232,22 +312,45 @@ def essais(args, st, racine):
             return json.loads(b)['token']
 
         ia, n = compte_ia(), 0
-        s, b = appel(port, 'POST', '/api/v1/agent/proposals', ia, {'kind': 'note', 'title': 'Essai', 'rationale': 'Essai'})
+        s, b = appel(port, 'POST', '/api/v1/agent/proposals', ia, {
+            'kind': 'note', 'title': 'Base vue en 48.854745, 2.349106', 'rationale': 'ECEF 4201234.567 172345.678 4780123.456',
+            'evidence': {'latitude': 48.854745109, 'ecef': [4201234.567, 172345.678, 4780123.456]}})
         s, b = appel(port, 'POST', f"/api/v1/agent/proposals/{json.loads(b)['id']}/approve", operateur)
         verifier("proposition approuvée par l'opérateur", s == 200, f'{s} {b[:200]}')
         s, b = appel(port, 'GET', '/api/v1/agent/proposals', ia)
         verifier('proposition approuvée : visible du compte IA, sans le nom de qui a décidé',
                  [(p['status'], p['decided_by']) for p in json.loads(b)['proposals']] == [('noted', None)], b[:300])
+        verifier('proposition gardée puis rendue au compte IA : sans la position écrite', 'Base vue en [position]' in b and not positions(b), positions(b))
         s, b = appel(port, 'GET', '/api/v1/agent/proposals', admin)
+        verifier("témoin : l'administrateur lit la position de la proposition", positions(b), b[:300])
         verifier("témoin : l'administrateur voit qui a décidé", 'repcompte-operateur' in b, b[:300])
+        s, b = appel(port, 'GET', '/api/v1/bases/ESSAI_A', admin)
+        verifier("témoin : l'administrateur voit la position reçue dans le flux", '4201234.5678' in b, b[:300])
+        s, b = appel(port, 'GET', '/api/v1/bases/ESSAI_A', ia)
+        qc = json.loads(b).get('last_qc') or {}
+        verifier('position reçue dans le flux : vidée pour le compte IA', s == 200 and qc.get('score') == 90
+                 and [qc.get(k, 'absente') for k in ('pos_x', 'pos_y', 'pos_z')] == [None] * 3, qc)
         routes = [m for m, _ in routes_get()]
         verifier('routes GET lues dans src/routes_table.c', len(routes) > 250, f'{len(routes)}')
         verifier('chaque lecture permise est une route du hub', LECTURES <= set(routes), LECTURES - set(routes))
         outils = outils_mcp()
         verifier('outils de rtkc-mcp trouvés', len(outils) >= 17, f'{len(outils)}')
-        for nom, route in outils:
-            if nom != 'reports':  # réservé aux opérateurs : refusé à tout compte IA, comme avant
-                verifier(f'outil {nom} de rtkc-mcp permis', route in LECTURES, route)
+        verifier('table des outils lue en entier', len(outils) == len(re.findall(r'^\t\{"', (ICI.parent / 'src' / 'mcp_tools.h').read_text(), re.M)),
+                 f'{len(outils)} outils compris')
+        verifier('une seule écriture annoncée : propose', [(o, r) for o, m, r in outils if m == 'POST']
+                 == [('propose', '/api/v1/agent/proposals')], [o for o in outils if o[1] == 'POST'])
+        ia_outils = compte_ia()
+        for nom, methode, route in outils:
+            if methode == 'POST':
+                s, b = appel(port, 'POST', route, ia_outils, {'kind': 'note', 'title': 'Essai outil', 'rationale': 'Essai'})
+                verifier(f'outil {nom} de rtkc-mcp : servi au compte IA', s == 200, f'{s} {b[:200]}')
+                continue
+            verifier(f'outil {nom} de rtkc-mcp permis', route in LECTURES, route)
+            s, b = appel(port, 'GET', chemin(route), ia_outils)
+            s_adm, _ = appel(port, 'GET', chemin(route), admin)
+            verifier(f'outil {nom} de rtkc-mcp : aucune position précise', not positions(b), positions(b))
+            verifier(f'outil {nom} de rtkc-mcp : servi au compte IA ({chemin(route)})', s not in (401, 403) and s == s_adm,
+                     f'IA {s}, administrateur {s_adm} {b[:200]}')
         vus = set()
         for motif, c in [(m, chemin(m)) for m in routes] + [(v.split('?')[0], v) for v in VARIANTES]:
             n += 1
@@ -264,6 +367,10 @@ def essais(args, st, racine):
                       + (f" ; à l'IA : {', '.join(fuites)}" if fuites else '')
                       + (f" ; à l'administrateur : {', '.join(trouves(corps_adm))}" if trouves(corps_adm) else ''))
             verifier(f'{c} : rien de personnel', not fuites, f'{s} {fuites}')
+            # la recherche rend la question posée ; hors compte IA (page publique), la règle est celle de la page
+            if motif in LECTURES:
+                verifier(f'{c} : aucune position précise', not positions(re.sub(r'"q":"[^"]*",', '', corps)), positions(corps))
+                tables[motif] = tables.get(motif, set()) | set(positions(corps_adm))
             if motif in LECTURES:
                 verifier(f'{c} : lecture permise', s == s_adm, f'IA {s}, administrateur {s_adm} {corps[:200]}')
             elif anonyme == 401:
@@ -272,13 +379,34 @@ def essais(args, st, racine):
             else:  # page ou route sans compte : le jeton n'ouvre rien de plus
                 verifier(f'{c} : comme sans compte', s in (anonyme, 401, 403), f'IA {s}, sans compte {anonyme}')
         verifier("témoin : l'administrateur retrouve les repères", TEMOINS <= vus, TEMOINS - vus)
+        for motif in ('/api/v1/agent/brief', '/api/v1/alerts', '/api/v1/bases', '/api/v1/bases/{mp}',
+                      '/api/v1/network', '/api/v1/ppp', '/api/v1/ppp/bases/{mp}', '/api/v1/ppp/bases/{mp}/history',
+                      '/api/v1/search', '/api/v1/ssr'):
+            verifier(f"témoin : l'administrateur voit la position dans {motif}", tables.get(motif), '')
 
         print('Les usages permis restent utiles')
         ia = compte_ia()
         s, b = appel(port, 'GET', '/api/v1/bases', ia)
         b0 = json.loads(b)['items'][0]
         verifier('bases : nom, état et position approchée', (b0['mountpoint'], b0['state'], b0['lat'], b0['lon'])
-                 == ('ESSAI_A', 'active', 10.5, 20.5), b0)
+                 == ('ESSAI_A', 'active', 48.9, 2.3), b0)
+        s, b = appel(port, 'GET', '/api/v1/ssr', ia)
+        verifier('Ginan : station rendue sans sa position', [(x['mountpoint'], x['apriori_itrf2020'])
+                 for x in json.loads(b)['ginan']['stations']] == [('ESSAI_A', [None] * 3)], b[-600:])
+        for qui, jeton, attendu in (('compte IA', ia, [20, 5]), ('administrateur (témoin)', admin, [19.70158578347489, 0.42])):
+            fiche, reseau = (json.loads(appel(port, 'GET', r, jeton)[1]) for r in ('/api/v1/bases/ESSAI_A', '/api/v1/network'))
+            for ou, liens in (('fiche', fiche['rtk_links']), ('réseau', reseau['links'])):
+                vu = [x['baseline_km'] for x in [*liens, fiche['rtk']]]
+                verifier(f'lignes de base, {ou}, {qui}', vu == [*attendu, attendu[0]], vu)
+        s, b = appel(port, 'GET', '/api/v1/bases/ESSAI_A/sky', ia)
+        sat = json.loads(b)['sats'][0]
+        verifier('ciel : direction des satellites à 5° près, signal gardé', (sat['az'], sat['el'], sat['cnr']) == (125, 50, {'1C': 45.5}), sat)
+        s, b = appel(port, 'GET', '/api/v1/bases/ESSAI_A', ia)
+        verifier('champ libre de la fiche : le reste est gardé', (json.loads(b)['decipede'] or {}).get('temperature') == 41.5, b[:300])
+        verifier('dernier contrôle qualité : score et écart gardés', (json.loads(b)['last_qc'] or {}).get('score') == 90
+                 and json.loads(b)['last_qc']['pos_dev_m'] == 0.01, b[:300])
+        s, b = appel(port, 'GET', '/api/v1/search?q=48.8547', ia)
+        verifier("recherche d'une position : rien à confirmer", s == 200 and json.loads(b)['total'] == 0, b[:300])
         s, b = appel(port, 'GET', '/api/v1/alerts', ia)
         cles = [a['key'] for a in json.loads(b)]
         verifier('alertes : celles de la base, ni sécurité, ni appairage, ni alignement',
@@ -296,6 +424,11 @@ def essais(args, st, racine):
                  and json.loads(b)['heatmap'] == [], b[:300])
         s, b = appel(port, 'GET', '/api/v1/rovers/stats', admin)
         verifier("témoin : l'administrateur a la carte", len(json.loads(b)['heatmap']) > 0, b[:300])
+        # les rovers de l'essai sont à 12,5 km de leur base
+        for qui, jeton, attendu in (('compte IA', ia, (True, 10)), ('administrateur (témoin)', admin, (False, 12.5))):
+            pres, loin = (json.loads(appel(port, 'GET', f'/api/v1/rovers/stats?max_km={km}', jeton)[1]) for km in (12.4, 12.6))
+            vu = (pres['sessions'] == loin['sessions'], loin['by_base'][0]['distance_median_km'])
+            verifier(f'distance des rovers : à 10 km près pour un compte IA seulement, {qui}', vu == attendu, vu)
         s, b = appel(port, 'POST', '/api/v1/agent/proposals', ia, {'kind': 'note', 'title': 'Essai', 'rationale': 'Essai'})
         verifier('proposition déposée', s == 200, f'{s} {b[:200]}')
         s, _ = appel(port, 'GET', '/api/v1/route-nouvelle', ia)

@@ -89,7 +89,12 @@ MENTION_METEO = ('lien("https://open-meteo.com/"', 'lien("https://creativecommon
 SIGNALEMENT = 'var url = new URL("https://github.com/rtk-community/rtkc-hub/issues/new");'
 # Lien vers le guide de la sauvegarde, que la personne suit. Même exception que tests/test_vigie_fichiers.c.
 GUIDE_SAUVEGARDE = 'var DOC = "https://github.com/rtk-community/rtkc-hub/blob/main/docs/exploitation.md#'
-EXCEPTIONS = {'coquille.js': MENTION_METEO, 'serveur.js': (SIGNALEMENT,), 'sauvegarde.js': (GUIDE_SAUVEGARDE,)}
+# Page « Assistant IA » : adresses d'exemple, écrites en toutes lettres dans l'aide de saisie et dans le
+# refus, en français et en anglais. Ni lien, ni ressource. Même exception que tests/test_vigie_fichiers.c.
+EXEMPLES_IA = ('Exemple : https://api.exemple.fr/v1"', 'Example: https://api.example.com/v1"',
+               'ou https://api.exemple.fr/v1"', 'or https://api.example.com/v1"')
+EXCEPTIONS = {'agents.js': EXEMPLES_IA, 'coquille.js': MENTION_METEO, 'serveur.js': (SIGNALEMENT,),
+              'sauvegarde.js': (GUIDE_SAUVEGARDE,)}
 
 
 def adresses_exterieures(dossier):
@@ -424,6 +429,8 @@ def jouer(binaire, base_url, racine):
     guide = (vigie / 'sauvegarde.js').read_text(errors='replace')
     verifier('<a href="\' + DOC + \'" target="_blank" rel="noopener noreferrer">' in guide and guide.count('DOC') == 2,
              'sauvegarde.js : l\'adresse du guide ne sert qu\'au lien')
+    agents = (vigie / 'agents.js').read_text(errors='replace')
+    verifier(not adresses_exterieures(vigie) and all(agents.count(x) == 1 for x in EXEMPLES_IA), 'agents.js : chaque exemple écrit une fois')
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'coquille.js').write_text(coquille)
         (Path(d) / 'meteo.js').write_text(maitre)
@@ -432,6 +439,9 @@ def jouer(binaire, base_url, racine):
         vues = adresses_exterieures(Path(d))
         verifier(not vues, 'contre-épreuve : les quatre fichiers sans faute passent', repr(vues))
     for quoi, nom, texte in (
+            ('une autre adresse dans agents.js', 'agents.js', agents + '\nfetch("https://api.exemple.fr/v1/x");'),
+            ('un exemple écrit deux fois', 'agents.js', agents + '\nvar x = "' + EXEMPLES_IA[0] + ';'),
+            ('un exemple dans un autre fichier', 'meteo.js', maitre + '\nvar x = "' + EXEMPLES_IA[1] + ';'),
             ('un second lien de signalement', 'serveur.js', rapport + '\n' + SIGNALEMENT),
             ('une destination différente', 'serveur.js', rapport.replace('github.com/', 'example.org/')),
             ('le lien dans un autre fichier', 'coquille.js', coquille + '\n' + SIGNALEMENT),
