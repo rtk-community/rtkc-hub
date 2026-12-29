@@ -3086,6 +3086,8 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 		mh_buf_puts(errm, err);
 		return -1;
 	}
+	/* Avec ce champ, Vigie sait que « hours » compte le vrai pas (les levés plus anciens ne l'ont pas). */
+	json_object_set(result, "step_s", json_object_get(primary, "step_s"));
 	json_t *sol = json_object_get(primary, "solutions");
 	json_int_t doc_solutions = json_is_integer(sol) ? json_integer_value(sol) : 0;
 	json_t *files = json_array();

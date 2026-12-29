@@ -102,11 +102,16 @@ typedef struct {
 } mh_survey_input;
 
 /* assemble(sum, j, p) : résultat, ou nullptr (None). */
+/* Pas (s) des solutions d'un calcul (`epochs` de « post »), lacunes ignorées. Faux : moins de trois solutions, ou
+ * cadence irrégulière. */
+NODISCARD bool mh_survey_step(const json_t *epochs, double *step);
 NODISCARD json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p);
 /* compute(inp, p) : 0, *result et *primary (à libérer), ou -1 et le message. `exe` : le
- * programme qui fait `post` (/proc/self/exe pour mh-ppp). */
+ * programme qui fait `post` (/proc/self/exe pour mh-ppp). Champs propres au C dans *result, en plus de ceux du
+ * Rust : check_retained_enu, check_retained_minus_last_enu et galileo_share (mh_survey_sans_propres les retire). */
 NODISCARD int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_survey_products *p,
 				json_t **result, json_t **primary, char *err, size_t el);
+void mh_survey_sans_propres(json_t *result);
 /* antex_files() : chemins (PPP_ANTEX d'abord, puis les autres .atx de son dossier, triés). */
 NODISCARD int mh_survey_antex_files(mh_paths *out);
 /* Display de f64 (Rust), pour --arp-height. */

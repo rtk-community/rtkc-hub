@@ -371,6 +371,19 @@ NRCan), and keeps it to itself.
    used by the checks). For the ground mark, the relay adds the ARP height and broadcasts the ARP;
    without that height, or if the Station declares a different one, it waits and says so in its status.
 
+**Doubtful survey.** The hub judges the survey before adopting it; the detail page gives the reason.
+
+- **Adoption refused**: the two computations differ by more than 5 cm, the position kept differs by as much from the
+  last solution, or the estimated precision is above 5 cm. Run a new survey, preferably 24 h.
+- **To confirm**: difference of more than 1 cm horizontally or 2 cm in height, less than 80% of epochs fixed, no real
+  second computation (Galileo missing or tracked too little), antenna without a model (height uncertain by several
+  centimetres), or a poorer or unknown precision. A second agreement is asked for. If in doubt, run the survey again.
+
+Your agreement applies to the survey on display. If it has been computed again in the meantime, nothing is adopted: the
+detail page shows the new position and its reasons, to be read before you accept.
+
+A survey made before this rule is judged the same way; if a value is missing, it must be confirmed.
+
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
 antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name
 in 1033, it is the **ARP**.

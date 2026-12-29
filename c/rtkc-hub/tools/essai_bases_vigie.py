@@ -249,9 +249,17 @@ def partie_journal(h, q, admin, lecteur, proprio):
     st, _ = requete(h.port, 'PATCH', '/api/v1/bases/QVNT', {'identifier': 'Quatre-Vents'}, jeton=admin)
     verifier(st == 200 and nb() == 2, 'autre modification de la base : rien de noté')
     sid = q("INSERT INTO abs_surveys (mountpoint, ends_at, status, result) VALUES ('BRSL', now(), 'done',"
-            " '{\"etrf2000\": {\"arp\": [4202000.5, 181000.25, 4778000.75]},"
+            " '{\"check_retained_enu\": [0.002, 0.001, 0.004], \"check_retained_minus_last_enu\": [0.001, 0, 0.001],"
+            " \"antenna\": {\"name\": \"ESSAI\"}, \"check_ge_minus_g_enu\": [0.002, 0.001, 0.004], \"fixed\": 1589, \"solutions\": 2881,"
+            " \"sigma_enu\": [0.001, 0.001, 0.003], \"etrf2000\": {\"arp\": [4202000.5, 181000.25, 4778000.75]},"
             " \"itrf2020\": {\"arp\": [4202000.5, 181000.25, 4778000.75]}}') RETURNING id")
+    n = nb()
     st, js = requete(h.port, 'POST', f'/api/v1/surveys/{sid}/adopt', {'point': 'arp'}, jeton=admin)
+    verifier(st == 409 and js.get('code') == 'survey_confirm_required' and nb() == n,
+             'levé à confirmer, sans confirmation : refusé, rien de noté')
+    st, js = requete(h.port, 'POST', f'/api/v1/surveys/{sid}/adopt', {'point': 'arp', 'confirm': True}, jeton=admin)
+    verifier(q("SELECT details->>'confirmed' FROM base_journal WHERE kind = 'reference_adopted'")
+             == 'seulement 1589 époques fixées sur 2881 (attendu : 80 %)', 'levé confirmé : la raison acceptée est notée')
     verifier(st == 200 and q("SELECT count(*) FROM base_journal WHERE mountpoint = 'BRSL' AND kind = 'reference_adopted'"
                              f" AND (details->>'survey_id')::bigint = {sid} AND details->>'point' = 'arp'") == '1',
              'levé adopté : validation notée avec son auteur')

@@ -183,6 +183,14 @@ function donneesFausses(etat) {
       p.once('dialog', async d => { confirmation = d.message(); await d.dismiss(); });
       await bouton.click();
       ok(resume.every(t => confirmation.includes(t)), 'qualité du levé rappelée avant adoption');
+      // Durée donnée par le hub (« step_s ») : affichée telle quelle, ou absente si la cadence est inconnue.
+      const leve98 = liste[liste.length - 1].result;
+      for (const [pas, heures, lu] of [[60, 24, 'Durée utile 24 h'], [null, null, 'Durée utile — h']]) {
+        Object.assign(leve98, { step_s: pas, hours: heures, solutions: 1440, warnings: [] });
+        await ouvrir();
+        const page = await vis().locator('[data-lev-adopter="98"]').evaluate(b => b.closest('main').textContent);
+        ok(page.includes(lu) && !page.includes('Durée courte'), 'levé, pas de ' + pas + ' s : « ' + lu + ' »');
+      }
       liste.pop();
     }
     await ouvrir();
