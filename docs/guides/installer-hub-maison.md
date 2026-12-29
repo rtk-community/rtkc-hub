@@ -1,27 +1,30 @@
 # Installer le hub à la maison
 
-Le hub peut tourner chez vous, sur un Raspberry Pi ou un PC, derrière votre box internet. Cette
+Le hub peut tourner chez vous, sur un PC, derrière votre box internet. Cette
 page ne dit que ce que le dépôt permet d'affirmer. Pour un service ouvert au public, le dépôt
 recommande plutôt un serveur loué : [Installer le hub sur un VPS](installer-hub-vps.md).
 
 ## 1. Le matériel
 
-| | Minimum | Recommandé |
+| | Nominal | Optimal |
 | --- | --- | --- |
-| Machine | Raspberry Pi 4 (4 Go), disque SSD en USB, câble réseau | Raspberry Pi 5 (8 Go) avec disque NVMe, câble réseau, alimentation officielle 27 W, boîtier ventilé, onduleur |
+| Processeur (x86, 64 bits) | 4 cœurs | 8 cœurs réels |
+| Mémoire | 8 Go | 32 Go |
+| Disque | SSD de 250 Go | SSD NVMe de 1 To |
+
+Pour combien de bases, et ce qui est mesuré ou calculé : [README, configuration de la machine](../../README.md#configuration-de-la-machine).
+Le Raspberry Pi est réservé à la Station : il n'est pas prévu pour le hub.
 
 Règles du dépôt :
 
 - **câble réseau** plutôt que Wi-Fi ;
-- **jamais une carte microSD grand public** pour le hub : sa base de données écrit sans arrêt ;
-- une **horloge** fiable (module RTC avec pile, ou accès à l'heure par internet garanti) ;
-- l'alimentation **officielle**.
-
-Source : `docs/materiel/micro-ordinateurs.md` § 0 et rubrique « Caster + hub ».
+- **un SSD** pour le hub, jamais une carte mémoire : sa base de données écrit sans arrêt ;
+- une **horloge** fiable (accès à l'heure par internet garanti) ;
+- un **onduleur** : quand le hub s'arrête, tout le réseau s'arrête.
 
 ## 2. Pas à pas
 
-1. **Préparez la machine** avec **Debian 13** (« trixie »), en 64 bits (ARM64 sur un Raspberry Pi).
+1. **Préparez la machine** avec **Debian 13** (« trixie »), en 64 bits.
    Le script avertit s'il voit autre chose, mais continue.
 
 2. **Réservez l'adresse locale** de la machine dans votre box (« réservation DHCP » ou « bail
@@ -50,8 +53,8 @@ Source : `docs/materiel/micro-ordinateurs.md` § 0 et rubrique « Caster + hub �
 6. **Confirmez le pare-feu** : ouvrez une deuxième session SSH sans fermer la première, puis
    répondez « o ». Sans réponse en 2 minutes, le pare-feu est retiré tout seul.
 
-7. **Attendez** : 15 à 30 minutes la première fois sur un Raspberry Pi (construction des
-   programmes sur place).
+7. **Attendez** : plusieurs minutes la première fois (construction des programmes sur place ;
+   durée non mesurée).
 
 8. **Ouvrez le back-office** depuis un ordinateur de la maison, à l'adresse affichée à la fin
    (par exemple `http://192.0.2.10/`). Il n'est joignable que depuis le réseau local.

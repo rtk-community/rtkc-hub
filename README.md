@@ -111,8 +111,34 @@ clair, sur ordinateur et sur téléphone. Son menu a sept rubriques :
 
 ## Installation rapide
 
-La machine visée est un petit serveur ARM64 (par exemple un Raspberry Pi 5) ou x86, neuf, sous
-**Debian 13** minimale, avec 2 Go de mémoire et 10 Go libres au moins. Connecté en SSH :
+Le hub s'installe sur un **serveur loué ou un PC**, neuf, sous **Debian 13** minimale. Le Raspberry Pi est réservé à la
+[Station](https://github.com/rtk-community/rtkc-station), à côté du récepteur : il n'est pas prévu pour le hub.
+
+### Configuration de la machine
+
+| | **Nominale** | **Optimale** |
+| --- | --- | --- |
+| Pour quel réseau | jusqu'à 100 bases et une centaine de rovers | jusqu'à 150 bases, avec tous les calculs |
+| Processeur (x86, 64 bits) | **4 cœurs** | **8 cœurs réels**, ou 16 processeurs virtuels chez un hébergeur |
+| Mémoire | **8 Go** | **32 Go** |
+| Disque | **SSD de 250 Go** | **SSD NVMe de 1 To** |
+| Réseau | câble, 100 Mbit/s | câble, 1 Gbit/s |
+| Ce qui tourne | caster, back-office, contrôle qualité, météo ou VBS pour une petite région | la même chose, plus Ginan et 30 jours d'archive des flux |
+
+Pour un simple essai avec quelques bases, 2 cœurs, 4 Go de mémoire et 60 Go de disque suffisent.
+
+- **Mesuré** : 100 bases, 100 rovers et 5 utilisateurs, sur une machine simulée de 2 cœurs et 4 Go, au quart de sa
+  puissance ([capacité](docs/exploitation/capacite.md)). La configuration nominale double cette machine.
+- **Calculé, pas encore essayé** : la configuration optimale et les tailles de disque. Ginan en est la plus grosse part, avec 4 cœurs et
+  8 Go réservés d'origine.
+- **Disque** : les mesures de qualité prennent environ 18 Mo par base et par jour, plus leurs sauvegardes. Au-delà de
+  30 bases, mettez `QC_DETAIL_DAYS=2` dans `.env` : le hub garde 2 jours de détail, puis un résumé. L'archive des flux, éteinte
+  d'origine, ajoute environ 145 Mo par base et par jour, à peu près deux fois moins une fois compressée.
+- **Au-delà de 150 bases**, la taille de la machine n'est pas encore prouvée : avancez par étapes, en surveillant la page Serveur.
+
+### Installer
+
+Connecté à la machine en SSH :
 
 ```bash
 sudo apt-get update && sudo apt-get install -y curl ca-certificates
@@ -138,8 +164,8 @@ dossier.
 
 `deploy/install.sh`, que le premier script appelle, installe Docker, la synchronisation de l'heure, les mises à jour de sécurité et
 WireGuard, pose un pare-feu (`--sans-pare-feu` pour s'en passer), crée les secrets dans `.env`,
-construit les images sur la machine (15 à 30 minutes la première fois sur un Raspberry Pi,
-d'après le script : durée non mesurée) et démarre l'ensemble. Il demande le mot de passe du
+construit les images sur la machine (plusieurs minutes la première fois,
+durée non mesurée) et démarre l'ensemble. Il demande le mot de passe du
 compte `admin` ; si vous n'en donnez pas, il en crée un et l'affiche **une seule fois**, à la
 fin, avec l'adresse du back-office : notez-le. Le pare-feu est retiré de lui-même au bout de
 2 minutes si vous ne le confirmez pas depuis une nouvelle session SSH ; sans terminal, il est
@@ -148,12 +174,11 @@ installé mais pas appliqué.
 Les essais automatiques vérifient que l'ensemble démarre dans Docker avec un fichier `.env`
 préparé comme le fait le script, sur une machine x86 et sans WireGuard. Ils jouent aussi
 `installer-debian.sh` dans un conteneur Debian 13 x86, jusqu'à l'appel de `deploy/install.sh`.
-`deploy/install.sh` en entier (paquets, WireGuard, pare-feu) sur Debian 13 ou sur un Raspberry Pi,
+`deploy/install.sh` en entier (paquets, WireGuard, pare-feu) sur Debian 13,
 et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 
 - Serveur loué (VPS x86) : option `--vps`, voir
   [`docs/deploiement-vps.md`](docs/deploiement-vps.md).
-- Choix de la machine : [`docs/materiel/micro-ordinateurs.md`](docs/materiel/micro-ordinateurs.md).
 - Mise à jour du hub : `cd /opt/rtkc-hub && sudo ./deploy/update.sh` (sauvegarde de la base,
   récupération du code, reconstruction, redémarrage). Un hub installé depuis une version publiée
   passe à la dernière version publiée ; s'il n'y en a pas de plus récente, elle le dit et ne change
@@ -163,7 +188,7 @@ et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
 
 **La météo est incluse, éteinte d'origine** : un serveur Open-Meteo (pression, température et humidité près des bases)
-est installé à côté du hub et s'allume d'un clic dans Vigie. Il n'est pas lancé d'office sur un Raspberry Pi. Voir [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md). Il a été
+est installé à côté du hub et s'allume d'un clic dans Vigie. Voir [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md). Il a été
 essayé avec le hub hors Docker ; son conteneur n'a pas encore été lancé pour de vrai.
 
 **Une fonction facultative a son guide pas à pas**, à suivre une fois le hub installé :
