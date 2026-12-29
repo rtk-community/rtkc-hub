@@ -1066,24 +1066,10 @@ essai-donnees: $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-poller-san $(B)
 	  tools/base_jetable.sh $(PYTHON) -I $$f --c $(B)/mh-backoffice-san --hubctl $(B)/mh-hubctl-san --poller $(B)/mh-poller-san; \
 	done
 fuzz-donnees: $(addprefix $(B)/,$(FUZZ_DONNEES))
-	@for t in $(FUZZ_DONNEES); do \
-	  mkdir -p fuzz/corpus/$$t; \
-	  echo "== $$t ($(FUZZ_SECONDS) s)"; \
-	  $(B)/$$t -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -timeout=10 -rss_limit_mb=2048 \
-	    -print_final_stats=1 fuzz/corpus/$$t fuzz/seeds/$$t 2>&1 | \
-	    grep -E 'stat::number_of_executed_units|ERROR|SUMMARY|Done' ; \
-	  test $${PIPESTATUS[0]} -eq 0 || exit 1; \
-	done
+	@sh tools/fuzz_boucle.sh $(B) $(FUZZ_SECONDS) $(FUZZ_DONNEES)
 
 fuzz: $(addprefix $(B)/,$(FUZZ_TARGETS))
-	@for t in $(FUZZ_TARGETS); do \
-	  mkdir -p fuzz/corpus/$$t; \
-	  echo "== $$t ($(FUZZ_SECONDS) s)"; \
-	  $(B)/$$t -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -timeout=10 -rss_limit_mb=2048 \
-	    -print_final_stats=1 fuzz/corpus/$$t fuzz/seeds/$$t 2>&1 | \
-	    grep -E 'stat::number_of_executed_units|ERROR|SUMMARY|Done' ; \
-	  test $${PIPESTATUS[0]} -eq 0 || exit 1; \
-	done
+	@sh tools/fuzz_boucle.sh $(B) $(FUZZ_SECONDS) $(FUZZ_TARGETS)
 
 compare: $(B)/mh-auth-cli-san
 	$(PYTHON) -I tools/compare.py --oracle $(ORACLE) --c $(B)/mh-auth-cli-san \
