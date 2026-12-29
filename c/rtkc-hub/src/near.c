@@ -99,6 +99,13 @@ static double arc_m(double c2)
 	return 2.0 * TERRE_M * asin(fmin(1.0, sqrt(c2) / 2.0));
 }
 
+double mh_near_ecart_m(double lat1, double lon1, double lat2, double lon2)
+{
+	vec a = unitaire(lat1, lon1), b = unitaire(lat2, lon2);
+	double x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+	return arc_m(x * x + y * y + z * z);
+}
+
 /* Base donnée au rover : la plus proche, sauf si la base servie `cur` reste à moins de l'avance. */
 static int choisir(int proche, double proche_m, int cur, bool cur_ok, double cur_m, double avance_m)
 {
