@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Rovers simulés : cinq métiers de plus (navire, drone marin, drone agricole, hélicoptère, engin de chantier) et une flotte d’essai de 10 000 rovers qui mélange tous les métiers.
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 
 - Essais : l’essai de bout en bout attend la fin des programmes qu’il a lancés avant d’effacer son dossier de travail. Il pouvait finir en échec alors que tous ses contrôles étaient réussis.

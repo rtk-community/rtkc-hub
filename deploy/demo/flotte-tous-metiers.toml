@@ -1,0 +1,195 @@
+# Tous les métiers ensemble, sur terre, en mer et en l'air : 10 000 rovers simulés en France.
+# Lancer :  GRILLE=france FLOTTE=deploy/demo/flotte-tous-metiers.toml ./scripts/charge-caster.sh
+# Caster d'essai seulement (docs/rover/flotte-simulee.md) ; jamais crtk.net.
+# Le partage entre métiers est un choix de banc, pas une statistique d'usage.
+[caster]
+hote = "127.0.0.1"
+port = 12201
+utilisateur = "centipede"
+mot_de_passe = "centipede"
+
+[flotte]
+graine = 42
+echelle_temps = 1.0
+duree_max_s = 36000
+connexions_par_s = 200
+rapport = "rapport-tous-metiers"
+paliers = [100, 1000, 3000, 10000]
+palier_duree_s = 300
+
+[garde]
+actif = true
+max_cpu_pct = 85
+fenetre_cpu_s = 30
+min_mem_disponible_pct = 15
+
+[[groupe]]
+nom = "géomètres"
+scenario = "geometre"
+nombre = 2000
+centre = [46.6, 2.4]
+rayon_km = 350
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "tracteurs"
+scenario = "tracteur"
+nombre = 2500
+centre = [47.0, 2.0]
+rayon_km = 300
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "moissonneuses"
+scenario = "moissonneuse"
+nombre = 400
+centre = [48.2, 2.5]
+rayon_km = 150
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "pulvérisateurs"
+scenario = "pulverisateur"
+nombre = 400
+centre = [49.3, 2.8]
+rayon_km = 120
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "engins de chantier"
+scenario = "engin"
+nombre = 800
+centre = [46.6, 2.4]
+rayon_km = 350
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "voitures de relevé"
+scenario = "voiture"
+nombre = 800
+centre = [46.6, 2.4]
+rayon_km = 300
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "trains"
+scenario = "train"
+nombre = 150
+centre = [47.0, 2.8]
+rayon_km = 250
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "drones de cartographie"
+scenario = "drone"
+nombre = 700
+centre = [46.6, 2.4]
+rayon_km = 350
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "drones agricoles"
+scenario = "drone_agricole"
+nombre = 500
+centre = [44.6, 0.2]
+rayon_km = 150
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "hélicoptères de relevé"
+scenario = "helicoptere"
+nombre = 50
+centre = [45.2, 6.0]
+rayon_km = 80
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "avions légers"
+scenario = "avion"
+nombre = 100
+centre = [46.6, 2.4]
+rayon_km = 300
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "navires, Manche"
+scenario = "navire"
+nombre = 60
+centre = [49.9, -1.5]
+rayon_km = 60
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "navires, Méditerranée"
+scenario = "navire"
+nombre = 60
+centre = [42.8, 5.0]
+rayon_km = 60
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "bateaux, golfe de Gascogne"
+scenario = "bateau"
+nombre = 250
+centre = [46.0, -2.0]
+rayon_km = 40
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "bateaux, Méditerranée"
+scenario = "bateau"
+nombre = 200
+centre = [43.2, 4.5]
+rayon_km = 20
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "drones marins, Bretagne"
+scenario = "drone_marin"
+nombre = 80
+centre = [48.35, -4.5]
+rayon_km = 10
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "drones marins, étang de Thau"
+scenario = "drone_marin"
+nombre = 50
+centre = [43.4, 3.62]
+rayon_km = 3
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "piétons"
+scenario = "pieton"
+nombre = 500
+centre = [46.6, 2.4]
+rayon_km = 350
+montage = "NEAR"
+etalement_s = 60
+
+[[groupe]]
+nom = "points de contrôle fixes"
+scenario = "statique"
+nombre = 400
+centre = [46.6, 2.4]
+rayon_km = 350
+montage = "NEAR"
+etalement_s = 60

@@ -38,6 +38,12 @@ typedef enum {
 	MH_SC_BATEAU,
 	MH_SC_DRONE,
 	MH_SC_AVION,
+	/* Propres au C, après ceux du Rust : l'ordre et les tirages des premiers ne changent pas. */
+	MH_SC_NAVIRE,
+	MH_SC_DRONE_MARIN,
+	MH_SC_DRONE_AGRICOLE,
+	MH_SC_HELICOPTERE,
+	MH_SC_ENGIN,
 	MH_SC_NB
 } mh_scenario;
 

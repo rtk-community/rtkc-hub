@@ -48,6 +48,11 @@ Le temps peut être **accéléré** (`echelle_temps`) : à ×10, une journée de
 | `bateau` | cap qui varie lentement, houle de ±0,8 m | 3 à 12 m/s | 2 à 8 h | 1 à 2 s | rare perte du réseau mobile au large (30 s à 5 min) |
 | `drone` | décollage, montée à 2-4 m/s jusqu'à 100-120 m, quadrillage de lignes de 200 à 600 m espacées de 30 à 60 m, retour, atterrissage | 8 à 15 m/s | 15 à 30 min | 0,2 s (5 Hz) | se présente comme une passerelle MAVLink (`GPS_RTCM_DATA`) dans le User-Agent |
 | `avion` | ULM, avion léger : roulage, montée à 300-3000 m, longues branches droites de 100 à 200 km, virages à 3°/s, descente | 40 à 70 m/s | 1 à 2 h | 1 s | bascules de base fréquentes ; perte du réseau en altitude (~1/h) |
+| `navire` | cargo, ferry : longues routes droites, antenne à 15-40 m, houle de ±1 m | 5 à 12 m/s | 4 à 12 h | 1 s | perte du réseau mobile au large (~0,5/h, 1 à 15 min) |
+| `drone_marin` | bateau sans équipage : lignes de sonde de 200 m à 1 km espacées de 10 à 50 m, antenne à 0,5-1,5 m de l'eau, clapot | 1,5 à 3 m/s | 2 à 6 h | 1 s | ~6 masques/h (vagues, quais), rare perte du réseau ; passerelle MAVLink |
+| `drone_agricole` | épandage : vol à 2-5 m, passes de 100 à 400 m espacées de 4 à 9 m, retour, atterrissage | 3 à 8 m/s | 8 à 20 min | 0,2 s (5 Hz) | ~3 masques/h (haies) ; passerelle MAVLink |
+| `helicoptere` | inspection de lignes, relevé laser : lignes de 2 à 8 km à 50-300 m de haut, retour, atterrissage | 20 à 45 m/s | 1 à 2 h | 1 s | ~2 masques/h, perte du réseau (~0,5/h) |
+| `engin` | bulldozer, niveleuse : va-et-vient de 30 à 120 m sur un chantier | 0,8 à 2,5 m/s | 4 à 9 h | 1 s | masques près des bâtiments (5 à 40 s) ; arrêts de 30 s à 5 min |
 | `pieton` | promenade dans un rayon de 300 à 800 m | 1 à 1,5 m/s | 30 min à 2 h | 1 s | masques occasionnels |
 | `statique` | point fixe (base de contrôle) | 0 | 1 à 4 h | 1 s | rares masques |
 
@@ -62,6 +67,9 @@ saut) ne changent pas. Les nouveaux noms marchent aussi avec `gnss-sim rover`
 
 Exemple complet : [`deploy/demo/flotte-exemple.toml`](../../deploy/demo/flotte-exemple.toml)
 (géomètres, tracteurs, moissonneuses, pulvérisateurs, voitures, drones, ULM, bateaux).
+
+Tous les métiers ensemble, 10 000 rovers sur terre, en mer et en l'air :
+[`deploy/demo/flotte-tous-metiers.toml`](../../deploy/demo/flotte-tous-metiers.toml).
 
 ```toml
 [caster]
@@ -180,6 +188,17 @@ faux caster 23 s et 33 Mo. Connexion et première trame : quelques millisecondes
 (p99 ≤ 20 ms) ; aucune erreur. L'essai automatique `mille_rovers_empreinte` (1 000 rovers et le
 faux caster dans le même processus, binaire de mise au point, temps ×10) vérifie qu'on reste
 sous 64 Kio par rover ; il mesure environ 12 Kio, faux caster compris.
+
+### Tous les métiers ensemble (29 décembre 2026)
+
+`GRILLE=france FLOTTE=… ./scripts/charge-caster.sh`, palier de 45 s, machine d'essai de 4 cœurs, vrai caster C seul (ni hub, ni
+base de données), 36 bases simulées sur la France, 10 000 rovers de 16 métiers à 500 connexions par seconde :
+
+| Erreurs | Première trame (p50 / p95 / p99) | Âge des corrections (p99) | Caster | Simulateur |
+| --- | --- | --- | --- | --- |
+| 0 | 0 / 3 / 58 ms | 0,7 s | 27 % d'un cœur au plus, 45 Mo | 27 % d'un cœur, 29 Mo |
+
+Ce palier court ne dit rien d'une journée entière, d'un vrai réseau, ni du hub complet.
 
 ### Limites attendues, honnêtement
 

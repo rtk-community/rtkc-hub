@@ -90,7 +90,8 @@ static int32_t as_i32(double x)
 /* ------------------------------------------------------------------ Scenario */
 
 static const char *const NOMS[MH_SC_NB] = {"statique", "pieton",  "geometre", "tracteur", "moissonneuse", "pulverisateur",
-					   "voiture",  "train",   "bateau",   "drone",    "avion"};
+					   "voiture",  "train",   "bateau",   "drone",    "avion",
+					   "navire",   "drone_marin", "drone_agricole", "helicoptere", "engin"};
 
 const char *mh_scenario_nom(mh_scenario s)
 {
@@ -117,6 +118,8 @@ int mh_scenario_parse(const char *s, size_t n)
 		x = "pieton";
 	else if (!strcmp(x, "pulv\xc3\xa9risateur"))
 		x = "pulverisateur";
+	else if (!strcmp(x, "h\xc3\xa9licopt\xc3\xa8re"))
+		x = "helicoptere";
 	for (int i = 0; i < MH_SC_NB; i++)
 		if (!strcmp(NOMS[i], x))
 			return i;
@@ -251,6 +254,66 @@ mh_sc_parametres mh_scenario_parametres(mh_scenario s)
 		p.coupure_s = (mh_iv){10.0, 60.0};
 		p.coupure_reseau_proba = 0.7;
 		break;
+	case MH_SC_NAVIRE: /* cargo, ferry : route droite, antenne haute, réseau mobile perdu au large */
+		p.vitesse_m_s = (mh_iv){5.0, 12.0};
+		p.hauteur_m = (mh_iv){15.0, 40.0};
+		p.session_s = (mh_iv){14400.0, 43200.0};
+		p.masque_par_h = 0.2;
+		p.masque_s = (mh_iv){2.0, 10.0};
+		p.coupure_par_h = 0.5;
+		p.coupure_s = (mh_iv){60.0, 900.0};
+		p.coupure_reseau_proba = 0.9;
+		break;
+	case MH_SC_DRONE_MARIN: /* bateau sans équipage : lignes de sonde, antenne au ras de l'eau */
+		p.vitesse_m_s = (mh_iv){1.5, 3.0};
+		p.espacement_m = (mh_iv){10.0, 50.0};
+		p.longueur_m = (mh_iv){200.0, 1000.0};
+		p.hauteur_m = (mh_iv){0.5, 1.5};
+		p.session_s = (mh_iv){7200.0, 21600.0};
+		p.masque_par_h = 6.0;
+		p.masque_s = (mh_iv){2.0, 8.0};
+		p.coupure_par_h = 0.3;
+		p.coupure_s = (mh_iv){20.0, 180.0};
+		p.coupure_reseau_proba = 0.8;
+		p.mavlink = true;
+		break;
+	case MH_SC_DRONE_AGRICOLE: /* épandage : très bas, passes serrées, vols courts */
+		p.vitesse_m_s = (mh_iv){3.0, 8.0};
+		p.vitesse_verticale_m_s = (mh_iv){1.0, 3.0};
+		p.espacement_m = (mh_iv){4.0, 9.0};
+		p.longueur_m = (mh_iv){100.0, 400.0};
+		p.hauteur_m = (mh_iv){2.0, 5.0};
+		p.session_s = (mh_iv){480.0, 1200.0};
+		p.gga_periode_s = (mh_iv){0.2, 0.2};
+		p.masque_par_h = 3.0;
+		p.masque_s = (mh_iv){2.0, 6.0};
+		p.mavlink = true;
+		break;
+	case MH_SC_HELICOPTERE: /* inspection de lignes, relevé laser : lignes longues à basse hauteur */
+		p.vitesse_m_s = (mh_iv){20.0, 45.0};
+		p.vitesse_verticale_m_s = (mh_iv){2.5, 6.0};
+		p.espacement_m = (mh_iv){100.0, 300.0};
+		p.longueur_m = (mh_iv){2000.0, 8000.0};
+		p.hauteur_m = (mh_iv){50.0, 300.0};
+		p.session_s = (mh_iv){3600.0, 7200.0};
+		p.masque_par_h = 2.0;
+		p.masque_s = (mh_iv){2.0, 8.0};
+		p.coupure_par_h = 0.5;
+		p.coupure_s = (mh_iv){10.0, 60.0};
+		p.coupure_reseau_proba = 0.7;
+		break;
+	case MH_SC_ENGIN: /* bulldozer, niveleuse : va-et-vient court, bâtiments et grues autour */
+		p.vitesse_m_s = (mh_iv){0.8, 2.5};
+		p.espacement_m = (mh_iv){2.5, 4.0};
+		p.longueur_m = (mh_iv){30.0, 120.0};
+		p.arret_s = (mh_iv){30.0, 300.0};
+		p.arret_intervalle_s = (mh_iv){300.0, 1200.0};
+		p.hauteur_m = (mh_iv){3.0, 5.0};
+		p.session_s = (mh_iv){14400.0, 32400.0};
+		p.masque_par_h = 6.0;
+		p.masque_s = (mh_iv){5.0, 40.0};
+		p.reconnexion_par_h = 0.2;
+		break;
 	default:
 		break;
 	}
@@ -259,7 +322,7 @@ mh_sc_parametres mh_scenario_parametres(mh_scenario s)
 
 static double pas_max(mh_scenario s)
 {
-	return s == MH_SC_DRONE ? 0.2 : 0.5;
+	return s == MH_SC_DRONE || s == MH_SC_DRONE_AGRICOLE ? 0.2 : 0.5;
 }
 
 static const char *const PHASES[] = {"Immobile", "Marche",    "Station", "Passe",  "DemiTour",
@@ -303,12 +366,30 @@ static double tirer_intervalle_arret(mh_trajectoire *t)
 
 static bool is_route(mh_scenario s)
 {
-	return s == MH_SC_PIETON || s == MH_SC_VOITURE || s == MH_SC_TRAIN || s == MH_SC_BATEAU;
+	return s == MH_SC_PIETON || s == MH_SC_VOITURE || s == MH_SC_TRAIN || s == MH_SC_BATEAU ||
+	       s == MH_SC_NAVIRE;
 }
 
 static bool is_champ(mh_scenario s)
 {
 	return s == MH_SC_TRACTEUR || s == MH_SC_MOISSONNEUSE || s == MH_SC_PULVERISATEUR;
+}
+
+/* Passes parallèles au sol ou sur l'eau. */
+static bool is_passes(mh_scenario s)
+{
+	return is_champ(s) || s == MH_SC_DRONE_MARIN || s == MH_SC_ENGIN;
+}
+
+/* Décollage vertical, passes, retour au point de départ. */
+static bool is_drone(mh_scenario s)
+{
+	return s == MH_SC_DRONE || s == MH_SC_DRONE_AGRICOLE || s == MH_SC_HELICOPTERE;
+}
+
+static bool is_aerien(mh_scenario s)
+{
+	return is_drone(s) || s == MH_SC_AVION;
 }
 
 static void nouveau_segment(mh_trajectoire *t)
@@ -330,6 +411,11 @@ static void nouveau_segment(mh_trajectoire *t)
 		r = (mh_iv){1000.0, 5000.0};
 		duree = (mh_iv){30.0, 180.0};
 		droit = 0.7;
+		break;
+	case MH_SC_NAVIRE:
+		r = (mh_iv){1000.0, 5000.0};
+		duree = (mh_iv){300.0, 1800.0};
+		droit = 0.8;
 		break;
 	default:
 		r = (mh_iv){100.0, 1000.0};
@@ -389,6 +475,7 @@ void mh_trajectoire_avec_parametres(mh_trajectoire *t, mh_scenario s, const mh_s
 	case MH_SC_VOITURE:
 	case MH_SC_TRAIN:
 	case MH_SC_BATEAU:
+	case MH_SC_NAVIRE:
 		t->phase = MH_PH_ROUTE;
 		t->vitesse = t->vit_cible;
 		nouveau_segment(t);
@@ -399,8 +486,10 @@ void mh_trajectoire_avec_parametres(mh_trajectoire *t, mh_scenario s, const mh_s
 		break;
 	case MH_SC_TRACTEUR:
 	case MH_SC_MOISSONNEUSE:
-	case MH_SC_PULVERISATEUR: {
-		double largeur_champ = mh_alea_entre(&t->rng, 200.0, 600.0);
+	case MH_SC_PULVERISATEUR:
+	case MH_SC_DRONE_MARIN:
+	case MH_SC_ENGIN: {
+		double largeur_champ = s == MH_SC_ENGIN ? mh_alea_entre(&t->rng, 15.0, 60.0) : mh_alea_entre(&t->rng, 200.0, 600.0);
 		int32_t np = as_i32(largeur_champ / t->largeur);
 		t->nb_passes = np > 2 ? np : 2;
 		t->phase = MH_PH_PASSE;
@@ -408,6 +497,8 @@ void mh_trajectoire_avec_parametres(mh_trajectoire *t, mh_scenario s, const mh_s
 		break;
 	}
 	case MH_SC_DRONE:
+	case MH_SC_DRONE_AGRICOLE:
+	case MH_SC_HELICOPTERE:
 		t->nb_passes = as_i32(mh_alea_entre(&t->rng, 4.0, 12.0));
 		t->phase = MH_PH_SOL;
 		t->reste = mh_alea_entre(&t->rng, 10.0, 30.0);
@@ -441,7 +532,7 @@ double mh_trajectoire_ecart_ab_m(const mh_trajectoire *t)
 
 double mh_trajectoire_hauteur_sol_m(const mh_trajectoire *t)
 {
-	return t->scenario == MH_SC_DRONE || t->scenario == MH_SC_AVION ? t->agl : t->hauteur;
+	return is_aerien(t->scenario) ? t->agl : t->hauteur;
 }
 
 static uint8_t qualite(const mh_trajectoire *t)
@@ -483,7 +574,11 @@ mh_sc_echantillon mh_trajectoire_echantillon(const mh_trajectoire *t)
 	double alt;
 	if (t->scenario == MH_SC_BATEAU)
 		alt = t->sol + t->hauteur + 0.8 * sin(2.0 * PI * t->t / 7.0);
-	else if (t->scenario == MH_SC_DRONE || t->scenario == MH_SC_AVION)
+	else if (t->scenario == MH_SC_NAVIRE)
+		alt = t->sol + t->hauteur + 1.0 * sin(2.0 * PI * t->t / 11.0);
+	else if (t->scenario == MH_SC_DRONE_MARIN)
+		alt = t->sol + t->hauteur + 0.4 * sin(2.0 * PI * t->t / 4.0);
+	else if (is_aerien(t->scenario))
 		alt = t->sol + t->agl;
 	else
 		alt = t->sol + t->hauteur;
@@ -578,6 +673,7 @@ static void mouvement_route(mh_trajectoire *t, double dt)
 	double accel = t->scenario == MH_SC_PIETON ? 10.0
 		       : t->scenario == MH_SC_VOITURE ? 1.5
 		       : t->scenario == MH_SC_TRAIN   ? 0.5
+		       : t->scenario == MH_SC_NAVIRE  ? 0.05
 						      : 0.3;
 	double dv = clampd(t->vit_cible - t->vitesse, -accel * dt, accel * dt);
 	t->vitesse = clampd(t->vitesse + dv, 0.0, t->p.vitesse_m_s.b);
@@ -810,9 +906,9 @@ static void mouvement(mh_trajectoire *t, double dt)
 		mouvement_geometre(t, dt);
 	else if (is_route(t->scenario))
 		mouvement_route(t, dt);
-	else if (is_champ(t->scenario))
+	else if (is_passes(t->scenario))
 		mouvement_champ(t, dt);
-	else if (t->scenario == MH_SC_DRONE)
+	else if (is_drone(t->scenario))
 		mouvement_drone(t, dt);
 	else if (t->scenario == MH_SC_AVION)
 		mouvement_avion(t, dt);
@@ -878,7 +974,7 @@ static void pas(mh_trajectoire *t, double dt, mh_sc_evenements *ev)
 		t->compteurs.reconnexions++;
 		push_ev(ev, MH_EV_RECONNEXION, 0.0);
 	}
-	bool fin = t->scenario == MH_SC_DRONE || t->scenario == MH_SC_AVION
+	bool fin = is_aerien(t->scenario)
 			   ? t->phase == MH_PH_FIN || t->t >= t->session + 1800.0
 			   : t->t >= t->session;
 	if (fin) {
