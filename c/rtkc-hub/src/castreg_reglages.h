@@ -16,7 +16,7 @@
  *                    valeur en service (« all » : 1.0 et 2.0) vient de notre documentation.
  *   wrong_passwords  mots de passe faux aux connexions des comptes du hub (POST /api/v1/auth/login) :
  *                    « never », « progressive » (verrou progressif d'origine), « block_15min_10 ».
- *   mfa              double authentification pour les actions sensibles : « optional », « staff »
+ *   mfa              double authentification des administrateurs, actions critiques : « optional », « staff »
  *                    (obligatoire pour les administrateurs et les opérateurs).
  *   silent_source_s  seuil de l'alerte « aucune source connectée » des bases locales (mh-poller),
  *                    30 ou 60 s ; aussi le délai de la coupure ci-dessous.

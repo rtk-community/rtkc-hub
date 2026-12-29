@@ -1755,8 +1755,7 @@ void mh_h_c_seul_station_delier(mh_ctx *c)
 		goto fin;
 	size_t n;
 	const char *mp = mh_bases_path(c, "mp", &n);
-	if (!mp || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_require_human(c, &u) ||
-	    mh_step_up(c, db, &u) || mh_body_value(c, &body))
+	if (!mp || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_require_human(c, &u) || mh_body_value(c, &body))
 		goto fait;
 	json_t *id = json_object_get(body, "station_id");
 	const char *identifiant = json_string_value(id);
@@ -1978,7 +1977,7 @@ static char *typed_code(const char *s, size_t n)
 	return o ? o : strdup("");
 }
 
-/* POST /api/v1/pairing/{id}/accept (opérateur, double authentification) */
+/* POST /api/v1/pairing/{id}/accept (opérateur) */
 void mh_h_pairing_accept(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -2001,7 +2000,7 @@ void mh_h_pairing_accept(mh_ctx *c)
 		goto out0;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || mh_body(c, "Accept", f, NA) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR) || mh_step_up(c, db, &u) != 0)
+	if (!id || mh_body(c, "Accept", f, NA) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto out;
 	if (expire(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "base de données", 0);

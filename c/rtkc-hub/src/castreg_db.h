@@ -24,8 +24,8 @@ mh_mdp mh_castreg_politique_mdp(mh_db *db);
 /* Règle de double authentification en vigueur : « optional », « staff » (réglage), ou celle de
  * HUB_MFA (« optional » ou « required ») quand le réglage est absent ou que la base ne répond pas. */
 const char *mh_castreg_mfa_politique(mh_db *db, const mh_config *cfg);
-/* La double authentification est-elle exigée de ce rôle pour une action sensible ? « staff » :
- * administrateurs et opérateurs ; « required » (HUB_MFA) : tous. */
+/* La double authentification est-elle exigée de ce rôle pour une action critique ? « staff » : les
+ * administrateurs seulement ; « required » (HUB_MFA) : tous. */
 NODISCARD bool mh_castreg_mfa_requise(const char *politique, mh_role role);
 
 #endif

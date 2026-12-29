@@ -621,7 +621,7 @@ shown once. From then on, login asks for a code; it is not asked again gesture b
 the session opened at login is enough until you sign out. A code works only once; the secret is
 encrypted in the database. Lost phone: a recovery code, another administrator ("Retirer la 2FA"),
 or as a last resort `hubctl user totp-off <account>` on the hub machine. `HUB_MFA=required`
-(`.env`) refuses sensitive actions to accounts without it (default: `optional`). Planned, as
+(`.env`) refuses critical actions, never everyday work, to accounts without it (default: `optional`). Planned, as
 options, not done yet: WebAuthn passkeys (Face ID, Windows Hello, fingerprint: no
 biometric data leaves the device), QR-code login from a phone, and two-factor authentication on the
 Station; never face recognition by the server or by a camera.

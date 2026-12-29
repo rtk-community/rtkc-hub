@@ -19,7 +19,7 @@
   "use strict";
   var S = Systeme, esc = Vigie.esc;
   var MONO = S.MONO, DISP = S.DISP;
-  var st = { apres: "", pages: [], remplacer: {}, mfa: false };
+  var st = { apres: "", pages: [], remplacer: {} };
   var SCOPES = ["status:read", "telemetry:write", "reference:declare", "metadata:write", "operations:read", "receiver:update"];
 
   var T = {
@@ -68,7 +68,6 @@
       deliee: "Station déliée. Accès retirés et publication coupée.",
       publicationAttente: "Station déliée et accès retirés. Vérifiez que la publication est bien coupée.",
       liaisonChangee: "La liaison a changé. Vérifiez la Station avant de réessayer.",
-      delierMfa: "Activez la double authentification dans Compte avant de délier la Station.",
       delierIncertain: "Le hub n’a pas confirmé le résultat. Vérifiez la liste des Stations reliées.",
       dlgRefuser: function (n) { return "Refuser « " + n + " »"; },
       motif: "Motif du refus (la Station l’affiche)", motifAide: "Facultatif, 300 caractères au plus.",
@@ -148,7 +147,6 @@
       deliee: "Station unlinked. Access revoked and publication stopped.",
       publicationAttente: "Station unlinked and access revoked. Check that publication has stopped.",
       liaisonChangee: "The link has changed. Check the Station before trying again.",
-      delierMfa: "Enable two-factor authentication in Account before unlinking the Station.",
       delierIncertain: "The hub did not confirm the result. Check the list of linked Stations.",
       dlgRefuser: function (n) { return "Refuse “" + n + "”"; },
       motif: "Reason for refusal (shown by the Station)", motifAide: "Optional, 300 characters at most.",
@@ -478,11 +476,6 @@
     } else {
       g = (pend.length ? pend.map(function (r) { return carte(r, lg, x); }).join("") : S.vide(lg, "c12", "lien", x.demandes, "vide", x.vide + (pr.auto_enabled ? x.videAuto : ""))) +
         observation(lg, pr, x) + liees + panneauAuto(d, lg, x);
-      if (st.mfa || (d.totp && !d.totp.enabled && d.totp.policy === "required")) {
-        g = '<section class="p c12">' + (lg === "fr" ? "Double authentification requise. " : "Two-factor authentication required. ") +
-          '<a href="compte.html">' + (lg === "fr" ? "L’activer" : "Enable it") +
-          '</a> · <a href="caster.html#acces">' + (lg === "fr" ? "La rendre facultative" : "Make it optional") + "</a></section>" + g;
-      }
     }
     var aj = liste ? details(pend, lg, x) + decisions(recent, lg, x) + reglage(d, lg, x) + invitations(d, lg, x) : "";
     return S.enTete(x.titre, x.desc, "") + (liste ? adresseStation(lg, pr) : "") +
@@ -581,7 +574,6 @@
             methode: "POST", corps: { station_id: s.station_id }
           }).then(function () { S.annoncer("liees", "ok", seule ? x.publicationCoupee : x.deliee); }, function (e) {
             if (e && e.statut === 502 && e.code === "publication_pending") { S.annoncer("liees", "warn", x.publicationAttente); }
-            else if (e && e.code === "mfa_enrolment_required") { st.mfa = true; S.annoncer("liees", "err", x.delierMfa); }
             else if (e instanceof Vigie.Muet) { S.annoncer("liees", "warn", x.delierIncertain); }
             else { S.annoncer("liees", "err", e && e.statut === 409 ? x.liaisonChangee : erreur(e)); }
           });
@@ -619,7 +611,6 @@
             "New base linked: " + noms + ". No rover receives it yet.") : x.accepte);
         }, function (e) {
           b.disabled = false;
-          st.mfa = e && e.code === "mfa_enrolment_required";
           if (e && e.code === "mountpoints_changed") {
             S.oublier(champs.map(function (el) { return el.id; }));
             fini("demandes", "err", x.nomModifie);

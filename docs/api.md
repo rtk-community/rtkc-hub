@@ -2,10 +2,12 @@
 
 Authentification : `POST /api/v1/auth/login` → `{"token": …}`, puis `Authorization: Bearer <token>`
 (12 h). WebSocket : `?token=` dans l'URL. Erreurs : statut HTTP + `{"error": "…"}`.
-Actions très sensibles (marquées « confirmation » : firmware des récepteurs, versions et plans OTA,
-jetons de station, comptes, comptes IA, réglage et budget de l'assistant IA, réseau Decipede) : plus de code redemandé geste par geste (décision du
+Actions critiques (comptes, comptes et réglages de l'IA, clés, versions et plans de mise à jour, firmware
+des récepteurs, sauvegardes, stockage, bascule, DNS, réglages du caster, réseau Decipede) : plus de code redemandé geste par geste (décision du
 propriétaire, 11/11/2026), la session ouverte à la connexion suffit ; avec `HUB_MFA=required`,
-`403 mfa_enrolment_required` pour un compte sans double authentification activée.
+`403 mfa_enrolment_required` pour un compte sans double authentification activée (avec le réglage
+« Comptes sans 2e facteur » de la page Caster : pour les administrateurs seulement). Rien n'est demandé
+pour le travail courant.
 Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 
 | Méthode et chemin | Rôle minimal | Description |

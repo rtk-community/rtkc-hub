@@ -623,7 +623,7 @@ redemandé geste par geste : la session ouverte à la
 connexion suffit jusqu'à la déconnexion. Un code ne sert qu'une fois ; le secret est chiffré dans la base de données. Téléphone
 perdu : un code de secours, ou un autre administrateur (« Retirer la 2FA »), ou en dernier recours
 `hubctl user totp-off <compte>` sur la machine du hub. `HUB_MFA=required` (`.env`) refuse les
-actions sensibles aux comptes qui ne l'ont pas activée (défaut : `optional`). Prévu, en
+actions critiques aux comptes qui ne l'ont pas activée, jamais le travail courant (défaut : `optional`). Prévu, en
 option, pas encore fait : clés d'accès WebAuthn (Face ID, Windows Hello, empreinte : aucune
 donnée biométrique ne quitte l'appareil), connexion par QR code depuis un téléphone, et la double
 authentification sur la Station ; jamais de reconnaissance faciale par le serveur ni par une caméra.
