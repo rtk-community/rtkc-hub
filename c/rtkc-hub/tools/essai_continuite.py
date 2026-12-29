@@ -47,7 +47,7 @@ def verifier(binaire, url, dossier, demo):
                 except RuntimeError as exc:
                     erreurs.append(fichier + ' ' + str(exc))
             socle.psql(url, nom, """
-                INSERT INTO bases(mountpoint,origin) VALUES ('PARC140','local');
+                INSERT INTO bases(mountpoint,origin,last_seen_at) VALUES ('PARC140','local',now()+interval '45 seconds');
                 SELECT vigie_relever('PARC140',floor(extract(epoch FROM now())*1000)::bigint,
                        '{"etat":"fige","recues":0,"lacunes":null,"pas":100,"id":23}');
             """)

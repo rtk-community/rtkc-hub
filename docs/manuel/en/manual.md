@@ -264,6 +264,27 @@ automatic validation is logged and reported by an “automatically validated: �
 the validation** (“Decisions of the last 24 h” table) revokes the Station's access and archives
 the base created for it.
 
+<a id="silent-base"></a>
+### Silent base
+
+A base is silent when the caster no longer receives its stream. Its rovers have no corrections any more. In
+order:
+
+1. **A single base, or nearly all of them?** If nearly all went silent together, look first at the caster
+   and the server's network: incident sheet "rovers no longer receive corrections" (in French).
+2. **Has the hub just started?** Wait a few minutes: alerts open at start-up and close by themselves.
+3. **Otherwise, check with the owner of the Station**: does it have power? Does it have internet (router,
+   4G)? Does its screen or its local page show an error?
+4. **Do not create the base again and do not change its password**: the Station comes back with its
+   settings, and the alert closes by itself.
+
+The **Home** page lists the silent bases and their cause when the measurements are enough, "very likely" or
+"possible". The **To do** page and the base page give the same one, with what shows it and what is missing.
+"I cannot tell": seen from the hub, a power cut, an internet failure, a stopped NTRIP output and an unplugged
+cable look alike. The Station's report (telemetry, optional) partly tells them apart: switch it on in the
+Station. For a base from another caster, in quarantine or archived, the hub says so: the Station does not need
+fixing.
+
 ### Lifecycle
 
 `pending validation` → `active` → `degraded` → `quarantine` → `archived`. In quarantine, the base is
@@ -604,6 +625,13 @@ Probes, coverage and per-position decision are displayed there.
     latency above `ALERT_LATENCY_MS` (2000 ms), position offset above `ALERT_POSITION_M` (0.05 m).
   - **Thresholds and escalation** (C hub): one page gathers the main alert thresholds. The administrator
     can have a second person warned when an alert stays unanswered (off by default).
+  - **To do** (C hub): open alerts sorted into cases, one case per failure, the most urgent first, with
+    the first step and the matching incident sheet or manual chapter. The page is made of rules written in
+    the hub: it can be wrong and sends nothing outside. It suggests a cause when the
+    measurements are enough, with what shows it; otherwise it says that it cannot tell. It also lists what it
+    could not see. "I have seen" does the same as "Acknowledge", for the alerts the button announces. A case
+    already seen stays on the page as long as the failure lasts, and is "to look at" again when an alert
+    gets worse or opens.
   - **Sending**: webhook (`ALERT_WEBHOOK_URL`) and Telegram (`TELEGRAM_BOT_TOKEN` and
     `TELEGRAM_CHAT_ID`) for every alert except the "information" level. **E-mail** (`SMTP_URL` and
     `SMTP_FROM`) only goes to a base's owner, for the alerts of their base, and to the
@@ -679,6 +707,7 @@ to the account address, **changing your own email address** ("My account", "My n
 asks for your **current password**; an administrator can still change it for another account
 (**System › Accounts**).
 
+<a id="security-alerts"></a>
 **Security alerts** (source `securite`): burst of failed logins, trap username tried,
 administrator from a never-seen address, Station release published, WireGuard peer, administrator
 account, start without login or with administration outside the local network, scans and trap

@@ -524,6 +524,7 @@
     }
     if (trajetLocal(d)) {
       lot("trajet", B + "/receivers?continuity=true", function (r) { S.trajet = r; });
+      lot("causes", "/api/v1/ia-interne/causes?mountpoint=" + e, function (r) { S.causes = r; });
     }
     if (S.moi) {
       var staff = DROITS[role] >= 2, suit = staff || role === "owner";
@@ -859,7 +860,7 @@
     if (!ev.length) { return VB.vide("vide", t.histVideT, t.histVideX); }
     return ev.map(function (e) {
       var sev = e.severity, g = sev === "critical" || sev === "error" ? "err" : sev === "warning" || sev === "warn" ? "warn" : /resolved|restored|ok$/.test(String(e.type)) ? "ok" : "mut";
-      return evrow(esc(VB.quand(e.at, lg())), g, esc(e.message || e.type || ""), esc(e.by || t.sources[e.source] || e.source || ""));
+      return evrow(esc(VB.quand(e.at, lg())), g, esc(window.VigieCauses.sansCause(e.message) || e.type || ""), esc(e.by || t.sources[e.source] || e.source || ""));
     }).join("");
   }
 
@@ -1959,7 +1960,7 @@
     CTX.main = main; CTX.d = d; CTX.outils = outils;
     VB.brancherReg(main);
     if (!d.b) { return; }
-    if (trajetLocal(d) && d.lu.live && d.lu.trajet) {
+    if (trajetLocal(d) && d.lu.trajet && d.lu.causes) {
       window.VigieContinuite.brancher(main, d.mp, outils.api, lg(), d.me.role !== "owner", d.suivi);
     }
     // Onglet ouvert pour la première fois : ses lots partent maintenant (ceux déjà lus ne sont pas relus).

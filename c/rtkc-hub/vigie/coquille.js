@@ -208,7 +208,7 @@ var Vigie = (function () {
   // ---- balisage
   // Un propriétaire de bases ne voit que ses bases, leur signal, leurs rapports de qualité, ses alertes et son compte : les autres
   // pages répondent 403 pour lui (comme le menu de navigation des groupes).
-  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "comptes.html": 1 };
+  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "a-faire.html": 1, "comptes.html": 1 };
   function permise(page) { return !(etat.me && etat.me.role === "owner") || PROPRIETAIRE[page] === 1; }
   // Sous-onglets propres au hub C, ajoutés après ceux des gabarits (gabarits.js ne se modifie pas à la main).
   var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"], ["pages-publiques.html", "Pages publiques"]], en: [["dns-repartition.html", "Dynamic DNS"], ["pages-publiques.html", "Public pages"]] } };
@@ -783,6 +783,7 @@ var Vigie = (function () {
   }
   function accorderNoeud(a, x, y) {
     var j;
+    if (x.nodeType === 1 && x.id !== y.id) { mettre(a, y, x); return; }
     if (pareilNoeud(x, y)) { return; }
     // Graphique ou carte redessiné au plus une fois par minute par les relectures périodiques (les chiffres
     // et les tableaux suivent chaque relecture) ; un rendu demandé (clic, zoom, enregistrement) le redessine.

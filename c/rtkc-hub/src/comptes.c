@@ -251,6 +251,14 @@ bool mh_alert_raise_mp(mh_db *db, const char *key, const char *level, const char
 	return mh_alert_raise_data(db, key, level, source, mountpoint, message, nullptr);
 }
 
+/* Relève une alerte ouverte à un niveau plus bas ($4 : rang du nouveau niveau), à prévenir de nouveau. Propre au
+ * hub C : « acquittée » s'efface aussi. Qui a répondu à l'avertissement n'a pas vu l'alerte critique ; le Rust, lui,
+ * la laissait « déjà vue » (docs/hub-c/alertes-escalade.md). */
+#define SQL_RELEVER \
+	"UPDATE alerts SET level = $2, message = $3, notified_at = NULL, owner_notified_at = NULL,\n" \
+	"                  acked_at = NULL, acked_by = NULL\n" \
+	"          WHERE key = $1 AND resolved_at IS NULL AND CASE level WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END < $4"
+
 bool mh_alert_raise_data(mh_db *db, const char *key, const char *level, const char *source,
 			 const char *mountpoint, const char *message, const char *data)
 {
@@ -272,10 +280,7 @@ bool mh_alert_raise_data(mh_db *db, const char *key, const char *level, const ch
 		/* escalate : relève une alerte ouverte à un niveau plus bas. */
 		const char *rank = !strcmp(level, "critical") ? "3" : !strcmp(level, "warning") ? "2" : "1";
 		const char *e[4] = {key, level, message, rank};
-		PGresult *u = mh_q(db,
-				   "UPDATE alerts SET level = $2, message = $3, notified_at = NULL, owner_notified_at = NULL\n"
-				   "          WHERE key = $1 AND resolved_at IS NULL AND CASE level WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END < $4",
-				   4, e, nullptr);
+		PGresult *u = mh_q(db, SQL_RELEVER, 4, e, nullptr);
 		notify = mh_db_ok(u) && strcmp(PQcmdTuples(u), "0") != 0;
 		PQclear(u);
 		if (notify)
@@ -295,10 +300,7 @@ bool mh_alert_escalate(mh_db *db, const char *key, const char *level, const char
 {
 	const char *rank = !strcmp(level, "critical") ? "3" : !strcmp(level, "warning") ? "2" : "1";
 	const char *v[4] = {key, level, message, rank};
-	PGresult *r = mh_q(db,
-			   "UPDATE alerts SET level = $2, message = $3, notified_at = NULL, owner_notified_at = NULL\n"
-			   "          WHERE key = $1 AND resolved_at IS NULL AND CASE level WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END < $4",
-			   4, v, nullptr);
+	PGresult *r = mh_q(db, SQL_RELEVER, 4, v, nullptr);
 	bool changed = mh_db_ok(r) && strcmp(PQcmdTuples(r), "0") != 0;
 	PQclear(r);
 	return changed;

@@ -60,7 +60,7 @@ OUVERTES = {
     'GET /rover-vigie-icone.svg', 'GET /rover-vigie-sw.js', 'GET /charte.css', 'GET /i18n/{name}', 'GET /geo/{*name}',
     'GET /polices/{*name}', 'GET /vigie/{*name}', 'GET /vendor/leaflet/{*name}', 'GET /vendor/echarts/{*name}',
     'GET /vendor/maplibre/{*name}', 'GET /points-de-montage', 'GET /etat', 'GET /couverture', 'GET /couverture.geojson',
-    'GET /recepteurs', 'GET /bilan',
+    'GET /recepteurs', 'GET /bilan', 'GET /manuel/incidents/{fiche}',
 }
 
 echecs = []
@@ -233,6 +233,13 @@ def main():
             verifier(f'/metrics {"avec" if jeton else "sans"} jeton : refusé', appel('GET', '/metrics', jeton)[0] == 403)
         verifier('témoins : /metrics par la boucle locale et par le port d\'administration',
                  [appel('GET', '/metrics', source=x)[0] for x in ('127.0.0.1', None)] == [200, 200])
+        # La fiche est une page du manuel, identique avec ou sans compte.
+        fiche = '/manuel/incidents/base-muette'
+        statut, texte = appel('GET', fiche, source=None)
+        verifier('fiche du manuel présente', statut == 200 and b'base-muette' in texte, str(statut))
+        for compte in (None, admin):
+            verifier('même fiche statique pour tous', appel('GET', fiche, compte) == (200, texte))
+            verifier('fiche absente du manuel', appel('GET', '/manuel/incidents/1', compte)[0] == 404)
         table = (ICI.parent / 'src' / 'routes_table.c').read_text()
         routes = re.findall(r'^\t\{"([A-Z]+)", "([^"]+)", mh_h_', table, re.M)
         verifier('table des routes lue en entier', len(routes) > 500 and OUVERTES <= {f'{a} {b}' for a, b in routes},

@@ -218,7 +218,7 @@
       return '<section class="p"><ul class="cst"><li class="inc">' + '<span class="ri">' + VR.ico(IC.host, { taille: 20 }) + "</span><div><b>" + T("Relancer l’agent de la machine", "Restart the machine agent") + "</b><p>" + T("Les corrections ne dépendent pas de lui. Sur la machine, dans le dossier du hub :", "Corrections do not depend on it. On the machine, in the hub’s folder:") + '</p><code class="cmd">docker compose logs --tail 50 host</code><code class="cmd">docker compose up -d host</code></div></li></ul></section>';
     }
     if (!c.length) { return ""; }
-    return '<section class="p">' + VR.tete("alerte", T("À faire", "To do"), String(c.length)) + '<ul class="cst">' + c.map(function (k) {
+    return '<section class="p">' + VR.tete("alerte", T("À faire sur la machine", "To do on the machine"), String(c.length)) + '<ul class="cst">' + c.map(function (k) {
       return '<li class="' + k.n + '"><span class="ri">' + VR.ico(k.ic, { taille: 20 }) + "</span><div><b>" + k.t + "</b><p>" + k.d + "</p>" +
         (k.plus ? '<details class="qf" data-qf="' + k.k + '"' + (faire[k.k] ? " open" : "") + "><summary>" + T(k.a && k.k === "disk" ? "Autres solutions" : "Que faire", k.a && k.k === "disk" ? "Other options" : "What to do") + "</summary>" + k.plus + "</details>" : "") + "</div>" + (k.a ? '<div class="cact">' + k.a + "</div>" : "") + "</li>";
     }).join("") + "</ul></section>";

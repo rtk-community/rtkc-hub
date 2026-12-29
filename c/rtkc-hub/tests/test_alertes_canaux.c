@@ -308,7 +308,7 @@ static void tables(void)
 	commande("CREATE TABLE alerts (id bigserial PRIMARY KEY, key text NOT NULL, level text NOT NULL,"
 		 " source text NOT NULL, mountpoint text, message text NOT NULL, data jsonb,"
 		 " opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, notified_at timestamptz,"
-		 " resolve_notified_at timestamptz, owner_notified_at timestamptz)");
+		 " resolve_notified_at timestamptz, owner_notified_at timestamptz, acked_at timestamptz, acked_by text)");
 	commande("CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
 	commande("CREATE TABLE alert_deliveries (id bigserial PRIMARY KEY, alert_id bigint NOT NULL,"
 		 " channel text NOT NULL, owner boolean NOT NULL DEFAULT false, resolution boolean NOT NULL DEFAULT false,"
@@ -453,6 +453,26 @@ static void relevee(void)
 	W.statut = 200;
 	(void)tour();
 	verifier(nombre(&W) == 1 && portent(&W, "à 95 %", nullptr) == 1, "le webhook qui revient reçoit l'état critique, une fois");
+}
+
+/* « Acquittée » vaut pour le niveau qu'on a vu : une hausse l'efface, par les deux chemins qui relèvent une alerte. */
+static void acquittee_puis_relevee(void)
+{
+	debut("alerte acquittée, puis relevée");
+	assert(mh_alert_raise(db, "x", "warning", "server", "disque plein à 80 %"));
+	assert(mh_alert_raise(db, "y", "info", "server", "mémoire"));
+	assert(mh_alert_raise(db, "z", "critical", "server", "caster"));
+	commande("UPDATE alerts SET acked_at = now(), acked_by = 'veilleur'");
+	(void)mh_alert_raise(db, "x", "critical", "server", "disque plein à 95 %");
+	assert(mh_alert_escalate(db, "y", "warning", "mémoire pleine"));
+	verifier(compte("alerts WHERE key IN ('x', 'y') AND acked_at IS NULL AND acked_by IS NULL") == 2,
+		 "plus grave que ce qui a été vu : à acquitter de nouveau");
+	commande("UPDATE alerts SET acked_at = now(), acked_by = 'veilleur'");
+	(void)mh_alert_raise(db, "x", "critical", "server", "disque plein à 96 %");
+	(void)mh_alert_raise(db, "z", "warning", "server", "caster");
+	(void)mh_alert_escalate(db, "y", "warning", "mémoire pleine");
+	verifier(compte("alerts WHERE acked_at IS NOT NULL AND acked_by = 'veilleur'") == 3,
+		 "au même niveau, ou plus bas : l'acquittement reste");
 }
 
 /* Niveau baissé sur place, comme alerte_tenir (DNS dynamique) : l'alerte n'est pas neuve pour autant. */
@@ -688,6 +708,7 @@ int main(void)
 	muet();
 	longue_panne();
 	relevee();
+	acquittee_puis_relevee();
 	baissee();
 	resolue();
 	refusee();
