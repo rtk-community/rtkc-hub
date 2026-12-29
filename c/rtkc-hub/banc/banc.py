@@ -2341,7 +2341,7 @@ def ecart_c_contrat(e, req, a):
                 return a, ['liaison : plafonds de référence inattendus']
             p.update(max_per_day=10, max_per_ip_per_day=3)
         else:
-            attendu.update(station_url='https://hub', observations=[], in_service=[], rover_access=True)
+            attendu.update(station_url='https://hub', observations=[], in_service=[], near_pending=[], rover_access=True)
             if nom == 'liste finale':
                 attendu['observations'].append(dict(mountpoint='NOUVELLE2', automatic_service=True,
                                                     reason='aucune position 1005 ou 1006 récente'))

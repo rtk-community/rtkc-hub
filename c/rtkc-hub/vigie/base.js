@@ -108,8 +108,16 @@
       grpSert: "À quoi elle sert", grpSuivi: "Contrôles et liaison", vbs: "Utilisée par le VBS", vbsX: "aide à calculer la station virtuelle", oui: "oui", non: "non",
       near: "Servie par NEAR", nearX: {
         oui: "donnée aux rovers proches", retiree: "Retirée de NEAR", deplacee: "Antenne déplacée : retirée d’office", reservee: "Réservée aux comptes : NEAR ne la donne pas.",
-        quarantaine: "En quarantaine : coupée pour tout le monde.", archivee: "Archivée : coupée pour tout le monde.", relayee: "Lue sur un autre caster : NEAR ne donne que les bases locales."
+        quarantaine: "En quarantaine : coupée pour tout le monde.", archivee: "Archivée : coupée pour tout le monde.", relayee: "Lue sur un autre caster : NEAR ne donne que les bases locales.",
+        attente: "Pas encore dans NEAR : position à contrôler"
       },
+      nearAttente: {
+        owner_position: "La position vient du propriétaire, et la base n’a encore rien envoyé (message 1005 ou 1006) qui la confirme à 500 m près. Elle entrera seule dans NEAR dès que ce sera le cas ; un opérateur peut la faire entrer tout de suite.",
+        automatic_service: "Elle a été mise en service automatiquement, dès sa première position : on peut la demander par son nom. Elle entrera seule dans NEAR après une heure de position stable, à 500 m au plus de sa référence ; un opérateur peut la faire entrer tout de suite."
+      },
+      nearSansSuivi: "Suivi PPP et contrôle RTK éteints : sans l’un des deux, elle attend un opérateur.",
+      nearLoin: function (km) { return "Elle est publiée à " + km + " km de sa référence : en l’état, elle attend un opérateur."; },
+      nearControlee: "Position contrôlée : faire entrer dans NEAR",
       nearLe: function (j) { return " le " + j; }, nearMotif: "motif : ", nearAcces: "Voir l’accès",
       nearEtat: {
         moved: "Le hub la juge encore déplacée. Elle revient seule après une heure de position stable ; remise à la main, elle ressort en une minute environ.",
@@ -120,7 +128,7 @@
       nearRessort: "Le hub la juge encore déplacée : elle ressortirait en une minute environ.",
       nearLevee: function (mp) { return "Retrait de " + mp + " levé, mais NEAR ne la donne toujours pas : antenne jugée déplacée, ou base réservée."; },
       nearAnnuleRetrait: function (mp) { return mp + " de nouveau hors de NEAR, retirée cette fois par l’équipe : elle ne reviendra pas seule."; },
-      nearBouge: "Le hub juge aussi son antenne déplacée.", nearAValider: "Base à valider : NEAR la donne déjà.",
+      nearBouge: "Le hub juge aussi son antenne déplacée.", nearBougeAttente: "Vérifiez-la. Avec l’interrupteur, un opérateur lève d’abord l’attente, puis ce retrait.", nearAValider: "Base à valider : NEAR la donne déjà.",
       nearSansControle: "Position non contrôlée : si l’antenne bouge, le hub ne le verra pas (suivi PPP et contrôle RTK éteints).",
       nearPourquoi: "Pourquoi ? (facultatif)", nearRetirer: "Retirer de NEAR", nearServir: "Servir par NEAR",
       nearNom: function (mp) { return mp + " continue d’émettre : on peut encore la demander par son nom."; }, nearRetour: "Des rovers proches peuvent passer sur cette base.",
@@ -291,8 +299,16 @@
       grpSert: "What it is used for", grpSuivi: "Checks and link", vbs: "Used by VBS", vbsX: "helps compute the virtual station", oui: "yes", non: "no",
       near: "Served by NEAR", nearX: {
         oui: "given to nearby rovers", retiree: "Removed from NEAR", deplacee: "Antenna moved: removed automatically", reservee: "Reserved for accounts: NEAR does not give it.",
-        quarantaine: "In quarantine: cut for everyone.", archivee: "Archived: cut for everyone.", relayee: "Read from another caster: NEAR only gives local bases."
+        quarantaine: "In quarantine: cut for everyone.", archivee: "Archived: cut for everyone.", relayee: "Read from another caster: NEAR only gives local bases.",
+        attente: "Not in NEAR yet: position to be checked"
       },
+      nearAttente: {
+        owner_position: "The owner gave this position, and the base has not sent anything yet (message 1005 or 1006) that confirms it within 500 m. It will enter NEAR by itself once it does; an operator can let it in right away.",
+        automatic_service: "It was put into service automatically, as soon as it sent a position: it can be requested by name. It will enter NEAR by itself after one hour of stable position, within 500 m of its reference; an operator can let it in right away."
+      },
+      nearSansSuivi: "PPP tracking and RTK check off: without one of them, it waits for an operator.",
+      nearLoin: function (km) { return "It is published " + km + " km from its reference: as things stand, it waits for an operator."; },
+      nearControlee: "Position checked: let it into NEAR",
       nearLe: function (j) { return " on " + j; }, nearMotif: "reason: ", nearAcces: "See access",
       nearEtat: {
         moved: "The hub still considers it moved. It comes back by itself after one hour of stable position; put back by hand, it leaves again within about a minute.",
@@ -303,7 +319,7 @@
       nearRessort: "The hub still considers it moved: it would leave again within about a minute.",
       nearLevee: function (mp) { return "Removal of " + mp + " lifted, but NEAR still does not give it: antenna considered moved, or base reserved."; },
       nearAnnuleRetrait: function (mp) { return mp + " out of NEAR again, this time removed by the team: it will not come back by itself."; },
-      nearBouge: "The hub also considers its antenna moved.", nearAValider: "Base to approve: NEAR already gives it.",
+      nearBouge: "The hub also considers its antenna moved.", nearBougeAttente: "Check it. With the switch, an operator first ends the wait, then this removal.", nearAValider: "Base to approve: NEAR already gives it.",
       nearSansControle: "Position not checked: if the antenna moves, the hub will not see it (PPP tracking and RTK check off).",
       nearPourquoi: "Why? (optional)", nearRetirer: "Remove from NEAR", nearServir: "Serve by NEAR",
       nearNom: function (mp) { return mp + " keeps broadcasting: it can still be requested by name."; }, nearRetour: "Nearby rovers may move to this base.",
@@ -985,7 +1001,20 @@
         }, function (e) { VB.annonce("err", VB.refus(e, lg())); if (NR.mp === mp) { NR.a = VNear.oublier(NR.a); rendre(); VNear.focus(o); } });
       }, o);
       nearFermer();
-    }, function (e) { p.enCours = false; p.erreur = VB.refus(e, lg()); rendre(); });
+    }, function (e) {
+      p.enCours = false; p.erreur = VB.refus(e, lg());
+      if (p.direct && NR.p === p) { NR.p = null; VB.annonce("err", p.erreur); }
+      rendre();
+    });
+  }
+  // Base en attente d'un contrôle : un seul clic, sans aperçu. Antenne aussi jugée déplacée : ce clic ne suffirait pas.
+  function nearEntrer() { NR.a = VNear.oublier(NR.a); NR.p = { exclure: false, motif: "", direct: true }; nearEnregistrer(); }
+  // Mètres au sol entre la position publiée et la référence (ECEF), comme near_db.c à 20 m près ; null s'il en manque une.
+  function ecartReference(b) {
+    var x = num(b.ref_x), y = num(b.ref_y), z = num(b.ref_z), la = num(b.lat), lo = num(b.lon), r = Math.PI / 180, k;
+    if ([x, y, z, la, lo].indexOf(null) >= 0) { return null; }
+    z /= 1 - 0.00669437999014; k = Math.hypot(x, y, z); la *= r; lo *= r;
+    return 12742000 * Math.asin(Math.min(1, Math.hypot(x / k - Math.cos(la) * Math.cos(lo), y / k - Math.cos(la) * Math.sin(lo), z / k - Math.sin(la)) / 2));
   }
   var NR_O = { rendre: function () { rendre(); }, fermer: nearFermer };
   function ligneNear(d, t, peut) {
@@ -995,21 +1024,30 @@
     // La surveillance ne suit pas une base à valider, même suivi PPP allumé (docs/hub-c/near-bases.md, § 1).
     var valider = b.state === "validation", quitte = t.nearEtat[n.moved_state] || t.nearEtat.unknown;
     var retrait = (n.excluded_at ? t.nearLe(dateLongue(n.excluded_at, l)) : "") + (n.reason ? " · " + t.nearMotif + esc(n.reason) : "");
-    var aide = t.nearX[ou], gris = !peut || ["reservee", "quarantaine", "archivee", "relayee"].indexOf(ou) >= 0;
+    var attente = n.pending ? t.nearX.attente + ".<br>" + t.nearAttente[n.pending] : "";
+    if (n.pending === "automatic_service") {
+      var loin = ecartReference(b);
+      attente += (controle ? "" : " " + t.nearSansSuivi) + (loin > 500 ? " " + t.nearLoin(VB.nb(loin / 1000, 1, l)) : "");
+    }
+    var aide = ou === "attente" ? attente : t.nearX[ou], gris = !peut || ["reservee", "quarantaine", "archivee", "relayee"].indexOf(ou) >= 0;
     if (ou === "retiree") {
       aide += retrait + (n.moved_at ? "<br>" + t.nearBouge : "");
+    } else if (ou === "attente") {
+      aide += n.moved_at ? "<br>" + t.nearBouge + " " + t.nearBougeAttente : "";
     } else if (ou === "deplacee") {
       aide += (n.moved_at ? t.nearLe(dateLongue(n.moved_at, l)) : "") + ".<br>" + quitte;
     } else if (ou === "reservee") {
-      aide += (peut ? ' <a href="rovers-comptes.html">' + t.nearAcces + "</a>" : "") + (n.excluded ? "<br>" + t.nearAussi + retrait + "." : "") + (n.moved_at ? "<br>" + t.nearBouge : "");
+      aide += (peut ? ' <a href="rovers-comptes.html">' + t.nearAcces + "</a>" : "") + (n.excluded ? "<br>" + (attente || t.nearAussi + retrait + ".") : "") + (n.moved_at ? "<br>" + t.nearBouge : "");
     } else if (ou === "oui") {
       aide += valider ? "<br>" + t.nearAValider + " " + t.nearSansValider : controle ? "" : "<br>" + t.nearSansControle;
     }
-    if (p && peut) {
+    if (p && peut && !p.direct) {
       suite = (p.exclure ? '<label class="nr-mot" for="nr-motif">' + t.nearPourquoi + '<input id="nr-motif" maxlength="80" autocomplete="off" value="' + esc(p.motif) + '"></label>' : "") +
         VNear.panneau(p, { titre: VNear.T[l].titre, texte: p.exclure ? esc(t.nearNom(d.mp)) : t.nearRetour, notes: function (ap) { return ap.still_out > 0 ? [t.nearReste] : !p.exclure && n.moved_state === "moved" ? [t.nearRessort] : []; },
           bouton: p.exclure ? t.nearRetirer : t.nearServir, rendre: rendre, fermer: nearFermer, enregistrer: nearEnregistrer }, l);
-    } else { suite = VNear.avisHtml(NR.a, l); }
+    } else {
+      suite = (ou === "attente" && peut && !p && !n.moved_at ? VB.on(nearEntrer) + VB.btn(t.nearControlee, "check", true, " data-nr-entrer") : "") + VNear.avisHtml(NR.a, l);
+    }
     var icone = { deplacee: "warn", reservee: "lock", quarantaine: "power", archivee: "power" }[ou];
     return VNear.ligne({ id: "rg-near", on: p ? !p.exclure : ou === "oui", gris: gris || !!(p && p.enCours), icone: VNear.IC[icone || "near"], cl: icone ? (icone === "warn" ? "warn" : "") : "near",
       nom: t.near, aide: aide, suite: suite }, l);

@@ -38,12 +38,12 @@ on:
       - 'c_port/**'
       - 'crates/hub/**'
       - '.github/workflows/c23-preuves.yml'
-  # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement la tâche « chaînes ».
+  # Une fois par semaine, le dimanche (02 h 41 UTC) : les tâches « chaînes » et « relevés ».
   # Chaque jour (03 h 17 UTC) : seulement la tâche « banc » (décision du propriétaire du 14/12/2026).
   schedule:
     - cron: '41 2 * * 0'
     - cron: '17 3 * * *'
-  # À la main (onglet Actions, « Run workflow ») : les trois tâches (rapides, chaînes, banc).
+  # À la main (onglet Actions, « Run workflow ») : les quatre tâches (rapides, chaînes, relevés, banc).
   workflow_dispatch:
 
 permissions:

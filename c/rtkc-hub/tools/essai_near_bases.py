@@ -638,10 +638,21 @@ def essais(args, st, racine):
             if mp == 'OBS':
                 s, _ = appel(port, 'POST', f'/api/v1/bases/{mp}/state', admin, {'state': 'active'})
                 verifier('validation de l’inscription', s == 200)
-            verifier(f'{mp} : mise en service et retour dans NEAR', attendre(lambda: publiee(mp) and mp not in marquees(), 35))
+                verifier(f'{mp} : mise en service et retour dans NEAR', attendre(lambda: publiee(mp) and mp not in marquees(), 35))
+            else:  # accord donné à l'appairage : en service sans autre clic, mais NEAR attend le contrôle de sa position
+                verifier(f'{mp} : mise en service automatique, position à contrôler', attendre(
+                    lambda: q(f"SELECT state FROM bases WHERE mountpoint='{mp}'") == 'active', 35) and
+                    base(mp)['near']['pending'] == 'automatic_service', str(base(mp).get('near')))
             for nom in (None, 'limite', 'tout'):
                 verifier(f'{mp} : après mise en service, lecture par {nom or "public"}', attendre(
                     lambda: ecr.servi(ntrip, mp, nom, mdps.get(nom))[0], 15))
+            if mp == 'LIAISON':
+                candidate = lambda: {x['mountpoint']: x['near_candidate'] for x in releve().get('bases', [])}.get(mp)  # noqa: E731
+                verifier(f'{mp} : lue par son nom, le caster ne la donne pas à NEAR',
+                         attendre(lambda: candidate() is False, 30) and mp in marquees(), str(candidate()))
+                s, v = patch(mp, {'near_excluded': False})
+                verifier(f'{mp} : un clic d’un opérateur, et le caster la donne à NEAR', s == 200 and 'near' not in v and
+                         mp not in marquees() and attendre(lambda: candidate() is True, 60), f'{message(v)} {candidate()}')
 
         print('9. Rechargement refusé par le caster')
         verifier('table reprise : rien en attente', attendre(lambda: appel(port, 'GET', '/api/v1/near/state', admin)[1] ==
