@@ -290,7 +290,7 @@ def jeux(banc, sim, rnd, n_jeux):
 def leve_table_complete(banc, args, env, j, dossier, limite_m):
     """Le même levé que `args`, refusé faute d'antenne de satellite, avec une table qui les a toutes (et l'antenne
     déclarée, si aucune table ne l'avait), aux corrections nulles comme dans le monde simulé. Même réponse que le Rust,
-    octet pour octet, et position à moins de `limite_m` de la vraie."""
+    octet pour octet sauf la promesse de précision, et position à moins de `limite_m` de la vraie."""
     a = list(args)
     if '--json' in a:
         del a[a.index('--json'):a.index('--json') + 2]
@@ -320,7 +320,11 @@ def leve_table_complete(banc, args, env, j, dossier, limite_m):
     rust = lambda: un([banc.oracle])  # noqa: E731
     ro = banc.gel.rust(cle_cas('table complète', a, env, banc.racine), rust) if banc.gel else rust()
     rc = un(banc.vg + [banc.c])
-    if ro != (forme(rc) if banc.gel else rc):
+    ro, vu = list(ro), forme(rc) if banc.gel else rc
+    # Seul écart voulu : le C ne promet pas de précision (« pour le centimètre en hauteur » n'est que chez le Rust).
+    dit, promesse = ' : 24 h recommandées', ' pour le centimètre en hauteur'
+    ro[1] = ro[1].replace((dit + promesse).encode(), dit.encode())
+    if ro != list(vu):
         banc.ecart('levé avec une table complète (' + ' '.join(a)[:300] + ')', str(ro), str(rc))
         return
     vrai = json.loads((j / 'truth.json').read_text())
