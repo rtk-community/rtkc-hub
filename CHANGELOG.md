@@ -2,6 +2,10 @@
 
 ## À venir
 
+- Contrôle qualité. Changer la référence ou le banc seul conserve le flux et son archive. Si la connexion d’une base distante change, le suivi reprend sur la nouvelle source avec la bonne référence.
+
+- Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
+- Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 - Essais. Les sommes de référence permettent de vérifier le codec, le moteur et gnss-vrs sans Rust après conservation des entrées.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.

@@ -12,7 +12,7 @@
  *   - toutes les 30 s : bases suivies (qc_enabled ou locales), sondes VBS (si le VBS est actif),
  *     rovers de contrôle ; une tâche arrêtée, modifiée ou finie est arrêtée, une manquante lancée
  *     (un fil par tâche, comme une tâche tokio ; arrêt dans les 200 ms, JoinHandle::abort) ;
- *   - suivi d'une base : client NTRIP (streams::endpoint_for), Analyzer par fenêtres de 10 s
+ *   - suivi d'une base : client NTRIP, Analyzer par fenêtres de 10 s
  *     (stream_qc, bases, position, alertes qc:*), SkyAnalyzer par minute (stream_sky, doublons),
  *     éphémérides vers le flux du réseau, archive des bases locales ; alerte qc:unreachable ;
  *   - sonde VBS : abonnement au point de montage VBS avec sa GGA (toutes les 10 s) ;
@@ -344,52 +344,26 @@ static void eph_try_send(const gc_frame *f)
 	pthread_mutex_unlock(&eph_mu);
 }
 
-/* ------------------------------------------------------------------ streams::endpoint_for */
+/* La liste et la source sont prises dans le même instantané. Garder SQL_QC_TARGETS
+ * inchangée pour la comparaison avec le témoin. */
+#define SQL_QC_CIBLES \
+	"SELECT mountpoint, origin, ref_x, ref_y, ref_z, bench," \
+	" remote_host, remote_port, remote_user, remote_password FROM bases" \
+	" WHERE state NOT IN ('archived', 'quarantine') AND (qc_enabled OR origin = 'local')"
 
-typedef struct {
-	char host[256], user[256], password[256];
-	uint16_t port;
-	bool auth;
-} endpoint;
-
-static int endpoint_for(const char *mp, endpoint *e, char *err, size_t el)
-{
-	*e = (endpoint){0};
-	const char *v[1] = {mp};
-	PGresult *r = Q(SQL_STREAMS_ENDPOINT, 1, v);
-	int rc = 0;
-	if (!mh_db_ok(r)) {
-		snprintf(err, el, "erreur interne");
-		rc = -1;
-	} else if (PQntuples(r) == 1 && !strcmp(PQgetvalue(r, 0, 0), "remote") && !PQgetisnull(r, 0, 1)) {
-		snprintf(e->host, sizeof e->host, "%s", PQgetvalue(r, 0, 1));
-		e->port = PQgetisnull(r, 0, 2) ? 2101 : (uint16_t)strtol(PQgetvalue(r, 0, 2), nullptr, 10);
-		if (!PQgetisnull(r, 0, 4)) {
-			e->auth = true;
-			snprintf(e->user, sizeof e->user, "%s", PQgetisnull(r, 0, 3) ? "" : PQgetvalue(r, 0, 3));
-			snprintf(e->password, sizeof e->password, "%s", PQgetvalue(r, 0, 4));
-		}
-	} else {
-		snprintf(e->host, sizeof e->host, "%s", cfg.caster_host);
-		e->port = cfg.caster_port;
-		/* Caster local : compte de service (rover.auth), qui ouvre aussi les bases réservées. */
-		if (cfg.ntrip_service_password) {
-			e->auth = true;
-			snprintf(e->user, sizeof e->user, "%s", MH_RC_SERVICE);
-			snprintf(e->password, sizeof e->password, "%s", cfg.ntrip_service_password);
-		}
-	}
-	PQclear(r);
-	return rc;
-}
+enum { DIST_HOTE, DIST_PORT, DIST_USAGER, DIST_MDP, DIST_NB };
 
 /* ------------------------------------------------------------------ suivi d'une base */
 
 typedef struct target {
 	char *mp, *origin, *bench;
+	char *source[DIST_NB]; /* immuable, seulement pour remote */
 	mh_temoin reprise; /* transmis seulement après la fin du lecteur précédent */
-	bool has_ref;
+	bool has_ref; /* référence en service : au seul fil de suivi dès qu'il est lancé */
 	double ref[3];
+	bool has_voulue; /* référence demandée, sous cible_mu, comme `bench` */
+	double voulue[3];
+	_Atomic bool ref_neuve;
 	pthread_t th;
 	_Atomic bool cancel, done;
 	bool en_cours;
@@ -397,11 +371,18 @@ typedef struct target {
 	struct target *next;
 } target;
 
+/* Référence et banc changent sans fermer l'écoute : aucune époque n'est perdue. */
+static pthread_mutex_t cible_mu = PTHREAD_MUTEX_INITIALIZER;
+
 static void target_free(target *t)
 {
 	free(t->mp);
 	free(t->origin);
 	free(t->bench);
+	if (t->source[DIST_MDP])
+		mh_wipe(t->source[DIST_MDP], strlen(t->source[DIST_MDP]));
+	for (int k = 0; k < DIST_NB; k++)
+		free(t->source[k]);
 	free(t);
 }
 
@@ -716,8 +697,15 @@ static void *ecrire(void *arg)
 		bool inseree = false;
 		if (e->genre == CIEL) {
 			mh_sky_window *w = &e->sky;
-			if (w->n)
-				check_duplicate(e->t->mp, e->t->bench, w->s, w->n, e->capture);
+			if (w->n) {
+				pthread_mutex_lock(&cible_mu);
+				char *bench = e->t->bench ? strdup(e->t->bench) : nullptr;
+				bool lu = bench || !e->t->bench;
+				pthread_mutex_unlock(&cible_mu);
+				if (lu)
+					check_duplicate(e->t->mp, bench, w->s, w->n, e->capture);
+				free(bench);
+			}
 			char ws[8];
 			snprintf(ws, sizeof ws, "%d", SKY_WINDOW_S);
 			const char *v[5] = {e->t->mp, ws, w->sats_json.data, w->suite_json.data, date};
@@ -835,6 +823,24 @@ static bool iono_ranger(const char *mp, const mh_roti_bloc *b)
 	return ok;
 }
 
+/* Par le fil de suivi : référence demandée depuis le dernier tour. La position lue dans le flux, la
+ * cadence et les mesures en cours restent : elles ne dépendent pas de la référence. */
+static bool prendre_reference(target *t, mh_qc_analyzer *a, mh_sky *sky)
+{
+	if (!t->ref_neuve)
+		return false;
+	pthread_mutex_lock(&cible_mu);
+	t->ref_neuve = false;
+	t->has_ref = t->has_voulue;
+	memcpy(t->ref, t->voulue, sizeof t->ref);
+	pthread_mutex_unlock(&cible_mu);
+	gc_ecef r = {t->ref[0], t->ref[1], t->ref[2]};
+	mh_qc_set_reference(a, t->has_ref ? &r : nullptr);
+	if (!a->has_position)
+		mh_sky_set_station(sky, t->has_ref ? t->ref : nullptr);
+	return true;
+}
+
 /* Réglage relu : allume, éteint ou refait l'analyse ; position de la base mise à jour. */
 static void iono_suivre(const target *t, const mh_qc_analyzer *a, mh_iono_flux **io, double *masque)
 {
@@ -884,6 +890,8 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 			snprintf(err, el, "annulé");
 			break;
 		}
+		if (prendre_reference(t, a, sky))
+			iono_suivre(t, a, io, masque);
 		int64_t dl = win.next < skyt.next ? win.next : skyt.next;
 		size_t n = 0;
 		if (mono_ms() < dl)
@@ -968,6 +976,25 @@ static void run(target *t, mh_qc_analyzer *a, mh_sky *sky, mh_ntrip *c, mh_archi
 	gc_framer_free(&ef);
 }
 
+/* Une reconnexion reprend la source de la référence courante. Une autre requête
+ * pourrait déjà lire la source du tour suivant. */
+static mh_ntrip_ep adresse_cible(const target *t)
+{
+	mh_ntrip_ep ep = {.agent = agent, .cancel = &t->cancel};
+	if (!strcmp(t->origin, "remote")) {
+		ep.host = t->source[DIST_HOTE];
+		ep.port = t->source[DIST_PORT] ? (uint16_t)strtol(t->source[DIST_PORT], nullptr, 10) : 2101;
+		ep.user = t->source[DIST_USAGER];
+		ep.password = t->source[DIST_MDP];
+	} else {
+		ep.host = cfg.caster_host;
+		ep.port = cfg.caster_port;
+		ep.user = cfg.ntrip_service_password ? MH_RC_SERVICE : nullptr;
+		ep.password = cfg.ntrip_service_password;
+	}
+	return ep;
+}
+
 static void *follow(void *arg)
 {
 	target *t = arg;
@@ -993,22 +1020,9 @@ static void *follow(void *arg)
 	mh_iono_flux *io = nullptr;
 	double masque = 30.0;
 	while (!stopped(&t->cancel)) {
-		endpoint e;
 		char err[2048];
-		if (endpoint_for(t->mp, &e, err, sizeof err) != 0) {
-			mh_warn("%s : %s", t->mp, err);
-			if (!pause_ms(&t->cancel, 30000))
-				break;
-			continue;
-		}
-		mh_ntrip_ep ep = {.host = e.host,
-				  .port = e.port,
-				  .user = e.auth ? e.user : nullptr,
-				  .password = e.auth ? e.password : nullptr,
-				  .agent = agent,
-				  .cancel = &t->cancel};
+		mh_ntrip_ep ep = adresse_cible(t);
 		mh_ntrip *c = mh_ntrip_connect(&ep, t->mp, err, sizeof err);
-		mh_wipe(e.password, sizeof e.password);
 		if (c) {
 			backoff = 2000;
 			if (resoudre_flux(&premiere, down)) {
@@ -1037,7 +1051,7 @@ static void *follow(void *arg)
 			if (now - down_since > cfg.silent_after_s * 1000) {
 				char msg[2200];
 				snprintf(msg, sizeof msg, "flux injoignable : %s", err);
-				char *data = jtext(json_pack("{s:s, s:i}", "host", e.host, "port", (int)e.port));
+				char *data = jtext(json_pack("{s:s, s:i}", "host", ep.host, "port", (int)ep.port));
 				alert_set(true, key, "critical", "qc", t->mp, msg, data);
 				free(data);
 			}
@@ -1883,13 +1897,38 @@ static int *target_slot(const qc_index *idx, const char *mp)
 	return &idx->slots[k];
 }
 
+/* Une autre origine ou un seul réglage distant différent impose une nouvelle
+ * écoute. La référence et le banc peuvent changer sur le même flux. */
 static bool same_target(const target *a, const target *b)
 {
-	for (int k = 0; k < 3; k++)
-		if (a->ref[k] != b->ref[k] && !(isnan(a->ref[k]) && isnan(b->ref[k])))
+	if (strcmp(a->origin, b->origin))
+		return false;
+	if (strcmp(a->origin, "remote"))
+		return true;
+	for (int k = 0; k < DIST_NB; k++) {
+		const char *x = a->source[k], *y = b->source[k];
+		if (x != y && (!x || !y || strcmp(x, y)))
 			return false;
-	return !strcmp(a->origin, b->origin) &&
-	       ((!a->bench && !b->bench) || (a->bench && b->bench && !strcmp(a->bench, b->bench)));
+	}
+	return true;
+}
+
+/* `v` : la même base relue. Son fil, s'il existe, continue ; il prendra la référence au tour suivant. */
+static void changer_cible(target *t, target *v)
+{
+	bool change = false; /* une coordonnée absente est NAN */
+	for (int k = 0; k < 3; k++)
+		change |= t->voulue[k] != v->voulue[k] && !(isnan(t->voulue[k]) && isnan(v->voulue[k]));
+	pthread_mutex_lock(&cible_mu);
+	if (change) {
+		t->has_voulue = v->has_voulue;
+		memcpy(t->voulue, v->voulue, sizeof t->voulue);
+		t->ref_neuve = true;
+	}
+	char *ancien = t->bench;
+	t->bench = v->bench;
+	v->bench = ancien;
+	pthread_mutex_unlock(&cible_mu);
 }
 
 static void snap_retain(const qc_index *idx)
@@ -1932,11 +1971,27 @@ static void sync_targets(target **tasks, const PGresult *res)
 		t->has_ref = !PQgetisnull(res, i, 2) && !PQgetisnull(res, i, 3) && !PQgetisnull(res, i, 4);
 		for (int k = 0; k < 3; k++)
 			t->ref[k] = PQgetisnull(res, i, 2 + k) ? NAN : num(res, i, 2 + k);
+		t->has_voulue = t->has_ref;
+		memcpy(t->voulue, t->ref, sizeof t->voulue);
 		const char *bench = pq_str(res, i, 5);
 		t->bench = sdup(bench);
 		if (!t->mp || !t->origin || (bench && !t->bench)) {
 			target_free(t);
 			goto memoire;
+		}
+		if (!strcmp(t->origin, "remote")) {
+			for (int k = 0; k < DIST_NB; k++) {
+				const char *val = pq_str(res, i, 6 + k);
+				if (val && !(t->source[k] = strdup(val))) {
+					target_free(t);
+					goto memoire;
+				}
+			}
+			if (!t->source[DIST_HOTE] || !*t->source[DIST_HOTE]) {
+				mh_warn("%s : adresse de la base distante absente", t->mp);
+				target_free(t);
+				continue;
+			}
 		}
 		int *slot = target_slot(&idx, t->mp);
 		if (*slot) {
@@ -1955,6 +2010,7 @@ static void sync_targets(target **tasks, const PGresult *res)
 		int n = *target_slot(&idx, t->mp);
 		if (n && same_target(idx.rows[n - 1].t, t) && !t->done) {
 			idx.rows[n - 1].active = true;
+			changer_cible(t, idx.rows[n - 1].t);
 			pp = &t->next;
 		} else {
 			*pp = t->next;
@@ -1968,7 +2024,7 @@ static void sync_targets(target **tasks, const PGresult *res)
 		target *t = retires;
 		retires = t->next;
 		pthread_join(t->th, nullptr);
-		/* Une nouvelle référence géodésique peut relancer le QC en plein gel. */
+		/* Un suivi arrêté faute de mémoire peut être relancé en plein gel. */
 		int n = *target_slot(&idx, t->mp);
 		if (n && !strcmp(t->origin, "local") && !strcmp(idx.rows[n - 1].t->origin, t->origin))
 			idx.rows[n - 1].t->reprise = t->reprise;
@@ -2228,7 +2284,7 @@ int main(void)
 			prochain_iono = mono_ms() + IONO_RELIRE_MS;
 			iono_actualiser();
 		}
-		PGresult *res = Q(SQL_QC_TARGETS, 0, nullptr);
+		PGresult *res = Q(SQL_QC_CIBLES, 0, nullptr);
 		if (!mh_db_ok(res)) {
 			db_err(res, err, sizeof err);
 			mh_warn("liste des bases : %s", err);
