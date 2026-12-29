@@ -64,14 +64,14 @@ jobs:
           push: false
           cache-from: type=gha,scope=hub-c
           cache-to: type=gha,mode=max,scope=hub-c
-      # Moteur du VBS (profil « vbs ») : deploy/update.sh et deploy/install.sh construisent cette
-      # image dès que le profil est actif ; un échec de la recette arrêterait la mise à jour.
+      # Moteur du VBS (profil « vbs-moteur ») : deploy/vbsd/installer.sh construit cette image sur la
+      # machine, à part du hub ; un échec de la recette laisse le hub marcher sans lui.
       - name: Moteur du VBS vbsd (arm64)
         if: steps.neuf.outputs.construire == 'oui'
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: deploy/docker/vbsd.Dockerfile
+          file: deploy/vbsd/Dockerfile
           platforms: linux/arm64
           push: false
           cache-from: type=gha,scope=vbsd
@@ -80,5 +80,6 @@ jobs:
         if: steps.neuf.outputs.construire == 'oui'
         run: |
           cp .env.example .env
-          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=x/; s/^MAPI_PASSWORD=.*/MAPI_PASSWORD=x/; s/^JWT_SECRET=.*/JWT_SECRET=0123456789012345678901234567890123/; s/^VBS_ENABLE=.*/VBS_ENABLE=1/; s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=vbs/' .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=x/; s/^MAPI_PASSWORD=.*/MAPI_PASSWORD=x/; s/^JWT_SECRET=.*/JWT_SECRET=0123456789012345678901234567890123/; s/^VBS_ENABLE=.*/VBS_ENABLE=1/' .env
           docker compose config --quiet
+          docker compose --profile vbs-moteur config --quiet

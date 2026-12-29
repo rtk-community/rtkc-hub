@@ -508,7 +508,7 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 
 **Éteint par défaut.** Pour l'allumer : l’installer d’abord sur le serveur, dans le dossier du
 hub : ajouter `ginan` à la ligne `COMPOSE_PROFILES` du fichier `.env`, en gardant les profils déjà
-présents (par exemple `COMPOSE_PROFILES=vbs,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
+présents (par exemple `COMPOSE_PROFILES=public,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
 (Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
 `deploy/ginan/README.md`. Sur un serveur loué,
 `sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
@@ -598,12 +598,14 @@ Dans **Réseau › SSR et PPP › Position des bases**, une base sans contrôle 
 ## 10. Station virtuelle (VBS)
 
 Le point de montage `VBS` sert à chaque rover une station virtuelle calculée par `vbsd`
-(service VBS libre) d'après les bases voisines. Activation : un administrateur clique sur
+(service VBS libre) d'après les bases voisines. Ce moteur s'installe avec le hub, éteint, quand la machine le
+permet (`HUB_VBS=off` dans `.env` le refuse) ; le hub et le caster marchent sans lui. Activation : un administrateur clique sur
 **Allumer le VBS** dans Vigie (**Réseau › NEAR et VBS › VBS**), sans redémarrer le serveur (le bouton
 **Éteindre le VBS** fait l'inverse ; chaque changement est journalisé). `VBS_ENABLE=1` ne sert
 plus que de valeur de départ, tant que rien n'a été réglé dans Vigie. VBS éteint, le caster ne
 contacte jamais `vbsd` : le hub retire le bloc `vbs:` de sa configuration et le recharge (il le remet
-quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **VBS**. Sondes, couverture et décision par position y sont affichées.
+quand on rallume). La page dit si le moteur est absent, éteint, en
+marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées dans l'onglet **VBS**. Sondes, couverture et décision par position y sont affichées.
 
 ---
 

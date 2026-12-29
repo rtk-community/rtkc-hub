@@ -510,8 +510,9 @@ void mh_h_vbs_status(mh_ctx *c)
 			      "decide_available", bin_ok, "files", files, "bases", b, "sessions", sessions,
 			      "coverage", coverage, "probes", probes);
 	/* État observé du moteur (vbs_runtime.c) : rapport facultatif de vbsd, jamais supposé. */
-	if (!r || json_object_set_new(r, "runtime", mh_vbs_runtime(actif, bin_ok, cfg->vbsd_bin, dir,
-								  (double)time(nullptr))) != 0) {
+	if (!r || json_object_set_new(r, "runtime", mh_vbs_runtime(actif, bin_ok, cfg->vbsd_etat, dir,
+								  (double)time(nullptr))) != 0 ||
+	    json_object_set_new(r, "engine", mh_vbs_engine(bin_ok, cfg->vbsd_etat, (double)time(nullptr))) != 0) {
 		json_decref(r);
 		goto mem;
 	}
@@ -577,10 +578,16 @@ void mh_h_c_seul_vbs_couverture_lecture(mh_ctx *c)
 			const mh_config *cfg = &c->app->cfg;
 			const char *dir = cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs";
 			bool actif = mh_vbs_actif(db, cfg), bin_ok = mh_vbs_bin_ok(cfg);
-			json_t *rt = mh_vbs_runtime(actif, bin_ok, cfg->vbsd_bin, dir, (double)time(nullptr));
+			json_t *rt = mh_vbs_runtime(actif, bin_ok, cfg->vbsd_etat, dir, (double)time(nullptr));
+			/* Sans rapport de vbsd, son lanceur dit s'il répond : aucun flux tiré n'est pas une panne,
+			 * vbsd n'en tire que pour un rover connecté. */
+			json_t *en = mh_vbs_engine(bin_ok, cfg->vbsd_etat, (double)time(nullptr));
+			const char *marche = json_string_value(json_object_get(en, "state"));
+			bool repond = marche && !strcmp(marche, "running");
+			json_decref(en);
 			mh_vbsc_ctx x = {.enabled = actif,
 					 .bin_ok = bin_ok,
-					 .runtime_state = json_string_value(json_object_get(rt, "state")),
+					 .runtime_state = repond ? "ready" : json_string_value(json_object_get(rt, "state")),
 					 .stale_after_s = cfg->vbs_coverage_stale_h * 3600.0,
 					 .live_after_s = (double)cfg->vbs_live_after_s,
 					 .max_km = cfg->vbs_coverage_max_km,

@@ -70,7 +70,8 @@ def jouer(binaire, base_url, racine):
     hub = racine / 'hub'
     marqueur = hub / 'vbs' / 'actif.conf'
     st_dat = hub / 'caster' / 'sourcetable.dat'
-    env = {'ADMIN_PASSWORD': ADMIN, 'VBS_MOUNTPOINT': 'VBS'}
+    programme = hub / 'vbs-bin' / 'vbsd'
+    env = {'ADMIN_PASSWORD': ADMIN, 'VBS_MOUNTPOINT': 'VBS', 'VBSD_BIN': str(programme)}
     textes = []
     nb_log = lambda: q("SELECT count(*) FROM moderation_log WHERE action = 'vbs_settings'")  # noqa: E731
 
@@ -140,6 +141,36 @@ def jouer(binaire, base_url, racine):
                  'allumé : journalisé (journal de modération, avec le compte)', str(lignes))
         st, js = requete(h.port, 'PUT', R, {'enabled': True}, jeton=admin)
         verifier(st == 200 and nb_log() == '1', 'même réglage : pas de nouvelle ligne au journal')
+
+        print('== 3 bis. moteur vu par son lanceur, repère des coordonnées')
+        moteur = lambda: (requete(h.port, 'GET', '/api/v1/vbs', jeton=lect)[1] or {}).get('engine') or {}  # noqa: E731
+        verifier(moteur() == {'state': 'absent'}, 'programme absent : moteur « absent »', str(moteur()))
+        programme.parent.mkdir()
+        programme.write_text('#!/bin/sh\nexit 1\n')
+        programme.chmod(0o755)
+        verifier(moteur() == {'state': 'unknown'}, 'lanceur qui ne dit rien : moteur « unknown »', str(moteur()))
+        etat = {'schema_version': 1, 'at': int(time.time()), 'order': 'demande', 'engine': 'running', 'started_at': 1700000000,
+                'falls': 1, 'exit_code': 137, 'cause': 'frozen', 'version': 'ab12', 'mrtklib': 'cd34',
+                'address': '127.0.0.9', 'launched_at': 1700000000, 'lat': 47.1}
+        fichier = programme.parent / 'moteur-etat.json'
+        fichier.write_text(json.dumps(etat))
+        m = moteur()
+        verifier(m.get('state') == 'running' and (m.get('falls'), m.get('exit_code'), m.get('cause')) == (1, 137, 'frozen')
+                 and m.get('version') == 'ab12' and 'lat' not in m and 'address' not in m,
+                 'moteur en marche, relancé une fois : dit, sans adresse ni position', str(m))
+        fichier.write_text(json.dumps(dict(etat, at=int(time.time()) - 120)))
+        verifier(moteur().get('state') == 'silent', 'lanceur muet depuis deux minutes : « silent »', str(moteur()))
+        q("INSERT INTO bases (mountpoint, origin, state, lat, lon, ref_x, ref_y, ref_z, identifier, country) VALUES "
+          "('VA', 'local', 'active', 45.1, 4.2, 4500000.5, 350000.25, 4490000.75, 'Va', 'FRA'), "
+          "('VB', 'local', 'active', 45.2, 4.3, 4500100.5, 350100.25, 4490100.75, 'Vb', 'FRA')")
+        st, js = requete(h.port, 'PUT', '/api/v1/vbs/coordinates', {'sources': {
+            'VA': {'x_m': 4500000.25, 'y_m': 350000.5, 'z_m': 4490000.5},
+            'VB': {'x_m': 4500100.25, 'y_m': 350100.5, 'z_m': 4490100.5, 'reference_frame': 'ITRF2020'}}}, jeton=op)
+        lues = json.loads(lire(hub / 'vbs' / 'coordinates.json') or '{}').get('sources', {})
+        cache = {b['mp']: b['frame'] for b in json.loads(lire(hub / 'vbs' / 'base_cache.json') or '{}').get('bases', [])}
+        verifier(st == 200 and {k: v.get('reference_frame') for k, v in lues.items()} == {'VA': 'ETRF2000', 'VB': 'ITRF2020'}
+                 and cache == {'VA': 'ETRF2000', 'VB': 'ITRF2020'},
+                 'coordonnées sans repère : celui du hub est écrit, le même que dans le cache', f'{st} {js} {lues} {cache}')
 
         print('== 4. éteindre')
         st, js = requete(h.port, 'PUT', R, {'enabled': False}, jeton=admin)

@@ -20,10 +20,79 @@ static void save(json_t *v)
 	assert(!json_dump_file(v, "runtime.json", 0));
 }
 
+/* État écrit par le lanceur (moteur-etat.json) : `gabarit` avec la date, la consigne, l'état, les chutes, le
+ * code et la cause. */
+static void lanceur(int at, const char *order, const char *engine, int falls, const char *code, const char *cause)
+{
+	FILE *f = fopen("moteur-etat.json", "w");
+	assert(f);
+	fprintf(f, "{\"schema_version\":1,\"at\":%d,\"order\":\"%s\",\"engine\":\"%s\",\"started_at\":90,\"falls\":%d,"
+		   "\"exit_code\":%s,\"cause\":\"%s\",\"version\":\"0810\",\"mrtklib\":\"<b>\",\"lat\":47.1,"
+		   "\"address\":\"172.18.0.9 172.19.0.2\",\"launched_at\":80}\n", at, order, engine, falls, code, cause);
+	assert(!fclose(f));
+}
+
+static void engine_is(const char *state, const char *cause, bool executable, double now)
+{
+	json_t *v = mh_vbs_engine(executable, "./vbsd", now);
+	assert(v && !strcmp(json_string_value(json_object_get(v, "state")), state));
+	const char *c = json_string_value(json_object_get(v, "cause"));
+	assert(cause ? c && !strcmp(c, cause) : !c);
+	assert(!json_object_get(v, "lat") && !json_object_get(v, "address"));
+	json_decref(v);
+}
+
+static void engine_checks(void)
+{
+	char mark[256];
+	engine_is("absent", nullptr, false, 100);
+	engine_is("unknown", nullptr, true, 100);
+	mh_vbs_engine_mark("./vbsd", mark);
+	assert(!*mark);
+	lanceur(100, "repos", "stopped", 0, "null", "");
+	engine_is("off", nullptr, true, 160);
+	engine_is("silent", nullptr, true, 161);
+	engine_is("invalid", nullptr, true, 98);
+	engine_is("absent", nullptr, false, 100);
+	mh_vbs_engine_mark("./vbsd", mark);
+	assert(!strncmp(mark, "# ", 2) && strstr(mark, "172.18.0.9 172.19.0.2, lancé à 80.") && !strchr(mark, '\n'));
+	json_t *v = mh_vbs_engine(true, "./vbsd", 103);
+	assert(json_real_value(json_object_get(v, "age_s")) == 3.0 && json_is_null(json_object_get(v, "exit_code")));
+	assert(!strcmp(json_string_value(json_object_get(v, "version")), "0810"));
+	assert(json_is_null(json_object_get(v, "mrtklib")));
+	json_decref(v);
+	lanceur(100, "attente", "stopped", 0, "null", "");
+	engine_is("off", nullptr, true, 100);
+	lanceur(100, "demande", "waiting", 0, "null", "");
+	engine_is("waiting", nullptr, true, 100);
+	lanceur(100, "demande", "starting", 0, "null", "");
+	engine_is("starting", nullptr, true, 100);
+	lanceur(100, "demande", "starting", 1, "1", "port_busy");
+	engine_is("failed", "port_busy", true, 100);
+	lanceur(100, "demande", "failed", 1, "137", "killed");
+	engine_is("failed", "killed", true, 100);
+	lanceur(100, "demande", "running", 1, "137", "frozen");
+	engine_is("running", "frozen", true, 100);
+	lanceur(100, "demande", "running", 1, "1", "47.1234 -1.5");
+	engine_is("running", nullptr, true, 100);
+	lanceur(100, "arret", "stopped", 0, "null", "");
+	engine_is("silent", nullptr, true, 100);
+	lanceur(100, "autre", "running", 0, "null", "");
+	engine_is("invalid", nullptr, true, 100);
+	lanceur(100, "demande", "running", -1, "null", "");
+	engine_is("invalid", nullptr, true, 100);
+	FILE *f = fopen("moteur-etat.json", "w");
+	assert(f && fputs("{", f) >= 0 && !fclose(f));
+	engine_is("invalid", nullptr, true, 100);
+	mh_vbs_engine_mark("./vbsd", mark);
+	assert(!*mark && !unlink("moteur-etat.json"));
+}
+
 int main(void)
 {
 	char dir[] = "/tmp/vbs-runtime-XXXXXX", doc[512];
 	assert(mkdtemp(dir) && !chdir(dir));
+	engine_checks();
 	check("unknown", 100);
 	assert(mh_vbs_manifest("abc", 3, "abc", 3, doc) > 0);
 	assert(strstr(doc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));

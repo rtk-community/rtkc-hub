@@ -122,8 +122,8 @@ typedef struct {
 } mh_vbs_decision;
 
 void mh_vbs_decision_free(mh_vbs_decision *d);
-/* Propre au hub C : copie du fichier de zones en service (« zones-en-service.txt » à côté de
- * VBSD_BIN, déposée par le conteneur de vbsd) ; vrai si c'est un fichier ordinaire. Passée alors
+/* Propre au hub C : copie du fichier de zones en service (« zones-en-service.txt » dans
+ * VBS_ETAT_DIR, sinon à côté de VBSD_BIN, déposée par le conteneur de vbsd) ; vrai si c'est un fichier ordinaire. Passée alors
  * à `vbsd --decide` par --zones (vbs_zones.h). */
 NODISCARD bool mh_vbs_zones_en_service(const mh_config *cfg, char *chemin, size_t n);
 /* vbs::parse_decide (sortie de vbsd en UTF-8 valide) : 0, ou -1 (mémoire). */

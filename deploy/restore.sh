@@ -85,16 +85,21 @@ echo "base actuelle copiée dans $AVANT"
 motif='backoffice|qc|transform|ppp|ssr|vbsd|host'
 # Le démarrage relit également les ports et les identifiants de service restaurés.
 if [ "${2:-}" = --vigie ]; then motif="$motif|caster|ginan"; fi
-SVC=$(docker compose config --services | grep -xE "$motif" | tr '\n' ' ')
+# Le moteur du VBS est hors de COMPOSE_PROFILES (deploy/vbsd/installer.sh) : ajouté si son conteneur est là, pour
+# qu'il reprenne lui aussi le mot de passe de service et les réglages restaurés.
+PROFIL=
+[ -z "$(docker compose --profile vbs-moteur ps -aq vbsd 2>/dev/null)" ] || PROFIL='--profile vbs-moteur'
+# shellcheck disable=SC2086
+SVC=$(docker compose $PROFIL config --services | grep -xE "$motif" | tr '\n' ' ')
 if [ "${2:-}" = --vigie ]; then
   # Le minuteur reprend ce journal même après une coupure de la machine.
   # shellcheck disable=SC2086
   python3 -I deploy/host/sauvegarde-vigie.py commencer "$AVANT" $SVC
 else
-  trap 'rm -f "$AVANT.tmp"; docker compose start $SVC >/dev/null 2>&1 || true' EXIT
+  trap 'rm -f "$AVANT.tmp"; docker compose $PROFIL start $SVC >/dev/null 2>&1 || true' EXIT
 fi
 # shellcheck disable=SC2086
-docker compose stop $SVC
+docker compose $PROFIL stop $SVC
 if [ "${2:-}" = --vigie ]; then
   python3 -I deploy/host/sauvegarde-vigie.py poser
 fi

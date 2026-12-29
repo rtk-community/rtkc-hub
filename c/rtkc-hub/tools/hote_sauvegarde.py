@@ -112,9 +112,18 @@ def docker(pg_port, pg_bin, args):
             boucle.write_text(str(essais))
         print('running', essais, '2026-11-18T03:15:00Z')
         return
-    if args == ['compose', 'config', '--services']:
-        print('db', *SERVICES, sep='\n')
+    # Le moteur du VBS est installé, sous son propre profil : sans lui, Docker ne connaît pas ce service.
+    moteur = args[1:3] == ['--profile', 'vbs-moteur']
+    if moteur:
+        args = ['compose', *args[3:]]
+    if moteur and args == ['compose', 'ps', '-aq', 'vbsd']:
+        print('conteneur-vbsd')
         return
+    if args == ['compose', 'config', '--services']:
+        print('db', *(s for s in SERVICES if moteur or s != 'vbsd'), sep='\n')
+        return
+    if 'vbsd' in args and not moteur:
+        sys.exit('no such service: vbsd')
     for debut in (['compose', 'stop'], ['compose', 'start'], ['compose', 'up', '-d', '--no-deps', '--wait', '--wait-timeout', '180']):
         if args[:len(debut)] == debut and args[len(debut):] and set(args[len(debut):]) <= set(SERVICES):
             services = args[len(debut):]

@@ -24,12 +24,15 @@ DEPOT = SCRIPT.parents[2]
 # Faux « docker compose » pour deploy/restore.sh : pg_dump rend la base en service (fichier @BASE@),
 # l'échange des bases la remplace. Une copie ordinaire tombe juste avant l'échange.
 FAUX_DOCKER = """#!/bin/bash
+echo "$*" >> appels
 case "$*" in
   *pg_dump*) cat "@BASE@"; echo '-- PostgreSQL database dump complete' ;;
   *"RENAME TO hub;"*)
     { cat "@BASE@"; echo '-- PostgreSQL database dump complete'; } | gzip > backups/hub-20261224-0230.sql.gz
     sleep 0.05
     echo 'base restaurée' > "@BASE@" ;;
+  *"ps -aq vbsd") [ ! -e vbsd-installe ] || echo id-vbsd ;;
+  *"--profile vbs-moteur config --services"*) printf 'backoffice\\nvbsd\\n' ;;
   *"config --services"*) echo backoffice ;;
   *-c*|*stop*|*start*) ;;
   *) cat > /dev/null ;;
@@ -340,6 +343,15 @@ echo "$r"
         self.copie_base("hub-avant-restauration-20261224-030000.sql.gz", "base écartée", 60)
         self.assertIn("base-en-service", self.base_de(self.contenu()))
 
+    def appels(self):
+        return [" ".join(a.split()) for a in (self.hub / "appels").read_text().splitlines()]
+
+    def restaurer(self):
+        r = subprocess.run(["bash", "deploy/restore.sh", "backups/hub-20261223-0230.sql.gz"], cwd=self.hub, input="oui\n",
+                           capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_copie_tombee_pendant_la_restauration(self):
         base = self.racine / "base"
         base.write_text("base écartée\n")
@@ -347,13 +359,18 @@ echo "$r"
         self.copie_base("hub-20261223-0230.sql.gz", "à restaurer", 90000)
         (self.hub / "deploy").mkdir()
         shutil.copy(DEPOT / "deploy/restore.sh", self.hub / "deploy/restore.sh")
-        r = subprocess.run(["bash", "deploy/restore.sh", "backups/hub-20261223-0230.sql.gz"], cwd=self.hub, input="oui\n",
-                           capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"))
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.restaurer()
         self.assertEqual(base.read_text(), "base restaurée\n")
         self.assertTrue((self.hub / "backups/hub-20261224-0230.sql.gz").exists())
         self.assertIn("base-en-service", self.base_de(self.contenu()))
+        # Le moteur du VBS, hors de COMPOSE_PROFILES, est arrêté et relancé avec les autres s'il est installé.
+        self.assertIn("compose stop backoffice", self.appels())
+        self.assertNotIn("vbsd", " ".join(a for a in self.appels() if " stop " in a))
+        (self.hub / "vbsd-installe").touch()
+        (self.hub / "appels").unlink()
+        self.restaurer()
+        self.assertIn("compose --profile vbs-moteur stop backoffice vbsd", self.appels())
+        self.assertIn("compose --profile vbs-moteur start backoffice vbsd", self.appels())
 
     def test_copie_faite_apres_la_restauration(self):
         self.copie_base("hub-avant-restauration-20261223-100000.sql.gz", "base écartée", 50000)
