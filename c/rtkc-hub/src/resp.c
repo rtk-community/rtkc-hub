@@ -302,7 +302,7 @@ static void api_error(mh_ctx *c, mh_api_err e, const char *mcode, const char *ms
 	case MH_E_UNAUTHORIZED: status = 401; code = "unauthorized"; text = "authentification requise"; break;
 	case MH_E_FORBIDDEN: status = 403; code = "forbidden"; text = "droits insuffisants"; break;
 	case MH_E_NOT_FOUND: status = 404; code = "not_found"; text = "introuvable"; break;
-	case MH_E_BAD_REQUEST: status = 400; code = "bad_request"; text = msg; break;
+	case MH_E_BAD_REQUEST: status = 400; code = mcode ? mcode : "bad_request"; text = msg; break;
 	case MH_E_CONFLICT: status = 409; code = mcode ? mcode : "conflict"; text = msg; break;
 	case MH_E_CASTER:
 		status = 502;

@@ -2441,6 +2441,9 @@ void mh_poll_minute(mh_poller *p)
 		return;
 	}
 	char err[512];
+	/* Avant la table du caster, qui la rend à NEAR aussitôt (propre au hub C, near.h). */
+	if (mh_near_confirmer(db, err, sizeof err) != 0)
+		mh_warn("NEAR : %s", err);
 	int sync = mh_caster_sync(db, p->cfg, err, sizeof err);
 	if (sync < 0)
 		mh_warn("configuration du caster : %s", err);
