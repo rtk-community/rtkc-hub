@@ -38,6 +38,9 @@ réponse du 15/12/2026, passation § 14.1). Le dépôt garde seulement nos fichi
    `str2str` ; `mrtk_stream.c`, `mrtk_streamsvr.c`, `apps/str2str`) n'est jamais lu pour le caster.
 6. MRTKLIB reste épinglée au **même commit** que celui que compile `vbsd`
    (`deploy/docker/vbsd.Dockerfile`) : `verifier` refuse sinon. Les deux changent dans la même PR.
+7. **zlib.** MRTKLIB la demande depuis la v0.7.21 (lecture des `.gz`) ; le Makefile de `vbsd` ne la lie pas.
+   `-lz` est ajouté dans **notre** recette (`vbsd.Dockerfile`, variable `MRTKLIB_LIB` de `make`), jamais
+   dans le code de l'auteur. Noté aussi dans `versions/mrtklib.ORIGINE` (clé `demande`).
 
 Ce qui est gardé de chaque source (et donc vérifié) : sources, en-têtes, programmes en ligne de
 commande, fichiers de construction, licences, et pour RTKLIB-EX ses données d'essai publiques
@@ -55,15 +58,15 @@ tiers/tiers.sh compiler mrtklib          # programme dans tiers/build/mrtklib (m
 tiers/tiers.sh jeux rtklib-ex            # les 6 jeux d'essai avec la version épinglée
 ```
 
-`tiers/sources/` et `tiers/build/` ne sont pas versionnés. Il faut `git`, `cc`, `cmake`, `python3` ;
-rien d'autre n'est installé.
+`tiers/sources/` et `tiers/build/` ne sont pas versionnés. Il faut `git`, `cc`, `cmake`, `python3`, et
+pour MRTKLIB les en-têtes de zlib (`zlib1g-dev`) ; rien d'autre n'est installé.
 
 ## Mettre à jour : le bac à sable
 
 Une nouvelle version s'essaie **avant** d'entrer, sur votre machine, sans rien changer au dépôt :
 
 ```bash
-tiers/tiers.sh essayer mrtklib v0.7.20
+tiers/tiers.sh essayer mrtklib v0.7.21
 ```
 
 1. récupère l'étiquette demandée (et rien d'autre) dans `tiers/build/bac-a-sable/` ;
@@ -75,7 +78,7 @@ tiers/tiers.sh essayer mrtklib v0.7.20
 4. écrit `rapport.md` : fichiers de sources changés, puis pour chaque jeu « identique » ou le détail
    (époques, qualité de la solution, écart 3D médian et maximal, lignes RINEX changées).
 
-Si le rapport convient : `tiers/tiers.sh adopter mrtklib v0.7.20` (réécrit `versions/mrtklib.ORIGINE`
+Si le rapport convient : `tiers/tiers.sh adopter mrtklib v0.7.21` (réécrit `versions/mrtklib.ORIGINE`
 et le manifeste), puis une PR qui ne porte que cette mise à jour (et, pour MRTKLIB, `vbsd.Dockerfile` et `bench/mrtklib/Dockerfile`), avec le
 rapport rangé dans `tiers/rapports/`. Le rapport **détecte** un changement, il ne dit pas quelle
 version a raison : un changement de résultats de positionnement qui compte pour nous se mesure
@@ -96,3 +99,4 @@ La veille hebdomadaire (`scripts/veille-outils.py`) signale chaque nouvelle vers
 | Rapport | Verdict |
 |---|---|
 | [`rapports/mrtklib-v0.7.19-v0.7.20.md`](rapports/mrtklib-v0.7.19-v0.7.20.md) (15/12/2026) | identique sur les 8 fichiers des 6 jeux (voir la limite des jeux plus haut) ; **adoptée le 15/12/2026** avec `vbsd` (accord du propriétaire) |
+| [`rapports/mrtklib-v0.7.20-v0.7.21.md`](rapports/mrtklib-v0.7.20-v0.7.21.md) (29/12/2026) | identique sur les 8 fichiers des 6 jeux ; stations virtuelles de `vbsd` identiques au bit près sur 9 couples simulés et en RTCM ; **adoptée le 29/12/2026** avec `vbsd` ; demande zlib |

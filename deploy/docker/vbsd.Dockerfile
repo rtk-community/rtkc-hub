@@ -14,26 +14,29 @@
 # (docs/images-epinglees.md).
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS build
 ARG MRTKLIB_REPO=https://github.com/h-shiono/MRTKLIB.git
-# MRTKLIB v0.7.20 (étiquette du dépôt d'origine).
-ARG MRTKLIB_COMMIT=49b28df4a7d2019eadb3ba56ee4dd2750612a2f1
+# MRTKLIB v0.7.21 (étiquette du dépôt d'origine).
+ARG MRTKLIB_COMMIT=e71ec9f3f24af38b9817aa965d4efd93d9138c6a
 ARG VBS_REPO=https://github.com/philippebourcier/millipede-vbs-service.git
 ARG VBS_COMMIT=081071364d6a9316c9919f8f0cae96cf8ee5a2e7
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential cmake git ca-certificates liblapack-dev libblas-dev \
+      build-essential cmake git ca-certificates liblapack-dev libblas-dev zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN git init -q MRTKLIB && cd MRTKLIB \
  && git fetch -q --depth 1 "$MRTKLIB_REPO" "$MRTKLIB_COMMIT" && git checkout -q FETCH_HEAD \
  && test "$(git rev-parse HEAD)" = "$MRTKLIB_COMMIT" \
  && cmake -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j"$(nproc)" --target mrtklib
+# Depuis la v0.7.21, MRTKLIB lit les fichiers .gz avec zlib. Le Makefile de vbsd ne la lie pas : -lz est
+# donné ici, à côté de la bibliothèque, sans toucher au code de l'auteur.
 RUN git init -q millipede-vbs-service && cd millipede-vbs-service \
  && git fetch -q --depth 1 "$VBS_REPO" "$VBS_COMMIT" && git checkout -q FETCH_HEAD \
  && test "$(git rev-parse HEAD)" = "$VBS_COMMIT" \
- && cd vbs-engine && make MRTKLIB_DIR=/src/MRTKLIB -j"$(nproc)" tools/vbsd
+ && cd vbs-engine && make MRTKLIB_DIR=/src/MRTKLIB \
+      MRTKLIB_LIB="/src/MRTKLIB/build/libmrtklib.a -lz" -j"$(nproc)" tools/vbsd
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      liblapack3 libblas3 ca-certificates tzdata \
+      liblapack3 libblas3 zlib1g ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10002 --home /nonexistent --shell /usr/sbin/nologin vbs \
     && mkdir -p /etc/vbs /var/lib/vbs/bin /var/log/vbsd /usr/local/lib/vbsd \

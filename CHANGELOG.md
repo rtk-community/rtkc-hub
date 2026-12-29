@@ -308,6 +308,7 @@
 - Vigie, Réseau › VBS. Couleurs des tuiles adoucies en thème clair ; la légende suit.
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
+- VBS. Le moteur `vbsd` est construit avec MRTKLIB v0.7.21, qui demande la bibliothèque zlib : la recette `deploy/docker/vbsd.Dockerfile` l’ajoute. Sur nos essais simulés, les bases virtuelles sont identiques au bit près à celles de la v0.7.20. L’image Docker elle-même n’a pas été construite. Si le VBS est installé, reconstruire le moteur : `docker compose --profile vbs build vbsd`.
 
 ## 1.0 — première publication
 
