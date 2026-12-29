@@ -450,7 +450,8 @@
   function placeNear(b) {
     var n=b.near||{}, r=[];
     if (n.reserved) {r.push(tr("Réservée","Reserved"));}
-    if (n.excluded) {r.push(tr("Retirée par l’équipe","Removed by the team")+(n.reason?tr(" : ",": ")+esc(n.reason):""));}
+    if (n.pending) {r.push(tr("Pas encore dans NEAR : position à contrôler","Not in NEAR yet: position to be checked"));}
+    else if (n.excluded) {r.push(tr("Retirée par l’équipe","Removed by the team")+(n.reason?tr(" : ",": ")+esc(n.reason):""));}
     if (n.moved_at) {r.push(tr("Antenne déplacée","Antenna moved"));}
     if (r.length) {return r.join(" · ");}
     return b.origin!=="local"||b.state==="quarantine"?"—":tr("Servie par NEAR","Served by NEAR");
