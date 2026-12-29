@@ -641,7 +641,7 @@ size_t mh_leve_satellites_sans_antenne(const ge_sp3 *sp3, const ge_clock_file *c
 		if ((s.sys != GC_GPS && s.sys != GC_GALILEO) || !sp3->sats[i].n)
 			continue;
 		const ge_clk_series *c = ge_clk_series_of(clk, s);
-		if ((clk && (!c || !c->n)) || ge_antex_satellite(atx, s, t))
+		if ((clk && (!c || !c->n)) || ge_antex_satellite_utile(atx, s, t))
 			continue;
 		if (n < cap)
 			out[n] = s;

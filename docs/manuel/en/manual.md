@@ -408,6 +408,9 @@ centimetres vertically with a calibrated antenna.
 docker compose exec ppp gnss-ppp survey --obs base.rnx --antenna "TWIVSP6037L NONE" --arp-height 0.0 --json survey.json
 ```
 
+The `igs20.atx` table is read from `PPP_ANTEX`, or given with `--atx`. If it has no antenna for any of the satellites used,
+the survey is refused. Missing satellites are left out of the computation and named in the warnings.
+
 Same products (downloaded, or `--sp3 --clk --bia` supplied), same two solutions, same results in
 ITRF2020 and ETRF2000.
 
@@ -474,6 +477,8 @@ credentials (stored server-side, never displayed again) or environment variable.
 - **Dedicated hub account**: an IGS/EUREF account generally accepts only one connection; a second
   connection drops the first. Accounts listed in `SSR_RESERVED_ACCOUNTS` are rejected, and the
   service never connects with them.
+- **Phase centre streams only**: choose a stream whose orbits refer to the antenna phase centre (names starting with
+  `SSRA`). A centre of mass stream (`SSRC…`) gives wrong base positions, and the hub does not detect it.
 - **Combination**: several providers combined and published as IGS SSR (`SSRA00RTK0`).
   **Off by default**, and no source is declared at installation: declare at least one source,
   then enable the combination on this page.

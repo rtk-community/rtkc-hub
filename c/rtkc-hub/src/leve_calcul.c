@@ -698,17 +698,6 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 							    "finaux (environ deux semaines après)"));
 	if (p->bia.n == 0)
 		json_array_append_new(warnings, json_string("sans biais de phase (OSB) : ambiguïtés flottantes"));
-	const json_t *sans = at(sum, "satellites_without_antenna"), *nom;
-	size_t is;
-	if (json_array_size(sans)) {
-		mh_buf_reset(&w);
-		mh_buf_puts(&w, "satellites absents de la table d'antennes, écartés du calcul : ");
-		json_array_foreach(sans, is, nom)
-			if (json_is_string(nom))
-				mh_buf_putf(&w, "%s%s", is ? ", " : "", json_string_value(nom));
-		mh_buf_puts(&w, " ; mettre la table à jour");
-		json_array_append_new(warnings, json_string(mh_buf_failed(&w) ? "" : w.data));
-	}
 	/* Durée utile, sans les lacunes : nombre de solutions fois leur pas (run_post le mesure : 30 s, ou plus
 	 * pour une base plus lente). Pas inconnu : aucune durée. Résumé sans ce champ : pas du calcul, 30 s. */
 	const json_t *pas = at(sum, "step_s");
@@ -993,11 +982,53 @@ static void ecart_enu(const double a[3], const double b[3], double enu[3])
 	ge_geodetic_to_enu(&geo, s, enu);
 }
 
+/* Satellites signalés par les calculs d'un levé, une seule fois chacun. */
+typedef struct {
+	mh_paths sans_antenne, sans_variation;
+} signales;
+
+static int signaler(signales *g, const json_t *sum)
+{
+	const char *cles[2] = {"satellites_without_antenna", "satellites_without_variation"};
+	mh_paths *l[2] = {&g->sans_antenne, &g->sans_variation};
+	/* Aucun satellite dans la table : rien n'est écarté, le levé est refusé pour cette raison (règle N). */
+	double avec;
+	bool aucun = num(at(sum, "satellites_with_antenna"), &avec) && avec <= 0.0;
+	for (int k = aucun; k < 2; k++) {
+		const json_t *nom;
+		size_t i;
+		json_array_foreach(at(sum, cles[k]), i, nom) {
+			bool vu = !json_is_string(nom);
+			for (size_t q = 0; q < l[k]->n && !vu; q++)
+				vu = !strcmp(l[k]->v[q], json_string_value(nom));
+			if (!vu && mh_paths_push(l[k], json_string_value(nom)) != 0)
+				return -1;
+		}
+	}
+	return 0;
+}
+
+static int avertir_satellites(mh_paths *l, const char *quoi, json_t *res)
+{
+	if (!l->n)
+		return 0;
+	mh_buf w;
+	mh_buf_init(&w, 0);
+	mh_buf_putf(&w, "%s : ", quoi);
+	for (size_t i = 0; i < l->n; i++)
+		mh_buf_putf(&w, "%s%s", i ? ", " : "", l->v[i]);
+	mh_buf_puts(&w, " ; mettre la table à jour");
+	json_t *a = json_object_get(res, "warnings");
+	int rc = mh_buf_failed(&w) ? -1 : json_array_append_new(a, json_string(w.data));
+	mh_buf_free(&w);
+	return rc;
+}
+
 /* Règle N : mesures lues dans les fichiers, deux moitiés de la session, écarts ; objet « mesures_n » du résultat. Une
  * moitié sans solution se dit (N9), elle n'arrête rien. */
 static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *inp, const mh_paths *base, const mh_paths *atx,
 		     const mh_survey_products *p, const json_t *ge, const json_t *g, bool gps_seul, const json_t *epoques,
-		     json_t *res, char *err, size_t el)
+		     json_t *res, signales *sig, char *err, size_t el)
 {
 	mh_paths a = {0};
 	bool oom = mh_paths_push(&a, "mesures") != 0;
@@ -1034,9 +1065,11 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	m.voisine = inp->voisine;
 	/* Comptés par le calcul lui-même : il a écarté ceux que la table n'a pas, s'il en reste. */
 	double avec;
-	json_t *sans = json_object_get(gps_seul ? g : ge, "satellites_without_antenna");
+	const json_t *sans = at(gps_seul ? g : ge, "satellites_without_antenna");
 	if (num(at(gps_seul ? g : ge, "satellites_with_antenna"), &avec)) {
 		m.satellites_dans_table = avec > 0.0 ? MH_LEVE_OUI : MH_LEVE_NON;
+		if (avec <= 0.0) /* calculés sans correction, pas écartés */
+			sans = nullptr;
 		m.satellites_ecartes = (double)json_array_size(sans);
 	}
 	size_t nd = 0;
@@ -1049,8 +1082,10 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	for (int k = 0; k < 2 && !isnan(t); k++) {
 		json_t *s = nullptr, *e = nullptr;
 		char perdu[MH_CLI_ERR];
-		if (run_post(post, ctx, inp->tag, gps_seul ? "G" : "G,E", base, k ? t : NAN, k ? NAN : t, &s, &e, perdu, sizeof perdu) == 0)
+		if (run_post(post, ctx, inp->tag, gps_seul ? "G" : "G,E", base, k ? t : NAN, k ? NAN : t, &s, &e, perdu, sizeof perdu) == 0) {
 			moitie[k] = mh_leve_position_lire(s);
+			oom |= signaler(sig, s) != 0;
+		}
 		json_decref(s);
 		json_decref(e);
 	}
@@ -1069,9 +1104,9 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	/* Le seuil c est celui du jour où le levé est jugé, pas celui du calcul. */
 	json_object_del(o, "c_plan_m");
 	json_object_del(o, "c_haut_m");
-	rc = o ? json_object_set_new(res, "mesures_n", o) : -1;
-	if (json_array_size(sans))
-		json_object_set(res, "satellites_without_antenna", sans);
+	rc = o && !oom ? json_object_set_new(res, "mesures_n", o) : -1;
+	if (rc == 0 && json_array_size(sans))
+		rc = json_object_set_new(res, "satellites_without_antenna", json_deep_copy(sans));
 	json_decref(doc);
 	if (rc != 0)
 		mh_cli_ioerr(ENOMEM, err, el);
@@ -1084,6 +1119,7 @@ int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input 
 	*result = *primary = nullptr;
 	mh_paths base = {0};
 	mh_paths atx = {0};
+	signales sig = {0};
 	json_t *ge = nullptr, *g = nullptr, *ge_ep = nullptr, *g_ep = nullptr;
 	int rc = -1;
 	bool oom = mh_paths_push(&base, "post") != 0;
@@ -1178,8 +1214,22 @@ int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input 
 			mh_buf_free(&m);
 		}
 	}
-	if (inp->controles && controler(post, ctx, inp, &base, &atx, p, ge, g, gps_only, gps_only ? g_ep : ge_ep, res, err, el) != 0) {
+	/* Tous les calculs du levé : le retenu et le contrôle, puis les moitiés. */
+	if (signaler(&sig, prim) != 0 || signaler(&sig, gps_only ? ge : g) != 0) {
 		json_decref(res);
+		mh_cli_ioerr(ENOMEM, err, el);
+		goto out;
+	}
+	if (inp->controles && controler(post, ctx, inp, &base, &atx, p, ge, g, gps_only, gps_only ? g_ep : ge_ep, res, &sig, err, el) != 0) {
+		json_decref(res);
+		goto out;
+	}
+	if (avertir_satellites(&sig.sans_antenne, "satellites absents de la table d'antennes, écartés du calcul", res) != 0 ||
+	    avertir_satellites(&sig.sans_variation,
+			       "satellites dont une bande n'a pas de variation dans la table d'antennes, calculés avec le décalage seul",
+			       res) != 0) {
+		json_decref(res);
+		mh_cli_ioerr(ENOMEM, err, el);
 		goto out;
 	}
 	*result = res;
@@ -1192,6 +1242,8 @@ out:
 	json_decref(g_ep);
 	mh_paths_free(&base);
 	mh_paths_free(&atx);
+	mh_paths_free(&sig.sans_antenne);
+	mh_paths_free(&sig.sans_variation);
 	return rc;
 }
 

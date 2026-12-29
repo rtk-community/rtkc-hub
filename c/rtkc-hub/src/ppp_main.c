@@ -415,7 +415,13 @@ static int survey_cli(int argc, char **a, char *err, size_t el)
 	exe[xl] = '\0';
 	if (mh_survey_compute(mh_survey_post_programme, exe, &inp, &pr, &result, &primary, err, el) != 0)
 		goto out;
-	/* Sortie de la commande inchangée, comparée à celle du Rust. */
+	/* Orbites au centre de masse : sans aucune antenne de satellite, la position est fausse de plusieurs centimètres. */
+	if (json_integer_value(json_object_get(primary, "satellites_with_antenna")) <= 0) {
+		snprintf(err, el, "levé refusé : la table d'antennes n'a l'antenne d'aucun satellite employé ; "
+				  "donner igs20.atx avec --atx ou PPP_ANTEX");
+		goto out;
+	}
+	/* Champs propres au C retirés de la sortie de la commande. */
 	mh_survey_sans_propres(result);
 	mh_buf t;
 	mh_buf_init(&t, SIZE_MAX / 4);

@@ -54,7 +54,7 @@ Le résultat enregistré porte, en plus des champs du calcul :
 | `mesures_n` | tout ce que juge la règle N, valeur par valeur ; `null` : inconnu ; `sans_objet` : ne se pose pas au hub |
 | `check_retained_enu` | position retenue de GPS + Galileo moins celle de GPS seul : est, nord, haut, en mètres |
 | `check_retained_minus_last_enu` | position retenue moins dernière solution du même calcul ; nul si la dernière solution est retenue |
-| `satellites_without_antenna` | satellites écartés du calcul : ils ont orbite et horloge, mais pas d'antenne dans la table ; absent si aucun |
+| `satellites_without_antenna` | satellites écartés du calcul : ils ont orbite et horloge, mais pas d'antenne dans la table, ou une antenne aux valeurs impossibles ; absent si aucun. Les avertissements nomment aussi ceux des autres calculs du levé |
 | `step_s` | pas moyen des solutions, en secondes, lacunes ignorées ; `null` : cadence irrégulière ou moins de trois solutions |
 | `hours` | durée utile : solutions × `step_s`, au plus la session ; `null` quand `step_s` l'est, et un avertissement dit pourquoi |
 

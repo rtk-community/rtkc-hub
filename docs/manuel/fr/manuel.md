@@ -410,6 +410,9 @@ centimètres en hauteur avec une antenne calibrée.
 docker compose exec ppp gnss-ppp survey --obs base.rnx --antenna "TWIVSP6037L NONE" --arp-height 0.0 --json leve.json
 ```
 
+La table `igs20.atx` est lue dans `PPP_ANTEX`, ou donnée avec `--atx`. Si elle n'a l'antenne d'aucun satellite employé, le
+levé est refusé. Les satellites absents sont écartés du calcul et nommés dans les avertissements.
+
 Mêmes produits (téléchargés ou `--sp3 --clk --bia` fournis), mêmes deux solutions, même résultat en
 ITRF2020 et ETRF2000.
 
@@ -476,6 +479,8 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 - **Compte propre au hub** : un compte IGS/EUREF n'accepte en général qu'une connexion ; une seconde
   connexion coupe la première. Les comptes
   listés dans `SSR_RESERVED_ACCOUNTS` sont refusés, et le service ne s'y connecte jamais.
+- **Flux au centre de phase seulement** : choisir un flux dont les orbites visent le centre de phase des antennes (noms en
+  `SSRA…`). Un flux au centre de masse (`SSRC…`) fausse la position des bases, et le hub ne le détecte pas.
 - **Combinaison** : plusieurs fournisseurs combinés et publiés en IGS SSR (`SSRA00RTK0`).
   **Éteinte par défaut**, et aucune source n'est déclarée à l'installation : déclarer au moins une
   source, puis activer la combinaison dans cette page.

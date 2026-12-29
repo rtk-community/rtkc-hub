@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import essai_antenne_satellite as eas  # noqa: E402
+
 
 def instants(obs):
     """Première et dernière époque du RINEX (GPS), en secondes depuis 1970, comme mh-ppp survey les lit."""
@@ -32,7 +35,8 @@ def main():
     echecs = 0
     with tempfile.TemporaryDirectory(prefix='leve-partage-') as d:
         j = pathlib.Path(d)
-        env = {k: v for k, v in os.environ.items() if k != 'PPP_ANTEX'} | {'SURVEY_DOWNLOAD': '0', 'SURVEY_DIR': d}
+        (j / 'satellites.atx').write_text(eas.table(0))   # sans antenne de satellite, le levé est refusé
+        env = os.environ | {'SURVEY_DOWNLOAD': '0', 'SURVEY_DIR': d, 'PPP_ANTEX': str(j / 'satellites.atx')}
         subprocess.run([a.sim.resolve(), 'files', j, '7200', '30', '11'], check=True, capture_output=True)
         debut, fin = instants(j / 'sim.obs')
         for biais in (True, False):

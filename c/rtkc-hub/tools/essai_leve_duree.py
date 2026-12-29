@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import essai_antenne_satellite as eas  # noqa: E402
+
 DUREE_S = 7200
 LACUNE = (1800, 3600)   # secondes depuis le début
 
@@ -45,6 +48,8 @@ def main():
     a = ap.parse_args()
     echecs = 0
     with tempfile.TemporaryDirectory(prefix='leve-duree-') as d:
+        antennes = pathlib.Path(d) / 'satellites.atx'   # sans antenne de satellite, le levé est refusé
+        antennes.write_text(eas.table(0))
         for pas in (1, 15, 30, 60):
             j = pathlib.Path(d) / str(pas)
             subprocess.run([a.sim.resolve(), 'files', j, str(DUREE_S), str(pas), '3'], check=True, capture_output=True)
@@ -56,7 +61,8 @@ def main():
                     obs.write_text(sans((j / 'sim.obs').read_text(), pas))
                 r = subprocess.run([a.ppp.resolve(), 'survey', '--obs', obs, '--nav', j / 'sim.nav', '--sp3', j / 'sim.sp3', '--clk',
                                     j / 'sim.clk', '--bia', j / 'sim.bia', '--json', j / 'r.json'],
-                                   capture_output=True, text=True, env=dict(os.environ, SURVEY_DOWNLOAD='0', SURVEY_DIR=str(j)))
+                                   capture_output=True, text=True, env=dict(os.environ, SURVEY_DOWNLOAD='0', SURVEY_DIR=str(j),
+                                                                          PPP_ANTEX=str(antennes)))
                 if r.returncode:
                     sys.exit(f'mh-ppp survey : code {r.returncode}\n{r.stderr[-1500:]}')
                 leve = json.loads((j / 'r.json').read_text())

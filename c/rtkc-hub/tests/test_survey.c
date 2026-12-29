@@ -434,6 +434,32 @@ static void faux_calcul(const char *d, const char *systemes, int fix, double dz,
 	json_decref(doc);
 }
 
+/* Satellites signalés par un calcul de faux_calcul : listes `sans` et `variation`, nombre de satellites dans la table. */
+static void faux_satellites(const char *d, const char *systemes, int avec, json_t *sans, json_t *variation)
+{
+	char p[256];
+	snprintf(p, sizeof p, "%s/%s.json", d, systemes);
+	json_t *doc = json_load_file(p, 0, nullptr), *s = json_object_get(doc, "summary");
+	CHECK(s && json_object_set_new(s, "satellites_with_antenna", json_integer(avec)) == 0 &&
+	      json_object_set_new(s, "satellites_without_antenna", sans) == 0 &&
+	      json_object_set_new(s, "satellites_without_variation", variation) == 0 &&
+	      json_dump_file(doc, p, JSON_REAL_PRECISION(17)) == 0);
+	json_decref(doc);
+}
+
+/* L'avertissement de `r` qui contient `quoi` : 1 s'il est là une fois et finit par `noms`, 0 s'il n'y est pas, sinon -1. */
+static int averti(const json_t *r, const char *quoi, const char *noms)
+{
+	const json_t *w = json_object_get(r, "warnings");
+	int n = 0;
+	for (size_t i = 0; i < json_array_size(w); i++) {
+		const char *t = json_string_value(json_array_get(w, i)), *q = t ? strstr(t, quoi) : nullptr;
+		if (q)
+			n = n == 0 && !strncmp(q + strlen(quoi), noms, strlen(noms)) && !strcmp(q + strlen(quoi) + strlen(noms), " ; mettre la table à jour") ? 1 : -1;
+	}
+	return n;
+}
+
 static double norme(const json_t *r, const char *cle)
 {
 	const json_t *v = json_object_get(r, cle);
@@ -535,6 +561,37 @@ static void position_retenue_controlee(void)
 		snprintf(p, sizeof p, "%s/G,E-2.json", d);
 		unlink(p);
 	}
+	/* Satellites signalés par n'importe quel calcul du levé (retenu, contrôle, moitiés) : dits une fois. */
+	faux_calcul(d, "G,E-2", 9, 0.0, 0.0, 16);
+	faux_satellites(d, "G,E", 12, json_pack("[ss]", "G09", "E05"), json_pack("[s]", "G11"));
+	faux_satellites(d, "G", 8, json_pack("[ss]", "G02", "G09"), json_pack("[ss]", "G11", "G07"));
+	faux_satellites(d, "G,E-1", 12, json_pack("[ss]", "G09", "E31"), json_array());
+	faux_satellites(d, "G,E-2", 12, json_pack("[s]", "G30"), json_pack("[s]", "E01"));
+	for (int k = 0; k < 2; k++) {
+		json_t *r = nullptr, *prim = nullptr;
+		char err[256] = "";
+		CHECK(mh_survey_compute(mh_survey_post_programme, exe, k ? &jn : &j, &prod, &r, &prim, err, sizeof err) == 0);
+		CHECK(averti(r, "écartés du calcul : ", k ? "G09, E05, G02, E31, G30" : "G09, E05, G02") == 1);
+		CHECK(averti(r, "calculés avec le décalage seul : ", k ? "G11, G07, E01" : "G11, G07") == 1);
+		/* La règle N ne juge que le calcul retenu. */
+		CHECK(!k || num(json_object_get(json_object_get(r, "mesures_n"), "satellites_ecartes")) == 2);
+		json_decref(r);
+		json_decref(prim);
+	}
+	/* Aucun satellite dans la table : aucun n'est écarté, le levé est à refuser. */
+	static const char *const TOUS[] = {"G,E", "G", "G,E-1", "G,E-2"};
+	for (size_t i = 0; i < 4; i++)
+		faux_satellites(d, TOUS[i], 0, json_pack("[ss]", "E05", "G09"), json_array());
+	{
+		json_t *r = nullptr, *prim = nullptr;
+		char err[256] = "";
+		CHECK(mh_survey_compute(mh_survey_post_programme, exe, &jn, &prod, &r, &prim, err, sizeof err) == 0);
+		const json_t *n = json_object_get(r, "mesures_n");
+		CHECK(averti(r, "écartés du calcul : ", "") == 0 && !json_object_get(r, "satellites_without_antenna"));
+		CHECK(json_is_false(json_object_get(n, "satellites_dans_table")) && num(json_object_get(n, "satellites_ecartes")) == 0);
+		json_decref(r);
+		json_decref(prim);
+	}
 	/* Sans mesures, le levé n'est pas rendu à moitié : le calcul échoue et le dit. */
 	snprintf(p, sizeof p, "%s/mesures.json", d);
 	unlink(p);
@@ -543,7 +600,7 @@ static void position_retenue_controlee(void)
 	CHECK(mh_survey_compute(mh_survey_post_programme, exe, &jn, &prod, &r, &prim, err, sizeof err) != 0 && r == nullptr && prim == nullptr &&
 	      strstr(err, "calcul des mesures en échec"));
 	unsetenv("SURVEY_DIR");
-	static const char *const RESTES[] = {"G", "G,E", "G,E-1"};
+	static const char *const RESTES[] = {"G", "G,E", "G,E-1", "G,E-2"};
 	for (size_t i = 0; i < sizeof RESTES / sizeof *RESTES; i++) {
 		snprintf(p, sizeof p, "%s/%s.json", d, RESTES[i]);
 		unlink(p);
