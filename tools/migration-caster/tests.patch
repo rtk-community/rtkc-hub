@@ -415,23 +415,28 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..bec6db6 100644
+index cb2543c..2a93083 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
-@@ -398,0 +399,2 @@ static void essai_defauts(void)
+@@ -398,0 +399,3 @@ static void essai_defauts(void)
++		VERIFIE_ENTIERS(c.nb_original_stream_accounts, 0);
 +		VERIFIE(!c.gps_l2py_correction);
 +		VERIFIE_ENTIERS(c.gps_l2py_fixed_build, 0);
-@@ -407,0 +410,9 @@ static void essai_defauts(void)
-+	static const char l2py[] = ECOUTE "gps_l2py_correction: true\ngps_l2py_fixed_build: 30000\n";
+@@ -407,0 +411,13 @@ static void essai_defauts(void)
++	REFUSE(ECOUTE "original_stream_accounts: [a, a]\n", 3, "écrit deux fois");
++	REFUSE(ECOUTE "original_stream_accounts: [\"a b\"]\n", 3, "compte");
++	static const char l2py[] = ECOUTE "original_stream_accounts: [collecte, controle]\n" "gps_l2py_correction: true\ngps_l2py_fixed_build: 30000\n";
 +	VERIFIE(config_lire_texte(l2py, sizeof l2py - 1, &c, &err));
 +	if (c.listen != nullptr) {
++		VERIFIE_ENTIERS(c.nb_original_stream_accounts, 2);
++		VERIFIE(strcmp(c.original_stream_accounts[1], "controle") == 0);
 +		VERIFIE(c.gps_l2py_correction);
 +		VERIFIE_ENTIERS(c.gps_l2py_fixed_build, 30000);
 +		config_liberer(&c);
 +	}
 +	REFUSE(ECOUTE "gps_l2py_correction: 1\n", 3, "gps_l2py_correction");
 +	REFUSE(ECOUTE "gps_l2py_fixed_build: -1\n", 3, "gps_l2py_fixed_build");
-@@ -437,0 +449,10 @@ static void essai_extensions(void)
+@@ -437,0 +454,10 @@ static void essai_extensions(void)
 +		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
 +		VERIFIE_ENTIERS(c.ban_address_failures, 0);
 +		VERIFIE_ENTIERS(c.http_request_max_size, 0);
@@ -442,7 +447,7 @@ index cb2543c..bec6db6 100644
 +		VERIFIE(!c.log_private);
 +		VERIFIE(c.log_detail_file == nullptr);
 +		VERIFIE(!c.log_detail_keep);
-@@ -451,0 +473,6 @@ static void essai_extensions(void)
+@@ -451,0 +478,6 @@ static void essai_extensions(void)
 +	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "http_request_max_size: 1048577\n", 3, "hors des bornes");

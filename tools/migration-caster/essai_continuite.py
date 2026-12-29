@@ -1041,10 +1041,82 @@ def code_l2(travail, proc):
 cas["code_l2"] = (s.config_filtre("admin_user: chef\n"), s.SOURCETABLE_FILTRE, s.PORT + 3, code_l2)
 
 
+def original(travail, proc):
+    """Le service et le rover conservent leurs connexions à travers les rechargements."""
+    chemin = Path(travail) / "caster.yaml"
+    debut = chemin.read_text()
+    comptes = "original_stream_accounts: [collecte, reserve]\n"
+    option = "gps_l2py_correction: true\n"
+
+    def regler(suite):
+        n = s.journal(travail).count("Reloading blocklist")
+        chemin.write_text(debut + suite)
+        proc.send_signal(signal.SIGHUP)
+        fin = time.monotonic() + 5
+        while time.monotonic() < fin and s.journal(travail).count("Reloading blocklist") == n:
+            time.sleep(0.05)
+        s.verifie(s.journal(travail).count("Reloading blocklist") > n, "réglages rechargés")
+
+    def abonnement(nom, mot, refus=False):
+        sock = s.cnx(s.PORT + 3)
+        auth = s.b64(nom, mot)
+        sock.sendall(("GET /BASE1 HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n"
+                      f"Authorization: Basic {auth}\r\n\r\n").encode())
+        entete = s.lire(sock, jusqua=b"\r\n\r\n")[0]
+        if refus:
+            s.verifie(s.refus_rover(entete), "pas de flux avec une authentification refusée")
+            sock.close()
+        else:
+            assert s.tete(entete) == "HTTP/1.1 200 OK"
+            return sock
+
+    with (source(1) as base, abonnement("collecte", s.SECRETS_ACCES[0]) as service,
+          abonnement("mobile", s.SECRETS_ACCES[0]) as rover):
+        def comparer(epoque, actif, brut, autres=()):
+            annonce = recepteur("UNICORE UM980")
+            entree = annonce + b"".join(msm_l2(epoque + n, niveau=n) for n in range(4, 8))
+            sortie = annonce + b"".join(msm_l2(epoque + n, None, niveau=n) for n in range(4, 8))
+            base.sendall(entree)
+            exact(rover, sortie if actif else entree, "rover, MSM4 à MSM7", 2)
+            exact(service, entree if brut else sortie, "collecte, MSM4 à MSM7", 2)
+            for autre, attendu in autres:
+                exact(autre, entree if attendu else sortie, "montage public", 2)
+
+        comparer(100000, False, True)
+        regler(option)
+        comparer(101000, True, False)
+        regler(option + comptes)
+        abonnement("collecte", "incorrect", True)
+        abonnement("collecte", "", True)
+        comparer(102000, True, True)
+        regler(comptes)
+        comparer(103000, False, True)
+        regler(option + comptes)
+        comparer(104000, True, True)
+        regler(option + "original_stream_accounts: []\n")
+        comparer(105000, True, False)
+        # Même sur une base ouverte, seul un compte vérifié peut demander l'original.
+        auth = Path(travail) / "rover.auth"
+        auth.write_text("public:BASE1\n" + auth.read_text())
+        regler(option + comptes)
+        with client("BASE1") as anonyme, abonnement("reserve", s.SECRETS_ACCES[0]) as reserve:
+            abonnement("reserve", "incorrect", True)
+            comparer(106000, True, True, [(anonyme, False), (reserve, True)])
+            auth.write_text("public:BASE1\n")
+            regler(option + comptes)
+            comparer(107000, True, False, [(anonyme, False), (reserve, False)])
+
+
+cas["original"] = (s.config_filtre("rover_auth_file: rover.auth\n"), s.SOURCETABLE_FILTRE, s.PORT + 3, original)
+
+
 def jouer(noms):
     for nom in noms:
         config, table, port, scenario = cas[nom]
         fichiers = [("caster.yaml", config), ("sourcetable.dat", table), ("source.auth", s.AUTH)]
+        if nom == "original":
+            fichiers.append(("rover.auth", "".join(f"user:{nom}:{s.H_ALICE}:-1:BASE1\n"
+                                                    for nom in ("mobile", "collecte", "reserve"))))
         if nom == "code_l2":
             fichiers[-1] = ("source.auth", s.AUTH + s.AUTH_API.splitlines(keepends=True)[0])
         s.executer(str(racine / "build/test/caster"), [], nom, fichiers, port, scenario, [])

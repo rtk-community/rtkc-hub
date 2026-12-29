@@ -33,6 +33,7 @@
 #include "ppp_post.h"
 #include "rtk.h"
 #include "rtk_db.h"
+#include "rovers_comptes.h"
 #include "sql_rust.h"
 #include "gnss_codec/gc_classify.h"
 #include "gnss_codec/gc_frame.h"
@@ -315,7 +316,7 @@ static bool geom_eq(const mh_live *l, const station_geom *a, const station_geom 
 typedef struct {
 	char host[256], user[256], password[256];
 	uint16_t port;
-	bool auth;
+	bool auth, local;
 } endpoint;
 
 static int endpoint_for(mh_live *l, const char *mp, endpoint *e, char *err, size_t el)
@@ -343,6 +344,7 @@ static int endpoint_for(mh_live *l, const char *mp, endpoint *e, char *err, size
 	} else {
 		snprintf(e->host, sizeof e->host, "%s", l->x.cfg->caster_host);
 		e->port = l->x.cfg->caster_port;
+		e->local = true;
 	}
 	PQclear(r);
 	db_put(l, db);
@@ -351,10 +353,12 @@ static int endpoint_for(mh_live *l, const char *mp, endpoint *e, char *err, size
 
 static mh_ntrip_ep ep_of(mh_live *l, const endpoint *e, const task_hdr *h)
 {
+	/* Une adresse distante, même identique en apparence au caster du hub, garde ses propres réglages. */
+	const char *service = e->local ? l->x.cfg->ntrip_service_password : nullptr;
 	return (mh_ntrip_ep){.host = e->host,
 			     .port = e->port,
-			     .user = e->auth ? e->user : nullptr,
-			     .password = e->auth ? e->password : nullptr,
+			     .user = e->auth ? e->user : (service ? MH_RC_SERVICE : nullptr),
+			     .password = e->auth ? e->password : service,
 			     .agent = l->x.agent,
 			     .cancel = &h->cancel};
 }
@@ -467,6 +471,8 @@ static void *ssr_reader(void *arg)
 	while (buf && !stopped(l, &sh->h)) {
 		mh_ntrip_ep ep = {.host = l->x.cfg->caster_host,
 				  .port = l->x.cfg->caster_port,
+				  .user = l->x.cfg->ntrip_service_password ? MH_RC_SERVICE : nullptr,
+				  .password = l->x.cfg->ntrip_service_password,
 				  .agent = l->x.agent,
 				  .cancel = &sh->h.cancel};
 		char err[1024] = "";

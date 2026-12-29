@@ -2,7 +2,7 @@
 
 ## À venir
 
-- Caster. Sur demande, retirer le signal GPS L2 P(Y) des messages GPS MSM4 à MSM7 des bases UM980 concernées quand le L2C est présent.
+- Caster. Sur demande, retirer le signal GPS L2 P(Y) des messages GPS MSM4 à MSM7 des bases UM980 concernées quand le L2C est présent. Les comptes de service configurés et vérifiés gardent le signal pour les calculs, le contrôle et les archives.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.

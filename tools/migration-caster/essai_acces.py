@@ -14,6 +14,9 @@ import time
 from pathlib import Path
 
 racine = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from couper_reseau import suspendre
+
 sys.path.insert(0, str(racine / "tests"))
 import service as s
 
@@ -129,10 +132,10 @@ def api(page, corps=None, src=HUB):
 def couper_reseau(*connexions):
     """Le système jette tout ce qui arrive à ces clients : liaison perdue, aucune fermeture vue."""
     time.sleep(0.4)  # ce qui est parti est confirmé : rien ne sera répété
-    # Réservé à root par le noyau : seul ce petit programme passe par sudo, le caster reste sans droit particulier.
-    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
-    subprocess.run([*sudo, sys.executable, "-I", str(Path(__file__).with_name("couper_reseau.py")), str(os.getpid()),
-                    *(str(c.fileno()) for c in connexions)], check=True, timeout=20)
+    # Le client possède déjà sa prise. Même filtre de perte, sans emprunter de descripteur
+    # à un autre processus et sans toucher au réseau de l’hôte.
+    for c in connexions:
+        suspendre(c)
 
 
 def rendre_reseau(*connexions):
