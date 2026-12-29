@@ -593,6 +593,8 @@ int main(int argc, char **argv)
 		rc = mh_ppp_record(argc - 2, argv + 2, err, sizeof err);
 	else if (!strcmp(cmd, "convert"))
 		rc = mh_ppp_convert(argc - 2, argv + 2, err, sizeof err);
+	else if (!strcmp(cmd, "mesures")) /* propre au C : lancée par le calcul d'un levé (leve_calcul.h) */
+		rc = mh_leve_mesures_commande(argc - 2, argv + 2, err, sizeof err);
 	else if (!strcmp(cmd, "survey"))
 		rc = survey_cli(argc - 2, argv + 2, err, sizeof err);
 	else if (!strcmp(cmd, "live"))

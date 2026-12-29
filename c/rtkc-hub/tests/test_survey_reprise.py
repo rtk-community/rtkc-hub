@@ -82,9 +82,15 @@ def parcours(service, ppp, simulation, hubctl):
         assert sql("SELECT (result->>'step_s')::float = 30 AND result ? 'hours' FROM abs_surveys WHERE id=1") == ['t']
         # Champs qui jugent la position retenue, enregistrés avec le levé (docs/hub-c/adoption-leve.md).
         controles = sql("SELECT jsonb_array_length(result->'check_retained_enu'), jsonb_array_length(result->'check_retained_minus_last_enu'),"
-                        " (result->>'galileo_share')::float FROM abs_surveys WHERE id=1")
+                        " result->'mesures_n' FROM abs_surveys WHERE id=1")
         print(controles)
-        assert controles == ['3|3|1']
+        deux, n = controles[0].rsplit('|', 1)
+        n = json.loads(n)
+        assert deux == '3|3'
+        # Ce que juge la règle N : dix minutes de flux RTCM, sans antenne déclarée ni annoncée, moitiés comprises.
+        assert n['part_4gal'] == 1 and n['part_5gps'] == 1 and abs(n['duree_h'] - 1 / 6) < 0.02 and n['trou_h'] == 0
+        assert n['antenne'] == '' and n['antenne_dans_table'] is False and n['changement'] is False and n['antenne_confirmee'] is True
+        assert n['voisine'] == n['autonome_plan_m'] == 'sans_objet' and n['moities_haut_m'] is not None
         # Même contrôle d'occupation et même insertion que la route de création.
         source = (Path(__file__).resolve().parents[1] / "src/sql_rust.h").read_text()
         def macro(nom):

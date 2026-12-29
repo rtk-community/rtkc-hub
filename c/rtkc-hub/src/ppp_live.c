@@ -3079,7 +3079,13 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			       .ends_at = j->ends_at,
 			       .antenna = j->antenna,
 			       .has_arp_height = j->has_arp_height,
-			       .arp_height_m = j->arp_height_m};
+			       .arp_height_m = j->arp_height_m,
+			       .controles = true,
+			       /* Antenne notée au lancement du levé, avant ses mesures : elle était en place. */
+			       .antenne_confirmee = MH_LEVE_OUI,
+			       /* Le hub ne sait pas : N12 et N13 viennent de la Station. */
+			       .voisine = MH_LEVE_SANS_OBJET,
+			       .autonome = MH_LEVE_SANS_OBJET};
 	json_t *result = nullptr, *primary = nullptr;
 	if (mh_survey_compute(mh_survey_post_programme, (void *)(uintptr_t)l->x.exe, &inp, &p, &result, &primary, err, sizeof err) != 0) {
 		mh_survey_products_free(&p);

@@ -355,13 +355,14 @@ NRCan), and keeps it to itself.
 1. **Prepare**: base detail page › **Settings**: real antenna (ANTEX name), height of the
    ARP above the ground mark (empty if the ARP is the desired point), reference frame. The survey is
    then started in the detail page's **Absolute position** block.
-2. **Start an absolute survey**: 24 h recommended (48 h possible; 1 h or 6 h for a test). The
-   `ppp` service records the base's stream.
+2. **Start an absolute survey**: 24 h recommended (48 h possible). With less than 12 h of
+   measurements the result can be read but not adopted: 1 h or 6 h are for a test. The `ppp` service records the base's stream.
 3. **IGS products**: after recording, the hub downloads orbits, clocks and biases
    (CODE, IGS via IGN or BKG). **Rapid** products about one day later, **final** products about
    two weeks later; a survey computed with rapid products is **automatically recomputed** with the
    final ones. Manual upload possible in `data/surveys/products/manuel/`.
-4. **Computation**: static PPP, 30 s sampling, two solutions (GPS only and GPS + Galileo).
+4. **Computation**: static PPP, 30 s sampling, two solutions (GPS only and GPS + Galileo), then one for each
+   half of the measurements, which shows whether the antenna moved.
    If the antenna is not calibrated on L5/E5a, the GPS-only solution is the reference and the
    difference between the two serves as a check.
 5. **Result**: in ETRF2000 (RGF93 v2b) or in ITRF2020 at the measurement epoch, for the **L1 phase
@@ -373,19 +374,28 @@ NRCan), and keeps it to itself.
 
 **Doubtful survey.** The hub judges the survey before adopting it; the detail page gives the reason.
 
-- **Adoption refused**: the two computations differ by more than 5 cm, the position kept differs by as much from the
-  last solution, or the estimated precision is above 5 cm. Run a new survey, preferably 24 h.
-- **To confirm**: difference of more than 1 cm horizontally or 2 cm in height, less than 80% of epochs fixed, no real
-  second computation (Galileo missing or tracked too little), antenna without a model (height uncertain by several
-  centimetres), or a poorer or unknown precision. A second agreement is asked for. If in doubt, run the survey again.
+- **Adoption refused**: no calibrated antenna declared (nothing, `ADVNULLANTENNA`, or a name missing from the IGS table);
+  antenna, height or receiver changed during the measurements; orbits, clocks or biases of another day; less than 12 h of
+  measurements; less than 80% of epochs with five dual-frequency GPS satellites; or more than 5 cm between the two
+  computations, between the two halves of the measurements, between the position kept and the last solution, or in
+  estimated precision. Correct the antenna if it is the cause, then run a new 24 h survey.
+- **To confirm**: the same differences above 1 cm horizontally or 2 cm in height; less than 23 h of measurements, or a gap
+  of more than 2 h; less than 95% of epochs with five dual-frequency GPS satellites; no real second computation (GPS-only
+  receiver, or Galileo without the data it needs); one half of the measurements without a position; calibration without
+  the right radome, or without L1 or L2. A second agreement is asked for. If in doubt, run the survey again.
+
+The share of fixed epochs is shown with the result. It is not a reason to refuse: a good survey may have few of them. A
+wrong antenna chosen from the list cannot be detected.
 
 Your agreement applies to the survey on display. If it has been computed again in the meantime, nothing is adopted: the
 detail page shows the new position and its reasons, to be read before you accept.
 
-A survey made before this rule is judged the same way; if a value is missing, it must be confirmed.
+A survey computed before this rule is judged on what it contains, and must always be confirmed; without an antenna model it
+is refused.
 
 Which point to adopt: with `ADVNULLANTENNA` in the stream, rovers do not correct the base's
-antenna; the coordinate to broadcast is that of the **L1 phase centre**. With the real antenna name
+antenna; the coordinate to broadcast is that of the **L1 phase centre** (still declare the real antenna in the base's
+settings: without it, the survey cannot be adopted). With the real antenna name
 in 1033, it is the **ARP**.
 
 Expected accuracy with 24 h and final products: about one centimetre horizontally, two

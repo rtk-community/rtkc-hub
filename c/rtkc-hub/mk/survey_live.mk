@@ -20,7 +20,7 @@
 #   make fuzz-ppp-live     libFuzzer (flux de corrections SSR reçu)
 LIVE_SRC = src/ppp_live.c
 # Pièces de mh-ppp (mk/survey.mk) absentes de mh-service : calcul des levés, notes d'antenne.
-LIVE_EXTRA = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/archive.c src/survey.c src/leve_calcul.c src/storage_lease.c
+LIVE_EXTRA = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/archive.c src/survey.c src/leve_calcul.c src/leve_controle.c src/leve_adoption.c src/leve_adoption_texte.c src/storage_lease.c
 GINAN_SYNC_SRC += tools/mh_live_cli.c $(LIVE_SRC) $(LIVE_EXTRA)
 $(B)/mh-service-san $(B)/mh-service-vg: $(LIVE_SRC) tools/mh_live_cli.c tools/mh_live_cli.h
 # mh-ppp : liaisons RTK et couplage (rtk.c, rtk_db.c, hybrid.c) en plus.

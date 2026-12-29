@@ -16,10 +16,10 @@
 #                        téléchargements contre un faux serveur sur 127.0.0.1:18573
 #   make valgrind-survey essais et comparaison réduite sous valgrind
 #   make fuzz-survey     libFuzzer (gzip reçu, résumé de `post` relu, instants et modèles d'URL)
-PPP_LIB_SRC = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/archive.c src/survey.c src/leve_calcul.c src/ppp.c src/leve_outils.c src/ppp_db.c src/antex.c src/ntrip.c \
+PPP_LIB_SRC = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/archive.c src/survey.c src/leve_calcul.c src/leve_controle.c src/leve_adoption.c src/leve_adoption_texte.c src/ppp.c src/leve_outils.c src/ppp_db.c src/antex.c src/ntrip.c \
               src/storage_lease.c
 PPP_MAIN_SRC = $(filter-out src/poller_main.c,$(POLLER_SRC)) src/ppp_main.c $(PPP_LIB_SRC)
-ALL_C += src/ppp_cli.c src/ppp_post.c src/survey.c src/leve_calcul.c src/leve_outils.c src/ppp_main.c \
+ALL_C += src/ppp_cli.c src/ppp_post.c src/survey.c src/leve_calcul.c src/leve_controle.c src/leve_outils.c src/ppp_main.c \
          tests/test_survey.c tools/mh_survey_cli.c fuzz/fuzz_survey.c
 
 all: $(B)/mh-ppp

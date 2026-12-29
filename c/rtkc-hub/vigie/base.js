@@ -1157,7 +1157,10 @@
   function qualiteLeve(r) {
     var en = lg() === "en";
     var nombre = function (v) { return Number.isFinite(v) ? v.toLocaleString(lg(), { maximumFractionDigits: 4 }) : "—"; };
-    return [r.solution, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
+    // Part d'époques fixées : montrée, jamais une raison de refuser (docs/hub-c/adoption-leve.md).
+    var fixees = Number.isFinite(r.fixed) && Number.isFinite(r.solutions) ?
+      nombre(r.fixed) + (en ? " of " : " sur ") + nombre(r.solutions) + (en ? " epochs fixed" : " époques fixées") : "";
+    return [r.solution, fixees, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
       "σ E / N / U (m) " + (r.sigma_enu || [null, null, null]).map(nombre).join(" / "),
       [r.products, r.products_kind].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   }

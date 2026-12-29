@@ -356,13 +356,14 @@ garde pour lui.
 1. **Préparer** : fiche de la base › **Réglages** : antenne réelle (nom ANTEX), hauteur de
    l'ARP au-dessus du repère au sol (vide si l'ARP est le point voulu), repère. Le levé se lance
    ensuite dans le bloc **Position absolue** de la fiche.
-2. **Lancer un levé absolu** : 24 h recommandées (48 h possible ; 1 h ou 6 h pour un essai). Le
-   service `ppp` enregistre le flux de la base.
+2. **Lancer un levé absolu** : 24 h recommandées (48 h possible). Sous 12 h de mesures, le résultat
+   se lit mais ne s'adopte pas : 1 h ou 6 h servent d'essai. Le service `ppp` enregistre le flux de la base.
 3. **Produits IGS** : après l'enregistrement, le hub télécharge les orbites, horloges et biais
    (CODE, IGS par l'IGN ou le BKG). Produits **rapides** environ un jour après, **finaux** environ
    deux semaines après ; un levé calculé avec les rapides est **recalculé automatiquement** avec les
    finaux. Dépôt manuel possible dans `data/surveys/products/manuel/`.
-4. **Calcul** : PPP statique, échantillonnage 30 s, deux solutions (GPS seul et GPS + Galileo).
+4. **Calcul** : PPP statique, échantillonnage 30 s, deux solutions (GPS seul et GPS + Galileo), puis une
+   pour chaque moitié des mesures, qui montre si l'antenne a bougé.
    Si l'antenne n'est pas calibrée en L5/E5a, la solution GPS seul fait référence et l'écart entre
    les deux sert de contrôle.
 5. **Résultat** : en ETRF2000 (RGF93 v2b) ou en ITRF2020 à l'époque de la mesure, pour le **centre
@@ -375,19 +376,28 @@ garde pour lui.
 
 **Levé douteux.** Le hub juge le levé avant de l'adopter ; la fiche dit la raison.
 
-- **Adoption refusée** : les deux calculs s'écartent de plus de 5 cm, la position retenue s'écarte d'autant de la dernière
-  solution, ou la précision estimée dépasse 5 cm. Refaire un levé, de 24 h de préférence.
-- **À confirmer** : écart de plus de 1 cm en plan ou 2 cm en hauteur, moins de 80 % des époques fixées, pas de vrai
-  second calcul (Galileo absent ou trop peu suivi), antenne sans modèle (hauteur incertaine de plusieurs centimètres),
-  ou précision moins bonne ou inconnue. Un second accord est demandé. En cas de doute, refaire le levé.
+- **Adoption refusée** : aucune antenne étalonnée déclarée (rien, `ADVNULLANTENNA`, ou un nom absent de la table de l'IGS) ;
+  antenne, hauteur ou récepteur changés pendant les mesures ; orbites, horloges ou biais d'un autre jour ; moins de 12 h
+  de mesures ; moins de 80 % des époques avec cinq satellites GPS à deux fréquences ; ou plus de 5 cm entre les deux
+  calculs, entre les deux moitiés des mesures, entre la position retenue et la dernière solution, ou en précision
+  estimée. Corriger l'antenne s'il s'agit d'elle, puis refaire un levé de 24 h.
+- **À confirmer** : les mêmes écarts au-delà de 1 cm en plan ou 2 cm en hauteur ; moins de 23 h de mesures, ou un trou de
+  plus de 2 h ; moins de 95 % des époques avec cinq satellites GPS à deux fréquences ; pas de vrai second calcul (récepteur
+  GPS seul, ou Galileo sans les données qu'il faut) ; une moitié des mesures sans position ; étalonnage sans le bon
+  radôme, ou sans L1 ou L2. Un second accord est demandé. En cas de doute, refaire le levé.
+
+La part d'époques fixées est affichée avec le résultat. Elle n'est pas une raison de refuser : un bon levé peut en avoir
+peu. Une mauvaise antenne choisie dans la liste ne peut pas être détectée.
 
 L'accord vaut pour le levé affiché. S'il a été recalculé entre-temps, rien n'est adopté : la fiche montre la nouvelle
 position et ses raisons, à relire avant d'accepter.
 
-Un levé fait avant cette règle est jugé de la même façon ; s'il lui manque une valeur, il est à confirmer.
+Un levé calculé avant cette règle est jugé sur ce qu'il contient, et toujours à confirmer ; sans modèle d'antenne, il est
+refusé.
 
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
-base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en
+base ; la coordonnée à diffuser est celle du **centre de phase L1** (déclarer quand même l'antenne réelle dans les
+réglages de la base : sans elle, le levé ne s'adopte pas). Avec le vrai nom d'antenne en
 1033, c'est l'**ARP**.
 
 Précision attendue avec 24 h et des produits finaux : de l'ordre du centimètre en plan, deux

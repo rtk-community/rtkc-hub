@@ -163,8 +163,8 @@ static json_t *avis_des_leves(const json_t *leves)
 		const json_t *res = json_object_get(l, "result");
 		if (!st || strcmp(st, "done") != 0 || !json_is_object(res))
 			continue;
-		mh_leve_qualite q = mh_leve_lire(res);
-		mh_leve_decision d = mh_leve_juger(&q);
+		mh_leve_mesures q = mh_leve_lire(res);
+		mh_leve_decision d = mh_leve_controler(&q);
 		char id[32];
 		mh_i64s(json_integer_value(json_object_get(l, "id")), id);
 		if (json_object_set_new(tous, id, mh_leve_avis(&q, &d)) != 0) {
@@ -304,10 +304,12 @@ static bool memes_raisons(const mh_field *vues, const mh_leve_decision *d)
 
 /* 409 : levé refusé, changé depuis l'affichage, ou à confirmer (« confirm »: true). Le texte suffit à un client
  * qui ne connaît pas les codes ; le même en anglais dans « error_en ». */
-static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, bool change, const mh_leve_qualite *q,
+static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, bool change, const mh_leve_mesures *q,
 			 const mh_leve_decision *d)
 {
 	bool refus = d->verdict == MH_LEVE_REFUSE;
+	/* Refus pour l'antenne : un nouveau levé n'y changerait rien tant qu'elle n'est pas déclarée. */
+	bool antenne = refus && !strcmp(mh_leve_raison_controle(d->raisons[0]), "N1");
 	const char *code = refus ? "survey_unreliable" : change ? "survey_changed" : "survey_confirm_required";
 	mh_buf fr, en;
 	mh_buf_init(&fr, 0);
@@ -317,7 +319,8 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, 
 			     ? d->n ? "ce levé a changé depuis son affichage, et doit être confirmé : " : "ce levé a changé depuis son affichage"
 			     : "ce levé doit être confirmé avant de devenir la position de la base : ");
 	mh_leve_texte(q, d, false, &fr);
-	mh_buf_puts(&fr, refus	  ? ". Refaire un levé, 24 h de préférence"
+	mh_buf_puts(&fr, antenne  ? ". Déclarer l'antenne de la base, puis refaire un levé de 24 h"
+			 : refus  ? ". Refaire un levé, 24 h de préférence"
 			 : change ? ". Relire sa position et ses avertissements dans la page de la base avant de l'adopter"
 			       : ". Pour l'adopter quand même, recharger la page de la base et confirmer (API : « confirm »: true)");
 	mh_buf_puts(&en, refus ? "this survey cannot become the position of the base: "
@@ -326,7 +329,8 @@ static void refuser_leve(mh_ctx *c, int64_t id, const char *mp, int64_t compte, 
 				    : "this survey has changed since it was displayed"
 			     : "this survey must be confirmed before it becomes the position of the base: ");
 	mh_leve_texte(q, d, true, &en);
-	mh_buf_puts(&en, refus	  ? ". Run a new survey, preferably 24 h"
+	mh_buf_puts(&en, antenne  ? ". Declare the antenna of the base, then run a new 24 h survey"
+			 : refus  ? ". Run a new survey, preferably 24 h"
 			 : change ? ". Read its position and its warnings again on the page of the base before adopting it"
 			       : ". To adopt it anyway, reload the page of the base and confirm (API: \"confirm\": true)");
 	json_t *codes = json_array();
@@ -465,8 +469,8 @@ void mh_h_survey_adopt(mh_ctx *c)
 	}
 	/* Propre au hub C : un levé douteux ne devient pas la référence sans accord, ou pas du tout. L'accord vaut
 	 * pour le résultat et les raisons qui ont été montrés, pas pour un calcul refait entre-temps. */
-	mh_leve_qualite q = mh_leve_lire(res);
-	mh_leve_decision avis = mh_leve_juger(&q);
+	mh_leve_mesures q = mh_leve_lire(res);
+	mh_leve_decision avis = mh_leve_controler(&q);
 	change = change || (f[VU_RAISONS].present && !memes_raisons(&f[VU_RAISONS], &avis));
 	if (avis.verdict == MH_LEVE_REFUSE || change ||
 	    (avis.verdict == MH_LEVE_A_CONFIRMER && !(f[CONFIRM].present && f[CONFIRM].b))) {

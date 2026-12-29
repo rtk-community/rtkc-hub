@@ -17,6 +17,7 @@
 
 #include "buf.h"
 #include "compat.h"
+#include "leve_controle.h"
 
 typedef struct {
 	int64_t secs;
@@ -87,6 +88,13 @@ typedef struct {
 	const char *antenna; /* nullptr : None */
 	bool has_arp_height;
 	double arp_height_m;
+	/* Règle N (leve_controle.h) : mesurer aussi ce qu'elle juge, avec les deux moitiés de la session. Le reste de la
+	 * structure ne sert qu'à elle. `controles` faux : ni calcul de plus, ni « mesures_n » dans le résultat. */
+	bool controles;
+	mh_leve_reponse antenne_confirmee; /* N2 : l'antenne déclarée était déjà en place pendant les mesures */
+	mh_leve_reponse voisine;	   /* N12 */
+	mh_leve_reponse autonome;	   /* N13 : MH_LEVE_SANS_OBJET, ou MH_LEVE_OUI si autonome_ecef est connue */
+	double autonome_ecef[3];
 } mh_survey_input;
 
 /* Pas (s) des solutions d'un calcul (`epochs` de « post »), lacunes ignorées. Faux : moins de trois solutions, ou
@@ -94,14 +102,14 @@ typedef struct {
 NODISCARD bool mh_survey_step(const json_t *epochs, double *step);
 /* assemble(sum, j, p) : résultat, ou nullptr (None). */
 NODISCARD json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p);
-/* Exécute la commande `post` : argv[0] est « post », argv[argc] est nullptr. 0 : calcul fait ; 1 : calcul en
+/* Exécute la commande argv[0], « post » ou « mesures » : argv[argc] est nullptr. 0 : calcul fait ; 1 : calcul en
  * échec, dernière ligne de ses erreurs (« Error: … ») ajoutée à `raison` ; -1 : lancement impossible, message
  * dans `err`. Le hub lance un programme à part (mh_survey_post_programme, survey.h), qui n'hérite de rien. */
 typedef int mh_survey_post_fn(void *ctx, int argc, char *const argv[], mh_buf *raison, char *err, size_t el);
-/* La même commande dans le processus appelant (ctx : nullptr). */
+/* La même chose dans le processus appelant (ctx : nullptr). */
 NODISCARD int mh_survey_post_direct(void *ctx, int argc, char *const argv[], mh_buf *raison, char *err, size_t el);
 /* compute(inp, p) : 0, *result et *primary (à libérer), ou -1 et le message. Champs propres au C dans *result, en plus de ceux du
- * Rust : check_retained_enu, check_retained_minus_last_enu et galileo_share (mh_survey_sans_propres les retire). */
+ * Rust : check_retained_enu, check_retained_minus_last_enu et mesures_n (mh_survey_sans_propres les retire). */
 NODISCARD int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input *inp,
 				const mh_survey_products *p, json_t **result, json_t **primary, char *err, size_t el);
 void mh_survey_sans_propres(json_t *result);
@@ -113,5 +121,34 @@ void mh_survey_f64_display(double v, mh_buf *out);
 void mh_hdate_display(mh_hdate t, mh_buf *out);
 /* (b - a).whole_minutes() as f64 / 60.0. */
 double mh_survey_hours(mh_hdate a, mh_hdate b);
+
+/* ---- Règle N : lecture des fichiers d'un levé ---- */
+
+typedef struct {
+	const char *const *obs; /* RINEX 3, ou un seul flux RTCM */
+	size_t n_obs;
+	const char *rtcm;
+	bool has_near;
+	ge_epoch near;
+	const mh_paths *sp3, *clk, *bia, *atx;
+	const char *antenne;	/* déclarée ; nullptr : aucune */
+	bool has_debut;		/* faux : la première époque lue */
+	ge_epoch debut;
+	double pas_s;		/* 0 : 30 s */
+	int64_t max;		/* nombre de pas de la session */
+	bool satellites;	/* compter les satellites sans antenne : relit orbites et horloges en entier */
+} mh_leve_entrees;
+/* Satellites GPS et Galileo avec orbite et horloge, mais sans antenne dans la table (contrat, P4). */
+typedef struct {
+	size_t n;
+	gc_sat v[128];
+} mh_leve_satellites;
+/* Remplit N1 à N6, N11 et la part de Galileo de *m, à partir des seuls fichiers d'entrée : aucun calcul de position.
+ * `sats` peut être nullptr. 0, ou -1 et le message. */
+NODISCARD int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, mh_leve_satellites *sats, char *err, size_t el);
+/* Commande `mesures` de mh-ppp : les options de `post` qu'elle connaît, --pas et --json ; écrit {"measures": …}. */
+NODISCARD int mh_leve_mesures_commande(int argc, char **argv, char *err, size_t el);
+/* Position d'un calcul d'après son résumé (« summary » de `post`). */
+mh_leve_position mh_leve_position_lire(const json_t *resume);
 
 #endif

@@ -330,21 +330,35 @@ def reglages_changes(base_url, port, jeton):
     cas('nom de la base changé (sans effet)', arp, a_l_arp, base("identifier = 'autre nom'"), 200)
 
 
+CLES_N = ('changement', 'reglage_differe', 'jour_orbites', 'famille_biais', 'duree_h', 'trou_h', 'part_5gps', 'part_4gal', 'moities_plan_m',
+          'moities_haut_m', 'antenne', 'antenne_dans_table', 'radome_exact', 'etalonnage_l2', 'moyenne_retenue')
+
+
 def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.001, 0.001, 0.003), derniere=(0.001, 0, 0.002),
                   antenne=True, **autres):
     """Résultat d'un levé comme l'écrit le calcul (survey.c), bon d'origine ; None retire la valeur."""
     d = {r: {'arp': ad.R1, 'marker': ad.R1, 'l1_pc': ad.R1} for r in ('etrf2000', 'itrf2020')}
+    # Ce que juge la règle N (leve_controle.h), écrit par le calcul dans « mesures_n ».
+    n = {'antenne': antenne if isinstance(antenne, str) else 'ESSAIUNE        NONE' if antenne else '',
+         **{k: bool(antenne) for k in ('antenne_dans_table', 'radome_exact', 'etalonnage_l1', 'etalonnage_l2')}, 'changement': False, 'reglage_differe': False, 'antenne_confirmee': True,
+         **{k: '2026-348' for k in ('jour', 'jour_orbites', 'jour_horloges', 'jour_biais')},
+         **{f'famille_{k}': 'final' for k in ('orbites', 'horloges', 'biais')},
+         'duree_h': 24.0, 'trou_h': 0.0, 'part_5gps': 1.0, 'part_4gal': 1.0, 'moyenne_retenue': True,
+         'moities_plan_m': 0.002, 'moities_haut_m': 0.004, 'voisine': 'sans_objet', 'autonome_plan_m': 'sans_objet'}
+    for cle, nom, v in (('ecart', 'check_retained_enu', ecart), ('moyenne', 'check_retained_minus_last_enu', derniere),
+                        ('sigma', 'sigma_enu', sigma)):
+        if v is not None:
+            d[nom] = v
+        if v is not None and None not in v:
+            n[f'{cle}_plan_m'], n[f'{cle}_haut_m'] = math.hypot(v[0], v[1]), abs(v[2])
     if ecart is not None:
-        d['check_ge_minus_g_enu'] = d['check_retained_enu'] = ecart
-    if derniere is not None:
-        d['check_retained_minus_last_enu'] = derniere
+        d['check_ge_minus_g_enu'] = ecart
     if antenne:
         d['antenna'] = {'name': 'ESSAIUNE        NONE'}
     if epoques is not None:
         d['fixed'], d['solutions'] = epoques
-    if sigma is not None:
-        d['sigma_enu'] = sigma
-    d.update(autres)
+    d['mesures_n'] = {**n, **{k: v for k, v in autres.items() if k in CLES_N}}
+    d.update({k: v for k, v in autres.items() if k not in CLES_N})
     return json.dumps(d).replace("'", "''")
 
 
@@ -470,26 +484,40 @@ def leves_douteux(base_url, port, jeton):
     cas('écart de 5,01 cm en hauteur', r(ecart=(0, 0, 0.0501)), 'refused', ['solutions_disagree'])
     cas('écart de 40 m, 1589 époques fixées sur 2881, précision inconnue',
         r(ecart=(-3.902, -0.338, -40.273), epoques=(1589.0, 2881.0), sigma=(None, None, None)), 'refused',
-        ['solutions_disagree', 'few_fixed', 'sigma_missing'])
-    cas('80 % d\'époques fixées', r(epoques=(80, 100)), 'ok', [])
-    cas('79 % d\'époques fixées', r(epoques=(79, 100)), 'confirm', ['few_fixed'])
-    cas('second calcul absent', r(ecart=None), 'confirm', ['check_missing'])
-    cas('un seul système suivi : deux fois le même calcul', r(ecart=(0.0, 0.0, 0.0)), 'confirm', ['check_missing'])
+        ['solutions_disagree', 'sigma_missing'])
+    # La part d'époques fixées se montre, elle ne décide plus rien.
+    cas('4 % d\'époques fixées', r(epoques=(107, 2880)), 'ok', [])
+    cas('nombre d\'époques fixées inconnu', r(epoques=None), 'ok', [])
+    cas('second calcul absent', r(ecart=None), 'confirm', ['no_second_opinion'])
+    cas('un seul système suivi : deux fois le même calcul', r(ecart=(0.0, 0.0, 0.0)), 'confirm', ['no_second_opinion'])
+    cas('Galileo suivi une époque sur deux', r(part_4gal=0.5), 'confirm', ['no_second_opinion'])
+    cas('Galileo suivi à 80 % des époques', r(part_4gal=0.8), 'ok', [])
     cas('précision absente', r(sigma=(None, None, None)), 'confirm', ['sigma_missing'])
     cas('précision de 3 cm', r(sigma=(0.001, 0.001, 0.03)), 'confirm', ['sigma_high'])
     cas('précision de 6 cm', r(sigma=(0.001, 0.001, 0.06)), 'refused', ['sigma_too_high'])
-    cas('levé d\'avant la mise à jour, sans ces valeurs', r(ecart=None, epoques=None, sigma=None, derniere=None,
-        antenne=False), 'confirm', ['check_missing', 'retained_unknown', 'antenna_no_model', 'fixed_unknown', 'sigma_missing'])
     # Les dernières solutions s'accordent (check_ge_minus_g_enu), pas la position retenue.
     accord = {'check_ge_minus_g_enu': (0.001, 0.001, 0.001)}
     cas('position retenue à 99 cm de la dernière solution', r(derniere=(0.7, 0, 0.7), **accord), 'refused', ['mean_disagrees'])
     cas('position retenue à 3 cm de la dernière solution', r(derniere=(0, 0, 0.03), **accord), 'confirm', ['mean_differs'])
     cas('positions retenues des deux calculs à 30 cm', r(ecart=(0.3, 0, 0), **accord), 'refused', ['solutions_disagree'])
-    cas('levé sans l\'écart des positions retenues', r(check_retained_enu=None), 'confirm', ['retained_unknown'])
-    cas('sans modèle d\'antenne', r(antenne=False), 'confirm', ['antenna_no_model'])
-    cas('deux calculs à un milliardième de mètre', r(ecart=(1e-9, 0, 0)), 'confirm', ['check_missing'])
-    cas('Galileo suivi une époque sur deux', r(galileo_share=0.5), 'confirm', ['check_missing'])
-    cas('Galileo suivi à toutes les époques', r(galileo_share=1.0), 'ok', [])
+    cas('base déplacée de 10 cm à midi', r(moities_plan_m=0.1), 'refused', ['halves_disagree'])
+    cas('deux moitiés à 3 cm', r(moities_haut_m=0.03), 'confirm', ['halves_differ'])
+    cas('une moitié sans position', r(moities_plan_m=None), 'confirm', ['half_missing'])
+    cas('levé de 6 h', r(duree_h=6), 'refused', ['too_short'])
+    cas('levé de 22 h avec un trou de 3 h', r(duree_h=22, trou_h=3), 'confirm', ['short_session', 'long_gap'])
+    cas('récepteur à une fréquence', r(part_5gps=0), 'refused', ['too_few_dual_gps'])
+    cas('antenne changée pendant les mesures', r(changement=True), 'refused', ['equipment_changed'])
+    cas('orbites de la veille', r(jour_orbites='2026-347'), 'refused', ['products_other_day'])
+    cas('sans antenne', r(antenne=False), 'refused', ['antenna_missing'])
+    cas('ADVNULLANTENNA', r(antenne='ADVNULLANTENNA'), 'refused', ['antenna_missing'])
+    cas('antenne absente de la table', r(antenne_dans_table=False), 'refused', ['antenna_not_in_table'])
+    cas('étalonnage sans le radôme', r(radome_exact=False), 'confirm', ['radome_not_calibrated'])
+    # Levés d'avant « mesures_n » : jugés sur ce qu'ils portent, jamais acceptés sans accord.
+    ancien = {'mesures_n': None}
+    cas('levé d\'avant la mise à jour', r(**ancien), 'confirm', ['no_second_opinion', 'older_version'])
+    cas('levé d\'avant, sans aucune valeur', r(ecart=None, epoques=None, sigma=None, derniere=None, antenne=False, **ancien), 'confirm',
+        ['no_second_opinion', 'sigma_missing', 'older_version'])
+    cas('levé d\'avant, sans modèle d\'antenne', r(antenna=None, **ancien), 'refused', ['antenna_missing', 'no_second_opinion', 'older_version'])
     q(base_url, 'DELETE FROM abs_surveys')
     ad.preparer_base(base_url)
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
@@ -527,9 +555,9 @@ def leve_change(base_url, port, jeton, journal):
     lignes = [x for x in journal() if f'levé {ident} ' in x]
     verifier(any('adopté' in x and 'par le compte ' in x for x in lignes) and any('non faite' in x and 'par le compte ' in x for x in lignes),
              f'P4g : le journal du hub nomme le compte ({lignes[-2:]})')
-    poser_leve(r(ecart=(0.049, 0, 0.049), epoques=(1, 2880), sigma=None), '2026-12-15 10:00:00.123456+00')
-    js = adopter('recalculé depuis l\'affichage', {'confirm': True, **vu}, 409, 'survey_changed', 'seulement 1 époque fixée sur 2880')
-    verifier(js.get('reasons') == ['solutions_differ', 'few_fixed', 'sigma_missing'], f'P4g : les nouvelles raisons sont rendues ({js})')
+    poser_leve(r(ecart=(0.049, 0, 0.049), part_4gal=0.0, sigma=None), '2026-12-15 10:00:00.123456+00')
+    js = adopter('recalculé depuis l\'affichage', {'confirm': True, **vu}, 409, 'survey_changed', "aucun second calcul n'a pu contrôler")
+    verifier(js.get('reasons') == ['solutions_differ', 'no_second_opinion', 'sigma_missing'], f'P4g : les nouvelles raisons sont rendues ({js})')
     quand, raisons = montrer()
     adopter('accord donné aux nouvelles raisons', {'confirm': True, 'expected_computed_at': quand, 'expected_reasons': raisons[::-1]}, 200)
     adopter('même calcul, raison jamais montrée', {'confirm': True, 'expected_computed_at': quand, 'expected_reasons': raisons[:2]}, 409,
@@ -538,7 +566,7 @@ def leve_change(base_url, port, jeton, journal):
     adopter('client qui n\'envoie que « confirm »', {'confirm': True}, 200)
     adopter('champs nuls', {'confirm': True, 'expected_computed_at': None, 'expected_reasons': None}, 200)
     adopter('date illisible', {'confirm': True, 'expected_computed_at': 'hier'}, 400)
-    adopter('raisons d\'une autre forme', {'confirm': True, 'expected_reasons': 'few_fixed'}, 400)
+    adopter('raisons d\'une autre forme', {'confirm': True, 'expected_reasons': 'no_second_opinion'}, 400)
     # Levé sans reproche : une autre position que celle montrée n'est pas adoptée non plus.
     poser_leve(r(), '2026-12-16 10:00:00+00')
     adopter('levé bon, recalculé depuis l\'affichage', {'expected_computed_at': quand, 'expected_reasons': []}, 409, 'survey_changed')

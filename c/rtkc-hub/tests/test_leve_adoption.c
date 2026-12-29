@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
-/* Décision d'adoption d'un levé (src/leve_adoption.c), sa lecture et ses textes. Valeurs fabriquées. */
+/* Règle N (src/leve_controle.c) : chaque ligne à ses bornes exactes, lecture d'un résultat, codes et textes. Valeurs
+ * fabriquées. Les seuils attendus sont écrits ici en clair, d'après le protocole. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,26 +20,56 @@ static int failures, checks;
 		}                                                                                  \
 	} while (0)
 
-static const mh_leve_qualite BON = {.controle = true, .ecart_plan_m = 0.002, .ecart_haut_m = 0.004,
-				    .retenue = true, .dernier_plan_m = 0.001, .dernier_haut_m = 0.002, .antenne = true,
-				    .epoques = true, .fixees = 2800, .total = 2880,
-				    .sigma = true, .sigma_plan_m = 0.001, .sigma_haut_m = 0.003};
+static mh_leve_jours jours(const char *s)
+{
+	mh_leve_jours j;
+	CHECK(mh_leve_jours_lire(s, &j));
+	return j;
+}
+
+/* Levé sans reproche, vu de la Station : toutes les valeurs sont connues. */
+static mh_leve_mesures bon(void)
+{
+	mh_leve_mesures m = mh_leve_mesures_vides();
+	m.antenne = "ESSAIUNE        NONE";
+	m.antenne_dans_table = m.radome_exact = m.etalonnage_l1 = m.etalonnage_l2 = MH_LEVE_OUI;
+	m.changement = m.reglage_differe = m.antenne_confirmee = m.voisine = MH_LEVE_NON;
+	m.jour = m.jour_orbites = m.jour_horloges = m.jour_biais = jours("2026-348");
+	m.famille_orbites = m.famille_horloges = m.famille_biais = MH_LEVE_FINAL;
+	m.duree_h = 24;
+	m.trou_h = 0;
+	m.part_5gps = m.part_4gal = 1;
+	m.ecart_plan_m = 0.002;
+	m.ecart_haut_m = 0.004;
+	m.moyenne_retenue = MH_LEVE_OUI;
+	m.moyenne_plan_m = 0.001;
+	m.moyenne_haut_m = 0.002;
+	m.moities_plan_m = 0.003;
+	m.moities_haut_m = 0.005;
+	m.sigma_plan_m = 0.001;
+	m.sigma_haut_m = 0.003;
+	m.autonome_plan_m = 1.5;
+	return m;
+}
 
 /* Verdict attendu, et la seule raison attendue (MH_LEVE_N_RAISONS : aucune). */
-static bool rend(mh_leve_qualite q, mh_leve_verdict v, mh_leve_raison r)
+static bool rend(mh_leve_mesures m, mh_leve_verdict v, mh_leve_raison r)
 {
-	mh_leve_decision d = mh_leve_juger(&q);
+	mh_leve_decision d = mh_leve_controler(&m);
 	bool ok = d.verdict == v && (r == MH_LEVE_N_RAISONS ? d.n == 0 : d.n == 1 && d.raisons[0] == r);
-	if (!ok)
-		fprintf(stderr, "verdict %s, %zu raison(s), première %s\n", mh_leve_verdict_code(d.verdict), d.n,
-			d.n ? mh_leve_raison_code(d.raisons[0]) : "-");
+	if (!ok) {
+		fprintf(stderr, "verdict %s :", mh_leve_verdict_code(d.verdict));
+		for (size_t i = 0; i < d.n; i++)
+			fprintf(stderr, " %s", mh_leve_raison_code(d.raisons[i]));
+		fputc('\n', stderr);
+	}
 	return ok;
 }
 
 /* Levé bon, modifié par les affectations données. */
 #define CAS(v, r, ...)                                                                             \
 	do {                                                                                       \
-		mh_leve_qualite q = BON;                                                           \
+		mh_leve_mesures q = bon();                                                         \
 		__VA_ARGS__;                                                                       \
 		CHECK(rend(q, v, r));                                                              \
 	} while (0)
@@ -50,109 +81,255 @@ static double apres(double v)
 {
 	return nextafter(v, INFINITY);
 }
+static double avant(double v)
+{
+	return nextafter(v, -INFINITY);
+}
 
-/* Même suite pour un couple plan, hauteur : écart entre calculs, puis précision estimée. */
-#define SEUILS(plan, haut, confirme, refuse)                                                       \
+/* « Plus de 1 cm / 2 cm » puis « plus de 5 cm », pour un couple plan, hauteur. */
+#define SEUILS(plan, haut, s_plan, s_haut, confirme, refuse)                                       \
 	do {                                                                                       \
-		ACCEPTE(q.plan = MH_LEVE_PLAN_ATTENDU_M); \
-		CONFIRMER(confirme, q.plan = apres(MH_LEVE_PLAN_ATTENDU_M)); \
-		ACCEPTE(q.haut = MH_LEVE_HAUT_ATTENDU_M); \
-		CONFIRMER(confirme, q.haut = apres(MH_LEVE_HAUT_ATTENDU_M)); \
-		CONFIRMER(confirme, q.plan = MH_LEVE_REFUS_M); \
-		REFUSER(refuse, q.plan = apres(MH_LEVE_REFUS_M)); \
-		CONFIRMER(confirme, q.haut = MH_LEVE_REFUS_M); \
-		REFUSER(refuse, q.haut = apres(MH_LEVE_REFUS_M)); \
+		ACCEPTE(q.plan = s_plan); \
+		CONFIRMER(confirme, q.plan = apres(s_plan)); \
+		ACCEPTE(q.haut = s_haut); \
+		CONFIRMER(confirme, q.haut = apres(s_haut)); \
+		CONFIRMER(confirme, q.plan = 0.05); \
+		REFUSER(refuse, q.plan = apres(0.05)); \
+		CONFIRMER(confirme, q.haut = 0.05); \
+		REFUSER(refuse, q.haut = apres(0.05)); \
 		REFUSER(refuse, q.plan = INFINITY); \
 		REFUSER(refuse, q.haut = INFINITY); \
 	} while (0)
-#define ABSENTS(present, plan, haut, raison)                                                       \
+/* Valeur absente ou absurde d'un tel couple. */
+#define ABSENTS(plan, haut, VERDICT, raison)                                                       \
 	do {                                                                                       \
-		CONFIRMER(raison, q.present = false); \
-		CONFIRMER(raison, q.plan = (double)NAN); \
-		CONFIRMER(raison, q.haut = (double)NAN); \
-		CONFIRMER(raison, q.plan = -0.001); \
-		CONFIRMER(raison, q.haut = -40.0); \
-		CONFIRMER(raison, q.haut = -INFINITY); \
+		VERDICT(raison, q.plan = (double)NAN); \
+		VERDICT(raison, q.haut = (double)NAN); \
+		VERDICT(raison, q.plan = -0.001); \
+		VERDICT(raison, q.haut = -40.0); \
+		VERDICT(raison, q.haut = -INFINITY); \
 	} while (0)
 
-static void decision(void)
+static void n1_a_n6(void)
 {
-	CHECK(rend(BON, MH_LEVE_ACCEPTE, MH_LEVE_N_RAISONS));
-	SEUILS(ecart_plan_m, ecart_haut_m, MH_LEVE_ECART, MH_LEVE_ECART_REFUS);
-	SEUILS(sigma_plan_m, sigma_haut_m, MH_LEVE_SIGMA, MH_LEVE_SIGMA_REFUS);
-	ABSENTS(controle, ecart_plan_m, ecart_haut_m, MH_LEVE_SANS_CONTROLE);
-	SEUILS(dernier_plan_m, dernier_haut_m, MH_LEVE_MOYENNE, MH_LEVE_MOYENNE_REFUS);
-	ABSENTS(retenue, dernier_plan_m, dernier_haut_m, MH_LEVE_RETENUE_INCONNUE);
-	ACCEPTE(q.dernier_plan_m = 0; q.dernier_haut_m = 0); /* calcul flottant : la dernière solution est retenue */
-	CONFIRMER(MH_LEVE_SANS_ANTENNE, q.antenne = false);
-	ABSENTS(sigma, sigma_plan_m, sigma_haut_m, MH_LEVE_SANS_SIGMA);
+	ACCEPTE((void)0);
+	/* N1 */
+	REFUSER(MH_LEVE_ANTENNE_ABSENTE, q.antenne = nullptr);
+	REFUSER(MH_LEVE_ANTENNE_ABSENTE, q.antenne = "");
+	REFUSER(MH_LEVE_ANTENNE_ABSENTE, q.antenne = "   ");
+	REFUSER(MH_LEVE_ANTENNE_ABSENTE, q.antenne = "ADVNULLANTENNA");
+	REFUSER(MH_LEVE_ANTENNE_ABSENTE, q.antenne = "ADVNULLANTENNA  NONE"; q.antenne_dans_table = MH_LEVE_NON);
+	REFUSER(MH_LEVE_ANTENNE_ABSENTE, q.antenne = "advnullantenna"; q.antenne_dans_table = MH_LEVE_OUI);
+	REFUSER(MH_LEVE_ANTENNE_INCONNUE, q.antenne_dans_table = MH_LEVE_NON);
+	REFUSER(MH_LEVE_ANTENNE_INCONNUE, q.antenne_dans_table = MH_LEVE_INCONNU);
+	REFUSER(MH_LEVE_ANTENNE_INCONNUE, q.antenne_dans_table = q.radome_exact = q.etalonnage_l1 = q.etalonnage_l2 = MH_LEVE_NON);
+	/* N2 */
+	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_OUI);
+	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_OUI; q.antenne_confirmee = MH_LEVE_OUI);
+	REFUSER(MH_LEVE_MATERIEL_CHANGE, q.changement = MH_LEVE_INCONNU);
+	REFUSER(MH_LEVE_REGLAGE_DIFFERENT, q.reglage_differe = MH_LEVE_OUI);
+	REFUSER(MH_LEVE_REGLAGE_DIFFERENT, q.reglage_differe = MH_LEVE_INCONNU);
+	REFUSER(MH_LEVE_REGLAGE_DIFFERENT, q.reglage_differe = MH_LEVE_OUI; q.antenne_confirmee = MH_LEVE_INCONNU);
+	ACCEPTE(q.reglage_differe = MH_LEVE_OUI; q.antenne_confirmee = MH_LEVE_OUI);
+	ACCEPTE(q.reglage_differe = MH_LEVE_SANS_OBJET);
+	/* N3 */
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour_orbites = jours("2026-349"));
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour_horloges = jours("2025-348"));
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour_biais = jours("2026-348,2026-349"));
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour_orbites = jours("inconnu"));
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour_horloges = (mh_leve_jours){0});
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour = (mh_leve_jours){0});
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour = q.jour_orbites = q.jour_horloges = q.jour_biais = (mh_leve_jours){0});
+	ACCEPTE(q.jour = q.jour_orbites = q.jour_horloges = jours("2026-365,2027-001"); q.jour_biais = jours("2027-001,2026-365"));
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour = jours("2026-365,2027-001"); q.jour_orbites = q.jour_horloges = q.jour_biais = jours("2026-365"));
+	ACCEPTE(q.jour_biais = jours("sans_objet")); /* produits sans biais : la part de Galileo le dira */
+	REFUSER(MH_LEVE_PRODUITS_FAMILLES, q.famille_biais = MH_LEVE_RAPIDE);
+	REFUSER(MH_LEVE_PRODUITS_FAMILLES, q.famille_orbites = MH_LEVE_RAPIDE; q.famille_horloges = MH_LEVE_FAMILLE_INCONNUE);
+	REFUSER(MH_LEVE_PRODUITS_FAMILLES, q.famille_horloges = MH_LEVE_MELANGE);
+	ACCEPTE(q.famille_orbites = q.famille_horloges = q.famille_biais = MH_LEVE_RAPIDE);
+	ACCEPTE(q.famille_horloges = MH_LEVE_FAMILLE_INCONNUE);
+	/* N4 */
+	ACCEPTE(q.duree_h = 23);
+	CONFIRMER(MH_LEVE_DUREE, q.duree_h = avant(23));
+	CONFIRMER(MH_LEVE_DUREE, q.duree_h = 12);
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_h = avant(12));
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_h = 0);
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_h = -1);
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_h = (double)NAN);
+	REFUSER(MH_LEVE_DUREE_REFUS, q.duree_h = INFINITY);
+	/* N5 */
+	ACCEPTE(q.trou_h = 2);
+	CONFIRMER(MH_LEVE_TROU, q.trou_h = apres(2));
+	CONFIRMER(MH_LEVE_TROU, q.trou_h = INFINITY);
+	CONFIRMER(MH_LEVE_TROU, q.trou_h = (double)NAN);
+	CONFIRMER(MH_LEVE_TROU, q.trou_h = -1);
+	/* N6 */
+	ACCEPTE(q.part_5gps = 0.95);
+	CONFIRMER(MH_LEVE_GPS, q.part_5gps = avant(0.95));
+	CONFIRMER(MH_LEVE_GPS, q.part_5gps = 0.80);
+	REFUSER(MH_LEVE_GPS_REFUS, q.part_5gps = avant(0.80));
+	REFUSER(MH_LEVE_GPS_REFUS, q.part_5gps = 0);
+	REFUSER(MH_LEVE_GPS_REFUS, q.part_5gps = (double)NAN);
+	REFUSER(MH_LEVE_GPS_REFUS, q.part_5gps = apres(1));
+	REFUSER(MH_LEVE_GPS_REFUS, q.part_5gps = INFINITY);
+}
 
+static void n7_a_n13(void)
+{
+	/* N7 */
+	SEUILS(ecart_plan_m, ecart_haut_m, 0.01, 0.02, MH_LEVE_ECART, MH_LEVE_ECART_REFUS);
+	ABSENTS(ecart_plan_m, ecart_haut_m, CONFIRMER, MH_LEVE_SANS_CONTROLE);
+	ACCEPTE(q.part_4gal = 0.80);
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = avant(0.80));
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = 0);
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = (double)NAN);
+	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.part_4gal = INFINITY);
 	/* Écart nul sur les deux axes : le même calcul fait deux fois. Un seul axe nul reste un contrôle. */
 	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.ecart_plan_m = 0; q.ecart_haut_m = 0);
 	ACCEPTE(q.ecart_plan_m = 0);
 	ACCEPTE(q.ecart_haut_m = 0);
+	/* Un écart trop grand se dit, que Galileo serve ou non ; et « pas de second avis » reste dit. */
+	mh_leve_mesures m = bon();
+	m.part_4gal = 0;
+	m.ecart_plan_m = 1;
+	mh_leve_decision d = mh_leve_controler(&m);
+	CHECK(d.verdict == MH_LEVE_REFUSE && d.n == 2 && d.raisons[0] == MH_LEVE_ECART_REFUS && d.raisons[1] == MH_LEVE_SANS_CONTROLE);
+	/* N8 : seulement si la moyenne est la position retenue. */
+	SEUILS(moyenne_plan_m, moyenne_haut_m, 0.01, 0.02, MH_LEVE_MOYENNE, MH_LEVE_MOYENNE_REFUS);
+	ABSENTS(moyenne_plan_m, moyenne_haut_m, REFUSER, MH_LEVE_MOYENNE_REFUS);
+	ACCEPTE(q.moyenne_retenue = MH_LEVE_NON; q.moyenne_plan_m = 1);
+	ACCEPTE(q.moyenne_retenue = MH_LEVE_NON; q.moyenne_plan_m = q.moyenne_haut_m = (double)NAN);
+	REFUSER(MH_LEVE_MOYENNE_REFUS, q.moyenne_retenue = MH_LEVE_INCONNU; q.moyenne_plan_m = 1);
+	/* N9 : seuil c provisoire, puis réglé ; hors de ses bornes, la plus sévère. */
+	SEUILS(moities_plan_m, moities_haut_m, 0.01, 0.02, MH_LEVE_MOITIES, MH_LEVE_MOITIES_REFUS);
+	ABSENTS(moities_plan_m, moities_haut_m, CONFIRMER, MH_LEVE_SANS_MOITIE);
+	ACCEPTE(q.c_plan_m = 0.015; q.moities_plan_m = 0.015);
+	CONFIRMER(MH_LEVE_MOITIES, q.c_plan_m = 0.015; q.moities_plan_m = apres(0.015));
+	ACCEPTE(q.c_haut_m = 0.03; q.moities_haut_m = 0.03);
+	CONFIRMER(MH_LEVE_MOITIES, q.c_haut_m = 0.03; q.moities_haut_m = apres(0.03));
+	CONFIRMER(MH_LEVE_MOITIES, q.c_plan_m = apres(0.02); q.moities_plan_m = 0.015);
+	CONFIRMER(MH_LEVE_MOITIES, q.c_haut_m = INFINITY; q.moities_haut_m = 0.021);
+	ACCEPTE(q.c_plan_m = 0.001; q.moities_plan_m = 0.01);
+	/* N10 */
+	SEUILS(sigma_plan_m, sigma_haut_m, 0.01, 0.02, MH_LEVE_SIGMA, MH_LEVE_SIGMA_REFUS);
+	ABSENTS(sigma_plan_m, sigma_haut_m, CONFIRMER, MH_LEVE_SANS_SIGMA);
+	/* N11 */
+	CONFIRMER(MH_LEVE_SANS_RADOME, q.radome_exact = MH_LEVE_NON);
+	CONFIRMER(MH_LEVE_SANS_RADOME, q.radome_exact = MH_LEVE_INCONNU);
+	CONFIRMER(MH_LEVE_SANS_BANDE, q.etalonnage_l1 = MH_LEVE_NON);
+	CONFIRMER(MH_LEVE_SANS_BANDE, q.etalonnage_l2 = MH_LEVE_NON);
+	CONFIRMER(MH_LEVE_SANS_BANDE, q.etalonnage_l2 = MH_LEVE_INCONNU);
+	/* N12 */
+	REFUSER(MH_LEVE_VOISINE, q.voisine = MH_LEVE_OUI);
+	REFUSER(MH_LEVE_VOISINE, q.voisine = MH_LEVE_INCONNU);
+	ACCEPTE(q.voisine = MH_LEVE_SANS_OBJET);
+	/* N13 */
+	ACCEPTE(q.autonome_plan_m = 10);
+	REFUSER(MH_LEVE_AUTONOME, q.autonome_plan_m = apres(10));
+	REFUSER(MH_LEVE_AUTONOME, q.autonome_plan_m = INFINITY);
+	CONFIRMER(MH_LEVE_AUTONOME_INCONNUE, q.autonome_plan_m = (double)NAN);
+	CONFIRMER(MH_LEVE_AUTONOME_INCONNUE, q.autonome_plan_m = -1);
+	ACCEPTE(q.autonome = MH_LEVE_SANS_OBJET; q.autonome_plan_m = (double)NAN);
+	/* La part d'époques fixées n'est jamais une raison. */
+	ACCEPTE(q.fixees = 0; q.total = 2880);
+	ACCEPTE(q.fixees = 107; q.total = 2880);
+}
 
-	/* Part de Galileo inconnue : sous 0,1 mm, ce n'est pas un second calcul. */
-	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.ecart_plan_m = 1e-9; q.ecart_haut_m = 0);
-	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.ecart_plan_m = q.ecart_haut_m = nextafter(MH_LEVE_ECART_MIN_M, 0));
-	ACCEPTE(q.ecart_plan_m = 0; q.ecart_haut_m = MH_LEVE_ECART_MIN_M);
-	/* Part connue : elle décide, même pour un très petit écart. */
-	ACCEPTE(q.galileo = true; q.part_galileo = MH_LEVE_PART_GALILEO; q.ecart_plan_m = 1e-6; q.ecart_haut_m = 0);
-	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.galileo = true; q.part_galileo = nextafter(MH_LEVE_PART_GALILEO, 0));
-	CONFIRMER(MH_LEVE_SANS_CONTROLE, q.galileo = true; q.part_galileo = 1; q.ecart_plan_m = q.ecart_haut_m = 0);
-	ACCEPTE(q.galileo = true; q.part_galileo = (double)NAN);
-	/* Un écart trop grand se dit, que Galileo serve ou non. */
-	REFUSER(MH_LEVE_ECART_REFUS, q.galileo = true; q.part_galileo = 0; q.ecart_plan_m = 1);
-	CONFIRMER(MH_LEVE_ECART, q.galileo = true; q.part_galileo = 0; q.ecart_plan_m = 0.03);
-
-	ACCEPTE(q.fixees = 80; q.total = 100);
-	CONFIRMER(MH_LEVE_PEU_FIXEES, q.fixees = nextafter(80, 0); q.total = 100);
-	CONFIRMER(MH_LEVE_PEU_FIXEES, q.fixees = 0);
-	ACCEPTE(q.fixees = q.total);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.epoques = false);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.total = 0; q.fixees = 0);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.total = -5);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.fixees = -1);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.fixees = q.total + 1);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.fixees = (double)NAN);
-	CONFIRMER(MH_LEVE_FIXEES_INCONNUES, q.total = (double)NAN);
-	CONFIRMER(MH_LEVE_PEU_FIXEES, q.fixees = INFINITY; q.total = INFINITY);
-
-	/* Plusieurs raisons : la plus grave décide, toutes sont dites. */
-	mh_leve_qualite rien = {0};
-	mh_leve_decision d = mh_leve_juger(&rien);
-	CHECK(d.verdict == MH_LEVE_A_CONFIRMER && d.n == 5 && d.raisons[0] == MH_LEVE_SANS_CONTROLE &&
-	      d.raisons[1] == MH_LEVE_RETENUE_INCONNUE && d.raisons[2] == MH_LEVE_SANS_ANTENNE &&
-	      d.raisons[3] == MH_LEVE_FIXEES_INCONNUES && d.raisons[4] == MH_LEVE_SANS_SIGMA);
-	mh_leve_qualite tout = BON;
-	tout.ecart_haut_m = 40;
-	tout.fixees = 1589;
-	tout.sigma = false;
-	d = mh_leve_juger(&tout);
-	CHECK(d.verdict == MH_LEVE_REFUSE && d.n == 3 && d.raisons[0] == MH_LEVE_ECART_REFUS &&
-	      d.raisons[1] == MH_LEVE_PEU_FIXEES && d.raisons[2] == MH_LEVE_SANS_SIGMA);
+/* Rien de connu : chaque contrôle parle, et le verdict est un refus. */
+static void inconnu(void)
+{
+	mh_leve_mesures m = mh_leve_mesures_vides();
+	mh_leve_decision d = mh_leve_controler(&m);
+	CHECK(d.verdict == MH_LEVE_REFUSE);
+	static const char *const N[] = {"N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8", "N9", "N10", "N12", "N13"};
+	for (size_t i = 0; i < sizeof N / sizeof *N; i++) {
+		bool vu = false;
+		for (size_t k = 0; k < d.n; k++)
+			vu = vu || !strcmp(mh_leve_raison_controle(d.raisons[k]), N[i]);
+		if (!vu)
+			fprintf(stderr, "%s ne dit rien\n", N[i]);
+		CHECK(vu);
+	}
+	for (size_t k = 1; k < d.n; k++)
+		CHECK(d.raisons[k] > d.raisons[k - 1]);
 }
 
 /* Les codes sont le contrat de l'API : ils ne changent pas. */
 static void codes(void)
 {
-	static const char *const ATTENDUS[MH_LEVE_N_RAISONS] = {"solutions_disagree", "mean_disagrees", "sigma_too_high",
-								"solutions_differ", "check_missing", "mean_differs",
-								"retained_unknown", "antenna_no_model", "few_fixed",
-								"fixed_unknown", "sigma_high", "sigma_missing"};
-	for (int r = 0; r < MH_LEVE_N_RAISONS; r++)
+	static const char *const ATTENDUS[MH_LEVE_N_RAISONS] = {
+	    "antenna_missing", "antenna_not_in_table", "equipment_changed", "antenna_differs_from_file", "products_other_day",
+	    "products_mixed", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
+	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
+	    "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "sigma_high",
+	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version"};
+	for (int r = 0; r < MH_LEVE_N_RAISONS; r++) {
 		CHECK(!strcmp(mh_leve_raison_code((mh_leve_raison)r), ATTENDUS[r]));
+		CHECK(mh_leve_raison_verdict((mh_leve_raison)r) == (r <= MH_LEVE_AUTONOME ? MH_LEVE_REFUSE : MH_LEVE_A_CONFIRMER));
+	}
+	CHECK(!strcmp(mh_leve_raison_code(MH_LEVE_N_RAISONS), "unknown"));
+	CHECK(mh_leve_raison_verdict(MH_LEVE_N_RAISONS) == MH_LEVE_REFUSE);
+	CHECK(!strcmp(mh_leve_raison_controle(MH_LEVE_ANCIEN), "") && !strcmp(mh_leve_raison_controle(MH_LEVE_SANS_CONTROLE), "N7"));
 	CHECK(!strcmp(mh_leve_verdict_code(MH_LEVE_ACCEPTE), "ok"));
 	CHECK(!strcmp(mh_leve_verdict_code(MH_LEVE_A_CONFIRMER), "confirm"));
 	CHECK(!strcmp(mh_leve_verdict_code(MH_LEVE_REFUSE), "refused"));
+}
+
+/* Un objet « mesures_n » se relit à l'identique, et donne la même décision. */
+static void aller_retour(void)
+{
+	mh_leve_mesures m = bon();
+	m.voisine = m.autonome = MH_LEVE_SANS_OBJET;
+	m.jour = m.jour_orbites = m.jour_horloges = m.jour_biais = jours("2026-365,2027-001");
+	m.moities_haut_m = 0.021;
+	m.moyenne_plan_m = m.moyenne_haut_m = (double)NAN;
+	m.moyenne_retenue = MH_LEVE_NON;
+	json_t *o = mh_leve_mesures_json(&m, MH_LEVE_CLES_TOUTES);
+	mh_leve_mesures r = mh_leve_mesures_vides();
+	mh_leve_mesures_relire(o, &r);
+	json_t *o2 = mh_leve_mesures_json(&r, MH_LEVE_CLES_TOUTES);
+	CHECK(o && json_equal(o, o2));
+	CHECK(!strcmp(json_string_value(json_object_get(o, "autonome_plan_m")), "sans_objet"));
+	CHECK(json_is_null(json_object_get(o, "moyenne_plan_m")) && json_is_false(json_object_get(o, "moyenne_retenue")));
+	CHECK(rend(r, MH_LEVE_A_CONFIRMER, MH_LEVE_MOITIES));
+	/* Valeurs d'une autre forme : inconnues, donc jamais acceptées. */
+	json_object_set_new(o, "duree_h", json_string("24"));
+	mh_leve_mesures x = mh_leve_mesures_vides();
+	mh_leve_mesures_relire(o, &x);
+	CHECK(mh_leve_controler(&x).verdict == MH_LEVE_REFUSE);
+	json_object_set_new(o, "duree_h", json_integer(24));
+	json_object_set_new(o, "jour_biais", json_string("2026-365,2027-00x"));
+	x = mh_leve_mesures_vides();
+	mh_leve_mesures_relire(o, &x);
+	CHECK(x.duree_h == 24 && x.jour_biais.n == 0);
+	json_object_set_new(o, "changement", json_integer(0));
+	json_object_set_new(o, "famille_biais", json_string("autre"));
+	x = mh_leve_mesures_vides();
+	mh_leve_mesures_relire(o, &x);
+	CHECK(x.changement == MH_LEVE_INCONNU && x.famille_biais == MH_LEVE_FAMILLE_INCONNUE);
+	json_decref(o);
+	json_decref(o2);
+	/* Texte « cle=valeur ». */
+	mh_leve_mesures t = mh_leve_mesures_vides();
+#define POSER(cle, v) mh_leve_poser(&t, mh_leve_cle(cle, strlen(cle), MH_LEVE_CLES_N), v)
+	CHECK(POSER("duree_h", "24.0") && t.duree_h == 24 && !POSER("duree_h", "24h") && !POSER("duree_h", "") && !POSER("duree_h", "sans_objet"));
+	CHECK(POSER("trou_h", "nan") && isnan(t.trou_h) && POSER("ecart_plan_m", "inf") && isinf(t.ecart_plan_m));
+	CHECK(POSER("changement", "1") && t.changement == MH_LEVE_OUI && !POSER("changement", "true"));
+	CHECK(!POSER("jour", "2026-000") && !POSER("jour", "2026-367") && !POSER("jour", "2026-3") && !POSER("jour", "2026-348,") && !POSER("jour", ""));
+	CHECK(!POSER("epoques", "1") && !POSER("autre", "1") && mh_leve_cle("epoques", 7, MH_LEVE_CLES_MESURES) >= 0);
+	/* Trop de jours : jamais égal à une autre liste, même à elle-même. */
+	mh_leve_jours l = {0};
+	for (int32_t j = 1; j <= MH_LEVE_JOURS_MAX + 5; j++)
+		mh_leve_jours_ajouter(&l, 2026000 + j);
+	REFUSER(MH_LEVE_PRODUITS_JOUR, q.jour = q.jour_orbites = q.jour_horloges = q.jour_biais = l);
 }
 
 /* {verdict, raisons, fr, en} du résultat `texte` : ils se comparent d'un bloc. */
 static bool avis(const char *texte, const char *attendu)
 {
 	json_t *r = json_loads(texte, JSON_DECODE_ANY, nullptr);
-	mh_leve_qualite q = mh_leve_lire(r);
-	mh_leve_decision d = mh_leve_juger(&q);
+	mh_leve_mesures q = mh_leve_lire(r);
+	mh_leve_decision d = mh_leve_controler(&q);
 	json_t *a = mh_leve_avis(&q, &d);
 	char *s = json_dumps(a, JSON_COMPACT);
 	bool ok = r && s && !strcmp(s, attendu);
@@ -164,106 +341,89 @@ static bool avis(const char *texte, const char *attendu)
 	return ok;
 }
 
-static void lecture(void)
+/* Levé d'une version plus ancienne, sans « mesures_n » : jugé sur ce qu'il porte, jamais accepté sans accord. */
+static void anciens(void)
 {
-	/* Forme écrite par survey.c. Signes négatifs : seule la grandeur compte. */
-	CHECK(avis("{\"check_retained_enu\": [-0.0006, 0.0002, -0.0012], \"check_retained_minus_last_enu\": [0.001, 0, 0.002],"
-		   " \"antenna\": {\"name\": \"ESSAI\"}, \"check_ge_minus_g_enu\": [-0.0006, 0.0002, -0.0012], \"fixed\": 1502.0, \"solutions\": 1561.0,"
-		   " \"sigma_enu\": [0.0003, 0.0002, 0.0011]}",
-		   "{\"verdict\":\"ok\",\"reasons\":[],\"fr\":\"\",\"en\":\"\"}"));
-	CHECK(avis("{\"check_retained_enu\": [-3.9, -0.3, -40.273], \"check_retained_minus_last_enu\": [0.001, 0, 0.002],"
-		   " \"antenna\": {\"name\": \"ESSAI\"}, \"check_ge_minus_g_enu\": [-3.9, -0.3, -40.273], \"fixed\": 1589.0, \"solutions\": 2881.0,"
+#define ANT "\"antenna\": {\"name\": \"ESSAI\", \"calibration\": \"exact\", \"pco_neu\": {\"G1\": [0,0,0], \"G2\": [0,0,0]}}"
+	CHECK(avis("{\"check_retained_enu\": [-0.0006, 0.0002, -0.0012], \"check_retained_minus_last_enu\": [0.001, 0, 0.002], " ANT
+		   ", \"fixed\": 1502.0, \"solutions\": 1561.0, \"sigma_enu\": [0.0003, 0.0002, 0.0011]}",
+		   "{\"verdict\":\"confirm\",\"reasons\":[\"no_second_opinion\",\"older_version\"],\"fr\":\"aucun second calcul n'a pu "
+		   "contrôler la position ; ce levé vient d'une version plus ancienne, qui ne faisait pas tous les contrôles\","
+		   "\"en\":\"no second computation could check the position; this survey comes from an older version, which did not run "
+		   "all the checks\"}"));
+	CHECK(avis("{\"check_ge_minus_g_enu\": [-3.9, -0.3, -40.273], " ANT ", \"fixed\": 1589.0, \"solutions\": 2881.0,"
 		   " \"sigma_enu\": [null, null, null]}",
-		   "{\"verdict\":\"refused\",\"reasons\":[\"solutions_disagree\",\"few_fixed\",\"sigma_missing\"],"
+		   "{\"verdict\":\"refused\",\"reasons\":[\"solutions_disagree\",\"no_second_opinion\",\"sigma_missing\",\"older_version\"],"
 		   "\"fr\":\"les deux calculs (GPS + Galileo, et GPS seul) s'écartent de 3,91 m en plan et de 40,27 m en hauteur"
-		   " (limite : 5 cm) ; seulement 1589 époques fixées sur 2881 (attendu : 80 %) ; la précision estimée n'est pas"
-		   " connue\",\"en\":\"the two computations (GPS + Galileo, and GPS only) differ by 3.91 m horizontally and 40.27 m"
-		   " in height (limit: 5 cm); only 1589 of 2881 epochs are fixed (expected: 80%); the estimated precision is"
-		   " unknown\"}"));
-	CHECK(avis("{\"check_retained_enu\": [0.03, 0, 0.004], \"check_retained_minus_last_enu\": [0.001, 0, 0.002],"
-		   " \"antenna\": {\"name\": \"ESSAI\"}, \"check_ge_minus_g_enu\": [0.03, 0, 0.004], \"fixed\": 90, \"solutions\": 100, \"sigma_enu\": [0, 0, 0.03]}",
-		   "{\"verdict\":\"confirm\",\"reasons\":[\"solutions_differ\",\"sigma_high\"],"
-		   "\"fr\":\"les deux calculs (GPS + Galileo, et GPS seul) s'écartent de 3,00 cm en plan et de 0,40 cm en hauteur"
-		   " (attendu : 1 cm et 2 cm) ; la précision estimée est de 0,00 cm en plan et de 3,00 cm en hauteur"
-		   " (attendu : 1 cm et 2 cm)\",\"en\":\"the two computations (GPS + Galileo, and GPS only) differ by 3.00 cm"
-		   " horizontally and 0.40 cm in height (expected: 1 cm and 2 cm); the estimated precision is 0.00 cm horizontally"
-		   " and 3.00 cm in height (expected: 1 cm and 2 cm)\"}"));
-	/* Levé d'une ancienne version, ou champs d'une autre forme : à confirmer, jamais accepté. */
-	static const char *const VIDES[] = {
-	    "{}", "null", "[1, 2]", "{\"check_ge_minus_g_enu\": null, \"fixed\": null, \"solutions\": null, \"sigma_enu\": null}",
-	    "{\"check_ge_minus_g_enu\": [0.001, 0.001], \"fixed\": \"9\", \"solutions\": 9, \"sigma_enu\": [0.001, -0.001, 0.001]}",
-	    "{\"check_ge_minus_g_enu\": [0.001, \"x\", 0.001], \"fixed\": 9, \"sigma_enu\": 0.001}"};
-	for (size_t i = 0; i < sizeof VIDES / sizeof *VIDES; i++)
-		CHECK(avis(VIDES[i],
-			   "{\"verdict\":\"confirm\",\"reasons\":[\"check_missing\",\"retained_unknown\",\"antenna_no_model\","
-			   "\"fixed_unknown\",\"sigma_missing\"],"
-			   "\"fr\":\"aucun second calcul n'a pu contrôler la position ; ce levé vient d'une version plus ancienne, qui"
-			   " ne comparait pas la position retenue aux autres solutions ; aucun modèle d'antenne n'a été appliqué : la"
-			   " hauteur est incertaine de plusieurs centimètres ; la part d'époques fixées n'est pas connue ; la"
-			   " précision estimée n'est pas connue\",\"en\":\"no second computation could check the position; this survey comes"
-			   " from an older version, which did not compare the position it keeps with its other solutions; no antenna"
-			   " model was applied: the height is uncertain by several centimetres; the share of"
-			   " fixed epochs is unknown; the estimated precision is unknown\"}"));
+		   " (limite : 5 cm) ; aucun second calcul n'a pu contrôler la position ; la précision estimée n'est pas"
+		   " connue ; ce levé vient d'une version plus ancienne, qui ne faisait pas tous les contrôles\",\"en\":\"the two "
+		   "computations (GPS + Galileo, and GPS only) differ by 3.91 m horizontally and 40.27 m"
+		   " in height (limit: 5 cm); no second computation could check the position; the estimated precision is"
+		   " unknown; this survey comes from an older version, which did not run all the checks\"}"));
+	/* Sans modèle d'antenne : refusé, comme un levé d'aujourd'hui. Rien sur l'antenne : à confirmer. */
+	static const char *const VIDES[] = {"{\"antenna\": null}", "{\"mesures_n\": 3, \"antenna\": null, \"sigma_enu\": [0, -1, 0]}",
+					    "{\"antenna\": {\"name\": \"\"}, \"sigma_enu\": [0.001, \"x\", 0.001]}",
+					    "{}", "null", "[1, 2]", "{\"check_ge_minus_g_enu\": [0.001, 0.001], \"sigma_enu\": 1}"};
+	for (size_t i = 0; i < sizeof VIDES / sizeof *VIDES; i++) {
+		json_t *r = json_loads(VIDES[i], JSON_DECODE_ANY, nullptr);
+		mh_leve_mesures q = mh_leve_lire(r);
+		mh_leve_decision d = mh_leve_controler(&q);
+		size_t k = i < 3;
+		CHECK(r && d.verdict == (k ? MH_LEVE_REFUSE : MH_LEVE_A_CONFIRMER) && d.n == 3 + k && (!k || d.raisons[0] == MH_LEVE_ANTENNE_ABSENTE) &&
+		      d.raisons[k] == MH_LEVE_SANS_CONTROLE && d.raisons[1 + k] == MH_LEVE_SANS_SIGMA && d.raisons[2 + k] == MH_LEVE_ANCIEN);
+		json_decref(r);
+	}
 }
 
-/* Code de la seule raison, ou « ok », ou le nombre de raisons. */
+/* Code de la première raison autre que « ancien » et « pas de second avis » d'un ancien levé, ou « rien ». */
 static const char *raison(const char *champs)
 {
-	static char s[600];
-	snprintf(s, sizeof s, "{\"fixed\": 90, \"solutions\": 100, \"sigma_enu\": [0, 0, 0.003], %s}", champs);
+	static char s[700];
+	snprintf(s, sizeof s, "{\"sigma_enu\": [0, 0, 0.003], %s}", champs);
 	json_t *r = json_loads(s, 0, nullptr);
 	CHECK(r != nullptr);
-	mh_leve_qualite q = mh_leve_lire(r);
-	mh_leve_decision d = mh_leve_juger(&q);
+	mh_leve_mesures q = mh_leve_lire(r);
+	mh_leve_decision d = mh_leve_controler(&q);
 	json_decref(r);
-	if (d.n > 1)
-		snprintf(s, sizeof s, "%zu raisons", d.n);
-	return d.n == 0 ? "ok" : d.n == 1 ? mh_leve_raison_code(d.raisons[0]) : s;
+	CHECK(d.n > 0 && d.raisons[d.n - 1] == MH_LEVE_ANCIEN);
+	for (size_t i = 0; i < d.n; i++)
+		if (d.raisons[i] != MH_LEVE_ANCIEN && d.raisons[i] != MH_LEVE_SANS_CONTROLE)
+			return mh_leve_raison_code(d.raisons[i]);
+	return "rien";
 }
 
 static void position_retenue(void)
 {
-#define ANT "\"antenna\": {\"name\": \"ESSAI\"}"
 #define VIEUX "\"check_ge_minus_g_enu\": [0.001, 0.001, 0.001]"
 	/* Les dernières solutions s'accordent à 2 mm, la position retenue en est à 99 cm. */
 	CHECK(!strcmp(raison(ANT ", " VIEUX ", \"check_retained_enu\": [0.001, 0, 0.001],"
 				 " \"check_retained_minus_last_enu\": [0.7, 0, 0.7]"), "mean_disagrees"));
 	CHECK(!strcmp(raison(ANT ", " VIEUX ", \"check_retained_enu\": [0.001, 0, 0.001],"
 				 " \"check_retained_minus_last_enu\": [0, 0, -0.03]"), "mean_differs"));
-	/* Les positions retenues des deux calculs s'écartent de 30 cm. */
+	/* L'écart des positions retenues passe avant celui des dernières solutions. */
 	CHECK(!strcmp(raison(ANT ", " VIEUX ", \"check_retained_enu\": [0.3, 0, 0],"
 				 " \"check_retained_minus_last_enu\": [0, 0, 0]"), "solutions_disagree"));
-	CHECK(!strcmp(raison(ANT ", " VIEUX ", \"check_retained_enu\": [0.001, 0, 0.001],"
-				 " \"check_retained_minus_last_enu\": [0, 0, 0]"), "ok"));
-	/* Un des deux champs manque ou n'a pas la bonne forme : à confirmer. Second calcul sans solution : dit une fois. */
-	CHECK(!strcmp(raison(ANT ", " VIEUX), "retained_unknown"));
-	CHECK(!strcmp(raison(ANT ", " VIEUX ", \"check_retained_minus_last_enu\": [0, 0, 0]"), "retained_unknown"));
-	CHECK(!strcmp(raison(ANT ", " VIEUX ", \"check_retained_enu\": [0.001, 0, 0.001],"
-				 " \"check_retained_minus_last_enu\": [0, null, 0]"), "retained_unknown"));
-	CHECK(!strcmp(raison(ANT ", \"check_retained_minus_last_enu\": [0, 0, 0]"), "check_missing"));
-	/* Antenne sans modèle, et Galileo trop peu suivi pour contrôler. */
-#define NEUF "\"check_retained_enu\": [0.001, 0, 0.001], \"check_retained_minus_last_enu\": [0, 0, 0]"
-	CHECK(!strcmp(raison("\"antenna\": null, " NEUF), "antenna_no_model"));
-	CHECK(!strcmp(raison(NEUF), "antenna_no_model"));
-	CHECK(!strcmp(raison(ANT ", \"galileo_share\": 0.79, " NEUF), "check_missing"));
-	CHECK(!strcmp(raison(ANT ", \"galileo_share\": 0.95, " NEUF), "ok"));
-	CHECK(!strcmp(raison(ANT ", \"check_retained_enu\": [1e-9, 0, 0], \"check_retained_minus_last_enu\": [0, 0, 0]"),
-		      "check_missing"));
+	CHECK(!strcmp(raison(ANT ", \"check_ge_minus_g_enu\": [1, 1, 1], \"check_retained_enu\": [0.001, 0, 0.001]"), "rien"));
+	CHECK(!strcmp(raison(ANT ", \"check_ge_minus_g_enu\": [1, 1, 1]"), "solutions_disagree"));
+	CHECK(!strcmp(raison(ANT ", " VIEUX), "rien"));
+	CHECK(!strcmp(raison("\"antenna\": null, " VIEUX), "antenna_missing"));
+	CHECK(!strcmp(raison("\"antenna\": {\"name\": \"ESSAI\", \"calibration\": \"no_radome\"}, " VIEUX), "radome_not_calibrated"));
+	CHECK(!strcmp(raison("\"antenna\": {\"name\": \"ESSAI\", \"pco_neu\": {\"G1\": [0,0,0]}}, " VIEUX), "calibration_incomplete"));
 }
 
 /* Texte de la première raison, français puis anglais. */
-static bool dit(mh_leve_qualite q, const char *fr, const char *en)
+static bool dit(mh_leve_mesures q, const char *fr, const char *en)
 {
-	mh_leve_decision d = mh_leve_juger(&q);
+	mh_leve_decision d = mh_leve_controler(&q);
 	bool ok = d.n == 1;
 	for (int l = 0; l < 2; l++) {
 		mh_buf b;
 		mh_buf_init(&b, 0);
 		mh_leve_texte(&q, &d, l, &b);
-		bool bon = !mh_buf_failed(&b) && b.data && strstr(b.data, l ? en : fr);
-		if (!bon)
+		bool bonne = !mh_buf_failed(&b) && b.data && strstr(b.data, l ? en : fr);
+		if (!bonne)
 			fprintf(stderr, "obtenu : %s\n", b.data ? b.data : "rien");
-		ok = ok && bon;
+		ok = ok && bonne;
 		mh_buf_free(&b);
 	}
 	return ok;
@@ -271,41 +431,72 @@ static bool dit(mh_leve_qualite q, const char *fr, const char *en)
 
 static void textes(void)
 {
+#define DIT(fr, en, ...)                                                                           \
+	do {                                                                                       \
+		mh_leve_mesures q = bon();                                                         \
+		__VA_ARGS__;                                                                       \
+		CHECK(dit(q, fr, en));                                                             \
+	} while (0)
 	/* Juste au-dessus d'une limite, l'arrondi ne montre pas la limite elle-même. */
-	mh_leve_qualite q = BON;
-	q.ecart_plan_m = 0.05004;
-	CHECK(dit(q, "s'écartent de plus de 5 cm en plan et de 0,40 cm en hauteur (limite : 5 cm)",
-		  "differ by more than 5 cm horizontally and 0.40 cm in height (limit: 5 cm)"));
-	q.ecart_plan_m = 0.01004;
-	q.ecart_haut_m = 0.02004;
-	CHECK(dit(q, "de plus de 1 cm en plan et de plus de 2 cm en hauteur", "by more than 1 cm horizontally and more than 2 cm in height"));
-	q.ecart_plan_m = 0.0101;
-	q.ecart_haut_m = 0.02;
-	CHECK(dit(q, "de 1,01 cm en plan et de 2,00 cm en hauteur", "by 1.01 cm horizontally and 2.00 cm in height"));
-	q = BON;
-	q.sigma_haut_m = 0.05001;
-	CHECK(dit(q, "de 0,10 cm en plan et de plus de 5 cm en hauteur", "is 0.10 cm horizontally and more than 5 cm in height"));
-	q = BON;
-	q.dernier_plan_m = 0.99;
-	CHECK(dit(q, "s'écarte de la dernière solution de 99,00 cm en plan et de 0,20 cm en hauteur (limite : 5 cm)",
-		  "differs from the last solution by 99.00 cm horizontally and 0.20 cm in height (limit: 5 cm)"));
-	/* Accord. */
-	q = BON;
-	q.fixees = 1;
-	CHECK(dit(q, "seulement 1 époque fixée sur 2880", "only 1 of 2880 epochs is fixed"));
-	q.fixees = 0;
-	CHECK(dit(q, "seulement 0 époque fixée sur 2880", "only 0 of 2880 epochs are fixed"));
-	q.fixees = 2;
-	CHECK(dit(q, "seulement 2 époques fixées sur 2880", "only 2 of 2880 epochs are fixed"));
+	DIT("s'écartent de plus de 5 cm en plan et de 0,40 cm en hauteur (limite : 5 cm)",
+	    "differ by more than 5 cm horizontally and 0.40 cm in height (limit: 5 cm)", q.ecart_plan_m = 0.05004);
+	DIT("de plus de 1 cm en plan et de plus de 2 cm en hauteur", "by more than 1 cm horizontally and more than 2 cm in height",
+	    q.ecart_plan_m = 0.01004; q.ecart_haut_m = 0.02004);
+	DIT("de 1,01 cm en plan et de 2,00 cm en hauteur (attendu : 1 cm et 2 cm)",
+	    "by 1.01 cm horizontally and 2.00 cm in height (expected: 1 cm and 2 cm)", q.ecart_plan_m = 0.0101; q.ecart_haut_m = 0.02);
+	DIT("est de 0,10 cm en plan et de plus de 5 cm en hauteur", "is 0.10 cm horizontally and more than 5 cm in height",
+	    q.sigma_haut_m = 0.05001);
+	DIT("s'écarte de la dernière solution de 99,00 cm en plan et de 0,20 cm en hauteur (limite : 5 cm)",
+	    "differs from the last solution by 99.00 cm horizontally and 0.20 cm in height (limit: 5 cm)", q.moyenne_plan_m = 0.99);
+	DIT("deux moitiés des mesures s'écartent de 1,60 cm en plan et de 0,50 cm en hauteur (attendu : 1,5 cm et 2 cm)",
+	    "two halves of the measurements differ by 1.60 cm horizontally and 0.50 cm in height (expected: 1.5 cm and 2 cm)",
+	    q.c_plan_m = 0.015; q.moities_plan_m = 0.016);
+	DIT("une moitié des mesures ne donne pas de position", "one half of the measurements gives no position", q.moities_plan_m = (double)NAN);
+	DIT("il y a 22,9 h de mesures (attendu : 23 h)", "there are 22.9 h of measurements (expected: 23 h)", q.duree_h = 22.999);
+	DIT("il y a 6,0 h de mesures (limite : 12 h)", "there are 6.0 h of measurements (limit: 12 h)", q.duree_h = 6);
+	DIT("la durée des mesures n'est pas connue", "duration of the measurements is unknown", q.duree_h = (double)NAN);
+	DIT("il manque 2,1 h de mesures à la suite (attendu : 2 h au plus)", "2.1 h of measurements are missing in a row", q.trou_h = 2.001);
+	DIT("il manque 5,0 h", "5.0 h of measurements", q.trou_h = 5);
+	DIT("seulement 79,9 % des époques ont au moins 5 satellites GPS à deux fréquences (limite : 80 %)",
+	    "only 79.9% of the epochs have at least 5 dual-frequency GPS satellites (limit: 80%)", q.part_5gps = 0.79999);
+	DIT("seulement 90,0 %", "(expected: 95%)", q.part_5gps = 0.9);
+	DIT("aucune antenne étalonnée n'est déclarée", "no calibrated antenna is declared", q.antenne = "ADVNULLANTENNA");
+	DIT("l'antenne « ESSAIUNE        NONE » n'est pas dans la table", "“ESSAIUNE        NONE” is not in the IGS antenna table",
+	    q.antenne_dans_table = MH_LEVE_NON);
+	DIT("a changé pendant les mesures", "changed during the measurements", q.changement = MH_LEVE_OUI);
+	DIT("rien ne dit si l'antenne", "it is not known whether the antenna", q.changement = MH_LEVE_INCONNU);
+	DIT("n'est pas celle que la base annonçait", "is not the one the base announced", q.reglage_differe = MH_LEVE_OUI);
+	DIT("ne sont pas ceux des jours mesurés", "are not those of the measured days", q.jour_biais = jours("2026-001"));
+	DIT("ont été mélangés", "were mixed", q.famille_biais = MH_LEVE_RAPIDE);
+	DIT("ne connaît pas son radôme", "does not include its radome", q.radome_exact = MH_LEVE_NON);
+	DIT("n'a pas les deux fréquences GPS", "lacks one of the two GPS frequencies", q.etalonnage_l2 = MH_LEVE_NON);
+	DIT("vient d'une base voisine", "comes from a neighbouring base", q.voisine = MH_LEVE_OUI);
+	DIT("est à plus de 10 m de celle", "is more than 10 m away", q.autonome_plan_m = 10.001);
+	DIT("est à 312,40 m de celle", "is 312.40 m away", q.autonome_plan_m = 312.4);
+	DIT("le récepteur seul n'est pas connue", "by the receiver alone is unknown", q.autonome_plan_m = (double)NAN);
+	/* Chaque raison a un texte dans chaque langue. */
+	mh_leve_mesures m = bon();
+	for (int r = 0; r < MH_LEVE_N_RAISONS; r++)
+		for (int l = 0; l < 2; l++) {
+			mh_leve_decision d = {.n = 1, .raisons = {(mh_leve_raison)r}};
+			mh_buf b;
+			mh_buf_init(&b, 0);
+			mh_leve_texte(&m, &d, l, &b);
+			CHECK(!mh_buf_failed(&b) && b.len > 20);
+			mh_buf_free(&b);
+		}
 }
 
 int main(void)
 {
+	n1_a_n6();
+	n7_a_n13();
+	inconnu();
+	codes();
+	aller_retour();
+	anciens();
 	position_retenue();
 	textes();
-	decision();
-	codes();
-	lecture();
 	printf("adoption d'un levé : %d contrôles, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;
 }

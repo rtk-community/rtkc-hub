@@ -14,22 +14,22 @@ try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(
 const B = '/api/v1/bases/TEST';
 const point = [4343000.1, -117000.2, 4655000.3], llh = [47.2, -1.55, 87.3];
 const repere = { arp: point, arp_llh: llh, marker: point, marker_llh: llh, l1_pc: null, l1_pc_llh: null };
-const leve = { id: 7, mountpoint: 'TEST', status: 'done', computed_at: '2026-12-01T10:00:00.123456+00:00', result: { solution: 'fixée (moyenne des solutions fixées)', solutions: 2880, fixed: 2800, hours: 24,
+const leve = { id: 7, mountpoint: 'TEST', status: 'done', computed_at: '2026-12-01T10:00:00.123456+00:00', result: { solution: 'fixée (moyenne des solutions fixées)', solutions: 2880, fixed: 107, hours: 24,
   products: 'IGS', products_kind: 'final', sigma_enu: [0.001, 0.001, 0.003], warnings: [], etrf2000: repere, itrf2020: repere } };
 const AVIS = {
   ok: { verdict: 'ok', reasons: [], fr: '', en: '' },
   confirm: { verdict: 'confirm', reasons: ['solutions_differ'], fr: 'raison douteuse d’essai', en: 'doubtful test reason' },
-  autre: { verdict: 'confirm', reasons: ['few_fixed'], fr: 'autre raison d’essai', en: 'another test reason' },
+  autre: { verdict: 'confirm', reasons: ['no_second_opinion'], fr: 'autre raison d’essai', en: 'another test reason' },
   refused: { verdict: 'refused', reasons: ['solutions_disagree'], fr: 'raison de refus d’essai', en: 'refusal test reason' }
 };
-const REFUS = { error: 'ce levé doit être confirmé : raison du hub', error_en: 'this survey must be confirmed: hub reason', code: 'survey_confirm_required', reasons: ['few_fixed'] };
+const REFUS = { error: 'ce levé doit être confirmé : raison du hub', error_en: 'this survey must be confirmed: hub reason', code: 'survey_confirm_required', reasons: ['no_second_opinion'] };
 const CHANGE = { error: 'ce levé a changé depuis son affichage : autre raison', error_en: 'this survey has changed since it was displayed: another reason',
-  code: 'survey_changed', reasons: ['few_fixed'] };
+  code: 'survey_changed', reasons: ['no_second_opinion'] };
 const TEXTES = {
   fr: { autres: 'Données RINEX', adopter: 'Adopter', confirmer: 'Adopter après confirmation', refuse: 'Adoption refusée', refusX: 'Ce levé ne peut pas devenir la position de la base : raison de refus d’essai.',
-    douteux: 'Levé à confirmer : raison douteuse d’essai.', quand: 'L’adopter quand même ?', hub: 'raison du hub', change: 'a changé depuis son affichage' },
+    douteux: 'Levé à confirmer : raison douteuse d’essai.', quand: 'L’adopter quand même ?', hub: 'raison du hub', change: 'a changé depuis son affichage', fixees: '107 sur 2' },
   en: { autres: 'RINEX data', adopter: 'Adopt', confirmer: 'Adopt after confirmation', refuse: 'Adoption refused', refusX: 'This survey cannot become the position of the base: refusal test reason.',
-    douteux: 'Survey to confirm: doubtful test reason.', quand: 'Adopt it anyway?', hub: 'hub reason', change: 'has changed since it was displayed' }
+    douteux: 'Survey to confirm: doubtful test reason.', quand: 'Adopt it anyway?', hub: 'hub reason', change: 'has changed since it was displayed', fixees: '107 of 2' }
 };
 
 (async () => {
@@ -79,6 +79,7 @@ const TEXTES = {
       const contient = x => main.getByText(x, { exact: false }).first().waitFor();
 
       await ouvrir('ok');
+      await contient(t.fixees);
       ok(await bouton(t.adopter).count() === 2, lg + ' : levé accepté : un bouton par point');
       await cliquer(t.adopter, [true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
@@ -108,7 +109,7 @@ const TEXTES = {
       await cliquer(t.confirmer, [true, true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
       ok(questions.length === 2 && questions[1].includes(AVIS.autre[lg]), lg + ' : levé changé : la question donne les nouvelles raisons');
-      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: calcul, expected_reasons: ['few_fixed'], confirm: true }], lg + ' : levé changé : l’accord porte sur le nouveau calcul');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: calcul, expected_reasons: ['no_second_opinion'], confirm: true }], lg + ' : levé changé : l’accord porte sur le nouveau calcul');
       calcul = leve.computed_at;
 
       await ouvrir('refused');

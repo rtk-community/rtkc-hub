@@ -414,8 +414,8 @@ static void position_retenue_controlee(void)
 	CHECK(f != nullptr);
 	if (!f)
 		return;
-	fprintf(f, "#!/bin/sh\nwhile [ $# -gt 1 ]; do case $1 in --systems) s=$2;; --json) o=$2;; esac; shift; done\n"
-		   "cp \"%s/$s.json\" \"$o\"\n", d);
+	fprintf(f, "#!/bin/sh\ns=$1\nwhile [ $# -gt 1 ]; do case $1 in --systems) s=$2;; --json) o=$2;; --end) m=-1;; --start) m=-2;; "
+		   "esac; shift; done\ncp \"%s/$s$m.json\" \"$o\"\n", d);
 	fclose(f);
 	CHECK(chmod(exe, 0700) == 0);
 	setenv("SURVEY_DIR", d, 1);
@@ -428,12 +428,12 @@ static void position_retenue_controlee(void)
 		int sat_ge, fix_g;
 		double m_g;
 		int sat_g;
-		double adoptee, derniere, retenues, part;
+		double adoptee, derniere, retenues;
 	} CAS[] = {
-	    {9, 0.99, 16, 9, 0.99, 8, 0.99, 0.99, 0.002, 1.0}, /* moyenne loin des deux dernières solutions */
-	    {9, 0.0, 16, 9, 0.3, 8, 0.0, 0.0, 0.3, 1.0},       /* moyennes des deux calculs éloignées */
-	    {4, 0.99, 11, 4, 0.99, 8, 0.0, 0.0, 0.002, 0.0},   /* flottant : dernière solution ; Galileo trop peu suivi */
-	    {5, 0.5, 12, 4, 0.5, 8, 0.5, 0.5, 0.498, 1.0},     /* fixé contre flottant */
+	    {9, 0.99, 16, 9, 0.99, 8, 0.99, 0.99, 0.002}, /* moyenne loin des deux dernières solutions */
+	    {9, 0.0, 16, 9, 0.3, 8, 0.0, 0.0, 0.3},       /* moyennes des deux calculs éloignées */
+	    {4, 0.99, 11, 4, 0.99, 8, 0.0, 0.0, 0.002},   /* flottant : dernière solution */
+	    {5, 0.5, 12, 4, 0.5, 8, 0.5, 0.5, 0.498},     /* fixé contre flottant */
 	};
 	for (size_t i = 0; i < sizeof CAS / sizeof *CAS; i++) {
 		faux_calcul(d, "G,E", CAS[i].fix_ge, 0.0, CAS[i].m_ge, CAS[i].sat_ge);
@@ -445,15 +445,64 @@ static void position_retenue_controlee(void)
 		CHECK(num(json_array_get(arp, 0)) == BX && num(json_array_get(arp, 2)) == BZ + CAS[i].adoptee);
 		CHECK(fabs(norme(r, "check_retained_minus_last_enu") - CAS[i].derniere) < 1e-6);
 		CHECK(fabs(norme(r, "check_retained_enu") - CAS[i].retenues) < 1e-6);
-		CHECK(num(json_object_get(r, "galileo_share")) == CAS[i].part);
+		CHECK(json_object_get(r, "mesures_n") == nullptr);
 		/* Écart des dernières solutions : inchangé, comme dans le Rust. */
 		CHECK(fabs(norme(r, "check_ge_minus_g_enu") - 0.002) < 1e-6);
 		json_decref(r);
 		json_decref(prim);
 	}
+	/* Règle N : les deux moitiés du calcul retenu et les mesures s'ajoutent, sans changer le reste. */
+	snprintf(p, sizeof p, "%s/mesures.json", d);
+	f = fopen(p, "w");
+	CHECK(f != nullptr && fputs("{\"measures\": {\"duree_h\": 24.0, \"part_4gal\": 0.5, \"changement\": false}, "
+				    "\"satellites_without_antenna\": [\"G01\"]}", f) >= 0 && fclose(f) == 0);
+	faux_calcul(d, "G,E", 9, 0.0, 0.0, 16);
+	faux_calcul(d, "G", 9, 0.0, 0.3, 8);
+	faux_calcul(d, "G,E-1", 9, 0.0, 0.0, 16);
+	faux_calcul(d, "G,E-2", 4, 0.1, 0.0, 16);
+	mh_survey_input jn = j;
+	jn.controles = true;
+	jn.antenna = "ESSAIUNE        NONE";
+	jn.antenne_confirmee = MH_LEVE_OUI;
+	jn.voisine = jn.autonome = MH_LEVE_SANS_OBJET;
+	for (int k = 0; k < 2; k++) {
+		json_t *r = nullptr, *prim = nullptr, *sans = nullptr, *prim2 = nullptr;
+		char err[256] = "";
+		CHECK(mh_survey_compute(mh_survey_post_programme, exe, &jn, &prod, &r, &prim, err, sizeof err) == 0);
+		const json_t *n = json_object_get(r, "mesures_n");
+		double plan = num(json_object_get(n, "moities_plan_m")), haut = num(json_object_get(n, "moities_haut_m"));
+		/* Deuxième tour : la seconde moitié ne donne rien. L'écart est inconnu, le levé reste calculé. */
+		CHECK(k ? json_is_null(json_object_get(n, "moities_plan_m")) && json_is_null(json_object_get(n, "moities_haut_m"))
+			: fabs(sqrt(plan * plan + haut * haut) - 0.1) < 1e-6);
+		CHECK(num(json_object_get(n, "duree_h")) == 24 && num(json_object_get(n, "part_4gal")) == 0.5 &&
+		      json_is_false(json_object_get(n, "changement")) && json_is_true(json_object_get(n, "antenne_confirmee")));
+		CHECK(!strcmp(json_string_value(json_object_get(n, "jour")), "2026-306") &&
+		      !strcmp(json_string_value(json_object_get(n, "voisine")), "sans_objet") &&
+		      !strcmp(json_string_value(json_object_get(n, "antenne")), jn.antenna));
+		CHECK(json_array_size(json_object_get(r, "satellites_without_antenna")) == 1);
+		j.antenna = jn.antenna;
+		CHECK(mh_survey_compute(mh_survey_post_programme, exe, &j, &prod, &sans, &prim2, err, sizeof err) == 0);
+		mh_survey_sans_propres(r);
+		mh_survey_sans_propres(sans);
+		CHECK(json_equal(r, sans));
+		json_decref(r);
+		json_decref(sans);
+		json_decref(prim);
+		json_decref(prim2);
+		snprintf(p, sizeof p, "%s/G,E-2.json", d);
+		unlink(p);
+	}
+	/* Sans mesures, le levé n'est pas rendu à moitié : le calcul échoue et le dit. */
+	snprintf(p, sizeof p, "%s/mesures.json", d);
+	unlink(p);
+	json_t *r = nullptr, *prim = nullptr;
+	char err[256] = "";
+	CHECK(mh_survey_compute(mh_survey_post_programme, exe, &jn, &prod, &r, &prim, err, sizeof err) != 0 && r == nullptr && prim == nullptr &&
+	      strstr(err, "calcul des mesures en échec"));
 	unsetenv("SURVEY_DIR");
-	for (int i = 0; i < 2; i++) {
-		snprintf(p, sizeof p, "%s/%s.json", d, i ? "G" : "G,E");
+	static const char *const RESTES[] = {"G", "G,E", "G,E-1"};
+	for (size_t i = 0; i < sizeof RESTES / sizeof *RESTES; i++) {
+		snprintf(p, sizeof p, "%s/%s.json", d, RESTES[i]);
 		unlink(p);
 	}
 	unlink(exe);

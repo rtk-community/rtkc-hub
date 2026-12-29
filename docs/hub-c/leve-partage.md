@@ -8,14 +8,27 @@ au hub, dans `c/rtkc-hub/src/` ; une correction se fait ici, jamais dans la copi
 | `buf`, `text`, `json`, `chrono`, `compat.h`, `mh_common.h` | outils de texte, de JSON et de dates |
 | `ppp_cli`, `ppp_post` | la commande `post` : un calcul PPP sur des fichiers |
 | `leve_outils` | fonctions pures communes au levé et au PPP en direct |
-| `leve_calcul` | jours, familles de produits, décompression, calculs d'un levé, résultat |
+| `leve_calcul` | jours, familles de produits, décompression, calculs d'un levé, résultat ; lecture des fichiers pour la règle N |
+| `leve_controle` | règle N : mesures, écarts, décision ; ni fichier, ni réseau, ni horloge |
+| `leve_controle_raisons.def` | liste fermée des raisons, lue par le C et par Python |
+| `leve_adoption`, `leve_adoption_texte` | codes, valeurs en JSON et en « clé=valeur », textes en français et en anglais |
 
 Elles ne demandent que le port du codec et du moteur (`c_port`), Jansson, zlib et la bibliothèque mathématique. Ni
 PostgreSQL, ni libevent, ni OpenSSL, ni extension de la glibc (`-D_POSIX_C_SOURCE=200809L`).
 
-`mh_survey_compute` reçoit **la fonction qui exécute `post`** : le hub lance un programme à part
+La règle est décrite dans [`adoption-leve.md`](adoption-leve.md). Celui qui appelle dit dans `mh_survey_input` ce que lui
+seul sait : antenne en place, base voisine (N12), position autonome (N13). `MH_LEVE_SANS_OBJET` : la question ne se
+pose pas. Une réponse oubliée vaut « inconnu », donc un refus.
+
+`mh_survey_compute` reçoit **la fonction qui exécute `post` et `mesures`** : le hub lance un programme à part
 (`mh_survey_post_programme`, `src/survey.c`), qui n'hérite de rien ; la Station peut appeler le calcul dans son propre
 processus (`mh_survey_post_direct`). Restent propres au hub : téléchargement, dépôt manuel, recherche des produits.
 
 `make check-leve-partage` (dans `make check`) compile et lie la liste seule, avec gcc et clang, puis vérifie sur des
 mesures simulées que le levé est celui de `mh-ppp survey`, au bit près.
+
+`build/mh-leve-regles` répond à la même règle en ligne de commande, pour les scripts de l'épreuve : `N`, `MESURES`,
+`ECARTS`. La première règle d'adoption (commit b565f496) est gardée dans `tools/regle-h/`, pour la comparaison seulement.
+
+**Satellites sans antenne** (`satellites_without_antenna`) : le calcul les emploie sans correction d'antenne, et un
+avertissement du levé les nomme. Au-delà de deux, la table d'antennes est sans doute trop vieille : la mettre à jour.
