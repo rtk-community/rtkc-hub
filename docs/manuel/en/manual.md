@@ -372,11 +372,14 @@ NRCan), and keeps it to itself.
 
 **Doubtful survey.** The hub judges the survey before adopting it; the detail page gives the reason.
 
-- **Adoption refused**: the two computations differ by more than 5 cm, or the estimated precision is above 5 cm. Run
-  a new survey, preferably 24 h.
-- **To confirm**: difference of more than 1 cm horizontally or 2 cm in height, less than 80% of epochs fixed, no
-  second computation, or a poorer or unknown precision. A second agreement is asked for. If in doubt, run the survey
-  again.
+- **Adoption refused**: the two computations differ by more than 5 cm, the position kept differs by as much from the
+  last solution, or the estimated precision is above 5 cm. Run a new survey, preferably 24 h.
+- **To confirm**: difference of more than 1 cm horizontally or 2 cm in height, less than 80% of epochs fixed, no real
+  second computation (Galileo missing or tracked too little), antenna without a model (height uncertain by several
+  centimetres), or a poorer or unknown precision. A second agreement is asked for. If in doubt, run the survey again.
+
+Your agreement applies to the survey on display. If it has been computed again in the meantime, nothing is adopted: the
+detail page shows the new position and its reasons, to be read before you accept.
 
 A survey made before this rule is judged the same way; if a value is missing, it must be confirmed.
 
