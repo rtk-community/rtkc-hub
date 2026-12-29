@@ -12,7 +12,6 @@
 
 #include <openssl/evp.h>
 
-#include "engine.h"
 #include "fleet.h"
 #include "gnss_codec/gc_geo.h"
 #include "json.h"
@@ -30,6 +29,7 @@
 #include "text.h"
 #include "vbs.h"
 
+#include "engine.h"
 #include "near.h"
 #include "mh_common.h"
 

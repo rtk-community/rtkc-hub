@@ -11,6 +11,9 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
 
 1. repère : une base suivie déclarée en ETRF2000 avec des coordonnées ITRF2020 est corrigée ; l'écart
    d'environ 0,8 m disparaît, la moyenne et la position de l'ancien repère sont effacées aussitôt ;
+   date et vitesse de la position de référence (valeurs inventées) : l'écart noté, celui que juge la
+   surveillance, compare la solution et la position au même instant ; sans date ou sans vitesse, il est
+   celui d'avant, au nombre près ;
 2. antenne, point de référence, hauteur : appliqués au suivi en cours ; un changement sans effet sur le
    calcul (hauteur alors que la référence est à l'ARP, autre écriture du même nom d'antenne) ne le
    relance pas ;
@@ -19,10 +22,7 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
    suivi ; que les corrections manquent ou que le flux soit muet ; résolue par une solution neuve ;
    service redémarré pendant la panne : le délai repart ; aucune alerte ne reste ouverte pour une base
    qui n'est plus suivie ; réglage changé service arrêté : moyennes gardées en base oubliées ;
-5. époque datée 60 s dans le futur : la liaison RTK continue ; un flux entièrement en avance est dit ;
-6. date et vitesse de la position de référence (valeurs inventées) : l'écart noté, celui que juge la
-   surveillance, compare la solution et la position au même instant ; sans date ou sans vitesse, il est
-   celui d'avant, au nombre près.
+5. époque datée 60 s dans le futur : la liaison RTK continue ; un flux entièrement en avance est dit.
 
     tools/base_jetable.sh python3 -I tools/essai_ppp_relance.py --c build/mh-service-san \\
       --hubctl build/mh-hubctl-san --sim build/mh-gnss-sim-san
