@@ -80,10 +80,9 @@ RECEPTEURS = {b'RTKC GNSS-SIM': B('TUlMTElQRURFIEdOU1MtU0lN'), b'RTKC GNSS-SIM W
 
 
 def agent_du_releve(requete):
-    """Requête NTRIP du C, nom du client ramené à celui du relevé figé (octets ou texte)."""
-    if isinstance(requete, str):
-        return requete.replace(*(x.decode() for x in AGENT), 1)
-    return requete.replace(*AGENT, 1)
+    """Requête NTRIP du C, nom du client ramené à celui du relevé figé. Celles que le relevé garde en texte
+    (vbsd) y portent déjà le nom actuel : seuls ses octets, écrits en base64, ont gardé l'ancien."""
+    return requete.replace(*AGENT, 1) if isinstance(requete, bytes) else requete
 
 
 def _crc24q(b):
@@ -161,7 +160,7 @@ def essai():
         assert nom_du_releve({'a': v})['a'] == v, v
     requete = b'GET /M HTTP/1.1\r\nUser-Agent: NTRIP %s\r\n\r\n'
     assert agent_du_releve(requete % b'RtkcHub/0.1.0') == requete % B('TWlsbGlwZWRlSHViLzAuMS4w')
-    assert agent_du_releve((requete % b'RtkcHub/0.1.0').decode()) == (requete % B('TWlsbGlwZWRlSHViLzAuMS4w')).decode()
+    assert agent_du_releve((requete % b'RtkcHub/0.1.0').decode()) == (requete % b'RtkcHub/0.1.0').decode()
     assert agent_du_releve(requete % b'RtkcHub/0.2.0') == requete % b'RtkcHub/0.2.0'
 
     def m1033(recepteur, station=b'\x07'):
