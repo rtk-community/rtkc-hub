@@ -127,7 +127,7 @@ depuis la configuration réelle (`.env`, `station.toml`) et régénérées quand
 | Machine | Ouvert | Depuis |
 | --- | --- | --- |
 | Hub | SSH (port de sshd) ; administration (80) | réseau local déclaré |
-| Hub | HTTPS des stations (8443), caster (2101) | réseau local et tunnel WireGuard (caster : internet seulement si l'installation l'a demandé) |
+| Hub | HTTPS des stations (8443), caster (2101) | réseau local et tunnel WireGuard ; internet seulement si l'installation l'a demandé, comme sur un serveur loué (`PARE_FEU_CASTER_INTERNET=1`, `PARE_FEU_TLS_INTERNET=1` ; 8443 y refuse les comptes hors du tunnel) |
 | Hub | WireGuard (UDP 51820) | partout (c'est son rôle) |
 | Station | SSH, interface (8080), sorties locales configurées (5016…), relais du récepteur (8091), SNMP s'il est réglé | réseau local déclaré (l'interface aussi par le tunnel du hub) |
 
@@ -227,6 +227,11 @@ demande arrive **tout de suite**, sans recharger : pastille avec le nombre de de
 « Bases » et « Appairages » dans le menu, bandeau en haut de toutes les pages. **Bases ›
 Appairages › Demandes** montre la fiche de chaque demande : nom de la Station, récepteurs,
 position approchée, adresse, logiciel et nom de base proposé.
+
+L'adresse à taper dans la Station est affichée dans **Bases › Appairages** (« Adresse à donner aux
+Stations »). Avec une Station 1.0.0-rc.2 ou plus ancienne, si le port affiché n'est pas 8443, tapez
+cette adresse avec `https://` devant (par exemple `https://192.0.2.10:9443`). Sinon, la Station
+affiche qu'aucun Hub ne répond.
 
 - Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
   utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station

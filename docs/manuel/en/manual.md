@@ -128,7 +128,7 @@ real configuration (`.env`, `station.toml`) and regenerated when it changes.
 | Machine | Open | From |
 | --- | --- | --- |
 | Hub | SSH (sshd port); administration (80) | declared local network |
-| Hub | station HTTPS (8443), caster (2101) | local network and WireGuard tunnel (caster: internet only if the installation asked for it) |
+| Hub | station HTTPS (8443), caster (2101) | local network and WireGuard tunnel; internet only if the installation asked for it, as on a rented server (`PARE_FEU_CASTER_INTERNET=1`, `PARE_FEU_TLS_INTERNET=1`; 8443 then refuses accounts outside the tunnel) |
 | Hub | WireGuard (UDP 51820) | anywhere (that is its job) |
 | Station | SSH, interface (8080), configured local outputs (5016…), receiver relay (8091), SNMP if set | declared local network (the interface also through the hub tunnel) |
 
@@ -226,6 +226,11 @@ request arrives **right away**, without reloading: a badge with the number of re
 “Bases” and “Pairing requests” in the menu, and a banner at the top of every page. **Bases ›
 Pairing requests › Requests** shows the Station name, receivers, approximate position,
 address, software and proposed base name.
+
+The address to type in the Station is shown in **Bases › Pairing requests** (“Address to give
+Stations”). With a Station 1.0.0-rc.2 or older, if the port shown is not 8443, type this address
+with `https://` in front (for example `https://192.0.2.10:9443`). Otherwise the Station says
+that no Hub is responding.
 
 - Check each base name before selecting **Accept**. If another Station uses the name,
   the Hub shows the available name it proposes. If this Station’s base is archived
