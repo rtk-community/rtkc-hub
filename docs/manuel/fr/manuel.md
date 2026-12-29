@@ -228,6 +228,11 @@ demande arrive **tout de suite**, sans recharger : pastille avec le nombre de de
 Appairages › Demandes** montre la fiche de chaque demande : nom de la Station, récepteurs,
 position approchée, adresse, logiciel et nom de base proposé.
 
+L'adresse à taper dans la Station est affichée dans **Bases › Appairages** (« Adresse à donner aux
+Stations »). Avec une Station 1.0.0-rc.2 ou plus ancienne, si le port affiché n'est pas 8443, tapez
+cette adresse avec `https://` devant (par exemple `https://192.0.2.10:9443`). Sinon, la Station
+affiche qu'aucun Hub ne répond.
+
 - Avant de cliquer sur **Accepter**, vérifiez le nom de chaque base. Si une autre Station
   utilise déjà le nom, le Hub affiche le nom libre proposé. Pour une base de cette Station
   qui est archivée ou en quarantaine, suivez le lien vers la fiche et réactivez-la avant
