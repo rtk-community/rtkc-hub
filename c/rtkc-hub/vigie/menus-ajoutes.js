@@ -6,6 +6,8 @@
 //   Alertes › Seuils et escalade (alertes-seuils.html) ;
 //   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier) ;
 //   Réseau › Météo et ionosphère (meteo.html), en dernier.
+// Un sous-onglet retiré : Bases › Decipede, sauf si le hub le propose (champ « decipede » de /api/v1/me :
+// HUB_DECIPEDE=on, ou jeton de réseau déjà créé).
 // La coquille lit les sous-onglets dans VIGIE_GABARITS à chaque rendu (gabarits.js, produit par
 // tools/vigie_gabarits.py, ne se modifie pas à la main). vigie.mk intègre les ajouts à pages.js.
 // Les pages Rovers et Bases ont aussi une balise pour ce fichier. Ne rien installer deux fois.
@@ -29,7 +31,15 @@ var VigieMenus = (function () {
       });
     });
   });
-  var groupes = {}, equipe = false;
+  var groupes = {}, equipe = false, bases = {};
+  function menuBases(me) {
+    ["fr", "en"].forEach(function (lg) {
+      var s = VIGIE_GABARITS[lg].sous["bases.html"];
+      if (!s || !Array.isArray(s.liens)) { return; }
+      bases[lg] = bases[lg] || s.liens;
+      s.liens = bases[lg].filter(function (l) { return l[0] !== "decipede.html" || !!(me && me.decipede); });
+    });
+  }
   function famille(lg, page) {
     return (groupes[lg] || []).find(function (f) {
       return f.page === page || f.liens.some(function (l) { return l[0] === page; });
@@ -37,6 +47,7 @@ var VigieMenus = (function () {
   }
   function reseau(me) {
     equipe = !!me && (me.role === "admin" || me.role === "operator");
+    menuBases(me);
     ["fr", "en"].forEach(function (lg) {
       var s = VIGIE_GABARITS[lg].sous["caster.html"], en = lg === "en";
       if (!s) { return; }

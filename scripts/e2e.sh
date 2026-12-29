@@ -154,6 +154,7 @@ export ROVER_TRACK_HOURS=24
 export HUB_ARCHIVE_DIR="$W/archive" HUB_ARCHIVE_DAYS=2
 export HUB_UPDATES_DIR="$W/updates"
 export HUB_RECEIVER_FIRMWARE=on  # fermé par défaut ; le bloc du contrat 18 l'exerce
+export HUB_DECIPEDE=on  # éteint par défaut ; le bloc du contrat 16 crée un jeton de réseau
 # Ginan (mode réseau) : configuration écrite par gnss-ssr, régénérée toutes les 5 s pour l'essai.
 export HUB_GINAN_DIR="$W/ginan" HUB_GINAN_INTERVAL_S=5
 # Caster SSR en TLS (IGS RTS, BKG… : NTRIP chiffré sur 443) : AC d'essai ajoutée aux autorités

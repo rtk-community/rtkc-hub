@@ -806,7 +806,7 @@ def groupe_boutons(binaire, base_url, racine, sauvegarde_seule=False):
         verifier(code == 0, f'chaque bouton relié à sa propre action (S.relier) dans Chromium (code {code})')
     hub_groupe(binaire, base_url, racine, 'boutons', {'HOST_AGENT_TOKEN': JETON_AGENT, 'MH_MAINTENANCE_DIR': str(racine / 'maintenance-boutons'),
                                                       'MH_BASCULE_DIR': str(racine / 'bascule-boutons'),
-                                                      'HUB_DECIPEDE_DIR': str(racine / 'decipede-boutons'),
+                                                      'HUB_DECIPEDE': 'on', 'HUB_DECIPEDE_DIR': str(racine / 'decipede-boutons'),
                                                       'HUB_HOST_DIR': str(racine / 'host-boutons'),
                                                       'HUB_UPDATES_DIR': str(racine / 'updates-boutons'),
                                                       'HUB_PUBLIC_CASTER_HOST': 'caster.essai.invalid', 'HUB_PUBLIC_CASTER_PORT': '2101'}, etapes)
@@ -836,7 +836,7 @@ INSERT INTO decipede_served (mountpoint, hardware_id, served_at, reference_gener
 """)
         code = node('test-hub-vigie-decipede.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'page « Decipede » dans Chromium (code {code})')
-    hub_groupe(binaire, base_url, racine, 'decipede', {'HUB_DECIPEDE_DIR': str(dossier), 'HUB_PUBLIC_CASTER_HOST': 'caster.essai.invalid',
+    hub_groupe(binaire, base_url, racine, 'decipede', {'HUB_DECIPEDE': 'on', 'HUB_DECIPEDE_DIR': str(dossier), 'HUB_PUBLIC_CASTER_HOST': 'caster.essai.invalid',
                                                        'HUB_PUBLIC_CASTER_PORT': '2101'}, etapes)
 
 
