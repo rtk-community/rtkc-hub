@@ -59,11 +59,13 @@ def parcours(sql, appel, racine, port):
     journal = "SELECT count(*) FROM moderation_log WHERE action='near_settings' AND target='NEAR'"
     put({"enabled": True, "alert_km": 50, "hysteresis_m": 500})
     assert sql(journal) == "0"
-    sql("INSERT INTO bases(mountpoint,origin,state) VALUES ('TEST1','local','validation'),('TEST2','local','active');"
-        "INSERT INTO base_near(mountpoint,excluded,excluded_at) VALUES ('TEST2',true,now())")
+    sql("INSERT INTO bases(mountpoint,origin,state) VALUES ('TEST1','local','validation'),('TEST2','local','active'),('TEST3','local','active');"
+        "INSERT INTO base_near(mountpoint,excluded,excluded_at,reason) VALUES ('TEST2',true,now(),NULL),"
+        "('TEST3',true,now(),'mise en service automatique, position à contrôler')")
     for distances, attendu in [([],None), ([3],3), ([3,4],3.5), ([5,3,4],4)]:
         releve = {"state":"ok", "mountpoints":[{"type":"near","name":"NEAR","in_sourcetable":True}],
                   "bases":[{"mountpoint":"TEST1","near_candidate":True},{"mountpoint":"TEST2","near_candidate":False},
+                            {"mountpoint":"TEST3","near_candidate":False},
                             {"mountpoint":"INVISIBLE","exclusion":"ssr"}],
                   "rovers":[{"mountpoint":"NEAR","served_by":"base","distance_km":n,"user":"invisible","lat":45}
                             for n in distances] + [{"mountpoint":"NEAR4","served_by":"base","distance_km":9}]}
@@ -73,8 +75,8 @@ def parcours(sql, appel, racine, port):
         assert 'invisible' not in json.dumps(v) and '"lat"' not in json.dumps(v)
         assert v["rovers"] == {"connected":len(distances),"served":len(distances),"median_km":attendu}, v
         b = v["bases"]
-        assert b["total"] == 2 == b["offered"] + sum(b["outside"].values())
-        assert b["offered_to_validate"] == b["outside"]["removed"] == 1
+        assert b["total"] == 3 == b["offered"] + sum(b["outside"].values())
+        assert b["offered_to_validate"] == b["outside"]["removed"] == b["outside"]["pending"] == 1
     sql("UPDATE settings SET updated_at=now()-interval '31 seconds' WHERE key='caster:virtual'")
     assert lire()["cause"] == "stale" and lire()["rovers"] is None
     sql("UPDATE bases SET lat=45,lon=3,last_seen_at=now(),country='FRA' WHERE mountpoint='TEST1'")

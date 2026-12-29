@@ -311,13 +311,19 @@ var VB = (function () {
     var q = jjmm(b.dernier_score_at || (page && typeof b.dernier_score !== "number" ? b.last_qc_at : null));
     return { court: esc(t.court), detail: esc(parts.join(" · ")), dernier: n !== null && q ? esc(t.dernier(nb(n, 0, lg), q)) : null };
   }
+  // Refus dont le hub donne la cause (« code ») : en français, son message est montré tel quel.
+  var REFUS_EN = {
+    position_far: "this position is more than 500 m from the one the base sends (RTCM message 1005 or 1006). Check the latitude and longitude, or set the position in the Station; a hub operator can save another position.",
+    position_incomplete: "latitude and longitude go together: give both.",
+    position_invalid: "position outside the globe: latitude from -90 to 90 degrees, longitude from -180 to 180."
+  };
   // Message d'erreur du hub, sans le détail technique.
   function refus(e, lg) {
     if (e instanceof Vigie.Muet) {
       return lg === "en" ? "The hub or its caster did not answer" + (e.statut ? " (HTTP " + e.statut + ")" : "") + ". Try again."
         : "Le hub ou son caster n’a pas répondu" + (e.statut ? " (HTTP " + e.statut + ")" : "") + ". Réessayez.";
     }
-    var m = e && e.message ? e.message : String(e);
+    var m = lg === "en" && e && Object.hasOwn(REFUS_EN, e.code) ? REFUS_EN[e.code] : e && e.message ? e.message : String(e);
     return (lg === "en" ? "The hub refused: " : "Le hub a refusé : ") + m;
   }
   // Fichier enregistré sur l'appareil (export), sans adresse extérieure.

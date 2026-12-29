@@ -293,14 +293,17 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 		goto out;
 	}
 	{
-		const char *v[5] = {mp, vs, conf, summary, ev.data};
-		static const unsigned T[5] = {0, 0, 701, 0, 0};
+		/* Propre au hub C : un flux régulier est « ok » sans aucune position. Quand des positions l'appuient,
+		 * `since` part des premières (ou de la reprise du suivi) : NEAR y compte son heure (near_poller.c). */
+		bool appuye = verdict == MH_V_OK && e->ppp_n >= MH_NEAR_SOLUTIONS_MIN;
+		const char *v[6] = {mp, vs, conf, summary, ev.data, appuye ? "t" : "f"};
+		static const unsigned T[6] = {0, 0, 701, 0, 0, 16};
 		if (done(mh_qt(db,
-			       "INSERT INTO base_watch (mountpoint, verdict, confidence, summary, evidence, since, updated_at)\n"
+			       "INSERT INTO base_watch AS w (mountpoint, verdict, confidence, summary, evidence, since, updated_at)\n"
 			       "         VALUES ($1, $2, $3, $4, $5, now(), now())\n"
 			       "         ON CONFLICT (mountpoint) DO UPDATE SET verdict = $2, confidence = $3, summary = $4, evidence = $5, updated_at = now(),\n"
-			       "           since = CASE WHEN base_watch.verdict = $2 THEN base_watch.since ELSE now() END",
-			       5, v, nullptr, T),
+			       "           since = CASE WHEN w.verdict = $2 AND (NOT $6 OR " MH_NEAR_SQL_APPUYE ") THEN w.since ELSE now() END",
+			       6, v, nullptr, T),
 			 err, el) != 0)
 			goto out;
 	}

@@ -65,6 +65,99 @@ def nom_du_releve(fichiers):
     return r
 
 
+def entrees_du_releve(dossiers):
+    """Au rejeu du gel, les fichiers d'un jeu simulé redeviennent ceux que le Rust a reçus, au nom du logiciel
+    près : la clé d'un cas couvre tous les octets de ses entrées."""
+    fichiers = {f: f.read_bytes() for d in dossiers for f in (Path(d) / n for n in ('sim.obs', 'sim.nav', 'sim.sp3', 'sim.clk'))}
+    for f, v in nom_du_releve(fichiers).items():
+        if v != fichiers[f]:
+            f.write_bytes(v)
+
+
+# Nom du client NTRIP et du récepteur simulé (message 1033) : nom écrit par le C, nom du relevé.
+AGENT = (b'\r\nUser-Agent: NTRIP RtkcHub/0.1.0\r\n', b'\r\nUser-Agent: ' + B('TlRSSVAgTWlsbGlwZWRlSHViLzAuMS4w') + b'\r\n')
+RECEPTEURS = {b'RTKC GNSS-SIM': B('TUlMTElQRURFIEdOU1MtU0lN'), b'RTKC GNSS-SIM WORLD': B('TUlMTElQRURFIEdOU1MtU0lNIFdPUkxE')}
+
+
+def agent_du_releve(requete):
+    """Requête NTRIP du C, nom du client ramené à celui du relevé figé. Celles que le relevé garde en texte
+    (vbsd) y portent déjà le nom actuel : seuls ses octets, écrits en base64, ont gardé l'ancien."""
+    return requete.replace(*AGENT, 1) if isinstance(requete, bytes) else requete
+
+
+# Point de montage proposé d'office pour la sortie SSR combinée : les scénarios le tirent parmi d'autres. Au
+# rejeu, ils reprennent celui du relevé ; le C le reçoit et le rend comme toute autre valeur.
+SORTIE_DU_RELEVE = 'SSRA00HUB0'
+
+# Nom du client NTRIP du service SSR, champ de ssr_calc : (nom écrit par le C, nom du relevé).
+AGENT_SSR = (b'NTRIP RtkcHub-internal/0.1.0', b'NTRIP ' + B('TWlsbGlwZWRlSHViLWludGVybmFsLzAuMS4w'))
+
+
+def calcul_du_releve(reponse):
+    """Réponse du C à ssr_calc (« ok » puis des champs) : le 9e champ, nom du client, ramené à celui du relevé."""
+    mots = reponse.split(' ')
+    if mots[0] == 'ok' and len(mots) > 9 and mots[9] == AGENT_SSR[0].hex():
+        mots[9] = AGENT_SSR[1].hex()
+    return ' '.join(mots)
+
+
+# Fichiers de Ginan écrits par le C : première ligne de chacun, et étiquette commune des stations.
+GINAN_TITRES = {
+    'stations.yaml': ' (gnss-ssr) — ne pas modifier : réécrit quand les bases ou les\n',
+    'secret.yaml': ' — secret : compte de la source Ginan sur le caster du hub.\n'}
+GINAN_NOMS = ('Hub de RTK Community'.encode(), B('TWlsbGlww6hkZSBIdWI='))
+GINAN_ETIQUETTE = (b'\n    aliases: [RTKC]\n', b'\n    aliases: [' + B('TUlMTElQRURF') + b']\n')
+
+
+def ginan_du_releve(chemin, contenu):
+    """Fichier de Ginan du C : nom du logiciel de la première ligne et étiquette des stations ramenés à ceux du
+    relevé figé. Tout le reste, et tout autre fichier, passe tel quel."""
+    nom = chemin.rsplit('/', 1)[-1]
+    if contenu is None or nom not in GINAN_TITRES:
+        return contenu
+    c, r = ('# Généré par le '.encode() + n + GINAN_TITRES[nom].encode() for n in GINAN_NOMS)
+    if not contenu.startswith(c):
+        return contenu
+    contenu = r + contenu[len(c):]
+    return contenu.replace(*GINAN_ETIQUETTE) if nom == 'stations.yaml' else contenu
+
+
+def _crc24q(b):
+    crc = 0
+    for x in b:
+        crc ^= x << 16
+        for _ in range(8):
+            crc = (crc << 1) ^ (0x1864CFB if crc & 0x800000 else 0)
+    return crc.to_bytes(3, 'big')
+
+
+def rtcm_du_releve(flux):
+    """Flux RTCM du C : dans un message 1033 entier et juste, le nom du récepteur simulé est ramené à celui
+    du relevé (longueurs et contrôle refaits). Tout le reste passe tel quel."""
+    out, i = b'', 0
+    while i < len(flux):
+        n = int.from_bytes(flux[i + 1:i + 3], 'big')
+        t = flux[i:i + n + 6]
+        if flux[i] != 0xD3 or n > 1023 or len(t) != n + 6 or _crc24q(t[:-3]) != t[-3:]:
+            return out + flux[i:]
+        p = t[3:-3]
+        i += len(t)
+        if p[:1] == b'\x40' and len(p) > 4 and p[1] >> 4 == 9:   # 1033 sur 12 bits
+            champs, k = [], 3                                    # antenne (et sa pose), série, récepteur, version, série
+            for apres in (1, 0, 0, 0, 0):
+                fin = k + 1 + p[k] if k < len(p) else len(p) + 1
+                champs.append((k, fin))
+                k = fin + apres
+            debut, fin = champs[2]
+            if k == len(p) and p[debut + 1:fin] in RECEPTEURS:
+                nom = RECEPTEURS[p[debut + 1:fin]]
+                p = p[:debut] + bytes([len(nom)]) + nom + p[fin:]
+                t = b'\xd3' + len(p).to_bytes(2, 'big') + p
+                t += _crc24q(t)
+        out += t
+    return out
+
+
 def heure_trame(nav):
     """UTC depuis dimanche en C, heure de Moscou dans la référence historique."""
     lignes = nav.splitlines(keepends=True)
@@ -102,6 +195,36 @@ def essai():
     for v in (b'autre'.ljust(40) + pgm, b'rtkc-hub'.ljust(60) + b'COMMENT', b'rtkc-hub', b'<dossier>',
               b'rtkc-hub 9.9.9'.ljust(40) + pgm, b'Hub de RTK Community'.ljust(60) + b'OBSERVER / AGENCY'):
         assert nom_du_releve({'a': v})['a'] == v, v
+    requete = b'GET /M HTTP/1.1\r\nUser-Agent: NTRIP %s\r\n\r\n'
+    assert agent_du_releve(requete % b'RtkcHub/0.1.0') == requete % B('TWlsbGlwZWRlSHViLzAuMS4w')
+    assert agent_du_releve((requete % b'RtkcHub/0.1.0').decode()) == (requete % b'RtkcHub/0.1.0').decode()
+    assert agent_du_releve(requete % b'RtkcHub/0.2.0') == requete % b'RtkcHub/0.2.0'
+
+    calcul = 'ok ~ 0 2330 ~ 61 443 ~ ~ %s 0 ~'
+    c, r = (x.hex() for x in AGENT_SSR)
+    assert calcul_du_releve(calcul % c) == calcul % r
+    for v in (calcul % b'NTRIP RtkcHub-internal/0.2.0'.hex(), f'ok ~ 0 2330 ~ {c} 443 ~ ~ 61 0 ~', f'err {c}', 'ok', 'skip'):
+        assert calcul_du_releve(v) == v, v
+
+    def yaml(k, nom, etiquette=b'RTKC'):
+        return '# Généré par le '.encode() + k + GINAN_TITRES[nom].encode() + b'x:\n    aliases: [' + etiquette + b']\n    y: 1\n'
+    c, r = GINAN_NOMS
+    for nom, etiquette in (('stations.yaml', B('TUlMTElQRURF')), ('secret.yaml', b'RTKC')):
+        assert ginan_du_releve('neuf/ginan/' + nom, yaml(c, nom)) == yaml(r, nom, etiquette)
+        for v in (yaml(b'Hub', nom), b'\n' + yaml(c, nom), b'', None):
+            assert ginan_du_releve(nom, v) == v, v
+    assert ginan_du_releve('stations.yaml', yaml(c, 'stations.yaml', b'RTKC2')) == yaml(r, 'stations.yaml', b'RTKC2')
+    assert ginan_du_releve('autre.yaml', yaml(c, 'stations.yaml')) == yaml(c, 'stations.yaml')
+
+    def m1033(recepteur, station=b'\x07'):
+        p = b'\x40\x90' + station + b'\x06SIMANT\x00\x00' + bytes([len(recepteur)]) + recepteur + b'\x050.1.0\x00'
+        t = b'\xd3' + len(p).to_bytes(2, 'big') + p
+        return t + _crc24q(t)
+    autre = b'\xd3\x00\x02\x3e\xd0' + _crc24q(b'\xd3\x00\x02\x3e\xd0')
+    for c, r in RECEPTEURS.items():
+        assert rtcm_du_releve(autre + m1033(c) + autre) == autre + m1033(r) + autre
+    for v in (m1033(b'RTKC GNSS-SIM 2'), m1033(b'RTKC GNSS-SIM')[:-1] + b'x', m1033(b'RTKC GNSS-SIM')[:-4], b'texte', b'', autre * 3):
+        assert rtcm_du_releve(v) == v, v
 
 
 class Banc:

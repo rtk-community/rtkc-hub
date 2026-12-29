@@ -25,6 +25,7 @@
 #include "garde.h"
 #include "json.h"
 #include "log.h"
+#include "near.h"
 #include "outils_routes.h"
 #include "routes.h"
 #include "routes_bases.h"
@@ -1920,8 +1921,11 @@ void mh_h_pairing_list(mh_ctx *c)
 	}
 	PQclear(demandes);
 	json_t *service = mh_json_cell(c, mh_q(db,
-		"SELECT coalesce(json_agg(b.mountpoint ORDER BY b.mountpoint),'[]'::json)"
-		" FROM bases b JOIN (SELECT DISTINCT target FROM moderation_log WHERE action='base_service'"
+		/* near_pending : pas encore données par NEAR, position à contrôler (near.h). */
+		"SELECT json_build_object('in_service',coalesce(json_agg(b.mountpoint ORDER BY b.mountpoint),'[]'::json),"
+		"'near_pending',coalesce(json_agg(b.mountpoint ORDER BY b.mountpoint) FILTER (WHERE n.mountpoint IS NOT NULL),'[]'::json))"
+		" FROM bases b LEFT JOIN base_near n ON n.mountpoint=b.mountpoint AND n.excluded AND n.reason IN " MH_NEAR_SQL_ATTENTES
+		" JOIN (SELECT DISTINCT target FROM moderation_log WHERE action='base_service'"
 		" AND at>now()-interval '1 day') a ON a.target=b.mountpoint WHERE b.state IN ('active','degraded')"
 		" AND b.updated_at>now()-interval '1 day'", 0, nullptr, nullptr));
 	if (!service) {
@@ -1932,10 +1936,12 @@ void mh_h_pairing_list(mh_ctx *c)
 	}
 	char *adresse = c->app->cfg.tls_bind ? mh_station_base_url(&c->app->cfg) : nullptr;
 	mh_resp_json(c, 200,
-		     json_pack("{s:o, s:[s, s, s, s, s], s:b, s:s?, s:o, s:o, s:b}", "requests", v, "default_scopes", DEFAULT_SCOPES[0],
+		     json_pack("{s:o, s:[s, s, s, s, s], s:b, s:s?, s:o, s:O, s:O, s:b}", "requests", v, "default_scopes", DEFAULT_SCOPES[0],
 			       DEFAULT_SCOPES[1], DEFAULT_SCOPES[2], DEFAULT_SCOPES[3], DEFAULT_SCOPES[4], "auto_enabled",
 			       p.enabled, "station_url", adresse, "observations", observations,
-			       "in_service", service, "rover_access", mh_near_acces_rovers(&c->app->cfg)));
+			       "in_service", json_object_get(service, "in_service"), "near_pending",
+			       json_object_get(service, "near_pending"), "rover_access", mh_near_acces_rovers(&c->app->cfg)));
+	json_decref(service);
 	free(adresse);
 	policy_free(&p);
 done:

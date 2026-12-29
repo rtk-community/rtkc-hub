@@ -126,8 +126,8 @@ construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
      un agent du 7/11). Les règles sont d'abord posées **pour 3 minutes** : ouvrir alors une
      **nouvelle** session SSH, sans fermer la première, et répondre « o ». Sans confirmation
      (ou sans terminal), elles sont retirées et le service n'est pas activé. Les ports publiés
-     par Docker — caster (2101), back-office (`HUB_HTTP_PORT`, `HUB_TLS_PORT`) — passent par la
-     chaîne FORWARD de Docker et restent ouverts ; ne pas publier d'autre port ;
+     par Docker sont filtrés aussi : le caster (2101, `PARE_FEU_CASTER_INTERNET=1`) et l'HTTPS des
+     Stations (8443, `PARE_FEU_TLS_INTERNET=1`) sont ouverts à internet, l'administration jamais ;
    - SSH par clé seulement avec `--ssh-cles-seules`, **si une clé est déjà déposée** (sinon un
      avertissement, pour ne pas s'enfermer dehors) ; à faire une fois le pare-feu confirmé ;
    - ni chien de garde matériel ni swap (machine virtuelle), adresse publique pour WireGuard ;
@@ -136,9 +136,13 @@ construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
      ses ports en contournant le pare-feu de l'hôte : sans cela, la page de connexion serait
      ouverte sur internet en HTTP). Accès par un tunnel SSH (`ssh -L 8080:127.0.0.1:8080
      serveur`, puis `http://127.0.0.1:8080/`), ou par WireGuard. Le port 8443 (HTTPS des stations)
-     reste publié, mais `HUB_TLS_ADMIN=vpn` y refuse la connexion des comptes et toute route
-     d'administration hors du tunnel WireGuard et de la boucle locale (403) : depuis internet,
-     seules les stations, les Decipede et les routes publiques y répondent ;
+     reste ouvert, mais `HUB_TLS_ADMIN=vpn` y refuse la connexion des comptes, `/metrics` et toute
+     route d'administration hors du tunnel WireGuard et de la boucle locale (403) : depuis internet,
+     seules les stations, les Decipede et les routes publiques y répondent. Le pare-feu ne l'ouvre
+     à internet que si ces deux réglages sont dans `.env`, sans voir ce que le hub en marche a lu : à la
+     main, ajouter `HUB_TLS_ADMIN=vpn`, lancer `docker compose up -d backoffice`, puis seulement ajouter
+     `PARE_FEU_TLS_INTERNET=1` et relancer le pare-feu ; pour le garder fermé (Stations par le
+     tunnel seulement), mettre `PARE_FEU_TLS_INTERNET=0` ;
    - `--nom-ntrip=NOM --nom-api=NOM --courriel-acme=ADRESSE` : **frontal public** (contrat des
      rovers R12, profil compose `public`, `deploy/frontal/`). Prérequis : deux noms DNS (par
      exemple `caster.exemple.fr` et `api.exemple.fr`) qui pointent déjà sur le serveur.

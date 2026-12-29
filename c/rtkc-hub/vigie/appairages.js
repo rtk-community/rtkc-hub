@@ -451,7 +451,10 @@
         S.bouton(x.refuser, { act: "archiver", donnee: mp })));
     });
     (pr.in_service || []).forEach(function (mp) {
+      var attend = (pr.near_pending || []).indexOf(mp) >= 0;
       html += S.panneau("c12", "lien", esc(mp), fr ? "En service" : "In service",
+        (attend ? texte((fr ? "Pas encore dans NEAR : position à contrôler. On peut la demander par son nom. " : "Not in NEAR yet: position to be checked. It can be requested by name. ") +
+          '<a href="base.html?mp=' + encodeURIComponent(mp) + '">' + (fr ? "Contrôler" : "Check") + "</a>") : "") +
         S.bouton(fr ? "Suspendre" : "Suspend", { act: "suspendre", donnee: mp }));
     });
     return html;

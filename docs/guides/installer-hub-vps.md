@@ -124,8 +124,15 @@ que sur la machine elle-même (`127.0.0.1:8080`). Pour l'ouvrir, passez par un t
 3. Connectez-vous avec `admin` et le mot de passe de l'étape 5.
 4. Activez la **double authentification** de votre compte (menu Comptes).
 
-Le port 8443 reste ouvert pour les Stations, mais il refuse toute connexion de compte qui ne vient
-pas du tunnel WireGuard.
+Le port 8443 reste ouvert à internet pour les Stations, mais il refuse toute connexion de compte qui
+ne vient pas du tunnel WireGuard.
+
+Hub installé avant cette version : le pare-feu fermait ce port malgré l'annonce de l'installateur, et
+une Station distante ne pouvait pas demander son appairage. Relancez `sudo ./deploy/install.sh --vps`,
+ou vérifiez que `.env` contient `HUB_TLS_ADMIN=vpn` (sinon ajoutez-le, puis lancez
+`docker compose up -d backoffice`), ajoutez ensuite `PARE_FEU_TLS_INTERNET=1`, et lancez dans le dossier du
+hub `sudo python3 deploy/pare-feu/rtkc-pare-feu installer` (la mise à jour du hub ne remplace pas l'outil
+déjà installé).
 
 Mot de passe perdu : sur le serveur, dans le dossier du hub,
 `docker compose exec backoffice hubctl reset-password admin`.
@@ -143,10 +150,11 @@ console web. Autorisez en entrée :
 | TCP 22 | SSH | de préférence vos seules adresses |
 | TCP 443 et TCP 80 | rovers en HTTPS et certificat (seulement avec l'étape 8) | partout |
 | TCP 2101 | NTRIP en clair (bases et rovers) | partout, si vous le voulez |
+| TCP 8443 | HTTPS des Stations : appairage, réglages, télémétrie | partout |
 | UDP 51820 | tunnel WireGuard des Stations | partout |
 
-Tout le reste reste fermé. Sur un serveur loué, le script ouvre SSH de partout et le caster
-(2101) à internet dans le pare-feu de la machine.
+Tout le reste reste fermé. Sur un serveur loué, le script ouvre SSH de partout, le caster (2101) et
+l'HTTPS des Stations (8443) à internet dans le pare-feu de la machine.
 
 Source : `docs/exploitation/mise-en-service-casters-publics.md` § 3.a,
 `deploy/pare-feu/rtkc-pare-feu` (règles du hub), `deploy/install.sh` (étape 4 ter).

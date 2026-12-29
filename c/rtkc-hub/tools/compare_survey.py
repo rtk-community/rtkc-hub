@@ -51,7 +51,7 @@ ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
 from compare_gnss import gz_fixe  # noqa: E402
-from compare_gnss_sim import nom_du_releve  # noqa: E402
+from compare_gnss_sim import entrees_du_releve  # noqa: E402
 from rust_fige import Gel, ProgFige, cle_cas, forme, sans_racine  # noqa: E402
 
 PORT = 18573
@@ -226,10 +226,7 @@ def jeux(banc, sim, rnd, n_jeux):
             # Au rejeu, redonner au C les mêmes entrées qu’au témoin, jusqu’au
             # nom du logiciel dans les en-têtes RINEX et SP3 du simulateur.
             # La clé couvre tous les octets des entrées. Les sorties restent intactes.
-            fichiers = {j / nom: (j / nom).read_bytes() for nom in ('sim.obs', 'sim.nav', 'sim.sp3', 'sim.clk')}
-            for fichier, contenu in nom_du_releve(fichiers).items():
-                if contenu != fichiers[fichier]:
-                    fichier.write_bytes(contenu)
+            entrees_du_releve([j])
         atx = antex(banc.racine / f'atx{k}', rnd)
         fblq = blq(banc.racine, rnd)
         for a in variantes_post(rnd, j, fblq)[:10]:
