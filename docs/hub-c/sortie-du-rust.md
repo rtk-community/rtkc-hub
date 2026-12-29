@@ -103,7 +103,7 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
 | `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | tâche « Chaînes complètes » (dimanche) |
 | `verif-integration` | 33 essais d'intégration du Rust rejoués contre le C | non | **jeu absent de cette copie** (voir « À faire ») | à la main |
-| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** ; 8 réponses de `valgrind-survey` sont celles du C (LISEZ-MOI du jeu) | à la main (`make valgrind`) |
+| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** | à la main (`make valgrind`) |
 | `compare` (9 outils : jetons, MFA, courriel, JSON, caster, rovers, mises à jour, rapports, surveillance) | au bit près contre `oracle/` | oui | non | à la main |
 | `compare-qc`, `compare-qc-service` | contrôle qualité | oui | non | à la main |
 | `compare-transform` | relais transformateur | oui | **oui : `compare-transform-fige`** (même nombre de cas) | à la main ; le figé dans `make check` |
@@ -305,7 +305,8 @@ Repris des fichiers du dépôt (Makefile, outils, `instantane-parite.md`) :
   `c/rtkc-hub/migrations`.
 - **Étape 5** : le banc rejoue la référence figée, hub C seul (`make banc`). **5 bis** : réponse
   du C gardée quand le caster ne se recharge pas (décision du 16/12/2026, `banc/ecarts_c.json`).
-- **Étape 6** : côté Rust figé avec ses effets (`tools/rust_fige.py`, `make oracle-effets-figer`).
+- **Étape 6** : côté Rust figé avec ses effets (`tools/rust_fige.py`, `make oracle-effets-figer`). Depuis, 8 réponses de
+  `valgrind-survey` sont celles du C (raison et liste : LISEZ-MOI du jeu `oracle-effets`).
 - **Étape 7** : plus aucune ligne de `make valgrind` sautée : toutes rejouent le gel.
 - **Étape 1 bis (ce document, 22/12/2026)** : inventaire, mesure, garde `sans-rust-check`,
   `compare-transform` et `compare-gnss` figés.

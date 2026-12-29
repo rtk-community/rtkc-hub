@@ -278,8 +278,8 @@ def jeux(banc, sim, rnd, n_jeux):
                 a += ['--inconnue']
             erreurs = banc.lancer(a, env, ['leve.json'], prep)
             if "n'a l'antenne d'aucun satellite" in erreurs.decode() and '--sp3' in a:
-                # Le jeu 0 dure une heure ; les suivants, tirés (oracle vivant), parfois une demi-heure.
-                leve_table_complete(banc, a, env, j, banc.racine / f'complete{k}-{v}', 0.5 if k else 0.06)
+                # Jeu enregistré : une heure, position connue à 5 cm. Jeux tirés : parfois une demi-heure sans biais.
+                leve_table_complete(banc, a, env, j, banc.racine / f'complete{k}-{v}', 0.06 if banc.gel else 0.5)
         # RTCM : --start et --end obligatoires
         debut = rnd.choice(['2026-10-31T10:00:00Z', '2026-10-31T10:00:00.5Z', '2026-10-31T12:00:00+02:00',
                             '2026-10-31t10:00:00z', 'demain', '2026-10-31T10:00:00'])
