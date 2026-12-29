@@ -408,7 +408,9 @@ LOCAUX = {'DB_PASSWORD', 'DOCKER_GID', 'COMPOSE_PROFILES', 'ADMIN_PASSWORD', 'HU
           'HUB_ADMIN_NETWORKS', 'HUB_HTTP_BIND', 'HUB_LAN_ADDR', 'HUB_TLS_PUBLISH_LAN',
           'HUB_TLS_PUBLISH_TUNNEL', 'HUB_HTTP_PORT', 'HUB_TLS_PORT', 'CASTER_BIND', 'VBS_EXTRA_ARGS',
           # Réseau du frontal : ces adresses vont avec HUB_TRUSTED_PROXIES.
-          'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK'}
+          'FRONTAL_SUBNET_PREFIX', 'HUB_FRONTAL_CHECK',
+          # Serveur météo inclus : refusé ou forcé selon cette machine.
+          'HUB_METEO'}
 # Images et fichiers installés ici, processeurs et mémoire donnés aux services de cette machine.
 PROPRES = ('_IMAGE', '_FILE', '_CPUS', '_MEMORY', '_THREADS')
 # Adresses données aux bases, aux rovers et dans les courriels.

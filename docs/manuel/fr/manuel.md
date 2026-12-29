@@ -340,9 +340,10 @@ valeur et son heure. Un propriétaire voit les rapports de ses bases. Détails :
 
 **Météo et ionosphère** (hub C, tout est éteint d'origine) : page **Réseau › Météo et ionosphère**. Un
 administrateur peut tout allumer d'un geste, ou une partie à la fois : Open-Meteo, agitation de l'ionosphère (ROTI),
-indice Kp, export SINEX-TRO, comparaison avec l'EPN. C'est le seul endroit où ces réglages se changent. Open-Meteo
-n'est interrogé que pour les bases dont le propriétaire a donné son accord (page **Bases**, ou fiche de la base, onglet
-**Accès et droits**). Détails : `docs/guides/fonction-meteo-gnss.md`.
+indice Kp, export SINEX-TRO, comparaison avec l'EPN. Le serveur d'Open-Meteo est inclus dans le hub : rien à régler, et
+aucune position n'est envoyée ; la page dit ce que voit l'hébergeur de ses données. C'est le seul endroit où ces réglages se changent. Si le hub est réglé sur un
+service météo extérieur, seules les bases dont le propriétaire a donné son accord sont interrogées (page **Bases**, ou
+fiche de la base, onglet **Réglages et accès**). Détails : `docs/guides/fonction-meteo-gnss.md`.
 
 ---
 

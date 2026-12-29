@@ -143,6 +143,8 @@ jobs:
       # update.sh qui se met à jour lui-même : la suite est faite par la nouvelle version (dépôt jetable,
       # docker et root remplacés par des doublures).
       - run: deploy/test-update-relance.sh
+      # Serveur météo à la première installation : en dernier, et refusé par HUB_METEO=off dès la commande.
+      - run: deploy/test-installation-meteo.sh
       # Installation sur une Debian 13 neuve : refus, reprises et signatures avec des doublures, puis un
       # vrai passage dans un conteneur Debian 13, jusqu'à l'appel de install.sh.
       - run: |

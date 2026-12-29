@@ -339,8 +339,10 @@ An owner sees the reports of their own bases. More: `docs/hub-c/rapport-qualite-
 
 **Weather and ionosphere** (C hub, everything is off by default): page **Network › Weather and ionosphere**. An
 administrator can turn everything on in one go, or one part at a time: Open-Meteo, ionosphere activity (ROTI), Kp
-index, SINEX-TRO export, comparison with the EPN. These settings are changed nowhere else. Open-Meteo is queried only
-for bases whose owner has given consent (**Bases** page, or the base's page, **Access and rights** tab). More:
+index, SINEX-TRO export, comparison with the EPN. The Open-Meteo server is included in the hub: nothing to set, and no
+position is sent; the page says what the host of its data can see. These settings are changed nowhere else. If the hub is set to an outside
+weather service, only the bases whose owner has given consent are queried (**Bases** page, or the base's page,
+**Settings and access** tab). More:
 `docs/guides/fonction-meteo-gnss.md` (in French).
 
 ---

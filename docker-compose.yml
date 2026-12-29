@@ -300,8 +300,7 @@ services:
       default:
       frontal:
         ipv4_address: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.3
-      # Réseau interne du serveur météo local (profil « meteo ») : le hub y joint open-meteo:8080.
-      # Sans le profil, ce réseau reste vide.
+      # Réseau interne du serveur météo inclus : le hub y joint open-meteo:8080.
       meteo:
     depends_on:
       db: { condition: service_healthy }
@@ -501,98 +500,43 @@ services:
         max-size: "1m"
         max-file: "1"
 
-  # Serveur météo local Open-Meteo (option de l'installateur, DÉSACTIVÉE par défaut ; activée par
-  # COMPOSE_PROFILES=meteo). Guide : docs/exploitation/meteo-serveur-local.md. Logiciel libre
-  # AGPL-3.0 d'Open-Meteo, image publiée, non modifiée, épinglée par version et empreinte ; données
-  # sous CC BY 4.0 (« Weather data by Open-Meteo.com »). Jamais sur un Raspberry Pi : serveur
-  # seulement. Aucun port publié : le hub seul l'interroge, sur le réseau interne « meteo »
-  # (http://open-meteo:8080/v1/forecast?…, adresse à régler dans l'administration du hub C,
-  # module Open-Meteo). Il ne sort jamais sur internet : les données arrivent par open-meteo-sync.
+  # Serveur météo Open-Meteo INCLUS : pression, température et humidité pour toutes les bases, dans le monde
+  # entier. Guide : docs/exploitation/meteo-serveur-local.md. Logiciel libre AGPL-3.0 d'Open-Meteo, image
+  # publiée, non modifiée, épinglée par version et empreinte ; données sous CC BY 4.0 (« Weather data by
+  # Open-Meteo.com »), modèle du centre européen ECMWF.
+  # Profil « meteo-inclus » : à ne PAS ajouter à COMPOSE_PROFILES. deploy/serveur-meteo.sh télécharge et lance ce
+  # service à part, une fois le hub démarré, d'après HUB_METEO : sans son image, « docker compose up -d » démarre
+  # quand même tout le reste. Aucun autre service ne l'attend.
+  # La météo est ÉTEINTE D'ORIGINE dans le hub, et ce serveur ne sort vers internet qu'à partir de la première
+  # lecture demandée par le hub ; il garde ensuite un contact avec son hébergeur (toutes les 10 secondes) jusqu'à
+  # son redémarrage. Le hub l'interroge sur le réseau interne « meteo », aucun port n'est publié. Il lit à la
+  # demande, par morceaux, le modèle mondial ecmwf_ifs025 chez Amazon (us-west-2, États-Unis), et garde un cache de
+  # taille fixe. Aucune position n'est envoyée ; l'hébergeur voit l'adresse du hub et le morceau de fichier demandé.
+  # BLOCK_SIZE : 1 Mo, pas les 64 Ko d'origine. Un morceau couvre alors au moins trois lignes de la grille (90 km
+  # du nord au sud environ, calculé d'après le format, pas mesuré) ; plus petit, il dirait mieux où est une base.
+  # REMOTE_DATA_PRELOAD_MAX_AGE_SECONDS=0 : aucun contenu n'est téléchargé sans une lecture du hub.
+  # N'ajoutez aucun modèle de Météo-France (contrôlé par scripts/meteo-serveur-local-check.py).
   open-meteo:
-    image: ${OPEN_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
-    profiles: [meteo]
+    # HUB_METEO_IMAGE : copie de la même image dans un dépôt privé, pour une machine sans accès à ghcr.io.
+    image: ${HUB_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
+    profiles: [meteo-inclus]
     command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
     environment:
-      LOG_LEVEL: ${OPEN_METEO_LOG_LEVEL:-warning}
+      REMOTE_DATA_DIRECTORY: https://openmeteo.s3.amazonaws.com/data/
+      REMOTE_DATA_MAX_CONCURRENT_FETCHES: "4"
+      REMOTE_DATA_PRELOAD_MAX_AGE_SECONDS: "0"
+      CACHE_SIZE: 128MB
+      BLOCK_SIZE: 1MB
+      LOG_LEVEL: warning
       TZ: UTC
     volumes:
-      - open-meteo-data:/app/data
+      - open-meteo-cache:/app/data
     networks:
       meteo:
-    <<: *durci
-    cpus: ${OPEN_METEO_CPUS:-1}
-    mem_limit: ${OPEN_METEO_MEMORY:-1g}
-    restart: unless-stopped
-    logging: *logging
-
-  # Mise à jour CONTINUE des modèles choisis depuis le dépôt de données ouvertes d'Open-Meteo (AWS
-  # Open Data, https://openmeteo.s3.amazonaws.com/) : seulement les trois variables dont le hub a
-  # besoin, les derniers jours et la zone choisie. Le programme tourne en permanence et regarde toutes
-  # les OPEN_METEO_SYNC_MINUTES minutes (5 par défaut) si une nouvelle exécution d'un modèle est
-  # publiée ; il ne télécharge que les fichiers changés. Redémarré par Docker après une coupure ou un
-  # arrêt (restart: unless-stopped), il reprend là où il en était (fichiers comparés à ceux du dépôt).
-  # Seul service de l'option à sortir sur internet (vers ce dépôt de données seulement).
-  # Modèle téléchargé d'origine : ecmwf_ifs025 (modèle mondial du centre européen ECMWF), et lui
-  # seul. N'ajoutez pas un modèle de Météo-France à OPEN_METEO_MODELS : ce hub n'en propose aucun
-  # (contrôlé par scripts/meteo-serveur-local-check.py).
-  open-meteo-sync:
-    image: ${OPEN_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
-    profiles: [meteo]
-    command:
-      - sync
-      - ${OPEN_METEO_MODELS:-ecmwf_ifs025}
-      - pressure_msl,temperature_2m,relative_humidity_2m
-      - --past-days
-      - ${OPEN_METEO_PAST_DAYS:-3}
-      - --bounding-box
-      - ${OPEN_METEO_BBOX:-41,-6,52,10}
-      - --concurrent
-      - "2"
-      - --repeat-interval
-      - ${OPEN_METEO_SYNC_MINUTES:-5}
-    environment:
-      LOG_LEVEL: ${OPEN_METEO_LOG_LEVEL:-warning}
-      TZ: UTC
-    volumes:
-      - open-meteo-data:/app/data
+      meteo-sortie:
     <<: *durci
     cpus: 1
     mem_limit: 512m
-    restart: unless-stopped
-    logging: *logging
-
-  # Nettoyage du serveur météo local : la synchronisation ajoute des fichiers et n'en efface aucun.
-  # Une fois par jour, efface les fichiers de données (chunk_*.om) que le dépôt n'a plus modifiés
-  # depuis OPEN_METEO_KEEP_DAYS jours (7 par défaut, à garder au-dessus de OPEN_METEO_PAST_DAYS + 2) :
-  # la date de chaque fichier est celle du dépôt, et un fichier qui sert encore est réécrit à chaque
-  # exécution. Les fichiers fixes (static/, meta.json, relief) ne sont jamais touchés. Image déjà
-  # employée par la pile (sauvegarde) ; aucun réseau.
-  open-meteo-nettoyage:
-    image: postgres:19
-    profiles: [meteo]
-    entrypoint:
-      - /bin/sh
-      - -c
-      - >-
-        while :; do
-        find /app/data -type f -name 'chunk_*.om' -mtime +$${OPEN_METEO_KEEP_DAYS:-7} -print -delete;
-        sleep 86400; done
-    environment:
-      OPEN_METEO_KEEP_DAYS: ${OPEN_METEO_KEEP_DAYS:-7}
-    volumes:
-      - open-meteo-data:/app/data
-    network_mode: none
-    # Le volume doit être créé par l'image d'Open-Meteo (dossier /app/data à son utilisateur) :
-    # celle-ci n'a pas ce dossier, elle démarre donc après la synchronisation.
-    depends_on:
-      open-meteo-sync: { condition: service_started }
-    security_opt: ["no-new-privileges:true"]
-    # Les fichiers appartiennent à l'utilisateur de l'image d'Open-Meteo : effacer demande le seul
-    # droit de passer outre les permissions des dossiers.
-    cap_drop: [ALL]
-    cap_add: [DAC_OVERRIDE]
-    cpus: 0.25
-    mem_limit: 64m
     restart: unless-stopped
     logging: *logging
 
@@ -669,9 +613,11 @@ services:
     logging: *logging
 
 networks:
-  # Réseau interne du serveur météo local (profil « meteo ») : aucun accès à internet, rien de publié.
+  # Réseau interne entre le back-office et le serveur météo inclus : aucun accès à internet, rien de publié.
   meteo:
     internal: true
+  # Sortie du serveur météo vers son dépôt de données ouvertes : lui seul est sur ce réseau.
+  meteo-sortie:
   # Réseau du frontal public : adresses fixes, pour que le back-office sache qui est le frontal.
   # FRONTAL_SUBNET_PREFIX (défaut 172.31.254) : frontal .2, back-office .3, caster .4,
   # sous-réseau <préfixe>.0/29. Sans cette variable, les adresses restent celles d'origine.
@@ -692,5 +638,5 @@ volumes:
   ginan-mongo:
   frontal-certs:
   frontal-acme:
-  # Données du serveur météo local (profil « meteo ») : quelques centaines de Mo, voir le guide.
-  open-meteo-data:
+  # Cache du serveur météo inclus (taille fixe, environ 130 Mo) : peut être effacé sans rien perdre.
+  open-meteo-cache:

@@ -85,15 +85,11 @@ def png_1x1():
 # exception, et seulement celle-là, que tests/test_vigie_fichiers.c : dans coquille.js, chacun de
 # ces deux appels écrit une fois est mis de côté ; toute autre adresse reste refusée.
 MENTION_METEO = ('lien("https://open-meteo.com/"', 'lien("https://creativecommons.org/licenses/by/4.0/"')
-# Adresse que l'interrupteur d'ensemble de la page météo pose dans les réglages du hub quand aucune n'est
-# réglée : un texte envoyé au hub, jamais une ressource que la page charge. Même exception, écrite une fois.
-ADRESSE_POSEE = 'var ADRESSE_EN_LIGNE = "https://api.open-meteo.com/v1/forecast?'
 # Lien présenté après confirmation, sans charger de ressource dans la page.
 SIGNALEMENT = 'var url = new URL("https://github.com/rtk-community/rtkc-hub/issues/new");'
 # Lien vers le guide de la sauvegarde, que la personne suit. Même exception que tests/test_vigie_fichiers.c.
 GUIDE_SAUVEGARDE = 'var DOC = "https://github.com/rtk-community/rtkc-hub/blob/main/docs/exploitation.md#'
-EXCEPTIONS = {'coquille.js': MENTION_METEO, 'meteo.js': (ADRESSE_POSEE,), 'serveur.js': (SIGNALEMENT,),
-              'sauvegarde.js': (GUIDE_SAUVEGARDE,)}
+EXCEPTIONS = {'coquille.js': MENTION_METEO, 'serveur.js': (SIGNALEMENT,), 'sauvegarde.js': (GUIDE_SAUVEGARDE,)}
 
 
 def adresses_exterieures(dossier):
@@ -417,10 +413,10 @@ def jouer(binaire, base_url, racine):
     print('== 7. pages de Vigie sans adresse extérieure')
     vigie = ICI / 'vigie'
     externes = adresses_exterieures(vigie)
-    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention et réglage météo, liens de signalement et du guide)',
+    verifier(not externes, 'vigie/ : aucune adresse extérieure (hors espaces de noms XML, mention météo, liens de signalement et du guide)',
              '; '.join(externes[:8]))
-    # Contre-épreuve des exceptions de coquille.js, meteo.js, serveur.js et sauvegarde.js, sur des copies fautives :
-    # une adresse de plus, un texte permis écrit deux fois, un texte permis ailleurs que dans son fichier. La copie
+    # Contre-épreuve des exceptions de coquille.js, serveur.js et sauvegarde.js (meteo.js n'en a aucune), sur des copies
+    # fautives : une adresse de plus, un texte permis écrit deux fois, un texte permis ailleurs que dans son fichier. La copie
     # sans faute passe : chaque refus vient donc bien de la faute ajoutée.
     coquille = (vigie / 'coquille.js').read_text(errors='replace')
     maitre = (vigie / 'meteo.js').read_text(errors='replace')
@@ -449,8 +445,8 @@ def jouer(binaire, base_url, racine):
             ('un lien de la mention écrit deux fois', 'coquille.js', coquille + '\nvar y = ' + MENTION_METEO[0] + ', "x");\n'),
             ('un lien de la mention dans un autre fichier', 'meteo.js', maitre + '\nvar z = ' + MENTION_METEO[1] + ', "x");\n'),
             ('une autre adresse dans meteo.js', 'meteo.js', maitre + '\nvar x = "https://exemple.org/";\n'),
-            ('l\'adresse posée écrite deux fois', 'meteo.js', maitre + '\n' + ADRESSE_POSEE + '";\n'),
-            ('l\'adresse posée dans un autre fichier', 'coquille.js', coquille + '\n' + ADRESSE_POSEE + '";\n'),
+            ('une adresse de service météo posée par la page', 'meteo.js',
+             maitre + '\nvar ADRESSE_EN_LIGNE = "https://api.open-meteo.com/v1/forecast?";\n'),
             ('la même adresse hors de la mention', 'coquille.js', coquille + '\nvar w = "https://open-meteo.com/";\n')):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / 'coquille.js').write_text(coquille)

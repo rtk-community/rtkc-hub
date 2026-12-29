@@ -2,12 +2,16 @@
 // Interface Vigie du hub C, Réseau › Météo et ionosphère : la page, le bandeau d'état et ce que les
 // panneaux ont en commun (interrupteurs, champs, volets, barre « Enregistrer »). Un fichier par panneau :
 // meteo-source.js (Open-Meteo), meteo-bases.js (bases couvertes), meteo-iono.js (ionosphère), meteo-tropo.js (troposphère).
-// Tout est éteint d'origine. La page ne fait que des lectures à l'ouverture ; un interrupteur envoie un
-// seul PUT, au clic ; « Enregistrer » ne sert qu'aux champs.
+// Tout est éteint d'origine. L'adresse du serveur Open-Meteo inclus dans le hub est déjà remplie : un geste allume
+// la météo, sans adresse à saisir ni accord à demander, et la page dit avant ce que voit l'hébergeur des données.
+// La page ne fait que des lectures à l'ouverture, sauf une, pour un administrateur, une fois la météo allumée : la
+// première lecture au serveur inclus, quand il n'y a encore aucune valeur (meteo-source.js, lectureAuto). Un interrupteur envoie un seul PUT, au clic ; « Enregistrer »
+// ne sert qu'aux champs.
 // L'interrupteur d'ensemble (le « maître », dans le bandeau) vit dans la page, pas au serveur : après une
 // fenêtre qui dit ce qui va se passer, il envoie l'un après l'autre le PUT de chaque partie PRÊTE, par les
 // routes des interrupteurs de détail, et s'arrête au premier refus. Il ne donne jamais l'accord d'une base
-// (aucune requête vers …/meteo/accord) et ne pose une adresse que si aucune n'est réglée. Au clic « Allumer »
+// (aucune requête vers …/meteo/accord) et ne pose jamais d'adresse : sans adresse extérieure réglée à la main, le
+// hub prend celle de son propre serveur météo. Au clic « Allumer »
 // ou « Éteindre », la page relit d'abord le hub : si les réglages ont changé depuis la fenêtre, rien n'est
 // envoyé et la fenêtre est montrée de nouveau, à jour.
 // Aucune requête de la page ne sort du hub, aucune ne lit les rovers. Une seule lecture peut faire agir le
@@ -22,9 +26,14 @@
     fr: {
       titre: "Météo et ionosphère",
       phrase: "Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.",
-      active: "activé", coupe: "coupé", deuxPoints: " : ",
+      active: "allumé", coupe: "éteint", deuxPoints: " : ",
       origine: "Éteint d’origine",
-      rien: "Le hub ne contacte aucun service météo. Rien ne sort.",
+      rien: "Tout est éteint : le hub ne contacte aucun service météo.",
+      etatMeteo: { ok: "Météo : en service", en_attente: "Météo : première lecture en cours", perimee: "Météo : valeurs trop anciennes", panne: "Météo : ne répond pas", autre: "Météo : à vérifier", attenteEquipe: "Météo : prête" },
+      maj: function (a) { return "Dernière mise à jour " + a + "."; },
+      reste: function (noms) { return "Allumer aussi : " + noms; },
+      localX: "Aucune position n’est envoyée.",
+      apportLocal: "la météo du modèle pour chaque base qui a une position, à lire dans la fiche de la base ;",
       verriez: "Ce que vous pouvez allumer aujourd’hui :",
       apports: ["l’agitation de l’ionosphère mesurée par vos propres bases (ROTI) et l’indice Kp, affichés sur cette page ;",
         "l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base ;",
@@ -37,22 +46,24 @@
       mAllumerQ: "Allumer « Météo et ionosphère » ?",
       mContact: function (c, km) {
         var l = [];
-        if (c.om) { l.push("Open-Meteo (le centre d’une case d’environ " + km + " km, pour les seules bases dont le propriétaire a donné son accord)"); }
+        if (c.om && !c.local) { l.push("Open-Meteo (le centre d’une case d’environ " + km + " km, pour les seules bases dont le propriétaire a donné son accord)"); }
         if (c.kp) { l.push("la NOAA (indice Kp : rien n’est envoyé)"); }
         if (c.epnOn) { l.push("le serveur des fichiers de l’EPN, à l’adresse réglée (le code d’une station de référence et le jour, quand un administrateur lance un contrôle)"); }
         if (c.autre) { l.push("l’autre source météo, réglée à la main et déjà allumée"); }
+        if (c.local && !l.length) { return ""; }
         return l.length ? "Le hub contactera : " + l.join(" ; ") + "." : "Le hub ne contactera aucun service extérieur.";
       },
       mGratuit: "Open-Meteo en ligne est gratuit pour un usage non commercial. Si votre réseau vend un abonnement ou montre de la publicité, n’allumez pas la source en ligne.",
       mConfid: "Indiquez ce service dans votre politique de confidentialité.",
-      mPose: "Aucune adresse n’est réglée : la page pose celle d’Open-Meteo en ligne (modèle dwd_icon_seamless), avec 10 appels par minute au plus, 8 000 par jour au plus, et des valeurs montrées pendant 4 h 30 au plus.",
+      mLocal: "La météo vient du serveur inclus dans le hub.",
       mGarde: "L’adresse déjà réglée est gardée telle quelle, avec son budget.",
-      mReste: "Restent coupés, parce qu’ils ne sont pas prêts :",
+      mReste: "Restent éteints, parce qu’ils ne sont pas prêts :",
       mAllumer: "Allumer",
       mEteindreQ: "Éteindre « Météo et ionosphère » ?",
       mEfface: "Effacé : les valeurs météo gardées, les mesures ROTI, l’indice Kp gardé.",
       mEffaceSansMeteo: "Effacé : les mesures ROTI, l’indice Kp gardé.",
       mEffaceEpn: "Effacé aussi : les comparaisons avec l’EPN gardées.",
+      mGardeLocal: "Gardé : les réglages. Tout se rallume d’un geste.",
       mGardeX: "Gardé : les accords des propriétaires ; le compteur d’appels du jour ; une pause demandée par Open-Meteo.",
       mRallumer: "Éteindre puis rallumer ne remet rien à zéro chez Open-Meteo.",
       mNonChange: "Non changé :",
@@ -69,10 +80,10 @@
       mPlusRien: "Les réglages du hub ont changé entre-temps : rien n’a été envoyé, et il ne reste rien à faire.",
       mSaisie: function (noms) { return "Rien n’a été envoyé : une saisie n’est pas enregistrée (" + noms + "). Cliquez d’abord sur « Enregistrer » ou « Annuler », en bas de la page."; },
       mRelire: "Le hub n’a pas rendu ses réglages : rien n’a été envoyé. Réessayez dans un instant.",
-      pasPret: function (nom, raison) { return nom + " : coupé. " + raison; },
+      pasPret: function (nom, raison) { return nom + " : éteint. " + raison; },
+      illisible: "Réglage gardé illisible : tout reste éteint.",
       kpPasPret: "Indice Kp pas prêt : donnez l’adresse du fichier de la NOAA (Avancé).",
       epnPasPret: "Donnez l’adresse du fichier pour allumer.",
-      illisible: "Réglage gardé illisible : tout reste éteint.",
       autreSource: "Une autre source météo est réglée à la main : cette page ne la change pas.",
       ouvrirChamp: "Ouvrir le champ",
       seulAdmin: "Seul un administrateur peut changer ces réglages.",
@@ -84,7 +95,7 @@
       annuler: "Annuler", enregistrer: "Enregistrer", enregistre: "Enregistré.",
       refuse: function (r) { return "Le hub a refusé : " + r; },
       sansReponse: "Pas de réponse du hub. Le changement a peut-être été appliqué. L’état montré est le dernier que le hub a rendu.",
-      bascule: function (nom, on) { return nom + " : " + (on ? "activé" : "coupé") + "."; },
+      bascule: function (nom, on) { return nom + " : " + (on ? "allumé" : "éteint") + "."; },
       corrige: function (nom) { return "Corrigez d’abord le champ « " + nom + " »."; },
       absent: "Ce hub ne propose pas ces réglages : la page ne montre rien de plus."
     },
@@ -93,7 +104,12 @@
       phrase: "What weather and the ionosphere change for your bases. Nothing replaces your GNSS measurements.",
       active: "on", coupe: "off", deuxPoints: ": ",
       origine: "Off by default",
-      rien: "The hub contacts no weather service. Nothing goes out.",
+      rien: "Everything is off: the hub contacts no weather service.",
+      etatMeteo: { ok: "Weather: in service", en_attente: "Weather: first reading in progress", perimee: "Weather: values too old", panne: "Weather: not answering", autre: "Weather: to be checked", attenteEquipe: "Weather: ready" },
+      maj: function (a) { return "Last update " + a + "."; },
+      reste: function (noms) { return "Also turn on: " + noms; },
+      localX: "No position is sent.",
+      apportLocal: "the model weather for each base that has a position, to read on the base’s page;",
       verriez: "What you can turn on today:",
       apports: ["the ionosphere activity measured by your own bases (ROTI) and the Kp index, shown on this page;",
         "the tropospheric delay export (SINEX-TRO), to download from each base’s page;",
@@ -106,15 +122,16 @@
       mAllumerQ: "Turn “Weather and ionosphere” on?",
       mContact: function (c, km) {
         var l = [];
-        if (c.om) { l.push("Open-Meteo (the centre of a cell of about " + km + " km, only for bases whose owner has given consent)"); }
+        if (c.om && !c.local) { l.push("Open-Meteo (the centre of a cell of about " + km + " km, only for bases whose owner has given consent)"); }
         if (c.kp) { l.push("NOAA (Kp index: nothing is sent)"); }
         if (c.epnOn) { l.push("the EPN file server, at the address set (the code of a reference station and the day, when an administrator runs a check)"); }
         if (c.autre) { l.push("the other weather source, set by hand and already on"); }
+        if (c.local && !l.length) { return ""; }
         return l.length ? "The hub will contact: " + l.join("; ") + "." : "The hub will contact no outside service.";
       },
       mGratuit: "Open-Meteo online is free for non-commercial use. If your network sells a subscription or shows advertising, do not turn the online source on.",
       mConfid: "Mention this service in your privacy policy.",
-      mPose: "No address is set: the page sets the Open-Meteo online one (model dwd_icon_seamless), with at most 10 calls a minute, at most 8,000 a day, and values shown for at most 4 h 30.",
+      mLocal: "The weather comes from the server included in the hub.",
       mGarde: "The address already set is kept as it is, with its budget.",
       mReste: "These stay off, because they are not ready:",
       mAllumer: "Turn on",
@@ -122,6 +139,7 @@
       mEfface: "Erased: the stored weather values, the ROTI measurements, the stored Kp index.",
       mEffaceSansMeteo: "Erased: the ROTI measurements, the stored Kp index.",
       mEffaceEpn: "Also erased: the stored EPN comparisons.",
+      mGardeLocal: "Kept: the settings. One click turns everything on again.",
       mGardeX: "Kept: the owners’ consents; today’s call counter; a pause requested by Open-Meteo.",
       mRallumer: "Turning off and on again resets nothing at Open-Meteo.",
       mNonChange: "Not changed:",
@@ -139,9 +157,9 @@
       mSaisie: function (noms) { return "Nothing was sent: an entry is not saved (" + noms + "). First click “Save” or “Cancel”, at the bottom of the page."; },
       mRelire: "The hub did not return its settings: nothing was sent. Try again in a moment.",
       pasPret: function (nom, raison) { return nom + ": off. " + raison; },
+      illisible: "Stored setting unreadable: everything stays off.",
       kpPasPret: "Kp index not ready: give the address of the NOAA file (Advanced).",
       epnPasPret: "Give the file address to turn it on.",
-      illisible: "Stored setting unreadable: everything stays off.",
       autreSource: "Another weather source was set by hand: this page does not change it.",
       ouvrirChamp: "Open the field",
       seulAdmin: "Only an administrator can change these settings.",
@@ -164,14 +182,7 @@
   var focusApres = null, enCours = false;
   // Arrêt du maître en cours de route : { voulu, nom, muet, raison }. Gardé jusqu'à ce qu'il ne reste rien à faire.
   var suite = null;
-  // Réglages posés par le maître, seulement quand aucune adresse n'est réglée : un modèle nommé (sans
-  // « models= », le service en ligne choisit lui-même le modèle), trois variables, heures passées et à venir.
-  // Cette adresse est un réglage envoyé au hub : la page ne la charge jamais. C'est la seule adresse
-  // extérieure de ce fichier, écrite une fois (tests/test_vigie_fichiers.c et tools/essai_fond_carte.py).
   var MODULE = "open-meteo";
-  var ADRESSE_EN_LIGNE = "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m" +
-    "&past_hours=3&forecast_hours=6&wind_speed_unit=ms&timezone=GMT&models=dwd_icon_seamless";
-  var POSE = { rate_per_min: 10, daily_quota: 8000, max_age_s: 16200 };
 
   // Une écriture qui n'aboutit pas : le hub a refusé (il dit pourquoi), ou il n'a pas répondu (Vigie.Muet, sans
   // texte) et on ne sait pas s'il a appliqué le réglage. La page ne parle pas de refus dans ce cas.
@@ -247,7 +258,7 @@
     var x = T[lg], B = {}, etapes = [], pas = [];
     disponibles(d).forEach(function (p) { p.bascules(lg, d, M).forEach(function (b) { b.panneau = p.id; B[b.cle] = b; }); });
     var src = B.source, roti = B.roti, kp = B.kp, tro = B["sinex-tro"], epn = B.epn;
-    var plan = { etapes: etapes, pas: pas, om: false, kp: false, pose: false, enLigne: false, autre: false, epn: false, epnOn: false };
+    var plan = { etapes: etapes, pas: pas, om: false, local: false, kp: false, enLigne: false, autre: false, epn: false, epnOn: false };
     var manque = function (b, raison, volet, champ) { pas.push({ cle: b.cle, nom: b.titre, raison: raison, panneau: b.panneau, volet: volet || "", champ: champ || "" }); };
     var etape = function (b, corps) { etapes.push({ cle: b.cle, nom: b.titre, route: b.route, corps: corps }); };
     if (src) {
@@ -256,6 +267,7 @@
       var m = (d.src.modules || []).filter(function (k) { return k && k.id === MODULE; })[0];
       var url = String((m && m.settings && m.settings.url) || "").trim();
       var allume = !!d.src.enabled && actifs[0] === MODULE;
+      plan.local = !autre && VigieMeteoSource.locale(d);
       var garde = VigieMeteoSource.gardeRefusee(lg, d);
       plan.autre = autre;
       if (autre) { manque(src, x.autreSource); }
@@ -264,17 +276,8 @@
       else if (voulu && garde && !allume) { manque(src, garde, "om-avance", "mt-om-url"); }
       else if (voulu) {
         plan.om = true;
-        plan.enLigne = !url || hoteDe(url) === "api.open-meteo.com";
-        if (!allume) {
-          var c = { enabled: true, active_modules: [MODULE] };
-          if (!url) {
-            plan.pose = true;
-            c.max_age_s = POSE.max_age_s;
-            c.modules = {};
-            c.modules[MODULE] = { url: ADRESSE_EN_LIGNE, rate_per_min: POSE.rate_per_min, daily_quota: POSE.daily_quota };
-          }
-          etape(src, c);
-        }
+        plan.enLigne = hoteDe(url) === "api.open-meteo.com";
+        if (!allume) { etape(src, { enabled: true, active_modules: [MODULE] }); }
       } else if (d.src.enabled) { etape(src, { enabled: false }); }
     }
     if (roti && kp) {
@@ -314,13 +317,13 @@
     return '<span class="interrupteur" id="maitre" role="img" data-on="' + on + '" data-mt-maitre aria-label="' + nom + '" style="flex:none"><span></span></span>';
   }
 
-  // Bandeau d'état : l'interrupteur d'ensemble, « coupé » ou « N parties sur M », ce que la fonction
+  // Bandeau d'état : l'interrupteur d'ensemble, « éteint » ou « N parties sur M », ce que la fonction
   // apporterait, et les parties qui ne sont pas prêtes avec leur raison.
   function bandeau(lg, d, M) {
     var x = T[lg], ps = toutesParties(lg, d), n = ps.filter(function (q) { return q.on; }).length;
-    var tete = function (on, droite, sansMaitre) {
+    var tete = function (on, droite, sansMaitre, titre) {
       return '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' + (sansMaitre ? "" : maitre(lg, d, on)) + '<h2 id="mt-etat" style="margin:0;' + VR.POLICE_TITRE +
-        ';font-size:22px;font-weight:600;letter-spacing:-.01em">' + esc(x.titre + x.deuxPoints + (on ? x.active : x.coupe)) + '</h2><span class="etq" style="margin-left:auto">' + droite + "</span></div>";
+        ';font-size:22px;font-weight:600;letter-spacing:-.01em">' + esc(titre || x.titre + x.deuxPoints + (on ? x.active : x.coupe)) + '</h2><span class="etq" style="margin-left:auto">' + droite + "</span></div>";
     };
     var p = function (t, fort) { return '<p style="margin:10px 0 0;font-size:' + (fort ? "15" : "14") + 'px;line-height:1.55;color:var(--ink' + (fort ? "" : "2") + ');max-width:80ch">' + t + "</p>"; };
     var droits = admin(d) ? "" : p(esc(x.seulAdmin));
@@ -328,13 +331,14 @@
     // Sous le maître : ce qu'il fait ; après un arrêt en cours de route, ce qui s'est passé et le geste pour finir.
     var sous = admin(d) ? p(esc(x.maitreSous)) + S.annonce("maitre") +
       (suite ? '<div data-mt-arret>' + S.message("err", esc(suite.muet ? x.mCoupure(suite.nom) : x.mArret(suite.nom, suite.raison))) + S.rangee(S.bouton(esc(x.mReessayer), { act: "maitreReessayer", plein: true })) + "</div>" : "") : "";
+    var local = !!d.src && VigieMeteoSource.locale(d);
     if (!n) {
       // Ce que la page promet, elle le tient : rien de ce qui n'est pas livré n'y figure.
       var liste = function (ls, quoi) {
         return '<ul data-mt-liste="' + quoi + '" style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + ls.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul>";
       };
-      return '<section class="p c12" data-mt="bandeau" data-etat="coupe">' + tete(false, esc(x.origine)) + sous + p(esc(x.rien), true) + p(esc(x.verriez)) + liste(x.apports, "aujourdhui") +
-        p(esc(x.accord), true) + (admin(d) ? p(esc(x.allumer)) : droits) + "</section>";
+      return '<section class="p c12" data-mt="bandeau" data-etat="coupe">' + tete(false, esc(x.origine)) + sous + p(esc(x.rien), true) + p(esc(x.verriez)) + liste(local ? x.apports.slice(0, 3).concat(x.apportLocal, x.apports[4]) : x.apports, "aujourdhui") +
+        p(esc(local ? x.localX : x.accord), true) + (admin(d) ? p(esc(x.allumer)) : droits) + "</section>";
     }
     var puces = ps.map(function (q) {
       return '<a href="#' + q.panneau + '" data-mt-vers="' + q.panneau + '" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:var(--ink)">' +
@@ -346,9 +350,20 @@
       return '<li data-mt-pas-pret="' + esc(q.cle) + '">' + esc(x.pasPret(q.nom, q.raison)) + (admin(d) && q.champ ? ' <a href="#' + q.panneau + '" data-mt-vers="' + q.panneau + '" data-mt-volet="' + q.volet +
         '" data-mt-champ="' + q.champ + '" style="text-decoration:underline;display:inline-block;padding:12px 4px;margin:-12px 0">' + esc(x.ouvrirChamp) + "</a>" : "") + "</li>";
     }).join("");
-    return '<section class="p c12" data-mt="bandeau" data-etat="active">' + tete(true, esc(x.parties(n, ps.length)) + (d.bases ? ' · <span data-mt-compteur>' + esc(VigieMeteoBases.compteur(lg, d)) + "</span>" : "")) + sous +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + puces + "</div>" + (d.bases ? VigieMeteoBases.suivant(lg, d) : "") +
-      (pas ? '<ul data-mt-liste="pas-pret" style="margin:10px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + pas + "</ul>" : "") + p(esc(x.accord)) + droits + "</section>";
+    // Serveur inclus : la conclusion d'abord (« Météo : en service », dernière mise à jour), puis quoi faire s'il y a
+    // lieu. Le reste est dans les plis.
+    var e = local && VigieMeteoSource.allume(d) ? VigieMeteoSource.etat(lg, d, M) : null, titre = null, dit = "";
+    if (e) {
+      var age = VigieMeteoSource.releve(lg, d, M);
+      titre = e.nom === "en_attente" && !admin(d) ? x.etatMeteo.attenteEquipe : x.etatMeteo[e.nom] || x.etatMeteo.autre;
+      dit = '<div data-mt-conclusion="' + e.nom + '">' + (e.nom === "ok" ? "" : S.message(e.sorte, esc(e.texte))) + (age ? '<p data-mt-maj style="margin:10px 0 0;font-size:15px;line-height:1.55">' + esc(x.maj(age)) + "</p>" : "") + "</div>";
+    }
+    // Ce qui reste éteint s'allume d'un geste, avec la même fenêtre que l'interrupteur.
+    var reste = admin(d) && !suite ? planMaitre(lg, d, M, true).etapes : [];
+    var tout = reste.length ? S.rangee(S.bouton(esc(x.reste(reste.map(function (q) { return q.cle === "roti" ? (ps.filter(function (r) { return r.panneau === "ionosphere"; })[0] || q).nom : q.nom; }).join(", "))), { act: "maitreReste" })) : "";
+    return '<section class="p c12" data-mt="bandeau" data-etat="active">' + tete(true, esc(x.parties(n, ps.length)) + (d.bases ? ' · <span data-mt-compteur>' + esc(VigieMeteoBases.compteur(lg, d)) + "</span>" : ""), false, titre) + dit + sous +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' + puces + "</div>" + tout + (d.bases ? VigieMeteoBases.suivant(lg, d) : "") +
+      (pas ? '<ul data-mt-liste="pas-pret" style="margin:10px 0 0;padding-left:22px;font-size:14px;line-height:1.7;color:var(--ink2);max-width:80ch">' + pas + "</ul>" : "") + p(esc(!local ? x.accord : VigieMeteoSource.allume(d) ? x.mLocal + " " + VigieMeteoSource.sort(lg) : x.localX)) + droits + "</section>";
   }
 
   function tousChamps(lg, d, M) {
@@ -364,13 +379,15 @@
     var ps = disponibles(d);
     // Après un arrêt du maître : dès qu'il ne reste plus rien à faire, le message et son bouton s'effacent.
     if (suite && (!ok || !planMaitre(lg, d, M, suite.voulu).etapes.length)) { suite = null; }
+    var regle = !!d.src && VigieMeteoSource.allume(d) && VigieMeteoSource.locale(d);
     var panneaux = ps.map(function (p) {
       var resume = '<span style="color:var(--mut);display:flex">' + VR.ico(VR.I[p.icone]) + '</span><h2 style="margin:0;' + VR.POLICE_TITRE + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' +
         esc(p.titre(lg)) + '</h2><span data-mt-resume style="margin-left:auto;font-size:13px;color:var(--mut)">' + esc(p.resume(lg, d, M)) + "</span>";
-      // Volets ouverts d'origine, au téléphone aussi : chaque interrupteur se voit et s'allume d'un geste.
-      var ouvert = Object.prototype.hasOwnProperty.call(ouverts, p.id) ? ouverts[p.id] : true;
+      // Volets ouverts d'origine, au téléphone aussi : chaque interrupteur se voit et s'allume d'un geste. Avec le
+      // serveur inclus en service, tout est réglé : le bandeau dit la conclusion, les détails sont dans les plis.
+      var ouvert = Object.prototype.hasOwnProperty.call(ouverts, p.id) ? ouverts[p.id] : !regle || p === VigieMeteoBases;
       return '<section class="p ' + p.classe + '" id="' + p.id + '" tabindex="-1" data-mt="' + p.id + '"><details data-mv="' + p.id + '"' + (ouvert ? " open" : "") +
-        '><summary style="cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px">' + resume + '</summary><div style="margin-top:14px">' + p.corps(lg, d, M) + "</div></details></section>";
+        '><summary class="deplier" style="gap:10px">' + resume + '</summary><div style="margin-top:14px">' + p.corps(lg, d, M) + "</div></details></section>";
     }).join("");
     var n = ok ? nbChangements(lg, d, M) : 0;
     return VR.ph(esc(x.titre), esc(x.phrase), "") + '<div class="g">' + bandeau(lg, d, M) + panneaux + "</div>" +
@@ -444,7 +461,16 @@
       }
       majBarre();
     });
-    main.addEventListener("change", majBarre);
+    main.addEventListener("change", function (ev) {
+      // Le choix du serveur météo montre ou cache les champs d'une autre adresse.
+      if (ev.target.id === "mt-om-choix") {
+        outils.rendre();
+        var choix = document.querySelector("[data-lang]:not([hidden]) #mt-om-choix");
+        if (choix) { choix.focus({ preventScroll: true }); }
+        return;
+      }
+      majBarre();
+    });
     majBarre();
 
     var ctx = {
@@ -483,6 +509,7 @@
         if (enCours || S.dialogueOuvert()) { return; }
         var voulu = !b.on;
         focusApres = b.cle;
+        ouverts[b.panneau] = true; // le panneau où la personne agit ne se referme pas sous son doigt
         // Partie pas prête : rien n'est envoyé, la page dit ce qui manque et mène au champ.
         var manque = voulu && b.pret ? b.pret() : null;
         if (manque) {
@@ -527,16 +554,19 @@
       var liste = function (titre, ls) { return par(titre) + '<ul data-mt-dlg-liste style="margin:0 0 12px;padding-left:22px;line-height:1.6">' + ls.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"; };
       if (voulu) {
         var deg = Number(dx.src && dx.src.grid_deg) || 0.1;
-        ps.push(par(x.mContact(pl, VR.nombre(Math.max(1, Math.round(deg * 111)), lg, 0))));
+        var contact = x.mContact(pl, VR.nombre(Math.max(1, Math.round(deg * 111)), lg, 0));
+        if (contact) { ps.push(par(contact)); }
+        if (pl.om && pl.local) { ps.unshift(par(x.mLocal + " " + VigieMeteoSource.sort(lg))); }
         if (pl.om && pl.enLigne) { ps.push(par(x.mGratuit)); }
-        if (pl.om) { ps.push(par(pl.pose ? x.mPose : x.mGarde)); }
-        if (pl.om || pl.kp || pl.epnOn) { ps.push(par(x.mConfid)); }
+        if (pl.om && !pl.local) { ps.push(par(x.mGarde)); }
+        if ((pl.om && !pl.local) || pl.kp || pl.epnOn) { ps.push(par(x.mConfid)); }
         if (raisons.length) { ps.push(liste(x.mReste, raisons)); }
       } else {
         ps.push(par(pl.autre ? x.mEffaceSansMeteo : x.mEfface));
         if (pl.epn) { ps.push(par(x.mEffaceEpn)); }
-        ps.push(par(x.mGardeX));
-        ps.push(par(x.mRallumer));
+        ps.push(par(pl.local ? x.mGardeLocal : x.mGardeX));
+        if (pl.local) { ps.push("<p>" + VigieMeteoSource.suite(lg) + "</p>"); }
+        if (!pl.local) { ps.push(par(x.mRallumer)); }
         if (raisons.length) { ps.push(liste(x.mNonChange, raisons)); }
       }
       var corps = ps.join("");
@@ -611,24 +641,25 @@
       outils.rendre();
       return true;
     }
+    // Le geste d'ensemble : il ouvre toujours sa fenêtre, sauf s'il n'y a rien à faire.
+    function demander(voulu) {
+      if (enCours || S.dialogueOuvert() || (voulu && saisieEnCours())) { return; }
+      var vu = apercu(d, voulu);
+      if (!vu.pl.etapes.length) {
+        focusApres = "maitre";
+        S.annoncer("maitre", "warn", [voulu ? x.mRien : x.mRienAEteindre].concat(vu.raisons).join(" "));
+        outils.rendre();
+        return;
+      }
+      fenetreMaitre(vu, voulu, false);
+    }
     var bm = main.querySelector("button[data-mt-maitre]");
     if (bm) {
-      bm.addEventListener("click", function () {
-        if (enCours || S.dialogueOuvert()) { return; }
-        var voulu = bm.getAttribute("aria-checked") !== "true";
-        if (voulu && saisieEnCours()) { return; }
-        var vu = apercu(d, voulu);
-        if (!vu.pl.etapes.length) {
-          focusApres = "maitre";
-          S.annoncer("maitre", "warn", [voulu ? x.mRien : x.mRienAEteindre].concat(vu.raisons).join(" "));
-          outils.rendre();
-          return;
-        }
-        fenetreMaitre(vu, voulu, false);
-      });
+      bm.addEventListener("click", function () { demander(bm.getAttribute("aria-checked") !== "true"); });
     }
 
     var actions = {
+      maitreReste: function () { demander(true); },
       maitreReessayer: function () { if (suite && !(suite.voulu && saisieEnCours())) { executer(suite.voulu, apercu(d, suite.voulu), false); } },
       annuler: function () { S.oublier(champs.map(function (c) { return c.id; })); outils.rendre(); },
       enregistrer: function (b) {
@@ -660,6 +691,7 @@
     });
     Object.keys(gestes).forEach(function (k) { actions[k] = gestes[k]; });
     S.relier(main, actions);
+    if (d.src) { VigieMeteoSource.lectureAuto(d, ctx); }
   }
 
   Vigie.page({
