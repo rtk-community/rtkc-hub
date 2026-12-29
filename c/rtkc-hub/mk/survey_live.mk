@@ -51,12 +51,12 @@ valgrind: valgrind-ppp-live
 # Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py : réponses, tables de sa base,
 # requêtes reçues par son faux caster, vrai main) ; au rejeu, bases simulées par mh-gnss-sim (sommes
 # des fichiers du gnss-sim Rust dans le gel) et base du C migrée par mh-hubctl.
-valgrind-ppp-live: $(B)/test-ppp-live-vg $(B)/mh-service-vg $(B)/mh-ppp-vg $(B)/heure_figee.so \
-  $(B)/mh-hubctl-san $(B)/mh-gnss-sim-san
+# Service, calcul et simulateur aux conventions SSR du Rust (mk/ssr.mk).
+valgrind-ppp-live: $(B)/test-ppp-live-vg conventions-rust $(B)/heure_figee.so $(B)/mh-hubctl-san
 	$(VG) $(B)/test-ppp-live-vg
-	tools/base_jetable.sh $(PYTHON) -I tools/compare_gnss_ppp_live.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-vg \
-	  --ppp $(B)/mh-ppp-vg --heure $(B)/heure_figee.so --scenarios 2 --valgrind \
-	  --gel $@ --hubctl $(B)/mh-hubctl-san --sim $(B)/mh-gnss-sim-san
+	tools/base_jetable.sh $(PYTHON) -I tools/compare_gnss_ppp_live.py --oracle $(ORACLE_GNSS) --c $(CONV_RUST_BIN)/mh-service-vg \
+	  --ppp $(CONV_RUST_BIN)/mh-ppp-vg --heure $(B)/heure_figee.so --scenarios 2 --valgrind \
+	  --gel $@ --hubctl $(B)/mh-hubctl-san --sim $(CONV_RUST_BIN)/mh-gnss-sim-san
 compare-ppp-live: $(B)/mh-service-san $(B)/mh-ppp-san $(B)/heure_figee.so
 	tools/base_jetable.sh $(PYTHON) -I tools/compare_gnss_ppp_live.py --oracle $(ORACLE_GNSS) --c $(B)/mh-service-san \
 	  --ppp $(B)/mh-ppp-san --heure $(B)/heure_figee.so --scenarios $(LIVE_SCENARIOS)

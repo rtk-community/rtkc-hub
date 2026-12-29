@@ -9,6 +9,7 @@ int main(void)
 	t.stats.n_sats = 10;
 	t.stats.last_rx_ms = 70000;
 	t.feeder.ssr.opts.max_age_clock_s = 60;
+	t.feeder.ssr.opts.max_age_orbit_s = 120;
 	int erreurs = 0;
 	if (fresh(&t, 71000))
 		erreurs++;
@@ -16,7 +17,16 @@ int main(void)
 	t.stats.age_clock_s = 300;
 	if (fresh(&t, 71000))
 		erreurs++;
-	t.stats.age_clock_s = 60;
+	/* Le moteur calcule aussi l'état dix secondes plus tard : une horloge de plus de 50 s ne lui sert plus, et une
+	 * orbite de plus de 110 s non plus. */
+	t.stats.age_clock_s = 50.5;
+	assert(!fresh(&t, 71000));
+	t.stats.age_clock_s = 50;
+	assert(fresh(&t, 71000));
+	t.stats.has_age_orbit = true;
+	t.stats.age_orbit_s = 110.5;
+	assert(!fresh(&t, 71000));
+	t.stats.age_orbit_s = 110;
 	assert(fresh(&t, 71000));
 	assert(fresh(&t, 69999));
 	assert(!fresh(&t, 39999));

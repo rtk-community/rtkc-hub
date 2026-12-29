@@ -726,9 +726,9 @@ static json_t *igs_header(const uint8_t *pl, size_t n, bool *ok)
     bool phase = !strcmp(kind, "phase_bias");
     if (!par_bits(&p, 20, &epoch) || !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
         return nullptr;
-    if (orbit && !par_bits(&p, 1, &rc))
-        return nullptr;
     if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
+        return nullptr;
+    if (orbit && !par_bits(&p, 1, &rc))
         return nullptr;
     if (phase && (!par_bits(&p, 1, &dbc) || !par_bits(&p, 1, &mw)))
         return nullptr;

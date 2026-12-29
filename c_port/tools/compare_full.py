@@ -22,6 +22,8 @@ import sys
 from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
+sys.path.insert(0, str(ICI))
+import corpus_igs_norme as igs  # noqa: E402
 
 
 def crc24q(d):
@@ -203,11 +205,14 @@ def main():
                 corpus.append(f.read_bytes())
     if corpus:
         familles['corpus de fuzzing'] = corpus
-    total = ecarts = paniques = 0
+    total = ecarts = paniques = transposees = 0
     for nom, trames in familles.items():
         lignes = [f'full {t.hex()}' for t in trames]
         ro = demander(a.oracle, lignes)
-        rc = demander(a.c, lignes)
+        # Le Rust place autrement un bit de l'en-tête des orbites IGS SSR : le C reçoit la même trame à la norme.
+        a_la_norme = [t[:3] + igs.charge(t[3:-3]) + t[-3:] if len(t) > 6 else t for t in trames]
+        transposees += sum(x != y for x, y in zip(trames, a_la_norme))
+        rc = demander(a.c, [f'full {t.hex()}' for t in a_la_norme])
         e = 0
         types = {}
         for t, x, y in zip(trames, ro, rc):
@@ -223,7 +228,8 @@ def main():
         ecarts += e
         print(f'{nom} : {len(trames)} trames, {e} écart(s) ; {len(types)} formes '
               f'({", ".join(f"{k} {v}" for k, v in sorted(types.items(), key=lambda kv: -kv[1])[:6])}…)')
-    print(f'decode_full_json : {total} cas, {ecarts} écart(s), dont {paniques} paniques du Rust reconnues par le C')
+    print(f'decode_full_json : {total} cas, {ecarts} écart(s), dont {paniques} paniques du Rust reconnues par le C, '
+          f'{transposees} trames IGS SSR mises à la norme')
     sys.exit(1 if ecarts else 0)
 
 

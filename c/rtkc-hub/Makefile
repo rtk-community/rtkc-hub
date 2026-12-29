@@ -162,7 +162,7 @@ VBSV_SRC = src/vbs_vigie.c
 HUB_SRC += src/vbs_vigie.c src/routes_vbs_vigie.c
 # Traces des rovers (propre au hub C ; aucune gardée par défaut, conservation.h).
 HUB_SRC += src/routes_traces_rovers.c
-HUB_HDR  = $(HDR) $(wildcard src/*.h) $(B)/gen/rovers_stats_carte.h
+HUB_HDR  = $(HDR) $(wildcard src/*.h) $(wildcard $(CPORT_DIR)/include/*/*.h) $(B)/gen/rovers_stats_carte.h
 HUB_SRC += src/moteurs.c src/moteurs_reglages.c src/moteurs_controle.c src/vbs_plus_read.c src/routes_moteurs.c
 HUB_HDR += include/moteurs.h include/moteurs_controle.h include/vbs_plus_read.h
 B       = build

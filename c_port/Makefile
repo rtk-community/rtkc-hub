@@ -57,6 +57,7 @@ CARGO_TARGET_DIR ?= $(CURDIR)/oracle/target
 export CARGO_TARGET_DIR
 CORPUS  := $(BUILD)/corpus.txt
 ECORPUS := $(BUILD)/corpus-engine.txt
+ECORPUS_RUST := $(BUILD)/corpus-engine-rust.txt
 ORACLE  := $(CARGO_TARGET_DIR)/release/gnss-codec-oracle
 EORACLE := $(CARGO_TARGET_DIR)/release/gnss-engine-oracle
 VCORPUS := $(BUILD)/corpus-vrs.txt
@@ -64,7 +65,7 @@ VORACLE := $(CARGO_TARGET_DIR)/release/gnss-vrs-oracle
 
 .PHONY: all test asan valgrind clean oracle corpus normes fuzz fuzz-vrs jeux banc-commandes banc-reseau banc-repetition
 
-all: $(LIB) $(TEST) $(ELIB) $(ETEST) $(VLIB) $(VTEST) $(VBIN)
+all: $(LIB) $(TEST) $(ELIB) $(ETEST) $(ETEST)-rust $(VLIB) $(VTEST) $(VBIN)
 
 $(BUILD)/obj/%.o: src/%.c $(HDRS)
 	@mkdir -p $(dir $@)
@@ -120,6 +121,16 @@ $(ELIB): $(EOBJS)
 $(TEST): $(TOBJS) $(LIB)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(TOBJS) $(LIB) $(LDLIBS) -o $@
 
+# Le moteur essayé avec les conventions SSR du Rust, pour rejouer aussi les cas que la norme ne sait pas dire : les
+# quatre fonctions de engine/tests/rust/conventions.c prennent la place de celles du codec, à l'édition de liens.
+CONVENTIONS := gc_igs_signal gc_igs_signal_indicator gc_ssr_reference_offset_s gc_igs_iod
+$(BUILD)/rust/gc_ssr.o: src/gc_ssr.c $(HDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -fPIC $(if $(findstring gcc,$(CC)),-fsemantic-interposition,-fno-inline) -c $< -o $@
+	objcopy $(foreach f,$(CONVENTIONS),--weaken-symbol=$(f)) $@
+$(ETEST)-rust: engine/tests/rust/conventions.c $(BUILD)/rust/gc_ssr.o $(ETOBJS) $(ELIB) $(LIB)
+	$(CC) $(CFLAGS) $(LDFLAGS) $< $(BUILD)/rust/gc_ssr.o $(ETOBJS) $(ELIB) $(LIB) $(LDLIBS) -o $@
+
 $(ETEST): $(ETOBJS) $(ELIB) $(LIB)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(ETOBJS) $(ELIB) $(LIB) $(LDLIBS) -o $@
 
@@ -128,13 +139,19 @@ oracle:
 	cd oracle-engine && cargo build --release --offline --locked
 	cd oracle-vrs && cargo build --release --offline --locked
 
+# Le Rust ne suit pas la norme IGS SSR pour un bit de l'en-tête des orbites (4076) ; le filtre le remet en place,
+# sans toucher au reste, et compte les lignes changées.
+IGS_NORME := python3 -I tools/corpus_igs_norme.py
+$(CORPUS): SHELL := /bin/bash
 $(CORPUS): oracle
 	@mkdir -p $(BUILD)
-	$(ORACLE) > $(CORPUS).tmp && mv $(CORPUS).tmp $(CORPUS)
+	set -o pipefail; $(ORACLE) | $(IGS_NORME) > $(CORPUS).tmp && mv $(CORPUS).tmp $(CORPUS)
 
 $(ECORPUS): oracle
 	@mkdir -p $(BUILD)
-	$(EORACLE) > $(ECORPUS).tmp && mv $(ECORPUS).tmp $(ECORPUS)
+	$(EORACLE) > $(ECORPUS_RUST).brut
+	$(IGS_NORME) --entete < $(ECORPUS_RUST).brut > $(ECORPUS_RUST)
+	$(IGS_NORME) < $(ECORPUS_RUST).brut > $(ECORPUS).tmp && mv $(ECORPUS).tmp $(ECORPUS)
 
 $(VCORPUS): oracle
 	@mkdir -p $(BUILD)
@@ -169,6 +186,7 @@ banc-repetition: $(VBIN) $(VJEUX)
 test: normes all corpus test-fma
 	$(TEST) $(CORPUS)
 	$(ETEST) $(ECORPUS)
+	$(ETEST)-rust $(ECORPUS_RUST)
 	$(VTEST) $(VCORPUS)
 	$(MAKE) -s banc-commandes
 	$(MAKE) -s banc-reseau
@@ -189,6 +207,7 @@ normes: corpus
 	  $(MAKE) -s CC=$$cc BUILD=build-normes/$$cc all; \
 	  build-normes/$$cc/test_parity -q $(CORPUS); \
 	  build-normes/$$cc/test_engine -q $(ECORPUS); \
+	  build-normes/$$cc/test_engine-rust -q $(ECORPUS_RUST); \
 	  build-normes/$$cc/test_vrs -q $(VCORPUS); \
 	  $(MAKE) -s CC=$$cc BUILD=build-normes/$$cc VJEUXDIR=$(VJEUXDIR) banc-commandes; \
 	  $(MAKE) -s CC=$$cc BUILD=build-normes/$$cc banc-reseau; \
@@ -202,6 +221,8 @@ asan:
 		build-asan/test_parity $(CORPUS)
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 		build-asan/test_engine $(ECORPUS)
+	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+		build-asan/test_engine-rust $(ECORPUS_RUST)
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 		build-asan/test_vrs $(VCORPUS)
 	ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
