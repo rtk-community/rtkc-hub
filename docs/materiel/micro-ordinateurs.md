@@ -1,4 +1,7 @@
-# Micro-ordinateurs recommandés : base RTK, fournisseur SSR, caster et hub (4 novembre 2026)
+# Micro-ordinateurs recommandés pour une base RTK (4 novembre 2026)
+
+> **Le hub ne va pas sur un Raspberry Pi** : il s'installe sur un serveur ou un PC. Configuration conseillée :
+> [README, configuration de la machine](../../README.md#configuration-de-la-machine).
 
 > **Mise à jour du 6/11 : tout le calcul est centralisé sur le hub.** Décision du propriétaire
 > (« centralise tout dans le hub et dimensionner le VPS ») : le SSR régional (Ginan), le PPP et
@@ -22,7 +25,7 @@ fin 2026, à vérifier au moment de l'achat.
 | **Base RTK** (Station de RTK Community, édition conviviale : un ou plusieurs récepteurs, un à trois casters par récepteur) | Raspberry Pi Zero 2 W (512 Mo) ou Pi 3B+, carte microSD industrielle | **Raspberry Pi 4 (2 Go)** ou Pi 5 (4 Go), **Ethernet**, alimentation 5 V officielle, carte microSD industrielle ou SSD USB |
 | **Base RTK Master** (entrées de secours, serveur TCP, fichiers RTCM, console complète) | Raspberry Pi 4 (4 Go), SSD USB | **Raspberry Pi 5 (8 Go) + NVMe** (HAT M.2), ventilateur actif, RTC avec pile, onduleur ou batterie |
 | **Fournisseur SSR régional** (Ginan, cloisonné) | ~~Raspberry Pi 5 (16 Go)~~ : remplacé le 6/11 | **Serveur du hub** (VPS x86), dans son conteneur : [`../deploiement-vps.md`](../deploiement-vps.md) |
-| **Caster + hub** (Hub de RTK Community : caster C, PostgreSQL, QC, PPP/RTK des bases, VBS) | Raspberry Pi 4 (4 Go), SSD USB, Ethernet | **Raspberry Pi 5 (8 Go) + NVMe**, Ethernet filaire, alimentation 27 W officielle, boîtier ventilé, onduleur ; au-delà de ~150 bases suivies : mini-PC x86 (N305 ou Ryzen, 16–32 Go, NVMe) |
+| **Caster + hub** | un serveur ou un PC, jusqu'à 100 bases : 4 cœurs, 8 Go, SSD de 250 Go | pour 1 500 bases (objectif) : 8 cœurs, 32 Go, SSD NVMe de 1 To |
 
 Règles communes : **Ethernet** plutôt que Wi-Fi pour tout ce qui sert des flux ; **jamais une
 microSD grand public** pour un service qui écrit en continu (PostgreSQL, archives, RINEX) ; une
@@ -101,35 +104,19 @@ Ce qui pèse, c'est le **hub** : PostgreSQL (séries QC, sessions, télémétrie
 (décodage MSM de chaque base, ciel, QC par signal, archive), `gnss-ppp live` (PPP par base suivie
 ≈ 1 époque/s, ligne de base RTK par liaison, ajustement réseau, couplage), `gnss-ssr`
 (combinaison), `vbsd` (bases virtuelles), les sauvegardes. Mesures : une ligne de base RTK coûte
-≈ 1,1 ms par époque sur x86 en version optimisée, **2 à 3 fois plus sur un Pi 5** ; un PPP-AR de
+≈ 1,1 ms par époque sur x86 en version optimisée ; un PPP-AR de
 base 2 à 3 ms. Un réseau de **50 bases** suivies (PPP + deux liaisons RTK chacune) occupe donc
-≈ 0,5 cœur de Pi 5 pour le moteur, plus PostgreSQL et le QC (≈ 0,5 cœur), plus les pics
+moins d'un cœur x86 pour le moteur, PostgreSQL et le QC, plus les pics
 (sauvegardes, ajustement réseau, « Demander à l’assistant IA » ne coûte rien localement).
 
 Mémoire : hub + PostgreSQL + QC ≈ 1,5 à 2,5 Go pour 50 bases ; l'archive RTCM (option) ≈ 1 Go par
-base et par mois ; la base de données ≈ 100 Mo par base et par mois avec la rétention par
-défaut (30 jours).
+base et par mois ; la base de données ≈ 18 Mo par base et par jour (mesuré le 6 décembre 2026,
+[capacité](../exploitation/capacite.md)), gardés 30 jours d'origine.
 
-### Minimum
+### Quelle machine
 
-- **Raspberry Pi 4 (4 Go)** + **SSD USB 3** (jamais PostgreSQL sur microSD), Ethernet filaire,
-  alimentation officielle. Jusqu'à **≈ 20 bases** suivies et quelques centaines de rovers.
-- Prix du lot : 120 à 170 €.
-
-### Recommandé (c'est le « le serveur d'essai » d'aujourd'hui)
-
-- **Raspberry Pi 5 (8 Go) + NVMe** (HAT M.2, SSD 256 Go à 1 To selon l'archive), ventilateur
-  actif, alimentation 27 W officielle, RTC, Ethernet filaire, **onduleur** (le hub coupe les flux
-  de tout le réseau quand il tombe). Jusqu'à **≈ 100 à 150 bases** suivies (PPP + RTK) et
-  quelques milliers de rovers ; le Pi 5 16 Go donne de la marge pour l'archive en mémoire cache et
-  PostgreSQL.
-- Prix du lot : 180 à 260 €.
-
-### Au-delà, ou pour la tranquillité
-
-- **Mini-PC x86** (Intel N305 ou Ryzen 5 de portable, 16–32 Go, NVMe 1 To, double Ethernet) :
-  plusieurs centaines de bases, images x86_64 déjà construites par la CI, consommation 10 à 25 W ;
-  prix 250 à 500 €. Le hub n'a pas besoin de GPU.
+- **Un serveur ou un PC x86** : [README, configuration de la machine](../../README.md#configuration-de-la-machine).
+  Le hub n'a pas besoin de GPU.
 - **Deux machines** : caster + hub d'un côté, Ginan de l'autre (§ 2) ; la base de référence du
   propriétaire sur son propre Pi. Pas de rôle partagé.
 
@@ -148,7 +135,5 @@ défaut (30 jours).
   aéré, câble Ethernet ; récepteur ZED-F9P ou UM982 en USB. ≈ 110 € hors récepteur.
 - **Base Master** : Pi 5 8 Go, HAT NVMe + SSD 256 Go, ventilateur actif, alimentation 27 W, pile
   RTC, UPS HAT ou petit onduleur. ≈ 220 € hors récepteurs.
-- **Hub/caster** : Pi 5 8 Go (ou 16 Go), HAT NVMe + SSD 512 Go à 1 To, ventilateur actif,
-  alimentation 27 W, pile RTC, onduleur 300 VA. ≈ 300 € avec l'onduleur.
 - **SSR régional** : Orange Pi 5 Plus 16 Go, SSD NVMe 256 Go, alimentation 5 V 4 A, boîtier
   ventilé. ≈ 220 €. Ou mini-PC N100 16 Go ≈ 250 €.

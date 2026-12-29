@@ -31,6 +31,7 @@ Sans hub ni base de données. Vérifie que la mise de côté est étroite :
 
     python3 -I banc/essai_ecarts_c.py        (aussi : make banc-controle)
 """
+import gzip
 import json
 import sys
 import unittest
@@ -300,6 +301,41 @@ class EcartsC(unittest.TestCase):
                          {'sourcetable.dat': f'{base}\n{eph}no-near\n', 'source.auth': eph})
         vide = {'sourcetable.dat': None}
         self.assertEqual(banc.ecart_c_fichiers_caster(rg, vide), vide)
+
+    def test_lignes_caster_verifiees(self):
+        # Inscription : la base en observation dans la table NTRIP, contre la référence figée du Rust.
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'inscription')
+        self.assertTrue(rg['ecarts_c_lignes_caster'])
+        self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_lignes_caster']))
+        ref = Path(banc.__file__).resolve().parents[1] / 'tests/reference-rust/banc/scenarios/inscription.json.gz'
+        rust = json.loads(gzip.decompress(ref.read_bytes()))['releves']['caster_fichiers']
+        attendu, fautes = banc.ecart_c_lignes_caster(rg, rust)
+        self.assertEqual(fautes, [])
+        change = [(a, b) for a, b in zip(rust['sourcetable.dat'].split('\n'), attendu['sourcetable.dat'].split('\n'), strict=True)
+                  if a != b]
+        self.assertEqual([b for _, b in change],
+                         [f'STR;NEUVE{i};Observation;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;;0.0000;0.0000;0;0;RtkcHub;none;B;N;;no-near'
+                          for i in (1, 2)])
+        # Rien d'autre ne change ; une ligne absente du Rust ou en double est un écart ; ailleurs, rien.
+        self.assertEqual(dict(attendu, **{'sourcetable.dat': None}), dict(rust, **{'sourcetable.dat': None}))
+        self.assertEqual(len(banc.ecart_c_lignes_caster(rg, attendu)[1]), 2)
+        double = {'sourcetable.dat': rust['sourcetable.dat'] + change[0][0] + '\n'}
+        self.assertEqual(len(banc.ecart_c_lignes_caster(rg, double)[1]), 1)
+        self.assertEqual(len(banc.ecart_c_lignes_caster(rg, {'sourcetable.dat': None})[1]), 2)
+        self.assertEqual(banc.ecarts_c_du_scenario(rg, 'inspection')['ecarts_c_lignes_caster'], [])
+        self.assertEqual(banc.ecart_c_lignes_caster(rg, rust), (rust, []))
+        rg['ecarts_c_lignes_caster_tous'] = [{'scenarios': ['inconnu']}]
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1)
+
+    def test_nom_archive_a_l_inscription(self):
+        # Le message d'un nom gardé par une base archivée est celui d'un nom pris ; tout autre texte reste un écart.
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'inscription')
+        e = banc.ecart_c_requete({'nom': "nom d'une base archivée (clé primaire)"}, 0, rg)
+        rust = {'statut': 409, 'corps': {'code': 'conflict', 'error': 'existe déjà'}}
+        a, fautes = banc.ecart_c_remplacer(e, rust)
+        self.assertEqual(fautes, [])
+        self.assertEqual(a, {'statut': 409, 'corps': {'code': 'conflict', 'error': 'ce mountpoint est déjà pris'}})
+        self.assertEqual(len(banc.ecart_c_remplacer(e, a)[1]), 1)
 
     def test_textes_rust_verifies(self):
         rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'moteur_surveillance')
@@ -1016,6 +1052,7 @@ class PropositionsIA(unittest.TestCase):
     def setUp(self):
         self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'agents')
         self.rg['ecarts_c_propositions_ia'][0]['evenements'] = 2
+        self.fermees = self.rg['ecarts_c_propositions_ia'][0].pop('fermees')
 
     def test_releve_reecrit(self):
         base, fautes = banc.ecart_c_propositions_ia(self.rg, self.releve(**self.rust()))
@@ -1029,6 +1066,26 @@ class PropositionsIA(unittest.TestCase):
         self.assertIn({'id': 3, 'result': {'event_seq': 1}}, lu['agent_proposals'])
         self.assertIn({'id': 2, 'result': {'state': 'x'}}, lu['agent_proposals'])
         self.assertIn(1, [x['details'].get('result', {}).get('event_seq') for x in lu['moderation_log']])
+
+    def test_alerte_d_une_proposition_perimee(self):
+        """Une seule alerte est attendue fermée, et seulement si sa proposition est « expired » et l'alerte ouverte."""
+        self.assertEqual(self.fermees['propositions'], [8])
+        self.rg['ecarts_c_propositions_ia'][0]['fermees'] = self.fermees
+
+        def releve(etat='expired', ferme=None, cle='agent:proposal:8'):
+            r = self.rust()
+            r['alerts'] += [{'key': c, 'mountpoint': None, 'data': {'proposal': 0}, 'resolved_at': f}
+                            for c, f in ((cle, ferme), ('agent:proposal:9', None))]
+            r['agent_proposals'] += [{'id': 8, 'status': etat, 'result': None}, {'id': 9, 'status': 'expired', 'result': None}]
+            return self.releve(**r)
+        base, fautes = banc.ecart_c_propositions_ia(self.rg, releve())
+        self.assertEqual(fautes, [])
+        lu = {x['key']: x.get('resolved_at') for x in map(json.loads, base['alerts'])}
+        self.assertEqual((lu['agent:proposal:8'], lu['agent:proposal:9']), ('<horodatage>', None))
+        for faux in (dict(etat='pending'), dict(etat='rejected'), dict(ferme='<horodatage>'), dict(cle='agent:proposal:80')):
+            base, fautes = banc.ecart_c_propositions_ia(self.rg, releve(**faux))
+            self.assertEqual(len(fautes), 1, faux)
+            self.assertNotIn(True, [x.get('resolved_at') == '<horodatage>' and 'ferme' not in faux for x in map(json.loads, base['alerts'])])
 
     def test_reference_inattendue(self):
         def change(t, i, **k):
