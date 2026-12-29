@@ -79,6 +79,33 @@ static void repere_suspect(void)
 	CHECK(!memcmp(same, P, sizeof same));
 }
 
+/* Position de référence portée à l'instant de la mesure : valeurs inventées. */
+static void reference_datee(void)
+{
+	ge_epoch t = ge_epoch_from_utc(2026, 11, 3, 10, 0, 0.0);
+	double an = ge_decimal_year(t), p[3], d[3];
+	/* date ou vitesse inconnue : la position telle quelle, bit pour bit */
+	mh_ref_date r = {.connue = false, .an = an - 10.0, .v = {0.03, -0.04, 0.05}};
+	mh_ppp_reference_a(P, &r, t, p);
+	CHECK(!memcmp(p, P, sizeof p));
+	r.connue = true;
+	mh_ppp_reference_a(P, &r, t, p);
+	ge_sub(p, P, d);
+	CHECK(fabs(d[0] - 0.3) < 1e-6 && fabs(d[1] + 0.4) < 1e-6 && fabs(d[2] - 0.5) < 1e-6);
+	/* mesurée aujourd'hui, ou immobile : rien ne change */
+	r.an = an;
+	mh_ppp_reference_a(P, &r, t, p);
+	CHECK(!memcmp(p, P, sizeof p));
+	r = (mh_ref_date){.connue = true, .an = 1990.0};
+	mh_ppp_reference_a(P, &r, t, p);
+	CHECK(!memcmp(p, P, sizeof p));
+	/* date après la mesure (essai rejoué) : le mouvement se fait à l'envers ; sur place */
+	r = (mh_ref_date){.connue = true, .an = an + 1.0, .v = {0.1, 0.0, 0.0}};
+	memcpy(p, P, sizeof p);
+	mh_ppp_reference_a(p, &r, t, p);
+	CHECK(fabs(p[0] - P[0] + 0.1) < 1e-6 && p[1] == P[1] && p[2] == P[2]);
+}
+
 /* Boucle temps réel simulée (slow_consumer du Rust). */
 static void slow_consumer(mh_live_edge *live, double cost, double latency, size_t n, size_t *done, double *worst,
 			  double *last)
@@ -213,6 +240,7 @@ int main(void)
 	convention_de_point();
 	decalage_arp_vers_point();
 	repere_suspect();
+	reference_datee();
 	fil_de_l_eau_service_plus_lent();
 	fil_de_l_eau_a_l_heure();
 	fil_de_l_eau_latence_qui_change();

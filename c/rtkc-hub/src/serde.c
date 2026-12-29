@@ -82,6 +82,8 @@ static void pop(rd *r, mark old)
 	r->known = old.known;
 }
 
+/* Champs d'une structure lue ; PATCH /bases en a 34. */
+#define CHAMPS_MAX 48
 enum { E_OK = 0, E_FAIL = -1 };
 
 static void at(const rd *r, size_t idx, size_t *line, size_t *col)
@@ -1650,7 +1652,7 @@ static int visit_map(rd *r, mh_field *f, size_t nf, bool deny)
 
 static int visit_map_ex(rd *r, mh_field *f, size_t nf, bool deny, flat_ctx *fl)
 {
-	bool seen[32] = {false};
+	bool seen[CHAMPS_MAX] = {false};
 	bool first = true;
 	for (;;) {
 		/* next_key_seed : erreurs avec le segment « ? » (clé pas encore lue). */
@@ -1826,7 +1828,7 @@ static int parse_struct(rd *r, mh_field *f, size_t nf, const char *sname, bool d
 	if (p < 0)
 		return PEEK_ERR(r, "EOF while parsing a value");
 	if (p == '{' || p == '[') {
-		if (nf > 32)
+		if (nf > CHAMPS_MAX)
 			return ERR(r, "too many fields");
 		if (--r->rem == 0)
 			return PEEK_ERR(r, "recursion limit exceeded");
@@ -1940,7 +1942,7 @@ int mh_serde_struct_flat(const char *body, size_t n, const char *sname, mh_field
 		char expected[128];
 		snprintf(expected, sizeof expected, "struct %s", sname);
 		rc = invalid_type(&r, expected);
-	} else if (nf > 32) {
+	} else if (nf > CHAMPS_MAX) {
 		rc = ERR(&r, "too many fields");
 	} else if (--r.rem == 0) {
 		rc = PEEK_ERR(&r, "recursion limit exceeded");

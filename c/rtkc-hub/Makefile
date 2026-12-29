@@ -420,6 +420,10 @@ essai-point-reference: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transfo
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_point_reference.py --c $(B)/mh-backoffice-san \
 		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster \
 		--gnss $(B)/mh-gnss
+# Repère, date et vitesse de la position de référence : mise à niveau, chaque écriture, sauvegarde restaurée.
+.PHONY: essai-repere-reference
+essai-repere-reference: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_repere_reference.py --c $(B)/mh-backoffice-san --hubctl $(B)/mh-hubctl-san
 $(B)/gc_%.o: ../../c_port/src/gc_%.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -c $< -o $@
 $(B)/mh-poller: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(POLLER_SRC) $(POLLER_SEUL_SRC))) $(GNSS_LIB)
@@ -726,6 +730,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	$(MAKE) essai-journaux-d4
 	$(MAKE) essai-adoption-ppp
 	$(MAKE) essai-point-reference
+	$(MAKE) essai-repere-reference
 	$(MAKE) essai-conservation
 	$(MAKE) essai-conservation-paris
 	$(MAKE) essai-alertes-envois

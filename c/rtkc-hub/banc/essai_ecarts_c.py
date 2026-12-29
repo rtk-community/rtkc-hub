@@ -197,6 +197,32 @@ class EcartsC(unittest.TestCase):
             for e in ec[k]:
                 self.assertTrue(e.get('raison') and e.get('commit') and e.get('scenarios'), e)
 
+    def test_repere_reference(self):
+        e = self.rg['ecart_c_repere']
+        self.assertTrue(e.get('raison') and e.get('decision') and e.get('commit'), e)
+        vide = {'ref_epoch': None, 'ref_vx': None, 'ref_vy': None, 'ref_vz': None}
+        b = lambda repere, x, **k: {'arp_height_m': None, 'mountpoint': 'A', 'ref_frame': repere, 'ref_point': 'arp',  # noqa: E731
+                                    'ref_source': None, 'ref_x': x, 'ref_y': x, **k}
+        ecrire = lambda v: json.dumps(v, sort_keys=True, separators=(',', ':'))  # noqa: E731
+        for rust, bon, faux in ((None, 'ETRF2000', None), (None, 'ETRF2000', 'ITRF2020'), ('ITRF2020', 'ITRF2020', 'ETRF2000')):
+            ref = banc.ecart_c_repere_base(self.rg, {'bases': [json.dumps(b(rust, 1.5), sort_keys=True)]})
+            c = lambda r, **k: {'bases': [json.dumps(b(r, 1.5, **{**vide, **k}), sort_keys=True)]}  # noqa: E731
+            self.assertEqual(banc.comparer_bases(ref, c(bon)), [])
+            for autre in (c(faux), c(bon, ref_epoch=2020.0), c(bon, ref_vz=0.0), {'bases': [json.dumps(b(bon, 1.5), sort_keys=True)]}):
+                self.assertTrue(banc.comparer_bases(ref, autre))
+            corps = {'items': [b(rust, 1.5)], 'total': 1}
+            a, n = banc.ecart_c_repere_reponse(self.rg, {'statut': 200, 'corps': corps, 'texte': ecrire(corps)})
+            attendu = {'items': [b(bon, 1.5, **vide)], 'total': 1}
+            self.assertEqual((n, a['corps'], a['texte']), (1, attendu, ecrire(attendu)))
+        # sans position : aucun repère ; réponse sans fiche de base : intacte
+        ref = banc.ecart_c_repere_base(self.rg, {'bases': [json.dumps(b(None, None), sort_keys=True)]})
+        self.assertEqual(banc.comparer_bases(ref, {'bases': [json.dumps(b(None, None, **vide), sort_keys=True)]}), [])
+        corps = b(None, None)
+        a, _ = banc.ecart_c_repere_reponse(self.rg, {'statut': 200, 'corps': corps, 'texte': ecrire(corps)})
+        self.assertEqual(a['texte'], ecrire(b(None, None, **vide)))
+        autre = {'statut': 200, 'corps': {'ref_frame': None}, 'texte': '{"ref_frame":null}'}
+        self.assertEqual(banc.ecart_c_repere_reponse(self.rg, autre), (autre, 0))
+
     def test_scenario_inconnu(self):
         self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])
         for k in ('contexte_ia_textes', 'colonnes_ajoutees', 'valeurs_base'):

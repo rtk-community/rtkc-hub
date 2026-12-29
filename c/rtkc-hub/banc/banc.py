@@ -1755,6 +1755,8 @@ def regles():
     # Lignes que le Rust garde et que le C, voulu, efface, limitées aux scénarios nommés.
     rg['ecart_fin_recu'] = ec.get('fin_recu', {})
     rg['ecarts_c_lignes_rust_tous'] = ec.get('lignes_rust', [])
+    # Repère écrit avec chaque position, date et vitesse vides (ecart_c_repere_base, ecart_c_repere_reponse).
+    rg['ecart_c_repere'] = ec.get('repere_reference')
     # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
     rg['ecarts_c_lignes_ajoutees_tous'] = ec.get('lignes_ajoutees', [])
@@ -3578,6 +3580,66 @@ def ecart_c_propositions_ia(rg, base):
     return out, fautes
 
 
+def _repere_attendu(e, x):
+    """Base `x` du Rust telle que le hub C doit l'écrire (rubrique « repere_reference » de ecarts_c.json)."""
+    x = dict(x, **{c: None for c in e['colonnes']})
+    if x['ref_x'] is not None and x['ref_frame'] is None:
+        x['ref_frame'] = e['repere']
+    return x
+
+
+def ecart_c_repere_base(rg, base):
+    """Relevé du Rust : chaque ligne de `bases` reçoit le repère que le C écrit avec une position qui n'en a
+    pas, et les colonnes déclarées, vides. Tout reste comparé : un autre repère, un repère sans position, une
+    date ou une vitesse non vide chez le C sont des écarts."""
+    e = rg.get('ecart_c_repere')
+    lignes = (base or {}).get(e['table']) if e else None
+    if not lignes:
+        return base
+    print(f'  écart voulu déclaré, table {e["table"]} : repère écrit, date et vitesse vides attendus du C sur '
+          f'{len(lignes)} ligne(s) (repere_reference de ecarts_c.json)')
+    return dict(base, **{e['table']: sorted(json.dumps(_repere_attendu(e, json.loads(l)), sort_keys=True, ensure_ascii=False)
+                                            for l in lignes)})
+
+
+REPERE_TEXTE = re.compile(r'"ref_frame":(null|"[^"]*"),("ref_point":(?:null|"[^"]*"),"ref_source":(?:null|"[^"]*"),)"ref_x":(null)?')
+
+
+def ecart_c_repere_reponse(rg, a):
+    """Réponse du Rust : même règle, dans chaque fiche de base (objet qui a repère, point, X et hauteur d'ARP),
+    et dans le texte comparé octet pour octet. Rend (réponse, nombre de fiches)."""
+    e = rg.get('ecart_c_repere')
+    n = 0
+
+    def suivre(v):
+        nonlocal n
+        if isinstance(v, list):
+            return [suivre(x) for x in v]
+        if not isinstance(v, dict):
+            return v
+        v = {k: suivre(x) for k, x in v.items()}
+        if {'ref_frame', 'ref_point', 'ref_x', 'arp_height_m'} <= set(v):
+            n += 1
+            v = _repere_attendu(e, v)
+        return v
+
+    if not e or not isinstance(a.get('corps'), (dict, list)):
+        return a, 0
+    corps = suivre(a['corps'])
+    if not n:
+        return a, 0
+
+    def texte(m):
+        vide = {c: f'"{c}":null,' for c in e['colonnes']}
+        repere = f'"{e["repere"]}"' if m[1] == 'null' and m[3] is None else m[1]
+        return (vide['ref_epoch'] + f'"ref_frame":{repere},' + m[2] + vide['ref_vx'] + vide['ref_vy'] + vide['ref_vz']
+                + '"ref_x":' + (m[3] or ''))
+    a = dict(a, corps=corps)
+    if 'texte' in a:
+        a['texte'] = REPERE_TEXTE.sub(texte, a['texte'])
+    return a, n
+
+
 def ecart_c_colonnes_ajoutees(rg, base, bruts=()):
     """Colonnes que le hub C a en plus dans une table commune (ecarts_c.json, rubrique
     « colonnes_ajoutees ») : retirées de chaque ligne de SON relevé, et seulement après contrôle de leur
@@ -5013,6 +5075,10 @@ def un_scenario(st, args, n, f, rg):
                     a, b = ma, mb
             pre_e = []
             if not hubs[-1].rust:
+                a, fiches = ecart_c_repere_reponse(rg, a)
+                if fiches:
+                    print(f'  écart voulu déclaré, requête {i + 1} : repère écrit, date et vitesse vides attendus du C dans '
+                          f'{fiches} fiche(s) (repere_reference de ecarts_c.json)')
                 b, dits = ecart_c_valeurs(a, b, req, scen, rg)
                 for d in dits:
                     print(f'  écart voulu déclaré, requête {i + 1} : valeur {d} (valeurs de ecarts_c.json)')
@@ -5249,6 +5315,7 @@ def un_scenario(st, args, n, f, rg):
                                                          ref_apres, c_apres)
             rapport['ecarts'] += erreurs_recu
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
+            ref_apres = ecart_c_repere_base(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt
             ref_apres, erreurs_aj = ecart_c_lignes_ajoutees(rg, ref_apres)

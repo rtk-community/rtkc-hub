@@ -77,6 +77,43 @@ Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
   qui suit un changement de référence déclaré par la Station donnent une position d'antenne : un point `marker` resté de l'ancienne référence est effacé, sauf si
   `ref_point` est donné dans la même demande.
 
+## Repère, date et vitesse
+
+`bases.ref_frame` dit le repère de la position : `ETRF2000` ou `ITRF2020`. **Toute base qui a une position
+a un repère écrit.** `REF_FRAME` ne vaut que pour une nouvelle position d'une base qui n'a pas encore de
+repère ; le changer ne change le sens d'aucune position enregistrée.
+
+- Au démarrage, après les migrations, le hub note le repère en vigueur (`settings`, clé
+  `bases:repere_defaut`) et l'écrit dans les bases qui ont une position sans repère (`src/repere_reference.c`,
+  une seule requête, sans effet la fois suivante). Rien d'autre ne bouge : ni `updated_at`, ni génération, ni
+  alerte, ni moyenne PPP. Une ancienne sauvegarde restaurée passe par là au démarrage suivant : garder dans
+  `.env` le `REF_FRAME` du moment de la copie.
+- `REF_FRAME` absent ou illisible vaut `ETRF2000`, comme pour le calcul ; illisible, c'est dit au journal du hub.
+- Le déclencheur `bases_reference_avant` (migration `reference_repere_date`) écrit ce repère avec toute
+  position qui n'en a pas, quel que soit le chemin : création, saisie, 1005, adoption, alignement,
+  correction automatique.
+
+La position peut porter une date et une vitesse, facultatives ; vide veut dire inconnu.
+
+| Champ (`GET` et `PATCH /bases/{mp}`) | Contenu |
+|---|---|
+| `ref_epoch` | année décimale, de 1980 à aujourd'hui (2019.5 : milieu de 2019) ; `0` efface la date et la vitesse |
+| `ref_vx`, `ref_vy`, `ref_vz` | vitesse en mètres par an, dans le repère de la base, 0,5 au plus par axe ; les trois ensemble, avec `ref_epoch` |
+
+- Donner `ref_epoch` remplace la date **et** la vitesse : sans vitesse dans la demande, elle devient inconnue.
+- **Changer la position ou le repère efface la date et la vitesse**, sauf si la même demande en donne de
+  nouvelles. Enregistrer la même position ou le même repère ne les efface pas.
+- Un levé absolu adopté donne sa date (`epoch_year`, milieu de l'enregistrement), jamais de vitesse. Une
+  moyenne PPP n'en donne pas : le hub ne sait pas sur quelle durée elle s'étend. Une 1005 et le réseau non plus.
+- Le hub n'invente jamais de vitesse.
+
+**Emploi.** Quand la date et la vitesse sont connues toutes les deux, l'écart PPP compare la solution à la
+position portée au même instant (`mh_ppp_reference_a`). Cet écart est celui que jugent l'alerte
+`ppp:offset` et la surveillance, qui peut déclasser la base ; c'est aussi celui que montrent les pages et
+le contrôle de position des Stations. Sinon l'écart est exactement celui d'avant. Aucun seuil ne change.
+Le reste n'en tient pas compte : liaisons RTK, ajustement du réseau, couplage PPP et RTK, 1005 diffusée,
+RINEX, PPK, VBS, corrections SSR et Ginan.
+
 ## Écart voulu avec le hub Rust
 
 Le hub Rust de référence diffuse, annonce et adopte la coordonnée sans regarder son point. Ses requêtes
@@ -92,10 +129,13 @@ annoncé par RINEX et PPK change pour `apc_l1`.
 
 - `make check-point-reference` : signe et axe comparés à un calcul indépendant (latitude géodésique par
   bissection, cinq lieux), refus, contenu des 1005 et 1006, point de la moyenne PPP.
+- `make essai-repere-reference` : mise à niveau d'une base remplie, `REF_FRAME` changé ou illisible, chaque
+  chemin d'écriture, date et vitesse, sauvegarde restaurée. `make essai-ppp-relance` : l'écart avec et sans
+  date et vitesse, sur valeurs inventées.
 - `make essai-point-reference` : de bout en bout sur 127.0.0.1 (hub, tâches de fond, relais, RINEX et PPK
   sur observations simulées), un cas par chemin ci-dessus.
 
-Les deux sont dans `make check`. Rien n'a été essayé sur un vrai récepteur.
+Tous sont dans `make check`. Rien n'a été essayé sur un vrai récepteur.
 
 ## Limites
 
