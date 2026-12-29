@@ -1,7 +1,7 @@
 //! Audit « vu de l'extérieur » (novembre 2026) : fuzz court par mutation des décodeurs qui lisent
 //! ce qui arrive du dehors (flux RTCM des bases et des rovers, SBF et UBX des récepteurs, fichiers
-//! RINEX, CRINEX et produits). Version de poche de `fuzz/` : chaîne stable, sans `cargo-fuzz`, en
-//! profil de mise au point (les débordements d'entiers y paniquent, ce que `-O` cache).
+//! RINEX, CRINEX et produits). Chaîne stable, en profil de mise au point (les débordements
+//! d'entiers y paniquent, ce que `-O` cache).
 //!
 //! ```bash
 //! AUDIT_FUZZ_SECS=60 cargo test -p gnss-engine --test audit_exterieur_fuzz -- --ignored --nocapture

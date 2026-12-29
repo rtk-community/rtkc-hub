@@ -28,6 +28,9 @@ from pathlib import Path
 
 # Fichiers ou dossiers cités autrefois, absents de ce dépôt.
 RETIRES = (
+    ".github/workflows/securite-station.yml",
+    "fuzz/fuzz_targets",
+    "fuzz/regressions",
     "docs/vbs.md",
     "patches/caster",
     "docs/audit-casters-concurrents.md",
@@ -104,7 +107,6 @@ ABSENTS_DITS = {
     ("docs/manuel/fr/manuel.md", "deploy/caster/tls"): PRODUIT,
     ("docs/manuel/en/manual.md", "deploy/caster/tls"): PRODUIT,
     ("docs/exploitation/meteo-serveur-local.md", "docs/getting-started.md"): "fichier du projet Open-Meteo",
-    ("docs/hub-c/architecture.md", "fuzz/corpus"): PRODUIT,
     ("docs/hub-c/sortie-du-rust.md", "c/rtkc-hub/migrations"): "la page dit qu'il n'existe pas encore",
     ("docs/hub-c/sortie-du-rust.md", "c/rtkc-hub/static"): "la page dit qu'il n'existe pas encore",
     ("docs/images-epinglees.md", "notes.md"): "nom d'exemple dans une commande",

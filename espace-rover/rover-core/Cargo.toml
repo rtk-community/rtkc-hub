@@ -10,8 +10,6 @@ gnss-codec = { path = "../../crates/gnss-codec" }
 # Coordonnées françaises de la position (Lambert-93, CC, altitude NGF).
 releve = { path = "../releve", default-features = false }
 ntrip = { path = "../../crates/ntrip" }
-# Seulement pour `backoff` (document 7) et le modèle de secret `config::Secret`.
-station-core = { path = "../../crates/station-core" }
 anyhow = { workspace = true }
 bytes = { workspace = true }
 tokio = { workspace = true }

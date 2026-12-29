@@ -7,6 +7,7 @@
 #   make valgrind     les mêmes essais, compilés sans assainisseurs, sous valgrind (fuites comprises,
 #                     code 99 à la moindre erreur)
 #   make fuzz         fuzzing libFuzzer (FUZZ_SECONDS par cible, 60 par défaut)
+#   make fuzz-flux    les quatre cibles des flux et fichiers GNSS reçus (CI, fuzz.yml)
 #   make banc         banc de comparaison Rust/C (RUST=binaire backoffice du hub Rust)
 #   make essai-corps  essais de sécurité de la lecture du corps des requêtes (banc préparé)
 #   make essai-bascule  routes du contrôle de bascule, hub C seul sur une base jetable
@@ -1080,6 +1081,20 @@ fuzz: $(addprefix $(B)/,$(FUZZ_TARGETS))
 	  echo "== $$t ($(FUZZ_SECONDS) s)"; \
 	  $(B)/$$t -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -timeout=10 -rss_limit_mb=2048 \
 	    -print_final_stats=1 fuzz/corpus/$$t fuzz/seeds/$$t 2>&1 | \
+	    grep -E 'stat::number_of_executed_units|ERROR|SUMMARY|Done' ; \
+	  test $${PIPESTATUS[0]} -eq 0 || exit 1; \
+	done
+
+# Octets reçus d'un caster ou déposés par un utilisateur, lancés en CI (.github/workflows/fuzz.yml) :
+# réponse NTRIP et trames RTCM inspectées, sourcetable et ANTEX, journaux et archives, transformation.
+FUZZ_FLUX = fuzz_rtcm fuzz_engine fuzz_rinex fuzz_transform
+.PHONY: fuzz-flux
+fuzz-flux: $(addprefix $(B)/,$(FUZZ_FLUX))
+	@for t in $(FUZZ_FLUX); do \
+	  mkdir -p fuzz/corpus/$$t; \
+	  echo "== $$t ($(FUZZ_SECONDS) s)"; \
+	  $(B)/$$t -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -timeout=10 -rss_limit_mb=2048 \
+	    -artifact_prefix=$(B)/$$t- -print_final_stats=1 fuzz/corpus/$$t fuzz/seeds/$$t 2>&1 | \
 	    grep -E 'stat::number_of_executed_units|ERROR|SUMMARY|Done' ; \
 	  test $${PIPESTATUS[0]} -eq 0 || exit 1; \
 	done

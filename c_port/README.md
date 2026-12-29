@@ -56,10 +56,10 @@ make CC=clang        # idem avec clang 18
 make test            # « normes », puis oracle -> corpus -> comparaison ; code 0 seulement si tout est identique
 make asan            # toute la suite sous -fsanitize=address,undefined (gcc-14, c23), fuites comprises
 make valgrind        # toute la suite sous valgrind (--leak-check=full, code 99 à la moindre erreur)
-make fuzz            # libFuzzer (clang) sur les lecteurs de fichiers, FUZZ_SECONDS=30 par cible (lecteurs du lot 2c, CRINEX, SBF, UBX)
+make fuzz            # libFuzzer (clang), FUZZ_SECONDS=30 par cible : fuzz-moteur (14 cibles : fichiers, RTCM, GGA, SBF, UBX), fuzz-vrs, fuzz-rover
 make rover           # rover C : build/librover.a, build/test_rover, build/rtkc-rover
 make banc-rover      # rover C : banc Rust/C du rover sur 127.0.0.1
-make fuzz-rover      # rover C : 10 cibles libFuzzer, dont le rover entier sur 127.0.0.1
+make fuzz-rover      # rover C : 12 cibles libFuzzer, dont le rover entier sur 127.0.0.1
 make clean
 ```
 
@@ -507,7 +507,12 @@ suite des époques : la parité observée porte donc sur la chaîne entière.
 Lecteurs de fichiers et distributeur RTCM sous **libFuzzer** (`make fuzz`, clang, ASan +
 UBSan) : `fz_rinex_obs`, `fz_rinex_nav`, `fz_sp3_clk` (avec le fournisseur précis), `fz_bia`,
 `fz_antex`, `fz_blq`, `fz_feeder`. Le fuzzing a trouvé une arithmétique sur pointeur nul dans le
-Framer du lot 1 (aucun octet poussé) : corrigée, sans effet sur la parité.
+Framer du lot 1 (aucun octet poussé) : corrigée, sans effet sur la parité. `fz_feeder` passe aussi
+chaque trame retenue à tous les décodeurs du lot 1 ; `fz_rtcm_charge` leur donne une charge utile
+quelconque, puis la trame à CRC valide au distributeur ; `fz_rtcm_transfo` réencode les messages
+1021, 1023, 1025, 1026 et 1027 décodés, qui doivent se relire à l'identique ; `fz_nmea_gga` et
+`fz_rinex_qc` lisent une GGA et un fichier d'observations. La CI lance `fuzz-moteur`, `fuzz-vrs`,
+`fuzz-rover` et `fuzz-android` (`.github/workflows/fuzz.yml`).
 
 ### Ce qui garantit le bit près (lot 2c)
 
@@ -606,7 +611,8 @@ splitmix64 que l'oracle (`orng_*`, `bl_alter`).
 
 Lecteurs sous **libFuzzer** (`make fuzz`) : `fz_crinex` (décompression, compression puis
 relecture, écrivain par morceaux), `fz_sbf`, `fz_ubx` (convertisseurs puis réencodage de ce qui
-en sort).
+en sort ; puis la même entrée dans un bloc à CRC ou une trame à somme valide). Deux entrées fautives
+corrigées dans l'ancien convertisseur SBF en Rust servent de graines (`engine/fuzz/graines/sbf/`).
 
 ### Ce qui garantit le bit près (lot 2d)
 
@@ -989,7 +995,7 @@ Taille (lignes `.rs`) et dépendances qui empêchent un port « bibliothèque st
 | `crates/station-core` | 55 531 | **HTTP** (`axum`, `reqwest`), **TLS** (`rustls`), **cryptographie** (`ring`, `age`), courriel (`lettre`), `tokio`, `tokio-serial`, `tar`, `flate2`, `toml_edit`, `semver`, `qrcode` | **en partie** (Station C, tranche 1 : JSON, TOML, configuration et validation, état, ciel, rapports… ; voir « Station C, tranche 1 ») ; réseau, HTTP/TLS, mise à jour signée et `age` : tranche 2 (OpenSSL, libevent) |
 | `crates/station` | 1 723 | `station-core`, `tokio`, `tokio-serial` | suit `station-core` |
 | `espace-rover/releve` | 3 922 | **SQLite** (`rusqlite`, optionnel), serde | partiel (SQLite est en C, mais c'est une dépendance externe) |
-| `espace-rover/rover-core` | 7 576 | **HTTP** (`axum`, `reqwest` + TLS), `tokio`, `tokio-serial`, `ntrip`, `station-core` | non (HTTP/TLS) |
+| `espace-rover/rover-core` | 7 576 | **HTTP** (`axum`, `reqwest` + TLS), `tokio`, `tokio-serial`, `ntrip` | non (HTTP/TLS) |
 | `espace-rover/rover`, `rover-android` | 111 + 516 | `rover-core` ; **JNI** (`jni`) pour Android | **fait** (rover C, puis « Pont Android du rover ») |
 
 En résumé : `gnss-engine` puis `gnss-vrs` sont portables avec la même méthode (oracle + corpus) ;

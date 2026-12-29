@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+  # Cœur Rust de l'application Android : son propre verrou.
+  - package-ecosystem: cargo
+    directory: "/espace-rover"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
   - package-ecosystem: gradle
     directory: "/android"
     schedule:
