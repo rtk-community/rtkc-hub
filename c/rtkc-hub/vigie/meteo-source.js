@@ -28,7 +28,7 @@ var VigieMeteoSource = (function () {
       aLaMain: "Source : adresse réglée à la main",
       quoiLocal: "Pression, température et humidité du modèle, pour toutes vos bases qui ont une position. Rien à régler.",
       local: "Source : serveur météo inclus dans le hub",
-      majLocale: "Dernière mise à jour",
+      majLocale: "Dernière mise à jour", etatApres: "L’état du serveur s’affiche une fois la météo allumée.",
       sort: "Allumé, ce serveur lit les données publiques du modèle chez Amazon, aux États-Unis. Aucune position n’est envoyée. Cet hébergeur voit l’adresse IP du hub et le morceau de fichier demandé, donc une bande de latitude d’environ 90 km ou plus autour de vos bases.",
       suite: "Après l’arrêt, le serveur météo garde un contact avec l’hébergeur des données (une requête toutes les 10 secondes) tant qu’il n’est pas redémarré. Pour l’arrêter aussi, sur le serveur, dans le dossier du hub : docker compose --profile meteo-inclus restart open-meteo",
       etatsLocal: {
@@ -120,7 +120,7 @@ var VigieMeteoSource = (function () {
       aLaMain: "Source: address set by hand",
       quoiLocal: "Pressure, temperature and humidity of the model, for all your bases that have a position. Nothing to set.",
       local: "Source: weather server included in the hub",
-      majLocale: "Last update",
+      majLocale: "Last update", etatApres: "The server’s state is shown once the weather is on.",
       sort: "Once on, this server reads the model’s public data at Amazon, in the United States. No position is sent. That host sees the hub’s IP address and the piece of file requested, hence a band of latitude of about 90 km or more around your bases.",
       suite: "After turning it off, the weather server stays in contact with the data host (one request every 10 seconds) until it is restarted. To stop that too, on the server, in the hub folder: docker compose --profile meteo-inclus restart open-meteo",
       etatsLocal: {
@@ -201,7 +201,7 @@ var VigieMeteoSource = (function () {
       allumerLocalX: "The hub will read the weather from the included server, for the bases that have a position. Nothing to set.", journal: "The change is logged.",
       allumer: "Turn on",
       eteindreQ: "Turn Open-Meteo off?",
-      eteindreLocalX: ["Erased: the stored weather values.", "Kept: the settings. One click turns the weather on again.", "The change is logged."],
+      eteindreLocalX: ["Erased: the stored weather values.", "Kept: the settings. You can turn the weather on again at any time.", "The change is logged."],
       eteindreX: ["Erased: the stored weather values.", "Kept: the owners’ consents; today’s call counter; a pause requested by Open-Meteo."],
       eteindre: "Turn off"
     }
@@ -376,7 +376,7 @@ var VigieMeteoSource = (function () {
     if (!on) { essai = null; }
     var loc = locale(d), source = loc ? esc(x.local) : hote(r.url) === HOTE_GRATUIT ? esc(x.enLigne) : esc(x.aLaMain);
     var h = M.rangee(b, esc(loc && !autre(d) ? x.quoiLocal : x.quoi) + "<br>" + '<span data-mt-source>' + (autre(d) ? esc(x.autreX) : source) + "</span>");
-    if (loc && !autre(d)) { h += '<div data-mt-sort>' + M.note(esc(x.sort)) + (on || !M.admin ? "" : M.note(suite(lg))) + "</div>"; }
+    if (loc && !autre(d)) { h += '<div data-mt-sort>' + (on ? "" : M.note(esc(x.etatApres))) + M.note(esc(x.sort)) + (on || !M.admin ? "" : M.note(suite(lg))) + "</div>"; }
     if (d.src.setting_unreadable) {
       h += '<div data-mt-illisible>' + S.message("err", esc(x.reglageIllisible)) + (M.admin ? S.rangee(S.bouton(esc(x.reecrire), { act: "omReecrire" })) : "") + "</div>";
     }

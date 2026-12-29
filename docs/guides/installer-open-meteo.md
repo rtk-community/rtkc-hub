@@ -6,7 +6,7 @@ mise à jour le mettent en place. **La météo est éteinte d'origine.** Un admi
 
 ## L'allumer
 
-Dans Vigie, rubrique **Réseau › Météo et ionosphère**, panneau **Open-Meteo**, cliquez sur l'interrupteur. Ce qui sort
+Dans Vigie, rubrique **Réseau › Météo et ionosphère**, panneau **Open-Meteo**, cliquez sur l'interrupteur, puis sur « Allumer » dans la fenêtre. Ce qui sort
 du hub est écrit juste dessous (détail plus bas).
 
 ## Où regarder
@@ -189,7 +189,7 @@ noms de l'API (`reason` dans les valeurs d'une base, `state` dans l'état du mod
 
 | Ce que vous voyez | Ce que ça veut dire | Quoi faire |
 | --- | --- | --- |
-| `reason` : « sources météo éteintes » | l'interrupteur est coupé | l'allumer |
+| `reason` : « sources météo éteintes » | l'interrupteur est éteint | l'allumer |
 | `reason` : « position de la base inconnue » | la base n'a pas de position | renseignez la position de la base |
 | `reason` : « pas d'accord pour cette base » | service extérieur seulement : le propriétaire n'a pas donné son accord | c'est à lui de le donner |
 | `state` : `panne` | le serveur ne répond pas, ou ne lit pas ses données ; nouvel essai automatique (dix minutes au plus d'attente avec le serveur du hub, une heure avec un service extérieur) | vérifiez l'accès à internet ; `docker compose --profile meteo-inclus ps open-meteo` dit si le serveur tourne |

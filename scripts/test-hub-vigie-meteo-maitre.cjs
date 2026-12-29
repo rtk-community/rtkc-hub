@@ -202,6 +202,8 @@ function hubNeuf(o) {
       eq(await s.bloc.locator('[data-mt="open-meteo"] [data-mt-sort]').evaluate((e) => !e.closest('details:not([open])')), true, 'hub neuf : ce qui sort est écrit hors des volets fermés, avant d\'allumer');
       const avant = (await s.bloc.locator('[data-mt="open-meteo"] [data-mt-sort]').innerText()).replace(/\s+/g, ' ');
       ok(avant.includes(SORT), 'hub neuf : hébergeur, pays, adresse IP et bande de latitude sont dits avant d\'allumer');
+      const ETAT_APRES = 'L’état du serveur s’affiche une fois la météo allumée.';
+      ok(avant.includes(ETAT_APRES), 'météo éteinte : la page dit quand l\'état du serveur s\'affiche');
       ok(avant.includes(SUITE), 'météo éteinte : la commande qui arrête aussi le contact du serveur météo est donnée');
       // La fenêtre d'ensemble le dit aussi, et nomme ce qui n'est pas prêt.
       const td = await fenetre(s);
@@ -225,6 +227,7 @@ function hubNeuf(o) {
       await s.bloc.locator('[data-mt-conclusion="ok"]').waitFor();
       eq(h.ecritures, [{ methode: 'PUT', chemin: R.src, corps: { enabled: true, active_modules: ['open-meteo'] } }], 'Open-Meteo confirmé : un seul PUT, sans adresse');
       eq(await s.bloc.locator('#mt-etat').innerText(), 'Météo : en service', 'météo allumée : le bandeau dit « Météo : en service »');
+      ok(!(await s.bloc.locator('main').textContent()).includes(ETAT_APRES), 'météo allumée : l\'état est là, la phrase d\'attente non');
       ok((await s.texteBandeau()).includes('Dernière mise à jour il y a 1 min.'), 'météo allumée : dernière mise à jour dans le bandeau');
       eq(h.essais, [{ methode: 'POST', chemin: R.essai, corps: { lat: 48.8566, lon: 2.3522 } }], 'une fois allumée : la page fait partir UNE première lecture, sur un lieu public');
       await s.page.evaluate(() => window.Vigie.relire());

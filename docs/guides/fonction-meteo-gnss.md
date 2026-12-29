@@ -16,13 +16,13 @@ base et le rendre utile :
 **Les quatre sont éteints par défaut.**
 
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
-toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
+toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : éteint »,
 ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes).
 
 **Un geste pour tout allumer ou tout éteindre.** L'interrupteur du bandeau est l'**interrupteur
 d'ensemble**. Un clic ouvre une fenêtre qui dit quels services seront contactés, ce qui sera réglé et
-ce qui reste coupé ; rien n'est envoyé avant le clic « Allumer ». La page allume alors, l'une après
-l'autre, chaque partie **prête**. Une partie sans adresse (le Kp et l'EPN sur un hub neuf) reste coupée
+ce qui reste éteint ; rien n'est envoyé avant le clic « Allumer ». La page allume alors, l'une après
+l'autre, chaque partie **prête**. Une partie sans adresse (le Kp et l'EPN sur un hub neuf) reste éteinte
 et dit pourquoi : la page ne pose aucune adresse. Pour Open-Meteo, le hub a déjà celle de son serveur
 inclus ; une adresse réglée à la main est gardée telle quelle.
 Exception : une adresse gardée qui appelle le service en ligne sans « models= », ou qui nomme un modèle
@@ -130,7 +130,7 @@ Source : `CHANGELOG.md` (météo GNSS 3/3).
 premier module est **Open-Meteo**. Les modules Météo-France et IGN viendront s'y brancher plus tard,
 sans toucher au reste : chacun est un fichier de plus dans le hub, avec ses propres réglages.
 
-**Avec le serveur inclus dans le hub.** Éteint d'origine, il s'allume d'un clic. Le serveur Open-Meteo tourne à côté du hub et
+**Avec le serveur inclus dans le hub.** Éteint d'origine, il s'allume d'un clic, puis « Allumer » dans la fenêtre. Le serveur Open-Meteo tourne à côté du hub et
 calcule les valeurs sur place : **aucune position n'est envoyée**, donc aucun accord n'est demandé et il n'y a ni clé, ni budget à surveiller.
 L'hébergeur des données du modèle (Amazon, États-Unis) voit l'adresse IP du hub et peut en déduire une bande de latitude d'environ
 90 km ou plus. Détail :
