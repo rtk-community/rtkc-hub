@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..b2c6273 100644
+index 32f7e96..af59166 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -15,0 +16 @@ import datetime
@@ -179,6 +179,22 @@ index 32f7e96..b2c6273 100644
 @@ -948 +1028 @@ def scenarios_vbs_reessai(travail, proc):
 -    flux = trame(1077, 25, 6)
 +    flux = msm_essai(1077, False, station=6, epoch=124456)
+@@ -1197,2 +1277,2 @@ def une_vbs_noms(binaire, lanceur):
+-# Instance « vbs-minuterie » : armement de la minuterie de vidage VBS (30 s) qui échoue
+-# (tests/minuterie.c, CASTER_ESSAI_ECHEC_MINUTERIE_S=30). Relecture de main (08ebe90) : un rover servi par le
++# Instance « vbs-minuterie » : armement de la minuterie de vidage VBS (2 s) qui échoue
++# (tests/minuterie.c, CASTER_ESSAI_ECHEC_MINUTERIE_S=2). Relecture de main (08ebe90) : un rover servi par le
+@@ -1206 +1286 @@ def une_vbs_minuterie(binaire, lanceur):
+-    avec_resolveur(binaire, "vbs-minuterie", {"CASTER_ESSAI_ECHEC_MINUTERIE_S": "30"},
++    avec_resolveur(binaire, "vbs-minuterie", {"CASTER_ESSAI_ECHEC_MINUTERIE_S": "2"},
+@@ -1217,2 +1297,2 @@ def scenarios_vbs_minuterie(travail, proc):
+-    serveur (30 s), et le caster sert encore (le code de sortie de l'arrêt est vérifié par
+-    executer)."""
++    serveur (2 s ; l'essai n'attend qu'une seconde), et le caster sert encore (le code de sortie de
++    l'arrêt est vérifié par executer)."""
+@@ -1235 +1315 @@ def scenarios_vbs_minuterie(travail, proc):
+-    verifie(attendre_journal(travail, "not running", 2),
++    verifie(attendre_journal(travail, "not running", 1),
 @@ -2555,0 +2636,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
