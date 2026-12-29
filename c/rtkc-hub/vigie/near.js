@@ -149,6 +149,7 @@ var Near = (function () {
         return a + '<ul class="lst">' + [
           [x.reserved,"cadenas",T("réservées aux comptes","reserved for accounts"),"rovers-comptes.html",T("Voir l’accès","See access")],
           [x.moved,"alerte",T("antenne déplacée, retirée d’office","antenna moved, removed automatically"),mp && "base.html?mp=" + encodeURIComponent(mp),mp && T("Voir ","See ") + esc(mp)],
+          [x.pending,"base",T("en attente : position à contrôler","waiting: position to be checked")],
           [x.removed,"base",T("retirées de NEAR","removed from NEAR")],[x.other,"base",T("autre cause","other cause")]
         ].filter(function (y) { return y[0]; }).map(function (y) {
           return '<li><span class="ri ' + (y[1] === "alerte" ? "w" : "") + '">' + VR.ico(VR.I[y[1]],{taille:18}) +
