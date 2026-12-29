@@ -19,10 +19,12 @@
 	"          decision_note = CASE WHEN created_at < now() - interval '7 days' THEN NULL ELSE 'compte IA échu ou retiré' END\n" \
 	"          WHERE status = 'pending' AND (created_at < now() - interval '7 days' OR NOT " SQL_IA_VALABLE ")"
 
-/* Alertes encore ouvertes de propositions périmées, détachées de leur base : leur fermeture ne part pas à la Station. */
+/* Alertes encore ouvertes de propositions périmées, détachées de leur base : leur fermeture ne part pas à la Station.
+ * Celles qu'une autre lecture ferme au même instant lui sont laissées. */
 #define SQL_IA_ALERTES_PERIMEES \
-	"UPDATE alerts x SET mountpoint = NULL FROM agent_proposals p\n" \
-	"          WHERE x.resolved_at IS NULL AND x.key = 'agent:proposal:' || p.id AND p.status = 'expired' RETURNING x.key"
+	"UPDATE alerts SET mountpoint = NULL WHERE id IN (SELECT x.id FROM alerts x JOIN agent_proposals p\n" \
+	"            ON x.key = 'agent:proposal:' || p.id WHERE x.resolved_at IS NULL AND p.status = 'expired'\n" \
+	"            ORDER BY x.id FOR UPDATE OF x SKIP LOCKED) RETURNING key"
 
 /* Alertes d'un compte IA, sans celles qu'il ne lit pas (débuts de clé $4, sources $5) : la limite compte après. */
 #define SQL_IA_ALERTES \

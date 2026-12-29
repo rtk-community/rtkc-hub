@@ -94,6 +94,19 @@ def perimees(e):
     vus = e.autres()
     e.liste(avant)
     verifier(e.ouverte(avant) == 0 and e.autres() == vus, 'déjà périmée avant cette version : son alerte est close à la lecture, sans rien envoyer à la Station')
+    # une autre lecture tient déjà l'alerte : celle-ci n'attend pas, et l'alerte se ferme à la suivante
+    tenue = e.proposer('Message dont une autre lecture ferme l\'alerte.')[1]['id']
+    e.q(f"UPDATE agent_proposals SET status = 'expired', decided_at = now() WHERE id = {tenue}")
+    verrou = threading.Thread(target=lambda: e.q(f"BEGIN; SELECT id FROM alerts WHERE key = 'agent:proposal:{tenue}' FOR UPDATE; SELECT pg_sleep(4); COMMIT"))
+    verrou.start()
+    socle.time.sleep(1)
+    debut = socle.time.monotonic()
+    p = e.liste(tenue)
+    duree = socle.time.monotonic() - debut
+    verifier(p.get('status') == 'expired' and duree < 2, f'alerte tenue par une autre lecture : la liste répond sans attendre ({p.get("status")}, {duree:.1f} s)')
+    verrou.join()
+    e.liste(tenue)
+    verifier(e.ouverte(tenue) == 0, 'puis son alerte est close à la lecture suivante')
     for quoi, sql in (('échu', "UPDATE ai_agents SET expires_at = now() - interval '1 minute'"),
                       ('retiré', 'UPDATE ai_agents SET revoked_at = now()')):
         for lire in (False, True):
