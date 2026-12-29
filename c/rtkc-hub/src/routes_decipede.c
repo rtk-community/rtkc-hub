@@ -203,7 +203,7 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* DELETE /api/v1/decipede/network (administrateur), propre au hub C : retire le jeton de réseau. Les
+/* DELETE /api/v1/decipede/network/jeton (administrateur), propre au hub C : retire le jeton de réseau. Les
  * stations ne sont plus servies ; les bases, leur association et leurs relevés restent. */
 void mh_h_c_seul_decipede_retirer(mh_ctx *c)
 {

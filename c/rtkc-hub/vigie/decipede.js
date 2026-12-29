@@ -3,7 +3,7 @@
 // le Rust et le C) :
 //   GET  /api/v1/decipede/network        état du réseau (jamais le jeton), caster annoncé, manifeste (opérateur)
 //   POST /api/v1/decipede/network        créer ou renouveler le jeton (administrateur) ; adresse montrée une fois
-//   DELETE /api/v1/decipede/network      retirer le jeton (administrateur)
+//   DELETE /api/v1/decipede/network/jeton retirer le jeton (administrateur)
 //   GET  /api/v1/decipede/seen           stations vues, non associées (opérateur)
 //   DELETE /api/v1/decipede/seen/{id}    oublier une station vue (opérateur)
 //   GET  /api/v1/bases?limit=2000        bases Decipede (decipede_id, decipede_served) et bases à associer
@@ -303,7 +303,7 @@
       },
       retirer: function (b) {
         S.confirmer(esc(x.dlgRetirer), esc(x.retirerX) + "</p><p>" + esc(creation(d) ? x.recreable : x.definitif), x.retirer, { danger: true }, function () {
-          return api("/api/v1/decipede/network", { methode: "DELETE" }).then(function () { S.annoncer("reseau", "ok", x.retireFait); });
+          return api("/api/v1/decipede/network/jeton", { methode: "DELETE" }).then(function () { S.annoncer("reseau", "ok", x.retireFait); });
         }, b);
       },
       associer: function (b, s) {

@@ -122,7 +122,7 @@ def main():
             verifier(api('POST', '/users', {'username': 'operateur', 'password': MDP, 'role': 'operator'})[0] in (200, 201), 'compte opérateur')
             op = login(port, 'operateur', MDP, None)[1]['token']
             verifier(api('POST', '/decipede/network', {}, op)[1].get('code') != 'feature_disabled', 'opérateur : refusé pour son rôle')
-            verifier(api('DELETE', '/decipede/network')[0] == 404, 'retrait sans jeton : 404')
+            verifier(api('DELETE', '/decipede/network/jeton')[0] == 404, 'retrait sans jeton : 404')
             page(port, 'neuf')
         passage('hub neuf', None, neuf)
         q("DELETE FROM decipede_network")  # rien à effacer, sauf avec un hub qui aurait accepté la création
@@ -154,7 +154,7 @@ def main():
         def redemarre(port, api):
             servie(port, api, jetons[-1], 'après redémarrage')
             op = login(port, 'operateur', MDP, None)[1]['token']
-            verifier(api('DELETE', '/decipede/network', None, op)[0] == 403 and q('SELECT count(*) FROM decipede_network') == '1',
+            verifier(api('DELETE', '/decipede/network/jeton', None, op)[0] == 403 and q('SELECT count(*) FROM decipede_network') == '1',
                      'opérateur : retrait refusé')
             releves = q('SELECT count(*) FROM telemetry')
             page(port, 'existant')
@@ -172,7 +172,7 @@ def main():
         def rallume(port, api):
             creer(api, 'jeton de nouveau créé', False)
             servie(port, api, jetons[-1], 'interrupteur rallumé')
-            verifier(api('DELETE', '/decipede/network')[0] == 200, 'jeton retiré par l\'API')
+            verifier(api('DELETE', '/decipede/network/jeton')[0] == 200, 'jeton retiré par l\'API')
         passage('interrupteur rallumé', 'on', rallume)
 
         h = socle.Hub(binaire, base_url, DB, Path(d) / 'hub-refus', {'ADMIN_PASSWORD': MDP, 'HUB_DECIPEDE': 'peut-etre'})
