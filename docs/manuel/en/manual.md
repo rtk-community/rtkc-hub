@@ -1731,8 +1731,13 @@ summary says which date was used. If the measurements do not match that date, no
 returned. None is returned either if nothing can confirm it: neither the log's ephemerides nor enough
 satellites. Each position is also checked against the measured distances: it is withdrawn, and counted in
 the summary (`withdrawn`), if a faulty satellite has corrupted it or if there are too few satellites to
-check it (four are not enough). An error of a few hundred metres can still get through. The log is kept 24 h
-with the result, never in the database.
+check it (four are not enough). A position that these distances do not confirm to within 10 m is never
+labelled "fixed": it is returned as "float", with a wider σ, and counted too (`downgraded`). With few
+satellites (five to eight), even a good log can lose a large share of its positions or of its "fixed"
+status. This check has limits. A "fixed" position can still be wrong by about ten metres. With one faulty
+satellite, a "float" position can be wrong by about 500 m in our simulations, with no guarantee. With two
+faulty satellites and few satellites in view, the error can reach several kilometres. The log is kept 24
+h with the result, never in the database.
 
 **Drones (MAVLink)**: the rover for computers as a companion computer or at the ground station, with
 `[receiver] kind = "mavlink"` (telemetry serial port, or TCP to mavlink-router / MAVProxy): the

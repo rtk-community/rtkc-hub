@@ -812,7 +812,7 @@ paths:
       x-portee: files:request
       tags: [rinex]
       summary: État et bilan d'un travail PPK (R9 bis)
-      description: "Suivre à la cadence `poll_after_s`. États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed` (`error`). `summary` une fois terminé : époques résolues et fixées, ligne de base, σ, `reference` (coordonnée de la base, point `ARP` ou `apc_l1`, génération, repère). Une référence au repère au sol est ramenée à l'ARP ; sans hauteur d'antenne sûre, le travail échoue et dit pourquoi."
+      description: "Suivre à la cadence `poll_after_s`. États : `queued`, `running`, `done` (une position rendue pour au moins 90 % des époques du rover), `partial`, `failed` (`error`). `summary` une fois terminé : époques résolues et fixées, retirées (`withdrawn`) ou rendues avec une précision réduite (`downgraded`), ligne de base, σ, `reference` (coordonnée de la base, point `ARP` ou `apc_l1`, génération, repère). Une référence au repère au sol est ramenée à l'ARP ; sans hauteur d'antenne sûre, le travail échoue et dit pourquoi."
       security:
         - jetonAppareil: []
       parameters:
@@ -836,7 +836,7 @@ paths:
       x-portee: files:request
       tags: [rinex]
       summary: Positions PPK du rover (R9 bis)
-      description: "CSV : `utc, unix_s, lat_deg, lon_deg, h_ell_m, x_m, y_m, z_m, status (fixed|float), sigma_e_m, sigma_n_m, sigma_u_m, n_sat, ratio` ; une ligne par époque résolue, dans le repère de la coordonnée de référence de la base. Gardé 24 h."
+      description: "CSV : `utc, unix_s, lat_deg, lon_deg, h_ell_m, x_m, y_m, z_m, status (fixed|float), sigma_e_m, sigma_n_m, sigma_u_m, n_sat, ratio` ; une ligne par époque résolue (les positions retirées n'y sont pas), dans le repère de la coordonnée de référence de la base. Gardé 24 h."
       security:
         - jetonAppareil: []
       parameters:
@@ -939,7 +939,7 @@ components:
         error: { type: [string, "null"] }
         summary:
           type: [object, "null"]
-          description: "rover_epochs, base_epochs, paired, solved, fixed, fixed_pct, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, errors, last_error, reference {point, x_m, y_m, z_m, source, generation, frame}, date {start_utc, source : demande, journal ou supposée, note si supposée}, generator"
+          description: "rover_epochs, base_epochs, paired, solved, fixed, fixed_pct, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, errors, last_error, withdrawn (positions retirées : démenties par les distances mesurées, ou impossibles à vérifier ; absent si aucune), downgraded (positions rendues `float`, sigma élargis, car les distances mesurées ne confirment pas mieux ; absent si aucune), reference {point, x_m, y_m, z_m, source, generation, frame}, date {start_utc, source : demande, journal ou supposée, note si supposée}, generator"
         positions_url: { type: string }
         created_at_utc: { type: string, format: date-time }
         finished_at_utc: { type: [string, "null"], format: date-time }

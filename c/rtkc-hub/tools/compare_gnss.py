@@ -13,6 +13,8 @@ d'aujourd'hui et n'y trouve pas d'archive ; le C lit la semaine dans ses éphém
 octet, ce que le Rust rend pour ce même journal le jour même (premier cas ppk).
 Écart voulu contrôlé (ppk, base GZ) : la coordonnée donnée à cette base est fausse de 136 km. Le Rust rend des
 positions fausses de plus de 100 km ; le C doit les retirer toutes et le dire (`withdrawn`).
+Écart voulu contrôlé (ppk, rover en mouvement calculé comme immobile, q = 0) : positions et état identiques, mais
+le C élargit les sigma que les distances mesurées ne confirment pas et le dit (`downgraded`).
 
 Moteur côté hub (api/engine.rs, api/survey.rs) : noms d'antennes des fichiers ANTEX (ppp::load_antex,
 fichier principal et autres « *.atx » du dossier, octets non UTF-8), lignes STR et flux classés d'une
@@ -311,6 +313,29 @@ def base_fausse(rust, c, positions):
             and positions.count('\n') == 1)
 
 
+def mobile_immobile(ligne):
+    """Cas ppk du rover en mouvement (cercle), calculé comme immobile (q = 0)."""
+    m = ligne.split()
+    return m[3].endswith('/cercle.rtcm3') and m[7] == '0'
+
+
+def precision_reduite(rust, c, csv_rust, csv_c):
+    """Rover mobile calculé comme immobile : même bilan et mêmes positions, sigma jamais plus petits, le C le dit."""
+    if not rust.startswith('ok ') or not c.startswith('ok '):
+        return False
+    (_, de, a, br), (_, de2, a2, bc) = rust.split(' ', 3), c.split(' ', 3)
+    br, bc = json.loads(br), json.loads(bc)
+    n = bc.pop('downgraded', 0)
+    lr, lc = ([x.split(',') for x in t.splitlines()] for t in (csv_rust, csv_c))
+    elargies = 0
+    for x, y in zip(lr[1:], lc[1:]):
+        sr, sc = [float(v) for v in x[9:12]], [float(v) for v in y[9:12]]
+        if x[:9] != y[:9] or x[12:] != y[12:] or any(q < p for p, q in zip(sr, sc)):
+            return False
+        elargies += sr != sc
+    return (de, a) == (de2, a2) and br == bc and lr[0] == lc[0] and len(lr) == len(lc) and 0 < n == elargies
+
+
 STR_BASE = [
     'STR;SSRA00CNE0;CNES;RTCM 3 SSR;1057(5),1058(5),1059(5);0;GPS;IGS;FRA;43.56;1.48;0;1;gen;none;B;N;3000;',
     'STR;BCEP00BKG0;BKG;RTCM 3.3;1019(5),1020(5),1045(5);0;GPS;IGS;DEU;0;0;0;1;gen;none;B;N;3000;',
@@ -428,7 +453,7 @@ def main():
                 'ppk': cas_ppk(a, r), 'moteur': cas_moteur(d, rnd, args.moteur)}
     familles['textes'] = cas_fichiers(d, da)
     o, c = Prog([args.oracle]), Prog([str(Path(args.c).resolve()), 'oracle'])
-    total = ecarts = grilles = intervalles = dates = dementies = 0
+    total = ecarts = grilles = intervalles = dates = dementies = reduites = 0
     jour_meme = None
     for fam in list(familles) + ['produits']:
         cas = familles[fam] if fam != 'produits' else cas_produits(da)
@@ -451,6 +476,11 @@ def main():
                 dementies += 1
                 if not base_fausse(ra, rc, (dc / f"ppk{ligne.split('/ppk')[-1]}.csv").read_text(encoding='utf-8')):
                     e.append(f'positions démenties : Rust {ra[:300]!r}, C {rc[:300]!r}')
+            elif fam == 'ppk' and mobile_immobile(ligne):
+                reduites += 1
+                k = ligne.split('/ppk')[-1]
+                if not precision_reduite(ra, rc, *((x / f'ppk{k}.csv').read_text(encoding='utf-8') for x in (da, dc))):
+                    e.append(f'précision réduite : Rust {ra[:300]!r}, C {rc[:300]!r}')
             elif ra != rc:
                 e.append(f'réponse : Rust {ra[:300]!r} ≠ C {rc[:300]!r}')
             if fam == 'rinex' and ra.startswith('ok'):
@@ -467,7 +497,7 @@ def main():
                 k = ligne.split('{sortie}/')[-1]
                 if (da / k).read_bytes() != (dc / k).read_bytes():
                     e.append('fichier compressé différent')
-            if fam == 'ppk' and ra.startswith('ok') and ligne.split()[2] != 'GZ':
+            if fam == 'ppk' and ra.startswith('ok') and ligne.split()[2] != 'GZ' and not mobile_immobile(ligne):
                 k = ligne.split('/ppk')[-1]
                 jour_meme = jour_meme or (ra, (da / f'ppk{k}.csv').read_bytes())
                 if (da / f'ppk{k}.csv').read_bytes() != (dc / f'ppk{k}.csv').read_bytes():
@@ -483,7 +513,8 @@ def main():
         ecarts += 1
         print('mh-gnss : arrêt anormal')
     print(f'Grilles GPS contrôlées : {grilles}, intervalles observés contrôlés : {intervalles}, '
-          f'dates de journal contrôlées : {dates}, positions démenties contrôlées : {dementies}')
+          f'dates de journal contrôlées : {dates}, positions démenties contrôlées : {dementies}, '
+          f'précisions réduites contrôlées : {reduites}')
     print(f'TOTAL : {total} cas, {ecarts} écarts')
     if not args.dossier:
         shutil.rmtree(d)

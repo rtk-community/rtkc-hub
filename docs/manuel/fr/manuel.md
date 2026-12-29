@@ -1795,10 +1795,15 @@ date : `&near=AAAA-MM-JJ` la donne ; sinon le hub la lit dans les éphémérides
 dernière semaine écoulée, et le bilan dit laquelle il a retenue. Aucune position n'est rendue si les
 mesures ne correspondent pas à cette date. Il n'y en a pas non plus si rien ne permet de la vérifier :
 ni les éphémérides du journal, ni assez de satellites. Chaque position est aussi comparée aux distances
-mesurées : elle est retirée, et comptée dans le bilan (`withdrawn`), si un satellite défaillant l'a faussée
-ou s'il y a trop peu de satellites pour la vérifier (quatre ne suffisent pas). Une erreur de
-quelques centaines de mètres peut encore passer. Le journal est gardé 24 h avec le résultat, jamais en base
-de données.
+mesurées : elle est retirée, et comptée dans le bilan (`withdrawn`), si un satellite défaillant l'a
+faussée ou s'il y a trop peu de satellites pour la vérifier (quatre ne suffisent pas). Une position que
+ces distances ne confirment pas à 10 m près n'est jamais dite « fixed » : elle est rendue « float », avec
+un σ élargi, et comptée aussi (`downgraded`). Avec peu de satellites (cinq à huit), même un bon journal
+peut perdre une grande part de ses positions ou de son état « fixed ». Cette vérification a ses limites.
+Une position « fixed » peut encore être fausse d'une dizaine de mètres. Avec un satellite défaillant, une
+position « float » peut l'être d'environ 500 m dans nos simulations, sans garantie. Avec deux satellites
+défaillants et peu de satellites, l'erreur peut atteindre plusieurs kilomètres. Le journal est gardé 24 h
+avec le résultat, jamais en base de données.
 
 **Drones (MAVLink)** : le rover pour ordinateur en compagnon (ordinateur de bord) ou à la station sol,
 avec `[receiver] kind = "mavlink"` (port série de télémétrie ou TCP vers mavlink-router /
