@@ -139,7 +139,7 @@ GNSS_HDR  = $(wildcard $(CPORT_DIR)/include/*/*.h $(CPORT_DIR)/engine/src/*.h)
 GNSS_LIB  = $(B)/libgnss.a
 GNSS_LIB_SAN = $(B)/libgnss-san.a
 GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
-HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c \
+HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c src/repere_reference.c \
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/routes_near.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
            src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \

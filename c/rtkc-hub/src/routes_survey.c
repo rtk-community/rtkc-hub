@@ -18,6 +18,7 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "query.h"
+#include "repere_reference.h"
 #include "routes_bases.h"
 #include "sql_point_reference.h"
 #include "sql_rust.h"
@@ -378,6 +379,14 @@ void mh_h_survey_adopt(mh_ctx *c)
 	const char *v6[6] = {mp, sx, sy, sz, m.data, l1 ? "apc_l1" : arp ? "arp" : "marker"};
 	static const unsigned t6[6] = {MH_OID_TEXT, MH_OID_FLOAT8, MH_OID_FLOAT8, MH_OID_FLOAT8, MH_OID_TEXT, MH_OID_TEXT};
 	r = mh_qt(db, SQL_SURVEY_ADOPT, 6, v6, nullptr, t6);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto fields;
+	}
+	PQclear(r);
+	/* Propre au hub C : date des coordonnées du levé, écrite après elles (repere_reference.h). */
+	r = mh_qt(db, SQL_REPERE_DATER_LEVE, 2, vm, nullptr, tm);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		PQclear(r);

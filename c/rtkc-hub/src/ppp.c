@@ -144,6 +144,18 @@ const char *mh_ppp_frame_mismatch(const double declared[3], const double in_fram
 	return ge_norm(d1) < 0.10 && ge_norm(d2) > 0.30 ? ge_ref_frame_name(other) : nullptr;
 }
 
+void mh_ppp_reference_a(const double ref[3], const mh_ref_date *d, ge_epoch t, double out[3])
+{
+	double p[3];
+	memcpy(p, ref, sizeof p);
+	if (d->connue) {
+		double ans = ge_decimal_year(t) - d->an;
+		for (int k = 0; k < 3; k++)
+			p[k] += d->v[k] * ans;
+	}
+	memcpy(out, p, sizeof p);
+}
+
 void mh_ppp_to_frame(ge_ppp_solution *s, ge_ref_frame frame)
 {
 	double p[3];
