@@ -221,7 +221,8 @@ recuperer_epinglee() { # NOM : télécharge, vérifie, pose tiers/sources/NOM (r
 	local nom="$1" tmp commit
 	commit="$(origine "$nom" commit)"
 	tmp="$(mktemp -d "$BUILD/recuperer-$nom.XXXXXX")"
-	trap 'rm -rf "$tmp"' RETURN
+	# Le piège RETURN reste posé pour la fonction appelante, où tmp n'existe plus : il se retire lui-même.
+	trap 'rm -rf "$tmp"; trap - RETURN' RETURN
 	local c
 	c="$(recuperer "$nom" "$(origine "$nom" etiquette)" "$tmp/git")"
 	[ "$c" = "$commit" ] || { echo "$nom : l'étiquette $(origine "$nom" etiquette) pointe sur $c, épinglé $commit : refusé" >&2; return 1; }
