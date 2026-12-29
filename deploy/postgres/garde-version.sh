@@ -32,4 +32,32 @@ Rien n'a été modifié ni réinitialisé. Voir docs/exploitation/montee-postgre
 MSG
     exit 1
 fi
+# Compose donne la même limite au conteneur et à PostgreSQL. Les commandes de
+# maintenance et les appels sans réglage gardent leurs propres arguments.
+if [ "${1:-}" = postgres ] && [ "${HUB_DB_MEMORY+x}" = x ]; then
+    # Lecture de la valeur par l'environnement, sans l'interpréter comme du code.
+    if ! mio=$(LC_ALL=C awk 'BEGIN {
+        v = tolower(ENVIRON["HUB_DB_MEMORY"])
+        if (v !~ /^[0-9]+([.][0-9]+)?([kmgt](i?b)?|b)?$/) exit 1
+        unite = v
+        sub(/^[0-9.]+/, "", unite)
+        sub(/i?b$/, "", unite)
+        sub(/[a-z]+$/, "", v)
+        n = v + 0
+        if (unite == "") n /= 1048576
+        if (unite == "k") n /= 1024
+        if (unite == "g") n *= 1024
+        if (unite == "t") n *= 1048576
+        if (n < 512 || n > 1048576) exit 1
+        printf "%d", int(n)
+    }'); then
+        echo "HUB_DB_MEMORY invalide : choisir de 512m à 1t (exemples : 1g, 1536m)." >&2
+        exit 1
+    fi
+    partage=$((mio / 4))
+    [ "$partage" -le 8192 ] || partage=8192
+    cache=$mio
+    [ "$cache" -le 131072 ] || cache=131072
+    set -- "$@" -c "shared_buffers=${partage}MB" -c "effective_cache_size=${cache}MB"
+fi
 exec /usr/local/bin/docker-entrypoint.sh "$@"

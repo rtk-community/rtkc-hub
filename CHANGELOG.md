@@ -2,6 +2,7 @@
 
 ## À venir
 
+- PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.
 - Horaires. Le fuseau du Hub se règle dans `.env` sans changer celui du serveur. La sauvegarde quotidienne tient compte des heures absentes et répétées.
 - Frontal public. Les places, la mémoire et les cœurs deviennent réglables. Le site et l’API partagent un quota qui laisse de la place aux corrections.
 - Contrôle qualité. Changer la référence ou le banc seul conserve le flux et son archive. Si la connexion d’une base distante change, le suivi reprend sur la nouvelle source avec la bonne référence.

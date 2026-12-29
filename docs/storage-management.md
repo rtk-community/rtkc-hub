@@ -394,6 +394,16 @@ l’opérateur.
 
 Le service db est plafonné par défaut à 1 Gio et deux cœurs. Les variables
 HUB_DB_MEMORY et HUB_DB_CPUS permettent à l’opérateur d’ajuster ces valeurs.
+
+Dans `.env`, donnez une limite de mémoire entre `512m` et `1t` (par exemple
+`1536m` ou `2g`). Le service la convertit en Mio entiers, arrondis vers le bas.
+Au démarrage, y compris après une bascule, `shared_buffers` reçoit le quart de
+la limite, avec un plafond de 8 Gio. Le planificateur estime le cache disponible
+avec `effective_cache_size`, égal à la limite jusqu'à 128 Gio. Cette estimation
+ne réserve pas de mémoire supplémentaire. À 1 Gio, les réglages restent 256 Mio
+et 1 Gio. Une limite invalide arrête le démarrage avant l'ouverture de la base.
+Le minimum accepté ne garantit pas la tenue de la charge avec 60 connexions.
+
 Un conteneur PostgreSQL 17.11 isolé, avec les réglages db de Compose et ces
 limites, a traité 8 346 transactions pgbench en huit secondes à 12 clients,
 sans échec ni OOM. Le pic cgroup était de 218 034 176 octets, clients
