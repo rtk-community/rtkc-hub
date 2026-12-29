@@ -174,6 +174,8 @@ void mh_h_c_seul_meteo_sources_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_sources_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_tro_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_tro_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_bannissement_lever(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_moderation_bannissements(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controle_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_controles(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_moderation_historique(mh_ctx *c) __attribute__((weak));
@@ -1075,6 +1077,9 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/rover/devices/details", mh_h_c_seul_rover_devices_details, 0, "c_seul::rover_devices_details"},
 	{"GET", "/api/v1/rover-apps/details", mh_h_c_seul_rover_apps_details, 0, "c_seul::rover_apps_details"},
 	{"PUT", "/api/v1/rover-apps/{id}/description", mh_h_c_seul_rover_apps_description, 0, "c_seul::rover_apps_description"},
+	/* Bannissements en cours du caster : vus et levés (src/routes_rovers.c), jamais enregistrés. */
+	{"GET", "/api/v1/moderation/bans", mh_h_c_seul_moderation_bannissements, 0, "c_seul::moderation_bannissements"},
+	{"POST", "/api/v1/moderation/bans/{id}/lift", mh_h_c_seul_moderation_bannissement_lever, 0, "c_seul::moderation_bannissement_lever"},
 	/* Interrupteurs des contrôles automatiques des rovers (src/routes_rover_donnees.c, table
 	 * rover_controls, migration 0159 ; décision D7 du 16/12/2026) : tous allumés par défaut. */
 	{"GET", "/api/v1/moderation/controls", mh_h_c_seul_moderation_controles, 0, "c_seul::moderation_controles"},

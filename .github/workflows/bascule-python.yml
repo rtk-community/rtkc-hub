@@ -57,7 +57,8 @@ jobs:
           python3 deploy/frontal/test_banc_frontal.py -v
           python3 deploy/test_backup_permissions.py -v
           python3 deploy/frontal/test_certificat.py -v
-          python3 deploy/frontal/banc-frontal.py
+          # En root : le banc coupe un client du réseau, ce que le noyau refuse à un compte ordinaire.
+          sudo python3 deploy/frontal/banc-frontal.py
 
       # Avec sudo : « nft -c » relit la syntaxe des règles générées. Rien n'est chargé, aucun service
       # n'est touché. NFT_EXIGE : sans nft utilisable, l'essai échoue au lieu de sauter la syntaxe.

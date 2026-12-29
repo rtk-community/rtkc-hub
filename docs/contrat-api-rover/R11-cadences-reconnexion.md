@@ -9,6 +9,7 @@ caster ni l'API, et que tous reviennent seuls après une coupure, sans tempête 
 | --- | --- |
 | GGA | à la connexion, puis toutes les 10 s ; **au plus 1 par seconde** (au-delà : signalement `gga_trop_frequente`) |
 | Coupure, fin de flux, 30 s sans données | reprise après 2 s au moins, puis recul : délai = max(2 s, min(60 s, 2 s × 2^n) × gigue), gigue uniforme [0,5 ; 1,0] ; remise à zéro après 60 s de session stable |
+| Rover qui n'envoie rien (pas de GGA) | la règle des 30 s sans données est indispensable : si le réseau est coupé, le caster ferme la connexion au bout de 2 minutes (`dead_peer_timeout`), le frontal TLS au bout de 30 s en général, et le rover ne reçoit pas cette fermeture |
 | `401` | arrêt ; nouvel essai toutes les 10 min au plus ; message à l'utilisateur |
 | `404` ou sourcetable rendue | point de montage inconnu : ne pas insister (5 min), proposer `NEAR` ou un conseil (R4) |
 | Plusieurs sessions | au plus `ROVER_MAX_SESSIONS_PER_IP` (10 par défaut) depuis une adresse ; au-delà : signalement, puis refus décidé par l'opérateur |

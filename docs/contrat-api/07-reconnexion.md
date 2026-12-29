@@ -11,8 +11,11 @@ de connexion stable.
 
 ## Source NTRIP (station → caster, port 2101)
 
-Le caster ne libère le point de montage d'une session morte qu'après 60 s sans données
-(`source_read_timeout`, valeur amont par défaut) : une source qui revient trop vite reçoit 409.
+Une source qui revient avec les mêmes identifiants reprend son point de montage en quatre secondes
+environ si son ancienne liaison ne répond plus (`session_takeover` de caster.yaml, allumé d'origine) : la
+réponse attend ce contrôle. Par l'accès TLS (port 443), c'est le frontal qui ferme l'ancienne liaison, en
+30 secondes en général et jusqu'à une minute sur un réseau mobile lent : d'ici là, 409. Si l'ancienne répond encore, elle garde la place et la nouvelle reçoit 409 ; un
+caster sans ce réglage ne libère la place qu'après 60 s sans données (`source_read_timeout`).
 
 | Réponse ou événement | Conduite |
 | --- | --- |

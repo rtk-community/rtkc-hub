@@ -416,11 +416,22 @@ ITRF2020 et ETRF2000.
 - **Rovers › Modération** : signalements (GGA absente ou invalide, saut, hors couverture, GGA
   figée, sessions multiples, reconnexions), **couper** une session, **bloquer** ou **limiter** un
   préfixe d'adresses (écrit dans la blocklist du caster ; /16 au plus large en IPv4, /32 en IPv6),
-  journal.
+  journal. La carte **Écartés après des mots de passe faux** montre les comptes et les adresses que le
+  caster refuse en ce moment, et le temps restant ; **Lever un bannissement** les remet en service tout
+  de suite. Un appareil qui se trompe n'écarte que son compte, pas ses voisins de la même adresse. Pour
+  un réseau de confiance, **Bloquer des adresses** avec `-1` session permise : jamais limité ni banni.
+- **Reconnexion** : un rover ou une base dont la liaison est coupée reprend sa place à son retour, en
+  quelques secondes (jusqu'à une minute par l'accès TLS, sur un réseau mobile lent). Si l'ancienne liaison répond encore, elle garde la place : deux appareils ne
+  peuvent pas se partager un compte à une session.
 - **Rovers › Appareils et applications** : appareils reconnus (jetons `rv1`, identifiants NTRIP
   propres), applications de flotte (jetons `ra1`), message de l'opérateur aux rovers.
 - **Vie privée** : positions arrondies à 100 m dans les listes et la carte, 10 m dans le détail
   (équipe seulement), conservation limitée, effacement sur demande ; page publique `/vie-privee`.
+  Le journal du caster ne garde que le réseau de chaque client et la position des rovers à 0,1° près
+  (environ 10 km). Dans **Réseau › Caster**, un administrateur peut garder à part les adresses et
+  positions exactes : « Entières pendant 24 h », pour un dépannage, ou « Entières, en permanence », où
+  chaque ligne est effacée au bout de 30 jours au plus. Revenir à « Réduites » efface tout. Dites ce
+  choix dans votre politique de confidentialité ; les pages publiques l’annoncent aussi.
 
 ### Modération des bases et déplacement de l’antenne
 
@@ -575,11 +586,15 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
 <a id="alertes"></a>
 ## 11. Alertes, rapports, statistiques et serveur
 
-- **Alertes** : une par clé (`caster:down`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alertes** : une par clé (`caster:down`, `caster:fichier_refuse`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<famille>`, `securite:…`,
   `frontal:…`…).
   - Une alerte d'**état** (caster coupé, base muette, latence…) se résout seule quand la
     condition disparaît.
+  - **Fichier refusé par le caster** : le hub a enregistré un changement (base, compte de rover, adresse
+    bloquée…), mais le caster n'a pas pu lire le fichier nommé et garde l'ancienne version. Le changement
+    n'est donc pas appliqué ; ceux des autres fichiers le sont. Le hub réessaie chaque minute. La ligne en cause est dans le journal du
+    caster (`docker compose logs caster`).
   - Une alerte d'**événement** (sécurité, action automatique de la surveillance) ne se résout pas
     seule : l'acquitter la marque comme vue.
   - Seuils réglables dans `.env` : base muette après `ALERT_SILENT_AFTER_S` secondes (60 par

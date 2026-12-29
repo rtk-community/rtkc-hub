@@ -83,10 +83,44 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..bdab14a 100644
+index 32f7e96..b2c6273 100644
 --- a/tests/service.py
 +++ b/tests/service.py
-@@ -863,0 +864,52 @@ def ecoute_vbs(backlog=64):
+@@ -15,0 +16 @@ import datetime
++import errno
+@@ -302,0 +304,16 @@ def corps_conforme(d):
++def ports_pris(fichiers):
++    """Ports d'écoute de caster.yaml déjà pris sur cette machine. Sans ce contrôle, l'essai parlerait au
++    programme qui les tient, pendant que son propre caster s'arrête (code 1, « Can't open listener »)."""
++    pris = []
++    for texte in (f[1] for f in fichiers if f[0] == "caster.yaml"):
++        for p in re.findall(r"^\s*- port:\s*(\d+)", texte, re.M):
++            with socket.socket() as s:
++                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
++                try:
++                    s.bind(("", int(p)))
++                except OSError as e:
++                    if e.errno == errno.EADDRINUSE:
++                        pris.append(p)
++    return pris
++
++
+@@ -304,0 +322,4 @@ def lancer(binaire, lanceur, travail, fichiers, port, limite_fd=None, env=None):
++    pris = ports_pris(fichiers)
++    if pris:
++        raise RuntimeError("port déjà pris par un autre programme : %s (CASTER_ESSAI_PORT en choisit d'autres)"
++                           % ", ".join(pris))
+@@ -335,0 +357 @@ def executer(binaire, lanceur, nom, fichiers, port, jouer, secrets, limite_fd=No
++    montres = False
+@@ -361,0 +384 @@ def executer(binaire, lanceur, nom, fichiers, port, jouer, secrets, limite_fd=No
++            montres = True
+@@ -363,0 +387,5 @@ def executer(binaire, lanceur, nom, fichiers, port, jouer, secrets, limite_fd=No
++    except BaseException:
++        if not montres:  # scénario interrompu : le journal du caster dit pourquoi
++            print("---- journaux (%s, scénario interrompu) ----" % nom)
++            print("".join(journal(travail, n) for n in ("caster.log", "access.log", "sortie.txt")), flush=True)
++        raise
+@@ -863,0 +892,52 @@ def ecoute_vbs(backlog=64):
 +# Même rapport entre les deux délais qu'avec les réglages d'origine (60 s chacun).
 +CONFIG_VBS_CONTINUITE = CONFIG_VBS.replace("idle_max_delay: 30", "idle_max_delay: 6").replace(
 +    "ntripcli_default_read_timeout: 2", "ntripcli_default_read_timeout: 6")
@@ -139,16 +173,16 @@ index 32f7e96..bdab14a 100644
 +                verifie(lire(mobile, 2, n=len(obs_vbs))[0] == obs_vbs, "vbs-continuité : plus rien de BASE2")
 +
 +
-@@ -894 +946 @@ def scenarios_vbs_reessai(travail, proc):
+@@ -894 +974 @@ def scenarios_vbs_reessai(travail, proc):
 -    t = trame(1077, 30, 5)
 +    t = msm_essai(1077, False, station=5)
-@@ -948 +1000 @@ def scenarios_vbs_reessai(travail, proc):
+@@ -948 +1028 @@ def scenarios_vbs_reessai(travail, proc):
 -    flux = trame(1077, 25, 6)
 +    flux = msm_essai(1077, False, station=6, epoch=124456)
-@@ -2555,0 +2608,2 @@ def principal():
+@@ -2555,0 +2636,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
-@@ -4531,0 +4586,41 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4614,41 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
@@ -190,5 +224,826 @@ index 32f7e96..bdab14a 100644
 +    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
 +
 +
-@@ -4583,0 +4679 @@ def scenarios_filtre(travail, proc):
+@@ -4583,0 +4707 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
+diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
+index 862ed25..4a403a6 100644
+--- a/docs/contrats/caster-yaml.schema.json
++++ b/docs/contrats/caster-yaml.schema.json
+@@ -1176 +1176 @@
+-      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
++      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
+@@ -1308,0 +1309,27 @@
++    "log_private": {
++      "type": "boolean",
++      "default": false,
++      "description": "Oui : les journaux ne gardent ni l'adresse entière des clients (réseau seulement), ni la position exacte des rovers (dixième de degré). Absente : non.",
++      "x-groupe": "journaux",
++      "x-onglet": "journaux",
++      "x-sous-onglet": "fichiers",
++      "x-application": "rechargement"
++    },
++    "log_detail_file": {
++      "type": "string",
++      "minLength": 1,
++      "description": "Fichier où log_private écrit à part l'adresse entière des clients et la position exacte des rovers, pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée. Absente : rien.",
++      "x-groupe": "journaux",
++      "x-onglet": "journaux",
++      "x-sous-onglet": "fichiers",
++      "x-application": "rechargement"
++    },
++    "log_detail_keep": {
++      "type": "boolean",
++      "default": false,
++      "description": "Oui : log_detail_file est gardé en permanence, chaque ligne 30 jours au plus, 256 Mio en tout, et survit à un redémarrage. Absente : non, 24 h au plus.",
++      "x-groupe": "journaux",
++      "x-onglet": "journaux",
++      "x-sous-onglet": "fichiers",
++      "x-application": "rechargement"
++    },
+@@ -1549,0 +1577,12 @@
++    "ban_address_failures": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 100000,
++      "default": 0,
++      "description": "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures.",
++      "x-groupe": "acces",
++      "x-onglet": "acces",
++      "x-sous-onglet": "blocage",
++      "x-application": "rechargement",
++      "x-unite": "échecs"
++    },
+@@ -1561,0 +1601,66 @@
++    "max_clients_per_address": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 10000000,
++      "default": 0,
++      "description": "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement",
++      "x-unite": "connexions"
++    },
++    "http_request_max_size": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 1048576,
++      "default": 0,
++      "description": "Taille maximale d'une requête entière, ligne de requête et en-têtes compris (au-delà : 431). 0 : seule la longueur de chaque ligne est bornée.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement",
++      "x-unite": "octets"
++    },
++    "connections_memory_max": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 1048576,
++      "default": 0,
++      "description": "Mémoire que toutes les connexions peuvent tenir ensemble, tampons du système compris. Au-delà, les requêtes inachevées puis les clients les plus en retard sont fermés, et les nouvelles connexions refusées ; jamais celles du hub. Juste avant, les nouveaux rovers sont refusés pour garder une place aux bases. 0 : sans plafond.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement",
++      "x-unite": "Mio"
++    },
++    "dead_peer_timeout": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 3600,
++      "default": 0,
++      "description": "Client ou base dont le réseau ne répond plus depuis ce temps : connexion fermée. Un client lent qui reçoit encore n'est pas touché. Pour les nouvelles connexions. 0 : le système décide.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement",
++      "x-unite": "s"
++    },
++    "session_takeover": {
++      "type": "boolean",
++      "default": false,
++      "description": "Un rover dont le compte est au plafond de sessions, ou une base dont le point de montage est déjà servi avec les mêmes identifiants, reprend la place si l'ancienne liaison ne répond plus (vérifié en quelques secondes). Deux appareils vraiment connectés ne se remplacent jamais.",
++      "x-groupe": "acces",
++      "x-onglet": "reseau",
++      "x-sous-onglet": "limites",
++      "x-application": "rechargement"
++    },
++    "start_without_bad_lines": {
++      "type": "boolean",
++      "default": false,
++      "description": "Au démarrage, une ligne fautive de sourcetable_file, source_auth_file, host_auth_file, blocklist_file ou rover_auth_file est ignorée, avec un avertissement, au lieu d'empêcher le caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier.",
++      "x-groupe": "acces",
++      "x-onglet": "acces",
++      "x-sous-onglet": "comptes",
++      "x-application": "redemarrage"
++    },
+diff --git a/tests/test_bannissement.c b/tests/test_bannissement.c
+index a8fb2f2..d539a98 100644
+--- a/tests/test_bannissement.c
++++ b/tests/test_bannissement.c
+@@ -468,0 +469,45 @@ static void essai_hasard(void)
++// Couples (adresse, compte) : chacun son compte d'échecs, liste et levée (page `bans` de l'API).
++static void essai_comptes_liste_et_levee(void)
++{
++	struct bannissement b;
++	VERIFIE(ban_init(&b, 8, 100, &DEFAUT));
++	struct adresse a = ip("192.0.2.1");
++	struct adresse voisine = ip("192.0.2.2");
++	for (int k = 0; k < 4; k++) {
++		VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:alice", 1000), 0);
++		VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:bob", 1000), 0);
++	}
++	VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:alice", 1000), 60);
++	VERIFIE(ban_actif_compte(&b, &a, "r:alice", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:bob", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:alic", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:alice2", 2000, nullptr));
++	VERIFIE(!ban_actif_compte(&b, &voisine, "r:alice", 2000, nullptr));
++	VERIFIE(!ban_actif(&b, &a, 2000, nullptr)); // l'adresse entière n'est pas bannie
++	// Nom trop long : son début, jamais une lecture au-delà.
++	char nom[2 * BAN_COMPTE_MAX];
++	memset(nom, 'x', sizeof nom - 1);
++	nom[sizeof nom - 1] = '\0';
++	for (int k = 0; k < 5; k++) {
++		(void)ban_echec_compte(&b, &a, nom, 3000);
++	}
++	nom[BAN_COMPTE_MAX] = '\0';
++	VERIFIE(ban_actif_compte(&b, &a, nom, 3000, nullptr));
++	struct ban_vue v[2];
++	VERIFIE_ENTIERS(ban_lister(&b, 3000, v, 2), 2);
++	VERIFIE_ENTIERS(strlen(v[0].compte), BAN_COMPTE_MAX); // le plus récent d'abord
++	VERIFIE(strcmp(v[1].compte, "r:alice") == 0 && v[1].fin_ms == 61000 && v[1].niveau == 1);
++	VERIFIE_ENTIERS(ban_lister(&b, 3000, v, 1), 2); // plus que de places : le total quand même
++	VERIFIE_ENTIERS(ban_lister(&b, 100000, v, 2), 0);
++	struct adresse cle;
++	VERIFIE_ENTIERS(ban_lister(&b, 3000, v, 2), 2);
++	uint64_t id = v[1].id;
++	VERIFIE(!ban_lever(&b, 999, 3000, &cle));
++	VERIFIE(ban_lever(&b, id, 3000, &cle) && adresse_egale(&cle, &a));
++	VERIFIE(!ban_lever(&b, id, 3000, &cle));
++	VERIFIE(!ban_actif_compte(&b, &a, "r:alice", 3000, nullptr));
++	VERIFIE_ENTIERS(ban_echec_compte(&b, &a, "r:alice", 3000), 0); // échecs et durée oubliés
++	VERIFIE(ban_coherente(&b));
++	ban_liberer(&b);
++}
++
+@@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
++	ESSAI(essai_comptes_liste_et_levee);
+diff --git a/tests/test_config.c b/tests/test_config.c
+index cb2543c..4099f59 100644
+--- a/tests/test_config.c
++++ b/tests/test_config.c
+@@ -437,0 +438,10 @@ static void essai_extensions(void)
++		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
++		VERIFIE_ENTIERS(c.ban_address_failures, 0);
++		VERIFIE_ENTIERS(c.http_request_max_size, 0);
++		VERIFIE_ENTIERS(c.connections_memory_max, 0);
++		VERIFIE_ENTIERS(c.dead_peer_timeout, 0);
++		VERIFIE(!c.session_takeover);
++		VERIFIE(!c.start_without_bad_lines);
++		VERIFIE(!c.log_private);
++		VERIFIE(c.log_detail_file == nullptr);
++		VERIFIE(!c.log_detail_keep);
+@@ -451,0 +462,6 @@ static void essai_extensions(void)
++	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "http_request_max_size: 1048577\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "connections_memory_max: -1\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "dead_peer_timeout: 3601\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "session_takeover: 2\n", 3, "");
+diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
+index a0ce649..26a7984 100644
+--- a/docs/contrats/admin-api.md
++++ b/docs/contrats/admin-api.md
+@@ -182 +182,5 @@ Corps `user=…&password=…` (le banc ajoute `&x=`). Réponse `200`, `{"result"
+-(`Content-Length: 14`) ; relit caster.yaml et les fichiers comme SIGHUP (banc 05). **La connexion
++(`Content-Length: 14`) ; relit caster.yaml et les fichiers comme SIGHUP (banc 05). `{"result": -1}` :
++caster.yaml refusé, rien n'est changé. Écart voulu : quand un fichier est refusé et que son précédent est
++gardé, la réponse le dit, `{"result": 1, "kept": ["sourcetable"]}` (`sourcetable`, `source.auth`,
++`host.auth`, `blocklist`, `rover_auth`, `certificat_tls`, `wasm_regle`, `wasm_filtre`) ; l'ancien caster
++rend 0 et ne l'écrit qu'au journal. **La connexion
+@@ -191,0 +196,12 @@ numérique ou absent, p10). Même défaut : connexion laissée ouverte après la
++### 2.6 `GET /adm/api/v1/bans` et `POST /adm/api/v1/unban` — bannissements (extension)
++
++`bans` : `{ "total": 2, "bans": [ {"id": 1, "kind": "account", "ip": "198.51.100.7", "role": "rover",
++"account": "alice", "seconds": 42, "count": 1} ] }`, les plus récents d'abord, 500 au plus, dont la moitié
++gardée aux comptes et l'autre aux adresses s'il y en a davantage ; `total` les compte tous. `kind` :
++`address` (adresse entière) ou `account` (un compte depuis cette adresse) ; `role` : `rover`, `source`,
++`admin`, ou `null` pour une adresse ; `account` : `null` si le caster ne connaît pas ce compte ; `seconds` :
++temps restant ; `count` : bannissements de suite.
++
++`unban` : corps `user=…&password=…&id=N&kind=address` (ou `account`). Réponse `{"result": 1}` si ce
++bannissement a été levé, `{"result": 0}` sinon (déjà fini).
++
+diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
+index 1b876bc..7d876bd 100644
+--- a/docs/contrats/caster-yaml.md
++++ b/docs/contrats/caster-yaml.md
+@@ -107,0 +108 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
++| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
+@@ -108,0 +110,9 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
++| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus), dont les dernières (la moitié, 16 au plus) pour la seule API d'administration : aucun flux ne les prend, pas même ceux du hub |
++| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
++| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers en retard (32 Kio en attente ou plus, part fixe de TLS non comptée), les plus gros d'abord, fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Un seizième avant ce plafond, les clients en retard commencent à être fermés et les nouveaux rovers sont refusés (503) : cette place reste aux bases. Jamais `hub_addresses`, et jamais une base en service. Une connexion compte 8 Kio, 48 Kio en TLS, plus ce qui attend dans ses tampons |
++| `dead_peer_timeout` | entier (s), 0 à 3 600 | 0 : le système décide (plusieurs minutes) | connexion fermée quand le réseau du client n'a rien confirmé depuis ce temps, ou qu'il ne prend plus rien ; une connexion silencieuse est sondée à la moitié du délai. Pour les nouvelles connexions |
++| `session_takeover` | booléen | absente : non | un rover dont le compte est au plafond de sessions, ou une base dont le point de montage est déjà servi avec les mêmes identifiants, reprend la place si l'ancienne liaison ne répond plus ; [`../extensions/acces.md`](../extensions/acces.md) § 8 |
++| `start_without_bad_lines` | booléen | absente : non (le caster refuse de démarrer) | au démarrage, une ligne fautive de la sourcetable, des identifiants, de la liste de blocage ou des comptes est ignorée avec un avertissement (`ligne N : ignorée : …`) ; après 64 lignes, la suite du fichier l'est aussi. Un fichier absent ou trop gros reste un refus. Dans source.auth, une ligne ignorée suspend aussi l'entrée `*`. `--check` et le rechargement restent stricts |
++| `log_private` | booléen | absente : non (journaux de l'ancien caster) | les journaux ne gardent ni l'adresse entière des clients (réseau /24 en IPv4, /48 en IPv6), ni la position exacte des rovers (dixième de degré) : [`journaux.md`](journaux.md) § 4 ter ; relue au rechargement, connexions ouvertes comprises |
++| `log_detail_file` | chemin | absente : rien | avec `log_private`, fichier où vont à part l'adresse entière et la position exacte, pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée et à l'arrêt ; même §. À mettre sur un disque qui n'est pas sauvegardé |
++| `log_detail_keep` | booléen | absente : non (24 h au plus, comme ci-dessus) | avec `log_detail_file`, ce journal est gardé en permanence, dans des fichiers « nom.AAAAMMJJTHHMMSSZ » : chaque ligne 30 jours au plus, 256 Mio en tout, repris après un arrêt ; changer cette clé ou retirer `log_detail_file` efface tout ; même § |
+diff --git a/docs/contrats/evenements.md b/docs/contrats/evenements.md
+index 549bebc..b7f877d 100644
+--- a/docs/contrats/evenements.md
++++ b/docs/contrats/evenements.md
+@@ -137 +137 @@ Source partie (ligne `Unregistered livesource …`). Champs : `connexion`, `mont
+-| `erreur_connexion` | `Got an error on connection: …` |
++| `erreur_connexion` | `Got an error on connection: …`, ou `link lost, place taken over by …` (`session_takeover`) |
+@@ -168 +168 @@ choisie ; son `rover.disconnect` aussi.
+-| `erreur_connexion` | `Got an error on connection: …` |
++| `erreur_connexion` | `Got an error on connection: …`, ou `link lost, place taken over by …` (`session_takeover`) |
+@@ -174 +174 @@ choisie ; son `rover.disconnect` aussi.
+-| `memoire` | `out of memory …` |
++| `memoire` | `out of memory …`, ou `closed to free memory …` (`connections_memory_max` dépassé, client en retard) |
+@@ -295 +295 @@ signalée sont reportés sur la suivante).
+-| `memoire` | `ntrip` | toute ligne `out of memory` |
++| `memoire` | `ntrip` | toute ligne `out of memory`, `connections memory over …`, `… close to …` et `… almost full …` (`connections_memory_max`) |
+diff --git a/docs/contrats/ntrip.md b/docs/contrats/ntrip.md
+index 3bb7cc0..cf29c1b 100644
+--- a/docs/contrats/ntrip.md
++++ b/docs/contrats/ntrip.md
+@@ -97 +97,2 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
+-  reste (p15, p19) ; il n'y a pas de remplacement.
++  reste (p15, p19) ; il n'y a pas de remplacement, sauf avec `session_takeover` (écart voulu) quand la
++  liaison de la première est perdue : [`../extensions/acces.md`](../extensions/acces.md) § 8.
+diff --git a/docs/extensions/acces.md b/docs/extensions/acces.md
+index aaa8396..741ec16 100644
+--- a/docs/extensions/acces.md
++++ b/docs/extensions/acces.md
+@@ -112 +112 @@ Quand `rover_auth_file` est présent :
+-   | plafond de sessions atteint | `403 Forbidden` | `rover account alice: session limit reached (1), refused` |
++   | plafond de sessions atteint | `403 Forbidden` (avec `session_takeover`, après vérification des sessions ouvertes, § 8) | `rover account alice: session limit reached (1), refused` |
+@@ -310,0 +311,23 @@ n'est pas bannie et coûte un calcul d'empreinte par connexion (2,2 ms à 5 000
++
++## 8. Reprise de place après une liaison perdue (`session_takeover`)
++
++Sans la clé (défaut), une connexion dont le réseau est coupé garde sa session, ou son point de montage,
++jusqu'à ce que le caster s'en aperçoive ; l'appareil qui revient est refusé pendant ce temps. Avec
++`session_takeover: true` :
++
++- Le cas est celui d'un rover accepté dont le compte est au plafond de sessions, ou d'une source acceptée
++  dont le point de montage est déjà servi par la même entrée de source.auth. Pour l'entrée `*`, commune à
++  toutes ses bases, l'adresse doit aussi être la même (IPv6 : le même /64). Un relais ou un flux calculé
++  par le caster n'est jamais remplacé.
++- L'ancienne connexion est interrogée par le système chaque seconde. Pour un compte à plusieurs sessions,
++  la plus silencieuse d'abord, puis les autres ; neuf secondes au plus en tout.
++- Aucune réponse en 4 s, ou rien de pris de ce qui l'attend : elle est fermée (`link lost, place taken over
++  by …`, fin `erreur_connexion`) et la nouvelle est servie.
++- Une réponse : elle garde sa place, la nouvelle est refusée comme sans la clé (403 ; 409 ou `Mount Point
++  Taken`), en général en moins de deux secondes.
++- Une seule connexion à la fois attend une place donnée ; les autres sont refusées aussitôt. Rien n'est lu de
++  celle qui attend.
++
++Limites : un client dont le programme est figé, mais dont le système répond encore, garde sa place jusqu'à ce
++que ses tampons soient pleins. Derrière un frontal, c'est le frontal qui répond : à lui de fermer les liaisons
++perdues.
+diff --git a/tests/test_fichiers.c b/tests/test_fichiers.c
+index fe636f3..db3b8ad 100644
+--- a/tests/test_fichiers.c
++++ b/tests/test_fichiers.c
+@@ -229,0 +230,97 @@ static void essai_sans_fichiers(void)
++// Écrit un fichier d'essai (contenu de `n` octets) dans `dossier`.
++static void ecrire_jeu(const char *dossier, const char *nom, const char *texte, size_t n)
++{
++	char chemin[128];
++	snprintf(chemin, sizeof chemin, "%s/%s", dossier, nom);
++	FILE *f = fopen(chemin, "wb");
++	VERIFIE(f != nullptr);
++	if (f != nullptr) {
++		VERIFIE(fwrite(texte, 1, n, f) == n);
++		VERIFIE(fclose(f) == 0);
++	}
++}
++
++#define EMPREINTE "$5$essai$Jo.duP9/g9VhbUtNU9NClFzfyWRF2m8d5D4ZQfCjVl6"
++#define STR_LIGNE(NOM, LAT) "STR;" NOM ";Lieu;RTCM 3.3;;2;GPS;E;FRA;" LAT ";2.35;0;0;E;none;B;N;0;\n"
++
++// Démarrage malgré des lignes fautives (start_without_bad_lines) : elles seules sont ignorées, chacune
++// avec un avertissement ; la lecture stricte (--check, rechargement) les refuse toujours.
++static void essai_sans_fautes(void)
++{
++	static const char CONFIG[] = "listen:\n  - ip: 127.0.0.1\nsourcetable_file: st\nsource_auth_file: sa\n"
++				     "blocklist_file: bl\nrover_auth_file: ra\n";
++	static const char ST[] = STR_LIGNE("A1", "48.85") STR_LIGNE("A2\x01", "48.85") STR_LIGNE("A3", "x")
++		"STR;court\n" STR_LIGNE("A1", "1.0") STR_LIGNE("A4", "2.0");
++	static const char SA[] = "A1:u:mot-un\nsans-deux-points\nA4:u:mot-quatre\n*:u:mot-commun\n";
++	static const char BL[] = "192.0.2.1 0\npas-une-adresse 0\n192.0.2.2 5\n";
++	static const char RA[] = "user:alice:" EMPREINTE ":1:*\nuser:bob:clair:1:*\nuser:carole:" EMPREINTE ":1:@absent\n"
++				 "user:dan:" EMPREINTE ":2:A1\n";
++	char dossier[] = "/tmp/essai-fautes-XXXXXX";
++	VERIFIE(mkdtemp(dossier) != nullptr);
++	ecrire_jeu(dossier, "st", ST, sizeof ST - 1);
++	ecrire_jeu(dossier, "sa", SA, sizeof SA - 1);
++	ecrire_jeu(dossier, "bl", BL, sizeof BL - 1);
++	ecrire_jeu(dossier, "ra", RA, sizeof RA - 1);
++	char yaml[64];
++	snprintf(yaml, sizeof yaml, "%s/caster.yaml", dossier);
++	struct caster_config cfg;
++	struct erreur err;
++	VERIFIE(config_lire_texte(CONFIG, sizeof CONFIG - 1, &cfg, &err));
++	struct caster_fichiers f;
++	char *en_cause;
++	VERIFIE(!fichiers_charger(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE_ENTIERS(err.ligne, 2);
++	free(en_cause);
++	VERIFIE(fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE_ENTIERS(f.sourcetable.nb_str, 2);
++	const struct str_entree *a1 = sourcetable_chercher(&f.sourcetable, "A1");
++	VERIFIE(a1 != nullptr && a1->lat > 48.0 && sourcetable_chercher(&f.sourcetable, "A4") != nullptr);
++	VERIFIE_ENTIERS(f.sourcetable.avertissements.nb, 4);
++	VERIFIE(strstr(f.sourcetable.avertissements.textes[0], "ligne 2 : ignorée : caractère de contrôle") != nullptr);
++	// Bases : le mot de passe commun ne doit pas ouvrir le point de montage de la ligne perdue.
++	VERIFIE(auth_chercher(&f.source_auth, "A1") != nullptr && auth_chercher(&f.source_auth, "A4") != nullptr);
++	VERIFIE(auth_chercher(&f.source_auth, "*") == nullptr);
++	VERIFIE_ENTIERS(f.source_auth.avertissements.nb, 2);
++	VERIFIE_ENTIERS(f.blocklist.nb, 2);
++	VERIFIE(comptes_chercher(&f.rover_auth, "alice") != nullptr && comptes_chercher(&f.rover_auth, "dan") != nullptr);
++	VERIFIE(comptes_chercher(&f.rover_auth, "bob") == nullptr);
++	for (size_t k = 0; k < f.rover_auth.avertissements.nb; k++) {
++		VERIFIE(strstr(f.rover_auth.avertissements.textes[k], "clair:") == nullptr); // jamais le contenu
++	}
++	fichiers_liberer(&f);
++
++	// Sans autre faute, le mot de passe commun reste.
++	ecrire_jeu(dossier, "sa", "A1:u:mot-un\n*:u:mot-commun\n", 27);
++	VERIFIE(fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE(auth_chercher(&f.source_auth, "*") != nullptr && f.source_auth.avertissements.nb == 0);
++	fichiers_liberer(&f);
++
++	// Beaucoup de lignes fautives : le caster démarre quand même, avec ce qui les précède.
++	static char gros[2000 * 9];
++	for (size_t k = 0; k < sizeof gros; k += 9) {
++		memcpy(gros + k, "fautive x", 9);
++		gros[k + 8] = '\n';
++	}
++	memcpy(gros, "10.0.0.1\n", 9);
++	memcpy(gros + 9, "9.9.9.9 0", 8);
++	ecrire_jeu(dossier, "bl", gros, sizeof gros);
++	VERIFIE(fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE_ENTIERS(f.blocklist.avertissements.nb, AVERTISSEMENTS_MAX);
++	fichiers_liberer(&f);
++
++	// Fichier absent : le démarrage est toujours refusé, et le fichier est nommé.
++	char chemin[64];
++	snprintf(chemin, sizeof chemin, "%s/ra", dossier);
++	VERIFIE(unlink(chemin) == 0);
++	VERIFIE(!fichiers_charger_sans_fautes(yaml, &cfg, &f, &en_cause, &err));
++	VERIFIE(en_cause != nullptr && strcmp(en_cause, chemin) == 0);
++	free(en_cause);
++	config_liberer(&cfg);
++	static const char *const NOMS[] = { "st", "sa", "bl" };
++	for (size_t k = 0; k < 3; k++) {
++		snprintf(chemin, sizeof chemin, "%s/%s", dossier, NOMS[k]);
++		VERIFIE(unlink(chemin) == 0);
++	}
++	VERIFIE(rmdir(dossier) == 0);
++}
++
+@@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_sans_fautes);
+diff --git a/docs/contrats/journaux.md b/docs/contrats/journaux.md
+index 29e5118..e5a254f 100644
+--- a/docs/contrats/journaux.md
++++ b/docs/contrats/journaux.md
+@@ -360,2 +360,2 @@ quelle pour que le banc compare (03, 10, 11). Volume borné (écart voulu, relec
+-35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. Aucune autre
+-ligne, aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
++35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. En dehors des
++lignes VBS, aucune autre ligne ni aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
+@@ -366,2 +366,43 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
+-03/12/2026 : position gardée**, telle quelle, au journal général (cette ligne et les quatre lignes
+-VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un écart voulu au banc.
++28/12/2026, qui remplace celle du 03/12/2026 (« position gardée telle quelle »)** : l'administrateur
++choisit entre trois formes, décrites ci-dessous. Journaux réduits (`log_private`, réglée dans la
++configuration livrée avec le Hub), avec en plus, s'il le demande, un journal détaillé de 24 h
++(`log_detail_file`) ou gardé en permanence (`log_detail_keep`). Sans aucune de ces clés, cette ligne et
++les quatre lignes VBS restent celles de l'ancien caster, comparées au banc.
++
++**Journaux réduits (`log_private: true`, extension ; absente : le comportement ci-dessus).** Les deux
++journaux n'écrivent alors ni adresse entière, ni position exacte :
++
++- l'adresse d'un client, en tête de ligne, est réduite à son réseau, sans port : `203.0.113.0/24 12 …`,
++  `2001:db8:1::/48 12 …`. Le numéro de connexion relie toujours les lignes d'un même client. Les adresses
++  de `hub_addresses` restent entières, comme l'hôte des connexions sortantes ;
++- `dist_table from (46.1, 4.9), closest bases BASE1, BASE2` : position au dixième de degré (environ
++  10 km), sans les distances, qui la redonneraient avec les bases nommées ;
++- `VBS: attached at …, tile 46.1/4.9`, sans la distance ; `Connected to … for ?c=12.1`, `failed request
++  on ?c=12.1, …` et `RTCM: N packets sent, … for c=12.1` : `c` est la connexion du rover et son essai.
++  Le caster VBS, lui, reçoit toujours la position exacte ;
++- `VBS: leaving (nearest base out of window)` : sans la distance à la base la plus proche.
++
++**Journal détaillé (`log_detail_file`, avec `log_private`)**, pour un dépannage : le caster écrit à part,
++dans ce fichier, `connection 12: client 203.0.113.77:4000` à chaque connexion (et pour celles déjà
++ouvertes), et les lignes `dist_table` et `VBS: leaving` entières. Fichier en 0600, vide à l'ouverture, 16 Mio au plus (la suite
++n'est pas écrite). Il est effacé quand la clé est retirée ou change (rechargement), à l'arrêt du caster,
++et 24 h après son ouverture même si la clé reste ; il n'est alors pas rouvert. Lignes INFO au journal
++général : `Detailed log opened: …`, `Detailed log erased` ; WARNING `Detailed log: …` si le fichier ne
++peut pas être ouvert (aucun détail n'est gardé, le caster continue) ou effacé.
++
++**Le même, gardé en permanence (`log_detail_keep: true`)** : les mêmes lignes, dans des fichiers
++`nom.20261228T101500Z` (heure UTC d'ouverture, donc dans l'ordre), en 0600, un nouveau par jour ou tous
++les 8 Mio. Ils restent après un arrêt, et le caster continue le dernier à son retour.
++
++- **Durée** : un fichier est effacé 28 jours après son ouverture, à la minute près. Une ligne vit donc 27 à
++  28 jours. Un caster resté arrêté efface à son démarrage ce qui est trop vieux.
++- **Taille** : 256 Mio en tout et 64 fichiers au plus, les plus vieux partent d'abord.
++- **Horloge** : la durée suppose une horloge juste. Un seul fichier daté de plus d'un jour dans le futur montre
++  que l'horloge a reculé : plus aucun âge n'est sûr, tout est effacé. Un recul de deux jours au plus peut ne pas
++  se voir ; une ligne reste alors 30 jours au plus. Une horloge qui avance peut aussi tout effacer. Ce que rien ne
++  montre : un caster arrêté dont l'horloge repart à une date déjà passée (le temps de l'arrêt n'est pas
++  compté), ou plusieurs petits reculs qui s'ajoutent.
++- **Tout est effacé** quand `log_detail_file` est retirée ou change, ou quand `log_detail_keep` change : une
++  ligne ne reste jamais plus longtemps que ce qui était promis quand elle a été écrite.
++- Disque plein : une ligne qui ne tient pas est perdue, le caster continue. Fichier effacé ou remplacé
++  pendant la marche : un autre s'ouvre dans la minute ; un lien est effacé, jamais suivi.
+@@ -374,4 +415,6 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
+-packets sent, … for 46.000000/4.840000/147.0?c=3.1` (nom du flux). Gardées telles quelles pour
+-que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO, effacement après 6
+-mois : § 6 et § 6.1). Les retirer ou les arrondir serait un écart voulu au banc 10, avec un nouvel
+-enregistrement de la référence ; gardées (décision du propriétaire du 03/12/2026, ci-dessus).
++packets sent, … for 46.000000/4.840000/147.0?c=3.1` (nom du flux). Sans `log_private`, gardées
++telles quelles pour que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO,
++effacement après 6 mois : § 6 et § 6.1). Avec `log_private`, elles perdent la position, et ce qui est
++gardé en plus suit le choix de l'administrateur (décision du propriétaire du 28/12/2026, ci-dessus).
++La ligne `VBS: leaving (nearest base 12.2 km, out of window)`, propre à ce caster, donne une distance :
++avec `log_private`, elle la perd aussi (ci-dessus).
+diff --git a/tests/test_adresse.c b/tests/test_adresse.c
+index 2874f4d..da0ed7b 100644
+--- a/tests/test_adresse.c
++++ b/tests/test_adresse.c
+@@ -30,0 +31,10 @@ static void essai_ecriture(void)
++	adresse_ecrire_reseau(&a, t, sizeof t);
++	VERIFIE_CHAINES(t, "2001:db8::/48");
++	VERIFIE(adresse_lire("2001:db8:a:b:c:d:e:f", &a));
++	adresse_ecrire_reseau(&a, t, sizeof t);
++	VERIFIE_CHAINES(t, "2001:db8:a::/48");
++	VERIFIE_ENTIERS(a.octets[15], 0x0F); // l'adresse donnée reste entière
++	VERIFIE(adresse_lire("203.0.113.77", &a));
++	a.port = 24100;
++	adresse_ecrire_reseau(&a, t, sizeof t);
++	VERIFIE_CHAINES(t, "203.0.113.0/24");
+diff --git a/tests/test_journal.c b/tests/test_journal.c
+index bde4189..408149c 100644
+--- a/tests/test_journal.c
++++ b/tests/test_journal.c
+@@ -10,0 +11 @@
++#include <dirent.h>
+@@ -11,0 +13 @@
++#include <signal.h>
+@@ -587,0 +590,338 @@ static void nettoyer(void)
++[[nodiscard]] static off_t taille(const char *nom)
++{
++	struct stat st;
++	return stat(chemin(nom), &st) == 0 ? st.st_size : -1;
++}
++
++// Journal détaillé : ouvert vide et réservé à son propriétaire, borné, effacé au bout de sa durée (et pas
++// rouvert ensuite) ou dès que son chemin change.
++static void essai_detail(void)
++{
++	struct erreur err;
++	char un[256];
++	(void)snprintf(un, sizeof un, "%s", chemin("d.log"));
++	journal_detail("rien n'est ouvert");
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err) && err.texte[0] == '\0');
++	int fd = open(un, O_WRONLY | O_CREAT, 0644);
++	VERIFIE(fd >= 0 && write(fd, "ancien", 6) == 6);
++	close(fd);
++	VERIFIE(journal_detail_ouvrir(un, false, &err));
++	struct stat st;
++	VERIFIE(stat(un, &st) == 0 && st.st_size == 0 && (st.st_mode & 0777) == 0600);
++	journal_detail("client %s", "203.0.113.77");
++	VERIFIE_ENTIERS(taille("d.log"), HEURE + 19 + 1);
++	VERIFIE(!journal_detail_ouvrir(un, false, &err)); // même chemin : rien ne change
++	VERIFIE_ENTIERS(taille("d.log"), HEURE + 19 + 1);
++	VERIFIE(!journal_detail_veiller(JOURNAL_DETAIL_DUREE_S, &err));
++	VERIFIE_ENTIERS(taille("d.log"), HEURE + 19 + 1);
++	VERIFIE(journal_detail_veiller(0, &err));
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++	VERIFIE(!journal_detail_veiller(0, &err));
++	VERIFIE(!journal_detail_ouvrir(un, false, &err) && err.texte[0] == '\0'); // sa durée est passée
++	journal_detail("après");
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++	VERIFIE(journal_detail_ouvrir(chemin("e.log"), false, &err));
++	VERIFIE(journal_detail_ouvrir(un, false, &err)); // autre chemin : l'ancien est effacé
++	VERIFIE_ENTIERS(taille("e.log"), -1);
++	VERIFIE_ENTIERS(taille("d.log"), 0);
++	static char longue[2000];
++	memset(longue, 'x', sizeof longue - 1);
++	for (int k = 0; k < JOURNAL_DETAIL_OCTETS / 2000 + 100; k++) {
++		journal_detail("%s", longue);
++	}
++	VERIFIE(taille("d.log") >= JOURNAL_DETAIL_OCTETS && taille("d.log") < JOURNAL_DETAIL_OCTETS + JOURNAL_LIGNE_MAX);
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++	VERIFIE(!journal_detail_ouvrir(chemin("absent/d.log"), false, &err) && err.texte[0] != '\0');
++	// Un lien posé à cette place est remplacé, jamais suivi.
++	fd = open(chemin("cible-detail"), O_WRONLY | O_CREAT, 0600);
++	VERIFIE(fd >= 0 && write(fd, "garde", 5) == 5);
++	close(fd);
++	VERIFIE(symlink("cible-detail", un) == 0);
++	VERIFIE(journal_detail_ouvrir(un, false, &err));
++	journal_detail("ailleurs");
++	VERIFIE_ENTIERS(taille("cible-detail"), 5);
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++	(void)unlink(chemin("cible-detail"));
++	// Effacé par un autre pendant qu'il est ouvert : le rechargement en rouvre un.
++	VERIFIE(journal_detail_ouvrir(un, false, &err));
++	VERIFIE(unlink(un) == 0);
++	VERIFIE(journal_detail_ouvrir(un, false, &err));
++	VERIFIE_ENTIERS(taille("d.log"), 0);
++	journal_detail_arreter(); // arrêt du caster : effacé
++	VERIFIE_ENTIERS(taille("d.log"), -1);
++}
++
++enum { HEURES = 3600, JOURS = 24 * HEURES };
++
++// Horloge du journal gardé (journal.c n'appelle time que pour lui), décalée par l'essai ci-dessous.
++static time_t decalage;
++time_t time(time_t *t)
++{
++	struct timespec ts = {};
++	VERIFIE(clock_gettime(CLOCK_REALTIME, &ts) == 0);
++	if (t != nullptr) {
++		*t = ts.tv_sec + decalage;
++	}
++	return ts.tv_sec + decalage;
++}
++
++// Fichier du journal gardé ouvert il y a `age` secondes, de `octets` octets ; rend son nom.
++static const char *ancien(time_t age, off_t octets)
++{
++	static char nom[32];
++	time_t t = time(nullptr) - age;
++	struct tm tm;
++	VERIFIE(gmtime_r(&t, &tm) != nullptr && strftime(nom, sizeof nom, "k.log.%Y%m%dT%H%M%SZ", &tm) == 22);
++	int fd = open(chemin(nom), O_WRONLY | O_CREAT | O_EXCL, 0600);
++	VERIFIE(fd >= 0 && ftruncate(fd, octets) == 0);
++	close(fd);
++	return nom;
++}
++
++// Fichiers « k.log.* » du dossier : leur nombre, leur poids, et le nom du plus récent dans `dernier`.
++[[nodiscard]] static size_t gardes(off_t *poids, char dernier[static 64])
++{
++	size_t n = 0;
++	*poids = 0;
++	dernier[0] = '\0';
++	DIR *d = opendir(dossier);
++	VERIFIE(d != nullptr);
++	const struct dirent *f;
++	while (d != nullptr && (f = readdir(d)) != nullptr) {
++		if (strncmp(f->d_name, "k.log.", 6) == 0) {
++			n++;
++			*poids += taille(f->d_name) > 0 ? taille(f->d_name) : 0;
++			if (strcmp(f->d_name, dernier) > 0) {
++				(void)snprintf(dernier, 64, "%.63s", f->d_name);
++			}
++		}
++	}
++	if (d != nullptr) {
++		closedir(d);
++	}
++	return n;
++}
++
++// Journal gardé en permanence : repris après un arrêt, aucune ligne au-delà de 30 jours, poids borné, et
++// rien ne reste au retour à une autre forme.
++static void essai_detail_garde(void)
++{
++	enum { LIGNE = HEURE + 19 + 1 };
++	struct erreur err;
++	char un[256];
++	char dernier[64];
++	char nom[64];
++	off_t poids;
++	struct stat st;
++	(void)snprintf(un, sizeof un, "%s", chemin("k.log"));
++	int fd = open(un, O_WRONLY | O_CREAT, 0600); // reste d'un dépannage
++	VERIFIE(fd >= 0);
++	close(fd);
++	VERIFIE(journal_detail_ouvrir(un, true, &err) && err.texte[0] == '\0');
++	VERIFIE_ENTIERS(taille("k.log"), -1);
++	journal_detail("client %s", "203.0.113.77");
++	VERIFIE(gardes(&poids, nom) == 1 && poids == LIGNE);
++	VERIFIE(stat(chemin(nom), &st) == 0 && (st.st_mode & 0777) == 0600);
++	VERIFIE(!journal_detail_ouvrir(un, true, &err)); // mêmes valeurs : rien ne change
++	VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0'); // les 24 h ne le concernent pas
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == LIGNE);
++
++	// Arrêt, puis reprise dans le même fichier ; une ligne coupée par un arrêt brutal est terminée.
++	journal_detail_arreter();
++	fd = open(chemin(nom), O_WRONLY | O_APPEND);
++	VERIFIE(fd >= 0 && write(fd, "coup", 4) == 4);
++	close(fd);
++	VERIFIE(journal_detail_ouvrir(un, true, &err));
++	journal_detail("client %s", "203.0.113.78");
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == 2 * LIGNE + 5);
++	size_t n;
++	char *g = relire(chemin(nom), &n);
++	VERIFIE(g != nullptr && strstr(g, ".77\ncoup\n2") != nullptr);
++	free(g);
++
++	// Disque plein : une ligne écrite à moitié est retirée, et la suite reprend.
++	struct rlimit avant;
++	VERIFIE(getrlimit(RLIMIT_FSIZE, &avant) == 0);
++	struct rlimit plein = {.rlim_cur = (rlim_t)poids + 10, .rlim_max = avant.rlim_max};
++	void (*gestion)(int) = signal(SIGXFSZ, SIG_IGN);
++	VERIFIE(setrlimit(RLIMIT_FSIZE, &plein) == 0);
++	journal_detail("client %s", "203.0.113.79");
++	VERIFIE(setrlimit(RLIMIT_FSIZE, &avant) == 0);
++	(void)signal(SIGXFSZ, gestion);
++	VERIFIE_ENTIERS(taille(nom), 2 * LIGNE + 5);
++
++	// Effacé, ou remplacé par un lien, pendant qu'il est ouvert : un autre s'ouvre, le lien n'est pas suivi.
++	fd = open(chemin("cible-detail"), O_WRONLY | O_CREAT, 0600);
++	VERIFIE(fd >= 0 && write(fd, "garde", 5) == 5);
++	close(fd);
++	VERIFIE(unlink(chemin(nom)) == 0 && symlink("cible-detail", chemin(nom)) == 0);
++	VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++	journal_detail("client %s", "203.0.113.80");
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == LIGNE);
++	VERIFIE_ENTIERS(taille("cible-detail"), 5);
++	VERIFIE(unlink(chemin("cible-detail")) == 0);
++	journal_detail_arreter();
++	VERIFIE(unlink(chemin(dernier)) == 0);
++
++	// Au démarrage : aucune ligne de plus de 28 jours (caster longtemps arrêté) ; les autres noms ne sont
++	// pas touchés.
++	(void)ancien(400 * JOURS, 10);
++	(void)ancien(28 * JOURS, 10);
++	(void)snprintf(nom, sizeof nom, "%s", ancien(28 * JOURS - HEURES, 10));
++	(void)snprintf(dernier, sizeof dernier, "%s", ancien(-HEURES, JOURNAL_DETAIL_FICHIER));
++	VERIFIE(close(open(chemin("k.log.2026-12-28"), O_WRONLY | O_CREAT, 0600)) == 0);
++	VERIFIE(close(open(chemin("k.log.20200101T000000Zx"), O_WRONLY | O_CREAT, 0600)) == 0);
++	VERIFIE(journal_detail_ouvrir(un, true, &err));
++	VERIFIE_ENTIERS(taille("k.log.2026-12-28"), 0);
++	VERIFIE_ENTIERS(taille("k.log.20200101T000000Zx"), 0);
++	VERIFIE(unlink(chemin("k.log.2026-12-28")) == 0 && unlink(chemin("k.log.20200101T000000Zx")) == 0);
++	VERIFIE_ENTIERS(taille(nom), 10);
++	VERIFIE_ENTIERS(taille(dernier), JOURNAL_DETAIL_FICHIER);
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 3); // ces deux-là et celui qui vient de s'ouvrir
++	for (int k = 0; k < 3; k++) { // pas un fichier de plus par minute quand le plus récent est plein
++		VERIFIE(!journal_detail_veiller(0, &err));
++	}
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 3);
++	// Un seul fichier daté de plus d'un jour dans le futur : l'horloge a reculé, tous les âges sont faux.
++	(void)ancien(-JOURS - HEURES, 10);
++	VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == 0);
++
++	// Retour à une autre forme, ou plus rien : tout part.
++	VERIFIE(journal_detail_ouvrir(un, false, &err) && err.texte[0] == '\0');
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 0);
++	VERIFIE_ENTIERS(taille("k.log"), 0);
++	VERIFIE(journal_detail_ouvrir(un, true, &err));
++	VERIFIE_ENTIERS(taille("k.log"), -1);
++	(void)ancien(3 * JOURS, 10);
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err) && err.texte[0] == '\0');
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 0);
++
++	// Poids : 40 fichiers pleins, les plus vieux partent ; puis un fichier plein est suivi d'un autre.
++	for (int k = 1; k <= 40; k++) {
++		(void)ancien(k * 12 * HEURES, JOURNAL_DETAIL_FICHIER);
++	}
++	(void)snprintf(nom, sizeof nom, "%s", ancien(40 * 12 * HEURES + 60, 1));
++	(void)snprintf(dernier, sizeof dernier, "%s", ancien(6 * HEURES, JOURNAL_DETAIL_FICHIER - LIGNE - 1)); // et une fin de ligne
++	VERIFIE(journal_detail_ouvrir(un, true, &err));
++	VERIFIE_ENTIERS(taille(nom), -1);
++	journal_detail("client %s", "203.0.113.77");
++	VERIFIE_ENTIERS(taille(dernier), JOURNAL_DETAIL_FICHIER);
++	journal_detail("client %s", "203.0.113.78");
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 32);
++	VERIFIE(poids > JOURNAL_DETAIL_GARDE - JOURNAL_DETAIL_FICHIER && poids <= JOURNAL_DETAIL_GARDE);
++	VERIFIE_ENTIERS(taille(dernier), LIGNE);
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++	for (int k = 1; k <= 100; k++) { // beaucoup de petits : leur nombre aussi est borné
++		(void)ancien(k * 60, 1);
++	}
++	(void)snprintf(nom, sizeof nom, "%s", ancien(30, 1));
++	VERIFIE(journal_detail_ouvrir(un, true, &err));
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 64);
++	VERIFIE_CHAINES(dernier, nom); // le plus récent, repris
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 0);
++
++	// Dossier absent : dit une fois, retenté chaque minute.
++	VERIFIE(!journal_detail_ouvrir(chemin("absent/k.log"), true, &err) && err.texte[0] != '\0');
++	VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++	VERIFIE(mkdir(chemin("absent"), 0700) == 0);
++	VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++	VERIFIE(rmdir(chemin("absent")) != 0); // un fichier y est
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err) && err.texte[0] == '\0');
++	VERIFIE(rmdir(chemin("absent")) == 0);
++}
++
++// Deux mois de marche, une ligne toutes les six heures : après chaque passage d'une minute, aucune ligne
++// n'a plus de 28 jours, et toutes celles des 27 derniers jours sont là. Puis l'horloge saute.
++static void essai_detail_durees(void)
++{
++	enum { PAS = 6 * HEURES, TOURS = 60 * 4 };
++	struct erreur err;
++	off_t poids;
++	char dernier[64];
++	VERIFIE(journal_detail_ouvrir(chemin("k.log"), true, &err));
++	for (int k = 0; k < TOURS; k++) {
++		journal_detail("%06d", k);
++		decalage += PAS;
++		VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++		// Chaque ligne a le même poids, et les plus vieilles partent d'abord : leur nombre dit l'âge.
++		(void)gardes(&poids, dernier);
++		int lignes = (int)(poids / (HEURE + 7));
++		VERIFIE(poids % (HEURE + 7) == 0 && lignes * PAS <= 28 * JOURS);
++		VERIFIE(lignes == k + 1 || lignes * PAS >= 27 * JOURS);
++	}
++	decalage -= JOURS / 2; // une demi-journée en arrière : rien n'est perdu
++	VERIFIE(!journal_detail_veiller(0, &err));
++	(void)gardes(&poids, dernier);
++	VERIFIE(poids / (HEURE + 7) * PAS >= 27 * JOURS);
++	decalage -= 40 * JOURS; // l'âge des lignes n'est plus connu : tout part, et le journal continue
++	VERIFIE(!journal_detail_veiller(0, &err));
++	journal_detail("%06d", 1);
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == HEURE + 7);
++	decalage += 31 * JOURS; // en avant, ou machine mise en veille
++	VERIFIE(!journal_detail_veiller(0, &err));
++	VERIFIE(gardes(&poids, dernier) == 1 && poids == 0);
++	VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++	VERIFIE_ENTIERS(gardes(&poids, dernier), 0);
++	decalage = 0;
++}
++
++// Première ligne (son numéro) de chaque fichier gardé : la plus petite est la plus vieille ligne du disque.
++[[nodiscard]] static int plus_vieille(int sinon)
++{
++	DIR *d = opendir(dossier);
++	VERIFIE(d != nullptr);
++	const struct dirent *f;
++	while (d != nullptr && (f = readdir(d)) != nullptr) {
++		char ligne[HEURE + 8] = "";
++		int fd = strncmp(f->d_name, "k.log.", 6) == 0 ? open(chemin(f->d_name), O_RDONLY) : -1;
++		if (fd >= 0) {
++			if (read(fd, ligne, HEURE + 7) == HEURE + 7) {
++				int k = (int)strtol(ligne + HEURE, nullptr, 10);
++				sinon = k < sinon ? k : sinon;
++			}
++			close(fd);
++		}
++	}
++	if (d != nullptr) {
++		closedir(d);
++	}
++	return sinon;
++}
++
++// L'horloge recule après quatre semaines et reste fausse : l'âge vrai d'une ligne, compté en tours, ne
++// passe jamais 30 jours. Le recul tombe à différents moments de la vie du fichier ouvert.
++static void essai_detail_recul(void)
++{
++	enum { PAS = 6 * HEURES, PAR_JOUR = JOURS / PAS, AVANT = 28 * PAR_JOUR, TOURS = AVANT + 35 * PAR_JOUR };
++	static const int RECULS[] = {24, 30, 36, 42, 48, 54, 72, 7 * 24, 10 * 24, 19 * 24 + 12, 27 * 24}; // heures
++	struct erreur err;
++	off_t poids;
++	char dernier[64];
++	for (size_t r = 0; r < sizeof RECULS / sizeof *RECULS; r++) {
++		for (int phase = 0; phase < PAR_JOUR; phase++) {
++			int pire = 0;
++			VERIFIE(journal_detail_ouvrir(chemin("k.log"), true, &err));
++			for (int k = 0; k < TOURS; k++) {
++				journal_detail("%06d", k);
++				decalage += PAS;
++				if (k == AVANT + phase) {
++					decalage -= (time_t)RECULS[r] * HEURES;
++				}
++				VERIFIE(!journal_detail_veiller(0, &err) && err.texte[0] == '\0');
++				int age = k + 1 - plus_vieille(k + 1);
++				pire = age > pire ? age : pire;
++			}
++			if (pire > 30 * PAR_JOUR) {
++				printf("recul de %d h : une ligne reste %d h\n", RECULS[r], pire * 24 / PAR_JOUR);
++			}
++			VERIFIE(pire <= 30 * PAR_JOUR);
++			VERIFIE(!journal_detail_ouvrir(nullptr, false, &err));
++			VERIFIE_ENTIERS(gardes(&poids, dernier), 0);
++			decalage = 0;
++		}
++	}
++}
++
+@@ -603,0 +944,4 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_detail);
++	ESSAI(essai_detail_garde);
++	ESSAI(essai_detail_durees);
++	ESSAI(essai_detail_recul);

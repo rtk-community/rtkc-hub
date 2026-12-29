@@ -75,7 +75,8 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `GET /rovers/map` | viewer | GeoJSON : rovers connectés (≈100 m), bases |
 | `GET /moderation/flags?open&limit` · `POST /moderation/flags/{id}/ack` | viewer / operator | signalements par session ou par adresse |
 | `GET /moderation/flags/summary` | viewer | signalements ouverts : total, avertissements (dont non acquittés), infos |
-| `GET /moderation/blocks` · `POST /moderation/blocks` · `DELETE /moderation/blocks/{id}` | viewer / operator | blocages et quotas d'adresses (`{prefix, reason, quota, hours, drop_sessions}`) écrits dans la blocklist du caster |
+| `GET /moderation/blocks` · `POST /moderation/blocks` · `DELETE /moderation/blocks/{id}` | viewer / operator | blocages et quotas d'adresses (`{prefix, reason, quota, hours, drop_sessions}` ; `quota` : 0 bloque, un nombre limite, `2147483647` laisse sans limite et ne bannit jamais l’adresse entière) écrits dans la blocklist du caster. `203.0.113.77/24` est enregistré `203.0.113.0/24`, le même réseau. `caster_pending: true` : pas encore en service, `caster_refused` dit si le caster a refusé la liste ou s’il ne répond pas |
+| `GET /moderation/bans` · `POST /moderation/bans/{id}/lift` | viewer / operator | hub C seul (le Rust répond 404) ; bannissements en cours du caster après des mots de passe faux, lus en direct et jamais enregistrés : `{total, bans[{id, kind, ip, role, account, seconds, count}]}`, `kind` valant `address` (adresse entière) ou `account` (un compte depuis cette adresse). Levée : corps `{kind}`, réponse `{id, lifted, ip}`, journal de modération `lever_bannissement` ; 404 si le bannissement est déjà fini, 502 si le caster ne répond pas |
 | `GET /moderation/journal` | viewer | actions de modération (couper, bloquer, limiter, débloquer, acquitter) |
 | `GET /stats/network?hours=` | viewer | trafic horaire, sessions, top mountpoints |
 | `GET /stats/network/concurrent?hours=&mountpoint=` · `GET /stats/network/peaks?days=&mountpoint=` | viewer (owner : une de ses bases) | hub C seul (le Rust répond 404) ; rovers simultanés, calculés de la table `traffic` (somme par minute des `clients_max` des points de montage), rien de nouveau collecté. `concurrent` : `{hours, step_min, mountpoint, clients_by_minute[{at, clients}], peak{at, clients}, peak_today{at, clients}}`, `hours` 1 à 168 (24 par défaut), un point par minute jusqu'à 24 h puis le plus haut de chaque tranche de `step_min` minutes (1 440 points au plus) ; minute sans relevé absente ; `peak_today` depuis 0 h UTC. `peaks` : `{days, mountpoint, peaks[{day, rovers_max, at}]}` par jour UTC, `days` 1 à 182 (30 par défaut) ; en cas d'égalité, la première minute |
@@ -94,7 +95,7 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `GET /alerts?open&mountpoint` · `POST /alerts/{id}/ack` | viewer / operator | alertes |
 | `GET /transforms` · `POST /transforms` · `PATCH /transforms/{id}` · `DELETE /transforms/{id}` | viewer / operator | relais transformateur |
 | `GET /rtcm/inspect/{mp}?seconds=&full=` | operator | écoute et décode un flux (rtcm-rs, MSM, IGS SSR) |
-| `GET /caster/status` · `POST /caster/reload` | viewer / operator | état du caster, régénération + rechargement |
+| `GET /caster/status` · `POST /caster/reload` | viewer / operator | état du caster, régénération + rechargement ; 502 `caster_unavailable` s’il ne répond pas, `caster_refused` s’il a refusé un fichier et garde l’ancien |
 | `GET /ws` | viewer | événements : `live` (5 s), `qc`, `alert`, `alert_resolved`, `rover_flag`, `vbs_coverage`, `vbs_probe`, `ppp_state` |
 | `POST /register` | public | inscription libre-service (voir propositions un agent) |
 | `POST /ingest/telemetry` | jeton de base | télémétrie (voir propositions un agent) |

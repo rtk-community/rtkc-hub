@@ -176,6 +176,8 @@ services:
       VBS_ENABLE: ${VBS_ENABLE:-0}
       VBS_MOUNTPOINT: ${VBS_MOUNTPOINT:-VBS}
       FRONTAL_SUBNET_PREFIX: ${FRONTAL_SUBNET_PREFIX:-172.31.254}
+      # Connexions d'une même adresse, au plus (vide : valeur de deploy/caster/caster.yaml).
+      HUB_CASTER_MAX_PER_ADDRESS: ${HUB_CASTER_MAX_PER_ADDRESS:-}
       # Copie de caster.yaml dont le hub réécrit le bloc des ports (Réseau › Réglages du caster) :
       # l'entrypoint en reprend ce seul bloc au démarrage (même fichier que HUB_CASTER_YAML du hub).
       CASTER_CONF_YAML: /etc/rtkc/caster-conf/caster.yaml
@@ -578,6 +580,10 @@ services:
       backoffice: { condition: service_started }
     cpus: 1
     mem_limit: 256m
+    # Client dont le réseau est coupé pendant un envoi : fermé en 25 s environ, jusqu'à une minute si sa
+    # liaison était déjà lente, au lieu d'un quart d'heure (réglage du seul réseau de ce conteneur).
+    sysctls:
+      net.ipv4.tcp_retries2: "6"
     restart: unless-stopped
     logging: *logging
 

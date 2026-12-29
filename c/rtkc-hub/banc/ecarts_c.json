@@ -2385,6 +2385,27 @@
    "ajout": "no-near",
    "raison": "le flux d’éphémérides du hub porte la marque no-near : NEAR ne le choisit plus comme une base (src/castercfg.c)",
    "commit": "b5bc5502"
+  },
+  {
+   "fichier": "source.auth",
+   "motif": "^(BASE2:utilisateur 2:)\\$6\\$deja\\$hache$",
+   "ajout": "$6$MBXD7wSr1HuSIEFv$DvBSgZd0ebaMZQSSLk3gOdN.Jo.vhTgiyxJkKO8pqii8c6F2p0WvA.mpH/Nj/S7vOlo2l1RpScutMt82r2AcE0",
+   "raison": "un mot de passe qui commence comme une empreinte sans en être une était illisible pour le caster et la base ne pouvait pas se connecter : le hub en écrit l’empreinte, au sel tiré de la clé et du compte (src/castercfg.c)",
+   "commit": "4c132d0f"
+  },
+  {
+   "fichier": "sourcetable.dat",
+   "motif": "^(STR;MMMM;)court$",
+   "ajout": "Mmmm;RTCM 3.3;;2;GPS+GLO+GAL+BDS;RTKC-HUB;FRA;0.0000;5.2000;0;0;RtkcHub;none;B;N;;",
+   "raison": "une ligne STR écrite à la main avec trop peu de champs était refusée par le caster avec tout le fichier : le hub la refait depuis la fiche de la base (src/castercfg.c)",
+   "commit": "4c132d0f"
+  },
+  {
+   "fichier": "sourcetable.dat",
+   "motif": "^(STR;(?:NNNN;Nnnn|OOOO;Oooo);RTCM 3\\.2;(?:[^;]*;){9}[^;]*)$",
+   "ajout": ";;;;;",
+   "raison": "une ligne STR écrite à la main sans ses derniers champs était refusée par le caster avec tout le fichier : le hub la complète à 19 champs (src/castercfg.c)",
+   "commit": "4c132d0f"
   }
  ],
  "contexte_ia_textes": [

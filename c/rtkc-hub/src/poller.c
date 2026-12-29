@@ -2444,8 +2444,16 @@ void mh_poll_minute(mh_poller *p)
 	/* Avant la table du caster, qui la rend à NEAR aussitôt (propre au hub C, near.h). */
 	if (mh_near_confirmer(db, err, sizeof err) != 0)
 		mh_warn("NEAR : %s", err);
-	if (mh_caster_sync(db, p->cfg, err, sizeof err) < 0)
+	int sync = mh_caster_sync(db, p->cfg, err, sizeof err);
+	if (sync < 0)
 		mh_warn("configuration du caster : %s", err);
+	/* Caster injoignable ou base illisible : rien de nouveau à dire, l'alerte reste comme elle est. */
+	if (sync >= 0 || *mh_caster_refuses()) {
+		char msg[700];
+		snprintf(msg, sizeof msg, "le caster garde l'ancienne version de : %s ; leurs derniers changements ne sont pas "
+			 "appliqués. La ligne en cause est dans son journal", mh_caster_refuses());
+		alert_set(db, sync < 0, "caster:fichier_refuse", "critical", "caster", nullptr, msg);
+	}
 	if (!mh_clore_fenetres(db))
 		mh_warn("mise à jour : échec de la clôture des fenêtres échues");
 	/* Journal des comptes des rovers (propre au hub C) : conservation courte par défaut. Les totaux

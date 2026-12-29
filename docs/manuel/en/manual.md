@@ -415,11 +415,22 @@ ITRF2020 and ETRF2000.
 - **Rovers › Moderation**: flags (missing or invalid GGA, jump, out of coverage, frozen
   GGA, multiple sessions, reconnections), **disconnect** a session, **block** or **rate-limit** an
   address prefix (written to the caster's blocklist; /16 at the widest in IPv4, /32 in IPv6),
-  log.
+  log. The **Set aside after wrong passwords** card shows the accounts and addresses the caster is
+  refusing right now, with the time left; **Lift a ban** puts them back in service at once. A device
+  with a wrong password only sets its own account aside, not its neighbours on the same address. For a
+  trusted network, use **Block addresses** with `-1` sessions allowed: never limited nor banned.
+- **Reconnection**: a rover or a base whose link dropped takes its place back within seconds when it
+  returns (up to one minute over the TLS access, on a slow mobile network). If the previous link still answers, it keeps the place: two devices cannot share an account
+  that allows one session.
 - **Rovers › Devices and applications**: registered devices (`rv1` tokens, dedicated NTRIP
   credentials), fleet applications (`ra1` tokens), operator message to rovers.
 - **Privacy**: positions rounded to 100 m in lists and on the map, 10 m in the detail view
   (team only), limited retention, erasure on request; public page `/vie-privee`.
+  The caster log only keeps the network of each client and rover positions to within 0.1° (about
+  10 km). In **Network › Caster**, an administrator can keep full addresses and exact positions
+  separately: "Full for 24 h", for troubleshooting, or "Full, permanently", where each line is erased
+  after 30 days at most. Going back to "Reduced" erases everything. State this choice in your privacy
+  policy; the public pages announce it too.
 
 ### Base moderation and antenna movement
 
@@ -575,11 +586,15 @@ Probes, coverage and per-position decision are displayed there.
 <a id="alerts"></a>
 ## 11. Alerts, reports, statistics and server
 
-- **Alerts**: one per key (`caster:down`, `base:silent:<mp>`, `qc:latency:<mp>`,
+- **Alerts**: one per key (`caster:down`, `caster:fichier_refuse`, `base:silent:<mp>`, `qc:latency:<mp>`,
   `qc:position:<mp>`, `ppp:offset:<mp>`, `watch:<verdict>:<mp>`, `fleet:<family>`, `securite:…`,
   `frontal:…`…).
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
     disappears.
+  - **File refused by the caster**: the hub saved a change (base, rover account, blocked address…), but
+    the caster could not read the named file and keeps the previous version. The change is therefore not
+    applied; those of the other files are. The hub tries again every minute. The faulty line is in the caster log
+    (`docker compose logs caster`).
   - An **event** alert (security, automatic action of the surveillance) does not resolve by
     itself: acknowledging it marks it as seen.
   - Thresholds set in `.env`: silent base after `ALERT_SILENT_AFTER_S` seconds (default 60),

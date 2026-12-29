@@ -74,11 +74,11 @@ void mh_h_core_caster_reload(mh_ctx *c)
 	char err[512] = "";
 	int r = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
 	if (r < 0) {
-		mh_api_error(c, MH_E_CASTER, nullptr, err, 0);
+		mh_api_error(c, MH_E_CASTER, *mh_caster_refuses() ? "caster_refused" : nullptr, err, 0);
 		goto done;
 	}
 	if (r == 0 && mh_caster_reload(&c->app->cfg, err, sizeof err) != 0) {
-		mh_api_error(c, MH_E_CASTER, nullptr, err, 0);
+		mh_api_error(c, MH_E_CASTER, *mh_caster_refuses() ? "caster_refused" : nullptr, err, 0);
 		goto done;
 	}
 	if (r == 0)

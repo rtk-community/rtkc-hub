@@ -26,7 +26,8 @@
   var ONGLETS = ["acces", "ports", "sourcetable", "limites", "journal"];
   // Titres français des réglages : noms des boutons radio (« s » + 16 lettres).
   var NOMS_FR = { auth_hash: "Mots de passe des sources", ports: "Ports d’écoute", certificate: "Certificat du port chiffré",
-    ntrip_versions: "Versions NTRIP acceptées", wrong_passwords: "Mots de passe faux", mfa: "Comptes sans 2e facteur", silent_source_s: "Source muette", silent_source_action: "Source muette : que faire" };
+    ntrip_versions: "Versions NTRIP acceptées", wrong_passwords: "Mots de passe faux", mfa: "Comptes sans 2e facteur", silent_source_s: "Source muette", silent_source_action: "Source muette : que faire",
+    log_detail: "Adresses et positions des rovers dans le journal" };
   var TXT = {
     fr: {
       titre: "Réglages du caster",
@@ -83,6 +84,11 @@
         silent_source_action: { titre: "Source muette : que faire", court: "Source muette : action",
           texte: "Signaler prévient sans rien couper. Couper ferme la session d’une source locale en service qui n’envoie plus rien (jamais en quarantaine, ni pendant une maintenance) : la base peut se reconnecter aussitôt.",
           choix: { signal: ["Signaler", "Le hub prévient ; il ne coupe rien.", "signaler"], cut: ["Couper", "Le hub coupe la source muette, puis la signale.", "couper"] } },
+        log_detail: { titre: "Adresses et positions des rovers dans le journal", court: "Journal du caster",
+          texte: "D’origine, le journal du caster ne garde que le réseau de chaque client et la position des rovers à 0,1° près (environ 10 km). Le caster peut aussi garder à part les adresses entières et les positions exactes. Changer de choix efface ce qui a été gardé.",
+          choix: { off: ["Réduites", "Rien de précis n’est gardé.", "réduites"],
+            "24h": ["Entières pendant 24 h", "Pour un dépannage : tout est effacé au bout de 24 h, et le réglage revient à «\u00a0Réduites\u00a0».", "entières pendant 24 h"],
+            always: ["Entières, en permanence", "Jusqu’à ce que vous changiez. Chaque ligne est effacée au bout de 30 jours au plus.", "entières, en permanence"] } },
         silent_source_cut: { titre: "Source muette coupée", court: "Source muette coupée", texte: "", choix: {},
           autre: function (n) { return [n, "", /^\d+$/.test(n) ? "coupée après " + n + " s" : n]; } }
       },
@@ -98,6 +104,7 @@
         no_caster_key: ["Le caster accepte toujours NTRIP 1.0 et 2.0 : cela ne se règle pas.", "Aucune clé connue de caster.yaml ne règle les versions (manuel du hub)"],
         env_variable: function (v) { return ["Fixé dans la configuration du serveur : se change là, puis il faut redémarrer le hub.", "Variable " + v + " du hub"]; },
         owner_consent_required: ["Éteint : couper des flux réels demande l’accord du propriétaire. Cela s’allume à l’installation, avec son accord.", "HUB_CASTER_COUPURE_AUTO=1 au déploiement"],
+        caster_restart_needed: ["Éteint : le caster tourne encore avec la configuration d’une version plus ancienne. Redémarrez-le.", "Bloc du journal détaillé absent de caster.yaml (docker compose up -d --force-recreate caster)"],
         mfa_self_required: ["Activez d’abord la double authentification de votre propre compte (page « Mon compte ») : sans elle, vous ne pourriez plus changer ces réglages.", "Refus du hub : mfa_self_required"],
         role: function (r) { return ["Seul un administrateur peut changer ce réglage" + (r ? " (vous êtes connecté comme " + r + ")" : "") + ".", ""]; }
       },
@@ -121,6 +128,10 @@
       portsQ443: " Attention : sans le port 2101, les bases qui envoient sans chiffrement ne pourront plus se connecter non plus.",
       mfaQ: "Après ce changement, un administrateur sans double authentification ne pourra plus faire d’action critique (ni changer ces réglages) avant de l’activer dans « Mon compte ». Continuer ?",
       coupeQ: "Le hub coupera lui-même les sources locales muettes (flux réels), une fois par minute au plus. Continuer ?",
+      detailQ: "Pendant 24 h, le caster gardera l’adresse IP entière et la position exacte de chaque rover. Ce sont des données personnelles : dites-le dans votre politique de confidentialité. Continuer ?",
+      detailToujoursQ: "Jusqu’à ce que vous changiez ce réglage, le caster gardera l’adresse IP entière et la position exacte de chaque rover. Chaque ligne est effacée au bout de 30 jours au plus. Ce sont des données personnelles : dites-le, avec cette durée, dans votre politique de confidentialité. Continuer ?",
+      detailFin: function (h) { return "Fin : " + h + ", puis effacé."; },
+      detailLire: "À lire sur le serveur :",
       prendreQ: function (l) { return "Changer ces réglages ?\n" + l; },
       portsOk: "Réglage enregistré : il s’appliquera au prochain redémarrage du caster.",
       sansMfa: "pas changé : activez d’abord votre double authentification (« Mon compte »)",
@@ -207,6 +218,11 @@
         silent_source_action: { titre: "Silent source: what to do", court: "Silent source: action",
           texte: "Report warns without cutting anything. Cut closes the session of an active local source that sends nothing (never in quarantine, nor during maintenance): the base can reconnect right away.",
           choix: { signal: ["Report", "The hub warns; it cuts nothing.", "report"], cut: ["Cut", "The hub cuts the silent source, then reports it.", "cut"] } },
+        log_detail: { titre: "Rover addresses and positions in the log", court: "Caster log",
+          texte: "By default, the caster log only keeps the network of each client and rover positions to within 0.1° (about 10 km). The caster can also keep full addresses and exact positions separately. Changing this choice erases what was kept.",
+          choix: { off: ["Reduced", "Nothing precise is kept.", "reduced"],
+            "24h": ["Full for 24 h", "For troubleshooting: everything is erased after 24 h, and the setting goes back to “Reduced”.", "full for 24 h"],
+            always: ["Full, permanently", "Until you change it. Each line is erased after 30 days at most.", "full, permanently"] } },
         silent_source_cut: { titre: "Silent source cut", court: "Silent source cut", texte: "", choix: {},
           autre: function (n) { return [n, "", /^\d+$/.test(n) ? "cut after " + n + " s" : n]; } }
       },
@@ -221,6 +237,7 @@
         no_caster_key: ["The caster always accepts NTRIP 1.0 and 2.0: this cannot be set.", "No known caster.yaml key sets the versions (hub manual)"],
         env_variable: function (v) { return ["Set in the server configuration: change it there, then the hub must be restarted.", "Hub variable " + v]; },
         owner_consent_required: ["Off: cutting real streams needs the owner’s consent. It is turned on at installation, with that consent.", "HUB_CASTER_COUPURE_AUTO=1 at deployment"],
+        caster_restart_needed: ["Off: the caster still runs with the configuration of an older version. Restart it.", "Detailed log block missing from caster.yaml (docker compose up -d --force-recreate caster)"],
         mfa_self_required: ["First turn on two-factor authentication for your own account (“My account” page): without it you could no longer change these settings.", "Hub refusal: mfa_self_required"],
         role: function (r) { return ["Only an administrator can change this setting" + (r ? " (you are signed in as " + r + ")" : "") + ".", ""]; }
       },
@@ -244,6 +261,10 @@
       portsQ443: " Beware: without port 2101, bases that send without encryption can no longer connect either.",
       mfaQ: "After this change, an administrator without two-factor authentication can no longer make any critical action (nor change these settings) before turning it on in “My account”. Continue?",
       coupeQ: "The hub will itself cut silent local sources (real streams), at most once a minute. Continue?",
+      detailQ: "For 24 h, the caster will keep the full IP address and exact position of each rover. This is personal data: say so in your privacy policy. Continue?",
+      detailToujoursQ: "Until you change this setting, the caster will keep the full IP address and exact position of each rover. Each line is erased after 30 days at most. This is personal data: say so, with this duration, in your privacy policy. Continue?",
+      detailFin: function (h) { return "Ends: " + h + ", then erased."; },
+      detailLire: "Read it on the server:",
       prendreQ: function (l) { return "Change these settings?\n" + l; },
       portsOk: "Setting saved: it will apply at the next restart of the caster.",
       sansMfa: "not changed: first turn on your two-factor authentication (“My account”)",
@@ -381,12 +402,17 @@
   // ne le fait que pour la page de connexion).
   // Fenêtre de confirmation de la page (pas window.confirm : un navigateur peut la bloquer, et le choix
   // reviendrait alors sans rien dire). Posée à côté de « .app », hors de ce que la relecture des 30 s
-  // refait : elle reste ouverte jusqu'à la réponse. Échap, « Annuler » ou un clic à côté : non.
+  // refait : elle reste ouverte jusqu'à la réponse. Dans un « .app » à elle, qui donne au fond et au texte
+  // les couleurs du thème choisi. Échap, « Annuler » ou un clic à côté : non.
   var demande = null;
   function fermerDemande() { if (demande) { var x = demande; demande = null; x.remove(); } }
   function demander(main, t, texte, oui, non, libelleMdp) {
     fermerDemande();
     var bloc = (main && main.closest && main.closest("[data-lang]")) || document.body;
+    var page = bloc.querySelector(".app"), hote = document.createElement("div"), habit = document.createElement("div");
+    habit.className = page ? page.className : "app";
+    habit.setAttribute("style", "min-height:0;background:transparent;container-type:normal");
+    hote.appendChild(habit);
     var v = document.createElement("div");
     v.className = "voile";
     v.id = "cs-demande";
@@ -409,17 +435,25 @@
       if (fini || (r && mdp && !mdp.reportValidity())) { return; }
       fini = true;
       document.removeEventListener("keydown", echap);
-      if (demande === v) { fermerDemande(); } else { v.remove(); }
+      if (demande === hote) { fermerDemande(); } else { hote.remove(); }
       if (avant && avant.focus && document.contains(avant)) { avant.focus(); }
       if (r) { oui(mdp ? mdp.value : undefined); } else if (non) { non(); }
     };
-    var echap = function (ev) { if (ev.key === "Escape") { finir(false); } };
+    var echap = function (ev) {
+      if (ev.key === "Escape") { finir(false); }
+      if (ev.key === "Tab") {  // le focus reste dans la fenêtre
+        var f = v.querySelectorAll("input,button"), i = Array.prototype.indexOf.call(f, document.activeElement);
+        ev.preventDefault();
+        f[ev.shiftKey ? (i > 0 ? i : f.length) - 1 : (i + 1) % f.length].focus();
+      }
+    };
     document.addEventListener("keydown", echap);
     v.addEventListener("click", function (ev) { if (ev.target === v) { finir(false); } });
     v.querySelector("[data-non]").addEventListener("click", function () { finir(false); });
     v.querySelector("[data-oui]").addEventListener("click", function () { finir(true); });
-    bloc.appendChild(v);
-    demande = v;
+    habit.appendChild(v);
+    bloc.appendChild(hote);
+    demande = hote;
     (mdp || v.querySelector("[data-oui]")).focus();
   }
   function messageCarte(sorte, texte) {
@@ -458,6 +492,9 @@
     // La raison du réglage n'est pas répétée si un choix éteint la montre déjà (versions NTRIP).
     if (!s.editable && s.reason && !raisonsVues[s.reason]) { pied += note(raison(t, s.reason, s)); }
     if (s.key === "ports" && s.written_at) { pied += note(t.ecrit(VR.esc(VR.moment(s.written_at, lg)))); }
+    if (s.key === "log_detail" && s.current !== "off") {
+      pied += note((s.until ? t.detailFin(VR.esc(VR.moment(s.until, lg))) + " " : "") + t.detailLire + ' <code style="overflow-wrap:anywhere">docker compose exec caster sh -c \'cat /etc/rtkc/generated/journal-detaille.log*\'</code>');
+    }
     etatPage.rendus.push({ cle: s.key, valeurs: choix.map(function (c) { return c.value; }) });
     return fieldset(cat.titre, droite, texte, '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">' + o + "</div>" + pied + retourHtml(s.key))
       .replace('<fieldset class="fs"', '<fieldset class="fs" data-cle="' + VR.esc(s.key) + '"');
@@ -679,6 +716,8 @@
         if (corps.ports) { q.push(t.portsQ(texteChoix(t, "ports", corps.ports)[0]) + (corps.ports === "443" ? t.portsQ443 : "")); }
         if (corps.mfa === "staff") { q.push(t.mfaQ); }
         if (corps.silent_source_action === "cut") { q.push(t.coupeQ); }
+        if (corps.log_detail === "24h") { q.push(t.detailQ); }
+        if (corps.log_detail === "always") { q.push(t.detailToujoursQ); }
         return q;
       };
       var nav = main.querySelectorAll("nav[aria-label]:not(.r2) a");
