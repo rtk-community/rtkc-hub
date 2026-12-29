@@ -981,6 +981,30 @@ class BaseIA(unittest.TestCase):
         self.assertEqual(banc.ecart_c_colonnes_ajoutees(rg, lignes), (lignes, []))
 
 
+class JetonsRapides(unittest.TestCase):
+    """Empreinte rapide des jetons de Station : forme exacte et nombre déclaré, rien d'autre n'est mis de côté."""
+    RUST = '$argon2id$v=19$m=19456,t=2,p=1$<sel>$<empreinte>'
+    C = RUST.replace('p=1$', 'p=1,data=' + 'aB3+/' * 8 + 'xyz$')
+
+    def passer(self, valeurs, nom='firmwares_fermes'):
+        rg = banc.ecarts_c_du_scenario(banc.regles(), nom)
+        base = {'station_tokens': [json.dumps({'mountpoint': f'M{i}', 'secret_hash': v}, sort_keys=True) for i, v in enumerate(valeurs)]}
+        out, fautes = banc.ecart_c_jetons_rapides(rg, base)
+        return [json.loads(x)['secret_hash'] for x in out['station_tokens']], len(fautes)
+
+    def test_forme_et_nombre(self):
+        self.assertEqual(self.passer([self.C]), ([self.RUST], 0))
+        self.assertEqual(self.passer([self.C, 'x']), ([self.RUST, 'x'], 0))
+        self.assertEqual(self.passer([]), ([], 1))
+        self.assertEqual(self.passer([self.RUST]), ([self.RUST], 1))
+        self.assertEqual(self.passer([self.C, self.C]), ([self.RUST] * 2, 1))
+        for faux in (self.C.replace('xyz$', 'xy$'), self.C.replace('t=2', 't=1'), self.C.replace('data', 'keyid'), self.C + '$', None):
+            self.assertEqual(self.passer([faux]), ([faux], 1), faux)
+
+    def test_scenarios_nommes_seulement(self):
+        self.assertEqual(self.passer([self.C], 'aide'), ([self.C], 0))
+
+
 class PropositionsIA(unittest.TestCase):
     """Alerte née d'une proposition d'un compte IA : sans base attachée chez le C, rien ne part à la Station."""
 
