@@ -8,6 +8,7 @@
  *   mh-leve-regles MESURES obs=F jour=AAAA-JJJ orbites=F horloges=F biais=F antex=F [antenne=NOM]
  *   mh-leve-regles ECARTS [survey=F] [ge=F] [g=F] [ge_1=F] [ge_2=F] [g_1=F] [g_2=F] hauteur=H [autonome=X,Y,Z]
  *
+ * N : une mesure non donnée est inconnue, donc refusée si la règle en a besoin.
  * Réponse sur une ligne, code 0. Une clé inconnue, en double ou illisible est une erreur (code 2) : jamais une valeur
  * devinée. Fichier illisible, ou aucune solution pour ECARTS : code 1. Outil d'essai, jamais livré.
  */
@@ -52,8 +53,6 @@ static bool ranger(int argc, char **argv, const char *const *noms, size_t n, con
 static int regle_n(int argc, char **argv)
 {
 	mh_leve_mesures m = mh_leve_mesures_vides();
-	/* regles.py ne connaît pas encore cette clé : non donnée, la question ne se pose pas. */
-	m.satellites_dans_table = MH_LEVE_SANS_OBJET;
 	bool vues[64] = {false};
 	for (int i = 0; i < argc; i++) {
 		const char *egal = strchr(argv[i], '=');

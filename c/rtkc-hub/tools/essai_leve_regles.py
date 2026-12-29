@@ -177,6 +177,10 @@ def main():
         atx = d / 'atx' / 'essai.atx'
         atx.write_text(table(satellites=False))
         cas('table sans aucune antenne de satellite', 'refused', ['satellite_antennas_missing', *COURT], un)
+        # Réponse non donnée à mh-leve-regles : inconnue, donc refusée.
+        x = en_ligne({k: v for k, v in bon['mesures_n'].items() if k != 'satellites_dans_table'})
+        exiger(x.get('verdict') == 'refused' and x.get('raisons') == ['satellite_antennas_missing', *COURT],
+               'antennes de satellite non dites : refusé', x)
         # Quelques satellites absents : écartés, nommés, comptés ; le levé reste jugé sur les autres.
         atx.write_text(table(sauf=('G02', 'E04')))
         r = cas('deux satellites absents de la table', 'refused', COURT, un)
@@ -202,9 +206,10 @@ def main():
             f.write_text((j / f'sim.{ext}').read_text().replace(avant, apres))
             x = demander('MESURES', **decale | {k: f})
             y = demander('N', **{c: int(v) if isinstance(v, bool) else v for c, v in x.items() if c not in ('regle', 'epoques')},
-                         jour=JOUR, antenne=ANTENNE, antenne_confirmee=0, voisine='sans_objet', c_plan_m=0.01, c_haut_m=0.02, moyenne_retenue=0)
+                         satellites_dans_table='sans_objet', jour=JOUR, antenne=ANTENNE, antenne_confirmee=0, voisine='sans_objet', c_plan_m=0.01, c_haut_m=0.02, moyenne_retenue=0)
             exiger(x.get(f'jour_{k}') == '2026-303' and 'products_other_day' in y.get('raisons', []) and y['verdict'] == 'refused',
                    f'{k} de la veille, sans aucun calcul : N3', (x, y))
+            exiger('satellite_antennas_missing' not in y['raisons'], f'{k} de la veille : pas de calcul, pas de question sur les satellites', y)
         for ext, mot in (('sp3', 'RAPID'), ('clk', 'FINAL')):
             f = j / f'sim.{ext}'
             f.write_text(f.read_text().replace('\n', f'\n/* {mot} ORBITS\n' if ext == 'sp3' else f'\n{mot + " CLOCKS":<60}COMMENT\n', 1))
