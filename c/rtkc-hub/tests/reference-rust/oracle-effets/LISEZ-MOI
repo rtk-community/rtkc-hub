@@ -14,6 +14,30 @@ Sommes recalculées à l'export après l'anonymisation et le changement de nom (
 
 Fichiers de ce jeu exclus de l'export (tools/export-public/exclusions.txt), leurs sommes retirées ici ; ils restent vérifiés dans le dépôt de travail : valgrind-ppp.json.gz.
 
+## valgrind-survey : 8 réponses du C, 29/12/2026
+
+Le C signale maintenant une table d'antennes qui n'a l'antenne d'aucun satellite employé, ou l'absence de table, avec des
+orbites précises (commit 98721b2c, docs/moteur.md « Antennes de satellite »). Sans ces antennes, la position d'un vrai levé
+serait fausse de plusieurs centimètres. Le Rust ne disait rien. Pour 8 lancements, la réponse gardée ici est donc celle du C,
+et non plus celle du Rust :
+
+| Relevé | Lancement | Ce qui change par rapport au Rust |
+|---|---|---|
+| `787eed0a8ee09da2ac87aabe` | `post`, cinématique, `--json` | message à l'écran, liste `satellites_without_antenna` dans la sortie et le fichier |
+| `4551b59e645b8cfb404c7670` | `post`, marée océanique | message, liste dans la sortie |
+| `f3e58de3630a2abe01cdfbc0` | `post`, marée océanique, pôle, `--csv --quiet` | message seulement |
+| `554c2569662eb1c686d52898` | `post`, masque de 5°, une époque toutes les 120 s | message, liste dans la sortie |
+| `eb3c6e77de546561604adb76` | `post`, Galileo seul, `--json --csv --quiet` | message, liste dans le fichier JSON |
+| `210a0368f53e0b41d175d669` | `survey`, sans table, antenne déclarée | levé refusé : code 1, message, aucun résultat |
+| `d3faad944a5b3d0ce264909c` | `survey`, sans table | levé refusé : code 1, message, aucun résultat |
+| `7e0ab6a6c17eb1c51d4f6d73` | `survey`, table sans satellite | levé refusé : code 1, message, aucun résultat |
+
+Les 5 `post` : une fois la liste et le message retirés, chaque octet est celui du Rust, positions et écarts compris. Les 3
+levés refusés sont refaits avec une table complète, aux corrections nulles : le Rust a répondu à ces 3 lancements le
+29/12/2026 (même oracle), et le C doit rendre la même réponse, à moins de 6 cm de la position vraie. Leurs relevés sont
+`16564c54d1fdf719c6494b04`, `4b45f5f3d02816a398192651` et `fa28480d82a19c6015c9a0c8`. Les positions sont celles que le Rust
+donnait sans ces antennes. Les 344 autres relevés sont inchangés. Un gel refait avec le Rust remettrait ses 8 réponses.
+
 ## Sommes SHA-256
 
 f5cef0010b080e28f93f14d4c4f03dc55c6ff45b26ba6a2fdf4c25d90d0d45f5  valgrind-caster-factice.json.gz
@@ -27,4 +51,4 @@ cf1fd279b5159b80319430896fbdf4c8b9ba41ba737648b6deb3efe1d22eca30  valgrind-gnss-
 f52c3ada2b7d820e315c10a88443817f6c16b81744ebdb803fd6ab22dc789945  valgrind-rtk.json.gz
 024d30359f1db6cc7a94740100655aa42ee4b531edb5f5dc7059fb098777f948  valgrind-sim-flotte.json.gz
 ec9f10c18e6f8536892fa70ea069fc52e106f8e112de86dde2253a8c25cc9c0f  valgrind-ssr.json.gz
-284a4aedc9724e51db70faf46e48e05590e4f137808751435be3a294ce000d46  valgrind-survey.json.gz
+eab37dc9b1b4a19b4bf9183a774387c422ab844b00e8565e6f66f67abb21dfbe  valgrind-survey.json.gz
