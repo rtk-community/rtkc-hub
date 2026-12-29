@@ -227,13 +227,32 @@ index 32f7e96..b2c6273 100644
 @@ -4583,0 +4707 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..5bdf606 100644
+index 862ed25..330a8b7 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -1176 +1176 @@
 -      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
 +      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
-@@ -1308,0 +1309,27 @@
+@@ -1181,0 +1182,18 @@
++    "original_stream_accounts": {
++      "type": "array",
++      "items": {
++        "type": "string",
++        "minLength": 1,
++        "maxLength": 100,
++        "pattern": "^[A-Za-z0-9_.-]+$"
++      },
++      "uniqueItems": true,
++      "default": [],
++      "description": "Comptes vérifiés conservant le signal GPS L2 P(Y) pour le contrôle et l’archivage. Les autres filtres restent appliqués.",
++      "x-groupe": "filtres_rtcm",
++      "x-onglet": "flux",
++      "x-sous-onglet": "filtres_rtcm",
++      "x-recommande": [],
++      "x-raison": "Aucun compte ne déroge au retrait GPS L2 par défaut.",
++      "x-application": "rechargement"
++    },
+@@ -1308,0 +1327,27 @@
 +    "log_private": {
 +      "type": "boolean",
 +      "default": false,
@@ -261,7 +280,7 @@ index 862ed25..5bdf606 100644
 +      "x-sous-onglet": "fichiers",
 +      "x-application": "rechargement"
 +    },
-@@ -1320,0 +1348,20 @@
+@@ -1320,0 +1366,20 @@
 +    "gps_l2py_correction": {
 +      "type": "boolean",
 +      "default": false,
@@ -282,7 +301,7 @@ index 862ed25..5bdf606 100644
 +      "x-sous-onglet": "filtres_rtcm",
 +      "x-application": "rechargement"
 +    },
-@@ -1549,0 +1597,12 @@
+@@ -1549,0 +1615,12 @@
 +    "ban_address_failures": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -295,7 +314,7 @@ index 862ed25..5bdf606 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1621,66 @@
+@@ -1561,0 +1639,66 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
