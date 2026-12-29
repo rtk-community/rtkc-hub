@@ -76,6 +76,18 @@ class EcartsC(unittest.TestCase):
             self.assertEqual(banc.ecart_c_champs(r, req, self.rg), [], req)
             self.assertIn('caster_reloaded', r['corps'])
 
+    def test_requete_brute(self):
+        for brut in ('GET /health HTTP/1.0\r\n\r\n', 'GET http://127.0.0.1/health HTTP/1.1\r\nHost: x\r\n\r\n',
+                     'GET /health HTTP/1.1\nHost: x\n\n'):
+            r = rep(poller=True, db=True)
+            self.assertEqual(len(banc.ecart_c_champs(r, {'brut': brut}, self.rg)), 1, brut)
+            self.assertEqual(r['corps'], {'db': True})
+        r = rep(poller=False)  # tâches de fond arrêtées : reste un écart
+        self.assertEqual(banc.ecart_c_champs(r, {'chemin': '/health'}, self.rg), [])
+        for brut in ('POST /health HTTP/1.1\r\n\r\n', 'GET /autre HTTP/1.1\r\n\r\n', 'illisible'):
+            r = rep(poller=True)
+            self.assertEqual(banc.ecart_c_champs(r, {'brut': brut}, self.rg), [], brut)
+
     def test_autre_champ_garde(self):
         r = rep(caster_reloaded=True, caster_error='x')
         banc.ecart_c_champs(r, CRED, self.rg)

@@ -305,6 +305,14 @@
    },
    "raison": "état observé du moteur VBS (src/vbs_runtime.c, docs/integration-vbs-rtkc.md), propre au hub C : sans rapport du moteur, « unknown » et positions « non vérifiées ». Seule cette valeur exacte est mise de côté ; tout autre état resterait un écart",
    "commit": "b3f4e88"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/health(\\?|$)",
+   "pointeur": "/poller",
+   "valeur": true,
+   "raison": "tâches de fond du hub (mh-poller) en marche (src/poller_relance.c), dit par le hub C seul : le Rust les fait tourner dans le back-office. Seul « true » est mis de côté ; tâches arrêtées ou bloquées resteraient un écart",
+   "commit": "1dc1f99a"
   }
  ],
  "reponses": [
