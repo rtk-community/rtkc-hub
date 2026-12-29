@@ -6,7 +6,9 @@
 # docs/migration-c/inventaire.md, étape 6 ; `post` vient avec, le levé le lance).
 #   src/ppp_cli.c     lectures de fichiers et de nombres avec les messages du Rust
 #   src/ppp_post.c    `post` (RINEX ou RTCM, produits précis, SSR ou radiodiffusé)
-#   src/survey.c      jours, produits (dépôt manuel, téléchargement, gzip), calcul, résultat
+#   src/leve_calcul.c jours, familles de produits, gzip, calcul, résultat (commun au hub et à la Station)
+#   src/leve_outils.c fonctions pures communes au levé et au PPP en direct
+#   src/survey.c      produits (dépôt manuel, téléchargement) et lancement de `post`
 #   src/ppp_main.c    programme mh-ppp (remplacera gnss-ppp)
 #   make check-survey    essais repris des modules Rust (ASan + UBSan, fuites comprises)
 #   make compare-survey  le C contre le Rust au bit près (oracle-gnss) : `post` et `survey` sur des
@@ -14,10 +16,10 @@
 #                        téléchargements contre un faux serveur sur 127.0.0.1:18573
 #   make valgrind-survey essais et comparaison réduite sous valgrind
 #   make fuzz-survey     libFuzzer (gzip reçu, résumé de `post` relu, instants et modèles d'URL)
-PPP_LIB_SRC = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/archive.c src/survey.c src/ppp.c src/ppp_db.c src/antex.c src/ntrip.c \
+PPP_LIB_SRC = src/ppp_cli.c src/ppp_post.c src/ppp_outils.c src/ppk.c src/archive.c src/survey.c src/leve_calcul.c src/ppp.c src/leve_outils.c src/ppp_db.c src/antex.c src/ntrip.c \
               src/storage_lease.c
 PPP_MAIN_SRC = $(filter-out src/poller_main.c,$(POLLER_SRC)) src/ppp_main.c $(PPP_LIB_SRC)
-ALL_C += src/ppp_cli.c src/ppp_post.c src/survey.c src/ppp_main.c \
+ALL_C += src/ppp_cli.c src/ppp_post.c src/survey.c src/leve_calcul.c src/leve_outils.c src/ppp_main.c \
          tests/test_survey.c tools/mh_survey_cli.c fuzz/fuzz_survey.c
 
 all: $(B)/mh-ppp

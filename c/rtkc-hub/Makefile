@@ -214,7 +214,7 @@ essai-trafic-cumuls: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_trafic_cumuls.py --c $(B)/mh-backoffice-san
 check: essai-trafic-cumuls
 # Compression gzip des réponses JSON de l'API (api_gzip.h) : aller-retour exact et conditions.
-API_GZIP_TEST_SRC = src/api_gzip.c src/vigie_entetes.c src/resp.c src/buf.c src/b64.c src/log.c src/json.c src/http.c src/auth.c
+API_GZIP_TEST_SRC = src/api_gzip.c src/vigie_entetes.c src/resp.c src/buf.c src/text.c src/b64.c src/log.c src/json.c src/http.c src/auth.c
 .PHONY: api-gzip-check api-gzip-valgrind
 $(B)/test-api-gzip-san: tests/test_api_gzip.c $(API_GZIP_TEST_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_api_gzip.c $(API_GZIP_TEST_SRC) -ljansson -lcrypto -largon2 -lz -lm -lpthread -o $@
@@ -245,7 +245,7 @@ HUB_SRC += src/vbs_journal.c src/routes_vbs_journal.c
 # Interrupteur du VBS (propre au hub C ; réglage en base, VBS_ENABLE comme valeur de départ).
 HUB_SRC += src/routes_vbs_actif.c
 # Adoption PPP d'une position de référence (propre au hub C, migration 0182) : src/routes_adoption.c.
-HUB_SRC += src/routes_adoption.c src/point_reference.c src/ppp.c
+HUB_SRC += src/routes_adoption.c src/point_reference.c src/ppp.c src/leve_outils.c
 # Âges des corrections SSR par constellation (propre au hub C, migration 0183, éteint par défaut) :
 # routes et partie pure (src/ssr_ages.c, aussi dans mh-ssr : mk/ssr.mk). Règles : mk/ssr_obs.mk.
 HUB_SRC += src/routes_ssr_obs.c src/ssr_ages.c
@@ -395,7 +395,7 @@ POLLER_SRC += src/rover_controles.c
 # lecture des relais par le client NTRIP (ntrip.c) et décodage des 1005 (libgnss) ; dans mh-poller
 # seulement (POLLER_SRC sert aussi à d'autres programmes). Ginan observé (propre au hub C, migration
 # 0184, mk/ssr_obs.mk) : lecture du flux de Ginan sur le caster du hub, réglage éteint par défaut.
-POLLER_SEUL_SRC = src/point_reference.c src/ppp.c src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
+POLLER_SEUL_SRC = src/point_reference.c src/ppp.c src/leve_outils.c src/adoption_diffusion.c src/adoption_pur.c src/ntrip.c src/ginan_observe.c src/ginan_observe_pur.c src/ssr_ages.c
 # Partie pure (lecture de la 1005 d'un flux, tolérance) : essai sous ASan/UBSan et valgrind.
 .PHONY: adoption-unitaire adoption-valgrind
 $(B)/test-adoption-san: tests/test_adoption.c src/adoption_pur.c src/adoption_diffusion.h $(GNSS_LIB_SAN) | $(B)
@@ -452,7 +452,7 @@ $(B)/mh-qc-cli: tools/mh_qc_cli.c $(QC_CLI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_qc_cli.c $(QC_CLI_SRC) $(GNSS_LIB_SAN) -ljansson -levent -lssl -lcrypto -lz -lm -lpthread -o $@
 # mh-transform : relais transformateur (bin/gnss_transform.rs) ; modules de mh-poller, plus
 # les règles (transform.c), le client et la source NTRIP (ntrip.c) et c_port (gnss).
-TRANSFORM_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/transform_main.c src/transform.c src/ntrip.c src/point_reference.c src/ppp.c
+TRANSFORM_SRC = $(filter-out src/poller_main.c src/poller.c,$(POLLER_SRC)) src/transform_main.c src/transform.c src/ntrip.c src/point_reference.c src/ppp.c src/leve_outils.c
 $(B)/mh-transform: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(TRANSFORM_SRC))) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
 # Compilé avec les assainisseurs : c'est lui que tools/compare_transform_service.py compare au Rust.
@@ -603,7 +603,7 @@ $(B)/test-carte-san: tests/test_carte.c $(CARTE_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_carte.c $(CARTE_SRC) -ljansson -lcrypto -lm -lpthread -o $@
 # Politique de sécurité de contenu (csp.c, propre au hub C, audit F-09) : relevé des pages,
 # politique de chaque profil, en-têtes de fin de réponse.
-CSP_TEST_SRC = src/csp.c src/resp.c src/buf.c src/b64.c src/log.c src/json.c src/http.c src/auth.c
+CSP_TEST_SRC = src/csp.c src/resp.c src/buf.c src/text.c src/b64.c src/log.c src/json.c src/http.c src/auth.c
 CSP_RELEVE_SRC = src/csp_releve.c
 CONSERVATION_SRC = src/conservation.c
 # Mouvement, milieu et type deviné des rovers (rover_type.c, propre au hub C).
@@ -670,8 +670,8 @@ $(B)/test-position-auto-san: tests/test_position_auto.c $(PA_SRC) $(HUB_HDR) | $
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_position_auto.c $(PA_SRC) -ljansson -lm -o $@
 
 # Coffre et vérification des accès DNS (dns.c) contre un faux fournisseur local.
-$(B)/test-dns-san: tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/http.c $(HUB_HDR) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/http.c \
+$(B)/test-dns-san: tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/text.c src/http.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/text.c src/http.c \
 	  -levent_openssl -levent_pthreads -levent -lssl -lcrypto -ljansson -lpthread -lm -o $@
 
 # Rendu Markdown (src/markdown.c) : essais unitaires et outil de comparaison avec l'oracle.
@@ -765,8 +765,8 @@ $(B)/test-secours-caster-vg: tests/test_secours_caster.c $(SECOURS_CASTER_SRC) $
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_secours_caster.c $(SECOURS_CASTER_SRC) -ljansson -o $@
 $(B)/test-fenetres-vg: tests/test_fenetres.c $(FENETRES_TEST_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_fenetres.c $(FENETRES_TEST_SRC) -ljansson -lcrypto -lm -o $@
-$(B)/test-dns-vg: tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/http.c $(HUB_HDR) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/http.c \
+$(B)/test-dns-vg: tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/text.c src/http.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_dns.c src/dns.c src/json.c src/b64.c src/buf.c src/text.c src/http.c \
 	  -levent_openssl -levent_pthreads -levent -lssl -lcrypto -ljansson -lpthread -lm -o $@
 $(B)/test-position-auto-vg: tests/test_position_auto.c $(PA_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_position_auto.c $(PA_SRC) -ljansson -lm -o $@
@@ -893,9 +893,9 @@ $(B)/fuzz_qr: fuzz/fuzz_qr.c src/qr.c src/mfa.c $(SRC) $(CORE_SRC) $(HUB_HDR) | 
 $(B)/fuzz_mail: fuzz/fuzz_mail.c src/mail.c src/b64.c src/buf.c src/text.c src/log.c src/http.c $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< src/mail.c src/b64.c src/buf.c src/text.c src/log.c src/http.c -levent_openssl -lssl -lcrypto -levent -o $@
-$(B)/fuzz_json: fuzz/fuzz_json.c src/json.c src/http.c src/buf.c $(HUB_HDR) | $(B)
+$(B)/fuzz_json: fuzz/fuzz_json.c src/json.c src/text.c src/buf.c $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
-	  -fno-sanitize-recover=all $< src/json.c src/http.c src/buf.c -ljansson -lm -o $@
+	  -fno-sanitize-recover=all $< src/json.c src/text.c src/buf.c -ljansson -lm -o $@
 $(B)/fuzz_castercfg: fuzz/fuzz_castercfg.c $(CLI_SRC) $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(CLI_SRC) $(SRC) $(LIBS) $(HUB_LIBS) -o $@
@@ -911,9 +911,9 @@ $(B)/fuzz_bascule: fuzz/fuzz_bascule.c $(BASCULE_TEST_SRC) $(HUB_HDR) | $(B)
 $(B)/fuzz_secours_caster: fuzz/fuzz_secours_caster.c $(SECOURS_CASTER_SRC) $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(SECOURS_CASTER_SRC) -ljansson -o $@
-$(B)/fuzz_ws: fuzz/fuzz_ws.c src/ws.c src/buf.c src/http.c $(HUB_HDR) | $(B)
+$(B)/fuzz_ws: fuzz/fuzz_ws.c src/ws.c src/buf.c src/text.c src/http.c $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
-	  -fno-sanitize-recover=all $< src/ws.c src/buf.c src/http.c -lcrypto -o $@
+	  -fno-sanitize-recover=all $< src/ws.c src/buf.c src/text.c src/http.c -lcrypto -o $@
 # API des stations et appairage (station.c) : lié à tout le hub sauf main.c.
 STATION_FUZZ_SRC = $(filter-out src/main.c,$(HUB_SRC))
 $(B)/fuzz_station: fuzz/fuzz_station.c $(STATION_FUZZ_SRC) $(HUB_HDR) $(GNSS_LIB_FUZZ) | $(B)
@@ -955,7 +955,7 @@ host-detail-valgrind: $(B)/test-host-detail-vg
 $(B)/fuzz_hote: fuzz/fuzz_hote.c $(HOTE_FUZZ_SRC) $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(HOTE_FUZZ_SRC) -levent -ljansson -lcrypto -lm -o $@
-DNS_FUZZ_SRC = src/dns.c src/json.c src/b64.c src/buf.c src/http.c
+DNS_FUZZ_SRC = src/dns.c src/json.c src/b64.c src/buf.c src/text.c src/http.c
 $(B)/fuzz_dns: fuzz/fuzz_dns.c $(DNS_FUZZ_SRC) $(HUB_HDR) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(DNS_FUZZ_SRC) -levent_openssl -levent -lssl -lcrypto -ljansson -lm -o $@

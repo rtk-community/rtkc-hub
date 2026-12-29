@@ -440,7 +440,7 @@ static void position_retenue_controlee(void)
 		faux_calcul(d, "G", CAS[i].fix_g, 0.002, CAS[i].m_g + (CAS[i].m_ge == CAS[i].m_g ? 0.002 : 0.0), CAS[i].sat_g);
 		json_t *r = nullptr, *prim = nullptr;
 		char err[256] = "";
-		CHECK(mh_survey_compute(exe, &j, &prod, &r, &prim, err, sizeof err) == 0);
+		CHECK(mh_survey_compute(mh_survey_post_programme, exe, &j, &prod, &r, &prim, err, sizeof err) == 0);
 		const json_t *arp = json_object_get(json_object_get(r, "itrf2020"), "arp");
 		CHECK(num(json_array_get(arp, 0)) == BX && num(json_array_get(arp, 2)) == BZ + CAS[i].adoptee);
 		CHECK(fabs(norme(r, "check_retained_minus_last_enu") - CAS[i].derniere) < 1e-6);

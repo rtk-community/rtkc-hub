@@ -3081,7 +3081,7 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			       .has_arp_height = j->has_arp_height,
 			       .arp_height_m = j->arp_height_m};
 	json_t *result = nullptr, *primary = nullptr;
-	if (mh_survey_compute(l->x.exe, &inp, &p, &result, &primary, err, sizeof err) != 0) {
+	if (mh_survey_compute(mh_survey_post_programme, (void *)(uintptr_t)l->x.exe, &inp, &p, &result, &primary, err, sizeof err) != 0) {
 		mh_survey_products_free(&p);
 		mh_buf_puts(errm, err);
 		return -1;

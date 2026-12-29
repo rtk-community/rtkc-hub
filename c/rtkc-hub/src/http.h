@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "buf.h"
+#include "text.h"
 
 typedef struct {
 	const char *p;
@@ -132,6 +133,5 @@ NODISCARD bool mh_slice_eq(mh_slice s, const char *lit);
 /* Décodage « %XX » d'un segment de chemin (comme percent-encoding de Rust, sans « + »).
  * Rend -1 si le résultat n'est pas de l'UTF-8 valide (axum refuse alors le paramètre). */
 NODISCARD int mh_pct_decode(mh_slice s, mh_buf *out, bool plus_is_space);
-NODISCARD bool mh_utf8_valid(const char *s, size_t n);
 
 #endif

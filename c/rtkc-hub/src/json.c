@@ -18,8 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "http.h"
 #include "json.h"
+#include "text.h"
 
 #include "mh_common.h"
 

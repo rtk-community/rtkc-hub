@@ -413,7 +413,7 @@ static int survey_cli(int argc, char **a, char *err, size_t el)
 		goto out;
 	}
 	exe[xl] = '\0';
-	if (mh_survey_compute(exe, &inp, &pr, &result, &primary, err, el) != 0)
+	if (mh_survey_compute(mh_survey_post_programme, exe, &inp, &pr, &result, &primary, err, el) != 0)
 		goto out;
 	/* Sortie de la commande inchangée, comparée à celle du Rust. */
 	mh_survey_sans_propres(result);
