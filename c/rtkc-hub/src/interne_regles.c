@@ -26,6 +26,7 @@ static const mh_interne_regle REGLES[] = {
 	RX("watch:silent:*", MUETTE, SILENCE, ROVERS, .retard_s = 600),
 	RX("fleet:hub.silent", MUETTE, COMMUNE, ROVERS, .cible = MH_ITN_L_SILENCE, .suit_caster = true),
 	R("caster:down", CASTER, CASTER, ROVERS),
+	R("caster:fichier_refuse", CASTER, SEULE, RISQUE),
 	R("qc:latency:*", FLUX, FLUX, DEGRADE),
 	RX("watch:network:*", FLUX, FLUX, DEGRADE, .verdict = true),
 	R("fleet:flux.*", FLUX, COMMUNE, DEGRADE),
@@ -58,6 +59,8 @@ static const mh_interne_regle REGLES[] = {
 	RX("network:adopt:*", POSITION, JOURNAL, ADMIN, JOURNAL),
 	RX("hub:qc_stalled", SERVEUR, SERVICE, RISQUE, .demarrage = true),
 	RX("hub:transform_stalled", SERVEUR, SERVICE, RISQUE, .demarrage = true),
+	R("hub:poller", SERVEUR, SEULE, RISQUE),
+	R("hub:archives", SERVEUR, SEULE, RISQUE),
 	R("host:agent", SERVEUR, SEULE, RISQUE),
 	RX("host:disk", SERVEUR, SEULE, RISQUE, .jumelle = "host:storage:fill"),
 	R("host:reserve:*", SERVEUR, SEULE, RISQUE),
@@ -103,6 +106,7 @@ static const mh_interne_regle REGLES[] = {
 	RX("securite:pair-wireguard:*", SECURITE, SECURITE, RISQUE, RESTE),
 	RX("securite:reinitialisation:*", SECURITE, SECURITE, RISQUE, RESTE),
 	RX("securite:reinitialisation-locale:*", SECURITE, SECURITE, RISQUE, RESTE),
+	R("securite:demarrage:courriel-*", SECURITE, SECURITE, RISQUE),
 	RX("securite:demarrage:*", SECURITE, SECURITE, RISQUE, RESTE),
 };
 /* Sortes absentes de la table. Leur classe dépend du niveau (mh_interne_classe_de). */

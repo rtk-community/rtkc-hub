@@ -598,6 +598,7 @@ elle seule, dans la famille `autre`.
 | `watch:silent:<base>` | muette | critical ou info | surveillance |  | silence de plus de 10 minutes, deux passages (environ 13 minutes) ; `info` en panne commune |
 | `fleet:hub.silent` | muette | critical | agents |  | au moins 2 bases et 30 % d'entre elles muettes |
 | `caster:down` | caster | critical | caster |  | le hub ne joint plus le caster, deux essais de suite (environ 10 s) |
+| `caster:fichier_refuse` | caster | critical | caster |  | le caster garde l'ancienne version d'un fichier du hub |
 | `qc:latency:<base>` | flux | warning | qc |  | corrections en retard de plus de 2 000 ms |
 | `watch:network:<base>` | flux | warning ou info | surveillance |  | connexions répétées ou latence anormale ; `info` en panne commune |
 | `fleet:flux.<défaut>` | flux | critical ou warning | agents |  | même défaut de liaison sur plusieurs bases : `latency`, `internet`, `receiver` (`warning`), `caster`, `caster_refused` (`critical`) |
@@ -627,6 +628,8 @@ elle seule, dans la famille `autre`.
 | `network:adopt:<base>:<heure>` | position | info | réseau | journal | une personne a aligné la référence sur le réseau |
 | `hub:qc_stalled` | serveur | critical | hub |  | contrôle qualité sans nouvelles depuis 5 minutes |
 | `hub:transform_stalled` | serveur | warning | hub |  | service des transformations sans nouvelles |
+| `hub:poller` | serveur | critical | hub |  | tâches de fond du hub arrêtées ou bloquées |
+| `hub:archives` | serveur | critical | hub |  | dossier des archives fermé en écriture |
 | `host:agent` | serveur | warning | serveur |  | machine sans nouvelles depuis 10 minutes |
 | `host:disk` | serveur | warning | serveur |  | disque à 90 % |
 | `host:mem` | serveur | warning | serveur |  | mémoire à 92 % |
@@ -665,6 +668,7 @@ elle seule, dans la famille `autre`.
 | `securite:pair-wireguard:<heure>` | securite | warning | securite | reste | un accès VPN a été créé |
 | `securite:reinitialisation:<n>:<heure>` | securite | warning | securite | reste | mot de passe refait par courriel |
 | `securite:reinitialisation-locale:<n>:<heure>` | securite | warning | securite | reste | mot de passe refait depuis la machine du hub |
+| `securite:demarrage:courriel-<sorte>` | securite | warning | securite |  | au démarrage : courriels sans chiffrement exigé ; fermée au démarrage qui suit la correction |
 | `securite:demarrage:<sorte>` | securite | critical | securite | reste | au démarrage : service interne publié, ou connexion désactivée |
 
 Ce que le hub met dans `donnees`. `null` est toujours permis ; un objet doit avoir ces champs, et pour
