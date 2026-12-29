@@ -356,8 +356,8 @@ garde pour lui.
 1. **Préparer** : fiche de la base › **Réglages** : antenne réelle (nom ANTEX), hauteur de
    l'ARP au-dessus du repère au sol (vide si l'ARP est le point voulu), repère. Le levé se lance
    ensuite dans le bloc **Position absolue** de la fiche.
-2. **Lancer un levé absolu** : 24 h recommandées (48 h possible). Sous 12 h de mesures, le résultat
-   se lit mais ne s'adopte pas : 1 h ou 6 h servent d'essai. Le service `ppp` enregistre le flux de la base.
+2. **Lancer un levé absolu** : 24 h recommandées, la durée demandée par Centipède (48 h possible).
+   Sous 12 h de mesures, le résultat se lit mais ne s'adopte pas : 1 h ou 6 h servent d'essai. Le service `ppp` enregistre le flux de la base.
 3. **Produits IGS** : après l'enregistrement, le hub télécharge les orbites, horloges et biais
    (CODE, IGS par l'IGN ou le BKG). Produits **rapides** environ un jour après, **finaux** environ
    deux semaines après ; un levé calculé avec les rapides est **recalculé automatiquement** avec les

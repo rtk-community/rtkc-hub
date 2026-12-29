@@ -20,6 +20,7 @@ const AVIS = {
   ok: { verdict: 'ok', reasons: [], fr: '', en: '' },
   confirm: { verdict: 'confirm', reasons: ['solutions_differ'], fr: 'raison douteuse d’essai', en: 'doubtful test reason' },
   autre: { verdict: 'confirm', reasons: ['no_second_opinion'], fr: 'autre raison d’essai', en: 'another test reason' },
+  essai: { verdict: 'refused', reasons: ['too_short'], fr: 'raison trop court', en: 'too short reason' },
   refused: { verdict: 'refused', reasons: ['solutions_disagree'], fr: 'raison de refus d’essai', en: 'refusal test reason' }
 };
 const REFUS = { error: 'ce levé doit être confirmé : raison du hub', error_en: 'this survey must be confirmed: hub reason', code: 'survey_confirm_required', reasons: ['no_second_opinion'] };
@@ -27,9 +28,13 @@ const CHANGE = { error: 'ce levé a changé depuis son affichage : autre raison'
   code: 'survey_changed', reasons: ['no_second_opinion'] };
 const TEXTES = {
   fr: { autres: 'Données RINEX', adopter: 'Adopter', confirmer: 'Adopter après confirmation', refuse: 'Adoption refusée', refusX: 'Ce levé ne peut pas devenir la position de la base : raison de refus d’essai.',
-    douteux: 'Levé à confirmer : raison douteuse d’essai.', quand: 'L’adopter quand même ?', hub: 'raison du hub', change: 'a changé depuis son affichage', fixees: '107 sur 2' },
+    douteux: 'Levé à confirmer : raison douteuse d’essai.', quand: 'L’adopter quand même ?', hub: 'raison du hub', change: 'a changé depuis son affichage', fixees: '107 sur 2',
+    lancer: 'Lancer un levé absolu', durees: ['24 h (conseillé)', '48 h', '6 h (essai, non adoptable)', '1 h (essai, non adoptable)'], avant: 'il ne peut pas être adopté comme position de la base',
+    lance: 'C’est un essai : il ne pourra pas être adopté.', essai: 'Ce levé ne peut pas être adopté.', court: 'ce n’est pas la durée demandée par Centipède' },
   en: { autres: 'RINEX data', adopter: 'Adopt', confirmer: 'Adopt after confirmation', refuse: 'Adoption refused', refusX: 'This survey cannot become the position of the base: refusal test reason.',
-    douteux: 'Survey to confirm: doubtful test reason.', quand: 'Adopt it anyway?', hub: 'hub reason', change: 'has changed since it was displayed', fixees: '107 of 2' }
+    douteux: 'Survey to confirm: doubtful test reason.', quand: 'Adopt it anyway?', hub: 'hub reason', change: 'has changed since it was displayed', fixees: '107 of 2',
+    lancer: 'Start an absolute survey', durees: ['24 h (recommended)', '48 h', '6 h (test, not adoptable)', '1 h (test, not adoptable)'], avant: 'it cannot be adopted as the position of the base',
+    lance: 'This is a test: it cannot be adopted.', essai: 'This survey cannot be adopted.', court: 'this is not the length Centipède asks for' }
 };
 
 (async () => {
@@ -40,7 +45,7 @@ const TEXTES = {
     nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME } : {});
     for (const lg of ['fr', 'en']) {
       const t = TEXTES[lg], erreurs = [], envois = [], questions = [];
-      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at;
+      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at, heures = 24;
       const api = {
         '/api/v1/me': () => ({ id: 1, username: 'essai', role, auth: 'session' }),
         '/api/v1/branding/name': { name: 'Essai' }, '/api/v1/branding': { tagline: '' }, '/api/v1/demo/settings': { enabled: false },
@@ -50,7 +55,7 @@ const TEXTES = {
         [B + '/update-offers']: { offers: [] }, '/api/v1/bases-live': { items: [] }, '/api/v1/users': [], '/api/v1/sessions': [],
         '/api/v1/updates/releases': { releases: [] }, [B + '/tropo']: { enabled: false },
         '/api/v1/ppp/bases/TEST/adoption': { adoptions: [], generation: 1, min_n_serveur: 720 },
-        [B + '/surveys']: () => { lectures++; return { surveys: [{ ...leve, computed_at: calcul }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
+        [B + '/surveys']: () => { lectures++; return { surveys: [{ ...leve, computed_at: calcul, result: { ...leve.result, hours: heures, step_s: 30 } }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
       };
       const ctx = await nav.newContext({ locale: lg === 'en' ? 'en-GB' : 'fr-FR', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
       await ctx.addInitScript(l => { try { localStorage.setItem('rtkc.lang', l); } catch { /* page vide */ } }, lg);
@@ -58,6 +63,7 @@ const TEXTES = {
         const req = r.request(), url = new URL(req.url()), f = api[url.pathname];
         if (url.origin !== srv.url) { erreurs.push('sortie ' + url.href); return r.abort(); }
         if (req.method() === 'POST' && url.pathname === '/api/v1/surveys/7/adopt') { envois.push(req.postDataJSON()); return r.fulfill(reponse); }
+        if (req.method() === 'POST' && url.pathname === B + '/surveys') { envois.push(req.postDataJSON()); return r.fulfill({ status: 200, json: { id: 8 } }); }
         if (req.method() !== 'GET') { erreurs.push(req.method() + ' ' + url.pathname); return r.abort(); }
         if (url.pathname.startsWith('/vigie/') || url.pathname === '/geo/monde.json') return r.continue();
         return r.fulfill(f === undefined ? { status: 404, json: {} } : { json: typeof f === 'function' ? f() : f });
@@ -130,6 +136,24 @@ const TEXTES = {
       await contient(t.refusX);
       ok(lectures === avant + 1, lg + ' : refus à l’envoi : bloc relu');
 
+      // Durée : dite avant de lancer, à l'annonce, puis avec le résultat.
+      reponse = { status: 200, json: { adopted: true } };
+      await ouvrir('ok');
+      assert.deepEqual(await main.locator('#au-lev-h option').allTextContents(), t.durees, lg + ' : durées proposées');
+      ok(await main.locator('#au-lev-h').inputValue() === '24', lg + ' : 24 h d’origine');
+      await contient(t.avant);
+      for (const x of [t.essai, t.court]) ok(await main.getByText(x, { exact: false }).count() === 0, lg + ' : 24 h de mesures : rien à redire');
+      await main.locator('#au-lev-h').selectOption('6');
+      await bouton(t.lancer).click();
+      await page.locator('#vb-annonce').getByText(t.lance, { exact: false }).waitFor();
+      assert.deepEqual(envois, [{ hours: 6 }], lg + ' : essai de 6 h : une demande');
+      for (const [h, a, oui, non] of [[6, 'essai', t.essai, t.court], [6, 'confirm', t.court, t.essai], [22.9, 'confirm', t.court, t.essai]]) {
+        heures = h;
+        await ouvrir(a);
+        await contient(oui);
+        ok(await main.getByText(non, { exact: false }).count() === 0, lg + ' : ' + h + ' h de mesures, ' + a + ' : un seul des deux messages');
+      }
+      heures = 24;
       role = 'viewer';
       await ouvrir('refused');
       ok(await bouton(t.refuse).count() === 0, lg + ' : lecteur : la raison, aucun bouton');

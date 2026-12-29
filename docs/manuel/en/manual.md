@@ -355,8 +355,8 @@ NRCan), and keeps it to itself.
 1. **Prepare**: base detail page › **Settings**: real antenna (ANTEX name), height of the
    ARP above the ground mark (empty if the ARP is the desired point), reference frame. The survey is
    then started in the detail page's **Absolute position** block.
-2. **Start an absolute survey**: 24 h recommended (48 h possible). With less than 12 h of
-   measurements the result can be read but not adopted: 1 h or 6 h are for a test. The `ppp` service records the base's stream.
+2. **Start an absolute survey**: 24 h recommended, the length Centipède asks for (48 h possible).
+   With less than 12 h of measurements the result can be read but not adopted: 1 h or 6 h are for a test. The `ppp` service records the base's stream.
 3. **IGS products**: after recording, the hub downloads orbits, clocks and biases
    (CODE, IGS via IGN or BKG). **Rapid** products about one day later, **final** products about
    two weeks later; a survey computed with rapid products is **automatically recomputed** with the
