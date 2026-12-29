@@ -331,3 +331,18 @@ paths = [
     '''(^|/)c/rtkc-hub/tools/essai_dns_repartition\.py$''',
     '''(^|/)scripts/test-hub-vigie-alertes-sortie\.cjs$''',
 ]
+
+# Nom d'un réglage du caster (branche codex/hub-signal-l2-um980), pris pour une clé parce qu'il suit le mot
+# « key ». Ce n'est pas un secret. Valeur ET fichier exigés (« AND »).
+[[allowlists]]
+description = "nom du réglage gps_l2_correction du caster"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^gps_l2_correction$''',
+]
+paths = [
+    '''(^|/)c/rtkc-hub/src/castreg\.c$''',
+    '''(^|/)c/rtkc-hub/tests/vigie/caster\.json$''',
+]
