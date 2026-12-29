@@ -35,7 +35,7 @@ Réponse 200 `application/json`, **moins de 4 096 octets** (limite du firmware),
 | `ntrip_mountpoint`, `ntrip_user`, `ntrip_password` | mountpoint de la base ; identifiants de **source** de la base (émis par le hub à la création, jamais recopiés ailleurs) |
 | `telemetry_url` | `https://<hub>/api/v1/decipede/<jeton>/telemetry?b=<id>` |
 | `firmware_url` | `https://<hub>/api/v1/decipede/<jeton>/firmware.json` si un manifeste est publié, sinon absente |
-| `base_mode`, `base_lat`, `base_lon`, `base_alt` | `fixed` + la **référence contrôlée** de la base (ref_x/y/z → ellipsoïdales, altitude ellipsoïdale) quand elle existe ; sinon `time` avec `base_duration` 300 et `base_pdop` 2 jusqu'à ce que le hub ait une référence (levé PPP, contrôle par les voisines) |
+| `base_mode`, `base_lat`, `base_lon`, `base_alt` | `fixed` + la **référence contrôlée** de la base, **ramenée à l'antenne** (ellipsoïdales, altitude ellipsoïdale), quand elle existe : saisie, donnée à la création, moyenne PPP ou levé adopté, alignement sur le réseau, correction automatique ; sinon `time` avec `base_duration` 300 et `base_pdop` 2. Une position lue dans la 1005 de la base ne suffit pas, ni un repère au sol sans hauteur d'antenne sûre ([détail](../hub-c/point-reference.md#bases-decipede)) |
 | `rtcm_interval` | 1 |
 | `signal_group` | 2 (défaut du firmware ; réglable par base) |
 | `ota_interval_h`, `download_jitter_s`, `maint_window` | 6, 3600, `02:00-04:00` (réglables par réseau) |
@@ -44,6 +44,11 @@ Réponse 200 `application/json`, **moins de 4 096 octets** (limite du firmware),
 Les clés que le hub ne gère pas ne sont pas envoyées (le firmware garde ses valeurs). `ETag` =
 empreinte du corps ; `If-None-Match` → 304. Chaque livraison est journalisée (identifiant,
 génération de référence servie) : la fiche de base montre « configuration servie à … ».
+
+`GET /bases` et `GET /bases/{mp}` portent, pour une base Decipede, `decipede_position` : `mode` (`fixed` ou `time`),
+ce que le hub donnera à la prochaine demande, et `reason` si c'est `time` : `no_reference` (pas de position),
+`not_checked` (position lue dans le flux, non contrôlée) ou `antenna_height` (repère au sol, hauteur d'antenne
+absente ou incertaine). Sinon `reason` vaut `null`.
 
 ## 16.3 `POST /api/v1/decipede/{jeton}/telemetry?b=<id>`
 

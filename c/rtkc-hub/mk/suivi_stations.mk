@@ -29,3 +29,10 @@ ALL_C += tests/test_suivi_rapport.c tests/test_suivi_stations.c tests/test_suivi
 check: check-suivi-stations-http
 check-suivi-stations-http: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_suivi_stations_http.py $<
+
+# Position donnée à une base Decipede : contrôlée et ramenée à l'antenne, sinon relevé.
+.PHONY: essai-decipede-position
+check: essai-decipede-position
+essai-decipede-position: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/faux-caster
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_decipede_position.py --c $(B)/mh-backoffice-san \
+		--poller $(B)/mh-poller-san --faux-caster $(B)/faux-caster

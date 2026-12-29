@@ -274,6 +274,13 @@ déclarée, manuelle, adoptée depuis le PPP, le réseau ou un levé absolu. Le 
 PPP, toujours calculées en IGS20 (≈ ITRF2020), sont transformées dans ce repère avant toute
 comparaison (écart d'environ un mètre en 2026 entre les deux).
 
+**Base Decipede.** Le hub lui donne une position fixe seulement si elle est contrôlée : saisie, moyenne PPP
+ou levé adopté, alignement sur le réseau. La première position reçue vient d'un relevé de 5 minutes, juste à
+quelques mètres : **Bases › Decipede** la dit « position provisoire », avec la raison, et la base continue ses
+relevés. Pour une position au repère au sol, il faut aussi la hauteur d'antenne. La base prend le changement à sa
+prochaine demande de configuration (6 heures au plus d'origine) ; les rovers qui l'utilisent sautent alors de l'écart
+entre les deux positions.
+
 ### Antenne réelle
 
 Le réseau Centipède diffuse le plus souvent `ADVNULLANTENNA` (aucune correction d'antenne). Pour
