@@ -1124,6 +1124,33 @@ function ok(cond, quoi) {
     await fs('Comptes sans 2e facteur').locator('label').nth(staff).click();
     await fenetre().waitFor();
     ok(/double authentification/.test(await fenetre().innerText()), 'caster : double authentification demandée → avertissement dans la fenêtre de la page');
+    // Au clavier, Tab et Maj+Tab tournent dans la fenêtre, champ du mot de passe compris s'il y en a un, et y
+    // ramènent si le focus en est sorti (clic sur le texte).
+    {
+      const n = await fenetre().locator('input, button').count();
+      const actif = () => p.evaluate(() => {
+        const l = [...document.querySelectorAll('#cs-demande input, #cs-demande button')];
+        return l.indexOf(document.activeElement);
+      });
+      const depart = await actif();
+      ok(depart >= 0, 'caster : fenêtre ouverte, focus dedans');
+      for (const [touche, pas] of [['Tab', 1], ['Shift+Tab', n - 1]]) {
+        const vus = [], attendus = [];
+        for (let k = 1; k <= n + 1; k++) {
+          await p.keyboard.press(touche);
+          vus.push(await actif());
+          attendus.push((depart + k * pas) % n);
+        }
+        eq(vus.join(), attendus.join(), 'caster : ' + touche + ' reste dans la fenêtre de confirmation (' + n + ' éléments)');
+        await p.evaluate((k) => document.querySelectorAll('#cs-demande input, #cs-demande button')[k].focus(), depart);
+      }
+      for (const [touche, but] of [['Tab', 0], ['Shift+Tab', n - 1]]) {
+        await fenetre().locator('#cs-demande-x p').first().click();
+        eq(await actif(), -1, 'caster : clic sur le texte de la fenêtre, plus aucun bouton actif');
+        await p.keyboard.press(touche);
+        eq(await actif(), but, 'caster : ' + touche + ' ramène dans la fenêtre');
+      }
+    }
     // La fenêtre reste ouverte alors que les données changent dans le hub.
     const mdpAvantFen = (await api(p, 'GET', '/api/v1/caster/settings')).j.settings.find((s) => s.key === 'wrong_passwords').current;
     const autreMdp = mdp.choices.find((c) => c.value !== mdpAvantFen).value;

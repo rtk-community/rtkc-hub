@@ -439,7 +439,14 @@
       if (avant && avant.focus && document.contains(avant)) { avant.focus(); }
       if (r) { oui(mdp ? mdp.value : undefined); } else if (non) { non(); }
     };
-    var echap = function (ev) { if (ev.key === "Escape") { finir(false); } };
+    var echap = function (ev) {
+      if (ev.key === "Escape") { finir(false); }
+      if (ev.key === "Tab") {  // le focus reste dans la fenêtre
+        var f = v.querySelectorAll("input,button"), i = Array.prototype.indexOf.call(f, document.activeElement);
+        ev.preventDefault();
+        f[ev.shiftKey ? (i > 0 ? i : f.length) - 1 : (i + 1) % f.length].focus();
+      }
+    };
     document.addEventListener("keydown", echap);
     v.addEventListener("click", function (ev) { if (ev.target === v) { finir(false); } });
     v.querySelector("[data-non]").addEventListener("click", function () { finir(false); });
