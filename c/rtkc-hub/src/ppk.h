@@ -50,6 +50,7 @@ typedef struct {
 typedef struct {
 	size_t rover_epochs, base_epochs, paired, solved, fixed, errors;
 	size_t withdrawn; /* époques calculées puis retirées : position démentie ou non vérifiée par les codes */
+	size_t downgraded; /* époques rendues, précision non confirmée par les codes : jamais « fixed », sigma élargis */
 	double fixed_pct;
 	bool has_first, has_last, has_baseline, has_sigma, has_nsat, has_interval;
 	double first_unix, last_unix, baseline_km, mean_sigma_h_fixed_mm, mean_sigma_u_fixed_mm, n_sat_mean, interval_s;
@@ -76,6 +77,8 @@ NODISCARD int mh_ppk_run(const mh_ppk_decoded *base, const mh_ppk_decoded *rover
 			 const double base_pos[3], const mh_ppk_options *o, mh_ppk_epoch **out, size_t *nout,
 			 mh_ppk_summary *s, char **signals);
 void mh_ppk_summary_free(mh_ppk_summary *s);
+/* « done » : au moins 90 % des époques du rover ont une position rendue ; sinon « partial ». */
+NODISCARD const char *mh_ppk_state(const mh_ppk_summary *s);
 /* serde_json::to_value(&summary) */
 NODISCARD json_t *mh_ppk_summary_json(const mh_ppk_summary *s);
 /* ppk::csv */

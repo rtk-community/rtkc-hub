@@ -206,6 +206,9 @@ typedef struct {
 	size_t rendues;
 	double pire_m; /* plus grand écart à la vérité */
 	size_t loin;   /* positions à plus de 100 m de la vérité */
+	size_t fixees;
+	double pire_fixee_m; /* plus grand écart à la vérité d'une position « fixed » */
+	size_t trompeuses;   /* fausses de plus de 10 m et de plus de cinq fois la précision annoncée */
 } bilan;
 
 /* Flux de la base, dans l'heure d'archive du début du journal : le calcul la lit en entier. */
@@ -242,15 +245,22 @@ static void comparer(const cas *c, bilan *b)
 	const char *p = memchr(b->r.csv.data, '\n', b->r.csv.len);
 	const char *fin = b->r.csv.data + b->r.csv.len;
 	while (p && p + 1 < fin) {
-		double t, x[3], v[3];
+		double t, x[3], v[3], g[3];
+		char etat[8];
 		p++;
-		if (sscanf(p, "%*[^,],%lf,%*f,%*f,%*f,%lf,%lf,%lf", &t, &x[0], &x[1], &x[2]) != 4)
+		if (sscanf(p, "%*[^,],%lf,%*f,%*f,%*f,%lf,%lf,%lf,%7[^,],%lf,%lf,%lf", &t, &x[0], &x[1], &x[2], etat, &g[0],
+			   &g[1], &g[2]) != 8)
 			abort();
 		ge_sim_truth_position(&w, ge_epoch_from_unix_utc(t, nullptr), v);
 		double e = hypot(hypot(x[0] - v[0], x[1] - v[1]), x[2] - v[2]);
 		b->rendues++;
 		b->pire_m = fmax(b->pire_m, isfinite(e) ? e : INFINITY);
 		b->loin += !(e < 100.0);
+		b->trompeuses += !(e <= 10.0) && !(e <= 5.0 * hypot(hypot(g[0], g[1]), g[2]));
+		if (!strcmp(etat, "fixed")) {
+			b->fixees++;
+			b->pire_fixee_m = fmax(b->pire_fixee_m, isfinite(e) ? e : INFINITY);
+		}
 		p = memchr(p, '\n', (size_t)(fin - p));
 	}
 	ge_sim_world_free(&w);
@@ -412,7 +422,9 @@ static bool compte_juste(const bilan *b)
 {
 	const mh_ppk_summary *s = &b->r.summary;
 	json_t *j = mh_ppk_summary_json(s);
-	bool ok = j && s->solved == b->rendues && s->solved + s->withdrawn + s->errors == s->paired &&
+	bool ok = j && s->solved == b->rendues && s->fixed == b->fixees && s->fixed + s->downgraded <= s->solved &&
+		  !strcmp(mh_ppk_state(s), 10 * b->rendues >= 9 * s->rover_epochs ? "done" : "partial") &&
+		  (json_object_get(j, "downgraded") != nullptr) == (s->downgraded > 0) && s->solved + s->withdrawn + s->errors == s->paired &&
 		  (json_object_get(j, "withdrawn") != nullptr) == (s->withdrawn > 0) &&
 		  json_integer_value(json_object_get(j, "withdrawn")) == (json_int_t)s->withdrawn;
 	json_decref(j);
@@ -454,13 +466,75 @@ static void satellite_en_panne(void)
 			}
 }
 
+/* Petit défaut (code et phase) en cours de journal, peu de satellites : une position fausse de dizaines de mètres
+ * peut se fixer au centimètre annoncé. Elle ne doit être dite ni « fixed », ni précise. */
+static void petit_defaut(void)
+{
+	static const struct {
+		size_t gps, gal;
+	} C[] = {{6, 0}, {7, 0}, {5, 3}};
+	static const double M[] = {20.0, 60.0, 100.0};
+	static const uint64_t T[] = {9, 12, 14, 17, 21, 22}; /* tirages où le calcul se fixe parfois sur une position fausse */
+	for (size_t i = 0; i < sizeof C / sizeof *C; i++)
+		for (size_t m = 0; m < 3; m++) {
+			size_t fixees = 0, trompeuses = 0;
+			double pire = 0.0;
+			bool justes = true;
+			for (size_t t = 0; t < sizeof T / sizeof *T; t++) {
+				const uint64_t g = T[t];
+				cas c = {.debut = MERCREDI + 4931.0 * (double)g, .duree = 420.0, .pas = 10.0, .graine = g,
+					 .gps = C[i].gps, .gal = C[i].gal, .nord_km = 5.0, .q = 1500.0, .pannes = 1,
+					 .panne_m = M[m], .panne_de = 300.0, .panne_a = 1e9};
+				bilan b;
+				calculer(&c, MERCREDI + 3.0 * 86400.0, false, 0.0, &b);
+				pire = fmax(pire, b.pire_fixee_m);
+				fixees += b.fixees;
+				trompeuses += b.trompeuses;
+				justes = justes && compte_juste(&b);
+				mh_ppk_result_free(&b.r);
+			}
+			char q[240];
+			snprintf(q, sizeof q,
+				 "%zu GPS + %zu Galileo, défaut de %.0f m : %zu « fixed », au pire à %.1f m ; %zu à la précision trompeuse",
+				 C[i].gps, C[i].gal, M[m], fixees, pire, trompeuses);
+			verifier(justes && fixees > 0 && pire < 10.0 && trompeuses == 0, q);
+		}
+}
+
+/* État annoncé : il suit les positions vraiment rendues, pas les époques appariées. */
+static void etat_du_calcul(void)
+{
+	size_t pauvres = 0, faux = 0;
+	static const uint64_t T[] = {3, 38}; /* tirages où le calcul ne repart pas après un retrait */
+	for (size_t t = 0; t < sizeof T / sizeof *T; t++) {
+		const uint64_t g = T[t];
+		cas c = {.debut = MERCREDI + 4931.0 * (double)g, .duree = 600.0, .pas = 10.0, .graine = g, .gps = 5, .gal = 3,
+			 .nord_km = 5.0, .q = 1500.0, .reflet_m = 60.0};
+		bilan b;
+		calculer(&c, MERCREDI + 4.0 * 86400.0, false, 0.0, &b);
+		const mh_ppk_summary *s = &b.r.summary;
+		if (b.rc == 0 && s->withdrawn && 2 * b.rendues < s->rover_epochs) {
+			pauvres++;
+			faux += strcmp(mh_ppk_state(s), "partial") != 0;
+		}
+		mh_ppk_result_free(&b.r);
+	}
+	char q[200];
+	snprintf(q, sizeof q, "reflets de 60 m : %zu journaux gardent moins de la moitié de leurs positions, %zu dits « done »", pauvres, faux);
+	verifier(pauvres == 2 && faux == 0, q);
+	mh_ppk_summary s = {.rover_epochs = 181, .paired = 181, .solved = 40, .withdrawn = 14, .errors = 127};
+	verifier(!strcmp(mh_ppk_state(&s), "partial"), "40 positions sur 181 : « partial »");
+	s = (mh_ppk_summary){.rover_epochs = 100, .paired = 100, .solved = 90, .withdrawn = 10};
+	verifier(!strcmp(mh_ppk_state(&s), "done"), "90 positions sur 100 : « done »");
+}
+
 /* Bons journaux : rien n'est retiré, et le bilan reste celui d'avant. */
 static void bons_journaux(void)
 {
 	static const char *const NOMS[] = {"immobile", "cercle de 200 m", "60 m/s", "base à 500 km", "code bruité, reflets de 60 m",
 					   "quatre constellations"};
 	for (int k = 0; k < 6; k++) {
-		size_t retirees = 0, rendues = 0;
+		size_t retirees = 0, rendues = 0, reduites = 0;
 		double pire = 0.0;
 		bool justes = true;
 		for (uint64_t g = 1; g <= 2; g++) {
@@ -476,13 +550,16 @@ static void bons_journaux(void)
 			calculer(&c, MERCREDI + 86400.0, false, 0.0, &b);
 			retirees += b.r.summary.withdrawn;
 			rendues += b.rendues;
+			reduites += b.r.summary.downgraded;
 			pire = fmax(pire, b.pire_m);
 			justes = justes && b.rc == 0 && compte_juste(&b);
 			mh_ppk_result_free(&b.r);
 		}
 		char q[200];
-		snprintf(q, sizeof q, "bon journal, %s : %zu rendues, %zu retirées, au pire à %.1f m", NOMS[k], rendues, retirees, pire);
-		verifier(justes && retirees == 0 && rendues > 110 && pire < 20.0, q);
+		snprintf(q, sizeof q, "bon journal, %s : %zu rendues, %zu retirées, %zu à la précision réduite, au pire à %.1f m",
+			 NOMS[k], rendues, retirees, reduites, pire);
+		/* Codes très bruités et reflets : quelques époques au plus. */
+		verifier(justes && retirees == 0 && reduites <= (k == 4 ? rendues / 10 : 0) && rendues > 110 && pire < 20.0, q);
 	}
 }
 
@@ -494,6 +571,8 @@ int main(void)
 	changement_de_semaine();
 	date_et_satellite_en_panne();
 	satellite_en_panne();
+	petit_defaut();
+	etat_du_calcul();
 	bons_journaux();
 	(void)rmdir(racine);
 	printf("test_ppk : %d contrôles, %d échecs\n", controles, echecs);
