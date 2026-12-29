@@ -25,7 +25,7 @@ NODISCARD int mh_sha512_crypt(const unsigned char *pw, size_t pl, const unsigned
 			      unsigned rounds, char out[87]);
 void mh_auth_secret(bool hashed, const char *key, const char *user, const char *clear, mh_buf *out);
 /* normalize_prefix : vrai et le préfixe canonique ajouté à out, ou faux. Les bits au-delà de la longueur
- * sont mis à zéro (écart voulu avec le Rust, qui les garde). */
+ * sont mis à zéro, et une IPv4 écrite en IPv6 (::ffff:a.b.c.d) redevient IPv4 (écarts voulus avec le Rust). */
 NODISCARD bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out);
 /* prefix_contains */
 NODISCARD bool mh_prefix_contains(const char *prefix, size_t pn, const char *ip, size_t in);

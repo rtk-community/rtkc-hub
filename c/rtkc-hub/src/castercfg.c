@@ -529,6 +529,16 @@ bool mh_normalize_prefix(const char *p, size_t n, mh_buf *out)
 	int k = parse_ip(s, il, ip);
 	if (!k)
 		return false;
+	/* IPv4 écrite en IPv6 (::ffff:203.0.113.7) : le caster la compare en IPv4, on l'écrit ainsi. Plus large
+	 * que /96, le réseau ne tient plus en IPv4 : refusé. */
+	static const unsigned char V4_EN_V6[12] = {[10] = 0xff, [11] = 0xff};
+	if (k == 16 && memcmp(ip, V4_EN_V6, sizeof V4_EN_V6) == 0) {
+		if (len >= 0 && len < 96)
+			return false;
+		memmove(ip, ip + 12, 4);
+		k = 4;
+		len = len < 0 ? len : len - 96;
+	}
 	int max = k == 4 ? 32 : 128;
 	/* Propre au hub C : 203.0.113.77/24 devient 203.0.113.0/24, les mêmes adresses. Le caster ne lit que
 	 * des réseaux exacts. */
@@ -560,9 +570,12 @@ bool mh_prefix_contains(const char *prefix, size_t pn, const char *ip, size_t in
 	size_t nl = slash ? (size_t)(slash - p.data) : p.len;
 	unsigned len = slash ? (unsigned)strtoul(slash + 1, nullptr, 10) : (memchr(p.data, ':', p.len) ? 128u : 32u);
 	unsigned char net[16], adr[16];
-	size_t a, l;
-	mh_trim_unicode(ip, in, &a, &l);
-	int kn = parse_ip(p.data, nl, net), ka = parse_ip(ip + a, l, adr);
+	mh_buf seule;
+	mh_buf_init(&seule, 0);
+	/* même écriture des deux côtés : une IPv4 écrite en IPv6 redevient IPv4 */
+	bool lue = !memchr(ip, '/', in) && mh_normalize_prefix(ip, in, &seule) && !mh_buf_failed(&seule);
+	int kn = parse_ip(p.data, nl, net), ka = lue ? parse_ip(seule.data, seule.len, adr) : 0;
+	mh_buf_free(&seule);
 	if (!kn || kn != ka)
 		goto out;
 	ok = true;

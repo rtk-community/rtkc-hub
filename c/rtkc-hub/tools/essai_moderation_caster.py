@@ -173,6 +173,15 @@ def avec_caster(binaire, faux, base_url, racine):
         regles = [li for li in liste.read_text().splitlines() if li and li[0] != '#']
         verifier(regles[-3:] == ['2001:db8:5::/64 0', '203.0.113.0/24 0', '203.0.113.128/25 -1'],
                  'le fichier du caster ne contient que des réseaux exacts, ancienne ligne comprise', regles)
+        # IPv4 écrite en IPv6 : le caster compare en IPv4, la règle est donc écrite ainsi.
+        st, js = requete(h.port, 'POST', B, {'prefix': '::ffff:192.0.2.77/120', 'reason': 'écrite en IPv6'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('prefix') == '192.0.2.0/24' and '192.0.2.0/24 0' in liste.read_text().splitlines(),
+                 f'plage IPv4 écrite en IPv6 : enregistrée 192.0.2.0/24 ({st})', json.dumps(js)[:300])
+        st, js = requete(h.port, 'POST', B, {'prefix': '::ffff:192.0.2.99', 'reason': 'écrite en IPv6'}, jeton=admin)
+        verifier(st == 200 and (js or {}).get('prefix') == '192.0.2.99', f'adresse IPv4 écrite en IPv6 ({st})', json.dumps(js)[:300])
+        for refusee in '::ffff:192.0.2.77/24', '::ffff:192.0.2.77/96':
+            st, _ = requete(h.port, 'POST', B, {'prefix': refusee, 'reason': 'trop large'}, jeton=admin)
+            verifier(st == 400, f'{refusee} : refusée, elle ne couvrirait pas ce qui est écrit ({st})')
         retour = racine / 'caster-faux' / 'reload.post'
         for refuse, attend in ((['host.auth'], False), (['blocklist'], True)):
             retour.write_text(json.dumps({'result': 1, 'kept': refuse}))
