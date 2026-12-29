@@ -230,8 +230,7 @@ passe.
   demande un, un compte NTRIP.
 
 La configuration et la télémétrie des Decipede par le hub ne sont pas encore proposées : la page **Bases › Decipede**
-n'est pas au menu. Un hub qui a déjà un jeton de réseau Decipede garde cette page et tout ce qu'elle fait. Si vous
-retirez ce jeton, le hub n'en crée un autre que si `HUB_DECIPEDE=on` est dans `.env`.
+n'est pas au menu. Un hub qui a déjà un jeton de réseau Decipede garde cette page et tout ce qu'elle fait.
 
 ### Relier une nouvelle base : appairage (11/11)
 

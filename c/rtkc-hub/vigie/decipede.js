@@ -3,7 +3,6 @@
 // le Rust et le C) :
 //   GET  /api/v1/decipede/network        état du réseau (jamais le jeton), caster annoncé, manifeste (opérateur)
 //   POST /api/v1/decipede/network        créer ou renouveler le jeton (administrateur) ; adresse montrée une fois
-//   DELETE /api/v1/decipede/network/jeton retirer le jeton (administrateur)
 //   GET  /api/v1/decipede/seen           stations vues, non associées (opérateur)
 //   DELETE /api/v1/decipede/seen/{id}    oublier une station vue (opérateur)
 //   GET  /api/v1/bases?limit=2000        bases Decipede (decipede_id, decipede_served) et bases à associer
@@ -66,11 +65,7 @@
       dlgDissocier: function (mp) { return "Dissocier la station de « " + mp + " » ?"; }, dissocierX: "Elle ne recevra plus de configuration du hub.",
       dissociee: function (mp) { return "Station dissociée de " + mp + "."; },
       oublier: "Oublier", oubliee: function (id) { return "Station " + id + " oubliée."; },
-      retirer: "Retirer le jeton de réseau", retireFait: "Jeton de réseau retiré.", dlgRetirer: "Retirer le jeton de réseau Decipede ?",
-      retirerX: "Les stations Decipede ne recevront plus leur configuration et leur télémétrie sera refusée. Les bases et leurs relevés sont gardés.",
-      recreable: "Vous pourrez créer un autre jeton ; chaque station devra alors recevoir la nouvelle adresse de configuration.",
-      definitif: "Vous ne pourrez pas créer d’autre jeton : ce hub ne propose pas encore la configuration des Decipede. Il faudrait d’abord mettre HUB_DECIPEDE=on dans le fichier .env du hub.",
-      garde: "Ce jeton continue de marcher et peut être renouvelé. S’il est retiré, le hub n’en créera pas d’autre (HUB_DECIPEDE est éteint).",
+      garde: "Ce jeton continue de marcher et peut être renouvelé.",
       pasEncore: "La configuration et la télémétrie des Decipede par le hub ne sont pas encore proposées.", brancher: "Brancher une Decipede",
       enBase: "En base", enBaseX: "Comme une base NTRIP ordinaire. Créez la base sur le hub, puis donnez l’adresse du caster, le point de montage et les identifiants à la Decipede par la configuration signée de son propre réseau.",
       enRover: "En rover", enRoverX: "Comme un rover NTRIP ordinaire : adresse du caster, point de montage et, si la base en demande un, compte NTRIP.",
@@ -109,11 +104,7 @@
       dlgDissocier: function (mp) { return "Dissociate the station from “" + mp + "”?"; }, dissocierX: "It will no longer receive configuration from the hub.",
       dissociee: function (mp) { return "Station dissociated from " + mp + "."; },
       oublier: "Forget", oubliee: function (id) { return "Station " + id + " forgotten."; },
-      retirer: "Remove the network token", retireFait: "Network token removed.", dlgRetirer: "Remove the Decipede network token?",
-      retirerX: "Decipede stations will no longer receive their configuration and their telemetry will be refused. The bases and their records are kept.",
-      recreable: "You will be able to create another token; each station will then need the new configuration address.",
-      definitif: "You will not be able to create another token: this hub does not offer Decipede configuration yet. You would first have to set HUB_DECIPEDE=on in the hub’s .env file.",
-      garde: "This token keeps working and can be renewed. If it is removed, the hub will not create another one (HUB_DECIPEDE is off).",
+      garde: "This token keeps working and can be renewed.",
       pasEncore: "Configuration and telemetry of Decipede units by the hub are not offered yet.", brancher: "Connect a Decipede",
       enBase: "As a base", enBaseX: "Like any NTRIP base. Create the base on the hub, then give the caster address, mountpoint and credentials to the Decipede through the signed configuration of its own network.",
       enRover: "As a rover", enRoverX: "Like any NTRIP rover: caster address, mountpoint and, if the base requires one, an NTRIP account.",
@@ -129,7 +120,7 @@
   function charger(api) {
     return Promise.all([S.lireEtat(api, "/api/v1/decipede/network"), S.lireEtat(api, "/api/v1/decipede/seen"), S.lireEtat(api, "/api/v1/bases?limit=2000"),
       S.lire(api, "/api/v1/me")]).then(function (r) {
-      if (r[3] && typeof VigieMenus !== "undefined") { VigieMenus.reseau(r[3]); } // le menu suit la création ou le retrait du jeton
+      if (r[3] && typeof VigieMenus !== "undefined") { VigieMenus.reseau(r[3]); } // le menu suit le jeton
       return { reseau: r[0], vues: r[1], bases: r[2], me: r[3] };
     });
   }
@@ -175,7 +166,7 @@
       return '<h3 style="margin:16px 0 4px;font-size:15px">' + titre + '</h3><p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + texte +
         '</p><p style="margin:6px 0 0;font-size:13.5px"><a href="' + href + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + lien + "</a></p>";
     }
-    return S.enTete(x.titre, x.pasEncore, "") + S.annonce("reseau") + '<div class="g"><section class="p c12">' + tete(icone("antenne"), x.brancher, "") +
+    return S.enTete(x.titre, x.pasEncore, "") + '<div class="g"><section class="p c12">' + tete(icone("antenne"), x.brancher, "") +
       voie(x.enBase, x.enBaseX, "bases.html", x.versBases) + voie(x.enRover, x.enRoverX, "rovers-comptes.html", x.versComptes) + "</section></div>";
   }
   function selectBases(libres, x, id, val) {
@@ -262,8 +253,7 @@
     var toutes = listeBases(d);
     var dc = toutes ? toutes.filter(function (b) { return b.decipede_id; }) : null;
     var libres = toutes ? toutes.filter(function (b) { return b.origin === "local" && !b.decipede_id; }).map(function (b) { return b.mountpoint; }) : [];
-    var bouton = admin(d) ? S.bouton(x.renouveler, { icone: "relancer", act: "renouveler" }) +
-      (ok(d.reseau) && d.reseau.configured ? " " + S.bouton(x.retirer, { danger: true, act: "retirer" }) : "") : "";
+    var bouton = admin(d) ? S.bouton(x.renouveler, { icone: "relancer", act: "renouveler" }) : "";
     var bilan = Array.isArray(d.vues) && d.vues.length ? '<div class="bilan-page">' + x.vues + " · " + S.nb(d.vues.length, lg) + "</div>" : "";
     return S.enTete(x.titre, x.desc, bouton) + bilan + '<div class="g decipede-panneaux">' + panneauVues(d, lg, x, libres) + panneauReseau(d, lg, x) + panneauBases(d, lg, x, dc) + "</div>" +
       S.ajouts(ajouts(d, lg, x, dc));
@@ -299,11 +289,6 @@
             }, 0);
             S.annoncer("reseau", "ok", r && r.rotated ? x.renouvele(r.grace_h) : x.creeFait);
           });
-        }, b);
-      },
-      retirer: function (b) {
-        S.confirmer(esc(x.dlgRetirer), esc(x.retirerX) + "</p><p>" + esc(creation(d) ? x.recreable : x.definitif), x.retirer, { danger: true }, function () {
-          return api("/api/v1/decipede/network/jeton", { methode: "DELETE" }).then(function () { S.annoncer("reseau", "ok", x.retireFait); });
         }, b);
       },
       associer: function (b, s) {

@@ -7,8 +7,8 @@ Le même hub, sur la même base, redémarré à chaque étape :
   1. hub neuf : page hors du menu, création d'un jeton refusée, routes du firmware muettes ;
   2. HUB_DECIPEDE=on : page au menu, jeton créé, station associée et servie ;
   3. interrupteur éteint, jeton présent : rien ne change (menu, configuration, télémétrie, firmware,
-     renouvellement), même après un autre redémarrage ; puis retrait depuis la page, qui prévient avant ;
-  4. jeton retiré : comme un hub neuf, bases et relevés gardés ;
+     renouvellement), même après un autre redémarrage ;
+  4. table du jeton vidée en SQL par l'essai (le hub ne retire pas de jeton) : de nouveau comme un hub neuf ;
   5. HUB_DECIPEDE=on : un nouveau jeton est créé.
 
   tools/base_jetable.sh python3 -I tools/essai_decipede_attente.py --c build/mh-backoffice-san
@@ -122,7 +122,6 @@ def main():
             verifier(api('POST', '/users', {'username': 'operateur', 'password': MDP, 'role': 'operator'})[0] in (200, 201), 'compte opérateur')
             op = login(port, 'operateur', MDP, None)[1]['token']
             verifier(api('POST', '/decipede/network', {}, op)[1].get('code') != 'feature_disabled', 'opérateur : refusé pour son rôle')
-            verifier(api('DELETE', '/decipede/network/jeton')[0] == 404, 'retrait sans jeton : 404')
             page(port, 'neuf')
         passage('hub neuf', None, neuf)
         q("DELETE FROM decipede_network")  # rien à effacer, sauf avec un hub qui aurait accepté la création
@@ -153,26 +152,21 @@ def main():
 
         def redemarre(port, api):
             servie(port, api, jetons[-1], 'après redémarrage')
-            op = login(port, 'operateur', MDP, None)[1]['token']
-            verifier(api('DELETE', '/decipede/network/jeton', None, op)[0] == 403 and q('SELECT count(*) FROM decipede_network') == '1',
-                     'opérateur : retrait refusé')
-            releves = q('SELECT count(*) FROM telemetry')
             page(port, 'existant')
-            verifier(q('SELECT count(*) FROM decipede_network') == '0', 'jeton retiré depuis la page')
-            verifier(q("SELECT count(*) FROM moderation_log WHERE action = 'decipede_network_removed' AND actor IS NOT NULL") == '1', 'retrait au journal')
-            verifier(q("SELECT decipede_id FROM bases WHERE mountpoint = 'DCA1'") == ID and q('SELECT count(*) FROM telemetry') == releves,
-                     'base, association et relevés gardés')
+            verifier(q('SELECT count(*) FROM decipede_network') == '1', 'jeton toujours en base')
+        passage('hub qui a déjà un jeton, redémarré', 'off', redemarre)
+
+        # 4 et 5 : le hub ne retire pas de jeton ; la table est vidée ici en SQL pour retrouver un hub sans jeton.
+        q('DELETE FROM decipede_network')
+
+        def sans_jeton(port, api):
             verifier(requete(port, 'GET', f'/api/v1/decipede/{jetons[-1]}/config.json?b={ID}')[0] == 404, 'station plus servie')
             fermee(port, api)
-        passage('hub qui a déjà un jeton, redémarré, puis retrait', 'off', redemarre)
-
-        # 4 et 5
-        passage('jeton retiré, redémarré', None, fermee)
+        passage('hub sans jeton (table vidée en SQL)', None, sans_jeton)
 
         def rallume(port, api):
             creer(api, 'jeton de nouveau créé', False)
             servie(port, api, jetons[-1], 'interrupteur rallumé')
-            verifier(api('DELETE', '/decipede/network/jeton')[0] == 200, 'jeton retiré par l\'API')
         passage('interrupteur rallumé', 'on', rallume)
 
         h = socle.Hub(binaire, base_url, DB, Path(d) / 'hub-refus', {'ADMIN_PASSWORD': MDP, 'HUB_DECIPEDE': 'peut-etre'})

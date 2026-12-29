@@ -26,9 +26,6 @@ sans toucher au firmware.
   haché (argon2). Il peut être renouvelé ; l'ancien reste valable `grace_h` heures (défaut 48)
   pour laisser les stations télécharger la nouvelle configuration, qui ne contient pas le jeton.
 - **Jeton déjà créé** : il marche et se renouvelle même si `HUB_DECIPEDE` est éteint ; rien n'est effacé ni changé.
-  Un administrateur peut le retirer (`DELETE /api/v1/decipede/network/jeton`) : les stations reçoivent alors 404, les bases,
-  leur association et leurs relevés restent. Un autre jeton n'est créé que si `HUB_DECIPEDE=on` ; la page le dit
-  avant le retrait.
 - **Appairage** : une station inconnue qui se présente avec un bon jeton est **enregistrée comme
   vue** (`decipede_seen` : identifiant, première et dernière vue, adresse, version annoncée) et
   reçoit 404 `not_paired`. Un administrateur l'associe à une base (`PATCH /api/v1/bases/{mp}` avec
@@ -99,8 +96,6 @@ montre la version annoncée (`fw` de la télémétrie) contre la version publié
 
 - `POST /api/v1/decipede/network` (admin) : crée ou renouvelle le jeton ; réponse `{"config_url":
   "…", "note": "affiché une seule fois"}`. Sans jeton à renouveler et sans `HUB_DECIPEDE=on` : `403 feature_disabled`.
-- `DELETE /api/v1/decipede/network/jeton` (admin, hub C seul) : retire le jeton, `{"removed": true}` ; 404 s'il n'y en a pas.
-  Noté au journal de modération (`decipede_network_removed`).
 - `GET /api/v1/me` porte `decipede` quand la page est proposée : `{"creation": true}` si `HUB_DECIPEDE=on`, `false` si
   seul un jeton déjà créé la garde.
 - `GET /api/v1/decipede/seen` (opérateur) : stations vues non associées ; `DELETE …/seen/{id}`.
@@ -130,5 +125,5 @@ montre la version annoncée (`fw` de la télémétrie) contre la version publié
   MSM7 au caster avec les identifiants reçus, envoie une télémétrie, vérifie le manifeste) ; e2e :
   station vue → associée → configurée → base active avec télémétrie et constat `antenna_tilt_changed`
   provoqué.
-- `make -C c/rtkc-hub essai-decipede-attente` : hub neuf, interrupteur allumé, hub qui a déjà un jeton (redémarré), retrait
-  du jeton ; API, menu, Index et page en français et en anglais.
+- `make -C c/rtkc-hub essai-decipede-attente` : hub neuf, interrupteur allumé, hub qui a déjà un jeton (redémarré) ;
+  API, menu, Index et page en français et en anglais.

@@ -229,8 +229,7 @@ password.
   account.
 
 Configuration and telemetry of Decipede units by the hub are not offered yet: the **Bases › Decipede** page is not in
-the menu. A hub that already has a Decipede network token keeps this page and everything it does. If you remove that
-token, the hub creates another one only if `HUB_DECIPEDE=on` is in `.env`.
+the menu. A hub that already has a Decipede network token keeps this page and everything it does.
 
 ### Linking a new base: pairing (11/11)
 

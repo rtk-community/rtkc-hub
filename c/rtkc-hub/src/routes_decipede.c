@@ -203,40 +203,6 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* DELETE /api/v1/decipede/network/jeton (administrateur), propre au hub C : retire le jeton de réseau. Les
- * stations ne sont plus servies ; les bases, leur association et leurs relevés restent. */
-void mh_h_c_seul_decipede_retirer(mh_ctx *c)
-{
-	mh_db *db = mh_db_or_500(c);
-	if (!db)
-		return;
-	mh_user u;
-	if (mh_auth_user(c, db, &u) != 0)
-		goto out;
-	if (!mh_require(c, &u, MH_ROLE_ADMIN))
-		goto done;
-	char by[32];
-	mh_i64s(u.id, by);
-	const char *v[1] = {by};
-	static const unsigned t[1] = {MH_OID_INT8};
-	PGresult *r = mh_qt(db,
-			    "WITH retire AS (DELETE FROM decipede_network WHERE id = 1 RETURNING id)\n"
-			    "INSERT INTO moderation_log (actor, action, target, details)\n"
-			    "SELECT NULLIF($1, 0), 'decipede_network_removed', 'decipede', '{}' FROM retire",
-			    1, v, nullptr, t);
-	if (!mh_db_ok(r))
-		mh_db_error(c, r);
-	else if (strcmp(PQcmdTuples(r), "1") != 0)
-		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
-	else
-		mh_resp_json(c, 200, json_pack("{s:b}", "removed", 1));
-	PQclear(r);
-done:
-	mh_user_free(&u);
-out:
-	mh_db_release(c->app->db, db);
-}
-
 /* GET /api/v1/decipede/seen : stations vues, non associées */
 void mh_h_decipede_seen_list(mh_ctx *c)
 {
