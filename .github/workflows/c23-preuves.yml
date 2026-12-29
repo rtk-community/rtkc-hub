@@ -2,17 +2,21 @@ name: Preuves du port C23 (bout en bout)
 
 # Les preuves de la vérification de bout en bout du port C23 (mission du 29/11/2026), rejouées par
 # la CI. Tout tourne sur la boucle locale de la machine de GitHub, dans un espace réseau privé :
-# rien ne sort, aucun secret, aucun service extérieur.
+# rien ne sort, aucun secret, aucun service extérieur. Seules les sources de la Station, pour
+# l'« appairage » et les « chaînes », viennent d'un autre dépôt public (scripts/station-c23.sh, version
+# figée).
 #
 #   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
 #     listés plus bas, et à la main) : normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan
 #     (make check, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici), puis
 #     la politique de sécurité de contenu (make verif-csp). « make verif-integration » n'est pas lancé
 #     par cette tâche : son jeu de relevés figés n'est pas dans le dépôt ;
+#   - « appairage » (mêmes jours que « chaînes », dans une tâche à part) : l'appairage et la première
+#     diffusion d'une vraie Station (make essai-appairage-station) ;
 #   - « chaînes » (chaque dimanche si main a changé dans la semaine, et à la main par
-#     workflow_dispatch : décision du propriétaire du 29/11/2026) : le hub C complet avec le vrai
-#     caster, la Station C seule, la Station C et le rover C avec le hub C (appairage, télémétrie,
-#     mise à jour, passerelle), et la chaîne complète des corrections avec la station virtuelle.
+#     workflow_dispatch : décision du propriétaire du 29/11/2026), tout en C : la Station seule, la Station
+#     et le rover avec le hub (appairage, télémétrie, mise à jour, passerelle), la chaîne des corrections
+#     avec la station virtuelle, et le hub complet avec le vrai caster. Un échec y est un défaut à corriger.
 #     Ces bancs durent : ils ne partent pas à chaque PR (minutes d'Actions comptées, AGENTS.md § 3).
 #
 # PostgreSQL 19 (décision du propriétaire) vient d'apt.postgresql.org, clé vérifiée par son empreinte.
@@ -37,19 +41,20 @@ on:
       - 'c_port/**'
       - 'crates/hub/**'
       - '.github/workflows/c23-preuves.yml'
-  # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement la tâche « chaînes ».
+  # Une fois par semaine, le dimanche (02 h 41 UTC) : seulement les tâches « appairage » et « chaînes ».
   # Chaque jour (03 h 17 UTC) : seulement la tâche « banc » (décision du propriétaire du 14/12/2026).
   schedule:
     - cron: '41 2 * * 0'
     - cron: '17 3 * * *'
-  # À la main (onglet Actions, « Run workflow ») : les trois tâches (rapides, chaînes, banc).
+  # À la main (onglet Actions, « Run workflow ») : les quatre tâches (rapides, appairage, chaînes, banc).
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: c23-preuves-${{ github.event.pull_request.number || github.ref }}
+  # Un passage programmé a son propre groupe : une poussée sur main n'annule pas celui qui attend.
+  group: c23-preuves-${{ github.event.pull_request.number || github.ref }}-${{ github.event.schedule || 'poussee' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -100,6 +105,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Vraie Station C, prise du dépôt public rtkc-station à la version de scripts/station-c23.sh, avec le
+  # hub C et le vrai caster. Tâche à part : son résultat se lit seul, quel que soit celui des chaînes.
+  appairage:
+    name: Appairage et première diffusion d'une vraie Station
+    if: (github.event_name == 'schedule' && github.event.schedule == '41 2 * * 0') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Le dimanche : seulement si main a changé depuis huit jours (un de plus que l’intervalle : un passage en retard n’oublie rien). À la main : toujours.
+      - name: main a-t-il changé ?
+        id: change
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" != schedule ] || [ -n "$(git log -1 --since='8 days ago' --format=%H)" ]; then
+            echo "oui=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main n'a pas changé depuis 8 jours : rien à rejouer."
+          fi
+      - name: Outils et PostgreSQL 19
+        if: steps.change.outputs.oui == '1'
+        run: .github/scripts/c23-preuves-outils.sh
+      - name: Appairage et première diffusion
+        if: steps.change.outputs.oui == '1'
+        run: make -C c/rtkc-hub -j"$(nproc)" essai-appairage-station
+
+  # Chaque banc part même quand un autre a échoué : un rouge n'en cache jamais un second.
   chaines:
     name: Chaînes complètes (hub, Station, rover, station virtuelle)
     if: (github.event_name == 'schedule' && github.event.schedule == '41 2 * * 0') || github.event_name == 'workflow_dispatch'
@@ -107,15 +139,15 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
-      # Le dimanche : seulement si main a changé depuis le passage précédent (7 jours). À la main : toujours.
+      # Le dimanche : seulement si main a changé depuis huit jours (un de plus que l’intervalle : un passage en retard n’oublie rien). À la main : toujours.
       - name: main a-t-il changé ?
         id: change
         run: |
           set -eu
-          if [ "${{ github.event_name }}" != schedule ] || [ -n "$(git log -1 --since='7 days ago' --format=%H)" ]; then
+          if [ "${{ github.event_name }}" != schedule ] || [ -n "$(git log -1 --since='8 days ago' --format=%H)" ]; then
             echo "oui=1" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::main n'a pas changé depuis 7 jours : rien à rejouer."
+            echo "::notice::main n'a pas changé depuis 8 jours : rien à rejouer."
           fi
       - name: Libérer de la place sur la machine
         if: steps.change.outputs.oui == '1'
@@ -123,52 +155,31 @@ jobs:
       - name: Outils et PostgreSQL 19
         if: steps.change.outputs.oui == '1'
         run: .github/scripts/c23-preuves-outils.sh
-      - uses: dtolnay/rust-toolchain@stable
+      # Caster C23 de la copie épinglée caster/, construit hors de la copie (target/caster-c23).
+      - name: Caster
         if: steps.change.outputs.oui == '1'
-      - uses: Swatinem/rust-cache@v2
-        if: steps.change.outputs.oui == '1'
-      - name: Programmes Rust (référence) et caster
-        if: steps.change.outputs.oui == '1'
-        run: |
-          set -eu
-          cargo build --locked -p rtkc-hub --bins
-          cargo build --locked -p rtkc-station -p gnss-vrs
-          cargo build --locked --manifest-path espace-rover/Cargo.toml -p rtkc-rover
-          # Caster C23 de la copie épinglée caster/, construit hors de la copie (target/caster-c23).
-          scripts/caster-c23.sh
+        run: scripts/caster-c23.sh
       - name: Programmes C (ASan, UBSan)
+        id: programmes
         if: steps.change.outputs.oui == '1'
         run: |
           set -eu
           san='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
-          make -C c_port -j"$(nproc)" BUILD=build-station17/e2e-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined \
-            build-station17/e2e-asan/rtkc-station
           make -C c_port -j"$(nproc)" BUILD=build-rover-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined \
             build-rover-asan/rtkc-rover
           make -C c_port -j"$(nproc)" build/gnss-vrs
-      - name: Hub C complet avec le vrai caster (étape 2)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-hub-complet RUST="$PWD/target/debug/backoffice"
-      - name: Station C seule, sans hub (étape 3)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-station-autonome RUST="$PWD/target/debug/backoffice"
-      - name: Station C et rover C avec le hub C (étape 3)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-station-chaine RUST="$PWD/target/debug/backoffice"
-      - name: Chaîne complète des corrections, station virtuelle (étape 4)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-chaine-corrections RUST="$PWD/target/debug/backoffice"
-      # Variantes « Station C seule » : la Station C prend la place de la Station Rust (preuves de
-      # référence depuis la décision du propriétaire du 16/12/2026, la Station passe sans Rust).
-      - name: Station C seule, sans hub ni Station Rust (étape 3, référence)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-station-autonome-c RUST="$PWD/target/debug/backoffice"
-      - name: Station C dans les deux piles, hub et rover (étape 3, référence)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-station-chaine-c RUST="$PWD/target/debug/backoffice"
-      - name: Station C dans les deux piles, chaîne des corrections (étape 4, référence)
-        if: steps.change.outputs.oui == '1'
-        run: make -C c/rtkc-hub verif-chaine-corrections-c RUST="$PWD/target/debug/backoffice"
+      - name: Station seule, sans hub (étape 3)
+        if: ${{ !cancelled() && steps.programmes.outcome == 'success' }}
+        run: make -C c/rtkc-hub verif-station-autonome-c
+      - name: Station, hub et rover (étape 3)
+        if: ${{ !cancelled() && steps.programmes.outcome == 'success' }}
+        run: make -C c/rtkc-hub verif-station-chaine-c
+      - name: Chaîne des corrections, station virtuelle (étape 4)
+        if: ${{ !cancelled() && steps.programmes.outcome == 'success' }}
+        run: make -C c/rtkc-hub verif-chaine-corrections-c
+      - name: Hub complet avec le vrai caster (étape 2)
+        if: ${{ !cancelled() && steps.programmes.outcome == 'success' }}
+        run: make -C c/rtkc-hub verif-hub-complet-c
       - name: Relevés en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v7
@@ -176,6 +187,7 @@ jobs:
           name: verif-chaines
           path: |
             c/rtkc-hub/build/verif-hub-complet/
+            c/rtkc-hub/build/verif-station/
             c/rtkc-hub/build/verif-station-chaine/
             c/rtkc-hub/build/verif-chaine-corrections/
           if-no-files-found: ignore

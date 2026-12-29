@@ -329,7 +329,7 @@ check: essai-inspection-rtcm
 essai-inspection-rtcm: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_inspection_rtcm.py --c $(B)/mh-backoffice-san
 
-.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet verif-station-autonome verif-station-chaine verif-chaine-corrections oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
+.PHONY: essai-secours-caster essai-rovers-mouvement verif-csp essai-image csp-check essai-premier-mdp essai-ssr-defaut essai-journaux-d4 essai-conservation essai-conservation-paris essai-alertes-envois essai-corps essai-bascule essai-contre-pression verif-integration verif-hub-complet oracle-frontal compare-frontal compare-frontal-service compare-host oracle-tls compare-tls oracle-qc compare-qc compare-qc-service valgrind oracle-markdown compare-markdown markdown-tables oracle-gnss compare-gnss pages pages-check sql-rust sql-rust-check all check fuzz compare oracle clean banc routes routes-check sql-check normes essai-smtp-tls oracle-transform compare-transform compare-transform-service mcp-tools mcp-tools-check compare-mcp banc-controle verif-dir-check essai-retrait-messages essai-age-corrections essai-traces-rovers essai-descripteurs essai-depot-role essai-passerelle-ws essai-appels-sortants essai-fichiers-partages
 
 all: $(B)/mh-sauvegarde $(B)/mh-backoffice $(B)/mh-mcp $(B)/mh-poller $(B)/mh-transform $(B)/mh-hubctl $(B)/mh-qc $(B)/mh-host $(B)/mh-auth-cli $(B)/libmhauth.a
 
@@ -1231,6 +1231,18 @@ check: essai-qualite-gnss
 essai-qualite-gnss:
 	cd tools/qualite_gnss && $(PYTHON) -B test_analyse_gnss.py
 
+# Les cibles demandées à make par les flux de la CI existent (make -n, rien n'est construit).
+.PHONY: essai-cibles-flux
+check: essai-cibles-flux
+essai-cibles-flux:
+	$(PYTHON) -I tools/essai_cibles_flux.py
+
+# Ce que les essais avec une vraie Station attendent de sa page (tools/appairage_station.py), sans Station.
+.PHONY: essai-appairage-attente
+check: essai-appairage-attente
+essai-appairage-attente:
+	$(PYTHON) -I tools/essai_appairage_attente.py
+
 # Témoin de transport RTCM (../../scripts/temoin_rtcm) : comparaison de deux captures, sans
 # réseau ni caster. reception.py, decoupage.py et ../../scripts/essai-transport-local.py
 # demandent un caster construit et se lancent à la main (README du dossier).
@@ -1631,12 +1643,16 @@ caster-c23:
 # Sortie du Rust, étape 4 : la pile Rust est relue de tests/reference-rust/verif-hub-complet (figée par
 # verif-hub-complet-figer, dernier passage vert avec le hub Rust) ; verif-hub-complet-rust (et TEMOIN=1)
 # fait encore tourner la pile Rust, tant qu'elle est dans le dépôt.
-VHC_DEPS = caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
-.PHONY: verif-hub-complet-rust verif-hub-complet-figer
+VHC_DEPS = caster-c23 $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
+.PHONY: verif-hub-complet-rust verif-hub-complet-figer verif-hub-complet-c
 # Les contre-épreuves démarrent aussi la pile complète, y compris depuis un build vide.
 essai-reference-dynamique: $(VHC_DEPS)
 verif-hub-complet: $(VHC_DEPS)
 	$(PYTHON) -I tools/verif_hub_complet.py --reference $(REF_RUST)/verif-hub-complet --c-dir $(B) --caster $(CASTER)
+	$(PYTHON) -I tools/essai_contrat_hub_complet.py
+# La pile C seule, jugée par ses propres contrôles, sans relevé du Rust (chaque semaine, c23-preuves.yml).
+verif-hub-complet-c: $(VHC_DEPS)
+	$(PYTHON) -I tools/verif_hub_complet.py --c-seul --c-dir $(B) --caster $(CASTER)
 	$(PYTHON) -I tools/essai_contrat_hub_complet.py
 verif-hub-complet-rust:
 	@$(call exiger_rust,verif-hub-complet-rust)
@@ -1652,57 +1668,42 @@ verif-hub-complet-figer:
 	$(PYTHON) -I tools/verif_hub_complet.py --rust-dir $(RUST_DIR) --c-dir $(B) --caster $(CASTER) --figer $(REF_RUST)/verif-hub-complet
 	$(PYTHON) -I tools/essai_contrat_hub_complet.py
 
-# Vérification de bout en bout, étape 3, premier volet : la Station C autonome (sans hub ni caster
-# RTK Community) à côté de la Station Rust. STATION_RUST, STATION_C : les deux exécutables.
-STATION_RUST ?= $(dir $(RUST))rtkc-station
-STATION_C ?= ../../c_port/build-station17/e2e-asan/rtkc-station
-verif-station-autonome: $(B)/mh-gnss
-	$(PYTHON) -I tools/verif_station.py autonome --rust $(STATION_RUST) --c $(STATION_C) $(if $(TEMOIN),--temoin)
-# Variante « Station C seule » (preuve de référence depuis la décision du 16/12/2026 : la Station
-# passe sans Rust) : la Station C des deux côtés, deux passages comparés ; sans la Station Rust.
+# Vérification de bout en bout, étape 3, premier volet : la Station autonome (sans hub ni caster
+# RTK Community), deux passages de la même Station comparés. STATION_C : son exécutable.
+# La Station C vient de son dépôt public, à la version choisie par scripts/station-c23.sh.
+STATION_C23 := $(abspath ../../target/station-c23/rtkc-station)
+STATION_C ?= $(STATION_C23)
+.PHONY: station-c23
+station-c23:
+	$(if $(filter $(STATION_C23),$(abspath $(STATION_C))),../../scripts/station-c23.sh >/dev/null)
+# Appairage et première diffusion d'une vraie Station C avec le hub C et le vrai caster : rejoués
+# chaque semaine par c23-preuves.yml, et à la main (git prend les sources de la Station).
+.PHONY: essai-appairage-station
+essai-appairage-station: caster-c23 station-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_appairage_station.py --c $(B)/mh-backoffice-san \
+	  --poller $(B)/mh-poller-san --qc $(B)/mh-qc-san --mh-gnss $(B)/mh-gnss \
+	  --caster $(CASTER) --station $(STATION_C)
 .PHONY: verif-station-autonome-c verif-station-chaine-c verif-chaine-corrections-c
-verif-station-autonome-c: $(B)/mh-gnss
-	$(PYTHON) -I tools/verif_station.py autonome --station-c-seule --c $(STATION_C)
+verif-station-autonome-c: station-c23 $(B)/mh-gnss
+	$(PYTHON) -I tools/verif_station.py autonome --c $(STATION_C)
 
-# Sortie du Rust, étape 4 : le hub est le hub C des deux côtés (« C des deux côtés » : il est
-# l'interlocuteur vivant de la Station, il ne se fige pas) ; HUB_RUST_CHAINE=1 remet le hub Rust côté
-# Rust tant qu'il est dans le dépôt. verif-chaine-corrections n'emploie pas le hub.
-# Étape 3, second volet : la Station C et le rover C avec le hub C et le vrai caster (appairage par la
+# Étape 3, second volet : la Station et le rover avec le hub et le vrai caster, tout en C (appairage par la
 # page locale de la Station, réglage de la télémétrie, flux de corrections jusqu'au rover, au client
-# NTRIP et à la passerelle WebSocket, télémétrie), à côté de la même chaîne en Rust.
-# ROVER_RUST, ROVER_C : les deux exécutables du rover.
-ROVER_RUST ?= ../../espace-rover/target/debug/rtkc-rover
+# NTRIP et à la passerelle WebSocket, télémétrie, mise à jour, coupures). ROVER_C : l'exécutable du rover.
 ROVER_C ?= ../../c_port/build-rover-asan/rtkc-rover
-verif-station-chaine: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
-	$(PYTHON) -I tools/verif_station_chaine.py $(if $(HUB_RUST_CHAINE),--rust-dir $(abspath $(RUST_DIR))) --c-dir $(B) --caster $(abspath $(CASTER)) \
-	  --station-rust $(abspath $(STATION_RUST)) --station-c $(abspath $(STATION_C)) \
-	  --rover-rust $(abspath $(ROVER_RUST)) --rover-c $(abspath $(ROVER_C)) $(if $(TEMOIN),--temoin)
-# Variante « Station C seule » : la Station C dans les deux piles (rover Rust inchangé ; hub comme
-# ci-dessus : C des deux côtés, Rust côté Rust avec HUB_RUST_CHAINE=1).
-verif-station-chaine-c: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
-	$(PYTHON) -I tools/verif_station_chaine.py $(if $(HUB_RUST_CHAINE),--rust-dir $(abspath $(RUST_DIR))) --c-dir $(B) --caster $(abspath $(CASTER)) \
-	  --station-c-seule --station-c $(abspath $(STATION_C)) \
-	  --rover-rust $(abspath $(ROVER_RUST)) --rover-c $(abspath $(ROVER_C))
+verif-station-chaine-c: caster-c23 station-c23 $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-poller-san $(B)/mh-qc-san $(B)/mh-transform-san $(B)/mh-host-san $(B)/mh-mcp-san $(B)/mh-gnss
+	$(PYTHON) -I tools/verif_station_chaine.py --c-dir $(B) --caster $(abspath $(CASTER)) \
+	  --station-c $(abspath $(STATION_C)) --rover-c $(abspath $(ROVER_C))
 
-# Vérification de bout en bout, étape 4 : la chaîne complète des corrections. Récepteurs d'un réseau
-# simulé rejoué → Station → caster → station virtuelle (gnss-vrs) → rover, et base la plus proche,
-# en Rust et en C, sans hub. VRS_RUST, VRS_C : les deux gnss-vrs ; SIM : gnss-sim (réseau simulé),
-# par défaut mh-gnss-sim, le simulateur du hub C (sortie du Rust du hub, étape 6 ; mêmes fichiers
-# que le Rust, octet pour octet : compare-gnss-sim).
-VRS_RUST ?= $(dir $(RUST))gnss-vrs
+# Vérification de bout en bout, étape 4 : la chaîne complète des corrections, tout en C. Récepteurs d'un
+# réseau simulé rejoué → Station → caster → station virtuelle (gnss-vrs) → rover, et base la plus proche,
+# sans hub. VRS_C : gnss-vrs ; SIM : gnss-sim (réseau simulé), par défaut mh-gnss-sim, le simulateur du
+# hub C (mêmes fichiers que le Rust, octet pour octet : compare-gnss-sim).
 VRS_C ?= ../../c_port/build/gnss-vrs
 SIM ?= $(B)/mh-gnss-sim
-verif-chaine-corrections: caster-c23 $(if $(filter $(B)/mh-gnss-sim,$(SIM)),$(B)/mh-gnss-sim)
+verif-chaine-corrections-c: caster-c23 station-c23 $(if $(filter $(B)/mh-gnss-sim,$(SIM)),$(B)/mh-gnss-sim)
 	$(PYTHON) -I tools/verif_chaine_corrections.py --sim $(abspath $(SIM)) --caster $(abspath $(CASTER)) \
-	  --vrs-rust $(abspath $(VRS_RUST)) --vrs-c $(abspath $(VRS_C)) \
-	  --station-rust $(abspath $(STATION_RUST)) --station-c $(abspath $(STATION_C)) \
-	  --rover-rust $(abspath $(ROVER_RUST)) --rover-c $(abspath $(ROVER_C)) $(if $(TEMOIN),--temoin)
-# Variante « Station C seule » : la Station C dans les deux piles (gnss-vrs et rover Rust inchangés).
-verif-chaine-corrections-c: caster-c23
-	$(PYTHON) -I tools/verif_chaine_corrections.py --sim $(abspath $(SIM)) --caster $(abspath $(CASTER)) \
-	  --vrs-rust $(abspath $(VRS_RUST)) --vrs-c $(abspath $(VRS_C)) \
-	  --station-c-seule --station-c $(abspath $(STATION_C)) \
-	  --rover-rust $(abspath $(ROVER_RUST)) --rover-c $(abspath $(ROVER_C))
+	  --vrs-c $(abspath $(VRS_C)) --station-c $(abspath $(STATION_C)) --rover-c $(abspath $(ROVER_C))
 
 # Table des routes (src/routes_table.c) : source C éditée à la main. Cohérence propre au C toujours
 # (forme, motifs, gestionnaires tous définis dans mh-backoffice, contre-épreuve) ; parité avec le

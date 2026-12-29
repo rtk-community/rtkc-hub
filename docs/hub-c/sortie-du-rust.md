@@ -101,7 +101,7 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | --- | --- | --- | --- | --- |
 | `banc` | 133 scénarios, 4 263 requêtes : réponses, bases, courriels, écritures du caster | non | oui (`banc`, 133 fichiers), **mais la référence ne suit plus cette copie** (voir plus bas) | tâche « Banc », chaque jour si `main` a changé ; en échec |
 | `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
-| `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | tâche « Chaînes complètes » (dimanche) |
+| `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | à la main ; en échec, voir plus bas. `verif-hub-complet-c` (sans relevé du Rust) passe chaque dimanche |
 | `verif-integration` | 33 essais d'intégration du Rust rejoués contre le C | non | **jeu absent de cette copie** (voir « À faire ») | à la main |
 | `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** | à la main (`make valgrind`) |
 | `compare` (9 outils : jetons, MFA, courriel, JSON, caster, rovers, mises à jour, rapports, surveillance) | au bit près contre `oracle/` | oui | non | à la main |
@@ -281,12 +281,42 @@ ajoutées à `make check` si on les y garde (1 min 53 s et 1 min 40 s ici, en s�
 `make sans-rust-check`, dans `make check`, garantit qu'aucune étape n'avait besoin du Rust. Les essais `crates/hub/**` du déclencheur `paths` restent tant que
 `crates/hub` existe.
 
-Pas encore fait : dans la tâche « Chaînes complètes », `cargo build -p rtkc-hub --bins` n'est plus lu
-(`verif-hub-complet` relit la pile Rust figée ; `verif-station-chaine` ne prend le hub Rust qu'avec
-`HUB_RUST_CHAINE=1`) ; il peut partir. Les programmes Rust de la Station, du rover et de
-`gnss-vrs` restent (autres produits, voir `c_port/docs/station-sortie-du-rust.md`). Gain non
-mesuré séparément : l'étape entière (Rust et caster) dure 4 à 7 min, et la tâche échoue depuis le
-20/12/2026 à l'étape suivante (« Programmes C »), sans lien avec le Rust.
+**Chaînes complètes (29/12/2026)** : plus aucun programme Rust dans cette tâche, et plus de série
+« Comparaisons au Rust » (décision du propriétaire). Une seule pile tourne, tout en C, jugée par ses propres
+contrôles ; chaque banc part même quand un autre a échoué. Durées mesurées sur une machine de 4 cœurs,
+constructions non comprises :
+
+| Banc | Ce qu'il joue | Contrôles | Temps |
+| --- | --- | ---: | ---: |
+| `verif-station-autonome-c` | la Station sans hub, deux passages comparés entre eux | 149 | 1 min 52 s |
+| `verif-station-chaine-c` | la Station et le rover avec le hub : appairage, corrections, mise à jour, coupures | 83 à 87 selon la Station | 8 min 40 s |
+| `verif-chaine-corrections-c` | quatre récepteurs simulés, Station, station virtuelle, rover, base la plus proche | 22 | 2 min 25 s |
+| `verif-hub-complet-c` | le hub complet avec le vrai caster : contrats, relais, serveur MCP, arrêts | non comptés | 2 min 20 s |
+
+Non vu par ces bancs : les fuites de mémoire du rover et de `gnss-vrs`, qui s'arrêtent sur SIGTERM sans finir leur
+programme ; `gnss-vrs` y est de plus construit sans ASan.
+
+Ne sont plus comparés : les octets, réponses, tables et journaux d'une pile avec ceux d'une pile Rust. Les relevés
+restent écrits (`build/verif-*/releve-c.json`), pour lire deux passages l'un contre l'autre. `verif-hub-complet`
+garde sa comparaison au hub Rust figé, à lancer à la main : ses 47 écarts sont ceux du hub, à traiter avec la
+référence du banc (« À faire », point 2).
+
+L'état de l'horloge est donné à la Station par le banc (`ST_HORLOGE_ETAT`, prévu par elle pour ses
+essais) : le résultat ne dépend plus du serveur de temps de la machine, et le cas « heure pas sûre »
+a ses propres contrôles.
+
+**La vraie Station C** n'est plus dans ce dépôt : `scripts/station-c23.sh` la construit depuis le
+dépôt public `rtkc-station`, à une version figée (`STATION_REV`, à relever quand une nouvelle version
+de la Station sort). `essai-appairage-station` et `verif-station-chaine-c` jouent la version 1.0.0-rc.2
+et la version en préparation. Celle-ci refuse une adresse `http://` (`422 hub_address_invalid`) : il lui faut
+l'adresse et le port du service HTTPS des Stations. Elle ne montre plus de code à recopier : l'opérateur accepte
+d'un clic et la Station suit sa demande seule. Chaque banc reconnaît la démarche à la réponse de la Station
+(`make essai-appairage-attente` et `make essai-roles-station`, dans `make check`). Pour essayer une autre
+version : `STATION_REV=<commit complet>`. `make -C c/rtkc-hub essai-appairage-station` rejoue avec elle l'appairage et
+la première diffusion ; une tâche à part de `c23-preuves.yml` le fait chaque semaine, sans programme Rust.
+`make essai-cibles-flux` (dans `make check`, et dans `tiers.yml` à chaque PR qui touche un flux, un script
+ou un Makefile) vérifie que chaque cible demandée par un flux existe, et que chaque banc des chaînes part sans attendre
+le succès des autres.
 
 ## Étapes passées (ce à quoi renvoient les commentaires du dépôt)
 

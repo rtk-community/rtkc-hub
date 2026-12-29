@@ -34,10 +34,8 @@ Rust). Salle blanche respectée : ni `caster/` ni `c_port/caster/` lus.
      `station_core::localcaster::parse_request`) ;
   4. les **essais du hub Rust** : `crates/hub` en dépendance d'essai
      (`tests/liaison_station.rs`, le vrai client de la Station contre le hub).
-- **Le binaire Rust de la Station sert encore d'oracle hors de la Station** : les preuves des chaînes
-  complètes du hub C (`make -C c/rtkc-hub verif-station-autonome`, `verif-station-chaine`,
-  `verif-chaine-corrections` ; tâche « Chaînes complètes » de `c23-preuves.yml`) lancent la
-  Station Rust du côté Rust de la comparaison.
+- **Le binaire Rust de la Station ne sert plus d'oracle au hub** depuis le 29/12/2026 : les preuves des chaînes
+  complètes (`verif-station-autonome-c`, `verif-station-chaine-c`, `verif-chaine-corrections-c`) sont tout en C.
 - **La Station C lit à la construction des fichiers qui sont dans `crates/station-core`** :
   l'ancienne interface (`src/ui/`, 16 fichiers, embarqués par `gen_ui.py`) et `Cargo.lock` (pour
   `bibliotheques.json`). Ce ne sont pas du Rust ; ils restent où ils sont jusqu'à l'étape 3.
@@ -112,7 +110,6 @@ Rust). Salle blanche respectée : ni `caster/` ni `c_port/caster/` lus.
 | `c_port/oracle-rover` | dépendance Cargo `station-core` (`backoff`) | même condition : l'oracle du rover C prend le backoff du rover Rust quand il l'aura |
 | `fuzz/` (Rust) | dépendance Cargo `station-core`, cible `localcaster_request` | **bloque l'étape 3** : retirer la cible demande une décision (la cible C `fz_chaines` couvre `st_lcaster.c`) |
 | `crates/hub` (essais) | dépendance d'essai `station-core`, `tests/liaison_station.rs` (environ 2 400 lignes) | **bloque l'étape 3** tant que le hub Rust existe ; sort avec le hub Rust (chantier du hub) ou devient un essai hub C ↔ Station C |
-| `c/rtkc-hub` : `verif-station-autonome`, `verif-station-chaine`, `verif-chaine-corrections` | `STATION_RUST` : la Station Rust du côté Rust de la comparaison | preuves de parité : résultat gardé dans l'instantané ; chantier du hub |
 | `c/rtkc-hub/tools/verif_cadre.py`, `banc_nuit.py` | lisent `crates/station-core/src/pairing.rs`, `hub.rs` | chantier du hub ; à réécrire contre la Station C |
 | `scripts/test-station-*.cjs`, `scripts/i18n-extract.mjs`, `tools/antennes_igs.py`, `scripts/capacite/charge.py` | lisent `crates/station-core/src/ui` | nouvel emplacement de l'interface (étape 3) |
 | `scripts/station-essai.sh`, `scripts/pannes/p09-mise-a-jour-coupee.sh`, `scripts/e2e.sh`, `scripts/test-signed-manual-update.sh` | `cargo build -p rtkc-station` | programme C (étape 3) |
@@ -317,20 +314,17 @@ contient pas d'octet nul : la parité `sc_lcaster` (6 000 cas) reste à 0 écart
 
 ### Essais du hub qui lancent la Station
 
-Variante « Station C seule » de `make -C c/rtkc-hub` (la variante Rust reste tant que la
-crate existe) :
+Cibles de `make -C c/rtkc-hub`, tout en C depuis le 29/12/2026 (tâche « Chaînes complètes » de
+`c23-preuves.yml`) :
 
-| Cible | Ce qui change |
+| Cible | Ce qu'elle joue |
 | --- | --- |
-| `verif-station-autonome-c` | la Station C des deux côtés (deux passages comparés) |
-| `verif-station-chaine-c` | la Station C dans la pile Rust aussi (hub et rover Rust inchangés) |
-| `verif-chaine-corrections-c` | la Station C dans la pile Rust aussi (gnss-vrs et rover Rust inchangés) |
+| `verif-station-autonome-c` | la Station sans hub, deux passages comparés |
+| `verif-station-chaine-c` | la Station et le rover avec le hub |
+| `verif-chaine-corrections-c` | quatre récepteurs, la Station, `gnss-vrs` et le rover |
 
-Option `--station-c-seule` des trois pilotes (`--station-rust` n'est alors plus demandé) ; les trois
-cibles sont aussi dans la tâche « Chaînes complètes » de `c23-preuves.yml`. `verif_station.py`
-suit maintenant les écarts voulus « tout pro » (T1, T3, T6, T7 : vérifiés sur chaque Station C, puis
-ramenés à la valeur du Rust pour comparer le reste quand un seul côté est la Station C) et masque
-les durées regroupées sous `phases_ms` (fermeture des fichiers horaires), mesurées à l'horloge.
+`verif_station.py` vérifie les écarts voulus « tout pro » (T1, T3, T6, T7) sur chaque passage et masque les durées
+regroupées sous `phases_ms` (fermeture des fichiers horaires), mesurées à l'horloge.
 
 ## Étape 4 : bancs figés, oracles, chaînes complètes
 
