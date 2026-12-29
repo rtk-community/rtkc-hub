@@ -3,7 +3,7 @@
 /*
  * Interrupteur du VBS, PROPRE AU HUB C (le hub Rust répond 404) : le VBS s'allume et s'éteint d'un
  * clic dans Vigie (Réseau › VBS), sans toucher au serveur. Avant, il fallait écrire VBS_ENABLE=1 et
- * COMPOSE_PROFILES=vbs dans .env puis redémarrer.
+ * ajouter un profil Docker dans .env puis redémarrer.
  *
  *   GET /api/v1/vbs/settings  personnel : réglage, origine, valeur de départ (VBS_ENABLE), marqueur
  *   PUT /api/v1/vbs/settings  administrateur : {enabled}

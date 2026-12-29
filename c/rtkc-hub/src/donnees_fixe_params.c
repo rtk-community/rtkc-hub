@@ -12,6 +12,17 @@
 
 #include "mh_common.h"
 
+/* Compte IA : borne de l'histogramme des distances au-dessus de la valeur demandée ; la réponse ne dit ainsi rien
+ * de plus fin que cet histogramme. */
+static double borne(double km)
+{
+	static const double BORNES[] = {5, 10, 20, 35, 50};
+	for (size_t i = 0; i < sizeof BORNES / sizeof BORNES[0]; i++)
+		if (km <= BORNES[i])
+			return BORNES[i];
+	return MH_FIXE_KM_MAX;
+}
+
 int mh_fixe_params_lire(mh_ctx *c, mh_fixe_params *p)
 {
 	memset(p, 0, sizeof *p);
@@ -31,7 +42,7 @@ int mh_fixe_params_lire(mh_ctx *c, mh_fixe_params *p)
 		}
 		if (q[1].present) {
 			p->a_km = true;
-			p->max_km = q[1].f;
+			p->max_km = c->agent ? borne(q[1].f) : q[1].f;
 		}
 		p->actif = p->a_heures || p->a_km;
 	}

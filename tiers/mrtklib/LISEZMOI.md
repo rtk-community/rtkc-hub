@@ -7,13 +7,13 @@ Version : voir [`ORIGINE`](ORIGINE). Licence : [`LICENCE.md`](LICENCE.md).
 
 - outil d'essai, compilé seul ici (`mrtk post`, `mrtk convert`) et comparé à RTKLIB-EX ;
 - bibliothèque liée dans `vbsd`, le moteur du VBS, par sa propre recette
-  (`deploy/docker/vbsd.Dockerfile`). `tiers/tiers.sh verifier` refuse deux commits différents : les
+  (`deploy/vbsd/Dockerfile`). `tiers/tiers.sh verifier` refuse deux commits différents : les
   deux changent dans la même PR.
 
 Le hub ne l'appelle pas et n'y est pas lié. Sa liste des moteurs n'en porte que le nom et la version
 prévue (`c/rtkc-hub/src/moteurs.c`), jamais montrés dans Vigie.
 
-**L'employer.** Rien à installer sur le système. Il faut `git`, `cc` et `cmake`.
+**L'employer.** Il faut `git`, `cc`, `cmake` et, depuis la v0.7.21, zlib (`zlib1g-dev`).
 
 ```bash
 tiers/tiers.sh compiler mrtklib     # télécharge, vérifie, compile dans tiers/build/mrtklib

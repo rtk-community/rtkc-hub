@@ -29,8 +29,8 @@ par les vôtres. Aucun mot de passe n'y figure.
 
 | Guide | Ce que c'est |
 | --- | --- |
-| [Installer le VBS (station virtuelle)](installer-vbs.md) | une base virtuelle calculée près de chaque rover ; le moteur de calcul, extérieur, se construit avec la recette fournie |
-| [Installer Open-Meteo](installer-open-meteo.md) | pression, température et humidité près des bases, par le service en ligne ou un serveur local |
+| [Installer le VBS (station virtuelle)](installer-vbs.md) | une base virtuelle calculée près de chaque rover ; le moteur de calcul, extérieur, s'installe avec le hub, éteint, et s'allume d'un clic |
+| [Open-Meteo, la météo du hub](installer-open-meteo.md) | pression, température et humidité près des bases : inclus, éteint d'origine, s'allume d'un clic |
 
 ## Installer une Station
 

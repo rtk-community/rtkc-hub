@@ -156,6 +156,8 @@ if [ -n "$SANS_OPTION" ] && [ -n "$(git_depot . for-each-ref --points-at=HEAD 'r
       remettre_fichiers
       maj_annulee
       echo "Rien n'a été changé. Pour le dernier code, pas encore publié : sudo ./deploy/update.sh main"
+      . deploy/serveur-meteo.sh; meteo_installer timeout
+      . deploy/vbsd/installer.sh; vbs_installer timeout
       systeme_en_attente
       exit 0
     fi
@@ -217,6 +219,8 @@ if [ -n "$VERSION" ]; then
     echo "La version $VERSION est déjà installée, ou ce hub est plus récent : rien n'a été changé."
     maj_annulee
     rm -f "$AVANT" # copie faite pour rien
+    . deploy/serveur-meteo.sh; meteo_installer borne
+    . deploy/vbsd/installer.sh; vbs_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -232,6 +236,8 @@ else
     echo "Pour reconstruire quand même : sudo ./deploy/update.sh --reconstruire"
     maj_finie
     rm -f "$AVANT" # copie faite pour rien
+    . deploy/serveur-meteo.sh; meteo_installer borne
+    . deploy/vbsd/installer.sh; vbs_installer borne
     systeme_en_attente
     SUIVI_ETAT=deja_a_jour
     exit 0
@@ -367,6 +373,8 @@ appliquer_scripts_montes
 maj_finie
 suivi etape=verification
 attendre_hub
+. deploy/serveur-meteo.sh; meteo_installer borne || true # un arrêt demandé ici ne défait pas la mise à jour
+. deploy/vbsd/installer.sh; vbs_installer borne || true
 # La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.
 docker image prune -f >/dev/null || true
 docker compose ps || true

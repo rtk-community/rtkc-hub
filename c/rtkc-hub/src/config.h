@@ -56,6 +56,7 @@ typedef struct {
 	char *anthropic_api_url;
 	double ai_price_in_eur_per_mtok;
 	double ai_price_out_eur_per_mtok;
+	bool ai_prix_poses; /* AI_PRICE_*_EUR_PER_MTOK vraiment donnés, pas les valeurs de repli */
 	char *smtp_url; /* peut contenir un mot de passe : jamais journalisé */
 	char *smtp_from;
 	int64_t retention_days;
@@ -89,6 +90,7 @@ typedef struct {
 	char *vbs_mountpoint;
 	char *vbs_config_dir;
 	char *vbsd_bin;
+	char *vbsd_etat; /* chemin dans le dossier où le lanceur de vbsd dit son état */
 	char *vbs_frame;
 	int64_t vbs_live_after_s;
 	double vbs_coverage_step_km;

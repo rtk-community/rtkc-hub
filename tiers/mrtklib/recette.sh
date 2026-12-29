@@ -4,7 +4,7 @@
 #
 # Recette de MRTKLIB seule (outil d'essai) : ce qui lui est propre. Le téléchargement et la
 # vérification sont communs à tous les logiciels (tiers/tiers.sh, qui appelle ce fichier). La version
-# est dans ORIGINE. La bibliothèque liée à vbsd est construite par deploy/docker/vbsd.Dockerfile.
+# est dans ORIGINE. La bibliothèque liée à vbsd est construite par deploy/vbsd/Dockerfile.
 #
 #   recette.sh                             télécharge, vérifie et compile la version épinglée
 #   recette.sh selection SOURCE            fichiers gardés de la source, un par ligne
@@ -17,7 +17,7 @@ case "${1:-}" in
 "") exec "$(dirname "$0")/../tiers.sh" compiler mrtklib ;;
 selection)
 	cd "$2"
-	for c in src include apps cmake conf tests/utest tests/fuzz tests/cmake packaging/wasm \
+	for c in src include apps cmake conf tests/utest tests/fuzz tests/cmake tests/consumer packaging/wasm \
 		docs/getting-started/browser.md \
 		CMakeLists.txt CMakePresets.json LICENSE README.md CHANGELOG.md; do
 		[ ! -e "$c" ] || find "$c" -type f

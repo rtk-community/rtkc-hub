@@ -159,21 +159,24 @@ par ce contrôle.
 
 | Composant | Où il est récupéré et compilé | Origine | Version et commit | Licence | Avis à conserver |
 |---|---|---|---|---|---|
-| MRTKLIB, bibliothèque `libmrtklib.a` (cible CMake `mrtklib`), liée statiquement à `vbsd` | `deploy/docker/vbsd.Dockerfile` (image du service `vbsd`, `docker-compose.yml`, profil `vbs`) | H. Shiono et le projet MRTKLIB, https://github.com/h-shiono/MRTKLIB | **v0.7.20**, commit `49b28df4a7d2019eadb3ba56ee4dd2750612a2f1` (étiquette `v0.7.20`, correspondance relevée le 15/12/2026 sur le dépôt d'origine) | BSD-2-Clause pour MRTKLIB ; licence de tomlc99, rangé dans MRTKLIB (`src/core/tomlc99/`), **à relever** sur son fichier `LICENSE` | texte ci-dessous, conservé dans l'image sous `/usr/share/doc/vbsd/LICENSE.mrtklib` ; fichier `LICENSE` de tomlc99, copié par la recette sous `/usr/share/doc/vbsd/LICENSE.tomlc99` (la construction échoue s'il manque) |
-| vbsd (millipede-vbs-service), programme `vbs-engine/tools/vbsd`, moteur du VBS | `deploy/docker/vbsd.Dockerfile` (même image) | Philippe Bourcier, https://github.com/philippebourcier/millipede-vbs-service | commit `081071364d6a9316c9919f8f0cae96cf8ee5a2e7` (aucune étiquette relevée ; la veille suit la tête du dépôt) | BSD-3-Clause, relevée sur le fichier `LICENSE` du dépôt au commit épinglé (« BSD 3-Clause License », Copyright (c) 2026, Philippe Bourcier ; SHA-256 du fichier `99bdb138ebb1713a1958aae28c7a07615a5e601b9b528157741e8e63fe275bdc`) ; son texte n'est pas recopié ici | fichier `LICENSE` de la source, copié par la recette dans l'image sous `/usr/share/doc/vbsd/LICENSE` (la construction échoue s'il manque) |
+| MRTKLIB, bibliothèque `libmrtklib.a` (cible CMake `mrtklib`), liée statiquement à `vbsd` | `deploy/vbsd/Dockerfile` (image du service `vbsd`, `docker-compose.yml`, profil `vbs-moteur`, construite à l'installation sauf `HUB_VBS=off`) | H. Shiono et le projet MRTKLIB, https://github.com/h-shiono/MRTKLIB | **v0.7.21**, commit `e71ec9f3f24af38b9817aa965d4efd93d9138c6a` (étiquette `v0.7.21`, correspondance relevée le 29/12/2026 sur le dépôt d'origine) | BSD-2-Clause pour MRTKLIB ; licence de tomlc99, rangé dans MRTKLIB (`src/core/tomlc99/`), **à relever** sur son fichier `LICENSE` | texte ci-dessous, conservé dans l'image sous `/usr/share/doc/vbsd/LICENSE.mrtklib` ; fichier `LICENSE` de tomlc99, copié par la recette sous `/usr/share/doc/vbsd/LICENSE.tomlc99` (la construction échoue s'il manque) |
+| vbsd (millipede-vbs-service), programme `vbs-engine/tools/vbsd`, moteur du VBS | `deploy/vbsd/Dockerfile` (même image) | Philippe Bourcier, https://github.com/philippebourcier/millipede-vbs-service | commit `081071364d6a9316c9919f8f0cae96cf8ee5a2e7` (aucune étiquette relevée ; la veille suit la tête du dépôt) | BSD-3-Clause, relevée sur le fichier `LICENSE` du dépôt au commit épinglé (« BSD 3-Clause License », Copyright (c) 2026, Philippe Bourcier ; SHA-256 du fichier `99bdb138ebb1713a1958aae28c7a07615a5e601b9b528157741e8e63fe275bdc`) ; son texte n'est pas recopié ici | fichier `LICENSE` de la source, copié par la recette dans l'image sous `/usr/share/doc/vbsd/LICENSE` (la construction échoue s'il manque) |
 | Ginan, programme `pea` (corrections SSR régionales, facultatif) | `deploy/ginan/Dockerfile` (image construite par l'utilisateur, surtout pour arm64). Sur x86_64, `docker-compose.yml` prend l'image officielle `gnssanalysis/ginan`, que nous ne construisons pas | Geoscience Australia, https://github.com/GeoscienceAustralia/ginan | **v4.1.4**, commit `5033996b279a4b128b70df9ecc6544cf0600248c` (étiquette `v4.1.4`, relevée le 29/12/2026 ; la construction refuse un autre commit) | Apache-2.0, lue dans `LICENSE.md` au commit épinglé (SHA-256 `6ccdcc2ecc3df2f6566e367818aeafeaad328b72f3bb668d291abf264abccab7`) ; composants d'autres projets dans ses sources : voir « À inventorier » | « Copyright 2020 Geoscience Australia » ; la recette ne copie pas encore ce fichier dans l'image finale : à ajouter |
 | Pilote C++ de MongoDB, bibliothèques `mongocxx` et `bsoncxx`, liées à `pea` dans la même image | `deploy/ginan/Dockerfile` | MongoDB, https://github.com/mongodb/mongo-cxx-driver | **r3.10.1**, commit `feb0ae8a4f8d8ccab0ca7a80a5e95d39590911df` (étiquette `r3.10.1`, relevée le 29/12/2026 ; la construction refuse un autre commit) | Apache-2.0, lue dans `LICENSE` au commit épinglé (SHA-256 `cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14`) | `LICENSE` et `THIRD-PARTY-NOTICES` de la source : même remarque |
 
-À nous, sous AGPL-3.0 : la recette `deploy/docker/vbsd.Dockerfile` et le lanceur du conteneur (`deploy/vbsd/`). La recette n'applique aucun correctif à `vbsd` ni à MRTKLIB. Les licences BSD à deux et à trois clauses permettent de distribuer un binaire avec un logiciel sous AGPL-3.0, à condition de garder leurs avis : l'image garde ceux de `vbsd` et de MRTKLIB.
+À nous, sous AGPL-3.0 : la recette, le lanceur du conteneur et l'installation du moteur, réunis dans `deploy/vbsd/` ; aucune source du moteur n'y est. La recette n'applique aucun correctif à `vbsd` ni à MRTKLIB. Les licences BSD à deux et à trois clauses permettent de distribuer un binaire avec un logiciel sous AGPL-3.0, à condition de garder leurs avis : l'image garde ceux de `vbsd` et de MRTKLIB.
 
-MRTKLIB range dans ses sources un composant d'un autre projet, tomlc99 (`src/core/tomlc99/` : `toml.c`, `toml.h` et un fichier `LICENSE` propre, SHA-256 `65208711da5db7c659d3739062ea6ab9ab1322409e095fafa3b7de87d44ddcec` au manifeste `tiers/mrtklib/MANIFESTE.sha256`). L'avis de MRTKLIB recopié ci-dessous ne le cite pas. La recette garde ce fichier dans l'image sous `/usr/share/doc/vbsd/LICENSE.tomlc99`. Sa licence, relevée sur ce fichier (même SHA-256 que le manifeste), est la licence MIT (« MIT License », Copyright (c) CK Tan, https://github.com/cktan/tomlc99) ; son texte n'est pas recopié ici. **À confirmer** : le fait que la cible `mrtklib` compile bien `toml.c` dans la bibliothèque liée à `vbsd`.
+MRTKLIB range dans ses sources un composant d'un autre projet, tomlc99 (`src/core/tomlc99/` : `toml.c`, `toml.h` et un fichier `LICENSE` propre, SHA-256 `65208711da5db7c659d3739062ea6ab9ab1322409e095fafa3b7de87d44ddcec` au manifeste `tiers/mrtklib/MANIFESTE.sha256`). L'avis de MRTKLIB recopié ci-dessous ne le cite pas. La recette garde ce fichier dans l'image sous `/usr/share/doc/vbsd/LICENSE.tomlc99`. Sa licence, relevée sur ce fichier (même SHA-256 que le manifeste), est la licence MIT (« MIT License », Copyright (c) CK Tan, https://github.com/cktan/tomlc99) ; son texte n'est pas recopié ici. Relevé le 29/12/2026 sur la v0.7.21 : la cible `mrtklib` compile bien `toml.c` dans `libmrtklib.a`, mais le programme `vbsd` n'en contient aucune fonction ; le fichier de licence reste gardé dans l'image.
 
-La recette et la version épinglée dans `tiers/mrtklib/ORIGINE` emploient la **même version** de MRTKLIB (v0.7.20 ; `tiers/tiers.sh verifier` refuse un écart avec `vbsd`). Le fichier `LICENSE` est identique aux commits de v0.7.19 et de v0.7.20 (SHA-256
+Depuis la v0.7.21, MRTKLIB demande la bibliothèque zlib (Jean-loup Gailly et Mark Adler, licence zlib). La recette prend les paquets Debian `zlib1g-dev` et `zlib1g`, sans les modifier ; `vbsd` lui est lié dynamiquement, et l'avis de licence est celui du paquet (`/usr/share/doc/zlib1g/copyright`).
+
+La recette et la version épinglée dans `tiers/mrtklib/ORIGINE` emploient la **même version** de MRTKLIB (v0.7.21 ; `tiers/tiers.sh verifier` refuse un écart avec `vbsd`). Le fichier `LICENSE` est identique aux commits de v0.7.19, de v0.7.20 et de v0.7.21 (SHA-256
 `90ec2bfa1dc636d8656028e932c44933b8178cfd5b8963af3259fa9b989b7d19`).
 
 ### Avis de licence de MRTKLIB (à conserver)
 
-Texte exact du fichier `LICENSE` de MRTKLIB aux commits `49b28df4a7d2019eadb3ba56ee4dd2750612a2f1`,
+Texte exact du fichier `LICENSE` de MRTKLIB aux commits `e71ec9f3f24af38b9817aa965d4efd93d9138c6a`,
+`49b28df4a7d2019eadb3ba56ee4dd2750612a2f1`,
 `84fca367d749946c5cf83b8fc8eda0e65e4e5827` et `f4d5a02c2ed954f5f90d5ddb94b9ec4cac5fc12c`. La licence demande de le garder avec la source et de
 le reproduire avec tout binaire distribué (par exemple l'image `vbsd`).
 
@@ -228,6 +231,21 @@ license.
 ses fichiers ANTEX peuvent être redistribués (pages ANTCAL, avertissement et politique ANTCAL lus ce
 jour-là) : le fichier est sorti du dépôt (il reste dans l'historique), se télécharge à la source, et les essais lisent `tests/donnees/antenne-fictive.atx`,
 fichier à nous aux valeurs inventées.
+
+### Programmes publiés par d'autres, lancés à côté du hub sans être modifiés
+
+Leur code n'est ni dans ce dépôt, ni recopié, ni compilé par nous : Docker télécharge l'image publiée.
+
+- Open-Meteo 1.9.0, https://github.com/open-meteo/open-meteo : service `open-meteo` de `docker-compose.yml` (serveur météo
+  inclus, météo éteinte d'origine), image `ghcr.io/open-meteo/open-meteo` épinglée par empreinte
+  (`sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da`), **AGPL-3.0**. Données lues par ce
+  serveur : **CC BY 4.0**, mention « Weather data by Open-Meteo.com » affichée avec les valeurs.
+- Modèle météo `ecmwf_ifs025` du Centre européen pour les prévisions météorologiques à moyen terme (**ECMWF**,
+  https://www.ecmwf.int/), lu par ce serveur : **CC BY 4.0** et conditions d'usage de l'ECMWF
+  (https://apps.ecmwf.int/datasets/licences/general/, lues le 27/12/2026). « Based on data and products of the European
+  Centre for Medium-Range Weather Forecasts (ECMWF) », affiché avec les valeurs et rendu par l'API. **Données modifiées** :
+  converties par Open-Meteo ; la pression ramenée à l'altitude de l'antenne par le hub est signalée comme telle. L'ECMWF ne
+  garantit pas ces données et n'est pas responsable de leur usage.
 
 ### À inventorier
 

@@ -41,6 +41,7 @@ PAS_PRET = 'fichiers de vbsd non encore générés'
 FAUX_VBSD = r'''#!/bin/sh
 ici=$(dirname "$0")
 printf '%s\n' "$*" >> "$ici/appels"
+env | cut -d= -f1 | sort > "$ici/noms"
 echo "tile H0100C0200 staid 1234 centre 45.10000 6.10000 h 52.3 m"
 echo "R2 SERVE: homogeneous UM980 at 18.4 km (2 + 1 backup) (nearest base 9.1 km)"
 exit 0
@@ -53,8 +54,10 @@ def verifier(cond, quoi, detail=''):
         print('ÉCHEC', quoi, detail)
 
 
-def jouer(binaire, base_url, racine):
-    socle.psql(base_url, 'postgres', 'CREATE DATABASE essai_vbsd')
+def jouer(binaire, base_url, racine, a_part):
+    print('=== état', 'dans VBS_ETAT_DIR' if a_part else 'à côté du programme')
+    base = 'essai_vbsd_a_part' if a_part else 'essai_vbsd'
+    socle.psql(base_url, 'postgres', 'CREATE DATABASE ' + base)
     outils = racine / 'outils'
     outils.mkdir(parents=True)
     faux = outils / 'vbsd'
@@ -67,7 +70,15 @@ def jouer(binaire, base_url, racine):
         (conf / nom).write_text('{}\n')
     env = {'ADMIN_PASSWORD': ADMIN, 'VBS_ENABLE': '1', 'VBSD_BIN': str(faux), 'VBS_MOUNTPOINT': 'VBS',
            'VBS_CONFIG_DIR': str(conf)}
-    h = socle.Hub(binaire, base_url, 'essai_vbsd', racine / 'hub', env)
+    # Deuxième tour : l'état du lanceur dans un autre dossier que le programme, comme dans docker-compose.yml.
+    if a_part:
+        etat = racine / 'etat'
+        etat.mkdir()
+        env['VBS_ETAT_DIR'] = str(etat)
+        (outils / 'supervised').touch()  # à côté du programme : ne compte plus
+    else:
+        etat = outils
+    h = socle.Hub(binaire, base_url, base, racine / 'hub', env)
 
     def decide(jeton, chemin=R):
         appels.unlink(missing_ok=True)
@@ -76,7 +87,7 @@ def jouer(binaire, base_url, racine):
         return st, js, lignes
 
     def lien(cible):
-        a = outils / 'applied'
+        a = etat / 'applied'
         if a.is_symlink() or a.exists():
             a.unlink()
         if cible is not None:
@@ -97,9 +108,12 @@ def jouer(binaire, base_url, racine):
         st, js, l = decide(admin)
         verifier(st == 200 and js.get('tile') == 'H0100C0200' and js.get('served') is True,
                  'décision rendue', f'{st} {js}')
+        noms = set((outils / 'noms').read_text().split())
+        verifier('PATH' in noms and noms <= {'PATH', 'TZ', 'PWD', 'OLDPWD', 'SHLVL', '_'},
+                 'vbsd reçoit un environnement réduit', f'{sorted(noms)}')
         attendu = f'--cache {conf}/base_cache.json --coords {conf}/coordinates.json --tiles hex --decide 45.100000 6.100000'
         verifier(l == [attendu], 'fichiers de VBS_CONFIG_DIR, sans --require-inside-hull', f'{l}')
-        zs = outils / 'zones-en-service.txt'
+        zs = etat / 'zones-en-service.txt'
         zs.write_text('zone alpes hex 100 box 44 5 46 8\n')
         st, js, l = decide(admin)
         verifier(st == 200 and l == [f'--cache {conf}/base_cache.json --coords {conf}/coordinates.json --tiles hex '
@@ -108,7 +122,7 @@ def jouer(binaire, base_url, racine):
 
         print('== 2. lien applied')
         ref = 'ref-' + '0123456789abcdef' * 4
-        gen = outils / ref
+        gen = etat / ref
         gen.mkdir()
         for nom in ('base_cache.json', 'coordinates.json'):
             (gen / nom).write_text('{}\n')
@@ -149,11 +163,11 @@ def jouer(binaire, base_url, racine):
 
         print('== 3. superviseur sans génération appliquée')
         lien(None)
-        (outils / 'supervised').write_text('')
+        (etat / 'supervised').write_text('')
         st, js, l = decide(admin)
         verifier(st != 200 and PAS_PRET in str(js) and not l,
                  'supervised sans applied : refus (pas de repli sur VBS_CONFIG_DIR), vbsd pas lancé', f'{st} {js} {l}')
-        (outils / 'supervised').unlink()
+        (etat / 'supervised').unlink()
         st, js, l = decide(admin)
         verifier(st == 200 and len(l) == 1 and f'{conf}/base_cache.json' in l[0], 'marque retirée : de nouveau servi',
                  f'{st} {l}')
@@ -172,7 +186,8 @@ def main():
     racine = Path(tempfile.mkdtemp(prefix='essai-vbs-decide-'))
     os.chmod(racine, 0o755)
     try:
-        jouer(Path(args.c).resolve(), base_url, racine)
+        jouer(Path(args.c).resolve(), base_url, racine / 'cote', False)
+        jouer(Path(args.c).resolve(), base_url, racine / 'part', True)
     finally:
         if ECHECS:
             print('dossier de travail gardé :', racine)

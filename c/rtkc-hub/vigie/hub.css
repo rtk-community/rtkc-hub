@@ -560,6 +560,13 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
   background:var(--p2)!important;color:var(--ink2)!important;border-color:var(--line)!important}
 /* Comptes et droits : colonnes remplies de haut en bas ; droits lisibles sans couper un mot. */
 .app.pages-hub .pile{display:flex;flex-direction:column;gap:inherit;min-width:0}
+/* Assistant IA éteint : à droite « Ce qui part » et la limite, à gauche « Votre IA » puis « Ce qui est gardé ». */
+.app.pages-hub .ia-deux{display:grid;gap:inherit;grid-template-columns:minmax(0,1fr);align-items:start;min-width:0}
+@container (min-width:900px){
+  .app.pages-hub .ia-deux{grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:auto 1fr}
+  .app.pages-hub .ia-deux>.c5{grid-column:8/span 5;grid-row:1/span 2}
+  .app.pages-hub .ia-deux>.c7{grid-column:1/span 7}
+}
 .app.pages-hub .main .personnes-comptes :is(th,td){white-space:normal;overflow-wrap:break-word}
 .app.pages-hub .main .droits-roles table{min-width:0}
 .app.pages-hub .main .droits-roles :is(th,td):first-child{position:sticky;left:0;z-index:1;min-width:11em;max-width:none;overflow:visible;white-space:normal;overflow-wrap:normal;word-break:normal;background:var(--p)}

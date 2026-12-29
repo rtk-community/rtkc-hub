@@ -43,7 +43,8 @@ essai(async ({page, bloc, api, ouvrir}) => {
     {mountpoint:'MES', lat:48, lon:7, distance_km:0.1, ppp_m:0.016, neighbours_m:0.09},
     {mountpoint:'LOIN', lat:48, lon:7, distance_km:6, reason:'position reçue à plus de 5 km de la position déclarée'}
   ];
-  suivi.in_service = ['PRETE'];
+  suivi.in_service = ['CONTROLER','PRETE'];
+  suivi.near_pending = ['CONTROLER'];
   suivi.rover_access = false;
   suivi.requests[2].wait = true;
   suivi.requests.push({name:'Reprise', id:'s5', state:'done', created_base:false, decided_how:null, decided_by:'reconnexion'});
@@ -58,6 +59,8 @@ essai(async ({page, bloc, api, ouvrir}) => {
   for (const mot of ['hub.local:8443','Adresse locale','Position non contrôlée','Accord déjà donné',
                     'PPP','Voisines','plus de 5 km','Suspendre']) assert.ok(textePage.includes(mot),mot);
   assert.equal(await annuler.count(),1);
+  assert.equal(await bloc.getByText('Pas encore dans NEAR : position à contrôler.').count(),1);
+  assert.equal(await bloc.getByRole('link',{name:'Contrôler',exact:true}).getAttribute('href'),'base.html?mp=CONTROLER');
   assert.equal(await bloc.getByRole('link',{name:'L’activer',exact:true}).getAttribute('href'),'compte.html');
   assert.equal(await bloc.getByRole('link',{name:'La rendre facultative',exact:true}).getAttribute('href'),'caster.html#acces');
   assert.equal(await bloc.locator('[data-pa-code]').count(),0);

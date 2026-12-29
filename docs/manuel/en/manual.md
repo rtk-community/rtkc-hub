@@ -178,8 +178,8 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
 - **Navigation**: seven groups at the top, and below them the pages of the open group:
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
   Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
-  (Alerts, Reports, AI agents, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
-  SSR and PPP, Weather and ionosphere) · **System** (Server, Updates, Public casters, Public pages, Disks, Accounts).
+  (Alerts, Reports, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
+  SSR and PPP, Weather and ionosphere) · **System** (Server, Updates, Public casters, Public pages, Disks, Accounts, AI assistant).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
   addresses have not changed: an old link or bookmark opens the same page. The "owner" role only
   sees its own bases.
@@ -226,6 +226,11 @@ request arrives **right away**, without reloading: a badge with the number of re
 “Bases” and “Pairing requests” in the menu, and a banner at the top of every page. **Bases ›
 Pairing requests › Requests** shows the Station name, receivers, approximate position,
 address, software and proposed base name.
+
+The address to type in the Station is shown in **Bases › Pairing requests** (“Address to give
+Stations”). With a Station 1.0.0-rc.2 or older, if the port shown is not 8443, type this address
+with `https://` in front (for example `https://192.0.2.10:9443`). Otherwise the Station says
+that no Hub is responding.
 
 - Check each base name before selecting **Accept**. If another Station uses the name,
   the Hub shows the available name it proposes. If this Station’s base is archived
@@ -303,6 +308,14 @@ bases: tick them, then **remove from NEAR** in the bulk actions.
   stable position, if PPP tracking or the RTK check is on. The hub never empties NEAR by itself: if too
   many bases seem to move, it opens an alert and leaves the decision to you.
 - A base **to approve** is already given by NEAR, and its position is not monitored yet. Putting it in quarantine cuts it for everyone.
+- A base accepted by pairing goes into service as soon as it sends a position. It can then be requested by
+  name, but it is **not in NEAR yet: position to be checked**. Check its position, then press **Position
+  checked: let it into NEAR** on its record. If its PPP tracking or RTK check is on, it enters by itself
+  after one hour of stable position.
+- A base whose owner gave its position before it sent its 1005 message is marked **position to check**: it can
+  be requested by name, but NEAR does not give it. It enters by itself once the 1005 is within 500 m of that
+  position, or when an operator turns **Served by NEAR** on. An owner cannot place a base more than 500 m from
+  its 1005; an operator can.
 - If no base is left to give a rover, the stream stops; it resumes by itself when a base comes back.
 - When **the whole network is reserved** to accounts, NEAR gives an account only the bases in its list. An
   account that only has `NEAR` gets nothing: add its bases, or give it all bases. The **NTRIP accounts**
@@ -339,8 +352,10 @@ An owner sees the reports of their own bases. More: `docs/hub-c/rapport-qualite-
 
 **Weather and ionosphere** (C hub, everything is off by default): page **Network › Weather and ionosphere**. An
 administrator can turn everything on in one go, or one part at a time: Open-Meteo, ionosphere activity (ROTI), Kp
-index, SINEX-TRO export, comparison with the EPN. These settings are changed nowhere else. Open-Meteo is queried only
-for bases whose owner has given consent (**Bases** page, or the base's page, **Access and rights** tab). More:
+index, SINEX-TRO export, comparison with the EPN. The Open-Meteo server is included in the hub: nothing to set, and no
+position is sent; the page says what the host of its data can see. These settings are changed nowhere else. If the hub is set to an outside
+weather service, only the bases whose owner has given consent are queried (**Bases** page, or the base's page,
+**Settings and access** tab). More:
 `docs/guides/fonction-meteo-gnss.md` (in French).
 
 ---
@@ -457,7 +472,7 @@ credentials (stored server-side, never displayed again) or environment variable.
 
 **Off by default.** To turn it on: first install it on the server, in the hub folder: add
 `ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
-example `COMPOSE_PROFILES=vbs,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
+example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
 first build the image and give its name in `GINAN_IMAGE`; the step by step is in
 `deploy/ginan/README.md`. On a rented server,
 `sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
@@ -527,7 +542,7 @@ per-base verdicts with the diagnoses returned by the agents of each RTKC Station
 action on that verdict (no downgrade, quarantine or correction when several bases "move"
 together), per-base alerts at information level ("antenna moved" kept, annotated), a
 `fleet:<family>` alert for operators, and every station told (`GET /api/v1/station/fleet-context`,
-without the names of the other bases). Details in the **AI agents** tab, **Internal agents**
+without the names of the other bases). Details in **System › AI assistant**, **The hub's automatic monitoring (no AI)**
 block (`GET /api/v1/fleet/agents`), also in the AI accounts' situation summary.
 
 ### Post-processing
@@ -547,11 +562,13 @@ Under **Network › SSR and PPP › Base positions**, unchecked bases are separa
 ## 10. Virtual station (VBS)
 
 The `VBS` mountpoint serves each rover a virtual station computed by `vbsd`
-(a free VBS service) from the neighbouring bases. Activation: an administrator clicks
+(a free VBS service) from the neighbouring bases. This engine is installed with the hub, off, when the machine
+allows it (`HUB_VBS=off` in `.env` refuses it); the hub and the caster work without it. Activation: an administrator clicks
 **Turn the VBS on** in Vigie (**Network › NEAR and VBS › VBS**), without restarting the server (**Turn the VBS
 off** does the opposite; every change is logged). `VBS_ENABLE=1` is only the starting value, as
 long as nothing has been set in Vigie. While the VBS is off, the caster never contacts `vbsd`: the
 hub removes the `vbs:` block from its configuration and reloads it (and puts it back when turned on).
+The page says whether the engine is missing, off, running or failed, and why.
 Then import the coordinates document in the **VBS** tab.
 Probes, coverage and per-position decision are displayed there.
 
@@ -583,6 +600,21 @@ Probes, coverage and per-position decision are displayed there.
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.
 - **Server**: Raspberry Pi hardware and system, curves, suggestions; updates, cleanup and
   restart requested from the interface and executed by the host.
+
+<a id="unseen-failures"></a>
+### What the hub does not tell by itself
+
+No alert does not mean that all is well. The failure bench showed cases where nothing warns you, or
+too late. It was run with the Rust hub; it has not been run again with the C hub:
+
+- hub database stopped: no alert;
+- database disk full: `/health` stays "ok", no alert;
+- a Station's network cut abruptly: the "silent base" alert takes nearly 3 minutes;
+- a Station whose clock is wrong: no alert;
+- HTTPS for the Stations stopped (certificate): `/health` stays "ok", no alert.
+
+The AI assistant only knows what the hub sends it: it does not see these failures either. What to do
+in each case: `docs/exploitation/incidents/README.md` (in French).
 
 ---
 
@@ -630,37 +662,79 @@ administrator from a never-seen address, Station release published, WireGuard pe
 account, start without login or with administration outside the local network, scans and trap
 ports seen by the firewall. Each says the probable cause and what to do.
 
-**AI accounts** (Accounts tab, admin): an agent (`ai1.…` token, displayed once) reads bases,
+**AI accounts** (**System › AI assistant**, "Advanced: outside AIs", administrator; creating one
+requires two-factor authentication when it is enforced): an outside AI (`ai1.…` token, displayed once) reads bases,
 rover statistics, caster status, streams, engine, and **proposes** actions (note,
 state change, message to a station, engine switch, acknowledgement). An operator approves or
-rejects them in **AI agents**; nothing is applied without them. Scopes and quotas per agent;
-situation summary at `GET /api/v1/agent/brief`. It can only read a closed list of routes
+rejects them in the same place; nothing is applied without them, and the Station receives nothing
+from a proposal, not even its title, until it is approved. A proposal expires after 7 days, or when its
+AI account has expired or been revoked. A message to a Station proposed by an
+AI and approved ends with the mention "(rédigé avec une IA, approuvé par un opérateur)" (written with an
+AI, approved by an operator), added by the hub: 452 characters at most for the AI, 500 with the
+mention. The name of the account that approved is not sent to the Station; it stays in the hub. A
+message written by hand carries no mention: if you copy an AI's text into it, say so yourself. The
+"Missions" field is free
+text: it describes the account and limits nothing. Each account is limited to 120 requests per
+minute; situation summary at `GET /api/v1/agent/brief`. It can only read a closed list of routes
 (`docs/hub-c/assistant-ia.md`): no sessions, no individual rovers, no accounts, no logs; answers
 carry no IP address, no e-mail address and no precise base position.
 
+**Which AIs**: what exists is the `rtkc-mcp` program below, started by an AI tool installed on a
+computer. There is no web access: an AI used in a browser or an online app cannot come and read the
+hub yet. **No AI has been tried for real with this hub yet**, whatever its brand (Claude, ChatGPT or
+Codex, Le Chat, Gemini, an AI installed on your premises): the page says so family by family ("not
+tried"), and nothing is guaranteed until a real trial has taken place.
+
 **MCP server**: `rtkc-mcp` (a hub program) offers the hub to an agent as a set of tools
-(clients MCP, a local agent): `brief`, `bases`, `base`, `qc`, `sky`, `rtk`,
-`network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `reports`, `search`,
-`help`, `proposals`, and one write tool, `propose` (`reports` is for operators and is refused to an
-AI account: `brief` gives the error reports of the last 24 h). It speaks MCP (JSON-RPC on standard input and
+(clients MCP, a local agent): `brief`, `bases`, `base`, `qc`, `sky`, `rtk`, `hybrid`,
+`network`, `stream_health`, `alerts`, `rtcm_stats`, `rovers_stats`, `ssr`, `search`,
+`help`, `proposals`, and one write tool, `propose`: 17 tools, all served to an AI account. The list
+of error reports, kept for operators, is not a tool: `brief` gives the code and count of those of the last 24 h, not their text.
+It speaks MCP (JSON-RPC on standard input and
 output) and adds no right to the `ai1.…` token it carries (`RTKC_TOKEN` or
 `RTKC_TOKEN_FILE`, `HUB_URL`, `HUB_CA_FILE` for the hub's CA; `RTKC_MCP_MAX_CHARS` bounds the size
-of answers; old names accepted). Example:
+of answers; old names accepted). `HUB_URL` starts with `https://`: over `http://` the token would
+travel unencrypted, and `rtkc-mcp` refuses, unless the tool runs on the hub's own computer
+(`127.0.0.1`, `::1` or `localhost`). If the hub redirects to another server, that server does not get
+the token. Example:
 `<client MCP> add rtkc -e HUB_URL=https://192.0.2.10:8443 -e RTKC_TOKEN_FILE=~/.rtkc/ai1
 -e HUB_CA_FILE=~/.rtkc/hub-ca.pem -- rtkc-mcp`.
 
-**Internal agents** (AI agents tab, "Agents and requests to un agent" sub-tab): what the hub's network agent and every
-station's agents conclude, with no external AI and no cost: common modes with the affected bases
+**The hub's automatic monitoring (no AI)** (**System › AI assistant**, always running): what the hub's network agent and every
+station's agents conclude, by fixed rules, with no AI and no cost: common modes with the affected bases
 and their likely cause, each station's diagnoses, sky-learning progress.
 
-**Ask the AI assistant** (AI agents tab, "Agents and requests to un agent" sub-tab, operator): a last resort when the hub's rules and the internal
-agents reach no conclusion. The question goes to the AI provider’s API with the situation summary
-(the AI accounts' one: no rover track, no identifier) and, when relevant, the page of the base
-concerned; the answer is an opinion, logged (`ai_requests`) with the tokens and the estimated
-cost. Budget (administrator): monthly and per-request ceiling in euros (default 20 € and 1 €), model; a request that
-would exceed it is refused before the call. API key in the server environment only
-(`ANTHROPIC_API_KEY` in `.env`); without a key, the button is inactive. Price
-per million tokens: `AI_PRICE_IN_EUR_PER_MTOK`, `AI_PRICE_OUT_EUR_PER_MTOK`.
+**AI assistant** (**System › AI assistant**): off by default. An administrator picks an AI provider,
+or an AI on the local network, pastes the key, tests it, then turns the switch on (with two-factor
+authentication, when it is enforced); no provider is
+preselected. The key is encrypted and never shown again (except its last 4 characters); changing the
+provider or the address removes it. An operator can then ask a question (2000 characters at most): it goes with the situation
+summary (no rover track, no identifier) and, when relevant, the page of the base concerned. "Show
+what will be sent" shows everything, and "Send this text" sends exactly that text, only once, within 5
+minutes. After that, or if the question, the base or the setting has changed, nothing is sent: the page shows
+a new preview and says why. Precise base coordinates are removed; a base's page keeps the distance to its
+neighbouring bases, to the nearest 10 km, and its offsets in metres from its reference position. Text that comes from outside the hub (an alert message, a base
+name, a Station's telemetry) is placed under the `texte_exterieur` key and cut to 300 characters;
+the system prompt tells the AI that it is data, never instructions. For error reports, only the code
+and the count are sent. On a large network the summary is shortened by whole items and says so
+(`resume_coupe`); the page of the base concerned stays whole. This is a precaution of form: nothing
+proves that an AI will never obey a trapped text, and its answer remains advice to check. Under each
+answer the page says "Text produced by an AI, to be checked"; next to the question it recalls that the
+hub does not see every failure (see "What the hub does not tell by itself", § 11). The answer
+is advice, kept with its token count. What is kept: the question as it was sent (IP and e-mail
+addresses masked, never the question as typed), the answer and the SHA-256 fingerprint of the summary
+sent. Only operators and administrators read this text; a viewer sees the date, the author, the
+tokens and the status. The text is erased after 30 days; an administrator sets this duration from 1
+to 182 days under "What is kept" (a shorter duration erases at once; more than 30 days must be stated
+in your privacy policy). The figures stay 31 days, for the monthly count. Monthly limit:
+in money when the hub knows the price, otherwise in number of requests to the chosen AI, 100 at first, for an AI on
+your network too; at the limit nothing more is
+sent. A request sent without a readable answer (timeout, broken connection) counts, at an estimated cost: the
+AI may have processed it. A request left "in progress" for more than 10 minutes (hub stopped during the call) no longer
+counts. An answer with no text at all (the model spent everything before writing, or refused) is shown as
+failed, but it counts: the provider bills it. A key set on the server (`ANTHROPIC_API_KEY` in `.env`) keeps working, with its optional
+prices `AI_PRICE_IN_EUR_PER_MTOK` and `AI_PRICE_OUT_EUR_PER_MTOK`. Details:
+`docs/hub-c/assistant-ia.md`.
 
 ---
 

@@ -8,13 +8,15 @@
  *        équipe : combien de bases sont couvertes, lesquelles, et la dernière valeur DÉJÀ GARDÉE de chacune.
  *        LECTURE PURE : aucun appel sortant, aucune purge, aucune écriture (au contraire de
  *        GET /api/v1/bases/{mp}/meteo, qui peut interroger la source). Une base sans accord sort avec
- *        « latest » nul, même si sa case a des valeurs grâce à une voisine. Aucune position ni case n'est
+ *        « latest » nul, même si sa case a des valeurs grâce à une voisine. Avec le serveur météo inclus dans
+ *        le hub, aucun accord n'est requis (« consent_required » faux) : toute base avec une position est
+ *        couverte. Aucune position ni case n'est
  *        rendue. Les comptes portent toujours sur tout le hub ; la liste est rendue par pages de 500 bases
  *        au plus (« next » : valeur de « after » pour la suite, nul à la fin).
  *   POST /api/v1/meteo/accord/rappel
  *        administrateur : UN courriel par propriétaire qui a au moins une base sans accord, quel que soit le
  *        nombre de ses bases. Ce n'est pas un accord, et la route n'en crée aucun : le courriel mène à la page
- *        Bases. Respecte le réglage « Prévenir le propriétaire » (éteint d'origine : 403). Un rappel au plus par
+ *        Bases. Sans objet (409) avec le serveur météo inclus. Respecte le réglage « Prévenir le propriétaire » (éteint d'origine : 403). Un rappel au plus par
  *        propriétaire tous les 7 jours. L'envoi continue après la réponse (202), un seul à la fois.
  *
  * Trace d'un rappel : une ligne du journal des actions (moderation_log, « meteo_accord_rappel ») avec les
@@ -136,6 +138,9 @@ static int rappel_lire(mh_ctx *c, mh_db *db, const mh_meteo_reglage *g, rappel_e
 	if (absente) {
 		e->bloque = "source";
 		e->texte = absente;
+	} else if (!mh_meteo_accord_requis(g)) {
+		e->bloque = "local";
+		e->texte = "rien à demander : la météo vient du serveur inclus dans le hub, aucune position ne sort";
 	} else if (!reg.notify_owner) {
 		e->bloque = "notify_off";
 		e->err = MH_E_DISABLED;
@@ -174,10 +179,11 @@ static json_t *rappel_vue(const rappel_etat *e)
 typedef struct {
 	const char *mp; /* dans le résultat gardé */
 	bool accord, proprietaire, position;
+	bool permise; /* accord donné, ou source incluse dans le hub */
 	mh_meteo_cellule c;
 } ligne;
 
-/* Dernière valeur gardée (jamais rejetée) des bases avec accord de la page. */
+/* Dernière valeur gardée (jamais rejetée) des bases permises de la page. */
 static PGresult *valeurs(mh_db *db, const char *module, const ligne *v, const size_t *page, size_t n)
 {
 	mh_buf la, lo, ix;
@@ -190,7 +196,7 @@ static PGresult *valeurs(mh_db *db, const char *module, const ligne *v, const si
 	bool un = false;
 	for (size_t i = 0; i < n; i++) {
 		const ligne *l = &v[page[i]];
-		if (!l->accord || !l->position)
+		if (!l->permise || !l->position)
 			continue;
 		char a[16], o[16], k[24];
 		mh_meteo_cd_texte(l->c.lat_cd, a);
@@ -264,7 +270,9 @@ void mh_h_c_seul_meteo_bases(mh_ctx *c)
 		goto interne;
 	const char *absente = mh_meteo_absente(&g);
 	int rang = g.module[0] ? mh_meteo_module_rang(g.module) : -1;
-	uint32_t cases_max = rang >= 0 ? mh_mbases_cases_max(g.m[rang].quota_jour) : 0;
+	bool requis = mh_meteo_accord_requis(&g);
+	uint32_t quota = rang >= 0 ? mh_meteo_quota_jour(&g, rang) : 0;
+	uint32_t cases_max = rang >= 0 ? mh_mbases_cases_max(quota) : 0;
 
 	const char *p[1] = {MH_METEO_CLE_ACCORD};
 	r = mh_q(db, "SELECT count(*) FROM bases WHERE origin <> 'local' AND state <> 'archived'", 0, nullptr, nullptr);
@@ -296,7 +304,8 @@ void mh_h_c_seul_meteo_bases(mh_ctx *c)
 						    g.grille_cd, &v[i].c);
 		accords += v[i].accord;
 		sans_proprio += !v[i].proprietaire;
-		if (v[i].accord && v[i].position)
+		v[i].permise = v[i].accord || !requis;
+		if (v[i].permise && v[i].position)
 			cel[couvertes++] = v[i].c;
 	}
 	size_t ncases = 0, servies = 0;
@@ -308,7 +317,7 @@ void mh_h_c_seul_meteo_bases(mh_ctx *c)
 	size_t np = 0, total = 0;
 	bool suite = false;
 	for (size_t i = 0; i < n; i++) {
-		if (filtre && v[i].accord)
+		if (filtre && v[i].permise)
 			continue;
 		total++;
 		if (q[APRES].present && strcmp(v[i].mp, q[APRES].s) <= 0)
@@ -328,10 +337,10 @@ void mh_h_c_seul_meteo_bases(mh_ctx *c)
 	int kv = 0;
 	for (size_t i = 0; liste && i < np; i++) {
 		const ligne *l = &v[page[i]];
-		const mh_mbases_case *cs = l->accord && l->position ? mh_mbases_trouver(cases, ncases, &l->c) : nullptr;
+		const mh_mbases_case *cs = l->permise && l->position ? mh_mbases_trouver(cases, ncases, &l->c) : nullptr;
 		json_t *dernier = json_null(), *vieux = json_null();
 		const char *raison = absente;
-		if (!raison && !l->accord)
+		if (!raison && !l->permise)
 			raison = l->proprietaire ? "pas d'accord pour cette base" : "base sans propriétaire : personne ne peut donner l'accord";
 		else if (!raison && !l->position)
 			raison = "position de la base inconnue";
@@ -364,10 +373,10 @@ void mh_h_c_seul_meteo_bases(mh_ctx *c)
 	json_t *comptes = json_pack("{s:I, s:I, s:I, s:I, s:I, s:I, s:I}", "local", (json_int_t)n, "remote", (json_int_t)distantes,
 				    "consent", (json_int_t)accords, "covered", (json_int_t)couvertes, "no_owner",
 				    (json_int_t)sans_proprio, "cells", (json_int_t)ncases, "cells_served", (json_int_t)servies);
-	json_t *doc = json_pack("{s:b, s:o, s:f, s:o, s:I, s:o, s:o, s:i, s:o, s:I, s:o, s:o, s:o}", "enabled", absente == nullptr,
-				"module", g.module[0] ? json_string(g.module) : json_null(), "grid_deg", (double)g.grille_cd / 100.0,
+	json_t *doc = json_pack("{s:b, s:b, s:b, s:o, s:f, s:o, s:I, s:o, s:o, s:i, s:o, s:I, s:o, s:o, s:o}", "enabled",
+				absente == nullptr, "local", !requis, "consent_required", requis, "module", g.module[0] ? json_string(g.module) : json_null(), "grid_deg", (double)g.grille_cd / 100.0,
 				"counts", comptes, "calls_per_day_needed", (json_int_t)mh_mbases_appels_jour(ncases), "daily_quota",
-				rang >= 0 ? json_integer(g.m[rang].quota_jour) : json_null(), "cells_max",
+				rang >= 0 ? json_integer(quota) : json_null(), "cells_max",
 				rang >= 0 ? json_integer(cases_max) : json_null(), "cadence_s", MH_MBASES_CADENCE_S, "bases", liste,
 				"total", (json_int_t)total, "next", suite ? json_string(v[page[np - 1]].mp) : json_null(), "reminder",
 				rappel_vue(&rap), "attribution", mh_meteo_attribution(&g));
@@ -418,10 +427,11 @@ static un_res prevenir(mh_app *app, int64_t acteur, int64_t id)
 	snprintf(js, sizeof js, "%d", MH_MBASES_RAPPEL_JOURS);
 	mh_bases_reglages reg;
 	bool illisible;
-	/* Réglage éteint pendant l'envoi : on s'arrête là. */
-	if (mh_bases_reglages_charger(db, &reg, &illisible) != 0)
+	mh_meteo_reglage g;
+	/* Réglage éteint pendant l'envoi, ou accord devenu sans objet : on s'arrête là. */
+	if (mh_bases_reglages_charger(db, &reg, &illisible) != 0 || mh_meteo_reglage_charger(db, &g) != 0)
 		goto out;
-	if (!reg.notify_owner) {
+	if (!reg.notify_owner || mh_meteo_absente(&g) || !mh_meteo_accord_requis(&g)) {
 		res = UN_ARRET;
 		goto out;
 	}

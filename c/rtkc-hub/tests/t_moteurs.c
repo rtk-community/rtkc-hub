@@ -135,7 +135,7 @@ static void contract(void)
 	assert(EQ(mh_engine_get(doc,"vbs"),"role","virtual_station"));
 	assert(EQ(mh_engine_get(doc,"ppp"),"role","precise_positioning"));
 	assert(EQ(mh_engine_get(doc,"ssr"),"role","state_space"));
-	assert(EQ(mh_engine_get(doc,"mrtklib"),"planned_version","v0.7.20"));
+	assert(EQ(mh_engine_get(doc,"mrtklib"),"planned_version","v0.7.21"));
 	assert(EQ(mh_engine_get(doc,"rtklib-ex"),"output","positions_and_checks"));
 	json_decref(doc);
 	data.preferences = mh_engine_preferences(nullptr);

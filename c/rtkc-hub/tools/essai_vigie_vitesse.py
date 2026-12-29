@@ -15,7 +15,7 @@ Même jeu de données que le banc (tools/base_vigie_vitesse.sql : 50 bases activ
      plafonnées ; la page Bases est aussi ouverte par un propriétaire de bases, qui lit en plus ses
      accords pour la météo (plafonds à part, « pages_proprietaire ») ; le suivi d'une mise à jour,
      relu toutes les 30 s, tombe sur une page ou une autre selon la vitesse de la machine : il est
-     compté à part, au plus une fois par 30 s de parcours ;
+     compté à part, requête et octets, au plus une fois par 30 s de parcours ;
   2. réponses JSON de l'API compressées (gzip) quand le client l'accepte, identiques une fois
      décompressées à une réponse sans gzip prise juste avant ou juste après (certaines valeurs
      suivent l'horloge), et telles quelles sinon ;
@@ -47,8 +47,9 @@ RACINE = ICI.parent.parent
 ADMIN = 'MotDePasseAdminFactice-0001'
 DB = 'essai_vigie_vitesse'
 PLAFONDS = ICI / 'tests' / 'vigie-vitesse' / 'plafonds.json'
-# Relue toutes les 30 s par l'administrateur, quelle que soit la page ouverte : comptée à part.
-SUIVI, SUIVI_S = '/api/v1/host/update-progress', 30
+# Relue toutes les 30 s par l'administrateur, quelle que soit la page ouverte : comptée à part, en
+# nombre et en octets (368 octets mesurés).
+SUIVI, SUIVI_S, SUIVI_OCTETS = '/api/v1/host/update-progress', 30, 400
 ECHECS = []
 
 
@@ -138,10 +139,12 @@ def pages(port, racine, compte='admin', cle='pages'):
         if cle != 'pages' and p == 'bases.html':
             verifier(any(x['url'] == '/api/v1/meteo/accord/mes-bases' and x['statut'] == 200 for x in c['detail']),
                      f'{compte}, {p} : ses accords pour la météo sont lus (sans quoi ce cas ne serait pas mesuré)')
-        n = sum(x['url'] == SUIVI for x in c['detail'])
-        suivis, requetes = suivis + n, c['requetes'] - n
+        lus = [x['octets'] for x in c['detail'] if x['url'] == SUIVI]
+        suivis, requetes, octets = suivis + len(lus), c['requetes'] - len(lus), c['octets'] - sum(lus)
+        if lus:
+            verifier(max(lus) <= SUIVI_OCTETS, f'{compte}, {p} : suivi de mise à jour, {max(lus)} octets (plafond {SUIVI_OCTETS})')
         verifier(requetes <= pl['requetes'], f'{compte}, {p} : {requetes} requêtes au serveur (plafond {pl["requetes"]})')
-        verifier(c['octets'] <= pl['octets'], f'{compte}, {p} : {c["octets"]} octets reçus (plafond {pl["octets"]})')
+        verifier(octets <= pl['octets'], f'{compte}, {p} : {octets} octets reçus (plafond {pl["octets"]})')
     permis = int(duree // SUIVI_S) + 1 if compte == 'admin' else 0
     verifier(suivis <= permis, f'{compte} : suivi de mise à jour lu {suivis} fois en {duree:.0f} s (au plus {permis})')
     verifier(vus == set(plafonds), f'{compte} : toutes les pages parcourues ({len(vus)} sur {len(plafonds)})')

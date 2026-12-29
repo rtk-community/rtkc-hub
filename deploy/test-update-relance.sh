@@ -12,6 +12,8 @@
 #   5. avec « --version », la relance garde l'option : la version demandée est installée, pas la tête de main ;
 #   4. une version C qui ne change pas update.sh ne provoque aucune relance ;
 #   6. les mises à jour du système en attente sont signalées, jamais installées ;
+#   8. serveur météo inclus : lancé à part, après le hub ; dépôt d'images en panne, refus (HUB_METEO=off) ou machine
+#      qui ne convient pas, la mise à jour réussit quand même ;
 #   7. sans option : dernière version publiée si le code en place est une version publiée, sinon la branche.
 # Aucun réseau, aucun conteneur.
 set -euo pipefail
@@ -45,6 +47,15 @@ case "$*" in
   "compose ps -q backoffice"|"compose ps -q caster") echo id-hub ;;
   *State.Health*id-hub) echo healthy ;;
   "compose build") [ ! -e "$ESSAI_APPELS.ratee" ] || exit 1 ;;
+  "compose --profile meteo-inclus config --services") printf 'db\nopen-meteo\n'; sleep 0.1; printf 'caster\nbackoffice\n' ;; # liste écrite en deux fois
+  "compose --profile meteo-inclus config --images open-meteo") echo ghcr.io/open-meteo/open-meteo:1.9.0 ;;
+  "image inspect"*open-meteo*) [ ! -e "$ESSAI_APPELS.sans-meteo" ] || exit 1 ;;
+  "compose --profile meteo-inclus pull -q open-meteo") [ ! -e "$ESSAI_APPELS.ghcr-panne" ] || exit 1; rm -f "$ESSAI_APPELS.sans-meteo" ;;
+  "compose --profile meteo-inclus ps -aq open-meteo") echo id-meteo ;;
+  "compose --profile vbs-moteur config --services") [ ! -e "$ESSAI_APPELS.vbs" ] || echo vbsd ;;
+  "image inspect"*rtkc-hub/vbsd:local) cat "$ESSAI_APPELS.vbsd" 2>/dev/null || exit 1 ;;
+  "compose --profile vbs-moteur build -q vbsd") [ ! -e "$ESSAI_APPELS.vbs-panne" ] || exit 1; echo "$VBS_RECETTE" > "$ESSAI_APPELS.vbsd" ;;
+  *RestartCount*id-meteo) if [ -e "$ESSAI_APPELS.boucle" ]; then echo 3; else echo 0; fi ;;
 esac
 exit 0
 EOF
@@ -54,6 +65,10 @@ printf '#!/bin/sh\nexit 1\n' > "$t/bin/systemd-inhibit" # l'essai ne retient pas
 printf '#!/bin/sh\necho 127.0.0.1\n' > "$t/bin/hostname"
 # Deux paquets du système en attente, et un redémarrage demandé : signalés, rien d'installé.
 printf '#!/bin/sh\necho "apt-get $*" >> "$ESSAI_APPELS"\nprintf "Inst a (2 x)\\nInst b (2 x)\\n"\n' > "$t/bin/apt-get"
+# Machine d'essai : x86-64 avec AVX2 et 4 Go, quelle que soit la vraie.
+printf '#!/bin/sh\nif [ "$1" = -m ]; then cat "$METEO_MACHINE"; else exec /usr/bin/uname "$@"; fi\n' > "$t/bin/uname"
+export METEO_MACHINE="$t/machine" METEO_CPUINFO="$t/cpuinfo" METEO_MEMINFO="$t/meminfo" METEO_PAUSE=0
+echo x86_64 > "$METEO_MACHINE"; echo 'flags : sse avx avx2 bmi1' > "$METEO_CPUINFO"; echo 'MemTotal: 4000000 kB' > "$METEO_MEMINFO"
 export RTKC_REDEMARRAGE="$t/reboot-required"; touch "$RTKC_REDEMARRAGE"
 # Lancé sous root (CI, conteneur), update.sh poserait des unités systemd : l'essai se dit non-root.
 printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n' > "$t/bin/id"
@@ -63,8 +78,9 @@ export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTE
 
 # Version A : update.sh et ce qu'il appelle, tels que dans ce dépôt.
 git init -q -b main "$t/a"
-mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host"
-cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine/deploy/adresse-stations.py" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
+mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host" "$t/a/deploy/vbsd"
+cp "$racine"/deploy/vbsd/{Dockerfile,entrypoint.sh,journal.sh,supervision.sh,installer.sh} "$t/a/deploy/vbsd/"
+cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine/deploy/adresse-stations.py" "$racine/deploy/serveur-meteo.sh" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
 cp "$racine/deploy/host/write-host-report.py" "$t/a/deploy/host/"
 cp "$racine/deploy/caster/preparer-conf.sh" "$racine"/deploy/caster/caster*.yaml "$t/a/deploy/caster/"
 printf 'data/\nbackups/\n.env\n' > "$t/a/.gitignore"
@@ -207,6 +223,58 @@ for d in s sd c; do
 done
 nouveau x v9.3.0; maj x
 verifier '[ "$code" = 0 ] && sur x main' "7. étiquette jamais publiée (absente de la liste) : la branche est suivie, comme avant"
+
+# 8. Serveur météo inclus. « m » suit main. « M » : les appels faits avec le profil du serveur météo.
+suivant() { echo "$1" > "$t/b/NOTES"; git -C "$t/b" commit -qam "$1"; git -C "$t/b" push -q origin main; }
+rang() { grep -nx "$1" "$t/appels" | head -1 | cut -d: -f1; }
+M='docker compose --profile meteo-inclus'
+pris() { grep -qx "$M pull -q open-meteo" "$t/appels"; }
+lance() { grep -qx "$M up -d --no-deps open-meteo" "$t/appels"; }
+suivant meteo-1; touch "$t/appels.sans-meteo"; maj m
+verifier '[ "$code" = 0 ] && sur m main && pris && lance && [ "$(rang "docker compose up -d --remove-orphans")" -lt "$(rang "$M pull -q open-meteo")" ]' "8. image météo absente : le hub démarre d'abord, le serveur météo est pris et lancé ensuite"
+verifier 'grep -q "La météo reste éteinte tant qu" "$t/sortie"' "8. ... la sortie dit que la météo reste éteinte"
+suivant meteo-2; touch "$t/appels.sans-meteo" "$t/appels.ghcr-panne"; maj m
+verifier '[ "$code" = 0 ] && sur m main && grep -qx "docker compose up -d --remove-orphans" "$t/appels" && ! lance' "8. dépôt d'images en panne : le hub démarre, le serveur météo n'est pas lancé (code $code)"
+verifier 'grep -q "Le serveur météo n.a pas pu être installé, il sera réessayé" "$t/sortie" && ! git -C "$t/m" rev-parse -q --verify refs/rtkc/maj-avant' "8. ... c'est dit, et la mise à jour est finie et réussie"
+maj m
+verifier '[ "$code" = 0 ] && grep -q "Déjà à jour" "$t/sortie" && grep -q "il sera réessayé" "$t/sortie" && ! grep -q "compose .*up" "$t/appels"' "8. déjà à jour, dépôt toujours en panne : dit, rien n'est coupé"
+rm "$t/appels.ghcr-panne"; maj m
+verifier '[ "$code" = 0 ] && pris && lance && ! construit && ! grep -q "remove-orphans" "$t/appels"' "8. déjà à jour, dépôt revenu : le serveur météo seul est installé, le hub n'est pas touché"
+maj m
+verifier '[ "$code" = 0 ] && ! pris' "8. image en place : plus rien n'est téléchargé"
+# Refus : ni téléchargement ni lancement, à une mise à jour comme « déjà à jour », image présente ou non.
+echo 'HUB_METEO=off   # pas de météo' >> "$t/m/.env"; touch "$t/appels.sans-meteo"
+for suite in meteo-3 ""; do
+  [ -z "$suite" ] || suivant "$suite"; maj m
+  verifier '[ "$code" = 0 ] && sur m main && ! pris && ! lance && grep -qx "$M rm -sf open-meteo" "$t/appels" && grep -q "HUB_METEO=off" "$t/sortie"' "8. HUB_METEO=off (${suite:-déjà à jour}) : jamais téléchargé ni relancé, retiré s'il était là"
+done
+# Machines où il ne peut pas marcher, ou n'a pas été essayé : pas lancé d'office ; HUB_METEO=on l'essaie.
+sed -i '/^HUB_METEO=/d' "$t/m/.env"
+essai_machine() { # fichier, contenu, motif attendu, nom
+  motif=$3; cp "$1" "$t/garde"; echo "$2" > "$1"; maj m
+  verifier '[ "$code" = 0 ] && ! pris && ! lance && grep -q "$motif" "$t/sortie" && grep -q "HUB_METEO=on" "$t/sortie"' "8. $4 : pas lancé d'office, et c'est dit"
+  cp "$t/garde" "$1"
+}
+essai_machine "$METEO_MACHINE" aarch64 "pas encore été essayé" "Raspberry Pi (aarch64)"
+verifier 'grep -qx "$M rm -sf open-meteo" "$t/appels"' "8. ... et retiré s'il tournait encore (HUB_METEO=on, puis remis à vide)"
+essai_machine "$METEO_CPUINFO" 'flags : sse sse2 avx' "AVX2" "processeur sans AVX2"
+essai_machine "$METEO_MEMINFO" 'MemTotal: 1000000 kB' "mémoire" "1 Go de mémoire"
+echo HUB_METEO=on >> "$t/m/.env"; echo aarch64 > "$METEO_MACHINE"; maj m
+verifier '[ "$code" = 0 ] && pris && lance' "8. HUB_METEO=on : essayé quand même"
+echo x86_64 > "$METEO_MACHINE"; touch "$t/appels.boucle"; maj m
+verifier '[ "$code" = 0 ] && lance && grep -qx "$M rm -sf open-meteo" "$t/appels" && grep -q "retiré" "$t/sortie"' "8. serveur météo qui s'arrête dès son lancement : retiré, au lieu d'être relancé sans fin"
+rm "$t/appels.boucle"; echo 'HUB_METEO=peut-être' >> "$t/m/.env"; maj m
+verifier '[ "$code" = 0 ] && ! pris && ! lance && grep -q "pas compris" "$t/sortie"' "8. HUB_METEO illisible : rien n'est lancé, et c'est dit"
+sed -i '/^HUB_METEO=/d' "$t/m/.env"; printf 'OPEN_METEO_MEMORY=1g\nCOMPOSE_PROFILES=vbs,meteo\n' >> "$t/m/.env"; maj m
+verifier '[ "$code" = 0 ] && grep -q "OPEN_METEO_… et le profil « meteo » n.ont plus d.effet" "$t/sortie"' "8. anciennes lignes OPEN_METEO_… et profil « meteo » : signalés comme sans effet"
+
+# 9. Moteur du VBS : ancien COMPOSE_PROFILES=vbs dans .env (ajouté ci-dessus), construit à part après le hub.
+V='docker compose --profile vbs-moteur'
+touch "$t/appels.vbs" "$t/appels.vbs-panne"; suivant vbs-1; VBS_PAUSE=0 maj m
+verifier '[ "$code" = 0 ] && sur m main && [ "$(rang "docker compose up -d --remove-orphans")" -lt "$(rang "$V build -q vbsd")" ]' "9. moteur du VBS impossible à construire : le hub est à jour d'abord, code 0 ($code)"
+verifier 'grep -q "Le moteur du VBS n.a pas pu être installé" "$t/sortie" && grep -q "n.a plus d.effet et peut être retiré" "$t/sortie"' "9. ... c'est dit, et l'ancien profil aussi"
+rm "$t/appels.vbs-panne"; VBS_PAUSE=0 maj m
+verifier '[ "$code" = 0 ] && ! construit && grep -qx "$V build -q vbsd" "$t/appels" && grep -qx "$V up -d --no-deps vbsd" "$t/appels"' "9. déjà à jour : le moteur seul est réessayé, puis lancé"
 
 if [ "$echecs" -ne 0 ]; then
   echo "--- sortie de la dernière mise à jour ---"

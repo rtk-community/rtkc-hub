@@ -50,7 +50,7 @@ essais.
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
 | **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental ; éteint d'origine, à allumer base par base |
 | **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental, éteint d'origine ; le moteur Ginan lui-même n'est lancé par aucun essai du dépôt (un faux émetteur tient sa place) |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › NEAR et VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; la recette `deploy/docker/vbsd.Dockerfile` le télécharge et le compile à la demande (service Compose sous le profil `vbs`). Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › NEAR et VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; le dossier `deploy/vbsd/` contient sa recette et son lanceur, sans ses sources : il est téléchargé et compilé à l'installation quand la machine le permet, sauf `HUB_VBS=off`. Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
 | **Base la plus proche** (`NEAR`) : un rover qui envoie sa position reçoit le flux d'une base du réseau, choisie par le caster | `caster` | en service, publié d'origine dans la table des sources ; le choix entre plusieurs bases et le changement de base quand le rover se déplace ne sont essayés qu'à la demande |
 
 Les fonctions nouvelles arrivent éteintes par défaut, à trois exceptions près : le mode
@@ -62,7 +62,12 @@ et le relais du caster est éteint d'origine.
 Cela ne veut pas dire « aucune sortie vers l'extérieur ». D'origine, quand un compte ouvre une
 carte, le hub télécharge le fond de carte chez `tiles.openfreemap.org` ; cela se coupe dans Vigie
 (Système › Données). D'autres fonctions sortent quand on s'en sert ou qu'on les règle (par
-exemple les produits IGS et CODE d'un levé, Telegram, Open-Meteo). Le système de la machine va
+exemple les produits IGS et CODE d'un levé, Telegram). Le programme du serveur météo inclus est
+téléchargé chez `ghcr.io` à l'installation ; `HUB_METEO=off` le refuse : `sudo HUB_METEO=off ./deploy/install.sh`
+la première fois, dans `.env` ensuite. La météo est éteinte d'origine : une fois
+allumée dans Réseau › Météo et ionosphère, ce serveur lit ses données chez `openmeteo.s3.amazonaws.com` (Amazon, États-Unis),
+sans envoyer aucune position, et garde ensuite un contact avec lui jusqu'à son redémarrage, même météo éteinte. Le moteur du VBS,
+éteint d'origine lui aussi, est téléchargé chez `github.com` et compilé à l'installation ; `HUB_VBS=off` le refuse de la même façon. Le système de la machine va
 aussi chercher l'heure et ses mises à jour de sécurité. La liste complète des sorties n'est
 vérifiée par aucun essai.
 
@@ -158,15 +163,18 @@ et l'option `--vps`, ne sont rejoués par aucun essai automatique.
   jour de Debian en attente, sans les installer.
 - Essai sur un PC Windows avec Docker Desktop : `deploy/install.ps1` (pour essayer seulement).
 
-**Deux fonctions facultatives ont leur guide pas à pas**, à suivre une fois le hub installé :
+**La météo est incluse, éteinte d'origine** : un serveur Open-Meteo (pression, température et humidité près des bases)
+est installé à côté du hub et s'allume d'un clic dans Vigie. Il n'est pas lancé d'office sur un Raspberry Pi. Voir [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md). Il a été
+essayé avec le hub hors Docker ; son conteneur n'a pas encore été lancé pour de vrai.
+
+**La station virtuelle (VBS) aussi est éteinte d'origine** : son moteur est compilé sur le serveur en fin d'installation,
+une seule fois par version, sur une machine d'au moins 1,8 Go de mémoire. Un administrateur l'allume et l'éteint d'un
+clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off ./deploy/install.sh`.
+
+**Une fonction facultative a son guide pas à pas**, à suivre une fois le hub installé :
 
 - **VBS (station virtuelle)** : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md).
   Le moteur de calcul n'est pas dans ce dépôt : le guide dit quoi fournir et quoi régler.
-- **Open-Meteo** (pression, température et humidité près des bases, en ligne ou sur un serveur
-  local) : [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md).
-  Éteint d'origine. Il se règle dans Vigie, rubrique Réseau › Météo et ionosphère ; chaque
-  propriétaire donne son accord depuis la page Bases ou la fiche de sa base. Le serveur local n'a
-  jamais été lancé dans Docker.
 
 ## Documentation
 
@@ -175,7 +183,7 @@ et l'option `--vps`, ne sont rejoués par aucun essai automatique.
 | Manuel complet (hub, Station, API) | [`docs/manuel/fr/manuel.md`](docs/manuel/fr/manuel.md) ([en anglais](docs/manuel/en/manual.md)) |
 | Guide du propriétaire de base | [`docs/manuel/fr/guide-proprietaire.md`](docs/manuel/fr/guide-proprietaire.md) |
 | Installer le VBS (station virtuelle) | [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) |
-| Installer Open-Meteo (en ligne ou serveur local) | [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md) |
+| Météo du hub (Open-Meteo, inclus) | [`docs/guides/installer-open-meteo.md`](docs/guides/installer-open-meteo.md) |
 | Exploitation : sauvegardes, TLS, VPN, mises à jour | [`docs/exploitation.md`](docs/exploitation.md) |
 | Restauration sur une machine neuve (pas à pas ; durées mesurées avec l'ancien hub Rust, pas encore remesurées avec le hub C) | [`docs/exploitation/restauration.md`](docs/exploitation/restauration.md) |
 | Réglages sûrs par défaut | [`docs/exploitation/securite-par-defaut.md`](docs/exploitation/securite-par-defaut.md) |

@@ -214,6 +214,24 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
    - `c/rtkc-hub/VERSION`, seulement si le numéro change.
 2. **Vérifier que les essais sont verts** sur le commit de `main` qu'on va étiqueter (onglet
    « Actions »). Le flux de publication ne rejoue pas ces essais.
+   Jouer aussi, à la main, toute la chaîne avec la **Station publiée** : appairage, corrections
+   jusqu'au rover, mise à jour après accord, coupure et retour du hub. Le même essai passe chaque
+   dimanche (`c23-preuves.yml`), avec la Station construite depuis ses sources publiées ; ici, il juge le
+   programme que les utilisateurs installent. Ce programme vient de l'archive de la Station pour PC (`x86_64-unknown-linux-musl`),
+   signature vérifiée comme l'explique sa page de publication.
+
+   Il faut un PC sous Ubuntu 24.04 avec `git` et `make`. Le premier script installe le
+   reste : gcc-14, PostgreSQL 19, `python3-cryptography`, les bibliothèques, et le droit de créer un
+   réseau privé sans être administrateur. Il change donc les réglages du PC et arrête son service
+   PostgreSQL : à lancer sur un PC d'essai, jamais sur la machine d'un hub.
+
+   ```sh
+   .github/scripts/c23-preuves-outils.sh
+   make -C c_port BUILD=build-rover-asan build-rover-asan/rtkc-rover
+   make -C c/rtkc-hub verif-station-chaine-c STATION_C=/chemin/de/l/archive/rtkc-station
+   ```
+
+   La vérification dure un quart d'heure environ et n'utilise pas le réseau.
 3. **Faire un essai à blanc** : onglet « Actions » › « Publication » › « Run workflow », sur la
    branche `main`. L'archive est fabriquée et contrôlée sous le nom `X.Y.Z-essai`, rien n'est
    signé, rien n'est créé. Si une tâche échoue, corriger avant d'aller plus loin. Sur un PC, la
@@ -525,8 +543,8 @@ pas été essayé.
   `igs20.atx`, et la construction tire des images de registres publics. Les images de base des
   `Dockerfile` sont fixées par leur empreinte ; plusieurs images des fichiers `docker-compose`
   ne le sont pas (liste : `python3 -I tools/images_epinglees.py compose`), ni les paquets
-  installés dans les images. Le profil `vbs` télécharge le code de deux autres dépôts, à des
-  commits fixés. Voir [`docs/images-epinglees.md`](images-epinglees.md).
+  installés dans les images. Le moteur du VBS, sauf `HUB_VBS=off`, vient de
+  deux autres dépôts, à des commits fixés. Voir [`docs/images-epinglees.md`](images-epinglees.md).
 - **Il faut OpenSSL 3 sur la machine qui vérifie** : c'est la version de Debian 12 et 13 et
   d'Ubuntu 24.04. La vérification a été essayée avec OpenSSL 3.0.13 seulement. Sur un système
   plus ancien, le script s'arrête et le dit : vérifiez alors l'archive sur un autre ordinateur.

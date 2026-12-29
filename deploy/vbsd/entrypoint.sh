@@ -1,9 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Lanceur du conteneur vbsd (deploy/docker/vbsd.Dockerfile). Il suit la consigne du Hub avec
+# Lanceur du conteneur vbsd (deploy/vbsd/Dockerfile). Il suit la consigne du Hub avec
 # supervision.sh et journal.sh : il démarre le moteur quand le Hub le demande et que la paire de
 # fichiers de référence correspond à son manifeste, le fait recharger (SIGHUP) quand la génération
-# change, l'arrête au repos, et purge le journal à chaque passage, même au repos.
+# change, l'arrête au repos, et purge le journal à chaque passage, même au repos. Il relance un moteur
+# tombé ou qui ne répond plus, et dit au Hub ce qu'il en est dans moteur-etat.json, sans rien des rovers.
 #
 # Rien du moteur ne va sur la sortie du conteneur : ses lignes peuvent contenir la position des
 # rovers. Elles sont rangées dans un fichier par jour UTC tant qu'une durée est réglée, écartées
@@ -31,6 +32,8 @@ for l_v in "$PERIODE" "$REPRISE"; do
     '' | *[!0-9]* | 0* | ???*) echo "vbsd : VBS_PERIODE et VBS_REPRISE : entiers de 1 à 99" >&2; exit 2 ;;
   esac
 done
+# 0 : ne vérifie pas que le moteur répond.
+SONDE=${VBS_SONDE:-1}
 [ "$PERIODE" -le 30 ] || { echo "vbsd : VBS_PERIODE : 30 secondes au plus" >&2; exit 2; }
 
 # La sortie du conteneur, gardée pour les messages du lanceur : la bibliothèque écarte les deux
@@ -53,25 +56,64 @@ l_ecrivain=  # processus qui lit le tube
 l_mode=      # ecrire ou ecarter
 l_dit=       # dernier message répété, pour ne le dire qu'une fois
 l_fin=
+l_lance=$(date +%s)  # date Unix du départ du lanceur
+l_adresse=$(hostname -i 2>/dev/null | tr -cd '0-9a-f.: ' | cut -c1-100) || l_adresse=
+l_vu=          # le moteur a répondu depuis son démarrage
+l_muet=0       # sondes de suite sans réponse
+l_chutes=0     # arrêts non demandés depuis que le Hub demande le moteur
+l_code=null    # code de sortie du dernier
+l_cause=       # sa cause, un mot de la liste de l_tombe
+l_publie=      # dernier état écrit, et sa date
+l_publie_le=0
 
 dire_une_fois() {
   [ "$1" = "$l_dit" ] || { l_dit=$1; dire "$1"; }
 }
 
-# Copie du programme dans le volume partagé : le Hub y vérifie sa présence et s'en sert pour
-# l'outil de décision. Le moteur lancé ici reste celui de l'image.
-if cp -f -- "$MOTEUR" "$BIN_DIR/vbsd.tmp" 2>/dev/null && mv -f -- "$BIN_DIR/vbsd.tmp" "$BIN_DIR/vbsd"; then
-  :
-else
-  dire "programme non copié dans $BIN_DIR : le Hub le verra absent"
-fi
+# Le Hub ne prend plus de programme dans ce dossier : la copie laissée par une version d'avant est retirée.
+rm -f -- "$BIN_DIR/vbsd" "$BIN_DIR/vbsd.tmp" 2>/dev/null || :
+
+# l_publier CONSIGNE : écrit moteur-etat.json, lu par le Hub, à chaque changement et sinon toutes les 20 s.
+l_publier() {
+  if l_vivant; then
+    l_m=starting
+    [ -z "$l_vu" ] || l_m=running
+  elif [ "$1" != demande ]; then
+    l_m=stopped
+  elif [ "$l_chutes" -gt 0 ]; then
+    l_m=failed
+  else
+    l_m=waiting
+  fi
+  l_t=$(date +%s) || return 1
+  l_doc=$(printf '"order":"%s","engine":"%s","started_at":%s,"falls":%s,"exit_code":%s,"cause":"%s","version":"%s","mrtklib":"%s","address":"%s","launched_at":%s' \
+    "$1" "$l_m" "$l_depart" "$l_chutes" "$l_code" "$l_cause" "${VBSD_COMMIT:-}" "${MRTKLIB_COMMIT:-}" "$l_adresse" "$l_lance")
+  if [ "$l_doc" = "$l_publie" ] && [ $((l_t - l_publie_le)) -ge 0 ] && [ $((l_t - l_publie_le)) -lt 20 ]; then
+    return 0
+  fi
+  if printf '{"schema_version":1,"at":%s,%s}\n' "$l_t" "$l_doc" 2>/dev/null > "$BIN_DIR/.etat.tmp" &&
+     mv -f -- "$BIN_DIR/.etat.tmp" "$BIN_DIR/moteur-etat.json" 2>/dev/null; then
+    l_publie=$l_doc
+    l_publie_le=$l_t
+  fi
+}
 
 # Range chaque ligne lue dans le fichier du jour. La durée et le jour UTC sont relus dans un petit
 # fichier d'état, sans lancer de processus par ligne. Le fichier est rouvert à chaque ligne : rien
-# ne reste ouvert quand le journal est désactivé.
-l_ecrire() (
+# ne reste ouvert quand le journal est désactivé. Les refus de démarrer connus sont notés d'un mot
+# pour l_tombe ; les connexions de l_sonder, faites depuis ce conteneur, ne sont pas rangées.
+# Entre accolades : « & » donne déjà un processus à part ; un second survivrait à l_ecrivain_arreter.
+l_ecrire() {
   umask 027
   while IFS= read -r l_ligne || [ -n "$l_ligne" ]; do
+    case "$l_ligne" in
+      *' vbsd client ::ffff:127.0.0.1#'*': closed ('*) continue ;;
+      *' vbsd cannot listen on port '*': Address already in use') echo port_busy > "$l_tmp/cause" ;;
+      *' vbsd cannot listen on port '*': Address family not supported'*) echo no_ipv6 > "$l_tmp/cause" ;;
+      *' vbsd cannot listen on port '*) echo cannot_listen > "$l_tmp/cause" ;;
+      'vbsd: --coords '*' could not be applied') echo coordinates_refused > "$l_tmp/cause" ;;
+      'basecache: '*) echo cache_refused > "$l_tmp/cause" ;;
+    esac
     l_j=0
     l_jour=
     read -r l_j l_jour < "$l_etat" || :
@@ -80,7 +122,7 @@ l_ecrire() (
         printf '%s\n' "$l_ligne" >> "$JOURNAL/vbsd-$l_jour.log" || : ;;
     esac
   done
-)
+}
 
 l_ecrivain_arreter() {
   [ -n "$l_ecrivain" ] || return 0
@@ -104,11 +146,8 @@ l_journal() {
     return 0
   fi
   l_ecrivain_arreter
-  if [ "$l_voulu" = ecrire ]; then
-    l_ecrire <&3 >/dev/null 2>&1 3<&- 4>&- &
-  else
-    cat <&3 >/dev/null 2>&1 3<&- 4>&- &
-  fi
+  # Zéro jour dans l_etat : les lignes sont lues et écartées.
+  l_ecrire <&3 >/dev/null 2>&1 3<&- 4>&- &
   l_ecrivain=$!
   l_mode=$l_voulu
 }
@@ -146,7 +185,51 @@ l_arreter() {
   wait "$l_pid" 2>/dev/null || :
   l_pid=
   l_gen=
+  l_vu=
+  l_muet=0
   dire "moteur arrêté"
+}
+
+# l_tombe [CAUSE] : le moteur s'est arrêté sans qu'on le lui demande, ou vient d'être tué parce qu'il ne
+# répondait plus. Note son code de sortie et une cause parmi : port_busy, no_ipv6, cannot_listen,
+# coordinates_refused, cache_refused, frozen, killed (KILL reçu, souvent la mémoire), crashed (autre signal), exited.
+l_tombe() {
+  l_code=0
+  wait "$l_pid" 2>/dev/null || l_code=$?
+  l_pid=
+  l_gen=
+  l_vu=
+  l_muet=0
+  l_chutes=$((l_chutes + 1))
+  l_cause=${1:-}
+  if [ -z "$l_cause" ]; then
+    sleep 0.3 # le temps que ses dernières lignes soient lues
+    read -r l_cause 2>/dev/null < "$l_tmp/cause" || l_cause=
+  fi
+  if [ -z "$l_cause" ]; then
+    if [ "$l_code" = 137 ]; then l_cause=killed; elif [ "$l_code" -gt 128 ]; then l_cause=crashed; else l_cause=exited; fi
+  fi
+}
+
+# Le moteur répond-il ? Demande sa table sur son port, trois secondes au plus. Un moteur qui a répondu puis se tait
+# trois fois de suite est tué : son port reste ouvert, et le caster attendrait une minute avant de le quitter. Un
+# moteur qui n'a jamais répondu est laissé à son démarrage.
+l_sonder() {
+  [ "$SONDE" != 0 ] || { l_vu=1; return 0; }
+  l_src=0
+  # shellcheck disable=SC2016
+  timeout 3 bash -c 'exec 5<>"/dev/tcp/127.0.0.1/$1" && printf "GET / HTTP/1.0\r\n\r\n" >&5 && read -r l <&5; exit 0' \
+    sonde "$LISTEN" >/dev/null 2>&1 3<&- 4>&- </dev/null || l_src=$?
+  case "$l_src" in
+    1 | 124) ;;
+    *) l_vu=1; l_muet=0; return 0 ;;
+  esac
+  [ -n "$l_vu" ] || return 0
+  l_muet=$((l_muet + 1))
+  [ "$l_muet" -ge 3 ] || return 0
+  dire "moteur sans réponse : il est relancé"
+  kill -KILL "$l_pid" 2>/dev/null || :
+  l_tombe frozen
 }
 
 # Zones (zones.txt, écrit par le Hub) : lues au démarrage du moteur seulement. Le fichier est
@@ -203,6 +286,7 @@ l_demarrer() {
   l_t=$(date +%s) || return 1
   [ $((l_t - l_depart)) -ge "$REPRISE" ] || return 0
   l_depart=$l_t
+  rm -f -- "$l_tmp/cause"
   l_zones
   set --
   if [ -n "${NTRIP_SERVICE_PASSWORD:-}" ]; then
@@ -226,13 +310,16 @@ vbs_appliquer() {
   l_journal "$2" || l_rc=1
   if [ "$1" != demande ]; then
     l_arreter || l_rc=1
+    l_chutes=0
+    l_code=null
+    l_cause=
     return "$l_rc"
   fi
   if [ -n "$l_pid" ] && ! l_vivant; then
-    wait "$l_pid" 2>/dev/null || :
-    l_pid=
-    l_gen=
-    dire "moteur arrêté de lui-même : nouveau démarrage au plus tôt $REPRISE s après le précédent"
+    l_tombe
+    dire "moteur arrêté de lui-même ($l_cause, code $l_code) : nouveau démarrage au plus tôt $REPRISE s après le précédent"
+  elif [ -n "$l_pid" ]; then
+    l_sonder
   fi
   if ! l_nouvelle=$(l_generation); then
     dire_une_fois "références en cours de publication ou différentes du manifeste : rien n'est pris en compte"
@@ -256,18 +343,20 @@ trap 'l_fin=1' TERM INT
 l_bilan=
 l_erreur=
 while [ -z "$l_fin" ]; do
-  vbs_passage "$CONF" "$JOURNAL" "$BIN_DIR/vbsd" > "$l_tmp/bilan" 2> "$l_tmp/erreur" || :
+  vbs_passage "$CONF" "$JOURNAL" "$MOTEUR" > "$l_tmp/bilan" 2> "$l_tmp/erreur" || :
   l_b=
   l_e=
   read -r l_b < "$l_tmp/bilan" || :
   read -r l_e < "$l_tmp/erreur" || :
   [ "$l_b" = "$l_bilan" ] || { l_bilan=$l_b; [ -z "$l_b" ] || dire "$l_b"; }
   [ "$l_e" = "$l_erreur" ] || { l_erreur=$l_e; [ -z "$l_e" ] || dire "$l_e"; }
+  l_publier "${vbs_mode:-repos}" || :
   [ -z "$l_fin" ] || break
   sleep "$PERIODE" 3<&- 4>&- &
   wait "$!" || :
 done
 l_arreter
+l_publier arret || :
 l_ecrivain_arreter
 rm -rf -- "$l_tmp"
 exit 0

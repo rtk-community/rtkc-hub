@@ -171,7 +171,7 @@ static const engine catalog[] = {
 	 .name="SSR", .output="corrections", .role="state_space"},
 	{.id="mrtklib", .usage="ppp_ssr", .memory_mib=1024, .cpu_milli=1000,
 	 .name="MRTKLIB", .output="corrections", .role="ppp_rtk",
-	 .validation="unvalidated", .license="BSD-2-Clause", .planned_version="v0.7.20"},
+	 .validation="unvalidated", .license="BSD-2-Clause", .planned_version="v0.7.21"},
 	{.id="rtklib-ex", .usage="base_control", .memory_mib=512, .cpu_milli=500,
 	 .name="RTKLIB-EX", .output="positions_and_checks", .role="position_control",
 	 .validation="unvalidated", .license="BSD-2-Clause", .planned_version="v2.5.1"},

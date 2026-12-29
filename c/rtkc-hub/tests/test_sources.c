@@ -225,6 +225,12 @@ int mh_vbs_bloc_caster(const char *yaml, size_t n, const char *frag, size_t fn, 
 	abort();
 }
 
+void mh_vbs_engine_mark(const char *bin, char out[256])
+{
+	(void)bin;
+	out[0] = 0;
+}
+
 int mh_prive_chemin(const mh_config *cfg, const char *nom, char *out, size_t n)
 {
 	int r = snprintf(out, n, "%s/%s", cfg->caster_config_dir, nom);

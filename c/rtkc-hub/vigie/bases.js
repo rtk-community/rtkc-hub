@@ -88,7 +88,7 @@
         ["ginan:1", "donner à Ginan (SSR régional)"], ["ginan:0", "retirer de Ginan"], ["rtk:1", "activer le contrôle RTK (base voisine)"], ["rtk:0", "désactiver le contrôle RTK"],
         ["vbs:0", "inclure dans la station virtuelle (VBS)"], ["vbs:1", "exclure de la station virtuelle (VBS)"], ["vpn:1", "exiger le tunnel VPN"], ["vpn:0", "ne plus exiger le tunnel VPN"],
         ["near:0", "servir par NEAR"], ["near:1", "retirer de NEAR"]],
-      near: "NEAR", nearFiltre: { oui: "Servies par NEAR", retiree: "Retirées de NEAR", deplacee: "Antenne déplacée", reservee: "Réservées" },
+      near: "NEAR", nearFiltre: { oui: "Servies par NEAR", retiree: "Retirées de NEAR", deplacee: "Antenne déplacée", reservee: "Réservées", attente: "Position à contrôler" },
       nearT: function (ex, n, s) { return (ex ? "Retirer " : "Servir ") + n + (s > 1 ? " bases " : " base ") + (ex ? "de NEAR ?" : "par NEAR ?"); },
       nearB: function (ex, n, s) { return (ex ? "Retirer " : "Servir ") + n + (s > 1 ? " bases" : " base"); },
       nearX: function (ex) { return (ex ? "Ces bases restent utilisables par leur nom. " : "") + "Une base ajoutée plus tard ne sera pas concernée. Estimation : le caster décide, en 10 s environ."; },
@@ -179,7 +179,7 @@
         ["ginan:1", "give to Ginan (regional SSR)"], ["ginan:0", "remove from Ginan"], ["rtk:1", "turn on the RTK check (neighbour base)"], ["rtk:0", "turn off the RTK check"],
         ["vbs:0", "include in the virtual station (VBS)"], ["vbs:1", "exclude from the virtual station (VBS)"], ["vpn:1", "require the VPN tunnel"], ["vpn:0", "stop requiring the VPN tunnel"],
         ["near:0", "serve by NEAR"], ["near:1", "remove from NEAR"]],
-      near: "NEAR", nearFiltre: { oui: "Served by NEAR", retiree: "Removed from NEAR", deplacee: "Antenna moved", reservee: "Reserved" },
+      near: "NEAR", nearFiltre: { oui: "Served by NEAR", retiree: "Removed from NEAR", deplacee: "Antenna moved", reservee: "Reserved", attente: "Position to check" },
       nearT: function (ex, n, s) { return (ex ? "Remove " : "Serve ") + n + (s === 1 ? " base " : " bases ") + (ex ? "from NEAR?" : "by NEAR?"); },
       nearB: function (ex, n, s) { return (ex ? "Remove " : "Serve ") + n + (s === 1 ? " base" : " bases"); },
       nearX: function (ex) { return (ex ? "These bases can still be requested by name. " : "") + "A base added later will not be affected. Estimate: the caster decides, in about 10 s."; },
@@ -698,7 +698,7 @@
     var qc = '<label for="bqc" style="display:flex;align-items:center;gap:10px;min-height:40px;font-size:13.5px;color:var(--ink2);cursor:pointer"><input id="bqc" type="checkbox"' + (st.qc ? " checked" : "") +
       ' style="width:20px;height:20px;accent-color:var(--ink)">' + t.qcSeul + "</label>";
     var nears = [["", t.toutes, zb.length, !st.near]];
-    ["oui", "retiree", "deplacee", "reservee"].forEach(function (k) {
+    ["oui", "attente", "retiree", "deplacee", "reservee"].forEach(function (k) {
       var x = n(function (b) { return b.nears.indexOf(k) >= 0; });
       if (x || k === "oui" || st.near === k) { nears.push([k, t.nearFiltre[k], x, st.near === k]); }
     });
@@ -863,10 +863,11 @@
   }
 
   // Bases de ce compte encore sans accord, dont la case est connue (sans position, il n'y a rien à montrer ni
-  // à envoyer). Vide si la météo n'est pas proposée ou si la source choisie n'est pas Open-Meteo.
+  // à envoyer). Vide si la météo n'est pas proposée, si la source choisie n'est pas Open-Meteo, ou si c'est le serveur
+  // inclus dans le hub : aucune position n'est envoyée, il n'y a rien à demander.
   function sansAccord() {
     var a = ACC.doc;
-    if (!a || a.enabled !== true || a.source !== "open-meteo" || !Array.isArray(a.bases)) { return []; }
+    if (!a || a.enabled !== true || a.consent_required === false || a.source !== "open-meteo" || !Array.isArray(a.bases)) { return []; }
     return a.bases.filter(function (b) { return !b.consent && b.cell; }).map(function (b) { return { mp: b.mountpoint, cell: b.cell }; });
   }
   function bandeauMeteo(t) {

@@ -11,7 +11,7 @@ var VigieMeteoTropo = (function () {
   var R_TRO = "/api/v1/meteo/sinex-tro/settings", R_EPN = "/api/v1/meteo/epn/settings";
   var T = {
     fr: {
-      titre: "Troposphère", active: "activé", coupe: "coupé",
+      titre: "Troposphère", active: "allumé", coupe: "éteint",
       resume: function (n) { return n + " sur 2"; },
       tro: "Export SINEX-TRO",
       troX: "Fichier du retard troposphérique calculé par le hub pour vos bases, à télécharger depuis le hub. Rien n’est envoyé ailleurs.",
