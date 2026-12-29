@@ -46,9 +46,7 @@ int64_t mh_places_reseau(int64_t tout, int64_t par_adresse)
 
 mh_place_refus mh_place_libre(mh_places p, int64_t tout, int64_t par_adresse, bool connue)
 {
-	if (connue && p.cle >= par_adresse)
-		return MH_PLACE_CLE;
-	if (connue)
+	if (connue && p.cle < par_adresse)
 		return p.tout < tout + (tout + 9) / 10 ? MH_PLACE_LIBRE : MH_PLACE_TOUT;
 	if (p.adresse >= par_adresse)
 		return MH_PLACE_ADRESSE;

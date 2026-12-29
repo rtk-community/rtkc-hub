@@ -123,8 +123,12 @@ def main():
             remplir('opened', 50, '127.0.16')
             for i in range(3):
                 verifier(ouvrir('Ancienne', 'ANCIENNE', '127.0.16.210')[0] == 201, f'Station reliée : demande ouverte {i + 1} sur 3')
-            s, _, delai, _ = ouvrir('Ancienne', 'ANCIENNE', '127.0.14.1')
-            verifier(s == 429 and int(delai) > 0, 'Station reliée : la quatrième attend, même d\'une autre adresse')
+            s, _, delai, _ = ouvrir('Ancienne', 'ANCIENNE', '127.0.16.210')
+            verifier(s == 429 and int(delai) > 0, 'Station reliée : la quatrième de la même adresse attend')
+            verifier(ouvrir('Ancienne', 'ANCIENNE', '127.0.16.211')[0] == 429, 'au-delà de trois, son réseau compte aussi')
+            for i in range(3):
+                verifier(ouvrir('Ancienne', 'ANCIENNE', '127.0.14.1')[0] == 201, f'la même Station passe d\'une autre adresse ({i + 1} sur 3)')
+            verifier(ouvrir('Ancienne', 'ANCIENNE', '127.0.14.1')[0] == 429, 'limitée ensuite par cette adresse aussi')
             verifier(ouvrir('Reliee', 'RELIEE', '127.0.16.210')[0] == 201, 'une autre Station reliée passe encore')
             verifier(ouvrir('Inconnue', 'INCO', '127.0.15.1')[0] == 201, 'une Station inconnue passe encore')
             sql("UPDATE pairing_requests SET reveal_before=now() WHERE state='opened'")

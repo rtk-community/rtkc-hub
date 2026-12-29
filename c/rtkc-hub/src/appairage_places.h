@@ -38,13 +38,13 @@ typedef enum {
 	MH_PLACE_LIBRE = 0,
 	MH_PLACE_ADRESSE,
 	MH_PLACE_RESEAU,
-	MH_PLACE_CLE,
 	MH_PLACE_TOUT,
 } mh_place_refus;
 
 /* Une demande de plus est-elle possible ? `connue` : Station déjà reliée à ce hub. Elle n'est comptée ni par adresse ni par
- * réseau, mais par clé (`p.cle`, au plus `par_adresse`) : à l'ouverture, la clé est annoncée, pas encore prouvée par une
- * signature. Elle dispose de places en plus (un dixième de `tout`), que les autres demandes ne prennent pas. */
+ * réseau et dispose de places en plus (un dixième de `tout`), que les autres demandes ne prennent pas. Cela vaut pour
+ * `par_adresse` demandes de sa clé (`p.cle`) : à l'ouverture, la clé est annoncée, pas encore prouvée par une signature.
+ * Au-delà, sa demande suit les règles d'une Station inconnue. */
 NODISCARD mh_place_refus mh_place_libre(mh_places p, int64_t tout, int64_t par_adresse, bool connue);
 
 #endif

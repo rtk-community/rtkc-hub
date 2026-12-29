@@ -76,10 +76,14 @@ static void places(void)
 	VERIFIER(mh_place_libre((mh_places){100, 3, 50, 0}, 100, 3, true) == MH_PLACE_LIBRE);
 	VERIFIER(mh_place_libre((mh_places){109, 3, 50, 0}, 100, 3, true) == MH_PLACE_LIBRE);
 	VERIFIER(mh_place_libre((mh_places){110, 0, 0, 0}, 100, 3, true) == MH_PLACE_TOUT);
-	/* Mais pas plus de demandes ouvertes pour sa clé que pour une adresse. */
+	/* Autant de demandes ouvertes pour sa clé que pour une adresse ; ensuite, comptée comme une Station inconnue. */
 	VERIFIER(mh_place_libre((mh_places){.tout = 2, .cle = 2}, 100, 3, true) == MH_PLACE_LIBRE);
-	VERIFIER(mh_place_libre((mh_places){.tout = 3, .cle = 3}, 100, 3, true) == MH_PLACE_CLE);
-	VERIFIER(mh_place_libre((mh_places){.tout = 1, .cle = 1}, 100, 1, true) == MH_PLACE_CLE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 109, .adresse = 2, .reseau = 50, .cle = 2}, 100, 3, true) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 3, .cle = 3}, 100, 3, true) == MH_PLACE_LIBRE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 3, .adresse = 3, .reseau = 3, .cle = 3}, 100, 3, true) == MH_PLACE_ADRESSE);
+	VERIFIER(mh_place_libre((mh_places){.tout = 50, .reseau = 50, .cle = 3}, 100, 3, true) == MH_PLACE_RESEAU);
+	VERIFIER(mh_place_libre((mh_places){.tout = 100, .cle = 3}, 100, 3, true) == MH_PLACE_TOUT);
+	VERIFIER(mh_place_libre((mh_places){.tout = 1, .adresse = 1, .reseau = 1, .cle = 1}, 100, 1, true) == MH_PLACE_ADRESSE);
 	VERIFIER(mh_place_libre((mh_places){.tout = 3, .cle = 3}, 100, 3, false) == MH_PLACE_LIBRE);
 }
 
