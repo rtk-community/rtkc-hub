@@ -2,12 +2,12 @@
 
 Ce texte est pour la personne qui surveille le hub, sans être développeur. Les mots techniques sont expliqués à la première rencontre. Le détail pour les développeurs reste dans le manuel technique : bouton **Aide**, en haut à droite.
 
-Le **hub** est l'ordinateur (souvent un Raspberry Pi) qui reçoit les antennes fixes et envoie les corrections aux appareils mobiles. Le **back-office** est l'écran dans le navigateur. Le **caster** est le standard : il reçoit les bases et les redistribue. **NTRIP** est le langage utilisé pour transporter ces corrections. **RTK** est le mode qui donne une position au centimètre grâce à une base proche.
+Le **hub** est l'ordinateur (un serveur ou un PC) qui reçoit les antennes fixes et envoie les corrections aux appareils mobiles. Le **back-office** est l'écran dans le navigateur. Le **caster** est le standard : il reçoit les bases et les redistribue. **NTRIP** est le langage utilisé pour transporter ces corrections. **RTK** est le mode qui donne une position au centimètre grâce à une base proche.
 
 <a id="guide-connexion"></a>
 ## Se connecter
 
-Ouvrir l'adresse indiquée à la fin de l'installation (sur le Raspberry Pi c'est en général le port 80 de la machine ; sur un PC Windows, le port 8080). La page s'appelle **RTKC Hub** (ou le nom choisi par l'administrateur), avec la phrase « Back-office du caster NTRIP, réseau Centipède RTK ».
+Ouvrir l'adresse indiquée à la fin de l'installation (sur un serveur, c'est en général le port 80 de la machine ; sur un PC Windows, le port 8080). La page s'appelle **RTKC Hub** (ou le nom choisi par l'administrateur), avec la phrase « Back-office du caster NTRIP, réseau Centipède RTK ».
 
 1. **Nom d'utilisateur**. Au premier démarrage, le compte s'appelle `admin`.
 2. **Mot de passe**. Il est affiché une seule fois, à la fin de l'installation, et il est aussi écrit dans le fichier `.env` de la machine. Le noter alors, le ranger hors de l'ordinateur, puis le changer dès la première connexion (menu **Comptes**). Ce guide n'en contient pas.

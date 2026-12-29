@@ -23,7 +23,7 @@ par les vôtres. Aucun mot de passe n'y figure.
 | --- | --- |
 | [Hub sur un serveur loué (VPS)](installer-hub-vps.md) | vous louez une machine virtuelle chez un hébergeur ; c'est le choix recommandé par le dépôt |
 | [Hub sur un serveur dédié](installer-hub-serveur-dedie.md) | vous louez une machine physique entière ; ce qui change par rapport au VPS |
-| [Hub à la maison](installer-hub-maison.md) | Raspberry Pi ou PC chez vous, derrière votre box |
+| [Hub à la maison](installer-hub-maison.md) | un PC chez vous, derrière votre box |
 
 ## Après l'installation : deux fonctions facultatives
 

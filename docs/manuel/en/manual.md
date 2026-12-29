@@ -70,9 +70,9 @@ Bases (RTKBase, RTKC Station)     ──NTRIP / WireGuard──▶ Caster ──
                                                      PostgreSQL 19
 ```
 
-The hub runs on a Raspberry Pi 5 (ARM64, Debian 13) in Docker. The whole stack starts by itself and
-restarts after a power cut. Which single-board computer to choose (minimum and recommended) for a
-base, the hub and caster, or an SSR provider: `docs/materiel/micro-ordinateurs.md` (project repository) (French).
+The hub runs on a server or a PC (Debian 13), in Docker. The whole stack starts by itself and
+restarts after a power cut. Recommended processor, memory and disk: `README.en.md`,
+“Machine configuration” (project repository). Single-board computer for a base: `docs/materiel/micro-ordinateurs.md` (French).
 
 ---
 
@@ -611,7 +611,7 @@ Probes, coverage and per-position decision are displayed there.
 - **Reports**: error reports from stations, rovers, applications and the hub, redacted and
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.
-- **Server**: Raspberry Pi hardware and system, curves, suggestions; updates, cleanup and
+- **Server**: machine hardware and system, curves, suggestions; updates, cleanup and
   restart requested from the interface and executed by the host.
 
 <a id="unseen-failures"></a>

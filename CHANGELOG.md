@@ -2,6 +2,9 @@
 
 ## À venir
 
+- Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
+- Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
+
 - Essais : l’essai de bout en bout attend la fin des programmes qu’il a lancés avant d’effacer son dossier de travail. Il pouvait finir en échec alors que tous ses contrôles étaient réussis.
 - Caster. Son journal ne garde plus que le réseau de chaque client (/24 ou /48) et la position des rovers à 0,1° près, sans distance aux bases, comme l’annonce la page « Vie privée ». Dans Réseau › Caster, l’administrateur peut choisir de garder à part les adresses et positions exactes : pendant 24 h pour un dépannage, ou en permanence, chaque ligne 30 jours au plus. Revenir à « Réduites » efface tout de suite ce qui a été gardé. La durée suppose un serveur à l’heure : si son horloge recule de plus de deux jours, tout ce journal est effacé. Les demandes de confirmation de cette page sont maintenant lisibles, et la touche Tab y reste.
 - Caster. Une fiche de base ou une plage d’adresses mal remplie ne bloque plus les autres : les champs sont contrôlés à la saisie, les anciennes valeurs sont corrigées, et le caster démarre toujours avec les lignes lisibles. Si le caster garde l’ancienne version d’un fichier, Vigie ouvre l’alerte « Fichier refusé par le caster » au lieu d’annoncer un rechargement réussi.

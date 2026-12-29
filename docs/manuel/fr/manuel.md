@@ -69,9 +69,9 @@ Bases (RTKBase, RTKC Station)     ──NTRIP / WireGuard──▶ Caster ──
                                                      PostgreSQL 19
 ```
 
-Le hub tourne sur un Raspberry Pi 5 (ARM64, Debian 13) dans Docker. Toute la pile démarre seule et
-se relance après une coupure. Choix du micro-ordinateur (minimum et recommandé) pour une base, le
-hub et le caster, ou un fournisseur SSR : `docs/materiel/micro-ordinateurs.md` (dépôt du projet).
+Le hub tourne sur un serveur ou un PC (Debian 13), dans Docker. Toute la pile démarre seule et
+se relance après une coupure. Processeur, mémoire et disque conseillés : `README.md`,
+« Configuration de la machine » (dépôt du projet). Micro-ordinateur d'une base : `docs/materiel/micro-ordinateurs.md`.
 
 ---
 
@@ -612,7 +612,7 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
 - **Rapports** : rapports d'erreur des stations, rovers, applications et du hub, expurgés et
   regroupés (document 15).
 - **Statistiques** : trafic, disponibilité, rovers, flux RTCM du réseau, export CSV.
-- **Serveur** : matériel et système du Raspberry Pi, courbes, suggestions ; mises à jour,
+- **Serveur** : matériel et système de la machine, courbes, suggestions ; mises à jour,
   nettoyage et redémarrage demandés depuis l'interface et exécutés par l'hôte.
 
 <a id="pannes-non-vues"></a>
