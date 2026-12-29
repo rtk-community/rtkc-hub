@@ -102,7 +102,7 @@ typedef struct {
 } mh_survey_input;
 
 /* assemble(sum, j, p) : résultat, ou nullptr (None). */
-/* Pas (s) des solutions d'un calcul (`epochs` de « post »), lacunes ignorées. Faux : moins de trois solutions, ou
+/* Pas moyen (s) des solutions d'un calcul (`epochs` de « post »), lacunes ignorées. Faux : moins de trois solutions, ou
  * cadence irrégulière. */
 NODISCARD bool mh_survey_step(const json_t *epochs, double *step);
 NODISCARD json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p);

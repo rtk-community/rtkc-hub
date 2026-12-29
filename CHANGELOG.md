@@ -309,7 +309,7 @@
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
 - Levé absolu. Une position dont les deux calculs s’écartent de plus de 5 cm ne peut plus être adoptée. Un levé douteux (écart plus faible, peu d’époques fixées, contrôle ou précision absents) demande une confirmation. La fiche de la base dit la raison.
 - Levé absolu. Le contrôle porte maintenant sur la position qui sera adoptée : si elle s’écarte des autres solutions du calcul, le levé est refusé ou à confirmer. Une antenne sans modèle, ou Galileo trop peu suivi, demande aussi une confirmation. Si le levé a été recalculé depuis son affichage, rien n’est adopté et la fiche montre la nouvelle position et ses raisons. Les levés calculés avant cette version sont à confirmer.
-- Levé absolu. La durée utile est juste pour une base qui envoie une mesure toutes les 60 secondes : elle était divisée par deux, avec un conseil inutile de refaire 24 h. Si la cadence est irrégulière, aucune durée n’est affichée. Les positions calculées ne changent pas.
+- Levé absolu. La durée utile est juste pour une base qui envoie une mesure toutes les 60 secondes : elle était divisée par deux, avec un conseil inutile de refaire 24 h. Elle reste juste si la base change de cadence pendant le levé. Si la cadence est irrégulière, ou s’il y a trop peu de solutions, aucune durée n’est affichée et la fiche dit pourquoi. Les positions calculées ne changent pas.
 
 ## 1.0 — première publication
 

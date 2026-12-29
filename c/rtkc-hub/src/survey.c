@@ -1125,15 +1125,24 @@ bool mh_survey_step(const json_t *epochs, double *step)
 			d[m++] = t - avant;
 		avant = t;
 	}
-	/* Valeur du milieu : une lacune n'y change rien. Moins de la moitié des intervalles à 10 % près : pas
-	 * de cadence régulière. */
+	/* Cadence du moment : valeur du milieu des onze intervalles autour de chacun. Un intervalle plus long est une
+	 * lacune et compte pour cette cadence ; une base qui change de cadence garde donc sa vraie durée. Moins de la
+	 * moitié des intervalles à 10 % près de leur cadence : pas de cadence régulière. */
 	bool ok = m == n - 1;
 	if (ok) {
-		qsort(d, m, sizeof *d, par_valeur);
-		*step = d[m / 2];
+		double utile = 0.0;
 		size_t proches = 0;
-		for (size_t i = 0; i < m; i++)
-			proches += fabs(d[i] - *step) <= 0.1 * *step;
+		for (size_t i = 0; i < m; i++) {
+			double v[11];
+			size_t k = 0;
+			for (size_t j = i < 5 ? 0 : i - 5; j < m && j <= i + 5; j++)
+				v[k++] = d[j];
+			qsort(v, k, sizeof *v, par_valeur);
+			double cadence = v[(k - 1) / 2];
+			utile += fmin(d[i], cadence);
+			proches += fabs(d[i] - cadence) <= 0.1 * cadence;
+		}
+		*step = utile / (double)m;
 		ok = 2 * proches >= m;
 	}
 	free(d);
@@ -1236,7 +1245,10 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	double pas_s = 30.0;
 	bool connue = !pas || num(pas, &pas_s);
 	double hours = connue ? fmin(mh_survey_hours(j->starts_at, j->ends_at), n_sol * pas_s / 3600.0) : NAN;
-	if (!connue)
+	if (!connue && n_sol < 3.0)
+		json_array_append_new(warnings, json_string("trop peu de solutions, durée utile inconnue : 24 h recommandées "
+							    "pour le centimètre en hauteur"));
+	else if (!connue)
 		json_array_append_new(warnings, json_string("mesures irrégulières, durée utile inconnue : 24 h recommandées "
 							    "pour le centimètre en hauteur"));
 	else if (hours < 23.0) {
