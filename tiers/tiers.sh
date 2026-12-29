@@ -281,7 +281,7 @@ epingler() { # NOM GIT ETIQUETTE : écrit la version dans tiers/NOM/ depuis le c
 }
 
 essai() { # le contrôle « verifier » lui-même, sur une copie jetable du dépôt : chaque faute est refusée
-	local r c echecs=0 n=0 faux
+	local r c echecs=0 n=0 faux vbsd
 	r="$(mktemp -d "$BUILD/essai.XXXXXX")"
 	# shellcheck disable=SC2064
 	trap "rm -rf '$r'" EXIT
@@ -310,14 +310,15 @@ essai() { # le contrôle « verifier » lui-même, sur une copie jetable du dép
 		echecs=$((echecs + 1))
 	}
 	faux="$(printf '1%.0s' {1..40})"
+	vbsd="$(origine mrtklib aussi | grep vbsd)"
 	copie; attendu "dépôt intact" ""
 	echo 'int main(void);' >"$c/tiers/rtklib-ex/lambda.c"; attendu "source étrangère" "fichier hors de la convention"
 	copie; mkdir "$c/tiers/versions"; echo x >"$c/tiers/versions/mrtklib.ORIGINE"; attendu "ancien rangement" "fichier hors de la convention"
 	copie; echo x >"$c/tiers/notes.txt"; attendu "fichier de plus à la racine" "fichier hors de la convention"
 	copie; sed -i 's/^\(commit=.\{12\}\).*/\1/' "$c/tiers/rtklib-ex/ORIGINE"; attendu "commit tronqué" "commit incomplet"
 	copie; echo etiquette=v0.0.1 >>"$c/tiers/mrtklib/ORIGINE"; attendu "deux versions dans ORIGINE" "une fois, et une seule"
-	copie; sed -i "s/^ARG MRTKLIB_COMMIT=.*/ARG MRTKLIB_COMMIT=$faux/" "$c/deploy/docker/vbsd.Dockerfile"; attendu "autre commit dans vbsd" "mettre les deux à la même version"
-	copie; sed -i '/^ARG MRTKLIB_/d' "$c/deploy/docker/vbsd.Dockerfile"; attendu "version retirée de vbsd" "n'emploie pas la version épinglée"
+	copie; sed -i "s/^ARG MRTKLIB_COMMIT=.*/ARG MRTKLIB_COMMIT=$faux/" "$c/$vbsd"; attendu "autre commit dans vbsd" "mettre les deux à la même version"
+	copie; sed -i '/^ARG MRTKLIB_/d' "$c/$vbsd"; attendu "version retirée de vbsd" "n'emploie pas la version épinglée"
 	copie; sed -i "s/$(origine rtklib-ex commit)/$faux/" "$c/THIRD_PARTY.md"; attendu "autre commit dans l'inventaire" "THIRD_PARTY.md l'inscrit"
 	copie; sed -i "s/\"$(origine rtklib-ex etiquette)\"/\"v0.0.1\"/" "$c/c/rtkc-hub/src/moteurs.c"; attendu "autre version dans le hub" "n'emploie pas la version épinglée"
 	copie; echo "commit $faux" >>"$c/tiers/mrtklib/LISEZMOI.md"; attendu "autre commit dans le guide" "un autre commit est écrit"
