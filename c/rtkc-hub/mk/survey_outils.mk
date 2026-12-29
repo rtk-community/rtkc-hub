@@ -28,10 +28,10 @@ check-gnss-ppp: $(B)/test-gnss-ppp-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-gnss-ppp-san
 valgrind: valgrind-gnss-ppp
 # Sortie du Rust (étape 6) : jeux faits par mh-gnss-sim (C), côté Rust figé (tools/rust_fige.py).
-valgrind-gnss-ppp: $(B)/test-gnss-ppp-vg $(B)/mh-ppp-vg $(B)/mh-gnss-sim-san
+valgrind-gnss-ppp: $(B)/test-gnss-ppp-vg $(B)/mh-ppp-vg $(B)/mh-gnss-sim-san $(B)/horloge_pas.so
 	$(VG) $(B)/test-gnss-ppp-vg
 	$(PYTHON) -I tools/compare_gnss_ppp.py --oracle $(ORACLE_GNSS) --c $(B)/mh-ppp-vg --jeux 1 --records 10 --valgrind \
-	  --gnss-sim $(B)/mh-gnss-sim-san --gel $@
+	  --gnss-sim $(B)/mh-gnss-sim-san --horloge $(B)/horloge_pas.so --gel $@
 compare-gnss-ppp: $(B)/mh-ppp-san
 	$(PYTHON) -I tools/compare_gnss_ppp.py --oracle $(ORACLE_GNSS) --c $(B)/mh-ppp-san \
 	  --jeux $(GNSS_PPP_JEUX) --records $(GNSS_PPP_RECORDS)
