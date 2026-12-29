@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
-/* Règle N du protocole du levé absolu : voir leve_controle.h. */
+/* Règle N du levé absolu : voir leve_controle.h. */
 #include "leve_controle.h"
 
 #include <math.h>
@@ -693,7 +693,7 @@ void mh_leve_produit_bilan(const mh_leve_produit *p, mh_leve_jours *jours, mh_le
 	*famille = p->famille;
 }
 
-/* ------------------------------------------------------------------ antennes (N1, N11, P4) */
+/* ------------------------------------------------------------------ antennes (N1, N11) */
 
 void mh_leve_antenne_mesurer(const ge_antex *atx, const char *antenne, mh_leve_mesures *m)
 {

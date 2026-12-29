@@ -625,6 +625,28 @@ static bool retenue(const json_t *sum, double derniere[3], double pos[3], bool *
 	return mh_leve_position_retenue(&p, pos, moyenne);
 }
 
+/* Un avertissement du résultat : sa phrase dans « warnings » (en français, comme toujours), et son code avec les deux langues
+ * dans « warnings_text ». `fr` nullptr : la même phrase. */
+static void avertir(json_t *res, const char *code, const char *phrase, const char *fr, const char *en)
+{
+	static const char *const LISTES[2] = {"warnings", "warnings_text"};
+	json_t *l[2];
+	for (int k = 0; k < 2; k++) {
+		l[k] = json_object_get(res, LISTES[k]);
+		if (!json_is_array(l[k]) && json_object_set_new(res, LISTES[k], json_array()) == 0)
+			l[k] = json_object_get(res, LISTES[k]);
+	}
+	json_array_append_new(l[0], json_string(phrase));
+	json_array_append_new(l[1], json_pack("{s:s, s:s, s:s}", "code", code, "fr", fr ? fr : phrase, "en", en));
+}
+
+static void virgules(char *s)
+{
+	for (; *s; s++)
+		if (*s == '.')
+			*s = ',';
+}
+
 json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p)
 {
 	const json_t *last = at(sum, "last");
@@ -655,7 +677,9 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 			arp[k] = pos[k] + d[k];
 	} else
 		memcpy(arp, pos, sizeof arp);
-	json_t *warnings = json_array();
+	json_t *r = json_object(); /* reçoit d'abord les avertissements */
+	json_object_set_new(r, "warnings", json_array());
+	json_object_set_new(r, "warnings_text", json_array());
 	const json_t *ant = at(sum, "antenna");
 	double pco[3], l1[3];
 	bool has_l1 = v3(at(at(ant, "pco_neu"), "G1"), pco);
@@ -665,39 +689,43 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 		for (int k = 0; k < 3; k++)
 			l1[k] = arp[k] + d[k];
 	}
-	mh_buf w;
+	mh_buf w, we;
 	mh_buf_init(&w, 0);
+	mh_buf_init(&we, 0);
 	if (json_is_string(at(ant, "name"))) {
 	} else if (j->antenna && !mh_survey_is_null_antenna(j->antenna, strlen(j->antenna))) {
 		mh_buf_putf(&w,
 			    "antenne « %s » absente des fichiers ANTEX : position du centre de phase, hauteur incertaine "
 			    "de plusieurs centimètres",
 			    j->antenna);
-		json_array_append_new(warnings, json_string(w.data));
+		mh_buf_putf(&we, "antenna “%s” is missing from the ANTEX files: position of the phase centre, height uncertain by several centimetres",
+			    j->antenna);
+		avertir(r, "antenna_not_in_table", w.data, nullptr, we.data);
 	} else
-		json_array_append_new(warnings,
-				      json_string("aucun modèle d'antenne (ADVNULLANTENNA) : la position est celle du "
-						  "centre de phase sans ionosphère, pas de l'ARP ; déclarer l'antenne "
-						  "réelle"));
+		avertir(r, "no_antenna_model",
+			"aucun modèle d'antenne (ADVNULLANTENNA) : la position est celle du centre de phase sans ionosphère, pas de l'ARP ; "
+			"déclarer l'antenne réelle",
+			nullptr,
+			"no antenna model (ADVNULLANTENNA): the position is that of the ionosphere-free phase centre, not of the ARP; declare the "
+			"real antenna");
 	const json_t *po = at(ant, "pco_neu");
 	if (json_is_object(po)) {
 		bool g1 = json_object_get(po, "G1") != nullptr, g2 = json_object_get(po, "G2") != nullptr;
 		if (!g1 || !g2) {
 			mh_buf_reset(&w);
-			mh_buf_puts(&w, "calibration d'antenne sans ");
-			if (!g1 && !g2)
-				mh_buf_puts(&w, "G1 ni G2");
-			else
-				mh_buf_puts(&w, !g1 ? "G1" : "G2");
-			mh_buf_puts(&w, " : valeurs de la bande voisine utilisées, hauteur incertaine de 1 à 3 cm");
-			json_array_append_new(warnings, json_string(w.data));
+			mh_buf_reset(&we);
+			mh_buf_putf(&w, "calibration d'antenne sans %s : valeurs de la bande voisine utilisées, hauteur incertaine de 1 à 3 cm",
+				    !g1 && !g2 ? "G1 ni G2" : !g1 ? "G1" : "G2");
+			mh_buf_putf(&we, "antenna calibration without %s: values of the neighbouring band used, height uncertain by 1 to 3 cm",
+				    !g1 && !g2 ? "G1 or G2" : !g1 ? "G1" : "G2");
+			avertir(r, "calibration_band_missing", w.data, nullptr, we.data);
 		}
 	}
 	if (!strcmp(p->kind, "rapid"))
-		json_array_append_new(warnings, json_string("produits rapides : recalcul automatique avec les produits "
-							    "finaux (environ deux semaines après)"));
+		avertir(r, "rapid_products", "produits rapides : recalcul automatique avec les produits finaux (environ deux semaines après)", nullptr,
+			"rapid products: computed again automatically with the final products (about two weeks later)");
 	if (p->bia.n == 0)
-		json_array_append_new(warnings, json_string("sans biais de phase (OSB) : ambiguïtés flottantes"));
+		avertir(r, "no_phase_bias", "sans biais de phase (OSB) : ambiguïtés flottantes", nullptr, "no phase biases (OSB): float ambiguities");
 	/* Durée utile, sans les lacunes : nombre de solutions fois leur pas (run_post le mesure : 30 s, ou plus
 	 * pour une base plus lente). Pas inconnu : aucune durée. Résumé sans ce champ : pas du calcul, 30 s. */
 	const json_t *pas = at(sum, "step_s");
@@ -705,18 +733,27 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	bool connue = !pas || num(pas, &pas_s);
 	double hours = connue ? fmin(mh_survey_hours(j->starts_at, j->ends_at), n_sol * pas_s / 3600.0) : NAN;
 	if (!connue && n_sol < 3.0)
-		json_array_append_new(warnings, json_string("trop peu de solutions, durée utile inconnue : 24 h recommandées "
-							    "pour le centimètre en hauteur"));
+		avertir(r, "too_few_solutions", "trop peu de solutions, durée utile inconnue : 24 h recommandées", nullptr,
+			"too few solutions, usable duration unknown: 24 h recommended");
 	else if (!connue)
-		json_array_append_new(warnings, json_string("mesures irrégulières, durée utile inconnue : 24 h recommandées "
-							    "pour le centimètre en hauteur"));
+		avertir(r, "irregular_measurements", "mesures irrégulières, durée utile inconnue : 24 h recommandées", nullptr,
+			"irregular measurements, usable duration unknown: 24 h recommended");
 	else if (hours < 23.0) {
 		mh_buf_reset(&w);
+		mh_buf_reset(&we);
 		mh_buf_puts(&w, "session de ");
 		mh_fmt_fixed(&w, hours, 1, false);
-		mh_buf_puts(&w, " h : 24 h recommandées pour le centimètre en hauteur");
-		json_array_append_new(warnings, json_string(w.data));
+		mh_buf_puts(&w, " h : 24 h recommandées");
+		mh_buf_puts(&we, "session of ");
+		mh_fmt_fixed(&we, hours, 1, false);
+		mh_buf_puts(&we, " h: 24 h recommended");
+		char *fr = w.data ? strdup(w.data) : nullptr;
+		if (fr)
+			virgules(fr);
+		avertir(r, "short_session", w.data ? w.data : "", fr, we.data ? we.data : "");
+		free(fr);
 	}
+	mh_buf_free(&we);
 	mh_buf_free(&w);
 	/* époque moyenne : starts + (ends - starts) / 2, division du Duration vers zéro */
 	int64_t ds, dn;
@@ -728,7 +765,6 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	mid_s += mid_n >= 0 ? mid_n / 1000000000 : -((-mid_n + 999999999) / 1000000000);
 	ge_epoch t = ge_epoch_from_unix_utc((double)mid_s, nullptr);
 	double year = ge_decimal_year(t);
-	json_t *r = json_object();
 	json_object_set_new(r, "epoch_year", mh_cli_jf(year));
 	json_object_set_new(r, "itrf2020",
 			    pts(GE_FRAME_ITRF2020, t, arp, has_marker ? marker : nullptr, has_l1 ? l1 : nullptr));
@@ -743,7 +779,6 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	json_object_set_new(r, "antenna", ant ? json_deep_copy(ant) : json_null());
 	json_object_set_new(r, "arp_height_m", j->has_arp_height ? mh_cli_jf(j->arp_height_m) : json_null());
 	json_object_set_new(r, "hours", mh_cli_jf(hours));
-	json_object_set_new(r, "warnings", warnings);
 	return r;
 }
 
@@ -1019,20 +1054,25 @@ static int signaler(signales *g, const json_t *sum)
 	return 0;
 }
 
-static int avertir_satellites(mh_paths *l, const char *quoi, json_t *res)
+static int avertir_satellites(mh_paths *l, const char *code, const char *fr, const char *en, json_t *res)
 {
 	if (!l->n)
 		return 0;
-	mh_buf w;
-	mh_buf_init(&w, 0);
-	mh_buf_putf(&w, "%s : ", quoi);
-	for (size_t i = 0; i < l->n; i++)
-		mh_buf_putf(&w, "%s%s", i ? ", " : "", l->v[i]);
-	mh_buf_puts(&w, " ; mettre la table à jour");
-	json_t *a = json_object_get(res, "warnings");
-	int rc = mh_buf_failed(&w) ? -1 : json_array_append_new(a, json_string(w.data));
-	mh_buf_free(&w);
-	return rc;
+	mh_buf w[2];
+	bool plein = false;
+	for (int k = 0; k < 2; k++) {
+		mh_buf_init(&w[k], 0);
+		mh_buf_puts(&w[k], k ? en : fr);
+		for (size_t i = 0; i < l->n; i++)
+			mh_buf_putf(&w[k], "%s%s", i ? ", " : "", l->v[i]);
+		mh_buf_puts(&w[k], k ? "; update the table" : " ; mettre la table à jour");
+		plein = plein || mh_buf_failed(&w[k]);
+	}
+	if (!plein)
+		avertir(res, code, w[0].data, nullptr, w[1].data);
+	mh_buf_free(&w[0]);
+	mh_buf_free(&w[1]);
+	return plein ? -1 : 0;
 }
 
 /* Règle N : mesures lues dans les fichiers, deux moitiés de la session, écarts ; objet « mesures_n » du résultat. Une
@@ -1228,27 +1268,32 @@ int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input 
 		ecart_enu(a, b, d);
 		json_object_set_new(res, "systems", json_string(gps_only ? "GPS" : "GPS + Galileo"));
 		json_object_set_new(res, "check_ge_minus_g_enu", mh_cli_jv(d, 3));
-		json_t *w = json_object_get(res, "warnings");
-		if (!json_is_array(w)) {
-			w = json_array();
-			json_object_set_new(res, "warnings", w);
-		}
 		if (gps_only)
-			json_array_append_new(w, json_string("calibration d'antenne sans L5/E5a : position calculée en GPS "
-							     "seul (L1/L2), Galileo servant de contrôle"));
+			avertir(res, "gps_only_position",
+				"calibration d'antenne sans L5/E5a : position calculée en GPS seul (L1/L2), Galileo servant de contrôle", nullptr,
+				"antenna calibration without L5/E5a: position computed with GPS only (L1/L2), Galileo used as a check");
 		if (sqrt(d[0] * d[0] + d[1] * d[1]) > 0.01 || fabs(d[2]) > 0.02) {
-			mh_buf m;
-			mh_buf_init(&m, 0);
-			mh_buf_puts(&m, "écart GPS+Galileo / GPS seul : E ");
-			mh_fmt_fixed(&m, d[0], 3, true);
-			mh_buf_puts(&m, " N ");
-			mh_fmt_fixed(&m, d[1], 3, true);
-			mh_buf_puts(&m, " U ");
-			mh_fmt_fixed(&m, d[2], 3, true);
-			mh_buf_puts(&m, " m (au-delà de 1 cm en plan ou 2 cm en hauteur : à examiner)");
-			if (!mh_buf_failed(&m))
-				json_array_append_new(w, json_string(m.data));
-			mh_buf_free(&m);
+			static const char *const DEBUT[2] = {"écart GPS+Galileo / GPS seul : ", "difference GPS+Galileo / GPS only: "};
+			mh_buf m[2];
+			for (int k = 0; k < 2; k++) {
+				mh_buf_init(&m[k], 0);
+				mh_buf_puts(&m[k], DEBUT[k]);
+				for (int a_ = 0; a_ < 3; a_++) {
+					mh_buf_puts(&m[k], a_ == 0 ? "E " : a_ == 1 ? " N " : " U ");
+					mh_fmt_fixed(&m[k], d[a_], 3, true);
+				}
+				mh_buf_puts(&m[k], k ? " m (over 1 cm horizontally or 2 cm in height: to be examined)"
+						     : " m (au-delà de 1 cm en plan ou 2 cm en hauteur : à examiner)");
+			}
+			if (!mh_buf_failed(&m[0]) && !mh_buf_failed(&m[1])) {
+				char *fr = strdup(m[0].data);
+				if (fr)
+					virgules(fr);
+				avertir(res, "solutions_differ", m[0].data, fr, m[1].data);
+				free(fr);
+			}
+			mh_buf_free(&m[0]);
+			mh_buf_free(&m[1]);
 		}
 	}
 	/* Tous les calculs du levé : le retenu et le contrôle, puis les moitiés. */
@@ -1261,10 +1306,11 @@ int mh_survey_compute(mh_survey_post_fn *post, void *ctx, const mh_survey_input 
 		json_decref(res);
 		goto out;
 	}
-	if (avertir_satellites(&sig.sans_antenne, "satellites absents de la table d'antennes, écartés du calcul", res) != 0 ||
-	    avertir_satellites(&sig.sans_variation,
-			       "satellites dont une bande n'a pas de variation dans la table d'antennes, calculés avec le décalage seul",
-			       res) != 0) {
+	if (avertir_satellites(&sig.sans_antenne, "satellites_without_antenna", "satellites absents de la table d'antennes, écartés du calcul : ",
+			       "satellites missing from the antenna table, left out of the computation: ", res) != 0 ||
+	    avertir_satellites(&sig.sans_variation, "satellites_without_variation",
+			       "satellites dont une bande n'a pas de variation dans la table d'antennes, calculés avec le décalage seul : ",
+			       "satellites with a band that has no variation in the antenna table, computed with the offset only: ", res) != 0) {
 		json_decref(res);
 		mh_cli_ioerr(ENOMEM, err, el);
 		goto out;
@@ -1290,6 +1336,7 @@ void mh_survey_sans_propres(json_t *result)
 	json_object_del(result, "check_retained_minus_last_enu");
 	json_object_del(result, "mesures_n");
 	json_object_del(result, "satellites_without_antenna");
+	json_object_del(result, "warnings_text");
 }
 
 /* ------------------------------------------------------------------ règle N : fichiers d'un levé */
@@ -1436,7 +1483,7 @@ int mh_leve_mesurer(const mh_leve_entrees *e, mh_leve_mesures *m, char *err, siz
 	mh_leve_compte c = {.debut = e->debut, .pas_s = e->pas_s, .max = e->max, .biais = &bia};
 	compteur k = {&c, e->has_debut};
 	mh_leve_materiel mat = {0};
-	/* Produits d'abord : leurs jours se disent même si les mesures sont illisibles (§ 12.22). */
+	/* Produits d'abord : leurs jours se disent même si les mesures sont illisibles. */
 	if (mesurer_produits(e->sp3, MH_LEVE_SP3, &m->jour_orbites, &m->famille_orbites, nullptr, err, el) != 0 ||
 	    mesurer_produits(e->clk, MH_LEVE_CLK, &m->jour_horloges, &m->famille_horloges, nullptr, err, el) != 0 ||
 	    mesurer_produits(e->bia, MH_LEVE_BIA, &m->jour_biais, &m->famille_biais, &bia, err, el) != 0 ||

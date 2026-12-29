@@ -394,11 +394,16 @@ NRCan), and keeps it to itself.
   antenna, height or receiver changed during the measurements; orbits, clocks or biases of another day; less than 12 h of
   measurements; less than 80% of epochs with five dual-frequency GPS satellites; or more than 5 cm between the two
   computations, between the two halves of the measurements, between the position kept and the last solution, or in
-  estimated precision. Correct the antenna if it is the cause, then run a new 24 h survey.
+  estimated precision. Also: less than 95% of the measurements computed; a
+  measurement interval that does not suit; an archived base; another antenna model since; a survey more than 50 km away from
+  the base. The detail page says what to do.
 - **To confirm**: the same differences above 1 cm horizontally or 2 cm in height; less than 23 h of measurements, or a gap
   of more than 2 h; less than 95% of epochs with five dual-frequency GPS satellites; no real second computation (GPS-only
-  receiver, or Galileo without the data it needs); one half of the measurements without a position; calibration without
-  the right radome, or without L1 or L2. A second agreement is asked for. If in doubt, run the survey again.
+  receiver, or Galileo without the data it needs); one half of the measurements, or the last 4 hours, without a position; last 4 hours more than
+  2 cm away from the position; more than three satellites missing from the antenna table; calibration without
+  the right radome, or without L1 or L2. Also if, since the survey, the antenna was declared moved or
+  replaced, its height changed, or the survey is more than 10 m away from the known position of the base. A second agreement
+  is asked for. If in doubt, run the survey again.
 
 The share of fixed epochs is shown with the result. It is not a reason to refuse: a good survey may have few of them. A
 wrong antenna chosen from the list cannot be detected.
@@ -414,8 +419,14 @@ antenna; the coordinate to broadcast is that of the **L1 phase centre** (still d
 settings: without it, the survey cannot be adopted). With the real antenna name
 in 1033, it is the **ARP**.
 
-Expected accuracy with 24 h and final products: about one centimetre horizontally, two
-centimetres vertically with a calibrated antenna.
+24 h of measurements are recommended. The accuracy of this survey has not been measured yet: 1 cm and 2 cm are checking
+thresholds between computations, not a stated accuracy. Do not touch the antenna before the end: a move during the last hours
+may stay invisible.
+
+Accepted measurement intervals: those that give one measurement at every round half minute (1, 2, 3, 5, 6, 10, 15 and 30 s) or
+at every round minute (4, 12, 20 and 60 s). The detail page warns before the start if the antenna is missing or not
+calibrated, or if the interval does not suit. If a computation breaks down, the hub tries it three more times before it
+reports a failure.
 
 **Survey from RINEX files** (data from another receiver, validation):
 

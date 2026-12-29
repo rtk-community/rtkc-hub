@@ -77,6 +77,23 @@ static double num(const json_t *v)
 	return json_is_number(v) ? json_number_value(v) : NAN;
 }
 
+/* « warnings_text » : autant d'avertissements que « warnings », un code et deux langues, virgule en français, et aucune
+ * précision promise. */
+static void deux_langues(const json_t *r)
+{
+	const json_t *w = json_object_get(r, "warnings"), *t = json_object_get(r, "warnings_text");
+	CHECK(json_is_array(t) && json_array_size(t) == json_array_size(w));
+	for (size_t i = 0; i < json_array_size(t); i++) {
+		const json_t *x = json_array_get(t, i);
+		const char *code = json_string_value(json_object_get(x, "code")), *fr = json_string_value(json_object_get(x, "fr")),
+			   *en = json_string_value(json_object_get(x, "en"));
+		CHECK(code && *code && fr && *fr && en && *en && strcmp(fr, en) != 0);
+		CHECK(!strstr(json_string_value(json_array_get(w, i)), "pour le centimètre"));
+		for (const char *c = fr; c && *c; c++)
+			CHECK(!(*c == '.' && c > fr && c[-1] >= '0' && c[-1] <= '9'));
+	}
+}
+
 static void resultat_assemble(void)
 {
 	/* Point fictif (45° N, 4° E), solution statique flottante, hauteur d'ARP 1,5 m, antenne avec
@@ -121,6 +138,7 @@ static void resultat_assemble(void)
 		CHECK(osb);
 	}
 	CHECK(num(json_object_get(r, "hours")) == 24);
+	deux_langues(r);
 	json_decref(r);
 	json_object_set_new(sum, "solutions", json_integer(480));
 	json_object_set_new(sum, "fixed", json_integer(360));
@@ -135,6 +153,11 @@ static void resultat_assemble(void)
 		if (strstr(json_string_value(v), "session de 4"))
 			courte = true;
 	CHECK(courte);
+	deux_langues(r);
+	json_array_foreach(json_object_get(r, "warnings_text"), i, v)
+		if (!strcmp(json_string_value(json_object_get(v, "code")), "short_session"))
+			CHECK(!strcmp(json_string_value(json_object_get(v, "fr")), "session de 4,0 h : 24 h recommandées") &&
+			      !strcmp(json_string_value(json_object_get(v, "en")), "session of 4.0 h: 24 h recommended"));
 	CHECK(json_is_null(json_array_get(json_object_get(r, "sigma_enu"), 0)));
 	json_decref(r);
 	json_object_set_new(json_object_get(sum, "last"), "fixed", json_true());
@@ -156,6 +179,7 @@ static void resultat_assemble(void)
 		dite |= strstr(json_string_value(v), "durée utile inconnue") != nullptr;
 	}
 	CHECK(dite);
+	deux_langues(r);
 	json_decref(r);
 	/* Une ou deux solutions : trop peu, pas une cadence irrégulière. */
 	for (int k = 1; k <= 3; k++) {
@@ -603,6 +627,7 @@ static void position_retenue_controlee(void)
 		json_t *r = nullptr, *prim = nullptr;
 		char err[256] = "";
 		CHECK(mh_survey_compute(mh_survey_post_programme, exe, k ? &jn : &j, &prod, &r, &prim, err, sizeof err) == 0);
+		deux_langues(r);
 		CHECK(averti(r, "écartés du calcul : ", k ? "G09, E05, G02, E31, G30" : "G09, E05, G02") == 1);
 		CHECK(averti(r, "calculés avec le décalage seul : ", k ? "G11, G07, E01" : "G11, G07") == 1);
 		/* La règle N ne juge que le calcul retenu. */

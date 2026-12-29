@@ -2,8 +2,8 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Règle N : un levé absolu est accepté, à confirmer ou refusé. PROPRE AU HUB C ET À LA STATION.
- * Seule fonction de décision du hub, de la Station et du script de jugement de l'épreuve. Les règles et leurs
- * seuils viennent de docs/reel/protocole-leve-absolu.md (§ 6.2 et § 12) : un seuil se change là-bas d'abord.
+ * Seule fonction de décision du hub, de la Station et de l'épreuve de mesure. Les règles et leurs seuils sont
+ * décrits dans docs/hub-c/adoption-leve.md.
  *
  * Trois parties, sans base de données, réseau, fichier ni horloge :
  *   mesures   ce qui se lit dans les fichiers d'entrée (N1 à N6, N11, part de Galileo pour N7) ;
@@ -41,7 +41,7 @@
  * la table (Galileo par deux, GPS un par un) ; au-delà, la table est trop vieille ou incomplète. Seul endroit à changer. */
 #define MH_LEVE_ECARTES_MAX 3
 #define MH_LEVE_AUTONOME_M 10.0		/* N13 */
-/* N9, seuil c : réglé par l'épreuve (protocole, § 6.3) entre 1 et 2 cm en plan, 2 et 3 cm en hauteur.
+/* N9, seuil c : à régler par l'épreuve entre 1 et 2 cm en plan, 2 et 3 cm en hauteur.
  * PROVISOIRE : l'épreuve n'a pas encore eu lieu, c'est la borne basse, la plus sévère. Seul endroit à changer. */
 #define MH_LEVE_C_PLAN_M 0.01
 #define MH_LEVE_C_HAUT_M 0.02
@@ -91,7 +91,7 @@ typedef struct {
 /*
  * Ce que juge la règle N. À partir de mh_leve_mesures_vides : un champ laissé tel quel est inconnu (nombre NaN,
  * réponse MH_LEVE_INCONNU). Une valeur inconnue, négative ou absurde compte comme la pire valeur possible, sauf là
- * où le protocole demande seulement une confirmation : N7, N9, N10 et N13.
+ * où la règle demande seulement une confirmation : N7, N9, N10 et N13.
  */
 typedef struct {
 	const char *antenne; /* N1 : nom et radôme déclarés ; nullptr ou vide : rien de déclaré */
@@ -127,7 +127,7 @@ typedef struct {
 } mh_leve_mesures;
 
 mh_leve_mesures mh_leve_mesures_vides(void);
-/* Seuil c employé : celui de *m, à défaut le provisoire ; hors des bornes du protocole, la borne la plus sévère. */
+/* Seuil c employé : celui de *m, à défaut le provisoire ; hors de ses bornes, la borne la plus sévère. */
 void mh_leve_seuil_c(const mh_leve_mesures *m, double *plan, double *haut);
 /* Durée (N4) et plus grand trou (N5) jugés : le pire des mesures et du calcul ; NaN si l'un des deux est inconnu. */
 double mh_leve_duree(const mh_leve_mesures *m);
@@ -197,7 +197,7 @@ const char *mh_leve_famille_nom(mh_leve_famille f);
 
 /* N1 et N11 : l'étalonnage que le calcul emploie pour cette antenne, repli sans radôme compris. */
 void mh_leve_antenne_mesurer(const ge_antex *atx, const char *antenne, mh_leve_mesures *m);
-/* Satellites GPS et Galileo qui ont orbite ET horloge, mais pas d'antenne dans la table à l'instant t (contrat, P4) :
+/* Satellites GPS et Galileo qui ont orbite ET horloge, mais pas d'antenne dans la table à l'instant t :
  * nombre, et les `cap` premiers dans `out`. `clk` nullptr : horloges des orbites. */
 size_t mh_leve_satellites_sans_antenne(const ge_sp3 *sp3, const ge_clock_file *clk, const ge_antex *atx, ge_epoch t,
 				       gc_sat *out, size_t cap);

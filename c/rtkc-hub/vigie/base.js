@@ -1207,7 +1207,8 @@
   }
 
   function avertissementsLeve(r, avis) {
-    var liste = (r.warnings || []).slice(), h = dureeLeve(r), t = T[lg()];
+    // « warnings_text » : code et deux langues ; un levé plus ancien n'a que « warnings », en français.
+    var liste = Array.isArray(r.warnings_text) ? r.warnings_text.map(function (x) { return x[lg()] || x.fr; }) : (r.warnings || []).slice(), h = dureeLeve(r), t = T[lg()];
     // Trop court pour être adopté : c'est le hub qui le dit (« too_short », docs/hub-c/adoption-leve.md).
     if ((avis.raisons || []).indexOf("too_short") >= 0) { liste.push(t.levEssai); }
     else if (Number.isFinite(h) && h < 23) { liste.push(t.levCourt); }
@@ -1220,7 +1221,8 @@
     // Part d'époques fixées : montrée, jamais une raison de refuser (docs/hub-c/adoption-leve.md).
     var fixees = Number.isFinite(r.fixed) && Number.isFinite(r.solutions) ?
       nombre(r.fixed) + (en ? " of " : " sur ") + nombre(r.solutions) + (en ? " epochs fixed" : " époques fixées") : "";
-    return [r.solution, fixees, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
+    var solution = !en || !r.solution ? r.solution : /^fix/.test(r.solution) ? "fixed (mean of the fixed solutions)" : "float (final static estimate)";
+    return [solution, fixees, (en ? "Usable duration " : "Durée utile ") + nombre(dureeLeve(r)) + " h",
       "σ E / N / U (m) " + (r.sigma_enu || [null, null, null]).map(nombre).join(" / "),
       [r.products, r.products_kind].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   }

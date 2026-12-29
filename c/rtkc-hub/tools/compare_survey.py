@@ -457,7 +457,7 @@ def verifier_leve(ligne, ro, rc, regle):
             raise ValueError("durée ou précision du levé")
         avert = obj['warnings']
         if duree < 23:
-            msg = f'session de {duree:.1f} h : 24 h recommandées pour le centimètre en hauteur'
+            msg = f'session de {duree:.1f} h : 24 h recommandées'
             if not avert or avert.pop() != msg:
                 raise ValueError("avertissement de durée")
         if any(m.startswith('session de ') for m in avert):

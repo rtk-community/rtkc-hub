@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /* Règle N (src/leve_controle.c) : chaque ligne à ses bornes exactes, lecture d'un résultat, codes et textes. Valeurs
- * fabriquées. Les seuils attendus sont écrits ici en clair, d'après le protocole. */
+ * fabriquées. Les seuils attendus sont écrits ici en clair, d'après la documentation. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

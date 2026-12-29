@@ -48,7 +48,7 @@ const TEXTES = {
     nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME } : {});
     for (const lg of ['fr', 'en']) {
       const t = TEXTES[lg], erreurs = [], envois = [], questions = [];
-      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at, heures = 24, plusieurs = null, avantLancer = null;
+      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at, heures = 24, plusieurs = null, avantLancer = null, textes = null;
       const api = {
         '/api/v1/me': () => ({ id: 1, username: 'essai', role, auth: 'session' }),
         '/api/v1/branding/name': { name: 'Essai' }, '/api/v1/branding': { tagline: '' }, '/api/v1/demo/settings': { enabled: false },
@@ -58,7 +58,7 @@ const TEXTES = {
         [B + '/update-offers']: { offers: [] }, '/api/v1/bases-live': { items: [] }, '/api/v1/users': [], '/api/v1/sessions': [],
         '/api/v1/updates/releases': { releases: [] }, [B + '/tropo']: { enabled: false },
         '/api/v1/ppp/bases/TEST/adoption': { adoptions: [], generation: 1, min_n_serveur: 720 },
-        [B + '/surveys']: () => { lectures++; if (plusieurs) return plusieurs; return { ...(avantLancer ? { launch_checks: avantLancer } : {}), surveys: [{ ...leve, computed_at: calcul, result: { ...leve.result, hours: heures, step_s: 30 } }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
+        [B + '/surveys']: () => { lectures++; if (plusieurs) return plusieurs; return { ...(avantLancer ? { launch_checks: avantLancer } : {}), surveys: [{ ...leve, computed_at: calcul, result: { ...leve.result, hours: heures, step_s: 30, ...(textes || {}) } }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
       };
       const ctx = await nav.newContext({ locale: lg === 'en' ? 'en-GB' : 'fr-FR', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
       await ctx.addInitScript(l => { try { localStorage.setItem('rtkc.lang', l); } catch { /* page vide */ } }, lg);
@@ -203,6 +203,17 @@ const TEXTES = {
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
       ok(envois.length === 1 && envois[0].expected_reasons.length === 0, lg + ' : le bon levé est adopté');
       plusieurs = null;
+
+      // Avertissements et solution dans la langue de la page ; un ancien levé garde ses phrases françaises.
+      textes = { warnings: ['phrase de 1.0 h'], warnings_text: [{ code: 'essai', fr: 'phrase de 1,0 h', en: 'sentence of 1.0 h' }] };
+      await ouvrir('ok');
+      await contient(textes.warnings_text[0][lg]);
+      ok(await main.getByText('phrase de 1.0 h').count() === 0, lg + ' : avertissement dans la langue de la page');
+      await contient(lg === 'fr' ? 'fixée (moyenne des solutions fixées)' : 'fixed (mean of the fixed solutions)');
+      textes = { warnings: ['ancienne phrase'] };
+      await ouvrir('ok');
+      await contient('ancienne phrase');
+      textes = null;
 
       role = 'viewer';
       await ouvrir('refused');

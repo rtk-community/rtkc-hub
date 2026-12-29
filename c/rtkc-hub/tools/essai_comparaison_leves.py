@@ -18,7 +18,7 @@ sys.path.insert(0, str(ICI))
 import compare_gnss_ppp_live as cl  # noqa: E402
 
 GEL = ICI.parent / 'tests/reference-rust/oracle-effets/valgrind-ppp-live.json.gz'
-PEU = 'trop peu de solutions, durée utile inconnue : 24 h recommandées pour le centimètre en hauteur'
+PEU = 'trop peu de solutions, durée utile inconnue : 24 h recommandées'
 
 
 def leve_du_gel():
@@ -77,7 +77,7 @@ class Leves(unittest.TestCase):
         self.assertFalse(self.admis(self.rust, ['e', autre[1], autre[2]]))
 
     def test_duree_connue(self):
-        session = 'session de %.1f h : 24 h recommandées pour le centimètre en hauteur'
+        session = 'session de %.1f h : 24 h recommandées'
         rust = self.ligne(dict(self.r, solutions=240.0, hours=8.0, warnings=[session % 8.0]))
         bon = dict(solutions=240.0, step_s=30.0, hours=2.0, warnings=[session % 2.0])
         self.assertTrue(self.admis(rust, self.ligne(self.du_c(**bon))))

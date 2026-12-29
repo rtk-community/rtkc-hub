@@ -393,13 +393,16 @@ garde pour lui.
 - **Adoption refusée** : aucune antenne étalonnée déclarée (rien, `ADVNULLANTENNA`, ou un nom absent de la table de l'IGS) ;
   table d'antennes sans aucun des satellites employés (`igs20.atx` manquant) ;
   antenne, hauteur ou récepteur changés pendant les mesures ; orbites, horloges ou biais d'un autre jour ; moins de 12 h
-  de mesures ; moins de 80 % des époques avec cinq satellites GPS à deux fréquences ; ou plus de 5 cm entre les deux
+  de mesures ou de calcul ; moins de 95 % des mesures calculées ; cadence qui ne convient pas ; moins de 80 % des époques avec cinq satellites GPS à deux fréquences ; ou plus de 5 cm entre les deux
   calculs, entre les deux moitiés des mesures, entre la position retenue et la dernière solution, ou en précision
-  estimée. Corriger l'antenne s'il s'agit d'elle, puis refaire un levé de 24 h.
+  estimée ; base archivée ; antenne d'un autre modèle depuis ; levé à plus de 50 km de la base. La fiche dit quoi faire.
 - **À confirmer** : les mêmes écarts au-delà de 1 cm en plan ou 2 cm en hauteur ; moins de 23 h de mesures, ou un trou de
   plus de 2 h ; moins de 95 % des époques avec cinq satellites GPS à deux fréquences ; pas de vrai second calcul (récepteur
-  GPS seul, ou Galileo sans les données qu'il faut) ; une moitié des mesures sans position ; étalonnage sans le bon
-  radôme, ou sans L1 ou L2. Un second accord est demandé. En cas de doute, refaire le levé.
+  GPS seul, ou Galileo sans les données qu'il faut) ; une moitié des mesures, ou les 4 dernières heures, sans position ; 4 dernières heures à
+  plus de 2 cm de la position ; plus de trois satellites absents de la table d'antennes ; étalonnage sans le bon
+  radôme, ou sans L1 ou L2. Aussi, si depuis le levé l'antenne a été déclarée déplacée
+  ou remplacée, si sa hauteur a changé, ou si le levé est à plus de 10 m de la position connue de la base. Un second accord
+  est demandé. En cas de doute, refaire le levé.
 
 La part d'époques fixées est affichée avec le résultat. Elle n'est pas une raison de refuser : un bon levé peut en avoir
 peu. Une mauvaise antenne choisie dans la liste ne peut pas être détectée.
@@ -415,8 +418,13 @@ base ; la coordonnée à diffuser est celle du **centre de phase L1** (déclarer
 réglages de la base : sans elle, le levé ne s'adopte pas). Avec le vrai nom d'antenne en
 1033, c'est l'**ARP**.
 
-Précision attendue avec 24 h et des produits finaux : de l'ordre du centimètre en plan, deux
-centimètres en hauteur avec une antenne calibrée.
+24 h de mesures sont recommandées. La précision de ce levé n'a pas encore été mesurée : 1 cm et 2 cm sont des seuils de
+contrôle entre calculs, pas une précision annoncée. Ne pas toucher à l'antenne avant la fin : un déplacement dans les
+dernières heures peut rester invisible.
+
+Cadences acceptées : celles qui donnent une mesure à chaque demi-minute ronde (1, 2, 3, 5, 6, 10, 15 et 30 s) ou à chaque
+minute ronde (4, 12, 20 et 60 s). La fiche prévient avant le lancement si l'antenne manque, n'est pas étalonnée, ou si la
+cadence ne convient pas. Si un calcul tombe en panne, le hub le reprend trois fois avant de déclarer l'échec.
 
 **Levé depuis des fichiers RINEX** (données d'un autre récepteur, validation) :
 

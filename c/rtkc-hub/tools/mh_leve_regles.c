@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Règle N du protocole du levé absolu, en ligne de commande, pour les scripts de l'épreuve. Même code C que le hub
- * et la Station (src/leve_controle.c) ; rien n'est décidé ici. Interface : scripts/leve-absolu/regles.py.
+ * Règle N du levé absolu, en ligne de commande, pour les scripts de l'épreuve. Même code C que le hub
+ * et la Station (src/leve_controle.c) ; rien n'est décidé ici.
  *
  *   mh-leve-regles N cle=valeur ...
  *   mh-leve-regles MESURES obs=F jour=AAAA-JJJ orbites=F horloges=F biais=F antex=F [antenne=NOM]
@@ -67,10 +67,10 @@ static int regle_n(int argc, char **argv)
 			return 2;
 		}
 	}
-	/* Un seuil hors des bornes du protocole est une erreur de commande, pas une mesure. */
+	/* Un seuil hors de ses bornes est une erreur de commande, pas une mesure. */
 	if ((!isnan(m.c_plan_m) && !(m.c_plan_m >= MH_LEVE_PLAN_M && m.c_plan_m <= MH_LEVE_C_PLAN_MAX_M)) ||
 	    (!isnan(m.c_haut_m) && !(m.c_haut_m >= MH_LEVE_HAUT_M && m.c_haut_m <= MH_LEVE_C_HAUT_MAX_M))) {
-		fputs("seuil c hors des bornes du protocole (1 à 2 cm en plan, 2 à 3 cm en hauteur)\n", stderr);
+		fputs("seuil c hors de ses bornes (1 à 2 cm en plan, 2 à 3 cm en hauteur)\n", stderr);
 		return 2;
 	}
 	mh_leve_decision d = mh_leve_controler(&m);
@@ -192,7 +192,7 @@ static int ecarts(int argc, char **argv)
 	}
 	mh_leve_mesures m = mh_leve_mesures_vides();
 	int rc = 1;
-	/* Le calcul retenu : ce que dit survey ; à défaut, le seul qui a une solution (§ 12.21). */
+	/* Le calcul retenu : ce que dit survey ; à défaut, le seul qui a une solution. */
 	const char *s = json_string_value(json_object_get(survey, "systems"));
 	bool gps = s && !strcmp(s, "GPS"), dit = gps || (s && !strcmp(s, "GPS + Galileo"));
 	if (!dit) {

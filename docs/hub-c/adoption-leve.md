@@ -5,7 +5,7 @@ de le laisser devenir la **position de référence**. Le calcul et son résultat
 lisible, avec ses avertissements. Seule son adoption est gardée, par le hub lui-même ; la page montre la même
 décision.
 
-La règle est la **règle N** du protocole de mesure du levé absolu, la même fonction pour le hub, la Station et le script
+La règle est la **règle N** du levé absolu, la même fonction pour le hub, la Station et le script
 qui juge l'épreuve : `mh_leve_controler`, `src/leve_controle.c` ([`leve-partage.md`](leve-partage.md)). La liste de ses
 raisons est fermée, et n'existe qu'à un endroit : `src/leve_controle_raisons.def`.
 
@@ -84,6 +84,7 @@ Le résultat enregistré porte, en plus des champs du calcul :
 | `check_retained_enu` | position retenue de GPS + Galileo moins celle de GPS seul : est, nord, haut, en mètres |
 | `check_retained_minus_last_enu` | position retenue moins dernière solution du même calcul ; nul si la dernière solution est retenue |
 | `satellites_without_antenna` | satellites écartés du calcul : ils ont orbite et horloge, mais pas d'antenne dans la table, ou une antenne aux valeurs impossibles ; absent si aucun. Les avertissements nomment aussi ceux des autres calculs du levé |
+| `warnings_text` | les avertissements de `warnings`, avec un code et deux langues : `code`, `fr`, `en` ; `warnings` reste en français, sans code. Un levé plus ancien ne l'a pas |
 | `step_s` | pas moyen des solutions, en secondes, lacunes ignorées ; `null` : cadence irrégulière ou moins de trois solutions |
 | `hours` | durée utile : solutions × `step_s`, au plus la session ; `null` quand `step_s` l'est, et un avertissement dit pourquoi |
 
@@ -108,6 +109,10 @@ n'est jamais effacé. Trente jours après la fin du levé, il échoue avec cette
 **Heure des mesures** : une mesure compte si son heure est à moins d'une demi-seconde de celle du pas (30 s), dans la règle
 comme dans le calcul. Quand un pas a une mesure à l'heure exacte, le calcul prend celle-là.
 
+**Panne du calcul** (disque plein, par exemple) : le levé est repris après 5 min, 30 min puis 2 h tant que l'enregistrement
+existe, et son état le dit ; après trois reprises, il échoue. Un enregistrement introuvable ou un calcul sans solution
+échoue tout de suite.
+
 **Antenne** : celle notée au lancement du levé, avant ses mesures ; elle était donc en place. Une base qui diffuse
 `ADVNULLANTENNA` et dont l'antenne réelle est déclarée au hub n'est pas refusée pour cette différence.
 
@@ -121,8 +126,8 @@ mesures, elle compte 30 s par époque, donc plutôt trop peu.
 
 ## Pourquoi ces seuils
 
-- **1 cm et 2 cm** : la précision attendue d'un levé de 24 h avec une antenne calibrée (manuel, partie 6), et les
-  seuils que le calcul emploie déjà pour avertir. Au-delà, c'est à l'opérateur d'en décider.
+- **1 cm et 2 cm** : des seuils de contrôle entre calculs, ceux que le calcul emploie déjà pour avertir. Ce n'est pas une
+  précision annoncée : celle du levé n'est pas encore mesurée. Au-delà, c'est à l'opérateur d'en décider.
 - **5 cm** : l'écart à partir duquel la surveillance du hub signale d'origine une base comme déplacée. Le seuil ne suit
   pas le réglage de la surveillance : la relâcher ne doit pas ouvrir l'adoption. Un tel écart entre deux calculs est une
   contradiction : au moins un des deux est faux, rien ne dit lequel, et aucune confirmation n'est proposée.

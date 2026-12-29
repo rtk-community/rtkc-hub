@@ -445,11 +445,11 @@ def leve_voulu(rust, c):
         if n < 3:
             # Trop peu de solutions pour un pas : aucune durée, et l'avertissement le dit.
             bon = pas is None and h is None
-            message = 'trop peu de solutions, durée utile inconnue : 24 h recommandées pour le centimètre en hauteur'
+            message = 'trop peu de solutions, durée utile inconnue : 24 h recommandées'
         else:
             utile = min(fenetre_h, n * nombre(pas) / 3600.0)
             bon = nombre(pas) >= 29.9 and nombre(h) == utile
-            message = f'session de {utile:.1f} h : 24 h recommandées pour le centimètre en hauteur'
+            message = f'session de {utile:.1f} h : 24 h recommandées'
         r['warnings'] = [message if a.startswith('session de ') else a for a in r['warnings']]
         derniere, retenues = v.pop('check_retained_minus_last_enu'), v.pop('check_retained_enu')
         part = nombre(v.pop('mesures_n')['part_4gal'])

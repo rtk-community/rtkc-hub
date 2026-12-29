@@ -74,6 +74,16 @@ Propres au hub, jamais rendues par `mh-leve-regles` ni par la Station (`LEVE_RAI
 Ces clés forment un groupe à part (`MH_LEVE_CLES_CALCUL`) : les réponses de `MESURES` et d'`ECARTS` ne changent pas, un
 script qui refuse une clé de trop continue de marcher.
 
+### Résultat du levé (`mh_survey_compute`)
+
+| Champ | Contenu |
+|---|---|
+| `warnings_text` | mêmes avertissements que `warnings`, dans le même ordre : `code`, `fr`, `en` (`mh_survey_sans_propres` le retire) |
+
+Codes : `antenna_not_in_table`, `no_antenna_model`, `calibration_band_missing`, `rapid_products`, `no_phase_bias`,
+`too_few_solutions`, `irregular_measurements`, `short_session`, `gps_only_position`, `solutions_differ`,
+`satellites_without_antenna`, `satellites_without_variation`.
+
 ### `post --sat-antennas`
 
 Champs ajoutés au résumé :

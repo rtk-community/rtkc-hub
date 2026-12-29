@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Raisons de la règle N (docs/reel/protocole-leve-absolu.md, § 6.2 et § 12.20) : liste FERMÉE, à ce seul endroit.
- * Lue par le C (leve_adoption.h) et par Python (scripts/leve-absolu/regles.py), qui prend chaque ligne commençant
+ * Raisons de la règle N (docs/hub-c/adoption-leve.md) : liste FERMÉE, à ce seul endroit.
+ * Lue par le C (leve_adoption.h) et par des scripts en Python, qui prennent chaque ligne commençant
  * par LEVE_RAISON( : une raison par ligne, sans espace en trop. L'ordre est celui de l'affichage.
  *
- *   LEVE_RAISON(nom en C, "code de l'API", contrôle du protocole, CONFIRMER ou REFUSER)
+ *   LEVE_RAISON(nom en C, "code de l'API", contrôle, CONFIRMER ou REFUSER)
  *
  * Les codes sont le contrat de l'API : ils ne se renomment pas.
  */
