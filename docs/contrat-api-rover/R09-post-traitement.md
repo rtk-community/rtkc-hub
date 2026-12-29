@@ -86,10 +86,10 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   dans `error`.
 - `near` et le journal se contredisent : `failed`. Mesures du rover ou de la base qui ne correspondent
   pas à la position des satellites à cette date : `failed`, sans aucune position ; la distance entre le
-  rover et la base n'y joue pas. Trop peu de satellites, ou aucune éphéméride, pour vérifier une date qui
-  ne vient pas du journal : `failed` aussi.
+  rover et la base n'y joue pas. Trop peu de satellites, ou aucune éphéméride, pour vérifier une date que
+  le journal ne porte pas : `failed` aussi. Un journal qui porte sa date est calculé, avec ou sans `near`.
 - Journal enregistré autour d'un changement de semaine GPS, qui en admet deux : la seconde est essayée,
-  puis la première ; l'erreur nomme les deux dates.
+  puis la première si la seconde ne donne rien de sûr ; l'erreur nomme les deux dates essayées.
 - `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
   base, σ moyens des époques fixées, `reference` (coordonnée de la base, son point, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.

@@ -22,9 +22,14 @@ typedef enum { MH_PPK_SUPPOSEE = 0, MH_PPK_JOURNAL, MH_PPK_DEMANDE } mh_ppk_sour
 typedef struct {
 	double debut_unix;    /* première observation */
 	mh_ppk_source source; /* d'où vient la semaine */
+	/* Les messages du journal n'admettent que cette semaine, y compris quand la date est aussi demandée. */
+	bool confirmee;
 	/* Journal enregistré autour du changement de semaine : deux semaines restent possibles, celle-ci et
 	 * celle d'avant. */
 	bool deux_semaines;
+	/* Alors, dates vraiment essayées (première observation), dans l'ordre. */
+	double essayees[2];
+	size_t n_essayees;
 } mh_ppk_date;
 
 /* AAAA-MM-JJ : midi UTC de ce jour ; faux si la date n'existe pas ou n'a pas cette forme (*forme). */
@@ -38,9 +43,11 @@ NODISCARD int mh_ppk_dater(const uint8_t *b, size_t n, double now_s, bool a_near
 const char *mh_ppk_source_nom(mh_ppk_source s);
 /* Jour UTC, AAAA-MM-JJ. */
 const char *mh_ppk_jour(double unix_s, char o[16]);
+/* Ajoute à une erreur la date retenue, ou les deux dates essayées, et leur source. */
+void mh_ppk_dire_date(const mh_ppk_date *d, char *err, size_t el);
 /* Faux si les distances mesurées aux satellites ne désignent pas un même point avec les éphémérides de cette
- * date ; la distance à la base n'y change rien. `depart` : point de départ du calcul. *vue faux : jamais assez
- * de satellites pour en juger. */
+ * date, sur la majorité d'époques prises dans tout le journal ; la distance à la base n'y change rien.
+ * `depart` : point de départ du calcul. *vue faux : jamais assez de satellites pour en juger. */
 NODISCARD bool mh_ppk_date_plausible(const ge_epoch_obs *e, size_t n, const ge_nav_store *nav, const double depart[3],
 				     bool *vue);
 

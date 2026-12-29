@@ -1500,6 +1500,13 @@ test-ppk-date: $(B)/test-ppk-date-san
 valgrind: test-ppk-date-vg
 test-ppk-date-vg: $(B)/test-ppk-date-vg
 	$(VG) $(B)/test-ppk-date-vg
+# Calcul PPK complet (src/ppk.c) sur une archive et des journaux simulés, positions comparées à la vérité.
+$(B)/test-ppk-san: tests/test_ppk.c $(GNSS_TOOL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ppk.c $(GNSS_TOOL_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lz -lpthread -lm -o $@
+.PHONY: test-ppk
+check: test-ppk
+test-ppk: $(B)/test-ppk-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppk-san
 essai-ppk-date: $(B)/mh-backoffice-san $(B)/mh-gnss
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ppk_date.py --c $(B)/mh-backoffice-san --gnss $(B)/mh-gnss
 

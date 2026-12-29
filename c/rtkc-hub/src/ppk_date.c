@@ -24,6 +24,8 @@
 #define ECART_M 1000.0
 #define MESURES_MAX 96
 #define INCONNUES (3 + GC_N_CONSTELLATIONS)
+#define JUGEES_MAX 40          /* époques jugées */
+#define EPOQUES_BITS 11        /* époques examinées au plus : 2048 */
 #define N_SYS 4
 #define N_PRN 64
 #define N_VOIX (N_SYS * N_PRN + DATES_MAX)
@@ -283,6 +285,27 @@ const char *mh_ppk_jour(double unix_s, char o[16])
 	return o;
 }
 
+void mh_ppk_dire_date(const mh_ppk_date *d, char *err, size_t el)
+{
+	char j[16], autre[16];
+	size_t n = strlen(err);
+	while (n > 0 && (err[n - 1] == ' ' || err[n - 1] == ':')) /* pas de détail à la suite du texte */
+		n--;
+	(void)mh_ppk_jour(d->debut_unix, j);
+	if (d->deux_semaines && d->source == MH_PPK_SUPPOSEE && d->n_essayees == 2)
+		snprintf(err + n, el - n,
+			 " (journal enregistré autour d'un changement de semaine, qui admet deux dates : essayé au %s et au %s)",
+			 mh_ppk_jour(d->essayees[0], autre), mh_ppk_jour(d->essayees[1], j));
+	else if (d->source == MH_PPK_SUPPOSEE)
+		snprintf(err + n, el - n,
+			 " (date supposée du journal, qui ne la porte pas : %s ; si ce n'est pas la bonne, déposer à "
+			 "nouveau avec near=AAAA-MM-JJ)",
+			 j);
+	else
+		snprintf(err + n, el - n, " (journal du %s, date %s)", j,
+			 d->source == MH_PPK_DEMANDE ? "donnée avec la demande" : "lue dans le journal");
+}
+
 int mh_ppk_dater(const uint8_t *b, size_t n, double now_s, bool a_near, double near_s, mh_ppk_date *out, char *err,
 		 size_t el)
 {
@@ -311,6 +334,7 @@ int mh_ppk_dater(const uint8_t *b, size_t n, double now_s, bool a_near, double n
 	/* Un journal ne vient pas du futur. */
 	while (combien > 0 && en_unix(w + combien - 1, s) > now_s + FUTUR_S)
 		combien--;
+	out->confirmee = combien == 1;
 	int64_t retenue = semaine_vers(a_near ? near_s : now_s, s, now_s);
 	if (a_near) {
 		if (combien > 0 && (retenue < w || retenue >= w + combien)) {
@@ -488,15 +512,19 @@ static avis juger(const ge_epoch_obs *e, const ge_nav_store *nav, const double d
 
 bool mh_ppk_date_plausible(const ge_epoch_obs *e, size_t n, const ge_nav_store *nav, const double depart[3], bool *vue)
 {
-	size_t justes = 0, faux = 0;
-	/* Quarante époques réparties sur le journal ; si aucune ne permet de juger, deux mille. */
-	for (size_t passe = 0; passe < 2 && justes + faux == 0; passe++) {
-		size_t pas = n / (passe ? 2000 : 40) + 1;
-		for (size_t k = 0; k < n && justes + faux < 7; k += pas) {
-			avis a = juger(&e[k], nav, depart);
-			justes += a == JUSTE;
-			faux += a == FAUX;
-		}
+	size_t justes = 0, faux = 0, pas = (n >> EPOQUES_BITS) + 1;
+	/* Ordre des bits renversé : le début, le milieu, les quarts… Un défaut passager ne pèse que sa durée, et un
+	 * journal pauvre est jugé là où il peut l'être. */
+	for (size_t i = 0; i < (size_t)1 << EPOQUES_BITS && justes + faux < JUGEES_MAX; i++) {
+		size_t k = 0;
+		for (int b = 0; b < EPOQUES_BITS; b++)
+			k |= (i >> b & 1) << (EPOQUES_BITS - 1 - b);
+		k *= pas;
+		if (k >= n)
+			continue;
+		avis a = juger(&e[k], nav, depart);
+		justes += a == JUSTE;
+		faux += a == FAUX;
 	}
 	*vue = justes + faux > 0;
 	return justes >= faux;

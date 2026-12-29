@@ -257,7 +257,7 @@ def jouer(args, base_url, racine):
         reussi(h, rv, mp6, gps, t6, 'journal', 'deux semaines possibles, la première est la bonne')
         for x in (t6 - 60, t6 + 120):
             shutil.rmtree(ciel.archive / mp6 / time.strftime('%Y%m%d', time.gmtime(x)), ignore_errors=True)
-        refuse(h, rv, mp6, gps, ['changement de semaine', jour(t6), jour(t6 + SEMAINE), 'near='],
+        refuse(h, rv, mp6, gps, ['changement de semaine', f'essayé au {jour(t6 + SEMAINE)} et au {jour(t6)}'],
                'deux semaines possibles, aucune ne va')
         print('== paramètre near')
         rv = next(engins)

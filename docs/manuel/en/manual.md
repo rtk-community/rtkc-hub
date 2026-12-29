@@ -1727,8 +1727,9 @@ observations and returns epoch-by-epoch positions (CSV: position, fixed/float, �
 with a summary and the reference coordinate used. Same computation from two files:
 `gnss-ppp ppk --base … --rover …`. An RTCM log does not carry its date: `&near=YYYY-MM-DD` gives it;
 otherwise the hub reads it from the log's ephemerides, or assumes the most recent past week, and the
-summary says which date was used. If the measurements do not match that date, or cannot confirm it, no
-position is returned. The log is kept 24 h with the result, never in the database.
+summary says which date was used. If the measurements do not match that date, no position is
+returned. None is returned either if nothing can confirm it: neither the log's ephemerides nor enough
+satellites. The log is kept 24 h with the result, never in the database.
 
 **Drones (MAVLink)**: the rover for computers as a companion computer or at the ground station, with
 `[receiver] kind = "mavlink"` (telemetry serial port, or TCP to mavlink-router / MAVProxy): the

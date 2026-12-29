@@ -1,0 +1,408 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2024-2026 RTK Community */
+/*
+ * Calcul PPK complet (src/ppk.c, mh_ppk_compute) : archive de la base et journal du rover simulés, écrits en
+ * RTCM 3 comme par de vrais récepteurs, positions rendues comparées à la vérité. Sans réseau ni base de données.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "gnss_codec/gc_frame.h"
+#include "gnss_engine/ge_eph.h"
+#include "gnss_engine/ge_models.h"
+#include "gnss_engine/ge_sim.h"
+#include "gnss_engine/ge_stream.h"
+#include "ppk.h"
+
+#define PI 3.14159265358979323846
+#define SEMAINE 604800.0
+
+static int echecs, controles;
+
+static void verifier(bool ok, const char *quoi)
+{
+	controles++;
+	if (!ok)
+		echecs++;
+	printf("%s %s\n", ok ? "ok   " : "ÉCHEC", quoi);
+}
+
+typedef struct {
+	double debut; /* secondes Unix, première mesure */
+	double duree, pas;
+	uint64_t graine;
+	bool quatre;     /* GPS et Galileo, ou avec GLONASS et BeiDou */
+	size_t gps, gal; /* satellites gardés au plus (0 : tous) */
+	double nord_km;  /* du rover à la base */
+	ge_motion trajet;
+	/* Éphémérides du journal : GPS seulement, d'heure de référence après cet instant (0 : toutes). */
+	double eph_gps_apres;
+	bool sans_eph;
+	double q;
+	/* Satellites en panne chez le rover : les premiers du journal, erreur de distance (code et phase) entre
+	 * deux instants comptés du début. */
+	size_t pannes;
+	double panne_m, panne_de, panne_a;
+	bool panne_code_seul;
+} cas;
+
+static char racine[] = "/tmp/test-ppk-XXXXXX";
+
+static void trame(mh_buf *o, const uint8_t *p, size_t n)
+{
+	uint8_t f[GC_MAX_FRAME];
+	size_t k = 0;
+	if (gc_encode_frame(p, n, f, sizeof f, &k) != GC_OK)
+		abort();
+	mh_buf_put(o, f, k);
+}
+
+static void monde(ge_sim_world *w, const cas *c, bool rover)
+{
+	ge_sim_config s;
+	ge_sim_config_default(&s);
+	s.start = ge_epoch_from_unix_utc(c->debut - 7200.0, nullptr);
+	s.duration_s = 7200.0 + c->duree;
+	s.marker = (ge_geodetic){(45.0 + (rover ? c->nord_km / 111.2 : 0.0)) * PI / 180.0, 3.0 * PI / 180.0, 200.0};
+	s.seed = c->graine;
+	s.receiver_seed = rover ? 9 : 1;
+	s.clk_rcv_s = rover ? 9e-4 : 1e-4;
+	if (rover)
+		s.motion = c->trajet;
+	if (c->quatre) {
+		s.systems[s.n_systems++] = GC_GLONASS;
+		s.systems[s.n_systems++] = GC_BEIDOU;
+		s.signals[s.n_signals++] = (ge_sim_signals){GC_GLONASS, {{1, 'C'}, {2, 'C'}}, 2};
+		s.signals[s.n_signals++] = (ge_sim_signals){GC_BEIDOU, {{2, 'I'}, {7, 'I'}}, 2};
+	}
+	if (ge_sim_world_new(w, &s) != GC_OK)
+		abort();
+}
+
+static void ephemerides(ge_sim_world *w, const cas *c, bool rover, ge_epoch t, mh_buf *o)
+{
+	size_t n = 0;
+	gc_sat sats[256];
+	n = ge_nav_store_sats(&w->nav, sats, 256, &n);
+	for (size_t i = 0; i < n; i++) {
+		const ge_ephemeris *e;
+		for (size_t k = 0; (e = ge_nav_store_all(&w->nav, sats[i], k)); k++) {
+			uint8_t b[GE_RTCM_MAX_PAYLOAD];
+			size_t l = 0;
+			double toe = ge_epoch_to_unix_utc(ge_eph_toe(e), nullptr);
+			if (rover && (c->sans_eph || (c->eph_gps_apres > 0.0 && (sats[i].sys != GC_GPS || toe < c->eph_gps_apres))))
+				continue;
+			int rc = GC_NONE;
+			if (!e->glonass && fabs(ge_epoch_diff(t, e->k.toe)) <= 4.0 * 3600.0)
+				rc = ge_eph_to_rtcm(&e->k, b, sizeof b, &l);
+			else if (e->glonass && fabs(ge_epoch_diff(t, e->g.toe)) <= 2700.0)
+				rc = ge_eph_to_rtcm_glonass(&e->g, b, sizeof b, &l);
+			if (rc == GC_OK)
+				trame(o, b, l);
+		}
+	}
+}
+
+/* Garde les mêmes satellites tout du long : les premiers vus de chaque constellation. */
+typedef struct {
+	gc_sat v[128];
+	size_t n;
+} liste;
+
+static bool dans(const liste *l, gc_sat s)
+{
+	for (size_t i = 0; i < l->n; i++)
+		if (l->v[i].sys == s.sys && l->v[i].prn == s.prn)
+			return true;
+	return false;
+}
+
+static void choisir(const ge_epoch_obs *e, const cas *c, liste *l)
+{
+	size_t vus[GC_N_CONSTELLATIONS] = {0};
+	for (size_t i = 0; i < e->n_sats && l->n < 128; i++) {
+		gc_sat s = e->sats[i].sat;
+		size_t max = s.sys == GC_GPS ? c->gps : c->gal;
+		if (vus[s.sys]++ < max)
+			l->v[l->n++] = s;
+	}
+}
+
+/* Mesures simulées d'un récepteur. */
+static void simuler(const cas *c, bool rover, mh_buf *o)
+{
+	ge_sim_world w;
+	liste gardes = {0};
+	monde(&w, c, rover);
+	size_t k = 0;
+	for (double s = rover ? 0.0 : -30.0; s <= c->duree + (rover ? 0.0 : 30.0); s += c->pas, k++) {
+		ge_epoch t = ge_epoch_from_unix_utc(c->debut + s, nullptr);
+		size_t n;
+		if (k % 60 == 0 && ge_sim_extend_nav(&w, t, &n) != GC_OK)
+			abort();
+		if (k % 30 == 0)
+			ephemerides(&w, c, rover, t, o);
+		ge_epoch_obs e;
+		if (ge_sim_next_epoch(&w, t, &e, nullptr) != GC_OK)
+			abort();
+		if (rover && c->gps) {
+			if (!gardes.n)
+				choisir(&e, c, &gardes);
+			size_t g = 0;
+			for (size_t i = 0; i < e.n_sats; i++) {
+				if (dans(&gardes, e.sats[i].sat))
+					e.sats[g++] = e.sats[i];
+				else
+					ge_sat_obs_free(&e.sats[i]);
+			}
+			e.n_sats = g;
+		}
+		for (size_t i = 0; rover && i < e.n_sats && i < c->pannes; i++) {
+			ge_sat_obs *x = &e.sats[(i * 3 + 1) % e.n_sats];
+			if (s < c->panne_de || s >= c->panne_a)
+				continue;
+			for (size_t j = 0; j < x->n_signals; j++) {
+				ge_obs_signal *g = &x->signals[j];
+				double f, d = i % 2 ? -c->panne_m : c->panne_m;
+				g->code += d;
+				if (!c->panne_code_seul && gc_frequency(x->sat.sys, g->sig.band, x->has_glo_channel, x->glo_channel, &f) == GC_OK)
+					g->phase += d * f / GC_C;
+			}
+		}
+		ge_payloads p = {0};
+		if (ge_encode_msm7(&e, 7, &p) != GC_OK)
+			abort();
+		for (size_t i = 0; i < p.n; i++)
+			trame(o, p.items[i].data, p.items[i].len);
+		ge_payloads_free(&p);
+		ge_epoch_obs_free(&e);
+	}
+	ge_sim_world_free(&w);
+	if (mh_buf_failed(o))
+		abort();
+}
+
+/* ---- Un calcul ---- */
+
+typedef struct {
+	int rc;
+	char err[1024];
+	mh_ppk_result r;
+	size_t rendues;
+	double pire_m; /* plus grand écart à la vérité */
+	size_t loin;   /* positions à plus de 100 m de la vérité */
+} bilan;
+
+/* Flux de la base, dans l'heure d'archive du début du journal : le calcul la lit en entier. */
+static void archiver(double debut, const char *mp, const char *ext, const mh_buf *b)
+{
+	char d[200], f[260];
+	snprintf(d, sizeof d, "%s/%s", racine, mp);
+	(void)mkdir(d, 0700);
+	char j[16];
+	snprintf(d, sizeof d, "%s/%s/%s", racine, mp, mh_ppk_jour(debut, j));
+	/* AAAAMMJJ */
+	size_t n = strlen(racine) + strlen(mp) + 2;
+	snprintf(d + n, sizeof d - n, "%.4s%.2s%.2s", j, j + 5, j + 8);
+	(void)mkdir(d, 0700);
+	snprintf(f, sizeof f, "%s/%02d.rtcm3%s", d, (int)(fmod(debut, 86400.0) / 3600.0), ext);
+	FILE *o = fopen(f, "wb");
+	if (!o || fwrite(b->data, 1, b->len, o) != b->len || fclose(o) != 0)
+		abort();
+}
+
+static void effacer(const char *mp)
+{
+	char cmd[128];
+	snprintf(cmd, sizeof cmd, "rm -rf '%s/%s'", racine, mp);
+	if (system(cmd) != 0)
+		abort();
+}
+
+/* Écart des positions rendues à la vérité. */
+static void comparer(const cas *c, bilan *b)
+{
+	ge_sim_world w;
+	monde(&w, c, true);
+	const char *p = memchr(b->r.csv.data, '\n', b->r.csv.len);
+	const char *fin = b->r.csv.data + b->r.csv.len;
+	while (p && p + 1 < fin) {
+		double t, x[3], v[3];
+		p++;
+		if (sscanf(p, "%*[^,],%lf,%*f,%*f,%*f,%lf,%lf,%lf", &t, &x[0], &x[1], &x[2]) != 4)
+			abort();
+		ge_sim_truth_position(&w, ge_epoch_from_unix_utc(t, nullptr), v);
+		double e = hypot(hypot(x[0] - v[0], x[1] - v[1]), x[2] - v[2]);
+		b->rendues++;
+		b->pire_m = fmax(b->pire_m, isfinite(e) ? e : INFINITY);
+		b->loin += !(e < 100.0);
+		p = memchr(p, '\n', (size_t)(fin - p));
+	}
+	ge_sim_world_free(&w);
+}
+
+static void lancer(const cas *c, const mh_buf *rover, const char *mp, double now, bool a_near, double near, bilan *b)
+{
+	*b = (bilan){0};
+	mh_ppk_job j = {.archive_dir = racine,
+			.mountpoint = mp,
+			.rover = (const uint8_t *)rover->data,
+			.rover_len = rover->len,
+			.q = c->q,
+			.base_receiver = "",
+			.now_s = now,
+			.a_near = a_near,
+			.near_s = near};
+	ge_geodetic_to_ecef((ge_geodetic){45.0 * PI / 180.0, 3.0 * PI / 180.0, 200.0}, j.base_pos);
+	b->rc = mh_ppk_compute(&j, &b->r, b->err, sizeof b->err);
+	if (b->rc == 0)
+		comparer(c, b);
+}
+
+/* Archive et journal d'un même cas, calcul, ménage. */
+static void calculer(const cas *c, double now, bool a_near, double near, bilan *b)
+{
+	mh_buf base, rover;
+	mh_buf_init(&base, 0);
+	mh_buf_init(&rover, 0);
+	simuler(c, false, &base);
+	simuler(c, true, &rover);
+	archiver(c->debut, "B1", "", &base);
+	lancer(c, &rover, "B1", now, a_near, near, b);
+	effacer("B1");
+	mh_buf_free(&base);
+	mh_buf_free(&rover);
+}
+
+/* ---- Date du journal ---- */
+
+#define MERCREDI 1797420600.0 /* 16/12/2026 11:30 UTC */
+#define DIMANCHE 1797724782.0 /* changement de semaine GPS : 20/12/2026 00:00 UTC moins 18 s */
+
+static bool contient(const char *t, const char *m)
+{
+	return strstr(t, m) != nullptr;
+}
+
+/* Quatre satellites GPS : les mesures ne vérifient pas la date. Le journal la porte ; near la répète. */
+static void near_repete_le_journal(void)
+{
+	size_t sans = 0, avec = 0, pareils = 0, positions = 0;
+	for (uint64_t g = 1; g <= 6; g++) {
+		cas c = {.debut = MERCREDI, .duree = 300.0, .pas = 5.0, .graine = g, .gps = 4, .nord_km = 5.0, .q = 1500.0};
+		bilan a, b;
+		calculer(&c, MERCREDI + 9.0 * 86400.0, false, 0.0, &a);
+		calculer(&c, MERCREDI + 9.0 * 86400.0, true, MERCREDI, &b);
+		sans += a.rc == 0;
+		avec += b.rc == 0;
+		positions += b.rendues;
+		pareils += a.rc == b.rc && a.rendues == b.rendues;
+		if (b.rc != 0)
+			printf("  tirage %d : %s\n", (int)g, b.err);
+		verifier(b.rc != 0 || b.r.date.source == MH_PPK_DEMANDE, "near exact : source « demande »");
+		mh_ppk_result_free(&a.r);
+		mh_ppk_result_free(&b.r);
+		c.sans_eph = true;
+		calculer(&c, MERCREDI + 9.0 * 86400.0, true, MERCREDI, &b);
+		verifier(b.rc != 0 && contient(b.err, "vérifier la date"), "near seul, journal sans date : refusé");
+		mh_ppk_result_free(&b.r);
+	}
+	verifier(sans == 6 && avec == 6 && pareils == 6 && positions > 0, "near exact ne change rien à un journal qui porte sa date");
+}
+
+/* Journal commencé dix minutes avant le changement de semaine, éphémérides de la semaine suivante seulement :
+ * deux semaines possibles, la première est la bonne. `seconde` : archive de la base de la semaine d'après. */
+static void deux_semaines(size_t gps, const char *seconde, bilan *b)
+{
+	cas c = {.debut = DIMANCHE - 600.0, .duree = 300.0, .pas = 5.0, .graine = 3, .gps = gps, .gal = gps,
+		 .nord_km = 5.0, .q = 1500.0, .eph_gps_apres = DIMANCHE - 1.0};
+	if (gps == 4)
+		c.gal = 0;
+	mh_buf base, apres, rover;
+	mh_buf_init(&base, 0);
+	mh_buf_init(&apres, 0);
+	mh_buf_init(&rover, 0);
+	simuler(&c, false, &base);
+	simuler(&c, true, &rover);
+	archiver(c.debut, "B2", "", &base);
+	if (!strcmp(seconde, "mesures")) {
+		cas d = c;
+		d.debut += SEMAINE;
+		simuler(&d, false, &apres);
+		archiver(d.debut, "B2", "", &apres);
+	} else if (strcmp(seconde, "absente") != 0) {
+		mh_buf_puts(&apres, "rien de lisible ici");
+		archiver(c.debut + SEMAINE, "B2", !strcmp(seconde, "abîmée") ? ".gz" : "", &apres);
+	}
+	lancer(&c, &rover, "B2", DIMANCHE + 9.0 * 86400.0, false, 0.0, b);
+	effacer("B2");
+	mh_buf_free(&base);
+	mh_buf_free(&apres);
+	mh_buf_free(&rover);
+}
+
+static void changement_de_semaine(void)
+{
+	static const char *const S[] = {"mesures", "vide", "abîmée", "absente"};
+	bilan b;
+	for (size_t i = 0; i < 4; i++) {
+		char q[200];
+		deux_semaines(8, S[i], &b);
+		snprintf(q, sizeof q, "deux semaines possibles, archive de la seconde : %s ; la première est rendue", S[i]);
+		if (b.rc != 0)
+			printf("  %s\n", b.err);
+		verifier(b.rc == 0 && b.rendues > 50 && b.pire_m < 5.0 && b.r.date.source == MH_PPK_JOURNAL, q);
+		mh_ppk_result_free(&b.r);
+		deux_semaines(4, S[i], &b);
+		char avant[1024];
+		snprintf(avant, sizeof avant, "%s", b.err);
+		if (b.rc != 0 && b.r.date_utile)
+			mh_ppk_dire_date(&b.r.date, b.err, sizeof b.err);
+		printf("  %s\n", b.err);
+		snprintf(q, sizeof q, "archive de la seconde : %s, trop peu de satellites : les deux dates essayées sont dites", S[i]);
+		verifier(b.rc != 0 && b.r.date.n_essayees == 2 && b.r.date.essayees[0] - b.r.date.essayees[1] == SEMAINE &&
+			     contient(b.err, "vérifier la date") && contient(b.err, "essayé au 2026-12-26 et au 2026-12-19") &&
+			     !contient(b.err, "2027"),
+			 q);
+		mh_ppk_result_free(&b.r);
+	}
+}
+
+/* Défaut de satellite et date : passager, il ne fait pas refuser le journal ; durable, le message le dit. */
+static void date_et_satellite_en_panne(void)
+{
+	size_t rendus = 0;
+	bilan b;
+	for (uint64_t g = 1; g <= 4; g++) {
+		cas c = {.debut = MERCREDI, .duree = 1500.0, .pas = 5.0, .graine = g, .gps = 4, .gal = 3, .nord_km = 5.0,
+			 .q = 1500.0, .pannes = 1, .panne_m = 3e5, .panne_de = 0.0, .panne_a = 300.0};
+		calculer(&c, MERCREDI + 86400.0, false, 0.0, &b);
+		if (b.rc != 0)
+			printf("  %s\n", b.err);
+		rendus += b.rc == 0;
+		mh_ppk_result_free(&b.r);
+	}
+	verifier(rendus == 4, "satellite en panne cinq minutes sur vingt-cinq : la date reste acceptée");
+	cas c = {.debut = MERCREDI, .duree = 300.0, .pas = 5.0, .graine = 2, .gps = 6, .nord_km = 5.0, .q = 1500.0,
+		 .pannes = 1, .panne_m = 3e5, .panne_de = 0.0, .panne_a = 1e9};
+	calculer(&c, MERCREDI + 86400.0, false, 0.0, &b);
+	verifier(b.rc != 0 && contient(b.err, "mesures ne correspondent pas") && contient(b.err, "satellite défaillant"),
+		 "satellite en panne tout le long, date du journal : le message le dit");
+	mh_ppk_result_free(&b.r);
+}
+
+int main(void)
+{
+	if (!mkdtemp(racine))
+		return 1;
+	near_repete_le_journal();
+	changement_de_semaine();
+	date_et_satellite_en_panne();
+	(void)rmdir(racine);
+	printf("test_ppk : %d contrôles, %d échecs\n", controles, echecs);
+	return echecs != 0;
+}

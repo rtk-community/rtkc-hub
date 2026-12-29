@@ -90,30 +90,6 @@ typedef struct {
 	double near_s;
 } travail;
 
-/* Dit la date retenue et sa source au bout d'un échec ; supposée : comment la donner. */
-static void dire_date(const mh_ppk_date *d, char *err, size_t el)
-{
-	char j[16];
-	size_t n = strlen(err);
-	while (n > 0 && (err[n - 1] == ' ' || err[n - 1] == ':')) /* pas de détail à la suite du texte */
-		n--;
-	(void)mh_ppk_jour(d->debut_unix, j);
-	if (d->deux_semaines && d->source == MH_PPK_SUPPOSEE) {
-		char autre[16];
-		snprintf(err + n, el - n,
-			 " (journal enregistré autour d'un changement de semaine : essayé au %s et au %s ; déposer à nouveau "
-			 "avec near=AAAA-MM-JJ)",
-			 mh_ppk_jour(d->debut_unix + 604800.0, autre), j);
-	} else if (d->source == MH_PPK_SUPPOSEE)
-		snprintf(err + n, el - n,
-			 " (date supposée du journal, qui ne la porte pas : %s ; si ce n'est pas la bonne, déposer à "
-			 "nouveau avec near=AAAA-MM-JJ)",
-			 j);
-	else
-		snprintf(err + n, el - n, " (journal du %s, date %s)", j,
-			 d->source == MH_PPK_DEMANDE ? "donnée avec la demande" : "lue dans le journal");
-}
-
 static json_t *date_json(const mh_ppk_date *d)
 {
 	char t[48];
@@ -238,7 +214,7 @@ static int job_inner(mh_app *app, mh_db *db, const travail *tr, char *err, size_
 	free(receiver);
 	if (cr != 0) {
 		if (res.date_utile)
-			dire_date(&res.date, err, el);
+			mh_ppk_dire_date(&res.date, err, el);
 		goto out;
 	}
 	has_res = true;
@@ -247,7 +223,7 @@ static int job_inner(mh_app *app, mh_db *db, const travail *tr, char *err, size_
 		goto out;
 	if (res.summary.solved == 0) {
 		snprintf(err, el, "aucune époque résolue : %s", res.summary.last_error ? res.summary.last_error : "");
-		dire_date(&res.date, err, el);
+		mh_ppk_dire_date(&res.date, err, el);
 		goto out;
 	}
 	const char *state =

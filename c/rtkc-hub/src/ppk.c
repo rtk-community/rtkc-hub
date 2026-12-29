@@ -503,7 +503,8 @@ static bool ts_ok(double s, int64_t *out)
 	return v >= -8334632851200LL && v <= 8210298412799LL;
 }
 
-/* Calcul à une date. *autre_date vrai (échec) : rien ne va à cette date, une autre serait à essayer. */
+/* Calcul à une date. *autre_date vrai (échec) : pas de position vérifiée à cette date, une autre serait à
+ * essayer. */
 static int calculer(const mh_ppk_job *j, const mh_ppk_date *date, mh_ppk_result *r, bool *autre_date, char *err, size_t el)
 {
 	memset(r, 0, sizeof *r);
@@ -553,6 +554,7 @@ static int calculer(const mh_ppk_job *j, const mh_ppk_date *date, mh_ppk_result 
 		mh_buf one;
 		mh_buf_init(&one, MH_ARCHIVE_HOUR_MAX);
 		if (mh_archive_read_hour(files[i].path, &one, err, el) != 0) {
+			*autre_date = true;
 			mh_buf_free(&one);
 			goto out;
 		}
@@ -570,6 +572,7 @@ static int calculer(const mh_ppk_job *j, const mh_ppk_date *date, mh_ppk_result 
 		goto out;
 	}
 	if (base.n == 0) {
+		*autre_date = true;
 		snprintf(err, el, "aucune époque d'observation de la base dans la période");
 		goto out;
 	}
@@ -586,13 +589,14 @@ static int calculer(const mh_ppk_job *j, const mh_ppk_date *date, mh_ppk_result 
 	bool vue_base, vue_rover;
 	if (!mh_ppk_date_plausible(base.epochs, base.n, &nav, j->base_pos, &vue_base) ||
 	    !mh_ppk_date_plausible(rover.epochs, rover.n, &nav, j->base_pos, &vue_rover)) {
-		snprintf(err, el,
-			 "les mesures ne correspondent pas à la position des satellites à cette date : aucune position calculée");
+		snprintf(err, el, "les mesures ne correspondent pas à la position des satellites à cette date%s : aucune position calculée",
+			 r->date.confirmee ? ", qui est celle du journal (un satellite défaillant est aussi possible)" : "");
 		*autre_date = true;
 		goto out;
 	}
 	/* Ni le journal ni les mesures ne disent la date : une erreur d'une semaine ne se verrait pas. */
-	if (!vue_rover && r->date.source != MH_PPK_JOURNAL) {
+	if (!vue_rover && !r->date.confirmee) {
+		*autre_date = true;
 		snprintf(err, el, "trop peu de satellites, ou pas d'éphémérides, pour vérifier la date : aucune position calculée");
 		goto out;
 	}
@@ -634,9 +638,19 @@ int mh_ppk_compute(const mh_ppk_job *j, mh_ppk_result *r, char *err, size_t el)
 		return -1;
 	int rc = calculer(j, &d, r, &autre, err, el);
 	if (rc != 0 && autre && d.deux_semaines) {
-		/* Deux semaines possibles : la seconde est démentie, la première est essayée. */
+		/* Deux semaines possibles : la seconde ne donne rien de sûr, la première est essayée. */
+		char seconde[512], premiere[512], j1[16], j2[16];
+		snprintf(seconde, sizeof seconde, "%s", err);
+		d.essayees[0] = r->date.debut_unix;
 		d.debut_unix -= 604800.0;
+		d.essayees[1] = d.debut_unix;
+		d.n_essayees = 2;
 		rc = calculer(j, &d, r, &autre, err, el);
+		if (rc != 0 && autre && strcmp(seconde, err) != 0) {
+			snprintf(premiere, sizeof premiere, "%s", err);
+			snprintf(err, el, "au %s, %s ; au %s, %s", mh_ppk_jour(d.essayees[0], j1), seconde,
+				 mh_ppk_jour(d.essayees[1], j2), premiere);
+		}
 	}
 	return rc;
 }
