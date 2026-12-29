@@ -75,6 +75,8 @@ jobs:
       # jamais en recul par rapport à main, rubrique du journal pour toute montée ; puis les essais des
       # outils de paquet (relève, journal de publication, entrée du canal, fichier d'empreintes) ;
       # images de base des Dockerfile épinglées par empreinte (docs/images-epinglees.md) ;
+      # veille des outils extérieurs : chaque fichier et chaque motif de sa liste existent, chaque image
+      # y est (scripts/veille-outils.toml), sans réseau ;
       # publication signée (docs/publication.md) : essais des outils, clé publique du dépôt et du
       # script de vérification, puis signature et vérification avec des clés jetables.
       - run: |
@@ -83,6 +85,7 @@ jobs:
           python3 -I tools/paquet/journal-publication.py --essai
           python3 -I tools/images_epinglees.py --essai
           python3 -I tools/images_epinglees.py controle
+          python3 -I scripts/test_veille_outils.py
           python3 -I tools/version_publication.py --essai
           python3 -I tools/environnement_publication.py --essai
           python3 -I tools/signature_publication.py --essai

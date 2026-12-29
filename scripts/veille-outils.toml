@@ -1,16 +1,29 @@
-# Outils suivis par scripts/veille-outils.py (veille hebdomadaire, .github/workflows/veille-amont.yml).
+# Outils suivis par scripts/veille-outils.py (veille hebdomadaire, .github/workflows/veille-outils.yml).
 #
-# Règle du projet : toujours la dernière version publiée.
+# Règle du projet : toujours la dernière version publiée, une fois essayée. La veille signale les nouveautés et
+# ne modifie ni les images ni les installations.
 # Pour chaque outil :
-#   depot     dépôt Git public (lu par « git ls-remote », sans rien télécharger)
+#   depot     dépôt Git public (lu par « git ls-remote », sans rien télécharger) ; pour « image » :
+#             nom et étiquette de l'image (son empreinte est demandée au registre)
 #   suivi     « tag » : dernière étiquette de version (les pré-versions sont ignorées) ;
-#             « head » : dernier commit de la branche par défaut (dépôts sans étiquettes)
+#             « head » : dernier commit de la branche par défaut (dépôts sans étiquettes) ;
+#             « majeure » : dernière étiquette de la même version majeure ; une majeure plus récente
+#             est signalée à part (elle demande une migration des données) ;
+#             « image » : empreinte de l'image publiée sous la même étiquette (correctifs du système)
 #   fichier   fichier du dépôt où la version utilisée est écrite (vide : outil de référence seulement)
+#   fichiers  liste, quand la même version est écrite à plusieurs endroits
 #   motif     expression régulière dont le premier groupe est la version utilisée
+#   etiquette expression régulière du nom entier d'une étiquette, dont le premier groupe est la version
+#             (facultatif : dépôts dont toutes les étiquettes ne sont pas des versions)
 #   forme     « commit » (empreinte de 40 caractères) ou « etiquette » (nom de version, ex. v4.1.4)
-#   connu     pour un outil de référence sans fichier : dernière version déjà examinée
+#   connu     pour un outil de référence sans fichier, et pour « majeure » (le dépôt n'écrit que la
+#             version majeure) : dernière version déjà examinée
 #             (mettez-la à jour à la main après lecture des changements)
 #   role      une phrase : pourquoi on le suit
+#
+# Un fichier absent ou un motif introuvable fait échouer l'essai et la veille ; un dépôt injoignable est
+# seulement écrit dans le rapport. Toute image de docker-compose.yml et de deploy/ doit être ici
+# (contrôlé par scripts/test_veille_outils.py).
 
 [[outil]]
 nom = "MRTKLIB"
@@ -106,3 +119,87 @@ fichier = "c/rtkc-hub/vigie/fond-carte.js"
 motif = 'var MAPLIBRE_VERSION = "([0-9][0-9.]*)";'
 forme = "etiquette"
 role = "fond de carte OpenFreeMap des cartes de Vigie (réglage éteint par défaut), embarqué dans crates/hub/static/vendor/maplibre (rien n'est chargé depuis un CDN)"
+
+# --- Images officielles ------------------------------------------------------------------------
+# Si seule la majeure est écrite, « connu » donne la référence de comparaison.
+# Une version complète dans Compose prime sur cette référence. Valeur initiale de « connu » =
+# dernière version publiée au début du suivi (29/12/2026) : un point de départ, pas un essai.
+
+[[outil]]
+nom = "PostgreSQL"
+depot = "https://github.com/postgres/postgres.git"
+suivi = "majeure"
+etiquette = 'REL_([0-9]+_[0-9]+)'
+fichier = "docker-compose.yml"
+motif = 'image: (?:\$\{HUB_POSTGRES_IMAGE:-)?postgres:([0-9]+(?:\.[0-9]+)*)'
+connu = "19.0"
+role = "base de données du hub et sauvegarde quotidienne (changement de majeure : docs/exploitation/montee-postgresql.md)"
+
+[[outil]]
+nom = "MongoDB"
+depot = "https://github.com/mongodb/mongo.git"
+suivi = "majeure"
+etiquette = 'r([0-9]+\.0\.[0-9]+)'
+fichier = "docker-compose.yml"
+motif = 'image: mongo:([0-9]+(?:\.[0-9]+)*)'
+connu = "7.0.50"
+role = "base de travail de Ginan (profil ginan)"
+
+[[outil]]
+nom = "certbot"
+depot = "https://github.com/certbot/certbot.git"
+suivi = "tag"
+fichier = "docker-compose.yml"
+motif = 'certbot/certbot:(v[0-9][0-9.]*)'
+forme = "etiquette"
+role = "certificat Let's Encrypt du frontal (profil public)"
+
+# Branches stables de nginx : deuxième nombre pair (1.30, 1.32…). Le Dockerfile écrit la branche ; les
+# correctifs dans la branche changent l'empreinte de l'image, suivie juste après.
+[[outil]]
+nom = "nginx (branche stable)"
+depot = "https://github.com/nginx/nginx.git"
+suivi = "tag"
+etiquette = 'release-([0-9]+\.[0-9]*[02468])\.[0-9]+'
+fichier = "deploy/frontal/Dockerfile"
+motif = 'FROM nginx:([0-9]+\.[0-9]+)-alpine'
+forme = "etiquette"
+role = "frontal public (profil public)"
+
+[[outil]]
+nom = "Image nginx:1.30-alpine"
+depot = "nginx:1.30-alpine"
+suivi = "image"
+fichier = "deploy/frontal/Dockerfile"
+motif = 'nginx:1\.30-alpine@(sha256:[0-9a-f]{64})'
+role = "frontal public : correctifs de nginx et d'Alpine (changer aussi docs/images-epinglees.md)"
+
+[[outil]]
+nom = "Image debian:trixie-slim"
+depot = "debian:trixie-slim"
+suivi = "image"
+fichiers = [
+  "deploy/docker/hub.Dockerfile",
+  "deploy/docker/caster.Dockerfile",
+  "deploy/docker/station.Dockerfile",
+  "scripts/capacite/hub-rust.Dockerfile",
+  "deploy/docker/vbsd.Dockerfile",
+]
+motif = 'debian:trixie-slim@(sha256:[0-9a-f]{64})'
+role = "fond de nos images : correctifs de Debian (changer aussi docs/images-epinglees.md)"
+
+[[outil]]
+nom = "Image ubuntu:24.04"
+depot = "ubuntu:24.04"
+suivi = "image"
+fichier = "deploy/ginan/Dockerfile"
+motif = 'ubuntu:24\.04@(sha256:[0-9a-f]{64})'
+role = "fond de l'image de Ginan construite par nous : correctifs d'Ubuntu (changer aussi docs/images-epinglees.md)"
+
+[[outil]]
+nom = "Image rust:1-slim-trixie"
+depot = "rust:1-slim-trixie"
+suivi = "image"
+fichier = "scripts/capacite/hub-rust.Dockerfile"
+motif = 'rust:1-slim-trixie@(sha256:[0-9a-f]{64})'
+role = "construction du banc de capacité uniquement"
