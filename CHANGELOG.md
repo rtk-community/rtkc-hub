@@ -307,6 +307,7 @@
 - Vigie, Réseau › VBS. Couleurs des tuiles adoucies en thème clair ; la légende suit.
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
+- Conversion d’un enregistrement RTCM (`gnss-ppp convert`). `--near AAAA-MM-JJ` donne la date de l’enregistrement. Un fichier RTCM ne porte pas sa semaine : sans cette date, la commande prend la semaine la plus proche d’aujourd’hui, et le dit maintenant.
 
 ## 1.0 — première publication
 

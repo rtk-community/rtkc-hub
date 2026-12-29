@@ -232,8 +232,44 @@ static int set_str(ge_string *d, const char *s, size_t n)
 	return 0;
 }
 
+/* Date d'un enregistrement donnée par l'utilisateur : AAAA-MM-JJ (midi UTC), ou secondes Unix comme ailleurs. */
+static int date_near(const char *v, ge_epoch *out, char *err, size_t el)
+{
+	int y, m, d, n = 0;
+	double t;
+	if (v && strlen(v) == 10 && sscanf(v, "%4d-%2d-%2d%n", &y, &m, &d, &n) == 3 && n == 10) {
+		static const int J[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+		bool bis = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+		if (y < 1980 || m < 1 || m > 12 || d < 1 || d > J[m - 1] + (m == 2 && bis)) {
+			snprintf(err, el, "--near : date « %s » impossible", v);
+			return -1;
+		}
+		*out = ge_epoch_from_utc(y, (uint32_t)m, (uint32_t)d, 12, 0, 0.0);
+		return 0;
+	}
+	if (mh_cli_f64(v, &t, err, el) != 0 || !isfinite(t)) {
+		snprintf(err, el, "--near : une date AAAA-MM-JJ ou des secondes Unix sont attendues");
+		return -1;
+	}
+	*out = ge_epoch_from_unix_utc(t, nullptr);
+	return 0;
+}
+
+/* Un flux RTCM ne porte pas sa semaine : sans date donnée, c'est la plus proche d'aujourd'hui. Le dire. */
+static void semaine_supposee(ge_epoch t)
+{
+	char date[40];
+	mh_ppp_utc_string(t, date);
+	fprintf(stderr,
+		"attention : sans --near, la semaine est la plus proche d'aujourd'hui ; premières mesures datées du %.10s. "
+		"Pour un enregistrement de plus de trois jours, donner sa date : --near AAAA-MM-JJ\n",
+		date);
+}
+
 int mh_ppp_convert(int argc, char **a, char *err, size_t el)
 {
+	ge_epoch near = {0};
+	bool has_near = false;
 	const char *rtcm = nullptr, *obs_out = nullptr, *nav_out = nullptr, *marker = "RTCM";
 	for (int i = 0; i < argc; i += 2) {
 		const char *v = i + 1 < argc ? a[i + 1] : nullptr;
@@ -245,7 +281,11 @@ int mh_ppp_convert(int argc, char **a, char *err, size_t el)
 			nav_out = v;
 		else if (!strcmp(a[i], "--marker"))
 			marker = v ? v : "";
-		else {
+		else if (!strcmp(a[i], "--near")) {
+			if (date_near(v, &near, err, el) != 0)
+				return -1;
+			has_near = true;
+		} else {
 			snprintf(err, el, "option inconnue : %s", a[i]);
 			return -1;
 		}
@@ -256,8 +296,7 @@ int mh_ppp_convert(int argc, char **a, char *err, size_t el)
 	}
 	epochs eps = {0};
 	ge_feeder fd;
-	ge_epoch zero = {0};
-	if (mh_ppp_read_rtcm(rtcm, false, zero, keep, &eps, &fd, err, el) != 0) {
+	if (mh_ppp_read_rtcm(rtcm, has_near, near, keep, &eps, &fd, err, el) != 0) {
 		epochs_free(&eps);
 		return -1;
 	}
@@ -269,6 +308,8 @@ int mh_ppp_convert(int argc, char **a, char *err, size_t el)
 		snprintf(err, el, "aucune époque d'observation dans %s", rtcm);
 		goto out;
 	}
+	if (!has_near)
+		semaine_supposee(eps.v[0].t);
 	if (obs_out) {
 		h.version = 3.04;
 		if (set_str(&h.marker, marker, take_chars(marker, 4)) != 0 || set_str(&h.receiver_type, "RTCM", 4) != 0 ||

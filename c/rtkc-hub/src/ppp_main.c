@@ -38,7 +38,7 @@
 
 static const char USAGE[] =
     "usage : gnss-ppp record <hôte> <port> <mountpoint> <minutes> <fichier> [utilisateur mdp]\n"
-    "        gnss-ppp convert --rtcm <f> --obs <f> [--nav <f>]\n"
+    "        gnss-ppp convert --rtcm <f> --obs <f> [--nav <f>] [--near AAAA-MM-JJ]\n"
     "        gnss-ppp post --obs <rinex> [--nav <nav>] [--sp3 <f> --clk <f> --bia <f> --atx <f>] [--blq <f> "
     "[--blq-station NOM]] [--pole xp,yp] [--rtcm <f>] [--mode static|kinematic|fixed=x,y,z] [--ar|--no-ar] "
     "[--systems G,E] [--ref x,y,z] [--csv <f>] [--json <f>]\n"
