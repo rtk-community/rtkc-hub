@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Caster C23 du hub (découplage), construit depuis la copie épinglée caster/ (commit
 # nommé par caster/EXPORT), comme l'image du dépôt du caster (caster/Dockerfile, caster/docs/image.md) :
-# Debian 13 « trixie » figée par son empreinte, gcc-14, options durcies du Makefile du caster.
+# Debian 13 « trixie » figée par son empreinte (la même que les autres images du hub, relevé du 22/12/2026 ; celle de
+# caster/Dockerfile suit le dépôt du caster), gcc-14, options durcies du Makefile du caster.
 # WAMR 2.4.6 est téléchargé à la construction depuis son dépôt d'origine, commit et empreinte
 # SHA-256 vérifiés (caster/outils/wamr.sh, caster/banc/wasm/sources.sh) : la construction demande
 # un accès à github.com. git, cmake, g++ et patch restent dans l'étape de construction.
 # Point d'entrée du hub (deploy/caster/entrypoint.sh) : configuration effective écrite au démarrage
 # depuis deploy/caster/caster.yaml, fichiers produits par le back-office dans generated/.
-ARG DEBIAN=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG DEBIAN=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 FROM ${DEBIAN} AS construction
 RUN apt-get update && apt-get install -y --no-install-recommends \

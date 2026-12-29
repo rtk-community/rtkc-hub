@@ -15,7 +15,7 @@ commentaire au-dessus dit la version et la date du relevé.
 | `deploy/frontal/Dockerfile` | `nginx:1.30-alpine` | `sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` |
 | `deploy/ginan/Dockerfile` (`ARG BASE`) | `ubuntu:24.04` | `sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09` |
 | `scripts/capacite/hub-rust.Dockerfile` | `rust:1-slim-trixie`, `debian:trixie-slim` | `sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819`, même empreinte Debian |
-| `deploy/docker/caster.Dockerfile` | `debian:trixie-slim` | déjà épinglée (`sha256:8aa5a7bf…`, relevé antérieur, toujours servi par le registre) |
+| `deploy/docker/caster.Dockerfile` (deux étapes) | `debian:trixie-slim` | même empreinte ; `caster/Dockerfile`, copie du dépôt du caster, garde la sienne |
 
 Relevé du 22/12/2026, en lecture seule, sur deux miroirs publics des images officielles de Docker
 Hub qui donnent la même empreinte (`mirror.gcr.io` et `public.ecr.aws/docker/library`). Les
@@ -30,6 +30,27 @@ paquet). La copie épinglée du caster (`caster/`) a ses propres règles et n'es
 l'index, par exemple `docker buildx imagetools inspect debian:trixie-slim` (ligne `Digest:`) ou
 `docker manifest inspect -v` ; la reporter dans le Dockerfile avec la date du relevé ; reconstruire
 et passer les essais de l'image.
+
+## Bases de données
+
+`docker-compose.yml` nomme PostgreSQL et MongoDB par leur version complète et leur empreinte (index amd64 et
+arm64), relevées le 29/12/2026 :
+
+| Service | Image | Empreinte |
+| --- | --- | --- |
+| `db` et `backup` | `postgres:19.0` | `sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8` |
+| `ginan-mongo` | `mongo:7.0.50` | `sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208` |
+
+Un hub installé reçoit donc un correctif avec une version du hub : `update.sh` recrée le service quand cette
+ligne change, et Docker télécharge l'image qui manque. Avec `postgres:19` seul, il gardait l'image de son
+premier jour, et un hub neuf prenait la dernière parue sans essai du projet.
+
+**Passer un correctif** (19.0 à 19.1) : lire les notes de version (certaines demandent de refaire des index), changer
+les deux lignes de `docker-compose.yml` et celle de `.github/workflows/ci.yml`, puis jouer
+`tests/local/probe-montee-postgresql.sh` et les essais du hub. `controle` refuse une version incomplète, une image sans
+empreinte, ou deux images PostgreSQL différentes. Les autres outils lisent la référence avec
+`python3 -I tools/images_epinglees.py image postgres`. **Changer de version majeure** demande une montée des données :
+[`exploitation/montee-postgresql.md`](exploitation/montee-postgresql.md).
 
 `python3 -I tools/images_epinglees.py compose` liste, pour information, les images des fichiers
 docker-compose qui ne sont pas épinglées.

@@ -117,9 +117,9 @@ fichier à nous aux valeurs inventées.
 
 Leur code n'est ni dans ce dépôt, ni recopié, ni compilé par nous : Docker télécharge l'image publiée.
 
-- Open-Meteo 1.9.0, https://github.com/open-meteo/open-meteo : service `open-meteo` de `docker-compose.yml` (serveur météo
+- Open-Meteo 1.10.1, https://github.com/open-meteo/open-meteo : service `open-meteo` de `docker-compose.yml` (serveur météo
   inclus, météo éteinte d'origine), image `ghcr.io/open-meteo/open-meteo` épinglée par empreinte
-  (`sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da`), **AGPL-3.0**. Données lues par ce
+  (`sha256:580d1da37525a0878fc9a9e6188c75a96523f109d1834886ff7d94e6f56b5d54`), **AGPL-3.0**. Données lues par ce
   serveur : **CC BY 4.0**, mention « Weather data by Open-Meteo.com » affichée avec les valeurs.
 - Modèle météo `ecmwf_ifs025` du Centre européen pour les prévisions météorologiques à moyen terme (**ECMWF**,
   https://www.ecmwf.int/), lu par ce serveur : **CC BY 4.0** et conditions d'usage de l'ECMWF

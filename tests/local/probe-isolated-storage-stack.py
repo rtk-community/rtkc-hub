@@ -20,6 +20,9 @@ project = "rtkc-core-test-" + uuid.uuid4().hex
 docker = ["docker", "-H", "unix:///var/run/docker.sock"]
 tag = os.environ.get("RTKC_TEST_IMAGE_PREFIX", "rtkc-lot2-test/")
 revision = os.environ.get("RTKC_TEST_IMAGE_TAG", "b33a6f4")
+def officielle(name):
+    return subprocess.run([sys.executable, "-I", str(repo / "tools/images_epinglees.py"), "image", name],
+                          stdout=subprocess.PIPE, check=True).stdout.decode().strip()
 def image(name):
     return tag + name + ":" + revision
 
@@ -31,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "networks": {"default": {"internal": True}},
         "volumes": {"generated": {}},
         "services": {
-            "db": {"image": "postgres:19", "environment": {
+            "db": {"image": officielle("postgres"), "environment": {
                 "POSTGRES_DB": "hub", "POSTGRES_USER": "hub", "POSTGRES_PASSWORD": "fixture-db"},
                 "healthcheck": {"test": ["CMD", "pg_isready", "-U", "hub", "-d", "hub"],
                                 "interval": "2s", "retries": 15}},
@@ -106,13 +109,13 @@ with tempfile.TemporaryDirectory() as tmp:
     uid_mount = f"uid={os.getuid()},gid={os.getgid()},mode=0700"
     wrapper = ["/bin/bash", "/storage-writer.sh"]
     services["backup"] = {
-        "image": "postgres:19", "user": user, "depends_on": ["db"],
+        "image": officielle("postgres"), "user": user, "depends_on": ["db"],
         "entrypoint": wrapper + ["/bin/sh", "/backup.sh"],
         "volumes": [f"{backup}:/backup.sh:ro"], "tmpfs": ["/backups:" + uid_mount],
         "environment": {"PGPASSWORD": "fixture-db"},
     }
     services["ginan-mongo"] = {
-        "image": "mongo:7", "user": user,
+        "image": officielle("mongo"), "user": user,
         "entrypoint": wrapper + ["/usr/local/bin/docker-entrypoint.sh", "mongod"],
         "command": ["--bind_ip", "127.0.0.1", "--quiet", "--wiredTigerCacheSizeGB", "0.25"],
         "tmpfs": ["/data/db:" + uid_mount],

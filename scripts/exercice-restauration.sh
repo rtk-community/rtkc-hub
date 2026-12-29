@@ -463,7 +463,7 @@ docker volume create --driver local --opt type=tmpfs --opt device=tmpfs --opt "o
 # précédente y est donc copiée par le conteneur de sauvegarde lui-même, juste avant backup.sh.
 HEURE=$(dc exec -T backup date -d '+60 seconds' +%H:%M)
 docker run -d --name "$P-plein" --network "${P}_default" -e BACKUP_AT="$HEURE" -e "PGPASSWORD=$(envget DB_PASSWORD)" -e TZ=Europe/Paris \
-  -v "$P-petit:/backups" -v "$B/backups:/src:ro" -v "$B/deploy/backup.sh:/usr/local/bin/hub-backup:ro" postgres:19 \
+  -v "$P-petit:/backups" -v "$B/backups:/src:ro" -v "$B/deploy/backup.sh:/usr/local/bin/hub-backup:ro" "$(dc config --images backup)" \
   /bin/sh -c "cp '/src/$(basename "$SAUV")' /backups/hub-20200101-0230.sql.gz && exec /bin/sh /usr/local/bin/hub-backup" >/dev/null
 for _ in $(seq 1 3000); do docker logs "$P-plein" 2>&1 | grep -qE 'sauvegarde OK|ALERTE' && break; sleep 0.2; done
 docker logs "$P-plein" > "$R/backup-disque-plein.log" 2>&1
