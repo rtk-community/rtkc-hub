@@ -274,12 +274,15 @@ def mise_en_service(sql, appel, prop, jeton, table):
 
 def controles(sql, appel, table, p):
     """La surveillance suit la position : AUTO1 et AUTO5 entrent après une heure, AUTO6 après une heure de positions
-    aussi ; AUTO2 (publiée à 2 km de sa référence) attend un opérateur."""
+    aussi ; AUTO2 (publiée à 2 km de sa référence) attend un opérateur. MANU, retirée parce que son antenne a bougé,
+    revient par la même règle."""
     sql("DELETE FROM stream_qc")  # une seule trame factice : flux trop pauvre pour un verdict « ok »
-    # AUTO6 : flux régulier, suivi PPP éteint. Verdict « ok » aussi, mais sans aucune position.
-    sql("""INSERT INTO stream_qc(mountpoint,window_s,bytes,frames,crc_errors,epochs,msg_counts,sats,bands,has_1005,has_1033,
-           has_1230,has_eph,score,last_by_type) SELECT 'AUTO6',10,5000,50,0,10,'{}','{"GPS":12}','{}',true,false,false,false,99,'{}'""")
-    avec = ('AUTO1', 'AUTO2', 'AUTO5')
+    # AUTO6 et MANU : flux régulier, suivi PPP éteint. Verdict « ok » aussi, mais sans aucune position.
+    avec, sans = ('AUTO1', 'AUTO2', 'AUTO5'), ('AUTO6', 'MANU')
+    for mp in sans:
+        sql(f"""INSERT INTO stream_qc(mountpoint,window_s,bytes,frames,crc_errors,epochs,msg_counts,sats,bands,has_1005,has_1033,
+                has_1230,has_eph,score,last_by_type) SELECT '{mp}',10,5000,50,0,10,'{{}}','{{"GPS":12}}','{{}}',true,false,false,false,99,'{{}}'""")
+    sql("INSERT INTO base_near(mountpoint,moved_at) VALUES ('MANU',now()-interval '3 hours')")
 
     def positions(*noms):
         for mp in noms:
@@ -294,29 +297,35 @@ def controles(sql, appel, table, p):
 
     positions(*avec)
     depuis = sql('SELECT now()')
-    attendre(lambda: suivies(depuis, avec) and suivies(depuis, ('AUTO6',), '= 0'), 200,
+    attendre(lambda: suivies(depuis, avec) and suivies(depuis, sans, '= 0'), 200,
              'verdict « ok », appuyé par des positions ou non', p)
-    verifier({publiee(table, mp) for mp in (*avec, 'AUTO6')} == {'no-near'}, 'pas avant une heure')
+    verifier({publiee(table, mp) for mp in (*avec, *sans)} == {'no-near'}, 'pas avant une heure')
     # Verdict ancien, mais base mise en service à l'instant : ses positions d'avant ne comptent pas.
-    # AUTO6 est en service depuis deux heures, toujours sans position.
-    sql("""UPDATE base_watch SET since=now()-interval '2 hours' WHERE mountpoint LIKE 'AUTO_';
+    # AUTO6 est en service depuis deux heures, toujours sans position, comme MANU.
+    sql("""UPDATE base_watch SET since=now()-interval '2 hours' WHERE mountpoint LIKE 'AUTO_' OR mountpoint='MANU';
            UPDATE base_near SET excluded_at=now()-interval '2 hours' WHERE mountpoint='AUTO6'""")
     depuis = sql('SELECT now()')
-    attendre(lambda: suivies(depuis, avec) and suivies(depuis, ('AUTO6',), '= 0'), 200, 'passage suivant de la surveillance', p)
-    verifier({publiee(table, mp) for mp in (*avec, 'AUTO6')} == {'no-near'}, 'l’heure compte depuis la mise en service')
-    positions('AUTO6')  # suivi PPP allumé : trois solutions ne valent pas une heure
+    attendre(lambda: suivies(depuis, avec) and suivies(depuis, sans, '= 0'), 200, 'passage suivant de la surveillance', p)
+    verifier({publiee(table, mp) for mp in (*avec, *sans)} == {'no-near'}, 'l’heure compte depuis la mise en service')
+    positions(*sans)  # suivi PPP allumé : trois solutions ne valent pas une heure
     sql(f"UPDATE base_near SET excluded_at=now()-interval '61 minutes' WHERE mountpoint IN {avec}")
     depuis = sql('SELECT now()')
-    attendre(lambda: suivies(depuis, (*avec, 'AUTO6')) and publiee(table, 'AUTO1') == publiee(table, 'AUTO5') == '', 200,
+    attendre(lambda: suivies(depuis, (*avec, *sans)) and publiee(table, 'AUTO1') == publiee(table, 'AUTO5') == '', 200,
              'une heure de position stable, déclarée au centième de degré ou non', p)
-    verifier(publiee(table, 'AUTO6') == 'no-near' and
-             sql("SELECT excluded_at > now()-interval '10 minutes' FROM base_near WHERE mountpoint='AUTO6'") == 't',
-             'suivi PPP allumé après deux heures : son heure commence aux premières positions')
+    verifier([publiee(table, mp) for mp in sans] == ['no-near'] * 2, 'suivi PPP allumé après deux heures : toujours hors de NEAR')
+    verifier(sql(f"SELECT count(*) FROM base_watch WHERE mountpoint IN {sans} AND since > now()-interval '10 minutes'") == '2',
+             'leur heure commence aux premières positions, antenne jugée déplacée ou non')
     verifier('near' not in appel('GET', 'bases/AUTO1', 200), 'position contrôlée : la base entre seule dans NEAR')
     verifier(sql("SELECT string_agg(action||':'||(actor IS NOT NULL), ',' ORDER BY id) FROM moderation_log WHERE target='AUTO1'"
                  " AND action LIKE 'base_near%'") == 'base_near_pending:false,base_near_confirmed:false', 'journal du hub')
-    sql("UPDATE base_near SET excluded_at=now()-interval '61 minutes' WHERE mountpoint='AUTO6'")
-    attendre(lambda: suivies(depuis, ('AUTO6',)) and publiee(table, 'AUTO6') == '', 200, 'et l’heure passée, elle entre aussi', p)
+    # MANU : la surveillance s'est arrêtée onze minutes, l'heure recommence.
+    sql(f"""UPDATE base_watch SET since=now()-interval '61 minutes',
+            updated_at=CASE mountpoint WHEN 'MANU' THEN now()-interval '11 minutes' ELSE updated_at END WHERE mountpoint IN {sans}""")
+    depuis = sql('SELECT now()')
+    attendre(lambda: suivies(depuis, sans) and publiee(table, 'AUTO6') == '', 200, 'et l’heure passée, elle entre aussi', p)
+    verifier(publiee(table, 'MANU') == 'no-near', 'surveillance arrêtée plus de dix minutes : l’heure repart de zéro')
+    sql("UPDATE base_watch SET since=now()-interval '61 minutes' WHERE mountpoint='MANU'")
+    attendre(lambda: suivies(depuis, sans) and publiee(table, 'MANU') == '', 200, 'antenne de nouveau stable depuis une heure : elle revient', p)
     verifier([appel('GET', f'bases/{mp}', 200)['near']['pending'] for mp in ('AUTO2', 'AUTO3', 'AUTO4')] ==
              ['automatic_service', 'automatic_service', None],
              'publiée à 2 km de sa référence, position jamais contrôlée, retrait de l’équipe : toujours dehors')

@@ -172,26 +172,17 @@ static int confirmer(mh_db *db, const char *mp, const char *motif, bool referenc
 	return rc > 0 ? -1 : rc;
 }
 
-/* Bases mises en service automatiquement : verdict « ok » appuyé par des positions, tenu `stable` secondes.
- * excluded_at est le début de cette heure : la mise en service (des positions d'avant ne parlent pas de cette
- * référence), puis chaque passage sans positions. base_watch.since ne suffit pas : un flux régulier a le
- * verdict « ok » sans aucune position, et le suivi PPP peut n'être allumé que bien plus tard. */
+/* Bases mises en service automatiquement : verdict « ok » appuyé par des positions, tenu `stable` secondes
+ * depuis la mise en service (des positions d'avant ne parlent pas de cette référence). */
 static int controler(mh_db *db, const char *stable, bool *change, char *err, size_t el)
 {
 	const char *v[2] = {stable, MH_NEAR_A_CONTROLER};
 	static const unsigned t[2] = {23};
-	PGresult *r = mh_q(db,
-			   "UPDATE base_near n SET excluded_at = now() WHERE excluded AND reason = $1\n"
-			   "   AND NOT EXISTS (SELECT 1 FROM base_watch w WHERE w.mountpoint = n.mountpoint AND " MH_NEAR_SQL_APPUYE ")",
-			   1, v + 1, nullptr);
-	if (!mh_db_ok(r))
-		return echec(r, "positions à contrôler", err, el);
-	PQclear(r);
-	r = mh_qt(db,
-		  "SELECT n.mountpoint FROM base_near n JOIN base_watch w ON w.mountpoint = n.mountpoint\n"
-		  " WHERE n.excluded AND n.reason = $2 AND greatest(n.excluded_at, w.since) <= now() - make_interval(secs => $1)\n"
-		  "   AND " MH_NEAR_SQL_APPUYE " ORDER BY 1",
-		  2, v, nullptr, t);
+	PGresult *r = mh_qt(db,
+			    "SELECT n.mountpoint FROM base_near n JOIN base_watch w ON w.mountpoint = n.mountpoint\n"
+			    " WHERE n.excluded AND n.reason = $2 AND greatest(n.excluded_at, w.since) <= now() - make_interval(secs => $1)\n"
+			    "   AND " MH_NEAR_SQL_APPUYE " ORDER BY 1",
+			    2, v, nullptr, t);
 	if (!mh_db_ok(r))
 		return echec(r, "positions à contrôler", err, el);
 	int rc = 0;
@@ -216,8 +207,9 @@ int mh_near_antennes(mh_db *db, char *const *sures, size_t ns, size_t controlees
 	*change = false;
 	if (sortir(db, sures, ns, controlees, change, err, el) != 0)
 		return -1;
-	/* Retour : verdict « ok » appuyé par des positions, tenu une heure et encore suivi. L'état de la
-	 * base (« dégradée ») n'entre pas en compte : il sert aussi aux bases muettes. */
+	/* Retour : verdict « ok » appuyé par des positions, tenu une heure (`since` part des premières,
+	 * watch_db.c) et encore suivi. L'état de la base (« dégradée ») n'entre pas en compte : il sert
+	 * aussi aux bases muettes. */
 	char stable[16];
 	snprintf(stable, sizeof stable, "%d", MH_NEAR_STABLE_S);
 	const char *w[1] = {stable};

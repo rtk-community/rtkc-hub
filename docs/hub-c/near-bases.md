@@ -18,7 +18,10 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
 
 - **Antenne déplacée** : la même condition que les autres actions de la surveillance (verdict
   « déplacée », confiance de 0,8 au moins, trois positions au moins, aucun mouvement attendu ni commun
-  au réseau). L'état « dégradée » n'entre pas en compte : il sert aussi aux bases muettes.
+  au réseau). L'état « dégradée » n'entre pas en compte : il sert aussi aux bases muettes. L'heure du retour
+  compte à partir des premières positions : un flux régulier a aussi le verdict « ok » quand rien ne calcule
+  sa position. Elle repart de zéro si les positions viennent à manquer, ou si la surveillance s'arrête plus de
+  dix minutes.
 - **Garde-fous** : dans deux cas, rien n'est retiré d'office et l'alerte `near:antennes` s'ouvre, avec
   le nom des bases. À l'équipe de vérifier, puis de retirer la base à la main.
   - **À la fois** : deux bases au moins, et plus d'un quart de celles dont la position est contrôlée. Le
@@ -45,8 +48,8 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
   son nom, mais elle reste hors de NEAR jusqu'au contrôle de cette position :
   - par le hub : verdict « ok » de la surveillance, appuyé par au moins 3 solutions PPP ou RTK et tenu
     **une heure**, et position publiée à 500 m au plus de la position de référence. Il faut donc que le
-    suivi PPP ou le contrôle RTK de la base soit allumé. L'heure compte à partir des premières positions,
-    pas de la mise en service : un flux régulier a aussi le verdict « ok » quand rien ne calcule sa position ;
+    suivi PPP ou le contrôle RTK de la base soit allumé. L'heure compte comme pour une antenne déplacée : à
+    partir des premières positions, pas de la mise en service ;
   - ou par un opérateur, d'un clic : « Position contrôlée : faire entrer dans NEAR » sur la fiche. Le bouton
     manque si l'antenne est aussi jugée déplacée : l'interrupteur lève alors l'attente, puis l'autre retrait ;
   - ou parce qu'un opérateur lui donne sa position (`lat`, `lon`), ou la remet lui-même en service après un
@@ -86,8 +89,7 @@ marque `no-near` sur sa ligne de la table des sources, que le caster connaît d�
 `{"excluded": bool, "reason": texte|null, "pending": texte|null, "excluded_at": date|null, "moved_at": date|null, "moved_state": texte|null, "reserved": bool}`.
 `pending` dit qu'une base retirée attend le contrôle de sa position, et pourquoi : `owner_position`,
 donnée par le propriétaire et pas encore confirmée ; `automatic_service`, base mise en service
-automatiquement et pas encore contrôlée (`excluded_at` est alors le début de son heure de contrôle : il avance
-tant qu'aucune position n'est calculée). `GET /pairing` nomme ces bases dans `near_pending`, et `GET /near`
+automatiquement et pas encore contrôlée. `GET /pairing` nomme ces bases dans `near_pending`, et `GET /near`
 les compte dans `bases.outside.pending`.
 `moved_state` accompagne `moved_at` : `moved`, encore jugée déplacée ; `stable`, position de nouveau bonne,
 retour seul au bout d'une heure ; `unknown`, position non contrôlée, elle ne reviendra pas seule.
