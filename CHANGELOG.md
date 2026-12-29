@@ -308,6 +308,7 @@
 - Vigie, Réseau › VBS. Couleurs des tuiles adoucies en thème clair ; la légende suit.
 - Vigie, Bases › Banc. Une base que le hub ne lit plus n'apparaît plus avec ses anciennes mesures ; elle est nommée à part et peut être retirée du banc.
 - Les lignes `BENCH_*` du fichier `.env` ne servent qu'à créer le banc : un redémarrage ne rallume plus une base coupée dans Vigie.
+- Bibliothèques mises à jour : rustls 0.23.47, tokio 1.54.2, serde 1.0.230, jsonwebtoken 12, pulldown-cmark 0.13.6 et, pour les essais Android, org.json 20261213. Les sessions ouvertes et les jetons déjà émis restent valables. Le hub refuse en plus un jeton dont l'en-tête réclame une extension qu'il ne connaît pas ; il n'en a jamais émis de tel.
 
 ## 1.0 — première publication
 
