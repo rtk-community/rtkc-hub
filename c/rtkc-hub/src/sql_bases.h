@@ -4,9 +4,11 @@
 #ifndef MH_SQL_BASES_H
 #define MH_SQL_BASES_H
 
+/* $9 (propre au hub C) : seules bases à rendre, choisies pour un compte IA (routes_bases.c). */
 #define SQL_BASES_LIST \
 	"SELECT json_build_object('total', (SELECT count(*) FROM bases b WHERE ($1::text IS NULL OR b.origin = $1) AND ($2::text IS NULL OR b.state = $2)\n" \
 	"             AND ($3::text IS NULL OR b.mountpoint ILIKE '%' || $3 || '%' OR b.identifier ILIKE '%' || $3 || '%')\n" \
+	"             AND ($9::text[] IS NULL OR b.mountpoint = ANY($9))\n" \
 	"             AND ($4::bool IS NULL OR b.qc_enabled = $4) AND ($5::text IS NULL OR b.bench = $5)\n" \
 	"             AND ($6::bigint IS NULL OR b.owner_id = $6)),\n" \
 	"                                  'items', COALESCE((SELECT json_agg(t) FROM (SELECT b.mountpoint, b.origin, b.state, b.owner_id, b.identifier, b.country, b.network, b.lat, b.lon,\n" \
@@ -20,6 +22,7 @@
 	"                                          AND (s.mountpoint = b.mountpoint OR s.virtual_mountpoint = b.mountpoint)) AS clients_now\n" \
 	"                                     FROM bases b WHERE ($1::text IS NULL OR b.origin = $1) AND ($2::text IS NULL OR b.state = $2)\n" \
 	"             AND ($3::text IS NULL OR b.mountpoint ILIKE '%' || $3 || '%' OR b.identifier ILIKE '%' || $3 || '%')\n" \
+	"             AND ($9::text[] IS NULL OR b.mountpoint = ANY($9))\n" \
 	"             AND ($4::bool IS NULL OR b.qc_enabled = $4) AND ($5::text IS NULL OR b.bench = $5)\n" \
 	"             AND ($6::bigint IS NULL OR b.owner_id = $6)\n" \
 	"                                     ORDER BY b.qc_enabled DESC, b.mountpoint LIMIT $7 OFFSET $8) t), '[]'::json))"

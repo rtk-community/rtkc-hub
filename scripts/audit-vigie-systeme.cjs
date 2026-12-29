@@ -270,9 +270,8 @@ function ok(cond, quoi) {
     await M(p).locator('nav a', { hasText: 'Rôles et droits' }).click();
     await p.waitForTimeout(300);
     eq([await p.evaluate(() => document.activeElement.getAttribute('href')), await M(p).locator('section h2').allTextContents()], ['#roles', ['Ce que permet chaque rôle']], 'comptes : onglet « Rôles et droits », sa partie seule');
-    await M(p).locator('nav a', { hasText: 'Comptes IA' }).click();
-    await p.waitForTimeout(300);
-    eq([await p.evaluate(() => document.activeElement.getAttribute('href')), await M(p).locator('section h2').allTextContents()], ['#ia', ['Comptes IA', 'Jetons des agents IA']], 'comptes : onglet « Comptes IA », ses parties seules');
+    // Les comptes IA sont sur la page « Assistant IA » : un lien simple reste ici.
+    eq([await M(p).locator('nav a', { hasText: 'Comptes IA' }).count(), await M(p).getByRole('link', { name: 'Comptes des IA extérieures' }).getAttribute('href')], [0, 'agents.html#exterieures'], 'comptes : plus d’onglet « Comptes IA », un lien vers « Assistant IA »');
     await M(p).locator('nav a', { hasText: 'Personnes' }).click();
     const audId = (await api(p, 'GET', '/api/v1/users')).j.find((u) => u.username === 'aud').id;
     await section(p, 'Personnes').getByRole('button', { name: 'Modifier aud' }).click();
@@ -294,7 +293,8 @@ function ok(cond, quoi) {
     await cliquerPuis(p, bouton(dlg(p), 'Enregistrer'), 'PATCH', /\/api\/v1\/users\/\d+$/);
     ok((await api(p, 'GET', '/api/v1/users')).j.find((u) => u.id === audId).disabled === false, 'comptes : compte réactivé par la page, relu au hub');
     // Refuser une proposition d'un compte IA.
-    await M(p).locator('nav a', { hasText: 'Comptes IA' }).click();
+    await aller(p, 'comptes.html#ia');
+    await p.waitForURL(/\/agents\.html#exterieures$/);
     await bouton(M(p), 'Nouveau compte IA').click();
     await p.fill('#ia-nom', 'audit');
     await p.fill('#ia-missions', 'relire');
@@ -305,7 +305,7 @@ function ok(cond, quoi) {
       body: JSON.stringify({ kind: 'note', title: 'Proposition à refuser', rationale: 'audit' }) });
     ok(pr.status === 200 || pr.status === 201, 'comptes : proposition déposée par le compte IA (' + pr.status + ')');
     await p.reload({ waitUntil: 'networkidle' });
-    const prop = section(p, 'Comptes IA').locator('div').filter({ hasText: 'Proposition à refuser' }).filter({ has: p.getByRole('button', { name: 'Refuser' }) }).last();
+    const prop = M(p).locator('#ag-props [data-id]').filter({ hasText: 'Proposition à refuser' });
     await cliquerPuis(p, bouton(prop, 'Refuser'), 'POST', /\/reject$/);
     const pend = (await api(p, 'GET', '/api/v1/agent/proposals?status=pending')).j.proposals;
     const rej = (await api(p, 'GET', '/api/v1/agent/proposals?status=rejected')).j;

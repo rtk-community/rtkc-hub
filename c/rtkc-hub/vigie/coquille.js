@@ -221,6 +221,12 @@ var Vigie = (function () {
       var maj = liens.findIndex(function (l) { return l[0] === "mises-a-jour.html"; });
       liens.splice(maj + 1, 0, ["sauvegarde.html", lg === "en" ? "Backup and restore" : "Sauvegarde et restauration"]);
     }
+    // Toute l'IA du hub est sur une seule page, rangée dans Système (les gabarits la mettaient dans Alertes).
+    if (onglet === "alertes.html") { liens = liens.filter(function (l) { return l[0] !== "agents.html"; }); }
+    if (onglet === "serveur.html") {
+      var apres = liens.findIndex(function (l) { return l[0] === "comptes.html"; });
+      liens.splice(apres + 1, 0, ["agents.html", lg === "en" ? "AI assistant" : "Assistant IA"]);
+    }
     var place = liens.findIndex(function (l) { return l[0] === "casters-publics.html"; });
     var pages = liens.findIndex(function (l) { return l[0] === "pages-publiques.html"; });
     if (place >= 0 && pages > place) { liens.splice(place+1,0,liens.splice(pages,1)[0]); }
@@ -263,6 +269,9 @@ var Vigie = (function () {
       if (g[0] === "serveur.html" && permise("serveur.html")) {
         items.push(["serveur.html#services","Services"],
           ["secours.html#etat",fr?"État et contrôles":"State and controls"]);
+      }
+      if (equipe && g[0] === "serveur.html") {
+        items.push(["agents.html#ia-votre", fr ? "Clé de l’IA" : "AI key"], ["agents.html#exterieures", fr ? "Comptes IA · IA extérieures" : "AI accounts · outside AIs"]);
       }
       if (g[0] === "serveur.html" && role === "admin") {
         items.push(["serveur.html#rapport", fr ? "Rapport technique" : "Technical report"],
@@ -600,13 +609,16 @@ var Vigie = (function () {
   }
   // Mention d'origine des valeurs Open-Meteo (licence CC BY 4.0), la même sur toutes les pages qui montrent une
   // valeur : les deux liens, la taille de la case (`pas` en degrés, 0,1° d'origine) et, si le hub a modifié la
-  // valeur, `mention` le dit. Jamais posée sans valeur montrée.
-  function attributionMeteo(lg, mention, pas) {
+  // valeur, `mention` le dit. `origine` : l'attribution rendue par le hub ; quand le modèle vient du centre
+  // européen ECMWF, ses conditions demandent sa propre phrase, avec un lien. Jamais posée sans valeur montrée.
+  function attributionMeteo(lg, mention, pas, origine) {
     var en = lg === "en", km = (Number(pas) || 0.1) * 111, t = String(km < 10 ? Math.round(km * 10) / 10 : Math.round(km));
     var lien = function (h, x) { return '<a href="' + h + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline">' + x + "</a>"; };
+    var m = origine && origine.model, modele = m && m.name === "ECMWF" && /^https\W+[a-z.]+\/$/.test(m.url)
+      ? lien(esc(m.url), en ? esc(m.text) : "D’après des données et produits du Centre européen pour les prévisions météorologiques à moyen terme (ECMWF)") : "";
     return '<p data-attribution-meteo style="margin:12px 0 0;font-size:12.5px;line-height:1.55;color:var(--mut)">' + lien("https://open-meteo.com/", "Weather data by Open-Meteo.com") + " · licence " +
       lien("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") + " · " + (en ? "model values, per cell of about " + t + " km" : "valeurs d’un modèle, par case d’environ " + t.replace(".", ",") + " km") +
-      (mention ? " · " + esc(mention) : "") + "</p>";
+      (mention ? " · " + esc(mention) : "") + (modele ? "<br>" + modele : "") + "</p>";
   }
   // Heure d'une analyse météo, « 24/12 10:00 UTC », la même sur toutes les pages (secondes Unix).
   function heureUtc(t) {

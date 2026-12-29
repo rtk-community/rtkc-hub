@@ -24,7 +24,7 @@ static int failures, checks;
 		}                                                                                  \
 	} while (0)
 
-static int lire(const char *q, mh_fixe_params *p)
+static int lire_par(const char *q, mh_fixe_params *p, bool ia)
 {
 	mh_http_head h;
 	memset(&h, 0, sizeof h);
@@ -33,10 +33,16 @@ static int lire(const char *q, mh_fixe_params *p)
 	mh_ctx c;
 	memset(&c, 0, sizeof c);
 	c.req = &h;
+	c.agent = ia;
 	mh_resp_init(&c.resp);
 	int st = mh_fixe_params_lire(&c, p) == 0 ? 200 : c.resp.status;
 	mh_resp_free(&c.resp);
 	return st;
+}
+
+static int lire(const char *q, mh_fixe_params *p)
+{
+	return lire_par(q, p, false);
 }
 
 int main(void)
@@ -66,6 +72,15 @@ int main(void)
 	CHECK(lire("max_km=", &p) == 400);
 	CHECK(lire("hours=1&max_km=20", &p) == 200 && p.a_heures && p.a_km && p.heures == 1 && p.max_km == 20.0);
 	CHECK(lire("hours=1&hours=2", &p) == 400);
+	/* compte IA : bornes de l'histogramme des distances seulement */
+	static const struct {
+		const char *q;
+		double km;
+	} ia[] = {{"max_km=0.5", 5},	{"max_km=5", 5},   {"max_km=12.4", 20},	   {"max_km=12.6", 20},
+		  {"max_km=20.001", 35}, {"max_km=50", 50}, {"max_km=50.1", 20000}, {"max_km=100", 20000}};
+	for (size_t i = 0; i < sizeof ia / sizeof ia[0]; i++)
+		CHECK(lire_par(ia[i].q, &p, true) == 200 && p.a_km && p.max_km == ia[i].km);
+	CHECK(lire_par("hours=6", &p, true) == 200 && !p.a_km);
 	printf("test_donnees_fixe : %d vérifications, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;
 }

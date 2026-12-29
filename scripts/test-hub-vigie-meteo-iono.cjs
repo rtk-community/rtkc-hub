@@ -60,7 +60,7 @@ async function fauxHub() {
     await meteo();
     eq(await plat(roti), 'Aucune mesure encore : il faut des bases bifréquences en ligne.', 'mesure allumée, aucune base mesurée : la phrase le dit');
     eq(await bloc.locator('[data-partie="roti"] [role="switch"], [data-partie="kp"] [role="switch"]').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label'))),
-      ['Agitation mesurée par vos bases (ROTI) : activé', 'Indice Kp de la NOAA : coupé'], 'intitulés du plan');
+      ['Agitation mesurée par vos bases (ROTI) : allumé', 'Indice Kp de la NOAA : éteint'], 'intitulés du plan');
     api[N] = { ...vide, last_measured_utc: min(180) };
     await meteo();
     ok(/^Aucune base mesurée depuis moins d’une heure\. Dernière mesure : .*\d\d:\d\d\.$/.test(await plat(roti)), 'mesures arrêtées depuis trois heures : la page le dit, avec l\'heure de la dernière');

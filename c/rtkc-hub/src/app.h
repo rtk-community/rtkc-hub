@@ -164,7 +164,7 @@ typedef enum {
 	MH_E_FORBIDDEN,
 	MH_E_NOT_FOUND,
 	MH_E_BAD_REQUEST,
-	MH_E_CONFLICT,
+	MH_E_CONFLICT, /* 409, avec le code donné s'il y en a un */
 	MH_E_CASTER,
 	MH_E_TOO_MANY,
 	MH_E_INTERNAL,

@@ -415,6 +415,8 @@ def env_hub(st, db, port, racine):
         'UPSTREAM_HOST': '127.0.0.1', 'UPSTREAM_PORT': str(ferme),
         'HUB_BIND': f'127.0.0.1:{port}', 'WG_ENABLE': '0', 'VBS_ENABLE': '0', 'VBS_ADMIN': '1',
         'SURVEY_DOWNLOAD': '0', 'ANTHROPIC_API_URL': f'http://127.0.0.1:{ferme}',
+        # Prix par défaut du Rust, posés pour les deux hubs : le hub C n'a plus de prix de repli.
+        'AI_PRICE_IN_EUR_PER_MTOK': '3', 'AI_PRICE_OUT_EUR_PER_MTOK': '15',
         'HUB_STATION_HTTP': 'loopback', 'RUST_LOG': 'info', 'MH_LOG': 'info',
         # Propres au hub C (ignorées par le Rust) : migrations lues dans le dépôt.
         'MH_MIGRATIONS_DIR': str(donnees_hub.migrations()),
@@ -668,6 +670,7 @@ class FauxFournisseurIA:
         self.dossier = dossier
         self.reponses = list(self.options.get('reponses', []))
         self.recus = []
+        self.bruts = []  # corps reçus, octets tels quels (empreinte_contexte_ia)
         verrou = threading.Lock()
         moi = self
 
@@ -691,6 +694,7 @@ class FauxFournisseurIA:
                     if moi.dossier:
                         # corps reçu tel quel, pour l'examen d'un écart
                         (moi.dossier / f'fournisseur_ia-{len(moi.recus) + 1}.json').write_bytes(corps)
+                    moi.bruts.append(corps)
                     moi.recus.append({'chemin': self.path, 'corps': v,
                                       'entetes': {k: self.headers.get(k) for k in
                                                   ('x-api-key', 'anthropic-version', 'content-type', 'user-agent',
@@ -1754,6 +1758,12 @@ def regles():
     # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
     rg['ecarts_c_lignes_ajoutees_tous'] = ec.get('lignes_ajoutees', [])
+    # Contexte et consigne de l'IA que le C écrit autrement ; colonnes et valeurs voulues autres en base :
+    # limités aux scénarios nommés (ecart_c_contexte_ia_textes, ecart_c_colonnes_ajoutees, ecart_c_valeurs_base).
+    rg['ecarts_c_contexte_ia_textes_tous'] = ec.get('contexte_ia_textes', [])
+    rg['ecarts_c_colonnes_ajoutees_tous'] = ec.get('colonnes_ajoutees', [])
+    rg['ecarts_c_valeurs_base_tous'] = ec.get('valeurs_base', [])
+    rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
     return rg
 
@@ -1890,6 +1900,80 @@ def contexte_ia_c(appels, rg):
     return dits
 
 
+def ecart_c_contexte_ia_textes(appels, rg):
+    """Appels du hub Rust au fournisseur d'IA, tels que le hub C doit les écrire (ecarts_c.json, rubrique
+    « contexte_ia_textes », scénarios nommés) : la phrase `consigne.rust`, présente une fois dans la
+    consigne, devient `consigne.c` ; dans chaque objet nommé par `champs`, les champs déclarés et non nuls
+    passent sous la clé `cle` ; dans la liste `rapports.liste`, un élément par `code`, avec la somme des
+    `compte`, le code sous la clé `cle`, rien d'autre. Le texte est réécrit comme serde_json ; ensuite tout
+    est comparé octet pour octet : le C qui reviendrait à l'ancienne forme est un écart. Un appel sans la
+    phrase ou sans contexte lisible, un champ ou des rapports jamais trouvés (déclaration périmée) aussi.
+    Rend (appels, écarts)."""
+    fautes = []
+    if not isinstance(appels, list):
+        return appels, fautes
+
+    def ecrire(v):
+        return json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    for e in rg.get('ecarts_c_contexte_ia_textes', ()):
+        ou = f'(contexte_ia_textes de ecarts_c.json, {e["commit"]})'
+        cle, l = e['cle'], e['rapports']
+        servis = {f'{o}.{k}': 0 for o, ks in e['champs'].items() for k in ks}
+        servis[l['liste']] = 0
+        sortie = []
+        for i, a in enumerate(appels):
+            try:
+                a = json.loads(json.dumps(a))
+                consigne, m = a['corps']['system'], a['corps']['messages'][0]
+                tete, reste = m['content'].split(e['debut'], 1)
+                txt, queue = reste.split(e['fin'], 1)
+                ctx = json.loads(txt)
+                if tete or consigne.count(e['consigne']['rust']) != 1 or not isinstance(ctx, dict) or ecrire(ctx) != txt:
+                    raise ValueError
+                rapports = {}
+                for x in ctx.get(l['liste'], ()):
+                    rapports[x[l['code']]] = rapports.get(x[l['code']], 0) + x[l['compte']]
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+                fautes.append(f'appel {i + 1} du Rust au fournisseur d’IA : consigne ou contexte inattendu {ou}')
+                sortie.append(appels[i])
+                continue
+            a['corps']['system'] = consigne.replace(e['consigne']['rust'], e['consigne']['c'])
+            for o, ks in e['champs'].items():
+                objet = ctx.get(o)
+                deplaces = {k: objet.pop(k) for k in ks if objet.get(k) is not None} if isinstance(objet, dict) else {}
+                for k in deplaces:
+                    servis[f'{o}.{k}'] += 1
+                if deplaces:
+                    objet[cle] = deplaces
+            if rapports:
+                servis[l['liste']] += 1
+                # même ordre que le C : nombre décroissant, puis code
+                ctx[l['liste']] = [{l['compte']: n, cle: {l['code']: c}}
+                                   for c, n in sorted(rapports.items(), key=lambda x: (-x[1], x[0]))]
+            m['content'] = tete + e['debut'] + ecrire(ctx) + e['fin'] + queue
+            sortie.append(a)
+        fautes += [f'déclaration sans effet : « {k} » jamais trouvé dans les contextes du Rust {ou}'
+                   for k, n in servis.items() if not n]
+        print(f'  écart voulu déclaré : {len(sortie)} appel(s) du Rust au fournisseur d\'IA attendus du C avec sa '
+              f'consigne et ses textes extérieurs sous « {cle} » {ou}')
+        appels = sortie
+    return appels, fautes
+
+
+def empreintes_contexte_ia(bruts, debut, fin):
+    """Empreinte SHA-256 du contexte de chaque appel reçu par le faux fournisseur d'IA (`bruts` : corps
+    tels quels), le texte entre `debut` et `fin` du premier message ; None si l'appel ne se lit pas."""
+    import hashlib
+    out = []
+    for corps in bruts:
+        try:
+            txt = json.loads(corps)['messages'][0]['content'].split(debut, 1)[1].split(fin, 1)[0]
+            out.append(hashlib.sha256(txt.encode()).hexdigest())
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            out.append(None)
+    return out
+
+
 def ecart_c_sql_avant(rg, cote):
     """Requêtes SQL de la rubrique « sql_avant_c » de ecarts_c.json, à poser dans la base du hub C
     seulement, avant son démarrage : réglage d'une fonction PROPRE au C, allumée par défaut, que le
@@ -1928,6 +2012,8 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
                                       if nom in e.get('scenarios', ())]
+    for r in ('ecarts_c_contexte_ia_textes', 'ecarts_c_colonnes_ajoutees', 'ecarts_c_valeurs_base', 'ecarts_c_propositions_ia'):
+        rg[r] = [e for e in rg.get(r + '_tous', ()) if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -1958,7 +2044,10 @@ def ecarts_c_scenarios_inconnus(rg):
     entrees = list(rg.get('ecarts_c_reponses_tous', ())) + entrees_journaux_c(rg.get('ecarts_c_journaux_tous', {})) \
         + list(rg.get('ecarts_c_requetes_tous', ())) + list(rg.get('ecarts_c_lignes_rust_tous', ())) \
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
-        + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_commandes_tous', ()))
+        + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
+        + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
+        + list(rg.get('ecarts_c_propositions_ia_tous', ())) \
+        + list(rg.get('ecarts_c_commandes_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
@@ -2211,6 +2300,19 @@ def ecarts_lecteur_vbs(brut, avant, apres):
     return []
 
 
+def _corps_contrat(a, attendu):
+    """Réponse du Rust avec le corps `attendu` ; son texte, s'il est comparé, est réécrit comme serde_json.
+    Un texte qui n'est pas celui du corps d'origine est un écart. Rend (réponse, écarts)."""
+    def ecrire(v):
+        return json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    r = dict(a, corps=attendu)
+    if 'texte' in a:
+        if a['texte'] != ecrire(a.get('corps')):
+            return a, ['contrat : texte JSON de la réponse du Rust inattendu']
+        r['texte'] = ecrire(attendu)
+    return r, []
+
+
 def ecart_c_contrat(e, req, a):
     """Construire le résultat exigé du C à partir du Rust, sans toucher ni à la référence ni au C.
 
@@ -2271,6 +2373,42 @@ def ecart_c_contrat(e, req, a):
             del r['texte']
             return r, []
         return a, ['relais : requête hors contrat']
+    if contrat == 'ia_reponse_vide':
+        # Le Rust rend une réponse vide « répondue » ; le C, un échec qui dit sa raison. Modèle, jetons et
+        # coût, facturés, restent ceux du Rust.
+        if (req.get('methode') != 'POST' or req.get('chemin') != '/api/v1/ai/ask' or not isinstance(corps, dict)
+                or corps.get('status') != 'done' or corps.get('answer') != '' or 'error' in corps):
+            return a, ['ia_reponse_vide : réponse vide « done » du Rust attendue']
+        attendu = {k: v for k, v in corps.items() if k != 'answer'}
+        attendu.update(status='failed', error=e['erreur'])
+        return _corps_contrat(a, attendu)
+    if contrat == 'ia_journal_lecteur':
+        # Un lecteur ne reçoit pas les textes du journal de l'assistant : trois champs vidés, et le dit.
+        if (req.get('methode') != 'GET' or req.get('chemin') != '/api/v1/ai/requests'
+                or (req.get('entetes') or {}).get('Authorization') != 'Bearer ${jeton_l}'):
+            return a, ['ia_journal_lecteur : lecture du journal avec le rôle lecteur attendue']
+        textes = ('question', 'answer', 'error')
+        if not (isinstance(corps, dict) and set(corps) == {'requests'} and isinstance(corps['requests'], list)
+                and corps['requests'] and all(isinstance(x, dict) and all(k in x for k in textes)
+                                              for x in corps['requests'])):
+            return a, ['ia_journal_lecteur : journal complet du Rust attendu']
+        lignes = [dict(x) for x in corps['requests']]
+        vides = [x for x in lignes if x.get('status') == 'done' and x['answer'] == '']
+        if len(vides) != e['reponses_vides']:
+            return a, [f'ia_journal_lecteur : {len(vides)} réponse(s) vide(s) chez le Rust '
+                       f'(déclaré : {e["reponses_vides"]})']
+        # Demandes parties sans réponse lisible (« sans_issue » : {rang depuis la plus ancienne : coût estimé}) :
+        # en échec sans coût chez le Rust ; le C garde le coût estimé et dit que le résultat est inconnu.
+        for rang, cout in e.get('sans_issue', {}).items():
+            x = lignes[-int(rang)] if int(rang) <= len(lignes) else {}
+            if x.get('status') != 'failed' or x.get('cost_eur', 0) is not None or x.get('input_tokens', 0) is not None:
+                return a, [f'ia_journal_lecteur : demande {rang}, échec sans coût ni jetons attendu chez le Rust']
+            x.update(cost_eur=cout, outcome_unknown=True)
+        for x in vides:
+            x['status'] = 'failed'  # voir ia_reponse_vide
+        for x in lignes:
+            x.update(dict.fromkeys(textes))
+        return _corps_contrat(a, {'requests': lignes, 'text_restricted': True})
     if contrat == 'vbs_lecteur':
         if (req.get('methode') != 'GET' or req.get('chemin') != '/api/v1/vbs/rovers'
                 or req.get('entetes', {}).get('Authorization') != 'Bearer ${jeton_l}'):
@@ -2405,7 +2543,7 @@ def ecart_c_journal(st, db, rep, req, rg):
 
 def ecart_c_champs(rep, req, rg):
     """Réponse du hub C : retire les champs déclarés dans ecarts_c.json (même méthode, chemin et
-    valeur), et dit lesquels. Le pointeur est à un seul niveau sous /corps."""
+    valeur), et dit lesquels. Le pointeur part de /corps ; un nombre désigne un rang de liste."""
     dits = []
     corps = rep.get('corps')
     if not isinstance(corps, dict):
@@ -2413,9 +2551,15 @@ def ecart_c_champs(rep, req, rg):
     for e in rg.get('ecarts_c_champs', ()):
         if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
             continue
-        k = e['pointeur'].strip('/')
-        if k in corps and corps[k] == e['valeur']:
-            del corps[k]
+        *chemin, k = e['pointeur'].strip('/').split('/')
+        ou = corps
+        for x in chemin:
+            if isinstance(ou, list):
+                ou = ou[int(x)] if x.isdigit() and int(x) < len(ou) else None
+            else:
+                ou = ou.get(x) if isinstance(ou, dict) else None
+        if isinstance(ou, dict) and k in ou and ou[k] == e['valeur']:
+            del ou[k]
             if 'texte' in rep:
                 # Texte comparé octet pour octet (rien de masqué) : le même champ retiré du texte
                 # compact ; s'il n'y est pas sous cette forme, le texte n'est plus comparable et
@@ -2463,7 +2607,7 @@ def ecart_c_elements(rep, req, rg):
 def ecart_c_valeurs(a, b, req, scen, rg):
     """Paire (Rust, C) d'une requête nommée dont une valeur diffère, voulu (ecarts_c.json, `valeurs`) :
     si le Rust rend exactement la valeur déclarée « rust » ET le C exactement la valeur « c » au même
-    pointeur sous /corps, le C reprend la valeur du Rust (texte compris) ; tout le reste
+    pointeur sous /corps (rang dans une liste admis), le C reprend la valeur du Rust (texte compris) ; tout le reste
     de la réponse reste comparé. Rend (b, dits)."""
     dits = []
     for e in rg.get('ecarts_c_valeurs', ()):
@@ -2472,16 +2616,19 @@ def ecart_c_valeurs(a, b, req, scen, rg):
         chemin = e['pointeur'].strip('/').split('/')
         k = chemin[-1]
         ca, cb = a.get('corps'), b.get('corps')
+        def dans(v, k):
+            if isinstance(v, list):
+                return v[int(k)] if k.isdigit() and int(k) < len(v) else None
+            return v.get(k) if isinstance(v, dict) else None
         for parent in chemin[:-1]:
-            ca = ca.get(parent) if isinstance(ca, dict) else None
-            cb = cb.get(parent) if isinstance(cb, dict) else None
+            ca, cb = dans(ca, parent), dans(cb, parent)
         if not (isinstance(ca, dict) and isinstance(cb, dict) and k in ca and k in cb
                 and ca[k] == e['rust'] and cb[k] == e['c']):
             continue
         b = json.loads(json.dumps(b))
         cible = b['corps']
         for parent in chemin[:-1]:
-            cible = cible[parent]
+            cible = dans(cible, parent)
         cible[k] = e['rust']
         if 'texte' in b:
             de = json.dumps(k) + ':' + json.dumps(e['c'], ensure_ascii=False, separators=(',', ':'))
@@ -3351,6 +3498,139 @@ def ecart_c_lignes_ajoutees(rg, base):
         out[t] = sorted(out.get(t, []) + [ligne])
         print(f'  écart voulu déclaré, table {t} : 1 ligne en plus attendue du C '
               f'(lignes_ajoutees de ecarts_c.json, {e["commit"]})')
+    return out, fautes
+
+
+def ecart_c_valeurs_base(rg, base):
+    """Ligne que le hub C écrit avec d'autres valeurs, voulu (ecarts_c.json, rubrique « valeurs_base ») :
+    la seule ligne du Rust désignée par `egal` porte exactement les valeurs `rust` ; elles deviennent `c`,
+    puis tout reste comparé. Aucune ligne, plusieurs, ou d'autres valeurs : un écart (déclaration
+    périmée). Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+    for e in rg.get('ecarts_c_valeurs_base', ()):
+        t = e['table']
+        lignes = [json.loads(l) for l in out.get(t, [])]
+        vises = [x for x in lignes if all(k in x and x[k] == v for k, v in e['egal'].items())]
+        if len(vises) != 1 or set(e['rust']) != set(e['c']) \
+                or any(k not in vises[0] or ecarts(vises[0][k], v) for k, v in e['rust'].items()):
+            fautes.append(f'déclaration périmée, table {t} : une ligne {json.dumps(e["egal"])} avec les valeurs du '
+                          f'Rust attendue (valeurs_base de ecarts_c.json, {e["commit"]})')
+            continue
+        vises[0].update(e['c'])
+        out[t] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+        print(f'  écart voulu déclaré, table {t} : ligne {json.dumps(e["egal"])}, {", ".join(e["c"])} attendus '
+              f'autrement du C (valeurs_base de ecarts_c.json, {e["commit"]})')
+    return out, fautes
+
+
+def ecart_c_propositions_ia(rg, base):
+    """Alerte née de la proposition d'un compte IA (ecarts_c.json, rubrique « propositions_ia ») : le hub C ne
+    l'attache plus à la base, qui passe dans ses données ; la Station n'en reçoit donc ni l'ouverture ni la
+    fermeture. Le relevé du Rust est réécrit ainsi, puis tout est comparé :
+      - alerts : clé qui commence par `prefixe` ; « mountpoint » passe dans « data » ;
+      - station_events : lignes « alert_opened » et « alert_closed » de ces alertes retirées ; les numéros
+        suivants de la même base se resserrent, et son compteur (station_state.event_seq) aussi ;
+      - `messages` : numéro d'événement d'un message approuvé, {proposition, rust, c}, dans
+        agent_proposals.result et moderation_log.details.result.
+    Une forme inattendue chez le Rust est un écart (déclaration périmée). Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+
+    def ecrire(t, lignes):
+        out[t] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+    for e in rg.get('ecarts_c_propositions_ia', ()):
+        ou = f'(propositions_ia de ecarts_c.json, {e["commit"]})'
+        alertes = [json.loads(l) for l in out.get('alerts', [])]
+        siennes = [x for x in alertes if str(x.get('key')).startswith(e['prefixe'])]
+        if not siennes or any(not isinstance(x.get('data'), dict) or 'mountpoint' in x['data'] for x in siennes):
+            fautes.append(f'déclaration périmée, table alerts : alertes « {e["prefixe"]}… » du Rust attendues {ou}')
+            continue
+        for x in siennes:
+            x['data']['mountpoint'], x['mountpoint'] = x['mountpoint'], None
+        ecrire('alerts', alertes)
+        evs = [json.loads(l) for l in out.get('station_events', [])]
+        otes = [x for x in evs if x['type'] in ('alert_opened', 'alert_closed')
+                and str((x.get('data') or {}).get('alert')).startswith(e['prefixe'])]
+        if len(otes) != e['evenements']:
+            fautes.append(f'déclaration périmée, table station_events : {len(otes)} événement(s) de ces alertes chez le Rust, '
+                          f'{e["evenements"]} attendu(s) {ou}')
+            continue
+        avant = lambda mp, seq: sum(x['mountpoint'] == mp and x['seq'] < seq for x in otes)  # noqa: E731
+        ecrire('station_events', [dict(x, seq=x['seq'] - avant(x['mountpoint'], x['seq'])) for x in evs if x not in otes])
+        etats = [json.loads(l) for l in out.get('station_state', [])]
+        ecrire('station_state', [dict(x, event_seq=x['event_seq'] - avant(x['mountpoint'], x['event_seq'] + 1)) for x in etats])
+        for m in e['messages']:
+            for t, vise, res in (('agent_proposals', lambda x: x['id'] == m['proposition'], lambda x: x['result']),
+                                 ('moderation_log', lambda x: x['action'] == 'agent_proposal_approved' and x['target'] == str(m['proposition']),
+                                  lambda x: x['details']['result'])):
+                lignes = [json.loads(l) for l in out.get(t, [])]
+                vises = [x for x in lignes if vise(x)]
+                if len(vises) != 1 or res(vises[0]) != {'event_seq': m['rust']}:
+                    fautes.append(f'déclaration périmée, table {t} : proposition {m["proposition"]}, événement {m["rust"]} du Rust attendu {ou}')
+                    continue
+                res(vises[0])['event_seq'] = m['c']
+                ecrire(t, lignes)
+        print(f'  écart voulu déclaré : {len(siennes)} alerte(s) de proposition sans base attachée, {len(otes)} événement(s) de Station '
+              f'en moins attendus du C {ou}')
+    return out, fautes
+
+
+def ecart_c_colonnes_ajoutees(rg, base, bruts=()):
+    """Colonnes que le hub C a en plus dans une table commune (ecarts_c.json, rubrique
+    « colonnes_ajoutees ») : retirées de chaque ligne de SON relevé, et seulement après contrôle de leur
+    valeur. Valeur déclarée d'une colonne : null, un booléen, {"vrai_pour": [id…]} (vrai pour ces lignes,
+    qui doivent exister, faux pour les autres), ou {"empreinte": …, "nul_si": {colonne: valeur}} :
+      - « contexte_ia » : la N-ième ligne (dans l'ordre des id, lignes « nul_si » non comptées) porte
+        l'empreinte SHA-256 du contexte vraiment reçu au N-ième appel par le faux fournisseur d'IA
+        (`bruts`), et il y a autant de lignes que d'appels ;
+      - « sha256 » : 64 chiffres hexadécimaux (aucun fournisseur n'écoute dans ce scénario).
+    Une autre valeur, une colonne absente ou une table vide est un écart. Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+    for e in rg.get('ecarts_c_colonnes_ajoutees', ()):
+        t = e['table']
+        ou = f'(colonnes_ajoutees de ecarts_c.json, {e["commit"]})'
+        lignes = sorted((json.loads(l) for l in out.get(t, [])), key=lambda x: x.get('id') or 0)
+        if not lignes:
+            fautes.append(f'déclaration sans effet, table {t} : aucune ligne chez le C {ou}')
+        for col, regle in e['colonnes'].items():
+            attendues = [None] * len(lignes)
+            if isinstance(regle, bool):
+                attendues = [regle] * len(lignes)
+            elif regle is not None and 'vrai_pour' in regle:
+                attendues = [x.get('id') in regle['vrai_pour'] for x in lignes]
+                if sum(attendues) != len(regle['vrai_pour']):
+                    fautes.append(f'table {t}, {col} : lignes {regle["vrai_pour"]} attendues {ou}')
+            elif regle is not None:
+                nul_si = regle.get('nul_si')
+                portees = [i for i, x in enumerate(lignes)
+                           if not (nul_si and all(x.get(k) == v for k, v in nul_si.items()))]
+                if regle['empreinte'] == 'contexte_ia':
+                    recues = empreintes_contexte_ia(bruts, e['debut'], e['fin'])
+                    if len(recues) != len(portees):
+                        fautes.append(f'table {t}, {col} : {len(portees)} empreinte(s) pour {len(recues)} contexte(s) '
+                                      f'reçu(s) par le fournisseur d’IA {ou}')
+                    for i, x in zip(portees, recues + [None] * len(portees)):
+                        attendues[i] = x or '<contexte non reçu>'
+                elif regle['empreinte'] == 'sha256':
+                    for i in portees:
+                        v = lignes[i].get(col)
+                        attendues[i] = v if isinstance(v, str) and re.fullmatch('[0-9a-f]{64}', v) else '<sha256>'
+                else:
+                    fautes.append(f'table {t}, {col} : règle inconnue {ou}')
+            for x, v in zip(lignes, attendues):
+                if col in x and x[col] == v and isinstance(x[col], bool) == isinstance(v, bool):
+                    del x[col]
+                else:
+                    fautes.append(f'table {t}, {col}, ligne {x.get("id")} : {json.dumps(x.get(col, "<absente>"))} chez '
+                                  f'le C, {json.dumps(v)} attendu {ou}')
+        out[t] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+        print(f'  écart voulu déclaré, table {t} : colonne(s) {", ".join(e["colonnes"])} propre(s) au C vérifiée(s) '
+              f'puis retirée(s) de {len(lignes)} ligne(s) {ou}')
     return out, fautes
 
 
@@ -4890,6 +5170,9 @@ def un_scenario(st, args, n, f, rg):
                 if nx or ny:
                     dire_copie('ordre_egalites', [f'rapports d\'erreur à nombre égal remis dans l\'ordre de leur texte '
                                                   f'({nx} contexte(s) de la référence, {ny} du hub rejoué)'])
+            if not hubs[-1].rust and J.mode != 'enregistrer':
+                ax, erreurs_ia = ecart_c_contexte_ia_textes(ax, rg)
+                rapport['ecarts'] += erreurs_ia
             rapport['fournisseur_ia'] = len(ax)
             rapport['ecarts'] += [f'appels au fournisseur d’IA : {e}' for e in ecarts(ax, ay)]
             if len(ax) != len(ay):
@@ -4970,6 +5253,12 @@ def un_scenario(st, args, n, f, rg):
             rapport['ecarts'] += erreurs_txt
             ref_apres, erreurs_aj = ecart_c_lignes_ajoutees(rg, ref_apres)
             rapport['ecarts'] += erreurs_aj
+            ref_apres, erreurs_prop = ecart_c_propositions_ia(rg, ref_apres)
+            rapport['ecarts'] += erreurs_prop
+            ref_apres, erreurs_val = ecart_c_valeurs_base(rg, ref_apres)
+            ia_c = getattr(hubs[-1], 'fournisseur_ia', None)
+            c_apres, erreurs_col = ecart_c_colonnes_ajoutees(rg, c_apres, ia_c.bruts if ia_c else ())
+            rapport['ecarts'] += erreurs_val + erreurs_col
             ref_apres = reference_rinex(rg, scen, ref_apres)
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp

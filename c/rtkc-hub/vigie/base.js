@@ -160,6 +160,8 @@
       ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
       meT: "Météo de cette base", meJ: "J’accepte que le hub demande la météo de la zone de cette base", meOui: "Accord donné", meNon: "Le propriétaire n’a pas donné son accord.",
       meSans: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.", meDistante: "Base lue sur un autre caster : non concernée.", mePos: "La base n’a pas de position enregistrée.",
+      meLocale: "La météo de cette base vient du serveur inclus dans le hub : aucune position n’est envoyée, aucun accord n’est demandé.",
+      meGarde: "Un accord avait été donné : il est gardé, et ne servira que si le hub passe à un service extérieur.",
       meOff: "Le hub ne contacte pas Open-Meteo. Rien ne lui est envoyé pour cette base.", meAutre: "La source météo choisie sur ce hub n’est pas Open-Meteo : l’accord n’est pas proposé ici.", mePart: "Point envoyé à Open-Meteo", mePartirait: "Point qui serait envoyé", meRetirer: "Retirer l’accord",
       meRetirerQ: function (mp) { return "Retirer l’accord de " + mp + " ?"; }, meRetirerX: "Le hub ne demandera plus la météo de cette base. Seul son propriétaire pourra redonner l’accord.", meRetire: "Accord retiré.",
       meReserve: "Les valeurs reçues sont réservées à l’équipe du hub : vous voyez votre accord, pas les valeurs.",
@@ -349,6 +351,8 @@
       ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
       meT: "Weather for this base", meJ: "I agree that the hub requests weather for this base’s area", meOui: "Consent given", meNon: "The owner has not given consent.",
       meSans: "This base has no owner: nobody can give consent.", meDistante: "Base read from another caster: not concerned.", mePos: "The base has no recorded position.",
+      meLocale: "The weather of this base comes from the server included in the hub: no position is sent, no consent is asked.",
+      meGarde: "Consent had been given: it is kept, and will only matter if the hub moves to an outside service.",
       meOff: "The hub does not contact Open-Meteo. Nothing is sent to it for this base.", meAutre: "The weather source chosen on this hub is not Open-Meteo: consent is not offered here.", mePart: "Point sent to Open-Meteo", mePartirait: "Point that would be sent", meRetirer: "Withdraw consent",
       meRetirerQ: function (mp) { return "Withdraw the consent of " + mp + "?"; }, meRetirerX: "The hub will no longer request the weather of this base. Only its owner can give consent again.", meRetire: "Consent withdrawn.",
       meReserve: "The values received are for the hub team only: you see your consent, not the values.",
@@ -1146,9 +1150,13 @@
     if (M && M.absent) { return ""; }
     if (M === undefined) { return tete + p("…") + "</div>"; }
     if (!M) { return tete + VB.msg("mut", t.illisible) + "</div>"; }
+    // Serveur inclus dans le hub : rien à décider. Un accord donné auparavant reste visible, et peut être retiré.
+    var local = M.consent_required === false;
+    if (local && M.enabled !== true) { return tete + p(M.available === true ? t.meLocale : t.meOff) + (M.available === true && !M.cell ? p(t.mePos) : "") + "</div>"; }
     var on = M.enabled === true, mienne = d.b.owner_id === d.me.id, offerte = M.available === true && M.source === "open-meteo";
     var c = offerte ? "" : p(M.available === true ? t.meAutre : t.meOff);
-    if (!M.has_owner) { c += p(t.meSans); }
+    if (local) { c = p(M.available === true ? t.meLocale : t.meOff) + p(t.meGarde); }
+    if (!M.has_owner && !local) { c += p(t.meSans); }
     if (offerte && !M.cell) { c += p(t.mePos); }
     // Interrupteur du propriétaire : pour retirer, toujours ; pour donner, seulement si la météo est proposée et
     // que la case à montrer est connue.
@@ -1165,7 +1173,7 @@
       }
     }
     if (offerte && on && mienne && !(DROITS[d.me.role] >= 2)) { c += p(t.meReserve); }
-    if (offerte && M.cell) { c += VB.kv(on ? t.mePart : t.mePartirait, esc(VB.pointMeteo(M.cell, M.grid_deg, l))); }
+    if (offerte && M.cell && !local) { c += VB.kv(on ? t.mePart : t.mePartirait, esc(VB.pointMeteo(M.cell, M.grid_deg, l))); }
     return tete + c + "</div>";
   }
   // Autres données (partie ajoutée de l'onglet « Accès et droits ») : levé absolu, délais
@@ -1777,14 +1785,16 @@
   function oublierValeurs() { VAL.n++; VAL.doc = null; VAL.lu = VAL.essai = 0; VAL.echec = VAL.enCours = false; }
   function ageMeteo(o) { return Math.max(0, Number(o.age_s) + (Date.now() - VAL.lu) / 1000); }
   function meteoCourante(r) { return !!(r && r.latest) && ageMeteo(r.latest) <= Number(r.max_age_s); }
-  function delaiRelecture(r) { return !VAL.echec && r && r.enabled === true && r.consent === true && r.cell ? 36e5 : 3e5; }
+  // Le hub peut-il demander et montrer la météo de cette base ? Accord donné, ou serveur inclus (rien à demander).
+  function permise(r) { return r.consent === true || r.consent_required === false; }
+  function delaiRelecture(r) { return !VAL.echec && r && r.enabled === true && permise(r) && r.cell ? 36e5 : 3e5; }
   // Valeurs rejetées par le hub (qualité 2) : jamais montrées.
   function serieMeteo(r) { return (Array.isArray(r.series) ? r.series : []).filter(function (o) { return Number(o.quality) < 2 && isFinite(Number(o.t_valid)); }); }
   // « 5 h 10 », comme la page Météo (« 5 h 10 min » ailleurs dans la fiche).
   function dureeMeteo(s, l) { return VB.duree(s, l).replace(/^(\d+ h) (\d+) min$/, function (_, h, m) { return h + " " + m.padStart(2, "0"); }); }
   // Aucune valeur : l'état de la source (lecture pure, aucun appel) dit si une valeur peut arriver au prochain relevé.
   function etatVide(r) {
-    if (r.enabled !== true || r.module !== "open-meteo" || r.consent !== true || !r.cell || r.reason === "adresse du module non réglée" || serieMeteo(r).length) { return r; }
+    if (r.enabled !== true || r.module !== "open-meteo" || !permise(r) || !r.cell || r.reason === "adresse du module non réglée" || serieMeteo(r).length) { return r; }
     return CTX.outils.api("/api/v1/meteo/sources/status").then(function (e) {
       var m = (e && Array.isArray(e.modules) ? e.modules : []).filter(function (o) { return o.id === r.module; })[0];
       r.etat = m ? m.state : null;
@@ -1830,7 +1840,9 @@
       pression: "Pression", temperature: "Température",
       aria: function (nom, a, b, u) { return nom + " du modèle sur 7 jours, de " + a + " à " + b + " " + u; },
       courbes: "Courbes : valeurs du modèle, à l’altitude du modèle. Elles s’interrompent quand plus de 6 heures séparent deux valeurs.",
-      limite: "Valeurs réservées à l’équipe du hub : le propriétaire de la base voit son accord, pas les valeurs. Ouvrir cette fiche peut faire partir un appel vers Open-Meteo, compté dans les appels du jour." },
+      limite: "Valeurs réservées à l’équipe du hub : le propriétaire de la base voit son accord, pas les valeurs. Ouvrir cette fiche peut faire partir un appel vers Open-Meteo, compté dans les appels du jour.",
+      limiteLocale: "Valeurs réservées à l’équipe du hub. Elles viennent du serveur météo du hub : aucune position n’est envoyée.",
+      panneLocale: "Aucune valeur encore : le serveur météo ne répond pas. Nouvel essai automatique." },
     en: { titre: "Weather for this base", droite: "7 days", analyse: "Latest analysis", ilya: function (a) { return a + " ago"; },
       antenne: "Pressure at the antenna’s altitude", pModele: "Model pressure", tModele: "Model temperature", hModele: "Model humidity", nonFourni: "not provided by this model",
       sansAccord: "The owner has not given consent.", sansProprio: "This base has no owner: nobody can give consent.", sansPosition: "The base has no recorded position.",
@@ -1844,7 +1856,9 @@
       pression: "Pressure", temperature: "Temperature",
       aria: function (nom, a, b, u) { return "Model " + nom.toLowerCase() + " over 7 days, from " + a + " to " + b + " " + u; },
       courbes: "Curves: model values, at the model’s altitude. They stop when more than 6 hours separate two values.",
-      limite: "Values for the hub team only: the base’s owner sees their consent, not the values. Opening this page may send one call to Open-Meteo, counted in the day’s calls." }
+      limite: "Values for the hub team only: the base’s owner sees their consent, not the values. Opening this page may send one call to Open-Meteo, counted in the day’s calls.",
+      limiteLocale: "Values for the hub team only. They come from the hub’s weather server: no position is sent.",
+      panneLocale: "No value yet: the weather server does not answer. It will be tried again automatically." }
   };
   // Pourquoi la pression n'est pas ramenée à l'antenne (raisons du hub, src/meteo_alt.c).
   function raisonAltitude(a, x, l) {
@@ -1884,12 +1898,12 @@
     var note = function (s) { return '<p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + esc(s) + "</p>"; };
     var carte = function (corps) { return VB.card("flux", x.titre, x.droite, echec + corps, "c12", " data-meteo-valeurs"); };
     var lien = p('<a href="meteo.html#open-meteo" style="color:var(--ink);font-weight:600">' + esc(x.etat) + "</a>");
-    if (r.consent !== true) { return carte(p(esc(d.b.owner_id === null || d.b.owner_id === undefined ? x.sansProprio : x.sansAccord))); }
+    if (!permise(r)) { return carte(p(esc(d.b.owner_id === null || d.b.owner_id === undefined ? x.sansProprio : x.sansAccord))); }
     if (!r.cell) { return carte(p(esc(x.sansPosition))); }
     if (r.reason === "adresse du module non réglée") { return carte(p(esc(x.sansAdresse)) + lien); }
     var serie = serieMeteo(r);
     // « La première arrive au prochain relevé » : seulement si la source peut encore être lue.
-    if (!serie.length) { return carte(p(esc(r.etat === "ok" || r.etat === "en_attente" ? x.vide : x.vides[r.etat] || x.videInconnu)) + lien + note(x.limite)); }
+    if (!serie.length) { return carte(p(esc(r.etat === "ok" || r.etat === "en_attente" ? x.vide : r.consent_required === false && r.etat === "panne" ? x.panneLocale : x.vides[r.etat] || x.videInconnu)) + lien + note(r.consent_required === false ? x.limiteLocale : x.limite)); }
     // L'heure de fin est celle du hub à la lecture : un nouveau rendu des mêmes données redonne exactement le même
     // dessin. Le hub accepte une analyse datée de 10 min en avance : la courbe va alors jusqu'à elle.
     var der = serie[serie.length - 1], fin = (Number(der.t_valid) + Math.max(0, Number(der.age_s))) * 1000, debut = fin - 7 * 864e5;
@@ -1904,7 +1918,7 @@
     } else { corps += p(esc(x.perimee(dureeMeteo(ageMeteo(der), l)))) + lien; }
     var dessins = courbeMeteo(pts, "p", x.pression, "hPa", 5, debut, fin, x, l) + courbeMeteo(pts, "c", x.temperature, "°C", 5, debut, fin, x, l);
     if (dessins) { corps += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 28px">' + dessins + "</div>" + note(x.courbes); }
-    return carte(corps + note(x.limite) + (modifiee || dessins || meteoCourante(r) ? Vigie.attributionMeteo(l, modifiee, r.cell.grid_deg) : ""));
+    return carte(corps + note(r.consent_required === false ? x.limiteLocale : x.limite) + (modifiee || dessins || meteoCourante(r) ? Vigie.attributionMeteo(l, modifiee, r.cell.grid_deg, r.attribution) : ""));
   }
 
   // ---- mouvement de la base (/api/v1/bases-motion, protocole docs/hub-c/mouvement-bases-protocole.md)

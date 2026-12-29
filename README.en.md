@@ -51,7 +51,11 @@ caster**; the caster relay is off by default.
 This does not mean "no outside connection". By default, when a user opens a map, the hub
 downloads the map background from `tiles.openfreemap.org`; this can be turned off in Vigie
 (System › Data). Other features connect outside when you use or configure them (for example the
-IGS and CODE products of a survey, Telegram, Open-Meteo). The machine's system also fetches the
+IGS and CODE products of a survey, Telegram). The program of the included weather server is
+downloaded from `ghcr.io` during installation; `HUB_METEO=off` refuses it: `sudo HUB_METEO=off ./deploy/install.sh`
+the first time, in `.env` afterwards. Weather is off by default: once turned on
+in Network › Weather and ionosphere, that server reads its data from `openmeteo.s3.amazonaws.com` (Amazon, United States),
+without sending any position, and then stays in contact with it until restarted, even with weather turned off. The machine's system also fetches the
 time and its security updates. The full list of outside connections is not checked by any test.
 
 **Not in this release.** Two work items are in the repository but are not shipped; nothing of
