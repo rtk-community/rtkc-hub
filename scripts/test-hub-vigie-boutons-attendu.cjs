@@ -148,13 +148,13 @@ module.exports = {
   // L'interrupteur d'ensemble ouvre d'abord une fenêtre ; « Allumer » envoie les réglages l'un après l'autre
   // (ici le premier est intercepté : la page s'arrête là, et n'écrit que sur les trois parties prêtes).
   'meteo.html': {
-    'Météo et ionosphère : coupé': { dlg: /^Allumer « Météo et ionosphère » \?$/, req: /^PUT \/api\/v1\/meteo\/(sources|iono|sinex-tro)\/settings$/, corps: (c) => !!c && c.enabled === true,
+    'Météo et ionosphère : éteint': { dlg: /^Allumer « Météo et ionosphère » \?$/, req: /^PUT \/api\/v1\/meteo\/(sources|iono|sinex-tro)\/settings$/, corps: (c) => !!c && c.enabled === true,
       // Le hub est relu avant l'envoi : muet, rien ne part et la fenêtre reste ouverte pour le dire.
       muet: { dlg: /^Allumer « Météo et ionosphère » \?$/, dansDlg: /rien n’a été envoyé. Réessayez dans un instant/ } },
-    'Open-Meteo : coupé': { req: /^PUT \/api\/v1\/meteo\/sources\/settings$/, corps: (c) => !!c && c.enabled === true && c.active_modules.join() === 'open-meteo', msg: INTERCEPTEE },
-    'Agitation mesurée par vos bases (ROTI) : coupé': { req: /^PUT \/api\/v1\/meteo\/iono\/settings$/, corps: (c) => !!c && c.enabled === true && c.kp_enabled === false, msg: INTERCEPTEE },
-    'Indice Kp de la NOAA : coupé': { msg: /L’indice Kp suit la mesure de l’ionosphère : allumez-la d’abord/ },
-    'Export SINEX-TRO : coupé': { req: /^PUT \/api\/v1\/meteo\/sinex-tro\/settings$/, corps: (c) => !!c && c.enabled === true, msg: INTERCEPTEE },
-    'Comparaison avec l’EPN : coupé': { msg: /La comparaison EPN n’est pas prête : donnez d’abord son adresse/ }
+    'Open-Meteo : éteint': { dlg: /^Allumer Open-Meteo \?$/, req: /^PUT \/api\/v1\/meteo\/sources\/settings$/, corps: (c) => !!c && c.enabled === true && c.active_modules.join() === 'open-meteo' },
+    'Agitation mesurée par vos bases (ROTI) : éteint': { req: /^PUT \/api\/v1\/meteo\/iono\/settings$/, corps: (c) => !!c && c.enabled === true && c.kp_enabled === false, msg: INTERCEPTEE },
+    'Indice Kp de la NOAA : éteint': { msg: /L’indice Kp suit la mesure de l’ionosphère : allumez-la d’abord/ },
+    'Export SINEX-TRO : éteint': { req: /^PUT \/api\/v1\/meteo\/sinex-tro\/settings$/, corps: (c) => !!c && c.enabled === true, msg: INTERCEPTEE },
+    'Comparaison avec l’EPN : éteint': { msg: /La comparaison EPN n’est pas prête : donnez d’abord son adresse/ }
   }
 };
