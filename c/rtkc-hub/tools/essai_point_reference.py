@@ -38,7 +38,8 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
-import essai_adoption_ppp as ad  # noqa: E402
+import essai_adoption_ppp as ad
+from essai_leve_regles import table  # noqa: E402
 import essai_premier_mdp as socle  # noqa: E402
 from essai_journaux_d4 import requete  # noqa: E402
 
@@ -553,6 +554,35 @@ def leves_base_changee(base_url, port, jeton):
                 f"UPDATE bases SET state = 'active', ref_frame = 'ETRF2000', antenna_real = NULL WHERE mountpoint = '{MP}'")
 
 
+def leves_avant(base_url, port, jeton):
+    """Ce qui empêchera d'adopter un levé se dit avant de le lancer, dans la liste et dans la réponse au lancement."""
+    print('== P4i : avant de lancer un levé')
+
+    def cas(nom, antenne, codes, controles=''):
+        q(base_url, f"DELETE FROM abs_surveys; DELETE FROM stream_qc; UPDATE bases SET antenna_real = {antenne} WHERE mountpoint = '{MP}'; {controles}")
+        s, js = requete(port, 'GET', f'/api/v1/bases/{MP}/surveys', jeton=jeton)
+        avant = js.get('launch_checks') or []
+        verifier(s == 200 and [x['code'] for x in avant] == codes and all(x['fr'] and x['en'] and x['verdict'] in ('confirm', 'refused') for x in avant),
+                 f'P4i : {nom} : liste {avant}')
+        s, js = requete(port, 'POST', f'/api/v1/bases/{MP}/surveys', {'hours': 24}, jeton=jeton)
+        verifier(s == 200 and js.get('id') and (js.get('warnings') or []) == avant, f'P4i : {nom} : lancé, avec le même avertissement ({s} {js})')
+
+    qc = lambda epoques, fenetres=30: ("INSERT INTO stream_qc (mountpoint, window_s, bytes, frames, crc_errors, epochs, msg_counts, sats, bands, has_1005, "  # noqa: E731
+                                       f"has_1033, has_1230, has_eph, score) SELECT '{MP}', 60, 1, 1, 0, {epoques}, '{{{{}}}}', '{{{{}}}}', '{{{{}}}}', true, true, "
+                                       f"true, true, 100 FROM generate_series(1, {fenetres}) i").replace('{{', '{').replace('}}', '}')
+    cas('antenne étalonnée', "'ESSAIUNE        NONE'", [])
+    cas('aucune antenne', 'NULL', ['antenna_missing'])
+    cas('ADVNULLANTENNA', "'ADVNULLANTENNA'", ['antenna_missing'])
+    cas('antenne absente de la table', "'ESSAITROIS      NONE'", ['antenna_not_in_table'])
+    cas('radôme non étalonné', "'ESSAIUNE        SCIS'", ['radome_not_calibrated'])
+    bonne = "'ESSAIUNE        NONE'"
+    for t, codes in ((1, []), (15, []), (30, []), (60, []), (45, ['interval_not_supported']), (120, ['interval_not_supported'])):
+        # Époques par fenêtre de 60 s, en moyenne.
+        cas(f'une mesure toutes les {t} s', bonne, codes, qc(60 // t) if 60 % t == 0 else qc(f'(i * 60 / {t}) - ((i - 1) * 60 / {t})', 60))
+    cas('cadence de 45 s vue pendant dix minutes seulement', bonne, [], qc('1 + (i % 3 = 0)::int', 10))
+    q(base_url, f"DELETE FROM abs_surveys; DELETE FROM stream_qc; UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'")
+
+
 def leves_douteux(base_url, port, jeton):
     """Un levé douteux ne devient la référence qu'avec l'accord de l'opérateur, ou pas du tout (docs/hub-c/adoption-leve.md)."""
     print('== P4f : adoption d\'un levé selon sa qualité')
@@ -729,7 +759,8 @@ def main():
     (racine / 'caster').mkdir()
     extra = {'ADMIN_PASSWORD': ad.ADMIN, 'CASTER_ADM_PORT': str(mapi_port), 'CASTER_PORT': str(ntrip.port),
              'CASTER_CONFIG_DIR': str(racine / 'caster'), 'MAPI_PASSWORD': 'mapi-factice', 'MH_LOG': 'info',
-             'HUB_ARCHIVE_DAYS': '30'}
+             'HUB_ARCHIVE_DAYS': '30', 'PPP_ANTEX': str(racine / 'essai.atx')}
+    (racine / 'essai.atx').write_text(table(satellites=False))
     pile = ad.Pile(a, base_url, socle.url_pour(base_url, 'adopt'), racine, extra, 'hub')
     verifier(pile.demarrer(), 'le hub démarre')
     port = pile.h.port
@@ -808,6 +839,7 @@ def main():
     reglages_changes(base_url, port, jeton)
     leves(base_url, port, jeton)
     leves_base_changee(base_url, port, jeton)
+    leves_avant(base_url, port, jeton)
     leves_douteux(base_url, port, jeton)
     leve_change(base_url, port, jeton, lambda: pile.h.texte().splitlines())
 

@@ -30,6 +30,7 @@
 #define MH_LEVE_DUREE_REFUS_H 12.0
 #define MH_LEVE_TROU_H 2.0		/* N5 */
 #define MH_LEVE_PART_CALCULEE 0.95	/* N4 : part des époques présentes qui ont une solution */
+#define MH_LEVE_PAS_MAX_S 60.0		/* N4 : pas du calcul au-delà duquel la cadence de la base ne convient pas */
 #define MH_LEVE_HEURE_S 0.5		/* écart admis entre l'heure d'une époque et celle de son pas */
 #define MH_LEVE_N_GPS 5			/* N6 : satellites GPS à deux fréquences */
 #define MH_LEVE_PART_GPS 0.95
@@ -103,6 +104,7 @@ typedef struct {
 	double epoques;							  /* pour information */
 	double duree_h, trou_h, part_5gps;				  /* N4, N5, N6 */
 	double duree_calcul_h, trou_calcul_h, part_calculee;		  /* N4, N5 : les mêmes, dans le calcul retenu */
+	double pas_calcul_s; /* N4 : pas moyen des solutions ; NaN : irrégulier ou inconnu, sans effet */
 	double part_4gal, ecart_plan_m, ecart_haut_m;			  /* N7 */
 	double part_4gal_calcul; /* N7 : part des époques calculées où GPS + Galileo a employé MH_LEVE_N_GALILEO Galileo */
 	mh_leve_reponse moyenne_retenue;				  /* N8 */

@@ -16,6 +16,7 @@
 #include "engine.h"
 #include "json.h"
 #include "leve_adoption_texte.h"
+#include "leve_outils.h"
 #include "log.h"
 #include "outils_routes.h"
 #include "query.h"
@@ -60,7 +61,79 @@ static void join_words(const char *s, size_t n, mh_buf *out)
 	}
 }
 
-/* POST /api/v1/bases/{mp}/surveys */
+/* L'antenne est-elle dans la table du hub ? Même recherche que le calcul, sur les noms seuls. Table non chargée : inconnu. */
+static void antenne_connue(const char *antenne, mh_leve_mesures *m)
+{
+	char **noms;
+	size_t n;
+	mh_antex_names(&noms, &n);
+	ge_antex t = {.n_receivers = n, .receivers = n ? calloc(n, sizeof *t.receivers) : nullptr};
+	m->antenne = antenne;
+	m->antenne_dans_table = m->radome_exact = MH_LEVE_OUI;
+	if (!t.receivers)
+		return;
+	for (size_t i = 0; i < n; i++)
+		t.receivers[i].model.name = (ge_string){.s = noms[i], .len = strlen(noms[i])};
+	mh_leve_antenne_mesurer(&t, antenne, m);
+	free(t.receivers); /* noms empruntés */
+}
+
+/* Ce qui empêchera déjà d'adopter un levé lancé maintenant : [{"code", "verdict", "fr", "en"}], ou nullptr si la mémoire
+ * manque. Les mêmes raisons et les mêmes textes que l'avis du levé calculé. Cadence : seulement si elle est nettement
+ * différente de 30 et de 60 s, des mesures perdues donnant une cadence un peu trop longue. */
+static json_t *avis_lancement(mh_ctx *c, mh_db *db, const char *mp, bool *echec)
+{
+	const char *v[1] = {mp};
+	static const unsigned t[1] = {MH_OID_TEXT};
+	json_t *l = nullptr;
+	PGresult *r = mh_qt(db, SQL_LEVE_LANCEMENT, 1, v, nullptr, t);
+	*echec = true;
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		goto fin;
+	}
+	mh_leve_mesures m = mh_leve_mesures_vides();
+	bool la = PQntuples(r) > 0;
+	const char *antenne = la && !PQgetisnull(r, 0, 0) ? PQgetvalue(r, 0, 0) : "";
+	double s = la && !PQgetisnull(r, 0, 1) ? strtod(PQgetvalue(r, 0, 1), nullptr) : 0.0;
+	bool nulle = mh_survey_is_null_antenna(antenne, strlen(antenne));
+	antenne_connue(antenne, &m);
+	const struct {
+		mh_leve_raison raison;
+		bool vue;
+	} VUES[] = {{MH_LEVE_ANTENNE_ABSENTE, la && nulle},
+		    {MH_LEVE_ANTENNE_INCONNUE, la && !nulle && m.antenne_dans_table == MH_LEVE_NON},
+		    {MH_LEVE_SANS_RADOME, la && !nulle && m.antenne_dans_table == MH_LEVE_OUI && m.radome_exact == MH_LEVE_NON},
+		    {MH_LEVE_CADENCE, (s > 36.0 && s < 56.0) || s > 66.0}};
+	l = json_array();
+	bool ok = l != nullptr;
+	for (size_t i = 0; ok && i < sizeof VUES / sizeof *VUES; i++) {
+		if (!VUES[i].vue)
+			continue;
+		mh_leve_decision d = {.verdict = mh_leve_raison_verdict(VUES[i].raison), .n = 1, .raisons = {VUES[i].raison}};
+		mh_buf x[2];
+		for (int en = 0; en < 2; en++) {
+			mh_buf_init(&x[en], 0);
+			mh_leve_texte(&m, &d, en, &x[en]);
+		}
+		ok = !mh_buf_failed(&x[0]) && !mh_buf_failed(&x[1]) &&
+		     json_array_append_new(l, json_pack("{s:s, s:s, s:s, s:s}", "code", mh_leve_raison_code(VUES[i].raison), "verdict",
+							mh_leve_verdict_code(d.verdict), "fr", x[0].data, "en", x[1].data)) == 0;
+		mh_buf_free(&x[0]);
+		mh_buf_free(&x[1]);
+	}
+	if (!ok) {
+		json_decref(l);
+		l = nullptr;
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+	}
+	*echec = !ok;
+fin:
+	PQclear(r);
+	return l;
+}
+
+/* POST /api/v1/bases/{mp}/surveys : « warnings », s'il y en a, dit ce qui empêchera d'adopter ce levé. */
 void mh_h_survey_create(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -127,17 +200,25 @@ void mh_h_survey_create(mh_ctx *c)
 			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto fields;
 	}
+	bool echec;
+	json_t *avis = avis_lancement(c, db, mp, &echec);
+	if (echec)
+		goto fields;
 	char secs[40];
 	mh_f64s(hours * 3600.0, secs);
 	const char *v5[5] = {mp, u.name, secs, has_ant ? (ant.data ? ant.data : "") : nullptr, has_arp ? arp : nullptr};
 	static const unsigned t5[5] = {MH_OID_TEXT, MH_OID_TEXT, MH_OID_FLOAT8, MH_OID_TEXT, MH_OID_FLOAT8};
 	r = mh_qt(db, SQL_SURVEY_INSERT, 5, v5, nullptr, t5);
 	if (!mh_db_ok(r)) {
+		json_decref(avis);
 		mh_db_error(c, r);
 		PQclear(r);
 		goto fields;
 	}
 	json_t *o = json_pack("{s:I}", "id", (json_int_t)mh_db_i64(r, 0, 0));
+	if (json_array_size(avis))
+		json_object_set(o, "warnings", avis);
+	json_decref(avis);
 	PQclear(r);
 	mh_resp_json(c, 200, o);
 fields:
@@ -335,8 +416,18 @@ void mh_h_survey_list(mh_ctx *c)
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto done;
 	}
-	mh_resp_json(c, 200, json_pack("{s:o,s:s,s:o}", "surveys", v, "frame", fr, "adoption_checks", avis));
+	bool echec;
+	json_t *lancement = avis_lancement(c, db, mp, &echec);
+	if (echec) {
+		json_decref(avis);
+		goto done;
+	}
+	json_t *o = json_pack("{s:o,s:s,s:o}", "surveys", v, "frame", fr, "adoption_checks", avis);
 	v = nullptr;
+	if (json_array_size(lancement))
+		json_object_set(o, "launch_checks", lancement);
+	json_decref(lancement);
+	mh_resp_json(c, 200, o);
 done:
 	mh_user_free(&u);
 out:

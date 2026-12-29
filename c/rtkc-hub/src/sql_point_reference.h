@@ -135,6 +135,16 @@ NODISCARD static inline bool mh_reference_periode(const PGresult *r, int col, in
 	" AND q.source = 'rtcm1005' ORDER BY q.at DESC LIMIT 1) p ON true"                           \
 	" WHERE b.mountpoint = $1 AND ($2::int8 IS NULL OR s.id = $2)"
 
+/* Avant le lancement d'un levé : antenne de la base, et cadence de ses mesures (s), d'après au moins 20 min de contrôles de
+ * qualité des deux dernières heures ; NULL : inconnue. Une coupure ne compte pas : fenêtres vides loin de toute mesure. */
+#define SQL_LEVE_LANCEMENT                                                                         \
+	"SELECT base_antenna(b.mountpoint, b.receiver),"                                             \
+	" (SELECT CASE WHEN sum(q.window_s) >= 1200 THEN sum(q.window_s)::float8 / NULLIF(sum(q.epochs), 0) END" \
+	" FROM (SELECT x.window_s, x.epochs, GREATEST(x.epochs, lag(x.epochs) OVER w, lead(x.epochs) OVER w) AS voisines" \
+	" FROM stream_qc x WHERE x.mountpoint = b.mountpoint AND x.at > now() - interval '2 hours'"  \
+	" WINDOW w AS (ORDER BY x.at, x.id)) q WHERE q.voisines > 0)"                                \
+	" FROM bases b WHERE b.mountpoint = $1"
+
 /* Alertes de relais dont le relais n'existe plus (règle supprimée, désactivée ou autre cible). */
 #define SQL_TRANSFORM_ALERTES_ORPHELINES                                                           \
 	"SELECT a.key FROM alerts a WHERE a.resolved_at IS NULL AND a.key LIKE 'transform:%'"        \

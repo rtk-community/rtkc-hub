@@ -187,6 +187,10 @@ static void n1_a_n6(void)
 	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = 0);
 	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = (double)NAN);
 	REFUSER(MH_LEVE_INCOMPLET, q.part_calculee = apres(1));
+	/* Cadence : un calcul à 60 s convient, à 90 s non ; irrégulière ou inconnue, sans effet. */
+	ACCEPTE(q.pas_calcul_s = 60);
+	REFUSER(MH_LEVE_CADENCE, q.pas_calcul_s = 90);
+	ACCEPTE(q.pas_calcul_s = (double)NAN);
 	/* Levé qui ne dit rien de son calcul : le reste est jugé, et il n'est jamais accepté sans accord. */
 	CONFIRMER(MH_LEVE_ANCIEN, q.ancien_calcul = true; q.part_calculee = q.duree_calcul_h = q.trou_calcul_h = q.fin_plan_m = q.fin_haut_m =
 						q.part_4gal_calcul = (double)NAN);
@@ -336,7 +340,7 @@ static void codes(void)
 {
 	static const char *const ATTENDUS[MH_LEVE_N_RAISONS] = {
 	    "antenna_missing", "antenna_not_in_table", "satellite_antennas_missing", "equipment_changed", "antenna_differs_from_file", "products_other_day",
-	    "products_mixed", "incomplete_solution", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
+	    "products_mixed", "interval_not_supported", "incomplete_solution", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
 	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
 	    "satellites_excluded", "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "end_differs", "end_missing", "sigma_high",
 	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version",

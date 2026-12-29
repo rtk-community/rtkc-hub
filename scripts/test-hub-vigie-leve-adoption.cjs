@@ -21,6 +21,9 @@ const AVIS = {
   confirm: { verdict: 'confirm', reasons: ['solutions_differ'], fr: 'raison douteuse d’essai', en: 'doubtful test reason' },
   autre: { verdict: 'confirm', reasons: ['no_second_opinion'], fr: 'autre raison d’essai', en: 'another test reason' },
   essai: { verdict: 'refused', reasons: ['too_short'], fr: 'raison trop court', en: 'too short reason' },
+  antenne: { verdict: 'refused', reasons: ['antenna_missing'], fr: 'antenne absente d’essai', en: 'missing antenna test', advice_fr: 'Déclarer l’antenne d’essai', advice_en: 'Declare the test antenna' },
+  repere: { verdict: 'confirm', reasons: ['antenna_height_changed'], fr: 'hauteur changée d’essai', en: 'changed height test',
+    points: { marker: { verdict: 'refused', reasons: ['marker_height_changed'], fr: 'repère faux d’essai', en: 'wrong marker test', advice_fr: 'Adopter l’ARP', advice_en: 'Adopt the ARP' } } },
   refused: { verdict: 'refused', reasons: ['solutions_disagree'], fr: 'raison de refus d’essai', en: 'refusal test reason' }
 };
 const REFUS = { error: 'ce levé doit être confirmé : raison du hub', error_en: 'this survey must be confirmed: hub reason', code: 'survey_confirm_required', reasons: ['no_second_opinion'] };
@@ -45,7 +48,7 @@ const TEXTES = {
     nav = await chromium.launch(process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME } : {});
     for (const lg of ['fr', 'en']) {
       const t = TEXTES[lg], erreurs = [], envois = [], questions = [];
-      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at, heures = 24;
+      let avis = 'ok', role = 'operator', reponse = { status: 200, json: { adopted: true } }, accords = [], lectures = 0, calcul = leve.computed_at, heures = 24, plusieurs = null, avantLancer = null;
       const api = {
         '/api/v1/me': () => ({ id: 1, username: 'essai', role, auth: 'session' }),
         '/api/v1/branding/name': { name: 'Essai' }, '/api/v1/branding': { tagline: '' }, '/api/v1/demo/settings': { enabled: false },
@@ -55,7 +58,7 @@ const TEXTES = {
         [B + '/update-offers']: { offers: [] }, '/api/v1/bases-live': { items: [] }, '/api/v1/users': [], '/api/v1/sessions': [],
         '/api/v1/updates/releases': { releases: [] }, [B + '/tropo']: { enabled: false },
         '/api/v1/ppp/bases/TEST/adoption': { adoptions: [], generation: 1, min_n_serveur: 720 },
-        [B + '/surveys']: () => { lectures++; return { surveys: [{ ...leve, computed_at: calcul, result: { ...leve.result, hours: heures, step_s: 30 } }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
+        [B + '/surveys']: () => { lectures++; if (plusieurs) return plusieurs; return { ...(avantLancer ? { launch_checks: avantLancer } : {}), surveys: [{ ...leve, computed_at: calcul, result: { ...leve.result, hours: heures, step_s: 30 } }], frame: 'ETRF2000', ...(avis ? { adoption_checks: { 7: AVIS[avis] } } : {}) }; }
       };
       const ctx = await nav.newContext({ locale: lg === 'en' ? 'en-GB' : 'fr-FR', viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
       await ctx.addInitScript(l => { try { localStorage.setItem('rtkc.lang', l); } catch { /* page vide */ } }, lg);
@@ -90,7 +93,7 @@ const TEXTES = {
       await cliquer(t.adopter, [true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
       ok(questions.length === 1, lg + ' : levé accepté : une seule question');
-      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: leve.computed_at, expected_reasons: [] }], lg + ' : levé accepté : envoi, avec le calcul montré');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: leve.computed_at, expected_frame: 'ETRF2000', expected_reasons: [] }], lg + ' : levé accepté : envoi, avec le calcul montré');
 
       await ouvrir('confirm');
       await contient(t.douteux);
@@ -100,7 +103,7 @@ const TEXTES = {
       ok(envois.length === 0, lg + ' : second accord non donné : rien envoyé');
       await cliquer(t.confirmer, [true, true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
-      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: leve.computed_at, expected_reasons: ['solutions_differ'], confirm: true }], lg + ' : accord donné : « confirm » envoyé, avec le calcul et les raisons montrés');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: leve.computed_at, expected_frame: 'ETRF2000', expected_reasons: ['solutions_differ'], confirm: true }], lg + ' : accord donné : « confirm » envoyé, avec le calcul et les raisons montrés');
 
       // Levé recalculé depuis l'affichage : le hub le dit, la page montre les nouvelles raisons, l'accord suivant porte sur elles.
       await ouvrir('confirm');
@@ -115,7 +118,7 @@ const TEXTES = {
       await cliquer(t.confirmer, [true, true]);
       await page.waitForFunction(() => document.getElementById('vb-annonce'));
       ok(questions.length === 2 && questions[1].includes(AVIS.autre[lg]), lg + ' : levé changé : la question donne les nouvelles raisons');
-      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: calcul, expected_reasons: ['no_second_opinion'], confirm: true }], lg + ' : levé changé : l’accord porte sur le nouveau calcul');
+      assert.deepEqual(envois, [{ point: 'arp', expected_computed_at: calcul, expected_frame: 'ETRF2000', expected_reasons: ['no_second_opinion'], confirm: true }], lg + ' : levé changé : l’accord porte sur le nouveau calcul');
       calcul = leve.computed_at;
 
       await ouvrir('refused');
@@ -154,6 +157,53 @@ const TEXTES = {
         ok(await main.getByText(non, { exact: false }).count() === 0, lg + ' : ' + h + ' h de mesures, ' + a + ' : un seul des deux messages');
       }
       heures = 24;
+
+      // Refus : ce qu'il faut faire vient du hub, d'après la raison. Repère au sol jugé à part de l'ARP.
+      await ouvrir('antenne');
+      await contient(AVIS.antenne[lg]);
+      await contient(AVIS.antenne['advice_' + lg]);
+      ok(await main.getByText(lg === 'fr' ? 'Refaites un levé' : 'Run a new survey', { exact: false }).count() === 0, lg + ' : antenne manquante : pas de conseil de refaire 24 h');
+      await ouvrir('repere');
+      await contient(AVIS.repere.points.marker[lg]);
+      ok(await bouton(t.confirmer).count() === 1 && await bouton(t.refuse).count() === 1, lg + ' : hauteur changée : l’ARP à confirmer, le repère refusé');
+
+      // Avant de lancer : ce qui empêchera d'adopter, et un accord ; un doute se dit sans question.
+      avantLancer = [{ code: 'antenna_missing', verdict: 'refused', fr: 'pas d’antenne d’essai', en: 'no test antenna' }];
+      await ouvrir('ok');
+      await contient(avantLancer[0][lg]);
+      await cliquer(t.lancer, [false]);
+      ok(questions.length === 1 && questions[0].includes(avantLancer[0][lg]) && envois.length === 0, lg + ' : antenne manquante : rien lancé sans accord');
+      await main.locator('[data-lev-antenne]').click();
+      ok(await page.evaluate(() => document.activeElement && document.activeElement.id === 'rg-ant'), lg + ' : le bouton mène au réglage de l’antenne');
+      await cliquer(t.lancer, [true]);
+      await page.waitForFunction(() => document.getElementById('vb-annonce'));
+      assert.deepEqual(envois, [{ hours: 24 }], lg + ' : lancé avec accord');
+      avantLancer = [{ code: 'radome_not_calibrated', verdict: 'confirm', fr: 'radôme d’essai', en: 'test radome' }];
+      await ouvrir('ok');
+      await contient(avantLancer[0][lg]);
+      await bouton(t.lancer).click();
+      await page.waitForFunction(() => document.getElementById('vb-annonce'));
+      ok(questions.length === 0 && envois.length === 1, lg + ' : simple doute : dit, sans question');
+      avantLancer = null;
+
+      // Un essai court après un bon levé : les deux se voient, avec leurs dates, et le bon reste adoptable.
+      const dates = { starts_at: '2026-11-29T10:00:00Z', ends_at: '2026-11-30T10:00:00Z' };
+      const deux = (recent, ancien) => ({ frame: 'ETRF2000', surveys: [{ ...leve, ...dates, id: 9 }, { ...leve, ...dates, id: 8, status: 'failed', result: null }, { ...leve, ...dates, id: 7 }],
+        adoption_checks: { 9: AVIS[recent], 7: AVIS[ancien] } });
+      for (const [recent, ancien, vus] of [['essai', 'ok', 1], ['essai', 'confirm', 1], ['confirm', 'ok', 1], ['ok', 'ok', 0], ['essai', 'refused', 0]]) {
+        plusieurs = deux(recent, ancien);
+        await ouvrir('ok');
+        ok(await main.locator('[data-lev-adopter="7"]').count() === 2 * vus, lg + ' : ' + recent + ' après ' + ancien + ' : ancien levé adoptable');
+        ok(await main.getByText(lg === 'fr' ? /Mesures du .*29.* au .*30/ : /Measurements from .*29.* to .*30/).count() === 1 + vus, lg + ' : dates du levé');
+      }
+      plusieurs = deux('essai', 'ok');
+      await ouvrir('ok');
+      accords = [true];
+      await main.locator('[data-lev-adopter="7"][data-point="arp"]').click();
+      await page.waitForFunction(() => document.getElementById('vb-annonce'));
+      ok(envois.length === 1 && envois[0].expected_reasons.length === 0, lg + ' : le bon levé est adopté');
+      plusieurs = null;
+
       role = 'viewer';
       await ouvrir('refused');
       ok(await bouton(t.refuse).count() === 0, lg + ' : lecteur : la raison, aucun bouton');

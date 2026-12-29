@@ -23,7 +23,7 @@
 mh_leve_mesures mh_leve_mesures_vides(void)
 {
 	return (mh_leve_mesures){.satellites_ecartes = NAN, .epoques = NAN, .duree_h = NAN, .trou_h = NAN, .duree_calcul_h = NAN, .trou_calcul_h = NAN,
-				 .part_calculee = NAN, .part_5gps = NAN, .part_4gal = NAN, .part_4gal_calcul = NAN,
+				 .part_calculee = NAN, .pas_calcul_s = NAN, .part_5gps = NAN, .part_4gal = NAN, .part_4gal_calcul = NAN,
 				 .ecart_plan_m = NAN, .ecart_haut_m = NAN, .moyenne_plan_m = NAN, .moyenne_haut_m = NAN,
 				 .moities_plan_m = NAN, .moities_haut_m = NAN, .c_plan_m = NAN, .c_haut_m = NAN,
 				 .fin_plan_m = NAN, .fin_haut_m = NAN, .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
@@ -132,6 +132,7 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 		/* N4 : le pire des mesures et du calcul. Ce que le calcul n'a pas fait est dit à part. */
 		double h = mh_leve_duree(m), trou = mh_leve_trou(m);
 		bool duree = mesure(h) && !isinf(h);
+		r[MH_LEVE_CADENCE] = m->pas_calcul_s > MH_LEVE_PAS_MAX_S + MH_LEVE_HEURE_S;
 		if (m->ancien_calcul)
 			r[MH_LEVE_ANCIEN] = true;
 		else

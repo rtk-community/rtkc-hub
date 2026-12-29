@@ -21,6 +21,7 @@ raison la plus grave décide ; toutes sont dites. Le plan est la distance horizo
 | N2 | antenne, radôme, numéro, hauteur ou récepteur changés pendant les mesures ; antenne déclarée autre que celle annoncée, sans confirmation qu'elle était en place | | `equipment_changed` ; `antenna_differs_from_file` |
 | N3 | jours lus **dans** les orbites, horloges et biais différents des jours mesurés ; produits rapides et finaux mélangés | | `products_other_day` ; `products_mixed` |
 | N4 | durée : la plus courte de celle des mesures et de celle du calcul retenu | moins de 23 h : `short_session` | moins de 12 h : `too_short` |
+| N4 | pas du calcul : une époque toutes les 30 s, ou 60 s | | plus de 60 s : `interval_not_supported` |
 | N4 | part des époques présentes qui ont une solution dans le calcul retenu | | moins de 95 % : `incomplete_solution` |
 | N5 | plus grand trou, dans les mesures ou dans le calcul retenu, sans le début ni la fin | plus de 2 h : `long_gap` | |
 | N6 | époques avec au moins 5 GPS à deux fréquences, code et phase | moins de 95 % : `few_dual_gps` | moins de 80 % : `too_few_dual_gps` |
@@ -110,6 +111,11 @@ comme dans le calcul. Quand un pas a une mesure à l'heure exacte, le calcul pre
 **Antenne** : celle notée au lancement du levé, avant ses mesures ; elle était donc en place. Une base qui diffuse
 `ADVNULLANTENNA` et dont l'antenne réelle est déclarée au hub n'est pas refusée pour cette différence.
 
+**Cadences acceptées** : le calcul prend les mesures à 0 et 30 s de chaque minute. Conviennent les cadences qui en donnent une
+toutes les 30 s (1, 2, 3, 5, 6, 10, 15 et 30 s, et plusieurs mesures par seconde) ou toutes les 60 s (4, 12, 20 et 60 s).
+Les autres (25, 40, 45, 90 s…) laissent plus d'une minute entre deux époques communes : la position serait fausse de
+plusieurs décimètres.
+
 **Base plus lente que 30 s** : la durée compte une époque par pas (60 s, par exemple). Si la cadence change pendant les
 mesures, elle compte 30 s par époque, donc plutôt trop peu.
 
@@ -188,6 +194,16 @@ celui de l'ARP ; `points` porte celui des autres points quand il est différent.
 
 Une adoption confirmée et une adoption refusée sont écrites au journal du hub, avec le numéro du compte. L'accord et
 sa raison sont aussi notés dans le journal des bases, s'il est allumé.
+
+**Avant de lancer** : `launch_checks`, dans la même liste, dit ce qui empêchera déjà d'adopter un levé lancé maintenant :
+`antenna_missing`, `antenna_not_in_table`, `radome_not_calibrated`, `interval_not_supported`, avec `verdict`, `fr` et `en`.
+Le champ est absent s'il n'y a rien à dire. `POST /api/v1/bases/{mp}/surveys` lance quand même le levé, et répond la même
+liste dans `warnings`. La page le montre au-dessus du bouton, et demande un accord si le levé est déjà perdu. L'antenne n'est
+cherchée que si la table est chargée ; la cadence est estimée sur les deux dernières heures de contrôle de qualité, et n'est
+signalée que si elle est nettement différente de 30 et de 60 s.
+
+**Sur la fiche** : un levé plus ancien que le dernier reste montré, avec ses dates et ses boutons, quand il est mieux jugé que
+lui. Un essai court ne cache donc pas un bon levé.
 
 ## Levés d'avant la mise à jour
 

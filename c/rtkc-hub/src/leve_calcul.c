@@ -1080,6 +1080,7 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	(void)!num(at(gps_seul ? g : ge, "steps"), &couverts);
 	(void)!num(at(gps_seul ? g : ge, "longest_gap_s"), &intervalle);
 	mh_leve_calcul_bilan(couverts, intervalle, compte_s, m.epoques, &m);
+	(void)!num(at(gps_seul ? g : ge, "step_s"), &m.pas_calcul_s);
 	double galileo = NAN;
 	(void)!num(at(ge, "galileo_steps"), &galileo);
 	mh_leve_galileo_bilan(galileo, couverts, &m);

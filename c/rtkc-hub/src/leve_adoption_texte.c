@@ -63,6 +63,7 @@ static const struct {
     CLE(duree_calcul_h, NOMBRE, N | C),
     CLE(trou_calcul_h, NOMBRE, N | C),
     CLE(part_calculee, NOMBRE, N | C),
+    CLE(pas_calcul_s, NOMBRE, N | C),
     CLE(part_4gal_calcul, NOMBRE, N | C),
     CLE(fin_plan_m, NOMBRE, N | C),
     CLE(fin_haut_m, NOMBRE, N | C),
@@ -359,6 +360,12 @@ static void raison_texte(const mh_leve_mesures *m, mh_leve_raison r, bool en, mh
 	case MH_LEVE_PRODUITS_FAMILLES:
 		DIRE("des produits rapides et des produits finaux ont été mélangés", "rapid and final products were mixed");
 		break;
+	case MH_LEVE_CADENCE:
+		DIRE("la cadence de la base ne convient pas à un levé : le calcul prend une mesure toutes les 30 s, à 0 et 30 s ; régler la base "
+		     "sur 1, 2, 3, 5, 6, 10, 15 ou 30 s (4, 12, 20 et 60 s conviennent aussi)",
+		     "the measurement interval of the base does not suit a survey: the computation takes one measurement every 30 s, at 0 and "
+		     "30 s; set the base to 1, 2, 3, 5, 6, 10, 15 or 30 s (4, 12, 20 and 60 s also work)");
+		break;
 	case MH_LEVE_INCOMPLET:
 		if (!(m->part_calculee >= 0.0 && m->part_calculee <= 1.0)) {
 			DIRE("rien ne dit quelle part des mesures a servi au calcul", "it is not known how much of the measurements was used");
@@ -601,6 +608,8 @@ const char *mh_leve_conseil(const mh_leve_decision *d, bool en)
 	case MH_LEVE_SANS_SATELLITES:
 		DIRE("Mettre à jour la table d'antennes de l'IGS (igs20.atx), puis refaire le levé",
 		     "Update the IGS antenna table (igs20.atx), then run the survey again");
+	case MH_LEVE_CADENCE:
+		DIRE("Régler la cadence de la base, puis refaire un levé de 24 h", "Set the measurement interval of the base, then run a new 24 h survey");
 	case MH_LEVE_BASE_ARCHIVEE: DIRE("Réactiver la base, puis adopter ce levé", "Reactivate the base, then adopt this survey");
 	case MH_LEVE_ANTENNE_AUTRE:
 		DIRE("Si l'antenne a été remplacée, refaire un levé ; si sa déclaration est fausse, la corriger",
