@@ -102,8 +102,9 @@ x-hub-env: &hub-env
   PPP_ANTEX: /var/lib/hub/antex/igs20.atx
   # Secondes sans solution PPP neuve sur une base avant l'alerte (30 min par défaut).
   PPP_SILENT_AFTER_S: ${PPP_SILENT_AFTER_S:-1800}
-  # Repère des coordonnées de référence des bases (ETRF2000 = RGF93 v2b / ETRS89, ou ITRF2020) :
-  # les solutions PPP (IGS20) y sont transformées avant toute comparaison.
+  # Repère écrit avec la première position d'une base (ETRF2000 = RGF93 v2b / ETRS89, ou ITRF2020) ; les
+  # bases qui ont déjà une position gardent le leur. Les solutions PPP (IGS20) y sont transformées avant
+  # toute comparaison.
   REF_FRAME: ${REF_FRAME:-ETRF2000}
   # Levés absolus : enregistrements et produits IGS téléchargés.
   SURVEY_DIR: /var/lib/hub/surveys

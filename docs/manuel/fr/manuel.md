@@ -159,7 +159,7 @@ courriel), Diagnostics de la Station.
 | `HUB_LAN_ADDR` | adresse locale de la machine, seule adresse où sont publiés l'administration et 8443 (écrite par l'installation ; sans elle, la machine seule) |
 | `HUB_ALLOWED_HOSTS`, `HUB_ALLOWED_ORIGINS` | noms d'hôte et origines de navigateur acceptés en plus des adresses IP (protection contre les pages web étrangères) |
 | `CASTER_BIND` | adresse du caster NTRIP (défaut : toutes ; le pare-feu le limite au réseau local et au tunnel) |
-| `REF_FRAME` | repère des coordonnées des bases : `ETRF2000` (RGF93 v2b, défaut) ou `ITRF2020` |
+| `REF_FRAME` | repère écrit avec la première position d'une base : `ETRF2000` (RGF93 v2b, défaut) ou `ITRF2020`. Le changer ne change pas les bases qui ont déjà une position |
 | `SSR_RESERVED_ACCOUNTS` | comptes NTRIP externes que le hub ne doit jamais utiliser (ex. `basegnss`) |
 | `SSR_TLS_CA_FILE` | autorité de certification supplémentaire pour un caster SSR en TLS |
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
@@ -272,7 +272,22 @@ La position de référence (ECEF) est celle diffusée et contrôlée. Sources : 
 déclarée, manuelle, adoptée depuis le PPP, le réseau ou un levé absolu. Le **repère** de la base
 (ETRF2000 / RGF93 v2b par défaut, ou ITRF2020) se règle dans l'onglet **Réglages** de la fiche ; les solutions
 PPP, toujours calculées en IGS20 (≈ ITRF2020), sont transformées dans ce repère avant toute
-comparaison (écart d'environ un mètre en 2026 entre les deux).
+comparaison (écart d'environ un mètre en 2026 entre les deux). Chaque base garde son repère, même si
+`REF_FRAME` change ensuite.
+
+**Hors d'Europe**, choisir ITRF2020 : l'ETRF2000 suit la plaque eurasienne, pas le sol d'ailleurs. La page le
+propose quand la position saisie est hors d'Europe ; elle ne change rien d'elle-même.
+
+En ITRF2020, le sol bouge de quelques centimètres par an : après quelques mois, une base paraît déplacée
+alors qu'elle ne l'est pas. Pour l'éviter, donner avec la position sa **date** (une année, 2019,5 pour le
+milieu de 2019) et sa **vitesse** (X, Y et Z, en mètres par an) dans la carte « Position de référence ECEF » ;
+un service géodésique les publie avec les coordonnées. Le hub en tient compte avant de juger la base
+déplacée d'après le PPP. Sans l'une ou l'autre, il compare comme avant ; il n'invente jamais une vitesse.
+Le contrôle entre bases voisines (RTK, réseau) ne s'en sert pas : donner à toutes les bases du réseau des
+positions du même repère et de la même date.
+
+**Changer la position ou le repère efface la date et la vitesse enregistrées.** Adopter un levé absolu écrit
+sa date.
 
 ### Antenne réelle
 
@@ -1900,7 +1915,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 | `no configuration file provided` | commande lancée hors du dossier du hub | `cd ~/rtkc-hub` |
 | 401 entre back-office et caster après changement de `MAPI_PASSWORD` | ancien `source.auth` | `docker compose restart caster` |
 | Une base n'a pas de ciel dans Signal des bases | base non suivie ; ou ni éphémérides ni position | bouton **Suivre** ; vérifier la 1005 |
-| Toutes les bases semblent déplacées d'environ 1 m | repère mal réglé | `REF_FRAME=ETRF2000` (défaut) ou repère de la base |
+| Toutes les bases semblent déplacées d'environ 1 m | repère mal réglé | corriger le repère de chaque base (fiche, **Réglages**) ; `REF_FRAME` ne sert qu'aux nouvelles positions |
 | Une source SSR reste « compte réservé » | compte listé dans `SSR_RESERVED_ACCOUNTS` | utiliser un compte propre au hub |
 | La campagne d'une autre machine se coupe | même compte NTRIP utilisé deux fois | un compte par machine |
 | Levé « en attente des produits IGS » | produits pas encore publiés ou serveur injoignable | attendre ; ou dépôt manuel dans `data/surveys/products/manuel/` |

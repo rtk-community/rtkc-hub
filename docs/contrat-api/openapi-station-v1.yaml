@@ -794,6 +794,7 @@ components:
           type: object
           properties:
             source: { type: [string, "null"] }
+            ref_frame: { enum: [ETRF2000, ITRF2020, null], description: "repère de la position retenue ; null sans position ; absent d'un hub plus ancien" }
             generation: { type: integer, description: reference_generation }
             reference_generation: { type: integer }
             source_generation: { type: integer }

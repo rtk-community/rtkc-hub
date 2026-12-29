@@ -3598,11 +3598,21 @@ def ecart_c_repere_base(rg, base):
         return base
     print(f'  écart voulu déclaré, table {e["table"]} : repère écrit, date et vitesse vides attendus du C sur '
           f'{len(lignes)} ligne(s) (repere_reference de ecarts_c.json)')
-    return dict(base, **{e['table']: sorted(json.dumps(_repere_attendu(e, json.loads(l)), sort_keys=True, ensure_ascii=False)
-                                            for l in lignes)})
+    return dict(base, **{e['table']: sorted(_repere_texte(e, l) for l in lignes)})
 
 
-REPERE_TEXTE = re.compile(r'"ref_frame":(null|"[^"]*"),("ref_point":(?:null|"[^"]*"),"ref_source":(?:null|"[^"]*"),)"ref_x":(null)?')
+REPERE_TEXTE = re.compile(r'"ref_frame":( ?)(null|"[^"]*"),( ?"ref_point": ?(?:null|"[^"]*"), ?"ref_source": ?(?:null|"[^"]*"), ?)"ref_x": ?(null)?')
+
+
+def _repere_texte(e, texte):
+    """Même règle sur du JSON écrit (clés triées) : lignes de la base, dont des valeurs masquées ne se relisent
+    pas, et texte des réponses."""
+    def fiche(m):
+        b, vide = m[1], {c: f'"{c}":{m[1]}null,{m[1]}' for c in e['colonnes']}
+        repere = f'"{e["repere"]}"' if m[2] == 'null' and m[4] is None else m[2]
+        return (vide['ref_epoch'] + f'"ref_frame":{b}{repere},' + m[3] + vide['ref_vx'] + vide['ref_vy'] + vide['ref_vz']
+                + f'"ref_x":{b}' + (m[4] or ''))
+    return REPERE_TEXTE.sub(fiche, texte)
 
 
 def ecart_c_repere_reponse(rg, a):
@@ -3629,14 +3639,9 @@ def ecart_c_repere_reponse(rg, a):
     if not n:
         return a, 0
 
-    def texte(m):
-        vide = {c: f'"{c}":null,' for c in e['colonnes']}
-        repere = f'"{e["repere"]}"' if m[1] == 'null' and m[3] is None else m[1]
-        return (vide['ref_epoch'] + f'"ref_frame":{repere},' + m[2] + vide['ref_vx'] + vide['ref_vy'] + vide['ref_vz']
-                + '"ref_x":' + (m[3] or ''))
     a = dict(a, corps=corps)
     if 'texte' in a:
-        a['texte'] = REPERE_TEXTE.sub(texte, a['texte'])
+        a['texte'] = _repere_texte(e, a['texte'])
     return a, n
 
 
