@@ -525,8 +525,8 @@ pas été essayé.
   `igs20.atx`, et la construction tire des images de registres publics. Les images de base des
   `Dockerfile` sont fixées par leur empreinte ; plusieurs images des fichiers `docker-compose`
   ne le sont pas (liste : `python3 -I tools/images_epinglees.py compose`), ni les paquets
-  installés dans les images. Le profil `vbs` télécharge le code de deux autres dépôts, à des
-  commits fixés. Voir [`docs/images-epinglees.md`](images-epinglees.md).
+  installés dans les images. Le moteur du VBS, sauf `HUB_VBS=off`, vient de
+  deux autres dépôts, à des commits fixés. Voir [`docs/images-epinglees.md`](images-epinglees.md).
 - **Il faut OpenSSL 3 sur la machine qui vérifie** : c'est la version de Debian 12 et 13 et
   d'Ubuntu 24.04. La vérification a été essayée avec OpenSSL 3.0.13 seulement. Sur un système
   plus ancien, le script s'arrête et le dit : vérifiez alors l'archive sur un autre ordinateur.

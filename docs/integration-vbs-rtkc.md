@@ -3,9 +3,10 @@
 Cette page décrit **seulement la partie hub** de l'intégration du moteur VBS (station de référence
 virtuelle). Le code du moteur lui-même (le programme `vbsd`, ses correctifs et ses outils)
 **n'est pas dans ce dépôt**. Le dépôt fournit la recette de son image
-(`deploy/docker/vbsd.Dockerfile`, qui le télécharge à un commit épinglé, sans correctif) et le
+(`deploy/vbsd/Dockerfile`, qui le télécharge à un commit épinglé, sans correctif) et le
 lanceur du conteneur (`deploy/vbsd/`). Le service `vbsd` du `docker-compose.yml` reste derrière le
-profil `vbs` : sans ce profil, il n'est ni construit ni lancé.
+profil `vbs-moteur`, que seul `deploy/vbsd/installer.sh` emploie : une panne du moteur n'arrête ni
+l'installation ni la mise à jour du hub.
 
 Le hub reste compatible avec un `vbsd` qui ne connaît rien de ce qui suit : tout ce que le hub lit en
 plus est **facultatif**. Quand le moteur ne le fournit pas, Vigie écrit « non disponible avec ce
@@ -20,18 +21,35 @@ et la carte « État observé » montrent séparément ce que le hub constate :
 |---|---|
 | Programme vbsd installé | le fichier `VBSD_BIN` existe, est un fichier ordinaire et exécutable |
 | Interrupteur | le réglage de Vigie (ou `VBS_ENABLE` comme valeur de départ) |
+| Moteur, arrêts imprévus, versions | ce que le lanceur écrit dans `moteur-etat.json` (voir plus bas) |
 | Fichiers de référence écrits par le hub | `base_cache.json` et `coordinates.json` présents dans `VBS_CONFIG_DIR` |
 | vbsd connecté au caster | nombre de flux de bases que `vbsd` tire en ce moment du caster |
 | Rapport du moteur | âge du rapport `runtime.json`, s'il existe (voir plus bas) |
 | Qualité des positions | toujours « non vérifiée » : aucun état de service ne prouve une précision |
 
-Ordre de la pastille : programme absent (erreur), fichiers non écrits (erreur), puis l'état donné
-par le rapport du moteur s'il y en a un, sinon « vbsd connecté au caster » (au moins un flux tiré)
-ou « vbsd ne tire aucun flux ». La carte de l'interrupteur dit « Allumé (réglage) » : c'est le
+Ordre de la pastille : programme absent, conteneur du moteur arrêté ou moteur en panne (erreur), fichiers
+non écrits (erreur), moteur pas encore en marche, puis l'état donné par le rapport du moteur s'il y en a
+un, sinon « vbsd connecté au caster » (au moins un flux tiré), « En marche, aucun rover » (`vbsd` ne tire
+de flux que pour un rover connecté) ou « vbsd ne tire aucun flux ». La carte de l'interrupteur dit « Allumé (réglage) » : c'est le
 réglage, pas l'état du service.
 
 Une réponse HTTP 200 d'un rover sur le point de montage VBS peut correspondre à un préchauffage ou
 au relais d'une base physique : vérifier le flux avec un rover témoin.
+
+## Ce que le hub lit du lanceur
+
+Le lanceur fourni écrit `dirname(VBSD_BIN)/moteur-etat.json` à chaque changement, et au moins toutes les 20 s.
+`GET /api/v1/vbs` en tire la clé `engine` :
+
+- `state` : `absent` (programme non installé), `unknown` (lanceur qui n'écrit pas ce fichier), `invalid`,
+  `silent` (rien depuis plus de 60 s : conteneur arrêté), `off`, `waiting` (références du hub attendues),
+  `starting`, `running` (il répond sur son port), `failed` (arrêté de lui-même, sera relancé) ;
+- `age_s`, `started_at`, `falls` (arrêts imprévus depuis le dernier allumage), `exit_code`, `cause`,
+  `version` et `mrtklib` (commits compilés). Aucune position, aucune adresse.
+
+L'adresse du conteneur et l'heure de son lancement sont ajoutées en commentaire au bloc `vbs:` du caster :
+le caster ne cherche l'adresse de `vbsd` qu'à la lecture de sa configuration, et la relit donc quand le
+moteur est installé ou recréé après lui.
 
 ## Ce que le hub lit du moteur (facultatif)
 
