@@ -75,12 +75,12 @@ const RELEASE = { state: 'a_jour', reason: null, checked_at: '2027-01-10T08:55:0
           eq(await s.bloc.locator('tbody tr').count(), 8, quoi + ' : une ligne par programme');
           eq(await s.ligne('postgresql'), en ? ['PostgreSQL', 'hub database', '19.0', 'On', 'a hub version']
             : ['PostgreSQL', 'base de données du hub', '19.0', 'Allumé', 'une version du hub'], quoi + ' : PostgreSQL');
-          eq((await s.ligne('ginan')).slice(2), en ? ['4.1.4', 'Idle', 'this machine’s .env setting'] : ['4.1.4', 'Au repos', 'le réglage .env de cette machine'], quoi + ' : Ginan au repos, image choisie');
+          eq((await s.ligne('ginan')).slice(2), en ? ['4.1.4', 'Idle', 'your setting in .env'] : ['4.1.4', 'Au repos', 'votre réglage dans .env'], quoi + ' : Ginan au repos, image choisie');
           eq((await s.ligne('open-meteo')).slice(2, 4), en ? ['1.9.0 planned', 'Off'] : ['1.9.0 prévue', 'Éteint'], quoi + ' : Open-Meteo éteint');
           eq((await s.ligne('vbsd'))[2], en ? 'commit 081071364d6a planned' : 'commit 081071364d6a prévue', quoi + ' : vbsd suivi par commit');
           const t = await s.texte();
-          ok(t.includes(en ? 'Debian installs its security fixes on its own. The last column shows how each program is updated. A local image may keep an older version.'
-            : 'Debian installe seul ses correctifs de sécurité. La dernière colonne indique comment chaque programme est mis à jour. Une image locale peut conserver une version plus ancienne.'), quoi + ' : règle en tête');
+          ok(t.includes(en ? 'Debian installs its security fixes on its own. The last column shows how each program changes version. “Not automatic”: the machine keeps the version it already has.'
+            : 'Debian installe seul ses correctifs de sécurité. La dernière colonne dit comment chaque programme change de version. « Pas automatique » : la machine garde la version qu’elle a déjà.'), quoi + ' : règle en tête');
           eq(await s.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, quoi + ' : la page ne déborde pas');
           eq(await s.bloc.evaluate((b) => [...b.querySelectorAll('.tbl,td')].filter((e) => e.scrollWidth > e.clientWidth + 1)
             .map((e) => e.tagName + ' ' + e.className + ' ' + e.scrollWidth + '>' + e.clientWidth + ' ' + e.textContent.slice(0, 40))), [], quoi + ' : rien de coupé dans le bloc');
@@ -122,7 +122,7 @@ const RELEASE = { state: 'a_jour', reason: null, checked_at: '2027-01-10T08:55:0
     {
       const items = [I('mongodb', 'restarting', '7.0.9', 'container', 'image'), I('ginan', 'paused', '4.1.3', 'container')];
       const s = await ouvrir({ updates: maj({ items }) });
-      eq((await s.ligne('mongodb')).slice(2), ['7.0.9', 'Redémarrage en cours', 'l’image locale'], 'image locale en redémarrage');
+      eq((await s.ligne('mongodb')).slice(2), ['7.0.9', 'Redémarrage en cours', 'pas automatique'], 'redémarrage en cours, version gardée');
       eq((await s.ligne('ginan')).slice(2, 4), ['4.1.3', 'En pause'], 'pause et version conservée');
       await s.fermer();
     }
