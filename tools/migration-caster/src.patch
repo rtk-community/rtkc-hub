@@ -462,15 +462,71 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..14446f0 100644
+index 9552447..d6799a0 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
-@@ -191,0 +192,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
+@@ -18 +18,7 @@
+-[[nodiscard]] static size_t case_de(const struct service *s, const char *m)
++// Base en rechute, encore en observation : trois époques nouvelles, sans nouveau silence.
++[[nodiscard]] static bool en_reprise(const struct base_vivante *b)
++{
++	return b->sans_corrections && b->reprises >= 3;
++}
++
++[[nodiscard]] static uint64_t empreinte_montage(const char *m)
+@@ -24 +30,6 @@
+-	return (size_t)(h % s->nb_cases_bases);
++	return h;
++}
++
++[[nodiscard]] static size_t case_de(const struct service *s, const char *m)
++{
++	return (size_t)(empreinte_montage(m) % s->nb_cases_bases);
+@@ -35,0 +47,34 @@
++// Une source qui se reconnecte n'efface pas la rechute de sa base (suivre_corrections) : sans cela,
++// une base relancée à chaque blocage passerait pour neuve et reprendrait ses rovers à chaque fois.
++// Sans époques qui avancent (aucune observation, ou des messages classiques), rien n'est appris : la
++// note précédente reste.
++static void noter_gel(struct service *s, const struct base_vivante *b)
++{
++	time_t maintenant = service_secondes();
++	time_t debut = b->sans_corrections ? maintenant : b->derniere_reprise;
++	if (b->progression && debut != 0 && maintenant - debut < RECHUTE_S) {
++		uint64_t cle = empreinte_montage(b->mountpoint);
++		bool rechute = b->sans_corrections && b->rechute;
++		s->gels[cle % GELS_CASES] = (struct gel_note){
++			.cle = cle,
++			.fin = debut + RECHUTE_S,
++			.figee = b->sans_corrections,
++			.rechute = rechute,
++			.rompue = rechute && (b->rompue || en_reprise(b)),
++		};
++	}
++}
++
++static void reprendre_gel(const struct service *s, struct base_vivante *b)
++{
++	uint64_t cle = empreinte_montage(b->mountpoint);
++	const struct gel_note *n = &s->gels[cle % GELS_CASES];
++	time_t maintenant = service_secondes();
++	if (n->cle == cle && maintenant < n->fin) {
++		// Premier gel : la reconnexion vaut reprise. Rechute : la minute d'observations est due.
++		b->derniere_reprise = n->figee ? maintenant : n->fin - RECHUTE_S;
++		b->sans_corrections = b->rechute = n->rechute;
++		b->rompue = n->rompue;
++	}
++}
++
+@@ -54,0 +100 @@
++	reprendre_gel(s, b);
+@@ -93,0 +140 @@ void base_retirer(struct service *s, struct base_vivante *b)
++		noter_gel(s, b);
+@@ -191,0 +239,2 @@ void base_abonner(struct base_vivante *b, struct connexion *rover)
 +static void liberer_attente(struct connexion *rover);
 +
-@@ -193,0 +196 @@ void base_desabonner(struct connexion *rover)
+@@ -193,0 +243 @@ void base_desabonner(struct connexion *rover)
 +	liberer_attente(rover);
-@@ -248,0 +252,7 @@ void filtres_liberer(struct service *s)
+@@ -248,0 +299,7 @@ void filtres_liberer(struct service *s)
 +		// Un filtre passant tous les MSM ne doit introduire aucune latence.
 +		for (unsigned int t_msm = 1071; t_msm <= 1137; t_msm++) {
 +			if (t_msm % 10 >= 1 && t_msm % 10 <= 7 && t[k]->action[t_msm] != RTCM_PASSER) {
@@ -478,7 +534,7 @@ index 9552447..14446f0 100644
 +				break;
 +			}
 +		}
-@@ -310,0 +321,100 @@ struct conversion {
+@@ -310,0 +368,100 @@ struct conversion {
 +// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
 +// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
 +struct attente_msm {
@@ -579,7 +635,7 @@ index 9552447..14446f0 100644
 +	return true;
 +}
 +
-@@ -332,0 +443,199 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -332,0 +490,196 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 +// Les auxiliaires alimentent le constat de silence sans prouver une progression.
 +// La liaison directe ne dépend jamais de cette préférence.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -648,12 +704,6 @@ index 9552447..14446f0 100644
 +	return lente > limite ? lente : limite;
 +}
 +
-+// Base en rechute, encore en observation : trois époques nouvelles, sans nouveau silence.
-+[[nodiscard]] static bool en_reprise(const struct base_vivante *b)
-+{
-+	return b->sans_corrections && b->reprises >= 3;
-+}
-+
 +[[nodiscard]] bool base_emet(const struct base_vivante *b)
 +{
 +	return !b->sans_corrections ||
@@ -717,6 +767,7 @@ index 9552447..14446f0 100644
 +	}
 +	if (avance) {
 +		if (maintenant - b->derniere_avance > silence_admis(b, false)) {
++			b->rompue = b->rompue || en_reprise(b);
 +			b->reprises = b->ponctuelles = 0;
 +		}
 +		if (b->retards != 0) {
@@ -756,8 +807,10 @@ index 9552447..14446f0 100644
 +		}
 +		if (b->repetitions >= 4 && maintenant - b->debut_constat >= silence_admis(b, repetee)) {
 +			if (!b->sans_corrections) {
-+				b->rechute = b->derniere_reprise != 0 && maintenant - b->derniere_reprise < 600;
++				b->rechute = b->derniere_reprise != 0 && maintenant - b->derniere_reprise < RECHUTE_S;
++				b->rompue = b->rompue && b->rechute;
 +			}
++			b->rompue = b->rompue || en_reprise(b);
 +			b->sans_corrections = true;
 +			b->reprises = b->ponctuelles = 0;
 +		}
@@ -779,12 +832,12 @@ index 9552447..14446f0 100644
 +	}
 +}
 +
-@@ -391,0 +701,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -391,0 +745,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +712,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +756,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -793,12 +846,12 @@ index 9552447..14446f0 100644
 +		if (r->filtre != nullptr) {
 +			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +717 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +761 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +720 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +764 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +727,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +771,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
@@ -806,23 +859,36 @@ index 9552447..14446f0 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..d422646 100644
+index 023807e..297e6b3 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -44,0 +45 @@ enum {
 +	USER_AGENT_MAX = 256,       // User-Agent gardé pendant la session (`/net`)
-@@ -58,0 +60 @@ enum etat_connexion {
+@@ -46,0 +48,2 @@ enum {
++	RECHUTE_S = 600,            // une base qui se fige de nouveau dans ce délai est en rechute
++	GELS_CASES = 4096,          // service->gels
+@@ -49,0 +53,9 @@ enum {
++// Gel récent d'une base dont la source est partie, par empreinte du point de montage. Table à accès
++// direct : deux noms de même case se remplacent, la base oubliée passe seulement pour neuve.
++struct gel_note {
++	uint64_t cle;
++	time_t fin;                  // horloge monotone ; dépassée ou nulle : case libre
++	bool figee;                  // au départ de la source
++	bool rechute, rompue;        // comme dans base_vivante
++};
++
+@@ -58,0 +71 @@ enum etat_connexion {
 +	CNX_ATTENTE,   // requête lue ; place prise par une ancienne connexion, en cours de vérification
-@@ -88,0 +91,6 @@ struct vbs_sortie {
+@@ -88,0 +102,6 @@ struct vbs_sortie {
 +	// Passage depuis une base : flux préparé à part jusqu'à la première observation valide.
 +	float distance_m;
 +	bool secours; // tentative depuis une base déjà attachée
 +	struct rtcm_decoupe preparation;
 +	unsigned char position[NEAR_TRAME_POSITION_MAX];
 +	size_t longueur_position;
-@@ -139,0 +148 @@ struct connexion {
+@@ -139,0 +159 @@ struct connexion {
 +	bool du_hub;             // le pair est une adresse du hub (comptée dans nb_connexions_hub)
-@@ -146,0 +156,10 @@ struct connexion {
+@@ -146,0 +167,10 @@ struct connexion {
 +	size_t requete_octets;     // octets de requête lus et gardés (http_request_max_size)
 +	size_t memoire;            // mémoire comptée pour elle dans service->memoire (acces_memoire)
 +	bool sortie_partagee;      // réponse faite du corps partagé de la sourcetable : non comptée
@@ -833,14 +899,14 @@ index 023807e..d422646 100644
 +	int64_t epreuve_ms;            // début (horloge monotone) ; 0 : aucune
 +	int64_t epreuve_vive_ms;       // liaison reconnue vivante, ou 0
 +	uint64_t epreuve_partis;       // octets confirmés par le client au début de la vérification
-@@ -161,0 +181 @@ struct connexion {
+@@ -161,0 +192 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -196,0 +217 @@ struct connexion {
+@@ -196,0 +228 @@ struct connexion {
 +	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
-@@ -207,0 +229 @@ struct connexion {
+@@ -207,0 +240 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +273,12 @@ struct base_vivante {
-+	// Qualification locale à cette connexion. Aucune persistance entre deux sources.
+@@ -250,0 +284,13 @@ struct base_vivante {
++	// Qualification locale à cette connexion. Seule une rechute survit à la source (gel_note).
 +	struct epoque_suivie {
 +		unsigned int ms, station;
 +		bool connue, sans_jour;
@@ -851,34 +917,36 @@ index 023807e..d422646 100644
 +	time_t debut_reprise, derniere_reprise; // première époque après le gel, et dernière levée du gel
 +	unsigned int repetitions, retards, reprises, ponctuelles, cadence;
 +	bool observations_vues, sans_corrections, retard, progression;
-+	bool rechute; // figée de nouveau moins de dix minutes après la dernière levée
-@@ -329,0 +364,4 @@ struct service {
++	bool rechute; // figée de nouveau moins de RECHUTE_S après la dernière levée
++	bool rompue;  // une reprise après rechute s'est interrompue avant la minute
+@@ -329,0 +376,4 @@ struct service {
 +	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
 +	time_t dernier_memoire;        // dernière ligne « connections memory over » ou « close to »
 +	time_t dernier_rover_memoire;  // et dernière ligne « connections memory almost full »
-@@ -341,0 +380,2 @@ struct service {
+@@ -341,0 +392,2 @@ struct service {
 +	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
 +	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
-@@ -365,0 +406,2 @@ struct service {
+@@ -365,0 +418,3 @@ struct service {
 +	struct event *near_groupe;    // passage commun attendu par near_revoir
 +	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
-@@ -407,0 +450,4 @@ void connexion_fermer(struct connexion *c);
++	struct gel_note gels[GELS_CASES];
+@@ -407,0 +463,4 @@ void connexion_fermer(struct connexion *c);
 +// Écrit la tête de ses lignes de journal : son adresse, réduite si log_private est réglée, et son numéro.
 +void connexion_prefixe(struct connexion *c);
 +// Interroge la liaison chaque seconde (`presser`), ou revient au réglage dead_peer_timeout.
 +void connexion_sonder(struct connexion *c, bool presser);
-@@ -430,0 +477,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -430,0 +490,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +501,2 @@ void near_regler(struct service *s);
+@@ -451,0 +514,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +522,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +535,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -519,6 +572,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -519,6 +585,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -916,7 +984,7 @@ index 023807e..d422646 100644
 +void acces_echec(struct connexion *c, struct acces_identite i);
 +// Contrôle d'un rover qui demande `montage` : 0 s'il est admis (compte noté dans `c`), ACCES_ATTENDRE,
 +// sinon le code de la réponse (401, 403).
-@@ -525,0 +604,16 @@ void acces_echec(struct connexion *c);
+@@ -525,0 +617,16 @@ void acces_echec(struct connexion *c);
 +// Reprise de place (session_takeover). PLACE_LIBRE : l'ancienne liaison était perdue, sa connexion est
 +// fermée. PLACE_ATTENDRE : on ne sait pas encore, redemander (ATTENTE_MS). PLACE_PRISE : elle répond, ou
 +// la reprise n'est pas permise.
@@ -933,10 +1001,10 @@ index 023807e..d422646 100644
 +// Suite de l'attente de `c` (PLACE_ATTENDRE rendu avant) : autre chose que PLACE_ATTENDRE, la requête
 +// est à reprendre.
 +[[nodiscard]] enum place acces_place_suite(struct connexion *c);
-@@ -588,0 +683,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +696,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
-@@ -732,4 +828,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
+@@ -732,4 +841,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
 -// Rechargement (SIGHUP, ou `POST /adm/api/v1/reload` : `par_api`, sans la ligne « Reloading
 -// configuration », comme l'actuel) : faux si caster.yaml est refusé (l'ancienne configuration
 -// reste).
@@ -1036,10 +1104,17 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..7b3e1c3 100644
+index c7b1ce8..05b49f2 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
-@@ -332,0 +333,56 @@ static void abonner(struct connexion *c, struct base_vivante *b)
+@@ -326,0 +327,6 @@ static void abonner(struct connexion *c, struct base_vivante *b)
++// Base en observation dont une reprise s'est déjà interrompue, et qui ne sert pas ce rover.
++[[nodiscard]] static bool douteuse(const struct connexion *c, const struct base_vivante *b)
++{
++	return b->sans_corrections && b->rompue && b != c->abonnement;
++}
++
+@@ -332,0 +339,59 @@ static void abonner(struct connexion *c, struct base_vivante *b)
 +// Conserver la recherche indexée habituelle. Chercher une alternative seulement
 +// si la gagnante est dégradée. Aucune exclusion : sans meilleure preuve, garder
 +// le choix normal, y compris pour un rover qui n'envoie qu'une GGA.
@@ -1049,13 +1124,16 @@ index c7b1ce8..7b3e1c3 100644
 +// dégradée qui émet à cette distance, une base saine au-delà, puis une dégradée.
 +// Un court trou de la remplaçante déjà servie ne renvoie pas sur la base en retard, et une base
 +// en observation garde les rovers qu'elle sert.
++// Une base dont la reprise s'est déjà interrompue (douteuse) ne compte plus avant la minute, sauf si
++// aucune autre n'émet : deux voisines en panne tour à tour se renverraient sinon leurs rovers, sans
++// observation presque toujours.
 +[[nodiscard]] static bool preferer_progression(const struct connexion *c, struct near_resultat *r)
 +{
 +	if (r->nb == 0) {
 +		return false;
 +	}
 +	const struct base_vivante *premiere = r->c[0]->base;
-+	bool emet = base_emet(premiere);
++	bool emet = base_emet(premiere) && !douteuse(c, premiere);
 +	if (!premiere->retard && (!premiere->sans_corrections || (emet && premiere == c->abonnement))) {
 +		return false;
 +	}
@@ -1080,7 +1158,7 @@ index c7b1ce8..7b3e1c3 100644
 +		if (emet && loin && d > r->d[0]) {
 +			continue;
 +		}
-+		int x = 2 * loin + degradee;
++		int x = douteuse(c, b) ? 4 : 2 * loin + degradee;
 +		if ((choix == nullptr || x < rang || (x == rang && d < meilleure)) && admise(c, b) != nullptr) {
 +			rang = x;
 +			meilleure = d;
@@ -1096,11 +1174,11 @@ index c7b1ce8..7b3e1c3 100644
 +	return true;
 +}
 +
-@@ -342 +398,2 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -342 +407,2 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 -		journal_ecrire(NIVEAU_INFO,
 +		char l[JOURNAL_LIGNE_MAX];
 +		(void)snprintf(l, sizeof l,
-@@ -346,0 +404,9 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -346,0 +413,9 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +		if (!s->cfg.log_private) {
 +			journal_ecrire(NIVEAU_INFO, "%s", l);
 +		} else {
@@ -1110,13 +1188,13 @@ index c7b1ce8..7b3e1c3 100644
 +				       (double)c->near_pos.lat, (double)c->near_pos.lon, r.nb > 0 ? r.c[0]->nom : "-",
 +				       r.nb > 1 ? r.c[1]->nom : "-");
 +		}
-@@ -351,0 +418,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +427,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -365,0 +435 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -365,0 +444 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	bool meilleure = preferer_progression(c, &r);
-@@ -368,0 +439,7 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -368,0 +448,7 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (e != nullptr && r.nb > 0 && (courante->sans_corrections || courante->retard)) {
 +		const struct base_vivante *autre = r.c[0]->base;
 +		if (meilleure || (autre->progression && ((!autre->sans_corrections && !autre->retard) ||
@@ -1124,11 +1202,11 @@ index c7b1ce8..7b3e1c3 100644
 +			e = nullptr;
 +		}
 +	}
-@@ -371,0 +449,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -371,0 +458,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	// À revoir dès qu'une base change d'état (reviser), sans attendre de GGA. Gardé tant que le rover
 +	// ne change pas de base : la plus proche peut être partie, et revenir.
 +	c->near_ecarte = meilleure || (c->near_ecarte && choisie == courante);
-@@ -510,3 +590,4 @@ void near_regler_ppp(struct service *s)
+@@ -510,3 +599,4 @@ void near_regler_ppp(struct service *s)
 -// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
 -// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
 -// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
@@ -1136,24 +1214,24 @@ index c7b1ce8..7b3e1c3 100644
 +// ceux dont la base est figée ou en retard, pour ceux qu'une telle base a fait servir plus loin et,
 +// si `retirer`, pour ceux dont la base n'est plus admise. Rend le nombre de ces derniers. Un choix
 +// n'ôte jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
-@@ -523,2 +604,3 @@ void near_regler_ppp(struct service *s)
+@@ -523,2 +613,3 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
 -			c->near_calcul_ms = service_millisecondes();
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
 +		    (b != nullptr && !b->vbs && !a_quitter &&
 +		     (b->sans_corrections || b->retard || c->near_ecarte))) {
-@@ -526,0 +609,5 @@ void near_regler_ppp(struct service *s)
+@@ -526,0 +618,5 @@ void near_regler_ppp(struct service *s)
 +			// Même base : garder l'heure du calcul. D'autres bases peuvent rappeler cette fonction
 +			// sans cesse, et les GGA d'un rover en route seraient toutes ignorées.
 +			if (c->abonnement != b) {
 +				c->near_calcul_ms = service_millisecondes();
 +			}
-@@ -541 +628,3 @@ void near_regler(struct service *s)
+@@ -541 +637,3 @@ void near_regler(struct service *s)
 -	if (reviser(s, s->cfg.near_respect_rights) == 0 || s->cfg.near_respect_rights) {
 +	size_t restent = reviser(s, s->cfg.near_respect_rights);
 +	s->near_passage_ms = service_millisecondes();
 +	if (restent == 0 || s->cfg.near_respect_rights) {
-@@ -553,0 +643,30 @@ void near_regler(struct service *s)
+@@ -553,0 +652,30 @@ void near_regler(struct service *s)
 +
 +static void groupe_cb(evutil_socket_t fd, short quoi, void *arg)
 +{

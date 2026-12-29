@@ -162,6 +162,14 @@ class Agent(unittest.TestCase):
         ancienne = 'HUB_LAN_ADDR=192.168.1.8\nHUB_TLS_SANS=192.168.1.8,127.0.0.1\n'
         serveur = 'HUB_LAN_ADDR=127.0.0.2\nHUB_TLS_PUBLISH_LAN=203.0.113.8\n'
         ici = 'HUB_LAN_ADDR=192.168.2.9\nWG_ENDPOINT=192.168.2.9:51820\n'
+        # Box : le certificat porte son adresse publique, pour les Stations distantes.
+        box = ('HUB_LAN_ADDR=192.168.1.8\nHUB_TLS_SANS=192.168.1.8,127.0.0.1,198.51.100.7\n'
+               'WG_ENDPOINT=198.51.100.7:51820\nHUB_PUBLIC_CASTER_HOST=198.51.100.7\n'
+               'HUB_PUBLIC_URL=http://192.168.1.8/')
+        meme = 'HUB_LAN_ADDR=192.168.1.8\nHUB_TLS_SANS=192.168.1.8,127.0.0.1\nWG_ENDPOINT=192.168.1.8:51820\n'
+        v6 = 'HUB_TLS_PUBLISH_LAN=[2001:db8::8]\n'
+        ici6 = 'HUB_TLS_PUBLISH_LAN=2001:db8::9\n'
+        public = ancienne + 'HUB_PUBLIC_CASTER_HOST=192.168.1.8\nHUB_PUBLIC_CASTER_PORT=2102'
         for cle, copie, locale, attendu in (
                 # install.sh écrit l'adresse de la machine ; le port d'écoute est repris de la copie.
                 ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=192.168.1.8:51820', ici, '192.168.2.9:51820'),
@@ -183,6 +191,31 @@ class Agent(unittest.TestCase):
                 ('HUB_PUBLIC_URL', ancienne + 'HUB_PUBLIC_URL=http://192.168.1.8:8080/hub', ici,
                  'http://192.168.2.9:8080/hub'),
                 ('HUB_PUBLIC_URL', ancienne + 'HUB_PUBLIC_URL=https://hub.example', ici, 'https://hub.example'),
+                # Même machine réinstallée derrière la même box, puis autre machine.
+                ('WG_ENDPOINT', box, meme, '198.51.100.7:51820'),
+                ('HUB_PUBLIC_CASTER_HOST', box, meme, '198.51.100.7'),
+                ('HUB_TLS_SANS', box, meme, '192.168.1.8,127.0.0.1,198.51.100.7'),
+                ('WG_ENDPOINT', box, ici, '198.51.100.7:51820'),
+                ('HUB_PUBLIC_URL', box, ici, 'http://192.168.2.9/'),
+                ('HUB_TLS_SANS', box, ici, '192.168.2.9,127.0.0.1,10.88.0.1,198.51.100.7'),
+                # Adresse déjà réglée ici : reprise entière, port et https compris.
+                ('HUB_PUBLIC_URL', ancienne + 'HUB_PUBLIC_URL=http://192.168.1.8:8080/hub',
+                 ici + 'HUB_PUBLIC_URL=https://hub-neuf.example:8443/\n', 'https://hub-neuf.example:8443/'),
+                ('HUB_PUBLIC_CASTER_HOST', public, ici + 'HUB_PUBLIC_CASTER_HOST=neuf.example\n', 'neuf.example'),
+                ('HUB_PUBLIC_CASTER_PORT', public, ici + 'HUB_PUBLIC_CASTER_HOST=neuf.example\n', None),
+                ('HUB_PUBLIC_CASTER_PORT', public,
+                 ici + 'HUB_PUBLIC_CASTER_HOST=neuf.example\nHUB_PUBLIC_CASTER_PORT=443\n', '443'),
+                ('HUB_PUBLIC_CASTER_PORT', public, ici, '2102'),
+                ('HUB_PUBLIC_CASTER_PORT', public.replace('192.168.1.8', 'ntrip.example'),
+                 ici + 'HUB_PUBLIC_CASTER_HOST=ntrip.example\n', '2102'),
+                # IPv6 : crochets devant un port ou dans une adresse web, jamais seuls.
+                ('HUB_PUBLIC_URL', ancienne + 'HUB_PUBLIC_URL=http://192.168.1.8:8080/', ici6,
+                 "'http://[2001:db8::9]:8080/'"),
+                ('WG_ENDPOINT', ancienne + 'WG_ENDPOINT=192.168.1.8:51820', ici6, "'[2001:db8::9]:51820'"),
+                ('HUB_PUBLIC_CASTER_HOST', v6 + 'HUB_PUBLIC_CASTER_HOST=2001:db8::8', ici6, '2001:db8::9'),
+                ('HUB_PUBLIC_CASTER_HOST', v6 + 'HUB_PUBLIC_CASTER_HOST=2001:DB8:0::8', ici, '192.168.2.9'),
+                ('WG_ENDPOINT', v6 + 'WG_ENDPOINT=[2001:db8::8]:51820', ici, '192.168.2.9:51820'),
+                ('HUB_TLS_SANS', 'HUB_TLS_SANS=hub.example', ici6, '2001:db8::9,127.0.0.1,10.88.0.1,hub.example'),
                 # Machine sans HUB_TLS_SANS : son adresse passe quand même en tête.
                 ('HUB_TLS_SANS', 'HUB_TLS_SANS=192.168.1.8,hub.example,127.0.0.1', ici,
                  '192.168.2.9,127.0.0.1,10.88.0.1,hub.example'),
@@ -194,7 +227,7 @@ class Agent(unittest.TestCase):
                 (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\n' + copie + '\n')
                 (self.hub / '.env').write_text('DB_PASSWORD=local\n' + locale)
                 env = self.a.environnement(self.a.parametres(contenu)['.env'], False)
-                self.assertEqual(env[cle], attendu)
+                self.assertEqual(env.get(cle), attendu)
 
     def test_taille_machine(self):
         for nom in ('docker-compose.yml', '.env.example'):
