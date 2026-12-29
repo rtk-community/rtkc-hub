@@ -51,6 +51,7 @@
     "watch:silent:*": ["Base muette depuis plus de 10 minutes", "Base silent for more than 10 minutes", "muette", "", "base-muette"],
     "fleet:hub.silent": ["Plusieurs bases muettes en même temps", "Several bases silent at the same time", "muette", "sessions.html", "rovers-sans-correction"],
     "caster:down": ["Le hub ne joint plus le caster", "The hub no longer reaches the caster", "caster", "caster.html", "rovers-sans-correction"],
+    "caster:fichier_refuse": ["Fichier refusé par le caster", "File refused by the caster", "caster", "caster.html", ""],
     "qc:latency:*": ["Corrections en retard", "Late corrections", "suivi", "", ""],
     "watch:network:*": ["Liaison irrégulière", "Unsteady link", "suivi", "", ""],
     "fleet:flux.*": ["Même défaut de liaison sur plusieurs bases", "Same link fault on several bases", "suivi", "sessions.html", ""],
@@ -83,6 +84,8 @@
     "network:adopt:*": ["Référence alignée par une personne", "Reference aligned by a person", "position", "", ""],
     "hub:qc_stalled": ["Contrôle qualité sans nouvelles", "Quality check not reporting", "exploitation", "serveur.html", ""],
     "hub:transform_stalled": ["Service des transformations sans nouvelles", "Transformation service not reporting", "exploitation", "transformations.html", ""],
+    "hub:poller": ["Tâches de fond arrêtées", "Background tasks stopped", "exploitation", "serveur.html", ""],
+    "hub:archives": ["Dossier des archives fermé en écriture", "Archive folder cannot be written", "exploitation", "serveur.html", ""],
     "host:agent": ["La machine du hub ne donne plus de nouvelles", "The hub machine is no longer reporting", "exploitation", "serveur.html", ""],
     "host:disk": ["Disque du hub presque plein", "Hub disk almost full", "exploitation", "serveur.html", "disque-plein"],
     "host:mem": ["Mémoire du hub presque pleine", "Hub memory almost full", "exploitation", "serveur.html", "hub-lent"],
@@ -125,6 +128,7 @@
     "securite:pair-wireguard:*": ["accès VPN créé", "VPN access created", "securite", "alertes.html", ""],
     "securite:reinitialisation:*": ["mot de passe refait par courriel", "password reset by email", "securite", "alertes.html", ""],
     "securite:reinitialisation-locale:*": ["mot de passe refait depuis la machine du hub", "password reset from the hub machine", "securite", "alertes.html", ""],
+    "securite:demarrage:courriel-*": ["réglage dangereux vu au démarrage", "unsafe setting seen at startup", "securite", "alertes.html", ""],
     "securite:demarrage:*": ["réglage dangereux vu au démarrage", "unsafe setting seen at startup", "securite", "alertes.html", ""],
     "securite:?": ["autre alerte de sécurité", "other security alert", "securite", "alertes.html", ""],
     "?": ["Alerte que cette page ne connaît pas", "Alert this page does not know", "alertes", "alertes.html", ""]
@@ -176,6 +180,7 @@
   // Mêmes gestes pour d'autres sortes : leur message dit mieux que la famille ce qu'il faut regarder.
   GESTES["fleet:hub.silent"] = GESTES.groupe = window.VigieCauses.groupe;
   ["qc:duplicate:*", "osnma:*", "decipede:pps:*", "watch:action:*", "base:state:*", "network:adopt:*"].forEach(function (f) { GESTES[f] = GESTES.message; });
+  ["caster:fichier_refuse", "hub:poller", "hub:archives"].forEach(function (f) { GESTES[f] = GESTES.autre; });
 
   // n : un nombre, ou déjà écrit par nb(). En français, zéro se dit au singulier.
   function pl(n, un, plusieurs) { return String(n) === "1" ? un : plusieurs; }

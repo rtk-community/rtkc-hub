@@ -80,6 +80,7 @@ muette | qc:unreachable:* | critical | qc
 muette | watch:silent:* | critical info | surveillance
 muette | fleet:hub.silent | critical | agents
 caster | caster:down | critical | caster
+caster | caster:fichier_refuse | critical | caster
 flux | qc:latency:* | warning | qc
 flux | watch:network:* | warning info | surveillance
 flux | fleet:flux.* | critical warning | agents
@@ -109,6 +110,8 @@ position | base:state:* | info | base | journal
 position | network:adopt:* | info | réseau | journal
 serveur | hub:qc_stalled | critical | hub
 serveur | hub:transform_stalled | warning | hub
+serveur | hub:poller | critical | hub
+serveur | hub:archives | critical | hub
 serveur | host:agent | warning | serveur
 serveur | host:disk | warning | serveur
 serveur | host:mem | warning | serveur
@@ -147,6 +150,7 @@ securite | securite:version-station:* | warning | securite | reste
 securite | securite:pair-wireguard:* | warning | securite | reste
 securite | securite:reinitialisation:* | warning | securite | reste
 securite | securite:reinitialisation-locale:* | warning | securite | reste
+securite | securite:demarrage:courriel-* | warning | securite
 securite | securite:demarrage:* | critical | securite | reste
 '''
 ALERTES = {x[1]: {'famille': x[0], 'niveaux': tuple(x[2].split()), 'source': x[3], 'vie': x[4] if len(x) > 4 else ''}

@@ -302,6 +302,7 @@ AUTOUR = {'mh_securite_alerte': 'securite:{}', 'mh_securite_alerte_cfg': 'securi
           'routes_dns_repartition.c:alerte_tenir': 'dns-repartition:*:{}'}
 # Appels dont la clé est faite ailleurs : (fichier, texte passé) -> clé, et la chaîne qui le prouve dans src/.
 AILLEURS = {('main.c', 'cle'): ('securite:demarrage:*', '"demarrage:publication:"'),
+            ('main.c', 'A[i].cle'): ('securite:demarrage:courriel-*', '"securite:demarrage:courriel-clair"'),
             ('qc_main.c', 'key.data'): ('service:probe:*', '"service:probe:%s"'),
             ('routes_dns_repartition.c', 'nom'): ('dns-repartition:*:*', '"dns-repartition:"')}
 
@@ -413,6 +414,9 @@ def alertes_du_hub(doc):
         verifier(a[cle] == x, f'annexe, {cle} : {a[cle]}, l\'outil dit {x}')
     # Fermée en boucle, par une clé lue dans la base : l'appel ne la nomme pas (watch_db.c, mh_receivers_check_stalled).
     appels, ouvertes, fermees, niveaux = lire_les_appels(), {}, {'receiver:update-stalled:*'}, {}
+    # De même pour les deux alertes du courriel en clair (main.c, controle_courriel).
+    verifier('mh_alert_resolve(db, A[i].cle)' in (SRC / 'main.c').read_text(encoding='utf-8'), 'main.c ne ferme plus les alertes du courriel')
+    fermees.add('securite:demarrage:courriel-*')
     for ou, ouvre, cle, niv, source in appels:
         f = interne_cas.forme(cle.replace('*', 'X'))
         if not ouvre:
