@@ -2541,6 +2541,13 @@
    ],
    "prefixe": "agent:proposal:",
    "evenements": 4,
+   "fermees": {
+    "propositions": [
+     8
+    ],
+    "raison": "une proposition périmée, ou dont le compte IA est échu ou retiré, ferme aussi son alerte ; le Rust la laissait ouverte pour toujours (docs/hub-c/assistant-ia.md, « Une proposition de plus de 7 jours… » ; tools/essai_ia_gestes.py). Exigé avant d'appliquer : alerte ouverte et proposition « expired » dans la référence ; l'état de la proposition reste comparé à celui du C",
+    "commit": "0b205fd6, 9d1d8e82"
+   },
    "messages": [
     {
      "proposition": 3,

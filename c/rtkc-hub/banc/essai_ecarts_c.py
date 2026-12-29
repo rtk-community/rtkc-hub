@@ -1004,6 +1004,7 @@ class PropositionsIA(unittest.TestCase):
     def setUp(self):
         self.rg = banc.ecarts_c_du_scenario(banc.regles(), 'agents')
         self.rg['ecarts_c_propositions_ia'][0]['evenements'] = 2
+        self.fermees = self.rg['ecarts_c_propositions_ia'][0].pop('fermees')
 
     def test_releve_reecrit(self):
         base, fautes = banc.ecart_c_propositions_ia(self.rg, self.releve(**self.rust()))
@@ -1017,6 +1018,26 @@ class PropositionsIA(unittest.TestCase):
         self.assertIn({'id': 3, 'result': {'event_seq': 1}}, lu['agent_proposals'])
         self.assertIn({'id': 2, 'result': {'state': 'x'}}, lu['agent_proposals'])
         self.assertIn(1, [x['details'].get('result', {}).get('event_seq') for x in lu['moderation_log']])
+
+    def test_alerte_d_une_proposition_perimee(self):
+        """Une seule alerte est attendue fermée, et seulement si sa proposition est « expired » et l'alerte ouverte."""
+        self.assertEqual(self.fermees['propositions'], [8])
+        self.rg['ecarts_c_propositions_ia'][0]['fermees'] = self.fermees
+
+        def releve(etat='expired', ferme=None, cle='agent:proposal:8'):
+            r = self.rust()
+            r['alerts'] += [{'key': c, 'mountpoint': None, 'data': {'proposal': 0}, 'resolved_at': f}
+                            for c, f in ((cle, ferme), ('agent:proposal:9', None))]
+            r['agent_proposals'] += [{'id': 8, 'status': etat, 'result': None}, {'id': 9, 'status': 'expired', 'result': None}]
+            return self.releve(**r)
+        base, fautes = banc.ecart_c_propositions_ia(self.rg, releve())
+        self.assertEqual(fautes, [])
+        lu = {x['key']: x.get('resolved_at') for x in map(json.loads, base['alerts'])}
+        self.assertEqual((lu['agent:proposal:8'], lu['agent:proposal:9']), ('<horodatage>', None))
+        for faux in (dict(etat='pending'), dict(etat='rejected'), dict(ferme='<horodatage>'), dict(cle='agent:proposal:80')):
+            base, fautes = banc.ecart_c_propositions_ia(self.rg, releve(**faux))
+            self.assertEqual(len(fautes), 1, faux)
+            self.assertNotIn(True, [x.get('resolved_at') == '<horodatage>' and 'ferme' not in faux for x in map(json.loads, base['alerts'])])
 
     def test_reference_inattendue(self):
         def change(t, i, **k):

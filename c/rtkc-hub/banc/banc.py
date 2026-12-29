@@ -3533,7 +3533,9 @@ def ecart_c_propositions_ia(rg, base):
       - station_events : lignes « alert_opened » et « alert_closed » de ces alertes retirées ; les numéros
         suivants de la même base se resserrent, et son compteur (station_state.event_seq) aussi ;
       - `messages` : numéro d'événement d'un message approuvé, {proposition, rust, c}, dans
-        agent_proposals.result et moderation_log.details.result.
+        agent_proposals.result et moderation_log.details.result ;
+      - `fermees` : propositions « expired » de la référence dont le hub C ferme aussi l'alerte, laissée
+        ouverte par le Rust.
     Une forme inattendue chez le Rust est un écart (déclaration périmée). Rend (relevé, écarts)."""
     if not isinstance(base, dict):
         return base, []
@@ -3550,6 +3552,17 @@ def ecart_c_propositions_ia(rg, base):
             continue
         for x in siennes:
             x['data']['mountpoint'], x['mountpoint'] = x['mountpoint'], None
+        fermees = e.get('fermees') or {'propositions': [], 'commit': ''}
+        etats = {p['id']: p.get('status') for p in map(json.loads, out.get('agent_proposals', []))}
+        for n in fermees['propositions']:
+            vises = [x for x in siennes if x['key'] == f'{e["prefixe"]}{n}']
+            if len(vises) != 1 or vises[0].get('resolved_at') is not None or etats.get(n) != 'expired':
+                fautes.append(f'déclaration périmée, table alerts : alerte ouverte d\'une proposition {n} « expired » attendue '
+                              f'dans la référence (propositions_ia, fermees, {fermees["commit"]})')
+                continue
+            vises[0]['resolved_at'] = '<horodatage>'
+            print(f'  écart voulu déclaré : alerte de la proposition {n}, « expired », fermée par le C '
+                  f'(propositions_ia, fermees, de ecarts_c.json, {fermees["commit"]})')
         ecrire('alerts', alertes)
         evs = [json.loads(l) for l in out.get('station_events', [])]
         otes = [x for x in evs if x['type'] in ('alert_opened', 'alert_closed')
