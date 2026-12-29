@@ -193,7 +193,7 @@ json_t *mh_corr_report(const mh_corr_input *in)
 	bool on[] = {true,true,in->vbs,json_is_true(field(in->plus,"enabled")),ntr > 0,mixed || regional};
 	for (int i = NEAR; i <= SSR; ++i) {
 		const char *k = kinds[i];
-		if (i == PLUS && !in->privileged)
+		if (i == PLUS && (!in->privileged || !on[i])) /* VBS+ éteint : non disponible, donc jamais annoncé */
 			continue;
 		if (!on[i]) {
 			json_array_append_new(field(doc,"off"),json_string(k));

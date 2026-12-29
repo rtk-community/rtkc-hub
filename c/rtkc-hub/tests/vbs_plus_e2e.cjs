@@ -32,7 +32,7 @@ async function requete(page, url, method = "GET", data, attendu = [200]) {
   return reponse.corps;
 }
 
-async function connexion(browser, role, theme = "dark", lang = "fr", cb = false) {
+async function connexion(browser, role, theme = "dark", lang = "fr", cb = false, livre = false) {
   const context = await browser.newContext({
     baseURL:local, viewport: {width: 1440, height: 980}, deviceScaleFactor: 2,
     serviceWorkers: "block", locale: lang === "fr" ? "fr-FR" : "en-GB", timezoneId:"UTC"
@@ -41,6 +41,13 @@ async function connexion(browser, role, theme = "dark", lang = "fr", cb = false)
     if (new URL(route.request().url()).origin === local) return route.continue();
     erreurs.push("requête hors du Hub local bloquée");
     return route.abort();
+  });
+  // VBS+ est retiré de l'interface livrée. Son tableau de bord, gardé en réserve, reste essayé : on le rallume
+  // ici dans le navigateur, avec le même interrupteur que le code. livre=true : l'interface telle que livrée.
+  if (!livre) await context.route(local+"/vigie/pages.js", async route => {
+    const reponse = await route.fetch(), code = await reponse.text();
+    assert.equal(code.split("var VBS_PLUS = false;").length,2,"interrupteur VBS_PLUS");
+    return route.fulfill({response:reponse,body:code.replace("var VBS_PLUS = false;","var VBS_PLUS = true;")});
   });
   await context.addInitScript(({theme, lang, cb}) => {
     localStorage.setItem("rtkc.theme", theme);
@@ -402,6 +409,59 @@ async function reseau(page, cible, operateur) {
   if (cible === "moteurs.html") await ctrl(page,"#conseil > summary").click();
 }
 
+// Sans moteur qui publie, le Hub refuse d'allumer ou de conseiller VBS+, même avec tous les accords, et n'écrit rien.
+async function refusSansMoteur(page,attendu) {
+  const accords = {...attendu,enabled:true,confirm_unvalidated:true,override_budget:true};
+  for (const [url,corps] of [[vp+"settings",accords],[conseils,conseilVP]]) {
+    const refus = await requete(page,url,"PUT",corps,[422]);
+    assert.equal(refus.code,"vbs_plus_unavailable");
+    assert.match(refus.error,/^VBS\+ est à l’étude, éteint et non disponible/);
+  }
+  assert.deepEqual(await config(page),attendu);
+  const doc = await requete(page,api+"engines");
+  assert.equal(doc.engines.find(e=>e.id==="vbs-plus").enabled,false);
+  assert.equal(doc.recommendations.rtk_network,null);
+  assert.equal(doc.control.budget.memory_mib,16);
+  assert.doesNotMatch(JSON.stringify(await requete(page,api+"corrections")),/vbsp/);
+  log("sans moteur, demande « allumé » et conseil refusés avec un message clair, rien d’enregistré");
+}
+
+// Interface telle que livrée : VBS+ nulle part, sauf la phrase à son adresse directe.
+async function verifierRetrait(browser,quand) {
+  for (const lang of ["fr","en"]) {
+    const page = await connexion(browser,"admin","light",lang,false,true), en = lang==="en";
+    try {
+      for (const taille of [{width:1280,height:900},{width:390,height:844}]) {
+        await page.setViewportSize(taille);
+        for (const nom of ["flux","moteurs","vbs","vbs-plus"]) {
+          await page.goto("/vigie/"+nom+".html"+(nom==="moteurs" ? "#conseil" : ""));
+          await ctrl(page,nom==="moteurs" ? "#engines" : nom==="vbs-plus" ? "main a.mot-lien[href='vbs.html']" : "main h1").waitFor();
+          const app = await ctrl(page,".app").innerText();
+          if (nom==="vbs-plus") {
+            assert(app.includes(en?"VBS+ is under study. It is off and not available.":"VBS+ est à l’étude. Il est éteint et non disponible."));
+            assert.equal(await ctrl(page,"main").locator("input,select,button").count(),0);
+          } else assert.doesNotMatch(app,/VBS\+|VBSP/,nom);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,nom);
+          await page.evaluate(()=>document.fonts.ready);
+          await page.screenshot({path:path.join(output,["retrait",quand,nom,lang,taille.width].join("-")+".png"),fullPage:true,animations:"disabled",scale:"device"});
+        }
+      }
+      await page.setViewportSize({width:1280,height:900});
+      await ctrl(page,"button.fonctions").click();
+      const index = page.locator("dialog.index-fonctions[open]");
+      assert.equal(await index.locator("a[href^='vbs-plus']").count(),0);
+      await index.getByRole("searchbox").fill("vbs");
+      assert((await index.locator("a:visible").count())>0);
+      assert.doesNotMatch(await index.innerText(),/VBS\+/);
+      await page.screenshot({path:path.join(output,["retrait",quand,"recherche",lang,1280].join("-")+".png"),animations:"disabled",scale:"device"});
+      await page.keyboard.press("Escape");
+      await ctrl(page,"main a.mot-lien[href='vbs.html']").click();
+      await page.waitForURL("**/vigie/vbs.html");
+    } finally { await page.context().close(); }
+  }
+  log("interface livrée : ni menu, ni recherche, ni moteur, ni flux VBS+ ; phrase et lien VBS — " + quand);
+}
+
 async function testCandidat(browser) {
   const page = await connexion(browser,"admin");
   for (const role of ["operator","viewer"]) {
@@ -450,8 +510,21 @@ async function testCandidat(browser) {
   assert.match(await tag.innerText(),/Non validé/i);
   assert.match(await ctrl(page,"#engine-budget .mot-portee-budget").innerText(),/conteneur/i);
   await capture(page,"budget-refus","dark");
+  await refusSansMoteur(page,depart);
+  // La suite (confirmation, budget) n'est atteinte que si un moteur publie : il faut donc en simuler un.
+  let timer;
+  function simuler(etat, revision) {
+    clearInterval(timer);
+    const debut = maintenant() - (etat==="stale" ? 300 : 1);
+    const ecrire = () => observations(etat,revision,debut);
+    ecrire();
+    timer = setInterval(ecrire,700);
+    return debut;
+  }
+  try {
+  simuler("stopped",depart.revision);
   await requete(page,conseils,"PUT",conseilVP,[400]);
-  await requete(page,vp+"settings","PUT",{...depart,enabled:true},[422]);
+  assert.equal((await requete(page,vp+"settings","PUT",{...depart,enabled:true},[422])).code,"confirm_unvalidated");
   const refus = await requete(page,vp+"settings","PUT",
     {...depart,enabled:true,confirm_unvalidated:true},[409]);
   assert.equal(refus.code,"budget_refused");
@@ -467,17 +540,6 @@ async function testCandidat(browser) {
   await clic;
   assert.deepEqual(await config(page),depart);
   log("allumage sans accord refusé par le Hub, annulation confirmée dans Vigie");
-  let timer;
-  function simuler(etat, revision) {
-    clearInterval(timer);
-    const debut = maintenant() - (etat==="stale" ? 300 : 1);
-    const ecrire = () => observations(etat,revision,debut);
-    ecrire();
-    timer = setInterval(ecrire,700);
-    return debut;
-  }
-  try {
-    simuler("stopped",depart.revision);
     await verifierEtat(page,"stopped");
     assert.equal(await ctrl(page,"#vbsp-gga_timeout_s").inputValue(),"60");
     await ctrl(page,"#vbsp-mode").selectOption("cluster");
@@ -713,6 +775,7 @@ async function verifierConflit(browser,theme) {
 }
 
 async function verifierAvertissement(browser) {
+  await verifierRetrait(browser,"neuf");
   for (const theme of ["light","dark"]) await verifierConflit(browser,theme);
   const sombre = await connexion(browser,"admin","dark");
   try {
@@ -728,12 +791,27 @@ async function verifierAvertissement(browser) {
   await capture(page,"budget","light");
   const messages = [];
   page.on("dialog", async d => {messages.push(d.message()); await d.accept();});
-  const resultat = await enregistrer(page,"#vbsp-toggle");
-  assert.equal(resultat.enabled,true);
-  assert.equal(messages.length,1);
-  assert.match(messages[0],/non validé/i);
-  assert.equal((await requete(page,api+"engines")).control.budget.status,"warning");
+  // Le Hub n'accepte « allumé » que si un moteur publie : on en simule un, à l'arrêt.
+  const publie = () => observations("stopped",0,maintenant()-1);
+  publie();
+  const timer = setInterval(publie,700);
+  let resultat;
+  try {
+    resultat = await enregistrer(page,"#vbsp-toggle");
+    assert.equal(resultat.enabled,true);
+    assert.equal(messages.length,1);
+    assert.match(messages[0],/non validé/i);
+    assert.equal((await requete(page,api+"engines")).control.budget.status,"warning");
+  } finally { clearInterval(timer); }
   log("80 % de mémoire, avertissement sans blocage ni demande de dérogation");
+  // Le moteur se tait : la demande « allumé » reste dans le fichier, mais n'a plus aucun effet.
+  await page.waitForTimeout(4500);
+  await refusSansMoteur(page,{...resultat,enabled:false});
+  await verifierRetrait(browser,"ancienne-demande");
+  const eteint = await requete(page,vp+"settings","PUT",{...resultat,enabled:false});
+  assert.equal(eteint.enabled,false);
+  assert.equal(eteint.revision,resultat.revision+1);
+  log("ancienne demande « allumé » sans effet, puis effacée");
 }
 
 async function confirmer(page,accepter) {

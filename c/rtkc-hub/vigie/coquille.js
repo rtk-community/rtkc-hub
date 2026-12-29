@@ -300,7 +300,7 @@ var Vigie = (function () {
       var vbs = [["vbs.html#couverture", fr ? "Couverture VBS" : "VBS coverage"],
         ["vbs.html#zones", fr ? "Taille et forme des tuiles VBS" : "VBS tile size and shape"],
         ["vbs.html#decision", fr ? "Décision VBS" : "VBS decision"]];
-      if (equipe) {
+      if (equipe && typeof VigieMenus !== "undefined" && VigieMenus.vbsPlus) {
         vbs.push(["vbs-plus.html#vbsp-status", fr ? "État VBS+" : "VBS+ status"],
           ["vbs-plus.html#vbsp-map", fr ? "Carte VBS+" : "VBS+ map"],
           ["vbs-plus.html#vbsp-events", fr ? "Journal VBS+" : "VBS+ log"],

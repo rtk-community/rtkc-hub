@@ -1,6 +1,8 @@
-# VBS+ dans Vigie
+# VBS+ dans Vigie (à l’étude, non disponible)
 
-**Réseau › NEAR et VBS › VBS+** distingue ce que le Hub observe de ce qu’un exploitant demande. La page affiche les observations disponibles dans des fichiers locaux. Les réglages sont des demandes enregistrées et journalisées par le Hub. Ce module ne fournit aucun lanceur de VBS+, aucun producteur de télémétrie et aucune modification de Compose. Le raccordement au service et les droits des volumes relèvent d’une intégration distincte.
+VBS+ est éteint et ne peut pas être allumé : aucun programme n’est livré, et aucun essai n’a montré de gain face à NEAR ou à un VRS. Vigie ne le montre plus ; l’adresse `vbs-plus.html` le dit et mène au VBS. Ce document décrit le tableau de bord gardé en réserve pour plus tard. Une seule ligne le remet : `VBS_PLUS` dans `c/rtkc-hub/vigie/menus-ajoutes.js`. Le Hub continue de refuser l’activation tant que `state.json` n’est pas publié et frais.
+
+Le tableau de bord distingue ce que le Hub observe de ce qu’un exploitant demande. La page affiche les observations disponibles dans des fichiers locaux. Les réglages sont des demandes enregistrées et journalisées par le Hub. Ce module ne fournit aucun lanceur de VBS+, aucun producteur de télémétrie et aucune modification de Compose. Le raccordement au service et les droits des volumes relèvent d’une intégration distincte.
 
 ## Lire la page
 

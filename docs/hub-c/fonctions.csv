@@ -32,7 +32,6 @@ H030;Système;Données;systeme-donnees.html;Système › Données;2;2;Selon les 
 H031;Bases;Accès des Stations;acces-stations.html;Bases › Accès des Stations;2;2;Selon les droits du compte
 H032;Rovers;Comptes NTRIP;rovers-comptes.html;Rovers › Comptes NTRIP;2;2;Selon les droits du compte
 H033;Réseau;Moteurs de correction;moteurs.html;Réseau › NEAR et VBS;2;2;Selon les droits du compte
-H034;Réseau;VBS+;vbs-plus.html;Réseau › NEAR et VBS › VBS+;3;2;Opérateur ou administrateur
 H035;Système;DNS dynamique;dns-repartition.html;Système › DNS dynamique;2;2;Selon les droits du compte
 H036;Compte;Mon compte;compte.html;Compte › Mon compte;2;2;Selon les droits du compte
 H037;Réseau;Ginan;ginan.html;Réseau › SSR et PPP › Ginan;3;2;Selon les droits du compte
@@ -58,10 +57,6 @@ H057;SSR et PPP;Sources SSR;ssr.html#ssr-detail;Réseau › SSR et PPP;2;2;Formu
 H058;SSR et PPP;Ajouter une source SSR;ssr.html#ssr-form;Réseau › SSR et PPP;2;2;Formulaire réservé aux opérateurs et administrateurs
 H059;Réseau;Couverture VBS;vbs.html#couverture;Réseau › NEAR et VBS › VBS;3;2;VBS actif, aucune activation automatique
 H060;Réseau;Décision VBS;vbs.html#decision;Réseau › NEAR et VBS › VBS;3;2;VBS actif, aucune activation automatique
-H061;Réseau;Carte VBS+;vbs-plus.html#vbsp-map;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
-H062;Réseau;Journal VBS+;vbs-plus.html#vbsp-events;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
-H063;Réseau;Réglages VBS+;vbs-plus.html#vbsp-settings;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
-H064;Réseau;État VBS+;vbs-plus.html#vbsp-status;Réseau › NEAR et VBS › VBS+;3;2;Capacité proposée par le moteur, opérateur ou administrateur
 H065;Réseau;Règles RTCM en JSON;transformations.html#tr-json;Réseau › Caster › Transformations › Règles RTCM en JSON;3;2;Édition réservée aux opérateurs et administrateurs
 H066;Réseau;Nouvelle transformation RTCM;transformations.html#nouvelle;Réseau › Caster › Transformations › Nouvelle transformation RTCM;3;2;Édition réservée aux opérateurs et administrateurs
 H067;Réseau;Taille et forme des tuiles VBS;vbs.html#zones;Réseau › NEAR et VBS › VBS;3;2;VBS actif hors démonstration, modification réservée aux administrateurs

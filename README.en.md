@@ -80,7 +80,7 @@ light theme, on computers and phones. Its menu has seven sections:
 - **Alerts**: what needs your attention, and the thresholds that raise an alert.
 - **Statistics**: traffic and rovers over 24 hours, 7 days or 30 days; detailed histories are off by
   default.
-- **Network**: the path of the corrections, open sessions and the caster. The VBS, VBS+ and SSR and PPP
+- **Network**: the path of the corrections, open sessions and the caster. The VBS page and the SSR and PPP
   (base positions, SSR sources, Ginan) pages are experimental.
 - **System**: the server, updates, accounts and rights, stored data.
 

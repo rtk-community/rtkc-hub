@@ -160,7 +160,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   assert.equal(await bouton.count(), 1, 'bouton Index');
   const nb = lectures.length;
   await index();
-  const attendues = await page.evaluate(() => VIGIE_PAGES.filter(x => !['connexion.html', 'invitation.html', 'base.html'].includes(x)));
+  const attendues = await page.evaluate(() => VIGIE_PAGES.filter(x => !['connexion.html', 'invitation.html', 'base.html', 'vbs-plus.html'].includes(x)));
   const pages = await menu.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
   for (const nom of attendues) {
     if (nom === 'ressources.html') {
@@ -169,8 +169,12 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     } else assert(pages.includes(nom), nom);
   }
   for (const href of ['positions.html#ppp-bases', 'positions.html#ppp-voisines', 'ssr.html#ssr-combinaison',
-    'vbs.html#couverture', 'vbs.html#zones', 'vbs.html#decision', 'vbs-plus.html#vbsp-events', 'ssr.html#ssr-form',
+    'vbs.html#couverture', 'vbs.html#zones', 'vbs.html#decision', 'ssr.html#ssr-form',
     'transformations.html#tr-json', 'caster.html#sourcetable']) assert(pages.includes(href), href);
+  // VBS+ est à l'étude : sorti de l'Index (il y avait cinq entrées), même en le cherchant.
+  assert.equal(pages.filter(x => x.startsWith('vbs-plus')).length, 0, 'Index : aucune entrée VBS+');
+  await chercher.fill('vbs+');
+  assert.equal(await menu.locator('a:visible').count(), 0, 'recherche « vbs+ » : rien');
   assert.equal(new Set(pages).size, pages.length, 'aucune destination répétée');
   await chercher.fill('reseau rtcM');
   assert(await lien('transformations.html').isVisible());
@@ -243,7 +247,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     api['/api/v1/me'].role = role;
     await ouvrir('bases.html');
     await index();
-    assert.equal(await lien('vbs-plus.html').count(), Number(role === 'operator'));
+    assert.equal(await lien('vbs-plus.html').count(), 0);
     assert.equal(await lien('rovers-comptes.html#nouveau').count(), 0);
     assert.equal(await lien('bases.html#relier').count(), Number(role === 'operator'));
     assert.equal(await lien('ssr.html#ssr-form').count(), Number(role === 'operator'));

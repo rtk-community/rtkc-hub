@@ -60,7 +60,7 @@
     var liens = {near:T("Régler NEAR","Set up NEAR"), dir:T("Voir les bases","See the bases"), vbs:T("Régler le VBS","Set up VBS"),
       vbsp:T("Régler VBS+","Set up VBS+"), tr:T("Voir les règles","See the rules"), ssr:T("Ouvrir SSR et PPP","Open SSR and PPP")};
     var equipe = VigieMenus.equipe();
-    function visible(k) { return Object.hasOwn(pages,k) && (equipe || k !== "vbsp"); }
+    function visible(k) { return Object.hasOwn(pages,k) && (k !== "vbsp" || (equipe && VigieMenus.vbsPlus)); }
     var lignes = d.lines.filter(function (l) { return l && visible(l.kind); });
     var muet = !["ok","absent"].includes(d.observed.state);
     function statut(l) {
