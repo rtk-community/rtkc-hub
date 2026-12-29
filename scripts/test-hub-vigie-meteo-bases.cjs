@@ -25,6 +25,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const attribution = require('./vigie-attribution-meteo.cjs');
+const { URL_HUB, mention } = require('./vigie-meteo-inclus.cjs');
 
 const args = {}, libres = [];
 for (let i = 2; i < process.argv.length; i++) { if (process.argv[i].startsWith('--')) args[process.argv[i].slice(2)] = process.argv[++i]; else libres.push(process.argv[i]); }
@@ -58,18 +59,18 @@ function hub(o) {
     if (p === '/api/v1/branding') return { json: { tagline: '' } };
     if (p === '/api/v1/demo/settings') return { json: { enabled: false, active: false } };
     if (p === '/api/v1/overview') return { json: { bases: {}, alerts_open: {}, alerts_unacked: {} } };
-    if (p === SRC) return { json: { enabled: h.allume, active_modules: h.allume ? [h.module] : [], grid_deg: 0.1, refresh_s: 3600, max_age_s: 10800, retention_days: 30, setting_unreadable: false,
-      modules: [{ id: 'open-meteo', name: 'Open-Meteo', active: h.allume, settings: { url: h.url, rate_per_min: 1, daily_quota: h.quota } }] } };
-    if (p === ETAT) return { json: { enabled: h.allume, modules: [{ id: 'open-meteo', state: h.allume ? h.etat : 'eteint', calls_today: 0, daily_quota: h.quota, last_data_age_s: null }] } };
+    if (p === SRC) return { json: { enabled: h.allume, local: !!h.local, consent_required: !h.local, active_modules: h.allume ? [h.module] : [], grid_deg: 0.1, refresh_s: 3600, max_age_s: 10800, retention_days: 30, setting_unreadable: false,
+      modules: [{ id: 'open-meteo', name: 'Open-Meteo', active: h.allume, included_server: !!h.local, settings: { url: h.url, rate_per_min: 1, daily_quota: h.quota } }] } };
+    if (p === ETAT) return { json: { enabled: h.allume, local: !!h.local, consent_required: !h.local, modules: [{ id: 'open-meteo', state: h.allume ? h.etat : 'eteint', calls_today: 0, daily_quota: h.quota, last_data_age_s: null }] } };
     if (p === '/api/v1/bases-settings') return { json: { journal: false, notify_owner: false, setting_unreadable: false } };
     if (p === B && h.route) {
       const q = url.searchParams, limite = Number(q.get('limit') || 500), apres = q.get('after') || '';
       const vues = h.bases.filter((b) => q.get('without_consent') !== 'true' || !b.consent);
       const reste = vues.filter((b) => b.mountpoint > apres), page = reste.slice(0, limite);
-      const accords = h.bases.filter((b) => b.consent), max = Math.floor(h.quota * 0.9 * 10800 / 86400);
-      return { json: { enabled: true, module: 'open-meteo', grid_deg: 0.1, counts: { local: h.bases.length, remote: h.distantes, consent: accords.length, covered: accords.filter((b) => b.has_position).length,
+      const accords = h.bases.filter((b) => b.consent || h.local), max = Math.floor(h.quota * 0.9 * 10800 / 86400);
+      return { json: { enabled: true, local: !!h.local, consent_required: !h.local, module: 'open-meteo', grid_deg: 0.1, counts: { local: h.bases.length, remote: h.distantes, consent: h.bases.filter((b) => b.consent).length, covered: accords.filter((b) => b.has_position).length,
         no_owner: h.bases.filter((b) => !b.has_owner).length, cells: h.cases, cells_served: Math.min(h.cases, max) }, calls_per_day_needed: h.cases * 8, daily_quota: h.quota, cells_max: max, cadence_s: 10800,
-      bases: page, total: vues.length, next: reste.length > limite ? page[page.length - 1].mountpoint : null, reminder: h.rappel, attribution: null } };
+      bases: page, total: vues.length, next: reste.length > limite ? page[page.length - 1].mountpoint : null, reminder: h.rappel, attribution: mention(h.url) } };
     }
     return { status: 404, json: { error: 'route inconnue', code: 'not_found' } };
   };
@@ -267,9 +268,38 @@ async function fauxHub() {
       await s.fermer();
     }
 
+    // ---- 6 ter. serveur météo inclus dans le hub : aucun accord, aucun rappel, aucun budget ; toute base positionnée est couverte
+    for (const [langue, mots] of [['fr', ['5 bases couvertes sur 7', 'Aucun accord n’est demandé : aucune position n’est envoyée.', 'Aucune valeur encore : elle est lue à l’ouverture de la fiche de la base.', 'La base n’a pas de position enregistrée.']],
+      ['en', ['5 bases covered out of 7', 'No consent is asked: no position is sent.', 'No value yet: it is read when the base’s page is opened.', 'The base has no recorded position.']]]) {
+      for (const largeur of [1440, 390]) {
+        const h = hub({ url: URL_HUB, local: true, etat: 'ok', rappel: null });
+        h.bases.forEach((b) => { if (b.mountpoint === 'FFFF') b.has_position = false; });
+        const s = await ouvrir(h, { langue, largeur }), quoi = 'serveur inclus, ' + langue + ', ' + largeur + ' px';
+        await s.panneau.waitFor();
+        const t = await plat(s.panneau);
+        for (const m of mots) ok(t.includes(m), quoi + ' : « ' + m + ' »');
+        ok(!/propriétaire|sans accord|Budget|quota|appels|owner|without consent|calls/.test(t), quoi + ' : ni propriétaire, ni base « sans accord », ni budget');
+        eq(await s.panneau.locator('button').count(), 0, quoi + ' : aucun bouton (rien à demander, rien à prévenir)');
+        eq(await s.noms(), ['AAAA', 'BBBB', 'CCCC', 'DDDD', 'EEEE', 'FFFF', 'GGGG'], quoi + ' : toutes les bases locales, avec ou sans propriétaire');
+        if (largeur === 1440) eq(await s.panneau.locator('th').count(), 4, quoi + ' : pas de colonne « Accord »');
+        await attribution.presente(s.panneau, quoi, null, true);
+        ok(!/sans accord|without consent/.test(await plat(s.bandeau)), quoi + ' : le bandeau ne parle pas de bases sans accord');
+        ok(await deborde(s) <= 0, quoi + ' : la page ne déborde pas');
+        eq(h.ecritures.filter((e) => !/\/essai$/.test(e.chemin)), [], quoi + ' : aucune écriture');
+        await s.fermer();
+      }
+    }
+    {
+      const h = hub({ url: URL_HUB, local: true, etat: 'ok', rappel: null });
+      h.bases.forEach((b) => { b.has_position = false; b.latest = null; b.stale_age_s = null; });
+      const s = await ouvrir(h);
+      ok((await plat(s.panneau)).includes('Aucune base n’est encore couverte : aucune n’a de position enregistrée. La météo viendra d’elle-même avec la position.'), 'serveur inclus, aucune position : la page dit pourquoi et ce qui va se passer');
+      await s.fermer();
+    }
+
     // ---- 6 bis. Système › Données : ce que permet aussi « Prévenir le propriétaire »
-    for (const [langue, mots] of [['fr', ['Prévenir le propriétaire', 'à la main ou sur alerte', 'Permet aussi le rappel d’accord pour la météo', 'au plus un tous les 7 jours']],
-      ['en', ['Notify the owner', 'by hand or on an alert', 'Also allows the weather consent reminder', 'at most one every 7 days']]]) {
+    for (const [langue, mots] of [['fr', ['Prévenir le propriétaire', 'à la main ou sur alerte', 'Avec un service météo extérieur, permet aussi le rappel d’accord', 'au plus un tous les 7 jours']],
+      ['en', ['Notify the owner', 'by hand or on an alert', 'With an outside weather service, also allows the consent reminder', 'at most one every 7 days']]]) {
       const s = await ouvrir(hub(), { langue });
       await s.page.goto(srv.url + '/vigie/systeme-donnees.html');
       await s.bloc.getByText(mots[0], { exact: true }).first().waitFor();

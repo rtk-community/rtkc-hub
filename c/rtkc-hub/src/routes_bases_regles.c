@@ -226,7 +226,7 @@ static json_t *changement(const PGresult *r, int i)
 
 static bool lire_historique(mh_db *db, json_t *doc, bool initial, const mh_br_page *p, int limite)
 {
-	char nb[8];
+	char nb[16];
 	snprintf(nb, sizeof nb, "%d", limite + 1);
 	const char *v[] = {p ? p->us : nullptr, p ? p->seq : nullptr, p ? p->mp : nullptr, nb};
 	PGresult *r = mh_q(db,

@@ -58,6 +58,15 @@ static void on_done(struct evhttp_request *req, void *arg)
 	event_base_loopexit(a->base, nullptr);
 }
 
+/* Tampon de sortie de la connexion : `arg` (bool) devient vrai dès qu'un octet de la demande est écrit. La
+ * demande n'y entre qu'une fois la connexion (et TLS) établie. */
+static void on_sortie(struct evbuffer *b, const struct evbuffer_cb_info *i, void *arg)
+{
+	(void)b;
+	if (i->n_deleted > 0)
+		*(bool *)arg = true;
+}
+
 /* En-têtes supplémentaires (paires nom, valeur) : 0, ou -1. */
 static int add_headers(struct evkeyvalq *h, const char *const *hdrs, size_t nh)
 {
@@ -90,17 +99,17 @@ bool mh_ip_publique(const unsigned char *a, size_t len)
 	return !mh_is_private_ip(a, 16) && a[0] != 0xff;
 }
 
-/* Résout `host` et rend dans `ip` la première adresse, à condition que TOUTES soient publiques :
+/* Résout `host` et rend dans `ip` la première adresse, à condition que `filtre` les accepte TOUTES :
  * la connexion se fait ensuite vers cette adresse contrôlée, pas vers une nouvelle résolution du
  * nom (un nom qui change de réponse entre le contrôle et la connexion ne passe pas). */
-static bool resoudre_public(const char *host, int port, char *ip, size_t il)
+static mh_http_issue resoudre_filtre(const mh_http_demande *d, const char *host, int port, char *ip, size_t il)
 {
 	struct addrinfo hints = {0}, *res = nullptr;
 	hints.ai_socktype = SOCK_STREAM;
 	char ps[8];
 	snprintf(ps, sizeof ps, "%d", port);
 	if (getaddrinfo(host, ps, &hints, &res) != 0 || !res)
-		return false;
+		return MH_HTTP_NOM_INCONNU;
 	bool ok = true, pris = false;
 	for (struct addrinfo *p = res; p && ok; p = p->ai_next) {
 		const void *src;
@@ -114,16 +123,19 @@ static bool resoudre_public(const char *host, int port, char *ip, size_t il)
 		} else {
 			continue;
 		}
-		ok = mh_ip_publique(src, len);
+		ok = d->filtre(src, len, d->arg);
 		if (ok && !pris)
 			pris = inet_ntop(p->ai_family, src, ip, (socklen_t)il) != nullptr;
 	}
 	freeaddrinfo(res);
-	return ok && pris;
+	return !ok ? MH_HTTP_IP_REFUSEE : pris ? MH_HTTP_REPONSE : MH_HTTP_NOM_INCONNU;
 }
 
-static int post_vers(const char *url, bool public_seul, const char *const *hdrs, size_t nh, const char *body, size_t n,
-		     int timeout_s, size_t max_body, int *status, mh_buf *resp);
+static bool filtre_public(const unsigned char *ip, size_t len, void *arg)
+{
+	(void)arg;
+	return mh_ip_publique(ip, len);
+}
 
 int mh_http_post_json(const char *url, const char *body, size_t n, int *status)
 {
@@ -132,26 +144,30 @@ int mh_http_post_json(const char *url, const char *body, size_t n, int *status)
 
 int mh_http_post_json_public(const char *url, const char *body, size_t n, int *status)
 {
-	return post_vers(url, true, nullptr, 0, body, n, HTTP_TIMEOUT_S, 1 << 20, status, nullptr);
+	mh_http_demande d = {.url = url, .filtre = filtre_public, .body = body, .n = n, .timeout_s = HTTP_TIMEOUT_S,
+			     .max_body = 1 << 20};
+	return mh_http_demander(&d, status, nullptr) == MH_HTTP_REPONSE ? 0 : -1;
 }
 
 int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char *body, size_t n, int timeout_s,
 		 size_t max_body, int *status, mh_buf *resp)
 {
-	return post_vers(url, false, hdrs, nh, body, n, timeout_s, max_body, status, resp);
+	mh_http_demande d = {.url = url, .hdrs = hdrs, .nh = nh, .body = body, .n = n, .timeout_s = timeout_s,
+			     .max_body = max_body};
+	return mh_http_demander(&d, status, resp) == MH_HTTP_REPONSE ? 0 : -1;
 }
 
-static int post_vers(const char *url, bool public_seul, const char *const *hdrs, size_t nh, const char *body, size_t n,
-		     int timeout_s, size_t max_body, int *status, mh_buf *resp)
+mh_http_issue mh_http_demander(const mh_http_demande *d, int *status, mh_buf *resp)
 {
 	*status = 0;
-	int rc = -1;
-	struct evhttp_uri *u = evhttp_uri_parse_with_flags(url, 0);
+	mh_http_issue rc = MH_HTTP_PANNE;
+	int timeout_s = d->timeout_s;
+	struct evhttp_uri *u = evhttp_uri_parse_with_flags(d->url, 0);
 	struct event_base *base = nullptr;
 	struct evhttp_connection *cn = nullptr;
 	SSL_CTX *ctx = nullptr;
 	if (!u)
-		return -1;
+		return MH_HTTP_PANNE;
 	const char *scheme = evhttp_uri_get_scheme(u), *host = evhttp_uri_get_host(u);
 	bool tls = scheme && !strcmp(scheme, "https");
 	if (!scheme || (!tls && strcmp(scheme, "http") != 0) || !host || !*host)
@@ -161,13 +177,16 @@ static int post_vers(const char *url, bool public_seul, const char *const *hdrs,
 		port = tls ? 443 : 80;
 	if (port == 0 || port > 65535)
 		goto out;
-	/* Adresse saisie par un utilisateur : jamais vers la machine, le réseau interne ou une
-	 * adresse non routable. `cible` est l'adresse contrôlée ; le nom reste pour Host et TLS. */
+	/* Adresse saisie par un utilisateur : `cible` est l'adresse contrôlée ; le nom reste pour Host
+	 * et TLS. */
 	char ip[INET6_ADDRSTRLEN];
 	const char *cible = host;
-	if (public_seul) {
-		if (!resoudre_public(host, port, ip, sizeof ip))
+	if (d->filtre) {
+		mh_http_issue i = resoudre_filtre(d, host, port, ip, sizeof ip);
+		if (i != MH_HTTP_REPONSE) {
+			rc = i;
 			goto out;
+		}
 		cible = ip;
 	}
 	base = event_base_new();
@@ -207,9 +226,12 @@ static int post_vers(const char *url, bool public_seul, const char *const *hdrs,
 		goto out;
 	evhttp_connection_set_timeout(cn, timeout_s);
 	evhttp_connection_set_retries(cn, 0);
-	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)max_body);
+	evhttp_connection_set_max_body_size(cn, (ev_ssize_t)d->max_body);
 	evhttp_connection_set_max_headers_size(cn, (ev_ssize_t)MH_HTTPC_MAX_HEAD);
 	answer a = {0, base, resp};
+	bool partie = false;
+	if (!evbuffer_add_cb(bufferevent_get_output(evhttp_connection_get_bufferevent(cn)), on_sortie, &partie))
+		goto out;
 	struct evhttp_request *req = evhttp_request_new(on_done, &a);
 	if (!req)
 		goto out;
@@ -231,13 +253,14 @@ static int post_vers(const char *url, bool public_seul, const char *const *hdrs,
 	}
 	mh_buf_putc(&uri, 0);
 	if (mh_buf_failed(&uri) || evhttp_add_header(h, "Host", hostport) ||
-	    evhttp_add_header(h, "Content-Type", "application/json") || evhttp_add_header(h, "Accept", "*/*") ||
-	    add_headers(h, hdrs, nh) || evbuffer_add(evhttp_request_get_output_buffer(req), body, n)) {
+	    (!d->get && evhttp_add_header(h, "Content-Type", "application/json")) ||
+	    evhttp_add_header(h, "Accept", "*/*") || add_headers(h, d->hdrs, d->nh) ||
+	    (!d->get && evbuffer_add(evhttp_request_get_output_buffer(req), d->body, d->n))) {
 		mh_buf_free(&uri);
 		evhttp_request_free(req);
 		goto out;
 	}
-	int mk = evhttp_make_request(cn, req, EVHTTP_REQ_POST, uri.data);
+	int mk = evhttp_make_request(cn, req, d->get ? EVHTTP_REQ_GET : EVHTTP_REQ_POST, uri.data);
 	mh_buf_free(&uri);
 	if (mk != 0)
 		goto out; /* req libérée par libevent */
@@ -246,10 +269,12 @@ static int post_vers(const char *url, bool public_seul, const char *const *hdrs,
 	struct timeval total = {2 * (timeout_s > 0 ? timeout_s : HTTP_TIMEOUT_S), 0};
 	event_base_loopexit(base, &total);
 	event_base_dispatch(base);
-	if (a.status <= 0)
+	if (a.status <= 0) {
+		rc = partie ? MH_HTTP_SANS_REPONSE : MH_HTTP_PANNE;
 		goto out;
+	}
 	*status = a.status;
-	rc = 0;
+	rc = MH_HTTP_REPONSE;
 out:
 	if (cn)
 		evhttp_connection_free(cn);

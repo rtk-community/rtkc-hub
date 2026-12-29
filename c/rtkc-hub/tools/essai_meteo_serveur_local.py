@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Essai du module Open-Meteo du hub C contre un VRAI serveur Open-Meteo installé à côté du hub
-(option « serveur météo local », docs/exploitation/meteo-serveur-local.md). Propre au hub C.
+(serveur météo inclus, docs/exploitation/meteo-serveur-local.md). Propre au hub C.
 
-À lancer À LA MAIN seulement : il faut un serveur Open-Meteo déjà installé, avec ses données
-synchronisées (au moins un modèle, les variables pressure_msl, temperature_2m,
-relative_humidity_2m, la zone des positions essayées ci-dessous). Il ne fait partie ni de
+À lancer À LA MAIN seulement : il faut un vrai serveur Open-Meteo réglé comme dans docker-compose.yml
+(REMOTE_DATA_DIRECTORY : lecture à la demande, rien à télécharger d'avance) et internet. Il ne fait partie ni de
 `make check` ni de la CI (l'essai rejouable sans réseau est dans tests/test_meteo_sources.c, sur
 des réponses enregistrées de ce serveur : tests/donnees/openmeteo_local_*.json).
 
@@ -16,24 +15,23 @@ serveur (pour la comparer à ce que le hub range) et sait ralentir la réponse. 
 service public d'Open-Meteo.
 
 Combinaisons essayées :
-  1. option éteinte (réglage par défaut, puis module choisi mais interrupteur éteint, puis allumé
-     sans accord de base) : le hub n'appelle rien (0 requête au relais) ;
+  1. hub neuf : éteint, le hub n'appelle rien (0 requête au relais) ; allumé d'un geste, sans adresse ni accord, le
+     serveur inclus répond ; puis interrupteur éteint, ou adresse extérieure allumée sans accord de base : rien ;
   2. hub réglé sur le serveur local (modèle donné par --modele) : le hub lit, analyse et range ;
      valeurs comparées à la réponse brute (dernière heure passée), altitude de référence ;
   3. serveur local arrêté (port fermé ; et vrai arrêt si --arret/--relance sont donnés) : le hub
      répond vite, rien de rangé, panne comptée, attente annoncée ; reprise une fois revenu ;
   4. serveur lent (relais retardé au-delà du délai réglé) : abandon au délai, rien de rangé ;
-  5. modèle inconnu, modèle non synchronisé, variable inconnue, position hors de la grille du
-     modèle (erreur 400 du serveur) : « réponse rejetée par la source » (aucune valeur, compteur à
-     part, aucune attente de panne, texte du serveur non recopié) ; position
-     dans la grille mais hors de la zone synchronisée et « best_match » sans données (valeurs
-     nulles) : « pas de donnée » ; une variable absente de l'adresse : la grandeur reste vide ;
+  5. modèle inconnu, variable inconnue, position hors de la grille d'un modèle régional (erreur 400 du
+     serveur) : « réponse rejetée par la source » (aucune valeur, compteur à part, aucune attente de
+     panne, texte du serveur non recopié) ; positions quelconques dans le monde (aucune zone à régler) :
+     valeurs lues ; une variable absente de l'adresse : la grandeur reste vide ;
   6. lecture de l'exécution du modèle (réglage « local_run_check ») : meta.json lu sur le même hôte,
      heures identiques au fichier brut, seuil automatique, alerte avec un seuil court, serveur injoignable.
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_serveur_local.py --c build/mh-backoffice-san \
       --om http://127.0.0.1:8080 [--modele ecmwf_ifs025] [--lat 48.85 --lon 2.35]
-      [--lat-hors LAT --lon-hors LON] [--lat-zone 40.40 --lon-zone -3.70]
+      [--lat-hors LAT --lon-hors LON]
       [--arret 'commande qui arrête le serveur' --relance 'commande qui le relance']
 """
 import argparse
@@ -191,9 +189,10 @@ def derniere_heure_passee(corps, maintenant):
 def essais(args, st, racine):
     port = banc.port_libre()
     env = banc.env_hub(st, 'essai', port, racine)
-    hub = banc.Hub('c-meteo-local', Path(args.c).resolve(), env, port, racine)
     rel = Relais(args.om)
     rel.demarrer()
+    env['MH_ESSAI_METEO_LOCAL'] = f'127.0.0.1:{rel.port}'   # à la place de « open-meteo:8080 »
+    hub = banc.Hub('c-meteo-local', Path(args.c).resolve(), env, port, racine)
     pg = st['pg_port']
     R = '/api/v1/meteo/sources/settings'
     S = '/api/v1/meteo/sources/status'
@@ -237,11 +236,20 @@ def essais(args, st, racine):
             s, v = appel(port, 'POST', E, admin, corps)
             return s, v, _duree[0]
 
-        print('1. Option éteinte : le hub n\'appelle rien')
+        print('1. Éteint, le hub n\'appelle rien ; allumé d\'un geste, le serveur inclus répond')
         s, v, _ = base()
         verifier('réglage par défaut : éteint, rien montré, 0 requête', s == 200 and v['enabled'] is False
                  and v['latest'] is None and len(rel.requetes) == 0, message(v))
-        s, v = regler({'active_modules': ['open-meteo'], 'modules': module(url_rel)})
+        regler({'enabled': True, 'active_modules': ['open-meteo']})
+        s, v, d = base()
+        verifier('allumé d\'un geste, sans adresse ni accord : valeurs du serveur inclus montrées', s == 200 and v['enabled'] is True
+                 and v['local'] is True and v['consent'] is False and v['latest'] is not None
+                 and v['latest']['p_hpa'] is not None and v['latest']['t_c'] is not None and v['latest']['rh_pct'] is not None
+                 and len(rel.requetes) == 1 and 'models=ecmwf_ifs025' in rel.requetes[0][0], message(v))
+        noter('serveur inclus : durée de la première réponse (s)', f'{d:.3f}')
+        remise()
+        rel.requetes.clear()
+        s, v = regler({'enabled': False, 'active_modules': ['open-meteo'], 'modules': module(url_rel)})
         verifier('module choisi, adresse du serveur local, interrupteur général éteint', s == 200
                  and v['enabled'] is False and v['active_modules'] == ['open-meteo'], f'{s} {message(v)}')
         appel(port, 'PUT', '/api/v1/bases/ML01/meteo/accord', proprio, {'enabled': True})
@@ -287,11 +295,11 @@ def essais(args, st, racine):
         noter('état du module : âge de la dernière donnée reçue (s)', om['last_data_age_s'])
         verifier('état : âge de la dernière donnée affiché', om['state'] == 'ok' and om['last_data_age_s'] is not None
                  and om['last_data_age_s'] >= 0, message(om))
-        # données du serveur figées (synchronisation arrêtée) : une valeur plus vieille que l'âge maximal
+        # données du serveur figées (source de données arrêtée) : une valeur plus vieille que l'âge maximal
         # n'est plus montrée comme la dernière, le motif est donné
         psql(pg, "UPDATE meteo_obs SET t_valid = t_valid - interval '5 hours'")
         s, v, _ = base()
-        verifier('valeur de plus de 3 h (synchronisation arrêtée) : rien de « dernier », motif « plus vieille »',
+        verifier('valeur de plus de 3 h (source de données arrêtée) : rien de « dernier », motif « plus vieille »',
                  s == 200 and v['latest'] is None and 'plus vieille' in (v['reason'] or ''), message(v))
         noter('valeur vieillie de 5 h : motif affiché', v['reason'])
         psql(pg, "UPDATE meteo_obs SET t_valid = t_valid + interval '5 hours'")
@@ -378,14 +386,10 @@ def essais(args, st, racine):
         # aucune valeur, compteur à part, aucune attente de panne, texte du serveur jamais recopié.
         REJ = 'rejet_source'
         cas = [('modèle inconnu (models=inconnu_xyz)', gabarit(hp_rel, 'inconnu_xyz'), None, 400, REJ, 'rejets_source'),
-               ('modèle connu mais non synchronisé (icon_d2)', gabarit(hp_rel, 'icon_d2'), None, 400, REJ, 'rejets_source'),
+               ('position hors de la grille d\'un modèle régional (icon_d2, au Cap)', gabarit(hp_rel, 'icon_d2'), (-33.90, 18.40), 400, REJ, 'rejets_source'),
                ('variable inconnue (hourly=…,pression_inconnue)', gabarit(hp_rel, args.modele, VARS + ',pression_inconnue'),
                 None, 400, REJ, 'rejets_source'),
-               ('position hors de la grille du modèle', url_rel, (args.lat_hors, args.lon_hors), 400, REJ, 'rejets_source'),
-               ('best_match (aucun modèle donné) sans les données de ses modèles', gabarit(hp_rel, ''), None, 200,
-                'sans_donnee', 'sans_donnee'),
-               ('position dans la grille mais hors de la zone synchronisée', url_rel, (args.lat_zone, args.lon_zone), 200,
-                'sans_donnee', 'sans_donnee')]
+               ('position hors de la grille du modèle', url_rel, (args.lat_hors, args.lon_hors), 400, REJ, 'rejets_source')]
         for quoi, url, pos, statut, resultat, compteur in cas:
             if pos and any(math.isnan(x) for x in pos):
                 print(f'  (sauté : {quoi}, position non donnée)')
@@ -404,6 +408,16 @@ def essais(args, st, racine):
                      f'{message(v)} {message(e)}')
             noter(f'{quoi} : statut du serveur, résultat du hub, durée (s)',
                   f'{brut[1]} {v.get("result")} {d:.3f} ; corps {brut[2][:120]!r}')
+        # Aucune zone à régler : des positions quelconques, dans les deux hémisphères et près des bords de la grille.
+        for quoi, la, lo in (('Pacifique, près du changement de date', -17.70, 179.90), ('haute latitude nord', 78.20, 15.60),
+                             ('hémisphère sud', -33.90, 18.40)):
+            remise()
+            regler({'modules': module(url_rel), 'resume_module': 'open-meteo'})
+            s, v, d = essai(la, lo)
+            o = v.get('observation') or {}
+            verifier(f'position quelconque ({quoi}) : valeurs lues, sans zone à régler', s == 200 and v['result'] == 'ok'
+                     and 500 < (o.get('p_hpa') or 0) < 1090 and o.get('t_c') is not None and o.get('rh_pct') is not None, message(v))
+            noter(f'{quoi} : première lecture (s)', f'{d:.3f}')
         remise()
         regler({'modules': module(gabarit(hp_rel, args.modele, 'surface_pressure,temperature_2m')),
                 'resume_module': 'open-meteo'})
@@ -488,9 +502,6 @@ def main():
                     help='position hors de la grille du modèle ; non donnée d\'origine : le modèle d\'origine est '
                          'mondial, il n\'a pas de « hors grille » (cas sauté et dit)')
     ap.add_argument('--lon-hors', type=float, default=math.nan)
-    ap.add_argument('--lat-zone', type=float, default=40.40,
-                    help='position dans la grille du modèle mais hors de la zone synchronisée')
-    ap.add_argument('--lon-zone', type=float, default=-3.70)
     ap.add_argument('--arret', default='', help='commande qui arrête le serveur local (facultatif)')
     ap.add_argument('--relance', default='', help='commande qui le relance (facultatif)')
     args = ap.parse_args()

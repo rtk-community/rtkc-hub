@@ -453,6 +453,8 @@ cmd_comparer() {
 			# Table créée par une migration et encore vide : rien ne peut y être perdu, elle est annoncée.
 			# Une table nouvelle qui contient déjà des lignes reste un écart.
 			if (!((1, t) in ici) && la[2, t] == 0) { print "  table ajoutée  " t " : vide (créée par une migration)"; continue }
+			# Seule exception connue : la migration 0200 pose elle-même la ligne unique des réglages de l'"'"'assistant.
+			if (!((1, t) in ici) && t == "ai_reglages" && la[2, t] == 1 && sch[1] + 0 < 200 && sch[2] + 0 >= 200) { print "  table ajoutée  " t " : 1 ligne de réglages (posée par la migration 0200)"; continue }
 			if (!((1, t) in ici)) { ecart(t, "table nouvelle (" la[2, t] " lignes)"); continue }
 			if (!((2, t) in ici)) { ecart(t, "table disparue (" la[1, t] " lignes avant)"); continue }
 			lignes += la[1, t]

@@ -1547,10 +1547,16 @@ static void verifier_attente(mh_app *app, void *arg)
 	atomic_flag_clear(&attente_occupee);
 }
 
+/* Aperçus de l'assistant IA (ai_apercus.h) : absents des essais qui n'ont pas ses routes. */
+void mh_ai_apercus_balayer(double maintenant) __attribute__((weak));
+void mh_ai_apercus_effacer(void) __attribute__((weak));
+
 static void tour_attente(evutil_socket_t fd, short ev, void *arg)
 {
 	(void)fd;
 	(void)ev;
+	if (mh_ai_apercus_balayer)
+		mh_ai_apercus_balayer(mh_now_s());
 	if (!atomic_flag_test_and_set(&attente_occupee) && mh_fond_lancer(arg, verifier_attente, nullptr, nullptr))
 		atomic_flag_clear(&attente_occupee);
 }
@@ -1613,6 +1619,8 @@ out:
 	for (unsigned i = 0; i < s.nthreads; i++)
 		pthread_join(s.threads[i], nullptr);
 	free(s.threads);
+	if (mh_ai_apercus_effacer)
+		mh_ai_apercus_effacer();
 	while (s.conns) {
 		s.conns->busy = false;
 		conn_free(s.conns);

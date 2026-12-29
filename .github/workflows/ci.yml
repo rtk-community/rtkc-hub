@@ -70,6 +70,7 @@ jobs:
       # Migrations du hub déjà dans main : jamais modifiées (une base en service garde leur empreinte
       # et le hub refuserait de démarrer) ; un changement de schéma passe par une nouvelle migration.
       - run: git fetch --no-tags --depth=1 origin main && python3 -I scripts/migrations-figees.py FETCH_HEAD
+      - run: python3 -I scripts/essai-migrations-figees.py
       # Numéros des produits (fichiers VERSION, tools/paquet/versions.py) : forme MAJEUR.MINEUR.CORRECTIF,
       # jamais en recul par rapport à main, rubrique du journal pour toute montée ; puis les essais des
       # outils de paquet (relève, journal de publication, entrée du canal, fichier d'empreintes) ;
@@ -143,6 +144,8 @@ jobs:
       # update.sh qui se met à jour lui-même : la suite est faite par la nouvelle version (dépôt jetable,
       # docker et root remplacés par des doublures).
       - run: deploy/test-update-relance.sh
+      # Serveur météo à la première installation : en dernier, et refusé par HUB_METEO=off dès la commande.
+      - run: deploy/test-installation-meteo.sh
       # Installation sur une Debian 13 neuve : refus, reprises et signatures avec des doublures, puis un
       # vrai passage dans un conteneur Debian 13, jusqu'à l'appel de install.sh.
       - run: |

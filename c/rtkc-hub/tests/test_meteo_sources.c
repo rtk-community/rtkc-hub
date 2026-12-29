@@ -260,10 +260,11 @@ static void registre(void)
 		CHECK(!strcmp(r[i]->kind, "obs") || !strcmp(r[i]->kind, "analyse") || !strcmp(r[i]->kind, "prevision"));
 		CHECK(strlen(r[i]->id) <= MH_METEO_ID_MAX);
 	}
-	/* le module Open-Meteo ne porte AUCUNE adresse utilisable : l'aide n'est qu'un texte, jamais un défaut */
+	/* seule adresse d'origine : le serveur inclus dans le hub ; jamais le service en ligne */
 	mh_meteo_reglage g;
 	mh_meteo_reglage_defaut(&g);
-	CHECK(g.m[0].url[0] == 0);
+	CHECK(!strcmp(g.m[0].url, MH_METEO_LOCAL_URL) && !strstr(g.m[0].url, "open-meteo.com"));
+	CHECK(g.m[1].url[0] == 0);
 }
 
 static void reglage(void)
@@ -276,11 +277,11 @@ static void reglage(void)
 	g.age_max_s = 86400;
 	CHECK(mh_meteo_reglage_ok(&g, err, sizeof err));
 	mh_meteo_reglage_defaut(&g);
-	/* tout éteint par défaut, valeurs les plus basses */
-	CHECK(!g.actif && g.module[0] == 0 && g.grille_cd == 10 && g.refresh_s == 3600 && g.age_max_s == 10800 &&
+	/* tout éteint par défaut, valeurs les plus basses ; seule l'adresse du serveur inclus est déjà remplie */
+	CHECK(!g.actif && g.module[0] == 0 && mh_meteo_module_local(&g, 0) && !mh_meteo_source_locale(&g) && g.grille_cd == 10 && g.refresh_s == 3600 && g.age_max_s == 10800 &&
 	      g.conservation_j == 31 && g.delai_s == 20 && g.alerte_pct == 80);
 	for (size_t i = 0; i < MH_METEO_MODULES_MAX; i++)
-		CHECK(g.m[i].url[0] == 0 && g.m[i].cle_fichier[0] == 0 && g.m[i].cle_mode == MH_CLE_AUCUNE &&
+		CHECK((i == 0 || g.m[i].url[0] == 0) && g.m[i].cle_fichier[0] == 0 && g.m[i].cle_mode == MH_CLE_AUCUNE &&
 		      g.m[i].par_min == 1 && g.m[i].quota_jour == 24);
 	CHECK(mh_meteo_reglage_ok(&g, err, sizeof err));
 	mh_meteo_reglage lu;
@@ -383,6 +384,11 @@ static void reglage(void)
 	mh_meteo_reglage_defaut(&g);
 	g.actif = true;
 	snprintf(g.module, sizeof g.module, "open-meteo");
+	g.m[0].url[0] = 0;
+	CHECK(!mh_meteo_reglage_ok(&g, err, sizeof err) && strstr(err, "adresse")); /* allumage refusé sans adresse */
+	mh_meteo_reglage_completer(&g);
+	CHECK(mh_meteo_reglage_ok(&g, err, sizeof err) && mh_meteo_source_locale(&g)); /* complétée : le serveur inclus */
+	snprintf(g.module, sizeof g.module, "meteo-france");
 	CHECK(!mh_meteo_reglage_ok(&g, err, sizeof err) && strstr(err, "adresse")); /* allumage refusé sans adresse */
 	snprintf(g.module, sizeof g.module, "inconnu");
 	g.actif = false;
@@ -1114,6 +1120,147 @@ static void om_local(void)
 		free(r[k]);
 }
 
+/* Réglage gardé, tel que l'écrit la version d'avant le serveur inclus : interrupteur, module, adresse. */
+static bool lire_garde(bool actif, const char *module, const char *url, mh_meteo_reglage *g)
+{
+	mh_meteo_reglage x;
+	mh_meteo_reglage_defaut(&x);
+	x.actif = actif;
+	snprintf(x.module, sizeof x.module, "%s", module);
+	snprintf(x.m[0].url, sizeof x.m[0].url, "%s", url);
+	json_t *j = mh_meteo_reglage_vers_json(&x, nullptr);
+	bool ok = j && mh_meteo_reglage_de_json(j, g);
+	json_decref(j);
+	return ok;
+}
+
+/* Serveur Open-Meteo inclus dans le hub : éteint d'origine ; un réglage gardé éteint le reste à la mise à jour ;
+ * et la seule condition qui dispense de l'accord des propriétaires. */
+static void serveur_inclus(void)
+{
+	static const char en_ligne[] = "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+				       "&hourly=surface_pressure&models=ecmwf_ifs025";
+	mh_meteo_reglage g;
+	char err[200];
+	CHECK(mh_meteo_gabarit_ok(MH_METEO_LOCAL_URL, err, sizeof err) && strstr(MH_METEO_LOCAL_URL, "&elevation=nan"));
+	/* éteint, sans adresse : reste éteint ; seule l'adresse est complétée, prête pour un geste de l'administrateur */
+	CHECK(lire_garde(false, "", "", &g) && !g.actif && g.module[0] == 0 && !strcmp(g.m[0].url, MH_METEO_LOCAL_URL));
+	CHECK(lire_garde(false, "open-meteo", "", &g) && !g.actif && mh_meteo_source_locale(&g));
+	/* le réglage que la version d'avant écrivait, mot pour mot */
+	json_t *av = json_loads("{\"enabled\":false,\"active_modules\":[],\"grid_deg\":0.1,\"refresh_s\":3600,\"max_age_s\":10800,"
+				"\"retention_days\":31,\"timeout_s\":20,\"quota_alert_pct\":80,\"modules\":{}}",
+				0, nullptr);
+	CHECK(av && mh_meteo_reglage_de_json(av, &g) && !g.actif && g.module[0] == 0);
+	json_decref(av);
+	/* allumé sans adresse : jamais écrit par le hub, illisible, tout reste éteint */
+	CHECK(!lire_garde(true, "open-meteo", "", &g) && !g.actif && g.module[0] == 0);
+	/* éteint avec une adresse : arrêt voulu, respecté ; l'ancienne adresse du guide est remplacée */
+	CHECK(lire_garde(false, "open-meteo", en_ligne, &g) && !g.actif && !strcmp(g.m[0].url, en_ligne));
+	CHECK(lire_garde(false, "open-meteo", MH_METEO_LOCAL_URL_AVANT, &g) && !g.actif &&
+	      !strcmp(g.m[0].url, MH_METEO_LOCAL_URL));
+	/* allumé : l'offre en ligne garde son adresse et l'accord reste exigé ; l'ancien serveur local est repris */
+	CHECK(lire_garde(true, "open-meteo", en_ligne, &g) && g.actif && !strcmp(g.m[0].url, en_ligne) &&
+	      !mh_meteo_source_locale(&g));
+	CHECK(lire_garde(true, "open-meteo", MH_METEO_LOCAL_URL_AVANT, &g) && g.actif && mh_meteo_source_locale(&g) &&
+	      !strcmp(g.m[0].url, MH_METEO_LOCAL_URL));
+	/* éteint par l'administrateur depuis le serveur inclus : l'adresse est écrite, l'arrêt tient */
+	mh_meteo_reglage_defaut(&g);
+	snprintf(g.module, sizeof g.module, "open-meteo");
+	json_t *j = mh_meteo_reglage_vers_json(&g, nullptr);
+	mh_meteo_reglage lu;
+	CHECK(j && mh_meteo_reglage_de_json(j, &lu) && !lu.actif && mh_meteo_source_locale(&lu));
+	json_decref(j);
+	/* illisible : éteint */
+	j = json_pack("{s:b}", "enabled", 1);
+	CHECK(j && !mh_meteo_reglage_de_json(j, &lu) && !lu.actif);
+	json_decref(j);
+
+	/* adresse d'origine exacte, et rien d'autre : une ressemblance laisse l'accord exigé. Même hôte sans
+	 * « elevation=nan », ou avec un autre modèle : le serveur lit d'autres fichiers, plus précis sur le lieu. */
+	static const char *const autres[] = {
+		"http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,temperature_2m"
+		"&past_hours=6&forecast_hours=1&models=dwd_icon_d2",
+		MH_METEO_LOCAL_URL "&models=dwd_icon_d2",
+		MH_METEO_LOCAL_URL_AVANT "&elevation=100",
+		"http://open-meteo.exemple:8080/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://open-meteo:8080@exemple.invalid/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://open-meteo:8080.exemple.invalid/v1?latitude={lat}&longitude={lon}",
+		"http://open-meteo:80801/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://open-meteo:8081/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://open-meteo/v1/forecast?latitude={lat}&longitude={lon}",
+		"https://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://exemple.invalid/http://open-meteo:8080/?latitude={lat}&longitude={lon}",
+		"http://localhost:8080/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://127.0.0.1:8080/v1/forecast?latitude={lat}&longitude={lon}",
+		"http://192.168.1.8:8080/v1/forecast?latitude={lat}&longitude={lon}",
+		"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}",
+		"https://customer-api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}", ""};
+	mh_meteo_reglage_defaut(&g);
+	snprintf(g.module, sizeof g.module, "open-meteo");
+	CHECK(mh_meteo_source_locale(&g));
+	for (size_t i = 0; i < sizeof autres / sizeof *autres; i++) {
+		snprintf(g.m[0].url, sizeof g.m[0].url, "%s", autres[i]);
+		CHECK(!mh_meteo_source_locale(&g) && mh_meteo_quota_jour(&g, 0) == MH_METEO_QUOTA_DEFAUT &&
+		      mh_meteo_par_min(&g, 0) == MH_METEO_DEBIT_DEFAUT && mh_meteo_delai(&g, 0) == 20);
+	}
+	/* l'adresse du serveur inclus dans un AUTRE module, ou sans module choisi : pas la source incluse */
+	mh_meteo_reglage_defaut(&g);
+	snprintf(g.m[1].url, sizeof g.m[1].url, "%s", MH_METEO_LOCAL_URL);
+	snprintf(g.module, sizeof g.module, "meteo-france");
+	CHECK(!mh_meteo_source_locale(&g));
+	g.module[0] = 0;
+	CHECK(!mh_meteo_source_locale(&g));
+
+	/* limites propres au serveur inclus, sans changer le réglage gardé */
+	mh_meteo_reglage_defaut(&g);
+	CHECK(mh_meteo_delai(&g, 0) == 40 && mh_meteo_par_min(&g, 0) == 60 && mh_meteo_quota_jour(&g, 0) == 5000 &&
+	      g.delai_s == 20 && g.m[0].par_min == 1 && g.m[0].quota_jour == 24 && mh_meteo_quota_jour(&g, 1) == 24);
+
+	/* unités : hPa, °C et %, ou aucune annonce ; tout autre est rejeté, jamais rangé */
+	static const struct {
+		const char *u;
+		bool ok;
+	} unites[] = {{"", true},
+		      {"\"hourly_units\":{\"time\":\"iso8601\",\"surface_pressure\":\"hPa\",\"temperature_2m\":\"°C\"},", true},
+		      {"\"hourly_units\":{\"temperature_2m\":\"°F\"},", false},
+		      {"\"hourly_units\":{\"surface_pressure\":\"inHg\"},", false},
+		      {"\"hourly_units\":{\"temperature_2m\":1},", false},
+		      {"\"hourly_units\":\"°C\",", false}};
+	for (size_t i = 0; i < sizeof unites / sizeof *unites; i++) {
+		char rep[400];
+		mh_meteo_obs ou;
+		snprintf(rep, sizeof rep, "{%s\"utc_offset_seconds\":0,\"hourly\":{\"time\":[\"2026-12-14T00:00\"],\"surface_pressure\":[990],"
+					  "\"temperature_2m\":[50]}}", unites[i].u);
+		mh_meteo_an an = mh_meteo_module_trouver("open-meteo")->analyser(rep, strlen(rep), T0 + 3600, &ou, err, sizeof err);
+		CHECK(unites[i].ok ? an == MH_METEO_AN_OK && ou.a_t : an == MH_METEO_AN_REJETEE && !ou.a_t && strstr(err, "unités"));
+	}
+
+	/* internet coupé : le serveur 1.9.0 répond 200 avec ce texte, ou un JSON sans valeur ; jamais une valeur */
+	const mh_meteo_module *om = mh_meteo_module_trouver("open-meteo");
+	mh_meteo_obs o;
+	static const char flux[] = "Unexpected error while streaming data";
+	static const char vide[] = "{\"utc_offset_seconds\":0,\"hourly\":{\"time\":[\"2026-12-14T00:00\"],"
+				   "\"surface_pressure\":[null],\"temperature_2m\":[null],\"relative_humidity_2m\":[null]}}";
+	CHECK(om && om->analyser(flux, sizeof flux - 1, T0 + 3600, &o, err, sizeof err) == MH_METEO_AN_REJETEE && !o.a_p);
+	CHECK(om && om->analyser(vide, sizeof vide - 1, T0 + 3600, &o, err, sizeof err) == MH_METEO_AN_SANS_DONNEE && !o.a_p);
+	/* panne du serveur inclus : reprise en dix minutes au plus ; même suite de pannes en ligne : une heure */
+	static const mh_meteo_issue pannes[] = {MH_METEO_ISSUE_RESEAU, MH_METEO_ISSUE_REJETEE, MH_METEO_ISSUE_SANS_DONNEE};
+	for (size_t k = 0; k < 3; k++) {
+		mh_meteo_etat a = {0}, b = {0};
+		int64_t t = T0;
+		for (int i = 0; i < 12; i++, t += 7200) {
+			mh_meteo_note_issue_h(&a, t, pannes[k], 200, -1, MH_METEO_LOCAL_HOTE);
+			mh_meteo_note_issue_h(&b, t, pannes[k], 200, -1, "api.open-meteo.com:443");
+			CHECK(a.echecs == (uint32_t)i + 1 && a.attente_jusqu > t && a.attente_jusqu <= t + 600);
+		}
+		CHECK(a.attente_s == 600);
+		CHECK(pannes[k] == MH_METEO_ISSUE_SANS_DONNEE ? b.echecs == 0 : b.attente_s == 3600);
+		mh_meteo_note_issue_h(&a, t, MH_METEO_ISSUE_OK, 200, -1, MH_METEO_LOCAL_HOTE);
+		CHECK(a.echecs == 0 && a.attente_jusqu == 0 && a.derniere_ok == t);
+	}
+}
+
 static char *tas[120];
 static size_t nt;
 __attribute__((format(printf, 1, 2))) static char *F(const char *fmt, ...)
@@ -1472,6 +1619,7 @@ int main(void)
 	om_invalides();
 	om_reel();
 	om_local();
+	serveur_inclus();
 	execution();
 #ifndef TEST_SANS_ESSAI
 	module_essai();

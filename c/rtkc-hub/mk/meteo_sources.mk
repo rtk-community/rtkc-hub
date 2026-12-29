@@ -59,11 +59,9 @@ essai-meteo-sources: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_meteo_sources.py --c $(B)/mh-backoffice-san
 	node ../../scripts/test-hub-meteo-sources-ui.cjs
 
-# Serveur météo local (profil Docker « meteo ») : contrôle de texte, sans réseau ni programme lancé.
-# Aucun modèle de Météo-France dans docker-compose.yml, .env.example, les deux guides et l'essai
-# manuel ; modèle téléchargé d'origine : ecmwf_ifs025 ; les guides disent ce qui n'est pas mesuré
-# (maille) ni signalé (adresse restée sur l'ancien modèle), sans note interne. Le contrôle se vérifie
-# lui-même sur des copies fautives (--auto-essai).
+# Serveur météo inclus (service open-meteo) : contrôle de texte, sans réseau ni programme lancé.
+# Derrière son profil (les scripts le lancent), éteint d'origine dans le hub, image épinglée, seul sur sa sortie, aucun port ; même modèle dans le hub et les guides ;
+# aucun modèle de Météo-France. Le contrôle se vérifie lui-même sur des copies fautives (--auto-essai).
 .PHONY: meteo-serveur-local-check
 check: meteo-serveur-local-check
 meteo-serveur-local-check:

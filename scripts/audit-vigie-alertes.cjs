@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Audit des pages « Alertes », « Rapports », « Agents IA » et « Statistiques » de l'interface Vigie
+// Audit des pages « Alertes », « Rapports », « Assistant IA » et « Statistiques » de l'interface Vigie
 // (c/rtkc-hub/vigie/audit/alertes.md) : chaque élément affiché fait-il ce qu'il annonce ?
 // Lancé par c/rtkc-hub/tools/essai_vigie_ui.py après scripts/test-hub-vigie-alertes.cjs, contre
 // le vrai hub C sur une base jetable (127.0.0.1 seulement ; toute autre adresse est refusée), avec
@@ -192,7 +192,7 @@ function haut(mx) {
     ok(JSON.stringify(lot).includes('récepteur relancé') && lot.since_h === 720 && lotHub.since_h === 720, 'export : lot du hub pour la période choisie (30 jours), avec le groupe ancien');
     await p.keyboard.press('Escape');
 
-    // ---------------------------------------------------------------- 3. Agents IA
+    // ---------------------------------------------------------------- 3. Assistant IA (Système)
     // L'agent réseau garde son calcul 30 s (fleet_db.c, cache) : on attend le calcul qui voit les
     // verdicts posés par l'audit, puis on ouvre la page.
     let flotte = (await api('GET', '/api/v1/fleet/agents')).j;
@@ -201,7 +201,9 @@ function haut(mx) {
       flotte = (await api('GET', '/api/v1/fleet/agents')).j;
     }
     await ouvrir('agents.html');
-    const interne = await vis().locator('section.c7').innerText();
+    // Toute l'IA est sur la page « Assistant IA » : les comptes et leurs propositions sont dans son pli
+    // « Avancé : IA extérieures », ouvert par l'ancre ; plus de fenêtre à part.
+    const interne = await vis().locator('section', { hasText: 'Surveillance automatique du hub' }).innerText();
     ok(new RegExp('au moins 2 bases et ' + Math.round(flotte.common_ratio * 100) + ' % des bases suivies').test(interne), 'agent interne : seuil du hub (' + flotte.common_ratio + ')');
     ok(flotte.events.length === 1 && flotte.events[0].label === 'bases muettes', 'hub : un mode commun « bases muettes » (' + JSON.stringify(flotte).slice(0, 600) + ')');
     const ev = flotte.events[0];
@@ -213,7 +215,10 @@ function haut(mx) {
     ok(ligneDiag.length === flotte.stations.length && /ESSC\s*Alimentation insuffisante\s*42 %/.test(ligneDiag[0]) && Math.round(stC.learning_ratio * 100) === 42,
       'diagnostics des Stations : ESSC, « Alimentation insuffisante », ciel appris 42 % (= hub)');
     const comptesHub = (await api('GET', '/api/v1/agents')).j.agents;
-    eq(await vis().locator('section.c5 h2 + span').innerText(), String(comptesHub.filter((x) => !x.revoked_at_utc).length), 'comptes IA : nombre de comptes actifs = hub');
+    await ouvrir('agents.html#exterieures');
+    const ext = vis().locator('#exterieures');
+    await ext.locator('summary').first().waitFor();
+    eq(((await ext.innerText()).match(/clé ai1\./g) || []).length, comptesHub.filter((x) => !x.revoked_at_utc).length, 'comptes IA : nombre de comptes actifs = hub');
     // Propositions avec action : acquitter une alerte, changer l'état d'une base ; exécutées à l'approbation.
     const ag = await api('POST', '/api/v1/agents', { name: 'Agent d’audit', missions: 'audit', expires_days: 30 });
     ok(ag.s === 200, 'compte IA d\'audit créé');
@@ -221,25 +226,23 @@ function haut(mx) {
     const p1 = await api('POST', '/api/v1/agent/proposals', { kind: 'ack_alert', title: 'Acquitter audit 2', rationale: 'essai', params: { alert_id: cible.id } }, ag.j.token);
     const p2 = await api('POST', '/api/v1/agent/proposals', { kind: 'set_state', mountpoint: 'ESSC', title: 'Dégrader ESSC', rationale: 'essai', params: { state: 'degraded' } }, ag.j.token);
     ok((p1.s === 200 || p1.s === 201) && (p2.s === 200 || p2.s === 201), 'propositions « acquitter » et « état de la base » reçues (' + p1.s + ', ' + p2.s + ')');
-    await ouvrir('agents.html');
-    eq(await vis().locator('section.c5').innerText().then((s) => (/Propositions en attente\s*(\d+)/.exec(s) || [])[1]), '2', 'comptes IA : 2 propositions en attente (= hub)');
-    await vis().locator('section.c5 a', { hasText: 'Relire les propositions' }).click();
-    await dlg().waitFor();
-    await p.waitForFunction(() => document.querySelectorAll('.dlg [data-id]').length === 2);
-    const bAck = dlg().locator('[data-id]', { hasText: 'Acquitter audit 2' });
+    await ouvrir('alertes.html');
+    await ouvrir('agents.html#exterieures');
+    eq(await ext.innerText().then((s) => (/Propositions en attente\s*(\d+)/.exec(s) || [])[1]), '2', 'comptes IA : 2 propositions en attente (= hub)');
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) #ag-props [data-id]').length === 2);
+    const bAck = ext.locator('[data-id]', { hasText: 'Acquitter audit 2' });
     ok(new RegExp('Action proposée : acquitter une alerte n° ' + cible.id).test(await bAck.innerText()), 'proposition : action « acquitter une alerte n° ' + cible.id + ' »');
-    ok(/Action proposée : ESSC → « degraded »/.test(await dlg().locator('[data-id]', { hasText: 'Dégrader ESSC' }).innerText()), 'proposition : action « ESSC → degraded »');
-    await bAck.locator('button[data-ok]').click();
-    await p.waitForFunction(() => document.querySelectorAll('.dlg [data-id]').length === 1);
-    await dlg().locator('[data-id]', { hasText: 'Dégrader ESSC' }).locator('button[data-ok]').click();
-    await p.waitForFunction(() => document.querySelectorAll('.dlg [data-id]').length === 0);
+    ok(/Action proposée : ESSC → « degraded »/.test(await ext.locator('[data-id]', { hasText: 'Dégrader ESSC' }).innerText()), 'proposition : action « ESSC → degraded »');
+    await bAck.getByRole('button', { name: 'Approuver et exécuter' }).click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) #ag-props [data-id]').length === 1);
+    await ext.locator('[data-id]', { hasText: 'Dégrader ESSC' }).getByRole('button', { name: 'Approuver et exécuter' }).click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) #ag-props [data-id]').length === 0);
     const acq = (await api('GET', '/api/v1/alerts?open=true&limit=2000')).j.find((x) => x.id === cible.id);
     ok(acq.acked_at && acq.acked_by === 'admin', 'approuver « acquitter » : alerte acquittée dans le hub, au nom de l\'opérateur');
     const bases = (await api('GET', '/api/v1/bases?limit=2000')).j.items;
     eq(bases.find((b) => b.mountpoint === 'ESSC').state, 'degraded', 'approuver « état de la base » : ESSC dégradée dans le hub');
     const props = (await api('GET', '/api/v1/agent/proposals?limit=500')).j.proposals;
     ok(props.filter((x) => x.agent === 'Agent d’audit').every((x) => x.status === 'approved'), 'propositions approuvées relues dans le hub');
-    await p.keyboard.press('Escape');
     ok(await vis().locator('#ag-question').count() === 0 && (await api('GET', '/api/v1/ai/budget')).j.configured === false,
       '« Demander à l’assistant » caché : le hub n\'a pas de clé d\'API (configured false)');
 
@@ -328,7 +331,7 @@ function haut(mx) {
     ok((await api('GET', '/api/v1/reports?since_h=168')).s === 403 && /Réservé/.test(await vis().locator('section.c12').innerText()) &&
       !/Donnée inconnue/.test(await vis().locator('section.c12').innerText()), 'propriétaire : rapports « Réservé » (403 du hub), pas « Donnée inconnue » (correction de l\'audit)');
     await ouvrir('agents.html');
-    ok((await api('GET', '/api/v1/fleet/agents')).s === 403 && /Réservé/.test(await vis().locator('section.c7').innerText()), 'propriétaire : agent interne « Réservé » (403 du hub)');
+    ok((await api('GET', '/api/v1/fleet/agents')).s === 403 && /Réservé/.test(await vis().locator('section', { hasText: 'Surveillance automatique du hub' }).innerText()), 'propriétaire : agent interne « Réservé » (403 du hub)');
     await ouvrir('statistiques.html');
     const tout = await vis().innerText();
     const refusees = [];

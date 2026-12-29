@@ -863,10 +863,11 @@
   }
 
   // Bases de ce compte encore sans accord, dont la case est connue (sans position, il n'y a rien à montrer ni
-  // à envoyer). Vide si la météo n'est pas proposée ou si la source choisie n'est pas Open-Meteo.
+  // à envoyer). Vide si la météo n'est pas proposée, si la source choisie n'est pas Open-Meteo, ou si c'est le serveur
+  // inclus dans le hub : aucune position n'est envoyée, il n'y a rien à demander.
   function sansAccord() {
     var a = ACC.doc;
-    if (!a || a.enabled !== true || a.source !== "open-meteo" || !Array.isArray(a.bases)) { return []; }
+    if (!a || a.enabled !== true || a.consent_required === false || a.source !== "open-meteo" || !Array.isArray(a.bases)) { return []; }
     return a.bases.filter(function (b) { return !b.consent && b.cell; }).map(function (b) { return { mp: b.mountpoint, cell: b.cell }; });
   }
   function bandeauMeteo(t) {

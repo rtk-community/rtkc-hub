@@ -473,12 +473,13 @@ $(B)/mh-mcp-san: $(MCP_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(MCP_SRC) -ljansson -lssl -lcrypto -lm -o $@
 # La table des outils suit bin/mcp.rs du hub Rust, figée avant son retrait
 # (tests/reference-rust/mcp-tools), sauf propose et help, corrigés en C (écart voulu : CORRIGES de
-# tools/mcp_tools.py, déjà appliqué dans la référence).
+# tools/mcp_tools.py, déjà appliqué dans la référence), et reports, retiré du C parce que sa route est
+# refusée à un compte IA (écart voulu : RETIRES, référence refigée le 27/12/2026).
 mcp-tools-check:
 	@$(PYTHON) -I tools/reference_rust.py verifier $(REF_RUST)/mcp-tools >/dev/null
 	@cmp -s $(REF_RUST)/mcp-tools/mcp_tools.h src/mcp_tools.h \
 	  || { echo "src/mcp_tools.h ne suit plus la table du hub Rust figée ($(REF_RUST)/mcp-tools)"; exit 1; }
-	@echo "mcp-tools-check : table des outils identique à celle du Rust figée (propose et help corrigés en C)"
+	@echo "mcp-tools-check : table des outils identique à celle du Rust figée (propose et help corrigés en C, reports retiré du C)"
 # Comparaison en service : mh-mcp contre rtkc-mcp (RUST_MCP), faux hubs sur 127.0.0.1 puis
 # vrai back-office Rust (RUST=…, PostgreSQL 16 dans son propre BANC_DIR).
 RUST_MCP ?= $(or $(CARGO_TARGET_DIR),../../target)/debug/rtkc-mcp
