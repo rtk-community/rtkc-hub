@@ -1947,7 +1947,7 @@ index 9887a1c..67d6e78 100644
 +[[nodiscard]] bool api_ecrire_bans(const struct api_ban *b, size_t nb, size_t total, char **corps, size_t *n);
 +
 diff --git a/src/ntrip/acces.c b/src/ntrip/acces.c
-index 800b75c..8ca90f1 100644
+index 800b75c..73d6eb9 100644
 --- a/src/ntrip/acces.c
 +++ b/src/ntrip/acces.c
 @@ -10,0 +11 @@
@@ -1975,7 +1975,7 @@ index 800b75c..8ca90f1 100644
 @@ -42 +55 @@ enum {
 -		.echecs = (uint32_t)cfg->ban_failures,
 +		.echecs = (uint32_t)echecs,
-@@ -55,0 +69,131 @@ static void fermer_tous(const int *fds, size_t n)
+@@ -55,0 +69,132 @@ static void fermer_tous(const int *fds, size_t n)
 +// Mémoire tenue par une connexion, comptée large : ses structures (caster, libevent, noyau), la requête
 +// lue, ce qui attend dans les tampons du caster et, si `noyau`, dans ceux du système.
 +enum {
@@ -2050,7 +2050,8 @@ index 800b75c..8ca90f1 100644
 +		return c->etat == CNX_PROXY || c->etat == CNX_REQUETE || c->etat == CNX_ENTETES ||
 +		       c->etat == CNX_FERMETURE || c->etat == CNX_API_PB || c->etat == CNX_API_CORPS;
 +	}
-+	return c->etat == CNX_ROVER;
++	// La part fixe de TLS n'est pas du retard : un rover TLS à jour n'est jamais coupé.
++	return c->etat == CNX_ROVER && c->memoire - (c->tls ? (size_t)MEMOIRE_TLS : 0) >= MEMOIRE_RETARD;
 +}
 +
 +// Chaque seconde. Dès que la mémoire est presque pleine, les plus gros sont fermés d'abord, jusqu'aux sept
@@ -2107,26 +2108,26 @@ index 800b75c..8ca90f1 100644
 +	}
 +}
 +
-@@ -66,0 +211 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -66,0 +212 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 +		ban_purger(&s->bans_comptes, t);
-@@ -67,0 +213 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -67,0 +214 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 +	memoire_veiller(s);
-@@ -156,2 +302,4 @@ static void coupe_bloquees_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -156,2 +303,4 @@ static void coupe_bloquees_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct ban_reglage r = reglage_de(&s->cfg);
 -	if (!ban_init(&s->bans, BANS_CASES, BAN_ENTREES_MAX, &r) || !sessions_init(&s->sessions, SESSIONS_CASES)) {
 +	struct ban_reglage r = reglage_de(&s->cfg, false);
 +	struct ban_reglage rc = reglage_de(&s->cfg, true);
 +	if (!ban_init(&s->bans, BANS_CASES, BAN_ENTREES_MAX, &r) ||
 +	    !ban_init(&s->bans_comptes, BANS_CASES, BANS_COMPTES_MAX, &rc) || !sessions_init(&s->sessions, SESSIONS_CASES)) {
-@@ -191,0 +340 @@ void acces_liberer(struct service *s)
+@@ -191,0 +341 @@ void acces_liberer(struct service *s)
 +	ban_liberer(&s->bans_comptes);
-@@ -232 +381 @@ void acces_regler(struct service *s)
+@@ -232 +382 @@ void acces_regler(struct service *s)
 -	struct ban_reglage r = reglage_de(&s->cfg);
 +	struct ban_reglage r = reglage_de(&s->cfg, false);
-@@ -233,0 +383,2 @@ void acces_regler(struct service *s)
+@@ -233,0 +384,2 @@ void acces_regler(struct service *s)
 +	r = reglage_de(&s->cfg, true);
 +	ban_regler(&s->bans_comptes, &r);
-@@ -261,0 +413,11 @@ void acces_regler(struct service *s)
+@@ -261,0 +414,11 @@ void acces_regler(struct service *s)
 +// Adresse que l'opérateur a écrite sans limite (-1) dans la liste de blocage : jamais bannie en
 +// entier (clé ban_address_failures).
 +[[nodiscard]] static bool exemptee_de_ban(const struct service *s, const struct adresse *a)
@@ -2138,14 +2139,14 @@ index 800b75c..8ca90f1 100644
 +	return r != nullptr && r->quota < 0;
 +}
 +
-@@ -263,0 +426,3 @@ void acces_regler(struct service *s)
+@@ -263,0 +427,3 @@ void acces_regler(struct service *s)
 +	if (service_hub(s, a) || exemptee_de_ban(s, a)) {
 +		return false; // jamais bannie, même si elle l'a été avant un rechargement
 +	}
-@@ -273,0 +439,2 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -273,0 +440,2 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 +	int petit = 4096; // rien n'en sera lu : le système n'en garde presque rien
 +	(void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &petit, sizeof petit);
-@@ -283 +450,39 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -283 +451,39 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -[[nodiscard]] bool acces_plafond(struct service *s)
 +[[nodiscard]] int64_t acces_quota(const struct service *s, const struct adresse *a)
 +{
@@ -2186,22 +2187,22 @@ index 800b75c..8ca90f1 100644
 +}
 +
 +[[nodiscard]] bool acces_plafond(struct service *s, bool du_hub)
-@@ -287 +492,4 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -287 +493,4 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -	if (s->max_clients == 0 || s->nb_connexions < s->max_clients) {
 +	if (!acces_memoire_libre(s, du_hub)) {
 +		return true; // dit une fois par minute par memoire_veiller
 +	}
 +	if (s->max_clients == 0 || s->nb_connexions + (du_hub ? 0 : places_du_hub(s)) < s->max_clients) {
-@@ -289,0 +498,6 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -289,0 +499,6 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 +	acces_noter_trop(s);
 +	return true;
 +}
 +
 +void acces_noter_trop(struct service *s)
 +{
-@@ -301 +514,0 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -301 +515,0 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -	return true;
-@@ -304 +517,23 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -304 +518,23 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -void acces_echec(struct connexion *c)
 +// Nom suivi d'un compte : « r:alice », « s:BASE1 », « a:admin ». Les genres ne se mélangent pas.
 +static void nom_suivi(struct acces_identite i, char t[BAN_COMPTE_MAX + 1])
@@ -2226,7 +2227,7 @@ index 800b75c..8ca90f1 100644
 +
 +// Échec compté pour le couple (adresse, compte) ; sans effet si ban_address_failures vaut 0.
 +static void echec_du_compte(struct connexion *c, struct acces_identite i)
-@@ -306,0 +542,29 @@ void acces_echec(struct connexion *c)
+@@ -306,0 +543,29 @@ void acces_echec(struct connexion *c)
 +	char t[BAN_COMPTE_MAX + 1];
 +	nom_suivi(i, t);
 +	int64_t d = ban_echec_compte(&s->bans_comptes, &c->client, t, service_millisecondes());
@@ -2256,12 +2257,12 @@ index 800b75c..8ca90f1 100644
 +	if (exemptee_de_ban(s, &c->client)) {
 +		return;
 +	}
-@@ -310,2 +574,2 @@ void acces_echec(struct connexion *c)
+@@ -310,2 +575,2 @@ void acces_echec(struct connexion *c)
 -			       (long long)d, (long long)s->cfg.ban_failures);
 -		evenements_ban(c, d, s->cfg.ban_failures);
 +			       (long long)d, (long long)s->bans.reglage.echecs);
 +		evenements_ban(c, d, s->bans.reglage.echecs);
-@@ -366,0 +631,169 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -366,0 +632,169 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 +// ---- Reprise de place après une liaison perdue (session_takeover)
 +//
 +// L'ancienne connexion est interrogée par le système (sonde TCP, une par seconde) : un appareil présent
@@ -2431,34 +2432,34 @@ index 800b75c..8ca90f1 100644
 +	return demander_place(c, a);
 +}
 +
-@@ -388,0 +822,5 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -388,0 +823,5 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 +	if (acces_ecarte(c, (struct acces_identite){ 'r', u })) {
 +		http_identifiants_liberer(u, p, lp);
 +		evenements_refus(s, c->id, &c->client, "rover", mp, nullptr, 0, "mot_de_passe_faux");
 +		return 401;
 +	}
-@@ -391 +828,0 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -391 +829,0 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -	http_identifiants_liberer(u, p, lp);
-@@ -396 +833,2 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -396 +834,2 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -		acces_echec(c);
 +		acces_echec(c, (struct acces_identite){ 'r', u });
 +		http_identifiants_liberer(u, p, lp);
-@@ -398,0 +837 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -398,0 +838 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 +	http_identifiants_liberer(u, p, lp);
-@@ -406 +845 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -406 +846 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -		acces_echec(c);
 +		acces_echec(c, (struct acces_identite){ 'r', e->nom });
-@@ -412 +851 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -412 +852 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 -		acces_echec(c);
 +		acces_echec(c, (struct acces_identite){ 'r', e->nom });
-@@ -415,0 +855,6 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
+@@ -415,0 +856,6 @@ static void montage_pour_journal(const struct connexion *c, const char *montage,
 +	if (e->sessions_max > 0 && n >= (uint32_t)e->sessions_max) {
 +		if (demander_place(c, session_muette(c, e->nom)) == PLACE_ATTENDRE) {
 +			return ACCES_ATTENDRE;
 +		}
 +		n = sessions_nombre(&s->sessions, e->nom);
 +	}
-@@ -449,0 +895 @@ void acces_session_fermer(struct connexion *c)
+@@ -449,0 +896 @@ void acces_session_fermer(struct connexion *c)
 +	delier(c);
 diff --git a/src/ntrip/api.c b/src/ntrip/api.c
 index 494be38..776900d 100644

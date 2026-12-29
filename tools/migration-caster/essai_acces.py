@@ -41,10 +41,10 @@ hub_addresses:
 """
 
 
-def scenario(config, *fichiers):
-    """Inscrit un scénario : réglages ajoutés à BASE, fichiers de plus."""
+def scenario(config, *fichiers, ecoute=""):
+    """Inscrit un scénario : réglages ajoutés à BASE, fichiers et écoute de plus."""
     def inscrire(jouer):
-        cas[jouer.__name__] = (BASE % s.PORT + config, [("blocklist", ""), *fichiers], jouer)
+        cas[jouer.__name__] = ((BASE % s.PORT).replace("source_auth_file:", ecoute + "source_auth_file:") + config, [("blocklist", ""), *fichiers], jouer)
         return jouer
     return inscrire
 
@@ -445,6 +445,41 @@ def rovers_nombreux(travail, proc):
     fermer(servis)
 
 
+ECOUTE_TLS = f"""  - port: {s.PORT + 2}
+    ip: 127.0.0.1
+    tls: true
+    tls_full_certificate_chain: chaine.pem
+    tls_private_key: cle.pem
+"""
+
+
+@scenario("connections_memory_max: 4\nidle_max_delay: 60\n", ecoute=ECOUTE_TLS)
+def rovers_nombreux_tls(travail, proc):
+    # Une connexion TLS tient à elle seule plus de mémoire qu'un rover en clair en retard : à jour, elle est
+    # gardée ; seuls les nouveaux rovers sont refusés.
+    b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+    contexte, servis, refus = s.contexte_client(), [], []
+    for k in range(110):
+        c = contexte.wrap_socket(s.cnx(s.PORT + 2, f"127.0.1.{1 + k}"))
+        c.sendall(b"GET /BASE2 HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n\r\n")
+        d = s.lire_tls(c, 3, jusqua=b"\r\n\r\n")[0]
+        if d.startswith(b"HTTP/1.1 200"):
+            servis.append(c)
+        else:
+            refus.append(s.tete(d))
+            c.close()
+    s.verifie(60 < len(servis) < 100, f"{len(servis)} rovers TLS servis avec 4 Mio")
+    s.verifie(refus and all(x.startswith("HTTP/1.1 503") for x in refus), f"les suivants ont une réponse claire : {refus[:2]}")
+    du_hub = [abonner(HUB, "BASE2") for _ in range(15)]  # acceptés, eux : la mémoire passe le seuil de coupure
+    for _ in range(4):  # la mémoire est mesurée chaque seconde
+        time.sleep(1)
+        b2.sendall(s.trame(1005, 19))
+    recus = sum(recevoir(c, 40, 3) >= 40 for c in servis)
+    s.verifie(recus == len(servis), f"rovers TLS à jour : {recus} sur {len(servis)} toujours servis")
+    s.verifie("closed to free memory" not in s.journal(travail), "journal : aucun rover TLS à jour coupé")
+    fermer(servis + du_hub)
+
+
 @scenario("dead_peer_timeout: 4\nidle_max_delay: 60\n")
 def liaison_perdue(travail, proc):
     b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
@@ -813,6 +848,8 @@ def journal_permanent(travail, proc):
 def jouer(noms):
     for nom in noms:
         config, autres, fonction = cas[nom]
+        if "cle.pem" in config:
+            autres = [*autres, *zip(("chaine.pem", "cle.pem"), s.certificat("127.0.0.1"))]
         fichiers = {"caster.yaml": config, "sourcetable.dat": s.SOURCETABLE, "source.auth": AUTH}
         fichiers.update(autres)
         s.executer(str(racine / "build/test/caster"), [], nom, list(fichiers.items()), s.PORT, fonction,
