@@ -1,0 +1,1 @@
+{"check_ge_minus_g_enu":[0.001,0.001,0.001],"check_retained_enu":[0.03,0,0.004],"check_retained_minus_last_enu":[0.7,0,0.7],"sigma_enu":[0.001,0.001,0.03],"antenna":{"name":"ESSAI","calibration":"no_radome","pco_neu":{"G1":[0,0,0.06]}},"fixed":2800.0,"solutions":2880.0}

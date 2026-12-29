@@ -1079,7 +1079,7 @@ fuzz: $(addprefix $(B)/,$(FUZZ_TARGETS))
 	  mkdir -p fuzz/corpus/$$t; \
 	  echo "== $$t ($(FUZZ_SECONDS) s)"; \
 	  $(B)/$$t -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -timeout=10 -rss_limit_mb=2048 \
-	    -print_final_stats=1 fuzz/corpus/$$t fuzz/seeds/$$t 2>&1 | \
+	    -print_final_stats=1 $$([ -f fuzz/seeds/$$t.dict ] && echo -dict=fuzz/seeds/$$t.dict) fuzz/corpus/$$t fuzz/seeds/$$t 2>&1 | \
 	    grep -E 'stat::number_of_executed_units|ERROR|SUMMARY|Done' ; \
 	  test $${PIPESTATUS[0]} -eq 0 || exit 1; \
 	done

@@ -22,7 +22,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (!a || (d.verdict == MH_LEVE_ACCEPTE) != (d.n == 0) || d.n > MH_LEVE_N_RAISONS)
 		abort();
 	if (d.verdict == MH_LEVE_ACCEPTE &&
-	    (q.ancien || !q.antenne || !(q.duree_h >= 23 && q.trou_h <= 2 && q.part_5gps >= 0.95 && q.part_4gal >= 0.8 && q.ecart_plan_m <= 0.01 &&
+	    (q.ancien || !q.antenne || q.satellites_dans_table == MH_LEVE_NON || q.satellites_dans_table == MH_LEVE_INCONNU || !(q.duree_h >= 23 && q.trou_h <= 2 && q.part_5gps >= 0.95 && q.part_4gal >= 0.8 && q.ecart_plan_m <= 0.01 &&
 					 q.ecart_haut_m <= 0.02 && q.moities_plan_m <= 0.02 && q.moities_haut_m <= 0.03 && q.sigma_plan_m <= 0.01)))
 		abort();
 	json_t *o = mh_leve_mesures_json(&q, MH_LEVE_CLES_TOUTES);

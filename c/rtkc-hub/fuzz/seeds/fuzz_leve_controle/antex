@@ -1,0 +1,7 @@
+                                                            END OF HEADER
+                                                            START OF ANTENNA
+ESSAIUNE        NONE                                        TYPE / SERIAL NO
+   G01                                                      START OF FREQUENCY
+      0.00      0.00     60.00                              NORTH / EAST / UP
+   G01                                                      END OF FREQUENCY
+                                                            END OF ANTENNA
