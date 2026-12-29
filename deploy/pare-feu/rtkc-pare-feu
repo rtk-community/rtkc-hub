@@ -42,6 +42,7 @@ import os
 import pathlib
 import pwd
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -449,7 +450,16 @@ def detecter(args):
 
 
 def nft(*a, entree=None):
+    exiger_nft()
     return subprocess.run(["nft", *a], input=entree, capture_output=True, text=True)
+
+
+def exiger_nft():
+    """Sans nftables, rien ne marche : le dire, avec la commande à relancer."""
+    if shutil.which("nft") is None:
+        relancer = shlex.join(["sudo", "python3", os.path.abspath(sys.argv[0]), *sys.argv[1:]])
+        sys.exit("nftables manque (commande « nft » introuvable) : installez-le avec « sudo apt-get install nftables », "
+                 f"puis relancez « {relancer} ».")
 
 
 def ecrire_et_verifier(texte):
@@ -769,8 +779,9 @@ def poser_outil(dossier="/usr/local/sbin"):
 def cmd_installer(args):
     _, src = detecter(args)
     option = f"--station {src}" if args.station or src.name == "station.toml" else f"--hub {src.parent}"
-    if shutil.which("nft") is None:
+    if shutil.which("nft") is None and shutil.which("apt-get"):
         subprocess.run(["apt-get", "install", "-y", "-q", "--no-install-recommends", "nftables"], check=False)
+    exiger_nft()
     poser_outil()
     if poser_unites(src, option, reprise=not args.sans_reprise):
         print("services repris sous leur nouveau nom (rtkc-pare-feu*), toujours gardés au démarrage")

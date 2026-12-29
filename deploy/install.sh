@@ -469,11 +469,11 @@ if [ "$NO_FW" = 0 ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd
   # « installer » (deploy/pare-feu : PREFIXE_ANCIEN, ANCIENNES_UNITES).
   if [ -t 0 ]; then
     python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer \
-      || warn "pare-feu non posé ; plus tard : sudo rtkc-pare-feu appliquer"
+      || warn "pare-feu non appliqué ; plus tard : sudo python3 $HUB_DIR/deploy/pare-feu/rtkc-pare-feu --hub $HUB_DIR installer"
   else
     python3 deploy/pare-feu/rtkc-pare-feu --hub "$HUB_DIR" installer --sans-appliquer \
+      && warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer" \
       || warn "outil du pare-feu non installé"
-    warn "installation sans terminal : le pare-feu est installé mais PAS appliqué ; à faire : sudo rtkc-pare-feu appliquer"
   fi
 fi
 

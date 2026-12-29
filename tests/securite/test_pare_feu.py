@@ -14,6 +14,7 @@ import importlib.util
 import io
 import os
 import pathlib
+import pty
 import shutil
 import subprocess
 import sys
@@ -275,6 +276,81 @@ class AntiBlocage(unittest.TestCase):
         texte = pf.explication(pf.modele_hub(HUB_PI, ssh=[22]))
         for attendu in ("SSH", "administration du hub", "WireGuard", "Ports pièges", "Tout ce qui sort reste permis"):
             self.assertIn(attendu, texte)
+
+
+class SansNftables(unittest.TestCase):
+    """nftables absent : une phrase dit quoi installer et quoi relancer, sans trace Python."""
+
+    def lancer(self, *commande, apt=None):
+        """L'outil dans un PATH où nft manque ; `apt` : code de sortie d'un faux apt-get, ou aucun."""
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / ".env").write_text("WG_ENABLE=1\n")
+            (d / "bin").mkdir()
+            if apt is not None:
+                (d / "bin" / "apt-get").write_text(f"#!/bin/sh\necho \"$*\" > {d}/demande\nexit {apt}\n")
+                (d / "bin" / "apt-get").chmod(0o755)
+            # Rien n'est posé sur la machine de l'essai, même par un outil qui n'aurait pas ce contrôle.
+            code = (f"import runpy, sys; sys.dont_write_bytecode = True; sys.argv = {[str(OUTIL), '--hub', str(d), *commande]!r}\n"
+                    "m = runpy.run_path(sys.argv[0])\n"
+                    "g = m['main'].__globals__\n"
+                    "g['os'].geteuid = lambda: 0\n"
+                    "g['poser_outil'] = g['poser_unites'] = lambda *a, **k: print('POSÉ')\n"
+                    f"g['REGLES'] = g['pathlib'].Path({str(d / 'pare-feu.nft')!r})\n"
+                    "g['systemctl'] = lambda *a: g['subprocess'].CompletedProcess(a, 1, '', '')\n"
+                    "m['main']()\n")
+            r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60,
+                               env={"PATH": str(d / "bin"), "LANG": "C.UTF-8"})
+            demande = (d / "demande").read_text().split() if (d / "demande").exists() else []
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(len(r.stderr.splitlines()), 1, r.stderr)
+        self.assertIn("sudo apt-get install nftables", r.stderr)
+        self.assertIn(f"{OUTIL} --hub {d} {' '.join(commande)} ».", r.stderr)
+        self.assertNotIn("POSÉ", r.stdout)
+        return demande
+
+    def test_installer(self):
+        self.assertEqual(self.lancer("installer", "--sans-appliquer", apt=100)[-1], "nftables")
+        self.assertEqual(self.lancer("installer", "--sans-appliquer"), [], "sans apt-get non plus")
+
+    def test_autres_commandes(self):
+        for commande in ("etat", "appliquer", "confirmer", "couper"):
+            with self.subTest(commande=commande):
+                self.lancer(commande)
+
+    def test_installateur(self):
+        """install.sh ne dit « installé » que si l'outil l'est, et ne conseille qu'une commande qui existe."""
+        texte = (RACINE / "deploy" / "install.sh").read_text(encoding="utf-8")
+        debut = texte.index("  if [ -t 0 ]; then\n    python3 deploy/pare-feu/")
+        partie = texte[debut:texte.index("\n  fi\n", debut) + 6]
+        relancer = f"sudo python3 {OUTIL} --hub {RACINE} installer"
+        maitre, terminal = pty.openpty()
+        try:
+            for nom, entree, code, attendus in (
+                    ("sans terminal", subprocess.DEVNULL, 0, ["installé mais PAS appliqué"]),
+                    ("sans terminal", subprocess.DEVNULL, 1, ["outil du pare-feu non installé"]),
+                    ("terminal", terminal, 0, []),
+                    ("terminal", terminal, 1, [relancer])):
+                with self.subTest(nom, code=code):
+                    r = subprocess.run(["bash", "-euo", "pipefail", "-c", f"HUB_DIR={RACINE}; warn() {{ echo \"$*\"; }}; python3() {{ return {code}; }}\n{partie}"],
+                                       stdin=entree, capture_output=True, text=True, timeout=30)
+                    lignes = r.stdout.splitlines()
+                    self.assertEqual((r.returncode, len(lignes)), (0, len(attendus)), r.stdout + r.stderr)
+                    for ligne, attendu in zip(lignes, attendus):
+                        self.assertIn(attendu, ligne)
+        finally:
+            os.close(maitre)
+            os.close(terminal)
+
+    def test_installateur_station(self):
+        """Celui de la Station non plus ne conseille pas un outil qui n'est peut-être pas posé."""
+        texte = (RACINE / "deploy" / "station" / "install.sh").read_text(encoding="utf-8")
+        debut = texte.index('      python3 "$FW_TOOL" --station "$ETC/station.toml" installer < /dev/tty')
+        partie = texte[debut:texte.index("\n    else\n", debut)].replace("< /dev/tty", "< /dev/null")
+        r = subprocess.run(["bash", "-euo", "pipefail", "-c", f"FW_TOOL={OUTIL}; ETC=/x; warn() {{ echo \"$*\"; }}; python3() {{ return 1; }}\n{partie}"],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"sudo python3 {OUTIL} --station /x/station.toml installer", r.stdout)
 
 
 class NomsRtkc(unittest.TestCase):
