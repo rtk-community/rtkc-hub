@@ -27,6 +27,12 @@ temporaire, l'aplatissement de l'ellipsoïde, l'origine de l'année décimale et
 de la géométrie VRS, séparément. Chaque faute doit produire un écart sur le corpus
 correspondant. Une compilation manquée ne valide aucune contre-épreuve.
 
+Les relevés suivent les conventions SSR du Rust. Le C suit depuis la norme IGS SSR 1.00 : les programmes comparés
+sont construits dans `build/conventions`, une copie de `c_port` à laquelle s'applique la partie `c_port` de
+`c/rtkc-hub/tests/conventions-ssr-rust.patch` (`tools/preuves_conventions.sh`). La préparation emploie les sorties
+brutes des oracles, sans la mise à la norme de `make corpus`. Si le code visé par le correctif change, la preuve
+s'arrête : il faut mettre le correctif à jour, jamais les sommes.
+
 ## Origine des sommes
 
 Les fichiers à la racine de ce dossier conservent les sommes du 16 décembre 2026.

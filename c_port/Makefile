@@ -379,17 +379,31 @@ compare-full: $(BUILD)/gc-full-cli-san
 # test-rover, banc-rover, normes-rover, asan-rover, valgrind-rover, fuzz-rover.
 include rover/rover.mk
 
-# Les trois témoins sont contrôlés au complet. Seule la préparation lance Rust.
+# Les trois témoins sont contrôlés au complet. Seule la préparation lance Rust. Les relevés figés suivent les
+# conventions SSR du Rust : les programmes comparés sont construits dans une copie qui les reprend.
 GEL_ENTREES ?= $(BUILD)/gel
-.PHONY: preparer-preuves preuves-moteur preuves-codec falsifier-preuves
-preparer-preuves: corpus
-	python3 -I tools/preuves.py preparer "$(BUILD)" "$(GEL_ENTREES)"
+SSR_RUST_PATCH ?= $(CURDIR)/../c/rtkc-hub/tests/conventions-ssr-rust.patch
+CONV      = $(BUILD)/conventions
+CONV_MAKE = $(MAKE) -C $(CONV)/c_port CC="$(CC)" BUILD=build
+.PHONY: preparer-preuves preuves-moteur preuves-codec falsifier-preuves preuves-conventions
+# Sorties brutes du Rust : le corpus de make corpus est mis à la norme IGS SSR, pas les relevés figés.
+preparer-preuves: oracle
+	@mkdir -p $(BUILD)/gel-rust
+	$(ORACLE) > $(BUILD)/gel-rust/corpus.txt
+	$(EORACLE) > $(BUILD)/gel-rust/corpus-engine.txt
+	$(VORACLE) > $(BUILD)/gel-rust/corpus-vrs.txt
+	python3 -I tools/preuves.py preparer "$(BUILD)/gel-rust" "$(GEL_ENTREES)"
 
-preuves-moteur: $(TEST) $(ETEST) $(VTEST)
-	python3 -I tools/preuves.py verifier "$(BUILD)" "$(GEL_ENTREES)"
+preuves-conventions:
+	bash tools/preuves_conventions.sh "$(CONV)" "$(SSR_RUST_PATCH)"
 
-preuves-codec: $(TEST)
-	python3 -I tools/preuves.py codec "$(BUILD)" "$(GEL_ENTREES)"
+preuves-moteur: preuves-conventions
+	+$(CONV_MAKE) build/test_parity build/test_engine build/test_vrs
+	python3 -I tools/preuves.py verifier "$(CONV)/c_port/build" "$(GEL_ENTREES)"
+
+preuves-codec: preuves-conventions
+	+$(CONV_MAKE) build/test_parity
+	python3 -I tools/preuves.py codec "$(CONV)/c_port/build" "$(GEL_ENTREES)"
 
 falsifier-preuves: preuves-moteur
-	+bash tools/gel_falsification.sh "$(GEL_ENTREES)"
+	+bash tools/gel_falsification.sh "$(GEL_ENTREES)" "$(SSR_RUST_PATCH)"
