@@ -56,6 +56,7 @@ typedef struct {
 	char *anthropic_api_url;
 	double ai_price_in_eur_per_mtok;
 	double ai_price_out_eur_per_mtok;
+	bool ai_prix_poses; /* AI_PRICE_*_EUR_PER_MTOK vraiment donnés, pas les valeurs de repli */
 	char *smtp_url; /* peut contenir un mot de passe : jamais journalisé */
 	char *smtp_from;
 	int64_t retention_days;

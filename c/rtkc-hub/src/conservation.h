@@ -43,6 +43,17 @@
  * Source : le réglage du back-office (clé « rovers:traces », {"heures": N}) s'il existe ; sinon la
  * variable ROVER_TRACK_HOURS ; sinon 0. Valeur illisible (réglage ou variable) : 0, le plus strict.
  * Passer à une durée plus courte, ou à 0, efface tout de suite ce qui dépasse (routes_traces_rovers.c).
+ *
+ * Demandes à l'assistant IA (table ai_requests : la question, protégée, et la réponse ;
+ * docs/hub-c/assistant-ia.md, « Ce qui est gardé ») : réglage de l'administrateur (clé
+ * « ia:demandes_jours », {"jours": N}, N de 1 à 182), 30 jours sans réglage ; jamais plus que le
+ * plafond ci-dessus. Au-delà de N jours, le texte d'une demande est effacé : question, réponse,
+ * message d'erreur, base visée, compte qui a demandé, empreinte du résumé envoyé. Ses chiffres (date,
+ * modèle, fournisseur, jetons, coût, état) restent tant que la demande a moins de 31 jours : le
+ * plafond du mois se compte sur ces lignes (ai_reglages.c), et une demande du mois en cours a
+ * toujours moins de 31 jours. Passé N jours et 31 jours, la ligne entière est effacée.
+ * Une demande restée « en cours » plus de 10 minutes (hub arrêté pendant l'appel : l'appel lui-même
+ * est abandonné après 3 minutes) passe en échec et ne compte plus dans le plafond du mois.
  */
 #ifndef MH_CONSERVATION_H
 #define MH_CONSERVATION_H
@@ -71,6 +82,25 @@ enum { MH_TRACES_MAX_HEURES = 24 * 366, MH_TRACES_PROPOSEES_HEURES = 24 };
 
 #define MH_TRACES_CLE "rovers:traces"
 #define MH_TRACES_ENV "ROVER_TRACK_HOURS"
+
+/* Demandes à l'assistant IA (voir plus haut). MH_IA_DEMANDES_CHIFFRES_JOURS : le plus long mois. */
+enum {
+	MH_IA_DEMANDES_DEFAUT_JOURS = 30,
+	MH_IA_DEMANDES_MIN_JOURS = 1,
+	MH_IA_DEMANDES_MAX_JOURS = 182,
+	MH_IA_DEMANDES_CHIFFRES_JOURS = 31
+};
+
+#define MH_IA_DEMANDES_CLE "ia:demandes_jours"
+/* Durée au-delà de laquelle une demande « en cours » est tenue pour abandonnée (intervalle SQL). */
+#define MH_IA_EN_COURS_MAX "10 minutes"
+/* Condition SQL : la demande de la ligne (alias vide) compte dans le mois. Répondue, en cours, ou en
+ * échec alors que le fournisseur l'a traitée (réponse vide, refus du modèle : ses jetons sont écrits) ou a
+ * pu la traiter (partie, puis délai dépassé, coupure ou réponse illisible : issue_inconnue). */
+#define MH_IA_SQL_COMPTEE \
+	"(status IN ('done', 'pending') OR (status = 'failed' AND (input_tokens IS NOT NULL OR issue_inconnue)))"
+/* Condition SQL : la demande de la ligne (alias vide) est « en cours » depuis trop longtemps. */
+#define MH_IA_SQL_ABANDONNEE "(status = 'pending' AND created_at < now() - interval '" MH_IA_EN_COURS_MAX "')"
 
 /* Origine de la durée des traces en vigueur. */
 typedef enum { MH_TRACES_DEFAUT, MH_TRACES_ENVIRONNEMENT, MH_TRACES_REGLAGE } mh_traces_origine;
@@ -111,6 +141,21 @@ bool mh_positions_bases_jours_valides(int64_t j);
 /* Valeur de la clé « conservation:positions_bases » (au plus MH_CONSERVATION_REGLAGE_MAX octets) :
  * {"jours": N}, N entier de 120 à 3 650. Faux sinon (*jours inchangé). */
 NODISCARD bool mh_positions_bases_reglage_lire(const char *txt, size_t n, int32_t *jours);
+
+/* Demandes à l'assistant IA : vrai si 1 ≤ j ≤ 182. */
+bool mh_ia_demandes_jours_valides(int64_t j);
+
+/* Durée gardée du texte des demandes : `reglage` (0 : absent) s'il est valable, sinon 30 ; puis au
+ * plus `plafond`. */
+int32_t mh_ia_demandes_jours(int64_t reglage, int32_t plafond);
+
+/* Âge auquel la ligne entière d'une demande est effacée : `jours` (durée du texte), et jamais moins
+ * de 31 jours (les chiffres du mois en cours restent). */
+int32_t mh_ia_demandes_ligne_jours(int32_t jours);
+
+/* Valeur de la clé « ia:demandes_jours » (au plus MH_CONSERVATION_REGLAGE_MAX octets) :
+ * {"jours": N}, N entier de 1 à 182. Faux sinon (*jours inchangé). */
+NODISCARD bool mh_ia_demandes_reglage_lire(const char *txt, size_t n, int32_t *jours);
 
 /* Traces des rovers : vrai si 0 ≤ h ≤ 8 784. */
 bool mh_traces_heures_valides(int64_t h);

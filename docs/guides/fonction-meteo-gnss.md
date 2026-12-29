@@ -9,23 +9,22 @@ base et le rendre utile :
    EPN ;
 3. **ionosphère** : l'agitation de la haute atmosphère (indice **ROTI**), et l'indice d'orage
    magnétique **Kp** publié par la NOAA ;
-4. **sources météo** : la pression, la température et l'humidité de l'air, prises chez un service
-   extérieur au choix de l'administrateur (Open-Meteo, Météo-France), pour estimer la part
-   « sèche » du retard de la troposphère.
+4. **sources météo** : la pression, la température et l'humidité de l'air, données par le serveur
+   Open-Meteo **inclus dans le hub**, ou par un service extérieur au choix de l'administrateur, pour estimer
+   la part « sèche » du retard de la troposphère.
 
 **Les quatre sont éteints par défaut.**
 
 **Où les trouver à l'écran.** Dans Vigie, rubrique **Réseau › Météo et ionosphère**. La rubrique est
-toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : coupé »,
+toujours visible, même quand tout est éteint : son bandeau dit alors « Météo et ionosphère : éteint »,
 ce qui peut être allumé aujourd'hui et ce qui viendra plus tard (les avis pour les antennes).
 
 **Un geste pour tout allumer ou tout éteindre.** L'interrupteur du bandeau est l'**interrupteur
 d'ensemble**. Un clic ouvre une fenêtre qui dit quels services seront contactés, ce qui sera réglé et
-ce qui reste coupé ; rien n'est envoyé avant le clic « Allumer ». La page allume alors, l'une après
-l'autre, chaque partie **prête**. Une partie sans adresse (le Kp et l'EPN sur un hub neuf) reste coupée
-et dit pourquoi : la page ne pose aucune adresse pour elles. Si aucune adresse n'est réglée pour
-Open-Meteo, elle pose celle du service en ligne, avec le modèle `dwd_icon_seamless`, 10 appels par
-minute, 8 000 par jour et un âge maximal de 4 h 30 ; une adresse déjà réglée est gardée telle quelle.
+ce qui reste éteint ; rien n'est envoyé avant le clic « Allumer ». La page allume alors, l'une après
+l'autre, chaque partie **prête**. Une partie sans adresse (le Kp et l'EPN sur un hub neuf) reste éteinte
+et dit pourquoi : la page ne pose aucune adresse. Pour Open-Meteo, le hub a déjà celle de son serveur
+inclus ; une adresse réglée à la main est gardée telle quelle.
 Exception : une adresse gardée qui appelle le service en ligne sans « models= », ou qui nomme un modèle
 écarté de ce hub, n'est pas allumée ; la page le dit et mène au champ à corriger.
 Un champ tapé mais pas enregistré doit d'abord être enregistré ou annulé : la page le demande.
@@ -39,7 +38,7 @@ Dessous, chaque partie a **son interrupteur**, qui passe au vert une fois
 allumé : Open-Meteo, l'agitation de l'ionosphère (ROTI), l'indice Kp, l'export SINEX-TRO et la
 comparaison avec l'EPN. Le bandeau compte les parties allumées (« 2 parties sur 4 » ; le Kp compte
 avec l'ionosphère). Seul un **administrateur** peut changer ces réglages ; un opérateur ou un
-lecteur voit l'état. Une partie qui a besoin d'une adresse (Open-Meteo, Kp, EPN) dit « pas prêt »
+lecteur voit l'état. Une partie qui a besoin d'une adresse (Kp, EPN) dit « pas prêt »
 tant qu'elle n'en a pas, et mène au champ à remplir, sous « Avancé ». C'est le **seul endroit** où ces
 réglages se changent : **Système › Données** n'a plus de groupe « Météo GNSS », seulement une ligne
 qui mène ici.
@@ -64,7 +63,7 @@ base) et le nombre de satellites. Pas de gradient : le calcul PPP n'en estime pa
    SINEX-TRO ». Le changement est inscrit au journal.
 2. Le retard humide vient du **calcul PPP de la base** : ce calcul s'active base par base, dans
    la fiche de la base.
-3. Le fichier se télécharge dans la **fiche de la base**, onglet **Accès et droits**, carte
+3. Le fichier se télécharge dans la **fiche de la base**, onglet **Réglages et accès**, carte
    « Autres données ».
 
 Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
@@ -74,7 +73,7 @@ Source : `CHANGELOG.md` (météo GNSS 1/3), `docs/manuel/fr/guide-proprietaire.m
 **Ce que c'est.** À la demande d'un administrateur, le hub télécharge le fichier SINEX-TRO public
 d'une station de référence choisie, et le compare, à chaque instant donné par ce fichier, au retard mesuré à la base :
 écart brut, et écart corrigé de la différence de hauteur, avec leurs statistiques. Le résultat
-s'affiche dans la **fiche de la base**, onglet **Accès et droits**, carte « Autres données », bloc
+s'affiche dans la **fiche de la base**, onglet **Réglages et accès**, carte « Autres données », bloc
 « Comparaison avec une station EPN ». Un seul contrôle à la fois par base. Si la station est changée
 ou la comparaison éteinte pendant le téléchargement, le résultat n'est pas gardé.
 
@@ -131,22 +130,29 @@ Source : `CHANGELOG.md` (météo GNSS 3/3).
 premier module est **Open-Meteo**. Les modules Météo-France et IGN viendront s'y brancher plus tard,
 sans toucher au reste : chacun est un fichier de plus dans le hub, avec ses propres réglages.
 
-**Ce qu'il fait.** Pour chaque base dont le propriétaire a donné son accord, le hub demande au
-service la pression de surface, la température et l'humidité de la **case de la grille** où se
+**Avec le serveur inclus dans le hub.** Éteint d'origine, il s'allume d'un clic, puis « Allumer » dans la fenêtre. Le serveur Open-Meteo tourne à côté du hub et
+calcule les valeurs sur place : **aucune position n'est envoyée**, donc aucun accord n'est demandé et il n'y a ni clé, ni budget à surveiller.
+L'hébergeur des données du modèle (Amazon, États-Unis) voit l'adresse IP du hub et peut en déduire une bande de latitude d'environ
+90 km ou plus. Détail :
+[le serveur météo du hub](../exploitation/meteo-serveur-local.md). **Tout ce qui suit sur l'accord, la clé, le débit et le
+quota concerne un service extérieur**, que l'administrateur peut choisir à la place.
+
+**Ce qu'il fait.** Pour chaque base qui a une position (et, avec un service extérieur, l'accord de son propriétaire), le hub
+demande au serveur la pression de surface, la température et l'humidité de la **case de la grille** où se
 trouve la base, et range la réponse avec sa source et son heure. La pression vient en premier :
 c'est elle qui compte pour la part sèche du retard. Cette pression est la sortie d'un **modèle**
 de prévision, pas une mesure ; elle est rangée comme « analyse », jamais comme « observation ».
 
-**Éteint par défaut, et choix de l'administrateur.** Open-Meteo se règle à l'écran, dans
-**Réseau › Météo et ionosphère**, panneau « Open-Meteo » : interrupteur, adresse, budget d'appels,
-essai sur un lieu public, état du service en une phrase. Le pas-à-pas est dans
-[Installer Open-Meteo](installer-open-meteo.md). La page ne montre que le module Open-Meteo, quels
+**Le choix de l'administrateur.** Open-Meteo se règle à l'écran, dans **Réseau › Météo et ionosphère**, panneau
+« Open-Meteo » : interrupteur, état du service en une phrase et, sous « Avancé », le choix entre le serveur du hub et une
+autre adresse (avec son budget d'appels). Le guide est [Open-Meteo, la météo du hub](installer-open-meteo.md). La page ne montre que le module Open-Meteo, quels
 que soient les modules présents dans le hub ; les autres réglages décrits ci-dessous (autre module,
 clé, délai, seuil d'alerte) se font par l'API du hub. Le réglage complet comprend :
 
-1. une case « allumer » (éteinte) ;
+1. l'interrupteur (éteint) ;
 2. la **liste des modules** présents dans le hub : l'administrateur en choisit **un seul**. Un
    module absent du programme n'apparaît pas. Par défaut, aucun n'est choisi et **rien n'est envoyé** ;
+   l'interrupteur de la page choisit Open-Meteo, avec le serveur du hub ;
 3. les réglages **du module choisi seulement** : adresse du service, fichier de secrets de la clé
    (facultatif), manière d'envoyer la clé, débit par minute, quota par jour ;
 4. les réglages communs : grille de position, relecture, âge maximal, conservation, délai, seuil
@@ -161,19 +167,19 @@ priorité pourra être ajouté plus tard sans changer les routes. **Changer de m
 journal et efface les valeurs de l'ancien.** Son compteur du jour, une pause demandée par son
 service et une suspension restent gardés sous son nom (voir « Limites et protections »).
 
-**Ce qui est envoyé au service.** Seulement le centre d'une case de la grille : **0,1° par défaut,
+**Ce qui est envoyé à un service extérieur.** Seulement le centre d'une case de la grille : **0,1° par défaut,
 jamais plus fin que 0,01°**. La **hauteur n'est jamais envoyée**. **Une requête par case**, même si
 plusieurs bases s'y trouvent. Rien d'identifiant : ni nom de base, ni numéro de compte, ni adresse
 du hub (seule l'identité du programme, « RTK Community-hub »).
 
-**Accord par base.** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
+**Accord par base (service extérieur).** Éteint par défaut : tant que le propriétaire de la base ne l'a pas donné, la
 base n'est pas interrogée. Seul le propriétaire peut le **donner** ; lui ou un administrateur peut le
 **retirer** : les valeurs gardées pour la case sont alors effacées, sauf si une autre base avec accord
 est dans la même case. **Quand une base change de propriétaire** (ou n'en a plus, par exemple parce que
 son compte est supprimé), l'accord de l'ancien est effacé de la même façon ; le nouveau propriétaire
 décide à son tour. Si le hub était justement en train d'interroger le service, la réponse n'est ni gardée
 ni montrée. À l'écran : page **Bases**, bandeau « Voir et décider », ou fiche d'une base, onglet
-« Accès et droits », rangée « Météo de cette base ». Le point qui serait envoyé est montré avant l'accord.
+« Réglages et accès », rangée « Météo de cette base ». Le point qui serait envoyé est montré avant l'accord.
 
 **Lire les valeurs d'une base.** Fiche de la base, onglet **Qualité**, carte « Météo de cette base » :
 la dernière analyse et son âge, la pression, la température et l'humidité du modèle, puis les courbes
@@ -192,14 +198,15 @@ de pression et de température sur sept jours. La carte n'apparaît que si Open-
   carte montre alors les deux pressions et dit que le hub a modifié la valeur. Sinon elle dit
   pourquoi. Les courbes restent à l'altitude du modèle. Voir
   [Correction d'altitude](meteo-altitude-ign.md).
-- Sans accord, aucun chiffre n'est montré, même si une base voisine de la même case a donné le sien.
+- Avec un service extérieur, sans accord, aucun chiffre n'est montré, même si une base voisine de la même case a donné le sien.
 
 **Voir quelles bases sont couvertes.** Réseau › Météo et ionosphère, panneau **Bases couvertes** : « 12 bases
 couvertes sur 40 », la liste des bases avec leur dernière valeur gardée, et ce qui manque aux autres. Le
 panneau n'apparaît que si Open-Meteo est allumé.
 
 - L'ouvrir ou le relire **ne fait partir aucun appel** : il montre seulement ce que le hub a déjà reçu.
-- Une base couverte a un accord et une position. Les bases distantes ne sont pas concernées.
+- Une base couverte a une position et, avec un service extérieur, un accord. Avec le serveur du hub, la liste n'a ni
+  colonne « Accord », ni rappel, ni budget. Les bases distantes ne sont pas concernées.
 - « Voir les bases sans accord » filtre la liste. « Prévenir les propriétaires sans accord »
   (administrateur) envoie **un courriel par propriétaire**, quel que soit le nombre de ses bases, et au plus
   un tous les 7 jours. **Ce n'est pas un accord** : le courriel mène à la page Bases, où le propriétaire
@@ -272,8 +279,8 @@ d'accès de données) :
 
 - offre **gratuite sans clé**, réservée à l'**usage non commercial** ; offres payantes avec clé
   (paramètre `apikey`), sur un autre hôte (`customer-api.open-meteo.com` ; le gratuit est
-  `api.open-meteo.com`). Le serveur du hub n'a **aucune adresse d'origine** : l'administrateur la donne, ou
-  confirme celle que pose l'interrupteur d'ensemble de la page. Le
+  `api.open-meteo.com`). Cette offre en ligne n'est jamais employée
+  d'origine : l'administrateur la choisit. Le
   projet n'a **aucun but commercial** ; si une installation en a un, c'est à elle de choisir son offre
   payante et de mettre sa clé ;
 - limites gratuites annoncées : 600 par minute, 5 000 par heure, 10 000 par jour. Un appel qui demande
@@ -380,8 +387,8 @@ Source : `CHANGELOG.md` (météo GNSS 1/3 à 3/3).
 - **Météo GNSS** (export SINEX-TRO) : éteint.
 - **Contrôle EPN** : éteint, et sans adresse de station de référence.
 - **Ionosphère** (ROTI, Kp) : éteint, et sans adresse pour le Kp.
-- **Sources météo** : éteintes, **aucun module choisi**, aucune adresse, aucune clé, et aucune base
-  n'a donné son accord.
+- **Sources météo** : éteintes, **aucun module choisi**, aucune clé, et aucune base n'a donné son accord. Seule
+  l'adresse du serveur inclus est déjà remplie.
 - Le **calcul PPP** des bases, dont dépend l'export : à activer base par base.
 
 Source : `CHANGELOG.md`, `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
@@ -392,7 +399,7 @@ Source : `CHANGELOG.md`, `docs/manuel/fr/guide-proprietaire.md` (PPP et SSR).
 - Les seuils d'un « bon » accord avec la station EPN : à fixer par un protocole de mesure (pas encore écrit dans ce dépôt).
 - Le format réel d'Open-Meteo, les prix de ses offres payantes et ses réponses de limite (voir la
   section 5).
-- Aucune de ces fonctions n'a été essayée contre les vrais serveurs publics (essais sur de faux
-  serveurs, sur la machine elle-même).
+- Le serveur météo inclus a été essayé avec ses vraies données, hors Docker. L'indice Kp, l'EPN et l'offre en ligne
+  d'Open-Meteo ne l'ont pas été : essais sur de faux serveurs, sur la machine elle-même.
 
 Source : `CHANGELOG.md`.

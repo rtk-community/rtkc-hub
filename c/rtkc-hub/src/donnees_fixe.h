@@ -11,6 +11,7 @@
  *              dans la fenêtre (qualité supposée égale sur toute la session) ; `days` vaut null ;
  *   ?max_km=D  (plus de 0, 20 000 au plus) : sessions dont la distance à la base est connue et
  *              inférieure à D km ; les signalements par adresse (sans session) ne sont plus comptés.
+ *              Pour un compte IA, D passe à la borne au-dessus : 5, 10, 20, 35, 50 ou 20 000 km.
  *
  * Mêmes champs que la route du Rust, plus `window_hours` et `max_km` (null s'ils sont absents).
  * Calculé des tables sessions et rover_sessions : rien de nouveau n'est collecté.

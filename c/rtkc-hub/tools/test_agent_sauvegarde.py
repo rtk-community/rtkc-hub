@@ -127,6 +127,20 @@ class Agent(unittest.TestCase):
             self.assertIn('hub.example', env['PUBLIC_API_NAME'])
             self.assertEqual({k: v for k, v in env.items() if 'FRONTAL' in k or 'PROXIES' in k}, ici)
 
+    def test_serveur_meteo(self):
+        # Refuser ou forcer le serveur météo dépend de cette machine, pas de celle de la copie.
+        for nom in ('docker-compose.yml', '.env.example'):
+            shutil.copy(SOURCE.parents[2] / nom, self.hub / nom)
+        contenu = self.hub / 'contenu'
+        contenu.mkdir()
+        (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nPUBLIC_API_NAME=hub.example\n'
+                                      'HUB_METEO=on\nHUB_METEO_IMAGE=ailleurs.example/meteo:1\n')
+        for ici in ({'HUB_METEO': 'off'}, {}):
+            (self.hub / '.env').write_text('DB_PASSWORD=local\n' + ''.join(f'{k}={v}\n' for k, v in ici.items()))
+            env = self.a.environnement(self.a.parametres(contenu)['.env'], True)
+            self.assertIn('hub.example', env['PUBLIC_API_NAME'])
+            self.assertEqual({k: v for k, v in env.items() if 'METEO' in k}, ici)
+
     def test_adresse_stations(self):
         # Le hub annonce aux Stations la première adresse de HUB_TLS_SANS (mh_station_base_url).
         for nom in ('docker-compose.yml', '.env.example'):
@@ -236,7 +250,7 @@ class Agent(unittest.TestCase):
         compose = (self.hub / 'docker-compose.yml').read_text()
         cles = set(re.findall(r'^ +(?:cpus|mem_limit|mem_reservation|shm_size|pids_limit|\w+_NUM_THREADS): \$\{([A-Z_]+)',
                               compose, re.M))
-        self.assertLessEqual({'HUB_DB_CPUS', 'HUB_DB_MEMORY', 'GINAN_THREADS', 'OPEN_METEO_CPUS'}, cles)
+        self.assertLessEqual({'HUB_DB_CPUS', 'HUB_DB_MEMORY', 'GINAN_THREADS', 'GINAN_CPUS'}, cles)
         contenu = self.hub / 'contenu'
         contenu.mkdir()
         (contenu / '.env').write_text('DB_PASSWORD=db\nJWT_SECRET=jwt\nMAPI_PASSWORD=api\nPUBLIC_API_NAME=hub.example\n'

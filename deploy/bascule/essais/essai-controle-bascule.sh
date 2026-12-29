@@ -221,6 +221,10 @@ contient "B7 seul écart : le journal des migrations, prévu" "prévu      _sqlx
 contient "B7 aucun écart inattendu" " 1 écarts prévus, 0 écarts inattendus"
 contient "B7 la colonne ajoutée par 0069 est nommée" "colonnes ajoutées  station_generations : bytes"
 contient "B7 résultat conforme" "RÉSULTAT : conforme"
+contient "B7 la ligne de réglages posée par 0200 est annoncée" "table ajoutée  ai_reglages : 1 ligne de réglages (posée par la migration 0200)"
+sed 's/^table ai_reglages lignes 1 /table ai_reglages lignes 2 /' "$APRES" >"$T/releve-reglages-2.txt"
+attendu 1 "B8 une ligne de plus dans ai_reglages : écart (code 1)" outil neuf comparer "$AVANT" "$T/releve-reglages-2.txt"
+contient "B8 la table est nommée" "INATTENDU  ai_reglages : table nouvelle (2 lignes)"
 
 # ---------- C. défauts détectés ----------
 admin neuf -c "UPDATE bases SET identifier = 'modifie' WHERE mountpoint = 'FAB3'"

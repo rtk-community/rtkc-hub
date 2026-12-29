@@ -76,7 +76,7 @@ vérifié par `tools/reference_rust.py`.
 | `version-check` | numéro porté par les références et les programmes des preuves | `verif-hub-complet` | — | 1 | 0,1 s |
 | `sql-rust-check` | texte des requêtes SQL reprises du Rust (`src/sql_rust.h`) | `sql-rust` | 587 | 587 | 0,2 s |
 | `pages-check` | gabarits des pages HTML du Rust (`src/pages_rust.h`) | `pages-rust` | 18 gabarits | 18 | 0,1 s |
-| `mcp-tools-check` | table des outils MCP (`src/mcp_tools.h`) | `mcp-tools` | 18 outils | 18 | 0,2 s |
+| `mcp-tools-check` | table des outils MCP (`src/mcp_tools.h`) | `mcp-tools` | 18 outils | 17 (18 jusqu'au 27/12/2026 : `reports` retiré du C, écart voulu, référence refigée) | 0,2 s |
 | `routes-check` | routes du routeur Rust dans la table C, même ordre | `routes` | 270 | 270 (et 197 propres au C) | 0,5 s |
 | `rust-fige-check`, `oracle-fige-check` | essais des outils de rejeu du Rust figé (`tools/rust_fige.py`, `tools/oracle_fige.py`) | — | — | 2 et 11 cas | 0,2 et 1,5 s |
 | `compare-transform-fige` (nouveau) | relais transformateur au bit près : règles, flux RTCM, transformations, grilles | `oracle-transform` (15,9 Mo) | 40 000 cas + 10 fixes, 0 écart (`compare-transform`, 3 min 19 s) | 40 000 cas + 10 fixes, 0 écart | 1 min 53 s |
