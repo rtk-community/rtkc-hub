@@ -331,7 +331,8 @@ def reglages_changes(base_url, port, jeton):
 
 
 CLES_N = ('changement', 'reglage_differe', 'jour_orbites', 'famille_biais', 'duree_h', 'trou_h', 'part_5gps', 'part_4gal', 'moities_plan_m',
-          'moities_haut_m', 'satellites_dans_table', 'antenne', 'antenne_dans_table', 'radome_exact', 'etalonnage_l2', 'moyenne_retenue')
+          'moities_haut_m', 'part_calculee', 'duree_calcul_h', 'trou_calcul_h', 'part_4gal_calcul', 'fin_plan_m', 'fin_haut_m',
+          'satellites_ecartes', 'satellites_dans_table', 'antenne', 'antenne_dans_table', 'radome_exact', 'etalonnage_l2', 'moyenne_retenue')
 
 
 def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.001, 0.001, 0.003), derniere=(0.001, 0, 0.002),
@@ -344,6 +345,8 @@ def resultat_leve(ecart=(0.002, 0.001, -0.004), epoques=(2800, 2880), sigma=(0.0
          **{k: '2026-348' for k in ('jour', 'jour_orbites', 'jour_horloges', 'jour_biais')},
          **{f'famille_{k}': 'final' for k in ('orbites', 'horloges', 'biais')},
          'duree_h': 24.0, 'trou_h': 0.0, 'part_5gps': 1.0, 'part_4gal': 1.0, 'moyenne_retenue': True,
+         'part_calculee': 1.0, 'duree_calcul_h': 24.0, 'trou_calcul_h': 0.0, 'part_4gal_calcul': 1.0, 'satellites_ecartes': 0,
+         'fin_plan_m': 0.003, 'fin_haut_m': 0.005,
          'moities_plan_m': 0.002, 'moities_haut_m': 0.004, 'voisine': 'sans_objet', 'autonome_plan_m': 'sans_objet'}
     for cle, nom, v in (('ecart', 'check_retained_enu', ecart), ('moyenne', 'check_retained_minus_last_enu', derniere),
                         ('sigma', 'sigma_enu', sigma)):
@@ -382,7 +385,7 @@ def leves(base_url, port, jeton):
 
     cas('rien de changé', 'marker', 2.0, 'ESSAIUNE        NONE', 200)
     cas('hauteur changée, repère au sol', 'marker', 1.5, 'ESSAIUNE        NONE', 409, "la hauteur d'antenne de la base a changé")
-    cas('hauteur changée, ARP (sans effet)', 'arp', 1.5, 'ESSAIUNE        NONE', 200)
+    cas('hauteur changée, ARP : à confirmer', 'arp', 1.5, 'ESSAIUNE        NONE', 409, "la hauteur d'antenne de la base a changé")
     cas('antenne changée', 'arp', 2.0, 'ESSAIDEUX       NONE', 409, "l'antenne de la base n'est plus celle")
     cas('même antenne écrite autrement', 'arp', 2.0, 'essaiune', 200)
     cas('levé sans antenne connue', 'arp', 2.0, 'ESSAIUNE        NONE', 200, leve=None)
@@ -471,6 +474,83 @@ def leves(base_url, port, jeton):
     q(base_url, f"UPDATE bases SET antenna_real = NULL WHERE mountpoint = '{MP}'; DELETE FROM abs_surveys")
     ad.preparer_base(base_url)
     q(base_url, f"UPDATE bases SET ref_point = 'marker', arp_height_m = 2.0 WHERE mountpoint = '{MP}'")
+
+
+def leves_base_changee(base_url, port, jeton):
+    """La base a pu changer depuis le levé : la liste et l'adoption disent la même chose, et c'est la liste qui le dit d'abord."""
+    print('== P4h : adoption d\'un levé, la base d\'aujourd\'hui')
+    ant = 'ESSAIUNE        NONE'
+    loin = lambda d: (ad.R1[0] + d, ad.R1[1], ad.R1[2])  # noqa: E731
+    paris = (4201792.0, 177945.0, 4779286.0)             # à environ 600 km
+
+    def cas(nom, avant='', verdict='ok', raisons=(), point='arp', texte='', conseil='', corps=None, code=None):
+        """`avant` : ce qui change entre le levé et l'adoption, en SQL ({mp} : la base, {n} : le levé)."""
+        poser(base_url, ad.R0, 'arp', 2.0)
+        q(base_url, f"DELETE FROM base_positions; DELETE FROM station_reference_declarations; DELETE FROM abs_surveys; "
+                    f"UPDATE bases SET state = 'active', ref_frame = 'ETRF2000', antenna_real = '{ant}' WHERE mountpoint = '{MP}'")
+        n = q(base_url, "INSERT INTO abs_surveys (mountpoint, starts_at, ends_at, computed_at, status, antenna, arp_height_m, result) VALUES "
+                        f"('{MP}', now() - interval '10 days', now() - interval '9 days', now(), 'done', '{ant}', 2.0, '{resultat_leve()}') "
+                        "RETURNING id").split()[0]
+        # Le repère est lu avant le changement, comme sur une page restée ouverte.
+        s, js = requete(port, 'GET', f'/api/v1/bases/{MP}/surveys', jeton=jeton)
+        repere = js.get('frame')
+        if avant:
+            q(base_url, avant.format(mp=f"'{MP}'", n=n))
+        s, js = requete(port, 'GET', f'/api/v1/bases/{MP}/surveys', jeton=jeton)
+        avis = (js.get('adoption_checks') or {}).get(n) or {}
+        avis = (avis.get('points') or {}).get(point, avis)
+        verifier(s == 200 and avis.get('verdict') == verdict and avis.get('reasons') == list(raisons) and texte in avis.get('fr', '')
+                 and bool(avis.get('en')) == bool(raisons) and conseil in avis.get('advice_fr', '')
+                 and bool(avis.get('advice_en')) == (verdict == 'refused'), f'P4h : {nom} : liste {avis}')
+        # Sans accord : la réponse de l'adoption est l'avis de la liste.
+        attendu = code or {'ok': None, 'confirm': 'survey_confirm_required', 'refused': 'survey_unreliable'}[verdict]
+        envoi = {'point': point, 'expected_reasons': list(raisons), 'expected_frame': repere, **(corps or {})}
+        e = ad.etat(base_url)
+        s, js = requete(port, 'POST', f'/api/v1/surveys/{n}/adopt', envoi, jeton=jeton)
+        apres = ad.etat(base_url)
+        if attendu is None:
+            verifier(s == 200 and proche(apres['ref'], ad.R1), f'P4h : {nom} : adopté ({s} {js if s != 200 else ""})')
+            return
+        verifier(s == 409 and apres == e and js.get('code') == attendu and js.get('reasons') == list(raisons)
+                 and avis.get('fr', '-') in js.get('error', '') and avis.get('en', '-') in js.get('error_en', '')
+                 and conseil in js.get('error', ''), f'P4h : {nom} : {s} {js}')
+        s, js = requete(port, 'POST', f'/api/v1/surveys/{n}/adopt', {**envoi, 'confirm': True}, jeton=jeton)
+        verifier(s == (200 if attendu == 'survey_confirm_required' else 409), f'P4h : {nom}, avec accord : {s} {js if s != 200 else ""}')
+
+    declare = ("INSERT INTO station_reference_declarations (mountpoint, effective_at, reason, source_generation, "
+               "reference_generation_at_declaration, idem_key) VALUES ({{mp}}, now() - interval '{} days', '{}', 0, 0, gen_random_uuid());").format
+    annonce = lambda p: ("INSERT INTO base_positions (mountpoint, source, x, y, z) VALUES ({mp}, 'rtcm1005', "  # noqa: E731
+                         f"{p[0]}, {p[1]}, {p[2]});")
+    reference = lambda p: f"UPDATE bases SET ref_x = {p[0]}, ref_y = {p[1]}, ref_z = {p[2]} WHERE mountpoint = {{mp}};"  # noqa: E731
+    cas('rien de changé')
+    cas('antenne déclarée déplacée depuis', declare(3, 'antenna_moved'), 'confirm', ['antenna_moved_since'], texte='déclarée déplacée le 20')
+    cas('antenne déclarée remplacée pendant les mesures', declare(9.5, 'antenna_replaced'), 'confirm', ['antenna_moved_since'], texte='déclarée remplacée le 20')
+    cas('antenne déplacée avant le levé', declare(11, 'antenna_moved'))
+    cas('récepteur remplacé depuis', declare(3, 'receiver_replaced'))
+    cas('1005 à 9 m', annonce(loin(9)))
+    cas('1005 à 523,4 m', annonce(loin(523.4)), 'confirm', ['far_from_base'], texte='à 523,40 m de la position que la base annonce (1005)')
+    cas('référence à 800 m (appairage au centième de degré)', reference(loin(800)), 'confirm', ['far_from_base'],
+        texte='à 800,00 m de la position de référence actuelle')
+    cas('ancienne 1005 loin, dernière au bon endroit', annonce(loin(700)).replace("source, x", "at, source, x").replace("'rtcm1005'", "now() - interval '1 day', 'rtcm1005'") + annonce(loin(1)))
+    cas('1005 à 600 km, référence au bon endroit', annonce(paris), 'confirm', ['far_from_base'], texte=' km de la position que la base annonce')
+    cas('tout ce que le hub sait est à 600 km', reference(paris) + annonce(paris), 'refused', ['too_far_from_base'], texte='(limite : 50 km)',
+        conseil='Vérifier la position de la base')
+    cas('1005 vide d\'un récepteur qui démarre', annonce((0, 0, 0)))
+    cas('hauteur changée, ARP', 'UPDATE bases SET arp_height_m = 3.0 WHERE mountpoint = {mp}', 'confirm', ['antenna_height_changed'],
+        texte='(2,000 m, puis 3,000 m)')
+    cas('hauteur changée, repère au sol', 'UPDATE bases SET arp_height_m = 3.0 WHERE mountpoint = {mp}', 'refused', ['marker_height_changed'],
+        point='marker', conseil="refaire un levé ; si seule la valeur saisie était fausse, adopter l'ARP")
+    cas('hauteur déclarée après un levé fait sans elle', 'UPDATE abs_surveys SET arp_height_m = NULL WHERE id = {n}')
+    cas('autre antenne', "UPDATE bases SET antenna_real = 'ESSAIDEUX       NONE' WHERE mountpoint = {mp}", 'refused', ['antenna_changed_since'],
+        conseil='Si l\'antenne a été remplacée')
+    cas('base archivée', "UPDATE bases SET state = 'archived' WHERE mountpoint = {mp}", 'refused', ['base_archived'], conseil='Réactiver la base')
+    itrf = "UPDATE bases SET ref_frame = 'ITRF2020' WHERE mountpoint = {mp}"
+    cas('repère changé entre la lecture et l\'accord', itrf, code='survey_changed')
+    cas('repère changé, client qui ne dit pas le sien', itrf, corps={'expected_frame': None})
+    cas('tout à la fois', declare(3, 'antenna_moved') + annonce(loin(20)) + 'UPDATE bases SET arp_height_m = 3.0 WHERE mountpoint = {mp}', 'confirm',
+        ['antenna_moved_since', 'antenna_height_changed', 'far_from_base'])
+    q(base_url, "DELETE FROM base_positions; DELETE FROM station_reference_declarations; DELETE FROM abs_surveys; "
+                f"UPDATE bases SET state = 'active', ref_frame = 'ETRF2000', antenna_real = NULL WHERE mountpoint = '{MP}'")
 
 
 def leves_douteux(base_url, port, jeton):
@@ -727,6 +807,7 @@ def main():
              f'P4 : sans hauteur, l\'adoption reste en attente avec sa cause ({fa})')
     reglages_changes(base_url, port, jeton)
     leves(base_url, port, jeton)
+    leves_base_changee(base_url, port, jeton)
     leves_douteux(base_url, port, jeton)
     leve_change(base_url, port, jeton, lambda: pile.h.texte().splitlines())
 

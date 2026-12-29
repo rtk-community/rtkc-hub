@@ -27,7 +27,8 @@ mh_leve_mesures mh_leve_mesures_vides(void)
 				 .ecart_plan_m = NAN, .ecart_haut_m = NAN, .moyenne_plan_m = NAN, .moyenne_haut_m = NAN,
 				 .moities_plan_m = NAN, .moities_haut_m = NAN, .c_plan_m = NAN, .c_haut_m = NAN,
 				 .fin_plan_m = NAN, .fin_haut_m = NAN, .sigma_plan_m = NAN, .sigma_haut_m = NAN, .autonome_plan_m = NAN, .fixees = NAN,
-				 .total = NAN};
+				 .total = NAN,
+				 .base = {.hauteur_leve_m = NAN, .hauteur_base_m = NAN, .reference_m = NAN, .annoncee_m = NAN}};
 }
 
 /* Ni négative ni NaN ; l'infini est au-delà de tout seuil. */
@@ -90,6 +91,21 @@ double mh_leve_trou(const mh_leve_mesures *m)
 	if (m->ancien_calcul)
 		return m->trou_h;
 	return mesure(m->trou_h) && mesure(m->trou_calcul_h) ? fmax(m->trou_h, m->trou_calcul_h) : (double)NAN;
+}
+
+/* Hub : ce que la base est devenue depuis le levé. */
+static void controler_base(const mh_leve_base *b, bool r[MH_LEVE_N_RAISONS])
+{
+	r[MH_LEVE_BASE_ARCHIVEE] = b->archivee;
+	r[MH_LEVE_ANTENNE_AUTRE] = b->antenne_autre;
+	r[MH_LEVE_REPERE_HAUTEUR] = b->repere && b->hauteur_changee;
+	/* Hauteur donnée après un levé fait sans elle : une déclaration, pas un changement. */
+	r[MH_LEVE_HAUTEUR] = !b->repere && b->hauteur_changee && !isnan(b->hauteur_leve_m);
+	r[MH_LEVE_DEPLACEE] = b->deplacee_le != nullptr;
+	/* fmin et fmax ignorent la distance inconnue. */
+	double proche = fmin(b->reference_m, b->annoncee_m), loin = fmax(b->reference_m, b->annoncee_m);
+	r[MH_LEVE_TRES_LOIN] = proche > MH_LEVE_TRES_LOIN_M;
+	r[MH_LEVE_LOIN] = !r[MH_LEVE_TRES_LOIN] && loin > MH_LEVE_LOIN_M;
 }
 
 mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
@@ -175,6 +191,8 @@ mh_leve_decision mh_leve_controler(const mh_leve_mesures *m)
 		r[MH_LEVE_AUTONOME_INCONNUE] = !mesure(m->autonome_plan_m);
 		r[MH_LEVE_AUTONOME] = m->autonome_plan_m > MH_LEVE_AUTONOME_M;
 	}
+	if (m->base.connue)
+		controler_base(&m->base, r);
 	mh_leve_decision d = {.verdict = MH_LEVE_ACCEPTE};
 	for (int i = 0; i < MH_LEVE_N_RAISONS; i++)
 		if (r[i]) {

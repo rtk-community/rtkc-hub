@@ -54,6 +54,11 @@ toujours à confirmer (`older_version`). Une clé présente et nulle, ou une cl�
 | `end_differs` | N9 | à confirmer | les 4 dernières heures calculées seules s'écartent de la position retenue de plus de `MH_LEVE_FIN_M`, en plan ou en hauteur (**provisoire**, 2 cm) |
 | `end_missing` | N9 | à confirmer | elles ne donnent pas de position, ou écart inconnu |
 
+Propres au hub, jamais rendues par `mh-leve-regles` ni par la Station (`LEVE_RAISON_HUB`) : `base_archived`,
+`antenna_changed_since`, `marker_height_changed`, `too_far_from_base` (refusé) ; `antenna_moved_since`,
+`antenna_height_changed`, `far_from_base` (à confirmer). Elles ne sont jugées que si l'appelant remplit
+`mh_leve_mesures.base` ([`adoption-leve.md`](adoption-leve.md)).
+
 ### Clés de `mesures_n` et de `mh-leve-regles N`
 
 | Clé | Contrôle | Contenu | Inconnue |

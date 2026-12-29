@@ -48,6 +48,24 @@ Ne pas toucher à l'antenne avant la fin du levé, et refaire un levé en cas de
 **La part d'époques fixées n'est pas une raison.** Elle est affichée avec le résultat. Une bonne journée peut n'avoir que
 quelques pour cent d'époques fixées ; demander une confirmation à chaque fois cacherait les vrais avertissements.
 
+## La base d'aujourd'hui
+
+Un levé peut être bon et ne plus être celui de la base. Le hub compare donc aussi le levé à la base telle qu'elle est,
+à chaque lecture de la liste et à l'adoption, par la même fonction (`juger_leve`, `src/routes_survey.c`) :
+
+| Constat | À confirmer | Refusé |
+|---|---|---|
+| base archivée | | `base_archived` : la réactiver d'abord |
+| modèle d'antenne changé depuis le levé | | `antenna_changed_since` |
+| antenne déclarée déplacée ou remplacée après le début du levé | `antenna_moved_since` | |
+| hauteur d'antenne changée depuis le levé | ARP et centre de phase : `antenna_height_changed` | repère au sol : `marker_height_changed` |
+| distance à la référence actuelle ou à la dernière 1005 | plus de 10 m : `far_from_base`, avec la plus grande distance | plus de 50 km de **tout** ce que le hub sait : `too_far_from_base` |
+
+**10 m** : la distance déjà employée pour la position du récepteur seul (N13). Une position grossière, fausse de quelques
+mètres, ne demande rien. **50 km** : une position d'appairage arrondie au centième de degré est fausse de 1 km au plus, au
+dixième de degré de 10 km au plus ; elle demande un accord, jamais un refus. Une 1005 vide, au centre de la Terre, ne
+compte pas. Une hauteur déclarée après un levé fait sans elle n'est pas un changement.
+
 ## Ce qui est mesuré
 
 La position adoptée est celle que le calcul **retient** : la moyenne des solutions fixées quand au moins la moitié des
@@ -140,17 +158,19 @@ Ces seuils n'ont pas été réglés sur les jeux d'essai.
 
 ```json
 {"point": "arp", "confirm": true,
- "expected_computed_at": "2026-12-01T10:00:00.123456+00:00", "expected_reasons": ["solutions_differ"]}
+ "expected_computed_at": "2026-12-01T10:00:00.123456+00:00", "expected_reasons": ["solutions_differ"],
+ "expected_frame": "ETRF2000"}
 ```
 
-Seul `point` est obligatoire ; `confirm` vaut faux d'origine. `expected_computed_at` et `expected_reasons` disent quel
+Seul `point` est obligatoire ; `confirm` vaut faux d'origine. `expected_frame` est le repère affiché (`frame` de la liste).
+`expected_computed_at` et `expected_reasons` disent quel
 levé a été montré : le `computed_at` du levé et les `reasons` de son avis, repris tels quels de la liste (l'ordre des
 raisons est libre). Un levé peut être recalculé tout seul, avec les produits finaux, entre l'affichage et l'accord : si
-l'un des deux a changé, le hub répond 409 et n'adopte rien, même pour un levé sans reproche. La page de la base les
+l'un des trois a changé, le hub répond 409 et n'adopte rien, même pour un levé sans reproche. La page de la base les
 envoie toujours, puis montre le nouveau levé et ses raisons. Le levé est relu et gardé en l'état jusqu'à l'écriture : un
 recalcul arrivé pendant la demande est vu aussi.
 
-**Compatibilité** : un client qui n'envoie pas ces deux champs garde l'ancien comportement. Son `confirm` vaut alors
+**Compatibilité** : un client qui n'envoie pas ces champs garde l'ancien comportement. Son `confirm` vaut alors
 pour le levé tel qu'il est au moment de la demande, sans que le hub puisse vérifier ce qui a été lu. Les envoyer est
 conseillé.
 
@@ -158,14 +178,14 @@ conseillé.
 |---|---|---|
 | 409 | `survey_confirm_required` | renvoyer avec `"confirm": true` après accord d'une personne |
 | 409 | `survey_changed` | relire le levé (position et raisons), puis demander un nouvel accord |
-| 409 | `survey_unreliable` | déclarer l'antenne si c'est elle, puis refaire un levé ; `confirm` n'y change rien |
+| 409 | `survey_unreliable` | suivre le conseil écrit dans `error` ; `confirm` n'y change rien |
 
 Le corps porte `error` (texte complet en français), `error_en` (le même en anglais) et `reasons` (codes). Une page ou
 un client plus ancien n'envoie pas `confirm` : il reçoit ce refus et affiche `error`, qui dit quoi faire. Rien n'est
 changé dans la base. `GET /api/v1/bases/{mp}/surveys` ajoute `adoption_checks` : pour chaque levé calculé, par
-numéro, `verdict` (`ok`, `confirm`, `refused`), `reasons`, `fr`, `en`.
+numéro, `verdict` (`ok`, `confirm`, `refused`), `reasons`, `fr`, `en`, et après un refus `advice_fr` et `advice_en`. L'avis est
+celui de l'ARP ; `points` porte celui des autres points quand il est différent.
 
-Les contrôles d'avant restent : antenne changée, hauteur changée ([`point-reference.md`](point-reference.md)).
 Une adoption confirmée et une adoption refusée sont écrites au journal du hub, avec le numéro du compte. L'accord et
 sa raison sont aussi notés dans le journal des bases, s'il est allumé.
 

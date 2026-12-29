@@ -44,3 +44,11 @@ LEVE_RAISON(MH_LEVE_AUTONOME_INCONNUE, "autonomous_unknown", N13, CONFIRMER)
 /* Hors de la règle N : levé calculé par une version du hub qui ne mesurait pas encore N2 à N6 ni N9. Jamais
  * rendue par le programme de l'épreuve ni par la Station. */
 LEVE_RAISON_HUB(MH_LEVE_ANCIEN, "older_version", CONFIRMER)
+/* Hors de la règle N : ce que la base est devenue depuis le levé. Jugé par le hub seul, à chaque lecture et à l'adoption. */
+LEVE_RAISON_HUB(MH_LEVE_BASE_ARCHIVEE, "base_archived", REFUSER)
+LEVE_RAISON_HUB(MH_LEVE_ANTENNE_AUTRE, "antenna_changed_since", REFUSER)
+LEVE_RAISON_HUB(MH_LEVE_REPERE_HAUTEUR, "marker_height_changed", REFUSER)
+LEVE_RAISON_HUB(MH_LEVE_TRES_LOIN, "too_far_from_base", REFUSER)
+LEVE_RAISON_HUB(MH_LEVE_DEPLACEE, "antenna_moved_since", CONFIRMER)
+LEVE_RAISON_HUB(MH_LEVE_HAUTEUR, "antenna_height_changed", CONFIRMER)
+LEVE_RAISON_HUB(MH_LEVE_LOIN, "far_from_base", CONFIRMER)

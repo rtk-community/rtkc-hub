@@ -28,6 +28,8 @@ void mh_leve_mesures_relire(const json_t *o, mh_leve_mesures *m);
 mh_leve_mesures mh_leve_lire(const json_t *result);
 /* Raisons en une phrase, sans point final ; vide si le levé est accepté. */
 void mh_leve_texte(const mh_leve_mesures *m, const mh_leve_decision *d, bool anglais, mh_buf *out);
+/* Ce qu'il faut faire après un refus, d'après sa première raison ; une phrase, sans point final. Vide s'il n'y a pas de refus. */
+const char *mh_leve_conseil(const mh_leve_decision *d, bool anglais);
 /* {"verdict", "reasons": [codes], "fr", "en"}, ou nullptr si la mémoire manque. */
 NODISCARD json_t *mh_leve_avis(const mh_leve_mesures *m, const mh_leve_decision *d);
 

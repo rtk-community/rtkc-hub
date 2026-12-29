@@ -212,6 +212,27 @@ static void n1_a_n6(void)
 	REFUSER(MH_LEVE_GPS_REFUS, q.part_5gps = INFINITY);
 }
 
+/* Hub : la base d'aujourd'hui. Question non posée (`connue` faux) : aucun effet. */
+static void base_d_aujourdhui(void)
+{
+#define B(...) q.base.connue = true; __VA_ARGS__
+	ACCEPTE(q.base.archivee = q.base.antenne_autre = true; q.base.deplacee_le = "2026-12-20"; q.base.reference_m = 1e6);
+	ACCEPTE(B((void)0));
+	REFUSER(MH_LEVE_BASE_ARCHIVEE, B(q.base.archivee = true));
+	REFUSER(MH_LEVE_ANTENNE_AUTRE, B(q.base.antenne_autre = true));
+	CONFIRMER(MH_LEVE_DEPLACEE, B(q.base.deplacee_le = "2026-12-20"));
+	CONFIRMER(MH_LEVE_HAUTEUR, B(q.base.hauteur_changee = true; q.base.hauteur_leve_m = 2; q.base.hauteur_base_m = 3));
+	REFUSER(MH_LEVE_REPERE_HAUTEUR, B(q.base.repere = q.base.hauteur_changee = true; q.base.hauteur_leve_m = 2));
+	ACCEPTE(B(q.base.hauteur_changee = true; q.base.hauteur_base_m = 3)); /* levé fait sans hauteur */
+	ACCEPTE(B(q.base.reference_m = q.base.annoncee_m = 10));
+	CONFIRMER(MH_LEVE_LOIN, B(q.base.reference_m = apres(10)));
+	CONFIRMER(MH_LEVE_LOIN, B(q.base.annoncee_m = apres(10); q.base.reference_m = 0));
+	CONFIRMER(MH_LEVE_LOIN, B(q.base.reference_m = 50000));
+	REFUSER(MH_LEVE_TRES_LOIN, B(q.base.reference_m = apres(50000)));
+	REFUSER(MH_LEVE_TRES_LOIN, B(q.base.reference_m = 6e5; q.base.annoncee_m = 5.1e4));
+	CONFIRMER(MH_LEVE_LOIN, B(q.base.reference_m = 6e5; q.base.annoncee_m = 1));
+}
+
 static void n7_a_n13(void)
 {
 	/* N7 */
@@ -318,10 +339,13 @@ static void codes(void)
 	    "products_mixed", "incomplete_solution", "too_short", "too_few_dual_gps", "solutions_disagree", "mean_disagrees", "halves_disagree",
 	    "sigma_too_high", "neighbour_data", "far_from_autonomous", "short_session", "long_gap", "few_dual_gps",
 	    "satellites_excluded", "solutions_differ", "no_second_opinion", "mean_differs", "halves_differ", "half_missing", "end_differs", "end_missing", "sigma_high",
-	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version"};
+	    "sigma_missing", "radome_not_calibrated", "calibration_incomplete", "autonomous_unknown", "older_version",
+	    "base_archived", "antenna_changed_since", "marker_height_changed", "too_far_from_base", "antenna_moved_since",
+	    "antenna_height_changed", "far_from_base"};
 	for (int r = 0; r < MH_LEVE_N_RAISONS; r++) {
 		CHECK(!strcmp(mh_leve_raison_code((mh_leve_raison)r), ATTENDUS[r]));
-		CHECK(mh_leve_raison_verdict((mh_leve_raison)r) == (r <= MH_LEVE_AUTONOME ? MH_LEVE_REFUSE : MH_LEVE_A_CONFIRMER));
+		CHECK(mh_leve_raison_verdict((mh_leve_raison)r) == (r <= MH_LEVE_AUTONOME || (r >= MH_LEVE_BASE_ARCHIVEE && r <= MH_LEVE_TRES_LOIN)
+									     ? MH_LEVE_REFUSE : MH_LEVE_A_CONFIRMER));
 	}
 	CHECK(!strcmp(mh_leve_raison_code(MH_LEVE_N_RAISONS), "unknown"));
 	CHECK(mh_leve_raison_verdict(MH_LEVE_N_RAISONS) == MH_LEVE_REFUSE);
@@ -560,6 +584,22 @@ static void textes(void)
 	DIT("est à plus de 10 m de celle", "is more than 10 m away", q.autonome_plan_m = 10.001);
 	DIT("est à 312,40 m de celle", "is 312.40 m away", q.autonome_plan_m = 312.4);
 	DIT("le récepteur seul n'est pas connue", "by the receiver alone is unknown", q.autonome_plan_m = (double)NAN);
+	DIT("ce levé est à 600,0 km de la position de référence actuelle de la base (limite : 50 km)",
+	    "this survey is 600.0 km away from the current reference position of the base (limit: 50 km)", B(q.base.reference_m = 6e5));
+	DIT("à 12,30 m de la position que la base annonce (1005) (attendu : 10 m au plus)",
+	    "12.30 m away from the position the base announces (1005) (expected: 10 m at most)", B(q.base.annoncee_m = 12.3; q.base.reference_m = 11));
+	DIT("a changé depuis ce levé (2,000 m, puis aucune) : si l'antenne", "since this survey (2.000 m, then none): if the antenna",
+	    B(q.base.hauteur_changee = true; q.base.hauteur_leve_m = 2));
+	/* Le conseil suit la première raison de refus ; aucun refus, aucun conseil. */
+	mh_leve_decision c = {.verdict = MH_LEVE_REFUSE, .n = 2, .raisons = {MH_LEVE_DUREE, MH_LEVE_BASE_ARCHIVEE}};
+	CHECK(strstr(mh_leve_conseil(&c, false), "Réactiver") && strstr(mh_leve_conseil(&c, true), "Reactivate"));
+	c.n = 1;
+	CHECK(!*mh_leve_conseil(&c, false));
+	for (int i = 0; i < MH_LEVE_N_RAISONS; i++) {
+		c.raisons[0] = (mh_leve_raison)i;
+		bool refus = mh_leve_raison_verdict((mh_leve_raison)i) == MH_LEVE_REFUSE;
+		CHECK(!*mh_leve_conseil(&c, false) == !refus && !*mh_leve_conseil(&c, true) == !refus);
+	}
 	/* Nom très long : coupé entre deux caractères, et l'avis reste lisible. */
 	for (int i = 0; i < 4; i++) {
 		char nom[160] = "";
@@ -592,6 +632,7 @@ int main(void)
 {
 	n1_a_n6();
 	n7_a_n13();
+	base_d_aujourdhui();
 	inconnu();
 	codes();
 	aller_retour();

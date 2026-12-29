@@ -51,6 +51,12 @@
  * des jours de réglage. Seul endroit à changer. */
 #define MH_LEVE_FIN_H 4.0
 #define MH_LEVE_FIN_M 0.02
+/* Hub : distance entre le levé et ce que le hub sait de la base (référence actuelle, dernière 1005).
+ * À confirmer au-delà de 10 m : la distance de N13, plus que l'erreur d'une position grossière posée par le récepteur seul.
+ * Refus au-delà de 50 km, et seulement si TOUT ce que le hub sait est aussi loin : une position d'appairage arrondie au
+ * centième de degré est fausse de 1 km au plus, au dixième de 10 km ; au-delà, le levé n'est pas celui de cette base. */
+#define MH_LEVE_LOIN_M 10.0
+#define MH_LEVE_TRES_LOIN_M 50000.0
 /* Produits : trou admis entre deux époques, et aux bords d'une journée (le plus long pas des centres, 15 min, plus une
  * époque de mesures). */
 #define MH_LEVE_PRODUIT_PAS_S 930.0
@@ -68,6 +74,18 @@ typedef struct {
 	int32_t j[MH_LEVE_JOURS_MAX];
 	bool sans_objet; /* aucun fichier de ce genre n'a servi */
 } mh_leve_jours;
+
+/* Hub : la base au moment de l'adoption. `connue` faux (Station, épreuve) : la question n'est pas posée, aucun effet. */
+typedef struct {
+	bool connue, archivee;
+	bool repere;		    /* point « marker » : le repère au sol, calculé avec la hauteur d'antenne du levé */
+	bool antenne_autre;	    /* autre modèle que celui du levé */
+	bool hauteur_changee;
+	double hauteur_leve_m, hauteur_base_m; /* NaN : non déclarée */
+	const char *deplacee_le;    /* date de la dernière déclaration d'antenne déplacée ou remplacée après le début du levé */
+	bool remplacee;
+	double reference_m, annoncee_m; /* distance à la référence et à la dernière 1005 ; NaN : inconnue */
+} mh_leve_base;
 
 /*
  * Ce que juge la règle N. À partir de mh_leve_mesures_vides : un champ laissé tel quel est inconnu (nombre NaN,
@@ -103,6 +121,7 @@ typedef struct {
 	/* Levé dont les « mesures_n » ne disent rien du calcul lui-même (version de passage) : le reste est jugé, et il est à
 	 * confirmer comme un ancien levé. */
 	bool ancien_calcul;
+	mh_leve_base base;
 } mh_leve_mesures;
 
 mh_leve_mesures mh_leve_mesures_vides(void);
