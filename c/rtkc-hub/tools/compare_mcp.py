@@ -20,7 +20,7 @@ encodage de la requête et du corps) et ALEA corps JSON tirés au hasard (relect
 
 Phase 2 (--backoffice, vrai back-office Rust) : banc PostgreSQL 16 (banc.py preparer, BANC_DIR
 propre), compte IA créé par l'administrateur (POST /api/v1/agents), une copie de la base par
-côté ; chaque programme appelle les 18 outils et dépose des propositions. Comparés : sorties
+côté ; chaque programme appelle les 18 outils du Rust et dépose des propositions. Comparés : sorties
 (horodatages et identifiants masqués) et propositions enregistrées dans la base.
 
 Écarts voulus (propose et help, faux dans mcp.rs, corrigés en C : CORRIGES de tools/mcp_tools.py,
@@ -32,6 +32,18 @@ params, titre, justification, pièces) et refusées sinon ; l'aide du C appelle 
 opérateurs, propre au hub C), que le back-office Rust n'a pas : 404 lui aussi, même réponse que le
 Rust à l'octet près, requête vers /manuel vérifiée. Que l'aide du C rende le manuel contre le hub C,
 page publique Aide éteinte ou allumée, est vérifié par tools/essai_manuel.py (make essai-manuel).
+
+Autre écart voulu, vérifié de la même façon (RETIRES de tools/mcp_tools.py, 27/12/2026) : l'outil
+reports, que le Rust annonce et que le C n'annonce plus (sa route est refusée à un compte IA).
+Phase 1 : il manque à tools/list et à --list-tools du C, et lui seul ; à son appel, le Rust lit
+GET …/api/v1/reports, le C n'appelle pas le hub et répond « outil inconnu : reports ». Phase 2 :
+même réponse du C, quelle que soit celle du back-office Rust.
+
+Deux écarts voulus encore, vérifiés eux aussi (src/mcp_http.h, 27/12/2026) : le jeton ne part ni en
+clair ni ailleurs. HUB_URL en http:// vers un autre hôte que ce poste (scénarios « clair ») : le Rust
+tente la requête, le C répond CLAIR_REFUSE à chaque appel, sans connexion. Redirection vers un autre
+hôte qui redirige chez lui (scénario « jeton_rendu ») : le Rust rend le jeton à cet hôte à la deuxième
+étape, le C jamais. Le parcours complet du C est fait par tools/essai_ia_jeton.py.
 
     python3 -I tools/compare_mcp.py --rust …/rtkc-mcp --c build/mh-mcp-san [--backoffice …/backoffice]
 """
@@ -52,11 +64,16 @@ from pathlib import Path
 
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
-from mcp_tools import CORRIGES  # noqa: E402  (table des écarts voulus, partagée avec la génération)
+from mcp_tools import CORRIGES, RETIRES  # noqa: E402  (tables des écarts voulus, partagées avec la génération)
 
 VOULUS = tuple(CORRIGES)  # outils corrigés en C : écarts voulus avec le Rust
 CHAMPS_PROPOSE = CORRIGES['propose']['c']['body']
 CHEMIN_HELP = CORRIGES['help']['c']['path']  # /manuel : manuel des opérateurs du hub C
+
+# Refus du C pour HUB_URL en http:// hors de ce poste (src/mcp.c), texte exact.
+CLAIR_REFUSE = ("HUB_URL en http:// refusée : le jeton passerait en clair sur le réseau. Mettre l'adresse https:// du hub "
+                "(HUB_CA_FILE : son autorité, si elle est privée) ; http:// n'est admis que vers ce poste (127.0.0.1, ::1 "
+                "ou localhost)")
 
 # Jeton d'essai (faux hubs seulement) : forme d'un jeton d'agent, aucune valeur réelle.
 JETON = 'ai1.essai0000001.' + 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
@@ -321,12 +338,13 @@ def scenarios(ac):
     S['ligne_utf8_tronque'] = {'env': {}, 'brut': b'{"id":1,"method":"ping"}\n\xe2\x82'}
     S['ligne_surrogat_cesu'] = {'env': {}, 'brut': b'{"id":1,"method":"ping"}\n"\xed\xa0\x80"\n{"id":2,"method":"ping"}\n'}
     S['ligne_longue'] = {'env': {}, 'lignes': ['{"id":1,"method":"ping","x":"' + 'a' * 300000 + '"}']}
-    # --- adresses
+    # --- adresses (sans l'outil reports, retiré du C : le scénario outil_retire le vérifie à part ; avec
+    # une adresse à requête ou à fragment, sa requête ne se distinguerait plus des autres)
     adr = [appel('qc', {'mountpoint': 'SRC', 'hours': [1, 'a b']}),
            appel('alerts', {'mountpoint': 'a&b é+/?#', 'limit': 2.0, 'state': None}),
            appel('propose', {'kind': 'note', 'reason': 'r', 'payload': {'x': 1}, 'title': 't', 'rationale': 'r'}),
            appel('search', {'q': 'é "x" <>%20 \u00a0\u2028\U0001f600 ~*\'()!'}),
-           appel('help', {'q': ''}), appel('reports', {}), appel('base', {'mountpoint': '..'}),
+           appel('help', {'q': ''}), appel('alerts', {}), appel('base', {'mountpoint': '..'}),
            appel('base', {'mountpoint': '.'}), appel('base', {'mountpoint': 'a.b-c_D9'})]
     for nom, url in (('simple', 'http://127.0.0.1:{A}'), ('barre', 'http://127.0.0.1:{A}///'),
                      ('casse', 'HTTP://LocalHost:{A}/x/'), ('ipv4_courte', 'http://127.1:{A}'),
@@ -352,7 +370,8 @@ def scenarios(ac):
                      ('opaque', 'urn:x:y'), ('opaque_espace', 'urn:x y  '),
                      ('file_localhost', 'file://localhost/a/../b?q#f'), ('file_hote', 'FILE://h.x/p'),
                      ('file_court', 'file:x'), ('file_antislash', 'file:\\\\h\\a')):
-        S[f'url_{nom}'] = {'env': {'HUB_URL': url},
+        # « http: » et « http:// » : le chemin y tient lieu d'hôte (« api »)
+        S[f'url_{nom}'] = {'env': {'HUB_URL': url}, 'clair': nom in ('point_final', 'ipv6_v4', 'schema_seul', 'schema_barres'),
                            'connu': ('hôte non ASCII : le Rust le convertit (IDNA, punycode) et tente la '
                                      'connexion, le C le refuse (« builder error ») sans rien envoyer')
                            if nom == 'hote_idna' else None, 'script': lambda req, n: reponse(200, json.dumps({'cible': req['ligne']}), 'OK'),
@@ -443,8 +462,16 @@ def scenarios(ac):
                                    'script': redirige(code, lambda req: 'http://localhost:{B}/autre'),
                                    'script_b': lambda req, n: reponse(200, json.dumps({'b': req['ligne']}), 'OK'),
                                    'lignes': [appel('bases'), appel('propose', {'kind': 'k', 'reason': 'r'}, 2)]}
+    S['redir_hote_puis_chez_lui'] = {'env': {'HUB_URL': 'http://127.0.0.1:{A}'}, 'jeton_rendu': True,
+                                     'script': redirige(302, lambda req: 'http://localhost:{B}/1'),
+                                     'script_b': lambda req, n: reponse(302, '', 'X', [('location', '/2')]) if n == 1
+                                     else reponse(200, '{"fin":1}', 'OK'), 'lignes': [appel('bases')]}
     S['redir_relative'] = {'env': {'HUB_URL': 'http://127.0.0.1:{A}/racine/'},
-                           'script': redirige(302, lambda req: '../x/./y?z'), 'lignes': [appel('reports', {'limit': 3})]}
+                           'script': redirige(302, lambda req: '../x/./y?z'), 'lignes': [appel('alerts', {'limit': 3})]}
+    # --- outil retiré du C (RETIRES) : le Rust lit sa route, le C répond « outil inconnu » sans appel
+    S['outil_retire'] = {'env': {'HUB_URL': 'http://127.0.0.1:{A}'},
+                         'script': lambda req, n: reponse(200, json.dumps(req), 'OK'),
+                         'lignes': [appel('reports', {'limit': 3}), appel('bases', None, 2), appel('reports', {}, 3)]}
     S['redir_sans_location'] = {'env': {'HUB_URL': 'http://127.0.0.1:{A}'},
                                 'script': corps_fixe(302, 'pas de location'), 'lignes': [appel('bases')]}
     S['redir_location_vide'] = {'env': {'HUB_URL': 'http://127.0.0.1:{A}'},
@@ -655,7 +682,7 @@ def tourner(binaire, sc, hubs, d, ac_dir, c=False):
 def differences(a, b):
     e = []
     for k in ('code', 'stdout', 'stderr', 'reqs'):
-        if a[k] != b[k]:
+        if k in a and a[k] != b[k]:
             if k in ('stdout', 'stderr'):
                 la, lb = a[k].split(b'\n'), b[k].split(b'\n')
                 for i in range(max(len(la), len(lb))):
@@ -773,13 +800,51 @@ def descripteur(t):
     return {'name': t['name'], 'description': t['description'], 'inputSchema': t['schema']}
 
 
+def requete_retiree(r):
+    """Requête du Rust pour un outil retiré du C (RETIRES) : GET de son chemin, avec ou sans requête."""
+    m = re.match(r'GET (\S*) HTTP/1\.1$', r['ligne'])
+    return bool(m) and any(m.group(1).split('?')[0].split('#')[0].endswith(k['rust']['path']) for k in RETIRES.values())
+
+
+def reponse_retiree(lc, nom):
+    """Réponse du C à l'appel d'un outil retiré : l'erreur « outil inconnu », sans appel au hub."""
+    try:
+        j = json.loads(lc)
+    except ValueError:
+        return False
+    return (isinstance(j, dict) and set(j) == {'jsonrpc', 'id', 'error'}
+            and j['error'] == {'code': -32602, 'message': f'outil inconnu : {nom}'})
+
+
 def ligne_tools_list(lr, lc):
     """Réponse tools/list du Rust où les descripteurs de help et propose (vérifiés égaux à
     l'entrée « rust » de la table) sont remplacés par les octets du C (vérifiés égaux à l'entrée
-    « c ») ; None si ce n'en est pas une ou si un descripteur ne suit pas la table. Le reste de la
+    « c ») et où le descripteur d'un outil retiré du C (RETIRES, vérifié égal à son entrée « rust »)
+    est ôté ; None si ce n'en est pas une ou si un descripteur ne suit pas la table. Le reste de la
     ligne (autres outils, enveloppe) reste celui du Rust, comparé ensuite à l'octet."""
     orr, oc = objets_outils(lr), objets_outils(lc)
-    if not orr or len(orr) != len(oc):
+    # Outils retirés du C (RETIRES) : leur descripteur, vérifié égal à l'entrée « rust », est ôté
+    # de la ligne du Rust avec sa virgule ; le C ne doit pas les annoncer.
+    garde, retraits = [], []
+    for a, b, o in orr:
+        k = RETIRES.get(o.get('name'))
+        if k is None:
+            garde.append((a, b, o))
+        elif o != descripteur(k['rust']):
+            return None
+        else:
+            retraits.append((a, b))
+    if not orr or len(garde) != len(oc) or any(p.get('name') in RETIRES for _, _, p in oc):
+        return None
+    for a, b in reversed(retraits):
+        if lr[b:b + 1] == b',':
+            lr = lr[:a] + lr[b + 1:]
+        elif lr[a - 1:a] == b',':
+            lr = lr[:a - 1] + lr[b:]
+        else:
+            lr = lr[:a] + lr[b:]
+    orr = objets_outils(lr)
+    if len(orr) != len(oc):
         return None
     out, fin = b'', 0
     for (a, b, o), (ca, cb, p) in zip(orr, oc):
@@ -890,8 +955,49 @@ def reponse_voulue(lr, lc, paires):
     return False
 
 
+def clair_refuse(a, b):
+    """HUB_URL en http:// hors de ce poste : le Rust tente la requête, le C refuse tout, sans connexion."""
+    e = []
+    if a['code'] != b['code']:
+        e.append(f'code : rust {a["code"]} / c {b["code"]}')
+    if a['stderr']:
+        e.append(f'écart voulu absent : le Rust refuse aussi ({a["stderr"][:200]!r})')
+    if b['stderr'] != f'rtkc-mcp : {CLAIR_REFUSE} (les outils répondront par une erreur)\n'.encode():
+        e.append(f'refus attendu sur la sortie d\'erreur du C : {b["stderr"][:300]!r}')
+    if any(b['reqs'].values()):
+        e.append(f'le C a envoyé une requête : {json.dumps(b["reqs"], ensure_ascii=False)[:600]}')
+    refus = json.dumps(f'configuration : {CLAIR_REFUSE}', ensure_ascii=False)
+    attendu = b''.join(f'{{"id":{json.dumps(json.loads(x)["id"])},"jsonrpc":"2.0","result":{{"content":[{{"text":{refus},'
+                       '"type":"text"}],"isError":true}}\n'.encode() for x in a['stdout'].split(b'\n') if x)
+    if b['stdout'] != attendu:
+        e.append(f'réponses du C : {b["stdout"][:600]!r} au lieu de {attendu[:600]!r}')
+    return e, {'clair': a['stdout'].count(b'\n')}
+
+
+def jeton_rendu(a, b):
+    """Redirection en deux étapes chez un autre hôte (faux hub B) : mêmes requêtes, sans le jeton côté C."""
+    e = differences({k: a[k] for k in ('code', 'stdout', 'stderr')}, {k: b[k] for k in ('code', 'stdout', 'stderr')})
+    aut = lambda r: [x for x in r['entetes'] if x.lower().startswith('authorization:')]
+    sans = lambda r: {**r, 'entetes': sorted(x for x in r['entetes'] if x not in aut(r))}
+    if a['reqs']['A'] != b['reqs']['A'] or not all(aut(r) for r in b['reqs']['A']):
+        e.append(f'requête au hub : rust {a["reqs"]["A"]} / c {b["reqs"]["A"]}')
+    ra, rc = a['reqs']['B'], b['reqs']['B']
+    if [sans(r) for r in ra] != [sans(r) for r in rc] or len(rc) < 2:
+        e.append(f'requêtes à l\'autre hôte : rust {ra} / c {rc}')
+    if any(aut(r) for r in rc):
+        e.append('le C a donné le jeton à l\'autre hôte')
+    n = sum(bool(aut(r)) for r in ra)
+    if not n:
+        e.append('écart voulu absent : le Rust ne donne plus le jeton à l\'autre hôte')
+    return e, {'jeton rendu': n}
+
+
 def differences_voulues(a, b, sc):
     """Écarts entre Rust et C, hors écarts voulus (rendus à part, par outil)."""
+    if sc.get('clair'):
+        return clair_refuse(a, b)
+    if sc.get('jeton_rendu'):
+        return jeton_rendu(a, b)
     e, voulus = [], {}
     appels = appels_de(sc)
     for k in ('code', 'stderr'):
@@ -900,6 +1006,14 @@ def differences_voulues(a, b, sc):
     paires = []
     for h in a['reqs']:
         ra, rc = a['reqs'][h], b['reqs'][h]
+        # Outil retiré du C : le Rust lit sa route, le C n'appelle pas le hub.
+        for r in rc:
+            if requete_retiree(r):
+                e.append(f'requête du C pour un outil retiré : {r["ligne"]}')
+        nra = len(ra)
+        ra = [r for r in ra if not requete_retiree(r)]
+        if nra != len(ra):
+            voulus['retiré'] = voulus.get('retiré', 0) + nra - len(ra)
         if len(ra) != len(rc):
             e.append(f'requêtes au faux hub {h} : {len(ra)} côté Rust, {len(rc)} côté C')
             continue
@@ -916,6 +1030,16 @@ def differences_voulues(a, b, sc):
                 voulus[nom] = voulus.get(nom, 0) + 1
                 paires.append((r, c))
     la, lb = a['stdout'].split(b'\n'), b['stdout'].split(b'\n')
+    if sc.get('args') and '--list-tools' in sc['args']:
+        # les lignes des outils retirés du C manquent à sa liste, et elles seules
+        lignes_retirees = {f'{k["rust"]["name"]:<14} {k["rust"]["description"]}'.encode() for k in RETIRES.values()}
+        if lignes_retirees & set(lb):
+            e.append('--list-tools : le C annonce un outil retiré')
+        if lignes_retirees <= set(la):
+            voulus['retiré'] = voulus.get('retiré', 0) + len(lignes_retirees)
+        else:
+            e.append('--list-tools : le Rust n\'annonce plus un outil de RETIRES')
+        la = [x for x in la if x not in lignes_retirees]
     if len(la) != len(lb):
         e.append(f'stdout : {len(la)} lignes côté Rust, {len(lb)} côté C')
     for i, (x, y) in enumerate(zip(la, lb)):
@@ -940,6 +1064,11 @@ def differences_voulues(a, b, sc):
         except (ValueError, KeyError, TypeError):
             ident = None
         noms = {n for n, _ in appels.get(ident, [])}
+        # outil retiré du C : « outil inconnu » côté C, quoi que le Rust ait répondu (plusieurs
+        # appels d'un scénario peuvent porter le même identifiant : la réponse du C nomme l'outil)
+        if any(n in RETIRES and reponse_retiree(y, n) for n in noms):
+            voulus['retiré'] = voulus.get('retiré', 0) + 1
+            continue
         if noms & set(VOULUS) and reponse_voulue(x, y, paires):
             voulus['réponse'] = voulus.get('réponse', 0) + 1
             continue
@@ -1003,13 +1132,14 @@ def phase_faux_hubs(args):
             h.fermer()
     # Les écarts voulus doivent être là : sinon la correction du C n'est pas vue.
     if not args.scenarios:
-        for k in ('help', 'propose', 'tools/list', '--list-tools', 'réponse'):
+        for k in ('help', 'propose', 'tools/list', '--list-tools', 'réponse', 'retiré', 'clair', 'jeton rendu'):
             if not voulus_tot.get(k):
                 print(f'  ÉCART écart voulu jamais vu : {k}')
                 total += 1
     vv = ', '.join(f'{x} {y}' for x, y in sorted(voulus_tot.items()))
     print(f'faux hubs : {n} scénarios, {nreq} requêtes reçues, {total} écart(s), {connus} écart(s) connu(s), '
-          f'écarts voulus (propose et help corrigés en C) : {vv or "aucun"}')
+          f'écarts voulus (propose et help corrigés en C, reports retiré du C, jeton ni en clair ni ailleurs) : '
+          f'{vv or "aucun"}')
     return total
 
 
@@ -1098,6 +1228,7 @@ def phase_backoffice(args):
         lignes += [appel('propose', a_, i_) for i_, a_, _ in PROPOSITIONS]
         lignes.append(appel('proposals', {}, 60))
         AIDE = {16, 46, 47}  # identifiants des appels help (TOUS[15] a l'identifiant 16)
+        RETIRE = {i + 1: t for i, t in enumerate(TOUS) if t in RETIRES}  # reports : identifiant 14
         # params tels que le hub les range (validate de api/agent.rs) : {} pour une note
         attendu_db = [(a_['kind'], a_.get('mountpoint', ''), {} if a_['kind'] == 'note' else a_['params'],
                        a_['title'], a_['rationale'], a_.get('evidence'), 'pending')
@@ -1158,6 +1289,13 @@ def phase_backoffice(args):
                 else:
                     e.append(f'propose {ident} : rust {x[:400]!r} / c {y[:400]!r}')
                 continue
+            if ident in RETIRE:
+                # outil retiré du C : « outil inconnu », quoi que réponde le back-office Rust
+                if isinstance(jx, dict) and 'result' in jx and reponse_retiree(by, RETIRE[ident]):
+                    voulus.append(f'{RETIRE[ident]} {ident} : rust {tx[:40]!r} / c outil inconnu (retiré du C)')
+                else:
+                    e.append(f'{RETIRE[ident]} {ident} : rust {x[:300]!r} / c {y[:300]!r}')
+                continue
             if ident in AIDE:
                 ok_r = ex and tx.startswith('hub : HTTP 404 Not Found ')
                 ok_c = ey and ty.startswith('hub : HTTP 404 Not Found ')
@@ -1193,7 +1331,7 @@ def phase_backoffice(args):
         for m in (b'AddressSanitizer', b'LeakSanitizer', b'runtime error:'):
             if m in ec:
                 e.append(f'rapport « {m.decode()} » du côté C')
-        nv = len(PROPOSITIONS) + len(AIDE) + 2
+        nv = len(PROPOSITIONS) + len(AIDE) + len(RETIRE) + 2
         if not e and len(voulus) != nv:
             e.append(f'{len(voulus)} écarts voulus vus, {nv} attendus')
         erreurs, erreurs_c = oa.count(b'"isError":true'), oc.count(b'"isError":true')

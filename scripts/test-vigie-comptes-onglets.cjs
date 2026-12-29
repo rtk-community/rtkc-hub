@@ -13,7 +13,6 @@ const essai = require('./vigie-ergonomie.cjs');
 const PARTIES = {
   personnes: ['Personnes', 'Votre compte', 'Sécurité et notifications', 'Invitations'],
   roles: ['Ce que permet chaque rôle'],
-  ia: ['Comptes IA', 'Jetons des agents IA'],
   appareils: ['Appareils connectés']
 };
 
@@ -61,7 +60,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
     await page.goto('about:blank');
     await ouvrir('comptes.html');
     await verifier('personnes', parties.personnes);
-    for (const k of ['roles', 'ia', 'appareils', 'personnes']) {
+    for (const k of ['roles', 'appareils', 'personnes']) {
       await onglet(k).click();
       await verifier(k, parties[k]);
       assert.equal(new URL(page.url()).hash, '#' + k);
@@ -74,10 +73,10 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
         await page.screenshot({ path: path.join(process.env.CAPTURES, k + '-' + largeur + '.png'), fullPage: true });
       }
     }
-    ok(largeur + ' px : quatre onglets, chacun son contenu');
+    ok(largeur + ' px : trois onglets, chacun son contenu');
 
     await page.goBack(); await verifier('appareils');
-    await page.goBack(); await verifier('ia');
+    await page.goBack(); await verifier('roles');
     await page.goForward(); await verifier('appareils');
     await page.reload(); await verifier('appareils');
     ok(largeur + ' px : Retour, Suivant et Actualiser gardent l’onglet');
@@ -88,7 +87,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
     await verifier('roles');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await verifier('ia');
+    await verifier('appareils');
     ok(largeur + ' px : onglets au clavier');
 
     // Un mot tient sur une ligne : un seul rectangle par mot, dans toutes les cellules du tableau.
@@ -143,18 +142,17 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   // Lien direct, relectures périodiques et lecture en échec : l'onglet reste. Horloge pilotée.
   await page.clock.install();
   await page.goto('about:blank');
-  await ouvrir('comptes.html#ia');
-  await verifier('ia');
-  for (const [cle, valeur] of [['agents', { agents: [] }], ['agents', r => r.fulfill({ status: 500, json: {} })]]) {
+  await ouvrir('comptes.html#roles');
+  await verifier('roles');
+  for (const [cle, valeur] of [['roles', { rights: [] }], ['roles', r => r.fulfill({ status: 500, json: {} })]]) {
     api['/api/v1/' + cle] = valeur;
-    const n = lectures.filter(l => l === '/api/v1/agents').length;
+    const n = lectures.filter(l => l === '/api/v1/roles').length;
     await page.clock.runFor(61000);
-    await assert.doesNotReject(async () => { for (let i = 0; i < 100 && lectures.filter(l => l === '/api/v1/agents').length === n; i++) await new Promise(r => setTimeout(r, 30)); });
-    assert(lectures.filter(l => l === '/api/v1/agents').length > n, 'relecture faite');
-    await main.getByText(typeof valeur === 'function' ? 'liste indisponible' : 'Aucun compte IA.', { exact: true }).waitFor();
-    assert.deepEqual(await choisi(), ['ia']);
+    await assert.doesNotReject(async () => { for (let i = 0; i < 100 && lectures.filter(l => l === '/api/v1/roles').length === n; i++) await new Promise(r => setTimeout(r, 30)); });
+    assert(lectures.filter(l => l === '/api/v1/roles').length > n, 'relecture faite');
+    await main.getByText('Les droits de chaque rôle n’ont pas pu être lus.', { exact: true }).waitFor();
+    assert.deepEqual(await choisi(), ['roles']);
   }
-  api['/api/v1/agents'] = structuredClone(jeu['/api/v1/agents']);
   api['/api/v1/roles'] = r => r.fulfill({ status: 500, json: {} });
   await page.goto('about:blank');
   await ouvrir('comptes.html#roles');
@@ -190,43 +188,40 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   ok('appareils déconnectés depuis leur onglet');
 
   // Retour du navigateur sous une fenêtre ouverte : elle se ferme avec l'onglet qui l'a ouverte.
-  await onglet('ia').click();
-  await main.getByRole('button', { name: 'Nouveau compte IA', exact: true }).click();
+  await onglet('personnes').click();
+  await main.getByRole('button', { name: 'Changer le mot de passe', exact: true }).click();
   await bloc.locator('.dlg').waitFor();
   await page.goBack();
   await verifier('appareils');
   assert.equal(await bloc.locator('.dlg').count(), 0);
 
-  // Depuis Agents : le lien et la fenêtre des propositions mènent à l'onglet des comptes IA.
-  await ouvrir('agents.html');
-  const relire = main.getByRole('link', { name: 'Relire les propositions' });
-  assert.equal(await relire.getAttribute('href'), 'comptes.html#ia');
-  await relire.click();
-  await page.locator('.dlg').getByRole('link', { name: 'Ouvrir « Comptes IA »' }).click();
-  await page.waitForURL(/\/vigie\/comptes\.html#ia$/);
-  await verifier('ia');
-  ok('lien direct depuis Agents');
+  // Les comptes IA sont sur la page « Assistant IA » : l'ancienne adresse y mène, au chargement comme
+  // dans la page ouverte, et un lien simple reste sous « Rôles et droits ».
+  await onglet('roles').click();
+  assert.equal(await main.getByRole('link', { name: 'Comptes des IA extérieures' }).getAttribute('href'), 'agents.html#exterieures');
+  await page.evaluate(() => { location.hash = '#ia'; });
+  await page.waitForURL(/\/vigie\/agents\.html#exterieures$/);
+  await page.goto('about:blank');
+  await ouvrir('comptes.html#ia');
+  await page.waitForURL(/\/vigie\/agents\.html#exterieures$/);
+  assert.equal(await main.locator('#exterieures').getAttribute('open'), '');
+  ok('ancienne adresse des comptes IA');
 
   // Chaque rôle : seulement les onglets utiles ; une adresse d'un autre onglet montre le premier.
   for (const role of ['operator', 'viewer', 'owner']) {
     api['/api/v1/me'].role = role;
     await page.goto('about:blank');
     await ouvrir('comptes.html#ia');
-    const op = role === 'operator';
-    await verifier(op ? 'ia' : 'personnes', op ? ['Comptes IA'] : ['Votre compte', 'Sécurité et notifications']);
-    assert.deepEqual(await nav.locator('a').evaluateAll(l => l.map(a => a.firstChild.textContent)),
-      op ? ['Votre compte', 'Rôles et droits', 'Comptes IA', 'Appareils connectés'] : ['Votre compte', 'Rôles et droits', 'Appareils connectés']);
-    if (op) {
-      assert.equal(await main.getByRole('button', { name: 'Accepter', exact: true }).count(), 2, 'un opérateur relit les propositions');
-      assert.doesNotMatch(await main.innerText(), /Aucun compte IA/, 'liste réservée : rien d’affirmé');
-    }
+    if (role === 'operator') { await page.waitForURL(/\/vigie\/agents\.html#exterieures$/); await ouvrir('comptes.html'); }
+    await verifier('personnes', ['Votre compte', 'Sécurité et notifications']);
+    assert.deepEqual(await nav.locator('a').evaluateAll(l => l.map(a => a.firstChild.textContent)), ['Votre compte', 'Rôles et droits', 'Appareils connectés']);
   }
   api['/api/v1/me'].role = 'admin';
   await page.evaluate(() => localStorage.setItem('rtkc.lang', 'en'));
   await page.goto('about:blank');
   await ouvrir('comptes.html#appareils');
   await verifier('appareils', ['Signed-in devices']);
-  assert.deepEqual(await nav.locator('a').evaluateAll(l => l.map(a => a.firstChild.textContent)), ['People', 'Roles and rights', 'AI accounts', 'Signed-in devices']);
+  assert.deepEqual(await nav.locator('a').evaluateAll(l => l.map(a => a.firstChild.textContent)), ['People', 'Roles and rights', 'Signed-in devices']);
   ok('onglets de chaque rôle, anglais');
   assert.deepEqual(erreurs, []);
 }).catch(e => { console.error(e); process.exitCode = 1; });

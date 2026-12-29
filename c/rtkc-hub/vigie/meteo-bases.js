@@ -5,6 +5,8 @@
 //   POST /api/v1/meteo/accord/rappel      administrateur : un courriel par propriétaire sans accord, après une
 //                                         fenêtre. Ce n'est pas un accord : personne ne peut le donner à la place
 //                                         du propriétaire.
+// Serveur météo inclus dans le hub (`consent_required` faux) : aucun accord n'est demandé, donc ni colonne
+// « Accord », ni rappel, ni budget ; toute base locale qui a une position est couverte.
 // Le panneau n'existe que si Open-Meteo est allumé et si le hub connaît la route : tout éteint, rien n'est
 // demandé. Une base sans accord n'a jamais de valeur ici, même si sa case en a grâce à une voisine.
 /* global Vigie, VR, Systeme */
@@ -25,9 +27,12 @@ var VigieMeteoBases = (function () {
       appels: function (n) { return n + (n === "0" ? " appel" : " appels") + " par jour"; },
       aucune: "Allumé, mais aucune base n’est couverte : aucun propriétaire n’a encore donné son accord.",
       aucunePosition: "Allumé, mais aucune base n’est couverte : les bases dont le propriétaire est d’accord n’ont pas de position enregistrée.",
+      aucunePositionLocal: "Aucune base n’est encore couverte : aucune n’a de position enregistrée. La météo viendra d’elle-même avec la position.",
+      localX: "Aucun accord n’est demandé : aucune position n’est envoyée. La météo d’une base est lue quand l’équipe ouvre sa fiche.",
       aucuneBase: "Ce hub n’a aucune base locale à couvrir.",
       distantes: function (n) { return n + (n === "1" ? " base distante : non concernée" : " bases distantes : non concernées"); },
       distantesX: "Lues sur un autre caster : leur propriétaire n’a pas de compte ici.",
+      distantesLocal: "Elles sont lues sur un autre caster.",
       sansProprio: function (n) { return n + (n === "1" ? " base n’a pas de propriétaire" : " bases n’ont pas de propriétaire") + " : personne ne peut donner l’accord."; },
       voirSans: function (n) { return n === "1" ? "Voir la base sans accord" : "Voir les " + n + " bases sans accord"; },
       voirToutes: "Voir toutes les bases",
@@ -40,6 +45,8 @@ var VigieMeteoBases = (function () {
         orpheline: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.",
         position: "La base n’a pas de position enregistrée.",
         attente: "Aucune valeur encore. La première arrive au prochain relevé.",
+        attenteLocale: "Aucune valeur encore : elle est lue à l’ouverture de la fiche de la base.",
+        panneLocale: "Aucune valeur encore : le serveur météo ne répond pas. Nouvel essai automatique.",
         inconnu: "Aucune valeur encore.",
         vides: { quota: "Aucune valeur encore : le quota d’appels du jour est atteint.", limite: "Aucune valeur encore : Open-Meteo demande au hub d’attendre.", panne: "Aucune valeur encore : Open-Meteo ne répond pas.",
           suspendue: "Aucune valeur encore : Open-Meteo a refusé le hub, les appels sont arrêtés.", rejet_source: "Aucune valeur encore : Open-Meteo refuse la demande (modèle, variable ou position)." },
@@ -79,9 +86,12 @@ var VigieMeteoBases = (function () {
       appels: function (n) { return n + " calls a day"; },
       aucune: "On, but no base is covered: no owner has given consent yet.",
       aucunePosition: "On, but no base is covered: the bases whose owner agrees have no recorded position.",
+      aucunePositionLocal: "No base is covered yet: none has a recorded position. The weather will come by itself with the position.",
+      localX: "No consent is asked: no position is sent. The weather of a base is read when the team opens its page.",
       aucuneBase: "This hub has no local base to cover.",
       distantes: function (n) { return n + (n === "1" ? " remote base: not concerned" : " remote bases: not concerned"); },
       distantesX: "Read from another caster: their owner has no account here.",
+      distantesLocal: "They are read from another caster.",
       sansProprio: function (n) { return n + (n === "1" ? " base has no owner" : " bases have no owner") + ": nobody can give consent."; },
       voirSans: function (n) { return n === "1" ? "Show the base without consent" : "Show the " + n + " bases without consent"; },
       voirToutes: "Show all bases",
@@ -94,6 +104,8 @@ var VigieMeteoBases = (function () {
         orpheline: "This base has no owner: nobody can give consent.",
         position: "The base has no recorded position.",
         attente: "No value yet. The first one arrives at the next reading.",
+        attenteLocale: "No value yet: it is read when the base’s page is opened.",
+        panneLocale: "No value yet: the weather server does not answer. It will be tried again automatically.",
         inconnu: "No value yet.",
         vides: { quota: "No value yet: the day’s call quota is reached.", limite: "No value yet: Open-Meteo asks the hub to wait.", panne: "No value yet: Open-Meteo is not answering.",
           suspendue: "No value yet: Open-Meteo refused the hub, calls are stopped.", rejet_source: "No value yet: Open-Meteo refuses the request (model, variable or position)." },
@@ -136,7 +148,8 @@ var VigieMeteoBases = (function () {
   // État de la source, lu avec son réglage (d.srcEtat) ; nul si le hub ne l'a pas rendu.
   function etatSource(d) { return (d.srcEtat && module(d.srcEtat.modules).state) || null; }
   function offreGratuite(d) { var r = module(d.src.modules).settings || {}; return HOTE_GRATUIT.test(r.url || "") && d.bases.daily_quota >= QUOTA_OFFRE; }
-  function sansAccord(d) { return Math.max(0, d.bases.counts.local - d.bases.counts.consent); }
+  function requis(d) { return d.bases.consent_required !== false; }
+  function sansAccord(d) { return !requis(d) ? 0 : Math.max(0, d.bases.counts.local - d.bases.counts.consent); }
 
   // Autant de pages qu'il en faut pour les bases à montrer (une seule, sauf au-delà de 500).
   function lireListe(api, apres, deja) {
@@ -152,12 +165,13 @@ var VigieMeteoBases = (function () {
 
   // Ce qui se passe pour une base, en une phrase (les mêmes que dans sa fiche, base.js) ; nul si elle a une valeur.
   // « La première arrive au prochain relevé » : seulement si la source peut encore être lue.
-  function phrase(lg, b, M, etat) {
+  function phrase(lg, b, M, etat, accordRequis) {
     var e = T[lg].etats;
-    if (!b.consent) { return b.has_owner ? e.refus : e.orpheline; }
+    if (accordRequis && !b.consent) { return b.has_owner ? e.refus : e.orpheline; }
     if (b.latest) { return null; }
     if (!b.has_position) { return e.position; }
     if (typeof b.stale_age_s === "number") { return e.ancienne(M.duree(b.stale_age_s, lg)); }
+    if (!accordRequis) { return etat === "panne" ? e.panneLocale : etat === "ok" || etat === "en_attente" || etat === "perimee" ? e.attenteLocale : e.inconnu; }
     return etat === "ok" || etat === "en_attente" ? e.attente : e.vides[etat] || e.inconnu;
   }
   function valeur(lg, v) {
@@ -172,36 +186,36 @@ var VigieMeteoBases = (function () {
   }
 
   function liste(lg, d, M) {
-    var x = T[lg], bs = d.bases.bases, tel = VR.tel(), etat = etatSource(d);
+    var x = T[lg], bs = d.bases.bases, tel = VR.tel(), etat = etatSource(d), avecAccord = requis(d);
     if (!bs.length) { return filtre ? '<p data-mt-vide style="margin:14px 0 0;font-size:14px">' + esc(x.vide) + "</p>" : ""; }
     var accord = function (b) { return esc(b.consent ? x.oui : b.has_owner ? x.non : x.sans); };
     var ligne = function (b) {
-      var p = phrase(lg, b, M, etat), v = b.latest, attrs = ' data-mt-base="' + esc(b.mountpoint) + '" data-accord="' + (b.consent ? "oui" : b.has_owner ? "non" : "sans") + '"';
+      var p = phrase(lg, b, M, etat, avecAccord), v = b.latest, attrs = ' data-mt-base="' + esc(b.mountpoint) + '" data-accord="' + (!avecAccord ? "inutile" : b.consent ? "oui" : b.has_owner ? "non" : "sans") + '"';
       if (tel) {
         return "<div" + attrs + ' style="padding:10px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">' +
           '<span style="font-weight:600;overflow-wrap:anywhere;min-width:0">' + esc(b.mountpoint) + "</span>" + fiche(lg, b, esc(x.fiche)) + "</div>" +
-          '<div style="font-size:13px;line-height:1.5;color:var(--ink2)">' + esc(x.accord) + esc(M.x.deuxPoints) + accord(b) + "<br>" +
+          '<div style="font-size:13px;line-height:1.5;color:var(--ink2)">' + (avecAccord ? esc(x.accord) + esc(M.x.deuxPoints) + accord(b) + "<br>" : "") +
           (p ? esc(p) : esc(valeur(lg, v)) + "<br>" + esc(Vigie.heureUtc(v.t_valid)) + " · " + esc(M.duree(Math.max(0, v.age_s), lg))) + "</div></div>";
       }
-      return "<tr" + attrs + '><td style="font-weight:600;color:var(--ink)">' + esc(b.mountpoint) + "</td><td>" + accord(b) + "</td>" +
+      return "<tr" + attrs + '><td style="font-weight:600;color:var(--ink)">' + esc(b.mountpoint) + "</td>" + (avecAccord ? "<td>" + accord(b) + "</td>" : "") +
         (p ? '<td colspan="2" style="white-space:normal">' + esc(p) + "</td>"
           : "<td>" + esc(valeur(lg, v)) + '<br><span style="font-size:12.5px;color:var(--mut)">' + esc(Vigie.heureUtc(v.t_valid)) + "</span></td><td>" + esc(M.duree(Math.max(0, v.age_s), lg)) + "</td>") +
         "<td>" + fiche(lg, b, esc(x.fiche)) + "</td></tr>";
     };
     var h = tel ? '<div data-mt-liste-bases style="margin-top:14px">' + bs.map(ligne).join("") + "</div>"
-      : '<div class="tbl" data-mt-liste-bases style="margin-top:14px"><table><thead><tr>' + [x.base, x.accord, x.analyse, x.age, ""].map(function (t) { return "<th>" + esc(t) + "</th>"; }).join("") +
+      : '<div class="tbl" data-mt-liste-bases style="margin-top:14px"><table><thead><tr>' + (avecAccord ? [x.base, x.accord, x.analyse, x.age, ""] : [x.base, x.analyse, x.age, ""]).map(function (t) { return "<th>" + esc(t) + "</th>"; }).join("") +
         "</tr></thead><tbody>" + bs.map(ligne).join("") + "</tbody></table></div>";
     if (bs.length < d.bases.total) {
       h += '<div data-mt-suite style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--mut)"><span>' +
         esc(x.montrees(nf(bs.length, lg), nf(d.bases.total, lg))) + "</span>" + S.bouton(esc(x.suite), { act: "basesSuite" }) + "</div>";
     }
     // Mention d'origine : là où au moins une valeur est montrée, nulle part ailleurs.
-    return h + (bs.some(function (b) { return !!b.latest; }) ? Vigie.attributionMeteo(lg, null, d.bases.grid_deg) : "");
+    return h + (bs.some(function (b) { return !!b.latest; }) ? Vigie.attributionMeteo(lg, null, d.bases.grid_deg, d.bases.attribution) : "");
   }
 
   function rappel(lg, d, M) {
     var x = T[lg], r = d.bases.reminder;
-    if (!r || !r.owners) { return M.annonce("bases-rappel"); }
+    if (!requis(d) || !r || !r.owners) { return M.annonce("bases-rappel"); }
     var b = r.blocked, h = "";
     if (b) {
       var t = x.bloque[b];
@@ -224,18 +238,24 @@ var VigieMeteoBases = (function () {
     return n ? S.bouton(esc(x.voirSans(nf(n, lg))), { act: "basesSans" }) : "";
   }
 
+  // Aucune base couverte : pourquoi, en une phrase.
+  function vide(x, d) { return !requis(d) ? x.aucunePositionLocal : d.bases.counts.consent ? x.aucunePosition : x.aucune; }
+
   function corps(lg, d, M) {
     var x = T[lg], c = d.bases.counts, max = d.bases.cells_max, h = "";
-    h += '<p data-mt-compte style="margin:0;font-size:16px;font-weight:600">' + esc(x.couvertes(nf(c.covered, lg), nf(c.local, lg)) + " · " + x.cases(nf(c.cells, lg)) + " · " + x.appels(nf(d.bases.calls_per_day_needed, lg))) + "</p>";
-    if (!c.local) { h += S.message("warn", esc(x.aucuneBase)); }
-    else if (!c.covered) { h += '<div data-mt-aucune>' + S.message("warn", esc(c.consent ? x.aucunePosition : x.aucune)) + "</div>"; }
-    if (c.no_owner) { h += '<div data-mt-sans-proprio>' + M.note(esc(x.sansProprio(nf(c.no_owner, lg)))) + "</div>"; }
-    if (c.remote) { h += '<div data-mt-distantes>' + M.note("<b>" + esc(x.distantes(nf(c.remote, lg))) + "</b>. " + esc(x.distantesX)) + "</div>"; }
+    var avecAccord = requis(d);
+    h += '<p data-mt-compte style="margin:0;font-size:16px;font-weight:600">' + esc(x.couvertes(nf(c.covered, lg), nf(c.local, lg)) +
+      (avecAccord ? " · " + x.cases(nf(c.cells, lg)) + " · " + x.appels(nf(d.bases.calls_per_day_needed, lg)) : "")) + "</p>";
+    if (!c.local) { h += S.message(avecAccord ? "warn" : "mut", esc(x.aucuneBase)); }
+    else if (!c.covered) { h += '<div data-mt-aucune>' + S.message("warn", esc(vide(x, d))) + "</div>"; }
+    if (!avecAccord) { h += '<div data-mt-local>' + M.note(esc(x.localX)) + "</div>"; }
+    if (avecAccord && c.no_owner) { h += '<div data-mt-sans-proprio>' + M.note(esc(x.sansProprio(nf(c.no_owner, lg)))) + "</div>"; }
+    if (c.remote) { h += '<div data-mt-distantes>' + M.note("<b>" + esc(x.distantes(nf(c.remote, lg))) + "</b>. " + esc(requis(d) ? x.distantesX : x.distantesLocal)) + "</div>"; }
     h += rappel(lg, d, M);
     var f = boutonFiltre(lg, d);
     if (f) { h += '<div data-mt-filtre="' + (filtre ? "sans" : "toutes") + '">' + S.rangee(f) + "</div>"; }
     h += liste(lg, d, M);
-    if (typeof max === "number") {
+    if (avecAccord && typeof max === "number") {
       if (c.cells > max) { h += '<div data-mt-budget-trop>' + S.message("warn", esc(offreGratuite(d) ? x.budgetOffre(x.cases(nf(c.cells, lg)), nf(max, lg), nf(c.cells - max, lg)) : x.budgetTrop(nf(c.cells - max, lg)))) + "</div>"; }
       h += '<div data-mt-budget>' + M.note(esc(x.budget(x.cases(nf(c.cells, lg)), x.appels(nf(d.bases.calls_per_day_needed, lg)), nf(d.bases.daily_quota, lg), x.cases(nf(max, lg))))) + M.note(esc(x.budgetX)) + "</div>";
     }
@@ -257,6 +277,7 @@ var VigieMeteoBases = (function () {
     lire: function (api, d) {
       d.bases = null;
       if (!allume(d)) { filtre = false; voulues = PAS; return Promise.resolve(); }
+      if (d.src.local === true) { filtre = false; } // plus d'accord à chercher
       return lireListe(api, "", []).then(function (r) { d.bases = r; });
     },
     disponible: function (d) { return !!d.bases; },
@@ -270,7 +291,7 @@ var VigieMeteoBases = (function () {
     compteur: function (lg, d) { return T[lg].couvertes(nf(d.bases.counts.covered, lg), nf(d.bases.counts.local, lg)); },
     suivant: function (lg, d) {
       var c = d.bases.counts, x = T[lg];
-      return (c.local && !c.covered ? '<p data-mt-bandeau-aucune style="margin:12px 0 0;font-size:15px;line-height:1.55;max-width:80ch">' + esc(c.consent ? x.aucunePosition : x.aucune) + "</p>" : "") +
+      return (c.local && !c.covered ? '<p data-mt-bandeau-aucune style="margin:12px 0 0;font-size:15px;line-height:1.55;max-width:80ch">' + esc(vide(x, d)) + "</p>" : "") +
         (sansAccord(d) && !filtre ? S.rangee(S.bouton(esc(x.voirSans(nf(sansAccord(d), lg))), { act: "basesSans" })) : "");
     },
     // Gestes de lecture : pour toute l'équipe.

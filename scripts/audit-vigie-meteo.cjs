@@ -5,7 +5,8 @@
 // violation permise. Aucun service météo n'est contacté : la source est un FAUX serveur lancé ici, sur
 // 127.0.0.1, qui répond dans le format connu d'Open-Meteo ; l'adresse de l'indice Kp et celle de l'EPN
 // pointent aussi sur lui (il répond 404 : rien n'est reçu, et la page le dit).
-// Critère : sur un hub neuf la page dit « coupé » et ce que la fonction apporterait ; chaque interrupteur
+// Critère : sur un hub neuf la page dit « éteint », ce que la fonction apporterait et ce que verrait l'hébergeur des
+// données du serveur météo inclus ; chaque interrupteur
 // allume sa partie (relue dans le hub) ; le bandeau compte juste ; l'interrupteur d'ensemble allume puis
 // éteint tout ce qui est prêt, sans toucher aux adresses réglées ni aux accords.
 // Usage : node scripts/audit-vigie-meteo.cjs --hub http://127.0.0.1:PORT --mdp MOT_DE_PASSE_ADMIN
@@ -115,10 +116,12 @@ function fauxServeur() {
     await aller(p);
     eq(await lus(p), { source: false, modules: [], roti: false, kp: false, tro: false, epn: false }, 'hub neuf : les quatre réglages sont éteints dans le hub');
     eq((await V(p).locator('main h1').first().textContent()).trim(), 'Météo et ionosphère', 'page : titre');
-    eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'hub neuf : le bandeau dit « coupé »');
+    eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : éteint', 'hub neuf : le bandeau dit « éteint »');
     let t = await texte(p);
-    ok(t.includes('Le hub ne contacte aucun service météo. Rien ne sort.') && t.includes('Ce que vous pouvez allumer aujourd’hui :') && !t.includes('À venir') && t.includes('Une base n’est interrogée que si son propriétaire a donné son accord.'),
-      'hub neuf : la page dit ce que la fonction apporterait, et la règle de l\'accord');
+    ok(t.includes('Tout est éteint : le hub ne contacte aucun service météo.') && t.includes('Ce que vous pouvez allumer aujourd’hui :') && !t.includes('À venir') && t.includes('chez Amazon, aux États-Unis') && t.includes('Aucune position n’est envoyée.'),
+      'hub neuf : la page dit ce que la fonction apporterait, et ce que verrait l\'hébergeur des données');
+    const neuf = (await api(p, 'GET', R.src)).j;
+    eq([neuf.modules.find((m) => m.id === 'open-meteo').included_server, neuf.active_modules], [true, []], 'hub neuf : l\'adresse du serveur inclus est déjà remplie, aucun module n\'est choisi');
     eq(await V(p).locator('.subs a').evaluateAll((as) => as.map((x) => x.getAttribute('href')).filter((h) => h === 'meteo.html').length), 1, 'menu Réseau : la sous-rubrique « Météo et ionosphère » est là, fonction éteinte');
     eq(await V(p).locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => (b.getAttribute('data-ms') || b.id) + '=' + b.getAttribute('aria-checked'))),
       ['maitre=false', 'source=false', 'roti=false', 'kp=false', 'sinex-tro=false', 'epn=false'], 'hub neuf : l\'interrupteur d\'ensemble et cinq de détail, tous coupés');
@@ -168,16 +171,17 @@ function fauxServeur() {
     eq((await lus(p)).epn, true, 'interrupteur EPN avec son adresse : allumée dans le hub');
     ok((await bandeau(p)).includes('3 parties sur 4'), 'bandeau : « 3 parties sur 4 »');
 
-    await inter(p, 'source').click();
-    await V(p).locator('[data-partie="source"] .msg').waitFor();
-    ok((await V(p).locator('[data-partie="source"]').innerText()).includes('Open-Meteo n’est pas prêt'), 'Open-Meteo sans adresse : la page dit « pas prêt »');
-    eq((await lus(p)).source, false, 'Open-Meteo sans adresse : toujours éteint dans le hub');
+    // Une autre adresse que le serveur inclus : un choix, sous « Avancé », puis l'interrupteur et sa fenêtre.
+    await V(p).locator('details[data-mv="om-avance"]').evaluate((d) => { d.open = true; });
+    await V(p).locator('#mt-om-choix').selectOption('autre');
+    ok((await V(p).locator('[data-mt-autre-avant]').innerText()).includes('l’accord de chaque propriétaire est alors exigé'), 'autre adresse : la page dit d\'abord que l\'accord est alors exigé');
     await V(p).locator('#mt-om-url').fill(OM);
     await basculer(p, 'source', 'true', 'Allumer');
     eq(await lus(p), { source: true, modules: ['open-meteo'], roti: true, kp: true, tro: true, epn: true }, 'interrupteur Open-Meteo confirmé : allumé dans le hub, module open-meteo ; tout est allumé');
-    ok((await bandeau(p)).includes('Météo et ionosphère : activé') && (await bandeau(p)).includes('4 parties sur 4'), 'bandeau : « activé », « 4 parties sur 4 »');
+    ok((await bandeau(p)).includes('Météo et ionosphère : allumé') && (await bandeau(p)).includes('4 parties sur 4'), 'bandeau : « allumé », « 4 parties sur 4 »');
     eq(await V(p).locator('[data-mt-source]').innerText(), 'Source : adresse réglée à la main', 'adresse du faux serveur : « adresse réglée à la main »');
     await V(p).locator('[data-mt-etat]').waitFor();
+    eq((await api(p, 'GET', R.src)).j.consent_required, true, 'autre adresse : le hub exige l\'accord des propriétaires');
     eq(await V(p).locator('[data-mt-etat]').getAttribute('data-mt-etat'), 'en_attente', 'Open-Meteo allumé, aucun relevé : état « en attente »');
     eq(fs_.etat.meteo.length, 0, 'allumer Open-Meteo ne lance aucun appel à la source');
     await attribution.absente(V(p), 'Open-Meteo allumé, aucune valeur encore');
@@ -231,7 +235,7 @@ function fauxServeur() {
     eq(fs_.etat.autres.length, autresAvant, 'rallumer le ROTI « sans l\'indice Kp » : le hub ne retélécharge pas l\'indice');
     await basculer(p, 'roti', 'false', 'Éteindre');
     await aller(p);
-    eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'page rouverte : le bandeau dit « coupé »');
+    eq(await V(p).locator('#mt-etat').innerText(), 'Météo et ionosphère : éteint', 'page rouverte : le bandeau dit « éteint »');
     eq(await inter(p, 'kp').getAttribute('data-on'), 'false', 'page rouverte : l\'indice Kp est montré coupé');
     eq(await V(p).locator('#mt-om-url').inputValue(), OM, 'page rouverte : l\'adresse est gardée, prête pour rallumer d\'un geste');
 
@@ -259,15 +263,9 @@ function fauxServeur() {
     await ensemble('Éteindre', 'coupe');
     eq(ecritures(), ['PUT ' + R.src, 'PUT ' + R.iono, 'PUT ' + R.tro, 'PUT ' + R.epn], 'interrupteur d\'ensemble : quatre extinctions envoyées, dans l\'ordre');
     eq(await lus(p), { source: false, modules: ['open-meteo'], roti: false, kp: true, tro: false, epn: false }, 'interrupteur d\'ensemble : tout est éteint dans le hub');
-    // Adresse que la page pose quand aucune n'est réglée : le vrai hub l'accepte avec son budget. Envoyée ici
-    // source ÉTEINTE, sans base ni accord : le hub ne peut pas l'appeler.
-    const js = await p.evaluate(async () => (await (await fetch('/vigie/meteo.js')).text()));
-    const morceaux = /var ADRESSE_EN_LIGNE = "([^"]+)" \+\s*"([^"]+)";/.exec(js);
-    ok(!!morceaux, 'adresse posée par l\'interrupteur d\'ensemble : lue dans le script servi par le hub');
-    const pose = await api(p, 'PUT', R.src, { enabled: false, max_age_s: 16200, modules: { 'open-meteo': { url: morceaux[1] + morceaux[2], rate_per_min: 10, daily_quota: 8000 } } });
-    eq([pose.s, pose.j && pose.j.enabled], [200, false], 'adresse, débit, quota et âge posés par l\'interrupteur d\'ensemble : acceptés par le vrai hub (source éteinte)');
-    eq((await api(p, 'PUT', R.src, { enabled: false, modules: { 'open-meteo': { url: OM } } })).s, 200, 'adresse du faux serveur remise');
-
+    // Retour au serveur inclus : une adresse vide, le hub remet la sienne et ne demande plus d'accord. Source éteinte.
+    const retour = await api(p, 'PUT', R.src, { enabled: false, modules: { 'open-meteo': { url: '' } } });
+    eq([retour.s, (await api(p, 'GET', R.src)).j.local, (await api(p, 'GET', R.src)).j.consent_required], [200, true, false], 'adresse vidée : le hub revient à son serveur inclus');
     eq(fs_.etat.meteo.length, 1, 'fin : un seul appel à la source en tout (celui de l\'essai)');
     eq(await agence(), { enabled: false, agency: 'AUD' }, 'fin : éteindre et rallumer l\'export n\'a pas changé le code d\'agence');
     eq(sorties, [], 'aucune demande n\'est sortie de 127.0.0.1');

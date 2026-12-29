@@ -106,12 +106,12 @@ essai(async ({ page, ouvrir, bloc, api }) => {
         (bleu ? 'rgb(86, 180, 233)' : 'rgb(74, 222, 128)');
       const tous = bloc.locator('main .interrupteur');
       assert.deepEqual(await tous.evaluateAll(es => es.map(e => e.getAttribute('aria-label'))),
-        NOMS.map(n => n + ' : ' + (ALLUMES.includes(n) ? 'activé' : 'coupé')), 'météo : nom et état de chaque interrupteur');
+        NOMS.map(n => n + ' : ' + (ALLUMES.includes(n) ? 'allumé' : 'éteint')), 'météo : nom et état de chaque interrupteur');
       assert.deepEqual(await tous.evaluateAll(es => es.map(e => e.getAttribute('role'))), NOMS.map(() => role === 'admin' ? 'switch' : 'img'),
         'météo : boutons pour un administrateur, images pour un lecteur');
       const couleurs = await tous.evaluateAll(es => es.map(e => getComputedStyle(e).backgroundColor));
       for (const i of [0, 4]) assert.equal(couleurs[i], actif, 'météo : un interrupteur allumé prend la couleur active de la palette');
-      for (const i of [1, 2, 3, 5]) assert.notEqual(couleurs[i], actif, 'météo : un interrupteur coupé n’a pas la couleur active');
+      for (const i of [1, 2, 3, 5]) assert.notEqual(couleurs[i], actif, 'météo : un interrupteur éteint n’a pas la couleur active');
       if (role === 'admin') {
         assert.deepEqual(await bloc.getByRole('switch').evaluateAll(es => es.map(e => e.getAttribute('aria-checked'))), ['true', 'false', 'false', 'false', 'true', 'false']);
       } else {

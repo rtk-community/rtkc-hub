@@ -64,7 +64,7 @@ vers la station, aucune commande.
 | `advice_changed` | constat du document 10 apparu, disparu ou changé de gravité (comparé chaque minute) | `code`, `present`, `severity` (si présent) |
 | `token_rotation_due` | jeton de station à renouveler sous 7 jours (document 2) | `token_id`, `expires_at_utc` |
 | `update_key_rotation` | clé de publication du hub changée (contrat 17, § 17.7 bis) | `statement` (`old_key`, `new_key`, `seq`, `hub_instance_id`), `signature_old`, `signature_new` |
-| `operator_message` | message libre de l'opérateur à cette base ou à toutes | — |
+| `operator_message` | message libre de l'opérateur à cette base ou à toutes ; proposé par un compte IA et approuvé, il finit par « (rédigé avec une IA, approuvé par un opérateur) », ajouté par le hub C | `proposal` (numéro de la proposition), seulement s'il vient d'un compte IA |
 | `update_planned` | une mise à jour de la Station est planifiée pour cette base (document 17) : relire `GET /station/update` | `version`, `not_before_utc`, `not_after_utc`, `rollout_id` |
 | `update_reported` | état rapporté par la station pour une mise à jour (document 17) | `update_id`, `state`, `version`, `reason` |
 

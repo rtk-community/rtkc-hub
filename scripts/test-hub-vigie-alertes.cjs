@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Pages « Alertes », « Rapports », « Agents IA » et « Statistiques » de l'interface Vigie, dans
+// Pages « Alertes », « Rapports », « Assistant IA » et « Statistiques » de l'interface Vigie, dans
 // Chromium, contre le vrai hub C lancé par c/rtkc-hub/tools/essai_vigie_ui.py sur une base
 // jetable (127.0.0.1 seulement ; toute autre adresse est refusée). Politique de sécurité en mode
 // bloquant : aucune violation permise, aucune erreur de script.
@@ -206,46 +206,45 @@ function ok(cond, quoi) {
     eq(await p.inputValue('#rp-dlg-note'), 'vu en essai', 'note : relue dans la fenêtre');
     await p.keyboard.press('Escape');
 
-    // 4. Agents IA : compte IA créé, propositions envoyées avec son jeton, lues et refusées.
+    // 4. Assistant IA (Système) : compte IA créé, propositions envoyées avec son jeton, lues et refusées.
     const ag = await api('POST', '/api/v1/agents', { name: 'Agent d’essai', missions: 'veille du réseau', expires_days: 30 });
     ok(ag.s === 200 && /^ai1\./.test(ag.j.token), 'compte IA créé (jeton ai1)');
     for (const t of ['Vérifier ESSA', 'Relire la latence']) {
       const r = await api('POST', '/api/v1/agent/proposals', { kind: 'note', title: t, rationale: 'proposition d’essai' }, ag.j.token);
       ok(r.s === 200 || r.s === 201, 'proposition « ' + t + ' » reçue (' + r.s + ')');
     }
-    await ouvrir('agents.html');
-    eq(await vis().locator('h1').innerText(), 'Agents IA', 'agents : titre');
-    const comptes = vis().locator('section.c5');
-    ok(/Agent d’essai\s*propose · ne décide pas/.test(await comptes.innerText()), 'agents : compte IA du hub');
+    // Comptes et propositions : dans le pli « Avancé : IA extérieures » de la page, ouvert par l'ancre.
+    await ouvrir('agents.html#exterieures');
+    eq(await vis().locator('h1').innerText(), 'Assistant IA', 'assistant : titre');
+    const comptes = vis().locator('#exterieures');
+    ok(/Agent d’essai\s*clé ai1\.\S+ · propose · ne décide pas/.test(await comptes.innerText()), 'agents : compte IA du hub');
     ok(/Propositions en attente\s*2/.test(await comptes.innerText()), 'agents : 2 propositions en attente');
-    const interne = await vis().locator('section.c7').innerText();
+    const interne = await vis().locator('section', { hasText: 'Surveillance automatique du hub' }).innerText();
     // Aucune base suivie sur ce hub : la page le dit ; « Aucun mode commun » demande au moins une base suivie (réponse remplacée).
     const flotte = (await api('GET', '/api/v1/fleet/agents')).j;
     eq(flotte.watched, 0, 'agent interne : aucune base suivie sur ce hub');
     ok(/Aucune base suivie : il n’y a rien à rapprocher/.test(interne) && !/Aucun mode commun/.test(interne), 'agent interne : sans base suivie, ne dit pas « Aucun mode commun »');
     await p.route('**/api/v1/fleet/agents', (q) => q.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...flotte, watched: 3 }) }));
     await ouvrir('agents.html');
-    ok(/Aucun mode commun\./.test(await vis().locator('section.c7').innerText()), 'agent interne : aucun mode commun en cours (3 bases suivies)');
+    ok(/Aucun mode commun\./.test(await vis().locator('section', { hasText: 'Surveillance automatique du hub' }).innerText()), 'agent interne : aucun mode commun en cours (3 bases suivies)');
     await p.unroute('**/api/v1/fleet/agents');
-    await ouvrir('agents.html');
+    await ouvrir('alertes.html');
+    await ouvrir('agents.html#exterieures');
     ok(/mode commun sur le réseau : signal faible/.test(interne), 'agent interne : mode commun des 7 derniers jours (alerte fleet:)');
-    await comptes.locator('a', { hasText: 'Relire les propositions' }).click();
-    await dlg().waitFor();
-    await p.waitForFunction(() => document.querySelectorAll('.dlg [data-id]').length === 2, null, { timeout: 10000 }).catch(() => null);
-    ok(await dlg().locator('[data-id]').count() === 2, 'propositions : 2 en attente dans la fenêtre');
-    await dlg().locator('[data-id]', { hasText: 'Vérifier ESSA' }).locator('button[data-ok]').click();
-    await dlg().locator('.msg').waitFor();
-    await dlg().locator('[data-id]', { hasText: 'Relire la latence' }).locator('button[data-non]').click();
-    await p.waitForFunction(() => document.querySelectorAll('.dlg [data-id]').length === 0);
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) #ag-props [data-id]').length === 2, null, { timeout: 10000 }).catch(() => null);
+    ok(await comptes.locator('[data-id]').count() === 2, 'propositions : 2 en attente dans la page');
+    await comptes.locator('[data-id]', { hasText: 'Vérifier ESSA' }).getByRole('button', { name: 'Marquer comme lue' }).click();
+    await comptes.locator('.msg').waitFor();
+    await comptes.locator('[data-id]', { hasText: 'Relire la latence' }).getByRole('button', { name: 'Refuser' }).click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) #ag-props [data-id]').length === 0);
     const pr = await api('GET', '/api/v1/agent/proposals?limit=500');
     const st = Object.fromEntries(pr.j.proposals.map((x) => [x.title, x.status]));
     ok(st['Vérifier ESSA'] === 'noted' && st['Relire la latence'] === 'rejected', 'propositions : décisions relues dans le hub');
     await p.selectOption('#ag-filtre', '');
-    await p.waitForFunction(() => document.querySelectorAll('.dlg [data-id]').length === 2);
-    ok(/lue par admin/.test(await dlg().innerText()) && /refusée par admin/.test(await dlg().innerText()), 'propositions : décision et décideur affichés');
-    await p.keyboard.press('Escape');
-    await vis().locator('section.c5').filter({ hasText: /Propositions en attente\s*0/ }).waitFor();
-    ok(/Acceptées cette semaine\s*1/.test(await vis().locator('section.c5').innerText()) && /Refusées cette semaine\s*1/.test(await vis().locator('section.c5').innerText()),
+    await p.waitForFunction(() => document.querySelectorAll('[data-lang]:not([hidden]) #ag-props [data-id]').length === 2);
+    ok(/lue par admin/.test(await comptes.innerText()) && /refusée par admin/.test(await comptes.innerText()), 'propositions : décision et décideur affichés');
+    await comptes.filter({ hasText: /Propositions en attente\s*0/ }).waitFor();
+    ok(/Acceptées cette semaine\s*1/.test(await comptes.innerText()) && /Refusées cette semaine\s*1/.test(await comptes.innerText()),
       'agents : compteurs de la semaine relus');
     ok(await vis().locator('#ag-question').count() === 0, '« Demander à l’assistant » absent sans budget réglé ni demande');
 
