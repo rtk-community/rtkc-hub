@@ -221,6 +221,7 @@ def main():
     try:
         hub.attendre(120)
         ctx = ssl.create_default_context(cafile=str(next(racine.rglob('ca.pem'))))
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         identite = json.dumps({'username': 'admin', 'password': st['admin_password']}).encode()
         s, v = appel('POST', '/api/v1/auth/login', corps=identite)
         verifier('connexion avec le bon mot de passe : refusée', s == 403, str(s))
