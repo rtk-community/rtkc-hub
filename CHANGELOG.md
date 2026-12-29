@@ -38,6 +38,7 @@
 - NEAR. Les positions et les descriptions de station ne comptent pas comme des observations. Les éphémérides du Hub restent disponibles en accès direct.
 - Filtres MSM. Quand un filtre retire la fin d’une époque MSM, le caster marque lui-même la fin sur le dernier message transmis.
 - VBS. Un rover déjà servi par une base la garde pendant la préparation de la base virtuelle et n’en change qu’à la première observation reçue du VBS. Si le VBS ne répond pas à temps, le repli sur la base se fait avant la coupure pour inactivité.
+- Essais. L’inscription d’une base est de nouveau comparée en entier à l’ancien hub, chaque jour. Deux différences voulues y sont inscrites avec leur raison : une nouvelle base reste en observation dans la table NTRIP, et le nom d’une base archivée est annoncé « déjà pris » dès l’inscription.
 - Santé du caster. Le contrôle suit les ports réglés : un caster en « 443 seulement » n’est plus déclaré en panne, et un port public réglé mais resté fermé est signalé. `hubctl check` rend 1 quand le caster est en erreur.
 - Sonde de service. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés, sans signaler le passage normal d’une base à une autre.
 - Collecte. Le relevé des sessions d’un réseau très chargé n’est plus refusé et demande moins de calcul.
