@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
+- Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 - Calcul GNSS. Les grands produits de matrices utilisent la multiplication-addition fusionnée du processeur quand elle existe et conservent le même ordre de calcul.
 
 - Essais : l’essai de bout en bout attend la fin des programmes qu’il a lancés avant d’effacer son dossier de travail. Il pouvait finir en échec alors que tous ses contrôles étaient réussis.
