@@ -339,11 +339,18 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
   # passage, copie publiée comprise (deploy/host/unites.sh) ; Alias= de l'ancien nom dans le dépôt.
   # Sauvegarde chiffrée (jalon 10) : inactive tant que data/backup/recipients.txt n'existe pas.
   . deploy/host/unites.sh
+  # Même fuseau qu'à l'installation. Mal écrit : la mise à jour continue, à l'heure de la machine.
+  fuseau="$(sed -n 's/^HUB_TIMEZONE=//p' .env | tail -n 1)"
+  fuseau="${fuseau:-Europe/Paris}"
+  if [[ ! "$fuseau" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ || ! -f "/usr/share/zoneinfo/$fuseau" ]]; then
+    echo "HUB_TIMEZONE invalide dans .env (exemple : Europe/Paris) : sauvegarde chiffrée à l'heure de la machine" >&2
+    fuseau=
+  fi
   for u in host backup veille; do
     sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" \
         -e "s|^ConditionPathExists=/opt/rtkc-hub/|ConditionPathExists=$PWD/|" "deploy/host/rtkc-hub-$u.service" \
       | rtkc_poser_unite "rtkc-hub-$u.service"
-    rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
+    sed "s|^OnCalendar=.*|&${fuseau:+ $fuseau}|" "deploy/host/rtkc-hub-$u.timer" | rtkc_poser_unite "rtkc-hub-$u.timer"
   done
   rtkc_unites_sauvegarde "$PWD"
   mkdir -p data/backup && chmod 700 data/backup

@@ -43,6 +43,22 @@ class Fuseau(unittest.TestCase):
                     self.assertIn(f"OnCalendar={quand} {valeur or 'Europe/Paris'}", lignes)
                 self.assertIn('OnUnitActiveSec=5min', (rep / 'rtkc-hub-host.timer').read_text())
 
+    def test_minuteries_apres_mise_a_jour(self):
+        """La mise à jour repose les minuteries : le fuseau choisi doit y rester."""
+        maj = (ICI / 'update.sh').read_text()
+        debut = maj.index('  . deploy/host/unites.sh\n') + len('  . deploy/host/unites.sh\n')
+        unites = maj[debut:maj.index('  rtkc_unites_sauvegarde "$PWD"')]
+        for valeur, fin in [('', ' Europe/Paris'), ('America/Toronto', ' America/Toronto'), ('inconnu', '')]:
+            with self.subTest(valeur=valeur), tempfile.TemporaryDirectory() as dossier:
+                rep = Path(dossier)
+                (rep / 'deploy').symlink_to(ICI, target_is_directory=True)
+                (rep / '.env').write_text('HUB_TIMEZONE=' + valeur + '\n' if valeur else '')
+                r = subprocess.run(['bash', '-c', 'set -euo pipefail\nrtkc_poser_unite() { cat > "$1"; }\n' + unites],
+                                   cwd=rep, capture_output=True, timeout=5)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(b'HUB_TIMEZONE' in r.stderr, valeur == 'inconnu')
+                self.assertIn('OnCalendar=*-*-* 03:15' + fin, (rep / 'rtkc-hub-backup.timer').read_text().splitlines())
+
     def test_calendrier(self):
         for zone, jour, heure in [
             ("Europe/Paris", "2027-03-28", "02:30"),
