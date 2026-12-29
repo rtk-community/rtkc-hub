@@ -632,6 +632,9 @@ elle seule, dans la famille `autre`.
 | `hub:archives` | serveur | critical | hub |  | dossier des archives fermé en écriture |
 | `host:agent` | serveur | warning | serveur |  | machine sans nouvelles depuis 10 minutes |
 | `host:disk` | serveur | warning | serveur |  | disque à 90 % |
+| `host:reserve:<disque>` | serveur | critical | serveur |  | réserve d'un disque entamée : gros fichiers arrêtés |
+| `host:disk_missing:<sorte>` | serveur | critical | serveur |  | disque à part des enregistrements débranché |
+| `host:archive_days:<jours>` | serveur | warning | serveur |  | l'enregistrement des bases s'arrêtera sous 14 ou 3 jours, faute de place |
 | `host:mem` | serveur | warning | serveur |  | mémoire à 92 % |
 | `host:temp` | serveur | critical | serveur |  | processeur à 80 °C |
 | `host:throttled` | serveur | critical | serveur |  | processeur bridé, alimentation trop faible |
