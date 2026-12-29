@@ -136,6 +136,7 @@ services:
     cpus: ${HUB_DB_CPUS:-2}
     mem_limit: ${HUB_DB_MEMORY:-1g}
     environment:
+      HUB_DB_MEMORY: ${HUB_DB_MEMORY:-1g}
       POSTGRES_DB: hub
       POSTGRES_USER: hub
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
@@ -143,14 +144,14 @@ services:
       # On garde l'emplacement historique (volume db-data, sauvegardes, agent hôte, bascule).
       PGDATA: /var/lib/postgresql/data
       TZ: Europe/Paris
-    # Réglages modestes adaptés à un Raspberry Pi.
+    # La garde de db déduit les deux caches de HUB_DB_MEMORY au démarrage.
     # Budget des connexions, au plus fort : backoffice 16 (groupe de 12, journal, événements, passerelle
     # des rovers, veille du DNS) + mh-poller 9 (8 et son journal) + qc 6 + ppp 6 + ssr 6 + transform 4
     # (chacun avec son journal) + hubctl 2 + pg_dump 1 = 50. Avec les 3 réservées au superutilisateur :
     # 53 sur 60, restent 7 places pour l'exploitant (psql) et les reconnexions.
     # Compte refait d'après le code par « make budget-base-check ».
     command: >
-      postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=4MB
+      postgres -c work_mem=4MB
                -c max_connections=60 -c wal_compression=on -c checkpoint_timeout=15min
     volumes:
       - db-data:/var/lib/postgresql/data
