@@ -1745,6 +1745,8 @@ def regles():
     rg['ecarts_c_corps_tous'] = ec.get('corps_c', [])
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
     rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
+    # Variables propres au C, posées pour lui seul dans des scénarios nommés (ecart_c_environnement).
+    rg['ecarts_c_environnement_tous'] = ec.get('environnement_c', [])
     # Migrations changées ou colonnes retirées après le gel de la référence (bases_rejouees).
     rg['ecarts_c_empreintes'] = ec.get('empreintes_migrations', [])
     rg['ecarts_c_colonnes'] = ec.get('colonnes_retirees', [])
@@ -1985,6 +1987,15 @@ def ecart_c_sql_avant(rg, cote):
     return [e['sql'] for e in (rg or {}).get('ecarts_c_sql_avant', ())]
 
 
+def ecart_c_environnement(rg, cote):
+    """Variables d'environnement de la rubrique « environnement_c » de ecarts_c.json pour le scénario joué :
+    interrupteur d'une fonction que le Rust ouvre toujours et que le C éteint d'origine. Posées pour le hub C
+    seulement ; ses réponses restent toutes comparées à celles du Rust."""
+    if cote == 'rust':
+        return {}
+    return {k: v for e in (rg or {}).get('ecarts_c_environnement', ()) for k, v in e['variables'].items()}
+
+
 def entrees_journaux_c(journaux):
     """Toutes les entrées `journaux` de ecarts_c.json : une par table, ou une liste par table (chacune
     avec ses scénarios, sa raison et son commit)."""
@@ -2008,6 +2019,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_commandes'] = [e for e in rg.get('ecarts_c_commandes_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_corps'] = [e for e in rg.get('ecarts_c_corps_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_environnement'] = [e for e in rg.get('ecarts_c_environnement_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
@@ -2046,7 +2058,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
-        + list(rg.get('ecarts_c_propositions_ia_tous', ())) \
+        + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_environnement_tous', ())) \
         + list(rg.get('ecarts_c_commandes_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
@@ -3845,6 +3857,7 @@ def lancer_paire(st, args, n, scen, rg=None):
                 os.chmod(f, int(v.get('mode', '644'), 8) if isinstance(v, dict) else 0o644)
             # « {racine} » : dossier de CE hub (fichiers d'état de l'hôte propres à chaque hub).
             extra = {k: str(v).replace('{racine}', str(rc)).replace('{port_ferme}', str(st['port_ferme'])) for k, v in (scen.get('env') or {}).items()}
+            extra.update(ecart_c_environnement(rg, cote))
             controles = {}
             for role, var in (('maintenance', 'HOST_MAINTENANCE_SOCKET'), ('bascule', 'FAILOVER_CONTROL_SOCKET')):
                 if role in (scen.get('controle') or {}):
@@ -4449,6 +4462,8 @@ def un_scenario(st, args, n, f, rg):
             print(f'  écart voulu déclaré (ecarts_c.json, corps_c : {", ".join(e["requetes"])}) : {ecart_c_corps_dire(e)}')
         for e in rg.get('ecarts_c_requetes', ()):
             print(f'  écart voulu déclaré (ecarts_c.json, requetes : {", ".join(e["requetes"])}) : {ecart_c_dire(e)}')
+        for e in rg.get('ecarts_c_environnement', ()):
+            print(f'  réglage propre au C (ecarts_c.json, environnement_c) : {e["variables"]} ({e["decision"]}) : {e["raison"]}')
         for e in rg.get('ecarts_c_sql_avant', ()):
             print(f'  réglage propre au C posé avant le démarrage (ecarts_c.json, sql_avant_c) : {e["sql"]} ({e["decision"]})')
     faux_st = None
