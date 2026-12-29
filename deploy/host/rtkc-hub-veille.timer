@@ -1,0 +1,9 @@
+[Unit]
+Description=RTKC Hub - veille du hub chaque minute
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target
+Alias=rtkc-hub-veille.timer

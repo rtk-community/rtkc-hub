@@ -340,6 +340,14 @@
    },
    "raison": "alerte à acquitter, telle que le hub la connaît, rendue à l'équipe avec la proposition (src/routes_agent.c, docs/hub-c/assistant-ia.md, « Une proposition n'est décidée qu'une fois ») : le Rust ne rendait que son numéro. Valeur exacte ; seulement la troisième proposition du scénario « agents »",
    "commit": "0b205fd6"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/health(\\?|$)",
+   "pointeur": "/poller",
+   "valeur": true,
+   "raison": "tâches de fond du hub (mh-poller) en marche (src/poller_relance.c), dit par le hub C seul : le Rust les fait tourner dans le back-office. Seul « true » est mis de côté ; tâches arrêtées ou bloquées resteraient un écart",
+   "commit": "1dc1f99a"
   }
  ],
  "reponses": [

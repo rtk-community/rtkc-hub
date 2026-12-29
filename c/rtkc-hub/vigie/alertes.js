@@ -23,6 +23,16 @@
       titre: "Alertes",
       intro: "Une alerte par problème ; elle se ferme seule quand la condition disparaît. Vous pouvez l’acquitter pour dire qu’elle est prise en main.",
       reglages: "Réglages des notifications", encours: "En cours", acquittees: "Acquittées", resolues: "Résolues, 7 jours",
+      veille: "Si le hub ou sa base s’arrête",
+      veilleOui: function (l) { return "la machine prévient par " + l; }, veilleNon: "personne n’est prévenu",
+      veilleX: {
+        active: "La machine vérifie le hub chaque minute et prévient après 2 à 3 minutes de panne. Si la machine elle-même s’arrête, seul un veilleur extérieur peut le dire.",
+        eteinte: "Réglez un canal dans .env sur la machine : ALERT_WEBHOOK_URL, ou TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID.",
+        absente: "La veille n’est pas installée sur la machine. Elle s’installe avec : sudo ./deploy/update.sh (Linux avec systemd). Sous Windows, elle n’existe pas : réglez un veilleur extérieur.",
+        muette: "La veille de la machine ne donne plus signe de vie. À vérifier : systemctl status rtkc-hub-veille.timer",
+        illisible: "Le relevé de la veille est illisible. À vérifier : journalctl -u rtkc-hub-veille" },
+      veilleEchec: "Son dernier message n’est pas parti : vérifiez le canal avec « sudo python3 deploy/host/veille-hub.py --essai ». Un essai réussi efface cet avertissement.",
+      veilleInconnu: "inconnu",
       canaux: "Canaux de notification", courriel: "Courriel", telegram: "Telegram", webhook: "Webhook", nonRegle: "non réglé",
       francais: "Les messages des alertes restent en français, quelle que soit la langue de la page.",
       acquitter: "Acquitter", serveur: "serveur du hub",
@@ -54,6 +64,16 @@
       titre: "Alerts",
       intro: "One alert per problem; it closes by itself when the condition goes away. You can acknowledge it to say it is being handled.",
       reglages: "Notification settings", encours: "Ongoing", acquittees: "Acknowledged", resolues: "Resolved, 7 days",
+      veille: "If the hub or its database stops",
+      veilleOui: function (l) { return "the machine warns by " + l; }, veilleNon: "nobody is warned",
+      veilleX: {
+        active: "The machine checks the hub every minute and warns after 2 to 3 minutes of outage. If the machine itself stops, only an outside watcher can tell.",
+        eteinte: "Set a channel in .env on the machine: ALERT_WEBHOOK_URL, or TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID.",
+        absente: "The watch is not installed on the machine. It is installed by: sudo ./deploy/update.sh (Linux with systemd). It does not exist on Windows: set up an outside watcher.",
+        muette: "The machine’s watch no longer reports. Check: systemctl status rtkc-hub-veille.timer",
+        illisible: "The watch report cannot be read. Check: journalctl -u rtkc-hub-veille" },
+      veilleEchec: "Its last message was not sent: check the channel with “sudo python3 deploy/host/veille-hub.py --essai”. A successful test clears this warning.",
+      veilleInconnu: "unknown",
       canaux: "Notification channels", courriel: "Email", telegram: "Telegram", webhook: "Webhook", nonRegle: "not set",
       francais: "Alert messages stay in French, whatever the page language.",
       acquitter: "Acknowledge", serveur: "hub server",
@@ -92,6 +112,8 @@
     ["ppp:silent:", "PPP sans solution", "PPP without solution"], ["hybrid:inconsistent:", "Désaccord RTK et PPP", "RTK and PPP disagree"],
     ["fleet:", "Mode commun", "Common mode"], ["base:register:", "Nouvelle base en validation", "New base awaiting validation"],
     ["watch:moved:", "Antenne déplacée", "Antenna moved"], ["caster:down", "Caster arrêté", "Caster down"],
+    ["hub:poller", "Tâches de fond arrêtées", "Background tasks stopped"],
+    ["hub:archives", "Dossier des archives fermé en écriture", "Archive folder cannot be written"],
     ["caster:fichier_refuse", "Fichier refusé par le caster", "File refused by the caster"],
     ["frontal:down", "Frontal arrêté", "Front end down"], ["dns-repartition:", "DNS dynamique", "Dynamic DNS"],
     ["survey-request:", "Nouvelle moyenne demandée par la Station", "New average requested by the Station"]
@@ -197,6 +219,15 @@
     };
   }
 
+  // Veille du hub par la machine (« watch » de GET /api/v1/me/channels) : qui prévient quand le hub ne le peut plus.
+  function veille(v, t) {
+    var x = v && t.veilleX[v.etat];
+    if (!x) { return VA.cv(t.veille, t.veilleInconnu, null); }
+    var oui = v.etat === "active" && Array.isArray(v.canaux) && v.canaux.length, echec = oui && v.envoi_ok === false;
+    return VA.cv(t.veille, oui ? t.veilleOui(v.canaux.map(function (c) { return t.canauxEnvoi[c] || VA.esc(c); }).join(", ")) : t.veilleNon,
+      oui && !echec ? "var(--okt)" : "var(--warnt)") + VA.note(echec ? t.veilleEchec : x);
+  }
+
   function contenu(lg, d) {
     var t = T[lg], L = listes(d), esc = VA.esc;
     var compte = function (l) { return l ? VA.nb(l.length, lg) : "—"; };
@@ -229,6 +260,7 @@
       var a = v(c.email), b = v(c.telegram_chat_id), w = v(c.webhook_url);
       cc = VA.cv(t.courriel, a[0], a[1]) + VA.cv(t.telegram, b[0], b[1]) + VA.cv(t.webhook, w[0], w[1]) + VA.note(t.francais);
     }
+    if (operateur(d.me)) { cc += '<div id="al-veille" style="margin-top:14px">' + veille(VA.enErreur(d.canaux) ? null : d.canaux.watch, t) + "</div>"; }
     g += VA.carte("sliders", t.canaux, "", cc, "c4");
     // Fonctions ajoutées : filtres en haut (bloc vigie:ajouts-haut, avant les
     // panneaux de base), données jointes après les panneaux de base (partie ajoutée).
@@ -301,7 +333,7 @@
     onglet: "alertes.html", sous: "alertes.html", titre: { fr: "Alertes", en: "Alerts" }, intervalle: 60000,
     charger: function (api) {
       return Promise.all([VA.lire(api, "/api/v1/me"), VA.lire(api, "/api/v1/alerts?open=true&limit=2000"),
-        VA.lire(api, "/api/v1/alerts?open=false&limit=500"), VA.lire(api, "/api/v1/bases?limit=2000"), VA.lire(api, "/api/v1/me/channels"),
+        VA.lire(api, "/api/v1/alerts?open=false&limit=500"), VA.lire(api, "/api/v1/bases?limit=2000"), VA.lire(api, "/api/v1/me/channels?watch=true"),
         VA.lire(api, "/api/v1/alert-deliveries")])
         .then(function (r) {
           var noms = {};

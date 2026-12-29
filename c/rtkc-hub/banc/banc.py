@@ -2545,6 +2545,14 @@ def ecart_c_journal(st, db, rep, req, rg):
     return dits
 
 
+def methode_chemin(req):
+    """Méthode et chemin d'une requête du scénario ; d'une requête brute, ceux de sa première ligne."""
+    if 'brut' not in req:
+        return req.get('methode', 'GET'), req.get('chemin', '')
+    m, cible = (re.split(r'\r?\n', req['brut'], maxsplit=1)[0].split(' ') + [''])[:2]
+    return m, re.sub(r'^https?://[^/]*', '', cible)
+
+
 def ecart_c_champs(rep, req, rg):
     """Réponse du hub C : retire les champs déclarés dans ecarts_c.json (même méthode, chemin et
     valeur), et dit lesquels. Le pointeur part de /corps ; un nombre désigne un rang de liste."""
@@ -2552,8 +2560,9 @@ def ecart_c_champs(rep, req, rg):
     corps = rep.get('corps')
     if not isinstance(corps, dict):
         return dits
+    methode, route = methode_chemin(req)
     for e in rg.get('ecarts_c_champs', ()):
-        if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
+        if methode != e['methode'] or not re.search(e['chemin'], route):
             continue
         *chemin, k = e['pointeur'].strip('/').split('/')
         ou = corps

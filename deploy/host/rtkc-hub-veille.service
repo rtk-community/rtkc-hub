@@ -1,0 +1,22 @@
+[Unit]
+Description=RTKC Hub - veille : prévient quand le hub ou sa base de données ne répond plus
+After=network-online.target
+# Hub revenu à une version sans ce programme : l'unité ne fait rien, sans erreur.
+ConditionPathExists=/opt/rtkc-hub/deploy/host/veille-hub.py
+[Service]
+Type=oneshot
+Environment=HUB_DIR=/opt/rtkc-hub
+ExecStart=/usr/bin/python3 -I ${HUB_DIR}/deploy/host/veille-hub.py
+StateDirectory=rtkc-hub-veille
+StateDirectoryMode=0700
+# Secours de l'état quand le disque est plein (veille-hub.py) ; gardé d'un tour à l'autre.
+RuntimeDirectory=rtkc-hub-veille
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=90
+NoNewPrivileges=yes
+# Comme PrivateTmp, sans rien créer sur un disque plein.
+TemporaryFileSystem=/tmp /var/tmp
+ProtectSystem=full
+[Install]
+Alias=rtkc-hub-veille.service

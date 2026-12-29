@@ -95,6 +95,8 @@ void mh_securite_alerte(mh_ctx *c, mh_db *db, const char *cle, const char *level
 /* Idem sans requête (hubctl : securite::reset_password_local). */
 void mh_securite_alerte_cfg(const mh_config *cfg, mh_db *db, const char *cle, const char *level,
 			    const char *message);
+/* Courriel à chaque administrateur qui a une adresse ; rien si l'envoi de courriel n'est pas réglé. */
+void mh_courriel_admins(const mh_config *cfg, mh_db *db, const char *sujet, const char *message);
 
 /* securite::evenement : alerte « quoi:<millisecondes> » (niveau warning) avec le message des
  * actions d'administrateur. */

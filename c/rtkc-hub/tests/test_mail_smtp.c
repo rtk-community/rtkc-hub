@@ -53,6 +53,29 @@ static const struct cas_url URLS[] = {
 	{"smtp://smtp.exemple.invalid?&&tls=required&", MH_SMTP_TLS_REQUIRED, 587, "[127.0.0.1]"},
 	{"smtp://smtp.exemple.invalid?t%6Cs=requ%69red", MH_SMTP_TLS_REQUIRED, 587, "[127.0.0.1]"},
 	{"smtp://smtp.exemple.invalid/a.b/c.d", MH_SMTP_TLS_NONE, 25, "a.b/c.d"},
+	/* propre au hub C : un mot de passe ne part jamais en clair vers un serveur non local ; seul
+	 * « tls=none » (refusé par lettre) le permet */
+	{"smtp://u:m@smtp.exemple.invalid:587", MH_SMTP_TLS_REQUIRED, 587, "[127.0.0.1]"},
+	{"smtp://u:m@smtp.exemple.invalid", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"},
+	{"smtp://u:m@smtp.exemple.invalid:587?tls=opportunistic", MH_SMTP_TLS_REQUIRED, 587, "[127.0.0.1]"},
+	{"smtp://u:m@smtp.exemple.invalid:587?tls=none", MH_SMTP_TLS_NONE, 587, "[127.0.0.1]"},
+	{"smtp://u:m@203.0.113.9:587", MH_SMTP_TLS_REQUIRED, 587, "[127.0.0.1]"},
+	{"smtp://u:m@172.32.0.1", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"},
+	{"smtp://u:m@134744072", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"}, /* 8.8.8.8 en un seul nombre */
+	{"smtp://u:m@0x08080808", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"},
+	{"smtp://u:m@local.exemple.invalid", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"},
+	/* serveur local : comme lettre */
+	{"smtp://u:m@127.0.0.1:2525", MH_SMTP_TLS_NONE, 2525, "[127.0.0.1]"},
+	{"smtp://u:m@192.168.1.7", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@172.16.0.1", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@localhost", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@relais.local", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@host.docker.internal", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@mail.maison.lan", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@mail.home.arpa", MH_SMTP_TLS_NONE, 25, "[127.0.0.1]"},
+	{"smtp://u:m@mail.arpa", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"},
+	{"smtp://u:m@lan.exemple.invalid", MH_SMTP_TLS_REQUIRED, 25, "[127.0.0.1]"},
+	{"smtp://u:m@relais?tls=opportunistic", MH_SMTP_TLS_OPPORTUNISTIC, 587, "[127.0.0.1]"},
 	/* refusées par lettre 0.11.26 (acceptées par lettre 0.11.24) */
 	{"smtp://smtp.exemple.invalid/?x=1&tls=required", REFUS, 0, nullptr},
 	{"smtp://smtp.exemple.invalid?tls=required&x=1", REFUS, 0, nullptr},
@@ -100,6 +123,22 @@ static void essai_urls(void)
 			fprintf(stderr, "ÉCHEC URL %zu : rc %d tls %d port %u nom « %s »\n", i, rc, tls, port, hello);
 		}
 	}
+}
+
+/* Alerte du démarrage : en clair, STARTTLS exigé d'office, ou rien à dire. */
+static void essai_clair(void)
+{
+	CHECK(mh_smtp_clair("smtp://smtp.exemple.invalid:25") == MH_SMTP_CLAIR_OUI);
+	CHECK(mh_smtp_clair("smtp://u:m@smtp.exemple.invalid:587?tls=none") == MH_SMTP_CLAIR_OUI);
+	CHECK(mh_smtp_clair("smtp://u:m@smtp.exemple.invalid:587") == MH_SMTP_CLAIR_REFUSE);
+	CHECK(mh_smtp_clair("smtp://u:m@smtp.exemple.invalid:587?tls=opportunistic") == MH_SMTP_CLAIR_REFUSE);
+	CHECK(mh_smtp_clair("smtp://smtp.exemple.invalid?tls=opportunistic") == MH_SMTP_CLAIR_OUI);
+	CHECK(mh_smtp_clair("smtp://smtp.exemple.invalid?tls=required") == MH_SMTP_CLAIR_NON);
+	CHECK(mh_smtp_clair("smtp://u:m@smtp.exemple.invalid:587?tls=required") == MH_SMTP_CLAIR_NON);
+	CHECK(mh_smtp_clair("smtps://u:m@smtp.exemple.invalid") == MH_SMTP_CLAIR_NON);
+	CHECK(mh_smtp_clair("smtp://u:m@127.0.0.1:25") == MH_SMTP_CLAIR_NON);
+	CHECK(mh_smtp_clair("smtp://u:m@mail.maison.lan?tls=opportunistic") == MH_SMTP_CLAIR_NON);
+	CHECK(mh_smtp_clair("illisible") == MH_SMTP_CLAIR_NON);
 }
 
 static unsigned ehlo(const char *const *lignes, size_t n)
@@ -200,6 +239,7 @@ static void essai_from_long(void)
 int main(void)
 {
 	essai_urls();
+	essai_clair();
 	essai_ehlo();
 	essai_mime_version();
 	essai_from_long();

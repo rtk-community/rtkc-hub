@@ -76,7 +76,8 @@ class Fichiers(unittest.TestCase):
         noms = [p.name for ext in ("*.service", "*.timer", "*.path") for p in HERE.glob(ext)]
         self.assertEqual(sorted(noms), ["rtkc-hub-backup.service", "rtkc-hub-backup.timer",
                                         "rtkc-hub-host.service", "rtkc-hub-host.timer",
-                                        "rtkc-hub-sauvegarde.path", "rtkc-hub-sauvegarde.service"])
+                                        "rtkc-hub-sauvegarde.path", "rtkc-hub-sauvegarde.service",
+                                        "rtkc-hub-veille.service", "rtkc-hub-veille.timer"])
         for n in noms:
             texte = (HERE / n).read_text()
             # Dans la copie publiée, la marque en fait l'alias de soi-même, retiré à la pose (unites.sh).
@@ -175,7 +176,7 @@ class CopiePubliee(unittest.TestCase):
                 self.assertIsNone(appel, f"{script} : ancien nom écrit en entier, renommé par la marque : {ligne}")
 
     def test_install_maintenance_releve_sauvegarde(self):
-        noms = [f"rtkc-hub-{u}.{s}" for u in ("maintenance", "host", "backup") for s in ("service", "timer")]
+        noms = [f"rtkc-hub-{u}.{s}" for u in ("maintenance", "host", "backup", "veille") for s in ("service", "timer")]
         self.anciennes(*[ancien(n) for n in noms])
         texte = (self.copie / "deploy/install.sh").read_text()
         appels = self.lancer("install.sh", bloc(texte, "# --- 6. Maintenance hebdomadaire", "rtkc_unites_sauvegarde"))
@@ -202,7 +203,7 @@ class CopiePubliee(unittest.TestCase):
         self.assertIn(f"nft delete table inet {ANCIEN}_hub_host", appels)
 
     def test_update(self):
-        noms = [f"rtkc-hub-{u}.{s}" for u in ("host", "backup") for s in ("service", "timer")]
+        noms = [f"rtkc-hub-{u}.{s}" for u in ("host", "backup", "veille") for s in ("service", "timer")]
         self.anciennes(*[ancien(n) for n in noms])
         texte = (self.copie / "deploy/update.sh").read_text()
         appels = self.lancer("update.sh", bloc(texte, ". deploy/host/unites.sh", "systemctl enable --now"))

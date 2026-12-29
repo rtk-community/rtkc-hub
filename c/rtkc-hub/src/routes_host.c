@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "chrono.h"
 #include "garde.h"
 #include "host.h"
 #include "json.h"
@@ -22,6 +23,7 @@
 #include "log.h"
 #include "outils_routes.h"
 #include "planif.h"
+#include "poller_relance.h"
 #include "query.h"
 #include "sauvegarde.h"
 #include "sql_rust.h"
@@ -184,6 +186,21 @@ static bool level_is(const json_t *r, const char *l)
 	return json_is_string(v) && !strcmp(json_string_value(v), l) && json_string_length(v) == strlen(l);
 }
 
+/* Propre au hub C : l'alerte « hub:poller » (poller_relance.h) est-elle ouverte ? */
+static bool taches_arretees(mh_db *db)
+{
+	PGresult *r = mh_q(db, "SELECT 1 FROM alerts WHERE key = 'hub:poller' AND resolved_at IS NULL", 0, nullptr,
+			   nullptr);
+	bool oui = mh_db_ok(r) && PQntuples(r) > 0;
+	PQclear(r);
+	return oui;
+}
+
+static bool cle_est(const mh_buf *k, const char *cle)
+{
+	return !mh_buf_failed(k) && k->len == strlen(cle) && !memcmp(k->data, cle, k->len);
+}
+
 /* check_alerts : stockage, température, disque, mémoire, bridage, conteneurs. */
 static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 {
@@ -253,8 +270,8 @@ static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 		const json_t *c = json_array_get(cs, i);
 		const json_t *nm = json_is_string(at(c, "service")) ? at(c, "service") : at(c, "name");
 		const json_t *st = at(c, "state"), *hl = at(c, "health"), *ss = at(c, "status");
-		bool bad = !(json_is_string(st) && json_string_length(st) == 7 && !strcmp(json_string_value(st), "running")) ||
-			   (json_is_string(hl) && json_string_length(hl) == 9 && !strcmp(json_string_value(hl), "unhealthy"));
+		bool arrete = !(json_is_string(st) && json_string_length(st) == 7 && !strcmp(json_string_value(st), "running"));
+		bool bad = arrete || (json_is_string(hl) && json_string_length(hl) == 9 && !strcmp(json_string_value(hl), "unhealthy"));
 		mh_buf k, msg;
 		mh_buf_init(&k, 0);
 		mh_buf_init(&msg, 0);
@@ -271,8 +288,20 @@ static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 			mh_buf_put(&msg, json_string_value(ss), json_string_length(ss));
 		else
 			mh_buf_puts(&msg, "arrêté");
+		/* Propre au hub C : sonde de la copie de nuit (deploy/backup.sh, « sante »). */
+		if (bad && !arrete && cle_est(&k, "host:container:backup")) {
+			mh_buf_reset(&msg);
+			mh_buf_puts(&msg, "sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans"
+					  " « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base,"
+					  " ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie"
+					  " réussie ; pour la faire tout de suite : docker compose exec backup sh"
+					  " /usr/local/bin/hub-backup maintenant");
+		}
+		/* Propre au hub C : sonde du back-office en défaut parce que mh-poller est arrêté : « hub:poller » le
+		 * dit déjà, avec la cause et quoi faire. */
+		bool deja = bad && !arrete && cle_est(&k, "host:container:backoffice") && taches_arretees(db);
 		/* texte lié par sqlx : un octet nul fait échouer la requête (erreur ignorée) */
-		if (!mh_buf_failed(&k) && !mh_buf_failed(&msg) && strlen(k.data) == k.len && strlen(msg.data) == msg.len)
+		if (!deja && !mh_buf_failed(&k) && !mh_buf_failed(&msg) && strlen(k.data) == k.len && strlen(msg.data) == msg.len)
 			alert_set(db, bad, k.data, "critical", msg.data);
 		mh_buf_free(&k);
 		mh_buf_free(&msg);
@@ -507,11 +536,23 @@ void mh_h_host_get(mh_ctx *c)
 		int64_t ds = mh_since_secs(now, s, ns), dn = mh_since_nanos(now, s, ns);
 		stale = (ds < 0 && dn > 0 ? ds + 1 : ds) > 120;
 	}
-	mh_resp_json(c, 200,
-		     json_pack("{s:O, s:b, s:O, s:O, s:o, s:b, s:I}", "last", last ? last : json_null(), "stale", stale,
-			       "state", state, "db", dbv, "suggestions", sug ? sug : json_array(), "agent_configured",
-			       c->app->cfg.host_agent_token != nullptr, "retention_days",
-			       (json_int_t)c->app->cfg.retention_days));
+	json_t *rep = json_pack("{s:O, s:b, s:O, s:O, s:o, s:b, s:I}", "last", last ? last : json_null(), "stale", stale,
+				"state", state, "db", dbv, "suggestions", sug ? sug : json_array(), "agent_configured",
+				c->app->cfg.host_agent_token != nullptr, "retention_days",
+				(json_int_t)c->app->cfg.retention_days);
+	/* Tâches de fond (poller_relance.h), pour Vigie ; absent si ce hub ne les lance pas. */
+	const mh_poller_etat f = mh_poller_etat_lire();
+	if (rep && f.voulu && mh_host_detail_c(c->req->query.p, c->req->query.n)) {
+		char vie[64] = "";
+		bool vu = f.vie_s && mh_chrono_secs(f.vie_s, 0, vie);
+		if (json_object_set_new(rep, "background_tasks",
+					json_pack("{s:b, s:s?, s:I}", "ok", f.ok, "last_sign_at", vu ? vie : nullptr,
+						  "stops", (json_int_t)f.arrets)) != 0) {
+			json_decref(rep);
+			rep = nullptr;
+		}
+	}
+	mh_resp_json(c, 200, rep);
 done:
 	mh_user_free(&u);
 out:
