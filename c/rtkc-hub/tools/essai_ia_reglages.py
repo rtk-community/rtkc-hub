@@ -90,7 +90,7 @@ class FauxIA:
                 ent = {k.lower(): v for k, v in self.headers.items()}
                 moi.recus.append({'methode': self.command, 'chemin': self.path, 'entetes': ent, 'corps': corps})
                 if moi.redirection:
-                    return self.repondre(307, {}, [('Location', moi.redirection + self.path.replace('\r', '').replace('\n', ''))])
+                    return self.repondre(307, {}, [('Location', moi.redirection + '/v1/chat/completions')])
                 if moi.panne and self.command == 'POST':
                     if moi.panne == 'coupure':
                         self.close_connection = True
