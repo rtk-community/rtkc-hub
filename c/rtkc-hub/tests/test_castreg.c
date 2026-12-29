@@ -411,6 +411,61 @@ static void reglages_modifiables(const char *dir)
 		vu = vu || !strcmp(s(json_array_get(json_object_get(v, "to_apply"), i), "key"), "silent_source_action");
 	CHECK(vu);
 	json_decref(v);
+
+	/* Journal détaillé : éteint d'origine, allumé jusqu'à une date, jamais recommandé. */
+	CHECK(analyser("{\"log_detail\":\"24h\"}", &ch, err) == 0 && ch.a_detail && ch.detail == MH_DETAIL_24H);
+	CHECK(analyser("{\"log_detail\":\"off\"}", &ch, err) == 0 && ch.a_detail && ch.detail == MH_DETAIL_ETEINT);
+	CHECK(analyser("{\"log_detail\":\"always\"}", &ch, err) == 0 && ch.a_detail && ch.detail == MH_DETAIL_PERMANENT);
+	CHECK(analyser("{\"log_detail\":\"Always\"}", &ch, err) != 0 && analyser("{\"log_detail\":true}", &ch, err) != 0);
+	CHECK(analyser("{\"log_detail\":\"7d\"}", &ch, err) != 0 && strstr(err, "log_detail"));
+	CHECK(analyser("{\"log_detail\":24}", &ch, err) != 0);
+	static const char G5[] = "{\"log_detail_until\":\"2026-12-17T10:00:00.000Z\"}";
+	CHECK(mh_castreg_reglages_lire(G5, sizeof G5 - 1, &r) && !strcmp(r.detail_fin, "2026-12-17T10:00:00.000Z"));
+	j = mh_castreg_reglages_json(&r);
+	t = json_dumps(j, JSON_COMPACT);
+	CHECK(t && !strcmp(t, G5));
+	free(t);
+	json_decref(j);
+	static const char G6[] = "{\"log_detail_until\":\"toujours\"}";
+	CHECK(mh_castreg_reglages_lire(G6, sizeof G6 - 1, &r) && !r.detail_fin[0] && r.detail == MH_DETAIL_ETEINT);
+	/* En permanence : gardé tel quel. Valeur inconnue (version plus récente) : éteint, même avec une date. */
+	static const char G7[] = "{\"log_detail\":\"always\"}";
+	CHECK(mh_castreg_reglages_lire(G7, sizeof G7 - 1, &r) && r.detail == MH_DETAIL_PERMANENT && !r.detail_fin[0]);
+	j = mh_castreg_reglages_json(&r);
+	t = json_dumps(j, JSON_COMPACT);
+	CHECK(t && !strcmp(t, G7));
+	free(t);
+	json_decref(j);
+	static const char *const G8[] = {"{\"log_detail\":\"7d\"}", "{\"log_detail\":true}",
+					 "{\"log_detail\":\"7d\",\"log_detail_until\":\"2026-12-17T10:00:00.000Z\"}"};
+	for (size_t i = 0; i < sizeof G8 / sizeof *G8; i++)
+		CHECK(mh_castreg_reglages_lire(G8[i], strlen(G8[i]), &r) && r.detail == MH_DETAIL_ETEINT && !r.detail_fin[0]);
+	CHECK(!strcmp(mh_castreg_detail_nom(MH_DETAIL_ETEINT), "off") && !strcmp(mh_castreg_detail_nom(MH_DETAIL_24H), "24h") &&
+	      !strcmp(mh_castreg_detail_nom(MH_DETAIL_PERMANENT), "always") && !mh_castreg_detail_nom((mh_detail)3));
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "log_detail");
+	CHECK(ra && !strcmp(s(ra, "current"), "off") && json_is_null(json_object_get(ra, "until")));
+	CHECK(ra && !strcmp(s(json_array_get(json_object_get(ra, "choices"), 1), "reason"), "caster_restart_needed"));
+	CHECK(ra && json_array_size(json_object_get(ra, "choices")) == 3);
+	const json_t *toujours = json_array_get(json_object_get(ra, "choices"), 2);
+	CHECK(!strcmp(s(toujours, "value"), "always") && json_is_false(json_object_get(toujours, "available")) &&
+	      !strcmp(s(toujours, "reason"), "caster_restart_needed"));
+	json_decref(v);
+	e.detail_permis = true;
+	e.detail = MH_DETAIL_24H;
+	memcpy(e.reg.detail_fin, "2026-12-17T10:00:00.000Z", 25);
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "log_detail");
+	CHECK(ra && !strcmp(s(ra, "current"), "24h") && !strcmp(s(ra, "until"), "2026-12-17T10:00:00.000Z"));
+	CHECK(ra && !strcmp(s(ra, "recommended"), "off") && json_is_null(json_object_get(json_array_get(json_object_get(ra, "choices"), 1), "reason")));
+	json_decref(v);
+	/* En permanence : aucune date de fin, et la recommandation reste « Réduites ». */
+	e.detail = MH_DETAIL_PERMANENT;
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "log_detail");
+	CHECK(ra && !strcmp(s(ra, "current"), "always") && json_is_null(json_object_get(ra, "until")));
+	CHECK(ra && !strcmp(s(ra, "recommended"), "off") && !strcmp(s(ra, "source"), "setting"));
+	json_decref(v);
 }
 
 /* Suivi des sources muettes (castreg_muette.c). */
@@ -502,7 +557,7 @@ int main(void)
 	CHECK(!strcmp(s(r0, "current"), "sha512") && !strcmp(s(r0, "recommended"), "sha512"));
 	CHECK(!strcmp(s(r0, "source"), "default") && json_is_false(json_object_get(r0, "editable")));
 	/* Défauts : verrou progressif, HUB_MFA permis, 60 s ; recommandés : 15 min après 10 essais,
-	 * demandé aux opérateurs, 30 s ; ports non lus (HUB_CASTER_YAML vide) ; certificat
+	 * demandé aux administrateurs, 30 s ; ports non lus (HUB_CASTER_YAML vide) ; certificat
 	 * automatique éteint, donc ni différence ni changement pour lui. */
 	CHECK(json_array_size(json_object_get(v, "diff")) == 3);
 	CHECK(json_array_size(json_object_get(v, "to_apply")) == 3);

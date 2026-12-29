@@ -1441,7 +1441,10 @@ sleep 1
 grep -q "4.14.10.1 → 9.9.9" "$W/fw/up1.log" || fail "version relue : $(tail -n 3 "$W/fw/up1.log")"
 kill "$FW_SIM" 2>/dev/null || true; wait "$FW_SIM" 2>/dev/null || true
 # Fichier corrompu (même taille) : la doublure revient en mode normal, version inchangée, code 7.
-cp "$W/fw/mosaic-x5-9.9.9.suf" "$W/fw/corrompu.suf"; printf 'X' | dd of="$W/fw/corrompu.suf" bs=1 seek=150000 conv=notrunc 2>/dev/null
+# L'octet est inversé : le contenu est tiré au hasard, une valeur fixe pourrait déjà s'y trouver (1 fois sur 256).
+python3 -c '
+import sys
+d = bytearray(open(sys.argv[1], "rb").read()); d[150000] ^= 0xFF; open(sys.argv[2], "wb").write(d)' "$W/fw/mosaic-x5-9.9.9.suf" "$W/fw/corrompu.suf"
 "$B/rtkc-station-master" --config "$W/fw/station.toml" --simulate-septentrio 127.0.0.1:18077 "$W/fw/mosaic-x5-9.9.9.suf" 4.14.10.1 9.9.9 > "$W/fw/sim2.log" 2>&1 & FW_SIM=$!
 sleep 1
 set +e

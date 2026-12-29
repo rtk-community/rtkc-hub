@@ -10,7 +10,8 @@ import time
 
 
 def publish(directory, name, payload):
-    if name not in {"updates.json", "action-result.json", "action.log", "hub-check-done", "maj-suivi.json"}:
+    if name not in {"updates.json", "action-result.json", "action.log", "hub-check-done", "maj-suivi.json",
+                    "veille.json"}:
         raise ValueError("invalid report name")
     if not payload.strip():
         raise ValueError("empty host report")

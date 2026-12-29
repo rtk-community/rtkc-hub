@@ -20,12 +20,16 @@ une copie de deploy/caster/caster.yaml et HUB_CASTER_TLS_DIR sur un dossier jeta
     actions sensibles ; mots de passe faux : 15 min de verrou au 10e essai ;
   - seuil de la source muette : requête de mh-poller jouée sur la base, réglage pris ; coupure
     automatique : tools/essai_castreg_coupure.py ;
+  - journal détaillé du caster (adresses et positions des rovers) : éteint d'origine, 24 h au plus ou en
+    permanence, ni prolongé ni allumé sans la place prévue dans caster.yaml, inscrit au journal, éteint
+    sur une valeur inconnue ; ce que le hub en écrit pour le caster : tools/essai_publication_caster.py ;
   - heure de la sourcetable = date de modification de sourcetable.dat ; fichier absent : null ;
   - journal sans rapport d'assainisseur ni mot de passe.
 
   tools/base_jetable.sh python3 -I tools/essai_castreg.py [--c build/mh-backoffice-san]
 """
 import argparse
+import calendar
 import json
 import os
 import re
@@ -173,7 +177,8 @@ def essais(args, st, racine):
         regs = {r['key']: r for r in v['settings']}
         verifier('réglages dans l\'ordre des onglets',
                  [r['key'] for r in v['settings']] == ['auth_hash', 'ports', 'certificate', 'ntrip_versions',
-                                                       'wrong_passwords', 'mfa', 'silent_source_s', 'silent_source_action'],
+                                                       'wrong_passwords', 'mfa', 'silent_source_s', 'silent_source_action',
+                                                       'log_detail'],
                  message(v['settings']))
         a = regs['auth_hash']
         verifier('CASTER_AUTH_HASH off, fixé par la variable', a['current'] == 'off' and a['source'] == 'env'
@@ -216,7 +221,10 @@ def essais(args, st, racine):
 
         print('PUT : refus')
         for corps, code, quoi in [({}, 400, 'corps vide'), ([], 400, 'pas un objet'), ({'ports': '8080'}, 400, 'valeur'),
-                                  ({'silent_source_s': 45}, 400, '45 s'), ({'auth_hash': 'sha512'}, 400, 'variable'),
+                                  ({'silent_source_s': 45}, 400, '45 s'), ({'log_detail': '7d'}, 400, 'sept jours'),
+                                  ({'log_detail': '24h'}, 409, 'journal détaillé, caster pas encore redémarré'),
+                                  ({'log_detail': 'always'}, 409, 'journal en permanence, caster pas encore redémarré'),
+                                  ({'auth_hash': 'sha512'}, 400, 'variable'),
                                   ({'inconnu': 1}, 400, 'clé inconnue'),
                                   ({'certificate': 'auto'}, 403, 'certificat automatique'),
                                   ({'ntrip_versions': '2.0'}, 403, 'versions NTRIP'),
@@ -291,6 +299,48 @@ def essais(args, st, racine):
         appel(port, 'PUT', P, admin, {'silent_source_s': 60})
         verifier('45 s sans source, seuil 60 s : pas encore', psql(st['pg_port'], req) == 'f')
 
+        print('Journal détaillé du caster : éteint d\'origine, 24 h au plus ou en permanence, journalisé')
+        en_service = dossier / 'caster.yaml'
+        en_service.write_bytes(yaml_orig)
+
+        def detail(corps=None):
+            s, v = appel(port, 'PUT' if corps else 'GET', P, admin, corps)
+            r = {r['key']: r for r in v['settings']}['log_detail'] if s == 200 else {}
+            return r.get('current'), r.get('until'), [j for j in v.get('journal', []) if j['key'] == 'log_detail']
+        verifier('éteint d\'origine', detail() == ('off', None, []), str(detail()))
+        c, fin_d, j = detail({'log_detail': '24h'})
+        reste = calendar.timegm(time.strptime(fin_d[:19], '%Y-%m-%dT%H:%M:%S')) - time.time() if fin_d else 0
+        verifier('allumé pour 24 h', c == '24h' and 24 * 3600 - 60 < reste <= 24 * 3600, f'{c} {fin_d}')
+        verifier('changement au journal, avec le compte', [(x['from'], x['to'], x['actor']) for x in j] == [('off', '24h', 'admin')],
+                 message(j))
+        verifier('demandé encore : ni prolongé ni inscrit', detail({'log_detail': '24h'}) == (c, fin_d, j))
+        c, fin_d, j = detail({'log_detail': 'off'})
+        verifier('éteint', c == 'off' and fin_d is None and [x['to'] for x in j] == ['off', '24h'], f'{c} {fin_d} {message(j)}')
+        psql(st['pg_port'], "UPDATE settings SET value = value || '{\"log_detail_until\": \"2026-01-01T00:00:00.000Z\"}'"
+                            " WHERE key = 'caster:reglages'")
+        verifier('date passée : éteint', detail()[:2] == ('off', None))
+        c, fin_d, j = detail({'log_detail': 'always'})
+        verifier('allumé en permanence, sans date de fin, au journal avec le compte',
+                 (c, fin_d) == ('always', None) and (j[0]['from'], j[0]['to'], j[0]['actor']) == ('off', 'always', 'admin'),
+                 f'{c} {fin_d} {message(j)}')
+        verifier('demandé encore : rien d\'inscrit', detail({'log_detail': 'always'}) == (c, fin_d, j))
+        garde = "SELECT (value - 'log_detail' - 'log_detail_until')::text = value::text, value->>'log_detail', " \
+                "value->>'log_detail_until' IS NULL FROM settings WHERE key = 'caster:reglages'"
+        verifier('gardé en base : « always », sans date', psql(st['pg_port'], garde) == 'f|always|t', psql(st['pg_port'], garde))
+        c, fin_d, j = detail({'log_detail': '24h'})
+        verifier('de la permanence aux 24 h : une date de fin, au journal', c == '24h' and fin_d is not None
+                 and (j[0]['from'], j[0]['to']) == ('always', '24h') and psql(st['pg_port'], garde) == 'f||f', message(j))
+        c, fin_d, j = detail({'log_detail': 'always'})
+        verifier('et retour', (c, fin_d) == ('always', None) and (j[0]['from'], j[0]['to']) == ('24h', 'always'), message(j))
+        for inconnu in ('"7d"', 'true', '7'):
+            psql(st['pg_port'], f"UPDATE settings SET value = value || '{{\"log_detail\": {inconnu}}}' WHERE key = 'caster:reglages'")
+            verifier(f'valeur inconnue en base ({inconnu}) : éteint', detail()[:2] == ('off', None))
+        detail({'log_detail': 'always'})
+        c, fin_d, j = detail({'log_detail': 'off'})
+        verifier('éteint : au journal, plus rien en base', (c, fin_d) == ('off', None) and (j[0]['from'], j[0]['to']) == ('always', 'off')
+                 and psql(st['pg_port'], garde) == 't||t', f'{message(j)} {psql(st["pg_port"], garde)}')
+        en_service.unlink()
+
         print('Mots de passe faux : 15 min au 10e essai')
         codes = []
         for _ in range(11):
@@ -304,7 +354,7 @@ def essais(args, st, racine):
         verifier('10 essais refusés (401), puis verrou de 15 min', [c for c, _ in codes[:10]] == [401] * 10
                  and codes[10][0] == 429 and codes[10][1] >= 890, message(codes))
 
-        print('Comptes sans 2e facteur : demandé aux opérateurs')
+        print('Comptes sans 2e facteur : demandé aux administrateurs')
         # L'administrateur qui clique n'a pas de double authentification : refusé (il se fermerait
         # lui-même toute action sensible, y compris le retour en arrière), rien ne change.
         s, v = appel(port, 'PUT', P, admin, {'mfa': 'staff'})
@@ -332,6 +382,17 @@ def essais(args, st, racine):
         verifier('règle vue par un lecteur : optional', s == 200 and v['policy'] == 'optional', message(v))
         s, v = appel(port, 'PUT', P, admin2, {'silent_source_s': 30})
         verifier('action sensible sans double authentification : 403 mfa_enrolment_required',
+                 s == 403 and v.get('code') == 'mfa_enrolment_required', f'{s} {message(v)}')
+        # Travail courant : jamais bloqué, même pour un administrateur sans double authentification.
+        for qui, jeton in (('administrateur', admin2), ('opérateur', jetons['operator'])):
+            s, v = appel(port, 'POST', '/api/v1/bases/ESSAI_INCONNUE/station-tokens', jeton, {'scopes': ['telemetry']})
+            verifier(f'travail courant ({qui}) : pas de double authentification demandée',
+                     s != 500 and v.get('code') != 'mfa_enrolment_required', f'{s} {message(v)}')
+        s, v = appel(port, 'GET', '/api/v1/auth/totp', jetons['operator'])
+        verifier('règle vue par un opérateur : optional', s == 200 and v['policy'] == 'optional', message(v))
+        s, v = appel(port, 'POST', '/api/v1/users', admin2,
+                     {'username': 'essai-critique', 'role': 'viewer', 'password': secrets.token_urlsafe(18)})
+        verifier('action critique (créer un compte) : 403 mfa_enrolment_required',
                  s == 403 and v.get('code') == 'mfa_enrolment_required', f'{s} {message(v)}')
         choix = {'mfa': 'optional', 'current_password': mdp2}
         s, _ = appel(port, 'PUT', P, admin2, dict(choix, current_password=secrets.token_urlsafe(18)))

@@ -53,6 +53,91 @@ export CASTER_CONF_YAML="$t/absent.yaml"
 caster_yaml_effectif > "$t/sortie" 2> /dev/null
 verifier 'cmp -s "$t/sortie" "$depot"' 'copie du hub absente : caster.yaml du dépôt tel quel'
 
+# Adresses du hub : l'entrypoint entier, ses chemins ramenés dans un répertoire privé. Table de routage
+# fabriquée : « frontal » 10.9.8.0/29, réseau interne 172.18.0.0/16, route par défaut, autre réseau joint
+# par une passerelle.
+mkdir "$t/etc" "$t/etc/generated"
+cp "$racine"/deploy/caster/{sourcetable.header,blocklist} "$depot" "$t/etc/"
+sed "s|/etc/rtkc|$t/etc|g" "$racine/deploy/caster/entrypoint.sh" > "$t/entrypoint.sh"
+{
+  echo 'Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT'
+  echo 'eth0 00000000 010012AC 0003 0 0 0 00000000 0 0 0'
+  echo 'eth0 000012AC 00000000 0001 0 0 0 0000FFFF 0 0 0'
+  echo 'eth1 0008090A 00000000 0001 0 0 0 F8FFFFFF 0 0 0'
+  echo 'eth0 0000A8C0 010012AC 0003 0 0 0 00FFFFFF 0 0 0'
+} > "$t/route"
+demarrer_entrypoint() { # arguments : VARIABLE=valeur
+  env -u CASTER_CONF_YAML -u CASTER_YAML_DEPOT MAPI_PASSWORD=factice FRONTAL_SUBNET_PREFIX=10.9.8 \
+    FRONTAL_ROUTE_FILE="$t/route" "$@" sh "$t/entrypoint.sh" true > /dev/null 2>&1
+}
+demarrer_entrypoint
+if python3 -I - "$t/etc/generated/caster.yaml" << 'FIN'
+import ipaddress, re, sys
+texte = open(sys.argv[1]).read()
+bloc = re.search(r'^hub_addresses:\n((?:  - .*\n)+)', texte, re.M).group(1)
+reseaux = [ipaddress.ip_network(l.split()[-1]) for l in bloc.splitlines()]
+def hub(ip): return any(ipaddress.ip_address(ip) in r for r in reseaux)
+assert all(map(hub, ('10.9.8.3', '172.18.0.2', '172.18.0.200', '172.18.37.1', '172.18.255.254'))), reseaux
+assert not any(map(hub, ('172.18.0.1', '10.9.8.1', '10.9.8.2', '172.31.254.3', '172.19.0.2', '192.168.0.5',
+                         '8.8.8.8'))), reseaux
+assert re.search(r'^max_clients_per_address: 1000$', texte, re.M)
+FIN
+then ok 'adresses du hub : back-office et réseau interne, sans la passerelle'; else ko 'adresses du hub'; fi
+demarrer_entrypoint HUB_CASTER_MAX_PER_ADDRESS=250
+verifier 'grep -qx "max_clients_per_address: 250" "$t/etc/generated/caster.yaml"' 'limite par adresse réglée dans .env'
+demarrer_entrypoint HUB_CASTER_MAX_PER_ADDRESS=beaucoup
+verifier 'grep -qx "max_clients_per_address: 1000" "$t/etc/generated/caster.yaml"' 'limite par adresse illisible : valeur du dépôt'
+
+# Vie privée : journal réduit, et rien ne reste d'un journal détaillé après un arrêt brutal.
+echo 'position exacte' > "$t/etc/generated/journal-detaille.log"
+demarrer_entrypoint
+verifier '[ ! -e "$t/etc/generated/journal-detaille.log" ]' 'journal détaillé laissé par un arrêt brutal : effacé au démarrage'
+verifier 'grep -qx "log_private: true" "$t/etc/generated/caster.yaml" && ! grep -q "^log_detail_file" "$t/etc/generated/caster.yaml"' 'journal du caster réduit, journal détaillé éteint d'"'"'origine'
+verifier 'grep -A1 "^# début : bloc du journal détaillé géré par le hub\$" "$t/etc/generated/caster.yaml" | grep -qx "# fin : bloc du journal détaillé géré par le hub"' 'place du journal détaillé présente et vide'
+# « En permanence », tel que le Hub l'écrit (c/rtkc-hub/src/castercfg.h) : bloc et fichiers gardés d'un
+# démarrage à l'autre. Tout autre bloc (24 h, valeur inconnue, balises abîmées) : vidé, et rien ne reste.
+gen="$t/etc/generated"
+cp "$gen/caster.yaml" "$t/reduit.yaml"
+cle() { sed -n "s/^#define $1 \"\(log_[^\"]*\)\".*/\1/p" "$racine/c/rtkc-hub/src/castercfg.h"; }
+fichier="$(cle MH_JOURNAL_CLE)journal-detaille.log"
+garder=$(cle MH_JOURNAL_GARDER)
+poser() { # $@ : lignes du bloc
+  local l=
+  for ligne; do l="$l$ligne"$'\n'; done
+  L="$l" awk '{ print } /^# début : bloc du journal détaillé/ { printf "%s", ENVIRON["L"] }' "$t/reduit.yaml" > "$gen/caster.yaml"
+  echo 'position exacte' | tee "$gen/journal-detaille.log" "$gen/journal-detaille.log.20261220T101500Z" > "$gen/journal-detaille.log.20261221T101500Z"
+}
+restes() { find "$gen" -name 'journal-detaille.log*' -printf '%f\n' | sort | tr '\n' ' '; }
+poser "$fichier" "$garder"
+cp "$gen/caster.yaml" "$t/permanent.yaml"
+demarrer_entrypoint
+verifier 'cmp -s "$gen/caster.yaml" "$t/permanent.yaml" && ! cmp -s "$gen/caster.yaml" "$t/reduit.yaml"' 'journal gardé en permanence : le bloc du Hub reste après un redémarrage'
+verifier '[ "$(restes)" = "journal-detaille.log.20261220T101500Z journal-detaille.log.20261221T101500Z " ]' 'journal gardé en permanence : ses fichiers restent, celui des 24 h est effacé'
+demarrer_entrypoint
+verifier 'cmp -s "$gen/caster.yaml" "$t/permanent.yaml" && [ -n "$(restes)" ]' 'journal gardé en permanence : de même au redémarrage suivant'
+for cas in 24h inconnue ajout vide; do
+  case $cas in
+    24h) poser "$fichier" ;;
+    inconnue) poser "$fichier" 'log_detail_keep:  forever' ;;
+    ajout) poser "$fichier" "$garder" 'log_level: DEBUG' ;;
+    vide) poser ;;
+  esac
+  demarrer_entrypoint
+  verifier 'cmp -s "$gen/caster.yaml" "$t/reduit.yaml" && [ -z "$(restes)" ]' "journal détaillé, bloc « $cas » : vidé, et tout est effacé au démarrage"
+done
+poser "$fichier" "$garder"
+rm "$gen/caster.yaml"
+demarrer_entrypoint
+verifier 'cmp -s "$gen/caster.yaml" "$t/reduit.yaml" && [ -z "$(restes)" ]' 'configuration en service perdue : journal détaillé effacé'
+
+# Mémoire des connexions : la moitié de celle du conteneur.
+mkdir -p "$t/cgroup"
+for paire in 1073741824:512 536870912:256 67108864:64 max:256 9223372036854771712:256; do
+  echo "${paire%:*}" > "$t/cgroup/memory.max"
+  demarrer_entrypoint CASTER_CGROUP="$t/cgroup"
+  verifier 'grep -qx "connections_memory_max: ${paire#*:}" "$t/etc/generated/caster.yaml"' "mémoire du conteneur ${paire%:*} : ${paire#*:} Mio pour les connexions"
+done
+
 # Copie du hub : bloc changé (port 2102 de plus), et une ligne hors bloc modifiée qui ne doit pas compter.
 sed '/^# début : géré par le hub$/a\    - port: 2102 # essai-bloc-du-hub' "$depot" > "$t/conf.yaml"
 printf '# ligne hors bloc, ignorée\n' >> "$t/conf.yaml"

@@ -31,6 +31,13 @@ l'index, par exemple `docker buildx imagetools inspect debian:trixie-slim` (lign
 `docker manifest inspect -v` ; la reporter dans le Dockerfile avec la date du relevé ; reconstruire
 et passer les essais de l'image.
 
+**Savoir qu'il faut en changer** : la veille hebdomadaire (`scripts/veille-outils.py`, flux
+`veille-outils.yml`) demande aux registres l'empreinte actuelle des images de `deploy/` et du banc de capacité et signale un
+écart dans l'issue « Veille des outils ». Dependabot n'est pas employé pour cela (son code, lu le 29/12/2026) : il laisse de côté, sauf
+option encore à l'essai chez lui, les `FROM ${VARIABLE}` (caster, Ginan) ; il ne voit pas les correctifs de
+`postgres:19` ni de `mongo:7`, écrits sans empreinte ; il ne changerait ni cette page ni `THIRD_PARTY.md` ;
+et chaque proposition lancerait toute la CI.
+
 `python3 -I tools/images_epinglees.py compose` liste, pour information, les images des fichiers
 docker-compose qui ne sont pas épinglées.
 

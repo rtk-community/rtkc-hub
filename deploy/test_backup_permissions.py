@@ -1,4 +1,12 @@
-import gzip, os, pathlib, stat, subprocess, tempfile, unittest
+import gzip, json, os, pathlib, re, stat, subprocess, tempfile, time, unittest
+
+ECHEC, DEPART = ".copie-en-echec", "tmp/rtkc-backup-depart"  # témoins : dans /backups, et dans /tmp
+
+def script_pour(root):
+    """backup.sh, avec /backups et le /tmp du conteneur (perdu quand il est recréé) sous `root`."""
+    (root / "tmp").mkdir(exist_ok=True)
+    texte = pathlib.Path(__file__).with_name("backup.sh").read_text()
+    return texte.replace("/tmp/", f"{root}/tmp/").replace("/backups", str(root))
 
 class BackupPermissions(unittest.TestCase):
     def test_dump_and_archive_are_private_and_symlink_is_not_followed(self):
@@ -18,7 +26,7 @@ class BackupPermissions(unittest.TestCase):
                 command = commands / name
                 command.write_text('#!/bin/sh\n' + script + '\n')
                 command.chmod(0o700)
-            script = pathlib.Path(__file__).with_name('backup.sh').read_text().replace('/backups', str(root))
+            script = pathlib.Path(__file__).with_name('backup.sh').read_text().replace('/backups', str(root)).replace('/tmp/rtkc-backup', str(root / 'temoin'))
             env = dict(os.environ, PATH=f'{commands}:{os.environ["PATH"]}', BACKUP_FIXTURE=str(root))
             result = subprocess.run(['sh', '-c', script], env=env, capture_output=True, timeout=5)
             self.assertEqual(result.returncode, 1)
@@ -38,7 +46,7 @@ class BackupPermissions(unittest.TestCase):
                 copie = 'exit 1' if panne else 'for f do :; done; echo "PostgreSQL database dump complete" | gzip > "$f"'
                 self.boucle(root, 1, copie)
                 self.assertEqual([f.exists() for f in anciennes], [panne] * 3)
-                self.assertEqual((root / "alerte").exists(), panne)
+                self.assertEqual((root / ECHEC).exists(), panne)
                 self.assertEqual(len(list(root.glob("hub-*.sql.gz"))), 3 if panne else 1)
 
     def test_heure_absente(self):
@@ -77,12 +85,140 @@ echo "$next" > heure
             f = root / nom
             f.write_text("#!/bin/sh\n" + texte + "\n")
             f.chmod(0o700)
-        script = pathlib.Path(__file__).with_name("backup.sh").read_text()
-        script = script.replace("/backups", str(root)).replace("/tmp/rtkc-backup-failed", str(root / "alerte"))
         env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", TZ="Europe/Paris", FIN=date(26 + jours),
                    BACKUP_KEEP_DAYS="14", BACKUP_AT="02:30")
-        r = subprocess.run(["sh", "-c", script], env=env, cwd=root, capture_output=True, timeout=12)
+        r = subprocess.run(["sh", "-c", script_pour(root)], env=env, cwd=root, capture_output=True, timeout=12)
         self.assertEqual(r.returncode, 1, r.stderr)
+
+    def sonde(self, root):
+        """La sonde du service backup, telle qu'écrite dans docker-compose.yml ; code et message."""
+        ici = pathlib.Path(__file__).resolve().parent
+        compose = (ici.parent / "docker-compose.yml").read_text()
+        bloc = re.search(r"^  backup:\n(.*?)^\w", compose, re.M | re.S).group(1)
+        m = re.search(r"^    healthcheck:\n      test: (\[.*\])$", bloc, re.M)
+        self.assertIsNotNone(m, "service backup sans sonde")
+        test = json.loads(m.group(1))
+        self.assertEqual(test[:3], ["CMD", "/bin/sh", "/usr/local/bin/hub-backup"])
+        script = root / "hub-backup"
+        script.write_text(script_pour(root))
+        r = subprocess.run(["sh", str(script), *test[3:]], capture_output=True, text=True, timeout=5)
+        return r.returncode, r.stdout
+
+    def test_sonde_dit_echec_et_absence(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            # Installation neuve : 26 h pour la première copie, puis en erreur.
+            self.assertNotEqual(self.sonde(root)[0], 0)
+            (root / DEPART).touch()
+            self.assertEqual(self.sonde(root)[0], 0)
+            os.utime(root / DEPART, (time.time() - 27 * 3600,) * 2)
+            self.assertIn("26 h", self.sonde(root)[1])
+            # Copie de la nuit : bonne 25 h (heure d'hiver), plus à 27 h, même avec les copies d'une mise à jour
+            # ou de l'archive chiffrée.
+            nuit = root / "hub-20270326-0230.sql.gz"
+            nuit.touch()
+            os.utime(nuit, (time.time() - 25 * 3600,) * 2)
+            self.assertEqual(self.sonde(root), (0, ""))
+            os.utime(nuit, (time.time() - 27 * 3600,) * 2)
+            (root / "hub-avant-maj-20270327-101500.sql.gz").touch()
+            (root / "hub-20270327-0400-chiffree.sql.gz").touch()
+            self.assertNotEqual(self.sonde(root)[0], 0)
+            # Dernière copie en échec : en erreur même si la précédente est récente.
+            os.utime(nuit)
+            (root / ECHEC).touch()
+            code, dit = self.sonde(root)
+            self.assertNotEqual(code, 0)
+            self.assertIn("échec", dit)
+
+    def test_sonde_apres_une_nuit(self):
+        bon = 'for f do :; done; echo "PostgreSQL database dump complete" | gzip > "$f"'
+        for copie, sain in ((bon, True), ("exit 1", False)):
+            with self.subTest(sain=sain), tempfile.TemporaryDirectory() as dossier:
+                root = pathlib.Path(dossier)
+                self.boucle(root, 1, copie)
+                self.assertEqual(self.sonde(root)[0] == 0, sain)
+
+    def lancer(self, root, *args, copie):
+        """Le script lancé une fois avec un faux pg_dump ; « sleep » échoue, ce qui arrête la boucle."""
+        for nom, texte in (("pg_dump", copie), ("sleep", "exit 1")):
+            f = root / nom
+            f.write_text("#!/bin/sh\n" + texte + "\n")
+            f.chmod(0o700)
+        script = root / "hub-backup"
+        script.write_text(script_pour(root))
+        env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin")
+        return subprocess.run(["sh", str(script), *args], env=env, capture_output=True, text=True, timeout=12)
+
+    BON = 'for f do :; done; echo "PostgreSQL database dump complete" | gzip > "$f"'
+
+    def test_machine_rallumee_apres_trois_jours(self):
+        """Le journal dit pourquoi la sonde échoue ; une copie faite à la main la remet d'accord."""
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            vieille = root / "hub-20270326-0230.sql.gz"
+            vieille.touch()
+            os.utime(vieille, (time.time() - 72 * 3600,) * 2)
+            r = self.lancer(root, copie=self.BON)
+            self.assertIn("plus de 26 h", r.stderr)
+            self.assertIn(vieille.name, r.stderr)
+            self.assertIn("arrêtés à l'heure de la copie", r.stderr)
+            self.assertNotIn("ALERTE", r.stderr)  # attendu par scripts/exercice-restauration.sh
+            self.assertNotEqual(self.sonde(root)[0], 0)
+            r = self.lancer(root, "maintenant", copie=self.BON)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.sonde(root), (0, ""))
+
+    def test_copie_a_la_main_apres_un_echec(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            r = self.lancer(root, "maintenant", copie="exit 1")
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("échec", self.sonde(root)[1])
+            r = self.lancer(root, "maintenant", copie=self.BON)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.sonde(root), (0, ""))
+
+    def test_echec_garde_quand_le_conteneur_est_recree(self):
+        """Copie en échec, puis conteneur recréé (/tmp vide) : l'échec reste dit jusqu'à une copie réussie."""
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            veille = root / "hub-20270326-0230.sql.gz"
+            veille.touch()
+            os.utime(veille, (time.time() - 24.2 * 3600,) * 2)
+            self.assertNotEqual(self.lancer(root, "maintenant", copie="exit 1").returncode, 0)
+            self.assertIn("échec", self.sonde(root)[1])
+            for f in (root / "tmp").iterdir():
+                f.unlink()
+            self.lancer(root, copie=self.BON)  # le conteneur redémarre et attend la prochaine nuit
+            self.assertIn("échec", self.sonde(root)[1])
+            self.assertEqual(self.lancer(root, "maintenant", copie=self.BON).returncode, 0)
+            self.assertEqual(self.sonde(root), (0, ""))
+
+    def test_heure_de_la_copie_retardee(self):
+        """BACKUP_AT repoussé : conteneur recréé, prochaine copie plus de 26 h après la précédente."""
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            nuit = root / "hub-20270326-0230.sql.gz"
+            nuit.touch()
+            os.utime(nuit, (time.time() - 8 * 3600,) * 2)
+            self.assertIn(nuit.name, self.lancer(root, copie=self.BON).stdout)
+            os.utime(nuit, (time.time() - 27 * 3600,) * 2)  # 19 h plus tard
+            os.utime(root / DEPART, (time.time() - 19 * 3600,) * 2)
+            self.assertEqual(self.sonde(root), (0, ""))
+            os.utime(root / DEPART, (time.time() - 27 * 3600,) * 2)
+            self.assertNotEqual(self.sonde(root)[0], 0)
+
+    def test_copie_bloquee_abandonnee(self):
+        """pg_dump qui ne finit pas : la limite de temps le coupe (délai de 6 h ramené à 1 s)."""
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            (root / "timeout").write_text('#!/bin/sh\n[ "$1" = 6h ] || exit 9\nshift\nexec /usr/bin/timeout 1 "$@"\n')
+            (root / "timeout").chmod(0o700)
+            debut = time.monotonic()
+            self.boucle(root, 1, "exec /bin/sleep 8")
+            self.assertLess(time.monotonic() - debut, 6)
+            self.assertTrue((root / ECHEC).exists())
+            self.assertEqual(list(root.glob("*.sql.gz")), [])
 
 if __name__ == '__main__':
     unittest.main()

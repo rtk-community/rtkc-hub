@@ -658,7 +658,11 @@ var VR = (function () {
     });
   }
   // Action enregistrée et journalisée par le hub, caster pas encore à jour (réponse « caster_pending »).
-  function attenteCaster(lg) {
+  function attenteCaster(lg, r) {
+    if (r && r.caster_refused) {
+      return L(lg, "Enregistré et journalisé par le hub, mais pas encore appliqué : le caster répond et a refusé la liste, il garde l’ancienne. L’alerte « Fichier refusé par le caster » dit quoi faire ; le hub réessaie toutes les minutes.",
+        "Recorded and logged by the hub, but not applied yet: the caster answers and refused the list, it keeps the previous one. The “File refused by the caster” alert says what to do; the hub retries every minute.");
+    }
     return L(lg, "Enregistré et journalisé par le hub ; le caster n’est pas encore à jour (il ne répond pas), le hub réessaie toutes les minutes.",
       "Recorded and logged by the hub; the caster is not up to date yet (it does not answer), the hub retries every minute.");
   }

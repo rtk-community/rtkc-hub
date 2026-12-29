@@ -294,8 +294,7 @@ void mh_h_dns_credentials_check(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || mh_body_deny(c, "Remove", f, 1) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) ||
-	    mh_step_up(c, db, &u) != 0)
+	if (!id || mh_body_deny(c, "Remove", f, 1) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	if (begin(c, db) != 0)
 		goto done;

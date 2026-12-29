@@ -418,7 +418,7 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
-/* POST /api/v1/public-casters (administrateur, double authentification) */
+/* POST /api/v1/public-casters (administrateur) */
 void mh_h_public_casters_create(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
@@ -432,7 +432,7 @@ void mh_h_public_casters_create(mh_ctx *c)
 			  {.name = "contact_email", .type = MH_T_STR}};
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
-	if (mh_body_deny(c, "Create", f, NF) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+	if (mh_body_deny(c, "Create", f, NF) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	const char *e = validate(f[F_DOMAIN].s, f[F_DOMAIN].len, f[F_PLAIN].i, f[F_TLS].i, f[F_EMAIL].s, f[F_EMAIL].len);
 	if (e) {
@@ -729,8 +729,7 @@ void mh_h_public_casters_members(mh_ctx *c)
 		goto out;
 	size_t idl;
 	const char *id = mh_bases_path(c, "id", &idl);
-	if (!id || mh_body_deny(c, "Members", f, NF) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) ||
-	    mh_step_up(c, db, &u) != 0)
+	if (!id || mh_body_deny(c, "Members", f, NF) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN))
 		goto done;
 	size_t n = f[F_MPS].nsv;
 	bool bad = n > 10000;

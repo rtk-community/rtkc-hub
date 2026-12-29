@@ -231,6 +231,38 @@ detect_frontal_proxy() {
     printf '%s\n' "172.31.254.2"
   fi
 }
+# Adresses du hub et de ses services (hub_addresses), un préfixe par ligne : <préfixe>.3 (argument 1)
+# et les autres réseaux de ce conteneur, où tournent le back-office, le contrôle qualité, le PPP, le
+# VBS… Sans la passerelle du réseau (sa première adresse) : des clients de l'hôte arrivent par elle.
+adresses_du_hub() {
+  printf '%s\n' "$1.3/32"
+  route=${FRONTAL_ROUTE_FILE:-/proc/net/route}
+  [ -r "$route" ] || return 0
+  while read -r _iface dest gw _flags _ref _use _metric mask _; do
+    case "$dest$gw$mask" in
+      *[!0-9a-fA-F]*) continue ;;
+    esac
+    # Réseau joint directement, ni route par défaut, ni lien local. Octets écrits à l'envers.
+    if [ "${#dest}${#gw}${#mask}" != 888 ] || [ "$gw" != 00000000 ] || [ "$dest" = 00000000 ]; then
+      continue
+    fi
+    reseau=$((0x$(printf '%s' "$dest" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')))
+    masque=$((0x$(printf '%s' "$mask" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')))
+    [ "$(ecrire_ip "$reseau")" != "$1.0" ] || continue # le réseau « frontal »
+    n=0
+    while [ "$n" -lt 32 ] && [ $((masque >> (31 - n) & 1)) -eq 1 ]; do n=$((n + 1)); done
+    if [ "$n" -lt 16 ] || [ "$n" -gt 30 ]; then continue; fi
+    # Tout le réseau moins sa première adresse : un préfixe par bit restant.
+    while [ "$n" -lt 32 ]; do
+      n=$((n + 1))
+      bit=$((1 << (32 - n)))
+      printf '%s/%s\n' "$(ecrire_ip $((((reseau + 1) ^ bit) / bit * bit)))" "$n"
+    done
+  done < "$route"
+}
+ecrire_ip() {
+  printf '%s.%s.%s.%s' $(($1 >> 24 & 255)) $(($1 >> 16 & 255)) $(($1 >> 8 & 255)) $(($1 & 255))
+}
 # Un seul démarrage à la fois touche à ces fichiers : verrou sur le dossier, rendu avant de lancer le caster.
 exec 9< "$GEN"
 pris=0
@@ -327,6 +359,18 @@ caster_yaml_effectif() {
     $0 == f { saute = 0 }
     !saute { print }' "$depot"
 }
+# Journal détaillé (adresses et positions exactes des rovers) : le bloc « en permanence » écrit par le Hub
+# (c/rtkc-hub/src/castercfg.h, mh_caster_bloc_journal) est repris plus bas, et ses fichiers restent. Tout
+# autre reste est effacé ; si « 24 h » est encore demandé dans Vigie, le Hub le rallume dans la minute.
+DEBUT_JOURNAL='# début : bloc du journal détaillé géré par le hub'
+FIN_JOURNAL='# fin : bloc du journal détaillé géré par le hub'
+JOURNAL_GARDE='log_detail_file:  journal-detaille.log
+log_detail_keep:  true'
+bloc_journal() { # $1 : fichier ; contenu du bloc
+  awk -v d="$DEBUT_JOURNAL" -v f="$FIN_JOURNAL" '$0 == f { dans = 0 } dans { print } $0 == d { dans = 1 }' "$1"
+}
+journal=''
+if [ -r "$GEN/caster.yaml" ] && [ "$(bloc_journal "$GEN/caster.yaml")" = "$JOURNAL_GARDE" ]; then journal=$JOURNAL_GARDE; fi
 # Configuration effective : caster.yaml, plus le bloc VBS quand le service vbsd est activé.
 # Le bloc est entre deux balises : le back-office le réécrit (ou le vide) quand on allume ou éteint
 # le VBS dans Vigie (Réseau › VBS), puis recharge le caster, sans le redémarrer
@@ -366,6 +410,35 @@ if [ "$proxy" != "172.31.254.2" ]; then
     echo "caster : frontal détecté en ${proxy}, trusted_http_proxy historique absent : ligne laissée" >&2
   fi
 fi
+# Bloc du journal détaillé permanent, relu plus haut dans le dernier fichier.
+if [ -n "$journal" ]; then
+  yaml=$(printf '%s\n' "$yaml" | JOURNAL="$journal" awk -v d="$DEBUT_JOURNAL" '{ print } $0 == d { print ENVIRON["JOURNAL"] }')
+fi
+# Même règle pour l'adresse du hub : seule la ligne d'origine est remplacée.
+if printf '%s\n' "$yaml" | grep '^  - 172\.31\.254\.3/32$' > /dev/null; then
+  hub=$(adresses_du_hub "${proxy%.*}" | sed 's/^/  - /')
+  yaml=$(printf '%s\n' "$yaml" | HUB="$hub" awk '$0 == "  - 172.31.254.3/32" { print ENVIRON["HUB"]; next } { print }')
+fi
+# Mémoire des connexions : la moitié de celle du conteneur (HUB_CASTER_MEMORY), au moins 64 Mio. Sans
+# limite, ou illisible : valeur du dépôt.
+memoire=''
+for f in "${CASTER_CGROUP:-/sys/fs/cgroup}/memory.max" "${CASTER_CGROUP:-/sys/fs/cgroup}/memory/memory.limit_in_bytes"; do
+  if [ -r "$f" ]; then memoire=$(cat "$f"); break; fi
+done
+case "$memoire" in
+  ''|*[!0-9]*|?????????????*) ;; # « max », ou plus de 931 Gio : sans limite
+  *)
+    memoire=$((memoire / 2097152))
+    [ "$memoire" -ge 64 ] || memoire=64
+    yaml=$(printf '%s\n' "$yaml" | sed "s|^connections_memory_max: 256\$|connections_memory_max: ${memoire}|")
+    ;;
+esac
+# Limite de connexions par adresse, réglée dans .env.
+case "${HUB_CASTER_MAX_PER_ADDRESS:-}" in
+  '') ;;
+  *[!0-9]*|????????*) echo "caster : HUB_CASTER_MAX_PER_ADDRESS illisible, valeur du dépôt gardée" >&2 ;;
+  *) yaml=$(printf '%s\n' "$yaml" | sed "s/^max_clients_per_address:.*/max_clients_per_address: $HUB_CASTER_MAX_PER_ADDRESS/") ;;
+esac
 if [ -z "$yaml" ]; then
   garder caster.yaml "configuration du dépôt illisible" "Vérifier deploy/caster/caster.yaml"
 elif [ -n "$manque" ]; then
@@ -374,5 +447,8 @@ elif [ -n "$manque" ]; then
 elif remplacer caster.yaml "$yaml"; then
   echo "caster : proxy de confiance ${proxy}/32"
 fi
+# Selon le fichier en service, nouveau ou gardé : sans journal détaillé permanent, rien n'en reste.
+rm -f "$GEN/journal-detaille.log" || :
+if [ "$(bloc_journal "$GEN/caster.yaml")" != "$JOURNAL_GARDE" ]; then rm -f "$GEN"/journal-detaille.log.* || :; fi
 exec 9<&-
 exec "$@"

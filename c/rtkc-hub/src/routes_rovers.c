@@ -28,11 +28,20 @@ static int64_t clampi(int64_t v, int64_t lo, int64_t hi)
 	return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* Réponse d'une action enregistrée alors que le caster ne répond pas (« caster_pending »). */
-#define MSG_ATTENTE " ; le caster n'est pas encore à jour (injoignable), le hub réessaie toutes les minutes"
-#define MSG_BLOC_ATTENTE "blocage enregistré et journalisé" MSG_ATTENTE
-#define MSG_LIMITE_ATTENTE "limitation enregistrée et journalisée" MSG_ATTENTE
-#define MSG_LEVEE_ATTENTE "levée du blocage enregistrée et journalisée" MSG_ATTENTE
+/* Action enregistrée mais pas encore en service : le caster ne répond pas, ou refuse la liste. */
+static void dire_attente(json_t *rep, const char *fait)
+{
+	const char *refuses = mh_caster_refuses();
+	char m[600];
+	if (*refuses)
+		snprintf(m, sizeof m, "%s ; le caster répond mais garde l'ancienne liste (refusé : %s), "
+				      "le hub réessaie toutes les minutes", fait, refuses);
+	else
+		snprintf(m, sizeof m, "%s ; le caster n'est pas encore à jour (injoignable), "
+				      "le hub réessaie toutes les minutes", fait);
+	json_object_set_new(rep, "message", json_string(m));
+	json_object_set_new(rep, "caster_refused", json_boolean(*refuses != 0));
+}
 
 /* log_action : 0, ou -1 et l'erreur écrite. Prend `details`. */
 static int log_action(mh_ctx *c, mh_db *db, const mh_user *u, const char *action, const char *target,
@@ -441,6 +450,7 @@ void mh_h_rovers_create_block(mh_ctx *c)
 	 * base). Les fichiers du caster sont réécrits et le caster rechargé à la tâche de la minute. */
 	char err[512];
 	int s = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+	bool attente = !mh_caster_repris(s, "blocklist"); /* un autre fichier refusé n'empêche pas ce blocage */
 	if (s < 0)
 		mh_warn("blocage %" PRId64 " enregistré, caster pas encore à jour : %s", id, err);
 	if (quota == 0 && (!f[4].present || f[4].b)) {
@@ -462,15 +472,15 @@ void mh_h_rovers_create_block(mh_ctx *c)
 	}
 	json_t *det = json_pack("{s:I,s:I,s:o,s:O}", "block_id", (json_int_t)id, "quota", (json_int_t)quota, "hours",
 				f[3].present ? json_integer(f[3].i) : json_null(), "dropped_sessions", dropped);
-	if (det && s < 0)
+	if (det && attente)
 		json_object_set_new(det, "caster_pending", json_string(err));
-	if (log_action(c, db, &u, quota == 0 ? "bloquer" : "limiter", prefix.data, reason.data, det) != 0)
+	if (log_action(c, db, &u, quota == 0 ? "bloquer" : quota == MH_BLOC_SANS_LIMITE ? "exempter" : "limiter", prefix.data, reason.data, det) != 0)
 		goto fields;
 	json_t *rep = json_pack("{s:I,s:s,s:I,s:b,s:O,s:b}", "id", (json_int_t)id, "prefix", prefix.data, "quota",
-				(json_int_t)quota, "reloaded", s == 1, "dropped_sessions", dropped, "caster_pending",
-				s < 0);
-	if (rep && s < 0)
-		json_object_set_new(rep, "message", json_string(quota == 0 ? MSG_BLOC_ATTENTE : MSG_LIMITE_ATTENTE));
+				(json_int_t)quota, "reloaded", s != 0 && !attente, "dropped_sessions", dropped,
+				"caster_pending", attente);
+	if (rep && attente)
+		dire_attente(rep, quota == 0 ? "blocage enregistré et journalisé" : "limitation enregistrée et journalisée");
 	mh_resp_json(c, 200, rep);
 fields:
 	mh_fields_free(f, 5);
@@ -519,21 +529,118 @@ void mh_h_rovers_lift_block(mh_ctx *c)
 	} else {
 		/* Levée enregistrée : journalisée même si le caster ne répond pas (voir create_block). */
 		int s = mh_caster_sync(db, &c->app->cfg, err, sizeof err);
+		bool attente = !mh_caster_repris(s, "blocklist");
 		json_t *det = json_pack("{s:I}", "block_id", (json_int_t)id);
-		if (s < 0) {
+		if (s < 0)
 			mh_warn("levée du blocage %" PRId64 " enregistrée, caster pas encore à jour : %s", id, err);
-			if (det)
-				json_object_set_new(det, "caster_pending", json_string(err));
-		}
+		if (det && attente)
+			json_object_set_new(det, "caster_pending", json_string(err));
 		if (log_action(c, db, &u, "debloquer", prefix, nullptr, det) == 0) {
 			json_t *rep = json_pack("{s:I,s:b,s:b}", "id", (json_int_t)id, "lifted", true, "caster_pending",
-						s < 0);
-			if (rep && s < 0)
-				json_object_set_new(rep, "message", json_string(MSG_LEVEE_ATTENTE));
+						attente);
+			if (rep && attente)
+				dire_attente(rep, "levée du blocage enregistrée et journalisée");
 			mh_resp_json(c, 200, rep);
 		}
 	}
 	free(prefix);
+done:
+	mh_user_free(&u);
+out:
+	mh_db_release(c->app->db, db);
+}
+
+/* Bannissements en cours du caster (page `bans` de son API d'administration) : adresses bannies et
+ * comptes écartés d'une adresse après des mots de passe faux. Lus en direct, jamais enregistrés.
+ * 0, ou -1 et l'erreur écrite. */
+static int lire_bannissements(mh_ctx *c, json_t **out)
+{
+	mh_buf b;
+	mh_buf_init(&b, 0);
+	json_t *v = mh_mapi_get(&c->app->cfg, "bans", &b) == 0 && !mh_buf_failed(&b) && b.len > 0
+			? mh_json_parse_serde(b.data, b.len) : nullptr;
+	mh_buf_free(&b);
+	if (json_is_array(json_object_get(v, "bans")) && json_is_integer(json_object_get(v, "total"))) {
+		*out = v;
+		return 0;
+	}
+	json_decref(v);
+	mh_api_error(c, MH_E_CASTER, nullptr, "liste des bannissements illisible", 0);
+	return -1;
+}
+
+/* GET /api/v1/moderation/bans */
+void mh_h_c_seul_moderation_bannissements(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	if (mh_auth_user(c, db, &u) == 0) {
+		json_t *v;
+		if (mh_staff(c, &u) && lire_bannissements(c, &v) == 0)
+			mh_resp_json(c, 200, v);
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
+}
+
+/* POST /api/v1/moderation/bans/{id}/lift {kind} : `kind` « address » ou « account ». */
+void mh_h_c_seul_moderation_bannissement_lever(mh_ctx *c)
+{
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	mh_user u;
+	mh_field f[1] = {{.name = "kind", .type = MH_T_STR}};
+	if (mh_auth_user(c, db, &u) != 0)
+		goto out;
+	int64_t id;
+	if (mh_path_id(c, "id", &id) != 0 || mh_body(c, "LiftBan", f, 1) != 0)
+		goto done;
+	if (!mh_require(c, &u, MH_ROLE_OPERATOR))
+		goto fields;
+	bool compte = f[0].len == 7 && !memcmp(f[0].s, "account", 7);
+	if (!compte && !(f[0].len == 7 && !memcmp(f[0].s, "address", 7))) {
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "kind : address ou account attendu", 0);
+		goto fields;
+	}
+	json_t *liste;
+	if (lire_bannissements(c, &liste) != 0)
+		goto fields;
+	json_t *b = nullptr, *x;
+	size_t k;
+	json_array_foreach(json_object_get(liste, "bans"), k, x) {
+		const char *genre = json_string_value(json_object_get(x, "kind"));
+		if (json_integer_value(json_object_get(x, "id")) == id && genre && !strcmp(genre, f[0].s))
+			b = x;
+	}
+	const char *ip = json_string_value(json_object_get(b, "ip"));
+	char extra[64], err[512];
+	snprintf(extra, sizeof extra, "&id=%" PRId64 "&kind=%s", id, compte ? "account" : "address");
+	mh_buf rep;
+	mh_buf_init(&rep, 0);
+	if (!ip) {
+		mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0); /* déjà fini, ou déjà levé */
+	} else if (mh_mapi_post_err(&c->app->cfg, "unban", extra, &rep, err, sizeof err) != 0) {
+		mh_api_error(c, MH_E_CASTER, nullptr, err, 0);
+	} else {
+		json_t *v = mh_json_parse_serde(rep.data ? rep.data : "", rep.len);
+		bool leve = json_integer_value(json_object_get(v, "result")) == 1;
+		json_decref(v);
+		json_t *det = json_pack("{s:s,s:O?,s:O?}", "kind", f[0].s, "role", json_object_get(b, "role"), "account",
+					json_object_get(b, "account"));
+		if (!leve) {
+			json_decref(det);
+			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
+		} else if (log_action(c, db, &u, "lever_bannissement", ip, nullptr, det) == 0) {
+			mh_resp_json(c, 200, json_pack("{s:I,s:b,s:s}", "id", (json_int_t)id, "lifted", true, "ip", ip));
+		}
+	}
+	mh_buf_free(&rep);
+	json_decref(liste);
+fields:
+	mh_fields_free(f, 1);
 done:
 	mh_user_free(&u);
 out:

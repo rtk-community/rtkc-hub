@@ -1764,7 +1764,10 @@ def regles():
     rg['ecarts_c_colonnes_ajoutees_tous'] = ec.get('colonnes_ajoutees', [])
     rg['ecarts_c_valeurs_base_tous'] = ec.get('valeurs_base', [])
     rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
+    rg['ecarts_c_jetons_rapides_tous'] = ec.get('jetons_rapides', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
+    # Lignes d'un fichier du caster que le C écrit autrement, voulu, limitées aux scénarios nommés.
+    rg['ecarts_c_lignes_caster_tous'] = ec.get('lignes_caster', [])
     return rg
 
 
@@ -2012,8 +2015,12 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
                                       if nom in e.get('scenarios', ())]
-    for r in ('ecarts_c_contexte_ia_textes', 'ecarts_c_colonnes_ajoutees', 'ecarts_c_valeurs_base', 'ecarts_c_propositions_ia'):
+    for r in ('ecarts_c_contexte_ia_textes', 'ecarts_c_colonnes_ajoutees', 'ecarts_c_valeurs_base', 'ecarts_c_propositions_ia',
+              'ecarts_c_jetons_rapides'):
         rg[r] = [e for e in rg.get(r + '_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_lignes_caster'] = [e for e in rg.get('ecarts_c_lignes_caster_tous', ())
+                                    if nom in e.get('scenarios', ())]
+    rg['scenario_c'] = nom
     return rg
 
 
@@ -2046,8 +2053,8 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
-        + list(rg.get('ecarts_c_propositions_ia_tous', ())) \
-        + list(rg.get('ecarts_c_commandes_tous', ()))
+        + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
+        + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     return [f'ecarts_c.json : scénario « {s} » inconnu (déclaration qui ne servirait jamais)'
@@ -2541,6 +2548,14 @@ def ecart_c_journal(st, db, rep, req, rg):
     return dits
 
 
+def methode_chemin(req):
+    """Méthode et chemin d'une requête du scénario ; d'une requête brute, ceux de sa première ligne."""
+    if 'brut' not in req:
+        return req.get('methode', 'GET'), req.get('chemin', '')
+    m, cible = (re.split(r'\r?\n', req['brut'], maxsplit=1)[0].split(' ') + [''])[:2]
+    return m, re.sub(r'^https?://[^/]*', '', cible)
+
+
 def ecart_c_champs(rep, req, rg):
     """Réponse du hub C : retire les champs déclarés dans ecarts_c.json (même méthode, chemin et
     valeur), et dit lesquels. Le pointeur part de /corps ; un nombre désigne un rang de liste."""
@@ -2548,8 +2563,9 @@ def ecart_c_champs(rep, req, rg):
     corps = rep.get('corps')
     if not isinstance(corps, dict):
         return dits
+    methode, route = methode_chemin(req)
     for e in rg.get('ecarts_c_champs', ()):
-        if req.get('methode', 'GET') != e['methode'] or not re.search(e['chemin'], req.get('chemin', '')):
+        if methode != e['methode'] or not re.search(e['chemin'], route):
             continue
         *chemin, k = e['pointeur'].strip('/').split('/')
         ou = corps
@@ -3481,6 +3497,28 @@ def ecart_c_fichiers_caster(rg, fichiers):
     return out
 
 
+def ecart_c_lignes_caster(rg, fichiers):
+    """Lignes d'un fichier du caster que le hub C écrit autrement, voulu (ecarts_c.json, rubrique
+    « lignes_caster ») : dans le relevé du Rust, la ligne entière `rust`, présente une seule fois,
+    devient la ligne entière `c`, puis le fichier est comparé octet pour octet. Une ligne absente du
+    Rust ou en double est un écart. Rend (fichiers, écarts)."""
+    out, fautes = dict(fichiers), []
+    for e in rg.get('ecarts_c_lignes_caster', ()):
+        f, texte = e['fichier'], out.get(e['fichier'])
+        lignes = texte.split('\n') if isinstance(texte, str) else []
+        for l in e['lignes']:
+            n = lignes.count(l['rust'])
+            if n != 1:
+                fautes.append(f'déclaration périmée, {f} : « {l["rust"]} » {n} fois chez le Rust, une fois attendue '
+                              f'(lignes_caster de ecarts_c.json, {e["commit"]})')
+                continue
+            lignes[lignes.index(l['rust'])] = l['c']
+            out[f] = '\n'.join(lignes)
+            print(f'  écart voulu déclaré, {f} : « {l["c"]} » attendu du C '
+                  f'(lignes_caster de ecarts_c.json, {e["commit"]})')
+    return out, fautes
+
+
 def ecart_c_lignes_ajoutees(rg, base):
     """Ligne que le hub C écrit en plus du Rust, voulu (ecarts_c.json, rubrique « lignes_ajoutees ») :
     `ligne` rejoint le relevé du Rust, entière, et son `compteur` passe de `rust` à `c` sur la seule
@@ -3533,7 +3571,9 @@ def ecart_c_propositions_ia(rg, base):
       - station_events : lignes « alert_opened » et « alert_closed » de ces alertes retirées ; les numéros
         suivants de la même base se resserrent, et son compteur (station_state.event_seq) aussi ;
       - `messages` : numéro d'événement d'un message approuvé, {proposition, rust, c}, dans
-        agent_proposals.result et moderation_log.details.result.
+        agent_proposals.result et moderation_log.details.result ;
+      - `fermees` : propositions « expired » de la référence dont le hub C ferme aussi l'alerte, laissée
+        ouverte par le Rust.
     Une forme inattendue chez le Rust est un écart (déclaration périmée). Rend (relevé, écarts)."""
     if not isinstance(base, dict):
         return base, []
@@ -3550,6 +3590,17 @@ def ecart_c_propositions_ia(rg, base):
             continue
         for x in siennes:
             x['data']['mountpoint'], x['mountpoint'] = x['mountpoint'], None
+        fermees = e.get('fermees') or {'propositions': [], 'commit': ''}
+        etats = {p['id']: p.get('status') for p in map(json.loads, out.get('agent_proposals', []))}
+        for n in fermees['propositions']:
+            vises = [x for x in siennes if x['key'] == f'{e["prefixe"]}{n}']
+            if len(vises) != 1 or vises[0].get('resolved_at') is not None or etats.get(n) != 'expired':
+                fautes.append(f'déclaration périmée, table alerts : alerte ouverte d\'une proposition {n} « expired » attendue '
+                              f'dans la référence (propositions_ia, fermees, {fermees["commit"]})')
+                continue
+            vises[0]['resolved_at'] = '<horodatage>'
+            print(f'  écart voulu déclaré : alerte de la proposition {n}, « expired », fermée par le C '
+                  f'(propositions_ia, fermees, de ecarts_c.json, {fermees["commit"]})')
         ecrire('alerts', alertes)
         evs = [json.loads(l) for l in out.get('station_events', [])]
         otes = [x for x in evs if x['type'] in ('alert_opened', 'alert_closed')
@@ -3631,6 +3682,34 @@ def ecart_c_colonnes_ajoutees(rg, base, bruts=()):
         out[t] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
         print(f'  écart voulu déclaré, table {t} : colonne(s) {", ".join(e["colonnes"])} propre(s) au C vérifiée(s) '
               f'puis retirée(s) de {len(lignes)} ligne(s) {ou}')
+    return out, fautes
+
+
+FORME_JETON_RAPIDE = re.compile(r'(\$argon2id\$v=19\$m=19456,t=2,p=1),data=[A-Za-z0-9+/]{43}(\$<sel>\$<empreinte>)')
+
+
+def ecart_c_jetons_rapides(rg, base):
+    """Empreinte des jetons de Station, que le hub C écrit avec une somme en plus (ecarts_c.json, rubrique
+    « jetons_rapides ») : dans SON relevé, la forme exacte est vérifiée puis ramenée à celle du Rust, pour le
+    nombre de lignes déclaré dans chaque scénario, et tout est comparé. Un autre nombre est un écart ; une
+    autre forme reste telle quelle, donc un écart aussi. Rend (relevé, écarts)."""
+    if not isinstance(base, dict):
+        return base, []
+    out, fautes = dict(base), []
+    for e in rg.get('ecarts_c_jetons_rapides', ()):
+        t, col, n = e['table'], e['colonne'], 0
+        lignes = [json.loads(l) for l in out.get(t, [])]
+        for x in lignes:
+            m = FORME_JETON_RAPIDE.fullmatch(str(x.get(col)))
+            if m:
+                x[col], n = m[1] + m[2], n + 1
+        out[t] = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in lignes)
+        voulu = e['scenarios'][rg['scenario_c']]
+        if n != voulu:
+            fautes.append(f'table {t}, {col} : {n} empreinte(s) rapide(s) chez le C, {voulu} attendue(s) '
+                          f'(jetons_rapides de ecarts_c.json, {e["commit"]})')
+        print(f'  écart voulu déclaré, table {t} : {n} empreinte(s) rapide(s) de jeton vérifiée(s) puis ramenée(s) à la '
+              f'forme du Rust (jetons_rapides de ecarts_c.json, {e["commit"]})')
     return out, fautes
 
 
@@ -5213,6 +5292,8 @@ def un_scenario(st, args, n, f, rg):
                 dire_copie('source_auth', dits)
             if J.mode != 'rejouer' or args.cote == 'c':
                 fx = ecart_c_fichiers_caster(rg, fx)
+                fx, erreurs_lc = ecart_c_lignes_caster(rg, fx)
+                rapport['ecarts'] += erreurs_lc
             rapport['ecarts'] += [f'fichiers du caster : {e}' for e in ecarts(fx, fy)]
             if scen.get('ntrip'):
                 # Requêtes NTRIP de la passerelle, GGA relayées et fermetures, dans l'ordre.
@@ -5258,7 +5339,8 @@ def un_scenario(st, args, n, f, rg):
             ref_apres, erreurs_val = ecart_c_valeurs_base(rg, ref_apres)
             ia_c = getattr(hubs[-1], 'fournisseur_ia', None)
             c_apres, erreurs_col = ecart_c_colonnes_ajoutees(rg, c_apres, ia_c.bruts if ia_c else ())
-            rapport['ecarts'] += erreurs_val + erreurs_col
+            c_apres, erreurs_jet = ecart_c_jetons_rapides(rg, c_apres)
+            rapport['ecarts'] += erreurs_val + erreurs_col + erreurs_jet
             ref_apres = reference_rinex(rg, scen, ref_apres)
             ref_apres, erreurs_ppp = ecart_c_base_ppp(rg, ref_apres)
             rapport['ecarts'] += erreurs_ppp

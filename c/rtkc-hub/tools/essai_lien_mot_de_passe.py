@@ -15,7 +15,9 @@ Vérifie :
     s'il est réactivé ; il reste bon si l'adresse est renvoyée telle quelle, et les liens des autres
     comptes ne sont pas touchés ;
   - une demande de lien qui croise un changement d'adresse ou une désactivation ne laisse pas de
-    lien ouvert, et rien ne part à l'ancienne adresse (attentes provoquées par des verrous).
+    lien ouvert, et rien ne part à l'ancienne adresse (attentes provoquées par des verrous) ;
+  - SMTP_URL sans chiffrement demandé, vers un serveur non local : alerte au démarrage,
+    refermée au démarrage qui suit la correction ; mot de passe SMTP ni au journal, ni dans l'alerte.
 
   tools/base_jetable.sh python3 -I tools/essai_lien_mot_de_passe.py [--c build/mh-backoffice-san]
 """
@@ -295,6 +297,25 @@ def croisements(e, admin):
                  f'attente {attend}, réponse {r and r[0]}, liens ouverts {e.ouverts(ident)}')
 
 
+def courriel_en_clair(args, e):
+    """Le même hub relancé avec d'autres SMTP_URL (noms en .invalid : rien n'est envoyé)."""
+    print('SMTP_URL sans chiffrement')
+    alertes = "SELECT coalesce(string_agg(level || ' ' || key, ' '), '') FROM alerts WHERE key LIKE 'securite:demarrage:%' AND resolved_at IS NULL"
+    for url, attendu in (('smtp://u:mdp-smtp-essai@smtp.exemple.invalid:587', 'warning securite:demarrage:courriel-starttls'),
+                         ('smtp://u:mdp-smtp-essai@smtp.exemple.invalid:587?tls=none', 'warning securite:demarrage:courriel-clair'),
+                         ('smtp://smtp.exemple.invalid', 'warning securite:demarrage:courriel-clair'),
+                         ('smtp://u:mdp-smtp-essai@smtp.exemple.invalid:587?tls=opportunistic', 'warning securite:demarrage:courriel-starttls'),
+                         ('smtp://smtp.exemple.invalid?tls=opportunistic', 'warning securite:demarrage:courriel-clair'),
+                         ('smtp://u:mdp-smtp-essai@smtp.exemple.invalid:587?tls=required', '')):
+        e.hub.arreter()
+        e.hub = banc.Hub('c-' + e.base, Path(args.c).resolve(), dict(e.hub.env, SMTP_URL=url), e.port, e.hub.racine)
+        e.hub.attendre(120)
+        ouvertes = psql(e.pg, e.base, alertes)
+        verifier(f'{url.replace("mdp-smtp-essai", "…")} : {attendu or "aucune alerte"}', ouvertes == attendu, ouvertes)
+        verifier('  mot de passe SMTP absent du journal et des alertes', 'mdp-smtp-essai' not in e.journal.read_text(errors='replace')
+                 and psql(e.pg, e.base, "SELECT count(*) FROM alerts WHERE message LIKE '%mdp-smtp-essai%'") == '0')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
@@ -314,6 +335,7 @@ def main():
             adresse_du_lien(e, admin)
             liens_annules(e, admin)
             croisements(e, admin)
+            courriel_en_clair(args, e)
         finally:
             e.fermer()
         print('HUB_PUBLIC_URL réglé')

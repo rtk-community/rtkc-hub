@@ -1263,6 +1263,30 @@ static void vie_privee_vigie(void)
 	CHECK(contient(b.data, b.len, "<tr><td>Trace des positions d’une session</td><td>aucune trace gardée : la position sert en direct, puis la session n’en garde qu’un arrondi à 0,1°</td></tr>"));
 	v.trace_aucune = false;
 	q.langue = MH_PUB_EN;
+	/* journal détaillé du caster : dit pendant qu'il est allumé, dans les deux langues */
+	CHECK(!contient(b.data, b.len, "Journal de dépannage"));
+	v.detail = "2026-12-17T10:05:00.000Z";
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Troubleshooting log: full IP address and exact position</td><td>24 h at most, erased on 2026-12-17 10:05 UTC</td></tr>"));
+	q.langue = MH_PUB_FR;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Journal de dépannage : adresse IP entière et position exacte</td><td>24 h au plus, effacé le 2026-12-17 10:05 UTC</td></tr>"));
+	/* gardé en permanence : durée d'une ligne, aucune date de fin */
+	v.detail = "always";
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Journal du caster : adresse IP entière et position exacte</td><td>30 jours au plus, puis effacées</td></tr>"));
+	CHECK(!contient(b.data, b.len, "Journal de dépannage"));
+	q.langue = MH_PUB_EN;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "<tr><td>Caster log: full IP address and exact position</td><td>30 days at most, then erased</td></tr>"));
+	v.detail = "7d"; /* valeur inconnue : rien d'annoncé */
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0 && !contient(b.data, b.len, "exact position"));
+	v.detail = nullptr;
 	/* durée des séries non purgée (RETENTION_DAYS < 1) : dite */
 	v.journal_j = 0;
 	mh_buf_reset(&b);
@@ -1326,8 +1350,28 @@ static void rover_vigie(void)
 	mh_buf_reset(&b);
 	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
 	CHECK(contient(b.data, b.len, "Le hub ne garde aucune trace des positions : elles servent en direct, puis la session n’en garde qu’un arrondi à 0,1°."));
+	/* journal détaillé du caster : dit pendant qu'il est allumé */
+	CHECK(!contient(b.data, b.len, "Dépannage en cours"));
+	d.rover_detail = "2026-12-17T10:05:00.000Z";
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "Dépannage en cours : le caster garde les positions exactes jusqu’au 2026-12-17 10:05 UTC, puis les efface."));
 	d.rover_trace_aucune = false;
 	q.langue = MH_PUB_EN;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "Troubleshooting under way: the caster keeps exact positions until 2026-12-17 10:05 UTC, then erases them."));
+	d.rover_detail = "always";
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "The caster log, however, keeps exact positions for 30 days at most, then erases them."));
+	CHECK(!contient(b.data, b.len, "Troubleshooting under way"));
+	q.langue = MH_PUB_FR;
+	mh_buf_reset(&b);
+	CHECK(mh_pub_rendre(&q, &rg, &d, &b) == 0);
+	CHECK(contient(b.data, b.len, "Le journal du caster, lui, garde les positions exactes 30 jours au plus, puis les efface."));
+	q.langue = MH_PUB_EN;
+	d.rover_detail = nullptr;
 	/* nom par défaut du hub : « RTKC Rover », jamais « RTKC Hub Rover » */
 	d.nom_reseau = "RTKC Hub";
 	mh_buf_reset(&b);

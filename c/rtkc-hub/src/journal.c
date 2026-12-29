@@ -71,6 +71,7 @@ bool mh_journal_code(const char *file, char *out, size_t n)
 		const char *c, *rust;
 	} autres[] = {{"main", "backoffice"},
 		      {"server", "backoffice"},
+		      {"poller_relance", "backoffice"},
 		      {"poller_main", "rtkc_hub::poller"},
 		      {"resp", "rtkc_hub::error"},
 		      {"routes_bases_w", "rtkc_hub::api::bases"},

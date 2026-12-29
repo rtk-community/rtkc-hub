@@ -30,7 +30,7 @@ static const char USAGE[] =
     "h= net= base= rover= iono= iono_bump= iono_wave= iono_rays= tropo= tropo_p= tropo_grad= orbit_errors= noise= "
     "slips= systems=] | rover <hôte> <port> <mount> <lat> <lon> [s] "
     "[statique|pieton|agricole|vehicule|drone|fige|saut|geometre|tracteur|moissonneuse|pulverisateur|voiture|"
-    "train|bateau|avion|metier:<scénario>] | vbsd <port> <hôte caster> <port caster> [min_km max_km "
+    "train|bateau|avion|navire|drone_marin|drone_agricole|helicoptere|engin|metier:<scénario>] | vbsd <port> <hôte caster> <port caster> [min_km max_km "
     "passthrough_s]\n";
 
 /* str::parse::<u16>() avec les messages de ParseIntError. */

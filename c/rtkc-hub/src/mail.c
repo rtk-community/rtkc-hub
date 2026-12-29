@@ -24,6 +24,7 @@
 #include <event2/bufferevent.h>
 #include <event2/bufferevent_ssl.h>
 #include <event2/event.h>
+#include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <stdio.h>
@@ -701,6 +702,7 @@ typedef struct {
 	char hello[256];
 	smtp_tls tls;
 	bool creds;
+	int clair; /* MH_SMTP_CLAIR_* : à dire au démarrage */
 	char user[512], pass[512]; /* secrets : effacés après l'envoi */
 } smtp_url_t;
 
@@ -720,6 +722,7 @@ typedef struct {
 	char cmd[3][600]; /* MAIL, RCPT, DATA */
 	const mh_buf *data;
 	bool ok, failed;
+	bool dit; /* cause de l'échec déjà au journal */
 	/* réponse en cours : ligne lue jusqu'au CRLF, textes des lignes (bout à bout, positions et
 	 * longueurs : un texte peut tenir un NUL ou un « \n » nu), code de la première ligne */
 	mh_buf cur, text;
@@ -729,8 +732,33 @@ typedef struct {
 	int code;
 } smtp_conn;
 
+#define VOIR_DOC " (docs/exploitation/securite-par-defaut.md, § 5)"
+
+/* Échec de l'échange : l'étape et le code reçu au journal, une fois (jamais l'URL, le mot de passe, ni le
+ * texte du serveur, qui peut citer une adresse). */
+static void dire_echec(smtp_conn *s)
+{
+	static const char *const etapes[] = {
+		[S_GREET] = "connexion", [S_EHLO] = "EHLO", [S_STARTTLS] = "STARTTLS", [S_HANDSHAKE] = "chiffrement",
+		[S_EHLO2] = "EHLO", [S_AUTH] = "identification", [S_MAIL] = "expéditeur (SMTP_FROM)",
+		[S_RCPT] = "destinataire", [S_DATA] = "message", [S_BODY] = "message", [S_QUIT] = "fin", [S_DONE] = "fin",
+	};
+	if (s->dit || s->ok)
+		return;
+	s->dit = true;
+	if (s->code >= 400 && s->stage == S_AUTH)
+		mh_warn("courriel non envoyé : identifiants refusés par le serveur (réponse %d)" VOIR_DOC, s->code);
+	else if (s->code >= 400)
+		mh_warn("courriel non envoyé : refus du serveur, réponse %d à « %s »" VOIR_DOC, s->code, etapes[s->stage]);
+	else if (s->stage == S_GREET && s->u->tls != TLS_WRAPPER)
+		mh_warn("courriel non envoyé : le serveur ne répond pas en clair ; le port 465 demande smtps://" VOIR_DOC);
+	else
+		mh_warn("courriel non envoyé : échange avec le serveur interrompu à « %s »" VOIR_DOC, etapes[s->stage]);
+}
+
 static void smtp_fail(smtp_conn *s)
 {
+	dire_echec(s);
 	s->failed = true;
 	event_base_loopbreak(s->base);
 }
@@ -738,6 +766,7 @@ static void smtp_fail(smtp_conn *s)
 /* `try_smtp!` de lettre : QUIT avant de fermer (abort), puis fin. */
 static void smtp_abort(smtp_conn *s)
 {
+	dire_echec(s);
 	if (s->bev)
 		(void)bufferevent_write(s->bev, "QUIT\r\n", 6);
 	s->stage = S_DONE;
@@ -936,14 +965,21 @@ static int start_tls(smtp_conn *s, struct bufferevent *under, bool filter, evuti
 static int after_ehlo(smtp_conn *s)
 {
 	if (!s->encrypted && (s->u->tls == TLS_REQUIRED || (s->u->tls == TLS_OPPORTUNISTIC && s->starttls_ok))) {
-		if (!s->starttls_ok)
+		if (!s->starttls_ok) {
+			mh_warn("courriel non envoyé : le serveur de SMTP_URL ne propose pas STARTTLS, exigé pour ne rien "
+				"envoyer en clair" VOIR_DOC);
+			s->dit = true;
 			return -1; /* « STARTTLS is not supported on this server » : fin sans QUIT */
+		}
 		s->stage = S_STARTTLS;
 		return write_str(s, "STARTTLS\r\n");
 	}
 	if (s->u->creds) {
-		if (!s->auth_plain && !s->auth_login)
+		if (!s->auth_plain && !s->auth_login) {
+			mh_warn("courriel non envoyé : le serveur ne propose pas d'identification sur ce port" VOIR_DOC);
+			s->dit = true;
 			return -1; /* « No compatible authentication mechanism was found » */
+		}
 		s->stage = S_AUTH;
 		s->challenges = 10;
 		s->mech_plain = s->auth_plain; /* get_auth_mechanism([Plain, Login]) */
@@ -1181,6 +1217,38 @@ static void smtp_written(struct bufferevent *bev, void *arg)
 		event_base_loopbreak(s->base); /* QUIT de l'abandon parti */
 }
 
+/* Négociation TLS en échec : la cause au journal (jamais l'URL ni le mot de passe). */
+static void dire_tls_refuse(struct bufferevent *bev)
+{
+	const SSL *ssl = bufferevent_openssl_get_ssl(bev);
+	long v = ssl ? SSL_get_verify_result(ssl) : X509_V_OK;
+	const char *c;
+	switch (v) {
+	case X509_V_OK:
+		c = ERR_reason_error_string(bufferevent_get_openssl_error(bev));
+		mh_warn("courriel non envoyé : le chiffrement avec le serveur de SMTP_URL a échoué (%s)" VOIR_DOC,
+			c ? c : "connexion fermée ou sans réponse");
+		return;
+	case X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT:
+	case X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN:
+	case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT:
+	case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY:
+	case X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE:
+		c = "autorité inconnue : certificat fait maison, ou chaîne incomplète";
+		break;
+	case X509_V_ERR_HOSTNAME_MISMATCH:
+	case X509_V_ERR_IP_ADDRESS_MISMATCH:
+		c = "le nom écrit dans SMTP_URL n'y figure pas";
+		break;
+	case X509_V_ERR_CERT_HAS_EXPIRED:
+		c = "il est périmé";
+		break;
+	default:
+		c = X509_verify_cert_error_string(v);
+	}
+	mh_warn("courriel non envoyé : certificat du serveur de SMTP_URL refusé (%s)" VOIR_DOC, c);
+}
+
 static void smtp_event(struct bufferevent *bev, short what, void *arg)
 {
 	smtp_conn *s = arg;
@@ -1201,7 +1269,10 @@ static void smtp_event(struct bufferevent *bev, short what, void *arg)
 		}
 		return;
 	}
-	(void)bev;
+	if (!s->failed && (s->stage == S_HANDSHAKE || (s->u->tls == TLS_WRAPPER && !s->encrypted)))
+		dire_tls_refuse(bev);
+	else if (!s->failed)
+		dire_echec(s);
 	/* fin de connexion, erreur (TLS compris) ou délai dépassé. Échec de la négociation après
 	 * STARTTLS : l'alerte TLS d'OpenSSL attend dans la bufferevent de dessous ; on lui laisse le
 	 * temps de partir (rustls l'envoie aussi) avant de fermer. */
@@ -1304,6 +1375,22 @@ static bool dot_segment(const char *s, size_t n)
 	return dots == 1 || dots == 2;
 }
 
+/* Serveur de courriel local, où un mot de passe peut partir en clair : adresse IPv4 privée, nom sans
+ * point (« localhost », service Docker), ou en « .local », « .lan », « .home.arpa » (réseaux
+ * domestiques) ou « .internal » (host.docker.internal) : aucun n'existe sur internet. Un nom qui commence par un chiffre (« 134744072 » vaut 8.8.8.8) n'est pas local. */
+static bool smtp_hote_local(const char *h)
+{
+	unsigned char a[4];
+	if (inet_pton(AF_INET, h, a) == 1)
+		return a[0] == 127 || a[0] == 10 || (a[0] == 172 && (a[1] & 0xf0) == 16) || (a[0] == 192 && a[1] == 168);
+	if (h[0] >= '0' && h[0] <= '9')
+		return false;
+	const char *d = strrchr(h, '.');
+	size_t n = strlen(h), arpa = strlen(".home.arpa");
+	return !d || !strcasecmp(d, ".local") || !strcasecmp(d, ".lan") || !strcasecmp(d, ".internal") ||
+	       (n > arpa && !strcasecmp(h + n - arpa, ".home.arpa"));
+}
+
 /* from_connection_url de lettre 0.11.26 (url, schéma non spécial) : « smtp[s]://[u:m@]hôte[:port]
  * [/nom][?tls=required|opportunistic] ». Depuis 0.11.26, refusés comme par lettre : un fragment
  * (« # »), un paramètre autre que « tls », « tls » donné deux fois. C plus strict : hôte en
@@ -1311,7 +1398,10 @@ static bool dot_segment(const char *s, size_t n)
  * contrôle refusés partout (l'analyseur d'URL ôte tabulations, CR et LF ; un nom d'EHLO sur
  * plusieurs lignes serait une injection de commandes SMTP) ; dans le chemin (nom de l'EHLO),
  * refusés aussi les caractères que l'analyseur coderait (espace, « " < > ` { } », hors ASCII) et
- * les segments « . » et « .. » qu'il réduirait. 0, ou -1. */
+ * les segments « . » et « .. » qu'il réduirait. 0, ou -1.
+ * Écart voulu avec le Rust : vers un serveur non local, une adresse avec mot de passe exige STARTTLS,
+ * sans « tls » comme avec « tls=opportunistic ». « tls=none », refusé par lettre, demande
+ * explicitement le clair. */
 static int smtp_url(const char *url, smtp_url_t *u)
 {
 	memset(u, 0, sizeof *u);
@@ -1423,12 +1513,18 @@ static int smtp_url(const char *url, smtp_url_t *u)
 	if (smtps) {
 		u->tls = TLS_WRAPPER;
 		u->port = port >= 0 ? (unsigned)port : 465;
-	} else if (!has_tls) {
-		u->tls = TLS_NONE;
-		u->port = port >= 0 ? (unsigned)port : 25;
-	} else if (!strcmp(tls, "required") || !strcmp(tls, "opportunistic")) {
-		u->tls = !strcmp(tls, "required") ? TLS_REQUIRED : TLS_OPPORTUNISTIC;
+	} else if (has_tls && !strcmp(tls, "required")) {
+		u->tls = TLS_REQUIRED;
 		u->port = port >= 0 ? (unsigned)port : 587;
+	} else if (!has_tls || !strcmp(tls, "none") || !strcmp(tls, "opportunistic")) {
+		bool opp = has_tls && !strcmp(tls, "opportunistic"), none = has_tls && !opp;
+		u->tls = opp ? TLS_OPPORTUNISTIC : TLS_NONE;
+		if (!smtp_hote_local(u->host)) {
+			u->clair = u->creds && !none ? MH_SMTP_CLAIR_REFUSE : MH_SMTP_CLAIR_OUI;
+			if (u->clair == MH_SMTP_CLAIR_REFUSE)
+				u->tls = TLS_REQUIRED;
+		}
+		u->port = port >= 0 ? (unsigned)port : opp ? 587 : 25;
 	} else {
 		return -1; /* « Unknown scheme … or tls parameter » */
 	}
@@ -1451,6 +1547,14 @@ int mh_smtp_url_check(const char *url, int *tls, unsigned *port, char hello[stat
 	return rc;
 }
 
+int mh_smtp_clair(const char *url)
+{
+	smtp_url_t u;
+	int r = smtp_url(url, &u) == 0 ? u.clair : MH_SMTP_CLAIR_NON;
+	mh_wipe(&u, sizeof u);
+	return r;
+}
+
 /* try_connect de lettre (async_net.rs, connect_tokio1) : adresses de lookup_host (getaddrinfo du
  * système, résolution bloquante comme avant) essayées dans l'ordre, chacune sous le délai de
  * connexion (10 s, celui des bufferevent de l'envoi) ; la première qui accepte est gardée. Comme
@@ -1463,11 +1567,15 @@ static evutil_socket_t smtp_tcp(const char *host, unsigned port)
 	char ps[8];
 	snprintf(ps, sizeof ps, "%u", port);
 	struct addrinfo hints = {.ai_socktype = SOCK_STREAM}, *res = nullptr;
-	if (getaddrinfo(host, ps, &hints, &res) != 0 || !res)
+	if (getaddrinfo(host, ps, &hints, &res) != 0 || !res) {
+		mh_warn("courriel non envoyé : nom de serveur introuvable, voir SMTP_URL et le DNS de la machine" VOIR_DOC);
 		return -1;
+	}
 	evutil_socket_t fd = -1;
+	int cause = 0;
 	for (const struct addrinfo *a = res; a && fd < 0; a = a->ai_next) {
 		fd = socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
+		cause = errno;
 		if (fd < 0)
 			break;
 		if (evutil_make_socket_nonblocking(fd) != 0) {
@@ -1476,7 +1584,8 @@ static evutil_socket_t smtp_tcp(const char *host, unsigned port)
 			break;
 		}
 		int r = connect(fd, a->ai_addr, a->ai_addrlen);
-		if (r != 0 && errno == EINPROGRESS) {
+		cause = errno;
+		if (r != 0 && cause == EINPROGRESS) {
 			struct pollfd p = {.fd = fd, .events = POLLOUT};
 			int k, so = 0;
 			socklen_t sl = sizeof so;
@@ -1485,6 +1594,7 @@ static evutil_socket_t smtp_tcp(const char *host, unsigned port)
 			while (k < 0 && errno == EINTR);
 			if (k == 1 && getsockopt(fd, SOL_SOCKET, SO_ERROR, &so, &sl) == 0 && so == 0)
 				r = 0;
+			cause = so ? so : ETIMEDOUT;
 		}
 		if (r != 0) {
 			evutil_closesocket(fd);
@@ -1495,6 +1605,9 @@ static evutil_socket_t smtp_tcp(const char *host, unsigned port)
 	if (fd >= 0) {
 		int one = 1;
 		(void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+	} else {
+		mh_warn("courriel non envoyé : connexion impossible au serveur de SMTP_URL (%s)" VOIR_DOC,
+			cause == ECONNREFUSED ? "refusée" : cause == ETIMEDOUT ? "sans réponse" : strerror(cause));
 	}
 	return fd;
 }

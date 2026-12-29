@@ -361,6 +361,34 @@
        "reason": null
       }
      ]
+    },
+    {
+     "key": "log_detail",
+     "tab": "acces",
+     "current": "off",
+     "recommended": "off",
+     "source": "default",
+     "editable": true,
+     "reason": null,
+     "applies": "poller_minute",
+     "choices": [
+      {
+       "value": "off",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "24h",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "always",
+       "available": true,
+       "reason": null
+      }
+     ],
+     "until": null
     }
    ],
    "diff": [

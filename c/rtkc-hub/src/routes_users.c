@@ -9,14 +9,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "comptes.h"
 #include "json.h"
 #include "log.h"
+#include "query.h"
 #include "routes.h"
 #include "routes_meteo_commun.h"
 #include "text.h"
 #include "travaux_fichiers.h"
+#include "veille.h"
 
 #include "mh_common.h"
 
@@ -442,8 +445,9 @@ static json_t *opt_text(const PGresult *r, int col)
 	return json_stringn(PQgetvalue(r, 0, col), (size_t)PQgetlength(r, 0, col));
 }
 
-/* core::my_channels pour le compte `u` (réponse écrite). */
-static void channels(mh_ctx *c, mh_db *db, const mh_user *u)
+/* core::my_channels pour le compte `u` (réponse écrite). `veille` : avec le relevé de la veille du hub par
+ * la machine (« watch », veille.h). */
+static void channels(mh_ctx *c, mh_db *db, const mh_user *u, bool veille)
 {
 	char ids[32];
 	mh_i64s(u->id, ids);
@@ -456,23 +460,31 @@ static void channels(mh_ctx *c, mh_db *db, const mh_user *u)
 		return;
 	}
 	const mh_config *cfg = &c->app->cfg;
+	const char *d = getenv("HUB_HOST_DIR");
+	json_t *releve = veille ? mh_veille_lire(d && *d ? d : "/var/lib/hub/host", (int64_t)time(nullptr)) : nullptr;
 	mh_resp_json(c, 200,
-		     json_pack("{s:o, s:o, s:o, s:b, s:b}", "email", opt_text(r, 0), "telegram_chat_id",
+		     json_pack("{s:o, s:o, s:o, s:b, s:b, s:o*}", "email", opt_text(r, 0), "telegram_chat_id",
 			       opt_text(r, 1), "webhook_url", opt_text(r, 2), "telegram_available",
 			       cfg->telegram_token != nullptr, "email_available",
-			       cfg->smtp_url && cfg->smtp_from));
+			       cfg->smtp_url && cfg->smtp_from, "watch", releve));
 	PQclear(r);
 }
 
-/* GET /api/v1/me/channels */
+/* GET /api/v1/me/channels. Propre au hub C : avec ?watch=true, la réponse ajoute « watch » pour le
+ * personnel (page Vigie « Alertes ») ; sans ce paramètre, réponse du hub Rust. */
 void mh_h_core_my_channels(mh_ctx *c)
 {
+	mh_qfield q[] = {{.name = "watch", .type = MH_Q_BOOL}};
+	if (mh_query(c, q, 1) != 0)
+		return;
+	bool veille = q[0].present && q[0].b;
+	mh_qfields_free(q, 1);
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
 	if (mh_auth_user(c, db, &u) == 0) {
-		channels(c, db, &u);
+		channels(c, db, &u, veille && u.role != MH_ROLE_OWNER);
 		mh_user_free(&u);
 	}
 	mh_db_release(c->app->db, db);
@@ -573,7 +585,7 @@ void mh_h_core_set_my_channels(mh_ctx *c)
 	}
 	if (set_channels(c, db, u.id, &f[0], &f[1]) != 0)
 		goto done;
-	channels(c, db, &u);
+	channels(c, db, &u, false);
 done:
 	mh_fields_free(f, 4); /* efface aussi le mot de passe reçu */
 	mh_user_free(&u);

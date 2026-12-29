@@ -46,6 +46,13 @@ NODISCARD int mh_smtp_login_challenge(const char *first_line, size_t n);
 enum { MH_SMTP_TLS_NONE, MH_SMTP_TLS_OPPORTUNISTIC, MH_SMTP_TLS_REQUIRED, MH_SMTP_TLS_WRAPPER };
 NODISCARD int mh_smtp_url_check(const char *url, int *tls, unsigned *port, char hello[static 256]);
 
+/* Propre au hub C, pour l'alerte du démarrage. SMTP_URL vers un serveur non local, sans « tls=required »
+ * ni « smtps:// » : MH_SMTP_CLAIR_REFUSE si l'adresse porte un mot de passe (STARTTLS exigé d'office),
+ * MH_SMTP_CLAIR_OUI si les courriels partent en clair ou le peuvent (« tls=none », ou pas de mot de
+ * passe) ; MH_SMTP_CLAIR_NON sinon. */
+enum { MH_SMTP_CLAIR_NON, MH_SMTP_CLAIR_OUI, MH_SMTP_CLAIR_REFUSE };
+NODISCARD int mh_smtp_clair(const char *url);
+
 /* alerts::send_mail : 1 si SMTP_URL/SMTP_FROM manquent (rien à faire), 0 si envoyé, -1 sinon
  * (journalisé ; jamais l'URL ni le mot de passe). */
 int mh_mail_send(const mh_config *cfg, const char *to, const char *subject, const char *body);

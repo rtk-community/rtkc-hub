@@ -55,6 +55,15 @@ sourcetable_file: /etc/rtkc/generated/sourcetable.dat
 access_log: /dev/stdout
 log:        /dev/stderr
 log_level:  INFO
+# Ces journaux restent chez Docker jusqu'à leur rotation (50 Mo au plus, sans limite de durée) : ils
+# n'ont que le réseau des clients (/24, /48) et la position des rovers à 0,1° près, comme l'annoncent
+# SECURITY.md et la page « Vie privée ».
+log_private: true
+# Adresses entières et positions exactes, à part : Vigie, Réseau › Caster › Accès et sécurité. Éteint
+# d'origine ; pour un dépannage (24 h et 16 Mio au plus, puis effacé), ou en permanence (30 jours au plus
+# par ligne, 256 Mio en tout).
+# début : bloc du journal détaillé géré par le hub
+# fin : bloc du journal détaillé géré par le hub
 
 # début : bloc NEAR géré par le hub
 hysteresis_m:     500.0
@@ -65,6 +74,28 @@ near_respect_rights: true
 backlog_socket:   114688
 backlog_evbuffer: 16384
 
+# Mémoire tenue par les connexions, tampons du système compris, en Mio. Au-delà, le caster ferme les
+# requêtes inachevées, puis les clients les plus en retard, et refuse les nouvelles connexions ; jamais
+# celles du hub. Un peu avant, il refuse les nouveaux rovers et garde le reste aux bases. Au démarrage,
+# l'entrypoint écrit ici la moitié de la mémoire du conteneur (HUB_CASTER_MEMORY, .env). Une requête
+# entière tient en 16 Kio et doit arriver en 30 s.
+connections_memory_max: 256
+http_request_max_size: 16384
+ntripsrv_default_read_timeout: 30
+
+# Client ou base dont le réseau ne répond plus depuis 2 minutes : sa connexion est fermée. Un rover lent,
+# qui reçoit encore, n'est pas touché. Pas moins : un rover qui n'envoie rien ne voit pas une fermeture
+# faite pendant qu'il est sans réseau (tunnel) et attendrait ensuite des corrections qui ne viennent plus.
+dead_peer_timeout: 120
+
+# Un rover ou une base qui revient avec le même compte reprend sa place, si son ancienne liaison ne répond
+# plus (vérifié en quatre secondes). Un appareil toujours connecté garde la sienne.
+session_takeover: true
+
+# Au démarrage, une ligne illisible de la sourcetable, des comptes ou des blocages est ignorée et annoncée
+# dans le journal, sans empêcher le caster de servir les autres.
+start_without_bad_lines: true
+
 # Compte de l'API d'administration (entrée « admin » de source.auth, générée).
 admin_user: admin
 
@@ -73,8 +104,18 @@ admin_user: admin
 metrics:     true
 virtual_api: true
 
-# Adresse du back-office sur le réseau « frontal » (<préfixe>.3, docker-compose.yml) : la liste de
-# blocage ne lui est jamais appliquée. Défaut historique du préfixe ; un autre FRONTAL_SUBNET_PREFIX
-# laisse cette adresse sans effet (rien n'est bloqué de plus).
+# Adresses du hub et de ses services : jamais bannies, jamais limitées par la liste de blocage ni par
+# la limite ci-dessous, et des places leur restent sur un caster plein. Au démarrage, l'entrypoint
+# remplace cette ligne par l'adresse du back-office sur le réseau « frontal » (<préfixe>.3) et par le
+# réseau interne de docker-compose, sans sa passerelle (par où arrivent des clients de l'hôte).
 hub_addresses:
   - 172.31.254.3/32
+
+# Connexions d'une même adresse, au plus. Large : des centaines de rovers d'un opérateur mobile
+# partagent souvent une adresse. À changer par HUB_CASTER_MAX_PER_ADDRESS (.env), ou pour une seule
+# adresse dans Vigie (Rovers › Modération, « Blocages et quotas »). 0 : sans limite.
+max_clients_per_address: 1000
+
+# Cinq mots de passe faux en une minute (ban_failures) n'écartent que le compte en cause, depuis cette
+# adresse : ses voisins restent servis. L'adresse entière n'est bannie qu'au nombre ci-dessous.
+ban_address_failures: 200

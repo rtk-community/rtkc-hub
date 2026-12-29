@@ -10,8 +10,7 @@
 //   GET    /api/v1/meta                              portées connues, clé de signature des mises à jour
 //   GET    /api/v1/vpn                               adresse du tunnel de la base, s'il y en a un (bloc [hub])
 //   Sur demande, GET /api/v1/bases/{mp}/receivers et /api/v1/bases-live en plus des accès et de l'AC.
-// Remplacer et révoquer peuvent demander la double authentification (réglage « Comptes sans 2e
-// facteur ») : le refus du hub est montré tel quel. Boutons reliés par data-as (action) et data-id
+// Un refus du hub est montré tel quel. Boutons reliés par data-as (action) et data-id
 // (jeton), jamais par leur position. Saisie gardée d'une relecture à l'autre jusqu'à « Créer ».
 /* global Vigie, VR */
 (function () {

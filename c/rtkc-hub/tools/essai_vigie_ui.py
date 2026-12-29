@@ -321,7 +321,7 @@ def groupe_hub_vide(binaire, base_url, racine):
     dossier = racine / 'caster-vide'
     dossier.mkdir()
     fichiers = {'net': '{}', 'mem': json.dumps({'heap': 1}), 'reload.post': '{"result":1}',
-                'nodes': '{}', 'livesources': json.dumps({'LOCAL': {'livesources': {}}}),
+                'bans': json.dumps({'total': 0, 'bans': []}), 'nodes': '{}', 'livesources': json.dumps({'LOCAL': {'livesources': {}}}),
                 'metrics': '# TYPE caster_clients gauge\ncaster_clients 0\n',
                 'sourcetables': json.dumps([{'host': 'local', 'port': 2101, 'mountpoints': {}}]),
                 'virtual': json.dumps({

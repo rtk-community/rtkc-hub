@@ -467,8 +467,8 @@ docker run -d --name "$P-plein" --network "${P}_default" -e BACKUP_AT="$HEURE" -
   /bin/sh -c "cp '/src/$(basename "$SAUV")' /backups/hub-20200101-0230.sql.gz && exec /bin/sh /usr/local/bin/hub-backup" >/dev/null
 for _ in $(seq 1 3000); do docker logs "$P-plein" 2>&1 | grep -qE 'sauvegarde OK|ALERTE' && break; sleep 0.2; done
 docker logs "$P-plein" > "$R/backup-disque-plein.log" 2>&1
-temoin=non; docker exec "$P-plein" test -f /tmp/rtkc-backup-failed && temoin=oui
-fichiers=$(docker exec "$P-plein" sh -c 'ls -A /backups' | tr '\n' ' ')
+temoin=non; docker exec "$P-plein" test -f /backups/.copie-en-echec && temoin=oui
+fichiers=$(docker exec "$P-plein" sh -c 'ls -A -I .copie-en-echec /backups' | tr '\n' ' ')
 apres=$(docker exec "$P-plein" sha256sum /backups/hub-20200101-0230.sql.gz | cut -d' ' -f1)
 docker rm -f -v "$P-plein" >/dev/null; docker volume rm "$P-petit" >/dev/null
 if grep -q ALERTE "$R/backup-disque-plein.log" && [ "$temoin" = oui ] && [ "$fichiers" = "hub-20200101-0230.sql.gz " ] && [ "$apres" = "$prec" ]; then

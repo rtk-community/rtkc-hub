@@ -25,7 +25,8 @@ BUILD   ?= build
 # hors de libgnss_codec.a, qui reste sans dépendance externe (cibles « *-full » plus bas).
 SRCS    := $(filter-out src/gc_rtcm_full.c,$(wildcard src/*.c))
 OBJS    := $(patsubst src/%.c,$(BUILD)/obj/%.o,$(SRCS))
-TSRCS   := $(wildcard tests/*.c)
+# test_fma.c a son propre programme (cible test-fma) : il ne va pas dans test_parity.
+TSRCS   := $(filter-out tests/test_fma.c,$(wildcard tests/*.c))
 TOBJS   := $(patsubst tests/%.c,$(BUILD)/tobj/%.o,$(TSRCS))
 LIB     := $(BUILD)/libgnss_codec.a
 TEST    := $(BUILD)/test_parity
@@ -73,6 +74,11 @@ $(BUILD)/obj/%.o: src/%.c $(HDRS)
 $(BUILD)/tobj/%.o: tests/%.c $(HDRS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+# Isoler VFPv4 dans un seul objet. Le reste du programme fonctionne aussi sur Cortex-A9.
+$(BUILD)/eobj/cp_fma_arm.o: engine/src/cp_fma_arm.c $(EHDRS)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(if $(filter arm%,$(shell $(CC) $(CFLAGS) -dumpmachine)),-mfpu=vfpv4-d16) -c $< -o $@
 
 $(BUILD)/eobj/%.o: engine/src/%.c $(EHDRS)
 	@mkdir -p $(dir $@)
@@ -177,7 +183,7 @@ banc-reseau: $(VBIN) oracle
 banc-repetition: $(VBIN) $(VJEUX)
 	python3 -I vrs/banc/repetition.py $(CARGO_TARGET_DIR)/release/gnss-vrs-ref $(VBIN) $(VJEUXDIR) $(VBANC_PREFIXE)
 
-test: normes all corpus
+test: normes all corpus test-fma
 	$(TEST) $(CORPUS)
 	$(ETEST) $(ECORPUS)
 	$(ETEST)-rust $(ECORPUS_RUST)
@@ -185,6 +191,12 @@ test: normes all corpus
 	$(MAKE) -s banc-commandes
 	$(MAKE) -s banc-reseau
 	$(MAKE) -s banc-repetition
+
+.PHONY: test-fma
+test-fma: $(BUILD)/eobj/cp_fma_arm.o
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) tests/test_fma.c engine/src/cp_linalg.c $< -Wl,--wrap=fma $(LDFLAGS) $(LDLIBS) -o $(BUILD)/test-fma
+	$(BUILD)/test-fma
 
 # Toutes les suites (bibliothèques + essais) compilées sans avertissement avec gcc-14 et clang
 # en -std=c23, puis lancées sur les corpus.

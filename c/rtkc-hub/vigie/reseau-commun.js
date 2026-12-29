@@ -196,6 +196,7 @@ var VR = (function () {
       return (lg === "en" ? "no usable answer" : "pas de réponse utilisable") + (e.statut ? " (HTTP " + e.statut + ")" : "") +
         (lg === "en" ? ": the hub, or the service it reaches (such as the caster), is unreachable." : " : le hub, ou le service qu’il joint (comme le caster), est injoignable.");
     }
+    if (e && e.code === "caster_refused" && lg === "en") { return "the caster refused a file and keeps the previous one (" + e.message + ")"; }
     return e && e.message ? e.message : "?";
   }
   // Confirmation : la boîte du navigateur.
