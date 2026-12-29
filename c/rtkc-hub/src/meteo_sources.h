@@ -8,6 +8,10 @@
  * routes_meteo_sources.c.
  *
  * TOUT EST ÉTEINT PAR DÉFAUT : interrupteur général éteint, aucun module actif, aucun accord de base.
+ * L'adresse du serveur Open-Meteo INCLUS dans le hub (service « open-meteo » du docker-compose.yml, réseau
+ * interne) est déjà remplie : un seul geste l'allume. Avec cette adresse exacte, la position d'une base n'est
+ * envoyée à personne et aucun accord n'est demandé. Avec toute autre adresse, l'accord de chaque propriétaire
+ * reste exigé (mh_meteo_source_locale).
  *
  * ---- Un module = un fichier et une ligne ---------------------------------------------------------
  * Un module est une constante `mh_meteo_module` (identifiant, nom, mention de licence, bornes,
@@ -39,6 +43,21 @@
 
 #include "compat.h"
 #include "meteo_http.h"
+
+/* Serveur Open-Meteo inclus : module, hôte exact, adresse d'origine. « elevation=nan » : la valeur est celle de
+ * la maille du modèle, le serveur n'a pas à lire de relief ailleurs. */
+#define MH_METEO_LOCAL_MODULE "open-meteo"
+#define MH_METEO_LOCAL_HOTE "open-meteo:8080"
+#define MH_METEO_LOCAL_URL_AVANT /* adresse du guide d'avant : remplacée à la lecture par celle d'origine */            \
+	"http://" MH_METEO_LOCAL_HOTE "/v1/forecast?latitude={lat}&longitude={lon}"                                   \
+	"&hourly=surface_pressure,temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1&models=ecmwf_ifs025"
+#define MH_METEO_LOCAL_URL MH_METEO_LOCAL_URL_AVANT "&elevation=nan"
+/* Limites du serveur inclus, qui remplacent celles du réglage (faites pour un service extérieur) : le premier
+ * appel lit les données du modèle sur internet (30 s au pire avant l'échec). */
+#define MH_METEO_LOCAL_DELAI_S 40u
+#define MH_METEO_LOCAL_PAR_MIN 60u
+#define MH_METEO_LOCAL_QUOTA 5000u
+#define MH_METEO_LOCAL_ATTENTE_MAX_S 600 /* nouvel essai après une panne : dix minutes au plus */
 
 #define MH_METEO_ID_MAX 32
 #define MH_METEO_MODULES_MAX 8
@@ -193,7 +212,7 @@ NODISCARD bool mh_meteo_saut(double p_avant, int64_t t_avant, double p, int64_t 
 /* ---- Réglages -------------------------------------------------------------------------------- */
 
 typedef struct {
-	char url[1025];        /* gabarit d'adresse ; VIDE par défaut, jamais de valeur dans le code */
+	char url[1025];        /* gabarit d'adresse ; vide par défaut, sauf Open-Meteo : le serveur inclus */
 	char cle_fichier[513]; /* fichier de secrets hors dépôt ; vide = pas de clé (offre gratuite) */
 	char cle_nom[65];      /* variable du fichier ; vide = première ligne */
 	mh_cle_mode cle_mode;  /* aucune, en-tête ou paramètre d'adresse : réglage, pas du code */
@@ -220,7 +239,20 @@ typedef struct {
 #define MH_METEO_EXEC_AGE_MIN 1800u    /* seuil d'alerte réglé : de 30 minutes… */
 #define MH_METEO_EXEC_AGE_MAX 1209600u /* … à 14 jours (0 : automatique) */
 
+/* Réglage d'origine : éteint, aucun module choisi, adresse du serveur inclus déjà remplie. */
 void mh_meteo_reglage_defaut(mh_meteo_reglage *g);
+/* Module Open-Meteo sans adresse, ou avec celle du guide d'avant : adresse du serveur inclus. */
+void mh_meteo_reglage_completer(mh_meteo_reglage *g);
+/* La source choisie est-elle le serveur inclus ? Vrai seulement pour le module Open-Meteo et
+ * l'adresse d'origine, à l'identique (MH_METEO_LOCAL_URL). Ni autre paramètre, ni localhost, ni adresse privée,
+ * ni service en ligne. C'est la SEULE condition qui dispense de l'accord des propriétaires. */
+NODISCARD bool mh_meteo_source_locale(const mh_meteo_reglage *g);
+/* Même question pour un module donné, choisi ou non : ce que l'allumer interrogerait. */
+NODISCARD bool mh_meteo_module_local(const mh_meteo_reglage *g, int rang);
+/* Limites réellement appliquées à un module : celles du réglage, ou celles du serveur inclus. */
+uint32_t mh_meteo_delai(const mh_meteo_reglage *g, int rang);
+uint32_t mh_meteo_par_min(const mh_meteo_reglage *g, int rang);
+uint32_t mh_meteo_quota_jour(const mh_meteo_reglage *g, int rang);
 void mh_meteo_reglage_module_defaut(mh_meteo_reglage_module *m);
 /* Valide les réglages d'un module (adresse, fichier, champ, bornes) : vrai, ou faux et le motif. */
 NODISCARD bool mh_meteo_reglage_module_ok(const mh_meteo_reglage_module *m, char *err, size_t el);
@@ -228,7 +260,8 @@ NODISCARD bool mh_meteo_reglage_module_ok(const mh_meteo_reglage_module *m, char
 NODISCARD bool mh_meteo_reglage_ok(const mh_meteo_reglage *g, char *err, size_t el);
 /* Forme gardée en base : lecture STRICTE (un champ de trop ou de travers rend tout illisible → faux,
  * et l'appelant garde TOUT éteint). Les modules inconnus de ce binaire sont ignorés. `j` peut être nul
- * (réglage absent : défaut). */
+ * (réglage absent : défaut). Un réglage gardé éteint RESTE éteint, avec ou sans adresse : seule l'adresse
+ * manquante d'Open-Meteo est complétée par celle du serveur inclus. */
 NODISCARD bool mh_meteo_reglage_de_json(const json_t *j, mh_meteo_reglage *g);
 /* Forme gardée en base ; `ancien` (nullable) donne les modules inconnus de ce binaire, repris tels
  * quels. Ne contient JAMAIS de clé : seulement le chemin du fichier de secrets. */
@@ -313,7 +346,9 @@ void mh_meteo_note_appel(mh_meteo_etat *e, int64_t now);
 /* Issue de la requête. `statut` : code HTTP (ISSUE_HTTP), `retry_after` : secondes ou -1 (au-delà de
  * 86 400 : compté comme 86 400). Un 429 pose la pause demandée par la source (`limite_jusqu`). */
 void mh_meteo_note_issue(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int statut, int retry_after);
-/* Même chose, avec l'hôte interrogé (nul ou vide : inconnu) : la pause d'un 429 lui est rattachée. */
+/* Même chose, avec l'hôte interrogé (nul ou vide : inconnu) : la pause d'un 429 lui est rattachée. Pour le
+ * serveur inclus, l'attente après une panne est plafonnée à dix minutes, et une réponse sans valeur est une
+ * panne (le modèle couvre le monde entier : il n'a pas pu lire ses données). */
 void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int statut, int retry_after,
 			   const char *hote);
 /* La pause demandée par la source vaut-elle à l'instant `now` pour cet hôte (nul : tout hôte) ? */

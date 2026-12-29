@@ -133,6 +133,53 @@ int mh_db_positions_bases_purger(mh_db *db, int32_t jours, uint64_t *n, char *er
 		       n, err, el);
 }
 
+int mh_db_ia_demandes_reglage(mh_db *db, int32_t *reglage, bool *illisible, char *err, size_t el)
+{
+	return cle(db, MH_IA_DEMANDES_CLE, mh_ia_demandes_reglage_lire, reglage, illisible, err, el);
+}
+
+/* Le texte part d'abord : une ligne qui garde ses chiffres ne garde rien d'autre. Une demande qui ne
+ * compte pas dans le mois (refusée, ou en échec avant d'être partie) part avec son texte. */
+int mh_db_ia_demandes_purger(mh_db *db, int32_t jours, uint64_t *textes, uint64_t *lignes, char *err, size_t el)
+{
+	if (!mh_ia_demandes_jours_valides(jours)) {
+		snprintf(err, el, "demandes à l'assistant IA : %d jours hors de %d à %d", (int)jours, MH_IA_DEMANDES_MIN_JOURS,
+			 MH_IA_DEMANDES_MAX_JOURS);
+		return -1;
+	}
+	char d[16], dl[16];
+	snprintf(d, sizeof d, "%" PRId32, jours);
+	snprintf(dl, sizeof dl, "%" PRId32, mh_ia_demandes_ligne_jours(jours));
+	const char *v[2] = {d, dl};
+	static const unsigned t[2] = {23, 23};
+	if (compter(mh_qt(db,
+			  "DELETE FROM ai_requests\n"
+			  " WHERE created_at < now() - make_interval(days => $2)\n"
+			  "    OR (created_at < now() - make_interval(days => $1) AND NOT " MH_IA_SQL_COMPTEE ")",
+			  2, v, nullptr, t),
+		    lignes, err, el) != 0)
+		return -1;
+	return compter(mh_qt(db,
+			     "UPDATE ai_requests SET question = '', answer = NULL, error = NULL, mountpoint = NULL,\n"
+			     "       created_by = NULL, context_sha256 = NULL\n"
+			     " WHERE created_at < now() - make_interval(days => $1)\n"
+			     "   AND (question <> '' OR answer IS NOT NULL OR error IS NOT NULL OR mountpoint IS NOT NULL\n"
+			     "        OR created_by IS NOT NULL OR context_sha256 IS NOT NULL)",
+			     1, v, nullptr, t),
+		       textes, err, el);
+}
+
+int mh_db_ia_demandes_abandonner(mh_db *db, uint64_t *n, char *err, size_t el)
+{
+	return compter(mh_q(db,
+			    "UPDATE ai_requests SET status = 'failed', cost_eur = NULL, cost_usd = NULL, finished_at = now(),\n"
+			    "       error = 'demande restée sans réponse plus de " MH_IA_EN_COURS_MAX
+			    " : abandonnée (le hub a été arrêté ou coupé pendant l''appel)'\n"
+			    " WHERE " MH_IA_SQL_ABANDONNEE,
+			    0, nullptr, nullptr),
+		       n, err, el);
+}
+
 int mh_db_traces_rovers(mh_db *db, int32_t *heures, mh_traces_origine *origine, bool *illisible, char *err, size_t el)
 {
 	*heures = 0;

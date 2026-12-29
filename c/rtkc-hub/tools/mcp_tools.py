@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Produit src/mcp_tools.h depuis crates/hub/src/bin/mcp.rs : la table des outils du serveur MCP
 (nom, description, chemin, paramètres de requête, champs du corps, schéma d'entrée en JSON),
-recopiée telle quelle, SAUF les outils de CORRIGES ci-dessous.
+recopiée telle quelle, SAUF les outils de CORRIGES et de RETIRES ci-dessous.
 
     python3 -I tools/mcp_tools.py ../../crates/hub/src/bin/mcp.rs > src/mcp_tools.h
     python3 -I tools/mcp_tools.py ../../crates/hub/src/bin/mcp.rs --check src/mcp_tools.h
@@ -25,6 +25,15 @@ tools/compare_mcp.py lit la même table pour vérifier que ces écarts-là, et e
   interrupteur (travail/vigie-publiques-manuel-liens, 17/12/2026). Contre le hub Rust, qui n'a pas
   /manuel, l'outil help du C répond donc 404, comme celui du Rust (vérifié par compare_mcp.py) ;
   contre le hub C, il rend le manuel, Aide publique éteinte ou allumée (tools/essai_manuel.py).
+
+Second écart voulu, RETIRES (27/12/2026, docs/hub-c/assistant-ia.md) : un outil de mcp.rs que le C
+n'annonce plus. La génération vérifie de la même façon que mcp.rs porte toujours l'entrée « rust ».
+
+- reports : sa route, GET /api/v1/reports, est réservée aux opérateurs ; le hub C la refuse (403) à
+  tout compte IA (liste fermée LECTURES_IA de src/garde.c), et rtkc-mcp ne porte qu'un jeton de
+  compte IA. L'outil était donc annoncé à l'IA mais toujours refusé. Le texte d'un rapport d'erreur
+  vient de l'extérieur (une Station, un rover, une application) : il n'est pas ouvert à une IA.
+  tools/essai_portee_ia.py vérifie que chaque outil annoncé est servi à un compte IA.
 """
 import json
 import re
@@ -120,22 +129,35 @@ CORRIGES = {
     },
 }
 
+RETIRES = {
+    'reports': {
+        'rust': {
+            'name': 'reports',
+            'description': "Rapports d'erreur reçus des stations, rovers et applications (regroupés par empreinte).",
+            'path': '/api/v1/reports', 'query': ['limit'],
+            'schema': {'type': 'object', 'properties': {'limit': {'type': 'integer'}}},
+        },
+    },
+}
+
 
 def corriger(tools, src_nom):
-    """Remplace les outils de CORRIGES, après avoir vérifié que mcp.rs n'a pas changé pour eux."""
+    """Remplace les outils de CORRIGES et ôte ceux de RETIRES, après avoir vérifié que mcp.rs n'a
+    pas changé pour eux."""
     vus = set()
     out = []
     for t in tools:
-        k = CORRIGES.get(t['name'])
+        k = CORRIGES.get(t['name']) or RETIRES.get(t['name'])
         if k is None:
             out.append(t)
             continue
         if t != k['rust']:
             sys.exit(f"{src_nom} : l'outil {t['name']} ne correspond plus à l'entrée « rust » de CORRIGES "
-                     f"(tools/mcp_tools.py) ; l'écart voulu est à revoir")
+                     f"ou de RETIRES (tools/mcp_tools.py) ; l'écart voulu est à revoir")
         vus.add(t['name'])
-        out.append(k['c'])
-    manque = set(CORRIGES) - vus
+        if 'c' in k:
+            out.append(k['c'])
+    manque = (set(CORRIGES) | set(RETIRES)) - vus
     if manque:
         sys.exit(f"{src_nom} : outil(s) {', '.join(sorted(manque))} absent(s) ; l'écart voulu est à revoir")
     return out
@@ -162,12 +184,15 @@ def main():
         sch = re.search(r'schema:\s*(.*?),\s*$', inner, re.S).group(1)
         t['schema'] = schema(sch, mp_body)
         tools.append(t)
+    lus = len(tools)
     tools = corriger(tools, sys.argv[1])
     c = lambda s: json.dumps(s, ensure_ascii=False)
     out = ['/* SPDX-License-Identifier: AGPL-3.0-or-later',
            ' * Copyright (C) 2024-2026 RTK Community */',
            '/* Produit par tools/mcp_tools.py depuis crates/hub/src/bin/mcp.rs : ne pas éditer.',
-           f' * Écart voulu (CORRIGES de tools/mcp_tools.py) : {", ".join(CORRIGES)} corrigés en C. */',
+           f' * Écart voulu (CORRIGES de tools/mcp_tools.py) : {", ".join(CORRIGES)} corrigés en C.',
+           f' * Écart voulu (RETIRES de tools/mcp_tools.py) : {", ".join(RETIRES)} retiré du C, sa route étant',
+           ' * refusée à un compte IA. */',
            'static const struct {', '\tconst char *name, *description, *path;', '\tconst char *query[4];',
            '\tconst char *body[8]; /* POST : arguments repris dans le corps, s\'ils sont présents */',
            '\tconst char *schema; /* JSON */', '} MCP_TOOLS[] = {']
@@ -182,7 +207,8 @@ def main():
         if open(sys.argv[3], encoding='utf-8').read() != text:
             sys.exit(f'{sys.argv[3]} ne suit plus {sys.argv[1]} : relancer tools/mcp_tools.py')
         print(f'mcp-tools-check : {len(tools)} outils, table à jour ({len(tools) - len(CORRIGES)} tirés de mcp.rs, '
-              f'{len(CORRIGES)} corrigés en C : {", ".join(CORRIGES)})')
+              f'{len(CORRIGES)} corrigés en C : {", ".join(CORRIGES)} ; {len(RETIRES)} des {lus} outils de mcp.rs '
+              f'retiré du C : {", ".join(RETIRES)})')
         return
     sys.stdout.write(text)
 

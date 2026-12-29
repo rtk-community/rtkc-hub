@@ -578,6 +578,7 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 	c->anthropic_api_url = var_or("ANTHROPIC_API_URL", "https://api.anthropic.com");
 	TRY(get_f64("AI_PRICE_IN_EUR_PER_MTOK", "3", &c->ai_price_in_eur_per_mtok, err, n));
 	TRY(get_f64("AI_PRICE_OUT_EUR_PER_MTOK", "15", &c->ai_price_out_eur_per_mtok, err, n));
+	c->ai_prix_poses = var("AI_PRICE_IN_EUR_PER_MTOK") && var("AI_PRICE_OUT_EUR_PER_MTOK");
 	c->smtp_url = sdup(var("SMTP_URL"));
 	c->smtp_from = sdup(var("SMTP_FROM"));
 	c->telegram_chat_id = sdup(var("TELEGRAM_CHAT_ID"));

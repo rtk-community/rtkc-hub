@@ -13,6 +13,9 @@
 typedef struct {
 	char *text, *model; /* alloués */
 	uint32_t in, out;
+	bool vide; /* le fournisseur a répondu sans aucun texte (mh_ai_lire_reponse) : `text` est nul */
+	bool inconnue; /* échec : la demande est partie, mais ce que le fournisseur en a fait n'est pas su
+			* (mh_ai_demander) ; il a pu la traiter et la facturer */
 } mh_ai_answer;
 
 /* Réponse de statut `status` et de corps `body` (octets reçus) : comme ai::ask après `send` —

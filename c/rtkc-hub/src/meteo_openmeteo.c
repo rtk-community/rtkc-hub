@@ -26,10 +26,12 @@
  *   - « hourly »  : {"time": [...], "surface_pressure": [...], ...} : on prend la dernière heure
  *     qui n'est pas dans le futur et qui porte au moins une grandeur lisible.
  *
- * Le module ne choisit RIEN de l'adresse : le gabarit d'adresse est un réglage de l'administrateur
- * (aucune adresse dans le code), qui y met les variables voulues (pression de surface d'abord,
- * puis température et humidité ; au plus 10 variables et 2 semaines par appel, au-delà l'offre
- * compte plusieurs appels). L'analyse est stricte :
+ * L'adresse déjà remplie est celle du serveur Open-Meteo INCLUS dans le hub (MH_METEO_LOCAL_URL) ;
+ * l'administrateur peut en mettre une autre (offre en ligne : pression de surface d'abord, puis
+ * température et humidité ; au plus 10 variables et 2 semaines par appel, au-delà l'offre
+ * compte plusieurs appels). Quand le serveur inclus n'atteint pas ses données, il répond 200 avec un
+ * texte (« Unexpected error while streaming data », vu sur la version 1.9.0) : ce n'est pas un objet
+ * JSON, la réponse est rejetée et compte comme une panne. L'analyse est stricte :
  *   - réponse qui n'est pas un objet JSON, doublon de clé, « error » vrai, date illisible ou dans
  *     le futur, grandeur de mauvais type, grandeur hors des bornes plausibles : REJETÉE en bloc,
  *     aucune valeur gardée ni corrigée ;
@@ -64,6 +66,25 @@ static int nombre(const json_t *o, const char *k, double *v)
 	return isfinite(*v) ? 1 : -1;
 }
 
+static const char *const OM_NOMS[] = {"surface_pressure", "temperature_2m", "relative_humidity_2m"};
+
+/* Unités annoncées par la source (« hourly_units », « current_units ») : hPa, °C, %. Une adresse réglée à la main
+ * peut en demander d'autres (temperature_unit=fahrenheit) : la valeur serait rangée fausse. Absentes : rien à dire. */
+static bool unites_ok(const json_t *u)
+{
+	static const char *const unites[] = {"hPa", "°C", "%"};
+	if (!u || json_is_null(u))
+		return true;
+	if (!json_is_object(u))
+		return false;
+	for (size_t k = 0; k < 3; k++) {
+		const json_t *x = json_object_get(u, OM_NOMS[k]);
+		if (x && (!json_is_string(x) || strcmp(json_string_value(x), unites[k]) != 0))
+			return false;
+	}
+	return true;
+}
+
 static mh_meteo_an analyser(const char *corps, size_t n, int64_t maintenant, mh_meteo_obs *obs, char *err, size_t el)
 {
 #define RET(code, m)                                                                                                   \
@@ -88,6 +109,8 @@ static mh_meteo_an analyser(const char *corps, size_t n, int64_t maintenant, mh_
 		/* {"error": true, "reason": "..."} : la raison n'est PAS reprise (elle peut citer l'adresse demandée, donc la clé) */
 		RET(MH_METEO_AN_REJETEE, "la source signale une erreur");
 	}
+	if (!unites_ok(json_object_get(j, "hourly_units")) || !unites_ok(json_object_get(j, "current_units")))
+		RET(MH_METEO_AN_REJETEE, "unités inattendues : hPa, °C et % exigés");
 	const json_t *cur = json_object_get(j, "current");
 	if (!cur || json_is_null(cur)) {
 		const json_t *hr = json_object_get(j, "hourly");
@@ -99,7 +122,6 @@ static mh_meteo_an analyser(const char *corps, size_t n, int64_t maintenant, mh_
 		double off0 = 0;
 		if (nombre(j, "utc_offset_seconds", &off0) < 0 || off0 < -86400 || off0 > 86400)
 			RET(MH_METEO_AN_REJETEE, "décalage horaire illisible");
-		static const char *const noms[] = {"surface_pressure", "temperature_2m", "relative_humidity_2m"};
 		for (size_t i = json_array_size(tt); i-- > 0 && !plat;) {
 			const json_t *ti = json_array_get(tt, i);
 			int64_t v = 0;
@@ -118,7 +140,7 @@ static mh_meteo_an analyser(const char *corps, size_t n, int64_t maintenant, mh_
 			json_t *c = json_object();
 			bool une = false;
 			for (size_t k = 0; k < 3; k++) {
-				const json_t *ar = json_object_get(hr, noms[k]);
+				const json_t *ar = json_object_get(hr, OM_NOMS[k]);
 				if (!ar || json_is_null(ar))
 					continue;
 				if (!json_is_array(ar) || json_array_size(ar) != json_array_size(tt)) {
@@ -132,7 +154,7 @@ static mh_meteo_an analyser(const char *corps, size_t n, int64_t maintenant, mh_
 					json_decref(c);
 					RET(MH_METEO_AN_REJETEE, "grandeur de mauvais type");
 				}
-				json_object_set(c, noms[k], (json_t *)x);
+				json_object_set(c, OM_NOMS[k], (json_t *)x);
 				une = true;
 			}
 			if (!une) {
@@ -314,7 +336,8 @@ const mh_meteo_module mh_meteo_mod_openmeteo = {
 	.aide_adresse = "https://<hôte>/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,"
 			"temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1 (exemple d'aide ; la forme de la "
 			"réponse est vérifiée, ces paramètres précis ne sont pas essayés ; hôte gratuit api.open-meteo.com, non commercial ; hôte payant "
-			"customer-api.open-meteo.com avec clé « apikey » ; aucune adresse n'est donnée par défaut)",
+			"customer-api.open-meteo.com avec clé « apikey » ; d'origine : le serveur inclus dans le hub, sans "
+			"adresse à donner)",
 	.limites_publiees = "offre gratuite publiée : 600 appels par minute, 5000 par heure, 10000 par jour (un appel de plus de "
 			    "10 variables ou de plus de 2 semaines en compte plusieurs) ; en-têtes X-RateLimit-* confirmés le "
 			    "16/12/2026. Nos valeurs par défaut restent bien plus basses.",

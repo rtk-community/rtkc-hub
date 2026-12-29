@@ -40,6 +40,31 @@ NODISCARD bool mh_ip_publique(const unsigned char *a, size_t len);
 NODISCARD int mh_http_post(const char *url, const char *const *hdrs, size_t nh, const char *body, size_t n,
 			   int timeout_s, size_t max_body, int *status, mh_buf *resp);
 
+/* Requête complète, pour les services dont l'adresse se règle dans le back-office (assistant IA). Le nom
+ * est résolu, `filtre` juge TOUTES ses adresses, et la connexion vise l'adresse contrôlée. Aucune
+ * redirection n'est suivie. */
+typedef struct {
+	const char *url;
+	bool get; /* GET sans corps, sinon POST JSON */
+	bool (*filtre)(const unsigned char *ip, size_t len, void *arg); /* 4 ou 16 octets ; nul : aucun contrôle */
+	void *arg;
+	const char *const *hdrs; /* paires nom, valeur */
+	size_t nh;
+	const char *body;
+	size_t n;
+	int timeout_s;
+	size_t max_body;
+} mh_http_demande;
+typedef enum {
+	MH_HTTP_REPONSE = 0,	  /* une réponse est arrivée : `status` */
+	MH_HTTP_PANNE = -1,	  /* adresse illisible, connexion ou TLS : rien de la demande n'est parti */
+	MH_HTTP_NOM_INCONNU = -2, /* le nom ne se résout pas */
+	MH_HTTP_IP_REFUSEE = -3,  /* `filtre` a refusé une des adresses : aucune connexion */
+	MH_HTTP_SANS_REPONSE = -4 /* partie, au moins en partie, mais aucune réponse entière : délai, coupure,
+				   * réponse trop grosse ou illisible. L'autre bout a pu la traiter. */
+} mh_http_issue;
+NODISCARD mh_http_issue mh_http_demander(const mh_http_demande *d, int *status, mh_buf *resp);
+
 /* alerts::dispatch : 0, ou -1 (message dans err). */
 NODISCARD int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el);
 

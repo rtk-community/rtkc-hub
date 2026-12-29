@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const faux = require('./vigie-bases-faux-hub.cjs');
 const attribution = require('./vigie-attribution-meteo.cjs');
+const { URL_HUB, locale, mention } = require('./vigie-meteo-inclus.cjs');
 
 const libres = process.argv.slice(2).filter((a, i, v) => !a.startsWith('--') && !(i > 0 && v[i - 1] === '--captures'));
 const iCap = process.argv.indexOf('--captures');
@@ -33,12 +34,13 @@ let n = 0;
 function ok(cond, quoi) { n++; assert.ok(cond, quoi); console.log('ok    ' + quoi); }
 function eq(obtenu, attendu, quoi) { n++; assert.deepStrictEqual(obtenu, attendu, quoi + ' : « ' + JSON.stringify(obtenu) + ' »'); console.log('ok    ' + quoi); }
 
-// ---- faux hub : l'état d'un hub neuf (tout éteint, aucune adresse), puis ce que l'essai y change.
+// ---- faux hub : l'état d'un hub neuf (tout éteint, adresse du serveur inclus déjà remplie), puis ce que l'essai y
+// change. `allume` : météo allumée avec le serveur inclus.
 function hubNeuf(o) {
   o = o || {};
   const h = {
     role: o.role || 'admin',
-    src: { enabled: false, active_modules: [], url: '', rate_per_min: 1, daily_quota: 24, grid_deg: 0.1, refresh_s: 3600, max_age_s: 10800, retention_days: 30, illisible: false },
+    src: { enabled: !!o.allume, active_modules: o.allume ? ['open-meteo'] : [], url: URL_HUB, rate_per_min: 1, daily_quota: 24, grid_deg: 0.1, refresh_s: 3600, max_age_s: 10800, retention_days: 30, illisible: false },
     etat: null,            // état forcé de la source : { state, … }
     appels: 0,
     essai: null,           // réponse forcée de l'essai : { status, json }
@@ -51,10 +53,11 @@ function hubNeuf(o) {
     ecritures: [], lectures: [], sorties: [],
     refuser: null,         // texte d'un refus forcé de toute écriture (400)
   };
-  const module = (id, nom) => ({ id, name: nom, license: 'x', kind: 'analyse', address_help: 'x', active: h.src.enabled && h.src.active_modules[0] === id,
+  const module = (id, nom) => ({ id, name: nom, license: 'x', kind: 'analyse', address_help: 'x', active: h.src.enabled && h.src.active_modules[0] === id, included_server: id === 'open-meteo' && locale(h.src.url),
     settings: { url: id === 'open-meteo' ? h.src.url : 'https://exemple.invalid/{lat}/{lon}', key_file: '', key_name: '', key_mode: 'none', key_field: '', key_prefix: '',
       rate_per_min: h.src.rate_per_min, daily_quota: h.src.daily_quota, local_run_check: false, max_run_age_s: 0 }, key_present: false, run_check_available: true });
-  const reglages = () => ({ enabled: h.src.enabled, active_modules: h.src.active_modules, max_active_modules: 1, grid_deg: h.src.grid_deg, min_grid_deg: 0.01, max_grid_deg: 1,
+  const inclus = () => locale(h.src.url) && h.src.active_modules[0] === 'open-meteo';
+  const reglages = () => ({ enabled: h.src.enabled, local: inclus(), consent_required: !inclus(), attribution: h.src.active_modules[0] === 'open-meteo' ? mention(h.src.url) : null, active_modules: h.src.active_modules, max_active_modules: 1, grid_deg: h.src.grid_deg, min_grid_deg: 0.01, max_grid_deg: 1,
     refresh_s: h.src.refresh_s, max_age_s: h.src.max_age_s, retention_days: h.src.retention_days, timeout_s: 10, quota_alert_pct: 80, setting_unreadable: h.src.illisible,
     modules: [module('open-meteo', 'Open-Meteo')].concat(h.autres.map((m) => module(m[0], m[1]))), defaults: { rate_per_min: 1, daily_quota: 24 },
     altitude_correction: { ecart_max_m: 300, methode: 'x', max_ceiling_m: 1000, unreadable: false } });
@@ -64,7 +67,7 @@ function hubNeuf(o) {
       daily_quota: h.src.daily_quota, quota_remaining: h.src.daily_quota - h.appels, quota_alert: false, quota_reset_in_s: 3600, last_data_age_s: null, consecutive_failures: 0,
       rejected_responses: 0, responses_without_data: 0, source_rejections: 0, last_http_status: 0, last_error: BRUT, next_call_in_s: 0, limit_until: 0, suspended: false, key_present: false },
     h.etat || {});
-    return { enabled: h.src.enabled, modules: [e].concat(h.autres.map((m) => ({ id: m[0], name: m[1], active: h.src.active_modules[0] === m[0], state: 'ok', last_error: m[1] + ' en service' }))),
+    return { enabled: h.src.enabled, local: inclus(), consent_required: !inclus(), modules: [e].concat(h.autres.map((m) => ({ id: m[0], name: m[1], active: h.src.active_modules[0] === m[0], state: 'ok', last_error: m[1] + ' en service' }))),
       stored_observations: 0, note: '', module: h.src.active_modules[0] || '' };
   };
   const refus = (texte) => ({ status: 400, json: { error: texte, code: 'bad_request' } });
@@ -91,10 +94,9 @@ function hubNeuf(o) {
     if (methode === 'PUT' && p === R.src) {
       if (corps.resume_module) { h.etat = null; return { json: reglages() }; }
       const m = (corps.modules || {})['open-meteo'] || {};
-      const url = m.url !== undefined ? m.url : h.src.url;
+      const url = (m.url !== undefined ? m.url : h.src.url) || URL_HUB; // vide : le serveur inclus, comme le vrai hub
       const actif = corps.enabled !== undefined ? corps.enabled : h.src.enabled;
       const modules = corps.active_modules || h.src.active_modules;
-      if (actif && modules[0] === 'open-meteo' && !url) return refus('adresse : à donner avant d\'allumer le module (aucune adresse par défaut)');
       Object.assign(h.src, { enabled: actif, active_modules: modules, url, illisible: false });
       for (const [k, c] of [['rate_per_min', m], ['daily_quota', m], ['grid_deg', corps], ['refresh_s', corps], ['max_age_s', corps], ['retention_days', corps]]) if (c[k] !== undefined) h.src[k] = c[k];
       return { json: reglages() };
@@ -168,14 +170,14 @@ function hubNeuf(o) {
     // ------------------------------------------------------------ 1. hub neuf : tout est éteint
     {
       const h = hubNeuf(), s = await ouvrir(h);
-      eq(await s.bloc.locator('#mt-etat').innerText(), 'Météo et ionosphère : coupé', 'hub neuf : le bandeau dit « Météo et ionosphère : coupé »');
+      eq(await s.bloc.locator('#mt-etat').innerText(), 'Météo et ionosphère : éteint', 'hub neuf : le bandeau dit « Météo et ionosphère : éteint »');
       eq(await s.bandeau.getAttribute('data-etat'), 'coupe', 'hub neuf : bandeau à l\'état coupé');
       const t = await s.texte();
-      for (const phrase of ['Éteint d’origine', 'Le hub ne contacte aucun service météo. Rien ne sort.', 'Ce que vous pouvez allumer aujourd’hui :',
+      for (const phrase of ['Éteint d’origine', 'Tout est éteint : le hub ne contacte aucun service météo.', 'Ce que vous pouvez allumer aujourd’hui :',
         'l’agitation de l’ionosphère mesurée par vos propres bases (ROTI) et l’indice Kp, affichés sur cette page', 'l’export des retards troposphériques (SINEX-TRO), à télécharger dans la fiche de chaque base',
         'la comparaison de ces retards avec une station du réseau EPN, à lire dans la fiche de chaque base',
         'un essai d’Open-Meteo sur un lieu public, avec la valeur reçue',
-        'Une base n’est interrogée que si son propriétaire a donné son accord.',
+        'Aucune position n’est envoyée.', 'chez Amazon, aux États-Unis', 'une bande de latitude d’environ 90 km ou plus',
         'Ce que le temps et l’ionosphère changent pour vos bases. Rien ne remplace vos mesures GNSS.']) {
         ok(t.includes(phrase), 'page éteinte : « ' + phrase + ' »');
       }
@@ -187,17 +189,17 @@ function hubNeuf(o) {
         ok(!t.includes(mot), 'page éteinte : « ' + mot + ' » n\'est promis nulle part');
       }
       // La météo du modèle se lit dans la fiche d'une base.
-      ok(jour.includes('la météo du modèle pour chaque base dont le propriétaire est d’accord, à lire dans la fiche de la base'), 'page éteinte : la météo du modèle est promise pour aujourd\'hui, dans la fiche, avec l\'accord');
+      ok(jour.includes('la météo du modèle pour chaque base qui a une position, à lire dans la fiche de la base') && !/accord/.test(t), 'page éteinte : la météo du modèle est promise pour chaque base, dans la fiche, sans accord à demander (serveur inclus)');
       // Les mesures ROTI se lisent dans cette page.
       ok(jour.includes('ROTI'), 'page éteinte : les mesures ROTI sont promises pour aujourd\'hui');
       // Le résultat de la comparaison EPN se lit dans la fiche d'une base.
       ok(jour.includes('EPN'), 'page éteinte : la comparaison avec l\'EPN est promise pour aujourd\'hui');
       ok(!/Ce que vous verriez en allumant/.test(t), 'page éteinte : plus de promesse générale « ce que vous verriez en allumant »');
       eq(await s.bandeau.locator('.interrupteur, [role=switch], button').evaluateAll((es) => es.map((e) => [e.id, e.getAttribute('role'), e.getAttribute('aria-checked'), e.getAttribute('data-on'), e.getAttribute('aria-label')])),
-        [['maitre', 'switch', 'false', 'false', 'Météo et ionosphère : coupé']], 'le bandeau n\'a qu\'un interrupteur, celui d\'ensemble, coupé, et aucun autre bouton');
+        [['maitre', 'switch', 'false', 'false', 'Météo et ionosphère : éteint']], 'le bandeau n\'a qu\'un interrupteur, celui d\'ensemble, coupé, et aucun autre bouton');
       const cles = await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-ms'), b.getAttribute('aria-checked'), b.getAttribute('data-on'), b.getAttribute('aria-label')]));
-      eq(cles, [[null, 'false', 'false', 'Météo et ionosphère : coupé'], ['source', 'false', 'false', 'Open-Meteo : coupé'], ['roti', 'false', 'false', 'Agitation mesurée par vos bases (ROTI) : coupé'], ['kp', 'false', 'false', 'Indice Kp de la NOAA : coupé'],
-        ['sinex-tro', 'false', 'false', 'Export SINEX-TRO : coupé'], ['epn', 'false', 'false', 'Comparaison avec l’EPN : coupé']], 'l\'interrupteur d\'ensemble puis cinq interrupteurs de détail, tous coupés, chacun avec son nom et son état en mots');
+      eq(cles, [[null, 'false', 'false', 'Météo et ionosphère : éteint'], ['source', 'false', 'false', 'Open-Meteo : éteint'], ['roti', 'false', 'false', 'Agitation mesurée par vos bases (ROTI) : éteint'], ['kp', 'false', 'false', 'Indice Kp de la NOAA : éteint'],
+        ['sinex-tro', 'false', 'false', 'Export SINEX-TRO : éteint'], ['epn', 'false', 'false', 'Comparaison avec l’EPN : éteint']], 'l\'interrupteur d\'ensemble puis cinq interrupteurs de détail, tous coupés, chacun avec son nom et son état en mots');
       eq(await s.bloc.locator('button[role=switch]').evaluateAll((bs) => bs.every((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; })), true,
         'à 1440 px, l\'interrupteur d\'ensemble et les cinq de détail sont visibles sans rien ouvrir (un geste pour allumer)');
       eq(h.ecritures, [], 'ouverture de la page : aucune écriture (ni PUT ni POST)');
@@ -219,7 +221,7 @@ function hubNeuf(o) {
       const eteint = await s.inter('sinex-tro').evaluate((e) => getComputedStyle(e).backgroundColor);
       await basculer(s, 'sinex-tro', 'true');
       eq(h.ecritures, [{ methode: 'PUT', chemin: R.tro, corps: { enabled: true } }], 'interrupteur SINEX-TRO : un seul PUT, sur son réglage');
-      eq(await s.bloc.locator('#mt-etat').innerText(), 'Météo et ionosphère : activé', 'une partie allumée : le bandeau dit « activé »');
+      eq(await s.bloc.locator('#mt-etat').innerText(), 'Météo et ionosphère : allumé', 'une partie allumée : le bandeau dit « allumé »');
       ok((await s.bandeau.innerText()).includes('1 partie sur 4'), 'bandeau : « 1 partie sur 4 »');
       const lireCouleurs = () => s.inter('sinex-tro').evaluate((e) => {
         const t = document.createElement('span'); t.style.background = 'var(--ok)'; e.parentNode.appendChild(t);
@@ -263,13 +265,40 @@ function hubNeuf(o) {
       eq(h.ecritures, [{ methode: 'PUT', chemin: R.epn, corps: { enabled: true, url: 'http://127.0.0.1:9/epn/{YYYY}/{DOY}/{SITE}.tro' } }], 'interrupteur EPN avec son adresse : un seul PUT');
       ok((await s.bandeau.innerText()).includes('3 parties sur 4'), 'bandeau : « 3 parties sur 4 »');
 
-      // Open-Meteo sans adresse : pas prêt.
+      // Open-Meteo avec le serveur inclus : une confirmation, sans adresse.
       h.ecritures.length = 0;
+      ok((await s.bloc.locator('[data-mt="open-meteo"]').innerText()).includes('Source : serveur météo inclus dans le hub'), 'Open-Meteo éteint : la source est le serveur inclus');
       await s.inter('source').click();
-      await s.bloc.locator('[data-partie="source"] .msg').waitFor();
-      ok((await s.bloc.locator('[data-partie="source"]').innerText()).includes('Open-Meteo n’est pas prêt : donnez d’abord son adresse (Avancé).'), 'Open-Meteo sans adresse : la page dit « pas prêt »');
-      eq(h.ecritures, [], 'Open-Meteo sans adresse : aucune écriture');
-      eq(await s.page.evaluate(() => document.activeElement && document.activeElement.id), 'mt-om-url', 'Open-Meteo sans adresse : le champ de l\'adresse prend le focus');
+      await confirmer(s, 'Allumer');
+      await s.bloc.locator('[data-partie="source"] .interrupteur[data-on="true"]').waitFor();
+      eq(h.ecritures.filter((e) => e.methode === 'PUT'), [{ methode: 'PUT', chemin: R.src, corps: { enabled: true, active_modules: ['open-meteo'] } }], 'Open-Meteo, serveur inclus : une confirmation, un PUT, pas d\'adresse');
+      await s.bloc.locator('details[data-mv="om-essai"] > summary').click();
+      await s.bloc.locator('[data-mt="open-meteo"]').getByRole('button', { name: 'Essayer', exact: true }).click();
+      await s.bloc.locator('[data-mt-essai="ok"]').waitFor();
+      await attribution.presente(s.bloc, 'essai avec le serveur inclus', null, true);
+      eq(await s.bloc.locator('[data-mt-appels]').count(), 0, 'serveur inclus : ni compteur d\'appels ni budget à surveiller');
+      eq(await s.bloc.locator('details[data-mv="open-meteo"]').evaluate((e) => e.open), true, 'Open-Meteo allumé depuis son panneau : le panneau reste ouvert');
+      await s.inter('source').click();
+      await s.bloc.locator('.dlg').waitFor();
+      const tl = await s.bloc.locator('.dlg').innerText();
+      ok(!/accord|pause/.test(tl), 'éteindre le serveur inclus : la fenêtre ne parle ni d\'accord ni de pause');
+      ok(tl.includes('toutes les 10 secondes') && tl.includes('docker compose --profile meteo-inclus restart open-meteo'), 'éteindre le serveur inclus : la fenêtre dit le contact qui reste et comment l\'arrêter');
+      await confirmer(s, 'Éteindre');
+      await s.bloc.locator('[data-partie="source"] .interrupteur[data-on="false"]').waitFor();
+      // Une autre adresse : le choix est dans « Avancé », et dit d'abord ce qu'il entraîne.
+      h.ecritures.length = 0;
+      await s.bloc.locator('details[data-mv="om-avance"] > summary').click();
+      eq(await s.bloc.locator('[data-mt-sort]').evaluate((e) => !!e.closest('[data-mv="om-avance"]')), false, 'serveur inclus : ce que voit l\'hébergeur des données n\'est pas caché dans « Avancé »');
+      eq(await s.bloc.locator('#mt-om-url, #mt-om-debit, #mt-om-quota').count(), 0, 'Avancé, serveur inclus : ni adresse, ni débit, ni quota');
+      eq(await s.bloc.locator('#mt-om-choix option').allInnerTexts(), ['Serveur du hub (d’origine)', 'Autre adresse, dont l’offre en ligne'], 'Avancé : deux choix de serveur');
+      await s.bloc.locator('#mt-om-choix').selectOption('autre');
+      const avant = (await s.bloc.locator('[data-mt-autre-avant]').innerText()).replace(/\s+/g, ' ');
+      ok(avant.includes('une position arrondie') && avant.includes('l’accord de chaque propriétaire est alors exigé') && avant.includes('usage non commercial') && avant.includes('politique de confidentialité'),
+        'autre adresse : avant toute validation, la page dit la position envoyée, l\'accord exigé et l\'usage non commercial');
+      eq(await s.page.evaluate(() => document.activeElement && document.activeElement.id), 'mt-om-choix', 'autre adresse : le focus reste sur le choix');
+      await s.bloc.locator('.save').getByRole('button', { name: 'Enregistrer' }).click();
+      eq(h.ecritures, [], 'autre adresse sans adresse : « Enregistrer » n\'envoie rien');
+      ok((await s.bloc.locator('.fd:has(#mt-om-url) .hint').innerText()).includes('Adresse complète (http ou https), avec {lat} et {lon}.'), 'autre adresse vide : la page dit ce qui est attendu');
       await s.bloc.locator('#mt-om-url').fill(OM_URL);
       await s.inter('source').click();
       const dlg = s.bloc.locator('.dlg');
@@ -284,13 +313,26 @@ function hubNeuf(o) {
         'interrupteur Open-Meteo confirmé : un seul PUT (allumé, module open-meteo, adresse)');
       ok((await s.bandeau.innerText()).includes('4 parties sur 4'), 'bandeau : « 4 parties sur 4 »');
       eq(await s.bandeau.locator('a[data-mt-vers]').evaluateAll((as) => as.map((a) => a.textContent.trim())),
-        ['Open-Meteo : activé', 'Ionosphère : activé', 'Export SINEX-TRO : activé', 'Comparaison avec l’EPN : activé'], 'bandeau : une ligne par partie, avec son état');
+        ['Open-Meteo : allumé', 'Ionosphère : allumé', 'Export SINEX-TRO : allumé', 'Comparaison avec l’EPN : allumé'], 'bandeau : une ligne par partie, avec son état');
       ok((await s.texte()).includes('Source : Open-Meteo en ligne — gratuit, réservé à l’usage non commercial'), 'Open-Meteo allumé : la source et sa condition d\'usage sont dites');
+      ok(await s.bloc.locator('[data-mt-conclusion]').count() === 0, 'offre en ligne : pas de conclusion « serveur du hub » dans le bandeau');
       ok((await s.texte()).includes('Budget : 24 appels par jour au plus, 1 par minute au plus.'), 'Open-Meteo allumé : le budget d\'appels est dit');
-      eq(await s.bloc.locator('[data-mt-appels]').innerText(), '0 / 24', 'Open-Meteo allumé : compteur d\'appels du jour');
+      eq(await s.bloc.locator('[data-mt-appels]').innerText(), h.appels + ' / 24', 'Open-Meteo allumé : compteur d\'appels du jour');
       await attribution.absente(s.bloc, 'Open-Meteo allumé, aucune valeur encore');
       eq(h.sorties, [], 'tout allumé : aucune requête ne sort du hub');
       eq((h.requetes || []).filter((r) => /rovers/.test(r)), [], 'tout allumé : aucune requête ne contient « rovers »');
+
+      // Retour au serveur du hub : un choix, « Enregistrer ». Puis de nouveau l'offre en ligne pour la suite.
+      h.ecritures.length = 0;
+      await s.bloc.locator('#mt-om-choix').selectOption('hub');
+      eq(await s.bloc.locator('#mt-om-url').count(), 0, 'serveur du hub choisi : le champ d\'adresse disparaît');
+      await s.bloc.locator('.save').getByRole('button', { name: 'Enregistrer' }).click();
+      await s.bloc.locator('[data-mt-source]').filter({ hasText: 'serveur météo inclus dans le hub' }).waitFor();
+      eq(h.ecritures.filter((e) => e.methode === 'PUT'), [{ methode: 'PUT', chemin: R.src, corps: { modules: { 'open-meteo': { url: '' } } } }], 'retour au serveur du hub : un PUT, adresse vide ; le hub remet la sienne');
+      eq(h.src.url, URL_HUB, 'retour au serveur du hub : c\'est bien lui');
+      h.src.url = OM_URL;
+      await s.page.evaluate(() => window.Vigie.rafraichir());
+      await s.bloc.locator('[data-mt-appels]').waitFor();
 
       // Éteindre : confirmation pour ce qui efface des données, annulation sans écriture.
       h.ecritures.length = 0;
@@ -376,7 +418,7 @@ function hubNeuf(o) {
       const h = hubNeuf({ role }), s = await ouvrir(h);
       eq(await s.bloc.locator('[role=switch]').count(), 0, role + ' : aucun interrupteur actionnable');
       eq(await s.bloc.locator('.interrupteur[role=img]').evaluateAll((es) => es.map((e) => e.getAttribute('aria-label'))),
-        ['Météo et ionosphère : coupé', 'Open-Meteo : coupé', 'Agitation mesurée par vos bases (ROTI) : coupé', 'Indice Kp de la NOAA : coupé', 'Export SINEX-TRO : coupé', 'Comparaison avec l’EPN : coupé'], role + ' : l\'interrupteur d\'ensemble et les cinq de détail sont des images qui disent l\'état');
+        ['Météo et ionosphère : éteint', 'Open-Meteo : éteint', 'Agitation mesurée par vos bases (ROTI) : éteint', 'Indice Kp de la NOAA : éteint', 'Export SINEX-TRO : éteint', 'Comparaison avec l’EPN : éteint'], role + ' : l\'interrupteur d\'ensemble et les cinq de détail sont des images qui disent l\'état');
       eq(await s.bloc.locator('.save').count(), 0, role + ' : pas de barre « Enregistrer »');
       eq(await s.bloc.locator('main input:not([disabled]), main select:not([disabled])').count(), 0, role + ' : aucun champ modifiable');
       ok((await s.texte()).includes('Seul un administrateur peut changer ces réglages.'), role + ' : la page dit qui peut changer');
@@ -446,7 +488,7 @@ function hubNeuf(o) {
       if (actif) {
         eq(await s.bloc.locator('[data-partie="source"] [role=switch]').count(), 0, quoi + ' : pas d\'interrupteur actionnable (la page ne change pas ce réglage)');
         ok((await s.texte()).includes('Ce hub est réglé à la main sur une autre source. Cette page ne la montre pas et ne la change pas.'), quoi + ' : la page le dit, sans la nommer');
-        ok((await s.bandeau.innerText()).includes('Autre source météo : activé'), quoi + ' : le bandeau compte la partie comme allumée');
+        ok((await s.bandeau.innerText()).includes('Autre source météo : allumé'), quoi + ' : le bandeau compte la partie comme allumée');
         eq(await s.bloc.locator('#mt-om-url').count(), 0, quoi + ' : pas de champ d\'adresse');
       }
       eq(h.ecritures, [], quoi + ' : aucune écriture');
@@ -503,14 +545,14 @@ function hubNeuf(o) {
       eq(await s.bloc.locator('[data-mt-essai]').getAttribute('data-mt-essai'), 'sansAccord', 'essai refusé (409), message écrit autrement : toujours la phrase de l\'accord');
       ok(!(await s.texte()).includes('autre formulation'), 'essai refusé : le texte du refus du hub n\'est pas montré tel quel');
       // Source éteinte entre-temps (par une autre personne) : le hub refuse aussi par 409. La page relit le
-      // hub, montre « coupé » et ne parle pas d'accord.
+      // hub, montre « éteint » et ne parle pas d'accord.
       h.src.enabled = false;
       h.essai = { status: 409, json: { error: 'essai refusé : allumez les sources météo et choisissez ce module, avec son adresse', code: 'conflict' } };
       await source.getByRole('button', { name: 'Essayer', exact: true }).click();
       await s.bloc.locator('[data-partie="source"] .interrupteur[data-on="false"]').waitFor();
       eq(await s.bloc.locator('[data-mt-essai]').count(), 0, 'essai refusé parce que la source a été éteinte ailleurs : pas de résultat d\'essai affiché');
       ok(!(await s.texte()).includes('base sans accord'), 'source éteinte ailleurs : la page ne parle pas d\'accord');
-      ok((await s.bloc.locator('[data-mt="open-meteo"] [data-mt-resume]').innerText()).includes('coupé'), 'source éteinte ailleurs : le panneau dit « coupé »');
+      ok((await s.bloc.locator('[data-mt="open-meteo"] [data-mt-resume]').innerText()).includes('éteint'), 'source éteinte ailleurs : le panneau dit « éteint »');
       eq(h.sorties, [], 'essai : aucune requête ne sort du hub (les deux liens de la mention ne sont pas suivis)');
       await s.fermer();
     }
@@ -638,7 +680,7 @@ function hubNeuf(o) {
       const h = hubNeuf(), s = await ouvrir(h, { langue: 'en' });
       eq(await s.bloc.locator('#mt-etat').innerText(), 'Weather and ionosphere: off', 'anglais : « Weather and ionosphere: off »');
       const t = await s.texte();
-      ok(t.includes('What weather and the ionosphere change for your bases. Nothing replaces your GNSS measurements.') && t.includes('The hub contacts no weather service. Nothing goes out.'), 'anglais : phrase de tête et page éteinte');
+      ok(t.includes('What weather and the ionosphere change for your bases. Nothing replaces your GNSS measurements.') && t.includes('Everything is off: the hub contacts no weather service.') && t.includes('No position is sent.') && t.includes('at Amazon, in the United States'), 'anglais : phrase de tête et page éteinte');
       eq(await s.inter('kp').getAttribute('aria-label'), 'NOAA Kp index: off', 'anglais : nom et état de l\'interrupteur');
       ok(!/[A-ZÀ-Ý]{2,}\s+[A-ZÀ-Ý]{4,}/.test(t.replace(/SINEX-TRO|EPN|ROTI|NOAA SWPC|UTC|CC BY|GNSS|RTKC|NTRIP|VBS/g, '')), 'aucun libellé tout en majuscules');
       await s.fermer();
@@ -683,6 +725,49 @@ function hubNeuf(o) {
         Object.assign(h.iono, { enabled: true, kp_enabled: true, kp_url: 'http://127.0.0.1:9/kp.json' });
         Object.assign(h.tro, { enabled: true });
         Object.assign(h.epn, { enabled: true, url: 'http://127.0.0.1:9/epn/{YYYY}/{DOY}/{SITE}.tro' });
+        // Hub neuf, éteint, en anglais ; puis météo allumée avec le serveur inclus, son panneau ouvert, puis en panne.
+        const sn = await ouvrir(hubNeuf(), { largeur, hauteur: largeur === 390 ? 844 : 900, dpr: 2, langue: 'en' });
+        await photo(sn, path.join(CAPTURES, 'meteo-eteinte-' + largeur + '-anglais.png'));
+        await sn.fermer();
+        const h0 = hubNeuf({ allume: true });
+        h0.etat = { state: 'ok', last_data_age_s: 780, last_http_status: 200 };
+        for (const [nom, langue] of [['', 'fr'], ['-anglais', 'en']]) {
+          const s0 = await ouvrir(h0, { largeur, hauteur: largeur === 390 ? 844 : 900, dpr: 2, langue });
+          await photo(s0, path.join(CAPTURES, 'meteo-incluse-' + largeur + nom + '.png'));
+          if (!nom) {
+            await s0.page.setViewportSize({ width: largeur, height: 900 });
+            await s0.bloc.locator('details[data-mv="open-meteo"] > summary').click();
+            await s0.bloc.locator('details[data-mv="om-avance"] > summary').click();
+            await photo(s0, path.join(CAPTURES, 'meteo-incluse-avance-' + largeur + '.png'));
+            await s0.bloc.locator('#mt-om-choix').selectOption('autre');
+            await photo(s0, path.join(CAPTURES, 'meteo-autre-adresse-' + largeur + '.png'));
+          }
+          await s0.fermer();
+        }
+        h0.etat = { state: 'panne', last_http_status: 200, next_call_in_s: 60, last_data_age_s: 9000 };
+        // Serveur inclus, en clair : un essai avec sa mention, puis la fenêtre d'arrêt.
+        const hc = hubNeuf({ allume: true });
+        hc.etat = { state: 'ok', last_data_age_s: 780, last_http_status: 200 };
+        const sc = await ouvrir(hc, { largeur, hauteur: largeur === 390 ? 844 : 900, dpr: 2, theme: 'light' });
+        await sc.bloc.locator('details[data-mv="open-meteo"] > summary').click();
+        await sc.bloc.locator('details[data-mv="om-essai"] > summary').click();
+        await sc.bloc.locator('[data-mt="open-meteo"]').getByRole('button', { name: 'Essayer', exact: true }).click();
+        await sc.bloc.locator('[data-mt-essai="ok"]').waitFor();
+        await photo(sc, path.join(CAPTURES, 'meteo-incluse-' + largeur + '-clair.png'));
+        await sc.page.setViewportSize({ width: largeur, height: largeur === 390 ? 844 : 900 });
+        await sc.inter('source').click();
+        await sc.bloc.locator('.dlg').waitFor();
+        await sc.page.waitForTimeout(500);
+        await sc.page.screenshot({ path: path.join(CAPTURES, 'meteo-incluse-eteindre-' + largeur + '-clair.png') });
+        await confirmer(sc, 'Éteindre');
+        await sc.bloc.locator('[data-partie="source"] .interrupteur[data-on="false"]').waitFor();
+        await sc.inter('source').click();
+        await sc.bloc.locator('.dlg').waitFor();
+        await sc.page.screenshot({ path: path.join(CAPTURES, 'meteo-incluse-allumer-' + largeur + '-clair.png') });
+        await sc.fermer();
+        const s1 = await ouvrir(h0, { largeur, hauteur: largeur === 390 ? 844 : 900, dpr: 2 });
+        await photo(s1, path.join(CAPTURES, 'meteo-incluse-sans-internet-' + largeur + '.png'));
+        await s1.fermer();
         s = await ouvrir(h, { largeur, hauteur: largeur === 390 ? 844 : 900, dpr: 2 });
         await s.bloc.locator('[data-mt="open-meteo"]').getByRole('button', { name: 'Essayer', exact: true }).click();
         await s.bloc.locator('[data-mt-essai="ok"]').waitFor();
@@ -702,9 +787,11 @@ function hubNeuf(o) {
         await s.page.screenshot({ path: path.join(CAPTURES, 'meteo-rallumer-roti-' + largeur + '.png') });
         await s.fermer();
       }
-      const h = hubNeuf(), s = await ouvrir(h, { theme: 'light', dpr: 2 });
-      await photo(s, path.join(CAPTURES, 'meteo-eteinte-1440-clair.png'));
-      await s.fermer();
+      for (const largeur of [1440, 390]) {
+        const h = hubNeuf(), s = await ouvrir(h, { largeur, hauteur: largeur === 390 ? 844 : 900, theme: 'light', dpr: 2 });
+        await photo(s, path.join(CAPTURES, 'meteo-eteinte-' + largeur + '-clair.png'));
+        await s.fermer();
+      }
       console.log('captures écrites dans ' + CAPTURES);
     }
 
