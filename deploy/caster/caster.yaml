@@ -116,6 +116,14 @@ hub_addresses:
 # adresse dans Vigie (Rovers › Modération, « Blocages et quotas »). 0 : sans limite.
 max_clients_per_address: 1000
 
+# Le nombre de places VBS est limité. Pour une adresse si le point de montage VBS est public, sinon pour un
+# compte : rovers servis en même temps, et tuiles nouvelles d'un coup, puis une toutes les vbs_new_tile_delay
+# secondes. Au-delà, un nouveau rover reçoit la base la plus proche, et un rover déjà servi garde sa tuile. À
+# relever si beaucoup de rovers partagent une adresse. 0 : sans limite.
+vbs_connections_per_client: 16
+vbs_new_tiles_per_client: 12
+vbs_new_tile_delay: 10
+
 # Cinq mots de passe faux en une minute (ban_failures) n'écartent que le compte en cause, depuis cette
 # adresse : ses voisins restent servis. L'adresse entière n'est bannie qu'au nombre ci-dessous.
 ban_address_failures: 200

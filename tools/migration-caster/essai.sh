@@ -32,7 +32,8 @@ cmp "$travail/essais/src/main.c" "$travail/refus/src/main.c"
     grep -q ' : near_respect_rights — active$' "$travail/livree"
     grep -q ' : max_clients_per_address — active$' "$travail/livree"
     grep -q ' : ban_address_failures — active$' "$travail/livree"
-    for cle in connections_memory_max http_request_max_size dead_peer_timeout session_takeover start_without_bad_lines log_private; do
+    for cle in connections_memory_max http_request_max_size dead_peer_timeout session_takeover start_without_bad_lines log_private \
+        vbs_connections_per_client vbs_new_tiles_per_client vbs_new_tile_delay; do
         grep -q " : $cle — active\$" "$travail/livree"
     done
     python3 -I tests/reprise.py build/test/caster-reprise build/test/caster
