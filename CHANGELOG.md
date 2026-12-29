@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Contrôle qualité. Changer la référence ou le banc seul conserve le flux et son archive. Si la connexion d’une base distante change, le suivi reprend sur la nouvelle source avec la bonne référence.
+
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 
