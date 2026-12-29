@@ -663,6 +663,12 @@ services:
       - ./backups:/backups
       - ./deploy/backup.sh:/usr/local/bin/hub-backup:ro
     entrypoint: ["/bin/sh", "/usr/local/bin/hub-backup"]
+    # Copie en échec, ou absente depuis plus de 26 h : « unhealthy », donc alerte host:container:backup.
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/usr/local/bin/hub-backup", "sante"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
     depends_on:
       db: { condition: service_healthy }
     restart: unless-stopped

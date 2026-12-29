@@ -253,8 +253,8 @@ static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 		const json_t *c = json_array_get(cs, i);
 		const json_t *nm = json_is_string(at(c, "service")) ? at(c, "service") : at(c, "name");
 		const json_t *st = at(c, "state"), *hl = at(c, "health"), *ss = at(c, "status");
-		bool bad = !(json_is_string(st) && json_string_length(st) == 7 && !strcmp(json_string_value(st), "running")) ||
-			   (json_is_string(hl) && json_string_length(hl) == 9 && !strcmp(json_string_value(hl), "unhealthy"));
+		bool arrete = !(json_is_string(st) && json_string_length(st) == 7 && !strcmp(json_string_value(st), "running"));
+		bool bad = arrete || (json_is_string(hl) && json_string_length(hl) == 9 && !strcmp(json_string_value(hl), "unhealthy"));
 		mh_buf k, msg;
 		mh_buf_init(&k, 0);
 		mh_buf_init(&msg, 0);
@@ -271,6 +271,16 @@ static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 			mh_buf_put(&msg, json_string_value(ss), json_string_length(ss));
 		else
 			mh_buf_puts(&msg, "arrêté");
+		/* Propre au hub C : sonde de la copie de nuit (deploy/backup.sh, « sante »). */
+		if (bad && !arrete && !mh_buf_failed(&k) && k.len == strlen("host:container:backup") &&
+		    !memcmp(k.data, "host:container:backup", k.len)) {
+			mh_buf_reset(&msg);
+			mh_buf_puts(&msg, "sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans"
+					  " « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base,"
+					  " ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie"
+					  " réussie ; pour la faire tout de suite : docker compose exec backup sh"
+					  " /usr/local/bin/hub-backup maintenant");
+		}
 		/* texte lié par sqlx : un octet nul fait échouer la requête (erreur ignorée) */
 		if (!mh_buf_failed(&k) && !mh_buf_failed(&msg) && strlen(k.data) == k.len && strlen(msg.data) == msg.len)
 			alert_set(db, bad, k.data, "critical", msg.data);

@@ -62,7 +62,7 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     last.data.uptime_s=neuf?1500:(grand?131:47)*86400;
     last.data.containers=services.map(([service,cpu_pct,mo])=>{
       const arret=panne&&service==='vbsd';
-      return {service,name:'hub-'+service+'-1',state:arret?'exited':'running',health:arret?'unhealthy':'healthy',
+      return {service,name:'hub-'+service+'-1',state:arret?'exited':'running',health:arret||panne&&service==='backup'?'unhealthy':'healthy',
         cpu_pct,mem_bytes:mo*1e6,restarts:arret?5:0,started_at:date(last.data.uptime_s)};
     });
     last.data.disks=[{total_bytes:grand?960e9:251e9,free_bytes:(grand?960e9:251e9)*(100-disk_used_pct)/100}];
@@ -165,6 +165,10 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     assert.doesNotMatch(texte,/autre disque|Another disk/);
   }
   if (etat==='probleme') {
+    assert.match(texte,/La copie de nuit a échoué, ou manque depuis plus de 26 heures|The night copy failed, or has been missing for more than 26 hours/);
+    const copie=main.locator('.cst li').filter({hasText:/La copie de nuit a échoué|The night copy failed/});
+    const commandes=await copie.locator('code.cmd').allTextContents();
+    assert.deepEqual(commandes,['docker compose logs --tail 50 backup','docker compose exec backup sh /usr/local/bin/hub-backup maintenant']);
     const constat=main.locator('.cst li').filter({hasText:/Le disque est rempli|The disk is/});
     assert.equal(await constat.getByRole('button',{name:/Nettoyer…|Clean up…/}).count(),1);
   }

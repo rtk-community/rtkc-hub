@@ -29,6 +29,7 @@ const mh_msg_gabarit mh_msg_gabarits[] = {
 	{"qc.doublon", "observations identiques à {0} ({1}/{2} C/N0 égaux) : même récepteur derrière deux mountpoints ? Vérifier le port série de chacun (de préférence /dev/serial/by-id)"},
 	{"frontal.autosigne", "certificat provisoire autosigné encore servi : Let's Encrypt n'a rien délivré (nom DNS vers ce serveur ? port 80 joignable ? journal du service certbot)"},
 	{"ppp.ecart_repere", "position PPP à {0} m (horizontal) / {1} m (vertical) de la référence ; la référence semble exprimée en {2} : vérifier le repère déclaré de la base"},
+	{"hub.copie_nuit", "sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base, ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie réussie ; pour la faire tout de suite : docker compose exec backup sh /usr/local/bin/hub-backup maintenant"},
 	{"surv.incertain_reseau_contraire", "ne peut pas juger : écart réseau {0} m (horizontal) / {1} m (vertical) sous le seuil, alors que le contrôle du réseau dit que l'antenne a bougé"},
 	{"surv.incertain_reseau_partage", "ne peut pas juger : écart réseau {0} m (horizontal) / {1} m (vertical) au-delà du seuil, mais le contrôle du réseau ne dit pas que l'antenne a bougé"},
 	{"surv.incertain_partage", "ne peut pas juger : écart {0*} {1} m (horizontal) / {2} m (vertical) au-delà du seuil, mais pour {3} % des solutions seulement (il en faut {4} %)"},

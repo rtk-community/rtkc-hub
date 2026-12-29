@@ -341,6 +341,8 @@ int main(void)
 	essai(cat, "Nouveau compte administrateur n° 7, créé par le compte n° 1. Cause probable : une action d'un administrateur. Que faire : si personne ne l'a faite, traitez-la comme une intrusion : changez les mots de passe administrateur (hubctl reset-password), annulez ce qui n'est pas de vous (versions et déploiements, pairs, comptes) et lisez docs/securite/audit-exterieur-2026-11.md § 5.4.",
 	      "securite.evenement", "[{\"msg_code\":\"securite.admin_cree\",\"params\":[\"7\",\"1\"]}]");
 	essai(cat, "état → quarantine (surveillance automatique)", "base.etat_auto", "[\"quarantine\"]");
+	essai(cat, "sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base, ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie réussie ; pour la faire tout de suite : docker compose exec backup sh /usr/local/bin/hub-backup maintenant",
+	      "hub.copie_nuit", "[]");
 	essai(cat, "score santé 41", "qc.score", "[\"41\"]");
 	/* Textes sans gabarit : pas de code. */
 	essai(cat, "", nullptr, nullptr);

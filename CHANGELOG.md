@@ -16,6 +16,7 @@
 - Sonde de service. La cadence observée sert à détecter une interruption. Un âge inconnu ou une seule époque ne suffisent plus à dégrader le service. Les mesures MSM et les identifiants RTCM sont contrôlés, sans signaler le passage normal d’une base à une autre.
 - Collecte. Le relevé des sessions d’un réseau très chargé n’est plus refusé et demande moins de calcul.
 - Comptes et droits. Chaque onglet montre seulement son contenu : Personnes, Rôles et droits, Comptes IA, Appareils connectés. La double vérification, facultative, n’est plus signalée en orange.
+- Copie de nuit de la base. Si elle échoue, ou s’il n’y en a aucune depuis plus de 26 heures, le Hub lève une alerte critique et la page Serveur le dit. Une copie bloquée est abandonnée après 6 heures, pour laisser passer les suivantes. La cause corrigée, `docker compose exec backup sh /usr/local/bin/hub-backup maintenant` fait une copie tout de suite et ferme l’alerte.
 - Contributions. Les propositions de code extérieures sont ouvertes, en brouillon. `CONTRIBUTING.md` et le modèle de demande de fusion donnent les règles.
 - GNSS. Le relais espace les éphémérides par satellite. Le RINEX indique le pas observé et les pertes de verrouillage. Les reçus RINEX et PPK signalent les changements de référence.
 - Bases. Sur grand écran, la base choisie apparaît sous les filtres à gauche de la carte.

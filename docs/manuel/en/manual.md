@@ -1749,7 +1749,9 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 ./deploy/restore.sh backups/<file>.sql.gz
 ```
 
-- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update.
+- **Backups**: every day at 02:30 in `backups/` (14 days), and before each update. A nightly copy
+  that fails, or is missing for more than 26 h, raises a critical alert. To make one right away:
+  `docker compose exec backup sh /usr/local/bin/hub-backup maintenant`.
   Copy `backups/`, `.env` and `.env.ssr` (if present) off the Pi.
 - **PostgreSQL 19** (since 28/11/2026): an installation that ran PostgreSQL 17 is moved once, by
   hand, to PostgreSQL 19 with `./deploy/postgres/monter-postgresql.sh`, with a rollback option

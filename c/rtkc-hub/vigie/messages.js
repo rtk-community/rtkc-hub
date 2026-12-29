@@ -18,6 +18,7 @@
     "base.etat_auto": ["état → {0} (surveillance automatique)", "state → {0} (automatic monitoring)"],
     "base.sans_source": ["aucune source connectée", "no source connected"],
     "caster.injoignable": ["caster injoignable : {0}", "caster unreachable: {0}"],
+    "hub.copie_nuit": ["sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base, ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie réussie ; pour la faire tout de suite : docker compose exec backup sh /usr/local/bin/hub-backup maintenant", "the nightly backup failed, or there has been no copy for more than 26 h: the cause is in “docker compose logs backup” (disk full, database locked, database password, or machine switched off at copy time). The alert closes at the next successful copy; to make one now: docker compose exec backup sh /usr/local/bin/hub-backup maintenant"],
     "hub.machine_muette": ["la machine ne donne plus de nouvelles depuis plus de 10 min", "no news from the machine for more than 10 min"],
     "hub.qc_arrete": ["le service QC n'écrit plus de résultats depuis 5 min", "the QC service has written no results for 5 min"],
     "hub.relais_muets": ["relais sans compte rendu depuis 5 min : {0,}", "relays without a report for 5 min: {0,}"],

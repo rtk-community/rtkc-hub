@@ -1,8 +1,24 @@
 #!/bin/sh
 # Sauvegarde quotidienne de PostgreSQL (lancée dans le conteneur « backup »).
 # Heure : BACKUP_AT (HH:MM, défaut 02:30) ; conservation : BACKUP_KEEP_DAYS (défaut 14).
+# « hub-backup sante » : sonde du conteneur (docker-compose.yml). En erreur si la dernière copie a
+# échoué, si /backups ne s'écrit plus, ou si la dernière copie de la nuit a plus de 26 h. L'agent de
+# la machine le voit et le hub lève l'alerte « host:container:backup ».
+# « hub-backup maintenant » : une copie tout de suite, sans attendre la nuit ; réussie, elle referme
+# l'alerte (docker compose exec backup sh /usr/local/bin/hub-backup maintenant).
 set -eu
 umask 077
+DEPART=/tmp/rtkc-backup-depart # 26 h laissées à la copie qui suit un démarrage normal
+ECHEC=/backups/.copie-en-echec # gardé avec les copies : une mise à jour recrée le conteneur et vide /tmp
+# Copies de la nuit seulement : ni hub-avant-… (mise à jour, restauration), ni hub-…-chiffree.sql.gz.
+NUIT='hub-[0-9]???????-????.sql.gz'
+if [ "${1:-}" = sante ]; then
+  [ -w /backups ] || { echo "/backups non inscriptible"; exit 1; }
+  [ ! -e "$ECHEC" ] || { echo "dernière copie en échec"; exit 1; }
+  recente=$(find /backups "$DEPART" -maxdepth 1 \( -name "$NUIT" -o -path "$DEPART" \) -mmin -1560 2>/dev/null) || true
+  [ -n "$recente" ] || { echo "aucune copie depuis plus de 26 h"; exit 1; }
+  exit 0
+fi
 AT="${BACKUP_AT:-02:30}"
 KEEP="${BACKUP_KEEP_DAYS:-14}"
 mkdir -p /backups
@@ -15,14 +31,7 @@ rm -f "$probe"
 # quand l'ordonnanceur du disque sait le faire (ionice est sans effet sinon).
 DOUX="nice -n 19"
 command -v ionice >/dev/null 2>&1 && DOUX="ionice -c 3 $DOUX"
-echo "sauvegarde quotidienne à $AT, conservation $KEEP jours"
-while true; do
-  now=$(date +%s)
-  # Le passage à l'heure d'été peut supprimer le prochain créneau.
-  if ! next=$(date -d "today $AT" +%s 2>/dev/null) || [ "$next" -le "$now" ]; then
-    next=$(date -d "tomorrow $AT" +%s 2>/dev/null) || next=$((now + 86400))
-  fi
-  sleep $((next - now))
+copie() {
   f="/backups/hub-$(date +%Y%m%d-%H%M).sql.gz"
   compressed=$(mktemp /backups/.hub-compressed.XXXXXX)
   # pg_dump compresse lui-même au fil de l'eau (-Z) et écrit le fichier d'un seul jet, en priorité
@@ -32,19 +41,48 @@ while true; do
   # Pas de tube : l'échec de pg_dump n'est pas masqué (sh sans pipefail : une copie vide ou
   # tronquée passait pour valide, puis partait chiffrée). Une copie complète se termine par la
   # ligne « PostgreSQL database dump complete ».
-  if $DOUX pg_dump -h db -U hub -d hub --no-owner -Z 6 -f "$compressed" \
+  # 6 h au plus : une copie bloquée (verrou, réseau) ne retient pas les suivantes.
+  if $DOUX timeout 6h pg_dump -h db -U hub -d hub --no-owner -Z 6 -f "$compressed" \
      && gzip -t "$compressed" \
      && gunzip -c "$compressed" | tail -n 5 | grep -q 'PostgreSQL database dump complete' \
      && mv -fT "$compressed" "$f"; then
-    rm -f /tmp/rtkc-backup-failed
+    rm -f "$ECHEC"
     echo "sauvegarde OK : $f ($(du -h "$f" | cut -f1))"
     if ! find /backups -name 'hub-*.sql.gz' -mtime +"$KEEP" -delete; then
-      touch /tmp/rtkc-backup-failed
+      touch "$ECHEC"
       echo "ALERTE : purge des sauvegardes impossible" >&2
+      return 1
     fi
   else
     rm -f "$compressed"
-    touch /tmp/rtkc-backup-failed
+    touch "$ECHEC"
     echo "ALERTE : échec de la sauvegarde" >&2
+    return 1
   fi
+}
+if [ "${1:-}" = maintenant ]; then
+  copie
+  exit
+fi
+echo "sauvegarde quotidienne à $AT, conservation $KEEP jours"
+derniere=$(find /backups -maxdepth 1 -name "$NUIT" | sort | tail -n 1)
+if [ -z "$derniere" ]; then
+  [ -e "$DEPART" ] || touch "$DEPART"
+  echo "aucune copie de la nuit pour l'instant"
+elif [ -n "$(find "$derniere" -mmin -1560)" ]; then
+  touch "$DEPART" # BACKUP_AT retardé : la prochaine copie peut venir plus de 26 h après celle-ci
+  echo "dernière copie de la nuit : $derniere"
+else
+  # Sans le mot « ALERTE », gardé aux copies en échec (scripts/exercice-restauration.sh l'attend).
+  echo "Aucune copie de la nuit depuis plus de 26 h (dernière : $derniere) ; machine ou service" \
+    "arrêtés à l'heure de la copie, ou copies en échec ; prochaine copie à $AT" >&2
+fi
+while true; do
+  now=$(date +%s)
+  # Le passage à l'heure d'été peut supprimer le prochain créneau.
+  if ! next=$(date -d "today $AT" +%s 2>/dev/null) || [ "$next" -le "$now" ]; then
+    next=$(date -d "tomorrow $AT" +%s 2>/dev/null) || next=$((now + 86400))
+  fi
+  sleep $((next - now))
+  copie || true
 done

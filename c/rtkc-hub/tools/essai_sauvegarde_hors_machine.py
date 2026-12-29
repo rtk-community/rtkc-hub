@@ -78,20 +78,20 @@ def appel(port, methode, chemin, jeton=None, corps=None, tetes=None):
         return statut, None
 
 
-def releve(port, inventaire):
-    corps = {'cpu_pct': 5.0, 'data': {}, 'demande_v': 1}
+def releve(port, inventaire, conteneurs=None):
+    corps = {'cpu_pct': 5.0, 'data': {'containers': conteneurs} if conteneurs else {}, 'demande_v': 1}
     if inventaire is not None:
         corps['inventory'] = inventaire
     s, _ = appel(port, 'POST', '/api/v1/host/report', corps=corps, tetes={'X-Host-Token': JETON})
     return s
 
 
-def alerte(port, admin):
-    """L'alerte ouverte de clé CLE (ou None), et la dernière résolue (ou None)."""
-    _, ouvertes = appel(port, 'GET', '/api/v1/alerts?open=true', admin)
+def alerte(port, admin, cle=CLE):
+    """L'alerte ouverte de cette clé (ou None), et la dernière résolue (ou None)."""
+    _, ouvertes = appel(port, 'GET', '/api/v1/alerts?open=true&codes=true', admin)
     _, fermees = appel(port, 'GET', '/api/v1/alerts?open=false', admin)
-    o = [a for a in ouvertes or [] if a.get('key') == CLE]
-    f = [a for a in fermees or [] if a.get('key') == CLE and a.get('resolved_at')]
+    o = [a for a in ouvertes or [] if a.get('key') == cle]
+    f = [a for a in fermees or [] if a.get('key') == cle and a.get('resolved_at')]
     return (o[0] if o else None), (f[0] if f else None), len(f)
 
 
@@ -189,6 +189,26 @@ def essais(args, st, racine):
         hub.attendre(120)
         _, v = appel(port, 'POST', '/api/v1/auth/login', corps={'username': 'admin', 'password': st['admin_password']})
         admin = v['token']
+
+        print('Copie de nuit de la base : la sonde de son conteneur')
+        cle = 'host:container:backup'
+        nuit = {'service': 'backup', 'state': 'running', 'health': 'healthy', 'status': 'Up 3 days (healthy)'}
+        releve(port, None, [nuit])
+        verifier('copie saine : aucune alerte', alerte(port, admin, cle)[0] is None)
+        releve(port, None, [dict(nuit, health='unhealthy', status='Up 3 days (unhealthy)')])
+        o, _, _ = alerte(port, admin, cle)
+        verifier('copie en échec ou absente : alerte critique, cause à lire',
+                 o is not None and o.get('level') == 'critical' and '26 h' in o.get('message', '')
+                 and 'docker compose logs backup' in o['message'] and 'hub-backup maintenant' in o['message'],
+                 json.dumps(o, ensure_ascii=False))
+        verifier('traduite dans Vigie', (o or {}).get('msg_code') == 'hub.copie_nuit', json.dumps(o))
+        releve(port, None, [nuit])
+        o, f, _ = alerte(port, admin, cle)
+        verifier('copie de nouveau faite : alerte refermée', o is None and f is not None)
+        releve(port, None, [dict(nuit, state='exited', status='Exited (1) 2 hours ago')])
+        o, _, _ = alerte(port, admin, cle)
+        verifier('conteneur arrêté : dit comme les autres', 'Exited (1)' in (o or {}).get('message', ''), json.dumps(o))
+        releve(port, None, [nuit])
 
         print("Inventaire sans état de sauvegarde (ancien agent) : rien")
         verifier('relevé sans inventaire : 200', releve(port, None) == 200)
