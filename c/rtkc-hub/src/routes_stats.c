@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "age_corrections.h"
+#include "ai_contexte.h"
 #include "castercfg.h"
 #include "noms_montages.h"
 #include "json.h"
@@ -18,6 +19,7 @@
 #include "query.h"
 #include "routes_bases.h"
 #include "score_base.h"
+#include "sql_agent.h"
 #include "sql_rust.h"
 
 #include "transform.h"
@@ -225,6 +227,36 @@ out:
 	mh_db_release(c->app->db, db);
 }
 
+/* Liste en texte[] de PostgreSQL. */
+static void en_tableau(const char *const *l, mh_buf *b)
+{
+	const char *sep = "{";
+	for (; *l; l++, sep = ",")
+		mh_buf_putf(b, "%s\"%s\"", sep, *l); /* mots du hub : ni guillemet ni barre oblique inverse */
+	mh_buf_puts(b, "}");
+}
+
+/* Alertes d'un compte IA ; `v` : open, mountpoint, limite. Celles qu'il ne lit pas sont écartées avant la limite. */
+static json_t *alertes_ia(mh_ctx *c, mh_db *db, const char *const v[3])
+{
+	mh_buf cles, sources;
+	mh_buf_init(&cles, 0);
+	mh_buf_init(&sources, 0);
+	en_tableau(MH_AI_ALERTES_CLES, &cles);
+	en_tableau(MH_AI_ALERTES_SOURCES, &sources);
+	json_t *liste = nullptr;
+	if (mh_buf_failed(&cles) || mh_buf_failed(&sources)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+	} else {
+		const char *p[5] = {v[0], v[1], v[2], cles.data, sources.data};
+		static const unsigned t[5] = {MH_OID_BOOL, MH_OID_TEXT, MH_OID_INT8, MH_OID_TEXT_ARRAY, MH_OID_TEXT_ARRAY};
+		liste = mh_json_cell(c, mh_qt(db, SQL_IA_ALERTES, 5, p, nullptr, t));
+	}
+	mh_buf_free(&cles);
+	mh_buf_free(&sources);
+	return liste;
+}
+
 /* GET /api/v1/alerts?open&mountpoint&limit */
 void mh_h_ops_alerts(mh_ctx *c)
 {
@@ -247,7 +279,7 @@ void mh_h_ops_alerts(mh_ctx *c)
 	const char *v[4] = {q[0].present ? (q[0].b ? "t" : "f") : nullptr, q[1].present ? q[1].s : nullptr, lim,
 			    u.role == MH_ROLE_OWNER ? owner : nullptr};
 	static const unsigned t[4] = {MH_OID_BOOL, MH_OID_TEXT, MH_OID_INT8, MH_OID_INT8};
-	json_t *liste = mh_json_cell(c, mh_qt(db, SQL_ALERTS, 4, v, nullptr, t));
+	json_t *liste = u.agent ? alertes_ia(c, db, v) : mh_json_cell(c, mh_qt(db, SQL_ALERTS, 4, v, nullptr, t));
 	if (liste) {
 		if (mh_msg_codes_demandes(q[3].present, q[3].s, q[3].len))
 			mh_msg_annoter(liste, "message", "msg_code", "params");
@@ -335,6 +367,9 @@ static PGresult *metrique(mh_ctx *c, PGresult *r)
 /* GET /metrics */
 void mh_h_core_metrics(mh_ctx *c)
 {
+	/* Propre au hub C : jamais à internet par le port des Stations (HUB_TLS_ADMIN=vpn). */
+	if (!mh_guard_tls_admin(c))
+		return;
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;

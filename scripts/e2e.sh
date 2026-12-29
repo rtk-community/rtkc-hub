@@ -27,8 +27,27 @@ cleanup() {
     { tr '\0' ' ' < "$c"; } 2>/dev/null | grep -qF -- "$W/" && kill "$p" 2>/dev/null || true
   done
   # Réussite : le dossier de travail (≈ 0,5 Go par essai) est effacé ; en échec il reste pour les
-  # journaux (E2E_KEEP=1 le garde toujours).
-  if [ "$rc" = 0 ] && [ -z "${E2E_KEEP:-}" ]; then sleep 1; rm -rf "$W"; fi
+  # journaux (E2E_KEEP=1 le garde toujours). On attend d'abord la fin de ceux qui y écrivent encore :
+  # un programme du hub met parfois plus d'une seconde à s'arrêter, et l'effacement échouait alors.
+  if [ "$rc" = 0 ] && [ -z "${E2E_KEEP:-}" ]; then
+    attendre_fin_essai "$W" || true
+    rm -rf "$W" || { sleep 2; rm -rf "$W"; }
+  fi
+}
+# Programmes qui tiennent encore le dossier $1 : exécutable, dossier courant ou fichier ouvert.
+tiennent_dossier() {
+  { find /proc/[0-9]*/exe /proc/[0-9]*/cwd /proc/[0-9]*/fd -maxdepth 1 -lname "$1/*" -print 2>/dev/null || true; } \
+    | cut -d/ -f3 | sort -u | { grep -vxF -e "$$" -e "$BASHPID" || true; }
+}
+# Au plus 15 s d'arrêt normal, puis arrêt forcé de ce qui reste, nommé dans le journal.
+attendre_fin_essai() {
+  local restent="" p fin=$((SECONDS + 15))
+  while restent=$(tiennent_dossier "$1"); [ -n "$restent" ] && [ "$SECONDS" -lt "$fin" ]; do sleep 0.5; done
+  for p in $restent; do
+    echo "  arrêt forcé : $p ($(cat "/proc/$p/comm" 2>/dev/null || true))" >&2
+    kill -9 "$p" 2>/dev/null || true
+  done
+  sleep 1
 }
 trap cleanup EXIT
 fail() {
@@ -3357,9 +3376,10 @@ echo "== liaison Station ↔ Hub : appairage (même code, mauvais code, refus, e
 # Les essais d'appairage complet créent puis suppriment une base PostgreSQL à côté de celle de
 # l'essai : ils ne sont lancés que si le rôle de DATABASE_URL peut créer une base.
 if [ "$E2E_HUB" = c ]; then
-  # Essai Rust qui lie le hub Rust comme bibliothèque : rien à essayer avec le hub C. Ses cas sont
-  # rejoués contre le hub C par « make -C c/rtkc-hub verif-integration » (liaison_station).
-  echo "  SAUTÉ liaison Station ↔ Hub (cargo test liaison_station) : hub C essayé ; voir make verif-integration"
+  # Essai Rust qui lie le hub Rust comme bibliothèque : rien à essayer avec le hub C. L'appairage et
+  # la première diffusion d'une vraie Station avec le hub C : « make -C c/rtkc-hub
+  # essai-appairage-station » (chaque semaine, c23-preuves.yml).
+  echo "  SAUTÉ liaison Station ↔ Hub (cargo test liaison_station) : hub C essayé ; voir make essai-appairage-station"
 elif [ "$(psql "$DATABASE_URL" -tAc "SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname = current_user" 2>/dev/null)" = t ]; then
   (cd "$ROOT" && env -u HUB_ANTEX -u STATION_ANTEX_EXPECTED PAIRING_TEST_DATABASE_URL="$DATABASE_URL" cargo test -q -p rtkc-hub --test liaison_station -- --include-ignored) \
     > "$W/liaison-station.log" 2>&1 || fail "liaison Station ↔ Hub : $(grep -E -A2 'panicked|FAILED' "$W/liaison-station.log" | head -20)"

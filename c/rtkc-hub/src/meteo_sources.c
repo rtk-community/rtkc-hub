@@ -445,6 +445,53 @@ void mh_meteo_reglage_module_defaut(mh_meteo_reglage_module *m)
 				       .quota_jour = MH_METEO_QUOTA_DEFAUT};
 }
 
+static bool hote_local(const char *hote)
+{
+	return hote && !strcmp(hote, MH_METEO_LOCAL_HOTE);
+}
+
+/* Adresse du serveur inclus : celle d'origine, à l'identique. Un autre paramètre peut lui faire lire d'autres
+ * fichiers chez son hébergeur (sans « elevation=nan », un fichier de relief par degré de latitude). */
+static bool url_locale(const char *url)
+{
+	return !strcmp(url, MH_METEO_LOCAL_URL);
+}
+
+bool mh_meteo_module_local(const mh_meteo_reglage *g, int rang)
+{
+	return rang >= 0 && rang == mh_meteo_module_rang(MH_METEO_LOCAL_MODULE) && url_locale(g->m[rang].url);
+}
+
+bool mh_meteo_source_locale(const mh_meteo_reglage *g)
+{
+	return g->module[0] && mh_meteo_module_local(g, mh_meteo_module_rang(g->module));
+}
+
+uint32_t mh_meteo_delai(const mh_meteo_reglage *g, int rang)
+{
+	return mh_meteo_module_local(g, rang) ? MH_METEO_LOCAL_DELAI_S : g->delai_s;
+}
+
+uint32_t mh_meteo_par_min(const mh_meteo_reglage *g, int rang)
+{
+	return mh_meteo_module_local(g, rang) ? MH_METEO_LOCAL_PAR_MIN : g->m[rang].par_min;
+}
+
+uint32_t mh_meteo_quota_jour(const mh_meteo_reglage *g, int rang)
+{
+	return mh_meteo_module_local(g, rang) ? MH_METEO_LOCAL_QUOTA : g->m[rang].quota_jour;
+}
+
+void mh_meteo_reglage_completer(mh_meteo_reglage *g)
+{
+	int rang = mh_meteo_module_rang(MH_METEO_LOCAL_MODULE);
+	if (rang < 0)
+		return;
+	char *url = g->m[rang].url;
+	if (!url[0] || !strcmp(url, MH_METEO_LOCAL_URL_AVANT))
+		snprintf(url, sizeof g->m[rang].url, "%s", MH_METEO_LOCAL_URL);
+}
+
 void mh_meteo_reglage_defaut(mh_meteo_reglage *g)
 {
 	*g = (mh_meteo_reglage){.actif = false,
@@ -456,6 +503,7 @@ void mh_meteo_reglage_defaut(mh_meteo_reglage *g)
 				.alerte_pct = 80};
 	for (size_t i = 0; i < MH_METEO_MODULES_MAX; i++)
 		mh_meteo_reglage_module_defaut(&g->m[i]);
+	mh_meteo_reglage_completer(g);
 }
 
 static bool jeton_ok(const char *s, size_t max, bool tiret)
@@ -545,7 +593,7 @@ bool mh_meteo_reglage_ok(const mh_meteo_reglage *g, char *err, size_t el)
 			return false;
 	}
 	if (g->actif && g->module[0] && !g->m[mh_meteo_module_rang(g->module)].url[0])
-		REFUS("adresse : à donner avant d'allumer le module (aucune adresse par défaut)");
+		REFUS("adresse : à donner avant d'allumer ce module");
 	return true;
 #undef REFUS
 }
@@ -652,6 +700,9 @@ bool mh_meteo_reglage_de_json(const json_t *j, mh_meteo_reglage *g)
 	    !lire_u32(j, "quota_alert_pct", 1, 100, &g->alerte_pct))
 		goto mauvais;
 	size_t n;
+	int inclus = mh_meteo_module_rang(MH_METEO_LOCAL_MODULE);
+	if (inclus >= 0)
+		g->m[inclus].url[0] = 0; /* l'adresse gardée, ou aucune ; complétée après les contrôles */
 	const mh_meteo_module *const *reg = mh_meteo_registre(&n);
 	for (size_t i = 0; i < n; i++) {
 		const json_t *m = json_object_get(mo, reg[i]->id);
@@ -664,8 +715,10 @@ bool mh_meteo_reglage_de_json(const json_t *j, mh_meteo_reglage *g)
 	 * passent directement par mh_meteo_reglage_ok. */
 	if (g->age_max_s < g->refresh_s)
 		g->age_max_s = g->refresh_s;
-	if (mh_meteo_reglage_ok(g, nullptr, 0))
+	if (mh_meteo_reglage_ok(g, nullptr, 0)) {
+		mh_meteo_reglage_completer(g); /* l'adresse seulement, jamais l'interrupteur */
 		return true;
+	}
 mauvais:
 	mh_meteo_reglage_defaut(g);
 	return false;
@@ -768,11 +821,13 @@ static void motif(mh_meteo_etat *e, const char *m)
 	snprintf(e->motif, sizeof e->motif, "%s", m);
 }
 
-static int64_t echec(mh_meteo_etat *e, int64_t now, int retry_after)
+static int64_t echec(mh_meteo_etat *e, int64_t now, int retry_after, bool local)
 {
 	if (e->echecs < UINT32_MAX)
 		e->echecs++;
 	e->attente_s = e->attente_s <= 0 ? 60 : (e->attente_s >= 1800 ? 3600 : e->attente_s * 2);
+	if (local && e->attente_s > MH_METEO_LOCAL_ATTENTE_MAX_S)
+		e->attente_s = MH_METEO_LOCAL_ATTENTE_MAX_S;
 	int64_t a = retry_after > 86400 ? 86400 : retry_after > 0 ? retry_after : e->attente_s;
 	e->attente_jusqu = now + a;
 	return a;
@@ -910,6 +965,7 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 	e->derniere_reponse = now;
 	e->dernier_statut = i == MH_METEO_ISSUE_RESEAU ? 0 : (int32_t)statut;
 	char m[96];
+	bool local = hote_local(hote);
 	switch (i) {
 	case MH_METEO_ISSUE_OK:
 		e->echecs = 0;
@@ -927,6 +983,10 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 	case MH_METEO_ISSUE_SANS_DONNEE:
 		e->sans_donnee++;
 		motif(e, "réponse sans aucune des grandeurs attendues");
+		if (local) {
+			(void)echec(e, now, -1, local);
+			break;
+		}
 		e->echecs = 0;
 		e->attente_s = 0;
 		e->attente_jusqu = 0;
@@ -934,11 +994,11 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 	case MH_METEO_ISSUE_REJETEE:
 		e->rejets++;
 		motif(e, "réponse illisible ou hors bornes, rejetée");
-		(void)echec(e, now, -1);
+		(void)echec(e, now, -1, local);
 		break;
 	case MH_METEO_ISSUE_RESEAU:
 		motif(e, "source injoignable, délai dépassé ou réponse trop grosse");
-		(void)echec(e, now, -1);
+		(void)echec(e, now, -1, local);
 		break;
 	case MH_METEO_ISSUE_HTTP:
 		snprintf(m, sizeof m, "la source a répondu %d", statut);
@@ -950,7 +1010,7 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 				e->refus_jour++;
 			snprintf(m, sizeof m, "refus de la source (%d) : source suspendue", statut);
 			motif(e, m);
-		} else if (statut == 400) {
+		} else if (statut == 400 && !local) {
 			/* la source REFUSE la demande (modèle ou variable inconnus, position hors grille) : ce
 			 * n'est pas une panne. Elle répond : l'attente de panne est levée, et rien ne double ; la
 			 * nouvelle tentative vient au débit normal (une cellule refusée ne bloque pas les autres,
@@ -967,7 +1027,7 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 				e->refus_jour++;
 			motif(e, "limite de la source atteinte (429)");
 			/* pause demandée par la source : gardée à part, avec l'hôte qui l'a demandée */
-			int64_t jusqu = now + echec(e, now, retry_after);
+			int64_t jusqu = now + echec(e, now, retry_after, local);
 			const char *hn = hote && strlen(hote) <= MH_METEO_HOTE_MAX ? hote : "";
 			if (e->limite_jusqu > now && strcmp(e->limite_hote, hn) != 0) {
 				/* une seule place : la pause encore en cours d'un AUTRE hôte n'est pas oubliée. On garde
@@ -979,7 +1039,7 @@ void mh_meteo_note_issue_h(mh_meteo_etat *e, int64_t now, mh_meteo_issue i, int 
 			e->limite_jusqu = jusqu;
 			snprintf(e->limite_hote, sizeof e->limite_hote, "%s", hn);
 		} else {
-			(void)echec(e, now, -1);
+			(void)echec(e, now, -1, local);
 		}
 		break;
 	}

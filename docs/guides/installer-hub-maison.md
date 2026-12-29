@@ -41,6 +41,9 @@ Source : `docs/materiel/micro-ordinateurs.md` § 0 et rubrique « Caster + hub �
    sudo ./deploy/install.sh
    ```
 
+   Le serveur météo est téléchargé en dernier, météo éteinte. Pour ne pas le télécharger :
+   `sudo HUB_METEO=off ./deploy/install.sh`.
+
 5. **Choisissez le mot de passe `admin`** quand il est demandé (10 caractères au moins ; vide =
    tiré au hasard et affiché **une seule fois** à la fin : notez-le).
 

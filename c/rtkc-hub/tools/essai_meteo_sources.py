@@ -46,11 +46,15 @@ premier appel réel. Vérifie :
     vue d'ensemble sans aucun appel sortant ni écriture, comptes justes, une base sans accord n'a jamais de
     valeur même quand sa case en a, pagination ; rappel : un courriel par propriétaire, au plus un tous les
     7 jours, refusé tant que « Prévenir le propriétaire » est éteint, aucun accord créé, aucune adresse gardée ;
+  - serveur météo inclus (source locale) et source extérieure, avec et sans accord : quatre cas ; changement de
+    source pendant une demande, dans les deux sens ; ancienne adresse documentée remise à jour ; aucun courriel
+    d'accord possible en local ; serveur coupé puis revenu ;
   - le même avec 200 propriétaires : journal des actions parcouru une fois par lecture, envoi arrêté après trois
     échecs de suite, et arrêt du hub pendant un envoi lent (autant de traces que de courriels).
 
   tools/base_jetable.sh python3 -I tools/essai_meteo_sources.py --c build/mh-backoffice-san
-  (--seul-couvertes : seulement « Bases couvertes » ; --seul-croises : seulement les demandes croisées)
+  (--seul-couvertes : seulement « Bases couvertes » ; --seul-croises : seulement les demandes croisées ;
+   --seul-inclus : seulement le serveur météo inclus)
 """
 import argparse
 import email
@@ -342,18 +346,21 @@ def essais(args, st, racine):
         verifier('liste des modules du binaire : Open-Meteo et le module d\'essai, aucun actif',
                  list(mods) == ['open-meteo', 'meteo-france', 'essai'] and not any(m['active'] for m in mods.values()),
                  message(list(mods)))
-        verifier('chaque module : nom, licence, type, aide d\'adresse, réglages propres vides',
+        verifier('chaque module : nom, licence, type, aide d\'adresse, réglages propres vides (sauf l\'adresse du serveur inclus)',
                  all(m['name'] and m['license'] and m['kind'] in ('obs', 'analyse', 'prevision') and m['address_help']
-                     and m['settings']['url'] == '' and m['settings']['key_file'] == '' and m['key_present'] is False
-                     and m['settings']['key_mode'] == 'none' for m in mods.values()), message(v))
+                     and (m['settings']['url'] == '' or i == 'open-meteo') and m['settings']['key_file'] == '' and m['key_present'] is False
+                     and m['settings']['key_mode'] == 'none' for i, m in mods.items()), message(v))
         verifier('limites publiées et vérifications affichées par module (Open-Meteo : 600/min, 5000/h, 10000/jour ; '
                  'rien d\'inventé pour les autres)',
                  '600 appels par minute' in mods['open-meteo']['published_limits']
                  and '16/12/2026' in mods['open-meteo']['verification'] and 'DÉRIVÉE' in mods['open-meteo']['verification']
                  and 'Non vérifié' in mods['open-meteo']['verification'] and 'published_limits' not in mods['essai'],
                  message(mods.get('open-meteo')))
-        verifier('Open-Meteo : aucune adresse par défaut, débit le plus bas (1 par minute, 24 par jour)',
-                 mods['open-meteo']['settings']['url'] == '' and mods['open-meteo']['settings']['rate_per_min'] == 1
+        verifier('Open-Meteo : adresse du serveur inclus déjà remplie, dite incluse même éteinte ; débit le plus bas pour une '
+                 'autre adresse (1 par minute, 24 par jour)',
+                 mods['open-meteo']['settings']['url'].startswith('http://open-meteo:8080/v1/')
+                 and {i: m['included_server'] for i, m in mods.items()} == {'open-meteo': True, 'meteo-france': False, 'essai': False}
+                 and 'models=ecmwf_ifs025' in mods['open-meteo']['settings']['url'] and mods['open-meteo']['settings']['rate_per_min'] == 1
                  and mods['open-meteo']['settings']['daily_quota'] == 24, message(mods.get('open-meteo')))
         verifier('défauts : grille 0,1° (0,01° au plus fin), 1 h, 3 h, 31 jours, alerte 80 %',
                  v['grid_deg'] == 0.1 and v['min_grid_deg'] == 0.01 and v['refresh_s'] == 3600
@@ -379,7 +386,7 @@ def essais(args, st, racine):
                  ({'enabled': True, 'autre': 1}, 'champ inconnu'),
                  ({'active_modules': ['inconnu']}, 'module inconnu'),
                  ({'active_modules': ['open-meteo', 'essai']}, 'deux modules actifs'),
-                 ({'active_modules': ['open-meteo'], 'enabled': True}, 'allumé sans adresse'),
+                 ({'active_modules': ['meteo-france'], 'enabled': True}, 'allumé sans adresse'),
                  ({'grid_deg': 0.001}, 'grille plus fine que 0,01°'),
                  ({'grid_deg': 1.5}, 'grille de 1,5°'),
                  ({'grid_deg': 0.015}, 'grille hors multiple de 0,01°'),
@@ -1550,11 +1557,12 @@ def essais(args, st, racine):
         s, v = lire_accord('MT01', proprio)
         verifier('propriétaire de la base : 200, sans accord, il peut le donner, la case qui partirait est dite', s == 200
                  and v == {'mountpoint': 'MT01', 'enabled': False, 'available': True, 'reason': "pas d'accord pour cette base",
+                           'local': False, 'consent_required': True,
                            'can_give': True, 'can_withdraw': False, 'has_owner': True, 'cell': {'lat': 48.9, 'lon': 2.4},
                            'grid_deg': 0.1, 'source': 'open-meteo',
                            'attribution': {'text': 'Weather data by Open-Meteo.com', 'url': 'https://open-meteo.com/',
                                            'license': 'CC BY 4.0', 'license_url': 'https://creativecommons.org/licenses/by/4.0/',
-                                           'modified': None}}, f'{s} {message(v)}')
+                                           'modified': None, 'model': None}}, f'{s} {message(v)}')
         s, v = lire_accord('MT01', jeton_autre)
         verifier('autre propriétaire : 403, rien de la base n\'est dit', s == 403 and 'cell' not in (v or {}), f'{s} {message(v)}')
         for nom, jeton in (('opérateur', op), ('administrateur', admin)):
@@ -1569,7 +1577,7 @@ def essais(args, st, racine):
                  and v['can_give'] is False and 'sans propriétaire' in v['reason'], f'{s} {message(v)}')
         s, v = appel(port, 'GET', MES, proprio)
         verifier('mes bases : les siennes seulement (ni celles d\'un autre, ni la distante, ni l\'archivée)', s == 200
-                 and v == {'enabled': True, 'bases': [
+                 and v == {'enabled': True, 'local': False, 'consent_required': True, 'bases': [
                      {'mountpoint': 'MT01', 'consent': False, 'cell': {'lat': 48.9, 'lon': 2.4}},
                      {'mountpoint': 'MT02', 'consent': False, 'cell': {'lat': 48.9, 'lon': 2.4}},
                      {'mountpoint': 'MT03', 'consent': False, 'cell': {'lat': 43.3, 'lon': 5.4}}],
@@ -2250,6 +2258,284 @@ def essais_croises(args, st, racine):
              and 'runtime error' not in j and 'LeakSanitizer' not in j and 'croise-' not in j and '/v1/forecast' not in j, j[-1500:])
 
 
+def essais_inclus(args, st, racine):
+    """Serveur météo inclus : MH_ESSAI_METEO_LOCAL (binaire d'essai seulement) remplace « open-meteo:8080 »."""
+    print('Serveur météo inclus')
+    port, pg, rc = banc.port_libre(), st['pg_port'], 1
+    local, dehors, smtp = FauxServeur(), FauxServeur(), FauxSmtp()
+    local.demarrer()
+    dehors.demarrer()
+    env = banc.env_hub(st, 'inclus', port, racine)
+    env.update({'MH_ESSAI_METEO_LOCAL': f'127.0.0.1:{local.port}', 'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}',
+                'SMTP_FROM': 'Hub <hub@exemple.invalid>'})
+    hub = banc.Hub('c-meteo-inclus', Path(args.c).resolve(), env, port, racine)
+    R, S = '/api/v1/meteo/sources/settings', '/api/v1/meteo/sources/status'
+
+    def q(sql):
+        return psql(pg, sql, 'inclus')
+
+    def lire(mp):
+        s, v = appel(port, 'GET', f'/api/v1/bases/{mp}/meteo', admin)
+        return v if s == 200 else {'reason': f'code {s}', 'latest': None}
+
+    def modele(v):
+        return (v.get('attribution') or {}).get('model') or {}
+
+    def vider():
+        local.requetes.clear()
+        dehors.requetes.clear()
+        q('DELETE FROM meteo_obs')
+        q("DELETE FROM settings WHERE key LIKE 'meteo:sources:etat:%'")
+
+    def regler(url, **autres):
+        return appel(port, 'PUT', R, admin, {'modules': {'open-meteo': {'url': url, 'rate_per_min': 600,
+                                                                        'daily_quota': 10000}}, **autres})
+
+    try:
+        hub.attendre(120)
+        admin = connexion(port, 'admin', st['admin_password'])
+        mdp = secrets.token_urlsafe(18)
+        appel(port, 'POST', '/api/v1/users', admin, {'username': 'inclus-a', 'password': mdp, 'role': 'owner'})
+        proprio = connexion(port, 'inclus-a', mdp)
+        q("UPDATE users SET email = 'a@exemple.invalid' WHERE username = 'inclus-a'")
+        for mp, lat, lon, origine, etat in (('IN1', 48.01, 1.01, 'local', 'active'), ('IN2', 44.01, 3.01, 'local', 'active'),
+                                            ('IN3', 45.01, 5.01, 'local', 'active'), ('IND', 46.0, 2.0, 'remote', 'active'),
+                                            ('INA', 47.0, 3.0, 'local', 'archived')):
+            q("INSERT INTO bases (mountpoint, origin, state, country, lat, lon, owner_id) VALUES"
+              f" ('{mp}', '{origine}', '{etat}', 'FRA', {lat}, {lon}, (SELECT id FROM users WHERE username = 'inclus-a'))")
+        local.reponse = dehors.reponse = (200, corps_om()[0], {}, 0)
+
+        # Hub neuf, puis réglages gardés par la version d'avant (éteint sans adresse) : rien ne part, rien ne change seul.
+        ancien = ('{"enabled": false, "active_modules": [], "grid_deg": 0.1, "refresh_s": 3600, "max_age_s": 10800,'
+                  ' "retention_days": 31, "timeout_s": 20, "quota_alert_pct": 80, "modules": {}}')
+        for quoi, garde in (('hub neuf', None), ('réglage d\'avant, enregistré éteint', ancien)):
+            if garde:
+                q(f"INSERT INTO settings (key, value) VALUES ('meteo:sources', '{garde}')")
+            v = lire('IN1')
+            s, reg = appel(port, 'GET', R, admin)
+            verifier(f'{quoi} : éteint, aucune demande au serveur inclus ni ailleurs', v['latest'] is None
+                     and v['enabled'] is False and reg['enabled'] is False and reg['active_modules'] == []
+                     and not local.requetes and not dehors.requetes, f'{message(v)} {message(reg)}')
+        q("DELETE FROM settings WHERE key = 'meteo:sources'")
+
+        # Un seul geste de l'administrateur allume, sans adresse ni accord.
+        s, v = appel(port, 'PUT', R, admin, {'enabled': True, 'active_modules': ['open-meteo']})
+        verifier('allumé d\'un geste : serveur inclus, noté au journal des actions', s == 200 and v['enabled'] is True
+                 and v['local'] is True and v['consent_required'] is False
+                 and q("SELECT count(*) FROM moderation_log WHERE action = 'meteo_sources'") == '1', f'{s} {message(v)}')
+        verifier('mention de l\'ECMWF rendue avec celle d\'Open-Meteo', modele(v).get('name') == 'ECMWF'
+                 and 'European Centre for Medium-Range Weather Forecasts' in modele(v).get('text', ''), message(v))
+        verifier('aucun accord en base', q("SELECT count(*) FROM settings WHERE key LIKE 'meteo:accord:%'") == '0')
+        v = lire('IN1')
+        verifier('météo d\'une base : montrée sans autre démarche', v['latest'] is not None
+                 and v['latest']['p_hpa'] == 1013.2 and v['local'] is True and v['consent_required'] is False
+                 and v['consent'] is False and modele(v).get('name') == 'ECMWF' and len(local.requetes) == 1,
+                 message(v))
+        r = local.requetes[0] if local.requetes else {'requete': {}, 'brut': '', 'entetes': {}}
+        verifier('demande au serveur inclus : case arrondie, modèle ecmwf_ifs025, relief non demandé, rien d\'identifiant',
+                 r['requete'].get('latitude') == ['48.00'] and r['requete'].get('longitude') == ['1.00']
+                 and r['requete'].get('models') == ['ecmwf_ifs025'] and r['requete'].get('elevation') == ['nan']
+                 and 'IN1' not in r['brut'] and not any(k in r['entetes'] for k in ('authorization', 'cookie', 'referer')),
+                 r['brut'])
+        s, sv = appel(port, 'GET', S, admin)
+        etat = [m for m in sv['modules'] if m['active']][0]
+        verifier('état : en service, dernière lecture datée', etat['state'] == 'ok' and etat['calls_today'] == 1
+                 and sv['local'] is True and etat['last_data_age_s'] is not None, message(etat))
+        s, v = appel(port, 'GET', '/api/v1/bases/IN1/meteo/accord', proprio)
+        verifier('accord : rien n\'est demandé au propriétaire', s == 200 and v['consent_required'] is False
+                 and v['can_give'] is False and v['reason'] is None, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', '/api/v1/meteo/accord/mes-bases', proprio)
+        verifier('mes bases : aucune en attente d\'accord', s == 200 and v['without_consent'] == 0
+                 and v['consent_required'] is False, f'{s} {message(v)}')
+        s, v = appel(port, 'GET', '/api/v1/meteo/bases', admin)
+        verifier('bases couvertes : toutes les bases du hub, sans accord', s == 200 and v['counts']['covered'] >= 1
+                 and v['counts']['consent'] == 0 and v['consent_required'] is False
+                 and v['reminder']['blocked'] == 'local', f'{s} {message(v)}')
+        appel(port, 'PATCH', '/api/v1/bases/settings', admin, {'notify_owner': True})
+        s, v = appel(port, 'POST', '/api/v1/meteo/accord/rappel', admin)
+        verifier('demande d\'accord : refusée (409), aucun courriel ne part', s == 409 and smtp.essais == 0, f'{s} {message(v)}')
+        for mp in ('IND', 'INA'):
+            avant = len(local.requetes)
+            s, v = appel(port, 'GET', f'/api/v1/bases/{mp}/meteo', admin)
+            verifier(f'base {mp} (d\'un autre réseau, ou archivée) : jamais demandée, même au serveur inclus',
+                     len(local.requetes) == avant and (s == 404 or v['latest'] is None), f'{s} {message(v)}')
+
+        # Les quatre cas : source locale ou extérieure, accord donné ou non.
+        for ou, serveur, autre, url in (('serveur inclus', local, dehors, ''), ('adresse extérieure', dehors, local, dehors.url())):
+            s, v = regler(url)
+            verifier(f'{ou} : réglage accepté, accord exigé seulement dehors', s == 200
+                     and v['consent_required'] is bool(url) and v['local'] is not bool(url), f'{s} {message(v)}')
+            for oui in (False, True):
+                appel(port, 'PUT', '/api/v1/bases/IN2/meteo/accord', proprio, {'enabled': oui})
+                vider()
+                v = lire('IN2')
+                attendu = oui or not url
+                verifier(f'{ou}, accord {"donné" if oui else "non donné"} : '
+                         + ('météo montrée' if attendu else 'rien ne part, rien n\'est montré'),
+                         (v['latest'] is not None) is attendu and len(serveur.requetes) == int(attendu)
+                         and not autre.requetes, f'{message(v)} {len(serveur.requetes)} {len(autre.requetes)}')
+        appel(port, 'PUT', '/api/v1/bases/IN2/meteo/accord', proprio, {'enabled': False})
+
+        # Valeurs venues du serveur inclus, puis adresse extérieure : elles ne ressortent pas sans accord.
+        regler('')
+        vider()
+        lire('IN2')
+        regler(dehors.url())
+        v = lire('IN2')
+        verifier('valeurs du serveur inclus, puis adresse extérieure sans accord : rien n\'est montré, rien ne part',
+                 v['latest'] is None and v['consent_required'] is True and not dehors.requetes, message(v))
+
+        # Source changée pendant une demande, dans les deux sens.
+        regler('')
+        vider()
+        local.reponse = (200, corps_om()[0], {}, 3.0)
+        rep = []
+        fil = threading.Thread(target=lambda: rep.append(lire('IN3')))
+        fil.start()
+        fin = time.monotonic() + 20
+        while not local.requetes and time.monotonic() < fin:
+            time.sleep(0.05)
+        # Une seconde demande attend derrière la première, et le changement de réglage aussi : quel que soit leur
+        # ordre, la seconde ne part jamais vers l'adresse extérieure.
+        rep2 = []
+        fil2 = threading.Thread(target=lambda: rep2.append(lire('IN2')))
+        fil2.start()
+        time.sleep(0.5)
+        s, _ = regler(dehors.url())
+        fil.join(60)
+        fil2.join(60)
+        v = lire('IN3')
+        verifier('serveur inclus remplacé par une adresse extérieure pendant deux demandes : aucune position envoyée dehors',
+                 s == 200 and not dehors.requetes and rep and rep2, f'{s} {len(dehors.requetes)} {message(rep2)}')
+        verifier('… et la lecture suivante, sans accord, ne montre plus rien', v['latest'] is None
+                 and v['consent_required'] is True, message(v))
+        local.reponse = (200, corps_om()[0], {}, 0)
+        appel(port, 'PUT', '/api/v1/bases/IN3/meteo/accord', proprio, {'enabled': True})
+        vider()
+        dehors.reponse = (200, corps_om()[0], {}, 3.0)
+        rep = []
+        fil = threading.Thread(target=lambda: rep.append(lire('IN3')))
+        fil.start()
+        fin = time.monotonic() + 20
+        while not dehors.requetes and time.monotonic() < fin:
+            time.sleep(0.05)
+        s, _ = regler('')
+        fil.join(60)
+        v = lire('IN3')
+        verifier('adresse extérieure remplacée par le serveur inclus pendant la demande : la lecture suivante est locale',
+                 s == 200 and len(dehors.requetes) == 1 and v['local'] is True and v['latest'] is not None,
+                 f'{s} {len(dehors.requetes)} {message(v)}')
+        dehors.reponse = (200, corps_om()[0], {}, 0)
+
+        # Compteurs séparés : les appels au serveur inclus ne mangent pas le quota d'une offre en ligne.
+        vider()
+        lire('IN1')
+        s, sv = regler(dehors.url())
+        s, sv = appel(port, 'GET', S, admin)
+        verifier('quota de l\'offre en ligne : les appels au serveur inclus n\'y comptent pas',
+                 [m for m in sv['modules'] if m['active']][0]['calls_today'] == 0, message(sv))
+
+        # Ancienne adresse documentée du serveur local : prise pour ce qu'elle est.
+        s, v = regler('http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}&hourly=surface_pressure,'
+                      'temperature_2m,relative_humidity_2m&past_hours=3&forecast_hours=1&models=ecmwf_ifs025')
+        verifier('ancienne adresse documentée : serveur inclus, sans accord exigé', s == 200 and v['local'] is True
+                 and v['consent_required'] is False, f'{s} {message(v)}')
+        for faux_local in ('http://open-meteo:8080.exemple.invalid/', 'http://open-meteo:80801/', 'http://open-meteo/',
+                           'https://open-meteo:8080/', 'http://open-meteo.exemple.invalid:8080/', 'http://127.0.0.1:8080/',
+                           'http://open-meteo:8080/'):
+            s, v = regler(faux_local + 'v1/forecast?latitude={lat}&longitude={lon}')
+            verifier(f'adresse qui ressemble au serveur inclus ({faux_local}) : jamais prise pour locale', s != 200
+                     or v['consent_required'] is True, f'{s} {message(v)}')
+
+        for quoi, suite in (('sans elevation=nan', '&hourly=surface_pressure,temperature_2m&past_hours=6&forecast_hours=1'
+                             '&models=ecmwf_ifs025'), ('avec un autre modèle', '&hourly=surface_pressure&models=dwd_icon_d2'
+                                                       '&elevation=nan')):
+            s, v = regler('http://open-meteo:8080/v1/forecast?latitude={lat}&longitude={lon}' + suite)
+            vider()
+            x = lire('IN2')
+            verifier(f'serveur inclus {quoi} : accord exigé, rien ne part sans lui', s == 200 and v['consent_required'] is True
+                     and v['local'] is False and x['latest'] is None and not local.requetes, f'{s} {message(x)}')
+        s, v = regler(dehors.url())
+        appel(port, 'PUT', '/api/v1/bases/IN2/meteo/accord', proprio, {'enabled': True})
+        vider()
+        dehors.reponse = (200, corps_om()[0].replace(b'"current":', b'"current_units":{"temperature_2m":"\xc2\xb0F"},"current":', 1), {}, 0)
+        v = lire('IN2')
+        verifier('température annoncée en °F : réponse rejetée, rien n\'est gardé ni montré', len(dehors.requetes) == 1
+                 and v['latest'] is None and q('SELECT count(*) FROM meteo_obs') == '0', message(v))
+        dehors.reponse = (200, corps_om()[0], {}, 0)
+
+        # Pause demandée par une source lente à répondre : comptée depuis la fin de la demande, jamais plus longue.
+        vider()
+        dehors.reponse = (429, b'{"error":true}', {'Retry-After': '120'}, 2.0)
+        s, v = appel(port, 'POST', '/api/v1/meteo/sources/open-meteo/essai', admin, {'lat': 0.0, 'lon': 0.0})
+        verifier('429 après 2 s, Retry-After 120 : la pause annoncée ne dépasse pas 120 s', s == 200
+                 and v['result'] == 'echec' and 115 <= v['retry_in_s'] <= 120, f'{s} {message(v)}')
+        vider()
+        dehors.reponse = (200, corps_om()[0], {}, 0)
+
+        # Serveur muet : l'extinction passe tout de suite, et la réponse en vol est jetée.
+        regler('')
+        vider()
+        local.reponse = (200, corps_om()[0], {}, 6.0)
+        rep = []
+        fil = threading.Thread(target=lambda: rep.append(lire('IN1')))
+        fil.start()
+        fin = time.monotonic() + 20
+        while not local.requetes and time.monotonic() < fin:
+            time.sleep(0.05)
+        t0 = time.monotonic()
+        s, v = appel(port, 'PUT', R, admin, {'enabled': False})
+        duree = time.monotonic() - t0
+        verifier('serveur météo lent : éteindre n\'attend pas la fin de la demande', s == 200 and v['enabled'] is False
+                 and duree < 3 and fil.is_alive(), f'{s} {duree:.1f} s')
+        fil.join(60)
+        verifier('… et la réponse arrivée après l\'arrêt n\'est ni montrée ni gardée', rep and rep[0]['latest'] is None
+                 and q('SELECT count(*) FROM meteo_obs') == '0', message(rep))
+        s, _ = appel(port, 'PUT', R, admin, {'enabled': True, 'active_modules': ['open-meteo']})
+        # Grille changée pendant la demande : la valeur de l'ancienne case n'est pas rangée après l'effacement.
+        vider()
+        local.reponse = (200, corps_om()[0], {}, 3.0)
+        fil = threading.Thread(target=lambda: lire('IN1'))
+        fil.start()
+        fin = time.monotonic() + 20
+        while not local.requetes and time.monotonic() < fin:
+            time.sleep(0.05)
+        s, _ = appel(port, 'PUT', R, admin, {'grid_deg': 0.5})
+        fil.join(60)
+        verifier('grille changée pendant une demande : rien de l\'ancienne case n\'est gardé', s == 200
+                 and q('SELECT count(*) FROM meteo_obs') == '0')
+        appel(port, 'PUT', R, admin, {'grid_deg': 0.1})
+        local.reponse = (200, corps_om()[0], {}, 0)
+
+        # Serveur inclus coupé (premier démarrage, internet absent) : rien d'inventé, reprise sans action.
+        regler('')
+        vider()
+        for quoi, reponse in (('erreur 500', (500, b'{"error":true}', {}, 0)),
+                              ('flux coupé (200 et un texte)', (200, b'Unexpected error while streaming data', {}, 0))):
+            vider()
+            local.reponse = reponse
+            v = lire('IN1')
+            s, sv = appel(port, 'GET', S, admin)
+            m = [x for x in sv['modules'] if x['active']][0]
+            verifier(f'serveur inclus en panne, {quoi} : rien d\'inventé, nouvel essai automatique prévu, jamais suspendu',
+                     v['latest'] is None and q('SELECT count(*) FROM meteo_obs') == '0' and not m['suspended']
+                     and 0 < m['next_call_in_s'] <= 600, f'{message(v)} {message(m)}')
+        q("UPDATE settings SET value = value || '{\"attente_jusqu\": 0, \"dernier_appel\": 0}'::jsonb"
+          " WHERE key LIKE 'meteo:sources:etat:%'")
+        local.reponse = (200, corps_om()[0], {}, 0)
+        v = lire('IN1')
+        verifier('serveur inclus revenu : la météo reprend seule', v['latest'] is not None, message(v))
+    finally:
+        rc = hub.arreter()
+        local.arreter()
+        dehors.arreter()
+        smtp.arreter()
+    verifier('arrêt propre du hub (serveur inclus)', rc == 0, f'code {rc}')
+    j = (racine / 'c-meteo-inclus.log').read_text(errors='replace')
+    verifier('serveur inclus : journal sans rapport d\'assainisseur', 'ERROR: AddressSanitizer' not in j
+             and 'runtime error' not in j and 'LeakSanitizer' not in j, j[-1500:])
+
+
 def accord_gardes(pg):
     return int(psql(pg, "SELECT count(*) FROM settings WHERE key LIKE 'meteo:accord:%'"))
 
@@ -2259,6 +2545,7 @@ def main():
     ap.add_argument('--c', default=str(ICI.parent / 'build' / 'mh-backoffice-san'))
     ap.add_argument('--seul-couvertes', action='store_true', help='seulement « Bases couvertes »')
     ap.add_argument('--seul-croises', action='store_true', help='seulement les demandes croisées')
+    ap.add_argument('--seul-inclus', action='store_true', help='seulement le serveur météo inclus')
     args = ap.parse_args()
     url = os.environ.get('MH_PUB_DB_URL', '')
     m = re.match(r'postgres://postgres@127\.0\.0\.1:(\d+)/postgres', url)
@@ -2272,15 +2559,17 @@ def main():
     subprocess.run(['psql', '-X', '-q', '-h', '127.0.0.1', '-p', str(pg_port), '-U', 'postgres', '-d', 'postgres',
                     '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE ROLE hub LOGIN', '-c', 'CREATE DATABASE essai OWNER hub',
                     '-c', 'CREATE DATABASE couvertes OWNER hub', '-c', 'CREATE DATABASE nombreux OWNER hub',
-                    '-c', 'CREATE DATABASE croises OWNER hub'],
+                    '-c', 'CREATE DATABASE croises OWNER hub', '-c', 'CREATE DATABASE inclus OWNER hub'],
                    check=True, timeout=60)
     code = 1
     try:
         if not args.seul_couvertes and not args.seul_croises:
+            essais_inclus(args, st, racine)
+        if not args.seul_couvertes and not args.seul_croises and not args.seul_inclus:
             essais(args, st, racine)
-        if not args.seul_couvertes:
+        if not args.seul_couvertes and not args.seul_inclus:
             essais_croises(args, st, racine)
-        if not args.seul_croises:
+        if not args.seul_croises and not args.seul_inclus:
             essais_couvertes(args, st, racine)
             essais_rappel_nombreux(args, st, racine)
         code = 1 if echecs else 0

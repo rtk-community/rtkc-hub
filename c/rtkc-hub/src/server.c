@@ -38,11 +38,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 
+#include "comptes.h"
 #include "fond.h"
 #include "garde.h"
 #include "log.h"
+#include "places.h"
 #include "quotas.h"
 #include "routes.h"
 #include "routes_bases.h"
@@ -57,9 +60,15 @@
 
 #define IDLE_TIMEOUT_S 300  /* connexion inactive fermée (hyper n'en a pas ; borne mémoire) */
 #define MAX_CONNS 4096      /* au-delà, les nouvelles connexions sont refusées */
+#define RESERVE_CONNS 32    /* places de plus, pour la machine elle-même (sonde de santé, tunnel SSH) */
+#define PREMIERE_S 15       /* port public des Stations : négociation et tête de la première requête */
+#define DESCRIPTEURS_AUTRES 512 /* base, fichiers, programmes lancés, places gardées à la machine */
 #define LISTEN_DELAY_S 5    /* réouverture de l'écoute des événements : connexion, puis chaque requête */
 
 struct server;
+
+/* Causes de refus d'une place (admettre). */
+typedef enum { REFUS_HUB, REFUS_STATIONS, REFUS_ADRESSE, SANS_REFUS } refus_place;
 
 /* ST_RWS : passerelle WebSocket des rovers (rover_ws.c), qui a pris la connexion. */
 /* ST_WAIT : lecture longue en attente de son rappel (aucun fil de travail occupé). */
@@ -73,6 +82,18 @@ struct conn {
 	unsigned char peer_bin[16];
 	size_t peer_len;
 	conn_state state;
+	/* Part de l'adresse (places.h) : prise à l'acceptation ; derrière un mandataire de confiance, prise
+	 * pour le visiteur pendant chaque requête. nullptr : connexion non comptée. */
+	mh_place *place;
+	bool mandataire;
+	bool machine;  /* la machine elle-même : a les places gardées, sauf pour un visiteur qu'elle annonce */
+	bool publique; /* HTTPS des Stations, ni boucle locale ni tunnel : un quart des places reste aux autres */
+	bool premiere; /* port public, première requête pas encore lue : PREMIERE_S au plus */
+	/* Délai de la phase en cours (tête, corps, réponse, fin de lecture) : delai_debut. */
+	struct event *delai;
+	bool delai_en_cours;
+	double depuis;
+	uint64_t a_envoyer;
 	char *raw; /* copie de la tête (les tranches de `head` pointent dedans) */
 	mh_http_head head;
 	mh_match match;
@@ -149,6 +170,10 @@ struct server {
 	bool shutting_down;
 	struct conn *conns;
 	size_t nconns;
+	size_t max_conns; /* MAX_CONNS, moins si la limite de descripteurs l'impose */
+	size_t npubliques;
+	mh_places places;
+	double refus_dit[SANS_REFUS]; /* dernier refus écrit au journal, par cause */
 	size_t inflight;
 	/* Événements (alerts::CHANNEL) : connexion PostgreSQL en LISTEN, rouverte toutes les 5 s */
 	mh_db *listen_db;
@@ -281,8 +306,116 @@ static void *worker_main(void *arg)
 
 /* ------------------------------------------------------------------ connexions */
 
+/* Octets passés depuis le début de la phase : ils prolongent son délai (mh_delai_transfert). */
+static uint64_t delai_avance(const struct conn *c)
+{
+	if (c->state == ST_BODY)
+		return c->chunk.wire + evbuffer_get_length(bufferevent_get_input(c->bev));
+	if (c->state == ST_WRITE) {
+		uint64_t reste = evbuffer_get_length(bufferevent_get_output(c->bev)) + (c->piece ? c->reste : 0);
+		return c->a_envoyer > reste ? c->a_envoyer - reste : 0;
+	}
+	return 0;
+}
+
+static void delai_armer(struct conn *c, double s)
+{
+	struct timeval tv = {(time_t)s + 1, 0};
+	evtimer_add(c->delai, &tv);
+	c->delai_en_cours = true;
+}
+
+static unsigned delai_base(const struct conn *c)
+{
+	unsigned s = c->srv->app->cfg.request_timeout_s;
+	return c->premiere && s > PREMIERE_S ? PREMIERE_S : s;
+}
+
+/* Début d'une phase où le hub attend le client. */
+static void delai_debut(struct conn *c)
+{
+	c->depuis = mh_now_s();
+	c->a_envoyer = 0;
+	if (c->state == ST_WRITE)
+		c->a_envoyer = evbuffer_get_length(bufferevent_get_output(c->bev)) + (c->piece ? c->reste : 0);
+	delai_armer(c, delai_base(c));
+}
+
+static void delai_fin(struct conn *c)
+{
+	evtimer_del(c->delai);
+	c->delai_en_cours = false;
+}
+
+static bool boucle_locale(const unsigned char *ip, size_t len)
+{
+	static const unsigned char locale[4] = {127, 0, 0, 1};
+	unsigned char a[16];
+	memcpy(a, ip, sizeof a);
+	mh_ip_canonical(a, &len);
+	return len == 4 ? !memcmp(a, locale, 4) : !memcmp(a, &in6addr_loopback, 16);
+}
+
+/* Seul endroit qui décide des places : à l'arrivée d'une connexion, puis (`visiteur`) pour le visiteur
+ * qu'un mandataire annonce dans sa requête. Prend la part de l'adresse (places.h). Un refus est écrit au
+ * journal, une fois par minute au plus pour chaque cause. */
+static bool admettre(struct server *s, struct conn *c, bool visiteur)
+{
+	static const char *const causes[] = {
+		[REFUS_HUB] = "limite du hub atteinte",
+		[REFUS_STATIONS] = "HTTPS des Stations plein, le reste est gardé à l'administration",
+		[REFUS_ADRESSE] = "trop de connexions depuis cette adresse (HUB_MAX_CONNECTIONS_PER_IP)",
+	};
+	const mh_config *cfg = &s->app->cfg;
+	refus_place refus = SANS_REFUS;
+	unsigned char ip[16];
+	size_t len = c->peer_len;
+	memcpy(ip, c->peer_bin, sizeof ip);
+	bool part;
+	if (visiteur) {
+		mh_client_ip(c->peer_bin, c->peer_len, &c->head, &cfg->trusted_proxies, ip, &len);
+		part = c->mandataire; /* adresse illisible : au nom du mandataire */
+		if (c->machine && s->nconns > s->max_conns)
+			refus = REFUS_HUB;
+	} else {
+		/* Dans un conteneur, la passerelle du réseau Docker porte la machine hôte (tunnel SSH) et tous les
+		 * visiteurs d'un mandataire installé sur elle : pas de part pour cette adresse. */
+		bool locale = boucle_locale(ip, len) || mh_netlist_contains(&cfg->passerelles, ip, len);
+		c->mandataire = mh_netlist_contains(&cfg->trusted_proxies, ip, len);
+		c->publique = c->premiere = c->transport == MH_TRANSPORT_TLS && !mh_peer_tunnel(ip, len);
+		c->machine = locale && !c->publique;
+		part = !locale && !c->mandataire;
+		if (s->nconns >= s->max_conns + (c->machine ? RESERVE_CONNS : 0))
+			refus = REFUS_HUB;
+		else if (c->publique && s->npubliques >= s->max_conns / 4 * 3)
+			refus = REFUS_STATIONS;
+	}
+	if (refus == SANS_REFUS && part && !(c->place = mh_places_prendre(&s->places, ip, len)))
+		refus = REFUS_ADRESSE;
+	if (refus == SANS_REFUS)
+		return true;
+	double now = mh_now_s();
+	if (s->refus_dit[refus] <= 0 || now - s->refus_dit[refus] >= 60) {
+		char txt[64] = "", court[MH_IP_TRONQUEE_MAX];
+		if (len == 16)
+			mh_ipv6_text(ip, txt);
+		else
+			inet_ntop(AF_INET, ip, txt, sizeof txt);
+		mh_ip_tronquee(txt, strlen(txt), court);
+		mh_warn("connexion de %s refusée : %s (%zu ouvertes)", court, causes[refus], s->nconns);
+		s->refus_dit[refus] = now;
+	}
+	return false;
+}
+
 static void conn_reset_request(struct conn *c)
 {
+	if (c->mandataire) {
+		/* Connexion du frontal au repos : elle n'est plus à ce visiteur. */
+		mh_places_rendre(&c->srv->places, c->place);
+		c->place = nullptr;
+	}
+	delai_fin(c);
 	free(c->raw);
 	c->raw = nullptr;
 	memset(&c->head, 0, sizeof c->head);
@@ -311,6 +444,9 @@ static void conn_free(struct conn *c)
 	if (c->next)
 		c->next->prev = c->prev;
 	s->nconns--;
+	s->npubliques -= c->publique;
+	mh_places_rendre(&s->places, c->place);
+	event_free(c->delai);
 	if (c->bev)
 		bufferevent_free(c->bev);
 	if (c->piece)
@@ -332,6 +468,7 @@ static void conn_close(struct conn *c)
 	if (c->busy) {
 		/* Travail en cours : libéré à son retour. */
 		c->dead = true;
+		delai_fin(c);
 		if (c->bev) {
 			bufferevent_free(c->bev);
 			c->bev = nullptr;
@@ -361,6 +498,7 @@ static void send_direct(struct conn *c, mh_resp *r, bool close, bool announce)
 	c->linger = close && !announce;
 	c->state = ST_WRITE;
 	bufferevent_disable(c->bev, EV_READ);
+	delai_debut(c);
 }
 
 static void send_protocol_error(struct conn *c, int status)
@@ -389,6 +527,7 @@ static void submit(struct conn *c, bool preflight)
 	j->resumed = !preflight && c->preflight_done;
 	c->busy = true;
 	c->state = ST_WORK;
+	delai_fin(c);
 	s->inflight++;
 	bufferevent_disable(c->bev, EV_READ);
 	pthread_mutex_lock(&s->mu);
@@ -407,6 +546,7 @@ static void body_start(struct conn *c)
 	if (c->head.expect_continue && (c->head.chunked || c->head.content_length > 0))
 		bufferevent_write(c->bev, "HTTP/1.1 100 Continue\r\n\r\n", 25);
 	c->state = ST_BODY;
+	delai_debut(c);
 }
 
 /* 413 au format de RequestBodyLimitLayer, corps de la requête non lu. */
@@ -424,8 +564,10 @@ static void send_too_large(struct conn *c)
 static void on_head(struct conn *c)
 {
 	struct server *s = c->srv;
+	c->premiere = false;
 	mh_route_find(&c->head, &c->match);
 	c->keep_alive = c->head.keep_alive && !s->shutting_down && !c->te_cl;
+	bool body_pending = c->head.chunked || (c->head.has_length && c->head.content_length);
 	mh_ctx ctx;
 	memset(&ctx, 0, sizeof ctx);
 	ctx.app = s->app;
@@ -435,8 +577,13 @@ static void on_head(struct conn *c)
 	memcpy(ctx.peer_bin, c->peer_bin, sizeof ctx.peer_bin);
 	ctx.peer_len = c->peer_len;
 	mh_resp_init(&ctx.resp);
-	if (mh_precheck(&ctx, &c->match)) {
-		bool body_pending = c->head.chunked || (c->head.has_length && c->head.content_length);
+	bool visiteur = (c->mandataire || c->machine) && mh_http_get(&c->head, "x-forwarded-for");
+	bool admise = !visiteur || admettre(s, c, true);
+	c->keep_alive = c->keep_alive && admise;
+	if (!admise)
+		mh_station_error(&ctx, 429, "too_many_connections",
+				 "trop de connexions ouvertes, réessayez dans quelques secondes (too many open connections, try again shortly)", 5);
+	if (!admise || mh_precheck(&ctx, &c->match)) {
 		send_direct(c, &ctx.resp, !c->keep_alive || body_pending,
 			    !c->keep_alive && c->head.minor == 1);
 		mh_resp_free(&ctx.resp);
@@ -464,6 +611,8 @@ static void process(struct conn *c)
 		if (c->state == ST_HEAD) {
 			if (len == 0)
 				return;
+			if (!c->delai_en_cours)
+				delai_debut(c);
 			size_t look = len < MH_HTTP_MAX_HEAD ? len : MH_HTTP_MAX_HEAD;
 			const char *data = (const char *)evbuffer_pullup(in, (ev_ssize_t)look);
 			if (!data)
@@ -869,6 +1018,7 @@ static void write_cb(struct bufferevent *bev, void *arg)
 		 * de la requête est lu et jeté jusqu'à la fermeture par le client (2 s au plus) ; une
 		 * fermeture immédiate ferait perdre la réponse au client (RST, en TLS surtout). */
 		c->state = ST_LINGER;
+		delai_debut(c);
 		struct timeval two = {2, 0};
 		bufferevent_set_timeouts(c->bev, &two, nullptr);
 		bufferevent_enable(c->bev, EV_READ);
@@ -881,6 +1031,31 @@ static void write_cb(struct bufferevent *bev, void *arg)
 	conn_reset_request(c);
 	bufferevent_enable(c->bev, EV_READ);
 	process(c); /* requêtes déjà reçues (enchaînées) */
+}
+
+/* Délai d'une phase : la connexion est fermée si le client n'a pas fini et n'avance pas assez
+ * (mh_delai_transfert) ; une requête commencée et incomplète reçoit 408, sauf la première du port public
+ * des Stations, dont la place est rendue aussitôt. */
+static void delai_cb(evutil_socket_t fd, short what, void *arg)
+{
+	(void)fd;
+	(void)what;
+	struct conn *c = arg;
+	c->delai_en_cours = false;
+	double permis = (double)mh_delai_transfert(delai_base(c), delai_avance(c));
+	double reste = c->depuis + permis - mh_now_s();
+	if (reste > 0) {
+		delai_armer(c, reste);
+		return;
+	}
+	bool commencee = c->state == ST_BODY || (c->state == ST_HEAD && !c->premiere &&
+						 evbuffer_get_length(bufferevent_get_input(c->bev)) > 0);
+	if (!commencee) {
+		conn_close(c);
+		return;
+	}
+	send_protocol_error(c, 408);
+	c->linger = true;
 }
 
 static void event_cb(struct bufferevent *bev, short what, void *arg)
@@ -1052,6 +1227,7 @@ static void done_cb(evutil_socket_t fd, short what, void *arg)
 				}
 			}
 			c->state = ST_WRITE;
+			delai_debut(c);
 			bufferevent_enable(c->bev, EV_WRITE);
 		}
 		for (size_t i = 0; i < j->nowned; i++)
@@ -1090,14 +1266,31 @@ static void set_peer(struct conn *c, const struct sockaddr *sa)
 		inet_ntop(AF_INET, c->peer_bin, c->peer_ip, sizeof c->peer_ip);
 }
 
+/* Places que permet la limite de descripteurs, relevée d'abord si elle est trop basse (1024 par défaut
+ * avec un Docker récent) : elle doit suffire à toutes les places, sur tous les ports (accept_error). */
+static size_t places_possibles(void)
+{
+	const rlim_t besoin = MAX_CONNS + DESCRIPTEURS_AUTRES;
+	struct rlimit l;
+	if (getrlimit(RLIMIT_NOFILE, &l) != 0 || l.rlim_cur >= besoin)
+		return MAX_CONNS;
+	const rlim_t avant = l.rlim_cur;
+	l.rlim_cur = l.rlim_max < besoin ? l.rlim_max : besoin;
+	if (setrlimit(RLIMIT_NOFILE, &l) != 0)
+		l.rlim_cur = avant;
+	if (l.rlim_cur >= besoin)
+		return MAX_CONNS;
+	size_t n = l.rlim_cur > (rlim_t)2 * DESCRIPTEURS_AUTRES ? (size_t)l.rlim_cur - DESCRIPTEURS_AUTRES
+								  : (size_t)l.rlim_cur / 2;
+	mh_warn("%llu descripteurs de fichier au plus : %zu connexions au lieu de %d", (unsigned long long)l.rlim_cur, n,
+		MAX_CONNS);
+	return n;
+}
+
 static void accept_common(struct server *s, evutil_socket_t fd, struct sockaddr *sa,
 			  mh_transport tr)
 {
-	if (s->shutting_down || s->nconns >= MAX_CONNS) {
-		evutil_closesocket(fd);
-		return;
-	}
-	struct conn *c = calloc(1, sizeof *c);
+	struct conn *c = s->shutting_down ? nullptr : calloc(1, sizeof *c);
 	if (!c) {
 		evutil_closesocket(fd);
 		return;
@@ -1106,13 +1299,13 @@ static void accept_common(struct server *s, evutil_socket_t fd, struct sockaddr 
 	c->transport = tr;
 	set_peer(c, sa);
 	mh_buf_init(&c->body, 0);
+	c->delai = evtimer_new(s->base, delai_cb, c);
+	if (!c->delai || !admettre(s, c, false))
+		goto refus;
 	if (tr == MH_TRANSPORT_TLS) {
 		SSL *ssl = SSL_new(s->ssl);
-		if (!ssl) {
-			evutil_closesocket(fd);
-			free(c);
-			return;
-		}
+		if (!ssl)
+			goto refus;
 		c->bev = bufferevent_openssl_socket_new(s->base, fd, ssl, BUFFEREVENT_SSL_ACCEPTING,
 							 BEV_OPT_CLOSE_ON_FREE);
 		/* échec : libevent ne libère pas `ssl` */
@@ -1121,20 +1314,26 @@ static void accept_common(struct server *s, evutil_socket_t fd, struct sockaddr 
 	} else {
 		c->bev = bufferevent_socket_new(s->base, fd, BEV_OPT_CLOSE_ON_FREE);
 	}
-	if (!c->bev) {
-		evutil_closesocket(fd);
-		free(c);
-		return;
-	}
+	if (!c->bev)
+		goto refus;
 	c->next = s->conns;
 	if (s->conns)
 		s->conns->prev = c;
 	s->conns = c;
 	s->nconns++;
+	s->npubliques += c->publique;
 	struct timeval tv = {IDLE_TIMEOUT_S, 0};
 	bufferevent_set_timeouts(c->bev, &tv, &tv);
 	bufferevent_setcb(c->bev, read_cb, write_cb, event_cb, c);
 	bufferevent_enable(c->bev, EV_READ | EV_WRITE);
+	delai_debut(c); /* poignée de main TLS et première tête comprises */
+	return;
+refus:
+	mh_places_rendre(&s->places, c->place);
+	if (c->delai)
+		event_free(c->delai);
+	evutil_closesocket(fd);
+	free(c);
 }
 
 static void accept_plain(struct evconnlistener *l, evutil_socket_t fd, struct sockaddr *sa,
@@ -1348,10 +1547,16 @@ static void verifier_attente(mh_app *app, void *arg)
 	atomic_flag_clear(&attente_occupee);
 }
 
+/* Aperçus de l'assistant IA (ai_apercus.h) : absents des essais qui n'ont pas ses routes. */
+void mh_ai_apercus_balayer(double maintenant) __attribute__((weak));
+void mh_ai_apercus_effacer(void) __attribute__((weak));
+
 static void tour_attente(evutil_socket_t fd, short ev, void *arg)
 {
 	(void)fd;
 	(void)ev;
+	if (mh_ai_apercus_balayer)
+		mh_ai_apercus_balayer(mh_now_s());
 	if (!atomic_flag_test_and_set(&attente_occupee) && mh_fond_lancer(arg, verifier_attente, nullptr, nullptr))
 		atomic_flag_clear(&attente_occupee);
 }
@@ -1362,7 +1567,9 @@ int mh_server_run(mh_app *app, void (*arret_demande)(void))
 	struct event *attente = nullptr;
 	memset(&s, 0, sizeof s);
 	s.app = app;
+	s.places.max = app->cfg.max_connections_per_ip;
 	s.arret_demande = arret_demande;
+	s.max_conns = places_possibles();
 	int rc = -1;
 	evthread_use_pthreads();
 	signal(SIGPIPE, SIG_IGN);
@@ -1412,6 +1619,8 @@ out:
 	for (unsigned i = 0; i < s.nthreads; i++)
 		pthread_join(s.threads[i], nullptr);
 	free(s.threads);
+	if (mh_ai_apercus_effacer)
+		mh_ai_apercus_effacer();
 	while (s.conns) {
 		s.conns->busy = false;
 		conn_free(s.conns);

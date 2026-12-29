@@ -239,6 +239,27 @@ class Contrats(unittest.TestCase):
                 pile.sans_cumuls(lignes, INSTANT, INSTANT)
 
 
+class PileSeule(unittest.TestCase):
+    def test_pile_seule(self):
+        """Une réponse en erreur, une source refusée, un outil MCP en échec, une trame non comptée : chacun est dit."""
+        def mcp(i):
+            return {'id': '<id>', 'result': {'isError': i == 13}}
+        bon = [['GET /a', {'statut': 200, 'corps': {}}],
+               ['réponse du caster aux sources', {'B1': 'ICY 200 OK', 'B2': 'ICY 200 OK'}],
+               ['réponse du caster aux rovers', {'B1': 'ICY 200 OK', 'B1T': 'ICY 200 OK'}],
+               ['serveur MCP : code de sortie et erreur standard', [0, '']],
+               ['serveur MCP : réponses', [mcp(i) for i in (0, 10, 11, 12, 13, 14, 15)]]]
+        comptes = {'B1': [10, 2, 0], 'B2': [20, 3, 0]}
+        self.assertEqual(pile.defauts_c_seul(bon, comptes, comptes), [])
+        for rang, valeur in ((0, {'statut': 500, 'corps': None}), (0, {'statut': 0, 'corps': None}),
+                             (1, {'B1': 'ICY 200 OK', 'B2': 'ERROR - Bad Password'}), (1, {'B1': 'ICY 200 OK'}), (2, {}),
+                             (3, [1, '']), (3, [0, 'erreur']), (4, []), (4, [mcp(i) for i in (0, 10, 11, 12, 13, 14, 13)]),
+                             (4, [mcp(0), {'id': '<id>', 'error': {}}] + [mcp(i) for i in (11, 12, 13, 14, 15)])):
+            with self.subTest(rang=rang, valeur=valeur):
+                self.assertEqual(len(pile.defauts_c_seul([[n, valeur if k == rang else v] for k, (n, v) in enumerate(bon)], comptes, comptes)), 1)
+        self.assertEqual(len(pile.defauts_c_seul(bon, {'B1': [10, 1, 0], 'B2': [20, 3, 0]}, comptes)), 1)
+
+
 if __name__ == '__main__':
     chemin = Path(sys.argv.pop(1)) if len(sys.argv) > 1 else ICI.parent / 'build/verif-hub-complet/releve-c.json'
     RELEVES = json.loads(chemin.read_text(encoding='utf-8'))

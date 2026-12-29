@@ -164,14 +164,15 @@ typedef enum {
 	MH_E_FORBIDDEN,
 	MH_E_NOT_FOUND,
 	MH_E_BAD_REQUEST,
-	MH_E_CONFLICT,
+	MH_E_CONFLICT, /* 409, avec le code donné s'il y en a un */
 	MH_E_CASTER,
 	MH_E_TOO_MANY,
 	MH_E_INTERNAL,
 	MH_E_MFA,
 	MH_E_DISABLED,
 } mh_api_err;
-/* `msg` : texte pour BadRequest, Conflict, Caster, Mfa, Disabled ; `code` : pour Mfa et Conflict ;
+/* `msg` : texte pour BadRequest, Conflict, Caster, Mfa, Disabled ; `code` : pour Mfa, et cause précise
+ * d'un BadRequest ou d'un Conflict (nullptr : « bad_request », « conflict ») ;
  * `retry` : secondes pour TooMany. */
 void mh_api_error(mh_ctx *c, mh_api_err e, const char *code, const char *msg, long retry);
 /* Idem pour BadRequest, Conflict, Disabled, avec un message de `n` octets (octets nuls compris,

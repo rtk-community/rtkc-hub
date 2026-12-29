@@ -40,6 +40,8 @@ typedef struct {
 	bool agent;
 } mh_user;
 
+/* Adresse brute de la connexion : boucle locale ou tunnel WireGuard (WG_SUBNET, 10.88.0 par défaut). */
+NODISCARD bool mh_peer_tunnel(const unsigned char *ip, size_t len);
 /* auth::tls_admin_allowed */
 NODISCARD bool mh_tls_admin_allowed(const mh_ctx *c);
 /* AuthUser::from_request_parts : 0 et `u` rempli, ou -1 et la réponse d'erreur écrite. */

@@ -59,4 +59,5 @@ done
 # sinon libpq charge libkrb5, qui garde un cache jusqu'à la fin du programme (150 octets que
 # valgrind compte, dans une bibliothèque qui n'est pas la nôtre).
 export MH_PUB_DB_URL="postgres://postgres@127.0.0.1:$port/postgres?gssencmode=disable"
+export MH_PUB_DB_DOSSIER="$dossier" # sa prise Unix, pour un essai qui a son propre réseau
 "$@"

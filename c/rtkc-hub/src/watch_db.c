@@ -293,14 +293,17 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 		goto out;
 	}
 	{
-		const char *v[5] = {mp, vs, conf, summary, ev.data};
-		static const unsigned T[5] = {0, 0, 701, 0, 0};
+		/* Propre au hub C : un flux régulier est « ok » sans aucune position. Quand des positions l'appuient,
+		 * `since` part des premières (ou de la reprise du suivi) : NEAR y compte son heure (near_poller.c). */
+		bool appuye = verdict == MH_V_OK && e->ppp_n >= MH_NEAR_SOLUTIONS_MIN;
+		const char *v[6] = {mp, vs, conf, summary, ev.data, appuye ? "t" : "f"};
+		static const unsigned T[6] = {0, 0, 701, 0, 0, 16};
 		if (done(mh_qt(db,
-			       "INSERT INTO base_watch (mountpoint, verdict, confidence, summary, evidence, since, updated_at)\n"
+			       "INSERT INTO base_watch AS w (mountpoint, verdict, confidence, summary, evidence, since, updated_at)\n"
 			       "         VALUES ($1, $2, $3, $4, $5, now(), now())\n"
 			       "         ON CONFLICT (mountpoint) DO UPDATE SET verdict = $2, confidence = $3, summary = $4, evidence = $5, updated_at = now(),\n"
-			       "           since = CASE WHEN base_watch.verdict = $2 THEN base_watch.since ELSE now() END",
-			       5, v, nullptr, T),
+			       "           since = CASE WHEN w.verdict = $2 AND (NOT $6 OR " MH_NEAR_SQL_APPUYE ") THEN w.since ELSE now() END",
+			       6, v, nullptr, T),
 			 err, el) != 0)
 			goto out;
 	}
@@ -1070,6 +1073,23 @@ int mh_db_purge(mh_db *db, int64_t retention_days, uint64_t *n, char *err, size_
 		mh_warn("historique des envois d'alerte : réglage illisible, %d jours appliqués", MH_ENVOIS_DEFAUT_JOURS);
 	if (mh_db_envois_purger(db, mh_envois_jours(envois, cons.plafond), n, err, el) != 0)
 		return -1;
+	/* Demandes à l'assistant IA (hub C seul, conservation.h) : une demande restée « en cours » passe
+	 * en échec ; le texte part après la durée réglée par l'administrateur (30 jours sans réglage,
+	 * jamais plus que le plafond), la ligne quand ses chiffres ne servent plus au compte du mois. */
+	int32_t ia;
+	bool ia_illisible;
+	uint64_t ia_abandons = 0, ia_textes = 0;
+	if (mh_db_ia_demandes_reglage(db, &ia, &ia_illisible, err, el) != 0)
+		return -1;
+	if (ia_illisible)
+		mh_warn("demandes à l'assistant IA : réglage illisible, %d jours appliqués", MH_IA_DEMANDES_DEFAUT_JOURS);
+	if (mh_db_ia_demandes_abandonner(db, &ia_abandons, err, el) != 0 ||
+	    mh_db_ia_demandes_purger(db, mh_ia_demandes_jours(ia, cons.plafond), &ia_textes, n, err, el) != 0)
+		return -1;
+	if (ia_abandons > 0)
+		mh_info("assistant IA : %" PRIu64 " demande(s) restée(s) en cours passée(s) en échec", ia_abandons);
+	if (ia_textes > 0)
+		mh_info("assistant IA : texte de %" PRIu64 " demande(s) effacé (durée gardée dépassée)", ia_textes);
 	int32_t days = cons.series, days_long = cons.longues;
 	if (days < 1) {
 		snprintf(err, el, "RETENTION_DAYS=%" PRId64 " : au moins 1 jour attendu, séries et sessions non purgées",

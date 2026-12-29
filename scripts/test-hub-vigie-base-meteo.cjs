@@ -31,6 +31,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const attribution = require('./vigie-attribution-meteo.cjs');
+const { URL_HUB, mention } = require('./vigie-meteo-inclus.cjs');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 const OPTIONS_NAVIGATEUR = process.env.CSP_CHROME ? { executablePath: process.env.CSP_CHROME, args: ['--no-sandbox'] } : {};
@@ -83,7 +84,7 @@ function reponse(etat, m, chemin, corps) {
     if (etat.absent || !b || b.origin === 'remote') return { status: 404, json: { error: 'not found', code: 'not_found' } };
     if (m === 'GET') {
       if (!mienne && etat.role === 'owner') return { status: 403, json: { error: 'forbidden', code: 'forbidden' } };
-      return { json: { mountpoint: c[1], enabled: b.consent, available: etat.allume, reason: null, can_give: mienne && !b.consent,
+      return { json: { mountpoint: c[1], enabled: b.consent, local: !!etat.local, consent_required: !etat.local, available: etat.allume, reason: null, can_give: mienne && !b.consent,
         can_withdraw: b.consent && (mienne || etat.role === 'admin'), has_owner: b.owner !== null, cell: b.cell, grid_deg: etat.grille, source: etat.source, attribution: null } };
     }
     if (etat.refus === c[1] || !(mienne || (!corps.enabled && etat.role === 'admin'))) return { status: 403, json: { error: 'accès refusé', code: 'forbidden' } };
@@ -94,7 +95,7 @@ function reponse(etat, m, chemin, corps) {
   if (chemin === '/api/v1/meteo/accord/mes-bases') {
     if (etat.absent) return { status: 404, json: {} };
     const miennes = Object.keys(etat.bases).filter((mp) => etat.bases[mp].owner === moi.id && etat.bases[mp].origin !== 'remote');
-    return { json: { enabled: etat.allume, bases: miennes.map((mp) => ({ mountpoint: mp, consent: etat.bases[mp].consent, cell: etat.bases[mp].cell })),
+    return { json: { enabled: etat.allume, local: !!etat.local, consent_required: !etat.local, bases: miennes.map((mp) => ({ mountpoint: mp, consent: etat.bases[mp].consent, cell: etat.bases[mp].cell })),
       without_consent: miennes.filter((mp) => !etat.bases[mp].consent).length, grid_deg: etat.grille, source: etat.source } };
   }
   if (c && !c[2]) return visibles.includes(c[1]) ? { json: fiche(c[1]) } : { status: 404, json: {} };
@@ -335,6 +336,32 @@ function reponse(etat, m, chemin, corps) {
       await onglet('Réglages et accès');
       await attendreBloc('Les valeurs reçues sont réservées à l’équipe du hub : vous voyez votre accord, pas les valeurs.');
       eq([cartes, lecturesValeurs(i0)], [0, 0], 'propriétaire : valeurs ni lues ni montrées, et la fiche le dit');
+
+      // Serveur météo inclus dans le hub : les valeurs sont là sans accord ni démarche, et la fiche dit qu'aucune position n'est envoyée.
+      const LOCALE = 'Valeurs réservées à l’équipe du hub. Elles viennent du serveur météo du hub : aucune position n’est envoyée.';
+      equipe(doc(suite(), { consent: false, consent_required: false, latest: der, attribution: mention(URL_HUB) }));
+      etat.local = true; etat.bases.AAA1.consent = false;
+      await qualite('AAA1');
+      await carte().waitFor();
+      t = await texte(carte());
+      ok(t.includes('Pression du modèle 1 013,2 hPa') && t.includes(LOCALE) && !/accord|appels du jour/.test(t), 'serveur inclus : valeurs montrées sans accord, sans appel compté, et ce qui sort est dit');
+      await attribution.presente(carte(), 'serveur inclus', null, true);
+      await image(carte(), 'valeurs-locales-1440');
+      await onglet('Réglages et accès');
+      await attendreBloc('La météo de cette base vient du serveur inclus dans le hub : aucune position n’est envoyée, aucun accord n’est demandé.');
+      eq(await bloc().locator('button').count(), 0, 'serveur inclus, « Réglages et accès » : aucun interrupteur d\'accord');
+      equipe(doc(suite(), { consent: false, latest: der }));
+      etat.bases.AAA1.consent = false;
+      await qualite('AAA1');
+      await carte().waitFor();
+      ok(!(await texte(carte())).includes('hPa'), 'contre-épreuve : même réponse avec un service extérieur (accord exigé), aucune valeur montrée');
+      equipe(doc([], { consent: false, consent_required: false })); etat.local = true; etat.bases.AAA1.consent = false; etat.etatSource = 'panne';
+      await qualite('AAA1');
+      await attendreCarte('le serveur météo ne répond pas. Nouvel essai automatique.');
+      ok(!/accord/.test(await texte(carte())), 'serveur inclus injoignable : dit en une phrase, sans parler d\'accord');
+      etat = etatNeuf(); etat.local = true;
+      await ouvrirBases();
+      eq(await bandeau().count(), 0, 'serveur inclus, propriétaire : la page Bases ne propose aucun accord');
 
       // Horloge simulée, fiche dont aucune donnée ne change : la carte vit par sa propre minuterie.
       await p.clock.install();

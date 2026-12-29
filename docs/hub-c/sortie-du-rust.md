@@ -76,9 +76,9 @@ vérifié par `tools/reference_rust.py`.
 | `version-check` | numéro porté par les références et les programmes des preuves | `verif-hub-complet` | — | 1 | 0,1 s |
 | `sql-rust-check` | texte des requêtes SQL reprises du Rust (`src/sql_rust.h`) | `sql-rust` | 587 | 587 | 0,2 s |
 | `pages-check` | gabarits des pages HTML du Rust (`src/pages_rust.h`) | `pages-rust` | 18 gabarits | 18 | 0,1 s |
-| `mcp-tools-check` | table des outils MCP (`src/mcp_tools.h`) | `mcp-tools` | 18 outils | 18 | 0,2 s |
+| `mcp-tools-check` | table des outils MCP (`src/mcp_tools.h`) | `mcp-tools` | 18 outils | 17 (18 jusqu'au 27/12/2026 : `reports` retiré du C, écart voulu, référence refigée) | 0,2 s |
 | `routes-check` | routes du routeur Rust dans la table C, même ordre | `routes` | 270 | 270 (et 197 propres au C) | 0,5 s |
-| `rust-fige-check`, `oracle-fige-check` | essais des outils de rejeu du Rust figé (`tools/rust_fige.py`, `tools/oracle_fige.py`) | — | — | 2 et 11 cas | 0,2 et 1,5 s |
+| `rust-fige-check`, `oracle-fige-check` | essais des outils de rejeu du Rust figé (`tools/rust_fige.py`, `tools/oracle_fige.py`) | — | — | 8 et 11 cas | 0,2 et 1,5 s |
 | `compare-transform-fige` (nouveau) | relais transformateur au bit près : règles, flux RTCM, transformations, grilles | `oracle-transform` (15,9 Mo) | 40 000 cas + 10 fixes, 0 écart (`compare-transform`, 3 min 19 s) | 40 000 cas + 10 fixes, 0 écart | 1 min 53 s |
 | `compare-gnss-fige` (nouveau) | calculs GNSS au bit près : RINEX, gzip, Hatanaka, GGA, PPK, moteur, fichiers écrits | `oracle-gnss-compare` (11,3 Mo) | 45 380 cas, 0 écart (`compare-gnss`, 1 min 50 s) | 45 380 cas, 0 écart | 1 min 40 s |
 | `banc-controle` | essais des outils du banc (aucune comparaison au Rust) | — | — | — | — |
@@ -101,9 +101,9 @@ publique, avec leur raison (texte changé à la publication par la marque et l'a
 | --- | --- | --- | --- | --- |
 | `banc` | 133 scénarios, 4 263 requêtes : réponses, bases, courriels, écritures du caster | non | oui (`banc`, 133 fichiers), **mais la référence ne suit plus cette copie** (voir plus bas) | tâche « Banc », chaque jour si `main` a changé ; en échec |
 | `banc-rust`, `banc-temoin`, `banc-figer` | les deux hubs pas à pas ; contrôle des masques ; regel | oui | — (ce sont les outils du gel) | à la main |
-| `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | tâche « Chaînes complètes » (dimanche) |
+| `verif-hub-complet` | pile C complète avec le vrai caster | non | oui (`verif-hub-complet`) | à la main ; en échec, voir plus bas. `verif-hub-complet-c` (sans relevé du Rust) passe chaque dimanche |
 | `verif-integration` | 33 essais d'intégration du Rust rejoués contre le C | non | **jeu absent de cette copie** (voir « À faire ») | à la main |
-| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** | à la main (`make valgrind`) |
+| `valgrind-*` (12 cibles de `CIBLES_GEL_EFFETS`, 2 de `CIBLES_ORACLE_FIGE`) | programmes C sous valgrind contre l'oracle GNSS et les exemples Rust | non | oui (`oracle-effets`, `oracle-gnss`), **sauf `valgrind-ppp` et `valgrind-ginan`, absents de cette copie** | tâche « relevés » de `c23-preuves.yml` (dimanche, si `main` a changé depuis huit jours), les 12 cibles qui ont leur relevé ; les deux autres échouent (relevé non publié) et n'y sont pas |
 | `compare` (9 outils : jetons, MFA, courriel, JSON, caster, rovers, mises à jour, rapports, surveillance) | au bit près contre `oracle/` | oui | non | à la main |
 | `compare-qc`, `compare-qc-service` | contrôle qualité | oui | non | à la main |
 | `compare-transform` | relais transformateur | oui | **oui : `compare-transform-fige`** (même nombre de cas) | à la main ; le figé dans `make check` |
@@ -118,6 +118,26 @@ ne fait gagner aucune minute de CI. L'enjeu est de **ne pas perdre de preuve** a
 `crates/hub` : les oracles `oracle`, `oracle-qc`, `oracle-transform` et `oracle-gnss` dépendent de
 `crates/hub` et ne se construiront plus. Construire l'un d'eux demande ici 13 min 42 s
 (`oracle-transform`, à froid, 3 cœurs) et environ 1 Go de disque.
+
+### Ce que les cibles `valgrind-*` ramènent au relevé, et l'écart voulu
+
+Les relevés datent d'avant le changement de nom du logiciel et ne sont pas modifiés. Au rejeu, les pilotes
+ramènent à l'ancien nom des champs précis, au texte exact : en-têtes RINEX et SP3, nom du client NTRIP, nom du
+récepteur simulé, première ligne et étiquette des stations des fichiers de Ginan. Les scénarios
+des corrections SSR et de Ginan reprennent le point de montage proposé d'office à ce moment-là, et la
+conversion RTCM (`valgrind-gnss-ppp`) tourne à la date du relevé, pour la semaine GPS. Tout le
+reste est comparé au bit près (`tools/compare_gnss_sim.py`).
+
+Un écart voulu, dans `valgrind-ssr` : quand une source SSR seule dans son groupe devient muette, le Rust
+annonçait une « bascule dans le groupe » alors qu'aucune autre source ne pouvait la relayer ; le hub C
+n'annonce rien. Seules cette alerte et sa notification sont retirées du côté Rust ; un groupe d'au moins
+deux sources est comparé tel quel (`tools/compare_ssr.py`, `sans_bascule_solitaire`).
+`make rust-fige-check`, dans `make check`, éprouve ces règles : un texte voisin n'est pas ramené.
+
+Limite de `valgrind-ssr` : dans ses trois scénarios de service, aucune bascule entre deux sources n'est annoncée et aucun
+octet de la correction combinée n'est publié (« octets publiés 0 » dans sa sortie). Une vraie bascule
+est éprouvée par `make essai-alertes-sources`, dans `make check` ; les octets publiés ne le sont pas par cette
+cible.
 
 ### Le banc figé ne suit plus cette copie
 
@@ -281,12 +301,45 @@ ajoutées à `make check` si on les y garde (1 min 53 s et 1 min 40 s ici, en s�
 `make sans-rust-check`, dans `make check`, garantit qu'aucune étape n'avait besoin du Rust. Les essais `crates/hub/**` du déclencheur `paths` restent tant que
 `crates/hub` existe.
 
-Pas encore fait : dans la tâche « Chaînes complètes », `cargo build -p rtkc-hub --bins` n'est plus lu
-(`verif-hub-complet` relit la pile Rust figée ; `verif-station-chaine` ne prend le hub Rust qu'avec
-`HUB_RUST_CHAINE=1`) ; il peut partir. Les programmes Rust de la Station, du rover et de
-`gnss-vrs` restent (autres produits, voir `c_port/docs/station-sortie-du-rust.md`). Gain non
-mesuré séparément : l'étape entière (Rust et caster) dure 4 à 7 min, et la tâche échoue depuis le
-20/12/2026 à l'étape suivante (« Programmes C »), sans lien avec le Rust.
+**Chaînes complètes (29/12/2026)** : plus aucun programme Rust dans cette tâche, et plus de série
+« Comparaisons au Rust » (décision du propriétaire). Une seule pile tourne, tout en C, jugée par ses propres
+contrôles ; chaque banc part même quand un autre a échoué. Durées mesurées sur une machine de 4 cœurs,
+constructions non comprises :
+
+| Banc | Ce qu'il joue | Contrôles | Temps |
+| --- | --- | ---: | ---: |
+| `verif-station-autonome-c` | la Station sans hub, deux passages comparés entre eux | 149 | 1 min 52 s |
+| `verif-station-chaine-c` | la Station et le rover avec le hub : appairage, corrections, mise à jour, coupures | 83 à 87 selon la Station | 8 min 40 s |
+| `verif-chaine-corrections-c` | quatre récepteurs simulés, Station, station virtuelle, rover, base la plus proche | 22 | 2 min 25 s |
+| `verif-hub-complet-c` | le hub complet avec le vrai caster : contrats, relais, serveur MCP, arrêts | non comptés | 2 min 20 s |
+
+Le calcul de la station virtuelle a son propre essai en C, joué à chaque PR sortie du brouillon par la tâche
+« rapides » (`c_port/vrs/tests/c_materiel.c`, programme `test_vrs --c-seul`) : position servie, code et phase comparés à
+ceux d'un récepteur simulé au même endroit (2 mm au plus), et une époque entière comparée à ses valeurs enregistrées.
+Non vu par ces bancs : les fuites de mémoire du rover et de `gnss-vrs`, qui s'arrêtent sur SIGTERM sans finir leur
+programme ; `gnss-vrs` y est de plus construit sans ASan.
+
+Ne sont plus comparés : les octets, réponses, tables et journaux d'une pile avec ceux d'une pile Rust. Les relevés
+restent écrits (`build/verif-*/releve-c.json`), pour lire deux passages l'un contre l'autre. `verif-hub-complet`
+garde sa comparaison au hub Rust figé, à lancer à la main : ses 47 écarts sont ceux du hub, à traiter avec la
+référence du banc (« À faire », point 2).
+
+L'état de l'horloge est donné à la Station par le banc (`ST_HORLOGE_ETAT`, prévu par elle pour ses
+essais) : le résultat ne dépend plus du serveur de temps de la machine, et le cas « heure pas sûre »
+a ses propres contrôles.
+
+**La vraie Station C** n'est plus dans ce dépôt : `scripts/station-c23.sh` la construit depuis le
+dépôt public `rtkc-station`, à une version figée (`STATION_REV`, à relever quand une nouvelle version
+de la Station sort). `essai-appairage-station` et `verif-station-chaine-c` jouent la version 1.0.0-rc.2
+et la version en préparation. Celle-ci refuse une adresse `http://` (`422 hub_address_invalid`) : il lui faut
+l'adresse et le port du service HTTPS des Stations. Elle ne montre plus de code à recopier : l'opérateur accepte
+d'un clic et la Station suit sa demande seule. Chaque banc reconnaît la démarche à la réponse de la Station
+(`make essai-appairage-attente` et `make essai-roles-station`, dans `make check`). Pour essayer une autre
+version : `STATION_REV=<commit complet>`. `make -C c/rtkc-hub essai-appairage-station` rejoue avec elle l'appairage et
+la première diffusion ; une tâche à part de `c23-preuves.yml` le fait chaque semaine, sans programme Rust.
+`make essai-cibles-flux` (dans `make check`, et dans `tiers.yml` à chaque PR qui touche un flux, un script
+ou un Makefile) vérifie que chaque cible demandée par un flux existe, et que chaque banc des chaînes part sans attendre
+le succès des autres.
 
 ## Étapes passées (ce à quoi renvoient les commentaires du dépôt)
 
