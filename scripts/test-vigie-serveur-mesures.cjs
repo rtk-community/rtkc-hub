@@ -164,11 +164,17 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     assert.match(texte,/Une partition du disque nvme0n1 est presque pleine|A partition of disk nvme0n1 is nearly full/);
     assert.doesNotMatch(texte,/autre disque|Another disk/);
   }
+  if (etat==='controle') {
+    const commandes=await main.locator('.cst code.cmd').allTextContents();
+    assert.deepEqual(commandes.filter(c=>c.endsWith(' caster')),['docker compose logs --tail 50 caster','docker compose restart caster']);
+  }
   if (etat==='probleme') {
     assert.match(texte,/La copie de nuit a échoué, ou manque depuis plus de 26 heures|The night copy failed, or has been missing for more than 26 hours/);
     const copie=main.locator('.cst li').filter({hasText:/La copie de nuit a échoué|The night copy failed/});
     const commandes=await copie.locator('code.cmd').allTextContents();
     assert.deepEqual(commandes,['docker compose logs --tail 50 backup','docker compose exec backup sh /usr/local/bin/hub-backup maintenant']);
+    // Service arrêté : « up -d » ; en marche mais en défaut : « restart » (« controle »).
+    assert.ok((await main.locator('.cst code.cmd').allTextContents()).includes('docker compose up -d vbsd'));
     const constat=main.locator('.cst li').filter({hasText:/Le disque est rempli|The disk is/});
     assert.equal(await constat.getByRole('button',{name:/Nettoyer…|Clean up…/}).count(),1);
   }
