@@ -1763,6 +1763,18 @@ sql-rust-check:
 # Aucune requête construite à l'exécution : PQexec, PQexecParams et PQprepare ne sont appelés
 # que dans db.c (macro mh_q, qui exige un littéral) ; db.c lui-même n'en construit pas.
 ALL_C += tests/mesure_surveillance.c
+ALL_C += tests/test_suivi_groupe.c
+.PHONY: essai-suivi-groupe mesure-suivi-groupe
+check: essai-suivi-groupe
+$(B)/test-suivi-groupe-san: tests/test_suivi_groupe.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $< $(TEST_POLLER_SRC) $(HUB_LIBS) -Wl,--wrap=mh_mapi_net -o $@
+$(B)/mesure-suivi-groupe: tests/test_suivi_groupe.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $< $(TEST_POLLER_SRC) $(HUB_LIBS) -Wl,--wrap=mh_mapi_net -o $@
+essai-suivi-groupe: $(B)/mh-hubctl-san $(B)/test-suivi-groupe-san
+	tools/base_jetable.sh env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=halt_on_error=1 $(PYTHON) -IB tools/essai_suivi_groupe.py $(B)/test-suivi-groupe-san
+mesure-suivi-groupe: $(B)/mh-hubctl-san $(B)/mesure-suivi-groupe
+	tools/base_jetable.sh $(PYTHON) -IB tools/essai_suivi_groupe.py $(B)/mesure-suivi-groupe --mesure
+
 .PHONY: essai-surveillance-heures mesure-surveillance-heures
 $(B)/mesure-surveillance: tests/mesure_surveillance.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $< $(TEST_POLLER_SRC) $(HUB_LIBS) -o $@

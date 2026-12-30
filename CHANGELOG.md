@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Suivi. La présence des bases est actualisée avant les écritures groupées des connexions et des volumes. Une ligne refusée reste signalée sans interrompre les suivantes.
+
 - Surveillance. Un fil et une liaison dédiés exploitent les heures complètes sans retarder le suivi des bases muettes.
 
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.

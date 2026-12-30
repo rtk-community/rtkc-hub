@@ -590,9 +590,6 @@ typedef struct {
 
 static traffic_e *traffic_at(traffic_t *t, const char *mp, size_t len)
 {
-	for (size_t i = 0; i < t->n; i++)
-		if (t->v[i].len == len && !memcmp(t->v[i].mp, mp, len))
-			return &t->v[i];
 	if (t->n == t->cap) {
 		size_t nc = t->cap ? t->cap * 2 : 16;
 		traffic_e *nv = realloc(t->v, nc * sizeof *nv);
@@ -643,6 +640,32 @@ static int cmp_str(const void *a, const void *b)
 	size_t m = x->n < y->n ? x->n : y->n;
 	int c = memcmp(x->p, y->p, m);
 	return c ? c : (x->n > y->n) - (x->n < y->n);
+}
+
+static int comparer_volumes(const void *a, const void *b)
+{
+	const traffic_e *x = a, *y = b;
+	return cmp_str(&(mh_ostr){x->mp, x->len}, &(mh_ostr){y->mp, y->len});
+}
+
+/* Une contribution au plus par connexion. Trier une fois, puis réunir les
+ * noms identiques sans reparcourir toutes les bases pour chaque rover. */
+static void reunir_volumes(traffic_t *t)
+{
+	if (t->n < 2)
+		return;
+	qsort(t->v, t->n, sizeof *t->v, comparer_volumes);
+	size_t j = 0;
+	for (size_t i = 1; i < t->n; ++i) {
+		if (comparer_volumes(&t->v[i], &t->v[j]))
+			t->v[++j] = t->v[i];
+		else {
+			t->v[j].rx += t->v[i].rx;
+			t->v[j].tx += t->v[i].tx;
+			t->v[j].clients += t->v[i].clients;
+		}
+	}
+	t->n = j + 1;
 }
 
 /* Les noms empruntent la mémoire du résultat SQL. Ne pas dépendre
@@ -881,15 +904,29 @@ static void watched_free(mh_watched *w)
 	free(w);
 }
 
+/* Même ordre que le relevé, y compris après un départ ou une reconnexion. */
+static size_t place_rover(const mh_poller *p, int64_t id)
+{
+	size_t a = 0, b = p->nrv;
+	while (a < b) {
+		size_t i = a + (b - a) / 2;
+		if (p->rv[i]->caster_id < id)
+			a = i + 1;
+		else
+			b = i;
+	}
+	return a;
+}
+
 /* RoverWatch::forget */
 static void rv_forget(mh_poller *p, int64_t caster_id)
 {
-	for (size_t i = 0; i < p->nrv; i++)
-		if (p->rv[i]->caster_id == caster_id) {
-			watched_free(p->rv[i]);
-			p->rv[i] = p->rv[--p->nrv];
-			return;
-		}
+	size_t i = place_rover(p, caster_id);
+	if (i == p->nrv || p->rv[i]->caster_id != caster_id)
+		return;
+	watched_free(p->rv[i]);
+	--p->nrv;
+	memmove(p->rv + i, p->rv + i + 1, (p->nrv - i) * sizeof *p->rv);
 }
 
 /* `as f32` de Rust (arrondi au plus près, ±inf au-delà), écrit pour le type real de PostgreSQL. */
@@ -981,10 +1018,8 @@ static int upsert_session_flag(mh_db *db, int64_t sid, const char *ip, const cha
 static int rv_observe(mh_poller *p, mh_db *db, const mh_cnet_session *s, int64_t sid, int64_t started_ms,
 		      int64_t now_ms, char *err, size_t el)
 {
-	mh_watched *w = nullptr;
-	for (size_t i = 0; i < p->nrv; i++)
-		if (p->rv[i]->caster_id == s->id)
-			w = p->rv[i];
+	size_t place = place_rover(p, s->id);
+	mh_watched *w = place < p->nrv && p->rv[place]->caster_id == s->id ? p->rv[place] : nullptr;
 	if (!w) {
 		if (p->nrv == p->caprv) {
 			size_t nc = p->caprv ? p->caprv * 2 : 32;
@@ -1010,7 +1045,9 @@ static int rv_observe(mh_poller *p, mh_db *db, const mh_cnet_session *s, int64_t
 		w->caster_id = s->id;
 		w->last_class = MH_RV_INCONNU;
 		w->last_seen_ms = now_ms;
-		p->rv[p->nrv++] = w;
+		memmove(p->rv + place + 1, p->rv + place, (p->nrv - place) * sizeof *p->rv);
+		p->rv[place] = w;
+		p->nrv++;
 	}
 	w->sid = sid;
 	if (s->has_vbs && s->vbs_active) {
@@ -1422,12 +1459,166 @@ static void couper_deliees(mh_poller *p, mh_db *db, const mh_cnet *net)
 	free(tailles);
 }
 
+/* Le relevé du caster est déjà trié par numéro. La réponse SQL est triée
+ * explicitement pour rattacher chaque ligne au bon rover. */
+typedef struct {
+	const mh_cnet_session *s;
+	const char *type;
+	mh_instant ouverture;
+	int64_t sid;
+} ligne_session;
+
+static void champ_texte(mh_buf *b, const char *nom, mh_ostr val)
+{
+	if (!val.p)
+		return;
+	mh_buf_putf(b, ",\"%s\":", nom);
+	mh_json_put_str(val.p, val.n, b);
+}
+
+static void encoder_session(mh_buf *b, const ligne_session *l)
+{
+	const mh_cnet_session *s = l->s;
+	char debut[96];
+	ts_text(mh_instant_us(l->ouverture), debut);
+	bool vbs = s->has_vbs && s->vbs_active;
+	mh_buf_putf(b, "{\"caster_id\":%" PRId64 ",\"started_at\":\"%s\",\"received_bytes\":%" PRId64
+		    ",\"sent_bytes\":%" PRId64 ",\"vbs_active\":%s",
+		    s->id, debut, s->received_bytes, s->sent_bytes, vbs ? "true" : "false");
+	if (l->type)
+		champ_texte(b, "kind", (mh_ostr){l->type, strlen(l->type)});
+	else
+		champ_texte(b, "kind", s->kind);
+	champ_texte(b, "mountpoint", s->mountpoint);
+	champ_texte(b, "virtual_mountpoint", s->virtual_mountpoint);
+	champ_texte(b, "user_agent", s->user_agent);
+	champ_texte(b, "ip", s->ip);
+	if (s->has_port)
+		mh_buf_putf(b, ",\"port\":%" PRId32, s->port);
+	if (s->has_position)
+		mh_buf_putf(b, ",\"lat\":%.17g,\"lon\":%.17g", s->lat, s->lon);
+	if (s->has_distance && !vbs)
+		mh_buf_putf(b, ",\"distance_km\":%.17g", s->distance_km);
+	if (s->has_rtt)
+		mh_buf_putf(b, ",\"rtt_us\":%" PRId64, s->rtt);
+	if (mh_ostr_eq(s->kind, "client", 6) && hub_user(s->user)) {
+		char empreinte[65];
+		mh_sha256_hex(s->user.p, s->user.n, empreinte);
+		mh_buf_putf(b, ",\"user_hash\":\"%s\"", empreinte);
+	}
+	mh_buf_putc(b, '}');
+}
+
+static PGresult *inscrire_sessions(mh_db *db, const char *json)
+{
+	const char *v[] = {json};
+	return mh_q(db,
+		    "WITH e AS (INSERT INTO sessions (caster_id,kind,mountpoint,virtual_mountpoint,ip,port,user_agent,"
+		    " started_at,last_seen_at,received_bytes,sent_bytes,lat,lon,distance_km,rtt_us,vbs_active,user_hash)"
+		    " SELECT caster_id,kind,mountpoint,virtual_mountpoint,ip,port,user_agent,started_at,now(),"
+		    " received_bytes,sent_bytes,lat,lon,distance_km,rtt_us,vbs_active,user_hash"
+		    " FROM json_populate_recordset(NULL::sessions,$1::json)"
+		    " ON CONFLICT (caster_id) WHERE ended_at IS NULL DO UPDATE SET"
+		    " last_seen_at=now(),kind=EXCLUDED.kind,mountpoint=EXCLUDED.mountpoint,"
+		    " virtual_mountpoint=EXCLUDED.virtual_mountpoint,received_bytes=EXCLUDED.received_bytes,"
+		    " sent_bytes=EXCLUDED.sent_bytes,lat=COALESCE(EXCLUDED.lat,sessions.lat),"
+		    " lon=COALESCE(EXCLUDED.lon,sessions.lon),distance_km=EXCLUDED.distance_km,"
+		    " rtt_us=EXCLUDED.rtt_us,vbs_active=EXCLUDED.vbs_active,"
+		    " user_hash=COALESCE(EXCLUDED.user_hash,sessions.user_hash) RETURNING caster_id,id)"
+		    " SELECT caster_id,id FROM e ORDER BY caster_id", 1, v, nullptr);
+}
+
+static PGresult *inscrire_volumes(mh_db *db, const char *json, const char *minute)
+{
+	const char *v[] = {json, minute};
+	return mh_q(db,
+		    "INSERT INTO traffic(minute,mountpoint,rx_bytes,tx_bytes,clients_max)"
+		    " SELECT $2::timestamptz,mountpoint,rx_bytes,tx_bytes,clients_max"
+		    " FROM json_populate_recordset(NULL::traffic,$1::json)"
+		    " ON CONFLICT (minute,mountpoint) DO UPDATE SET rx_bytes=traffic.rx_bytes+EXCLUDED.rx_bytes,"
+		    " tx_bytes=traffic.tx_bytes+EXCLUDED.tx_bytes,"
+		    " clients_max=GREATEST(traffic.clients_max,EXCLUDED.clients_max)", 2, v, nullptr);
+}
+
+/* Un appel par table dans le cas normal. Une erreur de données ou de
+ * contrainte annule entièrement la requête. Seul ce lot est alors divisé.
+ * Sur rupture de liaison, ne jamais répéter une addition de sort incertain. */
+static int inscrire_lot(mh_db *db, ligne_session *sessions, const traffic_e *trafic, const char *minute,
+			size_t debut, size_t fin, size_t *refus, char *err, size_t el)
+{
+	if (debut == fin)
+		return 0;
+	mh_buf b;
+	mh_buf_init(&b, 128 * 1024 * 1024);
+	mh_buf_putc(&b, '[');
+	for (size_t i = debut; i < fin; ++i) {
+		if (i != debut)
+			mh_buf_putc(&b, ',');
+		if (sessions)
+			encoder_session(&b, &sessions[i]);
+		else {
+			const traffic_e *t = &trafic[i];
+			mh_buf_puts(&b, "{\"mountpoint\":");
+			mh_json_put_str(t->mp, t->len, &b);
+			mh_buf_putf(&b, ",\"rx_bytes\":%" PRId64 ",\"tx_bytes\":%" PRId64 ",\"clients_max\":%" PRId32 "}",
+				    t->rx, t->tx, t->clients);
+		}
+	}
+	mh_buf_putc(&b, ']');
+	if (mh_buf_failed(&b)) {
+		mh_buf_free(&b);
+		snprintf(err, el, "mémoire du relevé");
+		return -1;
+	}
+	PGresult *r = sessions ? inscrire_sessions(db, b.data) : inscrire_volumes(db, b.data, minute);
+	mh_buf_free(&b);
+	if (mh_db_ok(r)) {
+		if (sessions) {
+			int k = 0;
+			for (size_t i = debut; i < fin; ++i) {
+				if (k < PQntuples(r) && mh_db_i64(r, k, 0) == sessions[i].s->id) {
+					sessions[i].sid = mh_db_i64(r, k, 1);
+					++k;
+				} else {
+					++*refus;
+					mh_warn("session %" PRId64 " sans ligne retournée", sessions[i].s->id);
+				}
+			}
+		} else if (strtoull(PQcmdTuples(r), nullptr, 10) != fin - debut) {
+			++*refus;
+			mh_warn("trafic : écriture incomplète du lot");
+		}
+		PQclear(r);
+		return 0;
+	}
+	const char *code = r ? PQresultErrorField(r, PG_DIAG_SQLSTATE) : nullptr;
+	const char *nom = sessions ? "session" : "trafic";
+	if (!code || (strncmp(code, "22", 2) && strncmp(code, "23", 2) && strcmp(code, "21000") &&
+		      strcmp(code, "P0001"))) {
+		snprintf(err, el, "%s : lot interrompu (%s)", nom, code ? code : "liaison");
+		PQclear(r);
+		return -1;
+	}
+	if (fin - debut == 1) {
+		++*refus;
+		mh_warn("%s : ligne %zu refusée (%s)", nom, debut + 1, code);
+		PQclear(r);
+		return 0;
+	}
+	PQclear(r);
+	size_t milieu = debut + (fin - debut) / 2;
+	if (inscrire_lot(db, sessions, trafic, minute, debut, milieu, refus, err, el))
+		return -1;
+	return inscrire_lot(db, sessions, trafic, minute, milieu, fin, refus, err, el);
+}
+
 int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 {
 	mh_cnet net;
 	char nerr[512];
 	mh_db *db = nullptr;
 	mh_instant *start = nullptr;
+	ligne_session *lignes = nullptr;
 	int64_t *stale = nullptr;
 	mh_ostr *srcm = nullptr, *ips = nullptr;
 	traffic_t tr = {0};
@@ -1482,7 +1673,8 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 	start = net.n ? calloc(net.n, sizeof *start) : nullptr;
 	srcm = net.n ? calloc(net.n, sizeof *srcm) : nullptr;
 	ips = net.n ? calloc(net.n, sizeof *ips) : nullptr;
-	if (net.n && (!start || !srcm || !ips)) {
+	lignes = net.n ? calloc(net.n, sizeof *lignes) : nullptr;
+	if (net.n && (!start || !srcm || !ips || !lignes)) {
 		snprintf(err, el, "mémoire");
 		goto out;
 	}
@@ -1491,8 +1683,76 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		if (!s->start.p || mh_rfc3339(s->start.p, s->start.n, &start[i]) != 0)
 			start[i] = now_instant();
 	}
+	size_t nsrc = 0, nips = 0, nlignes = 0, refus = 0;
+	int64_t n_sources = 0, n_clients = 0, rx_total = 0, tx_total = 0;
+	for (size_t i = 0; i < net.n; i++) {
+		const mh_cnet_session *s = &net.v[i];
+		if (mh_ostr_eq(s->kind, "adm", 3))
+			continue;
+		const char *kk = mh_session_kind(s->kind.p, s->kind.n, s->user_agent.p, s->user_agent.n,
+						 s->user_agent.p != nullptr, s->mountpoint.p, s->mountpoint.n,
+						 s->mountpoint.p != nullptr, s->user.p, s->user.n);
+		if (has_nul(s->kind) || has_nul(s->mountpoint) || has_nul(s->virtual_mountpoint) || has_nul(s->ip) ||
+		    has_nul(s->user_agent)) {
+			mh_warn("session %" PRId64 " : octet nul dans un texte", s->id);
+			++refus;
+			continue;
+		}
+		lignes[nlignes++] = (ligne_session){s, kk, start[last_of(&net, s->id)], 0};
+		if (!kk && s->mountpoint.p &&
+		    (mh_ostr_eq(s->kind, "source", 6) || mh_ostr_eq(s->kind, "source_fetcher", 14)))
+			srcm[nsrc++] = s->mountpoint;
+	}
+	PGresult *r;
+	if (nsrc) {
+		qsort(srcm, nsrc, sizeof *srcm, cmp_str);
+		size_t u = 0;
+		for (size_t i = 0; i < nsrc; i++)
+			if (!u || cmp_str(&srcm[u - 1], &srcm[i]))
+				srcm[u++] = srcm[i];
+		char **mv = calloc(u, sizeof *mv);
+		size_t *ml = calloc(u, sizeof *ml);
+		if (!mv || !ml) {
+			free(mv);
+			free(ml);
+			goto nomem;
+		}
+		for (size_t i = 0; i < u; i++) {
+			mv[i] = (char *)srcm[i].p;
+			ml[i] = srcm[i].n;
+		}
+		mh_buf arr;
+		mh_buf_init(&arr, 0);
+		mh_pg_text_array(mv, ml, u, &arr);
+		const char *v[1] = {arr.data};
+		const unsigned t[1] = {MH_OID_TEXT_ARRAY};
+		r = mh_buf_failed(&arr) ? nullptr
+					: mh_qt(db,
+						"UPDATE bases SET last_seen_at = now() WHERE mountpoint IN\n"
+						"               (SELECT mountpoint FROM bases WHERE mountpoint = ANY($1) ORDER BY mountpoint FOR UPDATE)",
+						1, v, nullptr, t);
+		mh_buf_free(&arr);
+		if (!mh_db_ok(r)) {
+			free(mv);
+			free(ml);
+			dberr(r, "présence des bases", err, el);
+			goto out;
+		}
+		PQclear(r);
+		/* Disponibilité (collecte.h) : bases parmi les sources du caster. */
+		char derr[256];
+		if (mh_collecte_dispo_relever(db, mv, ml, u, derr, sizeof derr) != 0)
+			mh_warn("%s", derr);
+		free(mv);
+		free(ml);
+	} else {
+		/* Disponibilité (collecte.h) : aucune source sur le caster. */
+		char derr[256];
+		if (mh_collecte_dispo_relever(db, nullptr, nullptr, 0, derr, sizeof derr) != 0)
+			mh_warn("%s", derr);
+	}
 	/* sessions ouvertes connues : fermer celles qui ont disparu ou dont le numéro a été réutilisé */
-	PGresult *r = mh_q(db, "SELECT caster_id, started_at FROM sessions WHERE ended_at IS NULL", 0, nullptr, nullptr);
+	r = mh_q(db, "SELECT caster_id, started_at FROM sessions WHERE ended_at IS NULL", 0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {
 		dberr(r, "sessions ouvertes", err, el);
 		goto out;
@@ -1557,92 +1817,27 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		}
 		PQclear(r);
 	}
-	size_t nsrc = 0, nips = 0;
-	int64_t n_sources = 0, n_clients = 0, rx_total = 0, tx_total = 0;
-	for (size_t i = 0; i < net.n; i++) {
-		const mh_cnet_session *s = &net.v[i];
-		if (mh_ostr_eq(s->kind, "adm", 3))
+	if (inscrire_lot(db, lignes, nullptr, nullptr, 0, nlignes, &refus, err, el))
+		goto out;
+	for (size_t i = 0; i < nlignes; ++i) {
+		const mh_cnet_session *s = lignes[i].s;
+		const char *kk = lignes[i].type;
+		int64_t sid = lignes[i].sid;
+		if (sid <= 0)
 			continue;
-		const char *kk = mh_session_kind(s->kind.p, s->kind.n, s->user_agent.p, s->user_agent.n,
-						 s->user_agent.p != nullptr, s->mountpoint.p, s->mountpoint.n,
-						 s->mountpoint.p != nullptr, s->user.p, s->user.n);
-		if (has_nul(s->kind) || has_nul(s->mountpoint) || has_nul(s->virtual_mountpoint) || has_nul(s->ip) ||
-		    has_nul(s->user_agent)) {
-			snprintf(err, el, "session %" PRId64 " : octet nul dans un texte", s->id);
-			goto out;
-		}
+		mh_instant ouverture = lignes[i].ouverture;
 		bool vbs_active = s->has_vbs && s->vbs_active;
-		char id[32], port[32], started[96], rx[32], tx[32], lat[40], lon[40], dist[40], rtt[32], uh[65];
-		i64s(s->id, id);
-		if (s->has_port)
-			i64s(s->port, port);
-		mh_instant ouverture = start[last_of(&net, s->id)];
-		ts_text(mh_instant_us(ouverture), started);
-		i64s(s->received_bytes, rx);
-		i64s(s->sent_bytes, tx);
-		if (s->has_position) {
-			f64s(s->lat, lat);
-			f64s(s->lon, lon);
-		}
-		if (s->has_distance)
-			f64s(s->distance_km, dist);
-		if (s->has_rtt)
-			i64s(s->rtt, rtt);
-		bool huser = mh_ostr_eq(s->kind, "client", 6) && hub_user(s->user);
-		if (huser)
-			mh_sha256_hex(s->user.p, s->user.n, uh);
-		char *t_kind = kk ? strdup(kk) : odup(s->kind), *t_mp = odup(s->mountpoint),
-		     *t_vmp = odup(s->virtual_mountpoint), *t_ip = odup(s->ip), *t_ua = odup(s->user_agent);
-		const char *v[16] = {id,
-				     t_kind,
-				     t_mp,
-				     t_vmp,
-				     t_ip,
-				     s->has_port ? port : nullptr,
-				     t_ua,
-				     started,
-				     rx,
-				     tx,
-				     s->has_position ? lat : nullptr,
-				     s->has_position ? lon : nullptr,
-				     !vbs_active && s->has_distance ? dist : nullptr,
-				     s->has_rtt ? rtt : nullptr,
-				     vbs_active ? "true" : "false",
-				     huser ? uh : nullptr};
-		bool mem = !t_kind || (s->mountpoint.p && !t_mp) || (s->virtual_mountpoint.p && !t_vmp) ||
-			   (s->ip.p && !t_ip) || (s->user_agent.p && !t_ua);
-		r = mem ? nullptr
-			: mh_q(db,
-			       "INSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, ip, port, user_agent, started_at, last_seen_at,\n"
-			       "                                   received_bytes, sent_bytes, lat, lon, distance_km, rtt_us, vbs_active, user_hash)\n"
-			       "             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), $9, $10, $11, $12, $13, $14, $15, $16)\n"
-			       "             ON CONFLICT (caster_id) WHERE ended_at IS NULL DO UPDATE SET\n"
-			       "               last_seen_at = now(), kind = EXCLUDED.kind, mountpoint = EXCLUDED.mountpoint, virtual_mountpoint = EXCLUDED.virtual_mountpoint,\n"
-			       "               received_bytes = EXCLUDED.received_bytes, sent_bytes = EXCLUDED.sent_bytes,\n"
-			       "               lat = COALESCE(EXCLUDED.lat, sessions.lat), lon = COALESCE(EXCLUDED.lon, sessions.lon),\n"
-			       "               distance_km = EXCLUDED.distance_km, rtt_us = EXCLUDED.rtt_us, vbs_active = EXCLUDED.vbs_active,\n"
-			       "               user_hash = COALESCE(EXCLUDED.user_hash, sessions.user_hash)\n"
-			       "             RETURNING id",
-			       16, v, nullptr);
-		int64_t sid = mh_db_ok(r) && PQntuples(r) == 1 ? mh_db_i64(r, 0, 0) : 0;
-		/* Comptes des rovers (propre au hub C) : session ouverte avec un compte, notée à son
-		 * journal (ni adresse ni position). Un échec n'arrête pas le relevé des sessions. */
-		if (sid > 0 && !kk && mh_ostr_eq(s->kind, "client", 6) && s->user.p && s->user.n && !hub_user(s->user)) {
-			char jerr[256];
-			if (mh_rc_journal_relever(db, sid, s->user.p, s->user.n, t_mp, started, s->sent_bytes, jerr,
+		if (!kk && mh_ostr_eq(s->kind, "client", 6) && s->user.p && s->user.n && !hub_user(s->user)) {
+			char jerr[256], started[96];
+			ts_text(mh_instant_us(ouverture), started);
+			char *mp = odup(s->mountpoint);
+			if (s->mountpoint.p && !mp)
+				goto nomem;
+			if (mh_rc_journal_relever(db, sid, s->user.p, s->user.n, mp, started, s->sent_bytes, jerr,
 						  sizeof jerr) != 0)
 				mh_warn("%s", jerr);
+			free(mp);
 		}
-		free(t_kind);
-		free(t_mp);
-		free(t_vmp);
-		free(t_ip);
-		free(t_ua);
-		if (!mh_db_ok(r)) {
-			dberr(r, "session", err, el);
-			goto out;
-		}
-		PQclear(r);
 		/* écarts d'octets (jamais négatifs) */
 		mh_prev_bytes *pv = prev_get(p, s->id);
 		int64_t prx = pv ? pv->rx : s->received_bytes, ptx = pv ? pv->tx : s->sent_bytes;
@@ -1664,7 +1859,6 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 				if (!(e = traffic_at(&tr, s->mountpoint.p, s->mountpoint.n)))
 					goto nomem;
 				e->rx += drx;
-				srcm[nsrc++] = s->mountpoint;
 			}
 		} else if (client) {
 			n_clients++;
@@ -1707,80 +1901,14 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 			}
 		}
 	}
-	for (size_t i = 0; i < tr.n; i++) {
-		if (memchr(tr.v[i].mp, 0, tr.v[i].len)) {
-			snprintf(err, el, "trafic : octet nul dans un mountpoint");
-			goto out;
-		}
-		char *m = strndup(tr.v[i].mp, tr.v[i].len), rxs[32], txs[32], cls[32];
-		if (!m)
-			goto nomem;
-		i64s(tr.v[i].rx, rxs);
-		i64s(tr.v[i].tx, txs);
-		i64s(tr.v[i].clients, cls);
-		const char *v[5] = {minute, m, rxs, txs, cls};
-		r = mh_q(db,
-			 "INSERT INTO traffic (minute, mountpoint, rx_bytes, tx_bytes, clients_max) VALUES ($1, $2, $3, $4, $5)\n"
-			 "             ON CONFLICT (minute, mountpoint) DO UPDATE SET rx_bytes = traffic.rx_bytes + EXCLUDED.rx_bytes,\n"
-			 "               tx_bytes = traffic.tx_bytes + EXCLUDED.tx_bytes, clients_max = GREATEST(traffic.clients_max, EXCLUDED.clients_max)",
-			 5, v, nullptr);
-		free(m);
-		if (!mh_db_ok(r)) {
-			dberr(r, "trafic", err, el);
-			goto out;
-		}
-		PQclear(r);
-	}
+	reunir_volumes(&tr);
+	if (inscrire_lot(db, nullptr, tr.v, minute, 0, tr.n, &refus, err, el))
+		goto out;
 	char perr[512];
 	if (per_ip(p, db, ips, nips, now_ms, perr, sizeof perr) != 0)
 		mh_warn("règles par adresse : %s", perr);
 	if (track_probes(p, db, &net, perr, sizeof perr) != 0)
 		mh_warn("sondes VBS : %s", perr);
-	if (nsrc) {
-		qsort(srcm, nsrc, sizeof *srcm, cmp_str);
-		size_t u = 0;
-		for (size_t i = 0; i < nsrc; i++)
-			if (!u || cmp_str(&srcm[u - 1], &srcm[i]))
-				srcm[u++] = srcm[i];
-		char **mv = calloc(u, sizeof *mv);
-		size_t *ml = calloc(u, sizeof *ml);
-		if (!mv || !ml) {
-			free(mv);
-			free(ml);
-			goto nomem;
-		}
-		for (size_t i = 0; i < u; i++) {
-			mv[i] = (char *)srcm[i].p;
-			ml[i] = srcm[i].n;
-		}
-		mh_buf arr;
-		mh_buf_init(&arr, 0);
-		mh_pg_text_array(mv, ml, u, &arr);
-		/* Disponibilité (collecte.h) : bases parmi les sources du caster. */
-		char derr[256];
-		if (mh_collecte_dispo_relever(db, mv, ml, u, derr, sizeof derr) != 0)
-			mh_warn("%s", derr);
-		free(mv);
-		free(ml);
-		const char *v[1] = {arr.data};
-		const unsigned t[1] = {MH_OID_TEXT_ARRAY};
-		r = mh_buf_failed(&arr) ? nullptr
-					: mh_qt(db,
-						"UPDATE bases SET last_seen_at = now() WHERE mountpoint IN\n"
-						"               (SELECT mountpoint FROM bases WHERE mountpoint = ANY($1) ORDER BY mountpoint FOR UPDATE)",
-						1, v, nullptr, t);
-		mh_buf_free(&arr);
-		if (!mh_db_ok(r)) {
-			dberr(r, "présence des bases", err, el);
-			goto out;
-		}
-		PQclear(r);
-	} else {
-		/* Disponibilité (collecte.h) : aucune source sur le caster. */
-		char derr[256];
-		if (mh_collecte_dispo_relever(db, nullptr, nullptr, 0, derr, sizeof derr) != 0)
-			mh_warn("%s", derr);
-	}
 	if (vpn_outside(p, db, &net, err, el) != 0)
 		goto out;
 	{
@@ -1791,11 +1919,15 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 					      "kbps_in", (double)rx_total * 8.0 / 5.0 / 1000.0, "kbps_out",
 					      (double)tx_total * 8.0 / 5.0 / 1000.0, "at", at));
 	}
-	rc = 0;
+	if (refus)
+		snprintf(err, el, "collecte partielle : %zu refus", refus);
+	else
+		rc = 0;
 	goto out;
 nomem:
 	snprintf(err, el, "mémoire");
 out:
+	free(lignes);
 	free(vbs_key);
 	free(tr.v);
 	free(start);
