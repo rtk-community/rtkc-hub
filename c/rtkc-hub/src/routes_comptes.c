@@ -224,11 +224,51 @@ int mh_step_up(mh_ctx *c, mh_db *db, const mh_user *u)
 	return 0;
 }
 
-/* api::mfa::check_password : 0, ou -1 (erreur écrite). */
-int mh_check_password(mh_ctx *c, mh_db *db, int64_t id, const char *pw, size_t pwl)
+/* Mot de passe redemandé dans une session ouverte : essais comptés par compte ET par session, pour
+ * qu'une session ouverte ailleurs se bloque seule, sans fermer au propriétaire ni sa connexion ni ses
+ * autres sessions (un jeton ne s'obtient qu'avec le mot de passe). */
+#define ESSAIS_MDP_SESSION 5
+#define ESSAIS_MDP_PAUSE_S 900
+
+static void cle_essais(const mh_user *u, char *cle, size_t taille)
 {
+	snprintf(cle, taille, "session:%lld:%s", (long long)u->id, u->sid);
+}
+
+/* Faux : trop d'essais dans cette session, 429 écrit. */
+static bool essai_permis(mh_ctx *c, const mh_user *u)
+{
+	char cle[96];
+	cle_essais(u, cle, sizeof cle);
+	double now = mh_now_s();
+	uint64_t wait = mh_lockout_locked(mh_logins(), cle, now);
+	if (!wait) /* essais simultanés : bornés avant que les échecs soient comptés */
+		wait = mh_limiter_check(mh_limiter(), cle, 2.0 * ESSAIS_MDP_SESSION, now);
+	if (!wait)
+		return true;
+	mh_api_error(c, MH_E_TOO_MANY, nullptr, nullptr, (long)wait);
+	return false;
+}
+
+static void essai_note(const mh_user *u, bool bon)
+{
+	char cle[96];
+	cle_essais(u, cle, sizeof cle);
+	if (bon)
+		mh_lockout_success(mh_logins(), cle);
+	else if (mh_lockout_fail_fixe(mh_logins(), cle, mh_now_s(), ESSAIS_MDP_SESSION, ESSAIS_MDP_PAUSE_S))
+		mh_warn("sécurité : compte n° %lld, %d mots de passe faux dans une session ouverte : essais suspendus %d s dans "
+			"cette session",
+			(long long)u->id, ESSAIS_MDP_SESSION, ESSAIS_MDP_PAUSE_S);
+}
+
+/* api::mfa::check_password : 0, ou -1 (erreur écrite). */
+int mh_check_password(mh_ctx *c, mh_db *db, const mh_user *u, const char *pw, size_t pwl)
+{
+	if (!essai_permis(c, u))
+		return -1;
 	char ids[32];
-	mh_i64s(id, ids);
+	mh_i64s(u->id, ids);
 	const char *v[1] = {ids};
 	PGresult *r = mh_q(db, "SELECT password_hash FROM users WHERE id = $1", 1, v, nullptr);
 	if (!mh_db_ok(r) || PQntuples(r) == 0) {
@@ -241,6 +281,7 @@ int mh_check_password(mh_ctx *c, mh_db *db, int64_t id, const char *pw, size_t p
 	}
 	bool ok = mh_password_verify(pw, pwl, PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0), 0);
 	PQclear(r);
+	essai_note(u, ok);
 	if (!ok) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mot de passe incorrect", 0);
 		return -1;
@@ -393,7 +434,7 @@ void mh_h_mfa_setup(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (mh_body(c, "Password", f, 1) != 0 || mh_require_human(c, &u) != 0 ||
-	    mh_check_password(c, db, u.id, f[0].s, f[0].len) != 0)
+	    mh_check_password(c, db, &u, f[0].s, f[0].len) != 0)
 		goto done;
 	if (mh_new_secret(secret) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa indisponible", 0);
@@ -573,7 +614,7 @@ void mh_h_mfa_disable(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (mh_body(c, "PasswordCode", f, 2) != 0 || mh_require_human(c, &u) != 0 ||
-	    mh_check_password(c, db, u.id, f[0].s, f[0].len) != 0)
+	    mh_check_password(c, db, &u, f[0].s, f[0].len) != 0)
 		goto done;
 	int k = check_code(c, db, u.id, f[1].s, f[1].len);
 	if (k < 0)
@@ -604,7 +645,7 @@ void mh_h_mfa_recovery(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (mh_body(c, "PasswordCode", f, 2) != 0 || mh_require_human(c, &u) != 0 ||
-	    mh_check_password(c, db, u.id, f[0].s, f[0].len) != 0)
+	    mh_check_password(c, db, &u, f[0].s, f[0].len) != 0)
 		goto done;
 	int e = mh_mfa_enabled(c, db, u.id);
 	if (e < 0)
@@ -1248,6 +1289,8 @@ void mh_h_core_change_password(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "10 caractères minimum", 0);
 		goto done;
 	}
+	if (!essai_permis(c, &u))
+		goto done;
 	char ids[32];
 	mh_i64s(u.id, ids);
 	const char *v[1] = {ids};
@@ -1263,6 +1306,7 @@ void mh_h_core_change_password(mh_ctx *c)
 	bool ok = mh_password_verify(f[0].s, f[0].len, PQgetvalue(r, 0, 0),
 				     (size_t)PQgetlength(r, 0, 0), 0);
 	PQclear(r);
+	essai_note(&u, ok);
 	if (!ok) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mot de passe actuel incorrect", 0);
 		goto done;

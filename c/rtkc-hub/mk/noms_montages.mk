@@ -36,3 +36,8 @@ check-liaison: $(B)/mh-backoffice-san $(B)/faux-caster $(B)/mh-hubctl-san $(B)/m
 check: check-inscription
 check-inscription: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_inscription.py $<
+
+.PHONY: check-mdp-session
+check: check-mdp-session
+check-mdp-session: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_mdp_session.py $<
