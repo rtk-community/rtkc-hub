@@ -206,7 +206,6 @@ static void juger_signal(const mh_rq_jour *j, mh_rq_rapport *r)
 			courante = 0;
 			continue;
 		}
-		minutes += s->minutes;
 		double sauts = s->sauts * 1000.0 / s->phases, compl = s->observees / s->attendues;
 		bool mauvaise = !(s->multitrajet_m < GE_MP_MAX_M) || !(sauts < GE_SLIPS_PER_1000_MAX) ||
 				!(compl > GE_COMPLETENESS_MIN);
@@ -218,6 +217,7 @@ static void juger_signal(const mh_rq_jour *j, mh_rq_rapport *r)
 			courante = 0;
 			continue;
 		}
+		minutes += s->minutes;
 		heure(c, h, mauvaise, &courante);
 	}
 	c->mesurees = (int32_t)floor(minutes);
