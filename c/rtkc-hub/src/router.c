@@ -249,6 +249,9 @@ static void decode_params(mh_ctx *c, const mh_match *m)
 /* Mode démonstration (routes_demo.c, propre au back-office) : objets fictifs ajoutés à quelques
  * réponses lues par Vigie. Faible : absent des autres programmes qui servent ce routeur. */
 void mh_demo_apres(mh_ctx *c, const mh_route *r) __attribute__((weak));
+/* IA interne (routes_interne.c, propre au back-office) : la cause de chaque base en panne, ajoutée au résumé de
+ * situation des agents. Faible, comme ci-dessus. */
+void mh_interne_apres(mh_ctx *c, const mh_route *r) __attribute__((weak));
 
 void mh_dispatch(mh_ctx *c, const mh_match *m)
 {
@@ -258,6 +261,8 @@ void mh_dispatch(mh_ctx *c, const mh_match *m)
 		m->route->handler(c);
 		if (mh_demo_apres)
 			mh_demo_apres(c, m->route);
+		if (mh_interne_apres)
+			mh_interne_apres(c, m->route);
 	} else if (m->route) {
 		mh_station_error(c, 501, "not_converted",
 				 "route pas encore convertie dans le hub C (servie par le hub Rust)", -1);

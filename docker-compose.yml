@@ -44,7 +44,7 @@ x-hub-env: &hub-env
   # Lu par le hub C seulement (docs/exploitation/conservation-controle-qualite.md).
   QC_DETAIL_DAYS: ${QC_DETAIL_DAYS:-}
   # Archive RTCM des bases locales pour le RINEX de post-traitement (API des rovers, R9) :
-  # 0 = désactivée ; mesuré le 6/11 : environ 145 Mo par base et par jour à 1 Hz (MSM7, quatre
+  # 0 = désactivée ; le réglage de Vigie l'emporte ; mesuré le 6/11 : environ 145 Mo par base et par jour à 1 Hz (MSM7, quatre
   # constellations), à peu près deux fois moins une fois les heures closes compressées.
   HUB_ARCHIVE_DAYS: ${HUB_ARCHIVE_DAYS:-0}
   # Heures closes de l'archive compressées en HH.rtcm3.gz (1, défaut) ou non (0).
@@ -107,7 +107,7 @@ x-hub-env: &hub-env
   REF_FRAME: ${REF_FRAME:-ETRF2000}
   # Levés absolus : enregistrements et produits IGS téléchargés.
   SURVEY_DIR: /var/lib/hub/surveys
-  TZ: Europe/Paris
+  TZ: ${HUB_TIMEZONE:-Europe/Paris}
   # Niveau des journaux du hub C (error, warn, info, debug) ; RUST_LOG, ancien nom, est encore lu.
   MH_LOG: ${MH_LOG:-${RUST_LOG:-info}}
 
@@ -136,21 +136,22 @@ services:
     cpus: ${HUB_DB_CPUS:-2}
     mem_limit: ${HUB_DB_MEMORY:-1g}
     environment:
+      HUB_DB_MEMORY: ${HUB_DB_MEMORY:-1g}
       POSTGRES_DB: hub
       POSTGRES_USER: hub
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
       # Depuis PostgreSQL 18, l'image range les données dans /var/lib/postgresql/<version>/docker.
       # On garde l'emplacement historique (volume db-data, sauvegardes, agent hôte, bascule).
       PGDATA: /var/lib/postgresql/data
-      TZ: Europe/Paris
-    # Réglages modestes adaptés à un Raspberry Pi.
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
+    # La garde de db déduit les deux caches de HUB_DB_MEMORY au démarrage.
     # Budget des connexions, au plus fort : backoffice 17 (groupe de 12, journal, événements, passerelle
     # des rovers, veille du DNS, relance de mh-poller) + mh-poller 9 (8 et son journal) + qc 6 + ppp 6
     # + ssr 6 + transform 4 (chacun avec son journal) + hubctl 2 + pg_dump 1 = 51. Avec les 3 réservées
     # au superutilisateur : 54 sur 60, restent 6 places pour l'exploitant (psql) et les reconnexions.
     # Compte refait d'après le code par « make budget-base-check ».
     command: >
-      postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=4MB
+      postgres -c work_mem=4MB
                -c max_connections=60 -c wal_compression=on -c checkpoint_timeout=15min
     volumes:
       - db-data:/var/lib/postgresql/data
@@ -294,6 +295,8 @@ services:
       - ./data/tls:/var/lib/hub/tls
       # Archive RTCM des bases (écrite par qc) et fichiers RINEX produits (lus ici).
       - ./data/archive:/var/lib/hub/archive
+      # Mesures des levés absolus (écrites par ppp) : place comptée et effacement depuis Vigie.
+      - ./data/surveys:/var/lib/hub/surveys
       # Versions de Station de RTK Community publiées et clé de signature Ed25519 (contrat 17) : à
       # sauvegarder avec data/tls ; perdre signing.key oblige à ré-épingler la clé sur les stations.
       - ./data/updates:/var/lib/hub/updates
@@ -349,7 +352,7 @@ services:
       HUB_URL: http://127.0.0.1:${HUB_HTTP_PORT:-80}
       HOST_AGENT_TOKEN: ${HOST_AGENT_TOKEN:-}
       HOST_INTERVAL_S: "30"
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
       MH_LOG: ${MH_LOG:-${RUST_LOG:-info}}
     network_mode: host
     pid: host
@@ -372,6 +375,8 @@ services:
     environment: *hub-env
     volumes:
       - ./data/archive:/var/lib/hub/archive
+      # Reconnaît le disque du hub : rien n'y est enregistré à la place d'un disque à part qui manque.
+      - ./data/host:/var/lib/hub/host:ro
     depends_on:
       backoffice: { condition: service_started }
     restart: unless-stopped
@@ -401,6 +406,8 @@ services:
       - ./data/antex:/var/lib/hub/antex:ro
       # Levés absolus : enregistrements 24 h (≈ 150 Mo chacun) et produits IGS.
       - ./data/surveys:/var/lib/hub/surveys
+      # Reconnaît le disque du hub (voir qc).
+      - ./data/host:/var/lib/hub/host:ro
     depends_on:
       backoffice: { condition: service_started }
     restart: unless-stopped
@@ -492,7 +499,7 @@ services:
       VBS_LISTEN: "2102"
       VBS_TILES: ${VBS_TILES:-hex}
       VBS_EXTRA_ARGS: ${VBS_EXTRA_ARGS:-}
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
     volumes:
       - vbs-config:/etc/vbs:ro
       - vbs-bin:/var/lib/vbs/bin
@@ -569,6 +576,9 @@ services:
     environment:
       PUBLIC_API_NAME: ${PUBLIC_API_NAME:-}
       PUBLIC_NTRIP_NAME: ${PUBLIC_NTRIP_NAME:-}
+      HUB_FRONTAL_CONNECTIONS: ${HUB_FRONTAL_CONNECTIONS:-4096}
+      HUB_FRONTAL_CPUS: ${HUB_FRONTAL_CPUS:-1}
+      HUB_FRONTAL_WEB: ${HUB_FRONTAL_WEB:-}
       CASTER_UPSTREAM: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.4:2104
       BACKOFFICE_UPSTREAM: http://${FRONTAL_SUBNET_PREFIX:-172.31.254}.3:8080
     ports:
@@ -583,8 +593,10 @@ services:
     depends_on:
       caster: { condition: service_started }
       backoffice: { condition: service_started }
-    cpus: 1
-    mem_limit: 256m
+    cpus: ${HUB_FRONTAL_CPUS:-1}
+    mem_limit: ${HUB_FRONTAL_MEMORY:-256m}
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
     # Client dont le réseau est coupé pendant un envoi : fermé en 25 s environ, jusqu'à une minute si sa
     # liaison était déjà lente, au lieu d'un quart d'heure (réglage du seul réseau de ce conteneur).
     sysctls:
@@ -619,10 +631,13 @@ services:
     image: postgres:19
     environment:
       PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
-      TZ: Europe/Paris
+      TZ: ${HUB_TIMEZONE:-Europe/Paris}
     volumes:
       - ./backups:/backups
       - ./deploy/backup.sh:/usr/local/bin/hub-backup:ro
+      # Réserve du disque, la même que celle du hub.
+      - ./deploy/reserve-disque.sh:/run/rtkc-reserve.sh:ro
+      - ./c/rtkc-hub/src/disque_reserve.h:/run/rtkc-reserve.h:ro
     entrypoint: ["/bin/sh", "/usr/local/bin/hub-backup"]
     # Copie en échec, ou absente depuis plus de 26 h : « unhealthy », donc alerte host:container:backup.
     healthcheck:

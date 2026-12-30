@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Écarts déclarés du hub C et règle d’horloge du banc. Ce fichier est À PART de regles.json : il n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Pour les ajouts du C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations » et « colonnes_retirees » (rejeu contre la référence figée seulement) : migration changée, ou colonnes retirées, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite. Rubrique « fichiers_caster » : fin de ligne que le C ajoute à un fichier du caster, ajoutée au relevé du Rust pour la seule ligne décrite puis comparée (banc.py, ecart_c_fichiers_caster). Rubrique « lignes_caster » : ligne entière d'un fichier du caster que le C écrit autrement, scénarios nommés seulement ; elle remplace celle du Rust, qui doit s'y trouver une seule fois, puis le fichier est comparé (banc.py, ecart_c_lignes_caster). Rubrique « textes_rust » : texte que le C écrit autrement en base, remplacé dans le relevé du Rust, scénarios nommés seulement, puis comparé (banc.py, ecart_c_textes_rust) ; une entrée sans effet est un écart. Dans requetes, contrat désigne le contrôle exact qui remplace la comparaison directe (vbs_lecteur ou ppp_atomique). Pour vbs_lecteur, champs_absents_lecteur énumère et motive les douze champs de la référence interdits dans la réponse du lecteur C. Dans tables._sqlx_migrations, requise impose une ligne conforme, présente exactement une fois avant son retrait. duree_surveillance est une règle d’horloge du banc appliquée aux deux hubs dans les seuls scénarios indiqués. Elle vérifie la durée avant de rapporter le libellé W_SILENT à la première constatation. Rubriques de l'assistant IA (scénarios nommés seulement ; banc.py, essais dans banc/essai_ecarts_c.py) : « contexte_ia_textes » : la consigne et le résumé envoyés au fournisseur d'IA par le Rust sont réécrits comme le C doit les écrire, puis comparés octet pour octet (ecart_c_contexte_ia_textes) ; « colonnes_ajoutees » : colonnes que le C a en plus dans une table commune, retirées de son relevé après contrôle de chaque valeur (ecart_c_colonnes_ajoutees) ; « valeurs_base » : la seule ligne désignée du Rust, avec exactement les valeurs déclarées, reçoit celles du C, puis reste comparée (ecart_c_valeurs_base). Contrats ia_journal_lecteur et ia_reponse_vide de la rubrique « requetes » : réponse du Rust transformée puis comparée en entier. Une déclaration sans effet y est un écart. Rubrique « propositions_ia » : alerte née de la proposition d'un compte IA, sans base attachée chez le C ; alertes, événements de Station et compteurs du relevé du Rust réécrits ainsi, puis comparés (banc.py, ecart_c_propositions_ia). Rubrique « commandes » : code de sortie de hubctl voulu autre que celui du Rust, pour des commandes nommées, vérifié des deux côtés ; stdout et stderr restent comparés (banc.py, ecart_c_commande ; essais : banc/essai_ecarts_c.py).",
+ "_lisez_moi": "Écarts déclarés du hub C et règle d’horloge du banc. Ce fichier est À PART de regles.json : il n'entre pas dans la somme de la référence figée du Rust (tests/reference-rust/banc) et se lit aussi en mode pas à pas (banc-rust). Chaque entrée dit ce qui est mis de côté, sa raison et le commit qui l'a introduite ; le banc l'écrit à chaque fois qu'il l'applique, jamais en silence. Pour les ajouts du C seulement : si le Rust rendait aussi la même chose, l'écart « absent du C » apparaîtrait. Une entrée se retire dès que le C n'a plus l'ajout ; on n'y met jamais un défaut du C. Rubrique « requetes » (réunion du hub, 17/12/2026) : requêtes nommées d'un scénario que le hub C traite autrement, voulu (autre adresse côté C, remplacements comptés dans le corps du Rust puis corps du C comparé octet pour octet, ou réponses déclarées des deux côtés) ; l'ancien comportement est vérifié côté Rust et le nouveau côté C ; une déclaration qui ne sert pas pendant son scénario est un écart (banc.py, ecart_c_requete ; essais : banc/essai_ecarts_c.py). Rubrique « corps_c » : champs ajoutés au corps JSON d'une requête nommée, envoyés au hub C seulement, quand le C exige un champ que le Rust n'a pas (« current_password » pour changer SON courriel) ; rien n'est mis de côté, la réponse reste comparée à celle du Rust comme une autre ; valeurs « ${...} » remplacées comme dans le scénario ; refusé : requête absente, en double ou sans corps JSON objet, champ déjà présent dans le scénario, déclaration qui ne sert pas (banc.py, ecart_c_corps ; essais : banc/essai_ecarts_c.py). Rubriques « empreintes_migrations », « colonnes_retirees » et « colonnes_par_defaut » (rejeu contre la référence figée seulement) : migration changée, colonnes retirées, ou colonne ajoutée et gardée à sa valeur par défaut, après le gel de la référence ; « contexte_ia » : ajouts d'une réponse déclarée qui passent aussi dans le contexte envoyé au fournisseur d'IA (banc.py, bases_rejouees et contexte_ia_c ; essais : banc/essai_ecarts_c.py). Rubrique « elements » : élément propre au C dans une liste de la réponse, retiré (ecart_c_elements) ; rubrique « valeurs » : valeur voulue autre que celle du Rust, pour des requêtes nommées, vérifiée des deux côtés (ecart_c_valeurs). Rubrique « lignes_rust » : lignes que le Rust garde et que le C efface, voulu, mises de côté du relevé du Rust (base vivante ou référence figée) seulement dans les scénarios nommés, quand c'est le hub C qui rejoue (banc.py, ecart_c_lignes_rust) ; une entrée qui ne retire rien est dite. Rubrique « fichiers_caster » : fin de ligne que le C ajoute à un fichier du caster, ajoutée au relevé du Rust pour la seule ligne décrite puis comparée (banc.py, ecart_c_fichiers_caster). Rubrique « lignes_caster » : ligne entière d'un fichier du caster que le C écrit autrement, scénarios nommés seulement ; elle remplace celle du Rust, qui doit s'y trouver une seule fois, puis le fichier est comparé (banc.py, ecart_c_lignes_caster). Rubrique « textes_rust » : texte que le C écrit autrement en base, remplacé dans le relevé du Rust, scénarios nommés seulement, puis comparé (banc.py, ecart_c_textes_rust) ; une entrée sans effet est un écart. Dans requetes, contrat désigne le contrôle exact qui remplace la comparaison directe (vbs_lecteur ou ppp_atomique). Pour vbs_lecteur, champs_absents_lecteur énumère et motive les douze champs de la référence interdits dans la réponse du lecteur C. Dans tables._sqlx_migrations, requise impose une ligne conforme, présente exactement une fois avant son retrait. duree_surveillance est une règle d’horloge du banc appliquée aux deux hubs dans les seuls scénarios indiqués. Elle vérifie la durée avant de rapporter le libellé W_SILENT à la première constatation. Rubriques de l'assistant IA (scénarios nommés seulement ; banc.py, essais dans banc/essai_ecarts_c.py) : « contexte_ia_textes » : la consigne et le résumé envoyés au fournisseur d'IA par le Rust sont réécrits comme le C doit les écrire, puis comparés octet pour octet (ecart_c_contexte_ia_textes) ; « colonnes_ajoutees » : colonnes que le C a en plus dans une table commune, retirées de son relevé après contrôle de chaque valeur (ecart_c_colonnes_ajoutees) ; « valeurs_base » : la seule ligne désignée du Rust, avec exactement les valeurs déclarées, reçoit celles du C, puis reste comparée (ecart_c_valeurs_base). Contrats ia_journal_lecteur et ia_reponse_vide de la rubrique « requetes » : réponse du Rust transformée puis comparée en entier. Une déclaration sans effet y est un écart. Rubrique « propositions_ia » : alerte née de la proposition d'un compte IA, sans base attachée chez le C ; alertes, événements de Station et compteurs du relevé du Rust réécrits ainsi, puis comparés (banc.py, ecart_c_propositions_ia). Rubrique « commandes » : code de sortie de hubctl voulu autre que celui du Rust, pour des commandes nommées, vérifié des deux côtés ; stdout et stderr restent comparés (banc.py, ecart_c_commande ; essais : banc/essai_ecarts_c.py).",
  "tables": {
   "settings": [
    {
@@ -202,6 +202,12 @@
     "requise": true
    },
    {
+    "ou": "version = 202 AND description = 'enregistrement bases'",
+    "raison": "migration enregistrement_bases (colonne enregistrement de bases, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
+    "commit": "migration enregistrement_bases",
+    "requise": true
+   },
+   {
     "ou": "version = 194 AND description = 'moderation mouvement vu'",
     "raison": "migration 0194 : conservation des constats de mouvement déjà lus. Seule la ligne de cette migration du hub C est supplémentaire.",
     "commit": "4af1dc7",
@@ -348,6 +354,54 @@
    "valeur": true,
    "raison": "tâches de fond du hub (mh-poller) en marche (src/poller_relance.c), dit par le hub C seul : le Rust les fait tourner dans le back-office. Seul « true » est mis de côté ; tâches arrêtées ou bloquées resteraient un écart",
    "commit": "1dc1f99a"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending",
+   "valeur": 100,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending_per_ip",
+   "valeur": 3,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_observed",
+   "valeur": 10,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending",
+   "valeur": 100,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_pending_per_ip",
+   "valeur": 3,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
+  },
+  {
+   "methode": "PUT",
+   "chemin": "^/api/v1/pairing/auto$",
+   "pointeur": "/policy/max_observed",
+   "valeur": 10,
+   "raison": "nombre de places de l'appairage, réglable, propre au hub C (docs/contrat-api/20-appairage.md, § 20.5 bis) ; valeur d'origine exacte, toute autre reste un écart",
+   "commit": "401c77d7"
   }
  ],
  "reponses": [
@@ -521,34 +575,16 @@
    "remplacements": [
     {
      "rust": "plafond du jour : de 1 à 50 bases",
-     "c": "plafond du jour : de 1 à 10 bases",
+     "c": "plafond du jour : de 1 à 500 bases",
      "fois": 1
     }
    ],
-   "raison": "Le message indique la borne effective de la validation automatique.",
+   "raison": "Le message indique la borne de la validation automatique, réglable plus haut pour un grand réseau.",
    "scenarios": [
     "appairage"
    ],
    "decision": "Contrat 20, liaison des Stations sans saisie de code.",
-   "commit": "6b6f01b"
-  },
-  {
-   "requetes": [
-    "réglage : adresse 11"
-   ],
-   "remplacements": [
-    {
-     "rust": "plafond par adresse : de 1 à 10 bases",
-     "c": "plafond par adresse : de 1 à 3 bases",
-     "fois": 1
-    }
-   ],
-   "raison": "Le message indique la borne effective de la validation automatique.",
-   "scenarios": [
-    "appairage"
-   ],
-   "decision": "Contrat 20, liaison des Stations sans saisie de code.",
-   "commit": "6b6f01b"
+   "commit": "401c77d7"
   },
   {
    "requetes": [
@@ -1938,14 +1974,15 @@
     "silence_s",
     "derniere_donnee",
     "dernier_score",
-    "dernier_score_at"
+    "dernier_score_at",
+    "causes"
    ],
    "scores": [
     "health_score",
     "score"
    ],
    "dernier": "dernier_score",
-   "raison": "score d'une base muette (correctif, docs/hub-c/score-base-muette.md, src/score_base.c) : le Rust rendait le dernier score écrit par gnss-qc quel que soit son âge ; le hub C rend null quand la base n'a reçu aucune donnée depuis 5 minutes ou plus (« muette ») ou que le score n'a pas été recalculé depuis 5 minutes (« ancien »), et ajoute à chaque base score_etat, et au besoin silence_s, derniere_donnee, dernier_score et dernier_score_at. Le banc retire ces clés et remet dernier_score à la place du score (corps et texte) : le reste est comparé. Même correctif, sans déclaration ici faute de forme : qc_score_avg de GET /api/v1/overview ne compte plus une base sans donnée depuis 5 minutes (le Rust la comptait si gnss-qc écrivait encore des fenêtres vides ; la référence figée n'a aucun cas où les deux diffèrent)",
+   "raison": "score d'une base muette (correctif, docs/hub-c/score-base-muette.md, src/score_base.c) : le Rust rendait le dernier score écrit par gnss-qc quel que soit son âge ; le hub C rend null quand la base n'a reçu aucune donnée depuis 5 minutes ou plus (« muette ») ou que le score n'a pas été recalculé depuis 5 minutes (« ancien »), et ajoute à chaque base score_etat, et au besoin silence_s, derniere_donnee, dernier_score et dernier_score_at. Le banc retire ces clés et remet dernier_score à la place du score (corps et texte) : le reste est comparé. Même correctif, sans déclaration ici faute de forme : qc_score_avg de GET /api/v1/overview ne compte plus une base sans donnée depuis 5 minutes (le Rust la comptait si gnss-qc écrivait encore des fenêtres vides ; la référence figée n'a aucun cas où les deux diffèrent). Clé « causes » (IA interne, docs/hub-c/ia-interne.md, src/routes_interne.c, mh_interne_apres) : dans GET /api/v1/agent/brief seulement, le hub C ajoute à chaque base la cause de ses pannes, ses preuves et ce qui manque ; le Rust n'en disait aucune. Retirée comme les autres clés ajoutées ; ses valeurs sont vérifiées par make essai-interne-a-faire",
    "commit": "c072680"
   }
  ],
@@ -1969,6 +2006,15 @@
    "valeur": null,
    "raison": "colonnes retirées par la migration 0165 (hub C seulement, postérieure au gel) : le hub Rust ne les a jamais lues ni écrites, elles valent null dans toute la référence figée. Remises à null dans le relevé du hub C ; une valeur non nulle dans la référence resterait un écart",
    "commit": "121d269"
+  }
+ ],
+ "colonnes_par_defaut": [
+  {
+   "table": "bases",
+   "colonne": "enregistrement",
+   "valeur": true,
+   "raison": "interrupteur « Enregistrer les mesures de cette base » (migration enregistrement_bases, hub C seulement, postérieure au gel) : vrai pour toutes les bases tant que personne ne l'arrête. Seule cette valeur est retirée du relevé du hub C ; toute autre resterait un écart",
+   "commit": "migration enregistrement_bases"
   }
  ],
  "contexte_ia": [

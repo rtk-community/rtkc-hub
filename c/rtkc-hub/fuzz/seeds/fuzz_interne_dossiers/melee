@@ -1,0 +1,9 @@
+h 5 800000
+b 2 5 1 ESSAI001
+b 2 4 0 ESSAI002
+a fleet:position||critical|3000|-2|0|{"mountpoints":["ESSAI001","ESSAI002"],"sources":["hub","stations"]}
+a watch:moved:ESSAI001|ESSAI001|critical|3100|-2|1:2000|null
+a adoption:ESSAI002|ESSAI002|warning|3050|-2|0|null
+a osnma:ESSAI001|ESSAI001|critical|1500|-2|0|null
+a securite:connexion:ip:192.0.2.0/24||warning|900|-2|1:600|null
+a securite:connexion:ip:198.51.100.0/24||warning|300|-2|0|null

@@ -86,8 +86,9 @@ int main(void)
 	p.debut_hote_ms = -601000;
 	passage(&p, "Agent absent", 0, 0);
 	cfg.host_agent_token = "essai";
+	p.horloge_hote = false;
 	releve(&p, false, true);
-	passage(&p, "Inventaire vide", 0, 0);
+	passage(&p, "Inventaire vide au démarrage", 0, 0);
 	p.horloge_hote = false;
 	releve(&p, true, true);
 	passage(&p, "Démarrage", 0, 0);
@@ -98,6 +99,10 @@ int main(void)
 	passage(&p, "Retour", 0, 1);
 	releve(&p, true, true);
 	passage(&p, "Nouveau silence", 1, 2);
+	releve(&p, true, false);
+	passage(&p, "Nouveau retour", 0, 2);
+	releve(&p, false, true);
+	passage(&p, "Rien reçu depuis plus de 10 min", 1, 3);
 	refus(&p, -1, "", "0/0 ");
 	refus(&p, -1, "table des bases (sourcetable.dat)", "1/1 critical true");
 	refus(&p, -1, "table des bases (sourcetable.dat)", "1/1 critical true");

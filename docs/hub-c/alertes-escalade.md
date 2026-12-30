@@ -52,9 +52,10 @@ Une alerte est signalée à la deuxième personne quand toutes ces conditions so
 - elle est ouverte depuis le délai réglé (30 minutes d'origine, de 5 à 1440) ;
 - elle n'a pas encore été signalée à ce niveau.
 
-**Une alerte qui passe d'avertissement à critique** (escalade allumée) repart de zéro : le délai compte
-depuis ce passage, et l'acquittement donné à l'avertissement est retiré. L'alerte redevient à acquitter
-dans la page « Alertes » : avoir vu un avertissement n'est pas avoir répondu à une alerte critique. Si elle
+**Une alerte qui passe d'avertissement à critique** repart de zéro : le délai compte depuis ce passage, et
+l'acquittement donné à l'avertissement est retiré. L'alerte redevient à acquitter dans la page « Alertes » et
+à voir dans la page « À faire » : avoir vu un avertissement n'est pas avoir répondu à une alerte critique.
+L'acquittement est retiré que l'escalade soit allumée ou éteinte ; le Rust, lui, le gardait. Si l'alerte
 avait déjà été signalée comme avertissement, elle l'est une deuxième fois. De même pour une « information »
 devenue avertissement, quand les avertissements sont concernés. Le message dit alors les deux durées
 (« critique depuis 31 min, ouverte depuis 151 min »).
@@ -71,7 +72,7 @@ Limites à connaître :
   réussis sont notés) ;
 - à l'allumage, les alertes déjà ouvertes depuis plus que le délai sont signalées tout de suite ;
 - le passage à critique n'est noté que si l'escalade est allumée à ce moment-là : pour une alerte montée
-  avant l'allumage, le délai compte depuis l'ouverture et un ancien acquittement vaut encore ;
+  avant l'allumage, le délai compte depuis l'ouverture ;
 - la deuxième personne n'est pas prévenue de la fin de l'alerte ;
 - le hub ne sait pas si la première personne a lu le message : seul l'acquittement compte ;
 - si `mh-poller` est arrêté, rien ne part, comme pour les autres envois.

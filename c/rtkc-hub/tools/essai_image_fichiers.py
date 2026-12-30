@@ -9,7 +9,7 @@ chemins par défaut ramenés à ce dossier (MH_MIGRATIONS_DIR, MH_STATIC_DIR, MH
 MH_MANUEL_DIR), sur une base PostgreSQL jetable (tools/base_jetable.sh), sur 127.0.0.1. Vérifie :
 
   - chaque chemin par défaut du hub sous /usr/share/rtkc-hub est fourni par le Dockerfile ;
-  - le hub démarre et sert la charte, la police des titres et sa licence ;
+  - le hub démarre et sert la charte, la police des titres et sa licence, et chaque fiche d'incident ;
   - la même arborescence sans le dossier polices : le hub refuse de démarrer (la copie est
     nécessaire, l'essai le prouve).
 
@@ -124,6 +124,9 @@ def essais(args, st, racine):
         verifier('licence servie', s == 200 and b'SIL OPEN FONT LICENSE' in corps, f'{s}')
         s, t, corps = get(port, '/charte.css')
         verifier('charte servie', s == 200 and corps == (image / 'charte.css').read_bytes(), f'{s}')
+        fiches = sorted(p.stem for p in (DEPOT / 'docs' / 'exploitation' / 'incidents').glob('*.md') if p.stem != 'README')
+        absentes = [f for f in fiches if get(port, f'/manuel/incidents/{f}')[0] != 200]
+        verifier(f'{len(fiches)} fiches d\'incident servies', fiches and not absentes, ', '.join(absentes))
     finally:
         rc = hub.arreter()
     verifier('arrêt propre', rc == 0, f'code {rc}')

@@ -307,9 +307,27 @@ void mh_h_ops_ack_alert(mh_ctx *c)
 		goto done;
 	char ids[32];
 	mh_i64s(id, ids);
-	const char *v[2] = {ids, u.name};
-	static const unsigned t[2] = {MH_OID_INT8, MH_OID_TEXT};
-	PGresult *r = mh_qt(db, SQL_ACK_ALERT, 2, v, nullptr, t);
+	/* Les anciens clients n'envoient rien. La condition dans UPDATE est réévaluée
+	 * par PostgreSQL si le niveau change pendant l'attente du verrou. */
+	mh_field f = {.name = "niveau", .type = MH_T_OPT_STR, .dflt = true};
+	if (c->body_len && mh_body(c, "Ack", &f, 1) != 0) {
+		mh_fields_free(&f, 1);
+		goto done;
+	}
+	const char *niveau = f.s;
+	if (niveau && (strlen(niveau) != f.len || (strcmp(niveau, "info") && strcmp(niveau, "warning") && strcmp(niveau, "critical")))) {
+		mh_fields_free(&f, 1);
+		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "niveau inconnu", 0);
+		goto done;
+	}
+	const char *v[3] = {ids, u.name, niveau};
+	static const unsigned t[3] = {MH_OID_INT8, MH_OID_TEXT, MH_OID_TEXT};
+	PGresult *r = niveau
+		? mh_qt(db, SQL_ACK_ALERT " AND (level = 'info' OR level = $3 OR ($3 = 'critical' AND level = 'warning'))",
+			3, v, nullptr, t)
+		: mh_qt(db, SQL_ACK_ALERT, 2, v, nullptr, t);
+	bool controle = niveau != nullptr;
+	mh_fields_free(&f, 1);
 	if (!mh_db_ok(r)) {
 		mh_db_error(c, r);
 		PQclear(r);
@@ -318,14 +336,20 @@ void mh_h_ops_ack_alert(mh_ctx *c)
 	long n = strtol(PQcmdTuples(r), nullptr, 10);
 	PQclear(r);
 	if (n == 0) {
-		r = mh_qt(db, SQL_ACK_ALERT_EXISTS, 1, v, nullptr, t);
+		r = controle ? mh_qt(db, "SELECT acked_at IS NULL FROM alerts WHERE id = $1", 1, v, nullptr, t)
+			     : mh_qt(db, SQL_ACK_ALERT_EXISTS, 1, v, nullptr, t);
 		if (!mh_db_ok(r)) {
 			mh_db_error(c, r);
 			PQclear(r);
 			goto done;
 		}
 		bool exists = PQntuples(r) > 0;
+		bool aggravee = controle && exists && mh_db_bool(r, 0, 0);
 		PQclear(r);
+		if (aggravee) {
+			mh_api_error(c, MH_E_CONFLICT, "alert_changed", "alerte aggravée, relisez-la", 0);
+			goto done;
+		}
 		if (!exists) {
 			mh_api_error(c, MH_E_NOT_FOUND, nullptr, nullptr, 0);
 			goto done;

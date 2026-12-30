@@ -201,7 +201,7 @@ class EcartsC(unittest.TestCase):
                             and isinstance(e.get('json'), dict) and e['json'], e)
         for e in ec.get('scores', []):
             self.assertTrue(e.get('raison') and e.get('commit') and e.get('chemins') and e.get('ajoutees'), e)
-        for k in ('empreintes_migrations', 'colonnes_retirees', 'contexte_ia', 'elements', 'valeurs'):
+        for k in ('empreintes_migrations', 'colonnes_retirees', 'colonnes_par_defaut', 'contexte_ia', 'elements', 'valeurs'):
             self.assertTrue(ec.get(k), k)
             for e in ec[k]:
                 self.assertTrue(e.get('raison') and e.get('commit'), e)
@@ -724,6 +724,14 @@ class ApresLeGel(unittest.TestCase):
         v2 = {'rovers': [json.dumps(ligne, sort_keys=True)]}
         ref3 = {'rovers': [json.dumps(dict(ligne, kind_declared=None), sort_keys=True)]}
         self.assertTrue(banc.comparer_bases(self.aj_ref(ref3), self.aj(ref3, v2)))
+
+    def test_colonne_ajoutee_a_sa_valeur_par_defaut_seulement(self):
+        ligne = {'mountpoint': 'CT01', 'rinex_allowed': False}
+        ref = {'bases': [json.dumps(ligne, sort_keys=True)]}
+        v = lambda **k: {'bases': [json.dumps(dict(ligne, **k), sort_keys=True)]}  # noqa: E731
+        self.assertEqual(banc.comparer_bases(self.aj_ref(ref), self.aj(ref, v(enregistrement=True))), [])
+        for autre in (v(enregistrement=False), v(enregistrement=None), v(enregistrement=1), v(autre=True)):
+            self.assertTrue(banc.comparer_bases(self.aj_ref(ref), self.aj(ref, autre)))
 
     def test_migrations_posterieures_declarees(self):
         conds = [x['ou'] for x in json.loads(banc.ECARTS_C.read_text())['tables']['_sqlx_migrations']]

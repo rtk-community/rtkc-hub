@@ -55,9 +55,10 @@ check-gnss-sim-net: $(B)/test-gnss-sim-net-san $(B)/mh-gnss-sim-san $(B)/horloge
 valgrind: valgrind-gnss-sim-net
 # Sortie du Rust (étape 7) : côté Rust figé (tools/rust_fige.py ; préfixes de longueur fixe, voir
 # compare_gnss_sim_net.py), deux gels : valgrind-gnss-sim-net et valgrind-caster-factice.
-valgrind-gnss-sim-net: $(B)/test-gnss-sim-net-vg $(B)/mh-gnss-sim-vg $(B)/horloge_pas.so
+# Le simulateur comparé suit les conventions SSR du Rust (mk/ssr.mk).
+valgrind-gnss-sim-net: $(B)/test-gnss-sim-net-vg conventions-rust $(B)/mh-gnss-sim-vg $(B)/horloge_pas.so
 	$(VG) $(B)/test-gnss-sim-net-vg
-	$(PYTHON) -I tools/compare_gnss_sim_net.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss-sim-vg \
+	$(PYTHON) -I tools/compare_gnss_sim_net.py --oracle $(ORACLE_GNSS) --c $(CONV_RUST_BIN)/mh-gnss-sim-vg \
 	  --horloge $(B)/horloge_pas.so --cas 75 --jobs 4 --valgrind --gel $@
 	$(PYTHON) -I tools/compare_caster_factice.py --oracle $(ORACLE_GNSS) --c $(B)/mh-gnss-sim-vg \
 	  --horloge $(B)/horloge_pas.so --cas 24 --jobs 4 --valgrind --gel valgrind-caster-factice

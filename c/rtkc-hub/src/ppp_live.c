@@ -23,6 +23,7 @@
 #include "buf.h"
 #include "chrono.h"
 #include "comptes.h"
+#include "disque_separe.h"
 #include "hybrid.h"
 #include "json.h"
 #include "log.h"
@@ -2866,13 +2867,16 @@ static void *survey_record(void *arg)
 		}
 	}
 	int64_t backoff = 2000;
+	mh_garde_disque garde = {0};
+	bool dit = false; /* mesures non écrites : une ligne au journal, à l'aller et au retour */
+	bool incomplet = false;
 	for (;;) {
 		if (stopped(l, &rt->h))
 			goto out;
 		if (left_ms(j->ends_at) == 0)
 			break;
 		/* Annulé entre-temps ? */
-		bool recording = false;
+		bool recording = false, absent = false;
 		mh_db *db = db_get(l);
 		if (db) {
 			const char *v[1] = {ids};
@@ -2880,6 +2884,7 @@ static void *survey_record(void *arg)
 			recording = mh_db_ok(r) && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0) &&
 				    !strcmp(PQgetvalue(r, 0, 0), "recording");
 			PQclear(r);
+			absent = recording && mh_disque_absent(db, MH_DISQUE_LEVES, dir) != 0;
 			db_put(l, db);
 		}
 		if (!recording)
@@ -2887,9 +2892,18 @@ static void *survey_record(void *arg)
 		mh_buf e;
 		mh_buf_init(&e, 0);
 		bool fin = false; /* Ok(()) : fin de l'enregistrement */
+		/* Place ou écriture en défaut : le levé reste ouvert, les mesures prises restent, et
+		 * l'enregistrement reprend à la suite du même fichier jusqu'à l'heure de fin prévue. */
+		bool arret = false;
 		endpoint ep_;
 		char err[1024] = "";
-		if (endpoint_for(l, j->mountpoint, &ep_, err, sizeof err) != 0) {
+		garde.prochain_ms = 0; /* place relue avant chaque ouverture du fichier */
+		if (absent) {
+			mh_buf_puts(&e, MH_ABSENT_TEXTE);
+			arret = true;
+		} else if (!mh_garde_disque_ouverte(&garde, -1, path, mono_ms())) {
+			arret = true;
+		} else if (endpoint_for(l, j->mountpoint, &ep_, err, sizeof err) != 0) {
 			mh_buf_puts(&e, err);
 		} else {
 			mh_ntrip_ep ep = ep_of(l, &ep_, &rt->h);
@@ -2901,6 +2915,7 @@ static void *survey_record(void *arg)
 				int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
 				if (fd < 0) {
 					ioerr_buf(errno, &e);
+					arret = true;
 				} else {
 					int64_t since_update = 0, last_update = mono_ms();
 					for (;;) {
@@ -2926,6 +2941,10 @@ static void *survey_record(void *arg)
 							mh_buf_puts(&e, err);
 							break;
 						}
+						if (!mh_garde_disque_ouverte(&garde, fd, path, mono_ms())) {
+							arret = true;
+							break;
+						}
 						size_t w = 0;
 						while (w < n) {
 							ssize_t k = write(fd, buf + w, n - w);
@@ -2938,25 +2957,38 @@ static void *survey_record(void *arg)
 						}
 						if (w < n) {
 							ioerr_buf(errno, &e);
+							arret = true;
 							break;
 						}
+						if (dit)
+							mh_info("levé %" PRId64 " (%s) : les mesures s'écrivent de nouveau", j->id,
+								j->mountpoint);
+						dit = false;
 						since_update += (int64_t)n;
 						if (mono_ms() - last_update >= 30000) {
+							bool annule = false;
 							db = db_get(l);
 							if (db) {
 								char nb[24];
 								snprintf(nb, sizeof nb, "%" PRId64, since_update);
 								const char *v[2] = {ids, nb};
-								PQclear(mh_q(db,
+								PGresult *r = mh_q(db,
 									     "UPDATE abs_surveys SET bytes = bytes + $2, detail = "
 									     "NULL, updated_at = now()\n"
 									     "                          WHERE id = $1 AND status = "
 									     "'recording'",
-									     2, v, nullptr));
+									     2, v, nullptr);
+								annule = mh_db_ok(r) && !strcmp(PQcmdTuples(r), "0");
+								PQclear(r);
 								db_put(l, db);
 							}
 							since_update = 0;
 							last_update = mono_ms();
+							/* La boucle de reconnexion relit l'état du levé et s'arrête. */
+							if (annule) {
+								mh_buf_puts(&e, "levé arrêté");
+								break;
+							}
 						}
 					}
 					close(fd);
@@ -2971,7 +3003,17 @@ static void *survey_record(void *arg)
 		if (!fin) {
 			mh_buf d;
 			mh_buf_init(&d, 0);
-			mh_buf_putf(&d, "enregistrement interrompu (%s), reprise", e.data ? e.data : "");
+			if (garde.suspendu && !absent)
+				mh_buf_puts(&d, "enregistrement suspendu, disque presque plein : les mesures déjà prises sont gardées, "
+						"reprise dès que la place revient");
+			else
+				mh_buf_putf(&d, "enregistrement interrompu (%s), reprise", e.data ? e.data : "");
+			if (arret && !dit && !mh_buf_failed(&d)) {
+				char q[96];
+				mh_place_texte(&garde.place, q, sizeof q);
+				mh_warn("levé %" PRId64 " (%s) : %s [%s]", j->id, j->mountpoint, d.data, q);
+				dit = incomplet = true;
+			}
 			db = db_get(l);
 			if (db && !mh_buf_failed(&d)) {
 				const char *v[2] = {ids, d.data};
@@ -2984,9 +3026,10 @@ static void *survey_record(void *arg)
 				db_put(l, db);
 			mh_buf_free(&d);
 			mh_buf_free(&e);
-			if (!pause_ms(l, &rt->h, jitter(backoff)))
+			if (!pause_ms(l, &rt->h, arret ? 30000 : jitter(backoff)))
 				goto out;
-			backoff = backoff * 2 < 60000 ? backoff * 2 : 60000;
+			if (!arret)
+				backoff = backoff * 2 < 60000 ? backoff * 2 : 60000;
 			continue;
 		}
 		mh_buf_free(&e);
@@ -3005,6 +3048,11 @@ static void *survey_record(void *arg)
 				     "updated_at = now()\n"
 				     "          WHERE id = $1 AND status = 'recording'",
 				     2, v, nullptr));
+			if (incomplet)
+				PQclear(mh_q(db,
+					     "UPDATE abs_surveys SET detail = 'enregistrement terminé, incomplet faute de place sur "
+					     "le disque : en attente des produits IGS' WHERE id = $1 AND status = 'waiting_products'",
+					     1, v, nullptr));
 			db_put(l, db);
 		}
 	}
@@ -3018,6 +3066,40 @@ out:
 	return nullptr;
 }
 
+/* Produits et calcul remis d'une heure, sans changer l'état du levé : rien n'est perdu. */
+static void survey_attendre_place(mh_live *l, const job *j)
+{
+	char ids[24];
+	snprintf(ids, sizeof ids, "%" PRId64, j->id);
+	mh_db *db = db_get(l);
+	if (!db)
+		return;
+	const char *v[2] = {ids, "calcul remis, disque presque plein ou absent : reprise dès que possible"};
+	PQclear(mh_q(db,
+		     "UPDATE abs_surveys SET detail = $2, next_try_at = now() + interval '1 hour', updated_at = now(),"
+		     " status = CASE WHEN status = 'computing' THEN 'waiting_products' ELSE status END"
+		     " WHERE id = $1 AND status <> 'cancelled'",
+		     2, v, nullptr));
+	db_put(l, db);
+	mh_warn("levé %" PRId64 " (%s) : %s", j->id, j->mountpoint, v[1]);
+}
+
+/* Les produits d'un levé (quelques dizaines à quelques centaines de Mo) s'écrivent-ils ? */
+static bool survey_place(mh_live *l)
+{
+	char *dir = mh_survey_dir();
+	char *p = dir ? mh_path_join(dir, "products") : nullptr;
+	bool ok = !p || mh_reserve_permet(p, 0);
+	mh_db *db = ok && dir ? db_get(l) : nullptr;
+	if (db) {
+		ok = mh_disque_absent(db, MH_DISQUE_LEVES, dir) != 1;
+		db_put(l, db);
+	}
+	free(p);
+	free(dir);
+	return ok;
+}
+
 /* process : 0, ou -1 et le message. */
 static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 {
@@ -3027,6 +3109,10 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 	if (!j->file || stat(j->file, &st) != 0) {
 		mh_buf_puts(errm, "enregistrement introuvable");
 		return -1;
+	}
+	if (!survey_place(l)) {
+		survey_attendre_place(l, j);
+		return 0;
 	}
 	size_t nd = 0;
 	mh_survey_day *ds = mh_survey_days(j->starts_at, j->ends_at, &nd);
@@ -3041,6 +3127,10 @@ static int survey_process(mh_live *l, const job *j, mh_buf *errm)
 			   : mh_survey_find_products(ds, nd, final_only, &p, err, sizeof err);
 	if (fr < 0) {
 		free(ds);
+		if (!strcmp(err, MH_RESERVE_TEXTE) || !survey_place(l)) {
+			survey_attendre_place(l, j);
+			return 0;
+		}
 		mh_buf_puts(errm, err);
 		return -1;
 	}

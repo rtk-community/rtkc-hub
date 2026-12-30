@@ -31,4 +31,8 @@ if [ "$found" != "$expected" ]; then
     exit 1
 fi
 export PGDATA
+# Compose conserve le montage de la garde de db avec la surcharge de stockage.
+if [ "${HUB_DB_MEMORY+x}" = x ]; then
+    exec /bin/sh /run/rtkc-pg-garde.sh "$@"
+fi
 exec /usr/local/bin/docker-entrypoint.sh "$@"

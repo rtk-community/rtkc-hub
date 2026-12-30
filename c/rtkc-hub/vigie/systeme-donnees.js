@@ -14,6 +14,7 @@
 //   /rovers/motion/settings, /rovers/agl/settings, /vbs/vigie/settings, /altimetry/settings,
 //   /fond-carte/settings (fond de carte OpenFreeMap des cartes de Vigie, par le cache du hub),
 //   /rovers/tracks/settings (traces des rovers, aucune gardée par défaut ; durée en heures, 1 à 8784 ; couper efface les points gardés).
+//   /bases-recording (mesures des bases, arrêté par défaut ; durée en jours ; couper garde les fichiers jusqu'à leur date).
 // Les réglages météo (Open-Meteo, SINEX-TRO, EPN, ROTI, indice Kp) ne sont pas ici : une ligne mène à
 // Réseau › Météo et ionosphère (meteo.html), seul endroit où ils se changent.
 // Une route absente (404) cache sa rangée : la page vit aussi avec un hub qui ne les a pas.
@@ -35,7 +36,7 @@
       dureeL: "Durée (jours)", entre: function (m) { return "Entre 1 et " + m + " jours."; }, auPlus: function (m) { return m + " jours au plus"; },
       trop: function (v, m) { return v + " jours, c’est trop : " + m + " jours au plus."; }, pasNombre: function (m) { return "Un nombre entier de jours, entre 1 et " + m + "."; },
       tropH: function (v, m) { return v + " heures, c’est trop : " + m + " heures au plus."; }, pasNombreH: function (m) { return "Un nombre entier d’heures, entre 1 et " + m + "."; },
-      neChangePas: "Ce qui ne change pas", ncp: ["La diffusion aux rovers", "Les enregistrements bruts (durée réglée par HUB_ARCHIVE_DAYS, 0 d’origine pour éteindre les archives)", "Les alertes en cours, toujours affichées", "Les dernières 24 heures, toujours affichées"],
+      neChangePas: "Ce qui ne change pas", ncp: ["La diffusion aux rovers", "Les mesures enregistrées des bases (elles ont leur propre durée, plus bas)", "Les alertes en cours, toujours affichées", "Les dernières 24 heures, toujours affichées"],
       aucun: "Les interrupteurs s’appliquent dès le clic. Aucune durée ni adresse à enregistrer.", changements: function (n) { return n + (n > 1 ? " changements à enregistrer." : " changement à enregistrer."); },
       enregistrer: "Enregistrer", enregistre: "Réglages enregistrés.", efface: function (n) { return " " + n + " ligne(s) effacée(s)."; },
       seulAdmin: "Seul un administrateur peut changer ces réglages.",
@@ -57,6 +58,31 @@
       tracesL: "Durée de la trace (heures)", tracesAide: function (p, m) { return p + " heures proposées, " + m + " au plus (un an)."; },
       tracesGarde: function (n) { return n ? " " + n + (n > 1 ? " points gardés." : " point gardé.") : " Aucun point gardé."; },
       tracesEnv: function (h) { return " Réglé sur la machine (ROVER_TRACK_HOURS = " + h + ") ; ce qui est enregistré ici l’emporte."; },
+      bases: "Mesures des bases", basesD: "pour le RINEX et le calcul après coup", rec: "Enregistrement des mesures des bases",
+      recX: "Sert au calcul après coup des rovers (levé, vol de drone), à calculer la position des bases sans RTKC Station (une Station calcule la sienne elle-même), et à vérifier une base après un incident. Garde les mesures brutes de chaque base locale ; une base peut être arrêtée seule, dans sa fiche. Un levé absolu reste possible : il garde ses propres mesures. Arrêter n’efface rien : les jours gardés partent à leur date. Baisser le nombre de jours efface ce qui dépasse.",
+      recL: "Jours gardés", recAide: function (p, m) { return p + " jours proposés, " + m + " au plus."; },
+      recEnv: function (n) { return n > 0 ? " Réglé sur la machine (HUB_ARCHIVE_DAYS = " + n + ") ; ce qui est enregistré ici l’emporte." : ""; },
+      recEstime: " Prévoir environ 145 Mo par base et par jour, à peu près moitié moins une fois les heures finies compressées.",
+      recPris: function (o, n, j) { return " Place prise : " + o + " pour " + n + (n > 1 ? " bases" : " base") + (j ? ", environ " + j + " par base et par jour" : "") + "."; },
+      recNonLue: " Place prise : non lue.", recMenage: function (n) { return " Arrêté : les jours gardés s’effacent au bout de " + n + (n > 1 ? " jours." : " jour."); },
+      recSansMenage: " Arrêté sans durée connue : les jours gardés restent jusqu’à ce que vous les effaciez.",
+      recArretees: function (l) { return " Bases arrêtées : " + l + "."; }, recArretQ: "Arrêter l’enregistrement ?", recArret: "Arrêter l’enregistrement",
+      recArretX: "En 30 secondes environ, plus aucune mesure n’est écrite, sauf celles d’un levé absolu, et les rovers ne peuvent plus demander de RINEX ni de calcul après coup. Les jours déjà gardés ne sont pas effacés maintenant : ils partent à leur date, ou par « Tout effacer ».",
+      recReduitQ: "Effacer les jours les plus anciens ?", recReduitX: function (n, de, a) { return "Avec " + n + (n > 1 ? " jours gardés" : " jour gardé") + ", les mesures des bases" + (de ? " enregistrées du " + de + " au " + a : " plus anciennes") + " sont effacées en 30 secondes environ. Rien ne peut être annulé."; }, recReduit: "Allumer et effacer",
+      recConfirme: "Cette durée efface des mesures déjà gardées : rien n’a été changé. Relisez la durée, puis confirmez.",
+      recSusp: { disk_reserve: "Enregistrement suspendu, disque presque plein", disk_missing: "Enregistrement arrêté, le disque des enregistrements manque", write_error: "Mesures non écrites, le disque refuse l’écriture" },
+      recAbsent: ". Rien n’est écrit sur le disque du système. Rebranchez le disque puis relancez le hub ; pour enregistrer ici quand même, éteignez puis rallumez ce réglage.",
+      recSuspX: function (l, r, d) { return (l ? " : " + l : "") + "." + (r && d ? " " + d[0] + " libres, le hub en garde " + d[1] + " de réserve." : "") + " Rien n’est effacé. L’écriture reprend seule" + (r ? " dès que la place revient." : " dès que le disque l’accepte."); },
+      recDisque: function (k, o) { return " Disque : " + o(k.free_bytes) + " libres, dont " + o(k.reserve_bytes) + " gardés pour le système ; environ " + o(k.per_day_bytes) + " par jour pour toutes les bases" + (k.per_day_estimated ? " (estimation)" : "") + "."; },
+      recReste: function (n) { return n === null ? " La durée réglée tient sur ce disque." : " À ce rythme, l’enregistrement s’arrêtera dans " + n + (n > 1 ? " jours." : " jour."); },
+      recBesoin: function (b, l) { return " Place nécessaire : " + b + ", disponible : " + l + "."; },
+      recTropQ: "La place ne suffira pas", recTropX: function (b, l) { return "Cette durée demande environ " + b + ", le disque en a " + l + " de disponible sans toucher à la réserve du système. L’enregistrement s’arrêtera de lui-même avant la fin, sans rien effacer."; }, recTrop: "Enregistrer quand même",
+      recTable: "Place par base", recCols: ["Base", "Par jour", "Jours", "Du", "Au", "Place", ""], recEffacer: "Effacer", recTout: "Tout effacer",
+      recEffacerQ: function (mp) { return mp ? "Effacer les mesures gardées de " + mp + " ?" : "Effacer les mesures gardées de toutes les bases ?"; },
+      recMfa: "Activez la double authentification dans Compte avant d’effacer des mesures.",
+      recEffacerX: function (o, l) { return o + " au plus sont effacés tout de suite et définitivement : mesures des bases, fichiers des levés absolus finis, RINEX et calculs déjà préparés pour les rovers. Les résultats des levés restent, mais ne seront plus recalculés. L’enregistrement, s’il est en marche, continue." + (l ? " Levé en cours, gardé : " + l + "." : ""); },
+      recEfface: function (o, l) { return "Mesures effacées : " + o + "." + (l ? " Levé en cours, gardé : " + l + "." : ""); },
+      recLeves: function (o) { return " Dont " + o + " de levés absolus, gardés jusqu’à ce que vous les effaciez."; }, recCours: function (l) { return " Levé absolu en cours : " + l + "."; },
       agecTraces: " Demande « Traces des rovers » : sans trace gardée, rien n’est mesuré.",
       carteT: "Cartes", carteD: "fond des cartes de Vigie", fond: "Fond de carte OpenFreeMap",
       fondX: "Routes, villes et relief sous les cartes de Vigie. Allumé, le hub contactera tiles.openfreemap.org pour télécharger les morceaux de carte, puis les gardera en cache sur son disque (30 jours) ; le navigateur ne contacte que le hub. Données © contributeurs OpenStreetMap, carte OpenFreeMap et OpenMapTiles. Éteint, les cartes gardent leur fond dessiné par le hub, sans aucun contact extérieur.",
@@ -99,7 +125,7 @@
       dureeL: "Period (days)", entre: function (m) { return "Between 1 and " + m + " days."; }, auPlus: function (m) { return m + " days at most"; },
       trop: function (v, m) { return v + " days is too long: " + m + " days at most."; }, pasNombre: function (m) { return "A whole number of days, between 1 and " + m + "."; },
       tropH: function (v, m) { return v + " hours is too long: " + m + " hours at most."; }, pasNombreH: function (m) { return "A whole number of hours, between 1 and " + m + "."; },
-      neChangePas: "What does not change", ncp: ["Broadcasting to rovers", "Raw recordings (kept for HUB_ARCHIVE_DAYS days, 0 by default to turn archiving off)", "Ongoing alerts, always shown", "The last 24 hours, always shown"],
+      neChangePas: "What does not change", ncp: ["Broadcasting to rovers", "Recorded base measurements (they have their own period, below)", "Ongoing alerts, always shown", "The last 24 hours, always shown"],
       aucun: "Switches apply as soon as you click. No duration or address to save.", changements: function (n) { return n + (n > 1 ? " changes to save." : " change to save."); },
       enregistrer: "Save", enregistre: "Settings saved.", efface: function (n) { return " " + n + " row(s) erased."; },
       seulAdmin: "Only an administrator can change these settings.",
@@ -121,6 +147,31 @@
       tracesL: "Track period (hours)", tracesAide: function (p, m) { return p + " hours suggested, " + m + " at most (one year)."; },
       tracesGarde: function (n) { return n ? " " + n + (n > 1 ? " points kept." : " point kept.") : " No point kept."; },
       tracesEnv: function (h) { return " Set on the machine (ROVER_TRACK_HOURS = " + h + "); what is saved here takes precedence."; },
+      bases: "Base measurements", basesD: "for RINEX and post-processing", rec: "Recording of base measurements",
+      recX: "Used for post-processing by rovers (survey, drone flight), to compute the position of bases without RTKC Station (a Station computes its own), and to check a base after an incident. Keeps the raw measurements of each local base; a single base can be stopped on its page. An absolute survey remains possible: it keeps its own measurements. Stopping erases nothing: kept days go on their date. Lowering the number of days erases what is older.",
+      recL: "Days kept", recAide: function (p, m) { return p + " days suggested, " + m + " at most."; },
+      recEnv: function (n) { return n > 0 ? " Set on the machine (HUB_ARCHIVE_DAYS = " + n + "); what is saved here takes precedence." : ""; },
+      recEstime: " Allow about 145 MB per base per day, roughly half once finished hours are compressed.",
+      recPris: function (o, n, j) { return " Space used: " + o + " for " + n + (n === 1 ? " base" : " bases") + (j ? ", about " + j + " per base per day" : "") + "."; },
+      recNonLue: " Space used: could not be read.", recMenage: function (n) { return " Stopped: the days kept are erased after " + n + (n === 1 ? " day." : " days."); },
+      recSansMenage: " Stopped with no known period: the days kept stay until you erase them.",
+      recArretees: function (l) { return " Stopped bases: " + l + "."; }, recArretQ: "Stop recording?", recArret: "Stop recording",
+      recArretX: "Within about 30 seconds, no more measurements are written, except those of an absolute survey, and rovers can no longer ask for RINEX or post-processing. Days already kept are not erased now: they go on their date, or with “Erase all”.",
+      recReduitQ: "Erase the oldest days?", recReduitX: function (n, de, a) { return "With " + n + (n === 1 ? " day kept" : " days kept") + ", " + (de ? "base measurements recorded from " + de + " to " + a : "older base measurements") + " are erased within about 30 seconds. This cannot be undone."; }, recReduit: "Turn on and erase",
+      recConfirme: "This period erases measurements already kept: nothing was changed. Check the period, then confirm.",
+      recSusp: { disk_reserve: "Recording suspended, disk almost full", disk_missing: "Recording stopped, the recordings disk is missing", write_error: "Measurements not written, the disk refuses writes" },
+      recAbsent: ". Nothing is written on the system disk. Plug the disk back in and restart the hub; to record here anyway, turn this setting off and on again.",
+      recSuspX: function (l, r, d) { return (l ? ": " + l : "") + "." + (r && d ? " " + d[0] + " free, the hub keeps " + d[1] + " in reserve." : "") + " Nothing is erased. Writing resumes by itself" + (r ? " as soon as space is available again." : " as soon as the disk accepts it."); },
+      recDisque: function (k, o) { return " Disk: " + o(k.free_bytes) + " free, of which " + o(k.reserve_bytes) + " kept for the system; about " + o(k.per_day_bytes) + " per day for all bases" + (k.per_day_estimated ? " (estimate)" : "") + "."; },
+      recReste: function (n) { return n === null ? " The set number of days fits on this disk." : " At this rate, recording will stop in " + n + (n === 1 ? " day." : " days."); },
+      recBesoin: function (b, l) { return " Space needed: " + b + ", available: " + l + "."; },
+      recTropQ: "There will not be enough space", recTropX: function (b, l) { return "This many days needs about " + b + "; the disk has " + l + " available without using the system reserve. Recording will stop by itself before the end, without erasing anything."; }, recTrop: "Record anyway",
+      recTable: "Space per base", recCols: ["Base", "Per day", "Days", "From", "To", "Space", ""], recEffacer: "Erase", recTout: "Erase all",
+      recEffacerQ: function (mp) { return mp ? "Erase the measurements kept for " + mp + "?" : "Erase the measurements kept for all bases?"; },
+      recMfa: "Enable two-factor authentication in Account before erasing measurements.",
+      recEffacerX: function (o, l) { return "Up to " + o + " are erased now, for good: base measurements, files of finished absolute surveys, and the RINEX and results already prepared for rovers. Survey results stay, but will not be computed again. Recording, if on, continues." + (l ? " Survey in progress, kept: " + l + "." : ""); },
+      recEfface: function (o, l) { return "Measurements erased: " + o + "." + (l ? " Survey in progress, kept: " + l + "." : ""); },
+      recLeves: function (o) { return " Including " + o + " from absolute surveys, kept until you erase them."; }, recCours: function (l) { return " Absolute survey in progress: " + l + "."; },
       agecTraces: " Needs “Rover tracks”: with no track kept, nothing is measured.",
       carteT: "Maps", carteD: "background of the Vigie maps", fond: "OpenFreeMap background map",
       fondX: "Roads, towns and terrain under the Vigie maps. When on, the hub will contact tiles.openfreemap.org to download map pieces, then keep them in a cache on its disk (30 days); the browser only contacts the hub. Data © OpenStreetMap contributors, map by OpenFreeMap and OpenMapTiles. When off, the maps keep the background drawn by the hub, with no outside contact.",
@@ -241,6 +292,38 @@
         // Durée raccourcie alors que des traces sont gardées : ce qui dépasse est effacé, confirmation d'abord.
         reduit: function () { return tr.enabled && val("traces", tr.enabled) && Number(S.brouillon("sd-traces", trH)) < tr.hours; } });
     }
+    // Mesures des bases (arrêté par défaut) : couper n'efface rien, les jours gardés partent à leur date.
+    var rc = d.rec;
+    if (rc) {
+      var rcJ = rc.enabled ? rc.days : rc.kept_days || rc.proposed_days, us = rc.usage, clos = us ? us.bases.filter(function (b) { return b.bytes_per_day; }) : [];
+      var moy = clos.length ? clos.reduce(function (n, b) { return n + b.bytes_per_day; }, 0) / clos.length : 0;
+      // Place non lue : la confirmation est demandée quand même. Le hub refuse une perte non confirmée.
+      var limite = function (n) { return Math.floor(Date.now() / 864e5) * 864e5 - n * 864e5; };
+      var perd = function (n) { return (!rc.enabled || n < rc.days) && (!us || (!!us.first_day && Date.parse(us.first_day + "T00:00:00Z") < limite(n))); };
+      var perte = function () {
+        var j = function (t) { return S.jourMois(new Date(t), lg) + " " + new Date(t).getFullYear(); }, n = saisi();
+        return us ? x.recReduitX(n, j(us.first_day + "T00:00:00"), j(new Date(limite(n + 1)).toISOString().slice(0, 10) + "T00:00:00")) : x.recReduitX(n);
+      };
+      var saisi = function () { return Number(S.brouillon("sd-rec", rcJ)); };
+      // Place : ce que demandent les jours choisis, et ce que le disque peut donner (jours déjà gardés compris).
+      var dk = rc.disk && rc.disk.per_day_bytes ? rc.disk : null, oct = function (o) { return S.octets(o, lg); };
+      var besoin = function () { return saisi() * dk.per_day_bytes; }, dispo = dk ? Math.max(0, dk.free_bytes - dk.reserve_bytes) + (us ? us.bytes - (us.survey_bytes || 0) : 0) : 0;
+      var trop = function () { return !!dk && besoin() > dispo; };
+      r.push({ groupe: "bases", route: "/api/v1/bases-recording", cle: "rec", titre: x.rec, hub: rc.enabled, ill: rc.setting_unreadable,
+        texte: x.recX + (rc.origin === "environnement" ? x.recEnv(rc.environment_days) : "") + (moy ? "" : x.recEstime) +
+          (!us ? x.recNonLue : us.bytes ? x.recPris(S.octets(us.bytes, lg), us.bases.length, moy ? S.octets(moy, lg) : "") : "") +
+          (us && us.survey_bytes ? x.recLeves(S.octets(us.survey_bytes, lg)) : "") + (nomsLeves(rc) ? x.recCours(Vigie.esc(nomsLeves(rc))) : "") +
+          (!rc.enabled && us && us.bytes > (us.survey_bytes || 0) ? rc.kept_days > 0 ? x.recMenage(rc.kept_days) : x.recSansMenage : "") +
+          (rc.stopped_bases.length ? x.recArretees(Vigie.esc(rc.stopped_bases.join(", "))) : "") + (dk ? x.recDisque(dk, oct) + (rc.enabled ? x.recReste(dk.days_left) : "") : ""),
+        avis: (rc.suspended || []).map(function (s) {
+          var k = rc.disk;
+          return S.message("err", "<span><b>" + x.recSusp[s.reason] + "</b>" + (s.reason === "disk_missing" ? x.recAbsent : x.recSuspX(s.bases ? Vigie.esc(s.bases.join(", ")) : "", s.reason === "disk_reserve", k && [S.octets(k.free_bytes, lg), S.octets(k.reserve_bytes, lg)])) + "</span>");
+        }).join(""),
+        champs: [{ id: "sd-rec", libelle: x.recL, hub: rcJ, aide: x.recAide(rc.proposed_days, rc.max_days) + (dk && saisi() > 0 ? x.recBesoin(oct(besoin()), oct(dispo)) : ""), entier: [1, rc.max_days], sansEffetCoupe: true }],
+        corps: function () { return val("rec", rc.enabled) ? { enabled: true, days: saisi(), erase_older: perd(saisi()) } : { enabled: false }; },
+        reduit: function () { return rc.enabled && perd(saisi()); }, perte: perte,
+        confirmer: function (voulu) { return !voulu ? [x.recArretQ, x.recArretX, x.recArret] : perd(saisi()) ? [x.recReduitQ, perte(), x.recReduit] : trop() ? [x.recTropQ, x.recTropX(oct(besoin()), oct(dispo)), x.recTrop] : null; } });
+    }
     simple("rovers", "agec", "/api/v1/stats/corrections-age/settings", d.agec, x.agec, d.agec && x.agecX(d.agec.hours_kept, d.agec.retention_days) + (tr && !tr.enabled ? x.agecTraces : ""), true);
     simple("rovers", "rmsg", "/api/v1/rover-messages/settings", d.rmsg, x.rmsg, d.rmsg && x.rmsgX(d.rmsg.retention_days), true);
     simple("rovers", "rmv", "/api/v1/rovers/motion/settings", d.rmv, x.rmv, x.rmvX + x.perso, false);
@@ -313,7 +396,7 @@
   }
   function rangee(o, x, ok) {
     return '<div class="reg option-donnees"><span class="etat-option">' + (val(o.cle, o.hub) ? x.active : x.coupe) + bascule(o, x, ok) + '</span><div style="flex:1 1 auto;min-width:0"><div class="rgt">' + o.titre + '</div><div class="rgx">' + o.texte +
-      (o.ill ? " " + x.illisible : "") + "</div>" + S.annonce("sw." + o.cle) + (o.champs ? '<div class="fg" style="margin-top:12px;max-width:' + (o.champs.length > 1 ? "640px" : "320px") + '">' +
+      (o.ill ? " " + x.illisible : "") + "</div>" + (o.avis || "") + S.annonce("sw." + o.cle) + (o.champs ? '<div class="fg" style="margin-top:12px;max-width:' + (o.champs.length > 1 ? "640px" : "320px") + '">' +
       o.champs.map(function (c) { return champHtml(c, x, ok); }).join("") + "</div>" : "") + '</div><span class="etq" style="flex:none">' + (o.etq || x.parDefaut) + "</span></div>";
   }
   function champDuree(d) {
@@ -345,6 +428,23 @@
     var cp = champPositions(d, T.fr);
     if (cp && S.modifie(cp.id, cp.hub)) { n += 1; }
     return n;
+  }
+
+  // Bases dont un levé absolu est en cours.
+  function nomsLeves(rc, mp) {
+    return (rc.surveys_running || []).map(function (l) { return l.mountpoint; }).filter(function (b, i, t) { return t.indexOf(b) === i && (!mp || b === mp); }).join(", ");
+  }
+  // Place prise par base, la plus grande d'abord, et l'effacement (administrateur).
+  function mesuresHtml(rc, x, lg, ok) {
+    var us = rc.usage;
+    if (!us || !us.bases.length) { return ""; }
+    return '<details style="margin-top:14px"' + (us.bases.length <= 12 ? " open" : "") + "><summary>" + x.recTable + '</summary><div class="tbl" style="margin-top:10px;max-height:420px;overflow:auto"><table style="min-width:560px"><thead><tr>' +
+      x.recCols.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" + us.bases.slice().sort(function (a, b) { return b.bytes - a.bytes; }).map(function (b) {
+        var mp = Vigie.esc(b.mountpoint);
+        return '<tr><td><a href="base.html#' + encodeURIComponent(b.mountpoint) + '/rinex" style="color:var(--ink)">' + mp + "</a></td><td>" + (b.bytes_per_day ? S.octets(b.bytes_per_day, lg) : "—") + "</td><td>" + S.nb(b.days, lg) +
+          "</td><td>" + (b.first_day || "—") + "</td><td>" + (b.last_day || "—") + "</td><td>" + S.octets(b.bytes, lg) + "</td><td>" +
+          (ok ? S.bouton(x.recEffacer, { act: "effacer", donnee: b.mountpoint, attrs: ' aria-label="' + x.recEffacer + " " + mp + '"' }) : "") + "</td></tr>";
+      }).join("") + "</tbody></table></div></details>" + (ok ? S.rangee(S.bouton(x.recTout, { act: "effacer", donnee: "" })) : "");
   }
 
   function contenu(lg, d) {
@@ -406,7 +506,7 @@
       '<section class="p c6" data-collectes>' + S.tete("disque", x.gardees, allumes ? x.allumes(allumes) : x.rien) + principal + (ok ? "" : S.message("warn", x.seulAdmin)) + "</section>" +
       S.panneau("c6", "horloge", x.duree, "", plafond + autres + '<details><summary>' + x.neChangePas + '</summary><ul>' +
         x.ncp.map(function (l) { return "<li>" + l + "</li>"; }).join("") + "</ul></details>") + "</div>" +
-      S.ajouts(mouvement + durees + groupe("rovers", "c12", "personne", x.rovers, x.roversD) +
+      S.ajouts(mouvement + durees + (d.rec ? '<div id="enregistrement" class="c12" tabindex="-1">' + groupe("bases", "", "disque", x.bases, x.basesD, mesuresHtml(d.rec, x, lg, ok)) + "</div>" : "") + groupe("rovers", "c12", "personne", x.rovers, x.roversD) +
         groupe("alti", "c12", "fleche", x.alti, x.altiD, altiApres) + groupe("carte", "c6", "oeil", x.carteT, x.carteD) +
         groupe("demo", "c6", "oeil", x.demoT, x.demoD) + meteo) +
       // Barre en dernier : collée au bas de l'écran, elle reste visible d'un bout à l'autre de la page.
@@ -457,7 +557,7 @@
   function charger(api) {
     var E = function (c) { return S.lireEtat(api, c); };
     return api("/api/v1/me").then(function (me) {
-      return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
+      return Promise.all([E("/api/v1/bases-settings"), E("/api/v1/collectes"), E("/api/v1/conservation?recording=true"), E("/api/v1/vbs/journal/settings"), E("/api/v1/stats/corrections-age/settings"),
         E("/api/v1/rover-messages/settings"), E("/api/v1/rovers/motion/settings"), E("/api/v1/rovers/agl/settings"), E("/api/v1/vbs/vigie/settings"),
         E("/api/v1/altimetry/settings"), E("/api/v1/conservation/base-positions"), E("/api/v1/demo/settings"),
         E("/api/v1/fond-carte/settings"), E("/api/v1/rovers/tracks/settings"),
@@ -466,7 +566,7 @@
         var ok = function (o) { return o && !o.erreur ? o : null; };
         return { me: me, basesSettings: ok(r[0]), collectes: ok(r[1]), conservation: ok(r[2]), vbsj: ok(r[3]), agec: ok(r[4]), rmsg: ok(r[5]), rmv: ok(r[6]), agl: ok(r[7]),
           vbsv: ok(r[8]), alti: ok(r[9]), posb: ok(r[10]), demo: ok(r[11]), fond: ok(r[12]), traces: ok(r[13]),
-          periodes: r[14], incomplet: r.some(function (v) { return v && v.erreur; }) };
+          rec: (ok(r[2]) || {}).bases_recording || null, periodes: r[14], incomplet: r.some(function (v) { return v && v.erreur; }) };
       });
     });
   }
@@ -523,6 +623,12 @@
     main.addEventListener("change", mettreAJourBarre);
     mettreAJourBarre();
 
+    function poser(o, corps) {
+      return api(o.route, { methode: "PUT", corps: corps }).catch(function (e) {
+        throw o.cle === "rec" && e && e.code === "confirmation_required" ? new Error(x.recConfirme) : e;
+      });
+    }
+
     // Clic sur un interrupteur : la requête part tout de suite ; couper ce qui efface des données demande
     // d'abord confirmation. Refusé ou annulé : l'interrupteur garde la valeur du hub.
     function appliquer(o, el) {
@@ -545,7 +651,7 @@
         el.setAttribute("aria-busy", "true");
         figes = champs.map(function (c) { return c.id; });
         figer(main);
-        return api(o.route, { methode: "PUT", corps: corps }).then(function (r) {
+        return poser(o, corps).then(function (r) {
           S.oublier(champs.map(function (c) { return c.id; }));
           var efface = (r && r.erased) || 0, dit = x.bascule(titre, voulu) + (efface ? x.efface(efface) : "");
           return (voulu && o.controle ? o.controle(api) : Promise.resolve(null)).then(function (alerte) {
@@ -559,7 +665,10 @@
           outils.rafraichir();
         });
       };
-      if (o.efface && !voulu) {
+      var conf = o.confirmer && o.confirmer(voulu);
+      if (conf) {
+        S.confirmer(conf[0], Vigie.esc(conf[1]), conf[2], { danger: true }, envoyer, el);
+      } else if (o.efface && !voulu) {
         S.confirmer(x.couperQ, Vigie.esc(x.couperTxt(titre)), x.couper, { danger: true }, envoyer, el);
       } else {
         envoyer();
@@ -586,7 +695,7 @@
         b.setAttribute("aria-busy", "true");
         var efface = 0;
         var suite = routes.reduce(function (p, o) {
-          return p.then(function () { return api(o.route, { methode: "PUT", corps: o.corps() }).then(function (r) { efface += (r && r.erased) || 0; }); });
+          return p.then(function () { return poser(o, o.corps()).then(function (r) { efface += (r && r.erased) || 0; }); });
         }, Promise.resolve());
         if (dureeTouchee) { suite = suite.then(function () { return api("/api/v1/conservation", { methode: "PUT", corps: { days: Number(S.brouillon(du.id, du.hub)) } }); }); }
         // Positions journalières des bases : le hub dit lui-même pourquoi il refuse (400, message montré).
@@ -604,19 +713,31 @@
           outils.rafraichir();
         });
       };
+      var pertes = rs.filter(function (o) { return o.perte && o.reduit(); }).map(function (o) { return " " + o.perte(); }).join("");
       var reduits = rs.filter(function (o) { return o.reduit && o.reduit(); }).map(function (o) { return sansBalises(o.titre); });
       if (reduits.length) {
-        S.confirmer(x.reduireQ, Vigie.esc(x.reduireTxt(reduits.join(", "))), x.reduire, { danger: true }, function () { aller(); return true; }, b);
+        S.confirmer(x.reduireQ, Vigie.esc(x.reduireTxt(reduits.join(", ")) + pertes), x.reduire, { danger: true }, function () { aller(); return true; }, b);
       } else {
         aller();
       }
     }
-    S.relier(main, { enregistrer: enregistrer });
+    // Effacement des mesures gardées : « donnee » est la base, vide pour toutes.
+    function effacer(b, mp) {
+      var us = d.rec.usage, o = mp ? us.bases.filter(function (k) { return k.mountpoint === mp; })[0].bytes : us.bytes;
+      S.confirmer(x.recEffacerQ(mp), Vigie.esc(x.recEffacerX(S.octets(o, lg), nomsLeves(d.rec, mp))), mp ? x.recEffacer : x.recTout, { danger: true }, function () {
+        return api("/api/v1/bases-recording/erase", { methode: "POST", corps: mp ? { mountpoint: mp } : { all: true } }).then(function (r) {
+          S.annoncer("sw.rec", "ok", x.recEfface(S.octets(r.erased_bytes, lg), Vigie.esc(nomsLeves({ surveys_running: r.surveys_kept }))));
+        }, function (e) { S.annoncer("sw.rec", "err", e && e.code === "mfa_enrolment_required" ? x.recMfa : e && e.message ? e.message : String(e)); }).then(function () { outils.rafraichir(); });
+      }, b);
+    }
+    S.relier(main, { enregistrer: enregistrer, effacer: effacer });
   }
 
   Vigie.page({ onglet: "serveur.html", sous: "systeme-donnees.html", titre: { fr: "Données", en: "Data" }, charger: charger, intervalle: 60000,
     contenu: contenu, brancher: brancher, destination: function (id, main) {
       var pli = main.querySelector("#conservation");
+      var mesures = id === "enregistrement" && main.querySelector("#enregistrement");
+      if (mesures) { mesures.focus({ preventScroll: true }); mesures.scrollIntoView({ block: "start" }); }
       if (id === "conservation" && pli) { pli.open = true; pli.querySelector("summary").focus(); }
     } });
 })();

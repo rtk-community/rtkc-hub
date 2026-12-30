@@ -49,6 +49,8 @@ NODISCARD PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *c
 
 /* Vrai si la requête a réussi (lignes ou commande). */
 NODISCARD bool mh_db_ok(const PGresult *r);
+/* Vrai si une écriture a été refusée faute de place (53100) depuis moins de 5 min, dans ce programme. */
+NODISCARD bool mh_db_place_refusee(void);
 /* SQLSTATE de l'erreur (« 23505 »…) ou "" */
 const char *mh_db_state(const PGresult *r);
 

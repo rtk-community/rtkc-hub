@@ -1,0 +1,454 @@
+Conventions SSR du Rust, pour les seuls relevés figés du Rust (tools/conventions_rust.sh) : ce correctif retire du Hub les
+écarts voulus avec lui. Jamais appliqué à un programme livré. S'il ne s'applique plus, le relire et l'adapter : il ne doit
+contenir que des écarts voulus, éprouvés par tools/essai_ssr_combine.py et tests/test_ssr_igs.c :
+- en-tête des orbites, signaux des biais et numéro d'éphéméride BeiDou de la norme IGS SSR v1.00 ;
+- instant de référence des corrections quand l'intervalle annoncé est de 1 s ou n'est pas celui réglé ;
+- source de secours : relevé à chaque tour, source quittée avant que ses corrections ne périment, source trop lente.
+
+diff --git a/c/rtkc-hub/src/choix_ssr.h b/c/rtkc-hub/src/choix_ssr.h
+--- a/c/rtkc-hub/src/choix_ssr.h
++++ b/c/rtkc-hub/src/choix_ssr.h
+@@ -2,7 +2,6 @@
+ #ifndef MH_CHOIX_SSR_H
+ #define MH_CHOIX_SSR_H
+ #include "ssr_service.h"
+-#include "gnss_engine/ge_combine.h"
+ #include <math.h>
+ #include <stdatomic.h>
+ 
+@@ -29,22 +28,13 @@ static inline bool retard_confirme(mh_ssr_task *t, const mh_ssr_stats *s, int64_
+ 	return t->perimees == 2 && maintenant - depuis >= 60000;
+ }
+ 
+-/* Source que le moteur peut encore combiner, d'après les âges du dernier relevé (mh_ssr_refresh_stats) : elle est
+- * quittée avant qu'il ne refuse ses corrections, jamais après. */
+ static inline bool fresh(mh_ssr_task *t, int64_t now_ms)
+ {
+-	const ge_ssr_options *o = &t->feeder.ssr.opts;
+ 	pthread_mutex_lock(&t->mu_stats);
+ 	const mh_ssr_stats *s = &t->stats;
+-	bool recu = s->last_rx_ms > 0 && now_ms - s->last_rx_ms >= -30000 && now_ms - s->last_rx_ms < 30000;
+-	bool f = recu && s->n_sats > 0 && horloge_recente(s, ge_combine_max_age(o->max_age_clock_s)) &&
+-		 (!s->has_age_orbit || fabs(s->age_orbit_s) <= ge_combine_max_age(o->max_age_orbit_s));
+-	/* Elle envoie encore, mais son horloge est trop vieille pour la combinaison sans être périmée : trop lente. */
+-	if (recu && horloge_recente(s, o->max_age_clock_s) &&
+-	    !horloge_recente(s, ge_combine_max_age(o->max_age_clock_s)))
+-		t->lente_ms = now_ms;
+-	else if (!f)
+-		t->lente_ms = 0;
++	bool f = s->last_rx_ms > 0 && now_ms - s->last_rx_ms >= -30000 &&
++		 now_ms - s->last_rx_ms < 30000 &&
++		 s->n_sats > 0 && horloge_recente(s, t->feeder.ssr.opts.max_age_clock_s);
+ 	pthread_mutex_unlock(&t->mu_stats);
+ 	return f;
+ }
+diff --git a/c/rtkc-hub/src/ssr_service.c b/c/rtkc-hub/src/ssr_service.c
+--- a/c/rtkc-hub/src/ssr_service.c
++++ b/c/rtkc-hub/src/ssr_service.c
+@@ -830,13 +830,6 @@ static void suivre_bascules(const mh_ssr_ctx *x, mh_ssr_task *tasks, mh_ssr_task
+ 	}
+ }
+ 
+-/* Source dont les horloges arrivent si lentement qu'elle est quittée entre deux envois : elle ne reprend la place d'une
+- * autre source du groupe qu'après une minute de bonne cadence, pour ne pas aller et venir. */
+-static bool trop_lente(const mh_ssr_task *t, int64_t now_ms)
+-{
+-	return t->lente_ms > 0 && now_ms - t->lente_ms < 60000;
+-}
+-
+ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_task *tasks, mh_ssr_publisher *p,
+ 			 mh_ssr_iod *iod, mh_ssr_active *last_active)
+ {
+@@ -853,10 +846,7 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
+ 	if (!ord || !groups || !ids)
+ 		goto out;
+ 	for (mh_ssr_task *t = tasks; t; t = t->next) {
+-		if (strcmp(t->src.kind, "ssr") != 0)
+-			continue;
+-		mh_ssr_refresh_stats(t, now);
+-		if (!fresh(t, now_ms))
++		if (strcmp(t->src.kind, "ssr") != 0 || !fresh(t, now_ms))
+ 			continue;
+ 		char *g = mh_ssr_group(&t->src);
+ 		if (!g)
+@@ -871,8 +861,7 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
+ 		}
+ 		free(g);
+ 		mh_ssr_task *b = ord[k];
+-		bool lt = trop_lente(t, now_ms), lb = trop_lente(b, now_ms);
+-		if (lt != lb ? lb : t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
++		if (t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
+ 			ord[k] = t;
+ 	}
+ 	suivre_bascules(x, tasks, ord, groups, no);
+diff --git a/c/rtkc-hub/src/ssr_service.h b/c/rtkc-hub/src/ssr_service.h
+--- a/c/rtkc-hub/src/ssr_service.h
++++ b/c/rtkc-hub/src/ssr_service.h
+@@ -50,7 +50,6 @@ typedef struct mh_ssr_task {
+ 	int64_t tour_connexion;
+ 	unsigned perimees, indisponibles;
+ 	bool perimee; /* réservée à la boucle de supervision */
+-	int64_t lente_ms; /* idem : dernière fois où ses horloges arrivaient trop lentement (0 : jamais, ou périmées) */
+ 	const mh_ssr_ctx *ctx;
+ 	struct mh_ssr_task *next;
+ } mh_ssr_task;
+diff --git a/c_port/engine/src/ge_combine.c b/c_port/engine/src/ge_combine.c
+--- a/c_port/engine/src/ge_combine.c
++++ b/c_port/engine/src/ge_combine.c
+@@ -717,14 +717,6 @@ static int cmp_cbs(const void *pa, const void *pb)
+     return cmp_key(a->sat, a->sig, b->sat, b->sig);
+ }
+ 
+-/* Un signal sans indice dans la norme IGS SSR n'est pas publié : l'écrire sous un autre indice donnerait son biais à un
+- * autre signal. */
+-static bool publiable(gc_constellation sys, gc_signal sig)
+-{
+-    uint8_t ind;
+-    return gc_igs_signal_indicator(sys, sig, &ind) == GC_OK;
+-}
+-
+ int ge_combine_to_messages(const ge_combine_result *res, const ge_nav_store *nav, const ge_code_biases *code,
+                            const ge_phase_entries *phase, const ge_combine_config *cfg, uint8_t iod_ssr,
+                            ge_ssr_messages *out)
+@@ -737,30 +729,25 @@ int ge_combine_to_messages(const ge_combine_result *res, const ge_nav_store *nav
+     gc_code_bias_entry *ce = malloc((code->n + 1) * sizeof *ce);
+     gc_code_bias *cbv = malloc((code->n + 1) * sizeof *cbv);
+     gc_phase_bias_entry *pe = malloc((phase->n + 1) * sizeof *pe);
+-    size_t n_phase = 1;
+-    for (size_t i = 0; i < phase->n; i++) n_phase += phase->v[i].e.n_biases;
+-    gc_phase_bias *pbv = malloc(n_phase * sizeof *pbv);
+     int rc = GC_ERR_NOMEM;
+-    if (!buf || !oc || !cb || !ce || !cbv || !pe || !pbv) goto done;
++    if (!buf || !oc || !cb || !ce || !cbv || !pe) goto done;
+     for (int sy = 0; sy < 7; sy++) {
+         size_t n = 0;
+         for (size_t i = 0; i < res->n_sats; i++) {
+             const ge_combined_sat *s = &res->sats[i];
+             if ((int)s->sat.sys != sy) continue;
+             const ge_ephemeris *eph = ge_nav_store_select_iode(nav, s->sat, s->iode, res->t);
+-            uint32_t iod[3];
+-            if (!eph || !ge_ssr_igs_iod(eph, iod)) continue;
++            if (!eph) continue;
+             ge_sat_state brdc = ge_eph_state(eph, res->t), precise;
+             precise_of(&brdc, s, &precise);
+             double d[3], dc, dot[3], c1;
+             ge_corrections_from_state(&brdc, &precise, d, &dc);
+             dc += glonass_relativity_m(s->sat, &brdc);
+             rates(eph, res->t, s, d, dc, dot, &c1);
+-            /* Le récepteur ne connaît que l'intervalle annoncé, pas la cadence réglée. */
+-            double half = gc_ssr_reference_offset_s(gc_update_interval_index(cfg->update_interval_s));
++            double half = cfg->update_interval_s / 2.0;
+             double dd[3] = {d[0] + dot[0] * half, d[1] + dot[1] * half, d[2] + dot[2] * half};
+             double dcc = dc + c1 * half;
+-            oc[n].orbit = (gc_orbit_corr){s->sat.prn, iod[0], false, 0, dd[0], dd[1], dd[2], dot[0], dot[1], dot[2]};
++            oc[n].orbit = (gc_orbit_corr){s->sat.prn, s->iode & 0xff, false, 0, dd[0], dd[1], dd[2], dot[0], dot[1], dot[2]};
+             oc[n].clock = (gc_clock_corr){s->sat.prn, dcc, c1, 0.0};
+             n++;
+         }
+@@ -775,7 +762,7 @@ int ge_combine_to_messages(const ge_combine_result *res, const ge_nav_store *nav
+     for (int sy = 0; sy < 7; sy++) {
+         size_t ne = 0, nb = 0;
+         for (size_t i = 0; i < code->n; i++) {
+-            if ((int)cb[i].sat.sys != sy || !publiable(cb[i].sat.sys, cb[i].sig)) continue;
++            if ((int)cb[i].sat.sys != sy) continue;
+             if (ne == 0 || ce[ne - 1].prn != cb[i].sat.prn) {
+                 ce[ne].prn = cb[i].sat.prn;
+                 ce[ne].biases = &cbv[nb];
+@@ -791,19 +778,9 @@ int ge_combine_to_messages(const ge_combine_result *res, const ge_nav_store *nav
+         if (!push_split(out, &h, GC_SSR_CODE_BIAS, ce, ne, buf)) goto done;
+     }
+     for (int sy = 0; sy < 7; sy++) {
+-        size_t n = 0, nb = 0;
+-        for (size_t i = 0; i < phase->n; i++) {
+-            if ((int)phase->v[i].sat.sys != sy) continue;
+-            const gc_phase_bias_entry *src = &phase->v[i].e;
+-            size_t debut = nb;
+-            for (size_t j = 0; j < src->n_biases; j++)
+-                if (src->biases[j].has_signal && publiable((gc_constellation)sy, src->biases[j].signal))
+-                    pbv[nb++] = src->biases[j];
+-            if (nb == debut) continue;
+-            pe[n] = *src;
+-            pe[n].biases = &pbv[debut];
+-            pe[n++].n_biases = nb - debut;
+-        }
++        size_t n = 0;
++        for (size_t i = 0; i < phase->n; i++)
++            if ((int)phase->v[i].sat.sys == sy) pe[n++] = phase->v[i].e;
+         if (!n) continue;
+         gc_ssr_header h;
+         ge_combine_header(GC_SSR_PHASE_BIAS, (gc_constellation)sy, res->t, cfg, iod_ssr, &h);
+@@ -817,7 +794,6 @@ done:
+     free(ce);
+     free(cbv);
+     free(pe);
+-    free(pbv);
+     if (rc != GC_OK) ge_ssr_messages_free(out);
+     return rc;
+ }
+diff --git a/c_port/engine/src/ge_ssr.c b/c_port/engine/src/ge_ssr.c
+--- a/c_port/engine/src/ge_ssr.c
++++ b/c_port/engine/src/ge_ssr.c
+@@ -220,10 +220,10 @@ static bool pbias_eq(const gc_phase_bias *a, const gc_phase_bias *b)
+            a->discontinuity_counter == b->discontinuity_counter && a->bias == b->bias;
+ }
+ 
+-static up_t up_orbit(ge_timed_orbit *c, const ge_ssr_stamp *st, const gc_orbit_corr *v, bool igs)
++static up_t up_orbit(ge_timed_orbit *c, const ge_ssr_stamp *st, const gc_orbit_corr *v)
+ {
+     up_t r = up_check(c->has, &c->s, st, c->has && orbit_eq(&c->v, v));
+-    if (r == UP_REPLACED) *c = (ge_timed_orbit){true, *st, *v, igs};
++    if (r == UP_REPLACED) *c = (ge_timed_orbit){true, *st, *v};
+     return r;
+ }
+ 
+@@ -292,7 +292,7 @@ int ge_ssr_ingest(ge_ssr_store *s, const gc_ssr_message *m, ge_epoch received, s
+     s->solution_id = h->solution_id;
+     ge_epoch epoch = ge_ssr_epoch_of(s, h, received);
+     double udi = gc_ssr_header_update_interval_s(h);
+-    ge_epoch t0 = s->opts.half_interval ? ge_epoch_add_secs(epoch, gc_ssr_reference_offset_s(h->update_interval)) : epoch;
++    ge_epoch t0 = s->opts.half_interval ? ge_epoch_add_secs(epoch, udi / 2.0) : epoch;
+     double max_age;
+     switch (m->body.kind) {
+     case GC_SSR_ORBIT: max_age = s->opts.max_age_orbit_s; break;
+@@ -358,10 +358,10 @@ int ge_ssr_ingest(ge_ssr_store *s, const gc_ssr_message *m, ge_epoch received, s
+             break;
+         }
+         switch (b->kind) {
+-        case GC_SSR_ORBIT: COUNT(up_orbit(&e->orbit, &st, &b->v.orbit[i], h->format.igs)); break;
++        case GC_SSR_ORBIT: COUNT(up_orbit(&e->orbit, &st, &b->v.orbit[i])); break;
+         case GC_SSR_CLOCK: COUNT(up_clock(&e->clock, &st, &b->v.clock[i])); break;
+         case GC_SSR_ORBIT_CLOCK: {
+-            up_t ro = up_orbit(&e->orbit, &st, &b->v.orbit_clock[i].orbit, h->format.igs);
++            up_t ro = up_orbit(&e->orbit, &st, &b->v.orbit_clock[i].orbit);
+             up_t rc = up_clock(&e->clock, &st, &b->v.orbit_clock[i].clock);
+             up_t r = (ro == UP_CONTRADICTION || rc == UP_CONTRADICTION) ? UP_CONTRADICTION
+                      : (ro == UP_REPLACED || rc == UP_REPLACED)         ? UP_REPLACED
+@@ -472,22 +472,14 @@ size_t ge_ssr_iod_candidates(const ge_ephemeris *e, uint32_t out[3])
+     return 1;
+ }
+ 
+-size_t ge_ssr_igs_iod(const ge_ephemeris *e, uint32_t out[3])
+-{
+-    gc_constellation sys = e->glonass ? GC_GLONASS : e->k.sat.sys;
+-    double sow = 0.0;
+-    if (sys == GC_BEIDOU) ge_epoch_to_bdt(e->k.toe, nullptr, &sow);
+-    return gc_igs_iod(sys, ge_eph_iode(e), sow, out);
+-}
+-
+-const ge_ephemeris *ge_ssr_matching_eph(const ge_nav_store *nav, gc_sat sat, uint32_t iod, bool igs, ge_epoch t)
++const ge_ephemeris *ge_ssr_matching_eph(const ge_nav_store *nav, gc_sat sat, uint32_t iod, ge_epoch t)
+ {
+     if (!nav) return nullptr;
+     const ge_ephemeris *best = nullptr, *e;
+     for (size_t k = 0; (e = ge_nav_store_all(nav, sat, k)); k++) {
+         uint32_t c[3];
++        size_t nc = ge_ssr_iod_candidates(e, c);
+         bool in = false;
+-        size_t nc = igs ? ge_ssr_igs_iod(e, c) : ge_ssr_iod_candidates(e, c);
+         for (size_t q = 0; q < nc; q++) in |= c[q] == iod;
+         if (!ge_eph_healthy(e) || !in) continue;
+         if (fabs(ge_epoch_diff(t, ge_eph_toe(e))) > 1.5 * ge_eph_max_age(e)) continue;
+@@ -519,7 +511,7 @@ int ge_ssr_precise_state(const ge_ssr_store *s, const ge_nav_store *nav, gc_sat
+         fabs(ge_epoch_diff(t, clock->s.epoch)) > s->opts.max_age_clock_s)
+         return GC_NONE;
+     if (clock->s.contradicted || !goes_with(&orbit->s, &clock->s)) return GC_NONE;
+-    const ge_ephemeris *eph = ge_ssr_matching_eph(nav, sat, orbit->v.iod, orbit->igs, t);
++    const ge_ephemeris *eph = ge_ssr_matching_eph(nav, sat, orbit->v.iod, t);
+     if (!eph) return GC_NONE;
+     ge_sat_state st = ge_eph_state(eph, t);
+     double r[3], v[3];
+diff --git a/c_port/include/gnss_codec/gc_ssr.h b/c_port/include/gnss_codec/gc_ssr.h
+--- a/c_port/include/gnss_codec/gc_ssr.h
++++ b/c_port/include/gnss_codec/gc_ssr.h
+@@ -38,13 +38,6 @@ const char *gc_ssr_kind_name(gc_ssr_kind k);
+ double gc_update_interval_s(uint8_t index);
+ /* `update_interval_index(secs)`. */
+ uint8_t gc_update_interval_index(double secs);
+-/* Instant de référence des corrections, en secondes après l'époque du message : la moitié de l'intervalle annoncé, ou
+- * l'époque elle-même pour l'indice 0 (RTCM DF391, IGS SSR v1.00 IDF013). */
+-double gc_ssr_reference_offset_s(uint8_t index);
+-/* Numéro d'éphéméride des messages IGS SSR (v1.00, IDF012) : les 8 bits de poids faible de `issue`, sauf BeiDou, désignée par
+- * son heure de référence `toe_s` (secondes de la semaine BeiDou) : toe/720 modulo 240. Rend le nombre de numéros : 1, ou 0
+- * si toe n'est pas un multiple de 720 s, car ce numéro désignerait aussi une autre heure. */
+-[[nodiscard]] size_t gc_igs_iod(gc_constellation c, uint32_t issue, double toe_s, uint32_t out[3]);
+ /* `ssr_ura_m(raw)` (DF389). */
+ double gc_ssr_ura_m(uint8_t raw);
+ /* `ssr_ura_index(ura_m)`. */
+diff --git a/c_port/include/gnss_engine/ge_combine.h b/c_port/include/gnss_engine/ge_combine.h
+--- a/c_port/include/gnss_engine/ge_combine.h
++++ b/c_port/include/gnss_engine/ge_combine.h
+@@ -13,13 +13,8 @@
+ #include "gnss_engine/ge_rinexqc.h"
+ #include "gnss_engine/ge_ssr.h"
+ 
+-/* Écart (s) entre les deux instants où chaque source est évaluée, pour les vitesses des corrections. */
+ #define GE_RATE_DT 10.0
+ 
+-/* Âge maximal d'une correction que la combinaison emploie : elle doit rester valable au second instant. `max_age` :
+- * limite du magasin (ge_ssr_options). Le choix des sources (choix_ssr.h) suit la même limite. */
+-static inline double ge_combine_max_age(double max_age) { return max_age - GE_RATE_DT; }
+-
+ typedef struct {
+     double max_clock_dev_m, max_orbit_dev_m;
+     size_t min_providers;
+diff --git a/c_port/include/gnss_engine/ge_ssr.h b/c_port/include/gnss_engine/ge_ssr.h
+--- a/c_port/include/gnss_engine/ge_ssr.h
++++ b/c_port/include/gnss_engine/ge_ssr.h
+@@ -29,7 +29,6 @@ typedef struct {
+     bool has;
+     ge_ssr_stamp s;
+     gc_orbit_corr v;
+-    bool igs; /* reçue en IGS SSR : `v.iod` suit IDF012 */
+ } ge_timed_orbit;
+ typedef struct {
+     bool has;
+@@ -110,10 +109,8 @@ const ge_ssr_sat *ge_ssr_store_sat(const ge_ssr_store *s, gc_sat sat);
+ [[nodiscard]] int ge_ssr_orbit_age(const ge_ssr_store *s, gc_sat sat, ge_epoch t, double *out);
+ /* `iod_candidates(eph)` : 1 à 3 valeurs dans out, rend leur nombre. */
+ size_t ge_ssr_iod_candidates(const ge_ephemeris *e, uint32_t out[3]);
+-/* Numéro IGS SSR de cette éphéméride (gc_igs_iod). */
+-[[nodiscard]] size_t ge_ssr_igs_iod(const ge_ephemeris *e, uint32_t out[3]);
+-/* `matching_eph(nav, sat, iod, t)` : nullptr si aucune. `igs` : numéro au sens de la norme IGS SSR seulement. */
+-const ge_ephemeris *ge_ssr_matching_eph(const ge_nav_store *nav, gc_sat sat, uint32_t iod, bool igs, ge_epoch t);
++/* `matching_eph(nav, sat, iod, t)` : nullptr si aucune. */
++const ge_ephemeris *ge_ssr_matching_eph(const ge_nav_store *nav, gc_sat sat, uint32_t iod, ge_epoch t);
+ /* ---- Lot 2c : écriture directe dans le magasin (`store.sats.entry(sat)`, simulateur, flux
+  * combiné) ---------------------------------------------------------------------------------- */
+ /* Entrée du satellite (créée vide si absente) ; nullptr si la mémoire est épuisée. */
+diff --git a/c_port/src/gc_rtcm_full.c b/c_port/src/gc_rtcm_full.c
+--- a/c_port/src/gc_rtcm_full.c
++++ b/c_port/src/gc_rtcm_full.c
+@@ -726,10 +726,10 @@ static json_t *igs_header(const uint8_t *pl, size_t n, bool *ok)
+     bool phase = !strcmp(kind, "phase_bias");
+     if (!par_bits(&p, 20, &epoch) || !par_bits(&p, 4, &ui) || !par_bits(&p, 1, &mm))
+         return nullptr;
+-    if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
+-        return nullptr;
+     if (orbit && !par_bits(&p, 1, &rc))
+         return nullptr;
++    if (!par_bits(&p, 4, &iod) || !par_bits(&p, 16, &prov) || !par_bits(&p, 4, &sol))
++        return nullptr;
+     if (phase && (!par_bits(&p, 1, &dbc) || !par_bits(&p, 1, &mw)))
+         return nullptr;
+     if (!vtec && !par_bits(&p, 6, &nsat))
+diff --git a/c_port/src/gc_ssr.c b/c_port/src/gc_ssr.c
+--- a/c_port/src/gc_ssr.c
++++ b/c_port/src/gc_ssr.c
+@@ -190,20 +190,6 @@ uint8_t gc_update_interval_index(double secs)
+     return best;
+ }
+ 
+-double gc_ssr_reference_offset_s(uint8_t index)
+-{
+-    return (index & 15) ? gc_update_interval_s(index) / 2.0 : 0.0;
+-}
+-
+-size_t gc_igs_iod(gc_constellation c, uint32_t issue, double toe_s, uint32_t out[3])
+-{
+-    out[0] = issue & 0xff;
+-    if (c != GC_BEIDOU) return 1;
+-    if (!(toe_s >= 0.0 && toe_s < 604800.0) || fmod(toe_s, 720.0) != 0.0) return 0;
+-    out[0] = (uint32_t)(toe_s / 720.0) % 240u;
+-    return 1;
+-}
+-
+ double gc_ssr_ura_m(uint8_t raw)
+ {
+     unsigned cls = (raw >> 3) & 7u, value = raw & 7u;
+@@ -235,17 +221,20 @@ static const char *const RTCM_QZS[] = {"1C", "1S", "1L", "2S", "2L", "2X", "5I",
+ static const char *const RTCM_SBS[] = {"1C", "5I", "5Q", "5X"};
+ static const char *const RTCM_BDS[] = {"2I", "2Q", "2X", "6I", "6Q", "6X", "7I", "7Q", "7X"};
+ 
+-/* IGS SSR v1.00, IDF024. « "" » : indice réservé par la norme, jamais lu ni écrit comme un signal. */
+-static const char *const IGS_GPS[] = {"1C", "1P", "1W", "1S", "1L", "2C", "2D", "2S", "2L",
+-                                      "",   "2P", "2W", "",   "",   "5I", "5Q"};
+-static const char *const IGS_GLO[] = {"1C", "1P", "2C", "2P", "4A", "4B", "6A", "6B", "3I", "3Q"};
+-static const char *const IGS_GAL[] = {"1A", "1B", "1C", "",   "",   "5I", "5Q", "",   "7I",
+-                                      "7Q", "",   "",   "",   "",   "6A", "6B", "6C"};
+-static const char *const IGS_QZS[] = {"1C", "1S", "1L", "2S", "2L", "",   "5I", "5Q", "",
+-                                      "6S", "6L", "",   "",   "",   "",   "",   "",   "6E"};
+-static const char *const IGS_SBS[] = {"1C", "5I", "5Q"};
+-static const char *const IGS_BDS[] = {"2I", "2Q", "",   "6I", "6Q", "",   "7I", "7Q", "",  "1D",
+-                                      "1P", "",   "5D", "5P", "",   "1A", "",   "",   "6A"};
++static const char *const IGS_GPS[] = {"1C", "1P", "1W", "1S", "1L", "1X", "2C", "2S", "2L",
++                                      "2X", "2P", "2W", "",   "",   "5I", "5Q", "5X"};
++static const char *const IGS_GLO[] = {"1C", "1P", "2C", "2P", "4A", "4B", "4X",
++                                      "6A", "6B", "6X", "3I", "3Q", "3X"};
++static const char *const IGS_GAL[] = {"1A", "1B", "1C", "1X", "1Z", "5I", "5Q",
++                                      "5X", "7I", "7Q", "7X", "8I", "8Q", "8X",
++                                      "6A", "6B", "6C", "6X", "6Z"};
++static const char *const IGS_QZS[] = {"1C", "1S", "1L", "2S", "2L", "2X", "5I",
++                                      "5Q", "5X", "6S", "6L", "6X", "1X", "1Z",
++                                      "5D", "5P", "5Z", "6E", "6Z"};
++static const char *const IGS_SBS[] = {"1C", "5I", "5Q", "5X"};
++static const char *const IGS_BDS[] = {"2I", "2Q", "2X", "6I", "6Q", "6X", "7I", "7Q", "7X",
++                                      "1D", "1P", "1X", "5D", "5P", "5X", "1A", "6D", "6P",
++                                      "6Z", "7D", "7P", "7Z", "8D", "8P", "8X"};
+ 
+ #define TAB(a) a, sizeof(a) / sizeof(a[0])
+ 
+@@ -784,8 +773,6 @@ static int read_body(gc_bitreader *r, gc_ssr_body *b, size_t n_sat, size_t id_bi
+ }
+ 
+ /* En-tête commun après le numéro (RTCM) ou le sous-type (IGS). */
+-/* Fin de l'en-tête. L'indicateur de repère régional des orbites est avant l'IOD SSR en RTCM (1057…), après
+- * l'identifiant de solution en IGS SSR (v1.00, tableaux 8 et 12). */
+ static int read_header_tail(gc_bitreader *r, gc_ssr_header *h, size_t epoch_bits)
+ {
+     uint64_t v;
+@@ -794,15 +781,16 @@ static int read_header_tail(gc_bitreader *r, gc_ssr_header *h, size_t epoch_bits
+     RU(4, v);
+     h->update_interval = (uint8_t)v;
+     if (!gc_br_bool(r, &h->multiple_message)) return GC_NONE;
+-    h->has_regional_crs = h->kind == GC_SSR_ORBIT || h->kind == GC_SSR_ORBIT_CLOCK;
+-    if (h->has_regional_crs && !h->format.igs && !gc_br_bool(r, &h->regional_crs)) return GC_NONE;
++    if (h->kind == GC_SSR_ORBIT || h->kind == GC_SSR_ORBIT_CLOCK) {
++        if (!gc_br_bool(r, &h->regional_crs)) return GC_NONE;
++        h->has_regional_crs = true;
++    }
+     RU(4, v);
+     h->iod_ssr = (uint8_t)v;
+     RU(16, v);
+     h->provider_id = (uint16_t)v;
+     RU(4, v);
+     h->solution_id = (uint8_t)v;
+-    if (h->has_regional_crs && h->format.igs && !gc_br_bool(r, &h->regional_crs)) return GC_NONE;
+     if (h->kind == GC_SSR_PHASE_BIAS) {
+         if (!gc_br_bool(r, &h->dispersive_bias_consistency)) return GC_NONE;
+         if (!gc_br_bool(r, &h->mw_consistency)) return GC_NONE;
+@@ -1160,12 +1148,11 @@ static int write_header_tail(enc_t *e, const gc_ssr_header *h, bool more, gc_ssr
+     TRY(header_u(e, h->epoch_s, epoch_bits, "époque"));
+     TRY(header_u(e, h->update_interval, 4, "intervalle de mise à jour"));
+     gc_bw_bool(&e->w, more);
+-    bool repere = kind == GC_SSR_ORBIT || kind == GC_SSR_ORBIT_CLOCK;
+-    if (repere && !e->igs) gc_bw_bool(&e->w, h->has_regional_crs && h->regional_crs);
++    if (kind == GC_SSR_ORBIT || kind == GC_SSR_ORBIT_CLOCK)
++        gc_bw_bool(&e->w, h->has_regional_crs && h->regional_crs);
+     TRY(header_u(e, h->iod_ssr, 4, "IOD SSR"));
+     gc_bw_u(&e->w, h->provider_id, 16);
+     TRY(header_u(e, h->solution_id, 4, "identifiant de solution"));
+-    if (repere && e->igs) gc_bw_bool(&e->w, h->has_regional_crs && h->regional_crs);
+     if (kind == GC_SSR_PHASE_BIAS) {
+         gc_bw_bool(&e->w, h->has_dispersive_bias_consistency && h->dispersive_bias_consistency);
+         gc_bw_bool(&e->w, h->has_mw_consistency && h->mw_consistency);
+@@ -1551,16 +1538,16 @@ int gc_decode_igs_ssr_header(const uint8_t *payload, size_t len, gc_igs_ssr_head
+     RU(4, v);
+     h.update_interval = (uint8_t)v;
+     if (!gc_br_bool(r, &h.multiple_message)) return GC_NONE;
++    if (h.kind == GC_SSR_ORBIT || h.kind == GC_SSR_ORBIT_CLOCK) {
++        if (!gc_br_bool(r, &h.regional_crs)) return GC_NONE;
++        h.has_regional_crs = true;
++    }
+     RU(4, v);
+     h.iod_ssr = (uint8_t)v;
+     RU(16, v);
+     h.provider_id = (uint16_t)v;
+     RU(4, v);
+     h.solution_id = (uint8_t)v;
+-    if (h.kind == GC_SSR_ORBIT || h.kind == GC_SSR_ORBIT_CLOCK) {
+-        if (!gc_br_bool(r, &h.regional_crs)) return GC_NONE;
+-        h.has_regional_crs = true;
+-    }
+     if (h.kind == GC_SSR_PHASE_BIAS) {
+         if (!gc_br_bool(r, &h.dispersive_bias_consistency)) return GC_NONE;
+         if (!gc_br_bool(r, &h.mw_consistency)) return GC_NONE;

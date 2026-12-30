@@ -65,6 +65,8 @@ exec "$@"
     "apt-get": '#!/bin/sh\necho "apt-get $*" >> "$ESSAI/appels"\n',
     "id": '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n',
     "hostname": "#!/bin/sh\necho 127.0.0.1\n",
+    # Place toujours suffisante, quel que soit le disque de cette machine.
+    "df": '#!/bin/sh\necho x\necho "/dev/x 1000000000 0 500000000 0% /"\n',
     **{nom: "#!/bin/sh\nexit 0\n" for nom in ("chown", "ip", "journalctl", "vcgencmd", "smartctl")},
 }
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("RTKC_", "SUDO_", "GIT_"))}

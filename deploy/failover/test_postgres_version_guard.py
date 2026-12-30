@@ -107,7 +107,49 @@ class Garde(unittest.TestCase):
         self.assertNotEqual(self.run_sh(self.script(GARDE), env).returncode, 0)
         self.assertFalse(self.trace.exists())
 
-    def bascule(self, version, major="19"):
+    def test_taille(self):
+        data = self.cluster("19")
+        path = self.script(GARDE)
+        for valeur, attendu in [('512m', (128, 512)), ('1g', (256, 1024)), ('1024MiB', (256, 1024)),
+                                ('1073741824', (256, 1024)), ('1.5GB', (384, 1536)),
+                                ('2097152k', (512, 2048)), ('32g', (8192, 32768)),
+                                ('64g', (8192, 65536)), ('1t', (8192, 131072))]:
+            with self.subTest(valeur=valeur):
+                r = self.run_sh(path, dict(PATH=os.environ['PATH'], PGDATA=str(data), PG_MAJOR='19',
+                                           HUB_DB_MEMORY=valeur))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                partage, cache = attendu
+                self.assertEqual(self.trace.read_text().strip(),
+                                 f"{data} postgres -c x=1 -c shared_buffers={partage}MB -c effective_cache_size={cache}MB")
+
+    def test_taille_refusee(self):
+        data = self.cluster("19")
+        avant = self.snapshot(data)
+        for valeur in ('', '0', '-1', '511m', '1.001t', 'inf', '512', '1x', '1 2g', '2g extra', '1e300', '9' * 40):
+            with self.subTest(valeur=valeur):
+                r = self.run_sh(self.script(GARDE), dict(PATH=os.environ['PATH'], PGDATA=str(data),
+                                                       PG_MAJOR='19', HUB_DB_MEMORY=valeur))
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn('HUB_DB_MEMORY', r.stderr)
+                self.assertFalse(self.trace.exists())
+                self.assertEqual(avant, self.snapshot(data))
+
+    def test_taille_apres_bascule(self):
+        r, data = self.bascule('19', memoire='2g')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.trace.read_text().strip(),
+                         f"{data} postgres -c x=1 -c shared_buffers=512MB -c effective_cache_size=2048MB")
+
+    def test_compose_transmet_la_limite(self):
+        compose = (DEPLOY.parent / 'docker-compose.yml').read_text()
+        service = compose.split('\n  db:\n', 1)[1].split('\n  caster:\n', 1)[0]
+        self.assertIn('mem_limit: ${HUB_DB_MEMORY:-1g}', service)
+        self.assertIn('HUB_DB_MEMORY: ${HUB_DB_MEMORY:-1g}', service)
+        self.assertNotIn('shared_buffers=', service)
+        self.assertNotIn('effective_cache_size=', service)
+        self.assertIn('-c work_mem=4MB', service)
+
+    def bascule(self, version, major="19", memoire=None):
         copies = self.root / "copies"
         selection = self.root / "selection"
         selection.mkdir()
@@ -115,9 +157,12 @@ class Garde(unittest.TestCase):
         (selection / "state.json").write_text(json.dumps(
             {"data_directory": "/registered/" + COPIE}, separators=(",", ":")) + "\n")
         path = self.script(BASCULE, **{
+            "/run/rtkc-pg-garde.sh": str(self.script(GARDE)),
             "/run/rtkc-pg-selection": str(selection),
             "/var/lib/rtkc-pg-copies": str(copies)})
         env = {"PATH": os.environ["PATH"], "RTKC_PG_COPY_ROOT": "/registered", "PG_MAJOR": major}
+        if memoire is not None:
+            env["HUB_DB_MEMORY"] = memoire
         return self.run_sh(path, env), copies / COPIE
 
     def test_failover_refuses_pg17_copy_with_procedure(self):

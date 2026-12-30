@@ -1,5 +1,6 @@
 import importlib.util
 import socket
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -10,6 +11,25 @@ spec.loader.exec_module(frontal)
 
 
 class FrontalCI(unittest.TestCase):
+    def test_limites_avant_demarrage(self):
+        for cle, valeur, message in (
+                ('HUB_FRONTAL_CONNECTIONS', '255', 'HUB_FRONTAL_CONNECTIONS'),
+                ('HUB_FRONTAL_CONNECTIONS', '65473', 'HUB_FRONTAL_CONNECTIONS'),
+                ('HUB_FRONTAL_CONNECTIONS', '512', 'nofile'),
+                ('HUB_FRONTAL_CPUS', '0', 'HUB_FRONTAL_CPUS'),
+                ('HUB_FRONTAL_CPUS', '1.5', 'HUB_FRONTAL_CPUS'),
+                ('HUB_FRONTAL_WEB', '22', 'HUB_FRONTAL_WEB'),
+                ('HUB_FRONTAL_WEB', 'abc', 'HUB_FRONTAL_WEB')):
+            with self.subTest(cle=cle, valeur=valeur):
+                env = dict(PATH='/usr/bin:/bin', PUBLIC_API_NAME=frontal.API,
+                           PUBLIC_NTRIP_NAME=frontal.NTRIP, HUB_FRONTAL_CONNECTIONS='256')
+                env[cle] = valeur
+                r = subprocess.run(['sh', '-c', 'ulimit -n 512 && exec sh "$1" render', 'sh',
+                                    str(frontal.HERE / 'entrypoint.sh')], env=env,
+                                   capture_output=True, timeout=5, text=True)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(message, r.stderr)
+
     def test_outils_avant_frontal_simule(self):
         flux = Path(__file__).resolve().parents[2] / ".github/workflows/bascule-python.yml"
         avant, appel, _ = flux.read_text(encoding="utf-8").partition("python3 deploy/frontal/banc-frontal.py")

@@ -146,6 +146,9 @@
     "enabled": false,
     "max_per_day": 3,
     "max_per_ip_per_day": 1,
+    "max_pending": 100,
+    "max_pending_per_ip": 3,
+    "max_observed": 10,
     "zone": null,
     "exclusions": []
    },

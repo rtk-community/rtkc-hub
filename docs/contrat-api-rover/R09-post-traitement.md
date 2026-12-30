@@ -53,8 +53,12 @@ déjà le palier précédent peut passer inaperçue.
   l'opérateur (par défaut 30 jours, à décider ; volume indicatif ≈ 1 Go par base et par mois à 1 s).
 - Bases réelles seulement (pas de RINEX d'une base virtuelle dans cette version).
 - Quotas : 20 demandes par jour et par appareil (R11).
-- Le propriétaire d'une base peut refuser que ses données soient servies en RINEX (réglage par base,
-  refus = `403 rinex_not_allowed`).
+- Une base peut être arrêtée (réglage par base, tenu par l'administrateur du hub) : ses mesures ne sont
+  ni enregistrées ni remises, refus = `403 rinex_not_allowed`, y compris pour les fichiers d'un RINEX
+  déjà préparé ; un calcul PPK déjà fini reste lisible 24 h. Un travail qui attendait passe en `failed`, avec la raison. Le même code répond quand le
+  propriétaire refuse seulement les rovers (`bases.rinex_allowed`).
+- L'administrateur peut effacer les mesures gardées : un travail fini expire alors avant ses 24 h. Il garde
+  son état, `error` dit « expiré… », et ses fichiers répondent `410 file_expired` : refaire une demande.
 
 ## Service de calcul PPK (ajouté le 4/11)
 
@@ -81,7 +85,7 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
   (journal sans MSM, pas d'archive sur la période, aucune époque résolue…). Un seul calcul à la
   fois sur le hub : les autres attendent en `queued`. Un calcul interrompu par un redémarrage du hub
   passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.
-- Mêmes règles que le RINEX : bases réelles de ce caster dont le propriétaire sert ses données
+- Mêmes règles que le RINEX : bases réelles de ce caster, non arrêtées
   (`403 rinex_not_allowed`), archive activée (`503 rinex_unavailable`), **20 par jour et par
   appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
   true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
@@ -112,8 +116,8 @@ En ligne de commande : `gnss-ppp ppk --base <rtcm> --rover <rtcm> [--base-pos x,
   `Idempotency-Key` (même clé et même corps : même travail, `Idempotent-Replayed: true` ; corps
   différent : `422 idempotency_conflict`) ; période de 24 h au plus, dans la rétention ; pas de 1 à
   60 s ; systèmes GPS, GLO, GAL, BDS, QZS ; 20 demandes par jour et par appareil ; `403
-  rinex_not_allowed` si le propriétaire refuse (`bases.rinex_allowed`) ; `503 rinex_unavailable` si
-  l'archive est désactivée. Conversion par le décodeur MSM et l'écrivain RINEX 3.04 de `gnss-engine`.
+  rinex_not_allowed` si la base est arrêtée (`bases.enregistrement`) ou fermée aux rovers (`bases.rinex_allowed`) ; `503 rinex_unavailable` si
+  l'enregistrement est arrêté sur le hub (réglage de Vigie, sinon `HUB_ARCHIVE_DAYS`). Conversion par le décodeur MSM et l'écrivain RINEX 3.04 de `gnss-engine`.
   État `done` (couverture ≥ 99 %) ou `partial` ; fichiers gardés 24 h ; travaux interrompus par un
   redémarrage marqués en échec.
 - **Reçu** : `reference.point` = `ARP` (la coordonnée diffusée en 1005/1006), ou `apc_l1` si la référence

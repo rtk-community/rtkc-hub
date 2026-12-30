@@ -830,6 +830,13 @@ static void suivre_bascules(const mh_ssr_ctx *x, mh_ssr_task *tasks, mh_ssr_task
 	}
 }
 
+/* Source dont les horloges arrivent si lentement qu'elle est quittée entre deux envois : elle ne reprend la place d'une
+ * autre source du groupe qu'après une minute de bonne cadence, pour ne pas aller et venir. */
+static bool trop_lente(const mh_ssr_task *t, int64_t now_ms)
+{
+	return t->lente_ms > 0 && now_ms - t->lente_ms < 60000;
+}
+
 void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_task *tasks, mh_ssr_publisher *p,
 			 mh_ssr_iod *iod, mh_ssr_active *last_active)
 {
@@ -846,7 +853,10 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 	if (!ord || !groups || !ids)
 		goto out;
 	for (mh_ssr_task *t = tasks; t; t = t->next) {
-		if (strcmp(t->src.kind, "ssr") != 0 || !fresh(t, now_ms))
+		if (strcmp(t->src.kind, "ssr") != 0)
+			continue;
+		mh_ssr_refresh_stats(t, now);
+		if (!fresh(t, now_ms))
 			continue;
 		char *g = mh_ssr_group(&t->src);
 		if (!g)
@@ -861,7 +871,8 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 		}
 		free(g);
 		mh_ssr_task *b = ord[k];
-		if (t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
+		bool lt = trop_lente(t, now_ms), lb = trop_lente(b, now_ms);
+		if (lt != lb ? lb : t->src.priority < b->src.priority || (t->src.priority == b->src.priority && t->src.id < b->src.id))
 			ord[k] = t;
 	}
 	suivre_bascules(x, tasks, ord, groups, no);

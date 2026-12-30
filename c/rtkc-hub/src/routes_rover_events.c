@@ -414,6 +414,17 @@ void mh_h_rover_rinex_files(mh_ctx *c)
 		mh_station_error(c, 409, "job_not_ready", m, 10);
 		goto out;
 	}
+	/* Travail fini mais marqué expiré (routes_archive.c : mesures effacées). */
+	if (!PQgetisnull(r, 0, mh_upd_col(r, "error"))) {
+		PQclear(r);
+		mh_station_error(c, 410, "file_expired", "fichier expiré ou absent", -1);
+		goto out;
+	}
+	/* Base arrêtée depuis la demande : ses fichiers déjà préparés ne sont plus remis. */
+	if (mh_rinex_base_arretee(c, db, PQgetvalue(r, 0, mh_upd_col(r, "mountpoint")))) {
+		PQclear(r);
+		goto out;
+	}
 	mh_buf base;
 	mh_buf_init(&base, 0);
 	mh_buf_puts(&base, "/api/v1/rover/rinex/");
@@ -463,7 +474,10 @@ void mh_h_rover_rinex_download(mh_ctx *c)
 	PGresult *r = own_job(c, db, &d, &id, &idl, &name, &nl);
 	if (!r)
 		goto out;
+	bool arretee = mh_rinex_base_arretee(c, db, PQgetvalue(r, 0, mh_upd_col(r, "mountpoint")));
 	PQclear(r);
+	if (arretee)
+		goto out;
 	bool ok = (nl == 7 && (!memcmp(name, "obs.rnx", 7) || !memcmp(name, "nav.rnx", 7)));
 	for (size_t i = 0; ok && i < idl; i++) {
 		unsigned char ch = (unsigned char)id[i];

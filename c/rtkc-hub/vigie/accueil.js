@@ -91,7 +91,9 @@
       alertes: "Alertes", enCours: function (n) { return n + " en cours"; }, toutes: "Toutes les alertes", depuis: "depuis ", depuisHier: "depuis hier",
       sources: { caster: "Caster", vpn: "VPN", pairing: "Appairage", inscription: "Inscription", ssr: "SSR", relais: "Relais", base: "Base", "vie privée": "Vie privée", surveillance: "Surveillance", service: "Service", agents: "Agents", "réseau": "Réseau", frontal: "Frontal", ia: "IA", ginan: "Ginan", qc: "Contrôle qualité", "récepteurs": "Récepteurs", ppp: "PPP" },
       muettesSuite: function (a, b) { return "Les " + a + " premières sur " + b + " : la liste complète est dans Bases (état « Muettes »)."; },
-      basesMuettes: "Bases muettes", colonnes: ["Base", "Lieu et pays", "Dernier message", "Muette depuis", "Cause probable"],
+      versAFaire: "Toutes les pannes, la plus urgente d’abord : À faire", tresProbable: "Très probable : ", possible: "Possible : ", manque: "Il manque : ",
+      sansCause: "Pas de cause connue pour l’instant.", causesInconnues: "Le hub n’a pas pu chercher la cause.",
+      basesMuettes: "Bases muettes", colonnes: ["Base", "Lieu et pays", "Dernier message", "Muette depuis", "Cause"],
       dernier: "Dernier message : ", jamais: "jamais",
       roversTitre: "Rovers connectés", h24: "24 heures", serie: "Rovers", courbeAria: "Rovers connectés sur 24 heures",
       maint: "Maintenant", pic: "Pic", a: " à ", aHier: ", hier à ", sessionsJour: "Sessions ouvertes aujourd’hui",
@@ -175,7 +177,9 @@
       alertes: "Alerts", enCours: function (n) { return n + " open"; }, toutes: "All alerts", depuis: "since ", depuisHier: "since yesterday",
       sources: { caster: "Caster", vpn: "VPN", pairing: "Pairing", inscription: "Registration", ssr: "SSR", relais: "Relay", base: "Base", "vie privée": "Privacy", surveillance: "Monitoring", service: "Service", agents: "Agents", "réseau": "Network", frontal: "Front end", ia: "AI", ginan: "Ginan", qc: "Quality control", "récepteurs": "Receivers", ppp: "PPP" },
       muettesSuite: function (a, b) { return "The first " + a + " of " + b + ": the full list is in Bases (state “Silent”)."; },
-      basesMuettes: "Silent bases", colonnes: ["Base", "Place", "Last message", "Silent for", "Likely cause"],
+      versAFaire: "What to do first: all failures by urgency", tresProbable: "Very likely: ", possible: "Possible: ", manque: "Missing: ",
+      sansCause: "No known cause for now.", causesInconnues: "The hub could not look for the cause.",
+      basesMuettes: "Silent bases", colonnes: ["Base", "Place", "Last message", "Silent for", "Cause"],
       dernier: "Last message: ", jamais: "never",
       roversTitre: "Connected rovers", h24: "24 hours", serie: "Rovers", courbeAria: "Connected rovers over 24 hours",
       maint: "Now", pic: "Peak", a: " at ", aHier: ", yesterday at ", sessionsJour: "Sessions opened today",
@@ -277,7 +281,7 @@
   // (?codes=1), traduits par vigie/messages.js ; sans code ou code inconnu, le texte du hub.
   function msg(texte, code, params, lg) {
     var M = window.VigieMessages;
-    return M ? M.texte(texte, code, params, lg) : texte;
+    return window.VigieCauses.sansCause(M ? M.texte(texte, code, params, lg) : texte);
   }
 
   // ------------------------------------------------------------------ composants
@@ -455,13 +459,13 @@
     var si = function (permis, chemin) { return compte.then(function () { return permis() ? L(chemin) : { ok: false, statut: 403 }; }); };
     var mien = function () { return proprio; }, reseau = function () { return !proprio; }, agit = function () { return equipe; };
     return Promise.all([si(reseau, "/api/v1/overview"), de(0), de(1), de(2),
-      L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/watch/bases?codes=1"), si(agit, "/api/v1/pairing"), si(reseau, "/api/v1/stats/network/concurrent?hours=24"),
+      L("/api/v1/alerts?open=true&limit=200&codes=1"), L("/api/v1/ia-interne/causes"), si(agit, "/api/v1/pairing"), si(reseau, "/api/v1/stats/network/concurrent?hours=24"),
       si(reseau, "/api/v1/stats/network?hours=24"), si(reseau, "/api/v1/rovers/stats?hours=1"), si(reseau, "/api/v1/stats/availability?hours=24"),
       si(reseau, "/api/v1/caster/settings"), si(reseau, "/api/v1/host"), si(reseau, "/api/v1/host/redundancy"), si(reseau, "/api/v1/maintenance/windows"), chargerGeo(), si(mien, "/api/v1/update-offers?state=pending")])
       .then(function (r) {
         var of = r[16];
         muet = false; recu = new Date();
-        return { equipe: equipe, proprio: proprio, admin: admin, ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], veille: r[5], appairage: r[6], simult: r[7], reseau: r[8],
+        return { equipe: equipe, proprio: proprio, admin: admin, ov: r[0], live: r[1], bases: r[2], extras: r[3], alertes: r[4], causes: r[5], appairage: r[6], simult: r[7], reseau: r[8],
           fixe: r[9], dispo: r[10], caster: r[11], hote: r[12], secours: r[13], maint: r[14], offres: of && of.ok && of.v && Array.isArray(of.v.offers) ? of.v.offers : null };
       }).catch(function (e) { if (e instanceof Vigie.Muet) { muet = true; } throw e; });
   }
@@ -475,9 +479,9 @@
     var abs = {};
     ((lv && lv.absentes_mp) || []).forEach(function (mp) { abs[mp] = true; });
     ((d.extras.ok && d.extras.v && d.extras.v.items) || []).forEach(function (x) { ext[x.mountpoint] = x; });
-    ((d.alertes.ok && Array.isArray(d.alertes.v) && d.alertes.v) || []).forEach(function (a) { if (a.mountpoint && !cause[a.mountpoint]) { cause[a.mountpoint] = { t: a.message, c: a.msg_code, p: a.params }; } });
-    // « ne peut pas juger » (uncertain) n'est pas une cause de silence : comme « ok », il laisse le message de l'alerte.
-    ((d.veille.ok && Array.isArray(d.veille.v) && d.veille.v) || []).forEach(function (w) { if (w.summary && w.verdict && w.verdict !== "ok" && w.verdict !== "uncertain") { cause[w.mountpoint] = { t: w.summary, c: w.summary_code, p: w.summary_params }; } });
+    // La cause trouvée par le hub, la même que sur « À faire » et sur la fiche de la base (docs/hub-c/ia-interne.md). Jamais
+    // celle du message d'une alerte : écrite sans regarder les autres mesures, elle peut dire le contraire.
+    ((d.causes.ok && d.causes.v && d.causes.v.items) || []).forEach(function (x) { cause[x.mountpoint] = x.causes; });
     var liste = ((d.bases.ok && d.bases.v && d.bases.v.items) || []).filter(function (b) { return b.state !== "archived" && !abs[b.mountpoint]; }).map(function (b) {
       var x = ext[b.mountpoint] || {}, l = live[b.mountpoint] || {};
       var cc = (x.country && x.country.id) || (typeof b.country === "string" && b.country.length === 3 ? b.country.toUpperCase() : null);
@@ -485,7 +489,7 @@
       return { mp: b.mountpoint, nom: b.identifier || "", lat: num(b.lat), lon: num(b.lon), etat: b.state, live: l.live === undefined ? null : l.live,
         silence: num(l.silent_s), suivie: (b.origin || "local") === "local" && (b.state === "active" || b.state === "degraded"), vu: date(l.last_seen_at || b.last_seen_at), clients: num(b.clients_now) || 0, cc: cc,
         paysFr: g ? g.nom : (x.country && x.country.name) || cc, paysEn: g ? g.en : (x.country && x.country.name) || cc,
-        cont: g ? g.cont : null, region: x.region && x.region.name ? x.region.name : null, cause: cause[b.mountpoint] || null };
+        cont: g ? g.cont : null, region: x.region && x.region.name ? x.region.name : null, causes: cause[b.mountpoint] || [], demo: b.demo === true };
     });
     return { liste: liste, lv: lv };
   }
@@ -897,10 +901,24 @@
         '</span><span style="font-family:' + MONO + ';font-size:12px;color:var(--mut)">' + (o ? depuis(o, lg) : "") + '</span></div><div style="font-size:13.5px;color:var(--ink2);line-height:1.5">' + src + "</div></div></div>";
     }).join("");
     if (!l.length) { corps = vide(lg, "rien", t.vide.alertes); }
-    return card(I.bell, t.alertes, t.enCours(nb(l.length, lg)), corps + '<div style="margin-top:12px">' + bouton(t.toutes, I.arrow, "", "", A.boutons, "alertes.html") + "</div>", "c4");
+    return card(I.bell, t.alertes, t.enCours(nb(l.length, lg)), corps + (l.length ? versAFaire(lg) : "") + '<div style="margin-top:12px">' + bouton(t.toutes, I.arrow, "", "", A.boutons, "alertes.html") + "</div>", "c4");
   }
 
   // ------------------------------------------------------------------ 5. bases muettes
+  // La cause d'une base muette, ce qui manque quand le hub hésite, et ses autres pannes.
+  function causeDe(b, d, lg) {
+    var t = T[lg], C = window.VigieCauses, l = b.causes.filter(C.aDire);
+    if (!l.length) { return b.demo ? "—" : d.causes.ok ? t.sansCause : t.causesInconnues; }
+    var c = l[0], m = c.certitude === "tres_probable" ? [] : C.manques(c, lg);
+    var dit = (C.nommee(c) ? c.certitude === "tres_probable" ? t.tresProbable : t.possible : "") + C.titre(c, lg);
+    return "<div>" + esc(dit.charAt(0).toUpperCase() + dit.slice(1)) + "</div>" +
+      (m.length ? '<div style="font-size:12.5px;color:var(--mut)">' + esc(t.manque + m.join(" ; ")) + ".</div>" : "") +
+      l.slice(1).map(function (x) { return '<div style="font-size:12.5px;color:var(--mut)">' + esc(C.aussi(lg, x) + C.deux(lg) + C.titre(x, lg)) + "</div>"; }).join("");
+  }
+  // Les mêmes pannes, rangées et expliquées en entier.
+  function versAFaire(lg) {
+    return '<p class="vers-a-faire" style="margin:12px 0 0;font-size:13.5px"><a href="a-faire.html" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px">' + T[lg].versAFaire + "</a></p>";
+  }
   function muettes(lg, d, m, tel) {
     var t = T[lg];
     if (!m.lv || m.lv.bases_silent === null || m.lv.bases_silent === undefined) {
@@ -921,13 +939,13 @@
       corps = '<div class="tbl"><table style="min-width:720px"><thead><tr>' + t.colonnes.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr></thead><tbody>" +
         l.map(function (b) {
           return '<tr><td class="m">' + lienBase(b.mp, lg, "display:inline-flex;align-items:center;min-height:44px;font-weight:600") + "</td><td>" + lieu(b) + '</td><td class="m">' + (b.vu ? quand(b.vu, lg) : t.jamais) + '</td><td class="m">' + (b.silence !== null ? duree(b.silence, lg) : "—") +
-            '</td><td style="white-space:normal;min-width:240px">' + esc(b.cause ? msg(b.cause.t, b.cause.c, b.cause.p, lg) : "—") + "</td></tr>";
+            '</td><td style="white-space:normal;min-width:240px;line-height:1.45">' + causeDe(b, d, lg) + "</td></tr>";
         }).join("") + "</tbody></table></div>";
     } else {
       corps = l.map(function (b) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:10px"><span><span style="font-family:' + MONO + ';font-weight:600">' + lienBase(b.mp, lg, "display:inline-flex;align-items:center;min-height:44px") +
           '</span> <span style="color:var(--ink2)">' + lieu(b) + '</span></span><span style="font-family:' + MONO + ';font-size:13px;color:var(--errt)">' + (b.silence !== null ? duree(b.silence, lg) : "—") + "</span></div>" +
-          '<span style="font-size:13.5px;color:var(--ink2);line-height:1.45">' + esc(b.cause ? msg(b.cause.t, b.cause.c, b.cause.p, lg) : "—") + '</span><span style="font-size:12px;color:var(--mut)">' + t.dernier + '<span style="font-family:' + MONO + '">' + (b.vu ? quand(b.vu, lg) : t.jamais) + "</span></span></div>";
+          '<div style="font-size:13.5px;color:var(--ink2);line-height:1.45">' + causeDe(b, d, lg) + '</div><span style="font-size:12px;color:var(--mut)">' + t.dernier + '<span style="font-family:' + MONO + '">' + (b.vu ? quand(b.vu, lg) : t.jamais) + "</span></span></div>";
       }).join("");
     }
     return card(I.stop, t.basesMuettes, nb(toutes, lg), corps + suite, "c8");

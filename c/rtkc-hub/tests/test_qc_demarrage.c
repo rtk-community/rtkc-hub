@@ -109,8 +109,12 @@ static void essai_agent(mh_db *db)
 	commande(db, "INSERT INTO host_state VALUES (1, '{\"cpus\":4}', now() - interval '601 seconds')");
 	passage_agent(&p, db, 0, 0);
 	cfg.host_agent_token = "essai";
+	/* Agent réglé qui n'a jamais rien envoyé : un avis aussi, avec son propre texte. */
 	commande(db, "UPDATE host_state SET inventory = '{}'");
-	passage_agent(&p, db, 0, 0);
+	passage_agent(&p, db, 1, 1);
+	commande(db, "DO $$ BEGIN ASSERT (SELECT message LIKE 'l''agent de la machine n''a encore rien envoyé%' FROM alerts"
+		     " WHERE key = 'host:agent'); END $$");
+	commande(db, "DELETE FROM alerts");
 	commande(db, "UPDATE host_state SET inventory = '{\"cpus\":4}'");
 	p.horloge_hote = false;
 	passage_agent(&p, db, 0, 0);
@@ -135,7 +139,8 @@ static void essai_base(void)
 	commande(db, "CREATE TEMP TABLE transform_rules (target_mount text, enabled boolean, status_at timestamptz,"
 		     " created_at timestamptz)");
 	commande(db, "CREATE TEMP TABLE alerts (key text, level text, source text, mountpoint text, message text,"
-		     " data jsonb, resolved_at timestamptz)");
+		     " data jsonb, resolved_at timestamptz, notified_at timestamptz, resolve_notified_at timestamptz,"
+		     " owner_notified_at timestamptz)");
 	commande(db, "CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
 
 	essai_agent(db);

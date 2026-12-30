@@ -4,6 +4,8 @@
 
 #include <stddef.h>
 
+#include <jansson.h>
+
 #include "compat.h"
 #include "config.h"
 
@@ -14,5 +16,12 @@ void mh_statics_free(void);
  * 0, ou -1 et le message. */
 NODISCARD int mh_help_load(const mh_config *cfg, char *err, size_t el);
 void mh_help_free(void);
+/* Fiches d'incident (docs/exploitation/incidents) servies par GET /manuel/incidents/{fiche}, propres au
+ * hub C. Lues au démarrage dans « ../exploitation/incidents » à côté du manuel : même disposition que
+ * docs/ dans le dépôt. Une fiche absente n'empêche pas le démarrage : elle est signalée au journal, et
+ * n'est ni servie ni proposée. */
+void mh_fiches_charger(const mh_config *cfg);
+/* Noms des fiches servies, pour les pages qui y mènent ; nullptr faute de mémoire. */
+NODISCARD json_t *mh_fiches_json(void);
 
 #endif

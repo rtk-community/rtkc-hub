@@ -1748,6 +1748,7 @@ def regles():
     # Migrations changées ou colonnes retirées après le gel de la référence (bases_rejouees).
     rg['ecarts_c_empreintes'] = ec.get('empreintes_migrations', [])
     rg['ecarts_c_colonnes'] = ec.get('colonnes_retirees', [])
+    rg['ecarts_c_colonnes_defaut'] = ec.get('colonnes_par_defaut', [])
     # Contexte envoyé au fournisseur d'IA : mêmes ajouts que la réponse déclarée (contexte_ia_c).
     rg['ecarts_c_contexte_ia'] = ec.get('contexte_ia', [])
     # Référence figée publiée sous le nouveau nom (copie_publique.py) : au rejeu seulement.
@@ -1801,12 +1802,16 @@ def bases_rejouees(rg, scen):
       déclarée ; toute autre empreinte reste un écart ;
     - colonnes_retirees (ecarts_c.json) : colonne retirée par une migration propre au C après le gel ;
       ajoutée au relevé du hub rejoué avec la valeur déclarée (null), que la référence doit porter ;
+    - colonnes_par_defaut (ecarts_c.json) : colonne ajoutée par une migration propre au C après le gel ;
+      retirée du relevé du hub rejoué SI ET SEULEMENT SI elle a la valeur déclarée (celle par défaut) ;
+      toute autre valeur reste un écart ;
     - longueurs_texte (copie_publique.json) : nombre dérivé d'un texte que la publication a réécrit
       dans la référence, mis de côté des deux côtés dans le scénario déclaré."""
     champs = [(t, c) for t, c in copie_publique.champs_non_compares(rg.get('copie_publique'), scen.get('nom', ''))
               if t]
 
-    tables_c = {'_sqlx_migrations'} | {e['table'] for e in rg.get('ecarts_c_colonnes', ())} | {t for t, _ in champs}
+    tables_c = {'_sqlx_migrations'} | {e['table'] for k in ('ecarts_c_colonnes', 'ecarts_c_colonnes_defaut')
+                                          for e in rg.get(k, ())} | {t for t, _ in champs}
 
     def lignes(rel, fonction, quelles):
         # Seules les tables touchées par une déclaration sont relues et réécrites.
@@ -1862,6 +1867,9 @@ def bases_rejouees(rg, scen):
                         for c in e['colonnes']:
                             if c not in x:
                                 x[c] = e.get('valeur')
+                for e in rg.get('ecarts_c_colonnes_defaut', ()):
+                    if e['table'] == t and e['colonne'] in x and x[e['colonne']] is e['valeur']:
+                        del x[e['colonne']]
                 out.append(json.dumps(x, sort_keys=True, ensure_ascii=False))
             return out
         v2 = lignes(v, c_side, tables_c)
@@ -1871,6 +1879,11 @@ def bases_rejouees(rg, scen):
                 print(f'  écart voulu déclaré, table {e["table"]} : colonnes {", ".join(e["colonnes"])} retirées par le C, '
                       f'remises à {json.dumps(e.get("valeur"))} sur {n} ligne(s) (colonnes_retirees de ecarts_c.json, '
                       f'{e["commit"]})')
+        for e in rg.get('ecarts_c_colonnes_defaut', ()):
+            n = len((v2 or {}).get(e['table'], ()))
+            if n:
+                print(f'  écart voulu déclaré, table {e["table"]} : colonne {e["colonne"]} ajoutée par le C, retirée si elle vaut '
+                      f'{json.dumps(e["valeur"])} ({n} ligne(s) lue(s), colonnes_par_defaut de ecarts_c.json)')
         return v2
     return ajuster_ref, ajuster
 

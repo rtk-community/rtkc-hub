@@ -77,6 +77,8 @@ cat > "$t/bin/stat" <<'EOS'
 if [ -e "$ESSAI/etat/proprietaire" ] && [ "$1 $2" = "-c %u" ]; then cat "$ESSAI/etat/proprietaire"; else exec /usr/bin/stat "$@"; fi
 EOS
 for f in chown ip systemctl journalctl vcgencmd smartctl; do printf '#!/bin/sh\nexit 0\n' > "$t/bin/$f"; done
+# Place toujours suffisante : l'essai ne dépend pas du disque de cette machine (le refus : test_reserve_disque.py).
+printf '#!/bin/sh\necho x\necho "/dev/x 1000000000 0 500000000 0%% /"\n' > "$t/bin/df"
 printf '#!/bin/sh\nexit 1\n' > "$t/bin/systemd-inhibit" # l'essai ne retient pas l'arrêt de cette machine
 printf '#!/bin/sh\necho 127.0.0.1\n' > "$t/bin/hostname"
 chmod 755 "$t/bin/"*

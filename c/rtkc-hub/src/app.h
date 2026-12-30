@@ -170,6 +170,8 @@ typedef enum {
 	MH_E_INTERNAL,
 	MH_E_MFA,
 	MH_E_DISABLED,
+	MH_E_DISQUE, /* 507 « disk_reserve », gros fichier refusé (disque_reserve.h) ; propre au hub C */
+	MH_E_SANS_DISQUE, /* 503 « disk_missing » (disque_separe.h) ; propre au hub C */
 } mh_api_err;
 /* `msg` : texte pour BadRequest, Conflict, Caster, Mfa, Disabled ; `code` : pour Mfa, cause précise
  * d'un BadRequest ou d'un Conflict (nullptr : « bad_request », « conflict »), et pour Caster quand il

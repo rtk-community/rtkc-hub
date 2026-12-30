@@ -167,7 +167,7 @@ courriel), Diagnostics de la Station.
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
-| `HUB_ARCHIVE_DAYS` | archive des flux des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **éteinte** (environ 145 Mo par base et par jour) |
+| `HUB_ARCHIVE_DAYS` | jours gardés des mesures des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **rien d'enregistré**. Le réglage de Vigie l'emporte (Système › Données, « Enregistrement des mesures des bases », voir [§ 16](#enregistrement-bases)) |
 
 ---
 
@@ -259,11 +259,35 @@ Révoquer un jeton seul laisse la publication par mot de passe possible.
 **désactivée** par défaut) : un « robot » accepte sans attendre une **nouvelle** base qui remplit
 **tous** les critères — nom de base libre, aucune exclusion (début d'adresse IP, morceau du nom de
 la Station, nom de base), position dans la zone autorisée (centre et rayon, facultatif), et au plus
-N bases par jour en tout et par adresse IP. Le code d'appairage reste vérifié par le serveur. Une
+N bases par jour en tout et par adresse IP, la moitié au plus pour un même réseau d'adresses. Le
+même réglage donne le nombre de demandes en attente (en tout et par adresse) et de bases en
+observation. Une Station déjà reliée garde une place pour revenir. Le code d'appairage reste vérifié par le serveur. Une
 base existante, ou une demande hors critères, attend toujours l'administrateur ; la fiche dit quel
 critère a manqué. Chaque validation automatique est inscrite au journal et signalée par une alerte
 « validée automatiquement : … » ; **Annuler la validation** (tableau « Décisions des dernières
 24 h ») révoque l'accès de la Station et archive la base créée pour elle.
+
+<a id="base-muette"></a>
+### Base muette
+
+Une base est muette quand le caster ne reçoit plus son flux. Ses rovers n'ont plus de corrections. Dans
+l'ordre :
+
+1. **Une seule base, ou presque toutes ?** Si presque toutes sont muettes ensemble, regardez d'abord le
+   caster et le réseau du serveur : fiche « des rovers ne reçoivent plus de corrections ».
+2. **Le hub vient-il de démarrer ?** Attendez quelques minutes : des alertes s'ouvrent au démarrage et se
+   referment seules.
+3. **Sinon, voyez avec le propriétaire de la Station** : est-elle sous tension ? A-t-elle internet (box,
+   4G) ? Son écran ou sa page locale montre-t-il une erreur ?
+4. **Ne recréez pas la base et ne changez pas son mot de passe** : la Station revient avec ses réglages, et
+   l'alerte se referme seule.
+
+La page **Accueil** liste les bases muettes et leur cause quand les mesures suffisent, « très probable » ou
+« possible ». La page **À faire** et la fiche de la base disent la même, avec ce qui la montre et ce qui manque.
+« Je ne peux pas trancher » : vu du hub, une coupure de courant, une panne d'internet, une sortie NTRIP arrêtée
+et un câble débranché se ressemblent. Le compte rendu de la Station (télémétrie, facultative) les départage en
+partie : allumez-le dans la Station. Pour une base d'un autre caster, en quarantaine ou archivée, le hub le dit :
+la Station n'est pas à dépanner.
 
 ### Cycle de vie
 
@@ -605,6 +629,13 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
     `ALERT_POSITION_M` (0,05 m).
   - **Seuils et escalade** (hub C) : une page réunit les principaux seuils d'alerte. L'administrateur peut
     y faire prévenir une deuxième personne quand une alerte reste sans réponse (éteint d'origine).
+  - **À faire** (hub C) : les alertes ouvertes rangées en dossiers, une panne par dossier, la plus urgente
+    d'abord, avec le premier geste et la fiche ou le chapitre du manuel qui correspond. La page est faite de
+    règles écrites dans le hub : elle peut se tromper et n'envoie rien à l'extérieur. Elle
+    propose une cause quand les mesures suffisent, avec ses preuves ; sinon elle dit qu'elle ne peut pas trancher.
+    Elle liste aussi ce qu'elle n'a pas pu voir. « J'ai vu » fait la même chose qu'« Acquitter », pour les
+    alertes que le bouton annonce. Un dossier déjà vu reste affiché tant que la panne dure, et redevient « à
+    voir » si une alerte s'aggrave ou s'ouvre.
   - **Envois** : webhook (`ALERT_WEBHOOK_URL`) et Telegram (`TELEGRAM_BOT_TOKEN` et
     `TELEGRAM_CHAT_ID`) pour toutes les alertes, sauf le niveau « information ». Le **courriel**
     (`SMTP_URL` et `SMTP_FROM`) ne part que vers le propriétaire d'une base, pour les alertes de
@@ -681,6 +712,7 @@ au courriel des alertes. Comme ce lien arrive à l'adresse du compte, **changer 
 courriel** (« Mon compte », « Mes notifications ») demande le **mot de passe actuel** ; un
 administrateur peut toujours la changer pour un autre compte (**Système › Comptes**).
 
+<a id="alertes-de-securite"></a>
 **Alertes de sécurité** (source `securite`) : rafale d'échecs de connexion, identifiant piège
 essayé, administrateur depuis une adresse jamais vue, version de Station publiée, pair WireGuard,
 compte administrateur, démarrage sans connexion ou avec l'administration hors du réseau local,
@@ -1851,8 +1883,8 @@ l'allume pas dans Vigie. Ce qui suit décrit ce que contient le dépôt, pas une
 **Rovers (R1 à R12)** : `/api/v1/rover/…` ; accès anonyme, appareil (`rv1.…` avec identifiants NTRIP
 propres) ou application (`ra1.…`). Carte publique des bases (R3), **base conseillée** pour un
 point (R4), passerelle WebSocket des corrections (R5), « ma session vue du hub » (R6), événements
-(R7), RINEX de la base pour le post-traitement (R9, **éteint par défaut** : il demande l'archive
-des bases, `HUB_ARCHIVE_DAYS` au § 2), données personnelles (R10), quotas (R11).
+(R7), RINEX de la base pour le post-traitement (R9, **éteint par défaut** : il demande l'enregistrement
+des mesures des bases, [plus bas](#enregistrement-bases)), données personnelles (R10), quotas (R11).
 Détail : `docs/contrat-api-rover/`.
 
 **Application web du rover** (`/rover`, installable sur l'écran d'accueil) : choix de la base
@@ -1882,8 +1914,32 @@ fictive Android (seule voie vers SW Maps), sortie NMEA en TCP vers QField et ser
 appareil, base conseillée pour une mission, événements, RINEX pour le PPK. Guide :
 `docs/api-developpeurs/en/getting-started.md` (en anglais).
 
+<a id="enregistrement-bases"></a>
+**Enregistrement des mesures des bases**, **éteint par défaut**. Il sert au calcul après coup des rovers
+(levé, vol de drone), à calculer la position des bases sans RTKC Station (une Station calcule la sienne
+elle-même), et à vérifier une base après un incident. Un administrateur l'allume dans Vigie, Système › Données, et choisit le nombre de jours gardés ; la page montre la place prise par base. Prévoir
+environ 145 Mo par base et par jour, à peu près moitié moins une fois les heures finies compressées.
+Aucun service n'est à relancer : le changement est pris en compte en 30 secondes environ.
+
+- Baisser le nombre de jours efface les jours en trop. Arrêter n'efface rien tout de suite : les jours
+  gardés partent à leur date. « Effacer » et « Tout effacer » les suppriment aussitôt, définitivement,
+  avec les RINEX et les calculs déjà préparés pour les rovers.
+- Une base peut être arrêtée seule, dans sa fiche (Accès et droits, « Données RINEX ») : plus rien n'est
+  écrit pour elle, et ses mesures ne sont plus remises à personne. Seul un administrateur le change. Une base seulement
+  fermée au RINEX des rovers reste, elle, enregistrée et lisible dans Vigie.
+- Un levé absolu reste possible quand l'enregistrement est arrêté : il garde ses propres mesures, environ
+  150 Mo pour 24 h. Elles comptent dans la place prise et ne partent pas toutes seules : « Effacer »
+  supprime celles des levés finis (le résultat reste, sans nouveau calcul) et garde le levé en cours.
+- Le hub garde une réserve libre sur le disque : 10 %, entre 5 et 20 Go. Quand elle est entamée,
+  l'enregistrement et les levés absolus se suspendent, puis reprennent seuls quand la place revient ; rien
+  n'est effacé et la diffusion continue. La page montre la place libre, le poids par jour et les jours
+  restants, et avertit avant d'allumer si la place ne suffira pas. Une alerte part 14 jours puis 3 jours avant
+  l'arrêt, et une alerte critique à l'arrêt.
+- Si vos enregistrements sont sur un disque à part et qu'il manque, rien n'est écrit sur celui du système.
+- L'Index de Vigie mène aux deux endroits avec le mot « rinex ».
+
 **PPK (post-traitement cinématique)**, **éteint par défaut** comme le RINEX (il demande
-`HUB_ARCHIVE_DAYS` ; sans archive, le hub répond « archive des bases désactivée sur ce hub ») : l'application dépose le journal brut du rover
+l'enregistrement des mesures des bases, ci-dessus ; sans lui, le hub répond `503 rinex_unavailable`) : l'application dépose le journal brut du rover
 (`POST /api/v1/rover/ppk?mountpoint=…`, jeton d'appareil) ; le hub l'apparie aux observations
 archivées de la base et rend les positions époque par époque (CSV : position, état fixé/flottant,
 σ, satellites) avec un bilan et la coordonnée de référence utilisée. Même calcul depuis deux
@@ -1923,7 +1979,8 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 - **ANTEX** : `data/antex/igs20.atx` (téléchargé à l'installation et à la mise à jour) ; déposer les
   calibrations individuelles en `*.atx` dans le même dossier (droits root : `sudo cp`), puis
   `docker compose restart ppp backoffice`.
-- **Levés** : `data/surveys/` (≈ 150 Mo par levé de 24 h, produits IGS).
+- **Levés** : `data/surveys/` (≈ 150 Mo par levé de 24 h, produits IGS). Les mesures des levés finis
+  s'effacent dans Vigie, Système › Données.
 - **Essais** : `./scripts/e2e.sh` (bout en bout, 90 contrôles et plus), `./scripts/essai-pi.sh` (sur le
   serveur installé), `./scripts/station-essai.sh` (station).
 

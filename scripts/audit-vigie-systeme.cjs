@@ -345,7 +345,7 @@ function ok(cond, quoi) {
     let confirmes = 0;
     for (const nom of allumes) {
       await M(p).getByRole('switch', { name: nom, exact: true }).click();
-      if (await dlg(p).count()) { confirmes++; await bouton(dlg(p), 'Couper et effacer').click(); }
+      if (await dlg(p).count()) { confirmes++; await dlg(p).getByRole('button', { name: /^(Couper et effacer|Arrêter l’enregistrement)$/ }).click(); }
       await M(p).getByRole('switch', { name: nom.replace(/activé$/, 'coupé'), exact: true }).waitFor({ timeout: 20000 }).catch(() => null);
     }
     ok(confirmes >= 10, 'données : couper ce qui efface des données demande confirmation (' + confirmes + ' sur ' + allumes.length + ')');

@@ -141,10 +141,17 @@ def preparer(hub_dir: Path, pg_port: int, base: str):
     if base != 'hub' or not 20000 <= pg_port < 40000 or os.environ.get('MH_PUB_DB_URL') != attendu:
         raise ValueError('Utiliser la grappe PostgreSQL du banc temporaire')
     for nom in ('deploy/git-depot.sh', 'deploy/restore.sh', 'deploy/host/rtkc-hub-host.sh',
-                'deploy/host/write-host-report.py', 'docker-compose.yml', '.env.example', 'c/rtkc-hub/VERSION'):
+                'deploy/host/write-host-report.py', 'deploy/reserve_disque.py', 'docker-compose.yml', '.env.example', 'c/rtkc-hub/VERSION'):
         cible = hub_dir / nom
         cible.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(DEPOT / nom, cible)
+    # Réserve du disque sans plancher : le résultat ne dépend pas de la place qui reste sur la machine.
+    regle = Path('c/rtkc-hub/src/disque_reserve.h')
+    texte, n = re.subn(r'^(#define MH_RESERVE_(?:MIN|MAX)_GO) \d+$', r'\1 0', (DEPOT / regle).read_text(), flags=re.M)
+    if n != 2:
+        raise RuntimeError('Réserve du disque de l’hôte simulé à revoir')
+    (hub_dir / regle).parent.mkdir(parents=True, exist_ok=True)
+    (hub_dir / regle).write_text(texte)
     script = Path('deploy/host/sauvegarde-vigie.py')
     contenu = (DEPOT / script).read_text()
     for avant, apres in (("WG = Path('/etc/wireguard')", "WG = HUB / 'wg-factice'"),

@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "buf.h"
+#include "disque_reserve.h"
 #include "hostfs.h"
 #include "http.h"
 #include "json.h"
@@ -720,6 +721,40 @@ char *mh_ha_data_mount(const json_t *info, const char *key, const char *dflt)
 	return res;
 }
 
+json_t *mh_ha_volumes(const mh_ha_paths *p, const mh_storage_place *pl, size_t n)
+{
+	static const char *const noms[][2] = {
+		{"local_database_volume", "PostgreSQL"}, {"archives", "data/archive"}};
+	json_t *out = json_array();
+	for (size_t i = 0; i < n; i++) {
+		const char *rel = pl[i].path, *nom = pl[i].label;
+		while (*rel == '/')
+			rel++;
+		for (size_t k = 0; k < sizeof noms / sizeof *noms; k++)
+			if (!strcmp(noms[k][0], nom))
+				nom = noms[k][1];
+		char *local = mh_hf_join(p->root, rel);
+		mh_place v;
+		struct stat st;
+		bool lu = local && stat(local, &st) == 0 && mh_place_chemin(local, &v) == 0;
+		free(local);
+		if (!lu)
+			continue;
+		json_t *e = nullptr, *x;
+		size_t k;
+		json_array_foreach(out, k, x)
+			if ((uint64_t)json_integer_value(json_object_get(x, "dev")) == v.dev)
+				e = json_object_get(x, "data");
+		if (e)
+			(void)json_array_append_new(e, json_string(nom));
+		else
+			(void)json_array_append_new(out, json_pack("{s:[s], s:I, s:I, s:I}", "data", nom, "dev", (json_int_t)v.dev,
+								   "total_bytes", (json_int_t)v.total, "free_bytes",
+								   (json_int_t)v.libre));
+	}
+	return out;
+}
+
 void mh_ha_places_free(mh_storage_place *pl, size_t n)
 {
 	for (size_t i = 0; i < n; i++)
@@ -838,6 +873,9 @@ int mh_ha_docker_stats(const mh_ha_paths *p, json_t **containers, mh_storage_pla
 			} else if (jstr_is(service, "backoffice")) {
 				where = mh_ha_data_mount(info, "HUB_ARCHIVE_DIR", "/var/lib/hub/archive");
 				label = "archives";
+			} else if (jstr_is(service, "backup")) {
+				where = mh_ha_data_mount(info, "BACKUP_DIR", "/backups");
+				label = MH_PLACE_SAUVEGARDES;
 			}
 			if (where && npl < 256) {
 				mh_storage_place *np = realloc(pl, (npl + 1) * sizeof *pl);

@@ -12,7 +12,7 @@ troisième, `gnss-sim world`, produit une base simulée cohérente pour les essa
 | --- | --- |
 | `time` | époque GPS continue (secondes entières + fraction), UTC et secondes intercalaires, GLONASS, BeiDou, calendrier GPS, temps sidéral |
 | `eph` | éphémérides radiodiffusées depuis RTCM 1019/1020/1042/1044/1045/1046 (et vers 1019/1042/1046), orbites képlériennes (IS-GPS-200, BeiDou GEO), intégration GLONASS (RK4, J2), magasin par satellite et IODE |
-| `ssr` | magasin SSR : orbite, horloge, horloge haute cadence, biais de code et de phase, URA, VTEC ; conventions RTCM 1057–1270 et IGS SSR 4076 (t0 à ½ intervalle, BDT) ; position et horloge précises |
+| `ssr` | magasin SSR : orbite, horloge, horloge haute cadence, biais de code et de phase, URA, VTEC ; conventions RTCM 1057–1270 et IGS SSR 4076 (t0 à ½ intervalle annoncé, ou à l'époque pour l'intervalle de 1 s ; BDT) ; position et horloge précises |
 | `models` | Sagnac, azimut/élévation, Saastamoinen + Niell, ionosphère monocouche et VTEC en harmoniques sphériques, enroulement de phase, Soleil/Lune, marées terrestres IERS 2010, antennes (PCO/PCV, ANTEX) |
 | `obs` | observations par satellite et signal depuis MSM4–MSM7 (et encodage MSM7), assembleur d'époques multi-constellation |
 | `ppp` | filtre de Kalman étendu **non combiné**, multi-fréquence, multi-constellation : position (statique, cinématique, fixée), horloges par constellation, ZWD, ionosphère par satellite, ambiguïtés par bande ; sauts de cycle (verrouillage, GF, Melbourne–Wübbena), rejet des erreurs grossières sur l'innovation puis **test a posteriori itéré** (la pire observation au-delà de 4 σ est écartée et la mise à jour refaite), ambiguïté réinitialisée après deux rejets de phase consécutifs (saut non détecté), mise à jour de Joseph ; variances de mesure gonflées de (temps de corrélation / Δt) à cadence rapide (5 s par défaut) et de **facteurs de variance** estimés sur les résidus (code, phase ; jamais sous 1), pour une covariance honnête même si le bruit réel dépasse le modèle |
@@ -404,7 +404,10 @@ d'environnement du service (`utilisateur:motdepasse`, fichier `.env.ssr` à côt
 À chaque combinaison, le service retient par groupe la source de plus petite `priority` qui reçoit
 (données de moins de 30 s avec des satellites) ; les autres restent connectées en secours. Une source
 qui se tait cède la place à la suivante (alerte `ssr:failover:<groupe>`, levée au retour) ; quand elle
-revient, elle reprend la main. `ssr_source_state.active` indique la source en service.
+revient, elle reprend la main. Une source qui envoie encore, mais dont les horloges ont plus de 50 s ou les orbites
+plus de 110 s, cède aussi la place : la combinaison demande que chaque correction reste valable 10 s de plus, dans la
+limite de 60 s et 120 s. Si ses horloges arrivent seulement trop lentement, elle ne reprend la main qu'après une minute
+de bonne cadence. `ssr_source_state.active` indique la source en service.
 
 Toutes les `update_interval_s` (5 s), le service combine les fournisseurs (`max_clock_dev_m`,
 `max_orbit_dev_m`, `min_providers`, biais de phase repris du fournisseur `phase_bias_from`) et pousse le

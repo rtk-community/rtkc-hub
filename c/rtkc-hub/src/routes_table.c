@@ -159,6 +159,9 @@ void mh_h_c_seul_maintenance_cancel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_create(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_maintenance_list(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_manuel(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_fiche_incident(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ia_interne_a_faire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_ia_interne_causes(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_accord_mes_bases(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_accord_rappel(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_meteo_bases(mh_ctx *c) __attribute__((weak));
@@ -534,6 +537,11 @@ void mh_h_vbs_rovers(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_stats(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_status(mh_ctx *c) __attribute__((weak));
 void mh_h_vbs_update_probe(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_archive_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_archive_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_archive_effacer(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_archive_base_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_archive_base_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_traces_rovers_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_traces_rovers_regler(mh_ctx *c) __attribute__((weak));
 
@@ -859,6 +867,11 @@ const mh_route mh_routes[] = {
 	{"GET", "/api/v1/alert-thresholds", mh_h_c_seul_alertes_seuils, 0, "c_seul::alertes_seuils"},
 	{"GET", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_lire, 0, "c_seul::alertes_escalade_lire"},
 	{"PUT", "/api/v1/alert-escalation", mh_h_c_seul_alertes_escalade_regler, 0, "c_seul::alertes_escalade_regler"},
+	/* Page Vigie « Alertes › À faire » : les alertes rangées en dossiers, lecture seule
+	 * (src/routes_interne.c, docs/hub-c/ia-interne.md). */
+	{"GET", "/api/v1/ia-interne/a-faire", mh_h_c_seul_ia_interne_a_faire, 0, "c_seul::ia_interne_a_faire"},
+	/* La cause d'une panne, la même sur l'Accueil, la fiche d'une base et « À faire » (même fichier). */
+	{"GET", "/api/v1/ia-interne/causes", mh_h_c_seul_ia_interne_causes, 0, "c_seul::ia_interne_causes"},
 	/* Rapports de qualité journaliers des bases, éteints d'origine (src/routes_rapport_qualite.c,
 	 * docs/hub-c/rapport-qualite-jour.md). */
 	{"GET", "/api/v1/quality-reports", mh_h_c_seul_rapport_qualite_lire, 0, "c_seul::rapport_qualite_lire"},
@@ -1034,6 +1047,7 @@ const mh_route mh_routes[] = {
 	{"GET", "/recepteurs", mh_h_c_seul_publiques, 0, "c_seul::publiques"},
 	{"GET", "/bilan", mh_h_c_seul_publiques, 0, "c_seul::publiques"},
 	{"GET", "/manuel", mh_h_c_seul_manuel, 0, "c_seul::manuel"},
+	{"GET", "/manuel/incidents/{fiche}", mh_h_c_seul_fiche_incident, 0, "c_seul::fiche_incident"},
 	{"GET", "/rover-vigie.webmanifest", mh_h_c_seul_rover_manifeste, 0, "c_seul::rover_manifeste"},
 	{"GET", "/rover-vigie-icone.svg", mh_h_c_seul_rover_icone, 0, "c_seul::rover_icone"},
 	{"GET", "/rover-vigie-sw.js", mh_h_c_seul_rover_sw, 0, "c_seul::rover_sw"},
@@ -1117,6 +1131,12 @@ const mh_route mh_routes[] = {
 	 * non enregistrées et absence après 7 jours par défaut). */
 	{"GET", "/api/v1/bases-absentes", mh_h_c_seul_bases_absentes, 0, "c_seul::bases_absentes"},
 	{"PUT", "/api/v1/bases-absentes/settings", mh_h_c_seul_bases_absentes_regler, 0, "c_seul::bases_absentes_regler"},
+	/* src/routes_archive.c : enregistrement des mesures des bases, éteint par défaut. */
+	{"GET", "/api/v1/bases-recording", mh_h_c_seul_archive_lire, 0, "c_seul::archive_lire"},
+	{"PUT", "/api/v1/bases-recording", mh_h_c_seul_archive_regler, 0, "c_seul::archive_regler"},
+	{"POST", "/api/v1/bases-recording/erase", mh_h_c_seul_archive_effacer, 0, "c_seul::archive_effacer"},
+	{"GET", "/api/v1/bases/{mp}/recording", mh_h_c_seul_archive_base_lire, 0, "c_seul::archive_base_lire"},
+	{"PUT", "/api/v1/bases/{mp}/recording", mh_h_c_seul_archive_base_regler, 0, "c_seul::archive_base_regler"},
 	/* src/routes_traces_rovers.c : traces des rovers (gga_points), aucune gardée par défaut. */
 	{"GET", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_lire, 0, "c_seul::traces_rovers_lire"},
 	{"PUT", "/api/v1/rovers/tracks/settings", mh_h_c_seul_traces_rovers_regler, 0, "c_seul::traces_rovers_regler"},
