@@ -198,6 +198,7 @@ const TEXTES = {
       }
       plusieurs = deux('essai', 'ok');
       await ouvrir('ok');
+      ok(await main.locator('.c12 div.msg + div.msg').evaluateAll(l => l.length > 0 && l.every(m => m.getBoundingClientRect().top - m.previousElementSibling.getBoundingClientRect().bottom >= 6)), lg + ' : deux encadrés qui se suivent ne se touchent pas');
       accords = [true];
       await main.locator('[data-lev-adopter="7"][data-point="arp"]').click();
       await page.waitForFunction(() => document.getElementById('vb-annonce'));

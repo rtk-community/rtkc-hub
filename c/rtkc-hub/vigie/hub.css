@@ -216,6 +216,7 @@ input.interrupteur:disabled{opacity:.55;cursor:default}
 .login .msg,.nr-ap .msg,.nr-avis .msg,.app.pages-hub div.msg{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45}
 /* Encadré juste sous un bouton, ou sous la rangée qui le porte (NEAR garde sa mise en page). */
 .app.pages-hub :is(button,div:has(>button))+div.msg:not(.nr-ap *,.nr-avis *){margin-top:12px}
+.app.pages-hub.rub-bases .c12 div.msg+div.msg{margin-top:8px}
 @container (min-width:900px){.login{margin-top:56px}}
 
 .vide{display:flex;gap:14px;align-items:flex-start;padding:18px;border:1px dashed var(--line);border-radius:12px;min-width:0}

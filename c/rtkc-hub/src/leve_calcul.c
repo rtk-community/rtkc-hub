@@ -683,8 +683,8 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	long long perdus = (long long)json_integer_value(at(sum, "steps_off_time"));
 	if (perdus > 0) {
 		char fr[200], en[200];
-		snprintf(fr, sizeof fr, "%lld pas de mesure jetés : leur heure s'écarte de plus d'une demi-seconde du pas du calcul", perdus);
-		snprintf(en, sizeof en, "%lld measurement steps dropped: their time is more than half a second off the processing step", perdus);
+		snprintf(fr, sizeof fr, "%lld mesures écartées du calcul : leur heure est décalée de plus d'une demi-seconde", perdus);
+		snprintf(en, sizeof en, "%lld measurements left out of the computation: their time is off by more than half a second", perdus);
 		avertir(r, "epochs_off_time", fr, nullptr, en);
 	}
 	const json_t *ant = at(sum, "antenna");
