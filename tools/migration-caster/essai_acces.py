@@ -15,7 +15,7 @@ from pathlib import Path
 
 racine = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from couper_reseau import suspendre
+from couper_reseau import permis, suspendre
 
 sys.path.insert(0, str(racine / "tests"))
 import service as s
@@ -919,8 +919,9 @@ def main():
         # Certains noyaux réservent les filtres de prise à un processus privilégié.
         # Les cinq essais de perte créent donc leurs prises et leur caster dans leur
         # propre réseau, avec la seule boucle locale. Aucun droit sur le réseau hôte.
+        # Seulement s'il le faut : d'autres noyaux acceptent le filtre et refusent ce réseau privé.
         pertes = {"liaison_perdue", "trou_de_reseau", "reprise_rover", "reprise_plusieurs_sessions", "reprise_base"}
-        if pertes.intersection(sys.argv[2:]) and os.geteuid() != 0:
+        if pertes.intersection(sys.argv[2:]) and not permis():
             os.execvp("unshare", ["unshare", "--user", "--map-root-user", "--net",
                                    "sh", "-ec", 'ip link set lo up; exec "$@"', "essai",
                                    sys.executable, "-I", *sys.argv])
