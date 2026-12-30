@@ -62,11 +62,9 @@
   "/api/v1/agents": {
    "agents": [
     {
-     "id": 1,
+     "id": "K3M9X2P4W7Q2",
      "name": "Agent de veille",
-     "missions": [
-      "watch"
-     ],
+     "missions": "watch",
      "created_at_utc": "2026-11-01T08:00:00Z",
      "expires_at_utc": "2027-05-01T08:00:00Z",
      "last_used_at_utc": "2026-12-06T09:29:00Z",
@@ -81,7 +79,7 @@
    "proposals": [
     {
      "id": 1,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -98,7 +96,7 @@
     },
     {
      "id": 2,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -115,7 +113,7 @@
     },
     {
      "id": 3,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -132,7 +130,7 @@
     },
     {
      "id": 4,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -149,7 +147,7 @@
     },
     {
      "id": 5,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -166,7 +164,7 @@
     },
     {
      "id": 6,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -183,7 +181,7 @@
     },
     {
      "id": 7,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",
@@ -200,7 +198,7 @@
     },
     {
      "id": 8,
-     "agent_id": 1,
+     "agent_id": "K3M9X2P4W7Q2",
      "agent": "Agent de veille",
      "kind": "note",
      "mountpoint": "BRSL",

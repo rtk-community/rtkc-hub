@@ -765,7 +765,7 @@ témoin), `fz_vrs_l2` (texte des signaux d'une liaison).
 | `ligne.rs` (+ lecture du catalogue de `preuve.rs`) | `gv_ligne.c`, `gv_preuve_lire.c` (interne `gv_preuve.h`) | banc des commandes Rust/C (`vrs/banc/comparer.sh`, jeux simulés `gv-jeux`) : 46 cas, 0 écart |
 | `humide.rs` | `gv_humide.h`/`.c` | oracle 6 000 cas (`gv_ecart_zenithal`, `gv_ajuster`) ; banc des commandes 28 cas, 0 écart |
 | `tuiles/service.rs` | `gv_tuiles.h`/`.c` | oracle 16 scènes `gv_tuiles` + 400 `gv_trames_station`, 0 écart |
-| `service.rs` (sans `--etat-service`) | `gv_service.h`/`.c`, `gv_ecoute.h`/`.c` (libevent) | oracle 3 000 `gv_lire` + 600 `gv_service` ; banc réseau 127.0.0.1 (`vrs/banc/reseau.py`) 42 échanges, 0 écart ; 16 cas de ligne de commande |
+| `service.rs` (état du service détaillé ci-dessous) | `gv_service.h`/`.c`, `gv_ecoute.h`/`.c` (libevent) | oracle 3 000 `gv_lire` + 600 `gv_service` ; banc réseau 127.0.0.1 (`vrs/banc/reseau.py`) 42 échanges, 0 écart ; 16 cas de ligne de commande |
 | `preuve.rs` (commande : `une_cible`, `un_creneau`, sondes des fixations, `decrire_maille`, `decrire_l2`, affichage, JSON) | `gv_preuve.c` (`gv_preuve_lancer`) ; `{:?}` d'un f64 (`gv_ds_dbg`, `gv_outils.h`) et d'un `EvenementBase` (`gv_ds_evenement`, `gv_preuve.h`) | oracle 4 000 `gv_dbg_f64` + 1 500 `gv_dbg_evenement` ; banc des commandes 51 cas (5 réseaux, créneaux, `--json`, `--sonde`, surveillance des bases avec antennes déplacées, 1 Hz, 37 chemins d'erreur), 0 écart avec gcc-14 et clang, propre sous ASan+UBSan ; 11 cas sous valgrind |
 | `repetition/` (`mod`, `fabrique`, `reprise`, `rejeu`, `reseau` avec `jumeau`, `mobile`) | `gv_repetition.h`, `gv_rep.c`, `gv_rep_reprise.c`, `gv_rep_fabrique.c`, `gv_rep_rejeu.c`, `gv_rep_reseau.c`/`.h`, `gv_rep_jumeau.c`, `gv_rep_mobile.c`, `gv_rep_abo.c`/`.h` (abonnements NTRIP sur libevent) | banc des commandes `cas-repetition.txt` (position, fusionner, fabrique, jumeau, erreurs des sept sous-commandes) ; banc temps réel `vrs/banc/repetition.py` (`make banc-repetition`) : faux caster NTRIP sur 127.0.0.1, rejeu, reseau et mobile Rust puis C, 25 comparaisons, 0 écart |
 | `tuiles/banc.rs` | `gv_tuiles_banc.c` | banc des commandes `cas-tuiles.txt` (fabrique, parcours tuiles et VRS, charge), 0 écart |
@@ -788,13 +788,16 @@ plus : `2026-306` (rgp9 à 30 s, antennes d'AGDE et de MICH déplacées par `dep
 `2026-307` (rgp9 à 1 Hz, 15 min). Aucune entrée extérieure nouvelle (SINEX, RINEX/CRINEX, ANTEX
 sont déjà sous libFuzzer) : pas de cible de fuzz ajoutée.
 
-### Reste de gnss-vrs (non porté), exactement
+### État du service gnss-vrs
 
-| Module | Lignes | État |
-|---|---:|---|
-| `service.rs` : `--etat-service` (registre des rovers, écrivain périodique) | — | en cours : rappels `gv_serveur_rappels` prêts, attend `etat_service` |
-| `etat_service.rs` (contrat 22, JSON `rtkc.reseau.etat/1`) | 1 425 | non commencé |
-| cible fuzz `vrs_requete` (ajoutée) | — | compilée, pas encore jouée (arrêt) ; `make test/asan/valgrind` complets non relancés sur le dernier commit |
+`vrs/src/gv_etat.c` porte le contrat 22 de `etat_service.rs` (JSON
+`rtkc.reseau.etat/1`). Le programme `vrs/bin/gnss_vrs.c` raccorde le suivi des rovers
+et l'écriture périodique aux options `--etat-service` et `--etat-cadence-s`.
+Les essais de `vrs/tests/h_etat.c` couvrent le JSON, le maillage et les rovers.
+La cible `vrs_requete` figure dans le Makefile.
+
+Les [preuves des trois corpus](gel/LISEZ-MOI.md) se rejouent avec
+`make preuves-moteur` après conservation des entrées.
 
 ## Station C, tranche 1 : station-core, modules de base sans réseau
 

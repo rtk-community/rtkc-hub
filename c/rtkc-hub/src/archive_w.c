@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "chrono.h"
+#include "disque_reserve.h"
 #include "gz.h"
 #include "text.h"
 
@@ -203,13 +204,34 @@ void mh_archiver_free(mh_archiver *a)
 	a->fd = -1;
 }
 
-static void drop_current(mh_archiver *a)
+void mh_archiver_quitter(mh_archiver *a)
 {
 	if (a->fd >= 0)
 		close(a->fd);
 	a->fd = -1;
+}
+
+void mh_archiver_fermer(mh_archiver *a)
+{
+	mh_archiver_quitter(a);
 	free(a->cur);
 	a->cur = nullptr;
+}
+
+bool mh_archiver_effacee(const mh_archiver *a)
+{
+	struct stat st;
+	if (a->fd >= 0)
+		return fstat(a->fd, &st) == 0 && st.st_nlink == 0;
+	if (!a->cur || stat(a->cur, &st) == 0 || errno != ENOENT)
+		return false;
+	mh_buf gz;
+	mh_buf_init(&gz, 0);
+	mh_buf_puts(&gz, a->cur);
+	mh_buf_puts(&gz, ".gz");
+	bool parti = !mh_buf_failed(&gz) && stat(gz.data, &st) != 0 && errno == ENOENT;
+	mh_buf_free(&gz);
+	return parti;
 }
 
 void mh_archiver_push(mh_archiver *a, const void *data, size_t n, int64_t now_s, mh_arch_warn_fn fn, void *ctx)
@@ -219,8 +241,8 @@ void mh_archiver_push(mh_archiver *a, const void *data, size_t n, int64_t now_s,
 		a->errors++;
 		return;
 	}
-	if (!a->cur || strcmp(a->cur, p)) {
-		drop_current(a);
+	if (a->fd < 0 || !a->cur || strcmp(a->cur, p)) {
+		mh_archiver_fermer(a);
 		bool none, uncat = false;
 		char *par = parent_of(p, &none);
 		int rc = 0, e = 0;
@@ -266,8 +288,18 @@ void mh_archiver_push(mh_archiver *a, const void *data, size_t n, int64_t now_s,
 		if (write_all(a->fd, data, n) == 0) {
 			a->bytes += n;
 		} else {
+			char err[256];
+			if (errno == 0)
+				snprintf(err, sizeof err, "failed to write whole buffer");
+			else
+				io_err(errno, err, sizeof err);
+			mh_archiver_fermer(a);
 			a->errors++;
-			drop_current(a);
+			if (a->errors % 100 == 1) {
+				char pre[128];
+				snprintf(pre, sizeof pre, "archive %s", a->mp);
+				warn(fn, ctx, pre, nullptr, err);
+			}
 		}
 	}
 }
@@ -572,13 +604,18 @@ static int compress_one(const char *src, const char *dst, const char *tmp, uint6
 		io_err(errno, err, el);
 		goto out;
 	}
+	if (mh_gzip_flate2(raw.data ? raw.data : "", raw.len, &gz) != 0) {
+		io_err(ENOMEM, err, el);
+		goto out;
+	}
+	/* Les deux fichiers existent ensemble un instant : l'heure attend que la place revienne. */
+	if (!mh_reserve_permet(tmp, gz.len)) {
+		snprintf(err, el, "%s", MH_RESERVE_TEXTE);
+		goto out;
+	}
 	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 	if (fd < 0) {
 		io_err(errno, err, el);
-		goto out;
-	}
-	if (mh_gzip_flate2(raw.data ? raw.data : "", raw.len, &gz) != 0) {
-		io_err(ENOMEM, err, el);
 		goto out;
 	}
 	if (write_all(fd, gz.data ? gz.data : "", gz.len) != 0) {
@@ -699,7 +736,8 @@ int mh_archive_compress_closed(const char *dir, int64_t now_s, size_t *count, ui
 						*saved_total += s;
 					} else {
 						(void)unlink(tmp);
-						warn(fn, ctx, "archive : compression de ", src, err);
+						if (strcmp(err, MH_RESERVE_TEXTE) != 0) /* dit une fois par mh-qc */
+							warn(fn, ctx, "archive : compression de ", src, err);
 					}
 				}
 				free(src);

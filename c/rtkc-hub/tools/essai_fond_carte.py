@@ -444,8 +444,9 @@ def jouer(binaire, base_url, racine):
         (Path(d) / 'meteo.js').write_text(maitre)
         (Path(d) / 'serveur.js').write_text(rapport)
         (Path(d) / 'sauvegarde.js').write_text(guide)
+        (Path(d) / 'agents.js').write_text(agents)
         vues = adresses_exterieures(Path(d))
-        verifier(not vues, 'contre-épreuve : les quatre fichiers sans faute passent', repr(vues))
+        verifier(not vues, 'contre-épreuve : les cinq fichiers sans faute passent', repr(vues))
     for quoi, nom, texte in (
             ('une autre adresse dans agents.js', 'agents.js', agents + '\nfetch("https://api.exemple.fr/v1/x");'),
             ('un exemple écrit deux fois', 'agents.js', agents + '\nvar x = "' + EXEMPLES_IA[0] + ';'),
@@ -462,6 +463,10 @@ def jouer(binaire, base_url, racine):
             ('un guide sur une autre page', 'sauvegarde.js', guide.replace('/docs/exploitation.md', '/docs/autre.md')),
             ('le lien du guide dans un autre fichier', 'serveur.js', rapport + '\n' + GUIDE_SAUVEGARDE + '";\n'),
             ('une ressource en plus dans sauvegarde.js', 'sauvegarde.js', guide + '\nfetch("https://github.com/x");\n'),
+            ('un exemple d\'adresse écrit deux fois', 'agents.js', agents + '\nvar x = { ' + EXEMPLES_IA[1] + ' };\n'),
+            ('un exemple d\'adresse dans un autre fichier', 'serveur.js', rapport + '\nvar x = { ' + EXEMPLES_IA[1] + ' };\n'),
+            ('une ressource à l\'adresse d\'un exemple', 'agents.js', agents + '\nfetch("https://api.exemple.fr/v1");\n'),
+            ('une autre adresse dans agents.js', 'agents.js', agents.replace('api.exemple.fr', 'api.exemple.org')),
             ('une autre adresse dans coquille.js', 'coquille.js', coquille + '\nvar x = "https://exemple.org/";\n'),
             ('un lien de la mention écrit deux fois', 'coquille.js', coquille + '\nvar y = ' + MENTION_METEO[0] + ', "x");\n'),
             ('un lien de la mention dans un autre fichier', 'meteo.js', maitre + '\nvar z = ' + MENTION_METEO[1] + ', "x");\n'),
@@ -474,6 +479,7 @@ def jouer(binaire, base_url, racine):
             (Path(d) / 'meteo.js').write_text(maitre)
             (Path(d) / 'serveur.js').write_text(rapport)
             (Path(d) / 'sauvegarde.js').write_text(guide)
+            (Path(d) / 'agents.js').write_text(agents)
             (Path(d) / nom).write_text(texte)
             vues = adresses_exterieures(Path(d))
             verifier(bool(vues), f'contre-épreuve : {quoi} reste refusé', repr(vues))

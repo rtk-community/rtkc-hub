@@ -41,6 +41,10 @@ import tempfile
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.dont_write_bytecode = True
+import reserve_disque  # noqa: E402
+
 PROJ_DATA_TAG = '1.25.0'
 SOURCES_GEOIDES = {
     'github': f'https://raw.githubusercontent.com/OSGeo/PROJ-data/{PROJ_DATA_TAG}/{{sous}}/{{fichier}}',
@@ -111,6 +115,7 @@ TAILLE_MAX = 512 * 1024 * 1024
 def ecrire_atomique(dossier, nom, donnees=None, depuis=None):
     """Écrit `donnees` (ou déplace le fichier `depuis`) sous dossier/nom, atomiquement."""
     os.makedirs(dossier, mode=0o755, exist_ok=True)
+    reserve_disque.exiger(dossier, len(donnees) if donnees is not None else os.path.getsize(depuis))
     fd, tmp = tempfile.mkstemp(prefix=f'.{os.path.basename(nom)}.', suffix='.tmp', dir=dossier)
     try:
         with os.fdopen(fd, 'wb') as f:
@@ -359,6 +364,7 @@ def cmd_ign(a):
             if a.url:
                 donnees, _ = telecharger(a.url, taille_max=8 << 30)
                 archive = os.path.join(travail, 'archive.7z')
+                reserve_disque.exiger(travail, len(donnees))
                 with open(archive, 'wb') as f:
                     f.write(donnees)
             with open(archive, 'rb') as f:

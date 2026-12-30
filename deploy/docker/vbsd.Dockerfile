@@ -45,7 +45,7 @@ COPY --from=build /src/MRTKLIB/LICENSE /usr/share/doc/vbsd/LICENSE.mrtklib
 # (tiers/versions/mrtklib.MANIFESTE.sha256). La construction échoue s'il manque.
 COPY --from=build /src/MRTKLIB/src/core/tomlc99/LICENSE /usr/share/doc/vbsd/LICENSE.tomlc99
 COPY deploy/vbsd/entrypoint.sh /usr/local/bin/vbsd-entrypoint
-COPY deploy/vbsd/journal.sh deploy/vbsd/supervision.sh /usr/local/lib/vbsd/
+COPY deploy/vbsd/journal.sh deploy/vbsd/supervision.sh deploy/reserve-disque.sh c/rtkc-hub/src/disque_reserve.h /usr/local/lib/vbsd/
 RUN chmod 0755 /usr/local/bin/vbsd-entrypoint \
     && chmod 0644 /usr/local/lib/vbsd/journal.sh /usr/local/lib/vbsd/supervision.sh
 USER vbs

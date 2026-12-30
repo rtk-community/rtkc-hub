@@ -129,6 +129,19 @@ if [ -z "$SUITE" ] && [ -e data/backup/.vigie/reprise.json ]; then
   echo "Mise à jour refusée : une restauration précédente est en cours de reprise. Rien n'a été changé. Réessayez dans 5 minutes." >&2
   exit 75
 fi
+# Place : 10 Go, comme l'installation, pour le code et les images, et la copie de la base (la dernière en donne
+# la taille). Refusé avant de rien changer.
+if [ -z "$SUITE" ] && [ -r deploy/reserve-disque.sh ]; then
+  . deploy/reserve-disque.sh
+  derniere=$(ls -1t backups/hub-*.sql.gz 2>/dev/null | head -n 1 || true)
+  besoin=$((10 * 1024 * 1024 * 1024 + $(stat -c %s "$derniere" 2>/dev/null || echo 0)))
+  for d in . "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"; do
+    if [ -d "$d" ] && ! rtkc_libre_ok "$d" "$besoin"; then
+      echo "Mise à jour refusée : place insuffisante, $RTKC_PLACE. Rien n'a été changé. Faire de la place : docs/exploitation/incidents/disque-plein.md" >&2
+      exit 1
+    fi
+  done
+fi
 # Un « git » coupé net (panne de courant) laisse son verrou, qui ferait échouer toutes les suivantes : celui des
 # fichiers (index.lock) ou des références (packed-refs.lock, refs/…). Plus récent que le démarrage : gardé, un
 # git travaille peut-être.
@@ -339,11 +352,18 @@ if [ "$(id -u)" = 0 ] && [ -d /etc/systemd/system ]; then
   # passage, copie publiée comprise (deploy/host/unites.sh) ; Alias= de l'ancien nom dans le dépôt.
   # Sauvegarde chiffrée (jalon 10) : inactive tant que data/backup/recipients.txt n'existe pas.
   . deploy/host/unites.sh
+  # Même fuseau qu'à l'installation. Mal écrit : la mise à jour continue, à l'heure de la machine.
+  fuseau="$(sed -n 's/^HUB_TIMEZONE=//p' .env | tail -n 1)"
+  fuseau="${fuseau:-Europe/Paris}"
+  if [[ ! "$fuseau" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ || ! -f "/usr/share/zoneinfo/$fuseau" ]]; then
+    echo "HUB_TIMEZONE invalide dans .env (exemple : Europe/Paris) : sauvegarde chiffrée à l'heure de la machine" >&2
+    fuseau=
+  fi
   for u in host backup veille; do
     sed -e "s|^Environment=HUB_DIR=.*|Environment=HUB_DIR=$PWD|" \
         -e "s|^ConditionPathExists=/opt/rtkc-hub/|ConditionPathExists=$PWD/|" "deploy/host/rtkc-hub-$u.service" \
       | rtkc_poser_unite "rtkc-hub-$u.service"
-    rtkc_poser_unite "rtkc-hub-$u.timer" < "deploy/host/rtkc-hub-$u.timer"
+    sed "s|^OnCalendar=.*|&${fuseau:+ $fuseau}|" "deploy/host/rtkc-hub-$u.timer" | rtkc_poser_unite "rtkc-hub-$u.timer"
   done
   rtkc_unites_sauvegarde "$PWD"
   mkdir -p data/backup && chmod 700 data/backup

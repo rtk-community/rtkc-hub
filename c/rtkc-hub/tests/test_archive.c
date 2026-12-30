@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "archive.h"
+#include "archive_garde.h"
 #include "ephstream.h"
 
 #include "gnss_codec/gc_bits.h"
@@ -345,6 +346,170 @@ static void observation_grille(unsigned cas)
 	CHECK(!unlink(chemin));
 }
 
+/* Réglage de Vigie et HUB_ARCHIVE_DAYS : enregistrement, durée du ménage. */
+static void reglage(void)
+{
+	static const struct {
+		const char *txt;
+		int64_t env, jours, garde;
+		bool illisible;
+	} CAS[] = {
+		{nullptr, 0, 0, 0, false},
+		{nullptr, -3, 0, 0, false},
+		{nullptr, 400000, 400000, 400000, false},
+		{"{\"actif\": true, \"jours\": 5}", 0, 5, 5, false},
+		{"{\"actif\": true, \"jours\": 5}", 30, 5, 5, false},
+		{"{\"actif\": false, \"jours\": 5}", 30, 0, 5, false},
+		{"{\"actif\": false, \"jours\": 0}", 30, 0, 0, false},
+		/* illisible : ni écrit, ni effacé */
+		{"{\"actif\": true, \"jours\": 0}", 30, 0, 0, true},
+		{"{\"actif\": true, \"jours\": 3651}", 30, 0, 0, true},
+		{"{\"actif\": false, \"jours\": -1}", 30, 0, 0, true},
+		{"{\"actif\": 1, \"jours\": 5}", 30, 0, 0, true},
+		{"{\"actif\": true}", 30, 0, 0, true},
+		{"[]", 30, 0, 0, true},
+		{"", 30, 0, 0, true},
+	};
+	for (size_t i = 0; i < sizeof CAS / sizeof *CAS; i++) {
+		mh_arch_reglage r;
+		mh_archive_resoudre(CAS[i].txt, CAS[i].env, &r);
+		CHECK(r.jours == CAS[i].jours && r.garde == CAS[i].garde && r.illisible == CAS[i].illisible &&
+		      r.reglage == (CAS[i].txt != nullptr));
+	}
+}
+
+static void ecrire(const char *rel, size_t n)
+{
+	FILE *f = fopen(at(rel), "wb");
+	CHECK(f);
+	for (size_t i = 0; f && i < n; i++)
+		fputc('x', f);
+	if (f)
+		CHECK(fclose(f) == 0);
+}
+
+/* Fermeture et reprise dans la même heure ; fichier effacé pendant l'écriture. */
+static void arret_et_reprise(void)
+{
+	mh_archiver a;
+	CHECK(mh_archiver_new(&a, tmpd, "CT01"));
+	mh_archiver_push(&a, "abc", 3, T0, nullptr, nullptr);
+	mh_archiver_fermer(&a);
+	CHECK(a.fd < 0 && !mh_archiver_effacee(&a));
+	mh_archiver_push(&a, "def", 3, T0 + 60, nullptr, nullptr);
+	struct stat st;
+	CHECK(stat(at("CT01/20261102/07.rtcm3"), &st) == 0 && st.st_size == 6 && !mh_archiver_effacee(&a));
+	uint64_t o;
+	CHECK(mh_archive_effacer(tmpd, "CT01", &o) == 0 && o == 6 && !exists(at("CT01")));
+	CHECK(mh_archiver_effacee(&a));
+	mh_archiver_free(&a);
+}
+
+/* Entre deux connexions : fichier fermé, nom retenu ; effacé, il se voit ; compressé, il reste là. */
+static void entre_deux_connexions(void)
+{
+	mh_archiver a;
+	CHECK(mh_archiver_new(&a, tmpd, "CT02"));
+	mh_archiver_quitter(&a);
+	CHECK(!mh_archiver_effacee(&a));
+	mh_archiver_push(&a, "abc", 3, T0, nullptr, nullptr);
+	mh_archiver_quitter(&a);
+	CHECK(a.fd < 0 && !mh_archiver_effacee(&a));
+	mh_archiver_push(&a, "def", 3, T0 + 60, nullptr, nullptr);
+	struct stat st;
+	CHECK(a.fd >= 0 && stat(at("CT02/20261102/07.rtcm3"), &st) == 0 && st.st_size == 6);
+	mh_archiver_quitter(&a);
+	size_t n;
+	uint64_t gagne, o;
+	CHECK(mh_archive_compress_closed(tmpd, T0 + 86400, &n, &gagne, nullptr, nullptr) == 0);
+	CHECK(exists(at("CT02/20261102/07.rtcm3.gz")) && !exists(at("CT02/20261102/07.rtcm3")) && !mh_archiver_effacee(&a));
+	CHECK(mh_archive_effacer(tmpd, "CT02", &o) == 0 && mh_archiver_effacee(&a));
+	mh_archiver_fermer(&a);
+	CHECK(!mh_archiver_effacee(&a));
+	mh_archiver_free(&a);
+}
+
+/* Place par base et par jour ; effacement tenu dans <base>/AAAAMMJJ, sans suivre de lien. */
+static void place_et_effacement(void)
+{
+	static const char *const D[] = {"A", "A/20261101", "A/20261102", "B", "B/20261102", "B/divers", "_jobs", "_jobs/20261101", "dehors", "dehors/20261101"};
+	for (size_t i = 0; i < sizeof D / sizeof *D; i++)
+		CHECK(mkdir(at(D[i]), 0777) == 0);
+	ecrire("A/20261101/06.rtcm3.gz", 100);
+	ecrire("A/20261101/07.rtcm3.gz", 300);
+	ecrire("A/20261102/06.rtcm3", 7); /* heure récente : hors de la moyenne */
+	ecrire("B/20261102/07.rtcm3", 5);
+	ecrire("B/divers/x", 9);
+	ecrire("_jobs/20261101/obs.rnx", 9);
+	ecrire("dehors/20261101/01.rtcm3", 9);
+	char cible[600];
+	snprintf(cible, sizeof cible, "%s", at("dehors"));
+	CHECK(rename(at("dehors"), at("dehors.x")) == 0); /* nom refusé : jamais une base */
+	snprintf(cible, sizeof cible, "%s", at("dehors.x"));
+	CHECK(symlink(cible, at("LIEN")) == 0);
+	snprintf(cible, sizeof cible, "%s", at("dehors.x/20261101"));
+	CHECK(symlink(cible, at("A/20261031")) == 0);
+	mh_arch_place *p = nullptr;
+	size_t n = 0;
+	/* Prévision : la moyenne mesurée, sinon l'estimation ; « tient » quand la durée est presque pleine. */
+	{
+		const uint64_t go = 1000000000;
+		mh_arch_place m[2] = {{.octets = 10 * go, .octets_clos = 24 * 100000000ull, .heures_closes = 24},
+				      {.octets = 0, .octets_clos = 0, .heures_closes = 0}}; /* 2,4 Go par jour, et une neuve */
+		mh_arch_prevision v;
+		mh_archive_prevoir(m, 2, 2, 7, 30 * go, 5 * go, &v);
+		CHECK(!v.estime && v.par_jour == 4800000000 && v.jours == -1); /* 33,6 - 10 = 23,6 pour 25 */
+		mh_archive_prevoir(m, 2, 2, 8, 30 * go, 5 * go, &v);
+		CHECK(v.jours == 5);
+		mh_archive_prevoir(m, 2, 2, 8, 4 * go, 5 * go, &v);
+		CHECK(v.jours == 0);
+		mh_archive_prevoir(nullptr, 0, 3, 30, 10 * go, 5 * go, &v);
+		CHECK(v.estime && v.par_jour == 435000000 && v.jours == 11);
+		mh_archive_prevoir(nullptr, 0, 0, 30, 0, 5 * go, &v);
+		CHECK(v.par_jour == 0 && v.jours == -1);
+	}
+	CHECK(mh_archive_places(tmpd, nullptr, T0, &p, &n) == 0 && n == 2);
+	CHECK(n == 2 && !strcmp(p[0].mp, "A") && p[0].octets == 407 && p[0].n == 2 && !strcmp(p[0].jours[0].jour, "20261101") &&
+	      p[0].jours[0].octets == 400 && p[0].heures_closes == 2 && mh_archive_par_jour(&p[0]) == 4800);
+	CHECK(n == 2 && !strcmp(p[1].mp, "B") && p[1].octets == 5 && mh_archive_par_jour(&p[1]) == 0);
+	mh_archive_places_free(p, n);
+	CHECK(mh_archive_places(tmpd, "B", T0, &p, &n) == 0 && n == 1);
+	mh_archive_places_free(p, n);
+	uint64_t o;
+	CHECK(mh_archive_effacer(tmpd, "B", &o) == 0 && o == 5 && exists(at("B/divers/x")) && exists(at("A/20261101/06.rtcm3.gz")));
+	/* le jour qui est un lien n'est pas un jour de l'archive : laissé */
+	CHECK(mh_archive_effacer(tmpd, nullptr, &o) == 0 && o == 407 && !exists(at("A/20261102")));
+	CHECK(exists(at("dehors.x/20261101/01.rtcm3")) && exists(at("_jobs/20261101/obs.rnx")));
+	CHECK(mh_archive_effacer(at("absent"), nullptr, &o) == 0 && o == 0);
+	static const char *const R[] = {"A", "B", "_jobs", "dehors.x", "LIEN"};
+	for (size_t i = 0; i < sizeof R / sizeof *R; i++)
+		CHECK(rmrf(at(R[i])) == 0);
+}
+
+/* Fichiers des levés absolus : noms exacts seulement, sans suivre de lien. */
+static void leves(void)
+{
+	static const char *const F[] = {"leve-7-CT01.rtcm", "leve-12-CT-02.rtcm", "leve-07-CT01.rtcm", "leve--7-CT01.rtcm", "leve-7-.rtcm",
+					"leve-7-CT01.json", "leve-99999999999999999999-CT01.rtcm", "leve-7.rtcm", "leve-8-a.b.rtcm"};
+	for (size_t i = 0; i < sizeof F / sizeof *F; i++)
+		ecrire(F[i], 10 + i);
+	char cible[600];
+	snprintf(cible, sizeof cible, "%s", at(F[0]));
+	CHECK(symlink(cible, at("leve-9-CT01.rtcm")) == 0);
+	mh_arch_leve *l;
+	size_t n;
+	CHECK(mh_archive_leves(tmpd, nullptr, &l, &n) == 0 && n == 2);
+	free(l);
+	CHECK(mh_archive_leves(tmpd, "CT-02", &l, &n) == 0 && n == 1 && l[0].id == 12 && l[0].octets == 11 && !strcmp(l[0].mp, "CT-02"));
+	CHECK(n == 1 && mh_archive_leve_effacer(tmpd, &l[0]) == 0 && mh_archive_leve_effacer(tmpd, &l[0]) == 0);
+	CHECK(!exists(at(F[1])) && exists(at(F[0])));
+	free(l);
+	CHECK(mh_archive_leves(at("absent"), nullptr, &l, &n) == 0 && n == 0 && !l);
+	CHECK(unlink(at("leve-9-CT01.rtcm")) == 0);
+	for (size_t i = 0; i < sizeof F / sizeof *F; i++)
+		CHECK(i == 1 || unlink(at(F[i])) == 0);
+}
+
 int main(void)
 {
 	dedoublonnage_et_rediffusion();
@@ -360,6 +525,11 @@ int main(void)
 	chemins_et_purge();
 	heures_closes_compressees();
 	grosse_heure();
+	reglage();
+	arret_et_reprise();
+	entre_deux_connexions();
+	place_et_effacement();
+	leves();
 	(void)rmdir(tmpd);
 	printf("test_archive : %d vérifications, %d échec(s)\n", checks, failures);
 	return failures ? 1 : 0;

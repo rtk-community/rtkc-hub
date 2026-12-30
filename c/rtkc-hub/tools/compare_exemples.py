@@ -30,6 +30,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rust_fige import Gel, cle_de, forme  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'c_port' / 'tools'))
+import corpus_igs_norme as igs  # noqa: E402
 
 GRAINE = 20261218
 FIL = re.compile(rb"thread 'main' \(\d+\)")
@@ -87,13 +89,18 @@ def main():
     gel = Gel(a.gel) if a.gel else None
     vg = ['valgrind', '--leak-check=full', '--errors-for-leak-kinds=all', '--error-exitcode=99', '-q'] if a.valgrind else []
     rnd = random.Random(GRAINE)
-    cas = ecarts = paniques = octets = 0
+    cas = ecarts = paniques = octets = transposes = 0
     with tempfile.TemporaryDirectory(prefix='cmp-exemples-') as t:
         racine = Path(t)
         sim = racine / 'gnss-sim'
         # mh-gnss-sim (C) répond aussi au nom gnss-sim : il lit argv[1] (files/network).
         sim.symlink_to(Path(a.gnss_sim).resolve())
         base = jeux(sim, racine, rnd, a.jeux)
+        # Le Rust place autrement un bit de l'en-tête des orbites IGS SSR (c_port/tools/corpus_igs_norme.py) : chaque
+        # entrée est tirée dans sa disposition, puis donnée au C dans celle de la norme ; les sorties doivent être
+        # les mêmes. Le simulateur du gel est le port C, qui suit la norme.
+        if a.gel:
+            base = [igs.trames(b, retour=True) for b in base]
         f = racine / 'entree.rtcm'
 
         rac = str(racine).encode()
@@ -102,10 +109,16 @@ def main():
             return [p.returncode, p.stdout.replace(rac, b'<racine>'), norm(p.stderr).replace(rac, b'<racine>')]
 
         def lancer(args):
-            nonlocal cas, ecarts, paniques
+            nonlocal cas, ecarts, paniques, transposes
             cas += 1
             rust = lambda: releve(subprocess.run([a.oracle] + args, capture_output=True, timeout=600))  # noqa: E731
+            avant = f.read_bytes() if f.is_file() else b''
+            if avant != igs.trames(avant):
+                f.write_bytes(igs.trames(avant))
+                transposes += 1
             c = releve(subprocess.run(vg + [a.c] + args, capture_output=True, timeout=600))
+            if f.is_file():
+                f.write_bytes(avant)
             if gel:
                 arg_n = [x.replace(str(racine), '<racine>') for x in args]
                 entree = f.read_bytes() if f.is_file() else b''
@@ -143,7 +156,8 @@ def main():
     defauts = gel.fin() if gel else []
     for x in defauts:
         print('DÉFAUT ' + x)
-    print(f'TOTAL : {cas} cas ({octets} octets lus, {paniques} paniques du Rust), {ecarts} écarts')
+    print(f'TOTAL : {cas} cas ({octets} octets lus, {paniques} paniques du Rust, {transposes} entrées IGS SSR '
+          f'transposées), {ecarts} écarts')
     return 1 if ecarts or defauts else 0
 
 

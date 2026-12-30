@@ -3,6 +3,7 @@
 //   Rovers › Comptes NTRIP (rovers-comptes.html) ;
 //   Bases › Accès des Stations (acces-stations.html), jetons qui relient une Station au hub ;
 //   Bases › Rapports de qualité (bases-qualite.html), le verdict de chaque jour ;
+//   Alertes › À faire (a-faire.html), les alertes rangées en dossiers ;
 //   Alertes › Seuils et escalade (alertes-seuils.html) ;
 //   Réseau › Moteurs de correction et VBS+ (exploitation uniquement pour ce dernier) ;
 //   Réseau › Météo et ionosphère (meteo.html), en dernier.
@@ -17,7 +18,8 @@ var VigieMenus = (function () {
     "rovers.html": { fr: [["rovers-comptes.html", "Comptes NTRIP"]], en: [["rovers-comptes.html", "NTRIP accounts"]] },
     "bases.html": { fr: [["acces-stations.html", "Accès des Stations"], ["bases-qualite.html", "Rapports de qualité"]],
       en: [["acces-stations.html", "Station access"], ["bases-qualite.html", "Quality reports"]] },
-    "alertes.html": { fr: [["alertes-seuils.html", "Seuils et escalade"]], en: [["alertes-seuils.html", "Thresholds and escalation"]] }
+    "alertes.html": { fr: [["a-faire.html", "À faire"], ["alertes-seuils.html", "Seuils et escalade"]],
+      en: [["a-faire.html", "To do"], ["alertes-seuils.html", "Thresholds and escalation"]] }
   };
   if (typeof VIGIE_GABARITS === "undefined") { return; }
   Object.keys(AJOUTS).forEach(function (onglet) {

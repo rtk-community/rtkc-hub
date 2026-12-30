@@ -6,7 +6,9 @@
  * G1, G2 et G10 ; décisions D1 et D3 du propriétaire du 08/12/2026.
  *
  *   GET /api/v1/conservation   personnel : plafond en vigueur et durées qui en découlent (et
- *                              base_positions_days, durée des positions journalières des bases)
+ *                              base_positions_days, durée des positions journalières des bases) ;
+ *                              ?recording=true : aussi bases_recording (routes_archive.c), pour que
+ *                              la page Données ne fasse pas une demande de plus
  *   PUT /api/v1/conservation   administrateur : {days: 1 à 182}
  *   GET /api/v1/conservation/base-positions   personnel : positions journalières des bases
  *   PUT /api/v1/conservation/base-positions   administrateur : {days: 120 à 3 650}
@@ -39,14 +41,16 @@
 #include "db.h"
 #include "log.h"
 #include "outils_routes.h"
+#include "query.h"
+#include "rinex_job.h"
 #include "routes.h"
 #include "routes_publiques.h"
 #include "sql_rust.h"
 
 #include "mh_common.h"
 
-/* Document rendu par GET et PUT. */
-static void repondre(mh_ctx *c, mh_db *db)
+/* Document rendu par GET et PUT ; `mesures` : avec l'enregistrement des bases (bases_recording). */
+static void repondre(mh_ctx *c, mh_db *db, bool mesures)
 {
 	mh_conservation cons;
 	int32_t reglage;
@@ -67,6 +71,17 @@ static void repondre(mh_ctx *c, mh_db *db)
 	    "identifiers_days", (int)cons.plafond, "open_alerts_days", (int)cons.alertes_ouvertes,
 	    "open_alerts_floor_days", MH_CONSERVATION_PLANCHER_ALERTES, "series_purged", cons.series > 0, "startup_retention_capped",
 	    cons.r_ramenee, "setting_unreadable", illisible, "base_positions_days", (int)jours_pos);
+	if (doc && mesures) {
+		json_t *m = mh_archive_reglage_doc(c, db);
+		if (!m) { /* réponse d'erreur déjà écrite */
+			json_decref(doc);
+			return;
+		}
+		if (json_object_set_new(doc, "bases_recording", m) != 0) {
+			json_decref(doc);
+			doc = nullptr;
+		}
+	}
 	if (doc)
 		mh_resp_json(c, 200, doc);
 	else
@@ -102,7 +117,10 @@ void mh_h_c_seul_conservation_lire(mh_ctx *c)
 	mh_db *db = entree(c, false, nullptr);
 	if (!db)
 		return;
-	repondre(c, db);
+	mh_qfield q[1] = {{.name = "recording", .type = MH_Q_BOOL}};
+	if (mh_query(c, q, 1) == 0)
+		repondre(c, db, q[0].present && q[0].b);
+	mh_qfields_free(q, 1);
 	mh_db_release(c->app->db, db);
 }
 
@@ -138,7 +156,7 @@ void mh_h_c_seul_conservation_regler(mh_ctx *c)
 			/* Ni compte ni adresse : le journal dit seulement que le réglage a changé. */
 			mh_info("conservation : durée réglée à %s jours dans le back-office", jours);
 			mh_publiques_oublier(); /* durées citées par la page Vie privée publique */
-			repondre(c, db);
+			repondre(c, db, false);
 		}
 	}
 	mh_fields_free(f, NF);

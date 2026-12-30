@@ -5,7 +5,7 @@
  * tirées par le Framer, instants tirés des octets (sauts énormes compris), due() en route ; chaque
  * trame rendue doit être une éphéméride connue. Seconde moitié : petit arbre d'archive dont les
  * noms de jour et d'heure et le contenu viennent des octets (sous $TMPDIR), puis compress_closed,
- * purge et Archiver::push, sans plantage ni fuite (les octets du .gz sont comparés à ceux du
+ * purge, Archiver::push, place prise et effacement (archive_garde.h), sans plantage ni fuite (les octets du .gz sont comparés à ceux du
  * Rust par tools/compare_qc.py).
  */
 #include <stdint.h>
@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include "archive.h"
+#include "archive_garde.h"
 #include "ephstream.h"
 
 #include "gnss_codec/gc_frame.h"
@@ -119,11 +120,31 @@ static void arch_part(const uint8_t *d, size_t n)
 		mh_archiver_push(&a, d, n, now, nullptr, nullptr);
 		mh_archiver_free(&a);
 	}
+	mh_arch_place *pl;
+	size_t np;
+	if (mh_archive_places(base, nullptr, now, &pl, &np) != 0 || np > 1)
+		abort();
+	mh_archive_places_free(pl, np);
+	(void)mh_archive_effacer(base, nullptr, &sv);
 	rmrf(base);
+}
+
+/* Réglage de l'enregistrement : durées toujours dans leurs bornes. */
+static void reglage_part(const uint8_t *d, size_t n)
+{
+	char txt[400];
+	n = n < sizeof txt - 1 ? n : sizeof txt - 1;
+	memcpy(txt, d, n);
+	txt[n] = 0;
+	mh_arch_reglage r;
+	mh_archive_resoudre(txt, 30, &r);
+	if (!r.reglage || r.jours < 0 || r.garde < r.jours || r.garde > MH_ARCHIVE_JOURS_MAX || (r.illisible && r.garde))
+		abort();
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
+	reglage_part(data, size);
 	eph_part(data, size / 2);
 	arch_part(data + size / 2, size - size / 2);
 	return 0;

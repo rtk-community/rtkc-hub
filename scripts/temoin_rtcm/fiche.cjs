@@ -19,6 +19,7 @@ async function verifier() {
     p.on('pageerror', e => erreurs.push(e.message));
     p.on('response', r => {
       if (r.url().includes('continuity=true')) lectures++;
+      if (r.url().endsWith('/ia-interne/causes?mountpoint=PARC140') && r.status() === 200) sources++;
       if (r.status() >= 500) erreurs.push(r.status() + ' ' + new URL(r.url()).pathname);
     });
     p.on('console', m => {
@@ -41,11 +42,8 @@ async function verifier() {
       const ligne = lien.locator('xpath=ancestor::tr');
       assert.match(await ligne.locator('td').nth(1).innerText(),/muette/i);
       assert.equal(await ligne.locator('td').count(),9);
-      // Seul le statut en direct de la source est simulé. Mesure et fiche viennent du Hub.
-      await p.route(origine + '/api/v1/bases-live?mountpoints=PARC140', route => {
-        sources++;
-        return route.fulfill({json:{caster_up:true,items:[{mountpoint:'PARC140',live:true}]}});
-      });
+      // La présence et la mesure sont écrites dans la base jetable par essai_continuite.py.
+      // La date est légèrement avancée pour couvrir la navigation. Le hub calcule la cause.
       await lien.click();
       await suivi.getByText(/répète les mêmes corrections/).waitFor();
       assert.ok(await suivi.evaluate(e => e.compareDocumentPosition(
@@ -54,7 +52,7 @@ async function verifier() {
       assert.ok(await suivi.locator('details > div > div').count() <= 10);
       assert.doesNotMatch(await suivi.innerText(),/principal|secours|témoin externe/i);
       const n = lectures, m = sources;
-      await Promise.all(['receivers?continuity=true', 'bases-live?mountpoints=PARC140'].map(
+      await Promise.all(['receivers?continuity=true', 'ia-interne/causes?mountpoint=PARC140'].map(
         suffixe => p.waitForResponse(r => r.url().endsWith(suffixe),{timeout:17000})));
       assert.ok(lectures > n && sources > m);
       assert.equal(await suivi.locator('details[open] summary:focus').count(),1);

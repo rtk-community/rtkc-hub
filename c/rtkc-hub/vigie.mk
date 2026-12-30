@@ -293,6 +293,7 @@ check: vigie-base-meteo-check
 .PHONY: vigie-base-epn-check
 vigie-base-epn-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-base-epn.cjs --faux vigie $(B)/gen/vigie
+	node ../../scripts/test-hub-vigie-enregistrement.cjs --faux vigie $(B)/gen/vigie
 check: vigie-base-epn-check
 
 .PHONY: vigie-interrupteurs-check
@@ -375,8 +376,8 @@ check: vigie-syntaxe-check
 # Trajet des corrections, de la Station au lecteur du Hub.
 .PHONY: vigie-continuite-check essai-vigie-continuite
 check: vigie-continuite-check essai-vigie-continuite
-vigie-continuite-check:
-	node --test ../../scripts/test-hub-vigie-continuite-station.cjs \
+vigie-continuite-check: $(B)/mh-interne-essai-san
+	MH_INTERNE_ESSAI=$(abspath $(B)/mh-interne-essai-san) node --test ../../scripts/test-hub-vigie-continuite-station.cjs \
 	  ../../scripts/test-hub-vigie-diagnostic-station.cjs ../../scripts/test-hub-vigie-reseau-temoins.cjs
 	$(PYTHON) -I -B -m unittest discover -s ../../scripts/temoin_rtcm -p test_suivi.py
 essai-vigie-continuite: $(B)/mh-backoffice-san

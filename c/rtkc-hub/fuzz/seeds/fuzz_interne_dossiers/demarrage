@@ -1,0 +1,8 @@
+h 4 300
+b 2 5 0 ESSAI001
+b 2 320 0 ESSAI002
+a base:silent:ESSAI001|ESSAI001|critical|299|240|0|null
+a base:silent:ESSAI002|ESSAI002|critical|280|-2|0|null
+a hub:qc_stalled||critical|200|-2|0|null
+a qc:unreachable:ESSAI004|ESSAI004|critical|180|-2|0|{"host":"caster.example.invalid","port":2101}
+a watch:silent:ESSAI003|ESSAI003|critical|9000|-2|0|null

@@ -29,7 +29,8 @@ void mh_ppk_demarrage(mh_db *db);
 
 /* std::fs::create_dir_all : 0, ou -1 (errno). */
 NODISCARD int mh_mkdir_p(const char *path);
-/* std::fs::write : 0, ou -1 et l'erreur écrite comme io::Error. */
+/* std::fs::write : 0, ou -1 et l'erreur écrite comme io::Error ; MH_RESERVE_TEXTE, et rien d'écrit,
+ * si la réserve du disque serait entamée. */
 NODISCARD int mh_write_file(const char *path, const void *data, size_t n, char *err, size_t el);
 
 /* Tableau text[] rendu par PostgreSQL (« {a,"b c"} ») : éléments alloués. 0 ou -1. */
@@ -40,6 +41,25 @@ void mh_pg_text_array_free(char **v, size_t n);
  * que le reçu la donne : {version, conform, errors, warnings, findings (10 premiers), sats, slips}.
  * nullptr (mémoire). */
 NODISCARD json_t *mh_rinex_conformity(const char *obs, size_t n);
+
+/* Oublie les RINEX gardés en mémoire par le portail (enregistrements effacés). */
+void mh_rinex_portail_oublier(void);
+
+/* Document de GET /api/v1/bases-recording, joint aussi à GET /api/v1/conservation?recording=1. */
+NODISCARD json_t *mh_archive_reglage_doc(mh_ctx *c, mh_db *db);
+
+/* Accès d'une demande de rover (RINEX ou PPK) à l'archive : vrai si le hub enregistre (*jours
+ * gardés), sinon 503 écrit : « rinex_unavailable », « disk_missing » si le disque
+ * à part de l'archive manque (disque_separe.h), ou « unavailable » si la base ne répond pas. */
+NODISCARD bool mh_rinex_archive_ouverte(mh_ctx *c, mh_db *db, int64_t *jours);
+
+/* Demande qui rangera `octets` dans le dossier des travaux : vrai, et 507 « disk_reserve » écrit, si la
+ * réserve du disque serait entamée (disque_reserve.h). */
+NODISCARD bool mh_rover_disque_plein(mh_ctx *c, uint64_t octets);
+
+/* Base arrêtée (bases.enregistrement faux) : vrai, et 403 « rinex_not_allowed » écrit (503 si la base
+ * de données ne répond pas). */
+NODISCARD bool mh_rinex_base_arretee(mh_ctx *c, mh_db *db, const char *mp);
 
 /* rover_rinex::produce : RINEX d'une base sur [from, to] depuis l'archive, et reçu (couverture,
  * trous, éphémérides, coordonnée diffusée, empreintes). 0, ou -1 et le texte de l'erreur du Rust

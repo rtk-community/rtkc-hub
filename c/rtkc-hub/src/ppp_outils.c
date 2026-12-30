@@ -8,6 +8,7 @@
  * mêmes fichiers que le Rust.
  */
 #include "ppp_outils.h"
+#include "disque_reserve.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -346,9 +347,13 @@ int mh_ppp_record(int argc, char **a, char *err, size_t el)
 	mh_ntrip *c = mh_ntrip_connect(&ep, mp, err, el);
 	if (!c)
 		return -1;
-	FILE *f = fopen(path, "wb");
+	mh_garde_disque garde = {0};
+	FILE *f = mh_garde_disque_ouverte(&garde, -1, path, mono_ms()) ? fopen(path, "wb") : nullptr;
 	if (!f) {
-		mh_cli_ioerr(errno, err, el);
+		if (garde.suspendu)
+			snprintf(err, el, "%s", MH_RESERVE_TEXTE);
+		else
+			mh_cli_ioerr(errno, err, el);
 		mh_ntrip_close(c);
 		return -1;
 	}
@@ -397,6 +402,10 @@ int mh_ppp_record(int argc, char **a, char *err, size_t el)
 			goto out;
 		if (r == 2)
 			continue;
+		if (!mh_garde_disque_ouverte(&garde, fileno(f), path, mono_ms())) {
+			snprintf(err, el, "%s : arrêt après %" PRIu64 " octets, le fichier est gardé", MH_RESERVE_TEXTE, bytes);
+			goto out;
+		}
 		if (fwrite(buf, 1, n, f) != n) {
 			mh_cli_ioerr(errno, err, el);
 			goto out;

@@ -38,6 +38,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rust_fige import Gel, cle_de, forme, taille  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'c_port' / 'tools'))
+import corpus_igs_norme as igs  # noqa: E402
 
 GRAINE = 20261217
 
@@ -227,6 +229,19 @@ def essai():
         assert rtcm_du_releve(v) == v, v
 
 
+# Deux relevés figés dont sim.rtcm change : intervalles de 1 s et de 7,5 s (annoncé 5 s), où le Rust ne prend pas
+# l'instant de référence de la norme (gc_ssr_reference_offset_s). Empreinte du Rust → empreinte attendue. La nouvelle a
+# été vérifiée hors du codec (tools/ssr_independant.py) : mêmes trames ailleurs, mêmes vitesses et mêmes éphémérides ;
+# orbites et horloges égales à celles du Rust plus la vitesse fois le décalage (-0,5 s et -1,25 s), à un pas du champ
+# près, sur 5 808 et 672 satellites.
+INSTANT_DE_REFERENCE = {
+    b'<sha256 1021a252cd98f11d1d1140d20118896a53a6c9bdc430e6a7c823f9158b735b20, 364691 octets>':
+    b'<sha256 05d1bffc79d98fcecc1737ad97b65042cc3edf79bd5cc8bfa467e2ea0ef91b0f, 364691 octets>',
+    b'<sha256 ece6bc7a92fbf93f1a47cd08804746b7658140e30fa90d2e83b1d8d2e3599242, 46062 octets>':
+    b'<sha256 a229549af526e636f926a17083cc8ffe75d9879585304907b794192fd8623c5f, 46062 octets>',
+}
+
+
 class Banc:
     def __init__(self, oracle, c, vg, racine, gel=None):
         self.oracle, self.c, self.vg, self.racine = oracle, c, vg, racine
@@ -236,6 +251,8 @@ class Banc:
         self.fichiers = 0
         self.octets = 0
         self.erreurs = 0
+        self.transposes = 0
+        self.declares = 0
 
     def ecart(self, quoi, a, b):
         self.ecarts += 1
@@ -276,6 +293,10 @@ class Banc:
                     self.trames += compte
                 except ValueError as exc:
                     self.ecart(nom, 'heure de trame UTC', str(exc))
+            elif nom.endswith('.rtcm'):
+                # Le Rust place autrement un bit de l'en-tête des orbites IGS SSR (c_port/tools/corpus_igs_norme.py).
+                c[3][nom] = igs.trames(donnees, retour=True)
+                self.transposes += c[3][nom] != donnees
         if self.gel:
             # Avant la réduction des gros fichiers à leur empreinte.
             res = [self.gel.rust(cle_de(self.cas, args, prep.__name__ if prep else None), rust),
@@ -283,6 +304,10 @@ class Banc:
         else:
             res = [rust(), c]
         (ro, so, eo, fo), (rc, sc, ec, fc) = res
+        for n, v in fo.items():
+            if n.endswith('.rtcm') and v in INSTANT_DE_REFERENCE:
+                fo[n] = INSTANT_DE_REFERENCE[v]
+                self.declares += 1
         quoi = ' '.join(args)[:300]
         if ro != rc:
             self.ecart(f'code de sortie ({quoi})', str(ro), str(rc))
@@ -505,10 +530,13 @@ def main():
         if a.cas >= 100 and not b.trames:
             b.ecart('GLONASS', 'au moins une trame', 'aucune')
         defauts = gel.fin() if gel else []
+        if gel and b.declares != len(INSTANT_DE_REFERENCE):
+            defauts.append(f'{b.declares} relevés à l\'instant de référence de la norme, {len(INSTANT_DE_REFERENCE)} attendus')
         for x in defauts:
             print('DÉFAUT ' + x)
         print(f'TOTAL : {b.cas} cas ({b.cas - b.erreurs} sans erreur et {b.erreurs} refus ou erreurs ; '
-              f'{b.fichiers} fichiers, {b.octets} octets comparés), {b.ecarts} écarts')
+              f'{b.fichiers} fichiers, {b.octets} octets comparés, {b.transposes} flux IGS SSR transposés, '
+              f'{b.declares} à l\'instant de référence de la norme), {b.ecarts} écarts')
         return 1 if b.ecarts or defauts else 0
 
 

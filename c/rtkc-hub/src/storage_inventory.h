@@ -19,6 +19,8 @@ typedef struct {
 	const char *label; /* « local_database_volume », « archives »… */
 	char *path;        /* chemin absolu sur l'hôte */
 } mh_storage_place;
+/* Pour la réserve du disque seulement (mh_ha_volumes) : hors de l'inventaire. */
+#define MH_PLACE_SAUVEGARDES "backups"
 
 /* storage_inventory::collect(sys, mounts, root, important) : valeur nouvelle. */
 NODISCARD json_t *mh_storage_collect(const char *sys, const char *mounts, const char *root,

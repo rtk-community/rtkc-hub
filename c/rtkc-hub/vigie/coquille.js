@@ -195,7 +195,7 @@ var Vigie = (function () {
           throw new Muet(r.status, !!(j && typeof j.error === "string" && j.error.trim()));
         }
         if (!r.ok) {
-          var err = new Error((j && j.error) || ("HTTP " + r.status));
+          var err = new Error((j && (langue() === "en" && j.error_en || j.error)) || ("HTTP " + r.status));
           err.statut = r.status; err.code = j && j.code; err.corps = j;
           throw err;
         }
@@ -208,7 +208,7 @@ var Vigie = (function () {
   // ---- balisage
   // Un propriétaire de bases ne voit que ses bases, leur signal, leurs rapports de qualité, ses alertes et son compte : les autres
   // pages répondent 403 pour lui (comme le menu de navigation des groupes).
-  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "comptes.html": 1 };
+  var PROPRIETAIRE = { "accueil.html": 1, "bases.html": 1, "signal.html": 1, "bases-qualite.html": 1, "alertes.html": 1, "a-faire.html": 1, "comptes.html": 1 };
   function permise(page) { return !(etat.me && etat.me.role === "owner") || PROPRIETAIRE[page] === 1; }
   // Sous-onglets propres au hub C, ajoutés après ceux des gabarits (gabarits.js ne se modifie pas à la main).
   var SOUS_AJOUTES = { "serveur.html": { fr: [["dns-repartition.html", "DNS dynamique"], ["pages-publiques.html", "Pages publiques"]], en: [["dns-repartition.html", "Dynamic DNS"], ["pages-publiques.html", "Public pages"]] } };
@@ -261,6 +261,15 @@ var Vigie = (function () {
       });
       if (permise("bases-moderation.html") && g[0] === "bases.html") {
         items.push(["bases-moderation.html#bm-regles",fr?"Seuils de déplacement":"Movement limits"]);
+      }
+      if (g[0] === "bases.html") {
+        // Depuis une fiche, ses données RINEX ; ailleurs, la liste pour choisir la base.
+        var fiche = /\/base\.html$/.test(location.pathname) && decodeURIComponent(location.hash.slice(1)).split("/")[0];
+        items.push(fiche ? ["base.html#" + encodeURIComponent(fiche) + "/rinex", (fr ? "Données RINEX de " : "RINEX data of ") + fiche] :
+          ["bases.html#rinex", fr ? "Données RINEX · choisir une base" : "RINEX data · choose a base"]);
+      }
+      if (g[0] === "serveur.html" && permise("systeme-donnees.html")) {
+        items.push(["systeme-donnees.html#enregistrement", fr ? "Enregistrement des mesures des bases · RINEX" : "Recording of base measurements · RINEX"]);
       }
       if (equipe && g[0] === "bases.html") { items.push(["bases.html#relier", fr ? "Relier une base" : "Connect a base"]); }
       if (g[0] === "alertes.html" && permise("alertes-seuils.html")) { items.push(["alertes-seuils.html#escalade", fr ? "Escalade vers une deuxième personne" : "Escalation to a second person"]); }
@@ -333,11 +342,15 @@ var Vigie = (function () {
         s.hidden = !s.querySelector("a:not([hidden])");
       });
       var liens = [];
+      // « CT01 rinex » mène à la base CT01.
+      var rinex = /^(?:rinex\s+(\S+)|(\S+)\s+rinex)$/i.exec(terme);
+      if (rinex) { terme = rinex[1] || rinex[2]; }
       if (/^[A-Za-z0-9_.-]{1,100}$/.test(terme) && terme !== "." && terme !== "..") {
         var base = "base.html#" + encodeURIComponent(terme) + "/";
         liens = [[base + "qualite", fr ? "Qualité" : "Quality"], [base + "acces", fr ? "Accès" : "Access"],
           [base + "historique", fr ? "Historique" : "History"], [base + "recepteurs", fr ? "Récepteurs" : "Receivers"],
-          [base + "maj", fr ? "Mises à jour" : "Updates"]];
+          [base + "maj", fr ? "Mises à jour" : "Updates"], [base + "rinex", fr ? "Données RINEX" : "RINEX data"]];
+        if (rinex) { liens = liens.slice(-1); }
         if (equipe) { liens.push(["acces-stations.html#" + terme, fr ? "Accès de la Station" : "Station access"]); }
       }
       fiches.innerHTML = (/^\d{1,18}$/.test(terme) && permise("rovers.html") ?
@@ -783,6 +796,7 @@ var Vigie = (function () {
   }
   function accorderNoeud(a, x, y) {
     var j;
+    if (x.nodeType === 1 && x.id !== y.id) { mettre(a, y, x); return; }
     if (pareilNoeud(x, y)) { return; }
     // Graphique ou carte redessiné au plus une fois par minute par les relectures périodiques (les chiffres
     // et les tableaux suivent chaque relecture) ; un rendu demandé (clic, zoom, enregistrement) le redessine.

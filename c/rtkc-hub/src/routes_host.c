@@ -16,6 +16,8 @@
 #include <time.h>
 
 #include "chrono.h"
+#include "comptes.h"
+#include "disques_hub.h"
 #include "garde.h"
 #include "host.h"
 #include "json.h"
@@ -357,6 +359,25 @@ static bool exec_ok(mh_ctx *c, PGresult *r)
 	return false;
 }
 
+/* Relevé que la base n'a pas pu ranger : mh-poller ne verra pas les disques que l'agent seul voit. */
+static void disques_non_ranges(mh_ctx *c, mh_db *db, const json_t *volumes)
+{
+	mh_disques ici = {.n = 0}, l = {.n = 0};
+	mh_disques_locaux(&ici, &c->app->cfg);
+	mh_disques_volumes(&l, volumes);
+	for (size_t i = 0; i < l.n; i++) {
+		bool vu = !mh_reserve_suspendre(l.d[i].place.total, l.d[i].place.libre, false);
+		for (size_t k = 0; k < ici.n; k++)
+			vu = vu || ici.d[k].place.dev == l.d[i].place.dev;
+		if (vu)
+			continue;
+		char cle[64], m[400];
+		mh_disque_cle(&l.d[i], cle);
+		mh_disque_message(&l.d[i], m);
+		mh_alert_raise(db, cle, "critical", "serveur", m);
+	}
+}
+
 /* POST /api/v1/host/report (agent) : relevé, inventaire, mises à jour, résultat d'une action ;
  * rend la demande d'action en attente (une seule fois). */
 void mh_h_host_report(mh_ctx *c)
@@ -368,6 +389,8 @@ void mh_h_host_report(mh_ctx *c)
 		goto out;
 	if (!(db = mh_db_or_500(c)))
 		goto out;
+	const json_t *volumes = at(at(b, "data"), "hub_volumes");
+	mh_disques_retenir(volumes);
 	static const char *const KEYS[8] = {"cpu_pct", "load_1", "temp_c", "mem_used_pct", "swap_used_pct",
 					    "disk_used_pct", "net_rx_bps", "net_tx_bps"};
 	char nums[8][40];
@@ -394,8 +417,10 @@ void mh_h_host_report(mh_ctx *c)
 		goto out;
 	}
 	v[9] = texts[0];
-	if (!exec_ok(c, mh_qt(db, SQL_HOST_REPORT_METRICS, 10, v, nullptr, t)))
+	if (!exec_ok(c, mh_qt(db, SQL_HOST_REPORT_METRICS, 10, v, nullptr, t))) {
+		disques_non_ranges(c, db, volumes);
 		goto out;
+	}
 	static const unsigned tj[1] = {MH_OID_JSONB};
 	const json_t *inv = at(b, "inventory");
 	if (json_is_object(inv)) {

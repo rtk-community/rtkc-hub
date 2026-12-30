@@ -25,6 +25,30 @@ export FRONTAL_RUN_DIR="$RUN"
 export NGINX_LOAD_STREAM="${NGINX_LOAD_STREAM:-}"
 export LISTEN_HTTPS="${LISTEN_HTTPS:-443}"
 export LISTEN_HTTP="${LISTEN_HTTP:-80}"
+# Un flux TLS passe par l'aiguillage puis par le serveur interne.
+# Le plafond est commun aux processus. Les places nginx sont comptées par processus.
+entier() {
+  case "$2" in
+    ''|0*|*[!0-9]*|??????*) echo "frontal : $1 doit être un entier de $3 à $4" >&2; exit 2 ;;
+  esac
+  if [ "$2" -lt "$3" ] || [ "$2" -gt "$4" ]; then
+    echo "frontal : $1 doit être un entier de $3 à $4" >&2
+    exit 2
+  fi
+}
+export HUB_FRONTAL_CONNECTIONS="${HUB_FRONTAL_CONNECTIONS:-4096}"
+export HUB_FRONTAL_CPUS="${HUB_FRONTAL_CPUS:-1}"
+entier HUB_FRONTAL_CONNECTIONS "$HUB_FRONTAL_CONNECTIONS" 256 65472
+entier HUB_FRONTAL_CPUS "$HUB_FRONTAL_CPUS" 1 64
+export HUB_FRONTAL_WEB="${HUB_FRONTAL_WEB:-$((HUB_FRONTAL_CONNECTIONS / 16))}"
+entier HUB_FRONTAL_WEB "$HUB_FRONTAL_WEB" 1 "$((HUB_FRONTAL_CONNECTIONS / 12))"
+limite=$(ulimit -n)
+minimum=$((HUB_FRONTAL_CONNECTIONS + 64))
+if [ "$limite" != unlimited ] && [ "$limite" -lt "$minimum" ]; then
+  echo "frontal : limite de fichiers ouverts (nofile) de $limite, minimum $minimum par processus" >&2
+  exit 2
+fi
+export INNER_HTTP_PORT="${INNER_HTTP_PORT:-8081}"
 export INNER_API_PORT="${INNER_API_PORT:-8443}"
 export INNER_NTRIP_PORT="${INNER_NTRIP_PORT:-8444}"
 export ACME_ROOT="${ACME_ROOT:-/var/www/acme}"
@@ -51,7 +75,7 @@ render() {
     echo "frontal : certificat Let's Encrypt absent, certificat provisoire autosigné" >&2
   fi
   # Seules nos variables sont remplacées : les variables de nginx ($host…) restent.
-  envsubst '${NGINX_LOAD_STREAM} ${FRONTAL_RUN_DIR} ${PUBLIC_API_NAME} ${INNER_API_PORT} ${INNER_NTRIP_PORT} ${LISTEN_HTTPS} ${LISTEN_HTTP} ${CERT_FILE} ${KEY_FILE} ${CASTER_UPSTREAM} ${BACKOFFICE_UPSTREAM} ${ACME_ROOT}' \
+  envsubst '${HUB_FRONTAL_CONNECTIONS} ${HUB_FRONTAL_CPUS} ${HUB_FRONTAL_WEB} ${INNER_HTTP_PORT} ${NGINX_LOAD_STREAM} ${FRONTAL_RUN_DIR} ${PUBLIC_API_NAME} ${INNER_API_PORT} ${INNER_NTRIP_PORT} ${LISTEN_HTTPS} ${LISTEN_HTTP} ${CERT_FILE} ${KEY_FILE} ${CASTER_UPSTREAM} ${BACKOFFICE_UPSTREAM} ${ACME_ROOT}' \
     < "$TEMPLATE" > "$RUN/nginx.conf.new"
   # Contrôle explicite : appelée dans un « if », la fonction ne s'arrête pas sur « set -e », et
   # une configuration refusée aurait remplacé la bonne.

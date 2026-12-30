@@ -27,9 +27,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
+#include "alertes_directes.h"
 #include "comptes.h"
 #include "config.h"
 #include "db.h"
@@ -308,7 +310,7 @@ static void tables(void)
 	commande("CREATE TABLE alerts (id bigserial PRIMARY KEY, key text NOT NULL, level text NOT NULL,"
 		 " source text NOT NULL, mountpoint text, message text NOT NULL, data jsonb,"
 		 " opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, notified_at timestamptz,"
-		 " resolve_notified_at timestamptz, owner_notified_at timestamptz)");
+		 " resolve_notified_at timestamptz, owner_notified_at timestamptz, acked_at timestamptz, acked_by text)");
 	commande("CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
 	commande("CREATE TABLE alert_deliveries (id bigserial PRIMARY KEY, alert_id bigint NOT NULL,"
 		 " channel text NOT NULL, owner boolean NOT NULL DEFAULT false, resolution boolean NOT NULL DEFAULT false,"
@@ -453,6 +455,26 @@ static void relevee(void)
 	W.statut = 200;
 	(void)tour();
 	verifier(nombre(&W) == 1 && portent(&W, "à 95 %", nullptr) == 1, "le webhook qui revient reçoit l'état critique, une fois");
+}
+
+/* « Acquittée » vaut pour le niveau qu'on a vu : une hausse l'efface, par les deux chemins qui relèvent une alerte. */
+static void acquittee_puis_relevee(void)
+{
+	debut("alerte acquittée, puis relevée");
+	assert(mh_alert_raise(db, "x", "warning", "server", "disque plein à 80 %"));
+	assert(mh_alert_raise(db, "y", "info", "server", "mémoire"));
+	assert(mh_alert_raise(db, "z", "critical", "server", "caster"));
+	commande("UPDATE alerts SET acked_at = now(), acked_by = 'veilleur'");
+	(void)mh_alert_raise(db, "x", "critical", "server", "disque plein à 95 %");
+	assert(mh_alert_escalate(db, "y", "warning", "mémoire pleine"));
+	verifier(compte("alerts WHERE key IN ('x', 'y') AND acked_at IS NULL AND acked_by IS NULL") == 2,
+		 "plus grave que ce qui a été vu : à acquitter de nouveau");
+	commande("UPDATE alerts SET acked_at = now(), acked_by = 'veilleur'");
+	(void)mh_alert_raise(db, "x", "critical", "server", "disque plein à 96 %");
+	(void)mh_alert_raise(db, "z", "warning", "server", "caster");
+	(void)mh_alert_escalate(db, "y", "warning", "mémoire pleine");
+	verifier(compte("alerts WHERE acked_at IS NOT NULL AND acked_by = 'veilleur'") == 3,
+		 "au même niveau, ou plus bas : l'acquittement reste");
 }
 
 /* Niveau baissé sur place, comme alerte_tenir (DNS dynamique) : l'alerte n'est pas neuve pour autant. */
@@ -663,9 +685,181 @@ static void boucle(const char *url)
 	mh_db_pool_close(p.pool);
 }
 
-int main(void)
+/* ------------------------------------------------------------------ alertes que la base refuse */
+
+enum { BEAUCOUP = 300, GROUPE_MS = 1000 };
+
+/* « place » : la base n'inscrit plus de nouvelle alerte ; ce qui y est déjà reste lisible et modifiable. */
+static void place(bool il_y_en_a)
+{
+	if (il_y_en_a)
+		commande("DROP TRIGGER IF EXISTS plein ON alerts");
+	else
+		commande("CREATE TRIGGER plein AFTER INSERT ON alerts FOR EACH ROW EXECUTE FUNCTION plein()");
+}
+
+/* Un tour d'un programme : les alertes de la machine, et `n` bases. */
+static void tour_programme(mh_db *b, int n)
+{
+	(void)mh_alert_raise(b, "host:reserve:8:1", "critical", "serveur", "disque presque plein");
+	(void)mh_alert_raise(b, "host:disk_missing:archive", "critical", "serveur", "le disque des enregistrements manque");
+	for (int i = 1; i <= n; i++) {
+		char cle[32], mp[16], m[64];
+		snprintf(cle, sizeof cle, "stale:EA%03d", i);
+		snprintf(mp, sizeof mp, "EA%03d", i);
+		snprintf(m, sizeof m, "base %03d muette", i);
+		(void)mh_alert_raise_mp(b, cle, "warning", "base", mp, m);
+	}
+}
+
+/* Un autre programme du hub : trois tours sur la même base de données. */
+static int autre_programme(const char *url, const char *webhook, int n, bool fin)
+{
+	mh_log_off();
+	mh_config c = {.database_url = strdup(url), .webhook_url = strdup(webhook)};
+	mh_db *b = mh_db_connect_single(url);
+	assert(b);
+	PQclear(mh_q(b, "SET search_path = essai", 0, nullptr, nullptr));
+	mh_alertes_directes_regler(&c);
+	mh_alertes_directes_delai(GROUPE_MS);
+	for (int k = 0; k < 3 && !fin; k++)
+		tour_programme(b, n);
+	if (fin) {
+		(void)mh_alert_resolve(b, "host:reserve:8:1");
+		(void)mh_alert_resolve(b, "host:disk_missing:archive");
+	}
+	for (int i = 1; i <= n && fin; i++) {
+		char cle[32];
+		snprintf(cle, sizeof cle, "stale:EA%03d", i);
+		(void)mh_alert_resolve(b, cle);
+	}
+	mh_alertes_directes_attendre();
+	mh_db_close_single(b);
+	free(c.database_url);
+	free(c.webhook_url);
+	return 0;
+}
+
+static void trois_programmes(const char *url, int n, bool fin)
+{
+	pid_t p[3];
+	char nb[16];
+	snprintf(nb, sizeof nb, "%d", n);
+	for (int i = 0; i < 3; i++)
+		if ((p[i] = fork()) == 0) {
+			execl("/proc/self/exe", "test", "--programme", url, cfg.webhook_url, nb, fin ? "fin" : "leve", (char *)nullptr);
+			_exit(127);
+		}
+	for (int i = 0; i < 3; i++) {
+		int st = -1;
+		assert(waitpid(p[i], &st, 0) == p[i]);
+		verifier(st == 0, "programme fini sans erreur");
+	}
+}
+
+static void refusees_par_la_base(const char *url)
+{
+	char *telegram_jeton = cfg.telegram_token;
+	cfg.telegram_token = nullptr;
+	cfg.database_url = strdup(url);
+	commande("CREATE FUNCTION plein() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'could not extend file'"
+		 " USING ERRCODE = '53100'; END $$");
+	mh_alertes_directes_regler(&cfg);
+	mh_alertes_directes_delai(GROUPE_MS);
+
+	debut("alertes que la base refuse : trois programmes, trois tours chacun");
+	place(false);
+	trois_programmes(url, 3, false);
+	verifier(portent(&W, "disque presque plein", nullptr) == 1, "réserve du disque : une seule alerte pour neuf tours");
+	verifier(portent(&W, "enregistrements manque", nullptr) == 1, "disque absent : une seule");
+	verifier(portent(&W, "base 001 ", nullptr) == 1 && portent(&W, "base 002 ", nullptr) == 1 &&
+			 portent(&W, "base 003 ", nullptr) == 1,
+		 "chaque base : une seule");
+	verifier(nombre(&W) == 5 && compte("alerts") == 0, "cinq clés, cinq messages, rien en base");
+
+	place(true);
+	tour_programme(db, 2);
+	(void)tour();
+	(void)tour();
+	verifier(compte("alerts WHERE notified_at IS NOT NULL") == 4, "la base accepte de nouveau : inscrites, notées envoyées");
+	verifier(nombre(&W) == 5, "aucun second envoi");
+	verifier(mh_alert_resolve(db, "host:reserve:8:1") && !mh_alert_resolve(db, "stale:EA003"), "une fin en base, une jamais inscrite");
+	(void)mh_alert_resolve(db, "stale:EA003");
+	mh_alertes_directes_attendre();
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 7 && portent(&W, "résolu — disque presque plein", nullptr) == 1 &&
+			 portent(&W, "résolu — base 003 muette", nullptr) == 1,
+		 "chacune des deux fins part une fois");
+	tour_programme(db, 0);
+	(void)tour();
+	verifier(nombre(&W) == 8 && portent(&W, "disque presque plein", nullptr) == 3, "nouvel épisode : une nouvelle alerte");
+
+	/* Ouverte en base et envoyée, puis dite plus grave : le niveau monte une fois. */
+	debut("alerte relevée pendant que la base refuse");
+	place(false);
+	(void)mh_alert_raise(db, "hub:x", "warning", "serveur", "essai de niveau");
+	for (int k = 0; k < 3; k++)
+		(void)mh_alert_raise(db, "hub:x", "critical", "serveur", "essai de niveau");
+	mh_alertes_directes_attendre();
+	verifier(nombre(&W) == 2 && portent(&W, "\"critical\"", nullptr) == 1, "un message par niveau, pas plus");
+	(void)mh_alert_resolve(db, "hub:x");
+	mh_alertes_directes_attendre();
+	place(true);
+
+	debut("envoi raté, la base accepte ensuite");
+	place(false);
+	W.statut = 500;
+	(void)mh_alert_raise(db, "hub:y", "critical", "serveur", "webhook en panne");
+	mh_alertes_directes_attendre();
+	W.statut = 200;
+	place(true);
+	(void)mh_alert_raise(db, "hub:y", "critical", "serveur", "webhook en panne");
+	(void)tour();
+	(void)tour();
+	verifier(portent(&W, "webhook en panne", nullptr) == 1, "l'alerte que personne n'avait reçue part, une fois");
+
+	debut("300 bases en même temps, trois programmes, trois tours chacun");
+	char autre[512];
+	snprintf(autre, sizeof autre, "%s%sapplication_name=beaucoup", url, strchr(url, '?') ? "&" : "?");
+	place(false);
+	trois_programmes(autre, BEAUCOUP, false);
+	printf("       (%d messages pour %d alertes refusées neuf fois)\n", nombre(&W), BEAUCOUP + 2);
+	verifier(nombre(&W) == 8 && portent(&W, "autres alertes", nullptr) == 1 && portent(&W, "disque presque plein", nullptr) == 1 &&
+			 portent(&W, "enregistrements manque", nullptr) == 1 && portent(&W, "muette", nullptr) == 5,
+		 "les 2 de la machine, 5 bases, et un seul message pour toutes les autres");
+	place(true);
+	trois_programmes(autre, BEAUCOUP, false);
+	(void)tour();
+	(void)tour();
+	verifier(compte("alerts") == BEAUCOUP + 2 && compte("alerts WHERE notified_at IS NULL") == 0 &&
+			 nombre(&W) == 8 + portent(&W, "inscrit de nouveau", nullptr),
+		 "la base accepte de nouveau : toutes inscrites, aucune alerte envoyée de plus");
+	sleep(4 * GROUPE_MS / 1000);
+	trois_programmes(autre, BEAUCOUP, true);
+	(void)tour();
+	(void)tour();
+	(void)tour();
+	verifier(compte("alerts WHERE resolved_at IS NULL OR resolve_notified_at IS NULL") == 0, "toutes résolues");
+	verifier(nombre(&W) == 16 && portent(&W, "inscrit de nouveau", nullptr) == 1 && portent(&W, "résolu — base", nullptr) == 5 &&
+			 portent(&W, "résolu — disque presque plein", nullptr) == 1,
+		 "une fin par alerte détaillée, une pour le message groupé : 16 messages en tout");
+
+	(void)unlink(mh_alertes_directes_registre(url));
+	(void)unlink(mh_alertes_directes_registre(autre));
+	commande("DROP FUNCTION plein CASCADE");
+	mh_alertes_refus = nullptr;
+	free(cfg.database_url);
+	cfg.database_url = nullptr;
+	cfg.telegram_token = telegram_jeton;
+}
+
+int main(int argc, char **argv)
 {
 	signal(SIGPIPE, SIG_IGN);
+	setenv("ALERT_WEBHOOK_PRIVE", "1", 1);
+	if (argc == 6 && !strcmp(argv[1], "--programme"))
+		return autre_programme(argv[2], argv[3], atoi(argv[4]), !strcmp(argv[5], "fin"));
 	mh_log_off();
 	char pem[] = "/tmp/essai-canaux-XXXXXX";
 	SSL_CTX *c = certificat(pem);
@@ -688,12 +882,14 @@ int main(void)
 	muet();
 	longue_panne();
 	relevee();
+	acquittee_puis_relevee();
 	baissee();
 	resolue();
 	refusee();
 	base_coupee();
 	proprietaires();
 	boucle(url);
+	refusees_par_la_base(url ? url : "");
 
 	mh_deliv_reset();
 	mh_db_close_single(db);

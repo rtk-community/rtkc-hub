@@ -1,0 +1,12 @@
+h 10 700000
+b 2 1010 0 ESSAI001
+b 2 995 0 ESSAI002
+b 2 90000 0 ESSAI003
+a caster:down||critical|1000|-2|0|null
+a base:silent:ESSAI001|ESSAI001|critical|950|-2|0|null
+a base:silent:ESSAI002|ESSAI002|critical|940|-2|1|null
+a base:silent:ESSAI003|ESSAI003|critical|89900|-2|1|null
+a fleet:hub.silent||critical|930|-2|0|{"mountpoints":["ESSAI001","ESSAI002"],"sources":["hub"],"count":2,"total":10}
+a ssr:publish||warning|900|-2|0|null
+a host:container:caster||critical|990|-2|0|null
+a qc:score:ESSAI001|ESSAI001|warning|300|-2|0|null

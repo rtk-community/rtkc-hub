@@ -10,8 +10,11 @@ int main(void)
 	    mh_hote_muette(true, true, 0, 0) != 0 ||
 	    mh_hote_muette(true, true, 800000, -1) != 0 ||
 	    mh_hote_muette(false, true, 800000, 900) != 0 ||
-	    mh_hote_muette(true, false, 800000, 900) != 0)
+	    mh_hote_muette(true, false, 800000, 900) != 2 ||
+	    mh_hote_muette(true, false, 599999, 900) != -1 ||
+	    mh_hote_muette(true, false, 800000, 5) != 0 ||
+	    mh_hote_muette(false, false, 800000, 900) != 0)
 		return 1;
-	puts("Agent de la machine : 8 décisions vérifiées");
+	puts("Agent de la machine : 11 décisions vérifiées");
 	return 0;
 }

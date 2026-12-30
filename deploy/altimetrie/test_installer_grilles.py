@@ -34,6 +34,8 @@ ICI = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('installer', ICI / 'installer-grilles.py')
 inst = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inst)
+# Le résultat ne dépend pas de la place qui reste sur la machine (réserve : deploy/test_reserve_disque.py).
+inst.reserve_disque.reserve = lambda total: 0
 
 ECHECS = []
 FICHIERS = {}  # chemin → (corps, ETag ou None)

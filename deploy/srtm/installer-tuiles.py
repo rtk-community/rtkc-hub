@@ -41,6 +41,10 @@ import tempfile
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.dont_write_bytecode = True
+import reserve_disque  # noqa: E402
+
 SOURCE = 'https://elevation-tiles-prod.s3.amazonaws.com/skadi'
 TAILLES = {2 * 3601 * 3601: 'SRTM1', 2 * 1201 * 1201: 'SRTM3'}
 MORCEAU = 8 * 1024 * 1024
@@ -118,6 +122,7 @@ def verifier(donnees, etag):
 
 
 def ecrire(dossier, nom, brut):
+    reserve_disque.exiger(dossier, len(brut))
     fd, tmp = tempfile.mkstemp(prefix=f'.{nom}.', suffix='.tmp', dir=dossier)
     try:
         with os.fdopen(fd, 'wb') as f:

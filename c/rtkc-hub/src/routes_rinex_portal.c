@@ -15,6 +15,7 @@
 #include <time.h>
 
 #include "archive.h"
+#include "archive_reglage.h"
 #include "chrono.h"
 #include "comptes.h"
 #include "gnss_engine/ge_crinex.h"
@@ -109,6 +110,18 @@ static void cache_put(built_t *b)
 	built_unref(drop);
 }
 
+void mh_rinex_portail_oublier(void)
+{
+	built_t *drop[CACHE_LEN + 1];
+	pthread_mutex_lock(&cache_mu);
+	size_t n = ncache;
+	memcpy(drop, cache, n * sizeof *drop);
+	ncache = 0;
+	pthread_mutex_unlock(&cache_mu);
+	for (size_t i = 0; i < n; i++)
+		built_unref(drop[i]);
+}
+
 /* marker9 : marqueur IGS à 9 caractères tiré du point de montage. */
 static void marker9(const char *mp, char out[10])
 {
@@ -196,6 +209,7 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
+	bool lecture = false;
 	mh_user u;
 	mh_qfield q[6] = {{.name = "from_utc", .type = MH_Q_STR},  {.name = "to_utc", .type = MH_Q_STR},
 			  {.name = "interval_s", .type = MH_Q_F64}, {.name = "systems", .type = MH_Q_STR},
@@ -325,6 +339,12 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 			goto out;
 		}
 	}
+	char arret[200];
+	if (mh_archive_lecture(db, mp, arret, sizeof arret) != 0) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr, arret, 0);
+		goto out;
+	}
+	lecture = true;
 	mh_buf key;
 	mh_buf_init(&key, 0);
 	mh_buf_put(&key, mp, mpl);
@@ -346,6 +366,11 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 					     err, sizeof err) != 0) {
 			free(mpz);
 			mh_buf_free(&key);
+			mh_arch_reglage r;
+			if (mh_archive_reglage(db, c->app->cfg.archive_days, &r) == 0 && r.reglage && r.jours <= 0) {
+				size_t l = strlen(err);
+				snprintf(err + l, sizeof err - l, " (enregistrement des mesures arrêté sur ce hub)");
+			}
 			bad_request(c, err);
 			goto out;
 		}
@@ -434,6 +459,8 @@ out:
 	for (size_t i = 0; i < nsys; i++)
 		free(systems[i]);
 	mh_qfields_free(q, 6);
+	if (lecture)
+		mh_archive_lecture_fin();
 	mh_user_free(&u);
 	mh_db_release(c->app->db, db);
 }

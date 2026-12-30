@@ -1,0 +1,14 @@
+h 9 90000
+b 2 5 0 A
+b 5 5 0 B
+b 1 -1 0 C
+a qc:latency:A|A|warning|900|-2|1|null
+a qc:score:A|A|critical|800|-2|0|null
+a qc:duplicate:A|A|warning|800|-2|0|{"other":"B"}
+a qc:duplicate:B|B|warning|700|-2|0|{"other":"A"}
+a receiver:update:A|A|warning|300|-2|0|null
+a receiver:update-stalled:A|A|warning|200|-2|0|null
+a base:register:C|C|warning|300|-2|0|null
+a pairing-auto:B|B|warning|300|-2|0|null
+a base:state:A|A|info|300|300|0|null
+a @200:|B||-5|99999999999999999999|1|{

@@ -53,6 +53,8 @@ import compare_ginan as cg  # noqa: E402
 from compare_gnss import gz_fixe  # noqa: E402
 from compare_gnss_sim import entrees_du_releve  # noqa: E402
 from rust_fige import Gel, ProgFige, cle_cas, forme, sans_racine  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'c_port' / 'tools'))
+import corpus_igs_norme as igs  # noqa: E402
 
 PORT = 18573
 ELAPSED = re.compile(rb'"elapsed_s":\s*[-0-9.eE+]+')
@@ -79,6 +81,7 @@ class Banc:
         self.gel = gel
         self.cas = 0
         self.ecarts = 0
+        self.transposes = 0
 
     def ecart(self, quoi, a, b):
         self.ecarts += 1
@@ -107,11 +110,17 @@ class Banc:
             # Dossier du passage remplacé des deux côtés (relevé du Rust figé, sans_racine).
             return sans_racine([p.returncode, norm(p.stdout), p.stderr, fichiers], self.racine)
         rust = lambda: un(0, [self.oracle])  # noqa: E731
-        if self.gel:
-            cle = cle_cas(self.cas, args, env, self.racine, list(sorties), prep.__name__ if prep else None)
-            res = [self.gel.rust(cle, rust), forme(un(1, self.vg + [self.c]))]
-        else:
-            res = [rust(), un(1, self.vg + [self.c])]
+        cle = cle_cas(self.cas, args, env, self.racine, list(sorties), prep.__name__ if prep else None) if self.gel else None
+        r = self.gel.rust(cle, rust) if self.gel else rust()
+        # Le C lit les corrections IGS SSR dans la disposition de la norme (c_port/tools/corpus_igs_norme.py).
+        rtcm = {Path(a): Path(a).read_bytes() for a in args if a.endswith('.rtcm') and Path(a).is_file()}
+        for f, b in rtcm.items():
+            f.write_bytes(igs.trames(b))
+            self.transposes += f.read_bytes() != b
+        c = un(1, self.vg + [self.c])
+        for f, b in rtcm.items():
+            f.write_bytes(b)
+        res = [r, forme(c) if self.gel else c]
         (ro, so, eo, fo), (rc, sc, ec, fc) = res
         quoi = ' '.join(args)[:300]
         if ro != rc:
@@ -227,6 +236,8 @@ def jeux(banc, sim, rnd, n_jeux):
             # nom du logiciel dans les en-têtes RINEX et SP3 du simulateur.
             # La clé couvre tous les octets des entrées. Les sorties restent intactes.
             entrees_du_releve([j])
+            # Et jusqu'au bit de l'en-tête des orbites IGS SSR que le Rust place autrement (lancer le remet pour le C).
+            (j / 'sim.rtcm').write_bytes(igs.trames((j / 'sim.rtcm').read_bytes(), retour=True))
         atx = antex(banc.racine / f'atx{k}', rnd)
         fblq = blq(banc.racine, rnd)
         for a in variantes_post(rnd, j, fblq)[:10]:
@@ -727,7 +738,7 @@ def main():
         defauts = gel.fin() if gel else []
         for x in defauts:
             print('DÉFAUT ' + x)
-        print(f'TOTAL : {args.cas} calculs, {args.telechargements} téléchargements, {args.jeux} jeux '
+        print(f'TOTAL : {args.cas} calculs, {args.telechargements} téléchargements, {args.jeux} jeux, {banc.transposes} flux IGS SSR transposés '
               f'({banc.cas - args.telechargements} lancements de mh-ppp), {ecarts} écarts')
         sys.exit(1 if ecarts or defauts else 0)
     finally:
