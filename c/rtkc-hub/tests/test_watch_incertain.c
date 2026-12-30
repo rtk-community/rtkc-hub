@@ -130,6 +130,33 @@ int main(void)
 	char t[512];
 	double conf;
 
+	/* Un redémarrage du Hub ou de la Station peut aussi rompre la liaison. */
+	mh_buf message;
+	mh_buf_init(&message, 0);
+	mh_evidence lien = regulier();
+	lien.reconnects_1h = 3;
+	CHECK(mh_diagnose_publie(&lien, &CFG, 600.0, false, &conf, &message) == MH_V_OK);
+	mh_buf_reset(&message);
+	lien.reconnects_1h = 4;
+	CHECK(mh_diagnose_publie(&lien, &CFG, 600.0, false, &conf, &message) == MH_V_NETWORK && conf == 0.65);
+	mh_buf_putc(&message, 0);
+	CHECK(!mh_buf_failed(&message) && !strcmp(message.data, "liaison instable, cause à vérifier — 4 connexions en une heure"));
+	mh_buf_reset(&message);
+	lien.reconnects_1h = 0;
+	lien.latency_ms = f(2501.0);
+	CHECK(mh_diagnose_publie(&lien, &CFG, 600.0, true, &conf, &message) == MH_V_NETWORK && conf == 0.65);
+	mh_buf_putc(&message, 0);
+	CHECK(!mh_buf_failed(&message) && !strcmp(message.data, "liaison instable, cause à vérifier — latence 2501 ms (habituellement 75 ms)"));
+
+	mh_buf_reset(&message);
+	lien.silent_s = f(720.0);
+	lien.reconnects_1h = 3;
+	CHECK(mh_diagnose_publie(&lien, &CFG, 600.0, true, &conf, &message) == MH_V_SILENT && conf == 0.8);
+	mh_buf_putc(&message, 0);
+	CHECK(!mh_buf_failed(&message) && !strcmp(message.data,
+	      "station hors ligne depuis 12 min : connexions répétées avant le silence, cause à vérifier"));
+	mh_buf_free(&message);
+
 	/* 1. Réglage éteint : mh_diagnose, octet pour octet. Allumé : tout ce qui n'est pas « ok »
 	 *    reste identique, et un « ok » ne devient jamais autre chose que « ok » ou « uncertain ». */
 	size_t changes = 0, ok_gardes = 0;

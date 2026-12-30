@@ -97,6 +97,11 @@ NODISCARD mh_watch_incertitude mh_watch_incertitude_de(const mh_evidence *e, con
 mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
 			 double *confidence, mh_buf *summary);
 
+/* Résumé destiné au suivi et aux alertes. Le diagnostic historique ci-dessus garde ses textes
+ * pour les comparaisons. Les mêmes mesures et seuils alimentent les deux formulations. */
+mh_verdict mh_diagnose_publie(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
+			 double *confidence, mh_buf *summary);
+
 /* Alertes de la surveillance quand le verdict est « ne peut pas juger » : vrai si l'alerte ouverte du
  * genre `alerte` doit rester telle quelle (ni fermée, ni rouverte, ni réécrite). C'est le cas de
  * « antenne déplacée » seulement : le hub ne sait plus dire si l'antenne est revenue, il ne ferme

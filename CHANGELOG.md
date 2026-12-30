@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Surveillance. Le Hub signale une liaison instable avec les mesures observées. Les connexions répétées ne permettent pas à elles seules de désigner Internet comme cause.
 - Installation. Les bibliothèques des cartes et des graphiques sont téléchargées pendant la construction, à la version prévue et vérifiées ; la machine qui construit le hub doit joindre registry.npmjs.org. Si elle n’y arrive pas, la mise à jour s’arrête et le hub en service reste en place.
 
 - Installation. Sur Ubuntu 24.04, le Hub utilise le dépôt Docker d’Ubuntu et installe Compose v2 même quand il se replie sur les paquets de la distribution.
