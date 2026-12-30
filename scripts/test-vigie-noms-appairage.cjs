@@ -21,7 +21,12 @@ essai(async ({page, bloc, api, ouvrir}) => {
   assert.deepEqual(await boutons.evaluateAll(l => l.map(b => b.disabled)),[true,true,false]);
   assert.match(await bloc.locator('main').innerText(),/archivée/);
   assert.match(await bloc.locator('main').innerText(),/quarantaine/);
+  // Décisions : dans leur onglet.
+  const onglet = k => bloc.locator('main nav a[href="#' + k + '"]').click();
   const annuler = bloc.getByRole('button',{name:'Annuler la validation'});
+  assert.equal(await annuler.count(),0);
+  await onglet('decisions');
+  await annuler.waitFor();
   assert.equal(await annuler.count(),1);
   assert.match(await annuler.locator('xpath=ancestor::tr').innerText(),/Automatique/);
   console.log('États des bases et décisions automatiques vérifiés');
@@ -58,7 +63,11 @@ essai(async ({page, bloc, api, ouvrir}) => {
   const textePage = await bloc.locator('main').innerText();
   for (const mot of ['hub.local:8443','Adresse locale','Position non contrôlée','Accord déjà donné',
                     'PPP','Voisines','plus de 5 km','Suspendre']) assert.ok(textePage.includes(mot),mot);
+  await onglet('decisions');
+  await annuler.waitFor();
   assert.equal(await annuler.count(),1);
+  await onglet('demandes');
+  await service.first().waitFor();
   assert.equal(await bloc.getByText('Pas encore dans NEAR : position à contrôler.').count(),1);
   assert.equal(await bloc.getByRole('link',{name:'Contrôler',exact:true}).getAttribute('href'),'base.html?mp=CONTROLER');
   // Administrateur sans double authentification, même exigée : ni bandeau ni lien, et les gestes

@@ -50,6 +50,8 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
   const liste = bloc.locator('#pa-liees');
   const ligne = liste.locator('li').filter({hasText:nord.name});
   const actionFiche = bloc.locator('[data-base-delier]');
+  // « Stations reliées » a son onglet ; page vide d'abord, pour recharger même si seule l'adresse #… change.
+  const ouvrirListe = async () => { await page.goto('about:blank'); await ouvrir('appairages.html#liees'); };
   await ouvrir('appairages.html');
   for (const [lang, width, role] of [['fr',390,'admin'],['en',1440,'operator']]) {
     const fr = lang === 'fr';
@@ -57,7 +59,7 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
     await page.evaluate(l => localStorage.setItem('rtkc.lang',l),lang);
     api['/api/v1/me'].role = role;
     stations = [nord,sud]; statut = 200;
-    await ouvrir('appairages.html');
+    await ouvrirListe();
     await ligne.waitFor();
     assert.equal(await liste.locator('li').count(),2);
     assert.equal(await liste.getByRole('button').count(),2);
@@ -90,7 +92,7 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
     assert.match(await avis.getAttribute('style'), /var\(--warn\)/);
     await actionFiche.waitFor({state:'detached'});
     stations = [nord];
-    await ouvrir('appairages.html');
+    await ouvrirListe();
     await valider(false,lang);
     const attente = liste.locator('.msg').filter({hasText:avertissement});
     await attente.waitFor();
@@ -161,7 +163,7 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
       {id:'autre', name:'Homonyme', proposed:['NORD2'], pipelines:['r1'], wait:true, state:'pending',
         existing_base:'archived',existing_bases:[{...archive,linked:false}], suggested_mountpoints:['NORD2-3']}
     ];
-    await ouvrir('appairages.html');
+    await ouvrirListe();
     await liste.locator('li').first().waitFor();
     const nouvelle = fr ? 'Accepter' : 'Accept';
     const ancienTexte = fr ? 'Station reliée avec l’ancien parcours' : 'Station linked using the previous method';
@@ -170,6 +172,8 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
       'No paired Station. This base publishes with a password.';
     exiger((await liste.innerText()).includes(ancienTexte), lang+' ancien parcours dans la liste');
     exiger((await liste.innerText()).includes(coupe), lang+' publication seule dans la liste');
+    await bloc.locator('main nav a[href="#demandes"]').click();
+    await bloc.locator('.demande-station').first().waitFor();
     for (const nom of ['Ancienne','Multiple']) {
       const carte = bloc.locator('.demande-station').filter({hasText:nom});
       exiger(await carte.getByRole('button',{name:nouvelle,exact:true}).isDisabled(),nom+' accord bloqué');
@@ -238,6 +242,9 @@ essai(async ({page, bloc, api, ouvrir, lectures}) => {
   stations = [nord]; api['/api/v1/me'].role = 'owner';
   lectures.length = 0;
   await ouvrir('appairages.html');
+  await bloc.locator('main nav').waitFor();
+  assert.equal(await liste.count(),0);
+  await ouvrirListe();
   await bloc.locator('main nav').waitFor();
   assert.equal(await liste.count(),0);
   await ouvrir('base.html#NORD2/acces');
