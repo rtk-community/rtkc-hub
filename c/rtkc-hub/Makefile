@@ -1913,6 +1913,7 @@ sauvegarde-check: $(B)/test-sauvegarde-san $(B)/test-sauvegarde-sql-san
 	$(PYTHON) -I tools/test_sauvegarde_sql.py $(B)/test-sauvegarde-sql-san
 	$(PYTHON) -I tools/test_agent_sauvegarde.py
 	$(PYTHON) -I ../../deploy/host/test_unites.py
+	$(PYTHON) -I ../../deploy/frontal/test_pages_publiques.py
 .PHONY: essai-sauvegarde-vigie
 essai-sauvegarde-vigie: $(B)/mh-backoffice-san $(B)/mh-hubctl-san $(B)/mh-sauvegarde $(B)/mh-sauvegarde-sql
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_sauvegarde_vigie.py --c $(B)/mh-backoffice-san

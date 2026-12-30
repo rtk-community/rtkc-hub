@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Pages publiques. Les pages État du service, Couverture (et son GeoJSON), Récepteurs compatibles et Bilan, une fois publiées par l’administrateur, sont désormais servies par le frontal public.
+
 - Installation. Sur Ubuntu 24.04, le Hub utilise le dépôt Docker d’Ubuntu et installe Compose v2 même quand il se replie sur les paquets de la distribution.
 
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
