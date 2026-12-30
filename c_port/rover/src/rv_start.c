@@ -86,15 +86,21 @@ struct rv_rover {
 };
 typedef struct rv_rover rover_t;
 
-static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
+/* Ce que le démarrage a pris et pas encore confié à une tâche : rendu si une étape échoue. */
+typedef struct {
+    rv_endpoint nep, sep; /* corrections, source */
+    int *fds;             /* sorties NMEA, -1 : aucune */
+    int api_fd;
+} prises_t;
+
+static bool start_steps(rover_t *r, const rv_config *c, const char *base, ge_ds *err, prises_t *pr)
 {
     if (!rv_config_validate(c, err)) return false;
-    rv_endpoint nep = {0}, sep = {0};
-    if (c->has_ntrip && !endpoint_of(&nep, c->ntrip.host, c->ntrip.host_n, c->ntrip.port, c->ntrip.tls, &c->ntrip.user,
+    if (c->has_ntrip && !endpoint_of(&pr->nep, c->ntrip.host, c->ntrip.host_n, c->ntrip.port, c->ntrip.tls, &c->ntrip.user,
                                      &c->ntrip.password_file, &c->ntrip.password_env, base, false, err))
         return false;
     if (c->has_ntrip_server &&
-        !endpoint_of(&sep, c->ntrip_server.host, c->ntrip_server.host_n, c->ntrip_server.port, c->ntrip_server.tls,
+        !endpoint_of(&pr->sep, c->ntrip_server.host, c->ntrip_server.host_n, c->ntrip_server.port, c->ntrip_server.tls,
                      &c->ntrip_server.user, &c->ntrip_server.password_file, &c->ntrip_server.password_env, base, true, err))
         return false;
     ge_ds cl = {0}, nl = {0};
@@ -114,11 +120,11 @@ static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
     free(corr_mount);
     rv_shared *s = &r->s;
     /* Écoutes et sockets, dans l'ordre de la configuration. */
-    int *fds = rv_xmalloc((c->n_nmea + 1) * sizeof *fds);
+    int *fds = pr->fds = rv_xmalloc((c->n_nmea + 1) * sizeof *fds);
+    for (size_t i = 0; i < c->n_nmea; i++) fds[i] = -1;
     for (size_t i = 0; i < c->n_nmea; i++) {
         const rv_nmea_out *o = &c->nmea[i];
         ge_ds e = {0}, bound = {0};
-        fds[i] = -1;
         if (o->kind == RV_OUT_TCP_SERVER || o->kind == RV_OUT_GPSD) {
             fds[i] = rv_listen_tcp(o->listen, o->listen_n, &e, &bound);
             if (fds[i] < 0) {
@@ -191,11 +197,10 @@ static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
             fds[i] = fd;
         }
     }
-    int api_fd = -1;
     if (c->api.enabled) {
         ge_ds e = {0}, bound = {0};
-        api_fd = rv_listen_tcp(c->api.listen, c->api.listen_n, &e, &bound);
-        if (api_fd < 0) {
+        pr->api_fd = rv_listen_tcp(c->api.listen, c->api.listen_n, &e, &bound);
+        if (pr->api_fd < 0) {
             fail_ctx(err, "écoute de l'API locale sur ", c->api.listen, c->api.listen_n, &e);
             ge_ds_free(&e);
             return false;
@@ -240,7 +245,9 @@ static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
         }
     }
     free(fds);
-    if (api_fd >= 0) rv_api_start(s, api_fd, c->api.origins, c->api.origins_n, c->api.n_origins);
+    pr->fds = nullptr;
+    if (pr->api_fd >= 0) rv_api_start(s, pr->api_fd, c->api.origins, c->api.origins_n, c->api.n_origins);
+    pr->api_fd = -1;
     if (c->has_ntrip_server) {
         ge_ds l = {0};
         rv_ntrip_server_label(&l, &c->ntrip_server);
@@ -251,7 +258,8 @@ static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
         s->has_tap = true;
         s->tap_raw = c->ntrip_server.raw;
         char *m = rv_xstrndup(c->ntrip_server.mountpoint, c->ntrip_server.mountpoint_n);
-        rv_source_start(s, sep, m, c->ntrip_server.version);
+        rv_source_start(s, pr->sep, m, c->ntrip_server.version);
+        pr->sep = (rv_endpoint){0};
         free(m);
     }
     if (r->offered)
@@ -291,12 +299,27 @@ static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
     }
     if (c->has_ntrip) {
         char *m = rv_xstrndup(c->ntrip.mountpoint, c->ntrip.mountpoint_n);
-        rv_corrections_start(s, nep, m, c->ntrip.version, c->ntrip.send_gga, c->ntrip.gga_interval_s,
+        rv_corrections_start(s, pr->nep, m, c->ntrip.version, c->ntrip.send_gga, c->ntrip.gga_interval_s,
                              c->ntrip.wait_position_s, relay);
+        pr->nep = (rv_endpoint){0};
         free(m);
     }
     if (c->has_hub && c->hub.events) rv_hub_start(s, &c->hub, base);
     return true;
+}
+
+static bool start(rover_t *r, const rv_config *c, const char *base, ge_ds *err)
+{
+    prises_t pr = {.api_fd = -1};
+    if (start_steps(r, c, base, err, &pr)) return true;
+    rv_endpoint_free(&pr.nep);
+    rv_endpoint_free(&pr.sep);
+    if (pr.fds)
+        for (size_t i = 0; i < c->n_nmea; i++)
+            if (pr.fds[i] >= 0) close(pr.fds[i]);
+    free(pr.fds);
+    if (pr.api_fd >= 0) close(pr.api_fd);
+    return false;
 }
 
 static void on_sigint(evutil_socket_t fd, short what, void *arg)

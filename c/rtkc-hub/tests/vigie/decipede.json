@@ -5,7 +5,10 @@
  "api": {
   "/api/v1/me": {
    "username": "Camille",
-   "role": "admin"
+   "role": "admin",
+   "decipede": {
+    "creation": true
+   }
   },
   "/api/v1/branding/name": {
    "name": "RTKC Hub",

@@ -792,7 +792,7 @@ impl Converter {
 mod tests {
     use super::*;
 
-    /// Entrée trouvée par le fuzzing (`fuzz/regressions/sbf_converter/`) : bloc de navigation
+    /// Entrée trouvée par le fuzzing (`c_port/engine/fuzz/graines/sbf/`) : bloc de navigation
     /// brute Galileo de 16 octets ; `b[17]` était lu sans vérifier la longueur (panique).
     #[test]
     fn fuzz_bloc_de_navigation_tronque() {
@@ -850,7 +850,7 @@ mod tests {
     /// le sous-bloc vide était indexé (`t2[0]`, panique).
     #[test]
     fn fuzz_meas_epoch_len2_nul() {
-        // fuzz/regressions/sbf_converter/crash-0ed9510a…
+        // c_port/engine/fuzz/graines/sbf/meas-epoch-len2-nul
         let data: &[u8] = &[
             0xbb, 0xcf, 0xdf, 0x00, 0x00, 0x00, 0xcf, 0x00, 0xdf, 0xcf, 0x20, 0x00, 0x1e, 0x1e,
             0x1e, 0x1e, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x75, 0xcf,

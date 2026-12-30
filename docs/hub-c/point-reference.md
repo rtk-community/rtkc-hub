@@ -72,16 +72,54 @@ Une hauteur de 0 est une déclaration valable : antenne posée sur le repère.
 - **RINEX.** Coordonnées ramenées à l'ARP ; sans hauteur sûre, aucune coordonnée (zéros dans
   l'en-tête, `null` dans le reçu) et la raison dans `reference.note`. `reference.point` dit le vrai
   point : `ARP`, `apc_l1` ou `marker`.
+- **Bases Decipede.** Voir la partie suivante.
 - **PPK.** Base à l'ARP ; sans hauteur sûre, le calcul est refusé (`failed`, avec la raison).
 - **Position lue dans le flux.** `reset_reference`, la première 1005 d'une base sans référence, et celle
   qui suit un changement de référence déclaré par la Station donnent une position d'antenne : un point `marker` resté de l'ancienne référence est effacé, sauf si
   `ref_point` est donné dans la même demande.
 
+## Bases Decipede
+
+Une base Decipede reçoit sa position dans sa configuration (`GET /decipede/{jeton}/config.json`, contrat 16) et la
+diffuse elle-même. Le hub ne lui donne `base_mode` = `fixed` que si la référence est **contrôlée** et ramenée à
+l'antenne par la règle ci-dessus ; sinon `time` : la base fait son propre relevé (300 s), qu'elle
+refait quand son récepteur redémarre.
+
+| `bases.ref_source` | Écrite par | Base Decipede |
+|---|---|---|
+| `manual` | un opérateur (`PATCH /bases/{mp}`, `ref_x`, `ref_y`, `ref_z`) | fixe |
+| `declared` | un opérateur, à la création de la base (`POST /bases`) | fixe |
+| `ppp` | un opérateur qui adopte la moyenne PPP | fixe |
+| `levé absolu <numéro>` | un opérateur qui adopte un levé absolu | fixe |
+| `réseau` | un opérateur qui aligne la base sur le réseau | fixe |
+| `auto-PPP`, `auto-RTK`, `auto-réseau` | la correction automatique de la surveillance, si l'administrateur l'a allumée (au moins 20 ou 30 solutions) | fixe |
+| `rtcm1005` | le hub : première 1005 ou 1006 reçue, 1005 qui suit un changement déclaré par la Station, mise en service d'une base en attente ; un opérateur : `reset_reference` | relevé |
+| vide ou autre valeur | rien dans le hub actuel | relevé |
+
+`rtcm1005` reste en relevé même quand un opérateur l'a demandée : c'est la position que la base a trouvée seule, et
+rien ne la distingue en base de la première reçue. La liste est fermée (`src/decipede_position.c`) : une nouvelle
+origine laisse la base en relevé tant qu'elle n'y est pas ajoutée, et l'essai échoue si le code en écrit une inconnue.
+
+La fiche et la liste des bases (`GET /bases/{mp}`, `GET /bases`) portent `decipede_position` pour une base Decipede :
+`mode` (`fixed` ou `time`) et `reason` (`null`, `no_reference`, `not_checked` ou `antenna_height`). C'est ce que le hub
+donnera à la prochaine demande ; `decipede_served` dit ce qu'il a donné à la dernière. La page **Bases › Decipede**
+en tire « position provisoire » et la raison.
+
+Effets d'un changement de mode, d'après la documentation du firmware Decipede 1.9.0 (non essayé sur une vraie base) :
+
+- La base relit sa configuration à son rythme (`ota_interval_h`, 6 h d'origine) et au démarrage. L'ETag ne change
+  que si le contenu change : une base dont rien n'a changé ne recommence pas son relevé.
+- `fixed` vers `time` : plus de 1005 ni 1006 pendant le relevé, observations toujours émises, puis une nouvelle
+  position, à quelques mètres de l'ancienne. **Les rovers sautent d'autant.** Chaque relevé donne une autre position.
+- `time` vers `fixed` : la 1005 passe d'un coup à la position contrôlée, observations sans coupure. Les rovers
+  sautent une fois, de l'erreur du relevé.
+- Le hub relaie le flux tel quel et ne prévient pas les rovers. Sa référence `rtcm1005` reste celle du premier relevé.
+
 ## Écart voulu avec le hub Rust
 
 Le hub Rust de référence diffuse, annonce et adopte la coordonnée sans regarder son point. Ses requêtes
 (`src/sql_rust.h`) restent telles quelles ; celles du hub C sont dans `src/sql_point_reference.h`,
-`src/sql_adoption.h`, `src/routes_bases_w.c` et `src/poller.c`, et les déclencheurs dans la migration
+`src/sql_adoption.h`, `src/decipede_position.h`, `src/routes_bases_w.c` et `src/poller.c`, et les déclencheurs dans la migration
 `0191_point_reference.sql`. Celle-ci crée la table `base_ppp_mean_settings` et la fonction
 `ppp_mean_settings`, qui rend les réglages d'une base dont dépend sa moyenne. Elle efface aussi le point `marker` des références déjà prises dans une 1005
 (`ref_source` = `rtcm1005`). Pour une référence qui n'est pas au
@@ -98,10 +136,16 @@ annoncé par RINEX et PPK change pour `apc_l1`.
 - `make essai-point-reference` : de bout en bout sur 127.0.0.1 (hub, tâches de fond, relais, RINEX et PPK
   sur observations simulées), un cas par chemin ci-dessus.
 
+- `make essai-decipede-position` : configuration d'une base Decipede pour chaque origine, chaque point et chaque
+  hauteur, avec l'ETag et la génération livrée.
+
 Tous sont dans `make check`. Rien n'a été essayé sur un vrai récepteur.
 
 ## Limites
 
+- **Référence provisoire d'une base Decipede.** Les autres lecteurs de `ref_x` ne regardent pas l'origine : relais
+  (`position_from_reference`), RINEX, PPK, lignes de base RTK, réseau, PPP, VBS et Ginan emploient la première
+  1005 comme une référence, juste à quelques mètres.
 - Les solutions RTK et réseau ne disent pas avec quels réglages elles ont été calculées. La correction
   automatique et l'alignement sur le réseau ne le vérifient donc pas ; la moyenne RTK de l'ancien réglage est
   effacée par le service au tour suivant (15 s), s'il tourne.

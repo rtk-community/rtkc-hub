@@ -21,6 +21,7 @@
 #include "quotas.h"
 #include "log.h"
 #include "mfa.h"
+#include "outils_routes.h"
 #include "premier_mdp.h"
 #include "qr.h"
 #include "routes.h"
@@ -1063,9 +1064,13 @@ void mh_h_core_me(mh_ctx *c)
 		return;
 	mh_user u;
 	if (mh_auth_user(c, db, &u) == 0) {
-		mh_resp_json(c, 200, json_pack("{s:I, s:s%, s:s, s:s}", "id", (json_int_t)u.id, "username",
-					       u.name, u.name_len, "role", mh_role_str(u.role), "auth",
-					       c->app->cfg.auth_off ? "off" : "on"));
+		json_t *moi = json_pack("{s:I, s:s%, s:s, s:s}", "id", (json_int_t)u.id, "username", u.name,
+					u.name_len, "role", mh_role_str(u.role), "auth", c->app->cfg.auth_off ? "off" : "on");
+		/* Page Decipede au menu : champ présent si un jeton peut être créé (creation) ou existe déjà. */
+		bool creation = c->app->cfg.decipede_creation;
+		if (moi && (creation || mh_decipede_jeton(db) > 0))
+			json_object_set_new(moi, "decipede", json_pack("{s:b}", "creation", creation));
+		mh_resp_json(c, 200, moi);
 		mh_user_free(&u);
 	}
 	mh_db_release(c->app->db, db);

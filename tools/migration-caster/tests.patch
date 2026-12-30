@@ -243,13 +243,32 @@ index 32f7e96..af59166 100644
 @@ -4583,0 +4707 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..f95c44e 100644
+index 862ed25..033cd93 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -1176 +1176 @@
 -      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
 +      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
-@@ -1308,0 +1309,27 @@
+@@ -1181,0 +1182,18 @@
++    "original_stream_accounts": {
++      "type": "array",
++      "items": {
++        "type": "string",
++        "minLength": 1,
++        "maxLength": 100,
++        "pattern": "^[A-Za-z0-9_.-]+$"
++      },
++      "uniqueItems": true,
++      "default": [],
++      "description": "Comptes vérifiés conservant le signal GPS L2 P(Y) pour le contrôle et l’archivage. Les autres filtres restent appliqués.",
++      "x-groupe": "filtres_rtcm",
++      "x-onglet": "flux",
++      "x-sous-onglet": "filtres_rtcm",
++      "x-recommande": [],
++      "x-raison": "Aucun compte ne déroge au retrait GPS L2 par défaut.",
++      "x-application": "rechargement"
++    },
+@@ -1308,0 +1327,27 @@
 +    "log_private": {
 +      "type": "boolean",
 +      "default": false,
@@ -277,7 +296,28 @@ index 862ed25..f95c44e 100644
 +      "x-sous-onglet": "fichiers",
 +      "x-application": "rechargement"
 +    },
-@@ -1549,0 +1577,12 @@
+@@ -1320,0 +1366,20 @@
++    "gps_l2py_correction": {
++      "type": "boolean",
++      "default": false,
++      "description": "Retirer le signal GPS L2 P(Y) des messages GPS MSM4 à MSM7 des bases UM980 concernées si le L2C est présent. Par défaut, le flux reste inchangé.",
++      "x-groupe": "filtres_rtcm",
++      "x-onglet": "flux",
++      "x-sous-onglet": "filtres_rtcm",
++      "x-application": "rechargement"
++    },
++    "gps_l2py_fixed_build": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 999999999,
++      "default": 0,
++      "description": "Premier numéro de micrologiciel qui n'a plus ce décalage : à partir de lui, gps_l2py_correction ne touche plus à la base. 0 : aucun connu.",
++      "x-groupe": "filtres_rtcm",
++      "x-onglet": "flux",
++      "x-sous-onglet": "filtres_rtcm",
++      "x-application": "rechargement"
++    },
+@@ -1549,0 +1615,12 @@
 +    "ban_address_failures": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -290,7 +330,7 @@ index 862ed25..f95c44e 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1601,102 @@
+@@ -1561,0 +1639,102 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -446,10 +486,28 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..865f8db 100644
+index cb2543c..d0ddab2 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
-@@ -437,0 +438,13 @@ static void essai_extensions(void)
+@@ -398,0 +399,3 @@ static void essai_defauts(void)
++		VERIFIE_ENTIERS(c.nb_original_stream_accounts, 0);
++		VERIFIE(!c.gps_l2py_correction);
++		VERIFIE_ENTIERS(c.gps_l2py_fixed_build, 0);
+@@ -407,0 +411,13 @@ static void essai_defauts(void)
++	REFUSE(ECOUTE "original_stream_accounts: [a, a]\n", 3, "écrit deux fois");
++	REFUSE(ECOUTE "original_stream_accounts: [\"a b\"]\n", 3, "compte");
++	static const char l2py[] = ECOUTE "original_stream_accounts: [collecte, controle]\n" "gps_l2py_correction: true\ngps_l2py_fixed_build: 30000\n";
++	VERIFIE(config_lire_texte(l2py, sizeof l2py - 1, &c, &err));
++	if (c.listen != nullptr) {
++		VERIFIE_ENTIERS(c.nb_original_stream_accounts, 2);
++		VERIFIE(strcmp(c.original_stream_accounts[1], "controle") == 0);
++		VERIFIE(c.gps_l2py_correction);
++		VERIFIE_ENTIERS(c.gps_l2py_fixed_build, 30000);
++		config_liberer(&c);
++	}
++	REFUSE(ECOUTE "gps_l2py_correction: 1\n", 3, "gps_l2py_correction");
++	REFUSE(ECOUTE "gps_l2py_fixed_build: -1\n", 3, "gps_l2py_fixed_build");
+@@ -437,0 +454,13 @@ static void essai_extensions(void)
 +		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
 +		VERIFIE_ENTIERS(c.ban_address_failures, 0);
 +		VERIFIE_ENTIERS(c.vbs_connections_per_client, 0);
@@ -463,7 +521,7 @@ index cb2543c..865f8db 100644
 +		VERIFIE(!c.log_private);
 +		VERIFIE(c.log_detail_file == nullptr);
 +		VERIFIE(!c.log_detail_keep);
-@@ -451,0 +465,9 @@ static void essai_extensions(void)
+@@ -451,0 +481,9 @@ static void essai_extensions(void)
 +	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "vbs_connections_per_client: 1025\n", 3, "hors des bornes");
@@ -498,16 +556,19 @@ index a0ce649..26a7984 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..6d5e07e 100644
+index 1b876bc..6855562 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
-@@ -77,0 +78,3 @@ supposé, non confirmé par un document.
+@@ -76,0 +77,2 @@ supposé, non confirmé par un document.
++| `gps_l2py_correction` | booléen | absente : non (flux relayés tels quels) | extension : retrait du signal GPS L2 P(Y) des bases UM980 concernées en présence de L2C : [`ntrip.md`](ntrip.md) § 2.2 ; relue au rechargement, sans couper les flux | — |
++| `gps_l2py_fixed_build` | entier | 0 : aucun connu | extension : premier numéro de micrologiciel (« …Build25621 » dans la 1033) qui n'a plus ce décalage ; à partir de lui, `gps_l2py_correction` ne touche plus à la base. Le seuil est appliqué dès le rechargement à la dernière annonce 1033 | — |
+@@ -77,0 +80,3 @@ supposé, non confirmé par un document.
 +| `vbs_connections_per_client` | entier, 0 à 1 024 | 0 : sans limite | extension : le nombre de places VBS est limité. Rovers servis par le VBS en même temps pour une adresse (un /64 en IPv6) si le point de montage est public, sinon pour un compte ; au-delà, base la plus proche ([`ntrip.md`](ntrip.md) § 6.2). Relue au rechargement ; 16 dans la configuration livrée par le hub | — |
 +| `vbs_new_tiles_per_client` | entier, 0 à 10 000 | 0 : sans limite | extension : tuiles VBS nouvelles d'un coup, pour la même adresse ou le même compte. Relue au rechargement ; 12 dans la configuration livrée par le hub | — |
 +| `vbs_new_tile_delay` | entier (s), 1 à 3 600 | 10 | extension : temps pour retrouver une tuile nouvelle ; sans effet si `vbs_new_tiles_per_client` vaut 0 | — |
-@@ -107,0 +111 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -107,0 +113 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
-@@ -108,0 +113,9 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -108,0 +115,9 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus), dont les dernières (la moitié, 16 au plus) pour la seule API d'administration : aucun flux ne les prend, pas même ceux du hub |
 +| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
 +| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers en retard (32 Kio en attente ou plus, part fixe de TLS non comptée), les plus gros d'abord, fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Un seizième avant ce plafond, les clients en retard commencent à être fermés et les nouveaux rovers sont refusés (503) : cette place reste aux bases. Jamais `hub_addresses`, et jamais une base en service. Une connexion compte 8 Kio, 48 Kio en TLS, plus ce qui attend dans ses tampons |
@@ -534,21 +595,34 @@ index 549bebc..b7f877d 100644
 -| `memoire` | `ntrip` | toute ligne `out of memory` |
 +| `memoire` | `ntrip` | toute ligne `out of memory`, `connections memory over …`, `… close to …` et `… almost full …` (`connections_memory_max`) |
 diff --git a/docs/contrats/ntrip.md b/docs/contrats/ntrip.md
-index 3bb7cc0..d3c1845 100644
+index 3bb7cc0..ff24279 100644
 --- a/docs/contrats/ntrip.md
 +++ b/docs/contrats/ntrip.md
-@@ -97 +97,2 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
+@@ -93,0 +94,12 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
++- **Signal GPS L2 P(Y) des bases UM980**. Le réglage `gps_l2py_correction` est éteint par défaut.
++  Il est utile seulement si des rovers sont gênés par le décalage de ce signal sur une base UM980.
++  La dernière annonce 1033 identifie le modèle et le micrologiciel. Dès le numéro
++  `gps_l2py_fixed_build`, le flux reste intact. Zéro signifie qu’aucun seuil n’est connu.
++  - Quand le réglage s’applique, le caster retire le signal 10 et ses cellules de chaque MSM4 à MSM7
++    GPS contenant une observation L2C (15 à 17). Les satellites sans L2C ne donnent plus de L2 GPS.
++    Les autres gardent le L2C. Un satellite sans cellule restante disparaît du message.
++  - Sans observation L2C, la trame reste intacte. Lorsque 2W est annoncé, le champ `gps_l2py` de
++    la base dans `/adm/api/v1/rtcm` indique `kept_no_l2c` pour ce dernier message GPS.
++  - L’identifiant de station, l’époque, l’indicateur de suite et les autres observations ne changent pas.
++  - Un flux brut (§ 7.1) et le flux d'un VBS ne sont pas touchés.
++  - Essais : `tests/test_msm.c`, scénario `code_l2` du hub. Pas encore essayé avec un vrai récepteur.
+@@ -97 +109,2 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
 -  reste (p15, p19) ; il n'y a pas de remplacement.
 +  reste (p15, p19) ; il n'y a pas de remplacement, sauf avec `session_takeover` (écart voulu) quand la
 +  liaison de la première est perdue : [`../extensions/acces.md`](../extensions/acces.md) § 8.
-@@ -359 +360 @@ identique.
+@@ -359 +372 @@ identique.
 -   par u1. Ici : seulement les GGA valides (§ 2.3), et seulement tant que moins de 4 096 octets
 +   par u1. Ici : seulement les GGA valides (§ 2.3), espacées quand les places sont limitées (§ 6.2), et seulement tant que moins de 4 096 octets
-@@ -367 +368,2 @@ identique.
+@@ -367 +380,2 @@ identique.
 -   fermée au plus **30 s** après le départ du rover (durée de l'ancien caster non observée).
 +   fermée au plus **2 s** après le départ du rover (30 s auparavant ; durée de l'ancien caster non
 +   observée). Écart voulu : elle ne servirait plus à personne, un rover qui revient en ouvre une autre.
-@@ -460,21 +462,30 @@ L'hôte VBS est exempté du quota par adresse (journal au démarrage).
+@@ -460,21 +474,30 @@ L'hôte VBS est exempté du quota par adresse (journal au démarrage).
 -- **`Stopping source_fetcher (0x…)`** : l'ancien caster écrit une adresse mémoire (normalisée au banc) ;
 -  ici un identifiant opaque de 12 chiffres hexadécimaux (le numéro de la connexion), pour ne rien
 -  dire de la disposition du processus.
@@ -1479,3 +1553,222 @@ index a406939..723a895 100644
 +recv u1 : [EOF]
 @@ -117 +116,0 @@ journal caster.log (lignes triées) :
 -<horodatage> 127.0.0.1:24103 4 Server EOF
+diff --git a/tests/test_msm.c b/tests/test_msm.c
+index 1875d67..422cbf8 100644
+--- a/tests/test_msm.c
++++ b/tests/test_msm.c
+@@ -9,0 +10 @@
++#include <math.h>
+@@ -456,0 +458,209 @@ static void essai_filtre(void)
++// Code GPS L2 P(Y) d'un UM980 (rtcm_l2py_*) : huit satellites, signaux 1C, 2W et 2X ; les `l2c`
++// premiers portent le L2C. Trames fabriquées ici, relues bit à bit.
++enum { L2PY_NSAT = 8 };
++
++struct l2py_cas {
++	unsigned int type;
++	double decalage, bruit;
++	bool repete; // 2W répète le L2C
++	size_t l2c;
++};
++
++[[nodiscard]] static double l2py_alea(void)
++{
++	static uint32_t graine = 1;
++	graine = graine * 1103515245U + 12345U;
++	return (double)((graine >> 16) & 0x7fffU) / 32767.0 - 0.5;
++}
++
++[[nodiscard]] static size_t l2py_places(const struct l2py_cas *c, unsigned int *nb, double *pas)
++{
++	unsigned int niveau = c->type % 10;
++	*nb = niveau >= 6 ? 20 : 15;
++	*pas = 299792.458 * (niveau >= 6 ? 0x1p-29 : 0x1p-24);
++	return RTCM_MSM_ENTETE_BITS + L2PY_NSAT * 3 + L2PY_NSAT * (niveau == 5 || niveau == 7 ? 36U : 18U);
++}
++
++static void l2py_crc(unsigned char *t, size_t n)
++{
++	uint32_t crc = rtcm_crc24q(t, n - 3);
++	t[n - 3] = (unsigned char)(crc >> 16);
++	t[n - 2] = (unsigned char)((crc >> 8) & 0xFFU);
++	t[n - 1] = (unsigned char)(crc & 0xFFU);
++}
++
++[[nodiscard]] static size_t l2py_trame(unsigned char *t, const struct l2py_cas *c, uint32_t ms)
++{
++	static const unsigned int reste[] = {33, 48, 45, 60}; // phase, verrou, demi-cycle, C/N0, Doppler
++	unsigned int nb;
++	double pas;
++	size_t p = l2py_places(c, &nb, &pas), cel = L2PY_NSAT * 2 + c->l2c;
++	size_t total = p + cel * (nb + reste[c->type % 10 - 4]), octets = (total + 7) / 8;
++	unsigned char *m = t + 3;
++	memset(t, 0, octets + 6);
++	t[0] = RTCM_PREAMBULE;
++	t[1] = (unsigned char)(octets >> 8);
++	t[2] = (unsigned char)(octets & 0xFFU);
++	for (size_t k = p; k < total; k++) {
++		poser(m, k, 1, (k * 7 % 5) & 1U);
++	}
++	poser(m, 0, 12, c->type);
++	poser(m, 12, 12, 7);
++	poser(m, 24, 30, ms);
++	poser(m, 73, 8, 0xFF);
++	poser(m, 137 + 1, 1, 1);
++	poser(m, 137 + 9, 1, 1);
++	poser(m, 137 + 16, 1, 1);
++	for (size_t s = 0; s < L2PY_NSAT; s++) {
++		bool l2c = s < c->l2c;
++		double base = ((double)s - 4) * 30.0;
++		int64_t v2x = llround((base + 1 + c->bruit * l2py_alea()) / pas);
++		int64_t v2w = c->repete && l2c ? v2x : llround((base + 1 + c->decalage + c->bruit * l2py_alea()) / pas);
++		uint32_t masque = (1U << nb) - 1;
++		poser(m, RTCM_MSM_ENTETE_BITS + s * 3, 3, l2c ? 7 : 6);
++		poser(m, p, nb, (uint32_t)llround(base / pas) & masque);
++		poser(m, p + nb, nb, (uint32_t)v2w & masque);
++		p += 2U * nb;
++		if (l2c) {
++			poser(m, p, nb, (uint32_t)v2x & masque);
++			p += nb;
++		}
++	}
++	l2py_crc(t, octets + 6);
++	return octets + 6;
++}
++
++[[nodiscard]] static size_t l2py_1033(unsigned char *t, const char *recepteur, const char *micrologiciel)
++{
++	const char *champs[] = {"ANTENNE", "SERIE", recepteur, micrologiciel, ""};
++	size_t p = 6;
++	memset(t, 0, RTCM_TRAME_MAX);
++	t[0] = RTCM_PREAMBULE;
++	poser(t + 3, 0, 12, 1033);
++	for (size_t k = 0; k < 5; k++) {
++		size_t l = strlen(champs[k]);
++		t[p++] = (unsigned char)l;
++		memcpy(t + p, champs[k], l);
++		p += l + (k == 0); // numéro d'installation de l'antenne
++	}
++	t[2] = (unsigned char)(p - 3);
++	l2py_crc(t, p + 3);
++	return p + 3;
++}
++
++static void essai_l2py(void)
++{
++	unsigned char a[RTCM_TRAME_MAX], b[RTCM_TRAME_MAX], r[RTCM_TRAME_MAX];
++	for (unsigned int type = 1074; type <= 1077; type++) {
++		const struct l2py_cas c = {type, 3.24, 0.4, false, 5};
++		unsigned int nb;
++		double pas;
++		size_t p = l2py_places(&c, &nb, &pas), n = l2py_trame(a, &c, 1000);
++		poser(a + 3, 54, 1, 1); // autre constellation à suivre
++		for (size_t j = 193; j < p; j++) {
++			poser(a + 3, j, 1, (j % 7) < 3);
++		}
++		l2py_crc(a, n);
++		bool sans = true;
++		size_t m = rtcm_l2py_retirer(a, n, b, &sans);
++		VERIFIE(m > 6 && m < n && !sans);
++		if (m <= 6 || m >= n) {
++			continue;
++		}
++		VERIFIE(rtcm_crc24q(b, m) == 0 && b[0] == RTCM_PREAMBULE && bits(b, 14, 10) == m - 6);
++		// Référence indépendante : supprimer la colonne centrale de chaque ligne,
++		// comparer séparément chaque bit des autres observations.
++		bool pareil = true;
++		for (size_t k = 0; k < 169; k++) {
++			uint32_t v = k == 146 ? 0 : bits(a + 3, k, 1);
++			pareil = pareil && bits(b + 3, k, 1) == v;
++		}
++		for (size_t k = 0; k < 8; k++) {
++			pareil = pareil && bits(b + 3, 169 + 2 * k, 2) == (k < 5 ? 3U : 2U);
++		}
++		for (size_t k = 193; k < p; k++) {
++			pareil = pareil && bits(a + 3, k, 1) == bits(b + 3, k - 8, 1);
++		}
++		size_t q = p - 8;
++		static const unsigned int tailles[4][6] = {
++			{15, 22, 4, 1, 6, 0}, {15, 22, 4, 1, 6, 15},
++			{20, 24, 10, 1, 10, 0}, {20, 24, 10, 1, 10, 15},
++		};
++		for (size_t j = 0; j < 6; j++) {
++			unsigned int largeur = tailles[type - 1074][j];
++			for (size_t sat = 0; sat < 8; sat++) {
++				for (size_t col = 0; col < (sat < 5 ? 3U : 2U); col++) {
++					if (col != 1) {
++						pareil = pareil && bits(a + 3, p, largeur) == bits(b + 3, q, largeur);
++						q += largeur;
++					}
++					p += largeur;
++				}
++			}
++		}
++		VERIFIE(pareil && m == (q + 7) / 8 + 6);
++		for (; q < (m - 6) * 8; q++) {
++			VERIFIE(bits(b + 3, q, 1) == 0);
++		}
++		VERIFIE(!rtcm_l2py_retirer(b, m, r, &sans) && !sans);
++		// Troncature à chaque octet, CRC erroné, puis masque de plus de 64 cases.
++		bool intact = true;
++		for (size_t j = 0; j < n; j++) {
++			intact = intact && !rtcm_l2py_retirer(a, j, r, &sans);
++		}
++		VERIFIE(intact);
++		a[n - 1] ^= 1U;
++		VERIFIE(!rtcm_l2py_retirer(a, n, r, &sans));
++		poser(a + 3, 73, 22, 0x3FFFFFU);
++		l2py_crc(a, n);
++		VERIFIE(!rtcm_l2py_retirer(a, n, r, &sans));
++		const struct l2py_cas seul = {type, -3.24, 0.4, false, 0};
++		n = l2py_trame(a, &seul, 1000);
++		VERIFIE(!rtcm_l2py_retirer(a, n, b, &sans) && sans);
++	}
++	bool sans;
++	// Autre constellation, MSM3 : même numéro de signal, autre sens.
++	const struct l2py_cas autre = {1097, 3, 0.4, false, 5};
++	size_t n = l2py_trame(a, &autre, 1000);
++	VERIFIE(!rtcm_l2py_retirer(a, n, b, &sans));
++	const struct l2py_cas gps = {1077, 3, 0.4, false, 5};
++	n = l2py_trame(a, &gps, 1000);
++	poser(a + 3, 0, 12, 1073);
++	l2py_crc(a, n);
++	VERIFIE(!rtcm_l2py_retirer(a, n, b, &sans));
++	// Aucun signal 2W annoncé.
++	n = l2py_trame(a, &gps, 1000);
++	poser(a + 3, 137 + 9, 1, 0);
++	poser(a + 3, 137 + 8, 1, 1);
++	l2py_crc(a, n);
++	VERIFIE(!rtcm_l2py_retirer(a, n, b, &sans));
++}
++
++static void essai_l2py_recepteur(void)
++{
++	static const struct {
++		const char *recepteur, *micrologiciel;
++		int64_t corrige;
++		bool concerne;
++	} cas[] = {
++		{"UNICORE UM980", "R4.10Build20739", 0, true},     {"um980", "", 0, true},
++		{"UM982", "R4.10Build20739", 0, false},            {"SEPT MOSAIC-X5", "4.14", 0, false},
++		{"UM-980", "Build2", 3, true},
++		{"UM980", "R4.10Build25621", 30000, true},         {"UM980", "R4.10Build30000", 30000, false},
++		{"UM980", "R4.10Build31000", 30000, false},        {"UM980", "inconnu", 30000, true},
++		{"UM980", "R4.10Build 30000", 30000, false},       {"UM980", "R4.10Build", 30000, true},
++	};
++	unsigned char t[RTCM_TRAME_MAX];
++	for (size_t k = 0; k < sizeof cas / sizeof cas[0]; k++) {
++		struct rtcm_l2py_identite id = {.um980 = !cas[k].concerne};
++		size_t n = l2py_1033(t, cas[k].recepteur, cas[k].micrologiciel);
++		rtcm_l2py_recepteur(&id, t, n);
++		VERIFIE(rtcm_l2py_concerne(&id, cas[k].corrige) == cas[k].concerne);
++		id = (struct rtcm_l2py_identite){.um980 = !cas[k].concerne};
++		for (size_t j = 0; j < n; j++) {
++			rtcm_l2py_recepteur(&id, t, j);
++		}
++		VERIFIE(id.um980 != cas[k].concerne);
++	}
++}
++
+@@ -463,0 +674,2 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_l2py);
++	ESSAI(essai_l2py_recepteur);

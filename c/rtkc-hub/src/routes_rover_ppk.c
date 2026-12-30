@@ -5,7 +5,8 @@
  * (create), exécution détachée (run_job : un seul calcul à la fois, comme le sémaphore du Rust ;
  * échéance de 10 min), état (status) et positions (positions.csv). Le calcul est dans ppk.c.
  * Écart voulu avec le Rust : un calcul attend sa place en « queued », sans connexion à la base (le
- * Rust le dit déjà « running »), et un calcul interrompu est clos au démarrage (mh_ppk_demarrage).
+ * Rust le dit déjà « running »), un calcul interrompu est clos au démarrage (mh_ppk_demarrage), et la
+ * date du journal est cherchée puis annoncée (ppk_date.h).
  */
 #include <errno.h>
 #include <math.h>
@@ -83,9 +84,34 @@ static json_t *job_json(const PGresult *r)
 /* Place unique de calcul PPK dans le back-office (sémaphore à une place du Rust). */
 static pthread_mutex_t slot = PTHREAD_MUTEX_INITIALIZER;
 
-/* Appelé avec la place de calcul. */
-static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t el)
+/* Travail lancé. La date donnée avec la demande reste en mémoire : un redémarrage du hub clôt le calcul. */
+typedef struct {
+	char id[17];
+	bool a_near;
+	double near_s;
+} travail;
+
+static json_t *date_json(const mh_ppk_date *d)
 {
+	char t[48];
+	double s = floor(d->debut_unix);
+	if (!mh_utc_fmt((int64_t)s, (int32_t)((d->debut_unix - s) * 1e3) * 1000000, t))
+		return nullptr;
+	json_t *o = json_pack("{s:s, s:s}", "start_utc", t, "source", mh_ppk_source_nom(d->source));
+	if (o && d->source == MH_PPK_SUPPOSEE &&
+	    json_object_set_new(o, "note",
+				json_string("le journal ne porte pas sa date : dernière semaine possible retenue ; pour un "
+					    "journal plus ancien, donner sa date avec near")) != 0) {
+		json_decref(o);
+		return nullptr;
+	}
+	return o;
+}
+
+/* Appelé avec la place de calcul. */
+static int job_inner(mh_app *app, mh_db *db, const travail *tr, char *err, size_t el)
+{
+	const char *id = tr->id;
 	double deadline = mh_ppk_mono_s() + MH_PPK_MAX_COMPUTE_S;
 	const char *v1[1] = {id};
 	static const unsigned t1[1] = {MH_OID_TEXT};
@@ -182,6 +208,8 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 	    .base_receiver = receiver,
 	    .now_s = (double)now_s,
 	    .deadline_mono_s = deadline,
+	    .a_near = tr->a_near,
+	    .near_s = tr->near_s,
 	};
 	int cr = mh_buf_failed(&rover) ? -1 : mh_archive_lecture(db, mp, err, el);
 	if (cr == 0) {
@@ -189,18 +217,21 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 		cr = mh_ppk_compute(&pj, &res, err, el);
 	}
 	free(receiver);
-	if (cr != 0)
+	if (cr != 0) {
+		if (res.date_utile)
+			mh_ppk_dire_date(&res.date, err, el);
 		goto out;
+	}
 	has_res = true;
 	snprintf(f, sizeof f, "%s/positions.csv", dir);
 	if (mh_write_file(f, res.csv.data ? res.csv.data : "", res.csv.len, err, el) != 0)
 		goto out;
 	if (res.summary.solved == 0) {
 		snprintf(err, el, "aucune époque résolue : %s", res.summary.last_error ? res.summary.last_error : "");
+		mh_ppk_dire_date(&res.date, err, el);
 		goto out;
 	}
-	const char *state =
-	    (double)res.summary.paired >= 0.9 * (double)res.summary.rover_epochs ? "done" : "partial";
+	const char *state = mh_ppk_state(&res.summary);
 	sv = mh_ppk_summary_json(&res.summary);
 	char gen[64];
 	snprintf(gen, sizeof gen, "rtkc-hub %s", MH_VERSION);
@@ -215,7 +246,8 @@ static int job_inner(mh_app *app, mh_db *db, const char *id, char *err, size_t e
 		snprintf(err, el, "référence indisponible");
 		goto out;
 	}
-	if (json_object_set_new(sv, "reference", ref) != 0 ||
+	if (json_object_set_new(sv, "date", date_json(&res.date)) != 0 ||
+	    json_object_set_new(sv, "reference", ref) != 0 ||
 	    json_object_set_new(sv, "generator", json_string(gen)) != 0) {
 		snprintf(err, el, "mémoire");
 		goto out;
@@ -255,7 +287,7 @@ out:
 
 static void run_job(mh_app *app, void *arg)
 {
-	const char *id = arg;
+	const travail *tr = arg;
 	/* Un seul calcul à la fois (audit F-06) : les autres attendent leur tour. La connexion n'est
 	 * prise qu'une fois la place obtenue : la file ne vide pas le groupe de connexions du hub. */
 	pthread_mutex_lock(&slot);
@@ -266,9 +298,9 @@ static void run_job(mh_app *app, void *arg)
 		return;
 	}
 	char err[1024];
-	if (job_inner(app, db, id, err, sizeof err) != 0) {
+	if (job_inner(app, db, tr, err, sizeof err) != 0) {
 		mh_warn("PPK : travail en échec : %s", err);
-		const char *v[2] = {id, err};
+		const char *v[2] = {tr->id, err};
 		static const unsigned t[2] = {MH_OID_TEXT, MH_OID_TEXT};
 		PQclear(mh_qt(db, SQL_PPK_FAILED, 2, v, nullptr, t));
 	}
@@ -300,7 +332,7 @@ static void remove_job_dir(const char *dir)
 	rmdir(dir);
 }
 
-/* POST /api/v1/rover/ppk?mountpoint=XXXX[&q=…] */
+/* POST /api/v1/rover/ppk?mountpoint=XXXX[&q=…][&near=…] */
 void mh_h_rover_ppk_create(mh_ctx *c)
 {
 	/* Quota compté une seule fois : au passage d'avant le corps s'il y en a un (voir plus bas). */
@@ -311,19 +343,31 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		return;
 	mh_device d;
 	PGresult *r = nullptr;
-	mh_qfield q[2] = {{.name = "mountpoint", .type = MH_Q_STR}, {.name = "q", .type = MH_Q_F64}};
+	mh_qfield q[3] = {
+	    {.name = "mountpoint", .type = MH_Q_STR}, {.name = "q", .type = MH_Q_F64}, {.name = "near", .type = MH_Q_STR}};
 	int dr = mh_device_auth(c, db, &d);
 	if (dr == 0)
 		mh_station_error(c, 401, "token_missing", "jeton d'appareil refusé", -1);
 	if (dr != 1)
 		goto out;
 	/* Query<PpkQuery> : mountpoint obligatoire */
-	if (mh_query(c, q, 2) != 0)
+	if (mh_query(c, q, 3) != 0)
 		goto out;
 	if (!q[0].present) {
 		static const char m[] = "Failed to deserialize query string: missing field `mountpoint`";
 		mh_resp_text(c, 400, "text/plain; charset=utf-8", m, sizeof m - 1);
 		goto out;
+	}
+	travail demande = {.a_near = q[2].present};
+	if (demande.a_near) {
+		int64_t s;
+		int32_t ns;
+		char m[120];
+		mh_now_utc(&s, &ns);
+		if (mh_ppk_near(q[2].s, q[2].len, (double)s, &demande.near_s, m, sizeof m) != 0) {
+			mh_station_error(c, 400, "invalid_near", m, -1);
+			goto out;
+		}
 	}
 	/* Le journal (32 Mio au plus) n'est lu qu'après le quota, le jeton de l'appareil et la
 	 * requête, comme l'extracteur Bytes du Rust placé après Device et Query (H-02). */
@@ -349,6 +393,12 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 	}
 	char sha[65];
 	mh_sha256_hex(c->body, c->body_len, sha);
+	if (demande.a_near) {
+		/* La date fait partie de la demande : même clé et autre date, c'est une autre demande. */
+		char avec[128];
+		int k = snprintf(avec, sizeof avec, "%s near=%.3f", sha, demande.near_s);
+		mh_sha256_hex(avec, (size_t)k, sha);
+	}
 	const char *vk[2] = {d.id, key};
 	static const unsigned tk[2] = {MH_OID_TEXT, MH_OID_UUID};
 	r = mh_qt(db, SQL_PPK_IDEM, 2, vk, nullptr, tk);
@@ -458,7 +508,11 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 		mh_rinex_reply(c, 202, job_json(r), true);
 		goto out;
 	}
-	char *job = strdup(id);
+	travail *job = malloc(sizeof *job);
+	if (job) {
+		*job = demande;
+		memcpy(job->id, id, sizeof job->id);
+	}
 	if (!job || mh_fond_lancer(c->app, run_job, job, free) != 0) {
 		mh_warn("PPK : travail non lancé");
 		const char *vf[2] = {id, "calcul non lancé"};
@@ -468,7 +522,7 @@ void mh_h_rover_ppk_create(mh_ctx *c)
 	mh_rinex_reply(c, 202, job_json(r), false);
 out:
 	PQclear(r);
-	mh_qfields_free(q, 2);
+	mh_qfields_free(q, 3);
 	mh_db_release(c->app->db, db);
 }
 

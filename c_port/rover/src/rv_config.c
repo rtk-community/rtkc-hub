@@ -1419,7 +1419,7 @@ bool rv_secret_load(const rv_ostr *file, const rv_ostr *env, const char *base, b
         char *path = rv_ds_take(&p, nullptr);
         struct stat st;
         if (stat(path, &st) == 0 && (st.st_mode & 077))
-            rv_log(RV_WARN, "station_core::config",
+            rv_log(RV_WARN, "rover_core::secret",
                    "le fichier de secret %s est lisible par d'autres comptes (chmod 600 conseillé)", path);
         FILE *f = fopen(path, "rb");
         int saved = 0;

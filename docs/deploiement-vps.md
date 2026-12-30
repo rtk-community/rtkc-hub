@@ -138,7 +138,7 @@ le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/ins
      serveur`, puis `http://127.0.0.1:8080/`), ou par WireGuard. Le port 8443 (HTTPS des stations)
      reste ouvert, mais `HUB_TLS_ADMIN=vpn` y refuse la connexion des comptes, `/metrics` et toute
      route d'administration hors du tunnel WireGuard et de la boucle locale (403) : depuis internet,
-     seules les stations, les Decipede et les routes publiques y répondent. Le pare-feu ne l'ouvre
+     seules les stations, les Decipede (si le hub a un jeton de réseau) et les routes publiques y répondent. Le pare-feu ne l'ouvre
      à internet que si ces deux réglages sont dans `.env`, sans voir ce que le hub en marche a lu : à la
      main, ajouter `HUB_TLS_ADMIN=vpn`, lancer `docker compose up -d backoffice`, puis seulement ajouter
      `PARE_FEU_TLS_INTERNET=1` et relancer le pare-feu ; pour le garder fermé (Stations par le

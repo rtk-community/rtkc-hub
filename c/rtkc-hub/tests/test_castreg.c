@@ -466,6 +466,34 @@ static void reglages_modifiables(const char *dir)
 	CHECK(ra && !strcmp(s(ra, "current"), "always") && json_is_null(json_object_get(ra, "until")));
 	CHECK(ra && !strcmp(s(ra, "recommended"), "off") && !strcmp(s(ra, "source"), "setting"));
 	json_decref(v);
+	/* Correction GPS L2 : éteinte d'origine, gardée en base seulement allumée, éteinte sans sa place. */
+	CHECK(analyser("{\"gps_l2_correction\":\"on\"}", &ch, err) == 0 && ch.a_l2 && ch.l2);
+	CHECK(analyser("{\"gps_l2_correction\":\"off\"}", &ch, err) == 0 && ch.a_l2 && !ch.l2);
+	CHECK(analyser("{\"gps_l2_correction\":true}", &ch, err) != 0 && strstr(err, "gps_l2_correction"));
+	static const char L_ON[] = "{\"gps_l2_correction\":\"on\"}", L_VRAI[] = "{\"gps_l2_correction\":true}";
+	CHECK(mh_castreg_reglages_lire(L_VRAI, sizeof L_VRAI - 1, &r) && !r.l2);
+	CHECK(mh_castreg_reglages_lire(L_ON, sizeof L_ON - 1, &r) && r.l2);
+	v = mh_castreg_reglages_json(&r);
+	CHECK(json_object_size(v) == 1 && !strcmp(s(v, "gps_l2_correction"), "on"));
+	json_decref(v);
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "gps_l2_correction");
+	CHECK(ra && !strcmp(s(ra, "current"), "off") && !strcmp(s(ra, "recommended"), "off") && !strcmp(s(ra, "tab"), "limites"));
+	CHECK(ra && !strcmp(s(json_array_get(json_object_get(ra, "choices"), 1), "reason"), "caster_restart_needed"));
+	json_decref(v);
+	/* Allumée en base, mais le caster ne la fait pas encore : le réglage dit pourquoi. */
+	e.reg.l2 = true;
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "gps_l2_correction");
+	CHECK(ra && !strcmp(s(ra, "current"), "on") && !strcmp(s(ra, "reason"), "caster_restart_needed"));
+	json_decref(v);
+	e.l2_permis = true;
+	v = mh_castreg_vue(&e);
+	ra = reglage_de(v, "gps_l2_correction");
+	CHECK(ra && json_is_null(json_object_get(ra, "reason")));
+	CHECK(ra && !strcmp(s(ra, "current"), "on") && !strcmp(s(ra, "source"), "setting") &&
+	      json_is_true(json_object_get(json_array_get(json_object_get(ra, "choices"), 1), "available")));
+	json_decref(v);
 }
 
 /* Suivi des sources muettes (castreg_muette.c). */

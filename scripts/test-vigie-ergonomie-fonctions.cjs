@@ -156,6 +156,17 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert(await page.evaluate(() => Vigie.occupe()), 'une relecture ne peut pas effacer le dialogue');
     assert(await chercher.evaluate(e => e === document.activeElement));
   }
+  // Bases › Decipede : proposée seulement si le hub le dit (HUB_DECIPEDE=on ou jeton de réseau déjà créé).
+  await ouvrir('bases.html');
+  await index();
+  assert.equal(await lien('decipede.html').count(), 0, 'Decipede : pas dans l’Index d’origine');
+  assert.equal(await bloc.locator('.subs a[href="decipede.html"]').count(), 0, 'Decipede : pas au menu d’origine');
+  await page.keyboard.press('Escape');
+  for (const creation of [false, true]) {
+    api['/api/v1/me'].decipede = { creation };
+    await ouvrir('bases.html');
+    assert.equal(await bloc.locator('.subs a[href="decipede.html"]').count(), 1, 'Decipede : au menu quand le hub la propose');
+  }
   await ouvrir('transformations.html');
   assert.equal(await bouton.count(), 1, 'bouton Index');
   const nb = lectures.length;

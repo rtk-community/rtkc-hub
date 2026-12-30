@@ -173,6 +173,7 @@ static int remplir(mh_ctx *c, mh_db *db, mh_castreg_entree *e, char **yaml, size
 	size_t n = 0;
 	char *service = mh_castreg_lire_fichier(p, &n);
 	e->detail_permis = service && mh_caster_bloc_journal(service, n, MH_DETAIL_ETEINT, nullptr) == 0;
+	e->l2_permis = service && mh_caster_bloc_l2(service, n, false, nullptr) == 0;
 	free(service);
 	int det = mh_caster_detail(db);
 	if (det < 0)
@@ -374,6 +375,11 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 			     "journal détaillé : le caster doit d'abord redémarrer avec la configuration de cette version", 0);
 		goto deverrouiller;
 	}
+	if (ch.a_l2 && ch.l2 && !e.l2_permis) {
+		mh_api_error(c, MH_E_CONFLICT, nullptr,
+			     "correction GPS L2 : le caster doit d'abord redémarrer avec la configuration de cette version", 0);
+		goto deverrouiller;
+	}
 	mh_castreg_reglages r = e.reg;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "base", 0);
@@ -409,6 +415,12 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 		r.detail = ch.detail;
 		r.detail_fin[0] = 0;
 		ok = ok && (ch.detail != MH_DETAIL_24H || mh_castreg_date(time(nullptr) + 24 * 3600, 0, r.detail_fin));
+	}
+	bool l2_change = ch.a_l2 && ch.l2 != r.l2;
+	if (ok && l2_change) {
+		ok = inscrire(db, &u, "gps_l2_correction", nom_ou_null(mh_castreg_l2_nom(r.l2)),
+			      nom_ou_null(mh_castreg_l2_nom(ch.l2)));
+		r.l2 = ch.l2;
 	}
 	if (ok && ecrire_ports) {
 		ok = inscrire(db, &u, "ports", nom_ou_null(mh_castreg_ports_nom(e.ports)),
@@ -457,11 +469,12 @@ void mh_h_c_seul_caster_settings_regler(mh_ctx *c)
 		mh_info("ports d'écoute du caster : bloc balisé de caster.yaml réécrit (%s) ; s'applique au prochain "
 			"redémarrage du caster",
 			mh_castreg_ports_nom(ch.ports));
-	if (detail_change) {
+	if (detail_change)
 		mh_publiques_oublier(); /* journal détaillé annoncé par la page Vie privée publique */
+	if (detail_change || l2_change) {
 		/* Ce qui a été gardé s'efface tout de suite ; le caster injoignable, la collecte reprend chaque minute. */
 		if (mh_caster_sync(db, &c->app->cfg, err, sizeof err) < 0)
-			mh_warn("journal détaillé du caster : %s", err);
+			mh_warn("réglages du caster : %s", err);
 	}
 	mh_info("réglages du caster changés dans le back-office (compte n° %lld)", (long long)u.id);
 	repondre(c, db);

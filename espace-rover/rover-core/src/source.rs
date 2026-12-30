@@ -10,9 +10,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use station_core::backoff::{classify, jitter, Backoff, Cause};
 use tokio::sync::broadcast;
 
+use crate::backoff::{classify, jitter, Backoff, Cause};
 use crate::state::{now_ms, Shared};
 
 /// Envoi jugé bloqué au-delà de ce délai : le caster ne lit plus, on se reconnecte.

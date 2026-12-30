@@ -15,6 +15,7 @@
 #include "chrono.h"
 #include "comptes.h"
 #include "age_telemetrie.h"
+#include "decipede_position.h"
 #include "gnss_codec/gc_geo.h"
 #include "json.h"
 #include "log.h"
@@ -172,7 +173,7 @@ static int paired_base(mh_ctx *c, mh_db *db, const char *id, PGresult **out)
 {
 	const char *v[1] = {id};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	PGresult *r = mh_qt(db, SQL_DCF_BASE, 1, v, nullptr, t);
+	PGresult *r = mh_qt(db, SQL_DECIPEDE_BASE_POINT, 1, v, nullptr, t);
 	if (!mh_db_ok(r))
 		goto fail;
 	if (PQntuples(r) == 1) {
@@ -264,10 +265,11 @@ void mh_h_decipede_config(mh_ctx *c)
 			json_is_string(mw) ? json_string_value(mw) : "02:00-04:00", "ntp_server",
 			json_is_boolean(ntp) ? json_is_true(ntp) : 0);
 	json_decref(settings);
-	bool fixed = !PQgetisnull(b, 0, 4) && !PQgetisnull(b, 0, 5) && !PQgetisnull(b, 0, 6);
+	/* Propre au hub C : position contrôlée et ramenée à l'antenne, sinon relevé (decipede_position.h). */
+	double xyz[3];
+	bool fixed = mh_dp_lire(b, 0, 4, 10, xyz) == MH_DP_FIXE;
 	if (cfg && fixed) {
-		gc_ecef p = {strtod(PQgetvalue(b, 0, 4), nullptr), strtod(PQgetvalue(b, 0, 5), nullptr),
-			     strtod(PQgetvalue(b, 0, 6), nullptr)};
+		gc_ecef p = {xyz[0], xyz[1], xyz[2]};
 		gc_llh l = gc_ecef_to_llh(p);
 		/* Geodetic::from_ecef (radians) puis to_degrees */
 		double lat = gc_to_degrees(gc_to_radians(l.lat)), lon = gc_to_degrees(gc_to_radians(l.lon));

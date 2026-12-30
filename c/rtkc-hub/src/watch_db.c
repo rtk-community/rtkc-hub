@@ -26,6 +26,7 @@
 #include "publiques_bilan.h"
 #include "sql_point_reference.h"
 #include "sql_rust.h"
+#include "sql_surveillance.h"
 #include "text.h"
 #include "watch.h"
 
@@ -140,7 +141,8 @@ static void demote(mh_db *db, const char *key, const char *level, const char *ms
 }
 
 /* watch::set_state */
-static int set_state(mh_db *db, const char *mp, const char *state, const char *reason, char *err, size_t el)
+static int set_state(mh_db *db, const char *mp, const char *avant, const char *state, const char *reason,
+		     char *err, size_t el)
 {
 	if (mh_db_begin(db) != 0) {
 		snprintf(err, el, "BEGIN");
@@ -154,8 +156,15 @@ static int set_state(mh_db *db, const char *mp, const char *state, const char *r
 		return dberr(r, err, el);
 	}
 	PQclear(r);
-	const char *v2[2] = {mp, state};
-	r = mh_q(db, "UPDATE bases SET state = $2, updated_at = now() WHERE mountpoint = $1", 2, v2, nullptr);
+	/* La règle des bases muettes ou une intervention a pu agir depuis la lecture. */
+	const char *v2[3] = {mp, state, avant};
+	r = mh_q(db, "UPDATE bases SET state = $2, updated_at = now() WHERE mountpoint = $1 AND state = $3", 3, v2,
+		 nullptr);
+	if (mh_db_ok(r) && strcmp(PQcmdTuples(r), "1") != 0) {
+		PQclear(r);
+		mh_db_rollback(db);
+		return 1;
+	}
 	if (!mh_db_ok(r)) {
 		mh_db_rollback(db);
 		return dberr(r, err, el);
@@ -416,7 +425,14 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 			snprintf(err, el, "BEGIN");
 			goto out;
 		}
-		r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1 FOR UPDATE", 1, v1, nullptr);
+		const char *attendu[2] = {mp, state};
+		r = mh_q(db, "SELECT 1 FROM bases WHERE mountpoint = $1 AND state = $2 FOR UPDATE", 2, attendu, nullptr);
+		if (mh_db_ok(r) && !PQntuples(r)) {
+			PQclear(r);
+			mh_db_rollback(db);
+			rc = 0;
+			goto out;
+		}
 		if (!mh_db_ok(r)) {
 			mh_db_rollback(db);
 			dberr(r, err, el);
@@ -492,8 +508,11 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 		bool crit = confidence >= 0.95;
 		const char *t = crit && c->auto_quarantine ? "quarantine" : c->auto_degrade ? "degraded" : nullptr;
 		if (t) {
-			if (set_state(db, mp, t, "moved", err, el) != 0)
+			int changement = set_state(db, mp, state, t, "moved", err, el);
+			if (changement != 0) {
+				rc = changement < 0 ? -1 : 0;
 				goto out;
+			}
 			*new_state = t;
 			const char *v[3] = {mp, t, state};
 			if (done(mh_q(db,
@@ -511,8 +530,11 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 		}
 	} else if (moved_sure && !strcmp(state, "degraded") && c->auto_quarantine && confidence >= 0.95 && last_action &&
 		   !strcmp(last_action, "degraded")) {
-		if (set_state(db, mp, "quarantine", "moved", err, el) != 0)
+		int changement = set_state(db, mp, state, "quarantine", "moved", err, el);
+		if (changement != 0) {
+			rc = changement < 0 ? -1 : 0;
 			goto out;
+		}
 		*new_state = "quarantine";
 		if (done(mh_q(db,
 			      "UPDATE base_watch SET last_action = 'quarantine', action_at = now() WHERE mountpoint = $1", 1,
@@ -521,8 +543,11 @@ static int apply(mh_db *db, const mh_watch_config *c, const char *mp, const char
 			goto out;
 	} else if (verdict == MH_V_OK && c->auto_restore && la_dq && strcmp(state, "active") != 0 && prior_state &&
 		   !strcmp(prior_state, "active") && e->ppp_n >= 3) {
-		if (set_state(db, mp, "active", "restored", err, el) != 0)
+		int changement = set_state(db, mp, state, "active", "restored", err, el);
+		if (changement != 0) {
+			rc = changement < 0 ? -1 : 0;
 			goto out;
+		}
 		*new_state = "active";
 		if (done(mh_q(db,
 			      "UPDATE base_watch SET last_action = 'restored', action_at = now(), prior_state = NULL WHERE mountpoint = $1",
@@ -585,6 +610,11 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 	mh_watch_config c;
 	if (config(db, &c, err, el) != 0)
 		return -1;
+	/* Même sans cache, la requête relit le détail pour chaque heure manquante. */
+	PGresult *preparation = mh_q(db, "SELECT watch_preparer()", 0, nullptr, nullptr);
+	if (!mh_db_ok(preparation))
+		mh_warn("surveillance : préparation des heures impossible");
+	PQclear(preparation);
 	if (!c.enabled)
 		return 0;
 	/* Règle « position déplacée » des bases (base_rules, migration 0164, propre au hub C ; sans
@@ -626,7 +656,7 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 	f64s(c.move_warn_m, mw);
 	const char *v[2] = {sm, mw};
 	static const unsigned T[2] = {23, 701};
-	PGresult *r = mh_qa(db, SQL_WATCH_RUN_ONCE, 2, v, nullptr, T);
+	PGresult *r = mh_qt(db, SQL_SURVEILLANCE, 2, v, nullptr, T);
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
 	/* Bases proxy absentes de la table des sources (migration 0183, bases_absentes.h, propre au hub

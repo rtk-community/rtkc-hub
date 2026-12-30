@@ -28,6 +28,7 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
       --hubctl build/mh-hubctl-san --sim build/mh-gnss-sim-san
 """
 import argparse
+import base64
 import json
 import math
 import os
@@ -80,7 +81,7 @@ class Essai:
         r = cs.psql(self.url, q, rows=True)
         return [x.rstrip('\n') for x in r[0]] if r else None
 
-    def debut(self, ppp, rtk, silence=1800, muet=600):
+    def debut(self, ppp, rtk, silence=1800, muet=600, service=None):
         """Service neuf, tables neuves ; références vraies (ITRF2020), aucune antenne."""
         self.cote.caster.vider()
         self.cote.caster.ouverts = {A, B, cl.SSR_MP}
@@ -97,13 +98,15 @@ class Essai:
                      f" {str(rtk and mp == A).lower()}, now() + interval '1 day', {x!r}, {y!r}, {z!r},"
                      " 'ITRF2020', 'arp');")
         self.sql('\n'.join(q))
-        self.demarrer(silence, muet)
+        self.demarrer(silence, muet, service)
 
-    def demarrer(self, silence=1800, muet=600):
+    def demarrer(self, silence=1800, muet=600, service=None):
         """Service neuf sur les tables telles qu'elles sont."""
         env = {'DATABASE_URL': self.url, 'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': str(self.cote.caster.port),
                'ALERT_SILENT_AFTER_S': str(muet), 'SURVEY_DOWNLOAD': '0', 'PPP_ANTEX': self.antex,
                'PPP_SYSTEMS': 'G,E', 'PPP_SILENT_AFTER_S': str(silence)}
+        if service:
+            env['NTRIP_SERVICE_PASSWORD'] = service
         r = self.c.ask('live_debut ' + cg.hx(json.dumps({'env': env, 'exe': '/bin/false'})))
         if r != 'ok':
             sys.exit(f'live_debut : {r}')
@@ -436,6 +439,21 @@ def dates(e):
     e.fin()
 
 
+def flux_original(e):
+    """Les deux moteurs demandent à lire les observations locales avec le compte de service."""
+    service = os.urandom(24).hex()
+    valeur = 'Basic ' + base64.b64encode(('hub-services:' + service).encode()).decode()
+    for moteur in ('ppp', 'rtk'):
+        e.debut(ppp=moteur == 'ppp', rtk=moteur == 'rtk', service=service)
+        e.tour(0)
+        recus = e.cote.caster.bilan()
+        for mp in ([A] if moteur == 'ppp' else [A, B]):
+            entetes = [dict(h) for _, chemin, h in recus if chemin == '/' + mp]
+            e.ok(bool(entetes) and all(h.get('authorization') == valeur for h in entetes),
+                 f'{moteur} lit la base locale {mp} avec le compte de service')
+        e.fin()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', required=True, help='mh-service-san (commandes live_*)')
@@ -447,7 +465,8 @@ def main():
         os.environ.pop(k, None)
     os.environ.update(cl.ENV_FIXE, DATABASE_URL=os.environ['MH_PUB_DB_URL'])
     url = css.preparer_bases(None, ['', 'relance'], True, args.hubctl)[1]
-    parties = {'reglages': reglages, 'reglages_rtk': reglages_rtk, 'silence': silence, 'avance': avance, 'dates': dates}
+    parties = {'reglages': reglages, 'reglages_rtk': reglages_rtk, 'silence': silence, 'avance': avance, 'dates': dates,
+               'flux_original': flux_original}
     with tempfile.TemporaryDirectory() as dd:
         racine = Path(dd)
         (racine / 'gnss-sim').symlink_to(Path(args.sim).resolve())

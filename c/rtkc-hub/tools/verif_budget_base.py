@@ -18,6 +18,8 @@ PG_DUMP = 1           # deploy/backup.sh
 MARGE = 5             # au moins : psql de l'exploitant, reconnexions avant la fermeture de l'ancienne
 # Connexions hors groupe du back-office, une à la fois chacune.
 HORS_GROUPE = {'server.c': 1, 'rover_ws_base.c': 1, 'routes_dns_repartition.c': 1, 'poller_relance.c': 1}
+# De même pour mh-poller : liaison dédiée du fil de surveillance.
+HORS_GROUPE_POLLER = {'poller.c': 1}
 # Emploient le groupe du back-office en plus des fils HTTP : surveillance du frontal, calcul PPK.
 AUTRES_FILS = 2
 
@@ -51,6 +53,7 @@ compte = {'backoffice': places + sum(HORS_GROUPE.values()) + journal('main.c')}
 for nom, f in (('mh-poller', 'poller_main.c'), ('qc', 'qc_main.c'), ('ppp', 'ppp_main.c'), ('ssr', 'ssr_main.c'),
                ('transform', 'transform_main.c'), ('hubctl', 'hubctl.c')):
     compte[nom] = groupe(f) + journal(f)
+compte['mh-poller'] += sum(HORS_GROUPE_POLLER.values())
 compte['pg_dump'] = PG_DUMP
 total = sum(compte.values())
 print('compte :', ', '.join(f'{k} {v}' for k, v in compte.items()), f'= {total}')
@@ -59,7 +62,7 @@ vues = {p.name: len(re.findall(r'(?<!\w)mh_db_connect_\w+\(', p.read_text(encodi
         for p in sorted((ICI / 'src').glob('*.c'))}
 # db.c les définit ; journal.c est compté par programme ; migrate.c passe avant l'ouverture du groupe
 vues = {k: v for k, v in vues.items() if v and k not in ('db.c', 'journal.c', 'migrate.c')}
-verifier(vues == HORS_GROUPE, f'connexions hors groupe connues : {vues}')
+verifier(vues == HORS_GROUPE | HORS_GROUPE_POLLER, f'connexions hors groupe connues : {vues}')
 verifier(places >= fils + AUTRES_FILS, f'groupe du back-office ({places}) : {fils} fils HTTP et {AUTRES_FILS} travaux de fond')
 
 compose = lire('docker-compose.yml')

@@ -228,6 +228,17 @@ static int reglages_modifiables(const mh_castreg_entree *e, json_t *liste, json_
 			     "poller_minute", "choices", c, "until",
 			     e->detail == MH_DETAIL_24H ? json_string(e->reg.detail_fin) : json_null())))
 		return -1;
+	/* Retrait du signal GPS L2 P(Y) des bases UM980 en présence de L2C. */
+	if (!(c = json_array()) || choix(c, json_string("off"), true, nullptr) ||
+	    choix(c, json_string("on"), e->l2_permis, e->l2_permis ? nullptr : "caster_restart_needed"))
+		goto mauvais;
+	if (ranger(liste, diff, appl,
+		   json_pack("{s:s, s:s, s:s, s:s, s:s, s:b, s:s?, s:s, s:o}", "key", "gps_l2_correction", "tab", "limites",
+			     "current", mh_castreg_l2_nom(e->reg.l2), "recommended", "off", "source",
+			     e->reg.l2 ? "setting" : "default", "editable", 1, "reason",
+			     e->reg.l2 && !e->l2_permis ? "caster_restart_needed" : nullptr, "applies", "poller_minute",
+			     "choices", c)))
+		return -1;
 	return 0;
 mauvais:
 	json_decref(c);

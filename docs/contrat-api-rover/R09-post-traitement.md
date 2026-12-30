@@ -68,7 +68,8 @@ observations archivées de cette base et rend, époque par époque, la position 
 de base (ambiguïtés fixées ; `crate::ppk`, moteur `gnss-engine::baseline` en mode cinématique).
 
 ```
-POST /api/v1/rover/ppk?mountpoint=XXXX[&q=1500]      corps : le journal ; Idempotency-Key (UUID)
+POST /api/v1/rover/ppk?mountpoint=XXXX[&q=1500][&near=2026-12-24]
+                                                      corps : le journal ; Idempotency-Key (UUID)
 → 202 { "job_id", "state": "queued", "positions_url", "poll_after_s": 10, … }
 GET  /api/v1/rover/ppk/{job}                          état ; une fois `done` ou `partial` : `summary`
 GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_deg, h_ell_m, x_m,
@@ -78,17 +79,72 @@ GET  /api/v1/rover/ppk/{job}/positions.csv            utc, unix_s, lat_deg, lon_
 
 - `q` : densité de la marche aléatoire de position (m²/s) ; `0` pour un rover immobile (levé
   statique), défaut 1 500 (vol).
+- `near` (facultatif) : date de l'enregistrement, `AAAA-MM-JJ` ou secondes Unix. Un journal RTCM 3 ne
+  porte que l'heure dans la semaine, jamais la semaine. Date illisible ou dans le futur : `400
+  invalid_near`. **À donner dès que l'application connaît la date**, surtout pour un journal de plus
+  d'une semaine ou sans éphémérides.
+- Date retenue : celle de `near` ; sinon la semaine lue dans le journal (éphémérides 1019, 1042, 1044,
+  1045, 1046, messages datés 1013 et 1029 ; il en faut au moins deux d'accord) ; sinon la dernière
+  semaine écoulée. `summary.date` la donne : `start_utc` (première mesure), `source` (`demande`,
+  `journal` ou `supposée`) et, si elle est supposée, `note`. Un échec dit aussi la date et sa source
+  dans `error`.
+- `near` et le journal se contredisent : `failed`. Mesures du rover ou de la base qui ne correspondent
+  pas à la position des satellites à cette date : `failed`, sans aucune position ; la distance entre le
+  rover et la base n'y joue pas. Trop peu de satellites, ou aucune éphéméride, pour vérifier une date que
+  le journal ne porte pas : `failed` aussi.
+- Journal enregistré autour d'un changement de semaine GPS, qui en admet deux : la seconde est essayée,
+  puis la première si la seconde ne donne rien de sûr ; l'erreur nomme les deux dates essayées.
+- Position vérifiée à chaque époque par les distances mesurées (code), comparées à celles de la base. Elle
+  est retirée de `positions.csv` si ces distances la démentent (satellite défaillant, ou coordonnée de la
+  base très fausse), ou si trop peu de satellites, ou mal répartis, permettent de la vérifier : il en faut
+  au moins un de plus que pour un calcul de position, donc jamais quatre seulement. `summary.withdrawn`
+  compte ces époques (absent s'il n'y en a pas) et `summary.last_error` dit la dernière raison. Aucune
+  position gardée : `failed`. Après une position démentie, le calcul repart à neuf ; il peut alors manquer
+  de satellites, et ces époques comptent dans `errors`.
+- Précision vérifiée aussi. Une position n'est `fixed` que si, sans n'importe lequel des satellites, les
+  distances mesurées des autres la redonnent à 10 m près, avec des satellites assez bien répartis. Sinon
+  elle est rendue `float`, avec des `sigma_*_m` élargis à ce que ces distances permettent.
+  `summary.downgraded` compte ces époques (absent s'il n'y en a pas).
+- Limites, d'après nos simulations et sans garantie. Une distance mesurée ne vérifie pas le centimètre.
+  Avec un seul satellite défaillant, une position `fixed` peut encore être fausse de dix à vingt-cinq
+  mètres, surtout pour un petit défaut (8 à 20 m) ; une position `float`, d'environ 700 m, et ses sigma le
+  montrent en général. Avec deux satellites défaillants à la fois et peu de satellites, une position
+  `fixed` peut être fausse de plusieurs centaines de mètres avec un sigma d'environ 1 cm, et une position
+  `float` de plusieurs kilomètres.
+- Ce que ces vérifications coûtent à un bon journal, par satellites reçus. Simulation : 40 journaux de
+  10 minutes par ciel, une époque toutes les 10 s, base à 5 km, tirés après le choix des seuils. Un ciel
+  mal réparti le reste souvent : la perte touche peu de journaux, mais presque en entier.
+
+  | Satellites | Positions retirées, en moyenne | Journaux qui en perdent plus de la moitié | Journaux qui les perdent toutes | État `fixed` perdu (codes bruités de 0,3 m / de 1 m) |
+  | --- | --- | --- | --- | --- |
+  | 5 GPS | 47 % | 14 sur 31 | 8 sur 31 | 100 % / 100 % (3 et 2 journaux fixés) |
+  | 6 GPS | 11 % | 3 sur 39 | 0 | 19 % / 57 % |
+  | 4 GPS + 3 Galileo | 7 % | 1 sur 39 | 0 | 9 % / 54 % |
+  | 7 GPS | 3 % | 0 sur 40 | 0 | 9 % / 38 % |
+  | 8 GPS | 2 % | 0 sur 40 | 0 | 5 % / 32 % |
+  | 5 GPS + 3 Galileo | 1 % | 0 sur 39 | 0 | 0 % / 26 % |
+  | 5 GPS + 4 Galileo | 0 % | 0 sur 40 | 0 | 0 % / 19 % |
+  | 8 GPS + 6 Galileo | 0 % | 0 sur 40 | 0 | 0 % / 3 % |
+  | ciel plein, GPS et Galileo | 0 % | 0 sur 40 | 0 | 0 % / 1 % |
+  | quatre constellations | 0 % | 0 sur 40 | 0 | 0 % / 0 % |
+
+  Quatre satellites : toutes les positions sont retirées. Cinq GPS : presque plus aucune position `fixed`.
+  Les nombres de journaux sont ceux que l'ancien calcul rendait à 90 % au moins ; les autres sont écartés.
+  Avec 5 GPS, les pertes varient beaucoup d'un tirage à l'autre (22 % et 47 % en moyenne sur deux séries).
+  Le `fixed` perdu est une moyenne : avec 6 GPS et des codes bruités de 1 m, 9 journaux fixés sur 13 en
+  perdent plus de la moitié ; 5 sur 24 avec 7 GPS, 4 sur 31 avec 8 GPS, 3 sur 5 avec 4 GPS + 3 Galileo.
 - `summary` : époques du rover, de la base, appariées, résolues, fixées (`fixed_pct`), ligne de
   base, σ moyens des époques fixées, `reference` (coordonnée de la base, son point, source,
   génération, repère) ; les positions sont dans le repère de cette coordonnée.
-- États : `queued`, `running`, `done` (≥ 90 % des époques du rover appariées), `partial`, `failed`
+- États : `queued`, `running`, `done` (une position rendue pour au moins 90 % des époques
+  du rover ; ni retirée, ni en erreur : `done` dit combien de positions sont rendues, pas leur justesse), `partial`, `failed`
   (journal sans MSM, pas d'archive sur la période, aucune époque résolue…). Un seul calcul à la
   fois sur le hub : les autres attendent en `queued`. Un calcul interrompu par un redémarrage du hub
   passe en `failed` : déposer à nouveau le journal, avec une nouvelle `Idempotency-Key`.
 - Mêmes règles que le RINEX : bases réelles de ce caster, non arrêtées
   (`403 rinex_not_allowed`), archive activée (`503 rinex_unavailable`), **20 par jour et par
-  appareil**, idempotence par `Idempotency-Key` (même corps : même travail, `Idempotent-Replayed:
-  true` ; autre corps : `422 idempotency_conflict`), `413 log_too_large`.
+  appareil**, idempotence par `Idempotency-Key` (même corps et même `near` : même travail, `Idempotent-Replayed:
+  true` ; autre corps ou autre `near` : `422 idempotency_conflict`), `413 log_too_large`.
 - Données personnelles : le journal du rover décrit sa trajectoire ; il n'est lu que pour ce
   calcul, gardé 24 h après la fin du calcul avec les fichiers du travail (puis effacé), jamais en
   base de données ; le hub ne l'exploite pour rien d'autre. Un calcul qui n'a pas pu finir (base de

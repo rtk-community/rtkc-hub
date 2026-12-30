@@ -3,7 +3,7 @@
 # aucun secret, aucun service extérieur, aucune machine réelle.
 #
 # Les réglages côté hub C (src/bascule.c, routes /api/v1/bascule/controle) sont essayés par
-# c23-preuves.yml (make check) et par fuzz.yml.
+# c23-preuves.yml (make check) ; leur cible de fuzz (fuzz_bascule) se lance par make fuzz.
 name: Contrôle de bascule (outil)
 
 on:

@@ -167,6 +167,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
 | `HUB_ARCHIVE_DAYS` | days of base measurements kept, for the rovers' RINEX and PPK; default: 0, meaning **nothing is recorded**. The Vigie setting takes precedence (System › Data, “Recording of base measurements”, see [§ 16](#base-recording)) |
+| `HUB_DECIPEDE` | configuration and telemetry of Decipede units by the hub: `off` (default, not offered yet) or `on` (see [Connecting a Decipede](#decipede)) |
 
 ---
 
@@ -177,7 +178,7 @@ Open `http://<hub address>/` and log in (the `admin` account is created during i
 
 - **Navigation**: seven groups at the top, and below them the pages of the open group:
   **Home** (Overview) · **Bases** (List, Base signal, Moderation, Pairing requests, Bench,
-  Decipede, Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
+  Quality reports) · **Rovers** (Connected, Map, Moderation, Devices and applications) · **Alerts**
   (Alerts, Reports, Thresholds and escalation) · **Statistics** · **Network** (Caster, Sessions, Transformations, VBS,
   SSR and PPP, Weather and ionosphere) · **System** (Server, Updates, Public casters, Public pages, Disks, Accounts, AI assistant).
   **My account** (role, notifications, password) opens by clicking your name, top right. Page
@@ -218,6 +219,17 @@ from the upstream caster), **remote** (external caster read by the hub).
 The NTRIP source password is **displayed only once**. In RTKBase, "NTRIP A":
 caster = hub address (or `10.88.0.1` through the VPN), port 2101, this mountpoint and this
 password.
+
+<a id="decipede"></a>
+### Connecting a Decipede
+
+- **As a base**: like any NTRIP base. Create the base (**New base**), then give the Decipede the caster address, the
+  port, the mountpoint and the credentials, through the signed configuration of its own network.
+- **As a rover**: like any NTRIP rover, with the caster address, a mountpoint and, if the base requires one, an NTRIP
+  account.
+
+Configuration and telemetry of Decipede units by the hub are not offered yet: the **Bases › Decipede** page is not in
+the menu. A hub that already has a Decipede network token keeps this page and everything it does.
 
 ### Linking a new base: pairing (11/11)
 
@@ -312,6 +324,13 @@ network) does not use them: give all bases of the network positions in the same 
 
 **Changing the position or the frame erases the recorded date and velocity.** Adopting an absolute survey
 writes its date.
+
+**Decipede base.** The hub gives it a fixed position only if that position has been checked: entered by hand, PPP
+mean or survey adopted, alignment on the network. The first position received comes from a 5-minute survey, good to a
+few metres: **Bases › Decipede** calls it a “provisional position”, with the reason, and the base keeps
+surveying. A position at the ground marker also needs the antenna height. The base takes the change the next time it
+asks for its configuration (within 6 hours by default); rovers using it then jump by the difference between the two
+positions.
 
 ### Real antenna
 
@@ -1898,7 +1917,20 @@ the recording of base measurements, above; without it the hub answers `503 rinex
 (`POST /api/v1/rover/ppk?mountpoint=…`, device token); the hub pairs it with the base's archived
 observations and returns epoch-by-epoch positions (CSV: position, fixed/float, σ, satellites)
 with a summary and the reference coordinate used. Same computation from two files:
-`gnss-ppp ppk --base … --rover …`. The log is kept 24 h with the result, never in the database.
+`gnss-ppp ppk --base … --rover …`. An RTCM log does not carry its date: `&near=YYYY-MM-DD` gives it;
+otherwise the hub reads it from the log's ephemerides, or assumes the most recent past week, and the
+summary says which date was used. If the measurements do not match that date, no position is
+returned. None is returned either if nothing can confirm it: neither the log's ephemerides nor enough
+satellites. Each position is also checked against the measured distances: it is withdrawn, and counted in
+the summary (`withdrawn`), if a faulty satellite has corrupted it or if there are too few satellites to
+check it (four are not enough). A position that these distances do not confirm to within 10 m is never
+labelled "fixed": it is returned as "float", with a wider σ, and counted too (`downgraded`). With few
+satellites (five to eight), even a good log can lose a large share of its positions or of its "fixed"
+status. This check has limits. In our simulations, with no guarantee, a single faulty satellite can still
+make a "fixed" position wrong by ten to twenty-five metres, and a "float" position by about 700 m. With two
+faulty satellites and few satellites in view, a "fixed" position can be wrong by several hundred metres,
+and a "float" position by several kilometres. With only five GPS satellites, almost no position is labelled
+"fixed". The log is kept 24 h with the result, never in the database.
 
 **Drones (MAVLink)**: the rover for computers as a companion computer or at the ground station, with
 `[receiver] kind = "mavlink"` (telemetry serial port, or TCP to mavlink-router / MAVProxy): the

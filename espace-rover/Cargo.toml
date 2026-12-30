@@ -1,6 +1,6 @@
 # Espace du rover, séparé du hub. sqlx-sqlite 0.8 (hub) et rusqlite 0.41
 # posent le même lien sqlite3 : ils ne peuvent pas partager un verrou.
-# Les chemins vers ntrip, gnss-codec et station-core restent dans les crates.
+# Les chemins vers ntrip, gnss-codec et horodate restent dans les crates.
 # Les versions ci-dessous suivent le Cargo.toml racine (fichier partagé avec un agent).
 
 [workspace]

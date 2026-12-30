@@ -16,6 +16,9 @@ import time
 from pathlib import Path
 
 racine = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from couper_reseau import permis, suspendre
+
 sys.path.insert(0, str(racine / "tests"))
 import service as s
 
@@ -131,10 +134,15 @@ def api(page, corps=None, src=HUB):
 def couper_reseau(*connexions):
     """Le système jette tout ce qui arrive à ces clients : liaison perdue, aucune fermeture vue."""
     time.sleep(0.4)  # ce qui est parti est confirmé : rien ne sera répété
-    # Réservé à root par le noyau : seul ce petit programme passe par sudo, le caster reste sans droit particulier.
-    sudo = [] if os.geteuid() == 0 else ["sudo", "-n"]
-    subprocess.run([*sudo, sys.executable, "-I", str(Path(__file__).with_name("couper_reseau.py")), str(os.getpid()),
-                    *(str(c.fileno()) for c in connexions)], check=True, timeout=20)
+    # Le client possède déjà sa prise. Même filtre de perte, sans emprunter de descripteur
+    # à un autre processus et sans toucher au réseau de l’hôte.
+    if permis():
+        for c in connexions:
+            suspendre(c)
+        return
+    # Ni filtre ni réseau privé pour ce compte : seul ce petit programme passe par sudo.
+    subprocess.run(["sudo", "-n", sys.executable, "-I", str(Path(__file__).with_name("couper_reseau.py")),
+                    str(os.getpid()), *(str(c.fileno()) for c in connexions)], check=True, timeout=20)
 
 
 def rendre_reseau(*connexions):
@@ -1162,6 +1170,15 @@ def jouer(noms):
 
 def main():
     if sys.argv[2:]:
+        # Certains noyaux réservent les filtres de prise à un processus privilégié.
+        # Les cinq essais de perte créent donc leurs prises et leur caster dans leur
+        # propre réseau, avec la seule boucle locale. Aucun droit sur le réseau hôte.
+        # Si la machine refuse aussi ce réseau privé, la coupure passe par sudo (couper_reseau).
+        pertes = {"liaison_perdue", "trou_de_reseau", "reprise_rover", "reprise_plusieurs_sessions", "reprise_base"}
+        prive = ["unshare", "--user", "--map-root-user", "--net", "sh", "-ec", 'ip link set lo up; exec "$@"', "essai"]
+        if pertes.intersection(sys.argv[2:]) and not permis() and \
+                subprocess.run([*prive, "true"], stderr=subprocess.DEVNULL).returncode == 0:
+            os.execvp(prive[0], [*prive, sys.executable, "-I", *sys.argv])
         sys.exit(jouer(sys.argv[2:]))
     # Tous ensemble, chacun son caster et ses ports : la durée est celle du plus long.
     lances = []

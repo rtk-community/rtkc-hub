@@ -64,6 +64,15 @@ log_private: true
 # par ligne, 256 Mio en tout).
 # début : bloc du journal détaillé géré par le hub
 # fin : bloc du journal détaillé géré par le hub
+# Vigie, Réseau › Caster › Limites. Le retrait du signal GPS L2 P(Y) des bases UM980 est éteint
+# par défaut. Sans L2C dans le message, le flux reste intact. Le seuil est le premier numéro
+# de micrologiciel sans décalage. Zéro signifie qu’aucun seuil n’est connu.
+gps_l2py_fixed_build: 0
+# Le contrôle, les calculs et les archives du hub gardent le signal 10.
+# Seuls les comptes effectivement authentifiés dans rover.auth sont pris en compte.
+original_stream_accounts: [hub-services]
+# début : bloc de la correction GPS L2 géré par le hub
+# fin : bloc de la correction GPS L2 géré par le hub
 
 # début : bloc NEAR géré par le hub
 hysteresis_m:     500.0

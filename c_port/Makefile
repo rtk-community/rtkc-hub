@@ -63,7 +63,7 @@ EORACLE := $(CARGO_TARGET_DIR)/release/gnss-engine-oracle
 VCORPUS := $(BUILD)/corpus-vrs.txt
 VORACLE := $(CARGO_TARGET_DIR)/release/gnss-vrs-oracle
 
-.PHONY: all test asan valgrind clean oracle corpus normes fuzz fuzz-vrs jeux banc-commandes banc-reseau banc-repetition
+.PHONY: all test asan valgrind clean oracle corpus normes fuzz fuzz-moteur fuzz-vrs jeux banc-commandes banc-reseau banc-repetition
 
 all: $(LIB) $(TEST) $(ELIB) $(ETEST) $(ETEST)-rust $(VLIB) $(VTEST) $(VBIN)
 
@@ -258,11 +258,15 @@ valgrind:
 	$(MAKE) -s BUILD=build-vg VBANC_PREFIXE="valgrind -q --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all --log-file=$(CURDIR)/build-vg/vg-reseau-%p.log" banc-reseau
 	@! grep -l . build-vg/vg-reseau-*.log 2>/dev/null || { cat build-vg/vg-reseau-*.log; exit 1; }
 
-# libFuzzer (clang, ASan + UBSan) sur les lecteurs de fichiers du lot 2c et le distributeur
-# RTCM. Le moteur libFuzzer se lie à libstdc++ : on désigne à clang une installation de GCC qui
-# l'a (la plus récente, 14, n'est pas toujours complète).
+# libFuzzer (clang, ASan + UBSan) : `make fuzz` lance fuzz-moteur, fuzz-vrs et fuzz-rover. Le moteur
+# libFuzzer se lie à libstdc++ : on désigne à clang une installation de GCC qui l'a (la plus récente,
+# 14, n'est pas toujours complète).
 FUZZ_SECONDS ?= 30
-FUZZ_CIBLES  := rinex_obs rinex_nav sp3_clk bia antex blq feeder crinex sbf ubx
+# Lecteurs de fichiers du lot 2c, distributeur RTCM, flux des récepteurs, puis les décodeurs de gnss-codec : charge utile RTCM tramée (CRC valide), messages de transformation
+# (décodage, réencodage, relecture identique), GGA ; et le contrôle RINEX. Graines versionnées (entrées
+# fautives corrigées) : engine/fuzz/graines/<cible>/, rejouées à chaque passage.
+FUZZ_CIBLES  := rinex_obs rinex_nav sp3_clk bia antex blq feeder crinex sbf ubx \
+                rtcm_charge rtcm_transfo nmea_gga rinex_qc
 # Lot 3 (gnss-vrs) : historique CSV du biais du site, trames reçues par le témoin, codes L2 ;
 # lot 3b : SINEX du catalogue, requête du caster au service ; répétition : coordonnees.csv, reprise
 # (génération, journal), en-tête des réponses du caster, truth.json.
@@ -271,25 +275,27 @@ FUZZ_GCC_DIR ?= $(patsubst %/,%,$(dir $(lastword $(wildcard /usr/lib/gcc/x86_64-
 FUZZ_FLAGS   := -std=$(CSTD) -Wall -Wextra -Wpedantic -Werror -O1 -g -ffp-contract=off -Iinclude \
                 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
                 $(if $(FUZZ_GCC_DIR),--gcc-install-dir=$(FUZZ_GCC_DIR))
-fuzz:
+fuzz: fuzz-moteur fuzz-vrs
+
+fuzz-moteur:
 	@mkdir -p build-fuzz
 	@set -e; k=0; for c in $(FUZZ_CIBLES); do \
 	  clang $(FUZZ_FLAGS) -DFZ_CIBLE=$$k engine/fuzz/fz_readers.c $(ESRCS) $(SRCS) -lm -o build-fuzz/fz_$$c; \
 	  mkdir -p build-fuzz/corpus-$$c; \
-	  if ! build-fuzz/fz_$$c -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -rss_limit_mb=2048 \
-	       -print_final_stats=1 build-fuzz/corpus-$$c > build-fuzz/fz_$$c.log 2>&1; then \
+	  graines=; [ ! -d engine/fuzz/graines/$$c ] || graines=engine/fuzz/graines/$$c; \
+	  if ! build-fuzz/fz_$$c -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -rss_limit_mb=2048 -artifact_prefix=build-fuzz/fz_$$c- \
+	       -print_final_stats=1 build-fuzz/corpus-$$c $$graines > build-fuzz/fz_$$c.log 2>&1; then \
 	    tail -n 40 build-fuzz/fz_$$c.log; exit 1; fi; \
 	  echo "fz_$$c : $$(grep -E '^stat::number_of_executed_units' build-fuzz/fz_$$c.log | tr -s ' ') ; aucun plantage en $(FUZZ_SECONDS) s"; \
 	  k=$$((k+1)); \
 	done
-	@$(MAKE) -s fuzz-vrs
 
 fuzz-vrs:
 	@mkdir -p build-fuzz
 	@set -e; k=0; for c in $(VFUZZ_CIBLES); do \
 	  clang $(FUZZ_FLAGS) -DFZ_CIBLE=$$k vrs/fuzz/fz_vrs.c $(VSRCS) $(ESRCS) $(SRCS) $(VLIBS) -lm -o build-fuzz/fz_$$c; \
 	  mkdir -p build-fuzz/corpus-$$c; \
-	  if ! build-fuzz/fz_$$c -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -rss_limit_mb=2048 \
+	  if ! build-fuzz/fz_$$c -max_total_time=$(FUZZ_SECONDS) -max_len=8192 -rss_limit_mb=2048 -artifact_prefix=build-fuzz/fz_$$c- \
 	       -print_final_stats=1 build-fuzz/corpus-$$c > build-fuzz/fz_$$c.log 2>&1; then \
 	    tail -n 40 build-fuzz/fz_$$c.log; exit 1; fi; \
 	  echo "fz_$$c : $$(grep -E '^stat::number_of_executed_units' build-fuzz/fz_$$c.log | tr -s ' ') ; aucun plantage en $(FUZZ_SECONDS) s"; \

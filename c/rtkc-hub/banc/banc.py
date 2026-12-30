@@ -1745,6 +1745,8 @@ def regles():
     rg['ecarts_c_corps_tous'] = ec.get('corps_c', [])
     # Réglages propres au C posés dans SA base avant son démarrage (ecart_c_sql_avant).
     rg['ecarts_c_sql_avant'] = ec.get('sql_avant_c', [])
+    # Variables propres au C, posées pour lui seul dans des scénarios nommés (ecart_c_environnement).
+    rg['ecarts_c_environnement_tous'] = ec.get('environnement_c', [])
     # Migrations changées ou colonnes retirées après le gel de la référence (bases_rejouees).
     rg['ecarts_c_empreintes'] = ec.get('empreintes_migrations', [])
     rg['ecarts_c_colonnes'] = ec.get('colonnes_retirees', [])
@@ -1773,6 +1775,8 @@ def regles():
     # Lignes d'un fichier du caster que le C écrit autrement, voulu, limitées aux scénarios nommés.
     rg['ecarts_c_lignes_caster_tous'] = ec.get('lignes_caster', [])
     rg['ecarts_c_cadre_vbs'] = ec.get('cadre_vbs', [])
+    # Date du journal annoncée par les calculs PPK du hub C.
+    rg['ecarts_c_date_ppk_tous'] = ec.get('date_ppk', [])
     return rg
 
 
@@ -2005,6 +2009,15 @@ def ecart_c_sql_avant(rg, cote):
     return [e['sql'] for e in (rg or {}).get('ecarts_c_sql_avant', ())]
 
 
+def ecart_c_environnement(rg, cote):
+    """Variables d'environnement de la rubrique « environnement_c » de ecarts_c.json pour le scénario joué :
+    interrupteur d'une fonction que le Rust ouvre toujours et que le C éteint d'origine. Posées pour le hub C
+    seulement ; ses réponses restent toutes comparées à celles du Rust."""
+    if cote == 'rust':
+        return {}
+    return {k: v for e in (rg or {}).get('ecarts_c_environnement', ()) for k, v in e['variables'].items()}
+
+
 def entrees_journaux_c(journaux):
     """Toutes les entrées `journaux` de ecarts_c.json : une par table, ou une liste par table (chacune
     avec ses scénarios, sa raison et son commit)."""
@@ -2028,6 +2041,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_requetes'] = [e for e in rg.get('ecarts_c_requetes_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_commandes'] = [e for e in rg.get('ecarts_c_commandes_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_corps'] = [e for e in rg.get('ecarts_c_corps_tous', ()) if nom in e.get('scenarios', ())]
+    rg['ecarts_c_environnement'] = [e for e in rg.get('ecarts_c_environnement_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_rust'] = [e for e in rg.get('ecarts_c_lignes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_textes_rust'] = [e for e in rg.get('ecarts_c_textes_rust_tous', ()) if nom in e.get('scenarios', ())]
     rg['ecarts_c_lignes_ajoutees'] = [e for e in rg.get('ecarts_c_lignes_ajoutees_tous', ())
@@ -2038,6 +2052,7 @@ def ecarts_c_du_scenario(rg, nom):
     rg['ecarts_c_lignes_caster'] = [e for e in rg.get('ecarts_c_lignes_caster_tous', ())
                                     if nom in e.get('scenarios', ())]
     rg['scenario_c'] = nom
+    rg['ecarts_c_date_ppk'] = [e for e in rg.get('ecarts_c_date_ppk_tous', ()) if nom in e.get('scenarios', ())]
     return rg
 
 
@@ -2070,7 +2085,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_corps_tous', ())) + list(rg.get('ecarts_c_textes_rust_tous', ())) \
         + list(rg.get('ecarts_c_lignes_ajoutees_tous', ())) + list(rg.get('ecarts_c_contexte_ia_textes_tous', ())) \
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
-        + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
+        + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_date_ppk_tous', ())) + list(rg.get('ecarts_c_environnement_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
         + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ())) \
         + list(rg.get('ecarts_c_notifications_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
@@ -2399,6 +2414,18 @@ def ecart_c_contrat(e, req, a):
             del r['texte']
             return r, []
         return a, ['relais : requête hors contrat']
+    if contrat == 'decipede_releve':
+        # Position sans origine contrôlée : le Rust la donne comme fixe ; le C laisse la base en relevé. Les
+        # champs déclarés, exacts et voisins dans le texte (clés triées), remplacent ceux du Rust ; le reste
+        # de la configuration est comparé.
+        avant, apres, texte = e['champs_rust'], e['champs_c'], a.get('texte')
+        de, vers = (_json_court(dict(sorted(v.items())))[1:-1] for v in (avant, apres))
+        if (req.get('methode', 'GET') != 'GET' or not isinstance(corps, dict) or not isinstance(texte, str)
+                or texte.count(de) != 1 or any(ecarts(corps.get(k), v) for k, v in avant.items())
+                or any(k in corps for k in apres if k not in avant)):
+            return a, ['decipede_releve : position fixe déclarée du Rust attendue']
+        reste = {k: v for k, v in corps.items() if k not in avant}
+        return dict(a, corps={**reste, **apres}, texte=texte.replace(de, vers)), []
     if contrat == 'ia_reponse_vide':
         # Le Rust rend une réponse vide « répondue » ; le C, un échec qui dit sa raison. Modèle, jetons et
         # coût, facturés, restent ceux du Rust.
@@ -3525,6 +3552,59 @@ def ecart_c_textes_rust(rg, base):
     return out, fautes
 
 
+DATE_PPK = re.compile(r'"date": ?\{"source": ?"journal", ?"start_utc": ?"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\.000Z"\}, ?')
+SANS_EPOQUE_PPK = re.compile(r'aucune époque résolue \(journal du \d{4}-\d\d-\d\d, date lue dans le journal\)')
+
+
+def sans_date_ppk(texte):
+    """Texte sans la date annoncée par un calcul PPK du C (bilan ou erreur), et les dates retirées."""
+    dates = DATE_PPK.findall(texte)
+    neuf, n = SANS_EPOQUE_PPK.subn('aucune époque résolue : ', DATE_PPK.sub('', texte))
+    return neuf, dates, n
+
+
+def ecart_c_date_ppk(rep, req, rg):
+    """Calcul PPK du hub C (ecarts_c.json, `date_ppk`) : la date du journal, lue dans ses propres
+    messages et égale à la première mesure du bilan (first_unix), est retirée de la réponse ; dans
+    l'erreur « aucune époque résolue », la mention de la date aussi. Toute autre forme (date supposée,
+    autre instant) reste un écart. Rend ce qui a été retiré."""
+    corps = rep.get('corps')
+    if not rg.get('ecarts_c_date_ppk') or not isinstance(corps, dict) or '/api/v1/rover/ppk' not in req.get('chemin', ''):
+        return []
+    neuf, dates, n = sans_date_ppk(json.dumps(corps, ensure_ascii=False))
+    bilan = corps.get('summary')
+    if dates:
+        debut = bilan.get('first_unix') if isinstance(bilan, dict) else None
+        if not isinstance(debut, (int, float)) or \
+                horloge.datetime.fromtimestamp(debut, horloge.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S') != dates[0]:
+            return []
+    if not dates and not n:
+        return []
+    rep['corps'] = json.loads(neuf)
+    if 'texte' in rep:
+        rep['texte'] = sans_date_ppk(rep['texte'])[0]
+    rg['date_ppk_vue'] = True
+    return [f'date du journal ({dates[0] if dates else "dans l’erreur"})']
+
+
+def ecart_c_date_ppk_base(rg, base):
+    """Même date dans la table ppk_jobs du C. Rend (relevé, écarts) : déclaration sans effet, écart."""
+    if not rg.get('ecarts_c_date_ppk') or not isinstance(base, dict):
+        return base, []
+    out = dict(base)
+    vues = 0
+    lignes = []
+    for l in out.get('ppk_jobs', []):
+        neuf, dates, n = sans_date_ppk(l)
+        vues += len(dates) + n
+        lignes.append(neuf)
+    out['ppk_jobs'] = sorted(lignes)
+    if vues and rg.get('date_ppk_vue'):
+        print(f'  écart voulu déclaré, table ppk_jobs : date du journal mise de côté sur {vues} ligne(s) (date_ppk de ecarts_c.json)')
+        return out, []
+    return out, ['déclaration sans effet : date du journal d’un calcul PPK (date_ppk de ecarts_c.json)']
+
+
 def ecart_c_fichiers_caster(rg, fichiers):
     """Fin de ligne que le hub C ajoute à un fichier du caster, voulue (ecarts_c.json, rubrique
     « fichiers_caster ») : ajoutée à la seule ligne décrite du relevé du Rust, puis comparée."""
@@ -4077,6 +4157,7 @@ def lancer_paire(st, args, n, scen, rg=None):
                 os.chmod(f, int(v.get('mode', '644'), 8) if isinstance(v, dict) else 0o644)
             # « {racine} » : dossier de CE hub (fichiers d'état de l'hôte propres à chaque hub).
             extra = {k: str(v).replace('{racine}', str(rc)).replace('{port_ferme}', str(st['port_ferme'])) for k, v in (scen.get('env') or {}).items()}
+            extra.update(ecart_c_environnement(rg, cote))
             controles = {}
             for role, var in (('maintenance', 'HOST_MAINTENANCE_SOCKET'), ('bascule', 'FAILOVER_CONTROL_SOCKET')):
                 if role in (scen.get('controle') or {}):
@@ -4681,6 +4762,8 @@ def un_scenario(st, args, n, f, rg):
             print(f'  écart voulu déclaré (ecarts_c.json, corps_c : {", ".join(e["requetes"])}) : {ecart_c_corps_dire(e)}')
         for e in rg.get('ecarts_c_requetes', ()):
             print(f'  écart voulu déclaré (ecarts_c.json, requetes : {", ".join(e["requetes"])}) : {ecart_c_dire(e)}')
+        for e in rg.get('ecarts_c_environnement', ()):
+            print(f'  réglage propre au C (ecarts_c.json, environnement_c) : {e["variables"]} ({e["decision"]}) : {e["raison"]}')
         for e in rg.get('ecarts_c_sql_avant', ()):
             print(f'  réglage propre au C posé avant le démarrage (ecarts_c.json, sql_avant_c) : {e["sql"]} ({e["decision"]})')
     faux_st = None
@@ -5148,6 +5231,8 @@ def un_scenario(st, args, n, f, rg):
                 if not h.rust:
                     for d in ecart_c_champs(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : champ {d} propre au C mis de côté (ecarts_c.json)')
+                    for d in ecart_c_date_ppk(reps[-1], req, rg):
+                        print(f'  écart voulu déclaré, requête {i + 1} : {d} propre au C mise de côté (ecarts_c.json)')
                     for d in ecart_c_elements(reps[-1], req, rg):
                         print(f'  écart voulu déclaré, requête {i + 1} : liste {d} propre au C mis de côté (ecarts_c.json)')
                     for d in ecart_c_scores(reps[-1], req, rg):
@@ -5505,6 +5590,8 @@ def un_scenario(st, args, n, f, rg):
             ref_apres = ecart_c_repere_base(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt
+            c_apres, erreurs_ppk = ecart_c_date_ppk_base(rg, c_apres)
+            rapport['ecarts'] += erreurs_ppk
             ref_apres, erreurs_aj = ecart_c_lignes_ajoutees(rg, ref_apres)
             rapport['ecarts'] += erreurs_aj
             ref_apres, erreurs_prop = ecart_c_propositions_ia(rg, ref_apres)

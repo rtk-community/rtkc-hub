@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index 2888d54..dc028de 100644
+index 2888d54..5f950a5 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -20,13 +20,37 @@ index 2888d54..dc028de 100644
 -			i++;
 -		}
 +		size_t i = indice_champ(champs, nb_champs, p->cle);
-@@ -1269,0 +1277,3 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1184 +1191 @@ static const struct section SECTION_RTCM_FILTER = {
+-// Liste de noms de points de montage (`cle`), chacun une seule fois.
++// Noms de montage ou de compte (même alphabet), chacun une seule fois.
+@@ -1194 +1201,2 @@ static const struct section SECTION_RTCM_FILTER = {
+-		erreur_fixer(ch->err, p->ligne, "« %s » : liste de points de montage attendue", cle);
++		erreur_fixer(ch->err, p->ligne, "« %s » : liste de %s attendue", cle,
++			     strcmp(cle, "original_stream_accounts") == 0 ? "comptes" : "points de montage");
+@@ -1209 +1217,2 @@ static const struct section SECTION_RTCM_FILTER = {
+-				     "« %s » : point de montage (lettres, chiffres, _ - ., 100 au plus) attendu", cle);
++				     "« %s » : %s (lettres, chiffres, _ - ., 100 au plus) attendu", cle,
++				     strcmp(cle, "original_stream_accounts") == 0 ? "compte" : "point de montage");
+@@ -1225,0 +1235,7 @@ static const struct section SECTION_RTCM_FILTER = {
++[[nodiscard]] static bool special_originaux(struct chargeur *ch, const struct yaml_paire *p, void *base)
++{
++	struct caster_config *cfg = base;
++	return lire_montages(ch, p, "original_stream_accounts", &cfg->original_stream_accounts,
++			     &cfg->nb_original_stream_accounts);
++}
++
+@@ -1260,0 +1277 @@ static const struct champ CHAMPS_RACINE[] = {
++	SPECIAL("original_stream_accounts", special_originaux),
+@@ -1269,0 +1287,3 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, log_private, T_BOOLEEN, 0, 0, false), // extension (journaux.md § 4 ter)
 +	CHAMP(struct caster_config, log_detail_file, T_TEXTE, 0, 0, false),
 +	CHAMP(struct caster_config, log_detail_keep, T_BOOLEEN, 0, 0, false),
-@@ -1292,0 +1303 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1270,0 +1291,2 @@ static const struct champ CHAMPS_RACINE[] = {
++	CHAMP(struct caster_config, gps_l2py_correction, T_BOOLEEN, 0, 0, false), // extension (ntrip.md § 2.2)
++	CHAMP(struct caster_config, gps_l2py_fixed_build, T_ENTIER, 0, 999999999, false),
+@@ -1292,0 +1315 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, ban_address_failures, T_ENTIER, 0, 100000, false),
-@@ -1293,0 +1305,9 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1293,0 +1317,9 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, max_clients_per_address, T_ENTIER, 0, 10000000, false),
 +	CHAMP(struct caster_config, vbs_connections_per_client, T_ENTIER, 0, 1024, false), // extension (ntrip.md § 6.2)
 +	CHAMP(struct caster_config, vbs_new_tiles_per_client, T_ENTIER, 0, 10000, false),
@@ -36,9 +60,9 @@ index 2888d54..dc028de 100644
 +	CHAMP(struct caster_config, dead_peer_timeout, T_ENTIER, 0, 3600, false),
 +	CHAMP(struct caster_config, session_takeover, T_BOOLEEN, 0, 0, false),
 +	CHAMP(struct caster_config, start_without_bad_lines, T_BOOLEEN, 0, 0, false),
-@@ -1362,0 +1383 @@ static void defauts_racine(struct caster_config *cfg)
+@@ -1362,0 +1395 @@ static void defauts_racine(struct caster_config *cfg)
 +		.vbs_new_tile_delay = 10,
-@@ -1653,0 +1675,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1653,0 +1687,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -49,7 +73,7 @@ index 2888d54..dc028de 100644
 +	return nullptr;
 +}
 +
-@@ -1711,6 +1742,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1754,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -61,36 +85,44 @@ index 2888d54..dc028de 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1924,0 +1955 @@ void config_liberer(struct caster_config *cfg)
+@@ -1718 +1760 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+-	if (c->special == special_raw_mountpoints || c->special == special_ppp_rtk_mountpoints) {
++	if (c->special == special_originaux || c->special == special_raw_mountpoints || c->special == special_ppp_rtk_mountpoints) {
+@@ -1894,0 +1937,4 @@ void config_liberer(struct caster_config *cfg)
++	for (size_t k = 0; k < cfg->nb_original_stream_accounts; k++) {
++		free(cfg->original_stream_accounts[k]);
++	}
++	free(cfg->original_stream_accounts);
+@@ -1924,0 +1971 @@ void config_liberer(struct caster_config *cfg)
 +	free(cfg->log_detail_file);
-@@ -1946 +1977,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +1993,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1955 +1989 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +2005 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1965 +1998,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +2014,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1966,0 +2000 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +2016 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1967,0 +2002 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +2018 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1969 +2004 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +2020 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1972 +2007 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +2023 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1980 +2015 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2031 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1982 +2017 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2033 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1983,0 +2019,16 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2035,102 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -107,7 +139,9 @@ index 2888d54..dc028de 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-@@ -1986,0 +2038,106 @@ void config_liberer(struct caster_config *cfg)
++	return ok;
++}
++
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -191,9 +225,7 @@ index 2888d54..dc028de 100644
 +			}
 +		}
 +	}
-+	return ok;
-+}
-+
+@@ -1986,0 +2140,20 @@ void config_liberer(struct caster_config *cfg)
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f)
 +{
 +	struct caster_config cfg;
@@ -214,7 +246,7 @@ index 2888d54..dc028de 100644
 +	return ok && !ferror(f);
 +}
 +
-@@ -2078,0 +2236,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2078,0 +2252,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->log_private) {
 +		(void)fprintf(f, "  adresses des clients réduites à leur réseau, positions des rovers au dixième de degré\n");
 +	}
@@ -222,12 +254,12 @@ index 2888d54..dc028de 100644
 +		(void)fprintf(f, "  journal détaillé, %s : %s\n",
 +			      cfg->log_detail_keep ? "gardé, 30 jours au plus par ligne" : "24 h au plus", cfg->log_detail_file);
 +	}
-@@ -2140,0 +2305,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2140,0 +2321,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +		if (cfg->ban_address_failures > 0) {
 +			(void)fprintf(f, "  bannissement : par compte ; l'adresse entière après %lld échec(s)\n",
 +				      (long long)cfg->ban_address_failures);
 +		}
-@@ -2157,0 +2326,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2157,0 +2342,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->max_clients_per_address > 0) {
 +		(void)fprintf(f, "  connexions par adresse : %lld au plus, sauf règle de la liste de blocage\n",
 +			      (long long)cfg->max_clients_per_address);
@@ -257,7 +289,7 @@ index 2888d54..dc028de 100644
 +		(void)fprintf(f, "  démarrage : une ligne fautive des fichiers d'accès est ignorée, avec un avertissement\n");
 +	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..a8d1909 100644
+index e5d3c89..5eb005b 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
 @@ -197,0 +198,4 @@ struct caster_config {
@@ -265,12 +297,18 @@ index e5d3c89..a8d1909 100644
 +	bool log_private;
 +	char *log_detail_file; // ce que log_private retire, 24 h au plus, pour un dépannage
 +	bool log_detail_keep;  // gardé plutôt en permanence, 30 jours au plus par ligne
-@@ -225,0 +230,4 @@ struct caster_config {
+@@ -199,0 +204,5 @@ struct caster_config {
++	// Retrait du signal GPS L2 P(Y) d'un UM980 en présence de L2C (rtcm/msm.h) ; absente : non.
++	char **original_stream_accounts; // noms des comptes vérifiés qui gardent tous les signaux GPS
++	size_t nb_original_stream_accounts;
++	bool gps_l2py_correction;
++	int64_t gps_l2py_fixed_build; // premier micrologiciel qui n'en a plus besoin ; 0 : aucun connu
+@@ -225,0 +235,4 @@ struct caster_config {
 +	// 0 : ban_failures échecs bannissent l'adresse. Au-delà : ils n'écartent que le compte en
 +	// cause depuis cette adresse ; l'adresse n'est bannie qu'après ce nombre d'échecs, tous
 +	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
 +	int64_t ban_address_failures;
-@@ -226,0 +235,11 @@ struct caster_config {
+@@ -226,0 +240,11 @@ struct caster_config {
 +	int64_t http_request_max_size;  // requête entière, en-têtes compris (octets ; 0 : lignes bornées seulement)
 +	int64_t connections_memory_max; // mémoire de toutes les connexions ensemble (Mio ; 0 : sans plafond)
 +	int64_t dead_peer_timeout;      // liaison sans réponse coupée après ce temps (s ; 0 : le système décide)
@@ -282,13 +320,13 @@ index e5d3c89..a8d1909 100644
 +	int64_t vbs_connections_per_client; // rovers servis en même temps
 +	int64_t vbs_new_tiles_per_client;   // réserve de tuiles nouvelles
 +	int64_t vbs_new_tile_delay;         // délai (s) pour en retrouver une
-@@ -298,0 +318,4 @@ struct caster_config {
+@@ -298,0 +323,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..72b5cac 100644
+index 97c2d9a..d4cf559 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -308,11 +346,17 @@ index 97c2d9a..72b5cac 100644
 +	{ "session_takeover", "limites" },
 +	{ "start_without_bad_lines", "comptes" },
 +	{ "http_request_max_size", "limites" },
-@@ -286 +286,2 @@ static const struct reglage REGLAGES[] = {
+@@ -211,0 +212,2 @@ static const struct {
++	{ "original_stream_accounts", "[]",
++	  "Aucun compte ne déroge au retrait GPS L2 par défaut.", nullptr },
+@@ -259,0 +262,2 @@ static const struct reglage REGLAGES[] = {
++	R("original_stream_accounts", "filtres_rtcm", A_RECHARGEMENT, nullptr, S_AUCUN,
++	  "Comptes vérifiés conservant le signal GPS L2 P(Y) pour le contrôle et l’archivage. Les autres filtres restent appliqués."),
+@@ -286 +290,2 @@ static const struct reglage REGLAGES[] = {
 -	  "connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée."),
 +	  "connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places "
 +	  "sous max_clients. Vide : aucune adresse protégée."),
-@@ -300,0 +302,9 @@ static const struct reglage REGLAGES[] = {
+@@ -300,0 +306,9 @@ static const struct reglage REGLAGES[] = {
 +	R("log_private", "journaux", A_RECHARGEMENT, nullptr, S_AUCUN,
 +	  "Oui : les journaux ne gardent ni l'adresse entière des clients (réseau seulement), ni la position "
 +	  "exacte des rovers (dixième de degré). Absente : non."),
@@ -322,7 +366,14 @@ index 97c2d9a..72b5cac 100644
 +	R("log_detail_keep", "journaux", A_RECHARGEMENT, nullptr, S_AUCUN,
 +	  "Oui : log_detail_file est gardé en permanence, chaque ligne 30 jours au plus, 256 Mio en tout, et "
 +	  "survit à un redémarrage. Absente : non, 24 h au plus."),
-@@ -305,0 +316,8 @@ static const struct reglage REGLAGES[] = {
+@@ -302,0 +317,6 @@ static const struct reglage REGLAGES[] = {
++	R("gps_l2py_correction", "filtres_rtcm", A_RECHARGEMENT, nullptr, S_AUCUN,
++	  "Retirer le signal GPS L2 P(Y) des messages GPS MSM4 à MSM7 des bases UM980 "
++	  "concernées si le L2C est présent. Par défaut, le flux reste inchangé."),
++	R("gps_l2py_fixed_build", "filtres_rtcm", A_RECHARGEMENT, nullptr, S_AUCUN,
++	  "Premier numéro de micrologiciel qui n'a plus ce décalage : à partir de lui, gps_l2py_correction ne "
++	  "touche plus à la base. 0 : aucun connu."),
+@@ -305,0 +326,8 @@ static const struct reglage REGLAGES[] = {
 +	R("vbs_connections_per_client", "near_vbs", A_RECHARGEMENT, "connexions", S_AUCUN,
 +	  "Le nombre de places VBS est limité : rovers servis en même temps pour une adresse (un /64 en IPv6) "
 +	  "si le point de montage est public, sinon pour un compte. Au-delà, la base la plus proche est servie. 0 : sans limite."),
@@ -331,11 +382,11 @@ index 97c2d9a..72b5cac 100644
 +	  "rover déjà servi garde sa tuile et un nouveau reçoit la base la plus proche. 0 : sans limite."),
 +	R("vbs_new_tile_delay", "near_vbs", A_RECHARGEMENT, "s", S_AUCUN,
 +	  "Temps pour retrouver une tuile nouvelle. Sans effet si vbs_new_tiles_per_client vaut 0."),
-@@ -337,0 +356,3 @@ static const struct reglage REGLAGES[] = {
+@@ -337,0 +366,3 @@ static const struct reglage REGLAGES[] = {
 +	R("ban_address_failures", "acces", A_RECHARGEMENT, "échecs", S_AUCUN,
 +	  "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse "
 +	  "entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures."),
-@@ -339,0 +361,22 @@ static const struct reglage REGLAGES[] = {
+@@ -339,0 +371,22 @@ static const struct reglage REGLAGES[] = {
 +	R("max_clients_per_address", "acces", A_RECHARGEMENT, "connexions", S_AUCUN,
 +	  "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage "
 +	  "la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite."),
@@ -358,7 +409,7 @@ index 97c2d9a..72b5cac 100644
 +	  "Au démarrage, une ligne fautive de sourcetable_file, source_auth_file, host_auth_file, "
 +	  "blocklist_file ou rover_auth_file est ignorée, avec un avertissement, au lieu d'empêcher le "
 +	  "caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier."),
-@@ -640,0 +684,18 @@ struct ecriture {
+@@ -640,0 +694,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;
@@ -489,7 +540,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..f559eca 100644
+index 9552447..679c440 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -18 +18,7 @@
@@ -570,6 +621,13 @@ index 9552447..f559eca 100644
 +				break;
 +			}
 +		}
+@@ -278 +343,0 @@ struct conversion {
+-	size_t echecs; // rovers à qui la trame n'a pas pu être envoyée convertie
+@@ -285,0 +351 @@ struct conversion {
++				  size_t *echecs,
+@@ -300 +366 @@ struct conversion {
+-		if (++cv->echecs <= CONVERSION_LIGNES_MAX) {
++		if (++*echecs <= CONVERSION_LIGNES_MAX) {
 @@ -310,0 +377,100 @@ struct conversion {
 +// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
 +// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
@@ -671,7 +729,11 @@ index 9552447..f559eca 100644
 +	return true;
 +}
 +
-@@ -332,0 +499,199 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -333,4 +499,222 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+-// Un paquet vers chaque abonné. Un rover dont la file dépasse backlog_evbuffer est coupé tout
+-// de suite (sa file est perdue) : la mémoire par rover reste bornée. Un rover filtré
+-// (`rtcm_filter`) reçoit le paquet tel quel, converti ou rien ; un paquet qu'il ne reçoit pas ne
+-// compte pas comme un envoi (idle_max_delay, comme l'actuel).
 +// Les auxiliaires alimentent le constat de silence sans prouver une progression.
 +// La liaison directe ne dépend jamais de cette préférence.
 +[[nodiscard]] static bool auxiliaire(unsigned int t)
@@ -871,42 +933,110 @@ index 9552447..f559eca 100644
 +	}
 +}
 +
-@@ -391,0 +757,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++// La dernière annonce valide est suivie même lorsque le réglage est éteint.
++[[nodiscard]] static size_t retirer_l2py(struct service *s, struct base_vivante *b, const struct rtcm_paquet *p,
++					 unsigned char sortie[RTCM_TRAME_MAX])
++{
++	if (p->genre != RTCM_TRAME || b->vbs) {
++		return 0;
++	}
++	if (!s->cfg.gps_l2py_correction || !rtcm_l2py_concerne(&b->l2py_id, s->cfg.gps_l2py_fixed_build)) {
++		b->l2py_annonce = false;
++		b->l2py_sans_l2c = false;
++		return 0;
++	}
++	if (p->type < 1074 || p->type > 1077) {
++		return 0;
++	}
++	size_t longueur = rtcm_l2py_retirer(p->octets, p->longueur, sortie, &b->l2py_sans_l2c);
++	if (longueur && !b->l2py_annonce) {
++		b->l2py_annonce = true;
++		journal_ecrire(NIVEAU_INFO, "GPS L2 P(Y) signal removed for %s", b->nom);
++	}
++	return longueur;
++}
++
+@@ -356,0 +741,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
++	// L’identification de la base suit sa propre annonce, même si un module la retire.
++	if (p->genre == RTCM_TRAME && !b->vbs && p->type == 1033) {
++		rtcm_l2py_recepteur(&b->l2py_id, p->octets, p->longueur);
++		if (!s->cfg.gps_l2py_correction || !rtcm_l2py_concerne(&b->l2py_id, s->cfg.gps_l2py_fixed_build)) {
++			b->l2py_annonce = false;
++			b->l2py_sans_l2c = false;
++		}
++	}
+@@ -389,3 +781,21 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-	struct conversion cv; // seuls `etat` et `echecs` sont écrits tant qu'aucun rover ne demande de conversion
+-	cv.etat = 0;
+-	cv.echecs = 0;
++	// Le module à état a vu la trame une seule fois. Ses choix restent communs à tous.
++	// Retrait GPS une fois au plus, puis un cache de conversion MSM par version.
++	const struct rtcm_paquet *original = p;
++	struct rtcm_paquet reduit;
++	unsigned char l2py[RTCM_TRAME_MAX];
++	size_t taille_l2 = retirer_l2py(s, b, p, l2py);
++	if (taille_l2) {
++		reduit = *p;
++		reduit.octets = l2py;
++		reduit.longueur = taille_l2;
++		p = &reduit;
++	}
++	struct conversion cv[2];
++	for (size_t j = 0; j < 2; j++) {
++		cv[j].etat = 0;
++	}
++	size_t echecs = 0;
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -399,4 +768,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -395,2 +805,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-		const unsigned char *octets = p->octets;
+-		size_t longueur = p->longueur;
++		bool entier = taille_l2 != 0 && acces_original(s, r);
++		const struct rtcm_paquet *trame = entier ? original : p;
++		const unsigned char *octets = trame->octets;
++		size_t longueur = trame->longueur;
+@@ -399,4 +811,5 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
 -				continue;
 +		bool ok = true;
 +		if (r->filtre != nullptr) {
-+			if (p->genre != RTCM_BRUT && !filtrer(r, p, &cv, &octets, &longueur)) {
++			if (trame->genre != RTCM_BRUT && !filtrer(r, trame, &cv[entier ? 1 : 0], &echecs,
++								&octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +773 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +817 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +776 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +820 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +783,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +827,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
 +				r->dernier_envoi = maintenant;
 +				r->octets += longueur;
 +			}
+@@ -430 +846 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-	if (cv.echecs > CONVERSION_LIGNES_MAX) {
++	if (echecs > CONVERSION_LIGNES_MAX) {
+@@ -432 +848 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+-			       cv.echecs - CONVERSION_LIGNES_MAX, b->nom);
++			       echecs - CONVERSION_LIGNES_MAX, b->nom);
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..8e9e016 100644
+index 023807e..75c06e4 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
-@@ -44,0 +45 @@ enum {
+@@ -39,0 +40 @@
++#include "rtcm/msm.h"
+@@ -44,0 +46 @@ enum {
 +	USER_AGENT_MAX = 256,       // User-Agent gardé pendant la session (`/net`)
-@@ -46,0 +48,2 @@ enum {
+@@ -46,0 +49,2 @@ enum {
 +	RECHUTE_S = 600,            // base figée ou coupée de nouveau dans ce délai : rechute
 +	GELS_CASES = 4096,          // service->gels
-@@ -49,0 +53,9 @@ enum {
+@@ -49,0 +54,9 @@ enum {
 +// Gel récent d'une base dont la source est partie, par empreinte du point de montage. Table à accès
 +// direct : deux noms de même case se remplacent, la base oubliée passe seulement pour neuve.
 +struct gel_note {
@@ -916,9 +1046,9 @@ index 023807e..8e9e016 100644
 +	bool rechute, rompue;        // comme dans base_vivante
 +};
 +
-@@ -58,0 +71 @@ enum etat_connexion {
+@@ -58,0 +72 @@ enum etat_connexion {
 +	CNX_ATTENTE,   // requête lue ; place prise par une ancienne connexion, en cours de vérification
-@@ -88,0 +102,11 @@ struct vbs_sortie {
+@@ -88,0 +103,11 @@ struct vbs_sortie {
 +	// Places (ntrip.md § 6.2).
 +	struct vbs_client *client;   // compté dans service->vbs_clients ; nullptr : place rendue
 +	struct near_position lieu;   // dernière position comptée, transmise au caster VBS
@@ -930,9 +1060,9 @@ index 023807e..8e9e016 100644
 +	struct rtcm_decoupe preparation;
 +	unsigned char position[NEAR_TRAME_POSITION_MAX];
 +	size_t longueur_position;
-@@ -139,0 +164 @@ struct connexion {
+@@ -139,0 +165 @@ struct connexion {
 +	bool du_hub;             // le pair est une adresse du hub (comptée dans nb_connexions_hub)
-@@ -146,0 +172,10 @@ struct connexion {
+@@ -146,0 +173,10 @@ struct connexion {
 +	size_t requete_octets;     // octets de requête lus et gardés (http_request_max_size)
 +	size_t memoire;            // mémoire comptée pour elle dans service->memoire (acces_memoire)
 +	bool sortie_partagee;      // réponse faite du corps partagé de la sourcetable : non comptée
@@ -943,13 +1073,13 @@ index 023807e..8e9e016 100644
 +	int64_t epreuve_ms;            // début (horloge monotone) ; 0 : aucune
 +	int64_t epreuve_vive_ms;       // liaison reconnue vivante, ou 0
 +	uint64_t epreuve_partis;       // octets confirmés par le client au début de la vérification
-@@ -161,0 +197 @@ struct connexion {
+@@ -161,0 +198 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -196,0 +233 @@ struct connexion {
+@@ -196,0 +234 @@ struct connexion {
 +	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
-@@ -207,0 +245 @@ struct connexion {
+@@ -207,0 +246 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +289,15 @@ struct base_vivante {
+@@ -250,0 +290,15 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Seuls un gel et une interruption récente survivent
 +	// à la source (gel_note).
 +	struct epoque_suivie {
@@ -965,43 +1095,51 @@ index 023807e..8e9e016 100644
 +	bool rechute; // interrompue de nouveau moins de RECHUTE_S après la dernière reprise
 +	bool relancee; // source revenue sur une base figée, sans rechute : deux époques lèvent le gel
 +	bool rompue;  // une reprise après rechute s'est figée avant la minute
-@@ -329,0 +383,4 @@ struct service {
+@@ -277,0 +332,3 @@ struct base_vivante {
++	// Code GPS L2 P(Y) de cette base (clé gps_l2py_correction, rtcm/msm.h).
++	struct rtcm_l2py_identite l2py_id;
++	bool l2py_annonce, l2py_sans_l2c;
+@@ -329,0 +387,4 @@ struct service {
 +	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
 +	time_t dernier_memoire;        // dernière ligne « connections memory over » ou « close to »
 +	time_t dernier_rover_memoire;  // et dernière ligne « connections memory almost full »
-@@ -341,0 +399,2 @@ struct service {
+@@ -341,0 +403,2 @@ struct service {
 +	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
 +	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
-@@ -365,0 +425,3 @@ struct service {
+@@ -365,0 +429,3 @@ struct service {
 +	struct event *near_groupe;    // passage commun attendu par near_revoir
 +	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
 +	struct gel_note gels[GELS_CASES];
-@@ -373,0 +436,3 @@ struct service {
+@@ -373,0 +440,3 @@ struct service {
 +	struct vbs_clients vbs_clients; // connexions et tuiles de chaque compte ou adresse
 +	uint64_t vbs_refus_dits;      // refus déjà annoncés au journal
 +	time_t dernier_vbs_places;    // dernière ligne « VBS: places limited »
-@@ -407,0 +473,4 @@ void connexion_fermer(struct connexion *c);
+@@ -407,0 +477,4 @@ void connexion_fermer(struct connexion *c);
 +// Écrit la tête de ses lignes de journal : son adresse, réduite si log_private est réglée, et son numéro.
 +void connexion_prefixe(struct connexion *c);
 +// Interroge la liaison chaque seconde (`presser`), ou revient au réglage dead_peer_timeout.
 +void connexion_sonder(struct connexion *c, bool presser);
-@@ -430,0 +500,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -430,0 +504,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +524,2 @@ void near_regler(struct service *s);
+@@ -451,0 +528,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +545,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +549,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -472 +548,3 @@ void vbs_lacher(struct connexion *rover);
+@@ -472 +552,3 @@ void vbs_lacher(struct connexion *rover);
 -void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n);
 +void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p);
 +// Rend la place d'une connexion sortante, si ce n'est déjà fait.
 +void vbs_rendre(struct connexion *f);
-@@ -519,6 +597,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -510,0 +593,3 @@ void acces_regler(struct service *s);
++// Sélection du chemin d’authentification, même sur une base ouverte. Aucun droit par le seul nom.
++[[nodiscard]] bool acces_original_demande(const struct service *s, const char *nom);
++[[nodiscard]] bool acces_original(const struct service *s, const struct connexion *c);
+@@ -519,6 +604,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -1039,7 +1177,7 @@ index 023807e..8e9e016 100644
 +void acces_echec(struct connexion *c, struct acces_identite i);
 +// Contrôle d'un rover qui demande `montage` : 0 s'il est admis (compte noté dans `c`), ACCES_ATTENDRE,
 +// sinon le code de la réponse (401, 403).
-@@ -525,0 +629,16 @@ void acces_echec(struct connexion *c);
+@@ -525,0 +636,16 @@ void acces_echec(struct connexion *c);
 +// Reprise de place (session_takeover). PLACE_LIBRE : l'ancienne liaison était perdue, sa connexion est
 +// fermée. PLACE_ATTENDRE : on ne sait pas encore, redemander (ATTENTE_MS). PLACE_PRISE : elle répond, ou
 +// la reprise n'est pas permise.
@@ -1056,10 +1194,10 @@ index 023807e..8e9e016 100644
 +// Suite de l'attente de `c` (PLACE_ATTENDRE rendu avant) : autre chose que PLACE_ATTENDRE, la requête
 +// est à reprendre.
 +[[nodiscard]] enum place acces_place_suite(struct connexion *c);
-@@ -588,0 +708,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +715,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
-@@ -732,4 +853,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
+@@ -732,4 +860,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
 -// Rechargement (SIGHUP, ou `POST /adm/api/v1/reload` : `par_api`, sans la ligne « Reloading
 -// configuration », comme l'actuel) : faux si caster.yaml est refusé (l'ancienne configuration
 -// reste).
@@ -1069,10 +1207,12 @@ index 023807e..8e9e016 100644
 +// est refusé (l'ancienne configuration reste).
 +[[nodiscard]] bool service_recharger(struct service *s, struct bilan_rechargement *b);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
-index c2f2c19..e17c94f 100644
+index c2f2c19..604b93c 100644
 --- a/src/rtcm/msm.c
 +++ b/src/rtcm/msm.c
-@@ -57,0 +58,67 @@
+@@ -11,0 +12 @@
++#include <stdlib.h>
+@@ -57,0 +59,67 @@
 +[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e)
 +{
 +	if (n < 6 + (RTCM_MSM_ENTETE_BITS + 7) / 8 || n > RTCM_TRAME_MAX) {
@@ -1140,11 +1280,203 @@ index c2f2c19..e17c94f 100644
 +	trame[n - 1] = (unsigned char)(crc & 0xFFU);
 +}
 +
+@@ -220,0 +289,189 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
++
++// Code GPS L2 P(Y) (msm.h) --------------------------------------------------------------------
++
++enum { SIGNAL_2W = 10 };
++
++// Champ texte de la 1033 à la position `*pos` (octets) du message : un octet de longueur, puis le texte.
++[[nodiscard]] static bool champ_1033(const unsigned char *m, size_t n, size_t *pos, char texte[256])
++{
++	if (*pos >= n || m[*pos] > n - *pos - 1) {
++		return false;
++	}
++	size_t l = m[*pos];
++	memcpy(texte, m + *pos + 1, l);
++	texte[l] = '\0';
++	*pos += 1 + l;
++	return true;
++}
++
++[[nodiscard]] static bool nomme(const char *texte, const char *majuscules)
++{
++	size_t l = strlen(majuscules);
++	for (; *texte != '\0'; texte++) {
++		size_t k = 0;
++		while (k < l && (texte[k] >= 'a' && texte[k] <= 'z' ? texte[k] - 'a' + 'A' : texte[k]) == majuscules[k]) {
++			k++;
++		}
++		if (k == l) {
++			return true;
++		}
++	}
++	return false;
++}
++
++[[nodiscard]] static int64_t numero_build(const char *micrologiciel)
++{
++	const char *p = strstr(micrologiciel, "Build");
++	int64_t v = 0;
++	if (p == nullptr) {
++		return -1;
++	}
++	for (p += 5; *p == ' '; p++) {
++	}
++	if (*p < '0' || *p > '9') {
++		return -1;
++	}
++	for (; *p >= '0' && *p <= '9' && v < INT64_C(1000000000); p++) {
++		v = v * 10 + (*p - '0');
++	}
++	return v;
++}
++
++void rtcm_l2py_recepteur(struct rtcm_l2py_identite *id, const unsigned char *trame, size_t n)
++{
++	if (n < 9 || n > RTCM_TRAME_MAX || trame[0] != RTCM_PREAMBULE ||
++	    (size_t)trame[1] * 256 + trame[2] + 6 != n || lire(trame + 3, 24, 0, 12) != 1033 ||
++	    rtcm_crc24q(trame, n) != 0) {
++		return;
++	}
++	const unsigned char *m = trame + 3;
++	size_t fin = n - 6;
++	size_t pos = 3; // type et station : 24 bits
++	char texte[256], recepteur[256], micrologiciel[256];
++	if (!champ_1033(m, fin, &pos, texte)) {
++		return;
++	}
++	pos++; // antenne : numéro d'installation
++	if (!champ_1033(m, fin, &pos, texte) || !champ_1033(m, fin, &pos, recepteur) ||
++	    !champ_1033(m, fin, &pos, micrologiciel) || !champ_1033(m, fin, &pos, texte) || pos != fin) {
++		return;
++	}
++	id->um980 = nomme(recepteur, "UM980") || nomme(recepteur, "UM-980");
++	id->build = numero_build(micrologiciel);
++}
++
++[[nodiscard]] bool rtcm_l2py_concerne(const struct rtcm_l2py_identite *id, int64_t seuil)
++{
++	return id->um980 && (seuil <= 0 || id->build < seuil);
++}
++
++// Réécrire chaque colonne dans l'ordre des indices conservés. Une cellule
++// absente n'a aucune valeur dans les colonnes d'observations.
++static void colonne(struct ecriture *e, const unsigned char *m, size_t bits, size_t *p, const bool *garde,
++		    size_t nombre, unsigned int largeur)
++{
++	for (size_t j = 0; j < nombre; j++) {
++		if (garde[j]) {
++			ecrire(e, lire(m, bits, *p, largeur), largeur);
++		}
++		*p += largeur;
++	}
++}
++
++[[nodiscard]] size_t rtcm_l2py_retirer(const unsigned char *trame, size_t n, unsigned char *sortie, bool *sans_l2c)
++{
++	*sans_l2c = false;
++	struct rtcm_msm_epoque epoque;
++	if (!rtcm_msm_epoque_lire(trame, n, &epoque) || !epoque.mesures || trame[0] != RTCM_PREAMBULE ||
++	    (size_t)trame[1] * 256 + trame[2] + 6 != n) {
++		return 0;
++	}
++	const unsigned char *m = trame + 3;
++	size_t bits = (n - 6) * 8;
++	unsigned int type = lire(m, bits, 0, 12);
++	if (type < 1074 || type > 1077 || !lire(m, bits, 136 + SIGNAL_2W, 1) || rtcm_crc24q(trame, n) != 0) {
++		return 0;
++	}
++	unsigned int signaux[32];
++	size_t nsig = 0;
++	for (unsigned int k = 1; k <= 32; k++) {
++		if (lire(m, bits, 136 + k, 1)) {
++			signaux[nsig++] = k;
++		}
++	}
++	// Le lecteur d'époque a déjà borné le produit des deux masques à 64.
++	bool satellites[64] = {false}, cellules[RTCM_MSM_CELLULES_MAX];
++	size_t nsat = 0, ncel = 0;
++	bool l2c = false;
++	for (size_t k = 0; k < 64; k++) {
++		if (!lire(m, bits, 73 + k, 1)) {
++			continue;
++		}
++		for (size_t j = 0; j < nsig; j++) {
++			if (!lire(m, bits, RTCM_MSM_ENTETE_BITS + nsat * nsig + j, 1)) {
++				continue;
++			}
++			cellules[ncel++] = signaux[j] != SIGNAL_2W;
++			satellites[nsat] |= signaux[j] != SIGNAL_2W;
++			l2c |= signaux[j] >= 15 && signaux[j] <= 17;
++		}
++		nsat++;
++	}
++	unsigned int niveau = type % 10;
++	bool vitesse = niveau == 5 || niveau == 7;
++	unsigned int nb = niveau >= 6 ? 20 : 15;
++	size_t p = RTCM_MSM_ENTETE_BITS + nsat * nsig;
++	size_t fin = p + nsat * (vitesse ? 36U : 18U) +
++		     ncel * ((niveau >= 6 ? 65U : 48U) + (vitesse ? 15U : 0U));
++	if (fin > bits || bits - fin >= 8 || lire(m, bits, fin, (unsigned int)(bits - fin)) != 0) {
++		return 0;
++	}
++	if (!l2c) {
++		*sans_l2c = true;
++		return 0;
++	}
++
++	memset(sortie, 0, n);
++	sortie[0] = RTCM_PREAMBULE;
++	struct ecriture e = {sortie + 3, bits, 0};
++	// En-tête inchangé, y compris station, époque et indicateur de suite.
++	for (size_t k = 0; k < 73; k++) {
++		ecrire(&e, lire(m, bits, k, 1), 1);
++	}
++	size_t ligne = 0;
++	for (size_t k = 0; k < 64; k++) {
++		bool present = lire(m, bits, 73 + k, 1) != 0;
++		ecrire(&e, present && satellites[ligne++], 1);
++	}
++	for (unsigned int k = 1; k <= 32; k++) {
++		ecrire(&e, k != SIGNAL_2W && lire(m, bits, 136 + k, 1), 1);
++	}
++	for (size_t k = 0; k < nsat; k++) {
++		if (!satellites[k]) {
++			continue;
++		}
++		for (size_t j = 0; j < nsig; j++) {
++			if (signaux[j] != SIGNAL_2W) {
++				ecrire(&e, lire(m, bits, RTCM_MSM_ENTETE_BITS + k * nsig + j, 1), 1);
++			}
++		}
++	}
++	const unsigned int sat[] = {8, vitesse ? 4U : 0U, 10, vitesse ? 14U : 0U};
++	const unsigned int cel[] = {nb, niveau >= 6 ? 24U : 22U, niveau >= 6 ? 10U : 4U, 1,
++				    niveau >= 6 ? 10U : 6U, vitesse ? 15U : 0U};
++	for (size_t j = 0; j < sizeof sat / sizeof *sat; j++) {
++		colonne(&e, m, bits, &p, satellites, nsat, sat[j]);
++	}
++	for (size_t j = 0; j < sizeof cel / sizeof *cel; j++) {
++		colonne(&e, m, bits, &p, cellules, ncel, cel[j]);
++	}
++	size_t octets = (e.pos + 7) / 8;
++	sortie[1] = (unsigned char)(octets >> 8);
++	sortie[2] = (unsigned char)(octets & 0xFFU);
++	n = octets + 6;
++	uint32_t crc = rtcm_crc24q(sortie, n - 3);
++	sortie[n - 3] = (unsigned char)(crc >> 16);
++	sortie[n - 2] = (unsigned char)((crc >> 8) & 0xFFU);
++	sortie[n - 1] = (unsigned char)(crc & 0xFFU);
++	return n;
++}
 diff --git a/src/rtcm/msm.h b/src/rtcm/msm.h
-index 47e4b5e..177b10f 100644
+index 47e4b5e..58577d3 100644
 --- a/src/rtcm/msm.h
 +++ b/src/rtcm/msm.h
-@@ -18,0 +19,13 @@ enum {
+@@ -12,0 +13 @@
++#include <stdint.h>
+@@ -18,0 +20,13 @@ enum {
 +struct rtcm_msm_epoque {
 +	unsigned int station;
 +	unsigned int ms; // millisecondes de la semaine GPS
@@ -1157,6 +1489,22 @@ index 47e4b5e..177b10f 100644
 +[[nodiscard]] bool rtcm_msm_epoque_lire(const unsigned char *trame, size_t n, struct rtcm_msm_epoque *e);
 +// Sur la copie d'une trame MSM vérifiée, poser DF393 à zéro et refaire son CRC.
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
++
+@@ -35,0 +50,15 @@ enum {
++// Annonce 1033 complète. Une trame illisible laisse la précédente en place.
++// Le seuil est relu sans attendre une nouvelle annonce. Un numéro inconnu
++// reste concerné, comme en l’absence de seuil.
++struct rtcm_l2py_identite {
++	bool um980;
++	int64_t build;
++};
++void rtcm_l2py_recepteur(struct rtcm_l2py_identite *id, const unsigned char *trame, size_t n);
++[[nodiscard]] bool rtcm_l2py_concerne(const struct rtcm_l2py_identite *id, int64_t seuil);
++
++// MSM4 à MSM7 GPS. Longueur de la trame sans signal 10 dans sortie (distincte,
++// capacité n), ou zéro pour relayer l’original. Si le signal est annoncé sans
++// aucune cellule L2C, l’original est conservé et sans_l2c est vrai.
++[[nodiscard]] size_t rtcm_l2py_retirer(const unsigned char *trame, size_t n, unsigned char *sortie, bool *sans_l2c);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
 index c7b1ce8..07add7a 100644
@@ -1334,7 +1682,7 @@ index c7b1ce8..07add7a 100644
 +	}
 +}
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
-index 0131999..08a23d0 100644
+index 0131999..f95092c 100644
 --- a/src/ntrip/connexion.c
 +++ b/src/ntrip/connexion.c
 @@ -9,0 +10 @@
@@ -1473,14 +1821,27 @@ index 0131999..08a23d0 100644
 -		acces_echec(c);
 +	if (!ok && !ecarte) {
 +		acces_echec(c, moi);
-@@ -652,0 +739,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -650,2 +736,8 @@ static void garder_nom_annonce(struct connexion *c)
+-	// « public » du fichier des comptes) est servi sans compte, comme sans le contrôle.
+-	if (s->fichiers.chemin_rover_auth != nullptr && !comptes_public(&s->fichiers.rover_auth, m)) {
++	// « public » du fichier des comptes) reste ouvert aux visiteurs. Un compte demandant
++	// l’original doit toutefois suivre le contrôle normal, mot de passe et droits compris.
++	bool verifier = s->fichiers.chemin_rover_auth != nullptr && !comptes_public(&s->fichiers.rover_auth, m);
++	if (!verifier) {
++		garder_nom_annonce(c);
++		verifier = s->fichiers.chemin_rover_auth != nullptr && acces_original_demande(s, c->nom_annonce);
++	}
++	if (verifier) {
+@@ -652,0 +745,3 @@ static void garder_nom_annonce(struct connexion *c)
 +		if (code == ACCES_ATTENDRE) {
 +			return attendre_place(c);
 +		}
-@@ -711,0 +801,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -658 +752,0 @@ static void garder_nom_annonce(struct connexion *c)
+-		garder_nom_annonce(c);
+@@ -711,0 +806,2 @@ static void garder_nom_annonce(struct connexion *c)
 +[[nodiscard]] static bool servir_requete(struct connexion *c);
 +
-@@ -815,0 +907,10 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -815,0 +912,10 @@ static void garder_nom_annonce(struct connexion *c)
 +	return servir_requete(c);
 +}
 +
@@ -1491,20 +1852,20 @@ index 0131999..08a23d0 100644
 +	bool get = strcmp(r->methode, "GET") == 0;
 +	bool post = strcmp(r->methode, "POST") == 0;
 +	size_t lu = strcspn(r->uri, "?");
-@@ -817 +918 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -817 +923 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (source1) {
 +	if (strcmp(r->methode, "SOURCE") == 0) {
-@@ -858 +959 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -858 +964 @@ static void garder_nom_annonce(struct connexion *c)
 -	fixer_prefixe(c);
 +	connexion_prefixe(c);
-@@ -873,2 +974,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -873,2 +979,2 @@ static void garder_nom_annonce(struct connexion *c)
 -	int32_t q = blocklist_quota(&s->fichiers.blocklist, c->client.famille, c->client.octets);
 -	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &c->client);
 +	int64_t q = acces_quota(s, &c->client);
 +	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &c->client);
-@@ -988,0 +1090 @@ enum suite_ligne {
+@@ -988,0 +1095 @@ enum suite_ligne {
 +	case CNX_ATTENTE:
-@@ -1002,0 +1105,29 @@ static void lire_rover(struct connexion *c);
+@@ -1002,0 +1110,29 @@ static void lire_rover(struct connexion *c);
 +static void premiers_octets(struct connexion *c)
 +{
 +	if (c->etat == CNX_SOURCE) {
@@ -1534,7 +1895,7 @@ index 0131999..08a23d0 100644
 +	}
 +}
 +
-@@ -1048,0 +1180,7 @@ static void refuser_ligne_longue(struct connexion *c)
+@@ -1048,0 +1185,7 @@ static void refuser_ligne_longue(struct connexion *c)
 +		// Requête entière bornée elle aussi : chaque ligne permise n'autorise pas une requête sans fin.
 +		size_t entier = (size_t)c->service->cfg.http_request_max_size;
 +		c->requete_octets += n + longueur_fin;
@@ -1542,24 +1903,24 @@ index 0131999..08a23d0 100644
 +			refuser_requete(c, c->etat == CNX_ENTETES ? 431 : 400, "request too large");
 +			return false;
 +		}
-@@ -1074,4 +1212,2 @@ static void refuser_ligne_longue(struct connexion *c)
+@@ -1074,4 +1217,2 @@ static void refuser_ligne_longue(struct connexion *c)
 -			if (c->etat == CNX_SOURCE) {
 -				(void)lire_source(c); // la connexion a pu être libérée : on s'arrête là
 -			} else if (c->etat == CNX_ROVER) {
 -				lire_rover(c);
 +			if (c->etat == CNX_SOURCE || c->etat == CNX_ROVER) {
 +				premiers_octets(c); // la connexion a pu être libérée : on s'arrête là
-@@ -1229,0 +1366,6 @@ static void lire_cb(struct bufferevent *bev, void *arg)
+@@ -1229,0 +1371,6 @@ static void lire_cb(struct bufferevent *bev, void *arg)
 +			acces_memoire_noter(c, false);
 +			if (!acces_memoire_libre(c->service, c->du_hub)) {
 +				fin_raison(c, "memoire");
 +				connexion_fermer(c);
 +				return;
 +			}
-@@ -1248,0 +1391,2 @@ static void lire_cb(struct bufferevent *bev, void *arg)
+@@ -1248,0 +1396,2 @@ static void lire_cb(struct bufferevent *bev, void *arg)
 +	case CNX_ATTENTE: // la suite de la requête reste dans le tampon
 +		break;
-@@ -1351,0 +1496,35 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
+@@ -1351,0 +1501,35 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
 +// Liaison perdue sans fermeture (réseau coupé, appareil éteint) : le système ferme la connexion quand
 +// rien ne lui a été confirmé depuis dead_peer_timeout secondes, ou quand le client ne prend plus rien.
 +// Une connexion silencieuse est sondée à la moitié de ce délai. Un client lent, qui confirme encore ce
@@ -1595,28 +1956,28 @@ index 0131999..08a23d0 100644
 +	}
 +}
 +
-@@ -1371 +1550,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1371 +1555,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	if (acces_plafond(s)) {
 +	bool du_hub = service_hub(s, &a);
 +	if (acces_plafond(s, du_hub)) {
-@@ -1381,2 +1561,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1381,2 +1566,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	int32_t q = blocklist_quota(&s->fichiers.blocklist, a.famille, a.octets);
 -	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &a);
 +	int64_t q = acces_quota(s, &a);
 +	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &a);
-@@ -1392 +1572 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1392 +1577 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -		adresse_ecrire(&a, t, sizeof t);
 +		adresse_journal(s, &a, id, t, sizeof t);
-@@ -1414,0 +1595 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1414,0 +1600 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	c->du_hub = du_hub;
-@@ -1420 +1601 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1420 +1606 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	fixer_prefixe(c);
 +	connexion_prefixe(c);
-@@ -1426,0 +1608 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1426,0 +1613 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	s->nb_connexions_hub += du_hub;
-@@ -1431,0 +1614 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1431,0 +1619 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	surveiller_liaison(fd, s->cfg.dead_peer_timeout);
-@@ -1469,0 +1653 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1469,0 +1658 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	acces_memoire_noter(c, false);
 diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
 index 06ebe3e..eaf1188 100644
@@ -2081,10 +2442,15 @@ index 795c366..289bd42 100644
 +[[nodiscard]] const struct regle_blocage *blocklist_regle(const struct blocklist *b, int famille,
 +							  const unsigned char *adresse);
 diff --git a/src/admin/api.c b/src/admin/api.c
-index 3ee70f7..41cc3f6 100644
+index 3ee70f7..eac3ec7 100644
 --- a/src/admin/api.c
 +++ b/src/admin/api.c
-@@ -749,0 +750,35 @@ static void ecrire_connexion(struct tampon *t, const struct api_connexion *c)
+@@ -624,0 +625,4 @@ static void ecrire_connexion(struct tampon *t, const struct api_connexion *c)
++		if (x->l2py_sans_l2c) {
++			cle(&t, "gps_l2py", &q);
++			chaine(&t, "kept_no_l2c");
++		}
+@@ -749,0 +754,35 @@ static void ecrire_connexion(struct tampon *t, const struct api_connexion *c)
 +
 +[[nodiscard]] bool api_ecrire_bans(const struct api_ban *b, size_t nb, size_t total, char **corps, size_t *n)
 +{
@@ -2121,10 +2487,12 @@ index 3ee70f7..41cc3f6 100644
 +	return rendre(&t, corps, n);
 +}
 diff --git a/src/admin/api.h b/src/admin/api.h
-index 9887a1c..67d6e78 100644
+index 9887a1c..984e22c 100644
 --- a/src/admin/api.h
 +++ b/src/admin/api.h
-@@ -143,0 +144,13 @@ struct api_str {
+@@ -119,0 +120 @@ struct api_base {
++	bool l2py_sans_l2c;
+@@ -143,0 +145,13 @@ struct api_str {
 +// Un bannissement en cours (page `bans`).
 +struct api_ban {
 +	uint64_t id;
@@ -2139,7 +2507,7 @@ index 9887a1c..67d6e78 100644
 +[[nodiscard]] bool api_ecrire_bans(const struct api_ban *b, size_t nb, size_t total, char **corps, size_t *n);
 +
 diff --git a/src/ntrip/acces.c b/src/ntrip/acces.c
-index 800b75c..73d6eb9 100644
+index 800b75c..a1411f5 100644
 --- a/src/ntrip/acces.c
 +++ b/src/ntrip/acces.c
 @@ -10,0 +11 @@
@@ -2653,8 +3021,32 @@ index 800b75c..73d6eb9 100644
 +	}
 @@ -449,0 +896 @@ void acces_session_fermer(struct connexion *c)
 +	delier(c);
+@@ -468,0 +916,23 @@ void acces_session_fermer(struct connexion *c)
++[[nodiscard]] bool acces_original_demande(const struct service *s, const char *nom)
++{
++	if (nom != nullptr) {
++		for (size_t j = 0; j < s->cfg.nb_original_stream_accounts; j++) {
++			if (strcmp(nom, s->cfg.original_stream_accounts[j]) == 0) {
++				return true;
++			}
++		}
++	}
++	return false;
++}
++
++[[nodiscard]] bool acces_original(const struct service *s, const struct connexion *c)
++{
++	// Le nom annoncé par un visiteur anonyme n'est jamais consulté ici.
++	if (s->fichiers.chemin_rover_auth == nullptr || !acces_original_demande(s, c->compte)) {
++		return false;
++	}
++	const struct compte *e = acces_compte(s, c);
++	return e != nullptr && c->montage_compte != nullptr &&
++	       comptes_droit(&s->fichiers.rover_auth, e, c->montage_compte);
++}
++
 diff --git a/src/ntrip/api.c b/src/ntrip/api.c
-index 494be38..776900d 100644
+index 494be38..bc9a1dd 100644
 --- a/src/ntrip/api.c
 +++ b/src/ntrip/api.c
 @@ -38,0 +39,2 @@
@@ -2709,7 +3101,10 @@ index 494be38..776900d 100644
 -	}
 -	return 0;
 +	return ok ? 0 : 401;
-@@ -565,0 +576,67 @@ static void remplir(const struct service *s, const struct connexion *c, int64_t
+@@ -513,0 +524,2 @@ static void remplir(const struct service *s, const struct connexion *c, int64_t
++				.l2py_sans_l2c = s->cfg.gps_l2py_correction && b->l2py_sans_l2c &&
++						   rtcm_l2py_concerne(&b->l2py_id, s->cfg.gps_l2py_fixed_build),
+@@ -565,0 +578,67 @@ static void remplir(const struct service *s, const struct connexion *c, int64_t
 +// Bannissements montrés au plus, les plus récents d'abord ; « total » les compte tous. La moitié des
 +// places reste aux comptes, l'autre aux adresses : un genre nombreux ne cache pas l'autre.
 +enum { BANS_PAGE_MAX = 500 };
@@ -2777,11 +3172,11 @@ index 494be38..776900d 100644
 +	return ok;
 +}
 +
-@@ -585,0 +663,3 @@ static void servir_page(struct connexion *c, enum route r)
+@@ -585,0 +665,3 @@ static void servir_page(struct connexion *c, enum route r)
 +	case R_BANS:
 +		ok = page_bans(s, &corps, &n);
 +		break;
-@@ -629,0 +710,16 @@ static void servir_page(struct connexion *c, enum route r)
+@@ -629,0 +712,16 @@ static void servir_page(struct connexion *c, enum route r)
 +// `unban` : lève le bannissement `id` de la page `bans` (`kind` : « address » ou « account »).
 +[[nodiscard]] static bool lever(struct connexion *c, uint64_t id, bool par_compte)
 +{
@@ -2798,15 +3193,15 @@ index 494be38..776900d 100644
 +	return true;
 +}
 +
-@@ -637 +733,2 @@ static void traiter_post(struct connexion *c)
+@@ -637 +735,2 @@ static void traiter_post(struct connexion *c)
 -	if (code == 0 && p->page != nullptr && p->page->route == R_DROP) {
 +	bool par_compte = false;
 +	if (code == 0 && p->page != nullptr && (p->page->route == R_DROP || p->page->route == R_UNBAN)) {
-@@ -640,0 +738 @@ static void traiter_post(struct connexion *c)
+@@ -640,0 +740 @@ static void traiter_post(struct connexion *c)
 +		par_compte = api_parametre(p->corps, p->nb, "kind", &v, &lv) && lv == 7 && memcmp(v, "account", 7) == 0;
-@@ -656,0 +755 @@ static void traiter_post(struct connexion *c)
+@@ -656,0 +757 @@ static void traiter_post(struct connexion *c)
 +	char gardes[256] = ""; // `kept` de la réponse : noms fixes, sans caractère à échapper
-@@ -659,2 +758,10 @@ static void traiter_post(struct connexion *c)
+@@ -659,2 +760,10 @@ static void traiter_post(struct connexion *c)
 -		// l'actuel non relevée dans ce cas).
 -		resultat = service_recharger(c->service, true) ? 0 : -1;
 +		// l'actuel non relevée dans ce cas), 1 si un fichier a été refusé et son précédent gardé
@@ -2819,7 +3214,7 @@ index 494be38..776900d 100644
 +		}
 +	} else if (page->route == R_UNBAN) {
 +		resultat = id_lu && lever(c, id, par_compte) ? 1 : 0;
-@@ -664,2 +771,6 @@ static void traiter_post(struct connexion *c)
+@@ -664,2 +773,6 @@ static void traiter_post(struct connexion *c)
 -	char t[32];
 -	(void)snprintf(t, sizeof t, "{\"result\": %d}\n", resultat);
 +	char t[320];
