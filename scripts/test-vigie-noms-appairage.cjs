@@ -31,6 +31,24 @@ essai(async ({page, bloc, api, ouvrir}) => {
   assert.match(await annuler.locator('xpath=ancestor::tr').innerText(),/Automatique/);
   console.log('États des bases et décisions automatiques vérifiés');
   const suivi = api['/api/v1/pairing'];
+  // La Station propose 8443 si le port est omis. HTTPS peut pourtant arriver sur 443.
+  const demandes = suivi.requests;
+  suivi.requests = [];
+  for (const [url, adresse, lg] of [
+    ['https://hub.example', 'hub.example:443', 'fr'],
+    ['https://hub.example:443', 'hub.example:443', 'en'],
+    ['https://[fd00::1]', '[fd00::1]:443', 'fr'],
+    ['https://hub.local:9443', 'hub.local:9443', 'en']
+  ]) {
+    suivi.station_url = url;
+    await page.evaluate(l => localStorage.setItem('rtkc.lang',l),lg);
+    await ouvrir('appairages.html');
+    await bloc.getByText(lg === 'fr' ? /Aucune demande/ : /No requests/).first().waitFor();
+    assert.equal(await bloc.getByText(adresse,{exact:true}).count(),1);
+    assert.doesNotMatch(await bloc.locator('main').innerText(),/8443/);
+  }
+  await page.evaluate(() => localStorage.setItem('rtkc.lang','fr'));
+  suivi.requests = demandes;
   suivi.station_url = 'https://hub.example:8443';
   await ouvrir('appairages.html');
   await boutons.first().waitFor();

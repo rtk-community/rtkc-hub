@@ -52,7 +52,7 @@
       interrupteur: function (on) { return "Validation automatique : " + (on ? "activé" : "coupé"); },
       autoOn: function (n) { return "Active : " + n + (n > 1 ? " bases validées" : " base validée") + " automatiquement en 24 h"; },
       autoOff: "Désactivée : chaque demande attend un opérateur",
-      vide: "Aucune demande : vérifiez l’adresse tapée sur la Station et le port 8443.",
+      vide: "Aucune demande. Vérifiez l’adresse du Hub et le port saisis sur la Station.",
       videAuto: " La validation automatique est active.",
       reserve: "Réservé aux opérateurs et administrateurs", reserveX: "Les demandes d’appairage se voient avec un compte opérateur ou administrateur.",
       illisible: "Les demandes n’ont pas pu être lues. La liste n’est pas vide : elle n’est pas connue.",
@@ -134,7 +134,7 @@
       interrupteur: function (on) { return "Automatic approval: " + (on ? "on" : "off"); },
       autoOn: function (n) { return "On: " + n + (n === 1 ? " base" : " bases") + " approved automatically in 24 h"; },
       autoOff: "Off: every request waits for an operator",
-      vide: "No request: check the address typed on the Station and port 8443.",
+      vide: "No requests. Check the Hub address and port entered on the Station.",
       videAuto: " Automatic approval is on.",
       reserve: "Reserved to operators and administrators", reserveX: "Pairing requests are visible with an operator or administrator account.",
       illisible: "Requests could not be read. The list is not empty: it is unknown.",
@@ -459,7 +459,7 @@
     var h = u.hostname, local = /^((127|10|0)\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[(::1\]|f[cd]|fe[89ab]))/i.test(h) ||
       /\.(local|lan|internal|home\.arpa|fritz\.box)$/i.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || !/[.:]/.test(h);
     return '<p class="c12" style="margin:0;line-height:1.55"><strong>' + (fr ? "Adresse à donner aux Stations" : "Address to give Stations") +
-      '</strong> <bdi style="overflow-wrap:anywhere">' + esc(u.host) + '</bdi>' + (local ? '<br>' + (fr ?
+      '</strong> <bdi style="overflow-wrap:anywhere">' + esc(h + ":" + (u.port || "443")) + '</bdi>' + (local ? '<br>' + (fr ?
         "Adresse locale. Une Station distante a besoin d’une adresse joignable depuis son réseau." :
         "Local address. A remote Station needs an address reachable from its network.") :
         "<br>" + (fr ? "Vérifiez que le port " + (u.port || "443") + " est ouvert aux Stations." :
