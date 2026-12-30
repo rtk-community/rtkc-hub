@@ -37,7 +37,7 @@
 #define MH_RQ_CLE "bases:rapport_qualite"
 
 enum {
-	MH_RQ_VERSION = 1, /* des règles : écrite dans chaque rapport, à augmenter si une règle change */
+	MH_RQ_VERSION = 2, /* des règles : écrite dans chaque rapport, à augmenter si une règle change */
 	MH_RQ_MINUTES = 1440,
 	MH_RQ_HEURES = 24,
 	/* Propres au rapport (à valider). */

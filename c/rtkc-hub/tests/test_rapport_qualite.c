@@ -332,6 +332,7 @@ static void test_json(void)
 	juger();
 	json_t *o = mh_rq_json(&r);
 	CHECK(o != nullptr);
+	CHECK(json_integer_value(json_object_get(o, "version")) == 2);
 	CHECK(!strcmp(json_string_value(json_object_get(o, "verdict")), "failed"));
 	const json_t *a = json_object_get(o, "criteria");
 	CHECK(json_array_size(a) == MH_RQ_N);

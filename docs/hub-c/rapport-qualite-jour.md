@@ -63,8 +63,9 @@ Un trou de mesure ne coupe pas une suite de minutes mauvaises : seule une bonne 
 - le détail du jour a déjà été résumé par heure (`QC_DETAIL_DAYS`) : il ne reste que des moyennes. Le rapport est
   écrit avant ce résumé ; ce cas n'arrive que pour un jour rattrapé trop tard.
 
-Pour la qualité des signaux, seules les minutes des heures qui atteignent le seuil de 30 minutes
-entrent dans la couverture de 95 %. Les pires valeurs des heures plus courtes restent visibles dans le détail.
+Depuis la version 2 des règles, seules les minutes des heures qui atteignent le seuil de 30 minutes
+entrent dans la couverture de 95 % du critère de qualité des signaux. Les pires valeurs des heures plus courtes
+restent visibles dans le détail. Les rapports déjà enregistrés en version 1 gardent leur verdict.
 
 **Un silence ne compte contre la base que s'il est prouvé.** Une minute sans mesure est un silence de la base si une
 alerte `base:silent` ou `qc:unreachable` est ouverte et que le hub était en marche cette minute-là (relevé de la
