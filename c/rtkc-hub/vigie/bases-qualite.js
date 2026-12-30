@@ -102,14 +102,14 @@
   }
   // Le clic sur une base et la relecture périodique alimentent le même panneau.
   // Seule la dernière lecture lancée peut encore en remplacer le contenu.
-  var lectureDetail = 0;
+  var lectureDetail = 0, selectionDetail = 0;
   function charger(api) {
     var numero = ++lectureDetail;
     var liste = R + (st.jour ? "?day=" + encodeURIComponent(st.jour) : "");
     return Promise.all([lireSur(api, "/api/v1/me"), lireSur(api, liste), st.base ? lireSur(api, cheminBase(st.base, st.jour)) : null])
       .then(function (r) {
         if (numero === lectureDetail && r[2]) { st.detail = r[2]; }
-        return { me: r[0].erreur ? null : r[0], l: r[1], detail: st.detail };
+        return { me: r[0].erreur ? null : r[0], l: r[1], selection: selectionDetail, detail: st.detail };
       });
   }
   function admin(d) { return !!d.me && d.me.role === "admin"; }
@@ -223,6 +223,8 @@
   }
   function lireDetail(mp, jour) {
     var o = CTX.outils, numero = ++lectureDetail;
+    // La coquille doit redessiner un rapport rouvert, même si ses mesures sont identiques.
+    selectionDetail++;
     st.base = mp; st.detail = null;
     o.rendre(); voir("#detail");
     o.api(cheminBase(mp, jour)).then(function (r) { return r; }, function (e) { return { erreur: e }; }).then(function (r) {

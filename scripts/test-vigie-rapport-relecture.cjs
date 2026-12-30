@@ -70,4 +70,25 @@ const outils = {
 
   const actuel = await page.charger(async chemin => chemin.includes('/B/') ? rapport('signal') : liste);
   assert.ok(page.contenu('fr', actuel).includes('data-critere="signal"'), 'une relecture à jour est affichée');
+
+  // La coquille ne redessine le panneau que si les données sérialisées changent.
+  // Une relecture peut devancer le clic qui rouvre le même rapport.
+  let visible, signature = JSON.stringify(actuel);
+  outils.rendre = () => { visible = page.contenu('fr', actuel); };
+  fermer();
+  outils.api = () => new Promise(fin => { repondre = fin; });
+  clic();
+  const relire = async () => {
+    const donnees = await page.charger(async chemin => chemin.includes('/B/') ? rapport('signal') : liste);
+    const suivante = JSON.stringify(donnees);
+    if (signature !== suivante) outils.rendre();
+    signature = suivante;
+  };
+  await relire();
+  repondre(rapport('score'));
+  await tour();
+  assert.ok(visible.includes('data-critere="signal"'), 'la réouverture ne reste pas en chargement');
+  const avant = signature;
+  await relire();
+  assert.equal(signature, avant, 'aucun rendu supplémentaire pour la même sélection');
 })().catch(e => { console.error(e); process.exitCode = 1; });
