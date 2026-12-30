@@ -103,23 +103,17 @@
   },
   "_sqlx_migrations": [
    {
-    "ou": "version = 203 AND description = 'surveillance heures'",
-    "raison": "migration 0203 (colonnes des heures de la surveillance des bases, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
-    "commit": "migration surveillance_heures",
-    "requise": true
-   },
-   {
-    "ou": "version = 215 AND description = 'inscription sans compte'",
-    "raison": "migration 0215 (table base_inscription, inscription sans compte fermée d'origine, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
-    "commit": "migration inscription_sans_compte",
-    "requise": true
-   },
-   {
     "ou": "version = 204 AND description = 'reference repere date'",
     "raison": "migration reference_repere_date (repère, date et vitesse des positions de référence, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
     "commit": "migration reference_repere_date",
     "requise": true
    },
+   {
+    "ou": "version = 203 AND description = 'surveillance heures'",
+    "raison": "migration 0203 (heures passées de la surveillance, hub C seulement) : postérieure au gel de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "2e97a9e7e"
+   },
+   {"ou": "version = 215 AND description = 'inscription sans compte'", "raison": "migration 0215 (table base_inscription, inscription sans compte fermée d'origine, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.", "commit": "migration inscription_sans_compte", "requise": true},
    {
     "ou": "version = 161 AND description = 'dns dynamique'",
     "raison": "migration 0161 (DNS dynamique, tables propres au hub C, vides tant que la fonction, éteinte par défaut, n'a pas tourné) : arrivée dans les migrations après le gel de la référence figée du Rust (18/12/2026, le Rust gelé ne l'avait pas) ; seule sa ligne est mise de côté",
