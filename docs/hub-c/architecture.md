@@ -187,7 +187,7 @@ enregistrent tout. Les deux versions tournent le même temps sous la même horlo
 l'état des bases, les fichiers écrits (`sourcetable.dat`, `source.auth`, blocklist) et les
 messages envoyés.
 
-### Niveau 4 — essai réel (décision du propriétaire)
+### Niveau 4 — essai réel (à décider)
 
 « Mode ombre » : le hub C reçoit une copie des requêtes d'un hub d'essai, sur une copie de sa
 base, sans répondre à personne ; on compare les journaux. Rien sur le serveur d'essai ni la station d'essai sans accord.

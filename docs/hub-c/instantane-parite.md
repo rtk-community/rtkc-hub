@@ -26,8 +26,7 @@ Relevé du 16/12/2026, branche `travail/sans-rust-hub-1-autonome` (partie de `tr
 
 ## Décision du 16/12/2026 et dernier passage de `verif-hub-complet`
 
-**Décision du propriétaire du 16/12/2026, mot pour mot : « fige les résultats du Rust et
-supprime-le ».** Avant de figer, `make verif-hub-complet` a été relancé une fois avec le Rust
+**Le 16/12/2026, les résultats du Rust ont été figés avant son retrait.** Avant de figer, `make verif-hub-complet` a été relancé une fois avec le Rust
 présent (16/12/2026, `c57250c5d`, hub Rust construit à ce commit, sur 127.0.0.1) :
 
 - pile Rust contre pile C : **25 écarts, 0 défaut** ;

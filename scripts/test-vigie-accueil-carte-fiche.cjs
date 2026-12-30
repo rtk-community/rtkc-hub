@@ -23,7 +23,7 @@ essai(async ({ page, bloc, api, ouvrir }) => {
     api['/api/v1/bases-live'] = { caster_up: true, bases_total: bases.length, bases_live: 0, bases_silent: bases.length,
       items: bases.map(b => ({ mountpoint: b.mountpoint, live: false, silent_s: 7200, last_seen_at: new Date(Date.now() - 7200000).toISOString() })) };
   };
-  api['/api/v1/alerts'] = [{ id: 1, level: 'warning', source: 'qc', mountpoint: 'SGB', message: 'Qualité du flux en baisse', opened_at: new Date(Date.now() - 600000).toISOString() }];
+  api['/api/v1/alerts'] = [{ id: 1, level: 'warning', source: 'qc', mountpoint: 'EXB', message: 'Qualité du flux en baisse', opened_at: new Date(Date.now() - 600000).toISOString() }];
   const carte = bloc.locator('main section', { has: page.locator('svg[data-zoom^="accueil|"]') });
   const miette = nom => carte.locator('nav a', { hasText: nom });
   const svg = carte.locator('svg[data-zoom^="accueil|"]');
@@ -50,8 +50,8 @@ essai(async ({ page, bloc, api, ouvrir }) => {
 
   // ---- 1. Trois bases, dont une sans position (deux près de Paris, 48,6° N 2,9° E).
   await page.setViewportSize({ width: 1440, height: 900 });
-  poser([base('SGA', 48.6, 2.9), base('SGB', 48.62, 2.95), base('SGC', null, null)],
-    [{ mountpoint: 'SGA', country: FR, region: IDF }, { mountpoint: 'SGB', country: FR, region: IDF }]);
+  poser([base('EXA', 48.6, 2.9), base('EXB', 48.62, 2.95), base('EXC', null, null)],
+    [{ mountpoint: 'EXA', country: FR, region: IDF }, { mountpoint: 'EXB', country: FR, region: IDF }]);
   await rouvrir();
   if (!MESURE) {
     assert.equal(await carte.locator('nav a[aria-current]').innerText(), 'Bases une à une', 'la carte s’ouvre sur les bases, pas sur « Monde »');
@@ -61,8 +61,8 @@ essai(async ({ page, bloc, api, ouvrir }) => {
     await svg.locator('g.amas').click();
     const liste = carte.locator('[data-amas-liste]');
     assert.match(await liste.innerText(), /2 bases proches/);
-    await liste.getByRole('button', { name: /^SGA/ }).click();
-    await page.waitForURL(/\/vigie\/base\.html#SGA$/);
+    await liste.getByRole('button', { name: /^EXA/ }).click();
+    await page.waitForURL(/\/vigie\/base\.html#EXA$/);
     console.log('ok    une base sans position ne compte pas : la fiche d’une base est à deux clics de l’accueil');
     await rouvrir();
   }
@@ -90,26 +90,26 @@ essai(async ({ page, bloc, api, ouvrir }) => {
   const muettes = bloc.locator('main section', { has: page.getByRole('heading', { name: 'Bases muettes' }) });
   // Hauteurs mesurées une fois l'entrée des panneaux finie (voir test-hub-vigie-meteo.cjs).
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.animationName === 'rise').map((a) => a.finished)));
-  for (const mp of ['SGA', 'SGB', 'SGC']) {
+  for (const mp of ['EXA', 'EXB', 'EXC']) {
     const a = muettes.getByRole('link', { name: mp, exact: true });
     assert.equal(await a.getAttribute('href'), 'base.html#' + mp, 'bases muettes : ' + mp + ' mène à sa fiche');
     assert((await a.boundingBox()).height >= 44, 'bases muettes : lien de 44 px de haut (' + mp + ')');
   }
   const alertes = bloc.locator('main section', { has: page.getByRole('heading', { name: 'Alertes', exact: true }) });
-  assert.equal(await alertes.getByRole('link', { name: 'SGB', exact: true }).getAttribute('href'), 'base.html#SGB', 'alertes : la base citée mène à sa fiche');
-  await muettes.getByRole('link', { name: 'SGC', exact: true }).focus();
+  assert.equal(await alertes.getByRole('link', { name: 'EXB', exact: true }).getAttribute('href'), 'base.html#EXB', 'alertes : la base citée mène à sa fiche');
+  await muettes.getByRole('link', { name: 'EXC', exact: true }).focus();
   await page.keyboard.press('Enter');
-  await page.waitForURL(/\/vigie\/base\.html#SGC$/);
+  await page.waitForURL(/\/vigie\/base\.html#EXC$/);
   await rouvrir();
-  await bloc.locator('#zq').fill('sgb');
-  const trouve = bloc.locator('main a[href="base.html#SGB"]', { hasText: 'Lieu SGB' });
+  await bloc.locator('#zq').fill('exb');
+  const trouve = bloc.locator('main a[href="base.html#EXB"]', { hasText: 'Lieu EXB' });
   await trouve.waitFor();
   await trouve.click();
-  await page.waitForURL(/\/vigie\/base\.html#SGB$/);
+  await page.waitForURL(/\/vigie\/base\.html#EXB$/);
   // Téléphone : même lien dans la liste des bases muettes.
   await page.setViewportSize({ width: 390, height: 844 });
   await rouvrir();
-  assert.equal(await muettes.getByRole('link', { name: 'SGA', exact: true }).getAttribute('href'), 'base.html#SGA', 'téléphone : lien vers la fiche');
+  assert.equal(await muettes.getByRole('link', { name: 'EXA', exact: true }).getAttribute('href'), 'base.html#EXA', 'téléphone : lien vers la fiche');
   await page.setViewportSize({ width: 1440, height: 900 });
   console.log('ok    noms de base cliquables : bases muettes, alertes, recherche, clavier, téléphone');
 

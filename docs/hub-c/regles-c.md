@@ -6,7 +6,7 @@ vérifier. Une PR qui ne les respecte pas ne se fusionne pas.
 
 ## 0. Norme : C23 seul
 
-Décision du propriétaire du 20 novembre 2026 (seconde décision du jour, qui remplace « C17 avec
+Règle du 20 novembre 2026 (qui remplace « C17 avec
 protections C23 ») : **tout le hub en C23, sans compatibilité C17**.
 
 - **Norme unique `-std=c23`** (variable `STD` du Makefile), compilateurs **gcc 14**
@@ -50,7 +50,7 @@ protections C23 ») : **tout le hub en C23, sans compatibilité C17**.
 
 ## 0 bis. Bibliothèque système : POSIX.1-2008, réseau par libevent
 
-Décision du propriétaire du 20 novembre 2026, commune à tout le port C.
+Règle du 20 novembre 2026, commune à tout le port C.
 
 - **`-D_POSIX_C_SOURCE=200809L`** (Makefile) à la place de `_GNU_SOURCE` : seules les interfaces
   de POSIX.1-2008 (et de C23) sont déclarées. Ce qui était employé et en sortait a été remplacé :

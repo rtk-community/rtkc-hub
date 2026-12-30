@@ -302,7 +302,7 @@ ajoutées à `make check` si on les y garde (1 min 53 s et 1 min 40 s ici, en s�
 `crates/hub` existe.
 
 **Chaînes complètes (29/12/2026)** : plus aucun programme Rust dans cette tâche, et plus de série
-« Comparaisons au Rust » (décision du propriétaire). Une seule pile tourne, tout en C, jugée par ses propres
+« Comparaisons au Rust » . Une seule pile tourne, tout en C, jugée par ses propres
 contrôles ; chaque banc part même quand un autre a échoué. Durées mesurées sur une machine de 4 cœurs,
 constructions non comprises :
 
@@ -351,8 +351,7 @@ Repris des fichiers du dépôt (Makefile, outils, `instantane-parite.md`) :
   `instantane-parite.md`.
 - **Étape 2** : l'image du hub ne contient plus de Rust (`deploy/docker/hub.Dockerfile`).
 - **Étape 3** : ce qui tient encore l'ancienne interface (`make ancienne-interface`).
-- **Étape 4** : résultats du Rust figés dans `tests/reference-rust` (décision du propriétaire du
-  16/12/2026 : « fige les résultats du Rust et supprime-le ») ; `verif-integration`, `verif-csp`,
+- **Étape 4** : résultats du Rust figés dans `tests/reference-rust` (le 16/12/2026) ; `verif-integration`, `verif-csp`,
   `verif-hub-complet` relisent la référence. Second essai : 25 écarts, rien de figé ; troisième
   essai : 0 écart, figé (détail dans `instantane-parite.md`). Migrations prévues dans
   `c/rtkc-hub/migrations`.

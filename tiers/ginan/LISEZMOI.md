@@ -94,13 +94,11 @@ de compilation passent `aarch64-linux-gnu-g++ 13 -fsyntax-only` contre la glibc 
 `upstream/0002-ci-pin-cmake.patch` : second commit (`980df1d`), épingle CMake 3.31 pour vcpkg sur
 les tâches `ubuntu-latest` (mécanisme `pin-cmake` déjà présent pour macOS x64), car l'image
 Ubuntu 26.04 livre CMake 4.4.5 sous lequel le port `mongo-c-driver` 1.30.6 ne se configure plus.
-`upstream/PR.md` : description de la demande de fusion, ouverte le 4 novembre 2026 par le
-propriétaire : <https://github.com/GeoscienceAustralia/ginan/pull/207> (fourche
-du propriétaire, branche `linux-arm64`, commits `1bf2ddd` + `980df1d`). La session d’un agent ne pouvant ni
-fourcher ni ouvrir la demande (écriture refusée par le mandataire), le chemin reste manuel :
+`upstream/PR.md` : description de la demande de fusion, ouverte le 4 novembre 2026 :
+<https://github.com/GeoscienceAustralia/ginan/pull/207>. Pour la préparer à la main :
 
 ```bash
-git clone https://github.com/<compte>/ginan.git && cd ginan   # la fourche du propriétaire
+git clone https://github.com/<compte>/ginan.git && cd ginan   # votre fourche
 git checkout -b linux-arm64 && git am ../rtkc-hub/tiers/ginan/upstream/000*.patch
 git push -u origin linux-arm64
 # puis « Compare & pull request » vers GeoscienceAustralia/ginan:main avec upstream/PR.md

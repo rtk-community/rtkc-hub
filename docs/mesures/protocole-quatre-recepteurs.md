@@ -86,6 +86,4 @@ joints aux résultats, sans les fichiers de flux.
 
 ## 7. Qui fait quoi
 
-La mesure est faite par **un agent** sur le PC du propriétaire (seul à joindre crtk.net),
-selon `docs/mesures/consigne-modele-terminal-quatre-recepteurs.md`. Aucun agent du cloud ne lit
-ces flux.
+La mesure est faite sur un poste autorisé à lire ces flux.

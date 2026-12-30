@@ -1,6 +1,6 @@
-# Serveur du hub (VPS) : dimensionnement et déploiement (6 novembre 2026)
+# Serveur du hub (VPS) : dimensionnement et déploiement 
 
-Décision du propriétaire (6/11, 13 h 15) : « centralise tout dans le hub et dimensionner le VPS ».
+Tout est centralisé dans le hub, sur un serveur dimensionné pour cela.
 Tout le calcul se fait sur **un serveur x86 loué (VPS)**, qui sert toute la région :
 
 - caster, back-office, PostgreSQL, contrôle qualité et archive des flux ;
@@ -123,7 +123,7 @@ le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/ins
      à la machine que SSH et WireGuard (51820/udp), pour les stations qui passent par le tunnel
      (`vpn_required`). Les ports SSH viennent de `sshd -T`, des ports où sshd écoute vraiment, de
      `ssh.socket` et de la session en cours ; si `sshd -T` échoue, **pas de pare-feu** (revue
-     un agent du 7/11). Les règles sont d'abord posées **pour 3 minutes** : ouvrir alors une
+     essai du 7/11). Les règles sont d'abord posées **pour 3 minutes** : ouvrir alors une
      **nouvelle** session SSH, sans fermer la première, et répondre « o ». Sans confirmation
      (ou sans terminal), elles sont retirées et le service n'est pas activé. Les ports publiés
      par Docker sont filtrés aussi : le caster (2101, `PARE_FEU_CASTER_INTERNET=1`) et l'HTTPS des

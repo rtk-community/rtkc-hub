@@ -25,12 +25,12 @@ def avant_liaisons(d, binaire, url, sql):
     verifier(sql("SELECT to_regclass('station_cles') IS NULL") == 't', 'aucune table de clés avant la mise à niveau')
     cle = banc.cle_station('Ancienne')[1]
     sql(f"""INSERT INTO bases(mountpoint,origin,state,source_user,source_password) VALUES
-            ('SGC','local','active','SGC','factice'), ('SOLO','local','active','SOLO','factice');
-            INSERT INTO station_tokens(token_id,mountpoint,secret_hash) VALUES ('ancienjeton1','SGC','factice');
+            ('EXC','local','active','EXC','factice'), ('SOLO','local','active','SOLO','factice');
+            INSERT INTO station_tokens(token_id,mountpoint,secret_hash) VALUES ('ancienjeton1','EXC','factice');
             INSERT INTO pairing_requests(id,state,station_pub,name,commitment,hub_nonce,ca_fp,peer_ip,
                                          mountpoint,token_id,expires_at,reveal_before,decided_at)
             VALUES ('ancienne','done','{cle}','Ancienne','essai','essai','essai','127.0.0.1',
-                    'SGC','ancienjeton1',now(),now(),now())""")
+                    'EXC','ancienjeton1',now(),now(),now())""")
     # Le jeton remis à l’appairage a été renouvelé et a expiré. Celui de COUPE a ensuite été retiré.
     for nom, mp, retrait in (('Renouvelee', 'RENOUV', 'NULL'), ('Coupee', 'COUPE', 'now()')):
         sql(f"""INSERT INTO bases(mountpoint,origin,state,source_user,source_password)
@@ -80,18 +80,18 @@ def anciens_parcours(d, port, sql, gestion, ouvrir, station):
         station(nom, i + '/confirm', {})
 
     def ancien():
-        verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='SGC'") == '0',
+        verifier(sql("SELECT count(*) FROM station_cles WHERE mountpoint='EXC'") == '0',
                  'ancien appairage terminé sans ligne station_cles')
-        token = gestion('bases/SGC/station-tokens', {'scopes': ['status:read']})['token']
+        token = gestion('bases/EXC/station-tokens', {'scopes': ['status:read']})['token']
         verifier(requete(port, 'GET', '/api/v1/station/generations', jeton=token)[0] == 200,
                  'accès effectif avant déliaison')
-        retirer('SGC', 'legacy')
+        retirer('EXC', 'legacy')
         verifier(requete(port, 'GET', '/api/v1/station/generations', jeton=token)[0] == 401,
                  'accès retiré malgré l’absence de clé')
         sql("DELETE FROM pairing_requests WHERE id='ancienne'")
-        i = demande('Ancienne', 'SGC')
+        i = demande('Ancienne', 'EXC')
         verifier(carte(i)['existing_bases'][0]['unlinked'], 'clé ancienne mémorisée sans rendre les accès')
-        accepter('Ancienne', i, 'SGC', False)
+        accepter('Ancienne', i, 'EXC', False)
         verifier(requete(port, 'GET', '/api/v1/station/generations', jeton=token)[0] == 401,
                  'le nouvel accord ne rétablit aucun ancien jeton')
 

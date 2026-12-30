@@ -175,7 +175,7 @@ Restent **à vérifier à la source avant toute ligne de code** : la liste des s
 conditions d'usage (citation de l'IGN, usage commercial) ; l'adresse exacte, le protocole et le débit permis ; si les
 RINEX demandent une inscription ; la fréquence et le retard de diffusion (temps réel ou différé ?) ; la
 disponibilité d'un produit troposphérique ; la compatibilité avec nos règles (`AGENTS.md` § 5 : désactivé par
-défaut, accord du propriétaire, lecture seule).
+défaut, lecture seule).
 
 Sources de la recherche (non lues en entier) : compte rendu du groupe de travail du CNIG du 18/03/2025
 (`cnig.gouv.fr`, `gt_gp_2025-03-18_cr.pdf`), bilan GNSS d'EPOS-France 2023 (`epos-france-2023.sciencesconf.org`),

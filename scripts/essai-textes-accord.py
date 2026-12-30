@@ -86,7 +86,7 @@ ANCIENS = (
 
 # Pages non contrôlées par pages_citees : journaux de portage et rapports datés, qui citent des
 # centaines d'anciens chemins, et la fiche d'une machine d'essai.
-JOURNAUX = ("c_port/", "tiers/", "c/rtkc-net/", "docs/exploitation/voie-a-54.md")
+JOURNAUX = ("c_port/", "tiers/", "c/rtkc-net/")
 STATION = "dépôt rtkc-station, dit dans la page"
 PRODUIT = "fichier ou dossier créé par l'utilisateur ou par un outil, jamais versionné"
 # (page, chemin cité) : pourquoi un chemin absent peut y rester. Une exception devenue inutile est
@@ -101,15 +101,12 @@ ABSENTS_DITS = {
     ("THIRD_PARTY.md", "LICENSE.md"): "fichier du dépôt Natural Earth",
     ("android/README.md", "android/app/src/main/jniLibs"): PRODUIT,
     ("deploy/failover/README.md", "caster/serveur"): "deux mots, pas un chemin",
-    ("docs/contrat-api/RACCORDEMENT-RTKBASE.md", "caster/hub"): "deux mots, pas un chemin",
-    ("docs/contrat-api/RACCORDEMENT-RTKBASE.md", "scripts/station-raccordement.sh"): "la page dit qu'il n'est pas ici",
     ("docs/exploitation.md", "deploy/caster/tls"): PRODUIT,
     ("docs/manuel/fr/manuel.md", "deploy/caster/tls"): PRODUIT,
     ("docs/manuel/en/manual.md", "deploy/caster/tls"): PRODUIT,
     ("docs/hub-c/sortie-du-rust.md", "c/rtkc-hub/migrations"): "la page dit qu'il n'existe pas encore",
     ("docs/hub-c/sortie-du-rust.md", "c/rtkc-hub/static"): "la page dit qu'il n'existe pas encore",
     ("docs/images-epinglees.md", "notes.md"): "nom d'exemple dans une commande",
-    ("docs/mesures/consigne-modele-terminal-quatre-recepteurs.md", "docs/mesures/resultats-quatre-recepteurs.md"): PRODUIT,
     ("docs/rover/flotte-simulee.md", "rapport-flotte.md"): PRODUIT,
 }
 # Règles de travail du projet, citées par une vingtaine de pages et gardées hors du dépôt public.

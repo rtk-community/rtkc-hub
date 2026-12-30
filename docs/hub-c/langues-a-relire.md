@@ -1,6 +1,6 @@
 # Langues de l'interface : textes à faire relire
 
-Audit des casters, A5 (décision du propriétaire du 15/12/2026). Le hub (et la page d'état publique)
+Audit des casters, A5 . Le hub (et la page d'état publique)
 s'affiche en français, en anglais, et désormais aussi en **espagnol**, **allemand** et **italien**,
 mais **seulement** pour :
 
@@ -9,7 +9,7 @@ mais **seulement** pour :
 
 Tout le reste de l'interface reste en anglais pour ces trois langues.
 
-**Aucun de ces textes n'a été relu par un locuteur natif.** Ils ont été écrits par un agent (agent).
+**Aucun de ces textes n'a été relu par un locuteur natif.** Ils ont été écrits par un assistant automatique.
 Merci de les faire relire : corriger directement dans `c/rtkc-hub/src/etat_public.c` (table
 `TEXTES`) et dans les fichiers `i18n/*.json`, puis cocher la colonne « relu » ci-dessous avec le nom
 du relecteur et la date. `scripts/test-hub-langues.cjs` vérifie que chaque texte des dictionnaires

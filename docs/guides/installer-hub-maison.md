@@ -113,7 +113,7 @@ Beaucoup de box ne savent pas joindre leur propre adresse depuis la maison : un 
 chez vous peut voir les ports fermés à tort. Seul un contrôle **depuis l'extérieur** fait foi (un
 portable relié à la 4G d'un téléphone, pas à la box).
 
-Le dépôt demande **l'accord du propriétaire** avant toute ouverture réelle sur la box, tout nom de
+Demandez **l'accord de la personne responsable** avant toute ouverture réelle sur la box, tout nom de
 domaine et tout certificat de production.
 
 Source : `docs/exploitation.md` (Tunnel WireGuard), `.env.example` (`WG_ENDPOINT`),

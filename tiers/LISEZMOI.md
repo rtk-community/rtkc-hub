@@ -1,7 +1,7 @@
 # Logiciels d'autres projets
 
 Tous les programmes extérieurs que nous employons ont leur place ici : **un sous-dossier par logiciel,
-jamais leurs sources** (décision du propriétaire ; AGENTS.md § 4 quater). Le dépôt garde seulement nos
+jamais leurs sources** (AGENTS.md § 4 quater). Le dépôt garde seulement nos
 fichiers : la version, les empreintes, la recette, la licence. On s'appuie sur ces projets, et on le dit.
 
 ## Où est quoi
@@ -138,5 +138,5 @@ La veille hebdomadaire (`scripts/veille-outils.py`) signale chaque nouvelle vers
 
 | Rapport | Verdict |
 |---|---|
-| [`rapports/mrtklib-v0.7.19-v0.7.20.md`](rapports/mrtklib-v0.7.19-v0.7.20.md) (15/12/2026) | identique sur les 8 fichiers des 6 jeux (voir la limite des jeux plus haut) ; **adoptée le 15/12/2026** avec `vbsd` (accord du propriétaire) |
+| [`rapports/mrtklib-v0.7.19-v0.7.20.md`](rapports/mrtklib-v0.7.19-v0.7.20.md) (15/12/2026) | identique sur les 8 fichiers des 6 jeux (voir la limite des jeux plus haut) ; **adoptée le 15/12/2026** avec `vbsd` |
 | [`rapports/mrtklib-v0.7.20-v0.7.21.md`](rapports/mrtklib-v0.7.20-v0.7.21.md) (29/12/2026) | identique sur les 8 fichiers des 6 jeux ; stations virtuelles de `vbsd` identiques au bit près sur 9 couples simulés et en RTCM ; **adoptée le 29/12/2026** avec `vbsd` ; demande zlib |
