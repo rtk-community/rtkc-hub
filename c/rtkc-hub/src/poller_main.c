@@ -1,6 +1,6 @@
 /*
  * mh-poller : tâches de fond du hub C (poller::spawn_all du Rust), programme à part lancé par
- * mh-backoffice (MH_POLLER) après la première génération des fichiers du caster. Deux fils :
+ * mh-backoffice (MH_POLLER) après la première génération des fichiers du caster. Entre autres :
  * collecte des sessions toutes les 5 s, sourcetables et surveillance toutes les 60 s ; chacun
  * fait son premier tour tout de suite (tokio::time::interval). Les deux programmes ne se parlent
  * que par la base, par le dossier du caster (castercfg.c) et par le signe de vie (poller_vie.h).
@@ -67,7 +67,7 @@ static bool wait_until(int64_t ms)
 #define mono_ms mh_poller_mono_ms
 
 /* Boucles courtes, dont dépend le signe de vie (poller_vie.h) : début du tour en cours, 0 entre deux. */
-enum { B_SESSIONS, B_MINUTE, B_APPAIRAGES, B_ENVOIS, B_ROVERS, N_BOUCLES };
+enum { B_SESSIONS, B_MINUTE, B_APPAIRAGES, B_ENVOIS, B_ROVERS, B_SURVEILLANCE, N_BOUCLES };
 static _Atomic int64_t tour_debut[N_BOUCLES];
 
 /* Fin d'un tour : attend le suivant ; faux si l'arrêt est demandé. */
@@ -95,6 +95,43 @@ static void *loop_sessions(void *arg)
 	return nullptr;
 }
 
+/* Le fil de la minute cède les chaînes allouées par l'agent réseau.
+ * Au plus un tour en attente, toujours avec le mode commun le plus récent.
+ * Ni requête ni appel au caster sous le verrou. */
+static bool demande;
+static mh_common_mode prochain;
+
+static bool interrompre_heures(void)
+{
+	pthread_mutex_lock(&mu);
+	bool fini = stop || demande;
+	pthread_mutex_unlock(&mu);
+	return fini;
+}
+
+static void *loop_surveillance(void *arg)
+{
+	mh_poller *p = arg;
+	for (;;) {
+		pthread_mutex_lock(&mu);
+		while (!stop && !demande)
+			pthread_cond_wait(&cv, &mu);
+		if (stop) {
+			pthread_mutex_unlock(&mu);
+			break;
+		}
+		mh_common_mode mode = prochain;
+		prochain = (mh_common_mode){0};
+		demande = false;
+		pthread_mutex_unlock(&mu);
+		tour_debut[B_SURVEILLANCE] = mono_ms();
+		mh_poll_surveillance(p, &mode, interrompre_heures);
+		tour_debut[B_SURVEILLANCE] = 0;
+		mh_common_mode_free(&mode);
+	}
+	return nullptr;
+}
+
 static void *loop_minute(void *arg)
 {
 	mh_poller *p = arg;
@@ -104,7 +141,15 @@ static void *loop_minute(void *arg)
 		char err[512];
 		if (mh_poll_tables(p, err, sizeof err) != 0)
 			mh_warn("synchronisation des sourcetables : %s", err);
-		mh_poll_minute(p);
+		mh_common_mode mode = {0};
+		if (mh_poll_minute_mode(p, &mode)) {
+			pthread_mutex_lock(&mu);
+			mh_common_mode_free(&prochain);
+			prochain = mode;
+			demande = true;
+			pthread_cond_broadcast(&cv);
+			pthread_mutex_unlock(&mu);
+		}
 		next += 60000;
 	} while (tour_fini(B_MINUTE, next));
 	return nullptr;
@@ -311,7 +356,7 @@ static int vie_prendre(const mh_config *cfg, int essais)
 static void vie_donner(const mh_config *cfg, int *fd)
 {
 	static const char *const NOMS[N_BOUCLES] = {"sessions", "surveillance", "appairages", "envoi des alertes",
-						    "rovers"};
+						    "rovers", "diagnostic des bases"};
 	static bool dit;
 	const int64_t t = mono_ms(), max = mh_poller_duree_("MH_POLLER_ESSAI_BOUCLE_S", MH_POLLER_BOUCLE_S) * 1000;
 	for (size_t i = 0; i < N_BOUCLES; i++) {
@@ -383,7 +428,7 @@ int main(int argc, char **argv)
 	int vie = vie_prendre(&cfg, 100);
 	if (vie == -1)
 		mh_error("mh-poller : un autre mh-poller tourne déjà (verrou " MH_POLLER_VIE ")");
-	struct mh_db_pool *pool = vie == -1 ? nullptr : mh_db_pool_open(cfg.database_url, 8);
+	struct mh_db_pool *pool = vie == -1 ? nullptr : mh_db_pool_open(cfg.database_url, 7); /* + 1 dédiée à la surveillance */
 	if (!pool) {
 		if (vie >= 0)
 			(void)close(vie);
@@ -398,7 +443,8 @@ int main(int argc, char **argv)
 	mh_poller p;
 	mh_poller_init(&p, &cfg, pool);
 	mh_info("mh-poller : collecte des sessions (5 s), sourcetables et surveillance (60 s)");
-	pthread_t a, b, e, hh, nn, rr, vv, ad, gi;
+	pthread_t a, b, e, hh, nn, rr, vv, ad, gi, su;
+	bool tsu = pthread_create(&su, nullptr, loop_surveillance, &p) == 0;
 	bool ta = pthread_create(&a, nullptr, loop_sessions, &p) == 0;
 	bool tb = pthread_create(&b, nullptr, loop_minute, &p) == 0;
 	bool te = pthread_create(&e, nullptr, loop_second, &p) == 0;
@@ -408,7 +454,7 @@ int main(int argc, char **argv)
 	bool tv = pthread_create(&vv, nullptr, loop_vbs, &p) == 0;
 	bool tad = pthread_create(&ad, nullptr, loop_adoption, &p) == 0;
 	bool tgi = pthread_create(&gi, nullptr, loop_ginan, &p) == 0;
-	int rc = ta && tb && te && th && tn && tr && tv && tad && tgi ? 0 : 1;
+	int rc = ta && tb && te && th && tn && tr && tv && tad && tgi && tsu ? 0 : 1;
 	if (rc == 0) {
 		sigdelset(&set, SIGPIPE);
 		const struct timespec pas = {.tv_sec = MH_POLLER_VIE_PAS_S};
@@ -430,6 +476,9 @@ int main(int argc, char **argv)
 		pthread_join(a, nullptr);
 	if (tb)
 		pthread_join(b, nullptr);
+	if (tsu)
+		pthread_join(su, nullptr);
+	mh_common_mode_free(&prochain);
 	if (te)
 		pthread_join(e, nullptr);
 	if (th)

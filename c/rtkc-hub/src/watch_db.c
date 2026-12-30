@@ -26,6 +26,7 @@
 #include "publiques_bilan.h"
 #include "sql_point_reference.h"
 #include "sql_rust.h"
+#include "sql_surveillance.h"
 #include "text.h"
 #include "watch.h"
 
@@ -587,6 +588,11 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		return -1;
 	if (!c.enabled)
 		return 0;
+	/* Même sans cache, la requête relit le détail pour chaque heure manquante. */
+	PGresult *preparation = mh_q(db, "SELECT watch_preparer()", 0, nullptr, nullptr);
+	if (!mh_db_ok(preparation))
+		mh_warn("surveillance : préparation des heures impossible");
+	PQclear(preparation);
 	/* Règle « position déplacée » des bases (base_rules, migration 0164, propre au hub C ; sans
 	 * ligne : éteinte, il faut l'allumer). Éteinte, la surveillance diagnostique et signale toujours, mais ne
 	 * rétrograde ni ne met en quarantaine une base déplacée. En cas d'échec de lecture, la règle
@@ -626,7 +632,7 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 	f64s(c.move_warn_m, mw);
 	const char *v[2] = {sm, mw};
 	static const unsigned T[2] = {23, 701};
-	PGresult *r = mh_qa(db, SQL_WATCH_RUN_ONCE, 2, v, nullptr, T);
+	PGresult *r = mh_qt(db, SQL_SURVEILLANCE, 2, v, nullptr, T);
 	if (!mh_db_ok(r))
 		return dberr(r, err, el);
 	/* Bases proxy absentes de la table des sources (migration 0183, bases_absentes.h, propre au hub

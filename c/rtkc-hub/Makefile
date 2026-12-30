@@ -1762,6 +1762,11 @@ sql-rust-check:
 
 # Aucune requête construite à l'exécution : PQexec, PQexecParams et PQprepare ne sont appelés
 # que dans db.c (macro mh_q, qui exige un littéral) ; db.c lui-même n'en construit pas.
+.PHONY: essai-surveillance-heures
+check: essai-surveillance-heures
+essai-surveillance-heures: $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -IB tools/essai_surveillance_heures.py
+
 sql-check:
 	@! grep -nE 'PQexec(Params|Prepared)?\(|PQprepare\(' src/*.c | grep -v '^src/db.c:' \
 	  || { echo "appel direct à libpq hors de src/db.c"; exit 1; }

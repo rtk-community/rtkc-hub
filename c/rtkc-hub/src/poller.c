@@ -2563,13 +2563,13 @@ static void regle_muette(mh_poller *p, mh_db *db, const mh_common_mode *common)
 	PQclear(r);
 }
 
-void mh_poll_minute(mh_poller *p)
+bool mh_poll_minute_mode(mh_poller *p, mh_common_mode *mode)
 {
 	mh_db *db = mh_db_acquire(p->pool, 10000);
 	if (!db) {
 		mh_warn("tâches de la minute : base injoignable");
 		mh_check_disques(p, nullptr);
-		return;
+		return false;
 	}
 	char err[512];
 	/* Avant la table du caster, qui la rend à NEAR aussitôt (propre au hub C, near.h). */
@@ -2600,18 +2600,8 @@ void mh_poll_minute(mh_poller *p)
 	mh_common_mode common;
 	if (mh_fleet_tick(db, p->cfg, &common, err, sizeof err) != 0)
 		mh_warn("agent réseau : %s", err);
-	mh_watch_change *ch = nullptr;
-	size_t nch = 0;
-	bool near = false;
-	if (mh_watch_run_once(db, (double)p->cfg->silent_after_s, &common, &ch, &nch, &near, err, sizeof err) != 0)
-		mh_warn("surveillance automatique : %s", err);
-	else if (nch)
-		after_changes(p, db, ch, nch);
-	else if (near && mh_caster_sync(db, p->cfg, err, sizeof err) < 0)
-		mh_warn("configuration du caster : %s", err);
-	mh_watch_changes_free(ch, nch);
 	regle_muette(p, db, &common);
-	mh_common_mode_free(&common);
+	*mode = common;
 	(void)fermer_alertes_hors_suivi(db);
 	if (mh_receivers_check_stalled(db, err, sizeof err) != 0)
 		mh_warn("ordres firmware sans suite : %s", err);
@@ -2625,6 +2615,49 @@ void mh_poll_minute(mh_poller *p)
 	if (mh_collecte_ssr_relever(db, err, sizeof err) != 0)
 		mh_warn("écarts SSR : %s", err);
 	mh_db_release(p->pool, db);
+	return true;
+}
+
+/* Entrée synchrone des outils et des essais. */
+void mh_poll_minute(mh_poller *p)
+{
+	mh_common_mode mode = {0};
+	if (mh_poll_minute_mode(p, &mode))
+		mh_poll_surveillance(p, &mode, nullptr);
+	mh_common_mode_free(&mode);
+}
+
+void mh_poll_surveillance(mh_poller *p, const mh_common_mode *mode, bool (*interrompre)(void))
+{
+	mh_db *db = mh_db_connect_single_delai(p->cfg->database_url, 5);
+	if (!db) {
+		mh_warn("surveillance automatique : base injoignable");
+		return;
+	}
+	char err[512];
+	mh_watch_change *ch = nullptr;
+	size_t nch = 0;
+	bool near = false;
+	if (mh_watch_run_once(db, (double)p->cfg->silent_after_s, mode, &ch, &nch, &near, err, sizeof err) != 0)
+		mh_warn("surveillance automatique : %s", err);
+	else if (nch)
+		after_changes(p, db, ch, nch);
+	else if (near && mh_caster_sync(db, p->cfg, err, sizeof err) < 0)
+		mh_warn("configuration du caster : %s", err);
+	mh_watch_changes_free(ch, nch);
+	/* Chaque petit lot a sa transaction. Aucune attente du remplissage pour le
+	 * premier verdict, ni pour un tour déjà demandé par le fil de la minute. */
+	while (interrompre && !interrompre()) {
+		PGresult *r = mh_q(db, "SELECT watch_remplir(64) FROM watch_config WHERE id=1 AND enabled", 0, nullptr,
+				   nullptr);
+		if (!mh_db_ok(r))
+			mh_warn("surveillance : remplissage interrompu, reprise au prochain tour");
+		bool suite = mh_db_ok(r) && PQntuples(r) == 1 && mh_db_i64(r, 0, 0) > 0;
+		PQclear(r);
+		if (!suite)
+			break;
+	}
+	mh_db_close_single(db);
 }
 
 /* Boucle de l'heure (poller::spawn_all) : purge, puis contrôle de vie privée des rovers. */
