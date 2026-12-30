@@ -182,6 +182,22 @@ class EcartsC(unittest.TestCase):
             self.assertTrue(comparer(ref, base('claimed', **change)))
             self.assertTrue(comparer(base('expired', **change), c))
 
+    def test_notifications_regroupees(self):
+        rg = banc.regles()
+        for e in rg['ecarts_c_notifications_tous']:
+            self.assertTrue(e['raison'] and e['decision'] and e['commit'] and e['messages'])
+        e = rg['ecarts_c_notifications_tous'][0]
+        recues = [json.dumps(dict(chemin=m['chemin'], corps=dict(text=m['rust'], message=m['rust'].split(' : ', 1)[-1])))
+                  for m in e['messages']]
+        autre = json.dumps(dict(chemin='/global', corps=dict(message='autre', text='autre')))
+        attendues, dits = banc.ecart_c_notifications(rg, e['scenarios'][0], recues + [autre])
+        gardees = [json.loads(x)['corps']['message'] for x in attendues]
+        self.assertEqual((sorted(gardees), dits), (sorted(['autre'] + [m['c'] for m in e['messages'] if m['c']]), []))
+        # Un message absent ou répété reste un écart, un autre scénario reste comparé tel quel.
+        self.assertEqual(len(banc.ecart_c_notifications(rg, e['scenarios'][0], recues[1:])[1]), 1)
+        self.assertEqual(len(banc.ecart_c_notifications(rg, e['scenarios'][0], recues + recues[:1])[1]), 1)
+        self.assertEqual(banc.ecart_c_notifications(rg, 'collecte', [autre]), ([json.dumps(json.loads(autre), sort_keys=True)], []))
+
     def test_entrees_documentees(self):
         ec = json.loads(banc.ECARTS_C.read_text())
         tables = [x for v in ec['tables'].values() for x in (v if isinstance(v, list) else [v])]

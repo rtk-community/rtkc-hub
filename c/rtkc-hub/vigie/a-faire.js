@@ -50,10 +50,12 @@
     "qc:unreachable:*": ["Base que le contrôle qualité ne lit plus", "Base the quality check can no longer read", "muette", "", "base-muette"],
     "watch:silent:*": ["Base muette depuis plus de 10 minutes", "Base silent for more than 10 minutes", "muette", "", "base-muette"],
     "fleet:hub.silent": ["Plusieurs bases muettes en même temps", "Several bases silent at the same time", "muette", "sessions.html", "rovers-sans-correction"],
+    "bases:silence": ["Plusieurs bases muettes en même temps", "Several bases silent at the same time", "muette", "sessions.html", "rovers-sans-correction"],
     "caster:down": ["Le hub ne joint plus le caster", "The hub no longer reaches the caster", "caster", "caster.html", "rovers-sans-correction"],
     "caster:fichier_refuse": ["Fichier refusé par le caster", "File refused by the caster", "caster", "caster.html", ""],
     "qc:latency:*": ["Corrections en retard", "Late corrections", "suivi", "", ""],
     "watch:network:*": ["Liaison irrégulière", "Unsteady link", "suivi", "", ""],
+    "base:unstable:*": ["Base instable", "Unstable base", "suivi", "", "base-muette"],
     "fleet:flux.*": ["Même défaut de liaison sur plusieurs bases", "Same link fault on several bases", "suivi", "sessions.html", ""],
     "fleet:flux.latency": ["Corrections en retard sur plusieurs bases", "Late corrections on several bases", "suivi", "sessions.html", ""],
     "qc:crc:*": ["Données reçues abîmées", "Damaged data received", "suivi", "", ""],
@@ -187,7 +189,7 @@
     autre: ["lisez le message, puis cherchez cette alerte sur la page Alertes.", "read the message, then look for this alert on the Alerts page."]
   };
   // Mêmes gestes pour d'autres sortes : leur message dit mieux que la famille ce qu'il faut regarder.
-  GESTES["fleet:hub.silent"] = GESTES.groupe = window.VigieCauses.groupe;
+  GESTES["fleet:hub.silent"] = GESTES["bases:silence"] = GESTES.groupe = window.VigieCauses.groupe;
   ["qc:duplicate:*", "osnma:*", "decipede:pps:*", "watch:action:*", "base:state:*", "network:adopt:*"].forEach(function (f) { GESTES[f] = GESTES.message; });
   ["caster:fichier_refuse", "hub:poller", "hub:archives"].forEach(function (f) { GESTES[f] = GESTES.autre; });
 

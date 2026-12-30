@@ -420,6 +420,10 @@ def alertes_du_hub(doc):
     # De même pour les deux alertes du courriel en clair (main.c, controle_courriel).
     verifier('mh_alert_resolve(db, A[i].cle)' in (SRC / 'main.c').read_text(encoding='utf-8'), 'main.c ne ferme plus les alertes du courriel')
     fermees.add('securite:demarrage:courriel-*')
+    # Fermée par une seule requête, pour toutes les bases à la fois (notify.c, finir_instabilites).
+    verifier("UPDATE alerts u SET resolved_at = now() WHERE u.key LIKE 'base:unstable:%'" in (SRC / 'notify.c').read_text(encoding='utf-8'),
+             'notify.c ne ferme plus les alertes de base instable')
+    fermees.add('base:unstable:*')
     for ou, ouvre, cle, niv, source in appels:
         f = interne_cas.forme(cle.replace('*', 'X'))
         if not ouvre:

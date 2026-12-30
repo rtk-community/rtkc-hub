@@ -376,10 +376,16 @@ class Essai(enr.Essai):
         archive, donnees = d.point / 'archive', d.point / 'pg'
         archive.mkdir()
         os.chmod(self.racine, 0o755)
+        compte = []
         if os.geteuid() == 0:
             donnees.mkdir()
-            shutil.chown(donnees, 'postgres', 'postgres')
-        compte = ['runuser', '-u', 'postgres', '--'] if os.geteuid() == 0 else []
+            compte = ['runuser', '-u', 'postgres', '--']
+            try:
+                shutil.chown(donnees, 'postgres', 'postgres')
+            except OSError:
+                # Espace privé d'un compte ordinaire (unshare -r) : lui seul y existe, sous le nom de root, que PostgreSQL
+                # refuse. Il y prend le nom de postgres.
+                compte = ['unshare', '--map-user=postgres', '--map-group=postgres']
         port = socle.port_libre()
         lancer = lambda *a: subprocess.run([*compte, *map(str, a)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode  # noqa: E731
         demarrer = lambda: lancer(pg / 'pg_ctl', '-D', donnees, '-l', donnees / 'journal', '-w', '-t', '20', '-o',  # noqa: E731

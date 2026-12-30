@@ -149,7 +149,7 @@ static bool lire_alertes(mh_db *db, mh_interne_lecture *l)
 		      "      AND ($1::bigint IS NULL OR mountpoint IN (SELECT mountpoint FROM mes))\n"
 		      "    ORDER BY resolved_at DESC, id DESC LIMIT " LUES_FERMEES "))\n"
 		      "SELECT a.id, a.key, a.level, COALESCE(a.mountpoint, ''), a.message,\n"
-		      "       CASE WHEN (a.key LIKE 'fleet:%' OR a.key LIKE 'qc:duplicate:%') AND octet_length(a.data::text) <= 65536\n"
+		      "       CASE WHEN (a.key LIKE 'fleet:%' OR a.key = 'bases:silence' OR a.key LIKE 'qc:duplicate:%') AND octet_length(a.data::text) <= 65536\n"
 		      "            THEN a.data::text END,\n"
 		      "       floor(extract(epoch FROM now() - a.opened_at))::bigint,\n"
 		      "       floor(extract(epoch FROM now() - a.resolved_at))::bigint,\n"

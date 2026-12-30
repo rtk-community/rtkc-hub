@@ -615,6 +615,14 @@ Probes, coverage and per-position decision are displayed there.
   `frontal:…`…). When the database or the hub stops, the machine itself warns you through the channel set in
   `.env` (`ALERT_WEBHOOK_URL` or Telegram); the Alerts page says whether this watch is on. For the machine
   itself, and on Windows, set up an outside probe (`docs/exploitation/veille.md`).
+  Many bases silent at the same time (caster stopped, network down): one message sums them
+  up and one says "resolved"; the details stay on the Alerts page. A base that goes silent afterwards, or is
+  still silent once the caster is back, is reported on its own within 3 minutes; a shorter cut shows on the
+  Alerts page only. When the caster is stopped, only the administrator is notified: the bases are not at fault.
+  One recovery out of ten does not close the summary. An old quality check failure does not hide a
+  new interruption. Two separate outages less than 15 minutes apart trigger an **Unstable base**
+  alert covering further brief outages. Each remains visible. An outage lasting three minutes
+  is reported separately.
   - A **state** alert (caster down, silent base, latency…) resolves by itself when the condition
     disappears.
   - **File refused by the caster**: the hub saved a change (base, rover account, blocked address…), but

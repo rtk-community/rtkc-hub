@@ -339,10 +339,12 @@ static void essai_caster(void)
 	int64_t so = al("service:probe:near", nullptr, 900), so2 = al("service:probe:x", nullptr, 1061);
 	int64_t pu = al("ssr:publish", nullptr, 1060), vb = al("vbs:probe:silent:*", "V", 500);
 	int64_t sc = al("qc:score:*", "A", 300), pp = al("ppp:silent:*", "A", 10), po = al("watch:moved:*", "A", 100);
+	int64_t bs = commune("bases:silence", 940, "A B", true);
 	int64_t av = al("qc:score:*", "A", 1100);
 	ranger();
 	CHECK(du(c)->sorte == MH_ITN_S_CASTER && du(c)->classe == MH_ITN_C_ROVERS);
 	CHECK(ensemble(c, a) && ensemble(c, b) && ensemble(c, w) && !ensemble(c, cc) && !ensemble(c, d) && !ensemble(cc, d));
+	CHECK(ensemble(c, bs));
 	CHECK(ensemble(c, hs) && ensemble(c, co) && ensemble(c, so) && !ensemble(c, so2) && ensemble(c, pu) && ensemble(c, vb));
 	/* Ce qui suit la chute de A est une suite ; sa position et un défaut d'avant n'en sont pas. */
 	CHECK(ensemble(c, sc) && ensemble(c, pp) && !ensemble(c, po) && !ensemble(c, av));

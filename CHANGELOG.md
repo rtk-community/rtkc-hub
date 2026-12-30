@@ -2,6 +2,9 @@
 
 ## À venir
 
+- Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
+
+- Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.
 - Horaires. Le fuseau du Hub se règle dans `.env` sans changer celui du serveur. La sauvegarde quotidienne tient compte des heures absentes et répétées.
@@ -12,7 +15,6 @@
 - Programmes extérieurs. Une veille hebdomadaire signale les nouvelles versions et les sources indisponibles dans un même rapport, sans modifier les installations.
 - Essais. Les sommes de référence permettent de vérifier le codec, le moteur et gnss-vrs sans Rust après conservation des entrées.
 
-- Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
 - Rovers simulés : cinq métiers de plus (navire, drone marin, drone agricole, hélicoptère, engin de chantier) et une flotte d’essai de 10 000 rovers qui mélange tous les métiers.
 - Calcul GNSS. Les grands produits de matrices utilisent la multiplication-addition fusionnée du processeur quand elle existe et conservent le même ordre de calcul.
 

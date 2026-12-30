@@ -178,6 +178,7 @@ def jouer(binaire, poller, base_url, racine):
         alerte('info', 'info')
         alerte('acquittee', reste='acked_at')
         alerte('resolue', reste='resolved_at')
+        alerte('groupee', reste='resolve_notified_at')  # ouverte, comprise dans un message qui résume
         st, js = requete(h.port, 'PUT', ROUTE, bon, jeton=admin)
         verifier(st == 200 and js and js.get('enabled') is True, f'allumée par l\'administrateur ({st})')
         verifier(jusqua(lambda: escaladees() != ''), 'une escalade part')

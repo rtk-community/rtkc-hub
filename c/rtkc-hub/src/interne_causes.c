@@ -181,7 +181,7 @@ static void cause_revenue(const mh_interne_mesures *m, const mh_interne_faits_ba
 	mh_interne_trois r = f->v[MH_ITN_B_REDEMARREE];
 	/* Trop courte pour qu'un compte rendu y manque : elle avait peut-être internet tout du long. */
 	bool courte = !m->coupure_debut_s.la || !m->coupure_fin_s.la ||
-		      (double)m->coupure_debut_s.v - (double)m->coupure_fin_s.v < MH_ITN_COUPURE_COURTE_S;
+		      (double)m->coupure_debut_s.v - (double)m->coupure_fin_s.v < (double)MH_ITN_COUPURE_COURTE_S;
 	if (r == MH_ITN_INCONNU || (r == MH_ITN_NON && courte)) {
 		indecidable(c);
 		if (f->v[MH_ITN_B_TELEMETRIE] != MH_ITN_OUI)

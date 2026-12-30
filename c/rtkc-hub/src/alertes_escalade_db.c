@@ -113,7 +113,8 @@ int mh_alerts_escalader(mh_db *db, const mh_config *cfg, char *err, size_t el)
 			   " EXTRACT(EPOCH FROM (now() - a.opened_at))::bigint,"
 			   " EXTRACT(EPOCH FROM (now() - COALESCE(m.at, a.opened_at)))::bigint"
 			   " FROM alerts a LEFT JOIN alert_level_rises m ON m.alert_id = a.id"
-			   " WHERE a.resolved_at IS NULL AND a.acked_at IS NULL"
+			   /* resolve_notified_at : alerte regroupée (notify.c), c'est le résumé qui est escaladé */
+			   " WHERE a.resolved_at IS NULL AND a.acked_at IS NULL AND a.resolve_notified_at IS NULL"
 			   " AND (a.level = 'critical' OR (a.level = 'warning' AND NOT $1::boolean))"
 			   " AND COALESCE(m.at, a.opened_at) <= now() - make_interval(mins => $2::int)"
 			   " AND NOT EXISTS (SELECT 1 FROM alert_escalations x WHERE x.alert_id = a.id"

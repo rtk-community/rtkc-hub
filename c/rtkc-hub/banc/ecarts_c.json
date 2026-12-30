@@ -2773,6 +2773,19 @@
    },
    "raison": "une base dont le document importé ne dit pas le repère reçoit celui du hub (VBS_FRAME) dans coordinates.json, le même que dans base_cache.json (src/vbs.c, render) : sans lui, vbsd efface le repère de la base et la refuse partout",
    "commit": "f22ff181"
+   }
+  ],
+ "notifications": [
+  {
+   "scenarios": ["surveillance", "surveillance_vbs"],
+   "messages": [
+    {"chemin": "/global", "rust": "🔴 Hub de RTK Community — base [W_SILENT] : aucune source connectée", "c": null},
+    {"chemin": "/proprio", "rust": "🔴 Votre base W_SILENT — aucune source connectée", "c": null},
+    {"chemin": "/global", "rust": "🔴 Hub de RTK Community — caster : caster injoignable : error sending request", "c": "caster injoignable : error sending request (bases suivies : 10, leurs alertes sont regroupées dans ce message)"}
+   ],
+   "raison": "bases muettes pendant un arrêt du caster : le hub C envoie un seul message, celui du caster, qui compte les bases suivies (src/notify.c, regrouper) ; l'alerte de chaque base reste dans la table alerts, comparée telle quelle",
+   "decision": "un message qui résume et un seul « résolu » au lieu d'un message critique par base (docs/exploitation.md, Alertes) ; essayé par tests/test_alertes_canaux.c",
+   "commit": "231a58d8"
   }
  ]
 }
