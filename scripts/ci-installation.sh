@@ -34,6 +34,7 @@ sh -n deploy/caster/entrypoint.sh || {
   exit 1
 }
 bash deploy/install.sh --help >/dev/null
+bash deploy/test-install-bilan.sh
 if bash deploy/install.sh --option-inconnue >/dev/null 2>&1; then
   echo "install.sh aurait dû refuser une option inconnue" >&2
   exit 1

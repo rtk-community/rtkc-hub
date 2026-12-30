@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Installation. Quand l’adresse d’écoute est laissée par défaut, le bilan s’affiche et l’installation peut passer à la météo et au moteur VBS.
+
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.

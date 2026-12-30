@@ -537,7 +537,9 @@ systemctl enable --now rtkc-hub-maintenance.timer rtkc-hub-host.timer rtkc-hub-b
 
 IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
 HTTP_PORT="$(envget HUB_HTTP_PORT)"
-HTTP_BIND="$(envget HUB_HTTP_BIND)"
+# Cette clé facultative est commentée sur une installation locale.
+# Une absence de ligne donne la chaîne vide, une erreur de lecture reste fatale.
+HTTP_BIND="$(sed -n 's/^HUB_HTTP_BIND=//p' .env | tail -1)"
 NTRIP_PORT="$(grep -E '^CASTER_PORT_PUBLIC=' .env | cut -d= -f2)"
 echo
 docker compose ps
