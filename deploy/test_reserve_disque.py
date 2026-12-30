@@ -138,7 +138,11 @@ class Reserve(unittest.TestCase):
         sortie, reste, echec = self.sauvegarde('echo "PostgreSQL database dump complete" | gzip > "$f"')
         self.assertIn('sauvegarde OK', sortie)
         self.assertNotIn('hub-20260101-0230.sql.gz', reste)
+        self.assertNotIn('hub-20260111-0230.sql.gz', reste)
+        self.assertIn('hub-20260115-0230.sql.gz', reste)
+        self.assertIn('hub-20260130-0230.sql.gz', reste)
         self.assertIn('hub-20270101-0230.sql.gz', reste)
+        self.assertFalse(echec)
 
     def test_mise_a_jour_refusee_sans_place(self):
         """Le contrôle de update.sh : 10 Gio et la taille de la dernière copie, avant toute écriture."""
