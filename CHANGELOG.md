@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Installation. Sur Ubuntu 24.04, le Hub utilise le dépôt Docker d’Ubuntu et installe Compose v2 même quand il se replie sur les paquets de la distribution.
+
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.

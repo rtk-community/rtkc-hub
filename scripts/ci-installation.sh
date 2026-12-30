@@ -28,6 +28,7 @@ bash -n deploy/install.sh || {
   echo "deploy/install.sh : erreur de syntaxe" >&2
   exit 1
 }
+bash deploy/test-install-docker.sh
 bash deploy/test-frontal-confiance.sh
 sh -n deploy/caster/entrypoint.sh || {
   echo "deploy/caster/entrypoint.sh : erreur de syntaxe" >&2
