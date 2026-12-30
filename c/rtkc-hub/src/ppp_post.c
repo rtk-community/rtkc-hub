@@ -973,6 +973,7 @@ typedef struct {
 	size_t n_sat_sans, n_sat_sans_pcv;
 	size_t n_steps;	   /* pas qui ont une solution */
 	size_t n_galileo;  /* ceux où au moins MH_LEVE_N_GALILEO Galileo ont servi */
+	size_t n_hors_heure; /* pas perdus : leurs mesures sont toutes trop loin de l'heure du pas */
 	double gap_s;	   /* plus long intervalle entre deux solutions */
 	size_t n_sat_avec; /* --sat-antennas : satellites employés, trouvés dans la table */
 } run_state;
@@ -1132,6 +1133,8 @@ static void garder_epoques(run_state *st, epochs *eps)
 				}
 			}
 		}
+		if (!exacte && ecart >= MH_LEVE_HEURE_S && ecart < INFINITY)
+			st->n_hors_heure++;
 		for (size_t k = i; k < j; k++) {
 			double q = dec > 0.0 ? ge_epoch_diff(eps->v[k].t, st->t0) / dec : 0.0;
 			bool garde = dans_la_fenetre(a, eps->v[k].t) &&
@@ -1703,6 +1706,8 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 	json_object_set_new(sum, "fixed", json_integer((json_int_t)st.n_fixed));
 	json_object_set_new(sum, "ar_refusals", counter_json(&st.refusals));
 	json_object_set_new(sum, "errors", json_integer((json_int_t)st.n_err));
+	if (st.n_hors_heure) /* absent sinon : le résumé d'une session régulière ne change pas */
+		json_object_set_new(sum, "steps_off_time", json_integer((json_int_t)st.n_hors_heure));
 	json_object_set_new(sum, "error_kinds", counter_json(&st.errors));
 	json_object_set_new(sum, "provider", json_string(provider_kind));
 	json_object_set_new(sum, "ar", json_boolean(ar));

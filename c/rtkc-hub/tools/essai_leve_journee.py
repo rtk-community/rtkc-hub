@@ -157,6 +157,13 @@ def essai(b):
     cas('antennes de deux Galileo', s, 'confirm', ['satellites_excluded', 'no_second_opinion'], 5,
         lambda r: peu_employe(r) and r['mesures_n']['satellites_ecartes'] > 3)
     b.atx.write_text(table())
+    # Horloges GPS arrêtées à 1 h : le calcul GPS seul ne couvre qu'une heure, il ne confirme rien.
+    sans_gps = ''.join(x for x in s['clk'].splitlines(True) if not x.startswith('AS G') or dans(x.split()[2:8], 1, 'clk'))
+    cas('horloges GPS arrêtées à 1 h', s, 'confirm', ['no_second_opinion'], 5,
+        lambda r: r['mesures_n']['part_4gal_calcul'] < 0.1, clk=sans_gps)
+    # Horloge du récepteur décalée de 0,7 s après 4 h : les pas perdus sont dits.
+    cas('heures décalées de 0,7 s', s, 'refused', ['too_short'], verifier=lambda r: 'epochs_off_time' in [x['code'] for x in r['warnings_text']]
+        and any('2400 ' in w for w in r['warnings']), obs=decaler(s['obs'], 4, 0.7))
     # Base montée de 5 cm à 20 h : les moitiés s'accordent, les dernières heures non.
     m = b.simuler(deplacement=(20, 0, 0, 0.05), bruit=(1.0, 0.005))
     cas('base montée de 5 cm à 20 h', m, 'confirm', ['end_differs'], verifier=lambda r: r['mesures_n']['fin_haut_m'] > 0.04)

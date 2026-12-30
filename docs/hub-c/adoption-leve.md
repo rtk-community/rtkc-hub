@@ -94,7 +94,11 @@ d'une version plus ancienne, sans `check_retained_enu`.
 **Second avis** : N7 n'en a un que si 80 % des époques ont au moins quatre Galileo à deux bandes **ayant un biais de
 phase** dans les produits, et si le calcul GPS + Galileo en a **vraiment employé** au moins quatre, avec la phase de deux
 bandes, dans 80 % des époques calculées : un Galileo observé sans orbite, sans horloge ou sans antenne ne compte pas. Un récepteur GPS seul, ou Galileo E1/E5b (CODE ne publie pas de biais E5b), n'en a donc
-jamais. Deux positions exactement égales n'en font pas un non plus : c'est le même calcul fait deux fois.
+jamais. Le calcul GPS seul doit couvrir lui aussi 80 % des époques calculées : sans les orbites ou les horloges GPS, il ne
+confirme rien. Deux positions exactement égales n'en font pas un non plus : c'est le même calcul fait deux fois.
+
+**Heures des mesures** : le calcul et la règle gardent une époque à moins d'une demi-seconde de son pas ; les pas perdus
+pour cette raison sont dits dans les avertissements du levé (`epochs_off_time`).
 
 **Produits** : les jours sont lus dans les dates des fichiers, pas dans leur nom. CODE ferme ses orbites et ses biais à 0 h
 du lendemain, compris : ce jour-là n'est pas compté. Une date illisible, ou un fichier vide, donne des jours inconnus,

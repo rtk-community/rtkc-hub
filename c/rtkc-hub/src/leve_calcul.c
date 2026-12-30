@@ -680,6 +680,13 @@ json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh
 	json_t *r = json_object(); /* reçoit d'abord les avertissements */
 	json_object_set_new(r, "warnings", json_array());
 	json_object_set_new(r, "warnings_text", json_array());
+	long long perdus = (long long)json_integer_value(at(sum, "steps_off_time"));
+	if (perdus > 0) {
+		char fr[200], en[200];
+		snprintf(fr, sizeof fr, "%lld pas de mesure jetés : leur heure s'écarte de plus d'une demi-seconde du pas du calcul", perdus);
+		snprintf(en, sizeof en, "%lld measurement steps dropped: their time is more than half a second off the processing step", perdus);
+		avertir(r, "epochs_off_time", fr, nullptr, en);
+	}
 	const json_t *ant = at(sum, "antenna");
 	double pco[3], l1[3];
 	bool has_l1 = v3(at(at(ant, "pco_neu"), "G1"), pco);
@@ -1123,6 +1130,11 @@ static int controler(mh_survey_post_fn *post, void *ctx, const mh_survey_input *
 	(void)!num(at(gps_seul ? g : ge, "step_s"), &m.pas_calcul_s);
 	double galileo = NAN;
 	(void)!num(at(ge, "galileo_steps"), &galileo);
+	/* Le second avis ne vaut que sur les pas que GPS seul a aussi calculés : sans ses orbites ou ses horloges, GPS ne
+	 * confirme rien. */
+	double gps = NAN;
+	if (!gps_seul && num(at(g, "steps"), &gps))
+		galileo = fmin(galileo, gps);
 	mh_leve_galileo_bilan(galileo, couverts, &m);
 	/* Comptés par le calcul lui-même : il a écarté ceux que la table n'a pas, s'il en reste. */
 	double avec;
