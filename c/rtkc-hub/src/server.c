@@ -49,6 +49,7 @@
 #include "quotas.h"
 #include "routes.h"
 #include "routes_bases.h"
+#include "routes_register.h"
 #include "db.h"
 #include "json.h"
 #include "ws.h"
@@ -1544,6 +1545,7 @@ static atomic_flag attente_occupee = ATOMIC_FLAG_INIT;
 static void verifier_attente(mh_app *app, void *arg)
 {
 	mh_attente_suivre(app, arg);
+	mh_inscriptions_suivre(app);
 	atomic_flag_clear(&attente_occupee);
 }
 

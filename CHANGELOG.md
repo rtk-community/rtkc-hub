@@ -2,6 +2,11 @@
 
 ## À venir
 
+- Comptes. Quand le mot de passe est redemandé dans une session ouverte, les essais sont limités dans cette session. La connexion et les autres sessions du compte ne changent pas.
+
+- **Inscription sans compte.** Elle est fermée d’origine et s’ouvre par un réglage de l’administrateur. Ouverte, elle a ses propres places par réseau, et une demande dont aucun flux n’est venu est effacée après un délai. Les bases et les Stations existantes ne changent pas.
+
+- Pages publiques. Les pages État du service, Couverture (et son GeoJSON), Récepteurs compatibles et Bilan, une fois publiées par l’administrateur, sont désormais servies par le frontal public.
 - Composants. Mise à jour de tracing-subscriber, base64 et Tokio dans l’espace principal, ainsi que d’anyhow, rand, thiserror et bytes dans le rover. Le format des identifiants de requête et les bornes du délai de reconnexion du rover restent inchangés.
 - Surveillance. Le Hub signale une liaison instable avec les mesures observées. Les connexions répétées ne permettent pas à elles seules de désigner Internet comme cause.
 - Installation. Les bibliothèques des cartes et des graphiques sont téléchargées pendant la construction, à la version prévue et vérifiées ; la machine qui construit le hub doit joindre registry.npmjs.org. Si elle n’y arrive pas, la mise à jour s’arrête et le hub en service reste en place.

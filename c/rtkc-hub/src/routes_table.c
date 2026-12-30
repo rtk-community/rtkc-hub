@@ -138,6 +138,8 @@ void mh_h_c_seul_etat_accord_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_etat_page(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_etat_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_etat_reglage_regler(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_inscription_reglage_lire(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_inscription_reglage_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_fond_carte(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_fond_carte_reglage_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_fond_carte_reglage_regler(mh_ctx *c) __attribute__((weak));
@@ -1038,6 +1040,9 @@ const mh_route mh_routes[] = {
 	{"PUT", "/api/v1/public-status/settings", mh_h_c_seul_etat_reglage_regler, 0, "c_seul::etat_reglage_regler"},
 	{"GET", "/api/v1/public-status/consent", mh_h_c_seul_etat_accord_lire, 0, "c_seul::etat_accord_lire"},
 	{"PUT", "/api/v1/public-status/consent", mh_h_c_seul_etat_accord_regler, 0, "c_seul::etat_accord_regler"},
+	/* Inscription sans compte d'une base : fermée d'origine (src/routes_register.c). */
+	{"GET", "/api/v1/register/settings", mh_h_c_seul_inscription_reglage_lire, 0, "c_seul::inscription_reglage_lire"},
+	{"PUT", "/api/v1/register/settings", mh_h_c_seul_inscription_reglage_regler, 0, "c_seul::inscription_reglage_regler"},
 	/* src/routes_rovers_comptes.c : comptes des rovers gérés par le hub (rover.auth du caster). */
 	/* Pages publiques Vigie, éteintes par défaut (src/routes_publiques.c), manuel /manuel (src/routes_help.c),
 	 * application web des rovers (src/routes_rover_vigie.c), réglages des pages publiques. */

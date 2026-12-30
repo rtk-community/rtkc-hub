@@ -523,7 +523,7 @@ static int changer_mon_courriel(mh_ctx *c, mh_db *db, const mh_user *u, const ch
 		mh_api_error(c, MH_E_FORBIDDEN, nullptr, nullptr, 0);
 		return -1;
 	}
-	if (!sql_text_ok(c, mdp->s, mdp->len) || mh_check_password(c, db, u->id, mdp->s, mdp->len) != 0)
+	if (!sql_text_ok(c, mdp->s, mdp->len) || mh_check_password(c, db, u, mdp->s, mdp->len) != 0)
 		return -1;
 	if (mh_db_begin(db) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "BEGIN", 0);

@@ -38,6 +38,7 @@ typedef struct {
 	size_t name_len;
 	mh_role role;
 	bool agent;
+	char sid[49]; /* session du jeton présenté ; vide : jeton sans session */
 } mh_user;
 
 /* Adresse brute de la connexion : boucle locale ou tunnel WireGuard (WG_SUBNET, 10.88.0 par défaut). */
@@ -133,7 +134,7 @@ NODISCARD int mh_step_up(mh_ctx *c, mh_db *db, const mh_user *u);
 /* mfa::enabled : 1, 0, ou -1 (erreur écrite). */
 NODISCARD int mh_mfa_enabled(mh_ctx *c, mh_db *db, int64_t id);
 /* api::mfa::check_password : 0, ou -1 (erreur écrite). */
-NODISCARD int mh_check_password(mh_ctx *c, mh_db *db, int64_t id, const char *pw, size_t pwl);
+NODISCARD int mh_check_password(mh_ctx *c, mh_db *db, const mh_user *u, const char *pw, size_t pwl);
 NODISCARD int mh_require_human(mh_ctx *c, const mh_user *u);
 /* Étape d'une transaction : 0, ou -1 (ROLLBACK et erreur écrite) ; prend `r`. */
 NODISCARD int mh_tx_step(mh_ctx *c, mh_db *db, PGresult *r);

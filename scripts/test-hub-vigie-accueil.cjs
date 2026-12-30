@@ -132,6 +132,8 @@ const BASES = [
     const r = await api(p, 'POST', '/api/v1/bases', { mountpoint: mp, identifier: 'Lieu ' + mp, country: pays, lat, lon, origin: 'local', state: 'active' });
     ok(r.s === 200 || r.s === 201, `base ${mp} créée (${r.s})`);
   }
+  const ouvre = await api(p, 'PUT', '/api/v1/register/settings', { enabled: true });
+  ok(ouvre.s === 200, `inscription sans compte ouverte par l'administrateur (${ouvre.s})`);
   const ins = await api(p, 'POST', '/api/v1/register', { mountpoint: 'ESS6', identifier: 'Lieu ESS6', lat: 47.2, lon: -1.55, country: 'FRA' });
   ok(ins.s === 200 && ins.j && ins.j.state === 'validation', 'inscription publique : base en validation');
   caster(BASES.filter((b) => b[4]).map((b) => b[0]));

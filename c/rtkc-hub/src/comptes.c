@@ -797,6 +797,7 @@ int mh_auth_user(mh_ctx *c, mh_db *db, mh_user *u)
 		}
 	}
 	u->id = cl.sub;
+	snprintf(u->sid, sizeof u->sid, "%s", cl.sid);
 	u->name = cl.name;
 	u->name_len = cl.name_len;
 	cl.name = nullptr;

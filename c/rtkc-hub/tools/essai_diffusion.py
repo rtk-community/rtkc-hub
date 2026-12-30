@@ -56,6 +56,7 @@ def essais(args, st, racine):
                               'lat': 48.58, 'lon': 7.75, 'state': 'active'})
         verifier('base de fin de liste créée', statut in (200, 201))
         cle = base['source_credentials']['password']
+        psql(st['pg_port'], """INSERT INTO settings (key,value) VALUES ('bases:inscription_libre','{"enabled": true}')""")
         statut, obs = appel(port, 'POST', '/api/v1/register', None, {'mountpoint': 'OBS', 'lat': 48.58, 'lon': 7.75})
         verifier('observation créée', statut == 200)
         nouvelle = obs['ntrip']['password']
