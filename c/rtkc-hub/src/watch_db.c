@@ -730,7 +730,7 @@ int mh_watch_run_once(mh_db *db, double silent_after_s, const mh_common_mode *co
 		double conf = 0;
 		mh_buf sum;
 		mh_buf_init(&sum, 0);
-		mh_verdict d = mh_diagnose_c(&e, &c, silent_after_s, incertain, &conf, &sum);
+		mh_verdict d = mh_diagnose_publie(&e, &c, silent_after_s, incertain, &conf, &sum);
 		mh_buf_putc(&sum, 0);
 		if (mh_buf_failed(&sum)) {
 			mh_buf_free(&sum);

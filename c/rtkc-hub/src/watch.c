@@ -77,14 +77,15 @@ static const char *source_short(const char *s)
 	return "PPP";
 }
 
-mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, double *conf,
-		       mh_buf *b)
+static mh_verdict diagnostiquer(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, double *conf,
+		       mh_buf *b, bool publie)
 {
 	double dh = unwrap0(e->ppp_dh_med), du = unwrap0(e->ppp_du_med), off = unwrap0(e->ppp_off_ratio);
 	/* 1. Station muette */
 	if (e->silent_s.some && e->silent_s.v > fmax(silent_after_s, 600.0)) {
 		const char *cause = e->reconnects_1h >= 3
-					    ? "accès internet instable (reconnexions répétées avant le silence)"
+					    ? (publie ? "connexions répétées avant le silence, cause à vérifier"
+						       : "accès internet instable (reconnexions répétées avant le silence)")
 					    : "micro-ordinateur, alimentation ou accès internet";
 		*conf = 0.8;
 		mh_buf_puts(b, "station hors ligne depuis ");
@@ -118,7 +119,7 @@ mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double si
 		mh_buf_puts(b, " m de la référence : antenne déplacée ou nouvelle coordonnée");
 		return MH_V_MOVED;
 	}
-	/* 3. Réseau internet */
+	/* 3. Liaison de la base */
 	double crc = unwrap0(e->crc_ratio);
 	bool lat_bad = false;
 	if (e->latency_ms.some && e->latency_ms_24h.some) {
@@ -128,9 +129,12 @@ mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double si
 		lat_bad = e->latency_ms.v > 2000.0;
 	}
 	if ((e->reconnects_1h >= 4 || lat_bad) && crc < 0.005) {
-		mh_buf_puts(b, "accès internet dégradé : ");
+		/* Le compteur inclut la première connexion et les redémarrages des deux côtés.
+		 * La latence ne localise pas davantage le problème. */
+		mh_buf_puts(b, publie ? "liaison instable, cause à vérifier — " : "accès internet dégradé : ");
 		if (e->reconnects_1h >= 4)
-			mh_buf_putf(b, "%" PRId64 " reconnexions en une heure", e->reconnects_1h);
+			mh_buf_putf(b, "%" PRId64 " %s en une heure", e->reconnects_1h,
+				    publie ? "connexions" : "reconnexions");
 		if (lat_bad) {
 			if (e->reconnects_1h >= 4)
 				mh_buf_puts(b, ", ");
@@ -189,6 +193,12 @@ mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double si
 	return MH_V_OK;
 }
 
+mh_verdict mh_diagnose(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, double *conf,
+		       mh_buf *b)
+{
+	return diagnostiquer(e, c, silent_after_s, conf, b, false);
+}
+
 /* ---- « Ne peut pas juger », PROPRE AU HUB C (voir watch.h) ---- */
 
 mh_watch_incertitude mh_watch_incertitude_de(const mh_evidence *e, const mh_watch_config *c)
@@ -210,10 +220,10 @@ mh_watch_incertitude mh_watch_incertitude_de(const mh_evidence *e, const mh_watc
 	return MH_WI_JUGE;
 }
 
-mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
-			 double *conf, mh_buf *b)
+static mh_verdict avec_incertitude(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
+			 double *conf, mh_buf *b, bool publie)
 {
-	mh_verdict v = mh_diagnose(e, c, silent_after_s, conf, b);
+	mh_verdict v = diagnostiquer(e, c, silent_after_s, conf, b, publie);
 	if (!incertain || v != MH_V_OK)
 		return v;
 	mh_watch_incertitude w = mh_watch_incertitude_de(e, c);
@@ -272,6 +282,18 @@ mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double 
 		break;
 	}
 	return MH_V_UNCERTAIN;
+}
+
+mh_verdict mh_diagnose_c(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
+			 double *conf, mh_buf *b)
+{
+	return avec_incertitude(e, c, silent_after_s, incertain, conf, b, false);
+}
+
+mh_verdict mh_diagnose_publie(const mh_evidence *e, const mh_watch_config *c, double silent_after_s, bool incertain,
+			 double *conf, mh_buf *b)
+{
+	return avec_incertitude(e, c, silent_after_s, incertain, conf, b, true);
 }
 
 bool mh_watch_alerte_gardee(mh_verdict verdict, mh_verdict alerte)
