@@ -253,7 +253,8 @@ def partie_journal(h, q, admin, lecteur, proprio):
             " \"etalonnage_l2\": true, \"changement\": false, \"reglage_differe\": false, \"jour\": \"2026-348\", \"jour_orbites\": \"2026-348\","
             " \"jour_horloges\": \"2026-348\", \"jour_biais\": \"2026-348\", \"duree_h\": 24, \"trou_h\": 0, \"part_5gps\": 1, \"part_4gal\": 0,"
             " \"ecart_plan_m\": 0, \"ecart_haut_m\": 0, \"moyenne_retenue\": false, \"moities_plan_m\": 0.001, \"moities_haut_m\": 0.002,"
-            " \"sigma_plan_m\": 0.001, \"sigma_haut_m\": 0.003, \"voisine\": \"sans_objet\", \"autonome_plan_m\": \"sans_objet\"},"
+            " \"sigma_plan_m\": 0.001, \"sigma_haut_m\": 0.003, \"voisine\": \"sans_objet\", \"autonome_plan_m\": \"sans_objet\","
+            " \"part_calculee\": 1, \"duree_calcul_h\": 24, \"trou_calcul_h\": 0, \"part_4gal_calcul\": 0, \"satellites_ecartes\": 0, \"fin_plan_m\": 0.001, \"fin_haut_m\": 0.002},"
             " \"fixed\": 1589, \"solutions\": 2881, \"etrf2000\": {\"arp\": [4202000.5, 181000.25, 4778000.75]},"
             " \"itrf2020\": {\"arp\": [4202000.5, 181000.25, 4778000.75]}}') RETURNING id")
     n = nb()
