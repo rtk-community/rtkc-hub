@@ -616,13 +616,13 @@ def ntrip_stream(host, port, mountpoint, user=None, password=None, gga=None, gga
         dechunk = _Dechunk() if chunked else None
         tramage = _Tramage()
 
-        derniere_gga = 0.0
+        derniere_gga = None
         derniere_donnee = time.monotonic()
         sock.settimeout(1.0)
         pending = reste
         while True:
             maintenant = time.monotonic()
-            if gga is not None and maintenant - derniere_gga >= gga_every_s:
+            if gga is not None and (derniere_gga is None or maintenant - derniere_gga >= gga_every_s):
                 phrase = gga() if callable(gga) else gga
                 if phrase:
                     _envoyer_ntrip(sock, phrase.strip().encode("ascii") + b"\r\n")
@@ -644,10 +644,10 @@ def ntrip_stream(host, port, mountpoint, user=None, password=None, gga=None, gga
             derniere_donnee = time.monotonic()
             if dechunk:
                 data = dechunk.push(data)
-                if dechunk.fini and not data:
-                    raise RtkcError("flux chunked terminé", 0, "caster_closed", True)
             for trame in tramage.push(data):
                 yield trame
+            if dechunk and dechunk.fini:
+                raise RtkcError("flux chunked terminé", 0, "caster_closed", True)
     finally:
         try:
             sock.close()

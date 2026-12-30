@@ -291,6 +291,34 @@ class TestRepriseNtrip(unittest.TestCase):
                 avant.close.assert_called_once_with()
                 apres.close.assert_called_once_with()
 
+    def test_gga_immediate_des_le_demarrage(self):
+        sock = Mock()
+        sock.recv.return_value = b"HTTP/1.1 200 OK\r\n\r\n" + trame(1077)
+        gga = mr.gga_sentence(45.12, 3.45, 420.0)
+        with patch.object(mr.socket, "create_connection", return_value=sock), \
+             patch.object(mr.time, "monotonic", return_value=0.25):
+            flux = mr.ntrip_stream("caster.example", 2101, "NEAR", gga=gga)
+            try:
+                self.assertEqual(next(flux), trame(1077))
+                sock.sendall.assert_called_with(gga.strip().encode("ascii") + b"\r\n")
+            finally:
+                flux.close()
+
+    def test_dernier_morceau_avec_trame(self):
+        sock = Mock()
+        data = trame(1077)
+        entetes = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        sock.recv.side_effect = [entetes + b"%x\r\n" % len(data) + data + b"\r\n0\r\n\r\n",
+                                 AssertionError("lecture après la fin du flux")]
+        with patch.object(mr.socket, "create_connection", return_value=sock):
+            flux = mr.ntrip_stream("caster.example", 2101, "NEAR")
+            self.assertEqual(next(flux), data)
+            with self.assertRaises(mr.RtkcError) as erreur:
+                next(flux)
+            self.assertEqual(erreur.exception.code, "caster_closed")
+            self.assertTrue(erreur.exception.retryable)
+        sock.close.assert_called_once_with()
+
     def test_erreur_du_rappel_gga_reste_visible(self):
         sock = Mock()
         sock.recv.return_value = b"HTTP/1.1 200 OK\r\n\r\n"
