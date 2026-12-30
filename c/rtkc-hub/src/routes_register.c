@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "appairage_places.h"
 #include "castercfg.h"
 #include "attente.h"
 #include "noms_montages.h"
@@ -15,6 +16,7 @@
 #include "outils_routes.h"
 #include "quotas.h"
 #include "routes_bases.h"
+#include "routes_register.h"
 #include "sql_rust.h"
 #include "text.h"
 
@@ -55,6 +57,162 @@ bool mh_bases_texte_court(const mh_field *f, size_t max)
 	return count <= max;
 }
 
+/* ---------------------------------------------------------------- inscription sans compte : réglage */
+
+/* Fermée d'origine ; une base inscrite dont aucun flux n'est venu est effacée après ce délai. */
+#define CLE_INSCRIPTION "bases:inscription_libre"
+#define DELAI_JOURS 7
+#define DELAI_JOURS_MAX 90
+/* Places des demandes en validation, propres à l'inscription (les Stations ont les leurs). */
+#define PLACES_TOUT 10
+#define PLACES_ADRESSE 3
+
+#define SQL_REGLAGE                                                                                          \
+	"SELECT value->'enabled' = 'true'::jsonb,"                                                           \
+	" coalesce(CASE WHEN value->>'delai_jours' ~ '^[1-9][0-9]?$' THEN (value->>'delai_jours')::int END,0)" \
+	" FROM settings WHERE key = '" CLE_INSCRIPTION "'"
+
+/* Faux : base illisible. Réglage absent ou illisible : fermée. */
+static bool reglage(mh_db *db, bool *ouverte, int *jours)
+{
+	PGresult *r = mh_q(db, SQL_REGLAGE, 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
+	*ouverte = ok && PQntuples(r) == 1 && !PQgetisnull(r, 0, 0) && mh_db_bool(r, 0, 0);
+	int64_t j = ok && PQntuples(r) == 1 ? mh_db_i64(r, 0, 1) : 0;
+	*jours = j >= 1 && j <= DELAI_JOURS_MAX ? (int)j : DELAI_JOURS;
+	PQclear(r);
+	return ok;
+}
+
+static void repondre_reglage(mh_ctx *c, mh_db *db)
+{
+	bool ouverte = false;
+	int jours = 0;
+	if (!reglage(db, &ouverte, &jours)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		return;
+	}
+	mh_resp_json(c, 200, json_pack("{s:b, s:b, s:i, s:i, s:i}", "enabled", (int)ouverte, "default_enabled", 0,
+				       "delai_jours", jours, "places", PLACES_TOUT, "places_par_adresse", PLACES_ADRESSE));
+}
+
+/* GET /api/v1/register/settings (équipe) */
+void mh_h_c_seul_inscription_reglage_lire(mh_ctx *c)
+{
+	mh_user u;
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	if (mh_auth_user(c, db, &u) == 0) {
+		if (mh_staff(c, &u))
+			repondre_reglage(c, db);
+		mh_user_free(&u);
+	}
+	mh_db_release(c->app->db, db);
+}
+
+/* PUT /api/v1/register/settings (administrateur) : {enabled, delai_jours?}. */
+void mh_h_c_seul_inscription_reglage_regler(mh_ctx *c)
+{
+	mh_user u;
+	mh_db *db = mh_db_or_500(c);
+	if (!db)
+		return;
+	if (mh_auth_user(c, db, &u) != 0) {
+		mh_db_release(c->app->db, db);
+		return;
+	}
+	enum { EN, DJ, NF };
+	mh_field f[NF] = {[EN] = {.name = "enabled", .type = MH_T_BOOL},
+			  [DJ] = {.name = "delai_jours", .type = MH_T_OPT_I64}};
+	if (!mh_require(c, &u, MH_ROLE_ADMIN) || mh_body_deny(c, "RegisterSettings", f, NF) != 0)
+		goto out;
+	bool avant = false;
+	int jours = 0;
+	if (!reglage(db, &avant, &jours)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fin;
+	}
+	if (f[DJ].present) {
+		if (f[DJ].i < 1 || f[DJ].i > DELAI_JOURS_MAX) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "délai : de 1 à 90 jours", 0);
+			goto fin;
+		}
+		jours = (int)f[DJ].i;
+	}
+	char id[32], js[32], details[96];
+	mh_i64s(u.id, id);
+	mh_i64s(jours, js);
+	snprintf(details, sizeof details, "{\"enabled\": %s, \"delai_jours\": %d}", f[EN].b ? "true" : "false", jours);
+	const char *v[2] = {CLE_INSCRIPTION, details};
+	static const unsigned t[2] = {MH_OID_TEXT, MH_OID_JSONB};
+	const char *vj[5] = {id, f[EN].b ? "register_open" : "register_closed", CLE_INSCRIPTION, "", details};
+	static const unsigned tj[5] = {MH_OID_INT8, MH_OID_TEXT, MH_OID_TEXT, MH_OID_TEXT, MH_OID_JSONB};
+	if (mh_db_begin(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fin;
+	}
+	if (mh_tx_step(c, db,
+		       mh_qt(db,
+			     "INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, now())"
+			     " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+			     2, v, nullptr, t)) != 0 ||
+	    mh_tx_step(c, db, mh_qt(db, SQL_MODERATION_LOG, 5, vj, nullptr, tj)) != 0)
+		goto fin;
+	if (mh_db_commit(db) != 0) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, nullptr, 0);
+		goto fin;
+	}
+	repondre_reglage(c, db);
+fin:
+	mh_fields_free(f, NF);
+out:
+	mh_user_free(&u);
+	mh_db_release(c->app->db, db);
+}
+
+/* Une base inscrite qui n'est plus en première observation perd sa marque (et son adresse) ; celle dont aucun flux
+ * n'est venu dans le délai est effacée, avec son alerte. Une base invitée ou publiée reste. */
+#define SQL_MARQUES_FINIES                                                                  \
+	"DELETE FROM base_inscription i WHERE NOT EXISTS"                                     \
+	" (SELECT 1 FROM bases_en_attente a WHERE a.mountpoint = i.mountpoint)"
+#define SQL_SANS_FLUX                                                                                          \
+	"DELETE FROM bases b USING base_inscription i WHERE b.mountpoint = i.mountpoint"                      \
+	" AND b.state = 'validation' AND b.last_seen_at IS NULL"                                              \
+	" AND EXISTS (SELECT 1 FROM bases_en_attente e WHERE e.mountpoint = b.mountpoint)"                    \
+	" AND i.since < now() - make_interval(days => coalesce((SELECT CASE WHEN value->>'delai_jours'"       \
+	" ~ '^[1-9][0-9]?$' THEN (value->>'delai_jours')::int END FROM settings"                              \
+	" WHERE key = '" CLE_INSCRIPTION "'), 7))"                                                            \
+	" AND NOT EXISTS (SELECT 1 FROM base_attente a WHERE a.mountpoint = b.mountpoint AND a.recu_1005 IS NOT NULL)" \
+	" AND NOT EXISTS (SELECT 1 FROM station_invitations s WHERE s.mountpoint = b.mountpoint)"             \
+	" AND NOT EXISTS (SELECT 1 FROM public_caster_mountpoints p WHERE p.mountpoint = b.mountpoint)"       \
+	" RETURNING b.mountpoint"
+
+void mh_inscriptions_suivre(mh_app *app)
+{
+	mh_db *db = mh_db_acquire(app->db, 1000);
+	if (!db)
+		return;
+	PGresult *r = mh_q(db, SQL_MARQUES_FINIES, 0, nullptr, nullptr);
+	bool ok = mh_db_ok(r);
+	PQclear(r);
+	if (ok) {
+		r = mh_q(db, SQL_SANS_FLUX, 0, nullptr, nullptr);
+		int n = mh_db_ok(r) ? PQntuples(r) : 0;
+		for (int i = 0; i < n; i++) {
+			char cle[160];
+			snprintf(cle, sizeof cle, "base:register:%s", PQgetvalue(r, i, 0));
+			mh_alert_resolve(db, cle);
+			mh_info("inscription sans flux effacée : %s", PQgetvalue(r, i, 0));
+		}
+		PQclear(r);
+		char err[256];
+		if (n > 0 && mh_caster_sync(db, &app->cfg, err, sizeof err) < 0)
+			mh_warn("inscriptions effacées : rechargement du caster en attente");
+	}
+	mh_db_release(app->db, db);
+}
+
 enum { F_MP, F_ID, F_LAT, F_LON, F_COUNTRY, F_CONTACT, F_RECEIVER, F_ANTENNA, F_N };
 
 static json_t *opt_str(const mh_field *f)
@@ -92,6 +250,16 @@ void mh_h_bases_register(mh_ctx *c)
 	}
 	if (!(db = mh_db_or_500(c)))
 		goto out;
+	bool ouverte = false;
+	int jours = 0;
+	if (!reglage(db, &ouverte, &jours)) {
+		mh_api_error(c, MH_E_INTERNAL, nullptr, "inscription impossible", 0);
+		goto out;
+	}
+	if (!ouverte) {
+		mh_api_error(c, MH_E_FORBIDDEN, nullptr, "inscription sans compte fermée sur ce hub", 0);
+		goto out;
+	}
 	PGresult *r = mh_q(db, SQL_REGISTER_PENDING, 0, nullptr, nullptr);
 	if (!mh_db_ok(r) || PQntuples(r) != 1) {
 		mh_db_error(c, r);
@@ -142,9 +310,28 @@ void mh_h_bases_register(mh_ctx *c)
 		goto out;
 	}
 	tx = true;
-	int place = mh_attente_place(db);
+	/* Plafond commun des observations (verrou partagé avec l'appairage), puis les places propres à
+	 * l'inscription : les Stations, elles, ne comptent jamais les demandes sans compte. */
+	char ip[64];
+	mh_client_ip_text(c, ip);
+	int place = mh_attente_compter(db, true);
 	if (place != 1) {
 		mh_api_error(c, place ? MH_E_INTERNAL : MH_E_TOO_MANY, nullptr, "inscription en attente", place ? 0 : 600);
+		goto out;
+	}
+	r = mh_q(db,
+		 "SELECT i.peer_ip, count(*) FROM base_inscription i JOIN bases_en_attente a USING (mountpoint)"
+		 " GROUP BY i.peer_ip",
+		 0, nullptr, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		goto out;
+	}
+	mh_places occupees = mh_places_compter(r, ip);
+	PQclear(r);
+	if (mh_place_libre(occupees, PLACES_TOUT, PLACES_ADRESSE, false) != MH_PLACE_LIBRE) {
+		mh_api_error(c, MH_E_TOO_MANY, nullptr, "trop d'inscriptions en attente, réessayer plus tard", 600);
 		goto out;
 	}
 	/* Une demande a pu aboutir pendant le calcul du jeton. Le verrou est
@@ -166,6 +353,12 @@ void mh_h_bases_register(mh_ctx *c)
 	r = mh_q(db, MH_ATTENTE_AJOUT, 2, attente, nullptr);
 	bool ok = mh_db_ok(r);
 	PQclear(r);
+	if (ok) {
+		const char *marque[] = {mp, ip};
+		r = mh_q(db, "INSERT INTO base_inscription (mountpoint, peer_ip) VALUES ($1, $2)", 2, marque, nullptr);
+		ok = mh_db_ok(r);
+		PQclear(r);
+	}
 	if (!ok || mh_db_commit(db)) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "inscription impossible", 0);
 		goto out;

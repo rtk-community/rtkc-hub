@@ -287,8 +287,10 @@ class EcartsC(unittest.TestCase):
         # Éteintes par défaut : « deplacee » allumée (comportement du Rust) et « muette » éteinte
         # explicitement, et rien d'autre ; les lignes posées sont déclarées dans « tables »,
         # étroitement : une autre règle, ou une règle réglée par un compte, resterait un écart.
+        # L'inscription sans compte, fermée d'origine dans le C, est ouverte pour la comparaison.
         self.assertEqual(banc.ecart_c_sql_avant(self.rg, 'c'),
-                         ["INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
+                         ["INSERT INTO settings (key, value, updated_at) VALUES ('bases:inscription_libre', '{\"enabled\": true}', now())",
+                          "INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",
                           "INSERT INTO base_rules (code, enabled) VALUES ('muette', false)",
                           "INSERT INTO settings (key, value) VALUES ('ppp:adoption_min_n', '{\"min_n\": 1}')",
                           "INSERT INTO settings (key, value) VALUES ('bases:table_sources', '{\"relayees\": true, \"fermer_alertes\": false}')",

@@ -31,3 +31,8 @@ ALL_C += tests/test_acces_stations.c
 check: check-liaison
 check-liaison: $(B)/mh-backoffice-san $(B)/faux-caster $(B)/mh-hubctl-san $(B)/mh-poller-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_liaison.py $<
+
+.PHONY: check-inscription
+check: check-inscription
+check-inscription: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_inscription.py $<

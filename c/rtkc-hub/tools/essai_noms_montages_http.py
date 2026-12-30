@@ -28,6 +28,7 @@ def parcours(sql, appel, racine):
     def inscrire(nom, code):
         appel('POST', 'register', code, {'mountpoint': nom, 'lat': 45.5, 'lon': -0.25}, jeton=None)
 
+    sql("""INSERT INTO settings (key,value) VALUES ('bases:inscription_libre','{"enabled": true}')""")
     inscrire('admin', 409)
     verifier(sql("SELECT count(*) FROM bases WHERE mountpoint='admin'") == '0', 'aucune base ajoutée')
     sql("""INSERT INTO bases(mountpoint,origin,state,source_user,source_password) VALUES

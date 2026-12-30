@@ -2,6 +2,8 @@
 
 ## À venir
 
+- **Inscription sans compte.** Elle est fermée d’origine et s’ouvre par un réglage de l’administrateur. Ouverte, elle a ses propres places par réseau, et une demande dont aucun flux n’est venu est effacée après un délai. Les bases et les Stations existantes ne changent pas.
+
 - Pages publiques. Les pages État du service, Couverture (et son GeoJSON), Récepteurs compatibles et Bilan, une fois publiées par l’administrateur, sont désormais servies par le frontal public.
 
 - Installation. Sur Ubuntu 24.04, le Hub utilise le dépôt Docker d’Ubuntu et installe Compose v2 même quand il se replie sur les paquets de la distribution.
