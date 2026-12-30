@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
-# Installation du moteur du VBS (deploy/vbsd/installer.sh), avec un faux docker :
+# Installation du moteur du VBS (tiers/vbsd/installer.sh), avec un faux docker :
 #   1. choix : HUB_VBS vide, on, off, illisible, donné à la commande ;
 #   2. machines où il n'est pas installé d'office ; installation d'avant HUB_VBS : elle garde le moteur ;
 #   3. image reconstruite seulement si la recette ou le lanceur change ; construction en panne ;
@@ -11,14 +11,14 @@
 # Rien n'est téléchargé. install.ps1 (Windows) n'est que lu.
 # shellcheck disable=SC2016,SC2034
 set -uo pipefail
-racine=$(cd "$(dirname "$0")/../.." && pwd)
+racine=$(cd "$(dirname "$0")/../../.." && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 n=0 echecs=0
 verifier() { n=$((n + 1)); if eval "$1"; then echo "ok    $2"; else echecs=$((echecs + 1)); echo "ÉCHEC $2"; fi; }
 
-mkdir -p "$t/bin" "$t/hub/deploy/vbsd"
-cp "$racine"/deploy/vbsd/{Dockerfile,entrypoint.sh,journal.sh,supervision.sh,installer.sh} "$t/hub/deploy/vbsd/"
+mkdir -p "$t/bin" "$t/hub/deploy" "$t/hub/tiers/vbsd"
+cp "$racine"/tiers/vbsd/{Dockerfile,lanceur.sh,journal.sh,supervision.sh,installer.sh} "$t/hub/tiers/vbsd/"
 mkdir -p "$t/hub/c/rtkc-hub/src"; cp "$racine/deploy/reserve-disque.sh" "$t/hub/deploy/"; cp "$racine/c/rtkc-hub/src/disque_reserve.h" "$t/hub/c/rtkc-hub/src/"
 cat > "$t/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -52,7 +52,7 @@ neuf() { # .env : machine ordinaire, rien d'installé
 }
 jouer() {
   : > "$t/appels"
-  (cd "$t/hub" && setsid -w bash -c 'set -euo pipefail; . deploy/vbsd/installer.sh; vbs_installer timeout --foreground') > "$t/sortie" 2>&1
+  (cd "$t/hub" && setsid -w bash -c 'set -euo pipefail; . tiers/vbsd/installer.sh; vbs_installer timeout --foreground') > "$t/sortie" 2>&1
   code=$?
 }
 construit() { grep -q "build -q vbsd" "$t/appels"; }
@@ -74,7 +74,7 @@ neuf 'HUB_VBS='; jouer; sed -i 's/^HUB_VBS=.*/HUB_VBS=off/' "$t/hub/.env"; jouer
 verifier 'grep -q "run --rm --no-deps -T --entrypoint sh vbsd -c rm -f /var/lib/vbs/bin/moteur-etat.json" "$t/appels" && grep -q -- "--entrypoint rm vbsd-programme -f /programme/vbsd" "$t/appels"' "1. refusé après coup : le programme est retiré du volume, le hub le dira non installé"
 neuf 'HUB_VBS=peut-être'; jouer
 verifier '[ "$code" = 0 ] && ! construit && ! lance && ! retire && dit "pas compris"' "1. valeur illisible : rien n'est touché, et c'est dit"
-choisir() { printf '%s' "$1" > "$t/hub/.env"; (cd "$t/hub" && HUB_VBS=$2 bash -c 'set -euo pipefail; . deploy/vbsd/installer.sh; vbs_choisir') > "$t/sortie" 2>&1; code=$?; }
+choisir() { printf '%s' "$1" > "$t/hub/.env"; (cd "$t/hub" && HUB_VBS=$2 bash -c 'set -euo pipefail; . tiers/vbsd/installer.sh; vbs_choisir') > "$t/sortie" 2>&1; code=$?; }
 choisir $'A=1\nHUB_VBS=\nB=2\n' OFF
 verifier '[ "$code" = 0 ] && [ "$(cat "$t/hub/.env")" = $'"'A=1\nHUB_VBS=off\nB=2'"' ]' "1. donné à la commande : noté dans .env, le reste inchangé"
 choisir 'A=1' on
@@ -106,9 +106,9 @@ verifier '! dit "plus d.effet"' "2. ... un autre nom de profil n'est pas pris po
 
 neuf 'HUB_VBS='; jouer; jouer
 verifier '! construit && lance && dit "à jour. Il garde le réglage"' "3. recette inchangée : l'image n'est pas reconstruite, message de mise à jour"
-echo '# modifié' >> "$t/hub/deploy/vbsd/supervision.sh"; jouer
+echo '# modifié' >> "$t/hub/tiers/vbsd/supervision.sh"; jouer
 verifier 'construit && lance' "3. lanceur changé : l'image est reconstruite"
-echo '# encore' >> "$t/hub/deploy/vbsd/Dockerfile"; touch "$t/panne"; jouer
+echo '# encore' >> "$t/hub/tiers/vbsd/Dockerfile"; touch "$t/panne"; jouer
 verifier '[ "$code" = 0 ] && construit && lance && dit "la version en place est gardée" && ! dit "Moteur du VBS à jour" && ! dit "Moteur du VBS installé"' "3. construction en panne : la version en place reste, c'est dit, et rien ne dit le contraire ensuite"
 neuf 'HUB_VBS='; touch "$t/panne"; jouer
 verifier '[ "$code" = 0 ] && ! lance && dit "Le hub marche sans lui"' "3. construction en panne, rien en place : dit, code 0"
@@ -123,7 +123,7 @@ neuf 'HUB_VBS='; touch "$t/ctrl-c"; jouer
 verifier '[ "$code" != 0 ] && ! lance' "4. Ctrl-C pendant la construction : rien n'est lancé (code $code)"
 
 service=$(sed -n '/^  vbsd:$/,/^  [a-z]/p' "$racine/docker-compose.yml")
-verifier 'grep -q "profiles: \[vbs-moteur\]" <<< "$service" && grep -q "dockerfile: deploy/vbsd/Dockerfile" <<< "$service"' "5. docker-compose.yml : profil à part, recette de ce dossier"
+verifier 'grep -q "profiles: \[vbs-moteur\]" <<< "$service" && grep -q "dockerfile: tiers/vbsd/Dockerfile" <<< "$service"' "5. docker-compose.yml : profil à part, recette de ce dossier"
 verifier 'grep -q "<<: \*durci" <<< "$service" && grep -q "mem_limit:" <<< "$service" && ! grep -q "ports:" <<< "$service"' "5. ... conteneur durci, mémoire bornée, aucun port publié"
 pose=$(sed -n '/^  vbsd-programme:$/,/^  [a-z#]/p' "$racine/docker-compose.yml")
 hub=$(sed -n '/^  backoffice:$/,/^  [a-z#]/p' "$racine/docker-compose.yml")
@@ -131,8 +131,11 @@ verifier '! grep -q "vbs-programme" <<< "$service" && grep -q "vbs-programme:/pr
 verifier '[ "$(sed -n "/^    networks:/,/^    [a-z]*_/p" <<< "$service" | grep -E "^      [a-z]" | tr -d " ")" = vbs: ] && [ "$(grep -cx "      vbs:" "$racine/docker-compose.yml")" = 2 ] && sed -n "/^networks:/,/^volumes:/p" "$racine/docker-compose.yml" | sed -n "/^  vbs:/,/^  [a-z#]/p" | grep -q "internal: true"' "5. ... seul avec le caster sur un réseau interne"
 verifier 'grep -q "VBS_SONDE: \${VBS_SONDE:-1}" <<< "$service"' "5. ... VBS_SONDE de .env est transmis"
 verifier '! grep -q "^COMPOSE_PROFILES=.*vbs" "$racine/.env.example" && grep -qx "HUB_VBS=" "$racine/.env.example" && grep -q "HUB_VBS=off" "$racine/.env.example"' "5. .env.example : profil non activé, refus expliqué"
-verifier '[ -z "$(cd "$racine" && git ls-files deploy/vbsd | grep -vE "^deploy/vbsd/(Dockerfile|README\.md|[a-z-]+\.sh)$")" ]' "5. ce dossier ne contient que la recette, les scripts et le mode d'emploi, aucune source du moteur"
-verifier '[ "$(cat "$racine"/deploy/vbsd/Dockerfile | grep -cE "^ARG (VBS|MRTKLIB)_COMMIT=[0-9a-f]{40}$")" = 2 ]' "5. versions épinglées à un commit entier"
+verifier '[ -z "$(cd "$racine" && git ls-files tiers/vbsd | grep -vE "^tiers/vbsd/(Dockerfile|ORIGINE|MANIFESTE\.sha256|(LICENCE|LISEZMOI)\.md|(essais/)?[a-z-]+\.sh)$")" ]' "5. ce dossier ne contient que la recette, les scripts et le mode d'emploi, aucune source du moteur"
+verifier '[ "$(cat "$racine"/tiers/vbsd/Dockerfile | grep -cE "^ARG (VBS|MRTKLIB)_COMMIT=[0-9a-f]{40}$")" = 2 ]' "5. versions épinglées à un commit entier"
+
+# Un update.sh d'avant le rangement, encore en mémoire, lit l'ancien chemin : il y trouve les mêmes fonctions.
+verifier '(cd "$racine" && bash -c ". deploy/vbsd/installer.sh && declare -F vbs_installer vbs_choix vbs_choisir" > /dev/null)' "6. ancien chemin deploy/vbsd/installer.sh : relais vers ce dossier"
 
 ligne() { grep -nF -- "$1" "$racine/deploy/$2" | head -1 | cut -d: -f1; }
 verifier '[ "$(ligne "vbs_installer timeout" install.sh)" -gt "$(ligne "Hub de RTK Community installé" install.sh)" ]' "6. install.sh : le moteur passe après le hub"

@@ -1,0 +1,13 @@
+nom=ginan
+genre=service
+depot=https://github.com/GeoscienceAustralia/ginan.git
+etiquette=v4.1.4
+commit=5033996b279a4b128b70df9ecc6544cf0600248c
+epingle=2026-12-29
+licence=Apache-2.0
+licence_fichier=LICENSE.md
+fichiers=1
+place=non mesurée
+memoire=conteneur borné à 8 Go (GINAN_MEMORY)
+machines=x86_64 (image officielle) et ARM 64 bits (image construite ici, non essayée par un agent)
+nos_fichiers=produits.sh reseau.yaml verifier-config.py

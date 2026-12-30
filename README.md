@@ -50,7 +50,7 @@ essais.
 | **Mode démonstration** : tant qu'il n'y a aucune vraie base ni aucun caster public, Vigie montre une douzaine de bases et une vingtaine de rovers fictifs, marqués comme tels, jamais écrits en base ni envoyés au caster ; il s'éteint de lui-même à la première vraie base, ou dans la page « Données » de Vigie | `backoffice` | allumé par défaut |
 | **PPP des bases** : position calculée comparée à la position déclarée | `ppp` | expérimental ; éteint d'origine, à allumer base par base |
 | **SSR** : combinaison de flux SSR ; SSR régional par Ginan (profil Compose `ginan`) | `ssr`, `ginan` | expérimental, éteint d'origine ; le moteur Ginan lui-même n'est lancé par aucun essai du dépôt (un faux émetteur tient sa place) |
-| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › NEAR et VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; le dossier `deploy/vbsd/` contient sa recette et son lanceur, sans ses sources : il est téléchargé et compilé à l'installation quand la machine le permet, sauf `HUB_VBS=off`. Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
+| **VBS** (station virtuelle) : réglages et suivi dans Vigie (Réseau › NEAR et VBS) ; le calcul est fait par le service externe `vbsd` de Philippe Bourcier, **publié dans son propre dépôt** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)) et non dans celui-ci ; le dossier `tiers/vbsd/` contient sa recette et son lanceur, sans ses sources : il est téléchargé et compilé à l'installation quand la machine le permet, sauf `HUB_VBS=off`. Guide : [`docs/guides/installer-vbs.md`](docs/guides/installer-vbs.md) | `vbsd` | expérimental, éteint par défaut ; le moteur `vbsd` lui-même n'est lancé par aucun essai du dépôt (un faux moteur tient sa place) |
 | **Base la plus proche** (`NEAR`) : un rover qui envoie sa position reçoit le flux d'une base du réseau, choisie par le caster | `caster` | en service, publié d'origine dans la table des sources ; le choix entre plusieurs bases et le changement de base quand le rover se déplace ne sont essayés qu'à la demande |
 
 Les fonctions nouvelles arrivent éteintes par défaut, à trois exceptions près : le mode
@@ -219,7 +219,7 @@ clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off ./deploy/install.sh
 | API des Stations | [`docs/contrat-api/`](docs/contrat-api/) |
 | API des rovers et des développeurs | [`docs/api.md`](docs/api.md), [`docs/api-developpeurs/`](docs/api-developpeurs/) |
 | Moteur GNSS (décrit pour la version Rust de référence) | [`docs/moteur.md`](docs/moteur.md) |
-| Ginan (SSR régional) | [`deploy/ginan/README.md`](deploy/ginan/README.md) |
+| Ginan (SSR régional) | [`tiers/ginan/LISEZMOI.md`](tiers/ginan/LISEZMOI.md) |
 | Notes de version | [`docs/notes-de-version/1.0.0-rc.1.md`](docs/notes-de-version/1.0.0-rc.1.md) ; journal complet : [`CHANGELOG.md`](CHANGELOG.md) |
 | Publier une version, vérifier une version téléchargée | [`docs/publication.md`](docs/publication.md) |
 

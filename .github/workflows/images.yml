@@ -64,14 +64,14 @@ jobs:
           push: false
           cache-from: type=gha,scope=hub-c
           cache-to: type=gha,mode=max,scope=hub-c
-      # Moteur du VBS (profil « vbs-moteur ») : deploy/vbsd/installer.sh construit cette image sur la
+      # Moteur du VBS (profil « vbs-moteur ») : tiers/vbsd/installer.sh construit cette image sur la
       # machine, à part du hub ; un échec de la recette laisse le hub marcher sans lui.
       - name: Moteur du VBS vbsd (arm64)
         if: steps.neuf.outputs.construire == 'oui'
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: deploy/vbsd/Dockerfile
+          file: tiers/vbsd/Dockerfile
           platforms: linux/arm64
           push: false
           cache-from: type=gha,scope=vbsd

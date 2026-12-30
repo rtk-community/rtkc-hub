@@ -10,8 +10,8 @@ fichiers : la version, les empreintes, la recette, la licence. On s'appuie sur c
 |---|---|---|---|
 | RTKLIB-EX | essais : oracle des positions et des conversions | [`rtklib-ex/`](rtklib-ex/LISEZMOI.md) | BSD-2-Clause |
 | MRTKLIB | essais ; bibliothèque liée dans `vbsd` | [`mrtklib/`](mrtklib/LISEZMOI.md) | BSD-2-Clause |
-| vbsd (millipede-vbs-service) | moteur du VBS, facultatif | `deploy/vbsd/` (recette, lanceur, installation) pour l'instant ; ira dans `tiers/vbsd/` | BSD-3-Clause ([`THIRD_PARTY.md`](../THIRD_PARTY.md)) |
-| Ginan, et son pilote MongoDB | corrections SSR, facultatif | `deploy/ginan/` pour l'instant ; ira dans `tiers/ginan/` | Apache-2.0 ([`THIRD_PARTY.md`](../THIRD_PARTY.md)) |
+| vbsd (millipede-vbs-service) | moteur du VBS, facultatif | [`vbsd/`](vbsd/LISEZMOI.md) | BSD-3-Clause ([`THIRD_PARTY.md`](../THIRD_PARTY.md)) |
+| Ginan, et son pilote MongoDB | corrections SSR, facultatif | [`ginan/`](ginan/LISEZMOI.md) | Apache-2.0 ([`THIRD_PARTY.md`](../THIRD_PARTY.md)) |
 | PostgreSQL, MongoDB, nginx, certbot, Open-Meteo | services, images officielles | une fiche : [PostgreSQL](fiches/postgresql.md), [MongoDB](fiches/mongodb.md), [nginx](fiches/nginx.md), [certbot](fiches/certbot.md), [Open-Meteo](fiches/open-meteo.md) | dans chaque fiche |
 | Debian, Ubuntu | fond de nos images | [fiche](fiches/images-de-base.md) | selon les paquets |
 | Docker, systemd, WireGuard, smartctl… | paquets du système | [fiche](fiches/systeme.md) | selon les paquets |
@@ -34,8 +34,15 @@ nous est inscrit dans [`THIRD_PARTY.md`](../THIRD_PARTY.md), pas ici.
 | `LISEZMOI.md` | à quoi il sert, comment l'employer, comment l'enlever |
 | `LICENCE.md` | nom de la licence, adresse et empreinte du texte officiel, avis à garder |
 
-Un outil qui ne sert qu'aux essais (`genre=essai`) n'a pas de lanceur. Les deux dossiers présents sont dans
-ce cas. Les essais d'un lanceur vont dans `NOM/essais/`.
+Un outil qui ne sert qu'aux essais (`genre=essai`) n'a pas de lanceur : RTKLIB-EX et MRTKLIB. Les essais
+d'un lanceur vont dans `NOM/essais/`. Un moteur ou un service peut avoir d'autres fichiers à nous
+(installation, réglages) : `ORIGINE` les cite un par un (`nos_fichiers=`), sinon `verifier` les refuse.
+
+Pour `vbsd` et Ginan, le `Dockerfile` récupère la source entière à un commit épinglé, que git vérifie :
+leur manifeste ne garde que la licence, plutôt que des milliers d'empreintes qui ne diraient rien de plus.
+`vbsd` n'a pas d'étiquette chez son auteur (`etiquette=aucune`) : il est pris au commit. Leurs chemins
+d'avant le rangement gardent un relais (`deploy/vbsd/installer.sh`, pour la mise à jour des hubs installés)
+et un renvoi (`deploy/ginan/README.md`, cité par Vigie).
 
 À côté : `tiers.sh` (téléchargement vérifié, compilation, jeux d'essai, bac à sable), `comparer.py`
 (différences entre deux versions), `fiches/` (ce qui ne se range pas ici) et `rapports/` (bacs à sable qui
@@ -67,9 +74,9 @@ ont servi à adopter une version).
 5. **Salle blanche du caster** : le code de flux et de caster NTRIP (`stream.c`, `streamsvr.c`,
    `str2str` ; `mrtk_stream.c`, `mrtk_streamsvr.c`, `apps/str2str`) n'est jamais lu pour le caster.
 6. MRTKLIB reste épinglée au **même commit** que celui que compile `vbsd`
-   (`deploy/vbsd/Dockerfile`) : `verifier` refuse sinon. Les deux changent dans la même PR.
+   (`tiers/vbsd/Dockerfile`) : `verifier` refuse sinon. Les deux changent dans la même PR.
 7. **zlib.** MRTKLIB la demande depuis la v0.7.21 (lecture des `.gz`) ; le Makefile de `vbsd` ne la lie pas.
-   `-lz` est ajouté dans **notre** recette (`deploy/vbsd/Dockerfile`, variable `MRTKLIB_LIB` de `make`), jamais
+   `-lz` est ajouté dans **notre** recette (`tiers/vbsd/Dockerfile`, variable `MRTKLIB_LIB` de `make`), jamais
    dans le code de l'auteur. Noté aussi dans `mrtklib/ORIGINE` (clé `demande`).
 
 Ce qui est gardé de chaque source (et donc vérifié) : sources, en-têtes, programmes en ligne de
@@ -112,7 +119,7 @@ tiers/tiers.sh essayer mrtklib v0.7.21
 
 Si le rapport convient : `tiers/tiers.sh adopter mrtklib v0.7.21` (réécrit `ORIGINE` et le
 manifeste, et prévient si le texte de la licence a changé), puis une PR qui ne porte que cette mise à jour,
-avec les fichiers que `verifier` signale (pour MRTKLIB, `deploy/vbsd/Dockerfile`, `THIRD_PARTY.md` et
+avec les fichiers que `verifier` signale (pour MRTKLIB, `tiers/vbsd/Dockerfile`, `THIRD_PARTY.md` et
 `moteurs.c`) et le rapport rangé dans `tiers/rapports/`. Le rapport **détecte** un changement, il ne dit pas quelle
 version a raison : un changement de résultats de positionnement qui compte pour nous se mesure
 selon AGENTS.md § 4 ter (protocole gelé avant la mesure).

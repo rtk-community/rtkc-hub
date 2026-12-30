@@ -91,8 +91,8 @@ export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTE
 
 # Version A : update.sh et ce qu'il appelle, tels que dans ce dépôt.
 git init -q -b main "$t/a"
-mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host" "$t/a/deploy/vbsd"
-cp "$racine"/deploy/vbsd/{Dockerfile,entrypoint.sh,journal.sh,supervision.sh,installer.sh} "$t/a/deploy/vbsd/"
+mkdir -p "$t/a/deploy/caster" "$t/a/deploy/host" "$t/a/tiers/vbsd"
+cp "$racine"/tiers/vbsd/{Dockerfile,lanceur.sh,journal.sh,supervision.sh,installer.sh} "$t/a/tiers/vbsd/"
 mkdir -p "$t/a/c/rtkc-hub/src"; cp "$racine/deploy/reserve-disque.sh" "$t/a/deploy/"; cp "$racine/c/rtkc-hub/src/disque_reserve.h" "$t/a/c/rtkc-hub/src/"
 cp "$racine/deploy/update.sh" "$racine/deploy/maintenance.sh" "$racine/deploy/git-depot.sh" "$racine/deploy/adresse-stations.py" "$racine/deploy/serveur-meteo.sh" "$racine"/deploy/suivi-maj.* "$t/a/deploy/"
 cp "$racine/deploy/host/write-host-report.py" "$t/a/deploy/host/"

@@ -15,7 +15,7 @@ ko=0
 ok() { echo "ok    $1"; }
 non() { echo "ÉCHEC $1"; ko=$((ko + 1)); }
 
-# 1. Ginan : fonction « deriver » de deploy/ginan/entrypoint.sh, telle quelle.
+# 1. Ginan : fonction « deriver » de tiers/ginan/lanceur.sh, telle quelle.
 mkdir -p "$T/hub" "$T/prive"
 cat >"$T/hub/stations.yaml" <<'EOF'
 inputs:
@@ -28,7 +28,7 @@ outputs:
     url: "http://<USER>:<PASS>@caster:2101/GINAN0"
 EOF
 cp "$T/hub/stations.yaml" "$T/original.yaml"
-fonction=$(sed -n '/^    deriver() {/,/^    }/p' deploy/ginan/entrypoint.sh)
+fonction=$(sed -n '/^    deriver() {/,/^    }/p' tiers/ginan/lanceur.sh)
 [ -n "$fonction" ] || non "ginan : fonction deriver introuvable"
 HUB="$T/hub" PRIVE="$T/prive" NTRIP_SERVICE_PASSWORD=Abc123xyz bash -c "$fonction"'
 deriver'

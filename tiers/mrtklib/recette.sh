@@ -4,7 +4,7 @@
 #
 # Recette de MRTKLIB seule (outil d'essai) : ce qui lui est propre. Le téléchargement et la
 # vérification sont communs à tous les logiciels (tiers/tiers.sh, qui appelle ce fichier). La version
-# est dans ORIGINE. La bibliothèque liée à vbsd est construite par deploy/vbsd/Dockerfile.
+# est dans ORIGINE. La bibliothèque liée à vbsd est construite par tiers/vbsd/Dockerfile.
 #
 #   recette.sh                             télécharge, vérifie et compile la version épinglée
 #   recette.sh selection SOURCE            fichiers gardés de la source, un par ligne

@@ -6,7 +6,8 @@
 # copiés dans le dépôt** (AGENTS.md § 4 quater ; décision du propriétaire : tous les programmes
 # extérieurs dans un répertoire, un sous-répertoire par logiciel). Le dépôt ne garde que nos
 # fichiers : ORIGINE (la version, écrite là seulement), MANIFESTE.sha256 (l'empreinte de chaque fichier
-# gardé), recette.sh, LISEZMOI.md et LICENCE.md. Les sources vont dans tiers/sources/NOM (hors dépôt,
+# gardé), recette.sh, LISEZMOI.md et LICENCE.md, et pour un moteur ou un service : Dockerfile,
+# lanceur.sh, essais/ et les fichiers à nous cités par « nos_fichiers= » d'ORIGINE. Les sources vont dans tiers/sources/NOM (hors dépôt,
 # .gitignore). Ce script lit la liste des dossiers : ajouter un logiciel ne le change pas. Mode
 # d'emploi et règles : tiers/LISEZMOI.md.
 #
@@ -70,8 +71,13 @@ recuperer() { # NOM ETIQUETTE DOSSIER -> commit
 	rm -rf "$3"
 	mkdir -p "$3"
 	git -C "$3" init -q
-	git -C "$3" fetch -q --depth 1 "$depot" "refs/tags/$2:refs/tags/$2"
-	git -C "$3" -c advice.detachedHead=false checkout -q "tags/$2"
+	if [ "$2" = aucune ]; then # auteur sans étiquette : le commit épinglé, que git vérifie
+		git -C "$3" fetch -q --depth 1 "$depot" "$(origine "$1" commit)"
+		git -C "$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
+	else
+		git -C "$3" fetch -q --depth 1 "$depot" "refs/tags/$2:refs/tags/$2"
+		git -C "$3" -c advice.detachedHead=false checkout -q "tags/$2"
+	fi
 	commit="$(git -C "$3" rev-parse HEAD)"
 	echo "$commit"
 }
@@ -106,6 +112,15 @@ controler_source() { # NOM DOSSIER : chaque fichier au manifeste, aucun de plus,
 # Fichiers permis sous tiers/ : les nôtres, et rien d'autre (§ 4 quater). Un outil d'essai n'a ni
 # lanceur ni essais de lanceur.
 PERMIS='^tiers/((tiers\.sh|comparer\.py|LISEZMOI\.md)|(fiches|rapports)/[^/]+\.md|[a-z0-9][a-z0-9.-]*/(ORIGINE|MANIFESTE\.sha256|recette\.sh|Dockerfile|lanceur\.sh|LISEZMOI\.md|LICENCE\.md|essais/[^/]+\.(sh|py)))$'
+
+# « tiers/NOM/fichier » cité par nos_fichiers= du dossier d'un moteur ou d'un service.
+declare_a_nous() {
+	local reste="${1#tiers/}" nom
+	nom="${reste%%/*}"
+	reste="${reste#*/}"
+	[ -f "$ICI/$nom/ORIGINE" ] && [ "$(origine "$nom" genre)" != essai ] &&
+		[[ " $(origine "$nom" nos_fichiers) " == *" $reste "* ]]
+}
 
 fichiers_tiers() { # fichiers versionnés de tiers/, et ceux qui allaient l'être
 	git -C "$ICI/.." -c core.quotePath=false ls-files -co --exclude-standard -- tiers | while IFS= read -r f; do
@@ -201,7 +216,7 @@ verifier() {
 	[ -z "$double" ] || { echo "tiers/ : le même logiciel dans deux dossiers, donc deux versions : $double" >&2; ok=1; }
 	# Aucune source d'un autre projet versionnée dans le dépôt (§ 4 quater).
 	# fiches/ et rapports/ ne sont pas des logiciels : du texte seulement.
-	etrangers="$(fichiers_tiers | grep -vE "$PERMIS" || true; fichiers_tiers | grep -E '^tiers/(fiches|rapports)/' | grep -vE '^[^/]+/[^/]+/[^/]+\.md$' || true)"
+	etrangers="$(fichiers_tiers | grep -vE "$PERMIS" | while IFS= read -r f; do declare_a_nous "$f" || echo "$f"; done || true; fichiers_tiers | grep -E '^tiers/(fiches|rapports)/' | grep -vE '^[^/]+/[^/]+/[^/]+\.md$' || true)"
 	if [ -n "$etrangers" ]; then
 		printf 'tiers/ : fichier hors de la convention (pas à nous, ou mal rangé) :\n%s\n' "$etrangers" >&2
 		ok=1
@@ -316,6 +331,7 @@ essai() { # le contrôle « verifier » lui-même, sur une copie jetable du dép
 	copie; attendu "dépôt intact" ""
 	echo 'int main(void);' >"$c/tiers/rtklib-ex/lambda.c"; attendu "source étrangère" "fichier hors de la convention"
 	copie; mkdir "$c/tiers/versions"; echo x >"$c/tiers/versions/mrtklib.ORIGINE"; attendu "ancien rangement" "fichier hors de la convention"
+	copie; echo 'int x;' >"$c/tiers/vbsd/autre.c"; attendu "source dans le dossier d'un moteur" "fichier hors de la convention"
 	copie; echo x >"$c/tiers/notes.txt"; attendu "fichier de plus à la racine" "fichier hors de la convention"
 	copie; mkdir -p "$c/tiers/fiches"; echo 'int x;' >"$c/tiers/fiches/recette.sh"; attendu "source parmi les fiches" "fichier hors de la convention"
 	copie; sed -i 's/^\(commit=.\{12\}\).*/\1/' "$c/tiers/rtklib-ex/ORIGINE"; attendu "commit tronqué" "commit incomplet"

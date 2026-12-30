@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Lanceur du conteneur vbsd (deploy/vbsd/Dockerfile). Il suit la consigne du Hub avec
+# Lanceur du conteneur vbsd (tiers/vbsd/Dockerfile). Il suit la consigne du Hub avec
 # supervision.sh et journal.sh : il démarre le moteur quand le Hub le demande et que la paire de
 # fichiers de référence correspond à son manifeste, le fait recharger (SIGHUP) quand la génération
 # change, l'arrête au repos, et purge le journal à chaque passage, même au repos. Il relance un moteur

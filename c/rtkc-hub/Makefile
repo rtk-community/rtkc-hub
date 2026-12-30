@@ -234,14 +234,14 @@ valgrind: api-gzip-valgrind
 
 .PHONY: essai-vbs-supervision
 check: essai-vbs-supervision
-essai-vbs-supervision: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/purge.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/essai-supervision.sh
-	sh ../../deploy/vbsd/essai-supervision.sh
+essai-vbs-supervision: ../../tiers/vbsd/journal.sh ../../tiers/vbsd/purge.sh ../../tiers/vbsd/supervision.sh ../../tiers/vbsd/essais/essai-supervision.sh
+	sh ../../tiers/vbsd/essais/essai-supervision.sh
 
-# Lanceur du conteneur vbsd (deploy/vbsd/entrypoint.sh) avec un faux moteur : ni Docker ni réseau.
+# Lanceur du conteneur vbsd (tiers/vbsd/lanceur.sh) avec un faux moteur : ni Docker ni réseau.
 .PHONY: essai-vbs-lanceur
 check: essai-vbs-lanceur
-essai-vbs-lanceur: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/supervision.sh ../../deploy/vbsd/entrypoint.sh ../../deploy/vbsd/essai-lanceur.sh
-	sh ../../deploy/vbsd/essai-lanceur.sh
+essai-vbs-lanceur: ../../tiers/vbsd/journal.sh ../../tiers/vbsd/supervision.sh ../../tiers/vbsd/lanceur.sh ../../tiers/vbsd/essais/essai-lanceur.sh
+	sh ../../tiers/vbsd/essais/essai-lanceur.sh
 
 # Durée du journal de vbsd (propre au hub C ; journal.conf lu par le conteneur de vbsd). Bloc à
 # part, pour ne pas toucher aux listes communes ; le reste est en fin de fichier.
@@ -1958,7 +1958,7 @@ clean:
 	rm -rf $(B)
 
 # Durée du journal de vbsd (propre au hub C) : essais unitaires (réglage, journal.conf lu comme
-# deploy/vbsd/journal.sh, écriture atomique, noms et dates des fichiers), sous assainisseurs et
+# tiers/vbsd/journal.sh, écriture atomique, noms et dates des fichiers), sous assainisseurs et
 # sous valgrind ; lecture et purge du journal sans lancer le moteur externe ; de bout en
 # bout : le hub écrit journal.conf, la purge du conteneur le lit et efface ce qui dépasse.
 .PHONY: vbs-journal-unitaire vbs-journal-valgrind essai-vbs-journal essai-journal-conteneur
@@ -1977,10 +1977,10 @@ vbs-journal-unitaire: $(B)/test-vbs-journal-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-vbs-journal-san
 vbs-journal-valgrind: $(B)/test-vbs-journal-vg
 	$(VG) $(B)/test-vbs-journal-vg
-essai-journal-conteneur: ../../deploy/vbsd/journal.sh ../../deploy/vbsd/essai-journal.sh
-	sh ../../deploy/vbsd/essai-journal.sh
+essai-journal-conteneur: ../../tiers/vbsd/journal.sh ../../tiers/vbsd/essais/essai-journal.sh
+	sh ../../tiers/vbsd/essais/essai-journal.sh
 	node ../../scripts/test-hub-vbs-journal-ui.cjs
-essai-vbs-journal: $(B)/mh-backoffice-san ../../deploy/vbsd/journal.sh
+essai-vbs-journal: $(B)/mh-backoffice-san ../../tiers/vbsd/journal.sh
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_vbs_journal.py --c $(B)/mh-backoffice-san
 ALL_C += tests/test_vbs_journal.c
 

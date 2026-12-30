@@ -265,7 +265,7 @@ if ($up) {
 }
 
 # Moteur du VBS : construit et lancé à part, une fois le hub démarré, d'après HUB_VBS dans .env (mêmes règles que
-# deploy/vbsd/installer.sh). Il reste éteint tant que le VBS n'est pas allumé dans Vigie ; sans lui, le hub marche.
+# tiers/vbsd/installer.sh). Il reste éteint tant que le VBS n'est pas allumé dans Vigie ; sans lui, le hub marche.
 function Install-Vbs {
   $ligne = Select-String -Path '.env' -Pattern '^HUB_VBS=([^#]*)' | Select-Object -Last 1
   $choix = if ($ligne) { $ligne.Matches[0].Groups[1].Value.Trim().Trim('"', "'").ToLower() } else { '' }

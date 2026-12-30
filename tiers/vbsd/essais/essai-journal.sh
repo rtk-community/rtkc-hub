@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Contrat de la purge utilisée par le lanceur externe et essai_vbs_journal.py.
 set -eu
-. "$(dirname "$0")/journal.sh"
+. "$(dirname "$0")/../journal.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

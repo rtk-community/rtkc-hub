@@ -7,7 +7,7 @@ Version : voir [`ORIGINE`](ORIGINE). Licence : [`LICENCE.md`](LICENCE.md).
 
 - outil d'essai, compilé seul ici (`mrtk post`, `mrtk convert`) et comparé à RTKLIB-EX ;
 - bibliothèque liée dans `vbsd`, le moteur du VBS, par sa propre recette
-  (`deploy/vbsd/Dockerfile`). `tiers/tiers.sh verifier` refuse deux commits différents : les
+  (`tiers/vbsd/Dockerfile`). `tiers/tiers.sh verifier` refuse deux commits différents : les
   deux changent dans la même PR.
 
 Le hub ne l'appelle pas et n'y est pas lié. Sa liste des moteurs n'en porte que le nom et la version

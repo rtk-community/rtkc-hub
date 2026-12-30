@@ -12,7 +12,7 @@
  *   zone NOM FORME SURFACE polygon LAT1 LON1 LAT2 LON2 LAT3 LON3 [...]
  *
  * vbsd ne relit pas ce fichier au SIGHUP : il ne prend effet qu'au redémarrage de vbsd. Au
- * démarrage, le conteneur de vbsd (deploy/vbsd/entrypoint.sh) l'essaie (« vbsd --zones …
+ * démarrage, le conteneur de vbsd (tiers/vbsd/lanceur.sh) l'essaie (« vbsd --zones …
  * --decide »), puis le copie dans son dossier du binaire (« zones-en-service.txt », lu ici en
  * lecture seule) et lance vbsd avec : c'est cette copie, et elle seule, que le hub passe à ses
  * propres appels de « vbsd --decide », pour décider comme le service.

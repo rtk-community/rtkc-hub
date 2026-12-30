@@ -3,7 +3,7 @@
 # bibliothèque MRTKLIB — Debian 13 « trixie ». Service facultatif de docker-compose.yml, profil
 # « vbs-moteur », construit et lancé à part par installer.sh (guide : docs/guides/installer-vbs.md).
 #
-# Ce fichier et le reste de ce dossier (deploy/vbsd/) sont à nous. Le code de vbsd et de MRTKLIB n'est pas
+# Ce fichier et le reste de ce dossier (tiers/vbsd/) sont à nous. Le code de vbsd et de MRTKLIB n'est pas
 # dans ce dépôt : la construction le récupère par git, en HTTPS, à un commit épinglé écrit en
 # entier, et refuse tout autre commit. Aucun correctif n'est appliqué. Leurs deux fichiers de licence et
 # celui de tomlc99, rangé dans MRTKLIB, sont gardés dans l'image (/usr/share/doc/vbsd). Inventaire : THIRD_PARTY.md (« Composants tiers
@@ -49,8 +49,8 @@ COPY --from=build /src/MRTKLIB/LICENSE /usr/share/doc/vbsd/LICENSE.mrtklib
 # tomlc99 : composant d'un autre projet rangé dans MRTKLIB avec son propre fichier de licence
 # (tiers/mrtklib/MANIFESTE.sha256). La construction échoue s'il manque.
 COPY --from=build /src/MRTKLIB/src/core/tomlc99/LICENSE /usr/share/doc/vbsd/LICENSE.tomlc99
-COPY deploy/vbsd/entrypoint.sh /usr/local/bin/vbsd-entrypoint
-COPY deploy/vbsd/journal.sh deploy/vbsd/supervision.sh deploy/reserve-disque.sh c/rtkc-hub/src/disque_reserve.h /usr/local/lib/vbsd/
+COPY tiers/vbsd/lanceur.sh /usr/local/bin/vbsd-entrypoint
+COPY tiers/vbsd/journal.sh tiers/vbsd/supervision.sh deploy/reserve-disque.sh c/rtkc-hub/src/disque_reserve.h /usr/local/lib/vbsd/
 RUN chmod 0755 /usr/local/bin/vbsd-entrypoint \
     && chmod 0644 /usr/local/lib/vbsd/journal.sh /usr/local/lib/vbsd/supervision.sh
 # Versions dites au hub par le lanceur (moteur-etat.json). VBS_RECETTE : empreinte de ce dossier,

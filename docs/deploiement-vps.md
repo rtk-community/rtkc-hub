@@ -176,13 +176,13 @@ le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/ins
    - Sauvegardes chiffrées (`deploy/backup.sh`, clé age gardée hors du serveur) vers un dépôt
      distant.
 3. **Ginan** (étape 2 du plan) : profil compose `ginan` (`COMPOSE_PROFILES=ginan`), services
-   `ginan` (image officielle `gnssanalysis/ginan:v4.1.4` en x86 ; arm64 : `deploy/ginan/Dockerfile`)
-   et `ginan-mongo`, bornés. Mode d'emploi : [`deploy/ginan/README.md`](../deploy/ginan/README.md).
+   `ginan` (image officielle `gnssanalysis/ginan:v4.1.4` en x86 ; arm64 : `tiers/ginan/Dockerfile`)
+   et `ginan-mongo`, bornés. Mode d'emploi : [`tiers/ginan/LISEZMOI.md`](../tiers/ginan/LISEZMOI.md).
    - Le hub écrit sa partie de la configuration (`gnss-ssr`, volume `ginan-config`, lu en lecture
      seule par Ginan) : flux à lire, bases données à Ginan (antenne réelle, ARP en ITRF2020 tiré de
      la référence validée : la 1005 d'une base Centipède donne le centre de phase en RGF93, à près
      d'un mètre), point de montage où publier, compte de la source (`secret.yaml`, 0600, mot de
-     passe généré par le hub). La partie fixe est `deploy/ginan/reseau.yaml`.
+     passe généré par le hub). La partie fixe est `tiers/ginan/reseau.yaml`.
    - Ginan **lit** les flux des bases sur le caster, comme un rover, et les éphémérides du réseau
      et les orbites SSR de départ (sortie combinée par défaut).
    - Il **publie** son flux SSR (RTCM 1059/1060, 1242/1243, 1265/1267) sur `GINAN0` en NTRIP 2 ;

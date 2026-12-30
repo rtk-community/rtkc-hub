@@ -9,7 +9,7 @@
 > s'appuie sur la bibliothèque MRTKLIB (<https://github.com/h-shiono/MRTKLIB>, licence
 > BSD-2-Clause, voir [`THIRD_PARTY.md`](../../THIRD_PARTY.md)).
 >
-> Tout ce qui le concerne ici est dans [`deploy/vbsd/`](../../deploy/vbsd/README.md) : la recette qui
+> Tout ce qui le concerne ici est dans [`tiers/vbsd/`](../../tiers/vbsd/LISEZMOI.md) : la recette qui
 > télécharge `vbsd` et MRTKLIB sur GitHub, chacun à une version précise, et les compile, puis le
 > lanceur. L'installation du hub s'en sert à la fin, quand la machine le permet. Sans moteur, le hub
 > et le caster marchent, mais aucune station virtuelle n'est servie.
@@ -17,7 +17,7 @@
 ## Les mots de ce guide
 
 - **Moteur** : le programme `vbsd`, qui calcule les bases virtuelles.
-- **Lanceur** : le petit programme, fourni par ce dépôt (`deploy/vbsd/entrypoint.sh`), qui
+- **Lanceur** : le petit programme, fourni par ce dépôt (`tiers/vbsd/lanceur.sh`), qui
   démarre et arrête `vbsd` dans son conteneur.
 - **Recette** : le fichier qui dit à Docker comment construire une image.
 - **Consigne** : l'ordre de marche ou de repos que le hub écrit pour le moteur.
@@ -86,7 +86,7 @@ sans moteur.
    « Le programme vbsd n'est pas installé » dans le cas contraire.
 
    Ce que l'image contient, et ce que le service `vbsd` de `docker-compose.yml` lui donne
-   (détails : [`deploy/vbsd/README.md`](../../deploy/vbsd/README.md)) :
+   (détails : [`tiers/vbsd/LISEZMOI.md`](../../tiers/vbsd/LISEZMOI.md)) :
 
    | Quoi | Où, dans le conteneur `vbsd` |
    | --- | --- |
@@ -248,7 +248,7 @@ Pour aller plus loin :
    conteneur et le programme sont retirés ; les réglages, les coordonnées et le journal restent.
 
    Le journal n'est alors plus purgé tout seul : voir « Entretien autonome » dans
-   [`deploy/vbsd/README.md`](../../deploy/vbsd/README.md). Lisez l'avertissement en gras de
+   [`tiers/vbsd/LISEZMOI.md`](../../tiers/vbsd/LISEZMOI.md). Lisez l'avertissement en gras de
    cette page avant de lancer la purge à la main.
 4. Pour fermer aussi les outils « Administration VBS » : `VBS_ADMIN=0` dans `.env`, puis
    `docker compose up -d`. Les références déjà enregistrées sont gardées.
@@ -289,9 +289,9 @@ journal de `vbsd`, s'il est activé. Détails :
 
 - **Rien de ce guide n'a été joué de bout en bout sur un vrai serveur.** Les commandes
   `docker compose` de cette page n'ont pas été lancées pour l'écrire.
-- **La construction du moteur.** La recette `deploy/vbsd/Dockerfile` est fournie, mais
+- **La construction du moteur.** La recette `tiers/vbsd/Dockerfile` est fournie, mais
   **l'image Docker n'a pas été construite pour écrire ce guide**. L'installation, le refus et les échecs
-  sont essayés avec un faux Docker (`deploy/vbsd/essai-installer.sh`).
+  sont essayés avec un faux Docker (`tiers/vbsd/essais/essai-installer.sh`).
 - **La station virtuelle elle-même.** Le lanceur, le hub et le caster ont été essayés avec le vrai `vbsd`
   compilé aux versions de la recette, hors de Docker et sur une machine sans IPv6 (son écoute a été
   détournée vers l'IPv4) : allumage, extinction, moteur tué, figé ou port pris. Aucune correction
@@ -313,8 +313,8 @@ journal de `vbsd`, s'il est activé. Détails :
   journal et sa conservation.
 - [`docs/integration-vbs-rtkc.md`](../integration-vbs-rtkc.md) : ce que le hub lit du moteur,
   la carte de couverture.
-- [`deploy/vbsd/README.md`](../../deploy/vbsd/README.md) : ce que fait le lanceur du moteur.
+- [`tiers/vbsd/LISEZMOI.md`](../../tiers/vbsd/LISEZMOI.md) : ce que fait le lanceur du moteur.
 
 Source : `docker-compose.yml`, `.env.example`, `deploy/caster/caster-vbs.yaml`,
-`deploy/vbsd/Dockerfile`, `deploy/vbsd/installer.sh`, `deploy/vbsd/README.md`, `deploy/vbsd/entrypoint.sh`, `c/rtkc-hub/vigie/vbs.js`, `vbs-administration.js`, `vbs-zones.js`,
+`tiers/vbsd/Dockerfile`, `tiers/vbsd/installer.sh`, `tiers/vbsd/LISEZMOI.md`, `tiers/vbsd/lanceur.sh`, `c/rtkc-hub/vigie/vbs.js`, `vbs-administration.js`, `vbs-zones.js`,
 `systeme-donnees.js`.

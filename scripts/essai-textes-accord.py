@@ -51,7 +51,7 @@ RETIRES = (
 EXCLUS = ("caster/", "c_port/caster/", "patches/", "c/rtkc-hub/tests/reference-rust/")
 PASSES = ("CHANGELOG.md", "scripts/essai-textes-accord.py")
 # Textes contrôlés : les pages .md partout, et tout fichier de ces dossiers.
-DOSSIERS = ("deploy/", "scripts/", ".github/")
+DOSSIERS = ("deploy/", "scripts/", ".github/", "tiers/vbsd/", "tiers/ginan/")
 # Règles de salle blanche et règles du port : elles nomment exprès des chemins absents d'ici.
 INTERDITS = {
     "c_port/REGLES.md": ("docs/vbs.md", "patches/caster"),

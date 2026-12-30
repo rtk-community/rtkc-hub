@@ -4,7 +4,7 @@
 # un flux vide. Recette de Geoscience Australia (docker/ginan-env.Dockerfile, docker/Dockerfile de
 # Ginan 4.1.4) : Ubuntu 24.04, pilote mongo-cxx r3.10.1 construit, libmongoc du système.
 #
-#   docker build -t rtkc/ginan:4.1.4 deploy/ginan
+#   docker build -t rtkc/ginan:4.1.4 tiers/ginan
 #
 # Sur un serveur x86 (VPS), l'image officielle gnssanalysis/ginan:v4.1.4 convient telle quelle
 # (même recette) ; celle-ci sert pour arm64 et pour garder la main sur la construction.

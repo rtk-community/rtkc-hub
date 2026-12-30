@@ -15,7 +15,7 @@
 #            tout ce qui entre est refusé sauf le nécessaire, ports Docker compris ; gardé
 #            seulement si une NOUVELLE session SSH est confirmée, sinon retiré au bout de 2 min) ;
 #   --ssh-cles-seules  avec --vps : connexion SSH par clé seule (si une clé est déjà en place) ;
-#   --ginan  avec --vps : démarre aussi Ginan en mode réseau (profil compose « ginan », deploy/ginan/README.md) ;
+#   --ginan  avec --vps : démarre aussi Ginan en mode réseau (profil compose « ginan », tiers/ginan/LISEZMOI.md) ;
 #   --nom-ntrip=NOM --nom-api=NOM --courriel-acme=ADRESSE  avec --vps : frontal public (contrat
 #            des rovers R12, profil compose « public ») : NTRIP en TLS et API des rovers sur 443,
 #            certificat Let's Encrypt (l'adresse sert de contact ; la donner vaut acceptation des
@@ -58,7 +58,7 @@ for a in "$@"; do
   esac
 done
 if [ "$VPS" = 0 ] && [ "$GINAN" = 1 ]; then
-  warn "--ginan n'agit qu'avec --vps : Ginan ne sera ni installé ni démarré. Sur cette machine, ajoutez ginan à la ligne COMPOSE_PROFILES de .env après l'installation, puis lancez : docker compose up -d ginan (deploy/ginan/README.md)"
+  warn "--ginan n'agit qu'avec --vps : Ginan ne sera ni installé ni démarré. Sur cette machine, ajoutez ginan à la ligne COMPOSE_PROFILES de .env après l'installation, puis lancez : docker compose up -d ginan (tiers/ginan/LISEZMOI.md)"
 fi
 if [ -n "$PUB_NTRIP$PUB_API$ACME_MAIL" ]; then
   [ "$VPS" = 1 ] || die "--nom-ntrip, --nom-api et --courriel-acme vont avec --vps"
@@ -75,7 +75,7 @@ HUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$HUB_DIR"
 # Choix du serveur météo et du moteur du VBS contrôlés avant toute installation ; notés dans .env plus bas.
 . deploy/serveur-meteo.sh; meteo_choix > /dev/null || die "HUB_METEO : on, off ou vide"
-. deploy/vbsd/installer.sh; vbs_choix > /dev/null || die "HUB_VBS : on, off ou vide"
+. tiers/vbsd/installer.sh; vbs_choix > /dev/null || die "HUB_VBS : on, off ou vide"
 
 . /etc/os-release
 ARCH="$(dpkg --print-architecture)"
@@ -249,7 +249,7 @@ envset() { if grep -qE "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else pri
 # Serveur météo refusé ou demandé à la commande (HUB_METEO=off ou on) : noté dans .env dès maintenant.
 . deploy/serveur-meteo.sh; meteo_choisir || die "HUB_METEO : on, off ou vide"
 # De même pour le moteur du VBS (HUB_VBS=off ou on).
-. deploy/vbsd/installer.sh; vbs_choisir || die "HUB_VBS : on, off ou vide"
+. tiers/vbsd/installer.sh; vbs_choisir || die "HUB_VBS : on, off ou vide"
 # Adresses où Docker publie l'administration et l'HTTPS des stations (audit F-03) : l'adresse
 # locale de la machine (HUB_LAN_ADDR), jamais toutes les interfaces ni l'IPv6. Une valeur déjà
 # présente est gardée. L'adresse doit rester stable (réservation DHCP sur la box).
@@ -582,5 +582,5 @@ if [ "$HUB_UP" = 1 ]; then
   trap ':' INT # Ctrl-C arrête le téléchargement, pas ce script : il finit normalement
   . deploy/serveur-meteo.sh; meteo_installer timeout --foreground || echo "$METEO_ABSENTE"
   say "Moteur du VBS (facultatif ; l'installation est déjà finie)"
-  . deploy/vbsd/installer.sh; vbs_installer timeout --foreground || echo "$VBS_ABSENT"
+  . tiers/vbsd/installer.sh; vbs_installer timeout --foreground || echo "$VBS_ABSENT"
 fi

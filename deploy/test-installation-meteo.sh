@@ -15,9 +15,9 @@ n=0 echecs=0
 verifier() { n=$((n + 1)); if eval "$1"; then echo "ok    $2"; else echecs=$((echecs + 1)); echo "ÉCHEC $2"; fi; }
 ligne() { grep -nF -- "$1" "$racine/deploy/$2" | head -1 | cut -d: -f1; }
 
-mkdir -p "$t/bin" "$t/hub/deploy/vbsd"
+mkdir -p "$t/bin" "$t/hub/deploy" "$t/hub/tiers/vbsd"
 cp "$racine/deploy/serveur-meteo.sh" "$t/hub/deploy/"
-cp "$racine/deploy/vbsd/installer.sh" "$t/hub/deploy/vbsd/"
+cp "$racine/tiers/vbsd/installer.sh" "$t/hub/tiers/vbsd/"
 cat > "$t/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "$ESSAI_APPELS"

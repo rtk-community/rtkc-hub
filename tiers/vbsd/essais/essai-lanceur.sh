@@ -1,10 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Essai du lanceur du conteneur (entrypoint.sh) avec un faux moteur, dans un dossier temporaire.
+# Essai du lanceur du conteneur (lanceur.sh) avec un faux moteur, dans un dossier temporaire.
 # Aucun vrai moteur, aucun accès au réseau, aucun Docker. Les manifestes sont des valeurs fixes,
 # calculées à part pour les fichiers « abc » et « abd ».
 set -eu
-dossier=$(CDPATH='' cd -P -- "$(dirname "$0")" && pwd -P)
+dossier=$(CDPATH='' cd -P -- "$(dirname "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 racine=$(CDPATH='' cd -P -- "$tmp" && pwd -P)
 conf="$racine/configuration"
@@ -109,7 +109,7 @@ port=$(port_libre)
   VBSD_COMMIT=essai-v MRTKLIB_COMMIT=essai-m VBS_LISTEN="$port" VBS_SONDE=1 TMPDIR="$racine/tmp" VBS_LIB_DIR="$dossier" VBS_CONFIG_DIR="$conf" VBS_BIN_DIR="$bin" \
     VBS_JOURNAL_DIR="$journal" VBS_MOTEUR="$faux/vbsd" VBS_PERIODE=1 VBS_REPRISE=1 \
     NTRIP_SERVICE_PASSWORD=secret-essai VBS_EXTRA_ARGS='--option *' PATH="$faux/outils:$PATH" \
-    exec sh "$dossier/entrypoint.sh"
+    exec sh "$dossier/lanceur.sh"
 ) > "$sortie" 2>&1 &
 lanceur=$!
 
@@ -218,7 +218,7 @@ etat '"order":"arret","engine":"stopped"' || echec "arrêt du lanceur non dit"
 [ -z "$(ls -A "$racine/tmp")" ] || echec "fichiers de travail laissés"
 # Le lecteur du journal est remplacé quand le journal est activé ou coupé : aucun ne doit rester.
 sleep 1
-! pgrep -f "sh $dossier/entrypoint.sh" >/dev/null || echec "lecteur du journal laissé en marche"
+! pgrep -f "sh $dossier/lanceur.sh" >/dev/null || echec "lecteur du journal laissé en marche"
 if grep -q -e '47\.1234' -e 'privée' -e 'secret-essai' "$sortie"; then
   echec "ligne du moteur ou mot de passe sur la sortie du conteneur"
 fi

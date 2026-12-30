@@ -539,7 +539,7 @@ credentials (stored server-side, never displayed again) or environment variable.
 `ginan` to the `COMPOSE_PROFILES` line of the `.env` file, keeping the profiles already there (for
 example `COMPOSE_PROFILES=public,ginan`), then run `docker compose up -d ginan`. On ARM64 (Raspberry Pi),
 first build the image and give its name in `GINAN_IMAGE`; the step by step is in
-`deploy/ginan/README.md`. On a rented server,
+`tiers/ginan/LISEZMOI.md`. On a rented server,
 `sudo ./deploy/install.sh --vps --ginan` adds the profile itself; without `--vps`, the `--ginan` option
 does nothing, and `--vps` does not suit a hub at home (it opens SSH and the caster to the internet). Then turn on the **Ginan** switch in **Network › SSR and PPP › Ginan**.
 Open **Memory and cores for Ginan** to see its resource budget. The switch does not install the program: without it, the
@@ -566,7 +566,7 @@ ephemerides only, or another SSR stream).
   offsets: the hub logs each source's offsets once a minute (table `ssr_source_daily`, UTC days)
   and the page counts the days in a row with small offsets (at least 6 h of samples and 90 % of
   minutes below the limits); “ready to mix” from 3 days.
-- Server set-up and tuning: `deploy/ginan/README.md`.
+- Server set-up and tuning: `tiers/ginan/LISEZMOI.md`.
 
 ### Base PPP
 

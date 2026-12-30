@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Lanceur simulé en mémoire. Aucun processus moteur, aucun accès au réseau.
 set -eu
-dossier=$(dirname "$0")
+dossier=$(dirname "$0")/..
 . "$dossier/journal.sh"
 . "$dossier/supervision.sh"
 tmp=$(mktemp -d)

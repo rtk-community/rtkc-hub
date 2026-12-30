@@ -1,6 +1,6 @@
 # Moteur du VBS
 
-Tout ce qui concerne le moteur extérieur `vbsd` est dans ce dossier : la recette de son image et ses versions épinglées ([Dockerfile](Dockerfile)), son installation ([installer.sh](installer.sh)), son lanceur ([entrypoint.sh](entrypoint.sh)) et les essais. Aucune ligne de ses sources n’y est.
+Tout ce qui concerne le moteur extérieur `vbsd` est dans ce dossier : la recette de son image et ses versions épinglées ([Dockerfile](Dockerfile)), son installation ([installer.sh](installer.sh)), son lanceur ([lanceur.sh](lanceur.sh)) et les essais. Aucune ligne de ses sources n’y est.
 
 | Pour | Faire |
 |---|---|
@@ -36,7 +36,7 @@ Cette veille ne lit ni le programme ni `actif.conf`. Elle convient quand aucun p
 
 ## Lanceur fourni
 
-[entrypoint.sh](entrypoint.sh) est le point d’entrée de l’image construite par [Dockerfile](Dockerfile). Il charge [journal.sh](journal.sh) et [supervision.sh](supervision.sh), définit `vbs_appliquer` et fait un passage toutes les cinq secondes.
+[lanceur.sh](lanceur.sh) est le point d’entrée de l’image construite par [Dockerfile](Dockerfile). Il charge [journal.sh](journal.sh) et [supervision.sh](supervision.sh), définit `vbs_appliquer` et fait un passage toutes les cinq secondes.
 
 - Le moteur lancé est celui de l’image. La copie dont le Hub se sert pour l’outil de décision est posée par [installer.sh](installer.sh), avec le service `vbsd-programme`, dans le volume `vbs-programme` : ce conteneur n’a pas ce volume.
 - Sur `demande`, il calcule les empreintes SHA-256 de `base_cache.json` et de `coordinates.json` et les compare à `reference-manifest.json`. Tant que le manifeste ne décrit pas exactement la paire présente, rien n’est pris en compte : pas de démarrage, pas de rechargement. Quand la génération change, il envoie `HUP` au moteur. Le moteur relit ensuite les fichiers du dossier de configuration : une publication qui survient entre le contrôle et cette lecture est rattrapée au passage suivant.
@@ -54,7 +54,7 @@ Le lanceur n’écrit pas de rapport `runtime.json` : c’est le [rapport du mot
 
 ## Raccordement d’un autre lanceur
 
-Le lanceur définit une fonction `vbs_appliquer` dans son propre shell, puis charge les bibliothèques et appelle la veille. Le [simulateur inerte](essai-supervision.sh) donne un exemple complet de cette fonction.
+Le lanceur définit une fonction `vbs_appliquer` dans son propre shell, puis charge les bibliothèques et appelle la veille. Le [simulateur inerte](essais/essai-supervision.sh) donne un exemple complet de cette fonction.
 
 ```sh
 . /opt/vbs/journal.sh

@@ -544,7 +544,7 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 hub : ajouter `ginan` à la ligne `COMPOSE_PROFILES` du fichier `.env`, en gardant les profils déjà
 présents (par exemple `COMPOSE_PROFILES=public,ginan`), puis lancer `docker compose up -d ginan`. Sur ARM64
 (Raspberry Pi), construire d’abord l’image et donner son nom dans `GINAN_IMAGE` ; le pas à pas est dans
-`deploy/ginan/README.md`. Sur un serveur loué,
+`tiers/ginan/LISEZMOI.md`. Sur un serveur loué,
 `sudo ./deploy/install.sh --vps --ginan` ajoute le profil lui-même ; sans `--vps`, l’option `--ginan` ne
 fait rien, et `--vps` ne convient pas à un hub à la maison (il ouvre SSH et le caster à internet). Puis allumer l’interrupteur **Ginan** dans **Réseau › SSR et PPP › Ginan**.
 Le volet **Mémoire et cœurs donnés à Ginan** indique le budget réservé au moteur. Allumer l’interrupteur n’installe pas le programme : sans lui,
@@ -571,7 +571,7 @@ combinée, éphémérides seules, ou un autre flux SSR).
   le hub relève les écarts de chaque source une fois par minute (table `ssr_source_daily`, jours
   UTC) et la page compte les jours d'écarts faibles d'affilée (au moins 6 h de relevés et 90 % des
   minutes sous les seuils) ; « prête à mêler » à partir de 3 jours.
-- Mise en route et réglages sur le serveur : `deploy/ginan/README.md`.
+- Mise en route et réglages sur le serveur : `tiers/ginan/LISEZMOI.md`.
 
 ### PPP des bases
 

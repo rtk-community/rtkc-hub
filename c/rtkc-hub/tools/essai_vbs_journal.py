@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
 """Durée du journal de vbsd (src/routes_vbs_journal.c, src/vbs_journal.c, propre au hub C), de bout
-en bout, avec la vraie purge du conteneur de vbsd (deploy/vbsd/journal.sh, lancée ici par sh).
+en bout, avec la vraie purge du conteneur de vbsd (tiers/vbsd/journal.sh, lancée ici par sh).
 
 Écrit en salle blanche : vbsd n'est ni lu ni lancé ; seuls les fichiers du journal (un par jour,
 vbsd-AAAA-MM-JJ.log) sont créés ici. Le hub C (assainisseurs) démarre sur une base vide jetable,

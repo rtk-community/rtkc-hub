@@ -71,7 +71,7 @@ source. L’option éteinte, aucune lecture ne perd ce signal par ce réglage.
 |---|---|
 | Contrôle qualité et archives horaires (`mh-qc`), inspection et vérification après adoption | Original du caster local avec le compte de service. Les archives sont écrites à partir de la même lecture que le contrôle. |
 | PPP et RTK en direct (`ppp_live.c`), base suivie et voisines | Original avec le compte de service. Les calculs différés lisent les fichiers enregistrés. Le flux de corrections SSR est distinct des observations GPS. |
-| VBS (`deploy/vbsd/entrypoint.sh`) | Le moteur lit les bases avec le compte de service. Le caster ne retire pas le signal d’une sortie VBS. |
+| VBS (`tiers/vbsd/lanceur.sh`) | Le moteur lit les bases avec le compte de service. Le caster ne retire pas le signal d’une sortie VBS. |
 | Ginan et observation du calcul | Les lectures du caster local passent par le compte de service. Ginan attend un mot de passe alphanumérique comme celui produit par l’installation. |
 | Relais de transformation (`transform_main.c`) | Lecture originale par le service, puis modifications prévues par le relais et publication sur sa propre sortie. |
 | Sondes de service | Original par défaut sur le chemin interne. Sur le chemin public ou avec un compte explicite, le résultat est celui de l’abonné concerné. |

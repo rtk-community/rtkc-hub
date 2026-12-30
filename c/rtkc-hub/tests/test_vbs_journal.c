@@ -2,8 +2,8 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Durée du journal de vbsd (src/vbs_journal.c, propre au hub C) : lecture du réglage (toute valeur
- * douteuse refusée), journal.conf lu exactement comme deploy/vbsd/journal.sh (mêmes cas que
- * deploy/vbsd/essai-journal.sh), écriture atomique (rien de réécrit s'il est déjà à jour, droits
+ * douteuse refusée), journal.conf lu exactement comme tiers/vbsd/journal.sh (mêmes cas que
+ * tiers/vbsd/essais/essai-journal.sh), écriture atomique (rien de réécrit s'il est déjà à jour, droits
  * 0644, aucun fichier temporaire laissé), noms des fichiers du journal, premier jour gardé (mêmes
  * bornes que la purge du conteneur) et inventaire du dossier. Le côté routes (droits, journal,
  * purge réelle) est essayé de bout en bout par tools/essai_vbs_journal.py.
@@ -74,7 +74,7 @@ static int conf(const char *s)
 	return mh_vbsj_conf_lire(s, strlen(s));
 }
 
-/* Mêmes cas que deploy/vbsd/essai-journal.sh (journal_jours). */
+/* Mêmes cas que tiers/vbsd/essais/essai-journal.sh (journal_jours). */
 static void conf_lire(void)
 {
 	static const struct {
