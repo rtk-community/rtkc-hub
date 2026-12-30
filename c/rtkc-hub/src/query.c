@@ -12,7 +12,6 @@
  *     ParseFloatError) ;
  *   - refus : 400 text/plain « Failed to deserialize query string: <champ>: <message> ».
  */
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,75 +95,6 @@ static const char *parse_u64(const char *s, size_t n, uint64_t *out)
 			return "number too large to fit in target type";
 	}
 	*out = v;
-	return nullptr;
-}
-
-static bool ieq(const char *s, size_t n, const char *lit)
-{
-	size_t l = strlen(lit);
-	if (n != l)
-		return false;
-	for (size_t i = 0; i < n; i++) {
-		char a = s[i];
-		if (a >= 'A' && a <= 'Z')
-			a = (char)(a - 'A' + 'a');
-		if (a != lit[i])
-			return false;
-	}
-	return true;
-}
-
-/* f64::from_str (core::num::dec2flt) : signe facultatif, puis « inf », « infinity » ou « nan »
- * (casse indifférente), ou chiffres [. chiffres] [e|E [signe] chiffres] avec au moins un chiffre
- * avant l'exposant. Valeur arrondie au plus près (strtod de la glibc, exact comme dec2flt) sur un
- * texte déjà validé. */
-const char *mh_parse_f64(const char *s, size_t n, double *out)
-{
-	if (n == 0)
-		return "cannot parse float from empty string";
-	size_t i = 0;
-	bool neg = false;
-	if (s[0] == '+' || s[0] == '-') {
-		neg = s[0] == '-';
-		i = 1;
-	}
-	if (ieq(s + i, n - i, "inf") || ieq(s + i, n - i, "infinity")) {
-		*out = neg ? -HUGE_VAL : HUGE_VAL;
-		return nullptr;
-	}
-	if (ieq(s + i, n - i, "nan")) {
-		*out = neg ? -NAN : NAN;
-		return nullptr;
-	}
-	size_t digits = 0, j = i;
-	while (j < n && s[j] >= '0' && s[j] <= '9')
-		j++, digits++;
-	if (j < n && s[j] == '.') {
-		j++;
-		while (j < n && s[j] >= '0' && s[j] <= '9')
-			j++, digits++;
-	}
-	if (digits == 0)
-		return "invalid float literal";
-	if (j < n && (s[j] == 'e' || s[j] == 'E')) {
-		j++;
-		if (j < n && (s[j] == '+' || s[j] == '-'))
-			j++;
-		size_t e = 0;
-		while (j < n && s[j] >= '0' && s[j] <= '9')
-			j++, e++;
-		if (e == 0)
-			return "invalid float literal";
-	}
-	if (j != n)
-		return "invalid float literal";
-	char *tmp = malloc(n + 1);
-	if (!tmp)
-		return "invalid float literal";
-	memcpy(tmp, s, n);
-	tmp[n] = 0;
-	*out = strtod(tmp, nullptr); /* ERANGE : ±inf ou 0 arrondi, comme dec2flt */
-	free(tmp);
 	return nullptr;
 }
 

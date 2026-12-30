@@ -22,7 +22,9 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
    suivi ; que les corrections manquent ou que le flux soit muet ; résolue par une solution neuve ;
    service redémarré pendant la panne : le délai repart ; aucune alerte ne reste ouverte pour une base
    qui n'est plus suivie ; réglage changé service arrêté : moyennes gardées en base oubliées ;
-5. époque datée 60 s dans le futur : la liaison RTK continue ; un flux entièrement en avance est dit.
+5. époque datée 60 s dans le futur : la liaison RTK continue ; un flux entièrement en avance est dit ;
+6. antennes de satellite : une table qui donne leur variation ne change rien au calcul en direct quand
+   PPP_SSR_SAT_PCV est absent ou à 0 ; à 1, la position se déplace.
 
     tools/base_jetable.sh python3 -I tools/essai_ppp_relance.py --c build/mh-service-san \\
       --hubctl build/mh-hubctl-san --sim build/mh-gnss-sim-san
@@ -44,6 +46,7 @@ import compare_ginan as cg  # noqa: E402
 import compare_ginan_sync as cs  # noqa: E402
 import compare_gnss_ppp_live as cl  # noqa: E402
 import compare_ssr as css  # noqa: E402
+import essai_antenne_satellite as eas  # noqa: E402
 
 A, B = 'BASEA', 'BASEB'
 T0 = cl.T0
@@ -81,7 +84,7 @@ class Essai:
         r = cs.psql(self.url, q, rows=True)
         return [x.rstrip('\n') for x in r[0]] if r else None
 
-    def debut(self, ppp, rtk, silence=1800, muet=600, service=None):
+    def debut(self, ppp, rtk, silence=1800, muet=600, service=None, **plus):
         """Service neuf, tables neuves ; références vraies (ITRF2020), aucune antenne."""
         self.cote.caster.vider()
         self.cote.caster.ouverts = {A, B, cl.SSR_MP}
@@ -98,13 +101,13 @@ class Essai:
                      f" {str(rtk and mp == A).lower()}, now() + interval '1 day', {x!r}, {y!r}, {z!r},"
                      " 'ITRF2020', 'arp');")
         self.sql('\n'.join(q))
-        self.demarrer(silence, muet, service)
+        self.demarrer(silence, muet, service, **plus)
 
-    def demarrer(self, silence=1800, muet=600, service=None):
-        """Service neuf sur les tables telles qu'elles sont."""
+    def demarrer(self, silence=1800, muet=600, service=None, **plus):
+        """Service neuf sur les tables telles qu'elles sont. `plus` : réglages (None : absent)."""
         env = {'DATABASE_URL': self.url, 'CASTER_HOST': '127.0.0.1', 'CASTER_PORT': str(self.cote.caster.port),
                'ALERT_SILENT_AFTER_S': str(muet), 'SURVEY_DOWNLOAD': '0', 'PPP_ANTEX': self.antex,
-               'PPP_SYSTEMS': 'G,E', 'PPP_SILENT_AFTER_S': str(silence)}
+               'PPP_SYSTEMS': 'G,E', 'PPP_SILENT_AFTER_S': str(silence), 'PPP_SSR_SAT_PCV': None, **plus}
         if service:
             env['NTRIP_SERVICE_PASSWORD'] = service
         r = self.c.ask('live_debut ' + cg.hx(json.dumps({'env': env, 'exe': '/bin/false'})))
@@ -454,6 +457,26 @@ def flux_original(e):
         e.fin()
 
 
+def antennes_satellite(e):
+    print('--- PPP : variation des antennes de satellite')
+    vu = {}
+    for nom, table, reglage in (('absent', 1, None), ('zéro', 1, '0'), ('un', 1, '1'), ('sans variation', 0, '1'),
+                                ('opposée', -1, '1')):
+        atx = Path(e.antex).with_name('satellites.atx')
+        atx.write_text(eas.table(table))
+        e.debut(ppp=True, rtk=False, PPP_ANTEX=str(atx), PPP_SSR_SAT_PCV=reglage)
+        e.suite(0, 60)
+        s = e.ppp()
+        vu[nom] = s['ecart']
+        e.ok(s['ecart'] and s['epoques'] >= 50, f'réglage {nom} : base suivie', (s['ecart'], s['epoques']))
+        e.fin()
+    e.ok(vu['absent'] == vu['sans variation'], 'réglage absent : la table ne change rien', vu['absent'])
+    e.ok(vu['zéro'] == vu['absent'], 'réglage à 0 : la table ne change rien', vu['zéro'])
+    d, o = ([1000 * (a - b) for a, b in zip(vu[k], vu['absent'])] for k in ('un', 'opposée'))
+    e.ok(all(abs(x - y) < 3 for x, y in zip(d, (0.8, 0.6, 16.7))), 'réglage à 1 : déplacement attendu en est, nord, haut (mm)', d)
+    e.ok(norme([a + b for a, b in zip(d, o)]) < 5, 'variation de signe contraire : déplacement contraire (mm)', o)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--c', required=True, help='mh-service-san (commandes live_*)')
@@ -466,7 +489,7 @@ def main():
     os.environ.update(cl.ENV_FIXE, DATABASE_URL=os.environ['MH_PUB_DB_URL'])
     url = css.preparer_bases(None, ['', 'relance'], True, args.hubctl)[1]
     parties = {'reglages': reglages, 'reglages_rtk': reglages_rtk, 'silence': silence, 'avance': avance, 'dates': dates,
-               'flux_original': flux_original}
+               'flux_original': flux_original, 'antennes_satellite': antennes_satellite}
     with tempfile.TemporaryDirectory() as dd:
         racine = Path(dd)
         (racine / 'gnss-sim').symlink_to(Path(args.sim).resolve())

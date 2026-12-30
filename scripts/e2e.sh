@@ -476,9 +476,12 @@ import json; d=json.load(open('$W/post/rtcm.json'))['summary']
 assert d['provider']=='SSR' and d['fixed'] > d['epochs']/2 and all(abs(v) < 0.03 for v in d['fixed_mean_enu_vs_ref']), d" || fail "post-traitement RTCM/SSR : $(python3 -c "import json; print(json.load(open('$W/post/rtcm.json'))['summary'])" | cut -c1-400)"
 ok "PPP-AR post-traité depuis un enregistrement RTCM (SSR)"
 [ "$(wc -l < "$W/post/out.csv")" -gt 100 ] || fail "CSV de sortie"
-# Levé absolu depuis des RINEX (outil de validation sur données réelles), produits fournis.
+# Levé absolu depuis des RINEX (outil de validation sur données réelles), produits fournis. Sans aucune antenne de
+# satellite dans la table, le levé est refusé : table aux décalages et variations nuls, comme dans le monde simulé.
+python3 -c "import sys; sys.path.insert(0, 'c/rtkc-hub/tools'); import essai_antenne_satellite as e; print(e.table(0), end='')" \
+  > "$W/post/satellites.atx" || fail "table d'antennes de satellite"
 "$HB/gnss-ppp" survey --obs "$W/post/sim.obs" --nav "$W/post/sim.nav" --sp3 "$W/post/sim.sp3" --clk "$W/post/sim.clk" \
-  --bia "$W/post/sim.bia" --json "$W/post/survey.json" 2> "$W/post/survey.log" || fail "gnss-ppp survey : $(tail -2 "$W/post/survey.log")"
+  --bia "$W/post/sim.bia" --atx "$W/post/satellites.atx" --json "$W/post/survey.json" 2> "$W/post/survey.log" || fail "gnss-ppp survey : $(tail -2 "$W/post/survey.log")"
 python3 - "$W/post/survey.json" "$W/post/truth.json" <<'EOF2' || fail "levé depuis RINEX : $(cut -c1-500 "$W/post/survey.json")"
 import json, sys
 d = json.load(open(sys.argv[1])); t = json.load(open(sys.argv[2]))["ecef"]

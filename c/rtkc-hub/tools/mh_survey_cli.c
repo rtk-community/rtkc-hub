@@ -331,6 +331,7 @@ static void cmd_assemble(const json_t *j)
 		return;
 	}
 	if (r) {
+		mh_survey_sans_propres(r);
 		put(r);
 		json_decref(r);
 	} else {

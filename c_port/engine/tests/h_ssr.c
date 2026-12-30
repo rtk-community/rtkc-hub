@@ -142,8 +142,8 @@ static bool h_ssr(tr_t *in, sb_t *out)
             sb_state(out, rc, &ss);
             rc = ge_ssr_orbit_age(&st, sat, t, &v);
             ofc(out, rc, v);
-            ge_sat_provider prov[2] = {{GE_PROVIDER_BROADCAST, &nav, bs, nullptr, false, nullptr, nullptr},
-                                       {GE_PROVIDER_SSR, &nav, GE_BIAS_NONE, &st, fb, nullptr, nullptr}};
+            ge_sat_provider prov[2] = {{GE_PROVIDER_BROADCAST, &nav, bs, nullptr, false, nullptr, nullptr, nullptr},
+                                       {GE_PROVIDER_SSR, &nav, GE_BIAS_NONE, &st, fb, nullptr, nullptr, nullptr}};
             for (int k = 0; k < 2; k++) {
                 const ge_sat_provider *p = &prov[k];
                 rc = ge_provider_sat_state(p, sat, t, &ss);

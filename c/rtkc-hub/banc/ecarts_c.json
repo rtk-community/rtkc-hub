@@ -382,6 +382,149 @@
    "commit": "b3f4e88"
   },
   {
+   "methode": "POST",
+   "chemin": "^/api/v1/bases/[^/]+/surveys$",
+   "requetes": [
+    "création : sans antenne ni hauteur"
+   ],
+   "pointeur": "/warnings",
+   "valeur": [
+    {
+     "code": "antenna_missing",
+     "en": "no calibrated antenna is declared: without it, the height would be wrong by several centimetres",
+     "fr": "aucune antenne étalonnée n'est déclarée : sans elle, la hauteur serait fausse de plusieurs centimètres",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "POST",
+   "chemin": "^/api/v1/bases/NICE3/surveys$",
+   "requetes": [
+    "création : NICE3 après annulation"
+   ],
+   "pointeur": "/warnings",
+   "valeur": [
+    {
+     "code": "antenna_not_in_table",
+     "en": "antenna “JAVRINGANT_DM   NONE” is not in the IGS antenna table",
+     "fr": "l'antenne « JAVRINGANT_DM   NONE » n'est pas dans la table d'antennes de l'IGS",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/NICE3/surveys$",
+   "requetes": [
+    "liste : NICE3 (RGF93)",
+    "liste finale NICE3"
+   ],
+   "pointeur": "/launch_checks",
+   "valeur": [
+    {
+     "code": "antenna_not_in_table",
+     "en": "antenna “JAVRINGANT_DM   NONE” is not in the IGS antenna table",
+     "fr": "l'antenne « JAVRINGANT_DM   NONE » n'est pas dans la table d'antennes de l'IGS",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/VIEUX/surveys$",
+   "requetes": [
+    "liste : repère inconnu"
+   ],
+   "pointeur": "/launch_checks",
+   "valeur": [
+    {
+     "code": "antenna_missing",
+     "en": "no calibrated antenna is declared: without it, the height would be wrong by several centimetres",
+     "fr": "aucune antenne étalonnée n'est déclarée : sans elle, la hauteur serait fausse de plusieurs centimètres",
+     "verdict": "refused"
+    }
+   ],
+   "raison": "Le hub C dit avant le lancement d'un levé ce qui empêchera déjà de l'adopter (docs/hub-c/adoption-leve.md) : antenne absente ou non étalonnée, cadence. Le Rust ne dit rien. Champ propre au C, absent s'il n'y a rien à dire ; seule cette valeur exacte est mise de côté.",
+   "commit": "41b0eb43"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/(VIEUX|INCONNU|LYON1)/surveys$",
+   "requetes": [
+    "liste : repère inconnu",
+    "liste : base inconnue",
+    "liste finale LYON1"
+   ],
+   "pointeur": "/adoption_checks",
+   "valeur": {},
+   "raison": "Le hub C ne laisse pas un levé douteux devenir la position d'une base sans confirmation (src/leve_controle.c, docs/hub-c/adoption-leve.md) ; le Rust adopte tout levé calculé. La liste des levés porte l'avis du hub, propre au C. Seule cette valeur exacte est mise de côté, pour les trois listes du scénario sans levé calculé (LYON1 : après l'annulation du sien).",
+   "commit": "26c75776"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/LYON1/surveys$",
+   "pointeur": "/adoption_checks",
+   "valeur": {
+    "101": {
+     "verdict": "confirm",
+     "reasons": [
+      "no_second_opinion",
+      "sigma_missing",
+      "older_version"
+     ],
+     "fr": "aucun second calcul n'a pu contrôler la position ; la précision estimée n'est pas connue ; ce levé vient d'une version plus ancienne, qui ne faisait pas tous les contrôles",
+     "en": "no second computation could check the position; the estimated precision is unknown; this survey comes from an older version, which did not run all the checks"
+    }
+   },
+   "raison": "Le hub C ne laisse pas un levé douteux devenir la position d'une base sans confirmation (src/leve_controle.c, docs/hub-c/adoption-leve.md) ; le Rust adopte tout levé calculé. La liste des levés porte l'avis du hub, propre au C. Seule cette valeur exacte est mise de côté (levé 101).",
+   "commit": "26c75776"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/PARIS2/surveys$",
+   "pointeur": "/adoption_checks",
+   "valeur": {
+    "102": {
+     "verdict": "confirm",
+     "reasons": [
+      "no_second_opinion",
+      "sigma_missing",
+      "older_version"
+     ],
+     "fr": "aucun second calcul n'a pu contrôler la position ; la précision estimée n'est pas connue ; ce levé vient d'une version plus ancienne, qui ne faisait pas tous les contrôles",
+     "en": "no second computation could check the position; the estimated precision is unknown; this survey comes from an older version, which did not run all the checks"
+    }
+   },
+   "raison": "Le hub C ne laisse pas un levé douteux devenir la position d'une base sans confirmation (src/leve_controle.c, docs/hub-c/adoption-leve.md) ; le Rust adopte tout levé calculé. La liste des levés porte l'avis du hub, propre au C. Seule cette valeur exacte est mise de côté (levé 102).",
+   "commit": "26c75776"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/bases/NICE3/surveys$",
+   "pointeur": "/adoption_checks",
+   "valeur": {
+    "107": {
+     "verdict": "confirm",
+     "reasons": [
+      "no_second_opinion",
+      "sigma_missing",
+      "older_version"
+     ],
+     "fr": "aucun second calcul n'a pu contrôler la position ; la précision estimée n'est pas connue ; ce levé vient d'une version plus ancienne, qui ne faisait pas tous les contrôles",
+     "en": "no second computation could check the position; the estimated precision is unknown; this survey comes from an older version, which did not run all the checks"
+    }
+   },
+   "raison": "Le hub C ne laisse pas un levé douteux devenir la position d'une base sans confirmation (src/leve_controle.c, docs/hub-c/adoption-leve.md) ; le Rust adopte tout levé calculé. La liste des levés porte l'avis du hub, propre au C. Seule cette valeur exacte est mise de côté (levé 107).",
+   "commit": "26c75776"
+  },
+  {
    "methode": "GET",
    "chemin": "^/api/v1/agent/proposals(\\?|$)",
    "pointeur": "/proposals/2/alert",
@@ -1979,6 +2122,22 @@
    },
    "raison": "même chose pour le compte « lecteur » (mot de passe tiré par le hub à sa création, variable mdp_lec du scénario) : « mes canaux » enregistre son adresse, « courriel vidé, webhook refusé » la retire (une adresse vidée est aussi un changement) puis est refusée pour son webhook, comme chez le Rust (400, adresse déjà retirée : les deux lectures suivantes le montrent)",
    "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; le refus sans mot de passe est prouvé par tools/essai_durcissement2.py"
+  },
+  {
+   "scenarios": [
+    "leve_absolu"
+   ],
+   "requetes": [
+    "adoption : PARIS2 ITRF2020, marker",
+    "adoption : NICE3 marker entier",
+    "adoption : LYON1 l1_pc",
+    "adoption : LYON1 arp"
+   ],
+   "json": {
+    "confirm": true
+   },
+   "raison": "Le hub C ne laisse pas un levé douteux devenir la position d'une base sans confirmation (src/leve_controle.c, docs/hub-c/adoption-leve.md) ; le Rust adopte tout levé calculé. Les levés du scénario n'ont ni second calcul, ni antenne, ni époques, ni précision : la confirmation est donnée au C seulement, et la réponse et les tables restent comparées. Les refus sont essayés par tools/essai_point_reference.py.",
+   "decision": "Garder l'adoption par le hub, sans changer le résultat du calcul."
   }
  ],
  "environnement_c": [
@@ -2056,6 +2215,15 @@
    "warnings"
   ],
   "decision": "La durée est estimée au pas de 30 secondes et plafonnée par la fenêtre. La dernière précision flottante ne décrit pas une moyenne fixée."
+ },
+ "antennes_satellite": {
+  "raison": "le calcul du C ajoute la variation du centre de phase des antennes de satellite donnée par la table ANTEX (c_port/engine/src/ge_products.c, docs/moteur.md « Antennes de satellite ») ; le Rust ne lit que le décalage fixe et rend une hauteur trop basse. Seulement avec des orbites précises et une table qui donne une variation non nulle : sans elle, tout reste comparé au bit près. Vérifié des deux côtés par tools/compare_survey.py (antennes_satellite), rien n'est mis de côté. Aucun calcul des autres comparaisons, des gels ni des scénarios du banc ne reçoit d'antenne de satellite.",
+  "commit": "bc40d048",
+  "commandes": [
+   "post",
+   "survey"
+  ],
+  "ecart_max_m": 0.1
  },
  "scores": [
   {

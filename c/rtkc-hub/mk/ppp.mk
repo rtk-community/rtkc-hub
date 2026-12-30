@@ -10,7 +10,7 @@
 #                        calculs purs, puis opérations sur une base PostgreSQL jetable
 #                        (tools/base_jetable.sh, 127.0.0.1)
 #   make fuzz-ppp        libFuzzer (antenne annoncée, convention de point, ANTEX, textes du flux)
-PPP_SRC = src/ppp.c src/json.c src/engine_pur.c src/chrono.c src/text.c src/buf.c src/http.c ../../c_port/src/gc_geo.c
+PPP_SRC = src/ppp.c src/leve_outils.c src/json.c src/engine_pur.c src/chrono.c src/text.c src/buf.c src/http.c ../../c_port/src/gc_geo.c
 ALL_C += src/ppp.c src/ppp_db.c tests/test_ppp.c
 
 $(B)/test-ppp-san: tests/test_ppp.c $(PPP_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
@@ -24,7 +24,7 @@ $(B)/test-ppp-vg: tests/test_ppp.c $(PPP_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
 # Point de la position de référence : ramenée à l'ARP, refus, moyenne PPP au même point (propre au hub C,
 # src/point_reference.h, docs/hub-c/point-reference.md).
 ALL_C += src/point_reference.c tests/test_point_reference.c
-POINT_REF_SRC = src/point_reference.c src/ppp.c $(TRANSFORM_CLI_SRC)
+POINT_REF_SRC = src/point_reference.c src/ppp.c src/leve_outils.c $(TRANSFORM_CLI_SRC)
 $(B)/test-point-reference-san: tests/test_point_reference.c $(POINT_REF_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_point_reference.c $(POINT_REF_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lm -o $@
 $(B)/test-point-reference-vg: tests/test_point_reference.c $(POINT_REF_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)

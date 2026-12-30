@@ -13,7 +13,6 @@
 #include <unistd.h>
 
 #include "json.h"
-#include "query.h"
 #include "text.h"
 
 #include "mh_common.h"
