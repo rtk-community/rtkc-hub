@@ -100,7 +100,13 @@
   },
   "_sqlx_migrations": [
    {
-    "ou": "version = 211 AND description = 'reference repere date'",
+    "ou": "version = 203 AND description = 'surveillance heures'",
+    "raison": "migration 0203 (colonnes des heures de la surveillance des bases, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
+    "commit": "migration surveillance_heures",
+    "requise": true
+   },
+   {
+    "ou": "version = 204 AND description = 'reference repere date'",
     "raison": "migration reference_repere_date (repère, date et vitesse des positions de référence, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
     "commit": "migration reference_repere_date",
     "requise": true

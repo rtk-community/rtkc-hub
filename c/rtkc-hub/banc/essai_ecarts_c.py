@@ -33,6 +33,7 @@ Sans hub ni base de données. Vérifie que la mise de côté est étroite :
 """
 import gzip
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -1683,6 +1684,41 @@ class LiaisonStation(unittest.TestCase):
         self.assertEqual(r['auto_checks'], d['auto_checks'])
         avant['auto_checks']['reasons'].pop(0)
         self.assertTrue(banc.ecart_c_contrat(e, req, a)[1])
+
+
+class MigrationsDeclarees(unittest.TestCase):
+    """Les migrations ajoutées après le gel de la référence figée du Rust sont toutes déclarées dans
+    ecarts_c.json, sous leur numéro et leur nom (contrôle rapide, sans base ni hub)."""
+
+    def test_chaque_migration_apres_le_gel_est_declaree(self):
+        racine = Path(__file__).resolve().parents[3]
+        fichiers = {}
+        for f in sorted((racine / 'crates' / 'hub' / 'migrations').glob('*.sql')):
+            numero, nom = f.stem.split('_', 1)
+            fichiers[int(numero)] = (nom.replace('_', ' '), f)
+        with gzip.open(Path(__file__).resolve().parents[1] / 'tests' / 'reference-rust' / 'banc'
+                       / 'scenarios' / 'inspection.json.gz', 'rt', encoding='utf-8') as g:
+            lignes = json.load(g)['releves']['bases:avant']['_sqlx_migrations']
+        figees = {json.loads(l)['version'] for l in lignes}
+        self.assertIn(1, figees)
+        declarees = {}
+        for e in json.loads(banc.ECARTS_C.read_text())['tables']['_sqlx_migrations']:
+            m = re.match(r"version = (\d+) AND description = '([^']+)'", e['ou'])
+            self.assertIsNotNone(m, e['ou'])
+            declarees[int(m[1])] = m[2]
+        attendues = {v: nom for v, (nom, _) in fichiers.items() if v not in figees}
+        self.assertEqual(declarees, attendues)
+
+
+class ValeurMasqueeHorsChaine(unittest.TestCase):
+    """Une valeur du passage masquée hors chaîne (un port fermé) : la ligne se relit et ressort telle quelle."""
+
+    def test_ligne_avec_port_masque(self):
+        ligne = '{"mountpoint": "LOC1", "remote_host": "127.0.0.1", "remote_port": ${BANC_PORT_FERME}}'
+        ref, rejoue = banc.bases_rejouees(banc.regles(), {'nom': 'inspection'})
+        releve = {'bases': [ligne]}
+        self.assertEqual(ref(releve)['bases'], [ligne])
+        self.assertEqual(rejoue({}, releve)['bases'], [ligne])
 
 
 if __name__ == '__main__':

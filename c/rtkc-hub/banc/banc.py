@@ -1802,6 +1802,20 @@ MOTIF_OCCUPE = ("le nom « EXIST1 » est déjà pris : une base existante "
                 "ne se relie qu'avec l'accord de l'administrateur")
 
 
+VALEUR_NOMMEE = re.compile(r'(?<!\\)(":\s*)\$\{(\w+)\}(?=\s*[,}\]])')
+VALEUR_RENDUE = re.compile(r'"\\u0001(\w+)"')
+
+
+def lire_ligne(l):
+    """Ligne d'un relevé : une valeur du passage masquée hors chaîne (« "remote_port": ${NOM} »,
+    Juge.masquer) n'est plus du JSON ; elle est lue comme une marque, rendue par ecrire_ligne."""
+    return json.loads(VALEUR_NOMMEE.sub(r'\1"\\u0001\2"', l))
+
+
+def ecrire_ligne(x):
+    return VALEUR_RENDUE.sub(r'${\1}', json.dumps(x, sort_keys=True, ensure_ascii=False))
+
+
 def bases_rejouees(rg, scen):
     """Rejeu contre la référence figée : (ajuster_ref, ajuster) des relevés des bases.
 
@@ -1834,11 +1848,11 @@ def bases_rejouees(rg, scen):
     def masquer(t, rows):
         out = []
         for l in rows:
-            r = json.loads(l)
+            r = lire_ligne(l)
             for t2, c in champs:
                 if t2 == t and isinstance(r.get(c), (int, float)) and not isinstance(r.get(c), bool):
                     r[c] = copie_publique.NON_COMPARE
-            out.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
+            out.append(ecrire_ligne(r))
         return out
 
     def ajuster_ref(r):
@@ -1848,8 +1862,7 @@ def bases_rejouees(rg, scen):
         if (r2 and 'pairing_requests' in r2
                 and any(e.get('contrat') == 'liaison' and scen.get('nom') in e['scenarios']
                         for e in rg.get('ecarts_c_requetes_tous', ()))):
-            r2['pairing_requests'] = sorted(json.dumps(reference_liaison(json.loads(l)),
-                                                    sort_keys=True, ensure_ascii=False)
+            r2['pairing_requests'] = sorted(ecrire_ligne(reference_liaison(lire_ligne(l)))
                                            for l in r2['pairing_requests'])
         n = sum(1 for t, rows in (r2 or {}).items() if isinstance(rows, list) for l in rows
                 if copie_publique.NON_COMPARE in l)
@@ -1862,7 +1875,7 @@ def bases_rejouees(rg, scen):
         def c_side(t, rows):
             out = []
             for l in masquer(t, rows):
-                x = json.loads(l)
+                x = lire_ligne(l)
                 if t == '_sqlx_migrations':
                     for e in rg.get('ecarts_c_empreintes', ()):
                         if x.get('version') == e['version'] and x.get('checksum') == '\\x' + e['c']:
@@ -1878,7 +1891,7 @@ def bases_rejouees(rg, scen):
                 for e in rg.get('ecarts_c_colonnes_defaut', ()):
                     if e['table'] == t and e['colonne'] in x and x[e['colonne']] is e['valeur']:
                         del x[e['colonne']]
-                out.append(json.dumps(x, sort_keys=True, ensure_ascii=False))
+                out.append(ecrire_ligne(x))
             return out
         v2 = lignes(v, c_side, tables_c)
         for e in rg.get('ecarts_c_colonnes', ()):
