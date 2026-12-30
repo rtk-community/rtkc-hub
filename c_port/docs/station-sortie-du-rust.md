@@ -25,15 +25,11 @@ Rust). Salle blanche respectée : ni `caster/` ni `c_port/caster/` lus.
   `gnss-engine` et `ntrip` servent aussi au hub, au rover, aux oracles du hub ou au fuzzing. Seules
   `crates/station-core` et `crates/station` sortent. `crates/charte` n'est pas une crate Cargo
   (feuille de style et polices communes) et reste.
-- **Quatre autres produits dépendent encore de `station-core` par Cargo** ; c'est la **condition
-  d'arrêt de l'étape 3** (tableau « Autres crates » plus bas) :
-  1. le **rover** : `espace-rover/rover-core` (`station_core::backoff` et
-     `station_core::config::Secret`, dans `source.rs`, `hub.rs`, `config.rs`, `corrections.rs`) ;
-  2. l'**oracle du rover C** : `c_port/oracle-rover` (`station_core::backoff`, `services.rs`) ;
-  3. le **fuzzing Rust** : `fuzz/` (`fuzz_targets/localcaster_request.rs`,
-     `station_core::localcaster::parse_request`) ;
-  4. les **essais du hub Rust** : `crates/hub` en dépendance d'essai
-     (`tests/liaison_station.rs`, le vrai client de la Station contre le hub).
+- **Un autre produit dépend encore de `station-core` par Cargo** ; c'est la **condition d'arrêt de
+  l'étape 3** (tableau « Autres crates » plus bas) : les **essais du hub Rust**, `crates/hub` en
+  dépendance d'essai (`tests/liaison_station.rs`, le vrai client de la Station contre le hub).
+  Depuis le 29/12/2026, le rover (`espace-rover/rover-core`) a sa copie de `backoff` et de `Secret`,
+  l'oracle du rover C (`c_port/oracle-rover`) s'en sert, et le fuzzing Rust est retiré.
 - **Le binaire Rust de la Station ne sert plus d'oracle au hub** depuis le 29/12/2026 : les preuves des chaînes
   complètes (`verif-station-autonome-c`, `verif-station-chaine-c`, `verif-chaine-corrections-c`) sont tout en C.
 - **La Station C lit à la construction des fichiers qui sont dans `crates/station-core`** :
@@ -82,12 +78,9 @@ Rust). Salle blanche respectée : ni `caster/` ni `c_port/caster/` lus.
 | --- | --- | --- | --- |
 | `release-station.yml`, tâche `build` | `cargo zigbuild -p rtkc-station` (trois cibles) ; déclenché par `crates/station*/**`, `Cargo.lock` | tâche `build-c` seule, trois cibles (aarch64, armv7, x86_64), archives au nom de `install.sh` | 2 |
 | `release-station.yml`, tâches `dev` et `publish` | attendent `build` et `build-c` | `build-c` seul | 2 |
-| `securite-station.yml` (clippy macOS et Windows, chaque dimanche) | `cargo clippy -p station-core -p rtkc-station` | rien à remplacer (la Station C ne vise que Linux) ; retiré avec les crates | 3 |
 | `c23-preuves.yml`, tâche `station-c` | `make test-station-reseau` (parité contre la Station Rust) | contrôles en C seul (`normes`, essais C) quand le Rust n'est plus là | 3 |
 | `c23-preuves.yml`, tâche « Chaînes complètes » | `cargo build -p rtkc-station -p gnss-vrs` (côté Rust des chaînes) | dépend aussi du hub Rust (chantier du hub) ; les preuves passent dans l'instantané | 3 (avec le chantier du hub) |
 | `caster-amont-informatif.yml` | `cargo build --bin backoffice --bin rtkc-station` | la Station C (`--station`) ; **fichier aussi visé par le chantier du hub** | 3 (après accord entre les deux chantiers) |
-| `fuzz.yml` | cible `localcaster_request` sur `station_core::localcaster` | la cible C équivalente existe (`fz_chaines`, `st_lcaster.c`) | 3 (condition d'arrêt : `fuzz/` dépend de `station-core`) |
-| `android.yml` | déclenché par `crates/station-core/**` (le rover en dépend) | — | 3 (condition d'arrêt : rover) |
 | `ci.yml`, tâche `rust` | `cargo fmt/clippy/test --all` compile `crates/station*` | inchangé (le workspace n'a plus la Station à l'étape 3) | 3 |
 | `c23-clang-recent.yml` (`.github/c23-projets.txt`) | construit `station-reseau`, donc `gen_ui.py` lit `crates/station-core/src/ui` | même liste, l'interface lue au nouvel emplacement | 1 (deux emplacements), 3 |
 | `export-public.yml` | `scripts/separation-station/**` | — | 3 (relu, pas forcément changé) |
@@ -106,9 +99,6 @@ Rust). Salle blanche respectée : ni `caster/` ni `c_port/caster/` lus.
 
 | Utilisateur | Lien | Conséquence |
 | --- | --- | --- |
-| `espace-rover/rover-core` | dépendance Cargo `station-core` : `backoff::{classify, jitter, Backoff, Cause, STABLE_AFTER}`, `config::Secret` | **bloque l'étape 3** : il faut d'abord donner au rover sa propre copie de ces deux modules (code Rust du rover, hors de ce chantier : « aucune fonction Rust ajoutée ») ou retirer le rover Rust (port C du rover, `c_port/rover`, qui a déjà `rv_backoff`) |
-| `c_port/oracle-rover` | dépendance Cargo `station-core` (`backoff`) | même condition : l'oracle du rover C prend le backoff du rover Rust quand il l'aura |
-| `fuzz/` (Rust) | dépendance Cargo `station-core`, cible `localcaster_request` | **bloque l'étape 3** : retirer la cible demande une décision (la cible C `fz_chaines` couvre `st_lcaster.c`) |
 | `crates/hub` (essais) | dépendance d'essai `station-core`, `tests/liaison_station.rs` (environ 2 400 lignes) | **bloque l'étape 3** tant que le hub Rust existe ; sort avec le hub Rust (chantier du hub) ou devient un essai hub C ↔ Station C |
 | `c/rtkc-hub/tools/verif_cadre.py`, `banc_nuit.py` | lisent `crates/station-core/src/pairing.rs`, `hub.rs` | chantier du hub ; à réécrire contre la Station C |
 | `scripts/test-station-*.cjs`, `scripts/i18n-extract.mjs`, `tools/antennes_igs.py`, `scripts/capacite/charge.py` | lisent `crates/station-core/src/ui` | nouvel emplacement de l'interface (étape 3) |
@@ -136,12 +126,9 @@ bit près) ; les autres sont nommés dans l'instantané avec leur raison.
 
 ## Ce qui demande une décision du propriétaire
 
-1. **Le rover Rust** (`espace-rover/rover-core`) dépend de `station-core` : soit on lui donne sa
-   propre copie de `backoff` et `Secret` (code Rust ajouté au rover, ce que ce chantier n'a pas le
-   droit de faire), soit le rover Rust sort d'abord (port C du rover). Tant que rien n'est décidé,
-   l'étape 3 ne peut pas se faire.
-2. **Le fuzzing Rust** (`fuzz/`) : retirer la cible `localcaster_request` (la cible C couvre le même
-   code C), ou attendre.
+1. **Le rover Rust** (`espace-rover/rover-core`) : **fait** (29/12/2026), il a sa propre copie de
+   `backoff` et de `Secret`.
+2. **Le fuzzing Rust** : **fait** (29/12/2026), retiré ; `fuzz.yml` lance les cibles C.
 3. **Les essais `liaison_station.rs` du hub Rust** : ils partent avec le hub Rust (chantier voisin).
 4. **La cible armv7** : la publier en C (Alpine `armv7`, non essayée sur un vrai Pi 32 bits) ou la
    retirer de `install.sh`.
@@ -294,14 +281,13 @@ aarch64 de la station d'essai est concerné de la même façon que celui de x86_
 depuis la latitude et la longitude), options comparées, et parité des paquets prouvée contre
 l'oracle Rust construit pour musl : `c_port/docs/station-calculs-musl.md`.
 
-### Cible fuzz C du caster local (`localcaster_request`)
+### Cible fuzz C du caster local
 
 `sc_lc_requete` (`station-chaines/fuzz/fz_chaines.c`, cible 6, graines
-`station-chaines/fuzz/graines/sc_lc_requete/`) est l'équivalent C de la cible Rust
-`fuzz/fuzz_targets/localcaster_request.rs` : l'en-tête reçu, s'il est de l'UTF-8 valide, copié à sa
+`station-chaines/fuzz/graines/sc_lc_requete/`) est l'équivalent C de l'ancienne cible Rust
+`localcaster_request` : l'en-tête reçu, s'il est de l'UTF-8 valide, copié à sa
 taille exacte (sans zéro final, comme un `&str`), lu par `st_lc_parse_request` seul ; le chemin et
-l'autorisation lus doivent être pris dans le texte. La cible Rust reste tant que `fuzz/` dépend de
-`station-core`.
+l'autorisation lus doivent être pris dans le texte. La cible Rust est retirée depuis le 29/12/2026.
 
 Dès ses premières secondes, elle a trouvé un **écart avec le Rust** : le C coupait le chemin et
 l'autorisation au premier octet nul (`st_strndup`), alors qu'un `&str` de Rust les garde. Ainsi
@@ -537,8 +523,8 @@ la première fenêtre du QC avant ce relevé : décision à prendre (chantier du
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2)
 
 1. **Le rover Rust, l'oracle du rover C, le fuzzing Rust et les essais du hub Rust** dépendent de
-   `station-core` par Cargo (tableau « Autres crates » plus haut) : inchangé, décisions 1 à 3 du
-   propriétaire.
+   `station-core` par Cargo : décisions 1 à 3 du propriétaire (les trois premiers sont réglés depuis,
+   le 29/12/2026).
 2. **Les 9 oracles de parité** ne sont pas figés (taille des corpus, ci-dessus) : sans le Rust, la
    parité au bit près des fonctions n'est plus rejouée ; seuls les contrôles propres au C, les
    13 bancs figés et l'instantané restent.
@@ -741,7 +727,8 @@ devenait « ${PID} » à une seule place (7 faux écarts au banc des chaînes). 
 
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2), liste exacte après l'étape 6
 
-1. **Dépendances Cargo hors de la Station** (inchangé, décisions 1 à 3 du propriétaire) :
+1. **Dépendances Cargo hors de la Station** (décisions 1 à 3 du propriétaire ; rover, oracle du
+   rover et fuzzing réglés depuis, le 29/12/2026) :
    `espace-rover/rover-core` (`station_core::backoff`, `station_core::config::Secret`),
    `c_port/oracle-rover` (`station_core::backoff`), `fuzz/` (`localcaster::parse_request`), essais
    d'intégration de `crates/hub` (`tests/liaison_station.rs`).
@@ -850,7 +837,8 @@ identiques à `2a024f9e9` selon git, nombre de cas différent).
 
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2), liste exacte après l'étape 7
 
-1. **Dépendances Cargo hors de la Station** (inchangé, décisions 1 à 3 du propriétaire) :
+1. **Dépendances Cargo hors de la Station** (décisions 1 à 3 du propriétaire ; rover, oracle du
+   rover et fuzzing réglés depuis, le 29/12/2026) :
    `espace-rover/rover-core` (`station_core::backoff`, `station_core::config::Secret`),
    `c_port/oracle-rover` (`station_core::backoff`), `fuzz/` (`localcaster::parse_request`), essais
    d'intégration de `crates/hub` (`tests/liaison_station.rs`).
@@ -963,7 +951,8 @@ cible par cible.
 
 ### Ce qui bloque encore le retrait de `crates/station*` (phase 2), liste exacte après l'étape 8
 
-1. **Dépendances Cargo hors de la Station** (inchangé, décisions 1 à 3 du propriétaire) :
+1. **Dépendances Cargo hors de la Station** (décisions 1 à 3 du propriétaire ; rover, oracle du
+   rover et fuzzing réglés depuis, le 29/12/2026) :
    - `espace-rover/rover-core/Cargo.toml` : `station_core::backoff` (`hub.rs`, `corrections.rs`,
      `source.rs`) et `station_core::config::Secret` (`config.rs`) ;
    - `c_port/oracle-rover/Cargo.toml` : `station_core::backoff` (`services.rs`) ;
@@ -987,7 +976,8 @@ cible par cible.
    Rust » et les chaînes complètes (`verif-station-chaine`, variante Rust) construisent encore la
    Station Rust. Les filtres de chemins de cinq workflows nomment `crates/station*` :
    `android.yml`, `c23-preuves.yml`, `fuzz.yml`, `caster-amont-informatif.yml`,
-   `release-station.yml` (`crates/station-core/src/ui/**`).
+   `release-station.yml` (`crates/station-core/src/ui/**`) ; réglés depuis, le 29/12/2026, pour
+   `android.yml` et `fuzz.yml`.
 4. **Ancienne interface** : la Station C embarque encore `crates/station-core/src/ui`
    (`station-reseau/gen_ui.py`, `ui_construire.py`, `ui_unique.py`, `station/station.mk`,
    `station/essai_sans_rust.sh`), lue aussi par `scripts/test-station-*-ui.cjs`,
@@ -1118,24 +1108,13 @@ Les preuves de la Station elle-même ne demandent plus le Rust : les neuf oracle
 se rejouent sans lui, sous gcc-14, clang-18, ASan et valgrind, et plus aucun fichier lu par un
 générateur n'est sous `crates/station*` ou `c_port/oracle-station*`. Ce qui reste :
 
-1. **Rover Rust** (`espace-rover/rover-core/Cargo.toml`, dépendance `station-core`) : emploie
-   `station_core::backoff` (`Backoff`, `Cause`, `classify`, `jitter`, `STABLE_AFTER` dans
-   `source.rs`, `hub.rs`, `corrections.rs`) et `station_core::config::Secret` (`hub.rs`,
-   `config.rs`). **À faire** : décision 1 du propriétaire (le rover Rust reste-t-il ?). S'il reste,
-   déplacer ces deux petits modules (règles de reconnexion du document 7 du contrat d'API, secret
-   lu dans un fichier) dans une crate partagée hors de `crates/station*` (par exemple à côté de
-   `crates/ntrip`), dans une PR à part, sans en changer le code, et faire dépendre le rover de
-   cette crate ; s'il part au profit du rover C, la dépendance part avec lui.
-2. **Oracle du rover C** (`c_port/oracle-rover/Cargo.toml`) : `station_core::backoff` dans
-   `services.rs`. **À faire** : même crate partagée que le point 1 (un changement de chemin dans
-   `Cargo.toml`), ou figer cet oracle comme ceux de la Station (générateur C des entrées, deux
-   passages, commit « gel : ») avant de retirer le Rust du rover.
-3. **Fuzz Rust** (`fuzz/Cargo.toml`, cible `localcaster_request` :
-   `station_core::localcaster::parse_request`) et `fuzz.yml` (filtre de chemins
-   `crates/station-core/src/localcaster.rs`). **À faire** : retirer cette cible avec
-   `crates/station*` ; la lecture des requêtes du caster local est fuzzée en C
-   (`station-chaines/fuzz/fz_chaines.c`, cible `sc_lc_requete`, son équivalent C) ; garder les
-   autres cibles de `fuzz/`.
+1. **Rover Rust** : **fait** (29/12/2026). `espace-rover/rover-core` a sa copie des règles de
+   reconnexion (`backoff.rs`) et du secret lu dans un fichier (`secret.rs`).
+2. **Oracle du rover C** (`c_port/oracle-rover`) : **fait** (29/12/2026), il prend `backoff` dans
+   `rover-core`.
+3. **Fuzz Rust** : **fait** (29/12/2026), retiré. La lecture des requêtes du caster local est
+   fuzzée en C (`station-chaines/fuzz/fz_chaines.c`, cible `sc_lc_requete`), les autres décodeurs
+   par `fuzz.yml`.
 4. **Essais du hub Rust** (`crates/hub/Cargo.toml`, dépendance d'essai `station-core` ;
    `crates/hub/tests/liaison_station.rs`, 39 emplois de `station_core`) : la liaison
    Station ↔ hub est essayée avec la Station Rust. **À faire** : réécrire cet essai contre la
@@ -1155,7 +1134,7 @@ générateur n'est sous `crates/station*` ou `c_port/oracle-station*`. Ce qui re
    décision 5 du propriétaire ; si elle reste servie, la déplacer telle quelle dans
    `c_port/station-reseau/ui-ancienne` (étape 3) et changer ces chemins dans la même PR ; si elle
    part, retirer son service et ces essais.
-7. **CI** : filtres de chemins `crates/station*` dans `android.yml`, `c23-preuves.yml`, `fuzz.yml`,
+7. **CI** : filtres de chemins `crates/station*` dans `c23-preuves.yml`,
    `caster-amont-informatif.yml`, `release-station.yml` ; la tâche « Station C contre Station Rust »
    et les chaînes complètes Rust contre C (`verif-station-chaine`, variante Rust) de
    `c23-preuves.yml` construisent la Station Rust ; les rejeux figés ne tournent pas en CI.

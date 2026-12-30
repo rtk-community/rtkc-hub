@@ -2,7 +2,7 @@
  * Copyright (C) 2024-2026 RTK Community */
 /* Parties sans entrée-sortie des services de rover-core (lot D) : gpsd.rs (objets VERSION,
  * DEVICES, TPV, SKY, WATCH, POLL, découpage des commandes), hub.rs (`HubStatus`), api.rs
- * (`host_allowed`, `origin_allowed`), backoff de station-core (document 7), user-agent. */
+ * (`host_allowed`, `origin_allowed`), backoff (document 7), user-agent. */
 #ifndef RV_SERVICES_H
 #define RV_SERVICES_H
 
@@ -72,7 +72,7 @@ bool rv_host_allowed(const char *host, size_t n);
 bool rv_origin_allowed(const char *origin, size_t on, const char *host, size_t hn, bool has_host, char *const *allowed,
                        const size_t *allowed_n, size_t n_allowed);
 
-/* ---- backoff (station-core) ---- */
+/* ---- backoff.rs ---- */
 typedef enum { RV_CAUSE_DISCONNECT, RV_CAUSE_CONFLICT, RV_CAUSE_UNAUTHORIZED, RV_CAUSE_NOT_FOUND } rv_cause;
 
 typedef struct {

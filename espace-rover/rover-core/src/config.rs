@@ -2,14 +2,15 @@
 //!
 //! Comme pour la station, le mot de passe NTRIP ne figure jamais dans ce fichier : seulement le
 //! **chemin** d'un fichier de secret (mode 0600 conseillé) ou le nom d'une variable d'environnement
-//! ([`station_core::config::Secret`]). Il n'est ni journalisé ni rendu par l'API locale.
+//! ([`crate::secret::Secret`]). Il n'est ni journalisé ni rendu par l'API locale.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use station_core::config::Secret;
+
+use crate::secret::Secret;
 
 /// Version du format de `rover.toml`.
 pub const CONFIG_VERSION: u32 = 1;

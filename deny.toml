@@ -36,9 +36,6 @@ allow = [
     "BSL-1.0",
     "Unlicense",
     "CDLA-Permissive-2.0",
-    # libfuzzer-sys (espace de fuzzing `fuzz/`) : « (MIT OR Apache-2.0) AND NCSA ». NCSA (licence de
-    # LLVM avant 2019, proche de la MIT/BSD) : permissive, compatible AGPL-3.0.
-    "NCSA",
 ]
 confidence-threshold = 0.8
 exceptions = [
@@ -56,8 +53,6 @@ exceptions = [
     { name = "rover-android", allow = ["AGPL-3.0-or-later"] },
     { name = "rover-core", allow = ["AGPL-3.0-or-later"] },
     { name = "rtkc-rover", allow = ["AGPL-3.0-or-later"] },
-    # Espace de fuzzing (`fuzz/`), vérifié à part.
-    { name = "rtkc-fuzz", allow = ["AGPL-3.0-or-later"] },
 ]
 
 [sources]

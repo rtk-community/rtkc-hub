@@ -90,6 +90,59 @@ static bool drain(int fd)
     }
 }
 
+/* Descripteurs ouverts : autant avant qu'après un démarrage refusé, sinon une écoute reste. */
+static int open_fds(void)
+{
+    int n = 0;
+    for (int fd = 0; fd < 1024; fd++) n += fcntl(fd, F_GETFD) >= 0;
+    return n;
+}
+
+/* Démarrage refusé à chaque écoute, le port étant déjà pris : tout ce qui était ouvert est rendu
+ * (la mémoire est vérifiée par LeakSanitizer à la fin du processus). */
+static void refused_starts(void)
+{
+    int busy = listen_any();
+    uint16_t taken = port_of(busy);
+    for (int k = 0; k < 3; k++) {
+        char cfg[1024];
+        int n = snprintf(cfg, sizeof cfg,
+                         "[receiver]\nkind = \"tcp\"\naddress = \"127.0.0.1:9\"\n"
+                         "[ntrip]\nhost = \"127.0.0.1\"\nport = 9\nmountpoint = \"FZ\"\n"
+                         "user = \"u\"\npassword_env = \"FZ_ROVER_PW\"\nsend_gga = false\n"
+                         "[[nmea]]\nkind = \"gpsd\"\nlisten = \"127.0.0.1:0\"\n"
+                         "[[nmea]]\nkind = \"gpsd\"\nlisten = \"127.0.0.1:%u\"\n"
+                         "[api]\nlisten = \"127.0.0.1:%u\"\n"
+                         "[ntrip_local]\nlisten = \"127.0.0.1:%u\"\npassword_env = \"FZ_ROVER_PW\"\n"
+                         "[ntrip_server]\nhost = \"127.0.0.1\"\nport = 9\nmountpoint = \"SRC\"\nuser = \"b\"\n"
+                         "password_env = \"FZ_ROVER_PW\"\n",
+                         k == 0 ? taken : 0U, k == 1 ? taken : 0U, k == 2 ? taken : 0U);
+        rv_config c;
+        ge_ds err = {0};
+        if (n <= 0 || !rv_config_parse(cfg, (size_t)n, &c, &err)) {
+            fprintf(stderr, "%.*s\n", (int)err.len, err.s);
+            abort();
+        }
+        int before = open_fds();
+        rover_t *r = rv_xmalloc(sizeof *r);
+        memset(r, 0, sizeof *r);
+        r->base = event_base_new();
+        if (start(r, &c, ".", &err)) abort();
+        if (!err.s || !strstr(err.s, "os error 98")) {
+            fprintf(stderr, "démarrage refusé %d : %.*s\n", k, (int)err.len, err.s ? err.s : "");
+            abort();
+        }
+        rover_free(r);
+        if (open_fds() != before) {
+            fprintf(stderr, "démarrage refusé %d : une écoute reste ouverte\n", k);
+            abort();
+        }
+        rv_config_free(&c);
+        ge_ds_free(&err);
+    }
+    close(busy);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     static bool init;
@@ -106,6 +159,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         fputs("rv1.fz.jeton\n", f);
         fclose(f);
         (void)chmod(TOKDIR "/jeton", 0600);
+        refused_starts();
     }
     if (size < 1) return 0;
     unsigned door = data[0] % 7;
