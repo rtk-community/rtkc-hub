@@ -41,3 +41,8 @@ check-inscription: $(B)/mh-backoffice-san
 check: check-mdp-session
 check-mdp-session: $(B)/mh-backoffice-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_mdp_session.py $<
+
+.PHONY: check-pied-frontal
+check: check-pied-frontal
+check-pied-frontal: $(B)/mh-backoffice-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_pied_frontal.py $<

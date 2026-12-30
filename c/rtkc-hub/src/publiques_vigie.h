@@ -50,6 +50,9 @@ typedef struct {
 	/* HTML déjà sûr écrit après le pied, dans main (partie ajoutée au dessin, précédée du
 	 * commentaire <!-- vigie:ajouts -->) ; nul : rien. */
 	const char *apres_pied;
+	/* Pas de lien « Espace des opérateurs » : le frontal public, par où vient la visite, ne sert pas
+	 * l'administration. */
+	bool sans_operateurs;
 	/* HTML déjà sûr écrit dans <head>, après la feuille (scripts et manifeste de /rover) ; nul : rien. */
 	const char *tete;
 } mh_pubv_cadre;

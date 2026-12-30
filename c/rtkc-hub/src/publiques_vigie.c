@@ -173,10 +173,14 @@ void mh_pubv_pied(mh_buf *b, const mh_pubv_cadre *c)
 	 * « Espace des opérateurs » : la connexion du
 	 * back-office Vigie. */
 	mh_buf_puts(b, "</span>\n<span>");
-	if ((c->allumees & (1u << MH_PUBV_VIE_PRIVEE)) != 0)
-		mh_buf_putf(b, "<a href=\"/vie-privee?lang=%s\">%s</a> · <a href=\"/vie-privee?lang=%s#mentions\">%s</a> · ", code,
+	bool legal = (c->allumees & (1u << MH_PUBV_VIE_PRIVEE)) != 0;
+	if (legal)
+		mh_buf_putf(b, "<a href=\"/vie-privee?lang=%s\">%s</a> · <a href=\"/vie-privee?lang=%s#mentions\">%s</a>", code,
 			    L(l, "Vie privée", "Privacy"), code, L(l, "Mentions légales", "Legal notice"));
-	mh_buf_putf(b, "<a href=\"/vigie/connexion.html\">%s</a></span></footer>\n", L(l, "Espace des opérateurs", "Operator sign-in"));
+	if (!c->sans_operateurs)
+		mh_buf_putf(b, "%s<a href=\"/vigie/connexion.html\">%s</a>", legal ? " · " : "",
+			    L(l, "Espace des opérateurs", "Operator sign-in"));
+	mh_buf_puts(b, "</span></footer>\n");
 	if (c->apres_pied != nullptr && c->apres_pied[0] != 0) {
 		mh_buf_puts(b, "<!-- vigie:ajouts -->\n");
 		mh_buf_puts(b, c->apres_pied);

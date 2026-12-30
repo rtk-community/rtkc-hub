@@ -73,7 +73,10 @@ module.exports = {
   'appairages.html#auto': {
     'Enregistrer': { req: /^PUT \/api\/v1\/pairing\/auto$/, msg: INTERCEPTEE },
     'Validation automatique : coupé': { dlg: /^Allumer la validation automatique \?$/, req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === true },
-    'Validation automatique : activé': { req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === false, msg: INTERCEPTEE }
+    'Validation automatique : activé': { req: /^PUT \/api\/v1\/pairing\/auto$/, corps: (c) => c && c.enabled === false, msg: INTERCEPTEE },
+    'Inscription sans compte : coupée': { req: /^PUT \/api\/v1\/register\/settings$/, corps: (c) => c && c.enabled === true, msg: INTERCEPTEE },
+    'Inscription sans compte : activée': { req: /^PUT \/api\/v1\/register\/settings$/, corps: (c) => c && c.enabled === false, msg: INTERCEPTEE },
+    'Changer le délai': { req: /^PUT \/api\/v1\/register\/settings$/, corps: (c) => c && c.delai_jours === 7, msg: INTERCEPTEE }
   },
   'appairages.html#decisions': {
     'Annuler la validation': { dlg: /Annuler la validation automatique de « Station essai D »/, req: /^POST \/api\/v1\/pairing\/pr1\.essaiD\/cancel$/ }
