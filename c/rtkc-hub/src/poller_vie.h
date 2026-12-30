@@ -5,7 +5,7 @@
  * entre mh-poller, qui le tient, et mh-backoffice, qui le lit (poller_relance.h).
  *
  *   - Sa date de modification est le signe de vie, renouvelé toutes les MH_POLLER_VIE_PAS_S secondes
- *     tant qu'aucune boucle courte (sessions, surveillance, envoi des alertes, rovers, appairages) ne
+ *     tant qu'aucune boucle courte (sessions, surveillance, diagnostic des bases, envoi des alertes, rovers, appairages) ne
  *     passe plus de MH_POLLER_BOUCLE_S dans un même tour. Les travaux longs (purge et rapports de
  *     l'heure, couverture du VBS, lectures de flux) n'y comptent pas : ils peuvent durer.
  *   - Son verrou n'est tenu que par un programme : jamais deux mh-poller à la fois. Système de fichiers

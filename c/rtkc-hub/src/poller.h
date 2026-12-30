@@ -9,6 +9,8 @@
  * Suivi des rovers clients (rover_watch.rs : RoverWatch::observe, module rovers.c) à chaque
  * collecte. À la minute aussi (étape 3d) : agent réseau (fleet::tick, fleet.c), surveillance
  * automatique (watch::run_once, watch.c), ordres firmware sans suite (receivers::check_stalled).
+ * Le diagnostic des bases reçoit le mode commun du tour après le contrôle des bases muettes.
+ * Un fil séparé en est le seul consommateur. Une des huit connexions lui est réservée.
  * Toutes les 10 s : notifications (alerts::dispatch, notify.c) ; toutes les heures : purge et
  * contrôle de vie privée.
  */
@@ -23,6 +25,7 @@
 #include "config.h"
 #include "db.h"
 #include "rovers.h"
+#include "fleet.h"
 
 typedef struct {
 	int64_t id, rx, tx;
@@ -67,6 +70,9 @@ NODISCARD int mh_poll_sessions(mh_poller *p, char *err, size_t el);
 NODISCARD int mh_poll_tables(mh_poller *p, char *err, size_t el);
 /* Le reste de la boucle de 60 s, après poll_tables (sync, bases muettes, services). */
 void mh_poll_minute(mh_poller *p);
+/* Transfert du mode commun du tour au fil de surveillance. */
+bool mh_poll_minute_mode(mh_poller *p, mh_common_mode *mode);
+void mh_poll_surveillance(mh_poller *p, const mh_common_mode *mode, bool (*interrompre)(void));
 /* Boucle de l'heure : db::purge puis db::privacy_check (alerte « privacy:rovers »). */
 void mh_poll_hour(mh_poller *p);
 /* pairing::expire, chaque seconde (pairing::spawn_expiry). */

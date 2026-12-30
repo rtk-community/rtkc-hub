@@ -31,6 +31,8 @@
  *                    (« log_detail ») reste jusqu'à ce que l'administrateur change, chaque ligne 30 jours au
  *                    plus. Changer de choix efface ce qui a été gardé. Valeur inconnue (hub plus récent) :
  *                    « off ».
+ *   gps_l2_correction  « off » (défaut) ou « on » : le caster n'envoie plus aux rovers le signal GPS L2
+ *                    P(Y) des bases UM980 en présence de L2C (caster/docs/contrats/ntrip.md § 2.2).
  * Gardés en base dans settings, clé « caster:reglages » (objet JSON, champs absents = défaut).
  */
 #ifndef MH_CASTREG_REGLAGES_H
@@ -57,6 +59,8 @@
 	" ELSE (value->>'log_detail_until') COLLATE \"C\""                                                             \
 	" BETWEEN to_char(t, 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"                                                     \
 	" AND to_char(t + interval '24 hours 5 minutes', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') END"
+/* Une ligne si la correction GPS L2 est allumée. */
+#define MH_CASTREG_L2_SQL "SELECT 1 FROM settings WHERE key = 'caster:reglages' AND value->'gps_l2_correction' = '\"on\"'"
 /* Balises du bloc géré par le hub dans caster.yaml (lignes entières, blancs de fin permis). */
 #define MH_CASTREG_DEBUT "# début : géré par le hub"
 #define MH_CASTREG_FIN "# fin : géré par le hub"
@@ -76,11 +80,12 @@ typedef struct {
 	char ports_ecrit[32]; /* date du dernier bloc écrit dans caster.yaml, ou "" */
 	mh_detail detail;     /* journal détaillé ; 24 h : seulement jusqu'à detail_fin (MH_CASTREG_DETAIL_SQL) */
 	char detail_fin[32];  /* fin des 24 h, ou "" */
+	bool l2;              /* option de retrait GPS L2 P(Y) des bases UM980 */
 } mh_castreg_reglages;
 
 /* Changements demandés par PUT /api/v1/caster/settings (champ absent : rien à changer). */
 typedef struct {
-	bool a_ports, a_certificat, a_versions, a_mdp, a_mfa, a_muette, a_action, a_detail;
+	bool a_ports, a_certificat, a_versions, a_mdp, a_mfa, a_muette, a_action, a_detail, a_l2;
 	mh_ports ports;
 	bool certificat_auto;
 	bool versions_toutes;
@@ -89,6 +94,7 @@ typedef struct {
 	int muette_s;
 	mh_muette_action action;
 	mh_detail detail;
+	bool l2;
 } mh_castreg_changement;
 
 /* Noms des valeurs dans l'API (« both », « never »…), ou nullptr. */
@@ -97,6 +103,7 @@ const char *mh_castreg_mdp_nom(mh_mdp m);
 const char *mh_castreg_mfa_nom(mh_mfa m);
 const char *mh_castreg_action_nom(mh_muette_action a);
 const char *mh_castreg_detail_nom(mh_detail d);
+const char *mh_castreg_l2_nom(bool allumee);
 
 /* Valeur gardée (texte JSON de settings.value). Faux si le texte n'est pas un objet JSON ; un
  * champ inconnu ou une valeur hors liste est ignoré (valeur par défaut). */
