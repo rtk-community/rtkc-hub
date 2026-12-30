@@ -99,7 +99,7 @@ def main():
     (racine / 'caster').mkdir()
     pile = ad.Pile(a, base_url, socle.url_pour(base_url, 'adopt'), racine, {
         'ADMIN_PASSWORD': ad.ADMIN, 'CASTER_ADM_PORT': str(mapi_port), 'CASTER_CONFIG_DIR': str(racine / 'caster'),
-        'MAPI_PASSWORD': 'mapi-factice'}, 'hub')
+        'MAPI_PASSWORD': 'mapi-factice', 'HUB_DECIPEDE': 'on'}, 'hub')
     verifier(pile.demarrer(), 'le hub démarre')
     port, jeton = pile.h.port, ad.connexion(pile.h.port)
     api = lambda m, ch, corps=None: requete(port, m, '/api/v1' + ch, corps, jeton=jeton)  # noqa: E731

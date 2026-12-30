@@ -232,6 +232,19 @@ class EcartsC(unittest.TestCase):
             rg = dict(self.rg, **{f'ecarts_c_{k}_tous': [{'scenarios': ['ia_absent']}]})
             self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1, k)
 
+    def test_environnement_c_pour_le_c_seulement(self):
+        # Interrupteur d'une fonction éteinte d'origine chez le C : ses scénarios nommés, jamais le Rust ni les autres.
+        for e in json.loads(banc.ECARTS_C.read_text(encoding='utf-8'))['environnement_c']:
+            self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('variables'), e)
+        for nom in ('decipede_equipe', 'decipede_equipe_url', 'decipede_equipe_sans_adresse', 'decipede_firmware'):
+            rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), nom)
+            self.assertEqual(banc.ecart_c_environnement(rg, 'c'), {'HUB_DECIPEDE': 'on'})
+            self.assertEqual(banc.ecart_c_environnement(rg, 'rust'), {})
+        self.assertEqual(banc.ecart_c_environnement(banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'rovers'), 'c'), {})
+        self.assertEqual(banc.ecart_c_environnement(None, 'c'), {})
+        rg = dict(self.rg, ecarts_c_environnement_tous=[{'scenarios': ['absent']}])
+        self.assertEqual(len(banc.ecarts_c_scenarios_inconnus(rg)), 1)
+
     def test_sql_avant_c_pour_le_c_seulement(self):
         # Réglage propre au C posé dans la base du C seulement ; jamais pour le Rust (témoin, gel).
         sql = [e['sql'] for e in self.rg['ecarts_c_sql_avant']]

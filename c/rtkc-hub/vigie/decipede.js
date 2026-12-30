@@ -10,7 +10,9 @@
 // Fonctions reprises (vue « bases/decipede ») : jeton de réseau (adresse de
 // configuration montrée une seule fois), associer, oublier, dissocier, lien vers la fiche de la base,
 // manifeste de firmware publié ou absent. Relecture toutes les 20 s, comme avant.
-/* global Vigie, Systeme */
+// Sans champ « decipede » dans /api/v1/me, le hub ne propose pas cette configuration : la page le dit et
+// montre comment brancher une Decipede en NTRIP ordinaire.
+/* global Vigie, Systeme, VigieMenus */
 (function () {
   "use strict";
   var S = Systeme, esc = Vigie.esc, MONO = S.MONO;
@@ -35,7 +37,7 @@
 
   var T = {
     fr: {
-      titre: "Decipede", desc: "Les stations Decipede (petite carte RP2350 avec un récepteur UM980) : le hub leur sert leur configuration, reçoit leur télémétrie et publie leurs mises à jour.",
+      titre: "Decipede", desc: "Les stations Decipede : le hub leur sert leur configuration, reçoit leur télémétrie et publie leurs mises à jour.",
       renouveler: "Créer ou renouveler le jeton de réseau", reseau: "Réseau Decipede", jeton: "Jeton de réseau", caster: "Caster annoncé", ancien: "Ancien jeton",
       cree: function (c, r) { return "créé le " + c + (r ? ", renouvelé le " + r : ""); }, aucunJeton: "aucun : à créer",
       valable: function (h) { return "valable encore " + h + " h"; }, expire: "plus valable", aucun: "aucun",
@@ -70,6 +72,11 @@
       dlgDissocier: function (mp) { return "Dissocier la station de « " + mp + " » ?"; }, dissocierX: "Elle ne recevra plus de configuration du hub.",
       dissociee: function (mp) { return "Station dissociée de " + mp + "."; },
       oublier: "Oublier", oubliee: function (id) { return "Station " + id + " oubliée."; },
+      garde: "Ce jeton continue de marcher et peut être renouvelé.",
+      pasEncore: "La configuration et la télémétrie des Decipede par le hub ne sont pas encore proposées.", brancher: "Brancher une Decipede",
+      enBase: "En base", enBaseX: "Comme une base NTRIP ordinaire. Créez la base sur le hub, puis donnez l’adresse du caster, le point de montage et les identifiants à la Decipede par la configuration signée de son propre réseau.",
+      enRover: "En rover", enRoverX: "Comme un rover NTRIP ordinaire : adresse du caster, point de montage et, si la base en demande un, compte NTRIP.",
+      versBases: "Ouvrir la liste des bases", versComptes: "Ouvrir les comptes NTRIP",
       // partie ajoutée
       gerer: "Stations vues : oublier", gererX: "Oublier une station la retire de la liste ; elle y revient si elle se présente de nouveau avec le jeton.",
       fiches: "Bases Decipede : fiches", ficheX: "Ouvrir la fiche de la base", firmware: "Firmware et configuration",
@@ -77,7 +84,7 @@
       provision: "Après la création du jeton, mettez l’adresse de configuration rendue dans provision/device.env (CONFIG_URL) du firmware ; le hub ne sert les stations qu’en HTTPS."
     },
     en: {
-      titre: "Decipede", desc: "Decipede stations (small RP2350 board with a UM980 receiver): the hub serves their configuration, receives their telemetry and publishes their updates.",
+      titre: "Decipede", desc: "Decipede stations: the hub serves their configuration, receives their telemetry and publishes their updates.",
       renouveler: "Create or renew the network token", reseau: "Decipede network", jeton: "Network token", caster: "Announced caster", ancien: "Old token",
       cree: function (c, r) { return "created " + c + (r ? ", renewed " + r : ""); }, aucunJeton: "none: to be created",
       valable: function (h) { return "valid for another " + h + " h"; }, expire: "no longer valid", aucun: "none",
@@ -111,6 +118,11 @@
       dlgDissocier: function (mp) { return "Dissociate the station from “" + mp + "”?"; }, dissocierX: "It will no longer receive configuration from the hub.",
       dissociee: function (mp) { return "Station dissociated from " + mp + "."; },
       oublier: "Forget", oubliee: function (id) { return "Station " + id + " forgotten."; },
+      garde: "This token keeps working and can be renewed.",
+      pasEncore: "Configuration and telemetry of Decipede units by the hub are not offered yet.", brancher: "Connect a Decipede",
+      enBase: "As a base", enBaseX: "Like any NTRIP base. Create the base on the hub, then give the caster address, mountpoint and credentials to the Decipede through the signed configuration of its own network.",
+      enRover: "As a rover", enRoverX: "Like any NTRIP rover: caster address, mountpoint and, if the base requires one, an NTRIP account.",
+      versBases: "Open the list of bases", versComptes: "Open the NTRIP accounts",
       gerer: "Seen stations: forget", gererX: "Forgetting a station removes it from the list; it comes back if it shows up again with the token.",
       fiches: "Decipede bases: pages", ficheX: "Open the base page", firmware: "Firmware and configuration",
       manifeste: "Firmware manifest", publie: "published (HUB_DECIPEDE_DIR folder)", absent: "missing (HUB_DECIPEDE_DIR folder)", nonConfigure: "not applicable: no network token",
@@ -121,8 +133,13 @@
 
   function charger(api) {
     return Promise.all([S.lireEtat(api, "/api/v1/decipede/network"), S.lireEtat(api, "/api/v1/decipede/seen"), S.lireEtat(api, "/api/v1/bases?limit=2000"),
-      S.lire(api, "/api/v1/me")]).then(function (r) { return { reseau: r[0], vues: r[1], bases: r[2], me: r[3] }; });
+      S.lire(api, "/api/v1/me")]).then(function (r) {
+      if (r[3] && typeof VigieMenus !== "undefined") { VigieMenus.reseau(r[3]); } // le menu suit le jeton
+      return { reseau: r[0], vues: r[1], bases: r[2], me: r[3] };
+    });
   }
+  function propose(d) { return !d.me || !!d.me.decipede; }
+  function creation(d) { return !!(d.me && d.me.decipede && d.me.decipede.creation); }
   function ok(x) { return !!x && !x.erreur; }
   function role(d) { return d.me && d.me.role ? d.me.role : ""; }
   function admin(d) { return role(d) === "admin"; }
@@ -154,7 +171,17 @@
       corps = S.cle(x.jeton, x.aucunJeton) + S.cle(x.caster, hote) + S.cle(x.ancien, x.aucun);
     }
     return '<section class="p c5">' + tete(icone("reseau"), x.reseau, "") + corps +
-      '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.note(GRACE_H) + "</p>" + S.annonce("reseau") + "</section>";
+      '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.note(GRACE_H) + "</p>" + (admin(d) && r.configured && !creation(d) ? '<p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.garde + "</p>" : "") +
+      S.annonce("reseau") + "</section>";
+  }
+  // Configuration par le hub pas encore proposée : comment brancher une Decipede sans elle.
+  function pasEncore(x) {
+    function voie(titre, texte, href, lien) {
+      return '<h3 style="margin:16px 0 4px;font-size:15px">' + titre + '</h3><p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + texte +
+        '</p><p style="margin:6px 0 0;font-size:13.5px"><a href="' + href + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + lien + "</a></p>";
+    }
+    return S.enTete(x.titre, x.pasEncore, "") + '<div class="g"><section class="p c12">' + tete(icone("antenne"), x.brancher, "") +
+      voie(x.enBase, x.enBaseX, "bases.html", x.versBases) + voie(x.enRover, x.enRoverX, "rovers-comptes.html", x.versComptes) + "</section></div>";
   }
   function selectBases(libres, x, id, val) {
     return '<select aria-label="' + x.baseAssocier + '"' + (id ? ' data-dc-choix="' + esc(id) + '"' : "") + ' style="height:40px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 10px">' +
@@ -245,6 +272,7 @@
   function contenu(lg, d) {
     var x = T[lg];
     S.debut();
+    if (!propose(d)) { return pasEncore(x); }
     var toutes = listeBases(d);
     var dc = toutes ? toutes.filter(function (b) { return b.decipede_id; }) : null;
     var libres = toutes ? toutes.filter(function (b) { return b.origin === "local" && !b.decipede_id; }).map(function (b) { return b.mountpoint; }) : [];

@@ -1954,6 +1954,21 @@
    "decision": "second lot de durcissement du hub C après la relecture de sécurité du code (point A1 : courriel du compte), branche claude/hub-durcissement-2 ; le refus sans mot de passe est prouvé par tools/essai_durcissement2.py"
   }
  ],
+ "environnement_c": [
+  {
+   "scenarios": [
+    "decipede_equipe",
+    "decipede_equipe_url",
+    "decipede_equipe_sans_adresse",
+    "decipede_firmware"
+   ],
+   "variables": {
+    "HUB_DECIPEDE": "on"
+   },
+   "raison": "le hub C ne crée un jeton de réseau Decipede que si HUB_DECIPEDE=on ; le Rust le créait toujours. L'interrupteur est allumé pour comparer toutes les réponses de ces scénarios. Le défaut (création refusée) est essayé par tools/essai_decipede_attente.py",
+   "decision": "la configuration des Decipede par le hub n'est pas proposée d'origine (docs/contrat-api/16-decipede.md)"
+  }
+ ],
  "sql_avant_c": [
   {
    "sql": "INSERT INTO base_rules (code, enabled) VALUES ('deplacee', true)",

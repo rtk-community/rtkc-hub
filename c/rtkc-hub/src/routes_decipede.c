@@ -45,6 +45,31 @@ static json_t *ts(const PGresult *r, int row, int col)
 	return mh_pg_ts_rfc3339(PQgetvalue(r, row, col), true, t) == 0 ? json_string(t) : nullptr;
 }
 
+int mh_decipede_jeton(mh_db *db)
+{
+	PGresult *r = mh_q(db, SQL_DC_NETWORK_GET, 0, nullptr, nullptr);
+	int present = mh_db_ok(r) ? PQntuples(r) > 0 : -1;
+	PQclear(r);
+	return present;
+}
+
+/* Un premier jeton n'est créé que si HUB_DECIPEDE=on ; un jeton présent se renouvelle toujours.
+ * Faux si une réponse est écrite. */
+static bool creation_permise(mh_ctx *c, mh_db *db)
+{
+	if (c->app->cfg.decipede_creation)
+		return true;
+	int present = mh_decipede_jeton(db);
+	if (present < 0)
+		mh_db_error(c, nullptr);
+	else if (!present)
+		mh_api_error(c, MH_E_DISABLED, nullptr,
+			     "la configuration des Decipede par le hub n'est pas encore proposée (HUB_DECIPEDE=on pour l'ouvrir). "
+			     "Une Decipede se branche comme une base ou un rover NTRIP ordinaire : adresse du caster, point de montage, identifiants",
+			     0);
+	return present > 0;
+}
+
 /* GET /api/v1/decipede/network : état (jamais le jeton) */
 void mh_h_decipede_network_get(mh_ctx *c)
 {
@@ -108,6 +133,8 @@ void mh_h_decipede_network_create(mh_ctx *c)
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
 	if (mh_body(c, "NetworkBody", f, 1) != 0 || !mh_require(c, &u, MH_ROLE_ADMIN) || mh_step_up(c, db, &u) != 0)
+		goto done;
+	if (!creation_permise(c, db))
 		goto done;
 	if (mh_random_token(token, 32) != 0 || mh_password_hash(token, 32, hash) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "aléa ou argon2 indisponible", 0);

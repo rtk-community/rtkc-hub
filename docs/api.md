@@ -15,7 +15,7 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `POST /auth/login` `{username, password, totp?}` | public | jeton JWT ; compte à double authentification sans `totp` : `401 totp_required` |
 | `GET /auth/totp` · `POST /auth/totp/setup` `{password}` · `POST /auth/totp/enable` `{code}` · `POST /auth/totp/disable` `{password, code}` · `POST /auth/totp/recovery` `{password, code}` | viewer (son compte) | double authentification : état, QR code et adresse `otpauth://`, activation (rend 10 codes de secours une fois), désactivation, nouveaux codes |
 | `POST /users/{id}/totp/reset` | admin | retire la double authentification d'un compte |
-| `GET /me` · `POST /me/password` | viewer | profil, changement de mot de passe |
+| `GET /me` · `POST /me/password` | viewer | profil (`decipede` présent si la page Decipede est proposée, contrat 16), changement de mot de passe |
 | `GET /users` · `POST /users` · `PATCH /users/{id}` · `DELETE /users/{id}` | admin | comptes |
 | `GET /overview` | viewer | compteurs : bases, QC, sessions, alertes, trafic 24 h |
 | `GET /bases?origin&state&q&qc&bench&limit&offset` | viewer (owner : les siennes) | liste paginée |
@@ -53,7 +53,7 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `POST /bases/{mp}/state` | operator | `validation`, `active`, `degraded`, `quarantine` (retirée et source coupée), `archived` |
 | `DELETE /bases/{mp}` | operator | archivage |
 | `POST /bases/{mp}/credentials` | owner/operator | nouveau mot de passe NTRIP de la source |
-| `POST /decipede/network` · `GET /decipede/network` | admin / operator | jeton de réseau des stations Decipede (contrat 16) : `CONFIG_URL` rendue **une seule fois** ; état sans le jeton |
+| `POST /decipede/network` · `GET /decipede/network` | admin / operator | jeton de réseau des stations Decipede (contrat 16) : `CONFIG_URL` rendue **une seule fois** ; état sans le jeton. Éteint d'origine : premier jeton refusé (`403 feature_disabled`) sans `HUB_DECIPEDE=on` ; un jeton présent se renouvelle toujours |
 | `GET /decipede/seen` · `DELETE /decipede/seen/{id}` | operator | stations Decipede vues (bon jeton) mais non associées ; `PATCH /bases/{mp}` `{"decipede_id": "…", "decipede": {…}}` associe |
 | `GET /decipede/{jeton}/config.json?b=<id>` · `POST /decipede/{jeton}/telemetry?b=<id>` · `GET /decipede/{jeton}/firmware.json` · `…/firmware/{fichier}` | jeton de réseau | ce que le firmware Decipede appelle : configuration (< 4 Kio, ETag/304 ; position fixe seulement si elle est contrôlée, `decipede_position` dans `GET /bases`), télémétrie (202, constats), manifeste et images OTA (`HUB_DECIPEDE_DIR`) |
 | `POST /updates/releases/upload` (en-têtes `X-Version`, `X-Edition`, `X-Arch`, `X-Notes`, corps = binaire ELF) · `GET /updates/releases` · `DELETE /updates/releases/{id}` | admin / operator / admin | versions de Station de RTK Community publiées et signées (Ed25519, contrat 17) ; la clé publique est dans `GET /meta` (`update_signing_key`) |
