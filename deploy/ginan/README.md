@@ -9,10 +9,14 @@ intrinsèque x86, et `-march=native` n'est qu'une option (`ENABLE_ARCHITECTURE_O
 
 ```bash
 # Sur la machine cible (natif) : Pi 5 sous Pi OS 64 bits / Debian, ou PC sous Debian (WSL2 compris).
-docker build -t rtkc/ginan:4.1.4 --build-arg GINAN_REF=v4.1.4 deploy/ginan
+docker build -t rtkc/ginan:4.1.4 deploy/ginan
 # Depuis un PC x86 pour le Pi (QEMU, plusieurs heures) :
 docker buildx build --platform linux/arm64 -t rtkc/ginan:4.1.4 --load deploy/ginan
 ```
+
+Ginan et son pilote MongoDB sont pris au commit écrit dans le `Dockerfile` ; la construction s'arrête si
+l'étiquette mène ailleurs. Pour une autre version, donner l'étiquette et le commit ensemble
+(`--build-arg GINAN_REF=… --build-arg GINAN_COMMIT=…`).
 
 Compte 1 à 2 h sur un Pi 5 avec `BUILD_THREADS=2` (environ 2 Go de RAM par compilation). Base
 Ubuntu 24.04, comme l'image officielle (7/11 : le pilote C++ de MongoDB, nécessaire à la

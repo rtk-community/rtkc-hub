@@ -1,22 +1,49 @@
-# Bibliothèques GNSS d'autres projets : RTKLIB-EX et MRTKLIB
+# Logiciels d'autres projets
 
-On s'appuie sur ces deux bibliothèques, et on le dit : on les lit, on les compile, elles servent
-d'oracle à nos essais et de source quand on adapte une de leurs fonctions. Mais **leurs sources ne
-sont pas dans le dépôt** (AGENTS.md § 4 quater : jamais les sources complètes d'un autre projet ;
-réponse du 15/12/2026, passation § 14.1). Le dépôt garde seulement nos fichiers :
+Tous les programmes extérieurs que nous employons ont leur place ici : **un sous-dossier par logiciel,
+jamais leurs sources** (décision du propriétaire ; AGENTS.md § 4 quater). Le dépôt garde seulement nos
+fichiers : la version, les empreintes, la recette, la licence. On s'appuie sur ces projets, et on le dit.
+
+## Où est quoi
+
+| Logiciel | Sert à | Sa place | Licence |
+|---|---|---|---|
+| RTKLIB-EX | essais : oracle des positions et des conversions | [`rtklib-ex/`](rtklib-ex/LISEZMOI.md) | BSD-2-Clause |
+| MRTKLIB | essais ; bibliothèque liée dans `vbsd` | [`mrtklib/`](mrtklib/LISEZMOI.md) | BSD-2-Clause |
+| vbsd (millipede-vbs-service) | moteur du VBS, facultatif | `deploy/vbsd/` (recette, lanceur, installation) pour l'instant ; ira dans `tiers/vbsd/` | BSD-3-Clause ([`THIRD_PARTY.md`](../THIRD_PARTY.md)) |
+| Ginan, et son pilote MongoDB | corrections SSR, facultatif | `deploy/ginan/` pour l'instant ; ira dans `tiers/ginan/` | Apache-2.0 ([`THIRD_PARTY.md`](../THIRD_PARTY.md)) |
+| PostgreSQL, MongoDB, nginx, certbot, Open-Meteo | services, images officielles | une fiche : [PostgreSQL](fiches/postgresql.md), [MongoDB](fiches/mongodb.md), [nginx](fiches/nginx.md), [certbot](fiches/certbot.md), [Open-Meteo](fiches/open-meteo.md) | dans chaque fiche |
+| Debian, Ubuntu | fond de nos images | [fiche](fiches/images-de-base.md) | selon les paquets |
+| Docker, systemd, WireGuard, smartctl… | paquets du système | [fiche](fiches/systeme.md) | selon les paquets |
+| age, rclone | sauvegarde chiffrée et envoyée au loin | [fiche](fiches/sauvegarde.md) | dans la fiche |
+| Leaflet, ECharts, MapLibre | cartes et graphiques des pages web | [fiche](fiches/bibliotheques-web.md) | [`THIRD_PARTY.md`](../THIRD_PARTY.md) |
+| Compilateurs, outils de la CI | construction et contrôles | [fiche](fiches/outils-essai.md) | non vérifié |
+
+Les bibliothèques liées à nos programmes (OpenSSL, libevent, libpq…) viennent de Debian et ne s'appellent
+pas de l'extérieur : elles n'ont ni dossier ni fiche. Le code **repris** d'un autre projet et réécrit chez
+nous est inscrit dans [`THIRD_PARTY.md`](../THIRD_PARTY.md), pas ici.
+
+## Un dossier : toujours les mêmes fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `versions/NOM.ORIGINE` | dépôt d'origine, étiquette et commit épinglés, nombre de fichiers |
-| `versions/NOM.MANIFESTE.sha256` | empreinte SHA-256 de chaque fichier gardé de la source, licence comprise |
-| `tiers.sh` | téléchargement vérifié, compilation, jeux d'essai, bac à sable |
-| `comparer.py` | rapport des différences entre deux versions |
-| `rapports/` | rapports du bac à sable qui ont servi à adopter une version |
+| `ORIGINE` | nom, genre, dépôt officiel, étiquette, commit complet, licence, place et mémoire demandées, machines. **Le seul endroit où la version s'écrit** ; `aussi=` cite les fichiers du dépôt qui doivent porter la même |
+| `MANIFESTE.sha256` | empreinte SHA-256 de chaque fichier gardé de la source, licence comprise |
+| `recette.sh` (ou `Dockerfile`) | quels fichiers garder, comment compiler |
+| `lanceur.sh` | notre seul point d'appel, pour un moteur ou un service |
+| `LISEZMOI.md` | à quoi il sert, comment l'employer, comment l'enlever |
+| `LICENCE.md` | nom de la licence, adresse et empreinte du texte officiel, avis à garder |
 
-| NOM | Projet | Version | Licence | Langage |
-|---|---|---|---|---|
-| `rtklib-ex` | RTKLIB-EX (demo5), Tim Everett et T. Takasu, <https://github.com/rtklibexplorer/RTKLIB> | `versions/rtklib-ex.ORIGINE` | BSD-2-Clause (`license.txt` de la source) | C99 |
-| `mrtklib` | MRTKLIB, H. Shiono et contributeurs, <https://github.com/h-shiono/MRTKLIB> | `versions/mrtklib.ORIGINE` (le commit que compile `vbsd`) | BSD-2-Clause (`LICENSE` de la source) | C11 |
+Un outil qui ne sert qu'aux essais (`genre=essai`) n'a pas de lanceur. Les deux dossiers présents sont dans
+ce cas. Les essais d'un lanceur vont dans `NOM/essais/`.
+
+À côté : `tiers.sh` (téléchargement vérifié, compilation, jeux d'essai, bac à sable), `comparer.py`
+(différences entre deux versions), `fiches/` (ce qui ne se range pas ici) et `rapports/` (bacs à sable qui
+ont servi à adopter une version).
+
+**Ajouter un logiciel** : créer son dossier avec ces fichiers et l'inscrire dans `THIRD_PARTY.md`.
+`tiers.sh` lit la liste des dossiers, il n'y a rien à y changer. Une fiche dit sa version ainsi :
+« - Version : `valeur`, écrite dans `fichier` » ; `verifier` refuse une fiche périmée.
 
 ## Règles
 
@@ -26,32 +53,37 @@ réponse du 15/12/2026, passation § 14.1). Le dépôt garde seulement nos fichi
    sources vont dans `tiers/sources/NOM`, **hors dépôt** (`.gitignore`) ; `compiler`, `jeux` et
    `essayer` les téléchargent d'eux-mêmes s'il le faut.
 2. **On ne modifie jamais ces sources.** `tiers/tiers.sh verifier` refuse une source téléchargée
-   changée, et tout fichier versionné sous `tiers/` qui n'est pas à nous (la CI le lance, flux
-   `tiers.yml`, sans réseau).
+   changée, tout fichier de `tiers/` hors de la convention, un commit incomplet, une licence qui n'est
+   pas celle de la version épinglée et une autre version écrite ailleurs (`THIRD_PARTY.md`, Dockerfile,
+   fichiers cités par `aussi=`). La CI le lance, flux `tiers.yml`, sans réseau ; `--essai` prouve que
+   chaque faute est bien refusée.
 3. **Une adaptation va dans notre code**, réécrite en C23 (`-std=c23 -Wall -Wextra -Wpedantic
-   -Werror`, gcc-14 et clang-18). Elle le dit en tête de fonction, avec la mention de copyright
-   d'origine : « adapté de RTKLIB-EX 2.5.1, `src/rtcm2.c`, `decode_word` ». Elle est inscrite à
-   `THIRD_PARTY.md`, comme emprunt provisoire à remplacer.
-4. **Ces bibliothèques ne sont jamais liées à nos programmes.** On les compile à part, dans leur
-   propre langage (C99 pour RTKLIB-EX, C11 pour MRTKLIB), pour les essais seulement.
+   -Werror`, gcc-14 et clang-18). Elle le dit en tête de fonction (« adapté de RTKLIB-EX 2.5.1,
+   `src/rtcm2.c`, `decode_word` »), garde la mention de copyright d'origine en tête du fichier et est
+   inscrite à `THIRD_PARTY.md`, comme emprunt provisoire à remplacer.
+4. **RTKLIB-EX et MRTKLIB ne sont jamais liées à nos programmes.** On les compile à part, dans leur
+   propre langage (C99 et C11), pour les essais seulement. Si l'une devient un moteur, elle sera
+   appelée de l'extérieur par son lanceur, toujours sans être liée.
 5. **Salle blanche du caster** : le code de flux et de caster NTRIP (`stream.c`, `streamsvr.c`,
    `str2str` ; `mrtk_stream.c`, `mrtk_streamsvr.c`, `apps/str2str`) n'est jamais lu pour le caster.
 6. MRTKLIB reste épinglée au **même commit** que celui que compile `vbsd`
    (`deploy/vbsd/Dockerfile`) : `verifier` refuse sinon. Les deux changent dans la même PR.
 7. **zlib.** MRTKLIB la demande depuis la v0.7.21 (lecture des `.gz`) ; le Makefile de `vbsd` ne la lie pas.
    `-lz` est ajouté dans **notre** recette (`deploy/vbsd/Dockerfile`, variable `MRTKLIB_LIB` de `make`), jamais
-   dans le code de l'auteur. Noté aussi dans `versions/mrtklib.ORIGINE` (clé `demande`).
+   dans le code de l'auteur. Noté aussi dans `mrtklib/ORIGINE` (clé `demande`).
 
 Ce qui est gardé de chaque source (et donc vérifié) : sources, en-têtes, programmes en ligne de
 commande, fichiers de construction, licences, et pour RTKLIB-EX ses données d'essai publiques
 (`test/data/rinex`, `test/data/rcvraw`). Pas les binaires (DLL, `.so`, `.exe`), ni les interfaces
-graphiques, ni les grosses données d'essai de MRTKLIB. La liste exacte est la fonction `selection`
-de `tiers.sh`.
+graphiques, ni les grosses données d'essai de MRTKLIB. La liste exacte est la partie
+`selection` de leur `recette.sh`.
 
 ## Commandes
 
 ```bash
-tiers/tiers.sh verifier                  # sans réseau : versions, manifestes, MRTKLIB au commit de vbsd
+tiers/tiers.sh liste                     # les logiciels rangés ici et leur version
+tiers/tiers.sh verifier                  # sans réseau : fichiers, versions, manifestes, licences
+tiers/tiers.sh --essai                   # le contrôle lui-même : chaque faute est refusée
 tiers/tiers.sh recuperer rtklib-ex       # télécharge et vérifie la version épinglée (tiers/sources/)
 tiers/tiers.sh compiler rtklib-ex        # programmes dans tiers/build/rtklib-ex (rnx2rtkp, convbin)
 tiers/tiers.sh compiler mrtklib          # programme dans tiers/build/mrtklib (mrtk)
@@ -78,9 +110,10 @@ tiers/tiers.sh essayer mrtklib v0.7.21
 4. écrit `rapport.md` : fichiers de sources changés, puis pour chaque jeu « identique » ou le détail
    (époques, qualité de la solution, écart 3D médian et maximal, lignes RINEX changées).
 
-Si le rapport convient : `tiers/tiers.sh adopter mrtklib v0.7.21` (réécrit `versions/mrtklib.ORIGINE`
-et le manifeste), puis une PR qui ne porte que cette mise à jour (et, pour MRTKLIB, `deploy/vbsd/Dockerfile` et `bench/mrtklib/Dockerfile`), avec le
-rapport rangé dans `tiers/rapports/`. Le rapport **détecte** un changement, il ne dit pas quelle
+Si le rapport convient : `tiers/tiers.sh adopter mrtklib v0.7.21` (réécrit `ORIGINE` et le
+manifeste, et prévient si le texte de la licence a changé), puis une PR qui ne porte que cette mise à jour,
+avec les fichiers que `verifier` signale (pour MRTKLIB, `deploy/vbsd/Dockerfile`, `THIRD_PARTY.md` et
+`moteurs.c`) et le rapport rangé dans `tiers/rapports/`. Le rapport **détecte** un changement, il ne dit pas quelle
 version a raison : un changement de résultats de positionnement qui compte pour nous se mesure
 selon AGENTS.md § 4 ter (protocole gelé avant la mesure).
 

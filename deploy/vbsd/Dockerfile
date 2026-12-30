@@ -8,7 +8,7 @@
 # entier, et refuse tout autre commit. Aucun correctif n'est appliqué. Leurs deux fichiers de licence et
 # celui de tomlc99, rangé dans MRTKLIB, sont gardés dans l'image (/usr/share/doc/vbsd). Inventaire : THIRD_PARTY.md (« Composants tiers
 # compilés »). Suivi des versions : scripts/veille-outils.toml. MRTKLIB_COMMIT est aussi le commit
-# de tiers/versions/mrtklib.ORIGINE (« tiers/tiers.sh verifier » refuse un écart).
+# de tiers/mrtklib/ORIGINE (« tiers/tiers.sh verifier » refuse un écart).
 #
 # debian:trixie-slim, empreinte de l'index (amd64 et arm64) relevée le 22/12/2026
 # (docs/images-epinglees.md).
@@ -47,7 +47,7 @@ COPY --from=build /src/millipede-vbs-service/vbs-engine/tools/vbsd /usr/local/bi
 COPY --from=build /src/millipede-vbs-service/LICENSE /usr/share/doc/vbsd/LICENSE
 COPY --from=build /src/MRTKLIB/LICENSE /usr/share/doc/vbsd/LICENSE.mrtklib
 # tomlc99 : composant d'un autre projet rangé dans MRTKLIB avec son propre fichier de licence
-# (tiers/versions/mrtklib.MANIFESTE.sha256). La construction échoue s'il manque.
+# (tiers/mrtklib/MANIFESTE.sha256). La construction échoue s'il manque.
 COPY --from=build /src/MRTKLIB/src/core/tomlc99/LICENSE /usr/share/doc/vbsd/LICENSE.tomlc99
 COPY deploy/vbsd/entrypoint.sh /usr/local/bin/vbsd-entrypoint
 COPY deploy/vbsd/journal.sh deploy/vbsd/supervision.sh deploy/reserve-disque.sh c/rtkc-hub/src/disque_reserve.h /usr/local/lib/vbsd/

@@ -1,6 +1,10 @@
 //! LAMBDA : résolution d'ambiguïtés entières par moindres carrés entiers (Teunissen 1995 ;
 //! décorrélation et recherche d'après de Jonge & Tiberius 1996, structure reprise de RTKLIB).
 //!
+//! `ltdl`, `gauss`, `perm`, `reduction` et `search` sont adaptées de RTKLIB, `src/lambda.c`.
+//! Copyright (C) 2007-2008 by T.TAKASU, All rights reserved. Licence BSD-2-Clause : texte complet
+//! dans THIRD_PARTY.md.
+//!
 //! Entrées : ambiguïtés flottantes â et leur covariance Q (définie positive). Sorties : les `m`
 //! meilleurs vecteurs entiers et leurs distances (â − a)ᵀ Q⁻¹ (â − a), triées.
 //!

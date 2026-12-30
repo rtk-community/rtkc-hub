@@ -63,6 +63,8 @@ COPY crates/charte/polices /usr/share/rtkc-hub/polices
 COPY docs/manuel /usr/share/rtkc-hub/manuel
 # Fiches d'incident (/manuel/incidents/…), à côté du manuel comme dans docs/ ; sans elles le hub démarre quand même.
 COPY docs/exploitation/incidents /usr/share/rtkc-hub/exploitation/incidents
+# Licence du hub et inventaire des composants extérieurs, avec leurs mentions de licence.
+COPY LICENSE THIRD_PARTY.md /usr/share/doc/rtkc-hub/
 USER rtkc
 # Tâches de fond (collecte des sessions, sourcetables) : programme à part lancé par le back-office.
 ENV MH_POLLER=/usr/local/bin/mh-poller

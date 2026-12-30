@@ -81,10 +81,10 @@ role = "référence historique (pas utilisé dans le code) : lecture des changem
 nom = "RTKLIB demo5 (rtklibexplorer)"
 depot = "https://github.com/rtklibexplorer/RTKLIB.git"
 suivi = "tag"
-fichier = "tiers/versions/rtklib-ex.ORIGINE"
+fichier = "tiers/rtklib-ex/ORIGINE"
 motif = 'etiquette=(\S+)'
 forme = "etiquette"
-role = "référence très utilisée par les rovers du réseau ; épinglée dans tiers/versions (oracle des essais, à essayer par tiers/tiers.sh essayer)"
+role = "référence très utilisée par les rovers du réseau ; épinglée dans tiers/rtklib-ex (oracle des essais, à essayer par tiers/tiers.sh essayer)"
 
 [[outil]]
 nom = "Decipede"

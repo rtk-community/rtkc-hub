@@ -7,6 +7,11 @@
  * Huffman dynamiques et statiques), en un seul appel (entrée entière, Finish) : le flux produit ne
  * dépend pas du découpage des appels (voir docs/hub-c/suivi.md), puis l'en-tête et la fin gzip de
  * flate2 (mtime 0, xfl 0, système 255, CRC-32, taille). Comparé à l'oracle Rust (compare_gnss.py).
+ *
+ * miniz_oxide : Copyright 2013-2014 RAD Game Tools and Valve Software, Copyright 2010-2014 Rich
+ * Geldreich and Tenacious Software LLC, Copyright (c) 2017 Frommi, Copyright (c) 2017-2024 oyvindln.
+ * flate2 : Copyright (c) 2014-2026 Alex Crichton. Pris sous licence MIT : texte complet dans
+ * THIRD_PARTY.md.
  */
 #include "gz.h"
 

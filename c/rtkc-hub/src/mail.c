@@ -17,6 +17,11 @@
  * (IDNA). Le C n'accepte que « local@domaine » ou « Nom affiché <local@domaine> » : partie locale
  * dot-atom ASCII, domaine ASCII (règles d'email_address), nom en mots atext ou UTF-8 séparés de
  * blancs. Hors de ce sous-ensemble : pas d'envoi (journalisé) là où le Rust enverrait.
+ *
+ * Fonctions ew_*, rfc2047 et quoted_string adaptées d'email-encoding : Copyright (c) 2021-2026 Paolo
+ * Barbolini. Message d'après lettre : Copyright (c) 2014-2024 Alexis Mousset, Copyright (c) 2019-2025
+ * Paolo Barbolini, Copyright (c) 2018 K. Pris sous licence MIT : texte complet dans THIRD_PARTY.md.
+ * Fonctions qp_* adaptées de quoted_printable (0BSD) : Copyright (C) 2019 by Kartikaya Gupta.
  */
 #include <arpa/inet.h>
 #include <errno.h>

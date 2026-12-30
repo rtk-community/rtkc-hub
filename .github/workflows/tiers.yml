@@ -1,7 +1,7 @@
 # Composants tiers compilés (sources récupérées par git dans un Dockerfile, un script, un Makefile
 # ou un workflow) : chacun a sa ligne dans THIRD_PARTY.md, avec ses commits épinglés
-# (scripts/tiers_compiles.py). Bibliothèques de tiers/ (RTKLIB-EX, MRTKLIB) : versions et
-# manifestes cohérents, MRTKLIB au commit de vbsd, aucune de leurs sources versionnée
+# (scripts/tiers_compiles.py). Logiciels de tiers/ (un dossier chacun) : versions, manifestes et
+# licences cohérents, une seule version partout, aucune de leurs sources versionnée
 # (tiers/tiers.sh verifier, sans réseau). Les cibles make demandées par les flux existent
 # (essai_cibles_flux.py, « make -n »). Court, aucune dépendance.
 name: Composants tiers
@@ -19,6 +19,10 @@ on:
       - ".github/workflows/**"
       - "scripts/tiers_compiles.py"
       - "tiers/**"
+      - "c/rtkc-hub/src/moteurs.c"
+      - "docker-compose.yml"
+      - "crates/hub/static/index.html"
+      - "c/rtkc-hub/vigie/fond-carte.js"
   push:
     branches: [main]
     paths:
@@ -31,6 +35,10 @@ on:
       - ".github/workflows/**"
       - "scripts/tiers_compiles.py"
       - "tiers/**"
+      - "c/rtkc-hub/src/moteurs.c"
+      - "docker-compose.yml"
+      - "crates/hub/static/index.html"
+      - "c/rtkc-hub/vigie/fond-carte.js"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +58,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Le contrôleur, puis le dépôt
         run: python3 -I scripts/tiers_compiles.py --essai && python3 -I scripts/tiers_compiles.py
-      - name: Bibliothèques de tiers/ (versions, manifestes, rien de leur code versionné), comparateur
-        run: tiers/tiers.sh verifier && python3 -I tiers/comparer.py --essai
+      - name: Logiciels de tiers/ (versions, manifestes, licences, rien de leur code versionné), comparateur
+        run: tiers/tiers.sh --essai && tiers/tiers.sh verifier && python3 -I tiers/comparer.py --essai
       - name: Chaque cible make demandée par un flux existe
         run: python3 -I c/rtkc-hub/tools/essai_cibles_flux.py
