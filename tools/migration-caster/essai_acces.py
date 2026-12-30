@@ -916,6 +916,14 @@ def jouer(noms):
 
 def main():
     if sys.argv[2:]:
+        # Certains noyaux réservent les filtres de prise à un processus privilégié.
+        # Les cinq essais de perte créent donc leurs prises et leur caster dans leur
+        # propre réseau, avec la seule boucle locale. Aucun droit sur le réseau hôte.
+        pertes = {"liaison_perdue", "trou_de_reseau", "reprise_rover", "reprise_plusieurs_sessions", "reprise_base"}
+        if pertes.intersection(sys.argv[2:]) and os.geteuid() != 0:
+            os.execvp("unshare", ["unshare", "--user", "--map-root-user", "--net",
+                                   "sh", "-ec", 'ip link set lo up; exec "$@"', "essai",
+                                   sys.executable, "-I", *sys.argv])
         sys.exit(jouer(sys.argv[2:]))
     # Tous ensemble, chacun son caster et ses ports : la durée est celle du plus long.
     lances = []
