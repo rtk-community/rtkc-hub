@@ -46,7 +46,7 @@ ADMIN = 'MotDePasseAdminFactice-0001'
 MDP = 'MotDePasseFactice-0006'
 ECHECS = []
 R = '/api/v1/vbs/journal/settings'
-JOURNAL_SH = Path(__file__).resolve().parents[3] / 'deploy' / 'vbsd' / 'journal.sh'
+JOURNAL_SH = Path(__file__).resolve().parents[3] / 'tiers' / 'vbsd' / 'journal.sh'
 
 
 def verifier(cond, quoi, detail=''):
