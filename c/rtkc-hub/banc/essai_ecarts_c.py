@@ -61,6 +61,25 @@ MOYENNE_NOTEE = (
     'FOR EACH ROW EXECUTE FUNCTION banc_reglages_moyenne()')
 
 
+class OrdreIndifferent(unittest.TestCase):
+    def normaliser(self, noms, ordre):
+        corps = json.dumps({'type': 'FeatureCollection', 'features': [{'m': n} for n in noms]}).encode()
+        r = {'statut': 200, 'entetes': [('content-type', 'application/json')], 'corps': corps}
+        return banc.normaliser_reponse(r, {}, {'ordre_indifferent': ordre} if ordre else {}, banc.regles())
+
+    def test_champ_nomme(self):
+        self.assertNotEqual(self.normaliser(['LOC1', 'LOC2'], None), self.normaliser(['LOC2', 'LOC1'], None))
+        self.assertEqual(self.normaliser(['LOC1', 'LOC2'], 'features'), self.normaliser(['LOC2', 'LOC1'], 'features'))
+        self.assertNotEqual(self.normaliser(['LOC1', 'LOC1'], 'features'), self.normaliser(['LOC1', 'LOC2'], 'features'))
+        # La référence figée garde l'ordre du jour du gel : même traitement au moment de comparer.
+        figee = self.normaliser(['LOC2', 'LOC1'], None)
+        self.assertEqual(banc.sans_ordre(figee, {'ordre_indifferent': 'features'}),
+                         self.normaliser(['LOC1', 'LOC2'], 'features'))
+        rg = banc.regles()
+        self.assertEqual(banc.ordre_declare(rg, 'suivi_rovers', 'carte des rovers', {})['ordre_indifferent'], 'features')
+        self.assertEqual(banc.ordre_declare(rg, 'rovers', 'carte des rovers', {}), {})
+
+
 class EcartsC(unittest.TestCase):
     def setUp(self):
         self.rg = banc.regles()
@@ -187,7 +206,10 @@ class EcartsC(unittest.TestCase):
         rg = banc.regles()
         for e in rg['ecarts_c_notifications_tous']:
             self.assertTrue(e['raison'] and e['decision'] and e['commit'] and e['messages'])
-        e = rg['ecarts_c_notifications_tous'][0]
+        # Toutes les entrées qui valent pour le scénario de la première s'appliquent ensemble.
+        scenario = rg['ecarts_c_notifications_tous'][0]['scenarios'][0]
+        e = dict(scenarios=[scenario], messages=[m for x in rg['ecarts_c_notifications_tous']
+                                                  if scenario in x['scenarios'] for m in x['messages']])
         recues = [json.dumps(dict(chemin=m['chemin'], corps=dict(text=m['rust'], message=m['rust'].split(' : ', 1)[-1])))
                   for m in e['messages']]
         autre = json.dumps(dict(chemin='/global', corps=dict(message='autre', text='autre')))
@@ -211,6 +233,9 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(duree['scenarios'], ['surveillance_vbs'])
         for e in ec.get('requetes', []):
             self.assertTrue(e.get('raison') and e.get('decision') and e.get('scenarios') and e.get('requetes'), e)
+        for e in ec.get('ordres', []):
+            self.assertTrue(e.get('raison') and e.get('decision') and e.get('commit') and e.get('champ')
+                            and e.get('scenarios') and e.get('requetes'), e)
         for e in ec.get('sql_avant_c', []):
             self.assertTrue(e.get('sql') and e.get('raison') and e.get('decision') and e.get('commit'), e)
         for e in ec.get('corps_c', []):

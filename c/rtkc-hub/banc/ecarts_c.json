@@ -2905,6 +2905,16 @@
    "commit": "f22ff181"
    }
   ],
+ "ordres": [
+  {
+   "scenarios": ["suivi_rovers"],
+   "requetes": ["carte des rovers"],
+   "champ": "features",
+   "raison": "la requête de la carte (SQL_ROVERS_MAP) n'a pas d'ORDER BY, comme dans le Rust : l'ordre des bases suit leur place dans la table, qui change quand le hub C écrit le repère d'une base (repere_reference) ; mêmes éléments, comparés sans ordre",
+   "decision": "ordre jamais promis par la route : la carte affiche des points",
+   "commit": "6029b4ac"
+  }
+ ],
  "notifications": [
   {
    "scenarios": ["surveillance", "surveillance_vbs"],
@@ -2916,6 +2926,16 @@
    "raison": "bases muettes pendant un arrêt du caster : le hub C envoie un seul message, celui du caster, qui compte les bases suivies (src/notify.c, regrouper) ; l'alerte de chaque base reste dans la table alerts, comparée telle quelle",
    "decision": "un message qui résume et un seul « résolu » au lieu d'un message critique par base (docs/exploitation.md, Alertes) ; essayé par tests/test_alertes_canaux.c",
    "commit": "231a58d8"
+  },
+  {
+   "scenarios": ["surveillance", "surveillance_vbs"],
+   "messages": [
+    {"chemin": "/global", "rust": "🔴 Hub de RTK Community — surveillance [W_SILENT] : station hors ligne depuis 2.0 h : micro-ordinateur, alimentation ou accès internet", "c": null},
+    {"chemin": "/proprio", "rust": "🔴 Votre base W_SILENT — station hors ligne depuis 2.0 h : micro-ordinateur, alimentation ou accès internet", "c": null}
+   ],
+   "raison": "caster arrêté : le silence d'une base vu par la surveillance est lui aussi regroupé, sans message, tant que le caster est arrêté ou revenu depuis moins de 3 min (src/notify.c, SILENCE et CASTER_ARRETE) ; l'alerte reste dans la table alerts, comparée telle quelle",
+   "decision": "regrouper les silences du même épisode (docs/exploitation.md, Alertes) ; essayé par tests/test_alertes_canaux.c et tools/essai_alertes_silence.py",
+   "commit": "1bc519e2"
   }
  ]
 }

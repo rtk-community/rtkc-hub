@@ -1771,6 +1771,7 @@ def regles():
     rg['ecarts_c_propositions_ia_tous'] = ec.get('propositions_ia', [])
     rg['ecarts_c_jetons_rapides_tous'] = ec.get('jetons_rapides', [])
     rg['ecarts_c_notifications_tous'] = ec.get('notifications', [])
+    rg['ecarts_c_ordres_tous'] = ec.get('ordres', [])
     rg['ecarts_c_fichiers_caster'] = ec.get('fichiers_caster', [])
     # Lignes d'un fichier du caster que le C écrit autrement, voulu, limitées aux scénarios nommés.
     rg['ecarts_c_lignes_caster_tous'] = ec.get('lignes_caster', [])
@@ -2100,7 +2101,7 @@ def ecarts_c_scenarios_inconnus(rg):
         + list(rg.get('ecarts_c_colonnes_ajoutees_tous', ())) + list(rg.get('ecarts_c_valeurs_base_tous', ())) \
         + list(rg.get('ecarts_c_propositions_ia_tous', ())) + list(rg.get('ecarts_c_date_ppk_tous', ())) + list(rg.get('ecarts_c_environnement_tous', ())) + list(rg.get('ecarts_c_jetons_rapides_tous', ())) \
         + list(rg.get('ecarts_c_commandes_tous', ())) + list(rg.get('ecarts_c_lignes_caster_tous', ())) \
-        + list(rg.get('ecarts_c_notifications_tous', ()))
+        + list(rg.get('ecarts_c_notifications_tous', ())) + list(rg.get('ecarts_c_ordres_tous', ()))
     entrees.append(rg.get('ecart_duree_surveillance', {}))
     entrees.append(rg.get('ecart_fin_recu', {}))
     entrees += [{'scenarios': [e['scenario']]} for e in rg.get('ecarts_c_cadre_vbs', ())]
@@ -2858,15 +2859,40 @@ def normaliser_reponse(r, scen, req, rg):
         except UnicodeDecodeError:
             # corps binaire (images…) : comparé octet pour octet
             donnee = {'<octets>': corps.hex()}
-    if req.get('ordre_indifferent') and isinstance(donnee, list):
-        # Liste dont l'ordre dépend de l'ordonnancement de deux tâches de fond concurrentes, dans
-        # le Rust lui-même (justification dans le scénario) : comparée comme un multiensemble.
-        donnee = sorted(donnee, key=lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False))
-        texte = None
     out = {'statut': r['statut'], 'entetes': h, 'corps': donnee}
     if texte is not None:
         out['texte'] = texte
-    return out
+    return sans_ordre(out, req)
+
+
+def ordre_declare(rg, scenario, nom, req):
+    """La requête avec l'« ordre_indifferent » déclaré dans ecarts_c.json (« ordres ») : le scénario, figé
+    avec la référence, ne se modifie pas."""
+    for e in rg.get('ecarts_c_ordres_tous', ()):
+        if scenario in e['scenarios'] and nom in e['requetes']:
+            return dict(req, ordre_indifferent=e['champ'])
+    return req
+
+
+def sans_ordre(out, req):
+    """Liste dont le Rust lui-même ne fixe pas l'ordre (deux tâches de fond concurrentes, requête sans
+    ORDER BY ; justification dans le scénario) : comparée comme un multiensemble. « ordre_indifferent » :
+    `true` quand le corps est la liste, ou le nom du champ du corps qui la porte. S'applique aussi à la
+    référence figée, enregistrée avec l'ordre rendu ce jour-là."""
+    ordre = req.get('ordre_indifferent')
+    if not ordre or not isinstance(out, dict):
+        return out
+    corps = out.get('corps')
+    cle = lambda x: json.dumps(x, sort_keys=True, ensure_ascii=False)
+    if isinstance(ordre, str):
+        if not (isinstance(corps, dict) and isinstance(corps.get(ordre), list)):
+            return out
+        corps = dict(corps, **{ordre: sorted(corps[ordre], key=cle)})
+    elif isinstance(corps, list):
+        corps = sorted(corps, key=cle)
+    else:
+        return out
+    return {k: corps if k == 'corps' else v for k, v in out.items() if k != 'texte'}
 
 
 _QR_LECTURE = None
@@ -5331,7 +5357,8 @@ def un_scenario(st, args, n, f, rg):
                                          f'deux hubs : {formes_qr[0]} / {formes_qr[1]}')
             rapport['requetes'] += 1
             nom = req.get('nom', f"{req.get('methode', 'GET')} {req.get('chemin', '(brut)')}")
-            a, b = J.paire(cle, reps)
+            ordonne = ordre_declare(rg, scen.get('nom', ''), nom, req)
+            a, b = (sans_ordre(x, ordonne) for x in J.paire(cle, reps))
             if req.get('chemin') in ('/api/v1/vbs', '/api/v1/vbs/coverage'):
                 a, b = couverture.ajuster(cle, a, b)
             ref_brute = a
