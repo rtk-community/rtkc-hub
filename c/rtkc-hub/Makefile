@@ -1762,7 +1762,12 @@ sql-rust-check:
 
 # Aucune requête construite à l'exécution : PQexec, PQexecParams et PQprepare ne sont appelés
 # que dans db.c (macro mh_q, qui exige un littéral) ; db.c lui-même n'en construit pas.
-.PHONY: essai-surveillance-heures
+ALL_C += tests/mesure_surveillance.c
+.PHONY: essai-surveillance-heures mesure-surveillance-heures
+$(B)/mesure-surveillance: tests/mesure_surveillance.c $(TEST_POLLER_SRC) $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $< $(TEST_POLLER_SRC) $(HUB_LIBS) -o $@
+mesure-surveillance-heures: $(B)/mh-hubctl-san $(B)/mesure-surveillance
+	tools/base_jetable.sh $(PYTHON) -IB tools/mesure_surveillance_heures.py $(B)/mesure-surveillance
 check: essai-surveillance-heures
 essai-surveillance-heures: $(B)/mh-hubctl-san
 	tools/base_jetable.sh $(PYTHON) -IB tools/essai_surveillance_heures.py
