@@ -209,7 +209,7 @@ Sources primaires consultées le 8 novembre 2026 :
 
 ## Cible matérielle envisagée
 
-Le propriétaire rapporte une évaluation d’un agent en faveur d'un Orange Pi 5 Plus
+Une première évaluation retient un Orange Pi 5 Plus
 avec 32 Go. Ce n'est pas une mesure de charge de ce projet. Conserver cette cible
 comme candidate ARM64 ; mesurer CPU, mémoire, disque, délai et convergence sur
 le nombre réel de stations/satellites avant de la déclarer suffisante pour Ginan.

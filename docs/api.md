@@ -103,8 +103,8 @@ Rôles croissants : `viewer` < `owner` < `operator` < `admin`.
 | `GET /rtcm/inspect/{mp}?seconds=&full=` | operator | écoute et décode un flux (rtcm-rs, MSM, IGS SSR) |
 | `GET /caster/status` · `POST /caster/reload` | viewer / operator | état du caster, régénération + rechargement ; 502 `caster_unavailable` s’il ne répond pas, `caster_refused` s’il a refusé un fichier et garde l’ancien |
 | `GET /ws` | viewer | événements : `live` (5 s), `qc`, `alert`, `alert_resolved`, `rover_flag`, `vbs_coverage`, `vbs_probe`, `ppp_state` |
-| `POST /register` | public | inscription libre-service (voir propositions un agent) |
-| `POST /ingest/telemetry` | jeton de base | télémétrie (voir propositions un agent) |
+| `POST /register` | public | inscription libre-service (voir les propositions) |
+| `POST /ingest/telemetry` | jeton de base | télémétrie (voir les propositions) |
 
 | `GET /vbs` · `/vbs/decide` · `/vbs/coverage` · `/vbs/probes` · `/vbs/stats` | viewer / operator | station virtuelle, état et suivi |
 | `GET /vbs/bases` · `/vbs/coordinates` · `/vbs/rovers` | viewer | ouvert d’origine, fermé par [VBS_ADMIN=0](hub-c/administration-vbs.md), sessions limitées pour le lecteur |
