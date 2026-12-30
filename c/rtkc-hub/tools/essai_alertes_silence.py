@@ -155,8 +155,10 @@ class Cas:
         self.verifier(self.attendre(lambda: (n := pollers()) and not set(n) & set(avant), 40), 'mh-poller relancé')
 
     def messages(self, qui):
-        """Textes reçus, hors arrêt des tâches de fond."""
-        return [m['text'] for _, m in self.recus[qui] if 'tâches de fond' not in m['message']]
+        """Textes reçus, hors arrêt des tâches de fond, et hors alerte de l'agent de la machine : le banc n'en a
+        pas, le hub le dit une fois (« host:agent »)."""
+        return [m['text'] for _, m in self.recus[qui]
+                if 'tâches de fond' not in m['message'] and "agent de la machine n'a encore rien envoyé" not in m['message']]
 
     def ouvertes(self, motif):
         return int(self.q(f"SELECT count(*) FROM alerts WHERE resolved_at IS NULL AND key LIKE '{motif}'"))
