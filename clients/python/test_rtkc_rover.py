@@ -5,6 +5,7 @@ import socket
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import Mock, patch
 
 import rtkc_rover as mr
 
@@ -261,6 +262,46 @@ class TestNtrip(unittest.TestCase):
         self.assertEqual(cm.exception.code, "mountpoint_unknown")
 
 
+class TestRepriseNtrip(unittest.TestCase):
+    def test_reprise_apres_erreur_de_transport(self):
+        attendu = trame(1077)
+        reponse = b"HTTP/1.1 200 OK\r\n\r\n" + attendu
+        for etape in ("requête", "en-têtes", "GGA"):
+            with self.subTest(etape=etape):
+                avant, apres = Mock(), Mock()
+                avant.recv.return_value = apres.recv.return_value = reponse
+                if etape == "requête":
+                    avant.sendall.side_effect = BrokenPipeError()
+                elif etape == "en-têtes":
+                    avant.recv.side_effect = [b"HTTP/1.1 200 OK\r\n", socket.timeout()]
+                else:
+                    avant.sendall.side_effect = [None, ConnectionResetError()]
+                attentes = []
+                with patch.object(mr.socket, "create_connection", side_effect=[avant, apres]) as connexion, \
+                     patch.object(mr.time, "monotonic", return_value=100.0):
+                    flux = mr.ntrip_reconnecting("caster.example", 2101, "NEAR",
+                                                gga=mr.gga_sentence(45.12, 3.45, 420.0),
+                                                sleep=attentes.append)
+                    try:
+                        self.assertEqual(next(flux), attendu)
+                    finally:
+                        flux.close()
+                self.assertEqual(attentes, [2.0])
+                self.assertEqual(connexion.call_count, 2)
+                avant.close.assert_called_once_with()
+                apres.close.assert_called_once_with()
+
+    def test_erreur_du_rappel_gga_reste_visible(self):
+        sock = Mock()
+        sock.recv.return_value = b"HTTP/1.1 200 OK\r\n\r\n"
+        gga = Mock(side_effect=OSError("lecture du récepteur"))
+        with patch.object(mr.socket, "create_connection", return_value=sock), \
+             patch.object(mr.time, "monotonic", return_value=100.0):
+            with self.assertRaisesRegex(OSError, "lecture du récepteur"):
+                next(mr.ntrip_stream("caster.example", 2101, "NEAR", gga=gga))
+        sock.close.assert_called_once_with()
+
+
 class TestOutils(unittest.TestCase):
     def test_gga_somme_de_controle_et_champs(self):
         g = mr.gga_sentence(45.12, -3.45, 420.0, fix=4, sats=18)
@@ -278,6 +319,10 @@ class TestOutils(unittest.TestCase):
         self.assertEqual(mr.crc24q(b"123456789"), 0xCDE703)    # vecteur de référence CRC-24Q
         self.assertEqual(mr.msg_type(trame(1077)), 1077)
         self.assertIsNone(mr.msg_type(b"\x00\x01"))
+
+    def test_backoff_apres_une_longue_coupure(self):
+        self.assertEqual(mr.backoff_delay(1024, cap=60.0, rng=lambda: 0.0), 30.0)
+        self.assertEqual(mr.backoff_delay(10000, rng=lambda: 1.0), 300.0)
 
     def test_backoff(self):
         self.assertGreaterEqual(mr.backoff_delay(0), 2.0)
