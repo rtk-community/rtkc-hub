@@ -1,4 +1,4 @@
-# Serveur du hub (VPS) : dimensionnement et déploiement 
+# Serveur du hub (VPS) : dimensionnement et déploiement
 
 Tout est centralisé dans le hub, sur un serveur dimensionné pour cela.
 Tout le calcul se fait sur **un serveur x86 loué (VPS)**, qui sert toute la région :
