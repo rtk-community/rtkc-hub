@@ -213,6 +213,8 @@
         else if (j.action === "debloquer") { t = L(lg, "Blocage de " + cible + " levé", "Block on " + cible + " lifted"); k = "ok"; }
         else if (j.action === "controle_off") { t = L(lg, "Règle « " + nomRegle(j.target, lg) + " » coupée", "Rule “" + nomRegle(j.target, lg) + "” turned off"); k = "warn"; }
         else if (j.action === "controle_on") { t = L(lg, "Règle « " + nomRegle(j.target, lg) + " » rallumée", "Rule “" + nomRegle(j.target, lg) + "” turned back on"); k = "ok"; }
+        else if (j.action === "register_open") { t = L(lg, "Inscription sans compte ouverte", "Registration without an account opened"); k = "warn"; }
+        else if (j.action === "register_closed") { t = L(lg, "Inscription sans compte fermée", "Registration without an account closed"); k = "ok"; }
         else if (j.action === "acquitter") { t = L(lg, "Signalement acquitté : " + cible, "Flag acknowledged: " + cible); k = "ok"; }
         else { t = esc(ACTIONS[j.action] ? L(lg, ACTIONS[j.action][0], ACTIONS[j.action][1]) : j.action) + (cible && !CLES.test(j.target) ? " : " + cible : ""); }
         var att = j.details && j.details.caster_pending ? L(lg, " Caster pas encore à jour à ce moment-là.", " Caster not yet up to date at that time.") : "";

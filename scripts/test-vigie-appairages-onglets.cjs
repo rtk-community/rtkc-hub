@@ -16,12 +16,12 @@ const essai = require('./vigie-ergonomie.cjs');
 const ONGLETS = ['demandes', 'auto', 'decisions', 'liees', 'invitations'];
 const TITRES = {
   fr: {
-    demandes: ['Demandes en attente : détails', 'OBS', 'PRETE'], auto: ['Validation automatique', 'Limites de la validation automatique'],
+    demandes: ['Demandes en attente : détails', 'OBS', 'PRETE'], auto: ['Validation automatique', 'Limites de la validation automatique', 'Inscription sans compte'],
     decisions: ['Décisions des dernières 24 h'], liees: ['Stations reliées'], invitations: ['Invitations du parc'],
     noms: ['Demandes', 'Validation automatique', 'Décisions des dernières 24 h', 'Stations reliées', 'Invitations du parc']
   },
   en: {
-    demandes: ['Pending requests: details', 'OBS', 'PRETE'], auto: ['Automatic approval', 'Automatic approval limits'],
+    demandes: ['Pending requests: details', 'OBS', 'PRETE'], auto: ['Automatic approval', 'Automatic approval limits', 'Registration without an account'],
     decisions: ['Decisions of the last 24 h'], liees: ['Linked Stations'], invitations: ['Fleet invitations'],
     noms: ['Requests', 'Automatic approval', 'Decisions of the last 24 h', 'Linked Stations', 'Fleet invitations']
   }
@@ -34,6 +34,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   const suivi = structuredClone(jeu[P]);
   api[P] = suivi;
   api[P + '/auto'] = structuredClone(jeu[P + '/auto']);
+  api['/api/v1/register/settings'] = { enabled: false, default_enabled: false, delai_jours: 7, places: 10, places_par_adresse: 3 };
   api['/api/v1/auth/totp'] = { enabled: false, policy: 'optional' };
   suivi.requests.forEach(r => { r.expires_at = heure(0.2); });
   suivi.requests.push(

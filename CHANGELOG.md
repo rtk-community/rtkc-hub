@@ -2,6 +2,10 @@
 
 ## À venir
 
+- **Inscription sans compte dans Vigie.** Bases › Appairages : un interrupteur et le délai d’effacement, réservés à l’administrateur, en lecture seule pour l’équipe. Le journal de modération dit l’ouverture et la fermeture en clair.
+
+- Pages publiques. Par le frontal public, le pied de page ne propose plus « Espace des opérateurs », qui n’y est pas servi. En accès direct, rien ne change.
+
 - Comptes. Quand le mot de passe est redemandé dans une session ouverte, les essais sont limités dans cette session. La connexion et les autres sessions du compte ne changent pas.
 
 - **Inscription sans compte.** Elle est fermée d’origine et s’ouvre par un réglage de l’administrateur. Ouverte, elle a ses propres places par réseau, et une demande dont aucun flux n’est venu est effacée après un délai. Les bases et les Stations existantes ne changent pas.

@@ -346,6 +346,48 @@ function lotInvitations(id, nb, debut) {
     }, null, { timeout: 15000 });
     ok(true, 'relecture : « désactivée » affiché en moins de 15 s, sans recharger');
 
+    // 9 bis. Inscription sans compte : éteinte d'origine, interrupteur et délai, relus par l'API ; journal.
+    await ouvrir(p, 'auto');
+    const insc = main(p).locator('section', { has: p.locator('h2', { hasText: /^Inscription sans compte$/ }) });
+    eq(await insc.count(), 1, 'inscription sans compte : une partie dans l’onglet « Validation automatique »');
+    const sw = insc.getByRole('switch', { name: /^Inscription sans compte/ });
+    eq(await sw.getAttribute('aria-checked'), 'false', 'inscription : éteinte d’origine');
+    ok((await insc.textContent()).includes('Une demande dont aucun flux n’est venu est effacée après le délai.'), 'inscription : effet et effacement dits');
+    eq(await insc.locator('#pa-insc-jours').inputValue(), '7', 'inscription : délai d’origine');
+    await capt(p, 'inscription-eteinte');
+    await sw.click();
+    ok(await attendreTexte(p, 'Inscription sans compte ouverte.'), 'inscription : allumée, message');
+    let reg = (await api(p, 'GET', '/api/v1/register/settings')).j;
+    eq([reg.enabled, reg.delai_jours], [true, 7], 'inscription : ouverte (API)');
+    await insc.locator('#pa-insc-jours').fill('12');
+    await insc.getByRole('button', { name: 'Changer le délai' }).click();
+    ok(await attendreTexte(p, 'Délai enregistré.'), 'inscription : délai enregistré, message');
+    reg = (await api(p, 'GET', '/api/v1/register/settings')).j;
+    eq([reg.enabled, reg.delai_jours], [true, 12], 'inscription : délai relu (API), toujours ouverte');
+    await capt(p, 'inscription-allumee');
+    const telIns = await connecter(Object.assign({}, devices['Pixel 5'], { viewport: { width: 360, height: 780 }, locale: 'fr-FR' }), 'admin', a.mdp);
+    await ouvrir(telIns.p, 'auto');
+    ok(await telIns.p.evaluate(() => document.documentElement.scrollWidth <= 360), 'inscription au téléphone : aucun défilement de côté');
+    await capt(telIns.p, 'inscription-allumee-telephone');
+    await insc.locator('#pa-insc-jours').fill('91');
+    await insc.getByRole('button', { name: 'Changer le délai' }).click();
+    ok(await attendreTexte(p, 'délai : de 1 à 90 jours'), 'inscription : délai hors bornes refusé, dit');
+    await sw.click();
+    ok(await attendreTexte(p, 'Inscription sans compte fermée.'), 'inscription : coupée, message');
+    reg = (await api(p, 'GET', '/api/v1/register/settings')).j;
+    eq([reg.enabled, reg.delai_jours], [false, 12], 'inscription : fermée, délai gardé (API)');
+    await ouvrir(telIns.p, 'auto');
+    await capt(telIns.p, 'inscription-eteinte-telephone');
+    await telIns.ctx.close();
+    // Journal de modération : des mots, pas les codes.
+    await p.goto(HUB + '/vigie/rovers-moderation.html', { waitUntil: 'networkidle' });
+    ok(await attendreTexte(p, 'Inscription sans compte fermée.'), 'journal : fermeture en mots');
+    const journal = await main(p).textContent();
+    ok(journal.includes('Inscription sans compte ouverte.'), 'journal : ouverture en mots');
+    ok(!/register_(open|closed)/.test(journal), 'journal : aucun code');
+    await capt(p, 'journal');
+    await ouvrir(p, 'auto');
+
     // 10. Lectures en échec (réponse 500 simulée par le navigateur) : « inconnu », jamais une liste vide.
     const ko = await connecter({}, 'admin', a.mdp);
     await ko.ctx.route('**/api/v1/pairing', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"panne simulée"}' }));
@@ -379,6 +421,9 @@ function lotInvitations(id, nb, debut) {
     await ouvrir(op.p, 'auto');
     ok(await main(op.p).locator('#pa-max').isDisabled(), 'opérateur : réglage en lecture seule');
     ok((await main(op.p).textContent()).includes('Réglage réservé aux administrateurs.'), 'opérateur : réglage réservé, dit');
+    eq(await main(op.p).getByRole('switch', { name: /^Inscription sans compte/ }).count(), 0, 'opérateur : inscription en lecture seule (pas d’interrupteur actif)');
+    eq(await main(op.p).locator('[role=img][aria-label^="Inscription sans compte"]').count(), 1, 'opérateur : état de l’inscription lu');
+    ok(await main(op.p).locator('#pa-insc-jours').isDisabled(), 'opérateur : délai en lecture seule');
     await onglet(op.p, 'invitations');
     ok(await attendreTexte(op.p, 'Une invitation par Station.'), 'opérateur : invitations lisibles');
     eq(await main(op.p).locator('#pa-lots').count(), 0, 'opérateur : pas d\'import de lots (administrateur)');
