@@ -35,6 +35,7 @@
    }
   ],
   "base_inscription": {"ou": "true", "raison": "marques des bases inscrites sans compte et encore en validation (migration 0215, table du hub C seulement) : le Rust ne l'a pas", "commit": "migration inscription_sans_compte"},
+  "watch_hour": {"ou": "true", "raison": "cache dérivé des heures de la surveillance (migration 0203, table du hub C seulement), rempli par la surveillance : le Rust ne l'a pas", "commit": "migration surveillance_heures"},
   "base_watch": {
    "ou": "verdict = 'uncertain'",
    "raison": "verdict « uncertain » (« ne peut pas juger ») de la surveillance des bases, propre au hub C (src/watch.h, mh_diagnose_c ; docs/hub-c/surveillance-incertaine.md) : écrit seulement quand l'administrateur a allumé le réglage « surveillance:incertitude » (éteint par défaut, donc aucune ligne dans le banc), à la place d'un « ok » que rien n'appuie (aucune position assez précise, moins de 3 solutions, médiane et part des solutions en désaccord). Le hub Rust écrit « ok », confiance 0,9. Tant que le verdict est « uncertain », une alerte « watch:moved » déjà ouverte reste ouverte (le Rust, qui écrit « ok », la ferme). Seules ces lignes sont mises de côté : tous les autres verdicts restent comparés",
