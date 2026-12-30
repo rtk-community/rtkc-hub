@@ -11,6 +11,7 @@ au hub, dans `c/rtkc-hub/src/` ; une correction se fait ici, jamais dans la copi
 | `leve_calcul` | jours, familles de produits, décompression, calculs d'un levé, résultat ; lecture des fichiers pour la règle N |
 | `leve_controle` | règle N : mesures, écarts, décision ; ni fichier, ni réseau, ni horloge |
 | `leve_controle_raisons.def` | liste fermée des raisons, lue par le C et par Python |
+| `disque_reserve.h` | réserve de disque : un gros fichier n'est pas écrit sur un disque presque plein (POSIX seulement) |
 | `leve_adoption`, `leve_adoption_texte` | codes, valeurs en JSON et en « clé=valeur », textes en français et en anglais |
 
 Elles ne demandent que le port du codec et du moteur (`c_port`), Jansson, zlib et la bibliothèque mathématique. Ni

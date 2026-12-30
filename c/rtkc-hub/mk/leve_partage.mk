@@ -9,7 +9,7 @@
 LEVE_PARTAGE = buf text json chrono ppp_cli ppp_post leve_outils leve_calcul leve_controle leve_adoption \
                leve_adoption_texte
 LEVE_PARTAGE_FICHIERS = $(foreach f,$(LEVE_PARTAGE),src/$(f).c src/$(f).h) src/compat.h src/mh_common.h \
-                       src/leve_controle_raisons.def
+                       src/leve_controle_raisons.def src/disque_reserve.h
 LEVE_PARTAGE_CC = gcc-14 clang-18
 ALL_C += tests/leve_seul.c tests/leve_ciel.c tools/mh_leve_regles.c
 LEVE_PARTAGE_SRC = $(patsubst %,src/%.c,$(LEVE_PARTAGE))
