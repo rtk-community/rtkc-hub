@@ -100,10 +100,15 @@
   },
   "_sqlx_migrations": [
    {
-    "ou": "version = 211 AND description = 'reference repere date'",
+    "ou": "version = 204 AND description = 'reference repere date'",
     "raison": "migration reference_repere_date (repère, date et vitesse des positions de référence, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
     "commit": "migration reference_repere_date",
     "requise": true
+   },
+   {
+    "ou": "version = 203 AND description = 'surveillance heures'",
+    "raison": "migration 0203 (heures passées de la surveillance, hub C seulement) : postérieure au gel de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "2e97a9e7e"
    },
    {
     "ou": "version = 161 AND description = 'dns dynamique'",
