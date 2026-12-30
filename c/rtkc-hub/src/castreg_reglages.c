@@ -26,6 +26,13 @@ static const char *const MFA[] = {"optional", "staff"};
 static const char *const ACTION[] = {"signal", "cut"};
 static const char *const DETAIL[] = {"off", "24h", MH_DETAIL_PERMANENT_NOM};
 
+static const char *const L2[] = {"off", "on"};
+
+const char *mh_castreg_l2_nom(bool allumee)
+{
+	return L2[allumee];
+}
+
 const char *mh_castreg_action_nom(mh_muette_action a)
 {
 	return a >= MH_MUETTE_SIGNALER && a <= MH_MUETTE_COUPER ? ACTION[a] : nullptr;
@@ -111,6 +118,7 @@ bool mh_castreg_reglages_lire(const char *texte, size_t n, mh_castreg_reglages *
 		r->detail = MH_DETAIL_24H;
 		memcpy(r->detail_fin, d, 25);
 	}
+	r->l2 = rang(json_string_value(json_object_get(v, "gps_l2_correction")), L2, 2) == 1;
 	json_decref(v);
 	return true;
 }
@@ -135,6 +143,8 @@ json_t *mh_castreg_reglages_json(const mh_castreg_reglages *r)
 		rc |= json_object_set_new(v, "log_detail", json_string(MH_DETAIL_PERMANENT_NOM));
 	else if (r->detail == MH_DETAIL_24H && date_valide(r->detail_fin))
 		rc |= json_object_set_new(v, "log_detail_until", json_string(r->detail_fin));
+	if (r->l2)
+		rc |= json_object_set_new(v, "gps_l2_correction", json_string("on"));
 	if (rc) {
 		json_decref(v);
 		return nullptr;
@@ -223,6 +233,11 @@ int mh_castreg_put_analyser(const json_t *corps, mh_castreg_changement *ch, char
 				return -1;
 			ch->a_detail = true;
 			ch->detail = (mh_detail)i;
+		} else if (!strcmp(k, "gps_l2_correction")) {
+			if (texte_de(v, k, L2, 2, &i, err, el) != 0)
+				return -1;
+			ch->a_l2 = true;
+			ch->l2 = i == 1;
 		} else {
 			char nom[72];
 			nom_sur(k, nom);

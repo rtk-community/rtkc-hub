@@ -389,6 +389,28 @@
       }
      ],
      "until": null
+    },
+    {
+     "key": "gps_l2_correction",
+     "tab": "limites",
+     "current": "off",
+     "recommended": "off",
+     "source": "default",
+     "editable": true,
+     "reason": null,
+     "applies": "poller_minute",
+     "choices": [
+      {
+       "value": "off",
+       "available": true,
+       "reason": null
+      },
+      {
+       "value": "on",
+       "available": false,
+       "reason": "caster_restart_needed"
+      }
+     ]
     }
    ],
    "diff": [

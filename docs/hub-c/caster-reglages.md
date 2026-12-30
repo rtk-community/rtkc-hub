@@ -47,6 +47,43 @@ Un réglage que le hub ne sait pas appliquer est montré avec le design de la ma
 | Source muette | `30`, `60` (secondes) | La collecte (`mh-poller`), à son passage suivant (chaque minute) : délai de l'alerte « aucune source connectée » d'une base locale. Le réglage enregistré l'emporte sur `ALERT_SILENT_AFTER_S`. Par défaut, le hub **signale** sans couper (voir la ligne suivante). |
 | Source muette : que faire | `signal`, `cut` | `signal` (défaut, recommandé) : rien n'est coupé. `cut` : mh-poller coupe (API d'administration du caster, `/drop`) la session d'une source locale dont les octets reçus n'ont pas bougé depuis le délai ci-dessus, compté depuis que le hub la voit, à chaque relevé des sessions (toutes les 5 s). **Éteint** (`owner_consent_required`) tant que le hub n'est pas lancé avec `HUB_CASTER_COUPURE_AUTO=1` : coupe des flux réels, accord du propriétaire (AGENTS.md § 5). Sans la variable, mh-poller ne coupe jamais, même si `cut` est gardé en base. Jamais pour une base en quarantaine, en validation ou archivée (seulement `active` et `degraded`), ni pendant une fenêtre de maintenance en cours (`MH_MAINTENANCE_DIR` ; fichier illisible : aucune coupure ; le délai repart de zéro pendant la fenêtre, donc une source restée muette n'est coupée qu’un délai complet après sa fin), ni deux fois en moins d'une minute pour le même point de montage. Chaque coupure va au journal de modération (`caster_silent_cut`, sans compte : point de montage, session, secondes sans données, réponse du caster) et dans l'onglet « Journal ». |
 | Adresses et positions des rovers dans le journal | `off`, `24h`, `always` | `off` (défaut, recommandé) : le journal du caster ne garde rien de précis. `24h` : le caster écrit à part les adresses entières et les positions exactes, pour un dépannage, puis le réglage revient à `off`. `always` : de même, jusqu'au prochain changement, chaque ligne 30 jours au plus (voir « Journal du caster et vie privée »). Le caster l'applique dans la minute ; une valeur inconnue vaut `off`. Éteint (`caster_restart_needed`) tant que le caster n'a pas redémarré avec le caster.yaml de cette version. |
+| Signal GPS L2 P(Y) des bases UM980 | `off`, `on` | Laisser éteint sauf si des rovers sont gênés par une base UM980. Sur les bases identifiées par le message 1033, le caster peut retirer P(Y) des messages GPS MSM4 à MSM7 sans déconnecter les rovers. Les satellites GPS sans L2C ne donnent alors plus de L2. Les autres gardent le L2C. Sans observation L2C dans le message, le flux reste intact et l’état RTCM de la base indique `gps_l2py = kept_no_l2c` si 2W est annoncé. Le Hub écrit `gps_l2py_correction: true` et rétablit le choix dans la minute après redémarrage. À partir du numéro `gps_l2py_fixed_build` de `deploy/caster/caster.yaml`, le retrait cesse. Zéro signifie qu’aucun seuil n’est connu. Avec le compte de service configuré, les archives et le contrôle qualité gardent le signal. Les autres casters alimentés directement par la Station ne changent pas. **Pas encore essayé avec un vrai récepteur.** |
+
+### Qui reçoit le signal GPS L2 P(Y) ?
+
+Le caster seul part avec une liste vide, `original_stream_accounts: []`. La configuration
+livrée avec le Hub contient `original_stream_accounts: [hub-services]`. Le mot de passe de
+service est réglé par `NTRIP_SERVICE_PASSWORD`. Sur une installation mise à jour, vérifier que
+le fichier effectivement chargé contient bien cette liste et que le compte existe dans
+`rover.auth` avant d’activer le retrait. Une lecture anonyme d’une base ouverte reçoit le
+même flux qu’un rover. Une base réservée reste soumise à ses droits d’accès.
+
+Le caster vérifie le mot de passe et les droits des comptes déclarés, même sur une base
+publique. Le nom annoncé seul ne donne aucun droit. La liste est relue au rechargement.
+Retirer un compte de la liste arrête sa dérogation dès la trame suivante, sans interrompre
+sa connexion si elle est toujours admise.
+
+Dans ce tableau, « original » signifie sans retrait supplémentaire du signal 10. Les filtres
+demandés par l’exploitant restent en vigueur. Sans filtre, les octets archivés sont ceux de la
+source. L’option éteinte, aucune lecture ne perd ce signal par ce réglage.
+
+| Lecture | Chemin avec le retrait allumé |
+|---|---|
+| Contrôle qualité et archives horaires (`mh-qc`), inspection et vérification après adoption | Original du caster local avec le compte de service. Les archives sont écrites à partir de la même lecture que le contrôle. |
+| PPP et RTK en direct (`ppp_live.c`), base suivie et voisines | Original avec le compte de service. Les calculs différés lisent les fichiers enregistrés. Le flux de corrections SSR est distinct des observations GPS. |
+| VBS (`deploy/vbsd/entrypoint.sh`) | Le moteur lit les bases avec le compte de service. Le caster ne retire pas le signal d’une sortie VBS. |
+| Ginan et observation du calcul | Les lectures du caster local passent par le compte de service. Ginan attend un mot de passe alphanumérique comme celui produit par l’installation. |
+| Relais de transformation (`transform_main.c`) | Lecture originale par le service, puis modifications prévues par le relais et publication sur sa propre sortie. |
+| Sondes de service | Original par défaut sur le chemin interne. Sur le chemin public ou avec un compte explicite, le résultat est celui de l’abonné concerné. |
+| Rover direct, NEAR, passerelle WebSocket et rovers simulés | Flux réduit si la base et la trame sont concernées. NEAR conserve sa sélection et ses trames de position. |
+| Sources distantes, liens amont et enregistrement manuel (`record`) | Le caster visé et le compte fourni déterminent le flux. Le Hub ne transmet pas son compte de service aux bases distantes. |
+
+Un module WebAssembly peut conserver un état entre deux trames. Il reçoit donc la trame
+une seule fois avant la séparation des flux. Une trame supprimée par le module est supprimée
+pour tous. Une trame modifiée par le module devient l’entrée commune. La réduction GPS est
+ensuite calculée au plus une fois par trame pour l’ensemble des rovers. Le filtre `rtcm_filter`
+et les conversions MSM sont appliqués à la version destinée à l’abonné, avec un cache de
+conversion distinct par version. Les flux bruts restent inchangés.
 
 ## Connexions et mots de passe faux au caster
 
