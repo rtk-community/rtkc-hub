@@ -106,6 +106,10 @@ static void essai_reponse(void)
 		VBS_REFUS);
 	VERIFIE(pris == 24 && r.code == 404);
 	VERIFIE(lire("ICY 200 OK\r\n\r\n", &pris, &r) == VBS_FLUX && pris == 14);
+	// ICY avec RTCM 3 immédiatement après le statut : garder le premier octet.
+	VERIFIE(lire("ICY 200 OK\r\n\xd3", &pris, &r) == VBS_FLUX && pris == 12 && !r.chunked);
+	VERIFIE(lire("ICY 200 OK\r\nServer: test\r\n\r\n\xd3", &pris, &r) == VBS_FLUX && pris == 28);
+	VERIFIE(lire("HTTP/1.1 200 OK\r\n\xd3", &pris, &r) == VBS_ATTENTE);
 	VERIFIE(lire("HTTP/1.0 503 Service Unavailable\n", &pris, &r) == VBS_REFUS && r.code == 503);
 	VERIFIE(lire("HTTP/1.1 401\r\n", &pris, &r) == VBS_REFUS && r.code == 401);
 	VERIFIE(lire("HTTP/1.1 200 OK\r\ntransfer-ENCODING: gzip, Chunked\r\n\r\n", &pris, &r) == VBS_FLUX &&

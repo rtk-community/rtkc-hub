@@ -52,6 +52,7 @@ struct vbs_reponse {
 	char ligne[VBS_LIGNE_MAX];
 	size_t n;             // octets de la ligne en cours
 	bool statut_lu;
+	bool icy;             // réponse NTRIP 1 (« ICY »)
 	int code;             // statut lu (0 tant qu'il ne l'est pas)
 	bool chunked;         // Transfer-Encoding: chunked (après un 200)
 	size_t lignes;
@@ -62,7 +63,8 @@ void vbs_reponse_init(struct vbs_reponse *r);
 
 // Avance sur `octets` ; `*pris` : octets consommés (au plus `n`). VBS_REFUS est rendu dès la
 // ligne de statut lue (les en-têtes qui suivent ne sont pas lus) ; VBS_FLUX à la ligne vide qui
-// clôt les en-têtes, `*pris` s'arrêtant juste après elle.
+// clôt les en-têtes, `*pris` s'arrêtant juste après elle. Après un statut ICY, le début d'une
+// trame RTCM 3 peut précéder toute ligne vide : VBS_FLUX est alors rendu sans le consommer.
 [[nodiscard]] enum vbs_lecture vbs_reponse_avancer(struct vbs_reponse *r, const unsigned char *octets, size_t n,
 						   size_t *pris);
 

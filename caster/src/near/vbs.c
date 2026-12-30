@@ -6,6 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "near/vbs.h"
+#include "rtcm/decoupe.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -115,6 +116,11 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
 {
 	*pris = 0;
 	while (*pris < n) {
+		// Un caster NTRIP 1 peut commencer le RTCM 3 juste après le statut.
+		// Laisser sa première trame entière au relais, même si elle arrive seule.
+		if (r->icy && r->lignes == 0 && r->n == 0 && octets[*pris] == RTCM_PREAMBULE) {
+			return VBS_FLUX;
+		}
 		char o = (char)octets[(*pris)++];
 		r->total++;
 		if (r->total > VBS_ENTETES_MAX) {
@@ -138,6 +144,7 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
 				return VBS_ILLISIBLE;
 			}
 			r->statut_lu = true;
+			r->icy = l >= 4 && memcmp(r->ligne, "ICY ", 4) == 0;
 			r->code = code;
 			if (code != 200) {
 				return VBS_REFUS;
