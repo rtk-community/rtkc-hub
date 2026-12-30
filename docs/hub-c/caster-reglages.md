@@ -93,15 +93,10 @@ adresse, ni une box qui héberge plusieurs bases.
 | Limite livrée | Valeur | Où la changer |
 | --- | --- | --- |
 | Connexions ouvertes d'une même adresse (un /64 en IPv6) | 1 000 ; `0` : sans limite | `HUB_CASTER_MAX_PER_ADDRESS` dans `.env`, puis `docker compose up -d caster` |
-| Rovers servis par le VBS en même temps, pour une adresse (VBS public) ou un compte (VBS avec comptes) | 16 ; `0` : sans limite | `vbs_connections_per_client` de `deploy/caster/caster.yaml` |
-| Tuiles VBS nouvelles, pour la même adresse ou le même compte | 12 d'un coup, puis une toutes les 10 s ; `0` : sans limite | `vbs_new_tiles_per_client` et `vbs_new_tile_delay` du même fichier |
 | Mots de passe faux avant d'écarter un **compte** depuis une adresse | 5 en une minute, pour 1 min, puis 2, 4… jusqu'à 1 h | `ban_failures`, `ban_window`, `ban_duration`, `ban_max_duration` de `deploy/caster/caster.yaml` |
 | Mots de passe faux avant de bannir l'**adresse entière** | 200 en une minute | `ban_address_failures` du même fichier |
 
-- **Le nombre de places VBS est limité.** Au-delà, un nouveau rover reçoit la base la plus proche et
-  réessaie le VBS après une minute ; un rover déjà servi garde sa tuile et n'est jamais coupé. Quand le VBS
-  est public, tous les rovers d'une même adresse (opérateur mobile, passerelle web du hub) se partagent
-  16 places, qu'ils envoient un compte ou non. Quand il demande un compte, chaque compte a les siennes.
+- Le nombre de places VBS est limité.
 - Un appareil qui répète un mauvais mot de passe n'écarte que son compte : les autres appareils de la
   même adresse restent servis.
 - Le hub et ses services (passerelle web des rovers, API d'administration, contrôle qualité, VBS) ne sont
