@@ -348,10 +348,14 @@ essai(async ({ page, bloc, api, ouvrir, lectures, dir, erreurs }) => {
   suivi.requests = propres[0]; api[P + '/linked'] = propres[1]; api['/api/v1/station-invitations'] = propres[2];
   ok('textes échappés dans chaque onglet');
 
-  // Double authentification exigée : dite dans chaque onglet, comme les actions qu'elle bloque.
+  // Administrateur sans double authentification, même exigée : aucun onglet n’ajoute de bandeau ni de lien.
   api['/api/v1/auth/totp'].policy = 'required';
-  await aller('appairages.html#liees'); await verifier('liees');
-  await main.getByRole('link', { name: 'L’activer', exact: true }).waitFor();
+  for (const k of ONGLETS) {
+    await aller('appairages.html#' + k); await verifier(k);
+    assert.doesNotMatch(await main.innerText(), /double authentification/i, k);
+    assert.equal(await main.getByRole('link', { name: 'L’activer', exact: true }).count(), 0, k);
+    assert.equal(await main.getByRole('link', { name: 'La rendre facultative', exact: true }).count(), 0, k);
+  }
   api['/api/v1/auth/totp'].policy = 'optional';
 
   // Rôles : opérateur, tous les onglets ; propriétaire et lecteur, la page dit à qui elle est réservée.
