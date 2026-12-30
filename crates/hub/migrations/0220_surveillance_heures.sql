@@ -36,9 +36,10 @@ CREATE FUNCTION watch_preparer() RETURNS void LANGUAGE plpgsql AS $$
 DECLARE borne timestamptz := date_bin('1 hour',now(),timestamptz '2000-01-01 00:00+00');
 BEGIN
     DELETE FROM watch_hour WHERE h < borne - interval '24 hours' OR h > borne + interval '1 hour';
+    IF NOT EXISTS (SELECT FROM watch_config WHERE id=1 AND enabled) THEN RETURN; END IF;
     INSERT INTO watch_hour(mp,h)
     SELECT b.mountpoint, t.h FROM bases b
-    CROSS JOIN generate_series(borne-interval '23 hours',borne-interval '1 hour',interval '1 hour') t(h)
+    CROSS JOIN (SELECT borne-j*interval '1 hour' FROM generate_series(1,23) j) t(h)
     WHERE b.state IN ('active','degraded','quarantine')
       AND (b.origin='local' OR b.qc_enabled OR b.ppp_enabled OR b.rtk_enabled)
       AND NOT EXISTS (SELECT FROM watch_hour w WHERE w.mp=b.mountpoint AND w.h=t.h)
@@ -83,8 +84,7 @@ WITH bornes AS (
            date_bin('1 hour',instant,timestamptz '2000-01-01 00:00+00') heure
 ), plages AS MATERIALIZED (
     SELECT t.h,w.pret,w.latences,w.satellites,w.effectif,debut,fin
-    FROM bornes CROSS JOIN generate_series(heure-interval '24 hours',
-                                            heure-interval '1 hour',interval '1 hour') t(h)
+    FROM bornes CROSS JOIN LATERAL (SELECT heure-j*interval '1 hour' FROM generate_series(1,24) j) t(h)
     LEFT JOIN watch_hour w ON w.mp=nom AND w.h=t.h AND t.h>debut AND t.h+interval '1 hour'<=fin
 ), parties AS MATERIALIZED (
     SELECT latences, satellites, effectif FROM plages WHERE pret

@@ -55,18 +55,38 @@ def verifier(url):
         ANALYZE stream_qc;
     """)
     # Une installation déjà peuplée, puis interruption du calcul et reprise en petits lots.
+    # Perte de la connexion après un lot écrit, avant COMMIT. La reprise
+    # sur une autre liaison doit exactement retrouver les heures à traiter.
+    sql(url, "SELECT watch_preparer()")
+    compte = "SELECT count(*) FROM watch_hour WHERE NOT pret"
+    attente = int(sql(url, compte))
+    if attente < 7 or sql(url, "BEGIN; SELECT watch_remplir(7);") != '7':
+        raise RuntimeError('aucun lot à interrompre')
+    if int(sql(url, compte)) != attente:
+        raise RuntimeError('lot interrompu validé à tort')
     for zone in ['UTC', 'Europe/Paris', 'Asia/Kathmandu']:
         sql(url, f"""
         BEGIN;
         SET LOCAL TIME ZONE '{zone}';
         TRUNCATE watch_hour;
+        INSERT INTO stream_qc(mountpoint,at,window_s,bytes,frames,crc_errors,epochs,
+            latency_ms_avg,msg_counts,sats,bands,has_1005,has_1033,has_1230,has_eph,score)
+        VALUES ('BORNES',now()-interval '24 hours',10,5000,10,0,10,1,
+                '{{}}','{{"G":15}}','{{}}',true,false,false,false,80),
+               ('BORNES',now()-interval '1 hour',10,5000,10,0,10,999,
+                '{{}}','{{"G":30}}','{{}}',true,false,false,false,80);
+        INSERT INTO bases(mountpoint,origin) VALUES ('BORNES','local');
         {comparaison}
         SELECT watch_preparer();
         SAVEPOINT coupe;
         SELECT watch_remplir(7);
         ROLLBACK TO coupe;
         {comparaison}
-        DO $$ BEGIN WHILE watch_remplir(9)>0 LOOP END LOOP; END $$;
+        DO $$ BEGIN
+          WHILE watch_remplir(9)>0 LOOP END LOOP;
+          IF NOT EXISTS (SELECT FROM watch_hour WHERE pret AND mp='PLEIN' AND effectif>0)
+          THEN RAISE EXCEPTION 'cache non utilisé'; END IF;
+        END $$;
         {comparaison}
         INSERT INTO stream_qc(mountpoint,at,window_s,bytes,frames,crc_errors,epochs,
             latency_ms_avg,msg_counts,sats,bands,has_1005,has_1033,has_1230,has_eph,score)
@@ -91,6 +111,28 @@ def verifier(url):
         ROLLBACK;
         """)
         print(zone, '7 comparaisons exactes')
+    # Les deux occurrences locales de la même heure ne doivent pas se confondre.
+    sql(url, """
+        BEGIN;
+        SET LOCAL TIME ZONE 'Europe/Paris';
+        INSERT INTO stream_qc(mountpoint,at,window_s,bytes,frames,crc_errors,epochs,
+            latency_ms_avg,msg_counts,sats,bands,has_1005,has_1033,has_1230,has_eph,score)
+        SELECT 'HEURE',t,10,5000,10,0,10,v,'{}',jsonb_build_object('G',v),'{}',
+               true,false,false,false,80
+        FROM (VALUES (timestamptz '2024-10-27 02:15:00+02',10),
+                     (timestamptz '2024-10-27 02:15:00+01',30)) AS g(t,v);
+        INSERT INTO watch_hour(mp,h)
+        VALUES ('HEURE','2024-10-27 02:00:00+02'),('HEURE','2024-10-27 02:00:00+01')
+        ON CONFLICT DO NOTHING;
+        DO $$ BEGIN
+            WHILE watch_remplir(16)>0 LOOP END LOOP;
+            IF NOT EXISTS (SELECT FROM watch_historique('HEURE','2024-10-27 05:45:00+01')
+                           WHERE latence=20 AND satellites=20)
+            THEN RAISE EXCEPTION 'passage à l’heure d’hiver'; END IF;
+        END $$;
+        ROLLBACK;
+    """)
+    print('Heure répétée et lot interrompu vérifiés')
 
 
 if __name__ == '__main__':

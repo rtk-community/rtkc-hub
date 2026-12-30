@@ -9,6 +9,8 @@
  * Suivi des rovers clients (rover_watch.rs : RoverWatch::observe, module rovers.c) à chaque
  * collecte. À la minute aussi (étape 3d) : agent réseau (fleet::tick, fleet.c), surveillance
  * automatique (watch::run_once, watch.c), ordres firmware sans suite (receivers::check_stalled).
+ * Le diagnostic des bases reçoit le mode commun du tour après le contrôle des bases muettes.
+ * Un fil séparé en est le seul consommateur. Une des huit connexions lui est réservée.
  * Toutes les 10 s : notifications (alerts::dispatch, notify.c) ; toutes les heures : purge et
  * contrôle de vie privée.
  */
