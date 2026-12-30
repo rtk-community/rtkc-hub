@@ -151,6 +151,12 @@ def bilan(r):
     def entier(x):
         return type(x) is int and x >= 0
 
+    if r.get('non_prevues'):
+        echecs.append('déconnexion imprévue')
+    if r.get('manques_collecte'):
+        manques.append('collecte incomplète')
+    if r.get('garde') or r.get('absences'):
+        manques.append('arrêt de précaution ou relevé manquant')
     n, m = r.get('bases'), r.get('rovers')
     if not entier(n) or not entier(m) or not n or not m:
         manques.append('effectifs')
@@ -175,6 +181,13 @@ def bilan(r):
             manques.append(cle)
         else:
             mesures[cle] = centiles(r[cle])
+    if 'pauses_brutes_ms' in r:
+        v = r['pauses_brutes_ms']
+        if not serie(v) or len(v)!=m:
+            manques.append('pauses brutes')
+        else:
+            mesures['pauses_brutes_ms'] = centiles(v)
+            mesures['coupes_brutes'] = sum(x>10000 for x in v)
     if 'retours_ms' in mesures and mesures['retours_ms']['maximum'] > 60000:
         echecs.append('retour')
     if 'pauses_ms' in mesures:
@@ -207,6 +220,17 @@ def bilan(r):
             for k in ('cpu', 'memoire', 'generateur'):
                 mesures[k] = max(t[k] for t in ressources)
             mesures['ecritures'] = sum(t['ecritures'] for t in ressources)
+            if any('services' in t for t in ressources):
+                try:
+                    services = set(ressources[0]['services'])
+                    if not services or any(set(t['services'])!=services for t in ressources):
+                        raise ValueError('services absents')
+                    mesures['pics'] = {s:{k:max(t['services'][s][k] for t in ressources)
+                                          for k in ('coeurs','octets','ecritures')} for s in services}
+                    mesures['ecritures_generateur'] = sum(t['ecritures_generateur'] for t in ressources)
+                    mesures['memoire_generateur'] = max(t['memoire_generateur'] for t in ressources)
+                except (KeyError,ValueError,TypeError):
+                    manques.append('services incomplets')
             if mesures['generateur'] >= 85:
                 limites.append('générateur saturé')
             for k in ('cpu','memoire'):
@@ -256,12 +280,19 @@ def preparer(sortie, n, m):
                    fichier=nom(cas)+'.json') for cas in situations(n, m)])
 
 
-def campagne(lire, sortie):
+class Limite(Exception):
+    pass
+
+
+def campagne(lire, sortie, programme=None):
     """S'arrêter au premier défaut, y compris si un fichier ultérieur est présent."""
     titres = {0: 'réussi sur relevés', 1: 'manqué', 3: 'limite du banc', 4: 'non concluant'}
     lignes = ['# Relecture hors ligne', '', 'Aucune charge lancée par cette commande.', '',
               '| Bases | Rovers | Situations validées | Résultat |', '|---:|---:|---:|---|']
-    for n, m in paliers():
+    if programme is not None:
+        lignes[:3] = ['# Résultat de série', '', 'Arrêt au premier obstacle.']
+        titres[0] = 'réussi'
+    for n,m in (paliers() if programme is None else programme):
         preparer(sortie, n, m)
         valides = 0
         for cas in situations(n, m):
@@ -270,6 +301,10 @@ def campagne(lire, sortie):
                 if not isinstance(r, dict) or any(r.get(k) != v for k, v in cas.items()):
                     raise ValueError('identité du relevé')
                 resultat = bilan(r)
+            except Limite as exc:
+                resultat = dict(code=3, limites=[str(exc)])
+            except RuntimeError as exc:
+                resultat = dict(code=4, manques=[str(exc)])
             except (OSError, ValueError, TypeError, OverflowError) as exc:
                 resultat = dict(code=4, manques=['relevé absent ou invalide ('+type(exc).__name__+')'])
             ecrire(sortie / ('bilan-'+nom(cas)+'.json'), cas | resultat)
@@ -286,18 +321,57 @@ def campagne(lire, sortie):
             return code
 
 
+    (sortie / 'rapport.md').write_text('\n'.join(lignes)+'\n', encoding='utf-8')
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__,
         epilog='0 succès, 1 manqué, 2 utilisation, 3 limite du banc, 4 non concluant. '
                'Sans relevés, seule la préparation est faite et la sortie vaut 4.')
     p.add_argument('sortie', type=Path, help='nouveau dossier de rapport')
-    p.add_argument('--releves', type=Path, help='dossier de fichiers JSON déjà produits')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--prevision', action='store_true',help='budget seul, aucune charge')
+    mode.add_argument('--contexte', metavar='COMMIT', help='extraire et instrumenter, sans construire')
+    mode.add_argument('--serie',choices=('etalonnage','reference','suivi','candidate'))
+    p.add_argument('--campagne',type=Path,help='même registre pour toutes les séries')
+    p.add_argument('--accord',action='store_true',help='réservé au créneau expressément autorisé')
+    p.add_argument('--debut-utc',type=int,help='début autorisé en secondes Unix')
+    p.add_argument('--fin-utc',type=int,help='fin autorisée en secondes Unix')
+    p.add_argument('--candidate',help='révision complète de la candidate')
+    mode.add_argument('--releves', type=Path, help='dossier de fichiers JSON déjà produits')
     args = p.parse_args()
+    if not args.serie and any((args.accord,args.debut_utc,args.fin_utc,args.campagne,args.candidate)):
+        p.error('options de série hors série')
+    if args.serie and not args.accord:
+        p.error('série sans accord')
+    os.umask(0o077)
     try:
         args.sortie.mkdir()
     except OSError as exc:
         p.error(str(exc))
+    if args.prevision:
+        from garde_reseau import disque, prevision
+        try:
+            libre = disque(args.sortie)
+        except (OSError,ValueError):
+            libre = None
+        contenu = prevision(libre)
+        (args.sortie/'budget.md').write_text(contenu,encoding='utf-8')
+        print(contenu)
+        return 0 if libre is not None else 4
+    if args.contexte:
+        from pile_reseau import copie
+        copie(args.contexte,args.sortie.resolve()/'hub',image=True)
+        return 0
     ecrire(args.sortie/'machine.json', machine(args.sortie))
+    if args.serie:
+        from pilote_reseau import epreuve
+        try:
+            return epreuve(args)
+        except (OSError,ValueError,RuntimeError) as exc:
+            print('Série interrompue ou refusée.',str(exc),file=sys.stderr)
+            return 4
     for n in (500, 1000, 1500, 3000, 5000, 10000):
         preparer(args.sortie, n, 10000)
 

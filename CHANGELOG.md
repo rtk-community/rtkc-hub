@@ -2,12 +2,11 @@
 
 ## À venir
 
-- Essais. Le banc de capacité prépare les scénarios du grand réseau et relit les relevés hors ligne.
-
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.
 - Horaires. Le fuseau du Hub se règle dans `.env` sans changer celui du serveur. La sauvegarde quotidienne tient compte des heures absentes et répétées.
 - Frontal public. Les places, la mémoire et les cœurs deviennent réglables. Le site et l’API partagent un quota qui laisse de la place aux corrections.
+- Essais. Le banc du grand réseau prépare les scénarios, pilote une pile isolée avec arrêt de précaution et relit les mesures hors ligne.
 - Contrôle qualité. Changer la référence ou le banc seul conserve le flux et son archive. Si la connexion d’une base distante change, le suivi reprend sur la nouvelle source avec la bonne référence.
 
 - Documentation : configuration nominale et optimale de la machine du hub (cœurs, mémoire, disque) dans le README, en français et en anglais. Les guides et le manuel ne proposent plus d’installer le hub sur un Raspberry Pi, réservé à la Station.
