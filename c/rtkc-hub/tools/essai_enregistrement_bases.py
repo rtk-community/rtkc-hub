@@ -313,11 +313,14 @@ class Essai:
         travail = self.arch / '_jobs' / '20250103'
         travail.mkdir(parents=True)
         (travail / 'obs.rnx').write_text('a garder')
-        heure = self.arch / 'EA01' / time.strftime('%Y%m%d', time.gmtime()) / '00.rtcm3'
+        # Une heure déjà close : celle en cours sert au calcul suivant, même entre 0 h et 1 h.
+        t0 = int(time.time()) // 86400 * 86400
+        if time.time() - t0 < 3600:
+            t0 -= 3600
+        heure = self.arch / 'EA01' / time.strftime('%Y%m%d/%H.rtcm3', time.gmtime(t0))
         heure.parent.mkdir(exist_ok=True)
         heure.rename(heure.with_suffix('.x')) if heure.exists() else None
         os.mkfifo(heure)
-        t0 = int(time.time()) // 86400 * 86400
         utc = lambda x: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(x))  # noqa: E731
         lecture = subprocess.Popen([sys.executable, '-I', '-c', 'import sys,urllib.request as u;'
                                     'r=u.Request(sys.argv[1],headers={"Authorization":"Bearer "+sys.argv[2]});'
