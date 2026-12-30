@@ -35,7 +35,7 @@ survey.rs) contre src/ppp_live.c (C, mh-service-cli), au bit près. Graine fixe.
    écrits ; arrêt propre du C (SIGTERM, ASan sans fuite).
 
 Écart voulu, table abs_surveys seulement (leve_voulu) : la durée utile d'un levé compte les mesures reçues et
-non sa fenêtre, et le résultat enregistré par le C porte quatre champs de plus, dont « mesures_n » (docs/hub-c/adoption-leve.md). La
+non sa fenêtre, et le résultat enregistré par le C porte cinq champs de plus, dont « mesures_n » (docs/hub-c/adoption-leve.md). La
 durée, son avertissement et ces champs sont vérifiés ; tout le reste du levé est comparé au Rust.
 
     tools/base_jetable.sh python3 -I tools/compare_gnss_ppp_live.py --oracle …/hub-gnss-oracle \\
@@ -453,6 +453,10 @@ def leve_voulu(rust, c):
         r['warnings'] = [message if a.startswith('session de ') else a for a in r['warnings']]
         derniere, retenues = v.pop('check_retained_minus_last_enu'), v.pop('check_retained_enu')
         part = nombre(v.pop('mesures_n')['part_4gal'])
+        # Les avertissements en deux langues : les mêmes, dans le même ordre, que ceux de « warnings ».
+        textes = v.pop('warnings_text')
+        virgules = lambda a: re.sub(r'(\d),(\d)', r'\1.\2', a)  # noqa: E731
+        bon = bon and [virgules(t['fr']) for t in textes] == [virgules(a) for a in v['warnings']] and all(t['code'] and t['en'] for t in textes)
         bon = bon and len(derniere) == len(retenues) == 3 and 0.0 <= part <= 1.0
         [nombre(x) for x in retenues]
         if r['solution'].startswith('flottante'):
