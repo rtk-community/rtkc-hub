@@ -78,6 +78,8 @@ echo x86_64 > "$METEO_MACHINE"; echo 'flags : sse avx avx2 bmi1' > "$METEO_CPUIN
 export RTKC_REDEMARRAGE="$t/reboot-required"; touch "$RTKC_REDEMARRAGE"
 # Lancé sous root (CI, conteneur), update.sh poserait des unités systemd : l'essai se dit non-root.
 printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n' > "$t/bin/id"
+# Place libre factice : l'essai ne dépend pas du disque de la machine qui le lance.
+printf '#!/bin/sh\necho x\necho "/dev/x 1000000000 0 500000000 0%% /"\n' > "$t/bin/df"
 cat > "$t/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 if [ "$1" = 5 ] && [ -e "$ESSAI_APPELS.muet" ]; then exit 0; fi

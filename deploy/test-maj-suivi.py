@@ -43,6 +43,7 @@ case "$*" in
   *Config.Labels*id-caster) echo reglages1;;
   *Config.Image*id-caster) echo caster:local;;
   "image inspect"*caster:local) cat "$ESSAI/image";;
+  "compose config --format json") echo '{"services":{"backoffice":{"image":"rtkc-hub/hub:local"}}}' ;;
   "compose config --hash caster") echo "caster $(cat "$ESSAI/reglages")";;
 esac
 exit 0
@@ -325,9 +326,8 @@ def coupures():
         demander(s.get("action") or "?")
         agent()
         fin = suivi()
-        # Tuée pendant la vérification, tout était déjà en place.
-        attendu = "deja_a_jour" if etape == "verification" else "reussie"
-        verifier(vue and dite and s["etape"] == etape and fin["etat"] == attendu and tete(I) == tete(B)
+        # Même tuée pendant la vérification : le hub n'a pas encore répondu, tout est refait.
+        verifier(vue and dite and s["etape"] == etape and fin["etat"] == "reussie" and tete(I) == tete(B)
                  and (T / "service").read_text().strip() == "nouveau", "kill -9 à « %s » : interrompue, puis reprise jusqu'au bout" % etape, (vue, s, fin, resultat()))
     poser("pause", 0.8)
     publier()
