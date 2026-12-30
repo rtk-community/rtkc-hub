@@ -616,6 +616,15 @@ quand on rallume). Importer ensuite le document de coordonnées dans l'onglet **
   `frontal:…`…). Quand la base de données ou le hub s'arrêtent, c'est la machine qui prévient, par le canal
   réglé dans `.env` (`ALERT_WEBHOOK_URL` ou Telegram) ; la page Alertes dit si cette veille est active. Pour
   la machine elle-même, et sous Windows, régler un veilleur extérieur (`docs/exploitation/veille.md`).
+  Beaucoup de bases muettes en même temps (caster arrêté, réseau coupé) : un seul message
+  les résume et un seul dit « résolu » ; le détail reste dans la page Alertes. Une base qui se tait ensuite,
+  ou encore muette après le retour du caster, est signalée à part au bout de 3 minutes au plus ; une coupure
+  plus courte n'est visible que dans la page Alertes. Caster arrêté, seul l'administrateur est prévenu : les
+  bases ne sont pas en cause.
+  Le retour d’une seule base sur dix ne clôt pas le résumé. Un ancien défaut de contrôle qualité
+  ne cache pas une nouvelle coupure. Après deux coupures isolées en moins de 15 minutes, une alerte
+  **Base instable** couvre les rechutes brèves. Chaque épisode reste visible. Une coupure qui dure
+  trois minutes est annoncée à part.
   - Une alerte d'**état** (caster coupé, base muette, latence…) se résout seule quand la
     condition disparaît.
   - **Fichier refusé par le caster** : le hub a enregistré un changement (base, compte de rover, adresse

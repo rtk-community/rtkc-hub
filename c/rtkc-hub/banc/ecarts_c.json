@@ -2716,5 +2716,18 @@
    "raison": "une nouvelle inscription reste en observation avant diffusion : la table NTRIP garde son nom technique, avec la mention « Observation », des coordonnées neutres et la marque no-near (src/castercfg.c) ; le Rust publiait tout de suite l'identifiant, le pays et la position déclarés. Essayé avec un vrai caster par tools/essai_diffusion.py",
    "commit": "72c50174"
   }
+ ],
+ "notifications": [
+  {
+   "scenarios": ["surveillance", "surveillance_vbs"],
+   "messages": [
+    {"chemin": "/global", "rust": "🔴 Hub de RTK Community — base [W_SILENT] : aucune source connectée", "c": null},
+    {"chemin": "/proprio", "rust": "🔴 Votre base W_SILENT — aucune source connectée", "c": null},
+    {"chemin": "/global", "rust": "🔴 Hub de RTK Community — caster : caster injoignable : error sending request", "c": "caster injoignable : error sending request (bases suivies : 10, leurs alertes sont regroupées dans ce message)"}
+   ],
+   "raison": "bases muettes pendant un arrêt du caster : le hub C envoie un seul message, celui du caster, qui compte les bases suivies (src/notify.c, regrouper) ; l'alerte de chaque base reste dans la table alerts, comparée telle quelle",
+   "decision": "un message qui résume et un seul « résolu » au lieu d'un message critique par base (docs/exploitation.md, Alertes) ; essayé par tests/test_alertes_canaux.c",
+   "commit": "231a58d8"
+  }
  ]
 }

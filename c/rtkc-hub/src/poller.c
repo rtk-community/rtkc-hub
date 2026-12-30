@@ -1468,8 +1468,9 @@ int mh_poll_sessions(mh_poller *p, char *err, size_t el)
 		PQclear(old);
 		p->positions_nettoyees = true;
 	}
-	if (p->failures >= 2)
+	if (p->failures >= 2 || !p->caster_vu)
 		mh_alert_resolve(db, "caster:down");
+	p->caster_vu = true;
 	p->failures = 0;
 	couper_muettes(p, db, &net);
 	lire_controles(p, db);
