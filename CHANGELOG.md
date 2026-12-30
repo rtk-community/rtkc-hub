@@ -8,6 +8,7 @@
 - Suivi. La présence des bases est actualisée avant les écritures groupées des connexions et des volumes. Une ligne refusée reste signalée sans interrompre les suivantes.
 
 - Surveillance. Un fil et une liaison dédiés exploitent les heures complètes sans retarder le suivi des bases muettes.
+- Caster. Sur demande, retirer le signal GPS L2 P(Y) des messages GPS MSM4 à MSM7 des bases UM980 concernées quand le L2C est présent. Les comptes de service configurés et vérifiés gardent le signal pour les calculs, le contrôle et les archives.
 
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.

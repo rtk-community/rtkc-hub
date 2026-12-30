@@ -27,7 +27,7 @@
   // Titres français des réglages : noms des boutons radio (« s » + 16 lettres).
   var NOMS_FR = { auth_hash: "Mots de passe des sources", ports: "Ports d’écoute", certificate: "Certificat du port chiffré",
     ntrip_versions: "Versions NTRIP acceptées", wrong_passwords: "Mots de passe faux", mfa: "Comptes sans 2e facteur", silent_source_s: "Source muette", silent_source_action: "Source muette : que faire",
-    log_detail: "Adresses et positions des rovers dans le journal" };
+    log_detail: "Adresses et positions des rovers dans le journal", gps_l2_correction: "Signal GPS L2 P(Y) des bases UM980" };
   var TXT = {
     fr: {
       titre: "Réglages du caster",
@@ -89,6 +89,10 @@
           choix: { off: ["Réduites", "Rien de précis n’est gardé.", "réduites"],
             "24h": ["Entières pendant 24 h", "Pour un dépannage : tout est effacé au bout de 24 h, et le réglage revient à «\u00a0Réduites\u00a0».", "entières pendant 24 h"],
             always: ["Entières, en permanence", "Jusqu’à ce que vous changiez. Chaque ligne est effacée au bout de 30 jours au plus.", "entières, en permanence"] } },
+        gps_l2_correction: { titre: "Signal GPS L2 P(Y) des bases UM980", court: "Signal GPS L2 (UM980)",
+          texte: "À utiliser seulement si des rovers sont gênés par une base UM980. Quand le signal P(Y) est retiré, les satellites GPS sans L2C ne donnent plus de L2. Les autres gardent le L2C. Si le message ne contient aucun L2C, il reste intact. Avec le compte de service configuré, le contrôle et les archives du hub gardent P(Y). Pas encore essayé avec un vrai récepteur.",
+          choix: { off: ["Ne rien changer", "Les rovers reçoivent le flux de la base tel quel.", "flux tel quel"],
+            on: ["Retirer le signal", "Le caster retire P(Y) des messages GPS concernés sans déconnecter les rovers.", "retrait activé"] } },
         silent_source_cut: { titre: "Source muette coupée", court: "Source muette coupée", texte: "", choix: {},
           autre: function (n) { return [n, "", /^\d+$/.test(n) ? "coupée après " + n + " s" : n]; } }
       },
@@ -104,7 +108,7 @@
         no_caster_key: ["Le caster accepte toujours NTRIP 1.0 et 2.0 : cela ne se règle pas.", "Aucune clé connue de caster.yaml ne règle les versions (manuel du hub)"],
         env_variable: function (v) { return ["Fixé dans la configuration du serveur : se change là, puis il faut redémarrer le hub.", "Variable " + v + " du hub"]; },
         owner_consent_required: ["Éteint : couper des flux réels demande l’accord du propriétaire. Cela s’allume à l’installation, avec son accord.", "HUB_CASTER_COUPURE_AUTO=1 au déploiement"],
-        caster_restart_needed: ["Éteint : le caster tourne encore avec la configuration d’une version plus ancienne. Redémarrez-le.", "Bloc du journal détaillé absent de caster.yaml (docker compose up -d --force-recreate caster)"],
+        caster_restart_needed: ["Éteint : le caster tourne encore avec la configuration d’une version plus ancienne. Redémarrez-le.", "Bloc du réglage absent de caster.yaml (docker compose up -d --force-recreate caster)"],
         mfa_self_required: ["Activez d’abord la double authentification de votre propre compte (page « Mon compte ») : sans elle, vous ne pourriez plus changer ces réglages.", "Refus du hub : mfa_self_required"],
         role: function (r) { return ["Seul un administrateur peut changer ce réglage" + (r ? " (vous êtes connecté comme " + r + ")" : "") + ".", ""]; }
       },
@@ -223,6 +227,10 @@
           choix: { off: ["Reduced", "Nothing precise is kept.", "reduced"],
             "24h": ["Full for 24 h", "For troubleshooting: everything is erased after 24 h, and the setting goes back to “Reduced”.", "full for 24 h"],
             always: ["Full, permanently", "Until you change it. Each line is erased after 30 days at most.", "full, permanently"] } },
+        gps_l2_correction: { titre: "GPS L2 P(Y) signal from UM980 bases", court: "GPS L2 signal (UM980)",
+          texte: "Use only if a UM980 base affects your rovers. When P(Y) is removed, GPS satellites without L2C no longer provide L2. The others keep L2C. Messages without L2C pass through unchanged. With the service account configured, hub monitoring and archives retain P(Y). Not yet tested on a real receiver.",
+          choix: { off: ["Change nothing", "Rovers receive the base stream as is.", "stream as is"],
+            on: ["Remove signal", "The caster removes P(Y) from affected GPS messages without disconnecting rovers.", "removal enabled"] } },
         silent_source_cut: { titre: "Silent source cut", court: "Silent source cut", texte: "", choix: {},
           autre: function (n) { return [n, "", /^\d+$/.test(n) ? "cut after " + n + " s" : n]; } }
       },
@@ -237,7 +245,7 @@
         no_caster_key: ["The caster always accepts NTRIP 1.0 and 2.0: this cannot be set.", "No known caster.yaml key sets the versions (hub manual)"],
         env_variable: function (v) { return ["Set in the server configuration: change it there, then the hub must be restarted.", "Hub variable " + v]; },
         owner_consent_required: ["Off: cutting real streams needs the owner’s consent. It is turned on at installation, with that consent.", "HUB_CASTER_COUPURE_AUTO=1 at deployment"],
-        caster_restart_needed: ["Off: the caster still runs with the configuration of an older version. Restart it.", "Detailed log block missing from caster.yaml (docker compose up -d --force-recreate caster)"],
+        caster_restart_needed: ["Off: the caster still runs with the configuration of an older version. Restart it.", "Setting block missing from caster.yaml (docker compose up -d --force-recreate caster)"],
         mfa_self_required: ["First turn on two-factor authentication for your own account (“My account” page): without it you could no longer change these settings.", "Hub refusal: mfa_self_required"],
         role: function (r) { return ["Only an administrator can change this setting" + (r ? " (you are signed in as " + r + ")" : "") + ".", ""]; }
       },
