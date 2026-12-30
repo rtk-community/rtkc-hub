@@ -1961,8 +1961,21 @@ l'enregistrement des mesures des bases, ci-dessus ; sans lui, le hub répond `50
 (`POST /api/v1/rover/ppk?mountpoint=…`, jeton d'appareil) ; le hub l'apparie aux observations
 archivées de la base et rend les positions époque par époque (CSV : position, état fixé/flottant,
 σ, satellites) avec un bilan et la coordonnée de référence utilisée. Même calcul depuis deux
-fichiers : `gnss-ppp ppk --base … --rover …`. Le journal est gardé 24 h avec le résultat, jamais en
-base de données.
+fichiers : `gnss-ppp ppk --base … --rover …`. Un journal RTCM ne porte pas sa
+date : `&near=AAAA-MM-JJ` la donne ; sinon le hub la lit dans les éphémérides du journal, ou suppose la
+dernière semaine écoulée, et le bilan dit laquelle il a retenue. Aucune position n'est rendue si les
+mesures ne correspondent pas à cette date. Il n'y en a pas non plus si rien ne permet de la vérifier :
+ni les éphémérides du journal, ni assez de satellites. Chaque position est aussi comparée aux distances
+mesurées : elle est retirée, et comptée dans le bilan (`withdrawn`), si un satellite défaillant l'a
+faussée ou s'il y a trop peu de satellites pour la vérifier (quatre ne suffisent pas). Une position que
+ces distances ne confirment pas à 10 m près n'est jamais dite « fixed » : elle est rendue « float », avec
+un σ élargi, et comptée aussi (`downgraded`). Avec peu de satellites (cinq à huit), même un bon journal
+peut perdre une grande part de ses positions ou de son état « fixed ». Cette vérification a ses limites.
+Dans nos simulations, sans garantie, un seul satellite défaillant peut encore fausser une position
+« fixed » de dix à vingt-cinq mètres, et une position « float » d'environ 700 m. Avec deux satellites
+défaillants et peu de satellites, une position « fixed » peut être fausse de plusieurs centaines de mètres,
+et une position « float » de plusieurs kilomètres. Avec cinq satellites GPS seulement, presque aucune
+position n'est dite « fixed ». Le journal est gardé 24 h avec le résultat, jamais en base de données.
 
 **Drones (MAVLink)** : le rover pour ordinateur en compagnon (ordinateur de bord) ou à la station sol,
 avec `[receiver] kind = "mavlink"` (port série de télémétrie ou TCP vers mavlink-router /

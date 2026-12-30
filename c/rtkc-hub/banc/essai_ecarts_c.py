@@ -386,6 +386,33 @@ class EcartsC(unittest.TestCase):
         self.assertEqual(len(banc.ecart_c_textes_rust(rg, bon)[1]), 2)
         self.assertEqual(banc.ecarts_c_du_scenario(rg, 'rovers')['ecarts_c_textes_rust'], [])
 
+    def test_date_ppk(self):
+        rg = banc.ecarts_c_du_scenario(json.loads(json.dumps(self.rg)), 'rovers_ppk')
+        self.assertTrue(all(e.get('raison') and e.get('commit') for e in rg['ecarts_c_date_ppk']))
+        req = {'chemin': '/api/v1/rover/ppk/${p1}'}
+        date = lambda s='journal', t='2026-12-17T17:30:00.000Z': {'source': s, 'start_utc': t}  # noqa: E731
+        def rep(d, err=None):
+            c = {'error': err, 'summary': {'baseline_km': 1.5, 'date': d, 'first_unix': 1797528600.0} if d else None}
+            return {'statut': 200, 'corps': c, 'texte': json.dumps(c, separators=(',', ':'), ensure_ascii=False)}
+        r = rep(date())
+        self.assertEqual(banc.ecart_c_date_ppk_base(rg, {'ppk_jobs': []})[1].__len__(), 1)  # jamais vue : écart
+        self.assertEqual(len(banc.ecart_c_date_ppk(r, req, rg)), 1)
+        self.assertEqual(r['corps']['summary'], {'baseline_km': 1.5, 'first_unix': 1797528600.0})
+        self.assertNotIn('date', r['texte'])
+        for d in (date('supposée'), date('demande'), date(t='2026-12-17T17:30:01.000Z'), date(t='2026-12-24T17:30:00.000Z')):
+            r = rep(d)
+            self.assertEqual(banc.ecart_c_date_ppk(r, req, rg), [])
+            self.assertEqual(r['corps']['summary']['date'], d)
+        r = rep(None, 'aucune époque résolue (journal du 2026-12-17, date lue dans le journal)')
+        self.assertEqual(len(banc.ecart_c_date_ppk(r, req, rg)), 1)
+        self.assertEqual(r['corps']['error'], 'aucune époque résolue : ')
+        for e in ('aucune époque résolue (journal du 2026-12-17, date donnée avec la demande)', 'autre erreur (journal du 2026-12-17)'):
+            self.assertEqual(banc.ecart_c_date_ppk(rep(None, e), req, rg), [])
+        self.assertEqual(banc.ecart_c_date_ppk(rep(date()), {'chemin': '/api/v1/bases'}, rg), [])
+        l = json.dumps({'summary': {'date': date(), 'errors': 0}}, sort_keys=True)
+        self.assertEqual(banc.ecart_c_date_ppk_base(rg, {'ppk_jobs': [l]}), ({'ppk_jobs': ['{"summary": {"errors": 0}}']}, []))
+        self.assertEqual(banc.ecarts_c_du_scenario(rg, 'rovers')['ecarts_c_date_ppk'], [])
+
     def test_requetes_du_fichier_existent(self):
         # Chaque requête déclarée existe, une fois, dans chacun de ses scénarios ; aucun scénario inconnu.
         self.assertEqual(banc.ecarts_c_scenarios_inconnus(self.rg), [])

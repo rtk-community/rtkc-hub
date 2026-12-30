@@ -161,7 +161,9 @@ gnss-ppp post --obs rover.obs --nav brdc.nav --mode kinematic --no-ar --ref x,y,
   pas encore passé sur des données réelles.
 - `gnss-ppp record` enregistre le flux brut d'un mountpoint ; `gnss-ppp convert` le convertit en
   RINEX 3 (observations et éphémérides) pour d'autres logiciels ou services PPP en ligne — c'est
-  la voie de validation du moteur sur données réelles (comparaison aux produits IGS).
+  la voie de validation du moteur sur données réelles (comparaison aux produits IGS). Un flux RTCM ne porte
+  pas sa semaine : pour un enregistrement de plus de trois jours, donner sa date, `--near AAAA-MM-JJ`
+  (ou des secondes Unix). Sans elle, la semaine la plus proche d'aujourd'hui est prise, et c'est dit.
 
 ## `gnss-ppp live` : contrôle des coordonnées des bases
 

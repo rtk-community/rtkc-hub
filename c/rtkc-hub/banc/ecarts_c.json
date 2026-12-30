@@ -2506,6 +2506,13 @@
    "commit": "4c132d0f"
   }
  ],
+ "date_ppk": [
+  {
+   "scenarios": ["rovers_ppk"],
+   "raison": "un calcul PPK dit la date du journal et d'où il la tient (summary.date ; mention au bout d'une erreur) : le Rust le place sans le dire dans la semaine la plus proche d'aujourd'hui. Seule une date lue dans le journal et égale à la première mesure du bilan est mise de côté",
+   "commit": "8f0ca242"
+  }
+ ],
  "contexte_ia_textes": [
   {
    "scenarios": [

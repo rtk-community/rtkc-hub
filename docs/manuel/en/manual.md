@@ -1891,7 +1891,20 @@ the recording of base measurements, above; without it the hub answers `503 rinex
 (`POST /api/v1/rover/ppk?mountpoint=…`, device token); the hub pairs it with the base's archived
 observations and returns epoch-by-epoch positions (CSV: position, fixed/float, σ, satellites)
 with a summary and the reference coordinate used. Same computation from two files:
-`gnss-ppp ppk --base … --rover …`. The log is kept 24 h with the result, never in the database.
+`gnss-ppp ppk --base … --rover …`. An RTCM log does not carry its date: `&near=YYYY-MM-DD` gives it;
+otherwise the hub reads it from the log's ephemerides, or assumes the most recent past week, and the
+summary says which date was used. If the measurements do not match that date, no position is
+returned. None is returned either if nothing can confirm it: neither the log's ephemerides nor enough
+satellites. Each position is also checked against the measured distances: it is withdrawn, and counted in
+the summary (`withdrawn`), if a faulty satellite has corrupted it or if there are too few satellites to
+check it (four are not enough). A position that these distances do not confirm to within 10 m is never
+labelled "fixed": it is returned as "float", with a wider σ, and counted too (`downgraded`). With few
+satellites (five to eight), even a good log can lose a large share of its positions or of its "fixed"
+status. This check has limits. In our simulations, with no guarantee, a single faulty satellite can still
+make a "fixed" position wrong by ten to twenty-five metres, and a "float" position by about 700 m. With two
+faulty satellites and few satellites in view, a "fixed" position can be wrong by several hundred metres,
+and a "float" position by several kilometres. With only five GPS satellites, almost no position is labelled
+"fixed". The log is kept 24 h with the result, never in the database.
 
 **Drones (MAVLink)**: the rover for computers as a companion computer or at the ground station, with
 `[receiver] kind = "mavlink"` (telemetry serial port, or TCP to mavlink-router / MAVProxy): the

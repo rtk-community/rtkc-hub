@@ -147,7 +147,7 @@ HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_sauvegarde.c src/routes_rapport_technique.c src/rapport_technique.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_directes.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
-           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/rover_ws_base.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
+           src/rover_gw.c src/rover_gga.c src/rover_ws.c src/rover_ws_base.c src/routes_rover_ws.c src/archive.c src/rinex_outils.c src/routes_rover_rinex.c src/ppk.c src/ppk_date.c src/routes_rover_ppk.c src/travaux_fichiers.c src/gz.c src/routes_rinex_portal.c src/securite_demarrage.c \
            src/rover_type.c src/srtm.c src/routes_rovers_mouvement.c src/rover_donnees.c src/routes_rover_donnees.c src/rover_controles.c \
            src/rover_messages.c src/routes_rover_messages.c \
            src/age_corrections.c src/routes_age_corrections.c \
@@ -527,7 +527,7 @@ essai-smtp-tls: $(B)/mh-outil
 
 # Outil GNSS du banc (archive et journaux de rover simulés) et côté C de la comparaison avec
 # l'oracle Rust des calculs GNSS (oracle-gnss) : assainisseurs compris.
-GNSS_TOOL_SRC = src/archive.c src/gz.c src/ppk.c src/json.c src/rinex_outils.c src/rover_gga.c src/buf.c src/http.c src/chrono.c src/text.c src/engine_pur.c src/sourcetable.c src/antex.c $(CPORT_SRC)
+GNSS_TOOL_SRC = src/archive.c src/gz.c src/ppk.c src/ppk_date.c src/json.c src/rinex_outils.c src/rover_gga.c src/buf.c src/http.c src/chrono.c src/text.c src/engine_pur.c src/sourcetable.c src/antex.c $(CPORT_SRC)
 $(B)/mh-gnss: tools/mh_gnss.c $(GNSS_TOOL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/mh_gnss.c $(GNSS_TOOL_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lz -lpthread -lm -o $@
 
@@ -941,7 +941,7 @@ ROVER_WS_FUZZ_SRC = src/ws.c src/rover_gga.c src/buf.c src/http.c src/text.c
 $(B)/fuzz_rover_ws: fuzz/fuzz_rover_ws.c $(ROVER_WS_FUZZ_SRC) $(HUB_HDR) $(GNSS_LIB_FUZZ) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(ROVER_WS_FUZZ_SRC) $(GNSS_LIB_FUZZ) -lcrypto -lm -o $@
-RINEX_FUZZ_SRC = src/archive.c src/ppk.c src/gz.c src/rinex_outils.c src/serde.c src/chrono.c src/reports.c src/json.c src/http.c src/buf.c src/text.c $(CPORT_SRC)
+RINEX_FUZZ_SRC = src/archive.c src/ppk.c src/ppk_date.c src/gz.c src/rinex_outils.c src/serde.c src/chrono.c src/reports.c src/json.c src/http.c src/buf.c src/text.c $(CPORT_SRC)
 $(B)/fuzz_rinex: fuzz/fuzz_rinex.c $(RINEX_FUZZ_SRC) $(HUB_HDR) $(GNSS_LIB_FUZZ) | $(B)
 	$(FUZZ_CC) $(CPPFLAGS) -std=$(STD) -D_POSIX_C_SOURCE=200809L -g -O1 -fsanitize=fuzzer,address,undefined \
 	  -fno-sanitize-recover=all $< $(RINEX_FUZZ_SRC) $(GNSS_LIB_FUZZ) -ljansson -lcrypto -lz -lm -o $@
@@ -1513,6 +1513,31 @@ essai-enregistrement-bases: $(B)/mh-backoffice-san $(B)/mh-qc-san $(B)/mh-ppp-sa
 check: essai-ppk-file
 essai-ppk-file: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-gnss
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_ppk_file.py --c $(B)/mh-backoffice-san --poller $(B)/mh-poller-san --gnss $(B)/mh-gnss
+
+# Date d'un journal de rover (src/ppk_date.c, propre au hub C) : trames fabriquées ; puis, par le hub, des
+# journaux de 1 à 10 jours et au changement de semaine, avec et sans éphémérides, l'archive de la semaine
+# d'à côté présente.
+PPK_DATE_SRC = src/ppk_date.c ../../c_port/src/gc_geo.c
+$(B)/test-ppk-date-san: tests/test_ppk_date.c $(PPK_DATE_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ppk_date.c $(PPK_DATE_SRC) $(GNSS_LIB_SAN) -lm -o $@
+$(B)/test-ppk-date-vg: tests/test_ppk_date.c $(PPK_DATE_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_ppk_date.c $(PPK_DATE_SRC) $(GNSS_LIB) -lm -o $@
+.PHONY: test-ppk-date test-ppk-date-vg essai-ppk-date
+check: test-ppk-date essai-ppk-date
+test-ppk-date: $(B)/test-ppk-date-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppk-date-san
+valgrind: test-ppk-date-vg
+test-ppk-date-vg: $(B)/test-ppk-date-vg
+	$(VG) $(B)/test-ppk-date-vg
+# Calcul PPK complet (src/ppk.c) sur une archive et des journaux simulés, positions comparées à la vérité.
+$(B)/test-ppk-san: tests/test_ppk.c $(GNSS_TOOL_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ppk.c $(GNSS_TOOL_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lz -lpthread -lm -o $@
+.PHONY: test-ppk
+check: test-ppk
+test-ppk: $(B)/test-ppk-san
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-ppk-san
+essai-ppk-date: $(B)/mh-backoffice-san $(B)/mh-gnss
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_ppk_date.py --c $(B)/mh-backoffice-san --gnss $(B)/mh-gnss
 
 # Essais de sécurité de la lecture du corps des requêtes (audit de décembre 2026, H-01 à H-03) :
 # limite du corps, dépôt volumineux refusé avant sa lecture, corps en morceaux décodé au fil de
