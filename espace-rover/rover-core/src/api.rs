@@ -53,9 +53,9 @@ pub fn router(shared: Arc<Shared>, allowed_origins: Vec<String>) -> Router {
 }
 
 fn request_id() -> String {
-    use rand::distributions::Alphanumeric;
-    use rand::Rng;
-    rand::thread_rng()
+    use rand::distr::Alphanumeric;
+    use rand::RngExt;
+    rand::rng()
         .sample_iter(&Alphanumeric)
         .take(26)
         .map(char::from)
@@ -264,6 +264,13 @@ async fn guard(State(a): State<App>, req: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn format_de_l_identifiant_de_requete() {
+        let id = request_id();
+        assert_eq!(id.len(), 26);
+        assert!(id.bytes().all(|b| b.is_ascii_alphanumeric()));
+    }
 
     #[test]
     fn hotes_et_origines() {

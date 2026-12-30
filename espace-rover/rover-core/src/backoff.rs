@@ -80,8 +80,7 @@ impl Backoff {
 
 /// Gigue uniforme dans [0,5 ; 1,0].
 pub fn jitter() -> f64 {
-    use rand::Rng;
-    rand::thread_rng().gen_range(0.5..=1.0)
+    rand::random_range(0.5..=1.0)
 }
 
 /// Classe une erreur de connexion NTRIP selon le document 7.
@@ -99,6 +98,13 @@ pub fn classify(e: &ntrip::NtripError) -> Cause {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn facteur_aleatoire_dans_les_bornes() {
+        for _ in 0..128 {
+            assert!((0.5..=1.0).contains(&jitter()));
+        }
+    }
 
     fn s(d: Decision) -> f64 {
         d.wait.as_secs_f64()

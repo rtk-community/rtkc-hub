@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Composants. Mise à jour de tracing-subscriber, base64 et Tokio dans l’espace principal, ainsi que d’anyhow, rand, thiserror et bytes dans le rover. Le format des identifiants de requête et les bornes du délai de reconnexion du rover restent inchangés.
+
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
