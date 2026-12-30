@@ -110,9 +110,9 @@ part), observer Ginan une semaine, puis ajuster.
 
 Le hub se déploie déjà en conteneurs (`docker-compose.yml` : `db`, `caster`, `backoffice`,
 `host`, `qc`, `transform`, `ppp`, `ssr`, `backup`). Les images x86_64 sont construites par
-la CI, sauf celle de `vbsd`. Le service `vbsd` (station virtuelle) n'est construit et lancé qu'avec
-le profil `vbs` ; le code de son moteur n'est pas dans ce dépôt, la recette le télécharge à la
-construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
+la CI, sauf celle de `vbsd`. Le service `vbsd` (station virtuelle) est construit et lancé sur le serveur
+en fin d'installation, éteint, sauf `HUB_VBS=off` ; le code de son moteur n'est pas dans ce dépôt, la recette
+le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/installer-vbs.md).
 
 1. **Serveur et hub** : Debian 13, puis les commandes du [README](../README.md#installation-rapide)
    avec `--vps` : `sudo bash installer-debian.sh --vps` (ajouter `--ginan` pour Ginan, 7/11). Il met

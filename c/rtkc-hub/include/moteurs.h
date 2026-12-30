@@ -32,4 +32,9 @@ NODISCARD int mh_engine_recommend(const char *path, json_t *body, int64_t actor,
 NODISCARD json_t *mh_engine_choices(const json_t *doc, const mh_engine_inputs *inputs);
 NODISCARD bool mh_engine_match(const char *usage, const char *id);
 
+/* VBS+ est à l'étude : le Hub n'en livre aucun programme. Sans publication récente d'un moteur, une
+ * demande « allumé » est refusée, et une ancienne demande déjà enregistrée est lue comme « éteint ». */
+NODISCARD bool mh_vbs_plus_publishes(const json_t *observed);
+void mh_vbs_plus_effective(json_t *desired, const json_t *observed);
+
 #endif

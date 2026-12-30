@@ -156,7 +156,7 @@ static json_t *report(mh_db *db, const mh_config *cfg, bool privileged)
 	double now = (double)in.now_ms / 1000.0;
 	const char *dir = cfg->vbs_config_dir ? cfg->vbs_config_dir : "/etc/vbs";
 	if (in.vbs)
-		in.runtime = mh_vbs_runtime(true,mh_vbs_bin_ok(cfg),cfg->vbsd_bin,dir,now);
+		in.runtime = mh_vbs_runtime(true,mh_vbs_bin_ok(cfg),cfg->vbsd_etat,dir,now);
 	const char *state = getenv("MH_VBS_PLUS_STATE");
 	if (!state || !*state)
 		state = getenv("VBS_PLUS_DIRECT_STATE");
@@ -165,6 +165,7 @@ static json_t *report(mh_db *db, const mh_config *cfg, bool privileged)
 	if (privileged) {
 		inputs.desired = mh_engine_load(getenv("MH_VBS_PLUS_CONFIG"));
 		inputs.observed = mh_vbs_plus_read(state && *state ? state : "/var/lib/vbs-direct/state.json",now,-1,0,0);
+		mh_vbs_plus_effective(inputs.desired,inputs.observed);
 	}
 	json_t *engines = mh_engines(&inputs);
 	in.near = mh_engine_get(engines,"near");

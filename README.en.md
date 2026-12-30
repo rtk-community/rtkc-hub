@@ -41,7 +41,7 @@ do not exist in Rust and have their own tests.
 | Backups: nightly database copy at 02:30 (kept 14 days); encrypted archive (`age`) at 03:15, to be configured; restore with `deploy/restore.sh` | in service; the 02:30 copy and the `deploy/restore.sh` script have not been replayed with the C hub yet |
 | Demo mode: made-up bases and rovers shown in Vigie while there is no real base and no public caster; never written to the database or sent to the caster | on by default, turns itself off at the first real base |
 | PPP of the bases; SSR combination; regional SSR with Ginan (Compose profile `ginan`) | experimental, off by default; the Ginan engine itself is not run by any test in this repository |
-| VBS (virtual base station): settings in Vigie; computed by the external `vbsd` service by Philippe Bourcier, **published in its own repository** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)), not in this one; the `deploy/docker/vbsd.Dockerfile` recipe downloads and builds it on request (Compose profile `vbs`) | experimental, off by default; the `vbsd` engine itself is not run by any test in this repository |
+| VBS (virtual base station): settings in Vigie; computed by the external `vbsd` service by Philippe Bourcier, **published in its own repository** ([millipede-vbs-service](https://github.com/philippebourcier/millipede-vbs-service)), not in this one; the `deploy/vbsd/` folder holds its recipe and launcher, not its sources: it is downloaded and built during installation when the machine allows it, unless `HUB_VBS=off` | experimental, off by default; the `vbsd` engine itself is not run by any test in this repository |
 | `NEAR` (nearest base): a rover that sends its position receives the stream of a base chosen by the caster | in service, published by default in the sourcetable; choosing between several bases and switching base while the rover moves are only tested on demand |
 
 New features ship turned off by default, with three exceptions: demo mode, the Vigie map
@@ -55,7 +55,8 @@ IGS and CODE products of a survey, Telegram). The program of the included weathe
 downloaded from `ghcr.io` during installation; `HUB_METEO=off` refuses it: `sudo HUB_METEO=off ./deploy/install.sh`
 the first time, in `.env` afterwards. Weather is off by default: once turned on
 in Network › Weather and ionosphere, that server reads its data from `openmeteo.s3.amazonaws.com` (Amazon, United States),
-without sending any position, and then stays in contact with it until restarted, even with weather turned off. The machine's system also fetches the
+without sending any position, and then stays in contact with it until restarted, even with weather turned off. The VBS engine,
+also off by default, is downloaded from `github.com` and built during installation; `HUB_VBS=off` refuses it in the same way. The machine's system also fetches the
 time and its security updates. The full list of outside connections is not checked by any test.
 
 **Not in this release.** Two work items are in the repository but are not shipped; nothing of
@@ -80,7 +81,7 @@ light theme, on computers and phones. Its menu has seven sections:
 - **Alerts**: what needs your attention, and the thresholds that raise an alert.
 - **Statistics**: traffic and rovers over 24 hours, 7 days or 30 days; detailed histories are off by
   default.
-- **Network**: the path of the corrections, open sessions and the caster. The VBS, VBS+ and SSR and PPP
+- **Network**: the path of the corrections, open sessions and the caster. The VBS page and the SSR and PPP
   (base positions, SSR sources, Ginan) pages are experimental.
 - **System**: the server, updates, accounts and rights, stored data.
 

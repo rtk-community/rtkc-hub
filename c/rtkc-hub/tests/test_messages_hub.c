@@ -266,7 +266,12 @@ int main(void)
 	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_code\",\"params\":[\"2\"]},\"10\"]");
 	essai(cat, "tâches de fond du hub arrêtées (programme non lancé) : surveillance des bases, collecte et alertes interrompues. Le hub les relance seul ; l'alerte se referme après 10 min sans nouvel arrêt. Si elle reste : docker compose logs backoffice, et la mémoire de la machine.",
 	      "hub.taches_arretees", "[{\"msg_code\":\"hub.taches_non_lancees\",\"params\":[]},\"10\"]");
+	essai(cat, "base instable, coupures répétées en moins de 15 minutes", "base.instable", "[]");
 	essai(cat, "aucune source connectée", "base.sans_source", "[]");
+	essai(cat, "3 bases sur 5 sans source connectée en même temps (B001, B002, B003) : vérifier le caster et l'accès réseau du hub",
+	      "base.silence_ensemble", "[\"3\",\"5\",\"B001, B002, B003\"]");
+	essai(cat, "200 bases sur 200 sans source connectée en même temps (B001, B002 et 190 de plus) : vérifier le caster et l'accès réseau du hub",
+	      "base.silence_ensemble_plus", "[\"200\",\"200\",\"B001, B002\",\"190\"]");
 	essai(cat, "relais sans compte rendu depuis 5 min : R1, R2", "hub.relais_muets", "[[\"R1\",\"R2\"]]");
 	essai(cat,
 	      "données de rovers au-delà de leur rétention : 12 GGA de rover gardées au-delà de 24 h ; 3 sessions de rover gardées au-delà de 30 jours",

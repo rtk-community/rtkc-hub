@@ -56,7 +56,7 @@ function trajet(cas) {
     fixed:a.fixed+l.rovers.fixed,other:0}),{total:0,fixed:0});
   return {schema:'rtkc.corrections/1',demo:cas === 'demo',at:'2026-01-03T12:00:00Z',observed:{at:cas==='silence-sans-date'?null:muet?'2026-01-03T11:59:20Z':'2026-01-03T11:59:50Z',state:cas==='silence-sans-date'?'unknown':muet?'stale':'ok',age_s:cas==='silence-sans-date'?null:muet?40:10},
     bases:muet ? null : {total:n,received:n-silent,silent,names:n===3?['FERME','GORRON','LASSAY']:null},rovers,lines:lignes,
-    off:lignes.length === 2 ? ['vbs','vbsp','ssr','tr'] : lignes.some(l=>l.kind==='tr') ? ['vbsp'] : ['vbsp','tr']};
+    off:lignes.length === 2 ? ['vbs','ssr','tr'] : lignes.some(l=>l.kind==='tr') ? [] : ['tr']};
 }
 
 function contrat(exemples,doc) {
@@ -219,6 +219,15 @@ essai(async ({page,bloc,api,ouvrir,lectures,erreurs}) => {
     console.log(langue+' : hub vide avec VBS, silhouette, 7 durées, 0, 1 et 2 rovers');
   }
   await page.evaluate(()=>{window.name=JSON.stringify({langue:'fr',theme:'light'});});
+  // VBS+ est à l'étude : même si le hub en parle, le schéma ne le montre à personne, ni en ligne ni dans « Éteint ».
+  api['/api/v1/me'].role = 'admin';
+  api[url] = trajet('petit');
+  api[url].off.push('vbsp');
+  api[url].lines.push({...api[url].lines[0],kind:'vbsp',state:'broken',cause:'vbsp_absent',step:'hub'});
+  await ouvrir('flux.html');
+  await bloc.locator('.traj').waitFor();
+  assert.equal(await bloc.locator('main .k-vbsp,main a[href="vbs-plus.html"]').count(),0);
+  assert.doesNotMatch(await bloc.locator('main').innerText(),/VBS\+/);
   api['/api/v1/me'].role = 'viewer';
   api[url] = trajet('petit');
   api[url].lines[0].out.mountpoints = ['<i id="interdit">x</i>'];

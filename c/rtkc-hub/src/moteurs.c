@@ -112,6 +112,17 @@ static void near_status(json_t *e, const mh_engine_inputs *input)
 		observed(e, "serving", nullptr);
 }
 
+bool mh_vbs_plus_publishes(const json_t *observed)
+{
+	return equals(json_object_get(observed, "direct"), "state", "ok");
+}
+
+void mh_vbs_plus_effective(json_t *desired, const json_t *observed)
+{
+	if (json_is_true(json_object_get(desired, "enabled")) && !mh_vbs_plus_publishes(observed))
+		json_object_set_new(desired, "enabled", json_false());
+}
+
 static void vbs_plus_status(json_t *e, const mh_engine_inputs *input)
 {
 	const json_t *s = input->observed;
@@ -171,7 +182,7 @@ static const engine catalog[] = {
 	 .name="SSR", .output="corrections", .role="state_space"},
 	{.id="mrtklib", .usage="ppp_ssr", .memory_mib=1024, .cpu_milli=1000,
 	 .name="MRTKLIB", .output="corrections", .role="ppp_rtk",
-	 .validation="unvalidated", .license="BSD-2-Clause", .planned_version="v0.7.20"},
+	 .validation="unvalidated", .license="BSD-2-Clause", .planned_version="v0.7.21"},
 	{.id="rtklib-ex", .usage="base_control", .memory_mib=512, .cpu_milli=500,
 	 .name="RTKLIB-EX", .output="positions_and_checks", .role="position_control",
 	 .validation="unvalidated", .license="BSD-2-Clause", .planned_version="v2.5.1"},

@@ -142,7 +142,7 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     for (const [nom, dit] of [
       ['bases.html', 'Aucune base dans cette zone'], ['bases-moderation.html', 'Aucune base pour l’instant'], ['signal.html', 'Aucune base sur ce hub'],
       ['agents.html', 'Aucune base suivie'], ['ssr.html', 'Aucune source SSR'], ['ssr.html', 'Combinaison désactivée'], ['ginan.html', 'Ginan est éteint.'], ['ginan.html', 'Rien n’est publié sur '],
-      ['vbs.html', 'Le programme vbsd n’est pas installé sur ce serveur'], ['vbs-plus.html', 'Moteur expérimental, non validé'], ['casters-publics.html', 'Rien n’est appliqué d’ici'],
+      ['vbs.html', 'Le programme vbsd n’est pas installé sur ce serveur'], ['vbs-plus.html', 'VBS+ est à l’étude. Il est éteint et non disponible.'], ['casters-publics.html', 'Rien n’est appliqué d’ici'],
       ['flux.html', 'Reliez une première base']]) {
       await ouvrir(nom);
       for (let i = 0; i < 40; i++) {
@@ -152,10 +152,10 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
       }
       ok(t.includes(dit), nom + ' : « ' + dit + ' »' + (t.includes(dit) ? '' : ' ; lu : ' + t.slice(0, 700)));
     }
-    // Aucune page n'annonce une fonction absente.
-    for (const nom of ['moteurs.html', 'meteo.html', 'ginan.html']) {
+    // Aucune page n'annonce une fonction absente. VBS+, à l'étude, n'est dit qu'à son adresse directe.
+    for (const nom of ['moteurs.html', 'flux.html', 'vbs.html', 'meteo.html', 'ginan.html']) {
       await ouvrir(nom);
-      ok(!/Pas encore branché|Rôle envisagé|À venir|MRTKLIB|RTKLIB|PRIDE/i.test(await texte()), nom + ' : aucune fonction absente annoncée');
+      ok(!/Pas encore branché|Rôle envisagé|À venir|MRTKLIB|RTKLIB|PRIDE|VBS\+/i.test(await texte()), nom + ' : aucune fonction absente annoncée');
     }
     await ouvrir('flux.html');
     const depart = await lire('/api/v1/corrections');

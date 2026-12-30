@@ -188,3 +188,94 @@ done:
 	json_decref(manifest);
 	return result ? result : state_only(state);
 }
+
+/* moteur-etat.json, dans le dossier du chemin `bin` ; nullptr s'il manque (*missing) ou ne se lit pas. */
+static json_t *read_engine(const char *bin, bool *missing)
+{
+	char path[4200];
+	const char *slash = strrchr(bin, '/');
+	if ((size_t)snprintf(path, sizeof path, "%.*s/moteur-etat.json", slash ? (int)(slash - bin) : 1,
+			     slash ? bin : ".") >= sizeof path)
+		return nullptr;
+	return read_state(path, missing);
+}
+
+/* Entier de 0 à 10^12 ; -1 sinon. */
+static json_int_t natural(json_t *doc, const char *key)
+{
+	json_t *v = json_object_get(doc, key);
+	json_int_t n = json_is_integer(v) ? json_integer_value(v) : -1;
+	return n >= 0 && n <= 1000000000000 ? n : -1;
+}
+
+/* Texte fait seulement des caractères `allowed`, non vide et borné ; nullptr sinon. */
+static const char *plain(json_t *doc, const char *key, const char *allowed)
+{
+	json_t *v = json_object_get(doc, key);
+	const char *s = json_string_value(v);
+	size_t n = s ? json_string_length(v) : 0;
+	return n && n <= 100 && strspn(s, allowed) == n ? s : nullptr;
+}
+
+static bool one_of(const char *s, const char *const *list)
+{
+	for (; s && *list; list++)
+		if (!strcmp(s, *list))
+			return true;
+	return false;
+}
+
+json_t *mh_vbs_engine(bool executable, const char *bin, double now)
+{
+	static const char *const orders[] = {"repos", "indisponible", "attente", "demande", "arret", nullptr};
+	static const char *const states[] = {"stopped", "waiting", "starting", "running", "failed", nullptr};
+	static const char *const causes[] = {"port_busy", "no_ipv6", "cannot_listen", "coordinates_refused",
+					     "cache_refused", "frozen", "killed", "crashed", "exited", nullptr};
+	if (!executable || !bin)
+		return json_pack("{s:s}", "state", "absent");
+	bool missing = false;
+	json_t *r = read_engine(bin, &missing), *out = nullptr;
+	if (!r)
+		return json_pack("{s:s}", "state", missing ? "unknown" : "invalid");
+	const char *order = json_string_value(json_object_get(r, "order"));
+	const char *engine = json_string_value(json_object_get(r, "engine"));
+	const char *cause = json_string_value(json_object_get(r, "cause"));
+	json_int_t at = natural(r, "at"), since = natural(r, "started_at"), falls = natural(r, "falls");
+	double age = now - (double)at;
+	if (natural(r, "schema_version") != 1 || at < 0 || since < 0 || falls < 0 || !isfinite(age) || age < -1 ||
+	    !one_of(order, orders) || !one_of(engine, states)) {
+		json_decref(r);
+		return json_pack("{s:s}", "state", "invalid");
+	}
+	const char *state = engine;
+	if (age > MH_VBS_LANCEUR_S || !strcmp(order, "arret"))
+		state = "silent";
+	else if (!strcmp(engine, "stopped"))
+		state = "off";
+	else if (!strcmp(engine, "starting") && falls > 0)
+		state = "failed";
+	/* Objet reconstruit : aucune clé libre dans la réponse. */
+	json_int_t code = natural(r, "exit_code");
+	static const char hex[] = "0123456789abcdef";
+	out = json_pack("{s:s,s:f,s:o,s:I,s:o,s:s?,s:s?,s:s?}", "state", state, "age_s", fmax(0, age), "started_at",
+			since ? json_integer(since) : json_null(), "falls", falls, "exit_code",
+			code >= 0 && code <= 255 ? json_integer(code) : json_null(), "cause",
+			one_of(cause, causes) ? cause : nullptr, "version", plain(r, "version", hex), "mrtklib",
+			plain(r, "mrtklib", hex));
+	json_decref(r);
+	return out;
+}
+
+void mh_vbs_engine_mark(const char *bin, char out[256])
+{
+	out[0] = 0;
+	bool missing = false;
+	json_t *r = bin ? read_engine(bin, &missing) : nullptr;
+	json_int_t since = natural(r, "launched_at");
+	const char *address = plain(r, "address", "0123456789abcdef.: ");
+	if (since > 0)
+		snprintf(out, 256, "# Conteneur du moteur : %s, lancé à %" JSON_INTEGER_FORMAT
+			 ". Cette ligne change avec lui : le caster relit alors son adresse.",
+			 address ? address : "adresse inconnue", since);
+	json_decref(r);
+}

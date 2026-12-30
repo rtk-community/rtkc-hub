@@ -90,7 +90,7 @@ def images_retenues(hub):
 
 def versions_construites(hub):
     """Versions épinglées dans les recettes des images construites ici : nginx, vbsd et MRTKLIB."""
-    recette = lire(hub, "deploy", "docker", "vbsd.Dockerfile")
+    recette = lire(hub, "deploy", "vbsd", "Dockerfile")
     epingle = {k: v for k, v in re.findall(r"^ARG (MRTKLIB|VBS)_COMMIT=([0-9a-f]{40})\s*$", recette, re.M)}
     mrtklib = epingle.get("MRTKLIB")
     # Nom de version de MRTKLIB : seulement s'il est noté pour ce commit précis.

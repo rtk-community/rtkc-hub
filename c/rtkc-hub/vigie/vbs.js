@@ -31,19 +31,21 @@
     fr: {
       vMonde: "Monde", vCalcul: "Couverture", vAria: "Vue de la carte",
       titre: "VBS (station virtuelle)", phrase: "Une base virtuelle calculée près de chaque rover, à partir des bases voisines.",
-      pastille: "Éteinte sur ce hub", h2: "Cette fonction est éteinte sur ce hub.",
+      pastille: "Éteinte sur ce hub", pasInstalle: "Moteur non installé", h2: "Cette fonction est éteinte sur ce hub.",
       p1: "Les bases virtuelles sont calculées par le service vbsd, qui reste au repos tant que le VBS est éteint.",
       p2: "Pour l’allumer, cliquez sur « Allumer le VBS » : le hub ajoute le point de montage VBS à sa sourcetable et démarre vbsd, sans redémarrage. Vos bases, vos comptes et vos réglages ne changent pas.",
-      sansProgramme: "Le programme vbsd n’est pas installé sur ce serveur. Allumer le VBS ici ajouterait son point de montage à la sourcetable, sans calculer aucune base virtuelle. Pour l’installer, sur le serveur : suivez le guide docs/guides/installer-vbs.md, qui construit le programme puis ajoute vbs à COMPOSE_PROFILES dans le fichier .env. Prévoyez environ 512 Mio de mémoire et un cœur : c’est une estimation, pas une mesure.",
+      sansProgramme: "Le programme vbsd n’est pas installé sur ce serveur. Allumer le VBS ici ajouterait son point de montage à la sourcetable, sans calculer aucune base virtuelle. Il s’installe avec le hub, sauf refus ou machine trop petite. Pour l’installer, sur le serveur : mettez HUB_VBS=on dans le fichier .env, puis lancez sudo ./deploy/update.sh (guide : docs/guides/installer-vbs.md).",
       okAbsent: "VBS allumé dans le hub, mais le programme vbsd n’est pas installé sur ce serveur : aucune base virtuelle n’est calculée.",
+      okMuet: "VBS allumé dans le hub, mais le conteneur du moteur est arrêté : aucune base virtuelle n’est calculée. Pour le relancer, sur le serveur : docker compose --profile vbs-moteur up -d vbsd",
+      eteintMuet: "Le conteneur du moteur est arrêté : le VBS ne calculerait rien une fois allumé. Pour le relancer, sur le serveur : docker compose --profile vbs-moteur up -d vbsd",
       p2Lecteur: "Seul un administrateur peut l’allumer : vous voyez cette page en lecture seule.",
       allumer: "Allumer le VBS", eteindre: "Éteindre le VBS", inter: "Interrupteur du VBS",
       reglage: "Réglage", regVigie: "réglé dans Vigie", regDepart: "valeur de départ du serveur (VBS_ENABLE)",
       programme: "Programme vbsd", demande: "demandé", repos: "au repos", inconnuM: "pas encore informé",
-      interX: "L’éteindre retire le point de montage VBS de la sourcetable et met vbsd au repos, sans redémarrage. Les rovers qui y sont connectés n’ont plus de base virtuelle.",
+      interX: "L’éteindre retire le point de montage VBS de la sourcetable et met vbsd au repos, sans redémarrage. Un rover déjà connecté passe sur la base la plus proche ; à sa prochaine connexion, il doit choisir NEAR ou une base.",
       interLecteur: "Seul un administrateur peut éteindre le VBS.",
       confAllumer: "Allumer le VBS ?\n\nLe hub ajoute le point de montage VBS à sa sourcetable et démarre vbsd. Le changement est journalisé.",
-      confEteindre: "Éteindre le VBS ?\n\nLe point de montage VBS est retiré de la sourcetable et vbsd est mis au repos : les rovers qui l’utilisent n’ont plus de base virtuelle. Le changement est journalisé.",
+      confEteindre: "Éteindre le VBS ?\n\nLe point de montage VBS est retiré de la sourcetable et vbsd est mis au repos. Un rover déjà connecté passe sur la base la plus proche ; à sa prochaine connexion, il doit choisir NEAR ou une base. Le changement est journalisé.",
       okAllume: "VBS allumé. vbsd démarre dans quelques secondes ; tous les services du hub le voient en 10 s au plus.",
       okEteint: "VBS éteint. vbsd est mis au repos dans quelques secondes ; tous les services du hub le voient en 10 s au plus.",
       casterAttente: " Le caster n’a pas encore rechargé sa configuration : le hub réessaie tout seul.",
@@ -61,6 +63,14 @@
       obsConn: "vbsd connecté au caster", obsConnOui: "oui, flux de bases tirés : ", obsConnNon: "non : aucun flux de base tiré",
       obsRapport: "Rapport du moteur", obsAge: "reçu il y a ", obsQual: "Qualité des positions", obsQualX: "non vérifiée",
       nd: "non disponible avec ce moteur", ndPas: "non disponible avec ce moteur (ou pas encore écrit)",
+      confServis: function (n) { return "\n\nRovers servis par le VBS en ce moment : " + n + "."; },
+      mot: "Moteur", chutes: "Arrêts imprévus", version: "Versions", obsSansRover: "aucun flux : vbsd n’en tire que pour un rover connecté",
+      moteurs: { silent: "Conteneur du moteur arrêté", off: "Consigne pas encore appliquée", waiting: "Attend les références du hub", starting: "Démarrage", running: "En marche, aucun rover", failed: "En panne, relancé", invalid: "État du moteur illisible" },
+      enMarche: "en marche", depuis: "depuis ",
+      causes: { port_busy: "son port est déjà pris", no_ipv6: "l’IPv6 est absent de cette machine, vbsd en a besoin pour écouter", cannot_listen: "il n’a pas pu ouvrir son port", coordinates_refused: "il refuse le fichier des coordonnées",
+        cache_refused: "il refuse la liste des bases", frozen: "il ne répondait plus", killed: "il a été tué, souvent par manque de mémoire", crashed: "il s’est arrêté sur une erreur", exited: "il s’est arrêté de lui-même" },
+      panne: function (c, code) { return "Le moteur s’est arrêté : " + c + (code === null ? "" : " (code " + code + ")") + ". Le lanceur le redémarre au plus tôt 30 s après le démarrage précédent."; },
+      sansBase: " Le hub n’a aucune base à lui donner : vbsd ne démarre pas sans base.",
       pAbsent: "Programme vbsd absent", pFic: "Fichiers de vbsd non écrits", pMuet: "vbsd ne tire aucun flux", pConn: "vbsd connecté au caster",
       etats: { invalid: "Rapport du moteur illisible", stale: "Rapport du moteur périmé", configuration_pending: "Références en attente d’application",
         ready: "Prêt, aucun rover", synthesizing: "Synthèse active", passthrough: "Relais d’une base physique", mixed: "Synthèse et relais", degraded: "Service dégradé" },
@@ -132,19 +142,21 @@
     en: {
       vMonde: "World", vCalcul: "Coverage", vAria: "Map view",
       titre: "VBS (virtual station)", phrase: "A virtual base computed near each rover, from the neighbouring bases.",
-      pastille: "Off on this hub", h2: "This feature is off on this hub.",
+      pastille: "Off on this hub", pasInstalle: "Engine not installed", h2: "This feature is off on this hub.",
       p1: "Virtual bases are computed by the vbsd service, which stays idle while the VBS is off.",
       p2: "To turn it on, click “Turn the VBS on”: the hub adds the VBS mountpoint to its sourcetable and starts vbsd, without a restart. Your bases, accounts and settings do not change.",
-      sansProgramme: "The vbsd program is not installed on this server. Turning the VBS on here would add its mountpoint to the sourcetable without computing any virtual base. To install it, on the server: follow the guide docs/guides/installer-vbs.md, which builds the program and then adds vbs to COMPOSE_PROFILES in the .env file. Plan for about 512 MiB of memory and one core: this is an estimate, not a measurement.",
+      sansProgramme: "The vbsd program is not installed on this server. Turning the VBS on here would add its mountpoint to the sourcetable without computing any virtual base. It is installed with the hub, unless refused or if the machine is too small. To install it, on the server: set HUB_VBS=on in the .env file, then run sudo ./deploy/update.sh (guide: docs/guides/installer-vbs.md).",
       okAbsent: "VBS turned on in the hub, but the vbsd program is not installed on this server: no virtual base is computed.",
+      okMuet: "VBS turned on in the hub, but the engine container is stopped: no virtual base is computed. To start it again, on the server: docker compose --profile vbs-moteur up -d vbsd",
+      eteintMuet: "The engine container is stopped: the VBS would compute nothing once turned on. To start it again, on the server: docker compose --profile vbs-moteur up -d vbsd",
       p2Lecteur: "Only an administrator can turn it on: you see this page read-only.",
       allumer: "Turn the VBS on", eteindre: "Turn the VBS off", inter: "VBS switch",
       reglage: "Setting", regVigie: "set in Vigie", regDepart: "server starting value (VBS_ENABLE)",
       programme: "vbsd program", demande: "requested", repos: "idle", inconnuM: "not told yet",
-      interX: "Turning it off removes the VBS mountpoint from the sourcetable and puts vbsd to rest, without a restart. Rovers connected to it no longer get a virtual base.",
+      interX: "Turning it off removes the VBS mountpoint from the sourcetable and puts vbsd to rest, without a restart. A rover already connected moves to the nearest base; at its next connection it must choose NEAR or a base.",
       interLecteur: "Only an administrator can turn the VBS off.",
       confAllumer: "Turn the VBS on?\n\nThe hub adds the VBS mountpoint to its sourcetable and starts vbsd. The change is logged.",
-      confEteindre: "Turn the VBS off?\n\nThe VBS mountpoint is removed from the sourcetable and vbsd is put to rest: rovers using it no longer get a virtual base. The change is logged.",
+      confEteindre: "Turn the VBS off?\n\nThe VBS mountpoint is removed from the sourcetable and vbsd is put to rest. A rover already connected moves to the nearest base; at its next connection it must choose NEAR or a base. The change is logged.",
       okAllume: "VBS on. vbsd starts within a few seconds; every hub service sees it within 10 s.",
       okEteint: "VBS off. vbsd goes to rest within a few seconds; every hub service sees it within 10 s.",
       casterAttente: " The caster has not reloaded its configuration yet: the hub retries on its own.",
@@ -162,6 +174,14 @@
       obsConn: "vbsd connected to the caster", obsConnOui: "yes, base feeds pulled: ", obsConnNon: "no: no base feed pulled",
       obsRapport: "Engine report", obsAge: "received ", obsQual: "Position quality", obsQualX: "not verified",
       nd: "not available with this engine", ndPas: "not available with this engine (or not written yet)",
+      confServis: function (n) { return "\n\nRovers served by the VBS right now: " + n + "."; },
+      mot: "Engine", chutes: "Unexpected stops", version: "Versions", obsSansRover: "no feed: vbsd only pulls feeds for a connected rover",
+      moteurs: { silent: "Engine container stopped", off: "Setting not applied yet", waiting: "Waiting for the hub’s references", starting: "Starting", running: "Running, no rover", failed: "Failed, restarted", invalid: "Unreadable engine state" },
+      enMarche: "running", depuis: "since ",
+      causes: { port_busy: "its port is already in use", no_ipv6: "this machine has no IPv6, which vbsd needs to listen", cannot_listen: "it could not open its port", coordinates_refused: "it refuses the coordinates file",
+        cache_refused: "it refuses the list of bases", frozen: "it no longer answered", killed: "it was killed, often for lack of memory", crashed: "it stopped on an error", exited: "it stopped on its own" },
+      panne: function (c, code) { return "The engine stopped: " + c + (code === null ? "" : " (code " + code + ")") + ". The launcher restarts it no sooner than 30 s after the previous start."; },
+      sansBase: " The hub has no base to give it: vbsd does not start without a base.",
       pAbsent: "vbsd program missing", pFic: "vbsd files not written", pMuet: "vbsd pulls no feed", pConn: "vbsd connected to the caster",
       etats: { invalid: "Unreadable engine report", stale: "Stale engine report", configuration_pending: "References waiting to be applied",
         ready: "Ready, no rover", synthesizing: "Synthesis active", passthrough: "Relaying a physical base", mixed: "Synthesis and relay", degraded: "Degraded service" },
@@ -640,23 +660,37 @@
     var r = v.runtime;
     return r && typeof r.state === "string" && ["unknown", "disabled", "missing_binary"].indexOf(r.state) < 0 ? r : null;
   }
+  // État dit par le lanceur du moteur ; null avec un lanceur qui n'en dit rien, ou un hub plus ancien.
+  function lanceur(t, v) {
+    var e = v.engine;
+    return e && Object.prototype.hasOwnProperty.call(t.moteurs, e.state) ? e : null;
+  }
+  function cause(t, e) { return Object.prototype.hasOwnProperty.call(t.causes, e.cause) ? t.causes[e.cause] : ""; }
   function pastille(t, v) {
-    var r = rapport(v), feeds = num((v.sessions || {}).vbsd_feeds);
+    var r = rapport(v), s = v.sessions || {}, feeds = num(s.vbsd_feeds), e = lanceur(t, v);
     if (!v.decide_available) { return VR.point("err", t.pAbsent); }
+    if (e && ["silent", "failed", "invalid"].indexOf(e.state) >= 0) { return VR.point("err", t.moteurs[e.state]); }
     if (!ficOk(v)) { return VR.point("err", t.pFic); }
+    if (e && e.state !== "running") { return VR.point("warn", t.moteurs[e.state]); }
     if (r) {
       var nom = Object.prototype.hasOwnProperty.call(t.etats, r.state) ? t.etats[r.state] : t.etats.invalid;
       var c = r.state === "synthesizing" || r.state === "ready" ? "ok" : ["invalid", "stale", "degraded"].indexOf(r.state) >= 0 || !t.etats[r.state] ? "err" : "warn";
       return VR.point(c, nom);
     }
-    return feeds ? VR.point("ok", t.pConn) : VR.point("warn", t.pMuet);
+    if (feeds) { return VR.point("ok", t.pConn); }
+    return e && !num(s.rovers_vbs) ? VR.point("ok", t.moteurs.running) : VR.point("warn", t.pMuet);
   }
   function observe(lg, t, v) {
-    var r = rapport(v), feeds = num((v.sessions || {}).vbsd_feeds), age = r && num(r.age_s);
+    var r = rapport(v), s = v.sessions || {}, feeds = num(s.vbsd_feeds), age = r && num(r.age_s), e = lanceur(t, v);
+    var court = function (x) { return typeof x === "string" && x ? VR.esc(x.slice(0, 7)) : "—"; };
+    var ditMoteur = !e ? "" : kv(t.mot, (e.state === "running" ? t.enMarche : t.moteurs[e.state]) +
+        (e.state === "running" && num(e.started_at) ? ", " + t.depuis + VR.moment(new Date(e.started_at * 1000).toISOString(), lg) : "")) +
+      (e.falls ? kv(t.chutes, VR.nombre(e.falls, lg) + (cause(t, e) ? " (" + cause(t, e) + ")" : "")) : "") +
+      (e.version || e.mrtklib ? kv(t.version, "vbsd " + court(e.version) + " · MRTKLIB " + court(e.mrtklib)) : "");
     return '<section class="p c6" data-vbs="observe">' + VR.tete("caster", t.obsT, "") +
-      kv(t.obsInst, v.decide_available ? t.oui : t.non) + kv(t.obsInter, t.obsAllume) +
+      kv(t.obsInst, v.decide_available ? t.oui : t.non) + kv(t.obsInter, t.obsAllume) + ditMoteur +
       kv(t.obsFic, ficOk(v) ? t.obsFicOui : t.obsFicNon) +
-      kv(t.obsConn, feeds ? t.obsConnOui + VR.nombre(feeds, lg) : t.obsConnNon) +
+      kv(t.obsConn, feeds ? t.obsConnOui + VR.nombre(feeds, lg) : e && e.state === "running" && !num(s.rovers_vbs) ? t.obsSansRover : t.obsConnNon) +
       kv(t.obsRapport, r ? (r.state === "stale" || r.state === "invalid" ? t.etats[r.state] : age !== null ? t.obsAge + VR.nombre(age, lg, 0) + " s" : t.nd) : t.ndPas) +
       kv(t.obsQual, t.obsQualX) + "</section>";
   }
@@ -728,13 +762,20 @@
       (en ? " The previous map is kept." : " La carte précédente est conservée."));
   }
 
+  // Ce que la panne demande de savoir ou de faire, sous la carte de l'état.
+  function avisMoteur(t, v) {
+    var e = v.decide_available ? lanceur(t, v) : null;
+    if (e && e.state === "silent") { return VR.message("err", t.okMuet); }
+    if (!e || e.state !== "failed") { return ""; }
+    return VR.message("err", t.panne(cause(t, e) || t.causes.exited, num(e.exit_code)) + ((v.bases || {}).included === 0 ? t.sansBase : ""));
+  }
   function allume(lg, t, v, d) {
     var b = v.bases || {}, s = v.sessions || {}, f = v.files || {};
     var fic = function (x) { return x && x.present ? t.present : t.absent; };
     return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + panneCouverture(lg, v.coverage_error) + '<div class="g" data-vbs="haut">' +
       '<section class="p c6" data-vbs="etat">' + VR.tete("caster", t.etat, pastille(t, v)) +
         kv(t.pm, VR.esc(v.mountpoint || "—")) + kv(t.tuiles, VR.esc(v.tiles || "—")) + kv(t.repere, VR.esc(v.frame || "—")) +
-        kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + "</section>" +
+        kv(t.decide, v.decide_available ? t.decideOk : t.decideNon) + avisMoteur(t, v) + "</section>" +
       observe(lg, t, v) +
       '<section class="p c6">' + VR.tete("caster", t.bases, "") + kv(t.total, n(b.total, lg)) + kv(t.incluses, n(b.included, lg)) +
         kv(t.fiables, n(b.trusted, lg)) + kv(t.direct, n(b.live, lg)) + "</section>" +
@@ -844,7 +885,7 @@
       if (d.vbs.enabled) { return allume(lg, t, d.vbs, d) + outilsVbs; }
       var ad = admin(d);
       // Message du dernier changement dans la carte « fonction éteinte », sous ses boutons.
-      return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g">' + VR.eteinte({ pastille: t.pastille, titre: t.h2, phrases: d.vbs.decide_available === false ? [t.sansProgramme].concat(ad ? [] : [t.p2Lecteur]) : [t.p1, ad ? t.p2 : t.p2Lecteur],
+      return VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "vbs.html", VR.eteints(d.vbs)) + '<div class="g">' + VR.eteinte({ pastille: d.vbs.decide_available === false ? t.pasInstalle : t.pastille, titre: t.h2, phrases: d.vbs.decide_available === false ? [t.sansProgramme].concat(ad ? [] : [t.p2Lecteur]) : [t.p1].concat(d.vbs.engine && d.vbs.engine.state === "silent" ? [t.eteintMuet] : [], [ad ? t.p2 : t.p2Lecteur]),
         actions: (ad ? VR.bouton(t.allumer, { primaire: true, icone: "coupe", attrs: ' data-vbs="allumer"' }) : "") +
           VR.bouton(t.manuel, { icone: "fleche", attrs: ' data-vbs="manuel"' }) }).replace(/<\/section>$/, msg() + "</section>") + "</div>" + outilsVbs;
     },
@@ -871,12 +912,14 @@
       // Allumer ou éteindre : confirmation, PUT /api/v1/vbs/settings, message dans la carte, relecture du hub.
       var regler = function (bt, on) {
         if (d.demoVbs || d.erreurMode || Vigie.demo() || bt.disabled) { return; }
-        if (!VR.confirmer(on ? t.confAllumer : t.confEteindre)) { return; }
+        var servis = d.vbs && num((d.vbs.sessions || {}).rovers_vbs);
+        if (!VR.confirmer(on ? t.confAllumer : t.confEteindre + (servis ? t.confServis(servis) : ""))) { return; }
         bt.disabled = true;
         o.api("/api/v1/vbs/settings", { methode: "PUT", corps: { enabled: on } }).then(function (r) {
           var attente = r && r.caster && r.caster.synced === false;
           var sans = on && d.vbs && d.vbs.decide_available === false;
-          message = { sorte: attente || sans ? "warn" : "ok", texte: (sans ? t.okAbsent : on ? t.okAllume : t.okEteint) + (attente ? t.casterAttente : "") };
+          var muet = on && !sans && d.vbs && d.vbs.engine && d.vbs.engine.state === "silent";
+          message = { sorte: attente || sans || muet ? "warn" : "ok", texte: (sans ? t.okAbsent : muet ? t.okMuet : on ? t.okAllume : t.okEteint) + (attente ? t.casterAttente : "") };
           o.rafraichir();
         }, function (e) {
           message = { sorte: "err", texte: t.echec + VR.raison(e, o.langue()) };

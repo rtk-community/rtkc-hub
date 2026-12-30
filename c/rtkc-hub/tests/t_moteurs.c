@@ -135,7 +135,7 @@ static void contract(void)
 	assert(EQ(mh_engine_get(doc,"vbs"),"role","virtual_station"));
 	assert(EQ(mh_engine_get(doc,"ppp"),"role","precise_positioning"));
 	assert(EQ(mh_engine_get(doc,"ssr"),"role","state_space"));
-	assert(EQ(mh_engine_get(doc,"mrtklib"),"planned_version","v0.7.20"));
+	assert(EQ(mh_engine_get(doc,"mrtklib"),"planned_version","v0.7.21"));
 	assert(EQ(mh_engine_get(doc,"rtklib-ex"),"output","positions_and_checks"));
 	json_decref(doc);
 	data.preferences = mh_engine_preferences(nullptr);
@@ -187,6 +187,31 @@ static void contract(void)
 	json_decref(data.preferences);
 	json_decref(data.observed);
 	json_decref(data.desired);
+}
+
+/* VBS+ est à l'étude : sans publication récente, une ancienne demande « allumé » se lit « éteint ». */
+static void without_engine(void)
+{
+	const char *states[] = {"absent","stale","invalid","ok"};
+	assert(!mh_vbs_plus_publishes(nullptr));
+	for (size_t i = 0; i < sizeof states / sizeof *states; ++i) {
+		const bool live = i == 3;
+		json_t *seen = json_pack("{s:{s:s}}","direct","state",states[i]), *wanted = mh_engine_defaults();
+		json_object_set_new(wanted,"enabled",json_true());
+		assert(mh_vbs_plus_publishes(seen) == live);
+		mh_vbs_plus_effective(wanted,seen);
+		assert(json_is_true(GET(wanted,"enabled")) == live);
+		mh_engine_inputs data = {.desired=wanted,.observed=seen};
+		json_t *doc = mh_engines(&data);
+		assert(json_is_true(GET(mh_engine_get(doc,"vbs-plus"),"enabled")) == live);
+		/* 16 Mio : NEAR seul. L'ancienne demande ne réserve plus rien. */
+		assert((json_integer_value(GET(GET(GET(doc,"control"),"budget"),"memory_mib")) == 16) == !live);
+		json_decref(doc);
+		json_decref(wanted);
+		json_decref(seen);
+	}
+	mh_vbs_plus_effective(nullptr,nullptr);
+	puts("OK : VBS+ sans moteur, ancienne demande sans effet.");
 }
 
 static void interrupted_save(void)
@@ -303,6 +328,7 @@ int main(void)
 {
 	near_without_rover();
 	contract();
+	without_engine();
 	settings();
 	interrupted_save();
 	puts("OK : moteurs complets, incomplets et absents, points masqués, confirmation, révisions et journal.");

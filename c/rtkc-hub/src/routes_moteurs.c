@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Routes propres au Hub C. L'état vient des publications, sans requête vers un moteur. */
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "host.h"
 #include "moteurs.h"
@@ -49,6 +50,33 @@ static void failure(mh_ctx *c, int code)
 	mh_resp_json(c, code, json_pack("{s:s,s:s}", "error", msg, "code", msg));
 }
 
+NODISCARD static json_t *vbs_plus_observed(double now, int tile, int64_t from, int64_t to)
+{
+	const char *state = getenv("MH_VBS_PLUS_STATE");
+	if (!state || !*state)
+		state = getenv("VBS_PLUS_DIRECT_STATE");
+	return mh_vbs_plus_read(state && *state ? state : "/var/lib/vbs-direct/state.json", now, tile, from, to);
+}
+
+NODISCARD static double clock_s(void)
+{
+	struct timespec ts;
+	return clock_gettime(CLOCK_REALTIME, &ts) == 0 ?
+		(double)ts.tv_sec + (double)ts.tv_nsec / 1e9 : (double)time(nullptr);
+}
+
+/* Allumer ou conseiller VBS+ exige un moteur qui publie maintenant. Éteindre reste toujours permis. */
+NODISCARD static bool vbs_plus_refused(const json_t *body, action act)
+{
+	const char *id = json_string_value(json_object_get(body, "id"));
+	if (act == RECOMMEND ? !id || strcmp(id, "vbs-plus") : !json_is_true(json_object_get(body, "enabled")))
+		return false;
+	json_t *data = vbs_plus_observed(clock_s(), -1, 0, 0);
+	bool refused = !mh_vbs_plus_publishes(data);
+	json_decref(data);
+	return refused;
+}
+
 static void save(mh_ctx *c, const char *path, int64_t actor, action act)
 {
 	json_t *v = nullptr, *response = nullptr;
@@ -61,7 +89,11 @@ static void save(mh_ctx *c, const char *path, int64_t actor, action act)
 	/* On refuse aussi une double clé, notamment pour la confirmation. */
 	json_t *strict = json_loadb(c->body, c->body_len, JSON_REJECT_DUPLICATES, nullptr);
 	int rc = 400;
-	if (strict && json_equal(v, strict)) {
+	if (strict && json_equal(v, strict) && vbs_plus_refused(strict, act)) {
+		rc = 422;
+		response = json_pack("{s:s,s:s}", "code", "vbs_plus_unavailable", "error",
+			"VBS+ est à l’étude, éteint et non disponible : aucun moteur ne publie. Rien n’a été enregistré.");
+	} else if (strict && json_equal(v, strict)) {
 		int64_t now = (int64_t)time(nullptr);
 		rc = act == RECOMMEND ? mh_engine_recommend(path, strict, actor, now, &response) :
 			mh_engine_save(path, strict, actor, now, &response);
@@ -85,22 +117,18 @@ static void show(mh_ctx *c, action act, const json_t *virtuals, const char *conf
 		mh_resp_json(c, 400, json_pack("{s:s}", "error", "invalid_period_or_tile"));
 		return;
 	}
+	double now = clock_s();
+	json_t *data = vbs_plus_observed(now, q[0].present ? (int)q[0].i : -1, q[1].i, q[2].i);
 	json_t *desired = mh_engine_load(config);
+	mh_vbs_plus_effective(desired, data);
 	if (act == READ) {
+		json_decref(data);
 		if (desired)
 			mh_resp_json(c, 200, desired);
 		else
 			failure(c, 503);
 		return;
 	}
-	struct timespec ts;
-	double now = clock_gettime(CLOCK_REALTIME, &ts) == 0 ?
-		(double)ts.tv_sec + (double)ts.tv_nsec / 1e9 : (double)time(nullptr);
-	const char *state = getenv("MH_VBS_PLUS_STATE");
-	if (!state || !*state)
-		state = getenv("VBS_PLUS_DIRECT_STATE");
-	json_t *data = mh_vbs_plus_read(state && *state ? state : "/var/lib/vbs-direct/state.json", now,
-		q[0].present ? (int)q[0].i : -1, q[1].i, q[2].i);
 	json_t *preferences = mh_engine_preferences(config);
 	if (!preferences)
 		preferences = json_pack("{s:n,s:n}", "recommendation_revision", "recommendations");

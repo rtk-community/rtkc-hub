@@ -492,6 +492,10 @@ size_t mh_deliv_waiting(int64_t now_ms, unsigned ch, int64_t *out, size_t max)
 	return k;
 }
 
+/* Rendues à l'envoi ordinaire : elles ne sont plus regroupées. Un seul fil appelle mh_alerts_dispatch. */
+static int64_t rendues[1024];
+static size_t nrendues, irendues;
+
 void mh_deliv_reset(void)
 {
 	pthread_mutex_lock(&dmu);
@@ -499,6 +503,7 @@ void mh_deliv_reset(void)
 	free(bv);
 	dv = nullptr;
 	bv = nullptr;
+	nrendues = irendues = 0;
 	dn = dcap = bn = bcap = rn = 0;
 	memset(en_echec, 0, sizeof en_echec);
 	memset(a_jour, 0, sizeof a_jour);
@@ -663,7 +668,22 @@ static int tableau(const int64_t *v, size_t n, mh_buf *arr, char *err, size_t el
 	return -1;
 }
 
+/* Silence d'une base, vu par le caster, par le contrôle qualité ou par la surveillance (après 10 min). Ces
+ * alertes sont regroupées quand elles sont nombreuses (regrouper) : aucune ne part dans ses 20 premières
+ * secondes, le temps de voir si elle est seule. */
+#define SILENCE(T) "(" T ".key LIKE 'base:silent:%' OR " T ".key LIKE 'qc:unreachable:%' OR " T ".key LIKE 'watch:silent:%')"
+#define ATTENTE_GROUPE "interval '20 seconds'"
+/* Autres effets d'un caster arrêté (retenir_doublons). « caster:down » s'ouvre en 10 s, ou en 30 s s'il est
+ * figé : les constats du même arrêt attendent une minute. */
+#define CONSTAT_CASTER "a.key IN ('host:container:caster', 'fleet:hub.silent', 'fleet:flux.caster')"
+#define RECENTE "((a.resolved_at IS NULL AND " SILENCE("a") " AND a.opened_at > now() - " ATTENTE_GROUPE ")" \
+	" OR (" CONSTAT_CASTER " AND a.opened_at > now() - interval '1 minute'))"
+
 /* ---- réseau (administrateur) */
+
+/* Le résumé des bases muettes change dans la page Alertes ; le message envoyé et sa fin gardent le nombre
+ * annoncé. */
+#define ANNONCE "CASE WHEN a.key = 'bases:silence' THEN a.data->>'annonce' END"
 
 static envoi_t envoyer_reseau(const mh_config *cfg, unsigned bit, const PGresult *r, int i)
 {
@@ -704,11 +724,15 @@ static int servir_reseau(mh_db *db, const mh_config *cfg, size_t c, char *err, s
 	/* La fin d'une alerte part sur un canal dès que son ouverture y est partie. */
 	PGresult *r = mh_q(db,
 			   "WITH p AS (\n"
-			   "  SELECT a.id, a.level, a.source, a.mountpoint, a.message, false AS resolu, a.opened_at AS depuis,\n"
+			   "  SELECT a.id, a.level, a.source, a.mountpoint, COALESCE(" ANNONCE ", a.message) || CASE WHEN a.key = 'caster:down' THEN COALESCE((\n"
+			   "           SELECT ' (bases suivies : ' || count(*) || ', leurs alertes sont regroupées dans ce message)'\n"
+			   "             FROM bases WHERE state IN ('active', 'degraded') AND (origin = 'local' OR qc_enabled) AND origin <> 'remote'\n"
+			   "            HAVING count(*) > 0), '') ELSE '' END AS message, false AS resolu, a.opened_at AS depuis,\n"
 			   "         a.resolved_at IS NOT NULL AS fini FROM alerts a\n"
-			   "   WHERE a.notified_at IS NULL AND a.level <> 'info' AND NOT " SERVI("$1::text", "r", "o") "\n"
+			   "   WHERE a.notified_at IS NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'\n"
+			   "     AND NOT " SERVI("$1::text", "r", "o") " AND NOT " RECENTE "\n"
 			   "  UNION ALL\n"
-			   "  SELECT a.id, a.level, a.source, a.mountpoint, a.message, true, a.resolved_at, true FROM alerts a\n"
+			   "  SELECT a.id, a.level, a.source, a.mountpoint, COALESCE(" ANNONCE ", a.message), true, a.resolved_at, true FROM alerts a\n"
 			   "   WHERE a.resolved_at IS NOT NULL AND a.resolve_notified_at IS NULL AND a.level <> 'info'\n"
 			   "     AND (a.notified_at IS NOT NULL OR " SERVI("$1::text", "r", "o") ")\n"
 			   "     AND NOT " SERVI("$1::text", "r", "f") "),\n"
@@ -820,6 +844,7 @@ static int servir_proprietaires(mh_db *db, const mh_config *cfg, size_t c, char 
 			   "              ELSE u.email END AS dest, COALESCE(a.resolved_at, a.opened_at) AS depuis\n"
 			   "    FROM alerts a JOIN bases b ON b.mountpoint = a.mountpoint JOIN users u ON u.id = b.owner_id\n"
 			   "   WHERE a.owner_notified_at IS NULL AND a.level <> 'info' AND " SOURCES_PROPRIETAIRE "\n"
+			   "     AND NOT " RECENTE " AND (a.notified_at IS NOT NULL OR a.resolve_notified_at IS NULL)\n"
 			   "     AND " PROPRIETAIRES_AVERTIS " AND NOT (u.id = ANY($2::int8[]))\n"
 			   "     AND NOT " SERVI_P("$1::text") "),\n"
 			   " q AS (SELECT p.*, " ANCIEN " AS ancien, array_position($3::int8[], id) AS refus FROM p\n"
@@ -891,7 +916,13 @@ static int recaler(mh_db *db, char *err, size_t el)
 		       "WITH n AS (SELECT s.value AS avant, COALESCE((SELECT jsonb_object_agg(split_part(k, ':', 1) || ':' ||"
 		       "    split_part(k, ':', 2) || ':' || split_part(k, ':', 3) || ':' || a.id || ':' || a.level ||"
 		       "    CASE split_part(k, ':', 2) WHEN 'p' THEN ':' || split_part(k, ':', 6) ELSE '' END, true)"
-		       "   FROM jsonb_object_keys(s.value) k JOIN alerts a ON a.id::text = split_part(k, ':', 4)"
+		       "   FROM jsonb_object_keys(s.value) k JOIN alerts a ON a.id ="
+		       /* Chercher par la clé primaire. Une ancienne inscription non numérique ou hors plage
+		        * reste ignorée, et la comparaison textuelle exclut toujours les zéros en tête. */
+		       "    CASE WHEN split_part(k, ':', 4) ~ '^-?[0-9]{1,19}$' THEN"
+		       "     CASE WHEN split_part(k, ':', 4)::numeric BETWEEN -9223372036854775808 AND 9223372036854775807"
+		       "      THEN split_part(k, ':', 4)::bigint END END"
+		       "    AND a.id::text = split_part(k, ':', 4)"
 		       "    AND " RANG("a.level") " <= " RANG("split_part(k, ':', 5)")
 		       "  WHERE CASE split_part(k, ':', 2) || split_part(k, ':', 3) WHEN 'ro' THEN a.notified_at IS NULL"
 		       "        WHEN 'rf' THEN a.resolve_notified_at IS NULL ELSE a.owner_notified_at IS NULL AND EXISTS ("
@@ -941,6 +972,300 @@ static int clore(mh_db *db, bool webhook, bool tg, bool tg_perso, bool mail, cha
 	return change ? recaler(db, err, el) : 0;
 }
 
+/* ---- bases muettes en même temps : un message pour toutes (propre au hub C)
+ *
+ * Une alerte de silence (SILENCE) attend d'abord 20 s sans partir. Elle reste ensuite regroupée, sans
+ * message, tant que le caster est arrêté ou revenu depuis moins de 3 min (l'alerte « caster:down » le dit ;
+ * une base lue directement sur un autre caster n'est pas concernée), ou tant que beaucoup de bases sont
+ * muettes ensemble (« bases:silence » les résume). Sinon elle repart seule. Un résumé ne vaut que pour les
+ * bases qu'il a comptées : les autres sont annoncées dès qu'il a 3 min, seules, ou par un nouveau résumé si
+ * elles sont nombreuses. Une base n'est annoncée qu'une fois, même si plusieurs contrôles la voient muette
+ * (SUITE). Les lignes restent dans `alerts`, visibles dans la page Alertes. Une alerte ouverte et regroupée,
+ * ou retenue, est la seule à avoir resolve_notified_at sans resolved_at : ni son ouverture ni sa fin ne
+ * partent, sauf si elle est rendue (dates effacées). Comptée par un résumé, son notified_at est plus
+ * récent. */
+#define REPRISE "interval '3 minutes'"
+#define FINIE_DEPUIS_PEU(T) T ".resolved_at > now() - " REPRISE
+#define CASTER_ARRETE                                                                                      \
+	"EXISTS (SELECT 1 FROM alerts c WHERE c.key = 'caster:down' AND (c.resolved_at IS NULL OR " FINIE_DEPUIS_PEU("c") "))"
+#define GROUPEE "a.resolved_at IS NULL AND a.resolve_notified_at IS NOT NULL AND " SILENCE("a")
+#define NON_COMPTEE "a.notified_at <= a.resolve_notified_at"
+#define RESUME "FROM alerts WHERE key = 'bases:silence' AND resolved_at IS NULL"
+#define DUREE_RESUME "interval '3 minutes'"
+/* Le propriétaire d'une base comptée est quand même prévenu si elle reste muette. */
+#define PROPRIETAIRE_GROUPE "interval '15 minutes'"
+/* Le résumé nomme d'abord les bases du dernier quart d'heure. */
+#define NEUVE "interval '15 minutes'"
+/* Alertes de silence ouvertes ou finies depuis peu, lues une fois par requête : l'historique peut être long. */
+#define VUES                                                                                                       \
+	"v AS MATERIALIZED (SELECT * FROM alerts w WHERE w.level <> 'info' AND " SILENCE("w")                      \
+	" AND (w.resolved_at IS NULL OR " FINIE_DEPUIS_PEU("w") "))"
+/* Une autre alerte de silence de la même base. */
+#define MEME_EPISODE(T)                                                                                      \
+	" AND " T ".opened_at > a.opened_at - " NEUVE " AND " T ".opened_at < a.opened_at + " NEUVE        \
+	" AND (" T ".resolved_at IS NULL OR " T ".resolved_at >= a.opened_at)"
+#define REFUS_QC(T) "(" T ".key LIKE 'qc:unreachable:%' AND " T ".message LIKE '%(401)%')"
+#define AUTRE                                                                                                \
+	"SELECT 1 FROM v o WHERE o.mountpoint = a.mountpoint AND o.key <> a.key" MEME_EPISODE("o")          \
+	" AND NOT " REFUS_QC("o") " AND NOT " REFUS_QC("a")
+/* Ce silence a déjà son message : une autre alerte de la base est partie seule, ou vient de finir (les
+ * contrôles ne voient pas le retour à la même seconde). */
+#define SUITE "EXISTS (" AUTRE " AND (o.resolved_at IS NOT NULL OR o.resolve_notified_at IS NULL))"
+/* Alertes à compter et à annoncer maintenant (requêtes qui commencent par VUES). */
+#define REGROUPEE                                                                                                  \
+	GROUPEE " AND a.level <> 'info' AND NOT " SUITE " AND (NOT " CASTER_ARRETE                                 \
+		" OR EXISTS (SELECT 1 FROM bases b WHERE b.mountpoint = a.mountpoint AND b.origin = 'remote'))"
+enum { NOMS_GROUPE = 10 };
+
+/* Trop de bases à la fois pour un message chacune : 10, ou 3 si c'est plus de 30 % des bases. */
+static bool ensemble(int64_t muettes, int64_t bases)
+{
+	return muettes >= 10 || (muettes >= 3 && muettes * 10 > bases * 3);
+}
+
+/* Un caster arrêté se voit aussi au conteneur, aux Stations, à l'agent réseau et aux rovers de contrôle.
+ * « caster:down », ou le résumé des bases muettes pour l'agent réseau, porte le message : les autres restent
+ * dans la page Alertes, et partent si elles sont encore ouvertes 3 min après sa fin. */
+static int retenir_doublons(mh_db *db, char *err, size_t el)
+{
+/* Restreindre les candidats avant de comparer les dates, sans relire tout l'historique
+ * pour chaque alerte du réseau. */
+#define RESUMES_RECENTS                                                                                           \
+	"WITH resumes AS MATERIALIZED (SELECT opened_at, resolved_at FROM alerts WHERE key = 'bases:silence'"     \
+	" AND (resolved_at IS NULL OR resolved_at > now() - " REPRISE ")) "
+#define DEJA_DITE                                                                                                  \
+	"((" CONSTAT_CASTER " OR a.key LIKE 'service:%') AND (" CASTER_ARRETE " OR (a.key LIKE 'fleet:%' AND"      \
+	" EXISTS (SELECT 1 FROM resumes s WHERE true" MEME_EPISODE("s") "))))"
+	if (exec0(mh_q(db,
+		       RESUMES_RECENTS "UPDATE alerts a SET notified_at = now(), resolve_notified_at = now()"
+		       " WHERE a.notified_at IS NULL AND a.level <> 'info' AND " DEJA_DITE
+		       " AND NOT " SERVI("'webhook'", "r", "o") " AND NOT " SERVI("'telegram'", "r", "o"),
+		       0, nullptr, nullptr),
+		  err, el) != 0)
+		return -1;
+	return exec0(mh_q(db,
+			  RESUMES_RECENTS "UPDATE alerts a SET notified_at = NULL, resolve_notified_at = NULL WHERE a.resolved_at IS NULL"
+			  " AND a.resolve_notified_at IS NOT NULL AND (" CONSTAT_CASTER " OR a.key LIKE 'service:%')"
+			  " AND NOT " DEJA_DITE,
+			  0, nullptr, nullptr),
+		     err, el);
+#undef DEJA_DITE
+#undef RESUMES_RECENTS
+}
+
+/* Fin du résumé : la page Alertes garde le nombre annoncé. `remplace` : le nouveau message prend sa place,
+ * sans « résolu ». */
+static int clore_resume(mh_db *db, bool remplace, char *err, size_t el)
+{
+	if (exec0(mh_q(db, "UPDATE alerts SET message = COALESCE(data->>'annonce', message)"
+			   " WHERE key = 'bases:silence' AND resolved_at IS NULL", 0, nullptr, nullptr),
+		  err, el) != 0)
+		return -1;
+	if (!remplace) {
+		mh_alert_resolve(db, "bases:silence");
+		return 0;
+	}
+	return exec0(mh_q(db,
+			  "UPDATE alerts SET resolved_at = now(), resolve_notified_at = now(),"
+			  " notified_at = COALESCE(notified_at, now())"
+			  " WHERE key = 'bases:silence' AND resolved_at IS NULL",
+			  0, nullptr, nullptr),
+		     err, el);
+}
+
+/* Message du résumé, tenu à jour dans la page Alertes. `annoncer` : il part, à la place du précédent, et
+ * compte toutes les bases regroupées. */
+static int resumer(mh_db *db, int64_t bases, bool annoncer, char *err, size_t el)
+{
+	if (annoncer && clore_resume(db, true, err, el) != 0)
+		return -1;
+#define NOMS                                                                                                       \
+	" g AS (SELECT mountpoint AS m, max(opened_at) AS t FROM r GROUP BY 1),"                                   \
+	" n AS (SELECT m, t > (SELECT max(t) FROM g) - " NEUVE " AS neuve FROM g ORDER BY 2 DESC, 1 LIMIT 10)"     \
+	" SELECT (SELECT count(*) FROM g), (SELECT string_agg(m, ', ' ORDER BY neuve DESC, m) FROM n),"            \
+	" (SELECT json_agg(m) FROM (SELECT m FROM g ORDER BY t DESC, m LIMIT 500) x)"
+	PGresult *r = annoncer ? mh_q(db,
+				      "WITH " VUES ", r AS (UPDATE alerts a SET notified_at ="
+				      " GREATEST(now(), a.resolve_notified_at + interval '1 millisecond')"
+				      " WHERE " REGROUPEE " RETURNING a.mountpoint, a.opened_at)," NOMS,
+				      0, nullptr, nullptr)
+			       : mh_q(db,
+				      "WITH " VUES ", r AS (SELECT a.mountpoint, a.opened_at FROM alerts a WHERE " REGROUPEE ")," NOMS,
+				      0, nullptr, nullptr);
+#undef NOMS
+	if (!mh_db_ok(r) || PQntuples(r) != 1)
+		return dberr(r, err, el);
+	int64_t muettes = mh_db_i64(r, 0, 0);
+	mh_buf m;
+	mh_buf_init(&m, 0);
+	mh_buf_putf(&m, "%" PRId64 " bases sur %" PRId64 " sans source connectée en même temps (%s", muettes, bases,
+		    PQgetvalue(r, 0, 1));
+	if (muettes > NOMS_GROUPE)
+		mh_buf_putf(&m, " et %" PRId64 " de plus", muettes - NOMS_GROUPE);
+	mh_buf_puts(&m, ") : vérifier le caster et l'accès réseau du hub");
+	/* « mountpoints » et « sources », comme fleet:hub.silent (fleet.c) : la page « À faire » réunit le résumé
+	 * et les alertes de ses bases. */
+	json_t *noms = annoncer && !PQgetisnull(r, 0, 2) ? json_loads(PQgetvalue(r, 0, 2), 0, nullptr) : nullptr;
+	PQclear(r);
+	int rc = 0;
+	if (mh_buf_failed(&m) || muettes == 0) {
+		; /* au tour suivant */
+	} else if (annoncer) {
+		json_t *d = json_pack("{s:s,s:I,s:O*,s:[s]}", "annonce", m.data, "nombre", (json_int_t)muettes,
+				      "mountpoints", noms, "sources", "hub");
+		char *donnees = d ? json_dumps(d, JSON_COMPACT) : nullptr;
+		mh_alert_raise_data(db, "bases:silence", "critical", "caster", nullptr, m.data, donnees);
+		free(donnees);
+		json_decref(d);
+	} else {
+		const char *v[1] = {m.data};
+		rc = exec0(mh_q(db,
+				"UPDATE alerts SET message = $1 WHERE key = 'bases:silence' AND resolved_at IS NULL"
+				" AND message <> $1",
+				1, v, nullptr),
+			   err, el);
+	}
+	json_decref(noms);
+	mh_buf_free(&m);
+	return rc;
+}
+
+/* Une rechute brève après un retour n'est pas la suite de l'alerte close.
+ * L'alerte d'instabilité, durable en base, couvre les rechutes rapprochées.
+ * Après trois minutes d'arrêt, le silence est annoncé même si elle reste ouverte. */
+static int instabilites(mh_db *db, char *err, size_t el)
+{
+	PGresult *r = mh_q(db,
+			   "WITH " VUES " SELECT a.mountpoint FROM alerts a WHERE " REGROUPEE
+			   " AND a.key LIKE 'base:silent:%' AND a.opened_at < now() - " ATTENTE_GROUPE
+			   " AND a.opened_at > now() - " REPRISE
+			   " AND NOT EXISTS (SELECT 1 FROM alerts u WHERE u.key = 'base:unstable:' || a.mountpoint"
+			   " AND u.resolved_at IS NULL)"
+			   " AND EXISTS (SELECT 1 FROM alerts z WHERE z.key = a.key AND z.resolved_at < a.opened_at"
+			   " AND z.opened_at > a.opened_at - " NEUVE " AND z.level <> 'info')",
+			   0, nullptr, nullptr);
+	if (!mh_db_ok(r))
+		return dberr(r, err, el);
+	for (int k = 0; k < PQntuples(r); k++) {
+		const char *mp = PQgetvalue(r, k, 0);
+		char cle[600];
+		int n = snprintf(cle, sizeof cle, "base:unstable:%s", mp);
+		if (n > 0 && (size_t)n < sizeof cle)
+			mh_alert_raise_mp(db, cle, "critical", "base", mp, "base instable, coupures répétées en moins de 15 minutes");
+	}
+	PQclear(r);
+	return 0;
+}
+
+static int finir_instabilites(mh_db *db, char *err, size_t el)
+{
+	return exec0(mh_q(db,
+			  "UPDATE alerts u SET resolved_at = now() WHERE u.key LIKE 'base:unstable:%' AND u.resolved_at IS NULL"
+			  " AND NOT EXISTS (SELECT 1 FROM alerts s WHERE s.key = 'base:silent:' || u.mountpoint"
+			  " AND (s.resolved_at IS NULL OR s.resolved_at > now() - " NEUVE "))",
+			  0, nullptr, nullptr),
+		     err, el);
+}
+
+/* Les bases regroupées depuis 20 s repartent, une alerte chacune (la première ouverte ; les autres la
+ * suivent, SUITE) ; `nouvelles` : sauf celles d'un résumé. */
+static int rendre(mh_db *db, bool nouvelles, char *err, size_t el)
+{
+	if (!nouvelles && instabilites(db, err, el) != 0)
+		return -1;
+	const char *v[1] = {nouvelles ? "t" : "f"};
+	PGresult *r = mh_q(db,
+			   "WITH " VUES ", p AS (SELECT DISTINCT ON (a.mountpoint) a.id FROM alerts a WHERE " REGROUPEE
+			   "   AND a.opened_at < now() - " ATTENTE_GROUPE " AND (NOT $1::boolean OR " NON_COMPTEE ")"
+			   " AND NOT (a.opened_at > now() - " REPRISE " AND NOT " REFUS_QC("a")
+			   " AND EXISTS (SELECT 1 FROM alerts u WHERE u.key = 'base:unstable:' || a.mountpoint AND u.resolved_at IS NULL)"
+			   " AND EXISTS (SELECT 1 FROM alerts s WHERE s.key = 'base:silent:' || a.mountpoint"
+			   " AND s.resolved_at IS NULL AND s.opened_at > now() - " REPRISE "))"
+			   "  ORDER BY a.mountpoint, a.id)"
+			   " UPDATE alerts a SET notified_at = NULL, resolve_notified_at = NULL,"
+			   " owner_notified_at = NULLIF(a.owner_notified_at, a.resolve_notified_at)"
+			   " FROM p WHERE a.id = p.id RETURNING a.id",
+			   1, v, nullptr);
+	if (!mh_db_ok(r))
+		return dberr(r, err, el);
+	for (int i = 0; i < PQntuples(r); i++) {
+		rendues[irendues] = mh_db_i64(r, i, 0);
+		irendues = (irendues + 1) % (sizeof rendues / sizeof rendues[0]);
+		nrendues += nrendues < sizeof rendues / sizeof rendues[0];
+	}
+	PQclear(r);
+	return 0;
+}
+
+static int regrouper(mh_db *db, char *err, size_t el)
+{
+	mh_buf arr;
+	if (tableau(rendues, nrendues, &arr, err, el) != 0)
+		return -1;
+	const char *v[1] = {arr.data};
+	int rc = exec0(mh_q(db,
+			    "UPDATE alerts a SET notified_at = now(), owner_notified_at = now(), resolve_notified_at = now()"
+			    " WHERE a.resolved_at IS NULL AND a.notified_at IS NULL AND a.owner_notified_at IS NULL"
+			    " AND " SILENCE("a") " AND NOT (a.id = ANY($1::int8[]))"
+			    " AND NOT " SERVI("'webhook'", "r", "o") " AND NOT " SERVI("'telegram'", "r", "o"),
+			    1, v, nullptr),
+		       err, el);
+	mh_buf_free(&arr);
+	/* Une base du résumé qu'un autre contrôle voit muette à son tour est déjà comptée. */
+	if (rc != 0 ||
+	    exec0(mh_q(db,
+		       "WITH " VUES " UPDATE alerts a SET notified_at ="
+		       " GREATEST(now(), a.resolve_notified_at + interval '1 millisecond') WHERE " GROUPEE
+		       " AND " NON_COMPTEE " AND EXISTS (SELECT 1 " RESUME ")"
+		       " AND EXISTS (" AUTRE " AND o.resolved_at IS NULL AND o.notified_at > o.resolve_notified_at)",
+		       0, nullptr, nullptr),
+		  err, el) != 0)
+		return -1;
+	/* Sans résumé ouvert, toutes sont nouvelles. */
+	PGresult *r = mh_q(db,
+			   "WITH " VUES ", g AS (SELECT a.mountpoint, a.opened_at, " NON_COMPTEE " OR NOT EXISTS (SELECT 1 " RESUME ") AS nouvelle"
+			   "   FROM alerts a WHERE " REGROUPEE ")"
+			   "SELECT " CASTER_ARRETE ", (SELECT count(DISTINCT mountpoint) FROM g),"
+			   " (SELECT count(*) FROM bases WHERE state IN ('active', 'degraded') AND (origin = 'local' OR qc_enabled)"
+			   "   AND (origin = 'remote' OR NOT " CASTER_ARRETE ")),"
+			   " EXISTS (SELECT 1 FROM g WHERE nouvelle AND opened_at < now() - " ATTENTE_GROUPE "),"
+			   " (SELECT count(DISTINCT mountpoint) FROM g WHERE nouvelle),"
+			   " EXISTS (SELECT 1 " RESUME "),"
+			   " EXISTS (SELECT 1 " RESUME " AND opened_at > now() - " DUREE_RESUME "),"
+			   " COALESCE((SELECT (data->>'nombre')::bigint " RESUME "), 0),"
+			   " (SELECT count(DISTINCT mountpoint) FROM g WHERE NOT nouvelle)",
+			   0, nullptr, nullptr);
+	if (!mh_db_ok(r) || PQntuples(r) != 1)
+		return dberr(r, err, el);
+	bool caster = mh_db_bool(r, 0, 0), mures = mh_db_bool(r, 0, 3);
+	bool resume = mh_db_bool(r, 0, 5), recent = mh_db_bool(r, 0, 6);
+	int64_t muettes = mh_db_i64(r, 0, 1), bases = mh_db_i64(r, 0, 2), nouvelles = mh_db_i64(r, 0, 4);
+	int64_t annonce = mh_db_i64(r, 0, 7), restent = mh_db_i64(r, 0, 8);
+	bool partiel = resume && restent >= 3 && annonce > 0 && restent * 2 >= annonce;
+	PQclear(r);
+	/* Caster arrêté : un résumé déjà ouvert le reste, ses bases ne sont pas revenues. */
+	if (!ensemble(muettes, bases) && !partiel) {
+		bool garder = caster && resume;
+		if (muettes > 0 && (!garder || !recent) && rendre(db, garder, err, el) != 0)
+			return -1;
+		return garder || !resume ? 0 : clore_resume(db, false, err, el);
+	}
+	bool annoncer = mures && !recent && (!resume || ensemble(nouvelles, bases));
+	if (mures && !recent && !annoncer && rendre(db, true, err, el) != 0)
+		return -1;
+	if ((annoncer || (resume && !caster)) && resumer(db, bases, annoncer, err, el) != 0)
+		return -1;
+	return exec0(mh_q(db,
+			  "WITH " VUES ", p AS (SELECT DISTINCT ON (a.mountpoint) a.id FROM alerts a WHERE " REGROUPEE
+			  "   AND a.owner_notified_at = a.resolve_notified_at AND a.opened_at < now() - " PROPRIETAIRE_GROUPE
+			  "   AND NOT EXISTS (" AUTRE " AND o.resolved_at IS NULL"
+			  "     AND o.owner_notified_at IS DISTINCT FROM o.resolve_notified_at)"
+			  "  ORDER BY a.mountpoint, a.id)"
+			  " UPDATE alerts a SET owner_notified_at = NULL FROM p WHERE a.id = p.id",
+			  0, nullptr, nullptr),
+		     err, el);
+}
+
 typedef int (*servir_fn)(mh_db *db, const mh_config *cfg, size_t c, char *err, size_t el);
 
 /* Tous les canaux réglés, ceux qui viennent d'échouer en dernier. */
@@ -960,6 +1285,10 @@ int mh_alerts_dispatch(mh_db *db, const mh_config *cfg, char *err, size_t el)
 	bool mail = cfg->smtp_url && cfg->smtp_from, tg = cfg->telegram_token && cfg->telegram_chat_id;
 	const bool reseau[N_CANAUX] = {cfg->webhook_url != nullptr, tg, false};
 	const bool proprietaires[N_CANAUX] = {true, cfg->telegram_token != nullptr, mail};
+	/* Regroupement impossible : les alertes partent une par une, comme avant. */
+	if (finir_instabilites(db, err, el) != 0 || retenir_doublons(db, err, el) != 0 ||
+	    regrouper(db, err, el) != 0)
+		mh_warn("alertes groupées : %s", err);
 	/* Le réseau d'abord : les canaux personnels en panne ne retardent pas l'administrateur. */
 	if (recaler(db, err, el) != 0 || servir(db, cfg, reseau, 0, servir_reseau, err, el) != 0 ||
 	    servir(db, cfg, proprietaires, 1, servir_proprietaires, err, el) != 0 ||

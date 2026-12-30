@@ -9,6 +9,9 @@
  *
  * Un canal en panne ne retient ni l'autre canal ni les alertes suivantes ; rien ne part deux fois,
  * redémarrage compris ; un canal qui revient n'est pas inondé, y compris par la vraie boucle de mh-poller.
+ * Bases muettes en même temps : un message qui résume et une seule fin ; une base qui reste muette part seule,
+ * comme celles qui se taisent plus tard. Un caster arrêté donne une seule alerte critique. Chaque base muette
+ * n'est annoncée qu'une fois, même vue par plusieurs contrôles.
  */
 #define _GNU_SOURCE 1
 #include <arpa/inet.h>
@@ -312,13 +315,15 @@ static void tables(void)
 		 " opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, notified_at timestamptz,"
 		 " resolve_notified_at timestamptz, owner_notified_at timestamptz, acked_at timestamptz, acked_by text)");
 	commande("CREATE UNIQUE INDEX ON alerts (key) WHERE resolved_at IS NULL");
+	commande("CREATE INDEX alerts_opened ON alerts(opened_at DESC)");
 	commande("CREATE TABLE alert_deliveries (id bigserial PRIMARY KEY, alert_id bigint NOT NULL,"
 		 " channel text NOT NULL, owner boolean NOT NULL DEFAULT false, resolution boolean NOT NULL DEFAULT false,"
 		 " ok boolean NOT NULL, at timestamptz NOT NULL DEFAULT now())");
 	commande("CREATE TABLE settings (key text PRIMARY KEY, value jsonb NOT NULL,"
 		 " updated_at timestamptz NOT NULL DEFAULT now())");
 	commande("CREATE TABLE users (id bigint PRIMARY KEY, email text, telegram_chat_id text, webhook_url text)");
-	commande("CREATE TABLE bases (mountpoint text PRIMARY KEY, owner_id bigint)");
+	commande("CREATE TABLE bases (mountpoint text PRIMARY KEY, owner_id bigint, origin text NOT NULL DEFAULT 'local',"
+		 " state text NOT NULL DEFAULT 'active', qc_enabled boolean NOT NULL DEFAULT false)");
 	commande("CREATE TABLE watch_config (id int PRIMARY KEY, notify_owner boolean)");
 	commande("INSERT INTO watch_config VALUES (1, true)");
 }
@@ -380,9 +385,15 @@ static void en_panne(service *mort, service *sain, const char *titre)
 	verifier(nombre(sain) == 5 && chacun_une_fois(sain, "alerte", 5), "les cinq alertes partent aussitôt sur l'autre canal");
 	verifier(demandes(mort) == 1, "un seul essai par tour sur le canal en panne");
 	verifier(compte("alerts WHERE notified_at IS NOT NULL") == 0, "aucune n'est dite notifiée partout");
+	/* L'ancien format peut contenir des identifiants supprimés, mal formés ou hors plage. */
+	commande("UPDATE settings SET value = value || jsonb_build_object("
+		 "'webhook:r:o:absent:warning', true, 'webhook:r:o:9999999999999999999:warning', true,"
+		 "'webhook:r:o:0' || (SELECT min(id) FROM alerts) || ':warning', true) WHERE key = 'alertes:canaux_servis'");
 	lever("suite", 1, "critical");
 	(void)tour();
 	(void)tour();
+	verifier(compte("settings, jsonb_object_keys(value) k WHERE key = 'alertes:canaux_servis'") == 6,
+		 "les six inscriptions réelles survivent, les identifiants non valides sont écartés");
 	verifier(nombre(sain) == 6 && portent(sain, "suite 001", nullptr) == 1, "l'alerte critique suivante part, sans rejouer les autres");
 	mort->statut = 200;
 	(void)tour();
@@ -647,6 +658,455 @@ static void proprietaires(void)
 	cfg.telegram_chat_id = chat;
 }
 
+/* ---- bases muettes en même temps */
+
+/* Le temps passe : les alertes ont `s` secondes de plus. */
+static void vieillir(int s)
+{
+	char t[16];
+	snprintf(t, sizeof t, "%d", s);
+	const char *v[1] = {t};
+	commande_r(mh_q(db,
+			"UPDATE alerts SET opened_at = opened_at - make_interval(secs => $1::int),"
+			" resolved_at = resolved_at - make_interval(secs => $1::int)",
+			1, v, nullptr),
+		   "vieillir");
+}
+
+/* Alertes des bases B<de> à B<a>, vues muettes par un contrôle. */
+static void silence_de(const char *prefixe, const char *source, const char *message, int de, int a)
+{
+	for (int i = de; i <= a; i++) {
+		char cle[64], mp[16];
+		snprintf(mp, sizeof mp, "B%03d", i);
+		snprintf(cle, sizeof cle, "%s:%s", prefixe, mp);
+		assert(mh_alert_raise_mp(db, cle, "critical", source, mp, message));
+	}
+}
+
+static void muettes_de(int de, int a)
+{
+	silence_de("base:silent", "base", "aucune source connectée", de, a);
+}
+
+/* Même silence, vu par la surveillance au bout de 10 min. */
+static void hors_ligne_de(int de, int a)
+{
+	silence_de("watch:silent", "surveillance", "station hors ligne", de, a);
+}
+
+static void finir(const char *motif)
+{
+	const char *v[1] = {motif};
+	commande_r(mh_q(db, "UPDATE alerts SET resolved_at = now() WHERE resolved_at IS NULL AND key LIKE $1", 1, v, nullptr), "finir");
+}
+
+static void tours(int n)
+{
+	while (n-- > 0)
+		(void)tour();
+}
+
+static void muettes(int n)
+{
+	muettes_de(1, n);
+}
+
+/* Toutes les bases reviennent, sauf les `reste` premières. */
+static void retour(int reste)
+{
+	char t[16];
+	snprintf(t, sizeof t, "B%03d", reste);
+	const char *v[1] = {t};
+	commande_r(mh_q(db, "UPDATE alerts SET resolved_at = now() WHERE resolved_at IS NULL AND key LIKE 'base:silent:%' AND mountpoint > $1",
+			1, v, nullptr),
+		   "retour");
+}
+
+static void debut_bases(const char *titre)
+{
+	debut(titre);
+	commande("INSERT INTO bases (mountpoint) SELECT 'B' || lpad(i::text, 3, '0') FROM generate_series(1, 200) i");
+}
+
+static void caster_arrete(void)
+{
+	debut_bases("caster arrêté, 200 bases");
+	assert(mh_alert_raise(db, "caster:down", "critical", "caster", "caster injoignable : connexion refusée"));
+	(void)tour();
+	vieillir(40);
+	muettes(200);
+	(void)tour();
+	vieillir(60);
+	(void)tour();
+	verifier(nombre(&W) == 1 && nombre(&T) == 1 && portent(&W, "bases suivies : 200", nullptr) == 1,
+		 "un seul message, qui dit combien de bases sont touchées");
+	verifier(compte("alerts WHERE key LIKE 'base:silent:%' AND resolved_at IS NULL") == 200,
+		 "les 200 alertes sont dans la page Alertes");
+	assert(mh_alert_resolve(db, "caster:down"));
+	(void)tour();
+	vieillir(60);
+	retour(1);
+	(void)tour();
+	verifier(nombre(&W) == 2 && nombre(&T) == 2 && portent(&W, "résolu", nullptr) == 1, "au retour, un seul « résolu »");
+	vieillir(150);
+	(void)tour();
+	verifier(nombre(&W) == 3 && nombre(&T) == 3 && portent(&W, "[B001]", nullptr) == 1,
+		 "la base restée muette est signalée à part");
+	(void)tour();
+	retour(0);
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 4 && nombre(&T) == 4 && portent(&W, "[B001] : résolu", nullptr) == 1,
+		 "puis sa fin, une fois chacune");
+	verifier(compte("alerts WHERE resolved_at IS NULL") == 0 && compte(INSCRITS) == 0, "rien ne reste ouvert");
+}
+
+static void caster_redemarre(void)
+{
+	debut_bases("redémarrage court, sans alerte du caster");
+	muettes(200);
+	(void)tour();
+	verifier(nombre(&W) == 0, "rien ne part avant de savoir combien de bases sont muettes");
+	vieillir(25);
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 1 && nombre(&T) == 1 && portent(&W, "200 bases sur 200", nullptr) == 1 &&
+			 portent(&W, "B010 et 190 de plus", nullptr) == 1,
+		 "un message résume, avec les premières bases");
+	mh_deliv_reset(); /* mh-poller redémarre */
+	retour(12);
+	(void)tour();
+	verifier(nombre(&W) == 1, "douze bases encore muettes : toujours le même message");
+	retour(2);
+	(void)tour();
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 4 && portent(&W, "[B001]", nullptr) == 1 && portent(&W, "[B002]", nullptr) == 1 &&
+			 portent(&W, "résolu", nullptr) == 1,
+		 "deux bases encore muettes : signalées à part, et un seul « résolu »");
+	verifier(nombre(&T) == 4, "de même par Telegram");
+}
+
+static void base_seule(void)
+{
+	debut_bases("une base seule, l'autre canal en panne");
+	W.statut = 500;
+	commande("INSERT INTO users VALUES (1, NULL, '11', NULL)");
+	commande("UPDATE bases SET owner_id = 1");
+	muettes(1);
+	(void)tour();
+	verifier(nombre(&T) == 0, "elle attend 20 s");
+	vieillir(25);
+	for (int i = 0; i < 5; i++)
+		(void)tour();
+	verifier(nombre(&T) == 2 && portent(&T, "\"chat_id\":\"42\"", nullptr) == 1 && portent(&T, "\"chat_id\":\"11\"", nullptr) == 1,
+		 "puis l'administrateur et le propriétaire la reçoivent, une fois chacun");
+	W.statut = 200;
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 1 && nombre(&T) == 2, "le canal revenu la reçoit aussi");
+}
+
+static void proprietaire_groupe(void)
+{
+	debut_bases("propriétaire, pendant une panne d'ensemble");
+	commande("INSERT INTO users VALUES (1, NULL, '11', NULL)");
+	commande("UPDATE bases SET owner_id = 1 WHERE mountpoint = 'B001'");
+	muettes(200);
+	vieillir(25);
+	(void)tour();
+	(void)tour();
+	verifier(portent(&T, "\"chat_id\":\"11\"", nullptr) == 0, "il ne reçoit rien au début");
+	vieillir(900);
+	(void)tour();
+	(void)tour();
+	verifier(portent(&T, "\"chat_id\":\"11\"", nullptr) == 1 && nombre(&T) == 2,
+		 "sa base est encore muette après 15 min : il est prévenu, une fois");
+}
+
+/* Des bases se taisent alors qu'un message groupé dure depuis longtemps. */
+static void groupe_qui_dure(void)
+{
+	debut_bases("d'autres bases muettes pendant qu'un groupe dure");
+	muettes(10);
+	vieillir(25);
+	(void)tour();
+	verifier(nombre(&W) == 1 && portent(&W, "10 bases sur 200", nullptr) == 1, "dix bases : un message");
+	muettes_de(11, 12);
+	vieillir(60);
+	(void)tour();
+	verifier(nombre(&W) == 1 && compte("alerts WHERE key = 'bases:silence' AND message LIKE '12 bases sur 200%'") == 1,
+		 "deux de plus aussitôt : la page Alertes est à jour, sans autre message");
+	vieillir(120); /* le message a 3 min 25 */
+	tours(3);
+	verifier(nombre(&W) == 3 && portent(&W, "[B011]", nullptr) == 1 && portent(&W, "[B012]", nullptr) == 1,
+		 "encore muettes au bout de 3 min : chacune est signalée");
+	vieillir(900);
+	tours(3);
+	verifier(nombre(&W) == 3, "rien de plus au bout de 15 min");
+	vieillir(86400);
+	muettes_de(13, 13);
+	(void)tour();
+	vieillir(25);
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 4 && portent(&W, "[B013]", nullptr) == 1, "une base muette le lendemain : un message qui la nomme");
+	vieillir(86400);
+	muettes_de(14, 63);
+	(void)tour();
+	vieillir(25);
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 5 && nombre(&T) == 5 && portent(&W, "60 bases sur 200", nullptr) == 1 &&
+			 portent(&W, "(B014, B015", nullptr) == 1,
+		 "cinquante de plus : un nouveau message, qui nomme d'abord les nouvelles");
+	verifier(compte("alerts WHERE key = 'bases:silence' AND resolved_at IS NULL") == 1, "un seul résumé reste ouvert");
+	mh_deliv_reset(); /* mh-poller redémarre */
+	(void)tour();
+	verifier(nombre(&W) == 5, "rien de plus après un redémarrage");
+	retour(0);
+	for (int i = 0; i < 3; i++)
+		(void)tour();
+	verifier(portent(&W, "sans source connectée en même temps", nullptr) == 3 && nombre(&W) == 9 && nombre(&T) == 9,
+		 "au retour, un « résolu » pour le résumé et un par base signalée à part");
+	verifier(compte("alerts WHERE resolved_at IS NULL") == 0 && compte(INSCRITS) == 0, "rien ne reste ouvert");
+}
+
+static void petit_hub(void)
+{
+	debut("petit hub : le reste des bases se tait le lendemain");
+	commande("INSERT INTO bases (mountpoint) SELECT 'B' || lpad(i::text, 3, '0') FROM generate_series(1, 5) i");
+	muettes(3);
+	vieillir(25);
+	(void)tour();
+	vieillir(86400);
+	muettes_de(4, 5);
+	vieillir(25);
+	(void)tour();
+	(void)tour();
+	verifier(nombre(&W) == 3 && portent(&W, "[B004]", nullptr) == 1 && portent(&W, "[B005]", nullptr) == 1,
+		 "les deux dernières bases sont signalées");
+}
+
+static void proprietaires_des_bases(void)
+{
+	commande("INSERT INTO users VALUES (1, NULL, '11', NULL)");
+	commande("UPDATE bases SET owner_id = 1");
+}
+
+/* 10 bases sur 40, plus de 10 minutes : la surveillance et le contrôle qualité les voient à leur tour. */
+static void silence_long(void)
+{
+	debut("dix bases sur quarante muettes pendant plus de 10 minutes");
+	commande("INSERT INTO bases (mountpoint) SELECT 'B' || lpad(i::text, 3, '0') FROM generate_series(1, 40) i");
+	proprietaires_des_bases();
+	muettes(10);
+	vieillir(25);
+	tours(2);
+	verifier(nombre(&W) == 1 && portent(&W, "10 bases sur 40", nullptr) == 1, "un message résume");
+	silence_de("qc:unreachable", "qc", "flux injoignable", 1, 10);
+	tours(2);
+	vieillir(240);
+	tours(2);
+	verifier(nombre(&W) == 1, "le contrôle qualité les voit aussi : rien de plus");
+	vieillir(400);
+	hors_ligne_de(1, 10);
+	(void)tour();
+	mh_deliv_reset(); /* mh-poller redémarre */
+	vieillir(25);
+	tours(3);
+	verifier(nombre(&W) == 1 && portent(&T, "\"chat_id\":\"42\"", nullptr) == 1, "la surveillance aussi, après 10 min : rien de plus");
+	verifier(portent(&T, "\"chat_id\":\"11\"", nullptr) == 0, "ni pour le propriétaire");
+	verifier(compte("alerts WHERE resolved_at IS NULL AND mountpoint IS NOT NULL") == 30, "tout est dans la page Alertes");
+	vieillir(300);
+	tours(3);
+	vieillir(900);
+	tours(3);
+	verifier(portent(&T, "\"chat_id\":\"11\"", nullptr) == 10, "après 15 min, le propriétaire est prévenu une fois par base");
+	retour(0);
+	(void)tour();
+	finir("watch:silent:%");
+	tours(2);
+	finir("qc:%");
+	vieillir(300);
+	tours(3);
+	verifier(nombre(&W) == 2 && portent(&W, "résolu — 10 bases sur 40", nullptr) == 1, "au retour, un seul « résolu »");
+	verifier(nombre(&T) == 12, "et rien d'autre pour personne");
+}
+
+/* Une base seule, vue muette par trois contrôles. */
+static void silence_seul(void)
+{
+	debut_bases("une base seule muette pendant plus de 10 minutes");
+	muettes(1);
+	silence_de("qc:unreachable", "qc", "flux injoignable", 1, 1);
+	vieillir(25);
+	tours(2);
+	hors_ligne_de(1, 1);
+	tours(2);
+	vieillir(600);
+	tours(2);
+	verifier(nombre(&W) == 1 && portent(&W, "aucune source connectée", nullptr) == 1, "un seul message");
+	retour(0);
+	finir("watch:%");
+	(void)tour();
+	vieillir(60);
+	(void)tour();
+	verifier(nombre(&W) == 2 && portent(&W, "résolu", nullptr) == 1, "sa source revient : une seule fin");
+	vieillir(180);
+	tours(2);
+	verifier(nombre(&W) == 3 && portent(&W, "flux injoignable", nullptr) == 1,
+		 "le contrôle qualité ne lit toujours pas le flux 3 min après : il le dit");
+}
+
+static void constats_du_caster(void)
+{
+	assert(mh_alert_raise(db, "host:container:caster", "critical", "serveur", "conteneur caster : Exited (1)"));
+	assert(mh_alert_raise(db, "fleet:hub.silent", "critical", "agents", "mode commun sur le réseau : bases muettes"));
+	assert(mh_alert_raise(db, "fleet:flux.caster", "critical", "agents", "mode commun sur le réseau : caster injoignable"));
+	assert(mh_alert_raise(db, "service:probe:T1", "critical", "service", "le service rendu aux rovers sur NEAR est en panne"));
+}
+
+/* Un caster arrêté se voit aussi au conteneur, à l'agent réseau et aux rovers de contrôle. */
+static void caster_vu_partout(void)
+{
+	debut_bases("caster arrêté : une seule alerte critique");
+	proprietaires_des_bases();
+	/* le relevé de la machine arrive avant la première alerte du caster */
+	assert(mh_alert_raise(db, "host:container:caster", "critical", "serveur", "conteneur caster : Exited (1)"));
+	(void)tour();
+	verifier(nombre(&W) == 0, "le conteneur arrêté attend une minute");
+	vieillir(10);
+	assert(mh_alert_raise(db, "caster:down", "critical", "caster", "caster injoignable : connexion refusée"));
+	(void)tour();
+	muettes(200);
+	finir("host:container:caster");
+	constats_du_caster();
+	hors_ligne_de(1, 200);
+	for (int i = 0; i < 12; i++) { /* 6 h */
+		vieillir(1800);
+		(void)tour();
+	}
+	verifier(nombre(&W) == 1 && nombre(&T) == 1 && portent(&W, "caster injoignable", nullptr) == 1,
+		 "en 6 h : un message à l'administrateur, aucun au propriétaire");
+	verifier(compte("alerts WHERE resolved_at IS NULL") == 405, "les autres alertes restent dans la page");
+	assert(mh_alert_resolve(db, "caster:down"));
+	retour(0);
+	finir("watch:%");
+	finir("fleet:%");
+	finir("service:%");
+	(void)tour();
+	vieillir(170);
+	(void)tour();
+	verifier(nombre(&W) == 2, "au retour, un seul « résolu »");
+	vieillir(20);
+	tours(3);
+	verifier(nombre(&W) == 3 && portent(&W, "conteneur caster", nullptr) == 1,
+		 "le conteneur est encore dit arrêté 3 min après : il est signalé");
+	verifier(nombre(&T) == 3, "de même par Telegram, rien au propriétaire");
+
+	debut_bases("les mêmes constats, sans alerte du caster");
+	constats_du_caster();
+	(void)tour();
+	vieillir(65);
+	tours(2);
+	verifier(nombre(&W) == 4 && nombre(&T) == 4, "chacun part, au bout d'une minute au plus");
+
+	debut_bases("bases muettes ensemble, caster en marche : l'agent réseau dit la même chose");
+	muettes(200);
+	vieillir(25);
+	(void)tour();
+	assert(mh_alert_raise(db, "fleet:hub.silent", "critical", "agents", "mode commun sur le réseau : bases muettes"));
+	vieillir(65);
+	tours(2);
+	verifier(nombre(&W) == 1 && portent(&W, "200 bases sur 200", nullptr) == 1, "un seul message");
+}
+
+/* Bases lues directement sur un autre caster : l'arrêt du nôtre ne les concerne pas. */
+static void autre_caster(void)
+{
+	debut_bases("caster arrêté, bases lues sur un autre caster");
+	commande("UPDATE bases SET origin = 'remote', qc_enabled = true WHERE mountpoint > 'B190'");
+	proprietaires_des_bases();
+	assert(mh_alert_raise(db, "caster:down", "critical", "caster", "caster injoignable : connexion refusée"));
+	(void)tour();
+	verifier(portent(&W, "bases suivies : 190", nullptr) == 1, "elles ne sont pas comptées dans le message");
+	muettes_de(1, 190);
+	silence_de("qc:unreachable", "qc", "flux injoignable", 200, 200);
+	silence_de("qc:unreachable", "qc", "flux injoignable", 1, 5);
+	vieillir(25);
+	tours(2);
+	verifier(nombre(&W) == 2 && portent(&W, "[B200]", nullptr) == 1 && nombre(&T) == 3,
+		 "une d'elles est muette : signalée aussitôt, à l'administrateur et à son propriétaire");
+	silence_de("qc:unreachable", "qc", "flux injoignable", 191, 196);
+	vieillir(25);
+	tours(2);
+	verifier(nombre(&W) == 3 && portent(&W, "6 bases sur 10 ", nullptr) == 1, "six ensemble : un message les résume");
+}
+
+/* Un résumé est ouvert quand le caster s'arrête. */
+static void resume_puis_caster(void)
+{
+	debut_bases("bases muettes ensemble, puis caster arrêté");
+	muettes(12);
+	vieillir(25);
+	(void)tour();
+	assert(mh_alert_raise(db, "caster:down", "critical", "caster", "caster injoignable : connexion refusée"));
+	muettes_de(13, 200);
+	vieillir(1800);
+	tours(3);
+	verifier(nombre(&W) == 2 && portent(&W, "résolu", nullptr) == 0, "un message pour chaque panne, pas de fausse fin");
+	assert(mh_alert_resolve(db, "caster:down"));
+	retour(0);
+	tours(2);
+	vieillir(200);
+	tours(3);
+	verifier(nombre(&W) == 4 && portent(&W, "résolu", nullptr) == 2 && portent(&W, "résolu — 12 bases sur 200", nullptr) == 1,
+		 "puis une fin pour chacune");
+}
+
+/* La fin et les messages en retard redonnent le nombre annoncé. */
+static void fin_du_resume(void)
+{
+	debut_bases("fin d'un résumé : le nombre annoncé");
+	T.statut = 500;
+	muettes(200);
+	vieillir(25);
+	(void)tour();
+	retour(12);
+	(void)tour();
+	verifier(compte("alerts WHERE key = 'bases:silence' AND message LIKE '12 bases sur 200%'") == 1, "la page Alertes suit le nombre");
+	T.statut = 200;
+	(void)tour();
+	retour(0);
+	tours(2);
+	verifier(portent(&W, "200 bases sur 200", nullptr) == 2 && portent(&W, "résolu — 200 bases sur 200", nullptr) == 1 && nombre(&W) == 2,
+		 "la fin dit 200, comme l'annonce");
+	verifier(portent(&T, "200 bases sur 200", nullptr) == 2 && nombre(&T) == 2, "de même sur le canal revenu entre-temps");
+	verifier(compte("alerts WHERE key = 'bases:silence' AND message LIKE '200 bases sur 200%'") == 1, "et dans l'historique");
+}
+
+/* Mode commun : la surveillance baisse l'alerte à « information », puis la relève. */
+static void surveillance_relevee(void)
+{
+	debut_bases("alerte de la surveillance baissée puis relevée");
+	muettes(12);
+	vieillir(25);
+	(void)tour();
+	for (int i = 1; i <= 12; i++) {
+		char cle[32], mp[16];
+		snprintf(mp, sizeof mp, "B%03d", i);
+		snprintf(cle, sizeof cle, "watch:silent:%s", mp);
+		assert(mh_alert_raise_mp(db, cle, "info", "surveillance", mp, "station hors ligne — mode commun"));
+	}
+	vieillir(700);
+	tours(2);
+	commande("UPDATE alerts SET level = 'critical', notified_at = NULL, owner_notified_at = NULL WHERE key LIKE 'watch:silent:%'");
+	tours(3);
+	verifier(nombre(&W) == 1 && nombre(&T) == 1, "toujours un seul message");
+}
+
 /* Deux canaux muets : chaque tour dure 20 s. Au retour, la boucle ne rattrape pas les tours manqués. */
 static void boucle(const char *url)
 {
@@ -683,6 +1143,168 @@ static void boucle(const char *url)
 	pthread_join(f, nullptr);
 	pthread_cond_destroy(&cv);
 	mh_db_pool_close(p.pool);
+}
+
+static void quarante(const char *titre)
+{
+	debut(titre);
+	commande("INSERT INTO bases (mountpoint) SELECT 'B' || lpad(i::text, 3, '0') FROM generate_series(1, 40) i");
+	proprietaires_des_bases();
+}
+
+static void refus_puis_silence(int n)
+{
+	quarante(n == 1 ? "A : refus du contrôle qualité puis perte de la base" :
+			  "B : refus du contrôle qualité puis perte du réseau");
+	silence_de("qc:unreachable", "qc", "flux injoignable : authentification refusée (401)", 1, n);
+	vieillir(30);
+	tours(2);
+	vieillir(172800);
+	tours(2);
+	int avant = nombre(&W);
+	muettes_de(1, n);
+	tours(1);
+	vieillir(30);
+	tours(3);
+	vieillir(700);
+	hors_ligne_de(1, n);
+	tours(2);
+	if (n > 1)
+		assert(mh_alert_raise(db, "fleet:hub.silent", "critical", "agents", "mode commun sur le réseau : bases muettes"));
+	for (int i = 0; i < 48; i++) {
+		vieillir(1800);
+		tours(1);
+	}
+	if (n == 1)
+		verifier(portent(&W, "aucune source connect", nullptr) + portent(&W, "hors ligne", nullptr) == 1,
+			 "A : un silence réel annoncé malgré le refus ancien");
+	else
+		verifier(nombre(&W) == avant + 1 && portent(&W, "40 bases sur 40", nullptr) == 2,
+			 "B : le réseau est annoncé de nouveau, une seule fois");
+}
+
+static void retour_partiel(void)
+{
+	quarante("C : une base sur dix revient");
+	muettes(10);
+	vieillir(30);
+	tours(2);
+	vieillir(400);
+	tours(1);
+	commande("UPDATE alerts SET resolved_at = now() WHERE key = 'base:silent:B010'");
+	tours(3);
+	verifier(portent(&W, "[B00", nullptr) == 0 && nombre(&W) == 1 &&
+			 compte("alerts WHERE key = 'bases:silence' AND message LIKE '9 bases sur 40%' AND resolved_at IS NULL") == 1,
+		 "C : résumé toujours ouvert, ni fausse résolution ni neuf nouveaux messages");
+	retour(0);
+	tours(2);
+	verifier(nombre(&W) == 2 && portent(&W, "résolu — 10 bases sur 40", nullptr) == 1, "C : une seule fin au retour");
+}
+
+static void instable(void)
+{
+	quarante("D : trente coupures distinctes de la même base");
+	for (int i = 0; i < 30; i++) {
+		if (i == 15)
+			mh_deliv_reset();
+		muettes(1);
+		silence_de("qc:unreachable", "qc", "flux injoignable", 1, 1);
+		tours(1);
+		for (int k = 0; k < 4; k++) {
+			vieillir(10);
+			tours(1);
+		}
+		retour(0);
+		finir("qc:%");
+		tours(1);
+		for (int k = 0; k < 9; k++) {
+			vieillir(10);
+			tours(1);
+		}
+	}
+	verifier(compte("alerts WHERE key = 'base:silent:B001' AND resolved_at IS NOT NULL") == 30,
+		 "D : trente coupures conservées");
+	verifier(portent(&W, "[B001] : aucune", nullptr) == 1 && portent(&W, "[B001] : base instable", nullptr) == 1,
+		 "D : une première alerte puis une alerte d’instabilité");
+	vieillir(901);
+	tours(2);
+	verifier(portent(&W, "résolu — base instable", nullptr) == 1, "D : fin de l’instabilité après quinze minutes");
+	muettes(1);
+	vieillir(30);
+	tours(2);
+	verifier(portent(&W, "[B001] : aucune", nullptr) == 2, "D : après une accalmie, nouvelle alerte");
+}
+
+static void bornes_episodes(void)
+{
+	quarante("A : une cause distincte ou un épisode clos ne masque pas un silence récent");
+	silence_de("qc:unreachable", "qc", "flux injoignable : authentification refusée (401)", 1, 1);
+	silence_de("qc:unreachable", "qc", "flux injoignable", 2, 2);
+	vieillir(30);
+	tours(2);
+	finir("qc:unreachable:B002");
+	vieillir(5);
+	muettes(2);
+	vieillir(30);
+	tours(2);
+	verifier(portent(&W, "[B001] : aucune", nullptr) == 1, "A : refus récent distinct du silence");
+	verifier(portent(&W, "[B002] : aucune", nullptr) == 1, "A : coupure après la résolution du premier épisode");
+
+	quarante("C : le nombre annoncé reste le point de comparaison");
+	muettes(10);
+	vieillir(30);
+	tours(2);
+	retour(5);
+	vieillir(240);
+	mh_deliv_reset();
+	tours(2);
+	verifier(nombre(&W) == 1 && compte("alerts WHERE key = 'bases:silence' AND resolved_at IS NULL") == 1,
+		 "C : la moitié reste muette après une relance");
+	retour(4);
+	tours(3);
+	verifier(portent(&W, "résolu — 10 bases sur 40", nullptr) == 1 && portent(&W, "aucune source", nullptr) == 4,
+		 "C : sous la moitié, une seule fin et les quatre silences restants");
+
+	quarante("D : une rechute qui dure");
+	muettes(1);
+	vieillir(30);
+	tours(2);
+	retour(0);
+	tours(2);
+	vieillir(10);
+	muettes(1);
+	vieillir(30);
+	tours(2);
+	verifier(portent(&W, "[B001] : aucune", nullptr) == 1 && portent(&W, "[B001] : base instable", nullptr) == 1,
+		 "D : deuxième coupure annoncée comme instabilité");
+	vieillir(151);
+	tours(2);
+	verifier(portent(&W, "[B001] : aucune", nullptr) == 2 && portent(&W, "[B001] : base instable", nullptr) == 1,
+		 "D : le silence durable finit par partir seul, sans répéter le signal d’instabilité");
+}
+
+static void historique_charge(void)
+{
+	debut("coût avec 200 000 alertes passées et 500 bases");
+	commande("INSERT INTO bases (mountpoint) SELECT 'B' || lpad(i::text, 3, '0') FROM generate_series(1, 500) i");
+	commande("INSERT INTO alerts(key, level, source, message, mountpoint, opened_at, resolved_at, notified_at,"
+		 " resolve_notified_at, owner_notified_at) SELECT 'base:silent:' || mountpoint, 'critical', 'base', 'silence',"
+		 " mountpoint, now() - interval '3 days', now() - interval '2 days', now(), now(), now()"
+		 " FROM bases CROSS JOIN generate_series(1,400)");
+	commande("ANALYZE alerts");
+	muettes(500);
+	commande("UPDATE alerts SET opened_at = opened_at - interval '30 seconds' WHERE resolved_at IS NULL");
+	double debut_s = chrono();
+	int rc = tour();
+	printf("200 000 alertes passées, 500 bases, premier tour : %.1f ms\n", (chrono() - debut_s) * 1000);
+	for (int i = 0; i < 3; i++) {
+		debut_s = chrono();
+		rc |= tour();
+		printf("200 000 alertes passées, tour suivant : %.1f ms\n", (chrono() - debut_s) * 1000);
+	}
+	verifier(rc == 0 && nombre(&W) == 1 && portent(&W, "500 bases sur 500", nullptr) == 1, "historique : un seul résumé");
+	verifier(compte("alerts WHERE key = 'bases:silence' AND jsonb_array_length(data->'mountpoints') = 500"
+			" AND data->'sources' = '[\"hub\"]'") == 1, "historique : le résumé nomme ses bases pour la page « À faire »");
 }
 
 /* ------------------------------------------------------------------ alertes que la base refuse */
@@ -888,6 +1510,25 @@ int main(int argc, char **argv)
 	refusee();
 	base_coupee();
 	proprietaires();
+	caster_arrete();
+	caster_redemarre();
+	base_seule();
+	proprietaire_groupe();
+	groupe_qui_dure();
+	petit_hub();
+	silence_long();
+	silence_seul();
+	caster_vu_partout();
+	autre_caster();
+	resume_puis_caster();
+	fin_du_resume();
+	surveillance_relevee();
+	refus_puis_silence(1);
+	refus_puis_silence(40);
+	retour_partiel();
+	instable();
+	bornes_episodes();
+	historique_charge();
 	boucle(url);
 	refusees_par_la_base(url ? url : "");
 

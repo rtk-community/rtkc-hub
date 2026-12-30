@@ -25,7 +25,7 @@ const engine = {resources,preflight:control(),id:"vbs-plus", name:"VBS+", usage:
   status_url:"/api/v1/vbs-plus/status", settings_url:"/api/v1/vbs-plus/settings"};
 const catalog = [engine,{id:"near",name:"NEAR",usage:"rtk_near",connected:true,default_enabled:true,enabled:null,recommended:true,
     validation:"base_relay",state:"unavailable",cause:"near_no_base",mountpoints:["NEAR"]},
-  {id:"mrtklib",name:"MRTKLIB",usage:"ppp_ssr",connected:false,validation:"unvalidated",planned_version:"v0.7.20",license:"BSD-2-Clause",role:"ppp_rtk",output:"corrections"},
+  {id:"mrtklib",name:"MRTKLIB",usage:"ppp_ssr",connected:false,validation:"unvalidated",planned_version:"v0.7.21",license:"BSD-2-Clause",role:"ppp_rtk",output:"corrections"},
   {id:"rtklib-ex",name:"RTKLIB-EX",usage:"base_control",connected:false,validation:"unvalidated",planned_version:"v2.5.1",license:"BSD-2-Clause",role:"position_control",output:"positions_and_checks"},
   {id:"vbs",name:"VBS",usage:"rtk_network",connected:false,role:"virtual_station",output:"corrections"},
   {id:"ppp",name:"PPP",usage:"ppp_ssr",connected:false,role:"precise_positioning",output:"corrections"},
@@ -43,9 +43,12 @@ const status = {engine, direct:{state:"ok",active:1,tiles:3,workers:3,down:1},
   events:{state:"ok",items:[{epoch:1768870779,tile:1,mode:0,status:"missing",reason:5}]}};
 
 function testPage(file, lg, options={}) {
-  let page, refresh=0, confirm=false;
+  let page, donnees, refresh=0, confirm=false;
   const recommendationWrites=[],prompts=[], calls=[], writes=[], visible={}, menu=file === "moteurs.html";
+  // Le tableau de bord de VBS+ est gardé en réserve : ses essais le rallument, comme VBS_PLUS dans menus-ajoutes.js.
+  // La version livrée, VBS+ retiré, est essayée par retrait().
   const run = vm.createContext({
+    VIGIE_GABARITS:{fr:{sous:{"caster.html":{}}},en:{sous:{"caster.html":{}}}},
     location:{search:options.search || "",hash:menu && !options.search ? "#conseil" : ""}, URLSearchParams,
     document:{addEventListener() {}}, window:{addEventListener() {},confirm(message) {prompts.push(message); return options.answers ? options.answers.shift() : confirm;}},
     fetch: async url => {
@@ -54,6 +57,9 @@ function testPage(file, lg, options={}) {
     },
     Vigie:{page:def=>{page=def;}, Muet:Error, zoomBoutons:()=>"", esc:s=>String(s??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")}
   });
+  const menus=fs.readFileSync(path.join(root,"menus-ajoutes.js"),"utf8"), livre="var VBS_PLUS = false;";
+  assert.equal(menus.split(livre).length,2,"livré éteint");
+  vm.runInContext(options.livre ? menus : menus.replace(livre,"var VBS_PLUS = true;"),run,{filename:"menus-ajoutes.js"});
   const html = fs.readFileSync(path.join(root,file),"utf8");
   for (const [,script] of html.matchAll(/<script src="([a-z-]+\.js)"/g)) {
     if (!["affichage.js","coquille.js","gabarits.js","pages.js"].includes(script)) {
@@ -61,7 +67,7 @@ function testPage(file, lg, options={}) {
     }
   }
   assert.equal(page.onglet, "caster.html");
-  assert.equal(page.sous,file);
+  assert.equal(page.sous,options.livre && file==="vbs-plus.html" ? "vbs.html" : file);
   const api=async (url, opts={}) => {
     calls.push(url);
     if (url === "/api/v1/near") return {state:"unknown", enabled:true, editable:options.role==="admin",
@@ -88,16 +94,16 @@ function testPage(file, lg, options={}) {
     throw new Error("Route inattendue " + url);
   };
   return {
-    calls,writes,prompts,visible,recommendationWrites, get refresh() {return refresh;},
+    calls,writes,prompts,visible,recommendationWrites, get refresh() {return refresh;}, get donnees() {return donnees;},
     enableConsent() {confirm=true;},
     async render() {
-      const data=await page.charger(api);
+      const data=donnees=await page.charger(api);
       const html=page.contenu(lg,data);
       const ids=Array.from(html.matchAll(/ id="([a-zA-Z0-9_-]+)"/g),x=>x[1]);
       assert.equal(new Set(ids).size,ids.length);
       for (const id of ids) { visible[id]={}; }
       for (const [,anchor] of html.matchAll(/ href="#([a-zA-Z0-9_-]+)"/g)) { assert.ok(ids.includes(anchor),anchor); }
-      page.brancher({ownerDocument:{getElementById:id=>visible[id]},querySelectorAll:()=>[]},data,
+      if (page.brancher) page.brancher({ownerDocument:{getElementById:id=>visible[id]},querySelectorAll:()=>[]},data,
         {langue:()=>lg,api,rendre() {},rafraichir() {refresh++;}});
       assert.doesNotMatch(html,/undefined|NaN|\[object Object\]/);
       if (!menu && data.config) {
@@ -110,11 +116,32 @@ function testPage(file, lg, options={}) {
     }
   };
 }
+// Version livrée : aucun mot sur VBS+ dans les moteurs, une phrase et le lien vers VBS à son adresse directe.
+async function retrait(lg) {
+  const en=lg==="en";
+  for (const moteur of [engine,{...engine,enabled:true,recommended:true}]) {
+    const p=testPage("moteurs.html",lg,{livre:true,catalog:[moteur,...catalog.slice(1)],recommendations:{rtk_network:"vbs-plus"}});
+    const html=await p.render();
+    assert.doesNotMatch(html,/VBS\+|VBSP|vbs-plus|vbsp-toggle/);
+    for (const id of ["near","vbs","ppp","ssr"]) assert.ok(html.includes('data-engine="'+id+'"'),id);
+  }
+  const directe=testPage("vbs-plus.html",lg,{livre:true}), page=await directe.render();
+  assert.ok(page.includes(en?"VBS+ is under study. It is off and not available.":"VBS+ est à l’étude. Il est éteint et non disponible."));
+  assert.match(page,/<a class="mot-lien" href="vbs\.html">/);
+  assert.doesNotMatch(page,/vbsp-|role="switch"|<input|<button/);
+  assert.deepEqual(directe.calls,["/api/v1/me"]);
+  // La coquille n'écrit la page que si « charger » rend des données : c'est vérifié pour chaque compte.
+  for (const role of ["admin","operator","viewer","owner"]) {
+    const compte=testPage("vbs-plus.html",lg,{livre:true,role}), html=await compte.render();
+    assert.ok(compte.donnees && typeof compte.donnees==="object",role+" : données de la page");
+    assert.ok(html.includes(en?"VBS+ is under study.":"VBS+ est à l’étude."),role);
+    assert.equal(html.includes('href="vbs.html"'),role!=="owner",role+" : lien VBS");
+  }
+}
 // Les liens sont obtenus avec le gabarit et la coquille réels, sans réécriture.
 async function navigation(lg, role, file="caster.html") {
   const reseau=!["rovers.html","bases.html"].includes(file);
   const chargeCompte=file==="moteurs.html" || file==="vbs-plus.html";
-  const autorise=role==="operator" || role==="admin";
   const block={hidden:false,querySelectorAll:()=>[],querySelector:()=>null};
   const app={parentNode:block,innerHTML:"",querySelectorAll:()=>[]};
   const handlers=[],ajouts=[];
@@ -175,10 +202,9 @@ async function navigation(lg, role, file="caster.html") {
   vm.runInContext(fs.readFileSync(path.join(root,"reseau-commun.js"),"utf8"),run);
   const rang=run.VR.rang2(lg,"moteurs.html");
   assert.match(rang,/class="r2"/);
-  assert.equal((rang.match(/href="vbs-plus\.html"/g)||[]).length,autorise?1:0);
+  // VBS+ est à l'étude, donc sorti du menu pour tous les rôles (il y était pour l'exploitation).
+  assert.doesNotMatch(rang,/vbs-plus|VBS\+/);
   assert.match(rang,/href="vbs\.html"[^>]*>VBS<\/a>/);
-  if (!autorise) assert.doesNotMatch(rang,/href="vbs-plus\.html"/);
-  else assert.match(rang,/<a href="vbs\.html"[^>]*>VBS<\/a><a href="vbs-plus\.html"[^>]*>VBS\+<\/a>/);
 }
 async function libelles(lg) {
   const en=lg==="en";
@@ -353,6 +379,7 @@ async function verifier(lg) {
       await navigation(lg,role,file);
     }
   }
+  await retrait(lg);
   await libelles(lg);
   await controles(lg);
   await fiches(lg);
@@ -371,7 +398,7 @@ async function verifier(lg) {
   assert.ok(multi.includes(advice)); assert.ok(!cards.includes(advice));
   for (const mount of ["VBSP","OTHER"]) assert.ok(multi.includes(mount));
   // Programmes absents du hub : ni fiche, ni nom, ni promesse ; les moteurs présents mènent à leur page.
-  for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.20","v2.5.1","BSD-2-Clause","Pas encore branché","Not connected yet","Rôle envisagé","Planned role",
+  for (const text of ["MRTKLIB","RTKLIB-EX","v0.7.21","v2.5.1","BSD-2-Clause","Pas encore branché","Not connected yet","Rôle envisagé","Planned role",
     "Sortie prévue","Planned output","Calculé par Ginan","Computed by Ginan"]) assert.ok(!cards.includes(text),text);
   for (const [id,page] of [["vbs","vbs.html"],["ppp","positions.html#ppp-bases"],["ssr","ssr.html"]]) {
     const carte=cards.slice(cards.indexOf('data-engine="'+id+'"')).split("</section>")[0];

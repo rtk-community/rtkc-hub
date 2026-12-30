@@ -190,7 +190,7 @@ var VigieVbsAdmin = (function () {
     }
     if (editeur && k === "coordinates") {
       creer("h3", corps, t("Importer des coordonnées ECEF", "Import ECEF coordinates"));
-      creer("p", corps, t("Fichier JSON avec un objet sources indexé par point de montage et les champs x_m, y_m, z_m en mètres. Un point inconnu peut être enregistré.", "JSON file with a sources object keyed by mountpoint and x_m, y_m, z_m in metres. Unknown mountpoints may be stored."));
+      creer("p", corps, t("Fichier JSON avec un objet sources indexé par point de montage et les champs x_m, y_m, z_m en mètres. Ajoutez reference_frame, le repère des coordonnées : une base sans repère prend celui du hub. Un point inconnu peut être enregistré.", "JSON file with a sources object keyed by mountpoint and x_m, y_m, z_m in metres. Add reference_frame, the frame of the coordinates: a base without one takes the hub’s. Unknown mountpoints may be stored."));
       var fichier = champ(corps, "document", t("Document JSON", "JSON document"), "file");
       fichier.accept = ".json,application/json";
       var apercu = creer("p", corps), documentLu = null;
@@ -218,6 +218,10 @@ var VigieVbsAdmin = (function () {
           var points = Object.keys(doc.sources);
           if (!points.length) { throw new Error(); }
           apercu.textContent = points.length + " · " + points.slice(0, 10).join(", ") + (points.length > 10 ? "…" : "");
+          var sans = points.filter(function (p) { var x = doc.sources[p]; return !x || typeof x.reference_frame !== "string" || !x.reference_frame; }).length;
+          if (sans) {
+            apercu.textContent += " — " + t("sans repère, supposées en ", "without a frame, assumed to be in ") + (d.vbs.frame || "ETRF2000") + " · " + sans;
+          }
           documentLu = doc;
           importer.disabled = false;
         } catch (e) {

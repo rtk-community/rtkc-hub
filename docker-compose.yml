@@ -90,7 +90,9 @@ x-hub-env: &hub-env
   VBS_CONFIG_DIR: /etc/vbs
   # Bases témoins exclues du calcul du VBS (noms exacts séparés par des virgules ; vide par défaut).
   VBS_WITNESSES: ${VBS_WITNESSES:-}
-  VBSD_BIN: /var/lib/vbs/bin/vbsd
+  # Programme de vbsd, pour « --decide » (posé par deploy/vbsd/installer.sh), et état dit par son lanceur.
+  VBSD_BIN: /var/lib/vbs/programme/vbsd
+  VBS_ETAT_DIR: /var/lib/vbs/bin
   VBS_FRAME: ${VBS_FRAME:-ETRF2000}
   VBS_TILES: ${VBS_TILES:-hex}
   # Carte de couverture VBS : âge (heures) au-delà duquel le calcul est dit périmé (hub C).
@@ -205,6 +207,8 @@ services:
       default:
       frontal:
         ipv4_address: ${FRONTAL_SUBNET_PREFIX:-172.31.254}.4
+      # Réseau interne du moteur du VBS : le caster y joint vbsd:2102, et vbsd y joint caster:2101.
+      vbs:
     restart: unless-stopped
     logging: *logging
 
@@ -281,8 +285,10 @@ services:
       - caster-generated:/etc/rtkc/generated
       # Pairs WireGuard écrits ici, appliqués par l'hôte (rtkc-hub-wg.path).
       - ./data/wireguard:/var/lib/hub/wireguard
-      # Fichiers de vbsd (générés ici, lus par vbsd) et son binaire (déposé par vbsd, pour --decide).
+      # Fichiers de vbsd (générés ici, lus par vbsd), son programme (posé à l'installation, pour --decide) et
+      # l'état dit par son lanceur.
       - vbs-config:/etc/vbs
+      - vbs-programme:/var/lib/vbs/programme:ro
       - vbs-bin:/var/lib/vbs/bin:ro
       # Bloc « vbs: » que lit le caster (fenêtre vbs_min_km / vbs_max_km, hôte de vbsd) : lu par la
       # vigie du VBS du hub C pour expliquer le repli d'un rover (réglage éteint par défaut).
@@ -479,26 +485,33 @@ services:
     restart: unless-stopped
     logging: *logging
 
-  # VBS (station virtuelle), facultatif : profil « vbs ». L'image se construit ici : la recette
-  # deploy/docker/vbsd.Dockerfile récupère le moteur externe vbsd et MRTKLIB à des commits épinglés
-  # et y pose le lanceur deploy/vbsd/entrypoint.sh. Vigie écrit /etc/vbs/actif.conf (« actif=0 »
-  # ou « actif=1 ») ; le lanceur applique ce réglage et gère la conservation du journal comme
-  # décrit dans deploy/vbsd/README.md, même lorsque le moteur est au repos.
-  # Pas de port publié : seul le caster s'y connecte (réseau Docker interne).
+  # Moteur du VBS (station virtuelle) : service externe vbsd, facultatif. Tout ce qui le concerne est dans
+  # deploy/vbsd/ : la recette, qui récupère vbsd et MRTKLIB à des commits épinglés, le lanceur, l'installation
+  # et le mode d'emploi (deploy/vbsd/README.md). Le code du moteur n'est pas dans ce dépôt.
+  # Profil « vbs-moteur » : à ne PAS ajouter à COMPOSE_PROFILES. deploy/vbsd/installer.sh construit et lance ce
+  # service à part, une fois le hub démarré, d'après HUB_VBS : sans son image, « docker compose up -d » démarre
+  # quand même tout le reste. Aucun autre service ne l'attend.
+  # Il est ÉTEINT D'ORIGINE : Vigie écrit /etc/vbs/actif.conf (« actif=0 » ou « actif=1 ») ; le lanceur applique
+  # ce réglage et gère la conservation du journal, même lorsque le moteur est au repos.
+  # Pas de port publié : il est seul avec le caster sur le réseau interne « vbs », sans accès à internet.
   vbsd:
-    security_opt: ["no-new-privileges:true"]
+    <<: *durci
     build:
       context: .
-      dockerfile: deploy/docker/vbsd.Dockerfile
+      dockerfile: deploy/vbsd/Dockerfile
+      args:
+        VBS_RECETTE: ${VBS_RECETTE:-}
     image: rtkc-hub/vbsd:local
-    # Sans le profil « vbs », le service n'est ni construit ni lancé.
-    profiles: [vbs]
+    profiles: [vbs-moteur]
+    mem_limit: ${HUB_VBS_MEMORY:-512m}
     environment:
       VBS_CASTER: caster:2101
       NTRIP_SERVICE_PASSWORD: ${NTRIP_SERVICE_PASSWORD:-}
       VBS_LISTEN: "2102"
       VBS_TILES: ${VBS_TILES:-hex}
       VBS_EXTRA_ARGS: ${VBS_EXTRA_ARGS:-}
+      # 0 : ne relance plus un moteur qui ne répond pas.
+      VBS_SONDE: ${VBS_SONDE:-1}
       TZ: ${HUB_TIMEZONE:-Europe/Paris}
     volumes:
       - vbs-config:/etc/vbs:ro
@@ -507,6 +520,8 @@ services:
       # fichier par jour, effacé au-delà de la durée réglée dans le back-office (désactivé par défaut,
       # 1 à 182 jours une fois activé ; le désactiver efface tout) ; deploy/vbsd/journal.sh.
       - vbs-journal:/var/log/vbsd
+    networks:
+      vbs:
     depends_on:
       caster: { condition: service_started }
       backoffice: { condition: service_started }
@@ -519,6 +534,21 @@ services:
       options:
         max-size: "1m"
         max-file: "1"
+
+  # Pose le programme de l'image de vbsd dans le volume que le hub lit, puis s'arrête : lancé par
+  # deploy/vbsd/installer.sh. Le service vbsd n'a pas ce volume.
+  vbsd-programme:
+    <<: *durci
+    image: rtkc-hub/vbsd:local
+    pull_policy: never
+    profiles: [vbs-moteur]
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["sh", "-ec", "cp -f /usr/local/bin/vbsd /programme/.vbsd.tmp; chmod 0755 /programme/.vbsd.tmp; mv -f /programme/.vbsd.tmp /programme/vbsd"]
+    volumes:
+      - vbs-programme:/programme
+    restart: "no"
+    logging: *logging
 
   # Serveur météo Open-Meteo INCLUS : pression, température et humidité pour toutes les bases, dans le monde
   # entier. Guide : docs/exploitation/meteo-serveur-local.md. Logiciel libre AGPL-3.0 d'Open-Meteo, image
@@ -651,6 +681,9 @@ services:
     logging: *logging
 
 networks:
+  # Réseau interne entre le caster et le moteur du VBS : aucun accès à internet, rien de publié.
+  vbs:
+    internal: true
   # Réseau interne entre le back-office et le serveur météo inclus : aucun accès à internet, rien de publié.
   meteo:
     internal: true
@@ -669,6 +702,7 @@ volumes:
   caster-generated:
   vbs-config:
   vbs-bin:
+  vbs-programme:
   vbs-journal:
   ginan-config:
   ginan-products:

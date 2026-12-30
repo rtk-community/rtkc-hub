@@ -105,7 +105,8 @@
   // Familles d'alertes connues (début de la clé) : titre court ; le message du hub vient ensuite.
   // Une alerte d'une autre famille a son message pour titre.
   var FAMILLES = [
-    ["base:silent:", "Base muette", "Silent base"], ["qc:position:", "Position décalée", "Position offset"],
+    ["base:unstable:", "Base instable", "Unstable base"],
+    ["base:silent:", "Base muette", "Silent base"], ["bases:silence", "Plusieurs bases muettes", "Several silent bases"], ["qc:position:", "Position décalée", "Position offset"],
     ["qc:latency:", "Latence élevée", "High latency"], ["qc:crc:", "Erreurs de contrôle (CRC)", "Checksum errors (CRC)"],
     ["qc:duplicate:", "Flux en double", "Duplicate stream"], ["qc:score:", "Qualité en baisse", "Quality dropping"],
     ["qc:unreachable:", "Base injoignable", "Base unreachable"], ["ppp:offset:", "Écart de la position PPP", "PPP position offset"],

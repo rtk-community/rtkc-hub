@@ -61,8 +61,8 @@ def descendants(pid):
 def vivant(pid):
     try:
         return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0] != 'Z'
-    except FileNotFoundError:
-        return False
+    except (FileNotFoundError, ProcessLookupError):
+        return False  # fini, parfois entre l'ouverture et la lecture
 
 
 def jouer(nom, args, st, racine, grappe, grace, suspendre=True, requete=False):

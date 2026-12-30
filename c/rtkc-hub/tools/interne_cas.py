@@ -79,10 +79,12 @@ muette | regle:muette:* | warning | base
 muette | qc:unreachable:* | critical | qc
 muette | watch:silent:* | critical info | surveillance
 muette | fleet:hub.silent | critical | agents
+muette | bases:silence | critical | caster
 caster | caster:down | critical | caster
 caster | caster:fichier_refuse | critical | caster
 flux | qc:latency:* | warning | qc
 flux | watch:network:* | warning info | surveillance
+flux | base:unstable:* | critical | base
 flux | fleet:flux.* | critical warning | agents
 materiel | qc:crc:* | warning | qc
 materiel | qc:score:* | warning | qc
