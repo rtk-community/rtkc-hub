@@ -73,6 +73,11 @@ function hubNeuf(role) {
       h.apercus.push(corps);
       if (h.retenir) { await h.retenir; }
       if (h.refusApercu) { return { status: h.refusApercu, json: { error: 'trop de demandes', code: 'rate_limited' } }; }
+      if (corps.maintenance) {
+        return { json: Object.assign({ state: 'ok', cause: null, at: D, calculated_at: '2026-12-20T09:00:02Z',
+          direct: 1, fallback: 2, without_base: 3, unknown: 4, max_extra_km: 16.1, longest_km: 18.2,
+          position_max_age_s: 30, alert_km: 50, beyond_alert: 0, faithful: true, truncated: false }, h.arret) };
+      }
       const k = corps.mountpoints.length, locales = corps.mountpoints.map(trouver).filter((x) => x.origin === 'local');
       const change = locales.filter((x) => !!(x.near && x.near.excluded) !== corps.near_excluded).length;
       return { json: Object.assign({ state: 'ok', cause: null, at: D, selected: k, changed: change, skipped: k - locales.length, still_out: 0, candidates_before: 8, candidates_after: 8 - change,
@@ -268,6 +273,34 @@ function hubNeuf(role) {
       const s=await ouvrir(h,"rovers-comptes.html?compte=7",{attendre:"#rc-fiche"});
       await s.voir("main",/Base servie inconnue pour le moment/);
       eq(await s.l("[data-copie]").count(),0,"base périmée non proposée");
+      await s.fermer();
+    }
+    for (const langue of ['fr', 'en']) {
+      const h = hubNeuf('operator'), s = await fiche(h, 'NEUILL', { langue, largeur: langue === 'fr' ? 390 : 1440 });
+      eq(h.apercus, [], 'maintenance : calcul uniquement sur demande');
+      await s.l('#sim-arret').click();
+      await s.voir('#impact-arret', /RTK/);
+      eq(h.apercus, [{ mountpoints: ['NEUILL'], near_excluded: true, single: true, maintenance: true }], 'simulation de la seule base ouverte');
+      eq(await s.l('#impact-arret .kpi').allTextContents(), ['1', '2', '3', '4'], 'quatre groupes distincts');
+      const texte = await s.texte('#impact-arret');
+      ok(texte.includes(langue === 'fr' ? '+16,1 km' : '+16.1 km') && texte.includes('30 s') && texte.includes('2 s') &&
+        texte.includes(langue === 'fr' ? 'NEAR sans solution' : 'NEAR without fallback'), 'distance supplémentaire, ancienneté et langue');
+      ok((await s.deborde()) <= 1, 'simulation lisible sans défilement horizontal');
+      h.arret = { state: 'unknown', cause: 'stale', fallback: null, without_base: null, max_extra_km: null, unknown: 9 };
+      await s.l('#sim-arret').click();
+      await s.voir('#impact-arret', /trop vieux|too old/);
+      eq(await s.l('#impact-arret .kpi').allTextContents(), ['1', '—', '—', '9'], 'relevé périmé : inconnu distinct de zéro');
+      h.arret = { calculated_at: '2026-12-20T09:00:29.800Z' };
+      await s.l('#sim-arret').click();
+      await s.voir('#impact-arret', /Prévision périmée|estimate has expired/);
+      eq(await s.l('#impact-arret .kpi').count(), 0, 'résultats expirés masqués');
+      eq(h.apercus.length, 3, 'aucun recalcul automatique');
+      ok(await s.near.isChecked() && !h.ecritures.length, 'aucune bascule ni écriture');
+      await s.fermer();
+    }
+    {
+      const s = await fiche(hubNeuf('viewer'), 'NEUILL');
+      eq(await s.l('#sim-arret').count(), 0, 'simulation réservée aux opérateurs');
       await s.fermer();
     }
     { // 1. fiche : retirer, avec aperçu avant d'enregistrer

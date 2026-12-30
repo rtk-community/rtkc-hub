@@ -141,6 +141,52 @@ l'aperçu répond `pending` quelques secondes.
 « Inconnu » n'est jamais compté comme zéro. Quand `state` vaut `unknown`, `rovers`, `faithful`,
 `candidates_before`, `candidates_after` et `hysteresis_m` sont nuls.
 
+### Simuler l’arrêt d’une base
+
+Sur la fiche d’une base locale non archivée, ouvrir **Réglages et accès** puis
+**Simuler l’arrêt**. L’opérateur et l’administrateur peuvent refaire le calcul.
+Un arrêt touche aussi les accès directs, qui continueraient à recevoir la base
+lors d’un simple retrait de NEAR. Rien n’est appliqué, même après le calcul.
+
+La fiche envoie cette demande à `POST /api/v1/near/preview`, avec la même limite
+de fréquence que les autres aperçus.
+
+```json
+{"mountpoints":["B1"],"single":true,"near_excluded":true,"maintenance":true}
+```
+
+Le calcul compte les connexions servies par **B1** à cet instant. Il relit
+`/net` en mémoire et rapproche chaque abonnement virtuel du relevé `/virtual`.
+Ces deux lectures ne sont pas simultanées. Les clients présents dans le
+relevé mais déjà partis de `/net` ne comptent plus. Les nouveaux clients
+virtuels de B1 encore absents du relevé sont comptés parmi les cas indéterminés.
+Le Hub ne consigne aucune nouvelle position. La réponse ne contient ni nom de
+compte, ni identifiant de session, ni coordonnées.
+
+| Champ | Interprétation |
+|---|---|
+| `direct` | La connexion demande B1 par son nom et perdrait sa source. |
+| `fallback` | Le choix NEAR actuel est reproduit et une autre base est admissible, compte tenu des droits. |
+| `without_base` | Aucune autre base n’est admissible pour cette connexion NEAR. |
+| `unknown` | La connexion virtuelle ne peut pas être classée avec certitude. |
+| `calculated_at`, `at` | Heure du calcul et heure du relevé du caster, en UTC. |
+| `max_extra_km`, `longest_km` | Plus grand allongement individuel et plus grande distance après repli, arrondis au dixième de km. Ces maxima peuvent concerner deux mobiles différents. Sans repli les deux valeurs sont nulles. |
+| `alert_km`, `beyond_alert` | Seuil du réseau et nombre de replis au-delà de cette distance. |
+
+Une GGA absente, de qualité hors de l’intervalle 1 à 8, datée dans le futur
+ou vieille de plus de 30 secondes (`position_max_age_s`)
+rend la prévision individuelle indéterminée. La date de choix d’une base peut
+changer sans nouvelle GGA. Une session non retrouvée, un compte inconnu, une
+base actuelle non reproduite ou un mobile VBS utilisant B1 restent aussi
+indéterminés. Pour un relevé périmé, tronqué ou en attente d’application, les
+replis et les absences de solution ne sont pas chiffrés. Si `/net` échoue, même
+le nombre de connexions directes est inconnu. Une valeur JSON `null` signifie
+« inconnu », y compris lorsque la fiche l’affiche par un tiret.
+
+La fiche signale quand il faut refaire le calcul. Un mobile peut se déplacer
+ou une autre source s’arrêter entre le calcul et l’intervention. Même avec un
+repli admissible, le mobile peut perdre son fixe RTK.
+
 ## 4. Bases réservées et comptes
 
 - **Bases réservées une par une** : NEAR reste ouvert à tous et n'identifie personne. Il ne donne donc
@@ -204,6 +250,11 @@ Un caster pas encore mis à jour garderait sa base au rover : trente secondes ap
 - Un propriétaire ou un lecteur voit l'état et le motif, sans pouvoir rien changer.
 
 ## 7. Essais
+
+`make essai-arret-base` dans `c/rtkc-hub` lance trois bases et quatre mobiles
+locaux. Le banc compare les abonnements avant et après simulation, puis coupe
+la source. Il vérifie aussi qu’une relève récente sans nouvelle GGA ne rend pas
+la position plus récente.
 
 `make near-check` (calculs), `make check-position-proprietaire` (position du propriétaire et mise en
 service automatique : hub, `mh-poller` et faux caster), `make fuzz-near`, `make near-valgrind`, et `make essai-near` : vrai
