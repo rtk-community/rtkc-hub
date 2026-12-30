@@ -186,7 +186,9 @@ class ClientRover:
                 yield ev["seq"], ev
 
     def demander_rinex(self, base, debut_utc, fin_utc, pas_s=1, systemes=("GPS", "GAL", "GLO", "BDS")):
-        """RINEX de la base sur une période (R9, PPK) : travail asynchrone, clé d'idempotence."""
+        """RINEX de la base sur une période (R9, PPK) : travail asynchrone, clé d'idempotence.
+
+        14 400 époques au plus : 4 h au pas de 1 s, 24 h au pas de 6 s."""
         corps = {"mountpoint": base, "from_utc": debut_utc, "to_utc": fin_utc, "interval_s": pas_s,
                  "systems": list(systemes), "format": "rinex3"}
         cle = str(uuid.uuid4())

@@ -31,6 +31,7 @@
 #include "mh_common.h"
 
 #define MAX_SPAN_H 24
+#define TOUR_ATTENTE_S 20 /* un autre calcul RINEX est en cours */
 #define CACHE_TTL_S 600.0
 #define CACHE_LEN 3
 
@@ -94,9 +95,21 @@ static built_t *cache_get(const char *key)
 	return found;
 }
 
+/* Rend la place en trop d'un tampon qui ne grandira plus (elle peut dépasser la moitié du fichier). */
+static void ajuster(mh_buf *b)
+{
+	char *d = b->data ? realloc(b->data, b->len + 1) : nullptr;
+	if (d) {
+		b->data = d;
+		b->cap = b->len + 1;
+	}
+}
+
 /* Ajoute `b` (référence du cache en plus) ; garde les trois derniers. */
 static void cache_put(built_t *b)
 {
+	ajuster(&b->obs_gz);
+	ajuster(&b->nav_gz);
 	built_t *drop = nullptr;
 	pthread_mutex_lock(&cache_mu);
 	b->refs++;
@@ -218,6 +231,7 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	size_t nsys = 0;
 	built_t *b = nullptr;
 	mh_arch_product prod = {0};
+	bool tour = false;
 	if (mh_auth_user(c, db, &u) != 0) {
 		mh_db_release(c->app->db, db);
 		return;
@@ -269,6 +283,11 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	double interval = q[2].present ? q[2].f : 30.0;
 	if (!(interval >= 1.0 && interval <= 3600.0)) {
 		bad_request(c, "pas de 1 à 3600 s");
+		goto out;
+	}
+	char trop[400];
+	if (mh_rinex_trop_grand((double)ds + (double)dns / 1e9, interval, trop, sizeof trop)) {
+		bad_request(c, trop);
 		goto out;
 	}
 	/* systèmes : séparés par des virgules, blancs retirés, en majuscules ASCII */
@@ -359,6 +378,26 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 	}
 	b = cache_get(key.data);
 	if (!b) {
+		tour = mh_rinex_tour_prendre();
+		if (!tour) {
+			mh_buf_free(&key);
+			/* Attente sans fil de travail ni connexion à la base : rappel dans une seconde. */
+			double *fin = c->wait_state;
+			if (!fin && (fin = malloc(sizeof *fin)))
+				*fin = mono() + TOUR_ATTENTE_S;
+			if (fin && mono() < *fin) {
+				mh_ctx_wait(c, fin, free, 1.0);
+				goto out;
+			}
+			mh_station_error(c, 503, "rinex_busy",
+					 "un autre RINEX est en préparation : réessayer dans une minute (another RINEX is "
+					 "being prepared: try again in a minute)",
+					 60);
+			goto out;
+		}
+		b = cache_get(key.data); /* le même, préparé pendant l'attente */
+	}
+	if (!b) {
 		char err[1024];
 		json_t *receipt = nullptr;
 		char *mpz = strndup(mp, mpl);
@@ -388,8 +427,8 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 		if (b) {
 			b->key = key.data;
 			key.data = nullptr;
-			mh_buf_init(&b->obs_gz, 0);
-			mh_buf_init(&b->nav_gz, 0);
+			mh_buf_init(&b->obs_gz, MH_RESP_BODY_MAX); /* 4 h à 1 s dépassent les 16 Mio par défaut */
+			mh_buf_init(&b->nav_gz, MH_RESP_BODY_MAX);
 			b->refs = 1;
 			b->at = mono();
 			b->receipt = receipt;
@@ -456,6 +495,8 @@ void mh_h_rinex_portal_get(mh_ctx *c)
 out:
 	built_unref(b);
 	mh_arch_product_free(&prod);
+	if (tour)
+		mh_rinex_tour_rendre();
 	for (size_t i = 0; i < nsys; i++)
 		free(systems[i]);
 	mh_qfields_free(q, 6);

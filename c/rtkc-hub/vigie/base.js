@@ -1480,7 +1480,10 @@
   }
   function fichier(chemin, nom) {
     return fetch(chemin, { credentials: "same-origin", cache: "no-store" }).then(function (r) {
-      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      if (!r.ok) {
+        // La raison donnée par le hub ; sans elle, le code HTTP.
+        return r.json().catch(function () { return null; }).then(function (j) { throw new Error((j && j.error) || "HTTP " + r.status); });
+      }
       return r.blob();
     }).then(function (b) {
       var a = document.createElement("a");

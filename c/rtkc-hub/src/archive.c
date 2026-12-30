@@ -312,6 +312,24 @@ static void retain_systems(ge_epoch_obs *e, const mh_arch_request *r)
 	e->n_sats = k;
 }
 
+/* Mesures d'une époque gardées à leur taille exacte : les tableaux du décodeur ont de la place en
+ * trop, qui ferait presque la moitié de la mémoire du calcul. Mémoire épuisée : laissées telles quelles. */
+static void ajuster(ge_epoch_obs *e)
+{
+	for (size_t i = 0; i < e->n_sats; i++) {
+		ge_sat_obs *s = &e->sats[i];
+		if (!s->n_signals || s->cap_signals == s->n_signals)
+			continue;
+		ge_obs_signal *v = malloc(s->n_signals * sizeof *v); /* pas realloc : la place rendue resterait en miettes */
+		if (!v)
+			return;
+		memcpy(v, s->signals, s->n_signals * sizeof *v);
+		free(s->signals);
+		s->signals = v;
+		s->cap_signals = s->n_signals;
+	}
+}
+
 /* Prend `e` (libérée si elle n'est pas gardée). */
 static int keep(epochs_t *ep, ge_epoch_obs *e)
 {
@@ -325,6 +343,7 @@ static int keep(epochs_t *ep, ge_epoch_obs *e)
 		ep->v = v;
 		ep->cap = nc;
 	}
+	ajuster(e);
 	ep->v[ep->n++] = *e;
 	return 0;
 }

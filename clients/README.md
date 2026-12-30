@@ -100,7 +100,7 @@ if etat["state"] in ("done", "partial"):
     hub.rinex_download(job["job_id"], "nav.rnx", dest="nav.rnx")
 ```
 
-Période de 24 h au plus ; 20 demandes par 24 h et par appareil ; une clé `Idempotency-Key` est
+Période de 24 h et 14 400 époques au plus (4 h à 1 s, 24 h à 6 s ; sinon `422 rinex_too_large`) ; 20 demandes par 24 h et par appareil ; une clé `Idempotency-Key` est
 générée pour vous (passez `idempotency_key=` pour rejouer une demande sans consommer de quota).
 Contrôlez les fichiers avec `receipt.sha256`. La fonction n'existe que si `rinex` figure dans
 `meta()["rover"]["features"]`.
