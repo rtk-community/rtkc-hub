@@ -146,7 +146,8 @@ async def jouer_stations(a):
     i, k = (int(x) for x in a.tranche.split("/"))
     bases = [b for n, b in enumerate(json.load(open(a.bases, encoding="ascii"))) if n % k == i]
     depart = time.monotonic()
-    releve = Releve(depart + a.mise_en_route, depart + a.mise_en_route + a.mesure)
+    debut = a.debut_ns / 1e9 if hasattr(a, "debut_ns") else depart + a.mise_en_route
+    releve = Releve(debut, debut + a.mesure)
     fin = releve.fin
 
     async def periodique(b, route, chemin, periode):
@@ -185,10 +186,12 @@ async def jouer_stations(a):
 async def jouer_usagers(a):
     local(a.hub)
     hote, port = hote_port(a.hub)
+    ctx = ssl.create_default_context(cafile=a.ca) if a.hub.startswith("https://") else None
     jeton = open(a.jeton_admin, encoding="ascii").read().strip()
     noms = [b["mp"] for b in json.load(open(a.bases, encoding="ascii"))]
     depart = time.monotonic()
-    releve = Releve(depart + a.mise_en_route, depart + a.mise_en_route + a.mesure)
+    debut = a.debut_ns / 1e9 if hasattr(a, "debut_ns") else depart + a.mise_en_route
+    releve = Releve(debut, debut + a.mesure)
 
     async def usager():
         await asyncio.sleep(random.random() * 2)
@@ -197,7 +200,7 @@ async def jouer_usagers(a):
                                      ("détail d'une base", f"/api/v1/bases/{random.choice(noms)}", jeton),
                                      ("/health", "/health", None)):
                 parti = time.monotonic()
-                code, duree, _ = await appel(hote, port, chemin, j, None, 30)
+                code, duree, _ = await appel(hote, port, chemin, j, ctx, 30)
                 releve.note(route, parti, code, duree)
             await asyncio.sleep(2)
 
@@ -246,6 +249,7 @@ def main():
     st.add_argument("--bases", required=True); st.add_argument("--tranche", default="0/1")
     u = s.add_parser("usagers")
     u.add_argument("--hub", required=True); u.add_argument("--jeton-admin", required=True)
+    u.add_argument("--ca", help="autorité du banc pour HTTPS")
     u.add_argument("--bases", required=True); u.add_argument("--n", type=int, required=True)
     for x in (st, u):
         x.add_argument("--mise-en-route", type=float, default=120); x.add_argument("--mesure", type=float, default=300)
