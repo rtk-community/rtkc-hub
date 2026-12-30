@@ -36,7 +36,8 @@ RUN rm -rf c/rtkc-hub/build \
  && cp mh-ppp /out/gnss-ppp && cp mh-ssr /out/gnss-ssr && cp mh-gnss-sim /out/gnss-sim \
  && cp mh-hubctl /out/hubctl && cp mh-sauvegarde mh-sauvegarde-sql /out/ \
  && cp mh-host /out/hub-host \
- && cp mh-mcp /out/rtkc-mcp
+ && cp mh-mcp /out/rtkc-mcp \
+ && cd /out && sha256sum * > .programmes.sha256
 
 # debian:trixie-slim (Debian 13), même empreinte que la construction.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
