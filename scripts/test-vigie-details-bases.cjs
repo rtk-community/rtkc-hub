@@ -82,6 +82,16 @@ essai(async ({ page, bloc, api, ouvrir }) => {
       assert.ok((await sur('#ff0000')).equals(await sur('#0000ff')), 'le fond traverse le haut de l’étiquette');
     });
 
+    await cas('fiche · encadrés avec une marge intérieure', async () => {
+      // Deux liaisons pour une base : la fiche dit qu’elle ne peut pas vérifier, sous les boutons.
+      api['/api/v1/pairing/linked'] = { stations: [{}, {}] };
+      const encadre = (await lire('base#TEST/acces', 'div.msg:visible')).filter({ hasText: fr ? 'la liaison' : 'link' });
+      const marges = e => { const s = getComputedStyle(e); return [s.display, s.paddingTop, s.paddingLeft, s.columnGap]; };
+      assert.deepEqual(await encadre.first().evaluate(marges), ['flex', '12px', '14px', '10px']);
+      assert.equal(await encadre.first().evaluate(e => getComputedStyle(e).marginTop), '12px', 'sous un bouton : ' + await encadre.first().evaluate(e => e.previousElementSibling?.outerHTML.slice(0, 200)));
+      assert.deepEqual(await principal.locator('#rg-hors div.msg').evaluate(marges), ['flex', '12px', '14px', '10px']);
+      delete api['/api/v1/pairing/linked'];
+    });
     await cas('onglets des appairages et de la fiche', async () => {
       for (const nom of ['appairages', 'base#TEST']) {
         const nav = await lire(nom, '.base-onglets');
