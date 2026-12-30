@@ -2,11 +2,10 @@
 
 ## À venir
 
-- Installation. Quand l’adresse d’écoute est laissée par défaut, le bilan s’affiche et l’installation peut passer à la météo et au moteur VBS.
-
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
+- Installation. Quand l’adresse d’écoute est laissée par défaut, le bilan s’affiche et l’installation peut passer à la météo et au moteur VBS.
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.
 - Horaires. Le fuseau du Hub se règle dans `.env` sans changer celui du serveur. La sauvegarde quotidienne tient compte des heures absentes et répétées.
