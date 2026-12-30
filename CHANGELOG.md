@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Composants. Mise à jour de tracing-subscriber, base64 et Tokio dans l’espace principal, ainsi que d’anyhow, rand, thiserror et bytes dans le rover. Le format des identifiants de requête et les bornes du délai de reconnexion du rover restent inchangés.
 - Surveillance. Le Hub signale une liaison instable avec les mesures observées. Les connexions répétées ne permettent pas à elles seules de désigner Internet comme cause.
 - Installation. Les bibliothèques des cartes et des graphiques sont téléchargées pendant la construction, à la version prévue et vérifiées ; la machine qui construit le hub doit joindre registry.npmjs.org. Si elle n’y arrive pas, la mise à jour s’arrête et le hub en service reste en place.
 
