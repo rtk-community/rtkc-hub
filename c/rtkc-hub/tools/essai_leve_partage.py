@@ -54,6 +54,37 @@ def main():
                     print(f'  {"ok   " if bon else "ÉCHEC"} {seul.name} : {"avec" if biais else "sans"} biais, hauteur {hauteur} '
                           f'{"" if bon else r.stderr[-500:]}')
                     (j / 'seul.json').unlink(missing_ok=True)
+        # Horloges à la seconde, en deux fichiers qui se recouvrent : réunies en un temps proportionnel à leur nombre, et
+        # pour une date donnée deux fois la première valeur est gardée.
+        lignes = (j / 'sim.clk').read_text().splitlines(True)
+        tete = ''.join(x for x in lignes if not x.startswith('AS '))
+        dense, double = [], []
+        for x in (x for x in lignes if x.startswith('AS ')):
+            c = x.split()
+            h, mi, s = int(c[5]), int(c[6]), float(c[7])
+            for k in range(30):
+                t = h * 3600 + mi * 60 + int(s) + k
+                date = f'{t // 3600:02d} {t // 60 % 60:02d} {t % 60:9.6f}'
+                dense.append(' '.join(c[:5]) + f' {date} ' + ' '.join(c[8:]) + '\n')
+                double.append(' '.join(c[:5]) + f' {date}  1 9.999000000000E-02\n')
+        # Trois satellites sur les deux jours d'avant, à la seconde aussi : 172 800 dates chacun.
+        x = next(x for x in lignes if x.startswith('AS ')).split()
+        jour = datetime.date(int(x[2]), int(x[3]), int(x[4]))
+        for avant in (2, 1):
+            jj = jour - datetime.timedelta(days=avant)
+            dense += [f'AS {sat}  {jj.year} {jj.month:02d} {jj.day:02d} {t // 3600:02d} {t // 60 % 60:02d} {t % 60:9.6f}  1 '
+                      '1.000000000000E-04\n' for sat in ('G01', 'G02', 'E01') for t in range(86400)]
+        (j / 'dense.clk').write_text(tete + ''.join(dense))
+        (j / 'double.clk').write_text(tete + ''.join(double[len(double) // 2:]))
+        sorties = []
+        for clk in (['dense.clk'], ['dense.clk', 'double.clk']):
+            r = subprocess.run([a.ppp.resolve(), 'post', '--obs', j / 'sim.obs', '--sp3', j / 'sim.sp3',
+                                *(x for f in clk for x in ('--clk', j / f)), '--csv', j / 'post.csv', '--quiet'],
+                               capture_output=True, text=True, env=env, timeout=90)
+            sorties.append((j / 'post.csv').read_bytes() if r.returncode == 0 else r.stderr[-300:])
+        bon = isinstance(sorties[0], bytes) and sorties[0] == sorties[1]
+        echecs += not bon
+        print(f'  {"ok   " if bon else "ÉCHEC"} horloges à 1 s : {len(dense)} dates réunies, la première valeur gardée')
     print(f'essai_leve_partage : {echecs} échec(s)')
     return 1 if echecs else 0
 

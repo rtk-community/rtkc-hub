@@ -475,19 +475,6 @@ static void sp3_series_sort(ge_sp3_series *s)
 	}
 }
 
-static void clk_series_sort(ge_clk_series *s)
-{
-	for (size_t i = 1; i < s->n; i++) {
-		ge_clk_point x = s->v[i];
-		size_t j = i;
-		while (j > 0 && cmp_t(x.t, s->v[j - 1].t) < 0) {
-			s->v[j] = s->v[j - 1];
-			j--;
-		}
-		s->v[j] = x;
-	}
-}
-
 static int product_text(const char *f, mh_buf *t, char *err, size_t el)
 {
 	mh_buf_init(t, SIZE_MAX / 2);
@@ -581,6 +568,36 @@ fail:
 	return -1;
 }
 
+/* Dates d'horloge gardées pour un satellite : six jours à la seconde, un mois à cinq secondes. */
+#define CLK_DATES_MAX 600000
+
+/* Ajoute à `dst` les dates de `src`, les deux dans l'ordre du temps (ge_parse_clk trie) : une seule passe. À moins d'une
+ * milliseconde d'une date déjà gardée, la valeur est laissée : la première lue l'emporte. 0, -1 (mémoire) ou 1 (trop). */
+static int clk_reunir(ge_clk_series *dst, const ge_clk_series *src)
+{
+	if (!src->n)
+		return 0;
+	size_t cap = dst->n + src->n, i = 0, j = 0, n = 0;
+	ge_clk_point *v = malloc(cap * sizeof *v);
+	if (!v)
+		return -1;
+	while (i < dst->n || j < src->n) {
+		if (i < dst->n && (j >= src->n || cmp_t(src->v[j].t, dst->v[i].t) >= 0)) {
+			v[n++] = dst->v[i++];
+			continue;
+		}
+		const ge_clk_point *pt = &src->v[j++];
+		if ((n && fabs(ge_epoch_diff(v[n - 1].t, pt->t)) < 1e-3) || (i < dst->n && fabs(ge_epoch_diff(dst->v[i].t, pt->t)) < 1e-3))
+			continue;
+		v[n++] = *pt;
+	}
+	free(dst->v);
+	dst->v = v;
+	dst->n = n;
+	dst->cap = cap;
+	return n > CLK_DATES_MAX ? 1 : 0;
+}
+
 static int merge_clk(const strv *files, ge_clock_file *out, char *err, size_t el)
 {
 	memset(out, 0, sizeof *out);
@@ -621,27 +638,15 @@ static int merge_clk(const strv *files, ge_clock_file *out, char *err, size_t el
 				memset(dst, 0, sizeof *dst);
 				dst->sat = src->sat;
 			}
-			for (size_t j = 0; j < src->n; j++) {
-				const ge_clk_point *pt = &src->v[j];
-				bool dup = false;
-				for (size_t q = 0; q < dst->n && !dup; q++)
-					dup = fabs(ge_epoch_diff(dst->v[q].t, pt->t)) < 1e-3;
-				if (dup)
-					continue;
-				if (dst->n == dst->cap) {
-					size_t cc = dst->cap ? dst->cap * 2 : 256;
-					ge_clk_point *p = realloc(dst->v, cc * sizeof *p);
-					if (!p) {
-						ge_clock_file_free(&c);
-						mh_cli_ioerr(ENOMEM, err, el);
-						goto fail;
-					}
-					dst->v = p;
-					dst->cap = cc;
-				}
-				dst->v[dst->n++] = *pt;
+			int f_rc = clk_reunir(dst, src);
+			if (f_rc != 0) {
+				ge_clock_file_free(&c);
+				if (f_rc > 0)
+					snprintf(err, el, "%s : trop de dates pour un satellite (plus de %d)", f, CLK_DATES_MAX);
+				else
+					mh_cli_ioerr(ENOMEM, err, el);
+				goto fail;
 			}
-			clk_series_sort(dst);
 		}
 		ge_clock_file_free(&c);
 	}
