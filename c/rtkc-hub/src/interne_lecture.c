@@ -317,6 +317,7 @@ static bool lire_bases(mh_db *db, mh_interne_lecture *l)
 		b->position_bonne = f.v[MH_ITN_B_POSITION] == MH_ITN_NON;
 		l->v[i] = (mh_interne_vue_base){.ident = PQgetvalue(r, i, B_IDENT),
 						.owner = mh_db_i64(r, i, B_PROPRIO),
+						.recues = recues.la && recues.v > 0 && m->reception_s.la && mh_db_i64(r, i, B_RECEPTION_S) >= 0,
 						.suivie = mh_interne_suivie(b),
 						.position_mesuree = m->solutions.la && m->solutions.v >= 1,
 						.qualite = mh_db_bool(r, i, B_QUALITE),

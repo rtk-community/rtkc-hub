@@ -24,6 +24,8 @@ function dos(sorte, famille, classe, devant, alertes, bases, o) {
   const rang = { info: 0, warning: 1, critical: 2 }, vue = alertes.some((a) => a.vue);
   return Object.assign({ sorte, famille, classe, niveau: alertes.map((a) => a.niveau).sort((a, b) => rang[b] - rang[a])[0], devant, vu: alertes.every((a) => a.vue), vu_par: vue ? 'essai' : null, vu_s: vue ? 60 : -1, proche: false,
     depuis_s: Math.max(...alertes.map((a) => a.ouverte_s)), n_alertes: alertes.length, n_non_vues: alertes.filter((a) => !a.vue).length, n_bases: bases.length,
+    continuite: sorte === 'securite' ? null : { frais_s: 25, reseau_s: -1, sessions: -1, mobiles: [],
+      bases: bases.slice(0, 30).map(([nom]) => ({ nom, sessions: 1, mobiles: [], vue_s: 180, mesure_s: -1, recues: false })) },
     bases: bases.slice(0, 30).map((b) => ({ nom: b[0], ident: b[1] })), formes, alertes: alertes.slice(0, 200), cause: cau('hors_table') }, o);
 }
 // La cause d'un dossier, comme le hub la donne (src/interne_causes.c, mh_interne_cause_json).
@@ -172,6 +174,34 @@ function hubNeuf(cas, role) {
   });
 
   try {
+    for (const langue of ['fr', 'en']) {
+      const fr = langue === 'fr', seule = PANNES.muette(), groupe = PANNES.groupe();
+      groupe.cause = cau('panne_groupe', 'possible');
+      seule.continuite.bases[0].mobiles = ['812'];
+      const arret = dos('simple', 'serveur', 'rovers', 'classe', [al('host:container:caster','critical',90,'','test')], [],
+        { continuite: { sessions: 0, mobiles: [], frais_s: 25, reseau_s: -1, bases: [] } });
+      const caster = age => dos('caster', 'serveur', 'rovers', 'classe',
+        [al('caster:down', 'critical', 80, '', 'test')], [],
+        { continuite: { sessions: 4, frais_s: 25, reseau_s: age, bases: [] } });
+      for (const x of [seule, groupe, arret, caster(1), caster(75)]) {
+        const h = hubNeuf(reponse([x])), s = await ouvrir(h, { langue, largeur: 390 });
+        const panneau = s.dossier(0).locator('.af-chronologie');
+        await panneau.locator('summary').click();
+        await panneau.locator('time').first().waitFor();
+        const contenu = await panneau.innerText(), dates = await panneau.locator('time').allTextContents();
+        eq(dates.join(), dates.slice().sort().join(), 'chronologie par date UTC');
+        if (x === seule) ok(contenu.includes('DEMO21') && contenu.includes(fr ? 'réception actuelle inconnue' : 'current reception unknown'), 'une base seule');
+        if (x === seule) eq(await panneau.locator('a[href="rovers.html#812"]').count(), 1, 'lien vers le mobile');
+        if (x === arret) ok(contenu.includes('Caster · 0') && contenu.includes(fr ? 'arrêté ou malade' : 'stopped or unhealthy'), 'service arrêté');
+        if (x === groupe) ok(contenu.includes(fr ? 'Cause commune non établie' : 'No common cause established'), 'simultanéité seule');
+        if (x.sorte === 'caster') {
+          eq(contenu.includes(fr ? 'Perte de visibilité' : 'Visibility lost'), x.continuite.reseau_s === 1, 'sonde et témoin récent');
+          ok(contenu.includes('Caster · 4'), 'sessions ouvertes distinctes de la réception');
+        }
+        eq(h.ecritures.length, 0, 'aucun acquittement automatique');
+        await s.fermer();
+      }
+    }
     { // Même nombre de dossiers, autre ordre. Ne pas déplacer le focus à la souris.
       const disque = PANNES.disque(), retard = PANNES.retard('age'), h = hubNeuf(reponse([disque, retard]));
       const s = await ouvrir(h);
@@ -282,9 +312,9 @@ function hubNeuf(cas, role) {
       // 2. texte hostile
       const p = await s.texte('[data-dossier="5"]');
       ok(p.includes('« ' + HOSTILE + ' »') && p.includes('« zz:' + HOSTILE + ' »'), 'texte hostile : montré tel quel, entre guillemets');
-      await s.dossier(5).locator('summary').click();
+      await s.dossier(5).locator(':scope > details > summary').click();
       await s.dossier(5).locator('details li').first().waitFor();
-      ok((await s.texte('[data-dossier="5"] details')).includes(HOSTILE), 'message hostile : montré tel quel');
+      ok((await s.texte('[data-dossier="5"] > details')).includes(HOSTILE), 'message hostile : montré tel quel');
       eq([await s.page.evaluate(() => window.pirate), await s.bloc.locator('main img, main script').count()], [undefined, 0], 'et rien n\'est exécuté ni créé');
 
       // 3. « J'ai vu » : ce que cela arrête, le nombre exact, seulement les alertes affichées
@@ -307,7 +337,7 @@ function hubNeuf(cas, role) {
       eq(h.ecritures.slice().sort(), attendus.slice().sort(), 'chaque alerte affichée est envoyée une fois, et aucune autre');
       ok(h.enVolMax <= 4, 'quatre envois à la fois au plus');
       ok(/J’ai vu cette alerte/.test(await s.texte('[data-dossier="0"]')) && !h.cas.dossiers[0].vu, 'l\'alerte arrivée après reste à voir');
-      ok(await s.dossier(5).locator('details').evaluate((d) => d.open), 'une liste dépliée le reste');
+      ok(await s.dossier(5).locator(':scope > details').evaluate((d) => d.open), 'une liste dépliée le reste');
       eq(h.sorties, [], 'aucune requête vers l\'extérieur');
       await s.fermer();
     }
@@ -450,7 +480,7 @@ function hubNeuf(cas, role) {
       ok(/Silent base: DEMO21 Rovers affected critical/.test(t) && /First step: check that the Station has power and internet/.test(t), 'anglais : titre d\'une base et premier geste');
       ok(!/[«»éèàçêù]|undefined|alerte |dossier|all is well/i.test(t), 'anglais : aucun texte français ni « undefined »');
       ok(/Incident sheet \(in French\)/.test(t) && await s.dossier(0).locator('a[href="/manuel?lang=en#silent-base"]').count() === 1, 'anglais : fiche dite en français, manuel anglais');
-      await s.dossier(0).locator('summary').click();
+      await s.dossier(0).locator(':scope > details > summary').click();
       await s.dossier(0).locator('details li').first().waitFor();
       ok(/written by the hub, in French/.test(await s.texte('[data-dossier="0"]')) && await s.dossier(0).locator('details li [lang="fr"]').count() === 23, 'anglais : messages français dits et marqués comme tels');
       await s.fermer();
@@ -480,7 +510,7 @@ function hubNeuf(cas, role) {
         ['complet', 1440, 'dark', 'en']];
       for (const [cas, largeur, theme, langue] of vues) {
         const s = await ouvrir(hubNeuf(CAS[cas]()), { largeur, hauteur: largeur === 390 ? 844 : 900, theme, langue, dpr: 2 });
-        if (cas === 'muette') { await s.dossier(0).locator('summary').click(); await s.dossier(0).locator('details li').first().waitFor(); }
+        if (cas === 'muette') { await s.dossier(0).locator(':scope > details > summary').click(); await s.dossier(0).locator('details li').first().waitFor(); }
         await s.page.evaluate(() => document.fonts.ready);
         await s.page.waitForTimeout(400);
         await s.page.screenshot({ path: path.join(CAPTURES, ['a-faire', cas, largeur === 390 ? 'telephone' : 'ordinateur', theme === 'dark' ? 'sombre' : 'clair'].concat(langue || []).join('-') + '.png'), fullPage: true });

@@ -61,6 +61,23 @@ l'annexe du protocole, dans `src/interne_regles.c` et dans la table `SORTES` de 
 
 ## La page « À faire »
 
+Dans **Alertes › À faire**, ouvrez **Chronologie et continuité** pour dater les indices du
+dossier en UTC. Les ouvertures d’alertes, la dernière présence de chaque source et la dernière
+fenêtre de corrections proviennent du même instantané. Le volet reprend au plus 30 bases et
+200 alertes et signale une liste partielle. Les alertes individuelles restent consultables
+séparément. Déplier un volet ne les acquitte jamais.
+
+L’équipe voit les sessions mobiles encore ouvertes et peut consulter les six premières
+par base dans **Rovers**. Une session NEAR peut figurer sur deux montages. Le total du caster
+la compte une seule fois. La liste ne reconstitue pas les déconnexions passées et ne prouve
+aucune réception sur le terrain. Un propriétaire ne reçoit pas les données du volet.
+
+Si le Hub mesure encore des corrections après une alerte de sonde, vérifiez d’abord la
+visibilité du service. Une mesure vieille de 25 secondes ou plus ne suffit plus. Un indice
+sur le réseau entier ne garantit jamais la continuité d’une base particulière. Les horaires
+proches aident à comparer les incidents. À eux seuls, ils ne prouvent pas une cause commune.
+
+
 En haut, elle dit ce que c'est : des règles écrites par nous, pas un modèle de langue ; elle peut se tromper ;
 elle n'envoie rien à une IA extérieure. « En savoir plus » ajoute que les liens sont choisis d'avance, une ligne
 par sorte d'alerte : il n'y a pas de recherche dans cette version. Un bandeau dit combien de dossiers sont à voir
