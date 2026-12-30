@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends gcc-14 libc6-de
 WORKDIR /src
 # Leaflet, ECharts et MapLibre : pas dans le dépôt. Téléchargés ici, chaque empreinte vérifiée ; au
 # moindre écart ou sans réseau, la construction s'arrête et le hub en service reste en place. Le cache
-# de BuildKit les garde d'une construction à l'autre, « --no-cache » compris.
+# de BuildKit les garde d'une construction à l'autre (pas avec « --no-cache », qui les retélécharge).
 COPY tiers/bibliotheques.sh tiers/
 COPY tiers/leaflet tiers/leaflet
 COPY tiers/echarts tiers/echarts
