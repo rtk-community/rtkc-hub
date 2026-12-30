@@ -200,9 +200,14 @@ void mh_inscriptions_suivre(mh_app *app)
 		r = mh_q(db, SQL_SANS_FLUX, 0, nullptr, nullptr);
 		int n = mh_db_ok(r) ? PQntuples(r) : 0;
 		for (int i = 0; i < n; i++) {
+			/* La demande est effacée tout entière : son alerte part avec elle. */
 			char cle[160];
 			snprintf(cle, sizeof cle, "base:register:%s", PQgetvalue(r, i, 0));
-			mh_alert_resolve(db, cle);
+			const char *v[1] = {cle};
+			PGresult *a = mh_q(db, "DELETE FROM alerts WHERE key = $1", 1, v, nullptr);
+			if (!mh_db_ok(a))
+				mh_warn("inscription effacée : alerte restée ouverte");
+			PQclear(a);
 			mh_info("inscription sans flux effacée : %s", PQgetvalue(r, i, 0));
 		}
 		PQclear(r);

@@ -657,7 +657,7 @@ elle seule, dans la famille `autre`.
 | `vbs:probe:silent:<nom>` | corrections | warning | vbs |  | la sonde de la station virtuelle ne reçoit rien |
 | `pairing:<n>` | demandes | warning | pairing |  | une Station demande à être reliée |
 | `pairing-auto:<n>` | demandes | warning | pairing |  | une Station a été reliée toute seule à une nouvelle base ; fermée seulement si on annule |
-| `base:register:<base>` | demandes | warning | inscription | reste | nouvelle base à valider ; la valider ne ferme pas l'alerte |
+| `base:register:<base>` | demandes | warning | inscription | reste | nouvelle base à valider ; la valider ne ferme pas l'alerte ; effacée avec la demande restée sans flux |
 | `survey-request:<n>` | demandes | warning | station |  | une Station demande qu'on refasse la moyenne de sa position |
 | `update-offer:<n>` | demandes | info | maj |  | mise à jour proposée au propriétaire d'une Station |
 | `agent:proposal:<n>` | demandes | info | ia |  | proposition d'un compte IA extérieur |

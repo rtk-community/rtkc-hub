@@ -79,8 +79,9 @@ def jouer(binaire, base_url, racine):
                  'gardées : mise en service, flux reçu, récente, et la base d\'avant ce réglage')
         verifier(q("SELECT count(*) FROM base_inscription WHERE mountpoint = 'A0'") == '0',
                  'base mise en service : sa marque et son adresse partent')
-        verifier(q("SELECT count(*) FROM alerts WHERE key = 'base:register:A2' AND resolved_at IS NULL") == '0',
-                 'alerte de la base effacée refermée')
+        verifier(q("SELECT count(*) FROM alerts WHERE key = 'base:register:A2'") == '0'
+                 and q("SELECT count(*) FROM alerts WHERE key = 'base:register:A1' AND resolved_at IS NULL") == '1',
+                 'l\'alerte de la demande effacée part avec elle, les autres restent')
         st, _ = requete(h.port, 'PUT', '/api/v1/register/settings', {'enabled': False}, jeton=jeton)
         st2, _ = inscrire('APRES', '198.51.100.200')
         verifier(st == 200 and st2 == 403, f'refermée ({st}, {st2})')
