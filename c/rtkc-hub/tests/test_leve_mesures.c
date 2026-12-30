@@ -202,6 +202,16 @@ static void materiel(void)
 	CHECK(m.change);
 	CHECK(mh_leve_meme_antenne("LEIAR25.R3      LEIT", " LEIAR25.R3 LEIT ") && !mh_leve_meme_antenne("LEIAR25.R3 LEIT", "LEIAR25.R3 NONE") &&
 	      mh_leve_meme_antenne(nullptr, "") && !mh_leve_meme_antenne(nullptr, "ADVNULLANTENNA"));
+	/* Sans radôme ou « NONE » : la même antenne, dite au levé ou annoncée d'un fichier à l'autre. */
+	CHECK(mh_leve_meme_antenne("ESSAIUNE", "ESSAIUNE        NONE") && mh_leve_meme_antenne("ESSAIUNE        NONE", "ESSAIUNE") &&
+	      !mh_leve_meme_antenne("ESSAIUNE", "ESSAIUNE SCIS") && !mh_leve_meme_antenne("ESSAINONE", "ESSAI"));
+	a[0] = b[0] = 0;
+	entete(a, sizeof a, "ESSAIUNE        NONE");
+	entete(b, sizeof b, "ESSAIUNE");
+	mh_leve_materiel s = {0};
+	mh_leve_materiel_rinex(&s, a, strlen(a));
+	mh_leve_materiel_rinex(&s, b, strlen(b));
+	CHECK(!s.change);
 }
 
 static size_t trame(uint8_t *o, size_t cap, const uint8_t *p, size_t n)

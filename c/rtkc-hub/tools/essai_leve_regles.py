@@ -160,6 +160,7 @@ def main():
 
         # Antenne (N1, N2, N11).
         cas('antenne vide', 'refused', ['antenna_missing', 'antenna_differs_from_file', *COURT], un, antenne='')
+        cas('antenne dite sans « NONE » : la même', 'refused', COURT, un, antenne='ESSAIUNE')
         cas('ADVNULLANTENNA', 'refused', ['antenna_missing', *COURT], antenne_annoncee(un, 'ADVNULLANTENNA'), antenne='ADVNULLANTENNA')
         inconnue = 'ESSAITROIS      NONE'
         avis, _ = leve('antenne absente de la table', antenne_annoncee(un, inconnue), antenne=inconnue)

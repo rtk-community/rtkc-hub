@@ -323,11 +323,21 @@ static void espaces_simples(const char *s, size_t n, char *out, size_t cap)
 	out[k] = '\0';
 }
 
+/* « Sans radôme » s'écrit « NONE » ou rien : la même antenne. `s` : mots séparés par un seul espace. */
+static void sans_none(char *s)
+{
+	size_t n = strlen(s);
+	if (n > 5 && !strcmp(s + n - 5, " NONE"))
+		s[n - 5] = '\0';
+}
+
 bool mh_leve_meme_antenne(const char *a, const char *b)
 {
 	char x[64], y[64];
 	espaces_simples(a ? a : "", a ? strlen(a) : 0, x, sizeof x);
 	espaces_simples(b ? b : "", b ? strlen(b) : 0, y, sizeof y);
+	sans_none(x);
+	sans_none(y);
 	return !strcmp(x, y);
 }
 
@@ -336,6 +346,8 @@ static void annonce(mh_leve_materiel *m, int champ, const char *s, size_t n, boo
 {
 	char v[132];
 	espaces_simples(s, n, v, sizeof v);
+	if (champ == MH_LEVE_CH_ANTENNE)
+		sans_none(v);
 	if (reference && !m->vu[champ]) {
 		m->vu[champ] = true;
 		memcpy(m->v[champ], v, sizeof v);
@@ -436,6 +448,7 @@ static void message_1008(mh_leve_materiel *m, const uint8_t *p, size_t n)
 		espaces_simples((const char *)p + 6 + k, p[5 + k], serie, sizeof serie);
 	char type[60];
 	espaces_simples(nom, k, type, sizeof type);
+	sans_none(type);
 	int l = snprintf(v, sizeof v, "%s / %s", type, serie);
 	annonce(m, MH_LEVE_CH_1008, v, l > 0 ? strlen(v) : 0, true);
 	if (!m->antenne[0])
