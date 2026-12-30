@@ -12,6 +12,7 @@
 //! que les corrections.
 
 pub mod api;
+pub mod backoff;
 pub mod config;
 pub mod corrections;
 pub mod demux;
@@ -23,6 +24,7 @@ pub mod local_ntrip;
 pub mod mavlink;
 pub mod nmea;
 pub mod outputs;
+pub mod secret;
 pub mod source;
 pub mod state;
 pub mod transport;

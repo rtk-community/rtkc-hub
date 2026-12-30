@@ -1,31 +1,62 @@
 name: Fuzzing des décodeurs
 
-# Décodeurs exposés au réseau ou au récepteur : RTCM 3 (tramage, MSM, SSR, 1005/1033/1230,
-# éphémérides, Feeder), GGA des rovers, sourcetable amont, réponses de caster (client NTRIP),
-# requêtes du caster local de la Station, UBX et SBF bruts, fichiers RINEX et CRINEX déposés.
+# Entrées venues du réseau, d'un récepteur ou d'un fichier déposé, lues par le code C (libFuzzer,
+# clang, ASan et UBSan) :
+#   - moteur : RTCM 3 (tramage, charge utile à CRC valide, MSM, SSR, 1005/1033/1230, éphémérides,
+#     messages de transformation relus à l'identique), GGA, UBX et SBF bruts, RINEX, CRINEX, SP3,
+#     CLK, biais, ANTEX, BLQ ;
+#   - stations virtuelles : trames, requêtes et réponses du caster, fichiers du service ;
+#   - rover : cœur, réseau, couches GeoPackage, pont Android ;
+#   - hub : réponse d'un caster, lignes de sourcetable, trames inspectées ou transformées, journaux
+#     RTCM et archives déposés (les autres cibles du hub : make -C c/rtkc-hub fuzz).
+# Le caster local de la Station est fuzzé dans le dépôt rtkc-station.
 # Court sur une PR qui les touche, long chaque semaine ; un plantage laisse l'entrée fautive en
 # artefact.
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
     paths:
-      - "crates/gnss-codec/**"
-      - "crates/gnss-engine/src/stream.rs"
-      - "crates/gnss-engine/src/ubx.rs"
-      - "crates/gnss-engine/src/sbf.rs"
-      - "crates/gnss-engine/src/eph.rs"
-      - "crates/gnss-engine/src/crinex.rs"
-      - "crates/gnss-engine/src/rinexqc.rs"
-      - "crates/ntrip/**"
-      - "crates/station-core/src/localcaster.rs"
-      - "fuzz/**"
+      - "c_port/Makefile"
+      - "c_port/include/**"
+      - "c_port/src/**"
+      - "c_port/engine/**"
+      - "c_port/vrs/**"
+      - "c_port/rover/**"
+      - "espace-rover/releve/data/**"
+      - "c/rtkc-hub/Makefile"
+      - "c/rtkc-hub/src/archive.*"
+      - "c/rtkc-hub/src/b64.*"
+      - "c/rtkc-hub/src/buf.*"
+      - "c/rtkc-hub/src/chrono.*"
+      - "c/rtkc-hub/src/engine.h"
+      - "c/rtkc-hub/src/engine_pur.c"
+      - "c/rtkc-hub/src/gz.*"
+      - "c/rtkc-hub/src/http.*"
+      - "c/rtkc-hub/src/json.*"
+      - "c/rtkc-hub/src/ntrip.*"
+      - "c/rtkc-hub/src/ppk.*"
+      - "c/rtkc-hub/src/reports.*"
+      - "c/rtkc-hub/src/rinex_outils.*"
+      - "c/rtkc-hub/src/rtcm_inspect.*"
+      - "c/rtkc-hub/src/serde.*"
+      - "c/rtkc-hub/src/sourcetable.*"
+      - "c/rtkc-hub/src/text.*"
+      - "c/rtkc-hub/src/transform*"
+      - "c/rtkc-hub/fuzz/fuzz_engine.c"
+      - "c/rtkc-hub/fuzz/fuzz_rinex.c"
+      - "c/rtkc-hub/fuzz/fuzz_rtcm.c"
+      - "c/rtkc-hub/fuzz/fuzz_transform.c"
+      - "c/rtkc-hub/fuzz/seeds/fuzz_engine/**"
+      - "c/rtkc-hub/fuzz/seeds/fuzz_rinex/**"
+      - "c/rtkc-hub/fuzz/seeds/fuzz_rtcm/**"
+      - "c/rtkc-hub/fuzz/seeds/fuzz_transform/**"
       - ".github/workflows/fuzz.yml"
   schedule:
     - cron: "17 3 * * 0"
   workflow_dispatch:
     inputs:
       seconds:
-        description: "Durée par cible (s)"
+        description: "Durée par cible (s) ; 14 cibles au plus par tâche, 5 h 50 au total"
         default: "600"
 
 permissions:
@@ -37,35 +68,31 @@ concurrency:
 
 jobs:
   fuzz:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.nom }}
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    # 15 min de fuzzing au plus par cible (hors lancement manuel plus long), construction comprise.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 240 || 60 }}
+    # Les cibles d'une tâche se suivent : 1 min chacune sur une PR, 15 min chaque semaine,
+    # construction en plus.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 90 || 350 }}
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - rtcm_framer
-          - rtcm_payload
-          - nmea_gga
-          - sourcetable_line
-          - ntrip_client
-          - localcaster_request
-          - ubx_converter
-          - sbf_converter
-          - rinex_texte
+        include:
+          - nom: moteur
+            commande: make -C c_port fuzz-moteur
+          - nom: stations-virtuelles
+            commande: make -C c_port fuzz-vrs
+          - nom: rover
+            commande: make -C c_port fuzz-rover fuzz-android
+          - nom: hub
+            commande: make -C c/rtkc-hub fuzz-flux
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@nightly
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/bin/cargo-fuzz
-            ~/.cargo/registry
-            fuzz/target
-          key: fuzz-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'fuzz/Cargo.toml') }}
-      - run: command -v cargo-fuzz || cargo install cargo-fuzz --locked
+      - name: Outils
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-14 g++-14 clang clang-18 libclang-rt-18-dev \
+            libevent-dev libjansson-dev libssl-dev libpq-dev zlib1g-dev
       - name: Durée
         id: d
         # La durée saisie passe par l'environnement et doit être un nombre : jamais collée telle
@@ -81,11 +108,25 @@ jobs:
             *) echo "s=900" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: Fuzzing
-        working-directory: fuzz
-        run: cargo +nightly fuzz run -O ${{ matrix.target }} -- -max_total_time=${{ steps.d.outputs.s }} -rss_limit_mb=2048
+        run: ${{ matrix.commande }} FUZZ_SECONDS=${{ steps.d.outputs.s }}
       - name: Entrée fautive
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: fuzz-${{ matrix.target }}
-          path: fuzz/artifacts/${{ matrix.target }}/
+          name: fuzz-${{ matrix.nom }}
+          path: |
+            c_port/build-fuzz/*-crash-*
+            c_port/build-fuzz/*-leak-*
+            c_port/build-fuzz/*-oom-*
+            c_port/build-fuzz/*-timeout-*
+            c_port/build-fuzz/*.log
+            c_port/build-rover/fuzz/*-crash-*
+            c_port/build-rover/fuzz/*-leak-*
+            c_port/build-rover/fuzz/*-oom-*
+            c_port/build-rover/fuzz/*-timeout-*
+            c_port/build-rover/fuzz/*.log
+            c/rtkc-hub/build/fuzz_*-crash-*
+            c/rtkc-hub/build/fuzz_*-leak-*
+            c/rtkc-hub/build/fuzz_*-oom-*
+            c/rtkc-hub/build/fuzz_*-timeout-*
+          if-no-files-found: ignore

@@ -169,6 +169,17 @@ function ok(cond, quoi) {
     ok(!!libEtat, 'base Decipede : état connu de l\'API (' + etatDCB2 + ')');
     eq((await l2.locator('td').nth(2).textContent()), libEtat, 'base Decipede : état de la base (relu par l\'API)');
     eq(await main(p).locator('a[href="base.html#DCB2"]').count(), 1, 'base Decipede : lien vers la fiche');
+    // Position : provisoire tant qu'elle n'est pas contrôlée, avec la raison ; la dernière configuration servie était « fixed ».
+    const pos2 = l2.locator('td').nth(4);
+    ok(/^position provisoire.*pas encore de position.*Pas encore reçu par la station/.test(await pos2.textContent()), 'position : provisoire, sans position, pas encore reçue par la station');
+    const rr = { ref_x: 4511611.5189, ref_y: 236443.5407, ref_z: 4487560.5409, ref_point: 'marker', arp_height_m: -1 };
+    eq((await api(p, 'PATCH', '/api/v1/bases/DCB2', rr)).s, 200, 'position : saisie au repère au sol, sans hauteur (API)');
+    await ouvrir(p);
+    ok(/^position provisoire.*hauteur d’antenne manque/.test(await pos2.textContent()), 'position : provisoire, hauteur d\'antenne inconnue');
+    eq((await api(p, 'PATCH', '/api/v1/bases/DCB2', { arp_height_m: 1.5 })).s, 200, 'position : hauteur donnée (API)');
+    await ouvrir(p);
+    eq(await pos2.textContent(), 'position contrôlée', 'position : contrôlée');
+    await capt(p, 'position');
     await bases().locator('tbody tr', { hasText: 'DCB1' }).getByRole('button', { name: 'Dissocier' }).click();
     await dlg(p).waitFor();
     await dlg(p).getByRole('button', { name: 'Dissocier' }).click();
@@ -197,6 +208,7 @@ function ok(cond, quoi) {
     await p.keyboard.press('Escape');
     await main(p).locator('h2', { hasText: 'Decipede network' }).waitFor();
     ok((await main(p).textContent()).includes('Create or renew the network token'), 'anglais : bouton traduit');
+    ok((await main(p).textContent()).includes('checked position'), 'anglais : position traduite');
     ok((await p.locator('[data-lang="fr"] .app').innerHTML()) === '', 'anglais : bloc français vidé');
     await vis(p).locator('.dispb').click();
     await vis(p).locator('[data-act=fr]').click();

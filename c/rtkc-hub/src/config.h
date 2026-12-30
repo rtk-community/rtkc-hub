@@ -79,6 +79,9 @@ typedef struct {
 	uint16_t public_caster_port;
 	char *decipede_dir;
 	char *decipede_url;
+	/* HUB_DECIPEDE=on : création d'un jeton de réseau Decipede permise (contrat 16) ; off d'origine.
+	 * Un jeton déjà créé marche dans les deux cas. */
+	bool decipede_creation;
 	char *updates_dir;
 	bool receiver_firmware;
 	char *blocklist_base;

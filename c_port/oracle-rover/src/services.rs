@@ -1,14 +1,14 @@
 //! Oracle des parties pures des services de rover-core : gpsd (objets, WATCH, commandes), hub
-//! (`HubStatus`), api (`host_allowed`, `origin_allowed`), backoff de station-core.
+//! (`HubStatus`), api (`host_allowed`, `origin_allowed`), backoff.
 
 use std::io::Write;
 use std::time::Duration;
 
+use rover_core::backoff::{Backoff, Cause};
 use rover_core::fix::{Fix, FixTracker};
 use rover_core::gpsd::{self, Command, Watch};
 use rover_core::hub::HubStatus;
 use serde_json::{json, Value};
-use station_core::backoff::{Backoff, Cause};
 
 use crate::coeur::epoch_lines;
 use crate::tok::{Corpus, Rng, W};

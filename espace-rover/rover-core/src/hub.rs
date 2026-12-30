@@ -180,7 +180,7 @@ impl Client {
                 base_dir.join(p)
             }
         };
-        let token = station_core::config::Secret {
+        let token = crate::secret::Secret {
             password_file: Some(resolve(&cfg.token_file)),
             password_env: None,
         }
@@ -260,7 +260,7 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
             return;
         }
     };
-    let mut backoff = station_core::backoff::Backoff::new();
+    let mut backoff = crate::backoff::Backoff::new();
     // Curseur : `None` tant que le dernier numéro du hub n'est pas connu (pas d'historique rejoué).
     let mut cursor: Option<u64> = None;
     let mut instance: Option<String> = None;
@@ -275,9 +275,9 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
             None => (0, 0),
         };
         let wait_err = match client.events(after, wait).await {
-            Err(e) => Some((e, station_core::backoff::Cause::Disconnect, None)),
+            Err(e) => Some((e, crate::backoff::Cause::Disconnect, None)),
             Ok((200, body, _)) => {
-                backoff.session_ended(station_core::backoff::STABLE_AFTER);
+                backoff.session_ended(crate::backoff::STABLE_AFTER);
                 let id = body["hub_instance_id"].as_str().map(str::to_string);
                 let last = body["last_seq"].as_u64().unwrap_or(0);
                 if instance.is_some() && id != instance {
@@ -332,7 +332,7 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     "jeton refusé par le hub ({})",
                     body["code"].as_str().unwrap_or("unauthorized")
                 ),
-                station_core::backoff::Cause::Unauthorized,
+                crate::backoff::Cause::Unauthorized,
                 None,
             )),
             Ok((status, body, retry)) => Some((
@@ -340,17 +340,17 @@ pub async fn run(cfg: HubConfig, base_dir: PathBuf, shared: Arc<Shared>) {
                     "réponse {status} ({})",
                     body["code"].as_str().unwrap_or("http_error")
                 ),
-                station_core::backoff::Cause::Disconnect,
+                crate::backoff::Cause::Disconnect,
                 retry.or(body["retry_after_s"].as_u64()),
             )),
         };
         if let Some((msg, cause, retry_after)) = wait_err {
-            let d = backoff.next(cause, station_core::backoff::jitter());
+            let d = backoff.next(cause, crate::backoff::jitter());
             let wait = retry_after
                 .map(Duration::from_secs)
                 .map_or(d.wait, |r| r.max(d.wait));
             set(&shared, |h| {
-                h.state = if cause == station_core::backoff::Cause::Unauthorized {
+                h.state = if cause == crate::backoff::Cause::Unauthorized {
                     "refused"
                 } else {
                     "waiting"

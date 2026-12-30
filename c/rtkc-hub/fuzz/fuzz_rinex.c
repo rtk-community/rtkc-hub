@@ -68,6 +68,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 			mh_ppk_decoded_free(&a);
 		if (mh_ppk_decode(d, n, 1793438400.0, &b) == 0)
 			mh_ppk_decoded_free(&b);
+		/* Date du journal : paramètre near, lecture, puis contrôle par les mesures. */
+		double near;
+		mh_ppk_date date;
+		(void)mh_ppk_near((const char *)d, n < 40 ? n : 40, 1793438400.0, &near, err, sizeof err);
+		if (mh_ppk_dater(d, n, 1793438400.0, false, 0.0, &date, err, sizeof err) == 0 &&
+		    mh_ppk_decode_bounded(d, n, date.debut_unix, &a, err, sizeof err) == 0) {
+			const double ici[3] = {4.5e6, 2.4e5, 4.5e6};
+			bool vue;
+			(void)mh_ppk_date_plausible(a.epochs, a.n, &a.nav, ici, &vue);
+			mh_ppk_decoded_free(&a);
+		}
 	} else if (mode == 1 || mode == 2) {
 		const char *base = tmpdir();
 		char p[160];

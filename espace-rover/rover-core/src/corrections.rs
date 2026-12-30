@@ -17,9 +17,9 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use gnss_codec::{Frame, Framer};
-use station_core::backoff::{classify, jitter, Backoff, Cause};
 use tokio::sync::{broadcast, mpsc};
 
+use crate::backoff::{classify, jitter, Backoff, Cause};
 use crate::state::{now_ms, Shared};
 
 /// Le caster est réputé muet au-delà de ce délai : on se reconnecte (document 7, « délai dépassé »).

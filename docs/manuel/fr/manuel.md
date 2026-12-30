@@ -168,6 +168,7 @@ courriel), Diagnostics de la Station.
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
 | `HUB_ARCHIVE_DAYS` | jours gardés des mesures des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **rien d'enregistré**. Le réglage de Vigie l'emporte (Système › Données, « Enregistrement des mesures des bases », voir [§ 16](#enregistrement-bases)) |
+| `HUB_DECIPEDE` | configuration et télémétrie des Decipede par le hub : `off` (défaut, pas encore proposées) ou `on` (voir [Brancher une Decipede](#decipede)) |
 
 ---
 
@@ -178,7 +179,7 @@ Ouvrir `http://<adresse du hub>/` et se connecter (compte `admin` créé à l'in
 
 - **Navigation** : sept groupes en haut, et sous eux les pages du groupe ouvert :
   **Accueil** (Vue d'ensemble) · **Bases** (Liste, Signal des bases, Modération, Appairages, Banc,
-  Decipede, Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
+  Rapports de qualité) · **Rovers** (Connectés, Carte, Modération, Appareils et applications) · **Alertes**
   (Alertes, Rapports, Seuils et escalade) · **Statistiques** · **Réseau** (Caster, Sessions, Transformations, VBS,
   SSR et PPP, Météo et ionosphère) · **Système** (Serveur, Mises à jour, Casters publics, Pages publiques, Disques,
   Comptes, Assistant IA). **Mon compte** (rôle, notifications, mot de passe) s'ouvre en cliquant sur son nom, en
@@ -219,6 +220,17 @@ depuis le caster amont), **distante** (caster externe lu par le hub).
 Le mot de passe NTRIP de la source est **affiché une seule fois**. Dans RTKBase, « NTRIP A » :
 caster = adresse du hub (ou `10.88.0.1` par le VPN), port 2101, ce point de montage et ce mot de
 passe.
+
+<a id="decipede"></a>
+### Brancher une Decipede
+
+- **En base** : comme une base NTRIP ordinaire. Créez la base (**Nouvelle base**), puis donnez à la Decipede l'adresse
+  du caster, le port, le point de montage et les identifiants, par la configuration signée de son propre réseau.
+- **En rover** : comme un rover NTRIP ordinaire, avec l'adresse du caster, un point de montage et, si la base en
+  demande un, un compte NTRIP.
+
+La configuration et la télémétrie des Decipede par le hub ne sont pas encore proposées : la page **Bases › Decipede**
+n'est pas au menu. Un hub qui a déjà un jeton de réseau Decipede garde cette page et tout ce qu'elle fait.
 
 ### Relier une nouvelle base : appairage (11/11)
 
@@ -302,6 +314,13 @@ déclarée, manuelle, adoptée depuis le PPP, le réseau ou un levé absolu. Le 
 (ETRF2000 / RGF93 v2b par défaut, ou ITRF2020) se règle dans l'onglet **Réglages** de la fiche ; les solutions
 PPP, toujours calculées en IGS20 (≈ ITRF2020), sont transformées dans ce repère avant toute
 comparaison (écart d'environ un mètre en 2026 entre les deux).
+
+**Base Decipede.** Le hub lui donne une position fixe seulement si elle est contrôlée : saisie, moyenne PPP
+ou levé adopté, alignement sur le réseau. La première position reçue vient d'un relevé de 5 minutes, juste à
+quelques mètres : **Bases › Decipede** la dit « position provisoire », avec la raison, et la base continue ses
+relevés. Pour une position au repère au sol, il faut aussi la hauteur d'antenne. La base prend le changement à sa
+prochaine demande de configuration (6 heures au plus d'origine) ; les rovers qui l'utilisent sautent alors de l'écart
+entre les deux positions.
 
 ### Antenne réelle
 
@@ -1954,8 +1973,21 @@ l'enregistrement des mesures des bases, ci-dessus ; sans lui, le hub répond `50
 (`POST /api/v1/rover/ppk?mountpoint=…`, jeton d'appareil) ; le hub l'apparie aux observations
 archivées de la base et rend les positions époque par époque (CSV : position, état fixé/flottant,
 σ, satellites) avec un bilan et la coordonnée de référence utilisée. Même calcul depuis deux
-fichiers : `gnss-ppp ppk --base … --rover …`. Le journal est gardé 24 h avec le résultat, jamais en
-base de données.
+fichiers : `gnss-ppp ppk --base … --rover …`. Un journal RTCM ne porte pas sa
+date : `&near=AAAA-MM-JJ` la donne ; sinon le hub la lit dans les éphémérides du journal, ou suppose la
+dernière semaine écoulée, et le bilan dit laquelle il a retenue. Aucune position n'est rendue si les
+mesures ne correspondent pas à cette date. Il n'y en a pas non plus si rien ne permet de la vérifier :
+ni les éphémérides du journal, ni assez de satellites. Chaque position est aussi comparée aux distances
+mesurées : elle est retirée, et comptée dans le bilan (`withdrawn`), si un satellite défaillant l'a
+faussée ou s'il y a trop peu de satellites pour la vérifier (quatre ne suffisent pas). Une position que
+ces distances ne confirment pas à 10 m près n'est jamais dite « fixed » : elle est rendue « float », avec
+un σ élargi, et comptée aussi (`downgraded`). Avec peu de satellites (cinq à huit), même un bon journal
+peut perdre une grande part de ses positions ou de son état « fixed ». Cette vérification a ses limites.
+Dans nos simulations, sans garantie, un seul satellite défaillant peut encore fausser une position
+« fixed » de dix à vingt-cinq mètres, et une position « float » d'environ 700 m. Avec deux satellites
+défaillants et peu de satellites, une position « fixed » peut être fausse de plusieurs centaines de mètres,
+et une position « float » de plusieurs kilomètres. Avec cinq satellites GPS seulement, presque aucune
+position n'est dite « fixed ». Le journal est gardé 24 h avec le résultat, jamais en base de données.
 
 **Drones (MAVLink)** : le rover pour ordinateur en compagnon (ordinateur de bord) ou à la station sol,
 avec `[receiver] kind = "mavlink"` (port série de télémétrie ou TCP vers mavlink-router /

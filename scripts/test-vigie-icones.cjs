@@ -7,6 +7,7 @@ essai(async ({ page, bloc, api, ouvrir }) => {
   api['/api/v1/pairing'] = { requests: [] };
   api['/api/v1/pairing/auto'] = { policy: { enabled: false } };
   api['/api/v1/station-invitations'] = { invitations: [] };
+  api['/api/v1/me'].decipede = { creation: true };
   api['/api/v1/decipede/network'] = { configured: false };
   api['/api/v1/decipede/seen'] = [];
   await page.addInitScript(() => localStorage.setItem('rtkc.lang', new URL(location.href).searchParams.get('lang')));

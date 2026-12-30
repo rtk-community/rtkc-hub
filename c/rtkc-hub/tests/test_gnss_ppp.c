@@ -6,6 +6,8 @@
  * options_de_ppk) ; la paire RINEX de ppk.rs (repères, hauteurs, antennes, repli sans radôme)
  * est comparée au Rust sur des jeux simulés par tools/compare_gnss_ppp.py.
  */
+#include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,6 +73,68 @@ static bool cnr_of(const ge_epoch_obs *e, gc_constellation sys, uint8_t prn, uin
 	return true;
 }
 
+/* « convert » de l'enregistrement déjà écrit, avec cette date ; rend le jour de la première mesure (AAAA MM JJ), et
+ * ce qui est dit sur la sortie d'erreur. */
+static int convertir(const char *dir, const char *date, char jour[16], char dit[1024], char *err)
+{
+	char rtcm[512], obs[512], sortie[512];
+	snprintf(rtcm, sizeof rtcm, "%s/flux.rtcm", dir);
+	snprintf(obs, sizeof obs, "%s/date.obs", dir);
+	snprintf(sortie, sizeof sortie, "%s/erreurs", dir);
+	char *argv[] = {"--rtcm", rtcm, "--obs", obs, "--near", (char *)(uintptr_t)date};
+	fflush(stderr);
+	int garde = dup(STDERR_FILENO), fd = open(sortie, O_CREAT | O_TRUNC | O_WRONLY, 0600);
+	CHECK(garde >= 0 && fd >= 0 && dup2(fd, STDERR_FILENO) >= 0);
+	int rc = mh_ppp_convert(date ? 6 : 4, argv, err, MH_CLI_ERR);
+	fflush(stderr);
+	CHECK(dup2(garde, STDERR_FILENO) >= 0);
+	close(garde);
+	close(fd);
+	mh_buf b;
+	mh_buf_init(&b, SIZE_MAX / 2);
+	char e[MH_CLI_ERR];
+	jour[0] = dit[0] = '\0';
+	if (mh_cli_read(sortie, &b, e, sizeof e) == 0 && b.data)
+		snprintf(dit, 1024, "%s", b.data);
+	mh_buf_reset(&b);
+	const char *p = rc == 0 && mh_cli_read(obs, &b, e, sizeof e) == 0 && b.data ? strstr(b.data, "\n> ") : nullptr;
+	if (p)
+		snprintf(jour, 16, "%.10s", p + 3);
+	mh_buf_free(&b);
+	unlink(sortie);
+	unlink(obs);
+	return rc;
+}
+
+/* Un flux RTCM ne porte pas sa semaine : la date donnée la choisit ; sans elle, c'est dit. */
+static void convert_date_donnee(const char *dir)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	char jour[16], dit[1024], err[MH_CLI_ERR] = "", date[32], attendu[16];
+	/* flux.rtcm vient d'être écrit : ses mesures sont d'aujourd'hui (temps GPS, quelques secondes d'écart). */
+	CHECK(convertir(dir, nullptr, jour, dit, err) == 0);
+	CHECK(strstr(dit, "attention : sans --near") && strstr(dit, "époques écrites"));
+	for (int semaines = 1; semaines <= 60; semaines += 59) {
+		ge_civil c = ge_epoch_to_gps_civil(ge_epoch_from_unix_utc((double)ts.tv_sec - semaines * 604800.0, nullptr));
+		snprintf(attendu, sizeof attendu, "%04d %02u %02u", (int)c.y, (unsigned)c.m, (unsigned)c.d);
+		snprintf(date, sizeof date, "%04d-%02u-%02u", (int)c.y, (unsigned)c.m, (unsigned)c.d);
+		CHECK(convertir(dir, date, jour, dit, err) == 0 && !strcmp(jour, attendu));
+		CHECK(!strstr(dit, "attention"));
+		snprintf(date, sizeof date, "%lld", (long long)ts.tv_sec - semaines * 604800LL);
+		CHECK(convertir(dir, date, jour, dit, err) == 0 && !strcmp(jour, attendu));
+	}
+	static const char *const FAUSSES[] = {"2026-02-30", "2026-13-01", "2026-00-10", "1970-01-01", "hier", "", "nan", "inf", "2026-1-1x"};
+	for (size_t i = 0; i < sizeof FAUSSES / sizeof *FAUSSES; i++) {
+		err[0] = '\0';
+		CHECK(convertir(dir, FAUSSES[i], jour, dit, err) != 0 && strstr(err, "--near"));
+	}
+	/* « --near » en dernier, sans valeur. */
+	err[0] = '\0';
+	char *sans[] = {"--rtcm", "absent.rtcm", "--near"};
+	CHECK(mh_ppp_convert(3, sans, err, MH_CLI_ERR) != 0 && strstr(err, "--near"));
+}
+
 /* convert_ecrit_le_rapport_signal_sur_bruit : MSM7 tramés → fichier → convert → RINEX relu. */
 static void convert_ecrit_le_rapport_signal_sur_bruit(const char *dir)
 {
@@ -128,6 +192,7 @@ static void convert_ecrit_le_rapport_signal_sur_bruit(const char *dir)
 	ge_rinex_obs_free(&back);
 	ge_string_free(&pe);
 	mh_buf_free(&t2);
+	convert_date_donnee(dir);
 	unlink(rtcm);
 	unlink(obs);
 }

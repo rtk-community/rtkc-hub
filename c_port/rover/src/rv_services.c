@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
-/* rover-core : parties pures de gpsd.rs, hub.rs, api.rs, et backoff.rs de station-core (voir
+/* rover-core : parties pures de gpsd.rs, hub.rs, api.rs et backoff.rs (voir
  * rv_services.h). */
 #include "rover/rv_services.h"
 

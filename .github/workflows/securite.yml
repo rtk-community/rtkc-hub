@@ -1,8 +1,6 @@
 name: Sécurité
 
 # Licences, avis RustSec, secrets dans l'historique.
-# La Station sur macOS et Windows est dans securite-station.yml (à la main, chaque semaine) :
-# une minute macOS en coûte dix. openpty de hotplug.rs est déjà corrigé sur main.
 # Gitleaks tourne en local : aucun service de secrets en ligne.
 on:
   pull_request:
@@ -25,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      # Hub et rover : deux verrous. Le même deny.toml sert aux deux (et au fuzzing, plus bas).
+      # Hub et rover : deux verrous. Le même deny.toml sert aux deux.
       - uses: EmbarkStudios/cargo-deny-action@v2.1.3
         with:
           command: check
@@ -35,12 +33,6 @@ jobs:
           command: check
           arguments: --all-features
           manifest-path: espace-rover/Cargo.toml
-      # Espace de fuzzing (libfuzzer-sys, sous NCSA) : licences seulement, même deny.toml.
-      - uses: EmbarkStudios/cargo-deny-action@v2.1.3
-        with:
-          command: check
-          command-arguments: licenses
-          manifest-path: fuzz/Cargo.toml
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: actions/cache@v6

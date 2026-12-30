@@ -165,6 +165,7 @@ Source : `deploy/install.sh` (chien de garde, synchronisation horaire), `docker-
 - **Enregistrement des mesures des bases** : sans lui, pas de fichiers RINEX ni de post-traitement
   pour les rovers. Il s'allume dans Vigie, Système › Données.
 - **Firmware des récepteurs à distance** (`HUB_RECEIVER_FIRMWARE`).
+- **Configuration des Decipede par le hub** (`HUB_DECIPEDE`) : une Decipede se branche comme une base NTRIP ordinaire.
 - **Copie chiffrée** : inactive sans `data/backup/recipients.txt`.
 - **Envois d'alertes** (courriel, Telegram, webhook) et **« Demander à l’assistant IA »** (sans clé
   d'API).

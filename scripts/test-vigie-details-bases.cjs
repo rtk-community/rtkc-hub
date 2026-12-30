@@ -25,6 +25,7 @@ function exemple() {
 }
 
 essai(async ({ page, bloc, api, ouvrir }) => {
+  api['/api/v1/me'].decipede = { creation: true };
   const echecs = [];
   let essais = 0, visite = 0;
   await page.routeWebSocket('**/*', () => {}); // Pas de connexion pour les débits de l'accueil.

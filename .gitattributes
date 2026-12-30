@@ -29,6 +29,9 @@ deploy/rtkbase-54/essais/fake-*         text eol=lf
 # Graines du fuzzing du hub C : requêtes HTTP et réponses NTRIP en CRLF voulu, octets tels quels.
 c/rtkc-hub/fuzz/seeds/** -text
 
+# Graines binaires du fuzzing du moteur : octets tels quels.
+c_port/engine/fuzz/graines/** -text
+
 # Bibliothèques embarquées telles que publiées (empreintes vérifiées par la page et par les essais) :
 # aucune conversion de fin de ligne.
 crates/hub/static/vendor/** -text
