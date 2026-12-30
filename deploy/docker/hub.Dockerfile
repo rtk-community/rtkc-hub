@@ -16,9 +16,18 @@
 # Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS construction
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-14 libc6-dev make \
-      libevent-dev libssl-dev libpq-dev libjansson-dev libargon2-dev zlib1g-dev \
+      libevent-dev libssl-dev libpq-dev libjansson-dev libargon2-dev zlib1g-dev curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
+# Leaflet, ECharts et MapLibre : pas dans le dépôt. Téléchargés ici, chaque empreinte vérifiée ; au
+# moindre écart ou sans réseau, la construction s'arrête et le hub en service reste en place. Le cache
+# de BuildKit les garde d'une construction à l'autre, « --no-cache » compris.
+COPY tiers/bibliotheques.sh tiers/
+COPY tiers/leaflet tiers/leaflet
+COPY tiers/echarts tiers/echarts
+COPY tiers/maplibre tiers/maplibre
+RUN --mount=type=cache,id=rtkc-tiers,target=/cache \
+    TIERS_CACHE=/cache TIERS_STATIC=/src/crates/hub/static tiers/bibliotheques.sh leaflet echarts maplibre
 COPY c_port/include c_port/include
 COPY c_port/src c_port/src
 COPY c_port/engine/src c_port/engine/src
@@ -57,6 +66,9 @@ COPY --from=construction /out/ /usr/local/bin/
 # crates/hub ; elles passent dans c/rtkc-hub à l'étape 4 de la sortie du Rust).
 COPY crates/hub/migrations /usr/share/rtkc-hub/migrations
 COPY crates/hub/static /usr/share/rtkc-hub/static
+# Les bibliothèques vérifiées à la construction, et elles seules.
+RUN rm -rf /usr/share/rtkc-hub/static/vendor
+COPY --from=construction /src/crates/hub/static/vendor /usr/share/rtkc-hub/static/vendor
 COPY crates/charte/charte.css /usr/share/rtkc-hub/charte.css
 # Police des titres et sa licence : lues à côté de la charte ; sans elles le hub C refuse de démarrer.
 COPY crates/charte/polices /usr/share/rtkc-hub/polices

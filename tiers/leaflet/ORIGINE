@@ -1,0 +1,14 @@
+nom=leaflet
+genre=bibliotheque
+depot=https://github.com/Leaflet/Leaflet.git
+etiquette=1.9.4
+epingle=2026-12-30
+licence=BSD-2-Clause
+licence_fichier=LICENSE
+fichiers=8
+place=200 Ko
+memoire=aucune à la construction qui compte
+machines=toutes (fichiers, rien à compiler ici)
+archive=leaflet 84c65a256e50657896f54c33bd857b6849ebe94c817803be818bf32a3dde0b77 https://registry.npmjs.org/leaflet/-/leaflet-{etiquette}.tgz
+pose=static/vendor/leaflet
+aussi=crates/hub/static/index.html

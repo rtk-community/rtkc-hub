@@ -2,6 +2,7 @@
 // Vérifie index.html, rover.html et les scripts de l'application rover : aucune feuille de style,
 // aucun script, aucune police, aucun module pris sur un autre serveur ; et la bibliothèque de carte
 // embarquée (Leaflet) est bien celle de la version annoncée, avec sa licence.
+require('child_process').execFileSync(require('path').join(__dirname, '../tiers/bibliotheques.sh'), ['leaflet', 'echarts'], { stdio: 'inherit' });
 const fs = require('fs'), path = require('path'), assert = require('assert'), crypto = require('crypto');
 const dir = require('./hub-statique.cjs')();
 const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');

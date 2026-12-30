@@ -74,7 +74,7 @@ regexes = [
 ]
 
 [[allowlists]]
-description = "identifiants C de l'amalgamation SQLite (code tiers non modifié, c_port/rover/tiers/sqlite), pris pour des clés par generic-api-key"
+description = "identifiants C de l'amalgamation SQLite (code tiers non modifié, tiers/sources/sqlite), pris pour des clés par generic-api-key"
 targetRules = ["generic-api-key"]
 regexTarget = "secret"
 regexes = [

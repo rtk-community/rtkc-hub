@@ -14,7 +14,7 @@ publish = false
 
 [dependencies]
 # Avec `couches` (GeoPackage sur SQLite 3.54.1, rusqlite 0.41 « bundled ») : le C les porte
-# aussi (rover/tiers/sqlite, même amalgamation). rusqlite sert aussi à relire les fichiers.
+# aussi (tiers/sqlite, même amalgamation). rusqlite sert aussi à relire les fichiers.
 releve = { path = "../../espace-rover/releve", features = ["couches"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 # Champ « date » des couches : la lecture de releve (`horodate::parse_date`), cas `rl_date`.

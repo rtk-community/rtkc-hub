@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /* releve : couches.rs (lot D) : projet GeoPackage (OGC 1.4) sur SQLite 3.54.1 (amalgamation de
- * libsqlite3-sys 0.39.1, `rover/tiers/sqlite`, mêmes options que rusqlite « bundled »).
+ * libsqlite3-sys 0.39.1, `tiers/sqlite`, mêmes options que rusqlite « bundled »).
  * Erreurs au format `{e:#}` d'anyhow (contextes puis cause, séparés par « : »), messages de
  * SQLite tels que rusqlite les rend. */
 #ifndef RL_COUCHES_H
