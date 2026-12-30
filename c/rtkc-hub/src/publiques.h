@@ -82,6 +82,7 @@ typedef struct {
 	mh_pub_langue langue;
 	int annee; /* /bilan seulement ; 0 : la dernière année connue */
 	int chapitre; /* /aide seulement : rang du chapitre (MH_PUB_AIDE_CHAPITRES), 0 par défaut */
+	bool sans_operateurs; /* visite venue par le frontal public : pas de lien vers l'administration */
 } mh_pub_requete;
 
 /* Lit le chemin, la chaîne de requête et l'en-tête Accept-Language (chacun peut être absent :
@@ -241,6 +242,9 @@ NODISCARD int mh_pub_rendre(const mh_pub_requete *q, const mh_pub_reglages *r, c
  * dans la base. 0, ou -1 si la mémoire manque. */
 NODISCARD int mh_pub_rendre_eteinte(mh_pub_page page, mh_pub_langue l, const mh_pub_reglages *r, const char *nom,
 				    mh_buf *out);
+/* La même, sans le lien « Espace des opérateurs » si `sans_operateurs` (visite venue par le frontal public). */
+NODISCARD int mh_pub_rendre_eteinte_pour(mh_pub_page page, mh_pub_langue l, const mh_pub_reglages *r, const char *nom,
+				       bool sans_operateurs, mh_buf *out);
 /* Page « fonction éteinte » de /rover (réponse 404 quand la page est éteinte) : gabarit des pages
  * publiques, menu des pages allumées selon `r`, nom du hub (nul : « RTKC Hub »). 0, ou -1 si la
  * mémoire manque. */
@@ -308,6 +312,10 @@ typedef struct {
 } mh_pub_calcul;
 void mh_pub_preparer(mh_pub *p, const char *chemin, size_t nc, const char *requete, size_t nr, const char *langues,
 		     size_t nl, const unsigned char *ip, size_t nip, int64_t ms, mh_pub_reponse *out, mh_pub_calcul *k);
+/* La même, pour une visite dont le pied ne porte pas le lien « Espace des opérateurs » (`sans_operateurs`). */
+void mh_pub_preparer_pour(mh_pub *p, const char *chemin, size_t nc, const char *requete, size_t nr, const char *langues,
+			  size_t nl, const unsigned char *ip, size_t nip, int64_t ms, bool sans_operateurs, mh_pub_reponse *out,
+			  mh_pub_calcul *k);
 NODISCARD int mh_pub_calculer(const mh_pub_calcul *k, mh_pub_source *source, void *ctx, mh_buf *page);
 void mh_pub_garder(mh_pub *p, const mh_pub_calcul *k, const char *corps, size_t n);
 

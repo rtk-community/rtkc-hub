@@ -281,11 +281,11 @@ static void reglages_a_jour(mh_app *app, int64_t ms)
 
 /* 404 avec la page « fonction éteinte » de `page` (réglages et nom copiés sous le verrou). */
 static void eteinte(mh_ctx *c, mh_pub_page page, mh_pub_langue l, const mh_pub_reglages *r, const char *nom,
-		    const char *csp)
+		    const char *csp, bool sans_operateurs)
 {
 	mh_buf b;
 	mh_buf_init(&b, MH_PUB_PAGE_MAX);
-	if (mh_pub_rendre_eteinte(page, l, r, nom, &b) != 0 || b.data == nullptr) {
+	if (mh_pub_rendre_eteinte_pour(page, l, r, nom, sans_operateurs, &b) != 0 || b.data == nullptr) {
 		mh_buf_free(&b);
 		c->resp.status = 404;
 		return;
@@ -298,6 +298,36 @@ static void eteinte(mh_ctx *c, mh_pub_page page, mh_pub_langue l, const mh_pub_r
 	mh_resp_header(&c->resp, "content-security-policy", csp);
 }
 
+/* La visite vient-elle par le frontal public, qui ne sert jamais l'administration ? Sa connexion vient de
+ * l'adresse surveillée (HUB_FRONTAL_CHECK), qui est un mandataire de confiance et annonce le visiteur.
+ * Réglage absent ou donné par un nom : non, le lien reste. */
+static bool du_frontal(const mh_ctx *c)
+{
+	const char *v = getenv("HUB_FRONTAL_CHECK");
+	const char *deux = v != nullptr ? strrchr(v, ':') : nullptr;
+	if (deux == nullptr || mh_header_str(c, "x-forwarded-for") == nullptr)
+		return false;
+	const char *a = v;
+	size_t n = (size_t)(deux - v);
+	while (n > 0 && *a == ' ') {
+		a++;
+		n--;
+	}
+	if (n >= 2 && a[0] == '[' && a[n - 1] == ']') {
+		a++;
+		n -= 2;
+	}
+	unsigned char frontal[16], pair[16];
+	size_t nf = 0, np = c->peer_len;
+	if (!mh_ip_parse(a, n, frontal, &nf) || np > sizeof pair)
+		return false;
+	mh_ip_canonical(frontal, &nf);
+	memcpy(pair, c->peer_bin, np);
+	mh_ip_canonical(pair, &np);
+	return np == nf && memcmp(pair, frontal, np) == 0 &&
+	       mh_netlist_contains(&c->app->cfg.trusted_proxies, pair, np);
+}
+
 /* Sert une page publique : la page allumée, sinon 404 avec la page « fonction éteinte » (jamais
  * l'ancienne page). */
 static void servir(mh_ctx *c)
@@ -306,6 +336,7 @@ static void servir(mh_ctx *c)
 	unsigned char ip[16];
 	size_t nip = 0;
 	mh_client_ip(c->peer_bin, c->peer_len, c->req, &c->app->cfg.trusted_proxies, ip, &nip);
+	bool sans_operateurs = du_frontal(c);
 	int64_t ms = mono_ms();
 	const char *qs = c->req->query.p;
 	size_t nq = qs ? c->req->query.n : 0;
@@ -329,8 +360,8 @@ static void servir(mh_ctx *c)
 		if (mh_pub_route(c->req->path.p, c->req->path.n, qs, nq, al ? al->p : nullptr, al ? al->n : 0, &q))
 			r = (mh_pub_reponse){.statut = 404, .eteinte = true, .page = q.page, .langue = q.langue};
 	} else {
-		mh_pub_preparer(g_pub, c->req->path.p, c->req->path.n, qs, nq, al ? al->p : nullptr, al ? al->n : 0, ip, nip, ms,
-				&r, &k);
+		mh_pub_preparer_pour(g_pub, c->req->path.p, c->req->path.n, qs, nq, al ? al->p : nullptr, al ? al->n : 0, ip, nip,
+				     ms, sans_operateurs, &r, &k);
 	}
 	/* calculées une fois, jamais libérées avant l'arrêt ; /rover a ses scripts, la page « fonction
 	 * éteinte » n'en a aucun */
@@ -368,7 +399,7 @@ static void servir(mh_ctx *c)
 		 * inconnue : 404 sans corps */
 		if (r.eteinte && !(r.page == MH_PUB_COUVERTURE && c->req->path.n > 11 &&
 				   memcmp(c->req->path.p + c->req->path.n - 8, ".geojson", 8) == 0))
-			eteinte(c, r.page, r.langue, &reg, nom, g_csp);
+			eteinte(c, r.page, r.langue, &reg, nom, g_csp, sans_operateurs);
 		else
 			c->resp.status = 404;
 		free(nom);

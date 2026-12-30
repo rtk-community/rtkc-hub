@@ -614,7 +614,7 @@ static mh_pubv_cadre cadre(const mh_pub_requete *q, const mh_pub_reglages *r, co
 	}
 	return (mh_pubv_cadre){.page = VIGIE[q->page], .langue = q->langue, .nom = d->nom_reseau, .allumees = allumees,
 			       .titre = titre[0] != 0 ? titre : nullptr, .suite = suite[0] != 0 ? suite : nullptr,
-			       .releve_unix = d->maintenant_unix};
+			       .releve_unix = d->maintenant_unix, .sans_operateurs = q->sans_operateurs};
 }
 
 #define JOUR_S INT64_C(86400)
@@ -1450,15 +1450,23 @@ int mh_pub_rendre(const mh_pub_requete *q, const mh_pub_reglages *r, const mh_pu
  * publiques : les déclarations de la classe offcard de hub.css, qui n'est pas dans publiques.css,
  * sont dans l'attribut style. Le bouton mène à une page allumée ;
  * aucune page allumée : pas de bouton. */
+static int rover_eteinte(mh_pub_langue langue, const mh_pub_reglages *r, const char *nom, bool sans_operateurs, mh_buf *out);
+
 int mh_pub_rendre_eteinte(mh_pub_page page, mh_pub_langue langue, const mh_pub_reglages *r, const char *nom, mh_buf *out)
+{
+	return mh_pub_rendre_eteinte_pour(page, langue, r, nom, false, out);
+}
+
+int mh_pub_rendre_eteinte_pour(mh_pub_page page, mh_pub_langue langue, const mh_pub_reglages *r, const char *nom,
+			       bool sans_operateurs, mh_buf *out)
 {
 	if ((unsigned)page >= MH_PUB_NPAGES)
 		return -1;
 	if (page == MH_PUB_ROVER)
-		return mh_pub_rendre_rover_eteinte(langue, r, nom, out); /* page éteinte propre à /rover */
+		return rover_eteinte(langue, r, nom, sans_operateurs, out); /* page éteinte propre à /rover */
 	mh_pub_langue l = langue == MH_PUB_EN ? MH_PUB_EN : MH_PUB_FR;
 	unsigned allumees = allumees_vigie(r) & ~(1u << VIGIE[page]);
-	mh_pubv_cadre c = {.page = VIGIE[page], .langue = l, .nom = nom, .allumees = allumees,
+	mh_pubv_cadre c = {.page = VIGIE[page], .langue = l, .nom = nom, .allumees = allumees, .sans_operateurs = sans_operateurs,
 			   .titre = LG(l, "Page éteinte", "Page off")};
 	mh_pubv_tete(out, &c);
 	mh_pubv_entete(out, mh_pubv_nom_menu(VIGIE[page], l),
@@ -1500,7 +1508,13 @@ int mh_pub_rendre_eteinte(mh_pub_page page, mh_pub_langue langue, const mh_pub_r
 /* Page « fonction éteinte » de /rover (dessin de l'application des rovers). */
 int mh_pub_rendre_rover_eteinte(mh_pub_langue langue, const mh_pub_reglages *r, const char *nom, mh_buf *out)
 {
-	mh_pub_requete q = {.page = MH_PUB_ROVER, .langue = langue == MH_PUB_EN ? MH_PUB_EN : MH_PUB_FR};
+	return rover_eteinte(langue, r, nom, false, out);
+}
+
+static int rover_eteinte(mh_pub_langue langue, const mh_pub_reglages *r, const char *nom, bool sans_operateurs, mh_buf *out)
+{
+	mh_pub_requete q = {.page = MH_PUB_ROVER, .langue = langue == MH_PUB_EN ? MH_PUB_EN : MH_PUB_FR,
+			    .sans_operateurs = sans_operateurs};
 	mh_pub_donnees d = {.nom_reseau = nom};
 	char suite[32], titre[48];
 	mh_pubv_cadre c = cadre(&q, r, &d, suite, sizeof suite, titre, sizeof titre);
@@ -1645,17 +1659,25 @@ static bool permis(mh_pub *p, const unsigned char *ip, size_t nip, int64_t ms, u
 static bool meme_demande(const mh_pub_requete *a, const mh_pub_requete *b)
 {
 	return a->page == b->page && a->format == b->format && a->langue == b->langue && a->annee == b->annee &&
-	       a->chapitre == b->chapitre;
+	       a->chapitre == b->chapitre && a->sans_operateurs == b->sans_operateurs;
 }
 
 void mh_pub_preparer(mh_pub *p, const char *chemin, size_t nc, const char *requete, size_t nr, const char *langues,
 		     size_t nl, const unsigned char *ip, size_t nip, int64_t ms, mh_pub_reponse *out, mh_pub_calcul *k)
+{
+	mh_pub_preparer_pour(p, chemin, nc, requete, nr, langues, nl, ip, nip, ms, false, out, k);
+}
+
+void mh_pub_preparer_pour(mh_pub *p, const char *chemin, size_t nc, const char *requete, size_t nr, const char *langues,
+			  size_t nl, const unsigned char *ip, size_t nip, int64_t ms, bool sans_operateurs, mh_pub_reponse *out,
+			  mh_pub_calcul *k)
 {
 	*out = (mh_pub_reponse){.statut = 404};
 	*k = (mh_pub_calcul){0};
 	mh_pub_requete q;
 	if (p == nullptr || !mh_pub_route(chemin, nc, requete, nr, langues, nl, &q))
 		return;
+	q.sans_operateurs = sans_operateurs;
 	out->langue = q.langue;
 	out->page = q.page;
 	if (reglage(&p->r, (mh_pub_reglage)q.page) == 0) {
