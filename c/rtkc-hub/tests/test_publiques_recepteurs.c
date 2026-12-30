@@ -202,6 +202,15 @@ static void t_plafond_historique(void)
 	CHECK(w != nullptr && json_array_size(json_object_get(w, "history")) == 1);
 	json_decref(w);
 	json_decref(avant);
+	/* une ligne gardée mal formée est laissée de côté, les autres restent */
+	avant = json_loads("{\"receivers\": [], \"history\": [null, {\"at\": 1}, {\"at\": \"x\", \"text_fr\": \"a\", \"text_en\": \"b\"},"
+			   " {\"at\": 1, \"text_fr\": \"a\", \"text_en\": \"b\"}]}",
+			   0, nullptr);
+	w = appliquer(avant, "{\"receivers\": []}", 9, nullptr, raison);
+	CHECK(w != nullptr && json_array_size(json_object_get(w, "history")) == 1);
+	CHECK(json_integer_value(json_object_get(json_array_get(json_object_get(w, "history"), 0), "at")) == 1);
+	json_decref(w);
+	json_decref(avant);
 	CHECK(mh_pubr_compat("compatible") == 0 && mh_pubr_compat("partial") == 1 && mh_pubr_compat("none") == 2);
 	CHECK(mh_pubr_compat("Compatible") == -1 && mh_pubr_compat(nullptr) == -1);
 }
