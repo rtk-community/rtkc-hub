@@ -1706,6 +1706,10 @@ int mh_ppp_post(int argc, char **argv, char *err, size_t el)
 	double mean[3];
 	bool has_mean = mh_ppp_mean_value(&st.fixed_mean, mean);
 	json_t *sum = json_object();
+	if (!sum) {
+		mh_cli_ioerr(ENOMEM, err, el);
+		goto out;
+	}
 	json_object_set_new(sum, "epochs", json_integer((json_int_t)st.n_epochs));
 	json_object_set_new(sum, "solutions", json_integer((json_int_t)st.n_rows));
 	json_object_set_new(sum, "fixed", json_integer((json_int_t)st.n_fixed));
