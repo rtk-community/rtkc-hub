@@ -45,6 +45,13 @@
       vueTel: function (q, ip, n) { return "vue " + q + " · " + ip + " · " + n + (n > 1 ? " tentatives" : " tentative"); },
       bases: "Bases Decipede", base: "Base", ident: "Identifiant", etat: "État", servie: "Dernière configuration servie", dissocier: "Dissocier",
       servieTxt: function (q, g, m) { return q + " · référence n° " + g + (m ? " · mode " + m : ""); }, jamais: "jamais servie",
+      position: "Position", provisoire: "position provisoire", controlee: "position contrôlée",
+      raisons: {
+        no_reference: "La base est en relevé : le hub n’a pas encore de position.",
+        not_checked: "La base est en relevé : sa position vient d’un relevé automatique, juste à quelques mètres. Adoptez une moyenne PPP ou un levé, ou saisissez une position connue.",
+        antenna_height: "La base est en relevé : sa position est celle du repère au sol, et la hauteur d’antenne manque ou n’est pas sûre. Donnez la hauteur."
+      },
+      attente: "Pas encore reçu par la station : elle l’applique à sa prochaine demande de configuration.",
       etats: { validation: "en validation", active: "active", degraded: "dégradée", quarantine: "quarantaine", archived: "archivée" },
       aujourdhui: "aujourd’hui", hier: "hier",
       videVues: "Aucune station en attente. Une station Decipede qui se présente avec le bon jeton de réseau apparaît ici ; associez-la à une base.",
@@ -80,6 +87,13 @@
       vueTel: function (q, ip, n) { return "seen " + q + " · " + ip + " · " + n + (n === 1 ? " attempt" : " attempts"); },
       bases: "Decipede bases", base: "Base", ident: "Identifier", etat: "Status", servie: "Last configuration served", dissocier: "Dissociate",
       servieTxt: function (q, g, m) { return q + " · reference no. " + g + (m ? " · mode " + m : ""); }, jamais: "never served",
+      position: "Position", provisoire: "provisional position", controlee: "checked position",
+      raisons: {
+        no_reference: "The base is surveying: the hub has no position yet.",
+        not_checked: "The base is surveying: its position comes from an automatic survey, good to a few metres. Adopt a PPP mean or a survey, or enter a known position.",
+        antenna_height: "The base is surveying: its position is the ground marker, and the antenna height is missing or uncertain. Enter the height."
+      },
+      attente: "Not received by the station yet: it applies this the next time it asks for its configuration.",
       etats: { validation: "under validation", active: "active", degraded: "degraded", quarantine: "quarantine", archived: "archived" },
       aujourdhui: "today", hier: "yesterday",
       videVues: "No station waiting. A Decipede station that shows up with the right network token appears here; associate it with a base.",
@@ -176,21 +190,30 @@
     var s = b.decipede_served;
     return s ? x.servieTxt(jourHeure(s.served_at, lg), S.nb(s.reference_generation, lg), s.base_mode || "") : x.jamais;
   }
+  // Ce que le hub donne à la base (decipede_position) : position contrôlée, ou relevé et sa raison.
+  function position(b, x) {
+    var p = b.decipede_position, s = b.decipede_served;
+    if (!p) { return ""; }
+    var fixe = p.mode === "fixed", dit = fixe ? "" : x.raisons[p.reason] || "";
+    if (s && s.base_mode && s.base_mode !== p.mode) { dit += (dit ? " " : "") + x.attente; }
+    return S.etat(fixe ? "ok" : "warn", x[fixe ? "controlee" : "provisoire"]) +
+      (dit ? '<span style="display:block;max-width:44ch;margin-top:4px;font-size:12.5px;line-height:1.45;color:var(--mut);white-space:normal">' + esc(dit) + "</span>" : "");
+  }
   function panneauBases(d, lg, x, dc) {
     if (dc === null) { return S.vide(lg, "c12", "lien", x.bases, "inconnu", esc(x.illisible(x.bases) + (d.bases && d.bases.erreur ? " (" + d.bases.erreur + ")" : ""))); }
     if (!dc.length) { return S.vide(lg, "c12", "lien", x.bases, "vide", x.videBases).replace(/<\/section>$/, S.annonce("bases") + "</section>"); }
-    var op = operateur(d), corps;
+    var op = operateur(d), corps, pos = dc.some(function (b) { return b.decipede_position; });
     if (!MQ.matches) {
-      corps = '<div class="tbl"><table style="min-width:760px"><thead><tr><th>' + x.base + "</th><th>" + x.ident + "</th><th>" + x.etat + "</th><th>" + x.servie + "</th>" + (op ? "<th></th>" : "") +
+      corps = '<div class="tbl"><table style="min-width:760px"><thead><tr><th>' + x.base + "</th><th>" + x.ident + "</th><th>" + x.etat + "</th><th>" + x.servie + "</th>" + (pos ? "<th>" + x.position + "</th>" : "") + (op ? "<th></th>" : "") +
         "</tr></thead><tbody>" + dc.map(function (b) {
-        return '<tr><td class="m">' + esc(b.mountpoint) + '</td><td class="m">' + esc(b.decipede_id) + "</td><td>" + etatBase(b, x) + "</td><td>" + esc(servie(b, lg, x)) + "</td>" +
+        return '<tr><td class="m">' + esc(b.mountpoint) + '</td><td class="m">' + esc(b.decipede_id) + "</td><td>" + etatBase(b, x) + "</td><td>" + esc(servie(b, lg, x)) + "</td>" + (pos ? "<td>" + position(b, x) + "</td>" : "") +
           (op ? "<td>" + S.bouton(x.dissocier, { act: "dissocier", donnee: b }) + "</td>" : "") + "</tr>";
       }).join("") + "</tbody></table></div>";
     } else {
       corps = dc.map(function (b) {
         return '<div style="display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid var(--line)"><span style="display:flex;justify-content:space-between;gap:10px;align-items:center">' +
           '<span style="font-weight:600;min-width:0"><span style="font-family:' + MONO + '">' + esc(b.mountpoint) + "</span></span>" + etatBase(b, x) +
-          '</span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' + esc(b.decipede_id + " · " + servie(b, lg, x)) + "</span></div>";
+          '</span><span style="font-size:12.5px;color:var(--mut);line-height:1.45">' + esc(b.decipede_id + " · " + servie(b, lg, x)) + "</span>" + (pos ? "<div>" + position(b, x) + "</div>" : "") + "</div>";
       }).join("");
     }
     return '<section class="p c12">' + tete(icone("antenne"), x.bases, S.nb(dc.length, lg)) + corps + S.annonce("bases") + "</section>";

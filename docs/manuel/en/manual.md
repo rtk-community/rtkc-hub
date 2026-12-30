@@ -299,6 +299,13 @@ declared, manual, adopted from PPP, from the network or from an absolute survey.
 PPP solutions, always computed in IGS20 (≈ ITRF2020), are transformed into this frame before any
 comparison (the two differ by about one metre in 2026).
 
+**Decipede base.** The hub gives it a fixed position only if that position has been checked: entered by hand, PPP
+mean or survey adopted, alignment on the network. The first position received comes from a 5-minute survey, good to a
+few metres: **Bases › Decipede** calls it a “provisional position”, with the reason, and the base keeps
+surveying. A position at the ground marker also needs the antenna height. The base takes the change the next time it
+asks for its configuration (within 6 hours by default); rovers using it then jump by the difference between the two
+positions.
+
 ### Real antenna
 
 The Centipède network most often broadcasts `ADVNULLANTENNA` (no antenna correction). For the

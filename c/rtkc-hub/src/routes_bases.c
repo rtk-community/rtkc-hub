@@ -10,6 +10,7 @@
 #include "ai_contexte.h"
 #include "banc.h"
 #include "comptes.h"
+#include "decipede_position.h"
 #include "json.h"
 #include "query.h"
 #include "routes_bases.h"
@@ -227,7 +228,7 @@ void mh_h_bases_list(mh_ctx *c)
 			    choix ? noms.data : nullptr};
 	/* Score d'une base muette : null, avec son état (score_base.h, propre au hub C). */
 	json_t *lv = mh_json_cell(c, mh_q(db, SQL_BASES_LIST, 9, v, nullptr));
-	if (lv && mh_near_joindre_ou_liberer(c, db, lv, nullptr) == 0)
+	if (lv && mh_near_joindre_ou_liberer(c, db, lv, nullptr) == 0 && mh_dp_joindre_ou_liberer(c, db, lv) == 0)
 		mh_score_repondre(c, db, lv, MH_SCORE_ITEMS, nullptr);
 done:
 	mh_qfields_free(q, NQ_BASES);
@@ -280,7 +281,8 @@ void mh_h_bases_get_one(mh_ctx *c)
 	if (u.role == MH_ROLE_OWNER && mh_bases_check_owner(c, db, &u, mp, mpl) != 0)
 		goto done;
 	json_t *v;
-	if (mh_bases_load(c, db, mp, mpl, &v) == 0 && mh_near_joindre_ou_liberer(c, db, v, mp) == 0)
+	if (mh_bases_load(c, db, mp, mpl, &v) == 0 && mh_near_joindre_ou_liberer(c, db, v, mp) == 0 &&
+	    mh_dp_joindre_ou_liberer(c, db, v) == 0)
 		mh_score_repondre(c, db, v, MH_SCORE_OBJET, mp);
 done:
 	mh_user_free(&u);

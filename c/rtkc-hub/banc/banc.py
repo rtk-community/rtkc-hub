@@ -2397,6 +2397,18 @@ def ecart_c_contrat(e, req, a):
             del r['texte']
             return r, []
         return a, ['relais : requête hors contrat']
+    if contrat == 'decipede_releve':
+        # Position sans origine contrôlée : le Rust la donne comme fixe ; le C laisse la base en relevé. Les
+        # champs déclarés, exacts et voisins dans le texte (clés triées), remplacent ceux du Rust ; le reste
+        # de la configuration est comparé.
+        avant, apres, texte = e['champs_rust'], e['champs_c'], a.get('texte')
+        de, vers = (_json_court(dict(sorted(v.items())))[1:-1] for v in (avant, apres))
+        if (req.get('methode', 'GET') != 'GET' or not isinstance(corps, dict) or not isinstance(texte, str)
+                or texte.count(de) != 1 or any(ecarts(corps.get(k), v) for k, v in avant.items())
+                or any(k in corps for k in apres if k not in avant)):
+            return a, ['decipede_releve : position fixe déclarée du Rust attendue']
+        reste = {k: v for k, v in corps.items() if k not in avant}
+        return dict(a, corps={**reste, **apres}, texte=texte.replace(de, vers)), []
     if contrat == 'ia_reponse_vide':
         # Le Rust rend une réponse vide « répondue » ; le C, un échec qui dit sa raison. Modèle, jetons et
         # coût, facturés, restent ceux du Rust.
