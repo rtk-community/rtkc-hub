@@ -24,6 +24,8 @@
       admin: "Ce réglage est réservé à l’administrateur.",
       en: function (on) { return on ? "Rapports activés." : "Rapports coupés. Les anciens restent lisibles."; },
       refus: function (m) { return "Refusé par le hub : " + m; },
+      critere: "Critère à examiner", tousCriteres: "Tous les rapports", aideCritere: "Choisissez un critère pour voir les bases en échec ou sans conclusion sur ce point.",
+      aucun: "Aucune base ne correspond à ces filtres.",
       jour: "Jour", jourUtc: "Jour UTC", csv: "Télécharger le CSV du jour", filtre: "Filtrer par verdict", tous: "Toutes", base: "Base", verdict: "Verdict", raisons: "Ce qui ne va pas", ouvrir: "Détail",
       v: { passed: "réussi", failed: "échoué", unknown: "ne peut pas juger", not_checked: "non contrôlé" },
       c: { stream: "Flux reçu", latency: "Latence", crc: "Trames rejetées", score: "Score santé", announced_position: "Position annoncée", signal: "Qualité des signaux", computed_position: "Position calculée (PPP)" },
@@ -62,6 +64,8 @@
       admin: "This setting is reserved for the administrator.",
       en: function (on) { return on ? "Reports turned on." : "Reports turned off. Earlier ones stay readable."; },
       refus: function (m) { return "Refused by the hub: " + m; },
+      critere: "Criterion to check", tousCriteres: "All reports", aideCritere: "Select a criterion to show failed and inconclusive results for that criterion.",
+      aucun: "No bases match these filters.",
       jour: "Day", jourUtc: "UTC day", csv: "Download the day’s CSV", filtre: "Filter by verdict", tous: "All", base: "Base", verdict: "Verdict", raisons: "What is wrong", ouvrir: "Details",
       v: { passed: "passed", failed: "failed", unknown: "cannot judge", not_checked: "not checked" },
       c: { stream: "Stream received", latency: "Latency", crc: "Rejected frames", score: "Health score", announced_position: "Announced position", signal: "Signal quality", computed_position: "Computed position (PPP)" },
@@ -92,7 +96,7 @@
     }
   };
   var UNITE = { latency: ["ms", 0, 1], crc: ["%", 2, 100], score: ["", 0, 1], announced_position: ["m", 3, 1], computed_position: ["m", 3, 1] };
-  var st = { jour: null, filtre: "", base: null, detail: null, msg: null, occupe: false, limite: PAS }, suivi = false, CTX = {};
+  var st = { jour: null, filtre: "", critere: "", base: null, detail: null, msg: null, occupe: false, limite: PAS }, suivi = false, CTX = {};
 
   function lireSur(api, chemin) { return api(chemin).then(function (r) { return r; }, function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; }); }
   // 30 jours, ou plus si le jour choisi est plus ancien (182 au plus, le plafond de conservation).
@@ -138,18 +142,30 @@
     if (!x.day || !j) {
       return VB.card("list", t.jour, "", VB.vide(x.enabled ? "vide" : "eteint", x.enabled ? t.attenteT : t.eteintT, x.enabled ? t.attenteX : t.eteintX), "c12", ' id="jour"');
     }
-    var filtres = [["", t.tous, x.items.length], ["failed", t.v.failed, j.failed], ["unknown", t.v.unknown, j.unknown], ["passed", t.v.passed, j.passed]];
+    // Le critère restreint la liste, les boutons gardent le verdict global du rapport.
+    var comptes = { failed: 0, unknown: 0, passed: 0 };
+    var rapports = st.critere ? x.items.filter(function (i) {
+      var resultat = i.results && i.results[st.critere];
+      if (resultat !== "failed" && resultat !== "unknown") { return false; }
+      comptes[i.verdict]++;
+      return true;
+    }) : x.items;
+    var total = st.critere ? comptes : j;
+    var filtres = [["", t.tous, rapports.length], ["failed", t.v.failed, total.failed], ["unknown", t.v.unknown, total.unknown], ["passed", t.v.passed, total.passed]];
     var h = '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px">' + '<div style="flex:0 1 300px;min-width:0">' +
       VB.champ("bq-jour", t.jourUtc, { options: x.days.map(function (y) { return [y.day, e(jourTexte(y.day, lg))]; }), valeur: x.day }) + "</div>" +
       '<a data-csv download href="' + R + ".csv?day=" + encodeURIComponent(x.day) + '" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--ink2);text-decoration:underline">' + VB.ico("down", 16) + t.csv + "</a></div>" +
+      '<div style="max-width:100%;width:320px;margin-bottom:14px">' +
+      VB.champ("bq-critere", t.critere, { options: [["", t.tousCriteres]].concat(CRIT.map(function (c) { return [c, t.c[c]]; })),
+        valeur: st.critere, aide: t.aideCritere }) + "</div>" +
       '<div role="group" aria-label="' + t.filtre + '" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">' + filtres.map(function (f) {
         var on = st.filtre === f[0];
         return '<button type="button" data-filtre="' + f[0] + '" aria-pressed="' + on + '" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;cursor:pointer;font:500 13.5px Verdana,Geneva,\'DejaVu Sans\',sans-serif;border:1px solid ' +
           (on ? "var(--ink);background:var(--ink);color:var(--bg)" : "var(--line);background:transparent;color:var(--ink2)") + '">' + f[1] + " <span>" + VB.nb(f[2], 0, lg) + "</span></button>";
       }).join("") + "</div>";
-    var vus = x.items.filter(function (i) { return !st.filtre || i.verdict === st.filtre; }), pris = vus.slice(0, st.limite);
+    var vus = rapports.filter(function (i) { return !st.filtre || i.verdict === st.filtre; }), pris = vus.slice(0, st.limite);
     var bouton = function (i) { return '<button type="button" data-base="' + e(i.mountpoint) + '" aria-label="' + e(t.detailT(i.mountpoint)) + '" style="min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;font:600 13.5px Verdana,Geneva,\'DejaVu Sans\',sans-serif">' + t.ouvrir + "</button>"; };
-    if (!pris.length) { h += VB.vide("vide", t.videT, t.videX); }
+    if (!pris.length) { h += VB.vide("vide", t.videT, st.critere ? t.aucun : t.videX); }
     else if (VB.tel()) { h += pris.map(function (i) { return '<div data-ligne="' + e(i.mountpoint) + '">' + VB.ligneTel(e(i.mountpoint), VB.pill(GENRE[i.verdict], t.v[i.verdict]), raisons(i, t)) + bouton(i) + "</div>"; }).join(""); }
     else {
       h += VB.tableau([t.base, t.verdict, t.raisons, ""], pris.map(function (i) {
@@ -237,6 +253,8 @@
         outils.rendre();
       });
     });
+    var critere = main.querySelector("#bq-critere");
+    if (critere) { critere.onchange = function () { st.critere = critere.value; st.limite = PAS; outils.rendre(); }; }
     chaque("[data-filtre]", function (b) { st.filtre = b.getAttribute("data-filtre"); st.limite = PAS; outils.rendre(); });
     chaque("[data-plus]", function () { st.limite += PAS; outils.rendre(); });
     chaque("[data-base]", function (b) { lireDetail(b.getAttribute("data-base"), d.l.day); });

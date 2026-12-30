@@ -158,6 +158,11 @@ vigie-commandes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-appairages-onglets.cjs vigie $(B)/gen/vigie
 check: vigie-commandes-check
 
+.PHONY: vigie-rapport-critere-check
+vigie-rapport-critere-check:
+	node ../../scripts/test-vigie-rapport-critere.cjs
+check: vigie-rapport-critere-check
+
 .PHONY: vigie-complement-check
 vigie-complement-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-complement.cjs vigie $(B)/gen/vigie
