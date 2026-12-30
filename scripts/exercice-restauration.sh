@@ -311,6 +311,7 @@ ok "avant le sinistre : l'API des Stations répond (identifiant du hub relevé)"
 
 titre "3. Sauvegarde (deploy/backup.sh, sans modification)"
 dc stop backoffice qc >/dev/null 2>&1
+DONNEES=$(date +%s)
 empreinte hub > "$R/empreinte-reference.tsv"
 ok "empreinte de référence relevée, services d'écriture arrêtés ($(wc -l < "$R/empreinte-reference.tsv") tables)"
 HEURE=$(dc exec -T backup date -d '+60 seconds' +%H:%M)
@@ -326,6 +327,14 @@ docker rm -f -v "$P-sauvegarde" >/dev/null
 grep -q 'sauvegarde OK' "$R/backup.log" || { cat "$R/backup.log" >&2; echo "la sauvegarde a échoué" >&2; exit 2; }
 duree "sauvegarde (pg_dump compressé, base de $TAILLE_BASE)" "$(awk -v a="$DEBUT" -v b="$FIN" 'BEGIN { printf "%.1f", b - a }')"
 SAUV=$(cd "$A" && ls backups/hub-2*.sql.gz | tail -n 1)
+VERSION_EXO=$(git -C "$ROOT" show HEAD:c/rtkc-hub/VERSION)
+BILAN="$R/reprise-${SAUV##*/}.json"
+rapport() {
+  local machine=$1; shift
+  python3 "$ROOT/scripts/rapport-restauration.py" "$BILAN" "$machine/$SAUV" "$VERSION_EXO" "$DONNEES" "$EXERCICE" "$@"
+}
+EXERCICE=$(date +%s)
+SHA_COPIE=$(rapport "$A")
 TAILLE_SAUV=$(du -h "$A/$SAUV" | cut -f1)
 ok "sauvegarde : $SAUV ($TAILLE_SAUV)"
 dc start backoffice qc >/dev/null 2>&1
@@ -359,10 +368,13 @@ ok "machine A détruite : conteneurs, volumes, dossier d'installation"
 # =================================================================================================
 titre "6. Machine neuve (machine B), en suivant docs/exploitation.md § Sauvegardes et deploy/restore.sh"
 T0=$(maintenant)
+EXERCICE=${T0%.*}
 t=$(maintenant)
 poser_depot "$B"; M="$B"
 manque "obtenir le dépôt sur la machine neuve (git clone, à la même version que la sauvegarde)"
 cp -a "$HORS/.env" "$B/.env"; mkdir -p "$B/data"; cp -a "$HORS/backups" "$B/backups"; cp -a "$HORS/data/tls" "$B/data/tls"
+gzip -t "$B/$SAUV"
+rapport "$B" --attendu "$SHA_COPIE" >/dev/null
 garde_locale
 preparer_dossiers
 [ ! -f "$HORS/data/updates/signing.key" ] || cp -a "$HORS/data/updates/signing.key" "$B/data/updates/signing.key"
@@ -390,6 +402,7 @@ tail -n 2 "$R/restore-$(basename "$SAUV").log" | sed 's/^/  restore.sh : /'
 t=$(maintenant)
 attendre_sante 120 || { echo "le hub restauré ne répond pas" >&2; exit 2; }
 duree "B : retour de /health après restore.sh" "$(depuis "$t")"
+SANTE=$(depuis "$T0")
 empreinte hub > "$R/empreinte-restauree.tsv"
 t=$(maintenant)
 for _ in $(seq 1 120); do admin && break; sleep 0.5; done
@@ -404,7 +417,13 @@ for _ in $(seq 1 40); do
 done
 duree "B : premier rover servi (Station revenue seule)" "$(depuis "$t")"
 TOTAL=$(depuis "$T0")
-duree "TOTAL machine neuve → premier rover servi (images déjà construites)" "$TOTAL"
+RECEPTION=()
+if [ "$o" -gt 0 ]; then
+  RECEPTION=(--mobile "$TOTAL")
+  duree "TOTAL machine neuve → premier rover servi (images déjà construites)" "$TOTAL"
+else
+  note "aucune correction constatée lors de la première série de mesures"
+fi
 
 titre "7. Vérifications"
 # C1 : la sauvegarde rechargée à part est-elle fidèle à la référence ?
@@ -423,6 +442,10 @@ if [ -z "$inattendues" ]; then
   critere C2 oui "base restaurée ; tables qui diffèrent de la référence (hub_instance changée exprès, les autres réécrites par le hub relancé) : $(echo "$d" | tr '\n' ';')"
 else
   critere C2 non "tables différentes non prévues : $(echo "$inattendues" | tr '\n' ';') (toutes : $(echo "$d" | tr '\n' ';'))"
+fi
+# Une réponse /health ne suffit pas. Les deux comparaisons de tables doivent réussir.
+if [ "${#ECHECS[@]}" -eq 0 ]; then
+  rapport "$B" --attendu "$SHA_COPIE" --sante "$SANTE" "${RECEPTION[@]}" >/dev/null
 fi
 # C3 : comptes.
 bons=0; essayes=0
