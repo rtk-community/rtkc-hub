@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
- * SQL_WATCH_RUN_ONCE avec les deux agrégats historiques de la migration 0220.
+ * SQL_WATCH_RUN_ONCE avec les deux agrégats historiques de la migration 0203.
  * Outils de comparaison dans tools/essai_surveillance_heures.py. */
 #ifndef MH_SQL_SURVEILLANCE_H
 #define MH_SQL_SURVEILLANCE_H
