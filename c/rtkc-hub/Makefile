@@ -140,7 +140,7 @@ GNSS_HDR  = $(wildcard $(CPORT_DIR)/include/*/*.h $(CPORT_DIR)/engine/src/*.h)
 GNSS_LIB  = $(B)/libgnss.a
 GNSS_LIB_SAN = $(B)/libgnss-san.a
 GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
-HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c \
+HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c src/repere_reference.c \
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/routes_near.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
            src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
            src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
@@ -428,6 +428,10 @@ essai-point-reference: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-transfo
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_point_reference.py --c $(B)/mh-backoffice-san \
 		--poller $(B)/mh-poller-san --transform $(B)/mh-transform-san --faux-caster $(B)/faux-caster \
 		--gnss $(B)/mh-gnss
+# Repère, date et vitesse de la position de référence : mise à niveau, chaque écriture, sauvegarde restaurée.
+.PHONY: essai-repere-reference
+essai-repere-reference: $(B)/mh-backoffice-san $(B)/mh-hubctl-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_repere_reference.py --c $(B)/mh-backoffice-san --hubctl $(B)/mh-hubctl-san
 $(B)/gc_%.o: ../../c_port/src/gc_%.c $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(HARDEN) $(CFLAGS) -c $< -o $@
 $(B)/mh-poller: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(POLLER_SRC) $(POLLER_SEUL_SRC))) $(GNSS_LIB)
@@ -735,6 +739,7 @@ check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san 
 	$(MAKE) essai-journaux-d4
 	$(MAKE) essai-adoption-ppp
 	$(MAKE) essai-point-reference
+	$(MAKE) essai-repere-reference
 	$(MAKE) essai-conservation
 	$(MAKE) essai-conservation-paris
 	$(MAKE) essai-alertes-envois

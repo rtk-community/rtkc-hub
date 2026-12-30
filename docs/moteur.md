@@ -236,7 +236,7 @@ Toute position qui entre dans une comparaison passe par la même chaîne (`gnss-
 
 | Où | Calcul | Rendu |
 | --- | --- | --- |
-| PPP d'une base | IGS20 ≈ ITRF2020 à l'époque de la mesure, ARP si l'antenne réelle est modélisée | repère de la base (`ref_frame`, sinon `REF_FRAME`), puis point de sa référence |
+| PPP d'une base | IGS20 ≈ ITRF2020 à l'époque de la mesure, ARP si l'antenne réelle est modélisée | repère de la base (`ref_frame`, toujours écrit avec la position), puis point de sa référence |
 | Ligne de base A → B | position déclarée de A ramenée en ITRF2020 à l'époque (repère des éphémérides), et à l'ARP si les deux antennes sont modélisées ; mise à jour quand elle glisse de plus de 0,5 mm (≈ 2,5 cm/an entre ETRF2000 et ITRF2020) | repère et point de la position déclarée de B ; A enregistrée telle que déclarée, dans le repère de B |
 | Ajustement réseau | vecteurs entre positions déclarées ramenées au repère du réseau | position déclarée de chaque base, dans son repère, plus le déplacement estimé |
 | Levé absolu | ITRF2020 à l'époque moyenne | ITRF2020 et ETRF2000, à l'ARP, au centre de phase L1 et au repère ; le point choisi à l'adoption devient `ref_point` |

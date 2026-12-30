@@ -1,6 +1,7 @@
 /* Requêtes de api/bases.rs après format! (BASE_COLS et clause « w » remplacées), produites par
  * un script depuis le source Rust : texte identique, caractère pour caractère, à ce que le Rust
- * envoie à PostgreSQL. Ne pas modifier à la main. */
+ * envoie à PostgreSQL. Ne pas modifier à la main.
+ * Propre au hub C : ref_epoch et ref_vx, ref_vy, ref_vz (repere_reference.h). */
 #ifndef MH_SQL_BASES_H
 #define MH_SQL_BASES_H
 
@@ -12,7 +13,7 @@
 	"             AND ($4::bool IS NULL OR b.qc_enabled = $4) AND ($5::text IS NULL OR b.bench = $5)\n" \
 	"             AND ($6::bigint IS NULL OR b.owner_id = $6)),\n" \
 	"                                  'items', COALESCE((SELECT json_agg(t) FROM (SELECT b.mountpoint, b.origin, b.state, b.owner_id, b.identifier, b.country, b.network, b.lat, b.lon,\n" \
-	"    b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point, b.antenna_real, b.arp_height_m, b.remote_host, b.remote_port, b.bench, b.qc_enabled, b.health_score,\n" \
+	"    b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point, b.antenna_real, b.arp_height_m, b.ref_epoch, b.ref_vx, b.ref_vy, b.ref_vz, b.remote_host, b.remote_port, b.bench, b.qc_enabled, b.health_score,\n" \
 	"    b.health_detail, b.last_qc_at, b.receiver, b.last_seen_at, b.created_at, b.updated_at, b.str_line, b.vpn_required,\n" \
 	"    b.vbs_excluded, b.ppp_enabled, b.rtk_enabled, b.rtk_reference, b.ginan_enabled, b.ginan_id, b.decipede_id, b.decipede,\n" \
 	"    (SELECT row_to_json(d) FROM (SELECT served_at, reference_generation, base_mode FROM decipede_served ds\n" \
@@ -29,7 +30,7 @@
 
 #define SQL_BASES_LOAD \
 	"SELECT row_to_json(t) FROM (SELECT b.mountpoint, b.origin, b.state, b.owner_id, b.identifier, b.country, b.network, b.lat, b.lon,\n" \
-	"    b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point, b.antenna_real, b.arp_height_m, b.remote_host, b.remote_port, b.bench, b.qc_enabled, b.health_score,\n" \
+	"    b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point, b.antenna_real, b.arp_height_m, b.ref_epoch, b.ref_vx, b.ref_vy, b.ref_vz, b.remote_host, b.remote_port, b.bench, b.qc_enabled, b.health_score,\n" \
 	"    b.health_detail, b.last_qc_at, b.receiver, b.last_seen_at, b.created_at, b.updated_at, b.str_line, b.vpn_required,\n" \
 	"    b.vbs_excluded, b.ppp_enabled, b.rtk_enabled, b.rtk_reference, b.ginan_enabled, b.ginan_id, b.decipede_id, b.decipede,\n" \
 	"    (SELECT row_to_json(d) FROM (SELECT served_at, reference_generation, base_mode FROM decipede_served ds\n" \
@@ -52,7 +53,7 @@
 	"SELECT json_build_object('name', n.name, 'description', n.description,\n" \
 	"            'comparison', (SELECT value FROM settings WHERE key = 'bench:' || n.name),\n" \
 	"            'members', COALESCE((SELECT json_agg(t ORDER BY t.mountpoint) FROM (SELECT b.mountpoint, b.origin, b.state, b.owner_id, b.identifier, b.country, b.network, b.lat, b.lon,\n" \
-	"    b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point, b.antenna_real, b.arp_height_m, b.remote_host, b.remote_port, b.bench, b.qc_enabled, b.health_score,\n" \
+	"    b.ref_x, b.ref_y, b.ref_z, b.ref_source, b.ref_frame, b.ref_point, b.antenna_real, b.arp_height_m, b.ref_epoch, b.ref_vx, b.ref_vy, b.ref_vz, b.remote_host, b.remote_port, b.bench, b.qc_enabled, b.health_score,\n" \
 	"    b.health_detail, b.last_qc_at, b.receiver, b.last_seen_at, b.created_at, b.updated_at, b.str_line, b.vpn_required,\n" \
 	"    b.vbs_excluded, b.ppp_enabled, b.rtk_enabled, b.rtk_reference, b.ginan_enabled, b.ginan_id, b.decipede_id, b.decipede,\n" \
 	"    (SELECT row_to_json(d) FROM (SELECT served_at, reference_generation, base_mode FROM decipede_served ds\n" \

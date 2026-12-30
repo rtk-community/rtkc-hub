@@ -25,6 +25,7 @@
 #include "mapi.h"
 #include "near.h"
 #include "outils_routes.h"
+#include "repere_reference.h"
 #include "routes.h"
 #include "bases_validation.h"
 #include "bases_absentes.h"
@@ -253,7 +254,8 @@ out:
 enum {
 	U_ID, U_COUNTRY, U_NET, U_LAT, U_LON, U_QC, U_BENCH, U_OWNER, U_RX, U_RY, U_RZ, U_RHOST,
 	U_RPORT, U_RUSER, U_RPW, U_VPN, U_VBS, U_PPP, U_GINAN, U_RTK, U_RTKREF, U_RESET, U_FRAME,
-	U_POINT, U_ANT, U_ARP, U_DECID, U_DEC, U_NEAR, U_NEAR_MOTIF, U_N
+	U_POINT, U_ANT, U_ARP, U_DECID, U_DEC, U_NEAR, U_NEAR_MOTIF, U_EPOQUE, U_VX, U_VY,
+	U_VZ, U_N
 };
 
 /* Texte lié avec un octet nul : PostgreSQL le refuse quand sqlx l'envoie (erreur interne) ;
@@ -366,6 +368,12 @@ static bool hardware_id(const char *s, size_t n, char out[17])
 	}
 	out[16] = '\0';
 	return true;
+}
+
+/* Année décimale de maintenant, règle de ge_decimal_year. */
+static double annee_decimale(void)
+{
+	return 2000.0 + ((double)time(nullptr) / 86400.0 - 10957.5) / 365.25;
 }
 
 #define SET(COL, val, bad)                                                                             \
@@ -532,7 +540,11 @@ void mh_h_bases_update(mh_ctx *c)
 		{.name = "antenna_real", .type = MH_T_OPT_STR}, {.name = "arp_height_m", .type = MH_T_OPT_F64},
 		{.name = "decipede_id", .type = MH_T_OPT_STR}, {.name = "decipede", .type = MH_T_OPT_VALUE},
 		{.name = "near_excluded", .type = MH_T_OPT_BOOL, .c_seul = true},
-		{.name = "near_reason", .type = MH_T_OPT_STR, .c_seul = true}};
+		{.name = "near_reason", .type = MH_T_OPT_STR, .c_seul = true},
+		{.name = "ref_epoch", .type = MH_T_OPT_F64, .c_seul = true},
+		{.name = "ref_vx", .type = MH_T_OPT_F64, .c_seul = true},
+		{.name = "ref_vy", .type = MH_T_OPT_F64, .c_seul = true},
+		{.name = "ref_vz", .type = MH_T_OPT_F64, .c_seul = true}};
 	mh_near_demande near = {0};
 	json_t *near_changees = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
@@ -785,6 +797,37 @@ void mh_h_bases_update(mh_ctx *c)
 				 mh_q(db,
 				      "UPDATE bases SET ref_x = $2, ref_y = $3, ref_z = $4, ref_source = 'manual', updated_at = now() WHERE mountpoint = $1",
 				      4, pv, nullptr)) != 0)
+				goto fields;
+		}
+		/* Propre au hub C (repere_reference.h). Après la position, dont l'écriture efface l'ancienne date. */
+		int vit = f[U_VX].present + f[U_VY].present + f[U_VZ].present;
+		if (vit && !f[U_EPOQUE].present)
+			BAD("vitesse de la position : donner aussi sa date (ref_epoch)");
+		if (f[U_EPOQUE].present) {
+			double an = f[U_EPOQUE].d, v[3] = {f[U_VX].d, f[U_VY].d, f[U_VZ].d};
+			if (vit != 0 && vit != 3)
+				BAD("vitesse de la position : donner ref_vx, ref_vy et ref_vz ensemble");
+			if (an != 0.0 && !(an >= MH_REF_EPOQUE_MIN && an <= annee_decimale() + 0.01))
+				BAD("date de la position : année décimale entre 1980 et aujourd'hui (2019.5 pour le milieu de "
+				    "2019), ou 0 pour l'effacer");
+			if (vit && an == 0.0)
+				BAD("vitesse de la position : donner aussi sa date (ref_epoch)");
+			for (int k = 0; vit && k < 3; k++)
+				if (!(fabs(v[k]) <= MH_REF_VITESSE_MAX))
+					BAD("vitesse de la position : mètres par an, 0,5 au plus par axe");
+			char te[40], tv[3][40];
+			f64s(an, te);
+			for (int k = 0; k < 3; k++)
+				f64s(v[k], tv[k]);
+			const char *pv[5] = {mp, an != 0.0 ? te : nullptr, vit ? tv[0] : nullptr, vit ? tv[1] : nullptr,
+					     vit ? tv[2] : nullptr};
+			PGresult *r = mpnul ? nullptr : mh_q(db, SQL_REPERE_DATER, 5, pv, nullptr);
+			bool sans = r && mh_db_ok(r) && !strcmp(PQcmdTuples(r), "0") && an != 0.0;
+			if (sans) {
+				PQclear(r);
+				BAD("date de la position : cette base n'a pas encore de position de référence");
+			}
+			if (STEP(mpnul, r) != 0)
 				goto fields;
 		}
 	}

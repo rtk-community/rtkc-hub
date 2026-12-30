@@ -50,6 +50,15 @@ void mh_ppp_change_frame(const double p[3], ge_ref_frame from, ge_ref_frame to, 
 /* ppp::frame_mismatch : nom du repère, ou nullptr. */
 const char *mh_ppp_frame_mismatch(const double declared[3], const double in_frame[3], ge_ref_frame frame,
 				  const double itrf[3], ge_epoch t);
+/* Date (année décimale) et vitesse (m/an, repère de la base) d'une position de référence, PROPRES AU
+ * HUB C (repere_reference.h). */
+typedef struct {
+	bool connue; /* date ET vitesse */
+	double an, v[3];
+} mh_ref_date;
+/* Position de référence à l'instant `t` : portée par sa vitesse si sa date et sa vitesse sont connues,
+ * sinon `ref` telle quelle, bit pour bit. */
+void mh_ppp_reference_a(const double ref[3], const mh_ref_date *d, ge_epoch t, double out[3]);
 /* ppp::to_frame (sur place). */
 void mh_ppp_to_frame(ge_ppp_solution *s, ge_ref_frame frame);
 /* ppp::solid_fix, ppp::status_of, ppp::offset_enu. */

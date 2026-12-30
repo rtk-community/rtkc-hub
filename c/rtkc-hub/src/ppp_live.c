@@ -516,7 +516,7 @@ struct ppp_task {
 	mh_live *l;
 	mh_ppp_settings settings;
 	mh_ppp_target t;
-	pthread_mutex_t mu_ref; /* SharedRef, et t.mean_settings */
+	pthread_mutex_t mu_ref; /* SharedRef, t.ref_date et t.mean_settings */
 	bool has_ref;
 	double ref[3];
 	/* Écritures du fil et arrêt demandé : après ppp_stop, plus aucune solution n'est écrite. La
@@ -725,6 +725,7 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 			bool has_ref = pt->has_ref;
 			double ref[3];
 			memcpy(ref, pt->ref, sizeof ref);
+			mh_ref_date ref_date = pt->t.ref_date;
 			pthread_mutex_unlock(&pt->mu_ref);
 			if (prc == GC_OK) {
 				ge_ppp_solution s = s_itrf; /* partage les tableaux : seul s_itrf est libéré */
@@ -734,8 +735,12 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 					mh_ppp_shift_enu(s.pos, fs->shift, p);
 					memcpy(s.pos, p, sizeof p);
 				}
+				/* Propre au hub C : la solution est d'aujourd'hui, la position de référence de sa date.
+				 * L'écart noté et jugé (alerte, surveillance) les compare au même instant. */
+				double ref_t[3];
+				mh_ppp_reference_a(ref, &ref_date, s.t, ref_t);
 				const char *frame_hint =
-				    has_ref ? mh_ppp_frame_mismatch(ref, s.pos, frame, s_itrf.pos, s.t) : nullptr;
+				    has_ref ? mh_ppp_frame_mismatch(ref_t, s.pos, frame, s_itrf.pos, s.t) : nullptr;
 				fs->feed.processed++;
 				pt->last_sol_ms = mono_ms();
 				if (settings->ar) {
@@ -803,12 +808,12 @@ static int ppp_run(ppp_task *pt, mh_ntrip *client, follow_state *fs, mh_buf *err
 						pthread_mutex_lock(&pt->mu_pub);
 						if (stopped(l, &pt->h)) {
 							/* relancé ou retiré : solution de l'ancien réglage, non écrite */
-						} else if (mh_ppp_store_solution(db, mp, &s, has_ref ? ref : nullptr, &fs->mean,
+						} else if (mh_ppp_store_solution(db, mp, &s, has_ref ? ref_t : nullptr, &fs->mean,
 									  reglages, settings->ssr_mountpoint, has_age ? &ssr_age : nullptr,
 									  &fs->feed, log, errm) != 0) {
 							ret = -1;
 						} else {
-							mh_ppp_check_offset(db, mp, &s, has_ref ? ref : nullptr,
+							mh_ppp_check_offset(db, mp, &s, has_ref ? ref_t : nullptr,
 									    settings->offset_warn_m, frame_hint);
 							mh_buf key;
 							mh_buf_init(&key, 0);
@@ -1289,6 +1294,7 @@ void mh_live_ppp_step(mh_live *l)
 			if (hr)
 				memcpy(t->ref, r, sizeof r);
 		}
+		t->t.ref_date = w->ref_date;
 		/* mêmes réglages écrits autrement : la moyenne reste bonne, et adoptable */
 		if (!opt_s_eq(t->t.mean_settings, w->mean_settings)) {
 			free(t->t.mean_settings);

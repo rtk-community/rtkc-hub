@@ -1756,6 +1756,8 @@ def regles():
     # Lignes que le Rust garde et que le C, voulu, efface, limitées aux scénarios nommés.
     rg['ecart_fin_recu'] = ec.get('fin_recu', {})
     rg['ecarts_c_lignes_rust_tous'] = ec.get('lignes_rust', [])
+    # Repère écrit avec chaque position, date et vitesse vides (ecart_c_repere_base, ecart_c_repere_reponse).
+    rg['ecart_c_repere'] = ec.get('repere_reference')
     # Textes en base que le C écrit autrement, voulu, limités aux scénarios nommés.
     rg['ecarts_c_textes_rust_tous'] = ec.get('textes_rust', [])
     rg['ecarts_c_lignes_ajoutees_tous'] = ec.get('lignes_ajoutees', [])
@@ -3702,6 +3704,84 @@ def ecart_c_propositions_ia(rg, base):
     return out, fautes
 
 
+def _repere_attendu(e, x):
+    """Base `x` du Rust telle que le hub C doit l'écrire (rubrique « repere_reference » de ecarts_c.json)."""
+    x = dict(x, **{c: None for c in e['colonnes']})
+    if x['ref_x'] is not None and x['ref_frame'] is None:
+        x['ref_frame'] = e['repere']
+    return x
+
+
+def ecart_c_repere_base(rg, base):
+    """Relevé du Rust : chaque ligne de `bases` reçoit le repère que le C écrit avec une position qui n'en a
+    pas, et les colonnes déclarées, vides. Tout reste comparé : un autre repère, un repère sans position, une
+    date ou une vitesse non vide chez le C sont des écarts."""
+    e = rg.get('ecart_c_repere')
+    lignes = (base or {}).get(e['table']) if e else None
+    if not lignes:
+        return base
+    print(f'  écart voulu déclaré, table {e["table"]} : repère écrit, date et vitesse vides attendus du C sur '
+          f'{len(lignes)} ligne(s) (repere_reference de ecarts_c.json)')
+    return dict(base, **{e['table']: sorted(_repere_texte(e, l) for l in lignes)})
+
+
+REPERE_TEXTE = re.compile(r'"ref_frame":( ?)(null|"[^"]*"),( ?"ref_point": ?(?:null|"[^"]*"), ?"ref_source": ?(?:null|"[^"]*"), ?)"ref_x": ?(null)?')
+
+
+def _repere_texte(e, texte):
+    """Même règle sur du JSON écrit (clés triées) : lignes de la base, dont des valeurs masquées ne se relisent
+    pas, et texte des réponses."""
+    def fiche(m):
+        b, vide = m[1], {c: f'"{c}":{m[1]}null,{m[1]}' for c in e['colonnes']}
+        repere = f'"{e["repere"]}"' if m[2] == 'null' and m[4] is None else m[2]
+        return (vide['ref_epoch'] + f'"ref_frame":{b}{repere},' + m[3] + vide['ref_vx'] + vide['ref_vy'] + vide['ref_vz']
+                + f'"ref_x":{b}' + (m[4] or ''))
+    return REPERE_TEXTE.sub(fiche, texte)
+
+
+def ecart_c_repere_reponse(rg, a):
+    """Réponse du Rust : même règle, dans chaque fiche de base (objet qui a repère, point, X et hauteur d'ARP),
+    et dans le texte comparé octet pour octet. Rend (réponse, nombre de fiches)."""
+    e = rg.get('ecart_c_repere')
+    n = 0
+
+    def suivre(v):
+        nonlocal n
+        if isinstance(v, list):
+            return [suivre(x) for x in v]
+        if not isinstance(v, dict):
+            return v
+        v = {k: suivre(x) for k, x in v.items()}
+        if {'ref_frame', 'ref_point', 'ref_x', 'arp_height_m'} <= set(v):
+            n += 1
+            v = _repere_attendu(e, v)
+        return v
+
+    if not e or not isinstance(a.get('corps'), (dict, list)):
+        return a, 0
+    corps = suivre(a['corps'])
+    if not n:
+        return a, 0
+
+    a = dict(a, corps=corps)
+    if 'texte' in a:
+        a['texte'] = _repere_texte(e, a['texte'])
+    return a, n
+
+
+def ecart_c_repere_contexte(rg, appels):
+    """Appels du Rust au fournisseur d'IA : fiches de base du résumé réécrites comme dans les réponses."""
+    e = rg.get('ecart_c_repere')
+    if not e or not isinstance(appels, list):
+        return appels
+    out = json.loads(json.dumps(appels))
+    for a in out:
+        for m in (a.get('corps') or {}).get('messages') or ():
+            if isinstance(m.get('content'), str):
+                m['content'] = _repere_texte(e, m['content'])
+    return out
+
+
 def ecart_c_colonnes_ajoutees(rg, base, bruts=()):
     """Colonnes que le hub C a en plus dans une table commune (ecarts_c.json, rubrique
     « colonnes_ajoutees ») : retirées de chaque ligne de SON relevé, et seulement après contrôle de leur
@@ -5165,6 +5245,10 @@ def un_scenario(st, args, n, f, rg):
                     a, b = ma, mb
             pre_e = []
             if not hubs[-1].rust:
+                a, fiches = ecart_c_repere_reponse(rg, a)
+                if fiches:
+                    print(f'  écart voulu déclaré, requête {i + 1} : repère écrit, date et vitesse vides attendus du C dans '
+                          f'{fiches} fiche(s) (repere_reference de ecarts_c.json)')
                 b, dits = ecart_c_valeurs(a, b, req, scen, rg)
                 for d in dits:
                     print(f'  écart voulu déclaré, requête {i + 1} : valeur {d} (valeurs de ecarts_c.json)')
@@ -5334,6 +5418,8 @@ def un_scenario(st, args, n, f, rg):
                                                   f'({nx} contexte(s) de la référence, {ny} du hub rejoué)'])
             if not hubs[-1].rust and J.mode != 'enregistrer':
                 ax, erreurs_ia = ecart_c_contexte_ia_textes(ax, rg)
+                # La fiche de la base est aussi dans le résumé envoyé : même règle que pour les réponses.
+                ax = ecart_c_repere_contexte(rg, ax)
                 rapport['ecarts'] += erreurs_ia
             rapport['fournisseur_ia'] = len(ax)
             rapport['ecarts'] += [f'appels au fournisseur d’IA : {e}' for e in ecarts(ax, ay)]
@@ -5416,6 +5502,7 @@ def un_scenario(st, args, n, f, rg):
                                                          ref_apres, c_apres)
             rapport['ecarts'] += erreurs_recu
             ref_apres = ecart_c_lignes_rust(rg, ref_apres)
+            ref_apres = ecart_c_repere_base(rg, ref_apres)
             ref_apres, erreurs_txt = ecart_c_textes_rust(rg, ref_apres)
             rapport['ecarts'] += erreurs_txt
             ref_apres, erreurs_aj = ecart_c_lignes_ajoutees(rg, ref_apres)
