@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
-/* releve : couches.rs (lot D). Projet GeoPackage sur SQLite 3.54.1 (rover/tiers/sqlite), mêmes
+/* releve : couches.rs (lot D). Projet GeoPackage sur SQLite 3.54.1 (tiers/sqlite), mêmes
  * requêtes, mêmes textes SQL (rangés dans sqlite_master), mêmes valeurs liées que le Rust.
  * Les appels à SQLite suivent rusqlite 0.41 : ouverture (`SQLITE_OPEN_READ_WRITE | CREATE |
  * NO_MUTEX | URI | EXRESCODE`, délai d'attente 5 s), `transaction()` = BEGIN DEFERRED,

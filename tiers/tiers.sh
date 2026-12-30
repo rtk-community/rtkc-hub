@@ -39,7 +39,7 @@ SOURCES="${TIERS_SOURCES:-$ICI/sources}"
 DONNEES="$SOURCES/rtklib-ex/test/data"
 
 # Dossiers de tiers/ qui ne sont pas des logiciels.
-RESERVES=" fiches rapports sources build "
+RESERVES=" fiches rapports sources build cache "
 
 noms() { # un logiciel par dossier de tiers/
 	local d n
@@ -111,7 +111,7 @@ controler_source() { # NOM DOSSIER : chaque fichier au manifeste, aucun de plus,
 
 # Fichiers permis sous tiers/ : les nôtres, et rien d'autre (§ 4 quater). Un outil d'essai n'a ni
 # lanceur ni essais de lanceur.
-PERMIS='^tiers/((tiers\.sh|comparer\.py|LISEZMOI\.md)|(fiches|rapports)/[^/]+\.md|[a-z0-9][a-z0-9.-]*/(ORIGINE|MANIFESTE\.sha256|recette\.sh|Dockerfile|lanceur\.sh|LISEZMOI\.md|LICENCE\.md|essais/[^/]+\.(sh|py)))$'
+PERMIS='^tiers/((tiers\.sh|bibliotheques\.sh|comparer\.py|LISEZMOI\.md)|(fiches|rapports)/[^/]+\.md|[a-z0-9][a-z0-9.-]*/(ORIGINE|MANIFESTE\.sha256|recette\.sh|Dockerfile|lanceur\.sh|LISEZMOI\.md|LICENCE\.md|essais/[^/]+\.(sh|py)))$'
 
 # « tiers/NOM/fichier » cité par nos_fichiers= du dossier d'un moteur ou d'un service.
 declare_a_nous() {
@@ -138,6 +138,8 @@ verifier_logiciel() { # NOM
 	for f in ORIGINE MANIFESTE.sha256 LISEZMOI.md LICENCE.md; do
 		[ -s "$d/$f" ] || { echo "$nom : tiers/$nom/$f absent ou vide" >&2; return 1; }
 	done
+	# Une bibliothèque (archive officielle, sans commit) a ses propres règles.
+	if grep -qx 'genre=bibliotheque' "$d/ORIGINE"; then "$ICI/bibliotheques.sh" --verifier "$nom"; return; fi
 	for cle in nom genre depot etiquette commit epingle licence licence_fichier fichiers place memoire machines; do
 		[ "$(grep -c "^$cle=." "$d/ORIGINE")" = 1 ] || refus "« $cle » doit être écrit une fois, et une seule, dans ORIGINE"
 	done
@@ -234,6 +236,7 @@ verifier() {
 
 recuperer_epinglee() { # NOM : télécharge, vérifie, pose tiers/sources/NOM (rien si un contrôle échoue)
 	local nom="$1" tmp commit
+	if grep -qx 'genre=bibliotheque' "$ICI/$nom/ORIGINE"; then "$ICI/bibliotheques.sh" "$nom"; return; fi
 	commit="$(origine "$nom" commit)"
 	tmp="$(mktemp -d "$BUILD/recuperer-$nom.XXXXXX")"
 	# Le piège RETURN reste posé pour la fonction appelante, où tmp n'existe plus : il se retire lui-même.
@@ -359,6 +362,7 @@ essai() { # le contrôle « verifier » lui-même, sur une copie jetable du dép
 	echo 'https://example.org/nouveau' >>"$c/THIRD_PARTY.md"
 	attendu "logiciel ajouté par son seul dossier" ""
 	echo autre >"$c/tiers/sources/nouveau/LICENSE"; attendu "source téléchargée changée" "fichier différent du manifeste"
+	"$ICI/bibliotheques.sh" --essai || echecs=$((echecs + 1))
 	[ "$echecs" = 0 ] || { echo "essai : $echecs échec(s) sur $n" >&2; return 1; }
 	echo "essai : ok ($n cas)"
 }

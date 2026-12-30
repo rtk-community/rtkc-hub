@@ -12,7 +12,7 @@
 #
 # Calcul GNSS : libc et libm. Réseau : libevent 2.1 (et son pont OpenSSL pour NTRIP et le hub en
 # TLS). Couches de releve (GeoPackage) : SQLite 3.54.1, l'amalgamation de libsqlite3-sys 0.39.1
-# (rover/tiers/sqlite, REGLES.md § 2 bis), compilée comme code tiers : en-tête en -isystem, sans
+# (tiers/sqlite, REGLES.md § 2 bis), compilée comme code tiers : en-tête en -isystem, sans
 # nos avertissements ni -Werror, avec les -D du build.rs de libsqlite3-sys en mode « bundled ».
 
 RVBUILD ?= build-rover
@@ -26,7 +26,8 @@ RTEST   := $(BUILD)/test_rover
 RBIN    := $(BUILD)/rtkc-rover
 RHDRS   := $(EHDRS) $(wildcard include/rover/*.h rover/src/*.h)
 RLIBS   := -levent_openssl -levent_extra -levent_core -lssl -lcrypto -lpthread -ldl
-SQLITE_DIR  := rover/tiers/sqlite
+# Pas dans le dépôt : téléchargé et vérifié au premier besoin (tiers/bibliotheques.sh).
+SQLITE_DIR  := ../tiers/sources/sqlite
 SQLITE_DEFS := -DSQLITE_CORE -DSQLITE_DEFAULT_FOREIGN_KEYS=1 -DSQLITE_ENABLE_API_ARMOR \
                -DSQLITE_ENABLE_COLUMN_METADATA -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_FTS3 \
                -DSQLITE_ENABLE_FTS3_PARENTHESIS -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 \
@@ -39,6 +40,13 @@ RORACLE   := $(RVCARGO)/release/rover-oracle
 RREF      := $(RVCARGO)/release/rtkc-rover-ref
 RCORPUS   := $(RVBUILD)/corpus-rover.txt
 RVRUN     := ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+
+.PHONY: sqlite-pret
+sqlite-pret:
+	@TIERS_SOURCES= ../tiers/bibliotheques.sh sqlite
+$(SQLITE_DIR)/sqlite3.c $(SQLITE_DIR)/sqlite3.h: | sqlite-pret ;
+# Ceux qui lisent sqlite3.h attendent qu'il soit là.
+$(patsubst rover/src/%.c,$(BUILD)/robj/%.o,$(RSRCS)) $(RTOBJS) $(BUILD)/robj/sqlite3.o: | sqlite-pret
 
 .PHONY: rover clean-rover oracle-rover corpus-rover test-rover banc-rover normes-rover asan-rover \
         valgrind-rover fuzz-rover
@@ -158,7 +166,7 @@ valgrind-rover: corpus-rover
 RFUZZ_CIBLES := rv_json rl_call rl_antex rv_nmea rv_demux rv_mavlink rv_config rv_addr rv_gpsd rv_reseau \
                 rl_couches rl_gpkg
 RVFZ := $(RVBUILD)/fuzz
-$(RVFZ)/sqlite3.o: $(SQLITE_DIR)/sqlite3.c
+$(RVFZ)/sqlite3.o: $(SQLITE_DIR)/sqlite3.c | sqlite-pret
 	@mkdir -p $(dir $@)
 	clang -O1 -g -fsanitize=address,undefined -w $(SQLITE_DEFS) -c $< -o $@
 fuzz-rover: $(RVFZ)/sqlite3.o

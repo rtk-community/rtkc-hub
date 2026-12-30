@@ -32,6 +32,8 @@ mkdir -p "$DEST"
 DEST="$(cd "$DEST" && pwd)"
 
 echo "== Copie du dépôt sans crates/hub dans $DEST"
+# Les bibliothèques des pages (hors dépôt) partent avec les fichiers servis.
+TIERS_STATIC="$DEPOT/crates/hub/static" "$DEPOT/tiers/bibliotheques.sh" leaflet echarts maplibre
 # Fichiers suivis et nouveaux non ignorés (tout, sauf crates/hub).
 git -C "$DEPOT" ls-files -z --cached --others --exclude-standard \
   | grep -zv -e '^crates/hub/' \

@@ -26,8 +26,8 @@ comment le prouver.
   SQLite.
 - Même version que celle que compile le Rust : rusqlite 0.41 « bundled », soit libsqlite3-sys
   0.39.1, SQLite 3.54.1. Le paquet du système (3.45.1) n'est pas utilisé.
-- L'amalgamation est versionnée telle quelle dans `rover/tiers/sqlite/` (`sqlite3.c`,
-  `sqlite3.h`, avec un `README.md` : version, origine, empreinte, domaine public).
+- L'amalgamation n'est pas dans le dépôt : `tiers/bibliotheques.sh sqlite` la télécharge, vérifiée,
+  dans `tiers/sources/sqlite/` (version, origine et empreintes dans [`../tiers/sqlite/`](../tiers/sqlite/LISEZMOI.md)).
 - Elle est compilée comme code tiers : en-tête en `-isystem`, sans nos options `-Werror` ni
   `-Wpedantic`, avec les mêmes `-DSQLITE_*` que le `build.rs` de libsqlite3-sys 0.39.1 en mode
   « bundled ». `make normes` ne la vérifie pas : notre code, lui, reste en C23 sans aucun

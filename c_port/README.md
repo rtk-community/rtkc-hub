@@ -1018,7 +1018,7 @@ de preuve. Comme la Station, le rover n'est pas dans `make all` : `make rover`. 
 seulement ; réseau : libevent 2.1 (une boucle, un fil) ; TLS, SHA-1, base64 et effacement des
 secrets (`OPENSSL_cleanse`) : OpenSSL. Port série : termios POSIX. Couches de releve
 (GeoPackage) : SQLite 3.54.1, l'amalgamation même que compile rusqlite 0.41 « bundled »
-(`rover/tiers/sqlite`, exception du `REGLES.md` § 2 bis, limitée à releve).
+(`../tiers/sqlite`, exception du `REGLES.md` § 2 bis, limitée à releve).
 
 ### Modules portés et prouvés (rover C)
 
@@ -1028,7 +1028,7 @@ secrets (`OPENSSL_cleanse`) : OpenSSL. Port série : termios POSIX. Couches de r
 | `releve/geodesie.rs`, `geoide.rs` (grilles RAF20/RAC23 embarquées par `rover/outils/bin2c.c`), `repere.rs` | `rl_geo.c` | oracle : `rl_proj_parse` 3 000, `rl_cc_for` 4 000, `rl_proj_forward` 30 000, `rl_proj_inverse` 30 000, `rl_grid` 1 500, `rl_altitude` 20 000, `rl_position_fr` 20 000, `rl_repere_parse` 1 500, `rl_xyz` 15 000, `rl_geod` 15 000, `rl_helmert` 15 000, `rl_deplacer` 15 000, `rl_au_sol` 15 000, `rl_pco_antex` 4 000 |
 | `releve/implantation.rs`, `moyenne.rs` | `rl_moyenne.c` | oracle : `rl_vers_point` 8 000, `rl_vers_ligne` 8 000, `rl_intersection` 8 000, `rl_moyenne` 6 000 |
 | `releve/api.rs` (avec la fonction `couches` : session, projet ouvert) | `rl_api.c` (`rl_session_call`, `rl_call`) | oracle : `rl_call` 60 065 requêtes (11 004 réussies, les autres erreurs comparées au texte près), `rl_couches` ci-dessous ; libFuzzer `rl_call`, `rl_antex` |
-| `releve/couches.rs` (GeoPackage OGC 1.4 : projet, couches et champs, objets, sommets, photos, exports GeoJSON, CSV, KML, DXF, import CSV) | `rl_couches.c` (+ SQLite 3.54.1, `rover/tiers/sqlite`) | oracle : `rl_couches` 2 300 suites d'opérations (création, ajout, liste, lecture, suppression, exports, import, erreurs, fichiers étrangers, altérés ou piégés, dont 300 de géométries piégées) et le contenu complet des fichiers produits ; `rl_date` 20 288 textes du champ « date »
+| `releve/couches.rs` (GeoPackage OGC 1.4 : projet, couches et champs, objets, sommets, photos, exports GeoJSON, CSV, KML, DXF, import CSV) | `rl_couches.c` (+ SQLite 3.54.1, `../tiers/sqlite`) | oracle : `rl_couches` 2 300 suites d'opérations (création, ajout, liste, lecture, suppression, exports, import, erreurs, fichiers étrangers, altérés ou piégés, dont 300 de géométries piégées) et le contenu complet des fichiers produits ; `rl_date` 20 288 textes du champ « date »
 (`horodate::parse_date(s, "%Y-%m-%d")`, qui remplace chrono dans main) ; refus de sécurité (« S ») : 496 géométries, 171 ouvertures (écart voulu, voir plus bas) ; libFuzzer `rl_couches`, `rl_gpkg` |
 | `rover-core/nmea.rs` | `rv_nmea.c` | oracle : `rv_nmea_parse` 40 000, `rv_nmea_champs` 6 000, `rv_const` 2 000 ; libFuzzer `rv_nmea` |
 | `rover-core/demux.rs` | `rv_demux.c` | oracle : `rv_demux` 6 000, `rv_ubx` 1 000 ; libFuzzer `rv_demux` |

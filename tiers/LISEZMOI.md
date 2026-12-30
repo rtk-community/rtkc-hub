@@ -16,7 +16,8 @@ fichiers : la version, les empreintes, la recette, la licence. On s'appuie sur c
 | Debian, Ubuntu | fond de nos images | [fiche](fiches/images-de-base.md) | selon les paquets |
 | Docker, systemd, WireGuard, smartctl… | paquets du système | [fiche](fiches/systeme.md) | selon les paquets |
 | age, rclone | sauvegarde chiffrée et envoyée au loin | [fiche](fiches/sauvegarde.md) | dans la fiche |
-| Leaflet, ECharts, MapLibre | cartes et graphiques des pages web | [fiche](fiches/bibliotheques-web.md) | [`THIRD_PARTY.md`](../THIRD_PARTY.md) |
+| Leaflet, ECharts, MapLibre | cartes et graphiques des pages web, servis par le hub | [`leaflet/`](leaflet/LISEZMOI.md), [`echarts/`](echarts/LISEZMOI.md), [`maplibre/`](maplibre/LISEZMOI.md) | BSD-2-Clause, Apache-2.0, BSD-3-Clause |
+| SQLite | couches GeoPackage de releve, lié au rover C | [`sqlite/`](sqlite/LISEZMOI.md) | domaine public |
 | Compilateurs, outils de la CI | construction et contrôles | [fiche](fiches/outils-essai.md) | non vérifié |
 
 Les bibliothèques liées à nos programmes (OpenSSL, libevent, libpq…) viennent de Debian et ne s'appellent
@@ -33,6 +34,11 @@ nous est inscrit dans [`THIRD_PARTY.md`](../THIRD_PARTY.md), pas ici.
 | `lanceur.sh` | notre seul point d'appel, pour un moteur ou un service |
 | `LISEZMOI.md` | à quoi il sert, comment l'employer, comment l'enlever |
 | `LICENCE.md` | nom de la licence, adresse et empreinte du texte officiel, avis à garder |
+
+**Une bibliothèque** (`genre=bibliotheque`) est employée par nos programmes ou nos pages. Elle vient d'une
+archive officielle : `ORIGINE` porte, au lieu du commit, des lignes `archive=NOM SHA256 ADRESSE`, et
+`pose=` dit où la mettre (sinon `sources/NOM`). [`bibliotheques.sh`](bibliotheques.sh) la prépare, sans
+git, avec un cache (`tiers/cache/`, hors dépôt) : `make`, `cargo`, les Dockerfile et la CI l'appellent.
 
 Un outil qui ne sert qu'aux essais (`genre=essai`) n'a pas de lanceur : RTKLIB-EX et MRTKLIB. Les essais
 d'un lanceur vont dans `NOM/essais/`. Un moteur ou un service peut avoir d'autres fichiers à nous
