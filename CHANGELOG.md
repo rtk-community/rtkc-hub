@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Installation. Sur Ubuntu 24.04, le Hub utilise le dépôt Docker d’Ubuntu et installe Compose v2 même quand il se replie sur les paquets de la distribution.
+
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
@@ -10,6 +12,7 @@
 - Surveillance. Un fil et une liaison dédiés exploitent les heures complètes sans retarder le suivi des bases muettes.
 - Caster. Sur demande, retirer le signal GPS L2 P(Y) des messages GPS MSM4 à MSM7 des bases UM980 concernées quand le L2C est présent. Les comptes de service configurés et vérifiés gardent le signal pour les calculs, le contrôle et les archives.
 
+- Installation. Quand l’adresse d’écoute est laissée par défaut, le bilan s’affiche et l’installation peut passer à la météo et au moteur VBS.
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.
 - Horaires. Le fuseau du Hub se règle dans `.env` sans changer celui du serveur. La sauvegarde quotidienne tient compte des heures absentes et répétées.

@@ -28,12 +28,14 @@ bash -n deploy/install.sh || {
   echo "deploy/install.sh : erreur de syntaxe" >&2
   exit 1
 }
+bash deploy/test-install-docker.sh
 bash deploy/test-frontal-confiance.sh
 sh -n deploy/caster/entrypoint.sh || {
   echo "deploy/caster/entrypoint.sh : erreur de syntaxe" >&2
   exit 1
 }
 bash deploy/install.sh --help >/dev/null
+bash deploy/test-install-bilan.sh
 if bash deploy/install.sh --option-inconnue >/dev/null 2>&1; then
   echo "install.sh aurait dû refuser une option inconnue" >&2
   exit 1
