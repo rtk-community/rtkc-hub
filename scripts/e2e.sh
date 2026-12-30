@@ -2698,7 +2698,9 @@ for _ in $(seq 1 36); do
   api "/bases/UBX0/sky" > "$W/ubx/sky.json" 2>/dev/null && python3 - "$W/ubx/sky.json" <<'EOF2' && break
 import json, sys
 d = json.load(open(sys.argv[1])); t = set(d["suite"].get("types", {}))
-sys.exit(0 if {"1077", "1087", "1097", "1127", "1019", "1020", "1042", "1046", "1005"} <= t else 1)
+# Première minute de suivi : la position de la base n'est pas encore prise dans le flux, donc aucune élévation.
+vus = all(s["el"] is not None for s in d.get("sats", []))
+sys.exit(0 if vus and {"1077", "1087", "1097", "1127", "1019", "1020", "1042", "1046", "1005"} <= t else 1)
 EOF2
   sleep 5
 done
@@ -2885,7 +2887,9 @@ for _ in $(seq 1 36); do
   api "/bases/SBF0/sky" > "$W/sbf/sky.json" 2>/dev/null && python3 - "$W/sbf/sky.json" <<'EOF2' && break
 import json, sys
 d = json.load(open(sys.argv[1])); t = set(d["suite"].get("types", {}))
-sys.exit(0 if {"1077", "1087", "1097", "1127", "1019", "1020", "1042", "1046", "1005"} <= t else 1)
+# Première minute de suivi : la position de la base n'est pas encore prise dans le flux, donc aucune élévation.
+vus = all(s["el"] is not None for s in d.get("sats", []))
+sys.exit(0 if vus and {"1077", "1087", "1097", "1127", "1019", "1020", "1042", "1046", "1005"} <= t else 1)
 EOF2
   sleep 5
 done
