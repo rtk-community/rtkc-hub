@@ -176,6 +176,26 @@ static bool change(const char *suite_, const char *contenu, const char *nom)
 	return m.change;
 }
 
+/* Mémoire refusée à la demande (édition des liens avec --wrap=malloc). */
+static bool sans_memoire;
+void *__real_malloc(size_t n);
+void *__wrap_malloc(size_t n);
+void *__wrap_malloc(size_t n)
+{
+	return sans_memoire ? nullptr : __real_malloc(n);
+}
+
+/* Les dates d'un produit se lisent sans mémoire à demander : un manque de mémoire n'en fait pas une date illisible. */
+static void dates_sans_memoire(void)
+{
+	static const char clk[] = "AS G01  2026 10 27 00 00  0.000000  1    1.000000000000E-04\n";
+	double debut = 1793059200.0, jusqu_a = 0;
+	sans_memoire = true;
+	bool ok = mh_leve_produit_couvre(MH_LEVE_CLK, clk, sizeof clk - 1, debut, debut, &jusqu_a);
+	sans_memoire = false;
+	CHECK(ok);
+}
+
 static void materiel(void)
 {
 	CHECK(!change(EPOQUE, "", nullptr));
@@ -500,6 +520,7 @@ static void ecarts(void)
 int main(void)
 {
 	epoques();
+	dates_sans_memoire();
 	materiel();
 	materiel_rtcm();
 	produits();

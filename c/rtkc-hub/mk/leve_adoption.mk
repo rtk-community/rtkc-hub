@@ -24,9 +24,9 @@ $(B)/fuzz_leve_adoption $(B)/fuzz_leve_controle: $(B)/%: fuzz/%.c $(LEVE_AD_TEST
 	  -fno-sanitize-recover=all $< $(LEVE_AD_TEST_SRC) $(GNSS_LIB_FUZZ) -ljansson -lm -o $@
 
 $(B)/test-leve-mesures-san: tests/test_leve_mesures.c $(LEVE_AD_TEST_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_leve_mesures.c $(LEVE_AD_TEST_SRC) $(GNSS_LIB_SAN) -ljansson -lm -o $@
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_leve_mesures.c $(LEVE_AD_TEST_SRC) $(GNSS_LIB_SAN) -Wl,--wrap=malloc -ljansson -lm -o $@
 $(B)/test-leve-mesures-vg: tests/test_leve_mesures.c $(LEVE_AD_TEST_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_leve_mesures.c $(LEVE_AD_TEST_SRC) $(GNSS_LIB) -ljansson -lm -o $@
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_leve_mesures.c $(LEVE_AD_TEST_SRC) $(GNSS_LIB) -Wl,--wrap=malloc -ljansson -lm -o $@
 
 # Première règle (« H » du protocole de l'épreuve), telle qu'au commit b565f496 : elle ne décide plus rien au hub, et
 # sert seulement au script qui la compare à la règle N.
