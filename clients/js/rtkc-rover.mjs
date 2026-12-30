@@ -109,6 +109,8 @@ export class RoverClient {
       ctl.signal.throwIfAborted();
     } catch (e) {
       signal?.throwIfAborted();
+      // Même sans corps lisible, le statut HTTP et Retry-After restent valables.
+      if (rep && !rep.ok) throw this._erreur(rep, "");
       throw new RtkcError(`réseau : ${e?.message || e}`, { code: "network", retryable: true });
     } finally {
       clearTimeout(minuterie);

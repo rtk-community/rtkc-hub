@@ -43,13 +43,13 @@ await test("l’annulation interrompt aussi l’attente de reconnexion", async (
 
 for (const [mode, statut] of [["JSON", 200], ["binaire", 200], ["erreur HTTP", 503]]) {
   await test(`le délai s’applique à la lecture du corps ${mode}`, { timeout: 1000 }, async () => {
-    let lecture = false;
+    let interrompue = false;
     const hub = new RoverClient(url, { timeoutMs: 20, fetch: async (_, { signal }) => {
       const lire = () => {
-        lecture = true;
         return new Promise((_, rejeter) => {
           const garde = setTimeout(() => rejeter(new Error("corps non interrompu")), 100);
           signal.addEventListener("abort", () => {
+            interrompue = true;
             clearTimeout(garde);
             rejeter(signal.reason);
           }, { once: true });
@@ -58,8 +58,8 @@ for (const [mode, statut] of [["JSON", 200], ["binaire", 200], ["erreur HTTP", 5
       return { ok: statut === 200, status: statut, headers: new Headers(), text: lire, json: lire, arrayBuffer: lire };
     } });
     const operation = mode === "binaire" ? hub.rinexDownload("job", "fichier") : hub.meta();
-    await assert.rejects(operation, reseau);
-    assert.equal(lecture, true);
+    await assert.rejects(operation, statut === 200 ? reseau : { status: statut, retryable: true });
+    assert.equal(interrompue, true);
   });
 }
 
@@ -88,3 +88,23 @@ await test("un corps de succès JSON invalide reste une erreur de syntaxe", asyn
   const hub = new RoverClient(url, { fetch: async () => new Response("{") });
   await assert.rejects(hub.meta(), SyntaxError);
 });
+
+for (const status of [429, 409]) {
+  await test(`un corps interrompu conserve le statut ${status} et la consigne de reprise`, async () => {
+    const attentes = [];
+    const hub = new RoverClient(url, {
+      fetch: async () => new Response(new ReadableStream({
+        start(c) { c.error(new Error("lecture interrompue")); },
+      }), { status, headers: { "Retry-After": "60" } }),
+      sleep: async ms => { attentes.push(ms); throw new Error("fin de l’essai"); },
+    });
+    const suite = hub.eventsIter().next();
+    if (status === 429) {
+      assert.equal((await suite).done, true);
+      assert.deepEqual(attentes, [60000]);
+    } else {
+      await assert.rejects(suite, { status: 409, retryable: false });
+      assert.deepEqual(attentes, []);
+    }
+  });
+}
