@@ -3,6 +3,11 @@
  "tables": {
   "settings": [
    {
+    "ou": "key = 'bases:repere_defaut' AND value->>'frame' IN ('ETRF2000', 'ITRF2020')",
+    "raison": "repère en vigueur (REF_FRAME), noté à chaque démarrage du hub C pour les positions à venir (src/repere_reference.c) ; le Rust n'écrit le repère d'aucune position",
+    "commit": "migration reference_repere_date"
+   },
+   {
     "ou": "key = 'caster:dernier_rechargement'",
     "raison": "heure du dernier rechargement réussi du caster gardée en base pour la page Réseau › Caster (docs/hub-c/caster-reglages.md) ; déjà déclarée écart voulu dans tools/verif_hub_complet.py (sortie-du-rust.md, étape 4, troisième essai)",
     "commit": "c46d74640"
@@ -94,6 +99,17 @@
    "commit": "6b6f01b"
   },
   "_sqlx_migrations": [
+   {
+    "ou": "version = 204 AND description = 'reference repere date'",
+    "raison": "migration reference_repere_date (repère, date et vitesse des positions de référence, hub C seulement) : absente de la référence figée. Exiger exactement une ligne.",
+    "commit": "migration reference_repere_date",
+    "requise": true
+   },
+   {
+    "ou": "version = 203 AND description = 'surveillance heures'",
+    "raison": "migration 0203 (heures passées de la surveillance, hub C seulement) : postérieure au gel de la référence figée du Rust ; seule sa ligne est mise de côté",
+    "commit": "2e97a9e7e"
+   },
    {
     "ou": "version = 161 AND description = 'dns dynamique'",
     "raison": "migration 0161 (DNS dynamique, tables propres au hub C, vides tant que la fonction, éteinte par défaut, n'a pas tourné) : arrivée dans les migrations après le gel de la référence figée du Rust (18/12/2026, le Rust gelé ne l'avait pas) ; seule sa ligne est mise de côté",
@@ -248,6 +264,22 @@
   }
  },
  "champs": [
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/station/position-check(\\?|$)",
+   "pointeur": "/reference/ref_frame",
+   "valeur": "ETRF2000",
+   "raison": "repère de la position retenue par le hub, que la Station compare au sien (docs/contrat-api/09-controle-position.md) ; le Rust ne le donne pas. Seul le repère d'origine est mis de côté : un autre resterait un écart",
+   "commit": "migration reference_repere_date"
+  },
+  {
+   "methode": "GET",
+   "chemin": "^/api/v1/station/position-check(\\?|$)",
+   "pointeur": "/reference/ref_frame",
+   "valeur": null,
+   "raison": "même champ, base sans position",
+   "commit": "migration reference_repere_date"
+  },
   {
    "methode": "POST",
    "chemin": "^/api/v1/bases/[^/]+/credentials$",
@@ -2007,6 +2039,19 @@
    "commit": "f685bbf"
   }
  ],
+ "repere_reference": {
+  "table": "bases",
+  "repere": "ETRF2000",
+  "colonnes": [
+   "ref_epoch",
+   "ref_vx",
+   "ref_vy",
+   "ref_vz"
+  ],
+  "raison": "le hub C écrit le repère en vigueur avec toute position qui n'en a pas (le Rust le laissait vide : « celui de REF_FRAME »), et chaque base a en plus une date et une vitesse facultatives, vides dans tous les scénarios",
+  "decision": "docs/hub-c/point-reference.md, « Repère, date et vitesse »",
+  "commit": "migration reference_repere_date"
+ },
  "leves_position": {
   "raison": "Protéger les résultats et ne rapporter que la durée couverte par les solutions.",
   "commit": "e1123fd",

@@ -213,7 +213,9 @@ input.interrupteur:disabled{opacity:.55;cursor:default}
 .offbar p{margin:0;flex:1 1 260px;min-width:0;font-size:14px;line-height:1.45}
 .offcard{border-style:dashed;border-color:var(--ink2);display:flex;flex-direction:column;gap:14px;align-items:flex-start}
 .login{width:100%;max-width:460px;margin:24px auto 0;display:flex;flex-direction:column;gap:16px}
-.login .msg,.nr-ap .msg,.nr-avis .msg{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45}
+.login .msg,.nr-ap .msg,.nr-avis .msg,.app.pages-hub div.msg{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.45}
+/* Encadré juste sous un bouton, ou sous la rangée qui le porte (NEAR garde sa mise en page). */
+.app.pages-hub :is(button,div:has(>button))+div.msg:not(.nr-ap *,.nr-avis *){margin-top:12px}
 @container (min-width:900px){.login{margin-top:56px}}
 
 .vide{display:flex;gap:14px;align-items:flex-start;padding:18px;border:1px dashed var(--line);border-radius:12px;min-width:0}
@@ -561,6 +563,9 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 
 .app.pages-hub :is(#tl-publier,.save-donnees button):disabled{
   background:var(--p2)!important;color:var(--ink2)!important;border-color:var(--line)!important}
+/* Appairages : une demande seule se lit en deux colonnes ; les Stations reliées se rangent côte à côte. */
+.app.pages-hub .stations-reliees{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 32px;list-style:none;margin:0;padding:0}
+@container(min-width:900px){.app.pages-hub .demande-station.c12 .demande-corps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}}
 /* Comptes et droits : colonnes remplies de haut en bas ; droits lisibles sans couper un mot. */
 .app.pages-hub .pile{display:flex;flex-direction:column;gap:inherit;min-width:0}
 /* Assistant IA éteint : à droite « Ce qui part » et la limite, à gauche « Votre IA » puis « Ce qui est gardé ». */

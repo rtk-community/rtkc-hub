@@ -43,6 +43,8 @@ bases autour, ou une base absente du document de coordonnées. Dans ce cas, **le
 rover la base la plus proche**, comme le fait le point de montage `NEAR`. Le rover n'est donc
 pas laissé sans corrections.
 
+Le nombre de places VBS est limité.
+
 Ce qui se passe quand `vbsd` ne répond pas du tout n'est pas écrit dans le dépôt : voir
 « Ce qui n'est pas encore prouvé ».
 

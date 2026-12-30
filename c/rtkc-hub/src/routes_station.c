@@ -30,6 +30,7 @@
 #include "text.h"
 #include "vbs.h"
 
+#include "engine.h"
 #include "near.h"
 #include "mh_common.h"
 
@@ -550,7 +551,7 @@ void mh_h_station_position_check(mh_ctx *c)
 		goto out;
 	const char *v[1] = {s.mountpoint};
 	static const unsigned t[1] = {MH_OID_TEXT};
-	rref = mh_qt(db, SQL_ST_PC_REF_SOURCE, 1, v, nullptr, t);
+	rref = mh_qt(db, SQL_ST_PC_REF_REPERE, 1, v, nullptr, t);
 	if (!mh_db_ok(rref) || PQntuples(rref) != 1) {
 		mh_station_unavailable(c, rref);
 		rref = nullptr;
@@ -668,8 +669,12 @@ void mh_h_station_position_check(mh_ctx *c)
 	} else {
 		obs = mh_utc_now_json();
 	}
-	json_t *m = json_pack("{s:o, s:i, s:{s:o, s:I, s:I, s:I}, s:s, s:{s:o, s:o, s:o}, s:o, s:o, s:o, s:b, s:{s:s, s:s}}",
+	/* Propre au hub C : repère de la position retenue, que la Station compare au sien (contrat 09). */
+	json_t *repere = mh_db_bool(rref, 0, 1) ? json_string(mh_ppp_frame_of(isnull(rref, 0, 2) ? nullptr : PQgetvalue(rref, 0, 2)))
+						: json_null();
+	json_t *m = json_pack("{s:o, s:i, s:{s:o, s:o, s:I, s:I, s:I}, s:s, s:{s:o, s:o, s:o}, s:o, s:o, s:o, s:b, s:{s:s, s:s}}",
 			      "observed_at_utc", obs, "stale_after_s", 600, "reference", "source", jstr(rref, 0, 0),
+			      "ref_frame", repere,
 			      "generation", (json_int_t)ct[1], "reference_generation", (json_int_t)ct[1],
 			      "source_generation", (json_int_t)ct[0], "verdict", verdict, "methods", "network", network,
 			      "rtk_links", rtk, "ppp", ppp_v, "drift_mm_per_day", drift_v, "suggested_delta_enu_m", sugg,

@@ -248,6 +248,38 @@ function ok(cond, quoi) {
     await p.fill('#rg-z', '4672432.115');
     await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => main().locator('section').nth(1).getByRole('button', { name: 'Enregistrer' }).click());
     eq((await api('GET', '/api/v1/bases/VGB1')).j.ref_x, 4331297.351, 'position ECEF : relue par l\'API');
+    // Repère, date et vitesse de la position. Nouvelle position en Europe : rien n'est proposé.
+    const ecef = () => main().locator('section').nth(1);
+    const poserEcef = async (x, y, z) => { await p.fill('#rg-x', x); await p.fill('#rg-y', y); await p.fill('#rg-z', z); };
+    const garderEcef = () => apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => ecef().getByRole('button', { name: 'Enregistrer' }).click());
+    const datee = async () => { const b = (await api('GET', '/api/v1/bases/VGB1')).j; return [b.ref_frame, b.ref_epoch, b.ref_vx, b.ref_vy, b.ref_vz]; };
+    ok(!(await p.isVisible('#rg-hors')), 'repère : rien de proposé pour une base en Europe');
+    ok(/Repère : ETRF2000/.test(await ecef().innerText()), 'repère : celui de la position est affiché');
+    await p.fill('#rg-ep', '2019,5');
+    await p.fill('#rg-vit', '−0,012 0,017');
+    await ecef().getByRole('button', { name: 'Enregistrer' }).click();
+    await attendreTexte('trois nombres en mètres par an');
+    eq((await datee())[1], null, 'vitesse incomplète : refusée, rien enregistré');
+    await p.fill('#rg-vit', '−0,012 0,017 0,011');
+    await garderEcef();
+    eq(await datee(), ['ETRF2000', 2019.5, -0.012, 0.017, 0.011], 'date et vitesse : relues par l\'API');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) #rg-ep').defaultValue === '2019.5');
+    ok(/Changer la position ou le repère efface la date et la vitesse/.test(await ecef().innerText()), 'date : la page dit ce qui l\'efface');
+    ok(/Changer le repère efface la date/.test(await main().locator('section').first().innerText()), 'date : dit aussi à côté du repère');
+    // Position hors d'Europe : proposée, jamais changée d'office ; l'ancienne date quitte les champs.
+    await poserEcef('-4646000', '2553000', '-3534000');
+    ok(await p.isVisible('#rg-hors') && !(await p.isChecked('#rg-itrf')), 'hors d\'Europe : ITRF2020 proposé, non coché');
+    eq([await p.inputValue('#rg-ep'), await p.inputValue('#rg-vit')], ['', ''], 'position changée : ancienne date et ancienne vitesse retirées des champs');
+    await garderEcef();
+    eq(await datee(), ['ETRF2000', null, null, null, null], 'hors d\'Europe, sans cocher : repère inchangé, date effacée');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) #rg-x').defaultValue === '-4646000');
+    ok(await p.isVisible('#rg-hors'), 'hors d\'Europe : toujours proposé à la réouverture');
+    await p.check('#rg-itrf');
+    await p.fill('#rg-ep', '2020');
+    await garderEcef();
+    eq(await datee(), ['ITRF2020', 2020, null, null, null], 'hors d\'Europe, coché : ITRF2020 et date enregistrés ensemble');
+    await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) #rg-hors').hidden);
+    ok(!(await p.isVisible('#rg-hors')), 'déjà en ITRF2020 : plus rien de proposé');
     await p.selectOption('#rg-proprio', { label: 'admin' });
     await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => main().locator('section').nth(2).getByRole('button', { name: 'Enregistrer' }).click());
     b1 = (await api('GET', '/api/v1/bases/VGB1')).j;

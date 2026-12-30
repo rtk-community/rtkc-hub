@@ -39,6 +39,7 @@ case "$*" in
   *pg_dump*)
     [ -e "$ESSAI/etat/base-tronquee" ] && { echo "-- base factice"; exit 0; }
     printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
+  "compose config --format json") echo '{"services":{"backoffice":{"image":"rtkc-hub/hub:local"}}}' ;;
   "compose build") if [ -e "$ESSAI/etat/construction-ratee" ]; then echo "construction ratée"; exit 1; fi ;;
   "image prune"*) if [ -e "$ESSAI/etat/nettoyage-refuse" ]; then echo "démon Docker injoignable"; exit 1; fi ;;
   "compose ps -q backoffice"|"compose ps -q caster") echo "id-$4" ;;

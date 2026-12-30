@@ -27,8 +27,8 @@ par exemple `BASE_C`), toutes les 30 secondes par défaut.
 - **Base en RGF93 v2b** (cas le plus courant) : le 1021 est une transformation nulle ; il sert
   seulement à nommer le repère et à annoncer la projection et la grille.
 
-Le repère d'une base est celui de sa fiche (`ref_frame`), sinon celui du réseau (`REF_FRAME`,
-ETRF2000 par défaut). Le hub suppose que la position diffusée dans le 1005 de la base est bien
+Le repère d'une base est celui de sa fiche (`ref_frame`), écrit avec sa première position : celui du
+réseau à ce moment (`REF_FRAME`, ETRF2000 par défaut), sauf si un autre est choisi. Le hub suppose que la position diffusée dans le 1005 de la base est bien
 dans ce repère.
 
 ## Activer sur un mountpoint

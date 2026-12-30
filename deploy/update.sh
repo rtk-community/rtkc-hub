@@ -391,17 +391,43 @@ appliquer_scripts_montes() {
     docker compose up -d --no-deps --force-recreate "$service"
   done
 }
+# Après une coupure, Docker peut encore reconnaître une couche dont les
+# fichiers n'ont pas été écrits entièrement. Relire l'image effectivement
+# produite dans un conteneur sans volume ni réseau, sans lui passer les réglages.
+verifier_image_hub() {
+  local image
+  image=$(docker compose config --format json | python3 -I -c '
+import json, sys
+print(json.load(sys.stdin)["services"]["backoffice"]["image"])') || return 1
+  [ -n "$image" ] || return 1
+  borne 60s docker run --rm --network none --read-only --pull=never --entrypoint /bin/sh "$image" -ec '
+    cd /usr/local/bin
+    test -s .programmes.sha256
+    for fichier in *; do
+      test -s "$fichier" && test -x "$fichier" || exit 1
+    done
+    sha256sum --strict --status -c .programmes.sha256
+  '
+}
+
 verify_storage_overrides
 suivi etape=construction rev="$(git_depot . rev-parse --short=12 HEAD)"
 echo "==> Construction et redémarrage"
 git_depot . update-ref -d "$MAJ_FAITE" # reposée par maj_finie : une construction coupée se refait
 DOCKER_BUILDKIT=1 borne "$CONSTRUCTION_MAX" docker compose build
+verifier_image_hub || {
+  code_image=$?
+  case "$code_image" in 130|143) exit "$code_image" ;; esac
+  echo "Image du hub illisible ou incomplète. Nouvelle construction sans le cache." >&2
+  DOCKER_BUILDKIT=1 borne "$CONSTRUCTION_MAX" docker compose build --no-cache backoffice
+  verifier_image_hub || { echo "Image du hub non vérifiée. Les services ne sont pas remplacés." >&2; exit 1; }
+}
 suivi etape=redemarrage caster="$(caster_touche)"
 borne 1h docker compose up -d --remove-orphans
 appliquer_scripts_montes
-maj_finie
 suivi etape=verification
 attendre_hub
+maj_finie
 . deploy/serveur-meteo.sh; meteo_installer borne || true # un arrêt demandé ici ne défait pas la mise à jour
 . deploy/vbsd/installer.sh; vbs_installer borne || true
 # La mise à jour est faite : un nettoyage refusé (un autre est en cours) n'en fait pas un échec.

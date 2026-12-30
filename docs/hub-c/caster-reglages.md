@@ -96,10 +96,11 @@ adresse, ni une box qui héberge plusieurs bases.
 | Mots de passe faux avant d'écarter un **compte** depuis une adresse | 5 en une minute, pour 1 min, puis 2, 4… jusqu'à 1 h | `ban_failures`, `ban_window`, `ban_duration`, `ban_max_duration` de `deploy/caster/caster.yaml` |
 | Mots de passe faux avant de bannir l'**adresse entière** | 200 en une minute | `ban_address_failures` du même fichier |
 
+- Le nombre de places VBS est limité.
 - Un appareil qui répète un mauvais mot de passe n'écarte que son compte : les autres appareils de la
   même adresse restent servis.
 - Le hub et ses services (passerelle web des rovers, API d'administration, contrôle qualité, VBS) ne sont
-  ni limités ni bannis, et des places leur restent réservées quand le caster est plein : un huitième du
+  ni limités en connexions ni bannis, et des places leur restent réservées quand le caster est plein : un huitième du
   total, 2 048 au plus. Les dernières (16 au plus) ne servent qu'à l'API d'administration, que les rovers
   de la passerelle web ne privent donc jamais. Le conteneur du caster relève lui-même les adresses du
   réseau de Docker à chaque démarrage. La passerelle de ce réseau n'en fait pas partie : selon

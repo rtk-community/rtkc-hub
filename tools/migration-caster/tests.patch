@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..b2c6273 100644
+index 32f7e96..af59166 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -15,0 +16 @@ import datetime
@@ -179,6 +179,22 @@ index 32f7e96..b2c6273 100644
 @@ -948 +1028 @@ def scenarios_vbs_reessai(travail, proc):
 -    flux = trame(1077, 25, 6)
 +    flux = msm_essai(1077, False, station=6, epoch=124456)
+@@ -1197,2 +1277,2 @@ def une_vbs_noms(binaire, lanceur):
+-# Instance « vbs-minuterie » : armement de la minuterie de vidage VBS (30 s) qui échoue
+-# (tests/minuterie.c, CASTER_ESSAI_ECHEC_MINUTERIE_S=30). Relecture de main (08ebe90) : un rover servi par le
++# Instance « vbs-minuterie » : armement de la minuterie de vidage VBS (2 s) qui échoue
++# (tests/minuterie.c, CASTER_ESSAI_ECHEC_MINUTERIE_S=2). Relecture de main (08ebe90) : un rover servi par le
+@@ -1206 +1286 @@ def une_vbs_minuterie(binaire, lanceur):
+-    avec_resolveur(binaire, "vbs-minuterie", {"CASTER_ESSAI_ECHEC_MINUTERIE_S": "30"},
++    avec_resolveur(binaire, "vbs-minuterie", {"CASTER_ESSAI_ECHEC_MINUTERIE_S": "2"},
+@@ -1217,2 +1297,2 @@ def scenarios_vbs_minuterie(travail, proc):
+-    serveur (30 s), et le caster sert encore (le code de sortie de l'arrêt est vérifié par
+-    executer)."""
++    serveur (2 s ; l'essai n'attend qu'une seconde), et le caster sert encore (le code de sortie de
++    l'arrêt est vérifié par executer)."""
+@@ -1235 +1315 @@ def scenarios_vbs_minuterie(travail, proc):
+-    verifie(attendre_journal(travail, "not running", 2),
++    verifie(attendre_journal(travail, "not running", 1),
 @@ -2555,0 +2636,2 @@ def principal():
 +    executer(binaire, lanceur, "vbs-continuite", [("caster.yaml", CONFIG_VBS_CONTINUITE),
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
@@ -227,7 +243,7 @@ index 32f7e96..b2c6273 100644
 @@ -4583,0 +4707 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..330a8b7 100644
+index 862ed25..033cd93 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
 @@ -1176 +1176 @@
@@ -314,7 +330,7 @@ index 862ed25..330a8b7 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1639,66 @@
+@@ -1561,0 +1639,102 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -326,6 +342,42 @@ index 862ed25..330a8b7 100644
 +      "x-sous-onglet": "limites",
 +      "x-application": "rechargement",
 +      "x-unite": "connexions"
++    },
++    "vbs_connections_per_client": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 1024,
++      "default": 0,
++      "description": "Le nombre de places VBS est limité : rovers servis en même temps pour une adresse (un /64 en IPv6) si le point de montage est public, sinon pour un compte. Au-delà, la base la plus proche est servie. 0 : sans limite.",
++      "x-groupe": "near_vbs",
++      "x-onglet": "flux",
++      "x-sous-onglet": "near_vbs",
++      "x-application": "rechargement",
++      "x-unite": "connexions"
++    },
++    "vbs_new_tiles_per_client": {
++      "type": "integer",
++      "minimum": 0,
++      "maximum": 10000,
++      "default": 0,
++      "description": "Tuiles VBS nouvelles que cette adresse ou ce compte peut demander d'un coup. Au-delà, un rover déjà servi garde sa tuile et un nouveau reçoit la base la plus proche. 0 : sans limite.",
++      "x-groupe": "near_vbs",
++      "x-onglet": "flux",
++      "x-sous-onglet": "near_vbs",
++      "x-application": "rechargement",
++      "x-unite": "tuiles"
++    },
++    "vbs_new_tile_delay": {
++      "type": "integer",
++      "minimum": 1,
++      "maximum": 3600,
++      "default": 10,
++      "description": "Temps pour retrouver une tuile nouvelle. Sans effet si vbs_new_tiles_per_client vaut 0.",
++      "x-groupe": "near_vbs",
++      "x-onglet": "flux",
++      "x-sous-onglet": "near_vbs",
++      "x-application": "rechargement",
++      "x-unite": "s"
 +    },
 +    "http_request_max_size": {
 +      "type": "integer",
@@ -434,7 +486,7 @@ index a8fb2f2..d539a98 100644
 @@ -514,0 +560 @@ int main(void) // nodiscard: non, point d'entrée du programme d'essai
 +	ESSAI(essai_comptes_liste_et_levee);
 diff --git a/tests/test_config.c b/tests/test_config.c
-index cb2543c..2a93083 100644
+index cb2543c..d0ddab2 100644
 --- a/tests/test_config.c
 +++ b/tests/test_config.c
 @@ -398,0 +399,3 @@ static void essai_defauts(void)
@@ -455,9 +507,12 @@ index cb2543c..2a93083 100644
 +	}
 +	REFUSE(ECOUTE "gps_l2py_correction: 1\n", 3, "gps_l2py_correction");
 +	REFUSE(ECOUTE "gps_l2py_fixed_build: -1\n", 3, "gps_l2py_fixed_build");
-@@ -437,0 +454,10 @@ static void essai_extensions(void)
+@@ -437,0 +454,13 @@ static void essai_extensions(void)
 +		VERIFIE_ENTIERS(c.max_clients_per_address, 0); // éteints : comme l'actuel
 +		VERIFIE_ENTIERS(c.ban_address_failures, 0);
++		VERIFIE_ENTIERS(c.vbs_connections_per_client, 0);
++		VERIFIE_ENTIERS(c.vbs_new_tiles_per_client, 0);
++		VERIFIE_ENTIERS(c.vbs_new_tile_delay, 10);
 +		VERIFIE_ENTIERS(c.http_request_max_size, 0);
 +		VERIFIE_ENTIERS(c.connections_memory_max, 0);
 +		VERIFIE_ENTIERS(c.dead_peer_timeout, 0);
@@ -466,9 +521,12 @@ index cb2543c..2a93083 100644
 +		VERIFIE(!c.log_private);
 +		VERIFIE(c.log_detail_file == nullptr);
 +		VERIFIE(!c.log_detail_keep);
-@@ -451,0 +478,6 @@ static void essai_extensions(void)
+@@ -451,0 +481,9 @@ static void essai_extensions(void)
 +	REFUSE(ECOUTE "max_clients_per_address: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "ban_address_failures: 100001\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "vbs_connections_per_client: 1025\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "vbs_new_tiles_per_client: -1\n", 3, "hors des bornes");
++	REFUSE(ECOUTE "vbs_new_tile_delay: 0\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "http_request_max_size: 1048577\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "connections_memory_max: -1\n", 3, "hors des bornes");
 +	REFUSE(ECOUTE "dead_peer_timeout: 3601\n", 3, "hors des bornes");
@@ -498,15 +556,19 @@ index a0ce649..26a7984 100644
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..fe29903 100644
+index 1b876bc..6855562 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -76,0 +77,2 @@ supposé, non confirmé par un document.
 +| `gps_l2py_correction` | booléen | absente : non (flux relayés tels quels) | extension : retrait du signal GPS L2 P(Y) des bases UM980 concernées en présence de L2C : [`ntrip.md`](ntrip.md) § 2.2 ; relue au rechargement, sans couper les flux | — |
 +| `gps_l2py_fixed_build` | entier | 0 : aucun connu | extension : premier numéro de micrologiciel (« …Build25621 » dans la 1033) qui n'a plus ce décalage ; à partir de lui, `gps_l2py_correction` ne touche plus à la base. Le seuil est appliqué dès le rechargement à la dernière annonce 1033 | — |
-@@ -107,0 +110 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -77,0 +80,3 @@ supposé, non confirmé par un document.
++| `vbs_connections_per_client` | entier, 0 à 1 024 | 0 : sans limite | extension : le nombre de places VBS est limité. Rovers servis par le VBS en même temps pour une adresse (un /64 en IPv6) si le point de montage est public, sinon pour un compte ; au-delà, base la plus proche ([`ntrip.md`](ntrip.md) § 6.2). Relue au rechargement ; 16 dans la configuration livrée par le hub | — |
++| `vbs_new_tiles_per_client` | entier, 0 à 10 000 | 0 : sans limite | extension : tuiles VBS nouvelles d'un coup, pour la même adresse ou le même compte. Relue au rechargement ; 12 dans la configuration livrée par le hub | — |
++| `vbs_new_tile_delay` | entier (s), 1 à 3 600 | 10 | extension : temps pour retrouver une tuile nouvelle ; sans effet si `vbs_new_tiles_per_client` vaut 0 | — |
+@@ -107,0 +113 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `ban_address_failures` | entier, 0 à 100 000 | 0 : l'adresse entière est bannie dès `ban_failures` | au-dessus de 0 : `ban_failures` n'écarte que le couple adresse et compte (mot de passe faux répété d'un appareil : ses voisins de la même adresse restent servis) ; l'adresse entière n'est bannie qu'après ce nombre d'échecs. Une adresse de `hub_addresses`, ou de règle `-1` dans la liste de blocage, n'est jamais bannie |
-@@ -108,0 +112,9 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
+@@ -108,0 +115,9 @@ défaut (il ne change rien tant qu'une adresse ne se trompe pas 5 fois en une mi
 +| `max_clients_per_address` | entier, 0 à 10 000 000 | 0 : sans limite | connexions ouvertes d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage la remplace pour son préfixe (`-1` : sans limite). Sans effet sur `hub_addresses`, qui garde aussi des places réservées sous `max_clients` (un huitième, 2 048 au plus), dont les dernières (la moitié, 16 au plus) pour la seule API d'administration : aucun flux ne les prend, pas même ceux du hub |
 +| `http_request_max_size` | entier (octets), 0 à 1 048 576 | 0 : seule chaque ligne est bornée | taille d'une requête entière, ligne de requête et en-têtes compris ; au-delà : 431 (400 dès la ligne de requête) |
 +| `connections_memory_max` | entier (Mio), 0 à 1 048 576 | 0 : sans plafond | mémoire tenue par toutes les connexions, tampons du système compris, mesurée chaque seconde. Au-delà : requêtes inachevées et réponses non lues, puis rovers en retard (32 Kio en attente ou plus, part fixe de TLS non comptée), les plus gros d'abord, fermés (raison `memoire`), et nouvelles connexions refusées, jusqu'au retour sous le plafond. Un seizième avant ce plafond, les clients en retard commencent à être fermés et les nouveaux rovers sont refusés (503) : cette place reste aux bases. Jamais `hub_addresses`, et jamais une base en service. Une connexion compte 8 Kio, 48 Kio en TLS, plus ce qui attend dans ses tampons |
@@ -533,7 +595,7 @@ index 549bebc..b7f877d 100644
 -| `memoire` | `ntrip` | toute ligne `out of memory` |
 +| `memoire` | `ntrip` | toute ligne `out of memory`, `connections memory over …`, `… close to …` et `… almost full …` (`connections_memory_max`) |
 diff --git a/docs/contrats/ntrip.md b/docs/contrats/ntrip.md
-index 3bb7cc0..dce4ebd 100644
+index 3bb7cc0..ff24279 100644
 --- a/docs/contrats/ntrip.md
 +++ b/docs/contrats/ntrip.md
 @@ -93,0 +94,12 @@ En-têtes d'un flux NTRIP 2 (banc 02 c2) :
@@ -553,6 +615,65 @@ index 3bb7cc0..dce4ebd 100644
 -  reste (p15, p19) ; il n'y a pas de remplacement.
 +  reste (p15, p19) ; il n'y a pas de remplacement, sauf avec `session_takeover` (écart voulu) quand la
 +  liaison de la première est perdue : [`../extensions/acces.md`](../extensions/acces.md) § 8.
+@@ -359 +372 @@ identique.
+-   par u1. Ici : seulement les GGA valides (§ 2.3), et seulement tant que moins de 4 096 octets
++   par u1. Ici : seulement les GGA valides (§ 2.3), espacées quand les places sont limitées (§ 6.2), et seulement tant que moins de 4 096 octets
+@@ -367 +380,2 @@ identique.
+-   fermée au plus **30 s** après le départ du rover (durée de l'ancien caster non observée).
++   fermée au plus **2 s** après le départ du rover (30 s auparavant ; durée de l'ancien caster non
++   observée). Écart voulu : elle ne servirait plus à personne, un rover qui revient en ouvre une autre.
+@@ -460,21 +474,30 @@ L'hôte VBS est exempté du quota par adresse (journal au démarrage).
+-- **`Stopping source_fetcher (0x…)`** : l'ancien caster écrit une adresse mémoire (normalisée au banc) ;
+-  ici un identifiant opaque de 12 chiffres hexadécimaux (le numéro de la connexion), pour ne rien
+-  dire de la disposition du processus.
+-- **`User-Agent: NTRIP RTK Community Client 0.8.1`** : gardé tel quel pour que le banc 10 soit
+-  identique (le caster VBS le reçoit) ; s'annoncer sous le nom propre de ce caster, comme pour
+-  `Server:`, serait un écart voulu : décision du propriétaire (question de la PR VBS).
+-- **Événements** : `rover.connect` au premier choix (VBS compris), `rover.bascule` `vbs` au
+-  passage au VBS, `vbs_repli` au repli, `vbs_sortie` à la sortie de la fenêtre (`evenements.md`
+-  § 4.3). Un `vbs_mountpoint` retiré au rechargement n'est pas une sortie de la fenêtre : le
+-  rover passe à la base la plus proche avec la raison `base_ecartee`, sans la ligne
+-  `VBS: leaving (…, out of window)`.
+-- **Cas essayés** (relecture des PR 34 et 35, instances « vbs-cas », « vbs-plafond » et
+-  « vbs-1024 » de `tests/service.py`) : rover parti avant que la connexion VBS soit établie
+-  (fermée aussitôt, sans attendre le serveur) ; sortie de la fenêtre (12,8 km de la base : le
+-  rover reste au VBS, dans l'hystérésis ; 12,2 km : il passe à la base, sa dernière 1005 d'abord,
+-  et la connexion VBS reste ouverte jusqu'à la fin du serveur, ce qu'il envoie encore étant
+-  jeté) ; plafond `max_clients` atteint et 1 024 connexions sortantes (le 1 025ᵉ rover servi par
+-  la base, une ligne WARNING par seconde au plus, une place rendue sert de nouveau).
+-- **`vbs_mountpoint` retiré au rechargement** pendant qu'un rover y est servi : il reste servi par
+-  le caster VBS jusqu'à son calcul suivant (10 s au moins après le précédent, les candidates
+-  ayant changé), puis passe à la base la plus proche comme un rover NEAR (instance « vbs-cas »).
++
++### 6.2 Places limitées (extension)
++
++Le nombre de places VBS est limité, pour chaque **client** : le compte quand le point de montage VBS demande
++un compte ; sinon l'adresse (un /64 en IPv6 ; celle annoncée par un mandataire de confiance). Sur un point
++de montage **public**, aucun compte n'est vérifié (`../extensions/acces.md` § 2.2) : l'adresse compte seule,
++même si le rover envoie un compte. Les adresses du hub (`hub_addresses`) comptent comme les autres. Deux
++plafonds, clés absentes : sans limite.
++
++- **`vbs_connections_per_client`** : rovers servis par le VBS en même temps. Un rover parti rend sa place
++  aussitôt : s'il se reconnecte, il ne compte pas deux fois.
++- **`vbs_new_tiles_per_client`** et **`vbs_new_tile_delay`** : une réserve de tuiles nouvelles, dont une
++  revient à chaque délai. Le caster ne connaît pas la grille du caster VBS : il compte les **lieux** transmis,
++  dont chacun ouvre une tuile au plus. Une tuile reste ouverte un moment après le départ de son dernier
++  rover : un lieu compte encore 125 s. Un client a 32 lieux au plus, quelle que soit sa réserve.
++  - Rover à moins de 150 m de son lieu : ses GGA sont transmises, rien n'est compté.
++  - Plus loin : une GGA est transmise, et son lieu compté, quand le rover s'est éloigné d'un **pas**, de 300 m
++    réserve pleine à 12 km réserve vide (3,2 km à la moitié ; plus long aussi au-delà de 16 lieux). D'ici
++    là, le VBS garde le lieu précédent.
++  - Plus de tuile disponible : le rover garde la sienne, sans coupure.
++  - Nouvelle connexion à moins d'un pas (4 km au plus) d'un lieu du client : elle reprend ce lieu, sans rien
++    compter.
++  - Une demande que le caster VBS refuse, ou qui ne l'a pas atteint, est rendue à la réserve.
++- **Rover refusé** (plafond, réserve, ou réponse 503 du caster VBS) : servi par la base la plus proche, jamais
++  coupé, nouvel essai du VBS après `vbs.retry_delay` (§ 6.1).
++- 4 096 clients sont suivis au plus : au-delà, le plus ancien sans connexion est oublié. Un rechargement
++  garde les comptes en cours et applique aussitôt les nouveaux plafonds, sans couper personne.
++- Places occupées et refus : `caster_vbs_upstream_connections` et `caster_vbs_refusals_total` (`metrics.md`
++  § 3.3). Journal : une ligne par minute au plus (`journaux.md` § 3). Essais : `tests/test_vbs.c`, et les
++  scénarios `vbs_places_*` du hub.
 diff --git a/docs/extensions/acces.md b/docs/extensions/acces.md
 index aaa8396..741ec16 100644
 --- a/docs/extensions/acces.md
@@ -689,15 +810,17 @@ index fe636f3..db3b8ad 100644
 @@ -237,0 +335 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_sans_fautes);
 diff --git a/docs/contrats/journaux.md b/docs/contrats/journaux.md
-index 29e5118..e5a254f 100644
+index 29e5118..53b2b8f 100644
 --- a/docs/contrats/journaux.md
 +++ b/docs/contrats/journaux.md
-@@ -360,2 +360,2 @@ quelle pour que le banc compare (03, 10, 11). Volume borné (écart voulu, relec
+@@ -185,0 +186 @@ Niveau INFO sauf mention. Les lignes de démarrage et d'arrêt sont aussi celles
++| VBS : places limitées (ligne propre à ce caster, INFO, une par minute au plus, sans adresse, compte ni position ; `ntrip.md` § 6.2) | `VBS: places limited, 3 request(s) refused since the last line, 16 connection(s) open` | — |
+@@ -360,2 +361,2 @@ quelle pour que le banc compare (03, 10, 11). Volume borné (écart voulu, relec
 -35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. Aucune autre
 -ligne, aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
 +35) : au plus une ligne par seconde et par rover sans base, au lieu d'une par GGA. En dehors des
 +lignes VBS, aucune autre ligne ni aucun événement (`evenements.md` § 4.3) ne porte de GGA, de position ni de distance ;
-@@ -366,2 +366,43 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
+@@ -366,2 +367,43 @@ mois ou au-delà d'un plafond de taille (étape 7, décision du propriétaire du
 -03/12/2026 : position gardée**, telle quelle, au journal général (cette ligne et les quatre lignes
 -VBS ci-dessous) ; pas de niveau DEBUG, pas d'arrondi. La changer resterait un écart voulu au banc.
 +28/12/2026, qui remplace celle du 03/12/2026 (« position gardée telle quelle »)** : l'administrateur
@@ -743,7 +866,7 @@ index 29e5118..e5a254f 100644
 +  ligne ne reste jamais plus longtemps que ce qui était promis quand elle a été écrite.
 +- Disque plein : une ligne qui ne tient pas est perdue, le caster continue. Fichier effacé ou remplacé
 +  pendant la marche : un autre s'ouvre dans la minute ; un lien est effacé, jamais suivi.
-@@ -374,4 +415,6 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
+@@ -374,4 +416,6 @@ dixième de degré), `Connected to … for /46.000000/4.840000/147.0?c=3.1`, `fa
 -packets sent, … for 46.000000/4.840000/147.0?c=3.1` (nom du flux). Gardées telles quelles pour
 -que le banc 10 reste identique ; mêmes règles que `dist_table` (niveau INFO, effacement après 6
 -mois : § 6 et § 6.1). Les retirer ou les arrondir serait un écart voulu au banc 10, avec un nouvel
@@ -770,7 +893,7 @@ index 2874f4d..da0ed7b 100644
 +	adresse_ecrire_reseau(&a, t, sizeof t);
 +	VERIFIE_CHAINES(t, "203.0.113.0/24");
 diff --git a/tests/test_journal.c b/tests/test_journal.c
-index bde4189..408149c 100644
+index bde4189..d12cdc9 100644
 --- a/tests/test_journal.c
 +++ b/tests/test_journal.c
 @@ -10,0 +11 @@
@@ -847,7 +970,7 @@ index bde4189..408149c 100644
 +
 +// Horloge du journal gardé (journal.c n'appelle time que pour lui), décalée par l'essai ci-dessous.
 +static time_t decalage;
-+time_t time(time_t *t)
++[[nodiscard]] time_t time(time_t *t)
 +{
 +	struct timespec ts = {};
 +	VERIFIE(clock_gettime(CLOCK_REALTIME, &ts) == 0);
@@ -858,7 +981,7 @@ index bde4189..408149c 100644
 +}
 +
 +// Fichier du journal gardé ouvert il y a `age` secondes, de `octets` octets ; rend son nom.
-+static const char *ancien(time_t age, off_t octets)
++[[nodiscard]] static const char *ancien(time_t age, off_t octets)
 +{
 +	static char nom[32];
 +	time_t t = time(nullptr) - age;
@@ -1121,6 +1244,315 @@ index bde4189..408149c 100644
 +	ESSAI(essai_detail_garde);
 +	ESSAI(essai_detail_durees);
 +	ESSAI(essai_detail_recul);
+diff --git a/docs/contrats/metrics.md b/docs/contrats/metrics.md
+index 6254dbf..586f139 100644
+--- a/docs/contrats/metrics.md
++++ b/docs/contrats/metrics.md
+@@ -120,0 +121 @@ propriétaire le veut (§ 6).
++| `caster_vbs_refusals_total{reason}` | counter | demandes non servies parce que le nombre de places VBS est limité, par `reason` : `connections` (plafond de rovers servis en même temps, ou de connexions du caster), `tiles` (nouvelle connexion, réserve de tuiles vide), `moves` (rover déjà servi, réserve vide : il garde sa tuile), `full` (réponse 503 du caster VBS) (`ntrip.md` § 6.2) |
+diff --git a/tests/test_metriques.c b/tests/test_metriques.c
+index d7736fe..d5c4a16 100644
+--- a/tests/test_metriques.c
++++ b/tests/test_metriques.c
+@@ -85,0 +86 @@ static const char *const FAMILLES[] = {
++	"caster_vbs_refusals_total",
+@@ -126 +127 @@ static void essai_page_vide(void)
+-	VERIFIE_ENTIERS(l.echantillons, 137); // 76, 9 du bilan (§ 3.4), 4 GELF et historique (historique-gelf.md), relais_retire, les 4 caster_relay_refusals_total, les 8 ClickHouse, l'alerte tls_poignee (étape 9), et quarantaine (source, refus) et arret_urgence (client) de l'API Protobuf ; modules WebAssembly (§ 3.5) : 4 + 2 + 12 + 3, le refus regle_wasm, les alertes wasm_erreurs et wasm_mis_de_cote, et les 2 modules mis de côté ; les 2 de la révision du hub (§ 3.6) ; adresse_bloquee (source, client) ; la raison de bascule vbs_sortie
++	VERIFIE_ENTIERS(l.echantillons, 141); // les 4 caster_vbs_refusals_total ; avant, 137 : 76, 9 du bilan (§ 3.4), 4 GELF et historique (historique-gelf.md), relais_retire, les 4 caster_relay_refusals_total, les 8 ClickHouse, l'alerte tls_poignee (étape 9), et quarantaine (source, refus) et arret_urgence (client) de l'API Protobuf ; modules WebAssembly (§ 3.5) : 4 + 2 + 12 + 3, le refus regle_wasm, les alertes wasm_erreurs et wasm_mis_de_cote, et les 2 modules mis de côté ; les 2 de la révision du hub (§ 3.6) ; adresse_bloquee (source, client) ; la raison de bascule vbs_sortie
+@@ -208,0 +210,3 @@ static void essai_compteurs(void)
++	metriques_refus_vbs(&m, MX_VBS_CONNEXIONS);
++	metriques_refus_vbs(&m, MX_VBS_SUITES);
++	metriques_refus_vbs(&m, MX_VBS_SUITES);
+@@ -271,0 +276,4 @@ static void essai_compteurs(void)
++	VERIFIE_ENTIERS(valeur(t, n, "caster_vbs_refusals_total{reason=\"connections\"}"), 1);
++	VERIFIE_ENTIERS(valeur(t, n, "caster_vbs_refusals_total{reason=\"tiles\"}"), 0);
++	VERIFIE_ENTIERS(valeur(t, n, "caster_vbs_refusals_total{reason=\"moves\"}"), 2);
++	VERIFIE_ENTIERS(valeur(t, n, "caster_vbs_refusals_total{reason=\"full\"}"), 0);
+@@ -496 +504 @@ static void essai_cout(void)
+-		VERIFIE_ENTIERS(l.echantillons, 137 + 4 * BASES);
++		VERIFIE_ENTIERS(l.echantillons, 141 + 4 * BASES);
+diff --git a/tests/test_vbs.c b/tests/test_vbs.c
+index 76d2fa6..799661a 100644
+--- a/tests/test_vbs.c
++++ b/tests/test_vbs.c
+@@ -6 +6,2 @@
+-// caster VBS (200 et flux, 404 au statut seul, ICY, chunked, illisible, bornes, octet par octet).
++// caster VBS (200 et flux, 404 au statut seul, ICY, chunked, illisible, bornes, octet par octet) ;
++// partage des places (§ 6.2) : réserve, lieux connus, flottes, horloge, réglages relus, mémoire.
+@@ -12,0 +14 @@
++#include <sys/socket.h>
+@@ -144,0 +147,255 @@ static void essai_reponse(void)
++static const struct vbs_reglage LIVRE = {.connexions = 16, .tuiles = 12, .delai_s = 10};
++
++// Position à `x` km vers l'est et `y` km vers le nord d'un point du centre de la France.
++[[nodiscard]] static struct near_position km(double x, double y)
++{
++	return (struct near_position){(float)(46.0 + y / 111.2), (float)(2.0 + x / 77.2)};
++}
++
++[[nodiscard]] static struct adresse adresse(const char *t)
++{
++	struct adresse a = {0};
++	VERIFIE(adresse_lire(t, &a));
++	return a;
++}
++
++static struct vbs_clients t;
++
++// Connexion ouverte puis fermée aussitôt : la tuile reste ouverte un moment.
++[[nodiscard]] static bool ouvrir(struct vbs_client *c, int64_t h, struct near_position p)
++{
++	bool prise;
++	if (!vbs_client_ouvrir(&t, c, &LIVRE, h, &p, &prise)) {
++		return false;
++	}
++	vbs_client_quitter(&t, c, h, p);
++	return true;
++}
++
++static void essai_reserve(void)
++{
++	struct adresse a = adresse("192.0.2.1");
++	struct vbs_client *c = vbs_client_trouver(&t, nullptr, &a, &LIVRE, 0);
++	if (c == nullptr) {
++		ECHEC("client");
++		return;
++	}
++	for (int k = 0; k < 12; k++) {
++		VERIFIE(ouvrir(c, 0, km(20 * k, 0)));
++	}
++	VERIFIE(!ouvrir(c, 0, km(300, 0)));
++	VERIFIE(!ouvrir(c, 9999, km(300, 0)));
++	// Lieux connus : rien n'est pris, même réserve vide ; un lieu voisin sert le même.
++	struct near_position p = km(41, 0);
++	bool prise = true;
++	VERIFIE(vbs_client_ouvrir(&t, c, &LIVRE, 9999, &p, &prise) && !prise);
++	VERIFIE(near_distance(p, km(40, 0)) < 1);
++	VERIFIE(ouvrir(c, 10000, km(300, 0)));
++	VERIFIE(!ouvrir(c, 10000, km(320, 0)));
++	// Tuile refusée par le caster VBS : rendue, et le lieu n'est pas retenu.
++	p = km(320, 0);
++	VERIFIE(vbs_client_ouvrir(&t, c, &LIVRE, 20000, &p, &prise) && prise);
++	vbs_client_rembourser(c, &LIVRE, p);
++	vbs_client_quitter(&t, c, 20000, p);
++	VERIFIE(ouvrir(c, 20000, km(340, 0)));
++	VERIFIE(!ouvrir(c, 20000, km(320, 0)));
++	// Horloge qui recule : rien n'est donné ni perdu, puis le temps compte de nouveau.
++	VERIFIE(!ouvrir(c, 5000, km(320, 0)));
++	VERIFIE(!ouvrir(c, 14999, km(320, 0)));
++	VERIFIE(ouvrir(c, 15000, km(320, 0)));
++	// Longtemps après : la réserve pleine, pas plus.
++	for (int k = 0; k < 12; k++) {
++		VERIFIE(ouvrir(c, INT64_MAX / 2, km(20 * k, 200)));
++	}
++	VERIFIE(!ouvrir(c, INT64_MAX / 2, km(300, 200)));
++	vbs_clients_liberer(&t);
++}
++
++static void essai_reglage_relu(void)
++{
++	struct adresse a = adresse("192.0.2.1");
++	struct vbs_client *c = vbs_client_trouver(&t, nullptr, &a, &LIVRE, 0);
++	if (c == nullptr) {
++		ECHEC("client");
++		return;
++	}
++	struct vbs_reglage sans = {0, 0, 10};
++	struct vbs_reglage une = {1, 1, 3600};
++	struct near_position lieu = km(0, 0);
++	bool prise;
++	// Sans limite : tout est transmis.
++	for (int k = 0; k < 100; k++) {
++		struct near_position p = km(20 * k, 0);
++		VERIFIE(vbs_client_avancer(c, &sans, k, &lieu, p) == VBS_TRANSMETTRE && lieu.lon == p.lon);
++		VERIFIE(vbs_client_ouvrir(&t, c, &sans, k, &p, &prise) && !prise);
++	}
++	// Baissée : une seule tuile. Remontée : la réserve se remplit au nouveau rythme.
++	struct near_position p = km(0, 50);
++	VERIFIE(vbs_client_ouvrir(&t, c, &une, 100, &p, &prise) && prise);
++	p = km(20, 50);
++	VERIFIE(!vbs_client_ouvrir(&t, c, &une, 100, &p, &prise));
++	VERIFIE(ouvrir(c, 10100, km(20, 50)));
++	VERIFIE(!ouvrir(c, 10100, km(40, 50)));
++	// Éteinte puis rallumée : réserve pleine.
++	VERIFIE(vbs_client_trouver(&t, nullptr, &a, &sans, 10200) == c);
++	for (int k = 0; k < 12; k++) {
++		VERIFIE(ouvrir(c, 10300, km(20 * k, 90)));
++	}
++	VERIFIE(!ouvrir(c, 10300, km(300, 90)));
++	vbs_clients_liberer(&t);
++}
++
++// `n` rovers d'un même client, chacun sur sa route à `kmh`, une GGA par seconde pendant une heure.
++// Rend le plus grand écart (m) entre un rover et sa dernière position transmise ; `*refus` : nouveaux
++// venus refusés, un par minute.
++[[nodiscard]] static float flotte(int n, double kmh, int *refus)
++{
++	struct vbs_client *c = vbs_client_trouver(&t, "flotte", nullptr, &LIVRE, 0);
++	struct near_position lieu[16];
++	float ecart = 0;
++	*refus = 0;
++	for (int k = 0; c != nullptr && k < n; k++) {
++		lieu[k] = km(0, 30 * k);
++		bool prise;
++		VERIFIE(vbs_client_ouvrir(&t, c, &LIVRE, k * 10000, &lieu[k], &prise) && prise);
++	}
++	for (int s = 1; c != nullptr && s <= 3600; s++) {
++		for (int k = 0; k < n; k++) {
++			struct near_position p = km(kmh * s / 3600, 30 * k);
++			(void)vbs_client_avancer(c, &LIVRE, (10 * n + s) * 1000, &lieu[k], p);
++			float d = near_distance(lieu[k], p);
++			ecart = d > ecart ? d : ecart;
++		}
++		if (s % 60 == 30) {
++			*refus += !ouvrir(c, (10 * n + s) * 1000, km(-1000, 30 * s / 60));
++		}
++	}
++	vbs_clients_liberer(&t);
++	return ecart;
++}
++
++static void essai_usage_normal(void)
++{
++	int refus;
++	VERIFIE(flotte(1, 0, &refus) == 0 && refus == 0);
++	VERIFIE(flotte(12, 5, &refus) < 2000 && refus == 0);
++	VERIFIE(flotte(1, 130, &refus) < 800 && refus == 0);
++	VERIFIE(flotte(4, 130, &refus) < 3000 && refus == 0);
++	VERIFIE(flotte(12, 130, &refus) < 7000 && refus == 0);
++	VERIFIE(flotte(16, 50, &refus) < 6000 && refus == 0);
++}
++
++static void essai_avancer(void)
++{
++	struct vbs_client *c = vbs_client_trouver(&t, "rover", nullptr, &LIVRE, 0);
++	if (c == nullptr) {
++		ECHEC("client");
++		return;
++	}
++	struct near_position lieu = km(0, 0);
++	bool prise;
++	VERIFIE(vbs_client_ouvrir(&t, c, &LIVRE, 0, &lieu, &prise) && prise);
++	// Sur place : transmis, et la référence ne suit pas un lent glissement.
++	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(0.1, 0)) == VBS_TRANSMETTRE && lieu.lon == km(0, 0).lon);
++	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(0.2, 0)) == VBS_ATTENDRE && lieu.lon == km(0, 0).lon);
++	// Arrêté à 200 m du lieu retenu : jamais coupé ni compté, une heure durant.
++	for (int k = 0; k < 3600; k++) {
++		VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(0.2, 0)) == VBS_ATTENDRE);
++	}
++	// Un saut par GGA : une tuile chacun, puis la dernière est gardée.
++	for (int k = 1; k < 12; k++) {
++		VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(20 * k, 0)) == VBS_TRANSMETTRE);
++	}
++	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(300, 0)) == VBS_RETENIR && lieu.lon == km(220, 0).lon);
++	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(222, 0)) == VBS_ATTENDRE);
++	VERIFIE(vbs_client_avancer(c, &LIVRE, 0, &lieu, km(220.1, 0)) == VBS_TRANSMETTRE);
++	VERIFIE(vbs_client_avancer(c, &LIVRE, 10000, &lieu, km(300, 0)) == VBS_TRANSMETTRE);
++	// Reconnexion au même endroit, réserve vide : possible.
++	VERIFIE(ouvrir(c, 10000, km(300, 0)));
++	vbs_clients_liberer(&t);
++}
++
++// Les tuiles encore ouvertes comptent : 32 lieux au plus pour un client, quelle que soit la réserve.
++static void essai_lieux(void)
++{
++	struct vbs_reglage large = {0, 1000, 1};
++	struct vbs_client *c = vbs_client_trouver(&t, "lieux", nullptr, &large, 0);
++	if (c == nullptr) {
++		ECHEC("client");
++		return;
++	}
++	bool prise;
++	struct near_position p;
++	for (int k = 0; k < VBS_LIEUX; k++) {
++		p = km(20 * k, 0);
++		VERIFIE(vbs_client_ouvrir(&t, c, &large, 1000, &p, &prise) && prise);
++	}
++	p = km(900, 0);
++	VERIFIE(!vbs_client_ouvrir(&t, c, &large, 1000000, &p, &prise)); // toutes occupées, sans fin
++	struct near_position lieu = km(20, 0);
++	VERIFIE(vbs_client_avancer(c, &large, 1000000, &lieu, p) == VBS_RETENIR);
++	// Un lieu quitté : libre pour un autre après 125 s ; d'ici là, y revenir est gratuit.
++	vbs_client_quitter(&t, c, 1000000, km(0, 0));
++	VERIFIE(!vbs_client_ouvrir(&t, c, &large, 1124999, &p, &prise));
++	struct near_position retour = km(0.1, 0);
++	VERIFIE(vbs_client_ouvrir(&t, c, &large, 1124999, &retour, &prise) && !prise);
++	vbs_client_quitter(&t, c, 1125000, retour);
++	VERIFIE(!vbs_client_ouvrir(&t, c, &large, 1249999, &p, &prise));
++	VERIFIE(vbs_client_ouvrir(&t, c, &large, 1250000, &p, &prise) && prise);
++	retour = km(0, 0);
++	VERIFIE(!vbs_client_ouvrir(&t, c, &large, 1250000, &retour, &prise)); // oublié : ce serait une tuile de plus
++	// Limite retirée puis remise : un lieu quitté entre-temps se libère aussi.
++	struct vbs_reglage sans = {0, 0, 1};
++	VERIFIE(vbs_client_avancer(c, &sans, 1250000, &lieu, p) == VBS_TRANSMETTRE);
++	VERIFIE(vbs_client_ouvrir(&t, c, &large, 1375000, &retour, &prise) && prise);
++	// Un rover qui rejoint exactement le lieu d'un autre : un seul lieu pour les deux.
++	struct near_position suit = km(40, 0);
++	VERIFIE(vbs_client_avancer(c, &large, 1375000, &suit, km(60, 0)) == VBS_TRANSMETTRE);
++	vbs_client_quitter(&t, c, 1375000, suit);
++	vbs_client_quitter(&t, c, 1375000, km(60, 0));
++	int libres = 0;
++	for (int k = 0; k < 3; k++) {
++		p = km(1000 + 20 * k, 0);
++		libres += vbs_client_ouvrir(&t, c, &large, 1500000, &p, &prise);
++	}
++	VERIFIE_ENTIERS(libres, 2);
++	vbs_clients_liberer(&t);
++}
++
++static void essai_clients(void)
++{
++	struct adresse a = adresse("192.0.2.1");
++	struct adresse b = adresse("2001:db8:1:2::3");
++	struct adresse meme = adresse("2001:db8:1:2:ffff::1");
++	struct adresse autre = adresse("2001:db8:1:3::3");
++	struct vbs_client *ca = vbs_client_trouver(&t, nullptr, &a, &LIVRE, 0);
++	struct vbs_client *cb = vbs_client_trouver(&t, nullptr, &b, &LIVRE, 0);
++	struct vbs_client *compte = vbs_client_trouver(&t, "alice", &a, &LIVRE, 0);
++	VERIFIE(ca != nullptr && cb != nullptr && compte != nullptr && ca != cb && ca != compte);
++	VERIFIE(vbs_client_trouver(&t, "alice", &b, &LIVRE, 0) == compte);
++	VERIFIE(vbs_client_trouver(&t, "bob", &a, &LIVRE, 0) != compte);
++	VERIFIE(vbs_client_trouver(&t, nullptr, &meme, &LIVRE, 0) == cb);
++	VERIFIE(vbs_client_trouver(&t, nullptr, &autre, &LIVRE, 0) != cb);
++	if (ca == nullptr || compte == nullptr) {
++		return;
++	}
++	// Beaucoup d'adresses : mémoire bornée ; un client connecté n'est jamais oublié.
++	bool prise;
++	for (int k = 0; k < 2; k++) {
++		struct near_position p = km(0, 0);
++		VERIFIE(vbs_client_ouvrir(&t, ca, &LIVRE, 0, &p, &prise));
++	}
++	vbs_client_quitter(&t, ca, 0, km(0, 0));
++	for (int k = 0; k < 100000; k++) {
++		struct adresse x = {.famille = AF_INET, .octets = {10, (unsigned char)(k >> 16), (unsigned char)(k >> 8), (unsigned char)k}};
++		VERIFIE(vbs_client_trouver(&t, nullptr, &x, &LIVRE, k) != nullptr);
++	}
++	VERIFIE_ENTIERS(t.nb, VBS_CLIENTS_MAX);
++	VERIFIE(vbs_client_trouver(&t, nullptr, &a, &LIVRE, 100000) == ca && ca->connexions == 1);
++	// Partis depuis longtemps : oubliés d'eux-mêmes.
++	VERIFIE(vbs_client_trouver(&t, "carole", nullptr, &LIVRE, 10000000) != nullptr);
++	VERIFIE_ENTIERS(t.nb, 2);
++	vbs_clients_liberer(&t);
++	VERIFIE_ENTIERS(t.nb, 0);
++}
++
+@@ -149,0 +407,6 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_reserve);
++	ESSAI(essai_reglage_relu);
++	ESSAI(essai_avancer);
++	ESSAI(essai_usage_normal);
++	ESSAI(essai_lieux);
++	ESSAI(essai_clients);
+diff --git a/banc/gel/10-vbs.txt b/banc/gel/10-vbs.txt
+index a406939..723a895 100644
+--- a/banc/gel/10-vbs.txt
++++ b/banc/gel/10-vbs.txt
+@@ -36 +36 @@ $GPGGA,120000.00,4600.0000000,N,00450.4000000,E,4,12,0.90,100.000,M,47.000,M,,*5
+-recv u1 : [DÉLAI, toujours ouverte]
++recv u1 : [EOF]
+@@ -117 +116,0 @@ journal caster.log (lignes triées) :
+-<horodatage> 127.0.0.1:24103 4 Server EOF
 diff --git a/tests/test_msm.c b/tests/test_msm.c
 index 1875d67..422cbf8 100644
 --- a/tests/test_msm.c

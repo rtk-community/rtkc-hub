@@ -11,6 +11,9 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
 
 1. repère : une base suivie déclarée en ETRF2000 avec des coordonnées ITRF2020 est corrigée ; l'écart
    d'environ 0,8 m disparaît, la moyenne et la position de l'ancien repère sont effacées aussitôt ;
+   date et vitesse de la position de référence (valeurs inventées) : l'écart noté, celui que juge la
+   surveillance, compare la solution et la position au même instant ; sans date ou sans vitesse, il est
+   celui d'avant, au nombre près ;
 2. antenne, point de référence, hauteur : appliqués au suivi en cours ; un changement sans effet sur le
    calcul (hauteur alors que la référence est à l'ARP, autre écriture du même nom d'antenne) ne le
    relance pas ;
@@ -27,6 +30,7 @@ compare_gnss_ppp_live.py. Heure du service figée ; les durées se mesurent en h
 import argparse
 import base64
 import json
+import math
 import os
 import random
 import sys
@@ -377,6 +381,64 @@ def avance(e):
     e.fin()
 
 
+def enu(pos, ref):
+    """Est, nord, haut de `pos` depuis `ref` (GRS80), calculés ici."""
+    a, f = 6378137.0, 1 / 298.257222101
+    e2, r = f * (2 - f), math.hypot(ref[0], ref[1])
+    lat, lon = math.atan2(ref[2], r * (1 - e2)), math.atan2(ref[1], ref[0])
+    for _ in range(20):
+        n = a / math.sqrt(1 - e2 * math.sin(lat) ** 2)
+        lat = math.atan2(ref[2] + e2 * n * math.sin(lat), r)
+    d = [p - q for p, q in zip(pos, ref)]
+    h = math.cos(lon) * d[0] + math.sin(lon) * d[1]
+    return [-math.sin(lon) * d[0] + math.cos(lon) * d[1], -math.sin(lat) * h + math.cos(lat) * d[2],
+            math.cos(lat) * h + math.sin(lat) * d[2]]
+
+
+def dates(e):
+    print('--- PPP : date et vitesse de la position de référence')
+    e.debut(ppp=True, rtk=False)
+    v = (0.3, -0.2, 0.25)
+
+    def note(quand):
+        """Écarts notés (état, dernière ligne lue par la surveillance), position, référence, année."""
+        r = e.un("SELECT s.x, s.y, s.z, s.de, s.dn, s.du, b.ref_x, b.ref_y, b.ref_z, extract(epoch FROM s.at)::float8,"
+                 " l.de, l.dn, l.du, l.x FROM base_ppp_state s JOIN bases b USING (mountpoint), LATERAL (SELECT * FROM base_ppp"
+                 f" WHERE mountpoint = '{A}' ORDER BY at DESC, x = s.x DESC LIMIT 1) l WHERE s.mountpoint = '{A}'")
+        r = [float(x) for x in r]
+        e.ok(r[13] == r[0] and r[10:13] == r[3:6], f'{quand} : même écart dans l\'état et pour la surveillance', r[10:13])
+        return r[0:3], r[3:6], r[6:9], 2000 + (r[9] / 86400 - 10957.5) / 365.25
+
+    ecart = lambda a, b: max(abs(x - y) for x, y in zip(a, b))  # noqa: E731
+    e.suite(0, 30)
+    pos, vu, ref, an = note('date inconnue')
+    e.ok(ecart(vu, enu(pos, ref)) < 1e-6, 'date inconnue : écart à la position telle quelle', vu)
+    e.demandes(A)
+    e.sql(f"UPDATE bases SET ref_epoch = {an - 10} WHERE mountpoint = '{A}'")
+    e.suite(30, 40)
+    pos, vu, ref, _ = note('date sans vitesse')
+    e.ok(ecart(vu, enu(pos, ref)) < 1e-6, 'date sans vitesse : écart à la position telle quelle', vu)
+    e.sql(f"UPDATE bases SET ref_vx = {v[0]}, ref_vy = {v[1]}, ref_vz = {v[2]} WHERE mountpoint = '{A}'")
+    e.suite(40, 50)
+    pos, vu, ref, an2 = note('date et vitesse')
+    porte = [r + 10 * x for r, x in zip(ref, v)]
+    e.ok(ecart(vu, enu(pos, porte)) < 1e-4 and ecart(vu, enu(pos, ref)) > 1, 'date et vitesse : position portée de dix ans', vu)
+    # une base qui a suivi le sol depuis dix ans : elle paraît déplacée, sauf avec sa date et sa vitesse
+    vieille = [r - 10 * x for r, x in zip(ref, v)]
+    e.sql(f"UPDATE bases SET ref_x = {vieille[0]!r}, ref_y = {vieille[1]!r}, ref_z = {vieille[2]!r} WHERE mountpoint = '{A}'")
+    e.ok(e.un(f"SELECT ref_epoch IS NULL AND ref_vx IS NULL FROM bases WHERE mountpoint = '{A}'")[0] == 't',
+         'position changée : date et vitesse effacées')
+    e.suite(50, 60)
+    pos, vu, _, _ = note('base ancienne, date inconnue')
+    e.ok(norme(vu) > 3.5, 'base ancienne, date inconnue : paraît déplacée', vu)
+    e.sql(f"UPDATE bases SET ref_epoch = {an2 - 10}, ref_vx = {v[0]}, ref_vy = {v[1]}, ref_vz = {v[2]} WHERE mountpoint = '{A}'")
+    e.suite(60, 70)
+    pos, vu, _, _ = note('base ancienne, datée')
+    e.ok(ecart(vu, enu(pos, ref)) < 1e-4 and norme(vu) < 1, 'base ancienne, date et vitesse connues : ne paraît plus déplacée', vu)
+    e.ok(e.demandes(A) == 0, 'date, vitesse et position : suivi jamais relancé')
+    e.fin()
+
+
 def flux_original(e):
     """Les deux moteurs demandent à lire les observations locales avec le compte de service."""
     service = os.urandom(24).hex()
@@ -403,7 +465,7 @@ def main():
         os.environ.pop(k, None)
     os.environ.update(cl.ENV_FIXE, DATABASE_URL=os.environ['MH_PUB_DB_URL'])
     url = css.preparer_bases(None, ['', 'relance'], True, args.hubctl)[1]
-    parties = {'reglages': reglages, 'reglages_rtk': reglages_rtk, 'silence': silence, 'avance': avance,
+    parties = {'reglages': reglages, 'reglages_rtk': reglages_rtk, 'silence': silence, 'avance': avance, 'dates': dates,
                'flux_original': flux_original}
     with tempfile.TemporaryDirectory() as dd:
         racine = Path(dd)

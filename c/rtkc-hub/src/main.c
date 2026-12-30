@@ -32,6 +32,7 @@
 #include "journal.h"
 #include "migrate.h"
 #include "poller_relance.h"
+#include "repere_reference.h"
 #include "rinex_job.h"
 #include "server.h"
 
@@ -167,6 +168,9 @@ int main(int argc, char **argv)
 	/* Premier démarrage (db::bootstrap) : le hub C démarre sur une base vide sans le Rust. */
 	mh_db *db0 = mh_db_acquire(app.db, 10000);
 	int brc = db0 ? mh_bootstrap(db0, &app.cfg, err, sizeof err) : -1;
+	/* Repère des positions enregistrées (propre au hub C), avant toute tâche de fond. */
+	if (brc == 0)
+		mh_repere_demarrage(db0);
 	if (db0)
 		mh_db_release(app.db, db0);
 	if (brc != 0) {

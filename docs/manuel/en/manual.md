@@ -158,7 +158,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `HUB_LAN_ADDR` | local address of the machine, the only address where administration and 8443 are published (written by the installer; without it, the machine only) |
 | `HUB_ALLOWED_HOSTS`, `HUB_ALLOWED_ORIGINS` | host names and browser origins accepted besides IP addresses (protection against foreign web pages) |
 | `CASTER_BIND` | NTRIP caster address (default: all; the firewall limits it to the local network and the tunnel) |
-| `REF_FRAME` | reference frame of the base coordinates: `ETRF2000` (RGF93 v2b, default) or `ITRF2020` |
+| `REF_FRAME` | reference frame written with the first position of a base: `ETRF2000` (RGF93 v2b, default) or `ITRF2020`. Changing it does not change the bases that already have a position |
 | `SSR_RESERVED_ACCOUNTS` | external NTRIP accounts the hub must never use (e.g. `basegnss`) |
 | `SSR_TLS_CA_FILE` | additional certificate authority for an SSR caster over TLS |
 | `PPP_SYSTEMS` | constellations used for base PPP (default `G,E`) |
@@ -309,7 +309,21 @@ The reference position (ECEF) is the one broadcast and checked. Sources: the sta
 declared, manual, adopted from PPP, from the network or from an absolute survey. The base's
 **reference frame** (ETRF2000 / RGF93 v2b by default, or ITRF2020) is set in the detail page's **Settings** tab;
 PPP solutions, always computed in IGS20 (≈ ITRF2020), are transformed into this frame before any
-comparison (the two differ by about one metre in 2026).
+comparison (the two differ by about one metre in 2026). Each base keeps its frame, even if
+`REF_FRAME` changes later.
+
+**Outside Europe**, choose ITRF2020: ETRF2000 follows the Eurasian plate, not the ground elsewhere. The page
+suggests it when the position entered is outside Europe; it never changes anything by itself.
+
+In ITRF2020, the ground moves by a few centimetres per year: after a few months, a base looks moved although
+it is not. To avoid this, give with the position its **date** (a year, 2019.5 for the middle of 2019) and its
+**velocity** (X, Y and Z, in metres per year) in the “ECEF reference position” card; geodetic services publish
+them with the coordinates. The hub allows for them before considering the base moved according to PPP. Without
+either one, it compares as before; it never makes up a velocity. The check between neighbouring bases (RTK,
+network) does not use them: give all bases of the network positions in the same frame and of the same date.
+
+**Changing the position or the frame erases the recorded date and velocity.** Adopting an absolute survey
+writes its date.
 
 **Decipede base.** The hub gives it a fixed position only if that position has been checked: entered by hand, PPP
 mean or survey adopted, alignment on the network. The first position received comes from a 5-minute survey, good to a
@@ -1967,7 +1981,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
 | `no configuration file provided` | command run outside the hub folder | `cd ~/rtkc-hub` |
 | 401 between back-office and caster after changing `MAPI_PASSWORD` | stale `source.auth` | `docker compose restart caster` |
 | A base has no sky plot in Base signal | base not monitored; or neither ephemerides nor position | **Monitor** button; check the 1005 |
-| All bases appear to have moved by about 1 m | wrong reference frame | `REF_FRAME=ETRF2000` (default) or the base's reference frame |
+| All bases appear to have moved by about 1 m | wrong reference frame | correct the frame of each base (detail page, **Settings**); `REF_FRAME` only applies to new positions |
 | An SSR source stays "reserved account" | account listed in `SSR_RESERVED_ACCOUNTS` | use a dedicated hub account |
 | Another machine's campaign gets disconnected | same NTRIP account used twice | one account per machine |
 | Survey "waiting for IGS products" | products not yet published or server unreachable | wait; or upload manually to `data/surveys/products/manuel/` |

@@ -135,7 +135,7 @@
       nearFaitNon: function (mp) { return mp + " retirée de NEAR."; }, nearFaitOui: function (mp) { return mp + " servie par NEAR."; }, nearReste: "Elle resterait écartée pour l’instant : antenne jugée déplacée, ou base réservée.",
       pasApplique: "Pas encore appliqué : le caster n’a pas repris sa table. Le hub réessaie chaque minute.",
       active: "activé", desactive: "désactivé", nomLieu: "Nom du lieu", antenne: "Antenne réelle (ANTEX)", antenneAide: function (a) { return "Antenne déclarée par la station : " + a + ". L’antenne réelle sert aux calculs seulement."; },
-      repere: "Repère", reperes: [["", "Celui du réseau"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
+      repere: "Repère", repereDate: "Changer le repère efface la date et la vitesse de la position.", reperes: [["", "Celui du réseau"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "État", changerEtat: "Changer l’état", identifiants: "Régénérer les identifiants", archiver: "Archiver",
       etatConfirmeX: function (mp, e) { return "Passer " + mp + " en « " + e + " » ? La base est retirée de la sourcetable et sa source connectée est coupée."; },
       credT: function (mp) { return "Régénérer le mot de passe de source de " + mp + " ?"; }, credX: "L’ancien cesse de fonctionner : la station devra être reconfigurée.",
@@ -157,6 +157,10 @@
       archT: function (mp) { return "Archiver " + mp + " ?"; }, archX: "La base est retirée de la sourcetable et sa source est coupée. L’historique est conservé.", archivee2: function (mp) { return mp + " archivée."; },
       enregistre: "Enregistré.", ecef: "Position de référence ECEF", ecefDroite: "mètres", ecefAide: "Ou « Adopter » une position calculée par un levé absolu (Autres données, plus bas).", ecefPoint: function (p, deduit) { return "Point de cette position : " + p + (deduit ? ", déduit de l’antenne annoncée" : "") + "."; },
       ecefFaux: "Position ECEF invalide : saisissez X, Y et Z en mètres, à une distance du centre de la Terre comprise entre 6 300 et 6 400 km.",
+      ecefDate: "Date de la position (année, facultatif)", ecefDateAide: "Exemple : 2019,5 pour le milieu de 2019. Changer la position ou le repère efface la date et la vitesse enregistrées.",
+      ecefVit: "Vitesse X Y Z (m par an, facultatif)", ecefVitAide: "Exemple : −0,012 0,017 0,011. Avec la date, le hub tient compte du mouvement du sol avant de juger la base déplacée.",
+      ecefVitFausse: "Date : une année, comme 2019,5. Vitesse : trois nombres en mètres par an, séparés par des espaces, toujours avec la date.",
+      ecefHors: "Position hors d’Europe : l’ITRF2020 convient mieux que l’ETRF2000.", ecefHorsOui: "Mes coordonnées sont en ITRF2020",
       meT: "Météo de cette base", meJ: "J’accepte que le hub demande la météo de la zone de cette base", meOui: "Accord donné", meNon: "Le propriétaire n’a pas donné son accord.",
       meSans: "Cette base n’a pas de propriétaire : personne ne peut donner l’accord.", meDistante: "Base lue sur un autre caster : non concernée.", mePos: "La base n’a pas de position enregistrée.",
       meLocale: "La météo de cette base vient du serveur inclus dans le hub : aucune position n’est envoyée, aucun accord n’est demandé.",
@@ -344,7 +348,7 @@
       nearFaitNon: function (mp) { return mp + " removed from NEAR."; }, nearFaitOui: function (mp) { return mp + " served by NEAR."; }, nearReste: "It would stay out for now: antenna considered moved, or base reserved.",
       pasApplique: "Not applied yet: the caster has not taken its table. The hub retries every minute.",
       active: "on", desactive: "off", nomLieu: "Place name", antenne: "Real antenna (ANTEX)", antenneAide: function (a) { return "Antenna declared by the station: " + a + ". The real antenna is used for computations only."; },
-      repere: "Frame", reperes: [["", "The network one"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
+      repere: "Frame", repereDate: "Changing the frame erases the date and the velocity of the position.", reperes: [["", "The network one"], ["ETRF2000", "ETRF2000 / RGF93 v2b"], ["ITRF2020", "ITRF2020"]],
       etat: "Status", changerEtat: "Change the status", identifiants: "Regenerate the credentials", archiver: "Archive",
       etatConfirmeX: function (mp, e) { return "Put " + mp + " in “" + e + "”? The base leaves the sourcetable and its connected source is cut."; },
       credT: function (mp) { return "Regenerate the source password of " + mp + "?"; }, credX: "The old one stops working: the station will have to be reconfigured.",
@@ -366,6 +370,10 @@
       archT: function (mp) { return "Archive " + mp + "?"; }, archX: "The base leaves the sourcetable and its source is cut. The history is kept.", archivee2: function (mp) { return mp + " archived."; },
       enregistre: "Saved.", ecef: "ECEF reference position", ecefDroite: "metres", ecefAide: "Or “Adopt” a position computed by an absolute survey (Other data, below).", ecefPoint: function (p, deduit) { return "Point of this position: " + p + (deduit ? ", deduced from the announced antenna" : "") + "."; },
       ecefFaux: "Invalid ECEF position: enter X, Y and Z in metres, at a distance from the Earth's centre between 6,300 and 6,400 km.",
+      ecefDate: "Date of the position (year, optional)", ecefDateAide: "Example: 2019.5 for the middle of 2019. Changing the position or the frame erases the recorded date and velocity.",
+      ecefVit: "Velocity X Y Z (m per year, optional)", ecefVitAide: "Example: −0.012 0.017 0.011. With the date, the hub allows for ground motion before considering the base moved.",
+      ecefVitFausse: "Date: a year, such as 2019.5. Velocity: three numbers in metres per year, separated by spaces, always with the date.",
+      ecefHors: "Position outside Europe: ITRF2020 suits it better than ETRF2000.", ecefHorsOui: "My coordinates are in ITRF2020",
       meT: "Weather for this base", meJ: "I agree that the hub requests weather for this base’s area", meOui: "Consent given", meNon: "The owner has not given consent.",
       meSans: "This base has no owner: nobody can give consent.", meDistante: "Base read from another caster: not concerned.", mePos: "The base has no recorded position.",
       meLocale: "The weather of this base comes from the server included in the hub: no position is sent, no consent is asked.",
@@ -1118,7 +1126,7 @@
     var formAnt = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-nom", t.nomLieu, { valeur: b.identifier || "", auto: "off" }) +
       VB.champ("rg-ant", t.antenne, { valeur: b.antenna_real || "", auto: "off", aide: esc(t.antenneAide(decl)) }) +
       VB.champ("rg-arp", t.hauteur, { valeur: num(b.arp_height_m) === null ? "" : String(b.arp_height_m), mode: "decimal", auto: "off" }) +
-      VB.champ("rg-rep", t.repere, { options: t.reperes, valeur: b.ref_frame || "" }) + "</div>" +
+      VB.champ("rg-rep", t.repere, { options: t.reperes, valeur: b.ref_frame || "", aide: num(b.ref_epoch) === null ? "" : t.repereDate }) + "</div>" +
       (peut ? '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">' + VB.on(enregistrerAntenne) + VB.btn(t.enregistrer, "check", true) + "</div>" : "");
     var etats = ["validation", "active", "degraded", "quarantine", "archived"].filter(function (s) { return etatPermis(d, s); });
     var formEtat = '<div class="fg fg2" style="margin-top:14px">' + VB.champ("rg-etat", t.etat, { options: etats.map(function (s) { return [s, t.etats[s]]; }), valeur: b.state }) + "</div>" +
@@ -1135,7 +1143,10 @@
     var code = b.ref_point || (/^(ADVNULLANTENNA|NONE|UNKNOWN)(\s|$)/i.test(ant) ? "apc_l1" : "arp");
     var pt = num(b.ref_x) === null ? "" : t.levPoint[code === "apc_l1" ? "l1_pc" : code];
     return VB.card("pin", t.ecef, t.ecefDroite, '<div class="fg">' + VB.champ("rg-x", "X", { valeur: v("ref_x"), mode: "decimal", auto: "off" }) + VB.champ("rg-y", "Y", { valeur: v("ref_y"), mode: "decimal", auto: "off" }) +
-      VB.champ("rg-z", "Z", { valeur: v("ref_z"), mode: "decimal", auto: "off", aide: (pt ? t.ecefPoint(pt, !b.ref_point) + " " : "") + t.ecefAide }) + "</div>" +
+      VB.champ("rg-z", "Z", { valeur: v("ref_z"), mode: "decimal", auto: "off", aide: (pt ? t.ecefPoint(pt, !b.ref_point) + " " : "") + (pt && b.ref_frame ? t.repere + (lg() === "en" ? ": " : " : ") + esc(b.ref_frame) + ". " : "") + t.ecefAide }) +
+      VB.champ("rg-ep", t.ecefDate, { valeur: v("ref_epoch"), mode: "decimal", auto: "off", aide: t.ecefDateAide }) +
+      VB.champ("rg-vit", t.ecefVit, { valeur: [v("ref_vx"), v("ref_vy"), v("ref_vz")].join(" ").trim(), auto: "off", aide: t.ecefVitAide }) + "</div>" +
+      '<div id="rg-hors" hidden style="margin-top:12px">' + VB.msg("mut", t.ecefHors) + VB.caseACocher("rg-itrf", t.ecefHorsOui, false) + "</div>" +
       (peut ? '<div style="margin-top:12px">' + VB.on(enregistrerEcef) + VB.btn(t.enregistrer, "check", true) + "</div>" : ""), "c5");
   }
   function carteProprio(d, t) {
@@ -1603,11 +1614,44 @@
     if (h !== "" && !(isFinite(Number(h)) && Number(h) >= 0 && Number(h) <= 100)) { VB.annonce("err", t.hauteurFausse); return; }
     patch({ identifier: valeur("rg-nom"), antenna_real: valeur("rg-ant"), arp_height_m: h === "" ? null : Number(h), ref_frame: valeur("rg-rep") }).catch(function () {});
   }
+  // Hors du domaine de l'ETRS89 (rectangle large autour de l'Europe, de l'Islande à l'Oural) : l'ETRF2000 suit la
+  // plaque eurasienne, pas le sol d'ailleurs. Rien n'est jamais choisi à la place de l'opérateur.
+  function horsEurope(c) {
+    var r = Math.hypot(c[0], c[1], c[2]), h = Math.hypot(c[0], c[1]);
+    if (!c.every(isFinite) || r < 6.3e6 || r > 6.4e6) { return false; }
+    var lat = Math.atan2(c[2], h * (1 - 0.00669438)) * 180 / Math.PI, lon = Math.atan2(c[1], c[0]) * 180 / Math.PI;
+    return lat < 34 || lat > 72 || lon < -25 || lon > 45;
+  }
+  function ecefSaisi() { return ["rg-x", "rg-y", "rg-z"].map(function (id) { var v = valeur(id).replace(",", "."); return v === "" ? NaN : Number(v); }); }
+  function suivreEcef(main, b) {
+    var hors = main.querySelector("#rg-hors"), champs = ["#rg-x", "#rg-y", "#rg-z"].map(function (s) { return main.querySelector(s); });
+    if (!hors) { return; }
+    var maj = function () {
+      hors.hidden = b.ref_frame === "ITRF2020" || !horsEurope(ecefSaisi());
+      if (hors.hidden) { main.querySelector("#rg-itrf").checked = false; }
+    };
+    champs.forEach(function (el) {
+      el.addEventListener("input", function () {
+        maj();
+        // Position changée : l'ancienne date et l'ancienne vitesse ne valent plus (le hub les efface aussi).
+        if (champs.some(function (x) { return x.value !== x.defaultValue; })) {
+          ["#rg-ep", "#rg-vit"].forEach(function (s) { var x = main.querySelector(s); if (x.value === x.defaultValue) { x.value = ""; } });
+        }
+      });
+    });
+    maj();
+  }
   function enregistrerEcef() {
-    var t = T[lg()], c = ["rg-x", "rg-y", "rg-z"].map(function (id) { var v = valeur(id).replace(",", "."); return v === "" ? NaN : Number(v); });
+    var t = T[lg()], c = ecefSaisi();
     var r = Math.hypot(c[0], c[1], c[2]);
     if (!c.every(isFinite) || r < 6.3e6 || r > 6.4e6) { VB.annonce("err", t.ecefFaux); return; }
-    patch({ ref_x: c[0], ref_y: c[1], ref_z: c[2] }).catch(function () {});
+    var corps = { ref_x: c[0], ref_y: c[1], ref_z: c[2] }, ep = valeur("rg-ep").replace(",", "."), vit = valeur("rg-vit").replace(/,/g, ".").replace(/\u2212/g, "-");
+    var n = vit === "" ? [] : vit.split(/[\s;]+/).map(Number);
+    if (!isFinite(Number(ep)) || (vit !== "" && (ep === "" || n.length !== 3 || !n.every(isFinite)))) { VB.annonce("err", t.ecefVitFausse); return; }
+    if (ep !== "" || num(CTX.d.b.ref_epoch) !== null) { corps.ref_epoch = Number(ep); }
+    if (n.length) { corps.ref_vx = n[0]; corps.ref_vy = n[1]; corps.ref_vz = n[2]; }
+    if (CTX.main.querySelector("#rg-itrf").checked) { corps.ref_frame = "ITRF2020"; }
+    patch(corps).catch(function () {});
   }
   function enregistrerProprio() { patch({ owner_id: Number(valeur("rg-proprio")) || 0 }).catch(function () {}); }
   function confirmer(titre, texte, ok, faire, coupe) {
@@ -2114,7 +2158,8 @@
       };
       if (NR.p) { VNear.brancher(main, NR.p, NR_O); }
     }
-    if (!(DROITS[d.me.role] >= 2)) { main.querySelectorAll("#rg-nom,#rg-ant,#rg-arp,#rg-rep,#rg-etat,#rg-x,#rg-y,#rg-z").forEach(function (el) { el.disabled = true; }); }
+    if (!(DROITS[d.me.role] >= 2)) { main.querySelectorAll("#rg-nom,#rg-ant,#rg-arp,#rg-rep,#rg-etat,#rg-x,#rg-y,#rg-z,#rg-ep,#rg-vit,#rg-itrf").forEach(function (el) { el.disabled = true; }); }
+    suivreEcef(main, d.b);
     if (st.onglet === "qualite") { lireValeurs(d); suivreMeteo(); }
     if (st.onglet === "acces") {
       if (!CTX.aut || CTX.aut.mp !== d.mp) { lireAutres(d); }

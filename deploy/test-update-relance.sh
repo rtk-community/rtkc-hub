@@ -45,7 +45,13 @@ echo "docker $*" >> "$ESSAI_APPELS"
 case "$*" in
   *pg_dump*) printf -- '-- base factice\n-- PostgreSQL database dump complete\n' ;;
   "compose ps -q backoffice"|"compose ps -q caster") echo id-hub ;;
-  *State.Health*id-hub) echo healthy ;;
+  *State.Health*id-hub) if [ -e "$ESSAI_APPELS.muet" ]; then echo unhealthy; else echo healthy; fi ;;
+  "compose config --format json") echo '{"services":{"backoffice":{"image":"rtkc-hub/hub:local"}}}' ;;
+  "run --rm --network none --read-only --pull=never --entrypoint /bin/sh rtkc-hub/hub:local "*)
+    echo sonde-image >> "$ESSAI_APPELS"
+    [ ! -e "$ESSAI_APPELS.vide" ] || exit 1 ;;
+  "compose build --no-cache --no-deps backoffice"|"compose build --no-cache backoffice")
+    if [ ! -e "$ESSAI_APPELS.irreparable" ]; then rm -f "$ESSAI_APPELS.vide"; fi ;;
   "compose build") [ ! -e "$ESSAI_APPELS.ratee" ] || exit 1 ;;
   "compose --profile meteo-inclus config --services") printf 'db\nopen-meteo\n'; sleep 0.1; printf 'caster\nbackoffice\n' ;; # liste écrite en deux fois
   "compose --profile meteo-inclus config --images open-meteo") echo ghcr.io/open-meteo/open-meteo:1.9.0 ;;
@@ -72,6 +78,13 @@ echo x86_64 > "$METEO_MACHINE"; echo 'flags : sse avx avx2 bmi1' > "$METEO_CPUIN
 export RTKC_REDEMARRAGE="$t/reboot-required"; touch "$RTKC_REDEMARRAGE"
 # Lancé sous root (CI, conteneur), update.sh poserait des unités systemd : l'essai se dit non-root.
 printf '#!/bin/sh\nif [ "$1" = -u ]; then echo 1000; else exec /usr/bin/id "$@"; fi\n' > "$t/bin/id"
+# Place libre factice : l'essai ne dépend pas du disque de la machine qui le lance.
+printf '#!/bin/sh\necho x\necho "/dev/x 1000000000 0 500000000 0%% /"\n' > "$t/bin/df"
+cat > "$t/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = 5 ] && [ -e "$ESSAI_APPELS.muet" ]; then exit 0; fi
+exec /usr/bin/sleep "$@"
+EOF
 chmod +x "$t/bin/"*
 export PATH="$t/bin:$PATH" ESSAI_APPELS="$t/appels" RTKC_MAINTENANCE_DIR="$t/maintenance" RTKC_MAJ_RUN="$t/run"
 export GIT_AUTHOR_NAME=essai GIT_AUTHOR_EMAIL=essai@example.invalid GIT_COMMITTER_NAME=essai GIT_COMMITTER_EMAIL=essai@example.invalid
@@ -276,6 +289,26 @@ verifier '[ "$code" = 0 ] && sur m main && [ "$(rang "docker compose up -d --rem
 verifier 'grep -q "Le moteur du VBS n.a pas pu être installé" "$t/sortie" && grep -q "n.a plus d.effet et peut être retiré" "$t/sortie"' "9. ... c'est dit, et l'ancien profil aussi"
 rm "$t/appels.vbs-panne"; VBS_PAUSE=0 maj m
 verifier '[ "$code" = 0 ] && ! construit && grep -qx "$V build -q vbsd" "$t/appels" && grep -qx "$V up -d --no-deps vbsd" "$t/appels"' "9. déjà à jour : le moteur seul est réessayé, puis lancé"
+
+# 10. Panne entre la construction et le redémarrage. L'image locale a
+# survécu, mais ses programmes sont vides. Ne jamais la mettre en service.
+suivant image-vide
+touch "$t/appels.vide"; maj m main
+verifier '[ "$code" = 0 ] && [ "$(grep -cx sonde-image "$t/appels")" = 2 ] && [ "$(grep -c "^docker compose build --no-cache backoffice$" "$t/appels")" = 1 ] && [ "$(rang "docker compose build --no-cache backoffice")" -lt "$(rang "docker compose up -d --remove-orphans")" ]' "10. une seule reconstruction sans cache, image relue avant de démarrer"
+
+suivant image-incomplete
+touch "$t/appels.vide" "$t/appels.irreparable"; maj m main
+verifier '[ "$code" != 0 ] && [ "$(grep -cx sonde-image "$t/appels")" = 2 ] && ! grep -q "^docker compose up" "$t/appels" && ! git -C "$t/m" rev-parse --verify -q refs/rtkc/maj-faite' "10. image encore incomplète, aucune bascule ni réussite enregistrée"
+rm -f "$t/appels.vide" "$t/appels.irreparable"
+maj m main
+verifier '[ "$code" = 0 ] && construit && [ "$(grep -cx sonde-image "$t/appels")" = 1 ] && ! grep -q "^docker compose build --no-cache" "$t/appels"' "10. nouvelle tentative, une bonne image ne se reconstruit pas deux fois"
+
+# 11. Les services qui ne répondent pas empêchent de déclarer la mise à jour terminée.
+suivant muet
+touch "$t/appels.muet"; maj m main
+verifier '[ "$code" != 0 ] && grep -q "^docker compose up" "$t/appels" && ! git -C "$t/m" rev-parse --verify -q refs/rtkc/maj-faite' "11. services muets, aucune réussite enregistrée"
+rm -f "$t/appels.muet"; maj m main
+verifier '[ "$code" = 0 ] && construit && [ "$(git -C "$t/m" rev-parse refs/rtkc/maj-faite)" = "$(git -C "$t/m" rev-parse HEAD)" ]' "11. après le silence, reprise et vérification avant de conclure"
 
 if [ "$echecs" -ne 0 ]; then
   echo "--- sortie de la dernière mise à jour ---"

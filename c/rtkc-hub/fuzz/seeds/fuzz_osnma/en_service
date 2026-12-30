@@ -1,0 +1,1 @@
+{"state": "en_service", "code": 1, "age_s": 2, "since_s": 600, "authenticated_sats": ["E01", "E24"], "spoofed_sats": [], "time_delta_s": 0, "alert": {"active": false}}

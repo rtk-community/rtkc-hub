@@ -135,6 +135,13 @@ static bool noter(json_t *nouveaux, int64_t quand, const char *fr, const char *e
 	return h != nullptr && json_array_append_new(nouveaux, h) == 0;
 }
 
+/* Forme écrite par noter() : une ligne gardée qui ne l'a pas (modifiée hors du hub) n'est pas reprise. */
+static bool ligne_ok(const json_t *h)
+{
+	return json_object_size(h) == 3 && json_is_integer(json_object_get(h, "at")) &&
+	       json_is_string(json_object_get(h, "text_fr")) && json_is_string(json_object_get(h, "text_en"));
+}
+
 int mh_pubr_appliquer(const json_t *avant, const json_t *demande, int64_t maintenant, json_t **apres,
 		      mh_pubr_bilan *bilan, char *raison, size_t n)
 {
@@ -232,7 +239,7 @@ int mh_pubr_appliquer(const json_t *avant, const json_t *demande, int64_t mainte
 		{
 			if (json_array_size(nouveaux) >= MH_PUBR_HISTO_MAX)
 				break;
-			if (json_array_append((json_t *)nouveaux, (json_t *)x) != 0)
+			if (ligne_ok(x) && json_array_append((json_t *)nouveaux, (json_t *)x) != 0)
 				goto memoire;
 		}
 	}

@@ -35,6 +35,8 @@ typedef struct {
 	double arp_height_m;
 	/* Propre au hub C : ppp_mean_settings (migration 0191), noté avec la moyenne. */
 	char *mean_settings;
+	/* Propre au hub C : date et vitesse de la position de référence. */
+	mh_ref_date ref_date;
 } mh_ppp_target;
 void mh_ppp_targets_free(mh_ppp_target *t, size_t n);
 /* Target::ref_point, reference, frame. */

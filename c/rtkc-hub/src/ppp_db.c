@@ -171,7 +171,7 @@ int mh_ppp_targets(mh_db *db, mh_ppp_target **out, size_t *n, mh_buf *err)
 			   "SELECT mountpoint, origin, ref_x, ref_y, ref_z, base_antenna(mountpoint, receiver) AS antenna,\n"
 			   "                receiver->>'antenna_serial' AS antenna_serial, ref_frame,\n"
 			   "                receiver->>'antenna' AS announced_antenna, ref_point, arp_height_m,\n"
-			   "                ppp_mean_settings(mountpoint)::text\n"
+			   "                ppp_mean_settings(mountpoint)::text, ref_epoch, ref_vx, ref_vy, ref_vz\n"
 			   "           FROM bases WHERE ppp_enabled AND state NOT IN ('archived') ORDER BY mountpoint",
 			   0, nullptr, nullptr);
 	if (!mh_db_ok(r)) {
@@ -206,6 +206,11 @@ int mh_ppp_targets(mh_db *db, mh_ppp_target **out, size_t *n, mh_buf *err)
 		if ((x->has_arp_height = !PQgetisnull(r, k, 10)))
 			x->arp_height_m = strtod(PQgetvalue(r, k, 10), nullptr);
 		x->mean_settings = dup_col(r, k, 11);
+		if ((x->ref_date.connue = !PQgetisnull(r, k, 12) && !PQgetisnull(r, k, 13))) {
+			x->ref_date.an = strtod(PQgetvalue(r, k, 12), nullptr);
+			for (int c = 0; c < 3; c++)
+				x->ref_date.v[c] = strtod(PQgetvalue(r, k, 13 + c), nullptr);
+		}
 		if (!x->mountpoint || !x->origin || (!PQgetisnull(r, k, 5) && !x->antenna) ||
 		    (!PQgetisnull(r, k, 6) && !x->antenna_serial) || (!PQgetisnull(r, k, 7) && !x->ref_frame) ||
 		    (!PQgetisnull(r, k, 8) && !x->announced_antenna) || (!PQgetisnull(r, k, 9) && !x->ref_point) ||

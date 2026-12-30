@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2024-2026 RTK Community
-"""Graines de fuzz_sky, fuzz_archive et fuzz_probe (issue #124).
+"""Graines de fuzz_sky, fuzz_archive et fuzz_probe (issue #124), et des cibles qui n'en avaient pas.
 
 Ces trois cibles n'avaient pas de dossier dans fuzz/seeds/ : « make fuzz » s'arrêtait sur la
 première, et les cibles suivantes n'étaient jamais jouées. Ce script fabrique leurs graines, de
 façon reproductible, à partir des trames RTCM déjà versionnées dans les graines des autres
 cibles (fuzz_qc, fuzz_rinex, fuzz_transform : données d'essai, aucune donnée réelle nouvelle).
 Chaque graine suit le découpage que sa cible attend (voir fuzz/fuzz_sky.c, fuzz_archive.c et
-fuzz_probe.c) : octet de commande, puis morceau du flux.
+fuzz_probe.c) : octet de commande, puis morceau du flux. Les autres graines (graines_simples) sont de
+petits textes ou enregistrements écrits ici.
 
-    python3 -I tools/graines_fuzz.py            # réécrit les trois dossiers
+    python3 -I tools/graines_fuzz.py            # réécrit les dossiers
     python3 -I tools/graines_fuzz.py --verifier # échoue si les graines versionnées diffèrent
 
 Les valeurs de réglage (compte, mot de passe, adresses) sont visiblement factices.
 """
+import json
 import os
+import struct
 import sys
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -201,6 +204,55 @@ def graines_probe(r):
     }
 
 
+def objet(**valeurs):
+    return json.dumps(valeurs, ensure_ascii=False).encode()
+
+
+def graines_simples():
+    """Cibles sans flux RTCM : une ou deux entrées acceptées, et une refusée quand cela sert."""
+    def offre(base, note):
+        return bytes([len(base)]) + base.encode() + note.encode()
+
+    def near(*lignes):
+        return b''.join(struct.pack('<ddB', la, lo, k) for la, lo, k in lignes)
+
+    # (jour, x, y, z) : une base par quart de l'entrée, vitesse régulière, en Europe
+    points = b''.join(struct.pack('<4d', 30.0 * i, 0.01 * i, 0.02 * i, 0.01 * i) for i in range(48))
+    recepteur = {'brand': 'Marque', 'model': 'M1', 'compat': 'compatible', 'note_fr': 'essai'}
+    return {
+        'fuzz_bases_offres': {'note': offre('BASE1', 'Nouvelle antenne posée le 3 mars.\nMême mât.'),
+                              'note_refusee': offre('BASE2', 'texte\r\ncoupé'), 'sans_note': offre('BASE3', '')},
+        'fuzz_bases_absentes': {'reglage': objet(relayees=True, absence_jours=30, fermer_alertes=False),
+                                'horloge': b'-86400'},
+        'fuzz_bases_regles': {'code': b'hors_plaque', 'curseur': b'1767225600000000.42.BASE1', 'mer': b'mer'},
+        'fuzz_demande_moyenne': {'demande': objet(mountpoint='QVNT', reason='antenna_moved', comment='Antenne déplacée.'),
+                                 'refus': 'Position déjà vérifiée.'.encode(),
+                                 'autre_base': objet(mountpoint='BASE1', reason='other')},
+        'fuzz_etat_public': {'reglage': objet(enabled=True), 'langue': b'en-GB,en;q=0.8,fr;q=0.5',
+                             'table': b'STR;BASE1;Ville;RTCM 3.2;1005(10),1077(1);2;GPS;RESEAU;FRA;48.9;2.4;0;0;R;none;B;N;9600;'},
+        'fuzz_messages_hub': {'simple': 'PPS du récepteur absent'.encode(),
+                              'parametres': "inclinaison de l'antenne changée de 2.5° (seuil 1°) ; le PPP du hub "
+                                            "confirmera ou non un déplacement".encode()},
+        'fuzz_mouvement': {'quatre_bases': bytes([0x09]) + points, 'positions_brutes': bytes([0x08]) + points},
+        'fuzz_near': {'motif': b'avance de NEAR ramen\xc3\xa9e \xc3\xa0 2 km',
+                      'yaml': b'port: 2101\n  hysteresis_m: 2000.0\n',
+                      'bases_et_rovers': near((48.9, 2.4, 1), (49.2, 2.4, 3), (48.95, 2.4, 0), (49.1, 2.41, 6))},
+        'fuzz_osnma': {'en_service': objet(state='en_service', code=1, age_s=2, since_s=600,
+                                           authenticated_sats=['E01', 'E24'], spoofed_sats=[], time_delta_s=0,
+                                           alert={'active': False}),
+                       'usurpation': objet(state='en_service', authenticated_sats=[], spoofed_sats=['E11'],
+                                           alert={'active': True, 'reason': 'usurpation'})},
+        'fuzz_publiques_recepteurs': {'premiere_liste': objet(receivers=[recepteur]),
+                                      'liste_changee': objet(receivers=[recepteur], history=[]) + b'\0' +
+                                      objet(receivers=[{**recepteur, 'compat': 'partial'}]),
+                                      'historique_abime': b'{"receivers": [], "history": [null]}\0{"receivers": []}'},
+        'fuzz_rovers_comptes': {'compte': b'\x0aalice\nBASE1', 'tous': b'\x07bob-2\n@GROUPE',
+                                'mot_de_passe': b'\x0cmot de passe factice', 'controle': b'\x01al:ice\x01\nBASE 1'},
+        'fuzz_vigie_entetes': {'gzip': b'\x01gzip, deflate;q=0.5, br;q=0', 'etiquettes': b'\x01"zz", "0123456789abcdef01234567"',
+                               'etiquette_faible': b'\0W/"0123456789abcdef01234567-gz"'},
+    }
+
+
 def main():
     verifier = '--verifier' in sys.argv[1:]
     r = reserve()
@@ -209,7 +261,7 @@ def main():
             sys.exit(f'graines_fuzz : aucune trame {t} dans les graines existantes')
     ecarts = 0
     for cible, graines in (('fuzz_sky', graines_sky(r)), ('fuzz_archive', graines_archive(r)),
-                           ('fuzz_probe', graines_probe(r))):
+                           ('fuzz_probe', graines_probe(r)), *graines_simples().items()):
         d = os.path.join(GRAINES, cible)
         if not verifier:
             os.makedirs(d, exist_ok=True)

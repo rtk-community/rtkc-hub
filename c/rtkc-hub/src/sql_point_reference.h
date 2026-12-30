@@ -88,6 +88,10 @@ NODISCARD static inline bool mh_reference_periode(const PGresult *r, int col, in
 	"SELECT b.ref_x, b.ref_y, b.ref_z, b.ref_source, " SQL_POINT_COLONNES                        \
 	" FROM bases b WHERE b.mountpoint = $1 AND b.ref_x IS NOT NULL"
 
+/* Référence du contrôle de position (SQL_ST_PC_REF_SOURCE) : 0 comme elle ; 1, la base a une position ;
+ * 2, son repère. */
+#define SQL_ST_PC_REF_REPERE "SELECT ref_source, ref_x IS NOT NULL, ref_frame FROM bases WHERE mountpoint = $1"
+
 /* Moyenne ou écart montré avant l'accord : à 5 mm près de la valeur écrite. Un calcul en marche bouge
  * sa moyenne de bien moins entre deux lectures ; une antenne déplacée, de bien plus. */
 #define MH_ADOPTION_ECART_VU_M 0.005

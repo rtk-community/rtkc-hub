@@ -46,6 +46,7 @@
 #include "castercfg.h"
 #include "comptes.h"
 #include "db.h"
+#include "engine.h"
 #include "json.h"
 #include "log.h"
 #include "outils_routes.h"
@@ -466,7 +467,7 @@ void mh_h_engine_ppp_adopt(mh_ctx *c)
 			       a_ref ? oy : nullptr,
 			       a_ref ? oz : nullptr,
 			       src_null ? nullptr : old_src,
-			       frame_null ? nullptr : frame,
+			       frame_null ? mh_ppp_frame_of(nullptr) : frame,
 			       point_null ? nullptr : point,
 			       epoque_null ? nullptr : epoque,
 			       ns,
