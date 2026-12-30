@@ -190,6 +190,30 @@ static void essai_index_et_egalites(void)
 	near_table_liberer(&t);
 }
 
+// De nombreux points sur une même antenne, entourés de quelques bases distinctes.
+// Le bloc des valeurs égales au pivot ne doit pas changer le départage des ex aequo.
+static void essai_positions_repetees(void)
+{
+	enum { N = 4096 };
+	static struct near_candidat c[N];
+	for (size_t k = 0; k < N; k++) {
+		c[k] = (struct near_candidat){pos(46, 2), "M", &c[k]};
+	}
+	c[0].pos = pos(46, 1);
+	c[N - 1].pos = pos(46, 3);
+	struct near_table t;
+	VERIFIE(near_table_construire(&t, c, N));
+	for (int lon = 1; lon <= 3; lon++) {
+		struct near_position p = pos(46, lon);
+		struct near_resultat a;
+		struct near_resultat b;
+		near_chercher(&t, p, &a);
+		near_chercher_lineaire(c, N, p, &b);
+		VERIFIE(a.nb == 2 && b.nb == 2 && a.c[0] == b.c[0] && a.c[1] == b.c[1]);
+	}
+	near_table_liberer(&t);
+}
+
 // Cas trouvé par fuzz_near (03/12/2026) : rover près du pôle Nord, deux bases presque à ses
 // antipodes. Sans h borné, le parcours de toute la table rendait une distance NaN et l'index une
 // autre base. Les coordonnées sont celles tirées par la graine (valeurs exactes en simple précision).
@@ -462,6 +486,7 @@ int main(void) // nodiscard: non, point d'entrée du programme
 	ESSAI(essai_points_connus);
 	ESSAI(essai_position_gga);
 	ESSAI(essai_index_et_egalites);
+	ESSAI(essai_positions_repetees);
 	ESSAI(essai_index_contre_lineaire);
 	ESSAI(essai_pole_presque_antipodes);
 	ESSAI(essai_index_partiels);

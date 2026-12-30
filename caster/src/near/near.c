@@ -84,29 +84,30 @@ static void selectionner(struct near_noeud *n, size_t debut, size_t fin, size_t 
 		double b = n[m].v[axe];
 		double c = n[fin - 1].v[axe];
 		size_t ip = (a < b) == (b < c) ? m : ((b < a) == (a < c) ? debut : fin - 1);
-		struct near_noeud t = n[ip];
-		n[ip] = n[fin - 1];
-		n[fin - 1] = t;
-		double pivot = n[fin - 1].v[axe];
-		size_t place = debut;
-		for (size_t k = debut; k + 1 < fin; k++) {
+		double pivot = n[ip].v[axe];
+		// Séparer les valeurs égales au pivot en un seul passage. Les positions
+		// répétées ne doivent pas faire avancer la sélection d'un seul noeud.
+		size_t bas = debut;
+		size_t haut = fin;
+		for (size_t k = debut; k < haut;) {
 			if (n[k].v[axe] < pivot) {
-				t = n[k];
-				n[k] = n[place];
-				n[place] = t;
-				place++;
+				struct near_noeud t = n[k];
+				n[k++] = n[bas];
+				n[bas++] = t;
+			} else if (n[k].v[axe] > pivot) {
+				struct near_noeud t = n[k];
+				n[k] = n[--haut];
+				n[haut] = t;
+			} else {
+				k++;
 			}
 		}
-		t = n[place];
-		n[place] = n[fin - 1];
-		n[fin - 1] = t;
-		if (place == milieu) {
-			return;
-		}
-		if (milieu < place) {
-			fin = place;
+		if (milieu < bas) {
+			fin = bas;
+		} else if (milieu >= haut) {
+			debut = haut;
 		} else {
-			debut = place + 1;
+			return;
 		}
 	}
 }
