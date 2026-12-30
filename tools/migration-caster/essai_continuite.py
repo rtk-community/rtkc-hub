@@ -27,13 +27,18 @@ def source(i):
     return sock
 
 
-def client(mp="NEAR", lat=48.85):
+def client_et_debut(mp="NEAR", lat=48.85):
     sock = s.cnx(s.PORT + 3)
     gga = s.gga_vbs(lat, 2.35).decode().strip()
     sock.sendall((f"GET /{mp} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n"
                   f"Ntrip-GGA: {gga}\r\n\r\n").encode())
-    assert s.tete(s.lire(sock, jusqua=b"\r\n\r\n")[0]) == "HTTP/1.1 200 OK"
-    return sock
+    reponse, fin = s.lire(sock, jusqua=b"\r\n\r\n")
+    assert fin == "OK" and s.tete(reponse) == "HTTP/1.1 200 OK"
+    return sock, reponse.partition(b"\r\n\r\n")[2]
+
+
+def client(mp="NEAR", lat=48.85):
+    return client_et_debut(mp, lat)[0]
 
 
 def exact(r, attendu, nom, delai=1):
@@ -486,6 +491,55 @@ def retard_puis_mort(travail, proc):
         s.verifie(trajet(travail) == ["BASE1"], "retard, voisine à 15 s : base proche gardée")
         emettre(38, (a, 7, None), (b, 8, 15))
         s.verifie(bases(r)[-1:] == [8], "retard puis arrêt : voisine à 15 s rejointe")
+
+
+def position_brute(travail, proc):
+    """Un flux devenu brut ne doit plus annoncer la dernière position RTCM."""
+    config = (Path(travail) / "caster.yaml").read_text()
+
+    def position():
+        auth = "Authorization: Basic %s\r\n" % s.b64("base2", "mdp-essai-deux")
+        page, _ = s.api_get("adm/api/v1/rtcm", auth, port=s.PORT + 3)
+        return s.json_api(page, "état de BASE1")["BASE1"].get("pos")
+
+    def nouveau(envoi, attendu, nom):
+        # La position répétée à l'abonnement peut arriver avec les en-têtes HTTP.
+        r, debut = client_et_debut()
+        with r:
+            a.sendall(envoi)
+            suite, _ = s.lire(r, 1, jusqua=envoi)
+            recu = debut + suite
+            s.verifie(recu == attendu, f"{nom} ({len(recu)}/{len(attendu)} octets)")
+
+    with source(1) as a, client("BASE1") as direct:
+        ancienne = s.trame(1005, 19)
+        retenus = b"\xd3\x00\x13"
+        a.sendall(ancienne + retenus)
+        exact(direct, ancienne, "1005 avant le passage en brut")
+        avant = position()
+        s.verifie(avant and avant.get("date"), "position 1005 datée dans /rtcm")
+
+        s.ecrire(travail, "caster.yaml", config + "raw_mountpoints: [ BASE1 ]\n")
+        s.verifie(s.recharger(travail, proc, "raw stream for BASE1"), "passage en brut")
+        exact(direct, retenus, "octets retenus livrés à l'abonné existant, source silencieuse")
+        s.verifie(position() is None, "aucune position dans /rtcm en brut")
+        bloc = b"\xaa\xbb\xcc"
+        nouveau(bloc, bloc, "NEAR ne reçoit que les trois octets bruts")
+
+        s.ecrire(travail, "caster.yaml", config)
+        s.verifie(s.recharger(travail, proc, "BASE1 removed from raw_mountpoints"), "retour en RTCM")
+        s.verifie(position() is None, "aucune ancienne position au retour en RTCM")
+        fraiche = s.trame(1006, 21, 1)
+        nouveau(fraiche, fraiche, "NEAR reçoit la nouvelle 1006 sans préfixe")
+        apres = position()
+        s.verifie(avant and apres and apres.get("date") and apres["x"] != avant["x"],
+                  "nouvelle position dans /rtcm")
+        suite = s.trame(1033, 25)
+        nouveau(suite, fraiche + suite, "seule la nouvelle 1006 est répétée à l'abonnement")
+
+
+cas["position_brute"] = (s.config_filtre("admin_user: BASE2\nadmin_header_auth: true\n"),
+                         s.SOURCETABLE, s.PORT + 3, position_brute)
 
 
 def passage_en_brut(travail, proc):
