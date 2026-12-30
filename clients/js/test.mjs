@@ -1,6 +1,7 @@
 // Essais du client JS : faux hub HTTP local, aucun réseau externe. Lancer : node test.mjs
 import assert from "node:assert/strict";
 import http from "node:http";
+import "./test-annulation.mjs";
 import { RoverClient, RtkcError, RtcmFramer, crc24q, msgType, ggaSentence } from "./rtkc-rover.mjs";
 
 const ENV = { api_version: "1.0", hub_instance_id: "11111111-1111-4111-8111-111111111111", time_scale: "UTC", observed_at_utc: "2026-11-03T10:00:00.000Z", stale_after_s: 60 };

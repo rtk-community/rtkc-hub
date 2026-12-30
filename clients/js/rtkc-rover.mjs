@@ -52,9 +52,16 @@ const HOTES_LOCAUX = ["localhost", "127.0.0.1", "[::1]", "::1"];
 
 function dormir(ms, signal) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException("arrêté", "AbortError"));
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("arrêté", "AbortError")); }, { once: true });
+    if (signal?.aborted) return reject(signal.reason);
+    const annuler = () => {
+      clearTimeout(t);
+      reject(signal.reason);
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", annuler);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", annuler, { once: true });
   });
 }
 
@@ -89,28 +96,32 @@ export class RoverClient {
     if (this.token) h.Authorization = `Bearer ${this.token}`; // jamais dans l'URL
     const init = { method, headers: h };
     if (body !== undefined) { init.body = JSON.stringify(body); h["Content-Type"] = "application/json"; }
+    signal?.throwIfAborted();
     const ctl = new AbortController();
     const minuterie = setTimeout(() => ctl.abort(), timeoutMs || this.timeoutMs);
-    signal?.addEventListener("abort", () => ctl.abort(), { once: true });
+    const annuler = () => ctl.abort(signal.reason);
+    signal?.addEventListener("abort", annuler, { once: true });
     init.signal = ctl.signal;
-    let rep;
+    let rep, corps;
     try {
       rep = await this._fetch(url, init);
+      corps = raw && rep.ok ? await rep.arrayBuffer() : await rep.text();
+      ctl.signal.throwIfAborted();
     } catch (e) {
-      if (signal?.aborted) throw e;
-      throw new RtkcError(`réseau : ${e.message || e}`, { code: "network", retryable: true });
+      signal?.throwIfAborted();
+      throw new RtkcError(`réseau : ${e?.message || e}`, { code: "network", retryable: true });
     } finally {
       clearTimeout(minuterie);
+      signal?.removeEventListener("abort", annuler);
     }
-    if (!rep.ok) throw await this._erreur(rep);
-    if (raw) return new Uint8Array(await rep.arrayBuffer());
-    const texte = await rep.text();
-    return texte ? JSON.parse(texte) : {};
+    if (!rep.ok) throw this._erreur(rep, corps);
+    if (raw) return new Uint8Array(corps);
+    return corps ? JSON.parse(corps) : {};
   }
 
-  async _erreur(rep) {
+  _erreur(rep, texte) {
     let c = {};
-    try { c = await rep.json(); } catch { /* corps non JSON */ }
+    try { c = JSON.parse(texte); } catch { /* corps non JSON */ }
     if (c === null || typeof c !== "object") c = {};
     let ra = c.retry_after_s ?? null;
     if (ra === null) {
