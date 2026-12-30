@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Essais. Le banc de capacité prépare les scénarios du grand réseau et relit les relevés hors ligne.
+
 - **Alertes › À faire.** Le hub regroupe les alertes par panne et propose une première vérification. Il indique la cause probable, les incertitudes et les mesures manquantes. Le diagnostic reste local et aucune action n’est automatique. Une alerte acquittée qui devient plus grave redevient à acquitter, même quand l’escalade est éteinte.
 - PostgreSQL. Le Hub adapte les caches à la mémoire de la base, y compris après une bascule, et refuse une limite incohérente.
 - Horaires. Le fuseau du Hub se règle dans `.env` sans changer celui du serveur. La sauvegarde quotidienne tient compte des heures absentes et répétées.

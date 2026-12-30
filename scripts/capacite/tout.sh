@@ -10,6 +10,7 @@
 set -uo pipefail
 ICI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MACHINE=${1:?serveur ou pi4}; shift
+if [ "$MACHINE" = grand-reseau ]; then exec python3 -IB "$ICI/grand_reseau.py" "$@"; fi
 if [ "$#" -gt 0 ]; then PALIERS=("$@"); else PALIERS=(100 500 1000 5000 10000); fi
 BASE="${RESULTATS:-$(mktemp -d /var/tmp/capacite-resultats.XXXXXX)}"
 LIMITE=$(ulimit -Hn); [ "$LIMITE" = unlimited ] && LIMITE=1000000
