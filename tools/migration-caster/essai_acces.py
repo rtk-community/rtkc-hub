@@ -5,11 +5,13 @@
 python3 -I essai_acces.py DOSSIER_PREPARE [scénario ...]"""
 
 import json
+import math
 import os
 import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -382,7 +384,9 @@ def memoire_bornee(travail, proc):
     s.verifie(0 < len(coupes) < 100 and all(" 127.0.0.63:" in x for x in coupes),
               f"rovers qui ne lisent plus : {len(coupes)} coupés sur 100, et eux seulement")
     s.verifie(memoire_kio(proc) < 40000, f"mémoire du caster : {memoire_kio(proc)} Kio")
-    s.verifie(re.search("connections memory (over|close to) 8 MiB", s.journal(travail)), "journal : plafond de mémoire atteint")
+    # Le passage d'une seconde voit la mémoire juste avant ou juste après le plafond : deux débuts de ligne possibles.
+    s.verifie(re.search(r"connections memory (over|close to) 8 MiB \(connections_memory_max\): \d+ MiB held, "
+                        r"[1-9]\d* late", s.journal(travail)), "journal : plafond de mémoire atteint, rovers coupés")
     # Le rover lent lit 300 trames à 2 Ko/s : jamais coupé.
     n, attendu = 0, 300 * len(s.trame(1005, 19))
     while n < attendu:
@@ -896,6 +900,251 @@ def journal_permanent(travail, proc):
         suite.terminate()
         s.verifie(suite.wait(20) == 0, "second arrêt")
         suite.sortie.close()
+
+
+# ---- Nombre de places VBS limité (ntrip.md § 6.2)
+
+class CalculSimule:
+    """Caster VBS simulé : une tuile par connexion, un flux par seconde ; note ce qui lui est demandé."""
+
+    def __init__(self):
+        self.cnx, self.demandes, self.plein, self.ouvert = [], 0, False, True
+        self.ecoute = socket.create_server(("127.0.0.1", s.PORT + 1), backlog=64)
+        threading.Thread(target=self.accepter, daemon=True).start()
+
+    def accepter(self):
+        while self.ouvert:
+            try:
+                c, _ = self.ecoute.accept()
+            except OSError:
+                return
+            demande = s.lire(c, 3, jusqua=b"\r\n\r\n")[0]
+            self.demandes += 1
+            if self.plein:
+                c.sendall(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+                c.close()
+                continue
+            c.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
+            x = {"chemin": demande.split()[1].decode(), "gga": [], "finie": False}
+            self.cnx.append(x)
+            threading.Thread(target=self.servir, args=(c, x), daemon=True).start()
+
+    def servir(self, c, x):
+        c.settimeout(0.25)
+        while self.ouvert:
+            try:
+                c.sendall(DU_VBS)
+                d = c.recv(4096)
+            except TimeoutError:
+                continue
+            except OSError:
+                d = b""
+            if d == b"":
+                break
+            x["gga"] += d.decode().split()
+        x["finie"] = True
+        c.close()
+
+    def ouvertes(self):
+        return sum(not x["finie"] for x in self.cnx)
+
+    def fermer(self):
+        self.ouvert = False
+        self.ecoute.close()
+
+
+DU_VBS, DE_BASE2 = s.msm_essai(1077, False, station=9), s.msm_essai(1077, False, station=2)
+
+
+def places(limites, delai=30):
+    return ("rover_auth_file: rover.auth\nmetrics: true\nlog_private: true\n" + limites +
+            "vbs:\n  - host: 127.0.0.1\n    port: %d\n    vbs_min_km: 13\n    vbs_max_km: 60\n"
+            "    vbs_mountpoint: VBS\n    retry_delay: %d\n" % (s.PORT + 1, delai))
+
+
+LIMITE = "vbs_connections_per_client: 3\n"
+RESERVE = "vbs_new_tiles_per_client: 3\nvbs_new_tile_delay: 6\n"
+
+
+def lieu(k, nord=0.0):
+    """GGA du lieu `k`, à 25 km de BASE2, chacun à plus de 6 km des autres."""
+    return s.gga_vbs(45.76 + nord + 0.2245 * math.cos(k / 4), 4.84 + 0.3222 * math.sin(k / 4))
+
+
+def mobile_vbs(src, k, compte=None):
+    c = s.cnx(s.PORT, src)
+    qui = f"Authorization: Basic {s.b64(compte, 'mdp-rover-' + compte)}\r\n" if compte else ""
+    c.sendall(f"GET /VBS HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n{qui}\r\n".encode())
+    s.verifie(s.tete(s.lire(c, 3, jusqua=b"\r\n\r\n")[0]) == "HTTP/1.1 200 OK", "point de montage VBS : 200")
+    c.sendall(lieu(k))
+    return c
+
+
+def servi_par(c, delai=1.0):
+    """« vbs », « base » ou « rien », d'après ce que le rover reçoit en dernier ; « coupé »."""
+    d, fin = s.lire(c, delai)
+    if fin == "EOF":
+        return "coupé"
+    vbs, base_ = d.rfind(DU_VBS), d.rfind(DE_BASE2)
+    return "rien" if vbs == base_ else "vbs" if vbs > base_ else "base"
+
+
+def refus_vbs():
+    d = reponse(HUB, f"GET /adm/api/v1/metrics HTTP/1.1\r\nAuthorization: Basic {s.b64('admin', MDP_ADMIN)}\r\n\r\n".encode()).decode()
+    lues = re.findall(r'^caster_vbs_refusals_total\{reason="(\w+)"\} (\d+)$', d, re.M)
+    return {k: int(v) for k, v in lues}
+
+
+def scenario_places(config, public="*"):
+    """Scénario avec la base BASE2, qui émet sans cesse, et le caster VBS simulé."""
+    def inscrire(jouer):
+        def tout(travail, proc):
+            calcul = CalculSimule()
+            b2 = base("127.0.0.50", "BASE2", "mdp-essai-deux")
+
+            def emettre():
+                while calcul.ouvert:
+                    try:
+                        b2.sendall(DE_BASE2)
+                    except OSError:
+                        return
+                    time.sleep(0.25)
+            fil = threading.Thread(target=emettre, daemon=True)
+            fil.start()
+            try:
+                jouer(travail, proc, calcul)
+            finally:
+                calcul.fermer()
+                fil.join()
+                b2.close()
+        tout.__name__ = jouer.__name__
+        return scenario(config, ("rover.auth", f"public:{public}\n" + COMPTES), ("sourcetable.dat", TABLE_VBS))(tout)
+    return inscrire
+
+
+@scenario_places(places(LIMITE))
+def vbs_places_connexions(travail, proc, calcul):
+    ici = "127.0.0.61"
+    r = [mobile_vbs(ici, k) for k in range(3)]
+    s.verifie([servi_par(c) for c in r] == ["vbs"] * 3, "trois rovers d'une adresse servis par le VBS")
+    # Point de montage public : aucun compte n'y est vérifié, l'adresse seule compte.
+    trop = [mobile_vbs(ici, 3), mobile_vbs(ici, 4, "alice")]
+    s.verifie([servi_par(c) for c in trop] == ["base"] * 2 and calcul.demandes == 3,
+              "les suivants reçoivent la base la plus proche, avec ou sans compte")
+    voisin = mobile_vbs("127.0.0.62", 5)
+    s.verifie(servi_par(voisin) == "vbs" and servi_par(r[0]) == "vbs", "une autre adresse a ses places, les premiers les leurs")
+    m = refus_vbs()
+    s.verifie(m == {"connections": 2, "tiles": 0, "moves": 0, "full": 0}, f"mesures : {m}")
+    # Un rover parti rend sa place aussitôt : celui qui se reconnecte ne compte pas deux fois.
+    for k in range(5):
+        r[2].close()
+        time.sleep(0.05)
+        r[2] = mobile_vbs(ici, 2)
+    s.verifie(servi_par(r[2]) == "vbs" and refus_vbs()["connections"] == 2, "cinq reconnexions de suite : servies par le VBS")
+    time.sleep(2)
+    s.verifie(calcul.ouvertes() == 4, f"deux secondes après, une connexion par rover : {calcul.ouvertes()}")
+    # Le rover refusé reste sur la base sans insister, puis retrouve le VBS.
+    r[1].close()
+    avant, debut, vu = calcul.demandes, time.monotonic(), "base"
+    while time.monotonic() - debut < 40:
+        trop[0].sendall(lieu(3))
+        vu = servi_par(trop[0])
+        if vu == "vbs":
+            break
+        s.verifie(vu == "base" and calcul.demandes == avant, "en attendant : la base, aucune demande au VBS")
+    s.verifie(vu == "vbs" and time.monotonic() - debut > 10, "après le délai : servi par le VBS, dans la même session")
+    j = s.journal(travail)
+    s.verifie(j.count("places limited") == 1 and "VBS: places limited, 1 request(s) refused since the last line, 3 connection(s) open" in j,
+              "journal : une ligne")
+    fermer([*r, *trop, voisin])
+
+
+@scenario_places(places(LIMITE), public="*,!VBS")
+def vbs_places_comptes(travail, proc, calcul):
+    # Point de montage avec comptes : le compte prime sur l'adresse.
+    alice = [mobile_vbs(f"127.0.0.{61 + k}", k, "alice") for k in range(4)]
+    s.verifie([servi_par(c) for c in alice] == ["vbs"] * 3 + ["base"], "un compte a trois places, d'où qu'il vienne")
+    bob = [mobile_vbs("127.0.0.61", 4 + k, "bob") for k in range(3)]
+    s.verifie([servi_par(c) for c in bob] == ["vbs"] * 3, "un autre compte de la même adresse a les siennes")
+    fermer([*alice, *bob])
+
+
+@scenario_places(places(RESERVE))
+def vbs_places_tuiles(travail, proc, calcul):
+    ici = "127.0.0.61"
+    a = mobile_vbs(ici, 0)
+    s.verifie(servi_par(a) == "vbs", "servi par le VBS")
+    for k in range(1, 9):  # une GGA par lieu : une tuile chacune
+        a.sendall(lieu(k))
+    s.verifie(servi_par(a) == "vbs", "au-delà de la réserve : le rover garde le VBS, sans coupure")
+    lues = calcul.cnx[0]["gga"]
+    s.verifie([x.encode() for x in lues] == [lieu(1).strip(), lieu(2).strip()], f"{len(lues)} GGA transmises sur 8 (attendu 2)")
+    b = mobile_vbs(ici, 12)
+    s.verifie(servi_par(b) == "base", "réserve vide : un nouveau rover reçoit la base la plus proche")
+    c = mobile_vbs(ici, 1)
+    s.verifie(servi_par(c) == "vbs", "réserve vide : un lieu déjà servi reste ouvert")
+    d = mobile_vbs("127.0.0.62", 13)
+    s.verifie(servi_par(d) == "vbs", "une autre adresse a sa réserve")
+    m = refus_vbs()
+    s.verifie(m["tiles"] == 1 and m["moves"] == 1 and m["connections"] == 0, f"mesures : {m}")
+    # Sur place : chaque GGA est transmise, rien n'est pris.
+    avant = len(calcul.cnx[2]["gga"])
+    for _ in range(5):
+        d.sendall(lieu(13))
+    time.sleep(0.6)
+    s.verifie(len(calcul.cnx[2]["gga"]) == avant + 5, "rover arrêté : toutes ses GGA sont transmises")
+    # Arrêté à 200 m du lieu retenu : position gardée ici, et le VBS le sert toujours.
+    servi_par(d)  # vide ce qui est déjà reçu
+    avant = len(calcul.cnx[2]["gga"])
+    for _ in range(5):
+        d.sendall(lieu(13, 0.0018))
+    time.sleep(0.6)
+    s.verifie(len(calcul.cnx[2]["gga"]) == avant and servi_par(d) == "vbs", "rover arrêté à 200 m : reste servi par le VBS")
+    time.sleep(5)
+    a.sendall(lieu(8))
+    time.sleep(0.6)
+    s.verifie(lues[-1].encode() == lieu(8).strip(), "une tuile revenue : le rover change de lieu")
+    fermer([a, b, c, d])
+
+
+@scenario_places(places(RESERVE))
+def vbs_places_pleines(travail, proc, calcul):
+    calcul.plein = True
+    r = []
+    for k in range(5):  # l'un après l'autre : chaque refus rend sa tuile avant la demande suivante
+        r.append(mobile_vbs("127.0.0.61", k))
+        s.verifie(s.attendre_journal_n(travail, "status_code 503", k + 1), "demande refusée par le caster VBS")
+    s.verifie([servi_par(c) for c in r] == ["base"] * 5 and calcul.demandes == 5, "caster VBS plein : la base la plus proche")
+    for _ in range(5):
+        time.sleep(1)
+        for k, c in enumerate(r):
+            c.sendall(lieu(k))
+    s.verifie(calcul.demandes == 5 and refus_vbs()["full"] == 5, "aucun essai rapproché, refus comptés")
+    calcul.plein = False
+    c = mobile_vbs("127.0.0.61", 9)
+    s.verifie(servi_par(c) == "vbs", "les demandes refusées n'ont rien pris sur la réserve")
+    fermer([*r, c])
+
+
+@scenario_places(places("vbs_connections_per_client: 1\n"))
+def vbs_places_reglages(travail, proc, calcul):
+    fichier, ici = Path(travail) / "caster.yaml", "127.0.0.61"
+    config = fichier.read_text()
+
+    def recharger(texte):
+        fichier.write_text(texte)
+        s.verifie(api("reload", "x=") == {"result": 0}, "rechargement appliqué")
+
+    a, b = mobile_vbs(ici, 0), mobile_vbs(ici, 1)
+    s.verifie([servi_par(a), servi_par(b)] == ["vbs", "base"], "une seule place")
+    recharger(config.replace("vbs_connections_per_client: 1\n", ""))
+    c = [mobile_vbs(ici, k) for k in range(2, 8)]
+    s.verifie([servi_par(x) for x in c] == ["vbs"] * 6, "clé retirée : sans limite")
+    recharger(config + RESERVE)
+    s.verifie([servi_par(x) for x in (a, *c)] == ["vbs"] * 7, "clés remises : personne n'est coupé")
+    d = mobile_vbs(ici, 9)
+    s.verifie(servi_par(d) == "base", "et la limite vaut de nouveau")
+    fermer([a, b, *c, d])
 
 
 def jouer(noms):

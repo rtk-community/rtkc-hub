@@ -1,5 +1,5 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index 2888d54..2a2928c 100644
+index 2888d54..dc028de 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
@@ -26,14 +26,19 @@ index 2888d54..2a2928c 100644
 +	CHAMP(struct caster_config, log_detail_keep, T_BOOLEEN, 0, 0, false),
 @@ -1292,0 +1303 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, ban_address_failures, T_ENTIER, 0, 100000, false),
-@@ -1293,0 +1305,6 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1293,0 +1305,9 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, max_clients_per_address, T_ENTIER, 0, 10000000, false),
++	CHAMP(struct caster_config, vbs_connections_per_client, T_ENTIER, 0, 1024, false), // extension (ntrip.md § 6.2)
++	CHAMP(struct caster_config, vbs_new_tiles_per_client, T_ENTIER, 0, 10000, false),
++	CHAMP(struct caster_config, vbs_new_tile_delay, T_ENTIER, 1, 3600, false),
 +	CHAMP(struct caster_config, http_request_max_size, T_ENTIER, 0, 1048576, false),
 +	CHAMP(struct caster_config, connections_memory_max, T_ENTIER, 0, 1048576, false),
 +	CHAMP(struct caster_config, dead_peer_timeout, T_ENTIER, 0, 3600, false),
 +	CHAMP(struct caster_config, session_takeover, T_BOOLEEN, 0, 0, false),
 +	CHAMP(struct caster_config, start_without_bad_lines, T_BOOLEEN, 0, 0, false),
-@@ -1653,0 +1671,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1362,0 +1383 @@ static void defauts_racine(struct caster_config *cfg)
++		.vbs_new_tile_delay = 10,
+@@ -1653,0 +1675,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -44,7 +49,7 @@ index 2888d54..2a2928c 100644
 +	return nullptr;
 +}
 +
-@@ -1711,6 +1738,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1742,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -56,36 +61,36 @@ index 2888d54..2a2928c 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1924,0 +1951 @@ void config_liberer(struct caster_config *cfg)
+@@ -1924,0 +1955 @@ void config_liberer(struct caster_config *cfg)
 +	free(cfg->log_detail_file);
-@@ -1946 +1973,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +1977,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1955 +1985 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +1989 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1965 +1994,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +1998,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1966,0 +1996 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +2000 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1967,0 +1998 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +2002 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1969 +2000 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +2004 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1972 +2003 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +2007 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1980 +2011 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2015 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1982 +2013 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2017 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1983,0 +2015,16 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2019,16 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -102,7 +107,7 @@ index 2888d54..2a2928c 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-@@ -1986,0 +2034,105 @@ void config_liberer(struct caster_config *cfg)
+@@ -1986,0 +2038,106 @@ void config_liberer(struct caster_config *cfg)
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -128,6 +133,7 @@ index 2888d54..2a2928c 100644
 +	if (c->type == T_ENTIER) {
 +		static const char *const interrupteurs[] = {
 +			"ban_failures", "ban_address_failures", "max_clients_per_address", "http_request_max_size",
++			"vbs_connections_per_client", "vbs_new_tiles_per_client",
 +			"connections_memory_max", "dead_peer_timeout", "log_retention_days", "log_max_mb", "history_retention_days",
 +			"history_max_mb", "clickhouse_ttl_days", "clickhouse_max_mb", "wasm_disable_after_errors",
 +		};
@@ -208,7 +214,7 @@ index 2888d54..2a2928c 100644
 +	return ok && !ferror(f);
 +}
 +
-@@ -2078,0 +2231,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2078,0 +2236,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->log_private) {
 +		(void)fprintf(f, "  adresses des clients réduites à leur réseau, positions des rovers au dixième de degré\n");
 +	}
@@ -216,15 +222,23 @@ index 2888d54..2a2928c 100644
 +		(void)fprintf(f, "  journal détaillé, %s : %s\n",
 +			      cfg->log_detail_keep ? "gardé, 30 jours au plus par ligne" : "24 h au plus", cfg->log_detail_file);
 +	}
-@@ -2140,0 +2300,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2140,0 +2305,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +		if (cfg->ban_address_failures > 0) {
 +			(void)fprintf(f, "  bannissement : par compte ; l'adresse entière après %lld échec(s)\n",
 +				      (long long)cfg->ban_address_failures);
 +		}
-@@ -2157,0 +2321,20 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2157,0 +2326,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->max_clients_per_address > 0) {
 +		(void)fprintf(f, "  connexions par adresse : %lld au plus, sauf règle de la liste de blocage\n",
 +			      (long long)cfg->max_clients_per_address);
++	}
++	if (cfg->vbs_connections_per_client > 0) {
++		(void)fprintf(f, "  places du VBS par compte ou adresse : %lld connexions au plus\n",
++			      (long long)cfg->vbs_connections_per_client);
++	}
++	if (cfg->vbs_new_tiles_per_client > 0) {
++		(void)fprintf(f, "  tuiles du VBS par compte ou adresse : %lld nouvelles d'un coup, puis une toutes les %lld s\n",
++			      (long long)cfg->vbs_new_tiles_per_client, (long long)cfg->vbs_new_tile_delay);
 +	}
 +	if (cfg->http_request_max_size > 0) {
 +		(void)fprintf(f, "  requête entière : %lld octets au plus, en-têtes compris\n",
@@ -243,7 +257,7 @@ index 2888d54..2a2928c 100644
 +		(void)fprintf(f, "  démarrage : une ligne fautive des fichiers d'accès est ignorée, avec un avertissement\n");
 +	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..00d5315 100644
+index e5d3c89..a8d1909 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
 @@ -197,0 +198,4 @@ struct caster_config {
@@ -256,7 +270,7 @@ index e5d3c89..00d5315 100644
 +	// cause depuis cette adresse ; l'adresse n'est bannie qu'après ce nombre d'échecs, tous
 +	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
 +	int64_t ban_address_failures;
-@@ -226,0 +235,7 @@ struct caster_config {
+@@ -226,0 +235,11 @@ struct caster_config {
 +	int64_t http_request_max_size;  // requête entière, en-têtes compris (octets ; 0 : lignes bornées seulement)
 +	int64_t connections_memory_max; // mémoire de toutes les connexions ensemble (Mio ; 0 : sans plafond)
 +	int64_t dead_peer_timeout;      // liaison sans réponse coupée après ce temps (s ; 0 : le système décide)
@@ -264,13 +278,17 @@ index e5d3c89..00d5315 100644
 +	bool start_without_bad_lines;   // au démarrage, une ligne fautive d'un fichier est ignorée, pas refusée
 +	// Connexions d'une même adresse, sans règle de la liste de blocage pour elle (0 : sans limite).
 +	int64_t max_clients_per_address;
-@@ -298,0 +314,4 @@ struct caster_config {
++	// Places du VBS par adresse sur un point de montage public, sinon par compte (ntrip.md § 6.2) ; 0 : sans limite.
++	int64_t vbs_connections_per_client; // rovers servis en même temps
++	int64_t vbs_new_tiles_per_client;   // réserve de tuiles nouvelles
++	int64_t vbs_new_tile_delay;         // délai (s) pour en retrouver une
+@@ -298,0 +318,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..6f80d9d 100644
+index 97c2d9a..72b5cac 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -304,11 +322,20 @@ index 97c2d9a..6f80d9d 100644
 +	R("log_detail_keep", "journaux", A_RECHARGEMENT, nullptr, S_AUCUN,
 +	  "Oui : log_detail_file est gardé en permanence, chaque ligne 30 jours au plus, 256 Mio en tout, et "
 +	  "survit à un redémarrage. Absente : non, 24 h au plus."),
-@@ -337,0 +348,3 @@ static const struct reglage REGLAGES[] = {
+@@ -305,0 +316,8 @@ static const struct reglage REGLAGES[] = {
++	R("vbs_connections_per_client", "near_vbs", A_RECHARGEMENT, "connexions", S_AUCUN,
++	  "Le nombre de places VBS est limité : rovers servis en même temps pour une adresse (un /64 en IPv6) "
++	  "si le point de montage est public, sinon pour un compte. Au-delà, la base la plus proche est servie. 0 : sans limite."),
++	R("vbs_new_tiles_per_client", "near_vbs", A_RECHARGEMENT, "tuiles", S_AUCUN,
++	  "Tuiles VBS nouvelles que cette adresse ou ce compte peut demander d'un coup. Au-delà, un "
++	  "rover déjà servi garde sa tuile et un nouveau reçoit la base la plus proche. 0 : sans limite."),
++	R("vbs_new_tile_delay", "near_vbs", A_RECHARGEMENT, "s", S_AUCUN,
++	  "Temps pour retrouver une tuile nouvelle. Sans effet si vbs_new_tiles_per_client vaut 0."),
+@@ -337,0 +356,3 @@ static const struct reglage REGLAGES[] = {
 +	R("ban_address_failures", "acces", A_RECHARGEMENT, "échecs", S_AUCUN,
 +	  "Au-dessus de 0 : ban_failures n'écarte que le compte en cause depuis son adresse, et l'adresse "
 +	  "entière n'est bannie qu'après ce nombre d'échecs. 0 : l'adresse est bannie dès ban_failures."),
-@@ -339,0 +353,22 @@ static const struct reglage REGLAGES[] = {
+@@ -339,0 +361,22 @@ static const struct reglage REGLAGES[] = {
 +	R("max_clients_per_address", "acces", A_RECHARGEMENT, "connexions", S_AUCUN,
 +	  "Nombre maximal de connexions d'une même adresse (un /64 en IPv6). Une règle de la liste de blocage "
 +	  "la remplace pour son préfixe. Sans effet sur les adresses du hub. 0 : sans limite."),
@@ -331,7 +358,7 @@ index 97c2d9a..6f80d9d 100644
 +	  "Au démarrage, une ligne fautive de sourcetable_file, source_auth_file, host_auth_file, "
 +	  "blocklist_file ou rover_auth_file est ignorée, avec un avertissement, au lieu d'empêcher le "
 +	  "caster de démarrer. Sans effet sur --check ni sur le rechargement, qui garde l'ancien fichier."),
-@@ -640,0 +676,18 @@ struct ecriture {
+@@ -640,0 +684,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
 +	size_t indice;
@@ -871,7 +898,7 @@ index 9552447..f559eca 100644
 +				r->octets += longueur;
 +			}
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..eafcd5a 100644
+index 023807e..8e9e016 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -44,0 +45 @@ enum {
@@ -891,16 +918,21 @@ index 023807e..eafcd5a 100644
 +
 @@ -58,0 +71 @@ enum etat_connexion {
 +	CNX_ATTENTE,   // requête lue ; place prise par une ancienne connexion, en cours de vérification
-@@ -88,0 +102,6 @@ struct vbs_sortie {
+@@ -88,0 +102,11 @@ struct vbs_sortie {
++	// Places (ntrip.md § 6.2).
++	struct vbs_client *client;   // compté dans service->vbs_clients ; nullptr : place rendue
++	struct near_position lieu;   // dernière position comptée, transmise au caster VBS
++	bool tuile_prise;            // à rembourser si le caster VBS refuse
++	bool retenue;                // réserve vide, dit une fois : le rover garde sa tuile
 +	// Passage depuis une base : flux préparé à part jusqu'à la première observation valide.
 +	float distance_m;
 +	bool secours; // tentative depuis une base déjà attachée
 +	struct rtcm_decoupe preparation;
 +	unsigned char position[NEAR_TRAME_POSITION_MAX];
 +	size_t longueur_position;
-@@ -139,0 +159 @@ struct connexion {
+@@ -139,0 +164 @@ struct connexion {
 +	bool du_hub;             // le pair est une adresse du hub (comptée dans nb_connexions_hub)
-@@ -146,0 +167,10 @@ struct connexion {
+@@ -146,0 +172,10 @@ struct connexion {
 +	size_t requete_octets;     // octets de requête lus et gardés (http_request_max_size)
 +	size_t memoire;            // mémoire comptée pour elle dans service->memoire (acces_memoire)
 +	bool sortie_partagee;      // réponse faite du corps partagé de la sourcetable : non comptée
@@ -911,13 +943,13 @@ index 023807e..eafcd5a 100644
 +	int64_t epreuve_ms;            // début (horloge monotone) ; 0 : aucune
 +	int64_t epreuve_vive_ms;       // liaison reconnue vivante, ou 0
 +	uint64_t epreuve_partis;       // octets confirmés par le client au début de la vérification
-@@ -161,0 +192 @@ struct connexion {
+@@ -161,0 +197 @@ struct connexion {
 +	struct attente_msm *attente_msm; // seulement sur un abonnement filtré, libérée au désabonnement
-@@ -196,0 +228 @@ struct connexion {
+@@ -196,0 +233 @@ struct connexion {
 +	bool near_ecarte;            // servi plus loin, sa base la plus proche étant figée ou en retard
-@@ -207,0 +240 @@ struct connexion {
+@@ -207,0 +245 @@ struct connexion {
 +	struct connexion *vbs_essai; // préparation du VBS, le rover reçoit encore sa base
-@@ -250,0 +284,15 @@ struct base_vivante {
+@@ -250,0 +289,15 @@ struct base_vivante {
 +	// Qualification locale à cette connexion. Seuls un gel et une interruption récente survivent
 +	// à la source (gel_note).
 +	struct epoque_suivie {
@@ -933,34 +965,43 @@ index 023807e..eafcd5a 100644
 +	bool rechute; // interrompue de nouveau moins de RECHUTE_S après la dernière reprise
 +	bool relancee; // source revenue sur une base figée, sans rechute : deux époques lèvent le gel
 +	bool rompue;  // une reprise après rechute s'est figée avant la minute
-@@ -329,0 +378,4 @@ struct service {
+@@ -329,0 +383,4 @@ struct service {
 +	size_t nb_connexions_hub;      // dont celles des adresses du hub (hub_addresses)
 +	size_t memoire;                // mémoire tenue par les connexions, au dernier passage de la minuterie
 +	time_t dernier_memoire;        // dernière ligne « connections memory over » ou « close to »
 +	time_t dernier_rover_memoire;  // et dernière ligne « connections memory almost full »
-@@ -341,0 +394,2 @@ struct service {
+@@ -341,0 +399,2 @@ struct service {
 +	struct bannissement bans_comptes; // couples (adresse, compte) : clé ban_address_failures
 +	time_t dernier_echec_hub;      // dernière ligne « failed authentication from the hub »
-@@ -365,0 +420,3 @@ struct service {
+@@ -365,0 +425,3 @@ struct service {
 +	struct event *near_groupe;    // passage commun attendu par near_revoir
 +	int64_t near_passage_ms;      // fin du dernier passage de near_regler (service_millisecondes)
 +	struct gel_note gels[GELS_CASES];
-@@ -407,0 +465,4 @@ void connexion_fermer(struct connexion *c);
+@@ -373,0 +436,3 @@ struct service {
++	struct vbs_clients vbs_clients; // connexions et tuiles de chaque compte ou adresse
++	uint64_t vbs_refus_dits;      // refus déjà annoncés au journal
++	time_t dernier_vbs_places;    // dernière ligne « VBS: places limited »
+@@ -407,0 +473,4 @@ void connexion_fermer(struct connexion *c);
 +// Écrit la tête de ses lignes de journal : son adresse, réduite si log_private est réglée, et son numéro.
 +void connexion_prefixe(struct connexion *c);
 +// Interroge la liaison chaque seconde (`presser`), ou revient au réglage dead_peer_timeout.
 +void connexion_sonder(struct connexion *c, bool presser);
-@@ -430,0 +492,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -430,0 +500,3 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +516,2 @@ void near_regler(struct service *s);
+@@ -451,0 +524,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +537,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +545,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -519,6 +587,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -472 +548,3 @@ void vbs_lacher(struct connexion *rover);
+-void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n);
++void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p);
++// Rend la place d'une connexion sortante, si ce n'est déjà fait.
++void vbs_rendre(struct connexion *f);
+@@ -519,6 +597,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -998,7 +1039,7 @@ index 023807e..eafcd5a 100644
 +void acces_echec(struct connexion *c, struct acces_identite i);
 +// Contrôle d'un rover qui demande `montage` : 0 s'il est admis (compte noté dans `c`), ACCES_ATTENDRE,
 +// sinon le code de la réponse (401, 403).
-@@ -525,0 +619,16 @@ void acces_echec(struct connexion *c);
+@@ -525,0 +629,16 @@ void acces_echec(struct connexion *c);
 +// Reprise de place (session_takeover). PLACE_LIBRE : l'ancienne liaison était perdue, sa connexion est
 +// fermée. PLACE_ATTENDRE : on ne sait pas encore, redemander (ATTENTE_MS). PLACE_PRISE : elle répond, ou
 +// la reprise n'est pas permise.
@@ -1015,10 +1056,10 @@ index 023807e..eafcd5a 100644
 +// Suite de l'attente de `c` (PLACE_ATTENDRE rendu avant) : autre chose que PLACE_ATTENDRE, la requête
 +// est à reprendre.
 +[[nodiscard]] enum place acces_place_suite(struct connexion *c);
-@@ -588,0 +698,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +708,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
-@@ -732,4 +843,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
+@@ -732,4 +853,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
 -// Rechargement (SIGHUP, ou `POST /adm/api/v1/reload` : `par_api`, sans la ligne « Reloading
 -// configuration », comme l'actuel) : faux si caster.yaml est refusé (l'ancienne configuration
 -// reste).
@@ -1118,7 +1159,7 @@ index 47e4b5e..177b10f 100644
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..3f082c4 100644
+index c7b1ce8..07add7a 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -326,0 +327,6 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -1231,6 +1272,11 @@ index c7b1ce8..3f082c4 100644
 +				       (double)fenetre.d[0] / 1000);
 +			journal_ecrire(NIVEAU_INFO, "%s VBS: leaving (nearest base out of window)", c->prefixe);
 +		}
+@@ -422,2 +517,2 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+-	// Rover servi par le VBS : chaque GGA valide lui est relayée (la première est dans le chemin).
+-	vbs_relayer_gga(c, ligne, n);
++	// Rover servi par le VBS : ses GGA valides lui sont relayées (la première est dans le chemin).
++	vbs_relayer_gga(c, ligne, n, p);
 @@ -510,3 +605,4 @@ void near_regler_ppp(struct service *s)
 -// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
 -// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
@@ -1288,7 +1334,7 @@ index c7b1ce8..3f082c4 100644
 +	}
 +}
 diff --git a/src/ntrip/connexion.c b/src/ntrip/connexion.c
-index 0131999..657bfc5 100644
+index 0131999..08a23d0 100644
 --- a/src/ntrip/connexion.c
 +++ b/src/ntrip/connexion.c
 @@ -9,0 +10 @@
@@ -1317,27 +1363,29 @@ index 0131999..657bfc5 100644
 +		// Arrêt du service pendant la préparation, avant la fermeture du rover.
 +		c->vbs->rover->vbs_essai = nullptr;
 +	}
-@@ -100,0 +118 @@ void connexion_fermer(struct connexion *c)
+@@ -73,0 +91 @@ void connexion_fermer(struct connexion *c)
++	vbs_rendre(c);
+@@ -100,0 +119 @@ void connexion_fermer(struct connexion *c)
 +	s->memoire -= c->memoire;
-@@ -101,0 +120 @@ void connexion_fermer(struct connexion *c)
+@@ -101,0 +121 @@ void connexion_fermer(struct connexion *c)
 +	s->nb_connexions_hub -= c->du_hub;
-@@ -334,0 +354 @@ static void servir_sourcetable(struct connexion *c, enum reponse_forme forme)
+@@ -334,0 +355 @@ static void servir_sourcetable(struct connexion *c, enum reponse_forme forme)
 +		c->sortie_partagee = true;
-@@ -356 +376,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -356 +377,5 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -	long long ecoule = (long long)(service_secondes() - c->dernier_envoi);
 +	time_t maintenant = service_secondes();
 +	if (c->vbs_sortante != nullptr || c->vbs_essai != nullptr) {
 +		vbs_veiller(c, maintenant); // peut envoyer la position de la base de repli
 +	}
 +	long long ecoule = (long long)(maintenant - c->dernier_envoi);
-@@ -366,2 +390 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -366,2 +391 @@ static void minuterie_cb(evutil_socket_t fd, short quoi, void *arg)
 -// User-Agent de la requête, gardé pour `/net` (admin-api.md § 2.1) ; borné par
 -// http_header_max_size. Sans mémoire : absent de `/net`, rien d'autre ne change.
 +// User-Agent de la requête, gardé pour `/net` (admin-api.md § 2.1) : son début. Sans mémoire : absent de `/net`, rien d'autre ne change.
-@@ -371 +394 @@ static void garder_user_agent(struct connexion *c)
+@@ -371 +395 @@ static void garder_user_agent(struct connexion *c)
 -		c->user_agent = strdup(c->requete.user_agent);
 +		c->user_agent = strndup(c->requete.user_agent, USER_AGENT_MAX);
-@@ -392,0 +416,12 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -392,0 +417,12 @@ static void garder_nom_annonce(struct connexion *c)
 +// Flux demandé par le hub quand il ne reste que les places de son API d'administration : fermé sans un
 +// octet, comme toute connexion de trop. Faux alors (connexion libérée).
 +[[nodiscard]] static bool place_pour_flux(struct connexion *c)
@@ -1350,7 +1398,7 @@ index 0131999..657bfc5 100644
 +	return false;
 +}
 +
-@@ -403,0 +439,7 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -403,0 +440,7 @@ static void garder_nom_annonce(struct connexion *c)
 +	if (!place_pour_flux(c)) {
 +		return false;
 +	}
@@ -1358,15 +1406,15 @@ index 0131999..657bfc5 100644
 +		repondre_refus_rover(c, 503);
 +		return false;
 +	}
-@@ -461,0 +504 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -461,0 +505 @@ static void garder_nom_annonce(struct connexion *c)
 +	c->requete_octets = 0;
-@@ -466,0 +510,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -466,0 +511,3 @@ static void garder_nom_annonce(struct connexion *c)
 +	if (!place_pour_flux(c)) {
 +		return false;
 +	}
-@@ -491,0 +538 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -491,0 +539 @@ static void garder_nom_annonce(struct connexion *c)
 +	c->requete_octets = 0;
-@@ -533,0 +581,23 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -533,0 +582,23 @@ static void garder_nom_annonce(struct connexion *c)
 +static void attente_cb(evutil_socket_t fd, short quoi, void *arg);
 +
 +// Place tenue par une ancienne connexion du même compte, peut-être perdue : la réponse attend la fin de
@@ -1390,24 +1438,24 @@ index 0131999..657bfc5 100644
 +	return b == nullptr ? PLACE_LIBRE : acces_place_source(c, b);
 +}
 +
-@@ -545 +615,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -545 +616,3 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (!auth_source_autorisee(&s->fichiers.source_auth, m, nullptr, mdp, strlen(mdp))) {
 +	struct acces_identite moi = { 's', m };
 +	bool ecarte = acces_ecarte(c, moi);
 +	if (ecarte || !auth_source_autorisee(&s->fichiers.source_auth, m, nullptr, mdp, strlen(mdp))) {
-@@ -547 +619,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -547 +620,3 @@ static void garder_nom_annonce(struct connexion *c)
 -		acces_echec(c);
 +		if (!ecarte) {
 +			acces_echec(c, moi);
 +		}
-@@ -558 +632,5 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -558 +633,5 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (!montage_admis(s, m) || base_chercher(s, m) != nullptr) {
 +	enum place place = montage_admis(s, m) ? place_source(c, m) : PLACE_PRISE;
 +	if (place == PLACE_ATTENDRE) {
 +		return attendre_place(c);
 +	}
 +	if (place == PLACE_PRISE) {
-@@ -584 +662,8 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -584 +663,8 @@ static void garder_nom_annonce(struct connexion *c)
 -	bool ok = auth_source_autorisee(&s->fichiers.source_auth, m, u, p, lp);
 +	struct acces_identite moi = { 's', m };
 +	bool ecarte = acces_ecarte(c, moi);
@@ -1417,22 +1465,22 @@ index 0131999..657bfc5 100644
 +		http_identifiants_liberer(u, p, lp);
 +		return attendre_place(c);
 +	}
-@@ -597 +682 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -597 +683 @@ static void garder_nom_annonce(struct connexion *c)
 -	} else if (base_chercher(s, m) != nullptr) {
 +	} else if (place == PLACE_PRISE) {
-@@ -605,2 +690,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -605,2 +691,2 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (!ok) {
 -		acces_echec(c);
 +	if (!ok && !ecarte) {
 +		acces_echec(c, moi);
-@@ -652,0 +738,3 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -652,0 +739,3 @@ static void garder_nom_annonce(struct connexion *c)
 +		if (code == ACCES_ATTENDRE) {
 +			return attendre_place(c);
 +		}
-@@ -711,0 +800,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -711,0 +801,2 @@ static void garder_nom_annonce(struct connexion *c)
 +[[nodiscard]] static bool servir_requete(struct connexion *c);
 +
-@@ -815,0 +906,10 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -815,0 +907,10 @@ static void garder_nom_annonce(struct connexion *c)
 +	return servir_requete(c);
 +}
 +
@@ -1443,20 +1491,20 @@ index 0131999..657bfc5 100644
 +	bool get = strcmp(r->methode, "GET") == 0;
 +	bool post = strcmp(r->methode, "POST") == 0;
 +	size_t lu = strcspn(r->uri, "?");
-@@ -817 +917 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -817 +918 @@ static void garder_nom_annonce(struct connexion *c)
 -	if (source1) {
 +	if (strcmp(r->methode, "SOURCE") == 0) {
-@@ -858 +958 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -858 +959 @@ static void garder_nom_annonce(struct connexion *c)
 -	fixer_prefixe(c);
 +	connexion_prefixe(c);
-@@ -873,2 +973,2 @@ static void garder_nom_annonce(struct connexion *c)
+@@ -873,2 +974,2 @@ static void garder_nom_annonce(struct connexion *c)
 -	int32_t q = blocklist_quota(&s->fichiers.blocklist, c->client.famille, c->client.octets);
 -	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &c->client);
 +	int64_t q = acces_quota(s, &c->client);
 +	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &c->client);
-@@ -988,0 +1089 @@ enum suite_ligne {
+@@ -988,0 +1090 @@ enum suite_ligne {
 +	case CNX_ATTENTE:
-@@ -1002,0 +1104,29 @@ static void lire_rover(struct connexion *c);
+@@ -1002,0 +1105,29 @@ static void lire_rover(struct connexion *c);
 +static void premiers_octets(struct connexion *c)
 +{
 +	if (c->etat == CNX_SOURCE) {
@@ -1486,7 +1534,7 @@ index 0131999..657bfc5 100644
 +	}
 +}
 +
-@@ -1048,0 +1179,7 @@ static void refuser_ligne_longue(struct connexion *c)
+@@ -1048,0 +1180,7 @@ static void refuser_ligne_longue(struct connexion *c)
 +		// Requête entière bornée elle aussi : chaque ligne permise n'autorise pas une requête sans fin.
 +		size_t entier = (size_t)c->service->cfg.http_request_max_size;
 +		c->requete_octets += n + longueur_fin;
@@ -1494,24 +1542,24 @@ index 0131999..657bfc5 100644
 +			refuser_requete(c, c->etat == CNX_ENTETES ? 431 : 400, "request too large");
 +			return false;
 +		}
-@@ -1074,4 +1211,2 @@ static void refuser_ligne_longue(struct connexion *c)
+@@ -1074,4 +1212,2 @@ static void refuser_ligne_longue(struct connexion *c)
 -			if (c->etat == CNX_SOURCE) {
 -				(void)lire_source(c); // la connexion a pu être libérée : on s'arrête là
 -			} else if (c->etat == CNX_ROVER) {
 -				lire_rover(c);
 +			if (c->etat == CNX_SOURCE || c->etat == CNX_ROVER) {
 +				premiers_octets(c); // la connexion a pu être libérée : on s'arrête là
-@@ -1229,0 +1365,6 @@ static void lire_cb(struct bufferevent *bev, void *arg)
+@@ -1229,0 +1366,6 @@ static void lire_cb(struct bufferevent *bev, void *arg)
 +			acces_memoire_noter(c, false);
 +			if (!acces_memoire_libre(c->service, c->du_hub)) {
 +				fin_raison(c, "memoire");
 +				connexion_fermer(c);
 +				return;
 +			}
-@@ -1248,0 +1390,2 @@ static void lire_cb(struct bufferevent *bev, void *arg)
+@@ -1248,0 +1391,2 @@ static void lire_cb(struct bufferevent *bev, void *arg)
 +	case CNX_ATTENTE: // la suite de la requête reste dans le tampon
 +		break;
-@@ -1351,0 +1495,35 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
+@@ -1351,0 +1496,35 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
 +// Liaison perdue sans fermeture (réseau coupé, appareil éteint) : le système ferme la connexion quand
 +// rien ne lui a été confirmé depuis dead_peer_timeout secondes, ou quand le client ne prend plus rien.
 +// Une connexion silencieuse est sondée à la moitié de ce délai. Un client lent, qui confirme encore ce
@@ -1547,42 +1595,87 @@ index 0131999..657bfc5 100644
 +	}
 +}
 +
-@@ -1371 +1549,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1371 +1550,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	if (acces_plafond(s)) {
 +	bool du_hub = service_hub(s, &a);
 +	if (acces_plafond(s, du_hub)) {
-@@ -1381,2 +1560,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1381,2 +1561,2 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	int32_t q = blocklist_quota(&s->fichiers.blocklist, a.famille, a.octets);
 -	bool depasse = q >= 0 && n > (uint32_t)q && !service_exemptee(s, &a);
 +	int64_t q = acces_quota(s, &a);
 +	bool depasse = q >= 0 && n > (uint64_t)q && !service_exemptee(s, &a);
-@@ -1392 +1571 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1392 +1572 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -		adresse_ecrire(&a, t, sizeof t);
 +		adresse_journal(s, &a, id, t, sizeof t);
-@@ -1414,0 +1594 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1414,0 +1595 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	c->du_hub = du_hub;
-@@ -1420 +1600 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1420 +1601 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 -	fixer_prefixe(c);
 +	connexion_prefixe(c);
-@@ -1426,0 +1607 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1426,0 +1608 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	s->nb_connexions_hub += du_hub;
-@@ -1431,0 +1613 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1431,0 +1614 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	surveiller_liaison(fd, s->cfg.dead_peer_timeout);
-@@ -1469,0 +1652 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
+@@ -1469,0 +1653 @@ void connexion_accepter(struct ecoute *e, evutil_socket_t fd, struct sockaddr *s
 +	acces_memoire_noter(c, false);
 diff --git a/src/ntrip/vbs.c b/src/ntrip/vbs.c
-index 06ebe3e..f8db965 100644
+index 06ebe3e..eaf1188 100644
 --- a/src/ntrip/vbs.c
 +++ b/src/ntrip/vbs.c
 @@ -39,0 +40 @@
 +#include "rtcm/msm.h"
-@@ -434,0 +436,5 @@ static void finir(struct connexion *f)
+@@ -45 +46 @@ enum {
+-	VBS_VIDAGE_S = 30,            // rover parti : fin du serveur attendue 30 s au plus
++	VBS_VIDAGE_S = 2,             // rover parti : fin du serveur attendue 2 s au plus
+@@ -414,0 +416,41 @@ void vbs_regler(struct service *s, bool demarrage)
++// Places (ntrip.md § 6.2), par compte ou adresse.
++
++[[nodiscard]] static struct vbs_reglage reglage(const struct service *s)
++{
++	return (struct vbs_reglage){s->cfg.vbs_connections_per_client, s->cfg.vbs_new_tiles_per_client,
++				    s->cfg.vbs_new_tile_delay};
++}
++
++void vbs_rendre(struct connexion *f)
++{
++	struct vbs_sortie *v = f->vbs;
++	if (v != nullptr && v->client != nullptr) {
++		struct service *s = f->service;
++		if (v->tuile_prise && !v->connectee) { // jamais demandée au caster VBS
++			struct vbs_reglage r = reglage(s);
++			vbs_client_rembourser(v->client, &r, v->lieu);
++		}
++		vbs_client_quitter(&s->vbs_clients, v->client, service_millisecondes(), v->lieu);
++		v->client = nullptr;
++	}
++}
++
++// Une demande de place non servie : comptée, et dite au plus une fois par minute, sans adresse, compte
++// ni position.
++static void noter_refus(struct service *s, enum metriques_vbs quoi)
++{
++	metriques_refus_vbs(&s->metriques, quoi);
++	time_t t = service_secondes();
++	if (s->dernier_vbs_places != 0 && t - s->dernier_vbs_places < 60) {
++		return;
++	}
++	uint64_t total = 0;
++	for (size_t k = 0; k < MX_VBS_REFUS; k++) {
++		total += s->metriques.vbs_refus[k];
++	}
++	journal_ecrire(NIVEAU_INFO, "VBS: places limited, %llu request(s) refused since the last line, %zu connection(s) open",
++		       (unsigned long long)(total - s->vbs_refus_dits), s->nb_vbs_sortantes);
++	s->vbs_refus_dits = total;
++	s->dernier_vbs_places = t;
++}
++
+@@ -434,0 +477,5 @@ static void finir(struct connexion *f)
 +	if (v->rover != nullptr && v->rover->vbs_essai == f) {
 +		// Aucun octet du VBS n'est encore parti. L'abonnement NEAR est toujours en place.
 +		v->rover->vbs_essai = nullptr;
 +		vbs_repli(v->rover);
 +	}
-@@ -440,2 +446,107 @@ static void finir(struct connexion *f)
+@@ -440,2 +487,107 @@ static void finir(struct connexion *f)
 -// Textes ci-dessous : tailles prévues pour leur contenu le plus long (port : 5 chiffres ; hôte de la
 -// configuration : 253 octets au plus ; numéros : 20 chiffres) ; jamais coupés.
 +// En préparation, compter depuis l'ouverture de l'essai. Lors d'un premier
@@ -1692,36 +1785,94 @@ index 06ebe3e..f8db965 100644
 +	}
 +}
 +
-@@ -449 +560 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+@@ -449 +601 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
 -		base_relayer(f->service, f, o, n);
 +		distribuer(f, o, n);
-@@ -459 +570 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+@@ -459 +611 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
 -			base_relayer(f->service, f, sortie.donnees, sortie.nb_donnees);
 +			distribuer(f, sortie.donnees, sortie.nb_donnees);
-@@ -509,2 +620,2 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
+@@ -465,0 +618,14 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
++// Le caster VBS n'a pas ouvert de tuile : elle revient au client.
++static void refuse(struct connexion *f)
++{
++	struct service *s = f->service;
++	struct vbs_sortie *v = f->vbs;
++	if (v->tuile_prise && v->client != nullptr) {
++		struct vbs_reglage r = reglage(s);
++		vbs_client_rembourser(v->client, &r, v->lieu);
++	}
++	if (v->reponse.code == 503 && v->rover != nullptr) {
++		noter_refus(s, MX_VBS_PLEIN);
++	}
++}
++
+@@ -509,2 +675,3 @@ static void lire_flux(struct connexion *f, const unsigned char *o, size_t n)
 -			journal_ecrire(NIVEAU_INFO, "%s failed request on %s, status_code %d", f->prefixe, v->chemin,
 -				       v->reponse.code);
 +			journal_ecrire(NIVEAU_INFO, "%s failed request on %s, status_code %d", f->prefixe,
 +				       chemin_a_ecrire(f), v->reponse.code);
-@@ -575 +686 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
++			refuse(f);
+@@ -575 +742 @@ static void evenement_cb(struct bufferevent *bev, short quoi, void *arg)
 -		journal_ecrire(NIVEAU_INFO, "%s Connected to %s for %s", f->prefixe, v->hote, v->chemin);
 +		journal_ecrire(NIVEAU_INFO, "%s Connected to %s for %s", f->prefixe, v->hote, chemin_a_ecrire(f));
-@@ -634,0 +746 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -608 +775,2 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+-[[nodiscard]] static struct connexion *ouvrir(struct connexion *rover, const struct cfg_vbs *cv, size_t k)
++[[nodiscard]] static struct connexion *ouvrir(struct connexion *rover, const struct cfg_vbs *cv, size_t k,
++					      struct near_position p)
+@@ -634,0 +803 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	rtcm_decoupe_init(&v->preparation);
-@@ -692,0 +805,6 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -650 +819 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+-	if (vbs_chemin(rover->near_pos, &rover->near_gga, rover->id, rover->vbs_essais, v->chemin, sizeof v->chemin)) {
++	if (vbs_chemin(p, &rover->near_gga, rover->id, rover->vbs_essais, v->chemin, sizeof v->chemin)) {
+@@ -692,0 +862,6 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	if (c->vbs_essai != nullptr) {
 +		if (r->nb == 0 || !vbs_dans_fenetre(r->d[0], cv->vbs_min_km, cv->vbs_max_km)) {
 +			vbs_lacher(c);
 +		}
 +		return false; // NEAR reste responsable du choix et des exclusions pendant l'essai
 +	}
-@@ -703 +821 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -700,0 +876,13 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	struct vbs_reglage reg = reglage(s);
++	struct vbs_client *client = vbs_client_trouver(&s->vbs_clients, c->compte, &c->client, &reg, service_millisecondes());
++	if (client == nullptr) {
++		journal_ecrire(NIVEAU_ERR, "%s out of memory for VBS", c->prefixe);
++		evenements_alerte(s, ALERTE_MEMOIRE, 1);
++		c->vbs_repli_ms = fin_repli(cv);
++		return false;
++	}
++	if (reg.connexions > 0 && client->connexions >= (size_t)reg.connexions) {
++		noter_refus(s, MX_VBS_CONNEXIONS);
++		c->vbs_repli_ms = fin_repli(cv);
++		return false;
++	}
+@@ -703 +891 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	bool plein_clients = s->max_clients > 0 && s->nb_connexions >= s->max_clients;
 +	bool plein_clients = !acces_place_flux(s, 1);
-@@ -732 +850 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -708,0 +897 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++		metriques_refus_vbs(&s->metriques, MX_VBS_CONNEXIONS);
+@@ -722 +911,8 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+-	struct connexion *f = ouvrir(c, cv, k);
++	struct near_position p = c->near_pos;
++	bool prise;
++	if (!vbs_client_ouvrir(&s->vbs_clients, client, &reg, service_millisecondes(), &p, &prise)) {
++		noter_refus(s, MX_VBS_TUILES);
++		c->vbs_repli_ms = fin_repli(cv);
++		return false;
++	}
++	struct connexion *f = ouvrir(c, cv, k, p);
+@@ -727,0 +924,4 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++		if (prise) {
++			vbs_client_rembourser(client, &reg, p);
++		}
++		vbs_client_quitter(&s->vbs_clients, client, service_millisecondes(), p);
+@@ -729,0 +930,3 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
++	f->vbs->client = client;
++	f->vbs->lieu = p;
++	f->vbs->tuile_prise = prise;
+@@ -732 +935 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct base_vivante *b = base_creer_vbs(nom, f->vbs->chemin + 1, f);
 +	struct base_vivante *b = base_creer_vbs(nom, chemin_a_ecrire(f) + 1, f);
-@@ -743,15 +861,7 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -743,15 +946,7 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 -	struct base_vivante *avant = c->abonnement;
 -	journal_ecrire(NIVEAU_INFO, "%s Switching virtual source from %s to %s", c->prefixe,
 -		       avant != nullptr ? avant->nom : "(null)", b->nom);
@@ -1744,16 +1895,32 @@ index 06ebe3e..f8db965 100644
 +	if (f->vbs->secours && service_secondes() - c->dernier_envoi < delai - delai / 3) {
 +		c->vbs_essai = f;
 +		return false;
-@@ -758,0 +869 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
+@@ -758,0 +954 @@ static void vidage_cb(evutil_socket_t fd, short quoi, void *arg)
 +	attacher(c, f);
-@@ -764 +875 @@ void vbs_lacher(struct connexion *rover)
+@@ -764 +960 @@ void vbs_lacher(struct connexion *rover)
 -	struct connexion *f = rover->vbs_sortante;
 +	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
-@@ -767,0 +879 @@ void vbs_lacher(struct connexion *rover)
+@@ -767,0 +964 @@ void vbs_lacher(struct connexion *rover)
 +	rover->vbs_essai = nullptr;
-@@ -797 +909 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
+@@ -788,0 +986 @@ void vbs_lacher(struct connexion *rover)
++	vbs_rendre(f); // un rover qui revient ne compte pas deux fois
+@@ -795 +993 @@ void vbs_lacher(struct connexion *rover)
+-void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
++void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p)
+@@ -797 +995 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
 -	struct connexion *f = rover->vbs_sortante;
 +	struct connexion *f = rover->vbs_essai != nullptr ? rover->vbs_essai : rover->vbs_sortante;
+@@ -805,0 +1004,10 @@ void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n)
++	struct vbs_sortie *v = f->vbs;
++	struct vbs_reglage r = reglage(f->service);
++	enum vbs_suite suite = vbs_client_avancer(v->client, &r, service_millisecondes(), &v->lieu, p);
++	if (suite == VBS_RETENIR && !v->retenue) {
++		noter_refus(f->service, MX_VBS_SUITES);
++	}
++	v->retenue = suite == VBS_RETENIR;
++	if (suite != VBS_TRANSMETTRE) {
++		return;
++	}
 diff --git a/src/rtcm/filtre.h b/src/rtcm/filtre.h
 index 40c2b74..359a9e1 100644
 --- a/src/rtcm/filtre.h
@@ -2860,7 +3027,7 @@ index 7fc119e..a6e3569 100644
 +						struct caster_fichiers *f, char **en_cause, struct erreur *err);
 +
 diff --git a/src/ntrip/service.c b/src/ntrip/service.c
-index 43d0c55..3ffcae9 100644
+index 43d0c55..a2cd442 100644
 --- a/src/ntrip/service.c
 +++ b/src/ntrip/service.c
 @@ -914,0 +915,23 @@ static void refuser_fichier(struct api_refus *r, const char *nom, const struct e
@@ -2932,9 +3099,11 @@ index 43d0c55..3ffcae9 100644
 +	if (s->near_groupe != nullptr) {
 +		event_free(s->near_groupe);
 +	}
-@@ -1285,0 +1334 @@ static void liberer(struct service *s)
+@@ -1260,0 +1309 @@ static void liberer(struct service *s)
++	vbs_clients_liberer(&s->vbs_clients);
+@@ -1285,0 +1335 @@ static void liberer(struct service *s)
 +	journal_detail_arreter();
-@@ -1334,0 +1384 @@ static void liberer(struct service *s)
+@@ -1334,0 +1385 @@ static void liberer(struct service *s)
 +	(void)detail_regler(s, false);
 diff --git a/src/journal/journal.c b/src/journal/journal.c
 index ef58c2a..c8f5b6a 100644
@@ -3369,3 +3538,411 @@ index e199391..14c1af7 100644
 @@ -394 +394 @@ static void essayer(struct relais *r)
 -	if (s->max_clients > 0 && s->nb_connexions >= s->max_clients) {
 +	if (!acces_place_flux(s, 1)) {
+diff --git a/src/admin/metriques.c b/src/admin/metriques.c
+index 7e4a216..1f5265c 100644
+--- a/src/admin/metriques.c
++++ b/src/admin/metriques.c
+@@ -50,0 +51,3 @@ static const char *const REFUS_AMONT[MX_REFUS_AMONT] = {
++static const char *const REFUS_VBS[MX_VBS_REFUS] = {
++	[MX_VBS_CONNEXIONS] = "connections", [MX_VBS_TUILES] = "tiles", [MX_VBS_SUITES] = "moves", [MX_VBS_PLEIN] = "full",
++};
+@@ -125,0 +129,5 @@ void metriques_alerte(struct metriques_compteurs *m, unsigned int quoi, uint64_t
++void metriques_refus_vbs(struct metriques_compteurs *m, enum metriques_vbs quoi)
++{
++	ajouter(&m->vbs_refus[quoi], 1);
++}
++
+@@ -391,0 +400,4 @@ static void par_montage(struct texte *t, const char *nom, const char *montage, u
++	famille(&t, "caster_vbs_refusals_total", "counter", "VBS requests refused because places are limited, by reason.");
++	for (size_t k = 0; k < MX_VBS_REFUS; k++) {
++		etiquetee(&t, "caster_vbs_refusals_total", "reason", REFUS_VBS[k], m->vbs_refus[k]);
++	}
+diff --git a/src/admin/metriques.h b/src/admin/metriques.h
+index 1cffc79..f483f99 100644
+--- a/src/admin/metriques.h
++++ b/src/admin/metriques.h
+@@ -45,0 +46,9 @@ enum metriques_wasm_trame {
++// Places du VBS refusées (caster_vbs_refusals_total, ntrip.md § 6.2).
++enum metriques_vbs {
++	MX_VBS_CONNEXIONS, // nouvelle connexion, plafond de connexions
++	MX_VBS_TUILES,     // nouvelle connexion, réserve de tuiles vide
++	MX_VBS_SUITES,     // rover déjà servi, réserve vide : il garde sa tuile
++	MX_VBS_PLEIN,      // réponse 503 du caster VBS
++	MX_VBS_REFUS,
++};
++
+@@ -70,0 +80 @@ struct metriques_compteurs {
++	uint64_t vbs_refus[MX_VBS_REFUS];
+@@ -82,0 +93,2 @@ void metriques_alerte(struct metriques_compteurs *m, unsigned int quoi, uint64_t
++// Une place du VBS refusée.
++void metriques_refus_vbs(struct metriques_compteurs *m, enum metriques_vbs quoi);
+diff --git a/src/near/vbs.c b/src/near/vbs.c
+index 0f70acf..ba8f209 100644
+--- a/src/near/vbs.c
++++ b/src/near/vbs.c
+@@ -11,0 +12 @@
++#include <stdlib.h>
+@@ -156,0 +158,274 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
++
++// Partage des places ----------------------------------------------------------------------------
++
++enum : int64_t { VBS_OUBLI_MS = 600000 }; // client parti, réserve pleine : oublié après 10 min
++
++[[nodiscard]] static int64_t reserve_max(const struct vbs_reglage *r)
++{
++	return r->tuiles * r->delai_s * 1000; // bornés par config.c : pas de débordement
++}
++
++// Une horloge qui recule ou un réglage relu ne donne ni n'ôte rien de plus que la nouvelle borne.
++static void remplir(struct vbs_client *c, const struct vbs_reglage *r, int64_t maintenant_ms)
++{
++	int64_t max = reserve_max(r);
++	if (max == 0 || c->delai_s == 0) { // client nouveau, ou sans limite jusqu'ici : réserve pleine
++		c->reserve_ms = max;
++		c->delai_s = max == 0 ? 0 : r->delai_s;
++		c->heure_ms = maintenant_ms;
++		return;
++	}
++	if (c->delai_s != r->delai_s) { // réglage relu : autant de tuiles qu'avant
++		c->reserve_ms = c->reserve_ms / c->delai_s * r->delai_s;
++		c->delai_s = r->delai_s;
++	}
++	int64_t passe = maintenant_ms - c->heure_ms;
++	c->heure_ms = maintenant_ms;
++	for (size_t k = 0; passe < 0 && k < VBS_LIEUX; k++) { // l'horloge a reculé : les lieux avec elle
++		c->lieux[k].vu_ms += passe;
++	}
++	if (passe > 0) {
++		c->reserve_ms = passe < max - c->reserve_ms ? c->reserve_ms + passe : max;
++	}
++	c->reserve_ms = c->reserve_ms > max ? max : c->reserve_ms;
++}
++
++[[nodiscard]] static bool occupe(const struct vbs_lieu *l, int64_t maintenant_ms)
++{
++	return l->connexions > 0 || (l->pris && maintenant_ms - l->vu_ms < VBS_LIEU_S * 1000);
++}
++
++// Pas entre deux positions comptées : court tant que la réserve est pleine, il s'allonge quand elle
++// baisse (3,2 km à la moitié) ou que plus de la moitié des lieux sont pris. Une flotte rapide trouve
++// ainsi son rythme, le même pour tous ses rovers, sans vider la réserve des nouveaux venus.
++[[nodiscard]] static float pas(const struct vbs_client *c, const struct vbs_reglage *r, int64_t maintenant_ms)
++{
++	int pris = 0;
++	for (size_t k = 0; k < VBS_LIEUX; k++) {
++		pris += occupe(&c->lieux[k], maintenant_ms);
++	}
++	double vide = fmax(1 - (double)c->reserve_ms / (double)reserve_max(r), 2.0 * pris / VBS_LIEUX - 1);
++	return (float)(VBS_PAS_MIN_M + vide * vide * (VBS_PAS_MAX_M - VBS_PAS_MIN_M));
++}
++
++[[nodiscard]] static bool meme_lieu(struct near_position a, struct near_position b)
++{
++	return a.lat == b.lat && a.lon == b.lon;
++}
++
++// Lieu en `p`, ou nullptr.
++[[nodiscard]] static struct vbs_lieu *lieu_en(struct vbs_client *c, struct near_position p, int64_t maintenant_ms)
++{
++	for (size_t k = 0; k < VBS_LIEUX; k++) {
++		if (occupe(&c->lieux[k], maintenant_ms) && meme_lieu(c->lieux[k].p, p)) {
++			return &c->lieux[k];
++		}
++	}
++	return nullptr;
++}
++
++// Lieu nouveau en `p`, pris sur la réserve ; nullptr si elle est vide ou sans case libre.
++[[nodiscard]] static struct vbs_lieu *lieu_nouveau(struct vbs_client *c, const struct vbs_reglage *r,
++						   struct near_position p, int64_t maintenant_ms)
++{
++	for (size_t k = 0; k < VBS_LIEUX; k++) {
++		if (!occupe(&c->lieux[k], maintenant_ms)) {
++			if (c->reserve_ms < r->delai_s * 1000) {
++				return nullptr;
++			}
++			c->reserve_ms -= r->delai_s * 1000;
++			c->lieux[k] = (struct vbs_lieu){.p = p, .pris = true, .vu_ms = maintenant_ms};
++			return &c->lieux[k];
++		}
++	}
++	return nullptr;
++}
++
++static void quitter_lieu(struct vbs_client *c, struct near_position p, int64_t maintenant_ms)
++{
++	struct vbs_lieu *l = lieu_en(c, p, maintenant_ms);
++	if (l != nullptr && l->connexions > 0) { // absent : ouvert avant que la limite soit posée
++		l->connexions--;
++		l->vu_ms = maintenant_ms;
++	}
++}
++
++[[nodiscard]] static size_t case_client(const char *compte, const struct adresse *cle)
++{
++	uint64_t h = 1469598103934665603ULL;
++	for (size_t k = 0; k < sizeof cle->octets; k++) {
++		h = (h ^ cle->octets[k]) * 1099511628211ULL;
++	}
++	for (; *compte != '\0'; compte++) {
++		h = (h ^ (unsigned char)*compte) * 1099511628211ULL;
++	}
++	return (size_t)(h % VBS_CLIENTS_CASES);
++}
++
++static void liste_retirer(struct vbs_clients *t, struct vbs_client *c)
++{
++	*(c->ancien != nullptr ? &c->ancien->recent : &t->tete) = c->recent;
++	*(c->recent != nullptr ? &c->recent->ancien : &t->queue) = c->ancien;
++	c->ancien = c->recent = nullptr;
++}
++
++static void liste_ajouter(struct vbs_clients *t, struct vbs_client *c)
++{
++	c->ancien = t->queue;
++	*(t->queue != nullptr ? &t->queue->recent : &t->tete) = c;
++	t->queue = c;
++}
++
++// Oublie un client sans connexion.
++static void oublier(struct vbs_clients *t, struct vbs_client *c)
++{
++	struct vbs_client **p = &t->cases[case_client(c->compte, &c->cle)];
++	while (*p != c) {
++		p = &(*p)->suivant;
++	}
++	*p = c->suivant;
++	liste_retirer(t, c);
++	t->nb--;
++	free(c);
++}
++
++void vbs_clients_liberer(struct vbs_clients *t)
++{
++	for (size_t k = 0; k < VBS_CLIENTS_CASES; k++) {
++		while (t->cases[k] != nullptr) {
++			struct vbs_client *c = t->cases[k];
++			t->cases[k] = c->suivant;
++			free(c);
++		}
++	}
++	*t = (struct vbs_clients){0};
++}
++
++[[nodiscard]] struct vbs_client *vbs_client_trouver(struct vbs_clients *t, const char *compte, const struct adresse *a,
++						    const struct vbs_reglage *r, int64_t maintenant_ms)
++{
++	struct adresse cle = {0};
++	if (compte == nullptr) {
++		adresse_cle(a, &cle);
++		compte = "";
++	}
++	struct vbs_client **p = &t->cases[case_client(compte, &cle)];
++	struct vbs_client *c = *p;
++	while (c != nullptr && !(strcmp(c->compte, compte) == 0 && c->cle.famille == cle.famille &&
++				 memcmp(c->cle.octets, cle.octets, sizeof cle.octets) == 0)) {
++		c = c->suivant;
++	}
++	if (c != nullptr) {
++		remplir(c, r, maintenant_ms);
++		return c;
++	}
++	// Place faite avant d'ajouter : clients partis depuis longtemps, puis le plus ancien si c'est plein.
++	while (t->tete != nullptr) {
++		remplir(t->tete, r, t->tete->heure_ms); // borne relue
++		int64_t depuis = maintenant_ms - t->tete->heure_ms;
++		if (t->nb < VBS_CLIENTS_MAX && (depuis < VBS_OUBLI_MS || t->tete->reserve_ms + depuis < reserve_max(r))) {
++			break;
++		}
++		oublier(t, t->tete);
++	}
++	size_t n = strlen(compte) + 1;
++	c = t->nb < VBS_CLIENTS_MAX ? calloc(1, sizeof *c + n) : nullptr;
++	if (c == nullptr) {
++		return nullptr;
++	}
++	memcpy(c->compte, compte, n);
++	c->cle = cle;
++	remplir(c, r, maintenant_ms);
++	c->suivant = *p; // `p` reste la case : les oubliés en sont sortis sans la déplacer
++	*p = c;
++	liste_ajouter(t, c);
++	t->nb++;
++	return c;
++}
++
++static void compter(struct vbs_clients *t, struct vbs_client *c)
++{
++	if (c->connexions++ == 0) {
++		liste_retirer(t, c);
++	}
++}
++
++void vbs_client_quitter(struct vbs_clients *t, struct vbs_client *c, int64_t maintenant_ms, struct near_position lieu)
++{
++	quitter_lieu(c, lieu, maintenant_ms);
++	if (--c->connexions == 0) {
++		liste_ajouter(t, c);
++	}
++}
++
++[[nodiscard]] bool vbs_client_ouvrir(struct vbs_clients *t, struct vbs_client *c, const struct vbs_reglage *r,
++				     int64_t maintenant_ms, struct near_position *p, bool *prise)
++{
++	*prise = false;
++	if (r->tuiles == 0) {
++		compter(t, c);
++		return true;
++	}
++	remplir(c, r, maintenant_ms);
++	float proche = fminf(pas(c, r, maintenant_ms), (float)VBS_VOISIN_M);
++	struct vbs_lieu *lieu = nullptr;
++	for (size_t k = 0; k < VBS_LIEUX; k++) {
++		float d = occupe(&c->lieux[k], maintenant_ms) ? near_distance(c->lieux[k].p, *p) : proche;
++		if (d < proche) {
++			proche = d;
++			lieu = &c->lieux[k];
++		}
++	}
++	if (lieu == nullptr) {
++		lieu = lieu_nouveau(c, r, *p, maintenant_ms);
++		if (lieu == nullptr) {
++			return false;
++		}
++		*prise = true;
++	}
++	lieu->connexions++;
++	compter(t, c);
++	*p = lieu->p;
++	return true;
++}
++
++void vbs_client_rembourser(struct vbs_client *c, const struct vbs_reglage *r, struct near_position p)
++{
++	int64_t max = reserve_max(r);
++	int64_t tuile = r->delai_s * 1000;
++	if (max > 0) {
++		c->reserve_ms = c->reserve_ms < max - tuile ? c->reserve_ms + tuile : max;
++	}
++	for (size_t k = 0; k < VBS_LIEUX; k++) {
++		if (c->lieux[k].connexions == 1 && meme_lieu(c->lieux[k].p, p)) {
++			c->lieux[k] = (struct vbs_lieu){0};
++		}
++	}
++}
++
++[[nodiscard]] enum vbs_suite vbs_client_avancer(struct vbs_client *c, const struct vbs_reglage *r, int64_t maintenant_ms,
++						struct near_position *lieu, struct near_position p)
++{
++	if (r->tuiles == 0) {
++		quitter_lieu(c, *lieu, maintenant_ms); // compté avant que la limite soit retirée
++		*lieu = p;
++		return VBS_TRANSMETTRE;
++	}
++	remplir(c, r, maintenant_ms);
++	float d = near_distance(*lieu, p);
++	if (d < (float)VBS_SUR_PLACE_M) {
++		return VBS_TRANSMETTRE;
++	}
++	if (d < pas(c, r, maintenant_ms)) {
++		return VBS_ATTENDRE;
++	}
++	struct vbs_lieu *l = lieu_en(c, p, maintenant_ms); // jamais deux lieux à la même position
++	l = l != nullptr ? l : lieu_nouveau(c, r, p, maintenant_ms);
++	if (l == nullptr) {
++		return VBS_RETENIR;
++	}
++	l->connexions++;
++	quitter_lieu(c, *lieu, maintenant_ms);
++	*lieu = p;
++	return VBS_TRANSMETTRE;
++}
+diff --git a/src/near/vbs.h b/src/near/vbs.h
+index 4ac3187..80ca106 100644
+--- a/src/near/vbs.h
++++ b/src/near/vbs.h
+@@ -5,2 +5,2 @@
+-// lecture de sa réponse. Fonctions pures, sans allocation : le branchement au service (connexion
+-// sortante non bloquante) est dans ntrip/vbs.c.
++// lecture de sa réponse, partage des places entre les clients. Fonctions pures (seule la table des
++// clients alloue) : le branchement au service (connexion sortante non bloquante) est dans ntrip/vbs.c.
+@@ -15,0 +16 @@
++#include "net/adresse.h"
+@@ -68,0 +70,77 @@ void vbs_reponse_init(struct vbs_reponse *r);
++// Partage des places du VBS (ntrip.md § 6.2). Un client est un compte vérifié ou, sur un point de
++// montage public, une adresse (un /64 en IPv6). Le caster VBS calcule une tuile à la fois par
++// connexion et la garde un moment : chaque position qui peut en ouvrir une autre est prise sur la
++// réserve du client. Le caster ne connaît pas la grille : une position ouvre une tuile au plus, et
++// seules celles qui s'éloignent assez de la précédente sont transmises.
++enum {
++	VBS_CLIENTS_MAX = 4096,     // clients suivis ; au-delà, le plus ancien sans connexion est oublié
++	VBS_CLIENTS_CASES = 1024,
++	VBS_LIEUX = 32,             // lieux d'un client à la fois : au plus autant de tuiles
++	VBS_LIEU_S = 125,           // lieu quitté : sa tuile reste ouverte à peu près ce temps
++	VBS_SUR_PLACE_M = 150,      // déplacement toujours transmis : ne change pas de tuile
++	VBS_PAS_MIN_M = 300,        // pas entre deux positions comptées, réserve pleine
++	VBS_PAS_MAX_M = 12000,      // et réserve vide
++	VBS_VOISIN_M = 4000,        // un lieu connu sert une nouvelle connexion jusqu'à cette distance
++};
++
++struct vbs_reglage {
++	int64_t connexions; // en même temps par client ; 0 : sans limite
++	int64_t tuiles;     // réserve de tuiles nouvelles par client ; 0 : sans limite
++	int64_t delai_s;    // une tuile de plus dans la réserve après ce délai
++};
++
++// Position comptée : une tuile au plus, ouverte tant qu'une connexion y est, puis VBS_LIEU_S.
++struct vbs_lieu {
++	struct near_position p;
++	size_t connexions;
++	bool pris;                             // faux : case jamais prise, ou rendue
++	int64_t vu_ms;                         // départ de la dernière connexion
++};
++
++struct vbs_client {
++	struct vbs_client *suivant;            // même case de la table
++	struct vbs_client *ancien, *recent;    // liste des clients sans connexion, par ancienneté
++	struct adresse cle;                    // adresse ; famille 0 pour un compte
++	size_t connexions;
++	int64_t reserve_ms;                    // delai_s par tuile disponible
++	int64_t delai_s;                       // celui de cette réserve ; 0 : pas encore limitée
++	int64_t heure_ms;                      // dernier remplissage de la réserve
++	struct vbs_lieu lieux[VBS_LIEUX];
++	char compte[];
++};
++
++struct vbs_clients {
++	struct vbs_client *cases[VBS_CLIENTS_CASES];
++	struct vbs_client *tete, *queue;       // sans connexion : la plus ancienne en tête
++	size_t nb;
++};
++
++void vbs_clients_liberer(struct vbs_clients *t);
++
++// Client du compte `compte` ou, sans compte, de l'adresse `a`, ajouté s'il manque. nullptr : mémoire
++// épuisée, ou table pleine de clients connectés.
++[[nodiscard]] struct vbs_client *vbs_client_trouver(struct vbs_clients *t, const char *compte, const struct adresse *a,
++						    const struct vbs_reglage *r, int64_t maintenant_ms);
++
++// Fin d'une connexion ouverte par vbs_client_ouvrir, en son dernier lieu. Un client sans connexion peut
++// être oublié ensuite.
++void vbs_client_quitter(struct vbs_clients *t, struct vbs_client *c, int64_t maintenant_ms, struct near_position lieu);
++
++// Nouvelle connexion en `*p`. Un lieu du client à moins d'un pas, occupé ou quitté depuis moins de
++// VBS_LIEU_S : `*p` devient ce lieu et rien n'est pris. Sinon une tuile est prise sur la réserve
++// (`*prise`) ; faux si elle est vide, ou si le client a déjà VBS_LIEUX lieux.
++[[nodiscard]] bool vbs_client_ouvrir(struct vbs_clients *t, struct vbs_client *c, const struct vbs_reglage *r,
++				     int64_t maintenant_ms, struct near_position *p, bool *prise);
++// Le caster VBS n'a rien ouvert en `p` : la tuile prise revient dans la réserve. Avant
++// vbs_client_quitter.
++void vbs_client_rembourser(struct vbs_client *c, const struct vbs_reglage *r, struct near_position p);
++
++// Position suivante d'une connexion ouverte ; `*lieu` : dernière position comptée.
++enum vbs_suite {
++	VBS_TRANSMETTRE, // sur place, ou plus loin et comptée (`*lieu` change)
++	VBS_ATTENDRE,    // pas encore assez loin
++	VBS_RETENIR,     // assez loin, mais pas de tuile : le rover garde sa tuile
++};
++[[nodiscard]] enum vbs_suite vbs_client_avancer(struct vbs_client *c, const struct vbs_reglage *r, int64_t maintenant_ms,
++						struct near_position *lieu, struct near_position p);
++
