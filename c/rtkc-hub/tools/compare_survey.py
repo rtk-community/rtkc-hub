@@ -28,6 +28,17 @@ src/ppp_post.c et src/ppp_main.c (C, mh-ppp et mh-survey-cli), au bit près. Gra
    survey_fetch (un fichier) et survey_find (recherche complète, finaux seuls ou non, avec un
    dossier de produits propre à chaque programme). Comparés : réponses et fichiers écrits.
 
+4. Écart voulu « antennes_satellite » (banc/ecarts_c.json) : le C applique la variation du centre de
+   phase des antennes de satellite, le Rust non. Avec une variation nulle les deux rendent la même
+   chose ; avec une variation, le Rust ne change pas et le C s'écarte dans la limite déclarée. Oracle
+   vivant seulement (pas avec --gel).
+
+5. Les tables des autres cas n'ont l'antenne d'aucun satellite. Le C le dit (`post`) ou refuse le levé (`survey`) ; le
+   Rust ne disait rien. Au rejeu, les 8 lancements concernés sont comparés à la réponse du C, enregistrée à la place de
+   celle du Rust (liste et raison : tests/reference-rust/oracle-effets/LISEZ-MOI). Chaque levé refusé est refait avec
+   une table complète (leve_table_complete) : même réponse que le Rust, position proche de la vraie. Contre l'oracle
+   vivant, ces lancements restent des écarts.
+
     python3 -I tools/compare_survey.py --oracle …/hub-gnss-oracle --c build/mh-ppp-san \
         --cli build/mh-survey-san
 """
@@ -50,6 +61,7 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 import compare_ginan as cg  # noqa: E402
+import essai_antenne_satellite as eas  # noqa: E402
 from compare_gnss import gz_fixe  # noqa: E402
 from compare_gnss_sim import entrees_du_releve  # noqa: E402
 from rust_fige import Gel, ProgFige, cle_cas, forme, sans_racine  # noqa: E402
@@ -135,7 +147,7 @@ class Banc:
                 if a != b:
                     self.ecart(f'fichier {s} ({quoi})', a or b'<absent>', b or b'<absent>')
                     break
-        return ro
+        return ec
 
 
 # ------------------------------------------------------------------ 1. jeux simulés
@@ -272,7 +284,10 @@ def jeux(banc, sim, rnd, n_jeux):
                 a += ['--json', 'leve.json']
             if rnd.random() < 0.05:
                 a += ['--inconnue']
-            banc.lancer(a, env, ['leve.json'], prep)
+            erreurs = banc.lancer(a, env, ['leve.json'], prep)
+            if "n'a l'antenne d'aucun satellite" in erreurs.decode() and '--sp3' in a:
+                # Jeu enregistré : une heure, position connue à 5 cm. Jeux tirés : parfois une demi-heure sans biais.
+                leve_table_complete(banc, a, env, j, banc.racine / f'complete{k}-{v}', 0.06 if banc.gel else 0.5)
         # RTCM : --start et --end obligatoires
         debut = rnd.choice(['2026-10-31T10:00:00Z', '2026-10-31T10:00:00.5Z', '2026-10-31T12:00:00+02:00',
                             '2026-10-31t10:00:00z', 'demain', '2026-10-31T10:00:00'])
@@ -281,6 +296,94 @@ def jeux(banc, sim, rnd, n_jeux):
         banc.lancer(['survey', '--rtcm', r], env_propre(SURVEY_DIR='leves', SURVEY_DOWNLOAD='0'), [])
         shutil.rmtree(j, ignore_errors=True)
         print(f'jeu {k} : {banc.cas} cas, {banc.ecarts} écarts', flush=True)
+
+
+def leve_table_complete(banc, args, env, j, dossier, limite_m):
+    """Le même levé que `args`, refusé faute d'antenne de satellite, avec une table qui les a toutes (et l'antenne
+    déclarée, si aucune table ne l'avait), aux corrections nulles comme dans le monde simulé. Même réponse que le Rust,
+    octet pour octet sauf la promesse de précision, et position à moins de `limite_m` de la vraie."""
+    a = list(args)
+    if '--json' in a:
+        del a[a.index('--json'):a.index('--json') + 2]
+    donnee = Path(a[a.index('--atx') + 1]).read_text() if '--atx' in a else ''
+    if re.search(r'(?m)^.{20}[A-Z]\d\d .{36}TYPE / SERIAL NO', donnee):
+        banc.ecart('levé refusé alors que la table a des satellites', donnee, '')
+    t = donnee or cg.ANTEX_TETE
+    antenne = a[a.index('--antenna') + 1] if '--antenna' in a else ''
+    if antenne.strip() and not donnee:
+        vide = ' ' * 60
+        t += (f'{vide}START OF ANTENNA\n{antenne:<60}TYPE / SERIAL NO\n'
+              + ''.join(f'{f"   {f}":<60}START OF FREQUENCY\n{0:10.2f}{0:10.2f}{0:10.2f}{"":<30}NORTH / EAST / UP\n'
+                        f'{f"   {f}":<60}END OF FREQUENCY\n' for f in ('G01', 'G02', 'G05', 'E01', 'E05'))
+              + f'{vide}END OF ANTENNA\n')
+    dossier.mkdir()
+    table = dossier / 'a.atx'
+    table.write_text(t + eas.table(0).split('END OF HEADER\n', 1)[1])
+    if donnee:
+        a[a.index('--atx') + 1] = str(table)
+    else:
+        a += ['--atx', str(table)]
+
+    def un(prog):
+        e = dict(env, SURVEY_DIR=str(dossier / 'leves'))
+        p = subprocess.run(prog + a, cwd=dossier, env=e, capture_output=True, timeout=1200)
+        return sans_racine([p.returncode, norm(p.stdout), p.stderr], banc.racine)
+    rust = lambda: un([banc.oracle])  # noqa: E731
+    ro = banc.gel.rust(cle_cas('table complète', a, env, banc.racine), rust) if banc.gel else rust()
+    rc = un(banc.vg + [banc.c])
+    ro, vu = list(ro), forme(rc) if banc.gel else rc
+    # Seul écart voulu : le C ne promet pas de précision (« pour le centimètre en hauteur » n'est que chez le Rust).
+    dit, promesse = ' : 24 h recommandées', ' pour le centimètre en hauteur'
+    ro[1] = ro[1].replace((dit + promesse).encode(), dit.encode())
+    if ro != list(vu):
+        banc.ecart('levé avec une table complète (' + ' '.join(a)[:300] + ')', str(ro), str(rc))
+        return
+    vrai = json.loads((j / 'truth.json').read_text())
+    lat, lon = math.radians(vrai['lat']), math.radians(vrai['lon'])
+    haut = (math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat))
+    # Le fichier RINEX donne une hauteur d'antenne : retirée par le levé, sauf si --arp-height la remplace.
+    entete = re.search(r'(?m)^ *([-0-9.]+) .*ANTENNA: DELTA H/E/N', (j / 'sim.obs').read_text())
+    h = float(entete[1]) if '--arp-height' in a else 0.0
+    arp = json.loads(rc[1].decode().replace('"elapsed_s": X', '"elapsed_s": 0'))['itrf2020']['arp']
+    e = math.dist(arp, [v + h * u for v, u in zip(vrai['ecef'], haut)])
+    print(f'levé avec une table complète : {e * 1000:.0f} mm de la position vraie')
+    if not e < limite_m:
+        banc.ecart('levé avec une table complète : position', str(vrai['ecef']), str(arp))
+
+
+def antennes_satellite(banc, sim):
+    """Écart voulu, vérifié des deux côtés : rien n'est mis de côté."""
+    regle = json.loads((ICI.parent / 'banc/ecarts_c.json').read_text(encoding='utf-8'))['antennes_satellite']
+    if not all(regle.get(k) for k in ('raison', 'commit', 'commandes', 'ecart_max_m')):
+        raise ValueError("écart « antennes_satellite » incomplet")
+    d = banc.racine / 'satellites'
+    subprocess.run([str(sim), 'files', str(d), '7200', '30', '7'], check=True, capture_output=True, env=env_propre(),
+                   timeout=600)
+    tables = {}
+    for nom, k in (('nulle', 0), ('variation', 1)):
+        tables[nom] = d / nom / 'a.atx'
+        tables[nom].parent.mkdir()
+        tables[nom].write_text(eas.table(k))
+    env = env_propre(SURVEY_DIR=str(d / 'leves'), SURVEY_DOWNLOAD='0')
+    for commande in regle['commandes']:
+        a = [commande] + [x for o, e in (('--obs', 'obs'), ('--nav', 'nav'), ('--sp3', 'sp3'), ('--clk', 'clk'),
+                                         ('--bia', 'bia')) for x in (o, str(d / f'sim.{e}'))]
+        r = {}
+        for qui, prog in (('rust', [banc.oracle]), ('c', banc.vg + [banc.c])):
+            for nom, t in tables.items():
+                banc.cas += 1
+                p = subprocess.run(prog + a + ['--atx', str(t)], cwd=d, env=env, capture_output=True, timeout=1200)
+                r[qui, nom] = (p.returncode, norm(p.stdout), p.stderr)
+        if r['rust', 'nulle'] != r['c', 'nulle']:
+            banc.ecart(f'{commande}, variation satellite nulle', r['rust', 'nulle'][1], r['c', 'nulle'][1])
+        if r['rust', 'variation'] != r['rust', 'nulle']:
+            banc.ecart(f'{commande} : le Rust applique la variation satellite', *(r['rust', x][1] for x in tables))
+        x, y = (json.loads(r['c', n][1].replace(b'"elapsed_s": X', b'"elapsed_s": 0')) for n in tables)
+        p, q = ([v['last'][k] for k in 'xyz'] if commande == 'post' else v['itrf2020']['arp'] for v in (x, y))
+        ec = math.dist(p, q)
+        print(f'antennes de satellite, {commande} : écart voulu de {ec * 1000:.1f} mm ({regle["commit"]})')
+        if not 0.001 < ec <= regle['ecart_max_m']:
+            banc.ecart(f'{commande} : variation satellite', str(regle['ecart_max_m']), str(ec))
 
 
 def depot_manuel(s, c, b):
@@ -421,19 +524,20 @@ def verifier_leve(ligne, ro, rc, regle):
     fixe = rust['solution'].startswith('fixée')
     attendu = [None] * 3 if fixe and (donnees.get('last') or {}).get('fixed') is not True else sigma
 
-    def reste(texte, duree, ecarts):
+    def reste(texte, duree, ecarts, promesse=''):
+        # Le C ne promet pas de précision : « pour le centimètre en hauteur » n'est que dans la phrase du Rust.
         obj = json.loads(texte)
         if obj.pop('hours') != duree or obj.pop('sigma_enu') != ecarts:
             raise ValueError("durée ou précision du levé")
         avert = obj['warnings']
         if duree < 23:
-            msg = f'session de {duree:.1f} h : 24 h recommandées pour le centimètre en hauteur'
+            msg = f'session de {duree:.1f} h : 24 h recommandées{promesse}'
             if not avert or avert.pop() != msg:
                 raise ValueError("avertissement de durée")
         if any(m.startswith('session de ') for m in avert):
             raise ValueError("avertissement de durée inattendu")
         return json.dumps(obj, ensure_ascii=False)
-    return reste(ro, h, sigma) == reste(rc, utile, attendu)
+    return reste(ro, h, sigma, ' pour le centimètre en hauteur') == reste(rc, utile, attendu)
 
 
 def calculs(banc, o, c, rnd, n_cas):
@@ -734,6 +838,8 @@ def main():
             ecarts += 1
             print('ÉCART : mh-survey-cli ne s\'est pas arrêté proprement (valgrind ou ASan)')
         jeux(banc, sim, rnd, args.jeux)
+        if gel is None:
+            antennes_satellite(banc, sim)
         ecarts += banc.ecarts
         defauts = gel.fin() if gel else []
         for x in defauts:

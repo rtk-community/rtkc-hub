@@ -204,6 +204,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 ge_antenna_match how;
                 (void)ge_antex_receiver_or_no_radome(&a, m->name.s, m->name.len, "", 0, &how);
             }
+            const double sat[3] = {26560e3, 1e6, -2e6}, rcv[3] = {4.6e6, 0.4e6, 4.4e6};
+            for (size_t i = 0; i < a.n_sats; i++)
+                for (uint8_t b = 1; a.sats[i].n && b < 9; b++) {
+                    double v;
+                    (void)ge_antex_satellite_variation(&a, a.sats[i].sat, b, a.sats[i].v[0].from, sat, rcv, &v);
+                }
             ge_antex_free(&a);
         }
         break;

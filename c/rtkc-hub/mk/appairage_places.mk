@@ -8,7 +8,7 @@ ALL_C += tests/test_appairage_places.c
 $(B)/mh-backoffice: $(B)/appairage_places.o
 $(B)/mh-backoffice-san: src/appairage_places.c src/appairage_places.h
 
-PLACES_ESSAI = tests/test_appairage_places.c src/appairage_places.c src/garde.c src/http.c src/buf.c
+PLACES_ESSAI = tests/test_appairage_places.c src/appairage_places.c src/garde.c src/http.c src/buf.c src/text.c
 $(B)/test-appairage-places-san: $(PLACES_ESSAI) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(PLACES_ESSAI) -lpq -ljansson -lcrypto -o $@
 $(B)/test-appairage-places-vg: $(PLACES_ESSAI) $(HUB_HDR) | $(B)

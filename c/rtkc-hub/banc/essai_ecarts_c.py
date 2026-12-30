@@ -132,6 +132,22 @@ class EcartsC(unittest.TestCase):
         r = rep(caster_pending=True, id=9)
         self.assertEqual(banc.ecart_c_champs(r, bloc, self.rg), [])
 
+    def test_avis_des_leves_bornes_a_leur_requete(self):
+        """Avis d'adoption des levés : chaque valeur sur sa base, et la liste vide pour les trois listes sans levé
+        calculé ; un avis disparu, ou celui d'un levé sur une autre base, reste un écart."""
+        vus = {('LYON1', '101'), ('PARIS2', '102'), ('NICE3', '107')}
+        vides = {('VIEUX', 'liste : repère inconnu'), ('INCONNU', 'liste : base inconnue'), ('LYON1', 'liste finale LYON1')}
+        valeurs = [e['valeur'] for e in self.rg['ecarts_c_champs'] if e['pointeur'] == '/adoption_checks']
+        self.assertEqual(sorted(k for v in valeurs for k in v), ['101', '102', '107'])
+        self.assertEqual(len(valeurs), 4)
+        for base in ('LYON1', 'PARIS2', 'NICE3', 'VIEUX', 'INCONNU', 'AUTRE'):
+            for nom in ('liste : propriétaire de la base', *(n for b, n in vides if b == base)):
+                for valeur in valeurs:
+                    req = {'nom': nom, 'methode': 'GET', 'chemin': f'/api/v1/bases/{base}/surveys'}
+                    voulu = (base, next(iter(valeur))) in vus if valeur else (base, nom) in vides
+                    dits = banc.ecart_c_champs(rep(surveys=[], adoption_checks=valeur), req, self.rg)
+                    self.assertEqual(bool(dits), voulu, (base, nom, valeur))
+
     def test_champ_dans_une_liste(self):
         """Pointeur à plusieurs niveaux : seul l'élément désigné perd le champ, et seulement s'il a la valeur déclarée."""
         rg = {'ecarts_c_champs': [{'methode': 'GET', 'chemin': '^/p$', 'pointeur': '/l/1/a', 'valeur': {'n': 1}, 'commit': 'x'}]}

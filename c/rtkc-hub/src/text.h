@@ -23,6 +23,9 @@ size_t mh_utf8_dec(const unsigned char *s, size_t n, uint32_t *cp);
 /* str::split_whitespace : mot suivant à partir de *pos (début *ws, longueur *wl) ; faux s'il n'y
  * en a plus. */
 NODISCARD bool mh_next_word(const char *s, size_t n, size_t *pos, size_t *ws, size_t *wl);
+NODISCARD bool mh_utf8_valid(const char *s, size_t n);
+/* f64::from_str : nullptr et la valeur, ou le message de ParseFloatError. */
+NODISCARD const char *mh_parse_f64(const char *s, size_t n, double *out);
 /* Encodage application/x-www-form-urlencoded (form_urlencoded de Rust : espace → « + »).
  * Erreur collante dans `out`. */
 void mh_form_encode(const char *s, size_t n, mh_buf *out);

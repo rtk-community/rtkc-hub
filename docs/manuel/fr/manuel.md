@@ -164,6 +164,7 @@ courriel), Diagnostics de la Station.
 | `SSR_TLS_CA_FILE` | autorité de certification supplémentaire pour un caster SSR en TLS |
 | `PPP_SYSTEMS` | constellations du PPP des bases (défaut `G,E`) |
 | `PPP_SILENT_AFTER_S` | alerte quand une base suivie en PPP n'a plus de solution neuve depuis ce nombre de secondes (défaut `1800`, soit 30 minutes) |
+| `PPP_SSR_SAT_PCV` | `1` : le PPP en direct des bases applique aussi la variation du centre de phase des antennes de satellite (à l'essai, défaut `0`) ; les levés l'appliquent toujours quand la table d'antennes la donne |
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
@@ -427,13 +428,14 @@ garde pour lui.
 1. **Préparer** : fiche de la base › **Réglages** : antenne réelle (nom ANTEX), hauteur de
    l'ARP au-dessus du repère au sol (vide si l'ARP est le point voulu), repère. Le levé se lance
    ensuite dans le bloc **Position absolue** de la fiche.
-2. **Lancer un levé absolu** : 24 h recommandées (48 h possible ; 1 h ou 6 h pour un essai). Le
-   service `ppp` enregistre le flux de la base.
+2. **Lancer un levé absolu** : 24 h recommandées, la durée demandée par Centipède (48 h possible).
+   Sous 12 h de mesures, le résultat se lit mais ne s'adopte pas : 1 h ou 6 h servent d'essai. Le service `ppp` enregistre le flux de la base.
 3. **Produits IGS** : après l'enregistrement, le hub télécharge les orbites, horloges et biais
    (CODE, IGS par l'IGN ou le BKG). Produits **rapides** environ un jour après, **finaux** environ
    deux semaines après ; un levé calculé avec les rapides est **recalculé automatiquement** avec les
    finaux. Dépôt manuel possible dans `data/surveys/products/manuel/`.
-4. **Calcul** : PPP statique, échantillonnage 30 s, deux solutions (GPS seul et GPS + Galileo).
+4. **Calcul** : PPP statique, échantillonnage 30 s, deux solutions (GPS seul et GPS + Galileo), puis une
+   pour chaque moitié des mesures, qui montre si l'antenne a bougé.
    Si l'antenne n'est pas calibrée en L5/E5a, la solution GPS seul fait référence et l'écart entre
    les deux sert de contrôle.
 5. **Résultat** : en ETRF2000 (RGF93 v2b) ou en ITRF2020 à l'époque de la mesure, pour le **centre
@@ -444,18 +446,52 @@ garde pour lui.
    l'ARP ; sans cette hauteur, ou si la Station en déclare une autre, il attend et l'indique dans son
    statut.
 
+**Levé douteux.** Le hub juge le levé avant de l'adopter ; la fiche dit la raison.
+
+- **Adoption refusée** : aucune antenne étalonnée déclarée (rien, `ADVNULLANTENNA`, ou un nom absent de la table de l'IGS) ;
+  table d'antennes sans aucun des satellites employés (`igs20.atx` manquant) ;
+  antenne, hauteur ou récepteur changés pendant les mesures ; orbites, horloges ou biais d'un autre jour ; moins de 12 h
+  de mesures ou de calcul ; moins de 95 % des mesures calculées ; cadence qui ne convient pas ; moins de 80 % des époques avec cinq satellites GPS à deux fréquences ; ou plus de 5 cm entre les deux
+  calculs, entre les deux moitiés des mesures, entre la position retenue et la dernière solution, ou en précision
+  estimée ; base archivée ; antenne d'un autre modèle depuis ; levé à plus de 50 km de la base. La fiche dit quoi faire.
+- **À confirmer** : les mêmes écarts au-delà de 1 cm en plan ou 2 cm en hauteur ; moins de 23 h de mesures, ou un trou de
+  plus de 2 h ; moins de 95 % des époques avec cinq satellites GPS à deux fréquences ; pas de vrai second calcul (récepteur
+  GPS seul, ou Galileo sans les données qu'il faut) ; une moitié des mesures, ou les 4 dernières heures, sans position ; 4 dernières heures à
+  plus de 2 cm de la position ; plus de trois satellites absents de la table d'antennes ; étalonnage sans le bon
+  radôme, ou sans L1 ou L2. Aussi, si depuis le levé l'antenne a été déclarée déplacée
+  ou remplacée, si sa hauteur a changé, ou si le levé est à plus de 10 m de la position connue de la base. Un second accord
+  est demandé. En cas de doute, refaire le levé.
+
+La part d'époques fixées est affichée avec le résultat. Elle n'est pas une raison de refuser : un bon levé peut en avoir
+peu. Une mauvaise antenne choisie dans la liste ne peut pas être détectée.
+
+L'accord vaut pour le levé affiché. S'il a été recalculé entre-temps, rien n'est adopté : la fiche montre la nouvelle
+position et ses raisons, à relire avant d'accepter.
+
+Tous les levés calculés avant cette version sont à confirmer ; ils sont refusés si les deux calculs s'écartent de plus de
+5 cm, si la précision estimée dépasse 5 cm, ou s'ils ont été calculés sans modèle d'antenne.
+
 Quel point adopter : avec `ADVNULLANTENNA` dans le flux, les rovers ne corrigent pas l'antenne de la
-base ; la coordonnée à diffuser est celle du **centre de phase L1**. Avec le vrai nom d'antenne en
+base ; la coordonnée à diffuser est celle du **centre de phase L1** (déclarer quand même l'antenne réelle dans les
+réglages de la base : sans elle, le levé ne s'adopte pas). Avec le vrai nom d'antenne en
 1033, c'est l'**ARP**.
 
-Précision attendue avec 24 h et des produits finaux : de l'ordre du centimètre en plan, deux
-centimètres en hauteur avec une antenne calibrée.
+24 h de mesures sont recommandées. La précision de ce levé n'a pas encore été mesurée : 1 cm et 2 cm sont des seuils de
+contrôle entre calculs, pas une précision annoncée. Ne pas toucher à l'antenne avant la fin : un déplacement dans les
+dernières heures peut rester invisible.
+
+Cadences acceptées : celles qui donnent une mesure à chaque demi-minute ronde (1, 2, 3, 5, 6, 10, 15 et 30 s) ou à chaque
+minute ronde (4, 12, 20 et 60 s). La fiche prévient avant le lancement si l'antenne manque, n'est pas étalonnée, ou si la
+cadence ne convient pas. Si un calcul tombe en panne, le hub le reprend trois fois avant de déclarer l'échec.
 
 **Levé depuis des fichiers RINEX** (données d'un autre récepteur, validation) :
 
 ```bash
 docker compose exec ppp gnss-ppp survey --obs base.rnx --antenna "TWIVSP6037L NONE" --arp-height 0.0 --json leve.json
 ```
+
+La table `igs20.atx` est lue dans `PPP_ANTEX`, ou donnée avec `--atx`. Si elle n'a l'antenne d'aucun satellite employé, le
+levé est refusé. Les satellites absents sont écartés du calcul et nommés dans les avertissements.
 
 Mêmes produits (téléchargés ou `--sp3 --clk --bia` fournis), mêmes deux solutions, même résultat en
 ITRF2020 et ETRF2000.
@@ -534,6 +570,8 @@ identifiants (enregistrés côté serveur, jamais réaffichés) ou variable d'en
 - **Compte propre au hub** : un compte IGS/EUREF n'accepte en général qu'une connexion ; une seconde
   connexion coupe la première. Les comptes
   listés dans `SSR_RESERVED_ACCOUNTS` sont refusés, et le service ne s'y connecte jamais.
+- **Flux au centre de phase seulement** : choisir un flux dont les orbites visent le centre de phase des antennes (noms en
+  `SSRA…`). Un flux au centre de masse (`SSRC…`) fausse la position des bases, et le hub ne le détecte pas.
 - **Combinaison** : plusieurs fournisseurs combinés et publiés en IGS SSR (`SSRA00RTK0`).
   **Éteinte par défaut**, et aucune source n'est déclarée à l'installation : déclarer au moins une
   source, puis activer la combinaison dans cette page.

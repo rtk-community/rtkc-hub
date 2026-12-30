@@ -337,7 +337,7 @@ static void module_checks(void)
                 ge_ssr_precise_state(&ss, &nv, gc_sat_new(GC_GPS, 1), ge_epoch_new(0, 0), &sst) == GC_NONE &&
                 ge_ssr_precise_state(&ss, nullptr, gc_sat_new(GC_GPS, 1), ge_epoch_new(0, 0), &sst) == GC_ERR_NULL,
             "ssr magasin vide");
-    ge_sat_provider sp = {GE_PROVIDER_SSR, &nv, GE_BIAS_NONE, nullptr, true, nullptr, nullptr};
+    ge_sat_provider sp = {GE_PROVIDER_SSR, &nv, GE_BIAS_NONE, nullptr, true, nullptr, nullptr, nullptr};
     C_CHECK(ge_provider_sat_state(&sp, gc_sat_new(GC_GPS, 1), ge_epoch_new(0, 0), &sst) == GC_ERR_NULL,
             "fournisseur SSR sans magasin");
     sp.ssr = &ss;

@@ -2618,7 +2618,8 @@ def methode_chemin(req):
 
 def ecart_c_champs(rep, req, rg):
     """Réponse du hub C : retire les champs déclarés dans ecarts_c.json (même méthode, chemin et
-    valeur), et dit lesquels. Le pointeur part de /corps ; un nombre désigne un rang de liste."""
+    valeur ; « requetes » : ces requêtes nommées seulement), et dit lesquels. Le pointeur part de /corps ; un nombre
+    désigne un rang de liste."""
     dits = []
     corps = rep.get('corps')
     if not isinstance(corps, dict):
@@ -2626,6 +2627,8 @@ def ecart_c_champs(rep, req, rg):
     methode, route = methode_chemin(req)
     for e in rg.get('ecarts_c_champs', ()):
         if methode != e['methode'] or not re.search(e['chemin'], route):
+            continue
+        if 'requetes' in e and req.get('nom') not in e['requetes']:
             continue
         *chemin, k = e['pointeur'].strip('/').split('/')
         ou = corps

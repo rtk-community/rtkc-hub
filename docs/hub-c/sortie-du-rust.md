@@ -357,7 +357,8 @@ Repris des fichiers du dépôt (Makefile, outils, `instantane-parite.md`) :
   `c/rtkc-hub/migrations`.
 - **Étape 5** : le banc rejoue la référence figée, hub C seul (`make banc`). **5 bis** : réponse
   du C gardée quand le caster ne se recharge pas (décision du 16/12/2026, `banc/ecarts_c.json`).
-- **Étape 6** : côté Rust figé avec ses effets (`tools/rust_fige.py`, `make oracle-effets-figer`).
+- **Étape 6** : côté Rust figé avec ses effets (`tools/rust_fige.py`, `make oracle-effets-figer`). Depuis, 8 réponses de
+  `valgrind-survey` sont celles du C (raison et liste : LISEZ-MOI du jeu `oracle-effets`).
 - **Étape 7** : plus aucune ligne de `make valgrind` sautée : toutes rejouent le gel.
 - **Étape 1 bis (ce document, 22/12/2026)** : inventaire, mesure, garde `sans-rust-check`,
   `compare-transform` et `compare-gnss` figés.

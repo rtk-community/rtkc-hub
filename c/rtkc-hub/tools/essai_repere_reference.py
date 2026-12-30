@@ -34,6 +34,7 @@ sys.path.insert(0, str(ICI))
 import donnees_hub  # noqa: E402
 import essai_premier_mdp as socle  # noqa: E402
 from essai_journaux_d4 import requete  # noqa: E402
+from essai_point_reference import resultat_leve  # noqa: E402
 
 verifier = socle.verifier
 ADMIN = 'MotDePasseAdminFactice-0002'
@@ -208,7 +209,11 @@ def chemins(e):
 
 
 def leve(e, mp, annee):
-    res = {r: {'arp': LYON, 'l1_pc': LYON} for r in ('etrf2000', 'itrf2020')}
+    res = json.loads(resultat_leve())  # un bon levé pour la règle N, à la position de l'essai
+    ici = e.q(f"SELECT ref_x, ref_y, ref_z FROM bases WHERE mountpoint = '{mp}' AND ref_x IS NOT NULL").split('|')
+    # La règle N refuse un levé loin de la base : à 50 cm d'elle, ou à LYON si elle n'a pas encore de position.
+    pos = [float(ici[0]) + 0.5, float(ici[1]), float(ici[2])] if len(ici) == 3 else LYON
+    res.update({r: {'arp': pos, 'l1_pc': pos} for r in ('etrf2000', 'itrf2020')})
     if annee is not None:
         res['epoch_year'] = annee
     ident = e.q("INSERT INTO abs_surveys (mountpoint, ends_at, status, result) VALUES"

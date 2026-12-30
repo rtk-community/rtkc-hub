@@ -262,3 +262,112 @@ void mh_f64_display(double v, mh_buf *out)
 		mh_buf_put(out, dig + point, nd - (size_t)point);
 	}
 }
+
+bool mh_utf8_valid(const char *s, size_t n)
+{
+	const unsigned char *u = (const unsigned char *)s;
+	size_t i = 0;
+	while (i < n) {
+		unsigned char c = u[i];
+		if (c < 0x80) {
+			i++;
+			continue;
+		}
+		size_t k;
+		uint32_t cp;
+		if (c >= 0xc2 && c <= 0xdf) {
+			k = 1;
+			cp = c & 0x1f;
+		} else if (c >= 0xe0 && c <= 0xef) {
+			k = 2;
+			cp = c & 0x0f;
+		} else if (c >= 0xf0 && c <= 0xf4) {
+			k = 3;
+			cp = c & 0x07;
+		} else
+			return false;
+		if (n - i <= k)
+			return false;
+		for (size_t j = 1; j <= k; j++) {
+			if ((u[i + j] & 0xc0) != 0x80)
+				return false;
+			cp = (cp << 6) | (u[i + j] & 0x3f);
+		}
+		if ((k == 2 && cp < 0x800) || (k == 3 && (cp < 0x10000 || cp > 0x10ffff)) ||
+		    (cp >= 0xd800 && cp <= 0xdfff))
+			return false;
+		i += k + 1;
+	}
+	return true;
+}
+
+static bool ieq(const char *s, size_t n, const char *lit)
+{
+	size_t l = strlen(lit);
+	if (n != l)
+		return false;
+	for (size_t i = 0; i < n; i++) {
+		char a = s[i];
+		if (a >= 'A' && a <= 'Z')
+			a = (char)(a - 'A' + 'a');
+		if (a != lit[i])
+			return false;
+	}
+	return true;
+}
+
+/* f64::from_str (core::num::dec2flt) : signe facultatif, puis « inf », « infinity » ou « nan »
+ * (casse indifférente), ou chiffres [. chiffres] [e|E [signe] chiffres] avec au moins un chiffre
+ * avant l'exposant. Valeur arrondie au plus près (strtod de la glibc, exact comme dec2flt) sur un
+ * texte déjà validé. */
+const char *mh_parse_f64(const char *s, size_t n, double *out)
+{
+	if (n == 0)
+		return "cannot parse float from empty string";
+	size_t i = 0;
+	bool neg = false;
+	if (s[0] == '+' || s[0] == '-') {
+		neg = s[0] == '-';
+		i = 1;
+	}
+	if (ieq(s + i, n - i, "inf") || ieq(s + i, n - i, "infinity")) {
+		*out = neg ? -HUGE_VAL : HUGE_VAL;
+		return nullptr;
+	}
+	if (ieq(s + i, n - i, "nan")) {
+		*out = neg ? -NAN : NAN;
+		return nullptr;
+	}
+	size_t digits = 0, j = i;
+	while (j < n && s[j] >= '0' && s[j] <= '9')
+		j++, digits++;
+	if (j < n && s[j] == '.') {
+		j++;
+		while (j < n && s[j] >= '0' && s[j] <= '9')
+			j++, digits++;
+	}
+	if (digits == 0)
+		return "invalid float literal";
+	if (j < n && (s[j] == 'e' || s[j] == 'E')) {
+		j++;
+		if (j < n && (s[j] == '+' || s[j] == '-'))
+			j++;
+		size_t e = 0;
+		while (j < n && s[j] >= '0' && s[j] <= '9')
+			j++, e++;
+		if (e == 0)
+			return "invalid float literal";
+	}
+	if (j != n)
+		return "invalid float literal";
+	char court[64]; /* les nombres ordinaires (dates, mesures) ne demandent pas de mémoire */
+	char *tmp = n < sizeof court ? court : malloc(n + 1);
+	if (!tmp)
+		return "out of memory";
+	memcpy(tmp, s, n);
+	tmp[n] = 0;
+	*out = strtod(tmp, nullptr); /* ERANGE : ±inf ou 0 arrondi, comme dec2flt */
+	if (tmp != court)
+		free(tmp);
+	return nullptr;
+}

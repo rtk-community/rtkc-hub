@@ -22,7 +22,7 @@ SSR_LIB_SRC = src/ssr.c src/ssr_db.c src/ssr_service.c src/antex.c src/ntrip.c s
 GINAN_SYNC_SRC += tools/mh_ssr_cli.c
 GINAN_SYNC_SRC += $(SSR_LIB_SRC)
 SSR_MAIN_SRC = $(filter-out src/poller_main.c,$(POLLER_SRC)) src/ssr_main.c $(SSR_LIB_SRC) src/ginan.c src/ginan_db.c \
-               src/ppp.c src/ppp_db.c src/storage_lease.c
+               src/ppp.c src/leve_outils.c src/ppp_db.c src/storage_lease.c
 # Prérequis ajoutés aux règles de mk/ginan.mk (lues avant ce fichier).
 $(B)/mh-service-san $(B)/mh-service-vg: $(SSR_LIB_SRC) tools/mh_ssr_cli.c tools/mh_ssr_cli.h
 ALL_C += src/ssr.c src/ssr_db.c src/ssr_service.c src/ssr_main.c tests/test_ssr.c tools/mh_ssr_cli.c

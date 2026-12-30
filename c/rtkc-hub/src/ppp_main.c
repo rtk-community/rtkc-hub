@@ -415,8 +415,16 @@ static int survey_cli(int argc, char **a, char *err, size_t el)
 		goto out;
 	}
 	exe[xl] = '\0';
-	if (mh_survey_compute(exe, &inp, &pr, &result, &primary, err, el) != 0)
+	if (mh_survey_compute(mh_survey_post_programme, exe, &inp, &pr, &result, &primary, err, el) != 0)
 		goto out;
+	/* Orbites au centre de masse : sans aucune antenne de satellite, la position est fausse de plusieurs centimètres. */
+	if (json_integer_value(json_object_get(primary, "satellites_with_antenna")) <= 0) {
+		snprintf(err, el, "levé refusé : la table d'antennes n'a l'antenne d'aucun satellite employé ; "
+				  "donner igs20.atx avec --atx ou PPP_ANTEX");
+		goto out;
+	}
+	/* Champs propres au C retirés de la sortie de la commande. */
+	mh_survey_sans_propres(result);
 	mh_buf t;
 	mh_buf_init(&t, SIZE_MAX / 4);
 	if (mh_json_dump_pretty(result, &t) != 0) {
@@ -594,6 +602,8 @@ int main(int argc, char **argv)
 		rc = mh_ppp_record(argc - 2, argv + 2, err, sizeof err);
 	else if (!strcmp(cmd, "convert"))
 		rc = mh_ppp_convert(argc - 2, argv + 2, err, sizeof err);
+	else if (!strcmp(cmd, "mesures")) /* propre au C : lancée par le calcul d'un levé (leve_calcul.h) */
+		rc = mh_leve_mesures_commande(argc - 2, argv + 2, err, sizeof err);
 	else if (!strcmp(cmd, "survey"))
 		rc = survey_cli(argc - 2, argv + 2, err, sizeof err);
 	else if (!strcmp(cmd, "live"))

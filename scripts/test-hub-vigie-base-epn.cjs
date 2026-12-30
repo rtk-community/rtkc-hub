@@ -167,7 +167,7 @@ function donneesFausses(etat) {
     // ---- 1. Éteint (état d'origine, sans adresse) : le bloc dit où l'allumer.
     if (a.faux) {
       const liste = fausses['/api/v1/bases/TEST/surveys'].surveys;
-      const avertissements = ["Produits provisoires", "Durée courte"];
+      const avertissements = ["Produits provisoires", "Moins de 24 h de mesures"];
       liste.push({id: 98, status: "done", result: {solution: "flottante", hours: 24, solutions: 480, products: "EXEMPLE",
         sigma_enu: [0.01, 0.02, 0.03], warnings: [avertissements[0]], etrf2000: {arp_llh: [43, 2, 10]}}});
       await ouvrir();
@@ -184,6 +184,14 @@ function donneesFausses(etat) {
       p.once('dialog', async d => { confirmation = d.message(); await d.dismiss(); });
       await bouton.click();
       ok(resume.every(t => confirmation.includes(t)), 'qualité du levé rappelée avant adoption');
+      // Durée donnée par le hub (« step_s ») : affichée telle quelle, ou absente si la cadence est inconnue.
+      const leve98 = liste[liste.length - 1].result;
+      for (const [pas, heures, lu] of [[60, 24, 'Durée utile 24 h'], [null, null, 'Durée utile — h']]) {
+        Object.assign(leve98, { step_s: pas, hours: heures, solutions: 1440, warnings: [] });
+        await ouvrir();
+        const page = await vis().locator('[data-lev-adopter="98"]').evaluate(b => b.closest('main').textContent);
+        ok(page.includes(lu) && !page.includes('Moins de 24 h de mesures'), 'levé, pas de ' + pas + ' s : « ' + lu + ' »');
+      }
       liste.pop();
     }
     await ouvrir();

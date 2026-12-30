@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2024-2026 RTK Community */
 /*
- * Levé absolu d'une base, parties sans base de données : port de crates/hub/src/survey.rs (voir
- * survey.h). Le téléchargement suit reqwest tel que le hub le règle (client sans compression
- * automatique, redirections suivies jusqu'à 10, délai 300 s, agent « RtkcHub-survey ») ; la
- * décompression suit flate2 1.1 (MultiGzDecoder, mêmes messages d'erreur).
+ * Levé absolu d'une base, parties propres au hub : port de crates/hub/src/survey.rs (voir survey.h ; le calcul
+ * est dans leve_calcul.c). Le téléchargement suit reqwest tel que le hub le règle (client sans compression
+ * automatique, redirections suivies jusqu'à 10, délai 300 s, agent « RtkcHub-survey »).
  */
 /* posix_spawn_file_actions_addclosefrom_np (glibc ≥ 2.34). */
 #define _DEFAULT_SOURCE 1
@@ -19,282 +18,27 @@
 #include <event2/http.h>
 #include <event2/keyvalq_struct.h>
 #include <arpa/inet.h>
-#include <math.h>
 #include <openssl/ssl.h>
 #include <fcntl.h>
 #include <openssl/x509v3.h>
 #include <poll.h>
 #include <spawn.h>
-#include <strings.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <zlib.h>
 
 #include "chrono.h"
 #include "http.h"
-#include "json.h"
 #include "log.h"
-#include "outils_routes.h"
-#include "ppp.h"
 #include "ppp_cli.h"
 #include "text.h"
-
-#include "gnss_engine/ge_frames.h"
-#include "gnss_engine/ge_models.h"
-#include "gnss_engine/ge_time.h"
-
-#include "gnss_codec/gc_geo.h"
 
 #include "mh_common.h"
 
 extern char **environ;
-
-/* ------------------------------------------------------------------ chemins */
-
-char *mh_survey_dir(void)
-{
-	const char *v = getenv("SURVEY_DIR");
-	return strdup(v ? v : "/var/lib/hub/surveys");
-}
-
-char *mh_path_join(const char *base, const char *name)
-{
-	if (name[0] == '/')
-		return strdup(name);
-	size_t bl = strlen(base);
-	bool sep = bl > 0 && base[bl - 1] != '/';
-	if (bl == 0)
-		return strdup(name);
-	size_t n = bl + (sep ? 1 : 0) + strlen(name) + 1;
-	char *p = malloc(n);
-	if (p)
-		snprintf(p, n, "%s%s%s", base, sep ? "/" : "", name);
-	return p;
-}
-
-/* Composants d'un chemin pour l'égalité et l'ordre de PathBuf : séparateurs répétés et « . »
- * intérieurs ignorés. Écrit la forme normalisée dans out. */
-static void path_norm(const char *p, mh_buf *out)
-{
-	size_t n = strlen(p), i = 0;
-	bool first = true;
-	if (n && p[0] == '/') {
-		mh_buf_putc(out, '/');
-		i = 1;
-	}
-	while (i <= n) {
-		size_t j = i;
-		while (j < n && p[j] != '/')
-			j++;
-		size_t l = j - i;
-		bool keep = l > 0 && !(l == 1 && p[i] == '.' && !(first && p[0] != '/'));
-		if (keep) {
-			if (out->len && out->data[out->len - 1] != '/')
-				mh_buf_putc(out, '/');
-			mh_buf_put(out, p + i, l);
-		}
-		if (l > 0)
-			first = false;
-		i = j + 1;
-	}
-}
-
-static bool path_eq(const char *a, const char *b)
-{
-	mh_buf x, y;
-	mh_buf_init(&x, 0);
-	mh_buf_init(&y, 0);
-	path_norm(a, &x);
-	path_norm(b, &y);
-	bool eq = !mh_buf_failed(&x) && !mh_buf_failed(&y) && x.len == y.len &&
-		  (x.len == 0 || memcmp(x.data, y.data, x.len) == 0);
-	mh_buf_free(&x);
-	mh_buf_free(&y);
-	return eq;
-}
-
-static int cmp_str(const void *a, const void *b)
-{
-	return strcmp(*(char *const *)a, *(char *const *)b);
-}
-
-int mh_paths_push(mh_paths *p, const char *s)
-{
-	if (p->n == p->cap) {
-		size_t c = p->cap ? p->cap * 2 : 8;
-		char **v = realloc(p->v, c * sizeof *v);
-		if (!v)
-			return -1;
-		p->v = v;
-		p->cap = c;
-	}
-	p->v[p->n] = strdup(s);
-	if (!p->v[p->n])
-		return -1;
-	p->n++;
-	return 0;
-}
-
-void mh_paths_free(mh_paths *p)
-{
-	for (size_t i = 0; i < p->n; i++)
-		free(p->v[i]);
-	free(p->v);
-	p->v = nullptr;
-	p->n = p->cap = 0;
-}
-
-void mh_survey_products_free(mh_survey_products *p)
-{
-	mh_paths_free(&p->sp3);
-	mh_paths_free(&p->clk);
-	mh_paths_free(&p->bia);
-}
-
-/* Dernier composant (file_name) ; nullptr si aucun (« / », « .. »). */
-static const char *file_name(const char *p)
-{
-	size_t n = strlen(p);
-	while (n > 1 && p[n - 1] == '/')
-		n--;
-	const char *s = p;
-	for (size_t i = 0; i < n; i++)
-		if (p[i] == '/')
-			s = p + i + 1;
-	if (s >= p + n || !strncmp(s, "..", (size_t)(p + n - s) > 2 ? 3 : 2))
-		return nullptr;
-	return s;
-}
-
-/* ------------------------------------------------------------------ jours */
-
-static void civil_of(int64_t days, int32_t *y, uint32_t *doy)
-{
-	int64_t yy, m, d;
-	mh_civil_from_days(days, &yy, &m, &d);
-	*y = (int32_t)yy;
-	*doy = (uint32_t)(days - mh_days_from_civil(yy, 1, 1) + 1);
-}
-
-static int64_t floor_div(int64_t a, int64_t b)
-{
-	int64_t q = a / b;
-	return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q;
-}
-
-static mh_survey_day day_of_days(int64_t days)
-{
-	mh_survey_day d;
-	civil_of(days, &d.year, &d.doy);
-	ge_epoch e = ge_epoch_from_unix_utc((double)(days * 86400), nullptr);
-	double tow;
-	ge_epoch_to_gps(e, &d.week, &tow);
-	return d;
-}
-
-mh_survey_day mh_survey_day_of(mh_hdate t)
-{
-	return day_of_days(floor_div(t.secs, 86400));
-}
-
-mh_survey_day *mh_survey_days(mh_hdate a, mh_hdate b, size_t *n)
-{
-	int64_t da = floor_div(a.secs, 86400), db = floor_div(b.secs, 86400);
-	*n = 0;
-	size_t cnt = db >= da ? (size_t)(db - da + 1) : 0;
-	mh_survey_day *v = malloc((cnt ? cnt : 1) * sizeof *v);
-	if (!v)
-		return nullptr;
-	for (int64_t d = da; d <= db; d++)
-		v[(*n)++] = day_of_days(d);
-	return v;
-}
-
-/* str::replace : toutes les occurrences de `pat` remplacées dans `s`. */
-static void replace_all(const char *s, const char *pat, const char *by, mh_buf *out)
-{
-	size_t pl = strlen(pat);
-	const char *p = s;
-	for (;;) {
-		const char *q = strstr(p, pat);
-		if (!q) {
-			mh_buf_puts(out, p);
-			return;
-		}
-		mh_buf_put(out, p, (size_t)(q - p));
-		mh_buf_puts(out, by);
-		p = q + pl;
-	}
-}
-
-void mh_survey_fill(const mh_survey_day *d, const char *tpl, mh_buf *out)
-{
-	char y[24], dd[24], w[24];
-	snprintf(y, sizeof y, "%04d", (int)d->year);
-	snprintf(dd, sizeof dd, "%03u", (unsigned)d->doy);
-	snprintf(w, sizeof w, "%04lld", (long long)d->week);
-	mh_buf a, b;
-	mh_buf_init(&a, 0);
-	mh_buf_init(&b, 0);
-	replace_all(tpl, "{yyyy}", y, &a);
-	replace_all(mh_buf_failed(&a) ? "" : a.data, "{ddd}", dd, &b);
-	replace_all(mh_buf_failed(&b) ? "" : b.data, "{wwww}", w, out);
-	mh_buf_free(&a);
-	mh_buf_free(&b);
-}
-
-/* ------------------------------------------------------------------ familles */
-
-static const char *const CODE_FIN_O[] = {
-    "https://www.aiub.unibe.ch/download/CODE/{yyyy}/COD0OPSFIN_{yyyy}{ddd}0000_01D_05M_ORB.SP3"};
-static const char *const CODE_FIN_C[] = {
-    "https://www.aiub.unibe.ch/download/CODE/{yyyy}/COD0OPSFIN_{yyyy}{ddd}0000_01D_30S_CLK.CLK",
-    "https://www.aiub.unibe.ch/download/CODE/{yyyy}/COD0OPSFIN_{yyyy}{ddd}0000_01D_05S_CLK.CLK"};
-static const char *const CODE_FIN_B[] = {
-    "https://www.aiub.unibe.ch/download/CODE/{yyyy}/COD0OPSFIN_{yyyy}{ddd}0000_01D_01D_OSB.BIA"};
-static const char *const IGN_FIN_O[] = {
-    "https://igs.ign.fr/pub/igs/products/{wwww}/IGS0OPSFIN_{yyyy}{ddd}0000_01D_15M_ORB.SP3"};
-static const char *const IGN_FIN_C[] = {
-    "https://igs.ign.fr/pub/igs/products/{wwww}/IGS0OPSFIN_{yyyy}{ddd}0000_01D_30S_CLK.CLK"};
-static const char *const BKG_FIN_O[] = {
-    "https://igs.bkg.bund.de/root_ftp/IGS/products/{wwww}/IGS0OPSFIN_{yyyy}{ddd}0000_01D_15M_ORB.SP3"};
-static const char *const BKG_FIN_C[] = {
-    "https://igs.bkg.bund.de/root_ftp/IGS/products/{wwww}/IGS0OPSFIN_{yyyy}{ddd}0000_01D_30S_CLK.CLK"};
-static const char *const CODE_RAP_O[] = {
-    "https://www.aiub.unibe.ch/download/CODE/COD0OPSRAP_{yyyy}{ddd}0000_01D_05M_ORB.SP3"};
-static const char *const CODE_RAP_C[] = {
-    "https://www.aiub.unibe.ch/download/CODE/COD0OPSRAP_{yyyy}{ddd}0000_01D_30S_CLK.CLK",
-    "https://www.aiub.unibe.ch/download/CODE/COD0OPSRAP_{yyyy}{ddd}0000_01D_05S_CLK.CLK"};
-static const char *const CODE_RAP_B[] = {
-    "https://www.aiub.unibe.ch/download/CODE/COD0OPSRAP_{yyyy}{ddd}0000_01D_01D_OSB.BIA"};
-static const char *const IGN_RAP_O[] = {
-    "https://igs.ign.fr/pub/igs/products/{wwww}/IGS0OPSRAP_{yyyy}{ddd}0000_01D_15M_ORB.SP3"};
-static const char *const IGN_RAP_C[] = {
-    "https://igs.ign.fr/pub/igs/products/{wwww}/IGS0OPSRAP_{yyyy}{ddd}0000_01D_05M_CLK.CLK"};
-static const char *const BKG_RAP_O[] = {
-    "https://igs.bkg.bund.de/root_ftp/IGS/products/{wwww}/IGS0OPSRAP_{yyyy}{ddd}0000_01D_15M_ORB.SP3"};
-static const char *const BKG_RAP_C[] = {
-    "https://igs.bkg.bund.de/root_ftp/IGS/products/{wwww}/IGS0OPSRAP_{yyyy}{ddd}0000_01D_05M_CLK.CLK"};
-
-#define N(a) (sizeof(a) / sizeof *(a))
-static const mh_survey_family FAMILIES[] = {
-    {"CODE final", "final", CODE_FIN_O, N(CODE_FIN_O), CODE_FIN_C, N(CODE_FIN_C), CODE_FIN_B, N(CODE_FIN_B)},
-    {"IGS final (IGN)", "final", IGN_FIN_O, N(IGN_FIN_O), IGN_FIN_C, N(IGN_FIN_C), nullptr, 0},
-    {"IGS final (BKG)", "final", BKG_FIN_O, N(BKG_FIN_O), BKG_FIN_C, N(BKG_FIN_C), nullptr, 0},
-    {"CODE rapide", "rapid", CODE_RAP_O, N(CODE_RAP_O), CODE_RAP_C, N(CODE_RAP_C), CODE_RAP_B, N(CODE_RAP_B)},
-    {"IGS rapide (IGN)", "rapid", IGN_RAP_O, N(IGN_RAP_O), IGN_RAP_C, N(IGN_RAP_C), nullptr, 0},
-    {"IGS rapide (BKG)", "rapid", BKG_RAP_O, N(BKG_RAP_O), BKG_RAP_C, N(BKG_RAP_C), nullptr, 0},
-};
-
-const mh_survey_family *mh_survey_families(size_t *n)
-{
-	*n = N(FAMILIES);
-	return FAMILIES;
-}
 
 /* ------------------------------------------------------------------ client HTTP (GET) */
 
@@ -521,156 +265,10 @@ static int http_get(const char *url, int *status, mh_buf *body)
 	}
 }
 
-/* ------------------------------------------------------------------ gzip (flate2) */
-
-#define FTEXT_MASK 0xE0
-#define FHCRC 0x02
-#define FEXTRA 0x04
-#define FNAME 0x08
-#define FCOMMENT 0x10
-#define MAX_HEADER_BUF 65535
-
-static const char *const E_EOF = "unexpected end of file";
-static const char *const E_HEADER = "invalid gzip header";
-static const char *const E_CORRUPT = "corrupt gzip stream does not have a matching checksum";
-
-/* read_to_nul : vrai et *pos après le NUL ; faux et le message sinon. */
-static bool to_nul(const uint8_t *p, size_t n, size_t *pos, const char **e)
-{
-	size_t len = 0;
-	for (;;) {
-		if (*pos >= n) {
-			*e = E_EOF;
-			return false;
-		}
-		uint8_t c = p[(*pos)++];
-		if (c == 0)
-			return true;
-		if (len == MAX_HEADER_BUF) {
-			*e = "gzip header field too long";
-			return false;
-		}
-		len++;
-	}
-}
-
-/* MultiGzDecoder::new(body).read_to_end : 0, ou -1 et le message d'io::Error de flate2. */
-int mh_survey_gunzip(const uint8_t *p, size_t n, mh_buf *out, const char **e)
-{
-	size_t pos = 0;
-	for (;;) {
-		size_t h0 = pos;
-		if (n - pos < 10) {
-			*e = E_EOF;
-			return -1;
-		}
-		if (p[pos] != 0x1f || p[pos + 1] != 0x8b || p[pos + 2] != 8 || (p[pos + 3] & FTEXT_MASK)) {
-			*e = E_HEADER;
-			return -1;
-		}
-		uint8_t flags = p[pos + 3];
-		pos += 10;
-		if (flags & FEXTRA) {
-			if (n - pos < 2) {
-				*e = E_EOF;
-				return -1;
-			}
-			size_t xlen = (size_t)p[pos] | ((size_t)p[pos + 1] << 8);
-			pos += 2;
-			if (n - pos < xlen) {
-				*e = E_EOF;
-				return -1;
-			}
-			pos += xlen;
-		}
-		if ((flags & FNAME) && !to_nul(p, n, &pos, e))
-			return -1;
-		if ((flags & FCOMMENT) && !to_nul(p, n, &pos, e))
-			return -1;
-		if (flags & FHCRC) {
-			if (n - pos < 2) {
-				*e = E_EOF;
-				return -1;
-			}
-			uLong c = crc32(0L, p + h0, (uInt)(pos - h0));
-			unsigned stored = (unsigned)p[pos] | ((unsigned)p[pos + 1] << 8);
-			if ((c & 0xFFFF) != stored) {
-				*e = E_CORRUPT;
-				return -1;
-			}
-			pos += 2;
-		}
-		/* corps : deflate brut */
-		z_stream z;
-		memset(&z, 0, sizeof z);
-		if (inflateInit2(&z, -15) != Z_OK) {
-			*e = "corrupt deflate stream";
-			return -1;
-		}
-		/* miniz_oxide (flate2) décode dans un anneau de 32 Kio remis à zéro à chaque membre : une
-		 * distance qui remonte avant le début des données y lit des zéros au lieu d'être refusée.
-		 * Même chose ici avec un dictionnaire de 32 Kio de zéros. */
-		static const unsigned char zeros[32768];
-		if (inflateSetDictionary(&z, zeros, sizeof zeros) != Z_OK) {
-			inflateEnd(&z);
-			*e = "corrupt deflate stream";
-			return -1;
-		}
-		uLong crc = crc32(0L, Z_NULL, 0);
-		uint32_t amount = 0;
-		unsigned char tmp[1 << 16];
-		int zr = Z_OK;
-		for (;;) {
-			size_t avail = n - pos;
-			z.next_in = (Bytef *)(uintptr_t)(p + pos);
-			z.avail_in = avail > (1u << 30) ? (1u << 30) : (uInt)avail;
-			z.next_out = tmp;
-			z.avail_out = sizeof tmp;
-			zr = inflate(&z, Z_NO_FLUSH);
-			size_t used = (avail > (1u << 30) ? (1u << 30) : avail) - z.avail_in;
-			size_t got = sizeof tmp - z.avail_out;
-			pos += used;
-			if (got) {
-				mh_buf_put(out, tmp, got);
-				crc = crc32(crc, tmp, (uInt)got);
-				amount += (uint32_t)got;
-			}
-			if (zr == Z_STREAM_END)
-				break;
-			if (zr == Z_DATA_ERROR || zr == Z_STREAM_ERROR || zr == Z_NEED_DICT || zr == Z_MEM_ERROR) {
-				inflateEnd(&z);
-				*e = "corrupt deflate stream";
-				return -1;
-			}
-			if (used == 0 && got == 0 && pos >= n) {
-				inflateEnd(&z);
-				*e = "incomplete deflate stream";
-				return -1;
-			}
-		}
-		inflateEnd(&z);
-		if (n - pos < 8) {
-			*e = E_EOF;
-			return -1;
-		}
-		uint32_t s_crc = (uint32_t)p[pos] | ((uint32_t)p[pos + 1] << 8) | ((uint32_t)p[pos + 2] << 16) |
-				 ((uint32_t)p[pos + 3] << 24);
-		uint32_t s_amt = (uint32_t)p[pos + 4] | ((uint32_t)p[pos + 5] << 8) | ((uint32_t)p[pos + 6] << 16) |
-				 ((uint32_t)p[pos + 7] << 24);
-		pos += 8;
-		if (s_crc != (uint32_t)crc || s_amt != amount) {
-			*e = E_CORRUPT;
-			return -1;
-		}
-		if (pos >= n)
-			return 0;
-	}
-}
-
 /* Path::with_extension("part"). */
 static char *with_part(const char *dest)
 {
-	const char *name = file_name(dest);
+	const char *name = mh_path_file_name(dest);
 	size_t dl = strlen(dest);
 	size_t stem_end = dl;
 	if (name) {
@@ -859,41 +457,45 @@ done:
 	return rc;
 }
 
-/* create_dir_all : 0, ou -1 et le message d'io::Error. */
-static int mkdir_all(const char *path, char *err, size_t el)
+/* Période à couvrir ; nullptr : aucun contrôle. */
+typedef struct {
+	mh_hdate debut, fin;
+	char *manque;
+	size_t nm;
+} periode;
+
+/* Le produit `f` du jour `d` va-t-il assez loin ? 1, ou 0 (dit dans p->manque) ; -1 et le message. */
+static int couvre(const periode *p, const mh_survey_day *d, mh_leve_genre g, const char *f, char *err, size_t el)
 {
-	size_t n = strlen(path);
-	char *p = strdup(path);
-	if (!p) {
-		mh_cli_ioerr(ENOMEM, err, el);
+	static const char *const NOMS[] = {[MH_LEVE_SP3] = "orbites", [MH_LEVE_CLK] = "horloges", [MH_LEVE_BIA] = "biais"};
+	if (!p)
+		return 1;
+	mh_buf t;
+	mh_buf_init(&t, PRODUIT_DECOMPRESSE_MAX);
+	char m[MH_CLI_ERR];
+	if (mh_cli_read(f, &t, m, sizeof m) != 0) {
+		snprintf(err, el, "%s : %s", f, m);
+		mh_buf_free(&t);
 		return -1;
 	}
-	for (size_t i = 1; i <= n; i++) {
-		if (i < n && p[i] != '/')
-			continue;
-		char c = p[i];
-		p[i] = 0;
-		if (mkdir(p, 0777) != 0 && errno != EEXIST) {
-			int e = errno;
-			free(p);
-			mh_cli_ioerr(e, err, el);
-			return -1;
-		}
-		p[i] = c;
+	double jour = (double)(mh_days_from_civil(d->year, 1, 1) + (int64_t)d->doy - 1) * 86400.0, jusqu_a = 0.0;
+	double a = (double)p->debut.secs, b = (double)p->fin.secs;
+	a = a > jour ? a : jour;
+	b = b < jour + 86400.0 ? b : jour + 86400.0;
+	bool ok = mh_leve_produit_couvre(g, t.data ? t.data : "", t.len, a, b, &jusqu_a);
+	mh_buf_free(&t);
+	if (!ok) {
+		int h = (int)((jusqu_a - jour) / 60.0);
+		if (jusqu_a > a)
+			snprintf(p->manque, p->nm, "%s du jour %04d-%03u arrêtées à %02d:%02d", NOMS[g], (int)d->year, (unsigned)d->doy, h / 60, h % 60);
+		else
+			snprintf(p->manque, p->nm, "%s du jour %04d-%03u absentes au début du levé", NOMS[g], (int)d->year, (unsigned)d->doy);
 	}
-	struct stat sb;
-	if (stat(path, &sb) != 0 || !S_ISDIR(sb.st_mode)) {
-		int e = stat(path, &sb) != 0 ? errno : EEXIST;
-		free(p);
-		mh_cli_ioerr(e, err, el);
-		return -1;
-	}
-	free(p);
-	return 0;
+	return ok;
 }
 
-int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh_survey_day *days, size_t nd,
-			       bool want_final_only, mh_survey_products *out, char *err, size_t el)
+static int chercher(const mh_survey_family *fams, size_t nf, const mh_survey_day *days, size_t nd, bool want_final_only,
+		    const periode *per, mh_survey_products *out, char *err, size_t el)
 {
 	memset(out, 0, sizeof *out);
 	char *sd = mh_survey_dir();
@@ -904,7 +506,7 @@ int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh
 		return -1;
 	}
 	int rc = -1;
-	if (mkdir_all(pdir, err, el) != 0)
+	if (mh_mkdir_all(pdir, err, el) != 0)
 		goto out;
 	char *man = mh_path_join(pdir, "manuel");
 	if (!man) {
@@ -914,8 +516,20 @@ int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh
 	int m = mh_survey_manual_products(man, days, nd, out);
 	free(man);
 	if (m == 1) {
-		rc = 1;
-		goto out;
+		/* Dépôt trop court : rien n'est effacé, et la recherche continue. */
+		mh_paths *l[3] = {&out->sp3, &out->clk, &out->bia};
+		bool tous_les_biais = out->bia.n == nd;
+		int c = 1;
+		for (size_t k = 0; k < nd && c == 1; k++)
+			for (int s = 0; s < 3 && c == 1; s++)
+				if (s < 2 || tous_les_biais)
+					c = couvre(per, &days[k], (mh_leve_genre)s, l[s]->v[k], err, el);
+		if (c != 1)
+			mh_survey_products_free(out);
+		if (c != 0) {
+			rc = c;
+			goto out;
+		}
 	}
 	if (m < 0) {
 		mh_cli_ioerr(ENOMEM, err, el);
@@ -963,6 +577,15 @@ int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh
 						mh_survey_products_free(&p);
 						goto out;
 					}
+					if (r == 1 && (r = couvre(per, &days[k], (mh_leve_genre)s, dest, err, el)) == 0) {
+						mh_info("levé : produit trop court, à reprendre : %s (%s)", dest, per->manque);
+						unlink(dest);
+					}
+					if (r < 0) {
+						free(dest);
+						mh_survey_products_free(&p);
+						goto out;
+					}
 					if (r == 1) {
 						if (mh_paths_push(outs[s], dest) != 0) {
 							free(dest);
@@ -992,331 +615,39 @@ out:
 	return rc;
 }
 
+int mh_survey_find_products_in(const mh_survey_family *fams, size_t nf, const mh_survey_day *days, size_t nd,
+			       bool want_final_only, mh_survey_products *out, char *err, size_t el)
+{
+	return chercher(fams, nf, days, nd, want_final_only, nullptr, out, err, el);
+}
+
+int mh_survey_find_products_periode(const mh_survey_family *fams, size_t nf, mh_hdate debut, mh_hdate fin,
+				    bool want_final_only, mh_survey_products *out, char *manque, size_t nm, char *err, size_t el)
+{
+	size_t nd = 0;
+	mh_survey_day *days = mh_survey_days(debut, fin, &nd);
+	*manque = '\0';
+	if (!days) {
+		mh_cli_ioerr(ENOMEM, err, el);
+		return -1;
+	}
+	if (!fams)
+		fams = mh_survey_families(&nf);
+	periode p = {debut, fin, manque, nm};
+	int rc = chercher(fams, nf, days, nd, want_final_only, &p, out, err, el);
+	free(days);
+	return rc;
+}
+
 int mh_survey_find_products(const mh_survey_day *days, size_t nd, bool want_final_only, mh_survey_products *out,
 			    char *err, size_t el)
 {
-	return mh_survey_find_products_in(FAMILIES, N(FAMILIES), days, nd, want_final_only, out, err, el);
+	size_t n;
+	const mh_survey_family *f = mh_survey_families(&n);
+	return mh_survey_find_products_in(f, n, days, nd, want_final_only, out, err, el);
 }
 
-/* ------------------------------------------------------------------ résultat */
-
-static bool v3(const json_t *v, double out[3])
-{
-	if (!json_is_array(v) || json_array_size(v) < 3)
-		return false;
-	for (size_t i = 0; i < 3; i++) {
-		const json_t *x = json_array_get(v, i);
-		if (!json_is_number(x))
-			return false;
-		out[i] = json_number_value(x);
-	}
-	return true;
-}
-
-static const json_t *at(const json_t *o, const char *k)
-{
-	return json_is_object(o) ? json_object_get(o, k) : nullptr;
-}
-
-static bool num(const json_t *v, double *out)
-{
-	if (!json_is_number(v))
-		return false;
-	*out = json_number_value(v);
-	return true;
-}
-
-static json_t *llh(const double p[3])
-{
-	ge_geodetic g = ge_geodetic_from_ecef(p);
-	double v[3] = {gc_to_degrees(g.lat), gc_to_degrees(g.lon), g.h};
-	return mh_cli_jv(v, 3);
-}
-
-static json_t *pts(ge_ref_frame f, ge_epoch t, const double arp[3], const double *marker, const double *l1)
-{
-	json_t *o = json_object();
-	double x[3];
-	ge_ref_frame_from_itrf2020(f, arp, t, x);
-	json_object_set_new(o, "arp", mh_cli_jv(x, 3));
-	json_object_set_new(o, "arp_llh", llh(x));
-	if (marker) {
-		ge_ref_frame_from_itrf2020(f, marker, t, x);
-		json_object_set_new(o, "marker", mh_cli_jv(x, 3));
-		json_object_set_new(o, "marker_llh", llh(x));
-	} else {
-		json_object_set_new(o, "marker", json_null());
-		json_object_set_new(o, "marker_llh", json_null());
-	}
-	if (l1) {
-		ge_ref_frame_from_itrf2020(f, l1, t, x);
-		json_object_set_new(o, "l1_pc", mh_cli_jv(x, 3));
-		json_object_set_new(o, "l1_pc_llh", llh(x));
-	} else {
-		json_object_set_new(o, "l1_pc", json_null());
-		json_object_set_new(o, "l1_pc_llh", json_null());
-	}
-	return o;
-}
-
-/* time::Duration b - a : secondes et nanosecondes de même signe (|ns| < 10^9). */
-static void duration(mh_hdate a, mh_hdate b, int64_t *ds, int64_t *dn)
-{
-	*ds = b.secs - a.secs;
-	*dn = (int64_t)b.nanos - a.nanos;
-	if (*ds > 0 && *dn < 0) {
-		(*ds)--;
-		*dn += 1000000000;
-	} else if (*ds < 0 && *dn > 0) {
-		(*ds)++;
-		*dn -= 1000000000;
-	}
-}
-
-double mh_survey_hours(mh_hdate a, mh_hdate b)
-{
-	int64_t ds, dn;
-	duration(a, b, &ds, &dn);
-	/* whole_minutes : secondes entières (vers zéro) / 60 (vers zéro) */
-	return (double)(ds / 60) / 60.0;
-}
-
-void mh_hdate_display(mh_hdate t, mh_buf *out)
-{
-	int64_t days = floor_div(t.secs, 86400), sod = t.secs - days * 86400;
-	int64_t y, m, d;
-	mh_civil_from_days(days, &y, &m, &d);
-	if (y >= 0 && y <= 9999)
-		mh_buf_putf(out, "%04lld", (long long)y);
-	else
-		mh_buf_putf(out, "%+05lld", (long long)y);
-	mh_buf_putf(out, "-%02lld-%02lld %02lld:%02lld:%02lld", (long long)m, (long long)d, (long long)(sod / 3600),
-		    (long long)(sod / 60 % 60), (long long)(sod % 60));
-	int32_t ns = t.nanos;
-	if (ns != 0) {
-		if (ns % 1000000 == 0)
-			mh_buf_putf(out, ".%03d", ns / 1000000);
-		else if (ns % 1000 == 0)
-			mh_buf_putf(out, ".%06d", ns / 1000);
-		else
-			mh_buf_putf(out, ".%09d", ns);
-	}
-	mh_buf_puts(out, " UTC");
-}
-
-json_t *mh_survey_assemble(const json_t *sum, const mh_survey_input *j, const mh_survey_products *p)
-{
-	const json_t *last = at(sum, "last");
-	double st[3];
-	if (!num(at(last, "x"), &st[0]) || !num(at(last, "y"), &st[1]) || !num(at(last, "z"), &st[2]))
-		return nullptr;
-	double n_sol = 0.0, n_fix = 0.0;
-	if (!num(at(sum, "solutions"), &n_sol))
-		n_sol = 0.0;
-	if (!num(at(sum, "fixed"), &n_fix))
-		n_fix = 0.0;
-	double m[3], pos[3];
-	const char *solution;
-	bool moyenne = v3(at(sum, "fixed_mean_ecef"), m) && n_sol > 0.0 && n_fix / n_sol >= 0.5;
-	if (moyenne) {
-		solution = "fixée (moyenne des solutions fixées)";
-		memcpy(pos, m, sizeof pos);
-	} else {
-		solution = "flottante (estimation statique finale)";
-		memcpy(pos, st, sizeof pos);
-	}
-	double sigma[3];
-	const char *sk[3] = {"sigma_e", "sigma_n", "sigma_u"};
-	for (int k = 0; k < 3; k++)
-		if ((moyenne && !json_is_true(at(last, "fixed"))) || !num(at(last, sk[k]), &sigma[k]))
-			sigma[k] = NAN;
-	ge_geodetic geo = ge_geodetic_from_ecef(pos);
-	double arp[3], marker[3];
-	bool has_marker = j->has_arp_height;
-	if (has_marker) {
-		memcpy(marker, pos, sizeof marker);
-		double d[3], up[3] = {0.0, 0.0, j->arp_height_m};
-		ge_geodetic_from_enu(&geo, up, d);
-		for (int k = 0; k < 3; k++)
-			arp[k] = pos[k] + d[k];
-	} else
-		memcpy(arp, pos, sizeof arp);
-	json_t *warnings = json_array();
-	const json_t *ant = at(sum, "antenna");
-	double pco[3], l1[3];
-	bool has_l1 = v3(at(at(ant, "pco_neu"), "G1"), pco);
-	if (has_l1) {
-		double d[3], enu[3] = {pco[1], pco[0], pco[2]};
-		ge_geodetic_from_enu(&geo, enu, d);
-		for (int k = 0; k < 3; k++)
-			l1[k] = arp[k] + d[k];
-	}
-	mh_buf w;
-	mh_buf_init(&w, 0);
-	if (json_is_string(at(ant, "name"))) {
-	} else if (j->antenna && !mh_survey_is_null_antenna(j->antenna, strlen(j->antenna))) {
-		mh_buf_putf(&w,
-			    "antenne « %s » absente des fichiers ANTEX : position du centre de phase, hauteur incertaine "
-			    "de plusieurs centimètres",
-			    j->antenna);
-		json_array_append_new(warnings, json_string(w.data));
-	} else
-		json_array_append_new(warnings,
-				      json_string("aucun modèle d'antenne (ADVNULLANTENNA) : la position est celle du "
-						  "centre de phase sans ionosphère, pas de l'ARP ; déclarer l'antenne "
-						  "réelle"));
-	const json_t *po = at(ant, "pco_neu");
-	if (json_is_object(po)) {
-		bool g1 = json_object_get(po, "G1") != nullptr, g2 = json_object_get(po, "G2") != nullptr;
-		if (!g1 || !g2) {
-			mh_buf_reset(&w);
-			mh_buf_puts(&w, "calibration d'antenne sans ");
-			if (!g1 && !g2)
-				mh_buf_puts(&w, "G1 ni G2");
-			else
-				mh_buf_puts(&w, !g1 ? "G1" : "G2");
-			mh_buf_puts(&w, " : valeurs de la bande voisine utilisées, hauteur incertaine de 1 à 3 cm");
-			json_array_append_new(warnings, json_string(w.data));
-		}
-	}
-	if (!strcmp(p->kind, "rapid"))
-		json_array_append_new(warnings, json_string("produits rapides : recalcul automatique avec les produits "
-							    "finaux (environ deux semaines après)"));
-	if (p->bia.n == 0)
-		json_array_append_new(warnings, json_string("sans biais de phase (OSB) : ambiguïtés flottantes"));
-	/* Le calcul statique sous-échantillonne à 30 s. Ne pas compter les lacunes. */
-	double hours = fmin(mh_survey_hours(j->starts_at, j->ends_at), n_sol * 30.0 / 3600.0);
-	if (hours < 23.0) {
-		mh_buf_reset(&w);
-		mh_buf_puts(&w, "session de ");
-		mh_fmt_fixed(&w, hours, 1, false);
-		mh_buf_puts(&w, " h : 24 h recommandées pour le centimètre en hauteur");
-		json_array_append_new(warnings, json_string(w.data));
-	}
-	mh_buf_free(&w);
-	/* époque moyenne : starts + (ends - starts) / 2, division du Duration vers zéro */
-	int64_t ds, dn;
-	duration(j->starts_at, j->ends_at, &ds, &dn);
-	/* (ds·10⁹ + dn) / 2 vers zéro, ds et dn de même signe */
-	int64_t inner = (ds % 2) * 1000000000 + dn;
-	int64_t half_s = ds / 2, half_n = inner / 2;
-	int64_t mid_s = j->starts_at.secs + half_s, mid_n = j->starts_at.nanos + half_n;
-	mid_s += mid_n >= 0 ? mid_n / 1000000000 : -((-mid_n + 999999999) / 1000000000);
-	ge_epoch t = ge_epoch_from_unix_utc((double)mid_s, nullptr);
-	double year = ge_decimal_year(t);
-	json_t *r = json_object();
-	json_object_set_new(r, "epoch_year", mh_cli_jf(year));
-	json_object_set_new(r, "itrf2020",
-			    pts(GE_FRAME_ITRF2020, t, arp, has_marker ? marker : nullptr, has_l1 ? l1 : nullptr));
-	json_object_set_new(r, "etrf2000",
-			    pts(GE_FRAME_ETRF2000, t, arp, has_marker ? marker : nullptr, has_l1 ? l1 : nullptr));
-	json_object_set_new(r, "sigma_enu", mh_cli_jv(sigma, 3));
-	json_object_set_new(r, "solution", json_string(solution));
-	json_object_set_new(r, "solutions", mh_cli_jf(n_sol));
-	json_object_set_new(r, "fixed", mh_cli_jf(n_fix));
-	json_object_set_new(r, "products", json_string(p->family));
-	json_object_set_new(r, "products_kind", json_string(p->kind));
-	json_object_set_new(r, "antenna", ant ? json_deep_copy(ant) : json_null());
-	json_object_set_new(r, "arp_height_m", j->has_arp_height ? mh_cli_jf(j->arp_height_m) : json_null());
-	json_object_set_new(r, "hours", mh_cli_jf(hours));
-	json_object_set_new(r, "warnings", warnings);
-	return r;
-}
-
-/* ------------------------------------------------------------------ calcul */
-
-void mh_survey_f64_display(double v, mh_buf *out)
-{
-	mh_f64_display(v, out);
-}
-
-int mh_survey_antex_files(mh_paths *out)
-{
-	memset(out, 0, sizeof *out);
-	const char *env = getenv("PPP_ANTEX");
-	if (!env)
-		return 0;
-	size_t ts, tl;
-	mh_trim_unicode(env, strlen(env), &ts, &tl);
-	if (tl == 0)
-		return 0;
-	char *main = strndup(env + ts, tl);
-	if (!main)
-		return -1;
-	struct stat sb;
-	if (stat(main, &sb) == 0 && mh_paths_push(out, main) != 0)
-		goto fail;
-	/* parent : tout avant le dernier composant (« » pour un nom seul : read_dir échoue) */
-	{
-		size_t n = strlen(main);
-		while (n > 1 && main[n - 1] == '/')
-			n--;
-		size_t cut = 0;
-		bool has_parent = false;
-		for (size_t i = 0; i < n; i++)
-			if (main[i] == '/') {
-				cut = i;
-				has_parent = true;
-			}
-		const char *fn = file_name(main);
-		if (fn && has_parent) {
-			char *d = cut == 0 ? strdup("/") : strndup(main, cut);
-			if (!d)
-				goto fail;
-			DIR *dir = opendir(d);
-			mh_paths extra = {0};
-			if (dir) {
-				struct dirent *de;
-				while ((de = readdir(dir))) {
-					if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
-						continue;
-					const char *nm = de->d_name;
-					size_t nl = strlen(nm);
-					const char *dot = nullptr;
-					for (size_t i = 1; i < nl; i++)
-						if (nm[i] == '.')
-							dot = nm + i;
-					if (!dot || strcasecmp(dot + 1, "atx") != 0)
-						continue;
-					char *p = mh_path_join(d, nm);
-					if (!p) {
-						closedir(dir);
-						free(d);
-						mh_paths_free(&extra);
-						goto fail;
-					}
-					bool same = path_eq(p, main);
-					int pr = same ? 0 : mh_paths_push(&extra, p);
-					free(p);
-					if (pr != 0) {
-						closedir(dir);
-						free(d);
-						mh_paths_free(&extra);
-						goto fail;
-					}
-				}
-				closedir(dir);
-			}
-			free(d);
-			if (extra.n)
-				qsort(extra.v, extra.n, sizeof *extra.v, cmp_str);
-			for (size_t i = 0; i < extra.n; i++)
-				if (mh_paths_push(out, extra.v[i]) != 0) {
-					mh_paths_free(&extra);
-					goto fail;
-				}
-			mh_paths_free(&extra);
-		} else if (fn && !has_parent) {
-			/* parent Some("") : read_dir("") échoue, rien de plus */
-		}
-	}
-	free(main);
-	return 0;
-fail:
-	free(main);
-	mh_paths_free(out);
-	return -1;
-}
+/* ------------------------------------------------------------------ calcul dans un programme à part */
 
 /* Lance `exe` avec `argv` (sortie standard et d'erreur capturées, entrée fermée) : 0, le code de
  * sortie (succès) et la sortie d'erreur ; -1 et le message si le lancement échoue. */
@@ -1388,206 +719,45 @@ static int run_capture(const char *exe, char *const argv[], bool *success, mh_bu
 	return 0;
 }
 
-/* run_post(tag, systems, base) : 0 et le résumé (json_t à libérer), ou -1 et le message. */
-static int run_post(const char *exe, const char *tag, const char *systems, const char *const *base, size_t nb,
-		    json_t **summary, char *err, size_t el)
+int mh_survey_post_programme(void *ctx, int argc, char *const args[], mh_buf *raison, char *err, size_t el)
 {
-	char *sd = mh_survey_dir();
-	if (!sd) {
-		mh_cli_ioerr(ENOMEM, err, el);
-		return -1;
-	}
-	char perr[256];
-	(void)mkdir_all(sd, perr, sizeof perr);
-	char sys_nc[32];
-	size_t k = 0;
-	for (const char *c = systems; *c && k + 1 < sizeof sys_nc; c++)
-		if (*c != ',')
-			sys_nc[k++] = *c;
-	sys_nc[k] = 0;
-	char name[512];
-	snprintf(name, sizeof name, "leve-%s-%s.json", tag, sys_nc);
-	char *out = mh_path_join(sd, name);
-	free(sd);
-	if (!out) {
-		mh_cli_ioerr(ENOMEM, err, el);
-		return -1;
-	}
-	char **argv = calloc(nb + 6, sizeof *argv);
+	const char *exe = ctx;
+	char **argv = calloc((size_t)argc + 2, sizeof *argv);
 	if (!argv) {
-		free(out);
 		mh_cli_ioerr(ENOMEM, err, el);
 		return -1;
 	}
 	argv[0] = (char *)(uintptr_t)exe;
-	for (size_t i = 0; i < nb; i++)
-		argv[1 + i] = (char *)(uintptr_t)base[i];
-	argv[1 + nb] = (char *)"--systems";
-	argv[2 + nb] = (char *)(uintptr_t)systems;
-	argv[3 + nb] = (char *)"--json";
-	argv[4 + nb] = out;
-	argv[5 + nb] = nullptr;
+	for (int i = 0; i < argc; i++)
+		argv[1 + i] = args[i];
 	bool ok = false;
 	mh_buf eo;
 	mh_buf_init(&eo, SIZE_MAX / 4);
 	int rc = run_capture(exe, argv, &ok, &eo, err, el);
 	free(argv);
-	if (rc != 0) {
+	if (rc != 0 || ok) {
 		mh_buf_free(&eo);
-		free(out);
-		return -1;
+		return rc;
 	}
-	if (!ok) {
-		mh_buf lossy;
-		mh_buf_init(&lossy, SIZE_MAX / 4);
-		mh_utf8_lossy(eo.data ? eo.data : "", eo.len, &lossy);
-		/* str::lines().last() : dernière ligne (sans \n final, sans \r de fin) */
-		const char *s = lossy.data ? lossy.data : "";
-		size_t n = lossy.len;
-		if (n && s[n - 1] == '\n')
-			n--;
-		const char *line = nullptr;
-		size_t ll = 0;
-		if (lossy.len > 0) {
-			size_t st = n;
-			while (st > 0 && s[st - 1] != '\n')
-				st--;
-			line = s + st;
-			ll = n - st;
-			if (ll && line[ll - 1] == '\r')
-				ll--;
-		}
-		snprintf(err, el, "calcul %s en échec : %.*s", systems, line ? (int)ll : (int)strlen("erreur inconnue"),
-			 line ? line : "erreur inconnue");
-		mh_buf_free(&lossy);
-		mh_buf_free(&eo);
-		free(out);
-		return -1;
-	}
+	mh_buf lossy;
+	mh_buf_init(&lossy, SIZE_MAX / 4);
+	mh_utf8_lossy(eo.data ? eo.data : "", eo.len, &lossy);
+	/* str::lines().last() : dernière ligne (sans \n final, sans \r de fin) */
+	const char *s = lossy.data ? lossy.data : "";
+	size_t n = lossy.len;
+	if (n && s[n - 1] == '\n')
+		n--;
+	if (lossy.len > 0) {
+		size_t st = n;
+		while (st > 0 && s[st - 1] != '\n')
+			st--;
+		size_t ll = n - st;
+		if (ll && s[st + ll - 1] == '\r')
+			ll--;
+		mh_buf_put(raison, s + st, ll);
+	} else
+		mh_buf_puts(raison, "erreur inconnue");
+	mh_buf_free(&lossy);
 	mh_buf_free(&eo);
-	mh_buf doc;
-	mh_buf_init(&doc, SIZE_MAX / 4);
-	if (mh_cli_read(out, &doc, err, el) != 0) {
-		mh_buf_free(&doc);
-		free(out);
-		return -1;
-	}
-	json_t *v = mh_json_parse_serde(doc.data ? doc.data : "", doc.len);
-	mh_buf_free(&doc);
-	if (!v) {
-		snprintf(err, el, "résumé JSON illisible");
-		free(out);
-		return -1;
-	}
-	unlink(out);
-	free(out);
-	json_t *s = json_object_get(v, "summary");
-	*summary = s ? json_incref(s) : json_null();
-	json_decref(v);
-	return 0;
-}
-
-int mh_survey_compute(const char *exe, const mh_survey_input *inp, const mh_survey_products *p, json_t **result,
-		      json_t **primary, char *err, size_t el)
-{
-	*result = *primary = nullptr;
-	mh_paths base = {0};
-	mh_paths atx = {0};
-	json_t *ge = nullptr, *g = nullptr;
-	int rc = -1;
-	bool oom = mh_paths_push(&base, "post") != 0;
-	for (size_t i = 0; i < inp->n_source; i++)
-		oom |= mh_paths_push(&base, inp->source[i]) != 0;
-	const char *fixed[] = {"--mode", "static", "--decimate", "30", "--quiet"};
-	for (size_t i = 0; i < 5; i++)
-		oom |= mh_paths_push(&base, fixed[i]) != 0;
-	const char *flags[3] = {"--sp3", "--clk", "--bia"};
-	const mh_paths *lists[3] = {&p->sp3, &p->clk, &p->bia};
-	for (int f = 0; f < 3; f++)
-		for (size_t i = 0; i < lists[f]->n; i++) {
-			oom |= mh_paths_push(&base, flags[f]) != 0;
-			oom |= mh_paths_push(&base, lists[f]->v[i]) != 0;
-		}
-	if (mh_survey_antex_files(&atx) != 0)
-		oom = true;
-	for (size_t i = 0; i < atx.n; i++) {
-		oom |= mh_paths_push(&base, "--atx") != 0;
-		oom |= mh_paths_push(&base, atx.v[i]) != 0;
-	}
-	if (inp->antenna) {
-		size_t ts, tl;
-		mh_trim_unicode(inp->antenna, strlen(inp->antenna), &ts, &tl);
-		if (tl > 0 && !mh_survey_is_null_antenna(inp->antenna, strlen(inp->antenna))) {
-			char *t = strndup(inp->antenna + ts, tl);
-			oom |= !t || mh_paths_push(&base, "--antenna") != 0 || mh_paths_push(&base, t) != 0;
-			free(t);
-		}
-	}
-	if (inp->has_arp_height) {
-		mh_buf h;
-		mh_buf_init(&h, 0);
-		mh_f64_display(inp->arp_height_m, &h);
-		oom |= mh_buf_failed(&h) || mh_paths_push(&base, "--arp-height") != 0 || mh_paths_push(&base, h.data) != 0;
-		mh_buf_free(&h);
-	}
-	if (oom) {
-		mh_cli_ioerr(ENOMEM, err, el);
-		goto out;
-	}
-	if (run_post(exe, inp->tag, "G,E", (const char *const *)base.v, base.n, &ge, err, el) != 0)
-		goto out;
-	if (run_post(exe, inp->tag, "G", (const char *const *)base.v, base.n, &g, err, el) != 0)
-		goto out;
-	const json_t *pco = at(at(ge, "antenna"), "pco_neu");
-	bool has_pco = json_is_object(pco);
-	bool band5 = has_pco && (json_object_get(pco, "G5") || json_object_get(pco, "E5"));
-	bool gps_only = has_pco && !band5;
-	json_t *prim = gps_only ? g : ge;
-	json_t *res = mh_survey_assemble(prim, inp, p);
-	if (!res) {
-		snprintf(err, el, "calcul sans solution");
-		goto out;
-	}
-	double a[3] = {0}, b[3] = {0};
-	const json_t *la = at(ge, "last"), *lb = at(g, "last");
-	bool pa = num(at(la, "x"), &a[0]) && num(at(la, "y"), &a[1]) && num(at(la, "z"), &a[2]);
-	bool pb = num(at(lb, "x"), &b[0]) && num(at(lb, "y"), &b[1]) && num(at(lb, "z"), &b[2]);
-	if (pa && pb) {
-		ge_geodetic geo = ge_geodetic_from_ecef(b);
-		double s[3] = {a[0] - b[0], a[1] - b[1], a[2] - b[2]}, d[3];
-		ge_geodetic_to_enu(&geo, s, d);
-		json_object_set_new(res, "systems", json_string(gps_only ? "GPS" : "GPS + Galileo"));
-		json_object_set_new(res, "check_ge_minus_g_enu", mh_cli_jv(d, 3));
-		json_t *w = json_object_get(res, "warnings");
-		if (!json_is_array(w)) {
-			w = json_array();
-			json_object_set_new(res, "warnings", w);
-		}
-		if (gps_only)
-			json_array_append_new(w, json_string("calibration d'antenne sans L5/E5a : position calculée en GPS "
-							     "seul (L1/L2), Galileo servant de contrôle"));
-		if (sqrt(d[0] * d[0] + d[1] * d[1]) > 0.01 || fabs(d[2]) > 0.02) {
-			mh_buf m;
-			mh_buf_init(&m, 0);
-			mh_buf_puts(&m, "écart GPS+Galileo / GPS seul : E ");
-			mh_fmt_fixed(&m, d[0], 3, true);
-			mh_buf_puts(&m, " N ");
-			mh_fmt_fixed(&m, d[1], 3, true);
-			mh_buf_puts(&m, " U ");
-			mh_fmt_fixed(&m, d[2], 3, true);
-			mh_buf_puts(&m, " m (au-delà de 1 cm en plan ou 2 cm en hauteur : à examiner)");
-			if (!mh_buf_failed(&m))
-				json_array_append_new(w, json_string(m.data));
-			mh_buf_free(&m);
-		}
-	}
-	*result = res;
-	*primary = json_incref(prim);
-	rc = 0;
-out:
-	json_decref(ge);
-	json_decref(g);
-	mh_paths_free(&base);
-	mh_paths_free(&atx);
-	return rc;
+	return 1;
 }
