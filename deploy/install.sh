@@ -31,7 +31,7 @@
 # Ce que fait le script :
 #   1. paquets de base, synchronisation horaire (indispensable pour mesurer la latence des flux),
 #      mises à jour de sécurité automatiques ;
-#   2. Docker Engine + Compose (dépôt officiel Docker, repli sur les paquets Debian) ;
+#   2. Docker Engine + Compose (dépôt officiel Docker, repli sur les paquets de la distribution) ;
 #   3. swap si la mémoire est faible (compilation des images) ;
 #   4. fichier .env avec des secrets générés ;
 #   5. construction des images sur place et démarrage de la pile ;
@@ -115,17 +115,27 @@ fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   say "Docker Engine + Compose"
   install -m 0755 -d /etc/apt/keyrings
-  if curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
-     && echo "deb [arch=$ARCH signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian ${VERSION_CODENAME} stable" \
+  depot=debian
+  compose=docker-compose
+  if [ "$ID" = ubuntu ]; then
+    depot=ubuntu
+    compose=docker-compose-v2
+  fi
+  # Une installation interrompue peut déjà avoir installé docker.io.
+  # Garder alors le moteur de la distribution et compléter ses outils.
+  if [ "$(dpkg-query -W -f='${Status}' docker.io 2>/dev/null || true)" = 'install ok installed' ]; then
+    apt-get install -y -q docker.io "$compose" docker-buildx
+  elif curl -fsSL "https://download.docker.com/linux/$depot/gpg" -o /etc/apt/keyrings/docker.asc \
+     && echo "deb [arch=$ARCH signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$depot ${VERSION_CODENAME} stable" \
         > /etc/apt/sources.list.d/docker.list \
      && apt-get update -q \
      && apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
     say "Docker installé depuis le dépôt officiel"
   else
-    warn "dépôt Docker indisponible pour ${VERSION_CODENAME} : repli sur les paquets Debian"
+    warn "dépôt Docker indisponible pour ${VERSION_CODENAME} : repli sur les paquets de la distribution"
     rm -f /etc/apt/sources.list.d/docker.list
     apt-get update -q
-    apt-get install -y -q docker.io docker-compose docker-buildx
+    apt-get install -y -q docker.io "$compose" docker-buildx
   fi
 fi
 systemctl enable --now docker
