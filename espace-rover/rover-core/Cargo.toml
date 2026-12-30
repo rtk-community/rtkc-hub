@@ -4,6 +4,7 @@ description = "Cœur commun de Rover de RTK Community : liaison avec le récepte
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [dependencies]
 gnss-codec = { path = "../../crates/gnss-codec" }
