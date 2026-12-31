@@ -530,9 +530,16 @@ static int64_t period_ms(const char *s, size_t n)
 
 /* Comparer uniquement une liste explicite. Le classement SSR, lui, peut exploiter
  * une liste partielle. Ici un élément illisible empêche de conclure à un écart. */
+/* Le combiné IGS SSR du Hub est porté par le type RTCM 4076. */
+static bool format_igs_ssr(const mh_strline *str)
+{
+	return str->fl[3] == sizeof "IGS SSR" - 1 && starts(str->f[3], str->fl[3], "IGS SSR");
+}
+
 static json_t *announcements(const mh_strline *str)
 {
 	const char *d = str->f[4];
+	bool igs = format_igs_ssr(str);
 	size_t n = str->fl[4], start = 0;
 	/* Zéro : type absent. Moins un : type annoncé, période inconnue ou contradictoire. */
 	int64_t periods[4096] = {0};
@@ -556,7 +563,7 @@ static json_t *announcements(const mh_strline *str)
 		}
 		mh_trim_unicode(token, len, &a, &len);
 		uint64_t type;
-		if (!parse_uint(token + a, len, 4095, &type) || !type)
+		if (!parse_uint(token + a, len, 4095, &type) || !type || (igs && type != 4076))
 			return json_null();
 		periods[type] = !periods[type] || periods[type] == ms ? ms : -1;
 		start = i + 1;
@@ -603,7 +610,7 @@ json_t *mh_srctab_announcements(const char *body, size_t n, const char *mp, size
 					return json_null();
 				/* Les numéros comparés sont ceux des en-têtes RTCM 3. */
 				if (!starts(found.f[3], found.fl[3], "RTCM 3") &&
-				    !starts(found.f[3], found.fl[3], "RTCM3"))
+				    !starts(found.f[3], found.fl[3], "RTCM3") && !format_igs_ssr(&found))
 					return json_null();
 			}
 		}

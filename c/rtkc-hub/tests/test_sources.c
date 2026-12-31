@@ -802,6 +802,17 @@ static void types_annonces(void)
 	const char double_point[] = "STR;POINT;Nom;RTCM 3.3;1005;2;GPS;NET;FRA;45;5;0\n"
 				    "STR;POINT;Nom;RTCM 3.3;1077;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
 	assert(json_is_null(mh_srctab_announcements(double_point, strlen(double_point), "POINT", 5)));
+	/* Le flux combiné du Hub annonce son enveloppe RTCM 4076 sous le format IGS SSR. */
+	const char igs[] = "STR;ORB;Combiné;IGS SSR;4076(10);0;GPS+GAL+BDS;RTKC-HUB;FRA;46;2;0\nENDSOURCETABLE\n";
+	annonce = mh_srctab_announcements(igs, strlen(igs), "ORB", 3);
+	types = json_object_get(annonce, "announced_types");
+	assert(json_array_size(types) == 1 && json_integer_value(json_array_get(types, 0)) == 4076);
+	assert(json_integer_value(json_object_get(json_object_get(annonce, "announced_period_ms"), "4076")) == 10000);
+	json_decref(annonce);
+	const char autre_igs[] = "STR;ORB;Nom;IGS SSR;1077(1);0;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
+	assert(json_is_null(mh_srctab_announcements(autre_igs, strlen(autre_igs), "ORB", 3)));
+	const char ambigu[] = "STR;ORB;Nom;IGS SSR X;4076(1);0;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
+	assert(json_is_null(mh_srctab_announcements(ambigu, strlen(ambigu), "ORB", 3)));
 	const char autre_format[] = "STR;POINT;Nom;RTCM 2.3;3;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
 	assert(json_is_null(mh_srctab_announcements(autre_format, strlen(autre_format), "POINT", 5)));
 }
