@@ -1040,7 +1040,7 @@ index 9552447..2ce4439 100644
 +			source->base->rovers_filtree = false;
 +			source->base->rovers_generation = 0;
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
-index 023807e..7fe2190 100644
+index 023807e..e045b1b 100644
 --- a/src/ntrip/interne.h
 +++ b/src/ntrip/interne.h
 @@ -39,0 +40 @@
@@ -1139,22 +1139,24 @@ index 023807e..7fe2190 100644
 +// Vrai si la base donne des observations nouvelles, même en retard : ni figée, ni muette de nouveau
 +// pendant l'observation qui suit une rechute.
 +[[nodiscard]] bool base_emet(const struct base_vivante *b);
-@@ -451,0 +529,2 @@ void near_regler(struct service *s);
+@@ -438 +514,0 @@ void near_liberer(struct service *s);
+-// quand il est dû.
+@@ -451,0 +528,2 @@ void near_regler(struct service *s);
 +// L'état d'une base a changé (suivre_corrections) : même révision, regroupée avec les voisines.
 +void near_revoir(struct service *s);
-@@ -470,0 +550,2 @@ void vbs_lacher(struct connexion *rover);
+@@ -470,0 +549,2 @@ void vbs_lacher(struct connexion *rover);
 +// Réserver au repli une partie du délai d'inactivité du rover.
 +void vbs_veiller(struct connexion *rover, time_t maintenant);
-@@ -472 +553,3 @@ void vbs_lacher(struct connexion *rover);
+@@ -472 +552,3 @@ void vbs_lacher(struct connexion *rover);
 -void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n);
 +void vbs_relayer_gga(struct connexion *rover, const char *ligne, size_t n, struct near_position p);
 +// Rend la place d'une connexion sortante, si ce n'est déjà fait.
 +void vbs_rendre(struct connexion *f);
-@@ -510,0 +594,3 @@ void acces_regler(struct service *s);
+@@ -510,0 +593,3 @@ void acces_regler(struct service *s);
 +// Sélection du chemin d’authentification, même sur une base ouverte. Aucun droit par le seul nom.
 +[[nodiscard]] bool acces_original_demande(const struct service *s, const char *nom);
 +[[nodiscard]] bool acces_original(const struct service *s, const struct connexion *c);
-@@ -519,6 +605,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
+@@ -519,6 +604,31 @@ void acces_retenir(struct service *s, evutil_socket_t fd, const struct adresse *
 -// Plafond global atteint ? (journal : une ligne par seconde au plus)
 -[[nodiscard]] bool acces_plafond(struct service *s);
 -// Une authentification fausse (source ou rover) de c->client.
@@ -1192,7 +1194,7 @@ index 023807e..7fe2190 100644
 +void acces_echec(struct connexion *c, struct acces_identite i);
 +// Contrôle d'un rover qui demande `montage` : 0 s'il est admis (compte noté dans `c`), ACCES_ATTENDRE,
 +// sinon le code de la réponse (401, 403).
-@@ -525,0 +637,16 @@ void acces_echec(struct connexion *c);
+@@ -525,0 +636,16 @@ void acces_echec(struct connexion *c);
 +// Reprise de place (session_takeover). PLACE_LIBRE : l'ancienne liaison était perdue, sa connexion est
 +// fermée. PLACE_ATTENDRE : on ne sait pas encore, redemander (ATTENTE_MS). PLACE_PRISE : elle répond, ou
 +// la reprise n'est pas permise.
@@ -1209,10 +1211,10 @@ index 023807e..7fe2190 100644
 +// Suite de l'attente de `c` (PLACE_ATTENDRE rendu avant) : autre chose que PLACE_ATTENDRE, la requête
 +// est à reprendre.
 +[[nodiscard]] enum place acces_place_suite(struct connexion *c);
-@@ -588,0 +716,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
+@@ -588,0 +715,2 @@ void evenements_ban(struct connexion *c, int64_t duree_s, int64_t echecs);
 +// Bannissement levé par l'administration : sa fin est publiée au tour suivant.
 +void evenements_ban_leve(struct service *s, const struct adresse *cle);
-@@ -732,4 +861,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
+@@ -732,4 +860,4 @@ void api_noter_gga(struct connexion *c, const char *ligne, size_t n);
 -// Rechargement (SIGHUP, ou `POST /adm/api/v1/reload` : `par_api`, sans la ligne « Reloading
 -// configuration », comme l'actuel) : faux si caster.yaml est refusé (l'ancienne configuration
 -// reste).
@@ -1522,14 +1524,19 @@ index 47e4b5e..58577d3 100644
 +[[nodiscard]] size_t rtcm_l2py_retirer(const unsigned char *trame, size_t n, unsigned char *sortie, bool *sans_l2c);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..211a44c 100644
+index c7b1ce8..0c941b1 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
-@@ -258,0 +259,32 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -258,0 +259,41 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +[[nodiscard]] static const struct str_entree *profil(const struct connexion *c)
 +{
 +	return c->montage_virtuel == nullptr ? nullptr :
 +	       sourcetable_chercher(&c->service->fichiers.sourcetable, c->montage_virtuel);
++}
++
++[[nodiscard]] static bool hors_rayon(const struct str_entree *v, float distance)
++{
++	return v != nullptr && v->rayon_m != 0 && distance > (float)v->rayon_m;
 +}
 +
 +// Seuls les points ayant demandé une préférence parcourent les bases autorisées.
@@ -1537,7 +1544,7 @@ index c7b1ce8..211a44c 100644
 +[[nodiscard]] static bool personnaliser(const struct connexion *c, struct near_resultat *r)
 +{
 +	const struct str_entree *v = profil(c);
-+	if (v == nullptr || !v->qualifier) {
++	if (v == nullptr || (!v->qualifier && v->rayon_m == 0)) {
 +		return false;
 +	}
 +	*r = (struct near_resultat){0};
@@ -1549,27 +1556,31 @@ index c7b1ce8..211a44c 100644
 +		if (admise(c, b) == nullptr || (qualifiee && !b->qualifiee)) {
 +			continue;
 +		}
-+		if (!qualifiee && b->qualifiee) {
++		float distance = near_distance(c->near_pos, a->pos);
++		if (hors_rayon(v, distance)) {
++			continue;
++		}
++		if (v->qualifier && !qualifiee && b->qualifiee) {
 +			qualifiee = true;
 +			*r = (struct near_resultat){0};
 +		}
-+		near_retenir(r, a, near_distance(c->near_pos, a->pos));
++		near_retenir(r, a, distance);
 +	}
 +	return true;
 +}
 +
-@@ -264,0 +297,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
+@@ -264,0 +306,3 @@ static void chercher_liste(struct service *s, size_t rang, char *const *montages
 +	if (personnaliser(c, r)) {
 +		return true;
 +	}
-@@ -326,0 +362,6 @@ static void abonner(struct connexion *c, struct base_vivante *b)
+@@ -326,0 +371,6 @@ static void abonner(struct connexion *c, struct base_vivante *b)
 +// Base en observation dont une reprise s'est déjà figée, et qui ne sert pas ce rover.
 +[[nodiscard]] static bool douteuse(const struct connexion *c, const struct base_vivante *b)
 +{
 +	return b->sans_corrections && b->rompue && b != c->abonnement;
 +}
 +
-@@ -332,0 +374,59 @@ static void abonner(struct connexion *c, struct base_vivante *b)
+@@ -332,0 +383,63 @@ static void abonner(struct connexion *c, struct base_vivante *b)
 +// Conserver la recherche indexée habituelle. Chercher une alternative seulement
 +// si la gagnante est dégradée. Aucune exclusion : sans meilleure preuve, garder
 +// le choix normal, y compris pour un rover qui n'envoie qu'une GGA.
@@ -1597,6 +1608,7 @@ index c7b1ce8..211a44c 100644
 +	float meilleure = 0;
 +	int rang = 0;
 +	time_t heure = service_secondes();
++	const struct str_entree *v = profil(c);
 +	for (size_t i = 0; i < s->near_nb; i++) {
 +		const struct near_candidat *a = &s->near_candidats[i];
 +		const struct base_vivante *b = a->base;
@@ -1609,6 +1621,9 @@ index c7b1ce8..211a44c 100644
 +			continue;
 +		}
 +		float d = near_distance(c->near_pos, a->pos);
++		if (hors_rayon(v, d)) {
++			continue;
++		}
 +		bool loin = d > 50000;
 +		if (emet && loin && d > r->d[0]) {
 +			continue;
@@ -1629,11 +1644,11 @@ index c7b1ce8..211a44c 100644
 +	return true;
 +}
 +
-@@ -342 +442,2 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -342 +455,2 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 -		journal_ecrire(NIVEAU_INFO,
 +		char l[JOURNAL_LIGNE_MAX];
 +		(void)snprintf(l, sizeof l,
-@@ -346,0 +448,9 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -346,0 +461,9 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +		if (!s->cfg.log_private) {
 +			journal_ecrire(NIVEAU_INFO, "%s", l);
 +		} else {
@@ -1643,19 +1658,22 @@ index c7b1ce8..211a44c 100644
 +				       (double)c->near_pos.lat, (double)c->near_pos.lon, r.nb > 0 ? r.c[0]->nom : "-",
 +				       r.nb > 1 ? r.c[1]->nom : "-");
 +		}
-@@ -351,0 +462,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -351,0 +475,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	if (v == nullptr && c->vbs_essai != nullptr) {
 +		vbs_lacher(c); // configuration retirée pendant la préparation
 +	}
-@@ -365,0 +479 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -365,0 +492 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	bool meilleure = preferer_progression(c, &r);
-@@ -367,0 +482,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -367,0 +495,5 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	const struct str_entree *option = profil(c);
 +	if (e != nullptr && option != nullptr && option->qualifier && !courante->qualifiee && r.nb > 0 &&
 +	    ((const struct base_vivante *)r.c[0]->base)->qualifiee) {
 +		e = nullptr;
 +	}
-@@ -368,0 +488,7 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -368,0 +501,10 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
++	if (hors_rayon(option, d)) {
++		e = nullptr;
++	}
 +	if (e != nullptr && r.nb > 0 && (courante->sans_corrections || courante->retard)) {
 +		const struct base_vivante *autre = r.c[0]->base;
 +		if (meilleure || (autre->progression && ((!autre->sans_corrections && !autre->retard) ||
@@ -1663,11 +1681,11 @@ index c7b1ce8..211a44c 100644
 +			e = nullptr;
 +		}
 +	}
-@@ -371,0 +498,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -371,0 +514,3 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 +	// À revoir dès qu'une base change d'état (reviser), sans attendre de GGA. Gardé tant que le rover
 +	// ne change pas de base : la plus proche peut être partie, et revenir.
 +	c->near_ecarte = meilleure || (c->near_ecarte && choisie == courante);
-@@ -378,2 +507,8 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
+@@ -378,2 +523,8 @@ static void choisir(struct connexion *c, const char *raison, const char *partie,
 -		journal_ecrire(NIVEAU_INFO, "%s VBS: leaving (nearest base %.1f km, out of window)", c->prefixe,
 -			       (double)fenetre.d[0] / 1000);
 +		if (!s->cfg.log_private) {
@@ -1678,17 +1696,27 @@ index c7b1ce8..211a44c 100644
 +				       (double)fenetre.d[0] / 1000);
 +			journal_ecrire(NIVEAU_INFO, "%s VBS: leaving (nearest base out of window)", c->prefixe);
 +		}
-@@ -422,2 +557,2 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+@@ -422,2 +573,2 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
 -	// Rover servi par le VBS : chaque GGA valide lui est relayée (la première est dans le chemin).
 -	vbs_relayer_gga(c, ligne, n);
 +	// Rover servi par le VBS : ses GGA valides lui sont relayées (la première est dans le chemin).
 +	vbs_relayer_gga(c, ligne, n, p);
-@@ -485,0 +621,4 @@ void near_regler_ppp(struct service *s)
+@@ -427 +578,5 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+-	bool encore = a_base && (c->abonnement->vbs || admise(c, c->abonnement) != nullptr);
++	const struct str_entree *base = a_base && !c->abonnement->vbs ? admise(c, c->abonnement) : nullptr;
++	bool encore = a_base && (c->abonnement->vbs || base != nullptr);
++	const struct str_entree *v = profil(c);
++	bool sortie = v != nullptr && v->rayon_m != 0 && base != nullptr &&
++		      hors_rayon(v, near_distance(p, position_str(base)));
+@@ -435 +590 @@ void near_gga(struct connexion *c, const char *ligne, size_t n)
+-	if (c->near_calcule && !echeance &&
++	if (c->near_calcule && !echeance && !sortie &&
+@@ -485,0 +641,4 @@ void near_regler_ppp(struct service *s)
 +					// choisir ne verra plus la base quittée. Sans remplaçante, garder le
 +					// rover en attente pour que reviser le reprenne sans nouvelle GGA.
 +					r->near_arret = true;
 +					r->near_raison = "base_ecartee";
-@@ -510,3 +649,4 @@ void near_regler_ppp(struct service *s)
+@@ -510,3 +669,4 @@ void near_regler_ppp(struct service *s)
 -// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
 -// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
 -// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
@@ -1696,24 +1724,24 @@ index c7b1ce8..211a44c 100644
 +// ceux dont la base est figée ou en retard, pour ceux qu'une telle base a fait servir plus loin et,
 +// si `retirer`, pour ceux dont la base n'est plus admise. Rend le nombre de ces derniers. Un choix
 +// n'ôte jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
-@@ -523,2 +663,3 @@ void near_regler_ppp(struct service *s)
+@@ -523,2 +683,3 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
 -			c->near_calcul_ms = service_millisecondes();
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
 +		    (b != nullptr && !b->vbs && !a_quitter &&
 +		     (b->sans_corrections || b->retard || c->near_ecarte))) {
-@@ -526,0 +668,5 @@ void near_regler_ppp(struct service *s)
+@@ -526,0 +688,5 @@ void near_regler_ppp(struct service *s)
 +			// Même base : garder l'heure du calcul. D'autres bases peuvent rappeler cette fonction
 +			// sans cesse, et les GGA d'un rover en route seraient toutes ignorées.
 +			if (c->abonnement != b) {
 +				c->near_calcul_ms = service_millisecondes();
 +			}
-@@ -541 +687,3 @@ void near_regler(struct service *s)
+@@ -541 +707,3 @@ void near_regler(struct service *s)
 -	if (reviser(s, s->cfg.near_respect_rights) == 0 || s->cfg.near_respect_rights) {
 +	size_t restent = reviser(s, s->cfg.near_respect_rights);
 +	s->near_passage_ms = service_millisecondes();
 +	if (restent == 0 || s->cfg.near_respect_rights) {
-@@ -553,0 +702,30 @@ void near_regler(struct service *s)
+@@ -553,0 +722,30 @@ void near_regler(struct service *s)
 +
 +static void groupe_cb(evutil_socket_t fd, short quoi, void *arg)
 +{
@@ -4485,10 +4513,26 @@ index e5a626f..c454f48 100644
 +void near_retenir(struct near_resultat *r, const struct near_candidat *c, float d);
 +
 diff --git a/src/table/sourcetable.c b/src/table/sourcetable.c
-index 620350b..2303666 100644
+index 620350b..a140e32 100644
 --- a/src/table/sourcetable.c
 +++ b/src/table/sourcetable.c
-@@ -177,0 +178,10 @@ struct lecture {
+@@ -87,0 +88,15 @@ struct lecture {
++[[nodiscard]] static unsigned int limite_near(const char *p, size_t n, unsigned int max)
++{
++	unsigned int v = 0;
++	for (size_t i = 0; i < n; i++) {
++		if (p[i] < '0' || p[i] > '9') {
++			return 0;
++		}
++		v = 10 * v + (unsigned int)(p[i] - '0');
++		if (v > max) {
++			return 0;
++		}
++	}
++	return v;
++}
++
+@@ -177,0 +193,12 @@ struct lecture {
 +	// Les options de sélection ne changent jamais la ligne publiée.
 +	const char *p = e.ligne + (debut[18] - d);
 +	while (*p != '\0') {
@@ -4496,12 +4540,15 @@ index 620350b..2303666 100644
 +		size_t len = strcspn(p, " \t");
 +		if (len == sizeof "near-qualify" - 1 && memcmp(p, "near-qualify", len) == 0) {
 +			e.qualifier = e.virtuel;
++		} else if (e.virtuel && len > 8 && memcmp(p, "near-km=", 8) == 0) {
++			e.rayon_m = 1000U * limite_near(p + 8, len - 8, 20038);
 +		}
 +		p += len;
 +	}
 diff --git a/src/table/sourcetable.h b/src/table/sourcetable.h
-index 4ded5d7..f2f566f 100644
+index 4ded5d7..ba5cf64 100644
 --- a/src/table/sourcetable.h
 +++ b/src/table/sourcetable.h
-@@ -33,0 +34 @@ struct str_entree {
+@@ -33,0 +34,2 @@ struct str_entree {
++	unsigned int rayon_m; // zéro conserve le fonctionnement historique
 +	bool qualifier;         // préférence du point virtuel, absente par défaut

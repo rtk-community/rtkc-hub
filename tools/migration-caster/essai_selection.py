@@ -113,6 +113,38 @@ def qualification(travail, proc):
 cas['qualification'] = ('', parametres('near-qualify'), qualification)
 
 
+def limites(travail, proc):
+    with base(1) as a, rover(lat=45.76, lon=4.84) as loin, rover() as r, rover('BASE1') as d, rover() as fixe:
+        f = s.msm_essai(1077, False)
+        a.sendall(f)
+        recoit(loin, f, False, 'distance maximale')
+        recoit(r, f, True, 'position récente')
+        time.sleep(1)
+        r.sendall(s.gga_vbs(48.85, 2.35))
+        time.sleep(1.35)
+        a.sendall(f)
+        recoit(r, f, True, 'GGA renouvelée sans mouvement')
+        r.sendall(b'$GPGGA,incorrect*00\r\n')
+        time.sleep(1.8)
+        a.sendall(f)
+        recoit(r, f, True, 'poste fixe conservé malgré le délai et la GGA invalide')
+        r.sendall(s.gga_vbs(48.85, 2.35))
+        time.sleep(0.1)
+        a.sendall(f)
+        recoit(r, f, True, 'reprise sur GGA valide')
+        r.sendall(s.gga_vbs(45.76, 4.84))
+        time.sleep(0.1)
+        a.sendall(f)
+        recoit(r, f, False, 'sortie du rayon malgré hystérésis')
+        recoit(d, f, True, 'direct inchangé')
+        fin = s.msm_essai(1077, False, epoch=129456)
+        a.sendall(fin)
+        recoit(fixe, fin, True, 'une seule GGA pendant toute la session')
+
+
+cas['limites'] = ('', parametres('near-km=30 near-gga=2'), limites)
+
+
 def main():
     caster = os.environ.get('CASTER_TESTE', str(racine / 'build/test/caster'))
     for nom in sys.argv[2:] or cas:
