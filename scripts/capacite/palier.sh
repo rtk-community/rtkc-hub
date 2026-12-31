@@ -14,9 +14,16 @@
 # PORT_H, PORT_C, PORT_T, RESULTATS=<dossier>, GARDER=1 (ne rien détruire, pour regarder).
 # Il faut être root (groupes de contrôle, Docker). Tout reste sur 127.0.0.1.
 set -euo pipefail
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+  echo "Usage : $0 N serveur|pi4"
+  echo "Sorties : 0 tenu, 1 manqué, 2 erreur d'usage ou de lancement, 3 limité par le banc, 4 non concluant."
+  exit 0
+fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ICI="$ROOT/scripts/capacite"
-N=${1:?nombre de Stations}; MACHINE=${2:?serveur ou pi4}
+[[ $# = 2 ]] || exit 2
+N=$1; MACHINE=$2
+[[ "$N" =~ ^(0|[1-9][0-9]*)$ ]] || exit 2
 case "$MACHINE" in
   serveur) QUOTA_US=200000; MEMOIRE=$((4 * 1024 * 1024 * 1024)); DB_CPUS=2 ;;   # 2 cœurs, 4 Go
   # L'équivalent d'un cœur, 4 Go. La pile livrée donne à PostgreSQL 2 processeurs, soit la moitié
@@ -27,25 +34,42 @@ case "$MACHINE" in
 esac
 HUB=${HUB:-c}; case "$HUB" in rust|c) ;; *) echo "HUB : rust ou c" >&2; exit 2 ;; esac
 CONSTRUIRE=${CONSTRUIRE:-1}; MISE_EN_ROUTE=${MISE_EN_ROUTE:-120}; MESURE=${MESURE:-300}
+[[ "$MESURE" =~ ^[1-9][0-9]*$ && "$MISE_EN_ROUTE" =~ ^(0|[1-9][0-9]*)$ ]] || exit 2
 PORT_H=${PORT_H:-18080}; PORT_C=${PORT_C:-12101}; PORT_T=${PORT_T:-18443}
-for o in docker git python3 curl openssl; do command -v "$o" >/dev/null || { echo "outil manquant : $o" >&2; exit 2; }; done
-[ -d /sys/fs/cgroup/cpu ] && [ -d /sys/fs/cgroup/memory ] || { echo "groupes de contrôle v1 attendus (/sys/fs/cgroup/cpu, …/memory)" >&2; exit 2; }
+for o in docker git python3 curl openssl timeout; do command -v "$o" >/dev/null || { echo "outil manquant : $o" >&2; exit 2; }; done
+MESURE_COMMENCEE=0
+trap 'exit 2' EXIT
 W="$(mktemp -d /var/tmp/capacite.XXXXXX)"; chmod 700 "$W"
-R="${RESULTATS:-$W/resultats}"; mkdir -p "$R"
+R="${RESULTATS:-$(mktemp -d /var/tmp/capacite-resultats.XXXXXX)}"; mkdir -p "$R"
+if [[ -e "$R/ressources.jsonl" || -e "$R/bilan.json" ]]; then echo "Dossier de relevés déjà utilisé" >&2; exit 2; fi
+echo "Relevés : $R"
 P="cap$$"; M="$W/hub"; SEC="$W/secrets"; mkdir -p "$SEC"; chmod 700 "$SEC"
 IMG=rtkc-hub/hub:local; G="cap$$"
 USAGERS=$(( N / 100 > 5 ? N / 100 : 5 ))
 TRANCHES=$(( N >= 5000 ? 4 : (N >= 1000 ? 2 : 1) ))
 PIDS=()
+GROUPE_CREE=0
+PARENT="/$G"
+AFFINITE=()
+if grep -qi microsoft /proc/sys/kernel/osrelease; then
+  AFFINITE=(--cpuset-cpus=0-3)
+fi
+groupe() { python3 "$ICI/groupe.py" "$1" "$G" "$QUOTA_US" "$MEMOIRE"; }
+incomplet() {
+  echo "Groupe de contrôle indisponible : démarrage impossible" >&2
+  exit 2
+}
 
 demonter() {
   local rc=$?; trap - EXIT
+  if (( ! MESURE_COMMENCEE && rc != 0 )); then rc=2; fi
   local p; for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
   if [ -n "${GARDER:-}" ]; then echo "GARDER=1 : rien n'est détruit (projet $P, dossier $W)"; exit "$rc"; fi
   docker ps -aq --filter "name=^$P-" | xargs -r docker rm -f -v >/dev/null 2>&1 || true
   [ -f "$M/docker-compose.yml" ] && (cd "$M" && docker compose down -v --remove-orphans >/dev/null 2>&1) || true
   docker volume ls -q --filter "name=^$P-" | xargs -r docker volume rm >/dev/null 2>&1 || true
-  rmdir "/sys/fs/cgroup/cpu/$G" "/sys/fs/cgroup/memory/$G" 2>/dev/null || true
+  if [ "$GROUPE_CREE" = 1 ]; then groupe retirer || echo "Groupe du banc non retiré" >&2; fi
+  if [[ "$G" == *.slice ]]; then echo "Vérifier la libération de la tranche systemd $G après arrêt des services." >&2; fi
   rm -rf "$W"
   exit "$rc"
 }
@@ -54,20 +78,12 @@ trap demonter EXIT
 titre() { echo; echo "== $*"; }
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 dc() { (cd "$M" && docker compose "$@"); }
-sql() { dc exec -T db psql -U hub -d hub -v ON_ERROR_STOP=1 -q -tA "$@"; }
+sql() { (cd "$M" && timeout -k 1s 4s docker compose exec -T -e PGOPTIONS="-c statement_timeout=2500" db psql -U hub -d hub -v ON_ERROR_STOP=1 -q -tA "$@"); }
 envset() { if grep -qE "^$1=" "$M/.env"; then sed -i "s|^$1=.*|$1=$2|" "$M/.env"; else printf '%s=%s\n' "$1" "$2" >> "$M/.env"; fi; }
 id_de() { dc ps -q "$1"; }
-# Temps processeur (ns) et mémoire d'un conteneur, lus dans son groupe de contrôle.
-cpu_ns() { cat "/sys/fs/cgroup/cpuacct/$2/$1/cpuacct.usage" 2>/dev/null || echo 0; }
-# Temps processeur (centièmes de seconde) de chaque processus du générateur : un par ligne.
-ticks() { local p; for p in "${PIDS[@]}"; do awk '{ print $14 + $15 }' "/proc/$p/stat" 2>/dev/null || echo 0; done; }
-# Machine d'essai entière : « occupé total » en centièmes de seconde (ligne cpu de /proc/stat).
-machine_occupee() { awk '/^cpu / { print $2 + $3 + $4 + $7 + $8, $2 + $3 + $4 + $5 + $6 + $7 + $8 }' /proc/stat; }
-rss() { awk '$1 == "rss" { print $2 }' "/sys/fs/cgroup/memory/$2/$1/memory.stat" 2>/dev/null || echo 0; }
-mem() { cat "/sys/fs/cgroup/memory/$2/$1/memory.$3" 2>/dev/null || echo 0; }
-
 titre "Montage : pile du dépôt, machine simulée « $MACHINE » (processeur : $((QUOTA_US / 1000)) % d'un cœur, mémoire : $((MEMOIRE >> 20)) Mo)"
-mkdir -p "$M"; git -C "$ROOT" archive HEAD | tar -x -C "$M"
+REVISION=$(git -C "$ROOT" rev-parse HEAD)
+mkdir -p "$M"; git -C "$ROOT" archive "$REVISION" | tar -x -C "$M"
 cp "$M/.env.example" "$M/.env"; chmod 600 "$M/.env"
 # Aucun caster extérieur (même geste que scripts/ci-installation.sh) ; arrêt si le nom subsiste.
 python3 - "$M/deploy/caster/caster.yaml" <<'PY'
@@ -92,14 +108,17 @@ envset HUB_TLS_PORT "$PORT_T"; envset HUB_TLS_PUBLISH_LAN 127.0.0.1
 envset HUB_DB_CPUS "$DB_CPUS"
 envset FRONTAL_SUBNET_PREFIX "${PREFIXE_FRONTAL:-172.31.249}"; envset COMPOSE_PROJECT_NAME "$P"
 # La machine simulée : un groupe de contrôle commun aux quatre services du hub.
-mkdir "/sys/fs/cgroup/cpu/$G" "/sys/fs/cgroup/memory/$G"
-echo 100000 > "/sys/fs/cgroup/cpu/$G/cpu.cfs_period_us"; echo "$QUOTA_US" > "/sys/fs/cgroup/cpu/$G/cpu.cfs_quota_us"
-echo "$MEMOIRE" > "/sys/fs/cgroup/memory/$G/memory.limit_in_bytes"
+case "$(docker info --format '{{.CgroupDriver}}')" in
+  systemd) G="$G.slice"; PARENT="$G"; groupe libre || incomplet ;;
+  cgroupfs) groupe libre || incomplet; GROUPE_CREE=1; groupe avant || incomplet ;;
+  *) incomplet ;;
+esac
 LIMITE=$(ulimit -Hn); [ "$LIMITE" = unlimited ] && LIMITE=65536; [ "$LIMITE" -gt 65536 ] && LIMITE=65536
 {
   echo "services:"
   for s in db caster backoffice qc; do
-    echo "  $s:"; echo "    cgroup_parent: /$G"
+    echo "  $s:"; echo "    cgroup_parent: $PARENT"
+    if [ "${#AFFINITE[@]}" -gt 0 ]; then echo '    cpuset: "0-3"'; fi
     [ "$s" != caster ] || echo "    ulimits: { nofile: { soft: $LIMITE, hard: $LIMITE } }"
     if [ "$HUB" = rust ] && { [ "$s" = backoffice ] || [ "$s" = qc ]; }; then echo "    image: rtkc-hub/hub-rust:local"; fi
   done
@@ -116,13 +135,17 @@ if [ "$CONSTRUIRE" = 1 ]; then
   fi
 fi
 dc up -d --no-build db caster backoffice qc > "$R/demarrage.log" 2>&1 || { tail -n 20 "$R/demarrage.log" >&2; exit 2; }
+if [[ "$G" == *.slice ]]; then groupe apres || incomplet; fi
+T_DEPART=$(date +%s)
 for _ in $(seq 1 240); do curl -fsS "http://127.0.0.1:$PORT_H/health" 2>/dev/null | grep -q '"db":true' && break; sleep 0.5; done
 curl -fsS "http://127.0.0.1:$PORT_H/api/v1/auth/login" -H 'content-type: application/json' \
-  -d "{\"username\":\"admin\",\"password\":\"$(cat "$SEC/admin")\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])' > "$SEC/admin.jeton"
+  -d "{\"username\":\"admin\",\"password\":\"$(cat "$SEC/admin")\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])' > "$SEC/admin.jeton" || exit 2
 chmod 600 "$SEC/admin.jeton"; cp "$M/data/tls/ca.pem" "$SEC/ca.pem"
 
+export CAPACITE_FIN="$W/fin"
+if [ "$N" -gt 0 ]; then
 titre "Création de $N bases par l'API (contrôle qualité activé, jeton de Station)"
-python3 "$ICI/charge.py" bases --hub "http://127.0.0.1:$PORT_H" --jeton-admin "$SEC/admin.jeton" --n "$N" --sortie "$SEC/bases.json" | tee "$R/creation.json"
+python3 "$ICI/charge.py" bases --hub "http://127.0.0.1:$PORT_H" --jeton-admin "$SEC/admin.jeton" --n "$N" --sortie "$SEC/bases.json" | tee "$R/creation.json" || exit 2
 
 titre "Lancement : $N Stations (flux et API), $N rovers, $USAGERS utilisateurs du back-office"
 mkdir -p "$W/sim"; chmod 755 "$W" "$W/sim"
@@ -139,7 +162,7 @@ open(d + "/flotte.toml", "w").write("\n".join(t))
 PY
 chown -R 10001 "$W/sim"
 # Les N flux : un processus gnss-sim par Station, tous dans un conteneur hors de la machine simulée.
-docker run -d --network host --name "$P-sources" -e TOKIO_WORKER_THREADS=1 -v "$W/sim:/sim" --entrypoint sh "$IMG" -c \
+docker run -d "${AFFINITE[@]}" --network host --name "$P-sources" -e TOKIO_WORKER_THREADS=1 -v "$W/sim:/sim" --entrypoint sh "$IMG" -c \
   "while read -r mp pw lat lon; do gnss-sim source 127.0.0.1 $PORT_C \"\$mp\" \"\$pw\" \"\$lat\" \"\$lon\" 100 >/dev/null 2>&1 & done < /sim/sources.txt; wait" >/dev/null
 for _ in $(seq 1 120); do
   branchees=$(curl -fsS "http://127.0.0.1:$PORT_C/" 2>/dev/null | grep -c '^STR;C' || true)
@@ -147,7 +170,7 @@ for _ in $(seq 1 120); do
 done
 echo "  flux annoncés par le caster : $branchees sur $N"
 T_DEPART=$(date +%s)
-docker run -d --network host --name "$P-rovers" -v "$W/sim:/sim" --entrypoint gnss-sim "$IMG" flotte /sim/flotte.toml >/dev/null
+docker run -d "${AFFINITE[@]}" --network host --name "$P-rovers" -v "$W/sim:/sim" --entrypoint gnss-sim "$IMG" flotte /sim/flotte.toml --detail /sim/detail.jsonl >/dev/null
 for i in $(seq 0 $((TRANCHES - 1))); do
   python3 "$ICI/charge.py" stations --station "127.0.0.1:$PORT_T" --ca "$SEC/ca.pem" --bases "$SEC/bases.json" --tranche "$i/$TRANCHES" \
     --mise-en-route "$MISE_EN_ROUTE" --mesure "$MESURE" --sortie "$R/stations-$i.json" 2> "$R/stations-$i.err" & PIDS+=("$!")
@@ -155,46 +178,83 @@ done
 python3 "$ICI/charge.py" usagers --hub "http://127.0.0.1:$PORT_H" --jeton-admin "$SEC/admin.jeton" --bases "$SEC/bases.json" --n "$USAGERS" \
   --mise-en-route "$MISE_EN_ROUTE" --mesure "$MESURE" --sortie "$R/usagers.json" 2> "$R/usagers.err" & PIDS+=("$!")
 
+else
+  USAGERS=0
+  echo "Hub vide, sans simulateurs"
+fi
+
 titre "Mise en route ($MISE_EN_ROUTE s)"
 sleep "$MISE_EN_ROUTE"
 titre "Mesure ($MESURE s)"
-declare -A CPU0 ID
-for s in db caster backoffice qc; do ID[$s]=$(id_de "$s"); CPU0[$s]=$(cpu_ns "${ID[$s]}" "$G"); echo 0 > "/sys/fs/cgroup/memory/$G/${ID[$s]}/memory.max_usage_in_bytes" 2>/dev/null || true; done
-ID[sources]=$(docker inspect -f '{{.Id}}' "$P-sources"); ID[rovers]=$(docker inspect -f '{{.Id}}' "$P-rovers")
-CPU0[sources]=$(cpu_ns "${ID[sources]}" docker); CPU0[rovers]=$(cpu_ns "${ID[rovers]}" docker)
-ticks > "$R/generateur-0.txt"; machine_occupee > "$R/machine-0.txt"
-ETR0=$(awk '/nr_throttled/ { print $2 }' "/sys/fs/cgroup/cpu/$G/cpu.stat")
-T0=$(date +%s); TAILLE0=$(sql -c "SELECT pg_database_size('hub')")
-sql -c "SELECT relname || ' ' || pg_total_relation_size(oid) FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace" > "$R/tables-0.txt"
+IDS=()
+for s in db caster backoffice qc; do IDS+=("$s=$(id_de "$s" || true)"); done
+if [ "$N" -gt 0 ]; then
+  IDS+=("sources=$P-sources" "rovers=$P-rovers")
+fi
+: > "$R/ressources.jsonl"
+relever() {
+  python3 "$ICI/ressources.py" "$G" "${IDS[@]}" "${PIDS[@]}" >> "$R/ressources.jsonl" ||
+    echo '{"services":{},"indisponibles":["échantillon"]}' >> "$R/ressources.jsonl"
+}
+taille_tables() {
+  sql -c "SELECT relname || ' ' || pg_total_relation_size(oid) FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace" > "$1" ||
+    : > "$1"
+}
+TAILLE0=$(sql -c "SELECT pg_database_size('hub')" || echo indisponible)
+taille_tables "$R/tables-0.txt"
+T0=$(date +%s)
+MESURE_COMMENCEE=1
 CONN_MAX=0
-while [ $(( $(date +%s) - T0 )) -lt "$MESURE" ]; do
-  c=$(sql -c "SELECT count(*) FROM pg_stat_activity WHERE datname = 'hub'" 2>/dev/null || echo 0)
-  [ "$c" -gt "$CONN_MAX" ] && CONN_MAX=$c
-  sleep 5
+# Les échéances sont monotones, les bornes SQL sont en temps civil.
+debut=$(python3 -c 'import time; print(time.monotonic())')
+suivant=0
+while :; do
+  if (( suivant >= MESURE )); then T1=$(date +%s); fi
+  relever
+  if c=$(sql -c "SELECT count(*) FROM pg_stat_activity WHERE datname = 'hub'") && [[ "$c" =~ ^[0-9]+$ ]]; then
+    if [[ "$CONN_MAX" != indisponible && "$c" -gt "$CONN_MAX" ]]; then CONN_MAX=$c; fi
+  else
+    CONN_MAX=indisponible
+  fi
+  if (( suivant >= MESURE )); then break; fi
+  suivant=$((suivant + 5))
+  if (( suivant > MESURE )); then suivant=$MESURE; fi
+  python3 -c 'import sys,time; time.sleep(max(0, float(sys.argv[1]) + int(sys.argv[2]) - time.monotonic()))' "$debut" "$suivant"
 done
-T1=$(date +%s); TAILLE1=$(sql -c "SELECT pg_database_size('hub')")
-sql -c "SELECT relname || ' ' || pg_total_relation_size(oid) FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace" > "$R/tables-1.txt"
-ticks > "$R/generateur-1.txt"; machine_occupee > "$R/machine-1.txt"
+touch "$CAPACITE_FIN"
+printf '%s %s\n' "$T0" "$T1" > "$R/bornes-sql.txt"
+TAILLE1=$(sql -c "SELECT pg_database_size('hub')" || echo indisponible)
+taille_tables "$R/tables-1.txt"
+QC=$(sql -c "SELECT count(*) FROM stream_qc WHERE at >= to_timestamp($T0) AND at < to_timestamp($T1) AND frames > 0" || echo indisponible)
+sql -F ' ' -c "SELECT split_part(key, ':', 1) || ':' || split_part(key, ':', 2), level, count(*) FROM alerts WHERE opened_at >= to_timestamp($T_DEPART) GROUP BY 1, 2 ORDER BY 3 DESC" > "$R/alertes.txt" || echo indisponible > "$R/alertes.txt"
+VIVANTES=0
+if [ "$N" -gt 0 ]; then
+  if liste=$(timeout -k 1s 4s docker top "$P-sources" -eo pid,comm); then
+    VIVANTES=$(awk '$1 ~ /^[0-9]+$/ && $2 == "gnss-sim" {n++} END {print n+0}' <<< "$liste")
+  else
+    VIVANTES=indisponible
+  fi
+fi
+FLUX=$(curl -fsS "http://127.0.0.1:$PORT_C/" | awk '/^STR;C/ {n++} END {print n+0}' || echo indisponible)
 {
   for s in db caster backoffice qc; do
-    echo "$s $(( ($(cpu_ns "${ID[$s]}" "$G") - CPU0[$s]) / (T1 - T0) / 10000000 )) $(( $(mem "${ID[$s]}" "$G" max_usage_in_bytes) >> 20 )) $(( $(rss "${ID[$s]}" "$G") >> 20 )) $(docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.State.Status}}' "${ID[$s]}")"
+    n=$(dc logs --since "${MESURE}s" "$s" 2>&1 | awk 'tolower($0) ~ /error|erreur|panic|fatal/ {n++} END {print n+0}' || echo indisponible)
+    echo "$s $n"
   done
-  for s in sources rovers; do echo "$s $(( ($(cpu_ns "${ID[$s]}" docker) - CPU0[$s]) / (T1 - T0) / 10000000 )) $(( $(mem "${ID[$s]}" docker max_usage_in_bytes) >> 20 )) $(( $(rss "${ID[$s]}" docker) >> 20 )) - - $(docker inspect -f '{{.State.Status}}' "${ID[$s]}")"; done
-} > "$R/services.txt"   # service, % d'un cœur (moyenne), mémoire max cache compris (Mo), mémoire propre à la fin (Mo), redémarrages, arrêt mémoire, état
-ETR1=$(awk '/nr_throttled/ { print $2 }' "/sys/fs/cgroup/cpu/$G/cpu.stat")
-QC=$(sql -c "SELECT count(*) FROM stream_qc WHERE at >= to_timestamp($T0) AND at < to_timestamp($T1) AND frames > 0")
-sql -F ' ' -c "SELECT split_part(key, ':', 1) || ':' || split_part(key, ':', 2), level, count(*) FROM alerts WHERE opened_at >= to_timestamp($T_DEPART) GROUP BY 1, 2 ORDER BY 3 DESC" > "$R/alertes.txt"
-VIVANTES=$(docker exec "$P-sources" sh -c 'ls /proc | grep -c "^[0-9]"' 2>/dev/null || echo 0)
-FLUX=$(curl -fsS "http://127.0.0.1:$PORT_C/" 2>/dev/null | grep -c '^STR;C' || true)
-for s in db caster backoffice qc; do echo "$s $(dc logs --since "${MESURE}s" "$s" 2>&1 | grep -ciE 'error|erreur|panic|fatal' || true)"; done > "$R/journaux.txt"
-
+} > "$R/journaux.txt"
+if [ "$N" -gt 0 ]; then
 titre "Fin : attente des simulateurs"
-for p in "${PIDS[@]}"; do wait "$p" 2>/dev/null || true; done; PIDS=()
+for p in "${PIDS[@]}"; do
+  wait "$p" 2>/dev/null || echo "générateur" >> "$R/defauts-banc.txt"
+done
+PIDS=()
 for _ in $(seq 1 90); do [ "$(docker inspect -f '{{.State.Status}}' "$P-rovers")" = exited ] && break; sleep 2; done
-docker logs "$P-rovers" > "$R/rovers.log" 2>&1 || true
-cp "$W/sim/rapport-flotte.json" "$W/sim/rapport-flotte.md" "$R/" 2>/dev/null || echo "  note : pas de rapport de la flotte de rovers"
-python3 "$ICI/charge.py" resume "$R"/stations-*.json "$R/usagers.json" > "$R/temps.json"
+# Le détail et les groupes de la flotte ne sortent pas du dossier temporaire.
+python3 -c 'import json,sys; print(json.dumps({"global":json.load(sys.stdin)["global"]}))' \
+  > "$R/rapport-flotte.json" < "$W/sim/rapport-flotte.json" || : > "$R/rapport-flotte.json"
+python3 "$ICI/charge.py" resume "$R"/stations-*.json "$R/usagers.json" > "$R/temps.json" || : > "$R/temps.json"
+fi
 
-python3 "$ICI/bilan.py" --n "$N" --machine "$MACHINE" --mesure $((T1 - T0)) --dossier "$R" --qc "$QC" --connexions "$CONN_MAX" \
-  --taille0 "$TAILLE0" --taille1 "$TAILLE1" --etranglements $((ETR1 - ETR0)) --flux "$FLUX" --processus-sources "$VIVANTES" \
+python3 "$ICI/bilan.py" --revision "$REVISION" --n "$N" --machine "$MACHINE" --mesure "$MESURE" --dossier "$R" --qc "$QC" --connexions "$CONN_MAX" \
+  --taille0 "$TAILLE0" --taille1 "$TAILLE1" --detail "$W/sim/detail.jsonl" --flux "$FLUX" --processus-sources "$VIVANTES" \
   --usagers "$USAGERS"
