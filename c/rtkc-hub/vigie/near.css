@@ -40,3 +40,5 @@
 .near-zone{width:100%;min-width:0}.near-zone .tbl{max-width:100%;overflow:auto}
 .near-ui button:focus-visible{outline-offset:-3px}
 }
+#bases-near .act{justify-content:flex-start}
+#bases-near select{min-height:44px;max-width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--p2);color:var(--ink);font:inherit}

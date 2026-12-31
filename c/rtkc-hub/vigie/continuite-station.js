@@ -139,7 +139,7 @@
       champ.maxLength = 700;
       champ.spellcheck = false;
       champ.autocomplete = "off";
-      champ.style.cssText = "width:100%;display:block;box-sizing:border-box;min-height:5em";
+      champ.style.cssText = "width:100%;display:block;box-sizing:border-box;min-height:5em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--p2);color:var(--ink);font:inherit";
       var label = ajouter(pli, "label");
       ajouter(label, "input").type = "checkbox";
       ajouter(label, "span", l(" Je confirme que cette sortie alimente ce caster.", " I confirm this output feeds this caster."));
