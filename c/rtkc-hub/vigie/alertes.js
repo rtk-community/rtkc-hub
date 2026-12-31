@@ -166,10 +166,16 @@
     // « Prévenu par », puis l'acquittement et la résolution quand il y en a ; sans
     // historique des envois lisible, le suivi seul, comme avant.
     var etapes = [];
+    var debut = a.opened_at && VA.date(a.opened_at), fin = a.resolved_at && VA.date(a.resolved_at);
+    if (debut) { etapes.push((lg === "fr" ? "Ouverte · " : "Opened · ") + VA.jourHeure(a.opened_at, lg)); }
+    if (debut && fin && fin >= debut) {
+      var minutes = Math.floor((fin - debut) / 60000);
+      etapes.push(minutes ? minutes + " min" : "&lt; 1 min");
+    }
     if (a.resolved_at) { etapes.push(t.resolue(VA.jourHeure(a.resolved_at, lg))); }
     if (a.acked_at) { etapes.push(t.acquitteePar(esc(a.acked_by || "?"), VA.jourHeure(a.acked_at, lg))); }
     var pv = prevenus(a, d, t);
-    if (pv === null) { if (!etapes.length) { etapes.push(t.pasAcquittee); } }
+    if (pv === null) { if (!a.resolved_at && !a.acked_at) { etapes.push(t.pasAcquittee); } }
     else {
       if (!a.resolved_at && !a.acked_at && !op) { etapes.unshift(t.pasAcquittee); }
       etapes.unshift(t.prevenu(pv));
@@ -210,12 +216,43 @@
     });
   }
 
+  // L'identité doit rester stricte. Deux pannes sur un même montage ne sont
+  // pas forcément liées. La liste chargée est bornée à 500 alertes résolues.
+  function episodes(montrees, d, lg, t, op) {
+    var historique = st.vue === "resolues", groupes = new Map(), vus = new Set();
+    function cle(a) { return a.key ? JSON.stringify([a.source, a.mountpoint, a.key]) : null; }
+    (historique ? montrees : listes(d).resolues || []).forEach(function (a) {
+      var k = cle(a);
+      if (!k) { return; }
+      if (!groupes.has(k)) { groupes.set(k, []); }
+      groupes.get(k).push(a);
+    });
+    groupes.forEach(function (g) { g.sort(function (a, b) { return VA.date(b.resolved_at) - VA.date(a.resolved_at); }); });
+    return montrees.map(function (a) {
+      var k = cle(a), g = groupes.get(k) || [];
+      if (historique && g.length) {
+        if (vus.has(k)) { return ""; }
+        vus.add(k);
+        a = g[0];
+        g = g.slice(1);
+      } else {
+        var debut = a.opened_at && VA.date(a.opened_at);
+        g = g.filter(function (x) { return debut && VA.date(x.resolved_at) <= debut; });
+      }
+      var html = ligne(a, lg, t, d, op);
+      if (!g.length) { return html; }
+      var label = lg === "fr" ? "Résolutions précédentes affichées sur 7 jours" : "Previous resolutions shown over 7 days";
+      return html + '<details style="margin:0 12px 12px"><summary style="cursor:pointer;padding:8px 0">' +
+        label + " · " + g.length + "</summary>" + g.map(function (x) { return ligne(x, lg, t, d, false); }).join("") + "</details>";
+    }).join("");
+  }
+
   function resultats(liste, d, lg) {
     var t = T[lg], op = operateur(d.me), montrees = filtrer(liste);
     st.lignes = montrees;
     var joints = montrees.filter(aDesDonnees);
     return {
-      lignes: montrees.length ? montrees.map(function (a) { return ligne(a, lg, t, d, op); }).join("") : VA.etat("vide", t.videT, t.aucuneFiltre),
+      lignes: montrees.length ? episodes(montrees, d, lg, t, op) : VA.etat("vide", t.videT, t.aucuneFiltre),
       joints: joints.length ? carteDonnees(lg, t, joints) : ""
     };
   }
