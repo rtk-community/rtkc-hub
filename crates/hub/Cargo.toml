@@ -69,7 +69,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 argon2 = "0.5"
 # Sans cryptographie embarquée : HS256 par ring (src/auth.rs), sans clés PEM.
 jsonwebtoken = { version = "12", default-features = false }
-rand = "0.8"
+rand = "0.10"
 rand_distr = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "blocking"] }
 flate2 = "1"
