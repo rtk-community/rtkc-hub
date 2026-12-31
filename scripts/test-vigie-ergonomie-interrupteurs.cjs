@@ -9,7 +9,7 @@ essai(async ({ page, ouvrir, bloc, api, dir }) => {
   for (const nom of ['connexion.html', 'invitation.html']) {
     const cibles = await page.evaluate(html => {
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      return [...doc.querySelectorAll('header [data-act=menu]')].map(b => {
+      return [...doc.querySelectorAll('header [data-act=menu][aria-controls]')].map(b => {
         const panneau = doc.getElementById(b.getAttribute('aria-controls'));
         return panneau && panneau.closest('[data-lang]') === b.closest('[data-lang]');
       });
@@ -32,7 +32,7 @@ essai(async ({ page, ouvrir, bloc, api, dir }) => {
       (bleu ? 'rgb(86, 180, 233)' : 'rgb(74, 222, 128)');
     assert.equal(await couleur(piste), actif, 'palette active du menu Affichage');
     assert.notEqual(await piste.evaluate(e => getComputedStyle(e, '::after').transform), 'none');
-    const ouvrirMenu = bloc.locator('header [data-act=menu]');
+    const ouvrirMenu = bloc.locator('header [data-act=menu][aria-controls]');
     const fermerMenu = bloc.locator('[data-menu] [data-act=menu]');
     const actifAuClavier = el => el === document.activeElement;
     assert(await fermerMenu.evaluate(actifAuClavier));
