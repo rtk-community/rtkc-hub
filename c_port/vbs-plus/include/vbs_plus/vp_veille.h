@@ -105,7 +105,7 @@ typedef struct {
     double reparer_ecart_cycles; /* réparé seulement si le reste est à moins de cela d'un entier */
     double reparer_dt_max_s;     /* …et si les deux époques sont séparées de moins que cela */
     double reparer_demi_cycles;  /* un reste à moins de cela d'un demi-cycle est un saut d'un demi-cycle : le satellite est retiré des
-                                  * mesures propres de cette base tant qu'un second demi-cycle ne l'a pas ramené à l'entier (0 : jamais) */
+                                  * mesures propres de cette base jusqu'au retour à l'entier ou au début d'un nouvel arc (0 : jamais) */
     double horloge_seuil_s;      /* horloge libre (vp_horloge.h) : au-delà de cet écart d'horloge, les mesures d'une base sont
                                   * ramenées à l'instant nominal avant tout le reste, et le contrôle Doppler de cette base
                                   * retire d'abord le tremblement commun de son horloge (négatif : jamais) */
@@ -178,6 +178,7 @@ bool vp_veille_variation_zwd(const vp_veille *v, size_t base, double *variation_
 /* Déplacement en plan anticipé (est, nord) : l'estimation plus le retard attendu du filtre. */
 bool vp_veille_deplacement_anticipe(const vp_veille *v, size_t base, double plan[2]);
 bool vp_veille_quarantaine(const vp_veille *v, size_t base, gc_sat sat, uint8_t bande);
+/* Quarantaines actives, y compris les signaux retirés pour un demi-cycle. */
 size_t vp_veille_n_quarantaines(const vp_veille *v);
 /* Vrai si une quarantaine est entrée à cette époque pour cette base ; *el_rad (facultatif) :
  * l'élévation du plus haut satellite concerné. Le signal était faux depuis un moment : ce qui a
