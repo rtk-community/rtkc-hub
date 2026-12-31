@@ -49,6 +49,7 @@ class Leves(unittest.TestCase):
                  check_retained_minus_last_enu=[0.0, 0.0, 0.0], mesures_n={'part_4gal': 1.0})
         v['warnings'] = [PEU if a.startswith('session de ') else a for a in v['warnings']]
         v.update(champs)
+        v.setdefault('warnings_text', [dict(code='essai', fr=a.replace('.', ','), en='test') for a in v['warnings']])
         return v
 
     def admis(self, rust, c):
@@ -65,9 +66,11 @@ class Leves(unittest.TestCase):
                        dict(sigma_enu=[None] * 3), dict(check_ge_minus_g_enu=[0.0, 0.0, 0.0]), dict(autre=1),
                        dict(itrf2020=dict(self.r['itrf2020'], arp=[1.0, 2.0, 3.0])), dict(mesures_n={'part_4gal': 1.5}), dict(mesures_n=None),
                        dict(check_retained_enu=[0.1, 0.2]), dict(check_retained_enu=[None] * 3),
-                       dict(check_retained_minus_last_enu=[0.0, 0.0, 0.01])):
+                       dict(check_retained_minus_last_enu=[0.0, 0.0, 0.01]), dict(warnings_text=[]),
+                       dict(warnings_text=[dict(code='essai', fr='autre phrase', en='test')]),
+                       dict(warnings_text=[dict(code='essai', fr=a, en='') for a in self.du_c()['warnings']])):
             self.assertFalse(self.admis(self.rust, self.ligne(self.du_c(**champs))), champs)
-        for absent in ('step_s', 'hours', 'mesures_n', 'check_retained_enu', 'check_retained_minus_last_enu', 'etrf2000'):
+        for absent in ('step_s', 'warnings_text', 'hours', 'mesures_n', 'check_retained_enu', 'check_retained_minus_last_enu', 'etrf2000'):
             v = self.du_c()
             del v[absent]
             self.assertFalse(self.admis(self.rust, self.ligne(v)), absent)
