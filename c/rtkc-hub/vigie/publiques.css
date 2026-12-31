@@ -106,7 +106,8 @@ button:hover{filter:brightness(1.12)}
 .menu .tg{width:100%;padding:10px 14px 10px 12px;min-height:56px}
 .tg small{display:block;font-size:12px;color:var(--mut);font-weight:400;margin-top:2px}
 .rx{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,82%);gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
-.rxc:hover{border-color:var(--mut)}.dispb .lg{display:none}
+.rxc:hover{border-color:var(--mut)}
+@container (width < 900px){.dispb .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 @container (min-width:900px){.menu{left:auto;right:36px;width:360px;top:72px}.rx{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:0;overflow:visible}.dispb .lg{display:inline}}
 
 .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:14px 24px;flex-wrap:wrap}

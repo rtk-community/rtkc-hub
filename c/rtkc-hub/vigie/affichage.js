@@ -62,12 +62,36 @@
     dark: function () { s.light = false; save(); }, light: function () { s.light = true; save(); },
     cb: function () { s.cb = !s.cb; save(); }, still: function () { s.still = !s.still; save(); }
   };
+  function focusAffichage(selecteur) {
+    var cible = document.querySelector("[data-lang]:not([hidden]) " + selecteur);
+    if (cible) { cible.focus(); }
+  }
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-act]");
-    if (b) { ev.preventDefault(); acts[b.getAttribute("data-act")](); apply(); return; }
+    if (b) {
+      ev.preventDefault();
+      var action = b.getAttribute("data-act");
+      acts[action]();
+      apply();
+      if (action === "menu") {
+        focusAffichage(open ? "[data-menu] [data-act=menu]" : "header [data-act=menu]");
+      } else if (open && (action === "fr" || action === "en")) {
+        // La coquille reconstruit le bloc de langue dans son MutationObserver.
+        queueMicrotask(function () {
+          if (open) { focusAffichage("[data-menu] [data-act=" + action + "]"); }
+        });
+      }
+      return;
+    }
     if (open && !ev.target.closest("[data-menu]")) { open = false; apply(); }
   });
-  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && open) { open = false; apply(); } });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape" || !open) { return; }
+    var dedans = document.activeElement && document.activeElement.closest("[data-menu]");
+    open = false;
+    apply();
+    if (dedans) { focusAffichage("header [data-act=menu]"); }
+  });
   document.addEventListener("scroll", function (ev) { if (ev.target.matches && ev.target.matches(SCROLLERS)) { edges(ev.target); } }, true);
   window.addEventListener("resize", scrollers);
   window.addEventListener("load", scrollers);
