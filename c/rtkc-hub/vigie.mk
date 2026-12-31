@@ -374,6 +374,12 @@ vigie-syntaxe-check:
 	@set -e; for page in vigie/*.js ../../scripts/*.cjs tests/*.cjs; do node --check "$$page"; done
 check: vigie-syntaxe-check
 
+# Répartition par type RTCM dans les relevés récents du réseau.
+.PHONY: vigie-part-rtcm-check
+vigie-part-rtcm-check:
+	node ../../scripts/test-vigie-part-rtcm.cjs
+check: vigie-part-rtcm-check
+
 # Trajet des corrections, de la Station au lecteur du Hub.
 .PHONY: vigie-continuite-check essai-vigie-continuite
 check: vigie-continuite-check essai-vigie-continuite
