@@ -356,6 +356,32 @@ class TestOutils(unittest.TestCase):
         self.assertGreaterEqual(mr.backoff_delay(0), 2.0)
         self.assertLessEqual(mr.backoff_delay(20, rng=lambda: 1.0), 300.0)
 
+    def test_type_rtcm_exige_une_charge_et_une_trame_complete(self):
+        for charge in (b"", b"\x43"):
+            entete = b"\xd3\x00" + bytes([len(charge)])
+            corps = entete + charge
+            courte = corps + mr.crc24q(corps).to_bytes(3, "big")
+            with self.subTest(charge=len(charge)):
+                self.assertIsNone(mr.msg_type(courte))
+        minimale = trame(1077, b"")
+        self.assertEqual(mr.msg_type(minimale), 1077)
+        self.assertIsNone(mr.msg_type(minimale[:-1]))
+        longue = trame(1127, bytes(1021))
+        self.assertEqual(mr.msg_type(longue), 1127)
+        self.assertIsNone(mr.msg_type(longue[:-1]))
+
+    def test_tramage_fractionne_et_reprise_apres_crc_invalide(self):
+        courte = b"\xd3\x00\x00"
+        courte += mr.crc24q(courte).to_bytes(3, "big")
+        fausse = bytearray(trame(1087))
+        fausse[3] ^= 1
+        valide = trame(1077, bytes(1021))
+        tramage = mr._Tramage()
+        self.assertEqual(list(tramage.push(b"bruit" + courte[:1])), [])
+        self.assertEqual(list(tramage.push(courte[1:] + fausse + valide[:720])), [courte])
+        self.assertEqual(list(tramage.push(valide[720:])), [valide])
+        self.assertEqual(tramage.rejetees, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

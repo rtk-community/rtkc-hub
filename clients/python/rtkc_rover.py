@@ -432,21 +432,34 @@ def gga_sentence(lat, lon, h, fix=1, sats=12):
     return "$%s*%02X" % (corps, cs)
 
 
+def _crc24q_octet(octet):
+    """Effet des huit décalages sur l’octet de poids fort du CRC-24Q."""
+    crc = octet << 16
+    for _ in range(8):
+        crc <<= 1
+        if crc & 0x1000000:
+            crc ^= 0x1864CFB
+    return crc
+
+
+_CRC24Q_TABLE = tuple(_crc24q_octet(i) for i in range(256))
+
+
 def crc24q(data):
     """CRC-24Q (polynôme 0x1864CFB, initial 0) de RTCM 3 / Qualcomm, sur ``data`` (bytes)."""
     crc = 0
+    table = _CRC24Q_TABLE
     for b in data:
-        crc ^= b << 16
-        for _ in range(8):
-            crc <<= 1
-            if crc & 0x1000000:
-                crc ^= 0x1864CFB
-    return crc & 0xFFFFFF
+        crc = ((crc << 8) & 0xFFFFFF) ^ table[(crc >> 16) ^ b]
+    return crc
 
 
 def msg_type(frame):
-    """Numéro de message RTCM 3 (12 bits) d'une trame entière, ou None si la trame est trop courte."""
-    if len(frame) < 6 or frame[0] != 0xD3:
+    """Numéro de message RTCM 3 (12 bits) d’une trame entière, ou None sans type lisible."""
+    if len(frame) < 8 or frame[0] != 0xD3:
+        return None
+    n = ((frame[1] & 0x03) << 8) | frame[2]
+    if n < 2 or len(frame) < 3 + n + 3:
         return None
     return (frame[3] << 4) | (frame[4] >> 4)
 
