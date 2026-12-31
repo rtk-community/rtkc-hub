@@ -528,14 +528,14 @@ static int64_t period_ms(const char *s, size_t n)
 	return ms ? (int64_t)ms : -1;
 }
 
-/* Comparer uniquement une liste explicite. Le classement SSR, lui, peut exploiter
- * une liste partielle. Ici un élément illisible empêche de conclure à un écart. */
 /* Le combiné IGS SSR du Hub est porté par le type RTCM 4076. */
 static bool format_igs_ssr(const mh_strline *str)
 {
 	return str->fl[3] == sizeof "IGS SSR" - 1 && starts(str->f[3], str->fl[3], "IGS SSR");
 }
 
+/* Comparer uniquement une liste explicite. Le classement SSR, lui, peut exploiter
+ * une liste partielle. Ici un élément illisible empêche de conclure à un écart. */
 static json_t *announcements(const mh_strline *str)
 {
 	const char *d = str->f[4];

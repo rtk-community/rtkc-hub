@@ -2,6 +2,10 @@
 
 ## À venir
 
+- Flux SSR combiné. La table des sources annonce la période réglée quand la norme sait la représenter, au lieu de 5 s dans tous les cas. Un changement de période ouvre une nouvelle transmission. La sonde reconnaît le type 4076 annoncé au format IGS SSR.
+- Contrôle RINEX. Une observation RINEX 4 dont la deuxième ligne n’est pas « PGM / RUN BY / DATE » est signalée non conforme.
+- Vigie, NEAR. Un classement indicatif donne les autres bases autour d’une base de référence et le motif de celles qui sont écartées.
+- Vigie, fiche d’une base. Un relevé copié depuis la Station peut être placé à côté des mesures du témoin du hub, sans être envoyé.
 - Programmes d’autres projets à jour : Open-Meteo 1.10.1, MapLibre 6.23.1, certbot 5.12.1, images Debian et Rust. `THIRD_PARTY.md` et les fiches de `tiers/` suivent.
 - Pare-feu de la Station. Quand l’adresse IPv6 du client est hors du réseau autorisé, SSH et la page d’administration peuvent réessayer en IPv4 sans attendre la fin du délai de connexion.
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.

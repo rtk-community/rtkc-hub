@@ -41,6 +41,7 @@ static int effectif;
 static char *valeur;
 static unsigned lectures;
 static bool publier_orbites;
+static const char *periode_ssr;
 /* Fiche de chaque base fabriquée, et motif du seul blocage quand il y en a un. */
 static char *fiche[] = {"Base", "FRA", "D", "0", "0", ""};
 static const char *blocage;
@@ -79,6 +80,14 @@ PGresult *mh_db_exec_(mh_db *db, const char *sql, int n, const char *const *vals
 	assert(!n);
 	PGresult *r = PQmakeEmptyPGresult(nullptr, PGRES_TUPLES_OK);
 	assert(r);
+	if (periode_ssr && strstr(sql, "SELECT output_mountpoint,")) {
+		PGresAttDesc a = {.name = "texte", .typid = 25, .typlen = -1};
+		PGresAttDesc cols[] = {a, a, a};
+		assert(PQsetResultAttrs(r, 3, cols));
+		assert(PQsetvalue(r, 0, 0, "SSRTEST", 7) && PQsetvalue(r, 0, 1, "essai", 5));
+		assert(PQsetvalue(r, 0, 2, (char *)periode_ssr, (int)strlen(periode_ssr)));
+		return r;
+	}
 	if (publier_orbites && strstr(sql, "SELECT eph_mountpoint,")) {
 		PGresAttDesc a = {.name = "texte", .typid = 25, .typlen = -1};
 		PGresAttDesc cols[] = {a, a};
@@ -368,6 +377,33 @@ static void verifier_refus(void)
 	fichier_refuse("{\"result\": -1}", "caster.yaml", false);
 }
 
+static void verifier_rechargement_ssr(const char *sourcetable)
+{
+	static const struct {
+		const char *reglage, *details;
+		int modification;
+	} cas[] = {
+		{"5", ";IGS SSR;4076(5);", 1},
+		{"10", ";IGS SSR;4076(10);", 1},
+		{"2.5", ";IGS SSR;4076;", 1},
+		{"2.75", ";IGS SSR;4076;", 0},
+		{"5", ";IGS SSR;4076(5);", 1},
+	};
+	char err[256];
+	for (size_t i = 0; i < sizeof cas / sizeof *cas; i++) {
+		periode_ssr = cas[i].reglage;
+		unsigned compteur = recharges;
+		assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == cas[i].modification);
+		assert(recharges == compteur + (unsigned)cas[i].modification);
+		size_t n;
+		char *contenu = read_text(sourcetable, &n);
+		assert(contenu && strstr(contenu, cas[i].details));
+		free(contenu);
+	}
+	periode_ssr = nullptr;
+}
+
+
 static void verifier_publication(void)
 {
 	char rep[] = "/tmp/hub-sources-XXXXXX";
@@ -428,6 +464,7 @@ static void verifier_publication(void)
 	marque_echec = false;
 	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1 && recharges == compteur + 2);
 	verifier_refus();
+	verifier_rechargement_ssr(chemin);
 	effectif = 0;
 	assert(mh_caster_sync(nullptr, &conf, err, sizeof err) == 1);
 	corrige = read_text(chemin, &m);
@@ -817,6 +854,32 @@ static void types_annonces(void)
 	assert(json_is_null(mh_srctab_announcements(autre_format, strlen(autre_format), "POINT", 5)));
 }
 
+static void verifier_periode_ssr(void)
+{
+	static const struct {
+		const char *reglage, *details;
+	} cas[] = {
+		{"5", "4076(5)"}, {"10", "4076(10)"}, {"5", "4076(5)"},
+		{"1", "4076(1)"}, {"2", "4076(2)"}, {"60", "4076(60)"}, {"240", "4076(240)"},
+		{"3", "4076"}, {"2.5", "4076"}, {"5.000001", "4076"},
+		{"", "4076"}, {"NaN", "4076"}, {"Infinity", "4076"}, {"-5", "4076"},
+	};
+	mh_config cfg = {.sourcetable_header = "", .mapi_user = "exemple", .mapi_password = "exemple"};
+	for (size_t i = 0; i < sizeof cas / sizeof *cas; i++) {
+		mh_buf st, auth;
+		mh_buf_init(&st, 0);
+		mh_buf_init(&auth, 0);
+		char err[128], annonce[40];
+		periode_ssr = cas[i].reglage;
+		assert(!mh_caster_render(nullptr, &cfg, &st, &auth, err, sizeof err));
+		snprintf(annonce, sizeof annonce, ";IGS SSR;%s;0;", cas[i].details);
+		assert(strstr(st.data, "STR;SSRTEST;") && strstr(st.data, annonce));
+		assert(strstr(auth.data, "SSRTEST:hub:"));
+		mh_buf_free(&st);
+		mh_buf_free(&auth);
+	}
+	periode_ssr = nullptr;
+}
 int main(void)
 {
 	types_annonces();
@@ -861,6 +924,7 @@ int main(void)
 	bloc_journal();
 	bloc_l2();
 	verifier_publication();
+	verifier_periode_ssr();
 	publication(200, "a", "a", 200);
 	publication(200, "a", "a", 0);
 	publication(201, "a", "a", 1);
