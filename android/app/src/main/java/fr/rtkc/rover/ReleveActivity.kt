@@ -53,6 +53,7 @@ class ReleveActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var coords: TextView
     private lateinit var layerSpin: Spinner
+    private lateinit var nouvelleCouche: Button
     private lateinit var info: TextView
     private lateinit var actions: LinearLayout
     private lateinit var fondBtn: Button
@@ -65,8 +66,7 @@ class ReleveActivity : Activity() {
     private var measuring = false
     private var lastUpdated = -1L
     /** Sommets validés de la ligne ou de la surface en cours (époques, et position moyenne). */
-    private val vertices = ArrayList<JSONArray>()
-    private val vertexPts = ArrayList<DoubleArray>()
+    private val vertices = TraceEnCours()
     private var lastPreview: JSONObject? = null
     /** Cible d'implantation (`cible` de l'opération `implanter`) et sa position pour la carte. */
     private var target: JSONObject? = null
@@ -172,6 +172,7 @@ class ReleveActivity : Activity() {
 
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
+        nouvelleCouche = button("Nouvelle") { createLayerDialog() }
         val layerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -182,7 +183,7 @@ class ReleveActivity : Activity() {
                 minWidth = 0
             })
             addView(layerSpin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(button("Nouvelle") { createLayerDialog() })
+            addView(nouvelleCouche)
             addView(button("⋯") { moreMenu() })
         }
         info = TextView(this).apply {
@@ -345,6 +346,7 @@ class ReleveActivity : Activity() {
             val which = if (mode == Mode.SOMMETS) "Sommet ${vertices.size + 1}" else "Point"
             info.text = Releve.texteMesure(which, m, alerts)
         } catch (e: Releve.Erreur) {
+            lastPreview = null
             info.text = "mesure : ${e.message}"
         }
     }
@@ -383,6 +385,10 @@ class ReleveActivity : Activity() {
     // ------------------------------------------------------------------ actions
 
     private fun renderActions() {
+        // Les époques et les sommets appartiennent à la couche choisie au départ.
+        val libre = mode != Mode.POINT && mode != Mode.SOMMETS
+        layerSpin.isEnabled = libre
+        nouvelleCouche.isEnabled = libre
         actions.removeAllViews()
         info.textSize = 15f
         val l = currentLayer()
@@ -397,7 +403,7 @@ class ReleveActivity : Activity() {
                     when (l.optString("geometrie")) {
                         "point" -> add(button("Mesurer un point") { startMeasure(Mode.POINT) })
                         else -> add(button("Commencer ${if (l.optString("geometrie") == "ligne") "la ligne" else "la surface"}") {
-                            vertices.clear(); vertexPts.clear(); startMeasure(Mode.SOMMETS)
+                            vertices.clear(); startMeasure(Mode.SOMMETS)
                         })
                     }
                 }
@@ -413,12 +419,36 @@ class ReleveActivity : Activity() {
                 } else {
                     add(button("Mesurer le sommet ${vertices.size + 1}") { startMeasure(Mode.SOMMETS) })
                 }
-                val min = if (l?.optString("geometrie") == "surface") 3 else 2
-                if (vertices.size >= min && !measuring) add(button("Terminer") { finishShape() })
-                add(button("Annuler") { stopAll() })
+                if (!measuring && l != null && vertices.complet(l.getString("geometrie"))) {
+                    add(button("Terminer") { finishShape() })
+                }
+                add(button("Annuler") { annulerTrace() })
             }
             Mode.IMPLANTATION -> add(button("Arrêter l'implantation") { stopAll() })
         }
+    }
+
+    private fun annulerTrace() {
+        if (vertices.size == 0) return stopAll()
+        val choix = if (measuring) "Annuler la mesure en cours" else "Retirer le sommet ${vertices.size}"
+        AlertDialog.Builder(this)
+            .setTitle("Modifier le tracé")
+            .setItems(arrayOf(choix, "Abandonner tout le tracé")) { _, action ->
+                if (action == 1) {
+                    stopAll()
+                } else {
+                    if (measuring) {
+                        measuring = false
+                    } else {
+                        vertices.retirerDernier()
+                        map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
+                    }
+                    info.text = "${vertices.size} sommet(s) validé(s)"
+                    renderActions()
+                }
+            }
+            .setNegativeButton("Retour", null)
+            .show()
     }
 
     private fun startMeasure(m: Mode) {
@@ -439,7 +469,6 @@ class ReleveActivity : Activity() {
         mode = Mode.IDLE
         measuring = false
         vertices.clear()
-        vertexPts.clear()
         target = null
         map.setTarget(null)
         map.setDraft(emptyList(), "ligne")
@@ -470,13 +499,13 @@ class ReleveActivity : Activity() {
             toast("aucune époque pour ce sommet")
             return
         }
-        val m = lastPreview
-        val refus = m?.optJSONArray("refus")
+        val m = lastPreview ?: return toast("attendre une mesure valide")
+        val refus = m.optJSONArray("refus")
+        // Figer la mesure pendant que le choix de garder un sommet refusé est affiché.
+        measuring = false
         val keep = {
-            vertices += JSONArray(epochs.toString())
-            if (m != null) vertexPts += doubleArrayOf(m.getDouble("lat"), m.getDouble("lon"))
-            map.setDraft(vertexPts.toList(), currentLayer()?.optString("geometrie") ?: "ligne")
-            measuring = false
+            vertices.ajouter(epochs, m)
+            map.setDraft(vertices.positions(), currentLayer()?.optString("geometrie") ?: "ligne")
             info.text = "${vertices.size} sommet(s) validé(s)"
             renderActions()
         }
@@ -485,7 +514,8 @@ class ReleveActivity : Activity() {
                 .setTitle("Sommet refusé par les règles")
                 .setMessage((0 until refus.length()).joinToString("\n") { refus.getString(it) } +
                     "\n\nContinuer la mesure, ou garder ce sommet tel quel ? (l'objet sera alors refusé à l'enregistrement, sauf choix contraire)")
-                .setPositiveButton("Continuer la mesure", null)
+                .setPositiveButton("Continuer la mesure") { _, _ -> measuring = true }
+                .setOnCancelListener { measuring = true }
                 .setNegativeButton("Garder") { _, _ -> keep() }
                 .show()
         } else {
@@ -495,8 +525,7 @@ class ReleveActivity : Activity() {
 
     private fun finishShape() {
         val l = currentLayer() ?: return
-        val all = JSONArray()
-        for (v in vertices) all.put(v)
+        val all = vertices.mesures()
         attributesDialog(l) { attrs -> addObject(l, all, attrs, false) }
     }
 
@@ -771,6 +800,9 @@ class ReleveActivity : Activity() {
     }
 
     private fun rulesDialog() {
+        if (mode == Mode.POINT || mode == Mode.SOMMETS) {
+            return toast("Terminez ou annulez la saisie avant de modifier les règles et la hauteur.")
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
