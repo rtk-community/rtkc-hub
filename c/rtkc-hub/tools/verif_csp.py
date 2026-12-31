@@ -116,6 +116,10 @@ def attendu_c(chemin, corps_rust, corps_c):
 FICHIERS = ['/rover-app.js', '/rover-links.js', '/rover-sw.js', '/rover.webmanifest', '/rover-icon.svg',
             '/charte.css', '/i18n/en.json', '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',
             '/vendor/leaflet/images/marker-icon.png', '/vendor/leaflet/LICENSE']
+# Écart voulu : fichiers corrigés depuis le gel du Rust. Le hub C doit servir, octet pour octet, celui du
+# dépôt ; et ce fichier doit bien différer du figé, sinon la déclaration est à retirer.
+#  - /rover-app.js : une hauteur inconnue n'est plus prise pour zéro.
+FICHIERS_CORRIGES = {'/rover-app.js': ICI.parent.parent.parent / 'crates/hub/static/rover-app.js'}
 # Réponses qui ne sont pas des fichiers : seuls le code et les en-têtes sont comparés ici (leurs
 # corps le sont par le banc d'équivalence, scénario par scénario).
 AUTRES = [('GET', '/health'), ('GET', '/api/v1/bases'), ('GET', '/api/v1/inconnue'), ('GET', '/inconnu'),
@@ -510,6 +514,12 @@ def verifier(args):
                 if copie is not None:
                     b.non_compares.append(f'{nom} : corps non comparé au Rust ({copie})')
                     print(f'  NON COMPARÉ {b.non_compares[-1]}', flush=True)
+                elif chemin in FICHIERS_CORRIGES:
+                    source = FICHIERS_CORRIGES[chemin].read_bytes()
+                    fige = rr.sha256 if attendu is None else empreinte(attendu)
+                    b.v(rc.corps == source and empreinte(source) != fige,
+                        f'{nom} : même corps que le fichier du dépôt, octet pour octet (corrigé depuis le gel, écart voulu)',
+                        f'{len(source)} octets au dépôt, {len(rc.corps)} en C')
                 elif attendu is None:
                     # Fichier commun (référence figée : taille et SHA-256 seulement).
                     b.v(len(rc.corps) == rr.taille and empreinte(rc.corps) == rr.sha256,
