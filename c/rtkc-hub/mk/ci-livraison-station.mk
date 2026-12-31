@@ -5,13 +5,16 @@ LIVRAISON_REV := 89f7ed923c8e14f7d8b3302367c60a9ae545e83d
 LIVRAISON_DIR := $(abspath ../../target/station-livraison)
 LIVRAISON_C := $(LIVRAISON_DIR)/$(LIVRAISON_REV)/c_port
 LIVRAISON_BIN := $(LIVRAISON_C)/build/e2e-asan/rtkc-station-publication
+# Pas $(MAKE) écrit dans la recette : « make -n » (sans-rust-check) la lancerait vraiment, avant que
+# les sources de la Station soient là.
+LIVRAISON_MAKE = $(MAKE)
 STATION_LIVRAISON ?= $(LIVRAISON_BIN)
 
 .PHONY: essai-livraison-station
 check: essai-livraison-station
 $(LIVRAISON_BIN):
 	STATION_REV=$(LIVRAISON_REV) STATION_C23_DOSSIER="$(LIVRAISON_DIR)" sh ../../scripts/station-c23.sh >/dev/null
-	$(MAKE) -C "$(LIVRAISON_C)" BUILD=build/e2e-asan CC=gcc-14 LDFLAGS=-fsanitize=address,undefined \
+	MAKEFLAGS= $(LIVRAISON_MAKE) -j2 -C "$(LIVRAISON_C)" BUILD=build/e2e-asan CC=gcc-14 LDFLAGS=-fsanitize=address,undefined \
 	  OPT='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all' \
 	  build/e2e-asan/rtkc-station-publication
 
