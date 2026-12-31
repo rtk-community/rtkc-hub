@@ -60,6 +60,7 @@ NODISCARD json_t *mh_srctab_streams(const char *body, size_t n);
 typedef struct {
 	int status;
 	bool chunked;
+	bool http11;
 	bool has_length;
 	size_t content_length;
 	bool sourcetable;
