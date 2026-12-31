@@ -934,7 +934,8 @@
     if (toutes > MUETTES_MAX) {
       l = l.slice(0, MUETTES_MAX);
       suite = '<p style="margin:12px 0 0;font-size:13.5px;color:var(--ink2)">' + t.muettesSuite(nb(MUETTES_MAX, lg), nb(toutes, lg)) + "</p>" +
-        '<div style="margin-top:10px">' + bouton(t.voirMuettes(toutes), I.arrow, "", "", A.boutons, "bases.html") + "</div>";
+        '<div style="margin-top:10px"><a href="bases.html?zone=monde&amp;diffusion=muette" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink)">' +
+        ico(16, "currentColor", "2", I.arrow) + t.voirMuettes(toutes) + "</a></div>";
     }
     var corps;
     if (!tel) {
@@ -1180,7 +1181,7 @@
     }
     // Bandeau : bases muettes, bases à valider.
     var bh = sections[0] ? sections[0].querySelectorAll("button") : [];
-    // « Voir les bases muettes » mène au panneau « Bases muettes » de cette page, qui les liste toutes.
+    // « Voir les bases muettes » mène au panneau « Bases muettes » de cette page.
     var versMuettes = function () {
       var s = sections[4], h = s && s.querySelector("h2");
       if (!h) { return; }
@@ -1227,7 +1228,7 @@
         outils.rendre();
       });
     });
-    // Toutes les alertes, suite des bases muettes, voir les demandes : les boutons en bas de panneau, dans l'ordre.
+    // Toutes les alertes, voir les demandes : les boutons en bas de panneau, dans l'ordre.
     var autres = sections.slice(3).map(function (x) { return x ? x.querySelector(":scope > div:last-child > button") : null; }).filter(Boolean);
     A.boutons.forEach(function (p, i) { clic(autres[i], function () { aller(p); }); });
     var zq = main.querySelector("#zq");

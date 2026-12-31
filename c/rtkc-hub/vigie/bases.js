@@ -58,6 +58,8 @@
       cols: ["Base", "Lieu", "Situation", "Altitude (m)", "Mouvement mesuré", "État", "NEAR", "Rovers"], nonMesure: "non mesuré", plusFiltres: "Autres filtres", plusDroite: "origine, qualité, nombre par page", rovers: function (n) { return n + " rovers"; },
       pages: function (a, b, n) { return a + " à " + b + " sur " + n; }, precedentes: "Précédentes", suivantes: "Suivantes", parPage: "Par page",
       aucune: "Aucune base ne correspond aux filtres.",
+      diffusionMuette: "Diffusion muette", diffusionInconnue: "État de diffusion inconnu",
+      diffusionInj: "Le hub ne peut pas déterminer quelles bases sont muettes en ce moment.",
       altTitre: "Altitude des bases", tranches: ["Sous 50 m", "50 à 200 m", "200 à 500 m", "500 à 1 000 m", "1 000 à 2 000 m", "Plus de 2 000 m"],
       altEllipsoide: "Hauteur au-dessus de l’ellipsoïde : l’altitude au-dessus de la mer n’est pas réglée (Système › Données › Modèles d’altitude).",
       mvTitre: "Mouvement des bases", mvDroite: "mesuré chaque jour",
@@ -149,6 +151,8 @@
       cols: ["Base", "Place", "Setting", "Altitude (m)", "Measured movement", "Status", "NEAR", "Rovers"], nonMesure: "not measured", plusFiltres: "More filters", plusDroite: "origin, quality, page size", rovers: function (n) { return n + " rovers"; },
       pages: function (a, b, n) { return a + " to " + b + " of " + n; }, precedentes: "Previous", suivantes: "Next", parPage: "Per page",
       aucune: "No base matches the filters.",
+      diffusionMuette: "Not broadcasting", diffusionInconnue: "Unknown broadcast status",
+      diffusionInj: "The hub cannot tell which bases are silent right now.",
       altTitre: "Base altitude", tranches: ["Under 50 m", "50 to 200 m", "200 to 500 m", "500 to 1 000 m", "1 000 to 2 000 m", "Over 2 000 m"],
       altEllipsoide: "Height above the ellipsoid: altitude above sea level is not set up (System › Data › Altitude models).",
       mvTitre: "Base movement", mvDroite: "measured every day",
@@ -214,7 +218,10 @@
   var CTX = { main: null, outils: null, d: null }; // contexte des actions (brancher)
   function rendre() { if (CTX.outils) { CTX.outils.rendre(); } }
   var CARTE_MAX = 1500, VUE_MAX = 600, CASE_PX = 24; // carte d'un grand réseau (voir carte)
-  var st = { zone: null, zoneAuto: true, etat: "", sit: "", amin: -10, amax: 3000, tri: "etat", q: "", origine: "", qc: false, near: "",
+  var entree = new URLSearchParams(location.search);
+  // La suite de l’Accueil porte sur la diffusion dans le monde, indépendamment de la modération.
+  var suiteMuettes = entree.get("zone") === "monde" && entree.get("diffusion") === "muette";
+  var st = { zone: null, zoneAuto: !suiteMuettes, etat: suiteMuettes ? "muet" : "", sit: "", amin: -10, amax: 3000, tri: "etat", q: "", origine: "", qc: false, near: "",
     parPage: 14, debut: 0, choisie: null, sel: {}, action: "", lot: null, avis: null };
 
   // ---- fonds de carte (une fois par visite)
@@ -224,8 +231,8 @@
     return fetch("/geo/monde.json", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { monde = j && Array.isArray(j.features) ? j : { features: [] }; return monde; }, function () { return { features: [] }; });
   }
-  function lire(api, chemin) {
-    return api(chemin).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return null; });
+  function lire(api, chemin, facultatif) {
+    return api(chemin).catch(function (e) { if (!facultatif && e instanceof Vigie.Muet) { throw e; } return null; });
   }
 
   // Bases : un grand réseau (au-delà de 2 000 bases) les lit toutes, en colonnes (GET /api/v1/bases-compact,
@@ -236,7 +243,7 @@
         var x = Vigie.basesCompactes(c);
         return [x.bases, x.live, x.extras];
       }
-      return Promise.all([api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-live"), lire(api, "/api/v1/bases-extras")]);
+      return Promise.all([api("/api/v1/bases?limit=2000"), lire(api, "/api/v1/bases-live", suiteMuettes && st.etat === "muet"), lire(api, "/api/v1/bases-extras")]);
     });
   }
   // Accords météo des bases de ce compte : aucune requête de plus pour un compte sans base à lui. La page
@@ -261,8 +268,10 @@
       lire(api, "/api/v1/bases-absentes")])
       .then(function (r) {
         var live = {}, ext = {}, mon = {}, noms = {}, mvs = {};
+        var lignesLive = r[1] && Array.isArray(r[1].items) ? r[1].items : null;
+        var diffusionConnue = !!lignesLive && r[1].caster_up === true;
         ((r[7] && r[7].items) || []).forEach(function (x) { mvs[x.mountpoint] = x; });
-        ((r[1] && r[1].items) || []).forEach(function (x) { live[x.mountpoint] = x; });
+        (lignesLive || []).forEach(function (x) { live[x.mountpoint] = x; });
         ((r[2] && r[2].items) || []).forEach(function (x) { ext[x.mountpoint] = x; });
         (Array.isArray(r[3]) ? r[3] : []).forEach(function (x) { mon[x.mountpoint] = x; });
         (Array.isArray(r[4]) ? r[4] : []).forEach(function (u) { noms[u.id] = u.username; });
@@ -275,7 +284,7 @@
           var l = live[b.mountpoint], e = ext[b.mountpoint] || {}, m = mon[b.mountpoint] || {};
           var et = b.state === "validation" ? "valid" : b.state === "quarantine" ? "quar" : !l || l.live === null || l.live === undefined ? "inconnu" : l.live ? "live" : "muet";
           var alt = typeof e.orthometric_height_m === "number" ? e.orthometric_height_m : typeof e.ellipsoidal_height_m === "number" ? e.ellipsoidal_height_m : null;
-          return { mp: b.mountpoint, lieu: b.identifier || b.mountpoint, etat: et, silent: l ? l.silent_s : null, situation: e.situation || null,
+          return { mp: b.mountpoint, lieu: b.identifier || b.mountpoint, etat: et, live: diffusionConnue && l ? l.live : null, silent: l ? l.silent_s : null, situation: e.situation || null,
             alt: alt, ortho: typeof e.orthometric_height_m === "number", pays: e.country || null, region: e.region || null,
             lat: typeof b.lat === "number" ? b.lat : null, lon: typeof b.lon === "number" ? b.lon : null, rovers: Number(b.clients_now) || 0,
             signal: typeof m.cnr_avg === "number" ? m.cnr_avg : m.cnr_avg ? Number(m.cnr_avg) : null, origine: b.origin, qc: !!b.qc_enabled,
@@ -284,7 +293,7 @@
         });
         // Continent de chaque base : celui de son pays dans le fond de carte (zone « Monde › continent »).
         items.forEach(function (b) { var f = b.pays && pays[b.pays.id]; b.cont = f && f.properties && f.properties.cont ? f.properties.cont : null; });
-        return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null,
+        return { items: items, total: items.length, pays: pays, me: r[5] || {}, casterUp: r[1] ? r[1].caster_up : null, diffusionConnue: diffusionConnue, mvLu: !!r[7], mvSeuils: r[7] ? r[7].thresholds : null,
           absentes: r[8] && Array.isArray(r[8].items) ? r[8] : null };
       });
   }
@@ -344,11 +353,15 @@
   function lieuZone(d, lg) { return st.zone ? dansLieu(nomZone(d, lg), lg, !!st.zone.region || !st.zone.pays) : ""; }
 
   // ---- filtres et tri
+  function etatCorrespond(b, etat) {
+    return suiteMuettes && etat === "muet" ? b.live === false : b.etat === etat;
+  }
+  function diffusionInconnue(d) { return suiteMuettes && st.etat === "muet" && !d.diffusionConnue; }
   function filtrees(d) {
     var q = st.q.trim().toLowerCase();
     return d.items.filter(function (b) {
       if (!dansZone(b)) { return false; }
-      if (st.etat && b.etat !== st.etat) { return false; }
+      if (st.etat && !etatCorrespond(b, st.etat)) { return false; }
       if (st.sit && (st.sit === "unset" ? b.situation : b.situation !== st.sit)) { return false; }
       if (st.origine && b.origine !== st.origine) { return false; }
       if (st.qc && !b.qc) { return false; }
@@ -675,7 +688,8 @@
       zone += '<div style="margin-top:10px">' + VB.puces(cles.map(function (id) { return [id, esc(noms[id]), sous[id], false]; }), t.zone) + "</div>";
     }
     var etats = [["", t.toutes, zb.length], ["live", t.diffusent, n(function (b) { return b.etat === "live"; })],
-      ["muet", t.muettes, n(function (b) { return b.etat === "muet"; })], ["valid", t.avalider, n(function (b) { return b.etat === "valid"; })]];
+      ["muet", suiteMuettes ? t.diffusionMuette : t.muettes, suiteMuettes && !d.diffusionConnue ? "—" : n(function (b) { return etatCorrespond(b, "muet"); })],
+      ["valid", t.avalider, n(function (b) { return b.etat === "valid"; })]];
     if (n(function (b) { return b.etat === "quar"; })) { etats.push(["quar", t.quarantaine, n(function (b) { return b.etat === "quar"; })]); }
     if (n(function (b) { return b.etat === "inconnu"; })) { etats.push(["inconnu", t.inconnus, n(function (b) { return b.etat === "inconnu"; })]); }
     var sits = SIT.map(function (s) { return [s, t.sit[s], n(function (b) { return b.situation === s; }), st.sit === s]; });
@@ -739,33 +753,41 @@
     var autre = function (x) { var m = mesure(x); return !!m && m.status === "autrement"; };
     var regard = zb.filter(function (x) { return x.etat === "muet" || x.etat === "valid" || x.etat === "quar" || autre(x); })
       .sort(function (x, y) { return rangR(x) - rangR(y) || (y.silent || 0) - (x.silent || 0) || ecartMv(y) - ecartMv(x); }).slice(0, 5);
+    var rien = !zb.length ? t.aucuneRien : diffusionInconnue(d) ? t.diffusionInj : t.rienARegarder;
     corps += '<div style="margin-top:22px;font-size:13px;font-weight:600;margin-bottom:4px">' + esc(t.aRegarder(lieuZone(d, lg))) .trim() + "</div>" +
       (regard.length ? regard.map(function (x) {
         var bouge = (x.etat === "live" || x.etat === "inconnu") && autre(x);
         var w = bouge ? (mesure(x).comparison === "voisines" ? t.bougeVois : t.bougePlaque) : x.etat === "valid" ? t.aValider : x.etat === "quar" ? t.enQuar : typeof x.silent === "number" ? t.muetteDepuis(VB.duree(x.silent, lg)) : t.muetteInc;
         return '<div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)"><span><b style="font-family:' + VB.MONO + '">' + esc(x.mp) +
           '</b> <span style="color:var(--ink2)">' + esc(x.lieu) + "</span></span>" + VB.pill(bouge ? "warn" : GENRE[x.etat], w) + "</div>";
-      }).join("") : '<p style="margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + (zb.length ? t.rienARegarder : t.aucuneRien) + "</p>");
+      }).join("") : '<p style="margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px;color:var(--ink2)">' + rien + "</p>");
     return VB.card("antenna", t.choisie, b ? esc(b.mp) : "", corps, d.me.role === "admin" || d.me.role === "operator" ? "c5" : "c12");
   }
   function liste(d, l, lg, t, gestion) {
     var page = l.slice(st.debut, st.debut + st.parPage);
+    var inconnue = diffusionInconnue(d);
+    var pastilleEtat = function (b) {
+      var doubleEtat = suiteMuettes && st.etat === "muet" && b.etat !== "muet";
+      return VB.pill(GENRE[b.etat], (doubleEtat ? t.etats.muet + " · " : "") + t.etats[b.etat], doubleEtat);
+    };
     var corps;
-    if (!d.items.length) {
+    if (inconnue) {
+      corps = VB.vide("inconnu", t.diffusionInconnue, t.diffusionInj);
+    } else if (!d.items.length) {
       corps = d.me.role === "owner" ? VB.vide("vide", t.mienneTitre, t.mienneListe) : VB.vide("vide", t.videTitre, t.videListe);
     } else if (!l.length) {
       corps = '<p style="margin:0;font-size:14px;color:var(--ink2)">' + t.aucune + "</p>";
     } else if (VB.tel()) {
       corps = page.map(function (b) {
         return VB.ligneTel('<span>' + (gestion ? coche(b, t) : "") + '<a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink)"><b style="font-family:' + VB.MONO + '">' + esc(b.mp) + '</b></a>' + (b.demo ? Vigie.fictif(lg) : "") + (b.lieu && b.lieu !== b.mp ? ' <span style="color:var(--ink2);font-weight:400">' + esc(b.lieu) + "</span>" : "") + "</span>",
-            VB.pill(GENRE[b.etat], t.etats[b.etat]), (b.near && b.near !== "oui" ? VNear.pastille(b.near, lg) + " " : "") + [b.situation ? t.sit[b.situation] : "—", b.alt === null ? "—" : altTexte(b.alt, lg) + " m", esc(texteMv(b, lg, t)), t.rovers(b.rovers)].join(" · "));
+            pastilleEtat(b), (b.near && b.near !== "oui" ? VNear.pastille(b.near, lg) + " " : "") + [b.situation ? t.sit[b.situation] : "—", b.alt === null ? "—" : altTexte(b.alt, lg) + " m", esc(texteMv(b, lg, t)), t.rovers(b.rovers)].join(" · "));
       }).join("");
     } else {
       var tetes = t.cols;
       corps = VB.tableau(tetes, page.map(function (b) {
         return '<tr><td class="m">' + (gestion ? coche(b, t) : "") + '<a href="base.html#' + encodeURIComponent(b.mp) + '" style="color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + esc(b.mp) + "</a>" + (b.demo ? Vigie.fictif(lg) : "") + "</td>" +
           "<td>" + esc(b.lieu) + "</td><td>" + (b.situation ? t.sit[b.situation] : "—") + '</td><td class="m" style="text-align:right">' + altTexte(b.alt, lg) + "</td><td>" + caseMv(b, lg, t) + "</td>" +
-          "<td>" + VB.pill(GENRE[b.etat], t.etats[b.etat]) + "</td><td>" +
+          "<td>" + pastilleEtat(b) + "</td><td>" +
           (b.near === "oui" ? '<span class="base-servie">' + VNear.pastille(b.near, lg) + "</span>" : VNear.pastille(b.near, lg)) + '</td><td class="m">' + VB.nb(b.rovers, 0, lg) + "</td></tr>";
       }), 1040);
     }
@@ -776,7 +798,7 @@
         VB.on(aller(-1)) + VB.btn(t.precedentes, "", false, st.debut <= 0 ? " disabled" : ""),
         VB.on(aller(1)) + VB.btn(t.suivantes, "arrow", false, fin >= l.length ? " disabled" : ""));
     }
-    return VB.card("antenna", t.liste(esc(nomZone(d, lg))), VB.nb(l.length, 0, lg), corps, "c12 base-liste");
+    return VB.card("antenna", t.liste(esc(nomZone(d, lg))), VB.nb(inconnue ? null : l.length, 0, lg), corps, "c12 base-liste");
   }
   // Case d'une ligne, pour les actions groupées. Base fictive (mode démonstration) : aucune action possible.
   function coche(b, t) {
@@ -804,7 +826,7 @@
       VB.kv(t.mvComme, nb(n.comme), "var(--okt)") + VB.kv(t.mvCommeV, nb(n.vois), "var(--okt)") + VB.kv(t.mvAutre, esc(autres), "var(--warnt)") +
       VB.kv(t.mvMobiles, esc(t.mvHors(nb(n.mobile))), "var(--ink)") + VB.kv(t.mvPeu, nb(n.peu), "var(--ink)"), "c6");
   }
-  function groupe(l, lg, t) {
+  function groupe(l, lg, t, d) {
     var n = Object.keys(st.sel).length;
     var h = '<p style="margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--ink2)">' + t.groupeAide + "</p>" + VNear.avisHtml(st.avis, lg) +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' + VB.sel("bact", t.action, [["", t.choisirAction]].concat(t.actions), st.action);
@@ -816,7 +838,7 @@
     if (st.lot) { return panneau(h + "</div>" + lotNear(lg, t)); }
     return panneau(h +
       VB.on(function () { appliquer("sel"); }) + VB.btn(esc(t.surSel(n)), "", true) +
-      VB.on(function () { appliquer("filtre"); }) + VB.btn(esc(t.surFiltre(VB.nb(l.length, 0, lg))), "", false) +
+      (diffusionInconnue(d) ? "" : VB.on(function () { appliquer("filtre"); }) + VB.btn(esc(t.surFiltre(VB.nb(l.length, 0, lg))), "", false)) +
       VB.on(function () { st.sel = {}; rendre(); }) + VB.btn(t.vider) + "</div>");
   }
   // ---- NEAR en lot : aperçu, puis enregistrement. Les bases du panneau sont celles du moment du clic.
@@ -891,19 +913,20 @@
     var gestion = d.me.role === "admin" || d.me.role === "operator";
     var zn = nomZone(d, lg);
     var intro = d.me.role === "owner" && !d.items.length ? t.mienneTitre + "." : t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
-    var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
+    var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down", false, diffusionInconnue(d) ? " disabled" : "") +
+      (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
     var meteo = bandeauMeteo(t);
     var f = filtres(d, lg, t);
     var cad = cadre(d, zb);
     var actives = zb.filter(function (b) { return b.etat === "live"; }).length;
     var fictives = zb.length && zb.every(function (b) { return b.demo; });
-    var inconnues = (!fictives && d.casterUp === false) || zb.some(function (b) { return b.etat === "inconnu"; });
+    var inconnues = diffusionInconnue(d) || (!fictives && d.casterUp === false) || zb.some(function (b) { return b.etat === "inconnu"; });
     var ton = inconnues ? "" : actives === zb.length ? "ok" : "warn";
     var bilan = zb.length ? '<div class="bilan-page" data-etat="' + ton + '">' + t.diffusent + " · " +
       (inconnues ? "—" : VB.nb(actives, 0, lg)) + " / " + VB.nb(zb.length, 0, lg) + (inconnues ? " · " + t.inconnus : "") + (fictives ? Vigie.fictif(lg) : "") + "</div>" : "";
     var plan = VB.card("pin", t.carte(esc(zn)), esc(t.positions(zb.filter(function (b) { return b.lat !== null && b.lon !== null; }).length)),
       carte(d, zb, lg, t, cad) + legende(zb, t, cad.hors, lg), "c7");
-    var choix = cote(d, zb, lg, t), actions = gestion ? groupe(l, lg, t) : "";
+    var choix = cote(d, zb, lg, t), actions = gestion ? groupe(l, lg, t, d) : "";
     // Deux colonnes indépendantes : la fiche suit les filtres même si la carte est haute.
     // Sur téléphone, la carte précède toujours la fiche et les actions restent voisines de la liste.
     var panneaux = VB.tel() ? f + plan + choix + actions :
