@@ -10,6 +10,10 @@ import time
 from pathlib import Path
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "temoin_rtcm"))
+from livraison import relever
+
+
 def verifier(ok, raison):
     if not ok:
         raise RuntimeError(raison)
@@ -49,10 +53,23 @@ def mesurer(s, travail, proc, bilan, controle_fin):
             return ouvrir(f"GET /{mp} HTTP/1.1\r\nNtrip-Version: Ntrip/2.0\r\n"
                           f"Ntrip-GGA: {gga}\r\n\r\n", "HTTP/1.1 200 OK")
 
+        lectures = {nom: ([], bytearray()) for nom in ("direct", "filtre", "nouveau")}
+
+        def collecter(sock, attendu, donnees):
+            cle = "direct" if sock is direct else "filtre" if sock is filtre else "nouveau"
+            ref, capture = lectures[cle]
+            ref.append(attendu)
+            capture.extend(donnees)
+
         def recevoir(sock, attendu, nom):
             donnees, etat = s.lire(sock, 2, n=len(attendu))
             fin = time.monotonic_ns()
             verifier(etat == "OK" and donnees == attendu, f"{nom} : contenu, ordre, CRC ou délai")
+            # Le groupe multiconstellation contient deux trames distinctes.
+            while attendu:
+                taille = 6 + ((attendu[1] & 3) << 8) + attendu[2]
+                collecter(sock, attendu[:taille], donnees[:taille])
+                attendu, donnees = attendu[taille:], donnees[taille:]
             return fin
 
         def paquet(t, i, station=1, suite=False):
@@ -106,6 +123,13 @@ def mesurer(s, travail, proc, bilan, controle_fin):
                 recevoir(nouveau, paquet(1077, 102 + i, 2), "bascule du rover non filtré")
                 bilan.update(bascule_ms=round((arrivee - dernier) / 1e6, 3),
                              envois_avant_reprise=i - 1)
+                collecter(filtre, paquet(1074, 102 + i, 2), donnees)
+                bilan["sorties"] = {}
+                for nom, (ref, capture) in lectures.items():
+                    rapport, _, _ = relever(ref, capture)
+                    rapport.pop("rangs")
+                    bilan["sorties"][nom] = rapport
+                    verifier(rapport["conforme"], "écart côté rover " + nom)
                 verifier(i == 1, "époque manquante à la bascule")
                 return
         raise RuntimeError("aucune reprise")
