@@ -463,7 +463,9 @@ def terminal_et_durees():
     verifier(suivi()["etat"] == "reussie", "terminal fermé : la mise à jour va au bout", suivi())
     for instant in (0.01, 0.9):
         terminal(instant)
-        verifier(suivi()["etat"] == "echec" and libre(), "Ctrl-C voulu (%s s) : arrêtée, dite en échec, verrou rendu" % instant, suivi())
+        # Le « sleep » (0,6 s) de la doublure de docker peut rater l'arrêt, entre sa naissance et son lancement par
+        # bash, et finir seul avec le verrou hérité : le verrou est attendu, il doit être rendu dans les 5 s.
+        verifier(suivi()["etat"] == "echec" and attendre(libre, 5), "Ctrl-C voulu (%s s) : arrêtée, dite en échec, verrou rendu" % instant, suivi())
     publier()
     poser("fige")
     exiger("echo RTKC_MAJ_CONSTRUCTION_MAX=4s >> '%s/.env'" % I)
