@@ -48,7 +48,7 @@ async function verifier() {
       await suivi.getByText(/répète les mêmes corrections/).waitFor();
       assert.ok(await suivi.evaluate(e => e.compareDocumentPosition(
         e.parentNode.querySelector('.base-onglets')) & Node.DOCUMENT_POSITION_FOLLOWING));
-      await suivi.locator('summary').click();
+      await suivi.locator('summary').filter({hasText:'Détail de la réception'}).click();
       assert.ok(await suivi.locator('details > div > div').count() <= 10);
       assert.doesNotMatch(await suivi.innerText(),/principal|secours|témoin externe/i);
       const n = lectures, m = sources;
@@ -59,7 +59,7 @@ async function verifier() {
       await p.setViewportSize({width:390,height:844});
       await p.goto(origine + '/vigie/base.html#PARC140/recepteurs');
       await p.reload();
-      await suivi.locator('summary').waitFor();
+      await suivi.locator('summary').filter({hasText:'Détail de la réception'}).waitFor();
       assert.ok(await suivi.evaluate(e => e.scrollWidth <= e.clientWidth + 1));
       await p.goto(origine + '/vigie/signal.html');
       await lien.waitFor();
