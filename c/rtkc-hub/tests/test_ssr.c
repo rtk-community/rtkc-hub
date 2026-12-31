@@ -17,6 +17,7 @@
 #include "ssr.h"
 #include "ssr_db.h"
 #include "ssr_service.h"
+#include "gnss_codec/gc_ssr.h"
 
 static int failures, checks;
 
@@ -205,6 +206,97 @@ static void morceau_lu(void)
 	free(t);
 }
 
+/* Transport substitué uniquement à l'édition de liens de cet essai. */
+struct mh_ntrip {
+	bool ferme;
+};
+static struct mh_ntrip connexions[5];
+static size_t ouvertures, n_trace;
+static char trace[32]; /* connexion, envoi, lot vide, fermeture */
+static bool refuser_ouverture, refuser_envoi;
+
+mh_ntrip *__wrap_mh_ntrip_source_connect(const mh_ntrip_ep *ep, const char *mp, char *err, size_t el)
+{
+	trace[n_trace++] = 'c';
+	CHECK(!strcmp(ep->user, "hub") && !strcmp(mp, "SSR"));
+	if (refuser_ouverture) {
+		snprintf(err, el, "HTTP 409");
+		return nullptr;
+	}
+	CHECK(ouvertures < sizeof connexions / sizeof *connexions);
+	if (ouvertures == sizeof connexions / sizeof *connexions)
+		return nullptr;
+	return &connexions[ouvertures++];
+}
+
+int __wrap_mh_ntrip_source_send(mh_ntrip *conn, const uint8_t *data, size_t n, char *err, size_t el)
+{
+	trace[n_trace++] = n ? 'e' : 'v';
+	CHECK(conn == &connexions[ouvertures - 1] && !conn->ferme && data);
+	if (refuser_envoi) {
+		snprintf(err, el, "connexion interrompue");
+		return -1;
+	}
+	return 0;
+}
+
+void __wrap_mh_ntrip_close(mh_ntrip *conn)
+{
+	trace[n_trace++] = 'f';
+	CHECK(conn == &connexions[ouvertures - 1] && !conn->ferme);
+	conn->ferme = true;
+}
+
+static void changement_idf004(void)
+{
+	mh_config conf = {.caster_host = "127.0.0.1", .caster_port = 2101};
+	mh_ssr_ctx ctx = {.cfg = &conf, .agent = "Essai"};
+	mh_ssr_publisher p = {.mountpoint = strdup("SSR"), .password = strdup("essai")};
+	CHECK(p.mountpoint && p.password);
+	if (!p.mountpoint || !p.password) {
+		mh_ssr_publisher_free(&p);
+		return;
+	}
+	/* Le transport reçoit des lots opaques. Le codec choisit le même indice pour 5 s et 6 s. */
+	uint8_t cinq = gc_update_interval_index(5.0), six = gc_update_interval_index(6.0);
+	uint8_t dix = gc_update_interval_index(10.0), une = gc_update_interval_index(1.0);
+	CHECK(cinq == six && cinq != dix && une == 0);
+	char err[80] = "";
+	const uint8_t lot[] = {0xd3};
+	CHECK(mh_ssr_publisher_send(&ctx, &p, dix, lot, 0, err, sizeof err) == 0);
+	CHECK(p.conn == &connexions[0] && !p.has_update_interval && !strcmp(trace, "cv"));
+	CHECK(mh_ssr_publisher_send(&ctx, &p, cinq, lot, sizeof lot, err, sizeof err) == 0);
+	CHECK(mh_ssr_publisher_send(&ctx, &p, six, lot, sizeof lot, err, sizeof err) == 0);
+	CHECK(mh_ssr_publisher_send(&ctx, &p, dix, lot, 0, err, sizeof err) == 0);
+	CHECK(!strcmp(trace, "cveev") && p.conn == &connexions[0] && p.update_interval == cinq && p.sent_bytes == 2);
+
+	/* L'ancien POST est fermé même si le premier nouveau POST reçoit 409. */
+	refuser_ouverture = true;
+	CHECK(mh_ssr_publisher_send(&ctx, &p, dix, lot, sizeof lot, err, sizeof err) == -1);
+	CHECK(!strcmp(trace, "cveevfc") && !strcmp(err, "HTTP 409") && connexions[0].ferme);
+	CHECK(!p.conn && !p.has_update_interval && p.sent_bytes == 2);
+	refuser_ouverture = false;
+	CHECK(mh_ssr_publisher_send(&ctx, &p, dix, lot, sizeof lot, err, sizeof err) == 0);
+	CHECK(!strcmp(trace, "cveevfcce") && p.conn == &connexions[1] && p.update_interval == dix && p.sent_bytes == 3);
+
+	/* Un échec à l'écriture ferme aussi le nouveau POST. Le réessai repart avec l'indice zéro. */
+	refuser_envoi = true;
+	CHECK(mh_ssr_publisher_send(&ctx, &p, une, lot, sizeof lot, err, sizeof err) == -1);
+	CHECK(!strcmp(trace, "cveevfccefcef") && connexions[1].ferme && connexions[2].ferme);
+	CHECK(!p.conn && !p.has_update_interval && p.sent_bytes == 3);
+	refuser_envoi = false;
+	CHECK(mh_ssr_publisher_send(&ctx, &p, une, lot, sizeof lot, err, sizeof err) == 0);
+	CHECK(mh_ssr_publisher_send(&ctx, &p, une, lot, sizeof lot, err, sizeof err) == 0);
+	CHECK(!strcmp(trace, "cveevfccefcefcee") && p.conn == &connexions[3] && p.sent_bytes == 5);
+	CHECK(p.has_update_interval && p.update_interval == une);
+	CHECK(mh_ssr_publisher_send(&ctx, &p, cinq, lot, sizeof lot, err, sizeof err) == 0);
+	CHECK(!strcmp(trace, "cveevfccefcefceefce") && connexions[3].ferme);
+	CHECK(p.conn == &connexions[4] && p.update_interval == cinq && p.sent_bytes == 6);
+	mh_ssr_publisher_free(&p);
+	CHECK(!strcmp(trace, "cveevfccefcefceefcef") && !p.conn && connexions[4].ferme);
+}
+
+
 int main(void)
 {
 	comptes_reserves();
@@ -213,6 +305,7 @@ int main(void)
 	ginan_en_echo_par_point_de_montage();
 	delais_obliques();
 	morceau_lu();
+	changement_idf004();
 	printf("test_ssr : %d contrôles, %d échecs\n", checks, failures);
 	return failures ? 1 : 0;
 }
