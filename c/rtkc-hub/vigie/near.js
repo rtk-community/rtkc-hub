@@ -46,6 +46,126 @@ var Near = (function () {
     return h + (Math.max(rov.length, mps.length) > limite ? VR.bouton(lg === "en" ? "Show more" : "Afficher plus", {attrs:' id="near-suite"'}) : "");
   }
 
+  var motifsBases = {
+    emergency_stop: ["Arrêt d’urgence", "Emergency stop"],
+    ppp_rtk: ["Montage PPP-RTK", "PPP-RTK mountpoint"],
+    not_in_sourcetable: ["Absente de la table des sources", "Missing from the sourcetable"],
+    virtual_line: ["Montage virtuel", "Virtual mountpoint"],
+    no_near: ["Retirée de NEAR", "Removed from NEAR"],
+    ssr: ["Flux SSR", "SSR stream"],
+    no_position: ["Position illisible pour le caster", "Position unreadable by the caster"]
+  };
+
+  function diagnosticPermis(role) { return role === "admin" || role === "operator"; }
+
+  function chargerCatalogue(api) {
+    return VR.lire(api, "/api/v1/bases-compact").then(function (c) {
+      if (c && c.grand === true && Array.isArray(c.lignes) && Array.isArray(c.champs)) {
+        return Vigie.basesCompactes(c).bases;
+      }
+      return VR.lire(api, "/api/v1/bases?limit=2000");
+    }).then(function (r) {
+      if (!r || !Array.isArray(r.items)) { return null; }
+      return { partiel: !Number.isFinite(r.total) || r.total > r.items.length,
+        bases: r.items.filter(function (b) { return b && typeof b.mountpoint === "string" && b.mountpoint && b.state !== "archived"; })
+          .map(function (b) { return { mountpoint:b.mountpoint, lat:b.lat, lon:b.lon }; }) };
+    });
+  }
+
+  function aPosition(b) {
+    return b && Number.isFinite(b.lat) && Number.isFinite(b.lon) && Math.abs(b.lat) <= 90 && Math.abs(b.lon) <= 180;
+  }
+
+  function distance(a, b) {
+    var rad = Math.PI / 180;
+    var x = Math.sin((b.lat - a.lat) * rad / 2), y = Math.sin((b.lon - a.lon) * rad / 2);
+    var h = x * x + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * y * y;
+    return 12742 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, h))));
+  }
+
+  function ordre(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
+
+  function diagnosticBases(T, lg, observations, near, etat) {
+    if (!observations) { return note(T("Lecture des bases en cours…", "Reading base data…")); }
+    var catalogue = observations.catalogue, releve = observations.releve;
+    var frais = releve && releve.state === "ok" && Array.isArray(releve.bases) &&
+      near && near.state === "ok" && typeof releve.at === "string" && !!releve.at && releve.at === near.at;
+    var bases = catalogue ? catalogue.bases : [];
+    var parNom = new Map(bases.map(function (b) { return [b.mountpoint, b]; }));
+    var constats = new Map(frais ? releve.bases
+      .filter(function (b) { return b && typeof b.mountpoint === "string" && b.mountpoint; })
+      .map(function (b) { return [b.mountpoint, b]; }) : []);
+    var reperes = bases.filter(aPosition).sort(function (a, b) { return ordre(a.mountpoint, b.mountpoint); });
+    var repere = parNom.get(etat.repere);
+    if (!aPosition(repere)) { repere = null; }
+    var h = note(T("Distances à vol d’oiseau calculées avec les positions du catalogue du hub. Le choix en service dépend aussi de la position du rover, de ses droits et de la marge de changement de base.",
+      "Approximate distances use the hub catalogue coordinates. A live selection also depends on the rover position, permissions and base switching margin."));
+    if (!frais) {
+      h += VR.message("warn", T("Admissibilité inconnue : relevé du caster indisponible, périmé ou en cours d’actualisation.",
+        "Eligibility unknown: the caster snapshot is unavailable, stale or being updated."));
+    } else if (releve.truncated || (Number.isFinite(releve.bases_total) && releve.bases_total > releve.bases.length)) {
+      h += VR.message("warn", T("Relevé partiel du caster. Des candidates peuvent manquer.", "Partial caster snapshot. Some eligible bases may be missing."));
+    }
+    if (near && near.pending) {
+      h += note(T("Un réglage attend encore son application par le caster.", "A setting is still waiting to be applied by the caster."));
+    }
+    if (near && near.enabled === false) {
+      h += note(T("NEAR est éteint. Ce classement décrit les alternatives du relevé.", "NEAR is off. This ranking describes alternatives in the snapshot."));
+    }
+    if (!catalogue || catalogue.partiel) {
+      h += VR.message("warn", !catalogue ?
+        T("Catalogue des bases indisponible. Les distances restent inconnues.", "Base catalogue unavailable. Distances are unknown.") :
+        T("Catalogue des bases partiel. Certaines positions peuvent manquer.", "Partial base catalogue. Some coordinates may be missing."));
+    }
+    h += '<div class="act"><label for="near-repere">' + T("Base de référence", "Reference base") +
+      ' <select id="near-repere"' + (reperes.length ? "" : " disabled") + '><option value="">' +
+      (reperes.length ? T("Choisir une base", "Choose a base") : T("Aucune position exploitable", "No usable coordinates")) + "</option>" +
+      reperes.map(function (b) { return '<option value="' + esc(b.mountpoint) + '"' +
+        (repere && b.mountpoint === repere.mountpoint ? " selected" : "") + ">" + esc(b.mountpoint) + "</option>"; }).join("") + "</select></label>" +
+      '<label for="near-filtre-bases">' + T("Admissibilité", "Eligibility") + ' <select id="near-filtre-bases">' +
+      [["toutes", T("Toutes", "All")], ["oui", T("Candidates", "Eligible")], ["non", T("Écartées", "Excluded")],
+        ["inconnue", T("Inconnue", "Unknown")]].map(function (a) {
+        return '<option value="' + a[0] + '"' + (etat.filtre === a[0] ? " selected" : "") + ">" + a[1] + "</option>";
+      }).join("") + "</select></label></div>";
+    if (!repere && etat.repere) {
+      h += note(T("La base de référence n’a plus de position exploitable dans ce catalogue.", "The reference base no longer has usable coordinates in this catalogue."));
+    }
+    var noms = new Set([].concat(Array.from(parNom.keys()), Array.from(constats.keys())));
+    if (repere) { noms.delete(repere.mountpoint); }
+    var lignes = Array.from(noms, function (nom) {
+      var base = parNom.get(nom), constat = constats.get(nom);
+      var statut = constat && constat.near_candidate === true ? "oui" : constat && constat.near_candidate === false ? "non" : "inconnue";
+      return { nom:nom, statut:statut, motif:constat && constat.exclusion,
+        km:repere && statut === "oui" && aPosition(base) ? distance(repere, base) : null,
+        sansPosition:statut === "oui" && !aPosition(base) };
+    });
+    var groupes = { oui:0, non:1, inconnue:2 }, rang = 0;
+    lignes.sort(function (a, b) {
+      return groupes[a.statut] - groupes[b.statut] || ordre(a.km ?? Infinity, b.km ?? Infinity) || ordre(a.nom, b.nom);
+    });
+    lignes.forEach(function (b) { b.rang = b.km === null ? null : ++rang; });
+    if (repere && frais && !rang) { h += note(T("Aucune alternative ne peut être classée avec ce relevé.", "No alternative can be ranked using this snapshot.")); }
+    lignes = lignes.filter(function (b) { return etat.filtre === "toutes" || b.statut === etat.filtre; });
+    if (!lignes.length) { return h + note(T("Aucun montage dans cette liste.", "No mountpoints in this list.")); }
+    h += tableau([T("Base", "Base"), T("Rang", "Rank"), T("Distance", "Distance"), T("Admissibilité", "Eligibility"), T("Motif", "Reason")],
+      lignes.slice(0, etat.limite).map(function (b) {
+        var motif = "—", statut = VR.point("ok", T("Candidate", "Eligible"));
+        if (b.statut === "non") {
+          statut = VR.point("mut", T("Écartée", "Excluded"));
+          var connu = Object.hasOwn(motifsBases, b.motif) ? motifsBases[b.motif] : null;
+          motif = connu ? T(connu[0], connu[1]) : T("Motif inconnu", "Unknown reason");
+        } else if (b.statut === "inconnue") {
+          statut = VR.point("warn", T("Inconnue", "Unknown"));
+          motif = T("Aucun état récent pour cette base", "No recent status for this base");
+        } else if (b.sansPosition) {
+          motif = T("Position indisponible dans le catalogue", "Coordinates unavailable in the catalogue");
+        }
+        return [esc(b.nom), b.rang === null ? "—" : esc(VR.nombre(b.rang, lg)),
+          b.km === null ? "—" : esc(VR.nombre(b.km, lg, 1)) + " km", statut, motif];
+      }), 610);
+    return h + (lignes.length > etat.limite ? VR.bouton(T("Afficher plus de bases", "Show more bases"), {attrs:' id="near-bases-suite"'}) : "");
+  }
+
   function exemple(T) {
     var dessin = '<svg class="des" viewBox="0 0 420 150" role="img" aria-label="' + T("Le rover reçoit la base la plus proche", "The rover receives the nearest base") + '"><line x1="70" y1="104" x2="180" y2="104" class="dl1"/><line x1="180" y1="104" x2="350" y2="104" class="dl2"/>' +
       [[70, T("base servie", "served base"), 1], [350, T("autre base", "other base"), 0]].map(function (b) { return '<g class="' + (b[2] ? "bo" : "bn") + '"><circle cx="' + b[0] + '" cy="104" r="17"/><path d="M' + b[0] + " 113v-13M" + (b[0] - 5) + " 96a7 7 0 0 1 10 0M" + (b[0] - 5) + ' 113h10"/><text x="' + b[0] + '" y="142" text-anchor="middle">' + b[1] + "</text></g>"; }).join("") +
@@ -61,9 +181,9 @@ var Near = (function () {
 
   function page(conseil, rendu, lier) {
     var url = "/api/v1/near", ouvert = {}, choix = {}, apercu, attente = false, envoi = false, message = "", generation = 0;
-    var dernier, actuel;
+    var dernier, actuel, diagnostic = {repere:"", filtre:"toutes", limite:50};
     function ancre() {
-      if (/^#(conseil|rovers-near|avance-near)$/.test(location.hash)) { ouvert[location.hash.slice(1)] = true; }
+      if (/^#(conseil|rovers-near|avance-near|bases-near)$/.test(location.hash)) { ouvert[location.hash.slice(1)] = true; }
       else if (/^#(engines?|vbsp)/.test(location.hash)) { ouvert.conseil = true; }
     }
     ancre();
@@ -73,10 +193,13 @@ var Near = (function () {
         var me = r[0] || {};
         if (typeof VigieMenus !== "undefined") { VigieMenus.reseau(me); }
         if (!["admin","operator","viewer"].includes(me.role)) { return {refus:true}; }
-        var avant = generation;
-        return Promise.all([VR.lire(api,url), ouvert["rovers-near"] && VR.lire(api,"/api/v1/caster/virtual"),
-          ouvert.conseil && conseil(api,r).catch(function () { return null; })]).then(function (a) {
-          return {vbs:r[1], near:avant === generation ? a[0] : dernier, virtuel:a[1], conseil:a[2], role:me.role};
+        var avant = generation, bases = ouvert["bases-near"] && diagnosticPermis(me.role), rovers = ouvert["rovers-near"];
+        return Promise.all([VR.lire(api,url), (rovers || bases) && VR.lire(api,"/api/v1/caster/virtual"),
+          ouvert.conseil && conseil(api,r).catch(function () { return null; }), bases && chargerCatalogue(api)]).then(function (a) {
+          var releve = a[1], extraits = bases && releve && {state:releve.state, at:releve.at, truncated:releve.truncated,
+            bases_total:releve.bases_total, bases:releve.bases};
+          return {vbs:r[1], near:avant === generation ? a[0] : dernier, virtuel:rovers && releve, conseil:a[2], role:me.role,
+            diagnostic:bases ? {releve:extraits, catalogue:a[3]} : null};
         });
       });
     }
@@ -195,6 +318,8 @@ var Near = (function () {
         '<section class="p c12">' + volet("avance-near",T("Avancé","Advanced"),d.near ? avance() : erreur(),T("rarement utile","rarely needed")) +
         volet("rovers-near",T("Rovers servis par NEAR","Rovers served by NEAR"), !ouvert["rovers-near"] ? "" : !d.virtuel || s.state !== "ok" ?
           erreur() : '<div class="g">' + virtuels(lg,mots[lg],d.virtuel) + "</div>",nb(r.connected)) +
+        (diagnosticPermis(d.role) ? volet("bases-near", T("Classement indicatif depuis une base de référence", "Indicative ranking from a reference base"),
+          ouvert["bases-near"] ? diagnosticBases(T, lg, d.diagnostic, d.near, diagnostic) : "") : "") +
         volet("conseil",T("Conseil par usage et ressources de la machine","Advice by use and machine resources"),
           !ouvert.conseil ? "" : !d.conseil || d.conseil.absent ? erreur() : rendu(lg,d.conseil)) + "</section></div>";
     }
@@ -210,6 +335,11 @@ var Near = (function () {
           }
         };
       });
+      var repere = main.querySelector("#near-repere"), filtre = main.querySelector("#near-filtre-bases");
+      if (repere) { repere.onchange = function () { diagnostic.repere = repere.value; diagnostic.limite = 50; o.rendre(); }; }
+      if (filtre) { filtre.onchange = function () { diagnostic.filtre = filtre.value; diagnostic.limite = 50; o.rendre(); }; }
+      var suite = main.querySelector("#near-bases-suite");
+      if (suite) { suite.onclick = function () { diagnostic.limite += 50; o.rendre(); }; }
       function voir(promesse) {
         var seq = ++generation;
         attente = true; apercu = null; o.rendre();
