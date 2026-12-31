@@ -83,7 +83,7 @@ index 8a638e7..d8f7a43 100644
 @@ -393,0 +394 @@ static void essai_plan(void)
 +	VERIFIE_ENTIERS(statut(&r, "graylog"), REPRISE_REMARQUE);
 diff --git a/tests/service.py b/tests/service.py
-index 32f7e96..cbc0b6c 100644
+index 32f7e96..9ed8e5f 100644
 --- a/tests/service.py
 +++ b/tests/service.py
 @@ -15,0 +16 @@ import datetime
@@ -297,13 +297,13 @@ index 32f7e96..cbc0b6c 100644
 +             ("sourcetable.dat", SOURCETABLE), ("source.auth", AUTH)], PORT_VBS, scenarios_vbs_continuite, [])
 @@ -2578,0 +2757 @@ def principal():
 +    une_historique_rover(binaire, lanceur)
-@@ -4531,0 +4711,41 @@ def saturer_msm4(e7, e4):
+@@ -4531,0 +4711,72 @@ def saturer_msm4(e7, e4):
 +def msm_essai(type_msm, suite, station=7, epoch=123456, satellite=1):
 +    """Un satellite et un signal, ou une fin sans observation. Mesures nulles."""
 +    bits = f"{type_msm:012b}{station:012b}{epoch:030b}{int(suite):01b}" + "0" * 18
 +    if satellite:
 +        bits += f"{1 << (64 - satellite):064b}{1 << 30:032b}1"
-+        bits += "0" * (116 if type_msm % 10 == 7 else 66)
++        bits += "0" * {3: 52, 4: 66, 7: 116}[type_msm % 10]
 +    else:
 +        bits += "0" * 96
 +    n = (len(bits) + 7) // 8
@@ -339,16 +339,76 @@ index 32f7e96..cbc0b6c 100644
 +    verifie(d == avant, "filtre : époques MSM inchangées en accès direct")
 +
 +
-@@ -4583,0 +4804 @@ def scenarios_filtre(travail, proc):
++def msm_formats(niveau):
++    """Six constellations. Deux satellites, deux signaux, trois cellules par trame."""
++    def groupe(n, *valeurs):
++        return "".join(format(x & ((1 << n) - 1), f"0{n}b") for x in valeurs)
++
++    flux = b""
++    for constellation in (107, 109, 108, 110, 111, 112):
++        bits = groupe(12, 10 * constellation + niveau, 42) + groupe(30, 123456)
++        bits += groupe(1, constellation == 107) + groupe(18, 123)
++        bits += groupe(64, (1 << 60) | (1 << 37)) + groupe(32, (1 << 30) | (1 << 16)) + "1011"
++        if niveau in (4, 7):
++            bits += groupe(8, 71, 90)
++        if niveau == 7:
++            bits += groupe(4, 3, 5)
++        bits += groupe(10, 123, 901)
++        if niveau == 7:
++            bits += groupe(14, -1, 21)
++            bits += groupe(20, -48, -524288, 524287) + groupe(24, -6, -8388608, 8388607)
++            bits += groupe(10, 63, 64, 480) + "101" + groupe(10, 160, 511, 1023) + groupe(15, 2, -3, 4)
++        else:
++            # DF400, DF401 avec valeurs négatives, invalides et saturées, puis DF402 et DF420.
++            bits += groupe(15, -1, -16384, 16383) + groupe(22, -1, -2097152, 2097151)
++            bits += groupe(4, 1, 2, 15) + "101"
++            if niveau == 4:
++                bits += groupe(6, 10, 32, 63)
++        n = (len(bits) + 7) // 8
++        t = b"\xd3" + n.to_bytes(2, "big") + int(bits.ljust(8 * n, "0"), 2).to_bytes(n, "big")
++        flux += t + crc24q(t).to_bytes(3, "big")
++    return flux
++
++
+@@ -4583,0 +4835 @@ def scenarios_filtre(travail, proc):
 +    essai_fin_msm(s, (a, b), n)
+@@ -4617,0 +4870,21 @@ def scenarios_filtre(travail, proc):
++    # Même base, trois générations de la configuration et trois flux distincts.
++    ecrire(travail, "caster.yaml", config_filtre(FILTRE_NEAR4.replace("msm7_4", "msm7_to_msm3")))
++    verifie(recharger(travail, proc, "Reloading configuration"), "filtre : conversion MSM3 demandée")
++    time.sleep(0.2)
++    r3, debut = rover_filtre("NEAR4", True)
++    d, _ = lire(r3, 2, n=len(p1005) - len(debut))
++    verifie(debut + d == p1005, "filtre : rover MSM3 abonné")
++    s.sendall(msm_formats(7))
++    for rover, niveau in ((r3, 3), (a, 4), (c, 7)):
++        attendu = msm_formats(niveau)
++        d, _ = lire(rover, 2, n=len(attendu))
++        verifie(d == attendu, "filtre : MSM%d simultané, masques, mesures, DF393 et CRC" % niveau)
++    # La dernière trame (1094) est exclue. Les deux sorties converties doivent
++    # chacune fermer le fragment GPS et recalculer leur propre CRC.
++    entree = msm_essai(1077, True) + msm_essai(1094, False)
++    s.sendall(entree)
++    for rover, niveau in ((r3, 3), (a, 4), (c, 7)):
++        attendu = entree if niveau == 7 else msm_essai(1070 + niveau, False)
++        d, _ = lire(rover, 2, n=len(attendu))
++        verifie(d == attendu, "filtre : dernière trame exclue, DF393 et CRC en MSM%d" % niveau)
++    r3.close()
 diff --git a/docs/contrats/caster-yaml.schema.json b/docs/contrats/caster-yaml.schema.json
-index 862ed25..03148b6 100644
+index 862ed25..5871a97 100644
 --- a/docs/contrats/caster-yaml.schema.json
 +++ b/docs/contrats/caster-yaml.schema.json
-@@ -1176 +1176 @@
+@@ -921 +921,2 @@
+-                    "msm7_4"
++                    "msm7_4",
++                    "msm7_to_msm3"
+@@ -924 +925 @@
+-                  "description": "Conversion de MSM7 vers MSM4 (msm7_3 donne aussi du MSM4).",
++                  "description": "Conversion de MSM7 vers MSM4 (msm7_4 ou msm7_3) ou MSM3 (msm7_to_msm3).",
+@@ -1176 +1177 @@
 -      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Vide : aucune adresse protégée.",
 +      "description": "Adresses ou préfixes (a.b.c.d/n) du hub qui pilote ce caster : la liste de blocage ne leur est pas appliquée (connexions ouvertes jamais coupées par blocklist_drop_on_reload, nouvelles connexions acceptées), avec une ligne WARNING. Elles ne sont jamais bannies et gardent des places sous max_clients. Vide : aucune adresse protégée.",
-@@ -1181,0 +1182,18 @@
+@@ -1181,0 +1183,18 @@
 +    "original_stream_accounts": {
 +      "type": "array",
 +      "items": {
@@ -367,7 +427,7 @@ index 862ed25..03148b6 100644
 +      "x-raison": "Aucun compte ne déroge au retrait GPS L2 par défaut.",
 +      "x-application": "rechargement"
 +    },
-@@ -1308,0 +1327,27 @@
+@@ -1308,0 +1328,27 @@
 +    "log_private": {
 +      "type": "boolean",
 +      "default": false,
@@ -395,7 +455,7 @@ index 862ed25..03148b6 100644
 +      "x-sous-onglet": "fichiers",
 +      "x-application": "rechargement"
 +    },
-@@ -1320,0 +1366,20 @@
+@@ -1320,0 +1367,20 @@
 +    "gps_l2py_correction": {
 +      "type": "boolean",
 +      "default": false,
@@ -416,7 +476,7 @@ index 862ed25..03148b6 100644
 +      "x-sous-onglet": "filtres_rtcm",
 +      "x-application": "rechargement"
 +    },
-@@ -1549,0 +1615,12 @@
+@@ -1549,0 +1616,12 @@
 +    "ban_address_failures": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -429,7 +489,7 @@ index 862ed25..03148b6 100644
 +      "x-application": "rechargement",
 +      "x-unite": "échecs"
 +    },
-@@ -1561,0 +1639,102 @@
+@@ -1561,0 +1640,102 @@
 +    "max_clients_per_address": {
 +      "type": "integer",
 +      "minimum": 0,
@@ -532,7 +592,7 @@ index 862ed25..03148b6 100644
 +      "x-sous-onglet": "comptes",
 +      "x-application": "redemarrage"
 +    },
-@@ -1656,0 +1836,10 @@
+@@ -1656,0 +1837,10 @@
 +    "history_rover_csv": {
 +      "type": "string",
 +      "minLength": 1,
@@ -654,7 +714,7 @@ index cb2543c..f1eed50 100644
 +	REFUSE(ECOUTE "history_rover_csv: /\n", 1, "« history_rover_csv » : hors format");
 +	REFUSE(ECOUTE "history_csv: a.csv\nhistory_rover_csv: a.csv\n", 1, "deux fichiers distincts");
 diff --git a/docs/contrats/admin-api.md b/docs/contrats/admin-api.md
-index a0ce649..26a7984 100644
+index a0ce649..da48824 100644
 --- a/docs/contrats/admin-api.md
 +++ b/docs/contrats/admin-api.md
 @@ -182 +182,5 @@ Corps `user=…&password=…` (le banc ajoute `&x=`). Réponse `200`, `{"result"
@@ -677,8 +737,11 @@ index a0ce649..26a7984 100644
 +`unban` : corps `user=…&password=…&id=N&kind=address` (ou `account`). Réponse `{"result": 1}` si ce
 +bannissement a été levé, `{"result": 0}` sinon (déjà fini).
 +
+@@ -356 +372 @@ ligne STR virtuelle de la sourcetable (champ 12 ≠ 0), et chaque `vbs_mountpoin
+-| `rtcm_filter` | objet ou `null` | l'élément `rtcm_filter` de `caster.yaml` dont `apply` le nomme (`caster-yaml.md`) : `pass` (types transmis), `convert` (liste de `{types, conversion}`, `conversion` : `msm7_3` ou `msm7_4`). C'est la configuration lue, celle que suivent les rovers arrivés depuis le dernier rechargement ; un rover déjà connecté garde le filtre de son arrivée (`rtcm-filtre.md`), voir `rovers_previous_filter` |
++| `rtcm_filter` | objet ou `null` | l'élément `rtcm_filter` de `caster.yaml` dont `apply` le nomme (`caster-yaml.md`) : `pass` (types transmis), `convert` (liste de `{types, conversion}`, `conversion` : `msm7_3`, `msm7_4` ou `msm7_to_msm3`). C'est la configuration lue, celle que suivent les rovers arrivés depuis le dernier rechargement ; un rover déjà connecté garde le filtre de son arrivée (`rtcm-filtre.md`), voir `rovers_previous_filter` |
 diff --git a/docs/contrats/caster-yaml.md b/docs/contrats/caster-yaml.md
-index 1b876bc..6855562 100644
+index 1b876bc..d4d61d4 100644
 --- a/docs/contrats/caster-yaml.md
 +++ b/docs/contrats/caster-yaml.md
 @@ -76,0 +77,2 @@ supposé, non confirmé par un document.
@@ -700,6 +763,9 @@ index 1b876bc..6855562 100644
 +| `log_private` | booléen | absente : non (journaux de l'ancien caster) | les journaux ne gardent ni l'adresse entière des clients (réseau /24 en IPv4, /48 en IPv6), ni la position exacte des rovers (dixième de degré) : [`journaux.md`](journaux.md) § 4 ter ; relue au rechargement, connexions ouvertes comprises |
 +| `log_detail_file` | chemin | absente : rien | avec `log_private`, fichier où vont à part l'adresse entière et la position exacte, pour un dépannage : 24 h et 16 Mio au plus, effacé dès que la clé est retirée et à l'arrêt ; même §. À mettre sur un disque qui n'est pas sauvegardé |
 +| `log_detail_keep` | booléen | absente : non (24 h au plus, comme ci-dessus) | avec `log_detail_file`, ce journal est gardé en permanence, dans des fichiers « nom.AAAAMMJJTHHMMSSZ » : chaque ligne 30 jours au plus, 256 Mio en tout, repris après un arrêt ; changer cette clé ou retirer `log_detail_file` efface tout ; même § |
+@@ -306 +321 @@ Plusieurs éléments sont admis (la répétition VRS en utilise deux : `VBS` et
+-| `conversion` | `msm7_3` ou `msm7_4` | obligatoire | MSM7 (1077, 1087, 1097, 1107, 1117, 1127) vers MSM4 ; `msm7_3` donne aussi un MSM4 chez l'ancien caster, repris tel quel ([`rtcm-filtre.md`](rtcm-filtre.md) § 3.4) | ex, mes |
++| `conversion` | `msm7_3`, `msm7_4` ou `msm7_to_msm3` | obligatoire | MSM7 (1077, 1087, 1097, 1107, 1117, 1127) vers MSM4 pour les deux noms historiques, vers MSM3 uniquement avec `msm7_to_msm3` ([`rtcm-filtre.md`](rtcm-filtre.md) § 3.4) | ex, mes |
 diff --git a/docs/contrats/evenements.md b/docs/contrats/evenements.md
 index 549bebc..b7f877d 100644
 --- a/docs/contrats/evenements.md
@@ -1681,12 +1747,38 @@ index a406939..723a895 100644
 @@ -117 +116,0 @@ journal caster.log (lignes triées) :
 -<horodatage> 127.0.0.1:24103 4 Server EOF
 diff --git a/tests/test_msm.c b/tests/test_msm.c
-index 1875d67..422cbf8 100644
+index 1875d67..23eff25 100644
 --- a/tests/test_msm.c
 +++ b/tests/test_msm.c
 @@ -9,0 +10 @@
 +#include <math.h>
-@@ -456,0 +458,209 @@ static void essai_filtre(void)
+@@ -284,0 +286,10 @@ static void essai_bornes(void)
++	size_t l3 = 0;
++	if (rtcm_msm7_vers_msm3(t, n, s, sizeof s, &l3) && l3 >= 6) {
++		VERIFIE(l3 < l);
++		VERIFIE_ENTIERS(bits(s + 3, 0, 12), 1073);
++		VERIFIE_ENTIERS(rtcm_crc24q(s, l3), 0);
++		VERIFIE(!rtcm_msm7_vers_msm3(t, n, s, l3 - 1, &l2));
++		VERIFIE(rtcm_msm7_vers_msm3(t, n, s, l3, &l2) && l2 == l3);
++	} else {
++		VERIFIE(false);
++	}
+@@ -290,0 +302 @@ static void essai_bornes(void)
++		VERIFIE(!rtcm_msm7_vers_msm3(c, nc, s, sizeof s, &l2));
+@@ -358,0 +371,12 @@ static void convertir_cellules(const struct cellule *c, size_t n)
++	ok = rtcm_msm7_vers_msm3(t, nt, s, sizeof s, &l);
++	VERIFIE(ok);
++	if (!ok) {
++		return;
++	}
++	size_t cel3 = RTCM_MSM_ENTETE_BITS + n + 10;
++	VERIFIE_ENTIERS(l, 6 + (cel3 + 42 * n + 7) / 8);
++	for (size_t k = 0; k < n; k++) {
++		VERIFIE_ENTIERS(signe_essai(bits(s + 3, cel3 + 15 * k, 15), 15), c[k].pr4);
++		VERIFIE_ENTIERS(signe_essai(bits(s + 3, cel3 + 15 * n + 22 * k, 22), 22), c[k].cp4);
++		VERIFIE_ENTIERS(bits(s + 3, cel3 + 37 * n + 4 * k, 4), rtcm_msm_verrou4(500));
++	}
+@@ -456,0 +481,209 @@ static void essai_filtre(void)
 +// Code GPS L2 P(Y) d'un UM980 (rtcm_l2py_*) : huit satellites, signaux 1C, 2W et 2X ; les `l2c`
 +// premiers portent le L2C. Trames fabriquées ici, relues bit à bit.
 +enum { L2PY_NSAT = 8 };
@@ -1896,7 +1988,7 @@ index 1875d67..422cbf8 100644
 +	}
 +}
 +
-@@ -463,0 +674,2 @@ int main(void) // nodiscard: non, point d'entrée du programme
+@@ -463,0 +697,2 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_l2py);
 +	ESSAI(essai_l2py_recepteur);
 diff --git a/tests/test_near.c b/tests/test_near.c
@@ -2012,3 +2104,53 @@ index 751510d..101ac78 100644
 +
 @@ -573,0 +602 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_jalon);
+diff --git a/docs/contrats/rtcm-filtre.md b/docs/contrats/rtcm-filtre.md
+index 618f471..fd517c8 100644
+--- a/docs/contrats/rtcm-filtre.md
++++ b/docs/contrats/rtcm-filtre.md
+@@ -4 +4 @@
+-MSM4) et `src/ntrip/diffusion.c` (envoi aux rovers). Clés : [`caster-yaml.md`](caster-yaml.md)
++MSM3 ou MSM4) et `src/ntrip/diffusion.c` (envoi aux rovers). Clés : [`caster-yaml.md`](caster-yaml.md)
+@@ -35 +35 @@ dans le C).
+-  fichier accepté par l'ancien caster l'est ici avec le même sens.
++  fichier accepté par l'ancien caster l'est ici avec la différence de format décrite au § 3.4.
+@@ -56 +56 @@ rien est coupé après `idle_max_delay` (mesuré, `last_send: 4 seconds ago, max
+-## 3. Conversion MSM7 vers MSM4
++## 3. Conversion MSM7 vers MSM4 ou MSM3
+@@ -122 +122,2 @@ bourrage à zéro ; le CRC-24Q est recalculé. Il est toujours plus court que le
+-  (identique). `msm7_3` donne toujours le même MSM4 que `msm7_4` (§ 3.4), saturé lui aussi.
++  (identique pour les mesures du MSM4). Les mêmes règles de saturation valent pour les champs
++  communs au MSM3 et au MSM4.
+@@ -128 +129 @@ bourrage à zéro ; le CRC-24Q est recalculé. Il est toujours plus court que le
+-### 3.4 `msm7_3`
++### 3.4 Compatibilité et sortie MSM3
+@@ -130,3 +131,9 @@ bourrage à zéro ; le CRC-24Q est recalculé. Il est toujours plus court que le
+-Chez l'ancien caster, `conversion: msm7_3` donne **le même MSM4** que `msm7_4` (mesuré : 1077 → 1074,
+-octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel quel : un vrai MSM3
+-(DF398 seul par satellite, pas de C/N0) serait un écart, à décider par le propriétaire.
++Les noms historiques `msm7_3` et `msm7_4` produisent le même MSM4 (1077 → 1074).
++Pour demander du MSM3 (1077 → 1073), utiliser `conversion: msm7_to_msm3`.
++Aucune conversion n'est active d'origine.
++
++L'en-tête et les masques suivent le § 3.2. Chaque satellite conserve uniquement DF398 (10 bits).
++Les cellules portent, par champ, DF400, DF401, DF402 et DF420 (42 bits par cellule), avec les
++arrondis et les valeurs réservées du § 3.3. Les champs DF397 et DF403 sont absents. Le bourrage
++est nul et le CRC-24Q est recalculé. Les deux formats peuvent être demandés en même temps
++sur la même base. Le caster conserve une conversion distincte par format et par trame.
+@@ -138 +145 @@ octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel que
+-  (`MSM3` pour un `convert` `msm7_3`). **Écart voulu** (borne contre les entrées malveillantes) :
++  (`MSM3` pour `msm7_to_msm3` et, historiquement, pour `msm7_3`). **Écart voulu** (borne contre les entrées malveillantes) :
+@@ -169,2 +176,2 @@ octets identiques), et seule la ligne de journal change (`MSM3`). Repris tel que
+-  filtre) ; la conversion est faite **une fois par paquet** quel que soit le nombre de rovers qui
+-  la demandent, dans un tampon de pile de 1 029 octets ; aucune allocation par paquet.
++  filtre). La conversion est faite **une fois par paquet et par format demandé**, quel que soit le
++  nombre de rovers. Les deux tampons de conversion sont sur la pile et font chacun 1 029 octets.
+diff --git a/tests/test_virtuels.c b/tests/test_virtuels.c
+index 3563284..2f7dd35 100644
+--- a/tests/test_virtuels.c
++++ b/tests/test_virtuels.c
+@@ -109,0 +110,4 @@ static void essai_complet(void)
++	cv.conversion = CONVERSION_MSM7_TO_MSM3;
++	char *msm3 = ecrire(&e, &n);
++	VERIFIE(strstr(msm3, "\"conversion\":\"msm7_to_msm3\"") != nullptr);
++	free(msm3);

@@ -1,10 +1,15 @@
 diff --git a/src/config/config.c b/src/config/config.c
-index 2888d54..4e038e4 100644
+index 2888d54..e8fec3e 100644
 --- a/src/config/config.c
 +++ b/src/config/config.c
 @@ -23,0 +24 @@
 +#include "config/schema.h"
-@@ -510,0 +512,9 @@ enum { CHAMPS_MAX = 128 };
+@@ -199,0 +201 @@ static const char *const CONVERSIONS[] = {
++	[CONVERSION_MSM7_TO_MSM3] = "msm7_to_msm3",
+@@ -498 +500 @@ echec:
+-		erreur_fixer(ch->err, p->ligne, "« %s » : msm7_3 ou msm7_4 attendu", nom);
++		erreur_fixer(ch->err, p->ligne, "« %s » : msm7_3 ou msm7_4 (MSM4), ou msm7_to_msm3 (MSM3) attendu", nom);
+@@ -510,0 +513,9 @@ enum { CHAMPS_MAX = 128 };
 +[[nodiscard]] static size_t indice_champ(const struct champ *champs, size_t nb_champs, const char *cle)
 +{
 +	size_t i = 0;
@@ -14,24 +19,24 @@ index 2888d54..4e038e4 100644
 +	return i;
 +}
 +
-@@ -529,4 +539 @@ enum { CHAMPS_MAX = 128 };
+@@ -529,4 +540 @@ enum { CHAMPS_MAX = 128 };
 -		size_t i = 0;
 -		while (i < nb_champs && strcmp(champs[i].cle, p->cle) != 0) {
 -			i++;
 -		}
 +		size_t i = indice_champ(champs, nb_champs, p->cle);
-@@ -1184 +1191 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1184 +1192 @@ static const struct section SECTION_RTCM_FILTER = {
 -// Liste de noms de points de montage (`cle`), chacun une seule fois.
 +// Noms de montage ou de compte (même alphabet), chacun une seule fois.
-@@ -1194 +1201,2 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1194 +1202,2 @@ static const struct section SECTION_RTCM_FILTER = {
 -		erreur_fixer(ch->err, p->ligne, "« %s » : liste de points de montage attendue", cle);
 +		erreur_fixer(ch->err, p->ligne, "« %s » : liste de %s attendue", cle,
 +			     strcmp(cle, "original_stream_accounts") == 0 ? "comptes" : "points de montage");
-@@ -1209 +1217,2 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1209 +1218,2 @@ static const struct section SECTION_RTCM_FILTER = {
 -				     "« %s » : point de montage (lettres, chiffres, _ - ., 100 au plus) attendu", cle);
 +				     "« %s » : %s (lettres, chiffres, _ - ., 100 au plus) attendu", cle,
 +				     strcmp(cle, "original_stream_accounts") == 0 ? "compte" : "point de montage");
-@@ -1225,0 +1235,7 @@ static const struct section SECTION_RTCM_FILTER = {
+@@ -1225,0 +1236,7 @@ static const struct section SECTION_RTCM_FILTER = {
 +[[nodiscard]] static bool special_originaux(struct chargeur *ch, const struct yaml_paire *p, void *base)
 +{
 +	struct caster_config *cfg = base;
@@ -39,18 +44,18 @@ index 2888d54..4e038e4 100644
 +			     &cfg->nb_original_stream_accounts);
 +}
 +
-@@ -1260,0 +1277 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1260,0 +1278 @@ static const struct champ CHAMPS_RACINE[] = {
 +	SPECIAL("original_stream_accounts", special_originaux),
-@@ -1269,0 +1287,3 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1269,0 +1288,3 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, log_private, T_BOOLEEN, 0, 0, false), // extension (journaux.md § 4 ter)
 +	CHAMP(struct caster_config, log_detail_file, T_TEXTE, 0, 0, false),
 +	CHAMP(struct caster_config, log_detail_keep, T_BOOLEEN, 0, 0, false),
-@@ -1270,0 +1291,2 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1270,0 +1292,2 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, gps_l2py_correction, T_BOOLEEN, 0, 0, false), // extension (ntrip.md § 2.2)
 +	CHAMP(struct caster_config, gps_l2py_fixed_build, T_ENTIER, 0, 999999999, false),
-@@ -1292,0 +1315 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1292,0 +1316 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, ban_address_failures, T_ENTIER, 0, 100000, false),
-@@ -1293,0 +1317,9 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1293,0 +1318,9 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, max_clients_per_address, T_ENTIER, 0, 10000000, false),
 +	CHAMP(struct caster_config, vbs_connections_per_client, T_ENTIER, 0, 1024, false), // extension (ntrip.md § 6.2)
 +	CHAMP(struct caster_config, vbs_new_tiles_per_client, T_ENTIER, 0, 10000, false),
@@ -60,11 +65,11 @@ index 2888d54..4e038e4 100644
 +	CHAMP(struct caster_config, dead_peer_timeout, T_ENTIER, 0, 3600, false),
 +	CHAMP(struct caster_config, session_takeover, T_BOOLEEN, 0, 0, false),
 +	CHAMP(struct caster_config, start_without_bad_lines, T_BOOLEEN, 0, 0, false),
-@@ -1307,0 +1340 @@ static const struct champ CHAMPS_RACINE[] = {
+@@ -1307,0 +1341 @@ static const struct champ CHAMPS_RACINE[] = {
 +	CHAMP(struct caster_config, history_rover_csv, T_TEXTE, 0, 0, false),
-@@ -1362,0 +1396 @@ static void defauts_racine(struct caster_config *cfg)
+@@ -1362,0 +1397 @@ static void defauts_racine(struct caster_config *cfg)
 +		.vbs_new_tile_delay = 10,
-@@ -1541,0 +1576,11 @@ static const struct {
+@@ -1541,0 +1577,11 @@ static const struct {
 +	if (cfg->history_rover_csv != nullptr) {
 +		const char *nom = cfg->history_rover_csv;
 +		if (*nom == '\0' || nom[strlen(nom) - 1] == '/') {
@@ -76,7 +81,7 @@ index 2888d54..4e038e4 100644
 +			return false;
 +		}
 +	}
-@@ -1653,0 +1699,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
+@@ -1653,0 +1700,10 @@ static const struct section *const SECTIONS_DECRITES[] = {
 +[[nodiscard]] static const struct section *section_nommee(const char *nom)
 +{
 +	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
@@ -87,7 +92,7 @@ index 2888d54..4e038e4 100644
 +	return nullptr;
 +}
 +
-@@ -1711,6 +1766,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1711,6 +1767,5 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	for (size_t k = 0; k < NB(SECTIONS_DECRITES); k++) {
 -		if (strcmp(SECTIONS_DECRITES[k]->nom, nom) == 0) {
 -			sortie->genre = CONFIG_GENRE_SECTIONS;
@@ -99,46 +104,46 @@ index 2888d54..4e038e4 100644
 +		sortie->genre = CONFIG_GENRE_SECTIONS;
 +		sortie->sous_section = s->nom;
 +		return;
-@@ -1718 +1772 @@ static void decrire_special(const char *section, const struct champ *c, struct c
+@@ -1718 +1773 @@ static void decrire_special(const char *section, const struct champ *c, struct c
 -	if (c->special == special_raw_mountpoints || c->special == special_ppp_rtk_mountpoints) {
 +	if (c->special == special_originaux || c->special == special_raw_mountpoints || c->special == special_ppp_rtk_mountpoints) {
-@@ -1894,0 +1949,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1894,0 +1950,4 @@ void config_liberer(struct caster_config *cfg)
 +	for (size_t k = 0; k < cfg->nb_original_stream_accounts; k++) {
 +		free(cfg->original_stream_accounts[k]);
 +	}
 +	free(cfg->original_stream_accounts);
-@@ -1924,0 +1983 @@ void config_liberer(struct caster_config *cfg)
+@@ -1924,0 +1984 @@ void config_liberer(struct caster_config *cfg)
 +	free(cfg->log_detail_file);
-@@ -1933,0 +1993 @@ void config_liberer(struct caster_config *cfg)
+@@ -1933,0 +1994 @@ void config_liberer(struct caster_config *cfg)
 +	free(cfg->history_rover_csv);
-@@ -1946 +2006,4 @@ void config_liberer(struct caster_config *cfg)
+@@ -1946 +2007,4 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_texte(const char *texte, size_t taille, struct caster_config *cfg, struct erreur *err)
 +// Conserver l'arbre validé jusqu'au bilan éventuel. Le contrôle de migration voit ainsi chaque
 +// clé écrite, y compris au-delà du plafond des avertissements, sans rouvrir le fichier.
 +[[nodiscard]] static struct yaml_noeud *charger_texte(const char *texte, size_t taille, struct caster_config *cfg,
 +						      struct erreur *err)
-@@ -1955 +2018 @@ void config_liberer(struct caster_config *cfg)
+@@ -1955 +2019 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1965 +2027,0 @@ void config_liberer(struct caster_config *cfg)
+@@ -1965 +2028,0 @@ void config_liberer(struct caster_config *cfg)
 -	yaml_liberer(racine);
-@@ -1966,0 +2029 @@ void config_liberer(struct caster_config *cfg)
+@@ -1966,0 +2030 @@ void config_liberer(struct caster_config *cfg)
 +		yaml_liberer(racine);
-@@ -1967,0 +2031 @@ void config_liberer(struct caster_config *cfg)
+@@ -1967,0 +2032 @@ void config_liberer(struct caster_config *cfg)
 +		return nullptr;
-@@ -1969 +2033 @@ void config_liberer(struct caster_config *cfg)
+@@ -1969 +2034 @@ void config_liberer(struct caster_config *cfg)
 -	return ok;
 +	return racine;
-@@ -1972 +2036 @@ void config_liberer(struct caster_config *cfg)
+@@ -1972 +2037 @@ void config_liberer(struct caster_config *cfg)
 -[[nodiscard]] bool config_lire_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
 +[[nodiscard]] static struct yaml_noeud *charger_fichier(const char *chemin, struct caster_config *cfg, struct erreur *err)
-@@ -1980 +2044 @@ void config_liberer(struct caster_config *cfg)
+@@ -1980 +2045 @@ void config_liberer(struct caster_config *cfg)
 -		return false;
 +		return nullptr;
-@@ -1982 +2046 @@ void config_liberer(struct caster_config *cfg)
+@@ -1982 +2047 @@ void config_liberer(struct caster_config *cfg)
 -	bool ok = config_lire_texte(tampon, lu, cfg, err);
 +	struct yaml_noeud *racine = charger_texte(tampon, lu, cfg, err);
-@@ -1983,0 +2048,16 @@ void config_liberer(struct caster_config *cfg)
+@@ -1983,0 +2049,16 @@ void config_liberer(struct caster_config *cfg)
 +	return racine;
 +}
 +
@@ -155,7 +160,7 @@ index 2888d54..4e038e4 100644
 +	struct yaml_noeud *racine = charger_fichier(chemin, cfg, err);
 +	bool ok = racine != nullptr;
 +	yaml_liberer(racine);
-@@ -1986,0 +2067,106 @@ void config_liberer(struct caster_config *cfg)
+@@ -1986,0 +2068,106 @@ void config_liberer(struct caster_config *cfg)
 +// ---------------------------------------------------------------------------------------------
 +// Contrôle de migration. La lecture a déjà vérifié le type de chaque valeur connue.
 +
@@ -262,7 +267,7 @@ index 2888d54..4e038e4 100644
 +	return ok && !ferror(f);
 +}
 +
-@@ -2078,0 +2265,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2078,0 +2266,7 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->log_private) {
 +		(void)fprintf(f, "  adresses des clients réduites à leur réseau, positions des rovers au dixième de degré\n");
 +	}
@@ -270,12 +275,12 @@ index 2888d54..4e038e4 100644
 +		(void)fprintf(f, "  journal détaillé, %s : %s\n",
 +			      cfg->log_detail_keep ? "gardé, 30 jours au plus par ligne" : "24 h au plus", cfg->log_detail_file);
 +	}
-@@ -2140,0 +2334,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2140,0 +2335,4 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +		if (cfg->ban_address_failures > 0) {
 +			(void)fprintf(f, "  bannissement : par compte ; l'adresse entière après %lld échec(s)\n",
 +				      (long long)cfg->ban_address_failures);
 +		}
-@@ -2157,0 +2355,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2157,0 +2356,28 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->max_clients_per_address > 0) {
 +		(void)fprintf(f, "  connexions par adresse : %lld au plus, sauf règle de la liste de blocage\n",
 +			      (long long)cfg->max_clients_per_address);
@@ -304,31 +309,33 @@ index 2888d54..4e038e4 100644
 +	if (cfg->start_without_bad_lines) {
 +		(void)fprintf(f, "  démarrage : une ligne fautive des fichiers d'accès est ignorée, avec un avertissement\n");
 +	}
-@@ -2168,0 +2394,3 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
+@@ -2168,0 +2395,3 @@ void config_resumer(const struct caster_config *cfg, FILE *f)
 +	if (cfg->history_rover_csv != nullptr) {
 +		fprintf(f, "  historique détaillé des rovers (CSV) : %s\n", cfg->history_rover_csv);
 +	}
 diff --git a/src/config/config.h b/src/config/config.h
-index e5d3c89..e9551b1 100644
+index e5d3c89..56efeb3 100644
 --- a/src/config/config.h
 +++ b/src/config/config.h
-@@ -197,0 +198,4 @@ struct caster_config {
+@@ -35,0 +36 @@ enum conversion_rtcm {
++	CONVERSION_MSM7_TO_MSM3,
+@@ -197,0 +199,4 @@ struct caster_config {
 +	// Journaux sans adresse entière ni position exacte (journaux.md § 4 ter) ; absente : non.
 +	bool log_private;
 +	char *log_detail_file; // ce que log_private retire, 24 h au plus, pour un dépannage
 +	bool log_detail_keep;  // gardé plutôt en permanence, 30 jours au plus par ligne
-@@ -199,0 +204,5 @@ struct caster_config {
+@@ -199,0 +205,5 @@ struct caster_config {
 +	// Retrait du signal GPS L2 P(Y) d'un UM980 en présence de L2C (rtcm/msm.h) ; absente : non.
 +	char **original_stream_accounts; // noms des comptes vérifiés qui gardent tous les signaux GPS
 +	size_t nb_original_stream_accounts;
 +	bool gps_l2py_correction;
 +	int64_t gps_l2py_fixed_build; // premier micrologiciel qui n'en a plus besoin ; 0 : aucun connu
-@@ -225,0 +235,4 @@ struct caster_config {
+@@ -225,0 +236,4 @@ struct caster_config {
 +	// 0 : ban_failures échecs bannissent l'adresse. Au-delà : ils n'écartent que le compte en
 +	// cause depuis cette adresse ; l'adresse n'est bannie qu'après ce nombre d'échecs, tous
 +	// comptes confondus, et jamais si elle est au hub ou illimitée (-1) dans la liste de blocage.
 +	int64_t ban_address_failures;
-@@ -226,0 +240,11 @@ struct caster_config {
+@@ -226,0 +241,11 @@ struct caster_config {
 +	int64_t http_request_max_size;  // requête entière, en-têtes compris (octets ; 0 : lignes bornées seulement)
 +	int64_t connections_memory_max; // mémoire de toutes les connexions ensemble (Mio ; 0 : sans plafond)
 +	int64_t dead_peer_timeout;      // liaison sans réponse coupée après ce temps (s ; 0 : le système décide)
@@ -340,15 +347,15 @@ index e5d3c89..e9551b1 100644
 +	int64_t vbs_connections_per_client; // rovers servis en même temps
 +	int64_t vbs_new_tiles_per_client;   // réserve de tuiles nouvelles
 +	int64_t vbs_new_tile_delay;         // délai (s) pour en retrouver une
-@@ -247,0 +272 @@ struct caster_config {
+@@ -247,0 +273 @@ struct caster_config {
 +	char *history_rover_csv;       // événements des rovers, sans adresse ni position
-@@ -298,0 +324,4 @@ struct caster_config {
+@@ -298,0 +325,4 @@ struct caster_config {
 +// Contrôle strict du seul YAML. Écrit les états sans valeur ni texte libre. Faux si la lecture
 +// échoue, si une fonction demandée manque ou si le rapport n'a pas pu être écrit.
 +[[nodiscard]] bool config_verifier_migration(const char *chemin, FILE *f);
 +
 diff --git a/src/config/schema.c b/src/config/schema.c
-index 97c2d9a..f966174 100644
+index 97c2d9a..c816213 100644
 --- a/src/config/schema.c
 +++ b/src/config/schema.c
 @@ -40,7 +39,0 @@ enum { NOM_MAX = 128, MONTAGE_MAX = 100 };
@@ -434,6 +441,9 @@ index 97c2d9a..f966174 100644
 @@ -375,0 +429,2 @@ static const struct reglage REGLAGES[] = {
 +	{ .nom = "history_rover_csv", .groupe = "journaux", .application = A_RECHARGEMENT, .motif = "^.*[^/]$",
 +	  .aide = "Historique détaillé des sessions rover en CSV, sans adresse ni position. Choisir un fichier distinct de history_csv. Absent par défaut." },
+@@ -508 +563 @@ static const struct reglage REGLAGES[] = {
+-	  "Conversion de MSM7 vers MSM4 (msm7_3 donne aussi du MSM4)."),
++	  "Conversion de MSM7 vers MSM4 (msm7_4 ou msm7_3) ou MSM3 (msm7_to_msm3)."),
 @@ -640,0 +696,18 @@ struct ecriture {
 +[[nodiscard]] enum application schema_application(const char *nom)
 +{
@@ -565,7 +575,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..1bc09bb 100644
+index 9552447..4e573da 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -18 +18,7 @@
@@ -643,7 +653,15 @@ index 9552447..1bc09bb 100644
 +
 @@ -193,0 +254 @@ void base_desabonner(struct connexion *rover)
 +	liberer_attente(rover);
-@@ -248,0 +310,7 @@ void filtres_liberer(struct service *s)
+@@ -244 +305,6 @@ void filtres_liberer(struct service *s)
+-			enum rtcm_action a = c->convert[i].conversion == CONVERSION_MSM7_3 ? RTCM_EN_MSM3 : RTCM_EN_MSM4;
++			enum rtcm_action a = RTCM_EN_MSM4;
++			if (c->convert[i].conversion == CONVERSION_MSM7_TO_MSM3) {
++				a = RTCM_EN_MSM3;
++			} else if (c->convert[i].conversion == CONVERSION_MSM7_3) {
++				a = RTCM_ALIAS_MSM4;
++			}
+@@ -248,0 +315,7 @@ void filtres_liberer(struct service *s)
 +		// Un filtre passant tous les MSM ne doit introduire aucune latence.
 +		for (unsigned int t_msm = 1071; t_msm <= 1137; t_msm++) {
 +			if (t_msm % 10 >= 1 && t_msm % 10 <= 7 && t[k]->action[t_msm] != RTCM_PASSER) {
@@ -651,14 +669,36 @@ index 9552447..1bc09bb 100644
 +				break;
 +			}
 +		}
-@@ -278 +345,0 @@ struct conversion {
+@@ -267,2 +340 @@ void filtres_liberer(struct service *s)
+-// Conversion d'un paquet, faite au plus une fois quel que soit le nombre de rovers filtrés qui
+-// la demandent (msm7_3 et msm7_4 donnent la même trame : contrat § 3.4).
++// Chaque format est calculé au plus une fois par paquet, à la première demande.
+@@ -278 +349,0 @@ struct conversion {
 -	size_t echecs; // rovers à qui la trame n'a pas pu être envoyée convertie
-@@ -285,0 +353 @@ struct conversion {
+@@ -282,0 +354,4 @@ struct conversion {
++struct conversions {
++	struct conversion msm3, msm4;
++};
++
+@@ -285 +360,2 @@ struct conversion {
+-[[nodiscard]] static bool filtrer(const struct connexion *r, const struct rtcm_paquet *p, struct conversion *cv,
++[[nodiscard]] static bool filtrer(const struct connexion *r, const struct rtcm_paquet *p, struct conversions *cache,
 +				  size_t *echecs,
-@@ -300 +368 @@ struct conversion {
+@@ -294,0 +371 @@ struct conversion {
++	struct conversion *cv = a == RTCM_EN_MSM3 ? &cache->msm3 : &cache->msm4;
+@@ -296 +373,4 @@ struct conversion {
+-		cv->etat = rtcm_msm7_vers_msm4(p->octets, p->longueur, cv->trame, sizeof cv->trame, &cv->longueur) ? 1 : -1;
++		bool ok = a == RTCM_EN_MSM3
++			? rtcm_msm7_vers_msm3(p->octets, p->longueur, cv->trame, sizeof cv->trame, &cv->longueur)
++			: rtcm_msm7_vers_msm4(p->octets, p->longueur, cv->trame, sizeof cv->trame, &cv->longueur);
++		cv->etat = ok ? 1 : -1;
+@@ -300 +380 @@ struct conversion {
 -		if (++cv->echecs <= CONVERSION_LIGNES_MAX) {
 +		if (++*echecs <= CONVERSION_LIGNES_MAX) {
-@@ -310,0 +379,105 @@ struct conversion {
+@@ -302 +382 @@ struct conversion {
+-				       a == RTCM_EN_MSM3 ? '3' : '4');
++				       a == RTCM_EN_MSM4 ? '4' : '3');
+@@ -310,0 +391,105 @@ struct conversion {
 +// Seul le dernier fragment conservé peut encore nécessiter une nouvelle fin.
 +// Une minuterie par abonnement filtré borne son attente, même sans autre paquet.
 +struct attente_msm {
@@ -764,7 +804,7 @@ index 9552447..1bc09bb 100644
 +	return true;
 +}
 +
-@@ -333,4 +506,256 @@ static void compter_type(struct base_vivante *b, unsigned int type)
+@@ -333,4 +518,256 @@ static void compter_type(struct base_vivante *b, unsigned int type)
 -// Un paquet vers chaque abonné. Un rover dont la file dépasse backlog_evbuffer est coupé tout
 -// de suite (sa file est perdue) : la mémoire par rover reste bornée. Un rover filtré
 -// (`rtcm_filter`) reçoit le paquet tel quel, converti ou rien ; un paquet qu'il ne reçoit pas ne
@@ -1025,7 +1065,7 @@ index 9552447..1bc09bb 100644
 +	return longueur;
 +}
 +
-@@ -356,0 +782,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -356,0 +794,8 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +	// L’identification de la base suit sa propre annonce, même si un module la retire.
 +	if (p->genre == RTCM_TRAME && !b->vbs && p->type == 1033) {
 +		rtcm_l2py_recepteur(&b->l2py_id, p->octets, p->longueur);
@@ -1034,7 +1074,7 @@ index 9552447..1bc09bb 100644
 +			b->l2py_sans_l2c = false;
 +		}
 +	}
-@@ -389,3 +822,21 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -389,3 +834,21 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -	struct conversion cv; // seuls `etat` et `echecs` sont écrits tant qu'aucun rover ne demande de conversion
 -	cv.etat = 0;
 -	cv.echecs = 0;
@@ -1050,23 +1090,23 @@ index 9552447..1bc09bb 100644
 +		reduit.longueur = taille_l2;
 +		p = &reduit;
 +	}
-+	struct conversion cv[2];
++	struct conversions cv[2]; // les tampons ne sont écrits que pour les formats demandés
 +	for (size_t j = 0; j < 2; j++) {
-+		cv[j].etat = 0;
++		cv[j].msm3.etat = cv[j].msm4.etat = 0;
 +	}
 +	size_t echecs = 0;
 +	struct rtcm_msm_epoque epoque;
 +	bool msm = p->type >= 1071 && p->type <= 1137 && p->type % 10 >= 1 && p->type % 10 <= 7;
 +	bool valide = msm && p->genre == RTCM_TRAME && rtcm_msm_epoque_lire(p->octets, p->longueur, &epoque);
 +	suivre_corrections(s, b, p, valide ? &epoque : nullptr, maintenant);
-@@ -395,2 +846,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -395,2 +858,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		const unsigned char *octets = p->octets;
 -		size_t longueur = p->longueur;
 +		bool entier = taille_l2 != 0 && acces_original(s, r);
 +		const struct rtcm_paquet *trame = entier ? original : p;
 +		const unsigned char *octets = trame->octets;
 +		size_t longueur = trame->longueur;
-@@ -399,4 +852,5 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -399,4 +864,5 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (r->filtre != nullptr && p->genre != RTCM_BRUT) {
 -			if (!filtrer(r, p, &cv, &octets, &longueur)) {
 -				r = suivant;
@@ -1076,28 +1116,28 @@ index 9552447..1bc09bb 100644
 +			if (trame->genre != RTCM_BRUT && !filtrer(r, trame, &cv[entier ? 1 : 0], &echecs,
 +								&octets, &longueur)) {
 +				longueur = 0;
-@@ -403,0 +858 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -403,0 +870 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			ok = regrouper(r, valide ? &epoque : nullptr, octets, &longueur);
-@@ -406 +861 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -406 +873 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -		if (evbuffer_add(sortie, octets, longueur) != 0) {
 +		if (!ok || (longueur != 0 && evbuffer_add(sortie, octets, longueur) != 0)) {
-@@ -413,2 +868,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -413,2 +880,4 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			r->dernier_envoi = maintenant;
 -			r->octets += longueur;
 +			if (longueur != 0) {
 +				r->dernier_envoi = maintenant;
 +				r->octets += longueur;
 +			}
-@@ -422,0 +880,2 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -422,0 +892,2 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 +			} else if (longueur != 0 && s->histo_rovers != nullptr) {
 +				historique_correction(r, p);
-@@ -430 +889 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -430 +901 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -	if (cv.echecs > CONVERSION_LIGNES_MAX) {
 +	if (echecs > CONVERSION_LIGNES_MAX) {
-@@ -432 +891 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
+@@ -432 +903 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			       cv.echecs - CONVERSION_LIGNES_MAX, b->nom);
 +			       echecs - CONVERSION_LIGNES_MAX, b->nom);
-@@ -472,0 +932,7 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
+@@ -472,0 +944,7 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
 +			// Plus de position pour /rtcm ni pour un nouvel abonné NEAR. Seule une
 +			// nouvelle trame 1005 ou 1006 au retour en RTCM pourra les renseigner.
 +			source->base->longueur_position = 0;
@@ -1312,9 +1352,12 @@ index 023807e..10631bf 100644
 +// est refusé (l'ancienne configuration reste).
 +[[nodiscard]] bool service_recharger(struct service *s, struct bilan_rechargement *b);
 diff --git a/src/rtcm/msm.c b/src/rtcm/msm.c
-index c2f2c19..f0dfe81 100644
+index c2f2c19..c0dafc3 100644
 --- a/src/rtcm/msm.c
 +++ b/src/rtcm/msm.c
+@@ -4 +4 @@
+-// Conversion MSM7 vers MSM4 (msm.h). Champs relus bit à bit ; chaque lecture est bornée par la
++// Conversion MSM7 vers MSM3 ou MSM4 (msm.h). Champs relus bit à bit, chaque lecture est bornée par la
 @@ -11,0 +12 @@
 +#include <stdlib.h>
 @@ -57,0 +59,74 @@
@@ -1392,7 +1435,81 @@ index c2f2c19..f0dfe81 100644
 +	trame[n - 1] = (unsigned char)(crc & 0xFFU);
 +}
 +
-@@ -220,0 +296,189 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+@@ -100 +175 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-// « invalide » (`invalide` vrai) donne la valeur « invalide » du MSM4 (rtcm-filtre.md § 3.3).
++// « invalide » (`invalide` vrai) donne la valeur « invalide » en sortie (rtcm-filtre.md § 3.3).
+@@ -126,2 +201,2 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-[[nodiscard]] bool rtcm_msm7_vers_msm4(const unsigned char *trame, size_t n, unsigned char *sortie, size_t taille,
+-				       size_t *longueur)
++[[nodiscard]] static bool convertir(const unsigned char *trame, size_t n, unsigned char *sortie, size_t taille,
++				    size_t *longueur, bool msm3)
+@@ -167,4 +242,4 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	// MSM4 : 18 bits par satellite (8 + 10), 48 par cellule (15 + 22 + 4 + 1 + 6).
+-	size_t bits4 = sat7 + 18 * nsat + 48 * ncel;
+-	size_t octets4 = (bits4 + 7) / 8;
+-	if (octets4 > RTCM_TRAME_MAX - 6 || taille < octets4 + 6) {
++	// Le MSM3 omet les millisecondes entières (DF397) et le C/N0 (DF403).
++	size_t bits = sat7 + (msm3 ? 10U : 18U) * nsat + (msm3 ? 42U : 48U) * ncel;
++	size_t charge = (bits + 7) / 8;
++	if (charge > RTCM_TRAME_MAX - 6 || taille < charge + 6) {
+@@ -173 +248 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	memset(sortie, 0, octets4 + 6);
++	memset(sortie, 0, charge + 6);
+@@ -175,4 +250,4 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	sortie[1] = (unsigned char)(octets4 >> 8);
+-	sortie[2] = (unsigned char)(octets4 & 0xFFU);
+-	struct ecriture e = {.o = sortie + 3, .total = octets4 * 8, .pos = 0};
+-	ecrire(&e, type - 3, 12);
++	sortie[1] = (unsigned char)(charge >> 8);
++	sortie[2] = (unsigned char)(charge & 0xFFU);
++	struct ecriture e = {.o = sortie + 3, .total = charge * 8, .pos = 0};
++	ecrire(&e, type - (msm3 ? 4U : 3U), 12);
+@@ -184,4 +259,5 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	// Satellites : millisecondes entières (DF397) puis fraction (DF398) ; l'information étendue et
+-	// la vitesse grossière de phase (DF399) n'existent pas en MSM4.
+-	for (size_t k = 0; k < nsat; k++) {
+-		ecrire(&e, lire(m, total, sat7 + 8 * k, 8), 8);
++	// Les deux formats conservent la fraction DF398.
++	if (!msm3) {
++		for (size_t k = 0; k < nsat; k++) {
++			ecrire(&e, lire(m, total, sat7 + 8 * k, 8), 8);
++		}
+@@ -194,2 +270,2 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	// rapport signal sur bruit 2^-4 dBHz (DF408) vers 1 dBHz (DF403) ; DF404 n'existe pas en MSM4.
+-	// Une mesure hors de la plage MSM4 est saturée, jamais tronquée (écart voulu, § 3.3).
++	// en MSM4 seulement rapport signal sur bruit 2^-4 dBHz (DF408) vers 1 dBHz (DF403).
++	// Toute mesure hors plage est saturée (§ 3.3).
+@@ -211,2 +287,4 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	for (size_t k = 0; k < ncel; k++) {
+-		ecrire(&e, cnr4(lire(m, total, cn + 10 * k, 10)), 6);
++	if (!msm3) {
++		for (size_t k = 0; k < ncel; k++) {
++			ecrire(&e, cnr4(lire(m, total, cn + 10 * k, 10)), 6);
++		}
+@@ -214,5 +292,5 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
+-	uint32_t crc = rtcm_crc24q(sortie, octets4 + 3);
+-	sortie[octets4 + 3] = (unsigned char)(crc >> 16);
+-	sortie[octets4 + 4] = (unsigned char)((crc >> 8) & 0xFFU);
+-	sortie[octets4 + 5] = (unsigned char)(crc & 0xFFU);
+-	*longueur = octets4 + 6;
++	uint32_t crc = rtcm_crc24q(sortie, charge + 3);
++	sortie[charge + 3] = (unsigned char)(crc >> 16);
++	sortie[charge + 4] = (unsigned char)((crc >> 8) & 0xFFU);
++	sortie[charge + 5] = (unsigned char)(crc & 0xFFU);
++	*longueur = charge + 6;
+@@ -220,0 +299,201 @@ static void ecrire(struct ecriture *e, uint32_t v, unsigned int nb)
++
++[[nodiscard]] bool rtcm_msm7_vers_msm3(const unsigned char *trame, size_t n, unsigned char *sortie, size_t taille,
++				       size_t *longueur)
++{
++	return convertir(trame, n, sortie, taille, longueur, true);
++}
++
++[[nodiscard]] bool rtcm_msm7_vers_msm4(const unsigned char *trame, size_t n, unsigned char *sortie, size_t taille,
++				       size_t *longueur)
++{
++	return convertir(trame, n, sortie, taille, longueur, false);
++}
 +
 +// Code GPS L2 P(Y) (msm.h) --------------------------------------------------------------------
 +
@@ -1583,12 +1700,19 @@ index c2f2c19..f0dfe81 100644
 +	return n;
 +}
 diff --git a/src/rtcm/msm.h b/src/rtcm/msm.h
-index 47e4b5e..bcb1ae1 100644
+index 47e4b5e..c098bac 100644
 --- a/src/rtcm/msm.h
 +++ b/src/rtcm/msm.h
-@@ -12,0 +13 @@
+@@ -4,4 +4,2 @@
+-// Conversion d'un message MSM7 en MSM4 (docs/contrats/rtcm-filtre.md § 3), comme le caster en
+-// service le fait pour `rtcm_filter` (`conversion: msm7_4`, et `msm7_3`, qui chez lui donne aussi
+-// un MSM4). Structure des MSM : norme RTCM 10403.3 § 3.5.6 (champs DF393 à DF420), vérifiée avec
+-// le décodeur libre pyrtcm (BSD-3, outil d'essai seulement). Fonctions pures, sans allocation.
++// Conversion d'un message MSM7 en MSM3 ou MSM4 (docs/contrats/rtcm-filtre.md § 3).
++// Structure des MSM selon RTCM 10403.3 § 3.5.6 (champs DF393 à DF420). Fonctions sans allocation.
+@@ -12,0 +11 @@
 +#include <stdint.h>
-@@ -18,0 +20,14 @@ enum {
+@@ -18,0 +18,14 @@ enum {
 +struct rtcm_msm_epoque {
 +	unsigned int station;
 +	unsigned int ms; // millisecondes de la semaine GPS
@@ -1603,6 +1727,17 @@ index 47e4b5e..bcb1ae1 100644
 +// Sur la copie d'une trame MSM vérifiée, poser DF393 à zéro et refaire son CRC.
 +void rtcm_msm_fin(unsigned char *trame, size_t n);
 +
+@@ -23 +36 @@ enum {
+-// Indicateur de verrouillage MSM4 (DF402, 4 bits) tiré de l'indicateur étendu MSM7 (DF407,
++// Indicateur de verrouillage MSM3 et MSM4 (DF402, 4 bits) tiré de l'indicateur étendu MSM7 (DF407,
+@@ -29,2 +42,2 @@ enum {
+-// CRC n'est pas vérifié ici) d'un MSM7 en MSM4 dans `sortie` (`taille` octets, RTCM_TRAME_MAX
+-// suffisent toujours : le MSM4 est plus court que le MSM7). Rend faux, sans rien écrire d'utile,
++// CRC n'est pas vérifié ici) d'un MSM7 en MSM3 ou MSM4 dans `sortie` (`taille` octets,
++// RTCM_TRAME_MAX suffisent toujours). Rend faux, sans rien écrire d'utile,
+@@ -32,0 +46,2 @@ enum {
++[[nodiscard]] bool rtcm_msm7_vers_msm3(const unsigned char *trame, size_t n, unsigned char *sortie, size_t taille,
++				       size_t *longueur);
 @@ -35,0 +51,15 @@ enum {
 +// Annonce 1033 complète. Une trame illisible laisse la précédente en place.
 +// Le seuil est relu sans attendre une nouvelle annonce. Un numéro inconnu
@@ -2509,10 +2644,14 @@ index 06ebe3e..eaf1188 100644
 +		return;
 +	}
 diff --git a/src/rtcm/filtre.h b/src/rtcm/filtre.h
-index 40c2b74..359a9e1 100644
+index 40c2b74..f33e599 100644
 --- a/src/rtcm/filtre.h
 +++ b/src/rtcm/filtre.h
-@@ -30,0 +31 @@ struct rtcm_filtre {
+@@ -26 +26,2 @@ enum rtcm_action : unsigned char {
+-	RTCM_EN_MSM3,     // `msm7_3` : chez l'actuel, la même conversion en MSM4 (contrat § 3.4)
++	RTCM_ALIAS_MSM4,  // msm7_3 conserve les octets MSM4 et le libellé historique du journal
++	RTCM_EN_MSM3,     // MSM7 converti en MSM3 (`msm7_to_msm3`)
+@@ -30,0 +32 @@ struct rtcm_filtre {
 +	bool peut_ecarter_msm;
 diff --git a/src/acces/bannissement.c b/src/acces/bannissement.c
 index 67b1dc4..0a91344 100644
@@ -5051,3 +5190,14 @@ index 1aae520..10bf51b 100644
 +++ b/src/ntrip/virtuels.c
 @@ -23,0 +24 @@ void virtuels_noter_choix(struct connexion *c, const char *raison)
 +	historique_base(c, c->abonnement, c->near_choisi ? raison : "initial");
+diff --git a/src/admin/virtuels.c b/src/admin/virtuels.c
+index 4a696e4..3549350 100644
+--- a/src/admin/virtuels.c
++++ b/src/admin/virtuels.c
+@@ -176,2 +176,4 @@ static void filtre(struct tampon *t, const struct cfg_rtcm_filter *f)
+-		texte(t, f->convert[k].conversion == CONVERSION_MSM7_3 ? ",\"conversion\":\"msm7_3\"}"
+-								      : ",\"conversion\":\"msm7_4\"}");
++		enum conversion_rtcm v = f->convert[k].conversion;
++		texte(t, v == CONVERSION_MSM7_3         ? ",\"conversion\":\"msm7_3\"}" :
++		         v == CONVERSION_MSM7_TO_MSM3 ? ",\"conversion\":\"msm7_to_msm3\"}" :
++		                                        ",\"conversion\":\"msm7_4\"}");
