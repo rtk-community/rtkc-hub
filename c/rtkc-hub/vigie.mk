@@ -297,6 +297,12 @@ vigie-base-epn-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-enregistrement.cjs --faux vigie $(B)/gen/vigie
 check: vigie-base-epn-check
 
+.PHONY: vigie-base-enregistrement-check
+vigie-base-enregistrement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-enregistrement.cjs vigie $(B)/gen/vigie
+
+check: vigie-base-enregistrement-check
+
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-ergonomie-interrupteurs.cjs vigie $(B)/gen/vigie

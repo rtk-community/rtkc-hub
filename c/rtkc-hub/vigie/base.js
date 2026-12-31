@@ -1737,6 +1737,27 @@
 
   // ---- page
   function rendre() { if (CTX.outils) { CTX.outils.rendre(); } }
+  function enregistrementStation(d, l) {
+    if (!d.b || d.b.demo || d.b.origin !== "local" || !(DROITS[d.me.role] >= 2 || d.me.role === "owner")) { return ""; }
+    var en = l === "en", r = d.b.recording;
+    var etats = en ? { off: "Disabled", waiting: "Waiting for data", writing: "Recording", paused: "Paused" } :
+      { off: "Désactivé", waiting: "En attente de mesures", writing: "En cours", paused: "En pause" };
+    var causes = en ? { space: "Disk reserve reached", missing: "Disk missing", unresponsive: "Disk not responding", io: "Write error" } :
+      { space: "Réserve de disque atteinte", missing: "Disque absent", unresponsive: "Disque sans réponse", io: "Erreur d’écriture" };
+    var etat = r && etats[r.state], texte = etat || (en ? "Not reported" : "Non communiqué");
+    if (etat) {
+      if (r.state === "paused" && causes[r.reason]) { texte += " · " + causes[r.reason]; }
+      if (Number.isFinite(r.free_bytes) && r.free_bytes >= 0) {
+        var n = r.free_bytes, i = 0, unites = en ? ["bytes", "kB", "MB", "GB", "TB"] : ["octets", "ko", "Mo", "Go", "To"];
+        while (n >= 1000 && i < unites.length - 1) { n /= 1000; i++; }
+        texte += (en ? " · Free space " : " · Place libre ") + VB.nb(n, i ? 1 : 0, l) + " " + unites[i];
+      }
+      texte += " · " + VB.quand(r.observed_at_utc, l, true);
+      if (r.stale) { texte = (en ? "Old reading — " : "Ancien relevé — ") + texte; }
+    }
+    return '<div class="c12" data-enreg-station>' + VB.msg(etat && !r.stale && r.state === "paused" ? "warn" : "mut",
+      "<strong>" + (en ? "Station recording" : "Enregistrement sur la Station") + "</strong> · " + esc(texte)) + "</div>";
+  }
   function contenu(l, d) {
     var t = T[l];
     VB.reg();
@@ -1786,7 +1807,7 @@
         jourCourt(js[0].jour, l) + "</span><span>" + jourCourt(js[js.length - 1].jour, l) + '</span></div><p style="margin:10px 0 0;font-size:13px;color:var(--ink2)">' +
         esc(pire ? t.pireJour(dateLongue(pire.jour.toISOString(), l).replace(/ \d{4}$/, "").replace(/, \d{4}$/, ""), sansDonnees(pire.manque)) : t.toutJour) + "</p>"
         : VB.vide("vide", t.dispoVideT, t.dispoVideX);
-      g = kpis + '<details class="c12 base-pli base-courbes"' + (VB.tel() ? "" : " open") + '><summary>' +
+      g = enregistrementStation(d, l) + kpis + '<details class="c12 base-pli base-courbes"' + (VB.tel() ? "" : " open") + '><summary>' +
         t.resumeCourbes + '</summary><div class="g">' +
         VB.card("clock", t.dispoT, t.unBaton, dispo, "c6") + VB.card("flux", t.signalT, t.signalDroite, manque(d, "rc", "ciels") ? attente(t) : courbes(d, t), "c6") + "</div></details>" +
         carteRecepteurs(d, t, "c7") + carteMaj(d, t, "c5") + VB.card("clock", t.historique, t.derniers, evenements(d, t, 6), "c7") + cartePosition(d, t, "c5");

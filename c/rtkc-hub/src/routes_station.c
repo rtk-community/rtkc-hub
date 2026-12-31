@@ -163,14 +163,14 @@ void mh_h_station_meta(mh_ctx *c)
 	char *key = mh_updates_public_key(c, db);
 	json_t *v = json_pack(
 		"{s:s, s:s, s:s, s:s, s:[s], s:[], s:[s, s, s, s, s, s], s:[s, s, s, s, s, s, s, s, s, s, s], s:i, s:f, "
-		"s:o, s:o, s:o, s:[s]}",
+		"s:o, s:o, s:o, s:[s, s]}",
 		"api_version", "1.0", "server", srv, "hub_instance_id", inst, "time_scale", "UTC", "supported", "v1",
 		"deprecated", "station_scopes", "status:read", "telemetry:write", "reference:declare", "metadata:write",
 		"operations:read", "receiver:update", "station_routes", "status", "generations", "position-check",
 		"position-check/history", "stream-advice", "events", "metadata", "telemetry", "reference-change", "update",
 		"receiver-update", "idempotency_retention_s", 86400, "station_quota_per_min", c->app->cfg.station_quota_per_min,
 		"rover", rover_meta(db, &c->app->cfg), "update_signing_key", key ? json_string(key) : json_null(),
-		"update_key_rotations", mh_updates_key_rotations(db), "station_features", "ssr_mode");
+		"update_key_rotations", mh_updates_key_rotations(db), "station_features", "ssr_mode", "recording");
 	free(key);
 	reply(c, v);
 out:

@@ -2,6 +2,8 @@
 
 ## À venir
 
+- **Station.** La fiche de la base affiche l’état de l’enregistrement local et la place disponible quand la Station les transmet. Une pause involontaire ouvre une alerte jusqu’à la reprise ou à l’arrêt volontaire.
+
 - Installation. Sur Ubuntu 24.04, le Hub utilise le dépôt Docker d’Ubuntu et installe Compose v2 même quand il se replie sur les paquets de la distribution.
 
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
