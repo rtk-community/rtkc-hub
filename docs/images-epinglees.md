@@ -14,8 +14,8 @@ commentaire au-dessus dit la version et la date du relevé.
 | `tiers/vbsd/Dockerfile` (deux étapes) | `debian:trixie-slim` | même empreinte |
 | `deploy/frontal/Dockerfile` | `nginx:1.30-alpine` | `sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` |
 | `tiers/ginan/Dockerfile` (`ARG BASE`) | `ubuntu:24.04` | `sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09` |
-| `scripts/capacite/hub-rust.Dockerfile` | `rust:1-slim-trixie`, `debian:trixie-slim` | `sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819`, même empreinte Debian |
-| `deploy/docker/caster.Dockerfile` | `debian:trixie-slim` | déjà épinglée (`sha256:8aa5a7bf…`, relevé antérieur, toujours servi par le registre) |
+| `scripts/capacite/hub-rust.Dockerfile` | `rust:1-slim-trixie`, `debian:trixie-slim` | `sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97`, même empreinte Debian |
+| `deploy/docker/caster.Dockerfile` | `debian:trixie-slim` | même empreinte |
 
 Relevé du 22/12/2026, en lecture seule, sur deux miroirs publics des images officielles de Docker
 Hub qui donnent la même empreinte (`mirror.gcr.io` et `public.ecr.aws/docker/library`). Les

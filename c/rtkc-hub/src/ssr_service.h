@@ -76,8 +76,13 @@ typedef struct {
 	char *mountpoint;
 	char *password;
 	uint64_t sent_msgs, sent_bytes;
+	uint8_t update_interval;
+	bool has_update_interval; /* un lot non vide a été envoyé sur cette connexion */
 } mh_ssr_publisher;
 void mh_ssr_publisher_free(mh_ssr_publisher *p);
+/* Envoie un lot du même indice IDF004, en ouvrant une transmission distincte si l'indice change. */
+NODISCARD int mh_ssr_publisher_send(const mh_ssr_ctx *ctx, mh_ssr_publisher *p, uint8_t update_interval,
+				   const uint8_t *data, size_t n, char *err, size_t el);
 
 /* IOD SSR et jeu de satellites combinés ((u8, BTreeSet<Sat>)). */
 typedef struct {

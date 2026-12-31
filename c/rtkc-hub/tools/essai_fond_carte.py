@@ -398,8 +398,8 @@ def jouer(binaire, base_url, racine):
             st, _, _ = brut(h.port, f'/vendor/maplibre/{nom}')
             verifier(st == 404, f'/vendor/maplibre/{nom} : 404', f'{st}')
         sha = hashlib.sha256((dossier / 'maplibre-gl.mjs').read_bytes()).hexdigest()
-        verifier(sha == '1ce86186e195e19e7c85ca7245183b3d939bd41d393b2345ba77361ddee72361',
-                 'maplibre-gl.mjs : empreinte de la version 6.23.0 livrée', sha)
+        verifier(sha == 'f99eb3be858d8282bb7d02c7b5523e733b5a1dbd2ed9fcd80ca0439d9ee2b2f5',
+                 'maplibre-gl.mjs : empreinte de la version 6.23.1 livrée', sha)
 
         print('== 6 bis. dans Chromium (mode démonstration ; scripts/test-hub-fond-carte.cjs)')
         pbf0 = {c for c in amont.chemins if c.endswith('.pbf') and c.startswith('/planet/')}

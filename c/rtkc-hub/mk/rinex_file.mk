@@ -29,3 +29,9 @@ essai-rinex-memoire: $(B)/mh-backoffice $(B)/mh-gnss-rapide
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_rinex_file.py --memoire --c $(B)/mh-backoffice --gnss $(B)/mh-gnss-rapide
 $(B)/mh-gnss-rapide: tools/mh_gnss.c $(GNSS_TOOL_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) tools/mh_gnss.c $(GNSS_TOOL_SRC) $(GNSS_LIB) -levent_openssl -levent -lssl -lcrypto -ljansson -lz -lpthread -lm -o $@
+
+# Le rapport de conformité du portail sur un fichier local, sans serveur ni base.
+.PHONY: essai-rinex-pgm
+check: essai-rinex-pgm
+essai-rinex-pgm: $(B)/mh-gnss
+	$(PYTHON) -I tools/essai_rinex_pgm.py $<

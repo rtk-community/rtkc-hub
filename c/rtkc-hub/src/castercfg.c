@@ -36,6 +36,7 @@
 
 #include "castercfg.h"
 #include "gnss_codec/gc_classify.h"
+#include "gnss_codec/gc_ssr.h"
 #include "noms_montages.h"
 #include "http.h"
 #include "json.h"
@@ -153,6 +154,21 @@ static bool ligne_gardee(const char *ligne, mh_buf *out)
 	for (; k < 19; k++)
 		mh_buf_putc(out, ';');
 	return true;
+}
+
+/* Période nominale du combiné, seulement si le réglage correspond exactement à IDF004. */
+static unsigned periode_ssr_annoncee(const char *texte)
+{
+	char *fin;
+	double valeur = strtod(texte, &fin);
+	if (fin == texte || *fin)
+		return 0;
+	for (uint8_t i = 0; i < 16; i++) {
+		unsigned secondes = gc_ssr_update_interval_seconds(i);
+		if (valeur == (double)secondes)
+			return secondes;
+	}
+	return 0;
 }
 
 void mh_mark_ssr(const char *line, size_t n, mh_buf *out)
@@ -973,16 +989,18 @@ static int render_sources(mh_db *db, const mh_config *cfg, mh_buf *st, mh_buf *a
 			mh_buf_free(&cu);
 		}
 	}
-	x = mh_q(db, "SELECT output_mountpoint, output_password FROM ssr_config WHERE id = 1 AND enabled", 0,
+	x = mh_q(db, "SELECT output_mountpoint, output_password, update_interval_s FROM ssr_config WHERE id = 1 AND enabled", 0,
 		 nullptr, nullptr);
 	if (mh_db_ok(x) && PQntuples(x) == 1 && !PQgetisnull(x, 0, 0) && !PQgetisnull(x, 0, 1)) {
 		const char *mp = PQgetvalue(x, 0, 0);
 		if (mh_nom_regie(cfg, mp)) {
 			mh_warn("configuration du caster : flux %s ignoré, nom réservé à l'administration", mp);
 		} else if (mh_valid_mountpoint(mp, strlen(mp))) {
-			mh_buf_putf(st,
-				    "STR;%s;SSR combiné (Hub de RTK Community);IGS SSR;4076(5);0;GPS+GAL+BDS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n",
-				    mp);
+			unsigned secondes = periode_ssr_annoncee(PQgetvalue(x, 0, 2));
+			mh_buf_putf(st, "STR;%s;SSR combiné (Hub de RTK Community);IGS SSR;4076", mp);
+			if (secondes)
+				mh_buf_putf(st, "(%u)", secondes);
+			mh_buf_puts(st, ";0;GPS+GAL+BDS;RTKC-HUB;FRA;46.000;2.000;0;0;RTK Community-Hub;none;B;N;;\n");
 			mh_buf_putf(auth, "%s:hub:", mp);
 			mh_auth_secret(h, mp, "hub", PQgetvalue(x, 0, 1), auth);
 			mh_buf_putc(auth, '\n');

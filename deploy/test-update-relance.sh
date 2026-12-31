@@ -54,7 +54,7 @@ case "$*" in
     if [ ! -e "$ESSAI_APPELS.irreparable" ]; then rm -f "$ESSAI_APPELS.vide"; fi ;;
   "compose build") [ ! -e "$ESSAI_APPELS.ratee" ] || exit 1 ;;
   "compose --profile meteo-inclus config --services") printf 'db\nopen-meteo\n'; sleep 0.1; printf 'caster\nbackoffice\n' ;; # liste écrite en deux fois
-  "compose --profile meteo-inclus config --images open-meteo") echo ghcr.io/open-meteo/open-meteo:1.9.0 ;;
+  "compose --profile meteo-inclus config --images open-meteo") echo ghcr.io/open-meteo/open-meteo:1.10.1 ;;
   "image inspect"*open-meteo*) [ ! -e "$ESSAI_APPELS.sans-meteo" ] || exit 1 ;;
   "compose --profile meteo-inclus pull -q open-meteo") [ ! -e "$ESSAI_APPELS.ghcr-panne" ] || exit 1; rm -f "$ESSAI_APPELS.sans-meteo" ;;
   "compose --profile meteo-inclus ps -aq open-meteo") echo id-meteo ;;

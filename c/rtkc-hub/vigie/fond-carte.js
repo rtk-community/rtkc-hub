@@ -3,7 +3,7 @@
 // et fond de carte OpenFreeMap sous les cartes en SVG (Bases › Liste et carte, Accueil, Rovers › Carte,
 // Réseau › VBS). Réglage de l'administrateur, allumé d'origine (Système › Données) :
 //   GET /api/v1/fond-carte/settings      réglage (le hub C seulement ; 404 ailleurs : rien ne change)
-//   GET /vendor/maplibre/…               MapLibre GL JS 6.23.0 (BSD-3-Clause), servi par le hub
+//   GET /vendor/maplibre/…               MapLibre GL JS 6.23.1 (BSD-3-Clause), servi par le hub
 //   GET /carte-fond/…                    style, tuiles, polices et pictogrammes, par le cache du hub
 // Le navigateur ne contacte que le hub : c'est le hub qui va chercher les morceaux de carte chez
 // OpenFreeMap. La carte de la page reste la même (repères, regroupements, couleurs d'état, clics,
@@ -13,7 +13,7 @@
 /* global Vigie */
 var VigieFond = (function () {
   "use strict";
-  var MAPLIBRE_VERSION = "6.23.0";
+  var MAPLIBRE_VERSION = "6.23.1";
   var etat = { lu: false, actif: false, echec: false, raison: "", ml: null, styles: {}, cartes: [] };
 
   // ---- projection de Mercator (celle des tuiles : x proportionnel à la longitude, y = ln tan(π/4 + φ/2))

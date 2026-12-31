@@ -103,7 +103,7 @@ function testPage(file, lg, options={}) {
       assert.equal(new Set(ids).size,ids.length);
       for (const id of ids) { visible[id]={}; }
       for (const [,anchor] of html.matchAll(/ href="#([a-zA-Z0-9_-]+)"/g)) { assert.ok(ids.includes(anchor),anchor); }
-      if (page.brancher) page.brancher({ownerDocument:{getElementById:id=>visible[id]},querySelectorAll:()=>[]},data,
+      if (page.brancher) page.brancher({ownerDocument:{getElementById:id=>visible[id]},querySelector:s=>visible[s.replace(/^#/,"")]||null,querySelectorAll:()=>[]},data,
         {langue:()=>lg,api,rendre() {},rafraichir() {refresh++;}});
       assert.doesNotMatch(html,/undefined|NaN|\[object Object\]/);
       if (!menu && data.config) {

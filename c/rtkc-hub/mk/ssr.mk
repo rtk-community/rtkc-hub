@@ -34,10 +34,11 @@ $(B)/mh-ssr-san: $(SSR_MAIN_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(SSR_MAIN_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
 
 SSR_TEST_SRC = $(filter-out tools/mh_service_cli.c tools/mh_ssr_cli.c,$(GINAN_SYNC_SRC))
+SSR_TEST_TRANSPORT = -Wl,--wrap=mh_ntrip_source_connect,--wrap=mh_ntrip_source_send,--wrap=mh_ntrip_close
 $(B)/test-ssr-san: tests/test_ssr.c $(SSR_TEST_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ssr.c $(SSR_TEST_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ssr.c $(SSR_TEST_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) $(SSR_TEST_TRANSPORT) -o $@
 $(B)/test-ssr-vg: tests/test_ssr.c $(SSR_TEST_SRC) $(HUB_HDR) $(GNSS_LIB) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_ssr.c $(SSR_TEST_SRC) $(GNSS_LIB) $(HUB_LIBS) -o $@
+	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_ssr.c $(SSR_TEST_SRC) $(GNSS_LIB) $(HUB_LIBS) $(SSR_TEST_TRANSPORT) -o $@
 # Messages IGS SSR (4076) écrits champ par champ selon la norme, lus et réécrits par le codec ; RTCM inchangé.
 $(B)/test-ssr-igs-san: tests/test_ssr_igs.c $(SSR_TEST_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_ssr_igs.c $(SSR_TEST_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@

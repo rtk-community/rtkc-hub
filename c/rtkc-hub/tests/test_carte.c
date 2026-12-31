@@ -109,7 +109,7 @@ static void vrai_dossier(const char *dir)
 	CHECK(!mh_carte_find(MH_CARTE_ECHARTS, "echarts.min.js\0x", 16));
 	CHECK(!mh_carte_find(MH_CARTE_ECHARTS, "echarts.min.j", 13));
 	CHECK(!mh_carte_find((mh_carte_groupe)7, "monde.json", 10));
-	/* MapLibre GL JS 6.23.0 (fond de carte de Vigie) : quatre fichiers, le module tel que publié. */
+	/* MapLibre GL JS 6.23.1 (fond de carte de Vigie) : quatre fichiers, le module tel que publié. */
 	CHECK(mh_carte_count(MH_CARTE_MAPLIBRE) == 4);
 	const mh_carte_file *ml = trouve(MH_CARTE_MAPLIBRE, "maplibre-gl.mjs");
 	CHECK(ml && !strcmp(ml->mime, "text/javascript; charset=utf-8") && meme_que_disque(dir, "vendor/maplibre/maplibre-gl.mjs", ml));
@@ -117,11 +117,11 @@ static void vrai_dossier(const char *dir)
 	if (ml && EVP_Digest(ml->data, ml->len, h, &hl, EVP_sha256(), nullptr) == 1)
 		for (size_t i = 0; i < 32; i++)
 			snprintf(hex + 2 * i, 3, "%02x", h[i]);
-	CHECK(!strcmp(hex, "1ce86186e195e19e7c85ca7245183b3d939bd41d393b2345ba77361ddee72361"));
+	CHECK(!strcmp(hex, "f99eb3be858d8282bb7d02c7b5523e733b5a1dbd2ed9fcd80ca0439d9ee2b2f5"));
 	CHECK(trouve(MH_CARTE_MAPLIBRE, "maplibre-gl-worker.mjs") && trouve(MH_CARTE_MAPLIBRE, "LICENSE.txt"));
 	CHECK(trouve(MH_CARTE_MAPLIBRE, "maplibre-gl.css") && !strcmp(trouve(MH_CARTE_MAPLIBRE, "maplibre-gl.css")->mime, "text/css; charset=utf-8"));
 	const char *refus_ml[] = {"README.md", "maplibre-gl.mjs.map", "../echarts/echarts.min.js", "maplibre-gl.js", "maplibre-gl-dev.mjs",
-				  "maplibre-gl.mjs?v=6.23.0", ""};
+				  "maplibre-gl.mjs?v=6.23.1", ""};
 	for (size_t i = 0; i < sizeof refus_ml / sizeof refus_ml[0]; i++)
 		CHECK(!trouve(MH_CARTE_MAPLIBRE, refus_ml[i]));
 	mh_carte_free();

@@ -579,12 +579,18 @@ void mh_ssr_active_free(mh_ssr_active *a)
 	*a = (mh_ssr_active){0};
 }
 
-/* Publisher::send : 0, ou -1 et l'erreur. */
-static int publish(const mh_ssr_ctx *x, mh_ssr_publisher *p, const uint8_t *b, size_t n, char *err, size_t el)
+int mh_ssr_publisher_send(const mh_ssr_ctx *x, mh_ssr_publisher *p, uint8_t update_interval,
+			  const uint8_t *b, size_t n, char *err, size_t el)
 {
 	mh_ntrip *conn = p->conn;
 	p->conn = nullptr;
+	/* IGS SSR v1.00, tableau 7 : IDF004 est constant sur une transmission. */
+	if (conn && n && p->has_update_interval && p->update_interval != update_interval) {
+		mh_ntrip_close(conn);
+		conn = nullptr;
+	}
 	if (!conn) {
+		p->has_update_interval = false;
 		mh_ntrip_ep ep = {.host = x->cfg->caster_host,
 				  .port = x->cfg->caster_port,
 				  .user = "hub",
@@ -598,9 +604,14 @@ static int publish(const mh_ssr_ctx *x, mh_ssr_publisher *p, const uint8_t *b, s
 	/* Connexion gardée seulement si l'envoi réussit : la suivante se reconnecte. */
 	if (mh_ntrip_source_send(conn, b, n, err, el) != 0) {
 		mh_ntrip_close(conn);
+		p->has_update_interval = false;
 		return -1;
 	}
 	p->conn = conn;
+	if (n) {
+		p->update_interval = update_interval;
+		p->has_update_interval = true;
+	}
 	p->sent_bytes += n;
 	return 0;
 }
@@ -1016,6 +1027,7 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 		atmo(x, now, &ccfg, iod->iod, &msgs, &atmo_json);
 	size_t nb = 0, cap = 0;
 	uint64_t n_msgs = 0;
+	uint8_t update_interval = 0;
 	for (size_t i = 0; i < msgs.n; i++) {
 		/* Satellite hors plage écarté, message découpé si besoin : jamais de valeur repliée. */
 		gc_ssr_encoded enc;
@@ -1046,6 +1058,9 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 			gc_ssr_encoded_free(&enc);
 			goto fin;
 		}
+		/* Les messages du lot partagent la configuration du combiné, y compris le VTEC. */
+		if (!nb && w)
+			update_interval = msgs.v[i].header.update_interval;
 		nb += w;
 		n_msgs += enc.n_payloads;
 		gc_ssr_encoded_free(&enc);
@@ -1068,7 +1083,8 @@ void mh_ssr_combine_once(const mh_ssr_ctx *x, const mh_ssr_config *sc, mh_ssr_ta
 	if (mh_buf_failed(&sats))
 		goto fin;
 	char err[2048] = "";
-	bool sent = publish(x, p, bytes ? bytes : (const uint8_t *)"", nb, err, sizeof err) == 0;
+	bool sent = mh_ssr_publisher_send(x, p, update_interval, bytes ? bytes : (const uint8_t *)"", nb, err,
+					  sizeof err) == 0;
 	p->sent_msgs += sent ? n_msgs : 0;
 	mh_ssr_combined_state st = {.n_sats = res.n_sats,
 				    .n_providers = no,

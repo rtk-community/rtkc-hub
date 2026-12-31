@@ -86,11 +86,116 @@
       constat = constat.split(". ")[0] + ". " + l("Prévenez les personnes qui gèrent le hub.", "Notify the people who run the hub.");
     }
     var lignes = causes.map(function (c, n) { return C.lignes(c, lg, { geste: !n, base: d.mountpoint, role: d.operator === false ? "owner" : "operator" }); });
-    return { points: [l("Récepteur", "Receiver"), "Station", "Hub", "Rover"].map(function (texte, n) {
+    return { points: [l("Récepteur", "Receiver"), "Station", "Hub", l("Témoin Hub", "Hub monitor")].map(function (texte, n) {
       return { texte: texte, etat: TONS[s[n]] ? s[n] : "inconnu" };
     }), constat: constat, lignes: lignes, message: [constat].concat(lignes.map(function (v) {
       return v.map(function (x) { return x[0] + C.deux(lg) + x[1]; }).join(" ");
     })).join(" ").replace(/\u00a0/g, " "), serveur: d.operator !== false && ["caster", "horloge", "non_lue"].indexOf(k) >= 0, mesure: m, code: k };
+  }
+
+  // Instantané local rtkc-path-1 produit par la Station. Les relevés des deux
+  // machines peuvent viser des trames différentes. Ne pas en déduire une latence.
+  var ETAPES = {
+    sent: ["Écriture constatée", "Write recorded"], pending: ["Écriture en attente", "Write pending"],
+    excluded: ["Exclu en sortie", "Excluded at output"], not_produced: ["Non produit", "Not produced"],
+    unavailable: ["État indisponible", "Status unavailable"]
+  };
+  var FILTRES = {
+    drop: ["Exclusion explicite", "Explicit exclusion"], keep: ["Hors sélection", "Outside selection"],
+    pipeline: ["Filtre de chaîne", "Pipeline filter"], osnma: ["Contrôle OSNMA", "OSNMA check"]
+  };
+  function lireReleve(code, d, age) {
+    var r, maintenant = Date.parse(d.at) + age;
+    function valide(n) { return Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000; }
+    if (!code.trim()) { return {}; }
+    if (code.length > 700) { return { erreur: "format" }; }
+    try { r = JSON.parse(code); } catch (_) { return { erreur: "format" }; }
+    if (!r || r.format !== "rtkc-path-1" || typeof r.mountpoint !== "string" ||
+        !Number.isInteger(r.type) || r.type < 1 || r.type > 4095 || !valide(r.at_ms) ||
+        typeof r.state !== "string" || !Object.hasOwn(ETAPES, r.state) ||
+        (r.reason !== null && (typeof r.reason !== "string" || !Object.hasOwn(FILTRES, r.reason))) ||
+        (r.state === "sent" && !r.written_ms) ||
+        ![r.input_ms, r.produced_ms, r.written_ms].every(function (n) {
+          return n === null || (valide(n) && n <= r.at_ms + 5000);
+        })) { return { erreur: "format" }; }
+    if (r.mountpoint !== d.mountpoint) { return { erreur: "base" }; }
+    if (d.clock_shift || !valide(maintenant) || r.at_ms > maintenant + 5000) { return { erreur: "horloge" }; }
+    if (maintenant - r.at_ms >= 120000) { return { erreur: "ancien" }; }
+    return { releve: r };
+  }
+
+  function chronologie(zone, d, age, lg, ajouter) {
+    var i = lg === "en" ? 1 : 0;
+    function l(fr, en) { return i ? en : fr; }
+    var pli = zone.querySelector("[data-chrono]");
+    if (!pli) {
+      pli = ajouter(zone, "details");
+      pli.setAttribute("data-chrono", "");
+      ajouter(pli, "summary", l("Chronologie", "Timeline"));
+      ajouter(pli, "p", l("Dans Station → Liaisons, choisissez Comparer avec le Hub. Le relevé facultatif reste dans cette page.",
+        "In Station → Links, choose Compare with Hub. The optional snapshot stays on this page."));
+      var champ = ajouter(pli, "textarea");
+      champ.setAttribute("aria-label", l("Relevé de la Station", "Station snapshot"));
+      champ.maxLength = 700;
+      champ.spellcheck = false;
+      champ.autocomplete = "off";
+      champ.style.cssText = "width:100%;display:block;box-sizing:border-box;min-height:5em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--p2);color:var(--ink);font:inherit";
+      var label = ajouter(pli, "label");
+      ajouter(label, "input").type = "checkbox";
+      ajouter(label, "span", l(" Je confirme que cette sortie alimente ce caster.", " I confirm this output feeds this caster."));
+      ajouter(pli, "p").setAttribute("role", "status");
+      ajouter(pli, "ol").style.overflowWrap = "anywhere";
+      ajouter(pli, "small", l("Derniers relevés UTC indépendants. Le témoin lit le flux global. Le type reçu et la réception sur le rover de terrain restent à vérifier.",
+        "Independent latest UTC readings. The monitor reads the entire stream. The received type and field rover reception remain unverified."));
+    }
+    var code = pli.querySelector("textarea"), accord = pli.querySelector("input");
+    var liste = pli.querySelector("ol"), message = pli.querySelector("[role=status]");
+    var debut = Date.now();
+    function actualiser() {
+      var delai = age + Math.max(0, Date.now() - debut), evenements = [];
+      var lu = lireReleve(code.value, d, delai), r = lu.releve;
+      var erreurs = {
+        format: l("Relevé invalide ou incomplet.", "Invalid or incomplete snapshot."),
+        base: l("Autre point de montage.", "Different mountpoint."),
+        horloge: l("Vérifiez les horloges avant de comparer.", "Check clocks before comparing."),
+        ancien: l("Relevé expiré. Copiez un nouveau relevé.", "Snapshot expired. Copy a new one.")
+      };
+      function ajouterDate(ms, nom) {
+        if (Number.isFinite(ms)) { evenements.push({ ms: ms, nom: nom }); }
+      }
+      var suivi = d.witness && d.witness.hub, m = d.samples && d.samples[0];
+      ajouterDate(Date.parse(d.last_use), l("Contact Station", "Station contact"));
+      if (m) { ajouterDate(Date.parse(m.at), l("Télémétrie reçue", "Telemetry received")); }
+      if (suivi) {
+        var nom = l("Mesure du témoin Hub", "Hub monitor reading");
+        if (!recente(d, suivi.at, delai, 25000)) { nom += l(" · ancienne", " · stale"); }
+        else if (Number.isSafeInteger(suivi.recues)) { nom += l(" · reçues ", " · received ") + suivi.recues; }
+        ajouterDate(Date.parse(suivi.at), nom);
+      }
+      var texte = erreurs[lu.erreur] || "";
+      if (r && !accord.checked) { texte = l("Confirmez la destination pour comparer.", "Confirm the destination to compare."); }
+      if (r && accord.checked) {
+        var type = "RTCM " + r.type + " · ";
+        texte = type + ETAPES[r.state][i] + (r.reason ? " · " + FILTRES[r.reason][i] : "");
+        ajouterDate(r.at_ms, l("Relevé Station", "Station snapshot"));
+        function station(ms, titre) {
+          if (ms === null) { texte += " · " + titre + l(" sans mesure", " unmeasured"); }
+          else { ajouterDate(ms, titre); }
+        }
+        station(r.input_ms, l("Entrée tous types", "Input, all types"));
+        station(r.produced_ms, type + l("Production", "Production"));
+        station(r.written_ms, type + l("Dernière écriture locale", "Last local write"));
+      }
+      if (message.textContent !== texte) { message.textContent = texte; }
+      liste.replaceChildren();
+      evenements.sort(function (a, b) { return a.ms - b.ms; }).forEach(function (x) {
+        ajouter(liste, "li", new Date(x.ms).toISOString() + " · " + x.nom);
+      });
+      if (!evenements.length) { ajouter(liste, "li", l("Aucune mesure datée", "No timestamped readings")); }
+    }
+    code.oninput = function () { accord.checked = false; actualiser(); };
+    accord.onchange = actualiser;
+    actualiser();
   }
 
   function afficher(zone, d, vu, lg, age) {
@@ -170,6 +275,7 @@
     }
     ajouter(lignes, "small", l("Le Hub lit la sortie du caster. La liaison du rover sur le terrain reste à vérifier.",
       "The Hub reads caster output. The field rover link is unmeasured."));
+    chronologie(zone, d, age || 0, lg, ajouter);
   }
 
   function brancher(main, mp, api, lg, staff, serie) {

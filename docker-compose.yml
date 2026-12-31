@@ -573,7 +573,7 @@ services:
   # N'ajoutez aucun modèle de Météo-France (contrôlé par scripts/meteo-serveur-local-check.py).
   open-meteo:
     # HUB_METEO_IMAGE : copie de la même image dans un dépôt privé, pour une machine sans accès à ghcr.io.
-    image: ${HUB_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.9.0@sha256:21cefce398ff1278df10818c66913846828c41b870bec068f132f9622e5263da}
+    image: ${HUB_METEO_IMAGE:-ghcr.io/open-meteo/open-meteo:1.10.1@sha256:580d1da37525a0878fc9a9e6188c75a96523f109d1834886ff7d94e6f56b5d54}
     profiles: [meteo-inclus]
     command: ["serve", "--env", "production", "--hostname", "0.0.0.0", "--port", "8080"]
     environment:
@@ -642,7 +642,7 @@ services:
   # Certificat Let's Encrypt du frontal (défi HTTP-01 sur le port 80 du frontal, renouvellement).
   certbot:
     security_opt: ["no-new-privileges:true"]
-    image: certbot/certbot:v5.12.0
+    image: certbot/certbot:v5.12.1
     profiles: [public]
     entrypoint: ["/bin/sh", "/opt/rtkc/certbot.sh"]
     environment:
