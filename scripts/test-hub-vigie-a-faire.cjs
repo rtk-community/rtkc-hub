@@ -237,6 +237,17 @@ function hubNeuf(cas, role) {
       await s.bloc.locator('main .msg').waitFor();
       await s.fermer();
     }
+    for (const langue of ['fr', 'en']) {
+      const panne = dos('caster', 'caster', 'rovers', 'classe', [al('caster:down', 'critical', 120)], []);
+      const fichier = dos('simple', 'caster', 'risque', 'classe', [al('caster:fichier_refuse', 'warning', 60)], []);
+      const s = await ouvrir(hubNeuf(reponse([panne, fichier]), 'operator'), { langue });
+      const liens = s.dossier(0).locator('.af-liens a');
+      eq(await liens.first().getAttribute('href'), 'serveur.html#services', langue + ' : premier geste sur le service');
+      eq(await liens.first().innerText(), langue === 'fr' ? 'Vérifier le service caster' : 'Check the caster service', 'geste explicite');
+      eq(await liens.last().getAttribute('href'), 'caster.html', 'les réglages restent accessibles');
+      eq(await s.dossier(1).locator('.af-liens a[href="serveur.html#services"]').count(), 0, 'un fichier refusé ne signale pas un service arrêté');
+      await s.fermer();
+    }
     { // 1. tous les dossiers, en français
       const h = hubNeuf(CAS.complet()), s = await ouvrir(h);
       eq(await s.dossiers.count(), 8, 'un article par dossier');

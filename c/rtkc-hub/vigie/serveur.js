@@ -288,7 +288,8 @@
     var tab = '<details class="plus tech"><summary>' + T("Détails techniques", "Technical details") + " <span>" + T("version, redémarrages, limites", "version, restarts, limits") + '</span></summary><div class="tbl"><table><thead><tr><th>' + [T("Service", "Service"), "Image", T("Redémarrages", "Restarts"), T("Depuis", "Since"), T("Processeur permis", "CPU allowed"), T("Mémoire permise", "Memory allowed")].join("</th><th>") + "</th></tr></thead><tbody>" +
       x.svc.map(function (s) { return '<tr><td class="m">' + esc(s.k) + "</td><td>" + esc(s.c.image) + '</td><td class="m">' + (s.c.restarts==null?"?":x.n(s.c.restarts)) + '</td><td class="m">' + S.quand(s.c.started_at, x.lg) + '</td><td class="m">' + (s.c.cpu_limit == null ? "?" : s.c.cpu_limit ? x.n(s.c.cpu_limit) + T(" cœurs", " cores") : T("sans limite", "no limit")) + '</td><td class="m">' + (s.c.mem_limit_bytes == null ? "?" : s.c.mem_limit_bytes && (!tot || s.c.mem_limit_bytes < tot) ? x.o(s.c.mem_limit_bytes) : T("sans limite", "no limit")) + "</td></tr>"; }).join("") + "</tbody></table></div></details>";
     var liste = '<ul class="svs">' + li + "</ul>";
-    if (!x.svc.length) { liste = '<p class="nt">' + T("L’agent n’a pas pu les lire.", "The agent could not read them.") + "</p>"; tab = ""; }
+    if (!x.l) { liste = '<p class="nt">' + T("Aucun relevé disponible pour les services.", "No service readings available.") + "</p>"; tab = ""; }
+    else if (!x.svc.length) { liste = '<p class="nt">' + T("L’agent n’a pas pu les lire.", "The agent could not read them.") + "</p>"; tab = ""; }
     else if (x.vieux) { liste = '<p class="nt">' + T("Plus de nouvelles depuis " + hm(x.l.at) + ". Ils tournent peut-être très bien.", "No news since " + hm(x.l.at) + ". They may be running just fine.") + '</p><details class="qf"><summary>' + T("Les " + x.svc.length + " services connus", "The " + x.svc.length + " known services") + "</summary>" + liste + "</details>"; }
     return '<section class="p" id="services">' + VR.tete("courbe", "Services", x.vieux || !x.svc.length ? T("inconnus", "unknown") : ko ? (arr ? arr + T(arr > 1 ? " arrêtés" : " arrêté", " stopped") + " · " : "") + (malades ? malades + T(" en défaut", " unhealthy") + " · " : "") + ok + T(" en marche", " running") : ok + T(" en marche", " running")) +
       '<div class="svt" aria-hidden="true"' + (x.vieux || !x.svc.length ? " hidden" : "") + '><span></span><span></span><span></span><span>' + T("Mémoire", "Memory") + "</span><span></span><span>" + T("% d’un cœur", "% of a core") + '</span></div>' + liste + tab + "</section>";
@@ -428,7 +429,7 @@
   function contenu(lg, d) {
     S.debut();
     var x = lire(d, lg), c = x.l ? constats(x) : [];
-    if (!x.l) { return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) +
+    if (!x.l) { return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + services(x) +
       (x.ad ? '<section class="p">' + ligneRapport(x) + "</section>" : "") + "</div>"; }
     return ph(lg) + '<div class="srv">' + verdict(x, c) + aFaire(x, c) + tuiles(x, d) + '<div class="duo">' + services(x) + '<div class="col">' + autour(x, d) + entretien(x) + "</div></div>" + fiche(x) + "</div>";
   }

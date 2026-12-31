@@ -244,6 +244,7 @@
       cle: "Clé : ",
       dejaVue: "déjà vue",
       aussi: "Aussi : ",
+      verifierCaster: "Vérifier le service caster",
       fiche: function (t) { return "Fiche d’incident : " + t; }, manuel: function (c) { return "Chapitre du manuel : " + c; }, accueil: "Toutes les bases muettes, sur l’Accueil", pageBase: "Page de la base", page: function (p) { return "Page " + p; },
       vuBouton: function (n) { return "J’ai vu " + (n === 1 ? "cette alerte" : "ces " + n + " alertes"); },
       vuPorte: function (n) { return plf(n, "La seule alerte à voir de ce dossier (liste ci-dessus).", "Les " + n + " alertes à voir de ce dossier (liste ci-dessus)."); },
@@ -326,6 +327,7 @@
       cle: "Key: ",
       dejaVue: "already seen",
       aussi: "Also: ",
+      verifierCaster: "Check the caster service",
       fiche: function (t) { return "Incident sheet (in French): " + t; }, manuel: function (c) { return "Manual chapter: " + c; }, accueil: "All silent bases, on the Home page", pageBase: "Base page", page: function (p) { return p + " page"; },
       vuBouton: function (n) { return "I have seen " + (n === 1 ? "this alert" : "these " + n + " alerts"); },
       vuPorte: function (n) { return pl(n, "The only alert to look at in this case (list above).", "The " + n + " alerts to look at in this case (list above)."); },
@@ -467,6 +469,8 @@
     if (x.sorte === "caster") { formes.unshift("caster:down"); }
     var s = sorte(formes[0] || "?");
     var fiches = formes.map(function (f) { return sorte(f)[4]; }).filter(function (f, k, v) { return f && v.indexOf(f) === k && d.fiches.indexOf(f) >= 0; });
+    // Le premier geste se fait sur la page Serveur. Les réglages restent accessibles ensuite.
+    if (formes[0] === "caster:down" && !d.proprietaire) { l.push(lien("serveur.html#services", t.verifierCaster)); }
     if (fiches.length) { l.push(lien("/manuel/incidents/" + fiches[0], t.fiche(FICHES[fiches[0]][i]))); }
     l.push(lien("/manuel?lang=" + lg + "#" + MANUEL[s[2]][2 * i], t.manuel(MANUEL[s[2]][2 * i + 1])));
     if (x.famille === "muette" && x.sorte !== "demarrage") { l.push(lien("accueil.html", t.accueil)); }
