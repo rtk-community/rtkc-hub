@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Régressions sur le caster préparé. Uniquement des sources locales synthétiques."""
 
+import json
 import os
 import re
 import resource
@@ -109,6 +110,52 @@ def bases(r, delai=0.3):
 def trajet(travail):
     """Bases données à l'unique rover NEAR de l'essai, dans l'ordre."""
     return re.findall(r"Switching virtual source from \S+ to (\S+)", s.journal(travail))
+
+
+def reprise_ppp(travail, proc):
+    """Une seule GGA à la connexion, une seule base, exclue puis réadmise à chaud."""
+    config = (Path(travail) / "caster.yaml").read_text()
+
+    def regler(liste):
+        s.ecrire(travail, "caster.yaml", config + liste)
+        s.verifie(s.recharger(travail, proc, "Reloading configuration"), "rechargement de la liste PPP-RTK")
+
+    def rover():
+        auth = "Authorization: Basic %s\r\n" % s.b64("surveillant", s.MDP_API)
+        page, _ = s.api_get("adm/api/v1/virtual", auth, port=s.PORT + 3)
+        # L'API virtual ajoute Cache-Control, contrairement à l'API RTCM.
+        s.verifie(s.tete(page) == "HTTP/1.1 200 OK" and s.corps_conforme(page)
+                  and "\r\nContent-Type: application/json\r\n" in s.entetes(page), "état JSON de NEAR")
+        return json.loads(page.partition(b"\r\n\r\n")[2])["rovers"][0]
+
+    with source(1) as a, client() as r, client("BASE1") as direct:
+        avant = s.msm_essai(1077, False, epoch=gps(2))
+        a.sendall(avant)
+        exact(r, avant, "NEAR servi avant exclusion")
+        exact(direct, avant, "accès direct avant exclusion")
+        identifiant = rover()["id"]
+
+        regler("ppp_rtk_mountpoints: [ BASE1 ]\n")
+        pendant = s.msm_essai(1077, False, epoch=gps(1))
+        a.sendall(pendant)
+        exact(direct, pendant, "BASE1 reste servie par son nom")
+        s.verifie(s.lire(r, 0.2) == (b"", "DÉLAI"), "NEAR silencieux, connexion ouverte")
+        e = rover()
+        s.verifie(e["id"] == identifiant and e["served_by"] == "none" and e["base"] is None
+                  and e["last_reason"] == "base_ecartee" and e["switches"] == 0,
+                  f"NEAR attend sans compter de bascule ({e})")
+
+        regler("")
+        apres = s.msm_essai(1077, False, epoch=gps())
+        a.sendall(apres)
+        exact(r, apres, "reprise de NEAR sans nouvelle GGA")
+        e = rover()
+        s.verifie(e["id"] == identifiant and e["base"] == "BASE1" and e["switches"] == 1,
+                  f"une seule bascule à la reprise sur la même connexion ({e})")
+
+
+cas["reprise_ppp"] = (s.config_filtre("admin_user: chef\nvirtual_api: true\n"),
+                      s.SOURCETABLE, s.PORT + 3, reprise_ppp)
 
 
 def preference(travail, proc):
@@ -1117,7 +1164,7 @@ def jouer(noms):
         if nom == "original":
             fichiers.append(("rover.auth", "".join(f"user:{nom}:{s.H_ALICE}:-1:BASE1\n"
                                                     for nom in ("mobile", "collecte", "reserve"))))
-        if nom == "code_l2":
+        if nom in ("code_l2", "reprise_ppp"):
             fichiers[-1] = ("source.auth", s.AUTH + s.AUTH_API.splitlines(keepends=True)[0])
         s.executer(str(racine / "build/test/caster"), [], nom, fichiers, port, scenario, [])
         print(nom, s.nb, s.echecs, flush=True)
