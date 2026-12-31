@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Station et hub. Une page dit quelle Station va avec quel hub, ce qui a vraiment été essayé et dans quel ordre mettre à jour ([`docs/compatibilite.md`](docs/compatibilite.md), aussi en anglais).
 - Versions candidates. Un hub installé depuis une version candidate le dit dans la page Serveur, le rapport technique et le lien « Signaler un problème » : « 1.0.0-rc.1 », et non plus « 1.0.0 ».
 - Flux SSR combiné. La table des sources annonce la période réglée quand la norme sait la représenter, au lieu de 5 s dans tous les cas. Un changement de période ouvre une nouvelle transmission. La sonde reconnaît le type 4076 annoncé au format IGS SSR.
 - Contrôle RINEX. Une observation RINEX 4 dont la deuxième ligne n’est pas « PGM / RUN BY / DATE » est signalée non conforme.
