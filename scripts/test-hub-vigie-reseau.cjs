@@ -779,9 +779,9 @@ function ok(cond, quoi) {
     await ouvrir(p, 'sessions.html');
     const rangs = main(p).locator('.g > section:first-child tbody tr');
     eq(await rangs.count(), 3, 'sessions simulées : trois lignes');
-    eq(await rangs.nth(0).locator('td').allTextContents(), ['rover', 'essai-rover/1.0', 'RESO_A', '192.0.2.10', '1 h 12', '4,1 Mo', 'Couper'], 'sessions simulées : ligne du rover');
-    eq(await rangs.nth(1).locator('td').allTextContents(), ['source', 'RESO_A', '—', '192.0.2.20', '1 j', '1,4 Go', 'Couper'], 'sessions simulées : ligne de la source');
-    eq(await rangs.nth(2).locator('td').allTextContents(), ['interne', 'gnss-qc', 'RESO_A', 'local', '0 h 10', '1,5 ko', ''], 'sessions simulées : interne, sans « Couper »');
+    eq(await rangs.nth(0).locator('td').allTextContents(), ['rover', 'essai-rover/1.0', 'RESO_A', '192.0.2.10', '1 h 12', '4,1 Mo', '—', 'Couper'], 'sessions simulées : ligne du rover');
+    eq(await rangs.nth(1).locator('td').allTextContents(), ['source', 'RESO_A', '—', '192.0.2.20', '1 j', '1,4 Go', '—', 'Couper'], 'sessions simulées : ligne de la source');
+    eq(await rangs.nth(2).locator('td').allTextContents(), ['interne', 'gnss-qc', 'RESO_A', 'local', '0 h 10', '1,5 ko', '—', ''], 'sessions simulées : interne, sans « Couper »');
     eq(await main(p).locator('.g > section:first-child h2 + span').textContent(), '3 sur 3', 'sessions simulées : compte');
     p.reponse = false;
     await rangs.nth(0).locator('button').click();
