@@ -359,6 +359,12 @@ $(B)/mh-auth-cli: tools/mh_auth_cli.c $(CLI_SRC) $(B)/libmhauth.a
 $(B)/mh-backoffice: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(HUB_SRC))) $(VIGIE_UI_OBJ) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
 
+# Même serveur, avec la clé de publication d'essai de tests/cle_publication.c (ESSAI_PUBLICATION) :
+# pour scripts/e2e.sh seulement, jamais livré.
+$(B)/mh-backoffice-essai: $(B)/mh-backoffice tests/cle_publication.c
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(LDHARDEN) $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(HUB_SRC))) \
+	  $(VIGIE_UI_OBJ) tests/cle_publication.c $(GNSS_LIB) $(HUB_LIBS) -Wl,--wrap=mh_publication_key,--wrap=mh_peer_tunnel -o $@
+
 # Audit de sécurité (P-01) : tête des réponses bornée dans les clients HTTP sortants (mapi.c,
 # notify.c, dns.c), contre un faux serveur local hostile. Lié à tout le hub, sauf main.c.
 HUB_SANS_MAIN = $(filter-out src/main.c,$(HUB_SRC))
