@@ -2345,6 +2345,122 @@
  "valeurs": [
   {
    "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "résumé de situation (après le 2e passage)",
+    "résumé, lecteur (après le 2e passage)"
+   ],
+   "pointeur": "/alerts_open/3/message",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "résumé de situation (après le 2e passage)",
+    "résumé, lecteur (après le 2e passage)"
+   ],
+   "pointeur": "/alerts_open/4/message",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "alertes (après le 2e passage)"
+   ],
+   "pointeur": "/4/message",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "alertes (après le 2e passage)"
+   ],
+   "pointeur": "/5/message",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "résumé de situation (après le 3e passage)",
+    "résumé, lecteur (après le 3e passage)"
+   ],
+   "pointeur": "/alerts_open/6/message",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "résumé de situation (après le 3e passage)",
+    "résumé, lecteur (après le 3e passage)"
+   ],
+   "pointeur": "/alerts_open/7/message",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "alertes (après le 3e passage)"
+   ],
+   "pointeur": "/7/message",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "requetes": [
+    "alertes (après le 3e passage)"
+   ],
+   "pointeur": "/8/message",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "scenarios": [
     "rinex_portail"
    ],
    "requetes": [
@@ -2677,6 +2793,78 @@
   {
    "table": "alerts",
    "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "colonne": "message",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "table": "alerts",
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "colonne": "message",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "table": "base_watch",
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "colonne": "summary",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "table": "base_watch",
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "colonne": "summary",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "table": "station_events",
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "colonne": "message",
+   "rust": "équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+   "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)",
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
+  {
+   "table": "station_events",
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "colonne": "message",
+   "rust": "accès internet dégradé : 5 reconnexions en une heure",
+   "c": "liaison instable, cause à vérifier — 5 connexions en une heure",
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "commit": "3b83e560d"
+  },
+  {
+   "table": "alerts",
+   "scenarios": [
     "appairage"
    ],
    "colonne": "message",
@@ -2863,6 +3051,60 @@
   }
  ],
  "valeurs_base": [
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "table": "base_watch",
+   "egal": {
+    "mountpoint": "W_EQ"
+   },
+   "rust": {
+    "evidence": {
+     "crc_ratio": 0.05,
+     "epoch_gap_ratio": 0.0,
+     "latency_ms": null,
+     "latency_ms_24h": null,
+     "origin": "local",
+     "pos1005_dev_m": null,
+     "pos_source": "",
+     "ppp_dh_med": null,
+     "ppp_dh_prev": null,
+     "ppp_du_med": null,
+     "ppp_n": 0,
+     "ppp_off_ratio": null,
+     "reconnects_1h": 0,
+     "sats": 10.0,
+     "sats_24h": null,
+     "silent_s": "<masque>",
+     "state": "active"
+    }
+   },
+   "c": {
+    "evidence": {
+     "crc_ratio": 0.047619047619047616,
+     "epoch_gap_ratio": 0.0,
+     "latency_ms": null,
+     "latency_ms_24h": null,
+     "origin": "local",
+     "pos1005_dev_m": null,
+     "pos_source": "",
+     "ppp_dh_med": null,
+     "ppp_dh_prev": null,
+     "ppp_du_med": null,
+     "ppp_n": 0,
+     "ppp_off_ratio": null,
+     "reconnects_1h": 0,
+     "sats": 10.0,
+     "sats_24h": null,
+     "silent_s": "<masque>",
+     "state": "active"
+    }
+   },
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "commit": "79261238f"
+  },
   {
    "scenarios": [
     "ia_demander"
@@ -3113,6 +3355,43 @@
   }
  ],
  "notifications": [
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "messages": [
+    {
+     "chemin": "/global",
+     "rust": "🟠 Hub de RTK Community — surveillance [W_EQ] : équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+     "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)"
+    },
+    {
+     "chemin": "/proprio",
+     "rust": "🟠 Votre base W_EQ — équipement : 5.0 % de trames corrompues (câble ou liaison série du récepteur)",
+     "c": "équipement : 4.8 % de trames corrompues (câble ou liaison série du récepteur)"
+    }
+   ],
+   "raison": "la part des trames corrompues se calcule sur toutes les trames reçues, rejetées comprises : 5 sur 105 (4,8 %), et non 5 pour 100 bonnes",
+   "decision": "CHANGELOG, Qualité : part des trames rejetées sur toutes les trames reçues",
+   "commit": "79261238f"
+  },
+  {
+   "scenarios": [
+    "surveillance",
+    "surveillance_vbs"
+   ],
+   "messages": [
+    {
+     "chemin": "/global",
+     "rust": "🟠 Hub de RTK Community — surveillance [W_NET] : accès internet dégradé : 5 reconnexions en une heure",
+     "c": "liaison instable, cause à vérifier — 5 connexions en une heure"
+    }
+   ],
+   "raison": "des connexions répétées ne prouvent pas qu’Internet est en cause : le hub C dit la mesure, pas la cause",
+   "decision": "CHANGELOG, Surveillance : liaison instable, sans désigner Internet comme cause",
+   "commit": "3b83e560d"
+  },
   {
    "scenarios": ["surveillance", "surveillance_vbs"],
    "messages": [
