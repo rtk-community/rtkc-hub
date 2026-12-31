@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -38,6 +39,27 @@ class SurveyTest {
         assertEquals(3, lines.size)
         assertTrue(lines[0].startsWith("nom;code;date_utc;latitude;longitude;h_ellipsoide_m"))
         assertTrue(lines[1].startsWith("'=CMD();\"borne;A\";2026-11-03T12:00:00Z;45.500000000;3.250000000;448.200;398.200;1.800;1;100;RTK fixe;"))
+    }
+
+    @Test
+    fun altitudeSansGeoideResteDistincteDeLaHauteur() {
+        val fix = JSONObject().put("lat", 45.5).put("lon", 3.25).put("quality", "fixed")
+            .put("height_msl_m", 400.0).put("height_ellipsoidal_m", JSONObject.NULL)
+        val mesure = Survey.sample(fix)!!
+        assertNull(mesure.hEll)
+        val p = Survey.average(listOf(mesure), 1.8, "P1", "", "", "")!!
+        assertEquals(398.2, p.alt!!, 1e-9)
+        assertNull(p.hEll)
+        assertEquals("", Survey.csv(listOf(p)).lines()[1].split(';')[5])
+        val geo = JSONObject(Survey.geoJson(listOf(p))).getJSONArray("features").getJSONObject(0)
+        assertEquals(2, geo.getJSONObject("geometry").getJSONArray("coordinates").length())
+        assertTrue(geo.getJSONObject("properties").isNull("h_ellipsoide_m"))
+        fix.put("geoid_separation_m", 0.0)
+        assertEquals(400.0, Survey.sample(fix)!!.hEll!!, 1e-9)
+        fix.put("geoid_separation_m", -15.0)
+        assertEquals(385.0, Survey.sample(fix)!!.hEll!!, 1e-9)
+        fix.put("height_ellipsoidal_m", 386.0)
+        assertEquals(386.0, Survey.sample(fix)!!.hEll!!, 1e-9)
     }
 
     @Test
