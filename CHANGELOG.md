@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Pare-feu de la Station. Quand l’adresse IPv6 du client est hors du réseau autorisé, SSH et la page d’administration peuvent réessayer en IPv4 sans attendre la fin du délai de connexion.
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
 - Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.
 - Vigie, Signal. Le tableau RTCM donne la part des bases observées pour chaque type de message.
