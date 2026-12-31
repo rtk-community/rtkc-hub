@@ -48,12 +48,21 @@ object Survey {
         val base: String,
     )
 
+    /** Une altitude MSL seule ne donne pas une hauteur au-dessus de l'ellipsoïde. */
+    fun ellipsoidHeight(fix: JSONObject): Double? {
+        fun metres(key: String) = fix.optDouble(key).takeIf { it.isFinite() }
+        metres("height_ellipsoidal_m")?.let { return it }
+        val altitude = metres("height_msl_m") ?: return null
+        val separation = metres("geoid_separation_m") ?: return null
+        return altitude + separation
+    }
+
     fun sample(fix: JSONObject): Sample? {
         fun d(k: String): Double? = if (fix.isNull(k)) null else fix.optDouble(k).takeIf { !it.isNaN() }
         val lat = d("lat") ?: return null
         val lon = d("lon") ?: return null
         val msl = d("height_msl_m")
-        val hEll = d("height_ellipsoidal_m") ?: msl?.let { it + (d("geoid_separation_m") ?: 0.0) }
+        val hEll = ellipsoidHeight(fix)
         return Sample(
             lat, lon, hEll, msl, fix.optString("quality"), d("sigma_lat_m"), d("sigma_lon_m"),
             d("sigma_height_m"), fix.optInt("satellites_used"), d("correction_age_s"),

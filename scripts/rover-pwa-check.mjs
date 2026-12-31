@@ -130,6 +130,32 @@ assert.equal(gj.features[0].properties.qualite, "RTK flottant");
 assert.equal(gj.features[0].properties.fixe_pct, 91);
 ok("export GeoJSON : longitude, latitude, hauteur ellipsoïdale du point au sol");
 
+// Une altitude seule ne définit pas la hauteur ellipsoïdale.
+const sansGeoide = R.averagePoint([{ ...base, geoid: null }], 1.8);
+assert.equal(sansGeoide.alt, 398.2);
+assert.equal(sansGeoide.h_ell, null);
+assert.equal(sansGeoide.sd_u, null);
+assert.equal(R.pointsCsv([sansGeoide]).split("\r\n")[1].split(";")[5], "");
+const plat = JSON.parse(R.pointsGeoJson([sansGeoide])).features[0];
+assert.deepEqual(plat.geometry.coordinates, [3.25, 45.5]);
+assert.equal(plat.properties.h_ellipsoide_m, null);
+assert.equal(plat.properties.altitude_m, 398.2);
+const sansAltitude = R.averagePoint([{ ...base, alt: null }], 1.8);
+assert.equal(sansAltitude.alt, null);
+assert.equal(sansAltitude.h_ell, null);
+assert.ok(R.pointsKml([sansAltitude]).includes("<coordinates>3.25,45.5</coordinates>"));
+assert.ok(R.pointsKml([{ ...sansAltitude, alt: 0 }]).includes("<coordinates>3.25,45.5,0</coordinates>"));
+assert.ok(R.pointsKml([sansGeoide]).includes("<coordinates>3.25,45.5,398.2</coordinates>"));
+const partiel = R.averagePoint([base, { ...base, alt: null }, { ...base, geoid: null, alt: 402 }], 1.8);
+assert.equal(partiel.n, 3);
+assert.equal(partiel.alt, 399.2);
+assert.equal(partiel.h_ell, 448.2);
+assert.equal(partiel.sd_u, null);
+assert.equal(R.averagePoint([{ ...base, geoid: 0 }], 1.8).h_ell, 398.2);
+const mixte = R.averagePoint([base, { ...base, geoid: null }, { ...base, alt: 402 }], 0);
+assert.ok(Math.abs(mixte.sd_u - Math.SQRT2) < 1e-9);
+ok("hauteurs manquantes, géoïde nul et séries partielles en CSV, GeoJSON et KML");
+
 // ------------------------------------------------------------------ USB : calculs des pilotes
 
 assert.deepEqual(arr(K.cdcLineCoding(115200)), [0x00, 0xc2, 0x01, 0x00, 0, 0, 8]);

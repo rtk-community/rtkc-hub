@@ -149,6 +149,10 @@
     return text || code || "fermeture";
   }
 
+  function ellipsoidHeight(g) {
+    return Number.isFinite(g.alt) && Number.isFinite(g.geoid) ? g.alt + g.geoid : null;
+  }
+
   /** Rang d'une qualité GGA, du meilleur au pire : fixe, flottant, différentielle, autonome. */
   function qualityRank(q) {
     return { 4: 5, 5: 4, 2: 3, 1: 2 }[q] || 1;
@@ -167,8 +171,11 @@
     const mean = (f) => samples.reduce((s, x) => s + f(x), 0) / n;
     const lat = mean((x) => x.lat);
     const lon = mean((x) => x.lon);
-    const hEll = mean((x) => x.alt + (x.geoid || 0));
-    const alt = mean((x) => x.alt);
+    // Une séparation du géoïde absente ne vaut pas zéro.
+    const alts = samples.map((x) => x.alt).filter(Number.isFinite);
+    const heights = samples.map(ellipsoidHeight).filter(Number.isFinite);
+    const average = (values) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+    const hEll = average(heights), alt = average(alts);
     const r = Math.PI / 180, R = 6378137;
     const sd = (f) => (n < 2 ? null : Math.sqrt(samples.reduce((s, x) => s + f(x) ** 2, 0) / (n - 1)));
     const worst = samples.reduce((w, x) => (qualityRank(x.quality) < qualityRank(w) ? x.quality : w), samples[0].quality);
@@ -176,12 +183,13 @@
     const gstV = samples.filter((x) => x.sAlt != null);
     const ages = samples.filter((x) => x.age != null).map((x) => x.age);
     return {
-      lat, lon, h_ell: hEll - h0, alt: alt - h0, hi: h0, n,
+      lat, lon, h_ell: hEll == null ? null : hEll - h0, alt: alt == null ? null : alt - h0, hi: h0, n,
       fixed_ratio: samples.filter((x) => x.quality === 4).length / n,
       quality: QUALITY[worst] || "inconnue",
       sd_e: sd((x) => (x.lon - lon) * r * R * Math.cos(lat * r)),
       sd_n: sd((x) => (x.lat - lat) * r * R),
-      sd_u: sd((x) => x.alt + (x.geoid || 0) - hEll),
+      sd_u: heights.length < 2 ? null
+        : Math.sqrt(heights.reduce((s, h) => s + (h - hEll) ** 2, 0) / (heights.length - 1)),
       sigma_h: gst.length ? gst.reduce((s, x) => s + Math.hypot(x.sLat, x.sLon), 0) / gst.length : null,
       sigma_v: gstV.length ? gstV.reduce((s, x) => s + x.sAlt, 0) / gstV.length : null,
       sats: mean((x) => x.sats || 0),
@@ -224,7 +232,10 @@
       type: "FeatureCollection",
       features: points.map((p) => ({
         type: "Feature",
-        geometry: { type: "Point", coordinates: [round(p.lon, 9), round(p.lat, 9), round(p.h_ell, 3)] },
+        geometry: {
+          type: "Point",
+          coordinates: [round(p.lon, 9), round(p.lat, 9), ...(Number.isFinite(p.h_ell) ? [round(p.h_ell, 3)] : [])],
+        },
         properties: {
           nom: p.name || "", code: p.code || "", date_utc: p.time, h_ellipsoide_m: round(p.h_ell, 3),
           altitude_m: round(p.alt, 3), hauteur_instrument_m: round(p.hi, 3), epoques: p.n,
@@ -324,9 +335,9 @@
   /** KML 2.2 des points qui ont une latitude et une longitude. Les photos restent dans `pieces`. */
   function pointsKml(points) {
     const marks = points.filter((p) => isFinite(p.lat) && isFinite(p.lon)).map((p) => {
-      const alt = isFinite(p.alt) ? p.alt : 0;
+      const alt = Number.isFinite(p.alt) ? "," + p.alt : "";
       return "  <Placemark><name>" + xmlTexte(p.name || "") + "</name><Point><coordinates>"
-        + p.lon + "," + p.lat + "," + alt + "</coordinates></Point></Placemark>";
+        + p.lon + "," + p.lat + alt + "</coordinates></Point></Placemark>";
     }).join("\n");
     return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document>\n"
       + marks + "\n</Document></kml>\n";
@@ -721,9 +732,14 @@
     $("lat").textContent = g ? fmt(g.lat, 8) + "°" : "—";
     $("lon").textContent = g ? fmt(g.lon, 8) + "°" : "—";
     const hi = instrumentHeight();
-    const hasAlt = g && g.alt != null;
-    $("alt").textContent = hasAlt ? fmt(g.alt + (g.geoid || 0), 3) + " m (ellipsoïde), " + fmt(g.alt, 3) + " m (altitude)" : "—";
-    $("ground").textContent = hasAlt ? fmt(g.alt + (g.geoid || 0) - hi, 3) + " m (ellipsoïde), " + fmt(g.alt - hi, 3) + " m (altitude)" : "—";
+    const ell = " m (ellipsoïde), ", alti = " m (altitude)";
+    const hEll = g && ellipsoidHeight(g);
+    function heights(offset) {
+      if (!g || !Number.isFinite(g.alt)) return "—";
+      return (hEll == null ? "" : fmt(hEll - offset, 3) + ell) + fmt(g.alt - offset, 3) + alti;
+    }
+    $("alt").textContent = heights(0);
+    $("ground").textContent = heights(hi);
     $("sats").textContent = g ? g.sats + (g.hdop ? " (HDOP " + g.hdop.toFixed(1) + ")" : "") : "—";
     const s = S.gst;
     $("sigma").textContent = s && s.sLat != null ? "plan " + fmt(Math.hypot(s.sLat, s.sLon), 3) + " m, haut " + fmt(s.sAlt, 3) + " m" : "—";
