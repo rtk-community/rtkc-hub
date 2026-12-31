@@ -56,6 +56,10 @@ const char *mh_str_category(const mh_strline *s);
  * corps reçu (texte UTF-8 valide, celui de String::from_utf8_lossy) est découpé comme str::lines. */
 NODISCARD json_t *mh_srctab_streams(const char *body, size_t n);
 
+/* Types RTCM explicitement annoncés pour le point exact dans la table publique complète.
+ * Tableau d'entiers distincts, ou null si le montage ou la liste est inconnu ou ambigu. */
+NODISCARD json_t *mh_srctab_announced_types(const char *body, size_t n, const char *mp, size_t mpl);
+
 /* Corps de la réponse NTRIP déjà analysé (en-tête lu) : modes de lecture du corps. */
 typedef struct {
 	int status;

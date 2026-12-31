@@ -759,8 +759,39 @@ static void menage_journal(void)
 	assert(mh_caster_journal_menage(&cfg, MH_DETAIL_ETEINT, time(nullptr)) == 0); /* pas de dossier */
 }
 
+static void types_annonces(void)
+{
+	const char table[] = "STR;POINT;Nom;RTCM 3.2;1077(1),1005(10),1077;2;GPS;NET;FRA;45;5;0\r\n"
+			     "STR;POINT2;Nom;RTCM 3.2;1097;2;GPS;NET;FRA;45;5;0\r\nENDSOURCETABLE\r\n";
+	json_t *types = mh_srctab_announced_types(table, strlen(table), "POINT", 5);
+	assert(json_array_size(types) == 2);
+	assert(json_integer_value(json_array_get(types, 0)) == 1005);
+	assert(json_integer_value(json_array_get(types, 1)) == 1077);
+	json_decref(types);
+	types = mh_srctab_announced_types(table, strlen(table), "POINT2", 6);
+	assert(json_array_size(types) == 1 && json_integer_value(json_array_get(types, 0)) == 1097);
+	json_decref(types);
+	assert(json_is_null(mh_srctab_announced_types(table, strlen(table), "point", 5)));
+	assert(json_is_null(mh_srctab_announced_types(table, strlen(table) - 5, "POINT", 5)));
+
+	const char *const inconnues[] = {"", "1077,autre", "1005,4096", "1077,", "0", "1077(1)autre", "1077(1"};
+	for (size_t i = 0; i < sizeof inconnues / sizeof inconnues[0]; i++) {
+		char ligne[180];
+		int n = snprintf(ligne, sizeof ligne, "STR;POINT;Nom;RTCM 3.3;%s;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n",
+				 inconnues[i]);
+		assert(n > 0 && (size_t)n < sizeof ligne);
+		assert(json_is_null(mh_srctab_announced_types(ligne, (size_t)n, "POINT", 5)));
+	}
+	const char double_point[] = "STR;POINT;Nom;RTCM 3.3;1005;2;GPS;NET;FRA;45;5;0\n"
+				    "STR;POINT;Nom;RTCM 3.3;1077;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
+	assert(json_is_null(mh_srctab_announced_types(double_point, strlen(double_point), "POINT", 5)));
+	const char autre_format[] = "STR;POINT;Nom;RTCM 2.3;3;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
+	assert(json_is_null(mh_srctab_announced_types(autre_format, strlen(autre_format), "POINT", 5)));
+}
+
 int main(void)
 {
+	types_annonces();
 	menage_journal();
 	choix_ssr();
 	assert(!corrections_ssr("{\"1005\":1,\"1033\":1}"));

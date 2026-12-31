@@ -620,6 +620,26 @@
         "This subscription only. Age is measured since the Hub read the frame. Position quality and delivery to other rovers remain unverified.") + "</div>";
   }
 
+  function comparaison(lg, rep, types) {
+    var fr = lg === "fr", a = rep.announced_types;
+    var typeValide = function (v) { return Number.isInteger(v) && 0 < v && v <= 4095; };
+    var titre = fr ? "Types RTCM annoncés dans la table publique" : "RTCM types listed in the public sourcetable";
+    var lignes;
+    if (!Array.isArray(a) || !a.length || !a.every(typeValide)) {
+      lignes = ligne(titre, fr ? "Liste indisponible pour ce point de montage." : "List unavailable for this mountpoint.");
+    } else {
+      var annonces = new Set(a), vus = new Set(types.map(function (x) { return x.type; }).filter(typeValide));
+      var liste = function (items) { return Array.from(items).sort(function (x, y) { return x - y; }).join(", ") || "—"; };
+      lignes = ligne(titre, liste(annonces)) +
+        ligne(fr ? "Annoncés et observés" : "Listed and observed", liste(Array.from(annonces).filter(function (v) { return vus.has(v); }))) +
+        ligne(fr ? "Annoncés, non observés pendant l’écoute" : "Listed, unobserved during the sample", liste(Array.from(annonces).filter(function (v) { return !vus.has(v); }))) +
+        ligne(fr ? "Observés hors de la liste publique" : "Observed outside the public list", liste(Array.from(vus).filter(function (v) { return !annonces.has(v); }))) +
+        note(fr ? "Pour vérifier un type observé moins souvent, prolongez l’écoute ou refaites-la à un autre moment." :
+          "To check a less frequent type, listen for longer or sample again at a different time.");
+    }
+    return '<div data-comparaison-rtcm>' + lignes + "</div>";
+  }
+
   function inspecteur(lg, t) {
     var r = etatPage.inspection, esc = VR.esc;
     var form = '<div class="fg fg3"><div class="fd "><label for="cs-mp">' + t.mp + '</label><input id="cs-mp" value="' + esc(etatPage.inspMp) + '" autocomplete="off"></div>' +
@@ -634,7 +654,7 @@
       var fr = r.rep.frames || [], par = {};
       fr.forEach(function (x) { var k = x.type; par[k] = par[k] || { type: x.type, family: x.family, n: 0, len: 0 }; par[k].n++; par[k].len += x.len || 0; });
       var types = Object.keys(par).map(function (k) { return par[k]; }).sort(function (a, b) { return a.type - b.type; });
-      res = observation(lg, r.rep) + ligne(t.trames + " · " + t.octets + " · " + t.crc + " · " + t.types, '<b style="font-weight:600">' + esc(VR.nombre(fr.length, lg)) + " · " + esc(VR.octets(r.rep.bytes, lg)) + " · " +
+      res = observation(lg, r.rep) + comparaison(lg, r.rep, types) + ligne(t.trames + " · " + t.octets + " · " + t.crc + " · " + t.types, '<b style="font-weight:600">' + esc(VR.nombre(fr.length, lg)) + " · " + esc(VR.octets(r.rep.bytes, lg)) + " · " +
         esc(VR.nombre(r.rep.crc_errors, lg)) + " · " + esc(VR.nombre(types.length, lg)) + "</b>") +
         (fr.length ? tableau(t.typeCols, types.map(function (x) { return [esc(x.type), esc(x.family), esc(VR.nombre(x.n, lg)), esc(VR.nombre(x.len / x.n, lg)) + " o"]; }), 480) +
           "<details><summary>JSON</summary><pre style=\"white-space:pre-wrap;font-size:13px\">" + esc(JSON.stringify(r.rep, null, 1).slice(0, 300000)) + "</pre></details>" : note(t.aucuneTrame(esc(Number.isFinite(r.rep.elapsed_ms) ? r.rep.elapsed_ms / 1000 : r.rep.seconds))));
@@ -861,7 +881,7 @@
           etatPage.inspection = { attente: true, mp: mp, s: s };
           o.rendre();
           var courante = etatPage.inspection;
-          o.api("/api/v1/rtcm/inspect/" + encodeURIComponent(mp) + "?seconds=" + s + "&timing=true" + (full ? "&full=true" : "")).then(function (r) {
+          o.api("/api/v1/rtcm/inspect/" + encodeURIComponent(mp) + "?seconds=" + s + "&timing=true&compare=true" + (full ? "&full=true" : "")).then(function (r) {
             if (etatPage.inspection !== courante) { return; }
             etatPage.inspection = { rep: r }; o.rendre();
           }, function (e) {
