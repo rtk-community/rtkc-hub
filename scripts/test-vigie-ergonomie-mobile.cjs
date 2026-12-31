@@ -87,6 +87,7 @@ async function verifier(nav, origine, width, theme) {
         await p.evaluate(() => document.fonts.ready);
         assert.equal(await app.evaluate(e => e.classList.contains('light')), theme === 'light');
         const barre = app.locator('.bar').first();
+        assert.equal(await barre.getByRole('button', { name: 'Affichage', exact: true }).count(), 1, 'nom accessible du bouton Affichage');
         const taille = await barre.evaluate(e => e.getBoundingClientRect().height);
         assert(taille <= 105, 'nom du Hub comprimé, barre de ' + taille + ' px');
         await verifierLargeur(barre.locator('button, [data-lu]'));

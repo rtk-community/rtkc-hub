@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 'use strict';
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const essai = require('./vigie-ergonomie.cjs');
 
-essai(async ({ page, ouvrir, bloc, api }) => {
+essai(async ({ page, ouvrir, bloc, api, dir }) => {
+  for (const nom of ['connexion.html', 'invitation.html']) {
+    const cibles = await page.evaluate(html => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      return [...doc.querySelectorAll('header [data-act=menu]')].map(b => {
+        const panneau = doc.getElementById(b.getAttribute('aria-controls'));
+        return panneau && panneau.closest('[data-lang]') === b.closest('[data-lang]');
+      });
+    }, readFileSync(join(dir, nom), 'utf8'));
+    assert.deepEqual(cibles, [true, true], nom + ' : panneau dans la bonne langue');
+  }
   const couleur = el => el.evaluate(e => getComputedStyle(e).backgroundColor);
   const piste = bloc.locator('[data-p=still] .k');
   const bouton = bloc.locator('#tr-msm7');
@@ -20,7 +32,22 @@ essai(async ({ page, ouvrir, bloc, api }) => {
       (bleu ? 'rgb(86, 180, 233)' : 'rgb(74, 222, 128)');
     assert.equal(await couleur(piste), actif, 'palette active du menu Affichage');
     assert.notEqual(await piste.evaluate(e => getComputedStyle(e, '::after').transform), 'none');
-    await page.keyboard.press('Escape');
+    const ouvrirMenu = bloc.locator('header [data-act=menu]');
+    const fermerMenu = bloc.locator('[data-menu] [data-act=menu]');
+    const actifAuClavier = el => el === document.activeElement;
+    assert(await fermerMenu.evaluate(actifAuClavier));
+    await bloc.locator('[data-menu] [data-act=still]').press('Escape');
+    assert(await ouvrirMenu.evaluate(actifAuClavier));
+    assert.equal(await ouvrirMenu.getAttribute('aria-expanded'), 'false');
+    await ouvrirMenu.press('Enter');
+    for (const lg of ['en', 'fr']) {
+      const langue = bloc.locator('[data-menu] [data-act=' + lg + ']');
+      await langue.press('Enter');
+      await page.locator('[data-lang=' + lg + ']:not([hidden]) main').waitFor();
+      assert(await langue.evaluate(actifAuClavier), 'focus sur la langue choisie');
+    }
+    await fermerMenu.press('Enter');
+    assert(await ouvrirMenu.evaluate(actifAuClavier));
     assert.equal(await bouton.getAttribute('aria-checked'), 'true');
     assert.equal(await couleur(bouton), actif);
     const avant = await bouton.locator('span').first().evaluate(e => e.getBoundingClientRect().left);
