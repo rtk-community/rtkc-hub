@@ -78,6 +78,7 @@ try {
   let x = 0; for (const ch of corps) x ^= ch.charCodeAt(0);
   assert.equal(cs, x.toString(16).toUpperCase().padStart(2, "0"));
   assert.deepEqual(corps.split(",").slice(2, 8), ["4507.20000", "N", "00327.00000", "W", "4", "18"]);
+  await import("./test-tramage.mjs");
   console.log("OK : tous les essais JS passent");
 } finally {
   srv.close();
