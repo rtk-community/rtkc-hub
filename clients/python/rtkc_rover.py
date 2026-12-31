@@ -382,15 +382,24 @@ class RoverClient:
         return data
 
     def rinex_wait(self, job_id, max_wait_s=900):
-        """Suit un travail à la cadence ``poll_after_s`` du hub jusqu'à ``done``, ``partial`` ou ``failed``."""
+        """Suit le travail à la cadence du hub jusqu’à un état final ou au délai demandé.
+
+        Une première lecture est faite même avec un délai nul. ``max_wait_s`` limite les
+        relances. Une requête déjà en cours conserve son propre délai HTTP.
+        """
+        if math.isnan(max_wait_s):
+            raise ValueError("max_wait_s ne peut pas valoir NaN")
         fin = time.monotonic() + max_wait_s
-        while True:
-            t = self.rinex_status(job_id)
-            if t.get("state") in ("done", "partial", "failed"):
-                return t
+        t = self.rinex_status(job_id)
+        while t.get("state") not in ("done", "partial", "failed"):
+            reste = fin - time.monotonic()
+            if reste > 0:
+                pause = max(1, int(t.get("poll_after_s") or 10))
+                self._sleep(min(pause, reste))
             if time.monotonic() >= fin:
                 raise RtkcError("délai dépassé en attendant le travail", 0, "timeout", True)
-            self._sleep(max(1, int(t.get("poll_after_s") or 10)))
+            t = self.rinex_status(job_id)
+        return t
 
 
 def _iso(t):
@@ -432,21 +441,34 @@ def gga_sentence(lat, lon, h, fix=1, sats=12):
     return "$%s*%02X" % (corps, cs)
 
 
+def _crc24q_octet(octet):
+    """Effet des huit décalages sur l’octet de poids fort du CRC-24Q."""
+    crc = octet << 16
+    for _ in range(8):
+        crc <<= 1
+        if crc & 0x1000000:
+            crc ^= 0x1864CFB
+    return crc
+
+
+_CRC24Q_TABLE = tuple(_crc24q_octet(i) for i in range(256))
+
+
 def crc24q(data):
     """CRC-24Q (polynôme 0x1864CFB, initial 0) de RTCM 3 / Qualcomm, sur ``data`` (bytes)."""
     crc = 0
+    table = _CRC24Q_TABLE
     for b in data:
-        crc ^= b << 16
-        for _ in range(8):
-            crc <<= 1
-            if crc & 0x1000000:
-                crc ^= 0x1864CFB
-    return crc & 0xFFFFFF
+        crc = ((crc << 8) & 0xFFFFFF) ^ table[(crc >> 16) ^ b]
+    return crc
 
 
 def msg_type(frame):
-    """Numéro de message RTCM 3 (12 bits) d'une trame entière, ou None si la trame est trop courte."""
-    if len(frame) < 6 or frame[0] != 0xD3:
+    """Numéro de message RTCM 3 (12 bits) d’une trame entière, ou None sans type lisible."""
+    if len(frame) < 8 or frame[0] != 0xD3:
+        return None
+    n = ((frame[1] & 0x03) << 8) | frame[2]
+    if n < 2 or len(frame) < 3 + n + 3:
         return None
     return (frame[3] << 4) | (frame[4] >> 4)
 

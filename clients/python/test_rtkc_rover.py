@@ -175,6 +175,61 @@ class TestClientREST(unittest.TestCase):
         self.assertEqual(self.c.rinex_download("J1", "obs.rnx"), b"RINEX 3.04\n")
 
 
+class TestAttenteRinex(unittest.TestCase):
+    def setUp(self):
+        self.temps = 0
+        self.pauses = []
+        horloge = patch.object(mr.time, "monotonic", lambda: self.temps)
+        horloge.start()
+        self.addCleanup(horloge.stop)
+        self.client = mr.RoverClient("https://hub.example.org", sleep=self.dormir)
+
+    def dormir(self, secondes):
+        self.pauses.append(secondes)
+        self.temps += secondes
+
+    def test_attente_bornee_sans_nouvelle_requete(self):
+        for limite in (0, 0.25, 10):
+            with self.subTest(limite=limite):
+                self.pauses.clear()
+                self.client.rinex_status = Mock(return_value={"state": "queued", "poll_after_s": 10})
+                with self.assertRaises(mr.RtkcError) as cm:
+                    self.client.rinex_wait("J1", max_wait_s=limite)
+                self.assertEqual(cm.exception.code, "timeout")
+                self.assertTrue(cm.exception.retryable)
+                self.assertEqual(self.pauses, [limite] if limite else [])
+                self.client.rinex_status.assert_called_once_with("J1")
+
+    def test_delai_nan_refuse_sans_requete(self):
+        self.client.rinex_status = Mock(return_value={"state": "done"})
+        with self.assertRaises(ValueError):
+            self.client.rinex_wait("J1", max_wait_s=float("nan"))
+        self.client.rinex_status.assert_not_called()
+
+    def test_reveil_tardif(self):
+        self.client.rinex_status = Mock(return_value={"state": "running", "poll_after_s": 2})
+        self.client._sleep = lambda secondes: self.dormir(secondes + 5)
+        with self.assertRaises(mr.RtkcError):
+            self.client.rinex_wait("J1", max_wait_s=4)
+        self.client.rinex_status.assert_called_once_with("J1")
+
+    def test_cadence_et_etats_finaux(self):
+        for etat in ("done", "partial", "failed"):
+            with self.subTest(etat=etat):
+                self.pauses.clear()
+                fin = {"state": etat}
+                self.client.rinex_status = Mock(side_effect=[
+                    {"state": "queued", "poll_after_s": 3}, {"state": "running"}, fin])
+                self.assertIs(self.client.rinex_wait("J1", max_wait_s=15), fin)
+                self.assertEqual(self.pauses, [3, 10])
+
+    def test_resultat_immediat_sans_attente(self):
+        fin = {"state": "done"}
+        self.client.rinex_status = Mock(return_value=fin)
+        self.assertIs(self.client.rinex_wait("J1", max_wait_s=0), fin)
+        self.assertEqual(self.pauses, [])
+
+
 # ---------------------------------------------------------------------------------------------
 
 def trame(type_msg, charge=b"\x01\x02\x03\x04"):
@@ -355,6 +410,32 @@ class TestOutils(unittest.TestCase):
     def test_backoff(self):
         self.assertGreaterEqual(mr.backoff_delay(0), 2.0)
         self.assertLessEqual(mr.backoff_delay(20, rng=lambda: 1.0), 300.0)
+
+    def test_type_rtcm_exige_une_charge_et_une_trame_complete(self):
+        for charge in (b"", b"\x43"):
+            entete = b"\xd3\x00" + bytes([len(charge)])
+            corps = entete + charge
+            courte = corps + mr.crc24q(corps).to_bytes(3, "big")
+            with self.subTest(charge=len(charge)):
+                self.assertIsNone(mr.msg_type(courte))
+        minimale = trame(1077, b"")
+        self.assertEqual(mr.msg_type(minimale), 1077)
+        self.assertIsNone(mr.msg_type(minimale[:-1]))
+        longue = trame(1127, bytes(1021))
+        self.assertEqual(mr.msg_type(longue), 1127)
+        self.assertIsNone(mr.msg_type(longue[:-1]))
+
+    def test_tramage_fractionne_et_reprise_apres_crc_invalide(self):
+        courte = b"\xd3\x00\x00"
+        courte += mr.crc24q(courte).to_bytes(3, "big")
+        fausse = bytearray(trame(1087))
+        fausse[3] ^= 1
+        valide = trame(1077, bytes(1021))
+        tramage = mr._Tramage()
+        self.assertEqual(list(tramage.push(b"bruit" + courte[:1])), [])
+        self.assertEqual(list(tramage.push(courte[1:] + fausse + valide[:720])), [courte])
+        self.assertEqual(list(tramage.push(valide[720:])), [valide])
+        self.assertEqual(tramage.rejetees, 1)
 
 
 if __name__ == "__main__":

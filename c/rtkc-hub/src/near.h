@@ -82,6 +82,7 @@ typedef struct {
 	size_t non_retrouves;	/* dont : le calcul ne redonne pas la base servie en ce moment */
 	size_t au_dela;		/* parmi ceux qui changent, nouvelle base au-delà de l'alerte */
 	double plus_loin_km;	/* plus longue distance à la nouvelle base, 0 si personne ne change */
+	double supplement_km;	/* plus grand allongement par rapport à la base servie */
 } mh_near_bilan;
 
 /* Refait le choix du caster, « la plus proche ; on ne quitte la base servie que pour une base plus

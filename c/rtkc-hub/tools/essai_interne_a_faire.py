@@ -268,6 +268,8 @@ def jouer(a, base_url, racine):
         g = lire(jetons['owner'])[1]
         verifier(all(b['nom'] in ('ESSAI001', 'ESSAI002') for x in g['dossiers'] for b in x['bases']) and len(g['dossiers']) == 2,
                  'propriétaire : 2 bases sur 300, pas de « panne de groupe »')
+        verifier(all(x['continuite'] is None for x in g['dossiers']), 'aucun détail du réseau pour le propriétaire')
+        verifier(len(d['dossiers'][0]['continuite']['bases']) == 30, 'chronologie limitée aux bases affichées')
         groupe = lambda n, sur: {'cause': 'panne_groupe', 'certitude': 'tres_probable', 'precision': None, 'manque': [],  # noqa: E731
                                  'preuves': [{'code': 'groupe', 'n': n, 'sur': sur}]}
         verifier(d['dossiers'][0]['cause'] == groupe(100, 200) and all(x['cause'] == groupe(-1, -1) for x in g['dossiers']),
@@ -277,6 +279,18 @@ def jouer(a, base_url, racine):
         alerte('caster:down', None)
         g = lire(jetons['viewer'])[1]['dossiers']
         verifier(len(g) == 1 and g[0]['sorte'] == 'caster', 'caster injoignable : un dossier')
+
+        q("INSERT INTO sessions (caster_id, kind, mountpoint, virtual_mountpoint, started_at, last_seen_at) VALUES"
+          " (900011,'client','ESSAI001','ESSAI001',now(),now()), (900012,'client','ESSAI001','ESSAI002',now(),now())")
+        verifier(lire(jetons['viewer'])[1]['dossiers'][0]['continuite']['sessions'] == 2, 'caster sans double comptage')
+        vider()
+        alerte('base:silent:ESSAI001', 'ESSAI001')
+        temoin = lire(jetons['viewer'])[1]['dossiers'][0]['continuite']['bases'][0]
+        verifier(temoin['nom'] == 'ESSAI001' and temoin['sessions'] == 2 and temoin['mesure_s'] == -1
+                 and not temoin['recues'], 'une session ouverte ne prouve aucune réception')
+        verifier(temoin['mobiles'] == q("SELECT id FROM sessions WHERE caster_id IN (900011,900012) ORDER BY id").splitlines(),
+                 'liens vers les deux sessions concernées sans doublon')
+        q("DELETE FROM sessions WHERE caster_id IN (900011,900012)")
 
         print('== 3 bis. Une seule cause')
         vider()

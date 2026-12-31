@@ -26,6 +26,7 @@ enum { MH_ITN_COL_PAR = 9, MH_ITN_COL_NIVEAU_S = 10, MH_ITN_COL_DEUXIEME = 11 };
 typedef struct {
 	const char *ident;
 	int64_t owner; /* 0 : sans propriétaire */
+	bool recues; /* au moins une correction mesurée pendant la dernière fenêtre */
 	bool suivie, position_mesuree, qualite, station;
 } mh_interne_vue_base;
 

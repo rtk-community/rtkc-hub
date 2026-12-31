@@ -186,6 +186,8 @@ int mh_near_simuler(const mh_near_base *b, size_t nb, const mh_near_rover *r, si
 		double km = arc_m(ap) / 1000.0;
 		out->au_dela += km > alerte_km;
 		out->plus_loin_km = fmax(out->plus_loin_km, km);
+		if (base >= 0 && permise)
+			out->supplement_km = fmax(out->supplement_km, km - cur_m / 1000.0);
 	}
 	free(v);
 	free(rang);

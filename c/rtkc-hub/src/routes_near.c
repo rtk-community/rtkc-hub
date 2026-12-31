@@ -5,7 +5,7 @@
  * near_reason de PATCH /bases/{mp} et de POST /bases/bulk, objet « near » des fiches, et aperçu.
  *
  *   POST /api/v1/near/preview   opérateur : {"mountpoints": […] ou "filter": {…}, "near_excluded": bool,
- *                               "single": bool} ; single : effet d'un PATCH, pas d'une action groupée
+ *                               "single": bool, "maintenance": bool} ; maintenance : arrêt d'une seule base
  *   GET  /api/v1/near/state     opérateur : {"caster_pending": bool}, le caster n'a pas repris sa table
  *
  * L'aperçu refait le choix du caster avec les positions en direct et ne rend que des nombres : ni nom,
@@ -26,6 +26,7 @@
 #include "chrono.h"
 #include "json.h"
 #include "log.h"
+#include "mapi.h"
 #include "near.h"
 #include "outils_routes.h"
 #include "quotas.h"
@@ -414,8 +415,19 @@ static int par_id(const void *a, const void *b)
 	return (x->id > y->id) - (x->id < y->id);
 }
 
+/* Consultation ponctuelle de /net : la date de la dernière GGA n'est pas celle
+ * de la dernière collecte d'une session. Aucun ajout à l'historique des positions. */
+typedef struct {
+	const char *nom;
+	mh_cnet net;
+	bool disponible;
+	size_t directs, virtuels;
+	struct timespec instant;
+} maintenance;
+
 typedef struct {
 	json_t *releve;	 /* relevé du caster, ou nul */
+	maintenance *arret; /* nul pour l'aperçu des réglages */
 	ou *pos;	 /* positions en direct, triées par numéro de session */
 	size_t npos;
 	bool generale;
@@ -424,6 +436,55 @@ typedef struct {
 	int64_t choisies, servables, changees, avant, apres;
 	const char *cause; /* effet inconnu : pourquoi */
 } donnees;
+
+static bool recent(const maintenance *a, const char *date, size_t n)
+{
+	int64_t sec;
+	int32_t ns;
+	if (!date || mh_chrono_parse(date, n, &sec, &ns))
+		return false;
+	double age = difftime(a->instant.tv_sec, sec) + (double)(a->instant.tv_nsec - ns) / 1e9;
+	return age >= 0 && age <= (double)MH_NEAR_RELEVE_S;
+}
+
+static bool servie(const maintenance *a, const mh_cnet_session *s)
+{
+	return mh_ostr_eq(s->kind, "client", 6) && s->source_virtual &&
+	       mh_ostr_eq(s->virtual_mountpoint, a->nom, strlen(a->nom));
+}
+
+static int par_session(const void *id, const void *valeur)
+{
+	int64_t cle = *(const int64_t *)id, session = ((const mh_cnet_session *)valeur)->id;
+	return (cle > session) - (cle < session);
+}
+
+static void preparer_arret(const mh_config *cfg, donnees *d)
+{
+	maintenance *a = d->arret;
+	char err[256];
+	a->disponible = mh_mapi_net(cfg, &a->net, err, sizeof err) == 0;
+	clock_gettime(CLOCK_REALTIME, &a->instant);
+	if (!a->disponible) {
+		d->cause = "caster";
+		return;
+	}
+	for (size_t i = 0; i < a->net.n; i++) {
+		const mh_cnet_session *s = &a->net.v[i];
+		if (servie(a, s))
+			a->virtuels++;
+		else if (mh_ostr_eq(s->kind, "client", 6) && !s->source_virtual &&
+			 mh_ostr_eq(s->mountpoint, a->nom, strlen(a->nom)))
+			a->directs++;
+	}
+	const json_t *date = json_object_get(d->releve, "at");
+	if (!d->cause && !recent(a, json_string_value(date), json_string_length(date)))
+		d->cause = "stale";
+	if (!d->cause && json_is_true(json_object_get(d->releve, "truncated")))
+		d->cause = "truncated";
+	if (!d->cause && mh_caster_pending(cfg))
+		d->cause = "pending";
+}
 
 static int releve(mh_ctx *c, mh_db *db, donnees *d)
 {
@@ -482,24 +543,26 @@ static int charger(mh_ctx *c, mh_db *db, const char *noms, bool exclure, bool se
 		return -1;
 	if (d->cause)
 		return 0;
-	r = mh_q(db,
-		 "SELECT caster_id, lat, lon FROM sessions WHERE ended_at IS NULL AND kind = 'client'\n"
-		 "   AND lat IS NOT NULL AND lon IS NOT NULL",
-		 0, nullptr, nullptr);
-	if (!mh_db_ok(r))
-		goto echec;
-	int n = PQntuples(r);
-	d->pos = calloc(n ? (size_t)n : 1, sizeof *d->pos);
-	for (int i = 0; d->pos && i < n; i++)
-		d->pos[i] = (ou){mh_db_i64(r, i, 0), strtod(PQgetvalue(r, i, 1), nullptr),
-				 strtod(PQgetvalue(r, i, 2), nullptr)};
-	PQclear(r);
-	if (!d->pos) {
-		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
-		return -1;
+	if (!d->arret) {
+		r = mh_q(db,
+			 "SELECT caster_id, lat, lon FROM sessions WHERE ended_at IS NULL AND kind = 'client'\n"
+			 "   AND lat IS NOT NULL AND lon IS NOT NULL",
+			 0, nullptr, nullptr);
+		if (!mh_db_ok(r))
+			goto echec;
+		int n = PQntuples(r);
+		d->pos = calloc(n ? (size_t)n : 1, sizeof *d->pos);
+		for (int i = 0; d->pos && i < n; i++)
+			d->pos[i] = (ou){mh_db_i64(r, i, 0), strtod(PQgetvalue(r, i, 1), nullptr),
+					 strtod(PQgetvalue(r, i, 2), nullptr)};
+		PQclear(r);
+		if (!d->pos) {
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+			return -1;
+		}
+		d->npos = (size_t)n;
+		qsort(d->pos, d->npos, sizeof *d->pos, par_id);
 	}
-	d->npos = (size_t)n;
-	qsort(d->pos, d->npos, sizeof *d->pos, par_id);
 	int tout = d->limiter ? mh_rc_reserve_tout(db) : 0;
 	d->limiter = tout == 1;
 	if (tout == 0)
@@ -617,7 +680,27 @@ static int rovers(const donnees *d, fiche *v, size_t nb, const liste *l, mh_near
 		ou cle = {.id = json_integer_value(json_object_get(x, "id"))};
 		const ou *p = d->npos ? bsearch(&cle, d->pos, d->npos, sizeof *d->pos, par_id) : nullptr;
 		const fiche *f = base ? trouver(v, nb, base, strlen(base)) : nullptr;
-		int k = l ? rang_compte(d->comptes, json_string_value(json_object_get(x, "user"))) : -1;
+		const char *user = json_string_value(json_object_get(x, "user"));
+		int k = l ? rang_compte(d->comptes, user) : -1;
+		if (d->arret) {
+			/* Les deux relevés doivent décrire le même abonnement. Les connexions de
+			 * /net non retrouvées ici seront comptées à part, parmi les inconnues. */
+			const maintenance *a = d->arret;
+			if (!base || strcmp(base, a->nom) || !par || strcmp(par, "base") || !a->net.n)
+				continue;
+			const mh_cnet_session *s = bsearch(&cle.id, a->net.v, a->net.n, sizeof *a->net.v, par_session);
+			if (!s || !servie(a, s) || !mh_ostr_eq(s->mountpoint, mp, strlen(mp)))
+				continue;
+			/* /net sait donner des coordonnées même quand la GGA est sans
+			 * solution. Le caster admet les qualités 1 à 8 (near_position_gga). */
+			if (f && f->b.avant && (!l || (user && mh_ostr_eq(s->user, user, strlen(user)))) &&
+			    s->has_position && s->has_gga && s->has_quality && s->quality >= 1 && s->quality <= 8 &&
+			    recent(a, s->gga_date.p, s->gga_date.n)) {
+				cle.lat = s->lat;
+				cle.lon = s->lon;
+				p = &cle;
+			}
+		}
 		/* Servi par une base que la table ne connaît pas, ou compte inconnu : effet inconnu, comme
 		 * sans position. */
 		w[(*nr)++] = (mh_near_rover){.position = p && (!base || f) && (!l || k >= 0), .lat = p ? p->lat : 0.0, .lon = p ? p->lon : 0.0,
@@ -626,6 +709,8 @@ static int rovers(const donnees *d, fiche *v, size_t nb, const liste *l, mh_near
 			w[*nr - 1].limite = true;
 			w[*nr - 1].permises = l[k].rangs;
 			w[*nr - 1].np = l[k].n;
+			if (d->arret && !bsearch(&w[*nr - 1].base, l[k].rangs, l[k].n, sizeof(int), par_rang))
+				w[*nr - 1].position = false; /* droits et relevé se contredisent */
 		}
 	}
 	json_decref(near);
@@ -731,6 +816,32 @@ static bool limite_apercu(mh_ctx *c, const mh_user *u)
 	return true;
 }
 
+/* Arrêt de la source, pas seulement retrait de NEAR. Les directs perdent la
+ * source demandée. Les virtuels non recoupés ne deviennent jamais des replis. */
+static json_t *impact(const donnees *d, const mh_near_bilan *b, double alerte)
+{
+	const maintenance *a = d->arret;
+	char date[64];
+	bool horodate = mh_chrono_ser(a->instant.tv_sec, (int32_t)a->instant.tv_nsec, date);
+	bool coherent = b->total <= a->virtuels;
+	const char *cause = coherent ? d->cause : "caster";
+	size_t replis = cause ? 0 : b->change, sans = cause ? 0 : b->sans_base;
+	size_t inconnus = a->virtuels - replis - sans;
+	return json_pack("{s:s,s:s?,s:s?,s:s?,s:i,s:o,s:o,s:o,s:o,s:o,s:o,s:f,s:o,s:b,s:b}",
+			 "state", cause ? "unknown" : "ok", "cause", cause,
+			 "calculated_at", horodate ? date : nullptr, "at", json_string_value(json_object_get(d->releve, "at")),
+			 "position_max_age_s", MH_NEAR_RELEVE_S,
+			 "direct", a->disponible ? json_integer((json_int_t)a->directs) : json_null(),
+			 "fallback", cause ? json_null() : json_integer((json_int_t)replis),
+			 "without_base", cause ? json_null() : json_integer((json_int_t)sans),
+			 "unknown", a->disponible ? json_integer((json_int_t)inconnus) : json_null(),
+			 "max_extra_km", replis ? json_real(round(b->supplement_km * 10) / 10) : json_null(),
+			 "longest_km", replis ? json_real(round(b->plus_loin_km * 10) / 10) : json_null(),
+			 "alert_km", alerte, "beyond_alert", cause ? json_null() : json_integer((json_int_t)b->au_dela),
+			 "faithful", (int)(!cause && !b->non_retrouves && b->total == a->virtuels),
+			 "truncated", (int)json_is_true(json_object_get(d->releve, "truncated")));
+}
+
 /* POST /api/v1/near/preview */
 void mh_h_c_seul_near_preview(mh_ctx *c)
 {
@@ -740,14 +851,16 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 	mh_user u;
 	mh_field q[MH_BASES_FILTRE_N];
 	mh_bases_filtre(q);
-	mh_field f[4] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
+	mh_field f[5] = {{.name = "mountpoints", .type = MH_T_OPT_STRVEC},
 			 {.name = "filter", .type = MH_T_OPT_STRUCT, .sub = q, .nsub = MH_BASES_FILTRE_N, .sub_name = "ListQuery"},
 			 {.name = "near_excluded", .type = MH_T_BOOL},
-			 {.name = "single", .type = MH_T_OPT_BOOL}};
+			 {.name = "single", .type = MH_T_OPT_BOOL},
+			 {.name = "maintenance", .type = MH_T_OPT_BOOL}};
 	mh_bases_choix ch = {0};
 	mh_buf noms;
 	mh_buf_init(&noms, 0);
 	donnees d = {0};
+	maintenance arret = {0};
 	PGresult *reste = nullptr;
 	if (mh_auth_user(c, db, &u) != 0)
 		goto out;
@@ -755,7 +868,7 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 		goto done;
 	if (!limite_apercu(c, &u))
 		goto done;
-	if (mh_body_deny(c, "NearPreview", f, 4) != 0)
+	if (mh_body_deny(c, "NearPreview", f, 5) != 0)
 		goto done;
 	if (mh_bases_choisir(c, db, &f[0], &f[1], q, &ch) != 0)
 		goto fields;
@@ -769,22 +882,44 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "single demande une seule base, par son nom", 0);
 		goto fields;
 	}
+	if (f[4].present && f[4].b) {
+		if (!seule || !f[2].b) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "maintenance demande single et near_excluded", 0);
+			goto fields;
+		}
+		arret.nom = ch.mps[0];
+		d.arret = &arret;
+	}
 	mh_pg_text_array(ch.mps, ch.mpl, ch.n, &noms);
 	if (mh_buf_failed(&noms)) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
 		goto fields;
 	}
-	d.limiter = mh_near_suit_droits(&c->app->cfg) == 1;
+	int droits = mh_near_suit_droits(&c->app->cfg);
+	d.limiter = droits == 1;
 	if (charger(c, db, noms.data, f[2].b, seule, &d, &reste) != 0)
 		goto fields;
 	double alerte = mh_near_alerte_km(db, &c->app->cfg);
 	/* Le calcul se fait sans garder de connexion. */
 	mh_db_release(c->app->db, db);
 	db = nullptr;
+	if (d.arret) {
+		if (d.servables != 1) {
+			mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "base locale non archivée attendue", 0);
+			goto fields;
+		}
+		if (droits < 0)
+			d.cause = "table";
+		preparer_arret(&c->app->cfg, &d);
+	}
 	double avance = MH_NEAR_AVANCE_M;
 	mh_near_bilan b = {0};
 	if (!d.cause && calculer(&c->app->cfg, &d, ch.mps, ch.mpl, ch.n, f[2].b, reste, &avance, 0, alerte, &b) != 0) {
 		mh_api_error(c, MH_E_INTERNAL, nullptr, "mémoire", 0);
+		goto fields;
+	}
+	if (d.arret) {
+		mh_resp_json(c, 200, impact(&d, &b, alerte));
 		goto fields;
 	}
 	const json_t *at = json_object_get(d.releve, "at");
@@ -807,8 +942,9 @@ void mh_h_c_seul_near_preview(mh_ctx *c)
 			       (int)json_is_true(json_object_get(d.releve, "truncated")), "hysteresis_m",
 			       connu ? json_real(avance) : json_null(), "alert_km", alerte));
 fields:
-	mh_fields_free(f, 4);
+	mh_fields_free(f, 5);
 done:
+	mh_cnet_free(&arret.net);
 	mh_bases_choix_liberer(&ch);
 	mh_buf_free(&noms);
 	PQclear(reste);

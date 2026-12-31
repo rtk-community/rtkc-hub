@@ -95,10 +95,92 @@ static json_t *cite(const char *s, size_t max)
 /* Ce que la réponse demande en plus de la lecture : le réglage de la deuxième personne, éteint pour un propriétaire
  * (elle ne le concerne pas), et tout le réseau, d'où viennent les causes. Un propriétaire ne lit que ses alertes ; la
  * cause, elle, se cherche avec toutes : sinon il lirait « Station coupée » là où l'équipe lit « panne de groupe ». */
+/* Numéros de session destinés aux liens vers Rovers. */
+enum { MOBILES_MONTRES = 6 };
+typedef struct {
+	size_t n;
+	int64_t id[MOBILES_MONTRES];
+} mobiles;
+
+static void ajouter_mobile(mobiles *m, int64_t id)
+{
+	if (m->n < MOBILES_MONTRES)
+		m->id[m->n] = id;
+	m->n++;
+}
+
+static json_t *mobiles_json(const mobiles *m)
+{
+	json_t *v = json_array();
+	for (size_t i = 0; i < m->n && i < MOBILES_MONTRES; i++) {
+		char id[32];
+		mh_i64s(m->id[i], id);
+		json_array_append_new(v, json_string(id));
+	}
+	return v;
+}
+
 typedef struct {
 	mh_escalade escalade;
+	mobiles total, *par_base;
+	int64_t dernier_s;
 	const mh_interne_lecture *reseau;
 } suite;
+
+/* Comme la fiche de base, une session compte pour le montage servi et le montage virtuel.
+ * Le total du caster ne la compte qu’une fois. Ni identité, ni position, ni historique de mobile. */
+static bool lire_sessions(mh_db *db, const mh_interne_lecture *l, suite *s)
+{
+	s->par_base = calloc(l->nb + 1, sizeof *s->par_base);
+	if (!s->par_base)
+		return false;
+	s->dernier_s = -1;
+	for (size_t i = 0; i < l->nb; i++)
+		if (l->v[i].recues && (s->dernier_s < 0 || l->m[i].reception_s.v < s->dernier_s))
+			s->dernier_s = l->m[i].reception_s.v;
+	PGresult *r = mh_q(db, "SELECT mountpoint, virtual_mountpoint, id FROM sessions "
+			       "WHERE ended_at IS NULL AND kind = 'client' ORDER BY id", 0, nullptr, nullptr);
+	bool ok = mh_interne_lue(r, "sessions des dossiers");
+	for (int i = 0; ok && i < PQntuples(r); i++) {
+		size_t b = mh_interne_lecture_base(l, PQgetvalue(r, i, 0));
+		size_t v = mh_interne_lecture_base(l, PQgetvalue(r, i, 1));
+		int64_t id = mh_db_i64(r, i, 2);
+		ajouter_mobile(&s->total, id);
+		if (b < l->nb)
+			ajouter_mobile(&s->par_base[b], id);
+		if (v != b && v < l->nb)
+			ajouter_mobile(&s->par_base[v], id);
+	}
+	PQclear(r);
+	return ok;
+}
+
+/* Même instantané que les alertes, mêmes limites d’affichage. Une connexion ouverte ne prouve
+ * pas la réception. Le dernier témoin du réseau entier n’est pertinent que pour le caster. */
+static json_t *continuite_json(const mh_interne_lecture *l, const suite *s, const mh_interne_dossier *d)
+{
+	if (l->owner || d->sorte == MH_ITN_S_SECURITE)
+		return json_null();
+	json_t *v = json_array();
+	for (size_t i = 0; i < d->n_bases && i < BASES_MONTREES; i++) {
+		size_t b = mh_interne_lecture_base(l, d->bases[i]);
+		if (b >= l->nb)
+			continue;
+		mh_interne_nombre age = l->m[b].reception_s;
+		json_array_append_new(v, json_pack("{s:o, s:I, s:I, s:I, s:b, s:o}", "nom", cite(l->b[b].nom, BASE_MAX),
+						   "sessions", (json_int_t)s->par_base[b].n, "vue_s", (json_int_t)l->b[b].vue_s,
+						   "mesure_s", (json_int_t)(age.la ? age.v : -1), "recues", l->v[b].recues,
+						   "mobiles", mobiles_json(&s->par_base[b])));
+	}
+	bool caster = d->sorte == MH_ITN_S_CASTER;
+	for (size_t j = 0; j < d->n_alertes && !caster; j++) {
+		const char *cle = l->a[d->alertes[j]].cle;
+		caster = !strcmp(cle, "host:container:caster") || !strcmp(cle, "hub:poller");
+	}
+	return json_pack("{s:o, s:i, s:I, s:I, s:o}", "bases", v, "frais_s", MH_ITN_FRAIS_S,
+			 "sessions", caster ? (json_int_t)s->total.n : (json_int_t)-1,
+			 "reseau_s", (json_int_t)(caster ? s->dernier_s : -1), "mobiles", caster ? mobiles_json(&s->total) : json_array());
+}
 
 /* ---- la réponse ---- */
 
@@ -258,14 +340,14 @@ static json_t *dossier_json(const mh_interne_lecture *l, const suite *s, const m
 			dernier = &v[i];
 	}
 	json_t *par = dernier ? cite(PQgetvalue(l->ra, (int)dernier->rang, MH_ITN_COL_PAR), NOM_MAX) : json_null();
-	return json_pack("{s:s, s:s, s:s, s:s, s:s, s:b, s:o, s:I, s:b, s:I, s:I, s:I, s:I, s:o, s:o, s:o, s:o}", "sorte",
+	return json_pack("{s:s, s:s, s:s, s:s, s:s, s:b, s:o, s:I, s:b, s:I, s:I, s:I, s:I, s:o, s:o, s:o, s:o, s:o}", "sorte",
 			 mh_interne_sorte_str(d->sorte), "famille", mh_interne_famille_str(d->famille), "classe",
 			 mh_interne_classe_str(d->classe), "niveau", mh_interne_niveau_str(d->niveau), "devant",
 			 suivant_masque ? "masque" : mh_interne_devant_str(d->devant), "vu", d->vu, "vu_par", par, "vu_s",
 			 (json_int_t)(dernier ? dernier->a->vue_s : -1), "proche", d->proche, "depuis_s",
 			 (json_int_t)d->depuis_s, "n_alertes", (json_int_t)n, "n_non_vues", (json_int_t)d->n_non_vues, "n_bases",
 			 (json_int_t)d->n_bases, "bases", bases_json(l, d), "formes", formes, "alertes", alertes, "cause",
-			 cause_json(l, s, d));
+			 cause_json(l, s, d), "continuite", continuite_json(l, s, d));
 }
 
 static json_t *revenu_json(const mh_interne_lecture *l, const suite *s, const mh_interne_dossier *d, ligne *v)
@@ -420,7 +502,7 @@ void mh_h_c_seul_ia_interne_a_faire(mh_ctx *c)
 	json_t *doc = nullptr;
 	mh_escalade_defaut(&s.escalade);
 	if (mh_interne_ouvrir(db) && (!equipe || lire_escalade(db, &s.escalade)) && mh_interne_lire(db, &l) &&
-	    (equipe || mh_interne_lire(db, &tout))) {
+	    (equipe ? (!l.d.n_ouverts || lire_sessions(db, &l, &s)) : mh_interne_lire(db, &tout))) {
 		json_t *escalade = equipe ? json_pack("{s:b, s:I, s:b}", "allumee", s.escalade.enabled, "delai_min",
 						      (json_int_t)s.escalade.delai_min, "critiques_seules",
 						      s.escalade.critiques_seules)
@@ -428,6 +510,7 @@ void mh_h_c_seul_ia_interne_a_faire(mh_ctx *c)
 		if (escalade)
 			doc = repondre(&l, &s, &u, escalade);
 	}
+	free(s.par_base);
 	mh_db_rollback(db); /* rien à écrire */
 	if (doc)
 		mh_resp_json(c, 200, doc);

@@ -12,8 +12,9 @@ EXERCICE = (ICI / "exercice-restauration.sh").read_text()
 
 # Jouer les deux passages du banc avec son chronomètre. Seules les commandes Docker
 # attendues sont disponibles. Chaque démarrage de conteneur prend deux secondes.
+# Le bilan JSON qui suit la copie a son propre essai (test-rapport-restauration.py).
 OUTILS = EXERCICE[EXERCICE.index("maintenant() {"):EXERCICE.index("attendre_sante() {")]
-COPIE = EXERCICE[EXERCICE.index('ok "empreinte de référence'):EXERCICE.index("dc start backoffice qc")]
+COPIE = EXERCICE[EXERCICE.index('ok "empreinte de référence'):EXERCICE.index("VERSION_EXO=")]
 PLEIN = EXERCICE[EXERCICE.index("# C9 :"):EXERCICE.index("# C6 :")]
 
 DOCKER = r"""#!/bin/bash

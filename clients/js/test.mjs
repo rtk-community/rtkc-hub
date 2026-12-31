@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import "./test-annulation.mjs";
 import { RoverClient, RtkcError, RtcmFramer, crc24q, msgType, ggaSentence } from "./rtkc-rover.mjs";
+import "./test-rtcm.mjs";
 
 const ENV = { api_version: "1.0", hub_instance_id: "11111111-1111-4111-8111-111111111111", time_scale: "UTC", observed_at_utc: "2026-11-03T10:00:00.000Z", stale_after_s: 60 };
 const BASE = { mountpoint: "CT01", network: "local", kind: "real", approx: { lat: 45.12, lon: 3.45, precision_deg: 0.01 }, state: "active", health: "good", fresh: true, age_s: 0.4, systems: ["GPS"], signals: ["L1"], messages: [1005], reference_generation: 1, position_verdict: "stable", served_by_near: true };
@@ -77,6 +78,7 @@ try {
   let x = 0; for (const ch of corps) x ^= ch.charCodeAt(0);
   assert.equal(cs, x.toString(16).toUpperCase().padStart(2, "0"));
   assert.deepEqual(corps.split(",").slice(2, 8), ["4507.20000", "N", "00327.00000", "W", "4", "18"]);
+  await import("./test-tramage.mjs");
   console.log("OK : tous les essais JS passent");
 } finally {
   srv.close();

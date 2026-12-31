@@ -230,26 +230,28 @@ function ok(cond, quoi) {
     // Réglages et accès (deuxième partie, comme l'onglet « Réglages » de l'ancien back-office)
     await lien('Réglages et accès').click();
     await p.waitForSelector('#rg-vbs');
+    // Chaque carte par un champ qu'elle contient : une carte ajoutée ne décale rien.
+    const carte = (champ) => main().locator('section', { has: p.locator(champ) });
     await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, async () => { ok(await p.isChecked('#rg-vbs'), 'réglages : « Utilisée par le VBS » allumé d\'origine'); await p.uncheck('#rg-vbs'); });
     eq((await api('GET', '/api/v1/bases/VGB1')).j.vbs_excluded, true, 'réglages : « Utilisée par le VBS » coupé, exclusion relue par l\'API');
     await p.fill('#rg-nom', 'Essai Vigie renommé');
     await p.fill('#rg-ant', 'TRM59800.00 NONE');
-    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => main().locator('section').first().getByRole('button', { name: 'Enregistrer' }).click());
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => carte('#rg-nom').getByRole('button', { name: 'Enregistrer' }).click());
     let b1 = (await api('GET', '/api/v1/bases/VGB1')).j;
     eq([b1.identifier, b1.antenna_real], ['Essai Vigie renommé', 'TRM59800.00 NONE'], 'réglages : nom et antenne réelle relus par l\'API');
     await p.fill('#rg-x', '1');
     await p.fill('#rg-y', '2');
     await p.fill('#rg-z', '3');
-    await main().locator('section').nth(1).getByRole('button', { name: 'Enregistrer' }).click();
+    await carte('#rg-x').getByRole('button', { name: 'Enregistrer' }).click();
     await attendreTexte('Position ECEF invalide');
     ok((await api('GET', '/api/v1/bases/VGB1')).j.ref_x === null, 'position ECEF fausse : refusée, rien enregistré');
     await p.fill('#rg-x', '4331297.351');
     await p.fill('#rg-y', '-94561.892');
     await p.fill('#rg-z', '4672432.115');
-    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => main().locator('section').nth(1).getByRole('button', { name: 'Enregistrer' }).click());
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => carte('#rg-x').getByRole('button', { name: 'Enregistrer' }).click());
     eq((await api('GET', '/api/v1/bases/VGB1')).j.ref_x, 4331297.351, 'position ECEF : relue par l\'API');
     // Repère, date et vitesse de la position. Nouvelle position en Europe : rien n'est proposé.
-    const ecef = () => main().locator('section').nth(1);
+    const ecef = () => carte('#rg-x');
     const poserEcef = async (x, y, z) => { await p.fill('#rg-x', x); await p.fill('#rg-y', y); await p.fill('#rg-z', z); };
     const garderEcef = () => apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => ecef().getByRole('button', { name: 'Enregistrer' }).click());
     const datee = async () => { const b = (await api('GET', '/api/v1/bases/VGB1')).j; return [b.ref_frame, b.ref_epoch, b.ref_vx, b.ref_vy, b.ref_vz]; };
@@ -265,7 +267,7 @@ function ok(cond, quoi) {
     eq(await datee(), ['ETRF2000', 2019.5, -0.012, 0.017, 0.011], 'date et vitesse : relues par l\'API');
     await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) #rg-ep').defaultValue === '2019.5');
     ok(/Changer la position ou le repère efface la date et la vitesse/.test(await ecef().innerText()), 'date : la page dit ce qui l\'efface');
-    ok(/Changer le repère efface la date/.test(await main().locator('section').first().innerText()), 'date : dit aussi à côté du repère');
+    ok(/Changer le repère efface la date/.test(await carte('#rg-nom').innerText()), 'date : dit aussi à côté du repère');
     // Position hors d'Europe : proposée, jamais changée d'office ; l'ancienne date quitte les champs.
     await poserEcef('-4646000', '2553000', '-3534000');
     ok(await p.isVisible('#rg-hors') && !(await p.isChecked('#rg-itrf')), 'hors d\'Europe : ITRF2020 proposé, non coché');
@@ -281,7 +283,7 @@ function ok(cond, quoi) {
     await p.waitForFunction(() => document.querySelector('[data-lang]:not([hidden]) #rg-hors').hidden);
     ok(!(await p.isVisible('#rg-hors')), 'déjà en ITRF2020 : plus rien de proposé');
     await p.selectOption('#rg-proprio', { label: 'admin' });
-    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => main().locator('section').nth(2).getByRole('button', { name: 'Enregistrer' }).click());
+    await apresReponse('PATCH', /\/api\/v1\/bases\/VGB1$/, () => carte('#rg-proprio').getByRole('button', { name: 'Enregistrer' }).click());
     b1 = (await api('GET', '/api/v1/bases/VGB1')).j;
     ok(typeof b1.owner_id === 'number' && b1.owner_id > 0, 'propriétaire : choisi dans la page, relu par l\'API');
     await bouton('Régénérer les identifiants').click();

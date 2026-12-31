@@ -514,6 +514,66 @@
       (d.peut_acquitter ? t.vuDit + (d.escalade && !d.escalade.allumee ? " " + t.deuxEteint : "") : t.reserve) + "</p>";
   }
 
+  // Photographie datée par le Hub. Les âges proviennent du même instantané SQL que les alertes.
+  function chronologie(x, d, lg) {
+    var c = x.continuite, fr = lg === "fr", instant = Date.parse(d.calcule_le), lignes = [], points = [];
+    if (!c || !Number.isFinite(instant) || (!x.n_bases && c.sessions < 0)) { return ""; }
+    function date(age) { return new Date(instant - age * 1000).toISOString().slice(0, 19).replace("T", " "); }
+    function ajouter(age, texte) {
+      if (Number.isFinite(age) && age >= 0) { lignes.push({ age: age, texte: texte }); }
+    }
+    function recente(age) { return age >= 0 && age < c.frais_s; }
+    function liensMobiles(b) {
+      var ids = (b.mobiles || []).filter(function (id) { return /^[0-9]{1,18}$/.test(id); });
+      return ids.map(function (id) { return " " + lien("rovers.html#" + id, "#" + id); }).join("") +
+        (ids.length < b.sessions ? " " + lien("rovers.html", fr ? "Voir les autres" : "See other sessions") : "");
+    }
+    var titre = fr ? "Chronologie et continuité" : "Timeline and continuity";
+    var recu = fr ? "Corrections mesurées par le Hub" : "Corrections measured by the Hub";
+    var inconnu = fr ? "réception actuelle inconnue" : "current reception unknown";
+    function sessions(n) {
+      return nb(n, lg) + " " + (fr ? (n > 1 ? "sessions mobiles ouvertes" : "session mobile ouverte") : (n === 1 ? "open rover session" : "open rover sessions"));
+    }
+    x.alertes.forEach(function (a) {
+      ajouter(a.ouverte_s, (a.base ? a.base + " · " : "") + sorte(a.forme)[rang(lg)]);
+    });
+    c.bases.forEach(function (b) {
+      ajouter(b.vue_s, b.nom + (fr ? " · Dernier signe de la source" : " · Source last seen"));
+      ajouter(b.mesure_s, b.nom + " · " + (b.recues ? recu : fr ? "Aucune correction mesurée" : "No corrections measured"));
+      points.push(VA.esc(b.nom) + " · " + sessions(b.sessions) + liensMobiles(b) +
+        (recente(b.mesure_s) ? "" : " · " + inconnu));
+    });
+    if (c.sessions >= 0) {
+      ajouter(c.reseau_s, recu + (fr ? " sur le réseau" : " on the network"));
+      points.unshift("Caster · " + sessions(c.sessions) + liensMobiles(c));
+    }
+    if (x.n_bases > c.bases.length || x.n_alertes > x.alertes.length) {
+      points.push(fr ? "Chronologie partielle, seuls les éléments affichés sont datés." : "Partial timeline for displayed items only.");
+    }
+    if (x.n_bases > 1 && (!x.cause.preuves.length || x.cause.certitude === "possible")) {
+      points.push(fr ? "Cause commune non établie." : "No common cause established.");
+    }
+    var visible = x.alertes.some(function (a) {
+      if (a.forme === "caster:down" || a.forme === "hub:poller") {
+        return recente(c.reseau_s) && a.ouverte_s > c.reseau_s;
+      }
+      return a.forme === "qc:unreachable:*" && c.bases.some(function (b) {
+        return b.nom === a.base && b.recues && recente(b.mesure_s) && a.ouverte_s > b.mesure_s;
+      });
+    });
+    var avertir = visible ? (fr ? "Perte de visibilité. Des corrections ont été mesurées depuis l’alerte. Vérifiez la sonde." :
+      "Visibility lost. Corrections were measured after the alert. Check the probe.") :
+      (fr ? "La réception sur les mobiles reste inconnue." : "Reception at rovers remains unknown.");
+    lignes.sort(function (a, b) { return b.age - a.age; });
+    return '<div class="af-chronologie" style="overflow-wrap:anywhere;margin:10px 0">' +
+      (visible ? "<strong>" + avertir + "</strong>" : "") +
+      Vigie.volet("<summary>" + titre + " · " + date(0) + " UTC</summary>",
+        (visible ? "" : "<p>" + avertir + "</p>") + points.map(function (p) { return "<div>" + p + "</div>"; }).join("") +
+        '<ol style="padding-left:22px">' + lignes.map(function (a) {
+          return "<li><time>" + date(a.age) + "</time> · " + VA.esc(a.texte) + "</li>";
+        }).join("") + "</ol>", "font-size:13.5px") + "</div>";
+  }
+
   function dossier(x, k, d, lg, t, premier) {
     var n = NIVEAUX[x.niveau] || NIVEAUX.info, exp = explication(x, d, lg, t), nom = titreSorte(x, lg);
     var large = x.sorte === "groupe" || x.sorte === "demarrage" || x.sorte === "securite"; // leur titre n'est pas celui d'une sorte
@@ -535,7 +595,7 @@
       p("<b>" + (k === 0 && !x.vu ? t.premier : t.ici) + "</b> " + t.classeX[c] + ". " + devant) + liens(x, d, lg, t) +
       Vigie.volet("<summary>" + t.voirAlertes(nb(x.alertes.length, lg), nb(x.n_alertes, lg)) + "</summary>", '<ul style="list-style:none;margin:0;padding:0">' +
         x.alertes.map(function (a) { return ligneAlerte(a, lg, t); }).join("") + "</ul>" + (lg === "en" && x.sorte !== "securite" ? VA.note(t.messagesFr) : ""), "font-size:13.5px") +
-      vu(x, k, d, lg, t) + (premier ? vuRegle(d, t) : "") + "</article>";
+      chronologie(x, d, lg) + vu(x, k, d, lg, t) + (premier ? vuRegle(d, t) : "") + "</article>";
   }
   // Un dossier déjà vu : une ligne toujours visible, le dossier dessous.
   // L'alerte la plus ancienne identifie le dossier même quand son rang change.

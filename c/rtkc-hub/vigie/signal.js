@@ -81,10 +81,11 @@
       resume: "Résumé de la dernière minute", recentes: "Données récentes (5 min)", cielDispo: "Ciel disponible", ephAutres: "Éphémérides d’une autre base",
       sansEphFlux: "flux sans éphémérides", cadMed: "Cadence médiane", aRegarder: "À regarder",
       nonSuivies: function (n, op) { return n + (n > 1 ? " bases ne sont pas suivies" : " base n’est pas suivie") + " : pas de ciel ni d’analyse de flux. " + (op ? "Bouton « Suivre une base » en haut de la page." : "Un opérateur peut activer le suivi.") + " Chaque suivi ouvre un abonnement au flux, et pour une base en proxy une connexion au caster amont."; },
-      rtcm: "Flux RTCM du réseau", rtcmX: function (n) { return "Dernière minute de chaque base suivie par mh-qc (" + n + (n > 1 ? " bases" : " base") + ")."; },
-      rtcmVide: "Aucune base suivie n’a de suivi du ciel pour l’instant.",
+      rtcm: "Flux RTCM du réseau",
+      rtcmX: function (n, pluriel) { return "Pour chaque base non archivée, le tableau utilise son dernier relevé mh-qc de moins de 10 minutes (" + n + (pluriel ? " bases observées" : " base observée") + ")."; },
+      rtcmVide: "Aucun relevé de base non archivée dans les 10 dernières minutes.",
       spb: ["Constellation", "Bases", "Min", "Médiane", "Moyenne", "Max"], cnrElTab: "Élévation (°)",
-      suites: ["Suite de messages", "Bases"], typesNet: ["Type", "Contenu", "Bases"], signaux: "Signaux", cadences: "Cadence des époques",
+      suites: ["Suite de messages", "Bases"], typesNet: ["Type", "Contenu", "Bases", "Part des bases observées"], signaux: "Signaux", cadences: "Cadence des époques",
       pertes1000: "Pertes de verrouillage pour 1 000 cellules satellite × signal",
       rtcmErr: "Analyse des flux RTCM indisponible : ",
       // OSNMA (route propre au hub C /api/v1/osnma)
@@ -156,10 +157,11 @@
       resume: "Summary of the last minute", recentes: "Recent data (5 min)", cielDispo: "Sky available", ephAutres: "Ephemerides from another base",
       sansEphFlux: "streams without ephemerides", cadMed: "Median rate", aRegarder: "To check",
       nonSuivies: function (n, op) { return n + (n === 1 ? " base is not followed" : " bases are not followed") + ": no sky and no stream analysis. " + (op ? "“Follow a base” button at the top of the page." : "An operator can turn following on.") + " Each follow opens a subscription to the stream, and for a proxied base a connection to the upstream caster."; },
-      rtcm: "Network RTCM streams", rtcmX: function (n) { return "Last minute of each base followed by mh-qc (" + n + (n === 1 ? " base" : " bases") + ")."; },
-      rtcmVide: "No followed base has sky monitoring yet.",
+      rtcm: "Network RTCM streams",
+      rtcmX: function (n, pluriel) { return "For each non-archived base, the table uses its latest mh-qc reading less than 10 minutes old (" + n + (pluriel ? " observed bases" : " observed base") + ")."; },
+      rtcmVide: "No readings from non-archived bases in the last 10 minutes.",
       spb: ["Constellation", "Bases", "Min", "Median", "Mean", "Max"], cnrElTab: "Elevation (°)",
-      suites: ["Message sequence", "Bases"], typesNet: ["Type", "Content", "Bases"], signaux: "Signals", cadences: "Epoch rate",
+      suites: ["Message sequence", "Bases"], typesNet: ["Type", "Content", "Bases", "Share of observed bases"], signaux: "Signals", cadences: "Epoch rate",
       pertes1000: "Loss of lock per 1,000 satellite × signal cells",
       rtcmErr: "RTCM stream analysis unavailable: ",
       // OSNMA (hub C route /api/v1/osnma; added part, no mock-up)
@@ -606,13 +608,13 @@
   function rtcm(t, d, l) {
     if (!staff(d.me)) { return ""; }
     var r = d.rtcm;
-    if (!r || r.erreur) { return '<section class="p c12">' + tete("cast", t.rtcm, "") + VB.msg("err", VB.esc(t.rtcmErr + (r && r.erreur ? r.erreur : "—"))) + "</section>"; }
-    var n = Number(r.bases) || 0;
+    if (!r || r.erreur || !Number.isSafeInteger(r.bases) || r.bases < 0) { return '<section class="p c12">' + tete("cast", t.rtcm, "") + VB.msg("err", VB.esc(t.rtcmErr + (r && r.erreur ? r.erreur : "—"))) + "</section>"; }
+    var n = r.bases;
     if (!n) { return '<section class="p c12">' + tete("cast", t.rtcm, "") + VB.vide("vide", t.rtcm, t.rtcmVide) + "</section>"; }
     var spb = r.sats_per_base || {}, cbe = r.cnr_by_elevation || {}, bins = r.elevation_bins || [];
     var ordre = ["G", "R", "E", "C", "J", "S", "I"];
     var sysAvec = function (o) { return ordre.filter(function (k) { return o[k]; }); };
-    var x = '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.rtcmX(VB.nb(n, 0, l)) + "</p>";
+    var x = '<p style="margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--ink2)">' + t.rtcmX(VB.nb(n, 0, l), n > 1) + "</p>";
     x += VB.tableau(t.spb, sysAvec(spb).map(function (k) {
       var s = spb[k];
       return "<tr><td>" + t.sys[k] + '</td><td class="m">' + VB.nb(num(s.bases) || 0, 0, l) + '</td><td class="m">' + VB.nb(num(s.min) || 0, 0, l) + '</td><td class="m">' + VB.nb(num(s.median) || 0, 0, l) +
@@ -632,7 +634,17 @@
     x += VB.kv(t.cadences, cad.length ? cad.map(function (k) { return VB.esc(k) + " : " + VB.nb(Number(r.cadence[k]) || 0, 0, l); }).join(" · ") : "—");
     var ty = Object.keys(r.types || {}).sort(function (a, z) { return Number(a) - Number(z); });
     x += '<div style="margin-top:14px">' + VB.tableau(t.typesNet, ty.map(function (k) {
-      return '<tr><td class="m">' + VB.esc(k) + "</td><td>" + libRtcm(Number(k), t) + '</td><td class="m">' + VB.nb(Number(r.types[k]) || 0, 0, l) + "</td></tr>";
+      var compte = r.types[k];
+      var connu = Number.isSafeInteger(compte) && compte >= 0 && compte <= n;
+      var part = "—";
+      if (connu) {
+        var pct = 100 * (compte / n);
+        if (compte > 0 && pct < 0.1) { part = "< " + VB.nb(0.1, 1, l) + " %"; }
+        else if (compte < n && pct > 99.9) { part = "> " + VB.nb(99.9, 1, l) + " %"; }
+        else { part = VB.nb(pct, compte === 0 || compte === n ? 0 : 1, l) + " %"; }
+      }
+      return '<tr><th scope="row" class="m">' + VB.esc(k) + "</th><td>" + libRtcm(Number(k), t) + '</td><td class="m">' + (connu ? VB.nb(compte, 0, l) : "—") +
+        '</td><td class="m">' + VB.esc(part) + "</td></tr>";
     }), 420) + "</div>";
     var sg = Object.keys(r.signals || {}).sort();
     x += VB.kv(t.signaux, sg.length ? sg.map(function (k) { return VB.esc(k) + " (" + VB.nb(Number(r.signals[k]) || 0, 0, l) + ")"; }).join(", ") : "—");

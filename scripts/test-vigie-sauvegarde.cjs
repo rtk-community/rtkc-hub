@@ -99,6 +99,35 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       assert.match(await lignes.first().innerText(), /2026/);
       await largeur();
     });
+    await cas(vue + 'reprises du banc isolé', async () => {
+      await ouvrirPage(lg);
+      const bilans = main.locator('#sauv-bilans'), res = main.locator('#sauv-resultats');
+      const avant = {format:'rtkc-exercice-1', copie:'hub-20261117-0300.sql.gz', sha256:'a'.repeat(64),
+        version:'1.0.0', donnees_s:1794884400, exercice_s:1794990000, integrite:true, restauration_s:32.6, corrections_s:51};
+      const apres = {...avant, copie:'hub-20261118-0315.sql.gz', sha256:'b'.repeat(64),
+        donnees_s:1794971700, corrections_s:null};
+      const fichier = x => ({name:'bilan.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(x))});
+      await bilans.setInputFiles([fichier(apres), fichier(avant)]);
+      await res.locator('li').nth(1).waitFor();
+      assert.match(await res.locator('p strong').innerText(), /hub-20261117/);
+      assert.match(await res.locator('li').first().innerText(), /5 h 5 min/);
+      assert.match(await res.locator('li').first().innerText(), fr ? /Reprise partielle/ : /Partial recovery/);
+      assert.doesNotMatch(await res.locator('li').first().innerText(), /51 s/);
+      assert.match(await res.locator('li').last().innerText(), fr ? /1 j 5 h[\s\S]*32,6 s.*51 s/ : /1 d 5 h[\s\S]*32\.6 s.*51 s/);
+      await largeur();
+      await bilans.setInputFiles([fichier({...apres,integrite:false,restauration_s:null})]);
+      await res.getByText(fr ? /Aucune reprise/ : /No complete recovery/).waitFor();
+      assert.doesNotMatch(await res.innerText(), /20261117/);
+      await bilans.setInputFiles([fichier(avant), fichier({...apres,sha256:avant.sha256})]);
+      await res.locator('li').nth(1).waitFor();
+      assert.match(await res.locator('p strong').innerText(), /hub-20261117/);
+      for (const lot of [[avant,apres,avant],[{...avant,integrite:false}],[{...avant,integrite:'false'}],[{...avant,corrections_s:2}]]) {
+        await bilans.setInputFiles(lot.map(fichier));
+        await res.getByText(fr ? /Sélection invalide/ : /Invalid or ambiguous/).waitFor();
+        assert.equal(await res.locator('li').count(),0);
+      }
+      assert.deepEqual(envois, []);
+    });
     await cas(vue + 'place insuffisante', async () => {
       etat.free = 1e9;
       await ouvrirPage(lg);

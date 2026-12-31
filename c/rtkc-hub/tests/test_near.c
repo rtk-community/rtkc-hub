@@ -152,10 +152,12 @@ static void apercu(void)
 	t[0].apres = false;
 	o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));
 	CHECK(o.change == 1 && o.au_dela == 0 && fabs(o.plus_loin_km - 18.0) < 1e-6);
+	CHECK(fabs(o.supplement_km - 16.0) < 1e-6);
 	/* B retirée aussi : C, à 58 km, au-delà de l'alerte de 50 km. */
 	t[1].apres = false;
 	o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));
 	CHECK(o.change == 1 && o.au_dela == 1 && fabs(o.plus_loin_km - 58.0) < 1e-6);
+	CHECK(fabs(o.supplement_km - 56.0) < 1e-6);
 	/* Plus aucune. */
 	t[2].apres = false;
 	o = un(t, 3, ici(45.0 + 2 * KM, 3.0, 0));

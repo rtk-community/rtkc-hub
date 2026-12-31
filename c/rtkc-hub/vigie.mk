@@ -158,6 +158,11 @@ vigie-commandes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-appairages-onglets.cjs vigie $(B)/gen/vigie
 check: vigie-commandes-check
 
+.PHONY: vigie-rapport-critere-check
+vigie-rapport-critere-check:
+	node ../../scripts/test-vigie-rapport-critere.cjs
+check: vigie-rapport-critere-check
+
 .PHONY: vigie-complement-check
 vigie-complement-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-complement.cjs vigie $(B)/gen/vigie
@@ -389,6 +394,12 @@ captures-readme: $(B)/mh-backoffice
 vigie-syntaxe-check:
 	@set -e; for page in vigie/*.js ../../scripts/*.cjs tests/*.cjs; do node --check "$$page"; done
 check: vigie-syntaxe-check
+
+# Répartition par type RTCM dans les relevés récents du réseau.
+.PHONY: vigie-part-rtcm-check
+vigie-part-rtcm-check:
+	node ../../scripts/test-vigie-part-rtcm.cjs
+check: vigie-part-rtcm-check
 
 # Trajet des corrections, de la Station au lecteur du Hub.
 .PHONY: vigie-continuite-check essai-vigie-continuite

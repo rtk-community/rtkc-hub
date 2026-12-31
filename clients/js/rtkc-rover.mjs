@@ -290,45 +290,75 @@ export class RoverClient {
 // NMEA et RTCM 3
 // ---------------------------------------------------------------------------------------------
 
+// Calculer une seule fois les huit décalages de chaque octet de poids fort.
+const CRC24Q = Uint32Array.from({ length: 256 }, (_, i) => {
+  let crc = i << 16;
+  for (let bit = 0; bit < 8; bit++) {
+    crc <<= 1;
+    if (crc & 0x1000000) crc ^= 0x1864cfb;
+  }
+  return crc;
+});
+
 /** CRC-24Q (polynôme 0x1864CFB) sur un Uint8Array. */
 export function crc24q(data) {
   let crc = 0;
-  for (const b of data) {
-    crc ^= b << 16;
-    for (let i = 0; i < 8; i++) {
-      crc <<= 1;
-      if (crc & 0x1000000) crc ^= 0x1864cfb;
-    }
-  }
-  return crc & 0xffffff;
+  for (const b of data) crc = ((crc << 8) & 0xffffff) ^ CRC24Q[(crc >>> 16) ^ b];
+  return crc;
 }
 
-/** Numéro de message RTCM 3 (12 bits) d'une trame entière, ou null. */
+/** Numéro de message RTCM 3 (12 bits) d'une trame entière, ou null sans type lisible. */
 export function msgType(frame) {
-  if (frame.length < 6 || frame[0] !== 0xd3) return null;
+  if (frame.length < 8 || frame[0] !== 0xd3) return null;
+  const n = ((frame[1] & 3) << 8) | frame[2];
+  if (n < 2 || frame.length < 3 + n + 3) return null;
   return (frame[3] << 4) | (frame[4] >> 4);
 }
 
 /** Extrait les trames RTCM 3 valides d'un flux d'octets (CRC24Q vérifié, resynchronisation sur 0xD3). */
 export class RtcmFramer {
-  constructor() { this.buf = new Uint8Array(0); this.rejetees = 0; }
+  #fragment;
+  #restants = 0;
+  rejetees = 0;
+
   /** @param {Uint8Array} data @returns {Uint8Array[]} trames complètes et valides */
   push(data) {
-    const b = new Uint8Array(this.buf.length + data.length);
-    b.set(this.buf); b.set(data, this.buf.length);
-    this.buf = b;
+    if (data.length === 0) return [];
+    let b = data;
+    const longueur = this.#restants + data.length;
+    if (this.#restants) {
+      // Une trame incomplète peut être reçue en plusieurs petits fragments.
+      b = this.#fragment;
+      if (longueur > b.length) {
+        b = new Uint8Array(longueur);
+        b.set(this.#fragment.subarray(0, this.#restants));
+      }
+      b.set(data, this.#restants);
+    }
+
     const out = [];
     let pos = 0;
     for (;;) {
-      while (pos < this.buf.length && this.buf[pos] !== 0xd3) pos++;
-      if (this.buf.length - pos < 3) break;
-      const total = 3 + (((this.buf[pos + 1] & 3) << 8) | this.buf[pos + 2]) + 3;
-      if (this.buf.length - pos < total) break;
-      const trame = this.buf.slice(pos, pos + total);
-      const recu = (trame[total - 3] << 16) | (trame[total - 2] << 8) | trame[total - 1];
-      if (crc24q(trame.subarray(0, total - 3)) === recu) { out.push(trame); pos += total; } else { this.rejetees++; pos += 1; }
+      while (pos < longueur && b[pos] !== 0xd3) pos++;
+      if (longueur - pos < 3) break;
+      const total = 3 + (((b[pos + 1] & 3) << 8) | b[pos + 2]) + 3;
+      const fin = pos + total;
+      if (fin > longueur) break;
+      const recu = (b[fin - 3] << 16) | (b[fin - 2] << 8) | b[fin - 1];
+      if (crc24q(b.subarray(pos, fin - 3)) === recu) {
+        out.push(new Uint8Array(b.subarray(pos, fin)));
+        pos = fin;
+      } else {
+        this.rejetees++;
+        pos++;
+      }
     }
-    this.buf = this.buf.slice(pos);
+    this.#restants = longueur - pos;
+    if (this.#restants) {
+      this.#fragment ??= new Uint8Array(3 + 1023 + 3);
+      if (b !== this.#fragment) this.#fragment.set(b.subarray(pos, longueur));
+      else if (pos > 0) b.copyWithin(0, pos, longueur);
+    }
     return out;
   }
 }

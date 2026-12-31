@@ -35,7 +35,11 @@ fuzz-near: $(B)/fuzz_near
 vigie-near-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-near.cjs vigie $(B)/gen/vigie
 # Hors de `make check`, comme essai-comptes-rovers : il faut le caster C23.
-.PHONY: essai-diffusion
+.PHONY: essai-diffusion essai-arret-base
+essai-arret-base: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
+	tools/base_jetable.sh $(PYTHON) -I tools/essai_arret_base.py --c $(B)/mh-backoffice-san \
+	  --poller $(B)/mh-poller-san --caster $(CASTER)
+
 essai-diffusion: caster-c23 $(B)/mh-backoffice-san $(B)/mh-poller-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_diffusion.py --c $(B)/mh-backoffice-san \
 	  --poller $(B)/mh-poller-san --caster $(CASTER)
