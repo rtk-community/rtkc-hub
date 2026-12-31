@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Exercice de restauration. Il va de nouveau jusqu’au bout avec les versions récentes de Docker Compose, et ne prend plus pour une perte les cumuls de trafic et de réception que le hub relancé remplit.
 - Application Android (en développement). Un relevé interrompu se reprend. Les objets se choisissent sur la carte et leurs attributs se corrigent. S’ajoutent des photos par objet, des projets séparés, des modèles de couches, un fond de carte MBTiles hors ligne et des sommets relevés par distance ou par intervalle.
 - Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
 - Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.

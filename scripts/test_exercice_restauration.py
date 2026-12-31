@@ -16,6 +16,7 @@ EXERCICE = (ICI / "exercice-restauration.sh").read_text()
 OUTILS = EXERCICE[EXERCICE.index("maintenant() {"):EXERCICE.index("attendre_sante() {")]
 COPIE = EXERCICE[EXERCICE.index('ok "empreinte de référence'):EXERCICE.index("VERSION_EXO=")]
 PLEIN = EXERCICE[EXERCICE.index("# C9 :"):EXERCICE.index("# C6 :")]
+ADMISES = next(l for l in EXERCICE.splitlines() if l.startswith("inattendues="))
 
 DOCKER = r"""#!/bin/bash
 set -eu
@@ -26,7 +27,10 @@ case "$*" in
     sh copie maintenant
     [ "$PANNE" != apres-copie ] ;;
   "volume create "*"essai-petit") mkdir petit ;;
-  "run -d --name essai-plein "*"essai-petit:/backups "*"sleep infinity")
+  # Docker Compose récent : « --images backup » rend aussi l'image de la base, dont la sauvegarde dépend.
+  "compose config --images backup") printf 'image-base\nimage-sauvegarde\n' ;;
+  "compose config --format json") echo '{"services":{"db":{"image":"image-base"},"backup":{"image":"image-sauvegarde"}}}' ;;
+  "run -d --name essai-plein "*"essai-petit:/backups "*":ro image-sauvegarde sleep infinity")
     demarrer
     touch monte ;;
   "exec essai-plein "*)
@@ -101,6 +105,17 @@ echo 'PostgreSQL database dump complete' | gzip > "$f"
         for heure in ("12:34:59", "23:59:59"):
             with self.subTest(heure=heure):
                 self.lancer(heure)
+
+    def test_tables_reecrites_par_le_hub_relance(self):
+        def reste(*tables):
+            d = "\n".join(f"{t} (3 → 3)" for t in tables)
+            r = subprocess.run(["bash", "-c", ADMISES + '\necho "$inattendues"'], env=dict(PATH="/usr/bin:/bin", d=d, admises=""),
+                               capture_output=True, text=True, timeout=10, check=True)
+            return [l.split()[0] for l in r.stdout.splitlines() if l]
+        # Remplies avec chaque relevé de trafic et chaque réception (migrations 0186 et 0197).
+        self.assertEqual(reste("traffic", "traffic_minutes", "traffic_heures", "vigie_reception_jour", "vigie_reception_incident"), [])
+        self.assertEqual(reste("traffic", "users", "traffic_autre", "rover_derniere_position"),
+                         ["users", "traffic_autre", "rover_derniere_position"])
 
     def test_retours_et_integrite(self):
         for panne in ("apres-copie", "retour", "partiel", "ancienne"):
