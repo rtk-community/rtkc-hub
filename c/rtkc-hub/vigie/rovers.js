@@ -106,6 +106,10 @@
   function nomRover(r, lg) {
     return r.nom ? esc(r.nom) : L(lg, "session n° ", "session no. ") + r.id;
   }
+  function lienFiche(r, lg) {
+    var nom = nomRover(r, lg);
+    return /^\d{1,18}$/.test(r.id) ? '<a href="#' + r.id + '" aria-label="' + nom + L(lg, ' — Ouvrir la fiche', ' — Open rover details') + '">' + nom + '</a>' : nom;
+  }
 
   // ---- nuage vitesse × hauteur au-dessus du sol
   function nuage(rows, D, lg) {
@@ -185,11 +189,12 @@
     var f = st.fiche;
     if (!st.sel) { return ""; }
     var titre = L(lg, "Rover, session n° ", "Rover, session no. ") + esc(st.sel);
+    var attrs = ' id="fiche" tabindex="-1" aria-label="' + titre + '"';
     var fermer = VR.btn(L(lg, "Fermer", "Close"), null, false, ' data-rv="fermer"');
-    if (!f) { return VR.card("user", titre, "", VR.vide("vide", L(lg, "Chargement…", "Loading…"), "", null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", ' id="fiche"'); }
+    if (!f) { return VR.card("user", titre, "", VR.vide("vide", L(lg, "Chargement…", "Loading…"), "", null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", attrs); }
     if (f.erreur) {
       return VR.card("user", titre, "", VR.vide("inconnu", f.erreur.statut === 404 ? L(lg, "Session introuvable", "Session not found") : L(lg, "Donnée inconnue", "Unknown data"),
-        f.erreur.statut === 404 ? L(lg, "Cette session n’existe plus.", "This session no longer exists.") : VR.erreur(f.erreur, lg), null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", ' id="fiche"');
+        f.erreur.statut === 404 ? L(lg, "Cette session n’existe plus.", "This session no longer exists.") : VR.erreur(f.erreur, lg), null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", attrs);
     }
     var s = f.session || {}, vivant = !s.ended_at, sol = VR.solution(s.quality, lg), op = st.role === "admin" || st.role === "operator";
     // Rover fictif du mode démonstration : étiquette, et aucune écriture (bouton désactivé).
@@ -229,7 +234,7 @@
     });
     var sig = fl.length ? (D ? VR.tbl([L(lg, "Signalement", "Flag"), L(lg, "Niveau", "Level"), L(lg, "Ouvert", "Opened"), L(lg, "Suivi", "Follow-up"), ""], lignes, 760) : lignes.join(""))
       : VR.videVide(L(lg, "Les signalements de ce rover", "This rover’s flags"), L(lg, "si le hub en lève un", "if the hub raises one"), lg);
-    return VR.card("user", titre, vivant ? L(lg, "connecté", "connected") : L(lg, "terminée", "ended"), corps, D ? "c6" : "c12", ' id="fiche"') +
+    return VR.card("user", titre, vivant ? L(lg, "connecté", "connected") : L(lg, "terminée", "ended"), corps, D ? "c6" : "c12", attrs) +
       VR.card("pin", L(lg, "Trace, 24 heures", "Track, 24 hours"), "", trace(f.track, lg), D ? "c6" : "c12") +
       VR.card("warn", L(lg, "Signalements de ce rover", "Flags of this rover"), String(fl.length), sig, "c12");
   }
@@ -317,13 +322,14 @@
     var lignes = montres.map(function (r) {
       var sol = VR.solution(r.q, lg), how = comment(r, lg);
       var alt = r.alt === null ? "—" : VR.nb(r.alt, lg), hs = r.sol === null ? "—" : VR.nb(r.sol, lg), v = r.vitesse === null ? "—" : VR.nb1(r.vitesse, lg);
+      var lien = lienFiche(r, lg), demo = r.demo ? Vigie.fictif(lg) : "";
       if (D) {
         // Nom et zone, les deux textes longs, passent à la ligne : toutes les colonnes tiennent, « Distance » comprise.
-        return '<tr><td class="m" style="white-space:normal;min-width:150px">' + nomRover(r, lg) + (r.demo ? Vigie.fictif(lg) : "") + "</td><td>" + VR.tword(r.kind, r.milieu, r.label, how, lg) + '</td><td style="white-space:normal;min-width:150px">' + VR.texteZone(r, lg) + "</td>" +
+        return '<tr><td class="m" style="white-space:normal;min-width:150px">' + lien + demo + "</td><td>" + VR.tword(r.kind, r.milieu, r.label, how, lg) + '</td><td style="white-space:normal;min-width:150px">' + VR.texteZone(r, lg) + "</td>" +
           '<td class="m" style="text-align:right">' + alt + '</td><td class="m" style="text-align:right">' + hs + '</td><td class="m" style="text-align:right">' + v + "</td>" +
           '<td class="m">' + (r.cap === null ? "—" : Math.round(r.cap) + "°") + "</td><td>" + VR.pill(sol[0], sol[1]) + '</td><td class="m">' + base(r, lg) + '</td><td class="m">' + km(r.s.distance_km, lg) + "</td></tr>";
       }
-      return VR.prow('<span style="display:flex;align-items:center;gap:8px">' + VR.gicon(r.kind) + '<span style="font-family:\'IBM Plex Mono\',ui-monospace,monospace">' + (/^[0-9]{1,18}$/.test(r.id) ? '<a href="#' + r.id + '">' + nomRover(r, lg) + "</a>" : nomRover(r, lg)) + "</span>" + (r.demo ? Vigie.fictif(lg) : "") + "</span>", VR.pill(sol[0], sol[1]),
+      return VR.prow('<span style="display:flex;align-items:center;gap:8px">' + VR.gicon(r.kind) + '<span style="font-family:\'IBM Plex Mono\',ui-monospace,monospace">' + lien + "</span>" + demo + "</span>", VR.pill(sol[0], sol[1]),
         esc(VR.libelle(r.kind, r.label, lg)) + (how ? " (" + how + ")" : "") + " · " + VR.texteZone(r, lg) + " · " + alt + " m · " + v + " km/h · " + base(r, lg));
     });
     var corpsT;
@@ -419,7 +425,7 @@
       return { id: id, erreur: e };
     }).then(function (f) {
       st.charge = false;
-      if (st.sel !== id) { return; }
+      if (st.sel !== id) { lireFiche(o); return; }
       st.fiche = f; st.ficheAt = Date.now(); o.rendre();
     });
   }
@@ -437,9 +443,15 @@
     st.sel = selection;
     if (st.sel && (!st.fiche || st.fiche.id !== st.sel)) { st.fiche = null; }
     lireFiche(o);
-    if (st.aMontrer && st.fiche && main.querySelector("#fiche")) {
-      main.querySelector("#fiche").scrollIntoView({ block: "start" });
+    var panneau = main.querySelector("#fiche");
+    if (st.aMontrer && st.fiche && panneau) {
       st.aMontrer = null;
+      // La coquille restaure d’abord le focus qu’avait le sélecteur avant le rendu.
+      queueMicrotask(function () {
+        if (!panneau.isConnected || st.sel !== selection) { return; }
+        panneau.focus({ preventScroll: true });
+        panneau.scrollIntoView({ block: "start" });
+      });
     }
     var groupes = main.querySelectorAll('[role="group"]');
     if (groupes[0]) { groupes[0].querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.milieu = st.ordreMil[i] === st.milieu ? "" : st.ordreMil[i]; relire(o); }); }); }
@@ -447,9 +459,15 @@
     var nav = main.querySelector("nav[aria-label]");
     if (nav) { nav.querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.zone = st.chemins[i].slice(); st.milieu = ""; st.type = ""; relire(o); }); }); }
     var fs = main.querySelector("#rv-fiche");
-    if (fs) { fs.addEventListener("change", function () { var id = st.montres[fs.selectedIndex - 1]; if (id) { location.hash = "#" + id; } }); }
+    if (fs) { fs.addEventListener("change", function () {
+      var id = st.montres[fs.selectedIndex - 1];
+      if (id) { st.depuisChoix = String(id); location.hash = "#" + id; }
+    }); }
     main.querySelectorAll("#rv-liste .tbl tbody tr").forEach(function (tb, i) {
-      tb.addEventListener("click", function () { var id = st.montres[i]; if (id) { location.hash = "#" + id; } });
+      tb.addEventListener("click", function (ev) {
+        if (ev.target.closest("a")) { return; }
+        var id = st.montres[i]; if (id) { location.hash = "#" + id; }
+      });
     });
     var zs = main.querySelector("#zone-sous");
     if (zs) { zs.addEventListener("change", function () { var z = st.sous[zs.selectedIndex - 1]; if (z) { st.zone = z[0]; relire(o); } }); }
@@ -467,7 +485,17 @@
         if (a === "plus") { st.max += 100; o.rendre(); }
         if (a === "prec") { st.debut = Math.max(0, st.debut - 100); o.rafraichir(); }
         if (a === "suiv") { st.debut += 100; o.rafraichir(); }
-        if (a === "fermer") { history.replaceState(null, "", location.pathname); st.sel = null; st.fiche = null; o.rendre(); }
+        if (a === "fermer") {
+          var id = st.sel;
+          var depuisChoix = st.depuisChoix === id;
+          history.replaceState(null, "", location.pathname + location.search);
+          st.sel = null; st.fiche = null; st.aMontrer = null; st.depuisChoix = null;
+          o.rendre();
+          var lien = main.querySelector('#rv-liste a[href="#' + id + '"]');
+          var choix = main.querySelector("#rv-fiche");
+          var cible = depuisChoix ? choix || lien : lien || choix;
+          if (cible) { cible.focus(); }
+        }
         if (a === "couper") { couper(o, lg); }
       })();
     });

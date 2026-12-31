@@ -495,7 +495,7 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .rv-chiffres{display:flex;flex-wrap:wrap;align-items:center;gap:16px;min-width:0}
 .app.pages-hub .rv-chiffres>div{display:flex;flex-wrap:wrap;gap:12px 28px}
 .app.pages-hub .rv-totaux{margin:0 0 14px;padding:12px 14px;background:color-mix(in srgb,var(--rubrique) 7%,var(--p));border-radius:10px;font-size:14px;line-height:1.6}
-.app.pages-hub .rv-ligne a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.app.pages-hub .rv-ligne a,.app.pages-hub #rv-liste a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .app.pages-hub #rv-liste tbody tr{cursor:pointer}
 .app.pages-hub .dlg .pied button.rv-coupure{background:var(--err)!important;color:var(--onacc)!important;border-color:transparent!important}
 .app.pages-hub .dlg label:has(#md-drop)[hidden]{display:none!important}

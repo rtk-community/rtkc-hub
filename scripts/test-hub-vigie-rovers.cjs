@@ -103,7 +103,7 @@ function ok(cond, quoi, detail) {
   await p.fill('#vitb', '300');
   await p.locator('#vitb').dispatchEvent('change');
   // Fiche d'un rover, signalement acquitté, coupure (le caster est absent : le hub le dit).
-  ok(await main(p).locator('.tbl a').count() === 0, 'Connectés : aucun lien ajouté dans le tableau (maquette)');
+  ok(await main(p).locator('#rv-liste .tbl a[href^="#"]').count() === 3, 'Connectés : un lien vers la fiche par ligne du tableau');
   await choisir(p, '#rv-fiche', /rover-essai-a/);
   await main(p).locator('#fiche').waitFor();
   await p.waitForFunction(() => /Adresse IP/.test(document.querySelector('[data-lang]:not([hidden]) #fiche').textContent));

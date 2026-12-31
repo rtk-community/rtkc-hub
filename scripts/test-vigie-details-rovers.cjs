@@ -35,6 +35,9 @@ essai(async function ({ page, bloc, api, ouvrir }) {
   })) };
   api['/api/v1/rovers/map'] = { features: [] };
   api['/api/v1/rovers/browse'] = { grand: false };
+  for (const rover of rovers) {
+    api['/api/v1/rovers/' + rover.session_id] = { session: rover, track: [], flags: [] };
+  }
   api['/api/v1/moderation/flags'] = [];
   api['/api/v1/rover/devices'] = { devices: [{ id: 'test', name: 'TEST', open_sessions: 1 }] };
   api['/api/v1/rover-accounts'] = {
@@ -81,6 +84,57 @@ essai(async function ({ page, bloc, api, ouvrir }) {
     await verifier(carte ? 0 : 1);
   }
 
+  async function fiche(lg, width) {
+    await voir('rovers', lg);
+    const anglais = lg === 'en';
+    const liste = bloc.locator('#rv-liste');
+    const lien = liste.getByRole('link', { name: anglais ? 'R0 — Open rover details' : 'R0 — Ouvrir la fiche' });
+    const filtre = bloc.locator('#tri');
+    const choix = bloc.locator('#rv-fiche');
+    const panneau = bloc.locator('#fiche');
+    await lien.waitFor();
+    assert.equal(await lien.getAttribute('href'), '#1');
+    assert.match(await lien.evaluate(e => getComputedStyle(e).textDecorationLine), /underline/);
+    await filtre.selectOption({ index: 5 });
+    const focalise = sel => page.waitForFunction(s => document.activeElement.matches(s), sel);
+    async function verifier(id) {
+      await page.waitForURL(url => url.hash === '#' + id);
+      await panneau.getByRole('button', { name: anglais ? 'Cut the session' : 'Couper la session' }).waitFor();
+      assert.equal(await panneau.getByRole('heading').innerText(), (anglais ? 'Rover, session no. ' : 'Rover, session n° ') + id);
+      await focalise('#fiche');
+    }
+    async function fermer() {
+      await panneau.getByRole('button', { name: anglais ? 'Close' : 'Fermer' }).press('Enter');
+      await panneau.waitFor({ state: 'detached' });
+      assert.equal(new URL(page.url()).hash, '');
+      assert.equal(new URL(page.url()).searchParams.get('lg'), lg);
+      assert.equal(await filtre.evaluate(e => e.selectedIndex), 5);
+    }
+    await lien.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await focalise('#rv-liste a[href="#1"]');
+    await page.keyboard.press('Enter');
+    await verifier(1);
+    await fermer();
+    await focalise('#rv-liste a[href="#1"]');
+
+    const option = choix.locator('option', { hasText: /^R1 · / });
+    await choix.selectOption({ index: await option.evaluate(e => e.index) });
+    await verifier(2);
+    await fermer();
+    await focalise('#rv-fiche');
+
+    if (width === 1440) {
+      await liste.locator('tbody tr:has(a[href="#1"])').locator('td').nth(1).click();
+      await verifier(1);
+      await page.goBack();
+      await panneau.waitFor({ state: 'detached' });
+      await page.goForward();
+      await verifier(1);
+    }
+  }
+
   for (const lg of ['fr','en']) for (const width of [390,1440]) {
     const vue = lg + ' ' + width + ' px · ';
     await page.setViewportSize({ width, height: 900 });
@@ -108,6 +162,7 @@ essai(async function ({ page, bloc, api, ouvrir }) {
       } finally { api['/api/v1/rovers/browse'] = { grand: false }; }
     });
     await cas(vue + 'filtres de la liste', () => filtres(lg, false));
+    await cas(vue + 'fiche depuis la liste au clavier', () => fiche(lg, width));
     await cas(vue + 'filtres de la carte', () => filtres(lg, true));
     await cas(vue + 'accès des rovers ouvert', async () => {
       await voir('rovers-comptes', lg);
