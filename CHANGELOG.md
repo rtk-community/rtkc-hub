@@ -2,6 +2,7 @@
 
 ## À venir
 
+- Caster et hub, NEAR. Option `near-frame=ETRF2000` ou `ITRF2020` : écarte les bases d'un autre repère connu ; le hub publie alors le repère de ses bases. Éteinte par défaut.
 - Caster, NEAR. Option `near-km=N` : aucune base à plus de N kilomètres. Éteinte par défaut.
 - Caster, NEAR. Option `near-qualify` sur un point virtuel : préférer une base qui a donné sa position et des mesures en progression. Éteinte par défaut.
 - Flux SSR combiné. La table des sources annonce la période réglée quand la norme sait la représenter, au lieu de 5 s dans tous les cas. Un changement de période ouvre une nouvelle transmission. La sonde reconnaît le type 4076 annoncé au format IGS SSR.
