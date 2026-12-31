@@ -128,6 +128,30 @@ essai(async ({page, bloc, api, ouvrir}) => {
     await page.setViewportSize(taille);
   }
   console.log('Adresse, accord, observations, état des contrôles et remplacement sans code vérifiés');
+  const observations = suivi.observations;
+  suivi.observations = [
+    observations[0],
+    {mountpoint:'ERR', reason:'position illisible'},
+    {mountpoint:'XYZ', reason:'position 1005 ou 1006 incohérente'},
+    observations[2]
+  ];
+  for (const [lg, action, motifs] of [
+    ['fr','Mettre en service',[/deux dernières minutes/,/pas pu lire la position/,/incohérente/,/plus de 5 km/]],
+    ['en','Put into service',[/recent RTCM/,/could not read/,/inconsistent/,/exceeds 5 km/]]
+  ]) {
+    await page.evaluate(l => localStorage.setItem('rtkc.lang',l),lg);
+    await ouvrir('appairages.html');
+    const actions = bloc.getByRole('button',{name:action,exact:true});
+    await actions.first().waitFor();
+    assert.equal(await actions.count(),motifs.length);
+    for (const [i, motif] of motifs.entries()) {
+      const b = actions.nth(i);
+      assert.ok(await b.isDisabled());
+      assert.match(await b.locator('xpath=ancestor::section[1]').innerText(),motif);
+    }
+  }
+  suivi.observations = observations;
+  await page.evaluate(() => localStorage.setItem('rtkc.lang','fr'));
   // Plusieurs récepteurs : base déjà reliée à la même clé, puis base archivée parmi les noms.
   const connue = (mountpoint, state, linked) => ({mountpoint, state, available:state !== 'archived', linked});
   suivi.requests = [

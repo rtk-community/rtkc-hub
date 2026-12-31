@@ -489,6 +489,23 @@
           "Check that port " + (u.port || "443") + " is open to Stations.")) + "</p>";
   }
 
+  function sansPosition(fr, motif) {
+    // Motifs de la liste des bases en observation (attente_position).
+    if (motif === "position 1005 ou 1006 incohérente") {
+      return fr ? "La position RTCM 1005 ou 1006 reçue est incohérente. Vérifiez les coordonnées du récepteur." :
+        "The received RTCM 1005 or 1006 position is inconsistent. Check the receiver coordinates.";
+    }
+    if (motif === "position illisible") {
+      return fr ? "Le Hub n’a pas pu lire la position. Réessayez le contrôle." :
+        "The Hub could not read the position. Retry the check.";
+    }
+    if (motif && motif !== "aucune position 1005 ou 1006 récente") {
+      return fr ? motif : "Position cannot be used.";
+    }
+    return fr ? "Pas encore de position reçue dans les deux dernières minutes. La mise en service attend un message RTCM 1005 ou 1006." :
+      "A recent RTCM 1005 or 1006 position is required to put this base into service.";
+  }
+
   function observation(lg, pr, x) {
     var fr = lg === "fr", html = "";
     if (pr.rover_access === false) {
@@ -499,7 +516,7 @@
     (pr.observations || []).forEach(function (r) {
       var mp = r.mountpoint, pos = typeof r.lat === "number" && typeof r.lon === "number";
       var ligne = pos ? (fr ? "Position reçue : " : "Received position: ") + S.nb(r.lat, lg, 6) + "°, " + S.nb(r.lon, lg, 6) + "°" :
-        (fr ? "Pas encore de position reçue dans les deux dernières minutes. La mise en service attend un message RTCM 1005 ou 1006." : "A recent RTCM 1005 or 1006 position is required to put this base into service.");
+        sansPosition(fr, r.reason);
       if (typeof r.distance_km === "number") {
         ligne += (fr ? ", à " : ", ") + S.nb(r.distance_km, lg, 3) + (fr ? " km de la position déclarée." : " km from the declared one.");
       }
