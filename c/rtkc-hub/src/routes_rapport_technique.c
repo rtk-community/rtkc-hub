@@ -13,6 +13,8 @@
 #include "json.h"
 #include "outils_routes.h"
 #include "rapport_technique.h"
+#include "versions_etiquette.h"
+#include "versions_hub.h"
 #include "mh_common.h"
 
 #define N(a) (sizeof(a) / sizeof((a)[0]))
@@ -31,6 +33,7 @@ typedef struct {
 	double duree, age;
 	int nb;
 	bool machine_ok;
+	char version[MH_VH_ETIQUETTE_MAX]; /* « 1.0.0 », ou « 1.0.0-rc.1 » d'après l'étiquette installée */
 	FILE *f;
 } bilan;
 
@@ -271,7 +274,8 @@ static void machine(bilan *b, historique *h)
 	rt_section(f, RT_MACHINE);
 	PGresult *r=LIRE(b,"SELECT (SELECT inventory FROM host_state LIMIT 1),"
 		"(SELECT data->'storage'->'disks' FROM host_metrics ORDER BY at DESC LIMIT 1),"
-		"extract(epoch FROM now()-(SELECT at FROM host_metrics ORDER BY at DESC LIMIT 1))");
+		"extract(epoch FROM now()-(SELECT at FROM host_metrics ORDER BY at DESC LIMIT 1)),"
+		"(SELECT updates->'hub_releases' FROM host_state LIMIT 1)");
 	if (!r)
 		b->incomplet[RT_TACHE] = b->incomplet[RT_DISK] = true;
 	h->copie=MH_HORS_MACHINE_INCONNU;
@@ -296,6 +300,11 @@ static void machine(bilan *b, historique *h)
 		json_decref(d);
 		b->age=nombre(r,0,2);
 		b->machine_ok=b->age>=0 && b->age<600;
+		if (b->machine_ok) {
+			json_t *v=document(r,0,3);
+			snprintf(b->version,sizeof b->version,"%s",mh_vh_installee(v,MH_VERSION,b->maintenant));
+			json_decref(v);
+		}
 		rt_texte(f,"dernier relevé, il y a : "); rt_duree(f,b->age); rt_texte(f,"\n");
 	}
 	PQclear(r);
@@ -745,7 +754,7 @@ static bool construire(bilan *b,char **texte,size_t *taille)
 		free(corps);
 		return false;
 	}
-	rt_debut(f,false,MH_VERSION,b->maintenant);
+	rt_debut(f,false,b->version,b->maintenant);
 	if (b->nb>0) {
 		rt_duree(f,b->duree);
 		fprintf(f,", %d relevés sur 168 attendus\n",b->nb);
@@ -779,7 +788,7 @@ void mh_h_c_seul_rapport_technique(mh_ctx *c)
 		mh_api_error(c,MH_E_CONFLICT,nullptr,nullptr,0);
 		goto done;
 	}
-	bilan b={.db=db,.maintenant=time(nullptr),.conservation=c->app->cfg.retention_days};
+	bilan b={.db=db,.maintenant=time(nullptr),.conservation=c->app->cfg.retention_days,.version=MH_VERSION};
 	clock_gettime(CLOCK_MONOTONIC,&b.depart);
 	char *texte=nullptr, nom[128];
 	size_t taille=0;

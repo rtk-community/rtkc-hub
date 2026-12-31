@@ -32,6 +32,7 @@
 #define MH_VH_ENTREES_MAX 200 /* celui de versions_publiees.py : rien n'est coupé en silence */
 #define MH_VH_PALIERS_MAX 10
 #define MH_VH_PERIME_S 7200
+#define MH_VH_INSTALLEE_S 3600 /* relevé refait toutes les 5 minutes, envoyé toutes les 10 */
 #define MH_VH_RESUME_MAX 300 /* caractères */
 
 /* Tirage de ce hub pour cette version : 0 à 9999 ; annoncée si inférieur au pourcentage × 100. */
@@ -51,5 +52,11 @@ unsigned mh_vh_tirage(const char *instance, const char *etiquette);
  * nullptr si la mémoire manque. Référence neuve. */
 NODISCARD json_t *mh_vh_decider(const json_t *releve, const char *instance, bool candidates, const json_t *vues,
 				int64_t maintenant);
+
+/* Version à dire à l'exploitant : « X.Y.Z-rc.N » quand l'étiquette installée du relevé (« hub_releases »,
+ * ou nullptr) est une candidate de la version du programme (« X.Y.Z »), sinon `programme`. Un relevé
+ * de plus de MH_VH_INSTALLEE_S ne compte pas : le hub a pu être mis à jour depuis. Rend un texte du
+ * relevé ou `programme`. */
+NODISCARD const char *mh_vh_installee(const json_t *releve, const char *programme, int64_t maintenant);
 
 #endif

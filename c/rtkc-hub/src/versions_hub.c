@@ -40,6 +40,18 @@ static bool date(const char *s, int64_t *t)
 	return s && strlen(s) == 20 && s[19] == 'Z' && mh_rfc3339_strict(s, 20, t, &ns);
 }
 
+const char *mh_vh_installee(const json_t *releve, const char *programme, int64_t maintenant)
+{
+	const char *tag = texte(releve, "installed_tag");
+	size_t p = strlen(programme);
+	mh_vh_rang r;
+	int64_t lu;
+	if (!date(texte(releve, "tried_at"), &lu) || maintenant - lu > MH_VH_INSTALLEE_S || lu - maintenant > MH_VH_INSTALLEE_S ||
+	    !tag || !mh_vh_etiquette(tag, strlen(tag), &r) || r.n[3] != 0 || strncmp(tag + 1, programme, p) != 0 || tag[1 + p] != '-')
+		return programme;
+	return tag + 1;
+}
+
 unsigned mh_vh_tirage(const char *instance, const char *etiquette)
 {
 	char b[160];

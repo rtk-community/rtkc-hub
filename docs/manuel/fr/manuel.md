@@ -736,7 +736,8 @@ marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées da
   regroupés (document 15).
 - **Statistiques** : trafic, disponibilité, rovers, flux RTCM du réseau, export CSV.
 - **Serveur** : matériel et système de la machine, courbes, suggestions ; mises à jour,
-  nettoyage et redémarrage demandés depuis l'interface et exécutés par l'hôte.
+  nettoyage et redémarrage demandés depuis l'interface et exécutés par l'hôte. La fiche de la
+  machine donne la version du hub, candidate comprise (par exemple `1.0.0-rc.1`).
 
 <a id="pannes-non-vues"></a>
 ### Ce que le hub ne dit pas tout seul
