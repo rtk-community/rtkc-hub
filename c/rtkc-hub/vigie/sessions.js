@@ -19,7 +19,7 @@
       puces: { toutes: "Toutes", rovers: "Rovers", sources: "Sources", internes: "Internes" },
       genre: { rovers: "rover", sources: "source", internes: "interne" },
       ouvertes: "Sessions ouvertes", historique: "Historique", sur: function (a, b) { return a + " sur " + b; },
-      cols: ["Type", "Nom", "Point de montage", "Adresse", "Durée", "Volume", ""], colsH: ["Type", "Nom", "Point de montage", "Adresse", "Fin", "Durée", "Volume"],
+      cols: ["Type", "Nom", "Point de montage", "Adresse", "Durée", "Volume", "Trafic observé", ""], colsH: ["Type", "Nom", "Point de montage", "Adresse", "Fin", "Durée", "Volume"],
       local: "local", couper: "Couper",
       confirmer: function (q) { return "Couper la session " + q + " ? Le client pourra se reconnecter."; },
       coupee: "Session coupée.", introuvable: "Le caster n’a pas trouvé cette session (déjà terminée ?).", echec: "La session n’a pas été coupée : ",
@@ -32,7 +32,7 @@
       puces: { toutes: "All", rovers: "Rovers", sources: "Sources", internes: "Internal" },
       genre: { rovers: "rover", sources: "source", internes: "internal" },
       ouvertes: "Open sessions", historique: "History", sur: function (a, b) { return a + " of " + b; },
-      cols: ["Type", "Name", "Mountpoint", "Address", "Duration", "Volume", ""], colsH: ["Type", "Name", "Mountpoint", "Address", "Ended", "Duration", "Volume"],
+      cols: ["Type", "Name", "Mountpoint", "Address", "Duration", "Volume", "Observed traffic", ""], colsH: ["Type", "Name", "Mountpoint", "Address", "Ended", "Duration", "Volume"],
       local: "local", couper: "Cut",
       confirmer: function (q) { return "Cut the session " + q + "? The client can reconnect."; },
       coupee: "Session cut.", introuvable: "The caster did not find this session (already ended?).", echec: "The session was not cut: ",
@@ -64,6 +64,44 @@
   function adresse(s, t) { return genre(s) === "internes" ? t.local : (s.ip || "—"); }
   function pm(s) { return genre(s) === "sources" ? "—" : (s.mountpoint || "—"); }
 
+  // last_seen_at date le relevé du caster, même quand les compteurs restent immobiles.
+  // Garder uniquement les sessions du dernier relevé, sans persistance dans le navigateur.
+  var precedents = new Map();
+  function relever(liste) {
+    var suivants = new Map(), mesures = new Map();
+    (liste || []).forEach(function (s) {
+      var n = volume(s), at = Date.parse(s.last_seen_at);
+      if (s.id == null || !Number.isSafeInteger(n) || n < 0 || !Number.isFinite(at)) { return; }
+      var cle = JSON.stringify([s.id, s.started_at, s.kind, s.mountpoint]);
+      var avant = precedents.get(cle), m = { n: n, at: at, depuis: at, vu: null };
+      if (avant && n >= avant.n && at >= avant.at) {
+        if (at === avant.at && n === avant.n) { m = avant; }
+        else if (at > avant.at) {
+          m.vu = n > avant.n ? at : avant.vu;
+          m.depuis = n > avant.n ? at : avant.depuis;
+        }
+      }
+      suivants.set(cle, m);
+      mesures.set(s, m);
+    });
+    precedents = suivants;
+    return mesures;
+  }
+
+  function trafic(d, s, lg) {
+    var m = d.mesures && d.mesures.get(s), fr = lg === "fr";
+    if (!m) { return "—"; }
+    var age = Math.floor((Date.now() - m.at) / 1000);
+    if (age < -2) { return "—"; }
+    // Ne jamais afficher un compteur ancien comme un flux encore actif.
+    if (age > 30) { return (fr ? "Relevé ancien · " : "Old sample · ") + age + " s"; }
+    if (m.vu !== null) {
+      return (fr ? "Hausse il y a " : "Increase ") + Math.max(0, Math.floor((Date.now() - m.vu) / 1000)) + (fr ? " s" : " s ago");
+    }
+    if (m.at === m.depuis) { return fr ? "Premier relevé" : "First sample"; }
+    return (fr ? "Stable ≥ " : "Unchanged ≥ ") + Math.floor((m.at - m.depuis) / 1000) + " s";
+  }
+
   Vigie.page({ demo: true,
     onglet: "caster.html", sous: "sessions.html",
     titre: { fr: "Connexions", en: "Connections" },
@@ -75,7 +113,7 @@
         api("/api/v1/sessions?active=true&limit=" + LIMITE).catch(function (e) { if (e instanceof Vigie.Muet) { throw e; } return { erreur: e }; }),
         VR.lire(api, "/api/v1/sessions?active=false&limit=100"), VR.lireVbs(api)
       ]).then(function (r) {
-        return { vbs: r[4], me: r[0], ouvertes: Array.isArray(r[2]) ? r[2] : null, erreur: r[2] && r[2].erreur, nombres: r[1] && r[1].sessions_open,
+        return { mesures: relever(Array.isArray(r[2]) ? r[2] : null), vbs: r[4], me: r[0], ouvertes: Array.isArray(r[2]) ? r[2] : null, erreur: r[2] && r[2].erreur, nombres: r[1] && r[1].sessions_open,
           historique: Array.isArray(r[3]) ? r[3] : [] };
       });
     },
@@ -109,7 +147,7 @@
         corps = VR.vide("vide", VR.VIDE_TXT[lg].rien, filtre === "toutes" ? t.vide : t.videFiltre);
       } else if (tel) {
         corps = rangs.map(function (s) {
-          return VR.ligneTel(esc(nom(s)) + (s.demo === true ? Vigie.fictif(lg) : ""), VR.petitMut(t.genre[genre(s)]), esc(pm(s)) + " · " + VR.duree(s.duration_s, lg) + " · " + esc(VR.octets(volume(s), lg)));
+          return VR.ligneTel(esc(nom(s)) + (s.demo === true ? Vigie.fictif(lg) : ""), VR.petitMut(t.genre[genre(s)]), esc(pm(s)) + " · " + VR.duree(s.duration_s, lg) + " · " + esc(VR.octets(volume(s), lg)) + " · " + esc(trafic(d, s, lg)));
         }).join("");
       } else {
         corps = '<div class="tbl"><table style="min-width:820px"><thead><tr>' + t.cols.map(function (c) { return "<th>" + c + "</th>"; }).join("") +
@@ -117,14 +155,16 @@
             var g = genre(s);
             // Session fictive (mode démonstration) : étiquette, et « Couper » désactivé.
             return "<tr><td>" + t.genre[g] + '</td><td class="m">' + esc(nom(s)) + (s.demo === true ? Vigie.fictif(lg) : "") + '</td><td class="m">' + esc(pm(s)) + '</td><td class="m">' +
-              esc(adresse(s, t)) + '</td><td class="m">' + VR.duree(s.duration_s, lg) + '</td><td class="m">' + esc(VR.octets(volume(s), lg)) + "</td><td>" +
+              esc(adresse(s, t)) + '</td><td class="m">' + VR.duree(s.duration_s, lg) + '</td><td class="m">' + esc(VR.octets(volume(s), lg)) + '</td><td class="m">' + esc(trafic(d, s, lg)) + "</td><td>" +
               (op && g !== "internes" && /^\d+$/.test(String(s.caster_id)) ? VR.bouton(t.couper, s.demo === true ? { attrs: " disabled" } : null) : "") + "</td></tr>";
           }).join("") + "</tbody></table></div>";
       }
       var total = n[filtre];
       var html = VR.ph(t.titre, t.phrase, "") + VR.rang2(lg, "sessions.html", VR.eteints(d.vbs)) + puces + (message ? VR.message(message.sorte, message.texte) : "") +
         '<div class="g"><section class="p c12">' + VR.tete("caster", t.ouvertes, d.ouvertes ? t.sur(esc(VR.nombre(tous.length, lg)), esc(VR.nombre(Math.max(total, tous.length), lg))) : null) +
-        corps + pages + "</section>";
+        corps + pages + (rangs.length ? VR.petitMut(L(
+          "Dernière hausse du volume observée sur cette page, en réception pour les sources et en émission pour les rovers. Le relevé ne date pas la trame RTCM.",
+          "Last volume increase seen on this page, inbound for sources and outbound for rovers. Sample time is not the RTCM frame time.")) : "") + "</section>";
       var h = d.historique.filter(function (s) { return filtre === "toutes" || genre(s) === filtre; });
       if (h.length) {
         html += '<section class="p c12">' + VR.tete("horloge", t.historique, esc(VR.nombre(h.length, lg))) + (tel ? h.map(function (s) {
