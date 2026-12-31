@@ -19,6 +19,13 @@ Le journal d'un produit est la suite des rubriques qui portent son nom
     python3 -I tools/paquet/versions.py lire hub|station
     python3 -I tools/paquet/versions.py --essai                  (essais de ce fichier)
 
+Version définitive après des versions candidates : une candidate « X.Y.Z-rc.N » garde VERSION à X.Y.Z
+(tools/version_publication.py). « nouvelle hub » accepte donc le numéro déjà en place, une seule fois,
+quand l'étiquette d'une de ses candidates est dans cette copie du dépôt et qu'aucune rubrique ne porte
+ce numéro ; VERSION ne change pas, « À venir » devient la rubrique de la version définitive. À lancer
+en dernier, une fois la dernière candidate validée (cet outil ne sait pas si elle l'est) : ce qui
+s'ajoute ensuite sous « À venir » est à déplacer à la main.
+
 « controle » échoue (code 1) si un numéro n'est pas de la forme MAJEUR.MINEUR.CORRECTIF (nombres
 sans zéro de tête), s'il recule par rapport à RÉFÉRENCE, ou s'il a monté sans rubrique
 « ## … <Produit> X.Y.Z … » dans CHANGELOG.md.
@@ -102,11 +109,20 @@ def renommer_a_venir(journal, entete):
     return "\n".join(lignes[:i] + [A_VENIR, "", entete] + lignes[i + 1:])
 
 
+def definitive_attendue(racine, journal, numero):
+    """Hub : une candidate de ce numéro est étiquetée dans cette copie, et aucune rubrique ne le porte."""
+    r = subprocess.run(["git", "-C", str(racine), "tag", "--list", f"v{numero}-rc.*"], capture_output=True, text=True)
+    candidate = any(re.fullmatch(r"-rc\.[1-9][0-9]*", e[len(numero) + 1:]) for e in r.stdout.split("\n"))
+    return candidate and all(nums.get("hub") != numero for _, nums, _, _ in rubriques(journal))
+
+
 def nouvelle(racine, demandes, date, essai=False):
     """demandes : [(produit, numéro)]. Relève les VERSION et renomme la rubrique du journal."""
     if not demandes:
         raise Refus("usage : nouvelle hub X.Y.Z [station X.Y.Z]")
     vus = set()
+    journal = racine / "CHANGELOG.md"
+    texte = journal.read_text(encoding="utf-8")
     for produit, numero in demandes:
         if produit not in PRODUITS:
             raise Refus(f"produit inconnu : {produit} (hub ou station)")
@@ -116,15 +132,17 @@ def nouvelle(racine, demandes, date, essai=False):
         if analyser(numero) is None:
             raise Refus(f"{produit} : « {numero} » n'est pas de la forme MAJEUR.MINEUR.CORRECTIF")
         avant = lire(racine, produit)
-        if analyser(numero) <= analyser(avant):
-            raise Refus(f"{produit} : {numero} ne monte pas (numéro actuel : {avant})")
+        en_place = produit == "hub" and numero == avant
+        if analyser(numero) <= analyser(avant) and not (en_place and definitive_attendue(racine, texte, numero)):
+            raise Refus(f"{produit} : {numero} ne monte pas (numéro actuel : {avant})" + (
+                f". Version définitive : il faut l'étiquette d'une de ses candidates, v{numero}-rc.N, dans cette copie "
+                f"(git fetch --tags origin), et aucune rubrique « Hub {numero} » dans CHANGELOG.md" if en_place else ""))
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date):
         raise Refus(f"date « {date} » : AAAA-MM-JJ attendu")
     datetime.date.fromisoformat(date)
     ordre = sorted(demandes, key=lambda d: list(PRODUITS).index(d[0]))
     entete = "## " + " · ".join(f"{PRODUITS[p][0]} {n}" for p, n in ordre) + f" — {date}"
-    journal = racine / "CHANGELOG.md"
-    nouveau = renommer_a_venir(journal.read_text(encoding="utf-8"), entete)
+    nouveau = renommer_a_venir(texte, entete)
     if essai:
         return entete
     for produit, numero in ordre:
@@ -267,6 +285,49 @@ def _essais():
         verifie("## À venir\n\n## Hub 1.0.1 — 2026-12-22\n- Hub C, correctif.\n" in j, j[:200])
         verifie((d / PRODUITS["station"][1]).read_text() == "1.0.0\n", "station relevée sans demande")
         verifie(controle(d, "HEAD") == [], str(controle(d, "HEAD")))
+        # Version définitive après des candidates étiquetées : le numéro en place est accepté une fois.
+        sys.path.insert(0, str(RACINE / "tools"))
+        sys.dont_write_bytecode = True
+        import version_publication as vp
+        (d / PRODUITS["hub"][1]).write_text("1.1.0\n")
+        base = "# Journal\n\n## À venir\n- Hub C, une chose.{}\n\n## Hub 1.0.1 — 2026-12-22\n- x\n"
+
+        def etiqueter(nom):
+            subprocess.run(["git", "-C", str(d), "tag", nom], check=True, env=env)
+
+        def refusee(journal, numero, motif, quoi, produit="hub"):
+            (d / "CHANGELOG.md").write_text(journal)
+            try:
+                nouvelle(d, [(produit, numero)], "2026-12-23")
+                verifie(False, quoi)
+            except Refus as e:
+                verifie(motif in str(e) and (d / "CHANGELOG.md").read_text() == journal, f"{quoi} : {e}")
+        refusee(base.format(""), "1.1.0", "ne monte pas", "numéro en place accepté sans candidate")
+        cite = base.format(" Version candidate `1.1.0-rc.1`, avant `1.1.0`.")
+        refusee(cite, "1.1.0", "git fetch --tags", "numéro en place accepté pour une candidate citée, sans étiquette")
+        for autre in ("1.1.0-rc1", "1.1.0-rc.0", "11.1.0-rc.1", "1.1.0-rc.1-essai", "1.0.1-rc.1", "1.1.01-rc.1"):
+            etiqueter(f"v{autre}")
+            refusee(base.format(f" Voir {autre}."), "1.1.0", "ne monte pas", f"numéro en place accepté pour {autre}")
+        etiqueter("v1.1.0-rc.1")
+        etiqueter("v1.0.0-rc.1")
+        refusee(base.format(" Hub 1.0.0-rc.1."), "1.0.0", "ne monte pas", "Station acceptée pour une candidate du hub", "station")
+        refusee(cite, "1.0.1", "ne monte pas", "numéro dépassé accepté")
+        refusee(cite.replace("- Hub C, une chose.", "Hub C, une chose."), "1.1.0", "vide", "« À venir » vide accepté")
+        (d / "CHANGELOG.md").write_text(cite)
+        (d / "docs/notes-de-version").mkdir(parents=True)
+        (d / "docs/notes-de-version/1.1.0.md").write_text("# Notes\n")
+        try:
+            vp.decider(d, "refs/tags/v1.1.0", "1.1.0")
+            verifie(False, "étiquette définitive acceptée sans rubrique du journal")
+        except vp.Refus as e:
+            verifie("pas de rubrique" in str(e), str(e))
+        verifie(nouvelle(d, [("hub", "1.1.0")], "2026-12-23") == "## Hub 1.1.0 — 2026-12-23", "rubrique de la définitive")
+        j = (d / "CHANGELOG.md").read_text()
+        verifie("## À venir\n\n## Hub 1.1.0 — 2026-12-23\n- Hub C, une chose." in j, j[:200])
+        verifie((d / PRODUITS["hub"][1]).read_text() == "1.1.0\n", "VERSION changé par la définitive")
+        verifie(vp.decider(d, "refs/tags/v1.1.0", "1.1.0") == ("v1.1.0", "1.1.0", False, True), "étiquette définitive refusée")
+        refusee(j.replace("## À venir\n", "## À venir\n- Hub C, une suite.\n", 1), "1.1.0", "ne monte pas",
+                "version définitive publiée deux fois")
         # Produit absent de ce dépôt (export du hub, sans la Station) : non contrôlé.
         import shutil as _sh
         _sh.rmtree(d / "c_port")

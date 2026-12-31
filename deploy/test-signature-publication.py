@@ -32,6 +32,7 @@ OUTIL = DEPOT / "tools" / "signature_publication.py"
 VERSIONS = DEPOT / "tools" / "version_publication.py"
 ARCHIVER = DEPOT / "tools" / "archive_publication.sh"
 VERIFIER = ICI / "verifier-version.sh"
+INSTALLEUR = ICI / "installer-debian.sh"
 CLE_DEPOT = ICI / "cle-publication.pub"
 FLUX = DEPOT / ".github" / "workflows" / "publication.yml"
 LIGNE_CLE = re.compile(r'(?m)^CLE_PUBLICATION="[^"\n]*"$')
@@ -259,12 +260,34 @@ class Publication(unittest.TestCase):
         """Ce que le flux lance avant de signer : sans clé publique dans le dépôt, refus."""
         faux = self.neuf("depot")
         (faux / "deploy").mkdir(parents=True)
-        t = LIGNE_CLE.sub('CLE_PUBLICATION=""', VERIFIER.read_text(encoding="utf-8"))
-        (faux / "deploy" / "verifier-version.sh").write_text(t, encoding="utf-8")
+        for script in (VERIFIER, INSTALLEUR):
+            t = LIGNE_CLE.sub('CLE_PUBLICATION=""', script.read_text(encoding="utf-8"))
+            (faux / "deploy" / script.name).write_text(t, encoding="utf-8")
         p = outil("depot", "--exiger", faux)
         self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("aucune version n'est créée sans clé de publication", p.stdout)
         self.assertEqual(outil("depot", faux).returncode, 0)
+
+    def test_depot_un_script_porte_une_autre_cle(self):
+        """Les vrais scripts, avec la clé du dépôt : acceptés ; l'un des deux avec une autre clé : refus."""
+        faux = self.neuf("depot")
+        (faux / "deploy").mkdir(parents=True)
+        (faux / "docs").mkdir()
+        shutil.copy(CLE_DEPOT, faux / "deploy")
+        shutil.copy(DEPOT / "docs" / "publication.md", faux / "docs")
+        for autre in (None, VERIFIER, INSTALLEUR):
+            with self.subTest(autre and autre.name):
+                for script in (VERIFIER, INSTALLEUR):
+                    t = script.read_text(encoding="utf-8")
+                    if script == autre:
+                        t = LIGNE_CLE.sub(f'CLE_PUBLICATION="{self.cles["a"][1]}"', t)
+                    (faux / "deploy" / script.name).write_text(t, encoding="utf-8")
+                p = outil("depot", "--exiger", faux)
+                if autre is None:
+                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                else:
+                    self.assertEqual(p.returncode, 1, p.stdout)
+                    self.assertIn(f"deploy/{autre.name} : la clé du script n'est pas celle de", p.stdout)
 
     def test_signer_sans_cle_privee_ou_avec_une_autre_cle_refuse(self):
         """Secret absent, vide, ou qui n'est pas la clé du dépôt : rien n'est signé."""
