@@ -243,6 +243,90 @@
       lignes ? '<p>' + t.note + '</p><ul class="sauv-nuits">' + lignes + "</ul>" : "<p>" + t.aucune + "</p>");
   }
 
+  // Ces constats restent dans cet onglet. Aucun rapprochement par nom avec les archives du serveur.
+  var reprises = [], lectureReprises = 0, lectureInvalide = false;
+  var textesReprise = {
+    fr: {
+      titre: "Exercices de restauration", ouvrir: "Comparer des bilans JSON",
+      note: "Sélectionnez jusqu’à 30 bilans du banc isolé. Lecture locale uniquement. Ces déclarations ne certifient aucune copie de production. Vérifiez le SHA-256.",
+      conseil: "Copie la plus récente avec reprise constatée sur le banc", aucune: "Aucune reprise complète constatée.",
+      invalide: "Sélection invalide ou ambiguë. Utilisez un bilan par copie, de 8 Kio maximum.",
+      copie: "Copie créée", controle: "Intégrité contrôlée", base: "Base restaurée et Hub joignable",
+      mobile: "Premier mobile servi", partiel: "Reprise partielle, corrections non constatées",
+      age: "Âge des données au début de l’essai", version: "Version du dépôt", essai: "Essai du",
+      temps: "Délais depuis le démarrage de la machine de remplacement, images déjà construites."
+    },
+    en: {
+      titre: "Recovery drills", ouvrir: "Compare JSON reports",
+      note: "Select up to 30 isolated drill reports. Files stay in this tab. The reports do not certify production backups. Check the SHA-256.",
+      conseil: "Newest copy with recovery observed in a drill", aucune: "No complete recovery observed.",
+      invalide: "Invalid or ambiguous selection. Use one report per copy, up to 8 KiB each.",
+      copie: "Copy created", controle: "Integrity checked", base: "Database restored and Hub online",
+      mobile: "First rover served", partiel: "Partial recovery, corrections not observed",
+      age: "Data age at start of drill", version: "Repository version", essai: "Drill on",
+      temps: "Times from replacement machine startup with prebuilt images."
+    }
+  };
+
+  function verifierReprise(x) {
+    function delai(v) { return Number.isFinite(v) && v >= 0 && v < 1e9; }
+    return x && x.format === "rtkc-exercice-1" && Object.keys(x).length === 9 &&
+      typeof x.copie === "string" && /^hub-\d{8}-\d{4}\.sql\.gz$/.test(x.copie) &&
+      typeof x.sha256 === "string" && /^[0-9a-f]{64}$/.test(x.sha256) &&
+      typeof x.version === "string" && /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(x.version) && x.version.length < 50 &&
+      Number.isSafeInteger(x.donnees_s) && x.donnees_s > 0 && Number.isSafeInteger(x.exercice_s) &&
+      x.exercice_s >= x.donnees_s && x.exercice_s < 1e11 && typeof x.integrite === "boolean" &&
+      (x.restauration_s === null || (x.integrite && delai(x.restauration_s))) &&
+      (x.corrections_s === null || (x.restauration_s !== null && delai(x.corrections_s) && x.corrections_s >= x.restauration_s));
+  }
+
+  function resultatsReprise(lg) {
+    var t = textesReprise[lg];
+    if (lectureInvalide) { return S.message("warn", t.invalide); }
+    if (!reprises.length) { return ""; }
+    var choisie = reprises.find(function (x) { return x.corrections_s !== null; });
+    return "<p><strong>" + (choisie ? t.conseil + " · " + esc(choisie.copie) : t.aucune) + "</strong></p><p>" + t.temps +
+      "</p><ol>" + reprises.map(function (x) {
+        return "<li><strong>" + esc(x.copie) + "</strong> · " + t.version + " " + esc(x.version) + "<br>" +
+          t.essai + " " + date(x.exercice_s * 1000, lg) + " · " + t.age + " " + (x.exercice_s - x.donnees_s) + " s<br>" +
+          t.copie + (x.integrite ? " · " + t.controle : "") +
+          (x.restauration_s === null ? "" : " · " + t.base + " " + x.restauration_s + " s · " +
+            (x.corrections_s === null ? t.partiel : t.mobile + " " + x.corrections_s + " s")) +
+          "<details><summary>SHA-256</summary><code>" + x.sha256.match(/.{16}/g).join("<wbr>") + "</code></details></li>";
+      }).join("") + "</ol>";
+  }
+
+  function exercices(lg) {
+    var t = textesReprise[lg];
+    return S.panneau("c12", "horloge", t.titre, "", "<p>" + t.note +
+      '</p><label class="sauv-fichier"><span>' + t.ouvrir +
+      '</span><input id="sauv-bilans" type="file" multiple accept=".json,application/json"></label>' +
+      '<div id="sauv-resultats" aria-live="polite">' + resultatsReprise(lg) + "</div>");
+  }
+
+  function lireReprises(main, lg) {
+    var champ = main.querySelector("#sauv-bilans");
+    if (!champ) { return; }
+    champ.addEventListener("change", async function () {
+      var fichiers = Array.from(champ.files), numero = ++lectureReprises;
+      champ.value = "";
+      reprises = []; lectureInvalide = false;
+      main.querySelector("#sauv-resultats").textContent = "";
+      try {
+        if (fichiers.length > 30 || fichiers.some(function (f) { return f.size > 8192; })) { throw Error(); }
+        var lus = await Promise.all(fichiers.map(async function (f) { return JSON.parse(await f.text()); }));
+        if (numero !== lectureReprises) { return; }
+        if (!lus.every(verifierReprise) || new Set(lus.map(function (x) { return x.copie; })).size !== lus.length) { throw Error(); }
+        reprises = lus.sort(function (a, b) { return b.donnees_s - a.donnees_s; });
+      } catch (_) {
+        if (numero !== lectureReprises) { return; }
+        lectureInvalide = true;
+      }
+      var zone = main.querySelector("#sauv-resultats");
+      if (zone) { zone.innerHTML = resultatsReprise(lg); }
+    });
+  }
+
   function contenu(lg, d) {
     var t = T[lg], titre = S.enTete(t.titre, t.intro, "");
     S.debut();
@@ -258,7 +342,7 @@
     return titre + '<div class="sauvegarde">' + bilanCopies(d, lg) + etat + S.gele(lg) +
       (incident ? direErreur(t, incident, lg) : "") + (muet && !enCours(d.task) ? S.message("warn", t.attente) : "") +
       '<p class="sauv-secret">' + S.ico("attention", 18, null, 2) + t.alerte + '</p><div class="g">' +
-      suivi(lg, d) + copie + choix + liste(lg, d, stop) + "</div></div>";
+      suivi(lg, d) + copie + choix + liste(lg, d, stop) + exercices(lg) + "</div></div>";
   }
   async function charger(api) {
     var me = await api("/api/v1/me");
@@ -457,6 +541,7 @@
       }
     });
     suite(main, d, o);
+    lireReprises(main, o.langue());
     var champ = main.querySelector("#sauv-fichier");
     if (champ) {
       champ.addEventListener("change", function () {
