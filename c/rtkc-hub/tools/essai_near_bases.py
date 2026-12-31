@@ -220,6 +220,21 @@ def essais(args, st, racine):
                            " mountpoint = 'NEAR'") == '3', 60)
         time.sleep(6)
 
+        # Identifiant de session du hub, différent de l'identifiant de connexion du caster.
+        id_fiche = q("SELECT id FROM sessions WHERE ended_at IS NULL AND mountpoint = 'NEAR'"
+                     " AND virtual_mountpoint = 'B1' ORDER BY id LIMIT 1")
+        route_fiche = f'/api/v1/rovers/{id_fiche}'
+        verifier('décision du caster réservée au personnel',
+                 [appel(port, 'GET', route_fiche, jt)[0] for jt in
+                  (None, jetons['owner'], jetons['viewer'])] == [401, 403, 200])
+        s, fiche = appel(port, 'GET', route_fiche, jetons['viewer'])
+        choix = (fiche or {}).get('virtual_choice') or {}
+        verifier('la fiche du rover donne le premier choix de cette session',
+                 s == 200 and choix.get('base') == 'B1' and choix.get('served_by') == 'base'
+                 and choix.get('switches') == 0 and choix.get('last_reason') is None
+                 and bool(choix.get('choice_time')) and bool(choix.get('at'))
+                 and set(choix) == {'base', 'served_by', 'switches', 'last_reason', 'choice_time', 'at'}, message(choix))
+
         print('2. Droits et valeurs hors bornes')
         lot = {'mountpoints': ['B1'], 'near_excluded': True}
         for qui, jt, codes in (('sans compte', None, (401, 401, 401)), ('lecteur', jetons['viewer'], (403, 403, 403)),
@@ -310,6 +325,11 @@ def essais(args, st, racine):
         ok = attendre(lambda: servies() == ['-', 'B2', 'B2', 'B2'], 60)
         verifier('le caster fait ce que l\'aperçu annonçait, sans couper personne', ok and all(r.vivant for r in rs),
                  str(servies()))
+        s, fiche = appel(port, 'GET', route_fiche, jetons['viewer'])
+        choix = (fiche or {}).get('virtual_choice') or {}
+        verifier('le même rover voit la bascule et la raison du caster',
+                 s == 200 and choix.get('base') == 'B2' and choix.get('switches') == 1
+                 and choix.get('last_reason') == 'base_ecartee', message(choix))
         verifier('B1 reste servie par son nom', ecr.servi(ntrip, 'B1')[0])
         j = journal('base_near_exclude')
         verifier('journal : base, motif, auteur', len(j) == 1 and j[0][0] == 'B1' and j[0][1] == '<b>mât</b> plié'

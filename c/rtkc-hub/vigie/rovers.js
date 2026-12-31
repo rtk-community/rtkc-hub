@@ -11,7 +11,7 @@
 //   GET /api/v1/rovers/export.csv      export CSV (opérateur ; réglage allumé seulement)
 // Fonctions reprises (vue « rovers ») : liste, fiche d'un rover (ajout :
 // faite avec le panneau, les lignes clé-valeur et le tableau), couper une
-// session avec un motif, acquitter un signalement, trace de 24 h.
+// session avec un motif, acquitter un signalement, trace de 24 h et routage du caster.
 (function () {
   "use strict";
   var L = VR.L, esc = VR.esc;
@@ -151,6 +151,7 @@
   }
 
   // ---- fiche d'un rover (ajout : panneau, lignes clé-valeur, tableau et pastilles)
+  var TROU_TRACE_MS = 5 * 60000;
   function trace(track, lg) {
     var pts = (track || []).filter(function (p) { return typeof p.lat === "number" && typeof p.lon === "number"; });
     if (!pts.length) { return VR.videVide(L(lg, "La trace du rover", "The rover track"), L(lg, "dès sa première position", "from its first position"), lg); }
@@ -165,7 +166,7 @@
     var o = '<svg role="img" aria-label="' + L(lg, "Trace du rover sur 24 heures, ", "Rover track over 24 hours, ") + pts.length + L(lg, " points", " points") + '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">' +
       '<rect width="' + W + '" height="' + H + '" rx="10" style="fill:var(--p2)"/>';
     for (var i = 1; i < pts.length; i++) {
-      var a = pts[i - 1], b = pts[i], trou = !(b.t - a.t <= 300000);
+      var a = pts[i - 1], b = pts[i], trou = !(b.t - a.t <= TROU_TRACE_MS);
       o += '<line x1="' + f1(ox + a.mx * sc) + '" y1="' + f1(oy + a.my * sc) + '" x2="' + f1(ox + b.mx * sc) + '" y2="' + f1(oy + b.my * sc) + '" stroke-width="2"' +
         (trou ? ' stroke-dasharray="3 4" style="stroke:var(--mut)"' : ' style="stroke:' + col(b.q) + '"') + "/>";
     }
@@ -179,6 +180,104 @@
       '<text x="' + (W - pad) + '" y="' + (pad + 4) + '" text-anchor="end" font-size="12" font-family="IBM Plex Mono" style="fill:var(--mut)">N ↑</text></svg>';
     return o + VR.note(L(lg, "Un point par minute, position arrondie à 0,0001° (une dizaine de mètres) ; pointillés : interruption de plus de 5 min ; cercle creux : début.",
       "One point per minute, position rounded to 0.0001° (about ten metres); dotted: gap of more than 5 min; hollow circle: start."));
+  }
+  var RAISONS_CHOIX = {
+    base_plus_proche: ["Une base suffisamment plus proche est devenue préférable.", "A sufficiently closer base became preferable."],
+    base_ecartee: ["La base précédente n’était plus admissible.", "The previous base was no longer eligible."],
+    vbs: ["La distance à la base la plus proche permettait de passer au VBS.", "The distance to the nearest base allowed a switch to VBS."],
+    vbs_repli: ["VBS indisponible. Le caster s’est replié sur une base.", "VBS unavailable. The caster fell back to a base."],
+    vbs_sortie: ["La distance est sortie de la fenêtre du VBS.", "The distance moved outside the VBS range."]
+  };
+  function instantChoix(v, lg) {
+    var d = VR.date(v);
+    return d ? VR.jourMois(d, lg) + " · " + VR.hm(d) : "—";
+  }
+  function raisonChoix(c, lg) {
+    if (Object.hasOwn(RAISONS_CHOIX, c.last_reason)) { return L(lg, RAISONS_CHOIX[c.last_reason][0], RAISONS_CHOIX[c.last_reason][1]); }
+    if (!c.choice_time && c.served_by === "none" && !c.last_reason) {
+      return L(lg, "Le caster n’a encore annoncé aucune source pour cette session.", "The caster has yet to report a source for this session.");
+    }
+    if (!c.last_reason && c.switches === 0 && c.choice_time) {
+      if (c.served_by === "base") {
+        return L(lg, "Premier choix. La base admissible la plus proche lors de la sélection.", "First selection. The nearest eligible base at the time.");
+      }
+      if (c.served_by === "vbs") {
+        return L(lg, "Premier choix. Le caster a engagé une liaison VBS.", "First selection. The caster initiated a VBS connection.");
+      }
+    }
+    return L(lg, "Motif non renseigné par le caster.", "The caster did not report a reason.");
+  }
+  function cheminVbs(montage) {
+    // Le montage virtuel VBS de /net incorpore les coordonnées exactes du rover.
+    return typeof montage === "string" && /^[+-]?\d+\.\d+\/[+-]?\d+\.\d+\//.test(montage);
+  }
+  function sourceTrace(p, virtuel, demande) {
+    var mp = p.mountpoint;
+    if (cheminVbs(mp)) { return { type: "vbs", montage: null }; }
+    if (typeof mp !== "string" || !mp || (virtuel && mp === demande)) { return { type: "inconnue", montage: null }; }
+    return { type: "base", montage: mp };
+  }
+  function historiqueSources(points, virtuel, demande, lg) {
+    var mesures = (Array.isArray(points) ? points : []).filter(function (p) { return p && VR.date(p.at); })
+      .map(function (p) { return { at: p.at, ms: +VR.date(p.at), source: sourceTrace(p, virtuel, demande) }; })
+      .sort(function (a, b) { return a.ms - b.ms; });
+    function memeSource(a, b) { return a.type === b.type && a.montage === b.montage; }
+    var lignes = [], precedent = null, reprise = false;
+    for (var i = 0; i < mesures.length;) {
+      var m = mesures[i++], source = m.source;
+      // Deux montages au même instant ne donnent pas un ordre de bascule utilisable.
+      while (i < mesures.length && mesures[i].ms === m.ms) {
+        if (!memeSource(source, mesures[i].source)) { source = { type: "inconnue", montage: null }; }
+        i++;
+      }
+      if (source.type === "inconnue") {
+        reprise = reprise || precedent !== null;
+        precedent = null;
+        continue;
+      }
+      var trou = reprise || (precedent !== null && m.ms - precedent.ms > TROU_TRACE_MS);
+      if (trou || !precedent || !memeSource(source, precedent.source)) {
+        var nom = source.type === "vbs" ? "VBS" : esc(source.montage);
+        var libelle = trou ? L(lg, " · après une période sans observation", " · after a gap in observations") : "";
+        lignes.push(VR.kv(instantChoix(m.at, lg), nom + libelle));
+      }
+      precedent = { source: source, ms: m.ms };
+      reprise = false;
+    }
+    var titre = L(lg, "Sources observées, 24 heures", "Observed sources, 24 hours");
+    if (!lignes.length) { return VR.note(L(lg, "Aucune source exploitable dans la trace de cette session.", "No usable source in this session’s track.")); }
+    return '<details class="rv-filtres"><summary>' + titre + "</summary>" + lignes.slice(-20).reverse().join("") +
+      VR.note(L(lg, "La trace garde au plus un relevé par minute. Les heures sont celles des relevés. Jusqu’à 20 observations d’une nouvelle source ou d’une reprise sont affichées. Des changements entre deux relevés peuvent manquer.",
+        "The track stores at most one sample per minute. Times are sample times. Up to 20 observations of a new source or a resumed track are shown. Changes between samples may be missing.")) + "</details>";
+  }
+  function estVirtuel(s, c) {
+    return !!c || /^(NEAR4?|VBS)$/i.test(s.requested || "") || !!(s.served && s.requested && s.served !== s.requested);
+  }
+  function choixRover(f, lg) {
+    var s = f.session || {}, c = f.virtual_choice;
+    var virtuel = estVirtuel(s, c);
+    if (s.demo || (!virtuel && s.kind !== "client")) { return ""; }
+    var historique = historiqueSources(f.track, virtuel, s.requested, lg);
+    if (!virtuel) { return historique; }
+    var titre = L(lg, "Routage du caster", "Caster routing");
+    if (!c) {
+      return VR.kv(titre, L(lg, "Relevé de la session indisponible.", "No routing snapshot for this session.")) + historique;
+    }
+    var raison = raisonChoix(c, lg);
+    var moment = c.served_by === "none" ? c.at : c.choice_time;
+    return VR.kv(titre, raison) +
+      (moment ? VR.kv(c.served_by === "none" ? L(lg, "Relevé du caster", "Caster snapshot") : L(lg, "Dernier choix", "Last selection"), instantChoix(moment, lg)) : "") +
+      (Number.isSafeInteger(c.switches) && c.switches >= 0 ? VR.kv(L(lg, "Bascules comptées par le caster", "Switches counted by the caster"), VR.nb(c.switches, lg)) : "") +
+      historique;
+  }
+  function sourceFiche(s, c, lg) {
+    if (c && c.served_by === "none") { return L(lg, "Aucune source", "No source"); }
+    var base = (c && c.served_by === "base" && c.base) || s.served;
+    if ((c && c.served_by === "vbs") || cheminVbs(base)) { return L(lg, "Liaison VBS", "VBS link"); }
+    if (!c && base === s.requested && estVirtuel(s, c)) {
+      return L(lg, "Source inconnue", "Unknown source");
+    }
+    return esc(base || "—");
   }
   var NIVEAU = { info: ["mut", "info", "info"], warning: ["warn", "avertissement", "warning"], critical: ["err", "critique", "critical"] };
   function fiche(lg, D) {
@@ -198,7 +297,7 @@
       [L(lg, "État", "State"), vivant ? L(lg, "connecté", "connected") : L(lg, "session terminée", "session ended")],
       [L(lg, "Logiciel", "Software"), esc(s.software || s.user_agent || "—")],
       [L(lg, "Adresse IP", "IP address"), esc(s.ip || "—")],
-      [L(lg, "Base servie", "Base served"), esc(s.served || "—") + (s.requested && s.requested !== s.served ? L(lg, " (demandé : ", " (requested: ") + esc(s.requested) + ")" : "")],
+      [L(lg, "Base servie", "Base served"), sourceFiche(s, f.virtual_choice, lg) + (s.requested && estVirtuel(s, f.virtual_choice) ? L(lg, " (demandé : ", " (requested: ") + esc(s.requested) + ")" : "")],
       [L(lg, "Solution", "Solution"), sol[1] + (typeof s.nsats === "number" ? " · " + s.nsats + L(lg, " satellites", " satellites") : "") + (typeof s.hdop === "number" ? " · HDOP " + VR.nb(s.hdop, lg, 1) : "")],
       [L(lg, "Âge des corrections", "Correction age"), typeof s.diff_age === "number" ? VR.nb(s.diff_age, lg, 0) + " s" : "—"],
       [L(lg, "Durée", "Duration"), VR.duree(s.duration_s, lg)],
@@ -215,7 +314,7 @@
     ];
     var mesures = kvs.map(function (x) { return VR.kv(x[0], x[1]); });
     var corps = mesures.slice(0, 4).join("") + '<details class="rv-filtres"><summary>' +
-      L(lg, "Détails de la session", "Session details") + "</summary>" + mesures.slice(4).join("") + "</details>";
+      L(lg, "Détails de la session", "Session details") + "</summary>" + mesures.slice(4).join("") + "</details>" + choixRover(f, lg);
     var actions = [fermer];
     if (op && vivant) { actions.unshift(VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, ' data-rv="couper"' + (s.demo === true ? " disabled" : ""))); }
     corps += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + actions.join("") + "</div>";
