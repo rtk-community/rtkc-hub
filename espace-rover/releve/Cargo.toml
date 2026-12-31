@@ -12,7 +12,7 @@ serde_json = { workspace = true }
 horodate = { path = "../../crates/horodate" }
 # GeoPackage (SQLite) compilé avec le crate, le même sur Android et ici.
 # 0.41 corrige RUSTSEC-2026-0459. Cet espace n'a pas sqlx-sqlite.
-rusqlite = { version = "0.41", features = ["bundled"], optional = true }
+rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 
 [features]
 # Couches en GeoPackage (SQLite compilé) ; sans elles, la géodésie et l'implantation seules
