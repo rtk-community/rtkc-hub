@@ -1748,9 +1748,9 @@
     if (etat) {
       if (r.state === "paused" && causes[r.reason]) { texte += " · " + causes[r.reason]; }
       if (Number.isFinite(r.free_bytes) && r.free_bytes >= 0) {
-        var n = r.free_bytes, i = 0, unites = en ? ["bytes", "kB", "MB", "GB", "TB"] : ["octets", "ko", "Mo", "Go", "To"];
-        while (n >= 1000 && i < unites.length - 1) { n /= 1000; i++; }
-        texte += (en ? " · Free space " : " · Place libre ") + VB.nb(n, i ? 1 : 0, l) + " " + unites[i];
+        var n = r.free_bytes;
+        var unite = en ? (n === 1 ? "byte" : "bytes") : (n === 1 ? "octet" : "octets");
+        texte += (en ? " · Free space " : " · Place libre ") + (n < 1000 ? n + " " + unite : placeDisque(n, l));
       }
       texte += " · " + VB.quand(r.observed_at_utc, l, true);
       if (r.stale) { texte = (en ? "Old reading — " : "Ancien relevé — ") + texte; }

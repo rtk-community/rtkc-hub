@@ -628,6 +628,13 @@ class Essai:
             ou = f' depuis {pair}' if pair else ''
             libelle = nom or f'{methode} {masquer_valeurs(chemin)}{" (HTTPS)" if tls else ""}{ou}'
             n = normaliser(r, self.pil.rg, masques)
+            # Contrat 08 : le hub C doit annoncer exactement la liste attendue, même en
+            # l'absence de fenêtre QC. Seul l'ajout documenté est ensuite retiré du relevé.
+            if not self.rust() and methode == 'GET' and chemin == '/api/v1/meta' and r.statut == 200:
+                if r.g('station_features') != ['ssr_mode', 'recording']:
+                    self.defauts.append('fonctions annoncées dans /meta différentes du contrat')
+                elif len(banc.ecart_c_elements(n, {'methode': methode, 'chemin': chemin}, self.pil.rg)) != 1:
+                    self.defauts.append('annonce de l’enregistrement non déclarée dans ecarts_c.json')
             if self.rust() and h.db:
                 try:
                     banc.noter_comptes(h.db, banc.json.loads(r.brut['corps']))

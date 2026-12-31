@@ -57,7 +57,7 @@ function donneesFausses(etat) {
       await p.goto('about:blank');
       await p.goto(HUB + '/vigie/base.html#TEST/qualite', { waitUntil: 'networkidle' });
       const bloc = p.locator('[data-enreg-station]');
-      if (role === 'reader') {
+      if (['reader', 'viewer'].includes(role)) {
         assert.equal(await bloc.count(), 0);
         return;
       }
@@ -82,11 +82,13 @@ function donneesFausses(etat) {
     assert.match(absent, /disque absent/i);
     assert.doesNotMatch(absent, /0\s+octet/);
     assert.match(await lire('reprise', { state: 'writing', free_bytes: 2e9 }, 390, 'operator'), /en cours/i);
+    assert.match(await lire('un octet', { state: 'writing', free_bytes: 1 }, 390), /1\s+octet\b/);
     assert.match(await lire('arrêt', { state: 'off' }, 390), /désactivé/i);
     assert.match(await lire('attente', { state: 'waiting' }, 390), /attente/i);
     assert.match(await lire('périmé', { state: 'writing', stale: true }, 390), /ancien relevé/i);
     assert.match(await lire('ancienne Station', undefined, 390), /non communiqué/i);
     await lire('lecture', pause, 390, 'reader');
+    await lire('lecture seule', pause, 390, 'viewer');
     assert.deepEqual(erreurs, []);
     console.log('Fiche de base, enregistrement de la Station à 390 et 1440 px, OK');
   } finally {
