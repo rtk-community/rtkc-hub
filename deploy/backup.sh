@@ -51,16 +51,27 @@ copier() {
   wait "$copie"
 }
 entiere() { gzip -t "$1" 2>/dev/null && gunzip -c "$1" | tail -n 5 | grep -q 'PostgreSQL database dump complete'; }
-# La place manque : les copies déjà au-delà de la durée réglée partent avant la nouvelle, et elles seules. Les
-# deux dernières copies entières restent, même plus vieilles.
+# Les deux dernières copies entières restent, même périmées, avant et après la copie.
+# Si rien n'est périmé, éviter de relire des gigaoctets.
+# La copie passée en argument vient déjà d'être vérifiée.
 faire_place() {
+  perimee=$(find /backups -maxdepth 1 -type f -name 'hub-*.sql.gz' -mtime +"$KEEP" -print -quit) || return 1
+  [ -n "$perimee" ] || return 0
+  liste=$(ls -1dt /backups/hub-*.sql.gz) || return 1
   gardees=0
-  ls -1t /backups/hub-*.sql.gz 2>/dev/null | while IFS= read -r vieille; do
-    if [ "$gardees" -lt 2 ] && entiere "$vieille"; then
+  printf '%s\n' "$liste" | while IFS= read -r vieille; do
+    case "$vieille" in /backups/hub-*.sql.gz) ;; *) continue ;; esac
+    [ ! -L "$vieille" ] && [ -f "$vieille" ] || continue
+    if [ "$gardees" -lt 2 ] && { [ "$vieille" = "${1:-}" ] || entiere "$vieille"; }; then
       gardees=$((gardees + 1))
-    elif [ "$gardees" -ge 2 ] && [ -n "$(find "$vieille" -mtime +"$KEEP" 2>/dev/null)" ]; then
-      rm -f "$vieille" && echo "place : copie de plus de $KEEP jours effacée ($vieille)"
+      continue
     fi
+    # Avant le nouveau pg_dump, ne rien effacer sans deux copies vérifiées.
+    [ "$gardees" -ge 2 ] || [ -n "${1:-}" ] || continue
+    perimee=$(find "$vieille" -mtime +"$KEEP" -print) || return 1
+    [ -n "$perimee" ] || continue
+    rm -f "$vieille" || return 1
+    echo "place : copie de plus de $KEEP jours effacée ($vieille)"
   done
 }
 copie() {
@@ -69,7 +80,11 @@ copie() {
   derniere=$(ls -1t /backups/hub-*.sql.gz 2>/dev/null | head -n 1)
   taille=0
   [ -z "$derniere" ] || taille=$(stat -c %s "$derniere" 2>/dev/null || echo 0)
-  rtkc_place_ok /backups "$taille" || faire_place
+  if ! rtkc_place_ok /backups "$taille" && ! faire_place; then
+    touch "$ECHEC"
+    echo "ALERTE : purge des sauvegardes impossible" >&2
+    return 1
+  fi
   if ! rtkc_place_ok /backups "$taille"; then
     touch "$ECHEC"
     echo "ALERTE : sauvegarde non faite, $RTKC_PLACE" >&2
@@ -89,7 +104,7 @@ copie() {
      && mv -fT "$compressed" "$f"; then
     rm -f "$ECHEC"
     echo "sauvegarde OK : $f ($(du -h "$f" | cut -f1))"
-    if ! find /backups -name 'hub-*.sql.gz' -mtime +"$KEEP" -delete; then
+    if ! faire_place "$f"; then
       touch "$ECHEC"
       echo "ALERTE : purge des sauvegardes impossible" >&2
       return 1
