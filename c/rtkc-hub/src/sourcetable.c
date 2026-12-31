@@ -198,6 +198,7 @@ int mh_srctab_head_parse(const char *buf, size_t n, bool eof, mh_srctab_head *h,
 				h->status = 200;
 				h->sourcetable = true;
 			} else if (starts(l, ln, "HTTP/1.")) {
+				h->http11 = starts(l, ln, "HTTP/1.1 ");
 				/* rest.get(2..5).and_then(|s| s.parse().ok()) */
 				const char *rest = l + 7;
 				size_t rn = ln - 7;
@@ -382,7 +383,19 @@ int mh_srctab_body_step(const char *buf, size_t n, bool eof, const mh_srctab_hea
 			mh_buf_put(body, buf, take);
 			pos = take;
 			*used = pos;
-			rc = (body->len == h->content_length || eof) ? 1 : 0;
+			if (body->len == h->content_length) {
+				rc = 1;
+			} else if (eof) {
+				/* RFC 9112 § 6.3, point 6 : le corps HTTP/1.1 délimité par sa taille est incomplet. */
+				if (h->http11) {
+					mh_buf_putf(err, "sourcetable tronquée : %zu octets reçus sur %zu annoncés",
+					            body->len, h->content_length);
+					rc = -1;
+				} else {
+					/* Compatibilité avec les anciennes sourcetables. */
+					rc = 1;
+				}
+			}
 		}
 	} else {
 		for (;;) {

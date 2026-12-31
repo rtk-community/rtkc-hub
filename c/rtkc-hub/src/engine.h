@@ -65,6 +65,7 @@ NODISCARD json_t *mh_srctab_announcements(const char *body, size_t n, const char
 typedef struct {
 	int status;
 	bool chunked;
+	bool http11;
 	bool has_length;
 	size_t content_length;
 	bool sourcetable;

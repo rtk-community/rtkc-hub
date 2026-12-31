@@ -665,6 +665,14 @@ $(B)/test-host-san: tests/test_host.c $(HOST_AGENT_LIB) $(HUB_HDR) | $(B)
 # Frontal public (frontal.c) : essais de frontal.rs repris (serveur TLS local).
 $(B)/test-frontal-san: tests/test_frontal.c $(FRONTAL_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_frontal.c $(FRONTAL_SRC) -ljansson -lssl -lcrypto -lpthread -o $@
+# Lecture du corps des sourcetables (sans connexion réseau).
+SOURCETABLE_TEST_SRC = tests/test_sourcetable.c src/sourcetable.c src/buf.c src/text.c $(CPORT_DIR)/src/gc_rs.c
+$(B)/test-sourcetable-san: $(SOURCETABLE_TEST_SRC) $(HUB_HDR) $(GNSS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections -Wl,--gc-sections $(SOURCETABLE_TEST_SRC) -o $@
+check: essai-sourcetable
+.PHONY: essai-sourcetable
+essai-sourcetable: $(B)/test-sourcetable-san
+	ASAN_OPTIONS=$${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1} UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-sourcetable-san
 # Règles du relais transformateur (transform.c) : essais de transform.rs repris.
 $(B)/test-transform-san: tests/test_transform.c $(TRANSFORM_CLI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_transform.c $(TRANSFORM_CLI_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lm -o $@
@@ -1835,6 +1843,7 @@ sql-check:
 # Chaque fichier C est compilé par gcc 14 et par clang 18 : 0 avertissement attendu.
 ALL_C = $(HUB_SRC) $(CORE_SRC) $(POLLER_SRC) $(QC_CLI_SRC) $(CPORT_SRC) src/poller.c src/poller_main.c tools/mh_auth_cli.c tools/faux_caster.c tools/getaddrinfo_lent.c tests/test_carte.c tests/test_csp.c tests/test_csp_releve.c tests/test_conservation.c tests/test_alertes_envois.c tests/test_virtuels.c tests/test_fenetres.c tests/test_bascule.c tests/test_secours_caster.c fuzz/fuzz_secours_caster.c tests/test_premier_mdp.c tests/test_maj_adresse.c src/maj_adresse.c tests/test_auth.c tests/test_socle.c tests/test_poller.c tests/test_dns.c tests/test_qc.c tests/test_sky.c tests/test_archive.c tests/test_service_probe.c tools/mh_auth_cli.c tools/mh_outil.c tools/mh_gnss.c tools/mh_qc_cli.c $(TRANSFORM_SRC) $(HUBCTL_SRC) $(QC_MAIN_SRC) tests/test_transform.c tools/mh_transform_cli.c tests/test_hubctl.c tests/test_host.c $(HOST_AGENT_SRC) tests/test_tls.c tools/mh_tls_cli.c tests/test_frontal.c tools/mh_frontal_cli.c tests/test_position_auto.c tests/test_rover_type.c tests/test_srtm.c tests/test_rover_messages.c tests/test_age_corrections.c tests/test_mail_smtp.c tests/test_qc_demarrage.c \
         tools/md_cli.c tests/test_markdown.c $(MCP_SRC) tests/test_mcp.c $(wildcard fuzz/*.c) $(VIGIE_C)
+ALL_C += tests/test_sourcetable.c
 ALL_C += $(wildcard tests/test_donnees_*.c)
 ALL_C += tests/test_host_detail.c
 ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c
