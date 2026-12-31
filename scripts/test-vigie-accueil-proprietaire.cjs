@@ -30,8 +30,8 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const texte = async () => (await bloc.locator('main').innerText()).replace(/\s+/g, ' ');
   const demandees = () => lectures.map((x) => x.split('?')[0]);
 
-  for (const [lg, titre, rovers, valider] of [['fr', 'Vos bases qui diffusent : 1 sur 3.', '4 rovers reçoivent les corrections de vos bases.', '1 attend la validation de l’équipe du hub.'],
-    ['en', 'Your bases broadcasting: 1 out of 3.', '4 rovers are receiving corrections from your bases.', '1 is waiting for approval by the hub team.']]) {
+  for (const [lg, titre, rovers, valider] of [['fr', 'Vos bases qui diffusent : 1 sur 3.', '4 sessions rover ouvertes sur vos bases.', '1 attend la validation de l’équipe du hub.'],
+    ['en', 'Your bases broadcasting: 1 out of 3.', '4 open rover sessions on your bases.', '1 is waiting for approval by the hub team.']]) {
     await page.addInitScript((l) => localStorage.setItem('rtkc.lang', l), lg);
     for (const w of [1440, 390]) {
       await page.setViewportSize({ width: w, height: 900 });
@@ -41,6 +41,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
       const t = await texte(), quoi = lg + ' ' + w + ' px : ';
       assert.equal(await bloc.locator('h1').innerText(), titre, quoi + 'titre');
       if (w > 1000) { await bloc.locator('header').getByText(lg === 'fr' ? /^777 bases sur le hub$/ : /^777 bases on the hub$/).waitFor(); }
+      assert(!/reçoivent les corrections|are receiving corrections/.test(t), quoi + 'la connexion ne prouve pas la réception');
       assert(t.includes(rovers) && t.includes(valider), quoi + 'rovers et validation de ses bases ; lu : ' + t.slice(0, 400));
       assert(!/Donnée inconnue|Réessayer|Unknown data|Try again|Retry/.test(t), quoi + 'rien d’« inconnu » faute de droits ; lu : ' + t);
       assert(!/777|555|888|666|444|\b99\b|\bTo\b|\bTB\b/.test(t), quoi + 'aucun total de tout le hub ; lu : ' + t);

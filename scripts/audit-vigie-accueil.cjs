@@ -135,7 +135,7 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   ok(t.includes(nPts + (nPts > 1 ? ' points à surveiller' : ' point à surveiller')), `bandeau : ${nPts} point(s) à surveiller = ${nAl} alerte(s) ouverte(s) de /api/v1/overview et ${sansAlerte} base(s) muette(s) sans alerte`);
   const clients = (ov.sessions_open || {}).client || 0;
   eq(clients, 3, 'hub : 3 sessions de rovers ouvertes');
-  ok(t.includes(`${clients} rovers reçoivent leurs corrections.`), 'bandeau : rovers d\'après sessions_open.client');
+  ok(t.includes(`${clients} ${clients > 1 ? 'sessions rover ouvertes' : 'session rover ouverte'}.`), 'bandeau : rovers d\'après sessions_open.client');
   const kpi = async (lib) => texte(hero.locator('div', { has: p.locator('span', { hasText: new RegExp('^' + lib + '$') }) }).last());
   t = await kpi('Bases actives');
   const valid = (ov.bases_by_state || {}).validation || 0;
