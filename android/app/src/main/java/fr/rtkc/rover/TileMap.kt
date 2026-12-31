@@ -65,13 +65,21 @@ class TileMap(ctx: Context) : View(ctx) {
     }
 
     /** Objet à dessiner : point, ligne ou surface, coordonnées (lat, lon). */
-    data class Shape(val kind: String, val pts: List<DoubleArray>, val label: String = "", val color: Int = Color.rgb(200, 30, 120))
+    data class Objet(val couche: String, val fid: Long)
+    data class Shape(
+        val objet: Objet,
+        val kind: String,
+        val pts: List<DoubleArray>,
+        val label: String,
+        val color: Int,
+    )
 
     var base: Source = Source.PLAN
         set(v) { field = v; invalidate() }
     var cadastre = false
         set(v) { field = v; invalidate() }
     var onLongPress: ((Double, Double) -> Unit)? = null
+    var onSelection: ((List<Objet>) -> Unit)? = null
 
     private var lat = 46.6
     private var lon = 2.4
@@ -379,6 +387,22 @@ class TileMap(ctx: Context) : View(ctx) {
             return true
         }
 
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            val selection = onSelection ?: return false
+            val point = SelectionCarte.Pixel(e.x.toDouble(), e.y.toDouble())
+            val touchees = SelectionCarte.proches(shapes, 16.0 * density) { shape ->
+                val sommets = shape.pts.map { (la, lo) ->
+                    val (x, y) = toScreen(la, lo)
+                    SelectionCarte.Pixel(x.toDouble(), y.toDouble())
+                }
+                SelectionCarte.distance(point, shape.kind, sommets)
+            }
+            if (touchees.isEmpty()) return false
+            performClick()
+            selection(touchees.map { it.objet })
+            return true
+        }
+
         override fun onDoubleTap(e: MotionEvent): Boolean {
             zoomAround(e.x, e.y, 1.0)
             return true
@@ -399,6 +423,11 @@ class TileMap(ctx: Context) : View(ctx) {
         lon += before[1] - after[1]
         if (fx != width / 2f || fy != height / 2f) following = false
         invalidate()
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
     }
 
     @SuppressLint("ClickableViewAccessibility")
