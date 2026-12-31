@@ -24,7 +24,7 @@ COMPTES=${COMPTES:-60}; BASES=${BASES:-10}; JOURS=${JOURS:-7}; STATIONS=${STATIO
 CONSTRUIRE=${CONSTRUIRE:-1}
 PORT_H=${PORT_H:-18080}; PORT_C=${PORT_C:-12101}; PORT_T=${PORT_T:-18443}
 [ "$STATIONS" -le "$BASES" ] || { echo "STATIONS doit être au plus BASES" >&2; exit 2; }
-for o in docker git python3 curl openssl gzip sha256sum sha384sum; do
+for o in docker git python3 curl openssl gzip sha256sum sha384sum timeout; do
   command -v "$o" >/dev/null || { echo "outil manquant : $o" >&2; exit 2; }
 done
 
@@ -149,7 +149,8 @@ preparer_dossiers() {  # mêmes lignes que deploy/install.sh (§ 4, dossiers dat
     && chown 10001 data/host data/tls data/surveys data/archive data/updates data/records \
     && chown -R 10001 data/wireguard && chmod 755 data/tls && chmod 700 data/updates)
 }
-SERVICES="db caster backoffice qc backup"
+# Sans le planificateur quotidien, qui pourrait écrire dans backups/ pendant l'exercice.
+SERVICES="db caster backoffice qc"
 rover() {  # rover <base> <lat> <lon> <secondes> → octets reçus (0 si rien)
   docker run --rm --network host "$IMG" gnss-sim rover 127.0.0.1 "$PORT_C" "$1" "$2" "$3" "$4" 2>/dev/null \
     | sed -n 's/.* \([0-9][0-9]*\) octets reçus.*/\1/p' | tail -n 1 | grep . || echo 0
@@ -217,7 +218,7 @@ attendre_sante 120 || { dc logs --tail 30 backoffice >&2; echo "le hub ne répon
 duree "A : démarrage de la pile jusqu'à /health" "$(depuis "$t")"
 envset ADMIN_PASSWORD ""            # comme install.sh : le mot de passe quitte .env après le premier démarrage
 admin || { echo "connexion admin impossible" >&2; exit 2; }
-ok "pile en marche (PostgreSQL, caster, back-office, QC, sauvegarde) ; services non lancés : host, transform, ppp, ssr, ginan, vbsd, frontal"
+ok "pile en marche (PostgreSQL, caster, back-office, QC), sauvegarde à la demande"
 
 titre "2. Données fabriquées : $COMPTES comptes, $BASES bases, $JOURS jours d'historique, $STATIONS Stations simulées"
 : > "$SEC/comptes.tsv"; chmod 600 "$SEC/comptes.tsv"
@@ -313,18 +314,12 @@ titre "3. Sauvegarde (deploy/backup.sh, sans modification)"
 dc stop backoffice qc >/dev/null 2>&1
 empreinte hub > "$R/empreinte-reference.tsv"
 ok "empreinte de référence relevée, services d'écriture arrêtés ($(wc -l < "$R/empreinte-reference.tsv") tables)"
-HEURE=$(dc exec -T backup date -d '+60 seconds' +%H:%M)
-DEBUT=$(dc exec -T backup date -d "today $HEURE" +%s)
-dc run -d --name "$P-sauvegarde" -e BACKUP_AT="$HEURE" backup >/dev/null 2>&1
-note "backup.sh attend son heure ($HEURE, à la minute près)…"
-for _ in $(seq 1 3000); do
-  docker logs "$P-sauvegarde" 2>&1 | grep -qE 'sauvegarde OK|ALERTE' && break; sleep 0.2
-done
-FIN=$(maintenant)
-docker logs "$P-sauvegarde" > "$R/backup.log" 2>&1
-docker rm -f -v "$P-sauvegarde" >/dev/null
-grep -q 'sauvegarde OK' "$R/backup.log" || { cat "$R/backup.log" >&2; echo "la sauvegarde a échoué" >&2; exit 2; }
-duree "sauvegarde (pg_dump compressé, base de $TAILLE_BASE)" "$(awk -v a="$DEBUT" -v b="$FIN" 'BEGIN { printf "%.1f", b - a }')"
+t=$(maintenant)
+if ! (cd "$M" && timeout 600 docker compose run --rm -T --no-deps backup maintenant) > "$R/backup.log" 2>&1 \
+    || ! grep -q 'sauvegarde OK' "$R/backup.log"; then
+  cat "$R/backup.log" >&2; echo "la sauvegarde a échoué" >&2; exit 2
+fi
+duree "sauvegarde (conteneur et pg_dump compressé, base de $TAILLE_BASE)" "$(depuis "$t")"
 SAUV=$(cd "$A" && ls backups/hub-2*.sql.gz | tail -n 1)
 TAILLE_SAUV=$(du -h "$A/$SAUV" | cut -f1)
 ok "sauvegarde : $SAUV ($TAILLE_SAUV)"
@@ -473,23 +468,22 @@ titre "8. Cas pénibles"
 # C9 : disque plein pendant la sauvegarde (dossier backups/ trop petit, sauvegarde précédente dedans).
 octets=$(stat -c %s "$B/$SAUV"); prec=$(sha256sum "$B/$SAUV" | cut -d' ' -f1)
 docker volume create --driver local --opt type=tmpfs --opt device=tmpfs --opt "o=size=$((octets * 3 / 2))" "$P-petit" >/dev/null
-# Le petit volume est en mémoire : il ne vit que tant qu'un conteneur le tient. La sauvegarde
-# précédente y est donc copiée par le conteneur de sauvegarde lui-même, juste avant backup.sh.
-HEURE=$(dc exec -T backup date -d '+60 seconds' +%H:%M)
-docker run -d --name "$P-plein" --network "${P}_default" -e BACKUP_AT="$HEURE" -e "PGPASSWORD=$(envget DB_PASSWORD)" -e TZ=Europe/Paris \
+# Le conteneur garde le tmpfs monté après la sortie de hub-backup, jusqu'aux vérifications.
+docker run -d --name "$P-plein" --network "${P}_default" -e "PGPASSWORD=$(envget DB_PASSWORD)" -e TZ=Europe/Paris \
   -v "$P-petit:/backups" -v "$B/backups:/src:ro" -v "$B/deploy/backup.sh:/usr/local/bin/hub-backup:ro" postgres:19 \
-  /bin/sh -c "cp '/src/$(basename "$SAUV")' /backups/hub-20200101-0230.sql.gz && exec /bin/sh /usr/local/bin/hub-backup" >/dev/null
-for _ in $(seq 1 3000); do docker logs "$P-plein" 2>&1 | grep -qE 'sauvegarde OK|ALERTE' && break; sleep 0.2; done
-docker logs "$P-plein" > "$R/backup-disque-plein.log" 2>&1
+  sleep infinity >/dev/null
+docker exec "$P-plein" cp "/src/$(basename "$SAUV")" /backups/hub-20200101-0230.sql.gz
+rc=0
+timeout 600 docker exec "$P-plein" /bin/sh /usr/local/bin/hub-backup maintenant > "$R/backup-disque-plein.log" 2>&1 || rc=$?
 temoin=non; docker exec "$P-plein" test -f /backups/.copie-en-echec && temoin=oui
-fichiers=$(docker exec "$P-plein" sh -c 'ls -A -I .copie-en-echec /backups' | tr '\n' ' ')
-apres=$(docker exec "$P-plein" sha256sum /backups/hub-20200101-0230.sql.gz | cut -d' ' -f1)
-docker rm -f -v "$P-plein" >/dev/null; docker volume rm "$P-petit" >/dev/null
-if grep -q ALERTE "$R/backup-disque-plein.log" && [ "$temoin" = oui ] && [ "$fichiers" = "hub-20200101-0230.sql.gz " ] && [ "$apres" = "$prec" ]; then
+fichiers=$(docker exec "$P-plein" ls -A -I .copie-en-echec /backups) || fichiers=illisibles
+apres=$(docker exec "$P-plein" sha256sum /backups/hub-20200101-0230.sql.gz | cut -d' ' -f1) || apres=
+if [ "$rc" = 1 ] && grep -q ALERTE "$R/backup-disque-plein.log" && [ "$temoin" = oui ] && [ "$fichiers" = "hub-20200101-0230.sql.gz" ] && [ "$apres" = "$prec" ]; then
   critere C9 oui "disque plein : ALERTE écrite, témoin d'échec posé, aucun fichier partiel, sauvegarde précédente intacte"
 else
-  critere C9 non "disque plein : ALERTE $(grep -q ALERTE "$R/backup-disque-plein.log" && echo oui || echo non), témoin $temoin, fichiers « $fichiers», précédente $([ "$apres" = "$prec" ] && echo intacte || echo changée)"
+  critere C9 non "disque plein : retour $rc, ALERTE $(grep -q ALERTE "$R/backup-disque-plein.log" && echo oui || echo non), témoin $temoin, fichiers « $fichiers », précédente $([ "$apres" = "$prec" ] && echo intacte || echo changée)"
 fi
+docker rm -f -v "$P-plein" >/dev/null; docker volume rm "$P-petit" >/dev/null
 
 # C6 : sauvegardes abîmées, base au repos pour comparer les sommes.
 bon="$B/$SAUV"; moitie=$((octets / 2))
