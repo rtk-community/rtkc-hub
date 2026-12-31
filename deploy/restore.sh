@@ -97,7 +97,11 @@ if [ "${2:-}" = --vigie ]; then
   python3 -I deploy/host/sauvegarde-vigie.py commencer "$AVANT" $SVC
 else
   # Une installation réduite ne crée pas tous les conteneurs déclarés dans Compose.
+  # « compose start » refuse un service sans conteneur : ne nommer que ceux qui en ont un.
   # Garder leurs identifiants avant l'arrêt pour repérer aussi un conteneur disparu.
+  # shellcheck disable=SC2086
+  SVC=$(docker compose $PROFIL ps -a --format '{{.Service}}' $SVC | sort -u | tr '\n' ' ') || abandon "liste des conteneurs indisponible"
+  [ -n "$SVC" ] || abandon "aucun conteneur à relancer"
   # shellcheck disable=SC2086
   ids=$(docker compose $PROFIL ps -aq $SVC) || abandon "liste des conteneurs indisponible"
   [ -n "$ids" ] || abandon "aucun conteneur à relancer"

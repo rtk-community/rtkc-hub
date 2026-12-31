@@ -33,9 +33,11 @@ case "$*" in
     sleep 0.05
     echo 'base restaurée' > "@BASE@" ;;
   *"ps -aq vbsd") [ ! -e vbsd-installe ] || echo id-vbsd ;;
+  *"ps -a --format"*) echo backoffice; [ ! -e vbsd-installe ] || echo vbsd ;;
   *"ps -aq backoffice"*) echo id-backoffice; [ ! -e vbsd-installe ] || echo id-vbsd ;;
   *"--profile vbs-moteur config --services"*) printf 'backoffice\\nvbsd\\n' ;;
-  *"config --services"*) echo backoffice ;;
+  *"config --services"*) echo backoffice; [ ! -e ppp-sans-conteneur ] || echo ppp ;;
+  *" start "*ppp*) echo 'service "ppp" has no container to start' >&2; exit 1 ;;
   *" start "*) [ ! -e refus-relance ] || exit 42 ;;
   inspect*)
     if [ -e attente ]; then
@@ -392,6 +394,13 @@ echo "$r"
         self.assertIn(copie.name, r.stderr)
         self.assertEqual(self.appels().count("compose start backoffice"), 1)
         self.assertNotIn("DROP DATABASE", " ".join(self.appels()).split("RENAME TO hub;")[-1])
+
+    def test_service_sans_conteneur(self):
+        # Installation réduite : Compose déclare ppp, mais son conteneur n'a jamais été créé.
+        self.preparer_restauration()
+        self.ecrire("ppp-sans-conteneur", "")
+        self.restaurer()
+        self.assertEqual(self.appels().count("compose start backoffice"), 1)
 
     def test_relance_attend_la_sonde(self):
         self.preparer_restauration()
