@@ -85,14 +85,16 @@ def essai(binaire, racine, emetteur):
         verifier(emetteur.tables_lues == 0, 'aucune lecture de la table sans demande')
         rep = lire('ENSEMBLE', '&timing=true&compare=true')
         verifier(rep['announced_types'] == [1005, 1077, 1127]
+                 and rep['announced_period_ms'] == {'1005': 10000, '1077': 1000, '1127': 250}
+                 and rep['base_registered'] is False
                  and [x['type'] for x in rep['frames']] == [1005, 1006, 1077, 1094],
                  'table publique du même caster et entrée du point demandé, pas celle du point suivant')
         rep = lire('SEULE', '&compare=true')
-        verifier(rep['announced_types'] is None and [x['type'] for x in rep['frames']] == [1006],
+        verifier(rep['announced_types'] is None and rep['announced_period_ms'] is None and [x['type'] for x in rep['frames']] == [1006],
                  'table sans le point demandé, la mesure reste disponible')
         emetteur.table = b'STR;ENSEMBLE;Base;RTCM 3.3;1005;2;GPS;NET;FRA;45;5;0\r\n'
         rep = lire('ENSEMBLE', '&compare=true')
-        verifier(rep['announced_types'] is None and len(rep['frames']) == 4,
+        verifier(rep['announced_types'] is None and rep['announced_period_ms'] is None and len(rep['frames']) == 4,
                  'table incomplète, la mesure reste disponible')
         verifier(emetteur.tables_lues == 3, 'une lecture de la table par demande de comparaison')
         verifier(not emetteur.inattendu, 'uniquement les points prévus')
@@ -111,7 +113,7 @@ if __name__ == '__main__':
         faux = a[:-1] + bytes([a[-1] ^ 1])
         serveur.flux = {b'/SEULE': b, b'/ENSEMBLE': faux + a + b + trame(1077, 22) + trame(1094, 22),
                         b'/VIDE': b'', b'/PLAFOND': a * 301}
-        serveur.table = (b'STR;ENSEMBLE;Base;RTCM 3.3;1127(1),1077(1),1005(10);2;GPS;NET;FRA;45;5;0\r\n'
+        serveur.table = (b'STR;ENSEMBLE;Base;RTCM 3.3;1127(0.25),1077(1),1005(10);2;GPS;NET;FRA;45;5;0\r\n'
                          b'STR;ENSEMBLE2;Autre;RTCM 3.3;1097(1);2;GPS;NET;FRA;46;5;0\r\n'
                          b'ENDSOURCETABLE\r\n')
         serveur.tables_lues = 0

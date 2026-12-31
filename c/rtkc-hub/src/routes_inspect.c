@@ -64,17 +64,17 @@ static int drain(mh_framer *fr, json_t *frames, bool full, int64_t received_ms)
 /* Lecture de la table au même point d'accès que la sonde, avec son agent.
  * Le fichier généré sur le Hub peut différer de la table actuellement servie.
  * La table publique est lue sans identifiants, avec le plafond du lecteur NTRIP. */
-static json_t *public_types(const mh_ntrip_ep *ep, const char *mp, size_t mpl)
+static json_t *public_announcements(const mh_ntrip_ep *ep, const char *mp, size_t mpl)
 {
 	mh_buf body, err;
 	mh_buf_init(&body, 0);
 	mh_buf_init(&err, 0);
 	int rc = mh_srctab_fetch_sourcetable_agent(ep->host, strlen(ep->host), ep->port, ep->tls, 2.0, ep->agent,
 						  &body, &err);
-	json_t *types = rc == 0 ? mh_srctab_announced_types(body.data, body.len, mp, mpl) : json_null();
+	json_t *annonce = rc == 0 ? mh_srctab_announcements(body.data, body.len, mp, mpl) : json_null();
 	mh_buf_free(&body);
 	mh_buf_free(&err);
-	return types;
+	return annonce;
 }
 
 /* GET /api/v1/rtcm/inspect/{mp}?seconds=&full=&timing=&compare= */
@@ -182,7 +182,13 @@ void mh_h_ops_inspect(mh_ctx *c)
 	if (q[3].present && q[3].b) {
 		mh_ntrip_close(cl);
 		cl = nullptr;
-		if (json_object_set_new(o, "announced_types", public_types(&ep, mp, mpl)) != 0) {
+		json_t *annonce = public_announcements(&ep, mp, mpl);
+		if (json_is_null(annonce))
+			annonce = json_pack("{s:n,s:n}", "announced_types", "announced_period_ms");
+		bool ok = annonce && json_object_update(o, annonce) == 0 &&
+			  json_object_set_new(o, "base_registered", json_boolean(PQntuples(r) == 1)) == 0;
+		json_decref(annonce);
+		if (!ok) {
 			json_decref(o);
 			goto mem;
 		}
