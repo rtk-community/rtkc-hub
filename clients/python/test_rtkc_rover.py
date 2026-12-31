@@ -5,6 +5,7 @@ import socket
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest.mock import Mock, patch
 
 import rtkc_rover as mr
 
@@ -172,6 +173,61 @@ class TestClientREST(unittest.TestCase):
         self.assertEqual(j["job_id"], "J1")
         self.assertEqual(len(FauxHub.vus[-1][2]["Idempotency-Key"]), 36)
         self.assertEqual(self.c.rinex_download("J1", "obs.rnx"), b"RINEX 3.04\n")
+
+
+class TestAttenteRinex(unittest.TestCase):
+    def setUp(self):
+        self.temps = 0
+        self.pauses = []
+        horloge = patch.object(mr.time, "monotonic", lambda: self.temps)
+        horloge.start()
+        self.addCleanup(horloge.stop)
+        self.client = mr.RoverClient("https://hub.example.org", sleep=self.dormir)
+
+    def dormir(self, secondes):
+        self.pauses.append(secondes)
+        self.temps += secondes
+
+    def test_attente_bornee_sans_nouvelle_requete(self):
+        for limite in (0, 0.25, 10):
+            with self.subTest(limite=limite):
+                self.pauses.clear()
+                self.client.rinex_status = Mock(return_value={"state": "queued", "poll_after_s": 10})
+                with self.assertRaises(mr.RtkcError) as cm:
+                    self.client.rinex_wait("J1", max_wait_s=limite)
+                self.assertEqual(cm.exception.code, "timeout")
+                self.assertTrue(cm.exception.retryable)
+                self.assertEqual(self.pauses, [limite] if limite else [])
+                self.client.rinex_status.assert_called_once_with("J1")
+
+    def test_delai_nan_refuse_sans_requete(self):
+        self.client.rinex_status = Mock(return_value={"state": "done"})
+        with self.assertRaises(ValueError):
+            self.client.rinex_wait("J1", max_wait_s=float("nan"))
+        self.client.rinex_status.assert_not_called()
+
+    def test_reveil_tardif(self):
+        self.client.rinex_status = Mock(return_value={"state": "running", "poll_after_s": 2})
+        self.client._sleep = lambda secondes: self.dormir(secondes + 5)
+        with self.assertRaises(mr.RtkcError):
+            self.client.rinex_wait("J1", max_wait_s=4)
+        self.client.rinex_status.assert_called_once_with("J1")
+
+    def test_cadence_et_etats_finaux(self):
+        for etat in ("done", "partial", "failed"):
+            with self.subTest(etat=etat):
+                self.pauses.clear()
+                fin = {"state": etat}
+                self.client.rinex_status = Mock(side_effect=[
+                    {"state": "queued", "poll_after_s": 3}, {"state": "running"}, fin])
+                self.assertIs(self.client.rinex_wait("J1", max_wait_s=15), fin)
+                self.assertEqual(self.pauses, [3, 10])
+
+    def test_resultat_immediat_sans_attente(self):
+        fin = {"state": "done"}
+        self.client.rinex_status = Mock(return_value=fin)
+        self.assertIs(self.client.rinex_wait("J1", max_wait_s=0), fin)
+        self.assertEqual(self.pauses, [])
 
 
 # ---------------------------------------------------------------------------------------------

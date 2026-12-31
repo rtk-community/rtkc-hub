@@ -31,6 +31,7 @@ Vie privée (R10) : cette bibliothèque ne journalise rien ; ne journalisez jama
 
 import base64
 import json
+import math
 import random
 import socket
 import ssl
@@ -375,15 +376,24 @@ class RoverClient:
         return data
 
     def rinex_wait(self, job_id, max_wait_s=900):
-        """Suit un travail à la cadence ``poll_after_s`` du hub jusqu'à ``done``, ``partial`` ou ``failed``."""
+        """Suit le travail à la cadence du hub jusqu’à un état final ou au délai demandé.
+
+        Une première lecture est faite même avec un délai nul. ``max_wait_s`` limite les
+        relances. Une requête déjà en cours conserve son propre délai HTTP.
+        """
+        if math.isnan(max_wait_s):
+            raise ValueError("max_wait_s ne peut pas valoir NaN")
         fin = time.monotonic() + max_wait_s
-        while True:
-            t = self.rinex_status(job_id)
-            if t.get("state") in ("done", "partial", "failed"):
-                return t
+        t = self.rinex_status(job_id)
+        while t.get("state") not in ("done", "partial", "failed"):
+            reste = fin - time.monotonic()
+            if reste > 0:
+                pause = max(1, int(t.get("poll_after_s") or 10))
+                self._sleep(min(pause, reste))
             if time.monotonic() >= fin:
                 raise RtkcError("délai dépassé en attendant le travail", 0, "timeout", True)
-            self._sleep(max(1, int(t.get("poll_after_s") or 10)))
+            t = self.rinex_status(job_id)
+        return t
 
 
 def _iso(t):
