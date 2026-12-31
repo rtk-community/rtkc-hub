@@ -297,8 +297,8 @@ static void check_alerts(const mh_app *app, mh_db *db, const json_t *b)
 			mh_buf_puts(&msg, "sauvegarde de la nuit en échec, ou aucune copie depuis plus de 26 h : la cause est dans"
 					  " « docker compose logs backup » (disque plein, base bloquée, mot de passe de la base,"
 					  " ou machine éteinte à l'heure de la copie). L'alerte se ferme à la prochaine copie"
-					  " réussie ; pour la faire tout de suite : docker compose exec backup sh"
-					  " /usr/local/bin/hub-backup maintenant");
+					  " réussie ; pour la faire tout de suite :"
+					  " docker compose exec backup sh /usr/local/bin/hub-backup maintenant");
 		}
 		/* Propre au hub C : sonde du back-office en défaut parce que mh-poller est arrêté : « hub:poller » le
 		 * dit déjà, avec la cause et quoi faire. */

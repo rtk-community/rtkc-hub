@@ -14,6 +14,13 @@ on:
       - "scripts/**"
       - ".github/**"
       - "docker-compose*.yml"
+      - "tools/essai_commandes.py"
+      - "c/rtkc-hub/vigie/**"
+      - "c/rtkc-hub/src/**"
+      - "c/rtkc-hub/Makefile"
+      - "c/rtkc-hub/**/*.mk"
+      - "c/rtkc-hub/*.mk"
+      - "c/rtkc-hub/tools/**"
   push:
     branches: [main]
     paths:
@@ -23,6 +30,13 @@ on:
       - "scripts/**"
       - ".github/**"
       - "docker-compose*.yml"
+      - "tools/essai_commandes.py"
+      - "c/rtkc-hub/vigie/**"
+      - "c/rtkc-hub/src/**"
+      - "c/rtkc-hub/Makefile"
+      - "c/rtkc-hub/**/*.mk"
+      - "c/rtkc-hub/*.mk"
+      - "c/rtkc-hub/tools/**"
 
 permissions:
   contents: read
@@ -43,3 +57,5 @@ jobs:
         run: python3 scripts/liens.py --essai && python3 scripts/liens.py
       - name: Fichiers cités mais absents, commentaires corrigés
         run: python3 scripts/essai-textes-accord.py
+      - name: Commandes de Vigie et des guides sans Docker
+        run: /usr/bin/python3 -B tools/essai_commandes.py --sans-docker

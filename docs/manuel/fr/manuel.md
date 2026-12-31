@@ -1004,7 +1004,10 @@ Machine : un Raspberry Pi Zero 2 W ou 3B+ suffit pour un récepteur, un Pi 4 (2 
 `docs/materiel/micro-ordinateurs.md` (dépôt du projet).
 
 Sans fichier `station.toml`, la station démarre l'**assistant** (`http://<machine>:8080`) ; saisir le
-code de dix caractères affiché dans le journal (forme `ABCDE-FGHJK`, majuscules ou minuscules) (`docker compose logs station`). Trois étapes :
+code de dix caractères affiché dans le journal de la Station (forme `ABCDE-FGHJK`, majuscules ou minuscules).
+Avec systemd, utiliser `journalctl -u rtkc-station`. Pour une Station en conteneur,
+utiliser `docker compose logs` depuis le dossier Compose de la Station.
+Trois étapes :
 brancher le récepteur (détection en lecture seule, aucune commande envoyée), fixer la position
 (saisie ou moyenne mesurée), se relier au caster (essai de connexion). L'enregistrement écrit
 `station.toml` et le mot de passe dans `secrets/caster` (0600), puis la station redémarre en service.
@@ -2077,8 +2080,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
   `docker compose restart ppp backoffice`.
 - **Levés** : `data/surveys/` (≈ 150 Mo par levé de 24 h, produits IGS). Les mesures des levés finis
   s'effacent dans Vigie, Système › Données.
-- **Essais** : `./scripts/e2e.sh` (bout en bout, 90 contrôles et plus), `./scripts/essai-pi.sh` (sur le
-  serveur installé), `./scripts/station-essai.sh` (station).
+- **Essais** : `./scripts/e2e.sh` (bout en bout, 90 contrôles et plus), `./scripts/station-essai.sh` (station).
 
 ---
 

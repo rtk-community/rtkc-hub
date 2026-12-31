@@ -146,6 +146,7 @@ typedef struct {
     bool saut;       /* saut à cette époque (annoncé ou trouvé) */
     bool repare;     /* saut réparé à cette époque : la phase est de nouveau continue */
     bool tente;      /* réparation essayée et refusée à cette époque (reste trop loin d'un entier) */
+    bool demi_libere; /* aucune différence de phase entre deux arcs distincts */
 } vue_sig;
 
 typedef struct {
@@ -172,6 +173,15 @@ static const vue *vue_de(const vues *vs, gc_sat sat)
 
 /* ---- Suivi par base ---------------------------------------------------------------------- */
 
+#define ATTRS_DEMI 6 /* maximum par bande des tables MSM de ge_obs.c (GPS L1 et L2) */
+typedef struct {
+    bool actif;
+    uint32_t attr;
+    double vu_s;
+    bool has_lock;
+    uint64_t lock;
+} arc_demi;
+
 typedef struct {
     bool used;
     gc_sat sat;
@@ -193,7 +203,7 @@ typedef struct {
     uint64_t emis_ms[NB];
     double emis_s[NB];
     int64_t verrou_plus_ms[NB];    /* à ajouter au temps de verrouillage du récepteur : le signal réparé n'a pas été perdu */
-    bool demi[NB];                 /* la phase de cette bande est décalée d'un demi-cycle : satellite retiré de la base */
+    arc_demi demi[NB][ATTRS_DEMI]; /* un marqueur par signal, et non par bande */
 } suivi_sat;
 
 typedef struct {
@@ -388,8 +398,64 @@ static bool visee(const ge_nav_store *nav, gc_sat sat, ge_epoch t, const double 
 /* Vues d'une base à une époque. */
 static suivi_sat *suivi_de(base *b, gc_sat sat, double t_s, bool creer);
 
-static void voir(base *b, const ge_epoch_obs *obs, const ge_nav_store *nav, ge_epoch t, double t_s)
+static arc_demi *demi_de(suivi_sat *sv, int k, uint32_t attr)
 {
+    arc_demi *libre = nullptr;
+    for (size_t j = 0; j < ATTRS_DEMI; j++) {
+        arc_demi *d = &sv->demi[k][j];
+        if (d->actif && d->attr == attr) return d;
+        if (!d->actif && !libre) libre = d;
+    }
+    return libre;
+}
+
+static size_t demis_actifs(const suivi_sat *sv)
+{
+    size_t n = 0;
+    for (int k = 0; sv && k < NB; k++)
+        for (size_t j = 0; j < ATTRS_DEMI; j++) n += sv->demi[k][j].actif;
+    return n;
+}
+
+/* Le suivi de l'arc lit le signal brut, même quand son bit demi-cycle exclut sa phase du modèle. */
+static bool arc_demi_repart(const vp_veille *v, const ge_sat_obs *so, arc_demi *d, uint8_t bande)
+{
+    double dt = v->t_s - d->vu_s;
+    const ge_obs_signal *sg = ge_sat_obs_signal(so, (gc_signal){.band = bande, .attr = d->attr});
+    if (sg && sg->slip) return true;
+    if (dt > v->r.trou_max_s) {
+        /* Après un trou, une phase sur un autre attribut constitue aussi un nouvel arc de cette bande. */
+        for (size_t i = 0; i < so->n_signals; i++)
+            if (so->signals[i].sig.band == bande && so->signals[i].has_phase) return true;
+    }
+    if (!sg || !sg->has_phase) return false;
+    bool recul = sg->has_lock && d->has_lock && sg->lock_ms < d->lock;
+    d->vu_s = v->t_s;
+    d->has_lock = sg->has_lock;
+    d->lock = sg->lock_ms;
+    return recul;
+}
+
+static void verifier_arcs_demi(vp_veille *v, size_t ib, const ge_sat_obs *so, vue *u, suivi_sat *sv,
+                              const uint8_t bandes[NB])
+{
+    if (!sv) return;
+    for (int k = 0; k < NB; k++) {
+        for (size_t j = 0; j < ATTRS_DEMI; j++) {
+            arc_demi *d = &sv->demi[k][j];
+            if (!d->actif || !arc_demi_repart(v, so, d, bandes[k])) continue;
+            d->actif = false;
+            vue_sig *s = &u->s[k];
+            if (s->has && s->attr == d->attr) s->demi_libere = true;
+            evenement(v, VP_EV_LIBERE, VP_CAUSE_DEMI_CYCLE, ib, u->sat, bandes[k], 0.0, nullptr);
+        }
+    }
+}
+
+static void voir(vp_veille *v, size_t ib, const ge_epoch_obs *obs, const ge_nav_store *nav, ge_epoch t)
+{
+    base *b = &v->bases[ib];
+    double t_s = v->t_s;
     vues *vs = &b->cur;
     vs->has = true;
     vs->t_s = t_s;
@@ -420,10 +486,17 @@ static void voir(base *b, const ge_epoch_obs *obs, const ge_nav_store *nav, ge_e
         vue *u = &vs->v[vs->n];
         memset(u, 0, sizeof *u);
         u->sat = so->sat;
+        suivi_sat *sr = suivi_de(b, so->sat, t_s, false);
         double r, pos[3], dts, az;
-        if (!visee(nav, so->sat, t_vrai, b->pos, &r, u->e, pos, &dts, &u->iode)) continue;
+        if (!visee(nav, so->sat, t_vrai, b->pos, &r, u->e, pos, &dts, &u->iode)) {
+            verifier_arcs_demi(v, ib, so, u, sr, bandes);
+            continue;
+        }
         ge_azimuth_elevation(&b->geo, b->pos, pos, &az, &u->el);
-        if (!(u->el > 0.0)) continue;
+        if (!(u->el > 0.0)) {
+            verifier_arcs_demi(v, ib, so, u, sr, bandes);
+            continue;
+        }
         double mh;
         ge_niell_mapping(&b->geo, u->el, doy, &mh, &u->mw);
         /* Le modèle retire aussi l'horloge du satellite : entre deux bases elle s'annule, mais
@@ -442,7 +515,6 @@ static void voir(base *b, const ge_epoch_obs *obs, const ge_nav_store *nav, ge_e
             s->f = f;
             s->lambda = GC_C / f;
             /* Les cycles des sauts déjà réparés sont retirés : la phase vue ici est continue. */
-            const suivi_sat *sr = suivi_de(b, so->sat, t_s, false);
             s->phi = sg->phase - (sr ? (double)sr->repare[k] : 0.0);
             s->z = s->phi * s->lambda - modele;
             s->has_p = sg->has_code;
@@ -456,6 +528,7 @@ static void voir(base *b, const ge_epoch_obs *obs, const ge_nav_store *nav, ge_e
             s->declare = sg->slip;
             un = true;
         }
+        verifier_arcs_demi(v, ib, so, u, sr, bandes);
         if (un) vs->n++;
     }
 }
@@ -923,7 +996,7 @@ static void reparer_sauts(vp_veille *v, size_t ib)
         for (int k = 0; k < NB; k++) {
             vue_sig *s = &u->s[k];
             const vue_sig *sp = &p->s[k];
-            if (!s->has || !s->saut || s->repare || s->tente || !sp->has || sp->attr != s->attr) continue;
+            if (!s->has || !s->saut || s->repare || s->tente || s->demi_libere || !sp->has || sp->attr != s->attr) continue;
             double rapport = (f0 / s->f) * (f0 / s->f);
             reste[k] = (s->z - sp->z + sv->iono_rep * rapport - attendu) / s->lambda;
             entier[k] = round(reste[k]);
@@ -940,8 +1013,11 @@ static void reparer_sauts(vp_veille *v, size_t ib)
                 /* Un demi-cycle sur un seul signal : sa phase n'est plus entière (ou le redevient). Un réseau qui
                  * la prendrait telle quelle fixerait des entiers faux : le satellite sort des mesures de cette base. */
                 if (isfinite(reste[k]) && r->reparer_demi_cycles > 0.0 && fabs(fabs(reste[k] - entier[k]) - 0.5) <= r->reparer_demi_cycles) {
-                    sv->demi[k] = !sv->demi[k];
-                    evenement(v, sv->demi[k] ? VP_EV_QUARANTAINE : VP_EV_LIBERE, VP_CAUSE_DEMI_CYCLE, ib, u->sat, bandes[k], reste[k] * s->lambda, nullptr);
+                    arc_demi *d = demi_de(sv, k, s->attr);
+                    if (!d) continue;
+                    d->actif = !d->actif;
+                    if (d->actif) *d = (arc_demi){true, s->attr, v->t_s, s->has_lock, s->lock};
+                    evenement(v, d->actif ? VP_EV_QUARANTAINE : VP_EV_LIBERE, VP_CAUSE_DEMI_CYCLE, ib, u->sat, bandes[k], reste[k] * s->lambda, nullptr);
                 }
                 continue;
             }
@@ -1775,9 +1851,7 @@ static void liberer_quarantaines(vp_veille *v)
         if (v->r.reparer_sauts) {
             /* Un signal décalé d'un demi-cycle retire tout le satellite de cette base. */
             const suivi_sat *sd = suivi_de(b, so->sat, v->t_s, false);
-            bool demi = false;
-            for (int k = 0; sd && k < NB; k++) demi = demi || sd->demi[k];
-            if (demi) continue;
+            if (demis_actifs(sd)) continue;
         }
         ge_sat_obs copie = {.sat = so->sat, .has_glo_channel = so->has_glo_channel, .glo_channel = so->glo_channel};
         int rc = GC_OK;
@@ -1911,7 +1985,7 @@ int vp_veille_epoque(vp_veille *v, ge_epoch t, const ge_epoch_obs *const *obs, s
         o = b->lue;
         if (!o) continue;
         if (b->cur.has) b->prec = b->cur;
-        voir(b, o, nav, t, t_s);
+        voir(v, ib, o, nav, t);
         controler_source(v, ib);
         td_base_seule(v, ib);
     }
@@ -1984,8 +2058,11 @@ bool vp_veille_quarantaine(const vp_veille *v, size_t base, gc_sat sat, uint8_t 
 size_t vp_veille_n_quarantaines(const vp_veille *v)
 {
     size_t n = 0;
-    if (v)
-        for (size_t k = 0; k < v->n_bases; k++) n += v->bases[k].n_quar;
+    for (size_t ib = 0; v && ib < v->n_bases; ib++) {
+        const base *b = &v->bases[ib];
+        n += b->n_quar;
+        for (size_t i = 0; i < VP_V_MAX_SATS; i++) n += demis_actifs(&b->suivi[i]);
+    }
     return n;
 }
 

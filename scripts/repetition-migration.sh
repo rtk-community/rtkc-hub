@@ -146,14 +146,15 @@ plus_haut_fichier() {
 
 demarrer() {
   PROJECT=$1
-  local pw
+  local pw image
   pw=$(openssl rand -hex 16)
+  image=$(python3 -I "$ROOT/tools/images_epinglees.py" image postgres) # celle du hub livré
   # Volume nommé préfixé par le projet Compose : il n'existe que pour cette répétition.
   # Aucun port publié.
   cat >"$WORKDIR/compose.yml" <<EOF
 services:
   db:
-    image: postgres:19
+    image: $image
     environment:
       # Emplacement historique des données (PostgreSQL 18+ : /var/lib/postgresql/<version>/docker).
       PGDATA: /var/lib/postgresql/data

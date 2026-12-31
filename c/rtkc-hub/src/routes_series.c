@@ -26,11 +26,11 @@ typedef struct {
 	bool have_user;
 	const char *mp;
 	size_t mpl;
-	bool hours_present;
+	bool hours_present, signal;
 	double hours;
 } serie;
 
-static int serie_debut(mh_ctx *c, serie *s)
+static int serie_options(mh_ctx *c, serie *s, bool qc)
 {
 	memset(s, 0, sizeof *s);
 	s->db = mh_db_or_500(c);
@@ -41,15 +41,21 @@ static int serie_debut(mh_ctx *c, serie *s)
 	s->have_user = true;
 	if (!(s->mp = mh_bases_path(c, "mp", &s->mpl)))
 		return -1;
-	mh_qfield q[1] = {{.name = "hours", .type = MH_Q_F64}};
-	if (mh_query(c, q, 1) != 0)
+	mh_qfield q[] = {{.name = "hours", .type = MH_Q_F64}, {.name = "signal", .type = MH_Q_BOOL}};
+	if (mh_query(c, q, qc ? 2 : 1) != 0)
 		return -1;
 	s->hours_present = q[0].present;
 	s->hours = q[0].f;
-	mh_qfields_free(q, 1);
+	s->signal = qc && q[1].present && q[1].b;
+	mh_qfields_free(q, qc ? 2 : 1);
 	if (s->u.role == MH_ROLE_OWNER && mh_bases_check_owner(c, s->db, &s->u, s->mp, s->mpl) != 0)
 		return -1;
 	return mh_nul_500(c, s->mp, s->mpl) ? -1 : 0;
+}
+
+static int serie_debut(mh_ctx *c, serie *s)
+{
+	return serie_options(c, s, false);
 }
 
 static void serie_fin(mh_ctx *c, serie *s)
@@ -99,8 +105,21 @@ enum { QC, RTK, HYBRID };
 static void serie_generique(mh_ctx *c, int genre)
 {
 	serie s;
-	if (serie_debut(c, &s) != 0)
+	if (serie_options(c, &s, genre == QC) != 0)
 		goto out;
+	if (s.signal) {
+		/* Une seule base, après les contrôles ordinaires de visibilité. Une
+		 * minute absente ne doit jamais être remplie par la précédente. */
+		const char *param[] = {s.mp};
+		static const unsigned types[] = {MH_OID_TEXT};
+		points(c, &s, 60.0, mh_qt(s.db,
+			"SELECT coalesce(json_agg(t ORDER BY t.at), '[]'::json) FROM ("
+			"SELECT at, window_s, epochs, crc_errors, bands, pos_dev_m, latency_ms_avg "
+			"FROM stream_qc WHERE mountpoint=$1 AND at > now()-interval '14 minutes' "
+			"ORDER BY at DESC LIMIT 12) t",
+			1, param, nullptr, types));
+		goto out;
+	}
 	double hours = clampf(s.hours_present ? s.hours : 6.0, 0.1, 24.0 * 31.0);
 	double bucket;
 	if (genre == QC)

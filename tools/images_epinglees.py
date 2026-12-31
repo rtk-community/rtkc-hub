@@ -5,6 +5,7 @@
 
     python3 -I tools/images_epinglees.py controle [DOCKERFILE…]
     python3 -I tools/images_epinglees.py compose [FICHIER_COMPOSE…]
+    python3 -I tools/images_epinglees.py image postgres|mongo
     python3 -I tools/images_epinglees.py --essai
 
 « controle » lit chaque Dockerfile (par défaut : ceux que suit git, sauf la copie épinglée du caster
@@ -14,6 +15,10 @@ reste lisible, l'empreinte fixe l'image. Les variables d'un FROM sont résolues 
 globaux (valeur par défaut) ; une étape précédente (« FROM construction ») et « scratch » sont
 acceptées. Une variable sans valeur, une empreinte mal formée ou une image sans version sont
 refusées.
+
+Il contrôle aussi les bases de données de docker-compose.yml (postgres, mongo) : version complète et
+empreinte, la même partout, y compris pour PostgreSQL dans la CI. Sans cela, un hub installé garderait
+l'image de son premier jour. « image » écrit cette référence, pour les essais et les outils.
 
 « compose » liste, pour information (code 0), les images des fichiers docker-compose qui ne sont
 pas épinglées (valeur par défaut des « ${VAR:-image} » comprise) et ne change rien.
@@ -163,6 +168,40 @@ def images_compose(texte):
     return out
 
 
+BASES = ("postgres", "mongo")
+# Autre fichier où la même image PostgreSQL est écrite.
+CI = ".github/workflows/ci.yml"
+
+
+def images_de(texte, nom):
+    """[(ligne, référence)] des images officielles `nom` d'un fichier compose ou d'un flux de la CI."""
+    out = []
+    for n, l in enumerate(texte.splitlines(), 1):
+        m = re.match(r"\s*image:\s*['\"]?(?:\$\{[A-Za-z_][A-Za-z0-9_]*:?-)?((?:docker\.io/)?(?:library/)?" + nom + r"[:@][^'\"#\s}]+)", l)
+        if m:
+            out.append((n, m.group(1)))
+    return out
+
+
+def controler_bases(compose, ci):
+    """Refus : base de données sans version complète ni empreinte, ou pas la même partout."""
+    refus = []
+    for nom in BASES:
+        vues = [("docker-compose.yml", *x) for x in images_de(compose, nom)]
+        if not vues:
+            refus.append(f"docker-compose.yml : aucune image {nom}")
+            continue
+        for f, n, ref in vues + ([(CI, *x) for x in images_de(ci, nom)] if nom == "postgres" else []):
+            raison = epinglee(ref)
+            if not raison and not re.fullmatch(r"[^:@]+:\d+(?:\.\d+)+(?:-[a-z0-9.]+)?@.+", ref):
+                raison = "version complète attendue (par exemple 19.0)"
+            if not raison and ref != vues[0][2]:
+                raison = f"pas la même image qu'à la ligne {vues[0][1]} de docker-compose.yml"
+            if raison:
+                refus.append(f"{f}:{n} : {ref} : {raison}")
+    return refus
+
+
 # ---------------------------------------------------------------------------------------- essais
 
 H = "sha256:" + "a" * 64
@@ -211,6 +250,19 @@ def _essais():
          f"  d:\n    image: ${{Y:-ghcr.io/o/m:1.9.0@{H}}}\n  e:\n    image: \"certbot/certbot:v5.12.0\"\n  f:\n    image: $Z\n")
     imgs = images_compose(c)
     verifie([i[1] for i in imgs] == ["postgres:19", "mongo:7", "certbot/certbot:v5.12.0", "$Z"], imgs)
+    # bases de données : version complète, empreinte, la même partout
+    p, q, g = f"postgres:19.0@{H}", f"postgres:19.1@{H}", f"mongo:7.0.50@{H}"
+
+    def bases(a, b, m, ci):
+        return controler_bases(f"  db:\n    image: ${{X:-{a}}}\n  backup:\n    image: {b}\n  m:\n    image: {m}\n", f"        image: {ci}\n")
+    verifie(bases(p, p, g, p) == [], bases(p, p, g, p))
+    for cas, attendu in (((p, q, g, p), "pas la même"), ((p, p, g, q), "pas la même"), (("postgres:19", p, g, p), "sans empreinte"),
+                         ((p, p, "mongo:7", p), "sans empreinte"), ((f"postgres:19@{H}",) * 2 + (g, f"postgres:19@{H}"), "version complète"),
+                         ((p, p, g, "postgres:19"), "sans empreinte")):
+        r = bases(*cas)
+        verifie(any(attendu in x for x in r), f"{cas} : {r}")
+    verifie(len(controler_bases("services:\n", "")) == 2, "images absentes acceptées")
+    verifie(images_de("    image: rtkc-hub/postgres:1\n    image: postgres-x:1\n    # image: postgres:19\n", "postgres") == [], "image voisine prise")
     # les Dockerfile suivis du dépôt : trouvés, caster/ exclu
     suivis = dockerfiles_suivis(RACINE)
     verifie("deploy/docker/hub.Dockerfile" in suivis and not any(f.startswith("caster/") for f in suivis), suivis)
@@ -227,10 +279,15 @@ def main(argv):
         for f in fichiers:
             p = Path(f) if Path(f).is_absolute() else RACINE / f
             refus += controler(p.read_text(encoding="utf-8"), f)
+        if not argv[2:]:
+            refus += controler_bases(*((RACINE / f).read_text(encoding="utf-8") for f in ("docker-compose.yml", CI)))
         for r in refus:
             print(f"NON ÉPINGLÉE : {r}", file=sys.stderr)
-        print(f"images_epinglees : {len(fichiers)} Dockerfile, {len(refus)} image(s) non épinglée(s)")
+        print(f"images_epinglees : {len(fichiers)} Dockerfile et les bases de données, {len(refus)} image(s) non épinglée(s)")
         return 1 if refus else 0
+    if len(argv) == 3 and argv[1] == "image" and argv[2] in BASES:
+        print(images_de((RACINE / "docker-compose.yml").read_text(encoding="utf-8"), argv[2])[0][1])
+        return 0
     if len(argv) >= 2 and argv[1] == "compose":
         fichiers = argv[2:] or [f for f in subprocess.run(["git", "-C", str(RACINE), "ls-files"], capture_output=True,
                                                           check=False).stdout.decode().split("\n")

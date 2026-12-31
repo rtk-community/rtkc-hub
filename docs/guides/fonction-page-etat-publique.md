@@ -9,13 +9,11 @@ propriétaire**.
 
 ## 1. Avant de commencer : quel hub ?
 
-Cette page est une fonction du **hub en C** (la nouvelle version du hub, en cours de migration).
-L'installation actuelle (`deploy/install.sh`, `docker-compose.yml`) construit le hub en **Rust** :
-avec lui, l'onglet affiche « Disponible avec le hub C » et rien ne change. La façon de mettre en
-service le hub en C chez un installateur n'est **pas précisée dans le dépôt**.
+La page d’état publique est fournie par le **Hub en C**. L’installation courante
+utilise `deploy/docker/hub.Dockerfile` via `docker-compose.yml`. Sur une ancienne
+installation Rust, l’onglet affiche « Disponible avec le hub C ».
 
-Source : `CHANGELOG.md` (« Hub C, page d'état publique des points de montage »),
-`deploy/docker/hub.Dockerfile`, `AGENTS.md` § 1.
+Voir les étapes de construction dans `deploy/docker/hub.Dockerfile` et le service `backoffice`.
 
 ## 2. Ce que montre la page
 
@@ -71,7 +69,6 @@ Source : `CHANGELOG.md`.
 
 ## 6. Ce que le dépôt ne précise pas
 
-- La mise en service du hub en C chez un installateur.
 - Les traductions espagnole, allemande et italienne ne sont pas relues.
 
 Source : `docs/hub-c/langues-a-relire.md`.

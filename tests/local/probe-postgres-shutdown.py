@@ -30,7 +30,9 @@ def checked(args):
         raise RuntimeError("local Docker fixture command failed")
     return result.stdout.decode().strip()
 
-image = json.loads(checked(["image", "inspect", "postgres:19"]))[0]["Id"]
+POSTGRES = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve().parents[2] / "tools/images_epinglees.py"), "image", "postgres"],
+                          stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+image = json.loads(checked(["image", "inspect", POSTGRES]))[0]["Id"]
 
 def owned():
     value = json.loads(checked(["inspect", container]))[0]
