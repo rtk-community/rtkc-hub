@@ -96,25 +96,25 @@ STAFF_JSON(mh_h_rovers_list_blocks, SQL_BLOCKS_LIST)
 
 /* Même numéro de connexion et même montage, dans un relevé de cette session active.
  * L'horloge de « at » date le relevé réussi, contrairement à settings.updated_at après une erreur. */
-static const char sql_choix_rover[] =
-	"WITH choix AS ("
-	" SELECT v.value->>'at' AS at, jsonb_path_query_first(v.value,"
-	"   '$.rovers[*] ? (@.id == $id && @.mountpoint == $mp)',"
-	"   jsonb_build_object('id', s.caster_id, 'mp', s.mountpoint)) AS rover, s.started_at"
-	" FROM sessions s JOIN settings v ON v.key = '" MH_VIRT_KEY "'"
-	" WHERE s.id = $1 AND s.kind = 'client' AND s.ended_at IS NULL"
-	"   AND v.value->>'state' = 'ok'"
-	"   AND (v.value->>'at')::timestamptz BETWEEN greatest(s.started_at, now() - interval '30 seconds') AND now()"
-	")"
-	" SELECT jsonb_build_object('at', at, 'served_by', rover->'served_by', 'base', rover->'base',"
-	"   'choice_time', rover->'choice_time', 'switches', rover->'switches', 'last_reason', rover->'last_reason')"
-	" FROM choix WHERE rover IS NOT NULL"
-	"   AND ((rover->>'choice_time') IS NULL OR (rover->>'choice_time')::timestamptz >= started_at)";
+#define SQL_CHOIX_ROVER \
+	"WITH choix AS (" \
+	" SELECT v.value->>'at' AS at, jsonb_path_query_first(v.value," \
+	"   '$.rovers[*] ? (@.id == $id && @.mountpoint == $mp)'," \
+	"   jsonb_build_object('id', s.caster_id, 'mp', s.mountpoint)) AS rover, s.started_at" \
+	" FROM sessions s JOIN settings v ON v.key = '" MH_VIRT_KEY "'" \
+	" WHERE s.id = $1 AND s.kind = 'client' AND s.ended_at IS NULL" \
+	"   AND v.value->>'state' = 'ok'" \
+	"   AND (v.value->>'at')::timestamptz BETWEEN greatest(s.started_at, now() - interval '30 seconds') AND now()" \
+	")" \
+	" SELECT jsonb_build_object('at', at, 'served_by', rover->'served_by', 'base', rover->'base'," \
+	"   'choice_time', rover->'choice_time', 'switches', rover->'switches', 'last_reason', rover->'last_reason')" \
+	" FROM choix WHERE rover IS NOT NULL" \
+	"   AND ((rover->>'choice_time') IS NULL OR (rover->>'choice_time')::timestamptz >= started_at)"
 
 static void joindre_choix_rover(mh_db *db, json_t *fiche, const char *id)
 {
 	const char *v[] = {id};
-	PGresult *r = mh_db_exec_(db, sql_choix_rover, 1, v, nullptr, nullptr);
+	PGresult *r = mh_q(db, SQL_CHOIX_ROVER, 1, v, nullptr);
 	if (!mh_db_ok(r)) {
 		mh_warn("choix du rover : relevé illisible pour %s", id);
 	} else if (PQntuples(r) == 1) {

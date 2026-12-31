@@ -105,19 +105,19 @@ static json_t *coupures(mh_ctx *c, mh_db *db, const mh_dispo_params *p, const ch
 /* Le taux est pondéré par le nombre de relevés. La couverture dénombre les
  * quarts d'heure renseignés. Les trous ne sont ni des pannes ni des succès.
  * Une seule plage indexable de 2 880 lignes au plus pour la base demandée. */
-static const char sql_fenetres[] =
-	"WITH borne AS (SELECT to_timestamp(floor(extract(epoch FROM now()) / 900) * 900) AS fin),"
-	" mesures AS MATERIALIZED ("
-	" SELECT slot, polls, up_polls FROM base_activity_15min, borne"
-	" WHERE mountpoint = $1 AND polls > 0 AND slot >= fin - interval '720 hours' AND slot < fin"
-	"), bilan AS ("
-	" SELECT h, count(slot) AS couverts, coalesce(sum(polls),0) AS releves,"
-	" round(100.0 * sum(up_polls) / nullif(sum(polls),0),2) AS taux"
-	" FROM (VALUES (24),(168),(720)) AS durees(h) CROSS JOIN borne"
-	" LEFT JOIN mesures ON slot >= fin - h * interval '1 hour' GROUP BY h"
-	") SELECT json_build_object('until', (SELECT fin FROM borne),"
-	" 'windows', json_agg(json_build_object('hours', h, 'covered', couverts,"
-	" 'polls', releves, 'pct', taux) ORDER BY h)) FROM bilan";
+#define SQL_FENETRES \
+	"WITH borne AS (SELECT to_timestamp(floor(extract(epoch FROM now()) / 900) * 900) AS fin)," \
+	" mesures AS MATERIALIZED (" \
+	" SELECT slot, polls, up_polls FROM base_activity_15min, borne" \
+	" WHERE mountpoint = $1 AND polls > 0 AND slot >= fin - interval '720 hours' AND slot < fin" \
+	"), bilan AS (" \
+	" SELECT h, count(slot) AS couverts, coalesce(sum(polls),0) AS releves," \
+	" round(100.0 * sum(up_polls) / nullif(sum(polls),0),2) AS taux" \
+	" FROM (VALUES (24),(168),(720)) AS durees(h) CROSS JOIN borne" \
+	" LEFT JOIN mesures ON slot >= fin - h * interval '1 hour' GROUP BY h" \
+	") SELECT json_build_object('until', (SELECT fin FROM borne)," \
+	" 'windows', json_agg(json_build_object('hours', h, 'covered', couverts," \
+	" 'polls', releves, 'pct', taux) ORDER BY h)) FROM bilan"
 
 /* GET /api/v1/stats/availability */
 void mh_h_c_seul_stats_availability(mh_ctx *c)
@@ -149,7 +149,7 @@ void mh_h_c_seul_stats_availability(mh_ctx *c)
 	}
 	if (p.fenetres) {
 		const char *base[] = {p.mountpoint};
-		doc = mh_json_cell(c, mh_db_exec_(db, sql_fenetres, 1, base, nullptr, nullptr));
+		doc = mh_json_cell(c, mh_q(db, SQL_FENETRES, 1, base, nullptr));
 		if (!doc)
 			goto done;
 		if (json_object_set_new(doc, "mountpoint", json_string(p.mountpoint)) ||

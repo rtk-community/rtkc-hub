@@ -222,7 +222,7 @@ vigie-acquittements-check: $(B)/gen/vigie/pages.js
 check: vigie-acquittements-check
 
 # Essais des pages dans node seul, sans navigateur ni page construite.
-ESSAIS_PAGES_NODE = choix-rover episodes filtres-zones rover-indisponible suite-muettes trafic-sessions
+ESSAIS_PAGES_NODE = choix-rover disponibilite episodes filtres-zones rover-indisponible suite-muettes trafic-sessions
 .PHONY: vigie-pages-node-check
 vigie-pages-node-check:
 	set -e; for t in $(ESSAIS_PAGES_NODE); do node ../../scripts/test-vigie-$$t.cjs; done

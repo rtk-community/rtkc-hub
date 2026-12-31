@@ -39,7 +39,10 @@
 - Vigie, menu Affichage. Il s’ouvre, se parcourt et se ferme au clavier, et son bouton garde un nom pour les lecteurs d’écran sur téléphone.
 - Vigie, Connexions. Une colonne date la dernière hausse de trafic constatée pour chaque session.
 - Vigie, Alertes. Une alerte qui revient montre ses résolutions précédentes et leur durée.
-- Vigie, inspecteur RTCM. Les types observés sont comparés à ceux que la table publique annonce pour ce point de montage.
+- Vigie, inspecteur RTCM. Les types et les cadences observés sont comparés à ceux que la table publique annonce pour ce point de montage.
+- Vigie, fiche d’une base. La présence de la source au caster est donnée sur 24 heures, 7 jours et 30 jours, avec la part des relevés disponibles. Le premier jour d’une base ne compte plus les minutes à venir.
+- IGS SSR. Une trame 4076 au CRC faux, de version réservée ou d’époque hors de la semaine est refusée.
+- Sources SSR. Une table des sources HTTP/1.1 coupée avant la fin est refusée au lieu d’être lue en partie.
 - Vigie, fiche d’un rover. Elle dit pourquoi le caster a choisi cette base et liste les bases observées sur 24 heures.
 - Vigie, carte des rovers. Les rovers trop proches se regroupent en une pastille qui ouvre la liste de leurs sessions.
 - Vigie, Bases. Les compteurs des filtres sont calculés en une seule passe.
