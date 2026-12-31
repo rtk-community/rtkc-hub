@@ -57,6 +57,11 @@ NOMS = [(re.compile(rb'^(' + avant + rb')' + re.escape(c.ljust(n)) + suite, re.M
     (rb'/\* ', b'Hub de RTK Community', B('TWlsbGlwZWRlIEh1Yg=='), 0, b''))]  # SP3 : sans remplissage
 
 
+# Métiers propres au C (src/sim_scenarios.h, 75b52a2b), que l'aide nomme après ceux du Rust : seule
+# différence admise, à cette place exacte et en entier.
+METIERS_C = b'avion|navire|drone_marin|drone_agricole|helicoptere|engin|metier:'
+
+
 def nom_du_releve(fichiers):
     """Fichiers du C, nom du logiciel des en-têtes RINEX et SP3 ramené à celui du relevé figé."""
     r = {}
@@ -304,6 +309,10 @@ class Banc:
         else:
             res = [rust(), c]
         (ro, so, eo, fo), (rc, sc, ec, fc) = res
+        if ec.startswith(b'usage : gnss-sim flotte'):
+            if METIERS_C not in ec:
+                ec += b'\nm\xc3\xa9tiers propres au C absents de l\'aide'
+            ec = ec.replace(METIERS_C, b'avion|metier:', 1)
         for n, v in fo.items():
             if n.endswith('.rtcm') and v in INSTANT_DE_REFERENCE:
                 fo[n] = INSTANT_DE_REFERENCE[v]
