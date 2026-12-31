@@ -6,6 +6,10 @@
 #include "gc_common.h"
 
 #define GC_IGS_SSR_MSG 4076u
+/* IGS SSR v1.00, tableau 7 : IDF001 (extension réservée) et IDF003 (temps de semaine).
+ * https://files.igs.org/pub/data/format/igs_ssr_v1.pdf#page=26 */
+#define GC_IGS_SSR_VERSION_EXTENSION 7u
+#define GC_IGS_SSR_MAX_EPOCH_S 604799u
 /* Charge SSR la plus longue qu'un encodeur puisse produire avant toute vérification de
  * longueur de trame (63 satellites × 31 biais de phase : 8 043 octets). */
 #define GC_SSR_MAX_LEN 8192u

@@ -44,6 +44,29 @@ def trame(payload):
     return t + bytes([c >> 16, (c >> 8) & 0xFF, c & 0xFF])
 
 
+def preparer_igs(t):
+    """Trame comparable et réponse attendue pour les contrôles ajoutés à l'inspecteur C."""
+    if len(t) < 8 or int.from_bytes(t[3:5], 'big') >> 4 != 4076:
+        return t, t, None
+    n = ((t[1] & 3) << 8) | t[2]
+    fin = n + 3
+    if t[0] != 0xD3:
+        return t, t, '{"error":"NotValid"}'
+    if len(t) < fin + 3:
+        return t, t, '{"error":"Incomplete"}'
+    if int.from_bytes(t[fin:fin + 3], 'big') != crc24q(t[:fin]):
+        return t, t, '{"error":"NotValid"}'
+    p = t[3:fin]
+    if n < 6:
+        return t, t, '{"Unsupported":4076}'
+    # En-tête standard et CRC recalculé après transposition du bit de repère des orbites.
+    norme = trame(igs.charge(p))
+    version = p[1] >> 1 & 7
+    epoque = int.from_bytes(p[2:6], 'big') >> 5 & 0xFFFFF
+    attendu = '{"Unsupported":4076}' if version == 7 or epoque > 604799 else None
+    return t[:fin + 3], norme, attendu
+
+
 def decouper(data):
     """Trames RTCM3 valides d'un enregistrement (comme un Framer simple)."""
     out = []
@@ -207,15 +230,15 @@ def main():
         familles['corpus de fuzzing'] = corpus
     total = ecarts = paniques = transposees = 0
     for nom, trames in familles.items():
-        lignes = [f'full {t.hex()}' for t in trames]
-        ro = demander(a.oracle, lignes)
-        # Le Rust place autrement un bit de l'en-tête des orbites IGS SSR : le C reçoit la même trame à la norme.
-        a_la_norme = [t[:3] + igs.charge(t[3:-3]) + t[-3:] if len(t) > 6 else t for t in trames]
-        transposees += sum(x != y for x, y in zip(trames, a_la_norme))
-        rc = demander(a.c, [f'full {t.hex()}' for t in a_la_norme])
+        couples = [preparer_igs(t) for t in trames]
+        ro = demander(a.oracle, [f'full {t.hex()}' for t, _, _ in couples])
+        transposees += sum(t != c for t, c, _ in couples)
+        rc = demander(a.c, [f'full {t.hex()}' for _, t, _ in couples])
         e = 0
         types = {}
-        for t, x, y in zip(trames, ro, rc):
+        for t, x, y, (_, _, attendu) in zip(trames, ro, rc, couples):
+            if attendu is not None:
+                x = attendu
             m = re.match(r'\{"(\w+)"', x)
             types[m.group(1) if m else x[:20]] = types.get(m.group(1) if m else x[:20], 0) + 1
             if x == 'panic':
