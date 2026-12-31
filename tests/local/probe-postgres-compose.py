@@ -16,6 +16,8 @@ from state import StateStore
 from storage_copy import open_directory, prepare_copy, scan
 
 project = "rtkc-pg-test-" + uuid.uuid4().hex
+POSTGRES = subprocess.run([sys.executable, "-I", str(ROOT / "tools/images_epinglees.py"), "image", "postgres"],
+                          stdout=subprocess.PIPE, check=True).stdout.decode().strip()
 docker = ["docker", "-H", "unix:///var/run/docker.sock"]
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -28,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
     base = root / "compose.json"
     override = root / "override.yml"
     base.write_text(json.dumps({"services": {"db": {
-        "image": "postgres:19", "network_mode": "none", "command": ["postgres"],
+        "image": POSTGRES, "network_mode": "none", "command": ["postgres"],
         "user": f"{os.getuid()}:{os.getgid()}",
         "environment": {"POSTGRES_HOST_AUTH_METHOD": "trust",
                         "PGDATA": "/var/lib/postgresql/data"},
@@ -62,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
             result = subprocess.run(docker + [
                 "run", "--rm", "--pull=never", "--network=none",
                 "--user", f"{os.getuid()}:{os.getgid()}", "-v", path + ":/cluster:ro",
-                "--entrypoint", args[0], "postgres:19", "/cluster",
+                "--entrypoint", args[0], POSTGRES, "/cluster",
             ], capture_output=True, text=True, timeout=20)
             return result.returncode, result.stdout
         return PostgresControl(probe, path, binary)

@@ -34,9 +34,29 @@ et passer les essais de l'image.
 **Savoir qu'il faut en changer** : la veille hebdomadaire (`scripts/veille-outils.py`, flux
 `veille-outils.yml`) demande aux registres l'empreinte actuelle des images de `deploy/` et du banc de capacité et signale un
 écart dans l'issue « Veille des outils ». Dependabot n'est pas employé pour cela (son code, lu le 29/12/2026) : il laisse de côté, sauf
-option encore à l'essai chez lui, les `FROM ${VARIABLE}` (caster, Ginan) ; il ne voit pas les correctifs de
-`postgres:19` ni de `mongo:7`, écrits sans empreinte ; il ne changerait ni cette page ni `THIRD_PARTY.md` ;
+option encore à l'essai chez lui, les `FROM ${VARIABLE}` (caster, Ginan) ; il ne changerait ni cette page ni `THIRD_PARTY.md` ;
 et chaque proposition lancerait toute la CI.
+
+## Bases de données
+
+`docker-compose.yml` nomme PostgreSQL et MongoDB par leur version complète et leur empreinte (index amd64 et
+arm64), relevées le 29/12/2026 :
+
+| Service | Image | Empreinte |
+| --- | --- | --- |
+| `db` et `backup` | `postgres:19.0` | `sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8` |
+| `ginan-mongo` | `mongo:7.0.50` | `sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208` |
+
+Un hub installé reçoit donc un correctif avec une version du hub : `update.sh` recrée le service quand cette
+ligne change, et Docker télécharge l'image qui manque. Avec `postgres:19` seul, il gardait l'image de son
+premier jour, et un hub neuf prenait la dernière parue sans essai du projet.
+
+**Passer un correctif** (19.0 à 19.1) : lire les notes de version (certaines demandent de refaire des index), changer
+les deux lignes de `docker-compose.yml` et celle de `.github/workflows/ci.yml`, puis jouer
+`tests/local/probe-montee-postgresql.sh` et les essais du hub. `controle` refuse une version incomplète, une image sans
+empreinte, ou deux images PostgreSQL différentes. Les autres outils lisent la référence avec
+`python3 -I tools/images_epinglees.py image postgres`. **Changer de version majeure** demande une montée des données :
+[`exploitation/montee-postgresql.md`](exploitation/montee-postgresql.md).
 
 `python3 -I tools/images_epinglees.py compose` liste, pour information, les images des fichiers
 docker-compose qui ne sont pas épinglées.

@@ -2,13 +2,14 @@
 # Essai local (Docker, sans réseau pour PostgreSQL) de deploy/postgres/monter-postgresql.sh :
 # service db de docker-compose.yml en PostgreSQL 17 avec le schéma réel du hub et des données,
 # refus par la garde sous PostgreSQL 19, montée, contrôle des données, retour arrière, nouvelle
-# montée. Images postgres:17 et postgres:19 déjà présentes (docker pull). Ne touche qu'aux
+# montée. Images postgres:17 et celle de docker-compose.yml déjà présentes (docker pull). Ne touche qu'aux
 # conteneurs et volumes qu'il crée (projet Compose « pgmontee<pid> »).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/pgmontee$$.XXXX")
 project=$(basename "$fixture" | tr -cd 'a-z0-9')
 export COMPOSE_PROJECT_NAME=$project
+image=$(python3 -I "$root/tools/images_epinglees.py" image postgres)
 checks=0
 check() { echo "ok  $1"; checks=$((checks + 1)); }
 fail() { echo "ÉCHEC : $1" >&2; exit 1; }
@@ -79,12 +80,12 @@ docker compose up -d db >/dev/null 2>&1 || true
 sleep 6
 docker compose logs db 2>&1 | grep -q "Base refusée : les données ont été créées par PostgreSQL 17" \
   || fail "la garde n'a pas refusé la base 17"
-v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat postgres:19 /v/PG_VERSION)
+v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat "$image" /v/PG_VERSION)
 [ "$v" = 17 ] || fail "le volume a changé ($v)"
 check "image 19 sur la base 17 : refus de la garde, volume intact"
 
 echo non | ./deploy/postgres/monter-postgresql.sh > /dev/null 2>&1 && fail "« non » accepté"
-v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat postgres:19 /v/PG_VERSION)
+v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat "$image" /v/PG_VERSION)
 [ "$v" = 17 ] || fail "le volume a changé après « non »"
 check "réponse autre que « oui » : rien n'est fait"
 
@@ -133,7 +134,7 @@ echo oui | ./deploy/postgres/monter-postgresql.sh --retour "$sauv2" --sans-redem
   || { cat retour2.log >&2; fail "retour sans redémarrage"; }
 en_marche && fail "la base a été relancée malgré --sans-redemarrer"
 grep -q "n'a pas été relancé" retour2.log || fail "le script ne dit pas que le hub est resté arrêté"
-v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat postgres:19 /v/PG_VERSION)
+v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat "$image" /v/PG_VERSION)
 [ "$v" = 17 ] || fail "volume pas en 17 après le retour sans redémarrage ($v)"
 grep -qx 'HUB_POSTGRES_IMAGE=postgres:17' .env || fail ".env sans HUB_POSTGRES_IMAGE"
 docker compose up -d db >/dev/null 2>&1
@@ -145,7 +146,7 @@ sed -i '/^HUB_POSTGRES_IMAGE=/d' .env
 echo oui | ./deploy/postgres/monter-postgresql.sh --sans-redemarrer > montee3.log 2>&1 || { cat montee3.log >&2; fail "montée sans redémarrage"; }
 en_marche && fail "la base a été relancée après la montée malgré --sans-redemarrer"
 grep -q "n'a pas été relancé" montee3.log || fail "le script ne dit pas que le hub est resté arrêté"
-v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat postgres:19 /v/PG_VERSION)
+v=$(docker run --rm --network none -v "${project}_db-data:/v:ro" --entrypoint cat "$image" /v/PG_VERSION)
 [ "$v" = 19 ] || fail "volume pas en 19 après la montée sans redémarrage ($v)"
 docker compose up -d db >/dev/null 2>&1
 attendre || fail "PostgreSQL 19 ne démarre pas après la montée sans redémarrage"
