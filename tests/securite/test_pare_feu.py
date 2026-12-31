@@ -85,6 +85,21 @@ class Generation(unittest.TestCase):
             r = subprocess.run(["nft", "-c", "-f", f.name], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr + "\n" + texte)
 
+    def test_station_repli_sur_ipv4(self):
+        for ssh, api, ports in (([22], 8080, '22, 8080'), ([2222, 2223], 8888, '2222, 2223, 8888')):
+            with self.subTest(ssh=ssh, api=api):
+                cfg = dict(STATION, api={"listen": f"[::]:{api}"})
+                modele = pf.modele_station(cfg, ssh=ssh)
+                texte = pf.regles(modele)
+                refus = f"meta nfproto ipv6 ct state new tcp dport {{ {ports} }} reject with tcp reset"
+                self.assertEqual([x.strip() for x in texte.splitlines() if 'reject' in x], [refus])
+                self.assertLess(texte.index(f"ip6 saddr @lan6 tcp dport {{ {api} }} accept"), texte.index(refus))
+                self.assertLess(texte.index("update @balayage6"), texte.index(refus))
+                self.assertIn("policy drop", texte)
+                self.assertIn("IPv4", pf.explication(modele))
+                self.verifier_syntaxe(texte)
+        self.assertNotIn("reject with tcp reset", pf.regles(pf.modele_hub(HUB_PI)))
+
     def test_hub_sur_reseau_local(self):
         m = pf.modele_hub(HUB_PI, ssh=[22], ecoutes={22, 80})
         t = pf.regles(m)
