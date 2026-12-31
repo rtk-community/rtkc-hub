@@ -37,7 +37,7 @@ import java.util.Locale
 import kotlin.math.hypot
 
 /**
- * Relevé et carte (« façon SW Maps », libre ; plan : `docs/rover/releve.md`). Carte IGN ou OSM,
+ * Relevé et carte (`docs/rover/releve.md`). Carte IGN ou OSM,
  * position RTK avec sa qualité, Lambert-93 et altitude NGF ; couches de points, lignes et
  * surfaces avec attributs, enregistrées dans un GeoPackage ; mesure d'un point moyenné selon des
  * règles dites (un refus est expliqué) ; implantation d'un point.
@@ -65,6 +65,7 @@ class ReleveActivity : Activity() {
     private var epochs = JSONArray()
     private lateinit var conditions: Conditions
     private var pointRepris = false
+    private var cadence: Cadence? = null
     private var measuring = false
     private var lastUpdated = -1L
     /** Sommets validés de la ligne ou de la surface en cours (époques, et position moyenne). */
@@ -107,6 +108,7 @@ class ReleveActivity : Activity() {
 
     override fun onPause() {
         ui.removeCallbacks(tick)
+        if (cadence != null && measuring) pauseAuto("Écran quitté")
         if (mode == Mode.POINT && epochs.length() > 0) sauvegarder()
         super.onPause()
     }
@@ -308,7 +310,16 @@ class ReleveActivity : Activity() {
             map.setPosition(null, null, 0.0, Color.GRAY)
         }
         when (mode) {
-            Mode.POINT, Mode.SOMMETS -> if (measuring) collect(fix, ok, p)
+            Mode.POINT, Mode.SOMMETS -> if (measuring) {
+                val auto = cadence
+                if (auto == null) collect(fix, ok, p)
+                else if (ok) {
+                    if (auto.premiere && vertices.size == 0) conditions = conditions.copy(base = base(p))
+                    if (conditions.memeBase(base(p))) collectAuto(auto, fix)
+                    else pauseAuto("Base différente")
+                }
+                else pauseAuto("Position indisponible")
+            }
             Mode.IMPLANTATION -> guide(fix, ok)
             Mode.IDLE -> {}
         }
@@ -318,6 +329,70 @@ class ReleveActivity : Activity() {
         if (fix.isNull("sigma_lat_m") || fix.isNull("sigma_lon_m")) return ""
         val h = hypot(fix.getDouble("sigma_lat_m"), fix.getDouble("sigma_lon_m")) * 100
         return "  ·  ± ${Releve.fmt(h, 1)} cm"
+    }
+
+    private fun choisirCadence() {
+        val distance = RadioButton(this).apply { text = "Distance en mètres"; id = View.generateViewId() }
+        val temps = RadioButton(this).apply { text = "Intervalle en secondes"; id = View.generateViewId() }
+        val valeur = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText("5")
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(RadioGroup(this@ReleveActivity).apply {
+                addView(distance)
+                addView(temps)
+                check(distance.id)
+            })
+            addView(valeur)
+            addView(TextView(this@ReleveActivity).apply {
+                text = "Chaque sommet doit respecter les règles du relevé. " +
+                    "À chaque seuil, restez sur place le temps des époques requises. Un refus met le tracé en pause."
+            })
+        }
+        AlertDialog.Builder(this).setTitle("Sommets automatiques")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setNegativeButton("Retour", null)
+            .setPositiveButton("Démarrer") { _, _ ->
+                val v = Releve.saisiePositive(valeur.text.toString())
+                val min = if (distance.isChecked) 0.01 else 1.0
+                if (v == null || !v.isFinite() || v < min) return@setPositiveButton toast("Minimum 0,01 m ou 1 s")
+                val regles = if (mode == Mode.IDLE) Releve.rules(prefs) else conditions.regles
+                cadence = Cadence(distance.isChecked, v, regles)
+                startMeasure(Mode.SOMMETS)
+                if (!measuring) cadence = null
+            }.show()
+    }
+
+    private fun pauseAuto(raison: String) {
+        measuring = false
+        cadence?.reprendre()
+        info.text = "$raison · pause · ${vertices.size} sommet(s)"
+        renderActions()
+    }
+
+    private fun collectAuto(auto: Cadence, fix: JSONObject) {
+        try {
+            val s = auto.traiter(fix, vertices.dernierePosition(), { ep ->
+                Releve.op("moyenne", "epoques" to ep, "regles" to conditions.regles,
+                    "hauteur_instrument" to conditions.hauteur).getJSONObject("moyenne")
+            }) { depart, m ->
+                val resultat = FloatArray(1)
+                android.location.Location.distanceBetween(depart[0], depart[1], m.getDouble("lat"), m.getDouble("lon"), resultat)
+                resultat[0].toDouble()
+            }
+            if (s != null) {
+                vertices.ajouter(s.mesures, s.moyenne)
+                sauvegarder()
+                map.setDraft(vertices.positions(), currentLayer()?.getString("geometrie") ?: "ligne")
+            }
+            val unite = if (auto.distance) "m" else "s"
+            info.text = "Auto · ${Releve.fmt(auto.seuil, 2)} $unite · ${vertices.size} sommet(s)"
+        } catch (e: Exception) {
+            pauseAuto(e.message ?: "Mesure impossible")
+        }
     }
 
     private fun collect(fix: JSONObject?, ok: Boolean, p: JSONObject?) {
@@ -416,9 +491,10 @@ class ReleveActivity : Activity() {
                     }
                     when (l.optString("geometrie")) {
                         "point" -> add(button("Mesurer un point") { startMeasure(Mode.POINT) })
-                        else -> add(button("Commencer ${if (l.optString("geometrie") == "ligne") "la ligne" else "la surface"}") {
-                            vertices.clear(); startMeasure(Mode.SOMMETS)
-                        })
+                        else -> {
+                            add(button("Manuel") { vertices.clear(); startMeasure(Mode.SOMMETS) })
+                            add(button("Auto…") { choisirCadence() })
+                        }
                     }
                 }
                 add(button("Implanter") { stakeoutMenu() })
@@ -428,10 +504,22 @@ class ReleveActivity : Activity() {
                 add(button("Annuler") { stopAll() })
             }
             Mode.SOMMETS -> {
+                if (cadence != null && measuring) {
+                    add(button("Pause") { pauseAuto("Mesure interrompue") })
+                    return
+                }
                 if (measuring) {
                     add(button("Valider le sommet") { validateVertex() })
                 } else {
-                    add(button("Mesurer le sommet ${vertices.size + 1}") { startMeasure(Mode.SOMMETS) })
+                    add(button("Sommet ${vertices.size + 1}…") {
+                        AlertDialog.Builder(this).setTitle("Mode de mesure")
+                            .setItems(arrayOf("Manuel", "Automatique…")) { _, i ->
+                                if (i == 0) {
+                                    cadence = null
+                                    startMeasure(Mode.SOMMETS)
+                                } else choisirCadence()
+                            }.show()
+                    })
                 }
                 if (!measuring && l != null && vertices.complet(l.getString("geometrie"))) {
                     add(button("Terminer") { finishShape() })
@@ -548,6 +636,7 @@ class ReleveActivity : Activity() {
     }
 
     private fun stopAll() {
+        cadence = null
         if (mode == Mode.POINT || mode == Mode.SOMMETS) currentLayer()?.let(::supprimerBrouillon)
         pointRepris = false
         mode = Mode.IDLE
