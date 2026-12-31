@@ -280,6 +280,15 @@
       (x.corrections_s === null || (x.restauration_s !== null && delai(x.corrections_s) && x.corrections_s >= x.restauration_s));
   }
 
+  // Une durée se lit en jours, heures et minutes ; sous la minute, au dixième de seconde.
+  function dureeReprise(s, lg) {
+    var j = lg === "fr" ? " j " : " d ", m = Math.floor(s / 60);
+    if (s < 60) { return s.toLocaleString(lg === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 1 }) + " s"; }
+    if (s < 3600) { return m + " min " + Math.floor(s % 60) + " s"; }
+    if (s < 86400) { return Math.floor(s / 3600) + " h " + (m % 60) + " min"; }
+    return Math.floor(s / 86400) + j + Math.floor(s % 86400 / 3600) + " h";
+  }
+
   function resultatsReprise(lg) {
     var t = textesReprise[lg];
     if (lectureInvalide) { return S.message("warn", t.invalide); }
@@ -288,10 +297,10 @@
     return "<p><strong>" + (choisie ? t.conseil + " · " + esc(choisie.copie) : t.aucune) + "</strong></p><p>" + t.temps +
       "</p><ol>" + reprises.map(function (x) {
         return "<li><strong>" + esc(x.copie) + "</strong> · " + t.version + " " + esc(x.version) + "<br>" +
-          t.essai + " " + date(x.exercice_s * 1000, lg) + " · " + t.age + " " + (x.exercice_s - x.donnees_s) + " s<br>" +
+          t.essai + " " + date(x.exercice_s * 1000, lg) + " · " + t.age + " " + dureeReprise(x.exercice_s - x.donnees_s, lg) + "<br>" +
           t.copie + (x.integrite ? " · " + t.controle : "") +
-          (x.restauration_s === null ? "" : " · " + t.base + " " + x.restauration_s + " s · " +
-            (x.corrections_s === null ? t.partiel : t.mobile + " " + x.corrections_s + " s")) +
+          (x.restauration_s === null ? "" : " · " + t.base + " " + dureeReprise(x.restauration_s, lg) + " · " +
+            (x.corrections_s === null ? t.partiel : t.mobile + " " + dureeReprise(x.corrections_s, lg))) +
           "<details><summary>SHA-256</summary><code>" + x.sha256.match(/.{16}/g).join("<wbr>") + "</code></details></li>";
       }).join("") + "</ol>";
   }

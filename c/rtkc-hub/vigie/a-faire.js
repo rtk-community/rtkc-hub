@@ -531,19 +531,21 @@
     var titre = fr ? "Chronologie et continuité" : "Timeline and continuity";
     var recu = fr ? "Corrections mesurées par le Hub" : "Corrections measured by the Hub";
     var inconnu = fr ? "réception actuelle inconnue" : "current reception unknown";
-    var sessions = fr ? "sessions mobiles ouvertes" : "open rover sessions";
+    function sessions(n) {
+      return nb(n, lg) + " " + (fr ? (n > 1 ? "sessions mobiles ouvertes" : "session mobile ouverte") : (n === 1 ? "open rover session" : "open rover sessions"));
+    }
     x.alertes.forEach(function (a) {
       ajouter(a.ouverte_s, (a.base ? a.base + " · " : "") + sorte(a.forme)[rang(lg)]);
     });
     c.bases.forEach(function (b) {
       ajouter(b.vue_s, b.nom + (fr ? " · Dernier signe de la source" : " · Source last seen"));
       ajouter(b.mesure_s, b.nom + " · " + (b.recues ? recu : fr ? "Aucune correction mesurée" : "No corrections measured"));
-      points.push(VA.esc(b.nom) + " · " + nb(b.sessions, lg) + " " + sessions + liensMobiles(b) +
+      points.push(VA.esc(b.nom) + " · " + sessions(b.sessions) + liensMobiles(b) +
         (recente(b.mesure_s) ? "" : " · " + inconnu));
     });
     if (c.sessions >= 0) {
       ajouter(c.reseau_s, recu + (fr ? " sur le réseau" : " on the network"));
-      points.unshift("Caster · " + nb(c.sessions, lg) + " " + sessions + liensMobiles(c));
+      points.unshift("Caster · " + sessions(c.sessions) + liensMobiles(c));
     }
     if (x.n_bases > c.bases.length || x.n_alertes > x.alertes.length) {
       points.push(fr ? "Chronologie partielle, seuls les éléments affichés sont datés." : "Partial timeline for displayed items only.");

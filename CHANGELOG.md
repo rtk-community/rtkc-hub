@@ -4,6 +4,8 @@
 
 - Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
 - Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.
+- Vigie, Signal. Le tableau RTCM donne la part des bases observées pour chaque type de message.
+- Client Python. Le type RTCM n’est lu que sur une trame complète ; le CRC est calculé par table.
 - Vigie, Rapports de qualité. Filtre des bases par critère en échec ou sans conclusion.
 - Vigie, Sauvegarde. Comparaison locale des bilans de l’exercice de restauration.
 - Restauration. Le succès n’est annoncé qu’après le retour des services installés ; sinon l’ancienne base est gardée. L’exercice de restauration ne dépend plus de l’heure.

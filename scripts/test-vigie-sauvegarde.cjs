@@ -110,9 +110,10 @@ essai(async function ({ page, bloc, api, ouvrir, erreurs }) {
       await bilans.setInputFiles([fichier(apres), fichier(avant)]);
       await res.locator('li').nth(1).waitFor();
       assert.match(await res.locator('p strong').innerText(), /hub-20261117/);
+      assert.match(await res.locator('li').first().innerText(), /5 h 5 min/);
       assert.match(await res.locator('li').first().innerText(), fr ? /Reprise partielle/ : /Partial recovery/);
       assert.doesNotMatch(await res.locator('li').first().innerText(), /51 s/);
-      assert.match(await res.locator('li').last().innerText(), /32.6 s.*51 s/);
+      assert.match(await res.locator('li').last().innerText(), fr ? /1 j 5 h[\s\S]*32,6 s.*51 s/ : /1 d 5 h[\s\S]*32\.6 s.*51 s/);
       await largeur();
       await bilans.setInputFiles([fichier({...apres,integrite:false,restauration_s:null})]);
       await res.getByText(fr ? /Aucune reprise/ : /No complete recovery/).waitFor();

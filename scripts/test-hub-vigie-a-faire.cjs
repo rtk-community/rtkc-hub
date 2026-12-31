@@ -191,6 +191,7 @@ function hubNeuf(cas, role) {
         const contenu = await panneau.innerText(), dates = await panneau.locator('time').allTextContents();
         eq(dates.join(), dates.slice().sort().join(), 'chronologie par date UTC');
         if (x === seule) ok(contenu.includes('DEMO21') && contenu.includes(fr ? 'réception actuelle inconnue' : 'current reception unknown'), 'une base seule');
+        if (x === seule) ok(contenu.includes(fr ? '1 session mobile ouverte ' : '1 open rover session '), 'une seule session, au singulier');
         if (x === seule) eq(await panneau.locator('a[href="rovers.html#812"]').count(), 1, 'lien vers le mobile');
         if (x === arret) ok(contenu.includes('Caster · 0') && contenu.includes(fr ? 'arrêté ou malade' : 'stopped or unhealthy'), 'service arrêté');
         if (x === groupe) ok(contenu.includes(fr ? 'Cause commune non établie' : 'No common cause established'), 'simultanéité seule');
