@@ -1131,6 +1131,76 @@
       '<p style="font-size:14px;color:var(--ink2);line-height:1.5">' + (seule ? t.publicationSeule : t.delierAide) + "</p>" +
       VB.on(function () { delier(d.mp, s); }) + VB.btn(seule ? t.couperPublication : t.delier, "", false, " data-base-delier") + "</div>";
   }
+  // Simulation indépendante des interrupteurs de la fiche. Une réponse arrivée
+  // après un changement de base ne doit jamais s'afficher sur la suivante.
+  var simulation = null;
+  function simulerArret() {
+    var p = { mp: CTX.d.mp, attente: true };
+    simulation = p;
+    rendre();
+    CTX.outils.api("/api/v1/near/preview", { methode: "POST",
+      corps: { mountpoints: [p.mp], near_excluded: true, single: true, maintenance: true } }).then(function (v) {
+      if (simulation !== p || CTX.d.mp !== p.mp) { return; }
+      p.attente = false;
+      p.resultat = v;
+      rendre();
+      // Aucun sondage. Au-delà de la fenêtre du relevé, demander un nouveau calcul.
+      var age = Date.parse(v.calculated_at) - Date.parse(v.at);
+      if (v.state === "ok" && isFinite(age)) {
+        setTimeout(function () {
+          if (simulation === p && CTX.d.mp === p.mp) { p.perime = true; rendre(); }
+        }, Math.max(0, 30000 - age));
+      }
+    }, function (e) {
+      if (simulation !== p || CTX.d.mp !== p.mp) { return; }
+      p.attente = false;
+      p.erreur = e;
+      rendre();
+    });
+  }
+  function carteArret(d, l) {
+    if (!(DROITS[d.me.role] >= 2) || d.b.origin !== "local" || d.b.state === "archived" || d.b.demo) { return ""; }
+    function tr(fr, en) { return l === "en" ? en : fr; }
+    var p = simulation && simulation.mp === d.mp ? simulation : null;
+    var v = p && p.resultat, x = VNear.T[l], bloc = "";
+    var bouton = p && p.attente ? x.calcul : p ? tr("Recalculer", "Recalculate") : tr("Simuler l’arrêt", "Simulate shutdown");
+    var action = VB.on(simulerArret) + VB.btn(bouton, "eye", false, ' id="sim-arret"' + (p && p.attente ? " disabled" : ""));
+    if (p && p.erreur) { bloc = VB.msg("warn", x.echec + esc(VB.refus(p.erreur, l))); }
+    if (v) {
+      var date = new Date(v.calculated_at);
+      var instant = isNaN(date.getTime()) ? "—" : date.toLocaleString(tr("fr-FR", "en-GB"));
+      var age = Math.round((Date.parse(v.calculated_at) - Date.parse(v.at)) / 1000);
+      bloc = '<p class="mut">' + tr("Calcul du ", "Calculated on ") + esc(instant) +
+        (isFinite(age) && age >= 0 ? tr(" · âge du relevé au calcul ", " · reading age at calculation ") + age + " s" : "") + "</p>";
+      if (p.perime) {
+        bloc += VB.msg("warn", tr("Prévision périmée. Recalculez avant d’intervenir.", "This estimate has expired. Recalculate before starting work."));
+      } else {
+        function nombre(cle, fr, en, info) { return kpi(tr(fr, en), VB.nb(v[cle], 0, l), "", info); }
+        bloc += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px">' +
+          nombre("direct", "Accès directs", "Direct connections", tr("Perte de la source demandée", "Requested source lost")) +
+          nombre("fallback", "NEAR avec repli", "NEAR with fallback", tr("Autre base autorisée", "Another permitted base")) +
+          nombre("without_base", "NEAR sans solution", "NEAR without fallback", tr("Aucune autre base autorisée", "No other permitted base")) +
+          nombre("unknown", "Effet indéterminé", "Unknown impact", tr("Position ou choix incertain", "Position or choice uncertain")) + "</div>";
+        if (v.state !== "ok") {
+          bloc += VB.msg("warn", v.truncated ? x.tronque : x.inconnu + (x.causes[v.cause] || x.echec));
+        } else {
+          if (v.faithful === false) { bloc += VB.msg("warn", x.infidele); }
+          if (Number.isFinite(v.max_extra_km)) {
+            bloc += "<p>" + tr("Allongement maximal estimé", "Estimated maximum increase") + " <strong>+" +
+              VB.nb(v.max_extra_km, 1, l) + " km</strong> · " + x.km + " " + VB.nb(v.longest_km, 1, l) + " km</p>";
+          }
+          if (v.beyond_alert > 0) { bloc += VB.msg("warn", VB.nb(v.beyond_alert, 0, l) + " " + x.loin(v.beyond_alert, v.alert_km)); }
+          bloc += "<p>" + tr("Une position de plus de ", "A position older than ") + VB.nb(v.position_max_age_s, 0, l) +
+            tr(" s rend le repli incertain. Un changement de base ne garantit pas le maintien du fixe RTK.",
+              " s makes fallback uncertain. A change of base may cause a loss of RTK fix.") + "</p>";
+        }
+      }
+    }
+    return VB.card("clock", tr("Préparer une maintenance", "Plan maintenance"), "",
+      "<p>" + tr("Estimer les conséquences d’un arrêt de ", "Estimate the impact of shutting down ") + "<strong>" + esc(d.mp) +
+      "</strong>" + tr(" sans modifier les connexions.", " without changing any connections.") + "</p>" + action +
+      '<div id="impact-arret" aria-live="polite">' + bloc + "</div>", "c12");
+  }
   function carteReglages(d, t) {
     var b = d.b, peut = DROITS[d.me.role] >= 2;
     var IC = { qc_enabled: VB.I.check, ppp_enabled: VB.I.pin, rtk_enabled: VB.I.antenna, ginan_enabled: VNear.IC.ssr, vpn_required: VB.I.hub };
@@ -1843,6 +1913,7 @@
   }
   function contenu(l, d) {
     var t = T[l];
+    if (simulation && simulation.mp !== d.mp) { simulation = null; }
     VB.reg();
     if (!d.b) {
       return VB.fil([[t.bases, "", "bases.html"], [esc(d.mp || "—"), null]], t.fil) + '<div class="g"><section class="p c12">' +
@@ -1869,7 +1940,7 @@
     } else if (st.onglet === "recepteurs") {
       g = carteRecepteurs(d, t, "c12");
     } else if (st.onglet === "acces") {
-      g = carteReglages(d, t) + carteEcef(d, t) + carteProprio(d, t) + carteAutres(d, t);
+      g = carteArret(d, l) + carteReglages(d, t) + carteEcef(d, t) + carteProprio(d, t) + carteAutres(d, t);
     } else {
       var js = jours(d), lgn = js.filter(function (x) { return x.pct < 99.95; });
       var moy = js.length ? js.reduce(function (s, x) { return s + x.pct; }, 0) / js.length : null;
