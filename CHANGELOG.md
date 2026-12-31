@@ -2,6 +2,10 @@
 
 ## À venir
 
+- Vigie, fiche d’une base. « Préparer une maintenance » estime l’effet d’un arrêt sur les accès directs et NEAR, sans modifier les connexions.
+- Vigie, À faire. Chaque dossier donne la chronologie des alertes et les sessions mobiles ouvertes.
+- Vigie, Rapports de qualité. Filtre des bases par critère en échec ou sans conclusion.
+- Vigie, Sauvegarde. Comparaison locale des bilans de l’exercice de restauration.
 - Restauration. Le succès n’est annoncé qu’après le retour des services installés ; sinon l’ancienne base est gardée. L’exercice de restauration ne dépend plus de l’heure.
 - Sauvegardes. Les deux dernières copies complètes restent toujours, même après une longue interruption.
 - Caster. Un rover NEAR en attente repart au retour de sa base. Le passage en flux brut efface l’ancienne position. Le début d’un flux VBS n’est plus perdu. Le choix de la base reste rapide avec beaucoup de positions identiques.
