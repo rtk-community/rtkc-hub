@@ -1272,7 +1272,7 @@ index d7736fe..d5c4a16 100644
 -		VERIFIE_ENTIERS(l.echantillons, 137 + 4 * BASES);
 +		VERIFIE_ENTIERS(l.echantillons, 141 + 4 * BASES);
 diff --git a/tests/test_vbs.c b/tests/test_vbs.c
-index 76d2fa618..8e0893eb6 100644
+index 76d2fa6..8e0893e 100644
 --- a/tests/test_vbs.c
 +++ b/tests/test_vbs.c
 @@ -6 +6,2 @@
@@ -1778,7 +1778,7 @@ index 1875d67..422cbf8 100644
 +	ESSAI(essai_l2py);
 +	ESSAI(essai_l2py_recepteur);
 diff --git a/tests/test_near.c b/tests/test_near.c
-index 72c4b7b1d..9a342fde9 100644
+index 72c4b7b..9a342fd 100644
 --- a/tests/test_near.c
 +++ b/tests/test_near.c
 @@ -192,0 +193,24 @@ static void essai_index_et_egalites(void)
