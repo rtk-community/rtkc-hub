@@ -15,5 +15,8 @@ fn main() {
         .env("TIERS_STATIC", statique)
         .status()
         .is_ok_and(|s| s.success());
-    assert!(fait, "Leaflet n'a pas pu être préparé (tiers/bibliotheques.sh leaflet, voir ci-dessus)");
+    assert!(
+        fait,
+        "Leaflet n'a pas pu être préparé (tiers/bibliotheques.sh leaflet, voir ci-dessus)"
+    );
 }

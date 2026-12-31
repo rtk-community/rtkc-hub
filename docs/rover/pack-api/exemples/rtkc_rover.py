@@ -263,7 +263,9 @@ def ntrip(hote, port, point, lat, lon, utilisateur=None, mot_de_passe=None, tls=
     """
     s = socket.create_connection((hote, port), timeout=15)
     if tls:
-        s = ssl.create_default_context().wrap_socket(s, server_hostname=hote)
+        contexte = ssl.create_default_context()
+        contexte.minimum_version = ssl.TLSVersion.TLSv1_2
+        s = contexte.wrap_socket(s, server_hostname=hote)
     entetes = ["GET /%s HTTP/1.1" % point, "Host: %s:%d" % (hote, port), "Ntrip-Version: Ntrip/2.0",
                "User-Agent: NTRIP " + USER_AGENT, "Ntrip-GGA: " + gga(lat, lon).strip(), "Connection: close"]
     if utilisateur:
