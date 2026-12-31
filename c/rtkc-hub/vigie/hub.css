@@ -171,6 +171,7 @@ input.interrupteur:disabled{opacity:.55;cursor:default}
 .ph p{margin:6px 0 0;color:var(--ink2);font-size:15px;max-width:70ch}
 .fs{border:0;margin:0;padding:0;min-width:0}
 .fg{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#nv-distant[hidden]{display:none}
 .fd{display:flex;flex-direction:column;gap:7px;min-width:0}
 .fd label{font-size:13px;font-weight:500;color:var(--ink2)}
 .fd input,.fd select{height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px 'IBM Plex Mono',monospace;width:100%;box-sizing:border-box}
