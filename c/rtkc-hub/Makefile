@@ -698,7 +698,13 @@ $(B)/md-cli-san: tools/md_cli.c $(MD_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tools/md_cli.c $(MD_SRC) -o $@
 
 
+# Deux parties, que la CI joue sur deux machines en même temps : les cibles qui se lancent en parallèle,
+# puis la suite, dont les essais se jouent l'un après l'autre. « make check » joue tout ;
+# « make check SUITE=non » s'arrête avant la suite, « make check-suite » ne joue qu'elle.
 check: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san $(B)/test-clients-http-san $(B)/test-carte-san $(B)/test-csp-san $(B)/test-csp-releve-san $(B)/test-conservation-san csp-check $(B)/test-virtuels-san $(B)/test-fenetres-san $(B)/test-bascule-san $(B)/test-secours-caster-san $(B)/test-premier-mdp-san $(B)/test-maj-adresse-san $(B)/mh-backoffice-san $(B)/test-auth-san $(B)/test-socle-san $(B)/test-poller-san $(B)/test-dns-san $(B)/test-markdown-san $(B)/test-qc-san $(B)/test-sky-san $(B)/test-archive-san $(B)/test-host-san $(B)/test-service-probe-san $(B)/test-tls-san sql-check sql-rust-check routes-check pages-check verif-dir-check banc-controle $(B)/test-transform-san $(B)/test-hubctl-san $(B)/test-mcp-san mcp-tools-check $(B)/test-frontal-san $(B)/test-position-auto-san vigie-check $(B)/test-rover-messages-san $(B)/test-age-corrections-san $(B)/test-mail-smtp-san $(B)/test-qc-demarrage-san
+	$(if $(filter non,$(SUITE)),@echo "check : reste make check-suite",$(MAKE) check-suite)
+.PHONY: check-suite
+check-suite: $(B)/test-alertes-envois-san $(B)/test-srtm-san $(B)/test-rover-type-san $(B)/test-clients-http-san $(B)/test-carte-san $(B)/test-csp-san $(B)/test-csp-releve-san $(B)/test-conservation-san $(B)/test-virtuels-san $(B)/test-fenetres-san $(B)/test-bascule-san $(B)/test-secours-caster-san $(B)/test-premier-mdp-san $(B)/test-maj-adresse-san $(B)/mh-backoffice-san $(B)/test-auth-san $(B)/test-socle-san $(B)/test-poller-san $(B)/test-dns-san $(B)/test-markdown-san $(B)/test-qc-san $(B)/test-sky-san $(B)/test-archive-san $(B)/test-host-san $(B)/test-service-probe-san $(B)/test-tls-san $(B)/test-transform-san $(B)/test-hubctl-san $(B)/test-mcp-san $(B)/test-frontal-san $(B)/test-position-auto-san $(B)/test-rover-messages-san $(B)/test-age-corrections-san $(B)/test-mail-smtp-san $(B)/test-qc-demarrage-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-carte-san $(HUB_STATIC)
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-csp-san
 	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-csp-releve-san
@@ -1654,7 +1660,7 @@ essai-image: $(B)/mh-backoffice-san
 # Sortie du Rust, étape 4 : réponses du hub Rust relues de tests/reference-rust/verif-csp (figées par
 # verif-csp-figer) ; verif-csp-rust fait encore tourner le hub Rust, tant qu'il est dans le dépôt.
 .PHONY: verif-csp-rust verif-csp-figer
-verif-csp: $(B)/mh-backoffice-san $(B)/mh-poller-san
+verif-csp: $(B)/mh-backoffice-san $(B)/mh-poller-san $(B)/mh-hubctl-san $(B)/mh-outil $(B)/faux-caster $(B)/mh-gnss
 	$(PYTHON) -I tools/verif_csp.py --reference $(REF_RUST)/verif-csp --c $(B)/mh-backoffice-san $(CSP_OPTS)
 verif-csp-rust:
 	@$(call exiger_rust,verif-csp-rust)
