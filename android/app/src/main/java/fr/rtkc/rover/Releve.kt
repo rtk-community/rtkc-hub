@@ -199,7 +199,7 @@ object Releve {
     fun texteMesure(libelle: String, m: JSONObject, alertes: JSONArray?): String {
         val disp = texteDispersion(m)
         val verdict = texteVerdict(m.optJSONArray("refus"))
-        return "$libelle : ${m.optInt("epoques")} époque(s) retenue(s) sur ${m.optInt("epoques_recues")}" +
+        return "$libelle · moyenne sur ${m.optInt("epoques")}/${m.optInt("epoques_recues")} époques" +
             " · ${fmt(100 * m.optDouble("part_fixe"), 0)} % fixe$disp\n$verdict${texteAlertes(alertes)}"
     }
 

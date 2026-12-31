@@ -90,7 +90,7 @@ class ReleveTest {
             .put("ecart_n", 0.04)
             .put("refus", JSONArray())
         assertEquals(
-            "Point : 5 époque(s) retenue(s) sur 5 · 100 % fixe · dispersion 5,0 cm\n✓ point acceptable",
+            "Point · moyenne sur 5/5 époques · 100 % fixe · dispersion 5,0 cm\n✓ point acceptable",
             Releve.texteMesure("Point", ok, null),
         )
         val refus = JSONObject()
@@ -100,7 +100,7 @@ class ReleveTest {
         refus.put("refus", JSONArray().put("pas en RTK fixe").put("pas assez d'époques"))
         val alertes = JSONArray().put(JSONObject().put("type", "base").put("mountpoint", "BASE0"))
         val texte = Releve.texteMesure("Sommet 3", refus, alertes)
-        assertTrue(texte.startsWith("Sommet 3 : 2 époque(s) retenue(s) sur 2 · 0 % fixe\n✗ pas en RTK fixe ; pas assez d'époques"))
+        assertTrue(texte.startsWith("Sommet 3 · moyenne sur 2/2 époques · 0 % fixe\n✗ pas en RTK fixe ; pas assez d'époques"))
         assertTrue(texte.contains("⚠ Alerte du hub : base BASE0"))
         assertTrue(Releve.proposerEnregistrementForce("point refusé : flottant", false))
         assertFalse(Releve.proposerEnregistrementForce("point refusé : flottant", true))
