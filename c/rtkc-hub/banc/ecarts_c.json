@@ -2306,6 +2306,14 @@
  "elements": [
   {
    "methode": "GET",
+   "chemin": "^/api/v1/meta(\\?|$)",
+   "pointeur": "/station_features",
+   "valeur": "recording",
+   "raison": "Le hub C annonce la prise en charge de l’état des enregistrements (contrat 08), y compris sans fenêtre d’analyse du flux. Seule cette annonce supplémentaire est retirée pour la comparaison avec le hub historique.",
+   "commit": "05c1dcfc"
+  },
+  {
+   "methode": "GET",
    "chemin": "^/api/v1/(station/status|streams/[^/?]+/health)(\\?|$)",
    "pointeur": "/features",
    "valeur": "osnma",

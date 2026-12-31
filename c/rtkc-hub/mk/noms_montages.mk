@@ -32,6 +32,15 @@ check: check-liaison
 check-liaison: $(B)/mh-backoffice-san $(B)/faux-caster $(B)/mh-hubctl-san $(B)/mh-poller-san
 	tools/base_jetable.sh $(PYTHON) -I tools/essai_liaison.py $<
 
+.PHONY: check-attente-liste
+check: check-attente-liste
+check-attente-liste: $(B)/test-attente-liste-san
+	HUB_MIGRATIONS="$(HUB_MIGRATIONS)" tools/base_jetable.sh $<
+$(B)/test-attente-liste-san: tests/test_attente_liste.c src/routes_bases_w.c src/routes_bases_regles.c \
+		src/bases_regles.c src/near_db.c src/db.c src/log.c src/buf.c src/migrate.c $(CPORT_DIR)/src/gc_geo.c $(HUB_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections $(filter %.c,$^) -Wl,--gc-sections $(HUB_LIBS) -o $@
+
+ALL_C += tests/test_attente_liste.c
 .PHONY: check-inscription
 check: check-inscription
 check-inscription: $(B)/mh-backoffice-san

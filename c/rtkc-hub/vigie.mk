@@ -188,6 +188,11 @@ vigie-courbes-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-accueil-courbes.cjs vigie $(B)/gen/vigie
 check: vigie-courbes-check
 
+.PHONY: vigie-cadence-check
+vigie-cadence-check:
+	node ../../scripts/test-vigie-cadence.cjs
+check: vigie-cadence-check
+
 # Donnée absente ou contradictoire (accueil, statistiques, rovers, signal) : jamais zéro ni vert.
 .PHONY: vigie-affichages-check
 vigie-affichages-check: $(B)/gen/vigie/pages.js
@@ -215,6 +220,11 @@ check: vigie-acquittements-check
 vigie-details-rovers-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-details-rovers.cjs vigie $(B)/gen/vigie
 check: vigie-details-rovers-check
+
+.PHONY: vigie-rapport-relecture-check
+vigie-rapport-relecture-check:
+	node ../../scripts/test-vigie-rapport-relecture.cjs
+check: vigie-rapport-relecture-check
 
 .PHONY: vigie-details-bases-check
 vigie-details-bases-check: $(B)/gen/vigie/pages.js
@@ -296,6 +306,12 @@ vigie-base-epn-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-hub-vigie-base-epn.cjs --faux vigie $(B)/gen/vigie
 	node ../../scripts/test-hub-vigie-enregistrement.cjs --faux vigie $(B)/gen/vigie
 check: vigie-base-epn-check
+
+.PHONY: vigie-base-enregistrement-check
+vigie-base-enregistrement-check: $(B)/gen/vigie/pages.js
+	node ../../scripts/test-hub-vigie-base-enregistrement.cjs vigie $(B)/gen/vigie
+
+check: vigie-base-enregistrement-check
 
 .PHONY: vigie-interrupteurs-check
 vigie-interrupteurs-check: $(B)/gen/vigie/pages.js

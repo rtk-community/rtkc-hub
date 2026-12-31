@@ -1272,7 +1272,7 @@ index d7736fe..d5c4a16 100644
 -		VERIFIE_ENTIERS(l.echantillons, 137 + 4 * BASES);
 +		VERIFIE_ENTIERS(l.echantillons, 141 + 4 * BASES);
 diff --git a/tests/test_vbs.c b/tests/test_vbs.c
-index 76d2fa6..799661a 100644
+index 76d2fa618..8e0893eb6 100644
 --- a/tests/test_vbs.c
 +++ b/tests/test_vbs.c
 @@ -6 +6,2 @@
@@ -1281,7 +1281,12 @@ index 76d2fa6..799661a 100644
 +// partage des places (§ 6.2) : réserve, lieux connus, flottes, horloge, réglages relus, mémoire.
 @@ -12,0 +14 @@
 +#include <sys/socket.h>
-@@ -144,0 +147,255 @@ static void essai_reponse(void)
+@@ -108,0 +111,4 @@ static void essai_reponse(void)
++	// ICY avec RTCM 3 immédiatement après le statut : garder le premier octet.
++	VERIFIE(lire("ICY 200 OK\r\n\xd3", &pris, &r) == VBS_FLUX && pris == 12 && !r.chunked);
++	VERIFIE(lire("ICY 200 OK\r\nServer: test\r\n\r\n\xd3", &pris, &r) == VBS_FLUX && pris == 28);
++	VERIFIE(lire("HTTP/1.1 200 OK\r\n\xd3", &pris, &r) == VBS_ATTENTE);
+@@ -144,0 +151,255 @@ static void essai_reponse(void)
 +static const struct vbs_reglage LIVRE = {.connexions = 16, .tuiles = 12, .delai_s = 10};
 +
 +// Position à `x` km vers l'est et `y` km vers le nord d'un point du centre de la France.
@@ -1537,7 +1542,7 @@ index 76d2fa6..799661a 100644
 +	VERIFIE_ENTIERS(t.nb, 0);
 +}
 +
-@@ -149,0 +407,6 @@ int main(void) // nodiscard: non, point d'entrée du programme
+@@ -149,0 +411,6 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_reserve);
 +	ESSAI(essai_reglage_relu);
 +	ESSAI(essai_avancer);
@@ -1772,3 +1777,34 @@ index 1875d67..422cbf8 100644
 @@ -463,0 +674,2 @@ int main(void) // nodiscard: non, point d'entrée du programme
 +	ESSAI(essai_l2py);
 +	ESSAI(essai_l2py_recepteur);
+diff --git a/tests/test_near.c b/tests/test_near.c
+index 72c4b7b1d..9a342fde9 100644
+--- a/tests/test_near.c
++++ b/tests/test_near.c
+@@ -192,0 +193,24 @@ static void essai_index_et_egalites(void)
++// De nombreux points sur une même antenne, entourés de quelques bases distinctes.
++// Le bloc des valeurs égales au pivot ne doit pas changer le départage des ex aequo.
++static void essai_positions_repetees(void)
++{
++	enum { N = 4096 };
++	static struct near_candidat c[N];
++	for (size_t k = 0; k < N; k++) {
++		c[k] = (struct near_candidat){pos(46, 2), "M", &c[k]};
++	}
++	c[0].pos = pos(46, 1);
++	c[N - 1].pos = pos(46, 3);
++	struct near_table t;
++	VERIFIE(near_table_construire(&t, c, N));
++	for (int lon = 1; lon <= 3; lon++) {
++		struct near_position p = pos(46, lon);
++		struct near_resultat a;
++		struct near_resultat b;
++		near_chercher(&t, p, &a);
++		near_chercher_lineaire(c, N, p, &b);
++		VERIFIE(a.nb == 2 && b.nb == 2 && a.c[0] == b.c[0] && a.c[1] == b.c[1]);
++	}
++	near_table_liberer(&t);
++}
++
+@@ -464,0 +489 @@ int main(void) // nodiscard: non, point d'entrée du programme
++	ESSAI(essai_positions_repetees);

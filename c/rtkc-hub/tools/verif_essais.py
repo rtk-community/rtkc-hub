@@ -1250,7 +1250,8 @@ def trois_recepteurs(e):
     # 5. Mode base SSR déclaré par la Station (récepteur B).
     r = b.station(jeton_b, 'GET', '/api/v1/meta', entetes={'Accept': '*/*'})
     e.v('#28', r.statut == 200, '/meta avec le jeton du récepteur B : 200', (r.statut, r.j))
-    e.v('#29', r.g('station_features') == ['ssr_mode'], 'fonction annoncée aux Stations : ssr_mode', r.j)
+    fonctions = ['ssr_mode'] if e.rust() else ['ssr_mode', 'recording']
+    e.v('#29', r.g('station_features') == fonctions, 'fonctions annoncées aux Stations', r.j)
     g = b.station(jeton_b, 'GET', '/api/v1/station/generations', entetes={'Accept': '*/*'})
     e.v('#30', g.statut == 200, '/station/generations : 200', (g.statut, g.j))
     e.v('#31', g.g('base_state') == 'validation', 'base en validation', g.j)

@@ -151,6 +151,45 @@ echo "$next" > heure
 
     BON = 'for f do :; done; echo "PostgreSQL database dump complete" | gzip > "$f"'
 
+    def test_purge_apres_interruption_prolongee(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            bonne = gzip.compress(b'-- PostgreSQL database dump complete\n')
+            for jour, contenu in [(1, bonne), (2, bonne), (3, gzip.compress(b'inachevee'))]:
+                f = root / f'hub-2027010{jour}-0230.sql.gz'
+                f.write_bytes(contenu)
+                os.utime(f, (jour, jour))
+            r = self.lancer(root, "maintenant", copie=self.BON)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((root / 'hub-20270102-0230.sql.gz').read_bytes(), bonne)
+            self.assertFalse((root / 'hub-20270101-0230.sql.gz').exists())
+            self.assertEqual(len(list(root.glob("hub-*.sql.gz"))), 2)
+
+    def test_erreur_de_purge_signalee(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            erreur = root / 'find'
+            erreur.write_text('#!/bin/sh\nexit 1\n')
+            erreur.chmod(0o700)
+            r = self.lancer(root, "maintenant", copie=self.BON)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('purge des sauvegardes impossible', r.stderr)
+            self.assertTrue((root / ECHEC).exists())
+
+    def test_suppression_impossible_signalee(self):
+        with tempfile.TemporaryDirectory() as dossier:
+            root = pathlib.Path(dossier)
+            vieille = root / 'hub-20260101-0230.sql.gz'
+            vieille.touch()
+            os.utime(vieille, (1, 1))
+            erreur = root / 'rm'
+            erreur.write_text('#!/bin/sh\ncase "$*" in *hub-20260101*) exit 1;; esac\nexec /bin/rm "$@"\n')
+            erreur.chmod(0o700)
+            r = self.lancer(root, "maintenant", copie=self.BON)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('purge des sauvegardes impossible', r.stderr)
+            self.assertTrue(vieille.exists() and (root / ECHEC).exists())
+
     def test_machine_rallumee_apres_trois_jours(self):
         """Le journal dit pourquoi la sonde échoue ; une copie faite à la main la remet d'accord."""
         with tempfile.TemporaryDirectory() as dossier:

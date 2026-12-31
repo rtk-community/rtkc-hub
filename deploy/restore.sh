@@ -66,7 +66,7 @@ if [ "${2:-}" = --vigie ]; then
     || abandon "migrations incompatibles"
 fi
 
-# 2. Copie de la base en service : le seul retour possible après l'échange. Nom provisoire puis
+# 2. Copie de la base en service pour permettre un retour après l'échange. Nom provisoire puis
 # vérification : tronquée, elle ne doit ni passer pour valide ni laisser la restauration continuer.
 mkdir -p backups
 AVANT="backups/hub-avant-restauration-$(date +%Y%m%d-%H%M%S).sql.gz"
@@ -96,7 +96,18 @@ if [ "${2:-}" = --vigie ]; then
   # shellcheck disable=SC2086
   python3 -I deploy/host/sauvegarde-vigie.py commencer "$AVANT" $SVC
 else
-  trap 'rm -f "$AVANT.tmp"; docker compose $PROFIL start $SVC >/dev/null 2>&1 || true' EXIT
+  # Une installation réduite ne crée pas tous les conteneurs déclarés dans Compose.
+  # « compose start » refuse un service sans conteneur : ne nommer que ceux qui en ont un.
+  # Garder leurs identifiants avant l'arrêt pour repérer aussi un conteneur disparu.
+  # shellcheck disable=SC2086
+  SVC=$(docker compose $PROFIL ps -a --format '{{.Service}}' $SVC | sort -u | tr '\n' ' ') || abandon "liste des conteneurs indisponible"
+  [ -n "$SVC" ] || abandon "aucun conteneur à relancer"
+  # shellcheck disable=SC2086
+  ids=$(docker compose $PROFIL ps -aq $SVC) || abandon "liste des conteneurs indisponible"
+  [ -n "$ids" ] || abandon "aucun conteneur à relancer"
+  # Secours si l'arrêt ou l'échange échoue. Après l'échange la relance est contrôlée ci-dessous.
+  # shellcheck disable=SC2086
+  trap 'docker compose $PROFIL start $SVC || echo "Échec de la relance de secours. Vérifiez docker compose ps -a." >&2' EXIT
 fi
 # shellcheck disable=SC2086
 docker compose $PROFIL stop $SVC
@@ -117,6 +128,29 @@ fi
 # Une copie ordinaire faite entre l'étape 2 et l'échange contient l'ancienne base : la base écartée
 # est redatée après elle, et la sauvegarde chiffrée (rtkc-hub-backup.sh) ne la reprend pas.
 touch "$AVANT" || true
+relancer() {
+  local etats
+  # shellcheck disable=SC2086
+  docker compose $PROFIL start $SVC || return 1
+  # Même attente que suivi-maj.sh. Le back-office doit répondre à sa sonde.
+  # Pour les services sans sonde, vérifier au moins que le processus tourne.
+  for _ in {1..36}; do
+    # shellcheck disable=SC2086
+    etats=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Status}}{{if .State.Health}} {{.State.Health.Status}}{{end}}' $ids) || return 1
+    if grep -qx 'backoffice running healthy' <<<"$etats" && ! grep -qvE '^[^ ]+ running( healthy)?$' <<<"$etats"; then
+      return 0
+    fi
+    sleep 5
+  done
+  echo "$etats" >&2
+  return 1
+}
+trap - EXIT
+if ! relancer; then
+  echo "Base échangée, relance incomplète. Ancienne base conservée ($ANCIENNE), copie dans $AVANT." >&2
+  echo "Vérifiez docker compose ps -a et docker compose logs --tail 50." >&2
+  exit 1
+fi
 psqlb -d postgres -c "DROP DATABASE IF EXISTS $ANCIENNE WITH (FORCE);" \
   || echo "attention : l'ancienne base ($ANCIENNE) n'a pas pu être supprimée ; elle le sera à la prochaine restauration" >&2
 echo "restauration terminée (services relancés ; base précédente : $AVANT)"

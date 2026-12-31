@@ -91,6 +91,7 @@ materiel | qc:score:* | warning | qc
 materiel | qc:duplicate:* | warning | qc
 materiel | watch:equipment:* | warning info | surveillance
 materiel | osnma:* | critical warning | osnma
+materiel | station:recording:* | warning | station
 materiel | receiver:update:* | warning | récepteurs
 materiel | receiver:update-stalled:* | warning | récepteurs
 materiel | decipede:pps:* | warning | decipede

@@ -31,6 +31,7 @@ Vie privée (R10) : cette bibliothèque ne journalise rien ; ne journalisez jama
 
 import base64
 import json
+import math
 import random
 import socket
 import ssl
@@ -83,7 +84,11 @@ class RtkcError(Exception):
 
 def backoff_delay(n, base=2.0, cap=300.0, rng=random.random):
     """Délai de recul (R11) : min(cap, base × 2^n) × gigue uniforme [0,5 ; 1,0], au moins ``base``."""
-    return max(base, min(cap, base * (2 ** n)) * (0.5 + 0.5 * rng()))
+    try:
+        delai = min(cap, math.ldexp(base, n))
+    except OverflowError:
+        delai = cap
+    return max(base, delai * (0.5 + 0.5 * rng()))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -525,13 +530,23 @@ class _Dechunk:
 # NTRIP v2
 # ---------------------------------------------------------------------------------------------
 
+def _envoyer_ntrip(sock, data):
+    try:
+        sock.sendall(data)
+    except OSError as e:
+        raise RtkcError("réseau : %s" % e, 0, "network", True) from None
+
+
 def _lire_entetes(sock, limite=16384):
     """Lit jusqu'à la fin des en-têtes ; rend (statut, ligne, dict d'en-têtes en minuscules, reste)."""
     buf = b""
     while b"\r\n\r\n" not in buf:
         if len(buf) > limite:
             raise RtkcError("en-têtes trop longs", 0, "bad_stream", True)
-        morceau = sock.recv(4096)
+        try:
+            morceau = sock.recv(4096)
+        except OSError as e:
+            raise RtkcError("réseau : %s" % e, 0, "network", True) from None
         if not morceau:
             raise RtkcError("le caster a fermé avant les en-têtes", 0, "caster_closed", True)
         buf += morceau
@@ -587,7 +602,7 @@ def ntrip_stream(host, port, mountpoint, user=None, password=None, gga=None, gga
         if user is not None:
             cred = base64.b64encode(("%s:%s" % (user, password or "")).encode("utf-8")).decode("ascii")
             requete.append("Authorization: Basic " + cred)
-        sock.sendall(("\r\n".join(requete) + "\r\n\r\n").encode("latin-1"))
+        _envoyer_ntrip(sock, ("\r\n".join(requete) + "\r\n\r\n").encode("latin-1"))
         statut, ligne, entetes, reste = _lire_entetes(sock)
         if statut == 401:
             raise RtkcError("identifiants NTRIP refusés", 401, "ntrip_unauthorized", False)
@@ -603,16 +618,16 @@ def ntrip_stream(host, port, mountpoint, user=None, password=None, gga=None, gga
         dechunk = _Dechunk() if chunked else None
         tramage = _Tramage()
 
-        derniere_gga = 0.0
+        derniere_gga = None
         derniere_donnee = time.monotonic()
         sock.settimeout(1.0)
         pending = reste
         while True:
             maintenant = time.monotonic()
-            if gga is not None and maintenant - derniere_gga >= gga_every_s:
+            if gga is not None and (derniere_gga is None or maintenant - derniere_gga >= gga_every_s):
                 phrase = gga() if callable(gga) else gga
                 if phrase:
-                    sock.sendall(phrase.strip().encode("ascii") + b"\r\n")
+                    _envoyer_ntrip(sock, phrase.strip().encode("ascii") + b"\r\n")
                 derniere_gga = maintenant
             if pending:
                 data, pending = pending, b""
@@ -631,10 +646,10 @@ def ntrip_stream(host, port, mountpoint, user=None, password=None, gga=None, gga
             derniere_donnee = time.monotonic()
             if dechunk:
                 data = dechunk.push(data)
-                if dechunk.fini and not data:
-                    raise RtkcError("flux chunked terminé", 0, "caster_closed", True)
             for trame in tramage.push(data):
                 yield trame
+            if dechunk and dechunk.fini:
+                raise RtkcError("flux chunked terminé", 0, "caster_closed", True)
     finally:
         try:
             sock.close()

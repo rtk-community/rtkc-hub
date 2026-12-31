@@ -182,7 +182,8 @@ verifier_logiciel() { # NOM
 	done < <(commits_des_dockerfile "$depot")
 	while IFS= read -r f; do
 		if [ ! -f "$racine/$f" ]; then refus "« aussi=$f » : fichier absent"
-		elif ! grep -v '^ *#' "$racine/$f" | grep -qE "$commit|\"${etiquette//./\\.}\""; then
+		# Pas de tube : `grep -q` s'arrête à la première ligne trouvée, et pipefail prendrait l'arrêt du premier pour un refus.
+		elif ! grep -qE "$commit|\"${etiquette//./\\.}\"" < <(grep -v '^ *#' "$racine/$f"); then
 			refus "$f n'emploie pas la version épinglée ($etiquette, $commit)"
 		fi
 	done < <(origine "$nom" aussi)
@@ -341,6 +342,7 @@ essai() { # le contrôle « verifier » lui-même, sur une copie jetable du dép
 	copie; echo etiquette=v0.0.1 >>"$c/tiers/mrtklib/ORIGINE"; attendu "deux versions dans ORIGINE" "une fois, et une seule"
 	copie; sed -i "s/^ARG MRTKLIB_COMMIT=.*/ARG MRTKLIB_COMMIT=$faux/" "$c/$vbsd"; attendu "autre commit dans vbsd" "mettre les deux à la même version"
 	copie; sed -i '/^ARG MRTKLIB_/d' "$c/$vbsd"; attendu "version retirée de vbsd" "n'emploie pas la version épinglée"
+	copie; seq 1 200000 >>"$c/c/rtkc-hub/src/moteurs.c"; attendu "version en tête d'un gros fichier" ""
 	copie; sed -i "s/$(origine rtklib-ex commit)/$faux/" "$c/THIRD_PARTY.md"; attendu "autre commit dans l'inventaire" "THIRD_PARTY.md l'inscrit"
 	copie; sed -i "s/\"$(origine rtklib-ex etiquette)\"/\"v0.0.1\"/" "$c/c/rtkc-hub/src/moteurs.c"; attendu "autre version dans le hub" "n'emploie pas la version épinglée"
 	copie; echo "commit $faux" >>"$c/tiers/mrtklib/LISEZMOI.md"; attendu "autre commit dans le guide" "un autre commit est écrit"

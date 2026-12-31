@@ -9,6 +9,9 @@
 
 #include "comptes.h"
 
+/* État facultatif de l’enregistrement, contrat 08. */
+NODISCARD bool mh_station_recording_ok(json_t *v);
+
 /* Station authentifiée (station::Station). Appartient à l'appelant : mh_station_free. */
 typedef struct {
 	char token_id[13];

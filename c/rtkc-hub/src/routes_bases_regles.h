@@ -25,6 +25,10 @@ NODISCARD bool mh_point_en_mer(double lat, double lon);
  * incertaine, -1 sans fond de carte (`arg` inutilisé). */
 NODISCARD int mh_point_mer_ou_sans_fond(double lat, double lon, void *arg);
 
+/* Même règle sur les données déjà lues pour l'affichage et sur celles relues à la validation. */
+#define MH_BR_MER_ACTIVE "EXISTS (SELECT 1 FROM base_rules WHERE code = 'mer' AND enabled)"
+NODISCARD const char *mh_br_refus_mer_position(double lat, double lon, const char *situation);
+
 /* Règle « mer » (bases_regles.h) au moment de valider la base `mp` (n octets) : texte du refus si
  * la règle est allumée, la base en mer et sans situation « en mer » ni « mobile » déclarée ; nul
  * sinon (et nul si la lecture échoue : la validation reste à l'opérateur). */

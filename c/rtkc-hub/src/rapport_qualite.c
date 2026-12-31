@@ -148,8 +148,9 @@ static void juger_minutes(const mh_rq_jour *j, mh_rq_resultat *c, size_t champ, 
 	suite s = {0};
 	for (int32_t i = 0; i < MH_RQ_MINUTES; i++) {
 		const mh_rq_minute *m = &j->m[i];
-		if (m->couvert_s <= m->muet_s)
-			continue; /* rien reçu : c'est l'affaire du critère « flux » */
+		/* Une minute sans trame valide peut avoir reçu des candidats tous rejetés. */
+		if (m->couvert_s <= m->muet_s && !(champ == offsetof(mh_rq_minute, crc) && isfinite(m->crc)))
+			continue;
 		c->attendues++;
 		double v;
 		memcpy(&v, (const char *)m + champ, sizeof v);
@@ -206,7 +207,6 @@ static void juger_signal(const mh_rq_jour *j, mh_rq_rapport *r)
 			courante = 0;
 			continue;
 		}
-		minutes += s->minutes;
 		double sauts = s->sauts * 1000.0 / s->phases, compl = s->observees / s->attendues;
 		bool mauvaise = !(s->multitrajet_m < GE_MP_MAX_M) || !(sauts < GE_SLIPS_PER_1000_MAX) ||
 				!(compl > GE_COMPLETENESS_MIN);
@@ -218,6 +218,7 @@ static void juger_signal(const mh_rq_jour *j, mh_rq_rapport *r)
 			courante = 0;
 			continue;
 		}
+		minutes += s->minutes;
 		heure(c, h, mauvaise, &courante);
 	}
 	c->mesurees = (int32_t)floor(minutes);

@@ -4,8 +4,12 @@
 # PostgreSQL 19 depuis apt.postgresql.org (clé vérifiée par son empreinte).
 set -euo pipefail
 
-sudo apt-get update -q
-sudo apt-get install -y -q gcc-14 clang-18 valgrind curl gnupg python3-cryptography \
+# --no-upgrade : un paquet déjà présent sur la machine (gcc-14, clang-18, cmake…) est gardé tel quel. Sans
+# lui, apt retéléchargeait 146 Mo, 15 min sur un miroir lent le 31/12/2026, et la tâche dépassait sa limite.
+# Nouveaux essais et délai par connexion : un téléchargement bloqué est relancé au lieu d'attendre.
+paquets() { sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
+paquets update -q
+paquets install -y -q --no-upgrade gcc-14 clang-18 valgrind curl gnupg python3-cryptography \
   libevent-dev libjansson-dev libargon2-dev libssl-dev libpq-dev zlib1g-dev libcyaml-dev libjson-c-dev libcrypt-dev \
   libprotobuf-c-dev cmake libfaketime age
 
@@ -19,8 +23,8 @@ rm -f pgdg.asc
 . /etc/os-release
 echo "deb [signed-by=/etc/apt/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" \
   | sudo tee /etc/apt/sources.list.d/pgdg.list
-sudo apt-get update -q
-sudo apt-get install -y -q postgresql-19
+paquets update -q
+paquets install -y -q postgresql-19
 # Le banc lance son propre serveur, dans son espace réseau : celui du système ne sert pas.
 sudo systemctl stop postgresql || true
 /usr/lib/postgresql/19/bin/postgres --version

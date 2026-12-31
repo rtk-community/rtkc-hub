@@ -215,7 +215,7 @@ function lotInvitations(id, nb, debut) {
     d = await demande(p, 'pr1.essaiC');
     eq([d.state, d.reason], ['refused', 'station inconnue du réseau'], 'refuser : état et motif relus par l\'API');
     eq(await main(p).locator('.g').first().locator('section.demande-station').count(), 0, 'plus aucune demande : aucune carte');
-    ok(await attendreTexte(p, 'Aucune demande : vérifiez'), 'plus aucune demande : état vide');
+    ok(await attendreTexte(p, 'Aucune demande. Vérifiez l’adresse du Hub et le port saisis sur la Station.'), 'plus aucune demande : état vide');
 
     // 5. Décisions des dernières 24 h, annulation d'une validation automatique.
     await onglet(p, 'decisions');

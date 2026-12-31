@@ -285,6 +285,9 @@ def jouer(binaire, hubctl, poller, base_url, racine):
         q("UPDATE bases SET origin = 'remote', qc_enabled = false WHERE mountpoint = 'RQNON'")
         q("UPDATE bases SET owner_id = (SELECT id FROM users WHERE username = 'essai-owner') WHERE mountpoint = 'RQLAT'")
         semer(q, 'RQBON', 0)
+        # Une fenêtre à 1 % puis une à 2/3 parmi cinq autres sans rejet.
+        q("UPDATE stream_qc SET frames = v, crc_errors = r FROM (VALUES (10,99,1), (70,1,2)) AS cas(s,v,r)"
+          f" WHERE mountpoint = 'RQBON' AND at = {JOUR.format(0)}::timestamptz + s * interval '1 second'")
         # 03:00 à 03:05 à 9 s : la moyenne du jour reste de 430 ms, bien sous le seuil de 2 000 ms.
         semer(q, 'RQLAT', 0, latence='CASE WHEN x.m BETWEEN 180 AND 184 THEN 9000 ELSE 400 END')
         # Rien pendant 2 heures, alerte ouverte ; pour RQPANNE, le caster du hub est en panne au même moment.
@@ -337,6 +340,9 @@ def jouer(binaire, hubctl, poller, base_url, racine):
         def detail(mp, jeton=None, reste=''):
             st, js = requete(h.port, 'GET', f'/api/v1/bases/{mp}/quality-reports{reste}', jeton=jeton or admin)
             return st, js, {c['id']: c for c in js['items'][0]['criteria']} if st == 200 and js['items'] else {}
+        _, _, c = detail('RQBON')
+        verifier(c['crc']['bad'] == 1 and c['crc']['worst_at'] == 1 and c['crc']['worst'] == 0.6667,
+                 'RQBON : pire part de rejets par fenêtre, seuil strict', json.dumps(c['crc']))
         _, _, c = detail('RQLAT')
         verifier(c['latency']['result'] == 'failed' and c['latency']['worst'] == 9000 and c['latency']['worst_at'] == 180
                  and c['latency']['longest'] == 5 and c['latency']['longest_at'] == 180, 'RQLAT : pire minute et heure', json.dumps(c['latency']))

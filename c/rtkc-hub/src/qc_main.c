@@ -551,10 +551,12 @@ static int store(const target *t, const mh_qc_window *w, const char *date, bool 
 	snprintf(key, sizeof key, "qc:position:%s", t->mp);
 	snprintf(msg, sizeof msg, "position 1005 à %.3f m de la référence", dev);
 	alert_set(dev > cfg.position_warn_m, key, "warning", "qc", t->mp, msg, nullptr);
-	double crc_ratio = w->frames > 0 ? (double)w->crc_errors / (double)w->frames : 0.0;
-	snprintf(key, sizeof key, "qc:crc:%s", t->mp);
-	snprintf(msg, sizeof msg, "%.1f %% de trames rejetées (CRC)", crc_ratio * 100.0);
-	alert_set(crc_ratio > 0.01, key, "warning", "qc", t->mp, msg, nullptr);
+	double crc_ratio = mh_qc_part_crc(w->frames, w->crc_errors);
+	if (isfinite(crc_ratio)) { /* Une fenêtre vide ne prouve pas le retour à la normale. */
+		snprintf(key, sizeof key, "qc:crc:%s", t->mp);
+		snprintf(msg, sizeof msg, "%.1f %% de trames rejetées (CRC)", crc_ratio * 100.0);
+		alert_set(crc_ratio > 0.01, key, "warning", "qc", t->mp, msg, nullptr);
+	}
 	snprintf(key, sizeof key, "qc:score:%s", t->mp);
 	snprintf(msg, sizeof msg, "score santé %u", w->score);
 	alert_set(w->frames > 0 && w->score < 50, key, "warning", "qc", t->mp, msg, w->score_detail.data);

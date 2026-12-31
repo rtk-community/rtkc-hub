@@ -6,7 +6,7 @@
 Vrai script dans un dossier temporaire. Doublures dans le PATH : « age » (recopie sans chiffrer, pour
 relire l'archive), et, pour les montages qu'un essai ne peut pas créer (partage réseau, clé USB, LVM),
 « findmnt » et « lsblk » qui répondent d'après une table. Sans table, ce sont les vrais outils.
-deploy/restore.sh est essayé avec un faux « docker », pour la copie qui tombe pendant une restauration.
+Un faux « docker » simule l'échange des bases et la relance des services de deploy/restore.sh.
 Le chiffrement et l'alerte du hub sont essayés par c/rtkc-hub/tools/essai_sauvegarde_hors_machine.py.
 """
 import json
@@ -28,13 +28,28 @@ echo "$*" >> appels
 case "$*" in
   *pg_dump*) cat "@BASE@"; echo '-- PostgreSQL database dump complete' ;;
   *"RENAME TO hub;"*)
+    [ ! -e refus-echange ] || exit 1
     { cat "@BASE@"; echo '-- PostgreSQL database dump complete'; } | gzip > backups/hub-20261224-0230.sql.gz
     sleep 0.05
     echo 'base restaurée' > "@BASE@" ;;
   *"ps -aq vbsd") [ ! -e vbsd-installe ] || echo id-vbsd ;;
+  *"ps -a --format"*) echo backoffice; [ ! -e vbsd-installe ] || echo vbsd ;;
+  *"ps -aq backoffice"*) echo id-backoffice; [ ! -e vbsd-installe ] || echo id-vbsd ;;
   *"--profile vbs-moteur config --services"*) printf 'backoffice\\nvbsd\\n' ;;
-  *"config --services"*) echo backoffice ;;
-  *-c*|*stop*|*start*) ;;
+  *"config --services"*) echo backoffice; [ ! -e ppp-sans-conteneur ] || echo ppp ;;
+  *" start "*ppp*) echo 'service "ppp" has no container to start' >&2; exit 1 ;;
+  *" start "*) [ ! -e refus-relance ] || exit 42 ;;
+  inspect*)
+    if [ -e attente ]; then
+      echo 'backoffice running starting'
+      rm attente
+    else
+      echo 'backoffice running healthy'
+    fi
+    if [[ "$*" == *id-vbsd* ]]; then
+      if [ -e vbsd-arrete ]; then echo 'vbsd exited'; else echo 'vbsd running'; fi
+    fi ;;
+  *-c*|*stop*) ;;
   *) cat > /dev/null ;;
 esac
 """
@@ -346,19 +361,77 @@ echo "$r"
     def appels(self):
         return [" ".join(a.split()) for a in (self.hub / "appels").read_text().splitlines()]
 
-    def restaurer(self):
-        r = subprocess.run(["bash", "deploy/restore.sh", "backups/hub-20261223-0230.sql.gz"], cwd=self.hub, input="oui\n",
-                           capture_output=True, text=True, timeout=60,
-                           env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"))
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_copie_tombee_pendant_la_restauration(self):
+    def preparer_restauration(self):
         base = self.racine / "base"
         base.write_text("base écartée\n")
         self.outil("docker", FAUX_DOCKER.replace("@BASE@", str(base)))
+        self.outil("sleep", '#!/bin/sh\n[ "$1" = 5 ] || exec /bin/sleep "$@"\n')
         self.copie_base("hub-20261223-0230.sql.gz", "à restaurer", 90000)
         (self.hub / "deploy").mkdir()
         shutil.copy(DEPOT / "deploy/restore.sh", self.hub / "deploy/restore.sh")
+        return base
+
+    def executer_restauration(self):
+        return subprocess.run(["bash", "deploy/restore.sh", "backups/hub-20261223-0230.sql.gz"],
+                              cwd=self.hub, input="oui\n", capture_output=True, text=True, timeout=60,
+                              env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"))
+
+    def restaurer(self):
+        r = self.executer_restauration()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("restauration terminée", r.stdout)
+
+    def test_relance_refusee_apres_echange(self):
+        base = self.preparer_restauration()
+        self.ecrire("refus-relance", "")
+        r = self.executer_restauration()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(base.read_text(), "base restaurée\n")
+        self.assertNotIn("restauration terminée", r.stdout + r.stderr)
+        self.assertNotIn("n'a pas été touchée", r.stderr)
+        self.assertIn("Base échangée, relance incomplète", r.stderr)
+        copie, = self.hub.glob("backups/hub-avant-restauration-*.sql.gz")
+        self.assertIn(copie.name, r.stderr)
+        self.assertEqual(self.appels().count("compose start backoffice"), 1)
+        self.assertNotIn("DROP DATABASE", " ".join(self.appels()).split("RENAME TO hub;")[-1])
+
+    def test_service_sans_conteneur(self):
+        # Installation réduite : Compose déclare ppp, mais son conteneur n'a jamais été créé.
+        self.preparer_restauration()
+        self.ecrire("ppp-sans-conteneur", "")
+        self.restaurer()
+        self.assertEqual(self.appels().count("compose start backoffice"), 1)
+
+    def test_relance_attend_la_sonde(self):
+        self.preparer_restauration()
+        self.ecrire("attente", "")
+        self.restaurer()
+        appels = self.appels()
+        self.assertEqual(sum(a.startswith("inspect ") for a in appels), 2)
+        self.assertEqual(appels.count("compose start backoffice"), 1)
+        self.assertIn("DROP DATABASE IF EXISTS hub_remplacee", appels[-1])
+
+    def test_relance_service_arrete_malgre_start(self):
+        self.preparer_restauration()
+        self.ecrire("vbsd-installe", "")
+        self.ecrire("vbsd-arrete", "")
+        r = self.executer_restauration()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("restauration terminée", r.stdout + r.stderr)
+        self.assertIn("vbsd exited", r.stderr)
+        self.assertIn("relance incomplète", r.stderr)
+
+    def test_relance_de_secours_si_echange_refuse(self):
+        base = self.preparer_restauration()
+        self.ecrire("refus-echange", "")
+        r = self.executer_restauration()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("n'a pas été touchée", r.stderr)
+        self.assertEqual(base.read_text(), "base écartée\n")
+        self.assertEqual(self.appels().count("compose start backoffice"), 1)
+
+    def test_copie_tombee_pendant_la_restauration(self):
+        base = self.preparer_restauration()
         self.restaurer()
         self.assertEqual(base.read_text(), "base restaurée\n")
         self.assertTrue((self.hub / "backups/hub-20261224-0230.sql.gz").exists())

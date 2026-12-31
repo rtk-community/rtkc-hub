@@ -540,7 +540,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..679c440 100644
+index 9552447..6b44a5e 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -18 +18,7 @@
@@ -1025,6 +1025,14 @@ index 9552447..679c440 100644
 @@ -432 +848 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			       cv.echecs - CONVERSION_LIGNES_MAX, b->nom);
 +			       echecs - CONVERSION_LIGNES_MAX, b->nom);
+@@ -472,0 +889,7 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
++			// Plus de position pour /rtcm ni pour un nouvel abonné NEAR. Seule une
++			// nouvelle trame 1005 ou 1006 au retour en RTCM pourra les renseigner.
++			source->base->longueur_position = 0;
++			source->base->position_unix_ms = 0;
++			source->base->longueur_rovers = 0;
++			source->base->rovers_filtree = false;
++			source->base->rovers_generation = 0;
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
 index 023807e..75c06e4 100644
 --- a/src/ntrip/interne.h
@@ -1507,7 +1515,7 @@ index 47e4b5e..58577d3 100644
 +[[nodiscard]] size_t rtcm_l2py_retirer(const unsigned char *trame, size_t n, unsigned char *sortie, bool *sans_l2c);
 +
 diff --git a/src/ntrip/near.c b/src/ntrip/near.c
-index c7b1ce8..07add7a 100644
+index c7b1ce8..1fb06f9 100644
 --- a/src/ntrip/near.c
 +++ b/src/ntrip/near.c
 @@ -326,0 +327,6 @@ static void abonner(struct connexion *c, struct base_vivante *b)
@@ -1625,7 +1633,12 @@ index c7b1ce8..07add7a 100644
 -	vbs_relayer_gga(c, ligne, n);
 +	// Rover servi par le VBS : ses GGA valides lui sont relayées (la première est dans le chemin).
 +	vbs_relayer_gga(c, ligne, n, p);
-@@ -510,3 +605,4 @@ void near_regler_ppp(struct service *s)
+@@ -485,0 +581,4 @@ void near_regler_ppp(struct service *s)
++					// choisir ne verra plus la base quittée. Sans remplaçante, garder le
++					// rover en attente pour que reviser le reprenne sans nouvelle GGA.
++					r->near_arret = true;
++					r->near_raison = "base_ecartee";
+@@ -510,3 +609,4 @@ void near_regler_ppp(struct service *s)
 -// Nouveau choix, depuis leur dernière position, pour les rovers en attente d'une base admise et, si
 -// `retirer`, pour ceux dont la base ne l'est plus. Rend le nombre de ces derniers. Un choix n'ôte
 -// jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
@@ -1633,24 +1646,24 @@ index c7b1ce8..07add7a 100644
 +// ceux dont la base est figée ou en retard, pour ceux qu'une telle base a fait servir plus loin et,
 +// si `retirer`, pour ceux dont la base n'est plus admise. Rend le nombre de ces derniers. Un choix
 +// n'ôte jamais une connexion de la liste ; au plus il en ajoute une en tête (VBS).
-@@ -523,2 +619,3 @@ void near_regler_ppp(struct service *s)
+@@ -523,2 +623,3 @@ void near_regler_ppp(struct service *s)
 -		if ((a_quitter && retirer) || (b == nullptr && c->near_arret)) {
 -			c->near_calcul_ms = service_millisecondes();
 +		if ((a_quitter && retirer) || (b == nullptr && c->near_arret) ||
 +		    (b != nullptr && !b->vbs && !a_quitter &&
 +		     (b->sans_corrections || b->retard || c->near_ecarte))) {
-@@ -526,0 +624,5 @@ void near_regler_ppp(struct service *s)
+@@ -526,0 +628,5 @@ void near_regler_ppp(struct service *s)
 +			// Même base : garder l'heure du calcul. D'autres bases peuvent rappeler cette fonction
 +			// sans cesse, et les GGA d'un rover en route seraient toutes ignorées.
 +			if (c->abonnement != b) {
 +				c->near_calcul_ms = service_millisecondes();
 +			}
-@@ -541 +643,3 @@ void near_regler(struct service *s)
+@@ -541 +647,3 @@ void near_regler(struct service *s)
 -	if (reviser(s, s->cfg.near_respect_rights) == 0 || s->cfg.near_respect_rights) {
 +	size_t restent = reviser(s, s->cfg.near_respect_rights);
 +	s->near_passage_ms = service_millisecondes();
 +	if (restent == 0 || s->cfg.near_respect_rights) {
-@@ -553,0 +658,30 @@ void near_regler(struct service *s)
+@@ -553,0 +662,30 @@ void near_regler(struct service *s)
 +
 +static void groupe_cb(evutil_socket_t fd, short quoi, void *arg)
 +{
@@ -3972,12 +3985,22 @@ index 1cffc79..f483f99 100644
 +// Une place du VBS refusée.
 +void metriques_refus_vbs(struct metriques_compteurs *m, enum metriques_vbs quoi);
 diff --git a/src/near/vbs.c b/src/near/vbs.c
-index 0f70acf..ba8f209 100644
+index 0f70acf91..7e58d2bb9 100644
 --- a/src/near/vbs.c
 +++ b/src/near/vbs.c
-@@ -11,0 +12 @@
+@@ -8,0 +9 @@
++#include "rtcm/decoupe.h"
+@@ -11,0 +13 @@
 +#include <stdlib.h>
-@@ -156,0 +158,274 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
+@@ -117,0 +120,5 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
++		// Un caster NTRIP 1 peut commencer le RTCM 3 juste après le statut.
++		// Laisser sa première trame entière au relais, même si elle arrive seule.
++		if (r->icy && r->lignes == 0 && r->n == 0 && octets[*pris] == RTCM_PREAMBULE) {
++			return VBS_FLUX;
++		}
+@@ -140,0 +148 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
++			r->icy = l >= 4 && memcmp(r->ligne, "ICY ", 4) == 0;
+@@ -156,0 +165,274 @@ static void entete(struct vbs_reponse *r, const char *l, size_t n)
 +
 +// Partage des places ----------------------------------------------------------------------------
 +
@@ -4253,7 +4276,7 @@ index 0f70acf..ba8f209 100644
 +	return VBS_TRANSMETTRE;
 +}
 diff --git a/src/near/vbs.h b/src/near/vbs.h
-index 4ac3187..80ca106 100644
+index 4ac318701..996e28c4a 100644
 --- a/src/near/vbs.h
 +++ b/src/near/vbs.h
 @@ -5,2 +5,2 @@
@@ -4263,7 +4286,13 @@ index 4ac3187..80ca106 100644
 +// clients alloue) : le branchement au service (connexion sortante non bloquante) est dans ntrip/vbs.c.
 @@ -15,0 +16 @@
 +#include "net/adresse.h"
-@@ -68,0 +70,77 @@ void vbs_reponse_init(struct vbs_reponse *r);
+@@ -54,0 +56 @@ struct vbs_reponse {
++	bool icy;             // réponse NTRIP 1 (« ICY »)
+@@ -65 +67,2 @@ void vbs_reponse_init(struct vbs_reponse *r);
+-// clôt les en-têtes, `*pris` s'arrêtant juste après elle.
++// clôt les en-têtes, `*pris` s'arrêtant juste après elle. Après un statut ICY, le début d'une
++// trame RTCM 3 peut précéder toute ligne vide : VBS_FLUX est alors rendu sans le consommer.
+@@ -68,0 +72,77 @@ void vbs_reponse_init(struct vbs_reponse *r);
 +// Partage des places du VBS (ntrip.md § 6.2). Un client est un compte vérifié ou, sur un point de
 +// montage public, une adresse (un /64 en IPv6). Le caster VBS calcule une tuile à la fois par
 +// connexion et la garde un moment : chaque position qui peut en ouvrir une autre est prise sur la
@@ -4341,3 +4370,50 @@ index 4ac3187..80ca106 100644
 +[[nodiscard]] enum vbs_suite vbs_client_avancer(struct vbs_client *c, const struct vbs_reglage *r, int64_t maintenant_ms,
 +						struct near_position *lieu, struct near_position p);
 +
+diff --git a/src/near/near.c b/src/near/near.c
+index e92a51108..84274d410 100644
+--- a/src/near/near.c
++++ b/src/near/near.c
+@@ -87,6 +87,6 @@ static void selectionner(struct near_noeud *n, size_t debut, size_t fin, size_t
+-		struct near_noeud t = n[ip];
+-		n[ip] = n[fin - 1];
+-		n[fin - 1] = t;
+-		double pivot = n[fin - 1].v[axe];
+-		size_t place = debut;
+-		for (size_t k = debut; k + 1 < fin; k++) {
++		double pivot = n[ip].v[axe];
++		// Séparer les valeurs égales au pivot en un seul passage. Les positions
++		// répétées ne doivent pas faire avancer la sélection d'un seul noeud.
++		size_t bas = debut;
++		size_t haut = fin;
++		for (size_t k = debut; k < haut;) {
+@@ -94,4 +94,9 @@ static void selectionner(struct near_noeud *n, size_t debut, size_t fin, size_t
+-				t = n[k];
+-				n[k] = n[place];
+-				n[place] = t;
+-				place++;
++				struct near_noeud t = n[k];
++				n[k++] = n[bas];
++				n[bas++] = t;
++			} else if (n[k].v[axe] > pivot) {
++				struct near_noeud t = n[k];
++				n[k] = n[--haut];
++				n[haut] = t;
++			} else {
++				k++;
+@@ -100,8 +105,4 @@ static void selectionner(struct near_noeud *n, size_t debut, size_t fin, size_t
+-		t = n[place];
+-		n[place] = n[fin - 1];
+-		n[fin - 1] = t;
+-		if (place == milieu) {
+-			return;
+-		}
+-		if (milieu < place) {
+-			fin = place;
++		if (milieu < bas) {
++			fin = bas;
++		} else if (milieu >= haut) {
++			debut = haut;
+@@ -109 +110 @@ static void selectionner(struct near_noeud *n, size_t debut, size_t fin, size_t
+-			debut = place + 1;
++			return;

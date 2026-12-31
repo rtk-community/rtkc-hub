@@ -107,6 +107,8 @@ size_t mh_qc_push_frames(mh_qc_analyzer *a, const uint8_t *data, size_t n, int64
 /* close_window : 0, ou -1 (mémoire). `w` à libérer par mh_qc_window_free. */
 NODISCARD int mh_qc_close_window(mh_qc_analyzer *a, uint32_t window_s, int64_t now_ms, mh_qc_window *w);
 void mh_qc_window_free(mh_qc_window *w);
+/* Part des candidats rejetés au contrôle CRC, ou NAN si aucun candidat. */
+double mh_qc_part_crc(uint32_t frames, uint32_t crc_errors);
 /* receiver (ReceiverInfo) en JSON, comme json!(r) ; `position` (StationPosition) de même. */
 void mh_qc_receiver_json(const gc_receiver_info *r, mh_buf *out);
 void mh_qc_position_json(const gc_station_position *p, mh_buf *out);
