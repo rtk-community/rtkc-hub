@@ -13,7 +13,7 @@ Cinq contrôles, sans réseau et sans rien construire :
      portage (JOURNAUX) et les commentaires de deploy/, scripts/ et .github/ ne sont pas
      contrôlés ainsi : le contrôle 1 seul les couvre ;
   3. l'en-tête de .github/workflows/c23-preuves.yml nomme les cibles « make » que la tâche
-     « rapides » lance vraiment, ne présente pas comme lancée une cible qui ne l'est pas, et dit
+     « rapides » ou « suite » lance vraiment, ne présente pas comme lancée une cible qui ne l'est pas, et dit
      combien de tâches partent à la main ;
   4. quelques textes corrigés ne reviennent pas à leur ancienne forme ;
   5. le flux « Liens internes » part bien quand un des fichiers contrôlés ici change.
@@ -181,33 +181,35 @@ def pages_citees(racine, fichiers):
 
 
 def preuves_c23(racine):
-    """L'en-tête du flux et les étapes de la tâche « rapides » disent la même chose."""
+    """L'en-tête du flux et les étapes des tâches « rapides » et « suite » disent la même chose."""
     texte = (racine / ".github/workflows/c23-preuves.yml").read_text(encoding="utf-8")
     entete = texte.split("\non:\n", 1)[0]
-    m = re.search(r"(?ms)^  rapides:\n(.*?)^  [a-z]+:\n", texte.split("\njobs:\n", 1)[1])
-    if not m:
-        return ["c23-preuves.yml : tâche « rapides » introuvable"]
-    lancees = set(re.findall(r"run: make -C c/rtkc-hub (?:-j\S+ )?([a-z-]+)", m.group(1)))
-    # La partie de l'en-tête qui parle de « rapides » : jusqu'à la puce suivante.
-    bloc = re.search(r"(?s)« rapides ».*?(?=\n#   - «|\n#\n)", entete)
-    if not bloc:
-        return ["c23-preuves.yml : l'en-tête ne décrit pas la tâche « rapides »"]
-    dit = " ".join(l.lstrip("# ") for l in bloc.group(0).split("\n"))
     ecarts = []
-    for cible in sorted(lancees):
-        if f"make {cible}" not in dit and cible != "normes":
-            ecarts.append(f"c23-preuves.yml : l'en-tête ne nomme pas « make {cible} », que la tâche lance")
-    for cible in re.findall(r"make ([a-z-]+)", dit):
-        if cible in lancees:
-            continue
-        phrase = re.search(r"[^.;:]*make " + re.escape(cible) + r"[^.;:]*", dit).group(0)
-        if "n'est pas lancé" not in phrase:
-            ecarts.append(f"c23-preuves.yml : l'en-tête annonce « make {cible} », que la tâche ne lance pas")
+    for tache in ("rapides", "suite"):
+        m = re.search(rf"(?ms)^  {tache}:\n(.*?)^  [a-z]+:\n", texte.split("\njobs:\n", 1)[1])
+        if not m:
+            return [f"c23-preuves.yml : tâche « {tache} » introuvable"]
+        lancees = set(re.findall(r"run: make -C c/rtkc-hub (?:-j\S+ )?([a-z-]+)", m.group(1)))
+        # La partie de l'en-tête qui parle de la tâche : jusqu'à la puce suivante.
+        bloc = re.search(rf"(?s)#   - « {tache} ».*?(?=\n#   - «|\n#\n)", entete)
+        if not bloc:
+            return [f"c23-preuves.yml : l'en-tête ne décrit pas la tâche « {tache} »"]
+        dit = " ".join(l.lstrip("# ") for l in bloc.group(0).split("\n"))
+        nommees = re.findall(r"make ([a-z-]+)", dit)
+        for cible in sorted(lancees):
+            if cible not in nommees and cible != "normes":
+                ecarts.append(f"c23-preuves.yml : l'en-tête ne nomme pas « make {cible} », que la tâche « {tache} » lance")
+        for cible in nommees:
+            if cible in lancees:
+                continue
+            phrase = re.search(r"[^.;:]*make " + re.escape(cible) + r"(?![a-z-])[^.;:]*", dit).group(0)
+            if "n'est pas lancé" not in phrase:
+                ecarts.append(f"c23-preuves.yml : l'en-tête annonce « make {cible} », que la tâche « {tache} » ne lance pas")
     # Le commentaire de workflow_dispatch compte les tâches qui partent à la main.
     taches = re.split(r"(?m)^  (?=[a-z-]+:$)", texte.split("\njobs:\n", 1)[1])[1:]
     a_la_main = sum(1 for t in taches if "workflow_dispatch" in t or "github.event_name != 'schedule'" in t)
     mot = {1: "la tâche", 2: "les deux tâches", 3: "les trois tâches", 4: "les quatre tâches",
-           5: "les cinq tâches"}.get(a_la_main)
+           5: "les cinq tâches", 6: "les six tâches"}.get(a_la_main)
     if mot is None or not re.search(r"(?m)^  # À la main .*: " + mot, texte):
         ecarts.append(f"c23-preuves.yml : {a_la_main} tâches partent à la main, le commentaire ne le dit pas")
     return ecarts

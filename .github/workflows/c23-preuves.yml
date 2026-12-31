@@ -7,11 +7,14 @@ name: Preuves du port C23 (bout en bout)
 # figée).
 #
 #   - « rapides » (chaque PR sortie du brouillon et chaque poussée sur main qui touchent les chemins
-#     listés plus bas, et à la main) : normes gcc-14 et clang-18, essais du hub C sous ASan et UBSan
-#     (make check, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici), calcul de
-#     la station virtuelle contre ses valeurs attendues (c_port/vrs/tests), puis
-#     la politique de sécurité de contenu (make verif-csp). « make verif-integration » n'est pas lancé
-#     par cette tâche : son jeu de relevés figés n'est pas dans le dépôt ;
+#     listés plus bas, et à la main) : essais du hub C sous ASan et UBSan qui se jouent en parallèle
+#     (make check SUITE=non, qui relit les relevés figés du hub Rust : aucun hub Rust n'est construit ici).
+#     « make verif-integration » n'est pas lancé par cette tâche : son jeu de relevés figés n'est pas
+#     dans le dépôt ;
+#   - « suite » (mêmes conditions que « rapides », en même temps sur une autre machine) : normes gcc-14 et
+#     clang-18, calcul de la station virtuelle contre ses valeurs attendues (c_port/vrs/tests), essais du
+#     hub C qui se jouent l'un après l'autre (make check-suite), puis la politique de sécurité de contenu
+#     (make verif-csp) ;
 #   - « appairage » (mêmes jours que « chaînes », dans une tâche à part) : l'appairage et la première
 #     diffusion d'une vraie Station (make essai-appairage-station) ;
 #   - « chaînes » (chaque dimanche si main a changé dans la semaine, et à la main par
@@ -49,7 +52,7 @@ on:
   schedule:
     - cron: '41 2 * * 0'
     - cron: '17 3 * * *'
-  # À la main (onglet Actions, « Run workflow ») : les cinq tâches (rapides, appairage, chaînes, relevés, banc).
+  # À la main (onglet Actions, « Run workflow ») : les six tâches (rapides, suite, appairage, chaînes, relevés, banc).
   workflow_dispatch:
 
 permissions:
@@ -74,8 +77,42 @@ jobs:
       && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04
     # 120 min : « make check » rejoue aussi les essais Chromium de l'interface Vigie et de l'outil de
-    # comparaison (environ 40 min à eux seuls) ; à 60 min le job était annulé en cours d'essais.
+    # comparaison (environ 40 min à eux seuls) ; à 60 min le job était annulé en cours d'essais. Les
+    # essais joués l'un après l'autre sont dans la tâche « suite » : avec eux, la durée approchait 120 min.
     timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Outils et PostgreSQL 19
+        run: .github/scripts/c23-preuves-outils.sh
+      # Plus de hub Rust à construire (sortie du Rust, étape 2, docs/hub-c/sortie-du-rust.md) : les
+      # comparaisons au Rust de cette tâche lisent les références figées, et la garde
+      # « make sans-rust-check » (dans make check) échoue si une étape rappelle un programme Rust.
+      # Avant les essais : l'outil de comparaison Vigie et la coquille Vigie (make check) pilotent aussi Chrome.
+      - name: Pilote du navigateur (playwright-core, version figée)
+        run: |
+          npm install --no-save --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+          echo "CSP_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Essais du hub C (ASan, UBSan)
+        run: make -C c/rtkc-hub -j"$(nproc)" check SUITE=non
+      - name: Relevés en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: verif-integration
+          path: c/rtkc-hub/build/verif-integration/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # La suite de « make check », dont les essais se jouent l'un après l'autre (environ 30 min), avec les
+  # normes et la politique de sécurité de contenu : à part, pour que chaque tâche garde de la marge.
+  suite:
+    name: Hub C (normes, suite d'essais, politique de sécurité)
+    if: >-
+      github.event_name != 'schedule'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - name: Outils et PostgreSQL 19
@@ -98,8 +135,8 @@ jobs:
           san='-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all'
           make -C c_port -j"$(nproc)" BUILD=build-asan OPT="$san" LDFLAGS=-fsanitize=address,undefined build-asan/test_vrs
           c_port/build-asan/test_vrs --c-seul
-      - name: Essais du hub C (ASan, UBSan)
-        run: make -C c/rtkc-hub -j"$(nproc)" check
+      - name: Suite des essais du hub C (ASan, UBSan)
+        run: make -C c/rtkc-hub -j"$(nproc)" check-suite
       # Politique de sécurité de contenu (audit F-09) : en-têtes, parité des pages avec le hub Rust,
       # puis chaque page chargée dans Chrome en mode bloquant et les tentatives d'injection refusées.
       # playwright-core (version figée) pilote le Chrome déjà présent sur la machine : rien d'autre
@@ -110,7 +147,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: verif-integration
+          name: verif-integration-suite
           path: c/rtkc-hub/build/verif-integration/
           if-no-files-found: ignore
           retention-days: 7
