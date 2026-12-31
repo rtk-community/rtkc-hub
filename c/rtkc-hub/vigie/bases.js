@@ -622,8 +622,7 @@
     var p = b.pays ? nomPays(d, b.pays.id, lg) : null;
     return [p, b.region ? b.region.name : null].filter(Boolean).join(" · ") || "—";
   }
-  function filtres(d, lg, t) {
-    var zb = d.items.filter(dansZone);
+  function filtres(d, lg, t, zb) {
     var n = function (f) { return zb.filter(f).length; };
     // Fil Monde › continent › pays › région : chaque niveau au-dessus de la zone choisie y ramène.
     var aller = function (z) { return function () { st.zoneAuto = false; st.zone = z; st.debut = 0; st.choisie = null; rendre(); }; };
@@ -678,8 +677,16 @@
       ["muet", t.muettes, n(function (b) { return b.etat === "muet"; })], ["valid", t.avalider, n(function (b) { return b.etat === "valid"; })]];
     if (n(function (b) { return b.etat === "quar"; })) { etats.push(["quar", t.quarantaine, n(function (b) { return b.etat === "quar"; })]); }
     if (n(function (b) { return b.etat === "inconnu"; })) { etats.push(["inconnu", t.inconnus, n(function (b) { return b.etat === "inconnu"; })]); }
-    var sits = SIT.map(function (s) { return [s, t.sit[s], n(function (b) { return b.situation === s; }), st.sit === s]; });
-    var nonRens = n(function (b) { return !b.situation; });
+    // Compter sur toute la zone, avant les filtres de la liste. Une base peut cumuler
+    // plusieurs motifs NEAR distincts (VNear.places).
+    var situations = Object.create(null), orig = Object.create(null), motifs = Object.create(null), nonRens = 0;
+    zb.forEach(function (b) {
+      if (b.situation) { situations[b.situation] = (situations[b.situation] || 0) + 1; }
+      else { nonRens++; }
+      orig[b.origine] = (orig[b.origine] || 0) + 1;
+      b.nears.forEach(function (k) { motifs[k] = (motifs[k] || 0) + 1; });
+    });
+    var sits = SIT.map(function (s) { return [s, t.sit[s], situations[s] || 0, st.sit === s]; });
     if (nonRens) { sits.push(["unset", t.nonRens, nonRens, st.sit === "unset"]); }
     var champ = function (id, aria, v) {
       return '<label for="' + id + '" style="position:absolute;left:-9999px">' + aria + '</label><input id="' + id + '" inputmode="numeric" value="' + esc(v) +
@@ -694,12 +701,12 @@
       '<span style="position:absolute;left:calc(' + b2.toFixed(1) + '% - 9px);top:-6px;width:18px;height:18px;border-radius:50%;background:var(--ink);border:3px solid var(--bg)"></span></span></div>';
     var recherche = '<label for="bq" style="position:absolute;left:-9999px">' + t.recherche + '</label><input id="bq" type="search" placeholder="' + esc(t.rechercheAide) + '" value="' + esc(st.q) +
       '" style="height:44px;width:100%;max-width:360px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);padding:0 12px;font:14px Verdana,Geneva,\'DejaVu Sans\',sans-serif">';
-    var origines = Object.keys(t.origines).map(function (o) { return [o, t.origines[o], o ? n(function (x) { return x.origine === o; }) : zb.length, st.origine === o]; });
+    var origines = Object.keys(t.origines).map(function (o) { return [o, t.origines[o], o ? orig[o] || 0 : zb.length, st.origine === o]; });
     var qc = '<label for="bqc" style="display:flex;align-items:center;gap:10px;min-height:40px;font-size:13.5px;color:var(--ink2);cursor:pointer"><input id="bqc" type="checkbox"' + (st.qc ? " checked" : "") +
       ' style="width:20px;height:20px;accent-color:var(--ink)">' + t.qcSeul + "</label>";
     var nears = [["", t.toutes, zb.length, !st.near]];
     ["oui", "attente", "retiree", "deplacee", "reservee"].forEach(function (k) {
-      var x = n(function (b) { return b.nears.indexOf(k) >= 0; });
+      var x = motifs[k] || 0;
       if (x || k === "oui" || st.near === k) { nears.push([k, t.nearFiltre[k], x, st.near === k]); }
     });
     var regPuces = function (items, f) { items.forEach(function (x) { VB.on(function () { f(x[0]); st.debut = 0; rendre(); }); }); return items; };
@@ -893,7 +900,7 @@
     var intro = d.me.role === "owner" && !d.items.length ? t.mienneTitre + "." : t.intro(VB.nb(zb.length, 0, lg), lieuZone(d, lg), VB.nb(d.total, 0, lg));
     var tete = VB.on(function () { exporter(CTX.d); }) + VB.btn(t.exporter, "down") + (gestion ? VB.on(function () { relier(CTX.main, CTX.outils); }) + VB.btn(t.relier, "plus", true) : "");
     var meteo = bandeauMeteo(t);
-    var f = filtres(d, lg, t);
+    var f = filtres(d, lg, t, zb);
     var cad = cadre(d, zb);
     var actives = zb.filter(function (b) { return b.etat === "live"; }).length;
     var fictives = zb.length && zb.every(function (b) { return b.demo; });
