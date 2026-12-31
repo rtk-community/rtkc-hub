@@ -79,6 +79,60 @@ def parcours(sql, appel, station):
     rep = appel('POST', 'station/telemetry', 422, mesure, emission, {'Idempotency-Key': cle, 'If-Match': '"0"'})
     verifier('telemetry_age' in json.dumps(rep), 'échantillon hors période refusé')
 
+    # Même base et mêmes appels sur les deux générations de Station.
+    debut = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)
+
+    def echantillon(i, etat=None, attendu=202):
+        identifiant = str(uuid.uuid4())
+        m = dict(mesure, sample_id=identifiant, observed_at_utc=(debut + datetime.timedelta(seconds=i))
+                 .isoformat(timespec='milliseconds').replace('+00:00', 'Z'))
+        if etat is not None:
+            m['recording'] = etat
+        return appel('POST', 'station/telemetry', attendu, m, emission,
+                     {'Idempotency-Key': identifiant, 'If-Match': '"0"'})
+
+    def fiche():
+        return appel('GET', 'bases/ALPHA', 200).get('recording')
+
+    def ouvertes():
+        return sql("SELECT count(*) FROM alerts WHERE key='station:recording:ALPHA' AND resolved_at IS NULL")
+
+    sans_qc = appel('GET', 'station/status', 409, jeton=emission)
+    verifier('no_observation' in json.dumps(sans_qc), 'sans fenêtre de qualité, le statut ne peut rien annoncer')
+    meta = appel('GET', 'meta', 200, jeton=emission)
+    verifier(meta['station_features'] == ['ssr_mode', 'recording'],
+             'annonce explicite du suivi de l’enregistrement')
+    echantillon(-360, {'state': 'writing'})
+    verifier(fiche()['stale'] is True, 'ne pas présenter un ancien relevé comme actuel')
+    echantillon(0)
+    verifier(fiche() is None, 'ancienne Station, aucune mesure inventée')
+    pause = {'state': 'paused', 'reason': 'space', 'free_bytes': 0}
+    echantillon(1, pause)
+    verifier(ouvertes() == '1', 'une seule alerte de réserve')
+    r = fiche()
+    verifier(r and all(r.get(k) == v for k, v in pause.items()) and r['stale'] is False,
+             'la fiche porte la cause, zéro octet est une mesure')
+    echantillon(3, pause)
+    echantillon(2, {'state': 'writing', 'free_bytes': 100000})
+    verifier(fiche()['state'] == 'paused' and ouvertes() == '1', 'un envoi ancien ne clôt pas une pause')
+    for invalide in [True, {}, {'state': 'paused'}, {'state': 'writing', 'reason': 'space'},
+                     dict(pause, free_bytes=-1), dict(pause, free_bytes=True), dict(pause, reason='inconnue'),
+                     dict(pause, path='dossier')]:
+        echantillon(4, invalide, 422)
+    echantillon(5, {'state': 'paused', 'reason': 'missing'})
+    verifier('free_bytes' not in fiche() and fiche()['reason'] == 'missing' and ouvertes() == '1',
+             'disque absent, place inconnue et alerte toujours ouverte')
+    echantillon(6, {'state': 'waiting'})
+    verifier(ouvertes() == '1', 'attente de mesures sans fausse reprise')
+    echantillon(7, {'state': 'writing', 'free_bytes': 12345678901})
+    verifier(fiche()['free_bytes'] == 12345678901 and ouvertes() == '0', 'reprise, alerte résolue')
+    echantillon(8, {'state': 'paused', 'reason': 'io'})
+    verifier(ouvertes() == '1', 'nouvel incident')
+    echantillon(9, {'state': 'off'})
+    verifier(ouvertes() == '0' and fiche()['state'] == 'off', 'arrêt volontaire')
+    echantillon(10)
+    verifier(fiche() is None, 'après retour à une ancienne Station, état inconnu')
+
 
 def jouer(racine):
     url = os.environ['MH_PUB_DB_URL']

@@ -669,6 +669,36 @@ typedef struct {
 	json_t *doc;
 } tel_arg;
 
+/* Contrat 08. Aucun texte de journal ou chemin de disque dans l'alerte. */
+bool mh_station_recording_ok(json_t *v)
+{
+	json_t *state = json_object_get(v, "state");
+	json_t *reason = json_object_get(v, "reason");
+	json_t *space = json_object_get(v, "free_bytes");
+	if (json_object_size(v) != 1u + (reason != nullptr) + (space != nullptr))
+		return false;
+	if (space && (!json_is_integer(space) || json_integer_value(space) < 0))
+		return false;
+	if (str_is(state, "paused"))
+		return str_is(reason, "space") || str_is(reason, "missing") ||
+		       str_is(reason, "unresponsive") || str_is(reason, "io");
+	return !reason && (str_is(state, "writing") || str_is(state, "off") || str_is(state, "waiting"));
+}
+
+static void enregistrement(mh_db *db, const char *mp, json_t *recording)
+{
+	char key[200];
+	snprintf(key, sizeof key, "station:recording:%s", mp);
+	json_t *state = json_object_get(recording, "state");
+	if (str_is(state, "writing") || str_is(state, "off")) {
+		(void)mh_alert_resolve(db, key);
+	} else if (str_is(state, "paused")) {
+		char message[320];
+		snprintf(message, sizeof message, "%s — enregistrement en pause. Vérifiez le disque et la cause sur la fiche de la base.", mp);
+		(void)mh_alert_raise_mp(db, key, "warning", "station", mp, message);
+	}
+}
+
 static int tel_effect(mh_ctx *c, mh_db *db, gens g, void *arg, int *status, json_t **resp)
 {
 	(void)g;
@@ -682,12 +712,20 @@ static int tel_effect(mh_ctx *c, mh_db *db, gens g, void *arg, int *status, json
 	}
 	const char *v[3] = {a->mp, a->at, d.data};
 	static const unsigned t[3] = {MH_OID_TEXT, OID_TSTZ, MH_OID_JSONB};
-	PGresult *r = mh_qt(db, SQL_ST_TELEMETRY_INSERT, 3, v, nullptr, t);
+	/* La transaction possède le verrou de la base. Ignorer pour l’alerte les relevés
+	 * relayés en retard, sans les retirer de l’historique. */
+	json_t *rec = json_object_get(a->doc, "recording");
+	PGresult *r = rec ? mh_qt(db, SQL_ST_TELEMETRY_INSERT
+				     " RETURNING NOT EXISTS (SELECT 1 FROM telemetry WHERE mountpoint=$1 AND at >= $2)",
+				     3, v, nullptr, t) :
+			    mh_qt(db, SQL_ST_TELEMETRY_INSERT, 3, v, nullptr, t);
 	mh_buf_free(&d);
 	if (!mh_db_ok(r)) {
 		mh_station_unavailable(c, r);
 		return -1;
 	}
+	if (rec && PQntuples(r) == 1 && mh_db_bool(r, 0, 0))
+		enregistrement(db, a->mp, rec);
 	PQclear(r);
 	/* OSNMA (propre au hub C) : alerte levée ou résolue avec l'échantillon ; sans la clé (Station qui a
 	 * coupé la fonction), l'alerte ouverte est résolue. */
@@ -713,14 +751,19 @@ void mh_h_station_telemetry(mh_ctx *c)
 	if (write_begin(c, &db, &s, "telemetry:write", "telemetry", key, &gen, &hex) != 1)
 		goto out;
 	/* « osnma » : propre au hub C (osnma_hub.h), annoncé dans `features` de GET /station/status. */
-	static const char *const allowed[12] = {"api_version", "mountpoint", "sample_id", "observed_at_utc",
+	static const char *const allowed[13] = {"api_version", "mountpoint", "sample_id", "observed_at_utc",
 						"time_scale",  "host",	     "network",	  "receiver",
-						"services",    "antenna",    "agents",	  "osnma"};
-	if (!(m = write_body(c, &s, allowed, 12)))
+						"services",    "antenna",    "agents",	  "osnma", "recording"};
+	if (!(m = write_body(c, &s, allowed, 13)))
 		goto out;
 	json_t *ag = json_object_get(m, "agents");
 	if (ag && check_agents(c, ag) != 0)
 		goto out;
+	json_t *rec = json_object_get(m, "recording");
+	if (rec && !mh_station_recording_ok(rec)) {
+		werr(c, 422, "recording_shape", "état de l’enregistrement invalide");
+		goto out;
+	}
 	json_t *osn = json_object_get(m, "osnma");
 	const char *os_why = nullptr;
 	if (osn && mh_osnma_check(osn, &os_why) != 0) {

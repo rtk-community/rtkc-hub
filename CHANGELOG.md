@@ -2,6 +2,7 @@
 
 ## À venir
 
+- **Station.** La fiche de la base affiche l’état de l’enregistrement local et la place disponible quand la Station les transmet. Une pause involontaire ouvre une alerte jusqu’à la reprise ou à l’arrêt volontaire.
 - **Inscription sans compte dans Vigie.** Bases › Appairages : un interrupteur et le délai d’effacement, réservés à l’administrateur, en lecture seule pour l’équipe. Le journal de modération dit l’ouverture et la fermeture en clair.
 
 - Pages publiques. Par le frontal public, le pied de page ne propose plus « Espace des opérateurs », qui n’y est pas servi. En accès direct, rien ne change.

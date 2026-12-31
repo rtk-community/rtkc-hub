@@ -20,6 +20,7 @@
 #include "routes_search.h"
 #include "score_base.h"
 #include "sql_bases.h"
+#include "station.h"
 
 #include "mh_common.h"
 
@@ -265,6 +266,38 @@ int mh_bases_check_owner(mh_ctx *c, mh_db *db, const mh_user *u, const char *mp,
 	return -1;
 }
 
+/* Une fiche seulement. Rien dans les listes ni dans les réponses publiques. */
+static int etat_enregistrement(mh_ctx *c, mh_db *db, const char *mp, json_t *base)
+{
+	const char *args[] = {mp};
+	PGresult *r = mh_q(db, "SELECT data->'recording', to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), "
+			      "at < now()-interval '5 minutes' "
+			      "FROM telemetry WHERE mountpoint=$1 ORDER BY at DESC LIMIT 1", 1, args, nullptr);
+	if (!mh_db_ok(r)) {
+		mh_db_error(c, r);
+		PQclear(r);
+		json_decref(base);
+		return -1;
+	}
+	if (PQntuples(r) && !PQgetisnull(r, 0, 0) && !PQgetisnull(r, 0, 1)) {
+		json_t *rec = mh_json_parse_serde(PQgetvalue(r, 0, 0), (size_t)PQgetlength(r, 0, 0));
+		/* Une ancienne télémétrie sans schéma ne doit pas exposer de champs libres. */
+		if (mh_station_recording_ok(rec) &&
+		    (json_object_set_new(rec, "observed_at_utc", json_string(PQgetvalue(r, 0, 1))) ||
+		     json_object_set_new(rec, "stale", json_boolean(mh_db_bool(r, 0, 2))) ||
+		     json_object_set(base, "recording", rec))) {
+			json_decref(rec);
+			PQclear(r);
+			json_decref(base);
+			mh_api_error(c, MH_E_INTERNAL, nullptr, "état de l’enregistrement indisponible", 0);
+			return -1;
+		}
+		json_decref(rec);
+	}
+	PQclear(r);
+	return 0;
+}
+
 /* GET /api/v1/bases/{mp} */
 void mh_h_bases_get_one(mh_ctx *c)
 {
@@ -282,7 +315,8 @@ void mh_h_bases_get_one(mh_ctx *c)
 		goto done;
 	json_t *v;
 	if (mh_bases_load(c, db, mp, mpl, &v) == 0 && mh_near_joindre_ou_liberer(c, db, v, mp) == 0 &&
-	    mh_dp_joindre_ou_liberer(c, db, v) == 0)
+	    mh_dp_joindre_ou_liberer(c, db, v) == 0 &&
+	    ((u.role != MH_ROLE_OWNER && u.role < MH_ROLE_OPERATOR) || etat_enregistrement(c, db, mp, v) == 0))
 		mh_score_repondre(c, db, v, MH_SCORE_OBJET, mp);
 done:
 	mh_user_free(&u);
