@@ -763,16 +763,21 @@ static void types_annonces(void)
 {
 	const char table[] = "STR;POINT;Nom;RTCM 3.2;1077(1),1005(10),1077;2;GPS;NET;FRA;45;5;0\r\n"
 			     "STR;POINT2;Nom;RTCM 3.2;1097;2;GPS;NET;FRA;45;5;0\r\nENDSOURCETABLE\r\n";
-	json_t *types = mh_srctab_announced_types(table, strlen(table), "POINT", 5);
+	json_t *annonce = mh_srctab_announcements(table, strlen(table), "POINT", 5);
+	json_t *types = json_object_get(annonce, "announced_types"), *periodes = json_object_get(annonce, "announced_period_ms");
 	assert(json_array_size(types) == 2);
 	assert(json_integer_value(json_array_get(types, 0)) == 1005);
 	assert(json_integer_value(json_array_get(types, 1)) == 1077);
-	json_decref(types);
-	types = mh_srctab_announced_types(table, strlen(table), "POINT2", 6);
+	assert(json_object_size(periodes) == 1 && json_integer_value(json_object_get(periodes, "1005")) == 10000);
+	json_decref(annonce);
+	annonce = mh_srctab_announcements(table, strlen(table), "POINT2", 6);
+	types = json_object_get(annonce, "announced_types");
 	assert(json_array_size(types) == 1 && json_integer_value(json_array_get(types, 0)) == 1097);
-	json_decref(types);
-	assert(json_is_null(mh_srctab_announced_types(table, strlen(table), "point", 5)));
-	assert(json_is_null(mh_srctab_announced_types(table, strlen(table) - 5, "POINT", 5)));
+	assert(json_is_object(json_object_get(annonce, "announced_period_ms")) &&
+	       json_object_size(json_object_get(annonce, "announced_period_ms")) == 0);
+	json_decref(annonce);
+	assert(json_is_null(mh_srctab_announcements(table, strlen(table), "point", 5)));
+	assert(json_is_null(mh_srctab_announcements(table, strlen(table) - 5, "POINT", 5)));
 
 	const char *const inconnues[] = {"", "1077,autre", "1005,4096", "1077,", "0", "1077(1)autre", "1077(1"};
 	for (size_t i = 0; i < sizeof inconnues / sizeof inconnues[0]; i++) {
@@ -780,13 +785,25 @@ static void types_annonces(void)
 		int n = snprintf(ligne, sizeof ligne, "STR;POINT;Nom;RTCM 3.3;%s;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n",
 				 inconnues[i]);
 		assert(n > 0 && (size_t)n < sizeof ligne);
-		assert(json_is_null(mh_srctab_announced_types(ligne, (size_t)n, "POINT", 5)));
+		assert(json_is_null(mh_srctab_announcements(ligne, (size_t)n, "POINT", 5)));
 	}
+	const char detail[] = "STR;BASE;Nom;RTCM 3.2;1005( 1.2500 ),1005(1.25),1006(0.001),1019(0.0001),"
+			      "1020(0),1074(1.+2),1077(-1),1094(2s),1097(4294967296),1127(1),1127(2),1230"
+			      ";2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
+	annonce = mh_srctab_announcements(detail, strlen(detail), "BASE", 4);
+	types = json_object_get(annonce, "announced_types");
+	periodes = json_object_get(annonce, "announced_period_ms");
+	assert(json_array_size(types) == 10);
+	assert(json_object_size(periodes) == 2);
+	assert(json_integer_value(json_object_get(periodes, "1005")) == 1250);
+	assert(json_integer_value(json_object_get(periodes, "1006")) == 1);
+	json_decref(annonce);
+
 	const char double_point[] = "STR;POINT;Nom;RTCM 3.3;1005;2;GPS;NET;FRA;45;5;0\n"
 				    "STR;POINT;Nom;RTCM 3.3;1077;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
-	assert(json_is_null(mh_srctab_announced_types(double_point, strlen(double_point), "POINT", 5)));
+	assert(json_is_null(mh_srctab_announcements(double_point, strlen(double_point), "POINT", 5)));
 	const char autre_format[] = "STR;POINT;Nom;RTCM 2.3;3;2;GPS;NET;FRA;45;5;0\nENDSOURCETABLE\n";
-	assert(json_is_null(mh_srctab_announced_types(autre_format, strlen(autre_format), "POINT", 5)));
+	assert(json_is_null(mh_srctab_announcements(autre_format, strlen(autre_format), "POINT", 5)));
 }
 
 int main(void)

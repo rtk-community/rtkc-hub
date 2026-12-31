@@ -488,13 +488,41 @@ static size_t messages(const mh_strline *s, uint16_t *v, size_t cap)
 	return k;
 }
 
+/* La période STR est exprimée en secondes. Garder les périodes représentables à la
+ * milliseconde, avec le point décimal indépendant de la locale du serveur. */
+static int64_t period_ms(const char *s, size_t n)
+{
+	size_t a, len;
+	mh_trim_unicode(s, n, &a, &len);
+	s += a;
+	const char *dot = memchr(s, '.', len);
+	uint64_t seconds, millis = 0;
+	if (!parse_uint(s, dot ? (size_t)(dot - s) : len, UINT32_MAX, &seconds))
+		return -1;
+	if (dot) {
+		const char *fraction = dot + 1;
+		size_t digits = (size_t)(s + len - fraction);
+		if (!digits)
+			return -1;
+		while (digits > 3 && fraction[digits - 1] == '0')
+			digits--;
+		if (digits > 3 || fraction[0] == '+' || !parse_uint(fraction, digits, 999, &millis))
+			return -1;
+		for (size_t i = digits; i < 3; i++)
+			millis *= 10;
+	}
+	uint64_t ms = seconds * 1000 + millis;
+	return ms ? (int64_t)ms : -1;
+}
+
 /* Comparer uniquement une liste explicite. Le classement SSR, lui, peut exploiter
  * une liste partielle. Ici un élément illisible empêche de conclure à un écart. */
-static json_t *announced_types(const mh_strline *str)
+static json_t *announcements(const mh_strline *str)
 {
 	const char *d = str->f[4];
 	size_t n = str->fl[4], start = 0;
-	bool present[4096] = {false};
+	/* Zéro : type absent. Moins un : type annoncé, période inconnue ou contradictoire. */
+	int64_t periods[4096] = {0};
 	for (size_t i = 0; i <= n; i++) {
 		if (i < n && d[i] != ',')
 			continue;
@@ -502,6 +530,7 @@ static json_t *announced_types(const mh_strline *str)
 		mh_trim_unicode(d + start, i - start, &a, &len);
 		const char *token = d + start + a;
 		const char *paren = memchr(token, '(', len);
+		int64_t ms = -1;
 		if (paren) {
 			size_t type_len = (size_t)(paren - token);
 			const char *period = paren + 1;
@@ -509,28 +538,39 @@ static json_t *announced_types(const mh_strline *str)
 			if (period_len < 2 || period[period_len - 1] != ')' ||
 			    memchr(period, '(', period_len - 1) || memchr(period, ')', period_len - 1))
 				return json_null();
+			ms = period_ms(period, period_len - 1);
 			len = type_len;
 		}
 		mh_trim_unicode(token, len, &a, &len);
 		uint64_t type;
 		if (!parse_uint(token + a, len, 4095, &type) || !type)
 			return json_null();
-		present[type] = true;
+		periods[type] = !periods[type] || periods[type] == ms ? ms : -1;
 		start = i + 1;
 	}
-	json_t *types = json_array();
-	if (!types)
-		return nullptr;
-	for (size_t i = 1; i < sizeof present / sizeof present[0]; i++) {
-		if (present[i] && json_array_append_new(types, json_integer((json_int_t)i)) != 0) {
-			json_decref(types);
-			return nullptr;
+	json_t *types = json_array(), *timings = json_object();
+	if (!types || !timings)
+		goto mem;
+	for (size_t i = 1; i < sizeof periods / sizeof periods[0]; i++) {
+		if (!periods[i])
+			continue;
+		if (json_array_append_new(types, json_integer((json_int_t)i)) != 0)
+			goto mem;
+		if (periods[i] > 0) {
+			char key[sizeof "4095"];
+			snprintf(key, sizeof key, "%u", (unsigned)i);
+			if (json_object_set_new(timings, key, json_integer(periods[i])) != 0)
+				goto mem;
 		}
 	}
-	return types;
+	return json_pack("{s:o,s:o}", "announced_types", types, "announced_period_ms", timings);
+mem:
+	json_decref(types);
+	json_decref(timings);
+	return nullptr;
 }
 
-json_t *mh_srctab_announced_types(const char *body, size_t n, const char *mp, size_t mpl)
+json_t *mh_srctab_announcements(const char *body, size_t n, const char *mp, size_t mpl)
 {
 	mh_strline found = {0};
 	for (size_t i = 0; i < n;) {
@@ -541,7 +581,7 @@ json_t *mh_srctab_announced_types(const char *body, size_t n, const char *mp, si
 		mh_trim_unicode(line, end - i, &a, &len);
 		line += a;
 		if (len == sizeof "ENDSOURCETABLE" - 1 && starts(line, len, "ENDSOURCETABLE"))
-			return found.nf ? announced_types(&found) : json_null();
+			return found.nf ? announcements(&found) : json_null();
 		if (len > 4 && starts(line, len, "STR;")) {
 			const char *sep = memchr(line + 4, ';', len - 4);
 			size_t name_len = sep ? (size_t)(sep - (line + 4)) : len - 4;
