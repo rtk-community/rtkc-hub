@@ -49,7 +49,7 @@ Le JSON indique les numéros perdus, les doublons, les ajouts, les inversions et
 
 ## Préparation et ancien essai de reconnexion
 
-Sur Linux, utiliser la préparation d’essais de confiance du dépôt. Le script importe son module `tests/service.py`, crée deux répertoires temporaires et lance deux copies de `build/test/caster` sur 127.0.0.1. Les ports utilisés sont `CASTER_ESSAI_PORT` + 7 et + 8. Le script ne reçoit ni hôte ni identifiant de processus. L’injection de panne concerne uniquement son deuxième processus enfant.
+Sur Linux, utiliser la préparation d’essais de confiance du dépôt. Le script importe le module `caster/tests/service.py`, crée deux répertoires temporaires et lance deux copies de `build/test/caster` sur 127.0.0.1. Les ports utilisés sont `CASTER_ESSAI_PORT` + 7 et + 8. Le script ne reçoit ni hôte ni identifiant de processus. L’injection de panne concerne uniquement son deuxième processus enfant.
 
 ```sh
 B=$(mktemp -d)

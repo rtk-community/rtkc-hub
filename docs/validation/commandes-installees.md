@@ -23,8 +23,7 @@ Le flux de vérification des liens exécute aussi `python3 -B tools/essai_comman
 avec Python et PyYAML. Ce mode vérifie les services et profils du fichier Compose, les
 unités systemd RTKC, les verbes de hubctl, les noms des programmes du Dockerfile, les
 scripts et les cibles Make. Il ne lance aucun programme de service.
-La fiche archivée `voie-a-54.md` relève de l’ancien banc de migration. Le script de
-raccordement explicitement externe et le moteur gnss-vrs du contrat 22 sont signalés
+Le script de raccordement explicitement externe et le moteur gnss-vrs du contrat 22 sont signalés
 à part. Leur installation n’est pas validée par l’image du Hub.
 
 ## Ce que prouve l'essai

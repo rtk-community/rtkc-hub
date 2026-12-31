@@ -86,8 +86,7 @@ def fichiers():
     yield ROOT / "README.md"
     for nom in ("guides", "manuel", "exploitation", "contrat-api"):
         for p in sorted((ROOT / "docs" / nom).rglob("*.md")):
-            if p != ROOT / "docs/exploitation/voie-a-54.md":
-                yield p
+            yield p
     yield ROOT / "docs/exploitation.md"
     yield ROOT / "docs/deploiement-vps.md"
     for suffix in ("*.js", "*.html"):
@@ -162,12 +161,17 @@ def extraits(texte, vigie=False, binaires=()):
             if nom in ("systemctl", "journalctl") and (suite.endswith("status (\\S+")
                                                         or not re.match(r"\w+ [a-z-]", suite)):
                 continue
-            if nom == "docker" and "(.*" in suite:
-                continue
+            if nom == "docker":
+                if "(.*" in suite:
+                    continue
+                # Une phrase peut suivre la commande : « … : la cause », « … (voir la page) ».
+                suite = re.split(r"\s+[:(]|:\s", suite)[0]
             if nom == "installer-debian.sh":
                 nom = "deploy/installer-debian.sh"
             if "/" in nom:
-                yield numero, "script", [nom.removeprefix("./"), *FLAGS.findall(suite)]
+                # Après « python3 », les options sont celles de l'interpréteur ou d'un autre script.
+                propres = re.split(r"\s(?:\S*/)?python3\s", suite)[0]
+                yield numero, "script", [nom.removeprefix("./"), *FLAGS.findall(propres)]
             else:
                 mots = re.findall(r"[^\s]+", suite)
                 if mots:
@@ -248,6 +252,11 @@ class Controle:
         self.unites = unites()
         services = compose_sans_docker() if self.statique else compose_installe()
         self.services = set(services)
+        # Scripts du dépôt montés dans un service, lancés par « exec … sh /chemin ».
+        self.montes = {(nom, str(v).split(":")[1]) for nom, cfg in services.items()
+                       for v in (cfg.get("volumes") or []) if self.statique and str(v).count(":") >= 1}
+        self.montes |= {(nom, v["target"]) for nom, cfg in services.items()
+                        for v in (cfg.get("volumes") or []) if isinstance(v, dict) and "target" in v}
         self.profils = {p for cfg in services.values() for p in cfg.get("profiles", [])}
         self.verbes = commandes_hubctl(aide_hubctl())
         if self.statique:
@@ -358,7 +367,12 @@ class Controle:
                 args.pop(0)
         if verbe == "exec":
             require(len(args) >= 2 and args[0] in self.services, "service ou commande exec absent")
-            self.programme(args[1:], args[0])
+            if args[1] == "sh" and args[2:3] == ["-c"]:
+                pass  # commande écrite pour le shell du conteneur : service contrôlé, contenu non lu
+            elif args[1] == "sh" and len(args) > 2:
+                require((args[0], args[2]) in self.montes, f"script absent du service {args[2]}")
+            else:
+                self.programme(args[1:], args[0])
         else:
             for service in args:
                 if verbe == "cp" and ":" not in service:
@@ -395,7 +409,7 @@ class Controle:
             code = "\n".join(l for l in contenu.splitlines() if not l.lstrip().startswith("#"))
             if nom == "deploy/install.sh":
                 code = "\n".join(l for l in code.splitlines() if l.strip().startswith("--") and ")" in l)
-            if nom.endswith(".py") and args:
+            if nom.endswith(".py") and ".add_argument(" in code:
                 code = "\n".join(l for l in code.splitlines() if ".add_argument(" in l)
             options(args, code)
         elif nature in ("systemctl", "journalctl"):
