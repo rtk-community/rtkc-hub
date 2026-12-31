@@ -991,6 +991,8 @@ static void legeres(void)
 		CHECK(contient(b.data, b.len, "<span><a href=\"/vigie/connexion.html\">Espace des opérateurs</a></span></footer>") ==
 		      (pg != MH_PUB_VIE_PRIVEE));
 		CHECK(contient(b.data, b.len, "#mentions") == (pg == MH_PUB_VIE_PRIVEE)); /* la page elle-même est toujours au menu */
+		/* licence et code source de la version servie, sur chaque page */
+		CHECK(contient(b.data, b.len, "<span>Logiciel libre, licence AGPL-3.0 · <a href=\"/source\">Code source</a></span>"));
 		CHECK(contient(b.data, b.len, "/vie-privee") == (pg == MH_PUB_VIE_PRIVEE));
 		/* tout est éteint : le menu ne porte que la page elle-même, aucun lien vers une page en 404 */
 		static const char *const autres[] = {"href=\"/etat?", "href=\"/couverture?", "href=\"/recepteurs?", "href=\"/bilan?",
@@ -1005,6 +1007,7 @@ static void legeres(void)
 	mh_pubv_cadre cv = {.page = MH_PUBV_ETAT, .langue = MH_PUB_EN, .allumees = 1u << MH_PUBV_VIE_PRIVEE};
 	mh_pubv_pied(&b, &cv);
 	CHECK(contient(b.data, b.len, "<a href=\"/vie-privee?lang=en\">Privacy</a> · <a href=\"/vie-privee?lang=en#mentions\">Legal notice</a>"));
+	CHECK(contient(b.data, b.len, "<span>Free software, AGPL-3.0 licence · <a href=\"/source\">Source code</a></span>"));
 	mh_buf_free(&b);
 	mh_pub_liberer(p);
 }
@@ -1026,6 +1029,7 @@ static void fonction_eteinte(void)
 		mh_buf_reset(&b);
 		CHECK(mh_pub_rendre_eteinte((mh_pub_page)pg, MH_PUB_FR, &r, nullptr, &b) == 0);
 		CHECK(contient(b.data, b.len, titres[pg]));
+		CHECK(contient(b.data, b.len, "licence AGPL-3.0 · <a href=\"/source\">Code source</a>"));
 		if (pg == MH_PUB_ROVER) {
 			/* /rover : l'état « fonction éteinte » de sa propre maquette (publiques_rover.c) */
 			CHECK(contient(b.data, b.len, "Cette fonction est éteinte sur ce hub.") &&

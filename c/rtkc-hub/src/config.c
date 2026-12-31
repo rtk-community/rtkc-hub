@@ -7,6 +7,7 @@
  * d'URL simplifié (schéma://[utilisateur@]hôte[:port]/…), pas par reqwest::Url (pas d'IDNA).
  */
 #include "config.h"
+#include "maj_adresse.h"
 #include "nom_tls.h"
 
 #include <errno.h>
@@ -600,6 +601,16 @@ int mh_config_from_env(mh_config *c, char *err, size_t n)
 			     "ni blanc au début ou à la fin", MH_TOTP_ISSUER_MAX);
 		goto bad;
 	}
+	c->source_url = var_or("HUB_SOURCE_URL", MH_SOURCE_URL_DEFAUT);
+	if (c->source_url) {
+		struct mh_maj_adresse a;
+		enum mh_maj_adr_code code = mh_maj_adresse_analyser(c->source_url, strlen(c->source_url),
+								    MH_MAJ_ADR_RESEAU_PRIVE, &a);
+		if (code != MH_MAJ_ADR_OK) {
+			fail(err, n, "HUB_SOURCE_URL : %s", mh_maj_adresse_raison(code));
+			goto bad;
+		}
+	}
 	c->public_caster_host = sdup(var("HUB_PUBLIC_CASTER_HOST"));
 	c->operator_name = sdup(var("HUB_OPERATOR_NAME"));
 	c->operator_contact = sdup(var("HUB_OPERATOR_CONTACT"));
@@ -829,6 +840,7 @@ void mh_config_free(mh_config *c)
 			  &c->station_plain_http, &c->tls_admin, &c->mfa_policy,
 			  &c->upstream_host, &c->bench_name, &c->webhook_url, &c->telegram_chat_id,
 			  &c->anthropic_api_url, &c->smtp_from, &c->archive_dir, &c->public_url, &c->totp_issuer,
+			  &c->source_url,
 			  &c->public_caster_host, &c->operator_name, &c->operator_contact, &c->decipede_dir,
 			  &c->decipede_url, &c->updates_dir,
 			  &c->blocklist_base, &c->vbs_mountpoint, &c->vbs_config_dir, &c->vbsd_bin, &c->vbsd_etat,

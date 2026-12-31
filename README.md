@@ -232,6 +232,10 @@ complet dans [`LICENSE`](LICENSE). Le code et les données repris d'autres proje
 licence ; ils sont listés avec leur origine et leur version dans [`THIRD_PARTY.md`](THIRD_PARTY.md)
 (ceux du caster dans [`caster/THIRD_PARTY.md`](caster/THIRD_PARTY.md)).
 
+Le bas des pages de Vigie et des pages publiques mène au code source du hub. Si vous ouvrez à
+d'autres un hub que vous avez modifié, donnez l'adresse de votre code dans `HUB_SOURCE_URL`
+(`.env`) : l'article 13 de la licence le demande.
+
 Le fichier des antennes `igs20.atx` de l'IGS (International GNSS Service) n'est pas dans le
 dépôt : il est téléchargé chez l'IGS. Citation recommandée par l'IGS :
 

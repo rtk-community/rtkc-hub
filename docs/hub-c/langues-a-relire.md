@@ -46,6 +46,8 @@ figure dans cette liste.
 | `JAMAIS` | jamais | nunca | nie | mai | non |
 | `AUCUNE_BASE` | Aucune base n’est publiée pour l’instant. | Todavía no se ha publicado ninguna estación base. | Noch ist keine Basisstation veröffentlicht. | Nessuna stazione base è ancora pubblicata. | non |
 | `VIE_PRIVEE` | Aucune donnée personnelle sur cette page : ni rover, ni adresse IP, ni compte. Seules les bases dont le propriétaire a donné son accord sont montrées ; leurs positions sont arrondies à une grille d’environ 1 km. | Ningún dato personal en esta página: ni rover, ni dirección IP, ni cuenta. Solo se muestran las estaciones base cuyo propietario ha dado su consentimiento; sus posiciones se redondean a una cuadrícula de aproximadamente 1 km. | Keine personenbezogenen Daten auf dieser Seite: kein Rover, keine IP-Adresse, kein Konto. Es werden nur Basisstationen gezeigt, deren Eigentümer zugestimmt hat; ihre Positionen sind auf ein Raster von etwa 1 km gerundet. | Nessun dato personale in questa pagina: nessun rover, nessun indirizzo IP, nessun account. Sono mostrate solo le stazioni base il cui proprietario ha dato il consenso; le loro posizioni sono arrotondate a una griglia di circa 1 km. | non |
+| `LICENCE` | Logiciel libre, licence AGPL-3.0 | Software libre, licencia AGPL-3.0 | Freie Software, Lizenz AGPL-3.0 | Software libero, licenza AGPL-3.0 | non |
+| `CODE_SOURCE` | Code source | Código fuente | Quellcode | Codice sorgente | non |
 | `LANGUE` | Langue | Idioma | Sprache | Lingua | non |
 | `UNITE_JOUR` | j | d | T | g | non |
 

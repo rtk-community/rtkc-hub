@@ -184,6 +184,10 @@ follows `main`. It reports pending Debian upgrades without installing them.
 [`LICENSE`](LICENSE). Components from other projects keep their license and are listed in
 [`THIRD_PARTY.md`](THIRD_PARTY.md) and [`caster/THIRD_PARTY.md`](caster/THIRD_PARTY.md).
 
+The bottom of the Vigie pages and of the public pages leads to the source code of the hub. If you
+open a hub you have modified to other people, give the address of your code in `HUB_SOURCE_URL`
+(`.env`): section 13 of the license requires it.
+
 ## Contributing
 
 Issues are welcome (French or English). Outside pull requests are open, as drafts

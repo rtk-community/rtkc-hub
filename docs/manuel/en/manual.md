@@ -167,6 +167,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
+| `HUB_SOURCE_URL` | address of the source code of the version being served, to change if you modify the hub (see [§ 24](#acknowledgements)); `https` only, default: the project's public repository |
 | `HUB_ARCHIVE_DAYS` | days of base measurements kept, for the rovers' RINEX and PPK; default: 0, meaning **nothing is recorded**. The Vigie setting takes precedence (System › Data, “Recording of base measurements”, see [§ 16](#base-recording)) |
 | `HUB_DECIPEDE` | configuration and telemetry of Decipede units by the hub: `off` (default, not offered yet) or `on` (see [Connecting a Decipede](#decipede)) |
 
@@ -2419,6 +2420,12 @@ The hub records who notified whom and when, not the text; this is purged with th
 
 <a id="acknowledgements"></a>
 ## 24. Acknowledgements
+
+RTKC Hub is free software under the AGPL-3.0 licence. The bottom of the Vigie pages, sign-in
+included, of the public pages and of this manual says so and leads to the **source code** of the version being
+served, without an account. If you open a hub you have modified to other people, publish your code and give
+its address in `HUB_SOURCE_URL` ([settings](#installation)): the licence requires it (section 13). An
+unmodified hub needs no setting.
 
 RTKC Hub and RTKC Station build on free software projects, which we thank:
 
