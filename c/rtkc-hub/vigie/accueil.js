@@ -51,10 +51,10 @@
       points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; }, etatInconnu: "État inconnu", aucuneBase: "Aucune base reliée", aucuneMienne: "Aucune base à votre compte",
       direct: "en direct · ",
       titre: function (a, t, n) { return "Le réseau diffuse : " + a + (n > 1 ? " bases sur " : " base sur ") + t + "."; },
-      rovers: function (n) { return n + (n > 1 ? " rovers reçoivent leurs corrections." : " rover reçoit ses corrections."); },
+      rovers: function (n) { return nb(n, "fr") + (n > 1 ? " sessions rover ouvertes." : " session rover ouverte."); },
       // Compte propriétaire : seulement ses bases, jamais un total du hub.
       titreMien: function (a, t) { return "Vos bases qui diffusent : " + a + " sur " + t + "."; },
-      roversMiens: function (n) { return n + (n > 1 ? " rovers reçoivent les corrections de vos bases." : " rover reçoit les corrections de vos bases."); },
+      roversMiens: function (n) { return nb(n, "fr") + (n > 1 ? " sessions rover ouvertes sur vos bases." : " session rover ouverte sur vos bases."); },
       validerMien: function (n) { return n ? " ; " + n + (n > 1 ? " attendent la validation de l’équipe du hub." : " attend la validation de l’équipe du hub.") : "."; },
       basesMiennes: "Vos bases actives", surMesBases: "sur vos bases",
       muettes: function (n, l) {
@@ -65,7 +65,7 @@
       absentes: function (n) { return n + (n > 1 ? " entrées absentes de la table des sources" : " entrée absente de la table des sources") + ", hors des comptes."; },
       voirAbsentes: "Les voir",
       horsAlerte: function (n) { return n + (n > 1 ? " bases muettes ne sont pas comptées à surveiller" : " base muette n’est pas comptée à surveiller") + " : en quarantaine, en validation, ou relais d’un autre caster."; },
-      roversNd: "Le nombre de rovers est inconnu.",
+      roversNd: "Le nombre de sessions rover est inconnu.",
       voirMuettes: function (n) { return n > 1 ? "Voir les " + n + " bases muettes" : "Voir la base muette"; },
       aValider: function (n) { return n + (n > 1 ? " bases à valider" : " base à valider"); },
       basesActives: "Bases actives", sur: function (t) { return "sur " + t; },
@@ -138,9 +138,9 @@
       points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; }, etatInconnu: "Unknown state", aucuneBase: "No base linked", aucuneMienne: "No base on your account",
       direct: "live · ",
       titre: function (a, t, n) { return "The network is broadcasting: " + a + (n === 1 ? " base out of " : " bases out of ") + t + "."; },
-      rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
+      rovers: function (n) { return nb(n, "en") + (n === 1 ? " open rover session." : " open rover sessions."); },
       titreMien: function (a, t) { return "Your bases broadcasting: " + a + " out of " + t + "."; },
-      roversMiens: function (n) { return n + (n > 1 ? " rovers are receiving corrections from your bases." : " rover is receiving corrections from your bases."); },
+      roversMiens: function (n) { return nb(n, "en") + (n === 1 ? " open rover session on your bases." : " open rover sessions on your bases."); },
       validerMien: function (n) { return n ? "; " + n + (n > 1 ? " are waiting for approval by the hub team." : " is waiting for approval by the hub team.") : "."; },
       basesMiennes: "Your active bases", surMesBases: "on your bases",
       muettes: function (n, l) {
@@ -151,7 +151,7 @@
       absentes: function (n) { return n + (n > 1 ? " entries missing from the source table" : " entry missing from the source table") + ", left out of the counts."; },
       voirAbsentes: "See them",
       horsAlerte: function (n) { return n + (n > 1 ? " silent bases are not counted as things to watch" : " silent base is not counted as a thing to watch") + ": in quarantine, awaiting approval, or relayed from another caster."; },
-      roversNd: "The number of rovers is unknown.",
+      roversNd: "The number of rover sessions is unknown.",
       voirMuettes: function (n) { return n > 1 ? "See the " + n + " silent bases" : "See the silent base"; },
       aValider: function (n) { return n + (n > 1 ? " bases to approve" : " base to approve"); },
       basesActives: "Active bases", sur: function (t) { return "out of " + t; },
@@ -562,7 +562,7 @@
     } else {
       var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
       gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + (d.proprio ? t.titreMien : t.titre)(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_live) + "</h1>" +
-        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (rovers === null ? t.roversNd : (d.proprio ? t.roversMiens : t.rovers)(nb(rovers, lg))) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
+        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (rovers === null ? t.roversNd : (d.proprio ? t.roversMiens : t.rovers)(rovers)) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
         (lv.bases_silent || valid && !d.proprio ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, nTues ? "var(--warn)" : "", "", A.hero, "#muettes") : "") +
           (valid && !d.proprio ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
     }

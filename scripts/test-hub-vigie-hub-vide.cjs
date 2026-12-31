@@ -218,7 +218,7 @@ const ATTENTE = { fr: /(^|[^a-zà-ÿ])chargement|lecture en cours/i, en: /\bload
     await ouvrir('accueil.html');
     t = await texte();
     eq(incidents, [], 'accueil, propriétaire d\'une base : aucune lecture refusée par le hub');
-    ok(/Vos bases qui diffusent : 0 sur 1\./.test(t) && t.includes('BASE1') && /0 rover reçoit les corrections de vos bases/.test(t), 'accueil, propriétaire d\'une base : sa base, ses rovers (' + t.slice(0, 200) + ')');
+    ok(/Vos bases qui diffusent : 0 sur 1\./.test(t) && t.includes('BASE1') && /0 session rover ouverte sur vos bases/.test(t), 'accueil, propriétaire d\'une base : sa base, ses rovers (' + t.slice(0, 200) + ')');
     ok(!/Donnée inconnue|Réessayer|Machine de secours|Trafic sur 24 heures|Transformations actives/.test(t), 'accueil, propriétaire d\'une base : rien d\'inconnu faute de droits, aucun panneau du hub');
     console.log('\nhub vide : ' + pages.length + ' pages, ' + n + ' vérifications, ' + (echecs ? echecs + ' ÉCHEC(S)' : 'OK'));
     if (echecs) process.exitCode = 1;
