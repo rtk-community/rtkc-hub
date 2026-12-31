@@ -1250,6 +1250,19 @@ class ElementsEtValeurs(unittest.TestCase):
         r = {'statut': 200, 'corps': json.loads(json.dumps(c))}
         self.assertTrue(banc.ecart_c_elements(r, {'methode': 'GET', 'chemin': '/api/v1/streams/A/health'}, self.rg))
 
+    def test_enregistrement_sur_meta_seulement(self):
+        meta = {'methode': 'GET', 'chemin': '/api/v1/meta'}
+        c = {'station_features': ['ssr_mode', 'recording'], 'x': 1}
+        r = {'statut': 200, 'corps': json.loads(json.dumps(c)), 'texte': serde(c)}
+        self.assertEqual(banc.ecart_c_elements(r, self.STATUS, self.rg), [])
+        self.assertEqual(r['corps'], c)
+        self.assertEqual(len(banc.ecart_c_elements(r, meta, self.rg)), 1)
+        rust = {'station_features': ['ssr_mode'], 'x': 1}
+        self.assertEqual((r['corps'], r['texte']), (rust, serde(rust)))
+        r = {'statut': 200, 'corps': {'station_features': ['ssr_mode', 'recording', 'recording']}}
+        self.assertEqual(len(banc.ecart_c_elements(r, meta, self.rg)), 1)
+        self.assertEqual(r['corps']['station_features'], c['station_features'])
+
     def test_element_ailleurs_garde(self):
         for req in ({'methode': 'POST', 'chemin': '/api/v1/station/status'},
                     {'methode': 'GET', 'chemin': '/api/v1/stations'}):
