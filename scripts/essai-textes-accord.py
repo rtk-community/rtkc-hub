@@ -156,7 +156,7 @@ def pages_citees(racine, fichiers):
     noms = {f.rsplit("/", 1)[-1] for f in fichiers}
     sommets = sorted((c for c in connus if "/" not in c and c not in fichiers), key=len, reverse=True)
     # Un nom suivi de *, {, <, $ ou … est un modèle de nom, pas un fichier.
-    chemin = re.compile(r"(?<![\w/.:~$}<>-])((?:" + "|".join(map(re.escape, sommets))
+    chemin = re.compile(r"(?<![\w/.:~$}<>-])(?:\./)?((?:" + "|".join(map(re.escape, sommets))
                         + r")/[\w./-]*)([*{<$…]?)")
     nom = re.compile(r"(?<![\w/.…-])([\w-]+\.md)\b")
     ecarts, servies = [], set()
