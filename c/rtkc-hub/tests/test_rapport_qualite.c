@@ -281,6 +281,26 @@ static void test_signal(void)
 	j.s[7].multitrajet_m = 0.9;
 	juger();
 	CHECK(r.c[MH_RQ_SIGNAL].etat == MH_RQ_INCONNU && raison(MH_RQ_SIGNAL, "undecided") && r.multitrajet_m == 0.9);
+	/* Seules 29 minutes reçues et mesurées : aucune heure ne peut être jugée. */
+	bonne();
+	absentes(29, MH_RQ_MINUTES - 29);
+	for (int h = 1; h < MH_RQ_HEURES; h++)
+		j.s[h] = (mh_rq_signal){.multitrajet_m = NAN};
+	j.s[0].minutes = 29;
+	juger();
+	CHECK(r.c[MH_RQ_SIGNAL].etat == MH_RQ_INCONNU && r.c[MH_RQ_SIGNAL].attendues == 29 &&
+	      r.c[MH_RQ_SIGNAL].mesurees == 0);
+	/* À 30 minutes, la même heure peut être jugée. */
+	j.m[29] = j.m[28];
+	j.s[0].minutes = 30;
+	juger();
+	CHECK(r.c[MH_RQ_SIGNAL].etat == MH_RQ_REUSSI && r.c[MH_RQ_SIGNAL].mesurees == 30);
+	/* Deux heures à 29 minutes ne complètent pas 22 heures jugées jusqu'à 95 %. */
+	bonne();
+	j.s[0].minutes = j.s[1].minutes = 29;
+	juger();
+	CHECK(r.c[MH_RQ_SIGNAL].etat == MH_RQ_INCONNU && raison(MH_RQ_SIGNAL, "partly_measured") &&
+	      r.c[MH_RQ_SIGNAL].mesurees == 22 * 60 && r.verdict == MH_RQ_INCONNU);
 	/* Deux heures sans mesure alors que le flux arrivait : 92 %, pas assez. */
 	bonne();
 	j.s[1] = j.s[2] = (mh_rq_signal){.multitrajet_m = NAN};
@@ -321,6 +341,7 @@ static void test_json(void)
 	juger();
 	json_t *o = mh_rq_json(&r);
 	CHECK(o != nullptr);
+	CHECK(json_integer_value(json_object_get(o, "version")) == 2);
 	CHECK(!strcmp(json_string_value(json_object_get(o, "verdict")), "failed"));
 	const json_t *a = json_object_get(o, "criteria");
 	CHECK(json_array_size(a) == MH_RQ_N);
