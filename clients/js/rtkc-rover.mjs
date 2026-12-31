@@ -277,22 +277,28 @@ export class RoverClient {
 // NMEA et RTCM 3
 // ---------------------------------------------------------------------------------------------
 
+// Calculer une seule fois les huit décalages de chaque octet de poids fort.
+const CRC24Q = Uint32Array.from({ length: 256 }, (_, i) => {
+  let crc = i << 16;
+  for (let bit = 0; bit < 8; bit++) {
+    crc <<= 1;
+    if (crc & 0x1000000) crc ^= 0x1864cfb;
+  }
+  return crc;
+});
+
 /** CRC-24Q (polynôme 0x1864CFB) sur un Uint8Array. */
 export function crc24q(data) {
   let crc = 0;
-  for (const b of data) {
-    crc ^= b << 16;
-    for (let i = 0; i < 8; i++) {
-      crc <<= 1;
-      if (crc & 0x1000000) crc ^= 0x1864cfb;
-    }
-  }
-  return crc & 0xffffff;
+  for (const b of data) crc = ((crc << 8) & 0xffffff) ^ CRC24Q[(crc >>> 16) ^ b];
+  return crc;
 }
 
-/** Numéro de message RTCM 3 (12 bits) d'une trame entière, ou null. */
+/** Numéro de message RTCM 3 (12 bits) d'une trame entière, ou null sans type lisible. */
 export function msgType(frame) {
-  if (frame.length < 6 || frame[0] !== 0xd3) return null;
+  if (frame.length < 8 || frame[0] !== 0xd3) return null;
+  const n = ((frame[1] & 3) << 8) | frame[2];
+  if (n < 2 || frame.length < 3 + n + 3) return null;
   return (frame[3] << 4) | (frame[4] >> 4);
 }
 
