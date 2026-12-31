@@ -82,8 +82,8 @@ const fr = (v, d) => {
     await p.goto(HUB + '/vigie/signal.html', { waitUntil: 'networkidle' });
     await attendre('SIG1');
     eq(await main().locator('h1').innerText(), 'Signal des bases', 'titre de la page');
-    await attendre('Bandes absentes G/L2');
-    await attendre('Baisse persistante des époques');
+    await attendre('Plus reçu : GPS L2');
+    await attendre('Beaucoup moins de mesures');
     // Puces : nombres relus contre /monitoring.
     const puces = await main().locator(':scope > div:nth-child(2) > a').allInnerTexts();
     eq(puces.map((x) => x.replace(/\s+/g, ' ').trim()), ['Toutes 3', 'Suivies 2', 'Non suivies 1', 'À regarder 2'], 'puces : nombres de bases (API /monitoring)');
@@ -141,7 +141,7 @@ const fr = (v, d) => {
     await lignes.nth(1).click();
     await p.waitForFunction(() => /Ciel de SIG2/.test(document.querySelector('[data-lang]:not([hidden]) main').innerText), null, { timeout: 15000 });
     ok((await main().innerText()).includes('Mesures incomplètes ou anciennes'), 'SIG2 sans mesures récentes');
-    ok(!(await main().innerText()).includes('Bandes absentes'), 'pas de report du diagnostic de SIG1 sur SIG2');
+    ok(!(await main().innerText()).includes('Plus reçu'), 'pas de report du diagnostic de SIG1 sur SIG2');
     eq(await p.evaluate(() => location.hash), '#SIG2', 'clic sur une ligne : base choisie, gardée dans l\'adresse');
     // Clavier : choix de la base et de la période.
     await p.selectOption('#sg-base', 'SIG1');

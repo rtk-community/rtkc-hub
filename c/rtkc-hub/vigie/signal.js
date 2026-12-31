@@ -516,6 +516,7 @@
       VB.kv(t.completude, num(q.completeness) === null ? "—" : VB.nb(num(q.completeness) * 100, 1, l) + " % (" + VB.nb(num(q.observed) || 0, 0, l) + " / " + VB.nb(num(q.expected) || 0, 0, l) + ")");
   }
   // Comparaison de la seule base sélectionnée. Aucune commande envoyée au caster.
+  var SYST = { G: "GPS", R: "GLONASS", E: "Galileo", C: "BeiDou", J: "QZSS", S: "SBAS", I: "NavIC" };
   function tendance(d, l) {
     var en = l === "en", q = d.qualite;
     var titre = en ? "Last 12 minutes" : "12 dernières minutes";
@@ -536,7 +537,7 @@
       if (!b || typeof b !== "object" || Array.isArray(b)) { return null; }
       for (var k of Object.keys(b)) {
         if (!k || !Array.isArray(b[k]) || !b[k].length || !b[k].every(function (x) { return typeof x === "string" && x; })) { return null; }
-        b[k].forEach(function (x) { noms.push(k + "/" + x); });
+        b[k].forEach(function (x) { noms.push((SYST[k] || k) + " " + x); });
       }
       return noms.length ? new Set(noms) : null;
     });
@@ -546,21 +547,21 @@
         return profils.slice(0, 9).every(function (p) { return p.has(b); }) &&
                profils.slice(9).every(function (p) { return !p.has(b); });
       });
-      if (perdues.length) { avis.push((en ? "Missing bands " : "Bandes absentes ") + perdues.sort().join(", ")); }
+      if (perdues.length) { avis.push((en ? "No longer received: " : "Plus reçu : ") + perdues.sort().join(", ")); }
     }
     var ref = avant.map(function (f) { return f.epochs; });
     var cadence = ref.every(function (n) { return Number.isInteger(n) && n > 0; }) &&
       fin.every(function (f) { return Number.isInteger(f.epochs) && f.epochs >= 0; });
     if (cadence) {
       var mediane = ref.sort(function (a, b) { return a - b; })[4];
-      if (fin.every(function (f) { return f.epochs < mediane / 2; })) { avis.push(en ? "Persistent epoch drop" : "Baisse persistante des époques"); }
+      if (fin.every(function (f) { return f.epochs < mediane / 2; })) { avis.push(en ? "Far fewer measurements" : "Beaucoup moins de mesures"); }
     }
     var position = fin.every(function (f) { return positif(f.pos_dev_m); });
-    if (position && fin.every(function (f) { return f.pos_dev_m > 0.05; })) { avis.push(en ? "Check reference position" : "Position annoncée à vérifier"); }
+    if (position && fin.every(function (f) { return f.pos_dev_m > 0.05; })) { avis.push(en ? "Check the announced position" : "Position annoncée à vérifier"); }
     var crc = fin.every(function (f) { return Number.isInteger(f.crc_errors) && f.crc_errors >= 0; });
-    if (crc && fin.every(function (f) { return f.crc_errors > 0; })) { avis.push(en ? "Repeated CRC errors" : "Erreurs CRC répétées"); }
+    if (crc && fin.every(function (f) { return f.crc_errors > 0; })) { avis.push(en ? "Damaged messages every minute" : "Messages abîmés à chaque minute"); }
     if (!position || !cadence || !bandes || !crc) { avis.push(incomplet); }
-    return ligne(avis.join(" · ") || (en ? "No persistent change detected" : "Aucune variation persistante détectée"));
+    return ligne(avis.join(" · ") || (en ? "Nothing to report" : "Rien à signaler"));
   }
 
   function detail(t, d, l) {
