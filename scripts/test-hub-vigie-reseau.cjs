@@ -1260,14 +1260,16 @@ function ok(cond, quoi) {
     ok(await main(p).locator('details summary').count() >= 1, 'caster : détails techniques');
     // La sonde du Hub constate uniquement ce qu’elle a lu sur son abonnement.
     const preuves = main(p).locator('[data-inspection]');
-    const essaiTrace = async (nom, trames, fin = 'timeout') => {
+    const essaiTrace = async (nom, trames, fin = 'timeout', annonce = null) => {
       const chemin = '**/api/v1/rtcm/inspect/' + nom + '?*';
-      await p.route(chemin, json({ mountpoint: nom, frames: trames, elapsed_ms: 1000, stop: fin,
+      await p.route(chemin, json({ mountpoint: nom, frames: trames, elapsed_ms: 1000, stop: fin, announced_types: annonce,
         bytes: trames.reduce((s, f) => s + f.len, 0), seconds: 1, crc_errors: 1 }));
       await p.fill('#cs-mp', nom);
       const demande = p.waitForRequest(chemin);
       await p.locator('#cs-ecouter').click();
-      eq(new URL((await demande).url()).searchParams.get('timing'), 'true', 'caster : demande d’une observation datée');
+      const params = new URL((await demande).url()).searchParams;
+      eq(params.get('timing'), 'true', 'caster : demande d’une observation datée');
+      eq(params.get('compare'), 'true', 'caster : demande de comparaison avec la table publique');
       await preuves.filter({ hasText: nom }).waitFor();
       await p.unroute(chemin);
       return preuves.innerText();
@@ -1279,6 +1281,15 @@ function ok(cond, quoi) {
     ]);
     ok(/1006.*200 ms/.test(obs) && /MSM7/.test(obs) && !/MSM4|1005 manquante/.test(obs),
       'caster : 1006 seule, âge depuis la réception et seuls les en-têtes MSM décodés');
+    const comparaison = main(p).locator('[data-comparaison-rtcm]');
+    ok(/Liste indisponible/.test(await comparaison.innerText()), 'caster : une liste inconnue ne donne pas de comparaison');
+    await essaiTrace('SONDET', [{ type: 1005, family: 'station', len: 25, received_ms: 800 },
+      { type: 1094, family: 'msm', len: 28, received_ms: 900 }], 'limit', [1005, 1127]);
+    const lignesComparees = await comparaison.locator('div').allTextContents();
+    ok(lignesComparees.some((x) => /Annoncés et observés1005$/.test(x)) &&
+      lignesComparees.some((x) => /Annoncés, non observés pendant l’écoute1127$/.test(x)) &&
+      lignesComparees.some((x) => /Observés hors de la liste publique1094$/.test(x)),
+      'caster : présence, absence dans la fenêtre et type supplémentaire');
     const vide = await essaiTrace('SONDE0', [], 'eof');
     ok(/fin du flux/.test(vide) && /non observée/.test(vide) && !/exclue|non produite/.test(vide),
       'caster : une fin de flux ne prouve ni exclusion ni absence à la source');

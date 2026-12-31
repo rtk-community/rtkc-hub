@@ -488,6 +488,77 @@ static size_t messages(const mh_strline *s, uint16_t *v, size_t cap)
 	return k;
 }
 
+/* Comparer uniquement une liste explicite. Le classement SSR, lui, peut exploiter
+ * une liste partielle. Ici un élément illisible empêche de conclure à un écart. */
+static json_t *announced_types(const mh_strline *str)
+{
+	const char *d = str->f[4];
+	size_t n = str->fl[4], start = 0;
+	bool present[4096] = {false};
+	for (size_t i = 0; i <= n; i++) {
+		if (i < n && d[i] != ',')
+			continue;
+		size_t a, len;
+		mh_trim_unicode(d + start, i - start, &a, &len);
+		const char *token = d + start + a;
+		const char *paren = memchr(token, '(', len);
+		if (paren) {
+			size_t type_len = (size_t)(paren - token);
+			const char *period = paren + 1;
+			size_t period_len = len - type_len - 1;
+			if (period_len < 2 || period[period_len - 1] != ')' ||
+			    memchr(period, '(', period_len - 1) || memchr(period, ')', period_len - 1))
+				return json_null();
+			len = type_len;
+		}
+		mh_trim_unicode(token, len, &a, &len);
+		uint64_t type;
+		if (!parse_uint(token + a, len, 4095, &type) || !type)
+			return json_null();
+		present[type] = true;
+		start = i + 1;
+	}
+	json_t *types = json_array();
+	if (!types)
+		return nullptr;
+	for (size_t i = 1; i < sizeof present / sizeof present[0]; i++) {
+		if (present[i] && json_array_append_new(types, json_integer((json_int_t)i)) != 0) {
+			json_decref(types);
+			return nullptr;
+		}
+	}
+	return types;
+}
+
+json_t *mh_srctab_announced_types(const char *body, size_t n, const char *mp, size_t mpl)
+{
+	mh_strline found = {0};
+	for (size_t i = 0; i < n;) {
+		const char *line = body + i;
+		const char *nl = memchr(line, '\n', n - i);
+		size_t end = nl ? (size_t)(nl - body) : n;
+		size_t a, len;
+		mh_trim_unicode(line, end - i, &a, &len);
+		line += a;
+		if (len == sizeof "ENDSOURCETABLE" - 1 && starts(line, len, "ENDSOURCETABLE"))
+			return found.nf ? announced_types(&found) : json_null();
+		if (len > 4 && starts(line, len, "STR;")) {
+			const char *sep = memchr(line + 4, ';', len - 4);
+			size_t name_len = sep ? (size_t)(sep - (line + 4)) : len - 4;
+			if (name_len == mpl && !memcmp(line + 4, mp, mpl)) {
+				if (found.nf || !mh_srctab_parse_str_line(line, len, &found))
+					return json_null();
+				/* Les numéros comparés sont ceux des en-têtes RTCM 3. */
+				if (!starts(found.f[3], found.fl[3], "RTCM 3") &&
+				    !starts(found.f[3], found.fl[3], "RTCM3"))
+					return json_null();
+			}
+		}
+		i = end + 1;
+	}
+	return json_null();
+}
+
 const char *mh_str_category(const mh_strline *s)
 {
 	/* fmt = format.to_ascii_uppercase() */

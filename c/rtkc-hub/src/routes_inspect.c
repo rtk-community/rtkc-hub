@@ -14,6 +14,7 @@
 #include <time.h>
 
 #include "castercfg.h"
+#include "engine.h"
 #include "gnss_codec/gc_rtcm_full.h"
 #include "ntrip.h"
 #include "outils_routes.h"
@@ -60,15 +61,31 @@ static int drain(mh_framer *fr, json_t *frames, bool full, int64_t received_ms)
 	return 0;
 }
 
-/* GET /api/v1/rtcm/inspect/{mp}?seconds=&full= */
+/* Lecture de la table au même point d'accès que la sonde, avec son agent.
+ * Le fichier généré sur le Hub peut différer de la table actuellement servie.
+ * La table publique est lue sans identifiants, avec le plafond du lecteur NTRIP. */
+static json_t *public_types(const mh_ntrip_ep *ep, const char *mp, size_t mpl)
+{
+	mh_buf body, err;
+	mh_buf_init(&body, 0);
+	mh_buf_init(&err, 0);
+	int rc = mh_srctab_fetch_sourcetable_agent(ep->host, strlen(ep->host), ep->port, ep->tls, 2.0, ep->agent,
+						  &body, &err);
+	json_t *types = rc == 0 ? mh_srctab_announced_types(body.data, body.len, mp, mpl) : json_null();
+	mh_buf_free(&body);
+	mh_buf_free(&err);
+	return types;
+}
+
+/* GET /api/v1/rtcm/inspect/{mp}?seconds=&full=&timing=&compare= */
 void mh_h_ops_inspect(mh_ctx *c)
 {
 	mh_db *db = mh_db_or_500(c);
 	if (!db)
 		return;
 	mh_user u;
-	mh_qfield q[3] = {{.name = "seconds", .type = MH_Q_U64}, {.name = "full", .type = MH_Q_BOOL},
-			   {.name = "timing", .type = MH_Q_BOOL}};
+	mh_qfield q[4] = {{.name = "seconds", .type = MH_Q_U64}, {.name = "full", .type = MH_Q_BOOL},
+			   {.name = "timing", .type = MH_Q_BOOL}, {.name = "compare", .type = MH_Q_BOOL}};
 	mh_ntrip *cl = nullptr;
 	mh_framer fr;
 	mh_framer_init(&fr);
@@ -78,7 +95,7 @@ void mh_h_ops_inspect(mh_ctx *c)
 		goto out;
 	size_t mpl;
 	const char *mp = mh_bases_path(c, "mp", &mpl);
-	if (!mp || mh_query(c, q, 3) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
+	if (!mp || mh_query(c, q, 4) != 0 || !mh_require(c, &u, MH_ROLE_OPERATOR))
 		goto done;
 	if (!mh_valid_mountpoint(mp, mpl)) {
 		mh_api_error(c, MH_E_BAD_REQUEST, nullptr, "mountpoint invalide", 0);
@@ -162,6 +179,14 @@ void mh_h_ops_inspect(mh_ctx *c)
 			goto mem;
 		}
 	}
+	if (q[3].present && q[3].b) {
+		mh_ntrip_close(cl);
+		cl = nullptr;
+		if (json_object_set_new(o, "announced_types", public_types(&ep, mp, mpl)) != 0) {
+			json_decref(o);
+			goto mem;
+		}
+	}
 	mh_resp_json(c, 200, o);
 	goto done;
 mem:
@@ -173,6 +198,6 @@ out:
 	json_decref(frames);
 	mh_ntrip_close(cl);
 	mh_framer_free(&fr);
-	mh_qfields_free(q, 3);
+	mh_qfields_free(q, 4);
 	mh_db_release(c->app->db, db);
 }
