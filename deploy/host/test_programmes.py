@@ -86,13 +86,13 @@ class ProgrammesTest(unittest.TestCase):
         self.machine.ajouter("ginan-mongo", "mongo:7", ["MONGO_MAJOR=7.0", "MONGO_VERSION=7.0.50"])
         self.machine.ajouter("ginan", "gnssanalysis/ginan:v4.1.3", top="1 entrypoint.sh\n9 pea\n")
         self.machine.ajouter("frontal", "rtkc-hub/frontal:local", ["NGINX_VERSION=1.30.9"])
-        self.machine.ajouter("certbot", "certbot/certbot:v5.12.0", ["PYTHON_VERSION=3.14.10"])
+        self.machine.ajouter("certbot", "certbot/certbot:v5.12.1", ["PYTHON_VERSION=3.14.10"])
         r = self.lire()[1]
         self.assertEqual(r["postgresql"], ("on", "19.0", "running", "image"))
         self.assertEqual(r["mongodb"], ("on", "7.0.50", "running", "image"))
         self.assertEqual(r["ginan"], ("on", "4.1.3", "running", "hub"), "jamais l'étiquette 24.04 d'Ubuntu")
         self.assertEqual(r["nginx"], ("on", "1.30.9", "running", "hub"))
-        self.assertEqual(r["certbot"], ("on", "5.12.0", "running", "hub"))
+        self.assertEqual(r["certbot"], ("on", "5.12.1", "running", "hub"))
         self.assertEqual(r["open-meteo"][0], "off")
         self.assertEqual(r["open-meteo"][2], "planned")
 

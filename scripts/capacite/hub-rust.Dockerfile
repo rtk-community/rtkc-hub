@@ -10,7 +10,7 @@
 # Image de base épinglée par empreinte (index multi-architecture), relevée le 22/12/2026 ;
 # version lisible : rust:1-slim-trixie (Rust 1.x sur Debian 13).
 # Mise à jour : tools/images_epinglees.py (docs/images-epinglees.md).
-FROM rust:1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS build
+FROM rust:1-slim-trixie@sha256:80ef3a39857119e38e07dec5b547e64e0834a0454a94786fd3b4addf82d18f97 AS build
 WORKDIR /src
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 # Bibliothèques des pages, que crates/hub/build.rs prépare avant la compilation.
