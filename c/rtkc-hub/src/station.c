@@ -419,13 +419,8 @@ static bool peer_loopback(const mh_ctx *c)
 
 bool mh_station_require_vpn(mh_ctx *c)
 {
-	bool ok = strcmp(c->app->cfg.updates_vpn, "off") == 0;
-	if (!ok) {
-		/* vpn_allowed : boucle locale ou tunnel, en IPv4 ou en IPv4 projetée (garde.h) */
-		mh_vpn v;
-		mh_vpn_from_env(&v);
-		ok = mh_peer_vpn_allowed(c->peer_bin, c->peer_len, v.subnet);
-	}
+	/* Le micrologiciel et les Stations sans double signature gardent le tunnel. */
+	bool ok = mh_peer_tunnel(c->peer_bin, c->peer_len);
 	if (!ok)
 		mh_station_error(c, 403, "vpn_required", "mises à jour servies par le tunnel WireGuard du hub seulement",
 				 -1);

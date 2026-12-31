@@ -388,6 +388,110 @@ static void essai_iod(void)
 	}
 }
 
+/* IGS SSR v1.00, tableau 7 : IDF001 = 7 est réservé à une extension de version. */
+static void essai_version_enveloppe(void)
+{
+	bits b;
+	ecrire(&b, 0, 0, N_SIGNAUX);
+	size_t n = (b.n + 7) / 8;
+	uint8_t trame[1200], sortie[1100];
+	size_t lt = 0, ls = 0;
+	gc_ssr_message m;
+	int lecture = gc_decode_ssr(b.o, n, &m);
+	EXIGER(lecture == GC_OK, "IM021 v1 : base de l’essai");
+	if (lecture == GC_OK) {
+		m.header.format.version = 7;
+		EXIGER(gc_encode_ssr_igs(&m, sortie, sizeof sortie, &ls, nullptr) == GC_ERR_DOMAIN,
+		       "IM021 : la version réservée 7 est émise");
+		gc_ssr_encoded morceaux;
+		int rc = gc_encode_ssr_igs_split(&m, &morceaux);
+		EXIGER(rc == GC_OK && morceaux.has_error && !morceaux.n_payloads,
+		       "IM021 : la publication découpée émet la version 7");
+		gc_ssr_encoded_free(&morceaux);
+		gc_ssr_message_free(&m);
+	}
+
+	EXIGER(gc_encode_frame(b.o, n, trame, sizeof trame, &lt) == GC_OK, "IM021 v1 : trame de l’essai");
+	json_t *doc = gc_decode_full_json(trame, lt - 1, nullptr);
+	const char *erreur = json_string_value(json_object_get(doc, "error"));
+	EXIGER(erreur && !strcmp(erreur, "Incomplete"), "IM021 : le CRC tronqué est accepté");
+	json_decref(doc);
+	trame[lt - 1] ^= 1;
+	doc = gc_decode_full_json(trame, lt, nullptr);
+	erreur = json_string_value(json_object_get(doc, "error"));
+	EXIGER(erreur && !strcmp(erreur, "NotValid"), "IM021 : le CRC incorrect est accepté");
+	json_decref(doc);
+	trame[lt - 1] ^= 1;
+	trame[0] = 0xd2;
+	doc = gc_decode_full_json(trame, lt, nullptr);
+	erreur = json_string_value(json_object_get(doc, "error"));
+	EXIGER(erreur && !strcmp(erreur, "NotValid"), "IM021 : le préambule incorrect est accepté");
+	json_decref(doc);
+
+	b.o[1] = (uint8_t)(b.o[1] | 0x0e);
+	gc_igs_ssr_header h;
+	EXIGER(gc_decode_igs_ssr_header(b.o, n, &h) == GC_NONE, "IM021 : version 7 décodée comme en-tête courant");
+	lecture = gc_decode_ssr(b.o, n, &m);
+	EXIGER(lecture == GC_NONE, "IM021 : version 7 décodée comme corps courant");
+	if (lecture == GC_OK)
+		gc_ssr_message_free(&m);
+	EXIGER(gc_encode_frame(b.o, n, trame, sizeof trame, &lt) == GC_OK, "IM021 v7 : trame de l’essai");
+	doc = gc_decode_full_json(trame, lt, nullptr);
+	EXIGER(json_integer_value(json_object_get(doc, "Unsupported")) == 4076,
+	       "IM021 : version 7 présentée comme décodée");
+	json_decref(doc);
+}
+
+/* IGS SSR v1.00, tableau 7 : IDF003 est un temps de semaine de 0 à 604799 s. */
+static void essai_epoque_semaine(void)
+{
+	static const uint32_t cas[] = {0, 604799, 604800, 1048575};
+	for (size_t i = 0; i < sizeof cas / sizeof *cas; i++) {
+		bits b;
+		ecrire(&b, 0, 0, N_SIGNAUX);
+		uint8_t trame[1200], sortie[1100];
+		size_t n = (b.n + 7) / 8, lt = 0, ls = 0;
+		gc_ssr_message m;
+		int lecture = gc_decode_ssr(b.o, n, &m);
+		EXIGER(lecture == GC_OK, "IM021 : base de l’essai de l’époque");
+		bool valide = i < 2;
+		if (lecture == GC_OK) {
+			m.header.epoch_s = cas[i];
+			int rc = gc_encode_ssr_igs(&m, sortie, sizeof sortie, &ls, nullptr);
+			EXIGER(rc == (valide ? GC_OK : GC_ERR_DOMAIN), "IM021 : encodage de l’époque %u", cas[i]);
+			gc_ssr_encoded morceaux;
+			rc = gc_encode_ssr_igs_split(&m, &morceaux);
+			EXIGER(rc == GC_OK && morceaux.has_error != valide && (morceaux.n_payloads > 0) == valide,
+			       "IM021 : publication découpée à l’époque %u", cas[i]);
+			gc_ssr_encoded_free(&morceaux);
+			gc_ssr_message_free(&m);
+		}
+		for (unsigned j = 0; j < 20; j++) {
+			unsigned pos = 23 + j;
+			uint8_t masque = (uint8_t)(0x80u >> (pos % 8));
+			b.o[pos / 8] &= (uint8_t)~masque;
+		}
+		b.n = 23;
+		u(&b, cas[i], 20);
+		gc_igs_ssr_header h;
+		int rc = gc_decode_igs_ssr_header(b.o, n, &h);
+		EXIGER(valide ? rc == GC_OK && h.epoch_s == cas[i] : rc == GC_NONE,
+		       "IM021 : lecture de l’en-tête à l’époque %u", cas[i]);
+		rc = gc_decode_ssr(b.o, n, &m);
+		EXIGER(valide ? rc == GC_OK && m.header.epoch_s == cas[i] : rc == GC_NONE,
+		       "IM021 : lecture du corps à l’époque %u", cas[i]);
+		if (rc == GC_OK)
+			gc_ssr_message_free(&m);
+		EXIGER(gc_encode_frame(b.o, n, trame, sizeof trame, &lt) == GC_OK, "IM021 : trame pour l’époque %u", cas[i]);
+		json_t *doc = gc_decode_full_json(trame, lt, nullptr);
+		json_t *j = json_object_get(doc, "IgsSsr");
+		EXIGER(valide ? j && json_integer_value(json_object_get(j, "epoch_s")) == cas[i] :
+			       json_integer_value(json_object_get(doc, "Unsupported")) == 4076,
+		       "IM021 : inspecteur à l’époque %u", cas[i]);
+		json_decref(doc);
+	}
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 2)
@@ -397,6 +501,8 @@ int main(int argc, char **argv)
 	essai_messages();
 	essai_vtec();
 	essai_rtcm();
-	printf("test_ssr_igs : 43 messages IGS SSR, %d échec(s)\n", echecs);
+	essai_version_enveloppe();
+	essai_epoque_semaine();
+	printf("test_ssr_igs : 43 messages IGS SSR et contrôles d’en-tête, %d échec(s)\n", echecs);
 	return echecs ? 1 : 0;
 }

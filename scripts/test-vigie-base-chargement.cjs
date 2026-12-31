@@ -33,11 +33,15 @@ const donnees = {
   [B + '/receivers']: recepteurs,
   [B + '/events']: { events: [{ at: new Date(heure - 7200000).toISOString(), type: 'base.restored', severity: 'info', message: 'Flux rétabli', source: 'hub' }], journal_enabled: true },
   '/api/v1/stats/bases/TEST': stats,
+  '/api/v1/stats/availability': { enabled: true, mountpoint: 'TEST', until: new Date(heure).toISOString(),
+    windows: [{hours: 24, covered: 90, polls: 180, pct: 95}, {hours: 168, covered: 140, polls: 280, pct: 80},
+      {hours: 720, covered: 156, polls: 312, pct: 75}] },
   '/api/v1/bases-live': { caster_up: true, items: [{ mountpoint: 'TEST', live: true }, { mountpoint: 'TES2', live: true }] },
   '/api/v1/bases-extras': { geoid_enabled: false, items: [{ mountpoint: 'TEST', country: { id: 'FRA', name: 'France' }, situation: 'roof' }] },
   [B + '/receiver']: { station: { version: '2.8.0', edition: 'station', arch: 'arm64' }, orders: [] },
   '/api/v1/bases/TES2/receiver': { orders: [] },
-  '/api/v1/updates/releases': { releases: [{ id: 5, version: '2.9.0', edition: 'station', arch: 'arm64', notes: 'Corrections.' }] },
+  '/api/v1/updates/releases': { releases: [{ id: 5, version: '2.9.0', edition: 'station', arch: 'arm64', notes: 'Corrections.', official: true },
+    { id: 6, version: '3.0.0', edition: 'station', arch: 'arm64', notes: 'Non signée par le projet.', official: false }] },
   '/api/v1/users': [{ id: 1, username: 'test' }, { id: 2, username: 'dupont' }],
   '/api/v1/sessions': [{ started_at: new Date(heure - 86400000).toISOString() }],
   '/api/v1/bases-motion': { thresholds: null, items: [] },
@@ -255,6 +259,8 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await bloc.locator('main svg.draw').waitFor();
   await sansAttente();
   assert.match(await kpis.innerText(), /Disponibilité\s*\n\s*99,[0-9]/, 'disponibilité des 30 jours');
+  const presence = await bloc.locator('main [data-disponibilite]').innerText();
+  assert.match(presence, /24 h[\s\S]*90 \/ 96[\s\S]*7 j[\s\S]*140 \/ 672[\s\S]*30 j/, 'couverture de chaque fenêtre');
   assert.equal(await bloc.locator('main svg.draw path[fill="none"]').count(), 2, 'une courbe par récepteur');
   assert.equal(await nav.locator('a', { hasText: 'Mises à jour' }).locator('span').innerText(), '1', 'une version proposée sur l’onglet');
   console.log('ok    fiche affichée avant les lectures lentes, blocs remplis à leur arrivée, sans faux zéro');

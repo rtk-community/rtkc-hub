@@ -80,8 +80,10 @@
       stations: "Stations du réseau", aJourV: function (v) { return "À jour (" + v + ")"; }, autre: function (v) { return "Version " + v; },
       refusee: function (v) { return "Refusée par le propriétaire (" + v + ")"; },
       aucuneStation: "Aucune version connue : les Stations déclarent la leur à la première confirmation.",
-      firmware: "Les micrologiciels des récepteurs ne sont jamais installés d’office : le propriétaire décide, depuis sa Station.",
-      proposer: function (v, n) { return n ? "Proposer " + v + " aux " + n + " Stations" : "Proposer " + v; },
+      document: "Manifeste officiel du projet (.manifest.json)",
+      absent: "La signature officielle du projet manque ou ne correspond pas au programme. La signature du Hub seule ne suffit pas, même avec le tunnel.",
+      historique: "Historique uniquement · signature officielle non vérifiée",
+      proposer: function (v, n) { return n ? "Préparer le plan pour " + n + (n === 1 ? " Station" : " Stations") : "Proposer " + v; },
       // dialogue du plan
       planT: function (v) { return "Proposer la version " + v; }, planX: "Un canari d’abord, puis une part, puis le reste ; le plan se met en pause seul au-delà du seuil d’échecs. Chaque Station installe dans sa fenêtre.",
       nom: "Nom du plan", nomAide: "facultatif", visees: "Stations visées", vToutes: "toutes les Stations", vListe: "seulement celles de la liste", vReseau: "seulement celles d’un réseau",
@@ -94,11 +96,11 @@
       thV: ["Version", "Édition", "Architecture", "Taille", "Publiée", "Plans", "Notes", "Fichiers", ""], binaire: "Binaire", manifeste: "Manifeste signé",
       retirer: function (v) { return "Retirer la version " + v; }, retirerQ: "Retirer cette version publiée ?", retirerX: "Les Stations ne pourront plus la télécharger.", retirerB: "Retirer", retiree: "Version retirée.",
       aucuneVersion: "Aucune version publiée.", publier: "Publier une version…", publierT: "Publier une version pour les Stations",
-      publierX: "Le hub signe le binaire (Ed25519) ; rien n’est installé sans plan. La double vérification est demandée.",
+      publierX: "Déposez le programme et le manifeste officiel de la même version, pour la même architecture. Une version personnalisée s’installe sur place.",
       version: "Version", versionAide: "X.Y.Z, avec un suffixe facultatif", edition: "Édition", arch: "Architecture", notes: "Notes", notesAide: "résumé des changements", fichier: "Binaire",
       publierB: "Publier", publiee: "Version publiée et signée.", choisir: "Choisissez le binaire.", versionBad: "Version attendue : X.Y.Z.",
       changerCle: "Changer de clé…", cleT: "Changer la clé de publication du hub ?",
-      cleX: "Une déclaration signée par l’ancienne et la nouvelle clé est enregistrée, et les versions et micrologiciels sont signés de nouveau. Les Stations ne suivent pas encore ce changement : chacune refusera les mises à jour jusqu’à ce que la nouvelle clé soit copiée dans sa configuration.",
+      cleX: "Une déclaration signée par l’ancienne et la nouvelle clé est enregistrée, et les versions et micrologiciels sont signés de nouveau. Depuis la version 1.0.0-rc.1, une Station qui connaît la clé actuelle vérifie les deux signatures et enregistre la nouvelle clé avant de redémarrer. Pour une version plus ancienne, prévoyez de changer la clé sur place.",
       motif: "Motif", changerB: "Changer de clé", cleFaite: function (r) { return "Clé changée : " + r.releases_resigned + " version(s) et " + r.firmwares_resigned + " micrologiciel(s) signés de nouveau, " + r.bases_notified + " base(s) averties."; },
       // plans
       plans: "Plans de déploiement", thP: ["Plan", "Version", "État", "Stations", "Confirmées", "Échecs", "Créé", ""], aucunPlan: "Aucun plan.",
@@ -163,8 +165,10 @@
       stations: "Network Stations", aJourV: function (v) { return "Up to date (" + v + ")"; }, autre: function (v) { return "Version " + v; },
       refusee: function (v) { return "Declined by the owner (" + v + ")"; },
       aucuneStation: "No known version: Stations report theirs at their first confirmation.",
-      firmware: "Receiver firmware is never installed automatically: the owner decides, from their Station.",
-      proposer: function (v, n) { return n ? "Offer " + v + " to the " + n + " Stations" : "Offer " + v; },
+      document: "Official project manifest (.manifest.json)",
+      absent: "The official signature is missing or does not match the program. The Hub signature alone is insufficient, even over the tunnel.",
+      historique: "History only · official signature unverified",
+      proposer: function (v, n) { return n ? "Prepare a plan for " + n + (n === 1 ? " Station" : " Stations") : "Offer " + v; },
       planT: function (v) { return "Offer version " + v; }, planX: "A canary first, then a share, then the rest; the plan pauses on its own beyond the failure threshold. Each Station installs within its window.",
       nom: "Plan name", nomAide: "optional", visees: "Target Stations", vToutes: "all Stations", vListe: "only those in the list", vReseau: "only those of a network",
       liste: "Station list", listeAide: "mountpoints separated by commas", reseau: "Network",
@@ -175,11 +179,11 @@
       thV: ["Version", "Edition", "Architecture", "Size", "Published", "Plans", "Notes", "Files", ""], binaire: "Binary", manifeste: "Signed manifest",
       retirer: function (v) { return "Withdraw version " + v; }, retirerQ: "Withdraw this published version?", retirerX: "Stations will no longer be able to download it.", retirerB: "Withdraw", retiree: "Version withdrawn.",
       aucuneVersion: "No published version.", publier: "Publish a version…", publierT: "Publish a version for the Stations",
-      publierX: "The hub signs the binary (Ed25519); nothing is installed without a plan. Two-step verification is required.",
+      publierX: "Upload the program and the official manifest for the same version and architecture. Install custom versions locally.",
       version: "Version", versionAide: "X.Y.Z, with an optional suffix", edition: "Edition", arch: "Architecture", notes: "Notes", notesAide: "summary of the changes", fichier: "Binary",
       publierB: "Publish", publiee: "Version published and signed.", choisir: "Choose the binary.", versionBad: "Expected version: X.Y.Z.",
       changerCle: "Change key…", cleT: "Change the hub’s publishing key?",
-      cleX: "A statement signed by the old and the new key is recorded, and versions and firmware are signed again. Stations do not follow this change yet: each will refuse updates until the new key is copied into its configuration.",
+      cleX: "A statement signed by the old and the new key is recorded, and versions and firmware are signed again. Since version 1.0.0-rc.1, a Station with the current key checks both signatures and saves the new key before restarting. For earlier versions, plan to change the key on site.",
       motif: "Reason", changerB: "Change key", cleFaite: function (r) { return "Key changed: " + r.releases_resigned + " version(s) and " + r.firmwares_resigned + " firmware(s) signed again, " + r.bases_notified + " base(s) notified."; },
       plans: "Rollout plans", thP: ["Plan", "Version", "State", "Stations", "Confirmed", "Failures", "Created", ""], aucunPlan: "No plan.",
       voir: function (n) { return "Show plan " + n; }, etatsP: { planned: "planned", running: "running", paused: "paused", done: "done", cancelled: "cancelled" },
@@ -188,7 +192,7 @@
       reprendre: "Resume", fermer: "Close", planAnnule: "Plan cancelled.", planRepris: "Plan resumed."
     }
   };
-  var EDITIONS = ["station", "master"], ARCHS = ["aarch64-musl", "armv7-musl", "x86_64-musl", "aarch64-gnu", "x86_64-gnu"];
+  var EDITIONS = ["station"], ARCHS = ["aarch64-musl", "armv7-musl", "x86_64-musl", "aarch64-gnu", "x86_64-gnu"];
   var ETAPES = { fr: { copie: "copie de la base", recuperation: "récupération", preparation: "préparation", construction: "construction", redemarrage: "redémarrage", verification: "vérification" },
     en: { copie: "database copy", recuperation: "fetching", preparation: "preparing", construction: "building", redemarrage: "restart", verification: "verification" } };
   // L’agent indique l’étape mais pas combien de temps il lui reste. Chaque phase
@@ -327,7 +331,8 @@
   }
   // Dernière version publiée pour les Stations (date de publication, puis numéro).
   function derniere(rel) {
-    var rs = ((rel && rel.releases) || []).slice();
+    var rs = ((rel && rel.releases) || []).filter(function (v) { return v.official === true; });
+    if (rel && rel.preview) { return rs.filter(function (v) { return v.id === rel.preview.release_id; })[0] || null; }
     rs.sort(function (a, b) { return String(b.published_at || "").localeCompare(String(a.published_at || "")) || b.id - a.id; });
     return rs[0] || null;
   }
@@ -461,6 +466,62 @@
     return '<section class="p c5">' + S.tete("telecharger", x.hub, droite) + c + (b ? S.rangee(b) : "") + (admin ? S.gele(lg) : "") + S.annonce("hub") + "</section>";
   }
 
+  function compatibilite(ligne, fr) {
+    var voie = {
+      tunnel: fr ? "Tunnel WireGuard" : "WireGuard tunnel", "https": fr ? "HTTPS · sans tunnel" : "HTTPS · no tunnel",
+      outside: fr ? "Hors tunnel" : "Outside tunnel", unknown: fr ? "Liaison inconnue" : "Unknown connection"
+    };
+    var attente = fr ? ["En attente", "Attendez la prochaine vérification de la Station."] : ["Waiting", "Wait for the next Station check."];
+    var arch = { "armv7-musl": "ARM 32 bits", "aarch64-musl": "ARM 64 bits", "aarch64-gnu": "ARM 64 bits (GNU)" }[ligne.arch] || ligne.arch;
+    var detail = {
+      ready: fr ? ["Prête", ligne.path === "https" ? "Cette Station vérifie les deux signatures avant l’installation." : "La version peut être proposée par le tunnel."] :
+        ["Ready", ligne.path === "https" ? "This Station checks both signatures before installing." : "The version can be offered over the tunnel."],
+      vpn_required: fr ? ["Tunnel requis", "Connectez cette Station au tunnel WireGuard ou mettez-la à jour sur place."] :
+        ["Tunnel required", "Connect this Station to WireGuard or update it locally."],
+      current: fr ? ["Déjà à jour", "La version installée est identique ou plus récente."] : ["Up to date", "The installed version is the same or newer."],
+      architecture: fr ? ["Autre architecture", "Choisissez une version pour " + arch + "."] : ["Different architecture", "Choose a version for " + arch + "."],
+      edition: fr ? ["Autre édition", "Vérifiez l’édition installée."] : ["Different edition", "Check the installed edition."]
+    }[ligne.reason] || attente;
+    var esc = Vigie.esc;
+    return '<li><div><strong>' + esc(ligne.mountpoint) + '</strong><br>' + esc(voie[ligne.path] || voie.unknown) +
+      '</div><div>' + S.etat(ligne.eligible ? "ok" : "mut", esc(detail[0])) + '<br>' + esc(detail[1]) + '</div></li>';
+  }
+
+  function livraison(d, rel, x, fr) {
+    if (!d.rel || d.rel.erreur || !role(d, "operator")) { return ""; }
+    var actif = d.rel.receiver_firmware, vue = d.rel.preview;
+    var c = '<section class="mj-livraison">';
+    if (rel && vue && vue.release_id === rel.id && Array.isArray(vue.stations)) {
+      var lignes = vue.stations, n = lignes.filter(function (l) { return l.eligible; }).length;
+      c += "<h3>" + (fr ? "Programme de la Station" : "Station program") + "</h3><p>" + Vigie.esc(rel.version + " · " + rel.arch) + "</p>" +
+        S.etat("ok", fr ? "Version officielle signée par le Hub" : "Official release signed by the Hub") +
+        "<p><strong>" + (fr ? n + (n === 1 ? " Station sur " : " Stations sur ") + lignes.length + (n === 1 ? " peut" : " peuvent") + " recevoir cette version" :
+          n + " of " + lignes.length + " Stations can receive this version") + "</strong></p>";
+      if (lignes.length) {
+        c += '<ul tabindex="0">' + lignes.map(function (l) { return compatibilite(l, fr); }).join("") + "</ul>";
+      }
+      if (n < lignes.length) {
+        c += "<p>" + (fr ? "Les autres Stations restent hors du plan. Aucun envoi à cette étape." :
+          "Other Stations are excluded. Nothing is sent at this step.") + "</p>";
+      }
+      c += S.rangee(S.bouton(Vigie.esc(x.proposer(rel.version, n)), { icone: "fleche", act: "proposer", donnee: rel }));
+    } else if (rel) {
+      c += "<p>" + (fr ? "Liste des Stations indisponible. Actualisez avant de préparer le plan." : "Station list unavailable. Refresh before scheduling.") + "</p>";
+    }
+    c += "<h3>" + (fr ? "Micrologiciel des récepteurs" : "Receiver firmware") + "</h3>";
+    if (typeof actif !== "boolean") {
+      return c + "<p>" + (fr ? "Réglage indisponible." : "Setting unavailable.") + "</p></section>";
+    }
+    c += S.etat(actif ? "ok" : "mut", actif ? (fr ? "Option activée" : "Enabled") : (fr ? "Option désactivée" : "Disabled"));
+    c += "<p>" + (actif ? (fr ? "Seules les Stations connectées au tunnel WireGuard peuvent recevoir un micrologiciel. HTTPS seul ne suffit pas." :
+      "Only Stations on the WireGuard tunnel can receive firmware. HTTPS alone is insufficient.") :
+      (fr ? "Le Hub n’envoie aucun micrologiciel. Cette option est désactivée par défaut. Si vous l’activez, le tunnel WireGuard reste obligatoire." :
+        "The Hub sends no firmware. This option is off by default. Enabling it still requires a WireGuard tunnel.")) + "</p>";
+    c += "<code>HUB_RECEIVER_FIRMWARE=" + (actif ? "on" : "off") + "</code>";
+    if (!actif) { c += "<p>" + (fr ? "Pour activer l’option, passez ce réglage à on dans la configuration du Hub." : "To enable it, set this option to on in the Hub configuration.") + "</p>"; }
+    return c + "<p>" + (fr ? "La mise à jour du Hub conserve ce réglage, les fichiers et l’historique." : "Hub updates preserve this setting, the files and the history.") + "</p></section>";
+  }
+
   function stationsPanneau(d, lg, x) {
     var esc = Vigie.esc, fleet = Array.isArray(d.fleet) ? d.fleet : [], rel = derniere(d.rel);
     var parV = {};
@@ -472,16 +533,12 @@
     var bilan = rel && d.offres && Array.isArray(d.offres.versions) ? d.offres.versions.filter(function (o) { return o.release_id === rel.id; })[0] : null;
     var refus = bilan ? bilan.refused || 0 : null;
     var max = Math.max.apply(null, vs.map(function (v) { return parV[v]; }).concat([1, refus || 0]));
-    var total = vs.reduce(function (s, v) { return s + parV[v]; }, 0), aJour = rel && parV[rel.version] || 0;
     var c = vs.length ? vs.map(function (v) {
       var ok = rel && v === rel.version;
       return barre(esc(ok ? x.aJourV(v) : x.autre(v)), S.nb(parV[v], lg), Math.max(1, Math.round(parV[v] / max * 100)), ok ? "var(--ok)" : rel ? "var(--warn)" : "var(--mut)");
     }).join("") : '<p style="margin:0;font-size:13.5px;color:var(--ink2)">' + x.aucuneStation + "</p>";
     if (refus !== null) { c += barre(esc(x.refusee(rel.version)), S.nb(refus, lg), refus ? Math.max(1, Math.round(refus / max * 100)) : 0, "var(--mut)"); }
-    c += '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--mut)">' + x.firmware + "</p>";
-    if (rel && role(d, "operator")) {
-      c += S.rangee(S.bouton(esc(x.proposer(rel.version, total - aJour)), { icone: "fleche", act: "proposer", donnee: rel }));
-    }
+    c += livraison(d, rel, x, lg === "fr");
     var tete = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:18px"><span style="color:var(--mut);display:flex">' + svgBase(18) +
       '</span><h2 style="margin:0;font-family:' + S.DISP + ';font-size:18px;font-weight:600;letter-spacing:-.01em">' + x.stations + "</h2></div>";
     return '<section class="p c7">' + tete + c + S.annonce("stations") + "</section>";
@@ -550,7 +607,7 @@
     var lignes = rs.map(function (v) {
       var lien = function (f, lib) { return '<a href="/api/v1/updates/releases/' + encodeURIComponent(v.id) + "/" + f + '" download>' + lib + "</a>"; };
       return '<tr><td class="m">' + esc(v.version) + "</td><td>" + esc(v.edition) + '</td><td class="m">' + esc(v.arch) + '</td><td class="m">' + S.octets(v.size, lg) +
-        "</td><td>" + S.quand(v.published_at, lg) + '</td><td class="m">' + S.nb(v.rollouts, lg) + '</td><td style="white-space:normal">' + esc(v.notes || "") +
+        "</td><td>" + S.quand(v.published_at, lg) + '</td><td class="m">' + S.nb(v.rollouts, lg) + '</td><td style="white-space:normal">' + esc(v.notes || "") + (v.official === true ? "" : "<br>" + x.historique) +
         "</td><td>" + lien("binary", x.binaire) + " · " + lien("signed.json", x.manifeste) + "</td><td>" + (admin ? S.boutonIcone(esc(x.retirer(v.version)), "croix", "retirer", v) : "") + "</td></tr>";
     });
     var droite = r.signing_key ? esc(x.cle(String(r.signing_key).slice(8, 20) + "…")) + (r.key_changes ? esc(x.cleChangee(r.key_changes)) : "") : "";
@@ -582,7 +639,7 @@
   function charger(api) {
     return api("/api/v1/me").then(function (me) {
       var op = me.role === "admin" || me.role === "operator";
-      return Promise.all([S.lire(api, "/api/v1/host"), op ? S.lire(api, "/api/v1/updates/fleet") : null, op ? S.lireEtat(api, "/api/v1/updates/releases") : null,
+      return Promise.all([S.lire(api, "/api/v1/host"), op ? S.lire(api, "/api/v1/updates/fleet") : null, op ? S.lireEtat(api, "/api/v1/updates/releases?preview=true") : null,
         op ? S.lire(api, "/api/v1/updates/rollouts") : null, op ? S.lire(api, "/api/v1/host/outage") : null, op ? S.lire(api, "/api/v1/update-offers/summary") : null, S.lire(api, "/api/v1/host/release")]).then(function (r) {
         return { me: me, host: r[0], fleet: r[1], rel: r[2], plans: r[3], coupure: r[4], offres: r[5],
           // Absente (hub plus ancien) : le panneau garde le texte de la branche suivie.
@@ -672,6 +729,12 @@
           var vise = val("mj-vise");
           var choix = { mountpoints: vise === "liste" ? val("mj-liste").split(/[\s,;]+/).filter(Boolean).map(function (m) { return m.toUpperCase(); }) : [],
             network: vise === "reseau" ? val("mj-reseau") || null : null, all: vise === "all" };
+          // N’inclure que les Stations montrées comme prêtes, même si d’autres se reconnectent.
+          var retenues = d.rel.preview.stations.filter(function (l) {
+            return l.eligible && (choix.all || (choix.network && choix.network === l.network) ||
+              choix.mountpoints.indexOf(l.mountpoint) >= 0);
+          }).map(function (l) { return l.mountpoint; });
+          choix = { mountpoints: retenues, network: null, all: false };
           return api("/api/v1/updates/rollouts", { methode: "POST", corps: { release_id: rel.id, name: val("mj-nom") || undefined, select: choix, batches: lots,
             window_min: Number(val("mj-fen") || 120), jitter_min: Number(val("mj-alea") || 15), max_failures: Number(val("mj-ech") || 2) } }).then(function (r) {
             apres("plans", "ok", x.planFait((r.stations || []).length));
@@ -687,15 +750,22 @@
         var corps = "<p>" + x.publierX + '</p><div class="fg fg2">' + saisie("mj-v", x.version, "", "text", x.versionAide) +
           S.champ("mj-ed", x.edition, "station", { choix: EDITIONS.map(function (e) { return [e, e]; }), valeurs: true }) +
           S.champ("mj-ar", x.arch, "aarch64-musl", { choix: ARCHS.map(function (e) { return [e, e]; }), valeurs: true }) +
-          saisie("mj-no", x.notes, "", "text", x.notesAide) + '<div class="fd"><label for="mj-fi">' + x.fichier + '</label><input id="mj-fi" type="file"></div></div>';
+          saisie("mj-no", x.notes, "", "text", x.notesAide) + '<div class="fd"><label for="mj-fi">' + x.fichier + '</label><input id="mj-fi" type="file"></div>' +
+          '<div class="fd"><label for="mj-projet">' + x.document + '</label><input id="mj-projet" type="file" accept=".json"></div></div>';
         S.dialogue(x.publierT, corps, [[x.fermer, null, null], [x.publierB, { plein: true }, function () {
           var f = dlg().querySelector("#mj-fi").files[0], v = val("mj-v");
           if (!/^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$/.test(v)) { return Promise.reject(new Error(x.versionBad)); }
           if (!f) { return Promise.reject(new Error(x.choisir)); }
+          var projet = dlg().querySelector("#mj-projet").files[0];
+          if (!projet || !projet.size || projet.size > 6144) { return Promise.reject(new Error(x.absent)); }
           // Écriture déclarée à la coquille (Vigie.ecriture) : les relectures parties avant elle sont ignorées.
           return Vigie.ecriture(function () {
-            return fetch("/api/v1/updates/releases/upload", { method: "POST", credentials: "same-origin", cache: "no-store", body: f,
-              headers: { accept: "application/json", "content-type": "application/octet-stream", "X-Version": v, "X-Edition": val("mj-ed"), "X-Arch": val("mj-ar"), "X-Notes": ascii(val("mj-no")) } });
+            return projet.arrayBuffer().then(function (octets) {
+              var preuve = btoa(String.fromCharCode.apply(null, new Uint8Array(octets)));
+              return fetch("/api/v1/updates/releases/upload", { method: "POST", credentials: "same-origin", cache: "no-store", body: f,
+              headers: { accept: "application/json", "content-type": "application/octet-stream", "X-Project-Manifest": preuve,
+                  "X-Version": v, "X-Edition": val("mj-ed"), "X-Arch": val("mj-ar"), "X-Notes": ascii(val("mj-no")) } });
+            });
           }).then(function (r) {
             return r.text().then(function (t) {
               var j = null;

@@ -144,7 +144,7 @@ GNSS_LIB_FUZZ = $(B)/libgnss-fuzz.a
 HUB_SRC  = $(SRC) $(CORE_SRC) src/db.c src/migrate.c src/mapi.c src/server.c src/routes_core.c src/repere_reference.c \
            src/quotas.c src/mfa.c src/comptes.c src/routes_comptes.c src/routes_users.c src/bootstrap.c src/premier_mdp.c src/qr.c src/mail.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/routes_near.c src/routes_rovers_comptes.c src/prive.c src/routes_caster.c src/routes_bases.c src/routes_bases_w.c src/routes_sessions.c src/routes_ws.c src/fond.c src/query.c \
            src/outils_routes.c src/routes_series.c src/routes_stats.c src/routes_rovers.c src/vpn.c src/routes_vpn.c src/routes_register.c src/routes_static.c src/statics_carte.c src/routes_rover_apps.c src/routes_probes.c src/routes_vbs.c src/vbs.c src/vbs_runtime.c src/vbs_couverture.c src/journal.c src/ntrip.c src/rtcm_inspect.c src/routes_inspect.c src/routes_agent.c src/agent_auth.c src/routes_decipede.c src/routes_station_tokens.c src/routes_rover_public.c src/rover_bases.c src/pem.c src/tls.c src/station.c src/routes_station.c src/routes_station_w.c src/routes_station_advice.c src/advice.c src/routes_enrol.c src/routes_pairing.c src/routes_rover_devices.c \
-           src/updates.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/decipede_position.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
+           src/updates.c src/publication.c src/routes_updates.c src/routes_updates_st.c src/routes_receivers.c src/routes_rover_events.c src/routes_reports.c src/routes_search.c src/routes_decipede_fw.c src/decipede_position.c src/fleet.c src/fleet_db.c $(CPORT_SRC) \
            src/routes_public_casters.c src/fenetres.c src/routes_maintenance.c src/csp.c src/csp_releve.c src/routes_securite.c src/conservation.c src/conservation_db.c src/routes_conservation.c src/bascule.c src/routes_bascule.c src/secours_caster.c src/routes_secours_caster.c src/dns.c src/routes_dns.c src/local_ctl.c src/host.c src/routes_host.c src/routes_sauvegarde.c src/routes_rapport_technique.c src/rapport_technique.c src/routes_resources.c \
            src/markdown.c src/routes_help.c src/notify.c src/alertes_directes.c src/alertes_envois.c src/alertes_envois_db.c src/routes_alertes_envois.c src/ai.c src/frontal.c src/frontal_fond.c \
            src/transform.c src/routes_engine.c src/routes_ssr.c src/sourcetable.c src/antex.c src/routes_survey.c src/watch.c src/position_auto.c src/engine_pur.c \
@@ -358,6 +358,13 @@ $(B)/mh-auth-cli: tools/mh_auth_cli.c $(CLI_SRC) $(B)/libmhauth.a
 # références « faibles » (routes_table.c), qu'une archive ne ferait pas extraire.
 $(B)/mh-backoffice: $(patsubst ../../c_port/src/%.c,$(B)/%.o,$(patsubst src/%.c,$(B)/%.o,$(HUB_SRC))) $(VIGIE_UI_OBJ) $(GNSS_LIB)
 	$(CC) $(CFLAGS) $(LDHARDEN) $^ $(HUB_LIBS) -o $@
+	@echo $^ > $@.objets
+
+# Même serveur, objets compris (mk/*.mk en ajoute), avec la clé de publication d'essai de
+# tests/cle_publication.c (ESSAI_PUBLICATION) : pour scripts/e2e.sh seulement, jamais livré.
+$(B)/mh-backoffice-essai: $(B)/mh-backoffice tests/cle_publication.c
+	$(CC) $(CPPFLAGS) $(WARN) $(CFLAGS) $(LDHARDEN) tests/cle_publication.c @$(B)/mh-backoffice.objets $(HUB_LIBS) \
+	  -Wl,--wrap=mh_publication_key,--wrap=mh_peer_tunnel -o $@
 
 # Audit de sécurité (P-01) : tête des réponses bornée dans les clients HTTP sortants (mapi.c,
 # notify.c, dns.c), contre un faux serveur local hostile. Lié à tout le hub, sauf main.c.
@@ -368,8 +375,9 @@ $(B)/test-clients-http-vg: tests/test_clients_http.c $(HUB_SANS_MAIN) $(HUB_HDR)
 	$(CC) $(CPPFLAGS) $(WARN) $(VGFLAGS) tests/test_clients_http.c $(HUB_SANS_MAIN) $(GNSS_LIB) $(HUB_LIBS) -o $@
 
 # Serveur compilé avec les assainisseurs : c'est lui que le banc compare au Rust.
-$(B)/mh-backoffice-san: $(HUB_SRC) $(VIGIE_UI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
-	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(HUB_SRC) $(VIGIE_UI_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) -o $@
+$(B)/mh-backoffice-san: $(HUB_SRC) $(VIGIE_UI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) tests/cle_publication.c | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) $(HUB_SRC) $(VIGIE_UI_SRC) $(GNSS_LIB_SAN) $(HUB_LIBS) \
+	  tests/cle_publication.c -Wl,--wrap=mh_publication_key,--wrap=mh_peer_tunnel -o $@
 
 # Archives du port C de gnss-codec et gnss-engine.
 GNSS_OBJ = $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss/%.o,$(GNSS_SRC))
@@ -664,6 +672,14 @@ $(B)/test-host-san: tests/test_host.c $(HOST_AGENT_LIB) $(HUB_HDR) | $(B)
 # Frontal public (frontal.c) : essais de frontal.rs repris (serveur TLS local).
 $(B)/test-frontal-san: tests/test_frontal.c $(FRONTAL_SRC) $(HUB_HDR) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_frontal.c $(FRONTAL_SRC) -ljansson -lssl -lcrypto -lpthread -o $@
+# Lecture du corps des sourcetables (sans connexion réseau).
+SOURCETABLE_TEST_SRC = tests/test_sourcetable.c src/sourcetable.c src/buf.c src/text.c $(CPORT_DIR)/src/gc_rs.c
+$(B)/test-sourcetable-san: $(SOURCETABLE_TEST_SRC) $(HUB_HDR) $(GNSS_HDR) | $(B)
+	$(CC) $(CPPFLAGS) $(WARN) $(SAN) -ffunction-sections -fdata-sections -Wl,--gc-sections $(SOURCETABLE_TEST_SRC) -o $@
+check: essai-sourcetable
+.PHONY: essai-sourcetable
+essai-sourcetable: $(B)/test-sourcetable-san
+	ASAN_OPTIONS=$${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1} UBSAN_OPTIONS=print_stacktrace=1 $(B)/test-sourcetable-san
 # Règles du relais transformateur (transform.c) : essais de transform.rs repris.
 $(B)/test-transform-san: tests/test_transform.c $(TRANSFORM_CLI_SRC) $(HUB_HDR) $(GNSS_LIB_SAN) | $(B)
 	$(CC) $(CPPFLAGS) $(WARN) $(SAN) tests/test_transform.c $(TRANSFORM_CLI_SRC) $(GNSS_LIB_SAN) -levent_openssl -levent -lssl -lcrypto -ljansson -lm -o $@
@@ -1834,6 +1850,7 @@ sql-check:
 # Chaque fichier C est compilé par gcc 14 et par clang 18 : 0 avertissement attendu.
 ALL_C = $(HUB_SRC) $(CORE_SRC) $(POLLER_SRC) $(QC_CLI_SRC) $(CPORT_SRC) src/poller.c src/poller_main.c tools/mh_auth_cli.c tools/faux_caster.c tools/getaddrinfo_lent.c tests/test_carte.c tests/test_csp.c tests/test_csp_releve.c tests/test_conservation.c tests/test_alertes_envois.c tests/test_virtuels.c tests/test_fenetres.c tests/test_bascule.c tests/test_secours_caster.c fuzz/fuzz_secours_caster.c tests/test_premier_mdp.c tests/test_maj_adresse.c src/maj_adresse.c tests/test_auth.c tests/test_socle.c tests/test_poller.c tests/test_dns.c tests/test_qc.c tests/test_sky.c tests/test_archive.c tests/test_service_probe.c tools/mh_auth_cli.c tools/mh_outil.c tools/mh_gnss.c tools/mh_qc_cli.c $(TRANSFORM_SRC) $(HUBCTL_SRC) $(QC_MAIN_SRC) tests/test_transform.c tools/mh_transform_cli.c tests/test_hubctl.c tests/test_host.c $(HOST_AGENT_SRC) tests/test_tls.c tools/mh_tls_cli.c tests/test_frontal.c tools/mh_frontal_cli.c tests/test_position_auto.c tests/test_rover_type.c tests/test_srtm.c tests/test_rover_messages.c tests/test_age_corrections.c tests/test_mail_smtp.c tests/test_qc_demarrage.c \
         tools/md_cli.c tests/test_markdown.c $(MCP_SRC) tests/test_mcp.c $(wildcard fuzz/*.c) $(VIGIE_C)
+ALL_C += tests/test_sourcetable.c
 ALL_C += $(wildcard tests/test_donnees_*.c)
 ALL_C += tests/test_host_detail.c
 ALL_C += tests/test_vbs_vigie.c tests/test_vbs_runtime.c

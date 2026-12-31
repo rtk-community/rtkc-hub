@@ -703,6 +703,7 @@ function ok(cond, quoi) {
     await p.selectOption('#mj-ar', 'x86_64-gnu');
     await p.fill('#mj-no', 'Version d’essai');
     await p.setInputFiles('#mj-fi', '/bin/true');
+    await p.setInputFiles('#mj-projet', { name: 'station.manifest.json', mimeType: 'application/json', buffer: Buffer.from(a.preuve, 'base64') });
     await cliquerPuis(p, bouton(dlg(p), 'Publier'), 'POST', /\/releases\/upload$/);
     const rels = (await api(p, 'GET', '/api/v1/updates/releases')).j.releases;
     ok(rels.length === 1 && rels[0].version === '0.0.1' && rels[0].arch === 'x86_64-gnu' && rels[0].notes === 'Version d?essai', 'mises à jour : version publiée et signée, relue au hub');

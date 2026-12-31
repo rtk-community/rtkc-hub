@@ -198,6 +198,7 @@ int mh_srctab_head_parse(const char *buf, size_t n, bool eof, mh_srctab_head *h,
 				h->status = 200;
 				h->sourcetable = true;
 			} else if (starts(l, ln, "HTTP/1.")) {
+				h->http11 = starts(l, ln, "HTTP/1.1 ");
 				/* rest.get(2..5).and_then(|s| s.parse().ok()) */
 				const char *rest = l + 7;
 				size_t rn = ln - 7;
@@ -382,7 +383,19 @@ int mh_srctab_body_step(const char *buf, size_t n, bool eof, const mh_srctab_hea
 			mh_buf_put(body, buf, take);
 			pos = take;
 			*used = pos;
-			rc = (body->len == h->content_length || eof) ? 1 : 0;
+			if (body->len == h->content_length) {
+				rc = 1;
+			} else if (eof) {
+				/* RFC 9112 § 6.3, point 6 : le corps HTTP/1.1 délimité par sa taille est incomplet. */
+				if (h->http11) {
+					mh_buf_putf(err, "sourcetable tronquée : %zu octets reçus sur %zu annoncés",
+					            body->len, h->content_length);
+					rc = -1;
+				} else {
+					/* Compatibilité avec les anciennes sourcetables. */
+					rc = 1;
+				}
+			}
 		}
 	} else {
 		for (;;) {
@@ -486,6 +499,117 @@ static size_t messages(const mh_strline *s, uint16_t *v, size_t cap)
 		st = i + 1;
 	}
 	return k;
+}
+
+/* La période STR est exprimée en secondes. Garder les périodes représentables à la
+ * milliseconde, avec le point décimal indépendant de la locale du serveur. */
+static int64_t period_ms(const char *s, size_t n)
+{
+	size_t a, len;
+	mh_trim_unicode(s, n, &a, &len);
+	s += a;
+	const char *dot = memchr(s, '.', len);
+	uint64_t seconds, millis = 0;
+	if (!parse_uint(s, dot ? (size_t)(dot - s) : len, UINT32_MAX, &seconds))
+		return -1;
+	if (dot) {
+		const char *fraction = dot + 1;
+		size_t digits = (size_t)(s + len - fraction);
+		if (!digits)
+			return -1;
+		while (digits > 3 && fraction[digits - 1] == '0')
+			digits--;
+		if (digits > 3 || fraction[0] == '+' || !parse_uint(fraction, digits, 999, &millis))
+			return -1;
+		for (size_t i = digits; i < 3; i++)
+			millis *= 10;
+	}
+	uint64_t ms = seconds * 1000 + millis;
+	return ms ? (int64_t)ms : -1;
+}
+
+/* Comparer uniquement une liste explicite. Le classement SSR, lui, peut exploiter
+ * une liste partielle. Ici un élément illisible empêche de conclure à un écart. */
+static json_t *announcements(const mh_strline *str)
+{
+	const char *d = str->f[4];
+	size_t n = str->fl[4], start = 0;
+	/* Zéro : type absent. Moins un : type annoncé, période inconnue ou contradictoire. */
+	int64_t periods[4096] = {0};
+	for (size_t i = 0; i <= n; i++) {
+		if (i < n && d[i] != ',')
+			continue;
+		size_t a, len;
+		mh_trim_unicode(d + start, i - start, &a, &len);
+		const char *token = d + start + a;
+		const char *paren = memchr(token, '(', len);
+		int64_t ms = -1;
+		if (paren) {
+			size_t type_len = (size_t)(paren - token);
+			const char *period = paren + 1;
+			size_t period_len = len - type_len - 1;
+			if (period_len < 2 || period[period_len - 1] != ')' ||
+			    memchr(period, '(', period_len - 1) || memchr(period, ')', period_len - 1))
+				return json_null();
+			ms = period_ms(period, period_len - 1);
+			len = type_len;
+		}
+		mh_trim_unicode(token, len, &a, &len);
+		uint64_t type;
+		if (!parse_uint(token + a, len, 4095, &type) || !type)
+			return json_null();
+		periods[type] = !periods[type] || periods[type] == ms ? ms : -1;
+		start = i + 1;
+	}
+	json_t *types = json_array(), *timings = json_object();
+	if (!types || !timings)
+		goto mem;
+	for (size_t i = 1; i < sizeof periods / sizeof periods[0]; i++) {
+		if (!periods[i])
+			continue;
+		if (json_array_append_new(types, json_integer((json_int_t)i)) != 0)
+			goto mem;
+		if (periods[i] > 0) {
+			char key[sizeof "4095"];
+			snprintf(key, sizeof key, "%u", (unsigned)i);
+			if (json_object_set_new(timings, key, json_integer(periods[i])) != 0)
+				goto mem;
+		}
+	}
+	return json_pack("{s:o,s:o}", "announced_types", types, "announced_period_ms", timings);
+mem:
+	json_decref(types);
+	json_decref(timings);
+	return nullptr;
+}
+
+json_t *mh_srctab_announcements(const char *body, size_t n, const char *mp, size_t mpl)
+{
+	mh_strline found = {0};
+	for (size_t i = 0; i < n;) {
+		const char *line = body + i;
+		const char *nl = memchr(line, '\n', n - i);
+		size_t end = nl ? (size_t)(nl - body) : n;
+		size_t a, len;
+		mh_trim_unicode(line, end - i, &a, &len);
+		line += a;
+		if (len == sizeof "ENDSOURCETABLE" - 1 && starts(line, len, "ENDSOURCETABLE"))
+			return found.nf ? announcements(&found) : json_null();
+		if (len > 4 && starts(line, len, "STR;")) {
+			const char *sep = memchr(line + 4, ';', len - 4);
+			size_t name_len = sep ? (size_t)(sep - (line + 4)) : len - 4;
+			if (name_len == mpl && !memcmp(line + 4, mp, mpl)) {
+				if (found.nf || !mh_srctab_parse_str_line(line, len, &found))
+					return json_null();
+				/* Les numéros comparés sont ceux des en-têtes RTCM 3. */
+				if (!starts(found.f[3], found.fl[3], "RTCM 3") &&
+				    !starts(found.f[3], found.fl[3], "RTCM3"))
+					return json_null();
+			}
+		}
+		i = end + 1;
+	}
+	return json_null();
 }
 
 const char *mh_str_category(const mh_strline *s)

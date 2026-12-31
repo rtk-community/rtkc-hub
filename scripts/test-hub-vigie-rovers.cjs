@@ -103,7 +103,7 @@ function ok(cond, quoi, detail) {
   await p.fill('#vitb', '300');
   await p.locator('#vitb').dispatchEvent('change');
   // Fiche d'un rover, signalement acquitté, coupure (le caster est absent : le hub le dit).
-  ok(await main(p).locator('.tbl a').count() === 0, 'Connectés : aucun lien ajouté dans le tableau (maquette)');
+  ok(await main(p).locator('#rv-liste .tbl a[href^="#"]').count() === 3, 'Connectés : un lien vers la fiche par ligne du tableau');
   await choisir(p, '#rv-fiche', /rover-essai-a/);
   await main(p).locator('#fiche').waitFor();
   await p.waitForFunction(() => /Adresse IP/.test(document.querySelector('[data-lang]:not([hidden]) #fiche').textContent));
@@ -138,9 +138,9 @@ function ok(cond, quoi, detail) {
 
   // ---- Carte.
   p = await ouvrir('rovers-carte.html');
-  const carte = main(p).locator('svg[role="img"]').first();
+  const carte = main(p).locator('svg[role="img"],svg[data-rv-local]').first();
   ok(await carte.count() === 1, 'Carte : carte SVG faite main');
-  const symboles = async () => carte.locator('title').evaluateAll((l) => l.filter((x) => !/^Base/.test(x.textContent)).length);
+  const symboles = async () => carte.locator('title:not(g.amas title)').evaluateAll((l) => l.filter((x) => !/^Base/.test(x.textContent)).length);
   const avant = await symboles();
   ok(avant >= 1, 'Carte : rovers placés (' + avant + ')');
   ok(/Par région|Par zone/.test(await main(p).textContent()), 'Carte : compte par zone');

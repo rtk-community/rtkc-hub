@@ -11,7 +11,7 @@
 //   GET /api/v1/rovers/export.csv      export CSV (opérateur ; réglage allumé seulement)
 // Fonctions reprises (vue « rovers ») : liste, fiche d'un rover (ajout :
 // faite avec le panneau, les lignes clé-valeur et le tableau), couper une
-// session avec un motif, acquitter un signalement, trace de 24 h.
+// session avec un motif, acquitter un signalement, trace de 24 h et routage du caster.
 (function () {
   "use strict";
   var L = VR.L, esc = VR.esc;
@@ -106,6 +106,10 @@
   function nomRover(r, lg) {
     return r.nom ? esc(r.nom) : L(lg, "session n° ", "session no. ") + r.id;
   }
+  function lienFiche(r, lg) {
+    var nom = nomRover(r, lg);
+    return /^\d{1,18}$/.test(r.id) ? '<a href="#' + r.id + '" aria-label="' + nom + L(lg, ' — Ouvrir la fiche', ' — Open rover details') + '">' + nom + '</a>' : nom;
+  }
 
   // ---- nuage vitesse × hauteur au-dessus du sol
   function nuage(rows, D, lg) {
@@ -151,6 +155,7 @@
   }
 
   // ---- fiche d'un rover (ajout : panneau, lignes clé-valeur, tableau et pastilles)
+  var TROU_TRACE_MS = 5 * 60000;
   function trace(track, lg) {
     var pts = (track || []).filter(function (p) { return typeof p.lat === "number" && typeof p.lon === "number"; });
     if (!pts.length) { return VR.videVide(L(lg, "La trace du rover", "The rover track"), L(lg, "dès sa première position", "from its first position"), lg); }
@@ -165,7 +170,7 @@
     var o = '<svg role="img" aria-label="' + L(lg, "Trace du rover sur 24 heures, ", "Rover track over 24 hours, ") + pts.length + L(lg, " points", " points") + '" viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto;display:block">' +
       '<rect width="' + W + '" height="' + H + '" rx="10" style="fill:var(--p2)"/>';
     for (var i = 1; i < pts.length; i++) {
-      var a = pts[i - 1], b = pts[i], trou = !(b.t - a.t <= 300000);
+      var a = pts[i - 1], b = pts[i], trou = !(b.t - a.t <= TROU_TRACE_MS);
       o += '<line x1="' + f1(ox + a.mx * sc) + '" y1="' + f1(oy + a.my * sc) + '" x2="' + f1(ox + b.mx * sc) + '" y2="' + f1(oy + b.my * sc) + '" stroke-width="2"' +
         (trou ? ' stroke-dasharray="3 4" style="stroke:var(--mut)"' : ' style="stroke:' + col(b.q) + '"') + "/>";
     }
@@ -180,16 +185,115 @@
     return o + VR.note(L(lg, "Un point par minute, position arrondie à 0,0001° (une dizaine de mètres) ; pointillés : interruption de plus de 5 min ; cercle creux : début.",
       "One point per minute, position rounded to 0.0001° (about ten metres); dotted: gap of more than 5 min; hollow circle: start."));
   }
+  var RAISONS_CHOIX = {
+    base_plus_proche: ["Une base suffisamment plus proche est devenue préférable.", "A sufficiently closer base became preferable."],
+    base_ecartee: ["La base précédente n’était plus admissible.", "The previous base was no longer eligible."],
+    vbs: ["La distance à la base la plus proche permettait de passer au VBS.", "The distance to the nearest base allowed a switch to VBS."],
+    vbs_repli: ["VBS indisponible. Le caster s’est replié sur une base.", "VBS unavailable. The caster fell back to a base."],
+    vbs_sortie: ["La distance est sortie de la fenêtre du VBS.", "The distance moved outside the VBS range."]
+  };
+  function instantChoix(v, lg) {
+    var d = VR.date(v);
+    return d ? VR.jourMois(d, lg) + " · " + VR.hm(d) : "—";
+  }
+  function raisonChoix(c, lg) {
+    if (Object.hasOwn(RAISONS_CHOIX, c.last_reason)) { return L(lg, RAISONS_CHOIX[c.last_reason][0], RAISONS_CHOIX[c.last_reason][1]); }
+    if (!c.choice_time && c.served_by === "none" && !c.last_reason) {
+      return L(lg, "Le caster n’a encore annoncé aucune source pour cette session.", "The caster has yet to report a source for this session.");
+    }
+    if (!c.last_reason && c.switches === 0 && c.choice_time) {
+      if (c.served_by === "base") {
+        return L(lg, "Premier choix. La base admissible la plus proche lors de la sélection.", "First selection. The nearest eligible base at the time.");
+      }
+      if (c.served_by === "vbs") {
+        return L(lg, "Premier choix. Le caster a engagé une liaison VBS.", "First selection. The caster initiated a VBS connection.");
+      }
+    }
+    return L(lg, "Motif non renseigné par le caster.", "The caster did not report a reason.");
+  }
+  function cheminVbs(montage) {
+    // Le montage virtuel VBS de /net incorpore les coordonnées exactes du rover.
+    return typeof montage === "string" && /^[+-]?\d+\.\d+\/[+-]?\d+\.\d+\//.test(montage);
+  }
+  function sourceTrace(p, virtuel, demande) {
+    var mp = p.mountpoint;
+    if (cheminVbs(mp)) { return { type: "vbs", montage: null }; }
+    if (typeof mp !== "string" || !mp || (virtuel && mp === demande)) { return { type: "inconnue", montage: null }; }
+    return { type: "base", montage: mp };
+  }
+  function historiqueSources(points, virtuel, demande, lg) {
+    var mesures = (Array.isArray(points) ? points : []).filter(function (p) { return p && VR.date(p.at); })
+      .map(function (p) { return { at: p.at, ms: +VR.date(p.at), source: sourceTrace(p, virtuel, demande) }; })
+      .sort(function (a, b) { return a.ms - b.ms; });
+    function memeSource(a, b) { return a.type === b.type && a.montage === b.montage; }
+    var lignes = [], precedent = null, reprise = false;
+    for (var i = 0; i < mesures.length;) {
+      var m = mesures[i++], source = m.source;
+      // Deux montages au même instant ne donnent pas un ordre de bascule utilisable.
+      while (i < mesures.length && mesures[i].ms === m.ms) {
+        if (!memeSource(source, mesures[i].source)) { source = { type: "inconnue", montage: null }; }
+        i++;
+      }
+      if (source.type === "inconnue") {
+        reprise = reprise || precedent !== null;
+        precedent = null;
+        continue;
+      }
+      var trou = reprise || (precedent !== null && m.ms - precedent.ms > TROU_TRACE_MS);
+      if (trou || !precedent || !memeSource(source, precedent.source)) {
+        var nom = source.type === "vbs" ? "VBS" : esc(source.montage);
+        var libelle = trou ? L(lg, " · après une période sans observation", " · after a gap in observations") : "";
+        lignes.push(VR.kv(instantChoix(m.at, lg), nom + libelle));
+      }
+      precedent = { source: source, ms: m.ms };
+      reprise = false;
+    }
+    var titre = L(lg, "Sources observées, 24 heures", "Observed sources, 24 hours");
+    if (!lignes.length) { return VR.note(L(lg, "Aucune source exploitable dans la trace de cette session.", "No usable source in this session’s track.")); }
+    return '<details class="rv-filtres"><summary>' + titre + "</summary>" + lignes.slice(-20).reverse().join("") +
+      VR.note(L(lg, "La trace garde au plus un relevé par minute. Les heures sont celles des relevés. Jusqu’à 20 observations d’une nouvelle source ou d’une reprise sont affichées. Des changements entre deux relevés peuvent manquer.",
+        "The track stores at most one sample per minute. Times are sample times. Up to 20 observations of a new source or a resumed track are shown. Changes between samples may be missing.")) + "</details>";
+  }
+  function estVirtuel(s, c) {
+    return !!c || /^(NEAR4?|VBS)$/i.test(s.requested || "") || !!(s.served && s.requested && s.served !== s.requested);
+  }
+  function choixRover(f, lg) {
+    var s = f.session || {}, c = f.virtual_choice;
+    var virtuel = estVirtuel(s, c);
+    if (s.demo || (!virtuel && s.kind !== "client")) { return ""; }
+    var historique = historiqueSources(f.track, virtuel, s.requested, lg);
+    if (!virtuel) { return historique; }
+    var titre = L(lg, "Routage du caster", "Caster routing");
+    if (!c) {
+      return VR.kv(titre, L(lg, "Relevé de la session indisponible.", "No routing snapshot for this session.")) + historique;
+    }
+    var raison = raisonChoix(c, lg);
+    var moment = c.served_by === "none" ? c.at : c.choice_time;
+    return VR.kv(titre, raison) +
+      (moment ? VR.kv(c.served_by === "none" ? L(lg, "Relevé du caster", "Caster snapshot") : L(lg, "Dernier choix", "Last selection"), instantChoix(moment, lg)) : "") +
+      (Number.isSafeInteger(c.switches) && c.switches >= 0 ? VR.kv(L(lg, "Bascules comptées par le caster", "Switches counted by the caster"), VR.nb(c.switches, lg)) : "") +
+      historique;
+  }
+  function sourceFiche(s, c, lg) {
+    if (c && c.served_by === "none") { return L(lg, "Aucune source", "No source"); }
+    var base = (c && c.served_by === "base" && c.base) || s.served;
+    if ((c && c.served_by === "vbs") || cheminVbs(base)) { return L(lg, "Liaison VBS", "VBS link"); }
+    if (!c && base === s.requested && estVirtuel(s, c)) {
+      return L(lg, "Source inconnue", "Unknown source");
+    }
+    return esc(base || "—");
+  }
   var NIVEAU = { info: ["mut", "info", "info"], warning: ["warn", "avertissement", "warning"], critical: ["err", "critique", "critical"] };
   function fiche(lg, D) {
     var f = st.fiche;
     if (!st.sel) { return ""; }
     var titre = L(lg, "Rover, session n° ", "Rover, session no. ") + esc(st.sel);
+    var attrs = ' id="fiche" tabindex="-1" aria-label="' + titre + '"';
     var fermer = VR.btn(L(lg, "Fermer", "Close"), null, false, ' data-rv="fermer"');
-    if (!f) { return VR.card("user", titre, "", VR.vide("vide", L(lg, "Chargement…", "Loading…"), "", null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", ' id="fiche"'); }
+    if (!f) { return VR.card("user", titre, "", VR.vide("vide", L(lg, "Chargement…", "Loading…"), "", null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", attrs); }
     if (f.erreur) {
       return VR.card("user", titre, "", VR.vide("inconnu", f.erreur.statut === 404 ? L(lg, "Session introuvable", "Session not found") : L(lg, "Donnée inconnue", "Unknown data"),
-        f.erreur.statut === 404 ? L(lg, "Cette session n’existe plus.", "This session no longer exists.") : VR.erreur(f.erreur, lg), null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", ' id="fiche"');
+        f.erreur.statut === 404 ? L(lg, "Cette session n’existe plus.", "This session no longer exists.") : VR.erreur(f.erreur, lg), null, lg) + '<div style="margin-top:14px">' + fermer + "</div>", "c12", attrs);
     }
     var s = f.session || {}, vivant = !s.ended_at, sol = VR.solution(s.quality, lg), op = st.role === "admin" || st.role === "operator";
     // Rover fictif du mode démonstration : étiquette, et aucune écriture (bouton désactivé).
@@ -198,7 +302,7 @@
       [L(lg, "État", "State"), vivant ? L(lg, "connecté", "connected") : L(lg, "session terminée", "session ended")],
       [L(lg, "Logiciel", "Software"), esc(s.software || s.user_agent || "—")],
       [L(lg, "Adresse IP", "IP address"), esc(s.ip || "—")],
-      [L(lg, "Base servie", "Base served"), esc(s.served || "—") + (s.requested && s.requested !== s.served ? L(lg, " (demandé : ", " (requested: ") + esc(s.requested) + ")" : "")],
+      [L(lg, "Base servie", "Base served"), sourceFiche(s, f.virtual_choice, lg) + (s.requested && estVirtuel(s, f.virtual_choice) ? L(lg, " (demandé : ", " (requested: ") + esc(s.requested) + ")" : "")],
       [L(lg, "Solution", "Solution"), sol[1] + (typeof s.nsats === "number" ? " · " + s.nsats + L(lg, " satellites", " satellites") : "") + (typeof s.hdop === "number" ? " · HDOP " + VR.nb(s.hdop, lg, 1) : "")],
       [L(lg, "Âge des corrections", "Correction age"), typeof s.diff_age === "number" ? VR.nb(s.diff_age, lg, 0) + " s" : "—"],
       [L(lg, "Durée", "Duration"), VR.duree(s.duration_s, lg)],
@@ -215,7 +319,7 @@
     ];
     var mesures = kvs.map(function (x) { return VR.kv(x[0], x[1]); });
     var corps = mesures.slice(0, 4).join("") + '<details class="rv-filtres"><summary>' +
-      L(lg, "Détails de la session", "Session details") + "</summary>" + mesures.slice(4).join("") + "</details>";
+      L(lg, "Détails de la session", "Session details") + "</summary>" + mesures.slice(4).join("") + "</details>" + choixRover(f, lg);
     var actions = [fermer];
     if (op && vivant) { actions.unshift(VR.btn(L(lg, "Couper la session", "Cut the session"), null, true, ' data-rv="couper"' + (s.demo === true ? " disabled" : ""))); }
     corps += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">' + actions.join("") + "</div>";
@@ -229,7 +333,7 @@
     });
     var sig = fl.length ? (D ? VR.tbl([L(lg, "Signalement", "Flag"), L(lg, "Niveau", "Level"), L(lg, "Ouvert", "Opened"), L(lg, "Suivi", "Follow-up"), ""], lignes, 760) : lignes.join(""))
       : VR.videVide(L(lg, "Les signalements de ce rover", "This rover’s flags"), L(lg, "si le hub en lève un", "if the hub raises one"), lg);
-    return VR.card("user", titre, vivant ? L(lg, "connecté", "connected") : L(lg, "terminée", "ended"), corps, D ? "c6" : "c12", ' id="fiche"') +
+    return VR.card("user", titre, vivant ? L(lg, "connecté", "connected") : L(lg, "terminée", "ended"), corps, D ? "c6" : "c12", attrs) +
       VR.card("pin", L(lg, "Trace, 24 heures", "Track, 24 hours"), "", trace(f.track, lg), D ? "c6" : "c12") +
       VR.card("warn", L(lg, "Signalements de ce rover", "Flags of this rover"), String(fl.length), sig, "c12");
   }
@@ -317,13 +421,14 @@
     var lignes = montres.map(function (r) {
       var sol = VR.solution(r.q, lg), how = comment(r, lg);
       var alt = r.alt === null ? "—" : VR.nb(r.alt, lg), hs = r.sol === null ? "—" : VR.nb(r.sol, lg), v = r.vitesse === null ? "—" : VR.nb1(r.vitesse, lg);
+      var lien = lienFiche(r, lg), demo = r.demo ? Vigie.fictif(lg) : "";
       if (D) {
         // Nom et zone, les deux textes longs, passent à la ligne : toutes les colonnes tiennent, « Distance » comprise.
-        return '<tr><td class="m" style="white-space:normal;min-width:150px">' + nomRover(r, lg) + (r.demo ? Vigie.fictif(lg) : "") + "</td><td>" + VR.tword(r.kind, r.milieu, r.label, how, lg) + '</td><td style="white-space:normal;min-width:150px">' + VR.texteZone(r, lg) + "</td>" +
+        return '<tr><td class="m" style="white-space:normal;min-width:150px">' + lien + demo + "</td><td>" + VR.tword(r.kind, r.milieu, r.label, how, lg) + '</td><td style="white-space:normal;min-width:150px">' + VR.texteZone(r, lg) + "</td>" +
           '<td class="m" style="text-align:right">' + alt + '</td><td class="m" style="text-align:right">' + hs + '</td><td class="m" style="text-align:right">' + v + "</td>" +
           '<td class="m">' + (r.cap === null ? "—" : Math.round(r.cap) + "°") + "</td><td>" + VR.pill(sol[0], sol[1]) + '</td><td class="m">' + base(r, lg) + '</td><td class="m">' + km(r.s.distance_km, lg) + "</td></tr>";
       }
-      return VR.prow('<span style="display:flex;align-items:center;gap:8px">' + VR.gicon(r.kind) + '<span style="font-family:\'IBM Plex Mono\',ui-monospace,monospace">' + (/^[0-9]{1,18}$/.test(r.id) ? '<a href="#' + r.id + '">' + nomRover(r, lg) + "</a>" : nomRover(r, lg)) + "</span>" + (r.demo ? Vigie.fictif(lg) : "") + "</span>", VR.pill(sol[0], sol[1]),
+      return VR.prow('<span style="display:flex;align-items:center;gap:8px">' + VR.gicon(r.kind) + '<span style="font-family:\'IBM Plex Mono\',ui-monospace,monospace">' + lien + "</span>" + demo + "</span>", VR.pill(sol[0], sol[1]),
         esc(VR.libelle(r.kind, r.label, lg)) + (how ? " (" + how + ")" : "") + " · " + VR.texteZone(r, lg) + " · " + alt + " m · " + v + " km/h · " + base(r, lg));
     });
     var corpsT;
@@ -415,11 +520,11 @@
     if (!id || st.charge || (st.fiche && st.fiche.id === id && Date.now() - st.ficheAt < 9000)) { return; }
     st.charge = true;
     o.api("/api/v1/rovers/" + encodeURIComponent(id)).then(function (f) { f.id = id; return f; }, function (e) {
-      if (e instanceof Vigie.Muet) { return st.fiche; }
+      if (e instanceof Vigie.Muet && st.fiche && st.fiche.id === id) { return st.fiche; }
       return { id: id, erreur: e };
     }).then(function (f) {
       st.charge = false;
-      if (st.sel !== id) { return; }
+      if (st.sel !== id) { lireFiche(o); return; }
       st.fiche = f; st.ficheAt = Date.now(); o.rendre();
     });
   }
@@ -437,9 +542,15 @@
     st.sel = selection;
     if (st.sel && (!st.fiche || st.fiche.id !== st.sel)) { st.fiche = null; }
     lireFiche(o);
-    if (st.aMontrer && st.fiche && main.querySelector("#fiche")) {
-      main.querySelector("#fiche").scrollIntoView({ block: "start" });
+    var panneau = main.querySelector("#fiche");
+    if (st.aMontrer && st.fiche && panneau) {
       st.aMontrer = null;
+      // La coquille restaure d’abord le focus qu’avait le sélecteur avant le rendu.
+      queueMicrotask(function () {
+        if (!panneau.isConnected || st.sel !== selection) { return; }
+        panneau.focus({ preventScroll: true });
+        panneau.scrollIntoView({ block: "start" });
+      });
     }
     var groupes = main.querySelectorAll('[role="group"]');
     if (groupes[0]) { groupes[0].querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.milieu = st.ordreMil[i] === st.milieu ? "" : st.ordreMil[i]; relire(o); }); }); }
@@ -447,9 +558,15 @@
     var nav = main.querySelector("nav[aria-label]");
     if (nav) { nav.querySelectorAll("a").forEach(function (a, i) { a.addEventListener("click", function (ev) { ev.preventDefault(); st.zone = st.chemins[i].slice(); st.milieu = ""; st.type = ""; relire(o); }); }); }
     var fs = main.querySelector("#rv-fiche");
-    if (fs) { fs.addEventListener("change", function () { var id = st.montres[fs.selectedIndex - 1]; if (id) { location.hash = "#" + id; } }); }
+    if (fs) { fs.addEventListener("change", function () {
+      var id = st.montres[fs.selectedIndex - 1];
+      if (id) { st.depuisChoix = String(id); location.hash = "#" + id; }
+    }); }
     main.querySelectorAll("#rv-liste .tbl tbody tr").forEach(function (tb, i) {
-      tb.addEventListener("click", function () { var id = st.montres[i]; if (id) { location.hash = "#" + id; } });
+      tb.addEventListener("click", function (ev) {
+        if (ev.target.closest("a")) { return; }
+        var id = st.montres[i]; if (id) { location.hash = "#" + id; }
+      });
     });
     var zs = main.querySelector("#zone-sous");
     if (zs) { zs.addEventListener("change", function () { var z = st.sous[zs.selectedIndex - 1]; if (z) { st.zone = z[0]; relire(o); } }); }
@@ -467,7 +584,17 @@
         if (a === "plus") { st.max += 100; o.rendre(); }
         if (a === "prec") { st.debut = Math.max(0, st.debut - 100); o.rafraichir(); }
         if (a === "suiv") { st.debut += 100; o.rafraichir(); }
-        if (a === "fermer") { history.replaceState(null, "", location.pathname); st.sel = null; st.fiche = null; o.rendre(); }
+        if (a === "fermer") {
+          var id = st.sel;
+          var depuisChoix = st.depuisChoix === id;
+          history.replaceState(null, "", location.pathname + location.search);
+          st.sel = null; st.fiche = null; st.aMontrer = null; st.depuisChoix = null;
+          o.rendre();
+          var lien = main.querySelector('#rv-liste a[href="#' + id + '"]');
+          var choix = main.querySelector("#rv-fiche");
+          var cible = depuisChoix ? choix || lien : lien || choix;
+          if (cible) { cible.focus(); }
+        }
         if (a === "couper") { couper(o, lg); }
       })();
     });

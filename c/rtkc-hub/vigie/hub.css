@@ -163,7 +163,8 @@ input.interrupteur:disabled{opacity:.55;cursor:default}
 .menu .tg{width:100%;padding:10px 14px 10px 12px;min-height:56px}
 .tg small{display:block;font-size:12px;color:var(--mut);font-weight:400;margin-top:2px}
 .rx{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,82%);gap:12px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
-.rxc:hover{border-color:var(--mut)}.dispb .lg{display:none}
+.rxc:hover{border-color:var(--mut)}
+@container (width < 900px){.dispb .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 @container (min-width:900px){.menu{left:auto;right:36px;width:360px;top:72px}.rx{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:0;overflow:visible}.dispb .lg{display:inline}}
 
 .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:14px 24px;flex-wrap:wrap}
@@ -171,6 +172,7 @@ input.interrupteur:disabled{opacity:.55;cursor:default}
 .ph p{margin:6px 0 0;color:var(--ink2);font-size:15px;max-width:70ch}
 .fs{border:0;margin:0;padding:0;min-width:0}
 .fg{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#nv-distant[hidden]{display:none}
 .fd{display:flex;flex-direction:column;gap:7px;min-width:0}
 .fd label{font-size:13px;font-weight:500;color:var(--ink2)}
 .fd input,.fd select{height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--p2);color:var(--ink);font:400 14.5px 'IBM Plex Mono',monospace;width:100%;box-sizing:border-box}
@@ -495,11 +497,11 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
 .app.pages-hub .rv-chiffres{display:flex;flex-wrap:wrap;align-items:center;gap:16px;min-width:0}
 .app.pages-hub .rv-chiffres>div{display:flex;flex-wrap:wrap;gap:12px 28px}
 .app.pages-hub .rv-totaux{margin:0 0 14px;padding:12px 14px;background:color-mix(in srgb,var(--rubrique) 7%,var(--p));border-radius:10px;font-size:14px;line-height:1.6}
-.app.pages-hub .rv-ligne a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.app.pages-hub .rv-ligne a,.app.pages-hub #rv-liste a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .app.pages-hub #rv-liste tbody tr{cursor:pointer}
 .app.pages-hub .dlg .pied button.rv-coupure{background:var(--err)!important;color:var(--onacc)!important;border-color:transparent!important}
 .app.pages-hub .dlg label:has(#md-drop)[hidden]{display:none!important}
-.app.pages-hub #rc-journal,.app.pages-hub #rc-totaux,.app.pages-hub #fiche{scroll-margin-top:12px}
+.app.pages-hub :is(#rc-journal,#rc-totaux,#fiche,#bascule,#fenetres){scroll-margin-top:12px}
 /* Alertes et rapports : le total reste à côté du titre, même sur téléphone. */
 .app.pages-hub .va-entete{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
 .app.pages-hub .va-entete>span:first-child{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--rubrique);background:color-mix(in srgb,var(--rubrique) 10%,transparent)}
@@ -638,4 +640,15 @@ details[open]>summary.deplier::after{margin-top:4px;transform:rotate(-135deg)}
   .app .main .programmes td:nth-child(4){grid-area:1/2}
   .app .programmes td:is(:nth-child(3),:last-child):before{content:attr(data-libelle) " · ";font:13px Verdana,Geneva,'DejaVu Sans',sans-serif;color:var(--mut)}
   .app .programmes a{padding:6px 0}
+}
+
+/* Livraison du programme et état du micrologiciel. */
+.app .mj-livraison{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.app .mj-livraison h3{margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:16px}
+.app .mj-livraison p{margin:8px 0;color:var(--ink2)}
+.app .mj-livraison ul{list-style:none;padding:0;max-height:42rem;overflow:auto;margin:8px 0}
+.app .mj-livraison li{padding:10px 0;border-top:1px solid var(--line);display:grid;grid-template-columns: minmax(0,2fr) minmax(0,3fr);gap:10px}
+.app .mj-livraison code{font-size:13px}
+@media(max-width:600px){
+  .app .mj-livraison li{grid-template-columns:1fr;gap:4px}
 }

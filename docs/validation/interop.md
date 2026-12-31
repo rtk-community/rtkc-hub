@@ -42,3 +42,17 @@ mot de passe, le reçoit. Ce n'est pas un défaut.
 L'inverse est contrôlé. Une source, c'est-à-dire une base qui publie,
 avec un mauvais mot de passe est refusée. En NTRIP 1 le caster répond
 `ERROR - Bad Password`. En NTRIP 2 il répond `401`. Les deux sont un refus.
+
+## Sourcetables distantes lues par Hub
+
+Lorsqu’un caster SSR répond en HTTP/1.1 avec une longueur de corps annoncée
+par `Content-Length`, Hub attend ce nombre d’octets. Si la connexion se ferme
+trop tôt, Hub signale une sourcetable tronquée et écarte les lignes reçues.
+La présence de `ENDSOURCETABLE` dans ces octets ne suffit pas à valider le corps.
+Ce contrôle suit la [RFC 9112, § 6.3, point 6](https://www.rfc-editor.org/rfc/rfc9112.html#name-message-body-length).
+
+La lecture conserve la tolérance historique pour les réponses
+`SOURCETABLE 200 OK` (NTRIP v1) et HTTP/1.0, ainsi que les règles propres
+aux corps sans longueur annoncée et aux réponses par blocs.
+Le banc du parseur se lance sans serveur ni réseau avec
+`make -C c/rtkc-hub essai-sourcetable`.

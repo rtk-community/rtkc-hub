@@ -97,6 +97,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
     assert.equal(await section.count(),0);
     if(route===HOTE) {
       assert.equal(await bloc.locator('#services .svs li').count(),3);
+      assert.equal(await bloc.locator('#services').evaluate(el => el === document.activeElement), true, 'la cible reçoit le focus après chargement');
       assert.equal(await bloc.locator('#services tbody tr').count(),3);
     }
   }
@@ -165,4 +166,12 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   await bouton.waitFor({ state: 'detached', timeout: 3000 });
   await bloc.locator('#gn-budget input').first().waitFor();
   console.log('ok    ressources illisibles dites telles ; hub muet : bandeau, puis « Réessayer »');
+
+  hote.last = null;
+  await page.goto('about:blank');
+  await ouvrir('serveur.html#services');
+  await sansAttente();
+  const cible = bloc.locator('#services');
+  assert.match(await cible.innerText(), /Aucun relevé disponible pour les services/);
+  assert.equal(await cible.evaluate(el => el === document.activeElement), true);
 }).catch(e => { console.error(e); process.exitCode = 1; });

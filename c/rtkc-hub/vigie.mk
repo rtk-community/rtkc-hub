@@ -221,6 +221,19 @@ vigie-acquittements-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-acquittements.cjs vigie $(B)/gen/vigie
 check: vigie-acquittements-check
 
+# Essais des pages dans node seul, sans navigateur ni page construite.
+ESSAIS_PAGES_NODE = choix-rover disponibilite episodes filtres-zones rover-indisponible suite-muettes trafic-sessions
+.PHONY: vigie-pages-node-check
+vigie-pages-node-check:
+	set -e; for t in $(ESSAIS_PAGES_NODE); do node ../../scripts/test-vigie-$$t.cjs; done
+check: vigie-pages-node-check
+
+# Actions des pages Ginan, secours et sources SSR, refus simulés compris, dans Chromium.
+.PHONY: vigie-actions-calculs-check
+vigie-actions-calculs-check: $(B)/gen/vigie/pages.js
+	set -e; for t in ginan secours ssr; do node ../../scripts/test-vigie-$$t-actions.cjs vigie $(B)/gen/vigie; done
+check: vigie-actions-calculs-check
+
 .PHONY: vigie-details-rovers-check
 vigie-details-rovers-check: $(B)/gen/vigie/pages.js
 	node ../../scripts/test-vigie-details-rovers.cjs vigie $(B)/gen/vigie

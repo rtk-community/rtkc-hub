@@ -104,8 +104,28 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		return 0;
 	if (mode == 1) {
 		mh_strline s;
-		if (mh_srctab_parse_str_line(t, tl, &s))
+		const char *fin = memchr(t, '\n', tl);
+		if (mh_srctab_parse_str_line(t, fin ? (size_t)(fin - t) : tl, &s)) {
 			(void)mh_str_category(&s);
+			json_t *annonce = mh_srctab_announcements(t, tl, s.f[1], s.fl[1]);
+			json_t *types = json_object_get(annonce, "announced_types");
+			json_t *periodes = json_object_get(annonce, "announced_period_ms");
+			json_int_t precedent = 0;
+			size_t i;
+			json_t *type;
+			json_array_foreach(types, i, type) {
+				json_int_t valeur = json_integer_value(type);
+				if (valeur <= precedent || valeur > 4095)
+					abort();
+				char cle[sizeof "4095"];
+				snprintf(cle, sizeof cle, "%u", (unsigned)valeur);
+				json_t *ms = json_object_get(periodes, cle);
+				if (ms && (!json_is_integer(ms) || json_integer_value(ms) <= 0))
+					abort();
+				precedent = valeur;
+			}
+			json_decref(annonce);
+		}
 		json_decref(mh_srctab_streams(t, tl));
 	} else if (mode == 2) {
 		/* compte, hôte, liste séparés par des octets nuls */

@@ -53,6 +53,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import essai_premier_mdp as socle  # noqa: E402  (Hub, psql, base jetable)
 from essai_bases_vigie import FauxCaster  # noqa: E402  (API d'administration du caster, réduite)
+import essai_publication as publication  # noqa: E402
 import audit_vigie_bases  # noqa: E402  (audit des pages Bases, hub à part)
 from essai_journaux_d4 import requete, login  # noqa: E402
 import audit_vigie_rovers  # noqa: E402  (audit des pages Rovers, hub à part)
@@ -456,7 +457,8 @@ def groupe_bases(base_url):
         # EPN une fois le premier état lu, et aucun fichier n'est téléchargé.
         code = node('test-hub-vigie-base-epn.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--base', 'OFFR')
         verifier(code == 0, f'fiche d\'une base, comparaison avec une station EPN, dans Chromium (code {code})')
-        code = node('test-hub-vigie-bases.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
+        doc = publication.preuve(fichier=bytes([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]))
+        code = node('test-hub-vigie-bases.cjs', '--preuve', publication.b64(json.dumps(doc).encode()), '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP)
         verifier(code == 0, f'pages « Bases » et fiche d\'une base dans Chromium (code {code})')
     return etapes
 
@@ -541,13 +543,14 @@ def groupe_systeme(binaire, base_url, racine):
     essais_bascule = racine / 'essais-bascule' / 'transitions.json'
 
     def etapes(h, base):
-        code = node('test-hub-vigie-systeme.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--jeton-agent', JETON_AGENT)
+        doc = publication.preuve('0.0.1', 'x86_64-gnu', fichier=Path('/bin/true').read_bytes())
+        code = node('test-hub-vigie-systeme.cjs', '--preuve', publication.b64(json.dumps(doc).encode()), '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--jeton-agent', JETON_AGENT)
         verifier(code == 0, f'groupe « Système » (Serveur, Comptes et droits, Données) dans Chromium (code {code})')
         # Audit du groupe Système (vigie/audit/systeme.md) : chaque élément pas encore essayé ci-dessus.
         code = node('audit-vigie-systeme.cjs', '--hub', f'http://127.0.0.1:{h.port}', '--mdp', ADMIN_MDP, '--jeton-agent', JETON_AGENT,
                     '--essais-bascule', str(essais_bascule))
         verifier(code == 0, f'audit du groupe « Système » dans Chromium (code {code})')
-    hub_groupe(binaire, base_url, racine, 'systeme', {'HOST_AGENT_TOKEN': JETON_AGENT, 'MH_MAINTENANCE_DIR': str(racine / 'maintenance'),
+    hub_groupe(binaire, base_url, racine, 'systeme', {'ESSAI_PUBLICATION': publication.PUBLIQUE, 'HOST_AGENT_TOKEN': JETON_AGENT, 'MH_MAINTENANCE_DIR': str(racine / 'maintenance'),
                                                       'MH_BASCULE_DIR': str(racine / 'bascule'),
                                                       'FAILOVER_TRANSITIONS_FILE': str(essais_bascule)}, etapes)
 
@@ -1213,7 +1216,7 @@ def jouer(binaire, base_url, racine, maquettes, v2=True):
     # Puis chaque groupe de pages dans son propre hub, sur une base neuve (comme dans sa branche).
     groupe_accueil(binaire, base_url, racine)
     hub_groupe(binaire, base_url, racine, 'reseau', {}, groupe_reseau)
-    hub_groupe(binaire, base_url, racine, 'bases', {}, groupe_bases(base_url))
+    hub_groupe(binaire, base_url, racine, 'bases', {'ESSAI_PUBLICATION': publication.PUBLIQUE}, groupe_bases(base_url))
     hub_groupe(binaire, base_url, racine, 'signal', {}, groupe_signal(base_url))
     hub_groupe(binaire, base_url, racine, 'moderation_bases', {}, groupe_bases_moderation(base_url))
     hub_groupe(binaire, base_url, racine, 'rovers', {}, groupe_rovers(base_url))
@@ -1252,6 +1255,7 @@ def base_offre(h, base_url, base):
     if (js or {}).get('state') == 'validation':
         st, _ = requete(h.port, 'POST', '/api/v1/bases/OFFR/state', {'state': 'active'}, jeton=jeton)
         verifier(st == 200, f'base OFFR validée par l\'API ({st})')
+    publication.contact(h.port, jeton, 'OFFR')
     socle.psql(base_url, base, "INSERT INTO station_versions (mountpoint, edition, arch, version)"
                " VALUES ('OFFR', 'station', 'aarch64-musl', '2.8.3')")
 

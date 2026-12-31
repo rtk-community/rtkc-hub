@@ -84,10 +84,16 @@ essai(async ({ page, bloc, api, ouvrir }) => {
     await ouvrir('accueil.html');
     assert.equal(await puce(), points(3), lg + ', accueil : alertes et base muette sans alerte');
     api['/api/v1/alerts'] = [];
-    // Vue d'ensemble refusée : le nombre de rovers est inconnu, pas zéro.
+    for (const [client, fr, anglais] of [[1, '1 session rover ouverte.', '1 open rover session.'],
+      [1234, '1 234 sessions rover ouvertes.', '1 234 open rover sessions.']]) {
+      api['/api/v1/overview'] = { ...bilan({}), sessions_open: { client } };
+      await ouvrir('accueil.html');
+      assert((await texte(bandeau)).includes(en ? anglais : fr), lg + ', accueil : sessions ouvertes ' + client);
+    }
+    // Vue d'ensemble refusée : le nombre de sessions rover est inconnu, pas zéro.
     api['/api/v1/overview'] = (r) => r.fulfill({ status: 500, json: { error: 'panne' } });
     await ouvrir('accueil.html');
-    assert((await texte(bandeau)).includes(en ? 'The number of rovers is unknown.' : 'Le nombre de rovers est inconnu.'), lg + ', accueil : rovers inconnus ; lu : ' + await texte(bandeau));
+    assert((await texte(bandeau)).includes(en ? 'The number of rover sessions is unknown.' : 'Le nombre de sessions rover est inconnu.'), lg + ', accueil : sessions inconnues ; lu : ' + await texte(bandeau));
 
     // ---- Accueil : heure du pic, de la veille ou du jour ; demande d'appairage de la veille
     const heure = (ms) => page.evaluate((t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }, maintenant - ms);

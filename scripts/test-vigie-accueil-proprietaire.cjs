@@ -30,8 +30,8 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const texte = async () => (await bloc.locator('main').innerText()).replace(/\s+/g, ' ');
   const demandees = () => lectures.map((x) => x.split('?')[0]);
 
-  for (const [lg, titre, rovers, valider] of [['fr', 'Vos bases qui diffusent : 1 sur 3.', '4 rovers reçoivent les corrections de vos bases.', '1 attend la validation de l’équipe du hub.'],
-    ['en', 'Your bases broadcasting: 1 out of 3.', '4 rovers are receiving corrections from your bases.', '1 is waiting for approval by the hub team.']]) {
+  for (const [lg, titre, rovers, valider] of [['fr', 'Vos bases qui diffusent : 1 sur 3.', '4 sessions rover ouvertes sur vos bases.', '1 attend la validation de l’équipe du hub.'],
+    ['en', 'Your bases broadcasting: 1 out of 3.', '4 open rover sessions on your bases.', '1 is waiting for approval by the hub team.']]) {
     await page.addInitScript((l) => localStorage.setItem('rtkc.lang', l), lg);
     for (const w of [1440, 390]) {
       await page.setViewportSize({ width: w, height: 900 });
@@ -41,6 +41,7 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
       const t = await texte(), quoi = lg + ' ' + w + ' px : ';
       assert.equal(await bloc.locator('h1').innerText(), titre, quoi + 'titre');
       if (w > 1000) { await bloc.locator('header').getByText(lg === 'fr' ? /^777 bases sur le hub$/ : /^777 bases on the hub$/).waitFor(); }
+      assert(!/reçoivent les corrections|are receiving corrections/.test(t), quoi + 'la connexion ne prouve pas la réception');
       assert(t.includes(rovers) && t.includes(valider), quoi + 'rovers et validation de ses bases ; lu : ' + t.slice(0, 400));
       assert(!/Donnée inconnue|Réessayer|Unknown data|Try again|Retry/.test(t), quoi + 'rien d’« inconnu » faute de droits ; lu : ' + t);
       assert(!/777|555|888|666|444|\b99\b|\bTo\b|\bTB\b/.test(t), quoi + 'aucun total de tout le hub ; lu : ' + t);
@@ -76,10 +77,15 @@ essai(async ({ page, bloc, api, ouvrir, lectures }) => {
   const beaucoup = Array.from({ length: 60 }, (_, i) => 'M' + i);
   api['/api/v1/bases'] = { items: beaucoup.map((mp) => base(mp, 'active', 0)) };
   api['/api/v1/bases-live'] = { caster_up: true, bases_total: 60, bases_live: 0, bases_silent: 60, items: beaucoup.map((mountpoint) => ({ mountpoint, live: false, silent_s: 900 })) };
-  for (const [nom, url] of [[/^Voir les demandes/, /appairages\.html/], [/60 bases muettes/, /bases\.html/]]) {
-    await ouvrir('accueil.html');
-    await bloc.locator('main .g > section > div:last-child > button').filter({ hasText: nom }).click();
-    await page.waitForURL(url);
-  }
+  await ouvrir('accueil.html');
+  await bloc.getByRole('button', { name: /^Voir les demandes/ }).click();
+  await page.waitForURL(/appairages\.html/);
+  await ouvrir('accueil.html');
+  const suite = bloc.getByRole('link', { name: 'Voir les 60 bases muettes', exact: true });
+  await suite.focus();
+  await suite.press('Enter');
+  await page.waitForURL(/bases\.html\?zone=monde&diffusion=muette$/);
+  await bloc.locator('.base-filtres [aria-label="État"] [aria-current="true"]').getByText('60', { exact: true }).waitFor();
+  await bloc.locator('.base-liste').getByRole('heading', { name: 'Liste des bases · Monde' }).waitFor();
   console.log('accueil d’un propriétaire (fr, en ; 1440 et 390 px), d’un lecteur et d’un opérateur : OK');
 }).catch((e) => { console.error(e); process.exitCode = 1; });

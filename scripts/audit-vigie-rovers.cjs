@@ -297,7 +297,8 @@ const propre = (s) => s.replace(/\s+/g, ' ').trim();
 
     // =========================================================== Carte
     await aller('rovers-carte.html');
-    const carte = main().locator('svg[role="img"]').first();
+    // Carte avec des rovers : un groupe de repères à ouvrir ; sans rover : une image.
+    const carte = main().locator('svg[data-amas-quoi="rovers"], svg[role="img"]').first();
     const titres = async () => (await carte.locator('title').allTextContents()).map(propre);
     let tt2 = await titres();
     const bases = (await api('GET', '/api/v1/rovers/map')).j.features.filter((f) => f.properties.kind === 'base');

@@ -51,10 +51,10 @@
       points: function (n) { return n ? n + (n > 1 ? " points à surveiller" : " point à surveiller") : "Rien à surveiller"; }, etatInconnu: "État inconnu", aucuneBase: "Aucune base reliée", aucuneMienne: "Aucune base à votre compte",
       direct: "en direct · ",
       titre: function (a, t, n) { return "Le réseau diffuse : " + a + (n > 1 ? " bases sur " : " base sur ") + t + "."; },
-      rovers: function (n) { return n + (n > 1 ? " rovers reçoivent leurs corrections." : " rover reçoit ses corrections."); },
+      rovers: function (n) { return nb(n, "fr") + (n > 1 ? " sessions rover ouvertes." : " session rover ouverte."); },
       // Compte propriétaire : seulement ses bases, jamais un total du hub.
       titreMien: function (a, t) { return "Vos bases qui diffusent : " + a + " sur " + t + "."; },
-      roversMiens: function (n) { return n + (n > 1 ? " rovers reçoivent les corrections de vos bases." : " rover reçoit les corrections de vos bases."); },
+      roversMiens: function (n) { return nb(n, "fr") + (n > 1 ? " sessions rover ouvertes sur vos bases." : " session rover ouverte sur vos bases."); },
       validerMien: function (n) { return n ? " ; " + n + (n > 1 ? " attendent la validation de l’équipe du hub." : " attend la validation de l’équipe du hub.") : "."; },
       basesMiennes: "Vos bases actives", surMesBases: "sur vos bases",
       muettes: function (n, l) {
@@ -65,7 +65,7 @@
       absentes: function (n) { return n + (n > 1 ? " entrées absentes de la table des sources" : " entrée absente de la table des sources") + ", hors des comptes."; },
       voirAbsentes: "Les voir",
       horsAlerte: function (n) { return n + (n > 1 ? " bases muettes ne sont pas comptées à surveiller" : " base muette n’est pas comptée à surveiller") + " : en quarantaine, en validation, ou relais d’un autre caster."; },
-      roversNd: "Le nombre de rovers est inconnu.",
+      roversNd: "Le nombre de sessions rover est inconnu.",
       voirMuettes: function (n) { return n > 1 ? "Voir les " + n + " bases muettes" : "Voir la base muette"; },
       aValider: function (n) { return n + (n > 1 ? " bases à valider" : " base à valider"); },
       basesActives: "Bases actives", sur: function (t) { return "sur " + t; },
@@ -102,6 +102,7 @@
       caster: "Caster", enService: "en service", injoignable: "injoignable", sessions: "Sessions ouvertes",
       sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Débit sortant", debitEntrant: "Débit entrant",
       ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "régénérée à " + h; }, regenereeLe: function (d) { return "régénérée le " + d; },
+      voirSessions: "Voir les connexions NTRIP", voirServices: "Voir les services de la machine",
       refus: "Refus depuis 1 h", nd: "non disponible",
       enDirectTitre: "Débits en direct", dixMin: "10 dernières minutes", entrant: "reçu des sources", sortant: "envoyé aux rovers",
       courbeDebit: "Débit entrant et sortant du caster, une mesure toutes les 5 secondes, 10 dernières minutes",
@@ -138,9 +139,9 @@
       points: function (n) { return n ? n + (n > 1 ? " things to watch" : " thing to watch") : "Nothing to watch"; }, etatInconnu: "Unknown state", aucuneBase: "No base linked", aucuneMienne: "No base on your account",
       direct: "live · ",
       titre: function (a, t, n) { return "The network is broadcasting: " + a + (n === 1 ? " base out of " : " bases out of ") + t + "."; },
-      rovers: function (n) { return n + (n > 1 ? " rovers are receiving their corrections." : " rover is receiving its corrections."); },
+      rovers: function (n) { return nb(n, "en") + (n === 1 ? " open rover session." : " open rover sessions."); },
       titreMien: function (a, t) { return "Your bases broadcasting: " + a + " out of " + t + "."; },
-      roversMiens: function (n) { return n + (n > 1 ? " rovers are receiving corrections from your bases." : " rover is receiving corrections from your bases."); },
+      roversMiens: function (n) { return nb(n, "en") + (n === 1 ? " open rover session on your bases." : " open rover sessions on your bases."); },
       validerMien: function (n) { return n ? "; " + n + (n > 1 ? " are waiting for approval by the hub team." : " is waiting for approval by the hub team.") : "."; },
       basesMiennes: "Your active bases", surMesBases: "on your bases",
       muettes: function (n, l) {
@@ -151,7 +152,7 @@
       absentes: function (n) { return n + (n > 1 ? " entries missing from the source table" : " entry missing from the source table") + ", left out of the counts."; },
       voirAbsentes: "See them",
       horsAlerte: function (n) { return n + (n > 1 ? " silent bases are not counted as things to watch" : " silent base is not counted as a thing to watch") + ": in quarantine, awaiting approval, or relayed from another caster."; },
-      roversNd: "The number of rovers is unknown.",
+      roversNd: "The number of rover sessions is unknown.",
       voirMuettes: function (n) { return n > 1 ? "See the " + n + " silent bases" : "See the silent base"; },
       aValider: function (n) { return n + (n > 1 ? " bases to approve" : " base to approve"); },
       basesActives: "Active bases", sur: function (t) { return "out of " + t; },
@@ -188,6 +189,7 @@
       caster: "Caster", enService: "in service", injoignable: "unreachable", sessions: "Open sessions",
       sessionsVal: function (r, s) { return r + " rovers · " + s + " sources"; }, debitSortant: "Outgoing rate", debitEntrant: "Incoming rate",
       ports: "Ports", sourcetable: "Sourcetable", regeneree: function (h) { return "regenerated at " + h; }, regenereeLe: function (d) { return "regenerated on " + d; },
+      voirSessions: "View NTRIP connections", voirServices: "View services on this host",
       refus: "Refusals in the last hour", nd: "not available",
       enDirectTitre: "Live data rates", dixMin: "last 10 minutes", entrant: "received from sources", sortant: "sent to rovers",
       courbeDebit: "Caster incoming and outgoing rate, one reading every 5 seconds, last 10 minutes",
@@ -562,7 +564,7 @@
     } else {
       var muettes = m.liste.filter(function (b) { return b.live === false; }), longues = muettes.filter(function (b) { return b.silence !== null && b.silence > 7 * 3600; }).length;
       gauche = tete + '<h1 class="h1" style="margin:0;font-family:' + DISP + ';font-weight:600;letter-spacing:-.02em;line-height:1.05">' + (d.proprio ? t.titreMien : t.titre)(nb(lv.bases_live, lg), nb(lv.bases_total, lg), lv.bases_live) + "</h1>" +
-        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (rovers === null ? t.roversNd : (d.proprio ? t.roversMiens : t.rovers)(nb(rovers, lg))) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
+        '<p style="margin:0;font-size:16px;line-height:1.6;color:var(--ink2);max-width:46em">' + (rovers === null ? t.roversNd : (d.proprio ? t.roversMiens : t.rovers)(rovers)) + t.muettes(lv.bases_silent, longues) + (d.proprio ? t.validerMien : t.valider)(valid) + "</p>" +
         (lv.bases_silent || valid && !d.proprio ? '<div style="display:flex;gap:10px;flex-wrap:wrap">' + (lv.bases_silent ? bouton(t.voirMuettes(lv.bases_silent), I.arrow, nTues ? "var(--warn)" : "", "", A.hero, "#muettes") : "") +
           (valid && !d.proprio ? bouton(t.aValider(valid), "", "", "", A.hero, "bases-moderation.html") : "") + "</div>" : "");
     }
@@ -932,7 +934,8 @@
     if (toutes > MUETTES_MAX) {
       l = l.slice(0, MUETTES_MAX);
       suite = '<p style="margin:12px 0 0;font-size:13.5px;color:var(--ink2)">' + t.muettesSuite(nb(MUETTES_MAX, lg), nb(toutes, lg)) + "</p>" +
-        '<div style="margin-top:10px">' + bouton(t.voirMuettes(toutes), I.arrow, "", "", A.boutons, "bases.html") + "</div>";
+        '<div style="margin-top:10px"><a href="bases.html?zone=monde&amp;diffusion=muette" style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink)">' +
+        ico(16, "currentColor", "2", I.arrow) + t.voirMuettes(toutes) + "</a></div>";
     }
     var corps;
     if (!tel) {
@@ -1029,6 +1032,9 @@
   }
 
   // ------------------------------------------------------------------ 8. caster
+  function lienDiagnostic(page, texte) {
+    return '<a href="' + page + '" style="display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:3px">' + texte + "</a>";
+  }
   function caster(lg, d, m) {
     var t = T[lg], ov = d.ov.ok && d.ov.v ? d.ov.v : null, so = ov && ov.sessions_open ? ov.sessions_open : {};
     var up = m.lv ? m.lv.caster_up : null;
@@ -1043,7 +1049,7 @@
     var corps = kv(t.sessions, ov ? t.sessionsVal(nb(num(so.client) || 0, lg), nb((num(so.source) || 0) + (num(so.source_fetcher) || 0), lg)) : "—") +
       kv(t.debitSortant, direct && direct.caster_up ? debit(direct.kbps_out, lg) : "—") +
       kv(t.ports, ports.length ? ports.join(" · ") : "—") +
-      kv(t.sourcetable, st ? (jours(st) <= 0 ? t.regeneree(hm(st)) : t.regenereeLe(quand(st, lg))) : "—") + kv(t.refus, t.nd);
+      kv(t.sourcetable, st ? (jours(st) <= 0 ? t.regeneree(hm(st)) : t.regenereeLe(quand(st, lg))) : "—") + kv(t.refus, t.nd) + lienDiagnostic("sessions.html", t.voirSessions);
     return card(I.cast, t.caster, up === true ? t.enService : up === false ? t.injoignable : "—", corps, "c6");
   }
 
@@ -1067,7 +1073,8 @@
       if (at && Date.now() - at.getTime() > 48 * 36e5) { svCol = "var(--warnt)"; }
     }
     var sauvegarde = d.admin ? '<a href="sauvegarde.html" style="color:inherit;text-decoration:underline">' + t.sauvegarde + "</a>" : t.sauvegarde;
-    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(sauvegarde, esc(sv), svCol), "c6");
+    return card(I.chip, t.serveur, "", kv(t.cpu, cpu[0], cpu[1]) + kv(t.mem, mem[0], mem[1]) + kv(t.disque, dsk[0], dsk[1]) + kv(t.secours, esc(sec), secCol) + kv(sauvegarde, esc(sv), svCol) +
+      lienDiagnostic("serveur.html#services", t.voirServices), "c6");
   }
 
   // ------------------------------------------------------------------ 10. sous les panneaux de base
@@ -1174,7 +1181,7 @@
     }
     // Bandeau : bases muettes, bases à valider.
     var bh = sections[0] ? sections[0].querySelectorAll("button") : [];
-    // « Voir les bases muettes » mène au panneau « Bases muettes » de cette page, qui les liste toutes.
+    // « Voir les bases muettes » mène au panneau « Bases muettes » de cette page.
     var versMuettes = function () {
       var s = sections[4], h = s && s.querySelector("h2");
       if (!h) { return; }
@@ -1221,7 +1228,7 @@
         outils.rendre();
       });
     });
-    // Toutes les alertes, suite des bases muettes, voir les demandes : les boutons en bas de panneau, dans l'ordre.
+    // Toutes les alertes, voir les demandes : les boutons en bas de panneau, dans l'ordre.
     var autres = sections.slice(3).map(function (x) { return x ? x.querySelector(":scope > div:last-child > button") : null; }).filter(Boolean);
     A.boutons.forEach(function (p, i) { clic(autres[i], function () { aller(p); }); });
     var zq = main.querySelector("#zq");

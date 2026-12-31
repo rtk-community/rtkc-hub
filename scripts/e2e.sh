@@ -108,6 +108,10 @@ else
   export MH_LOG=info
   HUB_C_SANS_CONSTRUCTION="${E2E_SKIP_BUILD:-0}" hub_c_programmes "$HB" "$W/hub-c-construction.log" \
     || fail "construction du hub C ($W/hub-c-construction.log)"
+  # Même hub, qui accepte la clé de publication tirée par cet essai (contrat 17).
+  [ "${E2E_SKIP_BUILD:-0}" = 1 ] || make -s -C "$ROOT/c/rtkc-hub" build/mh-backoffice-essai >> "$W/hub-c-construction.log" 2>&1 \
+    || fail "construction du hub C d'essai ($W/hub-c-construction.log)"
+  ln -sfn "$ROOT/c/rtkc-hub/build/mh-backoffice-essai" "$HB/backoffice"
   echo "  hub essayé : hub C ($HB)"
 fi
 
@@ -221,6 +225,24 @@ export HUB_STATION_QUOTA_PER_MIN=60
 # en production (contrôle de l'en-tête Host, #154).
 export HUB_ALLOWED_HOSTS=api.essai.test,ntrip.essai.test
 mkdir -p "$W/wg" && echo "aGVsbG9oZWxsb2hlbGxvaGVsbG9oZWxsb2hlbGxvaGU=" > "$W/wg/server.pub"
+
+# Clé de publication du projet, tirée pour cet essai : le hub refuse une version sans sa signature.
+openssl genpkey -algorithm ed25519 -out "$W/projet.pem" 2>/dev/null || fail "clé de publication d'essai"
+ESSAI_PUBLICATION="ed25519:$(openssl pkey -in "$W/projet.pem" -pubout -outform DER | tail -c 32 | base64 -w0)"
+export ESSAI_PUBLICATION
+# preuve_projet <programme> <version> <architecture> : manifeste officiel signé, en base64.
+preuve_projet() {
+  python3 - "$1" "$2" "$3" "$W/projet.pem" <<'EOF2'
+import base64, hashlib, json, subprocess, sys, tempfile
+b = open(sys.argv[1], "rb").read()
+m = dict(version=sys.argv[2], edition="station", arch=sys.argv[3], sha256=hashlib.sha256(b).hexdigest(), size=len(b),
+         archive_sha256="1" * 64, archive_size=100, severity="normal", notes={"fr": ["Essai."], "en": ["Test."]})
+with tempfile.NamedTemporaryFile() as f:
+    f.write(json.dumps(m, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()); f.flush()
+    s = subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", sys.argv[4], "-in", f.name], check=True, capture_output=True).stdout
+print(base64.b64encode(json.dumps({"manifest": m, "signature": "ed25519:" + base64.b64encode(s).decode()}).encode()).decode())
+EOF2
+}
 
 echo "== démarrage"
 "$CASTER_BIN" -c "$W/caster.yaml" > "$W/caster.out.log" 2>&1 & PIDS+=($!)
@@ -1326,9 +1348,15 @@ STATION_TEST_GUARD="$B/rtkc-station" bash "$ROOT/deploy/station/test-station-lau
   || fail "lanceur A/B : $(grep ÉCHEC "$W/launcher.log" | head -3)$(grep -q ÉCHEC "$W/launcher.log" || tail -3 "$W/launcher.log")"
 ok "lanceur A/B : relance, compteur de démarrages, retour arrière (nombre et âge), binaire installé prioritaire quand il change"
 ARCH_E2E="$(uname -m)-gnu"
-strip -o "$W/ms/station-v999" "$B/rtkc-station-master" 2>/dev/null || cp "$B/rtkc-station-master" "$W/ms/station-v999"
+strip -o "$W/ms/station-v999" "$B/rtkc-station" 2>/dev/null || cp "$B/rtkc-station" "$W/ms/station-v999"
+if [ "$E2E_HUB" = c ]; then
+  code=$(curl -s -o "$W/ms/sans-preuve.json" -w '%{http_code}' -X POST "localhost:$PORT_H/api/v1/updates/releases/upload" \
+    -H "authorization: Bearer $TOKEN" -H "X-Version: 9.9.9" -H "X-Edition: station" -H "X-Arch: $ARCH_E2E" --data-binary "@$W/ms/station-v999")
+  [ "$code" = 400 ] || fail "version sans signature du projet acceptée : HTTP $code"
+fi
 R=$(curl -fsS -X POST "localhost:$PORT_H/api/v1/updates/releases/upload" -H "authorization: Bearer $TOKEN" \
-  -H "X-Version: 9.9.9" -H "X-Edition: master" -H "X-Arch: $ARCH_E2E" -H "X-Notes: essai e2e" \
+  -H "X-Version: 9.9.9" -H "X-Edition: station" -H "X-Arch: $ARCH_E2E" -H "X-Notes: essai e2e" \
+  -H "X-Project-Manifest: $(preuve_projet "$W/ms/station-v999" 9.9.9 "$ARCH_E2E")" \
   --data-binary "@$W/ms/station-v999") || fail "publication de la version 9.9.9"
 REL_OK=$(echo "$R" | json 'd["id"]'); echo "$R" | json 'd["signing_key"].startswith("ed25519:") and len(d["sha256"]) == 64' | has True || fail "version publiée : $R"
 curl -fsS "localhost:$PORT_H/api/v1/meta" | json 'd["update_signing_key"].startswith("ed25519:")' | has True || fail "clé de signature absente de /meta"
@@ -1349,26 +1377,24 @@ assert sig["manifest"] == pub["manifest"] and sig["signature"] == pub["signature
 b = open(os.path.join(d, "rel-999.bin"), "rb").read()
 assert hashlib.sha256(b).hexdigest() == pub["sha256"] == sig["manifest"]["sha256"]
 assert open(os.path.join(d, "station-v999"), "rb").read() == b
-assert "rtkc-station-master-9.9.9-" in open(os.path.join(d, "rel-999.h")).read()
+assert "rtkc-station-station-9.9.9-" in open(os.path.join(d, "rel-999.h")).read()
 EOF2
 code=$(curl -s -o /dev/null -w '%{http_code}' "localhost:$PORT_H/api/v1/updates/releases/$REL_OK/signed.json")
 [ "$code" = 401 ] || fail "manifeste signé sans authentification : HTTP $code"
-# Version corrompue sur le disque du hub après publication : la station doit la refuser (SHA-256).
+# Version corrompue sur le disque du hub après publication : jamais installée (SHA-256).
 R=$(curl -fsS -X POST "localhost:$PORT_H/api/v1/updates/releases/upload" -H "authorization: Bearer $TOKEN" \
-  -H "X-Version: 9.9.8" -H "X-Edition: master" -H "X-Arch: $ARCH_E2E" --data-binary "@$W/ms/station-v999") || fail "publication de la version 9.9.8"
+  -H "X-Version: 9.9.8" -H "X-Edition: station" -H "X-Arch: $ARCH_E2E" \
+  -H "X-Project-Manifest: $(preuve_projet "$W/ms/station-v999" 9.9.8 "$ARCH_E2E")" --data-binary "@$W/ms/station-v999") || fail "publication de la version 9.9.8"
 REL_BAD=$(echo "$R" | json 'd["id"]')
 # Mêmes taille et en-tête, 8 octets changés au milieu : seul le SHA-256 peut le voir (un fichier
 # allongé est refusé plus tôt, taille annoncée dépassée : response_too_large).
-python3 - "$W/updates/master/9.9.8/$ARCH_E2E/rtkc-station" <<'EOF2'
+python3 - "$W/updates/station/9.9.8/$ARCH_E2E/rtkc-station" <<'EOF2'
 import os, sys
 with open(sys.argv[1], "r+b") as f:
     f.seek(os.path.getsize(sys.argv[1]) // 2)
     f.write(b"corrompu")
 EOF2
 api /updates/releases | json 'len(d["releases"])' | has 2 || fail "liste des versions"
-NOW_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-R=$(api /updates/rollouts -H 'content-type: application/json' -d "{\"release_id\":$REL_BAD,\"name\":\"corrompue\",\"select\":{\"mountpoints\":[\"SIM1\"]},\"batches\":[{\"at_utc\":\"$NOW_UTC\",\"share\":1.0}],\"window_min\":30,\"jitter_min\":0,\"max_failures\":0}") || fail "plan corrompu"
-ROLL_BAD=$(echo "$R" | json 'd["id"]'); echo "$R" | json 'd["stations"][0]["mountpoint"] == "SIM1" and d["stations"][0]["state"] == "planned"' | has True || fail "plan corrompu : $R"
 cat > "$W/ms/station.toml" <<EOF2
 [station]
 name = "Essai e2e OTA"
@@ -1394,21 +1420,35 @@ listen = "127.0.0.1:15098"
 EOF2
 rm -rf "$W/ms/bin"
 # Boucle de relance (rôle de systemd) : le code 75 demande une relance par le lanceur.
-( set +e; while true; do STATION_BASE_DIR="$W/ms" STATION_UPDATE_MAX_AGE_S=120 "$ROOT/deploy/station/station-launcher.sh" "$B/rtkc-station-master" --config "$W/ms/station.toml" >> "$W/ms/station-ota.log" 2>&1; rc=$?; [ "$rc" -eq 75 ] || break; sleep 1; done ) & MS2_PID=$!
+( set +e; while true; do STATION_BASE_DIR="$W/ms" STATION_UPDATE_MAX_AGE_S=120 "$ROOT/deploy/station/station-launcher.sh" "$B/rtkc-station" --config "$W/ms/station.toml" >> "$W/ms/station-ota.log" 2>&1; rc=$?; [ "$rc" -eq 75 ] || break; sleep 1; done ) & MS2_PID=$!
 PIDS+=($MS2_PID)
+# Le hub ne retient une base qu'après un appel de sa Station au service de mise à jour.
+if [ "$E2E_HUB" = c ]; then
+  for _ in $(seq 1 45); do
+    api "/updates/releases?preview=true" | json 'any(s["mountpoint"] == "SIM1" and s["eligible"] for s in d["preview"]["stations"])' | has True && break
+    sleep 2
+  done
+  api "/updates/releases?preview=true" | json 'any(s["mountpoint"] == "SIM1" and s["eligible"] and s["path"] == "tunnel" for s in d["preview"]["stations"])' | has True \
+    || fail "SIM1 non retenue : $(api "/updates/releases?preview=true" | json 'd["preview"]')"
+fi
+NOW_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+R=$(api /updates/rollouts -H 'content-type: application/json' -d "{\"release_id\":$REL_BAD,\"name\":\"corrompue\",\"select\":{\"mountpoints\":[\"SIM1\"]},\"batches\":[{\"at_utc\":\"$NOW_UTC\",\"share\":1.0}],\"window_min\":30,\"jitter_min\":0,\"max_failures\":0}") || fail "plan corrompu"
+ROLL_BAD=$(echo "$R" | json 'd["id"]'); echo "$R" | json 'd["stations"][0]["mountpoint"] == "SIM1" and d["stations"][0]["state"] == "planned"' | has True || fail "plan corrompu : $R"
 for _ in $(seq 1 60); do
   sleep 3
   api /updates/rollouts/$ROLL_BAD | json 'd["stations"][0]["state"] == "failed" and d["state"] == "paused"' | has True && break
 done
 api /updates/rollouts/$ROLL_BAD > "$W/ms/roll-bad.json"
-python3 - "$W/ms/roll-bad.json" <<'EOF2' || fail "plan corrompu : $(cut -c1-500 "$W/ms/roll-bad.json")"
-import json, sys
+python3 - "$W/ms/roll-bad.json" "$E2E_HUB" "$W/ms/bin" <<'EOF2' || fail "plan corrompu : $(cut -c1-500 "$W/ms/roll-bad.json")"
+import json, os, sys
 d = json.load(open(sys.argv[1]))
 s = d["stations"][0]
-assert s["state"] == "failed" and "checksum" in (s["reason"] or ""), s
+# Le hub C relit le fichier et refuse de le servir (409) ; avec le hub Rust, la Station s'en aperçoit.
+assert s["state"] == "failed" and {"c": "409", "rust": "checksum"}[sys.argv[2]] in (s["reason"] or ""), s
+assert not os.path.exists(os.path.join(sys.argv[3], "9.9.8")), "version corrompue posée sur la Station"
 assert d["state"] == "paused" and d["failures"] == 1, d
 EOF2
-ok "mise à jour corrompue refusée par la station (SHA-256), plan mis en pause au premier échec"
+ok "mise à jour corrompue sur le disque du hub : jamais installée (SHA-256), plan mis en pause au premier échec"
 R=$(api /updates/rollouts -H 'content-type: application/json' -d "{\"release_id\":$REL_OK,\"name\":\"9.9.9 sur SIM1\",\"select\":{\"mountpoints\":[\"SIM1\"]},\"batches\":[{\"at_utc\":\"$NOW_UTC\",\"share\":1.0}],\"window_min\":30,\"jitter_min\":0}") || fail "plan 9.9.9"
 ROLL_OK=$(echo "$R" | json 'd["id"]')
 for _ in $(seq 1 80); do
@@ -1429,7 +1469,7 @@ assert prev.startswith("system-") and os.path.isfile(os.path.join(base, "bin", p
 assert not os.path.exists(os.path.join(base, "bin", "pending.json")), "marqueur effacé"
 assert os.listdir(os.path.join(base, "bin", "history")), "historique"
 EOF2
-api /updates/fleet | json 'any(f["edition"] == "master" and f["stations"] >= 1 for f in d)' | has True || fail "flotte par version"
+api /updates/fleet | json 'any(f["edition"] == "station" and f["stations"] >= 1 for f in d)' | has True || fail "flotte par version"
 api /bases/SIM1 -H 'accept: application/json' > /dev/null
 curl -fsS 127.0.0.1:18098/api/status | json 'd["hub"]["update"]["state"]' | has confirmed || fail "état local de la mise à jour : $(curl -s 127.0.0.1:18098/api/status | json 'd["hub"]["update"]')"
 kill "$MS2_PID" 2>/dev/null || true; pkill -P "$MS2_PID" 2>/dev/null || true

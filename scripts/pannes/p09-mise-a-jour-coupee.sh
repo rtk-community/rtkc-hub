@@ -21,7 +21,7 @@ for c in "$ROOT/target/release/rtkc-station-master" "$ROOT/target/debug/rtkc-sta
   [ -n "$BIN" ] || { [ -x "$c" ] && BIN=$c; } || true
 done
 [ -n "$BIN" ] && [ -x "$BIN" ] || { echo "P9 non joué : programme de Station absent (STATION_BIN=…)" >&2; exit 2; }
-ENV_SUPPL=(HUB_UPDATES_VPN=off)   # garde « VPN obligatoire » des mises à jour levée : essai sur la boucle locale
+ENV_SUPPL=()
 monter
 
 ST="$W/station"; mkdir -p "$ST"; chmod 700 "$ST"

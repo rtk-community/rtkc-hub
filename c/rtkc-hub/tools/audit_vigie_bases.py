@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import essai_premier_mdp as socle  # noqa: E402  (Hub, psql, base jetable)
+import essai_publication as publication  # noqa: E402
 from essai_bases_vigie import FauxCaster, FauxSmtp  # noqa: E402
 from essai_journaux_d4 import requete, login  # noqa: E402
 
@@ -116,10 +117,13 @@ def semer(h, q, admin, verifier):
       + sats + ", '{}' FROM generate_series(10, 1400, 30) k")
     q("INSERT INTO station_metadata (mountpoint, doc) VALUES ('AUD1', "
       "'{\"receiver\":{\"model\":\"mosaic-X5\",\"firmware\":\"4.14.4\",\"serial\":\"AUD-0001\"}}')")
-    q("INSERT INTO station_versions (mountpoint, edition, arch, version, source) VALUES ('AUD1', 'station', 'arm64', '2.8.3', 'confirmed')")
+    q("INSERT INTO station_versions (mountpoint, edition, arch, version, source) VALUES ('AUD1', 'station', 'aarch64-musl', '2.8.3', 'confirmed')")
+    publication.contact(h.port, admin, 'AUD1')
+    code, rel = publication.deposer(h.port, admin, publication.preuve())
+    verifier(code == 200, 'audit : version officielle')
+    q(f"UPDATE update_releases SET notes=E'Reprise plus rapide.\\nDeuxième ligne des notes.' WHERE id={rel['id']}")
     q("INSERT INTO update_releases (version, edition, arch, size, sha256, notes, manifest, signature) VALUES"
-      " ('2.9.0', 'station', 'arm64', 1, repeat('0', 64), E'Reprise plus rapide.\\nDeuxième ligne des notes.', '{}', 'x'),"
-      " ('2.8.0', 'station', 'arm64', 1, repeat('1', 64), '', '{}', 'x')")
+      " ('2.8.0', 'station', 'aarch64-musl', 1, repeat('1', 64), '', '{}', 'x')")
     q("INSERT INTO receiver_firmwares (brand, product, version, file_name, size, sha256, manifest, signature)"
       " VALUES ('septentrio', 'mosaic-X5', '4.15.0', 'f.suf', 1, repeat('2', 64), '{}', 'x')")
     semer_mouvement(q)
@@ -146,7 +150,7 @@ def jouer(binaire, base_url, racine, verifier, node, horloge=None):
         'c': {'mountpoint': 'AUD4', 'state': 'RUNNING'}}},
         'NOEUD2': {'livesources': {'AUD3': {'state': 'RUNNING'}}}}
     h = socle.Hub(binaire, base_url, 'essai_audit_bases', racine / 'audit-bases',
-                  {'ADMIN_PASSWORD': ADMIN, 'MH_CSP_MODE': 'bloquant', 'CASTER_ADM_PORT': str(fc.port),
+                  {'ADMIN_PASSWORD': ADMIN, 'ESSAI_PUBLICATION': publication.PUBLIQUE, 'MH_CSP_MODE': 'bloquant', 'CASTER_ADM_PORT': str(fc.port),
                    'SMTP_URL': f'smtp://127.0.0.1:{smtp.port}', 'SMTP_FROM': 'Hub <hub@exemple.invalid>', **(horloge or {})})
     try:
         verifier(h.attendre(), 'audit : le hub démarre')

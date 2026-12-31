@@ -27,6 +27,7 @@ void mh_upd_cache_set(const char *key);
 
 /* updates::sign : « ed25519:<base64 de la signature de canonical(v)> » dans out (≥ 100). */
 NODISCARD int mh_upd_sign(const unsigned char seed[32], const json_t *v, char out[100]);
+const char *mh_publication_key(void);
 /* updates::version_ok */
 NODISCARD bool mh_upd_version_ok(const char *v, size_t n);
 /* updates::generate_pkcs8 : nouvelle graine et sa clé publique. */

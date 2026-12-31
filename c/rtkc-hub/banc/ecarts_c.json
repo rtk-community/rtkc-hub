@@ -2082,6 +2082,12 @@
    }
   }
  },
+ "versions_station": {
+  "commit": "08b76ccd",
+  "decision": "Contrat 17. Une édition station, deux signatures du programme et un contact récent avant de former le plan. Le contrat 17.7 bis précise le suivi de la clé.",
+  "scenarios": ["mises_a_jour"],
+  "raison": "Le témoin précède ce contrat. Le banc contrôle le refus de l’édition retirée puis conserve son architecture pour DELTA, simule quatre contacts locaux et vérifie exactement la preuve supplémentaire en HTTP et en base. Les listes déclarent chaque version officielle et le micrologiciel désactivé."
+ },
  "duree_surveillance": {
   "commit": "45dfbcd",
   "decision": "Règle d’horloge commune aux deux hubs. Vérifier la durée de W_SILENT à l’instant du relevé SQL puis comparer le texte au premier constat, sans changer le calcul des hubs.",

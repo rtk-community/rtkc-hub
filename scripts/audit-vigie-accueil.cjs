@@ -135,7 +135,7 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   ok(t.includes(nPts + (nPts > 1 ? ' points à surveiller' : ' point à surveiller')), `bandeau : ${nPts} point(s) à surveiller = ${nAl} alerte(s) ouverte(s) de /api/v1/overview et ${sansAlerte} base(s) muette(s) sans alerte`);
   const clients = (ov.sessions_open || {}).client || 0;
   eq(clients, 3, 'hub : 3 sessions de rovers ouvertes');
-  ok(t.includes(`${clients} rovers reçoivent leurs corrections.`), 'bandeau : rovers d\'après sessions_open.client');
+  ok(t.includes(`${clients} ${clients > 1 ? 'sessions rover ouvertes' : 'session rover ouverte'}.`), 'bandeau : rovers d\'après sessions_open.client');
   const kpi = async (lib) => texte(hero.locator('div', { has: p.locator('span', { hasText: new RegExp('^' + lib + '$') }) }).last());
   t = await kpi('Bases actives');
   const valid = (ov.bases_by_state || {}).validation || 0;
@@ -246,6 +246,7 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
 
   // 8. Caster : état, sessions, ports, sourcetable, refus.
   t = await texte(carte('Caster'));
+  eq(await carte('Caster').locator('a[href="sessions.html"]').innerText(), 'Voir les connexions NTRIP', 'caster : accès aux connexions');
   ok(t.startsWith('Caster ' + (live.caster_up ? 'en service' : 'injoignable')), 'caster : « ' + (live.caster_up ? 'en service' : 'injoignable') + ' » = caster_up de /api/v1/bases-live');
   const so = ov.sessions_open || {};
   ok(t.includes(`Sessions ouvertes ${so.client} rovers · ${(so.source || 0) + (so.source_fetcher || 0)} sources`), 'caster : sessions ouvertes = /api/v1/overview');
@@ -253,6 +254,7 @@ const hm = (d) => new Intl.DateTimeFormat('fr-FR', { timeZone: ZONE, hour: '2-di
   ok(t.includes('Refus depuis 1 h non disponible'), 'caster : refus « non disponible » (le hub ne les reçoit pas du caster)');
   // 9. Serveur et secours : machine de secours d'après /api/v1/host/redundancy.
   t = await texte(carte('Serveur et secours'));
+  eq(await carte('Serveur et secours').locator('a[href="serveur.html#services"]').innerText(), 'Voir les services de la machine', 'serveur : accès aux services');
   eq(secours.state, 'unconfigured', 'hub : secours non configuré');
   ok(t.includes('Machine de secours non configurée'), 'serveur : machine de secours = /api/v1/host/redundancy');
 

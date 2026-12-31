@@ -779,9 +779,9 @@ function ok(cond, quoi) {
     await ouvrir(p, 'sessions.html');
     const rangs = main(p).locator('.g > section:first-child tbody tr');
     eq(await rangs.count(), 3, 'sessions simulées : trois lignes');
-    eq(await rangs.nth(0).locator('td').allTextContents(), ['rover', 'essai-rover/1.0', 'RESO_A', '192.0.2.10', '1 h 12', '4,1 Mo', 'Couper'], 'sessions simulées : ligne du rover');
-    eq(await rangs.nth(1).locator('td').allTextContents(), ['source', 'RESO_A', '—', '192.0.2.20', '1 j', '1,4 Go', 'Couper'], 'sessions simulées : ligne de la source');
-    eq(await rangs.nth(2).locator('td').allTextContents(), ['interne', 'gnss-qc', 'RESO_A', 'local', '0 h 10', '1,5 ko', ''], 'sessions simulées : interne, sans « Couper »');
+    eq(await rangs.nth(0).locator('td').allTextContents(), ['rover', 'essai-rover/1.0', 'RESO_A', '192.0.2.10', '1 h 12', '4,1 Mo', '—', 'Couper'], 'sessions simulées : ligne du rover');
+    eq(await rangs.nth(1).locator('td').allTextContents(), ['source', 'RESO_A', '—', '192.0.2.20', '1 j', '1,4 Go', '—', 'Couper'], 'sessions simulées : ligne de la source');
+    eq(await rangs.nth(2).locator('td').allTextContents(), ['interne', 'gnss-qc', 'RESO_A', 'local', '0 h 10', '1,5 ko', '—', ''], 'sessions simulées : interne, sans « Couper »');
     eq(await main(p).locator('.g > section:first-child h2 + span').textContent(), '3 sur 3', 'sessions simulées : compte');
     p.reponse = false;
     await rangs.nth(0).locator('button').click();
@@ -1260,14 +1260,18 @@ function ok(cond, quoi) {
     ok(await main(p).locator('details summary').count() >= 1, 'caster : détails techniques');
     // La sonde du Hub constate uniquement ce qu’elle a lu sur son abonnement.
     const preuves = main(p).locator('[data-inspection]');
-    const essaiTrace = async (nom, trames, fin = 'timeout') => {
+    const essaiTrace = async (nom, trames, fin = 'timeout', annonce = null,
+      periodes = null, base = false) => {
       const chemin = '**/api/v1/rtcm/inspect/' + nom + '?*';
       await p.route(chemin, json({ mountpoint: nom, frames: trames, elapsed_ms: 1000, stop: fin,
+        announced_types: annonce, announced_period_ms: periodes, base_registered: base,
         bytes: trames.reduce((s, f) => s + f.len, 0), seconds: 1, crc_errors: 1 }));
       await p.fill('#cs-mp', nom);
       const demande = p.waitForRequest(chemin);
       await p.locator('#cs-ecouter').click();
-      eq(new URL((await demande).url()).searchParams.get('timing'), 'true', 'caster : demande d’une observation datée');
+      const params = new URL((await demande).url()).searchParams;
+      eq(params.get('timing'), 'true', 'caster : demande d’une observation datée');
+      eq(params.get('compare'), 'true', 'caster : demande de comparaison avec la table publique');
       await preuves.filter({ hasText: nom }).waitFor();
       await p.unroute(chemin);
       return preuves.innerText();
@@ -1279,6 +1283,32 @@ function ok(cond, quoi) {
     ]);
     ok(/1006.*200 ms/.test(obs) && /MSM7/.test(obs) && !/MSM4|1005 manquante/.test(obs),
       'caster : 1006 seule, âge depuis la réception et seuls les en-têtes MSM décodés');
+    const comparaison = main(p).locator('[data-comparaison-rtcm]');
+    ok(/Liste indisponible/.test(await comparaison.innerText()), 'caster : une liste inconnue ne donne pas de comparaison');
+    await essaiTrace('SONDET', [{ type: 1005, family: 'station', len: 25, received_ms: 800 },
+      { type: 1094, family: 'msm', len: 28, received_ms: 900 }], 'limit', [1005, 1127]);
+    const lignesComparees = await comparaison.locator('div').allTextContents();
+    ok(lignesComparees.some((x) => /Annoncés et observés1005$/.test(x)) &&
+      lignesComparees.some((x) => /Annoncés, non observés pendant l’écoute1127$/.test(x)) &&
+      lignesComparees.some((x) => /Observés hors de la liste publique1094$/.test(x)),
+      'caster : présence, absence dans la fenêtre et type supplémentaire');
+    const trame = (type, ms) => ({ type, family: 'msm', len: 28, received_ms: ms });
+    await essaiTrace('SONDECAD', [
+      trame(1077, 100), trame(1077, 100), trame(1077, 200), trame(1077, 600),
+      trame(1097, 700), trame(1097, 700), trame(1117, 200), trame(1117, 900), trame(1117, null)
+    ], 'limit', [1005, 1077, 1097, 1117], {1005: 10000, 1077: 100, 1097: 200, 1117: 100}, true);
+    const cadence = comparaison.locator('[data-cadences-rtcm]');
+    const donnees = async (ty) => cadence.locator('tbody tr:has(td.m:text-is("' + ty + '"))').locator('td').allTextContents();
+    eq(await donnees(1077), ['1077', '0,1 s', '3', '0,25 s', '0,4 s', '1'],
+      'caster : deux trames du même bloc comptent pour une lecture et les écarts longs sont comptés');
+    eq(await donnees(1005), ['1005', '10 s · hors fenêtre', '0', '—', '—', '—'],
+      'caster : hors fenêtre, aucun intervalle mesurable');
+    eq(await donnees(1097), ['1097', '0,2 s', '1', '—', '—', '—'],
+      'caster : une lecture datée ne permet pas de mesurer un intervalle');
+    eq(await donnees(1117), ['1117', '0,1 s', '—', '—', '—', '—'],
+      'caster : dates manquantes, aucun écart affirmé');
+    eq(await comparaison.locator('a').getAttribute('href'), 'base.html#SONDECAD',
+      'caster : fiche de la base enregistrée, onglet Qualité');
     const vide = await essaiTrace('SONDE0', [], 'eof');
     ok(/fin du flux/.test(vide) && /non observée/.test(vide) && !/exclue|non produite/.test(vide),
       'caster : une fin de flux ne prouve ni exclusion ni absence à la source');

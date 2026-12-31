@@ -620,6 +620,69 @@
         "This subscription only. Age is measured since the Hub read the frame. Position quality and delivery to other rovers remain unverified.") + "</div>";
   }
 
+  function typeRtcm(v) { return Number.isInteger(v) && 0 < v && v <= 4095; }
+
+  function cadencesRtcm(lg, rep, annonces) {
+    var fr = lg === "fr", ms = rep.elapsed_ms, datee = Number.isSafeInteger(ms) && ms >= 0;
+    var mesures = new Map(), periodes = rep.announced_period_ms || {};
+    (rep.frames || []).forEach(function (trame) {
+      if (!typeRtcm(trame.type)) { return; }
+      var m = mesures.get(trame.type) || { instants: new Set(), sansDate: false };
+      if (datee && Number.isSafeInteger(trame.received_ms) && trame.received_ms >= 0 && trame.received_ms <= ms) {
+        m.instants.add(trame.received_ms);
+      } else {
+        m.sansDate = true;
+      }
+      mesures.set(trame.type, m);
+    });
+    var types = new Set(annonces);
+    mesures.forEach(function (m, ty) { types.add(ty); });
+    if (!types.size) { return ""; }
+    var format = new Intl.NumberFormat(lg, { maximumFractionDigits: 4 });
+    function secondes(n) { return format.format(n / 1000) + " s"; }
+
+    var lignes = Array.from(types).sort(function (a, b) { return a - b; }).map(function (ty) {
+      var periode = annonces.has(ty) && Number.isSafeInteger(periodes[ty]) && periodes[ty] > 0 ? periodes[ty] : null;
+      var annonce = periode ? secondes(periode) + (datee && periode > ms ? (fr ? " · hors fenêtre" : " · beyond sample") : "") : "—";
+      var mesure = mesures.get(ty);
+      if (!datee || (mesure && mesure.sansDate)) { return [ty, annonce, "—", "—", "—", "—"]; }
+      var instants = mesure ? Array.from(mesure.instants).sort(function (a, b) { return a - b; }) : [];
+      var ecarts = instants.slice(1).map(function (v, i) { return v - instants[i]; }).sort(function (a, b) { return a - b; });
+      if (!ecarts.length) { return [ty, annonce, instants.length, "—", "—", "—"]; }
+      var n = ecarts.length, mediane = (ecarts[Math.floor((n - 1) / 2)] + ecarts[Math.floor(n / 2)]) / 2;
+      return [ty, annonce, instants.length, secondes(mediane), secondes(ecarts[n - 1]),
+        periode ? ecarts.filter(function (e) { return e >= 2 * periode; }).length : "—"];
+    });
+    var cols = fr ? ["Type", "Intervalle annoncé", "Lectures datées", "Intervalle médian", "Écart max.", "Écarts ≥ 2 périodes"] :
+      ["Type", "Listed interval", "Timed reads", "Median interval", "Max. gap", "Gaps ≥ 2 periods"];
+    return '<div data-cadences-rtcm><h3>' + (fr ? "Cadence de lecture RTCM" : "RTCM read cadence") + "</h3>" +
+      note(fr ? "Le Hub date ses blocs de lecture. Pour chaque type, les trames lues à la même milliseconde comptent pour une seule lecture. Les écarts sont calculés entre deux lectures datées, hors début et fin d’écoute. Un écart long peut aussi venir de la mise en tampon. La sonde s’arrête à la durée demandée (15 s au plus), à la fin du flux ou après 300 trames." :
+        "The Hub timestamps each read block. For each type, frames read in the same millisecond count as one read. Gaps are measured between two timed reads, excluding the start and end of the sample. Buffering can also cause long gaps. The probe stops at the requested duration (up to 15 s), the end of the stream, or after 300 frames.") +
+      tableau(cols, lignes, 650) + "</div>";
+  }
+
+  function comparaison(lg, rep, types) {
+    var fr = lg === "fr", a = rep.announced_types;
+    var titre = fr ? "Types RTCM annoncés dans la table publique" : "RTCM types listed in the public sourcetable";
+    var lignes, annonces = new Set();
+    if (!Array.isArray(a) || !a.length || !a.every(typeRtcm)) {
+      lignes = ligne(titre, fr ? "Liste indisponible pour ce point de montage." : "List unavailable for this mountpoint.");
+    } else {
+      annonces = new Set(a);
+      var vus = new Set(types.map(function (x) { return x.type; }).filter(typeRtcm));
+      var liste = function (items) { return Array.from(items).sort(function (x, y) { return x - y; }).join(", ") || "—"; };
+      lignes = ligne(titre, liste(annonces)) +
+        ligne(fr ? "Annoncés et observés" : "Listed and observed", liste(Array.from(annonces).filter(function (v) { return vus.has(v); }))) +
+        ligne(fr ? "Annoncés, non observés pendant l’écoute" : "Listed, unobserved during the sample", liste(Array.from(annonces).filter(function (v) { return !vus.has(v); }))) +
+        ligne(fr ? "Observés hors de la liste publique" : "Observed outside the public list", liste(Array.from(vus).filter(function (v) { return !annonces.has(v); }))) +
+        note(fr ? "Pour vérifier un type observé moins souvent, prolongez l’écoute ou refaites-la à un autre moment." :
+          "To check a less frequent type, listen for longer or sample again at a different time.");
+    }
+    var lien = rep.base_registered === true && /^[A-Za-z0-9_.-]{1,100}$/.test(rep.mountpoint) ?
+      note('<a href="base.html#' + encodeURIComponent(rep.mountpoint) + '">' + (fr ? "Voir la disponibilité sur la fiche de la base" : "View availability on the base page") + "</a>") : "";
+    return '<div data-comparaison-rtcm>' + lignes + cadencesRtcm(lg, rep, annonces) + lien + "</div>";
+  }
+
   function inspecteur(lg, t) {
     var r = etatPage.inspection, esc = VR.esc;
     var form = '<div class="fg fg3"><div class="fd "><label for="cs-mp">' + t.mp + '</label><input id="cs-mp" value="' + esc(etatPage.inspMp) + '" autocomplete="off"></div>' +
@@ -634,7 +697,7 @@
       var fr = r.rep.frames || [], par = {};
       fr.forEach(function (x) { var k = x.type; par[k] = par[k] || { type: x.type, family: x.family, n: 0, len: 0 }; par[k].n++; par[k].len += x.len || 0; });
       var types = Object.keys(par).map(function (k) { return par[k]; }).sort(function (a, b) { return a.type - b.type; });
-      res = observation(lg, r.rep) + ligne(t.trames + " · " + t.octets + " · " + t.crc + " · " + t.types, '<b style="font-weight:600">' + esc(VR.nombre(fr.length, lg)) + " · " + esc(VR.octets(r.rep.bytes, lg)) + " · " +
+      res = observation(lg, r.rep) + comparaison(lg, r.rep, types) + ligne(t.trames + " · " + t.octets + " · " + t.crc + " · " + t.types, '<b style="font-weight:600">' + esc(VR.nombre(fr.length, lg)) + " · " + esc(VR.octets(r.rep.bytes, lg)) + " · " +
         esc(VR.nombre(r.rep.crc_errors, lg)) + " · " + esc(VR.nombre(types.length, lg)) + "</b>") +
         (fr.length ? tableau(t.typeCols, types.map(function (x) { return [esc(x.type), esc(x.family), esc(VR.nombre(x.n, lg)), esc(VR.nombre(x.len / x.n, lg)) + " o"]; }), 480) +
           "<details><summary>JSON</summary><pre style=\"white-space:pre-wrap;font-size:13px\">" + esc(JSON.stringify(r.rep, null, 1).slice(0, 300000)) + "</pre></details>" : note(t.aucuneTrame(esc(Number.isFinite(r.rep.elapsed_ms) ? r.rep.elapsed_ms / 1000 : r.rep.seconds))));
@@ -861,7 +924,7 @@
           etatPage.inspection = { attente: true, mp: mp, s: s };
           o.rendre();
           var courante = etatPage.inspection;
-          o.api("/api/v1/rtcm/inspect/" + encodeURIComponent(mp) + "?seconds=" + s + "&timing=true" + (full ? "&full=true" : "")).then(function (r) {
+          o.api("/api/v1/rtcm/inspect/" + encodeURIComponent(mp) + "?seconds=" + s + "&timing=true&compare=true" + (full ? "&full=true" : "")).then(function (r) {
             if (etatPage.inspection !== courante) { return; }
             etatPage.inspection = { rep: r }; o.rendre();
           }, function (e) {

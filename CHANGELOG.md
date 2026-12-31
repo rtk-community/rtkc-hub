@@ -34,6 +34,20 @@
 
 - Alertes. Un seul message regroupe les silences simultanés. Les coupures successives d’une même base signalent une instabilité, et un ancien incident ne masque plus un nouveau silence.
 
+- Accueil. Le bandeau compte les sessions rover ouvertes, sans affirmer que chaque rover reçoit ses corrections. Au-delà de 50 bases muettes, un lien ouvre la liste complète. Les cartes Caster et Serveur mènent au bon diagnostic, et la démonstration propose d’ajouter une première vraie base.
+- Rovers. Les fiches s’ouvrent au clavier depuis le tableau. Une fiche indisponible n’est plus redemandée en boucle.
+- Vigie, menu Affichage. Il s’ouvre, se parcourt et se ferme au clavier, et son bouton garde un nom pour les lecteurs d’écran sur téléphone.
+- Vigie, Connexions. Une colonne date la dernière hausse de trafic constatée pour chaque session.
+- Vigie, Alertes. Une alerte qui revient montre ses résolutions précédentes et leur durée.
+- Vigie, inspecteur RTCM. Les types et les cadences observés sont comparés à ceux que la table publique annonce pour ce point de montage.
+- Vigie, fiche d’une base. La présence de la source au caster est donnée sur 24 heures, 7 jours et 30 jours, avec la part des relevés disponibles. Le premier jour d’une base ne compte plus les minutes à venir.
+- IGS SSR. Une trame 4076 au CRC faux, de version réservée ou d’époque hors de la semaine est refusée.
+- Sources SSR. Une table des sources HTTP/1.1 coupée avant la fin est refusée au lieu d’être lue en partie.
+- Vigie, fiche d’un rover. Elle dit pourquoi le caster a choisi cette base et liste les bases observées sur 24 heures.
+- Vigie, carte des rovers. Les rovers trop proches se regroupent en une pastille qui ouvre la liste de leurs sessions.
+- Vigie, Bases. Les compteurs des filtres sont calculés en une seule passe.
+- Mises à jour des Stations. Le Hub vérifie la signature officielle avant de signer le programme. La page indique les Stations joignables, les motifs d’exclusion et le réglage du micrologiciel des récepteurs.
+
 - Mise à jour du hub. Après une panne de courant pendant une mise à jour, tous les verrous laissés par git sont retirés au redémarrage suivant ; l’un d’eux pouvait faire échouer toutes les mises à jour.
 - Suivi. La présence des bases est actualisée avant les écritures groupées des connexions et des volumes. Une ligne refusée reste signalée sans interrompre les suivantes.
 
