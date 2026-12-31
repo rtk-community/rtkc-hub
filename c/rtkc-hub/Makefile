@@ -126,7 +126,7 @@ SAN     = -O1 -g -DMH_RESERVE_ESSAI -fsanitize=address,undefined -fno-sanitize-r
 SRC     = src/auth.c src/b64.c
 HDR     = include/mh_auth.h src/b64.h src/mh_common.h
 # Socle (étape 0) : bibliothèque sans réseau ni base (fuzzable) + serveur.
-CORE_SRC = src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c \
+CORE_SRC = src/buf.c src/http.c src/garde.c src/config.c src/maj_adresse.c src/log.c src/text.c src/resp.c \
            src/router.c src/routes_table.c src/serde.c src/chrono.c src/reports.c src/json.c src/ws.c
 # Modules déjà portés en C (c_port/, gnss-codec) repris tels quels : geo::haversine_km.
 CPORT_SRC = ../../c_port/src/gc_geo.c ../../c_port/src/gc_rtcm_full.c
@@ -348,7 +348,7 @@ $(B)/libmhauth.a: $(B)/auth.o $(B)/b64.o
 	ar rcs $@ $^
 
 CLI_SRC = src/vbs.c src/vbs_runtime.c src/fleet.c src/watch.c src/chrono.c src/updates.c src/reports.c src/rovers.c src/query.c ../../c_port/src/gc_geo.c src/qr.c src/mfa.c src/buf.c src/text.c src/mail.c src/log.c src/http.c src/json.c \
-          src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c
+          src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near.c src/mapi.c src/db.c src/prive.c src/resp.c src/garde.c src/config.c src/maj_adresse.c
 # Comptes des rovers (propres au hub C) : après CLI_SRC, dont ses essais dépendent.
 include rovers_comptes.mk
 $(B)/mh-auth-cli: tools/mh_auth_cli.c $(CLI_SRC) $(B)/libmhauth.a
@@ -400,7 +400,7 @@ $(GNSS_LIB_FUZZ): $(patsubst $(CPORT_DIR)/%.c,$(B)/gnss-fuzz/%.o,$(GNSS_SRC))
 	ar rcs $@ $^
 
 # mh-poller : tâches de fond (poller.rs), lancé par mh-backoffice (MH_POLLER).
-POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/log.c src/text.c src/resp.c src/json.c \
+POLLER_SRC = $(SRC) src/buf.c src/http.c src/garde.c src/config.c src/maj_adresse.c src/log.c src/text.c src/resp.c src/json.c \
              src/db.c src/mapi.c src/castercfg.c src/rovers_comptes.c src/rovers_comptes_db.c src/near_db.c src/near_poller.c src/near.c src/prive.c src/comptes.c src/quotas.c src/mail.c src/serde.c src/chrono.c src/reports.c \
              src/poller.c src/poller_main.c src/castreg_muette.c src/fenetres.c src/virtuels.c src/vbs.c src/vbs_runtime.c src/journal.c src/vpn.c src/rovers.c src/query.c src/agent_auth.c src/fleet.c src/fleet_db.c src/watch.c src/watch_db.c src/conservation.c src/conservation_db.c src/notify.c src/alertes_directes.c src/alertes_envois.c src/alertes_envois_db.c src/rover_bases.c src/engine_pur.c src/rover_fond.c src/travaux_fichiers.c src/advice.c src/rover_gw.c $(CPORT_SRC)
 POLLER_SRC += $(wildcard src/collecte_*.c)

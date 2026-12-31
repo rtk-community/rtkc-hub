@@ -171,8 +171,10 @@ void mh_pubv_pied(mh_buf *b, const mh_pubv_cadre *c)
 	 * légaux, montré sous l'ancre #mentions) : la page Vie privée Vigie. Ces liens ne sont écrits
 	 * que quand elle est allumée : éteinte, /vie-privee répond 404 (page « fonction éteinte »), et
 	 * « Espace des opérateurs » : la connexion du
-	 * back-office Vigie. */
-	mh_buf_puts(b, "</span>\n<span>");
+	 * back-office Vigie. Avant eux, sur chaque page : la licence et le code source de la version
+	 * servie (AGPL-3.0, article 13 ; /source, routes_static.c). */
+	mh_buf_putf(b, "</span>\n<span>%s · <a href=\"/source\">%s</a></span>\n<span>",
+		    L(l, "Logiciel libre, licence AGPL-3.0", "Free software, AGPL-3.0 licence"), L(l, "Code source", "Source code"));
 	bool legal = (c->allumees & (1u << MH_PUBV_VIE_PRIVEE)) != 0;
 	if (legal)
 		mh_buf_putf(b, "<a href=\"/vie-privee?lang=%s\">%s</a> · <a href=\"/vie-privee?lang=%s#mentions\">%s</a>", code,
@@ -226,9 +228,10 @@ static void icone(mh_buf *b, const char *nom, int taille, const char *couleur, c
 
 void mh_pubv_entete(mh_buf *b, const char *titre, const char *texte, const char *droite)
 {
-	mh_buf_putf(b, "<div class=\"ph\"><div><h1>%s</h1><p>%s</p></div><div style=\"display:flex;gap:10px;flex-wrap:wrap;"
-		       "align-items:center\">%s</div></div>",
-		    titre, texte, droite != nullptr ? droite : "");
+	mh_buf_putf(b, "<div class=\"ph\"><div><h1>%s</h1><p>%s</p></div>", titre, texte);
+	if (droite != nullptr && droite[0] != 0) /* rien à droite : pas de bloc vide */
+		mh_buf_putf(b, "<div style=\"display:flex;gap:10px;flex-wrap:wrap;align-items:center\">%s</div>", droite);
+	mh_buf_puts(b, "</div>");
 }
 
 void mh_pubv_panneau(mh_buf *b, const char *icon, const char *titre, const char *meta, const char *classe)

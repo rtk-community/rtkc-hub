@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Les textes du dépôt ne citent plus des fichiers absents ni des étapes qui ne tournent pas.
 
-Cinq contrôles, sans réseau et sans rien construire :
+Six contrôles, sans réseau et sans rien construire :
 
   1. les chemins de RETIRES n'existent pas dans le dépôt et ne sont plus cités dans les textes
      que lit un installateur : les pages .md, deploy/, scripts/, .github/ et docker-compose*.yml
@@ -16,14 +16,19 @@ Cinq contrôles, sans réseau et sans rien construire :
      « rapides » ou « suite » lance vraiment, ne présente pas comme lancée une cible qui ne l'est pas, et dit
      combien de tâches partent à la main ;
   4. quelques textes corrigés ne reviennent pas à leur ancienne forme ;
-  5. le flux « Liens internes » part bien quand un des fichiers contrôlés ici change.
+  5. le flux « Liens internes » part bien quand un des fichiers contrôlés ici change ;
+  6. docs/compatibilite.md et sa version anglaise listent les mêmes couples Station et hub (mêmes
+     versions, mêmes dates, mêmes essais), chaque couple essayé donne une date et un lien vers
+     l'essai, et les pages d'accueil y mènent.
 
     python3 scripts/essai-textes-accord.py [racine]    # code 1 au premier écart
+    python3 scripts/essai-textes-accord.py --essai     # le contrôle 6 voit-il une langue oubliée ?
 """
 import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # Fichiers ou dossiers cités autrefois, absents de ce dépôt.
@@ -82,6 +87,10 @@ ANCIENS = (
     ("docs/manuel/en/manual.md", "wner's decision", "note de travail"),
     ("docs/manuel/en/manual.md", "(decision of ", "note de travail"),
     ("docs/manuel/en/manual.md", "competitive audit", "note de travail"),
+    ("docs/compatibilite.md", "Aucun message ne dit", "la Station peut dire que le hub est trop ancien"),
+    ("docs/compatibilite.en.md", "no message says", "la Station peut dire que le hub est trop ancien"),
+    ("docs/compatibilite.md", "n'a pas\nà être reliée de nouveau", "jamais essayé"),
+    ("docs/compatibilite.en.md", "does not\nneed to be linked again", "jamais essayé"),
 )
 
 # Pages non contrôlées par pages_citees : journaux de portage et rapports datés, qui citent des
@@ -156,7 +165,7 @@ def pages_citees(racine, fichiers):
     noms = {f.rsplit("/", 1)[-1] for f in fichiers}
     sommets = sorted((c for c in connus if "/" not in c and c not in fichiers), key=len, reverse=True)
     # Un nom suivi de *, {, <, $ ou … est un modèle de nom, pas un fichier.
-    chemin = re.compile(r"(?<![\w/.:~$}<>-])((?:" + "|".join(map(re.escape, sommets))
+    chemin = re.compile(r"(?<![\w/.:~$}<>-])(?:\./)?((?:" + "|".join(map(re.escape, sommets))
                         + r")/[\w./-]*)([*{<$…]?)")
     nom = re.compile(r"(?<![\w/.…-])([\w-]+\.md)\b")
     ecarts, servies = [], set()
@@ -255,11 +264,72 @@ def anciens_textes(racine):
     return ecarts
 
 
+# Pages qui mènent au tableau des couples Station et hub.
+VERS_COMPATIBILITE = {"README.md": "docs/compatibilite.md", "README.en.md": "docs/compatibilite.en.md",
+                      "docs/contrat-api/README.md": "../compatibilite.md"}
+# Ce qui ne se traduit pas dans une ligne du tableau : version, date, texte entre accents graves, lien.
+COMMUN = re.compile(r"\b\d+\.\d+\.\d+(?:-rc\.\d+)?\b|\b\d\d/\d\d/20\d\d\b|`[^`]+`|\]\([^)]+\)")
+
+
+def couples(racine):
+    """Le tableau des couples : une date et un essai par couple essayé, les mêmes en deux langues."""
+    ecarts, vus = [], []
+    for page, non, oui in (("docs/compatibilite.md", "Non essayé", "Essayé "),
+                           ("docs/compatibilite.en.md", "Not tested", "Tested ")):
+        chemin = racine / page
+        lignes = re.findall(r"(?m)^\| (?!---|Station \|)(.+) \|$",
+                            chemin.read_text(encoding="utf-8") if chemin.is_file() else "")
+        if not lignes:
+            ecarts.append(f"{page} : aucun couple Station et hub")
+        for ligne in lignes:
+            cases = ligne.split(" | ")
+            essai = cases[2] if len(cases) == 4 else ""
+            date = re.search(r"\b\d\d/\d\d/20\d\d\b", essai)
+            if essai != non and not (essai.startswith(oui) and date and re.search(r"\]\([^)]+\)", essai)):
+                ecarts.append(f"{page} : « {cases[0]} » sans date ou sans lien vers l'essai, ni « {non} »")
+        vus.append([" ".join(COMMUN.findall(" | ".join(ligne.split(" | ")[:3]))) for ligne in lignes])
+    if len(vus[0]) != len(vus[1]):
+        ecarts.append("docs/compatibilite.md et sa version anglaise n'ont pas le même nombre de couples")
+    ecarts += [f"docs/compatibilite.md, couple {n} : « {fr} », mais « {en} » en anglais"
+               for n, (fr, en) in enumerate(zip(*vus), 1) if fr != en]
+    for page, lien in VERS_COMPATIBILITE.items():
+        if f"]({lien})" not in (racine / page).read_text(encoding="utf-8"):
+            ecarts.append(f"{page} ne mène pas à {lien}")
+    return ecarts
+
+
+def essai():
+    """Le contrôle 6, sur une copie des pages : d'accord telles quelles, refusées dès qu'une langue change seule."""
+    depot = Path(__file__).resolve().parent.parent
+    pages = {f: (depot / f).read_text(encoding="utf-8")
+             for f in ("docs/compatibilite.md", "docs/compatibilite.en.md", *VERS_COMPATIBILITE)}
+    en = "docs/compatibilite.en.md"
+    lignes = [l for l in pages[en].split("\n") if l.startswith("| ") and not l.startswith(("| ---", "| Station |"))]
+    # Un chiffre changé dans chaque version, commit et date des colonnes Station et hub ; puis un couple en moins.
+    cas = [(l, l[:m.start()] + str((int(m.group(0)) + 1) % 10) + l[m.end():])
+           for l in lignes for m in re.finditer(r"\d(?=[^\d\s]*\s)", l[:l.index(" | ", l.index(" | ") + 3) + 1])]
+    cas.append((lignes[-1] + "\n", ""))
+    with tempfile.TemporaryDirectory() as tmp:
+        for avant, apres in [("", ""), *cas]:
+            for f, texte in pages.items():
+                (Path(tmp) / f).parent.mkdir(parents=True, exist_ok=True)
+                texte = texte.replace(avant, apres, 1) if f == en else texte
+                (Path(tmp) / f).write_text(texte, encoding="utf-8")
+            if bool(couples(Path(tmp))) != (avant != apres):
+                print(f"essai : non vu dans la seule page anglaise : « {apres.strip() or 'couple retiré'} »"
+                      if avant else "essai : les deux pages du dépôt ne sont pas d'accord")
+                return 1
+    print(f"essai : ok, {len(cas)} différences vues")
+    return 0
+
+
 def main():
+    if "--essai" in sys.argv:
+        return essai()
     racine = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent).resolve()
     fichiers = suivis(racine)
     ecarts = (chemins_retires(racine, fichiers) + pages_citees(racine, fichiers) + preuves_c23(racine)
-              + anciens_textes(racine) + declencheurs(racine, fichiers))
+              + anciens_textes(racine) + declencheurs(racine, fichiers) + couples(racine))
     for e in ecarts:
         print(e)
     print(f"textes d'accord : {len(RETIRES)} chemins retirés, {len(ANCIENS) + 3} textes contrôlés, "

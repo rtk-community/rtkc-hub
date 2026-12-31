@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Liens internes de README.md et de docs/ : le fichier existe, l'ancre aussi.
+"""Liens internes de README.md, README.en.md et de docs/ : le fichier existe, l'ancre aussi.
 
 Un lien interne est un chemin du dépôt (relatif au fichier, ou depuis la racine s'il
 commence par /). Les adresses http, mailto et les ancres seules d'une page web externe
@@ -146,7 +146,7 @@ def controler(racine, fichiers):
 
 
 def fichiers_doc(racine):
-    docs = [racine / "README.md"]
+    docs = [racine / "README.md", racine / "README.en.md"]
     docs += sorted((racine / "docs").rglob("*.md"))
     return [p for p in docs if p.is_file() and not exclu(p.relative_to(racine).as_posix())]
 
@@ -163,14 +163,19 @@ def essai():
             "# Guide\n\n## Poser\n\nRetour [accueil](../README.md#accueil).\n",
             encoding="utf-8",
         )
+        (racine / "README.en.md").write_text(
+            "# Home\n\nSee [the guide](docs/guide.md#poser).\n\n[missing](docs/missing.md)\n",
+            encoding="utf-8",
+        )
         morts = controler(racine, fichiers_doc(racine))
-        if morts != ["README.md : docs/absent.md introuvable"]:
+        if morts != ["README.md : docs/absent.md introuvable", "README.en.md : docs/missing.md introuvable"]:
             print("essai : résultat inattendu")
             for m in morts:
                 print(" ", m)
             return 1
         (racine / "docs" / "guide.md").write_text("# Guide\n\n## Poser\n\nTexte.\n", encoding="utf-8")
         (racine / "README.md").write_text("Voir [ok](docs/guide.md#poser).\n", encoding="utf-8")
+        (racine / "README.en.md").write_text("See [ok](docs/guide.md#poser).\n", encoding="utf-8")
         if controler(racine, fichiers_doc(racine)):
             print("essai : un lien valide a été refusé")
             return 1

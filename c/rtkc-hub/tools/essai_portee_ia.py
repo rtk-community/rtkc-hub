@@ -51,6 +51,15 @@ def verifier(nom, ok, detail=''):
         print(f'  ÉCHEC {nom} : {detail}')
 
 
+class RenvoisInternes(urllib.request.HTTPRedirectHandler):
+    """Renvois suivis sur 127.0.0.1 seulement : /source mène au code source, hors du hub (rien ne sort de la machine)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, newurl) if newurl.startswith('http://127.0.0.1:') else None
+
+
+OUVRIR = urllib.request.build_opener(RenvoisInternes).open
+
+
 def appel(port, methode, chemin, jeton=None, corps=None):
     tetes = {'Content-Type': 'application/json'} if corps is not None else {}
     if jeton:
@@ -58,7 +67,7 @@ def appel(port, methode, chemin, jeton=None, corps=None):
     req = urllib.request.Request(f'http://127.0.0.1:{port}{chemin}', method=methode, headers=tetes,
                                  data=None if corps is None else json.dumps(corps).encode())
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with OUVRIR(req, timeout=60) as r:
             return r.status, r.read().decode('utf-8', 'replace')
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode('utf-8', 'replace')

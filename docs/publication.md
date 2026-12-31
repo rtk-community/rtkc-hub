@@ -35,7 +35,7 @@ la main dans l'onglet « Actions ». Il ne démarre jamais pour une « pull requ
 | Qui | Fait quoi |
 | --- | --- |
 | Le mainteneur | prépare les notes et le journal, vérifie que les essais sont verts, pose l'étiquette, relit le brouillon, clique sur « Publier » |
-| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version, si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
+| Le flux, tâche « version » | refuse l'étiquette si elle n'a pas la forme `vX.Y.Z` ou `vX.Y.Z-rc.N`, si elle ne correspond pas à `c/rtkc-hub/VERSION`, si les notes manquent, si `CHANGELOG.md` ne cite pas la version (pour une version définitive : s'il n'a pas sa rubrique « Hub X.Y.Z — date »), si le commit n'est pas dans `main`, si son numéro est antérieur à celui de `main`, si c'est une version candidate d'une version définitive déjà étiquetée, si la clé publique de publication n'est pas dans le dépôt, si le script de vérification ou celui d'installation porte une autre clé, si cette page ne cite pas la clé, ou si l'environnement `publication` n'est pas protégé (paragraphe 2, étapes 1 et 2) |
 | Le flux, tâche « archive » | fabrique l'archive des sources avec `tools/archive_publication.sh` (`git archive` du commit, deux fois, les deux résultats doivent être identiques), puis la relit |
 | Le flux, tâche « brouillon » | reprend l'archive, la refabrique à partir du commit de l'étiquette et exige le même fichier, relit les règles de l'environnement, écrit `SHA256SUMS`, le signe avec la clé privée (`SHA256SUMS.sig`), vérifie cette signature avec la clé publique du dépôt et avec `deploy/verifier-version.sh`, écrit les notes, crée la version GitHub **en brouillon** avec l'archive, `SHA256SUMS` et `SHA256SUMS.sig` |
 | Le relecteur désigné dans l'environnement `publication` (paragraphe 2) | contrôle l'exécution (paragraphe 4, étape 5), puis donne son accord : sans lui, la tâche « brouillon » ne démarre pas et ne reçoit pas la clé privée |
@@ -154,9 +154,10 @@ puis la protection des étiquettes et de la branche `main`) sont **obligatoires*
    derrière l'écran, pas de partage d'écran ni d'enregistrement en cours, historique et
    synchronisation du presse-papiers coupés ; videz le presse-papiers aussitôt après. En cas de
    doute, considérez la clé comme vue par quelqu'un d'autre (paragraphe 8).
-5. **La clé publique est déjà dans le dépôt**, à deux endroits qui doivent porter la même
-   ligne : le fichier `deploy/cle-publication.pub` et la ligne `CLE_PUBLICATION="…"` du script
-   `deploy/verifier-version.sh`. Pour le contrôler depuis la racine d'une copie du dépôt :
+5. **La clé publique est déjà dans le dépôt**, à trois endroits qui doivent porter la même
+   ligne : le fichier `deploy/cle-publication.pub` et la ligne `CLE_PUBLICATION="…"` des scripts
+   `deploy/verifier-version.sh` et `deploy/installer-debian.sh`. La CI et le flux de publication
+   le contrôlent. Pour le contrôler depuis la racine d'une copie du dépôt :
 
    ```sh
    python3 -I tools/signature_publication.py depot --exiger
@@ -164,7 +165,8 @@ puis la protection des étiquettes et de la branche `main`) sont **obligatoires*
    ```
 
    La première commande doit répondre « clé de publication : ed25519:…, la même dans :
-   deploy/verifier-version.sh ». Elle refuse aussi si cette page ne cite pas la clé du dépôt.
+   deploy/verifier-version.sh, deploy/installer-debian.sh ». Elle refuse aussi si cette page ne
+   cite pas la clé du dépôt.
 
 Pourquoi la clé est écrite dans le script : une archive, son `SHA256SUMS` et sa signature sont
 téléchargés au même endroit. Si la clé publique venait aussi de là, celui qui remplacerait
@@ -180,8 +182,13 @@ l'archive remplacerait la clé avec. Elle vient donc du dépôt, avec le script 
 - Une **version candidate** porte l'étiquette `vX.Y.Z-rc.N` (par exemple `v1.0.0-rc.1`, puis
   `v1.0.0-rc.2`) : N est un nombre entier à partir de 1, précédé d'un point. `X.Y.Z` doit être
   le numéro du fichier `VERSION`. Pour une version candidate, **le fichier `VERSION` ne change
-  pas** : le hub installé depuis l'archive `1.0.0-rc.1` annonce `1.0.0`. C'est le nom de
-  l'archive et de son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle candidate est installée.
+  pas** : le programme de la candidate `1.0.0-rc.1` porte le numéro `1.0.0`. Vigie (**Serveur** et
+  **Mises à jour**), le rapport technique et le lien « Signaler un problème » disent
+  `1.0.0-rc.1`, d'après l'étiquette installée que l'agent de la machine relève dans le dépôt.
+  Sans cette étiquette, ou sans nouvelles de l'agent, **Serveur**, le rapport et le lien disent
+  `1.0.0` : c'est alors le nom de l'archive et de son dossier (`rtkc-hub-1.0.0-rc.1`) qui dit quelle
+  candidate est installée. Pendant un quart d'heure environ après une mise à jour, l'ancienne
+  candidate peut encore être dite.
 - **Ordre des versions** : `1.0.0-rc.1`, puis `1.0.0-rc.2`, … `1.0.0-rc.9`, `1.0.0-rc.10`, puis
   `1.0.0`. C'est l'ordre de la norme SemVer.
 - **Le point avant N compte.** SemVer compare comme un nombre un identifiant fait seulement de
@@ -203,15 +210,37 @@ python3 -I tools/version_publication.py refs/tags/v1.0.0-rc.1
 
 ## 4. Publier, pas à pas
 
+Avant de publier, vérifier les commandes de Vigie et des guides sur les programmes
+de la version candidate. Suivre la [procédure hors ligne](validation/commandes-installees.md)
+avec les images Hub, VBS et PostgreSQL en cache et le dossier des exécutables Station.
+Depuis le dépôt de la candidate, dans un environnement isolé, exécuter
+
+```sh
+python3 -B tools/essai_commandes.py --hub "$IMAGE_HUB" --vbsd "$IMAGE_VBSD" --station "$BIN_STATION"
+```
+
+Conserver le résultat avec la révision testée. Si une dépendance manque ou si une
+commande échoue, résoudre le problème avant publication. Le contrôle sans Docker de
+la CI ne suffit pas pour valider les programmes livrés.
+
 1. **Préparer, par une modification relue et entrée dans `main` :**
    - les notes `docs/notes-de-version/<version>.md` (par exemple `1.0.0-rc.1.md`). Leurs liens
      vers le dépôt s'écrivent en relatif (`../../README.md`, `../publication.md`) : le flux les
      convertit, et refuse un lien relatif d'une autre forme ;
    - une ligne dans `CHANGELOG.md` qui cite la version entière, par exemple `1.0.0-rc.1` (sans
-     elle, le flux refuse l'étiquette) ;
+     elle, le flux refuse l'étiquette). Une version définitive demande plus : sa rubrique
+     « `## Hub X.Y.Z — date` », écrite par `tools/paquet/nouvelle-version.sh` ;
    - le paragraphe « Installation rapide » du `README.md` : dire qu'une version existe et
      renvoyer au paragraphe 5 de cette page ;
-   - `c/rtkc-hub/VERSION`, seulement si le numéro change.
+   - `c/rtkc-hub/VERSION`, seulement si le numéro change ;
+   - **pour la version définitive qui suit des versions candidates** (`1.0.0` après
+     `1.0.0-rc.1`), lancez `tools/paquet/nouvelle-version.sh hub 1.0.0` : `VERSION` porte déjà
+     ce numéro et ne change pas, mais la rubrique « À venir » du journal devient
+     « Hub 1.0.0 — date ». **Faites-le en dernier, une fois la dernière candidate validée** :
+     l'outil l'accepte une seule fois, tant qu'aucune rubrique ne porte ce numéro, et ce qui
+     s'ajoute ensuite sous « À venir » serait à déplacer à la main. Il exige l'étiquette d'une de
+     ces candidates dans votre copie du dépôt (`git fetch --tags origin`), mais ne sait pas si
+     elle a été validée : c'est à vous d'en décider.
 2. **Vérifier que les essais sont verts** sur le commit de `main` qu'on va étiqueter (onglet
    « Actions »). Le flux de publication ne rejoue pas ces essais.
    Jouer aussi, à la main, toute la chaîne avec la **Station publiée** : appairage, corrections

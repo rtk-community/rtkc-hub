@@ -255,7 +255,15 @@ def main():
     a = p.parse_args()
     if a.cmd == "resume":
         return resume(a)
-    return asyncio.run({"bases": creer_bases, "stations": jouer_stations, "usagers": jouer_usagers}[a.cmd](a))
+    rc = asyncio.run({"bases": creer_bases, "stations": jouer_stations, "usagers": jouer_usagers}[a.cmd](a))
+    # Le dernier relevé du pilote peut arriver après la dernière réponse HTTP.
+    # Laisser le processus mesurable sans émettre d'appel supplémentaire.
+    fin = os.environ.get("CAPACITE_FIN")
+    if fin and a.cmd in ("usagers", "stations"):
+        limite = time.monotonic() + 120
+        while not os.path.exists(fin) and time.monotonic() < limite:
+            time.sleep(0.25)
+    return rc
 
 
 if __name__ == "__main__":

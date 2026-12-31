@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "buf.h"
+#include "attentes.h"
 
 typedef struct mh_db_pool mh_db_pool;
 typedef struct mh_db mh_db;
@@ -28,6 +29,7 @@ typedef struct mh_db mh_db;
  * reprise (1 s, doublée jusqu'à 10 s), comme db::connect. NULL si la base reste injoignable. */
 NODISCARD mh_db_pool *mh_db_pool_open(const char *url, unsigned size);
 void mh_db_pool_close(mh_db_pool *p);
+const mh_attentes_sql *mh_db_attentes(const mh_db_pool *p);
 
 /* Prête une connexion ; attend au plus `timeout_ms` (sqlx : 10 s). NULL si aucune. */
 NODISCARD mh_db *mh_db_acquire(mh_db_pool *p, int timeout_ms);

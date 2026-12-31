@@ -54,7 +54,11 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
       grand?[38,46,57,null,1,6.1]:neuf?[7,21,9,44,0,0.4]:panne?[31,58,91,61,4,1.5]:[23,41,34,52,2,0.9];
     Object.assign(last,{cpu_pct,mem_used_pct,disk_used_pct,temp_c,swap_used_pct,load_1});
     Object.assign(inventory,{hostname:grand?'hub-principal':'hub-bocage',model:grand?'x86_64':'Raspberry Pi 5 Model B Rev 1.0',
-      os:'Debian GNU/Linux 13 (trixie)',mem_total_bytes:grand?64e9:8.32e9,cpus:grand?16:4});
+      os:'Debian GNU/Linux 13 (trixie)',mem_total_bytes:grand?64e9:8.32e9,cpus:grand?16:4,hub_version:'1.0.0'});
+    // Étiquette installée : une candidate de cette version, celle d'une autre version, ou aucune. La même
+    // candidate, relevée il y a deux heures, ou par une machine qui ne donne plus de nouvelles.
+    api['/api/v1/host'].state.updates={hub_releases:{tried_at:date(etat==='partition'?7200:300),
+      installed_tag:{normal:'v1.0.0-rc.1',partition:'v1.0.0-rc.1',ancien:'v1.0.0-rc.1',grand:'v1.0.1-rc.1'}[etat]||null}};
     const services=[
       ['caster',grand?12.4:neuf?0.3:2.1,96],['backoffice',grand?6.2:1.4,148],['db',grand?9.8:3.2,690],
       ['qc',grand?5.1:neuf?0.1:4.6,122],['ppp',neuf?0:5.2,210],['ssr',0.4,44],
@@ -91,6 +95,13 @@ verifier('3-serveur','serveur.html',['normal','probleme','modele','controle','ne
     const nom=etat==='normal'?'hub-bocage · Raspberry Pi 5 Model B Rev 1.0':'hub-principal · x86_64';
     assert((await main.locator('details:has(.fic) summary').innerText()).includes(nom));
     if(etat==='normal')assert.match(await main.innerText(),/va bien|is fine/);
+  }
+  if(['normal','grand','neuf','partition','ancien'].includes(etat)) {
+    // La fiche de la machine dit la version candidate installée ; sinon, le numéro du programme.
+    const fiche=main.locator('details:has(.fic)');
+    await fiche.locator('summary').click();
+    assert.match(await fiche.locator('.fic').innerText(),etat==='normal'?/version 1\.0\.0-rc\.1(?!\d)/:/version 1\.0\.0(?![-.\d])/);
+    await fiche.locator('summary').click();
   }
   const texte=await main.innerText();
   if(etat==='normal'||etat==='grand') {

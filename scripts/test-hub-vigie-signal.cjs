@@ -75,10 +75,15 @@ const fr = (v, d) => {
     const mon = (await api('GET', '/api/v1/monitoring')).j;
     eq(mon.map((b) => [b.mountpoint, b.followed]), [['SIG1', true], ['SIG2', true], ['SIG3', false]], 'API : trois bases, SIG3 non suivie');
     const m1 = mon.find((b) => b.mountpoint === 'SIG1');
+    const qc = (await api('GET', '/api/v1/bases/SIG1/qc?signal=true')).j;
+    eq(qc.points.map((x) => x.epochs), [...Array(9).fill(60), 10, 10, 10], 'douze minutes brutes dans le bon ordre');
+    eq((await api('GET', '/api/v1/bases/SIG1/qc?hours=1')).j.bucket_s, 10, 'agrégation ordinaire inchangée');
 
     await p.goto(HUB + '/vigie/signal.html', { waitUntil: 'networkidle' });
     await attendre('SIG1');
     eq(await main().locator('h1').innerText(), 'Signal des bases', 'titre de la page');
+    await attendre('Plus reçu : GPS L2');
+    await attendre('Beaucoup moins de mesures');
     // Puces : nombres relus contre /monitoring.
     const puces = await main().locator(':scope > div:nth-child(2) > a').allInnerTexts();
     eq(puces.map((x) => x.replace(/\s+/g, ' ').trim()), ['Toutes 3', 'Suivies 2', 'Non suivies 1', 'À regarder 2'], 'puces : nombres de bases (API /monitoring)');
@@ -135,6 +140,8 @@ const fr = (v, d) => {
     // Clic sur une ligne : ciel et courbes de SIG2.
     await lignes.nth(1).click();
     await p.waitForFunction(() => /Ciel de SIG2/.test(document.querySelector('[data-lang]:not([hidden]) main').innerText), null, { timeout: 15000 });
+    ok((await main().innerText()).includes('Mesures incomplètes ou anciennes'), 'SIG2 sans mesures récentes');
+    ok(!(await main().innerText()).includes('Plus reçu'), 'pas de report du diagnostic de SIG1 sur SIG2');
     eq(await p.evaluate(() => location.hash), '#SIG2', 'clic sur une ligne : base choisie, gardée dans l\'adresse');
     // Clavier : choix de la base et de la période.
     await p.selectOption('#sg-base', 'SIG1');
@@ -171,6 +178,7 @@ const fr = (v, d) => {
     await vis().locator('button.dispb').click();
     await vis().locator('[data-act="en"]').click();
     await attendre('Network streams');
+    ok((await main().innerText()).includes('Insufficient or old readings'), 'anglais, SIG3 sans douze fenêtres');
     ok((await main().innerText()).includes('Base signal'), 'anglais : page traduite');
 
     // Téléphone (la page reste en anglais, choix gardé sur l'appareil).
@@ -201,6 +209,9 @@ const fr = (v, d) => {
     await P.attendre('Flux du réseau');
     await P.main().locator(':scope > div:nth-child(2) > a', { hasText: 'Toutes' }).click();
     await P.attendre('SIG2');
+    eq((await P.api('GET', '/api/v1/bases/SIG2/qc?signal=true')).s, 200, 'série de la base du propriétaire');
+    const refuse = await P.api('GET', '/api/v1/bases/SIG1/qc?signal=true');
+    ok([403, 404].includes(refuse.s), 'aucune série d’une autre base');
     const t = await P.main().innerText();
     ok(!t.includes('SIG1') && !t.includes('SIG3'), 'propriétaire : seule sa base');
     ok(t.includes('réservé à l’équipe du réseau') && !t.includes('Flux RTCM du réseau'), 'propriétaire : chiffres du réseau réservés à l\'équipe');

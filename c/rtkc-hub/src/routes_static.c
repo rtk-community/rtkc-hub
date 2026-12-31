@@ -289,6 +289,16 @@ void mh_h_core_index(mh_ctx *c)
 	mh_resp_header(&c->resp, "cache-control", "no-store");
 }
 
+/* GET /source (propre au hub C) : code source de la version servie (AGPL-3.0, article 13), sans
+ * compte. Les pages Vigie et les pages publiques y mènent toutes : l'adresse (HUB_SOURCE_URL,
+ * contrôlée au démarrage) ne se règle qu'à un endroit et ne coûte aucune lecture aux pages. */
+void mh_h_c_seul_code_source(mh_ctx *c)
+{
+	c->resp.status = 302;
+	mh_resp_header(&c->resp, "location", c->app->cfg.source_url);
+	mh_resp_header(&c->resp, "cache-control", "no-store");
+}
+
 /* GET /charte.css */
 void mh_h_core_charte(mh_ctx *c)
 {

@@ -36,7 +36,8 @@ Sous-commandes :
   cle-publique  écrit la clé publique « ed25519:… » qui correspond à une clé privée.
   depot         cohérence du dépôt : deploy/cle-publication.pub bien formée si elle existe,
                 même clé dans chaque script qui vérifie (ligne CLE_PUBLICATION="…", vide tant
-                que la clé n'existe pas), même bloc de vérification dans chaque script, même
+                que la clé n'existe pas) et dans deploy/installer-debian.sh, qui la porte sans le
+                bloc ; même bloc de vérification dans chaque script qui vérifie, même
                 version minimale (ligne VERSION_MINIMALE="…", vide ou « X.Y.Z » ou « X.Y.Z-rc.N »,
                 jamais au-delà de c/rtkc-hub/VERSION). Hors de ces deux lignes du bloc, un
                 script ne doit ni écrire ces variables (affectation, export, read, unset,
@@ -67,6 +68,8 @@ CLE_DEPOT = "deploy/cle-publication.pub"
 # Scripts qui vérifient une archive publiée : chacun porte la clé et le même bloc de vérification.
 # Un seul aujourd'hui ; un second s'ajoute ici, et le contrôle exige alors le même bloc partout.
 SCRIPTS = ("deploy/verifier-version.sh",)
+# Script qui porte la clé sans le bloc : il installe un hub sur une machine neuve, où il est seul.
+PORTEURS = ("deploy/installer-debian.sh",)
 BLOC_DEBUT = "# --- signature de publication : début"
 BLOC_FIN = "# --- signature de publication : fin ---\n"
 LIGNE_CLE = re.compile(r'(?m)^CLE_PUBLICATION="([^"\n]*)"$')
@@ -235,22 +238,32 @@ def rang(version):
     return (int(x), int(y), int(z), 0 if n else 1, int(n or 0))
 
 
-def ecritures_hors_bloc(texte, nom_script):
-    """Défauts d'un script : variable du bloc écrite ailleurs que sur sa ligne, fonction du bloc
-    ou commande utilisée par le bloc redéfinie. Les lignes de commentaire ne comptent pas."""
+def sans_commentaires(texte):
+    return "\n".join("" if ligne.lstrip().startswith("#") else ligne for ligne in texte.split("\n"))
+
+
+def ecritures_des_variables(code, nom_script, variables=VARIABLES):
+    """Défauts d'un script (sans ses commentaires) : variable écrite ailleurs que sur sa ligne."""
     defauts = []
-    code = "\n".join("" if ligne.lstrip().startswith("#") else ligne for ligne in texte.split("\n"))
-    for v in VARIABLES:
+    for v in variables:
         # Tout emploi du nom qui n'est pas une lecture « $NOM » ou « ${NOM…} » : affectation
         # (avec ou sans guillemets, +=), export, declare, local, readonly, read, printf -v, unset,
-        # for, préfixe d'une commande… Une seule est admise : la ligne du bloc.
+        # for, préfixe d'une commande… Une seule est admise : sa ligne.
         nus = re.findall(r"(?<![\w$])(?<!\$\{)" + v + r"(?!\w)", code)
         if len(nus) != 1:
             defauts.append(f"{nom_script} : {v} est écrite ou nommée {len(nus)} fois hors d'une lecture « ${v} » "
-                           "(une seule attendue : sa ligne dans le bloc)")
+                           f"(une seule attendue : sa ligne {v}=\"…\")")
         # Lectures qui écrivent : ${NOM:=…}, ${NOM=…} ; et indirections ${!NOM…}.
         if re.search(r"\$\{!?\s*" + v + r"\s*:?=", code) or re.search(r"\$\{!" + v, code):
             defauts.append(f"{nom_script} : {v} est affectée par une forme « ${{{v}:=…}} »")
+    return defauts
+
+
+def ecritures_hors_bloc(texte, nom_script):
+    """Défauts d'un script : variable du bloc écrite ailleurs que sur sa ligne, fonction du bloc
+    ou commande utilisée par le bloc redéfinie. Les lignes de commentaire ne comptent pas."""
+    code = sans_commentaires(texte)
+    defauts = ecritures_des_variables(code, nom_script)
     for f in FONCTIONS:
         n = len(re.findall(r"(?m)^[ \t]*(?:function[ \t]+)?" + f + r"[ \t]*\([ \t]*\)", code))
         n += len(re.findall(r"(?m)\bfunction[ \t]+" + f + r"\b(?![ \t]*\()", code))
@@ -265,7 +278,7 @@ def ecritures_hors_bloc(texte, nom_script):
     return defauts
 
 
-def depot(racine, exiger=False, scripts=SCRIPTS):
+def depot(racine, exiger=False, scripts=SCRIPTS, porteurs=PORTEURS):
     """Liste des défauts de cohérence (vide : tout va bien) et clé du dépôt (None : absente)."""
     racine = Path(racine)
     defauts, cle = [], None
@@ -281,6 +294,16 @@ def depot(racine, exiger=False, scripts=SCRIPTS):
             cle = None
     elif exiger:
         defauts.append(f"{CLE_DEPOT} absente : aucune version n'est créée sans clé de publication (docs/publication.md)")
+
+    def comparer(nom, cle_du_script):
+        if fichier.is_file() and cle is None:
+            return  # clé du dépôt mal formée : déjà dit
+        if cle_du_script != (cle or ""):
+            if cle is None:
+                defauts.append(f"{nom} : clé écrite dans le script alors que {CLE_DEPOT} n'existe pas")
+            else:
+                defauts.append(f"{nom} : la clé du script n'est pas celle de {CLE_DEPOT}")
+
     blocs = {}
     for nom in scripts:
         p = racine / nom
@@ -314,13 +337,19 @@ def depot(racine, exiger=False, scripts=SCRIPTS):
                     defauts.append(f"{nom} : VERSION_MINIMALE=\"{minimales[0]}\" dépasse {NUMERO_DEPOT} ({numero}) : "
                                    "la version en préparation serait refusée")
         blocs[nom] = LIGNE_CLE.sub('CLE_PUBLICATION=""', b)  # comparé hors de la clé, jugée à part
-        if fichier.is_file() and cle is None:
-            continue  # clé du dépôt mal formée : déjà dit
-        if lignes[0] != (cle or ""):
-            if cle is None:
-                defauts.append(f"{nom} : clé écrite dans le script alors que {CLE_DEPOT} n'existe pas")
-            else:
-                defauts.append(f"{nom} : la clé du script n'est pas celle de {CLE_DEPOT}")
+        comparer(nom, lignes[0])
+    for nom in porteurs:
+        p = racine / nom
+        if not p.is_file():
+            defauts.append(f"{nom} : script absent")
+            continue
+        t = p.read_text(encoding="utf-8", errors="replace")
+        lignes = LIGNE_CLE.findall(t)
+        if len(lignes) != 1:
+            defauts.append(f"{nom} : une seule ligne CLE_PUBLICATION=\"…\" attendue")
+            continue
+        defauts.extend(ecritures_des_variables(sans_commentaires(t), nom, ("CLE_PUBLICATION",)))
+        comparer(nom, lignes[0])
     if len(set(blocs.values())) > 1:
         defauts.append("le bloc « signature de publication » diffère d'un script à l'autre (version minimale comprise) : "
                        + ", ".join(sorted(blocs)))
@@ -451,11 +480,15 @@ def essai():
             # sont jouées même si le dépôt réel n'a qu'un script qui vérifie.
             faux = d / "depot"
             SCRIPTS = ("deploy/verifier-version.sh", "deploy/second.sh", "deploy/troisieme.sh")
+            porteur = faux / PORTEURS[0]
 
             def bloc(cle, minimale=""):
                 fonctions = "".join(f"{f}() {{ :; }}\n" for f in FONCTIONS)
                 return (f'{BLOC_DEBUT} ---\n# CLE_PUBLICATION="…" : la ligne ci-dessous\nCLE_PUBLICATION="{cle}"\n'
                         f'VERSION_MINIMALE="{minimale}"\n{fonctions}verifier() {{ [ -n "$CLE_PUBLICATION" ] && echo "${{CLE_PUBLICATION#ed25519:}} $VERSION_MINIMALE"; }}\n{BLOC_FIN}')
+
+            def installateur(cle):
+                return f'#!/bin/sh\n# CLE_PUBLICATION : comme deploy/cle-publication.pub\nCLE_PUBLICATION="{cle}"\necho "${{CLE_PUBLICATION#ed25519:}}"\n'
 
             def poser(cles, pub=None, autre_bloc=False, minimales=("", "", ""), numero="1.0.0", page=None):
                 for i, nom in enumerate(SCRIPTS):
@@ -465,6 +498,7 @@ def essai():
                     if autre_bloc and i == 2:
                         t = t.replace("verifier() {", "verifier() { true;")
                     p.write_text(t)
+                porteur.write_text(installateur(pub or ""))
                 f = faux / CLE_DEPOT
                 if pub is None:
                     f.unlink(missing_ok=True)
@@ -551,6 +585,27 @@ def essai():
                          'echo "clé ${CLE_PUBLICATION} ${CLE_PUBLICATION#ed25519:} $VERSION_MINIMALE"\n')
             attendre("lecture de la clé et commentaire hors du bloc", None, exiger=True)
 
+            # Script d'installation : il porte la clé sans le bloc de vérification.
+            for quoi, t, attendu in (
+                    ("une autre clé", installateur(autre_cle), "n'est pas celle de"),
+                    ("sans la clé", installateur(""), "n'est pas celle de"),
+                    ("sans ligne de clé", "#!/bin/sh\n", "une seule ligne"),
+                    ("clé écrite deux fois", installateur(texte_pub) + f'CLE_PUBLICATION="{autre_cle}"\n', "une seule ligne")):
+                poser([texte_pub] * 3, texte_pub)
+                porteur.write_text(t)
+                attendre(f"script d'installation, {quoi}", f"{PORTEURS[0]} : ")
+                attendre(f"script d'installation, {quoi}, clé exigée", attendu, exiger=True)
+            for quoi, ajout in ajouts.items():
+                if "CLE_PUBLICATION" in ajout:
+                    poser([texte_pub] * 3, texte_pub)
+                    porteur.write_text(porteur.read_text() + ajout)
+                    attendre(f"script d'installation, {quoi}", f"{PORTEURS[0]} : ")
+            poser(["", "", ""])
+            porteur.write_text(installateur(texte_pub))
+            attendre("clé dans le script d'installation, pas dans le dépôt", "n'existe pas")
+            porteur.unlink()
+            attendre("script d'installation absent", f"{PORTEURS[0]} : script absent")
+
             # Version minimale.
             poser([texte_pub] * 3, texte_pub, minimales=("1.0.0-rc.2", "1.0.0-rc.2", "1.0.0-rc.2"))
             attendre("version minimale candidate, la même partout", None, exiger=True)
@@ -629,7 +684,7 @@ def main():
                 print(f"clé de publication : absente du dépôt ({CLE_DEPOT}), aucun script n'en porte ; "
                       "aucune version ne peut être créée tant qu'elle n'y est pas")
             else:
-                print(f"clé de publication : {cle}, la même dans : " + ", ".join(SCRIPTS))
+                print(f"clé de publication : {cle}, la même dans : " + ", ".join(SCRIPTS + PORTEURS))
     except Refus as e:
         print(f"REFUS : {e}", file=sys.stderr)
         return 1

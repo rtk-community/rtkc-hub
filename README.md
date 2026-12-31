@@ -18,6 +18,7 @@ Pour [relier une Station](docs/contrat-api/20-appairage.md), ouvrez **Bases → 
 Donnez à la Station l’adresse indiquée. Vérifiez le nom du récepteur et la position proposée
 puis cliquez sur **Accepter**. Les corrections servent d’abord à contrôler la position.
 Une base acceptée automatiquement attend votre clic sur **Mettre en service**.
+Avant une mise à jour : [quelle Station va avec quel hub](docs/compatibilite.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/captures/hub-accueil-sombre.png">
@@ -216,6 +217,7 @@ clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off ./deploy/install.sh
 | Réglages sûrs par défaut | [`docs/exploitation/securite-par-defaut.md`](docs/exploitation/securite-par-defaut.md) |
 | Architecture du hub C | [`docs/hub-c/architecture.md`](docs/hub-c/architecture.md) |
 | IA interne du hub (dossiers et causes des pannes, par règles) | [`docs/hub-c/ia-interne.md`](docs/hub-c/ia-interne.md) |
+| Quelle Station va avec quel hub, et dans quel ordre mettre à jour | [`docs/compatibilite.md`](docs/compatibilite.md) ([en anglais](docs/compatibilite.en.md)) |
 | API des Stations | [`docs/contrat-api/`](docs/contrat-api/) |
 | API des rovers et des développeurs | [`docs/api.md`](docs/api.md), [`docs/api-developpeurs/`](docs/api-developpeurs/) |
 | Moteur GNSS (décrit pour la version Rust de référence) | [`docs/moteur.md`](docs/moteur.md) |
@@ -229,6 +231,10 @@ clic dans Vigie. Pour ne pas l'installer : `sudo HUB_VBS=off ./deploy/install.sh
 complet dans [`LICENSE`](LICENSE). Le code et les données repris d'autres projets gardent leur
 licence ; ils sont listés avec leur origine et leur version dans [`THIRD_PARTY.md`](THIRD_PARTY.md)
 (ceux du caster dans [`caster/THIRD_PARTY.md`](caster/THIRD_PARTY.md)).
+
+Le bas des pages de Vigie et des pages publiques mène au code source du hub. Si vous ouvrez à
+d'autres un hub que vous avez modifié, donnez l'adresse de votre code dans `HUB_SOURCE_URL`
+(`.env`) : l'article 13 de la licence le demande.
 
 Le fichier des antennes `igs20.atx` de l'IGS (International GNSS Service) n'est pas dans le
 dépôt : il est téléchargé chez l'IGS. Citation recommandée par l'IGS :

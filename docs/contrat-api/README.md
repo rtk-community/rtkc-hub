@@ -2,6 +2,9 @@
 
 Chaque document décrit une partie de l’API. Les liens du tableau renvoient à la version de référence.
 
+Pour savoir quelle Station va avec quel hub, et dans quel ordre les mettre à jour :
+[`docs/compatibilite.md`](../compatibilite.md).
+
 | N° | Document | En une ligne | Revue (1/11) | Hub |
 | --- | --- | --- | --- | --- |
 | 1 | [01-version.md](01-version.md) | `/api/v1/station/…`, `Api-Version`, `GET /api/v1/meta` | accepté | implémenté |

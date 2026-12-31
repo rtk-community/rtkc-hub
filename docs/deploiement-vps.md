@@ -147,7 +147,7 @@ le télécharge à la construction : voir [`guides/installer-vbs.md`](guides/ins
      rovers R12, profil compose `public`, `deploy/frontal/`). Prérequis : deux noms DNS (par
      exemple `caster.exemple.fr` et `api.exemple.fr`) qui pointent déjà sur le serveur.
      - 443 : aiguillage par le nom demandé (SNI), sans déchiffrer. `--nom-api` → API des rovers et
-       pages publiques (`/rover`, `/vie-privee`, `/aide`), HTTPS terminé par le frontal, HSTS ;
+       pages publiques (`/rover`, `/vie-privee`, `/aide`, `/source`), HTTPS terminé par le frontal, HSTS ;
        tout autre nom, ou une adresse IP → NTRIP en TLS (NTRIP 1 et 2), terminé par le frontal,
        flux TCP brut vers le caster. Les bases et rovers en clair gardent le port 2101.
      - 80 : défis Let's Encrypt (service `certbot`, renouvellement deux fois par jour, pris en

@@ -167,6 +167,7 @@ network" alert at the first attempt. Alerts: hub Alerts tab (and email), Station
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | alert sending (see [§ 11](#alerts)) |
 | `HUB_TLS_SANS` | addresses in the HTTPS certificate of the station API |
 | `RETENTION_DAYS` | retention period for detailed data (sessions, resolved alerts, reports…); default: 30 days |
+| `HUB_SOURCE_URL` | address of the source code of the version being served, to change if you modify the hub (see [§ 24](#acknowledgements)); `https` only, default: the project's public repository |
 | `HUB_ARCHIVE_DAYS` | days of base measurements kept, for the rovers' RINEX and PPK; default: 0, meaning **nothing is recorded**. The Vigie setting takes precedence (System › Data, “Recording of base measurements”, see [§ 16](#base-recording)) |
 | `HUB_DECIPEDE` | configuration and telemetry of Decipede units by the hub: `off` (default, not offered yet) or `on` (see [Connecting a Decipede](#decipede)) |
 
@@ -733,7 +734,8 @@ Probes, coverage and per-position decision are displayed there.
   grouped (document 15).
 - **Statistics**: traffic, availability, rovers, network RTCM streams, CSV export.
 - **Server**: machine hardware and system, curves, suggestions; updates, cleanup and
-  restart requested from the interface and executed by the host.
+  restart requested from the interface and executed by the host. The machine details give the hub
+  version, release candidates included (for example `1.0.0-rc.1`).
 
 <a id="unseen-failures"></a>
 ### What the hub does not tell by itself
@@ -997,7 +999,10 @@ Pi 5 (4 GB) on Ethernet is recommended, and several receivers with hourly record
 lists: `docs/materiel/micro-ordinateurs.md` (project repository) (French).
 
 Without a `station.toml` file, the station starts the **setup wizard** (`http://<machine>:8080`);
-enter the ten-character code shown in the log (`ABCDE-FGHJK`, any case) (`docker compose logs station`). Three steps:
+enter the ten-character code shown in the log (`ABCDE-FGHJK`, any case).
+With systemd, use `journalctl -u rtkc-station`. For a containerized Station,
+run `docker compose logs` from the Station's Compose directory.
+Three steps:
 connect the receiver (read-only detection, no command sent), set the position
 (manual entry or measured average), connect to the caster (connection test). Saving writes
 `station.toml` and the password in `secrets/caster` (0600), then the station restarts in service.
@@ -2007,8 +2012,7 @@ curl -s localhost/health                    # "status":"ok", "db":true, "caster"
   `docker compose restart ppp backoffice`.
 - **Surveys**: `data/surveys/` (≈ 150 MB per 24 h survey, IGS products). The measurements of finished
   surveys can be erased in Vigie, System › Data.
-- **Tests**: `./scripts/e2e.sh` (end to end, 90+ checks), `./scripts/essai-pi.sh` (on the
-  installed server), `./scripts/station-essai.sh` (station).
+- **Tests**: `./scripts/e2e.sh` (end to end, 90+ checks), `./scripts/station-essai.sh` (station).
 
 ---
 
@@ -2416,6 +2420,12 @@ The hub records who notified whom and when, not the text; this is purged with th
 
 <a id="acknowledgements"></a>
 ## 24. Acknowledgements
+
+RTKC Hub is free software under the AGPL-3.0 licence. The bottom of the Vigie pages, sign-in
+included, of the public pages and of this manual says so and leads to the **source code** of the version being
+served, without an account. If you open a hub you have modified to other people, publish your code and give
+its address in `HUB_SOURCE_URL` ([settings](#installation)): the licence requires it (section 13). An
+unmodified hub needs no setting.
 
 RTKC Hub and RTKC Station build on free software projects, which we thank:
 

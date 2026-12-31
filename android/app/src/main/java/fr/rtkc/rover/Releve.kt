@@ -19,7 +19,7 @@ object Releve {
     /** Exécute une opération ; lève [Erreur] avec le message du cœur si elle échoue. */
     fun call(req: JSONObject): JSONObject {
         val raw = try {
-            Core.nativeReleve(req.toString())
+            synchronized(verrou) { Core.nativeReleve(req.toString()) }
         } catch (e: Throwable) {
             throw Erreur("cœur du relevé indisponible : ${e.message}")
         } ?: throw Erreur(Core.nativeLastError() ?: "cœur du relevé muet")
@@ -27,6 +27,10 @@ object Releve {
         if (!r.optBoolean("ok")) throw Erreur(r.optString("erreur", "erreur inconnue"))
         return r
     }
+
+    /** Le moteur et Android ont chacun leur SQLite. Ouvert par les deux dans un même processus, un fichier perd
+     * les verrous de l'un quand l'autre le ferme : un seul y touche à la fois. */
+    val verrou = Any()
 
     fun op(name: String, vararg kv: Pair<String, Any?>): JSONObject {
         val o = JSONObject().put("op", name)
@@ -38,7 +42,7 @@ object Releve {
     fun projectFile(ctx: Context): File {
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "releve")
         dir.mkdirs()
-        return File(dir, "releve.gpkg")
+        return Projets.fichier(dir, Prefs(ctx).projetActif)
     }
 
     /** Époque pour le cœur, depuis le `fix` de la position du rover ; null sans position. */
@@ -199,7 +203,7 @@ object Releve {
     fun texteMesure(libelle: String, m: JSONObject, alertes: JSONArray?): String {
         val disp = texteDispersion(m)
         val verdict = texteVerdict(m.optJSONArray("refus"))
-        return "$libelle : ${m.optInt("epoques")} époque(s) retenue(s) sur ${m.optInt("epoques_recues")}" +
+        return "$libelle · moyenne sur ${m.optInt("epoques")}/${m.optInt("epoques_recues")} époques" +
             " · ${fmt(100 * m.optDouble("part_fixe"), 0)} % fixe$disp\n$verdict${texteAlertes(alertes)}"
     }
 
@@ -213,9 +217,20 @@ object Releve {
         return if (n.isNotEmpty() && n[0].isDigit()) "c_$n".take(40) else n
     }
 
+    val formatsExport = listOf(
+        "geojson" to "GeoJSON · géométrie et attributs",
+        "csv" to "CSV · tableau",
+        "kml" to "KML · visualisation",
+        "dxf" to "DXF · Lambert-93 en mètres",
+    )
+
     /** Type MIME du fichier proposé à l'enregistrement. */
-    fun mimeExport(format: String): String =
-        if (format == "csv") "text/csv" else "application/geo+json"
+    fun mimeExport(format: String): String = when (format) {
+        "csv" -> "text/csv"
+        "kml" -> "application/vnd.google-earth.kml+xml"
+        "dxf" -> "image/vnd.dxf"
+        else -> "application/geo+json"
+    }
 
     fun nomGeoPackage(horodatage: Date): String {
         val f = java.text.SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT)

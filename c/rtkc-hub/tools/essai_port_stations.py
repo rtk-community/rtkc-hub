@@ -54,6 +54,8 @@ OUVERTES = {
     # Identité du hub, sonde, rapports du navigateur.
     'GET /health', 'GET /.well-known/rtkc-hub', 'GET /api/v1/meta', 'GET /api/v1/branding', 'GET /api/v1/branding/name',
     'GET /api/v1/legal/{kind}/public', 'POST /api/v1/security/csp-reports',
+    # Code source de la version servie (AGPL-3.0, article 13) : renvoi vers une adresse fixe, sans lecture.
+    'GET /source',
     # Pages et fichiers livrés avec le hub, sans donnée ; pages publiques, éteintes par défaut.
     'GET /', 'GET /help', 'GET /manuel', 'GET /aide', 'GET /vie-privee', 'GET /rover', 'GET /rover-app.js', 'GET /rover-links.js',
     'GET /rover.webmanifest', 'GET /rover-icon.svg', 'GET /rover-sw.js', 'GET /rover-vigie.webmanifest',

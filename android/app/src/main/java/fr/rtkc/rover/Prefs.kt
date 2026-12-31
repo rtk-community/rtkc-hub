@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** Caster enregistré (liste des corrections, comme dans GNSS Master). Le mot de passe est rangé à part. */
+/** Caster enregistré dans la liste des corrections. Le mot de passe est rangé à part. */
 data class Caster(
     val id: String,
     val name: String,
@@ -142,9 +142,16 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("releve_cadastre", false)
         set(v) = p.edit().putBoolean("releve_cadastre", v).apply()
 
+    var projetActif: String
+        get() = str("projet_actif", Projets.INITIAL)
+        set(v) = put("projet_actif", v)
+
+    private val cleCouche: String
+        get() = if (projetActif == Projets.INITIAL) "releve_couche" else "releve_couche_$projetActif"
+
     var releveCouche: String
-        get() = str("releve_couche", "")
-        set(v) = put("releve_couche", v)
+        get() = str(cleCouche, "")
+        set(v) = put(cleCouche, v)
 
     var selectedCaster: String
         get() = str("caster", "")
@@ -169,7 +176,7 @@ class Prefs(ctx: Context) {
 
     fun hasPassword(id: String) = !secrets.getString(id, "").isNullOrEmpty()
 
-    /** Sortie « serveur NTRIP » : le récepteur sert de base (comme dans GNSS Master). */
+    /** Sortie « serveur NTRIP » : le récepteur sert de base. */
     var sourceOn: Boolean
         get() = p.getBoolean("source_on", false)
         set(v) = p.edit().putBoolean("source_on", v).apply()
