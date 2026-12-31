@@ -415,7 +415,7 @@
     if (!id || st.charge || (st.fiche && st.fiche.id === id && Date.now() - st.ficheAt < 9000)) { return; }
     st.charge = true;
     o.api("/api/v1/rovers/" + encodeURIComponent(id)).then(function (f) { f.id = id; return f; }, function (e) {
-      if (e instanceof Vigie.Muet) { return st.fiche; }
+      if (e instanceof Vigie.Muet && st.fiche && st.fiche.id === id) { return st.fiche; }
       return { id: id, erreur: e };
     }).then(function (f) {
       st.charge = false;
