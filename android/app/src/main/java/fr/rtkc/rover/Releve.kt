@@ -38,7 +38,7 @@ object Releve {
     fun projectFile(ctx: Context): File {
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "releve")
         dir.mkdirs()
-        return File(dir, "releve.gpkg")
+        return Projets.fichier(dir, Prefs(ctx).projetActif)
     }
 
     /** Époque pour le cœur, depuis le `fix` de la position du rover ; null sans position. */

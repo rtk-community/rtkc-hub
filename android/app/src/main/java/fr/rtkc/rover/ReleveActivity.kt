@@ -38,7 +38,7 @@ import java.util.Locale
 import kotlin.math.hypot
 
 /**
- * Relevé et carte (« façon SW Maps », libre ; plan : `docs/rover/releve.md`). Carte IGN ou OSM,
+ * Relevé et carte (`docs/rover/releve.md`). Carte IGN ou OSM,
  * position RTK avec sa qualité, Lambert-93 et altitude NGF ; couches de points, lignes et
  * surfaces avec attributs, enregistrées dans un GeoPackage ; mesure d'un point moyenné selon des
  * règles dites (un refus est expliqué) ; implantation d'un point.
@@ -96,6 +96,10 @@ class ReleveActivity : Activity() {
         Crash.install(this)
         prefs = Prefs(this)
         title = "Relevé et carte"
+        if (prefs.projetActif != Projets.INITIAL && !Releve.projectFile(this).isFile) {
+            toast("Projet indisponible. Retour au projet initial.")
+            prefs.projetActif = Projets.INITIAL
+        }
         setContentView(buildUi())
         if (map.horsLigne) chargerFond()
         try {
@@ -132,6 +136,65 @@ class ReleveActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    private fun choisirProjet() {
+        if (mode != Mode.IDLE) return toast("Terminez ou annulez le relevé en cours.")
+        val actuel = Releve.projectFile(this)
+        val noms = Projets.disponibles(Projets.racine(actuel))
+        val actions = listOf("Nouveau projet…", "Nouveau avec les couches de ce projet…")
+        AlertDialog.Builder(this)
+            .setTitle("Projets · ${prefs.projetActif}")
+            .setItems((actions + noms).toTypedArray()) { _, i ->
+                if (i < actions.size) {
+                    nouveauProjet(i == 1)
+                } else {
+                    val nom = noms[i - actions.size]
+                    if (nom == prefs.projetActif) return@setItems
+                    val f = Projets.fichier(Projets.racine(actuel), nom)
+                    if (!f.isFile) return@setItems toast("Projet indisponible.")
+                    try {
+                        Projets.ouvrir(f)
+                        prefs.projetActif = nom
+                        recreate()
+                    } catch (e: Releve.Erreur) { toast(e.message ?: "Ouverture impossible") }
+                }
+            }
+            .setNegativeButton("Retour", null)
+            .show()
+    }
+
+    private fun nouveauProjet(avecModele: Boolean) {
+        val nom = EditText(this).apply { hint = "Nom du projet"; isSingleLine = true }
+        val boite = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(nom)
+        }
+        val choix = if (!avecModele) emptyList() else layers.map { l ->
+            CheckBox(this).apply {
+                text = l.getString("nom")
+                isChecked = true
+                boite.addView(this)
+            }
+        }
+        val dialogue = AlertDialog.Builder(this)
+            .setTitle(if (avecModele) "Copier les couches sans les objets" else "Projet vide")
+            .setView(ScrollView(this).apply { addView(boite) })
+            .setPositiveButton("Créer", null)
+            .setNegativeButton("Annuler", null)
+            .show()
+        dialogue.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val modeles = choix.mapIndexedNotNull { i, case -> layers[i].takeIf { case.isChecked } }
+            try {
+                val projet = Projets.creer(Releve.projectFile(this), nom.text.toString(), modeles)
+                prefs.projetActif = projet.nameWithoutExtension
+                dialogue.dismiss()
+                recreate()
+            } catch (e: Exception) {
+                nom.error = e.message ?: "Création impossible"
+            }
+        }
+    }
+
     private fun buildUi(): View {
         status = TextView(this).apply {
             textSize = 18f
@@ -148,6 +211,10 @@ class ReleveActivity : Activity() {
         }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(button("Projet · ${prefs.projetActif} ▾") { choisirProjet() }.apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
             addView(status)
             addView(coords)
         }
