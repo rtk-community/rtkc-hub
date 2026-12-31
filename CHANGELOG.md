@@ -2,6 +2,8 @@
 
 ## À venir
 
+- Application rover (en développement). Une altitude sans séparation du géoïde ne donne plus une fausse hauteur ellipsoïdale. Sur Android, les objets d’une couche se consultent et se retrouvent sur la carte, un sommet se reprend sans abandonner le tracé, et une couche s’exporte aussi en KML ou en DXF.
+- Essais. Le banc de nuit déclare deux changements voulus de la surveillance : « liaison instable, cause à vérifier », et la part des trames corrompues calculée sur toutes les trames reçues.
 - Licence et code source. Le bas des pages de Vigie, connexion comprise, des pages publiques et du manuel dit que le hub est un logiciel libre (AGPL-3.0) et mène à son code source, sans compte. Si vous servez un hub modifié, donnez l’adresse de votre code dans `HUB_SOURCE_URL` (https seulement).
 - Station et hub. Une page dit quelle Station va avec quel hub, ce qui a vraiment été essayé et dans quel ordre mettre à jour ([`docs/compatibilite.md`](docs/compatibilite.md), aussi en anglais).
 - Versions candidates. Un hub installé depuis une version candidate le dit dans la page Serveur, le rapport technique et le lien « Signaler un problème » : « 1.0.0-rc.1 », et non plus « 1.0.0 ».
