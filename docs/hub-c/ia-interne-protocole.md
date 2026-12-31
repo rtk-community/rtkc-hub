@@ -609,6 +609,7 @@ elle seule, dans la famille `autre`.
 | `qc:duplicate:<base>` | materiel | warning | qc |  | le même récepteur sous deux noms |
 | `watch:equipment:<base>` | materiel | warning ou info | surveillance |  | trames abîmées, époques manquantes ou satellites perdus ; `info` en panne commune |
 | `osnma:<base>` | materiel | critical ou warning | osnma |  | authentification Galileo en défaut ; `critical` si le récepteur refuse des satellites |
+| `station:recording:<base>` | materiel | warning | station |  | la Station a mis ses enregistrements en pause ; la diffusion continue |
 | `receiver:update:<base>` | materiel | warning | récepteurs |  | mise à jour du récepteur en échec ou refusée |
 | `receiver:update-stalled:<base>` | materiel | warning | récepteurs |  | mise à jour du récepteur sans suite depuis 30 minutes |
 | `decipede:pps:<base>` | materiel | warning | decipede |  | le récepteur (micrologiciel Décipède) a perdu son signal d'une seconde |

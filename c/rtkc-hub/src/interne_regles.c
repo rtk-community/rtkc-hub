@@ -38,6 +38,7 @@ static const mh_interne_regle REGLES[] = {
 	R("qc:duplicate:*", MATERIEL, DOUBLON, DEGRADE),
 	RX("watch:equipment:*", MATERIEL, MATERIEL, DEGRADE, .verdict = true),
 	R("osnma:*", MATERIEL, MATERIEL, DEGRADE),
+	R("station:recording:*", MATERIEL, SEULE, RISQUE),
 	R("receiver:update:*", MATERIEL, RECEPTEUR, ADMIN),
 	R("receiver:update-stalled:*", MATERIEL, RECEPTEUR, ADMIN),
 	R("decipede:pps:*", MATERIEL, MATERIEL, DEGRADE),
