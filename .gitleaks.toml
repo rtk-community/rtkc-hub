@@ -346,3 +346,17 @@ paths = [
     '''(^|/)c/rtkc-hub/src/castreg\.c$''',
     '''(^|/)c/rtkc-hub/tests/vigie/caster\.json$''',
 ]
+
+# Option de l'éditeur de liens (branche codex/hub-versions-officielles) : le nom d'une fonction remplacée dans
+# un essai, pris pour une clé parce qu'il suit « publication_key ». Valeur ET fichier exigés (« AND »).
+[[allowlists]]
+description = "option --wrap de l'essai des versions officielles"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+regexes = [
+    '''^--wrap=mh_peer_tunnel$''',
+]
+paths = [
+    '''(^|/)c/rtkc-hub/Makefile$''',
+]
