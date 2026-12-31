@@ -540,7 +540,7 @@ index 0205b2e..1ebca0f 100644
 +					"Vérifier la migration avec --check-migration.", pn->ligne);
 +		}
 diff --git a/src/ntrip/diffusion.c b/src/ntrip/diffusion.c
-index 9552447..679c440 100644
+index 9552447..6b44a5e 100644
 --- a/src/ntrip/diffusion.c
 +++ b/src/ntrip/diffusion.c
 @@ -18 +18,7 @@
@@ -1025,6 +1025,14 @@ index 9552447..679c440 100644
 @@ -432 +848 @@ static void diffuser(struct service *s, struct base_vivante *b, const struct rtc
 -			       cv.echecs - CONVERSION_LIGNES_MAX, b->nom);
 +			       echecs - CONVERSION_LIGNES_MAX, b->nom);
+@@ -472,0 +889,7 @@ void base_relayer(struct service *s, struct connexion *source, const unsigned ch
++			// Plus de position pour /rtcm ni pour un nouvel abonné NEAR. Seule une
++			// nouvelle trame 1005 ou 1006 au retour en RTCM pourra les renseigner.
++			source->base->longueur_position = 0;
++			source->base->position_unix_ms = 0;
++			source->base->longueur_rovers = 0;
++			source->base->rovers_filtree = false;
++			source->base->rovers_generation = 0;
 diff --git a/src/ntrip/interne.h b/src/ntrip/interne.h
 index 023807e..75c06e4 100644
 --- a/src/ntrip/interne.h
