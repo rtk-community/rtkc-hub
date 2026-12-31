@@ -53,12 +53,13 @@ static void refus(mh_ctx *c, const char *m)
 int mh_dispo_params_lire(mh_ctx *c, mh_dispo_params *p)
 {
 	memset(p, 0, sizeof *p);
-	mh_qfield q[4] = {{.name = "hours", .type = MH_Q_I64},
+	mh_qfield q[5] = {{.name = "hours", .type = MH_Q_I64},
 			  {.name = "days", .type = MH_Q_I64},
 			  {.name = "mountpoint", .type = MH_Q_STR},
-			  {.name = "country", .type = MH_Q_STR}};
-	if (mh_query(c, q, 4) != 0) {
-		mh_qfields_free(q, 4);
+			  {.name = "country", .type = MH_Q_STR},
+			  {.name = "windows", .type = MH_Q_BOOL}};
+	if (mh_query(c, q, 5) != 0) {
+		mh_qfields_free(q, 5);
 		return -1;
 	}
 	int rc = -1;
@@ -68,6 +69,11 @@ int mh_dispo_params_lire(mh_ctx *c, mh_dispo_params *p)
 	}
 	if (q[3].present && !mh_dispo_pays_ok(q[3].s, q[3].len)) {
 		refus(c, "country invalide : 1 à 16 lettres, chiffres, espaces ou tirets");
+		goto out;
+	}
+	p->fenetres = q[4].present && q[4].b;
+	if (p->fenetres && (!q[2].present || q[0].present || q[1].present || q[3].present)) {
+		refus(c, "windows=true demande seulement un mountpoint");
 		goto out;
 	}
 	if (q[1].present) {
@@ -90,7 +96,7 @@ int mh_dispo_params_lire(mh_ctx *c, mh_dispo_params *p)
 	}
 	rc = 0;
 out:
-	mh_qfields_free(q, 4);
+	mh_qfields_free(q, 5);
 	return rc;
 }
 
