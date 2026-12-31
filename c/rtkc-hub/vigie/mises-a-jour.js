@@ -468,7 +468,7 @@
 
   function compatibilite(ligne, fr) {
     var voie = {
-      tunnel: fr ? "Tunnel WireGuard" : "WireGuard tunnel", https: fr ? "HTTPS · sans tunnel" : "HTTPS · no tunnel",
+      tunnel: fr ? "Tunnel WireGuard" : "WireGuard tunnel", "https": fr ? "HTTPS · sans tunnel" : "HTTPS · no tunnel",
       outside: fr ? "Hors tunnel" : "Outside tunnel", unknown: fr ? "Liaison inconnue" : "Unknown connection"
     };
     var attente = fr ? ["En attente", "Attendez la prochaine vérification de la Station."] : ["Waiting", "Wait for the next Station check."];
