@@ -1,6 +1,6 @@
 /*
  * Évaluation des rovers (crates/hub/src/rovers.rs) : voir rovers.h. Chaque fonction suit la
- * fonction Rust du même nom, ligne pour ligne.
+ * fonction Rust du même nom, avec les écarts documentés dans rovers.h.
  */
 #include "rovers.h"
 #include "gnss_codec/gc_geo.h"
@@ -374,8 +374,17 @@ int mh_rv_motion_of(const mh_rv_track *t, mh_rv_motion *m)
 	double slat = -0.0, slon = -0.0; /* Sum for f64 : fold(-0.0, +) */
 	for (size_t k = 0; k < n; k++)
 		slat += s[k]->lat;
-	for (size_t k = 0; k < n; k++)
-		slon += s[k]->lon;
+	/* Placer les longitudes sur le même tour que le premier point. À cheval sur
+	 * 180°, la moyenne de 179,99° et -179,99° doit rester à l’antiméridien. */
+	for (size_t k = 0; k < n; k++) {
+		double lon = s[k]->lon;
+		double delta = lon - s[0]->lon;
+		if (delta > 180.0)
+			lon -= 360.0;
+		else if (delta < -180.0)
+			lon += 360.0;
+		slon += lon;
+	}
 	double clat = slat / (double)n, clon = slon / (double)n;
 	double spread = 0.0;
 	for (size_t k = 0; k < n; k++)

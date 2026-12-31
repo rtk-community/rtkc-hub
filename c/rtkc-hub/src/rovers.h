@@ -6,6 +6,9 @@
  * Mêmes calculs dans le même ordre que le Rust (f64, libm de la glibc, arrondis de Rust :
  * round = round de C, f64::min/max = fmin/fmax, `%` = fmod), pour des résultats identiques au bit.
  *
+ * Pour la dispersion, les longitudes sont ramenées à ±180° de la première avant la moyenne.
+ * Cela corrige le classement des pistes qui franchissent l’antiméridien, sans modifier les GGA.
+ *
  * Différence voulue (« C plus strict ») : les fenêtres glissantes (échantillons, compteurs,
  * sauts) sont bornées à MH_RV_MAX éléments ; au-delà, le plus ancien est retiré. Le Rust n'a pas
  * de borne ; en usage normal (une GGA par tour de 5 s), une fenêtre de 10 minutes en tient 120.

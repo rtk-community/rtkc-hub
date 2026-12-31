@@ -100,8 +100,35 @@ static int releves_mal_classes(double cadence_gga, double decalage, mh_rv_class 
 	return n > 0 ? mal : -1;
 }
 
+/* Rover à l’arrêt au bord d’une parcelle, puis en marche. La même piste doit
+ * donner la même dispersion à Greenwich et de part et d’autre de 180°. */
+static void verifier_piste(double origine, double sens, bool marche)
+{
+	mh_rv_track t;
+	mh_rv_track_init(&t, 0);
+	for (int i = 0; i < 12; i++) {
+		double est = marche ? (i - 5.5) * 5.0 : (i % 2 ? 0.2 : -0.2);
+		double lon = remainder(origine + sens * est / 111'195.0, 360.0);
+		mh_rv_sample s = {.t_ms = i * 5000, .lat = 0.0, .lon = lon, .quality = 4};
+		double v;
+		CHECK(!mh_rv_push(&t, &s, &v));
+	}
+	mh_rv_motion m;
+	CHECK(mh_rv_motion_of(&t, &m) == 0 && fabs(m.spread_m - (marche ? 27.5 : 0.2)) < 0.01);
+	mh_rv_class c;
+	double conf;
+	CHECK(mh_rv_classify(&t, 55000, MH_RV_INCONNU, &c, &conf) == 0 &&
+	      c == (marche ? MH_RV_PIETON : MH_RV_STATIQUE));
+	mh_rv_track_free(&t);
+}
+
 int main(void)
 {
+	for (int i = 0; i < 2; i++) {
+		verifier_piste(0.0, 1.0, i != 0);
+		verifier_piste(180.0, 1.0, i != 0);
+		verifier_piste(-180.0, -1.0, i != 0);
+	}
 	int mal = 0, cas = 0, cas_mal = 0, montres = 0;
 	for (int g = 200; g <= 260; g++)
 		for (int d = 0; d < 500; d++) {
