@@ -71,6 +71,10 @@ class TileMap(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     var cadastre = false
         set(v) { field = v; invalidate() }
+    @Volatile internal var horsLigne = false
+        set(v) { field = v; invalidate() }
+    internal var fondLocal: MbTiles? = null
+        private set
     var onLongPress: ((Double, Double) -> Unit)? = null
 
     private var lat = 46.6
@@ -88,7 +92,10 @@ class TileMap(ctx: Context) : View(ctx) {
     private val density = resources.displayMetrics.density
     /** Taille d'une tuile à l'écran au zoom entier : lisible sur les écrans denses. */
     private val tileBase = 256f * max(1f, density / 2f)
-    private val mem = object : LruCache<String, Bitmap>(96) {}
+    private val mem = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    private val absentes = LruCache<String, Boolean>(512)
     private val pending = ConcurrentHashMap<String, Long>()
     private val failed = ConcurrentHashMap<String, Long>()
     private val pool = Executors.newFixedThreadPool(4)
@@ -104,6 +111,17 @@ class TileMap(ctx: Context) : View(ctx) {
     }
 
     // ------------------------------------------------------------------ état
+
+    internal fun montrerFondLocal(fond: MbTiles?) {
+        fondLocal = fond
+        if (fond != null) {
+            following = false
+            lat = fond.vue.lat
+            lon = fond.vue.lon
+            zoom = fond.vue.zoom
+        }
+        invalidate()
+    }
 
     fun setPosition(la: Double?, lo: Double?, acc: Double, color: Int) {
         pos = if (la == null || lo == null) null else doubleArrayOf(la, lo)
@@ -194,6 +212,7 @@ class TileMap(ctx: Context) : View(ctx) {
         if ((failed[k] ?: 0L) > now - 30_000L || pending.putIfAbsent(k, now) != null) return null
         pool.execute {
             try {
+                if (horsLigne) return@execute
                 val bmp = if (f.exists()) {
                     BitmapFactory.decodeFile(f.path)
                 } else {
@@ -222,9 +241,39 @@ class TileMap(ctx: Context) : View(ctx) {
         return null
     }
 
-    private fun drawTiles(c: Canvas, s: Source) {
+    private fun cleLocale(fond: MbTiles, z: Int, x: Int, y: Int) = "local/${fond.cle}/$z/$x/$y"
+
+    private fun tuileLocale(fond: MbTiles, z: Int, x: Int, y: Int): Bitmap? {
+        val k = cleLocale(fond, z, x, y)
+        mem.get(k)?.let { return it }
+        if (absentes.get(k) == true || pending.size >= 96 || pending.putIfAbsent(k, 0) != null) return null
+        pool.execute {
+            try {
+                val bmp = fond.bitmap(z, x, y)
+                if (bmp == null) absentes.put(k, true) else mem.put(k, bmp)
+            } catch (_: Exception) {
+                absentes.put(k, true)
+            } finally {
+                pending.remove(k)
+                postInvalidate()
+            }
+        }
+        return null
+    }
+
+    private fun drawTiles(c: Canvas, s: Source) = drawTiles(
+        c, s.maxZoom, { z, x, y -> tile(s, z, x, y) },
+        if (s == Source.CADASTRE) null else { z, x, y -> mem.get(key(s, z, x, y)) },
+    )
+
+    private fun drawTiles(
+        c: Canvas,
+        maxZoom: Int,
+        tileAt: (Int, Int, Int) -> Bitmap?,
+        parentAt: ((Int, Int, Int) -> Bitmap?)?,
+    ) {
         val z = zi()
-        val zs = min(z, s.maxZoom)
+        val zs = min(z, maxZoom)
         val t = tilePx()
         // Au-delà du zoom servi, la tuile du zoom maximal est agrandie.
         val k = 1 shl (z - zs)
@@ -244,18 +293,17 @@ class TileMap(ctx: Context) : View(ctx) {
                 val left = (width / 2f + (tx - cx) * ts).toFloat()
                 val top = (height / 2f + (ty - cy) * ts).toFloat()
                 dst.set(left, top, left + ts, top + ts)
-                val b = tile(s, zs, wx, ty)
+                val b = tileAt(zs, wx, ty)
                 if (b != null) {
                     c.drawBitmap(b, null as Rect?, dst, tilePaint)
-                } else if (s != Source.CADASTRE) {
-                    // Pas encore là : la tuile parente agrandie, si elle est en mémoire.
-                    if (zs > 0) {
-                        val p = mem.get(key(s, zs - 1, wx / 2, ty / 2))
-                        if (p != null) {
-                            val half = p.width / 2
-                            val src = Rect((wx % 2) * half, (ty % 2) * half, (wx % 2) * half + half, (ty % 2) * half + half)
-                            c.drawBitmap(p, src, dst, tilePaint)
-                        }
+                } else if (zs > 0) {
+                    // La tuile parente agrandie peut patienter dans le cache mémoire.
+                    val p = parentAt?.invoke(zs - 1, wx / 2, ty / 2)
+                    if (p != null) {
+                        val w = p.width / 2
+                        val h = p.height / 2
+                        val src = Rect((wx % 2) * w, (ty % 2) * h, (wx % 2) * w + w, (ty % 2) * h + h)
+                        c.drawBitmap(p, src, dst, tilePaint)
                     }
                 }
             }
@@ -266,8 +314,16 @@ class TileMap(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         c.drawColor(Color.rgb(236, 234, 228))
-        drawTiles(c, base)
-        if (cadastre) drawTiles(c, Source.CADASTRE)
+        val local = fondLocal
+        if (horsLigne) {
+            if (local != null && zi() >= local.minZoom) drawTiles(
+                c, local.maxZoom, { z, x, y -> tuileLocale(local, z, x, y) },
+                { z, x, y -> mem.get(cleLocale(local, z, x, y)) },
+            )
+        } else {
+            drawTiles(c, base)
+            if (cadastre) drawTiles(c, Source.CADASTRE)
+        }
         for (s in shapes) drawShape(c, s.kind, s.pts, s.color, s.label)
         if (draft.isNotEmpty()) drawShape(c, draftKind, draft, Color.rgb(230, 120, 0), "")
         val p = pos
@@ -299,7 +355,11 @@ class TileMap(ctx: Context) : View(ctx) {
             c.drawCircle(a[0], a[1], 7 * density, fill)
         }
         drawScale(c)
-        val credit = base.credit + if (cadastre && base == Source.OSM) " ; cadastre © IGN Géoplateforme" else ""
+        val credit = if (horsLigne) when {
+            local == null -> "Fond local indisponible"
+            zi() < local.minZoom -> "Zoomer pour afficher le fond hors ligne"
+            else -> local.attribution
+        } else base.credit + if (cadastre && base == Source.OSM) " ; cadastre © IGN Géoplateforme" else ""
         text.textAlign = Paint.Align.RIGHT
         halo.textAlign = Paint.Align.RIGHT
         c.drawText(credit, width - 6 * density, height - 6 * density, halo)
@@ -392,7 +452,7 @@ class TileMap(ctx: Context) : View(ctx) {
 
     private fun zoomAround(fx: Float, fy: Float, dz: Double) {
         val before = fromScreen(fx, fy)
-        zoom = (zoom + dz).coerceIn(3.0, 22.0)
+        zoom = (zoom + dz).coerceIn(if (horsLigne) 0.0 else 3.0, 22.0)
         // Le point sous les doigts reste sous les doigts.
         val after = fromScreen(fx, fy)
         lat += before[0] - after[0]
