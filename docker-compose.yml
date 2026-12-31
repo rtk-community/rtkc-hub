@@ -58,6 +58,8 @@ x-hub-env: &hub-env
   HUB_TRUSTED_PROXIES: ${HUB_TRUSTED_PROXIES:-}
   HUB_OPERATOR_NAME: ${HUB_OPERATOR_NAME:-}
   HUB_OPERATOR_CONTACT: ${HUB_OPERATOR_CONTACT:-}
+  # Code source de la version servie, lié au bas des pages (vide : le dépôt public). Hub C seulement.
+  HUB_SOURCE_URL: ${HUB_SOURCE_URL:-}
   ALERT_SILENT_AFTER_S: ${ALERT_SILENT_AFTER_S:-60}
   ALERT_LATENCY_MS: ${ALERT_LATENCY_MS:-2000}
   ALERT_POSITION_M: ${ALERT_POSITION_M:-0.05}

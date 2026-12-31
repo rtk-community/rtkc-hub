@@ -64,11 +64,7 @@ class MockLocation(ctx: Context) {
         if (!fix.optBoolean("valid") || fix.isNull("lat") || fix.isNull("lon")) return false
         val lat = fix.getDouble("lat")
         val lon = fix.getDouble("lon")
-        val hEll = when {
-            !fix.isNull("height_ellipsoidal_m") -> fix.getDouble("height_ellipsoidal_m")
-            !fix.isNull("height_msl_m") -> fix.getDouble("height_msl_m") + fix.optDouble("geoid_separation_m", 0.0)
-            else -> Double.NaN
-        }
+        val hEll = Survey.ellipsoidHeight(fix)
         val sh = if (!fix.isNull("sigma_lat_m") && !fix.isNull("sigma_lon_m")) {
             hypot(fix.getDouble("sigma_lat_m"), fix.getDouble("sigma_lon_m"))
         } else {
@@ -83,9 +79,9 @@ class MockLocation(ctx: Context) {
             val loc = Location(p)
             loc.latitude = lat
             loc.longitude = lon
-            if (!hEll.isNaN()) loc.altitude = hEll - instrumentHeight
+            if (hEll != null) loc.altitude = hEll - instrumentHeight
             loc.accuracy = sh.toFloat().coerceAtLeast(0.001f)
-            if (Build.VERSION.SDK_INT >= 26) loc.verticalAccuracyMeters = sv.toFloat().coerceAtLeast(0.001f)
+            if (hEll != null && Build.VERSION.SDK_INT >= 26) loc.verticalAccuracyMeters = sv.toFloat().coerceAtLeast(0.001f)
             if (!fix.isNull("speed_mps")) loc.speed = fix.getDouble("speed_mps").toFloat()
             if (!fix.isNull("course_deg")) loc.bearing = fix.getDouble("course_deg").toFloat()
             if (Build.VERSION.SDK_INT >= 34 && !fix.isNull("height_msl_m")) {

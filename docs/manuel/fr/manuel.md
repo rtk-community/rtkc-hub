@@ -168,6 +168,7 @@ courriel), Diagnostics de la Station.
 | `ALERT_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SMTP_URL`, `SMTP_FROM` | envois des alertes (voir [§ 11](#alertes)) |
 | `HUB_TLS_SANS` | adresses du certificat HTTPS de l'API des stations |
 | `RETENTION_DAYS` | conservation des données détaillées (sessions, alertes résolues, signalements…) ; défaut : 30 jours |
+| `HUB_SOURCE_URL` | adresse du code source de la version servie, à changer si vous modifiez le hub (voir [§ 24](#remerciements)) ; `https` seulement, défaut : le dépôt public du projet |
 | `HUB_ARCHIVE_DAYS` | jours gardés des mesures des bases, pour le RINEX et le PPK des rovers ; défaut : 0, c'est-à-dire **rien d'enregistré**. Le réglage de Vigie l'emporte (Système › Données, « Enregistrement des mesures des bases », voir [§ 16](#enregistrement-bases)) |
 | `HUB_DECIPEDE` | configuration et télémétrie des Decipede par le hub : `off` (défaut, pas encore proposées) ou `on` (voir [Brancher une Decipede](#decipede)) |
 
@@ -736,7 +737,8 @@ marche ou en panne, et pourquoi. Importer ensuite le document de coordonnées da
   regroupés (document 15).
 - **Statistiques** : trafic, disponibilité, rovers, flux RTCM du réseau, export CSV.
 - **Serveur** : matériel et système de la machine, courbes, suggestions ; mises à jour,
-  nettoyage et redémarrage demandés depuis l'interface et exécutés par l'hôte.
+  nettoyage et redémarrage demandés depuis l'interface et exécutés par l'hôte. La fiche de la
+  machine donne la version du hub, candidate comprise (par exemple `1.0.0-rc.1`).
 
 <a id="pannes-non-vues"></a>
 ### Ce que le hub ne dit pas tout seul
@@ -2526,6 +2528,12 @@ texte ; c'est purgé avec la durée choisie (182 jours au plus). La décocher **
 
 <a id="remerciements"></a>
 ## 24. Remerciements
+
+RTKC Hub est un logiciel libre, sous licence AGPL-3.0. Le bas des pages de Vigie, connexion comprise,
+des pages publiques et de ce manuel le dit et mène au **code source** de la version servie, sans
+compte. Si vous ouvrez à d'autres un hub que vous avez modifié, publiez votre code et donnez son adresse dans
+`HUB_SOURCE_URL` ([réglages](#installation)) : la licence le demande (article 13). Un hub non modifié
+n'a rien à régler.
 
 RTKC Hub et RTKC Station s'appuient sur des projets libres, que nous remercions :
 

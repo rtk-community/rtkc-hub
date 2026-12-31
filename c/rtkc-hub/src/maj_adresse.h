@@ -2,8 +2,9 @@
  * Copyright (C) 2024-2026 RTK Community */
 /*
  * Analyse d'une adresse de source de mises à jour (propre au hub C ; étape 1 de
- * docs/conception/adresses-liaison-et-mises-a-jour.md). Fonction seule : rien ne l'appelle encore,
- * aucune connexion n'est ouverte, aucun nom n'est résolu.
+ * docs/conception/adresses-liaison-et-mises-a-jour.md). Fonction seule : aucune connexion n'est
+ * ouverte, aucun nom n'est résolu. Employée aussi pour l'adresse du code source (HUB_SOURCE_URL,
+ * config.c).
  *
  * Forme acceptée, et aucune autre :
  *

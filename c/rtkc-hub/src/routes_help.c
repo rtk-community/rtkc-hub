@@ -242,6 +242,10 @@ static int render(const char *md, size_t n, bool fr, char **out, size_t *out_len
 	mh_buf_puts(&page, PAGE_HELP_7);
 	if (body.len)
 		mh_buf_put(&page, body.data, body.len);
+	/* Écart voulu avec help.rs (banc/ecarts_c.json) : licence et code source de la version servie, comme
+	 * au bas des autres pages (AGPL-3.0, article 13 ; /source, routes_static.c). */
+	mh_buf_puts(&page, fr ? "<hr>\n<footer>Logiciel libre, licence AGPL-3.0 · <a href=\"/source\">Code source</a></footer>"
+			      : "<hr>\n<footer>Free software, AGPL-3.0 licence · <a href=\"/source\">Source code</a></footer>");
 	mh_buf_puts(&page, PAGE_HELP_8);
 	static_assert(PAGE_HELP_N == 9);
 	if (mh_buf_failed(&page) || !page.data)

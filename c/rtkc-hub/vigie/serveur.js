@@ -414,6 +414,12 @@
     var k = x.data.clock;
     return k && typeof k.synchronized !== "boolean" && TextesHote[x.lg].horlogeLue?.[k.reason] || "";
   }
+  // « 1.0.0-rc.1 » quand l'étiquette installée est une candidate de cette version, comme dans le rapport technique.
+  // Sans relevé depuis une heure, elle ne compte pas : le hub a pu être mis à jour depuis.
+  function versionHub(x) {
+    var v = x.inv.hub_version, r = x.up.hub_releases || {}, tag = String(r.installed_tag);
+    return v && !x.vieux && Math.abs(Date.now() - Date.parse(r.tried_at)) <= 3600000 && tag.indexOf("v" + v + "-rc.") === 0 ? tag.slice(1) : v;
+  }
   function fiche(x) {
     var hor = x.data.clock || {};
     function debit(v) { return Number.isFinite(v) ? x.o(v) + "/s" : na; }
@@ -421,7 +427,7 @@
     return '<section class="p"><details class="plus"><summary>' + T("Fiche de la machine", "Machine details") + " <span>" + esc([i.hostname,i.model || i.arch].filter(Boolean).join(" · ")) + "</span></summary>" + '<div class="fic">' +
       dl([[T("Heure", "Clock"), [hor.synchronized === true ? T("à l’heure","in sync") : hor.synchronized === false ? T("pas synchronisée","not synchronised") : na,
           Number.isFinite(hor.esterror_ms) ? x.n(hor.esterror_ms,2) + " ms" : "", esc(raison(x))].filter(Boolean).join(" · ")],
-        [T("Nom", "Name"), esc(i.hostname || na)], [T("Modèle", "Model"), esc(i.model || na)], [T("Système", "System"), esc(i.os || na)], [T("Noyau", "Kernel"), esc(i.kernel || na) + ", " + esc(i.arch || "")], ["Docker", esc(i.docker || na)], ["Hub", "version " + esc(i.hub_version || na)], ["Caster", cst && cst.c.image_version ? "version " + esc(cst.c.image_version) : na],
+        [T("Nom", "Name"), esc(i.hostname || na)], [T("Modèle", "Model"), esc(i.model || na)], [T("Système", "System"), esc(i.os || na)], [T("Noyau", "Kernel"), esc(i.kernel || na) + ", " + esc(i.arch || "")], ["Docker", esc(i.docker || na)], ["Hub", "version " + esc(versionHub(x) || na)], ["Caster", cst && cst.c.image_version ? "version " + esc(cst.c.image_version) : na],
         [T("Réseau", "Network"), T("reçu ", "in ") + debit(l.net_rx_bps) + T(" · envoyé ", " · out ") + debit(l.net_tx_bps)], [T("Dernier démarrage", "Last start"), (Number.isFinite(Date.parse(l.at)) && Number.isFinite(x.data.uptime_s) ? S.quand(new Date(Date.parse(l.at) - x.data.uptime_s * 1000).toISOString(), x.lg) : na)]]) +
       '<div class="tbl"><table style="min-width:480px"><thead><tr><th>' + [T("Carte réseau", "Network card"), T("État", "State"), T("Reçu", "In"), T("Envoyé", "Out"), T("Erreurs", "Errors")].join("</th><th>") + "</th></tr></thead><tbody>" + (x.data.ifaces || []).map(function (f) { return '<tr><td class="m">' + esc(f.name) + "</td><td>" + VR.point(f.state === "up" ? "ok" : "mut", f.state === "up" ? T("branchée", "connected") : f.state === "down" ? T("coupée", "down") : na) + '</td><td class="m">' + x.o(f.rx_bytes) + '</td><td class="m">' + x.o(f.tx_bytes) + '</td><td class="m">' + ([f.rx_errors,f.tx_errors,f.rx_dropped].every(Number.isFinite) ? x.n(f.rx_errors + f.tx_errors + f.rx_dropped) : "?") + "</td></tr>"; }).join("") + "</tbody></table></div></div></details></section>";
   }

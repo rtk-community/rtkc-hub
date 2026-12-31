@@ -184,6 +184,8 @@ static void rendu(void)
 	CHECK(compte(fr, "<style>") == 1 && !strstr(fr, "style=\""));
 	CHECK(strstr(fr, "<strong lang=\"fr\">Français</strong> · <a href=\"/points-de-montage?lang=en\" hreflang=\"en\" lang=\"en\">English</a>"));
 	CHECK(strstr(fr, "ni rover, ni adresse IP, ni compte") && strstr(fr, "accord") && strstr(fr, "1 km"));
+	/* licence et code source de la version servie, dans chaque langue */
+	CHECK(strstr(fr, "<p class=\"mut\">Logiciel libre, licence AGPL-3.0 · <a href=\"/source\">Code source</a></p>"));
 
 	/* Grille d'environ 1 km : deux bases de la même case ont exactement la même position écrite ;
 	 * une base de la case voisine, une autre. */
@@ -199,6 +201,7 @@ static void rendu(void)
 	CHECK(!strncmp(en, "<!DOCTYPE html>\n<html lang=\"en\">", 32));
 	CHECK(strstr(en, "<h1>Mountpoint status</h1>") && strstr(en, "Updated: 2026-12-15 12:00:00 UTC"));
 	CHECK(strstr(en, "<strong>1 / 4</strong> online"));
+	CHECK(strstr(en, "<p class=\"mut\">Free software, AGPL-3.0 licence · <a href=\"/source\">Source code</a></p>"));
 	CHECK(strstr(en, "<td>3.2 kbit/s</td>") && strstr(en, "<td>3 d</td>") && strstr(en, "<td>never</td>"));
 	CHECK(strstr(en, "<a href=\"/points-de-montage?lang=fr\" hreflang=\"fr\" lang=\"fr\">Français</a> · <strong lang=\"en\">English</strong>"));
 
@@ -220,6 +223,7 @@ static void rendu(void)
 		char *x = page(autres[i].l, b, 6);
 		CHECK(!strncmp(x, autres[i].debut, strlen(autres[i].debut)));
 		CHECK(strstr(x, autres[i].titre) && strstr(x, autres[i].debit) && strstr(x, autres[i].jour));
+		CHECK(strstr(x, "AGPL-3.0") && strstr(x, "<a href=\"/source\">"));
 		CHECK(strstr(x, autres[i].nav) && strstr(x, "<a href=\"/points-de-montage?lang=fr\" hreflang=\"fr\" lang=\"fr\">Français</a>"));
 		free(x);
 	}

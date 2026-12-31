@@ -6,9 +6,9 @@
 # unitaires et fuzz des parties pures, essai de bout en bout avec de faux fournisseurs sur 127.0.0.1.
 AI_FOURN_SRC = src/ai_fournisseurs.c src/ai.c src/serde.c src/chrono.c src/reports.c src/text.c src/json.c src/http.c src/buf.c \
                src/resp.c src/log.c src/auth.c src/b64.c
-HUB_SRC += src/maj_adresse.c src/ai_fournisseurs.c src/ai_adresse.c src/ai_reglages.c src/routes_ai.c
+HUB_SRC += src/ai_fournisseurs.c src/ai_adresse.c src/ai_reglages.c src/routes_ai.c
 ALL_C += tests/test_ai_fournisseurs.c tests/test_ai_adresse.c fuzz/fuzz_ai_fournisseurs.c fuzz/fuzz_ai_adresse.c
-$(B)/mh-backoffice: $(B)/maj_adresse.o $(B)/ai_fournisseurs.o $(B)/ai_adresse.o $(B)/ai_reglages.o $(B)/routes_ai.o
+$(B)/mh-backoffice: $(B)/ai_fournisseurs.o $(B)/ai_adresse.o $(B)/ai_reglages.o $(B)/routes_ai.o
 AI_REGL_DEP = src/ai_fournisseurs.c src/ai_adresse.c src/ai_reglages.c src/routes_ai.c
 $(B)/mh-backoffice-san: $(AI_REGL_DEP)
 

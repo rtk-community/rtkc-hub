@@ -21,7 +21,8 @@ Règles :
   SemVer compare comme un nombre un identifiant fait de chiffres (« 10 » après « 9 »), mais comme
   un texte « rc10 », qu'il classerait avant « rc2 ». La forme collée « rcN » est donc refusée ;
 - les notes docs/notes-de-version/<version>.md doivent exister, et CHANGELOG.md doit citer la
-  version ;
+  version. Pour une version définitive, une simple mention ne suffit pas : le journal doit avoir sa
+  rubrique « ## Hub X.Y.Z — date », écrite par tools/paquet/nouvelle-version.sh ;
 - avec --numero-main : refus si le numéro de l'étiquette est antérieur à celui de la branche main
   (on ne publie pas, après coup, une version d'un numéro déjà dépassé) ;
 - avec --etiquettes <fichier> (la sortie de « git ls-remote --tags origin », les étiquettes du
@@ -41,6 +42,8 @@ from pathlib import Path
 # « [0-9] » et non « \d » : « \d » accepte aussi les chiffres d'autres écritures (Unicode).
 ETIQUETTE = re.compile(r"v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(-rc\.[1-9][0-9]*)?")
 NUMERO = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
+# Fin d'une rubrique du journal, après « ## Hub X.Y.Z » (forme écrite par tools/paquet/versions.py).
+RESTE_RUBRIQUE = r"(?: · Station [0-9.]+)? — [0-9]{4}-[0-9]{2}-[0-9]{2}[ \t]*$"
 LIGNE_ETIQUETTE = re.compile(r"[0-9a-f]{40,64}\trefs/tags/([^\s^]+)(\^\{\})?")
 PREFIXE = "refs/tags/"
 FICHIER = "c/rtkc-hub/VERSION"
@@ -107,14 +110,18 @@ def decider(racine, ref, numero_main=None, etiquettes=None):
         raise Refus(f"CHANGELOG.md illisible : {e}") from e
     if not re.search(r"(?<![\w.-])" + re.escape(version) + r"(?![\w.-])", journal):
         raise Refus(f"CHANGELOG.md ne cite pas la version {version}")
+    if m.group(2) is None and not re.search(r"^## Hub " + re.escape(version) + RESTE_RUBRIQUE, journal, re.M):
+        raise Refus(f"CHANGELOG.md n'a pas de rubrique « ## Hub {version} — AAAA-MM-JJ » : "
+                    f"l'écrire avec tools/paquet/nouvelle-version.sh hub {version} (docs/publication.md, paragraphe 4)")
     return etiquette, version, m.group(2) is not None, True
 
 
 def essai():
     """Chaque règle sur un faux dépôt : ce qui doit passer passe, chaque faute est refusée."""
     fautes, vus = 0, 0
+    rubrique = "## Hub 1.0.0 — 2026-12-22\n"
 
-    def depot(tmp, numero_="1.0.0", notes=("1.0.0-rc.1", "1.0.0"), journal="## 1.0.0-rc.1\n\n## 1.0.0\n"):
+    def depot(tmp, numero_="1.0.0", notes=("1.0.0-rc.1", "1.0.0"), journal="## 1.0.0-rc.1\n\n" + rubrique):
         r = Path(tmp)
         (r / FICHIER).parent.mkdir(parents=True)
         (r / FICHIER).write_text(numero_ + "\n", encoding="utf-8")
@@ -136,12 +143,13 @@ def essai():
         "refs/pull/3/merge": essai_blanc,
     }
     toutes = ("1.0.0-rc.1", "1.0.0-rc.9", "1.0.0-rc.10", "1.0.0")
+    tout_cite = "".join(f"## {v}\n\n" for v in toutes[:-1]) + rubrique
     for ref, attendu in bons.items():
         for numero_main in (None, "1.0.0", "0.9.9"):
             vus += 1
             with tempfile.TemporaryDirectory() as tmp:
                 try:
-                    vu = decider(depot(tmp, notes=toutes, journal="".join(f"## {v}\n\n" for v in toutes)), ref, numero_main)
+                    vu = decider(depot(tmp, notes=toutes, journal=tout_cite), ref, numero_main)
                 except Refus as e:
                     vu = f"refus : {e}"
                 if vu != attendu:
@@ -173,6 +181,11 @@ def essai():
         "notes absentes": ("refs/tags/v1.0.0-rc.1", {"notes": ("1.0.0",)}, None, "notes de version absentes"),
         "journal muet": ("refs/tags/v1.0.0-rc.1", {"journal": "## 1.0.0-rc.10\n\n## 1.0.0\n"}, None, "ne cite pas"),
         "journal qui ne cite que « 1.0 »": ("refs/tags/v1.0.0", {"journal": "## 1.0 — première publication\n"}, None, "ne cite pas"),
+        "définitive citée dans une ligne, sans rubrique": ("refs/tags/v1.0.0", {"journal": "## À venir\n- La version 1.0.0 suit ses candidates.\n"}, None, "pas de rubrique"),
+        "définitive, rubrique sans date": ("refs/tags/v1.0.0", {"journal": "## Hub 1.0.0\n"}, None, "pas de rubrique"),
+        "définitive, rubrique d'un autre produit": ("refs/tags/v1.0.0", {"journal": "## Station 1.0.0 — 2026-12-22\n"}, None, "pas de rubrique"),
+        "définitive, rubrique citée dans une ligne": ("refs/tags/v1.0.0", {"journal": "- Voir " + rubrique}, None, "pas de rubrique"),
+        "définitive, rubrique d'un numéro voisin": ("refs/tags/v1.0.0", {"journal": "## Hub 1.0.01 — 2026-12-22\n- Après 1.0.0 seulement.\n"}, None, "pas de rubrique"),
         "VERSION candidate": ("refs/tags/v1.0.0-rc.1", {"numero_": "1.0.0-rc.1"}, None, "invalide"),
         "VERSION vide": ("refs/heads/main", {"numero_": ""}, None, "invalide"),
         "version antérieure à main (correctif)": ("refs/tags/v1.0.0", {}, "1.0.1", "antérieure"),
@@ -196,12 +209,12 @@ def essai():
                 vu = f"autre refus : {e}"
             print(f"essai {nom} : refus « {attendu} » attendu, obtenu {vu}")
             fautes += 1
-    # Un numéro de main égal ou plus ancien ne gêne pas (10 vient après 9).
-    for numero_main in ("1.9.0", "1.10.0"):
+    # Un numéro de main égal ou plus ancien ne gêne pas (10 vient après 9) ; rubrique du hub seul, ou des deux produits.
+    for numero_main, deux in (("1.9.0", ""), ("1.10.0", " · Station 1.0.3")):
         vus += 1
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                decider(depot(tmp, numero_="1.10.0", notes=("1.10.0",), journal="1.10.0\n"), "refs/tags/v1.10.0", numero_main)
+                decider(depot(tmp, numero_="1.10.0", notes=("1.10.0",), journal=f"## Hub 1.10.0{deux} — 2026-12-22\n"), "refs/tags/v1.10.0", numero_main)
             except Refus as e:
                 print(f"essai 1.10.0 contre main {numero_main} : accepté attendu, obtenu refus : {e}")
                 fautes += 1
@@ -222,7 +235,7 @@ def essai():
         vus += 1
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                decider(depot(tmp, notes=toutes, journal="".join(f"## {v}\n\n" for v in toutes)), ref, None,
+                decider(depot(tmp, notes=toutes, journal=tout_cite), ref, None,
                         etiquettes_du_depot(liste))
                 vu = None
             except Refus as e:

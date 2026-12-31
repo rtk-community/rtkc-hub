@@ -118,6 +118,7 @@ void mh_h_c_seul_caster_hot_reload(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_caster_settings(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_caster_settings_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_caster_virtual(mh_ctx *c) __attribute__((weak));
+void mh_h_c_seul_code_source(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_collectes_lire(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_collectes_regler(mh_ctx *c) __attribute__((weak));
 void mh_h_c_seul_conservation_lire(mh_ctx *c) __attribute__((weak));
@@ -1053,6 +1054,8 @@ const mh_route mh_routes[] = {
 	{"GET", "/bilan", mh_h_c_seul_publiques, 0, "c_seul::publiques"},
 	{"GET", "/manuel", mh_h_c_seul_manuel, 0, "c_seul::manuel"},
 	{"GET", "/manuel/incidents/{fiche}", mh_h_c_seul_fiche_incident, 0, "c_seul::fiche_incident"},
+	/* Code source de la version servie, lié au bas des pages (src/routes_static.c). */
+	{"GET", "/source", mh_h_c_seul_code_source, 0, "c_seul::code_source"},
 	{"GET", "/rover-vigie.webmanifest", mh_h_c_seul_rover_manifeste, 0, "c_seul::rover_manifeste"},
 	{"GET", "/rover-vigie-icone.svg", mh_h_c_seul_rover_icone, 0, "c_seul::rover_icone"},
 	{"GET", "/rover-vigie-sw.js", mh_h_c_seul_rover_sw, 0, "c_seul::rover_sw"},

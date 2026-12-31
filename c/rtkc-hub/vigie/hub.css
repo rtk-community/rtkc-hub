@@ -57,6 +57,7 @@ button:hover{filter:brightness(1.12)}
 .main{min-width:0;padding:16px 16px 32px;display:flex;flex-direction:column;gap:16px}
 .g{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .p{background:var(--p);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.lic{padding:0 16px 24px;font-size:12.5px;text-align:center;color:var(--mut)}.lic a{text-decoration:underline;text-underline-offset:3px}
 .h1{font-size:31px}.kpi{font-size:26px}.clock{display:none}
 @container (min-width:900px){
 .bar{padding:14px 36px 6px;gap:18px}.nm{font-size:20px}.code{display:inline}.tabs{padding:0 28px}.subs{padding:18px 36px 0}

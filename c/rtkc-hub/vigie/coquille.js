@@ -666,6 +666,13 @@ var Vigie = (function () {
   var outils = { esc: esc, nombre: nombre, api: api, langue: langue, horloge: horloge, heureMinute: heureMinute,
     rafraichir: function () { charger(); }, rendre: function () { rendre(); }, volet: volet };
 
+  // Licence et code source de la version servie, au bas de chaque page (AGPL-3.0, article 13). /source mène à
+  // l'adresse réglée par l'exploitant (HUB_SOURCE_URL).
+  function licence(lg) {
+    return '<footer class="lic">' + (lg === "en" ? "Free software, AGPL-3.0 licence" : "Logiciel libre, licence AGPL-3.0") + ' · <a href="/source" target="_blank" rel="noopener noreferrer">' +
+      (lg === "en" ? "Source code" : "Code source") + "</a></footer>";
+  }
+
   // Compteurs lus par les essais (Vigie.rendus) : rendus faits, relectures sans rendu (rien de changé),
   // relectures dont le rendu attend (saisie ou dialogue en cours),
   // nœuds remplacés par le dernier rendu et en tout.
@@ -690,7 +697,7 @@ var Vigie = (function () {
       var zoneMaj = etat.me && etat.me.role === "admin" ? "<div data-maj-zone>" + (maj.html = bandeauMaj(lg)) + "</div>" : "";
       var html = entete(lg) + onglets(lg, d.onglet) + G[lg].menu + "\n" +
         sousOnglets(lg, d.onglet, d.sous, d.eteints ? d.eteints(etat.donnees) : null) +
-        zoneMaj + (maj.html ? "" : bandeauVersion(lg)) + bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>";
+        zoneMaj + (maj.html ? "" : bandeauVersion(lg)) + bandeauDemo(lg) + '<main class="main wrap">\n' + (etat.muet ? bandeau(lg) + contenu + "</div>" : contenu) + "\n</main>" + licence(lg);
       // Relecture périodique au même balisage : rien n'est touché. Les pages en rendu partiel d'origine
       // (accueil, bases : Vigie.page({ partiel: true })) sautent aussi un rendu demandé au même balisage.
       if (app.vigieHtml === html && (periodique === true || d.partiel)) { pareil = true; return; }
@@ -770,8 +777,8 @@ var Vigie = (function () {
   function remplacer(vieux, html) {
     var t = document.createElement("template"), reste = [], foc = document.activeElement;
     t.innerHTML = html;
-    // Ce qui est posé après <main> par la page (dialogue ouvert, annonce, panneau du compte) est gardé.
-    while (vieux.childNodes.length > t.content.childNodes.length && vieux.lastChild && vieux.lastChild.nodeType === 1 && vieux.lastChild.nodeName !== "MAIN") {
+    // Ce qui est posé après le pied de page par la page (dialogue ouvert, annonce, panneau du compte) est gardé.
+    while (vieux.childNodes.length > t.content.childNodes.length && vieux.lastChild && vieux.lastChild.nodeType === 1 && !/^(MAIN|FOOTER)$/.test(vieux.lastChild.nodeName)) {
       reste.unshift(vieux.removeChild(vieux.lastChild));
     }
     accorder(vieux, t.content);
