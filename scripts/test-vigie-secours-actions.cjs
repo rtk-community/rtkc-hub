@@ -27,6 +27,11 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     return r.fulfill({json:{outcome:'acknowledged'}});
   });
   const relire=()=>page.evaluate(()=>Vigie.rafraichir());
+  // Position une fois l'entrée de la section (« rise », hub.css) terminée.
+  const position=l=>l.evaluate(async s=>{
+    await Promise.allSettled(s.getAnimations().map(a=>a.finished));
+    return s.getBoundingClientRect().top;
+  });
   for(const id of ['bascule','fenetres']) for(const depuis of ['direct','assistant']){
     await ouvrir('secours.html?'+id+depuis+'#'+(depuis==='direct'?id:'assistant'));
     if(depuis==='assistant'){
@@ -38,9 +43,9 @@ verifier(async ({api,page,bloc,ouvrir})=>{
     const {y}=await section.boundingBox();
     assert.ok(y>=-1 && y<900,id+' à '+y);
     await page.evaluate(()=>window.scrollTo(0,0));
-    const haut=await section.evaluate(s=>s.getBoundingClientRect().top);
+    const haut=await position(section);
     await relire();
-    const apres=await main.locator('section#'+id).evaluate(s=>s.getBoundingClientRect().top);
+    const apres=await position(main.locator('section#'+id));
     assert.ok(Math.abs(apres-haut)<2,id+' ne doit pas revenir en haut');
     console.log(id,depuis,'visible, sans déplacement à la relecture');
   }
